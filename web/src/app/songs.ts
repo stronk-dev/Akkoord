@@ -29,7 +29,7 @@ import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, add
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag } from './sheetdrag.ts';
-import { initFollow, playButton, playLink, embedsAllowed, stageSource, karaokeLink } from './follow.ts';
+import { initFollow, alignTake, playButton, playLink, embedsAllowed, stageSource, karaokeLink } from './follow.ts';
 import { shareCard } from './spaceshare.ts';
 import { recSong } from './recordings.ts';
 import { icon } from './icons.ts';
@@ -1531,7 +1531,7 @@ let stagePage = 0, stagePages = 1, wake: any = null;
 let prevPage = 0; // screen shown in the podium preview
 // ---------- sets: a queue of songs (and breaks) on stage and in print ----------
 /** A set entry: the gig's transpose/capo (band, "voor dit optreden"), and my own view of the song (mine) on stage. */
-export type SetEntry = { kind: 'song'; id?: number; title: string; body: string; chords: Grip[]; transpose: number; capo: number | null; note: string; mine?: MyView } | { kind: 'break'; note: string };
+export type SetEntry = { kind: 'song'; id?: number; version?:number; rev?:number; title: string; body: string; chords: Grip[]; transpose: number; capo: number | null; note: string; mine?: MyView } | { kind: 'break'; note: string };
 let queue: SetEntry[] | null = null, qi = 0;
 const parsed = new Map<string, Song>();
 /** Gig plus personal: sounding = song + gig transpose + my view + extra (Podium ±); capo = mine ?? gig ?? song. Print leaves mine out. */
@@ -1737,8 +1737,8 @@ function shownSong() {
   const e = !$('stage').hidden ? curEntry() : null;
   if (e?.kind === 'break') return null;
   const st = !$('stage').hidden ? viewSemis : 0; // the stage's own transpose: the audio is not shifted (Meespelen says so)
-  if (e) return { key: songKey(), body: e.body, editable: false, song: e.id, semis: e.transpose + st };
-  return { key: songKeyOpen(), body: text(), editable: !viewing, song: cur?.kind === 'band' ? cur.id : undefined, semis: st };
+  if (e) return { key: songKey(), body: e.body, editable: false, song: e.id, version:e.version,rev:e.rev, semis: e.transpose + st };
+  return { key: songKeyOpen(), body: text(), editable: !viewing, version:cur?.kind==='band'?cur.v:undefined,rev:cur?.kind==='band'?cur.rev:undefined,dirty,song: cur?.kind === 'band' ? cur.id : undefined, semis: st };
 }
 /** Show section seq (play order) on stage: turn to its page, or scroll it near the top. */
 function stageFollow(seq: number) {
@@ -2327,6 +2327,11 @@ export async function showSongs(id: number | null) {
   rerender();
   if (id && cur?.kind === 'band' && cur.id === id) practiceSong(id, () => song.sections.map(s => s.name));
   drawCoEdit();
+  const route=new URL(location.href), align=/^(\d+):([a-z0-9]+)$/.exec(route.searchParams.get('uitlijnen')??'');
+  if(align && id && cur?.kind==='band' && cur.id===id){
+    route.searchParams.delete('uitlijnen');history.replaceState(null,'',route);
+    alignTake(+align[1],align[2]);
+  }
   if (id && cur?.kind === 'band' && cur.id === id && new URLSearchParams(location.search).get('delen')==='1') {
     history.replaceState(null,'','/liedjes/'+id);
     infoPanel();

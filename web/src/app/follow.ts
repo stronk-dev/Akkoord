@@ -8,30 +8,33 @@
 //
 // A song's tracks (docs/TRACKS.md: Origineel, Instrumentaal, Karaoke, home
 // takes, stems) are sources too. With an Origineel and no pick on this device,
-// it is the default: section stamps (Markeer) are then timed to the original.
+// it is the default: legacy section stamps are then timed to the original.
 // Media elements can loop a section and slow down with the pitch kept; stems
 // get a mixer (mute/solo/volume); Meezingen (sing.ts) scrolls the lyrics.
 
-import { $, app, on, owner, esc, load, settings, store, toast, bp, full } from './core.ts';
+import { $, app, on, owner, esc, api, load, settings, store, toast, bp, full } from './core.ts';
 import * as P from './recplayer.ts';
 import { mountAlong, expand, collapse } from './nowplaying.ts';
 import { icon } from './icons.ts';
 import { parseSong, arranged, fmtClock, type Song } from '../song/parse.ts';
-import { timeline, spanAt, headerRows, stampHeader, type Span } from '../song/timeline.ts';
+import { timeline, spanAt, type TimelineOpts, type Span } from '../song/timeline.ts';
 import { mediaOf, karaokeSearch, type Media } from '../song/media.ts';
 import { parseMeter, parseTempo, tapTempo, clampBpm, type Meter } from '../music/beat.ts';
 import { audio, run, countInOnly, setVolume, getVolume, type Run } from './metronome.ts';
 import { audioSource, urlSource, chapterSource, manualClock, youtubeSource, spotifySource, stemsSource, type Source, type EmbedProblem } from './player.ts';
-import { aliases, practiceKey, specific, isTakePick, takeFor, sameTake, type PracticeTake } from '../music/practicetake.ts';
+import { aliases, practiceKey, specific, takeLine, isTakePick, takeFor, sameTake, type PracticeTake } from '../music/practicetake.ts';
 import { songTracks, trackSources, type TrackSource } from './trackplay.ts';
 import { loopJump, RATES, type Loop } from '../music/stems.ts';
 import { openSing, closeSing, singOpen, sungLines } from './sing.ts';
 import { PARTS, PRESETS, type PartPreset } from '../music/parts.ts';
 import { onLive, onLiveOpen, setDoing } from './live.ts';
+import { editTiming, dismissTiming } from './performance.ts';
+import { toR } from '../music/playline.ts';
+import { corrected, estimated, legacy, performanceSpans, performanceLines, validBlocks, type Alignment, type Block } from '../song/performance.ts';
 import { volHtml } from './listen.ts';
 
 /** song: the band song's id (for its reference take and tracks); semis: the sheet is shown transposed by this much (stage, set). */
-export interface Shown { key: string; body: string; editable: boolean; song?: number; semis?: number }
+export interface Shown { key: string; body: string; editable: boolean; song?: number; semis?: number; rev?: number; version?: number; dirty?: boolean }
 export interface FollowHooks {
   /** The song on screen (the open song, or the stage's set entry); null on a set break. */
   shown(): Shown | null;
@@ -101,11 +104,6 @@ function now(): number {
 }
 const playing = () => (mode === 'metro' ? !!metro : mode === 'media' && !!media && media.playing());
 
-/** Current position for "Tijd vastleggen", or null when nothing is playing along. */
-export function transportTime(): number | null {
-  return dock && mode !== 'none' ? Math.max(0, now()) : null;
-}
-
 async function play() {
   if (busy || playing()) return;
   if (mode === 'none') { expand(); showSources(true); toast('Kies eerst wat er speelt: een opname, een bestand of de metronoom.'); return }
@@ -140,6 +138,7 @@ function seek(t: number) {
 }
 
 function stopAll() {
+  dismissTiming();
   pendingStart = undefined;
   cancelCount();
   loop = null;
@@ -147,6 +146,93 @@ function stopAll() {
   gen++; activeTake = undefined; takePart = 'all';
   media?.destroy(); media = null; mediaId = ''; metroPos = 0; mode = 'none';
   if (dock) { $('dkMedia').replaceChildren(); note('') }
+}
+
+let mappings:Alignment[]=[], mappingPath='', mappingEpoch=0, mapChange=0;
+let activeMap:Alignment|undefined, passes:Block[]=[], sourceLength=0, inherited=false;
+let requestedTake='', manualSelection=false;
+
+function concrete(){
+  if(activeTake)return specific(activeTake);
+  if(mediaId.startsWith('m')){
+    const link=mediaLinks()[+mediaId.slice(1)]?.m;
+    return link?link.kind+':'+link.id:'';
+  }
+  const track=tracks.find(t=>t.id===mediaId);
+  return track?'t'+track.tracks[0].id:'';
+}
+function originalKey(){
+  const original=tracks.find(t=>t.kind==='original');
+  if(original)return original.id;
+  const l=mediaLinks()[0]?.m;
+  return l?l.kind+':'+l.id:'';
+}
+async function refreshMappings(){
+  const epoch=++mappingEpoch;
+  if(!mappingPath||!app.me||!full())return;
+  const r=await api<{items:Alignment[]}>('GET',mappingPath,undefined,true);
+  if(epoch!==mappingEpoch||!dock)return;
+  mappings=r.ok?r.j.items??[]:[];
+  mapChange++;
+  tick();
+}
+function timingStatus(){
+  const m=activeMap;
+  return m?.stale?'Gewijzigd · nalopen':m?.blocks?.length?'Uitgelijnd door '+m.author:
+    inherited?'Overgenomen uit de tekst · nalopen':m?.proposal?.blocks.length?'Voorstel · nog nalopen':'Secties geschat';
+}
+function copies(){
+  return mappings.filter(m=>m!==activeMap&&!m.stale&&(!m.private||activeMap?.private)).flatMap(m=>{
+    const old=m.blocks.length?m.blocks:m.source===originalKey()?legacy(song,{}):[];
+    if(!old.length)return [];
+    const t=takes.find(t=>specific(t)===m.source);
+    const link=mediaLinks().find(l=>l.m.kind+':'+l.m.id===m.source);
+    return [{name:t?takeLabel(m.source,t):tracks.find(x=>x.id===m.source)?.label??(link?link.label+' · '+link.m.id:m.source),blocks:old}];
+  });
+}
+function bindMap(opts:TimelineOpts,duration:number){
+  const k=concrete(),plain=timeline(song,opts);
+  activeMap=k?mappings.find(x=>x.source===k):undefined;
+  const s=hooks.shown();
+  const compatible=!s?.dirty&&(!s?.rev||s.rev===activeMap?.song_rev);
+  const old=k&&k===originalKey()&&sourcesLoaded&&!activeMap?.rev?legacy(song,opts):[];
+  sourceLength=duration||Math.max(plain.at(-1)?.end??1,activeMap?.blocks?.length?(activeMap.blocks.at(-1)!.start+15):1);
+  const use=activeMap&&!activeMap.stale&&compatible&&validBlocks(activeMap.blocks,plain.length,sourceLength)?activeMap.blocks:undefined;
+  inherited=!use&&validBlocks(old,plain.length,sourceLength);
+  passes=use??(inherited?old:k?estimated(song,opts,duration):[]);
+  tl=passes.length?performanceSpans(song,passes,sourceLength,!!use||inherited):plain;
+  const show=!!k&&!!refFor&&!!plain.length;
+  $('dkTiming').hidden=!show;
+  $('dkTiming').textContent=activeMap&&!compatible?'Sla het liedje op en open het opnieuw':timingStatus();
+  $('dkAlign').hidden=!show||!activeMap?.writable||!compatible;
+  $('dkCopyTiming').hidden=$('dkAlign').hidden||!copies().length;
+  cur=staged=-1;paint();
+}
+function saveTiming(a:Alignment){
+  mappingEpoch++;
+  mappings=mappings.map(m=>m.source===a.source?a:m);
+  mapChange++;loop=null;draw();
+  toast(a.private?'Uitlijning voor jou opgeslagen.':'Uitlijning opgeslagen voor de band.',3000,'nod');
+  void refreshMappings();
+}
+function alignSource(copy=false,fromSing?:Block[]){
+  if(!activeMap?.writable||$('dkAlign').hidden||!passes.length)return;
+  const current=activeMap,session=gen,sourceBody=body;
+  const take=activeTake,recording=take?.recording??tracks.find(t=>t.id===mediaId)?.tracks[0].id;
+  const line=take?takeLine(take):null;
+  const valid=()=>!!dock&&session===gen&&sourceBody===body&&current.source===activeMap?.source&&!!activeMap?.writable;
+  editTiming({current,path:mappingPath,title:song.title+' · '+sourceName(),song,duration:sourceLength,
+    available:copies(),initial:fromSing??passes,copy,recording,toRaw:t=>line?toR(line,t):t,
+    time:now,playing,toggle:P.toggle,seek,saved:saveTiming,valid});
+}
+
+/** Direct entry from a linked chapter or the song inspector, never via
+ * a reference shortcut that could have changed since the user clicked. */
+export function alignTake(recording:number,chapter:string){
+  if(!full()||!hooks.shown()?.song)return;
+  if(dock)closeDock();
+  requestedTake='take:'+recording+':'+chapter;
+  openDock();
 }
 
 // ---------- the song ----------
@@ -164,7 +250,7 @@ async function loadTracks(want: number) {
   const data = await songTracks(want);
   if (refFor !== want || request !== trackRequest) return;
   if (!data) { pendingStart?.(); return }
-  sourcesLoaded = true;
+  sourcesLoaded = true; mapChange++;
   const old = tracks.find(t => t.id === mediaId);
   tracks = trackSources(data.tracks);
   takes = data.takes;
@@ -200,6 +286,11 @@ function sync(s = hooks.shown()): boolean {
     void loadTracks(refFor);
     if (dock) { drawSources(); drawPractice() }
   }
+  const path = s.song ? '/api/songs/'+(s.version||s.song)+'/alignments' : '';
+  if (path !== mappingPath || s.body !== body) {
+    mappingPath=path; mappings=[]; mapChange++;
+    void refreshMappings();
+  }
   if (s.body !== body) {
     body = s.body; song = parseSong(body); meter = parseMeter(song.meta.time);
     if (!bpmSet) bpm = parseTempo(song.meta.tempo) ?? 100;
@@ -208,10 +299,11 @@ function sync(s = hooks.shown()): boolean {
     if (dock && awaitLink >= 0) { const n = mediaLinks().length; if (n > awaitLink) { awaitLink = -1; void choose('m' + (n - 1), true) } }
   }
   // Without stamps, section lengths follow the tempo: the metronome's own, or the song's Tempo:.
-  const tk = [mode, bpm, meter.beats, body].join('|');
+  const duration = media?.duration() || 0;
+  const tk = [mode, mediaId, mapChange, s.rev, s.dirty, duration, bpm, meter.beats, body].join('|');
   if (tk === timelineKey) return true;
   timelineKey = tk;
-  tl = timeline(song, { bpm: mode === 'metro' ? bpm : parseTempo(song.meta.tempo), beats: meter.beats });
+  bindMap({ bpm: mode === 'metro' ? bpm : parseTempo(song.meta.tempo), beats: meter.beats },duration);
   return true;
 }
 function mediaLinks(): { m: Media; label: string }[] {
@@ -249,8 +341,9 @@ function sourceName(): string {
 // ---------- highlight + stage ----------
 function paint() {
   for (const el of document.querySelectorAll('.ak-b.ak-now')) el.classList.remove('ak-now');
-  if (!dock || cur < 0) return;
-  for (const el of document.querySelectorAll(`#pages [data-seq="${cur}"], #stage [data-seq="${cur}"]`)) el.classList.add('ak-now');
+  const seq=passes[cur]?.seq??cur;
+  if (!dock || seq < 0) return;
+  for (const el of document.querySelectorAll(`#pages [data-seq="${seq}"], #stage [data-seq="${seq}"]`)) el.classList.add('ak-now');
 }
 const watch = new MutationObserver(() => { if (dock) paint() });
 
@@ -263,16 +356,14 @@ function tick() {
   if (i !== cur) { cur = i; paint() }
   // The loop: back to its start at its end (the media's own seek: no tick from inside a tick).
   if (loop && media && mode === 'media' && media.playing()) { const j = loopJump(loop, t); if (j !== null) media.seek(j) }
-  if (stageOpen() && cur >= 0 && staged !== cur) { staged = cur; hooks.stageFollow(cur) }
+  const seq=passes[cur]?.seq??cur;
+  if (stageOpen() && seq >= 0 && staged !== cur) { staged = cur; hooks.stageFollow(seq) }
   if (!stageOpen()) staged = -1;
   const d = mode === 'media' ? media?.duration() : null;
   $('dkTime').textContent = `${fmtClock(Math.max(0, t))}${d ? ' / ' + fmtClock(d) : ''}`;
   const sp = tl[cur];
   $('dkSec').textContent = sp ? sp.name + (sp.occ ? ` (${sp.occ + 1}e keer)` : '') + (sp.timed ? '' : ' ~') : '';
-  $('dkSec').title = sp && !sp.timed ? 'Geschat uit de akkoorden en het tempo; zet tijden met Markeer of [Sectie @m:ss].' : '';
-  const mi = tl.findIndex(x => !x.timed);
-  $('dkMark').textContent = mi >= 0 ? tl[mi].name : '';
-  $('dkMark').parentElement!.hidden = mi < 0 || !shown?.editable;
+  $('dkSec').title = sp && !sp.timed ? 'Geschat uit de akkoorden en het tempo.' : '';
   const p = playing() || busy;
   setDoing('play', playing()); // presence: "Anna speelt mee"
   const pb = $('dkPlay');
@@ -296,24 +387,6 @@ function updateTransport() {
     showSources(!choice);
   }
   P.updateFollow(title, lastDuration, tl.map(x => ({ start: x.start, end: x.end, title: x.name })));
-}
-
-// ---------- marking: stamp the first section without a time with the current time ----------
-function markNext() {
-  const s = hooks.shown(), ta = $<HTMLTextAreaElement>('src');
-  if (!s?.editable || ta.readOnly) { toast('Markeren kan in het geopende liedje, niet op een setlijst of in een oude versie.'); return }
-  const secs = arranged(song), mark = tl.findIndex(x => !x.timed);
-  if (mark < 0) { toast('Alle secties hebben een tijd. Klik op een [sectie] in de tekst om er een te verzetten.'); return }
-  const sec = secs[mark], occ = tl[mark].occ;
-  const rows = headerRows(body), idx = song.sections.indexOf(sec);
-  if (rows.length !== song.sections.length || idx < 0) { toast('Markeren werkt met koppen tussen haken: [Refrein].'); return }
-  const lines = ta.value.split('\n');
-  lines[rows[idx]] = stampHeader(lines[rows[idx]], Math.max(0, now()), occ);
-  const a = ta.selectionStart, b = ta.selectionEnd;
-  ta.value = lines.join('\n'); ta.setSelectionRange(a, b);
-  ta.dispatchEvent(new Event('input'));
-  toast(`${sec.name} begint op ${fmtClock(Math.max(0, now()))}.`, 2500, 'nod');
-  tick();
 }
 
 // ---------- dock ----------
@@ -444,17 +517,28 @@ function sing() {
   // Prefer a band's own karaoke or instrumental track, then a vocal-free original.
   const k = tracks.find(t => t.kind === 'karaoke') ?? tracks.find(t => t.kind === 'backing') ?? tracks.find(t => t.kind === 'no-vocals');
   const on = tracks.find(t => t.id === mediaId);
-  if (!activeTake && k && !(on && (on.kind === 'karaoke' || on.kind === 'backing' || on.kind === 'no-vocals'))) void choose(k.id);
+  if (!manualSelection && !activeMap?.blocks.length && !activeTake && k && !(on && (on.kind === 'karaoke' || on.kind === 'backing' || on.kind === 'no-vocals'))) void choose(k.id);
   openSing({
     song: () => song, bpm: () => (mode === 'metro' ? bpm : parseTempo(song.meta.tempo)), beats: () => meter.beats,
     time: () => Math.max(0, now()), playing: () => playing() || busy,
     toggle: P.toggle, seek: P.seek,
     source: () => sourceName(),
-    takeSession: () => activeTake ? gen : null,
+    takeSession: () => activeTake || activeMap?.writable ? gen : null,
+    timing: () => timelineKey,
+    lines: () => passes.length ? performanceLines(song,passes,sourceLength) : undefined,
+    status: () => timingStatus(),
+    canSave: () => !!activeMap?.writable && !$('dkAlign').hidden,
+    correct: lines => {
+      const blocks=corrected(passes,lines,sourceLength);
+      if(!validBlocks(blocks,arranged(song).length,sourceLength)){
+        toast('De correctie valt buiten de opname. Pas de secties aan in Uitlijnen.');return;
+      }
+      closeSing();alignSource(false,blocks);
+    },
     volume: () => volKind(),
     volHtml: () => volFor(volKind(), undefined),
     // Imported line times (LRCLIB) belong to the original's clock: its link (embedded or by hand) or the Origineel track.
-    original: () => mode === 'media' && (mediaId[0] === 'm' || tracks.find(t => t.id === mediaId)?.tracks[0].kind === 'original'),
+    original: () => !!concrete() && concrete()===originalKey(),
   });
 }
 
@@ -508,6 +592,7 @@ function useTake(id: string, t: PracticeTake, part: PartPreset) {
 }
 
 async function choose(id: string, pick = false) {
+  if(pick)manualSelection=true;
   if (id === 'file') { $<HTMLInputElement>('dkFile').click(); return }
   if (id === 'addlink') { awaitLink = mediaLinks().length; document.getElementById('sAddLink')?.click(); return }
   if (isTakePick(id)) {
@@ -632,7 +717,7 @@ export function openDock(o: { min?: boolean; play?: boolean } = {}) {
     <div data-transport></div>
     <div class="dk-row dk-tools">
       <button class="sm" id="dkSing" data-a="sing" data-tip="De tekst groot in beeld, regel voor regel met de opname mee" hidden>${icon('mic')} Meezingen</button>
-      <button class="sm" data-a="mark" data-tip="Zet de huidige tijd in de tekst bij de eerste sectie zonder tijd ([Refrein @1:02]); druk telkens als een sectie begint">${icon('flag')} Markeer <span id="dkMark"></span></button>
+      <span class="small" id="dkTiming" hidden></span><button class="sm" data-a="align" id="dkAlign" hidden>Uitlijnen…</button><button class="sm" data-a="copyTiming" id="dkCopyTiming" hidden>Begin vanaf…</button>
     </div>
     <div class="dk-row dk-tr">
       <button class="sm" id="dkCount" data-a="count" data-tip="Eén maat aftellen voor het begint">Aftellen</button>
@@ -643,7 +728,7 @@ export function openDock(o: { min?: boolean; play?: boolean } = {}) {
       <button class="sm" id="dkLoop" data-a="loop"></button>
       <select id="dkRate" aria-label="Snelheid van de opname" data-tip="Langzamer oefenen; de toonhoogte blijft gelijk">${RATES.map(r => `<option value="${r}">${r === 1 ? 'Normaal tempo' : Math.round(r * 100) + '%'}</option>`).join('')}</select>
       <label id="dkPartLabel" hidden>Partijen <select id="dkTakePart">${Object.entries(PRESETS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('')}</select></label>
-      <button class="sm" id="dkOrig" data-a="orig" data-tip="Speel het Origineel: tijden die je markeert horen bij die opname" hidden>${icon('flag')} Origineel als klok</button>
+      <button class="sm" id="dkOrig" data-a="orig" data-tip="Speel de oorspronkelijke opname" hidden>${icon('flag')} Origineel</button>
     </div>
     <div class="dk-row dk-mix" id="dkMix" hidden></div>`;
   mountAlong(dock, !!o.min);
@@ -678,7 +763,8 @@ export function openDock(o: { min?: boolean; play?: boolean } = {}) {
     switch (b.dataset.a) {
       case 'sources': showSources($('dkSrc').hidden); break;
       case 'close': closeDock(); break;
-      case 'mark': markNext(); break;
+      case 'align': alignSource(); break;
+      case 'copyTiming': alignSource(true); break;
       case 'loop': {
         if (loop) { P.setLoop(null); break }
         const sp = tl[cur];
@@ -708,17 +794,31 @@ export function openDock(o: { min?: boolean; play?: boolean } = {}) {
   });
   watch.observe($('pages'), { childList: true }); watch.observe($('stage'), { childList: true, subtree: true });
   if (o.min) dock.classList.add('dk-min');
+  const requested=requestedTake;
+  requestedTake=''; manualSelection=!!requested;
   key = ''; body = ''; sync(); draw();
   timer = window.setInterval(tick, 100);
   wantPlay = !!o.play;
   // A reconnect or a vote can supersede the first request while opening.
   // Only the latest list can resolve the pick. Closing, changing songs or
   // choosing a source manually cancels this one-shot start in stopAll().
-  const selected = picked(key);
+  const selected = requested || picked(key);
+  if(selected)manualSelection=true;
   const start = () => {
     if (pendingStart !== start) return;
     pendingStart = undefined;
     if (!dock || mode !== 'none') return;
+    if(requested){
+      if(!takeFor(takes,requested)){unavailable();return}
+      void choose(requested,true).then(async()=>{
+        const openGen=gen;
+        await refreshMappings();
+        if(!dock||openGen!==gen)return;
+        if(!activeMap?.writable){toast('Deze uitvoering kun je niet uitlijnen.');return}
+        alignSource();
+      });
+      return;
+    }
     const first = o.play ? pickId() : preferred(); // the stage's play button asks for it: a new tab is fine then
     if (first) void choose(first);
     else if (isTakePick(selected)) {
@@ -781,13 +881,15 @@ export function initFollow(h: FollowHooks) {
     }
   });
   const recheck = () => {
-    if (refFor && (dock || stageOpen())) void loadTracks(refFor);
+    if (refFor && (dock || stageOpen())) {void loadTracks(refFor);void refreshMappings()}
   };
   onLiveOpen(recheck);
   window.addEventListener('judgechange', recheck);
   onLive(e => {
+    if (mappingPath && e.path===mappingPath)void refreshMappings();
     if (!refFor || e.topic !== 'recordings') return;
     if (e.type === 'job') {
+      if(e.data?.kind==='alignment'&&e.data.state==='done')void refreshMappings();
       if (e.data?.kind === 'parts' && e.data.state === 'done' &&
         (takes.some(t => t.recording === e.data.recording) || tracks.some(t => t.tracks.some(x => x.id === e.data.recording)))) recheck();
     } else if (/^\/api\/recordings\/(?:refs|judge|archive|takes|\d+(?:\/(?:share|helpers|track|publish|keep))?)$/.test(e.path ?? '')) recheck();
@@ -798,7 +900,9 @@ export function initFollow(h: FollowHooks) {
     if (!dock || mode === 'none') return;
     const sh = (e.target as HTMLElement).closest('.ak-sh'), b = sh?.closest<HTMLElement>('[data-seq]');
     if (!b || !b.closest('#pages,#stage')) return;
-    const sp = tl[+b.dataset.seq!];
+    const seq=+b.dataset.seq!;
+    const index=passes.length?(passes[cur]?.seq===seq?cur:passes.findIndex(x=>x.seq===seq)):seq;
+    const sp = tl[index];
     if (!sp) return;
     e.stopPropagation(); e.preventDefault();
     seek(sp.start);

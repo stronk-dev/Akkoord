@@ -29,6 +29,11 @@ export interface SingHost {
   takeSession(): number | null;
   /** The original recording plays (its YouTube/Spotify link or the Origineel track): imported line times then always apply. */
   original(): boolean;
+  timing():unknown;
+  lines():LineTime[]|undefined;
+  status():string;
+  canSave():boolean;
+  correct(lines:LineTime[]):void;
   /** What the listening volume can do for the source (player.ts Source.volume), and its control (listen.ts). */
   volume(): string;
   volHtml(): string;
@@ -37,6 +42,7 @@ export interface SingHost {
 let el: HTMLElement | null = null, host: SingHost | null = null, timer = 0;
 let lines: LineTime[] = [], forSong: Song | null = null, forOrig = false, cur = -2, back: HTMLElement | null = null;
 let sheet: LineTime[] = [], session: number | null = null, upcoming = -1;
+let binding:unknown;
 let points: TakePoint[] = [], picking = false, rest: number | undefined;
 
 /** How many lines there are to sing (0: nothing to offer). */
@@ -47,7 +53,8 @@ function build() {
   const h = host!, song = h.song();
   forSong = song; forOrig = h.original();
   session = h.takeSession(); points = []; picking = false; rest = undefined;
-  sheet = lines = lineTimeline(song, { bpm: h.bpm(), beats: h.beats(), cues: forOrig ? 'always' : 'fallback' });
+  binding=h.timing();
+  sheet = lines = h.lines() ?? lineTimeline(song, { bpm: h.bpm(), beats: h.beats(), cues: forOrig ? 'always' : 'fallback' });
   cur = -2;
   const body = el!.querySelector<HTMLElement>('.sg-lines')!;
   body.innerHTML = lines.length
@@ -64,7 +71,9 @@ function showSync(error?: string) {
   box.classList.toggle('sg-picking', picking);
   box.querySelector('.sg-status')!.textContent = error ?? (picking
     ? rest === undefined ? 'Tik op de regel die nu begint.' : 'Tussenspel · tik op de eerste regel zodra de zang begint.'
-    : points.length ? `Geschat · ${points.length} ${points.length === 1 ? 'correctie' : 'correcties'} voor deze sessie` : 'Timing geschat voor deze take');
+    : points.length ? `Geschat · ${points.length} ${points.length === 1 ? 'correctie' : 'correcties'} voor deze sessie` : host!.status()==='Secties geschat'?'Timing geschat voor deze take':host!.status());
+  const save=box.querySelector<HTMLElement>('[data-sg=save]')!;
+  save.hidden=picking||!points.length||!host!.canSave();
   box.querySelector('[data-sg=align]')!.textContent = picking ? 'Annuleren' : 'Gelijkzetten';
   box.querySelector<HTMLElement>('[data-sg=rest]')!.hidden = picking;
   box.querySelector<HTMLElement>('[data-sg=reset]')!.hidden = picking || !points.length;
@@ -83,7 +92,7 @@ function align(i: number) {
 
 function tick() {
   if (!el || !host) return;
-  if (host.song() !== forSong || host.original() !== forOrig || host.takeSession() !== session) build();
+  if (host.timing()!==binding || host.song() !== forSong || host.original() !== forOrig || host.takeSession() !== session) build();
   const t = host.time();
   el.querySelector('.sg-time')!.textContent = fmtClock(t);
   el.querySelector('.sg-src')!.textContent = host.source();
@@ -134,11 +143,11 @@ export function openSing(h: SingHost) {
         <button class="sm" data-sg="back" aria-label="5 seconden terug">−5</button><button class="pri" data-sg="play" aria-label="Afspelen"></button><button class="sm" data-sg="fwd" aria-label="5 seconden vooruit">+5</button>
         <span class="sg-time"></span><span class="sg-vol"></span>
         <button class="sm" data-sg="close" aria-label="Meezingen sluiten" data-tip="Sluiten (Esc); de muziek speelt door">${icon('x')}</button></div>
-      <p class="sg-hint small" hidden>De regels zijn geschat uit de akkoorden. Zet tijden met Markeer in Meespelen of [Sectie @m:ss] voor een betere timing.</p>
+      <p class="sg-hint small" hidden>De regels zijn geschat uit de akkoorden. Kies Uitlijnen bij de geluidsbron om de timing aan te passen.</p>
       <div class="sg-sync" hidden><span class="sg-status" role="status"></span>
         <button class="sm" data-sg="align">Gelijkzetten</button>
         <button class="sm" data-sg="rest">Tussenspel</button>
-        <button class="sm" data-sg="reset" hidden>Herstel</button></div>
+        <button class="sm" data-sg="reset" hidden>Herstel</button><button class="sm" data-sg="save" hidden>Bekijken en opslaan…</button></div>
       <div class="sg-lines"></div>`;
     el.addEventListener('click', e => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sg]'), l = (e.target as HTMLElement).closest<HTMLElement>('.sg-l');
@@ -147,6 +156,7 @@ export function openSing(h: SingHost) {
         else if (b.dataset.sg === 'play') host?.toggle();
         else if (b.dataset.sg === 'back') host?.seek((host?.time() ?? 0) - 5);
         else if (b.dataset.sg === 'fwd') host?.seek((host?.time() ?? 0) + 5);
+        else if (b.dataset.sg === 'save') host?.correct(lines);
         else if (b.dataset.sg === 'align' || b.dataset.sg === 'rest') {
           picking = !picking; rest = b.dataset.sg === 'rest' ? host?.time() : undefined;
           showSync();

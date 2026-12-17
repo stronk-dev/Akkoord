@@ -1,5 +1,5 @@
 // Browser test of play-along: timed sections on the sheet, the dock with a
-// local (generated, silent) audio file, seeking and section follow, Markeer,
+// local (generated, silent) audio file, seeking and section follow, source timing,
 // the metronome clock and stage follow. No network: nothing third-party loads.
 // usage: node test/e2e/play.mjs <baseURL> <invite>
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
@@ -64,9 +64,7 @@ try {
   check((await A.text('#dkSec')) === 'Refrein', 'transport names the current section', await A.text('#dkSec'));
   await tap('#dock [data-a=fwd]'); await tap('#dock [data-a=fwd]');
   check(await A.until(`return document.querySelector('#pages .ak-now')?.dataset.seq==='2'`), 'seek to 0:20: untimed Couplet (spread between stamps)', await now());
-  // Markeer stamps the first section without a time, in the text.
-  await tap('#dock [data-a=mark]');
-  check(await A.until(`return document.getElementById('src').value.includes('[Couplet @0:20]')`), 'Markeer writes [Couplet @0:20] into the text');
+  check(await A.ev(`return !document.querySelector('[data-a=mark]')&&!document.getElementById('src').value.includes('[Couplet @0:20]')`), 'a local file cannot stamp the shared song');
   await tap('#pages [data-seq="3"] .ak-sh');
   check(await A.until(`return Math.abs(document.getElementById('plAudio').currentTime-30)<0.01 && document.querySelector('#pages .ak-now')?.dataset.seq==='3'`), 'tapping a section title seeks there (second Refrein, 0:30)');
 

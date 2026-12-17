@@ -1,7 +1,7 @@
 // Browser test of a song's tracks in use (docs/TRACKS.md, agent S): Meespelen
 // with the uploaded Instrumentaal (the sheet follows its clock), slow-down with
 // the pitch kept and a looped section, the Origineel as the default source and
-// the clock that Markeer stamps, Meezingen (lines scroll with the karaoke
+// legacy timing on the original, Meezingen (lines scroll with the karaoke
 // track; nothing of it for aanhang), and a stem group's mixer (mute/solo set
 // the gains, stems stay in sync, rate applies to all). The listening volume
 // (AUDIT "Player volume (16 Dec)", listen.ts): Muziek and Klik in the dock,
@@ -224,7 +224,7 @@ try {
   check(await A.until(`return akListen.state().vol===1`), 'on the slider ↑ is a 5 % step too (not the range\'s 1 %)');
 
 
-  // ---- anchor against the Origineel: Markeer stamps on its clock ----
+  // ---- anchor against the Origineel: legacy times stay on this clock ----
   await tap('#dock [data-a=orig]');
   check(await A.until(`return document.getElementById('plAudio')?.src.includes('/recordings/${ids.orig}/audio')&&document.getElementById('dkOrig').hidden`), 'Origineel als klok switches to the Origineel');
   await A.until(`return document.getElementById('plAudio').duration>15`);
@@ -232,9 +232,12 @@ try {
   await A.until(`return Math.abs(document.getElementById('plAudio').currentTime-10)<0.05`);
   await A.ev(`const a=document.getElementById('plAudio');a.pause();a.currentTime=10`);
   await sleep(200);
-  await tap('#dock [data-a=mark]');
-  check(await A.until(`return /\\[Brug @0:10\\]/.test(document.getElementById('src').value)`), 'Markeer stamps the untimed Brug at the Origineel\'s 0:10',
-    await A.ev(`return document.getElementById('src').value.split('\\n').filter(l=>l.startsWith('[')).join(' ')`));
+  check(await A.until(`return !document.querySelector('[data-a=mark]')&&!dkAlign.hidden&&dkTiming.textContent.includes('Overgenomen')`),'legacy stamps are reviewable only on the original');
+  await tap('#dkSing');
+  check(await A.until(`return document.getElementById('sing')&&plAudio.src.includes('/recordings/${ids.orig}/audio')`),'an explicitly selected original stays selected in Meezingen');
+  await tap('[data-sg=close]');
+  await tap('#dkSources'); await tap(`#dkSrc [data-src="t${ids.karaoke}"]`);
+  check(await A.until(`return dkTiming.textContent==='Secties geschat'`),'karaoke does not inherit the original clock');
 
   // ---- Meezingen: the karaoke track plays, lines scroll ----
   check(await A.ev(`return !document.getElementById('dkSing').hidden`), 'Meezingen offered to a member');
