@@ -20,7 +20,7 @@ cells contact_requests conversation_members conversation_reads conversation_vote
 conversations direct_pairs event_rsvps event_takes fed_keys invaller_asks
 invaller_instruments invaller_optin invaller_requests jam_comparisons
 jam_instruments jam_pool jam_votes message_reactions messages mod_hidden mod_log
-moment_cards moment_mutes moment_off musician_cards pairings passkeys person_blocks
+moment_cards moment_mutes moment_off musician_cards pairings part_policy_revisions passkeys person_blocks
 plans plein_held plein_joins plein_log plein_moderators plein_prefs pleinen
 prikbord_interest prikbord_posts prikbord_reactions prikbord_searches
 problem_reports push_marks push_subscriptions reclaim_approvals reclaims reports
@@ -35,7 +35,7 @@ webauthn_challenges
 const bandTables = `
 agendas archived_nights availability band_agreements band_page_gigs band_page_names
 band_page_takes band_pages band_parts band_rest calendar_feeds departures events
-hub_takes invites jobs learn_lists media media_nights members planner_changes played
+hub_takes invites jobs learn_lists media media_nights members part_policies planner_changes played
 pot_entries practice_log publish_batches recording_parts recording_policies recording_takes
 recordings repertoire_band repertoire_lists required_roles rest_log rest_members
 rest_votes setlists share_links song_files song_merges song_refs songs
@@ -56,6 +56,7 @@ var bandChildren = map[string]bandKey{
 	"member_avatars":        {"member_id", "members", "id"},
 	"member_roles":          {"member_id", "members", "id"},
 	"notices":               {"member_id", "members", "id"},
+	"part_requests":         {"recording_id", "recordings", "id"},
 	"played_songs":          {"played_id", "played", "id"},
 	"pot_shares":            {"entry_id", "pot_entries", "id"},
 	"recording_clocks":      {"recording_id", "recordings", "id"},

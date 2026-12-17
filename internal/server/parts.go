@@ -53,11 +53,15 @@ func (s *server) startParts() {
 	}
 }
 
-func (s *server) scheduleParts(id int64) {
-	gen := int64(1)
+func (s *server) partGeneration() int64 {
 	if s.stems != nil {
-		gen = stemsGeneration
+		return stemsGeneration
 	}
+	return 1
+}
+
+func (s *server) scheduleParts(id int64) {
+	gen := s.partGeneration()
 	if err := s.st.ScheduleParts(s.jobs.ctx, id, gen); err != nil {
 		if s.jobs.ctx.Err() == nil {
 			slog.Error("scheduling parts", "err", err)
@@ -80,6 +84,7 @@ type partStatus struct {
 	Available bool    `json:"available"`
 	Progress  float64 `json:"progress"`
 	Retry     bool    `json:"retry"`
+	Request   bool    `json:"request"`
 	Model     string  `json:"model,omitempty"`
 	Gen       int64   `json:"gen,omitempty"`
 	Bytes     int64   `json:"bytes,omitempty"`
@@ -116,7 +121,7 @@ func (s *server) visibleParts(w http.ResponseWriter, r *http.Request, rec store.
 	return p, true
 }
 
-// GET /api/recordings/{id}/parts. POST requests a retry of a failed job.
+// GET /api/recordings/{id}/parts. POST starts deferred work or retries a failed job.
 // Never expose worker diagnostics, storage identifiers or private source IDs.
 func (s *server) recordingParts(w http.ResponseWriter, r *http.Request) {
 	rec, ok := s.recording(w, r)
@@ -139,7 +144,7 @@ func (s *server) recordingParts(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 409, "no worker")
 			return
 		}
-		err := s.st.RetryParts(r.Context(), m.Workspace.ID, rec.ID, m.ID)
+		err := s.st.RequestParts(r.Context(), m.Workspace.ID, rec.ID, m.ID, p.AudioRev, s.partGeneration())
 		if errors.Is(err, store.ErrStale) {
 			writeErr(w, 409, "cannot retry")
 			return
@@ -159,6 +164,8 @@ func (s *server) recordingParts(w http.ResponseWriter, r *http.Request) {
 		v.State, v.Progress, v.Gen, v.Model, v.Bytes, v.MadeAt = "ready", 1, p.Gen, p.Model, p.Bytes, p.MadeAt
 	case !allowed:
 		// Inactive bands may still have queued work from an earlier scope.
+	case p.State == "deferred":
+		v.State, v.Request = "deferred", editor && v.Available
 	case p.State == "failed":
 		if editor {
 			v.State, v.Retry = "failed", v.Available

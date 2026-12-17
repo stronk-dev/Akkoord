@@ -144,7 +144,8 @@ func (r LocalRunner) claim(ctx context.Context, short bool) (Job, error) {
  updated_at=?1,attempt=attempt+1,error='',served=(SELECT coalesce(max(served),0)+1 FROM jobs)
  WHERE id=(
  SELECT q.id FROM jobs q WHERE q.state='queued' AND q.not_before<=?1
- AND (?5=0 OR q.kind!='parts' OR q.workspace_id=?5)
+ AND (q.kind!='parts' OR ((?5=0 OR q.workspace_id=?5)
+ AND EXISTS(SELECT 1 FROM part_sources src WHERE src.id=q.recording_id AND src.workspace_id=q.workspace_id AND src.eligible)))
  AND (SELECT count(*) FROM jobs WHERE state='leased' AND runner_id=?2 AND lease_until>?1)<?4
  AND q.kind IN (`+kinds+`)`+duration+`
  ORDER BY (SELECT max(h.served) FROM jobs h WHERE h.workspace_id=q.workspace_id),
@@ -265,7 +266,7 @@ func (s *Store) AdminJobs(ctx context.Context) ([]AdminJob, error) {
  j.state='failed' AND (coalesce(json_extract(j.spec_json,'$.rev'),0)=0 OR
  EXISTS(SELECT 1 FROM recordings WHERE id=j.recording_id AND rev=json_extract(j.spec_json,'$.rev')))
  FROM jobs j JOIN workspaces w ON w.id=j.workspace_id
- WHERE ?1=0 OR j.kind!='parts' OR j.workspace_id=?1
+ WHERE j.kind!='parts' OR ((?1=0 OR j.workspace_id=?1) AND (j.state IN ('leased','done') OR `+partsEligible+`))
  ORDER BY CASE j.state WHEN 'failed' THEN 0 WHEN 'leased' THEN 1 WHEN 'queued' THEN 2 ELSE 3 END,j.updated_at DESC,j.id DESC LIMIT 50`, s.PartsWorkspace)
 	if err != nil {
 		return nil, err
@@ -285,9 +286,9 @@ func (s *Store) AdminJobs(ctx context.Context) ([]AdminJob, error) {
 func (s *Store) RetryJob(ctx context.Context, id int64, a Actor, kinds []string) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var kind string
-		err := tx.QueryRowContext(ctx, `UPDATE jobs SET state='queued',failures=0,error='',runner_id='',not_before=0,updated_at=?
- WHERE id=? AND state='failed' AND (?3=0 OR kind!='parts' OR workspace_id=?3) AND (coalesce(json_extract(spec_json,'$.rev'),0)=0 OR
- EXISTS(SELECT 1 FROM recordings WHERE id=jobs.recording_id AND rev=json_extract(jobs.spec_json,'$.rev')))
+		err := tx.QueryRowContext(ctx, `UPDATE jobs AS j SET state='queued',failures=0,error='',runner_id='',not_before=0,updated_at=?
+ WHERE id=? AND state='failed' AND (kind!='parts' OR ((?3=0 OR workspace_id=?3) AND `+partsEligible+`)) AND (coalesce(json_extract(spec_json,'$.rev'),0)=0 OR
+ EXISTS(SELECT 1 FROM recordings WHERE id=j.recording_id AND rev=json_extract(j.spec_json,'$.rev')))
  RETURNING kind`, nowMS(), id, s.PartsWorkspace).Scan(&kind)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrStale
