@@ -10,6 +10,12 @@ import (
 
 // List checks each installed object's envelope, never exposing partial keys.
 func (d *Disk) List(ctx context.Context) ([]string, error) {
+	return d.Inventory(ctx, false)
+}
+
+// Inventory optionally includes staging names, distinguished by a prefix
+// outside the object alphabet. Never count them as installed or readable.
+func (d *Disk) Inventory(ctx context.Context, stages bool) ([]string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -18,7 +24,7 @@ func (d *Disk) List(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	defer r.Close()
-	keys, _, _, err := inventory(ctx, r, true)
+	keys, _, _, err := inventory(ctx, r, true, stages)
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +44,7 @@ func (d *Disk) Status() (free, used int64, err error) {
 }
 
 func (d *Disk) capacity(r *os.Root, extra int64) (int64, int64, error) {
-	_, used, reserved, err := inventory(context.Background(), r, false)
+	_, used, reserved, err := inventory(context.Background(), r, false, false)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -64,7 +70,7 @@ func (d *Disk) reserve(r *os.Root, size int64) error {
 	return nil
 }
 
-func inventory(ctx context.Context, r *os.Root, list bool) ([]string, int64, int64, error) {
+func inventory(ctx context.Context, r *os.Root, list, stages bool) ([]string, int64, int64, error) {
 	names, err := namesIn(r)
 	if err != nil {
 		return nil, 0, 0, err
@@ -77,6 +83,15 @@ func inventory(ctx context.Context, r *os.Root, list bool) ([]string, int64, int
 		}
 		key, installed := strings.CutSuffix(name, ready)
 		if !installed {
+			if list && stages {
+				if k, ok := strings.CutSuffix(name, pending); ok && validKey.MatchString(k) {
+					keys = append(keys, "~"+k)
+				}
+				if k, ok := strings.CutSuffix(name, creating); ok && validKey.MatchString(k) {
+					keys = append(keys, "~"+k)
+				}
+				continue
+			}
 			if list || !strings.HasSuffix(name, pending) {
 				continue
 			}

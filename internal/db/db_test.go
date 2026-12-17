@@ -774,3 +774,41 @@ func TestWriterReservesBeforeReading(t *testing.T) {
 	}
 	job.Rollback()
 }
+
+func TestTakeFileOwnerUpgrade(t *testing.T) {
+	ctx := t.Context()
+	p := filepath.Join(t.TempDir(), "upgrade.db")
+	c, err := sql.Open("sqlite", "file:"+p+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := migrateTo(ctx, c, 75); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Exec(`INSERT INTO workspaces(id,name,slug) VALUES(8,'Rehearsal','rehearsal');
+ INSERT INTO recordings(id,workspace_id,day,source_rev,state,size,ext) VALUES(42,8,'2026-01-02',1,'published',3,'wav')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateTo(ctx, c, 76); err != nil {
+		t.Fatal(err)
+	}
+	// Neither a reused number nor an absent recording proves old ownership.
+	if _, err := c.Exec(`INSERT INTO take_file_cleanup VALUES(42,'','wav',0),(43,'interrupted','wav',123)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	var legacy, active, preserved int
+	err = c.QueryRow(`SELECT (SELECT count(*) FROM take_file_unattributed WHERE
+ (recording_id=42 AND token='' AND due=0) OR (recording_id=43 AND token='interrupted' AND due=123)),
+ (SELECT count(*) FROM take_file_cleanup),
+ (SELECT count(*) FROM recordings WHERE id=42 AND workspace_id=8 AND local_token='')`).Scan(&legacy, &active, &preserved)
+	if err != nil || legacy != 2 || active != 0 || preserved != 1 {
+		t.Fatalf("legacy=%d active=%d preserved=%d err=%v", legacy, active, preserved, err)
+	}
+	if _, err := c.Exec("INSERT INTO take_file_cleanup(recording_id,token,ext,due) VALUES(42,'','wav',0)"); err == nil {
+		t.Fatal("accepted a receipt without an owner")
+	}
+}

@@ -56,9 +56,10 @@ type Recording struct {
 	PeakRef *float64 `json:"peak_ref,omitempty"` // dBFS of 127 in the overview peaks
 
 	// Published takes and keepers (migration 0021).
-	Take          bool   `json:"take,omitempty"`     // a published chapter of another recording
-	Source        int64  `json:"-"`                  // that recording: never sent (it may be a private round)
-	SourceChapter string `json:"-"`                  // and its chapter
+	Take          bool   `json:"take,omitempty"` // a published chapter of another recording
+	Source        int64  `json:"-"`              // that recording: never sent (it may be a private round)
+	SourceChapter string `json:"-"`              // and its chapter
+	LocalToken    string `json:"-"`
 	SourceRev     int64  `json:"-"`                  // its revision when last published; > 0 marks a take
 	SourceSpec    string `json:"-"`                  // what it was cut from (see server.takePlan)
 	Kept          bool   `json:"kept,omitempty"`     // "Bewaard"
@@ -180,7 +181,7 @@ const recCols = `r.id, r.name, r.day, coalesce(r.part, ''), coalesce(r.event_id,
 	coalesce(r.uploaded_by, 0), coalesce(m.display_name, ''), r.ext, r.mime, r.size, r.received, r.state,
 	r.duration, r.chapters_json, r.skips_json, r.rev, coalesce(r.parent_id, 0), r.cuts_json, r.created_at, r.updated_at,
 	r.visibility, coalesce(r.shared_at, 0), coalesce((SELECT group_concat(h.member_id) FROM recording_helpers h WHERE h.recording_id = r.id), ''),
-	r.probed, r.meta_json, r.proxy_ext, r.peak_rate, r.gain, r.norm, r.peak_ref, coalesce(r.source_id, 0), r.source_chapter, r.source_rev, r.source_spec, r.kept,
+	r.probed, r.meta_json, r.proxy_ext, r.peak_rate, r.gain, r.norm, r.peak_ref, coalesce(r.source_id, 0), r.source_chapter, r.local_token, r.source_rev, r.source_spec, r.kept,
 	coalesce(r.batch_id, 0), EXISTS (SELECT 1 FROM recording_takes f WHERE f.recording_id = r.id), EXISTS (SELECT 1 FROM song_refs x WHERE x.recording_id = r.id),
 	CASE WHEN r.source_rev > 0 THEN coalesce((SELECT s.title FROM songs s WHERE s.workspace_id = r.workspace_id AND s.deleted_at IS NULL
 		AND s.id = json_extract(r.chapters_json, '$[0].song')), '') ELSE '' END, r.for_aanhang,
@@ -200,7 +201,7 @@ func scanRecording(row interface{ Scan(...any) error }, extra ...any) (Recording
 	err := row.Scan(append([]any{&r.ID, &r.Name, &r.Day, &r.Part, &r.Event, &r.EventKind, &r.Setlist, &r.OwnSetlist, &r.SetName,
 		&r.Uploader, &r.UploadedBy, &r.Ext, &r.Mime, &r.Size, &r.Received, &r.State,
 		&r.Duration, &ch, &sk, &r.Rev, &r.Parent, &cuts, &r.CreatedAt, &r.UpdatedAt,
-		&r.Visibility, &r.SharedAt, &helpers, &r.Probed, &meta, &r.Proxy, &r.PeakRate, &r.Gain, &r.Norm, &peakRef, &r.Source, &r.SourceChapter, &r.SourceRev, &r.SourceSpec, &r.Kept,
+		&r.Visibility, &r.SharedAt, &helpers, &r.Probed, &meta, &r.Proxy, &r.PeakRate, &r.Gain, &r.Norm, &peakRef, &r.Source, &r.SourceChapter, &r.LocalToken, &r.SourceRev, &r.SourceSpec, &r.Kept,
 		&r.Batch, &r.Faved, &r.Reference, &r.SongTitle, &r.ForAanhang,
 		&r.Kind, &r.SongID, &r.StemGroup, &r.StemLabel, &r.OwnWork, &looseTitle, &r.Sample, &r.Version, &r.VersionName}, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {

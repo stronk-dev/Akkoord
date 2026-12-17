@@ -4,8 +4,10 @@ package vaultlink
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -97,6 +99,9 @@ func ReadWorker(dir string) (WorkerConfig, error) {
 	return w, nil
 }
 func credentials(dir string, server bool) (*tls.Config, time.Time, error) {
+	return loadCredentials(dir, server, nil)
+}
+func loadCredentials(dir string, server bool, trust *Trust) (*tls.Config, time.Time, error) {
 	cert, err := tls.LoadX509KeyPair(filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem"))
 	if err != nil {
 		return nil, time.Time{}, errConfig
@@ -127,6 +132,10 @@ func credentials(dir string, server bool) (*tls.Config, time.Time, error) {
 			return errPeer
 		}
 		return nil
+	}
+	if trust != nil {
+		sum := sha256.Sum256(peer.Raw)
+		*trust = Trust{AppExpires: cert.Leaf.NotAfter.Unix(), WorkerExpires: peer.NotAfter.Unix(), Fingerprint: hex.EncodeToString(sum[:])}
 	}
 	deadline := peer.NotAfter
 	if cert.Leaf.NotAfter.Before(deadline) {

@@ -90,6 +90,9 @@ func TestPrivateStorageWorker(t *testing.T) {
 	want(t, peer.do("GET", admin, nil, nil), 404)
 	want(t, owner.do("POST", "/storage/v1/poll", nil, nil), 404)
 	code, report, _ := owner.raw("GET", admin, nil, nil)
+	if !bytes.Contains(report, []byte(`"fingerprint":"`)) || !bytes.Contains(report, []byte(`"worker_expires":`)) {
+		t.Fatal("missing TLS trust report")
+	}
 	if code != 200 || !bytes.Contains(report, []byte(`"ready":true`)) || bytes.Contains(report, []byte(cfg.ID)) || bytes.Contains(report, []byte(cfg.Listen)) {
 		t.Fatalf("admin status %d %s", code, report)
 	}
@@ -113,8 +116,18 @@ func TestPrivateStorageWorker(t *testing.T) {
 	if err = s.st.CheckTarget(ctx, "worker-other"); !errors.Is(err, store.ErrConflict) {
 		t.Fatal("target switch bypassed restore")
 	}
+	want(t, peer.do("GET", admin+"?audit=local", nil, nil), 404)
+	unknown := filepath.Join(local, "unknown-private-file")
+	check(os.WriteFile(unknown, []byte("test"), 0600))
+	var audit storageAudit
+	want(t, owner.do("GET", admin+"?audit=local", nil, &audit), 200)
+	if audit.Parts.Files != 1 || audit.Originals.Files != 1 || audit.Unknown.Bytes != 4 || audit.Missing != 0 || audit.SizeMismatch != 0 {
+		t.Fatalf("bad local inventory %+v", audit)
+	}
+	check(os.Remove(unknown))
+	beforeAlias := awaitPart(t, s, ws, id, "local+s3")
 	set("s3+local", 200)
-	p := awaitPart(t, s, ws, id, "s3+local")
+	p := awaitPart(t, s, ws, id, "local+s3")
 	read := func(c *client, tail string, status int) {
 		t.Helper()
 		code, b, _ := c.raw("GET", path+tail, nil, map[string]string{"Range": "bytes=8-11"})
@@ -132,6 +145,25 @@ func TestPrivateStorageWorker(t *testing.T) {
 		read(peer, tail, 206)
 		read(outsider, tail, 404)
 	}
+	if p.Key != beforeAlias.Key || s.vault.storage.CacheUsed() != 0 {
+		t.Fatal("worker mirror should reuse local bytes")
+	}
+	reportNow, err := s.st.PlacementReport(ctx, s.target)
+	check(err)
+	for _, band := range reportNow.Bands {
+		if band.ID == ws && (band.RemoteBytes != int64(len(data)) || band.RemoteSets != 1 || band.RemotePartBytes != p.Bytes || band.LocalPartBytes != p.Bytes) {
+			t.Fatalf("bad copy report: %+v", band)
+		}
+	}
+	// Exercise the actual encrypted fallback by temporarily moving a local bundle.
+	localBundle := filepath.Join(local, p.Key)
+	check(os.Rename(localBundle, localBundle+".offline"))
+	want(t, owner.do("GET", admin+"?audit=local", nil, &audit), 200)
+	if audit.Missing != 1 || audit.Unknown.Files != 1 {
+		t.Fatalf("missing file went undetected %+v", audit)
+	}
+	read(owner, "/audio?v=part:bass", 206)
+	check(os.Rename(localBundle+".offline", localBundle))
 	if s.vault.storage.CacheUsed() == 0 {
 		t.Fatal("no remote reads cached")
 	}
@@ -152,11 +184,11 @@ func TestPrivateStorageWorker(t *testing.T) {
 	until("repair", func() bool {
 		fresh, e := s.st.Placement(ctx, id)
 		parts, pe := s.st.Parts(ctx, ws, id, 0)
-		return e == nil && pe == nil && fresh.Remote && parts.Policy == "s3+local"
+		return e == nil && pe == nil && fresh.Remote && parts.Policy == "local+s3"
 	})
 	before, err := s.st.Placement(ctx, id)
 	check(err)
-	bundle := awaitPart(t, s, ws, id, "s3+local")
+	bundle := awaitPart(t, s, ws, id, "local+s3")
 	want(t, owner.do("POST", path+"/share", map[string]any{"band": false}, nil), 200)
 	for _, tail := range []string{"/audio", "/audio?v=part:bass"} {
 		read(peer, tail, 404)
@@ -164,8 +196,8 @@ func TestPrivateStorageWorker(t *testing.T) {
 	}
 	after, err := s.st.Placement(ctx, id)
 	check(err)
-	parts := awaitPart(t, s, ws, id, "s3+local")
-	if !after.Remote || after.Key != before.Key || parts.Key != bundle.Key || parts.WantedPolicy != "s3+local" {
+	parts := awaitPart(t, s, ws, id, "local+s3")
+	if !after.Remote || after.Key != before.Key || parts.Key != bundle.Key || parts.WantedPolicy != "local+s3" {
 		t.Fatal("changing the audience moved a stored object")
 	}
 	set("local", 200)

@@ -26,7 +26,11 @@ func (s *server) openParts(ctx context.Context, p store.PartSet) (io.ReadSeekClo
 		}
 		return s.remote.Get(ctx, p.Key)
 	}
-	switch p.Policy {
+	policy := p.Policy
+	if isVaultTarget(p.Target) && policy == "s3+local" {
+		policy = "local+s3"
+	}
+	switch policy {
 	case "local":
 		return local()
 	case "s3":

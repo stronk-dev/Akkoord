@@ -33,6 +33,10 @@ func WithS3(t *recstore.S3) Option {
 	}
 }
 func (s *server) adminStorage(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet && r.URL.Query().Get("audit") == "local" {
+		s.auditStorage(w, r)
+		return
+	}
 	if r.Method == http.MethodPut {
 		var q struct {
 			Band    int64  `json:"band"`
@@ -52,6 +56,10 @@ func (s *server) adminStorage(w http.ResponseWriter, r *http.Request) {
 		if s.recDir == "" || strings.Contains(q.Policy, "s3") && (s.remote == nil || s.vault != nil && !s.vaultReport().Healthy) {
 			writeErr(w, 400, "target unavailable")
 			return
+		}
+		// Accept old clients without creating new remote-first worker rules.
+		if s.vault != nil && q.Policy == "s3+local" {
+			q.Policy = "local+s3"
 		}
 		if err := s.st.SetPlacement(r.Context(), s.actor(r), q.Band, q.Policy); err != nil {
 			if errors.Is(err, store.ErrConflict) {
@@ -117,7 +125,7 @@ func (s *server) cleanRetired(ctx context.Context) {
 		// A policy retirement is conditional on a live verified successor.
 		// Explicit deletion and audio replacement have no remaining source.
 		if key.ID != 0 {
-			sum, err := checksum(ctx, s.localStore(), localKey(key.ID, key.Ext), key.Size)
+			sum, err := checksum(ctx, s.localStore(), localKey(key.ID, key.Ext, key.LocalToken), key.Size)
 			if err != nil || sum != key.Digest {
 				// A second policy change may already have moved the same
 				// original back to S3 using a fresh key.
@@ -136,7 +144,12 @@ func (s *server) cleanRetired(ctx context.Context) {
 	}
 }
 func (s *server) localStore() recstore.Storage { return recstore.Local(s.recDir) }
-func localKey(id int64, ext string) string     { return fmt.Sprintf("%d.%s", id, ext) }
+func localKey(id int64, ext, token string) string {
+	if token != "" {
+		return fmt.Sprintf("%d.take-%s.%s", id, token, ext)
+	}
+	return fmt.Sprintf("%d.%s", id, ext)
+}
 
 // Applications always enforce their own visibility check before opening.
 // Never redirect to S3 or let a policy change reinterpret an old key.
@@ -145,7 +158,7 @@ func (s *server) original(ctx context.Context, id int64, ext string) (io.ReadSee
 	if err != nil {
 		return nil, err
 	}
-	local := func() (io.ReadSeekCloser, error) { return s.localStore().Get(ctx, localKey(id, ext)) }
+	local := func() (io.ReadSeekCloser, error) { return s.localStore().Get(ctx, localKey(id, ext, p.LocalToken)) }
 	if !p.Remote || p.Target != s.target || s.remote == nil {
 		if p.Local {
 			return local()
@@ -155,7 +168,7 @@ func (s *server) original(ctx context.Context, id int64, ext string) (io.ReadSee
 		}
 		return nil, os.ErrNotExist
 	}
-	preferLocal := p.Local && strings.HasPrefix(p.Policy, "local")
+	preferLocal := p.Local && (isVaultTarget(p.Target) || strings.HasPrefix(p.Policy, "local"))
 	if preferLocal {
 		if f, err := local(); err == nil {
 			return f, nil
@@ -269,7 +282,7 @@ func (s *server) runOriginalStorage(ctx context.Context, q *job) error {
 			return err
 		}
 	}
-	l, key := s.localStore(), localKey(rec.ID, rec.Ext)
+	l, key := s.localStore(), localKey(rec.ID, rec.Ext, p.LocalToken)
 	// Hash and upload the same open file. A take replacement can atomically
 	// swap the path between verification and the PUT for this generation.
 	f, err := l.Get(ctx, key)
@@ -300,7 +313,7 @@ func (s *server) runOriginalStorage(ctx context.Context, q *job) error {
 		}
 		defer os.Remove(tmp)
 		p.Local = true
-		return s.st.UpdateCopy(ctx, rec.ID, p, func() error { return os.Rename(tmp, s.audioPath(rec.ID, rec.Ext)) })
+		return s.st.UpdateCopy(ctx, rec.ID, p, func() error { return installSynced(tmp, filepath.Join(s.recDir, key)) })
 	}
 	p.Local = true
 	if p.Policy == "local" {

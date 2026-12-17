@@ -6,7 +6,7 @@
 // and delete your own. Who sees it follows the recording (RecordingVisible on
 // the server). Other members see changes live (topic "talk").
 
-import { esc, api, app, toast } from './core.ts';
+import { esc, api, app, owner, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { avatar } from './avatar.ts';
 import { onLive } from './live.ts';
@@ -23,13 +23,17 @@ let through = 0, request = 0;
 let forRec = 0;
 let conv = 0; // the recording's conversation, 0 until someone writes
 let timedOnly = false;
-let composer: { at?: number; parent?: number; edit?: number } | null = null;
+let composer: { at?: number; parent?: number; edit?: number; draft?: string; posting?: boolean } | null = null;
 let focus = 0;
 let player: { path: string; recording: number; refresh(): void } | undefined;
 
 export const comments = () => list;
 export function initComments(h: Host) {
   host = h;
+  document.addEventListener('input', e => {
+    const t = e.target;
+    if (composer && t instanceof HTMLTextAreaElement && t.matches('#rCms .rcf textarea')) composer.draft = t.value;
+  });
   onLive(e => {
     if (e.type !== 'changed') return;
     if (e.topic === 'talk' && conv && e.path === `/api/convs/${conv}`) commentsChanged(forRec);
@@ -111,8 +115,8 @@ export function laneHtml(a: number, b: number): string {
 function formHtml(at: number | undefined, value = '', label = 'Plaatsen', kind = 'new') {
   return `<form class="rcf" data-cf="${kind}">
     ${kind === 'new' ? `<span class="small">${at != null ? `Opmerking bij <b class="rtime">${host.clock(at)}</b>` : 'Opmerking over de hele opname'}</span>` : ''}
-    <textarea maxlength="2000" rows="2" placeholder="${kind === 'reply' ? 'Reageer…' : 'Wat valt je op? Bijvoorbeeld: hier gaat de overgang mis.'}" aria-label="Opmerking">${esc(value)}</textarea>
-    <span class="row"><button class="pri sm" type="submit">${label}</button><button class="sm" type="button" data-a="cmcancel">Annuleren</button></span></form>`;
+    <textarea maxlength="2000" rows="2" placeholder="${kind === 'reply' ? 'Reageer…' : 'Wat valt je op? Bijvoorbeeld: hier gaat de overgang mis.'}" aria-label="Opmerking">${esc(composer?.draft ?? value)}</textarea>
+    <span class="row"><button class="pri sm" type="submit" ${composer?.posting ? 'disabled' : ''}>${label}</button><button class="sm" type="button" data-a="cmcancel">Annuleren</button></span></form>`;
 }
 
 function itemHtml(c: Cm, reply = false): string {
@@ -191,25 +195,48 @@ export async function commentAction(b: HTMLElement): Promise<boolean> {
 /** Form submits in the main pane; true when it was a comment form. */
 export async function commentSubmit(f: HTMLFormElement): Promise<boolean> {
   const kind = f.dataset.cf;
-  if (!kind || !composer) return !!kind;
-  const body = f.querySelector('textarea')!.value.trim();
+  if (!kind || !composer || composer.posting) return !!kind;
+  const text = f.querySelector('textarea')!.value, body = text.trim();
   if (!body) return true;
-  const btn = f.querySelector<HTMLButtonElement>('[type=submit]')!;
-  btn.disabled = true;
-  const c = composer;
+  const c = composer, id = forRec, who = owner();
+  const current = () => id === forRec && who === owner();
+  c.draft = text;
+  c.posting = true;
+  f.querySelector<HTMLButtonElement>('[type=submit]')!.disabled = true;
   if (!c.edit && !conv) {
-    const g = await api<{ id: number }>('POST', `/api/recordings/${forRec}/conv`);
+    const g = await api<{ id: number }>('POST', `/api/recordings/${id}/conv`);
+    if (!current() || c !== composer) return true;
     if (g.ok) conv = g.j.id;
   }
   const r = c.edit
     ? await api<Msg>('PUT', `/api/messages/${c.edit}`, { text: body })
     : conv ? await api<Msg>('POST', `/api/convs/${conv}/messages`, { text: body, ...(c.at != null && !c.parent ? { at: c.at } : {}), ...(c.parent ? { parent: c.parent } : {}) })
     : { ok: false, status: 0, j: null as unknown as Msg };
-  if (!r.ok) { btn.disabled = false; toast(r.status === 0 ? 'Geen verbinding: je opmerking staat er nog, probeer het zo opnieuw.' : 'Plaatsen lukte niet.', 6000, 'shake'); return true }
-  composer = null;
-  if (!c.edit && !c.parent) focus = r.j.id;
-  await loadComments(forRec);
-  redrawList();
+  if (!current()) return true;
+  c.posting = false;
+  if (!r.ok) {
+    if (c === composer) {
+      const btn = document.querySelector<HTMLButtonElement>('#rCms .rcf [type=submit]');
+      if (btn) btn.disabled = false;
+    }
+    toast(r.status === 0 ? 'Geen verbinding. Plaatsen lukte niet.' : 'Plaatsen lukte niet.', 6000, 'shake');
+    return true;
+  }
+  // Another draft can open while either the POST or the list refresh is
+  // in flight. Only the exact submitted text belongs to this response.
+  if (composer === c && c.draft === text) {
+    composer = null;
+    if (!c.edit && !c.parent) focus = r.j.id;
+  }
+  await loadComments(id);
+  if (current()) {
+    if (!composer) redrawList();
+    else {
+      const btn = document.querySelector<HTMLButtonElement>('#rCms .rcf [type=submit]');
+      if (btn && composer === c) btn.disabled = false;
+      host.redraw();
+    }
+  }
   return true;
 }
 
@@ -217,6 +244,7 @@ export async function commentSubmit(f: HTMLFormElement): Promise<boolean> {
 export async function commentsChanged(id: number) {
   if (id !== forRec) return;
   await loadComments(id);
+  if (forRec !== id) return;
   const typing = document.activeElement?.closest('#rCms .rcf');
   if (!typing) redrawList(); else host.redraw();
 }
