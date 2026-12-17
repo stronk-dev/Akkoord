@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -18,6 +19,9 @@ func (s *server) openParts(ctx context.Context, p store.PartSet) (io.ReadSeekClo
 	local := func() (io.ReadSeekCloser, error) { return s.localStore().Get(ctx, p.Key) }
 	remote := func() (io.ReadSeekCloser, error) {
 		if s.remote == nil || s.target != p.Target {
+			if isVaultTarget(p.Target) {
+				return nil, recstore.ErrUnavailable
+			}
 			return nil, os.ErrNotExist
 		}
 		return s.remote.Get(ctx, p.Key)

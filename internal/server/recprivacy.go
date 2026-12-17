@@ -98,6 +98,9 @@ func (s *server) shareRecording(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	if s.st.LocalPrivate {
+		s.jobs.place(rec.ID)
+	}
 	if *q.Band {
 		liveAudience(w, nil) // the band hears about it: the unread marker and a notice
 	} else {

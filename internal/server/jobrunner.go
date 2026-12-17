@@ -14,6 +14,8 @@ import (
 
 	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/store"
+	"github.com/stronk-dev/akkoord/internal/vaultcodec"
+	"github.com/stronk-dev/akkoord/internal/vaultlink"
 )
 
 // SQLite owns the queue. Only progress, heartbeat and cancellation of the
@@ -250,9 +252,9 @@ func (j *jobRunner) execute(c store.Job) {
 		msg := jobError(err)
 		if q.Kind == "storage" {
 			switch {
-			case errors.Is(err, recstore.ErrAccess):
+			case errors.Is(err, recstore.ErrAccess), errors.Is(err, vaultcodec.ErrKey):
 				msg = "storage access"
-			case errors.Is(err, errChecksum):
+			case errors.Is(err, errChecksum), errors.Is(err, vaultlink.ErrIntegrity), errors.Is(err, vaultcodec.ErrIntegrity):
 				msg = "storage checksum"
 			case errors.Is(err, store.ErrStale):
 				msg = "storage generation"

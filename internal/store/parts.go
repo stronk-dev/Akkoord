@@ -57,7 +57,7 @@ type PartSet struct {
 // internal workers only. A listener's access is checked again on this read.
 func (s *Store) Parts(ctx context.Context, ws, id, viewer int64) (p PartSet, err error) {
 	var manifest string
-	err = s.DB.QueryRowContext(ctx, `SELECT r.workspace_id,r.id,r.audio_rev,`+ruleSQL+`,
+	err = s.DB.QueryRowContext(ctx, `SELECT r.workspace_id,r.id,r.audio_rev,`+s.placementSQL()+`,
  coalesce(j.id,0),coalesce(j.attempt,0),
  CASE WHEN NOT src.eligible AND coalesce(j.state,'queued')='queued' THEN 'deferred' ELSE coalesce(j.state,'queued') END,
  coalesce(t.gen,0),coalesce(t.bytes,0),coalesce(t.made_at,0),
@@ -167,7 +167,7 @@ func (s *Store) InstallParts(ctx context.Context, p PartSet, previous string) er
 		err := tx.QueryRowContext(ctx, `SELECT coalesce(t.object_key,''),coalesce(t.gen,0) FROM recordings r
  LEFT JOIN recording_policies p ON p.workspace_id=r.workspace_id
  LEFT JOIN recording_parts t ON t.recording_id=r.id
- WHERE r.workspace_id=? AND r.id=? AND r.audio_rev=? AND `+ruleSQL+`=?`, p.Workspace, p.Recording, p.AudioRev, p.WantedPolicy).Scan(&key, &gen)
+ WHERE r.workspace_id=? AND r.id=? AND r.audio_rev=? AND `+s.placementSQL()+`=?`, p.Workspace, p.Recording, p.AudioRev, p.WantedPolicy).Scan(&key, &gen)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrStale
 		}
@@ -207,7 +207,7 @@ func (s *Store) ConfirmPartMirror(ctx context.Context, p PartSet) error {
 		res, err := tx.ExecContext(ctx, `UPDATE recording_parts SET policy=?1
  WHERE workspace_id=?2 AND recording_id=?3 AND audio_rev=?4 AND gen=?5 AND object_key=?6 AND digest=?7 AND target=?8 AND policy='local'
  AND EXISTS(SELECT 1 FROM recordings r LEFT JOIN recording_policies p ON p.workspace_id=r.workspace_id
- WHERE r.workspace_id=?2 AND r.id=?3 AND r.audio_rev=?4 AND `+ruleSQL+`=?1)`, p.WantedPolicy, p.Workspace, p.Recording, p.AudioRev, p.Gen, p.Key, p.Digest, p.Target)
+ WHERE r.workspace_id=?2 AND r.id=?3 AND r.audio_rev=?4 AND `+s.placementSQL()+`=?1)`, p.WantedPolicy, p.Workspace, p.Recording, p.AudioRev, p.Gen, p.Key, p.Digest, p.Target)
 		if err != nil {
 			return err
 		}
