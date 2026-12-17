@@ -210,7 +210,17 @@ try {
   const rest = () => A.until(`const st=document.getElementById('stage'),v=[...st.children].filter(p=>!p.hidden);return !st.classList.contains('moving')&&v.length===1&&!v[0].style.translate&&v[0].dataset.page===document.getElementById('stageP').textContent.split('/')[0]`, 3000);
   const dotOn = () => A.ev(`return [...document.querySelectorAll('#stageDots button')].findIndex(b=>b.classList.contains('on'))`);
   const carousel = async (tag, w, h) => {
-    await A.size(w, h); await sleep(400);
+    // Resizing repaginates both immediately and on the next preview render.
+    // Wait for the new pages to settle before pinning their identity for the drag.
+    await A.ev(`window.__oldPage = innerWidth === ${w} && innerHeight === ${h}
+      ? null : document.querySelector('#stage').firstElementChild`);
+    await A.size(w, h);
+    const settled = await A.until(`
+      const page = document.querySelector('#stage').firstElementChild;
+      if (!page || page === window.__oldPage || innerWidth !== ${w} || innerHeight !== ${h}) return false;
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      return page.isConnected && page.offsetWidth > 0`);
+    check(settled, `stage carousel (${tag}): pages rendered for the new viewport`);
     let bumps = 0;
     for (; bumps < 3 && !(await pg()); bumps++) { await A.ev(`document.querySelector('[data-ts="1"]').click()`); await sleep(400) }
     const n = +(await pg()).split('/')[1] || 1;
