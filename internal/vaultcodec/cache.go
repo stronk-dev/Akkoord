@@ -19,6 +19,7 @@ type cache struct {
 	sync.Mutex
 	dir                  string
 	used, limit, reserve int64
+	extra                func() int64
 	byName               map[string]*list.Element
 	lru                  list.List
 }
@@ -50,7 +51,7 @@ func newCache(cfg Config) (*cache, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &cache{dir: dir, limit: cfg.CacheBytes, reserve: cfg.ReserveBytes, byName: make(map[string]*list.Element)}
+	c := &cache{dir: dir, limit: cfg.CacheBytes, reserve: cfg.ReserveBytes, extra: cfg.ExtraReserve, byName: make(map[string]*list.Element)}
 	type existing struct {
 		e        *entry
 		modified time.Time
@@ -116,6 +117,14 @@ func (c *cache) room(n int64) bool {
 	if n > c.limit {
 		return false
 	}
+	keep := uint64(c.reserve)
+	if n > 0 && c.extra != nil {
+		pending := c.extra()
+		if pending < 0 {
+			return false
+		}
+		keep += uint64(pending)
+	}
 	for cur := c.lru.Back(); ; {
 		if c.used <= c.limit-n {
 			if n == 0 {
@@ -125,7 +134,7 @@ func (c *cache) room(n int64) bool {
 			if !ok {
 				return false
 			}
-			if free >= uint64(c.reserve)+uint64(n) {
+			if free >= keep && free-keep >= uint64(n) {
 				return true
 			}
 		}
