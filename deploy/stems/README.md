@@ -24,6 +24,18 @@ ffprobe and runuser. CUDA also needs Linux x86_64, a CUDA 13 driver and
 nvidia-smi. System packages and drivers stay under the host operator's control.
 Read the [model licences and hashes](../../tools/stems/README.md) first.
 Reserve 127.0.0.1:42082 for the app. Never publish or proxy this port.
+The listener drop-in adds only `IPAddressAllow=127.0.0.1/32` to the app unit.
+This permits IPv4 loopback for the service on all ports. It preserves any
+existing proxy allowlist and leaves the listener bound to loopback with
+token authentication. Uninstall removes the drop-in. A parent slice or
+host firewall can still block this traffic.
+
+If setup installed the worker but rolled back with “Private listener
+unavailable”, check `make stems`. For an installed worker stopped with
+workspace disabled, retry just `make stems ACTION=enable STEMS_WORKSPACE=all`
+from this checkout (or use the intended numeric band ID). This works with
+older bundles and skips installation. Enabling restarts the app and begins
+processing the selected backlog.
 
 From the repo, run the following for automatic server-wide processing on CUDA.
 

@@ -231,7 +231,9 @@ def restart_app(args, scope):
                       stdout=sp.DEVNULL, stderr=sp.DEVNULL).returncode == 0
     wait_for(health, 'App failed health check')
     if scope is not None:
-        wait_for(lambda: ready(scope), 'Private listener unavailable')
+        wait_for(lambda: ready(scope),
+                 f'Private listener unavailable on 127.0.0.1:{PORT}. '
+                 'Check local traffic restrictions on akkoord.service and its parent slice.')
 
 
 def start(scope):
@@ -252,6 +254,12 @@ def render(release, scope):
         unit = unit.replace('PrivateDevices=yes', 'PrivateDevices=no')
     unit = unit.replace('Environment=STEMS_DEVICES=cpu\n', '')
     listener = (code/'listener.conf').read_text()
+    # Enable also runs against already installed, hash-verified bundles.
+    # Older templates only configured the socket, so extend the drop-in
+    # without changing the signed-off files or resetting any host rules.
+    loopback = 'IPAddressAllow=127.0.0.1/32'
+    if loopback not in listener.splitlines():
+        listener += f'\n{loopback}\n'
     if scope:
         listener += f'\nEnvironment=AKKOORD_STEMS_WORKSPACE={scope}\n'
     return (MARK+unit).encode(), (MARK+listener).encode()
