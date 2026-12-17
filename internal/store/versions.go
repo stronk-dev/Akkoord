@@ -257,6 +257,13 @@ func (s *Store) ForkVersion(ctx context.Context, ws, song, from, base, author in
 	if err := setHead(ctx, tx, row, rid, h.body, t); err != nil {
 		return Version{}, err
 	}
+	// Only explicit arrangement-level exceptions fork. The defaults for the
+	// whole song and substitutions on earlier nights remain independent.
+	if _, err := tx.ExecContext(ctx, `INSERT INTO song_role_revisions(workspace_id,song_id,version_id,author_id,base,part_key,body)
+	SELECT workspace_id,song_id,?1,?2,'fork','',body FROM song_role_revisions
+	WHERE song_id=?3 AND version_id=?4 AND setlist_id IS NULL AND event_id IS NULL AND retired=0 ORDER BY id DESC LIMIT 1`, row, author, song, from); err != nil {
+		return Version{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return Version{}, err
 	}
@@ -663,6 +670,11 @@ func mergeTx(ctx context.Context, tx *sql.Tx, ws, into, from, author int64, into
 	if fromBand != 0 {
 		return c, 0, ErrHasVersions
 	}
+	// The old root becomes an arrangement, keeping its exception history
+	// and scoped substitutions before setlist rewrites check membership.
+	if _, err := tx.ExecContext(ctx, `UPDATE song_role_revisions SET song_id=?,version_id=? WHERE song_id=? AND workspace_id=?`, into, from, from, ws); err != nil {
+		return c, 0, err
+	}
 	rec := mergeRecord{}
 	var prevName string
 	tx.QueryRowContext(ctx, `SELECT v.version_name FROM songs s JOIN songs v ON v.id = s.band_row WHERE s.id = ?`, into).Scan(&prevName)
@@ -908,6 +920,9 @@ func (s *Store) UndoMerge(ctx context.Context, ws, id, author int64) (into, from
 	var rec mergeRecord
 	if err := json.Unmarshal([]byte(moved), &rec); err != nil {
 		return into, from, fmt.Errorf("merge %d: %w", id, err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE song_role_revisions SET song_id=?,version_id=NULL WHERE song_id=? AND version_id=? AND workspace_id=?`, from, into, from, ws); err != nil {
+		return 0, 0, err
 	}
 	for _, t := range tagTables {
 		q := `UPDATE ` + t.table + ` SET ` + t.col + ` = ?, version_id = NULL WHERE ` + t.col + ` = ? AND version_id = ?` + t.where

@@ -1,0 +1,276 @@
+// Bezetting. One editor for a song, its arrangements, a set and one night.
+// An edit always addresses the scope that was on screen when it started.
+import { api, app, esc, full, load, on, owner, removeStored, store, tier, toast } from './core.ts';
+import { icon } from './icons.ts';
+import { practiceLater } from './prepare.ts';
+import { onLive } from './live.ts';
+
+type Source = 'lineup' | 'song' | 'version' | 'set' | 'event';
+interface Player { id:number; offer?:boolean }
+interface Person { id:number; name:string; roles?:string[]; tier:string; answer?:string }
+export interface SongPart {
+  key:string; label:string; instrument:string; cue?:string;
+  state:'open'|'skip'|'assigned'; players:Player[]; source?:Source; review?:boolean;
+}
+interface Target { song:number; version?:number; set?:number; event?:number }
+interface Change { author:number; at:number; key:string; before?:SongPart; after?:SongPart }
+export interface SongRoles extends Target {
+  title:string; base:string; scope:Source; parts:SongPart[]; members:Person[]; history?:Change[];
+}
+interface Edit { key:string; base:string; part:SongPart|null }
+const label:Record<Source,string> = {lineup:'Volgens bezetting',song:'Voor dit liedje',version:'Alleen deze versie',set:'Alleen deze set',event:'Alleen deze avond'};
+const path = (t:Target) => {
+  const params = new URLSearchParams();
+  if (t.version) params.set('version',String(t.version));
+  if (t.set) params.set('set',String(t.set));
+  if (t.event) params.set('event',String(t.event));
+  return '/api/songroles/'+t.song+(params.size?'?'+params:'');
+};
+const who = (r:SongRoles,id:number) => r.members.find(m=>m.id===id);
+const name = (r:SongRoles,id:number) => who(r,id)?.name || 'Oud-lid';
+const answer = (r:SongRoles,p:Player) => who(r,p.id)?.answer;
+const problem = (r:SongRoles,p:SongPart) => {
+  if (p.state==='skip') return '';
+  if (p.state==='open') return p.review?'Opnieuw kiezen':'Open';
+  if (!r.event) return p.review?'Opnieuw kiezen':'';
+  if (p.players.every(a=>answer(r,a)==='niet')) return 'Vervanging nodig';
+  if (!p.players.some(a=>answer(r,a)==='kan')) return 'Onzeker';
+  return p.review?'Opnieuw kiezen':'';
+};
+const roster = (r:SongRoles,p:SongPart) => p.state==='skip'?'Niet nodig':p.state==='open'?'Open':
+  p.players.map(a=>[name(r,a.id),a.offer?'aangeboden':p.source==='lineup'?'':'afgesproken',
+    r.event?({niet:'kan niet',kan:'kan',misschien:'misschien'}[answer(r,a)??'']??'geen antwoord'):''
+  ].filter(Boolean).join(' · ')).join(', ');
+const describe = (r:SongRoles,p?:SongPart|null) => p?[p.label,roster(r,p),p.cue].filter(Boolean).join(' · '):'Volgens bovenliggende bezetting';
+
+const styles = `
+dialog.dlg.songRoles{width:min(580px,var(--safe-w));padding:0;overflow-wrap:anywhere}
+.songRoles .srHead,.songRoles .srLine,.srSummary summary,.srSong{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.srHead{position:sticky;top:0;z-index:1;background:var(--bg);border-bottom:1px solid var(--line);padding:14px 18px}
+.srHead h2{margin-bottom:4px}
+.srHead button{flex:none}
+.srBody{padding:16px 18px calc(18px + var(--safe-b));display:grid;gap:14px}
+.srBody>*,.srSummary,.srSong>span,.srLine>*{min-width:0}
+.srBody section,.srDraft{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel,var(--bg))}
+.songRoles .srBody form{padding:0}
+.songRoles .srBody form label{display:grid;gap:6px;min-width:0}
+.srBody input,.srBody select{width:100%;min-width:0;font-size:16px}
+.srBody .srPeople{display:grid;gap:8px}
+.srBody form .srPeople label{grid-template-columns:minmax(0,1fr) minmax(135px,45%);align-items:center}
+.srBody .srPeople small,.srSong small{display:block;color:var(--mut);margin-top:3px}
+.srActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.songRoles .srHead button,.srBody button,.srSummary summary,.srSong{min-height:40px}
+.srWarn,.srBody [role=alert]{color:var(--accent-text);font-weight:600}
+.srBody details>div{margin-top:10px}
+.srSummary{margin:8px 0;border-block:1px solid var(--line);padding:4px 0;overflow-wrap:anywhere}
+.srSummary summary{cursor:pointer;list-style:none;padding:6px 2px}
+.srSummary summary::-webkit-details-marker{display:none}
+.srSummary summary b{display:flex;align-items:center;gap:7px;flex:none}
+.srSummary summary span{text-align:right;margin-left:auto}
+.srSummary[open] summary>.ic{transform:rotate(180deg)}
+.srSummary .srSong{width:100%;height:auto;white-space:normal;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:11px 6px;border-radius:0}
+.srSummary .srSong .ic{flex:none}
+.srSummary .srSong:is(:focus-visible,:hover){background:var(--bg)}
+@media(max-width:700px){.songRoles .srHead button,.srBody button,.srSummary summary,.srSong{min-height:44px}
+.srBody{padding-inline:14px;gap:12px}.srHead{padding:12px 14px}.srSummary summary{gap:7px}.srBody section{padding:12px}}
+`;
+let dialog:HTMLDialogElement|undefined;
+let activeOwner='';
+let refreshSummary:(()=>void)|undefined;
+export function initSongRoles(){
+  const style=document.createElement('style'); style.textContent=styles; document.head.append(style);
+  on('me',()=>{ if (activeOwner!==owner()||!full()) dialog?.close() });
+  on('route',()=>dialog?.close());
+  onLive(e=>{ if(e.type==='changed'&&['planner','members','songroles','setlists','agenda'].includes(e.topic??'')) refreshSummary?.() });
+  addEventListener('online',()=>refreshSummary?.());
+}
+
+// Coverage stays compact until a player wants to see individual gaps.
+// Event answers describe the player's availability, never a reassignment.
+export function roleSummary(box:HTMLElement,set:number,event?:number){
+  const key=event?'event='+event:'set='+set;
+  let latest=0;
+  async function refresh(){
+    if(!box.isConnected||!app.me||!full()) return;
+    const seq=++latest;
+    const result=await api<SongRoles[]>('GET','/api/songroles?'+key);
+    if(seq!==latest||!box.isConnected) return;
+    if(!result.ok) {
+      box.innerHTML=result.status===0?'<p class="small">Bezetting niet beschikbaar zonder verbinding.</p>':'';
+      return;
+    }
+    const rows=result.j.filter(r=>!set||r.set===set);
+    if(!rows.length){box.replaceChildren();return}
+    const open=box.querySelector('details')?.open;
+    const gaps=new Map<string,number>();
+    const content=rows.map((r,i)=>{
+      const alerts:string[]=[];
+      for(const p of r.parts){
+        const issue=problem(r,p);
+        const absent=p.players.filter(a=>answer(r,a)==='niet').map(a=>name(r,a.id));
+        if(issue) gaps.set(issue,(gaps.get(issue)??0)+1);
+        if(issue||absent.length) alerts.push([p.label,issue,absent.length?absent.join(', ')+' kan niet':''].filter(Boolean).join(' · '));
+      }
+      const detail=alerts.length?alerts.join(' / '):r.parts.filter(p=>p.state!=='skip').map(p=>p.label+' · '+p.players.map(a=>name(r,a.id)).join(', ')).join(' / ')||'Geen partijen nodig';
+      return `<button class="srSong" data-role-index="${i}"><span>${esc(r.title||'Naamloos')}${r.version?' · vaste versie':''}<small>${esc(detail)}</small></span>${icon(alerts.length?'warn':'right')}</button>`;
+    }).join('');
+    const count=[...gaps].map(([k,n])=>n+' '+k.toLocaleLowerCase('nl')).join(' · ');
+    box.innerHTML=`<details class="srSummary" ${open?'open':''}><summary><b>${icon('users')} Bezetting</b><span class="small ${count?'srWarn':''}">${esc(count||'Wie speelt wat?')}</span>${icon('down')}</summary>${content}</details>`;
+    box.onclick=e=>{
+      const i=(e.target as HTMLElement).closest<HTMLElement>('[data-role-index]')?.dataset.roleIndex;
+      if(i!==undefined) void songRoles(rows[+i],rows[+i]);
+    };
+  }
+  refreshSummary=refresh;
+  void refresh();
+}
+
+export async function songRoles(target:Target, fallback?:SongRoles){
+  if(!app.me||!full())return;
+  const me=app.me.id, identity=owner();
+  const canEdit=tier()==='lid', volunteer=canEdit||!!(target.event||target.set);
+  const url=path(target);
+  const draft='akkoord.role.draft.'+app.me.workspace.slug+'.'+identity+'.'+url;
+  const same=()=>owner()===identity&&full();
+  const result=await api<SongRoles>('GET',url);
+  if(!same())return;
+  let r=result.j;
+  if(!result.ok){
+    if(result.status===0&&fallback)r=fallback;
+    else if(result.status===0&&!target.set&&!target.event){
+      const cache=await api<SongRoles[]>('GET','/api/songroles');
+      const row=cache.j?.find(a=>a.song===target.song&&(a.version||0)===(target.version||0));
+      if(!row||!same()){toast('Deze bezetting is nog niet offline beschikbaar.');return}
+      const members=await api<Person[]>('GET','/api/members');
+      if(!members.ok||!same()){toast('De ledenlijst is niet offline beschikbaar.');return}
+      r={...row,members:members.j.filter(m=>m.tier==='lid'||m.tier==='invaller')};
+    }else{
+      if([401,403,404].includes(result.status))removeStored(draft);
+      toast('Deze bezetting is niet meer beschikbaar.');return;
+    }
+  }
+  dialog?.close();
+  const d=document.createElement('dialog');
+  d.className='dlg songRoles';d.setAttribute('aria-labelledby','srTitle');
+  dialog=d;activeOwner=identity;
+  document.body.append(d);
+  d.onclose=()=>{d.remove();if(dialog===d)dialog=undefined};
+  d.innerHTML=`<div class="srHead"><div><h2 id="srTitle">${icon('users')} Bezetting</h2><div class="small">${esc(r.title||'Naamloos')} · ${label[r.scope]}</div></div><button aria-label="Sluiten" data-close>${icon('x')}</button></div><div class="srBody"></div>`;
+  const body=d.querySelector<HTMLElement>('.srBody')!;
+  d.querySelector<HTMLButtonElement>('[data-close]')!.onclick=()=>d.close();
+  let pending=load<Edit|null>(draft,null);
+  let busy=false;
+  const active=()=>dialog===d&&same();
+  function draw(message=''){
+    const card=(p:SongPart,i:number)=>{
+      const mine=p.players.find(a=>a.id===me);
+      const offer=p.players.find(a=>a.offer&&a.id!==me);
+      const issue=problem(r,p);
+      const canJoin=volunteer&&p.state!=='skip';
+      return `<section data-part="${i}">
+        <div class="srLine"><b>${esc(p.label)}</b><span class="small ${issue?'srWarn':''}">${esc(issue||label[p.source??'song'])}</span></div>
+        ${p.cue?`<p class="small">${esc(p.cue)}</p>`:''}
+        ${p.state==='assigned'?`<p>${esc(roster(r,p))}</p>`:p.state==='skip'?'<p class="small">Niet nodig</p>':''}
+        <div class="srActions">
+          ${canJoin&&(!mine||mine.offer)?`<button class="sm" data-role="take">${p.players.length&&!mine?'Ook meedoen':'Ik doe dit'}</button>`:''}
+          ${canJoin&&!mine?`<button class="sm" data-role="offer">Ik kan invallen</button>`:''}
+          ${canEdit&&offer&&!mine?`<button class="sm" data-role="replace">Overnemen van ${esc(name(r,offer.id))}</button>`:''}
+          ${p.state!=='skip'?'<button class="sm" data-role="practice">Op mijn werklijst</button>':''}
+          ${canEdit?'<button class="sm" data-role="edit">Wijzigen</button>':''}
+        </div></section>`;
+    };
+    const recent=r.history?.filter(h=>h.key).map(h=>`<div class="small"><strong>${esc(name(r,h.author))}</strong> · ${esc(new Date(h.at*1000).toLocaleString('nl-NL'))}<br>${esc(describe(r,h.before))} → ${esc(describe(r,h.after))}</div>`).join('');
+    const unsaved=pending?`<div class="srDraft"><strong>Niet opgeslagen</strong>
+      <p class="small">Nu · ${esc(describe(r,r.parts.find(p=>p.key===pending!.key)))}</p><p>Jouw keuze · ${esc(describe(r,pending.part))}</p>
+      <div class="srActions"><button class="sm" data-role="retry">${pending.base===r.base?'Opnieuw proberen':'Keuze bekijken'}</button><button class="sm" data-role="discard">Verwerpen</button></div></div>`:'';
+    body.innerHTML=`${message?`<p role="alert">${esc(message)}</p>`:''}${unsaved}
+      ${r.version||r.set||r.event?`<div class="srActions"><button class="sm" data-role="song">Voor dit liedje</button>${r.event&&r.set?'<button class="sm" data-role="set">Alleen deze set</button>':''}</div>`:''}
+      ${r.parts.length?'':'<p class="small">Nog geen partijen. Instrumenten uit de bandbezetting komen hier automatisch.</p>'}
+      ${r.parts.map(card).join('')}
+      ${canEdit?`<button data-role="add">${icon('plus')} Partij toevoegen</button>`:''}
+      ${recent?`<details><summary>Geschiedenis</summary>${recent}</details>`:''}`;
+    if(pending)body.querySelectorAll<HTMLButtonElement>('section button,[data-role=add]').forEach(b=>b.disabled=true);
+    if(message)d.scrollTop=0;
+  }
+  async function save(q:Edit){
+    if(!active()||busy)return;
+    busy=true;
+    const res=await api<SongRoles & {current?:SongRoles}>('PUT',url,q);
+    busy=false;
+    if(!same())return;
+    if(res.ok){
+      removeStored(draft);
+      refreshSummary?.();
+      if(active()){r=res.j;pending=null;draw('');body.querySelector<HTMLButtonElement>('button')?.focus({preventScroll:true})}
+      return;
+    }
+    if([401,403,404].includes(res.status)){removeStored(draft);d.close();toast('De bezetting is gewijzigd of niet meer beschikbaar.');return}
+    if(res.status===0||res.status===409){
+      pending=q;
+      const kept=store(draft,q);
+      if(res.j?.current)r=res.j.current;
+      if(active())draw(res.status===409?'Iemand heeft de bezetting aangepast. Vergelijk je keuze.':kept?'Geen verbinding. Je keuze staat op dit apparaat. Probeer opnieuw zodra je online bent.':'Bewaren mislukt. Houd deze pagina open.');
+    }else if(active()){
+      const error=document.createElement('p');error.role='alert';error.textContent='Controleer de partij en de gekozen spelers.';body.prepend(error);d.scrollTop=0;
+    }
+  }
+  function edit(initial?:SongPart,key=initial?.key??''){
+    const p=initial??{label:'',instrument:'',cue:'',players:[],state:'open'};
+    const reset=r.parts.find(a=>a.key===key)?.source===r.scope;
+    body.innerHTML=`<form>
+      <label class="dlgf">Partij<input name="label" maxlength="60" required value="${esc(p.label)}" placeholder="Bijv. Tweede stem hoog"></label>
+      <label class="dlgf">Instrument<input name="instrument" list="srInstruments" maxlength="60" value="${esc(p.instrument)}" placeholder="Bijv. Zang"></label>
+      <datalist id="srInstruments">${[...new Set(r.members.flatMap(m=>m.roles??[]))].map(s=>`<option value="${esc(s)}"></option>`).join('')}</datalist>
+      <label class="dlgf">Inzet <input name="cue" maxlength="120" value="${esc(p.cue)}" placeholder="Bijv. tweede refrein"></label>
+      <div class="srPeople">${r.members.map(m=>{
+        const player=p.players.find(a=>a.id===m.id);
+        return `<label><span>${esc(m.name)}${m.id===me?' (jij)':''}<small>${esc((m.roles??[]).join(' · '))}</small></span>
+          <select data-member="${m.id}"><option value="">Speelt niet</option><option value="yes" ${player&&!player.offer?'selected':''}>Afgesproken</option><option value="offer" ${player?.offer?'selected':''}>Aangeboden</option></select></label>`;
+      }).join('')}</div>
+      <label class="dlgf" data-empty>Geen spelers<select name="empty"><option value="open">Open</option><option value="skip" ${p.state==='skip'?'selected':''}>Niet nodig</option></select></label>
+      ${reset?'<button type="button" class="sm" data-role="reset">Deze wijziging weghalen</button>':''}
+      <div class="dlga"><button type="button" data-role="cancel">Annuleren</button><button type="submit" class="pri">Opslaan</button></div>
+    </form>`;
+    const form=body.querySelector('form')!;
+    const players=()=>[...form.querySelectorAll<HTMLSelectElement>('[data-member]')].filter(s=>s.value).map(s=>({id:Number(s.dataset.member),offer:s.value==='offer'}));
+    const sync=()=>form.querySelector<HTMLElement>('[data-empty]')!.hidden=!!players().length;
+    form.onchange=sync;sync();
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const f=new FormData(form), selected=players();
+      void save({key,base:r.base,part:{key,label:String(f.get('label')),instrument:String(f.get('instrument')),cue:String(f.get('cue')),players:selected,state:selected.length?'assigned':f.get('empty')==='skip'?'skip':'open'}});
+    };
+    const remove=form.querySelector<HTMLButtonElement>('[data-role=reset]');
+    if(remove)remove.onclick=()=>void save({key,base:r.base,part:null});
+    d.scrollTop=0;
+    form.querySelector('input')!.focus({preventScroll:true});
+  }
+  body.onclick=e=>{
+    const button=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-role]');
+    if(!button||busy||!active())return;
+    const action=button.dataset.role;
+    if(action==='song')return void songRoles({song:r.song});
+    if(action==='set')return void songRoles({song:r.song,version:r.version,set:r.set});
+    if(action==='add')return edit();
+    if(action==='cancel')return draw();
+    if(action==='discard'){pending=null;removeStored(draft);return draw()}
+    if(action==='retry'&&pending){
+      if(pending.base===r.base)return void save(pending);
+      if(canEdit&&pending.part&&(!pending.key||r.parts.some(a=>a.key===pending!.key)))return edit(pending.part,pending.key);
+      return draw('Verwerp je oude keuze en kies opnieuw uit de huidige bezetting.');
+    }
+    const p=r.parts[Number(button.closest<HTMLElement>('[data-part]')?.dataset.part)];
+    if(!p)return;
+    if(action==='edit')return edit(p);
+    if(action==='practice'){d.close();return void practiceLater(r.song,'',{key:p.key,label:p.label,instrument:p.instrument})}
+    if(action==='take'||action==='offer'||action==='replace'){
+      const replace=action==='replace'?p.players.find(a=>a.offer)?.id:0;
+      const players=[...p.players.filter(a=>a.id!==me&&a.id!==replace),{id:me,offer:action==='offer'}];
+      const next:SongPart={...p,players,state:'assigned'};
+      if(replace)return edit(next);
+      void save({base:r.base,key:p.key,part:next});
+    }
+  };
+  draw();
+  d.showModal();
+}
