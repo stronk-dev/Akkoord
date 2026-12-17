@@ -298,6 +298,12 @@ try {
   const list=(await A.ev(req('POST','/api/setlists',{name:'Vrijdagavond',items:[s1,s2,s3,s2,s3,s1].map(song=>({song}))}))).j.id;
   const visit=async (href,ready)=>{
     await A.ev(`const a=document.createElement('a');a.href=${JSON.stringify(href)};document.body.append(a);a.click();a.remove()`);
+    if (href.startsWith('/liedjes/')) {
+      // The keyboard test left the editor open. At tablet size it replaces
+      // the preview, so explicitly return to reading as a musician would.
+      await A.until('return vSongs.matches(".active.has-song")&&sTitle.textContent==="Eerste lied"');
+      await A.ev("if(vSongs.dataset.edit==='1')pEditX.click()");
+    }
     check(await A.until(`return !recNow.hidden&&document.querySelector('${ready}')?.offsetHeight>0`),'opened '+href+' during expanded playback');
   };
   await A.ev('window.floatingAudio=recAudio');
@@ -311,7 +317,8 @@ try {
       await A.size(w,h); await sleep(285);
       const state=await A.ev(`const m=document.querySelector('main'),v=m.querySelector('.view.active'),s=document.querySelector('${scroll}');
         const pos=recNow.getBoundingClientRect(),r=s.getBoundingClientRect();
-        const controls=${label==='set'?"[...lItems.querySelectorAll('li[data-i]'),lAdd]":label==='song'?"[...s.querySelectorAll('.pw:not([hidden])')]":"[...s.querySelectorAll('.rwrap > *')].filter(e=>e.offsetHeight)"};
+        const controls=[...s.querySelectorAll('#lItems li[data-i],#lAdd,.pw:not([hidden]),.rwrap > *')].filter(e=>e.offsetHeight);
+        if(!controls.length)return {missing:'content'};
         const before=s.scrollTop;
         s.scrollTop=s.scrollHeight;
         const last=controls.at(-1),end=last.getBoundingClientRect().bottom;
@@ -329,6 +336,12 @@ try {
       check(state?.same&&state.height===state.main&&Math.abs(state.bottom-h)<2&&state.end<=state.top+2&&state.reachable&&
         (label!=='set'||state.count===7),label+' content reaches above the expanded player at '+w,state);
       await shot(A,'floating-'+label+'-'+w);
+      if(label==='set'){
+        await A.ev('const s=document.querySelector(".setl");s.scrollTop=s.scrollHeight');
+        check(await A.ev('return lAdd.getBoundingClientRect().bottom<=recNow.getBoundingClientRect().top'),'add-song field clears the expanded player at '+w);
+        await shot(A,'floating-set-bottom-'+w);
+        await A.ev('document.querySelector(".setl").scrollTop=0');
+      }
     }
   }
 
