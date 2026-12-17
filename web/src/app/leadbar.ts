@@ -62,17 +62,14 @@ export function initLeadBar() {
     }
   });
   const css = document.createElement('style');
-  css.textContent = `#leadBar{position:fixed;left:var(--safe-center);transform:translateX(-50%);top:calc(var(--safe-y) + 6px);height:38px;z-index:55;display:flex;align-items:center;gap:8px;max-width:calc(var(--safe-w) - 16px);padding:6px 6px 6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--ink);box-shadow:0 6px 24px rgba(0,0,0,.18);font-size:14px}
+  css.textContent = `#leadBar{position:fixed;left:var(--safe-center);transform:translateX(-50%);min-height:44px;z-index:55;display:flex;align-items:center;gap:8px;max-width:calc(var(--safe-w) - 16px);padding:6px 6px 6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--ink);box-shadow:0 6px 24px rgba(0,0,0,.18);font-size:14px}
 #leadBar[hidden]{display:none}
 #leadBar .lb-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 #leadBar .lb-dot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--acc);animation:lbp 1.6s ease-in-out infinite}
 #leadBar .lb-x{border:0;background:none;color:var(--mut)}
 @keyframes lbp{50%{opacity:.35}}
 @media (prefers-reduced-motion:reduce){#leadBar .lb-dot{animation:none}}
-body:has(#stage:not([hidden])) #leadBar{top:auto;bottom:calc(var(--safe-end) + 12px)}
-#leadBar{padding-block:3px}#leadBar button{min-height:30px}
-@media (max-width:900px){#leadBar{top:auto;bottom:calc(var(--safe-end) + 12px)}}
-@media (max-width:700px){#leadBar{bottom:calc(70px + var(--safe-end))}body.has-recmini #leadBar{bottom:calc(140px + var(--safe-end))}body:has(#recNow.np-along:not([hidden],.np-folded)) #leadBar{display:none}}
+#leadBar{padding-block:3px}#leadBar button{min-height:36px;flex:none}
 @media print{#leadBar{display:none!important}}`;
   document.head.append(css);
   onLive(e => { if (e.type === 'stage') take(e.data as Lead) });

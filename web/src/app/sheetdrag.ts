@@ -59,7 +59,7 @@ const CSS = `
 .ak-tbar{position:absolute;pointer-events:none;width:.14em;border-radius:.07em;background:var(--ak-chord,#e2462c);opacity:.7}
 #akSecGo{position:fixed;z-index:59;pointer-events:none;height:0;border-top:.16em dashed var(--ak-chord,#e2462c)}
 #akSecGo span{position:absolute;left:0;bottom:.25em;font:700 12px/1.2 Archivo,Inter,system-ui,sans-serif;color:#fff;background:var(--ak-chord,#e2462c);border-radius:.6em;padding:.15em .55em;white-space:nowrap}
-#sheetUndo{position:fixed;left:var(--safe-center,50%);bottom:calc(76px + var(--safe-end,0px));transform:translateX(-50%);z-index:61;display:flex;gap:6px;align-items:center;background:var(--ink);color:var(--bg);border:0;border-radius:12px;padding:8px 14px;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.25);cursor:pointer}
+#sheetUndo{position:fixed;left:var(--safe-center,50%);transform:translateX(-50%);z-index:61;display:flex;gap:6px;align-items:center;background:var(--ink);color:var(--bg);border:0;border-radius:12px;padding:8px 14px;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.25);cursor:pointer}
 #sheetUndo svg{width:16px;height:16px}
 @media print{.ak-bar::after,.ak-sh::before,#akSecGo,#sheetUndo{display:none}}
 `;
@@ -112,16 +112,15 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
   // With the editor hidden, the sheet keeps the steps itself.
   type Step = { before: string; after: string; focus?: string; native?: boolean };
   const undo: Step[] = [], redo: Step[] = [];
-  let undoBtn: HTMLButtonElement | null = null, undoT = 0;
+  let undoT = 0;
+  const undoBtn = document.createElement('button');
+  undoBtn.id = 'sheetUndo'; undoBtn.type = 'button'; undoBtn.hidden = true;
+  undoBtn.innerHTML = `${icon('undo')} Ongedaan maken`;
+  undoBtn.onclick = () => back();
+  document.body.append(undoBtn);
   const showUndo = () => {
-    if (!undoBtn) {
-      undoBtn = document.createElement('button');
-      undoBtn.id = 'sheetUndo'; undoBtn.type = 'button'; undoBtn.innerHTML = `${icon('undo')} Ongedaan maken`;
-      undoBtn.onclick = () => back();
-      document.body.append(undoBtn);
-    }
     undoBtn.hidden = false;
-    clearTimeout(undoT); undoT = window.setTimeout(() => { if (undoBtn) undoBtn.hidden = true }, 8000);
+    clearTimeout(undoT); undoT = window.setTimeout(() => { undoBtn.hidden = true }, 8000);
   };
   /** One sheet edit: apply it, remember it, keep the focus on what moved. */
   const edit = (next: string | null | undefined, focus?: string, quiet = false) => {
@@ -146,7 +145,7 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
   };
   const back = () => {
     const s = undo.pop();
-    if (undoBtn) undoBtn.hidden = true;
+    undoBtn.hidden = true;
     if (!s) return;
     if (h.text() !== s.after) { undo.length = redo.length = 0; toast('Het blad is intussen veranderd: niets ongedaan gemaakt.'); return }
     stepBack(s, false);

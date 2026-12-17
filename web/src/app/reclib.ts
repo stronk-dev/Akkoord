@@ -850,7 +850,6 @@ export const LIB_CSS = `
 .rl-sheet-h{display:none}
 .rl-table{display:flex;flex-direction:column;min-height:0;flex:1}
 .rl-body{overflow:auto;min-height:0;flex:1;padding:6px 8px 80px}
-body.has-recmini .rl-body{padding-bottom:110px}
 .rl-notice{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin:4px 2px 8px;padding:6px 10px;border-radius:9px;background:color-mix(in srgb,#d9a400 14%,var(--card))}.rl-notice .ic{width:14px;height:14px}.rl-notice button{min-height:26px}
 /* the accordion */
 .rl-s{border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent);content-visibility:auto;contain-intrinsic-size:auto 52px}

@@ -134,7 +134,7 @@ try {
     check(await A.ev(`return [recNow,dkPlay,dkMin,dkSrc,dkRate,dkCount].every(e=>{ const r=e.getBoundingClientRect();return e.scrollWidth<=e.clientWidth+1&&r.left>=0&&r.right<=innerWidth+1 })`),'expanded practice controls fit at '+w);
     await shot('along-'+w);
     if(w===390){
-      check(await A.ev(`return recNow.offsetHeight<innerHeight*.40&&dkPlay.offsetWidth>0&&dkMore.offsetWidth>0&&!dkCount.offsetWidth&&!dkRate.offsetWidth`),'phone leaves most of the sheet readable');
+      check(await A.ev(`return recNow.offsetHeight<=72&&[dkPlay,dkSources,dkMore].every(b=>b.offsetHeight>=44)&&!dkCount.offsetWidth&&!dkRate.offsetWidth&&pages.getBoundingClientRect().bottom<=recNow.getBoundingClientRect().top+1`),'phone leaves the sheet above one row with play, source and Meer');
       await tap('#dkMore');
       check(await A.ev(`return dkMore.getAttribute('aria-expanded')==='true'&&dkCount.offsetWidth>0&&dkRate.offsetWidth>0`),'Meer reveals the practice options');
       await shot('along-more-390');

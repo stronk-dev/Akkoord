@@ -295,22 +295,22 @@ try {
   await B.click('#sRecs [data-rp]');
   await B.until(`return !${au}.paused`, 8000);
   check(await B.until(`const m=document.getElementById('recMini');return !m.hidden&&m.getBoundingClientRect().width>0&&getComputedStyle(m).display!=='none'&&!document.getElementById('insp').hidden`), 'phone: the mini player stays over the song sheet');
-  check(await B.ev(`return parseFloat(getComputedStyle(document.getElementById('inspB')).paddingBottom)>=150`), 'phone: the sheet leaves room to scroll past the mini player');
+  check(await B.until(`return insp.getBoundingClientRect().bottom<=recMini.getBoundingClientRect().top+1&&insp.offsetHeight>250`), 'phone: the inspector ends above the mini player');
   await shot(B, 'phone-mini-over-sheet');
   await B.click('#inspX');
   await B.until(`return !document.getElementById('recMini').hidden&&document.getElementById('insp').hidden`);
   await shot(B, 'phone-mini');
   await B.click('#recMini .rmt');
   check(await B.until(`return !document.getElementById('recNow').hidden`), 'phone: a tap on the mini player opens the sheet');
-  const sheet = await B.ev(`const r=document.getElementById('recNow').getBoundingClientRect(),cs=getComputedStyle(document.getElementById('recNow'));return {l:r.left,r:r.right,b:r.bottom,w:innerWidth,h:innerHeight,pb:cs.paddingBottom}`);
-  check(sheet.l <= 1 && sheet.r >= sheet.w - 1 && sheet.b >= sheet.h - 1, 'phone: a bottom sheet over the full width', sheet);
+  const sheet = await B.until(`const r=recNow.getBoundingClientRect(),nav=document.querySelector('nav.rail').getBoundingClientRect();return r.bottom<=nav.top&&{l:r.left,r:r.right,b:r.bottom,w:innerWidth,top:nav.top}`);
+  check(sheet && sheet.l <= 1 && sheet.r >= sheet.w - 1 && sheet.top - sheet.b <= 12, 'phone: a full-width sheet above navigation', sheet);
   check(await B.ev(`return document.querySelector('#recNow .np-ctx').textContent.startsWith('Hoofdstuk 2')`), 'phone: the chapter context');
   check(await B.ev(`const v=document.querySelector('#recNow #npVol');return !!v&&getComputedStyle(v.querySelector('.vc-s')).display==='none'&&v.querySelector('[data-lvb]').getAttribute('aria-haspopup')==='dialog'`), 'phone: Nu speelt has the speaker button; the slider pops out from it');
   await B.ev(`${au}.pause()`);
   await B.until(`return ${au}.paused`);
   await shot(B, 'phone-chapter');
   await B.ev(`document.querySelector('#recNow [data-n=b15]').click();document.querySelector('#recNow [data-n=b15]').click()`); // the chapter's start: 22
-  await B.until(`const n=document.getElementById('recNow');return !n.getAnimations().length&&Math.abs(n.getBoundingClientRect().bottom-innerHeight)<2`); // the sheet has slid in
+  await B.until(`const n=document.getElementById('recNow');return !n.getAnimations().length&&n.getBoundingClientRect().bottom<=document.querySelector('nav.rail').getBoundingClientRect().top`); // the sheet has slid in
   const pw = await B.ev(`const r=document.querySelector('#recNow .np-wave').getBoundingClientRect();return {x:r.left+r.width*0.8,y:r.top+r.height/2}`);
   const touch = async (x, y) => {
     await B.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });

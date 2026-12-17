@@ -672,7 +672,6 @@ function drawMini() {
   if (!el) return;
   const show = miniShown();
   el.hidden = !show;
-  document.body.classList.toggle('has-recmini', show);
   if (!show || !rec) { miniHook?.(false); return }
   const q = qi >= 0 && queue.length > 1;
   el.setAttribute('aria-label', follow ? 'Meespelen' : preview ? 'Fragment' : 'Opname speelt');
@@ -711,7 +710,7 @@ export function setMiniHook(f: (shown: boolean) => void) { miniHook = f }
 export { clock };
 
 const CSS = `
-#recMini{position:fixed;right:calc(var(--safe-r) + 12px);bottom:calc(var(--safe-end) + 12px);z-index:52;display:flex;align-items:center;gap:6px;width:min(460px,calc(var(--safe-w) - 24px));
+#recMini{position:fixed;right:calc(var(--safe-r) + 12px);z-index:52;display:flex;align-items:center;gap:6px;width:min(460px,calc(var(--safe-w) - 24px));
   background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.2);padding:6px 8px 12px}
 #recMini .rmt{flex:1;display:grid;color:inherit;text-decoration:none;line-height:1.25;overflow:hidden}
 #recMini .rmt b,#recMini .rmt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#recMini .rmt span{font-variant-numeric:tabular-nums}
@@ -719,7 +718,7 @@ const CSS = `
 #recMini a.rmt:hover b{text-decoration:underline}#recMini .rmvia{color:var(--acc);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.03em}
 #recMini .rmp{display:block;white-space:nowrap;overflow:hidden}#recMini .rmp .tpills{flex-wrap:nowrap;margin-top:1px}#recMini button{min-height:34px;padding:0 8px}#recMini .rmx{border:0;background:none;color:var(--mut)}
 
-@media (max-width:700px){#recMini{bottom:calc(70px + var(--safe-end));right:calc(8px + var(--safe-r));width:calc(var(--safe-w) - 16px)}#recMini .vc{display:none}
+@media (max-width:700px){#recMini{right:calc(8px + var(--safe-r));width:calc(var(--safe-w) - 16px)}#recMini .vc{display:none}
   #recMini{gap:4px}#recMini button{min-width:40px;min-height:40px;padding:0 6px}}
 @media(max-width:350px){#recMini :is([data-m=back],[data-m=fwd]){display:none}}
 @media print{#recMini{display:none!important}}`;
