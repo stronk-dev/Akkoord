@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+## v2026.12.18 (2026-12-18)
+
 - Migrations 0081–0083 preserve existing notices, add manual reminder preferences and daily claims, and store event tasks, applications and selected media. Back up the database before upgrading.
 - Signed-in `/api/crew` and `/api/crew/preview` handle event grants. The sound plan and selected media use authenticated reads under `/api/crew/{id}/`. No public routes or new membership tiers.
 - `/api/reminders` manages band preferences and manual sends. The new `reminders` push category requires explicit opt-in on each device. Proposal totals now count eligible full members.
