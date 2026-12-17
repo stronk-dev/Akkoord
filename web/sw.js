@@ -28,7 +28,7 @@ const TIMEOUT = 4000;
 
 // Keep only the offline reader's inputs. Room links, discussions, notices,
 // recordings and new endpoints must never implicitly opt into storage.
-const READABLE = /^\/api\/(?:songs(?:\/\d+(?:\/(?:myview|versions))?)?|songroles|sheets|setlists(?:\/\d+)?|members|myviews|ink\/\d+|agenda\/\d+|planner|practice|me\/settings)$/;
+const READABLE = /^\/api\/(?:songs(?:\/\d+(?:\/(?:myview|versions|alignments))?)?|songroles|sheets|setlists(?:\/\d+)?|members|myviews|ink\/\d+|agenda\/\d+|planner|practice|me\/settings)$/;
 // The planner is read per month grid; seen=1 (the visit) shares the month's copy.
 const PLANNER = /^\?from=(\d{4}-\d{2}-\d{2})&to=(\d{4}-\d{2}-\d{2})(?:&seen=1)?$/;
 const IDENTITY = '/api/me';
@@ -177,7 +177,18 @@ self.addEventListener('fetch', e => {
         } else if (who && who === expected && generation === epoch) {
           const c = await caches.open(prefix + who);
           if (generation !== epoch) return res;
-          if (res.ok && rest.startsWith('/api/agenda/')) {
+          if (res.ok && rest.endsWith('/alignments')) {
+            // Only confirmed, accessible band timing. Never keep a private
+            // draft, proposal, history, recording list or audio.
+            const data = await res.clone().json();
+            const items = (data.items || []).filter(a=>!a.private && !a.stale && a.blocks?.length)
+              .map(({source, signature, rev, song_rev, blocks, author, original})=>
+                ({source, signature, rev, song_rev, blocks, author, original, writable:false}));
+            if (generation === epoch) {
+              if (items.length) await c.put(key,Response.json({items,writable:false}));
+              else await c.delete(key);
+            }
+          } else if (res.ok && rest.startsWith('/api/agenda/')) {
             // The live agenda includes discussion messages. Offline material
             // keeps the rehearsal plan, never the chat attached to it.
             const agenda = await res.clone().json();

@@ -2,7 +2,7 @@
 // Selection, pruning and badges are independent of storage and networking.
 import { addMonths, monthGrid } from './quorum.ts';
 
-export interface Head { id: number; rev: number; parent?: number; old?: boolean; ink?: string }
+export interface Head { id: number; rev: number; parent?: number; old?: boolean; ink?: string; timing?: number }
 export interface PEvent { id: number; day: string; kind: 'repetitie' | 'optreden'; state?: string; start?: string; setlist?: number }
 export interface PSet { id: number; date?: string; items: { song?: number; version?: number; break?: boolean }[] }
 
@@ -62,6 +62,7 @@ export function keepPaths(k: Keep, extra: number[] = []): Set<string> {
   for (const e of k.events) if (e.kind === 'repetitie') out.add(`/api/agenda/${e.id}`);
   for (const id of k.songs) for (const p of songPaths(id)) out.add(p);
   for (const id of extra) out.add(`/api/songs/${id}`);
+  for (const id of [...k.songs,...extra]) out.add(`/api/songs/${id}/alignments`);
   return out;
 }
 

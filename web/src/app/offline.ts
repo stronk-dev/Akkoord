@@ -210,6 +210,9 @@ async function keepBand(b: MyBand, stale: () => boolean) {
       stamp.versions || old?.versions !== stamp.versions,
       old?.ink !== h.ink,
     ];
+    const timing=`/api/songs/${h.id}/alignments`;
+    if ((h.timing && (old?.timing!==h.timing || old?.rev!==h.rev || !cache.has(timing))) ||
+        (!h.timing && cache.has(timing)) || prev?.pending.includes(timing)) await get(timing);
     for (const [i,p] of paths.entries()) {
       if (dirty[i] || !cache.has(p) || prev?.pending.includes(p)) await get(p);
     }
