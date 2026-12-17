@@ -11,11 +11,16 @@ type OfflineHead struct {
 	Parent int64  `json:"parent,omitempty"`
 	Old    bool   `json:"old,omitempty"`
 	Ink    string `json:"ink,omitempty"`
+	Timing int64  `json:"timing,omitempty"`
 }
 
 func (s *Store) OfflineHeads(ctx context.Context, ws int64) ([]OfflineHead, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT s.id, s.head_revision_id, coalesce(s.version_of,0), s.version_old IS NOT NULL,
         coalesce((SELECT group_concat(layer || ':' || rev, ',' ORDER BY layer) FROM ink WHERE song_id=s.id),'')
+        ,coalesce((SELECT max(a.id) FROM song_alignment_revisions a LEFT JOIN recordings r ON r.id=a.recording_id
+          WHERE a.workspace_id=s.workspace_id AND a.song_id=coalesce(s.version_of,s.id)
+          AND a.private_member_id IS NULL AND (a.recording_id IS NULL OR r.visibility='band')
+          AND coalesce(a.version_id,0)=CASE WHEN s.version_of IS NULL THEN coalesce(s.band_row,0) ELSE s.id END),0)
         FROM songs s WHERE s.workspace_id=? AND s.deleted_at IS NULL
           AND (s.version_of IS NULL OR EXISTS (SELECT 1 FROM songs p WHERE p.id=s.version_of AND p.workspace_id=s.workspace_id AND p.deleted_at IS NULL))
         ORDER BY s.id`, ws)
@@ -26,7 +31,7 @@ func (s *Store) OfflineHeads(ctx context.Context, ws int64) ([]OfflineHead, erro
 	out := []OfflineHead{}
 	for rows.Next() {
 		var h OfflineHead
-		if err := rows.Scan(&h.ID, &h.Rev, &h.Parent, &h.Old, &h.Ink); err != nil {
+		if err := rows.Scan(&h.ID, &h.Rev, &h.Parent, &h.Old, &h.Ink, &h.Timing); err != nil {
 			return nil, err
 		}
 		out = append(out, h)
