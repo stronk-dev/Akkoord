@@ -32,6 +32,7 @@ import { editTiming, dismissTiming } from './performance.ts';
 import { toR } from '../music/playline.ts';
 import { corrected, estimated, legacy, performanceSpans, performanceLines, validBlocks, type Alignment, type Block } from '../song/performance.ts';
 import { volHtml } from './listen.ts';
+import { drawSpeed } from './speed.ts';
 
 /** song: the band song's id (for its reference take and tracks); semis: the sheet is shown transposed by this much (stage, set). */
 export interface Shown { key: string; body: string; editable: boolean; song?: number; semis?: number; rev?: number; version?: number; dirty?: boolean }
@@ -484,8 +485,7 @@ function drawPractice() {
   lb.setAttribute('aria-pressed', String(!!loop));
   lb.innerHTML = `${icon('repeat')} ${loop ? `Herhaalt ${fmtClock(loop.a)}–${fmtClock(loop.b)}` : 'Herhaal sectie'}`;
   lb.dataset.tip = loop ? 'Herhalen uitzetten' : 'Herhaal de sectie die nu speelt';
-  const rs = $<HTMLSelectElement>('dkRate');
-  rs.hidden = !media?.setRate; rs.value = String(rate);
+  drawSpeed($<HTMLSelectElement>('dkRate'), media, rate);
   const orig = tracks.find(t => t.kind === 'original'), ob = $('dkOrig');
   ob.hidden = !orig || mediaId === orig.id;
   $('dkSing').hidden = !canSing();
@@ -655,6 +655,9 @@ async function choose(id: string, pick = false) {
     if (g !== gen || !dock) { src.destroy(); return }
     if (media) { src.destroy(); return } // a fatal problem arrived while loading: the fallback stands
     media = src; mode = 'media';
+    src.videoRates?.listen(() => {
+      if (dock && media === src) { drawSpeed($<HTMLSelectElement>('dkRate'), src, rate); updateTransport() }
+    });
     draw(); startWanted();
   } catch {
     if (g !== gen || !dock || media) return;
@@ -684,7 +687,7 @@ export function openDock(o: { min?: boolean; play?: boolean } = {}) {
   if (dock) { if (!o.min) { expand(); draw() } dock.querySelector<HTMLElement>('#dkPlay')?.focus(); return }
   P.beginFollow({
     time: now, playing: () => playing() || busy, play, pause, seek,
-    speed: () => media?.setRate ? rate : 1,
+    speed: () => media?.videoRates?.current() ?? (media?.setRate ? rate : 1),
     loop: () => loop ? { start: loop.a, end: loop.b } : null,
     setLoop(r) {
       loop = r ? { a: r.start, b: r.end } : null;
@@ -735,7 +738,11 @@ export function openDock(o: { min?: boolean; play?: boolean } = {}) {
   $<HTMLInputElement>('dkVol').value = String(getVolume());
   $('dkVol').oninput = e => setVolume(+(e.target as HTMLInputElement).value);
   $('dkFile').onchange = e => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) useFile(f) };
-  $('dkRate').onchange = e => { rate = +(e.target as HTMLSelectElement).value || 1; media?.setRate?.(rate); draw() };
+  $('dkRate').onchange = e => {
+    const next = +(e.target as HTMLSelectElement).value || 1;
+    if (!media?.videoRates) rate = next;
+    media?.setRate?.(next); draw();
+  };
   $('dkSrc').onchange = e => {
     const el = e.target as HTMLSelectElement;
     if (el.id !== 'dkTake' || !el.value) return;

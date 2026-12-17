@@ -196,7 +196,7 @@ func liveFor(tier string, ev liveEvent) bool {
 	if store.Full(tier) {
 		return true
 	}
-	if strings.HasSuffix(ev.Path, "/parts") || ev.Path == "/api/recordings/parts-policy" || ev.Path == "/api/recordings/judge" || ev.Type == "relay" {
+	if strings.HasSuffix(ev.Path, "/parts") || strings.HasSuffix(ev.Path, "/tuning") || ev.Path == "/api/recordings/parts-policy" || ev.Path == "/api/recordings/judge" || ev.Type == "relay" {
 		return false
 	}
 	if tier == store.TierAanhang && ev.Type == "presence" {
