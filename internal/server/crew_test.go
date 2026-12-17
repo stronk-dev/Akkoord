@@ -180,3 +180,60 @@ func TestCrewExpiryAndMembership(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestCrewInvitationRotationAndBlocks(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	home, _ := st.CreateWorkspace(ctx, "Thuis")
+	away, _ := st.CreateWorkspace(ctx, "Gast")
+	a, b := joined(t, ts, st, home, "Sam"), joined(t, ts, st, away, "Roos")
+	ev := mkEvent(t, a, dayAhead(5), "middag", "optreden")
+	const path = "/api/crew"
+	want(t, a.do("POST", path, crewRequest{Action: "create", Role: "photo", Rev: ev.Rev, Event: ev.ID}, nil), 200)
+	action := func(kind string) string {
+		t.Helper()
+		var board crewBoard
+		want(t, a.do("GET", path+"?event="+itoa(ev.ID), nil, &board), 200)
+		job := board.Jobs[0]
+		var res struct{ Token string }
+		want(t, a.do("POST", path, crewRequest{Action: kind, ID: job.ID, Rev: job.Rev}, &res), 200)
+		return res.Token
+	}
+	preview := func(token string, status int) crewBoard {
+		t.Helper()
+		var board crewBoard
+		want(t, b.do("POST", path+"/preview", map[string]string{"token": token}, &board), status)
+		return board
+	}
+	old := action("invite")
+	preview(old, 200)
+	next := action("invite")
+	preview(old, 404)
+	preview(next, 200)
+	action("revoke")
+	preview(next, 404)
+	fresh := action("invite")
+	job := preview(fresh, 200).Jobs[0]
+	want(t, b.do("POST", path, crewRequest{Action: "apply", Token: fresh, Rev: job.Rev, ID: job.ID}, nil), 200)
+	link := action("invite")
+	if _, err := st.DB.Exec(`INSERT INTO band_blocks(workspace_id,blocked_ws,created_at) VALUES(?,?,unixepoch())`, home, away); err != nil {
+		t.Fatal(err)
+	}
+	preview(link, 404)
+	if _, err := st.DB.Exec(`DELETE FROM band_blocks`); err != nil {
+		t.Fatal(err)
+	}
+	var board crewBoard
+	want(t, b.do("GET", path, nil, &board), 200)
+	if len(board.Jobs) != 0 {
+		t.Fatal("unblocking restored the old application")
+	}
+	preview(link, 200)
+	if _, err := st.DB.Exec(`UPDATE events SET state='geschrapt' WHERE id=?`, ev.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB.Exec(`UPDATE events SET state='bevestigd' WHERE id=?`, ev.ID); err != nil {
+		t.Fatal(err)
+	}
+	preview(link, 404)
+}

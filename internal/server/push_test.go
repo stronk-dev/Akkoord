@@ -423,3 +423,43 @@ func TestAlertKinds(t *testing.T) {
 		}
 	}
 }
+
+func TestReminderDeliveryRecheck(t *testing.T) {
+	ts, st, p := setupPush(t)
+	ctx := context.Background()
+	fp := newFakePush(t)
+	ws, _ := st.CreateWorkspace(ctx, "Wolven")
+	sender, recipient := joined(t, ts, st, ws, "Jo"), joined(t, ts, st, ws, "Pim")
+	acct := st.MemberAccount(ctx, meID(recipient))
+	want(t, fp.subscribe(recipient, "/pim", "reminders"), 200)
+	send := func(offset int) (store.Event, Alert) {
+		t.Helper()
+		day := dayAhead(offset)
+		e := mkEvent(t, sender, day, "avond", "repetitie")
+		want(t, sender.do("POST", "/api/reminders", store.Reminder{Event: e.ID, Part: e.Part, Day: e.Day}, nil), 200)
+		a := fp.waitFor(t, "/pim", offset)[offset-1]
+		if a.Kind != "reminders" || !strings.HasSuffix(a.Path, "?event="+itoa(e.ID)+"&antwoord=avond") || strings.Contains(a.Body, "Pim") {
+			t.Fatal(a)
+		}
+		return e, a
+	}
+	e, a := send(1)
+	subs, err := st.PushSubs(ctx, acct, "")
+	if err != nil || len(subs) != 1 || !p.reminderCurrent(subs[0], &a) {
+		t.Fatal("unanswered reminder should still be eligible", err)
+	}
+	want(t, recipient.do("PUT", "/api/planner/availability", map[string]string{"day": e.Day, "part": e.Part, "answer": "misschien"}, nil), 204)
+	if p.reminderCurrent(subs[0], &a) {
+		t.Fatal("retry after answer")
+	}
+	_, a = send(2)
+	want(t, fp.subscribe(recipient, "/pim", "events"), 200)
+	if p.reminderCurrent(subs[0], &a) {
+		t.Fatal("retry after disabling reminders")
+	}
+	want(t, fp.subscribe(recipient, "/pim", "reminders"), 200)
+	st.DropPushEndpoint(ctx, subs[0].Endpoint)
+	if p.reminderCurrent(subs[0], &a) {
+		t.Fatal("retry on a removed device")
+	}
+}
