@@ -99,7 +99,7 @@ func (t SongRoleTarget) scope() string {
 }
 
 func (p *rolePlan) loadMembers(ctx context.Context, tx *sql.Tx, m Member) error {
-	rows, err := tx.QueryContext(ctx, `SELECT m.id,m.display_name,m.tier,coalesce(r.role,'')
+	rows, err := tx.QueryContext(ctx, `SELECT m.id,m.display_name,m.tier,coalesce(r.role,''),coalesce(r.usual,0)
  FROM members m LEFT JOIN member_roles r ON r.member_id=m.id
  WHERE m.workspace_id=? AND m.removed_at IS NULL AND m.tier IN ('lid','invaller') ORDER BY m.id,r.role`, m.Workspace.ID)
 	if err != nil {
@@ -111,7 +111,8 @@ func (p *rolePlan) loadMembers(ctx context.Context, tx *sql.Tx, m Member) error 
 	for rows.Next() {
 		var a RoleMember
 		var role string
-		if err := rows.Scan(&a.ID, &a.Name, &a.Tier, &role); err != nil {
+		var usual bool
+		if err := rows.Scan(&a.ID, &a.Name, &a.Tier, &role, &usual); err != nil {
 			return err
 		}
 		if p.tier[a.ID] == "" {
@@ -123,6 +124,9 @@ func (p *rolePlan) loadMembers(ctx context.Context, tx *sql.Tx, m Member) error 
 		}
 		person := &p.members[len(p.members)-1]
 		person.Roles = append(person.Roles, role)
+		if !usual {
+			continue
+		}
 		i, ok := index[role]
 		if !ok {
 			i = len(p.defaults)
@@ -296,6 +300,7 @@ func (p *rolePlan) resolve(t SongRoleTarget) SongRoles {
 	hash := sha256.New()
 	fmt.Fprintln(hash, t, song.band, p.eventRev, p.setRev)
 	_ = json.NewEncoder(hash).Encode(p.members)
+	_ = json.NewEncoder(hash).Encode(p.defaults)
 	for _, scope := range chain {
 		snap := p.snapshots[scope]
 		fmt.Fprintln(hash, snap.id)

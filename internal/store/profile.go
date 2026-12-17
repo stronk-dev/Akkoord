@@ -14,7 +14,7 @@ func (s *Store) Profile(ctx context.Context, m Member) (Member, error) {
 	if err != nil {
 		return m, err
 	}
-	m.Roles, err = column(ctx, s.DB, `SELECT role FROM member_roles WHERE member_id = ? ORDER BY role`, m.ID)
+	m.MemberRoles, err = memberRoles(ctx, s.DB, m.ID)
 	return m, err
 }
 

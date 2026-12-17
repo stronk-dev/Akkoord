@@ -135,9 +135,9 @@ type Member struct {
 	// other members must not learn which members are one person.
 	Account int64 `json:"-"`
 	// Profile (filled by Members and Profile, not by session lookups).
-	Avatar int64    `json:"avatar,omitempty"` // avatar version (unix ms), 0 = none
-	Roles  []string `json:"roles,omitempty"`
-	Joined int64    `json:"joined,omitempty"` // unix s; filled by Members (the band page marks new members)
+	Avatar int64 `json:"avatar,omitempty"` // avatar version (unix ms), 0 = none
+	MemberRoles
+	Joined int64 `json:"joined,omitempty"` // unix s; filled by Members (the band page marks new members)
 	// Tier in this band (lid | invaller | aanhang | wacht), filled by session
 	// lookups and Members; "" = not loaded (MemberTier looks it up).
 	Tier string `json:"tier,omitempty"`
@@ -235,6 +235,7 @@ func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error
 	var out []Member
 	for rows.Next() {
 		var m Member
+		m.MemberRoles = emptyRoles()
 		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Avatar, &m.Joined, &m.Tier, &m.Minor); err != nil {
 			rows.Close()
 			return nil, err
@@ -245,7 +246,7 @@ func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	rows, err = s.DB.QueryContext(ctx, `SELECT r.member_id, r.role FROM member_roles r JOIN members m ON m.id = r.member_id
+	rows, err = s.DB.QueryContext(ctx, `SELECT r.member_id, r.role, r.usual FROM member_roles r JOIN members m ON m.id = r.member_id
 		WHERE m.workspace_id = ? AND m.removed_at IS NULL ORDER BY r.role`, workspaceID)
 	if err != nil {
 		return nil, err
@@ -254,12 +255,13 @@ func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error
 	for rows.Next() {
 		var id int64
 		var role string
-		if err := rows.Scan(&id, &role); err != nil {
+		var usual sql.NullBool
+		if err := rows.Scan(&id, &role, &usual); err != nil {
 			return nil, err
 		}
 		for i := range out {
 			if out[i].ID == id {
-				out[i].Roles = append(out[i].Roles, role)
+				out[i].addRole(role, usual)
 			}
 		}
 	}
