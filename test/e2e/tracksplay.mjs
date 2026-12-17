@@ -262,6 +262,11 @@ try {
   check(await A.until(`return Math.abs(document.getElementById('plAudio').currentTime-6)<0.05`), 'line seeks interpolate in take time before the solo');
   await A.size(390, 844);
   await shot('sing-take-390');
+  check(await A.ev(`const r=s=>document.querySelector('#sing '+s).getBoundingClientRect();
+    const x=r('[data-sg=close]'), play=r('[data-sg=play]');
+    return x.right<=innerWidth && x.left>innerWidth-75 && x.top>=0 && x.bottom<=play.top &&
+      r('.sg-lines').width<=innerWidth && r('.sg-lines').height>innerHeight/2`),
+    'phone: close stays in the top right above the transport, with room for lyrics');
   await tap('[data-sg=reset]');
   await tap('#sing [data-i="1"]');
   check(await A.until(`return Math.abs(document.getElementById('plAudio').currentTime-5)<0.05&&document.getElementById('src').value===${JSON.stringify(sheet)}`), 'reset restores original line targets and the sheet is untouched');
