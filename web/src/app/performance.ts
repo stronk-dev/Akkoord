@@ -8,7 +8,7 @@ import { performanceSpans, performanceLines, validBlocks, moveBlock, ms, type Bl
 
 interface Host {
   current:Alignment; path:string; title:string; song:Song; duration:number;
-  available:{name:string;blocks:Block[]}[]; initial:Block[]; copy:boolean;
+  available:{name:string;blocks:Block[]}[]; initial:Block[]; copy:boolean; changed:boolean;
   recording?:number; toRaw(t:number):number;
   time():number; playing():boolean; toggle():void; seek(t:number):void;
   saved(a:Alignment):void; valid():boolean;
@@ -82,7 +82,7 @@ export function editTiming(h:Host){
   dlg.id='timingEditor';dlg.setAttribute('aria-labelledby','teHeading');
   const sections=arranged(h.song), length=h.duration;
   const list=h.available;
-  let blocks=structuredClone(h.initial),selected=0,line=-1,preview=false,saving=false,changed=false;
+  let blocks=structuredClone(h.initial),selected=0,line=-1,preview=false,saving=false,changed=h.changed;
   const history:Block[][]=[];
   const btn=(action:string,text:string,extra='')=>`<button type="button" class="sm" data-te="${action}" ${extra}>${text}</button>`;
   dlg.innerHTML=`<style>${css}</style><header><div><b id="teHeading">Timing</b><span class="small">${esc(h.title)}</span></div>
@@ -124,14 +124,14 @@ export function editTiming(h:Host){
       g.fillRect(i,(height-n)/2,2,n);
     }
   }
-  let active=-2;
+  let active=-2,spans=performanceSpans(h.song,blocks,length,true);
   function tick(){
     if(!h.valid()){dismissTiming();return}
     const t=h.time(),p=h.playing(),a=action('play');
     if(a.dataset.on!==String(p)){a.dataset.on=String(p);a.innerHTML=icon(p?'pause':'play');a.setAttribute('aria-label',p?'Pauze':'Afspelen')}
     el('output').textContent=fmtClock(t)+' / '+fmtClock(length);
     el('.te-head').style.left=position(t);
-    const idx=spanAt(performanceSpans(h.song,blocks,length,true),t);
+    const idx=spanAt(spans,t);
     if(active!==idx){
       active=idx;
       for(const row of dlg.querySelectorAll<HTMLElement>('[data-pass]'))row.classList.toggle('active',+row.dataset.pass! === idx);
@@ -140,6 +140,7 @@ export function editTiming(h:Host){
     if(preview)for(const l of dlg.querySelectorAll<HTMLElement>('[data-from]'))l.classList.toggle('active',t>=+l.dataset.from!&&t<+l.dataset.to!);
   }
   function draw(){
+    spans=performanceSpans(h.song,blocks,length,true);
     const timing=performanceLines(h.song,blocks,length);
     el('.te-handles').innerHTML=blocks.map((b,i)=>`<button class="te-edge ${selected===i?'on':''}" aria-label="Grens ${i+1} · ${esc(names(b))}" data-edge="${i}" style="left:${position(b.start)}"><i>${i+1}</i></button>`).join('');
     action('undo').disabled=!history.length||preview;
@@ -160,6 +161,7 @@ export function editTiming(h:Host){
       }
       return `<section class="te-block ${selected===i?'selected':''}" data-pass="${i}"><button class="te-label" data-te="select" aria-expanded="${i===selected}"><span class="te-n">${i+1}</span><b>${esc(names(b))}</b>${fmtClock(b.start)} ${icon('down')}</button>
       ${i!==selected?'':`<div class="te-details"><div class="te-row">
+        <select data-section aria-label="Sectie in het blad"><option value="-1" ${b.seq<0?'selected':''}>Niet in het blad</option>${sections.map((s,k)=>`<option value="${k}" ${k===b.seq?'selected':''}>${k+1} · ${esc(s.name)}</option>`).join('')}</select>
         <label>Start (s) <input data-start aria-label="Start in seconden" type="number" step=".1" min="0" value="${ms(b.start)}"></label>
         ${btn('listen',icon('play')+' Hierheen')}${btn('repeat','Herhalen')}${btn('gap','Niet in het blad')}${btn('remove','Overslaan',blocks.length===1?'disabled':'')}</div>
         <details ${line>=0?'open':''} ${!rows.length?'hidden':''}><summary>Regels uitlijnen (${rows.length})</summary>
@@ -186,10 +188,17 @@ export function editTiming(h:Host){
       while(b.lines.length<n)b.lines.push(-1);
       b.lines[row]=t;
       if(b.ends)b.ends[row]=-1;
-      if(advance&&row+1<n)follow=row+1;
+      follow=advance?(row+1<n?row+1:-1):row;
     }else{
       next[selected]=moveBlock(b,t-b.start);
-      if(advance&&selected+1<blocks.length)pick++;
+      if(advance&&selected+1<blocks.length){
+        pick++;
+        // Keep tapping past an estimate after a long intro. Never silently
+        // move a confirmed cue, a proposal's lyrics or a manual line.
+        if(t>=blocks[pick].start && !h.current.rev && !next.some(x=>x.lines?.length)){
+          for(let j=pick;j<next.length;j++)next[j].start=ms(t+(blocks[j].start-b.start)*(length-t)/(length-b.start));
+        }
+      }
     }
     apply(next,pick,follow);
     if(advance)el('.selected')?.scrollIntoView({block:'nearest'});
@@ -218,6 +227,12 @@ export function editTiming(h:Host){
   dlg.oncancel=e=>{e.preventDefault();exit()};
   dlg.onchange=e=>{
     const f=e.target as HTMLInputElement;
+    if(f.matches('[data-section]')){
+      const next=structuredClone(blocks);
+      next[selected]={seq:+f.value,start:blocks[selected].start};
+      apply(next);
+      f.value=String(blocks[selected].seq);
+    }
     if(f.matches('[data-start],[data-line-time]')){
       const row=f.closest<HTMLElement>('[data-line]');
       if(f.value!=='')mark(f.valueAsNumber,row?+row.dataset.line!:-1);
@@ -280,6 +295,6 @@ export function editTiming(h:Host){
   const observer=new ResizeObserver(paint);observer.observe(wave);
   const timer=window.setInterval(tick,100);
   dlg.showModal();draw();
-  message(h.current.private?'Alleen voor jou':'Voor de band');
+  message(changed?'Controleer de correctie voor je opslaat.':h.current.private?'Alleen voor jou':'Voor de band');
   if(h.recording)void coarse(h.recording).then(s=>{if(dlg.isConnected){samples=s;paint()}}).catch(()=>{});
 }

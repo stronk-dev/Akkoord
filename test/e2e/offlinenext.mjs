@@ -19,10 +19,13 @@ try {
   await A.join(INV, 'Olga');
   await A.size(1440, 900);
   const mk = async body => (await A.ev(req('POST', '/api/songs', { body }))).j.id;
-  const s1 = await mk('Title: Eerste stap\nKey: C\nDuur: 3:10\n\n[Couplet]\nC       G\nla la lente\n');
+  const s1 = await mk('Title: Eerste stap\nKey: C\nDuur: 3:10\nLink: https://youtu.be/0123456789A\n\n[Couplet]\nC       G\nla la lente\n');
   const s2 = await mk('Title: Tweede ronde\nKey: Am\n\n[Refrein]\nAm      F\nhey ho zomer\n');
   const s3 = await mk('Title: Oude meuk\n\n[Couplet]\nD\nna na herfst\n');
   const s4 = await mk('Title: Los liedje\n\n[Couplet]\nE\nwinter tralala\n');
+  const timingPath='/api/songs/'+s1+'/alignments';
+  const {source,signature,song_rev,rev}=(await A.ev(req('GET',timingPath))).j.items[0];
+  check((await A.ev(req('PUT',timingPath,{source,signature,song_rev,rev,blocks:[{seq:0,start:4}]}))).status===200,'setup: confirm source timing');
   const GIG = day(5), REP = day(2), PAST = day(-3);
   const set = (await A.ev(req('POST', '/api/setlists', { name: 'Café de Zon', date: GIG, place: 'Utrecht', items: [{ song: s1 }, { break: true, note: '15 min' }, { song: s2 }] }))).j;
   const old = (await A.ev(req('POST', '/api/setlists', { name: 'Vorige week', date: PAST, items: [{ song: s3 }] }))).j;
@@ -103,6 +106,8 @@ try {
     }
   };
   await net(true);
+  const cachedTiming=(await A.ev(req('GET',timingPath))).j?.items;
+  check(cachedTiming?.length===1 && cachedTiming[0].blocks[0]?.start===4 && cachedTiming[0].writable===false && !cachedTiming[0].proposal,'offline: confirmed read-only timing without proposals',cachedTiming);
   check(!(await A.ev(`try{await fetch('/healthz',{cache:'no-store'});return true}catch{return false}`)), 'offline: the network is off');
   await A.go(`/setlijsten/${set.id}`);
   check(await A.until(`return document.querySelectorAll('#lItems li').length===3&&document.getElementById('lItems').textContent.includes('Tweede ronde')`, 10000), 'offline: the next gig\'s setlist opens', await A.ev(`return document.getElementById('lMain')?.textContent.slice(0,200)`));
