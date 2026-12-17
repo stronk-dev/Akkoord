@@ -357,6 +357,7 @@ export async function fillAgendaSlots(root: HTMLElement) {
 }
 
 // ---------- view ----------
+export const rehearsalBusy=()=>!!(queue.length||editingNote||promoting);
 export async function showRehearsal(id: number) {
   overlegCss();
   requested=id;

@@ -1327,7 +1327,10 @@ async function loadCur(id: number | null, edit: boolean, t?: number, following?:
       r = await api<Rec>('GET', `/api/recordings/${id}`);
       if (r.ok && isSource(r.j) && !isLoose(r.j)) edit = true;
     }
-    if(following && (!following() || !r.ok || r.j.visibility!=='band'))return;
+    if(following && !following())return;
+    if(following && (!r.ok || r.j.visibility!=='band')){
+      cur=null; toast('Niet beschikbaar.'); return;
+    }
     cur = r.ok ? r.j : null;
     if (cur && !cur.peaks?.length) cur.peaks = undefined;
   }

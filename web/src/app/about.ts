@@ -81,7 +81,7 @@ let about: About | null = null, log: Entry[] | null = null;
 async function loadAbout() { const r = await api<About>('GET', '/api/about', undefined, true); if (r.ok) about = r.j; return about }
 async function loadLog() { if (log) return log; const r = await api<Entry[]>('GET', '/api/changelog', undefined, true); if (r.ok) log = r.j; return log ?? [] }
 
-export async function showOver(t: OverTab) {
+export async function showOver(t: OverTab, following=false) {
   style();
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#ovTabs a')) { const on = a.dataset.tab === t; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') }
   document.title = TITLES[t] + ' · Akkoord';
@@ -91,7 +91,7 @@ export async function showOver(t: OverTab) {
   if (!a) { body.innerHTML = '<section><p>Geen verbinding. Probeer het zo opnieuw.</p></section>'; return }
   if (t === 'over') drawOver(body, a);
   if (t === 'afspraken') drawAfspraken(body, a);
-  if (t === 'nieuw') await drawNieuw(body);
+  if (t === 'nieuw') await drawNieuw(body, following);
 }
 
 function drawOver(body: HTMLElement, a: About) {
@@ -141,7 +141,7 @@ function drawAfspraken(body: HTMLElement, a: About) {
       ${a.operator?.name ? `<p class="small">Afgesproken door ${esc(a.operator.name)}, de beheerder van deze server.</p>` : ''}</section>`;
 }
 
-async function drawNieuw(body: HTMLElement) {
+async function drawNieuw(body: HTMLElement, following:boolean) {
   const entries = await loadLog();
   const seen = stored(SEEN);
   // New since this device last looked: the entries above the last seen one
@@ -150,7 +150,7 @@ async function drawNieuw(body: HTMLElement) {
   body.innerHTML = `<section class="ovnews" id="ovNews"><h2>${icon('star')} Wat is nieuw</h2>
     ${entries.map((e, i) => `<article data-entry="${esc(e.id)}"><h3>${esc(e.title)}${i < cut ? '<span class="ovpill">Nieuw</span>' : ''}</h3>
       <span class="small">${esc(longDate(e.date))}</span><ul class="ovlist">${e.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></article>`).join('') || '<p>Nog niets.</p>'}</section>`;
-  if (entries[0]) markSeen(entries[0].id);
+  if (!following && entries[0]) markSeen(entries[0].id);
 }
 
 // ---------- the dot on your picture: a Wat is nieuw entry this device has not seen ----------

@@ -35,6 +35,7 @@ try {
   check(await status(a,'Jij leidt · Planner'),'starts in Planner');
   check(await status(b,'Lars leidt')&&await at(b,'/liedjes'),'invitation leaves phone alone');
   const initial=await b.ev("return history.length");
+  await b.ev(`window.visits=[];const old=window.fetch;window.fetch=(u,o)=>{if(String(u).includes('seen=1'))window.visits.push(u);return old(u,o)}`);
   await action(b,'Volgen');
   check(await at(b,'/planner')&&await status(b,'Volgt Lars'),'follows before a set or song exists');
   check(await at(c,'/setlijsten'),'another device is not enrolled');
@@ -42,6 +43,14 @@ try {
   check(await at(c,'/planner'),'second device opts in');
   if(shots){await a.shot(shots+'/samen-1440.png');await b.shot(shots+'/samen-390.png')}
   const event=await add(a,'/api/planner/events',{day:'2026-12-17',part:'avond',kind:'repetitie',start:'20:00',place:'Haven'});
+  await nav(a,'/planner/2026-12');
+  check(await at(b,'/planner/2026-12'),'calendar month');
+  await a.until(`return !!document.querySelector('#plGrid [data-day="2026-12-17"]')`);
+  await a.click('#plGrid [data-day="2026-12-17"]');
+  check(await b.until(`return !insp.hidden && location.search.includes('dag=2026-12-17')`),'opening a day shares its read view');
+  check(await b.ev('return !visits.length'),'following never marks the calendar seen');
+  await a.click('#inspX');
+  check(await b.until("return insp.hidden && !location.search"),'closing day shares the month again');
   await nav(a,'/repetitie/'+event.id);
   check(await at(b,'/repetitie/'+event.id),'opens rehearsal');
   await nav(b,'/grepen');
@@ -81,6 +90,15 @@ try {
   await nav(a,'/liedjes/'+first.id);
   check(await at(b,'/liedjes/'+first.id)&&await b.until("return src.value.includes('De steiger')"),'opens the band sheet');
   check(await b.ev('return history.length==='+ (initial+1)),'only local exploration adds history');
+  await b.ev("const dialog=document.createElement('dialog');dialog.id='localWork';document.body.append(dialog);dialog.showModal()");
+  await nav(a,'/band/leden');
+  check(await status(b,'Weer volgen')&&await at(b,'/liedjes/'+first.id),'blocking dialog pauses incoming visits');
+  await b.ev("localWork.close();localWork.remove()");
+  await nav(a,'/liedjes/'+first.id);
+  await a.until("return src.value.includes('De steiger')");
+  await sleep(230);
+  await action(b,'Weer volgen');
+  check(await status(b,'Volgt Lars'),'caught up after finishing local work');
   await a.click('#sStage');await sleep(260);
   check(await b.ev('return stage.hidden'),'Podium stays a local preference');
   await a.click('#stageX');

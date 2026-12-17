@@ -112,12 +112,12 @@ async function route(following?:()=>boolean) {
   if (v === 'vandaag') await showToday();
   if (v === 'liedjes') { await showSongs(id, following); fillMoment() }
   if (v === 'setlijsten') await showSets(id, following);
-  if (v === 'planner') await showPlanner(month);
+  if (v === 'planner') await showPlanner(month, following);
   if (v === 'oefenen') await showPractice();
   if (v !== 'opnames') leaveEditor(false);
   if (v === 'opnames') await showRecordings(id, edit, batch, night, album, following);
   if (v === 'repetitie') await showRehearsal(id!);
-  if (v === 'grepen') { showGrepen(); document.title = 'Grepen · Akkoord' }
+  if (v === 'grepen') { showGrepen(!!following); document.title = 'Grepen · Akkoord' }
   if (v === 'band') await showBand(sub as Parameters<typeof showBand>[0]);
   if (v === 'ik') showIk(sub as IkTab);
   if (v === 'overleg') await showTalk();
@@ -127,7 +127,7 @@ async function route(following?:()=>boolean) {
   if (v === 'afscheid') await showAfscheid();
   if (v === 'beheer') await showBeheer();
   if (v === 'aanvragen') await showAanvraag(); // a full page: no Inloggen dialog over it
-  if (v === 'over') await showOver(sub as OverTab); // readable signed out (/over, /afspraken, /nieuw)
+  if (v === 'over') await showOver(sub as OverTab, !!following); // readable signed out (/over, /afspraken, /nieuw)
 }
 
 // Signed out on a band page: the page's shape in grey blocks under the
