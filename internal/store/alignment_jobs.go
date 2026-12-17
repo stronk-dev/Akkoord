@@ -13,7 +13,7 @@ import (
 func (s *Store) PrepareAlignmentJobs(ctx context.Context) (bool, error) {
 	var id, ws int64
 	err := s.DB.QueryRowContext(ctx, `SELECT p.recording_id,r.workspace_id FROM alignment_pending p
- JOIN recordings r ON r.id=p.recording_id ORDER BY p.recording_id DESC LIMIT 1`).Scan(&id, &ws)
+ JOIN recordings r ON r.id=p.recording_id JOIN band_features f ON f.workspace_id=r.workspace_id AND f.alignment ORDER BY p.recording_id DESC LIMIT 1`).Scan(&id, &ws)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -21,7 +21,7 @@ func (s *Store) PrepareAlignmentJobs(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	err = s.tx(ctx, func(tx *sql.Tx) error {
-		result, err := tx.ExecContext(ctx, "DELETE FROM alignment_pending WHERE recording_id=?", id)
+		result, err := tx.ExecContext(ctx, "DELETE FROM alignment_pending WHERE recording_id=? AND EXISTS(SELECT 1 FROM band_features WHERE workspace_id=? AND alignment)", id, ws)
 		if err != nil {
 			return err
 		}

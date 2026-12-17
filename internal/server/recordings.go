@@ -631,8 +631,7 @@ func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
-	if q.Size <= 0 || q.Size > s.recMax {
-		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "file too large", "max": s.recMax})
+	if !s.fileAllowed(w, r, q.Size, s.recMax) {
 		return
 	}
 	if quota, over := s.st.StorageRefused(r.Context(), member(r).Workspace.ID, q.Size); over {
@@ -786,6 +785,9 @@ func (s *server) putChunk(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "gap", "received": rec.Received})
 		return
 	}
+	if !s.fileAllowed(w, r, rec.Size, s.recMax) {
+		return
+	}
 	limit := min(int64(maxChunk), rec.Size-off)
 	body := io.Reader(http.MaxBytesReader(w, r.Body, maxChunk))
 	// A stale retry must not overwrite previously verified bytes. Only
@@ -910,6 +912,9 @@ func (s *server) completeRecording(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		rec.Size = fin.Size
+	}
+	if !s.fileAllowed(w, r, rec.Size, s.recMax) {
+		return
 	}
 	if rec.Received != rec.Size || rec.Ext == "" {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "incomplete", "received": rec.Received})

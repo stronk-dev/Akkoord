@@ -36,6 +36,9 @@ func (s *server) startParts() {
 			defer ticker.Stop()
 			for {
 				s.cleanRetiredParts(s.jobs.ctx, false)
+				if !s.ffEnabled() && !s.mediaFF() {
+					s.refreshFeatures(s.jobs.ctx)
+				}
 				select {
 				case <-s.jobs.ctx.Done():
 					return
@@ -80,6 +83,7 @@ func (s *server) jobLane(q *job) *jobRunner {
 }
 
 type partStatus struct {
+	Reason    string  `json:"reason,omitempty"`
 	State     string  `json:"state"`
 	Available bool    `json:"available"`
 	Progress  float64 `json:"progress"`
@@ -134,10 +138,19 @@ func (s *server) recordingParts(w http.ResponseWriter, r *http.Request) {
 	}
 	m := member(r)
 	editor := partsEditor(rec, m.ID)
-	allowed := s.st.PartsAllowed(m.Workspace.ID)
+	caps, err := s.st.Features(r.Context(), m.Workspace.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	allowed := s.st.PartsAllowed(m.Workspace.ID) && caps.Parts != "off"
 	if r.Method == http.MethodPost {
 		if !editor {
 			writeErr(w, 403, "not allowed")
+			return
+		}
+		if caps.Parts == "off" {
+			planDenied(w, "parts")
 			return
 		}
 		if !allowed || !s.partsAvailable() {
@@ -162,6 +175,8 @@ func (s *server) recordingParts(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case p.Key != "":
 		v.State, v.Progress, v.Gen, v.Model, v.Bytes, v.MadeAt = "ready", 1, p.Gen, p.Model, p.Bytes, p.MadeAt
+	case caps.Parts == "off":
+		v.Reason = "plan"
 	case !allowed:
 		// Inactive bands may still have queued work from an earlier scope.
 	case p.State == "deferred":

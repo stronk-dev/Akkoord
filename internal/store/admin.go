@@ -499,6 +499,12 @@ func (s *Store) TakeAdminOffer(ctx context.Context, acct int64, name string, acc
 
 // Plan is a set of limits (0: none). No payments.
 type Plan struct {
+	Rev        int64  `json:"rev"`
+	MaxFileMB  int64  `json:"max_file_mb"`
+	Parts      string `json:"parts"`
+	Video      bool   `json:"video"`
+	Alignment  bool   `json:"alignment"`
+	Live       bool   `json:"live"`
 	Key        string `json:"key"`
 	Label      string `json:"label"`
 	MaxMembers int    `json:"max_members"`
@@ -510,7 +516,7 @@ type Plan struct {
 }
 
 func (s *Store) Plans(ctx context.Context) ([]Plan, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT p.key, p.label, p.max_members, p.storage_mb, p.media_mb, p.may_invite, p.may_public, (SELECT count(*) FROM workspaces w WHERE w.plan = p.key)
+	rows, err := s.DB.QueryContext(ctx, `SELECT p.key, p.label, p.max_members, p.storage_mb, p.media_mb, p.may_invite, p.may_public,p.max_file_mb,p.parts,p.video,p.alignment,p.live,p.rev, (SELECT count(*) FROM workspaces w WHERE w.plan = p.key)
 		FROM plans p ORDER BY p.key = 'basis' DESC, p.key`)
 	if err != nil {
 		return nil, err
@@ -519,31 +525,12 @@ func (s *Store) Plans(ctx context.Context) ([]Plan, error) {
 	out := []Plan{}
 	for rows.Next() {
 		var p Plan
-		if err := rows.Scan(&p.Key, &p.Label, &p.MaxMembers, &p.StorageMB, &p.MediaMB, &p.MayInvite, &p.MayPublic, &p.Bands); err != nil {
+		if err := rows.Scan(&p.Key, &p.Label, &p.MaxMembers, &p.StorageMB, &p.MediaMB, &p.MayInvite, &p.MayPublic, &p.MaxFileMB, &p.Parts, &p.Video, &p.Alignment, &p.Live, &p.Rev, &p.Bands); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
 	}
 	return out, rows.Err()
-}
-
-// SavePlan adds or changes a plan.
-func (s *Store) SavePlan(ctx context.Context, a Actor, p Plan) error {
-	p.Key = invite.Slug(p.Key)
-	if p.Key == "" || len(p.Key) > 24 || p.MaxMembers < 0 || p.StorageMB < 0 || p.MediaMB < 0 {
-		return ErrPlan
-	}
-	if p.Label == "" {
-		p.Label = p.Key
-	}
-	return s.tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO plans(key, label, max_members, storage_mb, media_mb, may_invite, may_public) VALUES (?,?,?,?,?,?,?)
-			ON CONFLICT(key) DO UPDATE SET label = excluded.label, max_members = excluded.max_members, storage_mb = excluded.storage_mb, media_mb = excluded.media_mb, may_invite = excluded.may_invite, may_public = excluded.may_public`,
-			p.Key, p.Label, p.MaxMembers, p.StorageMB, p.MediaMB, p.MayInvite, p.MayPublic); err != nil {
-			return err
-		}
-		return s.logTx(ctx, tx, a, "plan", p.Key, fmt.Sprintf("%s: leden %d, opslag %d MB, media %d MB, uitnodigen %v, openbare pagina %v", p.Label, p.MaxMembers, p.StorageMB, p.MediaMB, p.MayInvite, p.MayPublic))
-	})
 }
 
 // DeletePlan removes a plan no band uses (basis stays).
@@ -577,10 +564,10 @@ type Limits struct {
 func (s *Store) BandLimits(ctx context.Context, ws int64) (Limits, error) {
 	var l Limits
 	var since sql.NullInt64
-	err := s.DB.QueryRowContext(ctx, `SELECT w.plan, coalesce(p.label, w.plan), coalesce(p.max_members, 0), coalesce(p.storage_mb, 0), coalesce(p.media_mb, 0), coalesce(p.may_invite, 1),
+	err := s.DB.QueryRowContext(ctx, `SELECT w.plan, coalesce(p.label, w.plan), coalesce(p.max_members, 0), coalesce(p.storage_mb, 0), coalesce(p.media_mb, 0), p.may_invite,p.may_public,p.max_file_mb,p.parts,p.video,p.alignment,p.live,p.rev,
 			w.allowed, w.status, w.status_reason, w.status_note, w.status_at, (SELECT count(*) FROM members m WHERE m.workspace_id = w.id AND m.removed_at IS NULL)
 		FROM workspaces w LEFT JOIN plans p ON p.key = w.plan WHERE w.id = ?`, ws).Scan(
-		&l.Plan.Key, &l.Plan.Label, &l.Plan.MaxMembers, &l.Plan.StorageMB, &l.Plan.MediaMB, &l.Plan.MayInvite, &l.Allowed, &l.Status.State, &l.Status.Reason, &l.Status.Note, &since, &l.Members)
+		&l.Plan.Key, &l.Plan.Label, &l.Plan.MaxMembers, &l.Plan.StorageMB, &l.Plan.MediaMB, &l.Plan.MayInvite, &l.Plan.MayPublic, &l.Plan.MaxFileMB, &l.Plan.Parts, &l.Plan.Video, &l.Plan.Alignment, &l.Plan.Live, &l.Plan.Rev, &l.Allowed, &l.Status.State, &l.Status.Reason, &l.Status.Note, &since, &l.Members)
 	if errors.Is(err, sql.ErrNoRows) {
 		return l, ErrNotFound
 	}
@@ -616,11 +603,10 @@ func (s *Store) BandStorage(ctx context.Context, ws int64) int64 {
 	return n + m + s.BandPartBytes(ctx, ws)
 }
 
-// MediaQuota is the band's own limit for media: the plan's media MB when
-// set, else def (the server's -media-band-quota); 0 is no limit.
+// MediaQuota applies the smaller positive plan and operator limit.
 func (s *Store) MediaQuota(ctx context.Context, ws, def int64) int64 {
 	if l, err := s.BandLimits(ctx, ws); err == nil && l.Plan.MediaMB > 0 {
-		return l.Plan.MediaMB << 20
+		return Ceiling(l.Plan.MediaMB<<20, def)
 	}
 	return def
 }
@@ -695,21 +681,7 @@ func (s *Store) bandName(ctx context.Context, q queryer, ws int64) (string, erro
 
 // SetBandPlan assigns a plan.
 func (s *Store) SetBandPlan(ctx context.Context, a Actor, ws int64, plan string) error {
-	return s.tx(ctx, func(tx *sql.Tx) error {
-		name, err := s.bandName(ctx, tx, ws)
-		if err != nil {
-			return err
-		}
-		var ok bool
-		tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM plans WHERE key = ?)`, plan).Scan(&ok)
-		if !ok {
-			return ErrPlan
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET plan = ? WHERE id = ?`, plan, ws); err != nil {
-			return err
-		}
-		return s.logTx(ctx, tx, a, "band_plan", name, plan)
-	})
+	return s.SetBandFeatures(ctx, a, ws, &plan, nil, nil)
 }
 
 // SetBandAllowed puts a band on the allowlist or takes it off.

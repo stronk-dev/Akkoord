@@ -153,6 +153,9 @@ func (j *jobRunner) work() {
 			j.s.cleanRetired(j.ctx)
 			j.s.cleanRetiredParts(j.ctx, true)
 		}
+		if j == j.s.jobs {
+			j.s.refreshFeatures(j.ctx)
+		}
 		if j == j.s.jobs && j.s.ffEnabled() {
 			more, err := j.s.st.PrepareAlignmentJobs(j.ctx)
 			if err != nil && j.ctx.Err() == nil {

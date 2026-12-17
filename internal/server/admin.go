@@ -153,6 +153,8 @@ func adminErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		writeErr(w, http.StatusNotFound, "not found")
+	case errors.Is(err, store.ErrStale):
+		writeErr(w, 409, "stale")
 	case errors.Is(err, store.ErrLastAdmin):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "last_admin": true})
 	case errors.Is(err, store.ErrPlanInUse):
@@ -280,19 +282,29 @@ func (s *server) adminBand(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Plan    *string           `json:"plan"`
-		Allowed *bool             `json:"allowed"`
-		Status  *store.BandStatus `json:"status"`
-		Badges  *[]store.Badge    `json:"badges"`
-		Review  *bool             `json:"invite_review"`
+		Plan      *string           `json:"plan"`
+		Rev       *int64            `json:"rev"`
+		Overrides *store.Overrides  `json:"overrides"`
+		Allowed   *bool             `json:"allowed"`
+		Status    *store.BandStatus `json:"status"`
+		Badges    *[]store.Badge    `json:"badges"`
+		Review    *bool             `json:"invite_review"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
 	ctx, a := r.Context(), s.actor(r)
 	var err error
-	if req.Plan != nil {
-		err = s.st.SetBandPlan(ctx, a, id, *req.Plan)
+	if req.Plan != nil || req.Overrides != nil {
+		if req.Overrides != nil && req.Rev == nil {
+			writeErr(w, 400, "base required")
+			return
+		}
+		err = s.st.SetBandFeatures(ctx, a, id, req.Plan, req.Overrides, req.Rev)
+		if err == nil {
+			s.featuresChanged()
+			s.hub.publish(id, liveEvent{Type: "changed", Topic: "band"})
+		}
 	}
 	if err == nil && req.Allowed != nil {
 		err = s.st.SetBandAllowed(ctx, a, id, *req.Allowed)
@@ -315,13 +327,44 @@ func (s *server) adminBand(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) adminPlan(w http.ResponseWriter, r *http.Request) {
-	p := store.Plan{MayPublic: true} // a client that does not send it keeps public pages allowed
+	// An older client can still send the original fields. It must not
+	// reset capabilities or re-enable a public page it didn't edit.
+	var p struct {
+		store.Plan
+		Base   *int64 `json:"rev"`
+		Public *bool  `json:"may_public"`
+	}
+	p.Video, p.Alignment = true, true
 	if !readJSON(w, r, &p) {
 		return
 	}
 	p.Key = r.PathValue("key")
 	p.Label = cleanName(p.Label, 40)
-	s.done(w, s.st.SavePlan(r.Context(), s.actor(r), p))
+	if p.Public != nil {
+		p.MayPublic = *p.Public
+	} else {
+		plans, err := s.st.Plans(r.Context())
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		p.MayPublic = true
+		for _, prior := range plans {
+			if prior.Key == p.Key {
+				p.MayPublic = prior.MayPublic
+				break
+			}
+		}
+	}
+	if p.Parts != "" && p.Base == nil {
+		writeErr(w, 400, "base required")
+		return
+	}
+	err := s.st.SavePlanAt(r.Context(), s.actor(r), p.Plan, p.Base)
+	if err == nil {
+		s.featuresChanged()
+	}
+	s.done(w, err)
 }
 
 func (s *server) adminPlanDelete(w http.ResponseWriter, r *http.Request) {
