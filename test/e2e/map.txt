@@ -584,7 +584,8 @@ internal/store/planner.go                catchup
 test/e2e/pitch.mjs              pitch pitchnofx
 web/src/app/pitch*.ts           pitch pitchnofx
 web/src/music/pitch*.ts         pitch pitchnofx
-web/src/app/speed.ts            embed tracksplay
+web/src/app/speed.ts            embed tracksplay player recordings
+web/src/app/playercontrols.ts   recordings player playerfull tracksplay
 web/src/app/listen.ts           pitch pitchnofx
 web/src/app/recplayer.ts        pitch pitchnofx
 web/src/app/setlists.ts         pitch pitchnofx

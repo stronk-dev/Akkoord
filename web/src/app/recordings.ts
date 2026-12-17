@@ -29,6 +29,8 @@ import { eventPath } from './destinations.ts';
 import { $, esc, api, app, owner, toast, actToast, undoToast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, tier, full, dragWidth, nav } from './core.ts';
 import { versionList } from './versions.ts';
 import { icon } from './icons.ts';
+import { transport } from './playercontrols.ts';
+import { speedPicker } from './speed.ts';
 import { initParts, partsSlot, partsNote } from './recparts.ts';
 import { onLive } from './live.ts';
 import { avatarStack } from './avatar.ts';
@@ -111,7 +113,6 @@ const PEND = 'akkoord.rec.pending';
 const ACCEPT = 'audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.oga,.opus,.webm';
 const PARTS: Record<string, string> = { middag: 'Middag', avond: 'Avond' };
 const KIND: Record<string, string> = { repetitie: 'Repetitie', optreden: 'Optreden' };
-const SPEEDS = [...LOOP_SPEEDS, 1.25, 1.5];
 
 let list: Rec[] = [], listAt = 0;
 let cur: Rec | null = null;
@@ -1052,13 +1053,11 @@ function playerHtml(r: Rec) {
     <div class="rwave" data-lv-scope><canvas id="rCanvas" aria-label="Golfvorm: tik om te spoelen${loopMode ? ', sleep om een stuk te kiezen om te herhalen' : ''}"></canvas>
       <div class="rcl" id="rCl" data-tip="Klik hier om een opmerking op dat moment te plaatsen"></div></div>
     <div class="rtrans" data-lv-scope>
-      ${r.chapters.length > 1 ? `<button data-a="prev" aria-label="Vorig hoofdstuk" data-tip="Vorig hoofdstuk (Shift + ←)">${icon('prev')}</button>` : ''}
-      <button class="pri" data-a="play" id="rPlay" aria-label="Afspelen of pauzeren" data-tip="Afspelen / pauze (spatie)">${icon(playingHere ? 'pause' : 'play')}</button>
-      ${r.chapters.length > 1 ? `<button data-a="next" aria-label="Volgend hoofdstuk" data-tip="Volgend hoofdstuk (Shift + →)">${icon('next')}</button>` : ''}
+      ${transport(r.chapters.length > 1 ? 'hoofdstuk' : '', playingHere, 'inline')}
       <b id="rTime" class="rtime">${clock(t)} / ${clock(dur())}</b>
       <span id="rNow" class="small"></span>
       <span class="sp"></span>
-      <label class="small" data-tip="Afspeelsnelheid (de toonhoogte blijft gelijk)">Snelheid <select id="rSpeed">${SPEEDS.map(v => `<option value="${v}"${P.playSpeed() === v ? ' selected' : ''}>${String(v).replace('.', ',')}×</option>`).join('')}</select></label> ${pitchSlot(r.id)}
+      ${speedPicker('rSpeed',P.playSpeed())} ${pitchSlot(r.id)}
       ${volHtml({ id: 'rVol' })}
       <button class="sm" data-a="loop" aria-pressed="${!!loop}" data-tip="Herhalen (R): het hoofdstuk dat speelt, of sleep over de golfvorm om een stuk te kiezen (het springt naar hoofdstukranden en markeringen)">${icon('repeat')} ${loop ? `<span class="rtime">${clock(loop.start)}–${clock(loop.end)}</span>` : 'Herhalen'}</button>
       <button class="sm" data-a="mark" data-tip="Markering op de afspeelpositie, bv. “solo begint” (M); [ en ] springen ernaartussen">${icon('flag')} Markering</button>
@@ -1715,7 +1714,10 @@ async function action(b: HTMLElement, a: string, i: number) {
   const ch = c.chapters[i];
   switch (a) {
     case 'play': toggle(); break;
-    case 'prev': stepCh(-1); break;
+    case 'b5': case 'b15': case 'f5': case 'f15':
+      if (ensure()) P.skipBy((a.startsWith('b') ? -1 : 1) * Number(a.slice(1)));
+      break;
+    case 'prev': if (c.chapters.length > 1) stepCh(-1); else seek(0); break;
     case 'next': stepCh(1); break;
     case 'zin': case 'zout': {
       const z = Math.max(1, Math.min(maxZoom(d), a === 'zin' ? zoom * 2 : zoom / 2));

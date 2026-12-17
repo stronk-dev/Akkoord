@@ -3,6 +3,14 @@
 import { RATES } from '../music/stems.ts';
 import type { Source } from './player.ts';
 
+const audioRates = [...RATES, 1.25, 1.5];
+const speedLabel = (rate: number) => rate === 1 ? 'Normaal tempo' : Math.round(rate * 100) + '%';
+export function speedPicker(id: 'rSpeed' | 'dkRate' | 'npRate', current: number) {
+  const rates = audioRates.includes(current) ? audioRates : [...audioRates, current].sort((a,b) => a-b);
+  return `<select class="np-speed" id="${id}" aria-label="Afspeelsnelheid" data-tip="Afspeelsnelheid (de toonhoogte blijft gelijk)">${rates.map(v =>
+    `<option value="${v}"${v === current ? ' selected' : ''}>${speedLabel(v)}</option>`).join('')}</select>`;
+}
+
 interface IFrameRates {
   getAvailablePlaybackRates?(): number[];
   getPlaybackRate?(): number;
@@ -40,7 +48,7 @@ export function videoRates(player: () => IFrameRates) {
 
 export function drawSpeed(select: HTMLSelectElement, source: Source | null, local: number) {
   const iframe = source?.videoRates;
-  const choices = iframe ? iframe.rates() : RATES;
+  const choices = iframe ? iframe.rates() : audioRates;
   const current = iframe ? iframe.current() : local;
   const label = source?.kind === 'spotify' ? 'Spotify laat de afspeelsnelheid niet aanpassen.'
     : iframe && choices.length < 2 ? 'Deze YouTube-video biedt geen andere snelheid.' : '';
@@ -56,7 +64,7 @@ export function drawSpeed(select: HTMLSelectElement, source: Source | null, loca
   const key = choices.join(',');
   if (select.dataset.rates !== key) {
     select.dataset.rates = key;
-    select.replaceChildren(...choices.map(r => new Option(r === 1 ? 'Normaal tempo' : Math.round(r * 100) + '%', String(r))));
+    select.replaceChildren(...choices.map(r => new Option(speedLabel(r), String(r))));
   }
   select.value = String(current);
 }

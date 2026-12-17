@@ -966,17 +966,25 @@ body:has(#recEd:not([hidden]),#scatView) :is(#recNow,#recMini,#inkBar){display:n
 /* The tab row is already part of the grid. bottom.ts measures the rest. */
 body>:is(#recMini,#recNow,#leadBar,#inkBar,#sheetUndo,#toast){bottom:calc(var(--safe-end) + var(--below,8px))}
 body>main{margin-bottom:var(--reserved,0px)}
+/* Leave a scroll tail inside the page and each split pane. Nothing here
+   changes the dimensions of main or the height of a fixed-height list. */
+main.player-float :is(.view,.slist,.setl,.rl-body,.recm,.tkside,.tkmain,.gm){
+  scroll-padding-bottom:var(--player-overlap)}
+main.player-float :is(.slist,.setl,.rl-body,.recm,.tkside,.tkmain,.gm)::after,
+main.player-float>.view.active:not(#vSongs,#vSets,#vRec,#vTalk,#vSkel)>:only-child::after{
+  content:"";display:block;flex:none;grid-column:1/-1;height:var(--player-overlap);pointer-events:none}
+main.player-float :is(#src,#srcHl){padding-bottom:calc(12px + var(--player-overlap))}
 /* Give the sheet room to scroll past the floating player without changing
    its measured viewport, scale or page count. A centered preview needs an
    out-of-flow spacer so the extra room doesn't shift its starting position. */
-main.along-float #pages{
-  scroll-padding-bottom:var(--along-overlap);overflow-y:auto;overflow-anchor:none}
-main.along-float #pages:is(.scroll,.fitw)::after{
-  content:"";flex:none;height:var(--along-overlap)}
-main.along-float #pages:not(.scroll,.fitw){
+main.player-float #pages{
+  scroll-padding-bottom:var(--player-overlap);overflow-y:auto;overflow-anchor:none}
+main.player-float #pages:is(.scroll,.fitw)::after{
+  content:"";flex:none;height:var(--player-overlap)}
+main.player-float #pages:not(.scroll,.fitw){
   position:relative;scrollbar-width:none}
-main.along-float #pages:not(.scroll,.fitw)::after{
-  content:"";position:absolute;top:100%;width:1px;height:var(--along-overlap);pointer-events:none}
+main.player-float #pages:not(.scroll,.fitw)::after{
+  content:"";position:absolute;top:100%;width:1px;height:var(--player-overlap);pointer-events:none}
 @media(min-width:1101px){body>#insp{margin-bottom:var(--reserved,0px)}}
 @media(max-width:1100px){
   body>#insp{bottom:calc(var(--safe-end) + var(--bars,0px));max-height:calc(var(--safe-h) - var(--bars,0px) - 6px)}

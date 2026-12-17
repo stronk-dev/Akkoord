@@ -144,6 +144,18 @@ try {
     'anchor: a newer check selects the Origineel without waiting for the older response');
   await A.ev('window.releaseTracks()');
   check(await A.until(`return !recNow.hidden && !!recNow.querySelector(':scope > .np-ctl [data-n=play]') && !!recNow.querySelector('.np-wave[aria-valuemax="16"]')`),'Meespelen uses Nu speelt and the shared scrubber');
+  // A real waveform has opaque peaks away from the centre line. The
+  // coloured chapter bands alone are translucent and cannot satisfy this.
+  const realPeaks = `const c=recNow.querySelector('.np-wave canvas');if(!c||!c.width||c.clientHeight<60)return false;
+    const px=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+    let hits=0;for(let x=0;x<c.width;x+=4)for(let y=2;y<c.height*.47;y++){
+      if(px[(y*c.width+x)*4+3]>140){hits++;break}
+    }return hits>c.width/20`;
+  if(ff)check(await A.until(realPeaks,8000),'uploaded original paints actual audio peaks on the practice timeline');
+  await tap('#dkAB [data-n=ab]');await tap('#recNow [data-n=f5]');await tap('#dkAB [data-n=ab]');
+  check(await A.until(`return dkLoop.getAttribute('aria-pressed')==='true'&&!recNow.querySelector('.np-loop').hidden`),'A–B loops the selected range on the practice waveform');
+  await tap('#dkLoop');
+  await tap('#recNow [data-n=b5]');
   for(const [w,h] of [[1440,900],[1024,768],[390,844]]){
     await A.size(w,h); await sleep(220);
     check(await A.ev(`return [recNow,dkPlay,dkMin,dkSrc,dkRate,dkCount].every(e=>{ const r=e.getBoundingClientRect();return e.scrollWidth<=e.clientWidth+1&&r.left>=0&&r.right<=innerWidth+1 })`),'expanded practice controls fit at '+w);
@@ -368,6 +380,8 @@ try {
   await tap('#dkSources');
   await tap('#dkSrc [data-src=ref]');
   await A.until(`return document.getElementById('plAudio').duration>15`);
+  if(ff)check(await A.until(realPeaks,8000),'selected reference paints peaks from the recording');
+  await shot('along-reference-1440');
   await time(15);
   await tap('#dkPlay');
   check(await A.until(`return !plAudio.paused && plAudio.currentTime>=1 && plAudio.currentTime<3`), 'replay starts at the chapter, skipping the pre-roll');
@@ -457,6 +471,12 @@ try {
     await tap('[data-nav=setlijsten]');
     check(await A.until(`return vSets.classList.contains('active')&&recNow.hidden&&recMini.offsetWidth&&!testPart.paused&&testPart.isConnected`),'leaving the song folds playback without interrupting it at '+w);
     check(await A.until(`const t=document.getElementById('toast');return !t.hidden&&t.getBoundingClientRect().bottom<=recMini.getBoundingClientRect().top`),'loop toast clears the mini at '+w);
+    const room=await A.ev(`return document.querySelector('main').clientHeight`);
+    await tap('#recMini [data-m=expand]');
+    await sleep(220);
+    check(await A.ev(`return recNow.offsetHeight>0&&document.querySelector('main').clientHeight===${room}&&!testPart.paused`),'practice panel floats over the setlist at '+w);
+    await shot('along-open-setlist-'+w);
+    await tap('#dkMin');
     await shot('along-setlist-'+w);
     await A.ev('history.back()');
     await A.until(`return vSongs.matches('.active.has-song')&&document.querySelector('#pages [data-seq="1"] .ak-sh')`);
