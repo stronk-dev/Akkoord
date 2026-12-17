@@ -17,7 +17,7 @@ import { partsSlot } from './recparts.ts';
 // work anywhere (space, ←/→, J/K/L, [ ], , .) and double-tap ±10 s on the
 // expanded waveform.
 
-import { $, api, esc, inspectorOpen } from './core.ts';
+import { $, api, esc, inspectorOpen, tipHide } from './core.ts';
 import { icon } from './icons.ts';
 import * as P from './recplayer.ts';
 import { toV, toR, markAt, type Line } from '../music/playline.ts';
@@ -113,6 +113,13 @@ function loopButtons(l: Line) {
         : `<button class="sm" data-n="ab" aria-pressed="${abA !== null}" data-tip="${abA === null ? 'Herhalen: zet A op deze plek, daarna B' : 'Zet B: herhaal van A tot hier'}">${icon('repeat')} ${abA === null ? 'A–B' : `A ${clock(toV(l, abA))} · zet B`}</button>${abA !== null ? `<button class="sm" data-n="abx" aria-label="A wissen">${icon('x')}</button>` : ''}`}</span>`;
 }
 
+// Keep the order identical. Practice preserves these nodes during source
+// changes, updating the available rates and the loop label in place.
+function audioOptions(line?: Line) {
+  return speedPicker(line ? 'npRate' : 'dkRate', line ? P.playSpeed() : 1)
+    + pitchSlot() + (line ? loopButtons(line) : '<span id="dkAB"></span>');
+}
+
 /** Both modes use the same direct children of #recNow. Recording state
  * changes can rebuild them. A song session keeps them mounted until close
  * because recreating a provider iframe would restart the performance. */
@@ -126,7 +133,7 @@ function markup(p:Panel) {
     <header class="np-h">
       <button type="button" class="sm np-move" aria-label="Speler verplaatsen" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home" data-tip="Sleep of gebruik de pijltjestoetsen. Klik om van kant te wisselen. Home zet de speler terug.">${icon('move')}</button>
       <div class="np-t">${p.context}<b class="np-title">${esc(p.title)}</b>${p.pills?`<span class="np-pills">${p.pills}</span>`:''}</div>
-      <button class="sm" data-n="full" aria-keyshortcuts="F" data-tip="Vergroten (F)">Vergroten</button>
+      <button class="sm" data-n="full" aria-keyshortcuts="F" aria-label="Vergroten" data-tip="Vergroten (F)">${icon('fullscreen')}<span>Vergroten</span></button>
       ${p.song?'':`<button class="sm np-q" data-n="keys" aria-label="Sneltoetsen" aria-expanded="${help}" data-tip="Sneltoetsen">?</button>`}
       <button class="sm" ${p.song?'id="dkMin"':''} data-n="collapse" aria-label="Nu speelt kleiner maken" data-tip="Kleiner (Esc)">${icon('down')}</button>
       <button class="sm" data-n="close" data-a="close" aria-label="Stoppen en sluiten" data-tip="Stoppen en sluiten">${icon('x')}</button>
@@ -223,10 +230,8 @@ export function mountAlong(folded:boolean) {
       <div id="dkHint" class="small" hidden>Deze speler geeft geen positie door. Druk hier en in de speler tegelijk op afspelen.</div>`,
     time:'<span id="dkTime" class="dk-time"></span><b id="dkSec" class="dk-sec">·</b><button class="sm" id="dkMore" data-n="more" aria-label="Meer afspeelopties" aria-controls="dkOpts dkTools" aria-expanded="false">Meer</button>',
     options:`<div id="dkPrac" class="dk-row" hidden>
+        ${audioOptions()}
         <button class="sm" id="dkLoop" data-a="loop"></button>
-        ${speedPicker('dkRate',1)}
-        <span id="dkAB"></span>
-        ${pitchSlot()}
       </div>
       <button class="sm" id="dkSing" data-a="sing" data-tip="De tekst groot in beeld, regel voor regel met de opname mee" hidden>${icon('mic')} Meezingen</button>
       <span id="dkMus"></span>`,
@@ -325,7 +330,6 @@ function draw() {
   const key = `${r.id}:${l.lo}:${l.hi}:${q.at}`;
   if (contextKey !== key) { resetTaps(); abA = null; drag = null; contextKey = key }
   const ov = kind === 'chapter' && r.chapters.length > 1 && P.duration() > 0;
-  const sp = P.playSpeed();
   const unit = P.currentPreview() ? '' : inQ ? 'take' : kind === 'take' ? '' : 'hoofdstuk';
   // A redraw keeps the keyboard focus on the same control.
   const f = document.activeElement as HTMLElement | null;
@@ -338,9 +342,7 @@ function draw() {
       return `<button class="np-ovc${cur ? ' on' : ''}" data-n="ch" data-i="${i}" style="left:${a}%;width:${w}%" aria-label="Hoofdstuk ${i + 1}: ${esc(chTitle(r, i))}"${cur ? ' aria-current="true"' : ''} data-tip="${i + 1}. ${esc(chTitle(r, i))}"></button>`;
     }).join('')}<i class="np-ovh"></i></div>` : '',
     time:`<span class="np-pos" data-tip=""></span><span class="np-len"></span>${full ? '<span class="pf-hint">Sleep om te herhalen</span>' : ''}<span class="np-rem"></span>`,
-    options:`${speedPicker('npRate',sp)}
-      ${pitchSlot()}
-      ${loopButtons(l)}
+    options:`${audioOptions(l)}
       ${full ? '' : partsSlot(r.id, 'npParts')}
       ${volHtml({ id: 'npVol', kind: full ? 'inline' : 'auto' })}
       ${r.skips.length || r.short ? `<label class="chk small" data-tip="Ook de overgeslagen stukken (praten, stilte) afspelen: de tijdlijn is dan de hele opname"><input type="checkbox" data-n="all"${P.playAll() ? ' checked' : ''}> Alles afspelen</label>` : ''}`,
@@ -568,11 +570,14 @@ function toggleFull() {
 }
 
 // ---------- open / close ----------
-export function expand() {
+export function expand(fromMini = false) {
   if (!P.loaded()) return;
   open = true; draw();
   const compact = phone.matches && P.following() && !el.classList.contains('np-more');
-  el.querySelector<HTMLElement>(compact ? '#dkPlay' : '[data-n=collapse]')?.focus({ preventScroll: true });
+  if (fromMini && compact) act('more', $('dkMore'));
+  el.scrollTop = 0;
+  el.querySelector<HTMLElement>(compact && !fromMini ? '#dkPlay' : '[data-n=collapse]')?.focus({ preventScroll: true });
+  tipHide(); // moving focus should not leave a bubble over the waveform
 }
 // A large sheet would hide the destination on a phone. Desktop users
 // keep the panel where they placed it. Full screen owns its own navigation.
@@ -583,6 +588,7 @@ export function collapse() {
   const had = el.contains(document.activeElement);
   resetTaps(); open = false; help = false; abA = null; draw();
   if (had) document.querySelector<HTMLElement>('#recMini [data-m=expand]')?.focus({ preventScroll: true });
+  tipHide();
 }
 
 function act(n: string, b: HTMLElement) {
@@ -663,7 +669,7 @@ body>#recNow.np-folded{left:-10000px;right:auto;pointer-events:none;opacity:0;an
 body>#recNow.np-clock .np-wave{height:28px}
 #recNow.np-along .np-mk{container-type:inline-size}
 @container (max-width:32px){#recNow.np-along .np-mk b{display:none}}
-body>#recNow .np-h{position:sticky;top:-10px;padding-block:4px;align-items:center;background:var(--bg);z-index:2}
+body>#recNow .np-h{container:player-header / inline-size;position:sticky;top:-10px;padding-block:4px;align-items:center;background:var(--bg);z-index:2}
 body>#recNow .np-h button{min-width:40px;min-height:40px}
 body>#recNow #dkSources,#playerFull #dkSources{display:flex;align-items:center;justify-content:start;min-width:0;max-width:100%;min-height:28px;padding:0;gap:4px;background:none;border:0}
 #playerFull #dkSources .np-ctx{font-weight:600;color:var(--accent-text);white-space:normal;overflow-wrap:anywhere;text-align:left}
@@ -673,11 +679,16 @@ body>#recNow #dkSources,#playerFull #dkSources{display:flex;align-items:center;j
 #recNow.np-along .np-opts button{min-height:40px}
 #recNow.np-along #dkPrac:not([hidden]){display:contents}
 body>#recNow #dkMus{margin-left:auto}
+body>#recNow #dkLoop[aria-pressed=false],body>#recNow #dkSing{order:1}
+/* Timing details can wrap to several rows. Keep them out of the way
+   of the waveform and play button once the source has been chosen. */
+body>#recNow .np-source:has(#dkSrc[hidden]){order:1}
+body>#recNow .np-song-tools{order:2}
 #recNow .np-time .dk-time{flex-shrink:0}
 body>#recNow.np-along .np-time{justify-content:space-between}
 #dkMore{display:none}
 @media(max-width:700px){
-  body>#recNow.np-along{gap:6px}
+  body>#recNow.np-along{gap:4px}
   body>#recNow.np-along #dkMore{display:inline-flex;min-height:44px;flex-shrink:0;align-items:center}
   body>#recNow.np-along .dk-sec{flex:1;text-align:center}
   body>#recNow.np-along:not(.np-more) :is(.np-opts,.np-song-tools,.np-timing,#dkTakeInfo){display:none}
@@ -748,6 +759,11 @@ body:has(#stage:not([hidden]))>#recNow.np-along{z-index:65}
 
 
 #recNow .np-grab{display:none}
+#recNow [data-n=full] .ic{display:none}
+@container player-header (max-width:410px){
+  #recNow [data-n=full] .ic{display:block}
+  #recNow [data-n=full] span{display:none}
+}
 #recNow .np-h{display:flex;align-items:flex-start;gap:6px}
 #recNow .np-t{flex:1;display:grid;gap:1px;min-width:0}
 #recNow .np-ctx{color:var(--accent-text);font-weight:600;font-size:12px;letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -760,7 +776,7 @@ body:has(#stage:not([hidden]))>#recNow.np-along{z-index:65}
 #recNow .np-ovc:hover,#recNow .np-ovc:focus-visible{opacity:.8}#recNow .np-ovc.on{background:var(--acc);opacity:1}
 #recNow .np-ov::before{content:"";position:absolute;inset:-8px 0}
 #recNow .np-ovh{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--ink);pointer-events:none}
-#recNow .np-wave{position:relative;height:104px;margin:14px 0 0;touch-action:none;cursor:pointer;border-radius:8px;background:var(--card);outline-offset:3px}
+#recNow .np-wave{position:relative;height:clamp(64px,9dvh,104px);margin:14px 0 0;touch-action:none;cursor:pointer;border-radius:8px;background:var(--card);outline-offset:3px}
 #recNow.np-preview .np-wave{height:20px;margin-top:8px}
 #recNow .np-wave canvas{position:absolute;inset:0;width:100%;height:100%;color:var(--ink);border-color:var(--mut)}
 #recNow .np-played{position:absolute;left:0;top:0;bottom:0;width:calc(var(--f,0)*100%);background:var(--acc);opacity:.2;border-radius:8px 0 0 8px;pointer-events:none}
@@ -813,7 +829,6 @@ body>#recNow .np-ctl,.rtrans .np-ctl{container-type:inline-size;container-name:t
 #recNow .np-move{display:none}
 @media(min-width:701px){
   body:has(#insp:not([hidden]):not(.dock))>#recNow{
-    --panel-side:min(var(--iw,400px),var(--safe-w) - 300px);
     right:calc(var(--safe-r) + var(--panel-side) + 12px);
     width:min(580px,calc(var(--safe-w) - var(--panel-side) - 112px))
   }
@@ -859,6 +874,10 @@ export function initNowPlaying() {
   });
   // The mini player: its chevron expands; on a phone the whole bar does (the panel has the links).
   const mini = $('recMini');
+  // A phone inspector takes the foreground, including after rotation.
+  const inspect = () => { if (inspectorOpen()) enteringView() };
+  new MutationObserver(inspect).observe($('insp'), { attributes: true, attributeFilter: ['hidden'] });
+  phone.addEventListener('change', inspect);
   // Leaving the sheet should free the next view without stopping playback.
   const songs = $('vSongs');
   let reading = songs.matches('.active.has-song');
@@ -869,7 +888,7 @@ export function initNowPlaying() {
   }).observe(songs, { attributes: true, attributeFilter: ['class'] });
   mini.addEventListener('click', e => {
     const t = e.target as HTMLElement;
-    if (t.closest('[data-m=expand]') || (phone.matches && t.closest('.rmt') && !t.closest('.tpill'))) { e.preventDefault(); e.stopPropagation(); expand() }
+    if (t.closest('[data-m=expand]') || (phone.matches && t.closest('.rmt') && !t.closest('.tpill'))) { e.preventDefault(); e.stopPropagation(); expand(true) }
   }, true);
   P.setMiniHook(shown => {
     const bar = mini.querySelector<HTMLElement>('.rmbar');
