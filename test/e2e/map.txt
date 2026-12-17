@@ -115,7 +115,9 @@ web/src/app/offlineplan.ts      offline offlinenext
 web/src/app/install.ts          install
 web/src/app/ik.ts               install
 test/e2e/install.mjs            SELF
-web/src/app/beheer.ts           jobs admin about trust profile pleinen lineup datarights notify agenda partijen
+web/src/app/beheer.ts           jobs admin about trust profile pleinen lineup datarights notify agenda partijen journeys
+web/src/app/adminlists.ts       admin about trust pleinen datarights journeys
+web/src/app/admindashboard.ts   admin datarights journeys
 web/src/app/tiers.ts            tiers about lineup
 internal/server/account.go      bands signin admin band
 internal/store/account.go       bands signin admin band datarights
