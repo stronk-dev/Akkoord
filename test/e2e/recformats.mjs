@@ -72,10 +72,50 @@ try {
         const { nodeId } = await A.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#rFile' });
         await A.send('DOM.setFileInputFiles', { nodeId, files: [join(dir, name)] });
         await A.until(`return !document.querySelector('#rForm [type=submit]').disabled`);
+        // Hold the opening read across upload completion. With small files
+        // the comments can still be loading when the last chunk lands.
+        if (name === 'sessie.m4a') await A.ev(`
+          const original = window.fetch;
+          let opened, release;
+          const read = new Promise(resolve => opened = resolve);
+          const completed = new Promise(resolve => release = resolve);
+          let held = false;
+          window.fetch = async (...args) => {
+            const path = new URL(args[0]?.url ?? args[0], location.href).pathname;
+            if (path.endsWith('/complete')) {
+              await read;
+              const res = await original(...args);
+              window.fetch = original;
+              const json = res.json.bind(res);
+              res.json = async () => {
+                const doc = await json();
+                window.finishedUpload = doc.id;
+                requestAnimationFrame(() => release());
+                return doc;
+              };
+              return res;
+            }
+            if (!held && args[1]?.method === 'GET' && /\\/recordings\\/\\d+$/.test(path)) {
+              held = true;
+              const res = await original(...args);
+              window.heldUpload = await res.clone().json();
+              opened();
+              await completed;
+              return res;
+            }
+            return original(...args);
+          }`);
         await A.click('#rForm [type=submit]');
+        if (name === 'sessie.m4a') check(await A.until(`return window.heldUpload?.state==='uploading' && window.finishedUpload===window.heldUpload.id`, 10000),
+          'm4a: the first uploading snapshot was held until completion');
         const id = await A.until(`const m=/^\\/opnames\\/(\\d+)(?:\\/bewerken)?$/.exec(location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''));return m&&+m[1]`, 8000);
         const r = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.state==='draft'&&r.probed&&r.peak_rate&&r.chapters.length===2&&r`, 90000);
-        const segs = r ? toSegments(r, r.duration) : [];
+        if (!r) {
+          const state = await A.ev(`const r=await (await fetch('/api/recordings/${id}')).json();
+            return [r.state, r.rev, r.probed, r.peak_rate, r.chapters?.length, r.skips?.length, document.getElementById('rState')?.textContent]`);
+          throw new Error(name + ': missing analysed draft ' + JSON.stringify(state));
+        }
+        const segs = toSegments(r, r.duration);
         const first = segs[0], last = segs[segs.length - 1];
         check(r && first.kind === 'pause' && first.skip && first.start === 0 && last.kind === 'pause' && last.skip && last.end === r.duration && segs.filter(s => s.kind === 'pause' && !s.skip).length === 0,
           `${name}: silence before the first song and after the last is skipped, the last skip reaching the measured end`, r && { d: r.duration, segs: segs.map(s => `${s.kind}${s.skip ? '-' : '+'}${s.start}-${s.end}`) });
