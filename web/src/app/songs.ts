@@ -1738,7 +1738,7 @@ function shownSong() {
   if (e?.kind === 'break') return null;
   const st = !$('stage').hidden ? viewSemis : 0; // stage shift, separate from personal chord shapes and capo
   if (e) return { key: songKey(), body: e.body, editable: false, song: e.id, semis: e.transpose + st };
-  return { key: songKeyOpen(), body: text(), editable: !viewing, song: cur?.kind === 'band' ? cur.id : undefined, semis: st };
+  return { key: songKeyOpen(), body: text(), editable: !viewing, song: cur?.kind === 'band' ? cur.id : undefined, semis: st || undefined };
 }
 /** Show section seq (play order) on stage: turn to its page, or scroll it near the top. */
 function stageFollow(seq: number) {

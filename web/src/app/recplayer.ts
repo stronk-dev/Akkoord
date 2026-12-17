@@ -160,7 +160,7 @@ const subs: Array<(e: Ev) => void> = [];
 function recordingPitch() {
   if (follow) return;
   setPitchTarget(rec && rec.id > 0 && !preview && !edit && !srcOverride ? {
-    recording: rec.id, key: 'r' + rec.id, audio: au, gig: (rec as QItem).gig,
+    recording: rec.id, key: 'r' + rec.id, audio: au, gig: queue[qi]?.gig ?? (rec as QItem).gig,
   } : null);
 }
 const emit = (e: Ev) => {
