@@ -1,12 +1,7 @@
-// Server admin (/beheer, DESIGN §6.4): pauses, access (open or only allowed
-// bands) and plans, the Band aanvragen queue, bands (plan, allowlist, pause,
-// badges), admins, the broadcast and Over deze server (about.ts), and the audit log. The server answers 404 to anyone who
-// is not an admin and asks for a fresh sign-in (reauth). Data rights and
-// operator pages (DESIGN §6.7): Probleem melden (under Meldingen, after the
-// reports), Beleid (the /privacy, /huisregels and /cookies texts) and the
-// server's health (under Mededeling en server). Also here: the
-// "Beheerder worden" box in Ik → Account and the bar in a band whose plan runs
-// out or that is read-only.
+// Operator views. The server verifies both admin rights and a fresh credential.
+// Never fetch band content to explain access or account state here.
+import { tabs, views, route, path, link, positive, list, listStyle, type Tab, type Page } from './adminlists.ts';
+import { dashboard, dashboardStyle, count, attentionCount, type Attention } from './admindashboard.ts';
 import { $, api, app, esc, on, toast, mascot, arm, modal, nav, copy, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { reauth } from './security.ts';
@@ -18,8 +13,11 @@ import { drawServerTab } from './about.ts';
 
 interface Pause { on: boolean; message: string }
 interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number; push: boolean; public_agenda: boolean }
-interface Plan { key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number }
-interface Overview { config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number }
+type Parts = 'auto'|'request'|'off';
+interface Features { parts: Parts; video:boolean; alignment:boolean; live:boolean }
+interface Ceilings extends Omit<Features,'parts'> { parts_workspace?:number; parts:boolean; max_recording_mb:number; max_media_mb:number; media_quota_mb:number }
+interface Plan extends Features { max_file_mb:number; rev:number; key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number }
+interface Overview extends Attention { ceilings: Ceilings; config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number }
 interface Snap { id?: number; who?: string; text: string; at?: number; reported?: boolean }
 interface Report { id: number; kind: string; target: number; target_label: string; target_band?: string; reporter: string; category: string; note?: string; snapshot: Snap[]; state: 'open' | 'actioned' | 'dismissed'; decided_by?: string; decided_at?: number; at: number; minor?: boolean; probation?: boolean; hidden?: boolean; frozen_until?: number; band_state?: string }
 interface ModEntry { id: number; at: number; actor: string; action: string; target: string; report?: number; reason?: string }
@@ -27,20 +25,18 @@ interface Held { ref: string; band: string; band_id: number; by: string; tier: s
 interface Trust { probation_until?: number; frozen_until?: number; minor?: boolean; invited_by?: string[]; actions?: number }
 interface Req { id: number; state: string; name: string; band: string; note: string; contact?: string; created: number; expires: number; decided_by?: string; decided_at?: number; decision_note?: string; same_client: number; band_id?: number }
 interface BandState { state: 'active' | 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend'; note?: string; since?: number }
-interface ABand { id: number; name: string; slug: string; members: number; storage: number; parts_bytes?: number; plan: string; allowed: boolean; status: BandState; created: number; last_active?: number; badges: Badge[]; invite_review?: boolean }
-interface Acct { id: number; name: string; names: string[]; bands: string[]; username?: string; admin: boolean; created: number; trust?: Trust }
-interface Entry { id: number; at: number; actor: string; action: string; target: string; detail?: string }
+interface ABand { rev:number; effective:Features; overrides:Partial<Features>; recordings:number; media:number; id: number; name: string; slug: string; members: number; storage: number; parts_bytes?: number; plan: string; allowed: boolean; status: BandState; created: number; last_active?: number; badges: Badge[]; invite_review?: boolean }
+interface Acct { has_password:boolean; passkeys:number; last_active?:number; id: number; name: string; names: string[]; bands: string[]; username?: string; admin: boolean; created: number; trust?: Trust }
+interface Entry { category:string; id: number; at: number; actor: string; action: string; target: string; detail?: string }
 interface Plein { id: number; title: string; kind: string; about?: string; audience: string; state: string; owner: string; slow: number; moderators: { name: string; band: string }[] }
-interface PleinLog { id: number; plein: number; at: number; actor: string; action: string; reason?: string; snapshot?: string }
+interface History extends ModEntry { category:string; plein?:number; snapshot?:string }
 
 interface Problem { id: number; name: string; note: string; route: string; version: string; browser: string; screen?: string; errors?: string; created: number; done?: number; done_by?: string }
 interface Policy { key: string; title: string; text: string; updated: number; template: string }
-interface Disk { path?: string; bytes: number; free?: number }
+interface Disk { total?:number; path?: string; bytes: number; free?: number }
 interface Health extends StemInfo { version: string; go: string; started: number; uptime: number; db: Disk; recordings: Disk; media: Disk; ffmpeg: boolean; open_problems: number;
   bands: { id: number; name: string; recordings: number; media: number }[]; backup: { configured: boolean; at?: number; age?: number; stale?: boolean; missing?: boolean; stale_after: number } }
 
-const TABS = [['algemeen', 'Pauzes en toegang'], ['aanvragen', 'Aanvragen'], ['meldingen', 'Meldingen'], ['bands', 'Bands'], ['pleinen', 'Pleinen'], ['beheerders', 'Accounts'], ['beleid', 'Beleid'], ['server', 'Mededeling en server'], ['logboek', 'Logboek']] as const;
-type Tab = typeof TABS[number][0];
 const PAUSES: [string, string, string][] = [
   ['invites', 'Nieuwe uitnodigingen', 'Geen band kan nog iemand uitnodigen (Band → Leden).'],
   ['join', 'Aansluiten met een uitnodiging', 'Bestaande uitnodigingslinks werken even niet.'],
@@ -61,6 +57,8 @@ const ACTION: Record<string, string> = {
 };
 
 const CSS = `
+${listStyle}
+${dashboardStyle}
 ${stemLoadCSS}
 ${partPolicyCSS}
 #vAdmin{overflow:auto;width:100%;container:admin / inline-size}
@@ -75,14 +73,14 @@ ${partPolicyCSS}
 .admwrap button{white-space:normal;min-width:0;max-width:100%;padding-block:6px;line-height:1.25}
 .admwrap button.sm{min-height:38px;padding-inline:12px}
 .admSelect{display:none}
-.admtabs{display:grid;grid-auto-rows:1fr;grid-template-columns:1.75fr 1.15fr 1.15fr .8fr .85fr 1fr .85fr 1.95fr .95fr;gap:5px}
+.admtabs{display:grid;grid-auto-rows:1fr;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
 .admtabs button{font-size:14px;padding-inline:4px;min-height:40px}
 .admtabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-#admBody,.admabout,.admtable{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-content:start}
-.admwrap>section,#admBody>section,.admcard,#admBody>details{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0;align-content:start}
-.admwrap>section,#admBody>section,.admcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
-#admBody>section:has(.admgrid),#admBody>section.admplans{background:none;border:0;padding:4px 0}
-#admBody>details summary{cursor:pointer;padding:8px 0;font-weight:600}
+.admpanel,#admBody,.admabout,.admtable{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-content:start}
+.admwrap>section,.admpanel>section,.admcard,.admpanel>details{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0;align-content:start}
+.admwrap>section,.admpanel>section,.admcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.admpanel>section:has(.admgrid),.admpanel>section.admplans{background:none;border:0;padding:4px 0}
+.admpanel>details summary{cursor:pointer;padding:8px 0;font-weight:600}
 .admgrid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
 .admgrid>p:only-child{grid-column:1/-1}
 .admgrid>.admcard{display:flex;flex-direction:column;gap:10px}
@@ -109,8 +107,35 @@ ${partPolicyCSS}
 .admchoices .check:has(:checked){border-color:var(--acc)}
 .admchoices .check>span{gap:4px}
 #admNums{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:12px;border-top:1px solid var(--line);padding-top:14px}
-.admplanfields{display:grid;gap:12px;grid-template-columns:1fr 1.65fr repeat(3,minmax(100px,.8fr));align-items:end}
-.admplanfields .plan-id{display:grid;gap:2px;align-self:center;line-height:1.3}
+.admplanfields,.admfeature,.admplanname,.admusage,.admplanopts,.admmembers{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr));align-items:end}
+.admfeature{align-items:start}
+.admfeature small,.admplanopts small{display:block;font-weight:400}
+.admplanname,.admplanopts,.admmembers{grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}
+.admplanopts,.admmembers{align-items:start}
+.admplanopts .admswitch{font-size:14px;font-weight:500;min-height:44px}
+.admusage{grid-template-columns:repeat(3,minmax(0,1fr))}
+.admcapacity{display:grid;gap:4px;align-self:start;font-size:13px;font-variant-numeric:tabular-nums}
+.admcapacity progress{width:100%;height:8px;accent-color:var(--acc)}
+.admcapacity .near{accent-color:light-dark(#a51f21,#ff7c74)}
+#admBands{display:grid;gap:8px}
+.admbandrow{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) repeat(2,minmax(0,1.3fr)) 20px;align-items:center;gap:16px;padding:14px;border:1px solid var(--line);border-radius:12px;color:var(--ink);text-decoration:none;background:var(--card)}
+.admbandrow:hover{border-color:var(--accent-text)}
+.admbandrow>*{min-width:0}
+.admbandrow h3{margin-bottom:4px;font-size:16px}
+.admmembers>div{display:grid;gap:3px;padding:8px 0;border-top:1px solid var(--line)}
+#admExceptions [role=status]:empty{display:none}
+@container admin (max-width:760px){
+ .admplanfields,.admfeature{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .admbandrow{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+ .admbandrow>:first-child{grid-column:1/-1;padding-right:24px}
+ .admbandrow>.ic{grid-column:3;grid-row:1;justify-self:end}
+ .admbandrow>:first-child{grid-row:1}
+}
+@container admin (max-width:420px){
+ .admfeature,.admplanname{grid-template-columns:minmax(0,1fr)}
+ .admcapacity{font-size:12px}
+ .admbandrow,.admusage{gap:7px}
+}
 .admplanfoot{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap}
 .admplanfoot .admrow{margin-left:auto}
 .admplanfoot .admswitch{font-weight:500;font-size:14px}
@@ -171,9 +196,9 @@ ${partPolicyCSS}
 }
 @container admin (max-width:790px){
   .admwrap{padding:14px}
-  .admplanfields{grid-template-columns:repeat(6,minmax(0,1fr))}
-  .admplanfields>*{grid-column:span 2}
-  .admplanfields>:nth-child(-n+2){grid-column:span 3}
+
+
+
   #admPauses .admmessage{grid-template-columns:minmax(0,1fr)}
   #admPauses .admmessage button{justify-self:start}
 }
@@ -184,7 +209,7 @@ ${partPolicyCSS}
   .admSelect{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;font-size:14px}
   .admSelect select{width:100%;font-size:16px}
   .admtabs button{font-size:13px;padding-inline:3px}
-  .admwrap>section,#admBody>section,.admcard{padding:12px}
+  .admwrap>section,.admpanel>section,.admcard{padding:12px}
   .admwrap button.sm,.admwrap :is(select,input:not([type=checkbox],[type=radio])){min-height:42px}
   #admPauses,.admchoices,#admLinks .field-pair{grid-template-columns:minmax(0,1fr)}
   #admPauses .admmessage{grid-template-columns:minmax(0,1fr) auto}
@@ -208,6 +233,12 @@ ${partPolicyCSS}
 }
 .admerr{white-space:pre-wrap;margin:0;background:var(--bg);padding:6px 8px;border-radius:8px;overflow-wrap:anywhere}
 .admcard textarea{width:100%;min-width:0;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;box-sizing:border-box}
+.admwrap :is(.admpanel,#admBody,section,.admgrid,.admtable)>*{min-width:0}
+.admwrap [tabindex="-1"]:focus-visible:not(button){outline:2px solid var(--accent-text);outline-offset:3px;border-radius:12px}
+.admwrap [id]{scroll-margin-top:16px}
+.admwrap [hidden]{display:none!important}
+.admwrap .admpanel section:not(.admcard){display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.admwrap :is(#admPushBox,#admAgendaBox,#admAccess)>section{height:100%;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:14px}
 #bandPausedBar{grid-column:1/-1;grid-row:2;display:flex;gap:10px;align-items:center;justify-content:center;padding:8px 12px;background:var(--acc);color:#fff;font-weight:600}
 #bandPausedBar[hidden]{display:none}
 #bandPausedBar[data-state=grace]{background:var(--card);color:var(--ink);border-bottom:2px solid var(--acc)}
@@ -228,127 +259,161 @@ async function adm<T = any>(method: string, path: string, body?: unknown): Promi
   return r;
 }
 
-let tab: Tab = 'algemeen';
+let tab: Tab = 'overzicht';
 let ov: Overview | null = null;
+let sequence = 0;
+
+function updateNavigation() {
+  if (!ov) return;
+  const root = $('admWrap');
+  if(!root.querySelector('#admIncident'))return;
+  const paused = PAUSES.filter(([k])=>ov!.config.pauses[k]?.on);
+  const warning = root.querySelector<HTMLElement>('#admIncident')!;
+  warning.hidden = !paused.length;
+  warning.innerHTML = paused.length ? `${icon('warn')}<b>Gepauzeerd · ${paused.map(([,label])=>label).join(' · ')}</b> ${link('Pauzes beheren','overzicht',{focus:'admPauses'})}` : '';
+  for (const [k,label] of tabs) {
+    const n=count(ov,k);
+    root.querySelector('#admTab-'+k)!.innerHTML=label+(n?` <span class="admpill warn">${n}</span>`:'');
+    root.querySelector('option[value="'+k+'"]')!.textContent=label+(n?' ('+n+')':'');
+  }
+}
 
 export async function showBeheer() {
   style();
-  const requested = new URLSearchParams(location.search).get('tab');
-  tab = TABS.find(([key]) => requested === key)?.[0] ?? 'algemeen';
+  const ticket=++sequence;
+  tab = route().tab;
   document.title = 'Beheer · Akkoord';
   const root = $('admWrap');
-  if (!app.me?.admin) { root.innerHTML = '<section><h2>Niet gevonden</h2><p>Deze pagina bestaat niet.</p></section>'; return }
+  const missing = () => { ov=null; root.innerHTML = '<section><h2>Niet gevonden</h2><p>Deze pagina bestaat niet.</p></section>' };
+  if (!app.me?.admin) { missing(); return }
   const r = await adm<Overview>('GET', '/api/admin');
-  if (r.status === 404) { root.innerHTML = '<section><h2>Niet gevonden</h2><p>Deze pagina bestaat niet.</p></section>'; return }
+  if (ticket!==sequence) return;
+  if (r.status === 404 || !app.me?.admin) { missing(); return }
   if (!r.ok) {
-    root.innerHTML = `<section><h2>${icon('lock')} Beheer</h2><p>Bevestig eerst dat jij het bent (een passkey, je wachtwoord of je herstelcode). Heb je die nog niet? Voeg er een toe onder <a href="/ik/account">Ik → Account</a>.</p>
-      <div class="admrow"><button class="pri" id="admRetry">Bevestigen</button></div></section>`;
+    root.innerHTML = `<section><h2>${icon('lock')} Beheer</h2><p>${r.status===403?'Bevestig eerst dat jij het bent (een passkey, je wachtwoord of je herstelcode). Heb je die nog niet? Voeg er een toe onder <a href="/ik/account">Ik → Account</a>.':'Beheer laden lukte niet. Controleer je verbinding.'}</p>
+      <div class="admrow"><button class="pri" id="admRetry">Opnieuw proberen</button></div></section>`;
     $('admRetry').onclick = () => showBeheer();
     return;
   }
   ov = r.j;
-  root.innerHTML = `<h2 id="admH">${icon('key')} Beheer van deze server</h2>
-    <p class="small">Alleen voor beheerders. Alles wat je hier doet komt in het logboek. Inloggen (codes, passkeys, wachtwoorden, terugkoppelen) staat nooit op pauze.</p>
-    <label class="admSelect">Onderdeel<select aria-label="Beheeronderdeel">${TABS.map(([k,l])=>`<option value="${k}"${k===tab?' selected':''}>${esc(l)}${k==='aanvragen' && ov!.open_requests ? ' ('+ov!.open_requests+')' : k==='meldingen' && (ov!.open_problems+ov!.open_reports+ov!.held_invites) ? ' ('+(ov!.open_problems+ov!.open_reports+ov!.held_invites)+')' : ''}</option>`).join('')}</select></label>
-    <div class="admtabs" role="tablist" aria-label="Beheer">${TABS.map(([k, l]) => `<button role="tab" id="admTab-${k}" aria-controls="admBody" tabindex="${k === tab ? 0 : -1}" data-tab="${k}" aria-selected="${k === tab}">${esc(l)}${k === 'aanvragen' && ov!.open_requests ? ` <span class="admpill warn" id="admOpen">${ov!.open_requests}</span>` : ''}${k === 'meldingen' && ov!.open_problems ? ` <span class="admpill" id="admProbN" data-tip="Probleem melden">${ov!.open_problems}</span>` : ''}${k === 'meldingen' && (ov!.open_reports + ov!.held_invites) ? ` <span class="admpill warn" id="admReportsN">${ov!.open_reports + ov!.held_invites}</span>` : ''}</button>`).join('')}</div>
+  root.innerHTML = `<div class="admrow"><h2 id="admH" class="grow">${icon('key')} Beheer</h2>
+    <span class="small">Wijzigingen staan in het logboek.</span></div>
+    <div role="alert" id="admIncident" hidden></div>
+    <label class="admSelect">Onderdeel<select aria-label="Beheeronderdeel">${tabs.map(([k,l])=>`<option value="${k}"${k===tab?' selected':''}>${l}</option>`).join('')}</select></label>
+    <div class="admtabs" role="tablist" aria-label="Beheer">${tabs.map(([k,l])=>`<button role="tab" id="admTab-${k}" aria-controls="admBody" tabindex="${k===tab?0:-1}" data-tab="${k}" aria-selected="${k===tab}">${l}</button>`).join('')}</div>
     <div id="admBody"></div>`;
-  const tabs = [...root.querySelectorAll<HTMLButtonElement>('.admtabs button')];
+  $('vAdmin').scrollTop=0;
+  updateNavigation();
+  const buttons = [...root.querySelectorAll<HTMLButtonElement>('.admtabs button')];
   const selector = root.querySelector<HTMLSelectElement>('.admSelect select')!;
-  selector.onchange = () => tabs.find(b=>b.dataset.tab===selector.value)?.click();
-  for (const [i, b] of tabs.entries()) {
+  selector.onchange = () => buttons.find(b=>b.dataset.tab===selector.value)?.click();
+  for (const [i,b] of buttons.entries()) {
     b.onclick = () => {
-      if (b.getAttribute('aria-selected') === 'true') return;
-      tab = b.dataset.tab as Tab;
-      selector.value = tab;
-      history.pushState(null,'','/beheer?tab='+tab);
-      for (const x of tabs) { x.setAttribute('aria-selected', String(x === b)); x.tabIndex = x === b ? 0 : -1 }
-      drawTab();
+      const next = b.dataset.tab as Tab;
+      if (next===tab && !location.search.includes('&')) return;
+      tab = next; selector.value=tab;
+      history.pushState(null,'',path(tab));
+      for (const x of buttons) { x.setAttribute('aria-selected', String(x === b)); x.tabIndex = x === b ? 0 : -1 }
+      void drawTab();
     };
     b.onkeydown = e => {
       const col = getComputedStyle(b.parentElement!).gridTemplateColumns.split(' ').length;
-      const next = new Map([['ArrowLeft', i - 1], ['ArrowRight', i + 1], ['ArrowUp', i - col], ['ArrowDown', i + col], ['Home', 0], ['End', tabs.length - 1]]).get(e.key);
+      const next = new Map([['ArrowLeft', i - 1], ['ArrowRight', i + 1], ['ArrowUp', i - col], ['ArrowDown', i + col], ['Home', 0], ['End', buttons.length - 1]]).get(e.key);
       if (next === undefined) return;
       e.preventDefault(); e.stopPropagation();
-      const dest = tabs[(next + tabs.length) % tabs.length];
+      const dest = buttons[(next + buttons.length) % buttons.length];
       dest.focus(); dest.click();
     };
   }
-  drawTab();
+  await drawTab();
 }
 
-function drawTab() {
+async function drawTab() {
   const old = $('admBody');
   if (!old || !ov) return;
-  // A slow response for a previous tab must never redraw the active panel.
+  // Detached panels cannot overwrite a later navigation.
   const body = document.createElement('div');
   body.id = 'admBody';
-  body.setAttribute('role', 'tabpanel');
-  body.setAttribute('aria-labelledby', 'admTab-' + tab);
+  body.setAttribute('role','tabpanel');
+  body.setAttribute('aria-labelledby','admTab-'+tab);
+  const {view,params} = route();
+  const sub = views[tab];
+  const counts:Record<string,number> = {aanvragen:ov.open_requests,uitnodigingen:ov.held_invites,meldingen:ov.open_reports,problemen:ov.open_problems};
+  if (sub) body.innerHTML=`<nav class="admsubs" aria-label="Onderdeel">${sub.map(([k,label])=>`<a data-view="${k}" href="${esc(path(tab,{view:k}))}"${k===view?' aria-current="page"':''}>${label}${counts[k]?' ('+counts[k]+')':''}</a>`).join('')}</nav>`;
+  const panel=document.createElement('div');
+  panel.className='admpanel';
+  body.append(panel);
   old.replaceWith(body);
-  switch (tab) {
-    case 'algemeen': return drawGeneral(body);
-    case 'aanvragen': return drawRequests(body);
-    case 'meldingen': {
-      // Melden (reports about people and messages), then Probleem melden (something broke).
-      body.innerHTML = '<div id="admRepBox"></div><div id="admProbBox"></div>';
-      return Promise.all([drawReports($('admRepBox')), drawProblems($('admProbBox'))]);
+  const band=positive(params.get('band'));
+  switch(tab) {
+    case 'overzicht': {
+      panel.innerHTML='<div id="admDashboard"></div><div class="admpanel" id="admEmergency"></div><div id="admBroadcast"></div>';
+      drawPauses($('admEmergency'));
+      const task=dashboard($('admDashboard'),ov,adm,ago);
+      panel.querySelector<HTMLButtonElement>('[data-refresh]')!.onclick=()=>void reload();
+      await Promise.all([task,drawServerTab($('admBroadcast'),adm,saved,true)]);
+      break;
     }
-    case 'bands': return drawBands(body);
-    case 'pleinen': return drawPleinen(body);
-    case 'beheerders': return drawAdmins(body);
-    case 'beleid': return drawPolicies(body);
+    case 'bands': await (band?drawBand(panel,band):drawBands(panel));break;
+    case 'plannen': drawPlans(panel);break;
+    case 'mensen': await (view==='aanvragen'?drawRequests:view==='uitnodigingen'?drawHeld:drawAdmins)(panel);break;
+    case 'moderatie': await (view==='problemen'?drawProblems:view==='pleinen'?drawPleinen:view==='geschiedenis'?drawHistory:drawReports)(panel);break;
+    case 'publiek': await (view==='beleid'?drawPolicies(panel):drawServerTab(panel,adm,saved));break;
+    case 'logboek': await drawLog(panel);break;
     case 'server': {
-      // The broadcast and Over deze server (about.ts), then the server's health (data rights).
-      body.innerHTML = '<div id="admAboutBox"></div><div id="admPushBox"></div><div id="admAgendaBox"></div><section class="admcard" id="admStorage"></section><section class="admcard" id="admPartPolicy"></section><section class="admcard" id="admJobs"></section><div id="admHealthBox"></div>';
+      const shortcuts=[['admHealth','Status'],['admStorage','Opslag'],['admPartPolicy','Partijen'],['admJobs','Verwerking'],['admAccess','Toegang'],['admPushBox','Meldingen'],['admAgendaBox','Agenda']];
+      panel.innerHTML=`<div class="admrow">${shortcuts.map(([id,label])=>`<button class="sm" data-jump="${id}">${label}</button>`).join('')}</div>
+        <div id="admHealthBox"></div><section class="admcard" id="admStorage"></section><section class="admcard" id="admPartPolicy"></section>
+        <section class="admcard" id="admJobs"></section><div id="admAccess"></div><div class="admgrid"><div id="admPushBox"></div><div id="admAgendaBox"></div></div>`;
+      panel.querySelectorAll<HTMLButtonElement>('[data-jump]').forEach(b=>b.onclick=()=>jump(panel,b.dataset.jump!));
+      drawAccess($('admAccess'));
       drawPush($('admPushBox'));
       drawPublicAgenda($('admAgendaBox'));
-      return Promise.all([drawServerTab($('admAboutBox'), adm, saved), drawHealth($('admHealthBox')), drawJobs($('admJobs')), drawStorage($('admStorage')),
-        drawPartPolicy($('admPartPolicy'), adm, size, () => {
+      await Promise.all([drawHealth($('admHealthBox')), drawJobs($('admJobs')), drawStorage($('admStorage')),
+        drawPartPolicy($('admPartPolicy'),adm,size,()=>{
+          if (!panel.isConnected)return;
           void drawJobs($('admJobs'));
-          body.querySelector<HTMLButtonElement>('#admStems button')?.click();
+          panel.querySelector<HTMLButtonElement>('#admStems button')?.click();
         })]);
+      break;
     }
-    case 'logboek': return drawLog(body);
   }
+  const id=params.get('focus');
+  if(id && panel.isConnected) jump(panel,id);
+}
+function jump(panel:HTMLElement,id:string) {
+  const target=document.getElementById(id);
+  if (!target || !panel.contains(target))return;
+  target.tabIndex=-1;
+  target.focus({preventScroll:true});
+  target.scrollIntoView({block:'start'});
 }
 
 async function reload() {
   const panel = $('admBody');
   const r = await adm<Overview>('GET', '/api/admin');
-  if (r.ok) ov = r.j;
-  if (panel?.isConnected) drawTab();
+  if (r.ok && panel?.isConnected) ov = r.j;
+  if (panel?.isConnected) { updateNavigation(); await drawTab() }
 }
 
 function saved(r: ApiRes, ok = 'Opgeslagen.') {
   if (r.ok) { toast(ok, 3000, 'nod'); return true }
-  toast(r.j?.last_admin ? 'De laatste beheerder kan niet weg.' : r.j?.in_use ? 'Dit plan is nog in gebruik.' : r.status === 400 ? 'Dat klopt niet: ' + (r.j?.error ?? '') : 'Opslaan lukte niet.', 6000, 'shake');
+  toast(r.j?.last_admin ? 'De laatste beheerder kan niet weg.' : r.j?.in_use ? 'Dit plan is nog in gebruik.' : r.status === 409 ? 'Iemand wijzigde dit intussen. Herlaad en controleer de nieuwe gegevens.' : r.status === 400 ? 'Dat klopt niet: ' + (r.j?.error ?? '') : 'Opslaan lukte niet.', 6000, 'shake');
   return false;
 }
 
 // ---------- pauses, access, plans ----------
-function drawGeneral(body: HTMLElement) {
+function drawPauses(body: HTMLElement) {
   const c = ov!.config;
   body.innerHTML = `<div class="admheading"><h3>${icon('pause')} Pauzes</h3>
-    <p class="small">Aan- en uitzetten werkt meteen. Je kunt het bericht ook apart opslaan.</p></div>
+    <p class="small">Een wijziging werkt meteen. Inloggen en accountherstel blijven mogelijk. Je kunt het bericht ook apart opslaan.</p></div>
     <div class="admgrid" id="admPauses">${PAUSES.map(([k, l, d]) => `<form class="admcard form${c.pauses[k]?.on ? ' on' : ''}" data-pause="${k}">
       <label class="admswitch"><input type="checkbox" name="on"${c.pauses[k]?.on ? ' checked' : ''}> ${esc(l)}</label>
       <p class="small">${esc(d)}</p>
       <div class="admmessage"><label class="field"><span>Bericht tijdens de pauze</span>
       <input id="pm-${k}" name="message" maxlength="300" value="${esc(c.pauses[k]?.message ?? '')}" placeholder="Bijv. tot maandag dicht"></label>
       <button class="sm">Bericht opslaan</button></div></form>`).join('')}</div>
-    <section><h3>${icon('lock')} Toegang</h3>
-      <div class="admchoices" role="radiogroup" aria-label="Toegang">
-        <label class="check"><input type="radio" name="access" value="open"${c.access === 'open' ? ' checked' : ''}><span><b>Open</b>
-          <span class="small">Elke band mag uitnodigen. Elk goedgekeurd lid mag een band beginnen.</span></span></label>
-        <label class="check"><input type="radio" name="access" value="allowlist"${c.access === 'allowlist' ? ' checked' : ''}><span><b>Alleen toegestane bands</b>
-          <span class="small">Alleen de bands die je onder Bands toestaat mogen mensen uitnodigen en nieuwe bands beginnen. De andere werken gewoon door.</span></span></label>
-      </div>
-      <form id="admNums"><label class="field"><span>Nieuwe bands per persoon per week</span><input type="number" name="bands_per_week" min="0" max="100" required value="${c.bands_per_week}"></label>
-        <label class="field"><span>Rekenwerk tegen bots (bits)</span><input type="number" name="pow_bits" min="8" max="28" required value="${c.pow_bits}"></label><button class="sm">Opslaan</button></form>
-      <p class="small">Bij 16 bits rekent een telefoon een paar tellen om een band aan te vragen. Elke extra bit verdubbelt die tijd.</p></section>
-    <section class="admplans"><h3>${icon('layers')} Plannen</h3>
-      <p class="small">Stel per plan de rechten en limieten van een band in. Gebruik 0 voor onbeperkt. Alle plannen zijn gratis.</p>
-      <div class="admtable">${ov!.plans.map(p => planRow(p)).join('')}${planRow({ key: '', label: '', max_members: 0, storage_mb: 0, media_mb: 0, may_invite: true, may_public: true, bands: 0 })}</div></section>`;
+`;
   // These forms are independent. Updating one must leave drafts and focus in the others alone.
   body.querySelectorAll<HTMLFormElement>('[data-pause]').forEach(f => {
     const key = f.dataset.pause!, toggle = f.querySelector<HTMLInputElement>('[name=on]')!;
@@ -361,6 +426,7 @@ function drawGeneral(body: HTMLElement) {
         const r = await adm('PUT', '/api/admin/pauses/' + key, pause);
         if (saved(r, pause.on ? 'Gepauzeerd.' : 'Pauze opgeheven.')) {
           c.pauses[key] = pause;
+          if (f.isConnected && ov) { ov.config.pauses[key]=pause; updateNavigation() }
           f.classList.toggle('on', pause.on);
         } else toggle.checked = !!c.pauses[key]?.on;
       } finally { toggle.disabled = submit.disabled = false }
@@ -368,6 +434,20 @@ function drawGeneral(body: HTMLElement) {
     toggle.onchange = send;
     f.onsubmit = e => { e.preventDefault(); send() };
   });
+}
+function drawAccess(body:HTMLElement) {
+  const c=ov!.config;
+  body.innerHTML=`    <section><h3>${icon('lock')} Toegang</h3>
+      <div class="admchoices" role="radiogroup" aria-label="Toegang">
+        <label class="check"><input type="radio" name="access" value="open"${c.access === 'open' ? ' checked' : ''}><span><b>Open</b>
+          <span class="small">Elke band mag uitnodigen. Elk goedgekeurd lid mag een band beginnen.</span></span></label>
+        <label class="check"><input type="radio" name="access" value="allowlist"${c.access === 'allowlist' ? ' checked' : ''}><span><b>Alleen toegestane bands</b>
+          <span class="small">Alleen de bands die je onder Bands toestaat mogen mensen uitnodigen en nieuwe bands beginnen. De andere werken gewoon door.</span></span></label>
+      </div>
+      <form id="admNums"><label class="field"><span>Nieuwe bands per persoon per week</span><input type="number" name="bands_per_week" min="0" max="100" required value="${c.bands_per_week}"></label>
+        <label class="field"><span>Rekenwerk tegen bots (bits)</span><input type="number" name="pow_bits" min="8" max="28" required value="${c.pow_bits}"></label><button class="sm">Opslaan</button></form>
+      <p class="small">Bij 16 bits rekent een telefoon een paar tellen om een band aan te vragen. Elke extra bit verdubbelt die tijd.</p></section>
+`;
   const access = body.querySelectorAll<HTMLInputElement>('[name=access]');
   access.forEach(x => x.onchange = async () => {
     access.forEach(b => b.disabled = true);
@@ -382,6 +462,11 @@ function drawGeneral(body: HTMLElement) {
     const values = { bands_per_week: n('bands_per_week'), pow_bits: n('pow_bits') };
     if (saved(await adm('PUT', '/api/admin/numbers', values))) Object.assign(c, values);
   };
+}
+function drawPlans(body:HTMLElement) {
+  body.innerHTML=`    <section class="admplans"><h3>${icon('layers')} Plannen</h3>
+      <p class="small">Nieuwe bands krijgen Basis. Nul betekent geen extra limiet van het plan. Limieten en uitgeschakelde functies van de server blijven gelden. Automatische partijen volgen de selectie onder Server.</p>
+      <div class="admtable">${ov!.plans.map(p => planRow(p)).join('')}${planRow({ key: '', label: '', max_members: 0, storage_mb: 0, media_mb: 0, may_invite: true, may_public: true, bands: 0, rev:0, parts:'off', max_file_mb:0, video:false, alignment:false, live:false })}</div></section>`;
   const plans = body.querySelector<HTMLElement>('.admtable')!;
   // Reconcile just the submitted row with the server's normalized plan.
   // Leave other forms in place, including a half-filled new plan.
@@ -417,28 +502,46 @@ function drawGeneral(body: HTMLElement) {
         toast('Dit plan bestaat al. Pas het aan in de rij hierboven.', 5000, 'shake');
         val('key').focus(); return;
       }
-      const r = await adm('PUT', '/api/admin/plans/' + encodeURIComponent(key), { label: val('label').value, max_members: +val('max_members').value, storage_mb: +val('storage_mb').value, media_mb: +val('media_mb').value, may_invite: val('may_invite').checked, may_public: val('may_public').checked });
+      const r = await adm('PUT', '/api/admin/plans/' + encodeURIComponent(key), {
+        rev: Number(f.dataset.rev), parts:val('parts').value, video:val('video').checked,
+        alignment:val('alignment').checked, live:val('live').checked, max_file_mb:+val('max_file_mb').value,
+        label: val('label').value, max_members: +val('max_members').value, storage_mb: +val('storage_mb').value, media_mb: +val('media_mb').value, may_invite: val('may_invite').checked, may_public: val('may_public').checked });
       if (saved(r)) await refreshPlan(f);
     };
-    f.querySelector<HTMLButtonElement>('[data-del]')?.addEventListener('click', e => arm(e.currentTarget as HTMLElement, 'Echt weg?', async () => { if (saved(await adm('DELETE', '/api/admin/plans/' + f.dataset.plan), 'Plan verwijderd.')) await refreshPlan(f) }));
+    f.querySelector<HTMLButtonElement>('[data-del]')?.addEventListener('click', e => arm(e.currentTarget as HTMLElement, 'Echt weg?', async () => { if (saved(await adm('DELETE', '/api/admin/plans/' + f.dataset.plan+'?rev='+f.dataset.rev), 'Plan verwijderd.')) await refreshPlan(f) }));
   }
   plans.querySelectorAll<HTMLFormElement>('form').forEach(bindPlan);
 }
 
-function planRow(p: Plan) {
-  return `<form class="admcard form" data-plan="${esc(p.key)}">
-    <div class="admplanfields">
-      ${p.key ? `<div class="plan-id"><b>${esc(p.key)}</b><span class="small">${p.bands} band${p.bands === 1 ? '' : 's'}</span></div>` : '<label class="field"><span>Nieuwe plancode</span><input name="key" maxlength="24" placeholder="bijv. plus" required></label>'}
+const partsText:Record<Parts,string>={auto:'Automatisch',request:'Op aanvraag',off:'Uit'};
+const features:Record<keyof Features,string>={parts:'Partijen',video:'Videoverwerking',alignment:'Automatisch uitlijnen',live:'Live via Frameworks'};
+const partsOptions=(key?:Parts)=>Object.entries(partsText).map(([v,label])=>`<option value="${v}"${key===v?' selected':''}>${label}</option>`).join('');
+const capText=(value:boolean|Parts)=>typeof value==='boolean'?value?'Aan':'Uit':partsText[value] || 'Uit';
+const keys=Object.keys(features) as (keyof Features)[];
+const numeric=(n:number)=>n?n+' MB':'geen limiet';
+const smaller=(a:number,b:number)=>a&&b?Math.min(a,b):a||b||0;
+const ceiling=(k:keyof Features)=>ov!.ceilings[k]?'':k==='live'?'Nog niet beschikbaar':'Uit op de server';
+
+function planRow(p:Plan) {
+  const num=(key:string,label:string,n:number)=>`<label class="field"><span>${label}</span><input type="number" name="${key}" required min="0" value="${n}"></label>`;
+  const toggle=(key:string,label:string,on:boolean,note='')=>`<label class="admswitch"><input type="checkbox" name="${key}"${on?' checked':''}>
+    <span>${label}${note?`<small class="small">${note}</small>`:''}</span></label>`;
+  return `<form class="admcard form" data-plan="${esc(p.key)}" data-rev="${p.rev}"${p.key==='basis'?' id="admBasis"':''}>
+    <div class="admrow"><h3 class="grow">${esc(p.key || 'Nieuw plan')}${p.key==='basis'?' <span class="admpill">Standaard</span>':''}</h3>
+      ${p.key?link(p.bands+' band'+(p.bands===1?'':'s'),'bands',{plan:p.key}):''}</div>
+    <div class="admplanname">${p.key?'':'<label class="field"><span>Plancode</span><input name="key" maxlength="24" placeholder="bijv. plus" required></label>'}
       <label class="field"><span>Naam</span><input name="label" maxlength="40" value="${esc(p.label)}"></label>
-      <label class="field"><span>Max. leden</span><input type="number" name="max_members" min="0" required value="${p.max_members}"></label>
-      <label class="field"><span>Opslag (MB)</span><input type="number" name="storage_mb" min="0" required value="${p.storage_mb}"></label>
-      <label class="field"><span>Media (MB)</span><input type="number" name="media_mb" min="0" required value="${p.media_mb}"></label>
+      <label class="field"><span>Partijen ${ceiling('parts')?'· '+ceiling('parts'):''}</span><select name="parts">${partsOptions(p.parts)}</select></label></div>
+    <div class="admplanfields">
+      ${num('max_members','Leden',p.max_members)}${num('storage_mb','Opnames (MB)',p.storage_mb)}
+      ${num('media_mb','Media (MB)',p.media_mb)}${num('max_file_mb','Per bestand (MB)',p.max_file_mb)}
     </div>
-    <div class="admplanfoot">
-      <label class="admswitch"><input type="checkbox" name="may_invite"${p.may_invite ? ' checked' : ''}> Mag uitnodigen</label>
-      <label class="admswitch"><input type="checkbox" name="may_public"${p.may_public !== false ? ' checked' : ''}> Openbare bandpagina</label>
-      <div class="admrow">${p.key && p.key !== 'basis' ? '<button type="button" class="sm" data-del>Verwijderen</button>' : ''}<button type="submit" class="sm${p.key ? '' : ' pri'}">${p.key ? 'Opslaan' : 'Toevoegen'}</button></div>
-    </div></form>`;
+    <div class="admplanopts">
+      ${toggle('may_invite','Uitnodigen',p.may_invite)}${toggle('may_public','Openbare bandpagina',p.may_public!==false)}
+      ${(['video','alignment','live'] as const).map(k=>toggle(k,features[k],p[k],ceiling(k))).join('')}
+    </div>
+    <div class="admplanfoot"><div class="admrow">${p.key&&p.key!=='basis'?'<button type="button" class="sm" data-del>Verwijderen</button>':''}
+      <button type="submit" class="sm pri">${p.key?'Opslaan':'Toevoegen'}</button></div></div></form>`;
 }
 
 // ---------- the request queue ----------
@@ -446,16 +549,16 @@ async function drawRequests(body: HTMLElement) {
   const r = await adm<Req[]>('GET', '/api/admin/requests');
   if (!body.isConnected) return;
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
-  const open = r.j.filter(x => x.state === 'open'), done = r.j.filter(x => x.state !== 'open');
+  const ui=list({title:'Bandaanvragen',placeholder:'Band of aanvrager',category:'open',categories:{open:'Open',done:'Eerder',all:'Alle'}});
+  const rows=ui.local(r.j,x=>({at:x.created,category:x.state==='open'?'open':'done',terms:[x.name,x.band,x.note,x.contact]}));
   const card = (x: Req) => `<div class="admcard" data-req="${x.id}"><h3>${esc(x.band)} <span class="small">van ${esc(x.name)}</span>${x.state !== 'open' ? ` <span class="admpill">${esc(x.state)}</span>` : ''}</h3>
     <p>${esc(x.note)}</p>${x.contact ? `<p class="small">Contact: ${esc(x.contact)}</p>` : ''}
     <p class="small">Verstuurd ${day(x.created)} · ${x.same_client > 1 ? `<b>${x.same_client} aanvragen vanaf hetzelfde netwerk</b> (30 dagen)` : 'de enige vanaf dit netwerk'}${x.state === 'open' ? ` · vervalt ${day(x.expires)}` : ''}</p>
     ${x.decided_by ? `<p class="small">${esc(x.decided_by)}, ${day(x.decided_at)}${x.decision_note ? ': “' + esc(x.decision_note) + '”' : ''}</p>` : ''}
     ${x.state === 'open' ? `<div class="admrow"><button class="pri sm" data-approve="${x.id}">${icon('check')} Goedkeuren</button><button class="sm" data-reject="${x.id}">Afwijzen…</button></div>` : ''}</div>`;
-  body.innerHTML = `<section><h3>${icon('users')} Open aanvragen (${open.length})</h3>
-    <p class="small">Goedkeuren geeft de aanvrager een startcode op zijn eigen pagina: daarmee maakt hij de band en is hij het eerste lid. Afwijzen kan met een bericht dat hij te zien krijgt.</p></section>
-    <div class="admgrid" id="admReqs">${open.map(card).join('') || '<p class="small">Geen open aanvragen.</p>'}</div>
-    ${done.length ? `<details><summary>Eerder (${done.length})</summary><div class="admgrid">${done.map(card).join('')}</div></details>` : ''}`;
+  body.innerHTML=`${ui.controls(rows)}<p class="small">Na goedkeuring ziet de aanvrager een startcode op de eigen pagina. Daarmee maakt die de band en wordt het eerste lid. Bij afwijzing kun je een bericht meesturen.</p>
+    <div class="admgrid" id="admReqs">${rows.items.map(card).join('')}</div>${ui.paging(rows)}`;
+  ui.bind(body);
   body.onclick = async e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-approve],[data-reject]');
     if (!t) return;
@@ -467,31 +570,127 @@ async function drawRequests(body: HTMLElement) {
 }
 
 // ---------- bands ----------
-async function drawBands(body: HTMLElement) {
-  const r = await adm<ABand[]>('GET', '/api/admin/bands');
-  if (!body.isConnected) return;
-  if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
-  const allow = ov!.config.access === 'allowlist';
-  body.innerHTML = `<section><h3>${icon('users')} Bands (${r.j.length})</h3><p class="small"> ${allow ? 'Toegang staat op <b>alleen toegestane bands</b>: alleen aangevinkte bands groeien.' : 'Toegang staat op <b>open</b>: “Toegestaan” telt pas als je dat omzet.'} Status: <i>Plan loopt af</i> waarschuwt alleen; <i>Alleen-lezen</i> (gepauzeerd of plan verlopen) zet de hele band op slot voor wijzigingen, uploads en uitnodigingen, maar lezen, afspelen, downloaden en inloggen blijven werken en er gaat niets verloren. De leden zien waarom.</p>
-    <label class="field"><span>Zoek een band</span><input id="admBandQ" aria-label="Zoek een band" placeholder="Bandnaam"></label></section>
-    <div class="admgrid" id="admBands">${r.j.map(b => `<div class="admcard${b.status.state !== 'active' ? ' on' : ''}" data-band="${b.id}" data-name="${esc(b.name.toLowerCase())}">
-      <h3>${esc(b.name)} ${badgePills(b.badges)}${stateLabel(b.status) ? ` <span class="admpill warn" data-state="${b.status.state}">${stateLabel(b.status)}</span>` : ''}</h3>
-      <p class="small">${b.members} ${b.members === 1 ? 'lid' : 'leden'} · ${size(b.storage)}${b.parts_bytes ? ` (waarvan ${size(b.parts_bytes)} partijen)` : ''} · actief ${day(b.last_active)} · sinds ${day(b.created)}</p>
-      ${b.status.note ? `<p class="small">“${esc(b.status.note)}”${b.status.since ? ' · sinds ' + day(b.status.since) : ''}</p>` : ''}
-      <div class="admbandplan"><label class="field"><span>Plan</span><select data-plan>${ov!.plans.map(p => `<option value="${esc(p.key)}"${p.key === b.plan ? ' selected' : ''}>${esc(p.label)}</option>`).join('')}</select></label>
-        <label class="admswitch"><input type="checkbox" data-allow${b.allowed ? ' checked' : ''}> Toegestaan</label></div>
-      ${b.invite_review ? `<p class="small" data-review>${icon('lock')} <b>Uitnodigingen ter controle</b>: nieuwe links van deze band werken pas als een beheerder ze goedkeurt (na maatregelen tegen twee mensen die één lid uitnodigde). <button class="sm" data-unreview>Weer vrijgeven</button></p>` : ''}
-      <div class="admrow"><button class="sm" data-statebtn>${icon('lock')} Status…</button><button class="sm" data-badges>${icon('star')} Badges…</button></div></div>`).join('')}</div>`;
-  $<HTMLInputElement>('admBandQ').oninput = e => { const q = (e.target as HTMLInputElement).value.toLowerCase(); body.querySelectorAll<HTMLElement>('[data-band]').forEach(c => c.hidden = !!q && !c.dataset.name!.includes(q)) };
-  body.querySelectorAll<HTMLElement>('[data-band]').forEach(c => {
-    const id = +c.dataset.band!, b = r.j.find(x => x.id === id)!;
-    const put = async (x: object, ok?: string) => { if (saved(await adm('PUT', '/api/admin/bands/' + id, x), ok)) drawBands(body) };
-    c.querySelector<HTMLSelectElement>('[data-plan]')!.onchange = e => put({ plan: (e.target as HTMLSelectElement).value });
-    c.querySelector<HTMLInputElement>('[data-allow]')!.onchange = e => put({ allowed: (e.target as HTMLInputElement).checked });
-    c.querySelector<HTMLButtonElement>('[data-statebtn]')!.onclick = () => stateDialog(b, x => put({ status: x }, 'Status opgeslagen.'));
-    c.querySelector<HTMLButtonElement>('[data-badges]')!.onclick = () => badgeDialog(b, () => drawBands(body));
-    c.querySelector<HTMLButtonElement>('[data-unreview]')?.addEventListener('click', () => put({ invite_review: false }, 'Uitnodigingen weer vrij.'));
-  });
+const capacity=(name:string,used:number,max:number,bytes=true)=>{
+  const fmt=(n:number)=>bytes?size(n):String(n);
+  const percent=max>0?Math.round(used*100/max):0;
+  return `<div class="admcapacity"><span class="small">${name}</span>
+    <span><b>${fmt(used)}</b>${max?' / '+fmt(max):' · onbeperkt'}</span>
+    ${max?`<progress aria-label="${name}" value="${Math.min(max,used)}" max="${max}"${percent>=80?' class="near"':''}></progress>`:''}</div>`;
+};
+function usage(b: ABand) {
+  const p=ov!.plans.find(x=>x.key===b.plan);
+  const media=smaller(p?.media_mb||0,ov!.ceilings.media_quota_mb);
+  return capacity('Leden',b.members,p?.max_members||0,false)+capacity('Opnames',b.recordings,(p?.storage_mb||0)*1048576)+capacity('Media',b.media,media*1048576);
+}
+const bandHeading=(b:ABand)=>`${badgePills(b.badges)}${stateLabel(b.status)?`<span class="admpill warn" data-state="${b.status.state}">${stateLabel(b.status)}</span>`:''}`;
+
+async function drawBands(body:HTMLElement) {
+  const ui=list({title:'Bands',placeholder:'Naam of code',plans:ov!.plans,
+    categories:{'':'Alle',active:'Actief',grace:'Plan loopt af',readonly:'Alleen-lezen',allowed:'Toegestaan',blocked:'Niet op lijst',usage:'Veel verbruik',parts:'Partijen',video:'Video'},
+    sorts:{name:'Naam',activity:'Laatst actief',size:'Meeste opslag',newest:'Nieuwste eerst'}});
+  const r=await adm<Page<ABand>>('GET','/api/admin/bands?'+ui.query);
+  if (!body.isConnected)return;
+  if (!r.ok){body.textContent='Bands laden lukte niet.';return}
+  body.innerHTML=`${ui.controls(r.j)}
+    <div id="admBands">${r.j.items.map(b=>`<a class="admbandrow" data-band="${b.id}" href="${esc(path('bands',{...ui.fields,band:b.id}))}">
+      <div><h3>${esc(b.name)} ${bandHeading(b)}</h3>
+      <span class="small">${esc(b.plan)} · ${b.allowed?'op toegangslijst':'niet op lijst'} · ${b.last_active?'actief '+day(b.last_active):'nog geen activiteit'}</span></div>
+      ${usage(b)}${icon('right')}</a>`).join('')}</div>
+    ${ui.paging(r.j)}`;
+  ui.bind(body);
+}
+interface BandDetail {
+  band:ABand; members:{id:number;account:number;name:string;tier:string}[];
+  max_recording_mb:number; max_media_mb:number; media_quota_mb:number;
+}
+async function drawBand(body:HTMLElement,id:number) {
+  const params=route().params;
+  const back=link('Alle bands','bands',Object.fromEntries(['page','q','sort','category','plan'].map(k=>[k,params.get(k)||''])),'admjump');
+  const r=await adm<BandDetail>('GET','/api/admin/bands/'+id);
+  if(!body.isConnected)return;
+  if(!r.ok){body.innerHTML=`<div>${back}</div><p>${r.status===404?'Deze band bestaat niet meer.':'Band laden lukte niet.'}</p>`;return}
+  const {band:b,members,max_recording_mb,max_media_mb}=r.j;
+  const plan=ov!.plans.find(p=>p.key===b.plan);
+  if(!plan){body.textContent='Het plan is gewijzigd. Herlaad deze pagina.';return}
+  const select=(k:keyof Features)=>{
+    const choice=b.overrides?.[k];
+    const value=b.effective[k];
+    const workspace=ov!.ceilings.parts_workspace;
+    const unavailable=k==='parts' && workspace && workspace!==id?'Geen werker voor deze band':ceiling(k);
+    const inherited=capText(plan[k]);
+    return `<label class="field"><span>${features[k]}</span><select name="${k}">
+      <option value=""${choice==null?' selected':''}>Plan · ${inherited}</option>
+      ${k==='parts'?partsOptions(choice as Parts):`<option value="on"${choice===true?' selected':''}>Aan</option><option value="off"${choice===false?' selected':''}>Uit</option>`}
+      </select><small class="small">${unavailable || 'Nu · '+capText(value)}${choice==null?'':' · eigen keuze'}</small></label>`;
+  };
+  body.innerHTML=`<div class="admrow">${back}<span class="small">Band ${id} · sinds ${day(b.created)} · ${b.last_active?'laatst actief '+day(b.last_active):'nog geen activiteit'}</span></div>
+    <section class="admcard" id="admBand" data-band="${id}">
+      <div class="admrow"><h2 class="grow">${esc(b.name)} ${bandHeading(b)}</h2>
+      <button class="sm" data-statebtn>${icon('lock')} Status…</button><button class="sm" data-badges>${icon('star')} Badges…</button></div>
+      ${b.status.note?`<p>${esc(b.status.note)} · ${day(b.status.since)}</p>`:''}
+      <div class="admbandplan"><label class="field"><span>Plan</span><select data-plan>${ov!.plans.map(p=>`<option value="${esc(p.key)}"${p.key===b.plan?' selected':''}>${esc(p.label)}</option>`).join('')}</select></label>
+        <label class="admswitch"><input type="checkbox" data-allow${b.allowed?' checked':''}> Op toegangslijst</label></div>
+      <p class="small">${ov!.config.access==='allowlist'?'Alleen bands op de lijst mogen groeien.':'De server staat open. De toegangslijst geldt pas als je die inschakelt.'}
+        ${link('Toegang wijzigen','server',{focus:'admAccess'})}</p>
+      ${b.invite_review?`<p class="small" data-review>Nieuwe uitnodigingen van deze band wachten op goedkeuring. ${link('Bekijken','mensen',{view:'uitnodigingen'})} <button class="sm" data-unreview>Weer vrijgeven</button></p>`:''}
+      <div class="admusage">${usage(b)}</div>
+      <p class="small">Partijen ${size(b.parts_bytes || 0)} · per opname ${numeric(smaller(max_recording_mb,plan.max_file_mb))} · per mediabestand ${numeric(smaller(max_media_mb,plan.max_file_mb))}</p>
+    </section>
+    <form class="admcard" id="admExceptions"><h3>Rechten en uitzonderingen</h3>
+      <p class="small">${esc(plan.label)} · uitnodigen ${capText(plan.may_invite)} · openbare bandpagina ${capText(plan.may_public!==false)}. De server bepaalt wat beschikbaar is.</p>
+      <div class="admfeature">${keys.map(select).join('')}</div>
+      <div class="admrow"><button class="sm pri" disabled>Uitzonderingen opslaan</button>
+        <button type="button" class="sm" data-inherit>Alles volgens plan</button></div>
+      <p role="status" class="small"></p>
+    </form>
+    <section class="admcard"><div class="admrow"><h3 class="grow">Leden (${members.length})</h3>
+      ${link('Accounts bekijken','mensen',{band:id})}</div>
+      <div class="admmembers">${members.map(m=>`<div>${m.account?link(m.name,'mensen',{q:m.name,band:id}):esc(m.name)} <span class="small">${esc(m.tier)}</span></div>`).join('')}</div>
+    </section>
+    <section class="admcard" id="admStorage"></section>
+    <section class="admcard" id="admPartPolicy"></section>
+    <section><div class="admrow"><h3 class="grow">Laatste wijzigingen</h3>${link('Volledig logboek','logboek',{band:id})}</div><div id="admBandLog"></div></section>`;
+  const box=body.querySelector<HTMLElement>('#admBand')!;
+  const form=body.querySelector<HTMLFormElement>('#admExceptions')!;
+  const apply=form.querySelector('button')!;
+  const controls=[...form.querySelectorAll('select')];
+  const changed=()=>controls.some(x=>x.value!==[...x.options].find(o=>o.defaultSelected)?.value);
+  form.onchange=()=>{apply.disabled=!changed()};
+  form.querySelector<HTMLButtonElement>('[data-inherit]')!.onclick=()=>{for(const x of controls)x.value='';apply.disabled=!changed()};
+  const put=async(data:object,message='Opgeslagen.')=>{
+    const res=await adm('PUT','/api/admin/bands/'+id,{...data,rev:b.rev});
+    if (saved(res,message)) {
+      if (body.isConnected) await reload();
+      return true;
+    }
+    if (res.status===409) form.querySelector('[role=status]')!.textContent='De rechten veranderden intussen. Herlaad en controleer je keuze.';
+    return false;
+  };
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    if(apply.disabled)return;
+    const overrides=Object.fromEntries(controls.filter(x=>x.value).map(x=>[x.name,x.name==='parts'?x.value:x.value==='on']));
+    apply.disabled=true;
+    if(!await put({overrides}))apply.disabled=false;
+  };
+  const draft=()=>{
+    if(!changed())return false;
+    toast('Sla de uitzonderingen eerst op of herstel de oorspronkelijke keuzes.');
+    form.scrollIntoView({block:'center'});
+    return true;
+  };
+  const picker=box.querySelector<HTMLSelectElement>('[data-plan]')!;
+  picker.onchange=async()=>{if(draft()||!await put({plan:picker.value}))picker.value=b.plan};
+  const allow=box.querySelector<HTMLInputElement>('[data-allow]')!;
+  allow.onchange=async()=>{if(draft()||!await put({allowed:allow.checked}))allow.checked=b.allowed};
+  box.querySelector<HTMLButtonElement>('[data-statebtn]')!.onclick=()=>{if(!draft())stateDialog(b,x=>put({status:x},'Status opgeslagen.'))};
+  box.querySelector<HTMLButtonElement>('[data-badges]')!.onclick=()=>{if(!draft())badgeDialog(b,()=>{if(body.isConnected)void reload()})};
+  box.querySelector<HTMLButtonElement>('[data-unreview]')?.addEventListener('click',()=>{if(!draft())void put({invite_review:false},'Uitnodigingen weer vrij.')});
+  const log=$('admBandLog');
+  await Promise.all([drawStorage($('admStorage'),id,true),drawPartPolicy($('admPartPolicy'),adm,size,()=>{},id),
+    adm<Page<Entry>>('GET','/api/admin/log?page=1&band='+id).then(res=>{
+      log.innerHTML=res.ok?logRows(res.j.items.slice(0,5)):'Logboek laden lukte niet.';
+    })]);
 }
 
 const stateLabel = (s: BandState) => s.state === 'grace' ? 'Plan loopt af' : s.state === 'readonly' ? (s.reason === 'plan' ? 'Alleen-lezen: plan verlopen' : s.reason === 'rustend' ? 'Rustend (door de band)' : 'Alleen-lezen: gepauzeerd') : '';
@@ -552,24 +751,24 @@ function badgeDialog(b: ABand, done: () => void) {
 }
 
 // ---------- admins ----------
-async function drawAdmins(body: HTMLElement, q = '') {
-  const r = await adm<Acct[]>('GET', '/api/admin/accounts?q=' + encodeURIComponent(q));
+async function drawAdmins(body: HTMLElement) {
+  const ui=list({title:'Accounts',form:'admAcctQ',placeholder:'Naam, gebruikersnaam of band',band:true,
+    categories:{'':'Alle',admin:'Beheerders',probation:'Proeftijd',frozen:'Bevroren',member:'Leden'},sorts:{name:'Naam',newest:'Nieuwste eerst'}});
+  const r=await adm<Page<Acct>>('GET','/api/admin/accounts?'+ui.query);
   if (!body.isConnected) return;
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
-  const admins = r.j.filter(a => a.admin);
-  body.innerHTML = `<section><h3>${icon('key')} Beheerders en accounts</h3>
-    <p class="small">Elke beheerder kan beheerders toevoegen en intrekken; de laatste kan niet weg. Iedereen die het aangaat krijgt een melding. Zoek op naam, band of gebruikersnaam: dan zie je ook wie iemand uitnodigde, de proeftijd van nieuwe accounts (14 dagen) en een bevriezing. Alleen beheerders zien dit.</p>
-    <form id="admAcctQ" class="admsearch"><label class="field"><span>Zoek een account</span><input name="q" value="${esc(q)}" placeholder="Naam, gebruikersnaam of band" aria-label="Zoek een account"></label><button class="sm">Zoeken</button></form></section>
-    <div class="admgrid" id="admAccts">${(q ? r.j : admins).map(a => `<div class="admcard" data-acct="${a.id}"><h3>${esc(a.name)}${a.admin ? ' <span class="admpill warn">Beheerder</span>' : ''}${a.id === ov!.me ? ' <span class="admpill">jij</span>' : ''}</h3>
+  body.innerHTML = `${ui.controls(r.j)}<p class="small">Beheerders kunnen elkaar toevoegen en intrekken. De laatste beheerder blijft. Iedereen die dit aangaat krijgt een melding.</p>
+    <div class="admgrid" id="admAccts">${r.j.items.map(a => `<div class="admcard" data-acct="${a.id}"><h3>${esc(a.name)}${a.admin ? ' <span class="admpill warn">Beheerder</span>' : ''}${a.id === ov!.me ? ' <span class="admpill">jij</span>' : ''}</h3>
       <p class="small">${esc(a.bands.join(', ') || 'geen band')}${a.names.length > 1 ? ' · ook bekend als ' + esc(a.names.slice(1).join(', ')) : ''}${a.username ? ' · gebruikersnaam ' + esc(a.username) : ''} · account ${a.id}</p>
+      <p class="small">${a.passkeys||0} passkeys · ${a.has_password?'wachtwoord ingesteld':'geen wachtwoord'}${a.last_active?' · actief '+day(a.last_active):''} · ${link('Logboek','logboek',{account:a.id})}</p>
       ${trustLine(a)}
-      <div class="admrow">${a.admin ? `<button class="sm" data-revoke="${a.id}">Intrekken</button>` : `<button class="sm pri" data-grant="${a.id}">Beheerder maken</button>`}${a.trust?.probation_until ? `<button class="sm" data-lift="${a.id}">Proeftijd opheffen</button>` : ''}${a.trust?.frozen_until ? `<button class="sm" data-unfreeze="${a.id}">Bevriezing opheffen</button>` : ''}</div></div>`).join('') || '<p class="small">Niets gevonden.</p>'}</div>`;
-  $<HTMLFormElement>('admAcctQ').onsubmit = e => { e.preventDefault(); drawAdmins(body, ((e.target as HTMLFormElement).elements.namedItem('q') as HTMLInputElement).value) };
+      <div class="admrow">${a.admin ? `<button class="sm" data-revoke="${a.id}">Intrekken</button>` : `<button class="sm pri" data-grant="${a.id}">Beheerder maken</button>`}${a.trust?.probation_until ? `<button class="sm" data-lift="${a.id}">Proeftijd opheffen</button>` : ''}${a.trust?.frozen_until ? `<button class="sm" data-unfreeze="${a.id}">Bevriezing opheffen</button>` : ''}</div></div>`).join('')}</div>${ui.paging(r.j)}`;
+  ui.bind(body);
   body.onclick = async e => {
     const tr = (e.target as HTMLElement).closest<HTMLElement>('[data-lift],[data-unfreeze]');
     if (tr) {
       const id = +(tr.dataset.lift ?? tr.dataset.unfreeze!);
-      if (saved(await adm('PUT', `/api/admin/accounts/${id}/trust`, tr.dataset.lift ? { lift_probation: true } : { unfreeze: true }), tr.dataset.lift ? 'Proeftijd opgeheven.' : 'Bevriezing opgeheven.')) drawAdmins(body, q);
+      if (saved(await adm('PUT', `/api/admin/accounts/${id}/trust`, tr.dataset.lift ? { lift_probation: true } : { unfreeze: true }), tr.dataset.lift ? 'Proeftijd opgeheven.' : 'Bevriezing opgeheven.')) drawAdmins(body);
       return;
     }
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-grant],[data-revoke]');
@@ -578,7 +777,7 @@ async function drawAdmins(body: HTMLElement, q = '') {
     arm(t, on ? 'Echt beheerder maken?' : 'Echt intrekken?', async () => {
       if (saved(await adm('PUT', `/api/admin/accounts/${id}/admin`, { on }), on ? 'Beheerder gemaakt.' : 'Ingetrokken.')) {
         if (!on && id === ov!.me) { location.reload(); return }
-        drawAdmins(body, q);
+        drawAdmins(body);
       }
     });
   };
@@ -603,10 +802,11 @@ const MOD: Record<string, string> = { hide: 'verborgen', freeze: 'bevroren', rea
   invite_review: 'uitnodigingen ter controle', invite_review_off: 'uitnodigingen weer vrij', invite_approve: 'uitnodiging goedgekeurd', invite_reject: 'uitnodiging geweigerd' };
 
 async function drawReports(body: HTMLElement) {
-  const [r, h, l] = await Promise.all([adm<Report[]>('GET', '/api/admin/reports'), adm<Held[]>('GET', '/api/admin/invites'), adm<ModEntry[]>('GET', '/api/admin/modlog')]);
+  const r = await adm<Report[]>('GET','/api/admin/reports');
   if (!body.isConnected) return;
-  if (!r.ok || !h.ok || !l.ok) { body.textContent = 'Laden lukte niet.'; return }
-  const open = r.j.filter(x => x.state === 'open'), done = r.j.filter(x => x.state !== 'open');
+  if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
+  const ui=list({title:'Meldingen',placeholder:'Naam, band of categorie',category:'open',categories:{open:'Open',actioned:'Maatregel',dismissed:'Afgewezen',all:'Alle'}});
+  const rows=ui.local(r.j,x=>({at:x.at,category:x.state,terms:[x.id,x.target_label,x.target_band,x.reporter,x.category,CAT[x.category],x.note]}));
   const card = (x: Report) => `<div class="admcard${x.state === 'open' ? ' on' : ''}" data-report-card="${x.id}"><h3>${esc(x.target_label || x.kind)} <span class="admpill">${esc(CAT[x.category] ?? x.category)}</span>
       ${x.minor ? '<span class="admpill warn">minderjarig</span>' : ''}${x.probation ? '<span class="admpill">nieuw account</span>' : ''}${x.hidden ? '<span class="admpill">verborgen</span>' : ''}${x.frozen_until ? '<span class="admpill">bevroren</span>' : ''}${x.state !== 'open' ? ` <span class="admpill">${x.state === 'dismissed' ? 'afgewezen' : 'afgehandeld'}</span>` : ''}</h3>
     <p class="small">Gemeld door ${esc(x.reporter)} · ${day(x.at)} · ${esc(({ message: 'bericht', member: 'persoon', band: 'band' } as Record<string, string>)[x.kind] ?? x.kind)}${x.target_band ? ' · band ' + esc(x.target_band) : ''}</p>
@@ -619,23 +819,11 @@ async function drawReports(body: HTMLElement) {
       ${x.kind !== 'band' && !x.frozen_until ? `<button class="sm" data-act="freeze">Bevriezen…</button>` : ''}
       ${x.target_band && x.band_state !== 'readonly' ? `<button class="sm" data-act="readonly">Band alleen-lezen</button>` : ''}
       ${x.state === 'open' ? `<button class="sm" data-act="dismiss">Afwijzen</button>` : ''}</div></div>`;
-  body.innerHTML = `<section><h3>${icon('flag')} Meldingen (${open.length})</h3>
-    <p class="small">Je ziet alleen wat de melder meestuurde: nooit het gesprek, de ruimte of de band zelf. Elke maatregel (verbergen, bevriezen, alleen-lezen) gaat met uitleg naar de persoon: wat, welke regel, en hoe bezwaar maken. Wie meldde blijft geheim. Alles komt in het moderatielogboek.</p></section>
-    <div class="admgrid" id="admReports">${open.map(card).join('') || '<p class="small">Geen open meldingen.</p>'}</div>
-    ${done.length ? `<details><summary>Afgehandeld (${done.length})</summary><div class="admgrid">${done.map(card).join('')}</div></details>` : ''}
-    <section id="admHeld"><h3>${icon('users')} Uitnodigingen ter controle (${h.j.length})</h3>
-      <p class="small">Van bands waarvan twee mensen die één lid uitnodigde een maatregel kregen. De link werkt pas na goedkeuring.</p>
-      ${h.j.map(x => `<div class="admrow" data-held="${esc(x.ref)}"><span class="grow"><b>${esc(x.band)}</b> · ${esc(x.by || '?')} · ${esc(x.tier)} · ${day(x.created)}</span><button class="sm pri" data-held-ok="${esc(x.ref)}">Goedkeuren</button><button class="sm" data-held-no="${esc(x.ref)}">Weigeren</button></div>`).join('') || '<p class="small">Geen.</p>'}</section>
-    <section><h3>${icon('list')} Moderatielogboek</h3>
-      <ul class="admlog" id="admModLog">${l.j.map(e => `<li><span class="small">${day(e.at)}</span><b>${esc(e.actor)}</b><span>${esc(MOD[e.action] ?? e.action)}${e.target ? ': ' + esc(e.target) : ''}${e.report ? ` <span class="small">(melding ${e.report})</span>` : ''}${e.reason ? ` <span class="small">“${esc(e.reason)}”</span>` : ''}</span></li>`).join('') || '<li>Nog niets.</li>'}</ul></section>`;
-  body.onclick = async e => {
-    const t = e.target as HTMLElement;
-    const hb = t.closest<HTMLElement>('[data-held-ok],[data-held-no]');
-    if (hb) {
-      const ok = !!hb.dataset.heldOk;
-      if (saved(await adm('POST', `/api/admin/invites/${encodeURIComponent(hb.dataset.heldOk ?? hb.dataset.heldNo!)}`, { approve: ok }), ok ? 'Uitnodiging werkt nu.' : 'Uitnodiging verwijderd.')) reload();
-      return;
-    }
+  body.innerHTML=`${ui.controls(rows)}<p class="small">Je ziet alleen het meegestuurde fragment. Een maatregel gaat met uitleg en een bezwaarroute naar de betrokkene. De melder blijft voor die persoon geheim.</p>
+    <div class="admgrid" id="admReports">${rows.items.map(card).join('')}</div>${ui.paging(rows)}`;
+  ui.bind(body);
+  body.onclick=async e=>{
+    const t=e.target as HTMLElement;
     const b = t.closest<HTMLElement>('[data-act]'), c = t.closest<HTMLElement>('[data-report-card]');
     if (!b || !c) return;
     const action = b.dataset.act!, reason = c.querySelector<HTMLInputElement>('[data-why]')!.value;
@@ -650,6 +838,29 @@ async function drawReports(body: HTMLElement) {
   };
 }
 
+async function drawHeld(body:HTMLElement) {
+  const h=await adm<Held[]>('GET','/api/admin/invites');
+  if(!body.isConnected)return;
+  if(!h.ok){body.textContent='Uitnodigingen laden lukte niet.';return}
+  const ui=list({title:'Uitnodigingen ter controle',placeholder:'Band of maker',categories:{'':'Alle',lid:'Leden',invaller:'Invallers',aanhang:'Aanhang'}});
+  const rows=ui.local(h.j,x=>({at:x.created,category:x.tier,terms:[x.band,x.by,x.tier]}));
+  body.innerHTML=`${ui.controls(rows)}
+    <section id="admHeld">
+      <p class="small">Van bands waarvan twee mensen die één lid uitnodigde een maatregel kregen. De link werkt pas na goedkeuring.</p>
+      ${rows.items.map(x => `<div class="admrow" data-held="${esc(x.ref)}"><span class="grow"><b>${link(x.band,'bands',{band:x.band_id})}</b> · ${esc(x.by || '?')} · ${esc(x.tier)} · ${day(x.created)}</span><button class="sm pri" data-held-ok="${esc(x.ref)}">Goedkeuren</button><button class="sm" data-held-no="${esc(x.ref)}">Weigeren</button></div>`).join('')}</section>
+    ${ui.paging(rows)}`;
+  ui.bind(body);
+  body.onclick = async e => {
+    const t = e.target as HTMLElement;
+    const hb = t.closest<HTMLElement>('[data-held-ok],[data-held-no]');
+    if (hb) {
+      const ok = !!hb.dataset.heldOk;
+      if (saved(await adm('POST', `/api/admin/invites/${encodeURIComponent(hb.dataset.heldOk ?? hb.dataset.heldNo!)}`, { approve: ok }), ok ? 'Uitnodiging werkt nu.' : 'Uitnodiging verwijderd.')) reload();
+      return;
+    }
+  };
+}
+
 // ---------- Probleem melden ----------
 function issueText(p: Problem) {
   return `### Wat ging er mis\n\n${p.note}\n\n### Omgeving\n\n- Versie: ${p.version}\n- Browser: ${p.browser}${p.screen ? `\n- Scherm: ${p.screen}` : ''}\n- Pagina: \`${p.route}\`\n${p.errors ? `\n### Foutmeldingen\n\n\`\`\`\n${p.errors}\n\`\`\`\n` : ''}\n_Gemeld via Probleem melden; geen namen of songteksten._\n`;
@@ -657,8 +868,10 @@ function issueText(p: Problem) {
 
 async function drawProblems(body: HTMLElement) {
   const r = await adm<Problem[]>('GET', '/api/admin/problems');
+  if (!body.isConnected) return;
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
-  const open = r.j.filter(p => !p.done), done = r.j.filter(p => p.done);
+  const ui=list({title:'Problemen',placeholder:'Naam, pagina of versie',category:'open',categories:{open:'Open',done:'Afgehandeld',all:'Alle'}});
+  const rows=ui.local(r.j,p=>({at:p.created,category:p.done?'done':'open',terms:[p.name,p.route,p.version,p.note,p.browser]}));
   const card = (p: Problem) => `<div class="admcard${p.done ? '' : ' on'}" data-prob="${p.id}"><h3>${esc(p.name || 'Iemand')} <span class="small">${day(p.created)}</span>${p.done ? ` <span class="admpill">afgehandeld</span>` : ''}</h3>
     <p>${esc(p.note)}</p>
     <p class="small">Pagina <code>${esc(p.route || '–')}</code> · versie ${esc(p.version)} · ${esc(p.browser)}${p.screen ? ' · ' + esc(p.screen) : ''}</p>
@@ -666,10 +879,9 @@ async function drawProblems(body: HTMLElement) {
     ${p.done ? `<p class="small">Afgehandeld door ${esc(p.done_by ?? '')}, ${day(p.done)}</p>` : ''}
     <div class="admrow">${p.done ? `<button class="sm" data-reopen="${p.id}">Weer open</button>` : `<button class="sm pri" data-done="${p.id}">${icon('check')} Afgehandeld</button>`}
       <button class="sm" data-issue="${p.id}">${icon('copy')} Kopiëren als GitHub-issue</button></div></div>`;
-  body.innerHTML = `<section><h3>${icon('flag')} Probleem melden (${open.length} open)</h3>
-    <p class="small">Wat leden melden met <i>Probleem melden</i>. De pagina staat er zonder band of nummers in, foutmeldingen zonder tekst tussen aanhalingstekens. Ziet het eruit als een fout in Akkoord zelf? Kopieer het als GitHub-issue en plak het in je eigen browser op github.com/stronk-dev/Akkoord/issues. Er gaat niets vanzelf naar buiten.</p></section>
-    <div class="admgrid" id="admProbs">${open.map(card).join('') || '<p class="small">Geen open meldingen.</p>'}</div>
-    ${done.length ? `<details><summary>Afgehandeld (${done.length})</summary><div class="admgrid">${done.map(card).join('')}</div></details>` : ''}`;
+  body.innerHTML=`${ui.controls(rows)}<p class="small">Technische problemen van leden. Controleer de inhoud op persoonlijke gegevens voordat je een gekopieerde melding buiten Akkoord deelt.</p>
+    <div class="admgrid" id="admProbs">${rows.items.map(card).join('')}</div>${ui.paging(rows)}`;
+  ui.bind(body);
   body.onclick = async e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-done],[data-reopen],[data-issue]');
     if (!t) return;
@@ -737,11 +949,15 @@ interface PlacementReport {
   space: { known:boolean; free:number; reserve:number; pending:number; paused:boolean };
   transfers: { queued:number; waiting:number; running:number; access:number; checksum:number; target:number; generation:number; other:number };
   default:string; s3:boolean; foreign:number; pending_delete:number; bands:PlacementBand[] }
-async function drawStorage(box:HTMLElement, band=0) {
+async function drawStorage(box:HTMLElement, band=0, fixed=false) {
   const r=await adm<PlacementReport>('GET','/api/admin/storage');
   if(!r.ok){box.textContent='Opnameopslag laden lukte niet.';return}
   const data=r.j;
   const {space, transfers:t,worker}=data;
+  if(fixed) {
+    data.bands=data.bands.filter(b=>b.id===band);
+    if(!data.bands.length){box.textContent='Opslag van deze band is niet beschikbaar.';return}
+  }
   const problems=[t.access && `${t.access} geen toegang`, t.checksum && `${t.checksum} afwijkende inhoud`,
     t.target && `${t.target} andere bestemming`, t.generation && `${t.generation} verouderde versie`, t.other && `${t.other} overige fouten`].filter(Boolean);
   const labels:Record<string,string>=worker?
@@ -764,8 +980,12 @@ async function drawStorage(box:HTMLElement, band=0) {
     ${data.bands.length?`<form class="admpl"><label class="small"><span>Band</span><select name="band">${data.bands.map(b=>`<option value="${b.id}" ${b.id===band?'selected':''}>${esc(b.band)}</option>`).join('')}</select></label>
     <div></div>${save}</form><p class="small" role="status"></p>`:''}`;
   const [global,one]=box.querySelectorAll<HTMLFormElement>('form');
+  if(fixed) {
+    for(const node of [...box.children]) if (!node.querySelector('h3') && node!==one && node.getAttribute('role')!=='status')node.remove();
+    one.querySelector<HTMLSelectElement>('[name=band]')!.disabled=true;
+  }
   const current=()=>Number(one?.querySelector<HTMLSelectElement>('[name=band]')?.value)||0;
-  box.querySelector<HTMLButtonElement>('[data-refresh]')!.onclick=()=>void drawStorage(box,current());
+  box.querySelector<HTMLButtonElement>('[data-refresh]')!.onclick=()=>void drawStorage(box,current(),fixed);
   const revoke=box.querySelector<HTMLButtonElement>('[data-revoke]');
   if(revoke&&worker) revoke.onclick=async()=>{
     if(!await modal({title:'Toegang intrekken?',note:'De opslagwerker wordt direct losgekoppeld. Bestanden blijven bewaard. Alleen de beheerder van de machines kan de verbinding herstellen.',ok:'Toegang intrekken'})) return;
@@ -774,7 +994,7 @@ async function drawStorage(box:HTMLElement, band=0) {
     const r=await adm('POST','/api/admin/storage/revoke',{session:worker.session});
     if(!r.ok) toast('Controleer de koppeling op de server. Intrekken kon niet worden bevestigd.',7000,'shake');
     else toast('Toegang ingetrokken.');
-    await drawStorage(box,current());
+    await drawStorage(box,current(),fixed);
   };
   const bind=(form:HTMLFormElement,id:number,initial:string)=>{
     const choice=form.querySelector<HTMLSelectElement>('[name=policy]')!, button=form.querySelector('button')!;
@@ -793,11 +1013,11 @@ async function drawStorage(box:HTMLElement, band=0) {
         if(!await modal({title:'Opnames kopiëren?',note,ok:'Opslaan'})||!form.isConnected||policy!==choice.value){button.disabled=choice.value===initial;return}
       }
       const res=await adm('PUT','/api/admin/storage',{band:id,policy,session:worker?.session});
-      if(saved(res,'Opslagkeuze bewaard.'))await drawStorage(box,current());
+      if(saved(res,'Opslagkeuze bewaard.'))await drawStorage(box,current(),fixed);
       else button.disabled=false;
     };
   };
-  bind(global,0,data.default);
+  if (!fixed) bind(global,0,data.default);
   if(!one)return;
   const show=()=>{
     const b=data.bands.find(b=>b.id===current())!;
@@ -843,8 +1063,8 @@ async function drawHealth(body: HTMLElement) {
   const r = await adm<Health>('GET', '/api/admin/health');
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
   const h = r.j, b = h.backup;
-  const disk = (label: string, d: Disk, hint: string) => `<div class="admcard"><h3>${esc(label)}</h3><p><b>${size(d.bytes)}</b>${d.path ? ` <span class="small">(${esc(d.path)})</span>` : ''}</p>
-    <p class="small">${d.free ? `${size(d.free)} vrij op die schijf. ` : ''}${hint}</p></div>`;
+  const disk = (label: string, d: Disk, hint: string) => `<div class="admcard" id="admDisk-${d===h.db?'db':d===h.media?'media':'recordings'}"><h3>${esc(label)}</h3><p><b>${size(d.bytes)}</b>${d.path ? ` <span class="small">(${esc(d.path)})</span>` : ''}</p>
+    <p class="small">${d.free!=null ? `${size(d.free)} vrij op die schijf. ${d.total?Math.round((1-d.free/d.total)*100)+'% bezet. ':''}` : ''}${hint}</p></div>`;
   const backup = !b.configured ? `<p>Niet ingesteld.</p><p class="small">Start de server met <code>-backup-stamp /pad/naar/laatste-backup</code> en laat je back-up (Litestream, rsync van opnames en media) dat bestand aanraken na elke geslaagde run (<code>touch</code>). Dan zie je hier hoe oud de laatste is.</p>`
     : b.missing ? `<p><b>${icon('warn')} Nog nooit</b></p><p class="small">Het stempelbestand bestaat (nog) niet. Draait de back-up wel?</p>`
     : `<p><b>${b.stale ? icon('warn') + ' ' : ''}${ago(b.age ?? 0)} geleden</b> <span class="small">(${day(b.at)})</span></p>${b.stale ? `<p class="small">Ouder dan ${Math.round(b.stale_after / 3600)} uur: kijk of de back-up nog draait.</p>` : '<p class="small">In orde.</p>'}`;
@@ -856,7 +1076,7 @@ async function drawHealth(body: HTMLElement) {
       ${disk('Opnames', h.recordings, 'Originelen, afgeleide bestanden en takes.')}
       ${disk("Foto's en video's", h.media, 'Originelen en afgeleide bestanden.')}
     </div>
-    <section><h3>Per band</h3><div class="admtable" id="admUsage">${h.bands.map(x => `<div class="admrow"><b class="grow">${esc(x.name)}</b><span class="small">opnames ${size(x.recordings)} · foto's en video's ${size(x.media)}</span></div>`).join('') || '<p class="small">Nog geen bands.</p>'}</div></section>`;
+    <div id="admUsage" class="admrow"><span class="small grow">Verbruik van opnames en media per band, met de limieten van het plan.</span>${link('Bekijk per band','bands',{sort:'size'},'admjump')}</div>`;
   if (h.stems || h.stems_queue) drawStemLoad(body.querySelector<HTMLElement>('#admStems')!, h, async () => {
     const status = await adm<Health>('GET', '/api/admin/health');
     return status.ok ? status.j : null;
@@ -896,12 +1116,31 @@ function drawPublicAgenda(box: HTMLElement) {
 }
 
 // ---------- the audit log ----------
-async function drawLog(body: HTMLElement) {
-  const r = await adm<Entry[]>('GET', '/api/admin/log');
-  if (!body.isConnected) return;
-  if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
-  body.innerHTML = `<section><h3>${icon('list')} Logboek</h3><p class="small">Elke beheeractie, ook die op de server zelf (CLI).</p></section>
-    <ul class="admlog" id="admLog">${r.j.map(e => `<li><span class="small">${day(e.at)}</span><b>${esc(e.actor)}</b><span>${esc(ACTION[e.action] ?? e.action)}${e.target ? ': ' + esc(e.target) : ''}${e.detail ? ` <span class="small">(${esc(e.detail)})</span>` : ''}</span></li>`).join('') || '<li>Nog niets.</li>'}</ul>`;
+const auditKinds:Record<string,string>={'':'Alle',access:'Toegang',bands:'Bands',plans:'Plannen',moderation:'Moderatie',server:'Server',cli:'CLI'};
+function logRows(items:Entry[]) {
+  return `<ul class="admlog" id="admLog">${items.map(e=>`<li><span class="small">${day(e.at)}</span><b>${esc(e.actor)}</b>
+    <span><span class="admpill">${esc(auditKinds[e.category]||e.category)}</span> ${esc(ACTION[e.action] || e.action)}${e.target?' · '+esc(e.target):''}${e.detail?` <span class="small">(${esc(e.detail)})</span>`:''}</span></li>`).join('') || '<li>Nog niets.</li>'}</ul>`;
+}
+async function drawLog(body:HTMLElement) {
+  const ui=list({title:'Logboek',placeholder:'Wie of wat',band:true,account:true,categories:auditKinds});
+  const r=await adm<Page<Entry>>('GET','/api/admin/log?'+ui.query);
+  if(!body.isConnected)return;
+  if(!r.ok){body.textContent='Logboek laden lukte niet.';return}
+  body.innerHTML=`${ui.controls(r.j)}${r.j.items.length?logRows(r.j.items):''}${ui.paging(r.j)}`;
+  ui.bind(body);
+}
+async function drawHistory(body:HTMLElement) {
+  const categories:Record<string,string>={'':'Alle',reports:'Meldingen',pleinen:'Pleinen',problems:'Problemen'};
+  const ui=list({title:'Moderatiegeschiedenis',placeholder:'Naam, actie of reden',categories});
+  const r=await adm<Page<History>>('GET','/api/admin/moderation?'+ui.query);
+  if(!body.isConnected)return;
+  if(!r.ok){body.textContent='Geschiedenis laden lukte niet.';return}
+  body.innerHTML=`${ui.controls(r.j)}<ul class="admlog" id="admModLog">${r.j.items.map(e=>`<li>
+    <span class="small">${day(e.at)}</span><b>${esc(e.actor||'Beheer')}</b>
+    <span><span class="admpill">${esc(categories[e.category]||e.category)}</span> ${esc(MOD[e.action] || ACTION[e.action] || e.action)}
+    ${e.target?' · '+esc(e.target):''}${e.report?' · melding '+e.report:''}
+    ${e.reason?' · '+esc(e.reason):''}${e.snapshot?`<details><summary>Fragment</summary>${esc(e.snapshot)}</details>`:''}</span></li>`).join('')}</ul>${ui.paging(r.j)}`;
+  ui.bind(body);
 }
 
 // ---------- pleinen ----------
@@ -910,13 +1149,18 @@ async function drawLog(body: HTMLElement) {
 // who a plein is for or close it, and read every plein's
 // moderation log. Moderators come from the owner band (pleinen.ts).
 async function drawPleinen(body: HTMLElement) {
-  const [r, bands, log] = await Promise.all([adm<{ pleinen: Plein[]; regions: { id: string; name: string }[] }>('GET', '/api/admin/pleinen'), adm<ABand[]>('GET', '/api/admin/bands'), adm<PleinLog[]>('GET', '/api/admin/pleinen/log')]);
+  const [r, bands] = await Promise.all([adm<{ pleinen: Plein[]; regions: { id: string; name: string }[] }>('GET', '/api/admin/pleinen'), adm<ABand[]>('GET', '/api/admin/bands')]);
   if (!body.isConnected) return;
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
-  const ps = r.j.pleinen, prop = ps.filter(p => p.state === 'voorgesteld'), live = ps.filter(p => p.state === 'open' || p.state === 'gesloten');
+  const ui=list({title:'Pleinen',placeholder:'Naam, soort of eigenaar',
+    categories:{'':'Alle',voorgesteld:'Voorstellen',open:'Open',gesloten:'Gesloten'},
+    sorts:{newest:'Nieuwste eerst',oldest:'Oudste eerst',name:'Naam'}});
+  const rows=ui.local(r.j.pleinen.filter(p=>['voorgesteld','open','gesloten'].includes(p.state)),p=>({
+    at:p.id,category:p.state,name:p.title,terms:[p.title,p.kind,p.about,p.owner]}));
+  const prop=rows.items.filter(p=>p.state==='voorgesteld'),live=rows.items.filter(p=>p.state!=='voorgesteld');
   const mine = app.me?.workspace.id;
   const mods = (p: Plein) => p.moderators.map(m => `${m.name} · ${m.band}`).join(', ') || 'nog niemand';
-  body.innerHTML = `<section><h3>${icon('globe')} Een plein klaarzetten</h3>
+  body.innerHTML = `${ui.controls(rows)}<details class="admcard" id="admCreatePlein"><summary>Een plein klaarzetten</summary>
     <p class="small">Pleinen zijn de kanalen van de scene, alleen voor wie is ingelogd. Een band beheert elk plein; de eerste moderator is jij (als het jouw band is) of het eerste lid van die band.</p>
     <form class="form" id="admPlein">
       <div class="field-pair"><label class="field"><span>Naam</span><input name="title" maxlength="60" placeholder="Bij een regio mag dit leeg"></label>
@@ -928,11 +1172,11 @@ async function drawPleinen(body: HTMLElement) {
         <label class="check"><input type="radio" name="aud" value="iedereen"><span>Iedereen, ook aanhang</span></label>
       </div></fieldset>
       <label class="field"><span>Band die het beheert</span><select name="owner">${(bands.ok ? bands.j : []).map(b => `<option value="${b.id}"${b.id === mine ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
-      <div class="admrow"><button class="pri">Klaarzetten</button></div></form></section>
-    <section><h3>Voorstellen van bands (${prop.length})</h3><div class="admgrid" id="admPProps">${prop.map(p => `<div class="admcard" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span></h3>
+      <div class="admrow"><button class="pri">Klaarzetten</button></div></form></details>
+    <section${prop.length?'':' hidden'}><h3>Voorstellen van bands (${prop.length})</h3><div class="admgrid" id="admPProps">${prop.map(p => `<div class="admcard" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span></h3>
       ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Van ${esc(p.owner)} · ${p.audience === 'iedereen' ? 'iedereen, ook aanhang' : 'muzikanten'} · moderatie: ${esc(mods(p))}</p>
       <div class="admrow"><button class="pri sm" data-papprove="${p.id}">${icon('check')} Goedkeuren</button><button class="sm" data-preject="${p.id}">Afwijzen…</button></div></div>`).join('') || '<p class="small">Geen open voorstellen.</p>'}</div></section>
-    <section><h3>Pleinen (${live.length})</h3><div class="admgrid" id="admPList">${live.map(p => `<div class="admcard${p.state === 'gesloten' ? '' : ' on'}" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span>${p.state === 'gesloten' ? ' <span class="admpill warn">gesloten</span>' : ''}</h3>
+    <section${live.length?'':' hidden'}><h3>Pleinen (${live.length})</h3><div class="admgrid" id="admPList">${live.map(p => `<div class="admcard${p.state === 'gesloten' ? '' : ' on'}" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span>${p.state === 'gesloten' ? ' <span class="admpill warn">gesloten</span>' : ''}</h3>
       ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Van ${esc(p.owner)} · moderatie: ${esc(mods(p))}${p.slow ? ` · langzaam (${p.slow} s)` : ''}</p>
       <form class="admpedit" data-pedit hidden><label>Naam <input name="title" maxlength="60" required value="${esc(p.title)}"></label>
         <label>Waarover <textarea name="about" maxlength="280" rows="2">${esc(p.about ?? '')}</textarea></label>
@@ -940,8 +1184,10 @@ async function drawPleinen(body: HTMLElement) {
       <label class="field"><span>Voor wie</span><select data-paud><option value="muzikanten"${p.audience === 'muzikanten' ? ' selected' : ''}>muzikanten</option><option value="iedereen"${p.audience === 'iedereen' ? ' selected' : ''}>iedereen, ook aanhang</option></select></label>
         <div class="admrow"><button class="sm" data-pedit-open>${icon('pencil')} Bewerken</button>
         <button class="sm" data-pstate="${p.state === 'gesloten' ? 'open' : 'gesloten'}">${p.state === 'gesloten' ? 'Weer openen' : 'Sluiten (alleen-lezen)'}</button></div></div>`).join('') || '<p class="small">Nog geen pleinen.</p>'}</div></section>
-    <section><h3>${icon('list')} Moderatie in de pleinen</h3><ul class="admlog" id="admPLog">${(log.ok ? log.j : []).map(e => `<li><span class="small">${day(Math.round(e.at / 1000))}</span><b>${esc(e.actor || 'Beheer')}</b><span>${esc(ps.find(p => p.id === e.plein)?.title ?? '')}: ${esc(e.action)}${e.reason ? ` (${esc(e.reason)})` : ''}${e.snapshot ? ` <span class="small">“${esc(e.snapshot.slice(0, 140))}”</span>` : ''}</span></li>`).join('') || '<li>Nog niets.</li>'}</ul></section>`;
+    ${ui.paging(rows)}`;
+  ui.bind(body);
   const f = $<HTMLFormElement>('admPlein');
+  if (!r.j.pleinen.length) (f.parentElement as HTMLDetailsElement).open=true;
   f.onchange = () => { $('admPRegion').hidden = (f.elements.namedItem('kind') as HTMLSelectElement).value !== 'regio' };
   f.onsubmit = async e => {
     e.preventDefault();
@@ -1069,18 +1315,15 @@ async function drawAdmBtn(refresh = false) {
   const on_ = !!app.me?.admin;
   b.hidden = !on_;
   b.setAttribute('aria-current', location.pathname.replace(/^\/b\/[^/]+/, '').startsWith('/beheer') ? 'page' : 'false');
-  if (!on_) return;
+  if (!on_) { sequence++; ov=null; document.getElementById('admWrap')?.replaceChildren(); return }
   const panel = refresh && $('vAdmin')?.classList.contains('active') ? document.getElementById('admBody') : null;
   const r = await api<Overview>('GET', '/api/admin', undefined, true);
-  if (r.ok && panel?.isConnected && $('vAdmin').classList.contains('active')) {
+  if (r.ok && panel?.isConnected && ov && $('vAdmin').classList.contains('active')) {
     ov = r.j;
-    for (const [name, id, count] of [['aanvragen', 'admOpen', ov.open_requests], ['meldingen', 'admReportsN', ov.open_reports + ov.held_invites + (ov.open_problems ?? 0)]] as const) {
-      document.getElementById(id)?.remove();
-      if (count) document.getElementById('admTab-' + name)?.insertAdjacentHTML('beforeend', ` <span class="admpill warn" id="${id}">${count}</span>`);
-    }
+    updateNavigation();
     if (!editingPanel(panel)) drawTab();
   }
-  const n = r.ok ? (r.j.open_requests ?? 0) + (r.j.open_reports ?? 0) + (r.j.held_invites ?? 0) : 0;
+  const n = r.ok ? attentionCount(r.j) : 0;
   b.querySelector('.nb')?.remove();
   if (n) b.insertAdjacentHTML('beforeend', `<span class="nb" aria-hidden="true">${n > 99 ? '99+' : n}</span>`);
   b.setAttribute('aria-label', n ? `Beheer: ${n} ${n === 1 ? 'ding wacht' : 'dingen wachten'}` : 'Beheer');

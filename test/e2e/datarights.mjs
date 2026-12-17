@@ -96,8 +96,9 @@ try {
 
   // ---- the admin edits the privacy statement; /privacy shows it signed out ----
   await B.go('/beheer');
-  check(await B.until(`return !!document.querySelector('#admWrap [data-tab=beleid]')`, 15000), 'admin: /beheer opens with Meldingen, Beleid and Server', await B.ev(`return document.getElementById('admWrap')?.textContent.slice(0,300)`));
-  await tab(B, 'beleid');
+  check(await B.until(`return !!document.querySelector('#admWrap [data-tab=publiek]')`, 15000), 'admin: /beheer opens with Meldingen, Beleid and Server', await B.ev(`return document.getElementById('admWrap')?.textContent.slice(0,300)`));
+  await tab(B,'publiek');
+  await B.click('[data-view=beleid]');
   check(await B.until(`return document.querySelector('[data-policy=privacy] textarea')?.value.includes('Wat we niet verzamelen')`), 'Beleid: the privacy template is pre-filled (with the "niet verzameld" list)');
   await B.ev(`const t=document.querySelector('[data-policy=privacy] textarea');t.value='## Wie zijn wij\\nDeze server is van **De Testbeheerder** in Utrecht.\\n- geen e-mail';t.dispatchEvent(new Event('input',{bubbles:true}))`);
   await B.ev(`document.querySelector('[data-policy=privacy] .pri').click()`);
@@ -131,7 +132,8 @@ try {
   await B.ev(`document.getElementById('probSend').click()`);
   check(await B.until(`return document.getElementById('toast')?.textContent.includes('Verstuurd')`), 'Probleem melden: sent');
   await B.go('/beheer');
-  await tab(B, 'meldingen');
+  await tab(B,'moderatie');
+  await B.click('[data-view=problemen]');
   const prob = await B.until(`const c=document.querySelector('#admProbs [data-prob]');return c&&c.textContent`);
   check(prob?.includes('De speler hapert') && prob.includes('/b/…/liedjes') && prob.includes('Kapot') && !prob.includes('geheime') && !prob.includes('wolven'), 'Meldingen: the report is there, redacted', prob);
   await B.ev(`document.querySelector('#admProbs [data-done]').click()`);

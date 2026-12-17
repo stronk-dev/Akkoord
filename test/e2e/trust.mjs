@@ -51,12 +51,12 @@ try {
   check(await toast(K, /proeftijd/), 'probation: a new account cannot send a contact request (it says why)', await K.ev(`return document.getElementById('toast')?.textContent`));
   check((await privacy(J)).incoming.length === 0, 'probation: nothing reached Joris');
   await A.go('/beheer');
-  await A.until(`return !!document.querySelector('#admWrap [data-tab=beheerders]')`);
-  await A.ev(`document.querySelector('#admWrap [data-tab=beheerders]').click()`);
+  await A.until(`return !!document.querySelector('#admWrap [data-tab=mensen]')`);
+  await A.ev(`document.querySelector('#admWrap [data-tab=mensen]').click()`);
   await A.until(`return !!document.getElementById('admAcctQ')`);
   await A.type('#admAcctQ [name=q]', 'Kees');
   await A.ev(`document.getElementById('admAcctQ').requestSubmit()`);
-  check(await A.until(`return !!document.querySelector('#admAccts [data-lift]')&&document.querySelector('#admAccts [data-trust]')?.textContent.includes('proeftijd')`), 'beheer: the account shows its probation', await A.ev(`return document.getElementById('admAccts')?.textContent`));
+  check(await A.until(`return document.querySelectorAll('#admAccts [data-acct]').length===1&&!!document.querySelector('#admAccts [data-lift]')&&document.querySelector('#admAccts [data-trust]')?.textContent.includes('proeftijd')`), 'beheer: the account shows its probation', await A.ev(`return document.getElementById('admAccts')?.textContent`));
   await A.ev(`document.querySelector('#admAccts [data-lift]').click()`);
   check(await A.until(`return !document.querySelector('#admAccts [data-lift]')`), 'beheer: Proeftijd opheffen');
 
@@ -127,16 +127,17 @@ try {
   // ---- /beheer → Meldingen: only the snapshot; Verbergen; Kees gets the explanation ----
   check((await call(J, 'GET', '/api/admin/reports')).status === 404, 'admin routes: 404 for a non-admin');
   await A.go('/beheer');
-  await A.until(`return !!document.querySelector('#admWrap [data-tab=meldingen]')`);
-  check(await A.ev(`return document.querySelector('#admWrap [data-tab=meldingen]').textContent.includes('1')`), 'beheer: Meldingen shows a count');
-  await A.ev(`document.querySelector('#admWrap [data-tab=meldingen]').click()`);
+  await A.until(`return !!document.querySelector('#admWrap [data-tab=moderatie]')`);
+  check(await A.ev(`return document.querySelector('#admWrap [data-tab=moderatie]').textContent.includes('1')`), 'beheer: Meldingen shows a count');
+  await A.ev(`document.querySelector('#admWrap [data-tab=moderatie]').click()`);
   const card = await A.until(`return document.querySelector('#admReports [data-report-card]')?.textContent`);
   check(/volgers/.test(card) && /Hoi allemaal/.test(card) && !/bassist/.test(card), 'beheer: the report shows the reported message and the picked one, nothing else', card);
   check(/Spam/.test(card) && /Joris/.test(card), 'beheer: category and reporter', card);
   await A.type('#admReports [data-why]', 'Reclame voor volgers');
   await A.ev(`document.querySelector('#admReports [data-act=hide]').click()`);
-  check(await A.until(`return document.getElementById('admModLog')?.textContent.includes('verborgen')`), 'beheer: the hide is in the moderation log');
-  check(await A.until(`return !document.querySelector('#admReports [data-report-card]')`), 'beheer: the report is handled');
+  check(await A.until(`return !!document.getElementById('admReports')&&!document.querySelector('#admReports [data-report-card]')`),'beheer: the report is handled');
+  await A.click('[data-view=geschiedenis]');
+  check(await A.until(`return document.getElementById('admModLog')?.textContent.includes('verborgen')`),'beheer: the hide is in the combined moderation history');
   await K.go('/');
   const note = await K.until(`return document.querySelector('#secAlerts [data-kind=mod_action]')?.textContent`);
   check(/Beheer heeft/.test(note || '') && /Spam/i.test(note) && /Reclame voor volgers/.test(note) && /bezwaar|niet mee eens/i.test(note) && !/Joris/.test(note), 'explanation: Kees gets what, why, the rule and how to object (not who reported)', note);

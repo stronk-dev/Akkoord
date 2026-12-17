@@ -72,9 +72,9 @@ try {
 
   // ---- /beheer: operator and Steun hidden ----
   await A.go('/beheer');
-  await A.until(`return !!document.querySelector('#admWrap [data-tab=server]')`);
-  await A.ev(`document.querySelector('#admWrap [data-tab=server]').click()`);
-  check(await A.until(`return !!document.getElementById('admAbout')`), '/beheer: the Mededeling en server tab opens');
+  await A.until(`return !!document.querySelector('#admWrap [data-tab=publiek]')`);
+  await A.ev(`document.querySelector('#admWrap [data-tab=publiek]').click()`);
+  check(await A.until(`return !!document.getElementById('admAbout')`), '/beheer: the Publiek tab opens');
   await A.type('#admNoticeMsg','Concept');
   await A.click('#admAbout [name=support_mode][value=custom]');
   check(await A.ev(`const r=[...document.querySelectorAll('#admLinks input')].map(x=>x.getBoundingClientRect());
@@ -130,8 +130,8 @@ try {
   // ---- the broadcast bar: from /beheer (live and signed out) and from the CLI ----
   await B.go('/liedjes');
   await A.go('/beheer');
-  await A.until(`return !!document.querySelector('#admWrap [data-tab=server]')`);
-  await A.ev(`document.querySelector('#admWrap [data-tab=server]').click()`);
+  await A.until(`return !!document.querySelector('#admWrap [data-tab=publiek]')`);
+  await A.ev(`document.querySelector('#admWrap [data-tab=publiek]').click()`);
   await A.until(`return !!document.getElementById('admNotice')`);
   await A.type('#admNoticeMsg', 'Zondag onderhoud van 22:00 tot 22:30');
   await A.click('#admNoticeSave');

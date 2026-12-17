@@ -32,9 +32,9 @@ export const partPolicyCSS = `
 
 export async function drawPartPolicy(box: HTMLElement,
   adm: <T>(method: string, path: string, body?: unknown) => Promise<ApiRes<T>>,
-  size: (bytes: number) => string, onSaved: () => void) {
+  size: (bytes: number) => string, onSaved: () => void, fixedBand=0) {
   box.innerHTML = `<div class="admrow"><h3>${icon('sliders')} Partijen maken</h3>
-    <button class="sm" type="button" data-refresh>Vernieuwen</button></div><form>
+    <button class="sm" type="button" data-refresh>Vernieuwen</button></div><p class="small">Deze selectie geldt voor bands met automatische partijen. Plan en uitzonderingen bepalen of dat mag.</p><form>
       <div class="field-pair"><label class="field"><span>Geldt voor</span><select name="scope"></select></label>
       <label class="field"><span>Automatisch verwerken</span><select name="rule" aria-describedby="admRuleHint"></select></label></div>
       <p class="small" id="admRuleHint"></p><p class="small" data-counts></p>
@@ -69,11 +69,16 @@ export async function drawPartPolicy(box: HTMLElement,
     status.replaceChildren();
   }
   function show(data: Report, selected: number) {
+    if (fixedBand) {
+      selected=fixedBand;
+      data.bands=data.bands.filter(b=>b.id===fixedBand);
+      if (!data.bands.length) {status.textContent='Geen keuze voor deze band.';refresh.disabled=false;return}
+    }
     report = data;
     scope.innerHTML = '<option value="0">Serverstandaard</option>' +
       report.bands.map(b => `<option value="${b.id}">${esc(b.band)}</option>`).join('');
     if (report.bands.some(b => b.id === selected)) scope.value = String(selected);
-    scope.disabled = refresh.disabled = false;
+    scope.disabled = !!fixedBand; refresh.disabled = false;
     selectScope();
   }
   function lock() {
@@ -132,7 +137,7 @@ export async function drawPartPolicy(box: HTMLElement,
       if (!form.isConnected) return;
       if (saved.status === 409) return load(true);
       if (!saved.ok) {
-        scope.disabled = rule.disabled = refresh.disabled = false;
+        scope.disabled = !!fixedBand; rule.disabled = refresh.disabled = false;
         status.innerHTML = '<div class="admrow">Opslaan lukte niet. <button type="button" class="sm">Opnieuw berekenen</button></div>';
         status.querySelector('button')!.onclick = preview;
         return;
