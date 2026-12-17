@@ -1,4 +1,5 @@
 import { $, api, app, esc, full, load, owner, store, toast, band } from './core.ts';
+import { songRoles } from './songroles.ts';
 import { state, type Thread } from './threads.ts';
 import { icon } from './icons.ts';
 import { ago, isoLocal } from './quorum.ts';
@@ -29,6 +30,7 @@ export async function showToday() {
   root.innerHTML = `<div class="jdwrap">
     <div class="jhead"><div><span class="small">${esc(date.format(now))} · ${esc(app.me.workspace.name)}</span><h2>Vandaag</h2></div>
       <button class="sm" id="jdRefresh">Vernieuwen</button></div>
+    <section id="jdCatchup" aria-live="polite"></section>
     <div class="jdgrid">
       ${panel('jdNext','Eerstvolgende afspraken','/ik/agenda','Mijn agenda')}
       ${panel('jdRequests','Te beantwoorden','/overleg/inbox','Inbox')}
@@ -42,7 +44,7 @@ export async function showToday() {
     const box = e.target as HTMLInputElement;
     if (!store(startKey(),box.checked)) { box.checked = !box.checked; toast('Voorkeur bewaren lukte niet.') }
   };
-  const active = () => turn === render && who === owner() && root.classList.contains('active');
+  const active = () => turn === render && who === owner() && full() && root.classList.contains('active');
   const get = <T>(path:string) => api<T>('GET',path,undefined,true);
   const schedule = get<Commitment[]>(`/api/me/agenda?from=${from}&to=${isoLocal(end)}`).then(r => {
     if (!active()) return;
@@ -84,5 +86,68 @@ export async function showToday() {
       if(n) void visitNotice(n);
     });
   });
-  await Promise.all([schedule,practice,updates]);
+  await Promise.all([schedule,practice,updates,catchup($('jdCatchup'),active)]);
+}
+
+interface BandChange {
+  kind:'role'|'add'|'drop'|'reference'|'recording';
+  at:number;title:string;label?:string;mine?:boolean;
+  thread?:number;recording?:number;start?:number;
+  song:number;version?:number;set?:number;event?:number;day?:string;
+}
+interface Catchup {items:BandChange[];receipt?:string;since?:number}
+
+async function catchup(box:HTMLElement,active:()=>boolean){
+  const res=await api<Catchup>('GET','/api/catchup',undefined,true);
+  if(!active()||!box.isConnected)return;
+  const title='Wat heb ik gemist?';
+  if(!res.ok){
+    box.innerHTML=empty(title+' Het overzicht is nu niet bereikbaar.');
+    return;
+  }
+  const {items,receipt,since}=res.j;
+  const when=since?' sinds '+new Date(since).toLocaleString('nl-NL',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+  if(!items.length){
+    box.className='';
+    box.innerHTML=empty('Geen nieuwe bandafspraken of opnames voor jouw partijen'+when+'.');
+    return;
+  }
+  box.className='jcard';
+  const describe=(it:BandChange)=>{
+    const day=it.day?date.format(new Date(it.day+'T12:00')):'';
+    const action={role:it.mine?'Jouw partij':'Bezetting gewijzigd',add:'Toegevoegd aan het repertoire',drop:'Uit het repertoire',recording:'Nieuwe opname',reference:'Nieuwe referentie'}[it.kind];
+    const context=day||(it.set?'Setlijst':it.version?'Versie':'');
+    return [action,it.label,context,ago(Date.now()-it.at)].filter(Boolean).join(' · ');
+  };
+  const row=(it:BandChange,i:number)=>{
+    const hint=describe(it),name=it.title||'Naamloos';
+    if(it.kind==='role')return `<button type="button" class="jdrow" data-change="${i}"><span><b>${esc(name)}</b><small>${esc(hint)}</small></span>${icon('right')}</button>`;
+    return link(it.thread?'/overleg/'+it.thread:'/opnames/'+it.recording+'?t='+(it.start||0),name,hint);
+  };
+  // Do not mark unseen rows below a collapsed disclosure as read.
+  const draw=(all:boolean)=>{
+    const n=all?items.length:Math.min(items.length,3);
+    box.innerHTML=`<div class="jhead"><h3>${title}</h3><span class="small">${items.length} nieuw${esc(when)}</span></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));column-gap:20px">${items.slice(0,n).map(row).join('')}</div>
+      <div class="row"><button class="sm" data-catchup="${n<items.length?'more':'read'}">${n<items.length?'Nog '+(items.length-n)+' tonen':'Alles als gelezen markeren'}</button></div>`;
+    box.querySelectorAll<HTMLButtonElement>('[data-change]').forEach(b=>b.onclick=()=>{
+      if(active())void songRoles(items[+b.dataset.change!]);
+    });
+    const button=box.querySelector<HTMLButtonElement>('[data-catchup]')!;
+    button.onclick=async()=>{
+      if(!active())return;
+      if(n<items.length){
+        draw(true);
+        box.querySelectorAll<HTMLElement>('.jdrow')[n]?.focus();
+        return;
+      }
+      button.disabled=true;
+      const mark=await api('POST','/api/catchup',{receipt},true);
+      if(!active())return;
+      if(!mark.ok&&mark.status!==409){button.disabled=false;toast('Opslaan lukte niet. Je overzicht blijft staan.');return}
+      if(mark.status===409)toast('Er is iets veranderd. Bekijk het bijgewerkte overzicht.');
+      await catchup(box,active);
+    };
+  };
+  draw(false);
 }

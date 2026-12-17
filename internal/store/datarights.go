@@ -132,7 +132,7 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 		FROM invaller_asks k JOIN invaller_requests q ON q.id = k.request_id JOIN workspaces w ON w.id = q.workspace_id WHERE k.account_id = ? ORDER BY k.id`, acct)
 	q("memberships", `SELECT w.name AS band, coalesce(w.slug, '') AS band_slug, m.display_name AS name, m.tier, m.instrument,
 		coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id), '') AS roles,
-		m.created_at AS joined, m.removed_at AS left_at
+		m.created_at AS joined, m.removed_at AS left_at, m.catchup_at AS catchup_read_at
 		FROM members m JOIN workspaces w ON w.id = m.workspace_id WHERE m.account_id = ? ORDER BY m.id`, acct)
 	q("songs", `SELECT r.id AS revision, r.song_id AS song, r.parent_id AS parent, r.created_at, s.title, s.artist, w.name AS band, coalesce(w.slug, '') AS band_slug
 		FROM revisions r JOIN songs s ON s.id = r.song_id JOIN workspaces w ON w.id = s.workspace_id
