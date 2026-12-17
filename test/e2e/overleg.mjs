@@ -48,7 +48,7 @@ try {
   check(ag && ag.items.some(i => i.topic === 'Gitaren stemmen') && ag.items.some(i => i.topic === 'Koffie'), 'agenda: simultaneous edits both kept (409 merge)', ag);
   const extra = ag.items.slice(2).map(i => i.id);
   await A.send('Page.bringToFront');
-  for (const x of extra) { await A.until(`return !!document.querySelector('.ritem[data-id="${x}"] [data-a=del]')`); await A.ev(`const b=document.querySelector('.ritem[data-id="${x}"] [data-a=del]');b.click();b.click()`) } // two-click confirm
+  for (const x of extra) { await A.until(`return !!document.querySelector('.ritem[data-id="${x}"] [data-a=del]')`); await A.ev(`const row=document.querySelector('.ritem[data-id="${x}"]');row.querySelector('[data-a=configure]').click();const b=row.querySelector('[data-a=del]');b.click();b.click()`) } // two-click confirm
   check(await A.until(`const a=await (await fetch('/api/agenda/${ev.id}')).json();return a.items.length===2`), 'agenda: items removed again');
   await A.click(`.ritem[data-id="${i1}"] [data-a=now]`);
   await B.send('Page.bringToFront');

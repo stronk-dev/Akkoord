@@ -52,6 +52,20 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 .rchk{width:38px;height:38px;padding:0;color:transparent;align-self:start}.rchk[aria-pressed=true]{background:#2f9e44;border-color:#2f9e44;color:#fff}
 .rchk .ic{width:20px;height:20px}
 .rmain{display:grid;gap:6px}
+.ritemHead{display:flex;align-items:center;gap:6px;min-width:0;min-height:38px}
+.ritemHead .rtitle{flex:1;align-items:center;min-width:0}
+.ritemHead .rtitle .dot{top:50%;transform:translateY(-50%)}
+.ritemHead .ic{width:16px;height:16px}
+.ritemHead button{flex:none;min-height:36px}
+.ritemHead [aria-expanded=true]{border-color:var(--sup);color:var(--sup)}
+.rctl[hidden]{display:none}
+.rctl:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px;border-radius:10px;background:var(--bg)}
+.rctl .rmin{margin-right:auto;white-space:nowrap}
+.rctl select{flex:1;min-width:0}
+.rctl [data-a=del]{margin-left:auto}
+.ritem .rchk[aria-pressed=false]{border:2px solid color-mix(in srgb,var(--mut) 55%,var(--line));border-radius:8px}
+.ritem .rchk[aria-pressed=false]:hover{color:var(--mut)}
+.ritem .jlinks{margin:0}
 .rtitle{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;position:relative;padding-left:14px}
 .rtitle .dot{left:0;top:7px}.rtitle a{color:inherit;font-weight:700}
 .rsec{font-size:12px;border:1px solid var(--line);border-radius:6px;padding:0 6px;background:var(--bg)}
@@ -119,7 +133,10 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
   #vReh .rhead a,.plpart .plev a{display:inline-block;min-height:24px}
   .ritem{padding:8px;gap:6px 8px}
   .ritem>.rmain{display:contents}
-  .ritem .rtitle{grid-column:2;align-self:center;gap:4px}
+  .ritem .ritemHead{grid-column:2;align-self:center}
+  .ritem .rtitle{gap:4px}
+  .ritemHead button,.ritem .rchk{min-width:42px;min-height:42px}
+  .ritem .rctl:not([hidden]) button{min-width:42px;min-height:42px}
   .ritem :is(.rctl,.rnotes,.rnote,.jlinks){grid-column:1/-1;min-width:0}
   .rctl .rmin{margin-right:auto;white-space:nowrap}
   .rctl:has(select) .rmin{margin:0}
@@ -130,7 +147,6 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
   .rprom label{flex:1 1 100%;min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px}
   .rnotes li>.row{max-width:100%}
   .rnotes .rntext{flex-basis:100%}
-  .rctl:has(select) [data-a=now]{margin-right:auto}
   .ritem .rctl,.ritem .rnotes li{gap:5px}
   .ritem .rctl button,.ritem .rnotes button,.ritem .rctl input,.ritem .rctl select,.ritem .rnote button{min-height:36px}
   .ritem .rctl button,.ritem .rnotes button{padding-inline:7px;min-width:36px}

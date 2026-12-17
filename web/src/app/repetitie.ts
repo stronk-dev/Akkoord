@@ -151,15 +151,17 @@ function itemHtml(it: Item, i: number, n: number) {
   return `<li class="ritem${it.done ? ' done' : ''}${cur ? ' cur' : ''}${it.moved ? ' moved' : ''}" data-id="${esc(it.id)}">
     <button class="rchk" data-a="done" aria-pressed="${!!it.done}" aria-label="${it.done ? 'Niet meer afgevinkt' : 'Afvinken'}: ${esc(title(it))}" data-tip="Afvinken als gedaan">${icon('check')}</button>
     <div class="rmain">
-      <div class="rtitle">${it.song ? `${s ? `<i class="dot st-${s.status}"></i>` : ''}<a href="/liedjes/${it.song}${it.section ? `?oefen=${encodeURIComponent(it.section)}` : ''}">${esc(title(it))}</a>` : `<b>${esc(title(it))}</b>`}
+      <div class="ritemHead"><div class="rtitle">${it.song ? `${s ? `<i class="dot st-${s.status}"></i>` : ''}<a href="/liedjes/${it.song}${it.section ? `?oefen=${encodeURIComponent(it.section)}` : ''}">${esc(title(it))}</a>` : `<b>${esc(title(it))}</b>`}
         ${it.section ? `<span class="rsec">${esc(it.section)}</span>` : ''}
         ${it.minutes ? `<span class="small">${it.minutes} min</span>` : ''}
         ${cur ? `<span class="rnow">${icon('play')} Nu bezig</span>` : ''}
         ${it.from ? `<span class="small">doorgeschoven</span>` : ''}${it.moved ? `<span class="small">naar ${a.next?.id === it.moved ? esc(shortDay(a.next.day)) : 'volgende repetitie'}</span>` : ''}</div>
-      <div class="row rctl">
+        ${!cur ? `<button class="sm" data-a="now" data-tip="Iedereen ziet waar jullie mee bezig zijn">${icon('play')} Nu</button>` : ''}
+        <button class="sm" data-a="configure" aria-label="Wijzig ${esc(title(it))}" aria-controls="re-edit-${esc(it.id)}" aria-expanded="false" data-tip="Tijd, volgorde en agendapunt wijzigen">${icon('pencil')}</button>
+      </div>
+      <div class="row rctl" id="re-edit-${esc(it.id)}" hidden>
         ${it.song ? `<select data-f="section" aria-label="Sectie"><option value="">Hele liedje</option>${secs.map(x => `<option${x === it.section ? ' selected' : ''}>${esc(x)}</option>`).join('')}${it.section && !secs.includes(it.section) ? `<option selected>${esc(it.section)}</option>` : ''}</select>` : ''}
         <label class="small rmin">min <input type="number" data-f="minutes" min="0" max="240" step="5" value="${it.minutes ?? ''}" aria-label="Minuten"></label>
-        <button class="sm${cur ? ' on' : ''}" data-a="now" data-tip="${cur ? 'Stoppen: niets is meer bezig' : 'Dit is wat we nu doen; iedereen ziet het meteen'}">${icon(cur ? 'pause' : 'play')} ${cur ? 'Stop' : 'Nu'}</button>
         <button class="sm" data-a="up" aria-label="Omhoog" ${i === 0 ? 'disabled' : ''}>${icon('up')}</button><button class="sm" data-a="down" aria-label="Omlaag" ${i === n - 1 ? 'disabled' : ''}>${icon('down')}</button>
         <button class="sm" data-a="del" aria-label="Van de agenda halen" data-tip="Van de agenda halen">${icon('x')}</button>
       </div>
@@ -214,6 +216,7 @@ function draw(force = true) {
   const a = ag, n = a.items.length;
   const notes=[...v.querySelectorAll<HTMLInputElement>('.rnote input,.rnedit input')].filter(el=>el.value&&!el.disabled)
     .map(el=>[el.form?.className==='rnote'?`.rnote[data-id="${CSS.escape(el.form!.dataset.id!)}"] input`:`.rnedit[data-note="${el.form!.dataset.note}"] input`,el.value] as const);
+  const editing = new Set([...v.querySelectorAll<HTMLElement>('.ritem:has([data-a=configure][aria-expanded=true])')].map(row => row.dataset.id));
   const expanded=v.querySelector<HTMLDetailsElement>('#rSum')?.open;
   const focused=f?.closest<HTMLElement>('.ritem');
   const action=f?.dataset.a;
@@ -245,6 +248,9 @@ function draw(force = true) {
   </div>`;
   if(a.event.setlist||a.items.some(i=>i.song))roleSummary($('rRoles'),0,a.event.id);
   void dayRecordings($('rehRecs'), a.event.day, a.event.id);
+  for (const row of v.querySelectorAll<HTMLElement>('.ritem')) {
+    if (editing.has(row.dataset.id)) setConfig(row, true);
+  }
   if(expanded!==undefined)$<HTMLDetailsElement>('rSum').open=expanded;
   for(const [selector,value] of notes){
     const input=v.querySelector<HTMLInputElement>(selector);
@@ -253,7 +259,7 @@ function draw(force = true) {
   if (refocus) v.querySelector<HTMLElement>(refocus)?.focus({preventScroll:true});
   if(action&&activeId){
     const row=v.querySelector<HTMLElement>(`.ritem[data-id="${CSS.escape(activeId)}"]`);
-    const focus=row?.querySelector<HTMLElement>(`[data-a="${CSS.escape(action)}"]:enabled`)??row?.querySelector<HTMLElement>('[data-a=now]');
+    const focus=row?.querySelector<HTMLElement>(`[data-a="${CSS.escape(action)}"]:enabled`)??row?.querySelector<HTMLElement>('[data-a=configure]');
     focus?.focus({preventScroll:true});
     if(force&&(action==='up'||action==='down'))focus?.scrollIntoView({block:'nearest'});
   }
@@ -402,6 +408,11 @@ const tools={
   current:()=>ag?.current??'',items:()=>ag?.items??[],title,hasSong:(id:number)=>!!songOf(id),apply,
   load:async(ids:number[])=>{if(await loadBodies(ids))draw(false)},
 };
+function setConfig(row: HTMLElement, open: boolean) {
+  row.querySelector('[data-a=configure]')!.setAttribute('aria-expanded', String(open));
+  row.querySelector<HTMLElement>('.rctl')!.hidden = !open;
+}
+
 function onClick(e: MouseEvent) {
   const t = e.target as HTMLElement;
   const add = t.closest<HTMLElement>('[data-add]');
@@ -414,6 +425,7 @@ function onClick(e: MouseEvent) {
   const note = ag.notes.find(n => n.id === +(b.dataset.note ?? 0));
   const now = Date.now();
   switch (b.dataset.a) {
+    case 'configure': setConfig(b.closest<HTMLElement>('.ritem')!, b.getAttribute('aria-expanded') !== 'true'); break;
     case 'reconcile':
       if (queue.length) toast('Even wachten tot de agenda is opgeslagen.');
       else void reviewRehearsal({ ...ag.event, kind: 'repetitie' });

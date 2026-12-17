@@ -73,6 +73,11 @@ try {
   await a.click('.ritem[data-id="'+x+'"] [data-a=now]');
   await a.until(`return (await(await fetch('${path}')).json()).current==='${x}'`);
   await shots(a,'agenda');
+  const currentRow='.ritem[data-id="'+x+'"]';
+  check(await a.ev(`return !document.querySelector('${currentRow} [data-a=now]') && document.querySelector('${currentRow} .rctl').hidden`),'active row leaves Stop to the sticky player and hides editing tools');
+  await a.click(currentRow+' [data-a=configure]');
+  await shots(a,'agenda-edit');
+  await a.click(currentRow+' [data-a=configure]');
   await a.click('[data-a=order]');
   await shots(a,'order');
   const ordered=ids=>a.until(`const j=await(await fetch('${path}')).json();return j.current==='${x}'&&j.items.map(i=>i.id).join()==='${ids.join()}'`);
@@ -103,6 +108,8 @@ try {
   await call(b,path,{rev:updated.rev,current:x,started:updated.started,items:updated.items.map(i=>i.id===z?{...i,minutes:12}:i)},'PUT');
   check(await a.until(`return document.activeElement.closest('li')?.dataset.id==='${z}'&&document.activeElement.closest('li').textContent.includes('12 min')`),'live update retains keyboard focus');
   await a.click(d+'header button');
+  await a.click('.ritem[data-id="peer"] [data-a=configure]');
+  check(await a.ev(`return !!document.querySelector('.ritem[data-id="peer"] [data-a=down]')?.offsetWidth`),'individual move buttons available under edit');
   await a.click('.ritem[data-id="peer"] [data-a=down]');
   check(await ordered([y,'peer',x,z]),'fallback arrow preserves current id');
   await a.ev(`document.getElementById('rSum').open=true`);
