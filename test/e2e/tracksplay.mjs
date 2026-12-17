@@ -339,6 +339,10 @@ try {
   check(await A.until(`return Math.abs(document.getElementById('plAudio').currentTime-6)<0.05`), 'line seeks interpolate in take time before the solo');
   await A.size(390, 844);
   await shot('sing-take-390');
+  check(await A.ev(`const buttons=[...document.querySelectorAll('#sing .sg-sync button:not([hidden])')];
+    return buttons.length===4 && buttons.every(b=>{const r=b.getBoundingClientRect();
+      return r.left>=0 && r.right<=innerWidth && b.scrollWidth<=b.clientWidth+1 && r.height>=44})`),
+    'phone: all four timing actions fit and labels remain readable');
   check(await A.ev(`const r=s=>document.querySelector('#sing '+s).getBoundingClientRect();
     const x=r('[data-sg=close]'), play=r('[data-sg=play]');
     return x.right<=innerWidth && x.left>innerWidth-75 && x.top>=0 && x.bottom<=play.top &&
