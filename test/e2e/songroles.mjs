@@ -58,6 +58,7 @@ try{
   };
   await add('Tweede stem hoog');
   await add('Tweede stem laag');
+  check(await text(a,'#sMineParts','2 open'),'the song updates its coverage after adding open parts');
   check(await a.ev(`return [...document.querySelectorAll('.songRoles section')].every(el=>el.querySelectorAll('button').length<=2)&&!!document.querySelector('.songRoles [data-part="0"] [data-role=practice]')`),'my worklist is visible and secondary actions are collapsed');
   await shots(a,'song');
   await a.click(path+'[data-part="4"] [data-role=more]');

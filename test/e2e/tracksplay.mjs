@@ -152,6 +152,9 @@ try {
   await A.ev('window.stageRateNode=dkRate;window.stagePitchNode=dkPrac.querySelector("[data-pitch]")');
   await A.click('#sStage');
   check(await A.until("return stageAudio.contains(stageRateNode)&&stageAudio.contains(stagePitchNode)&&!stagePlay.querySelector('svg')"),'Podium uses the actual player controls and distinguishes page turning');
+  check(await A.ev(`return stageTune.offsetWidth>0&&stageRateNode.offsetWidth>0&&stagePitchNode.offsetWidth>0&&
+    stageTools.scrollWidth<=stageTools.clientWidth+1&&stageTune.getBoundingClientRect().right<=stageX.getBoundingClientRect().left`),
+    'desktop stage keeps the tuning, rate and pitch controls clear of Close');
   await shot('stage-audio-1440');
   await A.ev("dkRate.value='0.75';dkRate.dispatchEvent(new Event('change'))");
   check(await A.until("return plAudio.playbackRate===0.75&&stageSpd.textContent==='100%'"),'stage player speed changes audio only');
