@@ -133,6 +133,9 @@ def operate(action, private, encryption):
                 cfg, disk = options(identity, private, encryption)
                 scope(cfg, encryption == 'on')
                 print('Plan:', json.dumps(disk, sort_keys=True), 'cache MiB:', cfg['cache_mib'])
+                if not server['enabled']:
+                    app('check_address', address=cfg['listen'])
+                    print('App listener address available:', cfg['listen'])
                 print('Worker preflight:', worker('preflight', config=disk))
                 if action == 'plan':
                     return
