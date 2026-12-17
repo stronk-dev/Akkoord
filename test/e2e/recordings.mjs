@@ -683,7 +683,12 @@ try {
   for (let i = 0; i < 3 && !gone; i++) {
     await A.until(`return document.querySelector('#rMain [data-a=del]')`, 8000);
     await A.click('#rMain [data-a=del]');
-    if (await A.until(`return !!document.querySelector('#rMain [data-a=del][data-armed]')`, 2000)) await A.click('#rMain [data-a=del][data-armed]');
+    // A live refresh between separate CDP calls can disarm the button.
+    // Confirm only a still-armed action for this exact recording.
+    const confirmed = await A.ev(`const b=document.querySelector('#rMain [data-a=del][data-armed]');
+      if(!b||!location.pathname.endsWith('/opnames/${r2.id}'))return false;
+      b.click();return true`);
+    if(!confirmed)continue;
     gone = await A.until(`return (await fetch('/api/recordings/${r2.id}')).status===404`, 4000);
   }
   check(gone, 'delete');

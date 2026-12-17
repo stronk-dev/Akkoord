@@ -392,11 +392,11 @@ ak-preview[data-current] button[data-listen]{color:var(--acc);border-color:curre
   .song-job::before{content:attr(aria-label);position:absolute;inset:0 auto auto 0;color:var(--mut);font-weight:650;font-size:11px}
   .song-job:first-child{flex:1 1 190px}
   .song-tools{gap:6px 16px;align-items:flex-start}
-  #sLinks{margin:0;flex-basis:102px}
+  .song-job #sLinks{margin:0;flex:0 1 auto}
   #sLinks [data-play]{order:-1}
   #sTogether:not(:has(#sTalk:not([hidden])))::before{content:"Meer"}
   @container song (max-width:720px){
-    #sLinks a.srcchip,#sLinks a[data-link]{display:none}
+    .song-job:has(#sRecBtn:not([hidden])) #sLinks a[data-link]{display:none}
     #sPrint{font-size:12px}
     .song-tools{column-gap:9px}
   }

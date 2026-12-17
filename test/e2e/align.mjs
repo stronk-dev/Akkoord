@@ -420,7 +420,18 @@ try {
     await A.go(`/liedjes/${s2.id}`);
     await A.until(`return document.querySelectorAll('#pages .ak-bar').length===8 && !!document.querySelector('#pages .ak-sh[data-hr="9"]')`);
     const saved2 = () => A.until(`return (await (await fetch('/api/songs/${s2.id}')).json()).body===document.getElementById('src').value`, 8000);
-    const el = (sel, dy = 0.5) => A.until(`const c=document.querySelector(${JSON.stringify(sel)});if(!c)return null;c.scrollIntoView({block:'center'});const r=c.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height*${dy},w:r.width,h:r.height,cell:r.width/c.textContent.length}`);
+    // The undo toolbar changes available sheet height. Resolve pointer
+    // coordinates only after the fit and scroll are stable.
+    const el = (sel, dy = 0.5) => A.until(`
+      const c=document.querySelector(${JSON.stringify(sel)});
+      if(!c)return null;
+      c.scrollIntoView({block:'center'});
+      const before=c.getBoundingClientRect();
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const r=c.getBoundingClientRect();
+      if(!c.isConnected||!r.width||r.top!==before.top||r.left!==before.left)return null;
+      return {x:r.left+r.width/2,y:r.top+r.height*${dy},w:r.width,h:r.height,cell:r.width/c.textContent.length}
+    `);
     const bar = (ln, t) => el(`#pages .ak-cl[data-ln="${ln}"] .ak-bar[data-t="${t}"],#pages .ak-cl[data-r="${ln}"] .ak-bar[data-t="${t}"]`);
     const keyRaw = async (k, code, mods = 0) => { await A.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code: k.length === 1 ? 'Key' + k.toUpperCase() : k, windowsVirtualKeyCode: code, modifiers: mods }); await A.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k.length === 1 ? 'Key' + k.toUpperCase() : k, windowsVirtualKeyCode: code, modifiers: mods }); await sleep(150) };
     const START4 = '| G        | C', DRAGGED4 = '| G     |    C';
