@@ -70,18 +70,26 @@ export function urlSource(url: string, name: string, box: HTMLElement, start = 0
   el.src = url; el.preload = 'auto'; el.id = 'plAudio';
   box.replaceChildren(el);
   manage(el);
-  let first = true;
-  el.addEventListener('loadedmetadata', () => { if (first && start) el.currentTime = start; first = false });
+  let pending = start;
+  el.addEventListener('loadedmetadata', () => { if (pending) el.currentTime = pending });
   el.addEventListener('timeupdate', () => { if (end !== null && el.currentTime >= end) el.pause() });
   const dur = () => Number.isFinite(el.duration) ? (end ?? el.duration) - start : null;
   return {
     kind: 'audio', label: name, synced: true,
-    time: () => Math.max(0, el.currentTime - start),
+    time: () => Math.max(0, Math.min(end ?? Infinity, el.currentTime) - start),
     duration: dur,
     playing: () => !el.paused && !el.ended,
-    play() { listenResume(); el.play().catch(() => {}) },
+    play() {
+      listenResume();
+      if (el.ended || (end !== null && el.currentTime >= end)) el.currentTime = start;
+      el.play().catch(() => {});
+    },
     pause() { el.pause() },
-    seek(t) { const d = dur(); el.currentTime = start + Math.max(0, d === null ? t : Math.min(t, d)) },
+    seek(t) {
+      const d = dur();
+      pending = start + Math.max(0, Math.min(t, d ?? (end === null ? t : end - start)));
+      if (el.readyState >= 1) el.currentTime = pending;
+    },
     destroy() { el.pause(); el.removeAttribute('src'); el.load(); el.remove() },
     setRate: r => rateOf(el, r),
   };

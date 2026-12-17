@@ -35,7 +35,7 @@
 import { $, esc, toast, load, store, bp, owner, full } from './core.ts';
 import { PARTS, singleFile, type PartPreset, type PartFile } from '../music/parts.ts';
 import { stemsSource, type Source as StemSource } from './player.ts';
-import { claimPlayback } from './playback.ts';
+import { claimPlayback, playbackOwner } from './playback.ts';
 import { icon } from './icons.ts';
 import { setDoing } from './live.ts';
 import { skipTarget, chapterAt, stepChapter, type Chapter, type Span } from '../music/segment.ts';
@@ -72,6 +72,56 @@ interface Preview {
   onClose?: () => void;
 }
 let preview: Preview | null = null;
+
+// Meespelen owns the provider clock and sheet-specific behaviour. The same
+// transport drives Nu speelt, the mini player, stage and lock screen.
+export interface PlayAlong {
+  time(): number;
+  playing(): boolean;
+  play(): void;
+  pause(): void;
+  seek(t: number): void;
+  setLoop(r: Range | null): void;
+  loop(): Range | null;
+  speed(): number;
+  volume(): string;
+  source(): string;
+  destroy(): void;
+}
+let follow: PlayAlong | null = null;
+export const following = () => follow;
+let lastSecond = -1;
+export function beginFollow(controller: PlayAlong) {
+  closePlayer();
+  relinquish = claimPlayback('follow', closePlayer);
+  follow = controller;
+  rec = { id: ephemeralID--, name: 'Meespelen', day: '', duration: 0, skips: [], chapters: [] };
+  started = true;
+  lastSecond = -1;
+}
+
+/** Source, title, section or duration changed. Keep the existing clock. */
+export function updateFollow(title: string, duration: number, sections: Chapter[]) {
+  if (!follow || !rec) return;
+  rec.name = title;
+  rec.duration = duration;
+  rec.chapters = sections;
+  media(); drawMini(); emit('state');
+  // A metronome or manual clock must not inherit the previous seek range.
+  if (!duration && 'mediaSession' in navigator) {
+    try { navigator.mediaSession.setPositionState() } catch { /* unavailable */ }
+  } else mediaPosition();
+}
+export function tickFollow() {
+  if (!follow || !rec) return;
+  const second = Math.floor(pos());
+  if (second !== lastSecond) { mediaPosition(); lastSecond = second }
+  if ('mediaSession' in navigator) {
+    const next = isPlaying() ? 'playing' : 'paused';
+    if (navigator.mediaSession.playbackState !== next) navigator.mediaSession.playbackState = next;
+  }
+  emit('tick'); drawMiniTime();
+}
 export const currentPreview = () => preview;
 export function closePreview() { if (preview) closePlayer() }
 
@@ -110,16 +160,16 @@ const emit = (e: Ev) => { for (const f of subs) f(e) };
 
 export const onPlayer = (f: (e: Ev) => void) => { subs.push(f) };
 export const playing = () => rec;
-export const isPlaying = () => !!rec && !au.paused;
+export const isPlaying = () => follow ? follow.playing() : !!rec && !au.paused;
 export const playAll = () => all;
-export const playSpeed = () => speed;
-export const currentLoop = () => loop;
+export const playSpeed = () => follow ? follow.speed() : speed;
+export const currentLoop = () => follow ? follow.loop() : loop;
 export const usesShort = () => shortOn;
 export const normOn = () => norm;
 /** What the element plays: the condensed version, the server's proxy or the original. */
 export const source = () => src;
 export const auditioning = () => !!plan;
-export const audioEl = () => au;
+export const audioEl = () => follow ? document.querySelector<HTMLAudioElement>('#plAudio') ?? au : au;
 const audioUrl = (id: number) => bp(`/api/recordings/${id}/audio`);
 export const partUrl = (id: number, name: PartFile) => audioUrl(id) + '?v=part:' + name;
 let preset: PartPreset = 'all';
@@ -128,12 +178,13 @@ export const partPreset = () => preset;
 export const partMixer = () => mixing?.source.mix;
 export const mixBus = () => mixing ? gainNode : null;
 const partKey = (id: number) => `akkoord.rec.parts.${owner()}.${id}`;
-const dur = () => rec ? (rec.duration || (Number.isFinite(au.duration) ? (shortOn ? toLong(au.duration, rec.short!.cuts) : au.duration) : 0)) : 0;
+const dur = () => follow ? rec?.duration ?? 0 : rec ? (rec.duration || (Number.isFinite(au.duration) ? (shortOn ? toLong(au.duration, rec.short!.cuts) : au.duration) : 0)) : 0;
 export const duration = dur;
 
 /** Position on the recording's timeline. */
 export function pos(): number {
   if (!rec) return 0;
+  if (follow) return Math.max(0, follow.time());
   const t = pending ?? (au.currentTime || 0);
   return shortOn ? toLong(t, rec.short!.cuts) : t;
 }
@@ -147,7 +198,7 @@ function sourceOf(r: PRec | null): Source {
   return r.proxy && (edit || norm) && recNormOn(r) ? 'proxy' : 'orig';
 }
 function urlOf(r: PRec, k: Source) { return singleFile(preset) ? partUrl(r.id, preset) : srcOverride || (k === 'short' ? audioUrl(r.short!.id) : k === 'proxy' ? audioUrl(r.id) + '?v=proxy' : audioUrl(r.id)) }
-const wantSrc = (r: PRec) => !mixing && urlOf(r, sourceOf(r)) !== au.dataset.src;
+const wantSrc = (r: PRec) => !follow && !mixing && urlOf(r, sourceOf(r)) !== au.dataset.src;
 
 function setSrc(t: number) {
   if (!rec || mixing) return;
@@ -182,7 +233,7 @@ function partsFailed() {
   toast('Partijen laden lukte niet. Je hoort weer de hele opname.');
 }
 export function selectPartPreset(next: PartPreset, remember = true) {
-  if (!rec || preset === next || (next !== 'all' && (!owner() || !full() || srcOverride || edit))) return;
+  if (!rec || follow || preset === next || (next !== 'all' && (!owner() || !full() || srcOverride || edit))) return;
   const t = pos(), was = !au.paused;
   if (next === 'mix' && !levelsChain()) { toast('Geen mixer in deze browser. Kies een losse versie.'); return }
   stopMix();
@@ -267,6 +318,7 @@ export function seek(t: number) {
 }
 function seekTo(t: number) {
   if (!rec) return;
+  if (follow) { follow.seek(t); return }
   const d = dur();
   t = Math.max(0, d ? Math.min(t, d) : t);
   const x = shortOn ? toShort(t, rec.short!.cuts) : t;
@@ -281,6 +333,7 @@ function seekAudio(x: number) {
 }
 export function play() {
   if (!rec) return;
+  if (follow) { follow.play(); return }
   if (bound && !plan && pos() >= bound.end - 0.1) seekTo(toR(line(), 0)); // at the end of the chapter: from its start
   if (skipping() && !shortOn && !plan) { const k = skipTarget(pos(), rec.skips); if (k !== null) seekTo(k) }
   graph();
@@ -292,10 +345,10 @@ export function play() {
   if (mixing) { mixing.source.setRate!(au.playbackRate); mixing.source.play() }
   else au.play().catch(e => { if (e.name !== 'AbortError' && preset === 'all') toast('Afspelen lukte niet.') });
 }
-export const pause = () => { if (mixing) mixing.source.pause(); else au.pause() };
-export function toggle() { if (!rec) return; if (au.paused) play(); else pause() }
+export const pause = () => { if (follow) follow.pause(); else if (mixing) mixing.source.pause(); else au.pause() };
+export function toggle() { if (!rec) return; if (isPlaying()) pause(); else play() }
 /** ±s on the context's line: clamped to a chapter, never into a skip (playline.ts). */
-export function skipBy(s: number) { if (!rec) return; plan = null; seekTo(nudge(line(), pos(), s)) }
+export function skipBy(s: number) { if (!rec) return; plan = null; seekTo(follow && !dur() ? pos() + s : nudge(line(), pos(), s)) }
 /** Go to time v on the context's line. */
 export function seekLine(v: number) { if (!rec) return; plan = null; seekTo(toR(line(), v)) }
 export function step(dir: 1 | -1): boolean {
@@ -411,6 +464,7 @@ export function setSpeed(v: number) {
 }
 /** Loop A–B (null: off). Playback that is outside the loop moves into it. */
 export function setLoop(r: Range | null) {
+  if (follow) { follow.setLoop(r); return }
   loop = r;
   if (r && bound && (r.start < bound.start - 0.5 || r.end > bound.end + 0.5)) bound = null;
   if (r && rec && (pos() < r.start || pos() >= r.end)) seek(r.start);
@@ -470,6 +524,7 @@ const audibleCh = (i: number) => !!rec && makeLine({ duration: dur(), chapters: 
  */
 export function stepCtx(dir: 1 | -1): boolean {
   if (!rec) return false;
+  if (follow && !dur()) return step(dir); // manual clock or metronome: section starts, no finite timeline
   const l = line(), v = toV(l, pos());
   if (dir < 0 && v > 2 && (bound || (qi >= 0 && queue.length > 1) || !l.marks.length)) { seekLine(0); return true }
   if (qi >= 0 && queue.length > 1) return queueStep(dir);
@@ -493,13 +548,15 @@ export const loaded = () => !!rec && started;
 export function closePlayer() {
   relinquish?.(); relinquish = null;
   const cleanup = preview?.onClose;
+  const previous = follow;
+  follow = null;
+  previous?.destroy();
   preview = null;
-  if (mixing) {
-    stopMix();
-    setDoing('listen', false);
-    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'none';
-  }
+  if (mixing) stopMix();
+  setDoing('listen', false);
+  pending = null; shortOn = false;
   preset = 'all';
+  cancelAnimationFrame(raf);
   au.pause(); rec = null; loop = null; bound = null; plan = null; shuttleRate = null; started = false; srcOverride = ''; queue = []; qi = -1;
   au.removeAttribute('src'); delete au.dataset.src; au.load();
   if ('mediaSession' in navigator) {
@@ -522,7 +579,7 @@ export function setViewing(id: number) {
 
 // ---------- the clock ----------
 function tick() {
-  if (!rec) return;
+  if (!rec || follow) return;
   const t = pos(), d = dur();
   applyGain();
   if (plan && !au.paused) {
@@ -564,8 +621,8 @@ function media() {
   lastCh = i;
   try {
     navigator.mediaSession.metadata = new MediaMetadata({
-      title: i >= 0 ? rec.chapters[i].title || `Nummer ${i + 1}` : rec.name || 'Opname',
-      artist: 'Akkoord', album: preview?.context || rec.name || rec.day,
+      title: follow ? rec.name : i >= 0 ? rec.chapters[i].title || `Nummer ${i + 1}` : rec.name || 'Opname',
+      artist: 'Akkoord', album: follow?.source() || preview?.context || rec.name || rec.day,
       artwork: [{ src: '/brand/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
     });
   } catch { /* old browsers */ }
@@ -575,7 +632,7 @@ function mediaPosition() {
   const d = dur();
   // The lock screen shows the context's line (a chapter, the session without its skips).
   const l = line();
-  if (d > 0 && l.length > 0) try { navigator.mediaSession.setPositionState({ duration: l.length, position: Math.min(l.length, toV(l, pos())), playbackRate: au.playbackRate || 1 }) } catch { /* not supported */ }
+  if (d > 0 && l.length > 0) try { navigator.mediaSession.setPositionState({ duration: l.length, position: Math.min(l.length, toV(l, pos())), playbackRate: follow ? follow.speed() : au.playbackRate || 1 }) } catch { /* not supported */ }
 }
 function mediaActions() {
   if (!('mediaSession' in navigator)) return;
@@ -607,15 +664,18 @@ function drawMini() {
   document.body.classList.toggle('has-recmini', show);
   if (!show || !rec) { miniHook?.(false); return }
   const q = qi >= 0 && queue.length > 1;
+  el.setAttribute('aria-label', follow ? 'Meespelen' : preview ? 'Fragment' : 'Opname speelt');
+  const focus = el.contains(document.activeElement) ? (document.activeElement as HTMLElement)?.dataset.m : '';
   el.innerHTML = `${q ? `<button class="sm" data-m="qprev" aria-label="Vorige" data-tip="Vorige in de rij"${qi > 0 ? '' : ' disabled'}>${icon('prev')}</button>` : `<button class="sm" data-m="back" aria-label="5 seconden terug" data-tip="5 seconden terug">${icon('back5')}</button>`}
-    <button class="sm pri" data-m="play" aria-label="Afspelen of pauzeren">${icon(au.paused ? 'play' : 'pause')}</button>
+    <button class="sm pri" data-m="play" aria-label="Afspelen of pauzeren">${icon(isPlaying() ? 'pause' : 'play')}</button>
     ${q ? `<button class="sm" data-m="qnext" aria-label="Volgende" data-tip="Volgende in de rij"${qi < queue.length - 1 ? '' : ' disabled'}>${icon('next')}</button>` : `<button class="sm" data-m="fwd" aria-label="5 seconden vooruit" data-tip="5 seconden vooruit">${icon('fwd5')}</button>`}
-    ${rec.id > 0 ? `<a class="rmt" href="/opnames/${rec.id}" data-m="open" data-tip="Naar de opname">` : '<span class="rmt">'}${preview ? `<span class="rmvia small">${esc(preview.context)}</span>` : qi >= 0 && queue[qi]?.via ? `<span class="rmvia small">${esc(queue[qi].via!)}</span>` : ''}<b>${esc(rec.name || 'Opname')}</b><span class="small" id="recMiniT"></span>${rec.pills ? `<span class="rmp">${rec.pills}</span>` : ''}${rec.id > 0 ? '</a>' : '</span>'}
-    ${volHtml({ kind: 'pop' })}
+    ${rec.id > 0 ? `<a class="rmt" href="/opnames/${rec.id}" data-m="open" data-tip="Naar de opname">` : '<span class="rmt">'}${follow ? `<span class="rmvia small">${esc(follow.source())}</span>` : preview ? `<span class="rmvia small">${esc(preview.context)}</span>` : qi >= 0 && queue[qi]?.via ? `<span class="rmvia small">${esc(queue[qi].via!)}</span>` : ''}<b>${esc(rec.name || 'Opname')}</b><span class="small" id="recMiniT"></span>${rec.pills ? `<span class="rmp">${rec.pills}</span>` : ''}${rec.id > 0 ? '</a>' : '</span>'}
+    ${follow ? follow.volume() : volHtml({ kind: 'pop' })}
     <button class="sm rmup" data-m="expand" aria-label="Nu speelt openen" aria-expanded="false" data-tip="Groter: scrubben, hoofdstukken, snelheid">${icon('up')}</button>
     <button class="sm rmx" data-m="x" aria-label="Sluiten" data-tip="Stoppen en sluiten">${icon('x')}</button>
     <div class="rmbar" role="slider" tabindex="0" aria-label="Positie"><i class="rmfill"></i><i class="rmknob"></i></div>`;
   drawMiniTime();
+  if (focus) el.querySelector<HTMLElement>(`[data-m="${focus}"]`)?.focus({ preventScroll: true });
 }
 function drawMiniTime() {
   const t = document.getElementById('recMiniT');
@@ -624,9 +684,13 @@ function drawMiniTime() {
   if (i !== lastCh) media();
   const title = i >= 0 ? rec.chapters[i].title || `Nummer ${i + 1}` : '';
   // The time on the context's line: a chapter from its start, a session without its skips.
-  t.textContent = [title && title !== rec.name ? title : '', qi >= 0 && queue.length > 1 ? `${qi + 1}/${queue.length}` : '', `${clock(toV(l, p))} / ${clock(l.length)}`, loop ? 'herhalen' : ''].filter(Boolean).join(' · ');
+  t.textContent = [title && title !== rec.name ? title : '', qi >= 0 && queue.length > 1 ? `${qi + 1}/${queue.length}` : '', l.length ? `${clock(toV(l, p))} / ${clock(l.length)}` : clock(p), currentLoop() ? 'herhalen' : ''].filter(Boolean).join(' · ');
   const pb = document.querySelector('#recMini [data-m=play]');
-  if (pb && pb.getAttribute('data-p') !== String(au.paused)) { pb.setAttribute('data-p', String(au.paused)); pb.innerHTML = icon(au.paused ? 'play' : 'pause') }
+  const active = isPlaying();
+  if (pb && pb.getAttribute('data-p') !== String(active)) {
+    pb.setAttribute('data-p', String(active)); pb.innerHTML = icon(active ? 'pause' : 'play');
+    pb.setAttribute('aria-label', active ? 'Pauzeren' : 'Afspelen');
+  }
   miniHook?.(true);
 }
 /** Nu speelt (nowplaying.ts) draws the mini player's bar and follows the mini player (shown: false when it hides). */
@@ -641,10 +705,12 @@ const CSS = `
 #recMini .rmt{flex:1;display:grid;color:inherit;text-decoration:none;line-height:1.25;overflow:hidden}
 #recMini .rmt b,#recMini .rmt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#recMini .rmt span{font-variant-numeric:tabular-nums}
 #recMini .vc .vc-b{border:0;background:none;color:var(--mut)}#recMini .vc .vc-b:hover{color:var(--ink)}
-#recMini .rmt:hover b{text-decoration:underline}#recMini .rmvia{color:var(--acc);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.03em}
+#recMini a.rmt:hover b{text-decoration:underline}#recMini .rmvia{color:var(--acc);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.03em}
 #recMini .rmp{display:block;white-space:nowrap;overflow:hidden}#recMini .rmp .tpills{flex-wrap:nowrap;margin-top:1px}#recMini button{min-height:34px;padding:0 8px}#recMini .rmx{border:0;background:none;color:var(--mut)}
-body:has(#dock) #recMini{bottom:auto;top:calc(64px + var(--safe-y))}
-@media (max-width:700px){#recMini{bottom:calc(70px + var(--safe-end));right:calc(8px + var(--safe-r));width:calc(var(--safe-w) - 16px)}#recMini .vc{display:none}}
+
+@media (max-width:700px){#recMini{bottom:calc(70px + var(--safe-end));right:calc(8px + var(--safe-r));width:calc(var(--safe-w) - 16px)}#recMini .vc{display:none}
+  #recMini{gap:4px}#recMini button{min-width:40px;min-height:40px;padding:0 6px}}
+@media(max-width:350px){#recMini :is([data-m=back],[data-m=fwd]){display:none}}
 @media print{#recMini{display:none!important}}`;
 
 export function initPlayer() {
@@ -674,7 +740,11 @@ export function initPlayer() {
 
 /** Ignore delayed events from the previous clock after changing sources. */
 function bindAudio(el: HTMLAudioElement) {
-  const bind = (type: string, f: () => void) => el.addEventListener(type, () => { if (el === au) f() });
+  el.addEventListener('play', () => {
+    // A native media key or late play() resolution may target a retired element.
+    if (el !== au || !rec || follow || playbackOwner() !== (preview ? 'preview' : 'recording')) el.pause();
+  });
+  const bind = (type: string, f: () => void) => el.addEventListener(type, () => { if (el === au && !follow) f() });
   bind('error', () => {
     if (el.error && preview) { closePlayer(); toast('Dit fragment is niet beschikbaar.'); return }
     if (el.error && singleFile(preset)) partsFailed();

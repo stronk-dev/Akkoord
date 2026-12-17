@@ -30,6 +30,7 @@ function click(t: number, accent: boolean) {
   g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
   o.connect(g).connect(out!);
   o.start(t); o.stop(t + 0.06);
+  return o;
 }
 
 /**
@@ -42,25 +43,34 @@ export function run(pos: number, bpm: number, m: Meter, opts: { countIn?: boolea
   const a = audio(), lead = opts.countIn ? barLen(bpm, m) : 0;
   const t0 = a.currentTime + 0.08 + lead - pos; // audio time of song time 0
   let done = pos - lead, timer = 0;
+  const scheduled = new Set<OscillatorNode>();
   const pump = () => {
     const until = a.currentTime + LOOKAHEAD - t0;
     // Count-in clicks before pos; after that the grid only when the metronome is on.
     const cs = clicks(done, until, bpm, m).filter(c => c.t < pos - 1e-6 ? opts.countIn : opts.clicks);
-    for (const c of cs) click(t0 + c.t, c.accent);
+    for (const c of cs) {
+      const o = click(t0 + c.t, c.accent);
+      scheduled.add(o); o.onended = () => scheduled.delete(o);
+    }
     done = Math.max(done, until);
   };
   pump(); timer = window.setInterval(pump, TICK);
-  return { stop() { clearInterval(timer) }, time: () => a.currentTime - t0, startsAt: t0 + pos };
+  return { stop() { clearInterval(timer); for (const o of scheduled) o.disconnect() }, time: () => a.currentTime - t0, startsAt: t0 + pos };
 }
 
 /** Just a count-in bar; resolves when the song should start (audio clock). */
-export function countInOnly(bpm: number, m: Meter): Promise<void> {
+export function countInOnly(bpm: number, m: Meter, signal?: AbortSignal): Promise<void> {
   const a = audio(), start = a.currentTime + 0.08 + barLen(bpm, m);
-  for (const c of countIn(start - a.currentTime, bpm, m)) click(a.currentTime + c.t, c.accent);
+  const notes = countIn(start - a.currentTime, bpm, m).map(c => click(a.currentTime + c.t, c.accent));
   return new Promise(res => {
-    const wait = () => (a.currentTime >= start - 0.01 || a.state !== 'running' ? res() : setTimeout(wait, 5));
-    // A suspended context would never get there: give up after the bar's length in wall time.
-    setTimeout(res, (barLen(bpm, m) + 0.3) * 1000);
+    const until = performance.now() + (barLen(bpm, m) + 0.3) * 1000;
+    const wait = () => {
+      if (signal?.aborted || a.state !== 'running' || performance.now() >= until) {
+        for (const o of notes) o.disconnect();
+        res();
+      } else if (a.currentTime >= start - 0.01) res();
+      else setTimeout(wait, 5);
+    };
     wait();
   });
 }

@@ -172,11 +172,15 @@ try {
   await A.go('/liedjes/'+song.id);
   await click(A,'#sLinks [data-play]');
   const source = suffix => `#dkSrc [data-src="t${id}${suffix}"]`;
+  await A.until(`return document.querySelector('#dkSrc [aria-pressed=true]') && document.getElementById('dkSrc').hidden`);
+  await click(A,'#dkSources');
   await click(A,source('-no-vocals'));
   check(await A.until(`const a=document.querySelector('#plAudio');return a && a.readyState>=1 && decodeURIComponent(a.src).includes('part:no-vocals')`),'Meespelen offers the ready backing file');
   await A.ev('document.querySelector("#plAudio").currentTime=8');
+  await click(A,'#dkSources');
   await click(A,source('-parts'));
   check(await A.until(`const a=document.querySelector('#plAudio');return document.querySelectorAll('#dkMix .dk-stem').length===4 && a.currentTime>=7.8`),'Meespelen keeps the song clock when switching to four parts');
+  await click(A,'#dkSources');
   await click(A,source(''));
   check(await A.until(`return !document.querySelector('#dkMix .dk-stem') && !decodeURIComponent(document.querySelector('#plAudio').src).includes('part:')`),'return to the ordinary track clears the mixer');
   finish();
