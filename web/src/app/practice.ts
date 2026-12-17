@@ -897,49 +897,56 @@ async function openBar(section: string) {
     bar.addEventListener('click', e => {
       const t = e.target as HTMLElement;
       if (t.closest('[data-x]')) bar!.hidden = true;
-      if (t.closest('[data-bdone]')) barDone();
+      if (t.closest('[data-bdone]')) void saveBar(true);
     });
     bar.addEventListener('change', e => { if (['prBarSec','prBarPart'].includes((e.target as HTMLElement).id)) barState() });
-    bar.addEventListener('submit', e => { e.preventDefault(); barAdd() });
+    bar.addEventListener('submit', e => { e.preventDefault(); void saveBar(false) });
   }
   const secs = [...new Set(sectionsOf().filter(Boolean))];
   if (section && !secs.includes(section)) secs.push(section);
   bar.innerHTML = `<span class="lbl">${icon('list')} Werklijst</span><select id="prBarSec" aria-label="Welk stuk"><option value="">het hele liedje</option>${secs.map(s => `<option${s === section ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>
     <select id="prBarPart" aria-label="Partij" hidden></select>
     <input id="prBarNote" maxlength="200" placeholder="Notitie (mag leeg)" aria-label="Notitie">
-    <button class="pri" id="prBarAdd">Op werklijst</button>
-    <span class="small" id="prBarMsg"></span>
+    <button class="pri" id="prBarAdd" disabled>Laden…</button>
+    <span class="small" role="status" id="prBarMsg"></span>
     <button type="button" class="sm" data-x aria-label="Sluiten">${icon('x')}</button>`;
   bar.hidden = false;
-  const id=barSong;
+  const id=barSong, who=owner(), add=$<HTMLButtonElement>('prBarAdd');
+  // A fast submit could otherwise miss the selected part and a late GET
+  // could replace the saved item. Reopening the bar replaces its controls.
   await fetchAll();
-  if(!app.me||!id||barSong!==id||bar.hidden)return;
+  if(!app.me||!id||barSong!==id||who!==owner()||bar.hidden||!add.isConnected)return;
   partSelect($('prBarPart'),parts.get(id)??[],app.me!.id,new URLSearchParams(location.search).get('partij')??undefined);
+  add.disabled=false;
   barState(true);
 }
 /** Show whether the chosen part is already on the list. soft: keep what was typed meanwhile. */
 function barState(soft = false) {
-  if (!barSong) return;
+  if (!barSong || $<HTMLButtonElement>('prBarAdd').disabled) return;
   const it = openItem(barSong, $<HTMLSelectElement>('prBarSec').value), note = $<HTMLInputElement>('prBarNote');
   if (!soft || !note.value) note.value = it?.note ?? '';
   $('prBarAdd').textContent = it ? 'Notitie bewaren' : 'Op werklijst';
   $('prBarMsg').innerHTML = it ? `Staat op je werklijst. <button type="button" class="sm" data-bdone>${icon('check')} Klaar</button>` : '';
 }
-async function barAdd() {
-  if (!barSong) return;
-  const part=parts.get(barSong)?.find(p=>p.key===$<HTMLSelectElement>('prBarPart').value);
-  const it = await addWork(barSong, $<HTMLSelectElement>('prBarSec').value, $<HTMLInputElement>('prBarNote').value.trim(),partSnapshot(part));
-  if (!it) return;
+async function saveBar(done: boolean) {
+  const add = $<HTMLButtonElement>('prBarAdd');
+  if (!barSong || add.disabled) return;
+  const id = barSong, who = owner(), section = $<HTMLSelectElement>('prBarSec');
+  const choice = $<HTMLSelectElement>('prBarPart'), note = $<HTMLInputElement>('prBarNote');
+  const part = parts.get(id)?.find(p => p.key === choice.value);
+  const controls = [add, section, choice, note];
+  for (const control of controls) control.disabled = true;
+  try {
+    if (done) {
+      const item = openItem(id, section.value);
+      if (!item || !await setDone(item.id, true)) return;
+    } else if (!await addWork(id, section.value, note.value.trim(), partSnapshot(part))) return;
+  } finally {
+    for (const control of controls) control.disabled = false;
+  }
+  if (who !== owner() || barSong !== id || !add.isConnected) return;
   barState();
-  $('prBarMsg').innerHTML = `<b>Op je werklijst.</b> <a href="/oefenen" class="prnext">Naar werklijst ${icon('right')}</a>`;
-}
-async function barDone() {
-  if (!barSong) return;
-  const it = openItem(barSong, $<HTMLSelectElement>('prBarSec').value);
-  if (!it) return;
-  if(!await setDone(it.id, true))return;
-  barState();
-  $('prBarMsg').innerHTML = `<b>Afgevinkt.</b> <a href="/oefenen" class="prnext">Naar werklijst ${icon('right')}</a>`;
+  $('prBarMsg').innerHTML = `<b>${done ? 'Afgevinkt.' : 'Op je werklijst.'}</b> <a href="/oefenen" class="prnext">Naar werklijst ${icon('right')}</a>`;
 }
 
 const CSS = `
