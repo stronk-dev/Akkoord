@@ -56,5 +56,39 @@ try {
   await key(a,'ArrowLeft');
   check(await a.until(`return document.getElementById('stageP').textContent.startsWith('1/') || document.getElementById('stageQ').textContent.startsWith('1/2')`),'local controls still work');
   await a.click('#stageX');
+  await a.ev(`Object.defineProperty(navigator,'onLine',{configurable:true,value:true})`);
+
+  // The lead bar (17 Dec):
+  // Pien, elsewhere in the app, sees that Lars leads and follows with one tap.
+  await b.size(1440,900);
+  await b.go('/liedjes');
+  check(await b.until(`return document.getElementById('leadBar').hidden`),'no bar while nobody leads');
+  await a.go('/setlijsten/'+set.id);
+  await a.until(`return !!document.querySelector('#lMain [data-a=playall]')`);
+  await a.click('#lMain [data-a=playall]');
+  await action(a,'lead');
+  check(await b.until(`const l=document.getElementById('leadBar');return !l.hidden&&l.textContent.includes('Lars leidt')&&l.textContent.includes('Op het water')`),'elsewhere in the app: "Lars leidt Op het water"',await b.text('#leadBar'));
+  check(await a.ev(`return document.getElementById('leadBar').hidden`),'the leader gets no bar');
+  check(await b.ev(`const r=document.getElementById('leadBar').getBoundingClientRect(),h=document.querySelector('body > header')?.getBoundingClientRect();return !h||r.bottom<=h.bottom+1`),'desktop: the bar sits in the header, over no content');
+  if(process.env.SHOTS)await b.shot(`${process.env.SHOTS}/leadbar-1440.png`);
+  await b.size(390,844); await sleep(250);
+  check(await b.ev(`const r=document.getElementById('leadBar').getBoundingClientRect(),n=document.querySelector('nav.rail')?.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.width>0&&(!n||!n.height||r.bottom<=n.top+1)`),'phone: the bar fits above the tab bar');
+  if(process.env.SHOTS)await b.shot(`${process.env.SHOTS}/leadbar-390.png`);
+  await b.size(1440,900);
+  await key(a,'ArrowRight');
+  await b.click('#leadBar [data-lb=follow]');
+  check(await b.until(`return !document.getElementById('stage').hidden&&document.getElementById('setLead').textContent.includes('Volgt Lars')&&document.getElementById('stageQ').textContent.startsWith('2/2')`,9000),'Volgen opens the set on stage and follows Lars to his song',await b.text('#setLead'));
+  check(await b.ev(`return document.getElementById('leadBar').hidden`),'no bar on the stage you follow');
+  await b.click('#stageX');
+  check(await b.until(`return !document.getElementById('leadBar').hidden`),'off stage again: the bar is back');
+  await b.click('#leadBar [data-lb=x]');
+  check(await b.until(`return document.getElementById('leadBar').hidden`),'× hides it');
+  await a.click('#stageX');
+  check(await b.ev(`return document.getElementById('leadBar').hidden`),'nobody leads: no bar');
+  // A reload while someone leads: the bar comes from GET /api/live/sets.
+  await a.click('#lMain [data-a=playall]'); await action(a,'lead');
+  await b.go('/planner');
+  check(await b.until(`return !document.getElementById('leadBar').hidden`,8000),'after a reload the bar is there at once');
+  await a.click('#stageX');
 } catch(e){finish(e)}
 finish();
