@@ -6,7 +6,7 @@ import { parseSong, parseClock } from '../song/parse.ts';
 
 export type Kind = 'optreden' | 'repetitie';
 /** song 0: not a band song ("los nummer"), logged by title. take: that night's take (derived on read). */
-export interface PlayedItem { song: number; revision?: number; title: string; artist?: string; key?: string; transpose?: number; capo?: number; take?: number }
+export interface PlayedItem { song: number; version?: number; revision?: number; title: string; artist?: string; key?: string; transpose?: number; capo?: number; take?: number }
 /** auto: the songs come from the night's recording; recorded: how many songs it holds (event entries). */
 export interface Played { id: number; day: string; kind: Kind; place: string; note: string; setlist?: number; setlist_name?: string; event?: number; created_by?: string; rev: number; items: PlayedItem[]; auto?: boolean; recorded?: number }
 export interface SongLite { id: number; title: string; status: string; key?: string }
