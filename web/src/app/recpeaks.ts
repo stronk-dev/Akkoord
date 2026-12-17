@@ -3,6 +3,8 @@
 // fetched in blocks as the view needs them and kept for the session. Without
 // server peaks the waveform uses the stored overview (4000 pairs).
 
+import { api } from './core.ts';
+import type { WaveSource } from './recplayer.ts';
 import { pickLevel, envelopeOf, type Envelope, type PeakLevel } from '../music/recedit.ts';
 
 const BLOCK = 4096; // pairs per request
@@ -36,6 +38,29 @@ export function levelsOf(id: number): Promise<Info | null> {
   }
   return p;
 }
+
+// Nu speelt and Timing can open together. Share only the selected source's
+// request, never a cache keyed by recording ID across playback sessions.
+interface Overview { peaks?: number[]; duration: number }
+const overviews = new WeakMap<WaveSource, Promise<Overview | null>>();
+export async function loadOverview(source: WaveSource, current: () => boolean): Promise<boolean> {
+  if (source.peaks?.length || await levelsOf(source.id) || !current()) return false;
+  let request = overviews.get(source);
+  if (!request) {
+    request = api<Overview>('GET', `/api/recordings/${source.id}`, undefined, true).then(r => {
+      if (r.ok) return { peaks: r.j.peaks, duration: r.j.duration };
+      overviews.delete(source);
+      return null;
+    });
+    overviews.set(source, request);
+  }
+  const data = await request;
+  if (!data?.peaks?.length || !current()) return false;
+  source.peaks = data.peaks;
+  if ((source.line || !source.duration) && data.duration > 0) source.duration = data.duration;
+  return true;
+}
+
 /** Forget a recording's peaks (they were made or changed). */
 export function forgetPeaks(id: number) {
   infos.delete(id); known.delete(id);
