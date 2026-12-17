@@ -582,6 +582,10 @@ body.np-open #toast{bottom:min(calc(var(--safe-end) + 22px + var(--panel-h,0px))
 @media(max-width:700px){
   body.has-recmini:not(.np-open) #toast{bottom:calc(var(--safe-end) + 80px + var(--mini-h,80px))}
   body.np-open #toast{bottom:min(calc(10px + var(--panel-h,0px)),calc(var(--safe-h) - 80px))}
+  /* Let the last line scroll above the transport. Keep page-fit modes
+     unchanged: they measure the whole pane and have their own pager. */
+  body.has-recmini #pages:is(.screen.scroll,.fitw)::after{content:"";flex:0 0 calc(16px + var(--mini-h,80px))}
+  body.np-open #pages:is(.screen.scroll,.fitw)::after{flex-basis:max(0px,calc(var(--panel-h,0px) - 48px))}
 }
 /* Keep the selected iframe mounted when Meespelen is folded. */
 body>#recNow.np-folded{left:-10000px;right:auto;pointer-events:none;opacity:0;animation:none}
@@ -758,7 +762,10 @@ export function initNowPlaying() {
   // off-screen frames in compact mode never contribute to the stack.
   const stack = new ResizeObserver(entries => {
     for (const {target} of entries) {
-      $('toast').style.setProperty(target === mini ? '--mini-h' : '--panel-h', (target as HTMLElement).offsetHeight + 'px');
+      const key = target === mini ? '--mini-h' : '--panel-h';
+      const height = (target as HTMLElement).offsetHeight + 'px';
+      $('toast').style.setProperty(key, height);
+      $('pages').style.setProperty(key, height);
     }
   });
   stack.observe(mini); stack.observe(el);
