@@ -6,7 +6,7 @@ import { commitmentPath, commitmentLabel, type Commitment } from './destinations
 import { noticeHtml, visitNotice, type Notice } from './talkview.ts';
 
 interface Learn { song:number; title:string; done:boolean; reference?:number }
-interface Work { song:number; section:string; done:boolean }
+import type { WorkItem as Work } from '../music/practice.ts';
 const startKey = () => 'akkoord.start.' + owner();
 export const startToday = () => !!app.me && full() && load(startKey(), false);
 let render = 0;
@@ -61,7 +61,9 @@ export async function showToday() {
     const songs = mine.length ? await get<{id:number;title:string}[]>('/api/songs') : null;
     if (!active()) return;
     const names = new Map((songs?.ok ? songs.j : []).map(s => [s.id,s.title]));
-    const work = mine.map(it=>link('/liedjes/'+it.song+(it.section ? '?oefen='+encodeURIComponent(it.section) : ''),names.get(it.song)||'Liedje',it.section || 'Werklijst')).join('');
+    const work = mine.map(it=>link(!it.song||it.change ? '/oefenen?item='+it.id :
+      '/liedjes/'+it.song+(it.section ? '?oefen='+encodeURIComponent(it.section) : ''),it.song ? names.get(it.song)||'Liedje' : it.collection||'Collectie',
+      [it.part_label,it.section,it.change?.replace('>',' → ')].filter(Boolean).join(' · ') || 'Werklijst')).join('');
     $('jdLearn').innerHTML = (learn.length ? link('/band/leerlijst','Mijn leerlijst',learn.map(it=>it.title).join(' · ')) : '') + work ||
       empty(w.ok && (l.ok || l.status===404) ? 'Voeg een liedje of sectie toe aan je werklijst.' : 'Werklijst niet bereikbaar.');
   });

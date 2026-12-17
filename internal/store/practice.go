@@ -14,14 +14,25 @@ import (
 // query here is keyed by the member's own id.
 
 // WorkItem is one thing on a member's work list. Section "" is the whole song.
+type WorkSource struct {
+	Song       int64  `json:"song"`
+	Sheet      int64  `json:"sheet,omitempty"`
+	Section    string `json:"section"`
+	Part       string `json:"part,omitempty"`
+	PartLabel  string `json:"part_label,omitempty"`
+	Instrument string `json:"instrument,omitempty"`
+	Change     string `json:"change,omitempty"`
+	Shapes     string `json:"shapes,omitempty"`
+}
+
 type WorkItem struct {
-	ID      int64  `json:"id"`
-	Song    int64  `json:"song"`
-	Section string `json:"section"`
-	Note    string `json:"note"`
-	Pos     int    `json:"pos"`
-	Created int64  `json:"created"`        // unix seconds
-	Done    int64  `json:"done,omitempty"` // unix seconds; 0 = open
+	WorkSource
+	Collection string `json:"collection,omitempty"`
+	ID         int64  `json:"id"`
+	Note       string `json:"note"`
+	Pos        int    `json:"pos"`
+	Created    int64  `json:"created"`        // unix seconds
+	Done       int64  `json:"done,omitempty"` // unix seconds; 0 = open
 }
 
 // PracticeEntry is one drill in the practice log: what was drilled (a
@@ -74,50 +85,42 @@ func (s *Store) PracticeSong(ctx context.Context, ws, song int64) error {
 	return nil
 }
 
-const workCols = `w.id, w.song_id, w.section, w.note, w.pos, w.created_at, coalesce(w.done_at, 0)`
+const workCols = `w.id, coalesce(w.song_id,0), w.section, w.note, w.pos, w.created_at, coalesce(w.done_at, 0),
+ coalesce(v.id,0),coalesce(v.name,''), w.part_key,w.part_label,w.instrument,w.change,w.shapes`
+
+// Check visibility on each read too. An ownership change cannot expose
+// someone else's collection name via an existing personal work item.
+const workFrom = ` FROM work_items w
+ LEFT JOIN voicing_sheets v ON v.id=w.sheet_id AND v.song_id IS NULL AND
+ ((v.workspace_id=w.workspace_id AND v.owner_account IS NULL)
+ OR v.owner_account=(SELECT account_id FROM members WHERE id=w.member_id)) `
 
 func scanWork(sc interface{ Scan(...any) error }) (WorkItem, error) {
 	var it WorkItem
-	err := sc.Scan(&it.ID, &it.Song, &it.Section, &it.Note, &it.Pos, &it.Created, &it.Done)
+	err := sc.Scan(&it.ID, &it.Song, &it.Section, &it.Note, &it.Pos, &it.Created, &it.Done, &it.Sheet, &it.Collection, &it.Part, &it.PartLabel, &it.Instrument, &it.Change, &it.Shapes)
 	return it, err
 }
 
 func (s *Store) workItem(ctx context.Context, m Member, id int64) (WorkItem, error) {
-	it, err := scanWork(s.DB.QueryRowContext(ctx, `SELECT `+workCols+` FROM work_items w WHERE w.id = ? AND w.member_id = ?`, id, m.ID))
+	it, err := scanWork(s.DB.QueryRowContext(ctx, `SELECT `+workCols+workFrom+` WHERE w.id = ? AND w.member_id = ?`, id, m.ID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return it, ErrNotFound
 	}
 	return it, err
 }
 
-// AddWork puts a song or section on the member's work list, at the end. If it
-// is already open there, that item is returned (with the note replaced when a
-// new one is given); created reports whether a new item was made.
-func (s *Store) AddWork(ctx context.Context, m Member, song int64, section, note string) (it WorkItem, created bool, err error) {
+// AddWork stores private practice targets. A part label is the member's own
+// snapshot and confers no rights. Resolve access and deduplicate in the same
+// transaction so two devices cannot race to create the same open item.
+func (s *Store) AddWork(ctx context.Context, m Member, src WorkSource, note string) (it WorkItem, created bool, err error) {
 	var id int64
-	err = s.DB.QueryRowContext(ctx, `SELECT id FROM work_items WHERE member_id = ? AND song_id = ? AND section = ? AND done_at IS NULL`,
-		m.ID, song, section).Scan(&id)
-	switch {
-	case err == nil:
-		if note != "" {
-			if _, err := s.DB.ExecContext(ctx, `UPDATE work_items SET note = ? WHERE id = ?`, note, id); err != nil {
-				return it, false, err
-			}
-		}
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		return addWork(ctx, tx, m, src, note, false, &id, &created)
+	})
+	if err == nil {
 		it, err = s.workItem(ctx, m, id)
-		return it, false, err
-	case !errors.Is(err, sql.ErrNoRows):
-		return it, false, err
 	}
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO work_items(workspace_id, member_id, song_id, section, note, pos, created_at)
-		VALUES (?, ?, ?, ?, ?, (SELECT coalesce(max(pos), 0) + 1 FROM work_items WHERE member_id = ? AND done_at IS NULL), ?)`,
-		m.Workspace.ID, m.ID, song, section, note, m.ID, now())
-	if err != nil {
-		return it, false, err
-	}
-	id, _ = res.LastInsertId()
-	it, err = s.workItem(ctx, m, id)
-	return it, true, err
+	return it, created, err
 }
 
 // UpdateWork changes the note (when note is not nil) and ticks an item off or
@@ -182,10 +185,10 @@ func (s *Store) LogDrill(ctx context.Context, m Member, e PracticeEntry) (int64,
 func (s *Store) Practice(ctx context.Context, m Member, today string, since int64) (Practice, error) {
 	p := Practice{Work: []WorkItem{}, Drills: []PracticeEntry{}}
 	for _, q := range []string{
-		`SELECT ` + workCols + ` FROM work_items w JOIN songs s ON s.id = w.song_id
-			WHERE w.member_id = ? AND s.workspace_id = ? AND s.deleted_at IS NULL AND w.done_at IS NULL ORDER BY w.pos, w.id`,
-		`SELECT ` + workCols + ` FROM work_items w JOIN songs s ON s.id = w.song_id
-			WHERE w.member_id = ? AND s.workspace_id = ? AND s.deleted_at IS NULL AND w.done_at IS NOT NULL ORDER BY w.done_at DESC, w.id DESC LIMIT 200`,
+		`SELECT ` + workCols + workFrom + `LEFT JOIN songs s ON s.id=w.song_id
+			WHERE w.member_id = ? AND w.workspace_id = ? AND (w.song_id IS NULL OR s.workspace_id=w.workspace_id AND s.deleted_at IS NULL) AND w.done_at IS NULL ORDER BY w.pos, w.id`,
+		`SELECT ` + workCols + workFrom + `LEFT JOIN songs s ON s.id=w.song_id
+			WHERE w.member_id = ? AND w.workspace_id = ? AND (w.song_id IS NULL OR s.workspace_id=w.workspace_id AND s.deleted_at IS NULL) AND w.done_at IS NOT NULL ORDER BY w.done_at DESC, w.id DESC LIMIT 200`,
 	} {
 		rows, err := s.DB.QueryContext(ctx, q, m.ID, m.Workspace.ID)
 		if err != nil {
@@ -285,4 +288,44 @@ func (s *Store) NextGig(ctx context.Context, ws int64, today string) (*Gig, erro
 		}
 	}
 	return &g, nil
+}
+
+func addWork(ctx context.Context, tx *sql.Tx, m Member, src WorkSource, note string, onlyNew bool, id *int64, created *bool) error {
+	var allowed bool
+	var e error
+	if src.Sheet != 0 {
+		e = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM voicing_sheets WHERE id=? AND song_id IS NULL AND `+visibleSheet+`)`, src.Sheet, m.Workspace.ID, m.Account).Scan(&allowed)
+	} else {
+		e = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM songs WHERE id=? AND workspace_id=? AND deleted_at IS NULL)`, src.Song, m.Workspace.ID).Scan(&allowed)
+	}
+	if e != nil {
+		return e
+	}
+	if !allowed {
+		return ErrNotFound
+	}
+	e = tx.QueryRowContext(ctx, `SELECT id FROM work_items WHERE member_id=? AND song_id IS nullif(?,0) AND sheet_id IS nullif(?,0)
+            AND section=? AND part_key=? AND shapes=? AND (shapes!='' OR change=?) AND done_at IS NULL ORDER BY id LIMIT 1`,
+		m.ID, src.Song, src.Sheet, src.Section, src.Part, src.Shapes, src.Change).Scan(id)
+	if e == nil {
+		if note != "" {
+			if onlyNew {
+				return ErrConflict
+			}
+			_, e = tx.ExecContext(ctx, `UPDATE work_items SET note=? WHERE id=? AND member_id=?`, note, *id, m.ID)
+		}
+		return e
+	}
+	if !errors.Is(e, sql.ErrNoRows) {
+		return e
+	}
+	res, e := tx.ExecContext(ctx, `INSERT INTO work_items(workspace_id,member_id,song_id,sheet_id,section,part_key,part_label,instrument,change,shapes,note,pos,created_at)
+            VALUES(?,?,nullif(?,0),nullif(?,0),?,?,?,?,?,?,?,(SELECT coalesce(max(pos),0)+1 FROM work_items WHERE member_id=? AND done_at IS NULL),?)`,
+		m.Workspace.ID, m.ID, src.Song, src.Sheet, src.Section, src.Part, src.PartLabel, src.Instrument, src.Change, src.Shapes, note, m.ID, now())
+	if e != nil {
+		return e
+	}
+	*created = true
+	*id, e = res.LastInsertId()
+	return e
 }

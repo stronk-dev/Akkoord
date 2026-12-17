@@ -2,7 +2,11 @@
 // gig cue. There is no scheduling: members decide what needs work and tick it
 // off. Times are unix seconds; days are the device's local days.
 
-export interface WorkItem { id: number; song: number; section: string; note: string; pos: number; created: number; done?: number }
+export interface WorkItem {
+  id:number; song:number; section:string; note:string; pos:number; created:number; done?:number;
+  sheet?:number; collection?:string; change?:string; shapes?:string;
+  part?:string; part_label?:string; instrument?:string;
+}
 /** A drill (no score: what was drilled, from which bron, at which tempo). shapes: vorm keys (music/vorm.ts), '' on rows from before vormen. */
 export interface Drill { id?: number; song: number; sheet?: number; section: string; kind?: 'drill' | 'reeks' | 'mix'; change: string; shapes: string; bpm?: number; count?: number; seconds: number; at: number }
 export interface PGig { day: string; songs: number[]; setlist_name?: string; place?: string; start?: string }

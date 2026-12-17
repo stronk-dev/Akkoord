@@ -1,4 +1,6 @@
 import { api, actToast, nav, toast } from './core.ts';
+import { snapshot, type PracticePart } from '../music/workplan.ts';
+import { changeWork } from './workqueue.ts';
 import { choose } from './choose.ts';
 
 export async function assignSong(song: number, title: string) {
@@ -13,9 +15,9 @@ export async function assignSong(song: number, title: string) {
   actToast(`${title} staat op de leerlijst van ${who.name}.`, [{label:'Leerlijsten',run:()=>nav('/band/leerlijst')}]);
 }
 
-export async function practiceLater(song: number, section = '') {
+export async function practiceLater(song: number, section = '', part?:PracticePart) {
   // An empty note keeps the existing private note on an already-open item.
-  const r = await api('POST','/api/practice/work',{song,section,note:''});
-  if (!r.ok) { toast('Toevoegen aan je werklijst lukte niet.'); return }
+  const r = await changeWork([],'POST','',{song,section,note:'',...snapshot(part)});
+  if (!r) { toast('Toevoegen aan je werklijst lukte niet.'); return }
   actToast('Op je eigen werklijst.', [{label:'Oefenen',run:()=>nav('/oefenen?lijst=1')}]);
 }

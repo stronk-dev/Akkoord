@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { localOverlay, replaceLocal, changeFor, type PendingWork } from './workedits.ts';
+import { plan, resolveEntry, visibleWork, reorderWork, type PracticeParts } from './workplan.ts';
+const base={song:7,id:1,section:'Refrein',pos:1,note:'',created:300};
+const bass={...base,id:2,part:'b',part_label:'Bas',instrument:'Bas',pos:2};
+const second={...base,id:3,part:'v',part_label:'Tweede stem',instrument:'Zang',pos:3};
+
+test('a practice session preserves repeats and never advances a changed set entry',()=>{
+  const gig={id:1,name:'Set',items:[{song:1,capo:4},{},{song:1,transpose:-2}]};
+  const s=plan([base,bass,{...second,done:11}],gig);
+  assert.equal(s.entries.length,4);
+  assert.equal(resolveEntry(s.entries[1],[bass],gig)?.work?.id,2);
+  assert.equal(resolveEntry(s.entries[1],[second],gig),null);
+  assert.equal(resolveEntry(s.entries[2],[],gig)?.item?.capo,4);
+  assert.equal(resolveEntry(s.entries[3],[],gig)?.item?.transpose,-2);
+  assert.equal(resolveEntry(s.entries[3],[],{...gig,id:3}),null);
+});
+test('roles filter my own work, retaining custom labels after reassignment',()=>{
+  const parts:PracticeParts=new Map([[7,[{key:'b',label:'Bas',instrument:'Bas',players:[{id:1}]}]]]);
+  assert.ok(visibleWork(bass,parts,'mine',1));
+  assert.ok(visibleWork(base,parts,'i:Bas',2));
+  assert.ok(!visibleWork(second,parts,'mine',1));
+  assert.ok(visibleWork(second,parts,'p:Tweede stem',1));
+  assert.deepEqual(reorderWork([base,bass,second],[base,second],3,-1),[3,2,1]);
+});
+test('edits made before a server ID arrives survive reordering and completion',()=>{
+  const queue:PendingWork[]=[];
+  let list=[base];
+  function queueEdit(method:string,path:string,body:any) {
+    const edit=changeFor(list,method,path,body,'token')!;
+    queue.push({local:-30,created:305,edit});
+    list=localOverlay([base],queue);
+  }
+  queueEdit('POST','',{sheet:4,song:0,section:'',note:''});
+  queueEdit('PATCH','/-30',{note:'bridge'});
+  queueEdit('PUT','/order',{ids:[-30,1]});
+  queueEdit('PATCH','/-30',{done:true});
+  assert.equal(list[1].note,'bridge');
+  assert.equal(list[1].done,305);
+  assert.equal(list[1].pos,1);
+  replaceLocal(queue,-30,42);
+  assert.equal(queue[1].edit.id,42);
+  assert.deepEqual(queue[2].edit.ids,[42,1]);
+  assert.deepEqual(queue[2].edit.before_ids,[1,42]);
+  assert.equal(queue[3].edit.id,42);
+});
