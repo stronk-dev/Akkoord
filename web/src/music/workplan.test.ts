@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { localOverlay, replaceLocal, changeFor, type PendingWork } from './workedits.ts';
+import { workOwners, staleWorkKeys, localOverlay, replaceLocal, changeFor, type PendingWork } from './workedits.ts';
 import { plan, resolveEntry, visibleWork, reorderWork, type PracticeParts } from './workplan.ts';
 const base={song:7,id:1,section:'Refrein',pos:1,note:'',created:300};
 const bass={...base,id:2,part:'b',part_label:'Bas',instrument:'Bas',pos:2};
@@ -44,4 +44,20 @@ test('edits made before a server ID arrives survive reordering and completion',(
   assert.deepEqual(queue[2].edit.ids,[42,1]);
   assert.deepEqual(queue[2].edit.before_ids,[1,42]);
   assert.equal(queue[3].edit.id,42);
+});
+
+test('switches preserve queues and bookmarks but sign-out and access loss drop them',()=>{
+  const jazz={slug:'jazz',id:10,member:1,tier:'lid'};
+  const rock={slug:'rock',id:20,member:7,tier:'invaller'};
+  for(const area of ['work','practise'] as const) {
+    const prefix='akkoord.'+area+'.';
+    const a=prefix+'jazz.10.1',b=prefix+'rock.20.7';
+    const keys=[a,b,'akkoord.band'];
+    for(const here of ['jazz.10.1','rock.20.7'])
+      assert.deepEqual(staleWorkKeys(keys,area,workOwners([jazz,rock],here)),[]);
+    assert.deepEqual(staleWorkKeys(keys,area,workOwners([jazz,{...rock,tier:'aanhang'}])),[b]);
+    assert.deepEqual(staleWorkKeys(keys,area,workOwners([{...jazz,member:9},rock])),[a]);
+    assert.deepEqual(staleWorkKeys(keys,area,undefined,'rock'),[b]);
+    assert.deepEqual(staleWorkKeys(keys,area),[a,b]);
+  }
 });

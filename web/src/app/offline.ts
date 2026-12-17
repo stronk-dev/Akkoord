@@ -7,6 +7,7 @@
 
 import { $, app, on, owner, removeStored, band, full, esc, type MyBand, type Me } from './core.ts';
 import { icon } from './icons.ts';
+import { staleWorkKeys, workOwners } from '../music/workedits.ts';
 import { onLive } from './live.ts';
 import { isoLocal } from './quorum.ts';
 import {
@@ -300,15 +301,21 @@ export function offlineSummary(): string {
   return `<strong>${status}</strong><br>${what}${usage ? '<br>'+esc(usage) : ''}`;
 }
 
+function prunePractice(owners?:Set<string>, slug?:string) {
+  try {
+    for(const k of staleWorkKeys(Object.keys(localStorage),'work',owners,slug)) removeStored(k);
+  } catch { /* local storage unavailable */ }
+  try {
+    for(const k of staleWorkKeys(Object.keys(sessionStorage),'practise',owners,slug)) sessionStorage.removeItem(k);
+  } catch { /* session storage unavailable */ }
+}
+
 /** Drop cached band data from this device: one band (left it, or switched off), or all (logout). */
 export function clearOffline(slug?: string, keepBandChoice = false) {
   ++generation;
   removeStored(WARM_KEY);
+  if(!keepBandChoice)prunePractice(undefined,slug);
   try {
-    if (!keepBandChoice) {
-      for (const key of Object.keys(localStorage)) if (key.startsWith('akkoord.work.'+(slug?slug+'.':''))) removeStored(key);
-      for (const key of Object.keys(sessionStorage)) if (key.startsWith('akkoord.practise.'+(slug?slug+'.':'')))sessionStorage.removeItem(key);
-    }
     for (const key of Object.keys(localStorage)) {
       if (key.startsWith(WARM_KEY + '.' + (slug ? slug + '.' : '')) || key.startsWith('akkoord.role.draft.' + (slug ? slug + '.' : ''))) removeStored(key);
     }
@@ -336,9 +343,7 @@ export function initOffline() {
   on('me', () => {
     if (!app.me) { clearOffline(); lastOwner = ''; return }
     if(Array.isArray(app.me.bands)) {
-      const allowed=new Set(app.me.bands.filter(b=>b.tier==='lid'||b.tier==='invaller').map(b=>'akkoord.work.'+b.slug+'.'+b.id+'.'+b.member));
-      if(full())allowed.add('akkoord.work.'+band()+'.'+owner());
-      try {for(const k of Object.keys(localStorage))if(k.startsWith('akkoord.work.')&&!allowed.has(k))removeStored(k)} catch{ /* unavailable */ }
+      prunePractice(workOwners(app.me.bands,full()?band()+'.'+owner():undefined));
     }
     if (owner() !== lastOwner) { reset(); lastOwner = owner() }
     schedule();
