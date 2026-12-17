@@ -25,10 +25,11 @@ var ErrConflict = errors.New("conflict")
 
 // PlanMember is a band member as the planner sees them.
 type PlanMember struct {
-	ID     int64    `json:"id"`
-	Name   string   `json:"name"`
-	Roles  []string `json:"roles"`
-	Avatar int64    `json:"avatar,omitempty"` // avatar version, 0 = none
+	ID       int64    `json:"id"`
+	Name     string   `json:"name"`
+	Roles    []string `json:"roles"` // usual, for quorum
+	AllRoles []string `json:"all_roles"`
+	Avatar   int64    `json:"avatar,omitempty"` // avatar version, 0 = none
 }
 
 type Availability struct {
@@ -171,7 +172,7 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 		return p, err
 	}
 	for rows.Next() {
-		m := PlanMember{Roles: []string{}}
+		m := PlanMember{Roles: []string{}, AllRoles: []string{}}
 		if err := rows.Scan(&m.ID, &m.Name, &m.Avatar); err != nil {
 			rows.Close()
 			return p, err
@@ -182,7 +183,7 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 	if err := rows.Err(); err != nil {
 		return p, err
 	}
-	rows, err = s.DB.QueryContext(ctx, `SELECT r.member_id, r.role FROM member_roles r JOIN members m ON m.id = r.member_id
+	rows, err = s.DB.QueryContext(ctx, `SELECT r.member_id, r.role, coalesce(r.usual, 0) FROM member_roles r JOIN members m ON m.id = r.member_id
 		WHERE m.workspace_id = ? AND m.removed_at IS NULL ORDER BY r.role`, ws)
 	if err != nil {
 		return p, err
@@ -190,13 +191,17 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 	for rows.Next() {
 		var id int64
 		var role string
-		if err := rows.Scan(&id, &role); err != nil {
+		var usual bool
+		if err := rows.Scan(&id, &role, &usual); err != nil {
 			rows.Close()
 			return p, err
 		}
 		for i := range p.Members {
 			if p.Members[i].ID == id {
-				p.Members[i].Roles = append(p.Members[i].Roles, role)
+				p.Members[i].AllRoles = append(p.Members[i].AllRoles, role)
+				if usual {
+					p.Members[i].Roles = append(p.Members[i].Roles, role)
+				}
 			}
 		}
 	}
@@ -412,11 +417,6 @@ func (s *Store) replaceRoles(ctx context.Context, del, ins string, key int64, ro
 		}
 	}
 	return tx.Commit()
-}
-
-func (s *Store) SetMemberRoles(ctx context.Context, memberID int64, roles []string) error {
-	return s.replaceRoles(ctx, `DELETE FROM member_roles WHERE member_id = ?`,
-		`INSERT OR IGNORE INTO member_roles(member_id, role) VALUES (?,?)`, memberID, roles)
 }
 
 func (s *Store) SetRequiredRoles(ctx context.Context, ws int64, roles []string) error {
@@ -854,7 +854,7 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
               AND (o.sheet_id IS NOT NULL OR o.song_id IS NOT NULL) AND o.section = work_items.section
               AND o.part_key=work_items.part_key AND o.shapes=work_items.shapes AND (o.shapes!='' OR o.change=work_items.change))`,
 		`UPDATE work_items SET member_id = ?2 WHERE member_id = ?1`,
-		`INSERT OR IGNORE INTO member_roles(member_id, role) SELECT ?2, role FROM member_roles WHERE member_id = ?1`,
+		`INSERT OR IGNORE INTO member_roles(member_id, role, usual) SELECT ?2, role, usual FROM member_roles WHERE member_id = ?1`,
 		// A fresh version, so no cached URL of into's earlier avatar shows this one.
 		`INSERT OR IGNORE INTO member_avatars(member_id, mime, bytes, updated_at)
 			SELECT ?2, mime, bytes, max(updated_at, CAST(unixepoch('subsec') * 1000 AS INTEGER)) FROM member_avatars WHERE member_id = ?1`,

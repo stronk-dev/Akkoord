@@ -253,7 +253,7 @@ func (s *Store) momentLeft(ctx context.Context, v Member, may MomentMay, now tim
 	rows.Close()
 	var out []MomentCard
 	for _, l := range ls {
-		roles, _ := column(ctx, s.DB, `SELECT role FROM member_roles WHERE member_id = ? ORDER BY role`, l.id)
+		roles, _ := column(ctx, s.DB, `SELECT role FROM member_roles WHERE member_id = ? AND usual = 1 ORDER BY role`, l.id)
 		c := MomentCard{Kind: "member_left", Subject: "m" + strconv.FormatInt(l.id, 10), Band: v.Workspace.Name, Name: l.name, Roles: roles}
 		c.Instruments = prikOf(append(slices.Clone(roles), l.inst)...)
 		if may.Ask {
