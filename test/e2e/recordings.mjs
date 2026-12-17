@@ -526,7 +526,7 @@ try {
   check(await B.ev(`return !${au}.paused&&${au}.currentTime>${t1}&&!document.getElementById('recMini').hidden&&document.getElementById('recMini').textContent.includes('Tweede nummer')`), 'still playing in the mini player on another view',
     await B.ev(`return [${au}.paused,${au}.currentTime,document.getElementById('recMini').textContent]`));
   await B.click('#recMini .rmt');
-  check(await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/${take.id}'&&document.getElementById('recMini').hidden&&!${au}.paused`), 'the title goes back to the recording, still playing');
+  check(await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/${take.id}'&&!document.getElementById('recMini').hidden&&!${au}.paused`), 'the title goes back to the recording, still playing, the mini player stays');
   await B.ev(`${au}.pause()`);
   await B.go('/opnames/' + id);
   await B.until(`return document.querySelector('[data-a=export]')`);
