@@ -78,12 +78,12 @@ try{
   await a.click(path+'[data-part="4"] [data-role="edit"]');
   await a.type(path+'[name=label]','Lage stem');
   await a.click('.srChoice input[value=yes]');
-  check(await a.ev("return document.querySelector('[data-empty]').hidden && document.querySelector('.srChoice input[value=yes]').checked"),'choose a player');
+  check(await a.ev("return document.querySelector('.songRoles[open] [data-empty]').hidden && document.querySelector('.srChoice input[value=yes]').checked"),'choose a player');
   await a.click('.srChoice input[value=offer]');
   check(await a.ev("return document.querySelector('.srChoice input[value=offer]').checked && !document.querySelector('.srChoice input[value=yes]').checked"),'switch player to offer');
   await shots(a,'edit');
   await a.click('.srChoice input[value=\"\"]');
-  check(await a.ev("return !document.querySelector('[data-empty]').hidden"),'return to vacancy without committing intermediate choices');
+  check(await a.ev("return !document.querySelector('.songRoles[open] [data-empty]').hidden"),'return to vacancy without committing intermediate choices');
   await a.click(path+'[type=submit]');
   check(await text(a,path+'[data-part="4"]','Lage stem'),'rename one part');
   await a.click(path+'[data-part="4"] [data-role=more]');
