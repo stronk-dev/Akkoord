@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-17-geluidscheck",
+    "date": "2026-12-17",
+    "title": "Eerst even luisteren, dan opnemen",
+    "items": [
+      "Kies bij Opnames je microfoon en controleer het niveau. Met Geluidscheck kun je tien seconden opnemen en terugluisteren. De proef blijft in dit venster.",
+      "Je kunt ook zonder verbinding beginnen. Open Akkoord later in dezelfde browser met hetzelfde account en dezelfde band. Zodra je online bent, gaat de opname naar je privéopnames. Wis je browsergegevens niet voor de upload klaar is.",
+      "Zet tijdens het spelen een markering. Stopt de microfoon en is de opname goed afgesloten? Kies Verder opnemen om een nieuwe opname aan de vorige te koppelen."
+    ]
+  },
+  {
     "id": "2026-12-17-losse-ronde",
     "date": "2026-12-17",
     "title": "Je repetitie en de opname bij elkaar",

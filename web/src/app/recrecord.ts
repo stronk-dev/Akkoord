@@ -1,5 +1,6 @@
 // Keep a private local copy until the server confirms the final size. A
 // crash can leave an unsealed prefix, which must never look like a full take.
+import type { Rec } from './recordings.ts';
 import { app, arm, esc, api, toast, clientId, owner, on } from './core.ts';
 import { icon } from './icons.ts';
 import { setClock, shotButton } from './media.ts';
@@ -11,8 +12,8 @@ import { chooseInput, closeMicCheck, inputSummary, meterHtml, watchMeter } from 
 import { MAX_MARKS } from '../music/recmarks.ts';
 import { CHUNK, verifyPrefix } from './recupload.ts';
 
-interface Host { opened(id: number): Promise<void>; analysed(id: number, a: Analysis|undefined, duration: number, marks:number[]): void; complete(id: number, ended:boolean): Promise<void>; redraw(id: number): void }
-interface Meta { name: string; day: string; part: string; event: number; setlist: number; started?: string; kind?:string; song?:number; continuation_of?:number; continuation_client_id?:string }
+interface Host { opened(id: number): Promise<void>; analysed(r: Rec, a: Analysis|undefined, marks:number[]): Promise<boolean>; complete(id: number, ended:boolean): Promise<void>; redraw(id: number): void }
+interface Meta { name: string; day: string; part: string; event: number; setlist: number; started?: string; kind?:string; song?:number; own_work?:boolean; continuation_of?:number; continuation_client_id?:string }
 interface Pending {
   d: Draft; analysis?:Analysis; binding?:Promise<number>; sent: number; error: string; volatile: Piece[]; busy: boolean;
 }
@@ -196,7 +197,7 @@ async function finish(p: Pending) {
       const n = result.received;
       if (!Number.isSafeInteger(n) || n < 0 || n > data.size) throw failure(409);
       if (n && n !== p.sent) {
-        const checked = await verifyPrefix(remote, data, n);
+        const checked = await verifyPrefix(remote, data, n, d.request?.client_id);
         if (!checked.ok) throw failure(checked.status);
       }
       await send(p, data.slice(n), n);
@@ -209,8 +210,14 @@ async function finish(p: Pending) {
       result = c.j;
     }
     if (!mine(p)) return;
-    if (result.state !== 'draft' || result.size !== d.saved || result.received !== d.saved || result.uploader !== app.me?.id) throw failure(409);
-    d.duration ||= result.duration;
+    if (result.state !== 'draft' || result.visibility !== 'private' || result.size !== d.saved || result.received !== d.saved || result.uploader !== app.me?.id) throw failure(409);
+    // Markers are part of the take. If the revision write fails or its
+    // acknowledgement is lost, keep the same receipt and timestamps.
+    if (p.analysis || d.marks?.length) {
+      if (!await host.analysed(result, p.analysis, d.marks ?? []))
+        throw new Error('Je audio staat privé op de server. Je markeringen zijn nog niet bevestigd. Probeer opnieuw.');
+      if (!mine(p)) return;
+    }
     await removeDraft(d);
   } catch (e) {
     p.error = (e as Error).message;
@@ -223,7 +230,6 @@ async function finish(p: Pending) {
   bulletin();
   const id=idOf(d);
   if(d.ended && d.request)continuations.set(id,continuation(d));
-  if(p.analysis || d.marks?.length)host.analysed(id,p.analysis,d.duration||0,d.marks??[]);
   toast(d.ended?'Microfoon gestopt. Je opname is privé bewaard.':'Opname staat op de server. Alleen jij ziet hem, tot je hem deelt met de band.', 6000, 'nod');
   await host.complete(id,!!d.ended);
 }
@@ -234,7 +240,7 @@ const clock = (s: number) => {
   return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`;
 };
 const amount = (n: number) => n < 1024 ? n + ' B' : n < 1 << 20 ? Math.round(n / 1024) + ' kB' : (n / (1 << 20)).toFixed(1).replace('.', ',') + ' MB';
-export const recorderBusy = (id?: number) => !!live && (id === undefined || live.p.d.id === id);
+export const recorderBusy = (id?: number) => !!live && (id === undefined || idOf(live.p.d) === id);
 const supported = () => typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
 
 export function bulletin(){
@@ -270,8 +276,8 @@ async function measured(blob:Blob,mime:string):Promise<number>{
 
 export function captureToken(id:number){return find(id)?.d.request?.client_id}
 function continuation(d:Draft):Meta {
-  const {name,day,part,event,setlist,kind,song}=d.request!;
-  return {name:name.replace(/ · vervolg$/,'').slice(0,106)+' · vervolg',day,part,event,setlist,kind,song,
+  const {name,day,part,event,setlist,kind,song,own_work}=d.request!;
+  return {name:name.replace(/ · vervolg$/,'').slice(0,106)+' · vervolg',day,part,event,setlist,kind,song,own_work,
     continuation_client_id:d.request!.client_id};
 }
 
@@ -404,7 +410,7 @@ async function drain(l: Live) {
   if (!l.interrupted && l.bytes && l.bytes === d.saved) {
     try {
       // Seal promptly, before waiting for a hanging network or duration probe.
-      if(!d.remote)d.auto=true;
+      if(!d.remote || !navigator.onLine)d.auto=true;
       await append(d);
     } catch { p.error = LOCAL }
   }
@@ -431,7 +437,10 @@ function meterLoop() {
 }
 function progress(l: Live) {
   const { p } = l;
-  return `${amount(l.bytes)} opgenomen · ${amount(p.d.saved)} lokaal · ${amount(p.sent)} op de server${p.error ? ' — ' + p.error : ''}`;
+  const info=l.bytes ? `${amount(l.bytes)} opgenomen · ${amount(p.d.saved)} lokaal · ${amount(p.sent)} op de server` :
+    'Eerste audiostuk wordt opgenomen…';
+  const warning=p.error===NETWORK?'Offline. De upload gaat vanzelf verder zodra je verbinding hebt.':p.error;
+  return warning ? info+' — '+warning : info;
 }
 function draw(l: Live) {
   if (!mine(l.p)) return;

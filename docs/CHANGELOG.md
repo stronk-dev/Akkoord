@@ -6,6 +6,12 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0080 adds a member-scoped registration receipt for browser
+  recordings, the reported input channel count and an optional link to a
+  previous recording. Replaying a request after deletion cannot recreate it.
+  Browser capture can start offline. Keep the same browser profile until
+  private upload is confirmed. No new service or configuration is required.
+
 - Group unambiguous separately uploaded band rounds with the session behind
   Gespeeld. Prevent duplicate automatic plays for competing appointments in
   the same day part. Keep recording, album, archive and review keys unchanged.

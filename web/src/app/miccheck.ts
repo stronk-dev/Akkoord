@@ -61,7 +61,7 @@ export function watchMeter(root: HTMLElement | (() => HTMLElement | null), sourc
     b.hidden = !right;
     if (right) lane(b,right);
     const msg = {
-      quiet:'Nog geen duidelijk signaal.',
+      quiet:clipped?'De laatste piek was te hoog.':'Nu geen duidelijk signaal.',
       mono: channels === 1 ? 'Mono.' : 'Eén signaal gemeten.',
       single:'Signaal aan één kant. Controleer de kabels.',
       same:'Links en rechts klinken gelijk.',
@@ -93,7 +93,7 @@ async function checkSpace(el: HTMLElement) {
   const amount = free == null ? 'Vrije ruimte onbekend.' : `Ongeveer ${free >= 1e9
     ? (free/1e9).toLocaleString('nl-NL',{ maximumFractionDigits:1 })+' GB' : Math.floor(free/1e6)+' MB'} vrij voor Akkoord.`;
   el.textContent = [amount, small ? 'Weinig ruimte. Maak eerst ruimte vrij voor een lange opname.' : '',
-    persistent ? '' : 'De browser kan lokale kopieën wissen. Upload ze zo snel mogelijk.'].filter(Boolean).join(' ');
+    persistent ? '' : 'Langdurige opslag is niet gegarandeerd.'].filter(Boolean).join(' ');
 }
 
 const errors:Record<string,string> = {
@@ -116,7 +116,7 @@ export function chooseInput(): Promise<MediaStream|null> {
     <button id="micClose" aria-label="Sluiten">${icon('x')}</button></header>
     <div class="micControls">
       <label for="micInput">Microfoon</label>
-      <select id="micInput" disabled><option>Toegang vragen…</option></select>
+      <select id="micInput" disabled><option value="">Standaardingang</option></select>
       <p class="small" id="micSettings" role="status">Stereo aangevraagd.</p>
       <p class="small micWarning" id="micError" role="alert" hidden></p>
       <button id="micRefresh" hidden>Opnieuw verbinden</button>
@@ -127,7 +127,7 @@ export function chooseInput(): Promise<MediaStream|null> {
         <div class="row"><button id="micTest" aria-describedby="micHint" disabled>Proef opnemen · 10 s</button>
           <button id="micDiscard" hidden>Proef wissen</button></div>
       </div>
-      <p class="small">Niet verstuurde audio blijft hier onversleuteld, ook na uitloggen. Je browser kan deze wissen. Bij verbinding gaat ze automatisch naar je privéopnames.</p>
+      <p class="small">Je browser bewaart je opname onversleuteld, ook na uitloggen, en kan die kopie wissen. Zodra je online bent, uploadt Akkoord de opname privé.</p>
       <p id="micStorage" class="small" role="status">Opslagruimte controleren…</p>
     </div>
     <footer><button id="micCancel">Annuleren</button><button id="micStart" class="pri" disabled>${icon('rec')} Start opname</button></footer>`;
