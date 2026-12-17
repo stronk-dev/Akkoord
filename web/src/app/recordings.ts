@@ -936,7 +936,7 @@ function chapterRow(c: RChapter, i: number, t: number) {
   const loopOn = isLoop(c);
   const loopBtn = `<button class="sm" data-a="cloop" aria-pressed="${loopOn}" aria-label="Herhalen" data-tip="Dit hoofdstuk herhalen om mee te oefenen (snelheid kies je bij Snelheid)">${icon('repeat')}</button>`;
   return `<li data-i="${i}" class="${playing ? 'now' : ''}"><button class="sm" data-a="cplay" aria-label="Afspelen vanaf hier">${icon('play')}</button>
-    <span class="n">${i + 1}</span><span class="rt">${nameHtml(chName(c))}${full()&&c.song&&c.id?` <a class="small" href="/liedjes/${c.song}?uitlijnen=${cur!.id}:${esc(c.id)}">Timing…</a>`:''}${take ? ` <a href="/opnames/${take}" class="small" aria-label="Naar de take met partijen" data-tip="Partijen beschikbaar in de take">${icon('sliders')}</a>` : ''}${song ? ` <a href="/liedjes/${song.id}${c.version ? `?versie=${c.version}` : ''}" class="small">liedje</a>${verTag(c.song, c.version)}` : c.song ? ' <span class="small">verwijderd liedje</span>' : ''}</span>
+    <span class="n">${i + 1}</span><span class="rt">${nameHtml(chName(c))}${full()&&!cur!.read_only&&song&&c.id?` <a class="small" href="/liedjes/${c.song}?${c.version?`versie=${c.version}&amp;`: ''}uitlijnen=${cur!.id}:${esc(c.id)}">Timing…</a>`:''}${take ? ` <a href="/opnames/${take}" class="small" aria-label="Naar de take met partijen" data-tip="Partijen beschikbaar in de take">${icon('sliders')}</a>` : ''}${song ? ` <a href="/liedjes/${song.id}${c.version ? `?versie=${c.version}` : ''}" class="small">liedje</a>${verTag(c.song, c.version)}` : c.song ? ' <span class="small">verwijderd liedje</span>' : ''}</span>
     ${favHtml(c)}${loopBtn}<span class="small rtime">${clock(c.start)} · ${clock(c.end - c.start)}</span>${marksHtml(c, i)}${c.song && !cur!.take && cur!.visibility === 'band' ? `<span data-jchapter="${esc(c.id)}">${ratingLine(judged(cur!.id, c.id))}</span>` : ''}</li>`;
 }
 const isLoop = (s: Span) => { const l = P.currentLoop(); return mine() && !!l && Math.abs(l.start - s.start) < 0.01 && Math.abs(l.end - s.end) < 0.01 };
@@ -1980,6 +1980,9 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
   // A session chapter that is published shows as its take only (the take is what the band hears), not twice.
   const live = await livePublished(found.map(h => h.r), l);
   const all = found.filter(h => h.r.take || !live.get(h.r.id)?.has(h.chapter));
+  // The list never names a take's private parent. A helper can link it
+  // through the publications of the rounds already visible to them.
+  const helped = new Set(l.filter(r=>r.helpers?.includes(app.me!.id)).flatMap(r=>[...(live.get(r.id)?.values()??[])]));
   // A favourite given to a session chapter before it was published counts for its take.
   const takeChapter = new Map(all.filter(h => h.r.take).map(h => [h.r.id, h.chapter]));
   const remap = (vs: TakeVote[]) => vs.map(v => {
@@ -2034,10 +2037,13 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
     const pills = h.r.take || h.r.visibility === 'band' ? pillsOf(h.r, ['song', 'sessie', 'kept', 'faved', 'uploader']) : '';
     const badges = `${h.r.visibility === 'private' ? '<span class="rbadge own">Eigen ronde</span>' : ''}${h.r.state === 'draft' ? '<span class="rbadge">Concept</span>' : ''}`;
     const tip = `${h.r.take ? 'Take' : recTitle(h.r)} openen`;
+    const version=(h.c as RChapter).version;
+    const timing=full()&&h.chapter&&(!h.r.take||isMine(h.r)||helped.has(h.r.id))
+      ? `<a class="sr-timing" href="/liedjes/${songId}?${version?`versie=${version}&amp;`:''}uitlijnen=${h.r.id}:${esc(h.chapter)}">Timing…</a>` : '';
     return `<li class="sr-t${isRef ? ' isref' : ''}${on(h) ? ' on' : ''}" data-k="${esc(key(h))}">
       <button class="sm rl-play" data-rp="${i}" aria-label="Afspelen" data-tip="Deze versie van het liedje afspelen">${icon(on(h) ? 'pause' : 'play')}</button>
-      <span class="rl-when"><a href="${esc(sessieHref(h.r))}" data-tip="Naar de sessie van die dag">${dayShort(h)}</a>${h.r.part ? `<span>${esc(h.r.part)}</span>` : ''}${flags}</span>
-      <span class="sr-i">${full()&&h.chapter?`<a class="small" href="/liedjes/${songId}?uitlijnen=${h.r.id}:${esc(h.chapter)}">Timing…</a> `:''}<a class="sr-o" href="/opnames/${h.r.id}?t=${h.c.start}" data-tip="${esc(tip)}">${what || '<span class="rl-kind">Take</span>'}${sub ? ` <span class="tsub">${esc(sub)}</span>` : ''}</a>${verTag(songId, (h.c as RChapter).version)}${badges}${pills}</span>
+      <span class="rl-when"><a href="${esc(sessieHref(h.r))}" data-tip="Naar de sessie van die dag">${dayShort(h)}</a>${h.r.part ? `<span>${esc(h.r.part)}</span>` : ''}${flags}${timing}</span>
+      <span class="sr-i"><a class="sr-o" href="/opnames/${h.r.id}?t=${h.c.start}" data-tip="${esc(tip)}">${what || '<span class="rl-kind">Take</span>'}${sub ? ` <span class="tsub">${esc(sub)}</span>` : ''}</a>${verTag(songId, (h.c as RChapter).version)}${badges}${pills}</span>
       <span class="small rtime">${clock(h.c.end - h.c.start)}</span>
       <span class="sr-a">${canRef(h) ? `<button class="sm" data-rr="${i}" aria-pressed="${isRef}" aria-label="Referentie" data-tip="${isRef ? 'De referentie van de band (klik om weg te halen)' : 'Maak dit de referentie van de band: de versie om mee te spelen'}">${icon('flag')}</button>` : '<span></span>'}${h.chapter ? `<button class="sm rfav" data-rf="${i}" aria-pressed="${mine}" aria-label="Mijn favoriete take" data-tip="${mine ? 'Jouw favoriete take (klik om weg te halen)' : 'Kies dit als jouw favoriete take (alleen voor jou)'}${vs.length ? ': ' + esc(vs.map(v => v.name).join(', ')) : ''}">${icon('star')}${n ? `<b>${n}</b>` : ''}</button>` : '<span></span>'}<button class="sm" data-ab="${i}" aria-pressed="${ab.includes(key(h))}" data-tip="Vergelijken: kies twee versies (A/B)">${ab[0] === key(h) ? 'A' : ab[1] === key(h) ? 'B' : 'A/B'}</button><button class="sm" data-rl="${i}" aria-pressed="${isL}" aria-label="Herhalen" data-tip="Herhalen om mee te oefenen">${icon('repeat')}</button></span>
       ${ratingLine(judged(h.recording, h.chapter))}</li>
@@ -2421,6 +2427,7 @@ body.has-recmini .recm,body.has-recmini .setl{padding-bottom:90px}
 #sRecs .rl-when a{flex:none;color:var(--ink);font-weight:650;text-decoration:none}#sRecs .rl-when a:hover{text-decoration:underline}
 #sRecs .rl-when>span:not(.rl-f)::before{content:"· "}
 #sRecs .rl-when .rl-f{margin:0}
+#sRecs .rl-when .sr-timing{margin-left:auto;color:var(--accent,var(--ink));display:inline-flex;align-items:center;min-height:24px;font-size:12px}
 #sRecs .sr-i{grid-area:i;display:flex;flex-wrap:wrap;gap:3px 6px;align-items:center;min-width:0;font-size:12.5px}
 #sRecs .sr-i .tpills{margin:0}#sRecs .sr-i .rbadge{margin:0}
 #sRecs .sr-o{flex:0 1 auto;color:var(--mut);text-decoration:none;min-width:0;overflow-wrap:anywhere}#sRecs .sr-o:hover{color:var(--ink)}#sRecs .sr-o:hover .rl-kind,#sRecs .sr-o:hover .tname{text-decoration:underline}
