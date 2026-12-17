@@ -2307,6 +2307,10 @@ export function recordingBusy(){
   return !!(dirty || saving || unresolved || (active() && (newForm || editing || markFor)));
 }
 export async function showRecordings(id: number | null, edit = false, batch = 0, night = '', album = '', following?:()=>boolean) {
+  // A share or withdrawal can arrive while a different page is open.
+  // Refresh clean read views on re-entry, including a return to the same
+  // ID. Live cue updates within a view don't route through here.
+  const reread=navigator.onLine && !edit && !recordingBusy();
   if (!edit && editing) leaveEditor(false);
   await refresh();
   if (following && !following())return;
@@ -2334,7 +2338,7 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
     }
     const rec = +(q.get('rec') ?? 0), group = +(q.get('groep') ?? 0);
     // The same page again (back/forward between a group and none, a reload of the app's state): no new load.
-    if (nightUrl && nightCur?.key === night && edit === editing && t === null && (!rec || cur?.id === rec) && (rec || !cur || cur.id === wholeOf(nightCur, editing))) {
+    if ((!reread||!cur) && nightUrl && nightCur?.key === night && edit === editing && t === null && (!rec || cur?.id === rec) && (rec || !cur || cur.id === wholeOf(nightCur, editing))) {
       groupHi = group; drawList(); drawMain(); return;
     }
     await openNight(night, false, { edit, rec, group, following, t: t !== null ? +t : undefined }); return;
@@ -2348,7 +2352,7 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
     if (!newForm || newForm.song !== +(q.get('liedje') ?? 0)) newForm = { day: isoDay(Date.now()), file: null, kind: LOOSE_KINDS.includes(k) ? k : '', song: +(q.get('liedje') ?? 0) || 0 };
     void checkPend();
   }
-  else if (id !== null && (id !== cur?.id || t !== null || edit !== editing || nightUrl)) await openRec(id, false, t !== null ? +t : undefined, edit, following);
+  else if (id !== null && (reread || id !== cur?.id || t !== null || edit !== editing || nightUrl)) await openRec(id, false, t !== null ? +t : undefined, edit, following);
   else if (id === null && !newForm) { cur = null; nightCur = null; nightUrl = false }
   P.setViewing(cur?.id ?? 0);
   if (newForm && !cur) document.title = 'Opname toevoegen · Akkoord'; else pageTitle();

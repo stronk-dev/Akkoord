@@ -535,7 +535,7 @@ export function playChapter(i: number) {
   bound = { start: c.start, end: c.end }; plan = null;
   loop = clampLoop(line(), loop);
   seekTo(toR(line(), 0));
-  emit('state'); drawMini(); media(); mediaPosition();
+  emit('cue'); emit('state'); drawMini(); media(); mediaPosition();
 }
 /** A chapter has something to hear in the current playback (not all skipped). */
 const audibleCh = (i: number) => !!rec && makeLine({ duration: dur(), chapters: [], skips: rec.skips, cuts: shortOn ? rec.short!.cuts : [], skipping: skipping(), bound: rec.chapters[i] }).length > 0.5;
