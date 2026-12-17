@@ -325,7 +325,12 @@ try {
   check(b2 === '+20 s' && near(await B.ev(`return ${au}.currentTime`), 38, 0.3), 'a third tap adds up: "+20 s", clamped to the chapter', { b2, t: await B.ev(`return ${au}.currentTime`) });
   await sleep(600);
   const lw = await B.ev(`const r=document.querySelector('#recNow .np-wave').getBoundingClientRect();return {x:r.left+r.width*0.2,y:r.top+r.height/2}`);
+  // The actual pause event can land between taps and repaint the waveform.
+  // Force that ordering while keeping the real CDP touches and elapsed time.
+  await B.ev(`window.beforePause=document.querySelector('#recNow .np-wave');
+    window.beforePause.addEventListener('pointerup',()=>${au}.dispatchEvent(new Event('pause')),{once:true})`);
   await touch(lw.x, lw.y); await touch(lw.x, lw.y);
+  check(await B.ev('return !window.beforePause.isConnected'),'the player redrew between taps on the same chapter');
   check(await B.ev(`return document.getElementById('npBub').textContent`) === '−10 s' && near(await B.ev(`return ${au}.currentTime`), 26, 0.3), 'a double tap on the left half: −10 s (38 → 26, the cough not counted)', await B.ev(`return ${au}.currentTime`));
   // The whole session on the phone.
   await B.go(`/opnames/${id}`);
