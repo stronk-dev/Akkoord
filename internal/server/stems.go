@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/stemload"
@@ -214,6 +215,16 @@ func (s *server) stemRequest(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(400)
 			return
 		}
+		// 507 tells the worker to retain checkpoints and return the lease
+		// via /yield, just as when the completed bundle no longer fits.
+		if err := s.roomFor(0); err != nil {
+			if errors.Is(err, errDiskFull) {
+				w.WriteHeader(507)
+			} else {
+				w.WriteHeader(503)
+			}
+			return
+		}
 		s.progress(a.q, v.Progress)
 		w.WriteHeader(204)
 		return
@@ -223,7 +234,7 @@ func (s *server) stemRequest(w http.ResponseWriter, r *http.Request) {
 			case errors.Is(err, store.ErrStale), errors.Is(err, store.ErrLease):
 				runner.Yield(ctx, a.claim, time.Second)
 				w.WriteHeader(409)
-			case errors.Is(err, errDiskFull):
+			case errors.Is(err, errDiskFull), errors.Is(err, syscall.ENOSPC):
 				w.WriteHeader(507)
 			case errors.Is(err, errChecksum):
 				w.WriteHeader(422)
@@ -280,6 +291,15 @@ func (s *server) claimStem(w http.ResponseWriter, r *http.Request) {
 	b := s.stems
 	runner := b.runner(s)
 	ctx := r.Context()
+	space, err := s.recordingSpace(ctx)
+	if err != nil {
+		w.WriteHeader(503)
+		return
+	}
+	if space.Paused {
+		w.WriteHeader(204)
+		return
+	}
 	c, err := runner.ClaimParts(ctx, spec.Short)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(204)
@@ -305,6 +325,16 @@ func (s *server) claimStem(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		runner.Yield(ctx, c, time.Minute)
 		w.WriteHeader(409)
+		return
+	}
+	// Estimate two copies of each 128 kbit/s output (stage + install).
+	// Unknown durations still get the exact byte check at /complete.
+	if !space.canDerive(int64(rec.Duration * 16_000 * float64(len(partNames)) * 2)) {
+		if err := runner.Yield(ctx, c, time.Minute); err != nil {
+			w.WriteHeader(409)
+			return
+		}
+		w.WriteHeader(204)
 		return
 	}
 	life, cancel := context.WithCancel(s.parts.ctx)

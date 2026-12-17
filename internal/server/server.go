@@ -42,6 +42,10 @@ type server struct {
 	target   string
 	recMax   int64
 	recLocks recLocks
+	// Recording space admission (recording_space.go).
+	recReserve   uint64
+	recFree      func(string) (uint64, bool)
+	recAdmission sync.Mutex
 	// optional ffmpeg (ffmpeg.go, recjobs.go): "" disables the server derivations
 	ff        tools
 	jobs      *jobRunner
@@ -98,6 +102,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	a := loadAssets()
 	streams := newHub()
 	s := &server{st: &store.Store{DB: db}, assets: a, hub: streams, streams: streams, build: buildID(page, a)}
+	s.recReserve, s.recFree = diskReserve, diskFree
 	s.app = []byte(strings.Replace(string(a.rewrite(page)), "__BUILD__", s.build, 1))
 	for _, o := range opts {
 		o(s)
