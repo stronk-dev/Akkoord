@@ -39,7 +39,7 @@ make storage-setup STORAGE_PRIVATE=no STORAGE_ENCRYPTION=on
 make storage
 ```
 
-Setup restarts Akkoord, enables the worker at boot and requires a newly connected healthy worker. Review the app status and Beheer → Server → Opslag. `healthy` reflects connectivity and disk checks. Wait for `ready` after inventory reconciliation. Verify backups before choosing any placement for band recordings.
+Setup restarts Akkoord, enables the worker at boot and requires a newly connected healthy worker. Review the app status and Beheer → Mededeling en server → Opslag van opnames. `healthy` reflects connectivity and disk checks. Wait for `ready` after inventory reconciliation. Verify backups before choosing any placement for band recordings.
 
 Each host keeps its own TLS private key. A temporary CA on the app host signs both leaves, then its private signing key is discarded. The app pins the worker leaf. Only the public request and signed certificates cross the SSH sessions. The app uses a managed systemd drop-in with a narrow peer allowlist. Worker credentials, configuration and the app's recovery material stay in `/etc/akkoord-storage` on their respective hosts.
 
@@ -61,7 +61,16 @@ Run `make storage ACTION=…` from the checkout.
 
 With `STORAGE_HOST` set, an ordinary `make deploy` follows an enabled managed installation. Unavailable hosts produce a warning so the app deployment can finish. Retry with `upgrade`. Upgrade and resume renew TLS credentials within 30 days of their one-year expiry. Schedule maintenance before expiry even on quiet servers. Rotating a paused pair preserves pause. Resume performs the live registration check.
 
-After revocation or removal, re-enrol only a trusted host using setup with the original settings. Interrupted setup may preserve a disabled identity and initialized marker. Inspect both systems before retrying. Host changes roll back on command failure where possible. SSH loss or machine failure during pairing can leave the two hosts at different stages. Run `make storage` before proceeding. Use `rotate` to repair mismatched credentials for an enrolled pair. Stop and investigate any unexpected empty directory, different target ID or changed disk. Never create an empty replacement or remove the marker to bypass a failed check.
+For an emergency disconnect, a freshly signed-in admin can use **Toegang intrekken** in Beheer. This closes the private listener and writes a persistent block. Ordinary app deployments skip the blocked pair. Verify the host before using an explicit `make storage ACTION=rotate` to issue new credentials. If the browser cannot confirm persistence, run the CLI `revoke` from a trusted machine and verify status. Revocation cannot recall copies already made.
+
+After CLI revocation or removal, re-enrol only a trusted host using setup with the original settings. Interrupted setup may preserve a disabled identity and initialized marker. Inspect both systems before retrying. Host changes roll back on command failure where possible. SSH loss or machine failure during pairing can leave the two hosts at different stages. Run `make storage` before proceeding. Use `rotate` to repair mismatched credentials for an enrolled pair. Stop and investigate any unexpected empty directory, different target ID or changed disk. Never create an empty replacement or remove the marker to bypass a failed check.
+
+## Pool acceptance and rollback
+
+1. Use a disposable pool directory and isolated app database. Check that the **unpaired** app works on its own. Run the plan and inspect every mount identity. Pair with explicit settings. Test each at-rest mode in its own empty destination.
+2. Mirror synthetic recordings, including a Partijen set. Compare checksums, small seeks, upload time and space. Confirm an excluded round stays local. Interrupt a transfer and restart only the test services in both orders. An unavailable backing disk must block writes and cleanup. Restore it, wait for inventory and compare checksums again.
+3. Independently restore matching database, [keys and objects](../../internal/vaultcodec/FORMAT.md) to isolation. Verify full reads and member permissions. Record mount layout, throughput, seek latency and restore results. Get separate approval before mirroring any real band.
+4. To detach, choose local for affected bands and the server default while the worker is healthy. Wait for transfers and retirements, verify local files and playback, then uninstall. Leave remote-only disabled until a separately reviewed recovery procedure exists.
 
 ## Local verification
 
