@@ -1,4 +1,5 @@
 import { dayRecordings } from './recordings.ts';
+import { roleSummary } from './songroles.ts';
 import { discuss } from './overleg.ts';
 import { assignSong, practiceLater } from './prepare.ts';
 import { tier } from './core.ts';
@@ -207,6 +208,7 @@ function draw(force = true) {
       <button class="sm" data-a="discuss">Overleg</button>
       ${a.event.setlist ? `<a class="btn sm" href="/oefenen?bron=setlist:${a.event.setlist}">Setlijst oefenen</a>` : ''}
     </div>
+    <div id="rRoles"></div>
     ${a.event.note ? `<p class="small plnote">${esc(a.event.note)}</p>` : ''}
     ${n > 1 ? `<div class="rehProgress small"><progress max="${n}" value="${summary(a).done.length}" aria-label="Agendapunten klaar"></progress>${summary(a).done.length} van ${n} klaar</div>` : ''}
     ${nowHtml()}
@@ -219,6 +221,7 @@ function draw(force = true) {
     ${summaryHtml()}
     <section id="rehRecs"></section>
   </div>`;
+  if(a.event.setlist||a.items.some(i=>i.song))roleSummary($('rRoles'),0,a.event.id);
   void dayRecordings($('rehRecs'), a.event.day, a.event.id);
   if (refocus) v.querySelector<HTMLElement>(refocus)?.focus();
 }

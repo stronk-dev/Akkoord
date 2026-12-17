@@ -122,7 +122,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
     if (identity && identity !== owner()) return { ok:false, status:401, j:null as T };
     if (r.status === 401 && app.me) { app.me = null; emit('me') }
     if (r.status === 404 && j?.band === false && bandSlug && app.me) bandLost(bandSlug);
-    if (method !== 'GET' && r.ok && /^\/api\/(?:songs|setlists|ink|agenda|sheets|planner)(?:\/|$)/.test(path)) {
+    if (method !== 'GET' && r.ok && /^\/api\/(?:songs|songroles|setlists|ink|agenda|sheets|planner)(?:\/|$)/.test(path)) {
       // The live stream drops this tab's echoes.
       dispatchEvent(new Event('akkoord-library-changed'));
     }

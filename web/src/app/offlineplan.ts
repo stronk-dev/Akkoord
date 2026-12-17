@@ -49,7 +49,7 @@ export function plannerPath(month: string): string {
 }
 
 /** The lists every kept page needs. */
-export const BASE = ['/api/practice', '/api/songs', '/api/songs?archived=1', '/api/setlists', '/api/sheets', '/api/members', '/api/myviews'];
+export const BASE = ['/api/practice','/api/songroles', '/api/songs', '/api/songs?archived=1', '/api/setlists', '/api/sheets', '/api/members', '/api/myviews'];
 /** Per song: the document, and the member's own view, ink and the version list. */
 export const songPaths = (id: number) => [`/api/songs/${id}`, `/api/songs/${id}/myview`, `/api/songs/${id}/versions`, `/api/ink/${id}`];
 
@@ -57,7 +57,8 @@ export const songPaths = (id: number) => [`/api/songs/${id}`, `/api/songs/${id}/
 export function keepPaths(k: Keep, extra: number[] = []): Set<string> {
   const out = new Set(BASE);
   for (const m of k.months) out.add(plannerPath(m));
-  for (const id of k.sets) out.add(`/api/setlists/${id}`);
+  for (const id of k.sets) { out.add(`/api/setlists/${id}`); out.add(`/api/songroles?set=${id}`) }
+  for (const e of k.events) out.add(`/api/songroles?event=${e.id}`);
   for (const e of k.events) if (e.kind === 'repetitie') out.add(`/api/agenda/${e.id}`);
   for (const id of k.songs) for (const p of songPaths(id)) out.add(p);
   for (const id of extra) out.add(`/api/songs/${id}`);
