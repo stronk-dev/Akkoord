@@ -281,7 +281,7 @@ try {
   check(await A.until(`return document.querySelector('#dkSrc [data-src=ref]')?.textContent.includes('Referentie-take')`), 'Meespelen offers the reference take');
   await A.click('#dkSrc [data-src=ref]');
   check(await A.until(`return document.getElementById('plAudio')?.src.includes('/recordings/${take.id}/audio')`), 'Meespelen plays the reference take');
-  await A.ev(`document.querySelector('#dock [data-a=close]')?.click()`);
+  await A.ev(`document.querySelector('#recNow.np-along [data-a=close]')?.click()`);
   // J6/Q9: "Luisteren" on the setlist plays the songs' takes in order (the reference; the newest otherwise).
   await B.go('/setlijsten/' + set.id);
   await B.until(`return document.querySelector('#lMain [data-a=listen]')`);

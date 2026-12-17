@@ -63,7 +63,7 @@ try {
   await A.click('#inspX');
   // The shared session takes exclusive ownership, including pending starts.
   await A.click('#sLinks [data-play]');
-  check(await A.until(`return recAudio.paused&&!recAudio.hasAttribute('src')&&!!recNow.querySelector('#dock')&&!recNow.hidden`),'Meespelen retires the playing chapter in Nu speelt');
+  check(await A.until(`return recAudio.paused&&!recAudio.hasAttribute('src')&&!!recNow.matches('.np-along')&&!recNow.hidden`),'Meespelen retires the playing chapter in Nu speelt');
   await A.click('#dkSrc [data-src=metro]');
   await A.click('#dkPlay');
   check(await A.until(`return dkPlay.dataset.on==='true'&&(!navigator.mediaSession||navigator.mediaSession.metadata?.title==='Tweede lied')`),'the chosen song owns media controls during count-in');
@@ -71,7 +71,7 @@ try {
   await A.click('#sRecBtn');
   await A.until(`return document.querySelector('#sRecs [data-rp]')`);
   await A.click('#sRecs [data-rp]');
-  check(await A.until(`return !recAudio.paused&&!document.querySelector('#dock')&&!recMini.hidden&&!document.querySelector('.ak-now')`),'playing a recording closes Meespelen, the click and its sheet highlight');
+  check(await A.until(`return !recAudio.paused&&!document.querySelector('#recNow.np-along')&&!recMini.hidden&&!document.querySelector('.ak-now')`),'playing a recording closes Meespelen, the click and its sheet highlight');
   await A.click('#inspX');
   const miniT = await A.until(`const t=document.getElementById('recMiniT')?.textContent||'';return /\\/ 0:14/.test(t)&&t`);
   check(!!miniT, 'mini player: the time runs over the chapter (16 s minus its 2 s cough)', await A.ev(`return document.getElementById('recMiniT')?.textContent`));
