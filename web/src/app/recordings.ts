@@ -2370,7 +2370,6 @@ const CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}
 .rbadge{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;border-radius:20px;padding:0 7px;background:color-mix(in srgb,#d9a400 25%,var(--card));color:var(--ink);vertical-align:middle;white-space:nowrap}
 h2 .rbadge{font-size:12px}
 .recm{overflow:auto;min-height:0;padding:16px 20px 60px}
-body.has-recmini .recm,body.has-recmini .setl{padding-bottom:90px}
 .rec-decision{width:min(92vw,480px);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:0 16px 16px;overflow-wrap:anywhere}
 .rec-decision header{display:grid;grid-template-columns:1fr auto;align-items:center;position:sticky;top:0;background:var(--bg);padding-block:12px;gap:8px}
 .rec-decision::backdrop{background:#0009}.rec-decision .row{margin-top:14px}.rec-decision button{white-space:normal}

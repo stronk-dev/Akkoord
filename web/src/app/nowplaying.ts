@@ -174,7 +174,7 @@ export function mountAlong(folded:boolean) {
       <div id="dkMedia" class="dk-media"></div>
       <div id="dkNote" class="dk-note small" role="status" hidden></div>
       <div id="dkHint" class="small" hidden>Deze speler geeft geen positie door. Druk hier en in de speler tegelijk op afspelen.</div>`,
-    time:'<span id="dkTime" class="dk-time"></span><b id="dkSec" class="dk-sec">·</b><button class="sm" id="dkMore" data-n="more" aria-controls="dkOpts dkTools" aria-expanded="false">Meer</button>',
+    time:'<span id="dkTime" class="dk-time"></span><b id="dkSec" class="dk-sec">·</b><button class="sm" id="dkMore" data-n="more" aria-label="Meer afspeelopties" aria-controls="dkOpts dkTools" aria-expanded="false">Meer</button>',
     options:`<div id="dkPrac" class="dk-row" hidden>
         <button class="sm" id="dkLoop" data-a="loop"></button>
         <select id="dkRate" aria-label="Snelheid van de opname" data-tip="Afspeelsnelheid">${RATES.map(r => `<option value="${r}">${r === 1 ? 'Normaal tempo' : Math.round(r * 100) + '%'}</option>`).join('')}</select>
@@ -484,7 +484,8 @@ function toggleFull() {
   if (!wanted() || (!full && !canMovePlayer() && el.querySelector('iframe'))) return;
   if (full) {
     closeFull(); draw();
-    el.querySelector<HTMLElement>('[data-n=full]')?.focus({ preventScroll: true });
+    const trigger = el.querySelector<HTMLElement>('[data-n=full]');
+    (trigger?.offsetWidth ? trigger : el.querySelector<HTMLElement>('#dkMore'))?.focus({ preventScroll: true });
   } else {
     help = false;
     full = fullscreen(el, bub, toggleFull);
@@ -496,7 +497,8 @@ function toggleFull() {
 export function expand() {
   if (!P.loaded()) return;
   open = true; draw();
-  el.querySelector<HTMLElement>('[data-n=collapse]')?.focus({ preventScroll: true });
+  const compact = phone.matches && P.following() && !el.classList.contains('np-more');
+  el.querySelector<HTMLElement>(compact ? '#dkPlay' : '[data-n=collapse]')?.focus({ preventScroll: true });
 }
 export function collapse() {
   const had = el.contains(document.activeElement);
@@ -514,6 +516,7 @@ function act(n: string, b: HTMLElement) {
       const shown = el.classList.toggle('np-more');
       b.setAttribute('aria-expanded', String(shown));
       b.textContent = shown ? 'Minder' : 'Meer';
+      b.setAttribute('aria-label', shown ? 'Minder afspeelopties' : 'Meer afspeelopties');
       el.scrollTop = 0;
       return;
     }
@@ -573,20 +576,10 @@ function globalKey(e: KeyboardEvent) {
 }
 
 const CSS = `
-#recNow{position:fixed;right:calc(var(--safe-r) + 12px);bottom:calc(var(--safe-end) + 12px);z-index:53;width:min(580px,calc(var(--safe-w) - 24px));max-height:calc(var(--safe-h) - 84px);overflow:hidden auto;scrollbar-gutter:stable;overscroll-behavior:contain;
+#recNow{position:fixed;right:calc(var(--safe-r) + 12px);z-index:53;width:min(580px,calc(var(--safe-w) - 24px));max-height:max(72px,min(58dvh,calc(var(--safe-h) - var(--fixed-bars,0px) - min(32dvh,240px))));overflow:hidden auto;scrollbar-gutter:stable;overscroll-behavior:contain;
   background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 14px 44px rgba(0,0,0,.28);padding:10px 14px 14px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;animation:npIn .16s ease-out}
 @keyframes npIn{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
 body.np-open #recMini{display:none!important}
-body.has-recmini:not(.np-open) #toast{bottom:calc(var(--safe-end) + 22px + var(--mini-h,80px))}
-body.np-open #toast{bottom:min(calc(var(--safe-end) + 22px + var(--panel-h,0px)),calc(var(--safe-h) - 80px))}
-@media(max-width:700px){
-  body.has-recmini:not(.np-open) #toast{bottom:calc(var(--safe-end) + 80px + var(--mini-h,80px))}
-  body.np-open #toast{bottom:min(calc(10px + var(--panel-h,0px)),calc(var(--safe-h) - 80px))}
-  /* Let the last line scroll above the transport. Keep page-fit modes
-     unchanged: they measure the whole pane and have their own pager. */
-  body.has-recmini #pages:is(.screen.scroll,.fitw)::after{content:"";flex:0 0 calc(16px + var(--mini-h,80px))}
-  body.np-open #pages:is(.screen.scroll,.fitw)::after{flex-basis:max(0px,calc(var(--panel-h,0px) - 48px))}
-}
 /* Keep the selected iframe mounted when Meespelen is folded. */
 body>#recNow.np-folded{left:-10000px;right:auto;pointer-events:none;opacity:0;animation:none}
 body>#recNow.np-along .np-wave{height:28px}
@@ -606,12 +599,26 @@ body>#recNow #dkMus{margin-left:auto}
 body>#recNow.np-along .np-time{justify-content:space-between}
 #dkMore{display:none}
 @media(max-width:700px){
-  body>#recNow.np-along{gap:6px;max-height:min(78dvh,calc(var(--safe-h) - 80px))}
+  body>#recNow.np-along{gap:6px}
   body>#recNow.np-along #dkMore{display:inline-flex;min-height:44px;flex-shrink:0;align-items:center}
   body>#recNow.np-along .dk-sec{flex:1;text-align:center}
   body>#recNow.np-along:not(.np-more) :is(.np-opts,.np-song-tools,.np-timing,#dkTakeInfo){display:none}
   body>#recNow.np-along:not(.np-more) .np-source:has(#dkSrc[hidden]){display:none}
-  body>#recNow.np-along:not(.np-more) .np-ctl :is([data-n=b15],[data-n=f15]){display:none}
+  /* The same buttons form a single transport row. Keep the mounted
+     provider and full control set intact for Meer and full screen. */
+  body>#recNow.np-along:not(.np-more){
+    grid-template-columns:46px minmax(0,1fr) auto 44px;align-items:center;padding:6px 10px
+  }
+  body>#recNow.np-along:not(.np-more) :is(.np-h,.np-ctl,.np-time){display:contents}
+  body>#recNow.np-along:not(.np-more) :is(.np-grab,.np-wave,.np-title,[data-n=full],#dkMin,#dkTime,#dkSec,.np-ctl button:not(#dkPlay)){display:none}
+  body>#recNow.np-along:not(.np-more) #dkPlay{grid-area:1/1;min-width:44px;min-height:44px}
+  body>#recNow.np-along:not(.np-more) .np-t{grid-area:1/2}
+  body>#recNow.np-along:not(.np-more) #dkSources{min-height:44px}
+  body>#recNow.np-along:not(.np-more) #dkMore{grid-area:1/3}
+  body>#recNow.np-along:not(.np-more) [data-n=close]{grid-area:1/4}
+  body>#recNow.np-along:not(.np-more) :is(.np-source,#dkMedia,#dkHint,#dkNote){grid-column:1/-1}
+  body>#recNow.np-along:not(.np-more) #dkMedia:has(iframe){position:absolute;left:-10000px;visibility:hidden;width:100%}
+  body>#recNow.np-along:not(.np-more) #dkSources .np-ctx{font-size:14px}
 }
 #recNow.np-along #dkMedia{min-width:0}
 #recNow.np-along .dk-tr{gap:8px}
@@ -659,7 +666,7 @@ body>#recNow.np-along .np-time{justify-content:space-between}
 }
 .np-along .dk-fail,.np-along .dk-note{display:flex;gap:6px;align-items:flex-start;padding:6px 8px;border-radius:10px;background:var(--card);line-height:1.35}.np-along .dk-note[hidden]{display:none}
 .np-along .dk-fail .ic,.np-along .dk-note .ic{flex:none;color:var(--acc)}.np-along .dk-fail a,.np-along .dk-note a{white-space:nowrap;font-weight:600}
-body:has(#stage:not([hidden]))>#recNow.np-along{z-index:65;bottom:calc(var(--safe-end) + 64px);max-height:calc(var(--safe-h) - 80px)}
+body:has(#stage:not([hidden]))>#recNow.np-along{z-index:65}
 
 
 #recNow .np-grab{display:none}
@@ -705,7 +712,7 @@ body:has(#stage:not([hidden]))>#recNow.np-along{z-index:65;bottom:calc(var(--saf
 #recMini .rmup{border:0;background:none;color:var(--mut)}
 #npBub{position:fixed;z-index:70;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;padding:4px 9px;border-radius:8px;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 @media (max-width:700px){
-  #recNow{left:var(--safe-l);right:var(--safe-r);bottom:0;width:auto;max-height:calc(var(--safe-h) - 24px);border-radius:18px 18px 0 0;border-bottom:0;padding:4px calc(14px + var(--safe-r)) calc(16px + var(--safe-end)) calc(14px + var(--safe-l));z-index:62;animation-name:npUp}
+  #recNow{left:var(--safe-l);right:var(--safe-r);width:auto;border-radius:16px;padding:4px 14px 12px;z-index:62;animation-name:npUp}
 
   #recNow .np-grab{display:block;width:44px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 2px;touch-action:none}
   #recNow .np-h{touch-action:none}
@@ -757,18 +764,6 @@ export function initNowPlaying() {
   });
   // The mini player: its chevron expands; on a phone the whole bar does (the panel has the links).
   const mini = $('recMini');
-  // Reserve the actual height of the visible player, including a wrapped
-  // queue title or source. Hidden controls in the full-screen dialog and
-  // off-screen frames in compact mode never contribute to the stack.
-  const stack = new ResizeObserver(entries => {
-    for (const {target} of entries) {
-      const key = target === mini ? '--mini-h' : '--panel-h';
-      const height = (target as HTMLElement).offsetHeight + 'px';
-      $('toast').style.setProperty(key, height);
-      $('pages').style.setProperty(key, height);
-    }
-  });
-  stack.observe(mini); stack.observe(el);
   // Leaving the sheet should free the next view without stopping playback.
   const songs = $('vSongs');
   let reading = songs.matches('.active.has-song');
