@@ -355,6 +355,17 @@ try {
   const stageCols = await A.ev(`return document.querySelectorAll('#stage .ak-page:not([hidden]) .ak-b').length`);
   await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
   check(stageCols > 0 && await A.ev(`return document.querySelectorAll('#pages .ak-page')[0].querySelectorAll('.ak-b').length`) === stageCols, 'podium view: first screen matches the stage', stageCols);
+  const cycles = 'Title: De laatste trein\n[Intro]\nC F G\n[Couplet]\n' +
+    'C    G\nDe trein gaat naar huis\nF   C\nDe klok staat stil\n'.repeat(4) +
+    '[Refrein]\n' + 'G   F\nZing nog eens mee\n'.repeat(3) + '[Solo]\n' + 'F G C\n'.repeat(7);
+  await setSrc(A, cycles);
+  for (const [w,h] of [[1440,900],[1024,768],[390,844]]) {
+    await A.size(w,h);
+    await sleep(450);
+    check(await A.ev(`return document.querySelectorAll('#pages .ak-b[data-s="Couplet"] .ak-c').length===16`), 'Scherm keeps every chord at '+w);
+    if(process.env.E2E_SHOTS) await A.shot(`${process.env.E2E_SHOTS}/verse-${w}.png`);
+  }
+  await A.size(1300,900); await setSrc(A,long); await sleep(400);
   const previewLayout = mode => A.ev(`const s=document.querySelector('#pLayout');s.value=${JSON.stringify(mode)};s.dispatchEvent(new Event('change'))`);
   await previewLayout('scroll');
   check(await A.until(`return document.querySelectorAll('#pages.scroll .ak-page').length === 1`), 'Podium preview flows down a single sheet');

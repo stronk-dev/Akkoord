@@ -116,47 +116,95 @@ interface Candidate extends StageFit {
   cost: number;
 }
 
-// Redistribute whole blocks across the available slots. Minimise squared
-// unused height so a tiny tail does not get a screen to itself.
-function balance(c: Candidate) {
-  const bs = c.blocks,
-    n = bs.length,
-    slots = c.pages * c.columns;
-  if (slots < 2 || n > 160 || slots > n + 3) return;
+// A repeat is a musical break, even if the lyric and chord spacing differ.
+// Never infer a break through a staff, note, or separately labelled passage.
+function repeatBreak(lines: Line[]) {
+  if (lines.length < 4) return 0;
+  const rows: number[] = [], pattern: string[] = [];
+  for (const [i, l] of lines.entries()) {
+    if (l.kind === 'blank') continue;
+    if (l.kind !== 'pair' && l.kind !== 'chords' && l.kind !== 'lyric') return 0;
+    rows.push(i);
+    pattern.push(l.kind === 'lyric' ? '' : l.chords.trim().replace(/\s+/g, ' '));
+  }
+  const mid = rows.length / 2;
+  if (mid < 2 || !Number.isInteger(mid)) return 0;
+  const cut = rows[mid];
+  if (lines[cut - 1].kind === 'blank') return cut;
+  if (!pattern[mid]) return 0;
+  for (let i = 0; i < mid; i++) if (pattern[i] !== pattern[i + mid]) return 0;
+  return cut;
+}
+
+interface Break { line: number; rows: number }
+
+// Optimise the winning screen size only. A virtual midpoint costs nothing
+// unless it becomes a column boundary, when it needs a continuation heading.
+// Penalise a break so a small improvement never fragments a readable verse.
+function balance(c: Candidate, breaks?: Map<Block, Break>) {
+  const slots = c.pages * c.columns;
+  if (slots < 2 || c.blocks.length > 160) return;
+  const bs: Block[] = [];
+  const continuation = new Set<number>();
+  for (const b of c.blocks) {
+    bs.push(b);
+    if (breaks?.has(b)) {
+      continuation.add(bs.length);
+      bs.push(b);
+    }
+  }
+  const n = bs.length;
+  if (slots > n + 3) return;
   let costs = [0];
   const cuts: number[][] = [];
   for (let slot = 0; slot < slots; slot++) {
     const cap = slot < c.columns ? c.first : c.later;
-    const next = Array(n + 1).fill(Infinity),
-      cut: number[] = [];
+    const next = Array(n + 1).fill(Infinity), cut: number[] = [];
     for (let i = 0; i < costs.length; i++) {
       if (!Number.isFinite(costs[i])) continue;
       let h = 0;
       for (let j = i; j <= n; j++) {
-        if (j > i) h += bs[j - 1].rows + (j > i + 1 ? ROWS.gap : 0);
-        if (h > cap + 1e-6) break;
-        // Only allow empty slots at the end or under a very tall title.
-        if (j === i && i < n && (slot >= c.columns || bs[i].rows <= cap)) continue;
-        const cost = costs[i] + (cap - h) ** 2;
-        if (cost < next[j]) {
-          next[j] = cost;
-          cut[j] = i;
+        if (j > i) {
+          const b = bs[j - 1], mid = breaks?.get(b);
+          if (continuation.has(j - 1)) h += b.rows - mid!.rows + (j === i + 1 && b.section.name ? ROWS.header : 0);
+          else h += (mid?.rows ?? b.rows) + (j > i + 1 ? ROWS.gap : 0);
         }
+        if (h > cap + 1e-6) break;
+        if (j === i && i < n && (slot >= c.columns || bs[i].rows <= cap)) continue;
+        // A voluntary split stays on the same screen, even during page turns.
+        if (continuation.has(j) && (slot + 1) % c.columns === 0) continue;
+        const cost = costs[i] + (cap - h) ** 2 + (continuation.has(j) ? (cap * .32) ** 2 : 0);
+        if (cost < next[j]) { next[j] = cost; cut[j] = i }
       }
     }
     costs = next;
     cuts.push(cut);
   }
   if (!Number.isFinite(costs[n])) return;
-  let end = n;
-  for (let slot = slots - 1; slot >= 0; slot--) {
-    const start = cuts[slot][end];
+  const ends = [n];
+  for (let slot = slots - 1; slot >= 0; slot--) ends.unshift(cuts[slot][ends[0]]);
+  c.blocks = [];
+  c.placed = [];
+  for (let slot = 0; slot < slots; slot++) {
     let y = 0;
-    for (let i = start; i < end; i++) {
-      c.placed[i] = { block: i, page: Math.floor(slot / c.columns), col: slot % c.columns, y };
-      y += bs[i].rows + ROWS.gap;
+    for (let i = ends[slot]; i < ends[slot + 1]; i++) {
+      let b = bs[i];
+      const mid = breaks?.get(b);
+      if (mid && !continuation.has(i) && i + 1 < ends[slot + 1]) i++;
+      else if (mid) {
+        const second = continuation.has(i);
+        const lines = second ? b.section.lines.slice(mid.line) : b.section.lines.slice(0, mid.line);
+        const section = second ? { ...b.section, lines, name: b.name ? b.name + ' (vervolg)' : '' }
+          : sameHead(b.section, { ...b.section, lines });
+        b = { ...b, section, part: second ? 1 : 0, at: second ? undefined : b.at,
+          keys: second ? b.keys?.slice(mid.line) : b.keys?.slice(0, mid.line),
+          rows: second ? b.rows - mid.rows + (b.section.name ? ROWS.header : 0) : mid.rows };
+        c.split = true;
+      }
+      c.placed.push({ block: c.blocks.length, page: Math.floor(slot / c.columns), col: slot % c.columns, y });
+      c.blocks.push(b);
+      y += b.rows + ROWS.gap;
     }
-    end = start;
   }
 }
 
@@ -172,7 +220,9 @@ export function stageFit(
     shapes = shapesOf(sections, n);
   const width = frame.width - 2 * frame.margin;
   const floor = Math.ceil(o.readable * 0.85);
-  function trySize(font: number, columns: number): Candidate | null {
+  const midpoints = source.map(b => scroll ? 0 : repeatBreak(b.section.lines));
+  const breaks = new Map<Block, Break>();
+  function trySize(font: number, columns: number, collect = false): Candidate | null {
     const col = (width - (columns - 1) * frame.gutter) / columns;
     const cap = Math.max(1, Math.floor(col / (font * o.charWidth)));
     if (columns > 1 && cap < 24) return null;
@@ -189,7 +239,7 @@ export function stageFit(
       wraps = 0,
       compressed = 0,
       count = 0;
-    for (const b of source) {
+    for (const [index, b] of source.entries()) {
       const lines = b.section.lines;
       const sizes = lines.map((l) => {
         if (l.kind === 'blank') return ROWS.blank;
@@ -224,7 +274,7 @@ export function stageFit(
             used += sizes[i];
             if (used + above > limit) break;
             if (lines[i].kind === 'tab' && lines[i + 1]?.kind === 'tab') continue;
-            const distance = Math.abs(used - target) - (lines[i].kind === 'blank' ? 2 : 0);
+            const distance = (!part && i + 1 === midpoints[index] ? -3 : 0) + Math.abs(used - target) - (lines[i].kind === 'blank' ? 2 : 0);
             if (distance < best) {
               best = distance;
               to = i + 1;
@@ -252,6 +302,10 @@ export function stageFit(
         }, section = part ? cut : sameHead(b.section, cut);
         placed.push({ block: bs.length, page, col: column, y });
         bs.push({ ...b, section, rows: h, keys: b.keys?.slice(from, to), part, inkOcc: b.occ, at: part ? undefined : b.at });
+        const mid = midpoints[index];
+        if (collect && mid && !part && to === lines.length) {
+          breaks.set(bs[bs.length - 1], { line: mid, rows: above + sizes.slice(0, mid).reduce((a, v) => a + v, 0) });
+        }
         y += h;
         remaining -= h - above;
         from = to;
@@ -307,7 +361,8 @@ export function stageFit(
     const fallback = stageFit(sections, frame, o, true, extra, n);
     return { ...fallback, over: true };
   }
-  balance(best);
+  if (best.columns > 1 && midpoints.some(Boolean)) best = trySize(best.font, best.columns, true)!;
+  balance(best, breaks);
   return best;
 }
 
