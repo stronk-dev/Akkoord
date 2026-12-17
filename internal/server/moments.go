@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -18,6 +19,10 @@ import (
 //	PUT  /api/me/momenten   {on}
 
 func (s *server) momentRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /api/momenten/checks/{id}", s.auth(s.prepChecks))
+	mux.Handle("POST /api/momenten/checks/{id}", s.auth(s.prepChecks))
+	mux.Handle("GET /api/catchup", s.auth(s.catchup))
+	mux.Handle("POST /api/catchup", s.auth(s.catchup))
 	mux.Handle("GET /api/momenten", s.auth(s.getMoment))
 	mux.Handle("POST /api/momenten/done", s.auth(s.momentDone))
 	mux.Handle("GET /api/me/momenten", s.auth(s.getMomentSwitch))
@@ -83,4 +88,51 @@ func (s *server) putMomentSwitch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"on": *req.On})
+}
+
+func (s *server) prepChecks(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeErr(w, 400, "invalid rehearsal")
+		return
+	}
+	var body struct{ Subject string }
+	if r.Method == http.MethodPost {
+		if !readJSON(w, r, &body) {
+			return
+		}
+		if len(body.Subject) != 32 {
+			writeErr(w, 400, "subject required")
+			return
+		}
+	}
+	checks, err := s.st.PrepChecks(r.Context(), member(r), id, body.Subject)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, checks)
+}
+
+func (s *server) catchup(w http.ResponseWriter, r *http.Request) {
+	var body struct{ Receipt string }
+	if r.Method == http.MethodPost {
+		if !readJSON(w, r, &body) {
+			return
+		}
+		if len(body.Receipt) != 64 {
+			writeErr(w, 400, "receipt required")
+			return
+		}
+	}
+	out, err := s.st.Catchup(r.Context(), member(r), body.Receipt)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	if r.Method == http.MethodPost {
+		writeJSON(w, 200, map[string]bool{"ok": true})
+		return
+	}
+	writeJSON(w, 200, out)
 }

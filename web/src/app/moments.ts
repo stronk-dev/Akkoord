@@ -12,11 +12,18 @@
 // The global switch, "Tips op het juiste moment", lives in Ik →
 // Instellingen (momentSwitchHtml / wireMomentSwitch below).
 
-import { esc, api, toast, app, tier, nav } from './core.ts';
+import { esc, api, toast, app, nav, owner, full } from './core.ts';
+import { onLive } from './live.ts';
+import { songRoles } from './songroles.ts';
+import { eventPath } from './destinations.ts';
 import { icon } from './icons.ts';
 
 export interface MomentCard {
-  kind: 'member_left' | 'gig_gap' | 'after_jam' | 'be_found' | 'sub_list';
+  kind: 'member_left' | 'gig_gap' | 'after_jam' | 'be_found' | 'sub_list' | 'prep';
+  check?: 'open' | 'absent' | 'song' | 'place' | 'book' | 'clash' | 'date' | 'next';
+  target?: {song:number;version?:number;set?:number;event?:number};
+  start?: string;
+  label?: string;
   subject: string;
   band?: string;
   name?: string;
@@ -40,6 +47,15 @@ const CSS = `
 .momk{display:flex;gap:6px;align-items:center;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--sup);padding-right:30px;min-width:0}
 .momk .ic{flex:none;width:14px;height:14px}.momk span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .slist .momc h3,.momc h3{margin:0;font-size:15px;line-height:1.3;font-weight:700;color:var(--ink);text-transform:none;letter-spacing:0;text-align:left;padding-right:22px}
+.momc{overflow-wrap:anywhere}
+.prepChecks{display:grid;gap:4px;min-width:0}
+.prepChecks summary{cursor:pointer;min-height:44px;align-content:center;font-weight:600}
+.prepCheck{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:6px;border-top:1px solid var(--line);padding:4px 0}
+.prepCheck button{background:none;border:0;min-height:44px;padding:4px}
+.prepCheck button:first-child{display:grid;gap:4px;justify-items:start;white-space:normal;text-align:left;overflow-wrap:anywhere;justify-content:stretch;line-height:1.35}
+.prepCheck button:hover{background:var(--card)}
+.prepCheck strong .ic{width:13px;height:13px;color:var(--accent-text)}
+.prepCheck small{font-weight:400;color:var(--mut)}
 .momc p{margin:0;font-size:13px;line-height:1.45;color:var(--mut)}
 .momx{position:absolute;top:6px;right:6px;min-height:0;width:30px;height:30px;padding:0;display:grid;place-items:center;border:0;background:none;color:var(--mut);border-radius:8px}
 .momx:hover{background:color-mix(in srgb,var(--mut) 12%,transparent);color:var(--ink)}.momx .ic{width:15px;height:15px}
@@ -64,6 +80,25 @@ const plannerTo = (c: MomentCard) => `/planner/${(c.day ?? '').slice(0, 7)}?dag=
 /** The words and actions of a card (pure, for the tests too). */
 export function momentWords(c: MomentCard): Words {
   switch (c.kind) {
+    case 'prep': {
+      const when = day(c.day!, true);
+      const event = eventPath(c.day,c.event);
+      const room = `/band/pot?dag=${c.day}&start=${encodeURIComponent(c.start || '')}&event=${c.event}#potRooms`;
+      const tip = (title:string,why:string,label:string,to=event,icon='calendar'):Words=>({
+        icon,kicker:`${c.event_kind==='optreden'?'Optreden':'Repetitie'} · ${day(c.day!)}`,title,why,actions:[{label,to,pri:true,icon}]
+      });
+      switch(c.check){
+        case 'open': return tip(`${c.name} · ${c.label}`,`Wie speelt deze partij op ${when}? Er is nog niemand ingedeeld.`,'Partij bekijken',event,'users');
+        case 'absent': return tip(`Vervanging voor ${c.label} op ${c.name}`,`Geen van de spelers voor deze partij kan op ${when}.`,'Bezetting bekijken',event,'users');
+        case 'song': return tip(`${c.name} nog uitzoeken`,`Dit liedje staat op de setlijst voor ${when} en heeft nog de status Uitzoeken.`,'Liedje openen','/liedjes/'+c.target!.song,'note');
+        case 'date': return tip(`Gaat ${when} door?`,`Deze datum is nog een voorstel en valt binnen een week.`,'Voorstel bekijken');
+        case 'book': return tip('Is er een ruimte geregeld?',`Voor ${when} is geen locatie ingevuld en geen boeking op dit tijdstip gevonden.`,'Ruimte boeken',room);
+        case 'clash': return tip('Dubbele boeking',`De boeking voor ${when} overlapt met een andere reservering.`,'Boekingen bekijken',room);
+        case 'place': return tip('Waar repeteren jullie?',`Bij de repetitie van ${when} staat nog geen locatie.`,'Locatie invullen');
+        case 'next': return tip('Volgende repetitie plannen?',`Na ${when} staat er nog geen repetitie in de planner.`,'Datum prikken','/planner');
+      }
+      throw new Error('unknown band check');
+    }
     case 'member_left': {
       const plays = c.roles?.length ? c.roles : c.instruments ?? [];
       const acts: Action[] = [{ label: 'Nieuw bandlid zoeken', icon: 'flag', pri: true,
@@ -122,15 +157,21 @@ export function momentHtml(c: MomentCard) {
 }
 
 let current: MomentCard | null = null;
-let busy = false;
+let loading = "", cardOwner = "";
 
 /** Fill the slot at the top of the Liedjes list (lid and invaller, signed in). */
 export async function fillMoment() {
   const el = document.getElementById('sMoment');
   if (!el) return;
-  if (!app.me || (tier() !== 'lid' && tier() !== 'invaller') || busy) { if (!app.me) { el.hidden = true; el.replaceChildren() } return }
-  busy = true;
-  const r = await api<{ on: boolean; card: MomentCard | null }>('GET', '/api/momenten', undefined, true).finally(() => { busy = false });
+  const who=owner();
+  if (!who || !full() || who!==cardOwner) { current=null; el.hidden=true; el.replaceChildren() }
+  if (!who || !full() || loading===who) return;
+  loading=who;
+  const r = await api<{ on: boolean; card: MomentCard | null }>('GET', '/api/momenten', undefined, true);
+  if (loading!==who) return;
+  loading='';
+  if (owner()!==who || !full() || !el.isConnected) return;
+  cardOwner=who;
   current = r.ok ? r.j.card : null;
   if (!current) { el.hidden = true; el.replaceChildren(); return }
   css();
@@ -142,13 +183,18 @@ export async function fillMoment() {
 async function click(e: MouseEvent) {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-mc]');
   const c = current, el = document.getElementById('sMoment');
-  if (!b || !c || !el) return;
+  if (!b || !c || !el || owner()!==cardOwner || !full()) return;
   const how = b.dataset.mc as 'act' | 'dismiss' | 'mute';
   current = null;
+  prep=undefined;
   el.hidden = true; el.replaceChildren();
+  const who = owner();
   const done = api('POST', '/api/momenten/done', { kind: c.kind, subject: c.subject, how }, true);
   if (how === 'mute') toast('Deze tips zie je 30 dagen niet. Alle tips uitzetten kan in Ik → Instellingen.', 5000);
-  if (how === 'act') { await done; nav(momentWords(c).actions[+b.dataset.i!].to) }
+  if (how === 'act') {
+    await done;
+    if (el.isConnected && who===owner()) openMoment(c,+b.dataset.i!);
+  }
 }
 
 // ---------- Ik → Instellingen: the switch ----------
@@ -160,7 +206,7 @@ export function momentSwitchHtml() {
   const on = switchOn ?? true;
   return `<h3>Tips</h3><div class="field" data-field="moments"><span>Tips op het juiste moment</span>
     <div class="seg"><button class="${on ? 'on' : ''}" data-moments="1">Ja</button><button class="${on ? '' : 'on'}" data-moments="0">Nee</button></div>
-    <span class="small">Een rustige kaart boven je liedjes, een dag na een moment waarop iets uit de scene kan helpen: als iemand de band verlaat, als er voor een optreden een instrument ontbreekt, na een jam. Nooit als melding of pushbericht. Geldt voor al je bands.</span></div>`;
+    <span class="small">Een tip boven je liedjes over de scene of jullie voorbereiding. Ook bij de repetitie zie je wat nog openstaat. Nooit als melding of pushbericht. Geldt voor al je bands.</span></div>`;
 }
 
 /** Load the switch once and redraw; clicks on [data-moments] save it. */
@@ -171,6 +217,7 @@ export function wireMomentSwitch(root: HTMLElement, redraw: () => void) {
     const on = b.dataset.moments === '1';
     const r = await api<{ on: boolean }>('PUT', '/api/me/momenten', { on });
     if (!r.ok) { toast('Opslaan lukte niet.', 4000, 'shake'); return }
+    prep=undefined;
     switchOn = r.j.on;
     redraw();
     toast(on ? 'Tips staan aan.' : 'Geen tips meer. Aanzetten kan hier altijd.', 3000);
@@ -181,4 +228,64 @@ export async function loadMomentSwitch(redraw: () => void) {
   if (!app.me) return;
   const r = await api<{ on: boolean }>('GET', '/api/me/momenten', undefined, true);
   if (r.ok && r.j.on !== switchOn) { switchOn = r.j.on; redraw() }
+}
+
+function openMoment(c:MomentCard,i:number){
+  if(c.target && (c.check==='open'||c.check==='absent')) void songRoles(c.target);
+  else nav(momentWords(c).actions[i].to);
+}
+
+// Rehearsal clocks redraw often. Share only a brief, member-scoped request
+// and retain disclosure state on a redraw of the same rehearsal.
+let watching=false;
+let prep: {key:string;at:number;request:Promise<MomentCard[] | null>;open:boolean} | undefined;
+export async function prepChecks(box:HTMLElement,event:number){
+  if(!box||!app.me||!full()||!event)return;
+  if(!watching){
+    watching=true;
+    const refresh=()=>{
+      const current=document.querySelector<HTMLElement>('#vReh.active #rPrep');
+      if(!current?.dataset.event)return;
+      if(prep)prep.at=0;
+      void prepChecks(current,Number(current.dataset.event));
+    };
+    onLive(e=>{if(e.type==='changed'&&['planner','agenda','songroles','setlists','members','songs'].includes(e.topic??''))refresh()});
+    document.addEventListener('close',e=>{if((e.target as HTMLElement)?.matches?.('.songRoles'))refresh()},true);
+  }
+  box.dataset.event=String(event);
+  const who=owner(),key=who+'/'+event,path='/api/momenten/checks/'+event;
+  if(!prep||prep.key!==key||Date.now()-prep.at>5000){
+    prep={key,at:Date.now(),open:prep?.key===key&&prep.open,
+      request:api<MomentCard[]>('GET',path,undefined,true).then(r=>r.ok?r.j:null)};
+  }
+  const state=prep;
+  const cards=await state.request;
+  if(!box.isConnected||owner()!==who||!full()||prep!==state)return;
+  if(!cards?.length){box.replaceChildren();return}
+  css();
+  const heading=(n:number)=>n===1?'1 aandachtspunt':n+' aandachtspunten';
+  box.innerHTML=`<details class="prepChecks" ${state.open?'open':''}><summary>${heading(cards.length)}</summary>${cards.map((c,i)=>{
+    const w=momentWords(c);
+    return `<div class="prepCheck" data-check="${c.check}"><button type="button" data-prep="${i}" data-tip="${esc(w.actions[0].label)}"><strong>${esc(w.title)} ${icon('right')}</strong><small>${esc(w.why)}</small></button>
+      <button type="button" data-hide="${i}" aria-label="Verbergen voor mij · ${esc(w.title)}">${icon('x')}</button></div>`;
+  }).join('')}</details>`;
+  const details=box.querySelector('details')!;
+  details.ontoggle=()=>{if(details.isConnected)state.open=details.open};
+  details.onclick=async e=>{
+    const button=(e.target as HTMLElement).closest('button');
+    if(!button||who!==owner()||!full())return;
+    if(button.dataset.prep!==undefined){openMoment(cards[+button.dataset.prep],0);return}
+    const c=cards[+button.dataset.hide!];
+    button.disabled=true;
+    const r=await api('POST',path,{subject:c.subject},true);
+    if(who!==owner())return;
+    if(!r.ok&&r.status!==404){button.disabled=false;toast('Verbergen lukte niet. Probeer het opnieuw.');return}
+    if(prep?.key===key)prep.at=0;
+    if(!details.isConnected)return;
+    button.closest('.prepCheck')?.remove();
+    const n=details.querySelectorAll('.prepCheck').length;
+    if(!n){box.replaceChildren();return}
+    const summary=details.querySelector('summary')!;
+    summary.textContent=heading(n);summary.focus();
+  };
 }
