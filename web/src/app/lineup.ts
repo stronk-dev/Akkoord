@@ -1,3 +1,4 @@
+import { previewHtml } from './preview.ts';
 // Band transitions (docs/UX.md §4q, DESIGN §10.2b; the server's lineup.go):
 //   - Overdracht: "Lid vertrekt…" (Band → Leden); the leaver chooses per song
 //     with ink: keep as a band part, give to the band layer, or take along;
@@ -306,7 +307,7 @@ export async function showAfscheid() {
     ${f?.departure ? `<p><a class="btn" href="${bp('/api/afscheid/takeaway')}" download>${icon('download')} Wat ik meenam downloaden</a></p>` : ''}
     ${f?.open ? `<section class="lnbye" id="byeMap"><h3>Afscheidsmap</h3>
       ${f.recordings.length ? `<ul class="lnlist">${f.recordings.map(r => `<li data-rec="${r.id}"><span><b>${esc(r.name || 'Opname')}</b> <span class="small">${esc(longDay(r.day))}</span></span>
-        <audio controls preload="none" src="${bp(`/api/recordings/${r.id}/audio`)}"></audio></li>`).join('')}</ul>` : '<p class="small">Geen eigen opnames.</p>'}
+        ${previewHtml(bp(`/api/recordings/${r.id}/audio`), r.name || 'Opname', 'Afscheidsmap', r.duration)}</li>`).join('')}</ul>` : '<p class="small">Geen eigen opnames.</p>'}
       ${f.media.length ? `<ul class="lnlist">${f.media.map(m => `<li><a href="${bp(`/api/media/${m.id}/file?v=o&dl=1`)}" download>${icon(m.kind === 'video' ? 'video' : 'image')} ${esc(m.name || 'Foto')}</a> <span class="small">${esc(longDay(m.day))}</span></li>`).join('')}</ul>` : ''}</section>`
       : '<p class="small">De band heeft geen afscheidsmap voor je opengelaten.</p>'}
     ${agreed ? `<details class="lnagree"><summary>Bandafspraken (versie ${agreed.version})</summary><pre class="lnbody">${esc(agreed.body)}</pre></details>` : ''}

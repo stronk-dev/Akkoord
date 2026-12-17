@@ -239,5 +239,34 @@ try {
       }
     }
   }
+  // Keep the accepted musician on the same account through the trial and promotion.
+  await A.go(`/scene/prikbord/${gid}`);
+  check(await A.until(`return !!document.querySelector('#pkReactions [data-a=trial]')`),'accepted match offers a trial invitation');
+  await A.click('#pkReactions [data-a=trial]');
+  check(await A.until(`return document.querySelector('#trialInvite[open]')?.textContent.includes('songteksten')&&!document.querySelector('#trialResult input')`),'access explained before link creation');
+  if(process.env.LISTEN_SHOTS) for (const [w,h] of [[1440,900],[390,844]]){
+    await A.size(w,h); await sleep(180);
+    check(await A.ev(`const d=document.getElementById('trialInvite');return d.scrollWidth<=d.clientWidth+1&&d.getBoundingClientRect().bottom<=innerHeight+1`),'trial invite fits '+w);
+    await A.shot(process.env.LISTEN_SHOTS+'/trial-'+w+'.png');
+  }
+  await A.click('#trialInvite [data-create]');
+  const pathTrial=await A.until(`const l=document.querySelector('#trialResult input');return l&&new URL(l.value).pathname`);
+  check(!!pathTrial&&await A.ev(`return !!document.querySelector('#trialResult a[href="/overleg/${dc}"]')`),'link ready to share privately in the existing conversation');
+  const before=await K.ev(`return (await (await fetch('/api/me')).json()).account`);
+  await K.go(pathTrial);
+  check(await K.until(`return document.querySelector('#inbT')?.textContent.includes('als invaller')&&document.querySelector('#inbName')?.value==='Kees'`),'musician sees role and joins as himself');
+  await K.click('#inbA .pri');
+  const number=await K.until(`return document.querySelector('#inbT .plate')?.textContent`);
+  await A.go('/band/leden');
+  check(await A.until(`const req=document.querySelector('#requests .grant');return req?.textContent.includes('Kees')&&req.textContent.includes('invaller')&&req.querySelector('.plate')?.textContent===${JSON.stringify(number)}`),'host compares the trial number');
+  await A.click('#requests [data-allow]');
+  await K.send('Page.bringToFront');
+  check(await K.until(`return location.pathname.startsWith('/b/wolven/')&&document.body.dataset.tier==='invaller'`,12000),'the matched player starts as invaller');
+  const trial=await K.ev(`return await (await fetch('/api/b/wolven/me')).json()`);
+  check(trial.account===before&&trial.bands?.length===2&&trial.tier==='invaller','existing membership and identity survive the trial');
+  await A.go('/band/leden');
+  await A.until(`return document.querySelector('[data-tier-of="${trial.id}"]')?.value==='invaller'`);
+  await A.ev(`const s=document.querySelector('[data-tier-of="${trial.id}"]');s.value='lid';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await K.until(`const m=await (await fetch('/api/b/wolven/me')).json();return m.id===${trial.id}&&m.tier==='lid'&&m.bands.length===2`),'permanent membership uses the same musician and both bands');
 } catch (e) { finish(e) }
 finish();

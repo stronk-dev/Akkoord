@@ -1,3 +1,4 @@
+import { listenShots } from './listenshots.mjs';
 // Browser test of social events and the open jam (DESIGN §7.0.2, UX §4n).
 // De Wolven host a jam tonight; Sanne (Koperkapel) signs up on guitar and
 // votes; Joris (De Wolven's aanhang) comes as publiek; the line-up shows;
@@ -145,16 +146,23 @@ try {
   await L.ev(`document.querySelectorAll('#scPool [data-sc=open]')[1].click()`);
   check(await L.until(`return !!document.querySelector('#scJamTracks [data-jt="${bt}"]')`, 8000), 'host: the pool song offers the band\'s backing track to share');
   await L.ev(`document.querySelector('#scJamTracks [data-jt="${bt}"]').click()`);
-  check(await L.until(`return !!document.querySelector('#scJamTracks [data-jt="${bt}"]:checked')&&!!document.querySelector('#scJamTracks audio')`), 'host: shared with the players');
+  check(await L.until(`return !!document.querySelector('#scJamTracks [data-jt="${bt}"]:checked')&&!!document.querySelector('#scJamTracks ak-preview')`), 'host: shared with the players');
   await L.ev(`document.getElementById('scatX').click()`);
   await S.go(`/b/${K}/scene/${ev.id}`);
   await S.until(`return document.querySelectorAll('#scPool [data-sc=open]').length===2`);
   await S.ev(`document.querySelectorAll('#scPool [data-sc=open]')[1].click()`);
-  check(await S.until(`return !!document.querySelector('#scatView .pages .ak-page')&&document.querySelector('#scJamTracks audio')?.getAttribute('src')?.endsWith('/tracks/${bt}/audio')`), 'Sanne (playing): the backing track plays in the scat sheet');
+  check(await S.until(`return !!document.querySelector('#scatView .pages .ak-page')&&document.querySelector('#scJamTracks ak-preview')?.dataset.url?.endsWith('/tracks/${bt}/audio')`), 'Sanne (playing): the backing track plays in the scat sheet');
   check(!(await S.ev(`return !!document.querySelector('#scJamTracks [data-jt]')`)), 'Sanne: listen only, no share switch');
-  const sa = await S.ev(`const r=await fetch(document.querySelector('#scJamTracks audio').getAttribute('src'));return {s:r.status,c:r.headers.get('Cache-Control')}`);
+  const sa = await S.ev(`const r=await fetch(document.querySelector('#scJamTracks ak-preview').dataset.url);return {s:r.status,c:r.headers.get('Cache-Control')}`);
   check(sa.s === 200 && /no-store/.test(sa.c), 'Sanne: the audio streams, never cached', sa);
+  await S.send('Page.bringToFront');
+  await S.click('#scJamTracks [data-listen]');
+  check(await S.until(`const a=document.querySelector('#recAudio');return a.src.endsWith('/tracks/${bt}/audio') && a.currentTime>0 && !a.paused`),'shared transport plays authorised backing in scat');
+  await S.click('#scJamTracks [data-listen]');
+  check(await S.until(`return document.querySelector('#recAudio').paused && !document.querySelector('#scJamTracks .pv-track').hidden`),'pause and seek without closing the chart');
+  await listenShots(S,'jam','#scJamTracks ak-preview');
   await S.ev(`document.getElementById('scatX').click()`);
+  check(await S.until(`return !document.querySelector('#recAudio').hasAttribute('src')`),'closing jam sheet releases scoped source');
   l = await leak(S, [COVER]);
   check(!l.dom && !l.net.length, 'with the backing track: still no words of the cover', l);
   const ka = await Kp.ev(`return (await fetch('/api/scene/events/${ev.id}/pool/2/tracks/${bt}/audio')).status`);

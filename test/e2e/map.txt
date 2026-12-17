@@ -99,7 +99,7 @@ web/src/app/pow.ts              admin bands
 web/src/app/aanvraag.ts         admin bands signedout
 web/src/app/account.ts          bands signin admin band signedout datarights notify
 web/src/app/reclaim.ts          signin band
-web/src/app/links.ts            band bands signin trust
+web/src/app/links.ts            band bands signin trust tiers prikbord
 web/src/app/bands.ts            bands band signin availability admin widescreen
 web/src/app/badges.ts           bands admin social signin tiers lineup
 web/src/app/band.ts             band bands tiers social played admin signin trust profile pot lineup datarights gig prikbord repertoire widescreen
@@ -515,3 +515,8 @@ web/src/app/songs.ts            followset
 web/src/app/stagepack.ts        followset
 web/src/app/setlists.ts         followset
 web/src/app/draaiboek.ts        followset
+
+web/src/app/preview.ts           jam profile import lineup
+test/e2e/listenshots.mjs         jam profile import
+web/src/app/playback.ts          player playerfull tracksplay practice photos
+web/src/app/trialinvite.ts       prikbord invaller tiers

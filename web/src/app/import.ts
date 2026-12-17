@@ -1,3 +1,4 @@
+import { localPreview, previewFrom, stopPreview } from './preview.ts';
 import { $, esc, app, on } from './core.ts';
 import { openBulkImport } from './bulkimport.ts';
 import { collecties } from './grepen.ts';
@@ -116,7 +117,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         <span class="small">Optioneel · de audio blijft op dit apparaat. Je krijgt een apart voorstel met geschatte akkoorden.</span></details>
       </div>
       <div id="imListen" hidden>
-        <audio id="imPlayer" controls preload="metadata"></audio>
+        <div id="imPlayer" data-lv-scope></div>
         <div class="row"><button id="imSeek" class="sm">Vanaf deze sectie</button></div><div id="imWeak" class="small"></div>
       </div>
       <details id="imCheck" hidden></details>
@@ -234,18 +235,17 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
     el('Reflow').hidden=false;
     el('Reflow').onclick=()=>preview('','',false,true);
   }
-  const player=el<HTMLAudioElement>('Player');
+  const player=el('Player');
   let audioURL='';
   function release() {
-    player.pause();
+    stopPreview(player);
     if (audioURL) URL.revokeObjectURL(audioURL);
-    player.removeAttribute('src'); audioURL='';
+    player.replaceChildren(); audioURL='';
     el('Listen').hidden=true;
   }
   dialog.onclose = () => { clearTimeout(reviewTimer); stop?.(); release(); dialog.remove() };
   const seek=(at:number)=>{
-    player.currentTime=Math.max(0,at);
-    player.play().catch(()=>message(new Error('Afspelen lukt niet in deze browser.')));
+    previewFrom(player,at);
   };
   el('Seek').onclick=()=>{
     const times=[...output.value.slice(0,output.selectionStart).matchAll(/^\[[^\]\n]*?@(\d+:\d+(?:\.\d+)?)/gm)];
@@ -397,7 +397,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         else if (mode.value==='new' && proposals.size) el('Hint').textContent+=' Kies bij Opslaan als een voorstel met akkoorden.';
         const estimated = audio || mode.value==='audio';
         el('Listen').hidden=!estimated || !audioURL;
-        if (!estimated) player.pause();
+        if (!estimated) stopPreview(player);
         if (estimated) el('Hint').textContent='Akkoorden, toonsoort en tempo zijn schattingen. Zet de cursor in een sectie en luister mee.';
         el('Extra').hidden=merge || timingOnly || durationOnly || estimated || !!drafts.audio ||
           (!data.metadataOnly && !data.cues.length) || data.cues.some(c=>c.at===undefined);
@@ -480,7 +480,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         const changes=estimator.finish();
         release();
         audioURL=URL.createObjectURL(file);
-        player.src=audioURL;
+        player.innerHTML=localPreview(audioURL,file.name,estimator.samples/SR);
         reviewAudio(el('Weak'),changes,estimator.hints,seek);
         done(changes,estimator.samples/SR,file.name,estimator.hints);
       } catch (e) { release(); message(e) }

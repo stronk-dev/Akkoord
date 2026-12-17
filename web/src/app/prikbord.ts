@@ -1,3 +1,4 @@
+import { offerTrial } from './trialinvite.ts';
 import { viewSwitch } from './regionmap.ts';
 // The prikbord (Scene → Prikbord; DESIGN §10.9, UX §4v,
 // docs/DISCOVERY.md §2.1–2.2). Routes under Scene (sceneview.ts):
@@ -396,8 +397,8 @@ function viewerHtml(c: Page): string {
   }
   // A person post: Interesse.
   if (p.interested) return `<section class="pksec" id="pkInterest"><h3>${icon('heart')} Interesse</h3>
-    ${p.mutual ? (p.conv ? `<p>Jullie hebben allebei interesse. Jullie praten verder met z'n tweeën.</p><div class="row"><a class="btn pri" href="/overleg/${p.conv}">${icon('chat')} Naar het gesprek</a></div>`
-      : p.space ? `<p>Jullie hebben allebei interesse. Praat verder in de gedeelde ruimte.</p><div class="row"><a class="btn pri" href="/overleg/ruimte/${p.space}">${icon('space')} Naar de ruimte</a></div>`
+    ${p.mutual ? (p.conv ? `<p>Jullie hebben allebei interesse. Jullie praten verder met z'n tweeën.</p><div class="row"><a class="btn pri" href="/overleg/${p.conv}">${icon('chat')} Naar het gesprek</a>${c.lid ? trialButton : ''}</div>`
+      : p.space ? `<p>Jullie hebben allebei interesse. Praat verder in de gedeelde ruimte.</p><div class="row"><a class="btn pri" href="/overleg/ruimte/${p.space}">${icon('space')} Naar de ruimte</a>${c.lid ? trialButton : ''}</div>`
       : `<p>Jullie hebben allebei interesse. De muzikant koos een gesprek met wie de interesse tikte.</p>`)
       : `<p>Gestuurd namens ${esc(app.me?.workspace.name ?? 'jullie band')}. Deze muzikant ziet dat een band interesse heeft, niet welke. Toont die ook interesse, dan zien jullie elkaars naam en krijg je een melding. Gebeurt dat niet, dan hoor je niets.</p>
         <div class="row"><button class="sm" data-a="uninterest">Terugnemen</button></div>`}</section>`;
@@ -423,6 +424,7 @@ function ownerHtml(c: Page): string {
       ${rs.length ? `<ul class="pkitems">${rs.map(x => `<li data-reaction="${x.id}" class="${x.state === 'accepted' ? 'done' : ''}"><div><b>${esc(x.who)}</b>${knowsHint(x.knows, true)} <span class="small">${esc(new Date(x.at * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }))}</span><p>${esc(x.text)}</p></div>
         <span class="acts">${x.state === 'accepted' ? (x.conv ? `<a class="btn sm" href="/overleg/${x.conv}">${icon('chat')} Gesprek</a>` : x.direct ? `<span class="small">Gesprek met z'n tweeën</span>` : `<a class="btn sm" href="/overleg/ruimte/${x.space}">${icon('space')} Ruimte</a>`)
           : c.lid ? `<button class="sm pri" data-accept="${x.id}">${icon('check')} Kennismaken</button><button class="sm" data-ignore="${x.id}">Laten liggen</button>` : ''}
+          ${c.lid && live && p.kind === 'gezocht' && x.state === 'accepted' && (x.conv || x.space) ? trialButton : ''}
           <button class="sm" data-rmore="${x.id}" aria-label="Meer" aria-haspopup="menu">${icon('dots')}</button></span></li>`).join('')}</ul>`
         : '<p class="small">Nog geen reacties.</p>'}</section>`;
   }
@@ -438,11 +440,21 @@ function ownerHtml(c: Page): string {
       : `<p class="small">Nog geen interesse. Je krijgt een melding als een band interesse toont.</p>`}</section>`;
 }
 
+const trialButton = `<button class="sm" data-a="trial">${icon('link')} Proefrepetitie</button>`;
+
 async function click(e: MouseEvent, main: HTMLElement) {
   const t = e.target as HTMLElement, c = cur;
   if (!c) return;
   const p = c.post, a = t.closest<HTMLElement>('[data-a]')?.dataset.a;
   const reload = () => showPost(main, p.id);
+  if (a === 'trial' && c.lid) {
+    const button = t.closest('button')!;
+    const row = button.closest<HTMLElement>('[data-reaction]');
+    const match = c.reactions?.find(x => x.id === Number(row?.dataset.reaction));
+    if (match?.state === 'accepted') offerTrial(button, match.who, match.conv);
+    else if (p.interested && p.mutual) offerTrial(button, '', p.conv);
+    return;
+  }
   if (a === 'renew') {
     const r = await api('POST', `/api/prikbord/${p.id}/renew`);
     toast(r.ok ? 'Verlengd: weer 30 dagen.' : errMsg(r, 'Verlengen lukte niet.'), 4000, r.ok ? 'nod' : 'shake');

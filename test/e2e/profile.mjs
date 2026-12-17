@@ -1,3 +1,4 @@
+import { listenShots } from './listenshots.mjs';
 // Browser test of the band page and the public band page (DESIGN §6.5, docs/SOCIAL.md §6; band leader, 16 Dec
 // 2026: "a walled garden for SIGNED IN. but some public features like a public profile, with specific
 // recordings, or links to spotify"): a lid edits the profile in Band → Profiel (bio, region, genres, links),
@@ -36,9 +37,9 @@ async function visit(V, path) {
 }
 
 try {
-  const A = await newPage(BASE), B = await newPage(BASE), X = await newPage(BASE);
-  await A.join(INV1, 'Anna'); await B.join(INV2, 'Bas'); await X.join(INV3, 'Xander');
-  for (const P of [A, B, X]) await P.size(1280, 900);
+  const A = await newPage(BASE), B = await newPage(BASE);
+  await A.join(INV1, 'Anna'); await B.join(INV2, 'Bas');
+  for (const P of [A, B]) await P.size(1280, 900);
 
   // ----- the band's material: a song with lyrics, a confirmed gig with a note, a published take -----
   await A.go('/opnames');
@@ -140,16 +141,25 @@ try {
   const started = await V.ev(`const a=document.querySelector('audio');if(!a)return 'no audio';try{return await Promise.race([a.play().then(()=>true),new Promise(r=>setTimeout(()=>r(a.paused?'play() pending':true),5000))])}catch(e){return String(e)}`);
   const played = started === true && await V.until(`const a=document.querySelector('audio');return a.currentTime>0.3&&!a.error`, 8000);
   check(played === true, 'the take plays for the visitor', { started, t: await V.ev(`return document.querySelector('audio')?.currentTime`) });
-  const audioSrc = await V.ev(`return document.querySelector('audio').src`);
+  const audioSrc = await V.ev(`const a=document.querySelector('audio');a.pause();return a.src`);
   check(await V.ev(`return (await fetch(${JSON.stringify(audioSrc)},{headers:{Range:'bytes=0-15'}})).status`) === 206, 'its signed URL answers Range requests');
   const ics = await V.ev(`return await (await fetch('${url}/agenda.ics')).text()`);
   check(/BEGIN:VEVENT/.test(ics) && /Café De Kroeg/.test(ics) && !/Geheime/.test(ics), 'the public .ics has the gig, not its note');
 
   // ----- another band, signed in: the band page with the pinned take -----
   await A.ev(req('PUT', '/api/directory/profile', { listed: true, city: 'Utrecht', style: 'folk', about: '' }));
+  const X = await newPage(BASE);
+  await X.join(INV3, 'Xander');
+  await X.size(1280, 900);
   await X.go('/scene/bands/1');
-  check(await X.until(`return /Utrecht e\\.o\\./.test(document.getElementById('tCardFacts')?.textContent)&&document.querySelector('#tCardLinks a[href^="https://open.spotify.com"]')&&document.querySelector('#tCardTakes audio')`, 8000), 'another band sees region, links and the pinned take');
-  check(await X.ev(`return (await fetch(document.querySelector('#tCardTakes audio').getAttribute('src'),{headers:{Range:'bytes=0-15'}})).status`) === 206, 'and may play it');
+  check(await X.until(`return /Utrecht e\\.o\\./.test(document.getElementById('tCardFacts')?.textContent)&&document.querySelector('#tCardLinks a[href^="https://open.spotify.com"]')&&document.querySelector('#tCardTakes ak-preview')`, 8000), 'another band sees region, links and the pinned take');
+  await X.send('Page.bringToFront');
+  await X.send('Runtime.evaluate',{expression:"document.querySelector('#tCardTakes [data-listen]').click()",userGesture:true});
+  check(await X.until(`return document.querySelector('#recAudio').currentTime>0 && document.querySelector('#recMini .rmvia')?.textContent.includes('Profielband')`),'pinned take uses the shared transport and band context', await X.ev(`const a=document.querySelector('#recAudio');return [document.visibilityState,document.hasFocus(),a.currentTime,a.paused,a.readyState,a.networkState,a.error?.message,document.querySelector('#recMini .rmvia')?.textContent]`));
+  check(await X.ev(`return (await fetch(document.querySelector('#tCardTakes ak-preview').dataset.url,{headers:{Range:'bytes=0-15'}})).status`) === 206, 'and may play it');
+  await listenShots(X,'bandcard','#tCardTakes ak-preview');
+  await X.click('#scTabs a[data-tab=agenda]');
+  check(await X.until(`return !!document.querySelector('#scAgenda')&&!document.querySelector('#recAudio').hasAttribute('src')`),'leaving the band card clears its preview');
 
   // ----- revoke: the take, then the page -----
   await A.send('Page.bringToFront');
