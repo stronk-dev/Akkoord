@@ -32,7 +32,7 @@ func (s *Store) takeConn(ctx context.Context) (*sql.Conn, func(), error) {
 
 // Reserve before writing so even process death between link and commit
 // leaves an owner. Replacement consumes this row under the SQLite writer lock.
-func (s *Store) ReserveTakeFile(ctx context.Context, id int64, token, ext string) error {
+func (s *Store) ReserveTakeFile(ctx context.Context, ws, id int64, token, ext string) error {
 	if token == "" {
 		return ErrConflict
 	}
@@ -41,8 +41,16 @@ func (s *Store) ReserveTakeFile(ctx context.Context, id int64, token, ext string
 		return err
 	}
 	defer closeConn()
-	_, err = c.ExecContext(ctx, "INSERT INTO take_file_cleanup(recording_id,token,ext,due) VALUES(?,?,?,unixepoch()+3600)", id, token, ext)
-	return err
+	res, err := c.ExecContext(ctx, `INSERT INTO take_file_cleanup(workspace_id,recording_id,token,ext,due,reserved_for)
+ SELECT workspace_id,id,?,?,unixepoch()+3600,id FROM recordings
+ WHERE workspace_id=? AND id=? AND source_rev>0 AND state!='uploading' AND local_token<>?`, token, ext, ws, id, token)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return ErrStale
+	}
+	return nil
 }
 
 // Serialize removal with ID reuse and publication. A stale cleanup receipt

@@ -124,15 +124,15 @@ func (s *Store) ReplaceTake(ctx context.Context, ws, take int64, checkRev bool, 
 	if t.LocalToken == "" || t.LocalToken == previous {
 		return ErrConflict
 	}
-	reserved, err := tx.ExecContext(ctx, "DELETE FROM take_file_cleanup WHERE recording_id=? AND token=? AND ext=? AND due>unixepoch()", take, t.LocalToken, t.Ext)
+	reserved, err := tx.ExecContext(ctx, "DELETE FROM take_file_cleanup WHERE workspace_id=? AND reserved_for=? AND token=? AND ext=? AND due>unixepoch()", ws, take, t.LocalToken, t.Ext)
 	if err != nil {
 		return err
 	}
 	if n, _ := reserved.RowsAffected(); n != 1 {
 		return ErrStale
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO take_file_cleanup(recording_id,token,ext,due)
- SELECT id,local_token,ext,0 FROM recordings WHERE workspace_id=? AND (id=? OR (id=? AND state!='published' AND source_rev>0))`, ws, take, drop); err != nil {
+	if _, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO take_file_cleanup(workspace_id,recording_id,token,ext,due)
+ SELECT workspace_id,id,local_token,ext,0 FROM recordings WHERE workspace_id=? AND (id=? OR (id=? AND state!='published' AND source_rev>0))`, ws, take, drop); err != nil {
 		return err
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE recordings SET local_token=?, name = ?, ext = ?, mime = ?, size = ?, received = ?, duration = ?, chapters_json = ?, skips_json = '[]',

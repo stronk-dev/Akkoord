@@ -465,7 +465,7 @@ func (s *server) installTake(ctx context.Context, ws int64, src store.Recording,
 		unlock := s.recLocks.lock(old.ID)
 		defer unlock()
 		t.LocalToken = rand.Text()
-		if err = s.st.ReserveTakeFile(ctx, old.ID, t.LocalToken, t.Ext); err != nil {
+		if err = s.st.ReserveTakeFile(ctx, ws, old.ID, t.LocalToken, t.Ext); err != nil {
 			return err
 		}
 		s.jobs.forget(old.ID)

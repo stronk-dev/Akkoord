@@ -32,7 +32,7 @@ func TestTakeFileRollbackAndRecovery(t *testing.T) {
 	file := func(token string) string { return filepath.Join(s.recDir, localKey(1, "wav", token)) }
 	check(os.WriteFile(file(""), []byte("old"), 0600))
 	replace := func(token string, fail bool) error {
-		check(s.st.ReserveTakeFile(ctx, 1, token, "wav"))
+		check(s.st.ReserveTakeFile(ctx, ws, 1, token, "wav"))
 		rec := store.Recording{LocalToken: token, SourceRev: 2, Ext: "wav", Size: 3, Chapters: []byte("[]")}
 		return s.st.ReplaceTake(ctx, ws, 1, false, rec, "", 0, 0, func() error {
 			check(os.WriteFile(file(token), []byte("new"), 0600))
@@ -75,7 +75,7 @@ func TestTakeFileRollbackAndRecovery(t *testing.T) {
 	reopen()
 	assertLive(good, "new")
 	// Simulate an outdated cleanup receipt for the active generation.
-	_, err = conn.Exec("INSERT INTO take_file_cleanup VALUES(1,?,'wav',0)", good)
+	_, err = conn.Exec("INSERT INTO take_file_cleanup(workspace_id,recording_id,token,ext,due) VALUES(?,1,?,'wav',0)", ws, good)
 	check(err)
 	s.sweepTakeFiles(ctx)
 	assertLive(good, "new")
@@ -105,5 +105,75 @@ func TestTakeFileRollbackAndRecovery(t *testing.T) {
 		if _, err = os.Stat(filepath.Join(s.recDir, name)); !errors.Is(err, os.ErrNotExist) {
 			t.Fatal("stale scratch survived")
 		}
+	}
+}
+
+func TestTakeFileOwnerSurvivesPurge(t *testing.T) {
+	ctx := t.Context()
+	c, err := db.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	st := &store.Store{DB: c}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := c.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	create := func(ws int64) {
+		exec("INSERT INTO workspaces(id,name,slug) VALUES(?,'Band','band')", ws)
+		exec("INSERT INTO recordings(id,workspace_id,day,source_rev,state,size,ext) VALUES(1,?,'2026-01-02',1,'published',3,'wav')", ws)
+	}
+	create(7)
+	token := rand.Text()
+	if err := st.ReserveTakeFile(ctx, 8, 1, token, "wav"); !errors.Is(err, store.ErrStale) {
+		t.Fatalf("wrong band reservation: %v", err)
+	}
+	if err := st.ReserveTakeFile(ctx, 7, 1, token, "wav"); err != nil {
+		t.Fatal(err)
+	}
+	exec("INSERT INTO take_file_cleanup(workspace_id,recording_id,token,ext,due) VALUES(7,1,'','wav',0)")
+	exec("DELETE FROM workspaces WHERE id=7")
+	create(7)
+	rec := store.Recording{LocalToken: token, SourceRev: 2, Ext: "wav", Size: 3, Chapters: []byte("[]")}
+	err = st.ReplaceTake(ctx, 7, 1, false, rec, "", 0, 0, func() error {
+		t.Fatal("reused IDs consumed a previous band's reservation")
+		return nil
+	})
+	if !errors.Is(err, store.ErrStale) {
+		t.Fatalf("stale reservation: %v", err)
+	}
+	exec("DELETE FROM workspaces WHERE id=7")
+	create(8)
+	exec("UPDATE take_file_cleanup SET due=0")
+	// The legacy filename is live again in another band. Only the unused
+	// generation may be removed, and an unlink failure must retain its owner.
+	attempts := 0
+	sweep := func() {
+		t.Helper()
+		if err := st.SweepTakeFiles(ctx, func(id int64, got, ext string) error {
+			if id != 1 || got != token || ext != "wav" {
+				t.Fatalf("unexpected unlink %d %q %q", id, got, ext)
+			}
+			attempts++
+			if attempts == 1 {
+				return os.ErrPermission
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sweep()
+	var n int
+	if err := c.QueryRow("SELECT count(*) FROM take_file_cleanup WHERE workspace_id=7 AND reserved_for IS NULL AND due>0 AND token=?", token).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("lost provenance after failure: %d %v", n, err)
+	}
+	exec("UPDATE take_file_cleanup SET due=0")
+	sweep()
+	if err := c.QueryRow("SELECT count(*) FROM take_file_cleanup").Scan(&n); err != nil || n != 0 || attempts != 2 {
+		t.Fatalf("pending=%d attempts=%d err=%v", n, attempts, err)
 	}
 }
