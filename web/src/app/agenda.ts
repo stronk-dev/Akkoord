@@ -44,6 +44,17 @@ export const moveItem = (id: string, to: number): Op => a => {
   items.splice(Math.max(0, Math.min(items.length, to)), 0, it);
   return withItems(a, items);
 };
+/** Capture the neighbour, not an absolute position. Replaying a move after a
+ * concurrent insertion or removal must never move some other occurrence. */
+export function moveBeside(id:string, anchor:string, after:boolean):Op {
+  return a=>{
+    const i=at(a,id), j=at(a,anchor);
+    if(i<0||j<0||i===j)return null;
+    const to=j+(after?1:0)-(i<j?1:0);
+    return i===to?null:moveItem(id,to)(a);
+  };
+}
+
 /** "Nu bezig": mark an item as the current one (id '' stops). */
 export const setCurrent = (id: string, now: number): Op => a => {
   if (id && at(a, id) < 0) return null;
@@ -72,17 +83,66 @@ export function nextOpen(a: AgendaDoc, after: string): string {
 export const sameThing = (x: Item, y: Item) =>
   (x.song ?? 0) === (y.song ?? 0) && (x.section ?? '') === (y.section ?? '') && (x.topic ?? '').trim().toLowerCase() === (y.topic ?? '').trim().toLowerCase();
 
+export interface Suggestion {song:number;section?:string;gig?:number;practice?:boolean;present?:boolean}
+type Goal = {song:number;section?:string;done?:number};
+
+/** The next set is an ordered list of occurrences. Private practice goals
+ * collapse to the song/section that can be shared. No work-item references. */
+export function suggestions(items:Item[],gig:number[],work:Goal[]):Suggestion[] {
+  const rows:Suggestion[]=gig.map((song,i)=>({song,gig:i+1}));
+  for(const w of work) {
+    if(!w.song||w.done)continue;
+    const existing=rows.find(r=>r.song===w.song&&(r.section||'')===(w.section||''));
+    if(existing)existing.practice=true;
+    else rows.push({song:w.song,section:w.section,practice:true});
+  }
+  for(const it of items) {
+    if(it.moved)continue;
+    const found=rows.find(r=>!r.present&&r.song===it.song&&(r.section||'')===(it.section||''));
+    if(found)found.present=true;
+  }
+  return rows;
+}
+
+/** Preserve selected repeats while treating a simultaneous identical addition
+ * as one of them. A replay uses the same fresh IDs, even on a new revision. */
+export function insertSuggestions(before:Item[],selected:Suggestion[],ids=newId):Op {
+  const add=selected.filter(s=>!s.present).map(s=>({
+    id:ids(),song:s.song,...(s.section?{section:s.section}:{}),
+  }));
+  const old=new Set(before.map(it=>it.id));
+  const created=new Set(add.map(it=>it.id));
+  return a=>{
+    const concurrent=a.items.filter(it=>!old.has(it.id)&&!created.has(it.id)&&!it.moved);
+    const missing=add.filter(it=>{
+      if(at(a,it.id)>=0)return false;
+      const i=concurrent.findIndex(x=>sameThing(x,it));
+      if(i<0)return true;
+      concurrent.splice(i,1);
+      return false;
+    });
+    return missing.length ? withItems(a,[...a.items,...missing]) : null;
+  };
+}
+
 /** "Naar volgende repetitie": the open items of `from` appended to `to` (not
  *  twice), and marked as moved in `from`. Returns both edits. */
-export function carryOver(fromEvent: number, toEvent: number, ids: () => string = newId): { from: Op; to: (open: Item[]) => Op } {
+export function carryOver(fromEvent: number, toEvent: number, ids: () => string = newId): { from: (a: AgendaDoc, sent?: Item[]) => AgendaDoc | null; to: (open: Item[]) => Op } {
   return {
-    from: a => {
-      if (!a.items.some(isOpen)) return null;
-      const b = withItems(a, a.items.map(i => isOpen(i) ? { ...i, moved: toEvent } : i));
+    from: (a, sent?:Item[]) => {
+      const copied=(i:Item)=>isOpen(i)&&(!sent||sent.some(x=>x.id===i.id&&sameThing(i,x)&&i.minutes===x.minutes));
+      if (!a.items.some(copied)) return null;
+      const b = withItems(a, a.items.map(i => copied(i) ? { ...i, moved: toEvent } : i));
       return b.items.find(i => i.id === b.current)?.moved ? { ...b, current: '', started: 0 } : b;
     },
     to: open => a => {
-      const add = open.filter(o => !a.items.some(i => !i.done && sameThing(i, o)));
+      const available=a.items.filter(isOpen);
+      const add=open.filter(o=>{
+        const i=available.findIndex(x=>sameThing(x,o));
+        if(i<0)return true;
+        available.splice(i,1);
+        return false;
+      });
       if (!add.length) return null;
       return withItems(a, [...a.items, ...add.map(o => {
         const it: Item = { ...o, id: ids(), from: fromEvent };
