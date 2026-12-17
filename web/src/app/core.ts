@@ -104,14 +104,15 @@ let netHook: (fromNetwork: boolean) => void = () => {};
 export const setNetHook = (f: typeof netHook) => { netHook = f };
 
 const otherBand = (path: string) => { const m = /^\/api\/b\/([a-z0-9-]+)\//.exec(path); return !!m && m[1] !== (bandSlug || app.me?.workspace.slug) };
-export async function api<T = any>(method: string, path: string, body?: unknown, quiet = false): Promise<ApiRes<T>> {
+export async function api<T = any>(method: string, path: string, body?: unknown, quiet = false, capture?: string): Promise<ApiRes<T>> {
   const identity = owner();
   const mut = !quiet && method !== 'GET';
   if (mut) busy(1);
   try {
     const r = await fetch(path, {
       method, credentials: 'same-origin',
-      headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), 'X-Akkoord': '1', 'X-Akkoord-Client': clientId,
+      ...(capture ? {signal:AbortSignal.timeout(30000)} : {}),
+      headers: { ...(capture ? {'X-Akkoord-Capture':capture} : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), 'X-Akkoord': '1', 'X-Akkoord-Client': clientId,
         // The owner names this tab's member; a call into another of my bands
         // (/api/b/{other}/…) is another member of mine, so it goes without.
         ...(app.me && !otherBand(path) ? { 'X-Akkoord-Owner': owner() } : {}) },

@@ -13,6 +13,9 @@ import (
 // Recording is a session recording's metadata. The audio itself is a file
 // owned by the server package; Ext is empty until the first chunk was sniffed.
 type Recording struct {
+	InputChannels  int   `json:"-"`
+	ContinuationOf int64 `json:"-"`
+
 	PartsModel string          `json:"-"` // internal readiness hint for tracks and published takes
 	ID         int64           `json:"id"`
 	Name       string          `json:"name"`
@@ -187,6 +190,9 @@ const recCols = `r.id, r.name, r.day, coalesce(r.part, ''), coalesce(r.event_id,
 		AND s.id = json_extract(r.chapters_json, '$[0].song')), '') ELSE '' END, r.for_aanhang,
 	r.kind, coalesce(r.song_id, 0), coalesce(r.stem_group, ''), r.stem_label, r.own_work,
 	CASE WHEN r.song_id IS NOT NULL THEN coalesce((SELECT s.title FROM songs s WHERE s.workspace_id = r.workspace_id AND s.deleted_at IS NULL AND s.id = r.song_id), '') ELSE '' END,
+	r.input_channels, CASE WHEN EXISTS (SELECT 1 FROM recordings prior
+		WHERE prior.id=r.continuation_of AND prior.workspace_id=r.workspace_id AND prior.uploaded_by=r.uploaded_by)
+		THEN r.continuation_of ELSE 0 END,
 	r.sample IS NOT NULL, coalesce(r.version_id, 0), coalesce((SELECT v.version_name FROM songs v WHERE v.id = r.version_id AND v.deleted_at IS NULL), '')`
 
 const recFrom = ` FROM recordings r
@@ -203,7 +209,7 @@ func scanRecording(row interface{ Scan(...any) error }, extra ...any) (Recording
 		&r.Duration, &ch, &sk, &r.Rev, &r.Parent, &cuts, &r.CreatedAt, &r.UpdatedAt,
 		&r.Visibility, &r.SharedAt, &helpers, &r.Probed, &meta, &r.Proxy, &r.PeakRate, &r.Gain, &r.Norm, &peakRef, &r.Source, &r.SourceChapter, &r.LocalToken, &r.SourceRev, &r.SourceSpec, &r.Kept,
 		&r.Batch, &r.Faved, &r.Reference, &r.SongTitle, &r.ForAanhang,
-		&r.Kind, &r.SongID, &r.StemGroup, &r.StemLabel, &r.OwnWork, &looseTitle, &r.Sample, &r.Version, &r.VersionName}, extra...)...)
+		&r.Kind, &r.SongID, &r.StemGroup, &r.StemLabel, &r.OwnWork, &looseTitle, &r.InputChannels, &r.ContinuationOf, &r.Sample, &r.Version, &r.VersionName}, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -433,7 +439,7 @@ func (s *Store) checkLinks(ctx context.Context, ws int64, r Recording) error {
 }
 
 // CreateRecording starts an upload of size bytes.
-func (s *Store) CreateRecording(ctx context.Context, m Member, r Recording) (Recording, error) {
+func (s *Store) CreateRecording(ctx context.Context, m Member, r Recording, request *CaptureRequest) (Recording, error) {
 	if err := s.checkLinks(ctx, m.Workspace.ID, r); err != nil {
 		return Recording{}, err
 	}
@@ -455,17 +461,38 @@ func (s *Store) CreateRecording(ctx context.Context, m Member, r Recording) (Rec
 	if r.Kind == "" {
 		r.Kind = KindSession
 	}
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO recordings(workspace_id, name, day, part, event_id, setlist_id, uploaded_by, size, parent_id, cuts_json, duration, visibility,
-		chapters_json, peaks_json, source_id, source_chapter, source_rev, source_spec, gain, norm, kind, song_id, stem_group, stem_label, own_work, created_at, updated_at, version_id)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,'private',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), m.ID, r.Size,
-		nullable(r.Parent), cuts, r.Duration, chapters, peaks, nullable(r.Source), r.SourceChapter, r.SourceRev, r.SourceSpec,
-		r.Gain, r.Norm || r.SourceRev == 0, // uploads start normalised; a take has its source's levels
-		r.Kind, nullable(r.SongID), nullable(r.StemGroup), r.StemLabel, r.OwnWork, now(), now(), nullable(r.Version))
+	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return Recording{}, err
 	}
-	id, _ := res.LastInsertId()
-	return s.Recording(ctx, m.Workspace.ID, id)
+	defer tx.Rollback()
+	if err := inheritCapture(ctx, tx, m, &r, request); err != nil {
+		return Recording{}, err
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO recordings(workspace_id, name, day, part, event_id, setlist_id, uploaded_by, size, parent_id, cuts_json, duration, visibility,
+		chapters_json, peaks_json, source_id, source_chapter, source_rev, source_spec, gain, norm, kind, song_id, stem_group, stem_label, own_work, created_at, updated_at, version_id, input_channels, continuation_of)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,'private',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), m.ID, r.Size,
+		nullable(r.Parent), cuts, r.Duration, chapters, peaks, nullable(r.Source), r.SourceChapter, r.SourceRev, r.SourceSpec,
+		r.Gain, r.Norm || r.SourceRev == 0, // uploads start normalised; a take has its source's levels
+		r.Kind, nullable(r.SongID), nullable(r.StemGroup), r.StemLabel, r.OwnWork, now(), now(), nullable(r.Version), r.InputChannels, nullable(r.ContinuationOf))
+	if err != nil {
+		return Recording{}, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return Recording{}, err
+	}
+	if request != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO capture_requests(member_id,token_hash,request_hash,recording_id) VALUES(?,?,?,?)`, m.ID, request.Token[:], request.Fingerprint[:], id); err != nil {
+			return Recording{}, err
+		}
+	}
+	rec, err := scanRecording(tx.QueryRowContext(ctx, `SELECT `+recCols+recFrom+` WHERE r.id=?`, id))
+	rec.Peaks = json.RawMessage(peaks)
+	if err != nil {
+		return Recording{}, err
+	}
+	return rec, tx.Commit()
 }
 
 // SetRecordingType records what the first chunk turned out to be.
@@ -481,9 +508,10 @@ func (s *Store) SetReceived(ctx context.Context, id, n int64) error {
 }
 
 // CompleteRecording turns a finished upload into a draft.
-func (s *Store) CompleteRecording(ctx context.Context, ws, id int64) error {
-	res, err := s.DB.ExecContext(ctx, `UPDATE recordings SET state = 'draft', rev = rev + 1, updated_at = ?
-		WHERE workspace_id = ? AND id = ? AND state = 'uploading' AND received = size`, now(), ws, id)
+func (s *Store) CompleteRecording(ctx context.Context, ws, id int64, duration float64) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE recordings SET state = 'draft', rev = rev + 1, updated_at = ?,
+		duration=CASE WHEN ?>0 THEN ? ELSE duration END
+		WHERE workspace_id = ? AND id = ? AND state = 'uploading' AND received = size`, now(), duration, duration, ws, id)
 	if err != nil {
 		return err
 	}

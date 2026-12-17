@@ -57,7 +57,7 @@ func (s *server) recordingSpace(ctx context.Context) (recordingSpace, error) {
 
 // Caller holds recAdmission across the plan check and reservation.
 // Reservations live in SQLite and survive a restart.
-func (s *server) admitRecording(ctx context.Context, m store.Member, rec store.Recording) (store.Recording, error) {
+func (s *server) admitRecording(ctx context.Context, m store.Member, rec store.Recording, request *store.CaptureRequest) (store.Recording, error) {
 	d, err := s.recordingSpace(ctx)
 	if err != nil {
 		return store.Recording{}, err
@@ -65,7 +65,7 @@ func (s *server) admitRecording(ctx context.Context, m store.Member, rec store.R
 	if !d.fits(uint64(rec.Size)) {
 		return store.Recording{}, errDiskFull
 	}
-	return s.st.CreateRecording(ctx, m, rec)
+	return s.st.CreateRecording(ctx, m, rec, request)
 }
 
 // Derived files are lower priority than accepted uploads and the next chunk.
