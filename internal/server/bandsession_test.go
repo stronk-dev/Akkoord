@@ -1,0 +1,118 @@
+package server
+
+import (
+	"context"
+	"testing"
+	"time"
+)
+
+func TestBandSession(t *testing.T) {
+	ts, st, _ := setupRec(t, 1<<20)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "One")
+	other, _ := st.CreateWorkspace(ctx, "Two")
+	a := joined(t, ts, st, ws, "A")
+	x := joined(t, ts, st, other, "X")
+	b, v := newClient(t, ts.URL), newClient(t, ts.URL)
+	inviteAs(t, a, a, b, "aanhang", "B")
+	inviteAs(t, a, a, v, "invaller", "V")
+	const path = "/api/live/sessions?client=tab"
+	start := sessionCommand{Action: "start", Target: &destination{View: "planner", Month: "2026-12"}}
+	want(t, b.do("GET", path, nil, nil), 403)
+	want(t, b.do("POST", path, start, nil), 403)
+	ch, closeStream := stream(t, v, "listener")
+	defer closeStream()
+	var list []sessionView
+	want(t, a.do("POST", path, start, &list), 200)
+	s := list[0]
+	if s.Session == 0 || s.Target == nil || s.Target.Month != "2026-12" {
+		t.Fatal(s)
+	}
+	ev, ok := next(t, ch, "session")
+	if !ok || len(ev.Data) != 0 || liveFor("aanhang", ev) || liveFor("wacht", ev) {
+		t.Fatal(ev)
+	}
+	read := path + "&session=" + itoa(s.Session)
+	want(t, x.do("GET", read, nil, &list), 200)
+	if len(list) != 0 {
+		t.Fatal("cross-band session")
+	}
+	want(t, v.do("GET", path, nil, &list), 200)
+	if len(list) != 1 || list[0].Target != nil {
+		t.Fatal("summary exposed destination")
+	}
+	follow := sessionCommand{Action: "follow", Session: s.Session}
+	list = nil
+	want(t, v.do("POST", path, follow, &list), 200)
+	if len(list[0].Followers) != 1 || list[0].Target == nil {
+		t.Fatal(list)
+	}
+	beat := sessionCommand{Action: "beat", Base: s.Seq, Session: s.Session}
+	want(t, a.do("POST", path+"2", beat, nil), 409)
+	want(t, v.do("POST", path, beat, nil), 409)
+	want(t, x.do("POST", path, follow, nil), 409)
+	for _, d := range []destination{{View: "ik"}, {View: "overleg"}, {View: "/planner?password=..."}, {View: "planner", Night: "secret"}, {View: "song", ID: 999}, {View: "opnames", ID: 1}, {View: "planner", Month: "2026-13"}} {
+		beat.Target = &d
+		want(t, a.do("POST", path, beat, nil), 404)
+	}
+	data := fakeMP3(5000)
+	var rec recDoc
+	want(t, a.do("POST", "/api/recordings", map[string]any{"name": "Private", "day": "2026-12-12", "part": "avond", "size": len(data), "type": "audio/mpeg"}, &rec), 201)
+	code, _ := chunk(a, rec.ID, 0, data)
+	want(t, code, 200)
+	rp := "/api/recordings/" + itoa(rec.ID)
+	want(t, a.do("POST", rp+"/complete", nil, nil), 200)
+	beat.Target = &destination{View: "night", Night: "n2026-12-12_avond_0"}
+	want(t, a.do("POST", path, beat, nil), 404)
+	beat.Target = &destination{View: "recording", ID: rec.ID}
+	want(t, a.do("POST", path, beat, nil), 404)
+	share(t, a, rec.ID)
+	want(t, a.do("POST", path, beat, &list), 200)
+	beat.Base = list[0].Seq
+	want(t, v.do("GET", read, nil, &list), 200)
+	if list[0].Target.ID != rec.ID {
+		t.Fatal("shared take")
+	}
+	if _, err := st.DB.Exec("UPDATE recordings SET visibility='private' WHERE id=?", rec.ID); err != nil {
+		t.Fatal(err)
+	}
+	list = nil
+	want(t, v.do("GET", read, nil, &list), 200)
+	if len(list) != 1 || list[0].Target != nil {
+		t.Fatal("withheld recording leaked")
+	}
+	var set struct{ ID, Rev int64 }
+	want(t, a.do("POST", "/api/setlists", map[string]any{"name": "Set", "items": []any{map[string]any{"break": true}}}, &set), 201)
+	beat.Target = &destination{View: "slot", ID: set.ID, Rev: set.Rev, Index: 1}
+	want(t, a.do("POST", path, beat, nil), 404)
+	beat.Target.Index = 0
+	want(t, a.do("POST", path, beat, &list), 200)
+	beat.Target.Rev++
+	want(t, a.do("POST", path, beat, nil), 404)
+	take := sessionCommand{Action: "take", Base: s.Seq, Session: s.Session, Target: &destination{View: "liedjes"}}
+	want(t, v.do("POST", path, take, nil), 409)
+	take.Base = list[0].Seq
+	want(t, v.do("POST", path, take, &list), 200)
+	if list[0].Session == s.Session || list[0].Leader != memberID(t, v) {
+		t.Fatal("takeover identity")
+	}
+	want(t, a.do("POST", path, follow, nil), 409)
+	want(t, a.do("POST", path, start, &list), 200)
+	if len(list) != 2 {
+		t.Fatal("parallel sessions")
+	}
+}
+func TestBandSessionLease(t *testing.T) {
+	var l bandSessions
+	now := time.Now()
+	list, _, _ := l.update(now, 1, 1, "a", sessionCommand{Action: "start", Target: &destination{View: "planner"}})
+	s := list[0]
+	beat := sessionCommand{Action: "beat", Base: s.Seq, Session: s.Session}
+	list, changed, ok := l.update(now.Add(50*time.Second), 1, 1, "a", beat)
+	if !ok || changed || list[0].Target.View != "planner" {
+		t.Fatal("private detour")
+	}
+	if _, _, ok = l.update(now.Add(2*time.Minute), 1, 1, "a", beat); ok {
+		t.Fatal("expired lease")
+	}
+}

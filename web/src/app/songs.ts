@@ -34,7 +34,7 @@ import { shareCard } from './spaceshare.ts';
 import { recSong } from './recordings.ts';
 import { icon } from './icons.ts';
 import { tokenize, transposeKey, transposeChord, fmtSteps } from '../song/chord.ts';
-import { type Cue, stageSet, startSetLead, stopSetLead, stageMoved, stageReflow } from './setlead.ts';
+import { stageView, stageMoved, stageReflow } from './bandsession.ts';
 import { initStagePack, stageKey, stagePackOpen, stagePackClose, setLock, stageLocked, cycleLight, openPedal, nextCard, clockStart, clockEnter, clockStop } from './stagepack.ts';
 import { openTuner } from './tuner.ts';
 import { facts } from './sethints.ts';
@@ -681,12 +681,12 @@ async function flush() {
 function setText(t: string) { src().value = t; saved = t; dirty = false; viewing = null; if (trying) { trying = null; setDiff(null) } $('histNote').hidden = true; src().readOnly = false; rerender() }
 function showSong(on: boolean) { $('vSongs').classList.toggle('has-song', on) }
 
-export async function openBand(id: number, push = true, v?: number) {
+export async function openBand(id: number, push = true, v?: number, following?:()=>boolean) {
   const seq = ++opening, who = owner();
   prevPage = 0;
   if (!await flush() || seq !== opening || who !== owner()) return;
   const [r, my, vs] = await Promise.all([api<Doc>('GET', `/api/songs/${v || id}`), loadMine(id), loadVersions(id)]);
-  if (seq !== opening || who !== owner() || (dirty && !checkpoint())) return;
+  if ((following && !following()) || seq !== opening || who !== owner() || (dirty && !checkpoint())) return;
   if (!r.ok && v) return openBand(id, push);
   if (!r.ok) { status('Liedje niet gevonden.', true); return }
   // A song that became a version of another (Samenvoegen als versies): its old link opens that version.
@@ -1573,12 +1573,12 @@ function stagePosition() {
   return {index:qi, page:stagePage, section:Number(anchor?.dataset.seq ?? -1)};
 }
 function jumpToCue(p:{index:number;page:number;section:number}) {
-  if (!queue || !queue[p.index] || $('stage').hidden) return;
+  if ((queue && !queue[p.index]) || $('stage').hidden) return;
   remoteTurn=true;
   try {
     autoStop();
-    if (qi!==p.index) stageSong(p.index-qi);
-    if (queue[qi].kind==='break') return;
+    if (queue && qi!==p.index) stageSong(p.index-qi);
+    if (queue?.[qi].kind==='break') return;
     if (p.section>=0 && $('stage').querySelector(`[data-seq="${p.section}"]`)) stageFollow(p.section);
     else if (!scrolling) turnTo(p.page);
   } finally {remoteTurn=false}
@@ -1595,11 +1595,10 @@ function stageSong(d: number) {
   if (!scrolling && !reducedMotion.matches) { off = d * pageW() * 0.35; placePages(); settle() }
 }
 /** Play a set on stage, starting at entry i. */
-export function playSet(entries: SetEntry[], i = 0, anchor?: number, source?: { id:number; rev:number; join?:Cue }) {
+export function playSet(entries: SetEntry[], i = 0, anchor?: number, source?: { id:number; rev:number }) {
   if (!entries.length) return;
   queue = entries; qi = Math.max(0, Math.min(entries.length - 1, i));
-  stageOpen();
-  if (source) startSetLead({id:source.id,rev:source.rev,join:source.join,position:stagePosition,jump:jumpToCue});
+  stageOpen(source);
   clockStart(entries.map(e => e.kind === 'break' ? { song: false as const, note: e.note } : { song: true as const, title: e.title, seconds: facts(e.body).duration }), qi, anchor);
 }
 /** Print a set: an overview page, then every song (with its gig transpose and capo). */
@@ -1798,9 +1797,11 @@ async function keepAwake() {
     if ($('stage').hidden || (wake && !wake.released)) await lock?.release(); else wake = lock;
   } catch { /* optional */ }
 }
-async function stageOpen() {
-  stopSetLead();
+export const openStage=()=>void stageOpen();
+export const closeStage=()=>stageClose();
+async function stageOpen(source?:{id:number;rev:number}) {
   stagePage = 0; autoP = 0; drawAuto(); $('stage').hidden = false; $('stageNav').hidden = false; stageRender();
+  stageView({id:source?.id, rev:source?.rev,position:stagePosition,jump:jumpToCue});
   ($('stageMascot') as any).play?.('sing');
   stageReturn = document.activeElement as HTMLElement;
   stagePackOpen();
@@ -1813,10 +1814,9 @@ async function stageOpen() {
   await keepAwake();
 }
 function stageClose() {
-  stopSetLead();
   stagePackClose();
   autoStop(); viewSemis = 0; queue = null; inkStop(); render();
-  $('stage').hidden = true; $('stageNav').hidden = true; $('stageDots').hidden = true; drawCoEdit();
+  $('stage').hidden = true; stageView(); $('stageNav').hidden = true; $('stageDots').hidden = true; drawCoEdit();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   wake?.release?.(); wake = null;
   stageBackground.forEach(el => { el.inert = false }); stageBackground.clear();
@@ -1875,7 +1875,7 @@ function songCtx(id: number, at: { x: number; y: number }): CtxItem[] {
   return [
     { label: 'Openen', icon: 'open', run: () => open() },
     { label: 'Bewerken', icon: 'pencil', run: () => open().then(() => setPanes({ edit: true, tab: 'text' })) },
-    { label: 'Op het podium', icon: 'play', run: () => open().then(stageOpen) },
+    { label: 'Op het podium', icon: 'play', run: () => open().then(openStage) },
     { label: 'Afdrukken', icon: 'page', run: () => open().then(doPrint) },
     { label: 'Stemmen', icon: 'note', run: () => open().then(() => openTuner(song.meta.tuning || '', song.title)) },
     '-',
@@ -2048,7 +2048,7 @@ function bind() {
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && trying && $('stage').hidden && !document.querySelector('dialog[open],.ctx')) { e.preventDefault(); tryEnd() } });
   $('sInfo').onclick = infoPanel;
-  $('sStage').onclick = stageOpen;
+  $('sStage').onclick = openStage;
   $('sPrint').onclick = doPrint;
   const mineHint = () => toast(trying ? 'Je probeert een andere toonsoort. Kies grepen na Toepassen of Terug.' : `Je bekijkt je eigen weergave (${fmtSemis(mine.semis)}), alleen voor jou. Grepen kies je voor de band in de bandtoonsoort: tik × bij je weergave.`, 6000);
   $('strip').addEventListener('click', e => { const c = chordFromEvent(e); if (!c) return; if (mineOn() || trying) { mineHint(); return } chordPanel(c.sym, c.sec) });
@@ -2141,7 +2141,7 @@ function bind() {
     if (h === 'apply' && viewing?.trying) void applyRestore();
   });
   $('stageX').onclick = stageClose;
-  addEventListener('popstate', () => { if (stageSet() && !$('stage').hidden) stageClose() });
+  addEventListener('popstate', () => { if (!$('stage').hidden) stageClose() });
   $('stageDn').onclick = () => { viewSemis = Math.max(-11, viewSemis - 1); stageRender() };
   $('stageUp').onclick = () => { viewSemis = Math.min(11, viewSemis + 1); stageRender() };
   $('stageLay').onclick = () => {
@@ -2322,12 +2322,16 @@ function drawCoEdit() {
   el.dataset.html = html; el.innerHTML = html; el.hidden = !html;
 }
 
-export async function showSongs(id: number | null) {
+export function songBusy(id?:number){
+  return !!(dirty || saving || conflict || trying || viewing || (id && load<Draft|null>(LS_DRAFT()+id,null)));
+}
+export async function showSongs(id: number | null, following?:()=>boolean) {
   await refreshList();
+  if (following && !following()) return;
   drawList();
   const v = +(new URLSearchParams(location.search).get('versie') ?? 0) || undefined;
-  if (id && app.me) { if (cur?.kind !== 'band' || cur.id !== id || (cur.v || undefined) !== v) await openBand(id, false, v); else showSong(true) }
-  else if (!cur) await openFirst();
+  if (id && app.me) { if (cur?.kind !== 'band' || cur.id !== id || (cur.v || undefined) !== v) await openBand(id, false, v, following); else showSong(true) }
+  else if (!cur && !following) await openFirst();
   else showSong(false);
   rerender();
   if (id && cur?.kind === 'band' && cur.id === id) practiceSong(id, () => song.sections.map(s => s.name));

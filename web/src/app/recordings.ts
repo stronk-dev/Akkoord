@@ -1130,15 +1130,17 @@ function seenNight(n: Night) {
  * The night page (/opnames/sessie/{night}): its header, its whole recording (rec: another one of the night, or a
  * take; edit: in the editor, in place), every take grouped by who published them (group: highlighted).
  */
-export async function openNight(key: string, push = true, o: { edit?: boolean; rec?: number; group?: number; t?: number } = {}) {
+export async function openNight(key: string, push = true, o: { edit?: boolean; rec?: number; group?: number; t?: number; following?:()=>boolean } = {}) {
   albumKey = '';
   if (!await flushRecording()) return;
   newForm = null; markFor = null; loopMode = false;
   const n = await loadNight(key);
+  if(o.following && !o.following())return;
   nightCur = n; nightUrl = !!n; groupHi = n ? o.group ?? 0 : 0;
   recOpen = !!o.rec || !!o.edit;
-  await loadCur(n ? o.rec || wholeOf(n, !!o.edit) || null : null, !!o.edit, o.t);
-  if (n) seenNight(n);
+  await loadCur(n ? o.rec || wholeOf(n, !!o.edit) || null : null, !!o.edit, o.t, o.following);
+  if(o.following && !o.following())return;
+  if (n && !o.following) seenNight(n);
   if (push) history.pushState(null, '', pageUrl()); else if (n) history.replaceState(history.state, '', pageUrl());
   pageTitle();
   drawList(); drawMain();
@@ -1313,7 +1315,7 @@ async function flushRecording() {
 }
 
 /** Load recording id as the page's recording (cur): the player takes it when idle; edit: for the editor. */
-async function loadCur(id: number | null, edit: boolean, t?: number) {
+async function loadCur(id: number | null, edit: boolean, t?: number, following?:()=>boolean) {
   if (cur?.id !== id) { helpersOpen = false; moreOpen = false }
   if (id === null) { cur = null }
   else {
@@ -1325,6 +1327,7 @@ async function loadCur(id: number | null, edit: boolean, t?: number) {
       r = await api<Rec>('GET', `/api/recordings/${id}`);
       if (r.ok && isSource(r.j) && !isLoose(r.j)) edit = true;
     }
+    if(following && (!following() || !r.ok || r.j.visibility!=='band'))return;
     cur = r.ok ? r.j : null;
     if (cur && !cur.peaks?.length) cur.peaks = undefined;
   }
@@ -1332,22 +1335,29 @@ async function loadCur(id: number | null, edit: boolean, t?: number) {
   if (cur && !mine()) {
     idleT = 0; zoom = 1; viewStart = 0;
     // An idle player takes the recording you open; one that is playing keeps playing until you press play here.
-    if (!P.isPlaying() && playable(cur)) P.loadRec(toP(cur), ups.get(cur.id)?.url ?? '');
-  } else if (cur) P.sync(toP(cur));
+    if (!following && !P.isPlaying() && playable(cur)) P.loadRec(toP(cur), ups.get(cur.id)?.url ?? '');
+  } else if (cur && !following) P.sync(toP(cur));
   P.setViewing(cur?.id ?? 0);
   resetHistory();
-  if (cur) { markSeen(cur); jobsOf.delete(cur.id); repairEdges() }
-  if (t !== undefined && Number.isFinite(t)) seek(t);
+  if (cur && !following) { markSeen(cur); jobsOf.delete(cur.id); repairEdges() }
+  if (t !== undefined && Number.isFinite(t)) {
+    if (!following) seek(t); else if (!mine()) idleT=t;
+  }
 }
 /** A recording (/opnames/{id}): on its night's page, in the recording's place (a take highlighted among the takes). */
-export async function openRec(id: number | null, push = true, t?: number, edit = false) {
+export async function openRec(id: number | null, push = true, t?: number, edit = false, following?:()=>boolean) {
   albumKey = '';
   if (!await flushRecording()) return;
   newForm = null; markFor = null; loopMode = false; nightUrl = false; groupHi = 0;
-  await loadCur(id, edit, t);
+  await loadCur(id, edit, t, following);
+  if(following && !following())return;
   const key = cur ? nightOf(cur) : '';
   if (!key) nightCur = null;
-  else if (nightCur?.key !== key) nightCur = await loadNight(key);
+  else if (nightCur?.key !== key) {
+    const n=await loadNight(key);
+    if(following && !following())return;
+    nightCur=n;
+  }
   recOpen = !!cur;
   if (push) history.pushState(null, '', pageUrl());
   pageTitle();
@@ -2261,9 +2271,13 @@ function shareToSpace(anchor: HTMLElement, r: Rec) {
 
 // ---------- view ----------
 let albumKey = '';
-export async function showRecordings(id: number | null, edit = false, batch = 0, night = '', album = '') {
+export function recordingBusy(){
+  return !!(dirty || saving || unresolved || (active() && (newForm || editing || markFor)));
+}
+export async function showRecordings(id: number | null, edit = false, batch = 0, night = '', album = '', following?:()=>boolean) {
   if (!edit && editing) leaveEditor(false);
   await refresh();
+  if (following && !following())return;
   // The library: drawn once (and again for another member), fetched again when something changed.
   if (libFor !== owner()) { libFor = owner(); drawLibrary(); libStale = true }
   if (libStale) { libStale = false; void reloadLibrary(true) }
@@ -2291,7 +2305,7 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
     if (nightUrl && nightCur?.key === night && edit === editing && t === null && (!rec || cur?.id === rec) && (rec || !cur || cur.id === wholeOf(nightCur, editing))) {
       groupHi = group; drawList(); drawMain(); return;
     }
-    await openNight(night, false, { edit, rec, group, t: t !== null ? +t : undefined }); return;
+    await openNight(night, false, { edit, rec, group, following, t: t !== null ? +t : undefined }); return;
   }
   if (id === null && !await flushRecording()) return;
   if (id === null && q.get('dag')) { cur = null; nightCur = null; newForm = { day: q.get('dag')!, event: Number(q.get('event')), manualEvent: q.has('event'), file: null, kind: 'session', song: 0 }; void checkPend() }
@@ -2302,7 +2316,7 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
     if (!newForm || newForm.song !== +(q.get('liedje') ?? 0)) newForm = { day: isoDay(Date.now()), file: null, kind: LOOSE_KINDS.includes(k) ? k : '', song: +(q.get('liedje') ?? 0) || 0 };
     void checkPend();
   }
-  else if (id !== null && (id !== cur?.id || t !== null || edit !== editing || nightUrl)) await openRec(id, false, t !== null ? +t : undefined, edit);
+  else if (id !== null && (id !== cur?.id || t !== null || edit !== editing || nightUrl)) await openRec(id, false, t !== null ? +t : undefined, edit, following);
   else if (id === null && !newForm) { cur = null; nightCur = null; nightUrl = false }
   P.setViewing(cur?.id ?? 0);
   if (newForm && !cur) document.title = 'Opname toevoegen · Akkoord'; else pageTitle();

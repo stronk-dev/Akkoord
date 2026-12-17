@@ -7,7 +7,7 @@ export function initBottom() {
   const tabs = document.querySelector<HTMLElement>('nav.rail')!;
   const main = document.querySelector<HTMLElement>('body > main')!;
   const stage = $('stageNav'), player = $('recNow'), mini = $('recMini');
-  const lead = $('leadBar'), ink = $('inkBar'), toast = $('toast'), inspector = $('insp');
+  const ink = $('inkBar'), toast = $('toast'), inspector = $('insp');
   const phone = matchMedia('(max-width:700px)');
   const gap = 6;
   const undo = $('sheetUndo');
@@ -24,8 +24,8 @@ export function initBottom() {
     // remains mounted off screen but should not reserve a second row.
     const expanded = player.parentElement === document.body && !player.classList.contains('np-folded');
     const transport = expanded && player.offsetHeight ? player : mini;
-    const tools = [lead, ink, undo].filter(node => node.offsetHeight);
-    // The transport always floats. Only editing and live tools reserve
+    const tools = [ink, undo].filter(node => node.offsetHeight);
+    // The transport always floats. Only editing tools reserve
     // layout space. Never resize the active view when playback changes.
     let offset = nav;
     for (const node of tools) {
@@ -59,7 +59,7 @@ export function initBottom() {
     if (!frame) frame = requestAnimationFrame(layout);
   }
   const sizes = new ResizeObserver(schedule);
-  for (const node of [tabs, stage, player, mini, lead, ink, undo]) sizes.observe(node);
+  for (const node of [tabs, stage, player, mini, ink, undo]) sizes.observe(node);
   phone.addEventListener('change', schedule);
   // A mounted frame and the mini can have identical dimensions across a
   // collapse. Watch that transition separately from intrinsic size changes.

@@ -471,8 +471,12 @@ function bind() {
   });
 }
 
-export async function showSets(id: number | null) {
+export function setBusy(id?:number){
+  return !!(dirty || saving || conflict || (id && load<SetDoc|null>(draftKey(id),null)));
+}
+export async function showSets(id: number | null, following?:()=>boolean) {
   await refresh();
+  if(following && !following())return;
   if (id !== (cur?.id ?? null) || !cur) await openSet(id, false);
   else { drawList(); drawMain() }
   if (id && cur?.id === id && new URLSearchParams(location.search).get('delen')==='1') {
