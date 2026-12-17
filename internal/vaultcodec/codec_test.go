@@ -18,10 +18,11 @@ const object = "0123456789abcdef0123456789abcdef"
 
 type backend struct {
 	recstore.Local
-	read   int
-	puts   int
-	mutate func()
-	down   bool
+	read      int
+	puts      int
+	mutate    func()
+	pauseRead func()
+	down      bool
 }
 
 type stream struct {
@@ -30,6 +31,9 @@ type stream struct {
 }
 
 func (s stream) Read(p []byte) (int, error) {
+	if s.raw.pauseRead != nil {
+		s.raw.pauseRead()
+	}
 	if s.raw.down {
 		return 0, recstore.ErrUnavailable
 	}
@@ -281,5 +285,21 @@ func TestSourceVerificationBeforeEncryption(t *testing.T) {
 	}
 	if _, err := b.Stat(t.Context(), object); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal(err)
+	}
+}
+
+// These file digests fence on-disk compatibility across upgrades.
+func TestVersionOneFixtures(t *testing.T) {
+	for key, want := range map[string]string{
+		"":  "58bc17a87e5232d48b4fc7076071233482d4faa02642cf15cb58d7b189d7e7b5",
+		"a": "de5afb9a519d1324f17bf52f557d299d8be4f08eb855fef16acf3d893ada1a1d",
+	} {
+		b, cfg, p := setup(t, key)
+		put(t, openStore(t, b, cfg), object, p)
+		f, err := os.ReadFile(filepath.Join(string(b.Local), object))
+		check(t, err)
+		if got := digest(f); got != want {
+			t.Errorf("%q %s", key, got)
+		}
 	}
 }
