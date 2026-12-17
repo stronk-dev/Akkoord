@@ -7,7 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
+	"strings"
 	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
 )
 
 func syncDirectory(path string) error {
@@ -111,4 +115,36 @@ func (s *server) startFileMaintenance() {
 			}
 		}
 	}()
+}
+
+var chapterRender = regexp.MustCompile(`^[1-9][0-9]*\.chapter-[a-zA-Z0-9_-]+\.webm$`)
+var derivedAudio = regexp.MustCompile(`^[1-9][0-9]*\.(?:peaks\.[0-9]+|proxy\.webm)$`)
+
+// A prefix alone proves neither ownership nor generation. Leave other
+// tokens, unrecognized files and leased scratch for their own reconciler.
+func (s *server) recordingFiles(rec store.Recording, derivedOnly bool) []string {
+	var paths []string
+	prefix := strconv.FormatInt(rec.ID, 10) + "."
+	audio := localKey(rec.ID, rec.Ext, rec.LocalToken)
+	dir, err := os.Open(s.recDir)
+	if err != nil {
+		return nil
+	}
+	defer dir.Close()
+	for {
+		entries, err := dir.ReadDir(128)
+		for _, entry := range entries {
+			n := entry.Name()
+			if !strings.HasPrefix(n, prefix) || !entry.Type().IsRegular() {
+				continue
+			}
+			if chapterRender.MatchString(n) || derivedAudio.MatchString(n) ||
+				(!derivedOnly && (rec.State == "uploading" && n == prefix+"part" || n == audio && takeNamePattern.MatchString(n))) {
+				paths = append(paths, filepath.Join(s.recDir, n))
+			}
+		}
+		if err != nil {
+			return paths
+		}
+	}
 }

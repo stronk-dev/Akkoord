@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -143,7 +142,7 @@ func (a *storageAudit) scan(ctx context.Context, s *server) error {
 				if x.required && x.size >= 0 && x.size != info.Size() {
 					a.SizeMismatch++
 				}
-			} else if scratchName.MatchString(n) || strings.Contains(n, ".chapter-") && strings.HasSuffix(n, ".webm") {
+			} else if scratchName.MatchString(n) || chapterRender.MatchString(n) {
 				group = &a.Temporary
 			}
 			group.Files++

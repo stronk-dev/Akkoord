@@ -1,5 +1,7 @@
 # Managed recording storage
 
+[Service roles and deployment troubleshooting](../ROLES.md)
+
 One operator runs Akkoord and a separate Linux disk worker. The worker initiates mutual TLS connections to a **private** listener on the app host. The pool exposes no new listener. Public proxies must never forward this port. Keep the database, working directories and local playback copies on the app host.
 
 Setup enrols one destination with remote-only placement disabled. It leaves placement choices alone. A first installation should use a disposable pool directory and synthetic recordings. Keep local copies available until the real pool has passed interruption, integrity and restore tests. The worker is an online copy. Keep independent versioned backups.

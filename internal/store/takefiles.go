@@ -84,3 +84,18 @@ func (s *Store) SweepTakeFiles(ctx context.Context, remove func(int64, string, s
 	}
 	return nil
 }
+
+// WithDeletedRecording holds the same writer lock used for assigning new
+// recording numbers. The filesystem is shared across all workspaces.
+func (s *Store) WithDeletedRecording(ctx context.Context, id int64, remove func()) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		var live bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM recordings WHERE id=?)", id).Scan(&live); err != nil {
+			return err
+		}
+		if !live {
+			remove()
+		}
+		return nil
+	})
+}

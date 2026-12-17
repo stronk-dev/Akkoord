@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -497,11 +496,8 @@ func (s *server) installTake(ctx context.Context, ws int64, src store.Recording,
 		return nil
 	}
 	// New audio in place: what was derived from the old file goes, and is made again.
-	files, _ := filepath.Glob(filepath.Join(s.recDir, strconv.FormatInt(old.ID, 10)+".*"))
-	for _, f := range files {
-		if name := filepath.Base(f); strings.Contains(name, ".peaks.") || strings.Contains(name, ".proxy.") || strings.Contains(name, ".chapter-") {
-			os.Remove(f)
-		}
+	for _, f := range s.recordingFiles(*old, true) {
+		os.Remove(f)
 	}
 	s.sweepTakeFiles(ctx)
 	s.cleanRetiredParts(ctx, false)
@@ -642,8 +638,7 @@ func (s *server) keepRecording(w http.ResponseWriter, r *http.Request) {
 // and its condensed version (takes are separate files and stay).
 func (s *server) diskUse(rec store.Recording) int64 {
 	var n int64
-	files, _ := filepath.Glob(filepath.Join(s.recDir, strconv.FormatInt(rec.ID, 10)+".*"))
-	for _, f := range files {
+	for _, f := range s.recordingFiles(rec, false) {
 		if st, err := os.Stat(f); err == nil {
 			n += st.Size()
 		}

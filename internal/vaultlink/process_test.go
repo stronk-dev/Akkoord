@@ -90,7 +90,13 @@ func TestVaultChild(t *testing.T) {
 		if cmd.Token == "" {
 			continue
 		}
+		if mode == "legacy" && len(cmd.Data) > blockSize {
+			t.Fatal("oversized write sent without negotiation")
+		}
 		reply := w.apply(ctx, bulk, cmd)
+		if mode == "legacy" {
+			reply.WriteMax = 0 // 1 MiB peer omits the write_max field
+		}
 		if reply.Code != "" {
 			t.Fatalf("%s failed: %s", cmd.Op, reply.Code)
 		}
@@ -275,6 +281,15 @@ func TestVaultProcesses(t *testing.T) {
 		t.Fatal("multi-frame tail differs")
 	}
 	processCheck(t, h.Delete(ctx, fresh))
+	stop()
+
+	// Emulate the old receiver after a new one. The sender must negotiate
+	// each transfer independently, including after a worker downgrade.
+	h.Close()
+	h = start()
+	stop = startChild(t, workerDir, "legacy")
+	processWait(t, "legacy connection", healthy)
+	processCheck(t, h.Put(ctx, rand.Text(), bytes.NewReader(large), int64(len(large)), fmt.Sprintf("%x", sha256.Sum256(large))))
 	stop()
 
 	// A second client under the same CA must be rejected until explicitly

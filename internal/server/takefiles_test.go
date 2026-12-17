@@ -177,3 +177,53 @@ func TestTakeFileOwnerSurvivesPurge(t *testing.T) {
 		t.Fatalf("pending=%d attempts=%d err=%v", n, attempts, err)
 	}
 }
+
+func TestRemoveFilesProtectsReusedIDAndUnknownFiles(t *testing.T) {
+	ctx := t.Context()
+	c, err := db.Open(ctx, filepath.Join(t.TempDir(), "files.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	s := &server{st: &store.Store{DB: c}, recDir: t.TempDir()}
+	s.jobs = &jobRunner{s: s, ctx: ctx}
+	ws, err := s.st.CreateWorkspace(ctx, "Band")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := store.Recording{ID: 1, Ext: "wav", LocalToken: rand.Text()}
+	if _, err := c.Exec("INSERT INTO recordings(id,workspace_id,day,size,ext,local_token) VALUES(1,?,'2026-01-02',1,'wav',?)", ws, rec.LocalToken); err != nil {
+		t.Fatal(err)
+	}
+	owned := []string{localKey(1, "wav", rec.LocalToken), "1.peaks.512", "1.chapter-A.webm", "1.proxy.webm"}
+	other := []string{"1.wav", localKey(1, "wav", rand.Text()), "1.proxy.backup", "1.chapter-A.webm.copy", "1.extra", "11.wav"}
+	all := append(owned, other...)
+	for _, name := range all {
+		if err := os.WriteFile(filepath.Join(s.recDir, name), []byte("x"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := s.diskUse(rec); got != int64(len(owned)) {
+		t.Fatalf("reclaim estimate includes other generations: %d", got)
+	}
+	s.removeFiles(rec)
+	for _, name := range all {
+		if _, err := os.Stat(filepath.Join(s.recDir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := c.Exec("DELETE FROM recordings WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	s.removeFiles(rec)
+	for _, name := range owned {
+		if _, err := os.Stat(filepath.Join(s.recDir, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("did not remove %s: %v", name, err)
+		}
+	}
+	for _, name := range other {
+		if _, err := os.Stat(filepath.Join(s.recDir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
