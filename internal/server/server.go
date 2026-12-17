@@ -534,6 +534,9 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		h(rec, r.WithContext(context.WithValue(r.Context(), ctxKey{}, m)))
 		// Tell the rest of the band something changed, so open pages refresh now.
 		if t := topicOf(r.URL.Path); t != "" && rec.status >= 200 && rec.status < 300 {
+			if (t == "recordings" || t == "songs") && s.ffEnabled() {
+				s.jobs.signal()
+			}
 			allow := rec.audience
 			if t == "recordings" && !rec.audSet {
 				allow = func(id int64) bool { return id == m.ID } // default deny: a private round stays private
