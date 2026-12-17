@@ -25,7 +25,19 @@ func (s *server) resolveNight(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, 200, nightLocation{next.Key(), next.Event})
+	out := struct {
+		nightLocation
+		Plan   string   `json:"plan,omitempty"`
+		Groups []string `json:"groups,omitempty"`
+	}{nightLocation: nightLocation{next.Key(), next.Event}}
+	if r.URL.Query().Get("groups") == "1" {
+		out.Plan, out.Groups, err = s.st.SessionGroups(r.Context(), member(r), next, mayViewMedia)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+	}
+	writeJSON(w, 200, out)
 }
 
 func (s *server) linkNight(w http.ResponseWriter, r *http.Request) {

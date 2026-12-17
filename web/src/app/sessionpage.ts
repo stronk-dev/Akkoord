@@ -36,6 +36,14 @@ export async function eventSession(id:number){
 export function sessionHref(key:string,section:string) {
   return '/opnames/sessie/'+key+'?deel='+section;
 }
+export interface SessionGroups { key:string; plan?:string; groups?:string[] }
+// Plan tabs use the appointment. Album, recording edits, archive and review
+// always use the physical group, even when two groups share one plan.
+export async function sessionGroups(key:string):Promise<SessionGroups> {
+  if(!full() || !parseNight(key))return {key};
+  const r=await api<SessionGroups>('GET','/api/sessions/resolve?groups=1&key='+encodeURIComponent(key),undefined,true);
+  return r.ok && parseNight(r.j.key) ? r.j : {key};
+}
 export async function resolveNight(key:string){
   const night=parseNight(key);
   if(!night || night.event || !app.me) return key;
@@ -59,9 +67,10 @@ export function initSessionPage(){
 
 // Keep editors mounted through playback ticks, live library updates and resizing.
 const mounted=new WeakMap<HTMLElement,{token:string;event?:Appointment}>();
-export function mountSession(box:HTMLElement,key:string,section:string,ev?:Appointment) {
+export function mountSession(box:HTMLElement,raw:string,section:string,ev?:Appointment,match?:SessionGroups) {
+  const key=raw && (match?.plan || raw);
   const panel=rehearsalPanel();
-  const token=[owner(),tier(),key,section].join('/');
+  const token=[owner(),tier(),key,raw,section,...(match?.groups??[])].join('/');
   const prev=mounted.get(box);
   if(prev?.token===token&&prev.event===ev)return;
   mounted.set(box,{token,event:ev});
@@ -83,6 +92,16 @@ export function mountSession(box:HTMLElement,key:string,section:string,ev?:Appoi
     ${tab('plan',ev?.kind==='repetitie'?'Repetitie':'Afspraak',plan)}
     ${tab('opnames','Opnames',!plan&&!wrap)}
     ${tab('gespeeld','Afronden',wrap)}</div></div>`;
+  if(!plan&&!wrap&&match?.groups?.length){
+    const choices=match.groups.map(group=>{
+      const part=parseNight(group)?.part;
+      const label=group===key?'Bij afspraak':part?'Los · '+part:'Los · hele dag';
+      return group===raw?`<strong>${label}</strong>`:`<a class="btn sm" href="${sessionHref(group,'opnames')}">${label}</a>`;
+    });
+    box.insertAdjacentHTML('beforeend',choices.length>1
+      ? `<div class="sessionActions" aria-label="Opnames en albums">${choices.join('')}</div>`
+      : '<p class="small">Los geüpload · op datum gekoppeld aan deze afspraak.</p>');
+  }
   if(!ev)return;
   const upload=`<a class="btn sm" href="/opnames?dag=${ev.day}&amp;event=${ev.id}">${icon('upload')} Opname toevoegen</a>`;
   if(!plan&&!wrap){

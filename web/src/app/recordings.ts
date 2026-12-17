@@ -1,4 +1,4 @@
-import { appointment, mountSession, resolveNight, sectionOf, type Appointment } from './sessionpage.ts';
+import { appointment, sessionGroups, type SessionGroups, mountSession, resolveNight, sectionOf, type Appointment } from './sessionpage.ts';
 import { parseNight } from './mediapure.ts';
 import { loadNights } from './media.ts';
 import { fmtSteps } from '../song/chord.ts';
@@ -128,7 +128,7 @@ let refs: SongRef[] = [];
 // The one session page (band leader, 16 Dec 2026):
 // the night (header, its whole recording, every take grouped by publisher), with the editor inside it.
 let nightCur: Night | null = null; // the night the main pane shows (/opnames/sessie/{night}, or the night of cur)
-let nightSection='', nightEvent:Appointment|undefined;
+let nightSection='', nightEvent:Appointment|undefined, nightMatch:SessionGroups|undefined;
 let nightRequest=0;
 let nightUrl = false; // the URL is the night's (/opnames/sessie/{night}[/bewerken]) rather than the recording's (/opnames/{id})
 let groupHi = 0; // the publisher's group (batch id) highlighted on the night page (?groep=, old batch links)
@@ -1179,12 +1179,19 @@ export async function openNight(key: string, push = true, o: { edit?: boolean; r
   newForm = null; markFor = null;
   const seq=++nightRequest, who=owner();
   const current=()=>seq===nightRequest && owner()===who && active() && (!o.following||o.following());
-  const info=parseNight(key);
   const section=!o.edit && !o.rec && !o.group && full() ? o.section||'' : '';
-  const planning=!!info?.event && !!section && section!=='opnames';
+  const planning=!!parseNight(key)?.event && !!section && section!=='opnames';
+  const match=planning ? undefined : await sessionGroups(key);
+  if(!current())return;
+  if(match){
+    key=match.key;
+    if(match.plan===key && match.groups?.length && !match.groups.includes(key))key=match.groups[0];
+  }
+  const info=parseNight(key);
+  const eventID=parseNight(match?.plan||key)?.event;
   const [found,ev]=await Promise.all([
     planning ? null : loadNight(key),
-    o.event ?? (info?.event&&full()?appointment(info.event):undefined)
+    o.event ?? (eventID&&full()?appointment(eventID):undefined)
   ]);
   if(!current())return;
   const hasAlbum=!found && !ev && (await loadNights(true)).some(n=>n.key===key);
@@ -1194,7 +1201,7 @@ export async function openNight(key: string, push = true, o: { edit?: boolean; r
     if(ev&&!hasAlbum)key=nightKey(ev.day,ev.part,ev.id);
     n={key,rows:[],g:{...info,key,day:ev?.day??info.day,part:ev?.part??info.part,event_kind:ev?.kind,count:0,takes:0,duration:0}};
   }
-  nightEvent=ev;
+  nightEvent=ev; nightMatch=match;
   nightSection=n&&(!planning||ev)?section:'';
   nightCur = n; nightUrl = !!n; groupHi = n ? o.group ?? 0 : 0;
   recOpen = !!o.rec || !!o.edit || nightSection==='opnames';
@@ -1326,7 +1333,7 @@ function drawNight(m: HTMLElement) {
   const section=nightUrl&&!editing ? nightSection : '';
   const planning=section && section!=='opnames';
   pg.classList.toggle('session-plan',!!planning);
-  mountSession($('rnSession'),editing?'':nightCur?.key||'',section,nightEvent);
+  mountSession($('rnSession'),editing?'':nightCur?.key||'',section,nightEvent,nightMatch);
   drawNightParts();
   // The night's photo album (media.ts) under its header: mounted once per night, so redraws keep it.
   const md = $('rnMedia'), mk = planning?'':nightCur?.key ?? '';
@@ -1421,16 +1428,18 @@ async function loadCur(id: number | null, edit: boolean, t?: number, following?:
 export async function openRec(id: number | null, push = true, t?: number, edit = false, following?:()=>boolean) {
   albumKey = '';
   if (!await flushRecording()) return;
-  ++nightRequest; nightSection=''; nightEvent=undefined;
+  const request=++nightRequest, who=owner();
+  const current=()=>request===nightRequest && owner()===who && (!following||following());
+  nightSection=''; nightEvent=undefined; nightMatch=undefined;
   newForm = null; markFor = null; nightUrl = false; groupHi = 0;
-  await loadCur(id, edit, t, following);
-  if(following && !following())return;
+  await loadCur(id, edit, t, following,current);
+  if(!current())return;
   const key = cur ? nightOf(cur) : '';
   if (!key) nightCur = null;
-  else if (nightCur?.key !== key) {
-    const n=await loadNight(key);
-    if(following && !following())return;
-    nightCur=n;
+  else {
+    const [n,match]=await Promise.all([nightCur?.key===key?nightCur:loadNight(key),sessionGroups(key)]);
+    if(!current())return;
+    nightCur=n; nightMatch=match;
   }
   recOpen = !!cur;
   if (push) history.pushState(null, '', pageUrl());
@@ -2355,7 +2364,7 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
   // ID. Live cue updates within a view don't route through here.
   const request=++nightRequest, who=owner();
   const current=()=>request===nightRequest && owner()===who && active() && (!following||following());
-  if(night || album){
+  if(album || (night && (!full() || new URLSearchParams(location.search).get('beoordelen')==='1'))){
     const resolved=await resolveNight(night||album);
     if(!current())return;
     if(album && resolved!==album){

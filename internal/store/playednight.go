@@ -38,10 +38,14 @@ type nightEvent struct {
 var nightMu sync.Mutex
 
 // bandNightRec: a recording of this night that the whole band sees.
+// A shared session without an explicit appointment must identify exactly
+// one calendar entry in its day part (or whole day when part is unknown).
 // Loose recordings and song tracks (kind != 'session', migration 0040) are no night's.
 const bandNightRec = `r.workspace_id = e.workspace_id AND r.parent_id IS NULL AND r.state != 'uploading' AND r.visibility = 'band' AND r.kind = 'session'
-	AND (r.event_id = e.id OR (r.event_id IS NULL AND r.day = e.day AND (r.part = e.part OR (r.part IS NULL
-		AND (SELECT count(*) FROM events o WHERE o.workspace_id = e.workspace_id AND o.day = e.day) = 1))))`
+	AND (r.event_id = e.id OR (r.event_id IS NULL AND r.day = e.day
+		AND (r.part = e.part OR coalesce(r.part,'') = '')
+		AND NOT EXISTS (SELECT 1 FROM events o WHERE o.workspace_id = e.workspace_id AND o.day = e.day
+			AND o.id != e.id AND (coalesce(r.part,'') = '' OR o.part = r.part))))`
 
 // syncNights brings the entries of the band's events (or only event `only`)
 // in line with their recordings and returns each event's derived songs.
