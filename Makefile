@@ -65,6 +65,7 @@ stems-setup:
 test-stems:
 	python3 -B deploy/stems/test_manage.py
 	deploy/stems_test.sh
+	python3 -B deploy/stems/test_registration.py
 
 # Browser test of login/sync/share (needs node + a Chromium-based browser).
 # Browser tests (test/e2e/README.md): all scripts in parallel lanes (E2E_JOBS=1
