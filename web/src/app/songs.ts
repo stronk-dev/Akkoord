@@ -34,7 +34,7 @@ import { shareCard } from './spaceshare.ts';
 import { recSong } from './recordings.ts';
 import { icon } from './icons.ts';
 import { tokenize, transposeKey, transposeChord, fmtSteps } from '../song/chord.ts';
-import { startSetLead, stopSetLead, stageMoved, stageReflow } from './setlead.ts';
+import { type Cue, stageSet, startSetLead, stopSetLead, stageMoved, stageReflow } from './setlead.ts';
 import { initStagePack, stageKey, stagePackOpen, stagePackClose, setLock, stageLocked, cycleLight, openPedal, nextCard, clockStart, clockEnter, clockStop } from './stagepack.ts';
 import { openTuner } from './tuner.ts';
 import { facts } from './sethints.ts';
@@ -1595,11 +1595,11 @@ function stageSong(d: number) {
   if (!scrolling && !reducedMotion.matches) { off = d * pageW() * 0.35; placePages(); settle() }
 }
 /** Play a set on stage, starting at entry i. */
-export function playSet(entries: SetEntry[], i = 0, anchor?: number, source?: { id:number; rev:number }) {
+export function playSet(entries: SetEntry[], i = 0, anchor?: number, source?: { id:number; rev:number; join?:Cue }) {
   if (!entries.length) return;
   queue = entries; qi = Math.max(0, Math.min(entries.length - 1, i));
   stageOpen();
-  if (source) startSetLead({id:source.id,rev:source.rev,position:stagePosition,jump:jumpToCue});
+  if (source) startSetLead({id:source.id,rev:source.rev,join:source.join,position:stagePosition,jump:jumpToCue});
   clockStart(entries.map(e => e.kind === 'break' ? { song: false as const, note: e.note } : { song: true as const, title: e.title, seconds: facts(e.body).duration }), qi, anchor);
 }
 /** Print a set: an overview page, then every song (with its gig transpose and capo). */
@@ -2141,6 +2141,7 @@ function bind() {
     if (h === 'apply' && viewing?.trying) void applyRestore();
   });
   $('stageX').onclick = stageClose;
+  addEventListener('popstate', () => { if (stageSet() && !$('stage').hidden) stageClose() });
   $('stageDn').onclick = () => { viewSemis = Math.max(-11, viewSemis - 1); stageRender() };
   $('stageUp').onclick = () => { viewSemis = Math.min(11, viewSemis + 1); stageRender() };
   $('stageLay').onclick = () => {

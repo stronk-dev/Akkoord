@@ -104,11 +104,46 @@ try {
   await b.click('#recMini [data-m=x]');
   await b.size(1440,900);
   await key(a,'ArrowRight');
+  const before=await b.ev("return {url:location.href,history:history.length,body:document.getElementById('src').value}");
   await b.click('#leadBar [data-lb=follow]');
   check(await b.until(`return !document.getElementById('stage').hidden&&document.getElementById('setLead').textContent.includes('Volgt Lars')&&document.getElementById('stageQ').textContent.startsWith('2/2')`,9000),'Volgen opens the set on stage and follows Lars to his song',await b.text('#setLead'));
   check(await b.ev(`return document.getElementById('leadBar').hidden`),'no bar on the stage you follow');
   await b.click('#stageX');
   check(await b.until(`return !document.getElementById('leadBar').hidden`),'off stage again: the bar is back');
+  check(await b.ev(`return location.href===${JSON.stringify(before.url)} && history.length===${before.history} && document.getElementById('src').value===${JSON.stringify(before.body)}`),'return to the same song without routing through the set editor');
+  const paused = "return !leadBar.hidden && leadBar.textContent.includes('Weer volgen')";
+  check(await b.until(paused),'closing Podium pauses the selected session');
+  await b.go('/planner');
+  check(await b.until(paused),'reload elsewhere restores the choice without auto-following');
+  await key(a,'ArrowLeft');
+  check(await a.until(`return stageQ.textContent.startsWith('1/2')`),'leader changes the song during the break');
+  for(const [w,h] of [[1440,900],[390,844]]){
+    await b.size(w,h); await sleep(220);
+    check(await b.ev(`const r=leadBar.getBoundingClientRect();return stage.hidden&&location.pathname.endsWith('/planner')&&r.left>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight`),'paused follower stays in Planner at '+w);
+    if(shots)await b.shot(`${shots}/return-${w}.png`);
+  }
+  await b.ev("Object.defineProperty(navigator,'onLine',{configurable:true,value:false});dispatchEvent(new Event('offline'))");
+  check(await b.until("return leadBar.textContent.includes('Offline')&&leadBar.querySelector('[data-lb=follow]').disabled"),'offline never jumps into stale stage');
+  await b.ev("Object.defineProperty(navigator,'onLine',{configurable:true,value:true});dispatchEvent(new Event('online'))");
+  check(await b.until(paused),'reconnection keeps the pause');
+  // Simulate a slow set load. A new local action cancels a late jump.
+  await b.ev(`const old=window.fetch;window.fetch=async (u,o)=>{
+    if(String(u).endsWith('/setlists/${set.id}')){
+      window.fetch=old;
+      await new Promise(resolve=>window.releaseJoin=resolve);
+    }
+    return old(u,o);
+  }`);
+  await b.click('#leadBar [data-lb=follow]');
+  check(await b.until('return !!window.releaseJoin'),'return is loading the saved set');
+  await b.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));window.releaseJoin?.()");
+  check(await b.until(paused),'new interaction cancels an outstanding return');
+  await b.click('#leadBar [data-lb=follow]');
+  check(await b.until("return !stage.hidden && setLead.textContent.includes('Volgt Lars') && stageQ.textContent.startsWith('1/2')",9000),'one tap catches up to the latest song');
+  await action(b,'pause');
+  check(await b.until("return setLead.textContent.includes('Weer volgen')"),'explicit pause on stage');
+  await b.click('#stageX');
+  check(await b.until(paused),'still paused after leaving this stage');
   await b.click('#leadBar [data-lb=x]');
   check(await b.until(`return document.getElementById('leadBar').hidden`),'× hides it');
   await a.click('#stageX');
@@ -117,6 +152,7 @@ try {
   await a.click('#lMain [data-a=playall]'); await action(a,'lead');
   await b.go('/planner');
   check(await b.until(`return !document.getElementById('leadBar').hidden`,8000),'after a reload the bar is there at once');
+  check(await b.ev("return !leadBar.textContent.includes('Weer volgen') && stage.hidden"),'new presentation by the same leader needs its own opt-in');
   await a.click('#stageX');
 } catch(e){finish(e)}
 finish();
