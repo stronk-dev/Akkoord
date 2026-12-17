@@ -1,3 +1,12 @@
+// 12 s of tones as a WAV.
+export const MAKE_WAV = `
+  const rate=22050, n=rate*12, data=new Int16Array(n);
+  for(let i=0;i<n;i++){const t=i/rate;data[i]=Math.round(8000*Math.sin(2*Math.PI*220*t))}
+  const b=new Uint8Array(44+data.byteLength),v=new DataView(b.buffer),tag=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+  tag(0,'RIFF');v.setUint32(4,36+data.byteLength,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,data.byteLength,true);
+  b.set(new Uint8Array(data.buffer),44);`;
+
 // Display the actual player in its originating overlay, including a narrow
 // phone and the tablet breakpoint. Preserve the rest of the walkthrough.
 export async function listenShots(p, name, selector) {

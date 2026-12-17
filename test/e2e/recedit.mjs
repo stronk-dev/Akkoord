@@ -1,3 +1,4 @@
+import { listenShots } from './listenshots.mjs';
 // Browser test of the recording editor (recstudio.ts, /opnames/{id}/bewerken):
 // a quiet generated WAV (talk, a song, silence, talk, a song) is uploaded and
 // opens in the editor; then segments and their verbs (split, merge, skip,
@@ -66,6 +67,7 @@ try {
   check(await A.ev(`return document.querySelector('#reSrc .rbadge.own')?.textContent.includes('Privé bron')`), 'the private source is marked as such');
 
   // ----- the verbs: preview, split, undo, merge, skip, link, remove -----
+  await listenShots(A, 'studio', '#recEd');
   await A.ev(`${au}.currentTime=30`); await sleep(200);
   await A.ev(`document.querySelector('[data-v=split]').dispatchEvent(new FocusEvent('focusin',{bubbles:true}))`);
   check((await A.text('#reHint')).startsWith('Voorbeeld — Splitsen: “Nummer 1” wordt twee liedjes'), 'pointing at a verb previews what it will do', await A.text('#reHint'));

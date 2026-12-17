@@ -455,12 +455,18 @@ async function showBandCard(main: HTMLElement, id: number) {
     : p.state === 'blocked' ? '<p class="small">Geblokkeerd. Deblokkeren kan onder Scene → Bands.</p>'
     : `<p><button class="pri" data-a="connect" data-band="${p.band}" id="tCardConnect">${icon('chat')} Kanaal aanvragen</button></p>
        <p class="small">Na een ja van ${esc(p.name)} krijgen jullie samen een ruimte met een kanaal. Akkoord deelt daarbij niets vanzelf.</p>`;
+  // The directory and the band profile often describe the same city and genre.
+  const key = (v?: string) => (v || '').trim().toLocaleLowerCase('nl');
+  const sameArea = key(p.region_name).replace(/ e\.o\.$/, '') === key(p.city);
+  const place = [sameArea ? '' : p.city, p.region_name].filter(Boolean).join(' · ');
+  const genres = [...(p.genres ?? [])];
+  if (p.style && !genres.some(g => key(g) === key(p.style))) genres.unshift(p.style);
+  const facts = [place, genres.join(', ')].filter(Boolean).join(' · ');
   main.innerHTML = `<header><a class="sm btn tkback" href="/scene/bands" aria-label="Terug naar de bands">${icon('back')}</a>${p.logo ? `<img class="blogo" src="${esc(bp(`/api/directory/${p.band}/logo`))}?v=${p.logo}" alt="" width="32" height="32" style="--s:32px">` : icon('people')}<h2 id="tCardName">${esc(p.name)}</h2></header>
     <div class="tkpanel tkcard">
       ${p.badges?.length ? `<p id="tCardBadges">${badgePills(p.badges)}</p>` : ''}
       ${p.contact ? `<p class="small">${icon('key')} De band van de beheerders van deze server. Vraag hier een kanaal aan voor vragen aan de beheerders.</p>` : ''}
-      ${p.city || p.style ? `<p class="small">${esc([p.city, p.style].filter(Boolean).join(' · '))}</p>` : ''}
-      ${p.region_name || p.genres?.length ? `<p class="small" id="tCardFacts">${esc([p.region_name, (p.genres ?? []).join(', ')].filter(Boolean).join(' · '))}</p>` : ''}
+      ${facts ? `<p class="small" id="tCardFacts">${esc(facts)}</p>` : ''}
       ${p.bio ? `<p class="bbio" id="tCardBio">${esc(p.bio)}</p>` : ''}
       ${p.about ? `<p>${esc(p.about)}</p>` : ''}
       ${p.links && LINKS.some(([k]) => p.links![k]) ? `<p class="small" id="tCardLinks">${LINKS.filter(([k]) => p.links![k]).map(([k, l]) => `<a href="${esc(p.links![k])}" target="_blank" rel="noopener nofollow">${esc(l)}</a>`).join(' · ')}</p>` : ''}
