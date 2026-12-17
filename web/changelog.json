@@ -1,13 +1,5 @@
 [
   {
-    "id": "2026-12-17-partijen-lokaal",
-    "date": "2026-12-17",
-    "title": "Partijen inschakelen",
-    "items": [
-      "Op servers die alleen verkeer van de proxy toelaten, kan de beheerder Partijen nu inschakelen zonder de modellen opnieuw te installeren."
-    ]
-  },
-  {
     "id": "2026-12-17-meezingen",
     "date": "2026-12-17",
     "title": "Zing mee met jullie eigen take",
