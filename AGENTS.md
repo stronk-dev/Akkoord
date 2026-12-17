@@ -30,7 +30,15 @@ Read `docs/DESIGN.md` before changing anything structural. `docs/RESEARCH.md` ex
 - Test songs in `testdata/` must be original or public domain. Never commit copyrighted lyrics. For real band files use `make corpus DIR=…` (prints structure only).
 - Behind Cloudflare: bundles are served content-hashed + immutable; HTML is `no-cache, no-transform`; `/api` is `no-store`.
 - Small PRs, one roadmap item each.
-- Tests: `make test` (Go + TS) and `make e2e` (headless Chromium over CDP, no npm deps; parallel lanes, a server per script, summary at the end). While iterating, `make e2e-changed` runs only the scripts `test/e2e/map.txt` picks for your diff. Before landing on master, run a full `make e2e` and get it green. Leftover browsers: `make e2e-clean`. See `test/e2e/README.md`. Mutating API calls need the `X-Akkoord: 1` header (CSRF guard).
+- Mutating API calls need the `X-Akkoord: 1` header (CSRF guard).
+
+## Test scope and handoff
+
+- **Reuse passing results across turns, compaction, worktrees and commits.** First read the last verification record (in the main checkout's private `notes/queue/verification.md` when present). Check for a running job before starting one. Compare the tested revision with the current tree, including uncommitted changes. A different commit hash alone is no reason to repeat tests.
+- During development run only the smallest checks affected by the diff. Use `test/e2e/map.txt` as a guide. Group related checks and avoid overlapping runs. Pure documentation, queue and agent instruction changes need no app suite. For a browser test change, exercise that script. A browser test change alone does not invalidate Go, vet or TypeScript results.
+- Keep browser suites and heavy builds off the operator's laptop. Use the disposable remote runner in [test/e2e/README.md](test/e2e/README.md) with `ONLY=...` for selected scripts. Check the private runbook for local settings. Never silently fall back to a heavy local run.
+- Integrate first. Reserve one exclusive full `make e2e` for landing executable changes on master and get it green. Use `make verify-remote` only when the unit, vet and browser phases all need running. Use `make e2e-remote` without `ONLY` for the browser phase alone. Avoid repeating a full pass for each branch or agent.
+- Diagnose a failure from the logs, fix it and target the affected check. Preserve all unaffected evidence. If a full phase must be repeated, state what invalidated it first. Record the tested SHA, scope, result, log or live run, changes since and remaining checks before handing off. Resume any running job instead of launching a duplicate.
 
 ## Prior art in this repo's orbit
 - `~/repos/chordTabsToPrintables` (github.com/stronk-dev/Guitar-Sheet-Parser): Python. Port its line classifier (`isTablatureData`), section/metadata splitting and the fit-to-page layout algorithm (`sectionsToPages`, `canFillWhitespace`, `increaseToMinPages`). Its `transpose.py` and `chordFinder.py` are unimplemented TODOs — Akkoord implements both.
