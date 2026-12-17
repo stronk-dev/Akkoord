@@ -107,7 +107,8 @@ try {
   check(heard.json.cents===30&&!heard.json.writable,'listener reads shared correction');
   check((await request(B,'PUT',path+'/tuning',{...heard.json,cents:0})).status===403,'listener cannot retune the recording');
   check((await request(A,'PUT','/api/recordings/refs',{song:song.id,recording:id})).ok,'set reference');
-  const set=(await request(A,'POST','/api/setlists',{name:'Op het podium',items:[{song:song.id,transpose:-2,capo:1}]})).json;
+  const linked=(await request(A,'POST','/api/songs',{body:'Title: Luisterbron\nLink: https://www.youtube.com/watch?v=Example_123\n\n[Intro]\nG D\n'})).json;
+  const set=(await request(A,'POST','/api/setlists',{name:'Op het podium',items:[{song:song.id,transpose:-2,capo:1},{song:linked.id}]})).json;
   await A.go('/setlijsten/'+set.id);
   await A.until(`return !!document.querySelector('#lMain [data-a=listen]')`);
   await A.click('#lMain [data-a=listen]');
@@ -119,5 +120,12 @@ try {
   await A.click('#recNow [data-pitch]');
   await A.click('#pitchDialog [data-original]');
   await tone(A,0,'setlist original remains selectable');
+  await A.click('#pitchDialog [data-close-pitch]');
+  await A.click('#recNow [data-n=collapse]');
+  await A.ev("Object.defineProperty(navigator,'onLine',{value:false,configurable:true})");
+  await A.click('#lItems [data-a=listenlink]');
+  check(await A.until("return !!document.querySelector('#recNow.np-along')&&document.querySelector('#lItems [aria-current=step]')?.dataset.i==='1'"),'manual link replaces the take queue and keeps its cue');
+  await A.click('#recNow.np-along [data-a=close]');
+  check(await A.until("return !document.querySelector('#lItems [aria-current=step]')"),'closing the link clears its cue');
   finish();
 } catch(e) { finish(e) }

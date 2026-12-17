@@ -110,6 +110,7 @@ function now(): number {
   return 0;
 }
 const playing = () => (mode === 'metro' ? !!metro : mode === 'media' && !!media && media.playing());
+const playingOrPending = () => playing() || busy || wantPlay;
 
 async function play() {
   if (busy || playing()) return;
@@ -309,7 +310,22 @@ function sync(s = shownSource()): boolean {
     void refreshMappings();
   }
   if (s.body !== body) {
+    // A pinned set version and its band sheet can have different links
+    // at the same index. Never bind a running iframe to a different clock.
+    const clock = mediaId.startsWith('m') ? concrete() : '';
     body = s.body; song = parseSong(body); meter = parseMeter(song.meta.time);
+    if (clock) {
+      const index = mediaLinks().findIndex(l => l.clock === clock);
+      if (index >= 0) mediaId = 'm' + index;
+      else {
+        wantPlay = false;
+        stopAll(); closeSing();
+        if (dock) {
+          note('Deze link staat niet meer op het blad. Kies een andere geluidsbron.');
+          showSources(true); draw();
+        }
+      }
+    }
     if (!bpmSet) bpm = parseTempo(song.meta.tempo) ?? 100;
     if (dock) drawSources(); // the links may have changed
     // A link added from "YouTube of Spotify…" plays at once.
@@ -399,7 +415,7 @@ function tick() {
   const sp = tl[cur];
   $('dkSec').textContent = sp ? sp.name + (sp.occ ? ` (${sp.occ + 1}e keer)` : '') + (sp.timed ? '' : ' ~') : '';
   $('dkSec').title = sp && !sp.timed ? 'Geschat uit de akkoorden en het tempo.' : '';
-  const p = playing() || busy;
+  const p = playingOrPending();
   setDoing('play', playing()); // presence: "Anna speelt mee"
   const pb = $('dkPlay');
   if (lastDuration !== (d || 0) || lastActive !== p || shownKey !== timelineKey) updateTransport();
@@ -412,7 +428,7 @@ function updateTransport() {
   if (!dock) return;
   shownKey = timelineKey;
   lastDuration = media?.duration() || 0;
-  lastActive = playing() || busy;
+  lastActive = playingOrPending();
   const title = song.title || sourceName() || 'Meespelen';
   dock.querySelector<HTMLElement>('.np-title')!.textContent = title;
   $('dkSources').querySelector<HTMLElement>('.np-ctx')!.textContent = mode === 'none' ? 'Kies geluidsbron' : activeTake ? sourceName() : 'Meespelen · ' + sourceName();
@@ -742,7 +758,7 @@ export function openDock(o: { pickOnly?:boolean; min?: boolean; play?: boolean; 
   if (dock) { if (!o.min) { expand(); draw() } dock.querySelector<HTMLElement>('#dkPlay')?.focus({ preventScroll: true }); return }
   P.beginFollow({
     waveforms: () => waveforms,
-    time: now, playing: () => playing() || busy || wantPlay, play, pause, seek,
+    time: now, playing: playingOrPending, play, pause, seek,
     speed: () => media?.videoRates?.current() ?? (media?.setRate ? rate : 1),
     loop: () => loop ? { start: loop.a, end: loop.b } : null,
     setLoop(r) {
@@ -1026,7 +1042,7 @@ function drawStage() {
   const name = sourceName();
   ss.hidden = !name;
   if (!name) return;
-  const p = playing() || busy, live = !!dock && mode !== 'none';
+  const p = playingOrPending(), live = !!dock && mode !== 'none';
   const pb = ss.querySelector<HTMLElement>('[data-ss=play]')!, nb = ss.querySelector<HTMLElement>('[data-ss=name]')!;
   if (pb.dataset.on !== String(p)) { pb.dataset.on = String(p); pb.innerHTML = icon(p ? 'pause' : 'play'); pb.setAttribute('aria-label', p ? 'Pauze' : `${name} afspelen`) }
   nb.querySelector('b')!.textContent = name;
