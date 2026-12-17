@@ -47,6 +47,7 @@ import (
 //	POST   /api/account/admin-offer  {accept}  the first lid of a fresh server, once
 
 var adminRoutes = []string{
+	"GET /api/admin/bands/{id}", "GET /api/admin/moderation",
 	"GET /api/admin", "PUT /api/admin/pauses/{what}", "PUT /api/admin/access", "PUT /api/admin/numbers",
 	"GET /api/admin/requests", "POST /api/admin/requests/{id}", "GET /api/admin/bands", "PUT /api/admin/bands/{id}",
 	"PUT /api/admin/plans/{key}", "DELETE /api/admin/plans/{key}", "GET /api/admin/accounts", "PUT /api/admin/accounts/{id}/admin",
@@ -70,6 +71,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"GET /api/admin/parts-policy": s.adminPartsPolicy, "POST /api/admin/parts-policy": s.adminPartsPolicy, "PUT /api/admin/parts-policy": s.adminPartsPolicy,
 		"GET /api/admin/storage": s.adminStorage, "PUT /api/admin/storage": s.adminStorage, "POST /api/admin/storage/revoke": s.revokeStorageWorker,
 		"GET /api/admin/jobs": s.adminJobs, "POST /api/admin/jobs/{id}/retry": s.adminRetryJob,
+		"GET /api/admin/bands/{id}": s.adminBandDetail, "GET /api/admin/moderation": s.adminModeration,
 		"GET /api/admin": s.adminOverview, "PUT /api/admin/pauses/{what}": s.adminPause, "PUT /api/admin/access": s.adminAccess,
 		"PUT /api/admin/numbers": s.adminNumbers, "GET /api/admin/requests": s.adminRequests, "POST /api/admin/requests/{id}": s.adminDecide,
 		"GET /api/admin/bands": s.adminBands, "PUT /api/admin/bands/{id}": s.adminBand, "PUT /api/admin/plans/{key}": s.adminPlan,
@@ -185,17 +187,15 @@ func (s *server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	q, _ := s.st.RequestQueue(r.Context())
-	open := 0
-	for _, x := range q {
-		if x.State == "open" {
-			open++
-		}
+	counts, err := s.st.AdminCounts(r.Context())
+	if err != nil {
+		serverErr(w, err)
+		return
 	}
-	held, _ := s.st.HeldInvites(r.Context())
-	writeJSON(w, http.StatusOK, map[string]any{"config": s.st.Config(r.Context()), "plans": plans, "open_requests": open,
-		"open_reports": s.st.OpenReports(r.Context()), "held_invites": len(held), "open_problems": s.st.OpenProblems(r.Context()),
-		"badges": store.BuiltinBadges, "badge_icons": store.BadgeIcons, "me": member(r).Account, "admins": len(s.st.Admins(r.Context()))})
+	writeJSON(w, http.StatusOK, map[string]any{"config": s.st.Config(r.Context()), "plans": plans, "open_requests": counts.Requests,
+		"open_reports": counts.Reports, "held_invites": counts.Held, "open_problems": counts.Problems, "attention": s.attention(r.Context(), counts.Failed),
+		"ceilings": map[string]any{"parts": s.parts != nil, "parts_workspace": s.st.PartsWorkspace, "video": s.media != nil, "alignment": s.ffEnabled(), "live": false, "max_recording_mb": s.recMax >> 20, "max_media_mb": s.mediaMax >> 20, "media_quota_mb": s.mediaQuota >> 20},
+		"badges":   store.BuiltinBadges, "badge_icons": store.BadgeIcons, "me": member(r).Account, "admins": len(s.st.Admins(r.Context()))})
 }
 
 func (s *server) adminPause(w http.ResponseWriter, r *http.Request) {
@@ -268,6 +268,10 @@ func (s *server) adminDecide(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) adminBands(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Has("page") {
+		adminPageList(s, w, r, s.st.AdminBandsPage)
+		return
+	}
 	bs, err := s.st.AdminBands(r.Context())
 	if err != nil {
 		serverErr(w, err)
@@ -372,6 +376,10 @@ func (s *server) adminPlanDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) adminAccounts(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Has("page") {
+		adminPageList(s, w, r, s.st.AdminAccountsPage)
+		return
+	}
 	v, err := s.st.Accounts(r.Context(), cleanName(r.URL.Query().Get("q"), 60))
 	if err != nil {
 		serverErr(w, err)
@@ -409,6 +417,10 @@ func (s *server) adminSetAdmin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) adminLog(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Has("page") {
+		adminPageList(s, w, r, s.st.AdminLogPage)
+		return
+	}
 	n, _ := strconv.Atoi(r.URL.Query().Get("n"))
 	if n <= 0 || n > 500 {
 		n = 200

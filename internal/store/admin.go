@@ -219,12 +219,13 @@ func (s *Store) transaction(ctx context.Context, opts *sql.TxOptions, f func(*sq
 
 // LogEntry is one admin action.
 type LogEntry struct {
-	ID     int64  `json:"id"`
-	At     int64  `json:"at"`
-	Actor  string `json:"actor"`
-	Action string `json:"action"`
-	Target string `json:"target"`
-	Detail string `json:"detail,omitempty"`
+	Category string `json:"category,omitempty"`
+	ID       int64  `json:"id"`
+	At       int64  `json:"at"`
+	Actor    string `json:"actor"`
+	Action   string `json:"action"`
+	Target   string `json:"target"`
+	Detail   string `json:"detail,omitempty"`
 }
 
 func (s *Store) logTx(ctx context.Context, q queryer, a Actor, action, target, detail string) error {
@@ -361,14 +362,17 @@ func (s *Store) SetAdmin(ctx context.Context, a Actor, acct int64, on bool) erro
 
 // AccountInfo is an account as /beheer and `admin list` show it.
 type AccountInfo struct {
-	ID       int64    `json:"id"`
-	Name     string   `json:"name"`
-	Names    []string `json:"names"`
-	Bands    []string `json:"bands"`
-	Username string   `json:"username,omitempty"`
-	Admin    bool     `json:"admin"`
-	Created  int64    `json:"created"`
-	Trust    *Trust   `json:"trust,omitempty"` // filled for /beheer (trust.go)
+	HasPassword bool     `json:"has_password"`
+	Passkeys    int      `json:"passkeys"`
+	LastActive  int64    `json:"last_active,omitempty"`
+	ID          int64    `json:"id"`
+	Name        string   `json:"name"`
+	Names       []string `json:"names"`
+	Bands       []string `json:"bands"`
+	Username    string   `json:"username,omitempty"`
+	Admin       bool     `json:"admin"`
+	Created     int64    `json:"created"`
+	Trust       *Trust   `json:"trust,omitempty"` // filled for /beheer (trust.go)
 }
 
 // Accounts finds accounts by a member name, band name or username (all
@@ -623,52 +627,29 @@ func (s *Store) StorageRefused(ctx context.Context, ws, size int64) (quota int64
 
 // AdminBand is a band as /beheer lists it.
 type AdminBand struct {
-	ID         int64      `json:"id"`
-	Name       string     `json:"name"`
-	Slug       string     `json:"slug"`
-	Members    int        `json:"members"`
-	Storage    int64      `json:"storage"`
-	PartsBytes int64      `json:"parts_bytes"`
-	Plan       string     `json:"plan"`
-	Allowed    bool       `json:"allowed"`
-	Status     BandStatus `json:"status"`
-	Created    int64      `json:"created"`
-	LastActive int64      `json:"last_active,omitempty"`
-	Badges     []Badge    `json:"badges"`
-	Review     bool       `json:"invite_review,omitempty"` // new invites wait for an admin (trust.go)
+	Rev        int64        `json:"rev"`
+	Effective  Capabilities `json:"effective"`
+	Overrides  Overrides    `json:"overrides"`
+	Recordings int64        `json:"recordings"`
+	Media      int64        `json:"media"`
+	ID         int64        `json:"id"`
+	Name       string       `json:"name"`
+	Slug       string       `json:"slug"`
+	Members    int          `json:"members"`
+	Storage    int64        `json:"storage"`
+	PartsBytes int64        `json:"parts_bytes"`
+	Plan       string       `json:"plan"`
+	Allowed    bool         `json:"allowed"`
+	Status     BandStatus   `json:"status"`
+	Created    int64        `json:"created"`
+	LastActive int64        `json:"last_active,omitempty"`
+	Badges     []Badge      `json:"badges"`
+	Review     bool         `json:"invite_review,omitempty"` // new invites wait for an admin (trust.go)
 }
 
 func (s *Store) AdminBands(ctx context.Context) ([]AdminBand, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT w.id, w.name, coalesce(w.slug, ''), (SELECT count(*) FROM members m WHERE m.workspace_id = w.id AND m.removed_at IS NULL),
-			w.plan, w.allowed, w.status, w.status_reason, w.status_note, coalesce(w.status_at, 0), w.created_at, coalesce((SELECT max(last_seen_at) FROM sessions WHERE last_ws = w.id), 0), w.invite_review
-		FROM workspaces w ORDER BY w.name COLLATE NOCASE`)
-	if err != nil {
-		return nil, err
-	}
-	out := []AdminBand{}
-	for rows.Next() {
-		var b AdminBand
-		if err := rows.Scan(&b.ID, &b.Name, &b.Slug, &b.Members, &b.Plan, &b.Allowed, &b.Status.State, &b.Status.Reason, &b.Status.Note, &b.Status.Since, &b.Created, &b.LastActive, &b.Review); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		out = append(out, b)
-	}
-	rows.Close()
-	ids := make([]int64, len(out))
-	for i := range out {
-		ids[i] = out[i].ID
-		out[i].Storage = s.BandStorage(ctx, out[i].ID)
-		out[i].PartsBytes = s.BandPartBytes(ctx, out[i].ID)
-	}
-	bs := s.BadgesOf(ctx, ids...)
-	for i := range out {
-		out[i].Badges = bs[out[i].ID]
-		if out[i].Badges == nil {
-			out[i].Badges = []Badge{}
-		}
-	}
-	return out, nil
+	v, err := s.AdminBandsPage(ctx, AdminQuery{})
+	return v.Items, err
 }
 
 func (s *Store) bandName(ctx context.Context, q queryer, ws int64) (string, error) {
