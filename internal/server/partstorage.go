@@ -153,6 +153,9 @@ func (s *server) writeParts(ctx context.Context, p store.PartSet, f io.ReadSeeke
 	if err := s.st.InstallParts(ctx, p, previous); err != nil {
 		return err
 	}
+	if s.jobs != nil && s.ffEnabled() {
+		s.jobs.signal()
+	}
 	if previous != "" {
 		s.cleanRetiredParts(ctx, false)
 	}

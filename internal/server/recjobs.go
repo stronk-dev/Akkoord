@@ -132,6 +132,9 @@ func (s *server) publishJob(q *job, force bool) {
 	if err != nil {
 		return
 	}
+	if v.Kind == "align" || v.Kind == "align-vocal" {
+		v.Chapter = ""
+	}
 	data, _ := json.Marshal(v)
 	path := "/api/recordings/" + strconv.FormatInt(q.Recording, 10)
 	audience := s.audienceOf(context.Background(), q.ws, rec)

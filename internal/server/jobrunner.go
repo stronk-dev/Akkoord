@@ -21,23 +21,24 @@ import (
 // SQLite owns the queue. Only progress, heartbeat and cancellation of the
 // current local worker belong in memory. Keep the existing one-encoder limit.
 type jobRunner struct {
-	s       *server
-	runner  store.Runner
-	kinds   []string
-	mu      sync.Mutex
-	cur     *job
-	wake    chan struct{}
-	ctx     context.Context
-	stop    context.CancelFunc
-	wg      sync.WaitGroup
-	timeout func(float64) time.Duration
+	envelope alignmentEnvelope
+	s        *server
+	runner   store.Runner
+	kinds    []string
+	mu       sync.Mutex
+	cur      *job
+	wake     chan struct{}
+	ctx      context.Context
+	stop     context.CancelFunc
+	wg       sync.WaitGroup
+	timeout  func(float64) time.Duration
 }
 
 func newJobRunner(s *server) *jobRunner {
 	ctx, stop := context.WithCancel(context.Background())
 	var kinds []string
 	if s.ffEnabled() {
-		kinds = []string{"peaks", "proxy", "short", "chapter", "publish"}
+		kinds = []string{"peaks", "proxy", "short", "chapter", "publish", "align", "align-vocal"}
 		if s.ff.ffprobe != "" {
 			kinds = append(kinds, "probe")
 		}
@@ -152,12 +153,22 @@ func (j *jobRunner) work() {
 			j.s.cleanRetired(j.ctx)
 			j.s.cleanRetiredParts(j.ctx, true)
 		}
+		if j == j.s.jobs && j.s.ffEnabled() {
+			more, err := j.s.st.PrepareAlignmentJobs(j.ctx)
+			if err != nil && j.ctx.Err() == nil {
+				slog.Error("schedule alignment", "err", err)
+			}
+			if more {
+				j.signal()
+			}
+		}
 		claim, err := j.runner.Claim(j.ctx)
 		if err == nil {
 			j.execute(claim)
 			continue
 		}
 		delay := time.Second
+		j.envelope = alignmentEnvelope{}
 		if errors.Is(err, sql.ErrNoRows) {
 			// Sleep until the next retry or lease expiration. The periodic sweep
 			// also picks up queue changes from outside this process.
@@ -205,7 +216,11 @@ func (j *jobRunner) execute(c store.Job) {
 		}
 	}()
 	var err error
-	if q.Kind == "storage" {
+	alignment := q.Kind == "align" || q.Kind == "align-vocal"
+	var proposed bool
+	if alignment {
+		proposed, err = j.s.runAlignment(ctx, c)
+	} else if q.Kind == "storage" {
 		err = j.s.runStorage(ctx, q)
 	} else if q.Kind == "parts" {
 		err = j.s.runParts(ctx, c, q)
@@ -226,6 +241,8 @@ func (j *jobRunner) execute(c store.Job) {
 		j.mu.Lock()
 		q.State, q.Progress = "done", 1
 		j.mu.Unlock()
+	} else if errors.Is(err, errAlignmentBusy) {
+		finish = j.runner.Yield(j.ctx, c, 15*time.Second)
 	} else if errors.Is(err, errDiskFull) || errors.Is(err, syscall.ENOSPC) {
 		finish = j.runner.Yield(j.ctx, c, time.Minute)
 		j.mu.Lock()
@@ -277,6 +294,12 @@ func (j *jobRunner) execute(c store.Job) {
 	if finish != nil {
 		if !errors.Is(finish, store.ErrLease) {
 			slog.Error("finish job", "err", finish)
+		}
+		return
+	}
+	if alignment {
+		if proposed && err == nil {
+			j.s.publishJob(q, true)
 		}
 		return
 	}

@@ -47,9 +47,12 @@ type Alignment struct {
 	Proposal  any              `json:"proposal,omitempty"`
 	// Internal inputs for server-owned proposals. In particular no parent id
 	// or sheet contents are ever sent with a timing.
-	Song, Version, Recording int64   `json:"-"`
-	Chapter                  string  `json:"-"`
-	Duration                 float64 `json:"-"`
+	Song, Version, Recording int64          `json:"-"`
+	Chapter                  string         `json:"-"`
+	Duration                 float64        `json:"-"`
+	AudioIdentity            string         `json:"-"`
+	Start, End               float64        `json:"-"`
+	Skips                    []PracticeSkip `json:"-"`
 	head                     int64
 }
 
@@ -237,7 +240,7 @@ func (d alignmentSheet) recordings(ctx context.Context, tx *sql.Tx, viewer, only
  (r.source_rev=0 OR coalesce(r.uploaded_by,0)=?2 OR EXISTS(SELECT 1 FROM recording_helpers h WHERE h.recording_id=r.source_id AND h.member_id=?2))
  FROM recordings r WHERE r.workspace_id=?1 AND r.state!='uploading' AND r.parent_id IS NULL AND (?4=0 OR r.id=?4)
  AND `+access+` AND NOT `+shelvedSQL+`
- AND (r.song_id=?3 OR (r.kind IN ('session','home') AND EXISTS(SELECT 1 FROM json_each(r.chapters_json) j WHERE j.value->>'song'=?3)))
+ AND (?3=0 OR r.song_id=?3 OR (r.kind IN ('session','home') AND EXISTS(SELECT 1 FROM json_each(r.chapters_json) j WHERE j.value->>'song'=?3)))
  ORDER BY r.created_at DESC,r.id DESC`, d.ws, viewer, d.song, only)
 	if err != nil {
 		return nil, err
@@ -282,6 +285,8 @@ func (d alignmentSheet) audioSources(records []alignmentAudio, writable bool) []
 		if rec.song == d.song && rec.kind != KindSession && d.matches(rec.version) {
 			a := d.source("t"+strconv.FormatInt(rec.id, 10), writable && rec.edit)
 			a.Recording, a.Private, a.Duration, a.Original = rec.id, rec.private, rec.duration, rec.kind == KindOriginal
+			a.End = rec.duration
+			a.AudioIdentity = alignmentDigest(rec.id, rec.epoch, rec.rev)
 			a.Signature = alignmentDigest(a.Source, rec.kind, rec.rev, rec.epoch, rec.duration, rec.group)
 			out = append(out, a)
 		}
@@ -308,6 +313,8 @@ func (d alignmentSheet) audioSources(records []alignmentAudio, writable bool) []
 			if a.Duration <= 1e-6 {
 				continue
 			}
+			a.Start, a.End, a.Skips = c.Start, c.End, cuts
+			a.AudioIdentity = alignmentDigest(rec.id, rec.epoch, rec.rev)
 			a.Signature = alignmentDigest(a.Source, rec.kind, rec.rev, rec.epoch, c.Start, c.End, cuts)
 			out = append(out, a)
 		}

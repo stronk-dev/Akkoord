@@ -19,9 +19,13 @@ type JobSpec struct {
 	Input                       JobInput
 }
 type JobInput struct {
-	By  int64 `json:"by,omitempty"`
-	Rev int64 `json:"rev,omitempty"`
-	Gen int64 `json:"gen,omitempty"`
+	// Alignment base tokens. Rev is reserved for jobs editing recordings.
+	Song  int64  `json:"song,omitempty"`
+	Sheet int64  `json:"sheet,omitempty"`
+	Clock string `json:"clock,omitempty"`
+	By    int64  `json:"by,omitempty"`
+	Rev   int64  `json:"rev,omitempty"`
+	Gen   int64  `json:"gen,omitempty"`
 }
 type Job struct {
 	JobSpec
@@ -150,6 +154,8 @@ func (r LocalRunner) claim(ctx context.Context, short bool) (Job, error) {
  updated_at=?1,attempt=attempt+1,error='',served=(SELECT coalesce(max(served),0)+1 FROM jobs)
  WHERE id=(
  SELECT q.id FROM jobs q WHERE q.state='queued' AND q.not_before<=?1
+ AND (q.kind!='align-vocal' OR NOT EXISTS(SELECT 1 FROM jobs mix WHERE mix.recording_id=q.recording_id
+  AND mix.kind='align' AND mix.chapter=q.chapter AND mix.state IN ('queued','leased')))
  AND (q.kind!='parts' OR ((?5=0 OR q.workspace_id=?5)
  AND EXISTS(SELECT 1 FROM part_sources src WHERE src.id=q.recording_id AND src.workspace_id=q.workspace_id AND src.eligible)))
  AND (SELECT count(*) FROM jobs WHERE state='leased' AND runner_id=?2 AND lease_until>?1)<?4
@@ -239,7 +245,7 @@ func CommitJobOutput(ctx context.Context, db *sql.DB, apply func(*sql.Tx) error)
 }
 
 func (s *Store) RecordingJobs(ctx context.Context, id, after int64) ([]Job, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT `+jobColumns+` FROM jobs WHERE recording_id=? AND kind NOT IN ('storage','parts') AND (updated_at>=? OR state IN ('queued','leased')) ORDER BY id`, id, after)
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+jobColumns+` FROM jobs WHERE recording_id=? AND kind NOT IN ('storage','parts','align','align-vocal') AND (updated_at>=? OR state IN ('queued','leased')) ORDER BY id`, id, after)
 	if err != nil {
 		return nil, err
 	}
