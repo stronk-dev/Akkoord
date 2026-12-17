@@ -63,6 +63,11 @@ func (s *server) moveParts(ctx context.Context, q *job) error {
 		if p.Target != s.target {
 			return errTarget
 		}
+		if q.attempt > 1 {
+			if err := s.probeMirror(ctx, p.Key); err != nil {
+				return err
+			}
+		}
 		// The local generation owns this key on both targets until retirement.
 		// Reuse a verified object if a previous PUT lost its acknowledgement.
 		sum, err := digest(f, p.Bytes)

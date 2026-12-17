@@ -236,6 +236,11 @@ func (s *server) runOriginalStorage(ctx context.Context, q *job) error {
 	if p.Policy == "local" && p.Key == "" {
 		return nil
 	}
+	if p.Key != "" && p.Policy != "local" && !p.Remote {
+		if err := s.probeMirror(ctx, p.Key); err != nil {
+			return err
+		}
+	}
 	l, key := s.localStore(), localKey(rec.ID, rec.Ext)
 	// Hash and upload the same open file. A take replacement can atomically
 	// swap the path between verification and the PUT for this generation.
@@ -310,6 +315,16 @@ func (s *server) runOriginalStorage(ctx context.Context, q *job) error {
 	}
 	p.Local = false
 	return s.st.UpdateCopy(ctx, rec.ID, p, func() error { return l.Delete(ctx, key) })
+}
+
+// Fail fast on a retry while the bucket is down. Rehashing hours of
+// audio on every delayed attempt would compete with local playback.
+func (s *server) probeMirror(ctx context.Context, key string) error {
+	_, err := s.remote.Stat(ctx, key)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 // mirror writes only if the immutable key has no verified copy yet. A retry

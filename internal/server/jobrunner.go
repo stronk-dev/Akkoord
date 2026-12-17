@@ -231,11 +231,14 @@ func (j *jobRunner) execute(c store.Job) {
 		j.mu.Unlock()
 	} else if q.Kind == "storage" && errors.Is(err, store.ErrRecordingBusy) {
 		finish = j.runner.Yield(j.ctx, c, 5*time.Second)
-	} else if q.Kind == "storage" && (errors.Is(err, recstore.ErrUnavailable) || errors.Is(err, context.DeadlineExceeded)) {
+	} else if errors.Is(err, recstore.ErrUnavailable) || q.Kind == "storage" && errors.Is(err, context.DeadlineExceeded) {
 		// Persist the next attempt without exhausting a recording's failure
 		// budget during a long destination outage. One transfer at a time.
 		delay := min(5*time.Minute, time.Second<<min(c.Attempt, 9))
 		finish = j.runner.Yield(j.ctx, c, delay)
+		j.mu.Lock()
+		q.State, q.Progress = "queued", 0
+		j.mu.Unlock()
 	} else if q.Kind == "parts" && errors.Is(err, store.ErrStale) {
 		// A policy move won the race to install. Re-read the current
 		// placement on the next attempt without charging a model failure.
@@ -257,7 +260,7 @@ func (j *jobRunner) execute(c store.Job) {
 				msg = "storage target"
 			}
 		}
-		retry := !errors.Is(err, recstore.ErrAccess) && !errors.Is(err, errTarget) && !errors.Is(err, errFakeInput) && !errors.Is(err, errGone) && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, store.ErrLease) && !errors.Is(err, store.ErrStale)
+		retry := !errors.Is(err, recstore.ErrAccess) && !errors.Is(err, errTarget) && !errors.Is(err, errFakeInput) && !errors.Is(err, errGone) && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, store.ErrLease) && (q.Kind == "storage" || !errors.Is(err, store.ErrStale))
 		finish = j.runner.Fail(j.ctx, c, msg, retry)
 		if finish == nil {
 			j.mu.Lock()
