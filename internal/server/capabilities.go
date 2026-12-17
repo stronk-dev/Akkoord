@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 )
@@ -54,4 +55,39 @@ func (s *server) videoAllowed(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	return true
+}
+
+var errPlanLimit = errors.New("upload exceeds quota")
+
+// Photo and recording POSTs can compete for the same last megabyte.
+// Check the plan and insert the reservation under one server-wide lock.
+// Never hold the lock while copying bytes or sending a response.
+func (s *server) reserveUpload(w http.ResponseWriter, r *http.Request, size int64, media bool, reserve func() error) error {
+	var mediaLimit int64
+	if media {
+		mediaLimit = s.mediaQuota
+	}
+	s.recAdmission.Lock()
+	q, err := s.st.UploadQuota(r.Context(), member(r).Workspace.ID, mediaLimit)
+	var denied map[string]any
+	if err == nil {
+		switch {
+		case media && q.MediaLimit > 0 && size > q.MediaLimit-q.MediaUsed:
+			denied = map[string]any{"error": "quota", "used": q.MediaUsed, "max": q.MediaLimit}
+		case q.Limit > 0 && size > q.Limit-q.Used:
+			if media {
+				denied = map[string]any{"error": "quota", "used": q.Used, "max": q.Limit, "plan": true}
+			} else {
+				denied = map[string]any{"error": "band storage quota", "quota": q.Limit, "used": q.Used}
+			}
+		default:
+			err = reserve()
+		}
+	}
+	s.recAdmission.Unlock()
+	if denied != nil {
+		writeJSON(w, http.StatusInsufficientStorage, denied)
+		return errPlanLimit
+	}
+	return err
 }

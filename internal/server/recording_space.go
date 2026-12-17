@@ -55,11 +55,9 @@ func (s *server) recordingSpace(ctx context.Context) (recordingSpace, error) {
 	return d, nil
 }
 
-// Serialize admission through the insert so simultaneous POSTs cannot both
-// claim the same space. Reservations live in SQLite and survive a restart.
+// Caller holds recAdmission across the plan check and reservation.
+// Reservations live in SQLite and survive a restart.
 func (s *server) admitRecording(ctx context.Context, m store.Member, rec store.Recording) (store.Recording, error) {
-	s.recAdmission.Lock()
-	defer s.recAdmission.Unlock()
 	d, err := s.recordingSpace(ctx)
 	if err != nil {
 		return store.Recording{}, err
