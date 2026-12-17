@@ -59,7 +59,8 @@ let cur = -1, staged = -1, timer = 0, busy = false;
 let takes: PracticeTake[] = [], activeTake: PracticeTake | undefined;
 let refFor = 0, takePart: PartPreset = 'all';
 // The song's tracks as sources (Origineel, Instrumentaal, Karaoke, stems, home takes), and when they are known.
-let tracks: TrackSource[] = [], tracksReady: Promise<unknown> = Promise.resolve();
+let tracks: TrackSource[] = [];
+let pendingStart: (() => void) | undefined;
 let loop: Loop | null = null, rate = 1;
 
 const stageOpen = () => !$('stage').hidden;
@@ -139,6 +140,7 @@ function seek(t: number) {
 }
 
 function stopAll() {
+  pendingStart = undefined;
   cancelCount();
   loop = null;
   if (metro) { metro.stop(); metro = null }
@@ -160,7 +162,8 @@ function unavailable(message = 'Deze opname is niet meer beschikbaar. Kies een a
 async function loadTracks(want: number) {
   const request = ++trackRequest;
   const data = await songTracks(want);
-  if (refFor !== want || request !== trackRequest || !data) return;
+  if (refFor !== want || request !== trackRequest) return;
+  if (!data) { pendingStart?.(); return }
   sourcesLoaded = true;
   const old = tracks.find(t => t.id === mediaId);
   tracks = trackSources(data.tracks);
@@ -186,6 +189,7 @@ async function loadTracks(want: number) {
     unavailable(); return;
   }
   if (dock) draw();
+  pendingStart?.();
 }
 function sync(s = hooks.shown()): boolean {
   if (!s) return false;
@@ -193,7 +197,7 @@ function sync(s = hooks.shown()): boolean {
   if (s.key !== key || refFor !== (s.song ?? 0)) { // another song: start over
     stopAll(); key = s.key; cur = -1; staged = -1; bpmSet = false;
     takes = []; refFor = s.song ?? 0; tracks = []; loop = null; sourcesLoaded = false;
-    tracksReady = refFor ? loadTracks(refFor) : Promise.resolve();
+    void loadTracks(refFor);
     if (dock) { drawSources(); drawPractice() }
   }
   if (s.body !== body) {
@@ -494,7 +498,7 @@ function useTake(id: string, t: PracticeTake, part: PartPreset) {
       rememberPart('all');
       unavailable('Deze partijen laden niet. Kies de volledige take of een andere geluidsbron.');
     } else unavailable();
-    if (refFor) tracksReady = loadTracks(refFor);
+    if (refFor) void loadTracks(refFor);
   }, { once: true });
   if (position) media.seek(position);
   if (resume) media.play();
@@ -707,13 +711,14 @@ export function openDock(o: { min?: boolean; play?: boolean } = {}) {
   key = ''; body = ''; sync(); draw();
   timer = window.setInterval(tick, 100);
   wantPlay = !!o.play;
-  // The song's tracks decide the default (the Origineel first): wait for them, briefly.
-  const g = gen, selected = picked(key);
-  // A saved take must resolve against this member's fresh permissions;
-  // never race it against the default track or a third-party embed.
-  const loaded = isTakePick(selected) ? tracksReady : Promise.race([tracksReady, new Promise(r => setTimeout(r, 1500))]);
-  void loaded.then(() => {
-    if (!dock || g !== gen || mode !== 'none') return;
+  // A reconnect or a vote can supersede the first request while opening.
+  // Only the latest list can resolve the pick. Closing, changing songs or
+  // choosing a source manually cancels this one-shot start in stopAll().
+  const selected = picked(key);
+  const start = () => {
+    if (pendingStart !== start) return;
+    pendingStart = undefined;
+    if (!dock || mode !== 'none') return;
     const first = o.play ? pickId() : preferred(); // the stage's play button asks for it: a new tab is fine then
     if (first) void choose(first);
     else if (isTakePick(selected)) {
@@ -724,7 +729,11 @@ export function openDock(o: { min?: boolean; play?: boolean } = {}) {
       else unavailable('Je bewaarde take is niet meer beschikbaar. Kies een andere geluidsbron.');
     }
     else if (wantPlay) { wantPlay = false; expand(); draw() }
-  });
+  };
+  pendingStart = start;
+  // Keep the link fallback on slow connections. Never substitute an
+  // external player for a saved take awaiting fresh permissions.
+  if (!isTakePick(selected) && mediaLinks().length) setTimeout(start, 1500);
 }
 /** Plays one of the song's links in the dock right away (opens the dock if needed). */
 export async function playLink(url: string) {
@@ -772,7 +781,7 @@ export function initFollow(h: FollowHooks) {
     }
   });
   const recheck = () => {
-    if (refFor && (dock || stageOpen())) tracksReady = loadTracks(refFor);
+    if (refFor && (dock || stageOpen())) void loadTracks(refFor);
   };
   onLiveOpen(recheck);
   window.addEventListener('judgechange', recheck);

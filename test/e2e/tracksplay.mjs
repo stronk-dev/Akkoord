@@ -107,12 +107,27 @@ try {
   // ---- Meespelen: the Origineel is the default, the Instrumentaal plays and the sheet follows ----
   await A.go(`/liedjes/${song}`);
   await A.until(`return !!document.querySelector('#sLinks [data-play]')&&document.querySelectorAll('#pages .ak-sh').length>=4`);
+  // A live update supersedes the first permission check before it returns.
+  // Keep the first request pending until the fresh list has chosen a source.
+  await A.ev(`const original=window.fetch;
+    const gate=new Promise(resolve=>window.releaseTracks=resolve);
+    window.fetch=async(...args)=>{
+      if(!String(args[0]?.url??args[0]).includes('/songs/${song}/tracks?practice=1')) return original(...args);
+      window.fetch=original;
+      const response=await original(...args);
+      window.initialTracksHeld=true;
+      await gate;
+      return response;
+    }`);
   await tap('#sLinks [data-play]');
+  check(await A.until('return window.initialTracksHeld'), 'Meespelen: first permission response held');
+  await A.ev("dispatchEvent(new Event('judgechange'))");
   check(await A.until(`return document.querySelectorAll('#dkSrc [data-src^=t]').length===3&&!!document.querySelector('#dkSrc [data-src^=g]')`, 8000),
     'Meespelen: Origineel, Instrumentaal, Karaoke and the stem group are sources',
     await A.ev(`return document.getElementById('dkSrc')?.textContent`));
   check(await A.until(`const b=document.querySelector('#dkSrc [aria-pressed=true]');return b&&b.dataset.src==='t${ids.orig}'&&document.getElementById('plAudio')?.src.includes('/recordings/${ids.orig}/audio')`),
-    'anchor: with no pick, the Origineel is the default source (its clock times the stamps)');
+    'anchor: a newer check selects the Origineel without waiting for the older response');
+  await A.ev('window.releaseTracks()');
   check(await A.until(`return !recNow.hidden && !!recNow.querySelector('#dock .np-ctl [data-n=play]') && !!recNow.querySelector('.np-wave[aria-valuemax="16"]')`),'Meespelen uses Nu speelt and the shared scrubber');
   for(const [w,h] of [[1440,900],[1024,768],[390,844]]){
     await A.size(w,h); await sleep(220);
