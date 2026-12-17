@@ -138,5 +138,48 @@ try {
   check(await B.until(`return (${titles.replace('return ', '')})==='Een|Twee|Superstition'`, 8000), 'the open Gespeeld follows the retag', await B.ev(titles));
   if (SHOTS) { await B.size(390, 844); await sleep(400); await B.shot(SHOTS + '/after-gespeeld-mobile.png'); await B.size(1280, 900) }
   check(!(await B.ev(`return /toegift/i.test(await (await fetch(document.querySelector('script[src*="app"]').src)).text())`)), 'no Toegift anywhere in the app');
+  // Review completed rehearsal items against the actual, edited log. Two
+  // passes of Een and a loose title stay on the same evening, in order.
+  const day = '2026-11-29';
+  const event = (await A.ev(req('POST', '/api/planner/events', { day, kind: 'repetitie', part: 'avond', place: 'Studio West', setlist: set.id }))).j;
+  const items = [{id:'a',song:een,done:true},{id:'b',song:twee,section:'Bridge',done:true},
+    {id:'c',song:twee,done:true},{id:'d',song:drie},{id:'e',song:vier,done:true,moved:2},{id:'f',topic:'Pauze',done:true}];
+  const agPath = '/api/agenda/' + event.id;
+  const ag = await A.ev(req('PUT', agPath, { items }));
+  const existing = (await A.ev(req('POST', '/api/played', {day, kind:'repetitie', event:event.id, note:'Tweede ronde',
+    items:[{song:een},{song:een},{title:'Toonladder'}]}))).j;
+  check(ag.status===200 && existing.items.length===3,'rehearsal has agenda work and actual plays');
+  await B.go('/repetitie/' + event.id);
+  const reviewBtn = '#rSum [data-a=reconcile]', pick = '#rehReview select[data-song="'+twee+'"]';
+  await B.until(`return document.querySelector('${reviewBtn}')`);
+  await B.ev("document.getElementById('rSum').open=true");
+  await B.click(reviewBtn);
+  check(await B.until(`const root=document.querySelector('#rehReview');return root?.querySelectorAll('select').length===1
+    &&root.querySelector('[data-save]').disabled&&root.textContent.includes('2× in Gespeeld')
+    &&root.textContent.includes('Bridge')&&root.querySelectorAll('ol li').length===3`),
+    'review protects repeats and ignores open, moved and topic items');
+  await B.type(pick, '1');
+  check(await B.until(`return document.querySelector('#rehReview [role=status]')?.textContent.includes('4×')`),'adding one play is an explicit choice');
+  for(const [w,h] of [[1440,900],[390,844]]){
+    await B.size(w,h); await sleep(220);
+    check(await B.ev(`const r=document.getElementById('rehReview'),a=r.querySelector('[data-save]').getBoundingClientRect();
+      return r.scrollWidth<=r.clientWidth+1&&a.left>=0&&a.right<=innerWidth+1&&document.getElementById('inspX').getBoundingClientRect().top>=0`),
+      'review fits '+w);
+    if(process.env.REVIEW_SHOTS)await B.shot(process.env.REVIEW_SHOTS+'/review-'+w+'.png');
+  }
+  await A.ev(req('PUT',agPath,{ rev:ag.j.rev,items:[...items,{id:'g',topic:'Nieuwe vraag'}] }));
+  await B.click('#rehReview [data-save]');
+  check(await B.until(`return document.querySelector('#rehReview [role=alert]')?.textContent.includes('veranderd')`),'stale review needs an explicit fresh choice');
+  await B.click('#rehReview button');
+  check(await B.until(`return document.querySelector('${pick}')?.value==='0'`),'new review starts at zero');
+  await B.type(pick,'1');
+  await B.click('#rehReview [data-save]');
+  check(await B.until(`${titles.replace('return ', 'return (')})==='Een|Een|Toonladder|Twee'`),'review opens the actual entry with one extra play');
+  const log = (await A.ev(req('GET','/api/played?event='+event.id))).j;
+  check(log.length===1 && log[0].id===existing.id && log[0].note==='Tweede ronde' && log[0].items.length===4,'one evening, earlier notes and repeats survive');
+  await B.click('#inspX');
+  await B.ev("document.getElementById('rSum').open=true");
+  await B.click(reviewBtn);
+  check(await B.until(`return document.querySelector('${pick}')?.options.length===2 && document.querySelector('#rehReview [data-save]').disabled`),'repeat review offers only the remaining missing play and defaults to no change');
   finish();
 } catch (e) { finish(e) }

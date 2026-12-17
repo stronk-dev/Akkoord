@@ -79,7 +79,7 @@ func (s *Store) syncNights(ctx context.Context, ws, only int64) (map[int64][]Pla
 	for _, e := range evs {
 		var items []PlayedItem
 		if e.State == "bevestigd" { // never for a proposal, an option or a cancelled plan
-			if items, err = s.nightItems(ctx, ws, e); err != nil {
+			if items, err = nightItems(ctx, s.DB, ws, e); err != nil {
 				return nil, err
 			}
 		}
@@ -102,8 +102,8 @@ type nightChapter struct {
 
 // nightItems: the songs of event e's night, in recorded order, each with the
 // band's take of it when one is published.
-func (s *Store) nightItems(ctx context.Context, ws int64, e nightEvent) ([]PlayedItem, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, coalesce(r.source_id, 0), r.source_rev, r.chapters_json,
+func nightItems(ctx context.Context, q queryer, ws int64, e nightEvent) ([]PlayedItem, error) {
+	rows, err := q.QueryContext(ctx, `SELECT r.id, coalesce(r.source_id, 0), r.source_rev, r.chapters_json,
 		coalesce((SELECT CAST(j.key AS INTEGER) FROM recordings sr, json_each(sr.chapters_json) j
 			WHERE sr.id = r.source_id AND json_extract(j.value, '$.id') = r.source_chapter), 0)
 		FROM recordings r, events e WHERE e.workspace_id = ? AND e.id = ? AND `+bandNightRec+` ORDER BY r.id`, ws, e.ID)
@@ -139,7 +139,7 @@ func (s *Store) nightItems(ctx context.Context, ws int64, e nightEvent) ([]Playe
 		ch     string
 	}
 	takes := map[chKey]int64{}
-	trows, err := s.DB.QueryContext(ctx, `SELECT id, source_id, source_chapter FROM recordings
+	trows, err := q.QueryContext(ctx, `SELECT id, source_id, source_chapter FROM recordings
 		WHERE workspace_id = ? AND source_id IS NOT NULL AND source_rev > 0 AND visibility = 'band' AND state = 'published' AND parent_id IS NULL`, ws)
 	if err != nil {
 		return nil, err
@@ -212,7 +212,7 @@ func (s *Store) nightItems(ctx context.Context, ws int64, e nightEvent) ([]Playe
 
 	// A title-only song named like a band song is that song.
 	byTitle := map[string]int64{}
-	srows, err := s.DB.QueryContext(ctx, `SELECT id, title FROM songs WHERE workspace_id = ? AND deleted_at IS NULL AND version_of IS NULL ORDER BY id DESC`, ws)
+	srows, err := q.QueryContext(ctx, `SELECT id, title FROM songs WHERE workspace_id = ? AND deleted_at IS NULL AND version_of IS NULL ORDER BY id DESC`, ws)
 	if err != nil {
 		return nil, err
 	}
@@ -239,7 +239,7 @@ func (s *Store) nightItems(ctx context.Context, ws int64, e nightEvent) ([]Playe
 	// The gig's transpose and capo from the event's setlist.
 	if e.Setlist > 0 {
 		var body string
-		if err := s.DB.QueryRowContext(ctx, `SELECT body_json FROM setlists WHERE workspace_id = ? AND id = ?`, ws, e.Setlist).Scan(&body); err == nil {
+		if err := q.QueryRowContext(ctx, `SELECT body_json FROM setlists WHERE workspace_id = ? AND id = ?`, ws, e.Setlist).Scan(&body); err == nil {
 			var sl struct {
 				Items []struct {
 					Song      int64 `json:"song"`
@@ -306,6 +306,17 @@ func (s *Store) reconcile(ctx context.Context, ws int64, e nightEvent, derived [
 	// Upgrading an existing read snapshot instead can fail immediately.
 	if _, err := tx.ExecContext(ctx, `UPDATE played SET rev=rev WHERE 0`); err != nil {
 		return nil, err
+	}
+	// A member can have saved a manual correction while we waited for
+	// SQLite. Do not overwrite that correction or create another entry.
+	var liveID int64
+	var liveAuto bool
+	err = tx.QueryRowContext(ctx, `SELECT id,auto FROM played WHERE workspace_id=? AND event_id=? ORDER BY id LIMIT 1`, ws, e.ID).Scan(&liveID, &liveAuto)
+	if err != nil && err != sql.ErrNoRows {
+		return nil, err
+	}
+	if liveID != id || liveID != 0 && !liveAuto {
+		return derived, nil
 	}
 	items, err := freezeItems(ctx, tx, ws, append([]PlayedItem(nil), derived...), prev, false)
 	if err != nil {

@@ -1,3 +1,4 @@
+import { reviewRehearsal } from './rehearsallog.ts';
 import { dayRecordings } from './recordings.ts';
 import { roleSummary } from './songroles.ts';
 import { discuss } from './overleg.ts';
@@ -21,7 +22,7 @@ import {
   timeLeft, clock, isOpen, insertNote, sectionNames,
 } from './agenda.ts';
 
-interface Ev { id: number; day: string; part: 'middag' | 'avond'; kind: string; start: string; place: string; note: string; setlist?: number; setlist_name?: string }
+interface Ev { id: number; state: string; day: string; part: 'middag' | 'avond'; kind: string; start: string; place: string; note: string; setlist?: number; setlist_name?: string }
 export interface Note {
   id: number; thread?: number; song?: number; song_title?: string; section?: string; event?: number; event_day?: string; item?: string;
   author: number; author_name: string; body: string; promoted?: number; created_at: number; edited_at?: number;
@@ -177,8 +178,10 @@ function summaryHtml() {
   const line = (it: Item) => `<li><b>${esc(title(it))}</b>${it.section ? ` · ${esc(it.section)}` : ''}${notesHtml(it, true)}</li>`;
   const block = (h: string, xs: Item[]) => xs.length ? `<h3>${h} <span class="small">${xs.length}</span></h3><ul class="rsl">${xs.map(line).join('')}</ul>` : '';
   const loose = a.notes.filter(n => !a.items.some(i => i.id === n.item));
-  return `<details class="rsum" id="rSum"${past ? ' open' : ''}><summary>Samenvatting</summary>
+  const completed = s.done.some(it => it.song && !it.moved);
+  return `<details class="rsum" id="rSum"${(past || completed && !s.open.length) ? ' open' : ''}><summary>Samenvatting</summary>
     <p class="small">${s.done.length} van ${a.items.length} gedaan${s.planned ? ` · ${s.doneMinutes} van ${s.planned} min gepland` : ''} · ${a.notes.length} notitie${a.notes.length === 1 ? '' : 's'}</p>
+    ${completed && a.event.state === 'bevestigd' ? `<button class="sm" data-a="reconcile">${icon('check')} Vergelijk met Gespeeld</button>` : ''}
     ${block('Gedaan', s.done)}${block('Nog open', s.open)}${block('Doorgeschoven', s.moved)}
     ${loose.length ? `<h3>Losse notities</h3><ul class="rsl">${loose.map(n => `<li>${esc(n.body)} <span class="small">${esc(n.author_name)}</span></li>`).join('')}</ul>` : ''}
     ${s.open.length ? (a.next ? `<button class="pri" data-a="carry">${icon('right')} Naar volgende repetitie (${esc(shortDay(a.next.day))})</button>
@@ -365,6 +368,10 @@ function onClick(e: MouseEvent) {
   const note = ag.notes.find(n => n.id === +(b.dataset.note ?? 0));
   const now = Date.now();
   switch (b.dataset.a) {
+    case 'reconcile':
+      if (queue.length) toast('Even wachten tot de agenda is opgeslagen.');
+      else void reviewRehearsal({ ...ag.event, kind: 'repetitie' });
+      break;
     case 'discuss': void discuss('event', ag.event.id, 'Repetitie · ' + ag.event.day); break;
     case 'work': document.getElementById('rAdd')?.blur(); if (it?.song) void practiceLater(it.song,it.section); break;
     case 'assign': if (it?.song) void assignSong(it.song,title(it)); break;

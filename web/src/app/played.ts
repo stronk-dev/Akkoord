@@ -86,7 +86,7 @@ interface Draft {
 }
 let draft: Draft | null = null, busy = false;
 
-const rowsOf = (items: Played['items']): Row[] => items.map(i => ({ song: i.song, title: i.title, transpose: i.transpose, capo: i.capo, take: i.take }));
+const rowsOf = (items: Played['items']): Row[] => items.map(i => ({ song: i.song, title: i.title, transpose: i.transpose, capo: i.capo, version: i.version, take: i.take }));
 function fromEntry(e: Played, base: Partial<Draft> = {}): Draft {
   return { plan: [], ...base, id: e.id, rev: e.rev, day: e.day, kind: e.kind, place: e.place, note: e.note, setlist: e.setlist ?? 0,
     setName: e.setlist_name || base.setName || '', event: e.event ?? 0, rows: rowsOf(e.items), auto: !!e.auto, recorded: e.recorded ?? 0 };
@@ -140,6 +140,7 @@ function drawForm() {
   const src = !d.event ? ''
     : d.id && d.auto ? `<p class="pfsrc" data-src="auto">${icon('rec')} <span><b>Uit de opname</b> <span class="small">Volgt de getagde liedjes van deze avond. Tag je de opname anders, dan past dit zich aan.</span></span></p>`
     : d.id && d.recorded ? `<p class="pfsrc" data-src="hand">${icon('pencil')} <span><b>Aangepast</b> <span class="small">De opname heeft ${d.recorded} liedje${d.recorded === 1 ? '' : 's'}; deze lijst volgt hem niet meer.</span></span><button type="button" class="sm" data-a="reset">${icon('undo')} Terug naar opname</button></p>`
+    : d.id ? `<p class="pfsrc" data-src="hand">${icon('pencil')} <span><b>Handmatig</b><span class="small">Deze lijst blijft staan als je later een opname toevoegt.</span></span></p>`
     : `<p class="pfsrc" data-src="none">${icon('mic')} <span class="small">Nog geen gedeelde opname met getagde liedjes van deze avond. Die vult dit vanzelf; <a href="/opnames?dag=${esc(d.day)}">opname toevoegen</a>. Of zet hieronder zelf wat jullie speelden.</span></p>`;
   b.innerHTML = `<form class="pform" id="pfForm">
     ${head}${src}
@@ -378,6 +379,19 @@ export async function suggestFill(minutes: number, onSet: number[], have: number
 }
 
 const CSS = `
+#rehReview{display:grid;gap:12px;overflow-wrap:anywhere}
+#rehReview :is(h3,p){margin:0}
+#rehReview .rrExisting{padding:10px 12px;border-radius:10px;background:var(--bg)}
+#rehReview summary{font-weight:650;cursor:pointer}
+#rehReview ol{padding-inline-start:24px}
+.rrChoices{list-style:none;padding:0;margin:0}
+.rrChoices li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding:10px 0}
+.rrChoices small{display:block;color:var(--mut);margin-top:3px}
+.rrChoices select{min-width:88px;min-height:44px}
+.rrChoices .small{display:flex;align-items:center;gap:4px}
+.rrActions{display:flex;gap:8px;flex-wrap:wrap}
+.rrActions button{flex:1 1 auto;min-height:44px}
+
 .pform{display:grid;gap:8px}.pform textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:6px 10px;resize:vertical}
 .pform h3{margin:0}.pform input[name=place]{flex:1}
 .pfev{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.pfev .ic{width:16px;height:16px;color:var(--acc)}.pfev .small{flex-basis:100%}

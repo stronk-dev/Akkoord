@@ -268,6 +268,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("DELETE /api/planner/feed", s.auth(s.deleteFeed))
 	s.potRoutes(mux) // pot.go: the band pot, shared costs, shared rooms
 	mux.Handle("POST /api/members/{id}/merge", s.auth(s.mergeMember))
+	mux.Handle("GET /api/played/rehearsal/{id}/review", s.auth(s.reviewRehearsal))
+	mux.Handle("POST /api/played/rehearsal/{id}/review", s.auth(s.reviewRehearsal))
 	mux.Handle("GET /api/played", s.auth(s.listPlayed))
 	mux.Handle("POST /api/played", s.auth(s.createPlayed))
 	mux.Handle("GET /api/played/{id}", s.auth(s.getPlayed))

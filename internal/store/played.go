@@ -89,7 +89,7 @@ func (s *Store) PlayedLog(ctx context.Context, ws int64, f PlayedFilter) ([]Play
 		where = append(where, "p.day <= ?")
 		args = append(args, f.To)
 	}
-	ps, err := s.played(ctx, strings.Join(where, " AND "), args...)
+	ps, err := readPlayed(ctx, s.DB, strings.Join(where, " AND "), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +124,7 @@ func (s *Store) PlayedEntry(ctx context.Context, ws, id int64) (Played, error) {
 
 // playedRow reads one entry as stored.
 func (s *Store) playedRow(ctx context.Context, ws, id int64) (Played, error) {
-	ps, err := s.played(ctx, "p.workspace_id = ? AND p.id = ?", ws, id)
+	ps, err := readPlayed(ctx, s.DB, "p.workspace_id = ? AND p.id = ?", ws, id)
 	if err != nil {
 		return Played{}, err
 	}
@@ -134,8 +134,8 @@ func (s *Store) playedRow(ctx context.Context, ws, id int64) (Played, error) {
 	return ps[0], nil
 }
 
-func (s *Store) played(ctx context.Context, where string, args ...any) ([]Played, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT p.id, p.day, p.kind, p.place, p.note, coalesce(p.setlist_id, 0), p.setlist_name,
+func readPlayed(ctx context.Context, q queryer, where string, args ...any) ([]Played, error) {
+	rows, err := q.QueryContext(ctx, `SELECT p.id, p.day, p.kind, p.place, p.note, coalesce(p.setlist_id, 0), p.setlist_name,
 		coalesce(p.event_id, 0), coalesce(m.display_name, ''), p.rev, p.created_at, p.updated_at, p.auto
 		FROM played p LEFT JOIN members m ON m.id = p.created_by
 		WHERE `+where+` ORDER BY p.day DESC, p.id DESC`, args...)
@@ -157,7 +157,7 @@ func (s *Store) played(ctx context.Context, where string, args ...any) ([]Played
 	if err := rows.Err(); err != nil || len(out) == 0 {
 		return out, err
 	}
-	items, err := s.DB.QueryContext(ctx, `SELECT i.played_id, i.song_id, coalesce(i.revision_id, 0), i.title, i.artist, i.key, i.transpose, i.capo, coalesce(i.version_id, 0)
+	items, err := q.QueryContext(ctx, `SELECT i.played_id, i.song_id, coalesce(i.revision_id, 0), i.title, i.artist, i.key, i.transpose, i.capo, coalesce(i.version_id, 0)
 		FROM played_songs i JOIN played p ON p.id = i.played_id WHERE `+where+` ORDER BY i.played_id, i.pos`, args...)
 	if err != nil {
 		return nil, err
@@ -274,13 +274,17 @@ func writeItems(ctx context.Context, tx *sql.Tx, id int64, items []PlayedItem) e
 	if _, err := tx.ExecContext(ctx, `DELETE FROM played_songs WHERE played_id = ?`, id); err != nil {
 		return err
 	}
+	return appendPlayedItems(ctx, tx, id, 0, items)
+}
+
+func appendPlayedItems(ctx context.Context, tx *sql.Tx, id int64, start int, items []PlayedItem) error {
 	for i, it := range items {
 		var capo any
 		if it.Capo != nil {
 			capo = *it.Capo
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO played_songs(played_id, pos, song_id, revision_id, title, artist, key, transpose, capo, version_id)
-			VALUES (?,?,?,?,?,?,?,?,?,?)`, id, i, it.Song, nullable(it.Revision), it.Title, it.Artist, it.Key, it.Transpose, capo, nullable(it.Version)); err != nil {
+			VALUES (?,?,?,?,?,?,?,?,?,?)`, id, start+i, it.Song, nullable(it.Revision), it.Title, it.Artist, it.Key, it.Transpose, capo, nullable(it.Version)); err != nil {
 			return err
 		}
 	}
@@ -304,6 +308,9 @@ func (s *Store) CreatePlayed(ctx context.Context, m Member, p Played) (Played, e
 		return Played{}, err
 	}
 	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, `UPDATE played SET rev=rev WHERE 0`); err != nil {
+		return Played{}, err
+	}
 	name, err := refs(ctx, tx, ws, p)
 	if err != nil {
 		return Played{}, err
@@ -312,20 +319,50 @@ func (s *Store) CreatePlayed(ctx context.Context, m Member, p Played) (Played, e
 	if err := freeze(ctx, tx, ws, p.Items, nil); err != nil {
 		return Played{}, err
 	}
-	t := now()
-	res, err := tx.ExecContext(ctx, `INSERT INTO played(workspace_id, day, kind, place, note, setlist_id, setlist_name, event_id, created_by, created_at, updated_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?)`, ws, p.Day, p.Kind, p.Place, p.Note, nullable(p.Setlist), p.SetlistName, nullable(p.Event), m.ID, t, t)
-	if err != nil {
-		return Played{}, err
+	id, err := insertPlayed(ctx, tx, m, p)
+	if errors.Is(err, ErrPlayedExists) {
+		tx.Rollback()
+		entries, err := s.PlayedLog(ctx, ws, PlayedFilter{Event: p.Event})
+		if err != nil {
+			return Played{}, err
+		}
+		if len(entries) == 0 {
+			return Played{}, ErrNotFound
+		}
+		return entries[0], ErrPlayedExists
 	}
-	id, _ := res.LastInsertId()
-	if err := writeItems(ctx, tx, id, p.Items); err != nil {
+	if err != nil {
 		return Played{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return Played{}, err
 	}
 	return s.PlayedEntry(ctx, ws, id)
+}
+
+// insertPlayed runs with the SQLite writer held. An event can acquire an
+// entry between the first log read and a manual save from a different tab.
+func insertPlayed(ctx context.Context, tx *sql.Tx, m Member, p Played) (int64, error) {
+	if p.Event > 0 {
+		var exists bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM played WHERE workspace_id=? AND event_id=?)`, m.Workspace.ID, p.Event).Scan(&exists); err != nil {
+			return 0, err
+		}
+		if exists {
+			return 0, ErrPlayedExists
+		}
+	}
+	t := now()
+	res, err := tx.ExecContext(ctx, `INSERT INTO played(workspace_id, day, kind, place, note, setlist_id, setlist_name, event_id, created_by, created_at, updated_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, p.Day, p.Kind, p.Place, p.Note, nullable(p.Setlist), p.SetlistName, nullable(p.Event), m.ID, t, t)
+	if err != nil {
+		return 0, err
+	}
+	id, _ := res.LastInsertId()
+	if err := writeItems(ctx, tx, id, p.Items); err != nil {
+		return 0, err
+	}
+	return id, nil
 }
 
 // sameItems: the same songs (or titles) in the same order with the same

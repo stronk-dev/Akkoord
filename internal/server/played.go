@@ -250,3 +250,33 @@ func (s *server) adoptPlayed(w http.ResponseWriter, r *http.Request) {
 	s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "songs", Path: "/api/songs/" + strconv.FormatInt(song, 10), By: m.DisplayName, Member: m.ID, Client: clientID(r)})
 	writeJSON(w, http.StatusOK, map[string]any{"song": song, "entry": p})
 }
+
+// A scoped review uses the event id even when no played entry exists yet.
+func (s *server) reviewRehearsal(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var edit *store.RehearsalCorrection
+	if r.Method == http.MethodPost {
+		edit = &store.RehearsalCorrection{}
+		if !readJSON(w, r, edit) {
+			return
+		}
+		if edit.Base == "" || len(edit.Add) == 0 || len(edit.Add) > 100 {
+			writeErr(w, 400, "expected a review and additions")
+			return
+		}
+	}
+	review, err := s.st.ReviewRehearsal(r.Context(), member(r), id, edit)
+	switch {
+	case errors.Is(err, store.ErrStale):
+		writeErr(w, 409, "stale")
+	case err != nil:
+		storeErr(w, err)
+	case edit != nil:
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		writeJSON(w, 200, review)
+	}
+}
