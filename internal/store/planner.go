@@ -355,6 +355,11 @@ func (s *Store) SetAvailability(ctx context.Context, m Member, day, part, answer
 		return err
 	}
 	defer tx.Rollback()
+	// Acquire the writer before reading the previous answer. Otherwise a
+	// concurrent job commit invalidates the snapshot before we can save.
+	if _, err := tx.ExecContext(ctx, `UPDATE availability SET answer=answer WHERE 0`); err != nil {
+		return err
+	}
 	var old string
 	err = tx.QueryRowContext(ctx, `SELECT answer FROM availability WHERE member_id = ? AND day = ? AND part = ?`, m.ID, day, part).Scan(&old)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {

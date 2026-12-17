@@ -511,3 +511,43 @@ func TestPlannerChangesSeenAndStale(t *testing.T) {
 		t.Fatalf("confirm all = %+v", conf)
 	}
 }
+
+// A background job can finish while a member submits a planner response.
+// Hold the writer across the request so SQLite must wait before reading.
+func TestPlannerAnswerDuringWrite(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, err := st.CreateWorkspace(ctx, "Planner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := joined(t, ts, st, ws, "Test")
+	var m store.Member
+	want(t, c.do("GET", "/api/me", nil, &m), 200)
+	tx, err := st.DB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "UPDATE accounts SET admin_at=admin_at"); err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan error, 1)
+	go func() { result <- st.SetAvailability(ctx, m, "2026-12-20", "avond", "kan") }()
+	select {
+	case err := <-result:
+		t.Fatalf("answer before writer finished: %v", err)
+	case <-time.After(60 * time.Millisecond):
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
+	var p plan
+	want(t, c.do("GET", dec, nil, &p), 200)
+	if got := answers(p)[itoa(m.ID)+" 2026-12-20 avond"]; got != "kan" {
+		t.Fatalf("answer = %q", got)
+	}
+}
