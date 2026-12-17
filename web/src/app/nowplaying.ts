@@ -267,6 +267,7 @@ export function listenAlong(run:(e:MouseEvent)=>void) {
 export function unmountAlong() {
   actions?.abort(); actions=undefined;
   closeFull();
+  sheetReturn = undefined;
   resetTaps(); sizeWatch.disconnect();
   el.replaceChildren();
   el.hidden=true;
@@ -581,10 +582,11 @@ export function expand(fromMini = false) {
 }
 // A large sheet would hide the destination on a phone. Desktop users
 // keep the panel where they placed it. Full screen owns its own navigation.
-let sheetReturn: {player: ReturnType<typeof P.following>; path:string; top:number; sources:number} | undefined;
+let sheetReturn: {player: ReturnType<typeof P.following>; path:string; choice?:string; top:number; sources:number; picker:boolean; more:boolean} | undefined;
 export function leaveSheet() {
   if (!open || !P.following() || !$('stage').hidden) return;
-  sheetReturn = {player:P.following(), path:$('vSongs').dataset.sheetKey || '', top:el.scrollTop, sources:$('dkSrc').scrollTop};
+  sheetReturn = {player:P.following(), path:$('vSongs').dataset.sheetKey || '', choice:el.dataset.choice,
+    top:el.scrollTop, sources:$('dkSrc').scrollTop, picker:!$('dkSrc').hidden, more:el.classList.contains('np-more')};
   collapse();
 }
 export function restoreSheet() {
@@ -592,6 +594,12 @@ export function restoreSheet() {
   const saved = sheetReturn;
   sheetReturn = undefined;
   if (!saved || saved.player !== P.following() || !saved.path || saved.path !== $('vSongs').dataset.sheetKey || inspectorOpen()) return;
+  if (saved.choice === el.dataset.choice) {
+    $('dkSrc').hidden = !saved.picker;
+    $('dkSources').setAttribute('aria-expanded', String(saved.picker));
+    el.classList.toggle('np-more',saved.more);
+    $('dkMore').setAttribute('aria-expanded',String(saved.more));
+  }
   expand();
   el.scrollTop = saved.top;
   $('dkSrc').scrollTop = saved.sources;
@@ -893,15 +901,6 @@ export function initNowPlaying() {
   const inspect = () => { if (inspectorOpen()) enteringView() };
   new MutationObserver(inspect).observe($('insp'), { attributes: true, attributeFilter: ['hidden'] });
   phone.addEventListener('change', inspect);
-  // Leaving the sheet should free the next view without stopping playback.
-  const songs = $('vSongs');
-  let reading = songs.matches('.active.has-song');
-  new MutationObserver(() => {
-    const next = songs.matches('.active.has-song');
-    if (reading && !next) leaveSheet();
-    if (!reading && next) restoreSheet();
-    reading = next;
-  }).observe(songs, { attributes: true, attributeFilter: ['class'] });
   mini.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-m=expand]') || (phone.matches && t.closest('.rmt') && !t.closest('.tpill'))) { e.preventDefault(); e.stopPropagation(); expand(true) }

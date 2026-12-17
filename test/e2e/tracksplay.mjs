@@ -152,6 +152,7 @@ try {
   await A.ev('window.stageRateNode=dkRate;window.stagePitchNode=dkPrac.querySelector("[data-pitch]")');
   await A.click('#sStage');
   check(await A.until("return stageAudio.contains(stageRateNode)&&stageAudio.contains(stagePitchNode)&&!stagePlay.querySelector('svg')"),'Podium uses the actual player controls and distinguishes page turning');
+  await shot('stage-audio-1440');
   await A.ev("dkRate.value='0.75';dkRate.dispatchEvent(new Event('change'))");
   check(await A.until("return plAudio.playbackRate===0.75&&stageSpd.textContent==='100%'"),'stage player speed changes audio only');
   await A.click('#stageX');
@@ -482,6 +483,7 @@ try {
     if(w===390)await A.ev('if(!dkLoop.offsetWidth)dkMore.click()');
     await tap('#pages [data-seq="1"] .ak-sh');
     await tap('#dkLoop');
+    await A.ev("window.savedPosition=recNow.scrollTop;window.savedSource=dkSources.textContent");
     await tap('[data-nav=setlijsten]');
     check(await A.until(`return vSets.classList.contains('active')&&recNow.hidden&&recMini.offsetWidth&&!testPart.paused&&testPart.isConnected`),'leaving the song folds playback without interrupting it at '+w);
     check(await A.until(`const t=document.getElementById('toast');return !t.hidden&&t.getBoundingClientRect().bottom<=recMini.getBoundingClientRect().top`),'loop toast clears the mini at '+w);
@@ -497,6 +499,7 @@ try {
     await A.ev('history.back()');
     await A.until(`return vSongs.matches('.active.has-song')&&document.querySelector('#pages [data-seq="1"] .ak-sh')`);
     check(await A.until(`return !recNow.hidden&&recNow.offsetWidth>0&&testPart.isConnected&&dkLoop.getAttribute('aria-pressed')==='true'`),'same practice loop after returning at '+w);
+    check(await A.ev('return dkSources.textContent===savedSource&&Math.abs(recNow.scrollTop-savedPosition)<2'),'return preserves practice source and scroll at '+w);
     await tap('#dkLoop');
   }
   await A.size(1440,900);

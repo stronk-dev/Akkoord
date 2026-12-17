@@ -2,12 +2,23 @@
 
 ## Song jobs and playback modes · 17 December 2026
 
-**Spelen** collects Meespelen, the song's links and Bronnen. **Voorbereiden**
-groups files, private practice, chord drills and printing. **Samen** gives
-access to Overleg and the song actions, including sharing. On a phone the
-wave and chat shortcuts stay next to the title. Meer opens the labelled
-groups. The transpose pair, pane switches and Podium stay available on the
-sheet. Device-only songs still accept a direct link.
+**Spelen** groups Meespelen, listening links and Podium. **Voorbereiden**
+groups editing, transpose, Bronnen, Link, files, chord drills and printing.
+**Samen** groups Bezetting, Overleg, Werklijst and song actions. A member can
+read their assigned parts on Bezetting. Offers remain separate. On a phone,
+Meer expands these groups and lets the subtitle wrap. The compact header
+keeps shortcuts to the sheet, edit mode, transpose, Podium, Bronnen and chat.
+
+| Name | What it identifies |
+|---|---|
+| Liedje | The band song. A Versie is a named arrangement of it. |
+| Bron | An audio source or provider link with its own clock. |
+| Opname | A recording, which can contain several Hoofdstukken. |
+| Take | One performance of a song. A Referentie is the band's chosen performance. |
+| Setlijst | Ordered songs and breaks, including changes for that performance. |
+| Afspraak | A calendar event with availability and optional set or rehearsal agenda. |
+| Bezetting | Who plays each part, including substitutions for one set or evening. |
+| Partijen | Separated audio tracks. |
 
 Bronnen combines references, takes, loose tracks and links. The badge
 counts recordings. Meespelen counts playable chapters, including permitted
@@ -22,11 +33,11 @@ missing private take to an external player.
 | Voorbereiden | Open a song | Sheet and editor, with one optional inspector | Close inspector or leave the song with the usual draft checks |
 | Meespelen | Choose a source in Bronnen or use Meespelen | Nu speelt follows this performance, including its timing and repetitions | Leave the song to compact, return to expand, close the player to stop |
 | Oefenen | Werklijst or Oefenen | Personal practice queue or grip drills | Finish the session or leave with progress saved |
-| Samen | Start on a shared page or choose a leader | One control in the header or Podium, personal audio and layout | Stoppen, Pauzeren, Weer volgen or Loslaten |
-| Podium | Podium on a song or Spelen on a set | Full-screen sheet, the same player and source choice | Leave full screen to return to the sheet or set |
-| Luisteren | Setlist band-takes | Mini queue of band references, newest published take otherwise. Each row says what plays. Linked providers open through Bronnen on request | Close the player or replace its queue |
+| Samen | Start on a shared page or choose a leader | One control in the header, moved into the bottom toolbar in Podium, personal audio and layout | Stoppen, Pauzeren, Weer volgen or Loslaten |
+| Podium | Podium on a song or set | Full-screen sheet, the same player and source choice | Leave full screen to return to the sheet or set |
+| Luisteren | Setlist band-takes | Mini queue of band references, newest published take otherwise. Each row says what plays. A separate explicit action plays a provider link directly from that row | Close the player or replace its queue |
 
-**Scope.** The text sets the song key. Set steps apply to that performance.
+**Scope.** The text sets the song key. All pitch changes display tones (+½, +1, +1½). Stored steps remain semitones. Fine tuning uses cents. Set steps apply to that performance.
 Capo affects shapes. A personal sheet change does not edit band text or tune
 the recording. Use Toonhoogte for supported audio. Provider links retain
 their own pitch. Never infer a recorded key from sheet metadata. Bezetting
@@ -356,7 +367,7 @@ and also browsable on its own.
   labelled *Teruggezet naar ‹datum · wie›* (text and grips together) and shows an
   undo toast: *Ongedaan maken* saves the state from before as a new revision,
   or says *Kan niet meer* when someone changed the song meanwhile. Song-head
-  ±½ saves the text and grips as one revision labelled *Getransponeerd +1*; a
+  ±½ saves the text and grips as one revision labelled *Getransponeerd +½*; a
   grip pick is a *Grepen* revision; the status chip that rewrites a `Status:`
   line is a *Status* revision.
 - **Stage / Print** from the top bar; stage has local-only ±transpose, auto page-turn
@@ -375,7 +386,7 @@ and also browsable on its own.
   are one line-icon set (`web/src/app/icons.ts`), no emoji.
 
 **Setlijsten**
-- *Spelen* opens the set on stage. *Luisteren: band-takes* queues band audio.
+- *Podium* opens the set on stage. *Luisteren* queues band audio and shows playable links per row.
   *Meer* expands in place for *Gespeeld*, *Oefenen*, *Afdrukken* and *Verwijderen*.
 - Ordered songs and breaks, each with transpose/capo/notes (as in the band's
   `_Setje` file: "orig", "+1", "90 BPM, drum track").
@@ -885,8 +896,7 @@ A ledger only (DESIGN §10.6). Akkoord pays and collects nothing. A line at the 
 
 ## 4b3. Playing with a song's tracks (built 16 Dec 2026, docs/TRACKS.md)
 
-**Zoek karaoke op YouTube** (16 Dec 2026): in a band song's links row and in
-the Meespelen controls in Nu speelt, for signed-in members (lid, invaller). A plain link that
+**Zoek karaoke op YouTube** appears under *Link* for signed-in musicians. A plain link that
 opens `https://www.youtube.com/results?search_query=<titel> <artiest> karaoke`
 in a new tab; Akkoord fetches nothing (AGENTS rule 5). The member copies the
 video they pick and adds it with *+ Link*: it then plays embedded in Meespelen
@@ -980,7 +990,7 @@ The edit model of docs/EDITING.md, first part (E1). Each change says for
 whom it is.
 
 - **Bekijken.** The song head's −½/+½ is my own view, never the band's song.
-  - A chip next to them says *−2 · alleen voor jou ×*. × clears it.
+  - A chip next to them says *−1 · alleen voor jou ×*. × clears it.
   - The chord strip, the grips and the sheet show the view (makeView,
     the same path as Podium and *klinkend*).
   - The editor keeps the band's text, read-only, with a note: *De tekst
@@ -990,7 +1000,9 @@ whom it is.
     (`GET/PUT /api/songs/{id}/myview {semis, capo?}`, table `song_views`, migration 0047).
     Another member never sees it. A device-only song keeps it for the visit only.
 - **Podium and Meespelen** start from my view. Podium's own ± is temporary
-  on top of it, and its counter shows my view plus that.
+  on top of it, and its counter shows my view plus that. Bladeren controls
+  automatic page turns and has its own reading speed. The folded player's
+  audio speed and pitch controls move into the Podium toolbar when available.
 - **Setlists: gig plus personal.** On stage the sounding pitch is
   song + gig transpose + my view + Podium ±. The capo is mine, else the
   gig's, else the song's. Printing a setlist leaves my view out (it is the
@@ -999,7 +1011,7 @@ whom it is.
   head: *Terug* on the left (or Esc), *Toepassen voor de band* on the right.
   The editor shows the transposed text with changed chords marked; the
   sheet gets an amber edge. Nothing is saved until Toepassen.
-- **Toepassen** saves one revision labelled *Getransponeerd −2*, with the
+- **Toepassen** saves one revision labelled *Getransponeerd −1*, with the
   grips in the same request when the song has a grepenset (`sheet` on
   `PUT /api/songs/{id}`, one transaction). A labelled save never merges
   with autosaves (the 10-minute merge skips it). Then my view goes back
@@ -1007,7 +1019,7 @@ whom it is.
 - **One undo toast** (`undoToast(label, undo)` in core.ts, 8 s like the
   sheet drags, held while the pointer is on it). Undo never rewrites
   history: it saves the old state as a new change.
-  - Transpose: a revision *Ongedaan: Getransponeerd −2* with the old
+  - Transpose: a revision *Ongedaan: Getransponeerd −1* with the old
     grips; my view comes back. If the text changed meanwhile: *Kan niet meer*.
   - Grip picks (inspector, strip menu, matrix): the touched chords get
     their old grips back; other chords picked meanwhile stay.
@@ -1423,8 +1435,8 @@ to the conversation. They do not notify people who have yet to vote.
   *Genormaliseerd* / *Origineel* (the server's even-volume copy, or the upload; without ffmpeg
   on the server, *Genormaliseerd* evens out the level in the browser). Zoom −/+ around the
   playhead, Ctrl/Cmd+wheel or pinch at the pointer, down to a few seconds across the screen
-  (with the server's detailed waveform). Zoomed in, drag the waveform to pan (sideways scroll
-  too); a click seeks, dragging the playhead scrubs. Keys: space, ←/→ ±5 s, Shift+←/→ chapter,
+  (with the server's detailed waveform). When zoomed in, scroll to pan.
+  A tap seeks, dragging the playhead scrubs, and dragging a range repeats it. Keys: space, ←/→ ±5 s, Shift+←/→ chapter,
   `[`/`]` previous/next marker, C comment, M marker, R loop, J/K/L (back, stop, forward; press
   L again for 1,5×, 2×, 3×). The level the band hears is the editor's *Niveau*; *Origineel* only
   turns normalising off for you.
@@ -1447,8 +1459,8 @@ to the conversation. They do not notify people who have yet to vote.
     links *Naar de take/opname*, *Sessie* (the night page) and *Liedje*.
   - **Waveform** (104 px, 120 on a phone): the context's line only, chapters as tinted bands with
     named marks, a dotted seam where skips were taken out, the played part and the head in the
-    accent colour, a loop in green. Drag anywhere to scrub (a bubble with the time and chapter),
-    the audio follows on release; a click seeks. It is a slider (`aria-valuetext` "1:12 van 2:41,
+    accent colour, a loop in green. Drag across the waveform to loop a range. Grab the
+    playhead to scrub, or tap once to seek. It is a slider (`aria-valuetext` "1:12 van 2:41,
     Tweede lied"; ←/→ ±5 s, Shift ±15 s, PageUp/PageDown ±30 s, Home/End). **Double-tap** (touch):
     left half −10 s, right half +10 s; more taps add up ("+20 s" in a bubble); a single tap seeks.
   - **One chapter** played on its own: an overview strip of the whole recording above the
@@ -1470,8 +1482,9 @@ to the conversation. They do not notify people who have yet to vote.
     returns to the player. Between chapters or on a private source the ballot disappears.
     On a phone the queue opens as a sheet that closes first on Esc.
   - **Picture.** The picture button or V cycles through *Spectrum* (peak bars),
-    *Oscilloscoop*, *Cirkel*, *Nabeeld* (slow feedback) and *Beeld uit*. The device remembers
-    the choice. Reduced motion replaces the moving pictures with a slow level meter.
+    *Oscilloscoop*, *Cirkel*, *Nabeeld* (slow feedback), *Niveaumeter* and *Beeld uit*.
+    Reduced motion selects the meter until the first explicit choice. The
+    device remembers that choice even when the OS preference changes.
     A larger waveform with a moving head fills the space when visuals are off, the audio
     is paused or the browser cannot analyse the stream.
   - **Keys anywhere** (something loaded, no text field or editor focused, no dialog, not on the
@@ -1510,7 +1523,7 @@ to the conversation. They do not notify people who have yet to vote.
   by time; clicking a comment seeks there. Replies one level deep; edit and delete your own.
 - **Markers** inside a chapter (*solo begint*, *2e couplet*): M or *Markering* at the playhead
   asks for a name; shown as ticks on the waveform and as chips under the chapter (click jumps).
-- **Loop.** The repeat button on a chapter (*Herhalen*) loops it; with the loop tool on, drag over the waveform for a
+- **Loop.** The repeat button on a chapter (*Herhalen*) loops it. Drag across the waveform for a
   range (snaps to chapter edges and markers). Speed 0.5–1.0× while looping, pitch kept. The same
   loop and speed buttons are on each take in the song's *Opnames*.
 - **Takes beoordelen.** Enter from the session or bell. Repeated performances of one song stay together.

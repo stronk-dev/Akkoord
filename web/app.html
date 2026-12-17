@@ -1009,6 +1009,7 @@ body:has(#stage:not([hidden])) #recMini{display:none}
 #stageSrc[hidden],#stageAudio[hidden],#stageAudio:not(:has(>:not([hidden]))){display:none!important}
 #stageAudio .np-speed{width:auto;min-height:38px;max-width:145px;color:#141210;background:#fff}
 #stageNav #stagePlay[aria-pressed=true]{color:white;background:#141210}
+#stageNav #stageT{white-space:nowrap}
 #stageNav #stageT:before{content:'Blad ';font-weight:400}
 #stageMore{display:none}
 body:has(#stage:not([hidden])) #toast.background-news{display:none}
@@ -1023,6 +1024,7 @@ body:has(#stage:not([hidden])) #toast.background-news{display:none}
   #stageNav:has(#stageSrc:not([hidden])):has(#stageMore[aria-expanded=false]) #stageTools>:not(#stagePlayAlong,#stageSrc){display:none}
   #stageNav:has(#stageSrc:not([hidden])) button{min-height:40px}
   #stageNav #stagePlayAlong{min-width:40px}
+  #stageAudio{max-width:100%;flex-wrap:wrap}
   #stageNav:has(#samen:is([data-mode=follow],[data-mode=lead],[data-mode=paused])) button{min-height:40px}
   #stageNav:has(#samen:is([data-mode=follow],[data-mode=lead],[data-mode=paused])):has(#stageMore[aria-expanded=false]) #stageTools>:is(#stageDots,#stageLay){display:none}
   #stageTools{min-width:0}
@@ -1180,7 +1182,7 @@ dialog.pdfsplit:not([open]){display:none}
   #sActions .ic{width:16px;height:16px}
   #sActions[aria-expanded=true] [data-ic]{transform:rotate(180deg)}
   #sTranspose{grid-area:2/1/3/3;gap:4px}#sTranspose button{flex:1;padding:0;min-width:0;min-height:38px}
-  #pEdit{grid-area:2/5}#pEdit[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+  #pEdit{grid-area:2/5}
   .sbar .panes{grid-area:2/3/3/5}.sbar .panes button{min-width:0;flex:1;padding:0}
   #sStage{grid-area:2/6/3/8;font-size:14px}
   #sState{grid-area:3/1/4/4}#sPractice{grid-area:3/4/4/6}#sTrain{grid-area:3/6/4/8}#sInfo{grid-area:5/5/6/8}
@@ -1190,7 +1192,7 @@ dialog.pdfsplit:not([open]){display:none}
   .sbar:has(#sActions[aria-expanded=true]) .song-tools{
     display:grid;grid-area:3/1/4/-1;gap:6px;max-height:42dvh;overflow:auto;overscroll-behavior:contain}
   .sbar:has(#sActions[aria-expanded=true]) .song-job{display:flex;gap:4px;flex-wrap:wrap;align-items:center;min-width:0}
-  .sbar:has(#sActions[aria-expanded=true]) .song-job::before{content:attr(aria-label);font-size:12px;width:86px;font-weight:650;color:var(--mut)}
+  .sbar:has(#sActions[aria-expanded=true]) .song-job::before{content:attr(aria-label);font-size:12px;width:100%;font-weight:650;color:var(--mut)}
   .sbar:has(#sActions[aria-expanded=true]) .song-job>button{flex:auto;min-width:0}
   .sbar:has(#sActions[aria-expanded=true]) #sLinks{flex:1 1 110px;min-width:0}
   .sbar:has(#sActions[aria-expanded=true]) #sLinks [data-play]{order:-1}
@@ -1200,7 +1202,6 @@ dialog.pdfsplit:not([open]){display:none}
   .sbar:has(#sActions[aria-expanded=true]) :is(.strow,.ssub){grid-column-end:7}
   .sbar:has(#sActions[aria-expanded=true]) .ssub{margin-top:22px;white-space:normal;overflow-wrap:anywhere}
   .sbar:has(#sActions[aria-expanded=true]) .panes{grid-column:1/-1}
-  .sbar:has(#sActions[aria-expanded=true]) .song-job::before{width:100%}
   .sbar:has(#sActions[aria-expanded=true]) #pEdit::after{content:"Bewerken"}
   .sbar:has(#sActions[aria-expanded=false]) #sFiles{display:none}
   .sbar:has(#sActions[aria-expanded=false]):has(#sRecBtn[data-audio=true]) #sLinks{display:flex;grid-area:3/1/4/8;margin:0}

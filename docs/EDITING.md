@@ -11,7 +11,7 @@ The research inventoried about 35 kinds of change in the app.
 
 ## Decided (dialog)
 1. **Song page −½/+½ = Bekijken.** It is remembered per member per song (account-level) and also applies in Meespelen and Podium.
-   - *Toepassen voor de band* opens Proberen, then saves one revision labelled "Getransponeerd −2" (text and grips together) with an undo toast.
+   - *Toepassen voor de band* opens Proberen, then saves one revision labelled "Getransponeerd −1" (text and grips together) with an undo toast.
    - Setlist ± stays per gig, but is labelled "voor dit optreden".
 2. **Scope labels everywhere:** "voor de band", "alleen voor jou", "alleen op dit apparaat". One shared undo toast for every band change (undo = a new revision on the current state).
 3. **Grips in revisions:** the grip sheet is saved with the text in each revision, in one transaction.
