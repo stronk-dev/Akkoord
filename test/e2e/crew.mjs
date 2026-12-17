@@ -1,6 +1,7 @@
 // An outside musician uses an assignment link. Nothing changes in either
 // membership, and losing the assignment closes access on an open device.
 import { page, check, finish, sleep } from './cdp.mjs';
+const shots=process.env.E2E_SHOTS || process.env.SHOTS;
 const [base, hostInvite, guestInvite] = process.argv.slice(2);
 const action = a => '[data-crew="'+a+'"]';
 async function wait(p, selector) {
@@ -16,7 +17,7 @@ async function capture(p,name) {
     const fit = await p.ev(`const d=document.querySelector('#crewDialog'), b=d.querySelector('[data-crew=close]').getBoundingClientRect();
       return d.scrollWidth<=d.clientWidth+1&&b.top>=0&&b.right<=innerWidth&&b.bottom<innerHeight&&document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest('[data-crew=close]')!=null`);
     check(fit, name+' fits and close remains reachable at '+w);
-    if (process.env.SHOTS) await p.shot(process.env.SHOTS+'/crew-'+name+'-'+w+'.png');
+    if (shots) await p.shot(shots+'/crew-'+name+'-'+w+'.png');
   }
 }
 try {
@@ -41,6 +42,10 @@ try {
   await wait(h,'#crewLink');
   const link=await h.ev("return document.querySelector('#crewLink').value");
   check(link.startsWith(base+'/ik#crew='),'link uses only a fragment');
+  const signedOut=await page(base);
+  await signedOut.go(link.slice(base.length));
+  check(await signedOut.ev("return !!document.querySelector('#loginCard[open] #loginScene') && !document.body.innerText.includes('De Kelder') && !document.querySelector('#crewDialog')"), 'signed out sees login only');
+  await signedOut.closeTab();
   await g.go(link.slice(base.length));
   await wait(g,action('apply'));
   check(await g.ev("return !location.hash && !document.body.innerText.includes('Daan bij de bar')"),'preview removes the fragment and withholds contact');
