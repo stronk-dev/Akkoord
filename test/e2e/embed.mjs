@@ -131,7 +131,18 @@ try {
   check(await A.until(`return !!document.getElementById('dock')`), 'no link: Meespelen opens');
   await sleep(500);
   check(hits.length === 0 && !(await A.ev(`return !!document.querySelector('iframe,script[src*="youtube"],script[src*="spotify"]')`)), 'no link: no request to YouTube or Spotify', hits);
+  // 17 Dec: a song without a link offers YouTube of Spotify… in the sources.
+  await A.ev(`document.getElementById('dkSources')?.getAttribute('aria-expanded')!=='true'&&document.getElementById('dkSources')?.click()`);
+  check(await A.until(`return !!document.querySelector('#dkSrc [data-src=addlink]')`), 'no link: Meespelen offers "YouTube of Spotify…"', await A.ev(`return document.getElementById('dkSrc')?.textContent`));
+  await A.click('#dkSrc [data-src=addlink]');
+  check(await A.until(`return !!document.querySelector('.linkpop #lpUrl')&&!!document.querySelector('.linkpop a[href*="open.spotify.com/search/"]')`), 'it opens Link toevoegen with search on YouTube Music and Spotify (new tab, nothing fetched)');
+  check(hits.length === 0, 'still nothing sent to YouTube or Spotify', hits);
+  await A.type('#lpUrl', `https://www.youtube.com/watch?v=${YT_ID}`);
+  await A.ev(`document.querySelector('.linkpop form').requestSubmit()`);
+  check(await A.until(`return !!document.querySelector('#dock #dkMedia iframe.pl-yt')`, 8000), 'the pasted link plays at once in Meespelen', await A.ev(`return document.getElementById('dkMedia')?.innerHTML.slice(0,200)`));
+  check(await A.until(`return JSON.stringify(await (await fetch('/api/songs/${s2.id}')).json()).includes('Link: https://www.youtube.com/watch?v=${YT_ID}')`, 6000), 'the link is saved with the song for the band');
   await A.click('#dock [data-a=close]');
+  hits.length = 0;
 
   // The song with links: a visible source chip per link, nothing loaded yet.
   await A.size(1366, 860);

@@ -141,3 +141,28 @@ func (s *server) stagePosition(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, cue)
 }
+
+// leading lists the band's live set sessions (set, revision, leader, seq),
+// so a member who opens the app later still sees who leads (leadbar.ts).
+// Positions stay out: a follower fetches them from the set's own route.
+func (s *server) leading(band int64, now time.Time) []stageCue {
+	l := &s.leads
+	l.Lock()
+	defer l.Unlock()
+	out := []stageCue{}
+	for k, v := range l.leases {
+		if k.band == band && now.Before(v.until) && v.cue.Leader != 0 {
+			out = append(out, stageCue{Set: v.cue.Set, Rev: v.cue.Rev, Seq: v.cue.Seq, Leader: v.cue.Leader})
+		}
+	}
+	return out
+}
+
+func (s *server) stageLeads(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	if !store.Full(m.Tier) {
+		writeErr(w, 403, "forbidden")
+		return
+	}
+	writeJSON(w, 200, s.leading(m.Workspace.ID, time.Now()))
+}

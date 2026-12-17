@@ -92,3 +92,17 @@ func TestStageAudience(t *testing.T) {
 	payload["index"] = 10
 	want(t, a.do("POST", route, payload, nil), 400)
 }
+
+func TestLeadingListsOnlyThisBandsLiveLeads(t *testing.T) {
+	s := &server{hub: newHub()}
+	now := time.Now()
+	s.lead(stageKey{7, 9}, 3, 1, "a", stageAction{Action: "lead", Rev: 3}, now)
+	s.lead(stageKey{8, 4}, 2, 5, "b", stageAction{Action: "lead", Rev: 2}, now)
+	got := s.leading(7, now)
+	if len(got) != 1 || got[0].Set != 9 || got[0].Leader != 1 || got[0].Index != 0 {
+		t.Fatalf("band 7: %+v", got)
+	}
+	if len(s.leading(7, now.Add(2*time.Minute))) != 0 {
+		t.Fatal("an expired lease is still listed")
+	}
+}

@@ -432,6 +432,11 @@ export async function showSets(id: number | null) {
   await refresh();
   if (id !== (cur?.id ?? null) || !cur) await openSet(id, false);
   else { drawList(); drawMain() }
+  // Volgen from the lead bar: open the set on stage; setlead.ts follows the leader once the cue arrives.
+  if (id && cur?.id === id && new URLSearchParams(location.search).get('volg')==='1') {
+    history.replaceState(null,'','/setlijsten/'+id);
+    document.querySelector<HTMLElement>('#lMain [data-a="playall"]')?.click();
+  }
   if (id && cur?.id === id && new URLSearchParams(location.search).get('delen')==='1') {
     history.replaceState(null,'','/setlijsten/'+id);
     if (!optionsOpen) document.querySelector<HTMLElement>('#lMain [data-a=options]')?.click();

@@ -209,6 +209,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/ink/{song}", s.auth(s.getInk))
 	mux.Handle("PUT /api/ink/{song}/{layer}", s.auth(s.putInk))
 	mux.Handle("POST /api/live", s.auth(s.livePost))
+	mux.Handle("GET /api/live/sets", s.auth(s.stageLeads))
 	mux.Handle("GET /api/live/set/{id}", s.auth(s.stagePosition))
 	mux.Handle("POST /api/live/set/{id}", s.auth(s.stagePosition))
 	mux.Handle("PATCH /api/me", s.auth(s.patchMe))

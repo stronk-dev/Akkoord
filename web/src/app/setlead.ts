@@ -15,6 +15,11 @@ interface Session extends Stage {
   busy:boolean; queued:boolean; stopping?:boolean; last:number; names:Map<number,string>;
 }
 let active:Session | undefined;
+// Volgen from the lead bar (leadbar.ts): follow this set as soon as its leader is known.
+let autoFollow=0;
+export function followSoon(set:number) { autoFollow=set }
+/** The set this screen has open on stage, 0 when none. */
+export const stageSet = () => active && current(active) ? active.id : 0;
 let timer=0, moved=0;
 const current = (s:Session) => active===s && s.who===owner();
 function paint(s:Session) {
@@ -37,6 +42,7 @@ function accept(s:Session,c:Cue,reset=false) {
   const prev=s.cue;
   s.cue=c;
   if (!c.leader || (prev?.leader && c.leader!==prev.leader) || (c.rev && c.rev!==s.rev)) s.mode='watch';
+  if (autoFollow===s.id && c.leader && c.leader!==app.me?.id && (!c.rev || c.rev===s.rev)) { autoFollow=0; s.mode='follow'; s.jump(c) }
   if (s.mode==='follow' && (reset || c.seq!==prev?.seq)) s.jump(c);
   paint(s);
 }
