@@ -233,7 +233,8 @@ ${partPolicyCSS}
   .admplanfoot button{flex:1}
   .admplanfields{gap:10px 8px}
   .admplanfields .field>span{font-size:12px}
-  .admwrap .admrow[data-held] .grow{flex-basis:100%}
+  .admwrap .admrow[data-held] .grow,#admBand>.admrow>h2{flex-basis:100%}
+  #admBand>.admrow>:is([data-statebtn],[data-badges]){flex:1}
   #admAbout .actions button{flex:auto}
   #admAbout .actions a{margin-left:0;width:100%;justify-content:center}
   #admNotice .admrow .small{flex-basis:100%}

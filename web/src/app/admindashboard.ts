@@ -85,7 +85,7 @@ export const dashboardStyle=`
 .admattention a{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;border:1px solid var(--line);border-radius:12px;color:var(--ink);background:var(--card);padding:12px;text-decoration:none;gap:10px;font-size:14px;font-weight:550}
 .admattention a:hover{border-color:var(--accent-text)}
 .admattention b{font-size:20px;color:var(--accent-text);font-variant-numeric:tabular-nums}
-#admChecklist{border-block:1px solid var(--line);padding-block:8px}
+#admChecklist{border-top:1px solid var(--line);padding-top:8px}
 #admChecklist summary{font-weight:600;cursor:pointer;padding:10px 0}
 #admChecklist p{margin-bottom:8px}
 .admchecks>div{display:flex;align-items:center;gap:8px;min-height:40px}

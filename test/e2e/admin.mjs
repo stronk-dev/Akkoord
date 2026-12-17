@@ -382,6 +382,7 @@ try {
         await A.size(width,width===390?844:920);
         await sleep(110);
         check(await A.ev(`return vAdmin.scrollWidth<=vAdmin.clientWidth+1 && [...document.querySelectorAll('#admWrap form,#admWrap button')].every(f=>!f.offsetWidth||f.scrollWidth<=f.clientWidth+1)`),'Beheer '+name+' fits '+width);
+        if(name==='band')check(await A.ev(`return document.querySelector('#admBand [data-statebtn]').offsetTop===document.querySelector('#admBand [data-badges]').offsetTop`),'band actions stay together at '+width);
         await A.shot(process.env.E2E_SHOTS+'/beheer-'+name+'-'+width+'.png');
       }
     }
