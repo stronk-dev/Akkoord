@@ -125,6 +125,9 @@ try {
   // Reserving the ink toolbar fits the page again. Measure the live
   // replacement line, never a detached node left over from the previous fit.
   const inkLine = () => A.until(`
+    const bar=document.getElementById('inkBar');
+    const reserved=parseFloat(getComputedStyle(document.querySelector('body>main')).getPropertyValue('--reserved'));
+    if(!bar.offsetHeight||!(reserved>=bar.offsetHeight))return null;
     const e=[...document.querySelectorAll('#pages .ak-ly')].find(e=>e.textContent.trim().length>8);
     if(!e)return null;
     e.scrollIntoView({block:'center'});
@@ -136,8 +139,14 @@ try {
   const ly = await inkLine();
   const mouse = (type, x, y) => A.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
   await mouse('mousePressed', ly.x, ly.y);
+  // A bottom control growing during a stroke must not replace the page.
+  check(await A.ev(`const bar=document.getElementById('inkBar'), page=document.querySelector('#pages .ak-page');
+    bar.style.minHeight=(bar.offsetHeight+6)+'px';
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))));
+    return page.isConnected`), 'ink: a resize preserves the captured page');
   for (let i = 1; i <= 8; i++) await mouse('mouseMoved', ly.x + i * 12, ly.y + (i % 2 ? 3 : -3));
   await mouse('mouseReleased', ly.x + 96, ly.y);
+  await A.ev(`document.getElementById('inkBar').style.removeProperty('min-height')`);
   const ink = await A.until(`const l=await (await fetch('/api/ink/${id}')).json();return l.length&&l`, 5000);
   check(ink && ink[0].strokes.length === 1 && ink[0].strokes[0].k === ly.k && ink[0].name === 'Anna', 'ink: stroke saved on my layer, anchored to the line', ink);
   check(await B.until(`return document.querySelectorAll('#pages svg.ak-ink path[data-id]').length===1`, 6000), 'ink: Bas sees it (live)');
