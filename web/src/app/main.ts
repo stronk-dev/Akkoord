@@ -21,7 +21,7 @@ import { fillMoment } from './moments.ts';
 import { initPractice, showPractice } from './practice.ts';
 import { initRecordings, showRecordings, leaveEditor } from './recordings.ts';
 import { enteringView, initNowPlaying } from './nowplaying.ts';
-import { initLeadBar } from './leadbar.ts';
+import { initSamen } from './bandsession.ts';
 import { initBottom } from './bottom.ts';
 import { initListen } from './listen.ts';
 import { initMedia } from './media.ts';
@@ -52,7 +52,7 @@ import { refusedText } from './badges.ts';
 import { returning } from './core.ts';
 import { initAbout, showOver, hasNews, onNews, type OverTab } from './about.ts';
 
-async function route() {
+async function route(following?:()=>boolean) {
   tipHide();
   // A scoped preview belongs to the originating page, even if a cached
   // view stays mounted while another band or section becomes active.
@@ -110,12 +110,12 @@ async function route() {
   if (skel) { skeleton(v); return }
   $('vSkel').classList.remove('active'); $('vSkel').replaceChildren(); drawLogin();
   if (v === 'vandaag') await showToday();
-  if (v === 'liedjes') { await showSongs(id); fillMoment() }
-  if (v === 'setlijsten') await showSets(id);
+  if (v === 'liedjes') { await showSongs(id, following); fillMoment() }
+  if (v === 'setlijsten') await showSets(id, following);
   if (v === 'planner') await showPlanner(month);
   if (v === 'oefenen') await showPractice();
   if (v !== 'opnames') leaveEditor(false);
-  if (v === 'opnames') await showRecordings(id, edit, batch, night, album);
+  if (v === 'opnames') await showRecordings(id, edit, batch, night, album, following);
   if (v === 'repetitie') await showRehearsal(id!);
   if (v === 'grepen') { showGrepen(); document.title = 'Grepen · Akkoord' }
   if (v === 'band') await showBand(sub as Parameters<typeof showBand>[0]);
@@ -339,7 +339,7 @@ initAbout();
 initReport();
 // Nu speelt (the expanded mini player) and the player keys: last, so its key handler runs after every other.
 initNowPlaying();
-initLeadBar();
+initSamen(route);
 initBottom();
 on('me', drawWho);
 // The band's name or logo changed: the chip (and the list of bands) follows.

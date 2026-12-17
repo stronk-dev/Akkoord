@@ -15,11 +15,13 @@ import { avatar, rememberAvatars } from './avatar.ts';
 import { spotOf, presenceLine, goTarget, DOING_ORDER, type Spot } from './presencepure.ts';
 
 export interface LiveEvent {
-  type: 'changed' | 'presence' | 'relay' | 'job' | 'stage';
+  type: 'changed' | 'presence' | 'relay' | 'job' | 'stage' | 'session';
   topic?: string; path?: string; by?: string; member?: number; client?: string;
   data?: any; here?: { client: string; member: number; name: string; where?: string; doing?: string }[];
 }
 
+let roster=new Map<number,string>();
+export const memberName=(id:number)=>roster.get(id);
 let es: EventSource | null = null;
 let here: NonNullable<LiveEvent['here']> = [];
 const subs: Array<(e: LiveEvent) => void> = [];
@@ -39,8 +41,8 @@ export const liveConnected = () => es?.readyState === 1;
 // Presence knows ids and names; the band list adds the avatar versions.
 async function loadMembers() {
   if (!app.me) return;
-  const r = await api<{ id: number; avatar?: number }[]>('GET', '/api/members');
-  if (r.ok) { rememberAvatars(r.j); drawPresence() }
+  const r = await api<{ id: number; name:string; avatar?: number }[]>('GET', '/api/members');
+  if (r.ok) { rememberAvatars(r.j); roster=new Map(r.j.map(m=>[m.id,m.name])); drawPresence(); for(const f of presenceSubs)f() }
 }
 
 // A hidden page closes its stream, unless this device wants notifications
@@ -165,9 +167,9 @@ function drawPresence() {
 }
 
 /** The dots' popover: everyone with their line, and Ga erheen where this viewer may go. */
-function openHere(anchor: HTMLElement) {
+export function presenceItems(): CtxItem[] {
   const list = others();
-  if (!list.length) return;
+  if (!list.length) return [];
   const items: CtxItem[] = [{ label: 'Nu in Akkoord' }, ...list.map(o => {
     const t = titleFor(o.where), to = goTarget(o.where, t);
     const it: CtxItem = { label: lineOf(o), lead: avatar(o, 20) };
@@ -175,21 +177,26 @@ function openHere(anchor: HTMLElement) {
     else if (o.same) it.hint = 'Op deze pagina';
     return it;
   })];
-  menu(anchor, items, 'Wie er nu in Akkoord is', 'end');
+  return items;
+}
+function openHere(anchor: HTMLElement) {
+  menu(anchor, presenceItems(), 'Wie er nu in Akkoord is', 'end');
 }
 
 // Another page: editing was about the last one (audio keeps playing across pages).
+let locationChanged=(push:boolean)=>{};
+export const watchLocation=(f:(push:boolean)=>void)=>{locationChanged=f};
 function moved() { doing.delete('edit'); sendWhere(); drawPresence() }
 
 export function initLive() {
-  on('me', open);
+  on('me', ()=>{roster.clear();open()});
   on('profile', drawPresence);
   // The app changes pages with pushState; tell the band where this page is now.
   for (const k of ['pushState', 'replaceState'] as const) {
     const orig = history[k].bind(history);
-    history[k] = (...a: Parameters<History['pushState']>) => { const p = path(); orig(...a); if (path() !== p) moved() };
+    history[k] = (...a: Parameters<History['pushState']>) => { const p = path(), before=location.href; orig(...a); if (path() !== p) moved(); if(before!==location.href) locationChanged(k==='pushState') };
   }
-  addEventListener('popstate', moved);
+  addEventListener('popstate', ()=>{moved();locationChanged(true)});
   document.addEventListener('visibilitychange', () => { if (leaving) return; if (document.hidden && !wantBackground()) close(); else open() });
   addEventListener('pagehide', () => { leaving = true; close() });
   addEventListener('pageshow', e => { if (leaving || e.persisted) { leaving = false; open() } });

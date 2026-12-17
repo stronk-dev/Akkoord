@@ -1,0 +1,67 @@
+// Only reconstruct read routes from these fields. Never forward a URL,
+// a fragment, a free-text filter or a query that performs an action.
+const pages: Record<string,string> = {
+  vandaag:'Vandaag', liedjes:'Liedjes', setlijsten:'Setlijsten', oefenen:'Oefenen', opnames:'Opnames',
+  band:'Band', 'band/statistiek':'Statistiek', 'band/podium':'Podium', 'band/podiumplan':'Podiumplan',
+  'band/leden':'Leden', 'band/leerlijst':'Leerlijst', 'band/afspraken':'Bandafspraken',
+  'band/kroniek':'Kroniek', 'band/pot':'Bandpot',
+  scene:'Scene', 'scene/prikbord':'Prikbord', 'scene/muzikanten':'Muzikanten', 'scene/bands':'Bands',
+  over:'Over Akkoord', afspraken:'Afspraken', nieuw:'Wat is er nieuw?',
+};
+const details:Record<string,string> = { planner:'Planner', repetitie:'Repetitie', song:'Liedje',
+  set:'Setlijst', slot:'Setlijst', grepen:'Grepen', recording:'Opname', night:'Sessie',
+  album:'Album', post:'Prikbord', card:'Band', gig:'Scene' };
+export interface Destination {
+  view:string; id?:number; version?:number; month?:string; night?:string; offset?:number;
+  rev?:number; index?:number; page?:number; section?:number;
+}
+export const describe = (d?:Destination) => d ? pages[d.view] || details[d.view] : 'Niet beschikbaar';
+export function destination(path:string, search:string): Destination | undefined {
+  const view=path.replace(/^\/|\/$/g,'');
+  const q=new URLSearchParams(search);
+  const number=(key:string)=>{const n=Number(q.get(key));return Number.isSafeInteger(n)&&n>0?n:undefined};
+  // Editors, input prompts, personal lookups and invite consumers stay local.
+  if (['nieuw','microfoon','bewerken','bronnen','uitlijnen','inval','delen','beoordelen','oefen','zoek','q'].some(k=>q.has(k))) return;
+  if (view==='opnames' && q.has('dag')) return;
+  if (Object.hasOwn(pages,view)) return {view};
+  let m;
+  if ((m=/^planner(?:\/(\d{4}-\d{2}))?$/.exec(view))) return {view:'planner',month:m[1],id:number('event')};
+  if (view==='grepen') return {view,id:number('collectie')};
+  if ((m=/^opnames\/(sessie|album)\/(n\d{4}-\d{2}-\d{2}_[a-z]*_\d+)$/.exec(view))) {
+    if (m[1]==='album') return {view:'album',night:m[2]};
+    if (!number('rec')) return {view:'night',night:m[2]};
+    return recording(number('rec')!, q);
+  }
+  if (!(m=/^(liedjes|songs|setlijsten|repetitie|opnames|scene|scene\/bands|scene\/prikbord)\/([1-9]\d*)$/.exec(view))) return;
+  const id=+m[2];
+  switch(m[1]){
+    case 'liedjes': case 'songs':return {view:'song',id,version:number('versie')};
+    case 'opnames':return recording(id,q);
+    case 'setlijsten':return {view:'set',id};
+    case 'repetitie':return {view:'repetitie',id};
+    case 'scene':return {view:'gig',id};
+    case 'scene/bands':return {view:'card',id};
+    case 'scene/prikbord':return {view:'post',id};
+  }
+}
+function recording(id:number,q:URLSearchParams):Destination{
+  const t=Number(q.get('t'));
+  return {view:'recording',id,offset:Number.isFinite(t)&&t>0?t:undefined};
+}
+export function readPath(d:Destination): string|undefined {
+  const {view,id,month,version,night,offset}=d;
+  if (Object.hasOwn(pages,view)) return '/'+view;
+  switch(view){
+    case 'planner':return '/planner'+(month?'/'+month:'')+(id?'?event='+id:'');
+    case 'repetitie':return '/repetitie/'+id;
+    case 'grepen':return '/grepen'+(id?'?collectie='+id:'');
+    case 'set':return '/setlijsten/'+id;
+    case 'song':return '/liedjes/'+id+(version?'?versie='+version:'');
+    case 'recording':return '/opnames/'+id+(offset?'?t='+offset:'');
+    case 'night':return '/opnames/sessie/'+night;
+    case 'album':return '/opnames/album/'+night;
+    case 'post':return '/scene/prikbord/'+id;
+    case 'gig':return '/scene/'+id;
+    case 'card':return '/scene/bands/'+id;
+  }
+}
