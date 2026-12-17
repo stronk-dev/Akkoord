@@ -39,11 +39,14 @@ if sys.argv[1] in ("install", "update"):
     files.update("""akkoord-stems worker.py separate.py trial.py weights.py requirements.txt
         requirements-cuda.txt listener.conf akkoord-stems.service cuda.conf VERSION""".split())
     assert Path("VERSION").read_text().strip()
+    assert "IPAddressAllow=127.0.0.1/32" in Path("listener.conf").read_text().splitlines()
     with open("akkoord-stems", "rb") as binary:
         assert binary.read(4) == b"\x7fELF"
 assert set(os.listdir()) == files
 root = Path(os.environ["STEMS_TEST_DIR"])
 (root / "stage").write_text(str(Path.cwd()))
+with (root / "actions").open("a") as log:
+    print(sys.argv[1], file=log)
 (root / "args").write_text("|".join(sys.argv[1:]))
 if os.environ.get("TEST_FAIL"):
     sys.exit(7)
@@ -97,5 +100,10 @@ check_run "rollback|$base" deploy/stems.sh rollback
 check_run 'update|--dir|/srv/next app|--addr|[::1]:9090' env DEPLOY_HOST=user@test-override \
   DEPLOY_DIR='/srv/next app' AKKOORD_ADDR='[::1]:9090' deploy/stems.sh update
 [[ $(cat host) == user@test-override ]]
-echo 'Partijen launcher checks passed'
+: > actions
 check_run "enable|$base|--workspace|all|--devices|cuda" make -s stems-setup STEMS_DEVICES=cuda
+[[ $(paste -sd, actions) == plan,install,enable ]]
+: > actions
+check_run "enable|$base|--workspace|12|--devices|cpu" make -s stems-setup STEMS_DEVICES=cpu STEMS_WORKSPACE=12
+[[ $(paste -sd, actions) == plan,install,enable ]]
+echo 'Partijen launcher checks passed'
