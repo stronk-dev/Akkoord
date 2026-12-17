@@ -426,12 +426,19 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
   });
   // Ctrl/Cmd+Z, Ctrl+Y, Ctrl+Shift+Z for sheet edits, when the typing focus is not in a field.
   addEventListener('keydown', e => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || !box.offsetParent || document.querySelector('dialog[open]')) return;
-    const t = e.target as HTMLElement;
-    if (t !== document.body && !box.contains(t) && t.id !== 'sheetUndo') return; // only with the sheet (or nothing) focused
+    if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase();
-    if (k === 'z' && !e.shiftKey && undo.length) { e.preventDefault(); back() }
-    else if ((k === 'y' || (k === 'z' && e.shiftKey)) && redo.length) { e.preventDefault(); forward() }
+    if (k !== 'z' && k !== 'y') return;
+    const t = e.target as HTMLElement;
+    if (t.isContentEditable || t.closest('input, textarea, select')) return;
+    const onSheet = box.contains(t) || t.id === 'sheetUndo';
+    if (!onSheet && (t !== document.body || !box.offsetParent || document.querySelector('dialog[open]'))) return;
+    // Chromium can send a native undo to the last textarea even after focus
+    // moved to a bar. A sheet shortcut must never undo unrelated typing.
+    const re = k === 'y' || e.shiftKey;
+    if (onSheet || (re ? redo : undo).length) e.preventDefault();
+    if (re && redo.length) forward();
+    else if (!re && undo.length) back();
   });
 
   // ---------- context-menu items (songs.ts adds them to the sheet's menu) ----------

@@ -137,7 +137,7 @@ try {
     // native undo before the sheet has a chance to handle the shortcut.
     const sheetFocus = await A.ev(`const bar=document.querySelector('#pages .ak-cl[data-r="6"] .ak-bar[data-t="2"]');
       bar.tabIndex=-1;bar.focus();
-      window.addEventListener('keydown',e=>{window.undoTarget=[e.key,e.target.className,e.defaultPrevented]}, {once:true});
+      window.addEventListener('keydown',e=>{window.undoTarget=[e.key,e.target.className,e.defaultPrevented,e.ctrlKey,e.metaKey,document.activeElement?.id]}, {once:true});
       return document.activeElement===bar`);
     check(sheetFocus, 'the sheet owns the next undo shortcut');
     await keyE('z', 90, mods);
