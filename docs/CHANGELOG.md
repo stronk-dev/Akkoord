@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+## v2026.12.17.8 (2026-12-17)
+
 - Migration 0079 keeps every existing member role as usual. Profile saves
   can set a smaller `usual` subset of `roles`. Use `base_roles` and `base_usual`
   from the previous read to detect stale edits. Planner members report the
