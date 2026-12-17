@@ -129,6 +129,10 @@ func TestStorageOutage(t *testing.T) {
 		retry()
 		wait("storage", "queued", attempt)
 	}
+	report, err := s.st.PlacementReport(ctx, s.target)
+	if err != nil || report.Transfers.Waiting != 1 {
+		t.Fatal("delayed retry missing", report.Transfers, err)
+	}
 	want(t, a.do("GET", url+"/audio?v=part:bass", nil, nil), 200)
 	stop()
 	bucket = httptest.NewUnstartedServer(bucketHandler)

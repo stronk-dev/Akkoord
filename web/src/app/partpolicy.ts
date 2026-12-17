@@ -33,7 +33,7 @@ export const partPolicyCSS = `
 export async function drawPartPolicy(box: HTMLElement,
   adm: <T>(method: string, path: string, body?: unknown) => Promise<ApiRes<T>>,
   size: (bytes: number) => string, onSaved: () => void) {
-  box.innerHTML = `<div class="admrow"><h3>${icon('sliders')} Automatisch partijen maken</h3>
+  box.innerHTML = `<div class="admrow"><h3>${icon('sliders')} Partijen maken</h3>
     <button class="sm" type="button" data-refresh>Vernieuwen</button></div><form>
       <div class="field-pair"><label class="field"><span>Geldt voor</span><select name="scope"></select></label>
       <label class="field"><span>Automatisch verwerken</span><select name="rule" aria-describedby="admRuleHint"></select></label></div>
@@ -63,7 +63,7 @@ export async function drawPartPolicy(box: HTMLElement,
     rule.disabled = !!(band && report.workspace && report.workspace !== band.id);
     hint.textContent = rule.disabled ? 'De verwerker is voor deze band uitgeschakeld.' :
       (band ? 'Serverstandaard: ' + labels[report.default] + '. ' : 'Voor bands zonder eigen keuze. ') +
-      'Met “Alleen takes en liedtracks” verwerkt Akkoord gepubliceerde takes, thuisopnames en originele nummers. Volledige repetities kun je dan apart aanvragen.' +
+      'Onder liedtracks vallen thuisopnames en originele nummers. Kies je alleen takes en liedtracks, dan kun je andere opnames apart aanvragen.' +
       (report.workspace && !band ? ' Alleen de actieve band telt nu mee. De standaard geldt ook als er later bands bijkomen.' : '');
     counts.textContent = rule.disabled ? '' : `${size(total('bytes'))} in gebruik · ${total('queued')} in de wachtrij · ${total('running')} bezig · ${total('deferred')} op aanvraag`;
     status.replaceChildren();

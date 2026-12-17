@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/stemload"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -195,6 +196,11 @@ func (s *server) stemRequest(w http.ResponseWriter, r *http.Request) {
 	switch route {
 	case "GET /source":
 		src, err := s.original(ctx, a.claim.Recording, a.ext)
+		if errors.Is(err, recstore.ErrUnavailable) {
+			// On the private protocol 507 means yield and keep checkpoints.
+			w.WriteHeader(507)
+			return
+		}
 		if err != nil {
 			w.WriteHeader(503)
 			return
@@ -234,7 +240,7 @@ func (s *server) stemRequest(w http.ResponseWriter, r *http.Request) {
 			case errors.Is(err, store.ErrStale), errors.Is(err, store.ErrLease):
 				runner.Yield(ctx, a.claim, time.Second)
 				w.WriteHeader(409)
-			case errors.Is(err, errDiskFull), errors.Is(err, syscall.ENOSPC):
+			case errors.Is(err, errDiskFull), errors.Is(err, syscall.ENOSPC), errors.Is(err, recstore.ErrUnavailable):
 				w.WriteHeader(507)
 			case errors.Is(err, errChecksum):
 				w.WriteHeader(422)
