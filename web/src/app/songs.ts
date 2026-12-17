@@ -27,6 +27,7 @@ import { inkAttach, inkPrint, inkStop, refitAfterInk } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
 import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, insertBlock, editorHistory, editorNative } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
+import { coverURL } from '../song/discovery.ts';
 import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag } from './sheetdrag.ts';
 import { leaveSheet, restoreSheet } from './nowplaying.ts';
@@ -450,7 +451,7 @@ function drawHead() {
   $('sLinks').innerHTML = links.map(l => mediaOf(l)
     ? `<a href="${esc(l)}" class="srcchip" data-link="${esc(l)}" data-inapp data-tip="${emb ? `Speelt ${esc(linkName(l))} hier in Meespelen; het blad volgt de speler.` : `Opent ${esc(linkName(l))} apart. Start de klok op het blad zelf.`} Rechtsklik: in nieuw tabblad, kopiëren, verwijderen">${icon('listen')} ${esc(linkName(l))}${emb ? ' ▸' : ' ↗'}</a>`
     : `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-link="${esc(l)}" data-tip="Opent ${esc(linkName(l))} in een nieuw tabblad. Rechtsklik: meer">${icon('listen')} ${esc(linkName(l))}</a>`).join(' ') +
-    playButton();
+    (coverURL(song.meta.cover||'')?`<a href="${esc(song.meta.cover)}" target="_blank" rel="noopener noreferrer">Hoes ↗</a>`:'')+playButton();
   $('sAddLink').hidden = !!viewing;
   $('sRoles').hidden = cur?.kind !== 'band' || !full();
   if ($('vSongs').classList.contains('active')) document.title = `${t} · Akkoord`;
@@ -472,45 +473,9 @@ function drawHead() {
   drawVersions();
 }
 
-/** "Link toevoegen": paste a link, or search the big services (opens a new tab; nothing is fetched). */
 function linkPop(anchor: HTMLElement) {
-  document.querySelector('.linkpop')?.remove();
-  const q = encodeURIComponent([song.title, song.meta.artist].filter(Boolean).join(' '));
-  const m = document.createElement('div');
-  m.className = 'pop linkpop';
-  m.innerHTML = `<div class="popDismiss"><b>Link toevoegen</b><button type="button" aria-label="Sluiten">${icon('x')}</button></div>
-    <form class="row"><input id="lpUrl" placeholder="Plak een link (YouTube, YouTube Music, Spotify, …)" aria-label="Link"><button class="pri">Toevoegen</button></form>
-    <p class="small" id="lpHint">${linkHint()}</p>
-    <div class="small">Nog niet gevonden? Zoek op:</div>
-    <div class="row"><a class="sm" target="_blank" rel="noopener noreferrer" href="https://music.youtube.com/search?q=${q}">YouTube Music</a><a class="sm" target="_blank" rel="noopener noreferrer" href="https://open.spotify.com/search/${q}">Spotify</a><a class="sm" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/results?search_query=${q}">YouTube</a></div>
-    ${karaokeLink(song.title, song.artist)}
-    <p class="small">Kopieer daar de link (Delen › Link kopiëren) en plak hem hierboven.</p>`;
-  document.body.append(m);
-  const r = anchor.getBoundingClientRect();
-  placePopup(m, r.left, r.bottom + 6);
-  const inp = m.querySelector<HTMLInputElement>('#lpUrl')!;
-  inp.focus();
-  inp.oninput = () => {
-    const v = inp.value.trim(), md = mediaOf(v);
-    $('lpHint').textContent = !v ? linkHint()
-      : md ? `${md.kind === 'youtube' ? (/music\.youtube/.test(v) ? 'YouTube Music' : 'YouTube') : 'Spotify'}: ${embedsAllowed() ? 'speelt hier in Meespelen, het blad volgt.' : 'opent apart met een handmatige klok op het blad.'}` : /^https?:\/\//.test(v) ? `${linkName(v)}: opent in een nieuw tabblad.` : 'Dat lijkt geen link (begint met https://).';
-  };
-  const close = (e?: Event) => { if (e && m.contains(e.target as Node)) return; m.remove(); document.removeEventListener('pointerdown', close, true) };
-  setTimeout(() => document.addEventListener('pointerdown', close, true));
-  const cancel = () => { close(); anchor.focus({ preventScroll: true }) };
-  m.querySelector<HTMLButtonElement>('.popDismiss button')!.onclick = cancel;
-  m.onkeydown = e => { if (e.key === 'Escape') cancel() };
-  m.querySelector('form')!.onsubmit = e => {
-    e.preventDefault();
-    const v = inp.value.trim();
-    if (!/^https?:\/\/\S+$/.test(v)) { $('lpHint').textContent = 'Plak een volledige link, beginnend met https://'; return }
-    if ((song.meta.link || '').split('\n').map(s => s.trim()).includes(v)) { toast('Die link staat er al.'); close(); return }
-    addMeta('Link', v); close();
-    toast(`${linkName(v)} toegevoegd.`, 3000, 'nod');
-  };
+  startImport(true,undefined,undefined,true,anchor.id==='dkSrc'||!app.me);
 }
-const linkHint = () => embedsAllowed() ? 'YouTube (Music) en Spotify spelen hier in Meespelen en het blad volgt (uit te zetten in Instellingen). Andere links openen in een nieuw tabblad.'
-  : 'Links openen in een nieuw tabblad. Bij YouTube en Spotify kun je hier zelf de klok starten.';
 function linkName(u: string) {
   const h = (() => { try { return new URL(u).hostname } catch { return '' } })();
   return /spotify/.test(h) ? 'Spotify' : /music\.youtube/.test(h) ? 'YouTube Music' : /youtu/.test(h) ? 'YouTube' : /soundcloud/.test(h) ? 'SoundCloud' : /apple/.test(h) ? 'Apple Music' : h.replace(/^www\./, '') || 'Link';
@@ -1333,12 +1298,19 @@ function transposeScope() {
 }
 
 // ---------- info + history (inspector) ----------
-function startImport(existing: boolean, file?: File, pasted?: string, search = false) {
+function startImport(existing: boolean, file?: File, pasted?: string, search = false, linksOnly=false) {
   const target = cur, original = src().value, who = app.me;
   const revision = target?.kind === 'band' ? target.rev : null;
   const destination = who ? 'Band '+who.workspace.name : 'Alleen dit apparaat';
   importDialog({
-    destination, search,
+    destination, search, linksOnly,
+    karaoke:existing?karaokeLink(song.title,song.artist):undefined,
+    attach:existing&&!viewing ? url=>{
+      if(!target||target!==cur||src().value!==original||viewing||conflict||app.me?.id!==who?.id||
+        target.kind==='band'&&target.rev!==revision)throw new Error('Het liedje is gewijzigd. Open Aanvullen opnieuw.');
+      addMeta('Link',url);
+      toast(linkName(url)+' toegevoegd.',3000,'nod');
+    }:undefined,
     current: existing && target && !viewing && original.trim() !== NEW_SONG.trim()
       ? { body: original, picks: sheet.chords, destination: target.kind==='band' ? destination : 'Alleen dit apparaat' } : undefined,
     async apply(body, merge) {
@@ -1381,7 +1353,7 @@ function startImport(existing: boolean, file?: File, pasted?: string, search = f
 function infoPanel() {
   const b = inspector('Liedacties');
   const isBand = cur?.kind === 'band';
-  b.innerHTML = `<div class="row" data-song-actions>${isBand ? '<button data-a="setlist">'+icon('list')+' Op setlijst…</button>' : ''}${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<div data-played></div>' : ''}
+  b.innerHTML = `<div class="row" data-song-actions>${isBand ? '<button data-a="setlist">'+icon('list')+' Op setlijst…</button>' : ''}${app.me ? '<button data-a="lookup">'+icon('search')+' Aanvullen</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<div data-played></div>' : ''}
     ${isBand ? `<h3>Versies en geschiedenis</h3><div class="row"><button data-a="hist">Geschiedenis</button><button data-a="fork">${icon('branch')} Nieuwe versie</button><button data-a="versions">${icon('layers')} Alle versies</button><button data-a="merge">${icon('merge')} Samenvoegen met…</button></div>
     <p class="small">Een nieuwe versie is een kopie om mee te spelen; de bandversie blijft. Twee keer hetzelfde liedje in de lijst? Voeg ze samen als versies.</p>` : ''}<h3>Blad</h3>
     <div class="row"><label class="small">Max. pagina's <select data-v="maxPages">${[1, 2, 3, 4].map(v => `<option${settings.maxPages === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -1979,7 +1951,7 @@ function songCtx(id: number, at: { x: number; y: number }): CtxItem[] {
     { label: 'Afdrukken', icon: 'page', run: () => open().then(doPrint) },
     { label: 'Stemmen', icon: 'note', run: () => open().then(() => openTuner(song.meta.tuning || '', song.title)) },
     '-',
-    { label: 'Liedtekst zoeken', icon: 'search', run: () => open().then(() => { if (cur?.kind === 'band' && cur.id === id) startImport(true,undefined,undefined,true) }) },
+    { label: 'Aanvullen', icon: 'search', run: () => open().then(() => { if (cur?.kind === 'band' && cur.id === id) startImport(true,undefined,undefined,true) }) },
     { label: 'Grepen oefenen', icon: 'repeat', run: () => nav('/oefenen?bron=song:' + id) },
     { label: 'Bezetting', icon: 'users', run: () => void songRoles({song:id}) },
     { label: 'Op mijn werklijst', icon: 'check', run: () => practiceLater(id) },
@@ -2099,8 +2071,8 @@ function bind() {
   $('edFollow').after(alignBtn);
   const lookup = document.createElement('button');
   lookup.id = 'edLookup';
-  lookup.innerHTML = `${icon('search')} Liedtekst`;
-  lookup.dataset.tip = 'Liedtekst zoeken voor dit nummer en eerst bekijken met je akkoorden';
+  lookup.innerHTML = `${icon('search')} Aanvullen`;
+  lookup.dataset.tip = 'Zoek tekst, akkoorden en links voor dit nummer';
   lookup.onclick = () => { if (app.me) startImport(true,undefined,undefined,true) };
   const showLookup = () => { lookup.hidden = !app.me };
   on('me',showLookup); showLookup();

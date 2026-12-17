@@ -121,7 +121,7 @@ const SETTINGS: [string, Field[]][] = [
   ]],
   ['Luisteren', [
     ['embeds', 'Spelers van YouTube/Spotify insluiten', YN,
-      'Ja: een liedje met een YouTube- of Spotify-link speelt in Meespelen, en het blad volgt de speler. YouTube of Spotify krijgt dan alleen het nummer van de video of het nummer te zien (en dat het van Akkoord komt). Nee: links openen in een nieuw tabblad en je start de klok zelf.'],
+      'Ja: een liedje met een YouTube- of Spotify-link speelt in Meespelen, en het blad volgt de speler. YouTube of Spotify krijgt dan alleen het nummer van de video of het nummer te zien (en dat het van Akkoord komt). Spotify speelt soms alleen een fragment. Open dan de link in Spotify. Bij Nee openen links in een nieuw tabblad en start je de klok zelf.'],
   ]],
 ];
 

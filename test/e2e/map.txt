@@ -175,7 +175,13 @@ web/src/app/import.ts           import align gig
 web/src/app/importreview.ts     import
 web/src/app/importsheet.ts      import align
 web/src/app/arrange.ts          import
-web/src/app/lookup.ts           import align
+web/src/app/lookup.ts           import align chords embed samples
+web/src/app/songfind.ts         import align chords embed samples
+web/src/app/catalogueadmin.ts   admin
+internal/server/songlookup*.go  admin import embed
+internal/server/catalogue.go    admin import chords
+internal/store/catalogue.go     admin import
+internal/catalogue/**           admin import chords
 web/src/app/ink.ts              songs lineup
 web/src/app/scat.ts             songs review jam
 web/src/app/histdiff.ts         history songs

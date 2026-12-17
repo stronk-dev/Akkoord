@@ -39,6 +39,7 @@ try {
     window.exact={...other,artist:'Voorbeeld',id:'test',changes:'0:C 500:F 1000:G',match:true};
     window.catalog={available:true,charts:[other]};
     window.fetch=async (url,options)=>{
+      if(url==='/api/song-lookup')return Response.json({results:[]});
       if(String(url).endsWith('/chord-search')) return catalog ? Response.json(catalog) : new Response(null,{status:503});
       if(!String(url).startsWith('https://lrclib.net/')) return orig(url,options);
       window.calls.push({url,credentials:options.credentials,cache:options.cache,ref:options.referrerPolicy});
@@ -240,7 +241,12 @@ try {
     {name:'Media/Track.mp3',data:'never shared'},{name:'Contacts.csv',data:'Name,Email\nHidden,email'},
     {name:'Notes.txt',data:'Title: Privé\n\n[Intro]\nLees dit niet'},
     {name:'Sets/Avond.plist',data:'<plist><dict><key>name</key><string>Avond</string><key>songs</key><array><string>Fietspad</string></array></dict></plist>'}]);
-  await a.ev(`const d=new DataTransfer();d.items.add(new File([new Uint8Array(${JSON.stringify([...bandHelper])})],'BandHelper.zip'));
+  await a.ev(`const save=window.fetch;window.biWrites=[];
+    window.fetch=(url,opt)=>{
+      if(opt?.method==='POST' && ['/api/songs','/api/setlists'].includes(url))biWrites.push(opt.body);
+      return save(url,opt)
+    };
+    const d=new DataTransfer();d.items.add(new File([new Uint8Array(${JSON.stringify([...bandHelper])})],'BandHelper.zip'));
     d.items.add(new File([new Uint8Array(${JSON.stringify([...backup])})],'OnSong.backup'));
     const f=document.getElementById('biFiles');f.files=d.files;f.dispatchEvent(new Event('change'))`);
   const sets = `return await (await fetch('/api/setlists')).json()`;
@@ -259,11 +265,12 @@ try {
   for (const [w,h] of [[1440,900],[390,844]]) {
     await a.size(w,h);
     check(await a.ev(`const d=document.querySelector('#bulkImport');return [d,...d.querySelectorAll('.bi-list,.bi-row')].every(e=>e.scrollWidth<=e.clientWidth+1)&&d.getBoundingClientRect().right<=innerWidth+1`), 'library: review fits '+w);
-    if (process.env.SHOTS) await a.shot(process.env.SHOTS+'/library-'+w+'.png');
+    if (process.env.E2E_SHOTS) await a.shot(process.env.E2E_SHOTS+'/library-'+w+'.png');
   }
   await a.click('#biSets [data-set-row="2"] [data-r=skip]');
   await a.click('#biGo');
   check(await a.until(`return /Setlijsten: 2 van 2/.test(document.querySelector('#biProgress').textContent)`),'library: two chosen setlists created',await a.text('#biProgress'));
+  check(await a.ev(`return biWrites.length===4&&!/Privé|Hidden|Lees dit niet|Avond|never shared/.test(biWrites.join(''))`),'only the selected songs and setlists are sent');
   const all = await a.ev(songs), saved = await a.ev(sets);
   check(all.length===3 && all.filter(s=>s.title==='Fietspad').length===1,'library: duplicate left intact');
   const get = name=>all.find(s=>s.title===name)?.id;
@@ -272,5 +279,52 @@ try {
   const items = name=>saved.find(s=>s.name===name)?.items.map(i=>i.song).join(',');
   check(saved.length===2 && items('Havenfeest')===[get('Over het water, heen'),id,get('Over het water, heen')].join(',') && items('Kadeconcert')===[get('Langs de Kade'),id].join(','),
     'library: both setlists preserve order, repeats and existing references',saved);
+  // The provider fixtures are deliberately local. The clicked card
+  // identifies a recording, then only checked sources enter the revision.
+  await a.go('/liedjes/'+id);
+  await a.until(`return document.querySelector('#src').value.includes('Fietspad')`);
+  await a.ev(`window.beforeFind=document.querySelector('#src').value;
+    window.findCalls=[];const orig=window.fetch;
+    window.fetch=async (url,opt)=>{
+      const song={artist:'Voorbeeld',title:'Fietspad',album:'Naar de kust',duration:20,source:'MusicBrainz',year:2025};
+      if(url==='/api/song-lookup'){
+        const data=JSON.parse(opt.body);findCalls.push(data);
+        if(data.selected)return Response.json({results:[{...song,spotify:'https://open.spotify.com/track/0123456789012345678901',youtube:'https://www.youtube.com/watch?v=abcdefghijk'}]});
+        return Response.json({results:[{...song,isrc:'NLAAA2500123'},{...song,title:'Fietspad (live)',duration:103}]});
+      }
+      if(url==='/api/catalogue/search')return Response.json({results:[],charts:[{source:'Chordonomicon',id:'review',license:'CC BY-NC 4.0',chords:['Am','D','G']}]});
+      if(String(url).includes('lrclib.net'))return Response.json([]);
+      return orig(url,opt)
+    }`);
+  const screens=async name=>{
+    for(const [w,h] of [[1440,900],[1024,768],[390,844]]){
+      await a.size(w,h);
+      await a.ev(`document.getElementById('songImport').scrollTop=0;await new Promise(r=>setTimeout(r,140))`);
+      check(await a.ev(`const d=document.querySelector('#songImport'),x=document.getElementById('imClose').getBoundingClientRect();
+        return d.scrollWidth<=d.clientWidth+1&&x.top>=0&&x.bottom<=innerHeight`),name+' fits '+w);
+      if(process.env.E2E_SHOTS)await a.shot(process.env.E2E_SHOTS+'/'+name+'-'+w+'.png');
+    }
+  };
+  await a.click('#sAddLink');
+  check(await a.ev(`return !findCalls.length && document.getElementById('imTitle').textContent.includes('aanvullen')`),'Aanvullen never searches on open');
+  await a.click('#imFind');
+  check(await a.until(`return document.querySelectorAll('#imHits button').length===2 && Object.keys(findCalls[0]).sort().join()==='artist,title'`),'recording cards send only the entered metadata');
+  await screens('find-song');
+  await a.click('#imHits button');
+  check(await a.until(`return document.querySelectorAll('#imChoices input').length===2 && !document.querySelector('#imChoices :checked')&&document.querySelector('#imMode').value==='supplement'&&document.querySelector('#imSave').disabled`),'only chosen links can be added to the existing sheet');
+  await a.click('#imChoices input');
+  await screens('find-preview');
+  check(await a.ev(`return document.querySelector('#src').value===beforeFind && !document.getElementById('imSave').disabled`),'a link preview does not edit the live sheet');
+  await a.click('#imSave');
+  check(await a.until(`const s=(await (await fetch('/api/songs/${id}')).json()).body;return s.includes('Link: https://open.spotify.com/track/0123456789012345678901') && !s.includes('abcdefghijk') && s.replace('Link: https://open.spotify.com/track/0123456789012345678901'+String.fromCharCode(10),'')===beforeFind`),'the checked Spotify source is the only change in the revision');
+  await a.until(`return !document.querySelector('#songImport')`);
+  await a.click('#sLookup');
+  await a.type('#imLookup [name=title]','Fietspad');
+  await a.type('#imLookup [name=artist]','Voorbeeld');
+  await a.click('#imFind');
+  await a.until(`return document.querySelector('#imHits button')`);
+  await a.click('#imHits button');
+  check(await a.until(`const v=document.querySelector('#imBody').value;return v.includes('Chord source: Chordonomicon')&&v.includes('Am  D  G')&&!v.includes('Line times:')`),'a Spotify-matched chart is separate, credited and has no invented clock');
+  await a.click('#imClose');
   finish();
 } catch(e) {finish(e)}

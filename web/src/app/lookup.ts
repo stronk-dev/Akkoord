@@ -2,9 +2,12 @@
 // wrapper here: it adds application-specific headers and updates login state.
 import { api, app, type Me } from './core.ts';
 import type { Chart } from '../song/schemes.ts';
+import {bindLinks,discover,type FindContext} from './songfind.ts';
+import {match,identify,trackURL,linksFor,type Hit,type Selection} from '../song/discovery.ts';
 import { fmtClock, parseClock } from '../song/parse.ts';
 
 interface Recording {
+  hit?:Hit;
   id: number;
   trackName: string;
   artistName: string;
@@ -43,8 +46,6 @@ async function request(path: string, who: Me, signal: AbortSignal) {
   return result;
 }
 
-const clean=(s:string)=>s.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
-const match=(a:string,b:string)=>!!clean(b) && clean(a)===clean(b);
 function rank(r:Recording,title:string,artist:string,duration:number|null) {
   return (match(r.trackName,title)?40:0)+(match(r.artistName,artist)?80:0)
     +(r.hasSyncedLyrics?15:0)+(r.hasWordSync?6:0)
@@ -54,7 +55,7 @@ function rank(r:Recording,title:string,artist:string,duration:number|null) {
 }
 
 export type ChartChoice = 'chart' | 'other';
-export function bindLookup(form: HTMLFormElement, who: Me, preview: (source: string, charts?:Chart[], chosen?:ChartChoice)=>void, length='') {
+export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source: string, charts?:Chart[], chosen?:ChartChoice, selection?:Selection)=>void, length='',ctx:FindContext={}) {
   const fields = form.querySelector('fieldset')!;
   const title = form.querySelector<HTMLInputElement>('[name=title]')!;
   const artist = form.querySelector<HTMLInputElement>('[name=artist]')!;
@@ -62,11 +63,17 @@ export function bindLookup(form: HTMLFormElement, who: Me, preview: (source: str
   const status = form.querySelector<HTMLElement>('[role=status]')!;
   let active: AbortController | undefined;
   const panel=form.querySelector<HTMLElement>('#imChordHits')!;
-  const manual=form.querySelector<HTMLButtonElement>('#imNoLyrics')!;
+  const manual=document.querySelector<HTMLButtonElement>('#imNoLyrics')!;
   const manualLabel=manual.textContent;
-  let generation=0;
+  let generation=0, selection=0;
   let found:Promise<Chart[]> = Promise.resolve([]);
+  const notice=form.querySelector<HTMLElement>('#imNotice')!;
+  const linkPanel=document.getElementById('imLinks')!;
+  const offer=bindLinks(linkPanel,ctx,url=>void byURL(url));
+  const existing=(ctx.current?.meta.link||'').split('\n').map(trackURL).find(l=>l.startsWith('https://open.spotify.com/track/'));
+  const current=(token:number)=>token===generation&&form.isConnected&&!!who&&app.me?.id===who.id&&app.me?.workspace.id===who.workspace.id;
   const reset = () => {
+    notice.textContent='';
     generation++; status.textContent=''; results.replaceChildren(); panel.replaceChildren();
     manual.textContent=manualLabel;
     found=Promise.resolve([]);
@@ -121,36 +128,80 @@ export function bindLookup(form: HTMLFormElement, who: Me, preview: (source: str
   form.querySelector<HTMLButtonElement>('#imChordFind')!.onclick=()=>{
     reset();
     if (!title.value.trim()) { status.textContent='Vul een titel in.'; title.focus(); return }
-    found=searchCharts(true);
+    if([artist.value,title.value].some(v=>v.includes('://'))){status.textContent='Zoek lokaal op artiest en titel.';return}
+    if(!ctx.linksOnly)found=searchCharts(true);
+    void combined(true);
   };
   // Match the selected record, even when the provider returned a different
   // artist for the same title. Never let a late response replace a new draft.
-  async function selected(record:Pick<Recording,'trackName'|'artistName'>,source:string) {
-    const token=generation;
-    const same=record.trackName.trim().toLowerCase()===title.value.trim().toLowerCase() &&
-      record.artistName.trim().toLowerCase()===artist.value.trim().toLowerCase();
-    const charts=same ? await found : (await lookup(record.artistName,record.trackName))?.charts?.filter(c=>c.match);
-    if (token===generation && form.isConnected) preview(source,charts);
+  async function selected(record:Partial<Recording> & Pick<Recording,'trackName'|'artistName'>,source:string) {
+    const token=generation, pick=++selection;
+    const same=match(record.trackName,title.value)&&match(record.artistName,artist.value);
+    const chosen=record.hit;
+    if(ctx.linksOnly && chosen && linksFor(chosen,ctx.current?.meta.link).length){offer(chosen);return}
+    const song={artist:record.artistName,title:record.trackName};
+    status.textContent='Bronnen combineren…';
+    const [charts,more]=await Promise.all([
+      ctx.linksOnly?[]:same?found:lookup(song.artist,song.title).then(r=>r?.charts?.filter(c=>c.match)),
+      !chosen?.art&&navigator.onLine&&!localOnly ?
+        discover({...song,selected:true,duration:chosen?.duration??record.duration,isrc:chosen?.isrc,deezer:chosen?.deezer}):undefined
+    ]);
+    if(!current(token)||pick!==selection)return;
+    // The selection endpoint returns the requested recording. Do not mix
+    // unrelated covers or remix results into a band's existing sources.
+    const extra=more?.results.find(h=>match(h.title,song.title)&&match(h.artist,song.artist)&&
+      (!h.isrc||!chosen?.isrc||h.isrc===chosen.isrc)&&(!(chosen?.duration||record.duration)||!h.duration||Math.abs(h.duration-(chosen?.duration||record.duration!))<=3));
+    const hit:Hit={source:'LRCLIB',...song,...chosen,...extra};
+    if(chosen?.spotify)hit.spotify=chosen.spotify;
+    if(chosen?.youtube)hit.youtube=chosen.youtube;
+    status.textContent='';
+    if(more?.warnings?.length)notice.textContent=more.warnings.join(' ');
+    if(ctx.linksOnly){offer(hit);return}
+    const spotify=trackURL(hit.spotify||'')||(same?existing:undefined);
+    const local=await discover({...song,spotify},true);
+    if(!current(token)||pick!==selection)return;
+    preview(source,charts,undefined,{hit,progressions:local.charts||[]});
   }
-  form.oninput = reset;
+  async function byURL(url:string){
+    reset();
+    if(!who)return;
+    const token=generation;
+    pendingLink='';status.textContent='Link opzoeken…';
+    const response=await discover({url});
+    if(!current(token))return;
+    status.textContent='';
+    const hit=response.results[0];
+    if(!hit?.title){
+      pendingLink=url;notice.textContent='Vul artiest en titel in. De link komt bij het voorbeeld.';artist.focus();return;
+    }
+    pendingLink=url;localOnly=false;
+    artist.value=hit.artist||'';title.value=hit.title;
+    show([], [hit]);
+  }
+  let pendingLink='',localOnly=false;
+  form.oninput = () => { if(results.childElementCount)pendingLink='';reset() };
+  linkPanel.querySelector('input')!.addEventListener('input',()=>{pendingLink='';reset()});
   // Metadata is already in the search result. Never fetch lyrics for an instrumental.
   const withoutText = (r: Pick<Recording,'trackName'|'artistName'> & Partial<Recording>,local=false) => {
     const src=JSON.stringify({trackName:r.trackName,artistName:r.artistName,duration:r.duration,
       instrumental:!!r.instrumental,plainLyrics:null});
-    return local?preview(src):selected(r,src);
+    if(!local)return selected(r,src);
+    const hit:Hit={title:r.trackName,artist:r.artistName,source:'Eigen link'};
+    if(pendingLink)hit[pendingLink.includes('spotify.com')?'spotify':'youtube']=pendingLink;
+    preview(src,[],undefined,pendingLink?{hit,progressions:[]}:undefined);
   };
   manual.onclick = () => {
     if (!title.value.trim()) { status.textContent='Vul een titel in.'; title.focus(); return }
     withoutText({trackName:title.value.trim(),artistName:artist.value.trim(),instrumental:true},true);
   };
   async function run(path: string, done: (value: any)=>void) {
-    if (active) return;
+    if (active||!who) return;
     const controller = active = new AbortController();
     const timeout = setTimeout(()=>controller.abort(),18000);
     fields.disabled = true;
     status.textContent = 'Bezig met ophalen…';
     try {
-      const value = await request(path,who,controller.signal);
+      const value = await request(path,who!,controller.signal);
       if (active===controller) { status.textContent = ''; await done(value) }
     } catch (e) {
       if (active===controller) status.textContent = e instanceof TypeError || e instanceof DOMException || e instanceof SyntaxError ?
@@ -160,10 +211,20 @@ export function bindLookup(form: HTMLFormElement, who: Me, preview: (source: str
       if (active===controller) { fields.disabled=false; active=undefined }
     }
   }
-  function show(rows: Recording[]) {
+  function show(rows: Recording[], hits: Hit[] = []) {
     if (!Array.isArray(rows)) throw new Error('Onverwacht antwoord van LRCLIB.');
     const score=(r:Recording)=>rank(r,title.value,artist.value,parseClock(length));
     const valid=rows.filter(r=>r && Number.isSafeInteger(r.id) && r.id>0 && typeof r.trackName==='string' && typeof r.artistName==='string');
+    const used=new Set<Hit>();
+    for(const row of valid){
+      row.hit=identify({title:row.trackName,artist:row.artistName,duration:row.duration,album:row.albumName,source:'LRCLIB'},hits);
+      if(row.hit)used.add(row.hit);
+    }
+    for(const [i,h] of hits.entries()){
+      if(used.has(h)||!h.title)continue;
+      valid.push({hit:h,id:-i-1,trackName:h.title,artistName:h.artist||'',albumName:h.album||'',duration:h.duration||0,
+        instrumental:false,hasPlainLyrics:false,hasSyncedLyrics:false});
+    }
     const seen=new Set<number>(), shown=new Set<string>();
     for (const r of valid.sort((a,b)=>score(b)-score(a))) {
       if (seen.has(r.id)) continue;
@@ -173,7 +234,7 @@ export function bindLookup(form: HTMLFormElement, who: Me, preview: (source: str
       const name=document.createElement('strong');
       name.textContent=r.trackName+' · '+r.artistName;
       item.append(name);
-      const signature=JSON.stringify([r.trackName,r.artistName,r.albumName,Math.round(r.duration),!!r.instrumental,!!r.hasWordSync,!!r.hasSyncedLyrics,!!r.hasPlainLyrics]);
+      const signature=JSON.stringify([r.trackName,r.artistName,r.albumName,r.hit?.isrc,Math.round(r.duration),!!r.instrumental,!!r.hasWordSync,!!r.hasSyncedLyrics,!!r.hasPlainLyrics]);
       item.hidden=shown.size>=3 || shown.has(signature);
       if (!item.hidden) shown.add(signature);
       const duration = Number.isFinite(r.duration) && r.duration>0 ? fmtClock(r.duration) : '';
@@ -183,7 +244,11 @@ export function bindLookup(form: HTMLFormElement, who: Me, preview: (source: str
       const expected=parseClock(length);
       const delta=expected && duration ? Math.round(Math.abs(expected-r.duration)) : null;
       const why = sameArtist && sameTitle ? 'Titel en artiest gelijk' : !sameArtist ? 'Andere artiest' : 'Titel wijkt af';
-      sub.textContent = [why,duration,delta===null?'':delta+' s verschil',kind,r.albumName].filter(Boolean).join(' · ');
+      if(pendingLink&&match(r.trackName,title.value)&&(!artist.value||match(r.artistName,artist.value))){
+        r.hit={title:r.trackName,artist:r.artistName,source:'Eigen link',...r.hit,
+          [pendingLink.includes('spotify.com')?'spotify':'youtube']:pendingLink};
+      }
+      sub.textContent = [why,duration,delta===null?'':delta+' s verschil',r.id>0?kind:'',r.albumName,r.hit?.year].filter(Boolean).join(' · ');
       const badge=document.createElement('span');
       badge.className='imBadge';
       badge.textContent=seen.size===1 && sameArtist && sameTitle && (delta===null || delta<=10) && (r.hasSyncedLyrics||r.hasPlainLyrics) && !r.instrumental ? 'Beste match' : '#'+r.id;
@@ -191,6 +256,16 @@ export function bindLookup(form: HTMLFormElement, who: Me, preview: (source: str
       item.append(sub);
       const metadataOnly = r.instrumental || !(r.hasSyncedLyrics || r.hasPlainLyrics);
       if (metadataOnly) badge.textContent='Blad maken';
+      if(r.hit){
+        badge.textContent=r.hit.source;
+        const tags=document.createElement('span');
+        tags.className='imTags';
+        for(const text of [r.hasSyncedLyrics?'Tijdcodes':r.hasPlainLyrics?'Tekst':'',r.hit.spotify?'Spotify':'',r.hit.youtube?'YouTube':'']){
+          if(!text)continue;
+          const tag=document.createElement('span');tag.textContent=text;tags.append(tag);
+        }
+        if(tags.childElementCount)item.append(tags);
+      }
       item.onclick = metadataOnly ? () => withoutText(r) : () => run('get/'+r.id,record=>{
         if (record?.id!==r.id) throw new Error('Onverwacht antwoord van LRCLIB.');
         const {trackName,artistName,duration,syncedLyrics,plainLyrics,lyricsfile} = record;
@@ -198,7 +273,7 @@ export function bindLookup(form: HTMLFormElement, who: Me, preview: (source: str
         if (record.instrumental || (!timed && !(typeof plainLyrics==='string' && plainLyrics.trim())))
           return withoutText({...r,instrumental:!!record.instrumental});
         if (typeof trackName!=='string' || typeof artistName!=='string') throw new Error('Onverwacht antwoord van LRCLIB.');
-        return selected({trackName,artistName},JSON.stringify({trackName,artistName,duration,lyricsfile,...(timed ? {syncedLyrics} : {plainLyrics})}));
+        return selected({...r,trackName,artistName},JSON.stringify({trackName,artistName,duration,lyricsfile,...(timed ? {syncedLyrics} : {plainLyrics})}));
       });
       results.append(item);
     }
@@ -211,13 +286,42 @@ export function bindLookup(form: HTMLFormElement, who: Me, preview: (source: str
       results.append(more);
     }
   }
+  async function combined(local:boolean){
+    const token=generation;
+    localOnly=local;
+    const song={artist:artist.value.trim(),title:title.value.trim()};
+    if([song.artist,song.title].some(t=>t.includes('://'))){
+      status.textContent='Plak de link in het linkveld hieronder.';return;
+    }
+    const spotify=match(song.title,ctx.current?.title||'')&&match(song.artist,ctx.current?.artist||'')?existing:undefined;
+    let rows:Recording[]=[];
+    const [data]=await Promise.all([
+      discover(local?{...song,spotify}:song,local),
+      !ctx.linksOnly&&!local&&song.artist?run('v2/search?'+new URLSearchParams({track_name:song.title,artist_name:song.artist}),value=>{if(Array.isArray(value))rows=value}):undefined
+    ]);
+    if(!current(token))return;
+    const error=status.textContent;
+    if(rows.length||data.results.length||!local)show(rows,data.results);
+    if(error&&error!=='Opnames zoeken…')status.textContent=error;
+    else if(local&&!data.results.length)status.textContent=ctx.linksOnly?'Geen lokale afspeellink gevonden. Plak zelf een link.':'';
+    notice.textContent=(data.warnings||[]).join(' ');
+    if(local&&data.charts?.length&&!data.results.length){
+      const h={...song,source:data.charts[0].source};
+      show([],[h]);
+    }
+  }
   form.onsubmit = e => {
     e.preventDefault();
-    if (active) return;
+    if (active||!who) return;
     reset();
-    if (!title.value.trim() || !artist.value.trim()) { status.textContent='Vul artiest en titel in.'; return }
-    found=searchCharts();
-    run('v2/search?'+new URLSearchParams({track_name:title.value.trim(),artist_name:artist.value.trim()}),show);
+    if (!title.value.trim()) { status.textContent='Vul een titel in.';return }
+    const url=trackURL(title.value.trim());
+    if(url&&navigator.onLine){title.value='';void byURL(url);return}
+    if([artist.value,title.value].some(v=>v.includes('://'))){status.textContent='Plak de link in het linkveld hieronder.';return}
+    const local=!navigator.onLine;
+    if(!ctx.linksOnly)found=searchCharts(local);
+    status.textContent='Opnames zoeken…';
+    void combined(local);
   };
   return () => {
     generation++; active?.abort(); active=undefined; fields.disabled=false; status.textContent='';

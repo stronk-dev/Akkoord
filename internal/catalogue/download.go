@@ -1,0 +1,182 @@
+package catalogue
+
+import (
+	"context"
+	"crypto/md5"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"hash"
+	"io"
+	"net/http"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// URLs are release metadata owned by the application, never operator or
+// member input. Even a CDN redirect may only use the expected HTTPS hosts.
+const musicBase = "https://ftp.musicbrainz.org/pub/musicbrainz/data/fullexport/"
+
+var hosts = map[string]bool{
+	"ftp.musicbrainz.org": true, "huggingface.co": true, "us.aws.cdn.hf.co": true,
+	"cas-bridge.xethub.hf.co": true, "zenodo.org": true,
+}
+var dumpDate = regexp.MustCompile(`^[0-9]{8}-[0-9]{6}$`)
+var digestPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+func redirect(r *http.Request, prior []*http.Request) error {
+	if r.URL.Scheme != "https" || r.URL.User != nil || !hosts[r.URL.Host] || len(prior) > 3 {
+		return errors.New("catalogue redirect refused")
+	}
+	return nil
+}
+func client() *http.Client {
+	return &http.Client{Timeout: 4 * time.Hour, CheckRedirect: redirect}
+}
+func fetch(ctx context.Context, h *http.Client, raw string, offset int64) (*http.Response, error) {
+	r, err := http.NewRequestWithContext(ctx, "GET", raw, nil)
+	if err != nil || redirect(r, nil) != nil {
+		return nil, errors.New("invalid catalogue host")
+	}
+	r.Header.Set("User-Agent", "Akkoord/1.0 (https://github.com/stronk-dev/Akkoord)")
+	r.Header.Set("Accept-Encoding", "identity")
+	if offset > 0 {
+		r.Header.Set("Range", fmt.Sprintf("bytes=%d-", offset))
+	}
+	res, err := h.Do(r)
+	if err != nil {
+		return nil, errors.New("catalogue server unavailable")
+	}
+	return res, nil
+}
+func manifest(ctx context.Context, h *http.Client, raw string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+	res, err := fetch(ctx, h, raw, 0)
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		return "", fmt.Errorf("dataset manifest HTTP %d", res.StatusCode)
+	}
+	b, err := io.ReadAll(io.LimitReader(res.Body, 65537))
+	if err != nil || len(b) > 65536 {
+		return "", errors.New("invalid catalogue manifest")
+	}
+	return strings.TrimSpace(string(b)), nil
+}
+
+type release struct {
+	raw, digest string
+	max         int64
+}
+
+func resolve(ctx context.Context, h *http.Client, id string) (release, error) {
+	switch id {
+	case "musicbrainz":
+		stamp, err := manifest(ctx, h, musicBase+"LATEST")
+		if err != nil {
+			return release{}, err
+		}
+		if !dumpDate.MatchString(stamp) {
+			return release{}, errors.New("invalid dump date")
+		}
+		root := musicBase + stamp + "/"
+		sums, err := manifest(ctx, h, root+"SHA256SUMS")
+		if err != nil {
+			return release{}, err
+		}
+		for _, line := range strings.Split(sums, "\n") {
+			f := strings.Fields(line)
+			if len(f) == 2 && strings.TrimPrefix(f[1], "*") == "mbdump.tar.bz2" && digestPattern.MatchString(f[0]) {
+				return release{root + "mbdump.tar.bz2", f[0], 12 << 30}, nil
+			}
+		}
+	case "chordonomicon":
+		return release{"https://huggingface.co/datasets/ailsntua/Chordonomicon/resolve/f3a8b678bd65639c01caa342921733f1db01be23/chordonomicon_v2.csv", "9d2f4ccdc876a4e816712f128e4772b2af558c2a2923cce5be3a0364fbad9a8d", 264198044}, nil
+	case "choco":
+		// Zenodo supplies only MD5 on this frozen deposit. It checks transport
+		// integrity. Authentication is the platform's HTTPS certificate.
+		return release{"https://zenodo.org/records/7706751/files/smashub/choco-v1.0.0.zip?download=1", "c26f23805e0f6beef7a0624df6be1ed0", 467069896}, nil
+	}
+	return release{}, errors.New("missing dataset checksum")
+}
+
+type boundedReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (r boundedReader) Read(b []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.r.Read(b)
+}
+
+func download(ctx context.Context, h *http.Client, r release, path string) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	sum := func() hash.Hash {
+		if len(r.digest) == md5.Size*2 {
+			return md5.New()
+		}
+		return sha256.New()
+	}
+	dig := sum()
+	offset, err := io.Copy(dig, io.LimitReader(boundedReader{ctx, f}, r.max+1))
+	if err != nil {
+		return err
+	}
+	if hex.EncodeToString(dig.Sum(nil)) == r.digest {
+		return nil
+	}
+	if offset >= r.max {
+		offset = 0
+	}
+	res, err := fetch(ctx, h, r.raw, offset)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	switch res.StatusCode {
+	case http.StatusOK:
+		if err = f.Truncate(0); err != nil {
+			return err
+		}
+		if _, err = f.Seek(0, 0); err != nil {
+			return err
+		}
+		offset = 0
+		dig = sum()
+	case http.StatusPartialContent:
+		if offset == 0 || !strings.HasPrefix(res.Header.Get("Content-Range"), "bytes "+strconv.FormatInt(offset, 10)+"-") {
+			return errors.New("invalid catalogue resume offset")
+		}
+	case http.StatusRequestedRangeNotSatisfiable:
+		_ = f.Truncate(0)
+		return errors.New("obsolete partial download")
+	default:
+		return fmt.Errorf("dataset HTTP %d", res.StatusCode)
+	}
+	if res.ContentLength > r.max-offset {
+		return errors.New("download exceeds size limit")
+	}
+	n, err := io.Copy(io.MultiWriter(f, dig), io.LimitReader(res.Body, r.max-offset+1))
+	if err != nil {
+		return err
+	}
+	if n+offset > r.max || hex.EncodeToString(dig.Sum(nil)) != r.digest {
+		_ = f.Truncate(0)
+		return errors.New("catalogue checksum mismatch")
+	}
+	return f.Sync()
+}

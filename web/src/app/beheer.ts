@@ -9,6 +9,7 @@ import { onLive } from './live.ts';
 import { badgePills, bandStateText, type Badge } from './badges.ts';
 import { drawStemLoad, stemLoadCSS, type StemInfo } from './stemload.ts';
 import { drawPartPolicy, partPolicyCSS } from './partpolicy.ts';
+import { catalogueAdmin } from './catalogueadmin.ts';
 import { drawServerTab } from './about.ts';
 
 interface Pause { on: boolean; message: string }
@@ -51,7 +52,7 @@ const ACTION: Record<string, string> = {
   band_plan: 'plan van band', band_allow: 'band toegestaan', band_disallow: 'band niet meer toegestaan', band_status: 'status van band',
   band_badges: 'badges', admin_grant: 'beheerder gemaakt', admin_revoke: 'beheerder ingetrokken', admin_claim_code: 'beheerderscode gemaakt',
   request_approve: 'aanvraag goedgekeurd', request_reject: 'aanvraag afgewezen',
-  about: 'over deze server', notice: 'mededeling', notice_clear: 'mededeling weg',
+  catalogue:'muziekcatalogus',song_lookup:'zoekdiensten',about: 'over deze server', notice: 'mededeling', notice_clear: 'mededeling weg',
   'plein-create': 'plein gemaakt', 'plein-open': 'plein goedgekeurd', 'plein-afgewezen': 'plein afgewezen', 'plein-update': 'plein bijgewerkt',
   account_delete: 'account verwijderd (door zichzelf)', band_orphaned: 'band zonder lid, alleen-lezen', policy: 'beleid gewijzigd', policy_reset: 'beleid terug naar sjabloon',
   problem_done: 'melding afgehandeld', problem_open: 'melding weer open',
@@ -374,11 +375,12 @@ async function drawTab() {
     case 'publiek': await (view==='beleid'?drawPolicies(panel):drawServerTab(panel,adm,saved));break;
     case 'logboek': await drawLog(panel);break;
     case 'server': {
-      const shortcuts=[['admHealth','Status'],['admStorage','Opslag'],['admPartPolicy','Partijen'],['admJobs','Verwerking'],['admAccess','Toegang'],['admPushBox','Meldingen'],['admAgendaBox','Agenda']];
+      const shortcuts=[['admHealth','Status'],['admStorage','Opslag'],['admPartPolicy','Partijen'],['admJobs','Verwerking'],['admCatalogue','Liedjes'],['admAccess','Toegang'],['admPushBox','Meldingen'],['admAgendaBox','Agenda']];
       panel.innerHTML=`<div class="admrow">${shortcuts.map(([id,label])=>`<button class="sm" data-jump="${id}">${label}</button>`).join('')}</div>
         <div id="admHealthBox"></div><section class="admcard" id="admStorage"></section><section class="admcard" id="admPartPolicy"></section>
-        <section class="admcard" id="admJobs"></section><div id="admAccess"></div><div class="admgrid"><div id="admPushBox"></div><div id="admAgendaBox"></div></div>`;
+        <section class="admcard" id="admJobs"></section><div id="admCatalogue"></div><div id="admAccess"></div><div class="admgrid"><div id="admPushBox"></div><div id="admAgendaBox"></div></div>`;
       panel.querySelectorAll<HTMLButtonElement>('[data-jump]').forEach(b=>b.onclick=()=>jump(panel,b.dataset.jump!));
+      const catalogue=catalogueAdmin($('admCatalogue'),adm,saved);
       drawAccess($('admAccess'));
       drawPush($('admPushBox'));
       drawPublicAgenda($('admAgendaBox'));
@@ -390,7 +392,7 @@ async function drawTab() {
           updateQueue(panel);
         }
       });
-      await Promise.all([drawHealth($('admHealthBox')), drawJobs($('admJobs')), drawStorage($('admStorage')),
+      await Promise.all([catalogue,drawHealth($('admHealthBox')), drawJobs($('admJobs')), drawStorage($('admStorage')),
         drawPartPolicy($('admPartPolicy'),adm,size,()=>{
           if (!panel.isConnected)return;
           void drawJobs($('admJobs'));

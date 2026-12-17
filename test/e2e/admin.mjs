@@ -174,6 +174,17 @@ try {
   await A.send('Page.bringToFront');
   await A.go('/beheer');
   await tab(A,'server');
+  check(await A.until(`return !!document.querySelector('#admDiscovery [name=youtube_key]') && !!document.querySelector('#admIndex [name=chordonomicon]:disabled') && !document.querySelector('#admIndex :checked[type=checkbox]')`),'search keys are write-only and datasets default off');
+  await A.ev(`document.querySelector('#admIndex [name=noncommercial]').click()`);
+  check(await A.ev(`return !document.querySelector('#admIndex [name=chordonomicon]').disabled && document.querySelector('#admDiscovery [name=deezer]').matches(':disabled')`),'unsaved operator settings do not enable providers');
+  await A.ev(`document.querySelector('#admIndex [name=noncommercial]').click()`);
+  for(const [w,h] of [[1440,900],[390,844]]){
+    await A.size(w,h);
+    await A.ev(`document.querySelector('#admCatalogue').scrollIntoView();await new Promise(r=>setTimeout(r,180))`);
+    check(await A.ev(`const c=document.querySelector('#admCatalogue');return c.scrollWidth<=c.clientWidth+1&&c.getBoundingClientRect().right<=innerWidth+1`),'catalogue controls fit '+w);
+    if(process.env.E2E_SHOTS)await A.shot(process.env.E2E_SHOTS+'/find-admin-'+w+'.png');
+  }
+  await A.size(1440,900);
   await A.until(`return !!document.querySelector('[name=access][value=allowlist]')`);
   await A.ev(`const r=document.querySelector('[name=access][value=allowlist]');r.checked=true;r.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await A.until(`return (await fetch('/api/admin')).ok&&(await (await fetch('/api/admin')).json()).config.access==='allowlist'`), 'allowlist: switched on');

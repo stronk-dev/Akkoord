@@ -68,6 +68,7 @@ export const FIELDS: Field[] = [
   { key: 'chord source', names: ['chord source'], label: 'Akkoordbron', hint: 'Bron en licentie van het akkoordschema.', example: 'Eigen arrangement' },
   { key: 'credits', names: ['credits', 'writer', 'writers', 'composer', 'componist', 'tekst', 'muziek', 'auteur', 'schrijver'], label: 'Credits', hint: 'Tekst/muziek; klein onder de titel.', example: 'Anna & Bas' },
   { key: 'status', names: ['status', 'stand'], label: 'Status', hint: 'Uitzoeken, Suggestie, Oefenen of Klaar; gelijk aan de status bovenaan (niet op het blad).', example: 'Oefenen' },
+  { key: 'cover', names: ['cover','hoes'], label: 'Hoes', hint: 'Link naar de hoes in het Cover Art Archive.', example:'https://coverartarchive.org/release/…/front' },
   { key: 'link', names: ['link', 'links', 'url', 'youtube', 'spotify', 'luister', 'listen'], label: 'Link', hint: 'Opname om mee te spelen (alleen in de app, niet op papier).', example: 'https://music.youtube.com/watch?v=…', multi: true },
 ];
 const ALIAS = new Map(FIELDS.flatMap(f => f.names.map(n => [n, f] as const)));

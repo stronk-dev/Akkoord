@@ -12,6 +12,7 @@ try {
   if (installed.available) check(installed.charts[0]?.match,'real chart index finds exact artist');
   await a.ev(`const orig=window.fetch;window.external=0;
     window.fetch=async (url,options)=>{
+      if(url==='/api/song-lookup')return Response.json({results:[]});
       if(String(url).startsWith('https://lrclib.net/')){
         external++;
         const row={trackName:'Creep',artistName:'Radiohead',duration:234,id:9,hasSyncedLyrics:true};

@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-17-liedje-zoeken",
+    "date": "2026-12-17",
+    "title": "Een liedje zoeken of aanvullen",
+    "items": [
+      "Zoek op artiest en titel of begin met een afspeellink. Vergelijk uitvoeringen op album en duur. Kies in het voorbeeld welke links je wilt bewaren.",
+      "Via Aanvullen kun je alleen links toevoegen en je bestaande tekst, grepen en akkoorden laten staan. Alleen lokaal zoekt in de catalogi van je eigen server.",
+      "Bij het importeren van een verzameling zie je beter welke nummers in de setlijst nog ontbreken of dubbelzinnig zijn.",
+      "Scherm en Podium kunnen een lang couplet halverwege een reeks herhalingen over twee kolommen verdelen. Zo blijft er minder ruimte leeg onder een korte intro."
+    ]
+  },
+  {
     "id": "2026-12-17-geluidscheck",
     "date": "2026-12-17",
     "title": "Eerst even luisteren, dan opnemen",
