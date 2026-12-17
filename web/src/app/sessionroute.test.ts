@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { destination, readPath } from './sessionroute.ts';
 
 test('band destinations round-trip through a closed read vocabulary',()=>{
-  for(const path of ['/vandaag','/liedjes','/liedjes/3?versie=7','/setlijsten','/setlijsten/2','/planner',
+  for(const path of ['/sessies','/vandaag','/liedjes','/liedjes/3?versie=7','/setlijsten','/setlijsten/2','/planner',
     '/planner/2026-12?event=2','/repetitie/25','/grepen?collectie=3','/oefenen','/opnames',
-    '/opnames/3?t=12.5','/opnames/sessie/n2026-12-17_avond_0','/opnames/album/n2026-12-17_avond_9',
+    '/opnames/3?t=12.5','/opnames/sessie/n2026-12-17_avond_0?deel=kosten','/opnames/sessie/n2026-12-17_avond_0','/opnames/album/n2026-12-17_avond_9',
     '/band','/band/leden','/band/podiumplan','/band/pot','/scene','/scene/2','/scene/prikbord',
     '/scene/prikbord/1','/scene/muzikanten','/scene/bands','/scene/bands/6','/over','/afspraken','/nieuw']){
     const u=new URL(path,'https://example.invalid');
@@ -14,6 +14,8 @@ test('band destinations round-trip through a closed read vocabulary',()=>{
     assert.equal(readPath(d),path);
   }
   assert.equal(readPath(destination('/opnames/sessie/n2026-12-17_avond_0','?rec=3&t=5')!),'/opnames/3?t=5');
+  assert.equal(readPath(destination('/opnames/sessie/n2026-12-17_avond_9','?deel=notities')!),'/repetitie/9?deel=notities');
+  assert.equal(readPath(destination('/repetitie/9','?deel=secret')!),'/repetitie/9');
   assert.equal(readPath(destination('/liedjes/1','?invite=secret&sectie=Secret')!),'/liedjes/1');
 });
 test('private detours, input forms, action links and open-ended routes stay local',()=>{
