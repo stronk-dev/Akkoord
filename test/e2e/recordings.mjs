@@ -755,6 +755,10 @@ try {
     check(await A.until(`return document.querySelector('#rList .rl-s[data-key="${k2}"]').classList.contains('open')`), 'Enter opens it');
     await kd('ArrowRight');
     const lineId = await A.until(`return document.activeElement.classList.contains('rl-t')&&document.activeElement.dataset.id`);
+    if (!lineId) throw new Error('ArrowRight did not reach a take after reopening the session');
+    check(await A.ev(`const old=document.activeElement;window.dispatchEvent(new Event('judgechange'));
+      const row=document.activeElement;return row!==old&&row.classList.contains('rl-t')&&row.dataset.id==='${lineId}'&&row.dataset.key==='${k2}'&&row.tabIndex===0`),
+      'live rating redraw keeps keyboard focus on the same take before Enter');
     await kd('Enter');
     check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/${lineId}'&&new URLSearchParams(location.search).get('open')==='${k2}'`), 'Enter on a line opens it; the session stays open (in the URL)');
     check(await A.until(`const l=document.getElementById('rLib').getBoundingClientRect(),m=document.getElementById('rMain').getBoundingClientRect();return l.width>300&&l.width<600&&m.left>=l.right-1&&m.width>700`), 'desktop: the detail on the right, wide; the library beside it');

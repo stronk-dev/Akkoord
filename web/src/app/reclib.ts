@@ -310,7 +310,24 @@ function noticeHtml() {
   const [one, many] = unit();
   return `<div class="rl-notice small" role="status">${icon('sliders')} <span>${plural(hidden, one, many)} verborgen door filters</span> · <button class="sm" data-lf="clear">Alles tonen</button></div>`;
 }
+// A live rating or recording update can redraw a tree item between two
+// keystrokes. Return to that exact visible row, even if its rank changed.
+// Never move focus from a control or to another recording by list index.
+function focusedRow(): string {
+  const row = document.activeElement;
+  if (!(row instanceof HTMLElement) || !root?.contains(row)) return '';
+  const kind = ['rl-sh', 'rl-t', 'rl-card', 'rl-item'].find(k => row.classList.contains(k));
+  if (!kind) return '';
+  const { key, id } = row.dataset;
+  return '.' + kind + (key ? sel(key) : '') + (id ? `[data-id="${CSS.escape(id)}"]` : '');
+}
+function restoreRow(selector: string) {
+  if (!selector || document.activeElement !== document.body) return;
+  const row = root.querySelector<HTMLElement>('#rList ' + selector);
+  if (row && !row.closest('[inert]')) focusItem(row);
+}
 function drawBody() {
+  const focus = focusedRow();
   const el = root?.querySelector<HTMLElement>('#rList');
   if (!el) return;
   const c = root.querySelector('#rlCount'); if (c) c.textContent = countText();
@@ -330,6 +347,7 @@ function drawBody() {
     el.querySelector('#rlItems')!.innerHTML = `<div class="rl-empty"><p>${filtered() ? 'Niets gevonden met deze filters.' : o.mode === 'bronnen' ? 'Je hebt geen eigen opnames. Voeg er een toe: hij blijft privé tot je er nummers uit publiceert.' : archN ? 'Alles staat in het archief (hieronder).' : 'Nog geen opnames van de band.'}</p>${filtered() ? '<button class="sm" data-lf="clear">Filters wissen</button>' : ''}</div>`;
   }
   appendItems(0);
+  restoreRow(focus);
 }
 /** Draw items[from…] at the end and watch the last one for more. */
 function appendItems(from: number) {
@@ -576,6 +594,7 @@ export function markLibrary() {
 }
 /** Change a row in place (Bewaard, Referentie, read …) without asking the server. */
 export function patchRow(id: number, f: Partial<LibRow>) {
+  const focus = focusedRow();
   const i = rows.findIndex(r => r.id === id);
   if (i >= 0) {
     rows[i] = { ...rows[i], ...f };
@@ -590,6 +609,7 @@ export function patchRow(id: number, f: Partial<LibRow>) {
     const s = root?.querySelector<HTMLElement>(`.rl-s${sel(k)} .rl-sbi`);
     if (s?.innerHTML.trim()) s.innerHTML = bodyHtml(k, host.current().id);
   }
+  restoreRow(focus);
 }
 /** Everything loaded (flat rows, or every session's rows). */
 export const libraryRows = () => grouped() ? [...rowsBy.values()].flat() : rows;
