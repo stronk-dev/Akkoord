@@ -325,6 +325,13 @@ try {
   await a.until(`return document.querySelector('#imHits button')`);
   await a.click('#imHits button');
   check(await a.until(`const v=document.querySelector('#imBody').value;return v.includes('Chord source: Chordonomicon')&&v.includes('Am  D  G')&&!v.includes('Line times:')`),'a Spotify-matched chart is separate, credited and has no invented clock');
+  await a.click('#imBack');
+  await a.ev(`findCalls.length=0`);
+  await a.type('#lpUrl','https://open.spotify.com/track/0123456789012345678901?si=discard-me');
+  await a.click('#lpSubmit');
+  check(await a.until(`return findCalls.length===1 && Object.keys(findCalls[0]).join()==='url' &&
+    findCalls[0].url==='https://open.spotify.com/track/0123456789012345678901' &&
+    !!document.querySelector('#imHits button')`),'pasted track lookup sends no playlist or share parameters');
   await a.click('#imClose');
   finish();
 } catch(e) {finish(e)}

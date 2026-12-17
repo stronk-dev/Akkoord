@@ -359,13 +359,26 @@ try {
     'C    G\nDe trein gaat naar huis\nF   C\nDe klok staat stil\n'.repeat(4) +
     '[Refrein]\n' + 'G   F\nZing nog eens mee\n'.repeat(3) + '[Solo]\n' + 'F G C\n'.repeat(7);
   await setSrc(A, cycles);
+  await A.ev(`document.getElementById('pEditX').click();
+    if(document.getElementById('pOptions').getAttribute('aria-expanded')==='true')document.getElementById('pOptions').click()`);
+  await A.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});
   for (const [w,h] of [[1440,900],[1024,768],[390,844]]) {
     await A.size(w,h);
     await sleep(450);
-    check(await A.ev(`return document.querySelectorAll('#pages .ak-b[data-s="Couplet"] .ak-c').length===16`), 'Scherm keeps every chord at '+w);
+    check(await A.ev(`const blocks=[...document.querySelectorAll('#pages .ak-b[data-s="Couplet"]')];
+      const rect=blocks[0]?.getBoundingClientRect();
+      return rect?.width>0 && rect.top<innerHeight && rect.bottom>0 &&
+        blocks.reduce((n,b)=>n+b.querySelectorAll('.ak-c').length,0)===16`), 'visible Scherm keeps every chord at '+w);
+    if(w===1440)check(await A.ev(`const [intro,a,b]=document.querySelectorAll('#pages .ak-page .ak-b');
+      return intro.dataset.s==='Intro' && a.dataset.s==='Couplet' && b.dataset.s==='Couplet' &&
+        a.style.left===intro.style.left && a.style.left!==b.style.left &&
+        [a,b].every(v=>v.querySelectorAll('.ak-c').length===8)`),'Scherm balances two cycles under the intro and two in the next column');
     if(process.env.E2E_SHOTS) await A.shot(`${process.env.E2E_SHOTS}/verse-${w}.png`);
   }
-  await A.size(1300,900); await setSrc(A,long); await sleep(400);
+  await A.size(1300,900);
+  await A.ev(`document.getElementById('pEdit').click();
+    if(document.getElementById('pOptions').getAttribute('aria-expanded')==='false')document.getElementById('pOptions').click()`);
+  await setSrc(A,long); await sleep(400);
   const previewLayout = mode => A.ev(`const s=document.querySelector('#pLayout');s.value=${JSON.stringify(mode)};s.dispatchEvent(new Event('change'))`);
   await previewLayout('scroll');
   check(await A.until(`return document.querySelectorAll('#pages.scroll .ak-page').length === 1`), 'Podium preview flows down a single sheet');

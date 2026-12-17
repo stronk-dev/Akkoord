@@ -109,6 +109,11 @@ test('Scherm shares the opening column with two of four cycles even when the ver
   assert.deepEqual(f.placed.slice(0, 3).map(p => p.col), [0, 0, 1]);
   assert.deepEqual(parts.flatMap(b => b.section.lines), song.sections[1].lines);
   assert.equal(stageFit(song.sections, wide, opts, true).blocks.length, 4);
+  // The same chord cycles can be spread across uneven numbers of lyric lines.
+  const uneven = structuredClone(song.sections);
+  uneven[1].lines.splice(3, 0, {kind: 'lyric', lyric: 'Nog even'});
+  const g = stageFit(uneven, {...wide, height: 946}, {...opts, columns: [3], minFont: 30, maxFont: 30, readable: 35}, false);
+  assert.deepEqual(g.blocks.filter(b => b.seq === 1).map(b => b.section.lines.length), [5, 4]);
   // A different second half gives no authority to split.
   const changed = structuredClone(song.sections);
   changed[1].lines[6] = {kind: 'pair', chords: 'G7 C', lyric: 'De trein gaat naar huis'};

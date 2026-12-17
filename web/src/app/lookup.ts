@@ -1,5 +1,5 @@
-// Optional, foreground LRCLIB requests only. Never reuse the Akkoord API
-// wrapper here: it adds application-specific headers and updates login state.
+// The Akkoord API wrapper is for same-origin catalogue requests only.
+// Explicit browser requests to LRCLIB must never carry application headers.
 import { api, app, type Me } from './core.ts';
 import type { Chart } from '../song/schemes.ts';
 import {bindLinks,discover,type FindContext} from './songfind.ts';
@@ -177,6 +177,10 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
     pendingLink=url;localOnly=false;
     artist.value=hit.artist||'';title.value=hit.title;
     show([], [hit]);
+    if(!ctx.linksOnly){
+      found=searchCharts(true);
+      notice.textContent='Controleer artiest en titel. Kies Opnames zoeken om ook naar tekst te zoeken.';
+    }
   }
   let pendingLink='',localOnly=false;
   form.oninput = () => { if(results.childElementCount)pendingLink='';reset() };
@@ -243,7 +247,8 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
       const sameTitle=match(r.trackName,title.value), sameArtist=match(r.artistName,artist.value);
       const expected=parseClock(length);
       const delta=expected && duration ? Math.round(Math.abs(expected-r.duration)) : null;
-      const why = sameArtist && sameTitle ? 'Titel en artiest gelijk' : !sameArtist ? 'Andere artiest' : 'Titel wijkt af';
+      const why = !artist.value.trim() ? (sameTitle?'Titel gelijk':'Titel wijkt af') :
+        sameArtist && sameTitle ? 'Titel en artiest gelijk' : !sameArtist ? 'Andere artiest' : 'Titel wijkt af';
       if(pendingLink&&match(r.trackName,title.value)&&(!artist.value||match(r.artistName,artist.value))){
         r.hit={title:r.trackName,artist:r.artistName,source:'Eigen link',...r.hit,
           [pendingLink.includes('spotify.com')?'spotify':'youtube']:pendingLink};
@@ -302,6 +307,7 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
     if(!current(token))return;
     const error=status.textContent;
     if(rows.length||data.results.length||!local)show(rows,data.results);
+    if(ctx.linksOnly&&!data.results.length)status.textContent='Geen opname gevonden. Zoek zelf of plak een link.';
     if(error&&error!=='Opnames zoeken…')status.textContent=error;
     else if(local&&!data.results.length)status.textContent=ctx.linksOnly?'Geen lokale afspeellink gevonden. Plak zelf een link.':'';
     notice.textContent=(data.warnings||[]).join(' ');

@@ -2069,14 +2069,6 @@ function bind() {
   alignBtn.onmousedown = e => e.preventDefault();
   alignBtn.onclick = () => { const t = src(); openAlign(edHost, t.value.slice(0, t.selectionStart).split('\n').length - 1) };
   $('edFollow').after(alignBtn);
-  const lookup = document.createElement('button');
-  lookup.id = 'edLookup';
-  lookup.innerHTML = `${icon('search')} Aanvullen`;
-  lookup.dataset.tip = 'Zoek tekst, akkoorden en links voor dit nummer';
-  lookup.onclick = () => { if (app.me) startImport(true,undefined,undefined,true) };
-  const showLookup = () => { lookup.hidden = !app.me };
-  on('me',showLookup); showLookup();
-  alignBtn.after(lookup);
   // On a phone, keep at most one extra toolbar between the player and the sheet.
   const toolbars = [$('sActions'), $('pOptions'), $('edMore')];
   for (const button of toolbars) button.onclick = () => {
