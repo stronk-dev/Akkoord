@@ -149,6 +149,16 @@ ${partPolicyCSS}
 .admWorker dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:10px;margin:0}
 .admWorker dd{margin:2px 0 0;font-weight:650;font-variant-numeric:tabular-nums}
 .admWorker button{min-height:42px}
+.admWorker summary{cursor:pointer;min-height:40px;line-height:1.55;padding-block:9px;font-weight:600}
+.admWorker details,.admWorker code,.admWorker dd,.admWorker dl,.admWorker>div{min-width:0;overflow-wrap:anywhere}
+.admWorker code{user-select:all;font-size:.86em}
+.admWorker .admPin{display:block;max-width:100%;margin-block:4px}
+#admStorage h4{margin:4px 0 0}
+#admStorage [data-audit-results]{display:grid;gap:6px;overflow-wrap:anywhere}
+#admStorage [data-audit-results]:empty{display:none}
+.admStorageUsage{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:10px}
+.admStorageUsage>div{display:grid;gap:4px;min-width:0}
+.admStorageUsage progress{width:100%;height:8px;accent-color:var(--accent)}
 .admWorker [role=alert]{color:var(--accent-text)}
 .admpl{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto;gap:12px;align-items:end;border-top:1px solid var(--line);padding-top:12px}
 .admpl label,.admpl>div{display:grid;gap:6px;min-width:0}
@@ -916,16 +926,49 @@ async function drawPolicies(body: HTMLElement, savedForm?: HTMLFormElement) {
 // ---------- server health ----------
 const ago = (s: number) => s < 90 ? `${s} seconden` : s < 5400 ? `${Math.round(s / 60)} minuten` : s < 129600 ? `${Math.round(s / 3600)} uur` : `${Math.round(s / 86400)} dagen`;
 
-interface PlacementBand { id:number; band:string; override:string; Total:number; Local:number; Remote:number; Failed:number }
+interface PlacementBand { id:number; band:string; override:string; Total:number; Local:number; Remote:number; Failed:number;
+  OriginalBytes:number; RemoteBytes:number; LocalBytes:number;
+  Sets:number; LocalSets:number; RemoteSets:number; PartBytes:number; LocalPartBytes:number; RemotePartBytes:number }
 interface StorageWorker {
   enabled:boolean; connected:boolean; healthy:boolean; ready:boolean; revoked:boolean; session?:string;
   encrypted:boolean; remote_only:boolean; seen:number; expires:number;
+  trust?:{app_expires:number;worker_expires:number;fingerprint:string};
   free:number; used:number; cache:number; limit:number; missing:number; unknown:number;
 }
 
 const storageProtection=(w:StorageWorker)=>w.encrypted?
   'Akkoord versleutelt de bestanden vóór verzending.':'De opslagbeheerder kan de bestanden beluisteren, ook privéopnames.';
 
+type FileGroup={files:number;bytes:number};
+interface LocalAudit {
+  originals:FileGroup;parts:FileGroup;derived:FileGroup;temporary:FileGroup;retiring:FileGroup;unknown:FileGroup;
+  missing:number;size_mismatch:number;
+}
+function storageSize(n:number) {
+  const scale=n>=2**40?4:n>=2**30?3:n>=2**20?2:n>=1024?1:0;
+  return (n/1024**scale).toLocaleString('nl-NL',{maximumFractionDigits:2})+' '+['B','KiB','MiB','GiB','TiB'][scale];
+}
+function bindStorageAudit(box:HTMLElement) {
+  const button=box.querySelector<HTMLButtonElement>('[data-audit]');
+  if(!button)return;
+  const results=box.querySelector<HTMLElement>('[data-audit-results]')!;
+  button.onclick=async()=>{
+    button.disabled=true;
+    results.textContent='Bestanden vergelijken…';
+    const r=await adm<LocalAudit>('GET','/api/admin/storage?audit=local');
+    if(!button.isConnected)return;
+    button.disabled=false;
+    if(!r.ok){results.textContent='Controle niet afgerond. Probeer het later opnieuw.';return}
+    const a=r.j;
+    const line=(label:string,g:FileGroup)=>`<div>${label} · ${g.files} · ${storageSize(g.bytes)}</div>`;
+    const issues=a.missing+a.size_mismatch+a.unknown.files;
+    results.innerHTML=`<b>${issues?'Controleer de afwijkingen':'Geen afwijkingen gevonden'}</b>
+      <div class="admStorageUsage"><div>${line('Originelen',a.originals)}${line('Partijen',a.parts)}${line('Afgeleide bestanden',a.derived)}</div>
+      <div>${line('Tijdelijk',a.temporary)}${line('Op te ruimen',a.retiring)}${line('Onbekend',a.unknown)}</div></div>
+      <span>${a.missing} ontbreken · ${a.size_mismatch} met afwijkende grootte</span>
+      <span>Momentopname van de lokale opnamemap. De controle vergelijkt namen en groottes met het register en verwijdert niets.${issues?' Controleer opnieuw als het kopiëren klaar is.':''}</span>`;
+  };
+}
 function storageWorkerCard(w:StorageWorker) {
   const bytes=(n:number)=>n>=2**40?(n/2**40).toLocaleString('nl-NL',{maximumFractionDigits:2})+' TiB':
     n>=2**30?(n/2**30).toLocaleString('nl-NL',{maximumFractionDigits:1})+' GiB':Math.ceil(n/2**20)+' MiB';
@@ -936,6 +979,9 @@ function storageWorkerCard(w:StorageWorker) {
     !w.healthy?'Lokale opnames blijven beschikbaar. Kopiëren gaat verder zodra de opslag terug is.':
     w.missing?`${w.missing} ontbrekende kopieën. Controleer de schijven. Opruimen wacht op de controle.`:'';
   const expiring=w.expires && w.expires<Date.now()/1000+30*86400;
+  const expired=w.expires && w.expires<=Date.now()/1000;
+  const trust=w.trust;
+  const renewal=expired?'De certificaten zijn verlopen.':expiring?'Vernieuw de koppeling binnen 30 dagen.':'';
   const stat=(label:string,value:string)=>`<div><dt class="small">${label}</dt><dd>${value}</dd></div>`;
   return `<div class="admWorker">
     <div class="admrow"><b>Opslagwerker</b><span class="admpill ${w.ready?'':'warn'}">${state}</span></div>
@@ -943,7 +989,14 @@ function storageWorkerCard(w:StorageWorker) {
     ${w.healthy?`<dl>${stat('Beschikbaar',bytes(w.free))}${stat('In gebruik',bytes(w.used))}${stat('Lokale cache',bytes(w.cache)+' / '+bytes(w.limit))}</dl>`:''}
     ${w.unknown?`<p class="small">${w.unknown} onbekende bestanden blijven staan.</p>`:''}
     <p class="small">${storageProtection(w)}</p>
-    ${w.expires?`<p class="small" ${expiring?'role="alert"':''}>Certificaat geldig tot ${day(w.expires)}.${expiring?' Vernieuw de koppeling.':''}</p>`:''}
+    ${renewal?`<p class="small" role="alert">${renewal} Voer <code>make storage ACTION=renew</code> uit op de beheermachine.</p>`:''}
+    ${trust?`<details data-trust ${expiring?'open':''}>
+      <summary>Vertrouwen en certificaten · ${expired?'verlopen':'geldig tot '+day(w.expires)}</summary>
+      <p class="small">${w.connected?'Verbonden met wederzijdse controle via TLS 1.3.':'Geen actieve verbinding.'} Akkoord accepteert alleen het gekoppelde certificaat vanaf het ingestelde adres.</p>
+      <dl>${stat('Akkoord tot',day(trust.app_expires))}${stat('Werker tot',day(trust.worker_expires))}</dl>
+      <p class="small">Vingerafdruk werker (SHA-256)<code class="admPin">${esc(trust.fingerprint)}</code>Vergelijk met <code>worker_sha256</code> in <code>make storage</code>.</p>
+      <p class="small">Bij een gekoppelde uitrol vernieuwt Akkoord beide certificaten zodra er minder dan 30 dagen over zijn. Zonder uitrol kun je <code>make storage ACTION=renew</code> inplannen op de beheermachine.</p>
+    </details>`:w.expires?`<p class="small">Certificaat geldig tot ${day(w.expires)}.</p>`:''}
     <div class="admrow"><span class="small">${w.seen?'Laatste contact · '+day(w.seen):'Nog geen contact'}</span>
       ${w.session?'<button type="button" class="sm" data-revoke>Toegang intrekken</button>':''}</div>
   </div>`;
@@ -964,8 +1017,18 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
   }
   const problems=[t.access && `${t.access} geen toegang`, t.checksum && `${t.checksum} afwijkende inhoud`,
     t.target && `${t.target} andere bestemming`, t.generation && `${t.generation} verouderde versie`, t.other && `${t.other} overige fouten`].filter(Boolean);
+  // Legacy worker-first mirrors have exactly the same durable copies.
+  if(worker){
+    if(data.default==='s3+local')data.default='local+s3';
+    for(const b of data.bands)if(b.override==='s3+local')b.override='local+s3';
+  }
+  const totals=(...keys:(keyof PlacementBand)[])=>data.bands.reduce((n,b)=>n+keys.reduce((v,k)=>v+Number(b[k]||0),0),0);
+  const copies=(label:string,total:number,verified:number,bytes:number,verifiedBytes:number)=>`
+    <div><b>${label} · ${storageSize(bytes)}</b>
+    <progress aria-label="${label} gecontroleerd" max="${Math.max(bytes,1)}" value="${verifiedBytes}"></progress>
+    <span class="small">${verified} van ${total} gecontroleerd · ${storageSize(verifiedBytes)}</span></div>`;
   const labels:Record<string,string>=worker?
-    {local:'Alleen lokaal','local+s3':'Lokaal + kopie bij werker',s3:'Alleen bij werker','s3+local':'Werker + lokale kopie'}:
+    {local:'Alleen lokaal','local+s3':'Lokaal + kopie bij werker',s3:'Alleen bij werker'}:
     {local:'Alleen lokaal','local+s3':'Lokaal + kopie in S3',s3:'Alleen S3','s3+local':'S3 + lokale kopie'};
   const pick=(key:string,inherit=false)=>`<label class="small"><span>${inherit?'Opslag voor deze band':'Standaardopslag'}</span><select name="policy">
     ${inherit?`<option value="" ${worker&&!worker.session?"disabled":""}>Standaard · ${labels[data.default]}</option>`:''}
@@ -975,14 +1038,22 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
     <p class="small" data-space>${space.known?size(space.free)+' vrij':'Vrije ruimte onbekend'} · ${size(space.reserve)} reserve · ${size(space.pending)} voor lopende uploads</p>
     ${space.paused?'<p role="alert">Weinig schijfruimte. Verwerking wacht tot er weer ruimte is. Maak ruimte vrij voor nieuwe uploads.</p>':''}
     ${worker?storageWorkerCard(worker):''}
+    ${(worker||data.s3)&&totals('Total')?`<h4>${worker?'Bij de werker':'In S3'} · ${fixed?'deze band':'alle bands'}</h4>
+    <div class="admStorageUsage">
+    ${copies('Originelen',totals('Total'),totals('Remote'),totals('OriginalBytes'),totals('RemoteBytes'))}
+    ${copies('Partijen',totals('Sets'),totals('RemoteSets'),totals('PartBytes'),totals('RemotePartBytes'))}
+    </div><p class="small">Lokale bestanden · ${storageSize(totals('LocalBytes','LocalPartBytes'))} aan originelen en partijen. De telling omvat ook opnames die alleen lokaal blijven.</p>`:''}
+    ${worker?`<p class="small">Bij een dubbele kopie speelt Akkoord eerst het lokale bestand af. De cache is tijdelijke ruimte voor afspelen via de werker.${!worker.remote_only?' Alleen bij de werker opslaan is uitgeschakeld op de Akkoord-server.':''}</p>`:''}
     ${worker||data.s3||t.queued+t.waiting+t.running?`<p class="small">Kopieën · ${t.running} bezig · ${t.queued} in de wachtrij · ${t.waiting} wachten op een nieuwe poging</p>`:''}
     ${problems.length?`<p class="small" role="alert">Kopiëren mislukt · ${problems.join(' · ')}. Controleer de opslag en probeer het opnieuw bij Verwerking.</p>`:''}
     <p class="small">${worker||data.s3?'De keuze geldt voor originelen en partijen van alle opnames. Wie ze kan beluisteren in Akkoord blijft gelijk. Luisterkopieën blijven lokaal. Akkoord controleert de nieuwe kopie voordat de vorige verdwijnt.':'S3 is niet ingesteld op deze server. De luisterkopieën blijven altijd lokaal.'}</p>
     ${data.foreign?`<p class="small" role="alert">${data.foreign} bestanden horen bij een andere of niet-bereikbare opslag. Controleer de serverinstellingen.</p>`:''}
     ${data.pending_delete?`<p class="small">Nog op te ruimen · ${data.pending_delete}</p>`:''}
+    ${!fixed?`<div class="admrow"><button class="sm" type="button" data-audit>Lokale bestanden controleren</button></div><div class="small" aria-live="polite" data-audit-results></div>`:''}
     <form class="admpl"><div><b>Hele server</b><span class="small">Voor bands zonder eigen keuze</span></div>${pick(data.default)}${save}</form>
     ${data.bands.length?`<form class="admpl"><label class="small"><span>Band</span><select name="band">${data.bands.map(b=>`<option value="${b.id}" ${b.id===band?'selected':''}>${esc(b.band)}</option>`).join('')}</select></label>
     <div></div>${save}</form><p class="small" role="status"></p>`:''}`;
+  bindStorageAudit(box);
   const [global,one]=box.querySelectorAll<HTMLFormElement>('form');
   if(fixed) {
     for(const node of [...box.children]) if (!node.querySelector('h3') && node!==one && node.getAttribute('role')!=='status')node.remove();

@@ -28,22 +28,23 @@ type vaultService struct {
 	session  string
 }
 type vaultReport struct {
-	Revoked    bool   `json:"revoked"`
-	Session    string `json:"session,omitempty"`
-	Enabled    bool   `json:"enabled"`
-	Connected  bool   `json:"connected"`
-	Healthy    bool   `json:"healthy"`
-	Ready      bool   `json:"ready"`
-	Encrypted  bool   `json:"encrypted"`
-	RemoteOnly bool   `json:"remote_only"`
-	Free       int64  `json:"free"`
-	Used       int64  `json:"used"`
-	Cache      int64  `json:"cache"`
-	Limit      int64  `json:"limit"`
-	Seen       int64  `json:"seen"`
-	Expires    int64  `json:"expires"`
-	Missing    int    `json:"missing"`
-	Unknown    int    `json:"unknown"`
+	Trust      *vaultlink.Trust `json:"trust,omitempty"`
+	Revoked    bool             `json:"revoked"`
+	Session    string           `json:"session,omitempty"`
+	Enabled    bool             `json:"enabled"`
+	Connected  bool             `json:"connected"`
+	Healthy    bool             `json:"healthy"`
+	Ready      bool             `json:"ready"`
+	Encrypted  bool             `json:"encrypted"`
+	RemoteOnly bool             `json:"remote_only"`
+	Free       int64            `json:"free"`
+	Used       int64            `json:"used"`
+	Cache      int64            `json:"cache"`
+	Limit      int64            `json:"limit"`
+	Seen       int64            `json:"seen"`
+	Expires    int64            `json:"expires"`
+	Missing    int              `json:"missing"`
+	Unknown    int              `json:"unknown"`
 }
 
 func (s *server) vaultReport() *vaultReport {
@@ -60,6 +61,7 @@ func (s *server) vaultReport() *vaultReport {
 		r.Session = v.session
 	}
 	st := v.link.Status()
+	r.Trust = &st.Trust
 	r.Connected, r.Healthy, r.Ready = st.Connected, st.Healthy, st.Ready
 	r.Free, r.Used, r.Seen, r.Expires = st.Free, st.Used, st.Seen, st.Expires
 	r.Missing, r.Unknown, r.Cache = st.Missing, st.Unknown, v.storage.CacheUsed()

@@ -14,23 +14,26 @@ const ruleSQL = `coalesce(p.policy,(SELECT value FROM server_settings WHERE key=
 const originalsSQL = `r.state!='uploading' AND r.parent_id IS NULL AND (r.source_rev=0 OR r.state='published')`
 
 type Placement struct {
-	Policy              string
-	Key, Target, Digest string
-	Local, Remote       bool
+	Policy                          string
+	Key, Target, Digest, LocalToken string
+	Local, Remote                   bool
 }
 
 func (s *Store) Placement(ctx context.Context, id int64) (p Placement, err error) {
-	err = s.DB.QueryRowContext(ctx, `SELECT `+s.placementSQL()+`,coalesce(c.object_key,''),coalesce(c.target,''),coalesce(c.digest,''),coalesce(c.local_ok,1),coalesce(c.s3_ok,0)
+	err = s.DB.QueryRowContext(ctx, `SELECT `+s.placementSQL()+`,coalesce(c.object_key,''),coalesce(c.target,''),coalesce(c.digest,''),coalesce(c.local_ok,1),coalesce(c.s3_ok,0),r.local_token
  FROM recordings r LEFT JOIN recording_policies p ON p.workspace_id=r.workspace_id LEFT JOIN recording_copies c ON c.recording_id=r.id
- WHERE r.id=?`, id).Scan(&p.Policy, &p.Key, &p.Target, &p.Digest, &p.Local, &p.Remote)
+ WHERE r.id=?`, id).Scan(&p.Policy, &p.Key, &p.Target, &p.Digest, &p.Local, &p.Remote, &p.LocalToken)
 	return
 }
 
 type PlacementBand struct {
-	ID                           int64  `json:"id"`
-	Band                         string `json:"band"`
-	Override                     string `json:"override"`
-	Total, Local, Remote, Failed int64
+	ID                                         int64  `json:"id"`
+	Band                                       string `json:"band"`
+	Override                                   string `json:"override"`
+	Total, Local, Remote, Failed               int64
+	OriginalBytes, LocalBytes, RemoteBytes     int64
+	Sets, LocalSets, RemoteSets                int64
+	PartBytes, LocalPartBytes, RemotePartBytes int64
 }
 type TransferCounts struct {
 	Queued     int64 `json:"queued"`
@@ -54,7 +57,7 @@ type PlacementReport struct {
 func (s *Store) PlacementReport(ctx context.Context, target string) (PlacementReport, error) {
 	report := PlacementReport{Bands: []PlacementBand{}, S3: target != ""}
 	err := s.DB.QueryRowContext(ctx, `SELECT coalesce((SELECT value FROM server_settings WHERE key=?),'local'),
- (SELECT count(*) FROM recording_copies WHERE recording_id IS NULL) + (SELECT count(*) FROM part_retirements WHERE sweep_at<=unixepoch()),
+ (SELECT count(*) FROM recording_copies WHERE recording_id IS NULL) + (SELECT count(*) FROM part_retirements WHERE sweep_at<=unixepoch()) + (SELECT count(*) FROM take_file_cleanup WHERE due<=unixepoch()),
  (SELECT count(*) FROM recording_copies WHERE target!=?2) + (SELECT count(*) FROM recording_parts WHERE target!='' AND target!=?2) + (SELECT count(*) FROM part_retirements WHERE target!='' AND target!=?2)`, storageSetting, target).Scan(&report.Default, &report.PendingDelete, &report.Foreign)
 	if err != nil {
 		return report, err
@@ -77,10 +80,18 @@ func (s *Store) PlacementReport(ctx context.Context, target string) (PlacementRe
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT w.id,w.name,coalesce(p.policy,''),count(r.id),
  count(r.id) FILTER(WHERE coalesce(c.local_ok,1)), count(r.id) FILTER(WHERE c.s3_ok AND c.target=?),
- count(j.id) FILTER(WHERE j.state='failed') FROM workspaces w
+ count(j.id) FILTER(WHERE j.state='failed'),
+ coalesce(sum(r.size),0),coalesce(sum(r.size) FILTER(WHERE coalesce(c.local_ok,1)),0),
+ coalesce(sum(r.size) FILTER(WHERE c.s3_ok AND c.target=?1),0),
+ count(b.recording_id),count(b.recording_id) FILTER(WHERE b.policy!='s3'),
+ count(b.recording_id) FILTER(WHERE b.policy!='local' AND b.target=?1),
+ coalesce(sum(b.bytes),0),coalesce(sum(b.bytes) FILTER(WHERE b.policy!='s3'),0),
+ coalesce(sum(b.bytes) FILTER(WHERE b.policy!='local' AND b.target=?1),0)
+ FROM workspaces w
  LEFT JOIN recording_policies p ON p.workspace_id=w.id
  LEFT JOIN recordings r ON r.workspace_id=w.id AND `+originalsSQL+`
  LEFT JOIN recording_copies c ON c.recording_id=r.id
+ LEFT JOIN recording_parts b ON b.recording_id=r.id AND b.audio_rev=r.audio_rev
  LEFT JOIN jobs j ON j.recording_id=r.id AND j.kind='storage'
  GROUP BY w.id ORDER BY w.name COLLATE NOCASE,w.id`, target)
 	if err != nil {
@@ -89,7 +100,8 @@ func (s *Store) PlacementReport(ctx context.Context, target string) (PlacementRe
 	defer rows.Close()
 	for rows.Next() {
 		var b PlacementBand
-		if err := rows.Scan(&b.ID, &b.Band, &b.Override, &b.Total, &b.Local, &b.Remote, &b.Failed); err != nil {
+		if err := rows.Scan(&b.ID, &b.Band, &b.Override, &b.Total, &b.Local, &b.Remote, &b.Failed,
+			&b.OriginalBytes, &b.LocalBytes, &b.RemoteBytes, &b.Sets, &b.LocalSets, &b.RemoteSets, &b.PartBytes, &b.LocalPartBytes, &b.RemotePartBytes); err != nil {
 			return report, err
 		}
 		report.Bands = append(report.Bands, b)
@@ -199,12 +211,12 @@ func (s *Store) MissingRemote(ctx context.Context, id int64, key string) error {
 }
 
 type Retired struct {
-	Key, Digest, Ext string
-	ID, Size         int64
+	Key, Digest, Ext, LocalToken string
+	ID, Size                     int64
 }
 
 func (s *Store) RetiredCopies(ctx context.Context, target string) ([]Retired, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT object_key,digest,coalesce(r.id,0),coalesce(r.ext,''),coalesce(r.size,0) FROM recording_copies c LEFT JOIN recordings r ON r.id=c.retired_id WHERE c.recording_id IS NULL AND target=? AND recheck_at<=unixepoch() ORDER BY sweep_at,object_key LIMIT 8`, target)
+	rows, err := s.DB.QueryContext(ctx, `SELECT object_key,digest,coalesce(r.id,0),coalesce(r.ext,''),coalesce(r.size,0),coalesce(r.local_token,'') FROM recording_copies c LEFT JOIN recordings r ON r.id=c.retired_id WHERE c.recording_id IS NULL AND target=? AND recheck_at<=unixepoch() ORDER BY sweep_at,object_key LIMIT 8`, target)
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +224,7 @@ func (s *Store) RetiredCopies(ctx context.Context, target string) ([]Retired, er
 	var keys []Retired
 	for rows.Next() {
 		var key Retired
-		if err := rows.Scan(&key.Key, &key.Digest, &key.ID, &key.Ext, &key.Size); err != nil {
+		if err := rows.Scan(&key.Key, &key.Digest, &key.ID, &key.Ext, &key.Size, &key.LocalToken); err != nil {
 			return nil, err
 		}
 		keys = append(keys, key)

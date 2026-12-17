@@ -481,6 +481,15 @@ try {
   await B.ev(`${au}.currentTime=100`);
   await B.click('#rCl .rcm');
   check(await B.until(`return Math.abs(${au}.currentTime-30)<0.5`), 'clicking the avatar seeks to the comment', await B.ev(`return ${au}.currentTime`));
+  // Hold a successful reply until a second composer has actual text.
+  await B.ev(`const original=window.fetch;window.fetch=async (u,o)=>{
+    const result=await original(u,o);
+    if(o?.method==='POST' && String(u).endsWith('/messages')){
+      window.fetch=original;
+      await new Promise(resolve=>window.releaseReply=resolve);
+    }
+    return result;
+  }`);
   await B.click('#rCms [data-a=cmreply]');
   await B.ev(`const t=document.querySelector('#rCms .rcr .rcf textarea');t.value='Klopt, ik was te vroeg';document.querySelector('#rCms .rcr .rcf [type=submit]').click()`);
   check(await B.until(`const r=await (await fetch('/api/recordings/${id}/comments')).json();return r.length===2&&r[1].parent===r[0].id`), 'reply');
@@ -493,6 +502,11 @@ try {
   const generalComment = async text => {
     await B.click('#rCms [data-a=cmgeneral]');
     await B.type('#rCms > .rcf textarea',text);
+    if (text==='Over de hele opname') {
+      check(await B.until('return !!window.releaseReply'), 'reply saved, browser response held');
+      await B.ev('window.releaseReply?.()');
+      check(await B.until(`return document.querySelector('#rCms > .rcf textarea')?.value==='Over de hele opname' && !!document.querySelector('#rCl .rcm[data-tip*="1 reactie"]')`), 'earlier reply leaves the new draft intact');
+    }
     await B.click('#rCms > .rcf [type=submit]');
   };
   check(await B.ev(`return !document.querySelector('#rCms [data-a=cmtimed]')`), 'only timed comments: no "Alleen op tijd" filter');

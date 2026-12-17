@@ -27,7 +27,7 @@ problem_reports push_marks push_subscriptions reclaim_approvals reclaims reports
 room_bands room_bookings room_codes rooms samen_matches samen_pairs samen_rounds
 samen_ticks scene_digests scene_notices server_settings sessions shared_cost_bands
 shared_costs social_events space_bands space_invites space_items spaces tunebook
-tunebook_snap tunebook_snap_at wbw_expenses wbw_log wbw_parts wbw_payments
+take_file_unattributed tunebook_snap tunebook_snap_at wbw_expenses wbw_log wbw_parts wbw_payments
 webauthn_challenges
 `
 
@@ -111,8 +111,8 @@ func TestTableScopes(t *testing.T) {
 			}
 		case table == "workspaces":
 			checkBandKey(t, conn, table, bandKey{column: "id"})
-		case table == "recording_copies" || table == "part_retirements":
-			// A failed remote deletion must retain its band id after
+		case table == "recording_copies" || table == "part_retirements" || table == "take_file_cleanup":
+			// Pending storage cleanup must retain its band id after
 			// deleting that band. This tombstone cannot use a cascading FK.
 			checkBandKey(t, conn, table, bandKey{column: "workspace_id"})
 		case direct[table]:

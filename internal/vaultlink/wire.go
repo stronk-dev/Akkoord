@@ -9,6 +9,10 @@ import (
 )
 
 const blockSize = 1 << 20
+
+// Only a new worker's Begin reply may opt this particular upload into
+// larger writes. A rolling upgrade keeps the old 1 MiB wire limit.
+const writeSize = 4 << 20
 const maxList = 16 << 20
 const protocol = "/storage/v1/"
 const (
@@ -20,16 +24,18 @@ const (
 // One bounded metadata line and a raw payload. The worker has no route
 // for requesting a key. Each response belongs to a single live request.
 type frame struct {
-	Token  string `json:"token,omitempty"`
-	Op     string `json:"op,omitempty"`
-	Key    string `json:"key,omitempty"`
-	Digest string `json:"digest,omitempty"`
-	Offset int64  `json:"off,omitempty"`
-	Size   int64  `json:"size,omitempty"`
-	Code   string `json:"code,omitempty"`
-	Free   int64  `json:"free,omitempty"`
-	Used   int64  `json:"used,omitempty"`
-	Data   []byte `json:"-"`
+	Stages   bool   `json:"stages,omitempty"`
+	WriteMax int64  `json:"write_max,omitempty"`
+	Token    string `json:"token,omitempty"`
+	Op       string `json:"op,omitempty"`
+	Key      string `json:"key,omitempty"`
+	Digest   string `json:"digest,omitempty"`
+	Offset   int64  `json:"off,omitempty"`
+	Size     int64  `json:"size,omitempty"`
+	Code     string `json:"code,omitempty"`
+	Free     int64  `json:"free,omitempty"`
+	Used     int64  `json:"used,omitempty"`
+	Data     []byte `json:"-"`
 }
 
 func (f frame) reader() io.Reader {

@@ -1,5 +1,7 @@
 # Managed recording storage
 
+[Service roles and deployment troubleshooting](../ROLES.md)
+
 One operator runs Akkoord and a separate Linux disk worker. The worker initiates mutual TLS connections to a **private** listener on the app host. The pool exposes no new listener. Public proxies must never forward this port. Keep the database, working directories and local playback copies on the app host.
 
 Setup enrols one destination with remote-only placement disabled. It leaves placement choices alone. A first installation should use a disposable pool directory and synthetic recordings. Keep local copies available until the real pool has passed interruption, integrity and restore tests. The worker is an online copy. Keep independent versioned backups.
@@ -61,12 +63,27 @@ Run `make storage ACTION=…` from the checkout.
 | `status` (default) | Read app and worker identity, service state, release, certificate renewal needs, usage and last fresh registration. Without `STORAGE_HOST`, read the app side only. |
 | `pause` / `resume` | Stop and disable the worker across reboots, or enable it again after checking its disk. The app remains usable. |
 | `upgrade` | Build and install the new binary and matching unit. Preserve pause, credentials and data. A failed health check attempts to restore the prior release. |
+| `renew` | Check both leaf certificates. Replace the pair only when due within 30 days or absent. No binary upgrade. Preserve pause and skip revoked or disabled pairs. |
 | `rotate` | Replace both TLS keys, leaf certificates, CA and pin. Restart Akkoord. Preserve application recovery keys and the target identity. |
 | `rollback` | Swap the worker binary and unit with the preceding release. Use only a compatible version. Database and storage formats stay in place. |
 | `revoke` | From the app host alone, disable the listener, remove the peer pin and restart Akkoord. Use this immediately if the pool host is untrusted. Previously copied plaintext remains readable there. |
 | `uninstall` | With both hosts reachable, revoke access, disable and remove the worker service, binaries and worker TLS credentials. Preserve data, identity, configuration, service account and app keys. Verify all recordings are local first. |
 
-With `STORAGE_HOST` set, an ordinary `make deploy` follows an enabled managed installation. Unavailable hosts produce a warning so the app deployment can finish. Retry with `upgrade`. Upgrade and resume renew TLS credentials within 30 days of their one-year expiry. Schedule maintenance before expiry even on quiet servers. Rotating a paused pair preserves pause. Resume performs the live registration check.
+### Which machine connects where
+
+**Runtime.** The worker opens the private connection to the app. No SSH keys for managing other hosts are needed on either service. The app streams commands on this connection. A managed mirror keeps two permanent copies and opens the local one first. The local playback cache is separate and disposable.
+
+**Maintenance.** The machine running `make deploy` reads `DEPLOY_HOST` and `STORAGE_HOST` from its environment or ignored `deploy/deploy.env`. It opens separate SSH sessions to the two machines. With `STORAGE_HOST` configured it follows an enabled managed pair after deploying the app. It builds the worker locally and compares binary and unit hashes. Unchanged active workers require no restart unless renewal is due. A paused worker remains paused. A failure produces a warning and the app deployment can finish. Check `make storage` before retrying with `make storage ACTION=upgrade`. Set `STORAGE_FOLLOW=no` to decouple app deploys from worker maintenance entirely. This disables renewal through deploy too.
+
+**Trust.** Compare `worker_sha256` from `make storage` with the worker fingerprint shown under **Beheer → Server → Opslag → Vertrouwen en certificaten**. The first is read over SSH from the worker. The second comes from the app's loaded TLS pin. Investigate a mismatch before rotating. Rotation changes the fingerprint. If the two machines disagree after an interrupted rotation, verify the host and use explicit rotation to repair the pair.
+
+**Scheduled renewal.** Deploy follow, upgrade, resume and renew check both one-year certificates. A due rotation restarts the app and any active worker. Schedule a quiet window. For installations without frequent deploys, run the following weekly on a trusted management host with non-interactive SSH to both machines. Use a protected checkout, including its ignored configuration. Monitor the exit status and the expiry in Beheer. No schedule is installed automatically.
+
+```cron
+17 4 * * 1 cd /path/to/akkoord && make storage ACTION=renew
+```
+
+**Checking files.** Use **Lokale bestanden controleren** for a read-only count and size comparison. Unknown files can belong to a newer backup or an unfinished operation. Repeat with transfers idle. Preserve unknowns and investigate the database and backup history before removing any files. Compare actual content digests during the separate recovery drill.
 
 For an emergency disconnect, a freshly signed-in admin can use **Toegang intrekken** in Beheer. This closes the private listener and writes a persistent block. Ordinary app deployments skip the blocked pair. Verify the host before using an explicit `make storage ACTION=rotate` to issue new credentials. If the browser cannot confirm persistence, run the CLI `revoke` from a trusted machine and verify status. Revocation cannot recall copies already made.
 

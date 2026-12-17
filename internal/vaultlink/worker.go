@@ -118,7 +118,11 @@ func (w *worker) post(ctx context.Context, c *http.Client, lane, path string, f 
 	if res.StatusCode != 200 || path != "poll" {
 		return frame{}, errFrame
 	}
-	v, err := decode(res.Body, blockSize)
+	limit := int64(blockSize)
+	if lane == bulk {
+		limit = writeSize
+	}
+	v, err := decode(res.Body, limit)
 	if err != nil || !validKey.MatchString(v.Token) {
 		return frame{}, errFrame
 	}
@@ -135,7 +139,7 @@ func (w *worker) apply(ctx context.Context, lane string, f frame) frame {
 	switch {
 	case lane == control && f.Op == "list":
 		var keys []string
-		keys, err = d.List(ctx)
+		keys, err = d.Inventory(ctx, f.Stages)
 		if err == nil {
 			out.Size = int64(len(keys))
 			out.Data = []byte(strings.Join(keys, "\n"))
@@ -148,6 +152,7 @@ func (w *worker) apply(ctx context.Context, lane string, f frame) frame {
 	case lane == listen && f.Op == "read" && f.Offset >= 0 && f.Size > 0 && f.Size <= blockSize:
 		out.Data, err = d.Read(f.Key, f.Offset, f.Size)
 	case lane == bulk && f.Op == "begin":
+		out.WriteMax = writeSize
 		out.Offset, err = d.Begin(f.Key, f.Size, f.Digest)
 	case lane == bulk && f.Op == "write":
 		err = d.Write(f.Key, f.Offset, f.Data)

@@ -128,8 +128,8 @@ else
 fi
 # Ordinary deployment never pairs a storage destination. A disconnected
 # storage host must not hold up the app. Refresh only managed installations.
-if [[ -n ${STORAGE_HOST:-} ]]; then
-  echo "==> checking managed storage"
+if [[ -n ${STORAGE_HOST:-} && ${STORAGE_FOLLOW:-yes} != no ]]; then
+  echo "==> checking managed storage over SSH from this deploy machine"
   DEPLOY_HOST="$DEPLOY_HOST" deploy/storage.sh follow || {
     echo "App deployed. Storage update pending. Check make storage and retry with make storage ACTION=upgrade." >&2
   }

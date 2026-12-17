@@ -3,6 +3,7 @@ package vaultlink
 import (
 	"context"
 	"crypto/rand"
+
 	"errors"
 	"io"
 	"log"
@@ -17,7 +18,16 @@ import (
 	"github.com/stronk-dev/akkoord/internal/recstore"
 )
 
+// Derived from the TLS context actually serving this listener. Never expose
+// the peer address, identity, raw certificate or enrolment credentials.
+type Trust struct {
+	AppExpires    int64  `json:"app_expires"`
+	WorkerExpires int64  `json:"worker_expires"`
+	Fingerprint   string `json:"fingerprint"`
+}
+
 type Status struct {
+	Trust     Trust  `json:"trust"`
 	ID        string `json:"id"`
 	Connected bool   `json:"connected"`
 	Healthy   bool   `json:"healthy"`
@@ -53,7 +63,8 @@ func Start(dir string, c Config) (*Hub, error) {
 	if !c.Enabled || !address(c.Listen) || !validID.MatchString(c.ID) {
 		return nil, errConfig
 	}
-	tlsCfg, expiry, err := credentials(dir, true)
+	var trust Trust
+	tlsCfg, expiry, err := loadCredentials(dir, true, &trust)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +75,7 @@ func Start(dir string, c Config) (*Hub, error) {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	h := &Hub{cfg: c, ctx: ctx, cancel: cancel, notify: make(chan struct{}, 1), status: Status{ID: c.ID, Expires: expiry.Unix()},
+	h := &Hub{cfg: c, ctx: ctx, cancel: cancel, notify: make(chan struct{}, 1), status: Status{Trust: trust, ID: c.ID, Expires: expiry.Unix()},
 		lane: map[string]chan *request{bulk: make(chan *request), listen: make(chan *request), control: make(chan *request)}, pending: make(map[string]*request)}
 	h.srv = &http.Server{Handler: h, TLSConfig: tlsCfg, MaxHeaderBytes: 4096, ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 30 * time.Second, WriteTimeout: 35 * time.Second, IdleTimeout: 45 * time.Second, ErrorLog: log.New(io.Discard, "", 0)}
@@ -290,7 +301,7 @@ func (h *Hub) Reconcile(ctx context.Context, check func(context.Context, []strin
 		boot := h.boot
 		h.status.Ready = false
 		h.mu.Unlock()
-		keys, err := h.List(ctx)
+		keys, err := h.inventory(ctx, true)
 		if err != nil {
 			next = time.Now().Add(10 * time.Second)
 			continue

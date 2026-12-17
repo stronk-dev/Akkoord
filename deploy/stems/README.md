@@ -1,5 +1,7 @@
 # Partijen on the app host
 
+[Service roles and deployment troubleshooting](../ROLES.md)
+
 The app can run without this worker. Enabling the listener queues the current
 model generation for **new and older eligible originals**, including private
 rounds, tracks and published takes. Starting one worker starts draining that

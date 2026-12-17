@@ -1,6 +1,7 @@
 """Private half of make storage. One short-lived SSH process per host."""
 import base64
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -206,6 +207,14 @@ class Host:
             result.update(enabled=enabled, revoked=(RUNTIME.parent / 'revoked').exists(), status=pulse(identity) if enabled else {},
                           encrypted=self.encrypted, remote_only=self.config.get('allow_remote_only', False))
         else:
+            cert = CONF / 'cert.pem'
+            if cert.is_file():
+                der = command('openssl', 'x509', '-in', cert, '-outform', 'DER', check=False)
+                if der.returncode == 0:
+                    result['worker_sha256'] = hashlib.sha256(der.stdout).hexdigest()
+            if (BIN / NAME).is_file() and (BIN / 'template').is_file():
+                result['binary_sha256'] = hashlib.sha256((BIN / NAME).read_bytes()).hexdigest()
+                result['unit_sha256'] = hashlib.sha256((BIN / 'template').read_bytes()).hexdigest()
             result.update(paused=not self.was_enabled,
                           version=(BIN / 'version').read_text() if (BIN / 'version').exists() else '')
         return result

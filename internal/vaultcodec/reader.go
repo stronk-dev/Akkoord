@@ -1,6 +1,7 @@
 package vaultcodec
 
 import (
+	"bufio"
 	"context"
 	"io"
 	"os"
@@ -9,11 +10,15 @@ import (
 
 type reader struct {
 	*format
-	ctx        context.Context
-	key        string
-	owner      *Storage
-	cancel     context.CancelCauseFunc
-	raw        io.ReadSeekCloser
+	ctx    context.Context
+	key    string
+	owner  *Storage
+	cancel context.CancelCauseFunc
+	raw    io.ReadSeekCloser
+	// Sequential verification can fill a whole wire block per round trip.
+	// Playback still fetches only the requested authenticated chunk.
+	bulk       *bufio.Reader
+	nextOffset int64
 	cache      *cache
 	pos, index int64
 	data       []byte
@@ -29,7 +34,13 @@ func (s *Storage) Get(ctx context.Context, k string) (io.ReadSeekCloser, error) 
 // GetUncached is for transfer verification. Ignore the playback cache in
 // both directions, including after a retry with a lost acknowledgement.
 func (s *Storage) GetUncached(ctx context.Context, k string) (io.ReadSeekCloser, error) {
-	return s.readStream(ctx, k, nil)
+	r, err := s.get(ctx, k, nil)
+	if err != nil {
+		return nil, err
+	}
+	r.bulk = bufio.NewReaderSize(r.raw, 1<<20)
+	r.nextOffset = -1
+	return r, nil
 }
 
 func (s *Storage) readStream(ctx context.Context, k string, c *cache) (io.ReadSeekCloser, error) {
@@ -172,13 +183,25 @@ func (r *reader) fetch(i int64) error {
 			return nil
 		}
 	}
-	if _, err := r.raw.Seek(r.offset(i), io.SeekStart); err != nil {
-		return err
+	off := r.offset(i)
+	if r.bulk == nil || off != r.nextOffset {
+		if _, err := r.raw.Seek(off, io.SeekStart); err != nil {
+			return err
+		}
+		if r.bulk != nil {
+			r.bulk.Reset(r.raw)
+		}
 	}
+	var src io.Reader = r.raw
+	if r.bulk != nil {
+		src = r.bulk
+	}
+	r.nextOffset = -1
 	b := make([]byte, r.length(i)+r.extra)
-	if err := readExact(r.raw, b); err != nil {
+	if err := readExact(src, b); err != nil {
 		return err
 	}
+	r.nextOffset = off + int64(len(b))
 	p, err := r.open(i, b)
 	if err != nil {
 		return err

@@ -82,6 +82,8 @@ func (s *Store) ReconcileInventory(ctx context.Context, target string, keys []st
 			absent = append(absent, o)
 		}
 		delete(present, o.key)
+		// Staging receipts explain interrupted transfers, never a playable copy.
+		delete(present, "~"+o.key)
 	}
 	if err = rows.Err(); err != nil {
 		return 0, 0, err

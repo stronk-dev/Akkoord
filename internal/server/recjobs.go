@@ -194,16 +194,19 @@ func chapterFile(chapter string) string { return "chapter-" + chapter + ".webm" 
 // removeFiles removes a recording's audio and everything derived from it,
 // and stops its jobs.
 func (s *server) removeFiles(rec store.Recording) {
-	s.jobs.forget(rec.ID)
+	paths := s.recordingFiles(rec, false)
+	err := s.st.WithDeletedRecording(s.jobs.ctx, rec.ID, func() {
+		s.jobs.forget(rec.ID)
+		for _, path := range paths {
+			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+				slog.Warn("recording file removal incomplete", "recording", rec.ID)
+			}
+		}
+	})
+	if err != nil {
+		slog.Warn("recording cleanup skipped", "recording", rec.ID, "err", err)
+	}
 	s.cleanRetiredParts(s.jobs.ctx, false)
-	os.Remove(s.partPath(rec.ID))
-	if rec.Ext != "" {
-		os.Remove(s.audioPath(rec.ID, rec.Ext))
-	}
-	matches, _ := filepath.Glob(filepath.Join(s.recDir, strconv.FormatInt(rec.ID, 10)+".*"))
-	for _, f := range matches {
-		os.Remove(f)
-	}
 }
 
 // sweepRenders removes rendered chapter files older than a day (they are
@@ -214,7 +217,10 @@ func (s *server) sweepRenders() {
 	}
 	matches, _ := filepath.Glob(filepath.Join(s.recDir, "*.chapter-*.webm*"))
 	for _, f := range matches {
-		if st, err := os.Stat(f); err == nil && time.Since(st.ModTime()) > chapterKeep {
+		if !chapterRender.MatchString(filepath.Base(f)) {
+			continue
+		}
+		if st, err := os.Lstat(f); err == nil && st.Mode().IsRegular() && time.Since(st.ModTime()) > chapterKeep {
 			os.Remove(f)
 		}
 	}
@@ -239,7 +245,7 @@ func (s *server) runJob(ctx context.Context, q *job) (err error) {
 	tctx, cancel := context.WithTimeout(ctx, s.jobs.timeout(rec.Duration))
 	defer cancel()
 	ctx = tctx
-	file := s.audioPath(rec.ID, rec.Ext)
+	file := filepath.Join(s.recDir, localKey(rec.ID, rec.Ext, rec.LocalToken))
 	if _, err := os.Stat(file); err != nil {
 		p, e := s.st.Placement(ctx, rec.ID)
 		if e != nil || !p.Remote {
