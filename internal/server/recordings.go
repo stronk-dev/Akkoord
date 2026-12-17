@@ -93,6 +93,8 @@ func (s *server) recordingRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/recordings/{id}/verify", s.auth(s.recEnabled(s.verifyUpload)))
 	mux.Handle("PUT /api/recordings/{id}/chunk", s.auth(s.recEnabled(s.putChunk)))
 	mux.Handle("POST /api/recordings/{id}/complete", s.auth(s.recEnabled(s.completeRecording)))
+	mux.Handle("GET /api/recordings/{id}/tuning", s.auth(s.recEnabled(s.recordingTuning)))
+	mux.Handle("PUT /api/recordings/{id}/tuning", s.auth(s.recEnabled(s.recordingTuning)))
 	mux.Handle("GET /api/recordings/{id}/parts", s.auth(s.recEnabled(s.recordingParts)))
 	mux.Handle("POST /api/recordings/{id}/parts", s.auth(s.recEnabled(s.recordingParts)))
 	mux.Handle("GET /api/recordings/{id}/audio", s.auth(s.recEnabled(s.recordingAudio)))

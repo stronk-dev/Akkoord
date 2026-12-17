@@ -52,12 +52,19 @@ const YT_STUB = `(function(){
   var log = window.__yt = { calls: [], players: [] };
   function Player(el, o) {
     var p = this; p.el = el; p.o = o; p.t = 0; p.s = -1; log.players.push(p);
-    p.iv = setInterval(function(){ if (p.s === 1) p.t += 0.1 }, 100);
+    p.iv = setInterval(function(){ if (p.s === 1) p.t += 0.1*(p.rate||1) }, 100);
     setTimeout(function(){
       o.events.onReady && o.events.onReady({ target: p });
       if (/Blocked_150/.test(el.src)) o.events.onError && o.events.onError({ target: p, data: 150 });
     }, 60);
   }
+  Player.prototype.getAvailablePlaybackRates = function(){ return this.allowed || [0.5, 0.75, 1, 1.25] };
+  Player.prototype.getPlaybackRate = function(){ return this.rate || 1 };
+  Player.prototype.setPlaybackRate = function(rate) {
+    log.calls.push('rate:'+rate);
+    if (this.ignore) return;
+    this.rate=rate; this.o.events.onPlaybackRateChange({data:rate});
+  };
   Player.prototype.getCurrentTime = function(){ return this.t };
   Player.prototype.getDuration = function(){ return 200 };
   Player.prototype.getPlayerState = function(){ return this.s };
@@ -180,6 +187,16 @@ try {
   const shot = async n => { if (process.env.SHOTS) await A.shot(`${process.env.SHOTS}/${n}.png`) };
   await shot('dock-desktop');
   check(await A.ev(`return document.querySelector('#dock [data-src=m0]').getAttribute('aria-pressed')==='true'&&document.getElementById('dkHint').hidden`), 'dock: YouTube Music pressed, synced (no manual hint)');
+  const speed = rate => A.ev(`dkRate.value=String(${rate});dkRate.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await A.ev(`return !dkRate.hidden&&[...dkRate.options].map(o=>o.value).join()==='0.5,0.75,1,1.25'`),'YouTube lists this video’s rates only');
+  await speed(.75);
+  check(await A.ev(`return dkRate.value==='0.75'&&__yt.calls.includes('rate:0.75')`),'YouTube confirms the requested rate');
+  await A.ev('__yt.players[0].ignore=true');
+  await speed(1.25);
+  check(await A.ev(`return dkRate.value==='0.75'`),'an ignored request cannot change the displayed speed');
+  await A.ev(`const p=__yt.players[0]; p.ignore=false;p.setPlaybackRate(1);p.allowed=[1];p.set(2)`);
+  check(await A.ev(`return dkRate.hidden&&!dkRateNote.hidden&&dkRateNote.textContent.includes('YouTube')`),'fixed-rate video explains the limitation');
+  await A.ev(`const p=__yt.players[0]; p.allowed=null;p.set(2)`);
   // The listening volume (listen.ts): YouTube's own volume, capped at 100 % (it cannot boost).
   check(await A.until(`const v=document.querySelector('#dkMus [data-lv]');return v&&!!v.dataset.lvCap&&v.querySelector('.vc-r').max==='100'&&window.__yt.calls.includes('vol:100')&&window.__yt.calls.includes('unmute')`), 'YouTube: the music volume goes to the player (setVolume(100)), its slider capped at 100 %', await A.ev(`return window.__yt.calls`));
   await A.ev(`const r=document.querySelector('#dkMus .vc-r');r.value='40';r.dispatchEvent(new Event('input',{bubbles:true}))`);
@@ -195,6 +212,11 @@ try {
   check(await A.until(`return document.getElementById('dkTime').textContent.endsWith(' / 3:20')`), 'transport shows the player\'s length (3:20)');
   await A.click('#dock [data-a=fwd]'); await A.click('#dock [data-a=fwd]');
   check(await A.until(`return window.__yt.calls.includes('seek:10')&&document.querySelector('#pages .ak-now')?.dataset.seq==='1'`), 'seek +10 s → seekTo(10), Refrein highlighted', await now());
+  await speed(.5);
+  await A.click('#dkLoop');
+  await A.ev(`__yt.players[0].t=20.1`);
+  check(await A.until(`return __yt.players[0].t<12&&dkRate.value==='0.5'&&dkLoop.getAttribute('aria-pressed')==='true'`),'YouTube loops the selected section on its own slower clock');
+  await A.click('#dkLoop'); await speed(1);
   await A.ev(`window.__yt.players[0].pauseVideo()`); // paused in the YouTube player itself
   check(await A.until(`return document.getElementById('dkPlay').dataset.on==='false'`), 'pausing in the embed shows as paused in the transport');
   await A.click('#pages [data-seq="2"] .ak-sh');
@@ -247,6 +269,7 @@ try {
   await A.click('#dock [data-src=m1]');
   check(await A.until(`return window.__sp?.uris.at(-1)==='spotify:track:${SP_ID}'&&!!document.querySelector('#dkMedia iframe.sp-stub')`), 'Spotify: the iFrame API controller loads the track uri');
   check(hits.some(u => u.startsWith('https://open.spotify.com/embed/iframe-api/v1')), 'Spotify API script from open.spotify.com/embed/iframe-api/v1', hits);
+  check(await A.until(`return dkRate.hidden&&!dkRateNote.hidden&&dkRateNote.textContent.includes('Spotify')`),'Spotify explains why speed cannot be changed');
   // Spotify's iFrame API has no volume: the control is there but off, and says why.
   const spv = await A.until(`const v=document.querySelector('#dkMus [data-lv]');return v&&v.dataset.lvOff&&{off:v.dataset.lvOff,dis:v.querySelector('.vc-r').disabled,aria:v.querySelector('[data-lvb]').getAttribute('aria-disabled'),tip:v.querySelector('[data-lvb]').dataset.tip}`);
   check(spv && /Spotify/.test(spv.off) && /Spotify-speler/.test(spv.tip) && spv.dis && spv.aria === 'true', 'Spotify: the volume is shown disabled, the tooltip says to use Spotify\'s player or the device', spv);
