@@ -302,6 +302,7 @@ async function apply(s:Session){
   const valid=()=>token===generation&&active()&&online()&&mode==='follow'&&current()?.session===s.session&&current()?.seq===s.seq;
   if(!d){followGig();showSetPoint();clearRecordingPoint();unavailable=true;applied=0;joining=false;paint();return}
   if(blocked(d)){pause();return}
+  if(d.view!=='recording')clearRecordingPoint();
   joining=true;
   try{
     let dest=d;
@@ -436,7 +437,7 @@ function reset(){
   const key=app.me&&full()?owner():'';
   if(key===identity){paint();return}
   ++epoch;++refreshing;++generation;
-  followGig();identity=key;sessions=[];selected=0;mode='watch';cache=undefined;
+  followGig();clearRecordingPoint();identity=key;sessions=[];selected=0;mode='watch';cache=undefined;
   ready=undefined;nextSlot=undefined;sessionPlayback('watch');
   document.querySelector<HTMLDialogElement>('#tussendoor')?.close();
   anchor=undefined;writing=again=stopRequested=privateLook=joining=returning=unavailable=false;

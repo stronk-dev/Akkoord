@@ -247,21 +247,30 @@ function selectedAt(t:number){
   selectedTime=Math.min(cur.duration,Math.max(0,Math.round(t*10)/10));
   emit('destination');
 }
+let sharedCue:{id:number;t:number}|undefined;
 export function clearRecordingPoint(){
+  sharedCue=undefined;
   const cue=document.getElementById('rSamen');
   if(cue)cue.hidden=true;
   document.querySelectorAll('#rChaps .band-cue').forEach(el=>el.classList.remove('band-cue'));
 }
 export function showRecordingPoint(id:number,t:number){
   if(cur?.id!==id||!active()||editing||cur.visibility!=='band')return;
+  sharedCue={id,t};
   if(!mine()){idleT=t;tickUI()}
+  paintRecordingPoint(true);
+}
+// Comment, status and analysis updates can rebuild the player markup.
+function paintRecordingPoint(scroll=false){
+  if(!sharedCue || sharedCue.id!==cur?.id || cur.visibility!=='band' || editing)return;
+  const {t}=sharedCue;
   const cue=document.getElementById('rSamen');
   if(cue){cue.hidden=t<=0;cue.textContent='Samen · '+clock(t)}
   const i=chapterAt(t,cur.chapters);
   for(const row of document.querySelectorAll<HTMLElement>('#rChaps > li[data-i]')){
     const current=Number(row.dataset.i)===i;
     row.classList.toggle('band-cue',current);
-    if(current)row.scrollIntoView({block:'nearest'});
+    if(scroll&&current)row.scrollIntoView({block:'nearest'});
   }
 }
 function seek(t: number) { if (!ensure()) return; P.seek(t); tickUI() }
@@ -1302,6 +1311,7 @@ function drawNight(m: HTMLElement) {
   mountReview();
   setupCanvas();
   tickUI();
+  paintRecordingPoint();
   const mf = m.querySelector<HTMLInputElement>('[data-mkf] input'); if (mf) mf.focus();
 }
 /** The header and the takes (the player's state changed, the night was published to): the recording stays as it is. */
@@ -2354,6 +2364,7 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
   }
   else if (id !== null && (reread || id !== cur?.id || t !== null || edit !== editing || nightUrl)) await openRec(id, false, t !== null ? +t : undefined, edit, following);
   else if (id === null && !newForm) { cur = null; nightCur = null; nightUrl = false }
+  if(following && !following())return;
   P.setViewing(cur?.id ?? 0);
   if (newForm && !cur) document.title = 'Opname toevoegen · Akkoord'; else pageTitle();
   drawList(); drawMain();
