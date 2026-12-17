@@ -488,6 +488,21 @@ try {
   await B.ev(`const l=document.getElementById('rCl'),r=l.getBoundingClientRect();l.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:r.left+r.width*0.9,clientY:r.top+10}))`);
   check(await B.until(`return document.querySelector('#rCms > .rcf .rtime')?.textContent`) , 'clicking the lane opens a comment at that moment', await B.ev(`return document.querySelector('#rCms > .rcf .rtime')?.textContent`));
   await B.click('#rCms [data-a=cmcancel]');
+  // Member feedback (16 Dec): the "Alleen op tijd" filter belongs to one recording. It shows only with both kinds of
+  // comments and is off again on the next recording, even after it was switched on here.
+  const post = (rec, body) => B.ev(`return (await fetch('/api/recordings/${rec}/comments',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify(${JSON.stringify(body)})})).status`);
+  check(await B.ev(`return !document.querySelector('#rCms [data-a=cmtimed]')`), 'only timed comments: no "Alleen op tijd" filter');
+  await post(id, { body: 'Over de hele opname' });
+  check(await B.until(`return document.querySelector('#rCms [data-a=cmtimed]')`), 'timed and general comments: the filter appears');
+  await B.click('#rCms [data-a=cmtimed]');
+  check(await B.until(`return document.querySelector('#rCms [data-a=cmtimed]').getAttribute('aria-pressed')==='true' && !document.querySelector('#rCms .rcms').textContent.includes('Over de hele opname')`), 'the filter hides the general comment');
+  const goRec = async rec => { await B.ev(`const a=document.createElement('a');a.href=location.pathname.replace(/\/opnames\/\d+.*/, '/opnames/${rec}');document.body.append(a);a.click();a.remove()`); await B.until(`return location.pathname.endsWith('/opnames/${rec}') && document.querySelector('#rCms .rcms')`); };
+  await goRec(take.id);
+  check(await B.until(`return document.querySelector('#rCms .rcms').textContent.includes('Mooie overgang') && !document.querySelector('#rCms [data-a=cmtimed]')`), 'another recording with only timed comments: no filter and nothing hidden', await B.ev(`return document.querySelector('#rCms')?.textContent`));
+  await post(take.id, { body: 'Algemeen over de take' });
+  check(await B.until(`const b=document.querySelector('#rCms [data-a=cmtimed]');return b && b.getAttribute('aria-pressed')==='false' && document.querySelector('#rCms .rcms').textContent.includes('Algemeen over de take')`), 'the filter starts off on the next recording');
+  await goRec(id);
+  await B.until(`return document.querySelector('#rCl .rcm')`);
 
   // ----- a marker inside a chapter -----
   await B.ev(`${au}.currentTime=20`);
