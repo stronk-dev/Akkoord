@@ -12,6 +12,7 @@ type AdminQuery struct {
 	Page                    int
 	Q, Category, Sort, Plan string
 	Band, Account           int64
+	BandName, AccountName   string
 	MediaQuota              int64
 }
 type AdminPage[T any] struct {
@@ -169,6 +170,14 @@ func (s *Store) AdminAccountsPage(ctx context.Context, q AdminQuery) (AdminPage[
 	if q.Category == "frozen" {
 		args = append(args, s.clock())
 	}
+	if q.Account != 0 {
+		filter += " AND a.id=?"
+		args = append(args, q.Account)
+	}
+	if q.BandName != "" {
+		filter += " AND EXISTS (SELECT 1 FROM members m JOIN workspaces w ON w.id=m.workspace_id WHERE m.account_id=a.id AND m.removed_at IS NULL AND instr(lower(w.name),lower(?)))"
+		args = append(args, q.BandName)
+	}
 	page, err := readPage(ctx, s, q, accountPageSQL+filter, order, args, func(rows *sql.Rows, a *AccountInfo) error {
 		var names, bands string
 		if err := rows.Scan(&a.ID, &a.Username, &a.Admin, &a.Created, &a.HasPassword, &a.Passkeys, &a.LastActive, &a.Name, &names, &bands); err != nil {
@@ -204,7 +213,14 @@ const auditPageSQL = `SELECT id,at,actor_name,action,target,detail,category FROM
  AND (?2='' OR category=?2 OR ?2='cli' AND actor IS NULL AND actor_name='CLI')
  AND (?3=0 OR ws=?3 OR action GLOB 'band_*' AND target LIKE '% (band '||?3||')'
  OR action IN ('storage','parts_policy') AND target=CAST(?3 AS TEXT))
- AND (?4=0 OR actor=?4 OR subject=?4 OR action IN ('admin_grant','admin_revoke','account_delete') AND target LIKE '% (account '||?4||')')`
+ AND (?4=0 OR actor=?4 OR subject=?4 OR action IN ('admin_grant','admin_revoke','account_delete') AND target LIKE '% (account '||?4||')')
+ AND (?5='' OR EXISTS (SELECT 1 FROM workspaces w WHERE instr(lower(w.name),lower(?5)) AND
+ (ws=w.id OR action GLOB 'band_*' AND target LIKE '% (band '||w.id||')'
+ OR action IN ('storage','parts_policy') AND target=CAST(w.id AS TEXT))))
+ AND (?6='' OR instr(lower(actor_name),lower(?6)) OR EXISTS (
+ SELECT 1 FROM accounts a WHERE (actor=a.id OR subject=a.id OR action IN ('admin_grant','admin_revoke','account_delete') AND target LIKE '% (account '||a.id||')')
+ AND (instr(lower(a.username),lower(?6)) OR EXISTS (
+ SELECT 1 FROM members m WHERE m.account_id=a.id AND m.removed_at IS NULL AND instr(lower(m.display_name),lower(?6))))))`
 
 func (s *Store) AdminLogPage(ctx context.Context, q AdminQuery) (AdminPage[LogEntry], error) {
 	switch q.Category {
@@ -213,7 +229,7 @@ func (s *Store) AdminLogPage(ctx context.Context, q AdminQuery) (AdminPage[LogEn
 		return AdminPage[LogEntry]{}, ErrBadChoice
 	}
 	order := map[string]string{"": "at DESC,id DESC", "newest": "at DESC,id DESC", "oldest": "at,id"}[q.Sort]
-	return readPage(ctx, s, q, auditPageSQL, order, []any{q.Q, q.Category, q.Band, q.Account}, func(rows *sql.Rows, e *LogEntry) error {
+	return readPage(ctx, s, q, auditPageSQL, order, []any{q.Q, q.Category, q.Band, q.Account, q.BandName, q.AccountName}, func(rows *sql.Rows, e *LogEntry) error {
 		return rows.Scan(&e.ID, &e.At, &e.Actor, &e.Action, &e.Target, &e.Detail, &e.Category)
 	})
 }
@@ -226,7 +242,9 @@ type ModerationEntry struct {
 }
 
 const moderationSQL = `SELECT * FROM (
- SELECT 'reports' AS category,id,at,actor_name,action,target,coalesce(report_id,0),reason,0,'' FROM mod_log
+ SELECT CASE WHEN action IN ('lift_probation','unfreeze','freeze') THEN 'accounts'
+ WHEN action='readonly' THEN 'bands' WHEN action IN ('hide','dismiss') OR report_id IS NOT NULL THEN 'reports'
+ ELSE 'other' END AS category,id,at,actor_name,action,target,coalesce(report_id,0),reason,0,'' FROM mod_log
  UNION ALL SELECT 'pleinen',l.id,CAST(l.at/1000 AS INTEGER),l.actor_name,l.action,p.title,0,l.reason,l.plein_id,l.snapshot
  FROM plein_log l JOIN pleinen p ON p.id=l.plein_id
  UNION ALL SELECT 'problems',id,at,actor_name,action,target,0,'',0,'' FROM admin_log WHERE action IN ('problem_done','problem_open')
@@ -234,7 +252,7 @@ const moderationSQL = `SELECT * FROM (
 
 func (s *Store) AdminModeration(ctx context.Context, q AdminQuery) (AdminPage[ModerationEntry], error) {
 	switch q.Category {
-	case "", "reports", "pleinen", "problems":
+	case "", "reports", "pleinen", "problems", "accounts", "bands", "other":
 	default:
 		return AdminPage[ModerationEntry]{}, ErrBadChoice
 	}

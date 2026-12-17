@@ -78,9 +78,22 @@ func TestAdminPages(t *testing.T) {
 	if log.Total != 1 || log.Items[0].Action != "admin_grant" {
 		t.Fatal(log)
 	}
+	want(t, a.do("GET", "/api/admin/log?page=1&accountName=Anna", nil, &log), 200)
+	if log.Total != 1 || log.Items[0].Action != "admin_grant" {
+		t.Fatal(log)
+	}
+	want(t, a.do("GET", "/api/admin/accounts?page=1&account="+itoa(admin), nil, &accounts), 200)
+	if accounts.Total != 1 || accounts.Items[0].ID != admin {
+		t.Fatal(accounts)
+	}
 	var history store.AdminPage[store.ModerationEntry]
 	want(t, a.do("GET", "/api/admin/moderation?page=1", nil, &history), 200)
 	if history.Total != 2 || history.Items[0].Category != "problems" || history.Items[1].Reason != "Test" {
+		t.Fatal(history)
+	}
+	exec(`INSERT INTO mod_log(at,actor_name,action,target,reason) VALUES(4322,'Anna','lift_probation','Lid','Test')`)
+	want(t, a.do("GET", "/api/admin/moderation?page=1&category=accounts", nil, &history), 200)
+	if history.Total != 1 || history.Items[0].Action != "lift_probation" {
 		t.Fatal(history)
 	}
 	want(t, a.do("GET", "/api/admin/bands?page=-1", nil, nil), 400)

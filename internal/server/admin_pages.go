@@ -14,7 +14,7 @@ import (
 
 func adminPageList[T any](s *server, w http.ResponseWriter, r *http.Request, load func(context.Context, store.AdminQuery) (store.AdminPage[T], error)) {
 	values := r.URL.Query()
-	q := store.AdminQuery{Page: 1, Q: cleanName(values.Get("q"), 100), Category: values.Get("category"), Sort: values.Get("sort"), Plan: values.Get("plan"), MediaQuota: s.mediaQuota}
+	q := store.AdminQuery{Page: 1, Q: cleanName(values.Get("q"), 100), BandName: cleanName(values.Get("bandName"), 100), AccountName: cleanName(values.Get("accountName"), 100), Category: values.Get("category"), Sort: values.Get("sort"), Plan: values.Get("plan"), MediaQuota: s.mediaQuota}
 	for _, f := range []struct {
 		name string
 		dst  *int64
@@ -80,7 +80,14 @@ func (s *server) attention(ctx context.Context, failed int) map[string]any {
 	}
 	// Only stat configured filesystems. The overview must never walk a
 	// directory tree or count an absent integration as an outage.
+	seen := map[uint64]bool{}
 	inspect := func(label, dir string) {
+		if dev, ok := diskDevice(dir); ok {
+			if seen[dev] {
+				return
+			}
+			seen[dev] = true
+		}
 		if total := diskTotal(dir); total > 0 {
 			if free, ok := diskFree(dir); ok && free < uint64(total)/5 {
 				disks = append(disks, label)
