@@ -20,6 +20,13 @@ async function shot(p,w,h,section){
   check(await p.ev(`const top=document.querySelector('#stage').getBoundingClientRect().top;return document.querySelector('#stageStatus').getBoundingClientRect().bottom<=top`),'clock stays clear of the sheet '+w);
   check(await p.ev(`const bar=document.querySelector('#stageNav'),x=document.querySelector('#stageX'),b=document.querySelector('#samen');return bar.offsetWidth<=innerWidth&&x.getBoundingClientRect().right<=innerWidth&&b.getBoundingClientRect().left>=0&&b.getBoundingClientRect().right<=x.getBoundingClientRect().left+1`),'lead control and exit fit '+w);
   if(shots)await p.shot(`${shots}/follow-${w}.png`);
+  if(w===390){
+    check(await p.ev("return stageMore.offsetWidth>0&&stageTools.scrollWidth<=stageTools.clientWidth+1&&stageTools.scrollHeight<=stageTools.clientHeight+1&&!document.querySelector('#toast.background-news')?.offsetWidth"),'phone stage has no clipped tools or recording announcement');
+    await p.click('#stageMore');
+    check(await p.ev("return stageSpd.offsetWidth>0&&stageTune.offsetWidth>0&&stageTools.scrollWidth<=stageTools.clientWidth+1"),'additional stage tools are reachable without horizontal clipping');
+    if(shots)await p.shot(`${shots}/stage-more-390.png`);
+    await p.click('#stageMore');
+  }
 }
 try {
   const a=await page(base),b=await page(base);
