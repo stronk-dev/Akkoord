@@ -22,6 +22,19 @@ func main() {
 	addr := flag.String("server", "127.0.0.1:42082", "numeric loopback address:port")
 	token := flag.String("token-file", "/etc/akkoord-stems/token", "private runner credential")
 	devices := flag.String("devices", "auto", "cpu, cuda, auto or comma-separated NVIDIA indices")
+	var workspace *int64
+	flag.Func("workspace", "require the app to serve this positive workspace ID or explicit all", func(raw string) error {
+		var id int64
+		if raw != "all" {
+			var err error
+			id, err = stemload.WorkspaceID(raw)
+			if err != nil {
+				return err
+			}
+		}
+		workspace = &id
+		return nil
+	})
 	r := runner{beat: 15 * time.Second}
 	flag.StringVar(&r.state, "state", "/var/lib/akkoord-stems", "private state and scratch directory")
 	flag.StringVar(&r.models, "models", "/opt/akkoord-stems/models", "verified ONNX model directory")
@@ -36,6 +49,7 @@ func main() {
 	if r.client, err = newClient(*addr, strings.TrimSpace(string(secret))); err != nil {
 		log.Fatal(err)
 	}
+	r.client.workspace = workspace
 	if err = os.MkdirAll(r.state, 0700); err != nil {
 		log.Fatal(err)
 	}
