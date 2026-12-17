@@ -17,21 +17,21 @@ export function sourcePanel(el: HTMLElement, ctx: SourceContext, sources: Return
   panel.setAttribute('aria-label', 'Bronnen en timing');
   const embed = embedsAllowed();
   const maps = new Map(timing?.items?.map(m => [m.source, m]));
-  const status = (clock: string) => !timing ? 'Timing niet beschikbaar' : timingLabel(maps.get(clock));
-  // A sheet key is known. A recording key cannot be inferred from a
-  // tuning correction, nor from a link to a different arrangement.
-  const detail = (clock:string, kind:string) => [ctx.key ? 'Blad in '+transposeKey(ctx.key, ctx.semis) : 'Toonsoort blad onbekend',
-    'Brontoonsoort onbekend',status(clock),capabilities(kind,embed)].map(esc).join(' · ');
+  const status = (clock: string) => maps.has(clock) ? timingLabel(maps.get(clock)) : 'Timing niet beschikbaar';
+  // A tuning correction does not tell us the key of a performance.
+  const sheet = ctx.key ? 'Blad in ' + transposeKey(ctx.key, ctx.semis) : 'Toonsoort blad onbekend';
+  const detail = (clock: string, kind: string) =>
+    [sheet, 'Toonsoort bron onbekend', status(clock), capabilities(kind, embed)].map(esc).join(' · ');
   const controls = (id: string, clock: string, kind: string, label = 'Meespelen') => {
     const align = maps.get(clock)?.writable && (embed || !['youtube','spotify'].includes(kind));
     return `<div class="source-line small">
       <button class="sm" data-along="${esc(id)}">${icon('metro')} ${esc(label)}</button>
       ${align ? `<button class="sm" data-align="${esc(id)}">Timing…</button>` : ''}
-      <span>${detail(clock,kind)}</span></div>`;
+      <span>${detail(clock, kind)}</span></div>`;
   };
-  const key = ctx.key ? 'Liedje in ' + esc(ctx.key) + (ctx.semis ? ' · jouw blad in ' + esc(transposeKey(ctx.key, ctx.semis)) : '') : 'Toonsoort liedje onbekend';
+  const key = ctx.key ? 'Liedje in ' + esc(ctx.key) : 'Toonsoort liedje onbekend';
   const unavailable = timing?.automatic === false ? (timing.reason === 'plan' ? 'Automatische timing valt buiten het bandplan.' : 'Automatische timing staat uit op de server.') : '';
-  panel.innerHTML = `<p class="small">${key}. De opname heeft een eigen toonhoogte. Je blad transponeren verandert het geluid niet.</p>
+  panel.innerHTML = `<p class="small">${key}. Controleer de toonsoort van de opname op gehoor.</p>
     ${unavailable ? `<p class="small">${unavailable} Je kunt de timing zelf instellen.</p>` : ''}
     ${ctx.links.map((url,i) => {
       const l = sources.links.find(l => l.m.url === url);
@@ -56,8 +56,8 @@ export function sourcePanel(el: HTMLElement, ctx: SourceContext, sources: Return
       const label = 'Meespelen · ' + esc(status(id));
       return `<button class="sm source-take" data-along="${esc(id)}" aria-label="${label}" data-tip="${label}">${icon('metro')}</button>`;
     },
-    takeInfo(id:string) {
-      return takes.has(id) ? `<small class="source-facts">${detail(id,'take')}</small>` : '';
+    takeInfo(id: string) {
+      return takes.has(id) ? `<small class="source-facts">${detail(id, 'take')}</small>` : '';
     },
     track(id: number) {
       return sources.tracks.filter(t => t.tracks[0].id === id)

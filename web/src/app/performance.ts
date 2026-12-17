@@ -1,7 +1,7 @@
 // Timing edits the selected performance. The source player remains mounted.
 import { esc, api } from './core.ts';
 import { icon } from './icons.ts';
-import { drawPeaks, levelsOf, onPeaks } from './recpeaks.ts';
+import { drawPeaks, loadOverview, onPeaks } from './recpeaks.ts';
 import type { WaveSource } from './recplayer.ts';
 import { arranged, fmtClock, type Song } from '../song/parse.ts';
 import { spanAt } from '../song/timeline.ts';
@@ -99,11 +99,11 @@ export function editTiming(h:Host){
     <div class="te-notice small" hidden></div>
     <div class="te-row">${btn('undo','Ongedaan')}${btn('preview','Bekijk met blad')}</div>
     <div class="te-options">
-    ${h.recording&&h.automaticReason&&!h.current.proposal?`<p class="small">Automatisch uitlijnen staat uit ${h.automaticReason==='plan'?'voor deze band':'op deze server'}. Je kunt zelf de tijden instellen.</p>`:''}
-    ${h.current.proposal?.blocks.length?`<p class="te-row">${btn('proposal','Voorstel bekijken')}<span class="small">${h.current.proposal.vocal?'Zang':'Mix'} · nog nalopen</span></p>`:''}
     ${list.length?`<details class="te-copy" ${h.copy?'open':''}><summary>Begin vanaf…</summary><p class="small">Neem de indeling over. Verschuif alle tijden evenveel, in seconden.</p><div class="te-row">
       <select aria-label="Bron om te kopiëren">${list.map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join('')}</select>
       <label>Verschuif <input type="number" step=".1" value="0" aria-label="Verschuiving in seconden"></label>${btn('copy','Overnemen')}</div></details>`:''}
+    ${h.recording&&h.automaticReason&&!h.current.proposal?`<p class="small">Automatisch uitlijnen staat uit ${h.automaticReason==='plan'?'voor deze band':'op deze server'}. Je kunt zelf de tijden instellen.</p>`:''}
+    ${h.current.proposal?.blocks.length?`<p class="te-row">${btn('proposal','Voorstel bekijken')}<span class="small">${h.current.proposal.vocal?'Zang':'Mix'} · nog nalopen</span></p>`:''}
     ${h.current.rev>1?`<details class="te-history"><summary>Eerdere versies</summary><div class="te-row"></div></details>`:''}
     <p class="small">Tik op Begint nu of druk op de spatiebalk bij elke inzet. Sleep de grens op de tijdbalk om bij te stellen.</p></div>
     <div class="te-list"></div></main>
@@ -116,8 +116,11 @@ export function editTiming(h:Host){
   const names=(b:Block)=>sections[b.seq]?.name??'Niet in het blad';
   const position=(t:number)=>100*Math.min(1,Math.max(0,t/length))+'%';
   function paint(){
-    const w=cv.width=Math.max(1,Math.floor(wave.clientWidth*2)),height=cv.height=wave.clientHeight*2;
+    const w=wave.clientWidth,height=wave.clientHeight,dpr=devicePixelRatio||1;
+    if(!w||!height)return;
+    cv.width=Math.round(w*dpr);cv.height=Math.round(height*dpr);
     const g=cv.getContext('2d')!;
+    g.setTransform(dpr,0,0,dpr,0,0);
     blocks.forEach((b,i)=>{
       const x=w*b.start/length;
       g.fillStyle=b.seq<0?'#77777725':i===selected?'#5688fa37':i%2?'#aa80581c':'#aa805809';
@@ -329,14 +332,6 @@ export function editTiming(h:Host){
   const timer=window.setInterval(tick,100);
   dlg.showModal();draw();
   message(changed?'Controleer de correctie voor je opslaat.':h.current.private?'Alleen voor jou':'Voor de band');
-  // A direct Timing link can open before the player has fetched its
-  // fallback. Only sample recordings already authorised for this source.
-  for(const src of h.waves) void (async()=>{
-    if(src.peaks?.length||await levelsOf(src.id)||!dlg.isConnected)return;
-    const r=await api<{peaks?:number[];duration:number}>('GET','/api/recordings/'+src.id,undefined,true);
-    if(!r.ok||!dlg.isConnected||!h.valid())return;
-    src.peaks=r.j.peaks;
-    if(r.j.duration>0)src.duration=r.j.duration;
-    paint();
-  })();
+  const current=()=>dlg.isConnected&&h.valid();
+  for(const src of h.waves) void loadOverview(src,current).then(loaded=>{if(loaded&&current())paint()});
 }
