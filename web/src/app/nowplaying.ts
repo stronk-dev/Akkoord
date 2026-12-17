@@ -793,7 +793,7 @@ body>#recNow .np-ctl{container-type:inline-size;container-name:transport}
     translate:clamp(min(0px,calc(100% + 112px + var(--panel-side,0px) - var(--safe-w))),var(--move-x,0px),0px)
               clamp(min(0px,calc(100% + 8px + var(--below,8px) - var(--safe-h))),var(--move-y,0px),0px)
   }
-  body>#recNow.np-along .np-move{display:inline-flex;justify-content:center;cursor:grab;touch-action:none;user-select:none;flex:none}
+  body>#recNow.np-along .np-move{display:inline-flex;align-items:center;justify-content:center;cursor:grab;touch-action:none;user-select:none;flex:none}
   body>#recNow.np-along .np-move:active{cursor:grabbing}
 }
 @keyframes npUp{from{transform:translateY(40%)}to{transform:none}}

@@ -8,6 +8,7 @@ export function initBottom() {
   const main = document.querySelector<HTMLElement>('body > main')!;
   const stage = $('stageNav'), player = $('recNow'), mini = $('recMini');
   const lead = $('leadBar'), ink = $('inkBar'), toast = $('toast'), inspector = $('insp');
+  const songs = $('vSongs');
   const phone = matchMedia('(max-width:700px)');
   const gap = 6;
   const undo = $('sheetUndo');
@@ -28,7 +29,9 @@ export function initBottom() {
     // Meespelen is a floating panel. Its source list, mixer and provider
     // can change height during playback. Never feed that height back into
     // the sheet fitter or move the drawing and live controls with it.
-    const floating = transport === player && player.classList.contains('np-along');
+    const floating = player.classList.contains('np-along') && songs.classList.contains('active') &&
+      !onStage && transport.offsetHeight > 0;
+    main.classList.toggle('along-float', floating);
     const order = floating ? [...tools, transport] : [transport, ...tools];
     const rows = order.map(node => ({ node, height: node.offsetHeight }));
     const fixed = tools.reduce((total, node) => total + node.offsetHeight + gap, nav);
@@ -58,6 +61,8 @@ export function initBottom() {
   phone.addEventListener('change', schedule);
   // A mounted frame and the mini can have identical dimensions across a
   // collapse. Watch that transition separately from intrinsic size changes.
-  new MutationObserver(schedule).observe(player, { attributes: true, attributeFilter: ['class', 'hidden'] });
+  const visibility = new MutationObserver(schedule);
+  visibility.observe(player, { attributes: true, attributeFilter: ['class', 'hidden'] });
+  visibility.observe(songs, { attributes: true, attributeFilter: ['class'] });
   layout();
 }

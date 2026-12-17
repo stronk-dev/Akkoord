@@ -219,6 +219,7 @@ try {
   for(const [w,h] of views){
     await A.size(w,h); await sleep(120);
     check(await A.ev(`const r=recMini.getBoundingClientRect();return recMini.scrollWidth<=recMini.clientWidth+1&&r.left>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1`),'mini fits at '+w);
+    await stableSheet(w,'Folding Meespelen');
     await shot('along-mini-'+w);
   }
   await A.size(1440,900);
