@@ -45,7 +45,7 @@ try {
   const dkKar = await A.ev(`const a=document.querySelector('#dkSrc a[data-karaoke]');return a&&[a.href,a.target]`);
   check(dkKar?.[0] === want && dkKar?.[1] === '_blank', 'the dock has Zoek karaoke op YouTube too', dkKar);
   check(await A.until(`return !document.getElementById('dkSing').hidden`), 'Meezingen is offered');
-  await tap('#dock [data-a=sing]');
+  await tap('#recNow.np-along [data-a=sing]');
   check(await A.until(`return !!document.getElementById('sing')&&document.querySelectorAll('#sing .sg-l').length===6`), 'Meezingen opens with the six sung lines',
     await A.ev(`return document.querySelectorAll('#sing .sg-l').length`));
   const tr = (await call(A, 'GET', `/api/songs/${await A.ev(`return location.pathname.split('/').pop()`)}/tracks`)).j;
@@ -67,7 +67,7 @@ try {
   if (SHOTS) await A.shot(`${SHOTS}/samples-sing.png`);
   await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   await A.until(`return !document.getElementById('sing')`);
-  await A.ev(`document.querySelector('#dock [data-a=close]').click()`);
+  await A.ev(`document.querySelector('#recNow.np-along [data-a=close]').click()`);
 
   // ---- Opnames: the Voorbeeld-sessie ----
   const recs = (await call(A, 'GET', '/api/recordings')).j;

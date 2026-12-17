@@ -128,18 +128,25 @@ try {
   check(await A.until(`const b=document.querySelector('#dkSrc [aria-pressed=true]');return b&&b.dataset.src==='t${ids.orig}'&&document.getElementById('plAudio')?.src.includes('/recordings/${ids.orig}/audio')`),
     'anchor: a newer check selects the Origineel without waiting for the older response');
   await A.ev('window.releaseTracks()');
-  check(await A.until(`return !recNow.hidden && !!recNow.querySelector('#dock .np-ctl [data-n=play]') && !!recNow.querySelector('.np-wave[aria-valuemax="16"]')`),'Meespelen uses Nu speelt and the shared scrubber');
+  check(await A.until(`return !recNow.hidden && !!recNow.querySelector(':scope > .np-ctl [data-n=play]') && !!recNow.querySelector('.np-wave[aria-valuemax="16"]')`),'Meespelen uses Nu speelt and the shared scrubber');
   for(const [w,h] of [[1440,900],[1024,768],[390,844]]){
     await A.size(w,h); await sleep(220);
-    check(await A.ev(`return [recNow,dock,dkPlay,dkMin,dkSrc,dkRate,dkCount].every(e=>{ const r=e.getBoundingClientRect();return e.scrollWidth<=e.clientWidth+1&&r.left>=0&&r.right<=innerWidth+1 })`),'expanded practice controls fit at '+w);
+    check(await A.ev(`return [recNow,dkPlay,dkMin,dkSrc,dkRate,dkCount].every(e=>{ const r=e.getBoundingClientRect();return e.scrollWidth<=e.clientWidth+1&&r.left>=0&&r.right<=innerWidth+1 })`),'expanded practice controls fit at '+w);
     await shot('along-'+w);
+    if(w===390){
+      check(await A.ev(`return recNow.offsetHeight<innerHeight*.40&&dkPlay.offsetWidth>0&&dkMore.offsetWidth>0&&!dkCount.offsetWidth&&!dkRate.offsetWidth`),'phone leaves most of the sheet readable');
+      await tap('#dkMore');
+      check(await A.ev(`return dkMore.getAttribute('aria-expanded')==='true'&&dkCount.offsetWidth>0&&dkRate.offsetWidth>0`),'Meer reveals the practice options');
+      await shot('along-more-390');
+      await tap('#dkMore');
+    }else check(await A.ev('return !dkMore.offsetWidth&&dkRate.offsetWidth&&dkCount.offsetWidth'),'practice options directly available at '+w);
   }
   await A.size(1440,900);
   // The dock stays beside an open inspector instead of hiding (band leader, 17 Dec: one player that never hides).
   await A.until(`const b=document.getElementById('sRecBtn');return b&&!b.hidden`, 8000);
   await A.click('#sRecBtn');
   await A.until(`return !document.getElementById('insp').hidden`, 8000); await sleep(250);
-  { const g = await A.ev(`const d=document.getElementById('dock'),r=d.getBoundingClientRect(),q=document.getElementById('insp').getBoundingClientRect();return {disp:getComputedStyle(d).display,l:r.left,r:r.right,w:r.width,il:q.left}`);
+  { const g = await A.ev(`const d=document.querySelector('#recNow.np-along'),r=d.getBoundingClientRect(),q=document.getElementById('insp').getBoundingClientRect();return {disp:getComputedStyle(d).display,l:r.left,r:r.right,w:r.width,il:q.left}`);
     check(g.disp !== 'none' && g.w > 200 && g.r <= g.il + 1 && g.l >= 88, 'Meespelen stays beside the inspector', g); }
   await A.click('#inspX'); await A.until(`return document.getElementById('insp').hidden`);
   await A.ev(`const b=document.getElementById('dkCount');b.getAttribute('aria-pressed')==='true'&&b.click()`);
@@ -150,7 +157,7 @@ try {
   check(await A.until(`return document.getElementById('plAudio')?.src.includes('/recordings/${ids.backing}/audio')&&document.getElementById('plAudio').duration>15`, 8000),
     'Meespelen picks the uploaded Instrumentaal as its player');
   check(await A.ev(`return JSON.parse(localStorage.getItem('akkoord.play.src')||'{}')`).then(m => Object.values(m).includes(`track:t${ids.backing}`)), 'the pick is remembered per song');
-  await tap('#dock [data-a=play]');
+  await tap('#recNow.np-along [data-a=play]');
   check(await A.until(`const a=document.getElementById('plAudio');return !a.paused&&a.currentTime>0.3`), 'the Instrumentaal plays');
   await A.ev('window.testSource = plAudio');
   await A.click('#dkMin');
@@ -159,13 +166,38 @@ try {
   check(await A.until('return plAudio.paused'),'mini pauses the practice track');
   await A.click('#recMini [data-m=fwd]');
   check(await A.until('return plAudio.currentTime>=5'),'mini seeks the same clock');
+  const views=[[1440,900],[1024,768],[390,844]];
+  for(const [w,h] of views){
+    await A.size(w,h); await sleep(120);
+    check(await A.ev(`const r=recMini.getBoundingClientRect();return recMini.scrollWidth<=recMini.clientWidth+1&&r.left>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1`),'mini fits at '+w);
+    await shot('along-mini-'+w);
+  }
+  await A.size(1440,900);
   await A.click('#recMini [data-m=expand]');
+  await A.ev('window.testPanel=recNow;window.testRate=dkRate;window.testPicker=dkSources');
   await A.click('#recNow [data-n=full]');
   check(await A.until('return !!document.querySelector("#playerFull[open] #dkPlay")&&testSource===plAudio&&plAudio.currentTime>=5'),'practice expands full-screen without reloading the source');
+  for(const [w,h] of views){
+    await A.size(w,h); await sleep(160);
+    check(await A.ev(`return testPanel===recNow&&testRate===dkRate&&testPicker===dkSources&&plAudio===testSource&&
+      [...document.querySelectorAll('#playerFull [data-exit],#dkPlay,#dkRate,#dkLoop')].every(e=>{const r=e.getBoundingClientRect();return e.offsetWidth>0&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1})`),'same player, practice controls and clock fit full screen at '+w);
+    await shot('along-full-'+w);
+    if(w===390)await A.click('#playerFull [data-panel]');
+    check(await A.ev(`return !pfPanel.hidden&&pfPanel.contains(dkSources)&&pfPanel.contains(dkCount)&&!pfPanel.querySelector('[data-item]')&&pfPanel.scrollWidth<=pfPanel.clientWidth+1`),'song tools replace the recording queue at '+w);
+    if(w===390){
+      await A.click('#dkSources');
+      check(await A.ev('return !dkSrc.hidden&&dkSrc.offsetWidth>0'),'source chooser works in the full-screen phone sheet');
+      await shot('along-full-tools-'+w);
+      await A.click('#dkSources');
+      await A.click('#pfPanel [data-fold]');
+    }
+  }
   await A.click('#playerFull [data-exit]');
+  check(await A.ev('return testPanel===recNow&&testRate===dkRate&&testPicker===dkSources&&recNow.contains(dkSources)&&recNow.contains(dkCount)&&dkSrc.hidden'),'original source controls return on exit');
+  await A.size(1440,900);
   await A.click('#dkPlay');
   check(await A.until('return !plAudio.paused && plAudio===testSource'),'practice resumes the same clock after full-screen');
-  check(await A.ev(`return !document.getElementById('dkPitch')&&!/toonsoort|toonhoogte/.test(document.getElementById('dock')?.textContent??'')`), 'no note about the audio\'s pitch: transposing is for the sheets only');
+  check(await A.ev(`return !document.getElementById('dkPitch')&&!!document.querySelector('#dkPrac [data-pitch]')&&!document.querySelector('#pitchDialog[open]')`), 'tuning is a separate explicit choice on the shared transport');
   check(await A.until(`return document.querySelector('#pages .ak-now')?.dataset.seq==='0'`), 'chords follow: Couplet lit at the start');
   await tap('#pages [data-seq="1"] .ak-sh');
   check(await A.until(`return document.querySelector('#pages .ak-now')?.dataset.seq==='1'&&document.getElementById('dkSec').textContent.startsWith('Refrein')`),
@@ -177,19 +209,19 @@ try {
   const sp = await A.ev(`const a=document.getElementById('plAudio');const t0=a.currentTime,w0=performance.now();await new Promise(r=>setTimeout(r,1500));return {rate:a.playbackRate,pitch:a.preservesPitch,adv:(a.currentTime-t0)/((performance.now()-w0)/1000)}`);
   check(sp.rate === 0.5 && sp.pitch === true && sp.adv > 0.3 && sp.adv < 0.7, 'slow-down: 50 %, pitch kept, the clock runs at half speed', sp);
   await tap('#pages [data-seq="1"] .ak-sh'); // 0:07
-  await tap('#dock [data-a=loop]');
+  await tap('#recNow.np-along [data-a=loop]');
   check(await A.until(`return document.getElementById('dkLoop').getAttribute('aria-pressed')==='true'&&/0:07/.test(document.getElementById('dkLoop').textContent)`), 'loop: Herhaal sectie loops the Refrein', await A.text('#dkLoop'));
   await A.ev(`const s=document.getElementById('dkRate');s.value='1';s.dispatchEvent(new Event('change'))`);
   const loopEnd = await A.ev(`return +document.getElementById('dkLoop').textContent.match(/–(\\d+):(\\d+)/).slice(1).reduce((m,s)=>m*60+ +s,0)`);
   await A.ev(`document.getElementById('plAudio').currentTime=${loopEnd - 0.4}`);
   check(await A.until(`const a=document.getElementById('plAudio');return !a.paused&&a.currentTime>=7&&a.currentTime<8.5`, 4000), 'loop: at its end the track jumps back to the Refrein',
     await A.ev(`return document.getElementById('plAudio').currentTime`));
-  await tap('#dock [data-a=loop]');
+  await tap('#recNow.np-along [data-a=loop]');
   check(await A.ev(`return document.getElementById('dkLoop').getAttribute('aria-pressed')==='false'`), 'loop off');
 
   // ---- the listening volume: Muziek and Klik, 0–200 % through Web Audio ----
-  const lab = await A.ev(`const d=document.getElementById('dock'),r=d.querySelector('#dkMus .vc-r');return {mus:d.querySelector('#dkMus .vc-l')?.textContent,klik:d.querySelector('.dk-klik .vc-l')?.textContent,btn:!!d.querySelector('#dkMus [data-lvb]'),max:r?.max,v:r?.value,klik2:!!d.querySelector('.dk-klik #dkVol')}`);
-  check(lab.mus === 'Muziek' && lab.klik === 'Klik' && lab.btn && lab.max === '200' && lab.v === '100' && lab.klik2, 'dock: "Muziek" (a speaker and a 0–200 % slider at 100 %) and "Klik" each have their own volume', lab);
+  const lab = await A.ev(`const d=document.querySelector('#recNow.np-along'),r=d.querySelector('#dkMus .vc-r');return {mus:d.querySelector('#dkMus .vc-l')?.textContent,klik:d.querySelector('.dk-klik .vc-l')?.textContent,btn:!!d.querySelector('#dkMus [data-lvb]'),max:r?.max,v:r?.value,klik2:!!d.querySelector('.dk-klik #dkVol')}`);
+  check(lab.mus === 'Muziek' && lab.klik === 'Klik' && lab.btn && lab.max === '200' && lab.v === '100' && lab.klik2, 'Nu speelt: "Muziek" (a speaker and a 0–200 % slider at 100 %) and "Klik" each have their own volume', lab);
   check(!(await A.ev(`return akListen.probe(document.getElementById('plAudio')).routed`)), 'at 100 % the track plays from the plain element, as before');
   await setVol(50);
   check(await A.until(`const s=akListen.state(),p=akListen.probe(document.getElementById('plAudio'));return s.vol===0.5&&!p.routed&&Math.abs(p.volume-0.5)<0.01`), '50 % where the element can do it (not iOS): the element\'s own volume, no Web Audio (keeps playing on a locked screen)');
@@ -216,7 +248,7 @@ try {
   check(await A.until(`const s=akListen.state();return !s.muted&&s.master>0.99`), 'and unmutes');
   await A.ev(`document.getElementById('dkPlay').focus()`);
   await key('ArrowUp');
-  check(await A.until(`return akListen.state().vol===1.05&&document.querySelector('#dkMus .vc-r').value==='105'&&!document.getElementById('lvFlash').hidden`), '↑ with the focus in the dock: 105 %, shown briefly', await A.ev(`return akListen.state().vol`));
+  check(await A.until(`return akListen.state().vol===1.05&&document.querySelector('#dkMus .vc-r').value==='105'&&!document.getElementById('lvFlash').hidden`), '↑ with the focus in Nu speelt: 105 %, shown briefly', await A.ev(`return akListen.state().vol`));
   await key('ArrowDown'); await key('ArrowDown');
   check(await A.until(`return akListen.state().vol===0.95`), '↓ twice: 95 %');
   await A.ev(`const r=document.querySelector('#dkMus .vc-r');r.focus()`);
@@ -225,20 +257,20 @@ try {
 
 
   // ---- anchor against the Origineel: Markeer stamps on its clock ----
-  await tap('#dock [data-a=orig]');
+  await tap('#recNow.np-along [data-a=orig]');
   check(await A.until(`return document.getElementById('plAudio')?.src.includes('/recordings/${ids.orig}/audio')&&document.getElementById('dkOrig').hidden`), 'Origineel als klok switches to the Origineel');
   await A.until(`return document.getElementById('plAudio').duration>15`);
   await A.ev(`document.getElementById('plAudio').currentTime=10`);
   await A.until(`return Math.abs(document.getElementById('plAudio').currentTime-10)<0.05`);
   await A.ev(`const a=document.getElementById('plAudio');a.pause();a.currentTime=10`);
   await sleep(200);
-  await tap('#dock [data-a=mark]');
+  await tap('#recNow.np-along [data-a=mark]');
   check(await A.until(`return /\\[Brug @0:10\\]/.test(document.getElementById('src').value)`), 'Markeer stamps the untimed Brug at the Origineel\'s 0:10',
     await A.ev(`return document.getElementById('src').value.split('\\n').filter(l=>l.startsWith('[')).join(' ')`));
 
   // ---- Meezingen: the karaoke track plays, lines scroll ----
   check(await A.ev(`return !document.getElementById('dkSing').hidden`), 'Meezingen offered to a member');
-  await tap('#dock [data-a=sing]');
+  await tap('#recNow.np-along [data-a=sing]');
   check(await A.until(`return !!document.getElementById('sing')&&document.querySelectorAll('#sing .sg-l').length===4`), 'Meezingen opens with the four sung lines', await A.ev(`return document.querySelectorAll('#sing .sg-l').length`));
   check(await A.until(`return document.getElementById('plAudio')?.src.includes('/recordings/${ids.karaoke}/audio')`), 'Meezingen plays the Karaoke track');
   check(await A.until(`return !!document.querySelector('#sing .sg-vol [data-lv] .vc-r')`), 'Meezingen: the volume control in its bar');
@@ -338,15 +370,15 @@ try {
   check(await gains('{"Bas":1,"Drums":0.4,"Zang":1}') === '{"Bas":1,"Drums":0.4,"Zang":1}', 'volume slider: Drums at 40 %', await gains('-'));
   check(JSON.stringify(await ui()) === '{"Bas":1,"Drums":0.4,"Zang":1}', 'the mixer shows the gains', await ui());
   await A.ev(`const s=document.getElementById('dkRate');s.value='0.75';s.dispatchEvent(new Event('change'))`);
-  await tap('#dock [data-a=play]');
+  await tap('#recNow.np-along [data-a=play]');
   await sleep(1800);
   const sync = await A.ev(`const a=[...document.querySelectorAll('#followTracks audio.pl-stem')];return {t:a.map(x=>x.currentTime),r:a.map(x=>x.playbackRate),p:a.map(x=>x.paused),pp:a.map(x=>x.preservesPitch)}`);
   check(sync.p.every(p => !p) && Math.max(...sync.t) - Math.min(...sync.t) < 0.25 && sync.t[0] > 0.5, 'stems play together, in sync', sync);
   check(sync.r.every(r => Math.abs(r - 0.75) < 0.03) && sync.pp.every(Boolean), 'slow-down applies to every stem (pitch kept)', sync);
   await shot('vol-dock-stems-1440');
   await A.size(820, 1180); await sleep(300); await shot('vol-dock-stems-820');
-  await A.size(390, 844); await sleep(300); await shot('vol-dock-stems-390');
-  check(await A.ev(`const r=document.querySelector('#dkMus .vc-s');return getComputedStyle(r).display==='none'`), 'phone: the dock shows the speaker button, not the slider');
+  await A.size(390, 844); await sleep(300); await tap('#dkMore'); await shot('vol-dock-stems-390');
+  check(await A.ev(`const r=document.querySelector('#dkMus .vc-s');return getComputedStyle(r).display==='none'`), 'phone: Nu speelt shows the speaker button, not the slider');
   await A.ev(`document.querySelector('#dkMus [data-lvb]').click()`);
   const pop = await A.until(`const p=document.getElementById('lvPop');if(!p)return null;const r=p.getBoundingClientRect();return {l:r.left,r:r.right,t:r.top,b:r.bottom,w:innerWidth,h:innerHeight}`);
   check(pop && pop.l >= 0 && pop.r <= pop.w && pop.t >= 0 && pop.b <= pop.h, 'phone: the slider pops out on screen', pop);
@@ -358,7 +390,25 @@ try {
   await sleep(500);
   const seek = await A.ev(`return [...document.querySelectorAll('#followTracks audio.pl-stem')].map(x=>x.currentTime)`);
   check(seek.every(t => t >= 7 && t < 8.5), 'a seek moves every stem', seek);
-  await tap('#dock [data-a=close]');
+  // Leave the playing sheet, retain the same source, and keep status above the mini.
+  await A.ev('window.testPart=document.querySelector("#followTracks audio.pl-stem")');
+  for(const [w,h] of [[1440,900],[390,844]]){
+    await A.size(w,h);
+    if(w===390)await A.ev('if(!dkLoop.offsetWidth)dkMore.click()');
+    await tap('#pages [data-seq="1"] .ak-sh');
+    await tap('#dkLoop');
+    await tap('[data-nav=setlijsten]');
+    check(await A.until(`return vSets.classList.contains('active')&&recNow.hidden&&recMini.offsetWidth&&!testPart.paused&&testPart.isConnected`),'leaving the song folds playback without interrupting it at '+w);
+    check(await A.until(`const t=document.getElementById('toast');return !t.hidden&&t.getBoundingClientRect().bottom<=recMini.getBoundingClientRect().top`),'loop toast clears the mini at '+w);
+    await shot('along-setlist-'+w);
+    await A.ev('history.back()');
+    await A.until(`return vSongs.matches('.active.has-song')&&document.querySelector('#pages [data-seq="1"] .ak-sh')`);
+    await tap('#recMini [data-m=expand]');
+    check(await A.until(`return recNow.offsetWidth>0&&testPart.isConnected&&dkLoop.getAttribute('aria-pressed')==='true'`),'same practice loop after returning at '+w);
+    await tap('#dkLoop');
+  }
+  await A.size(1440,900);
+  await tap('#recNow.np-along [data-a=close]');
 
   // ---- remembered on this device ----
   await A.go(`/liedjes/${song}`);
@@ -371,7 +421,7 @@ try {
   await tap('#sLinks [data-play]');
   check(await A.until(`return akListen.state().vol===1.5&&document.querySelector('#dkMus .vc-r')?.value==='150'&&document.querySelector('#dkMus .vc').classList.contains('vc-boost')`), 'after a reload: still 150 % (a boost, shown as such)', await A.ev(`return akListen.state()`));
   await A.ev(`document.querySelector('#dkMus [data-lvb]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
-  await tap('#dock [data-a=close]');
+  await tap('#recNow.np-along [data-a=close]');
 
   // ---- aanhang: no Meezingen, no lyrics anywhere ----
   const G = await newPage(BASE);

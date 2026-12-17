@@ -41,11 +41,11 @@ try {
 
   await A.until(`return !!document.querySelector('#sLinks [data-play]')`);
   await tap('#sLinks [data-play]');
-  check(await A.until(`return !!document.getElementById('dock')`), 'dock opens from the song links');
-  check(await A.ev(`return !!document.querySelector('#dock [data-src=m0]') && !document.querySelector('script[src*="youtube"],script[src*="spotify"],iframe')`), 'YouTube link offered, nothing third-party loaded');
+  check(await A.until(`return !!document.querySelector('#recNow.np-along')`), 'Meespelen opens from the song links');
+  check(await A.ev(`return !!document.querySelector('#recNow.np-along [data-src=m0]') && !document.querySelector('script[src*="youtube"],script[src*="spotify"],iframe')`), 'YouTube link offered, nothing third-party loaded');
 
   await A.ev(`window.open=(...args)=>{window.link=args}`);
-  await tap('#dock [data-src=m0]');
+  await tap('#recNow.np-along [data-src=m0]');
   check(await A.ev(`return window.link?.[0]?.includes('dQw4w9WgXcQ') && window.link[2]==='noopener,noreferrer' && !document.querySelector('iframe,script[src*="youtube"]') && !document.getElementById('dkHint').hidden`), 'external source opens separately, with a manual clock');
   // A 40 s silent WAV from this page, picked as a "device file".
   await A.ev(`
@@ -59,24 +59,24 @@ try {
   check(await A.until(`return document.getElementById('dkTime').textContent==='0:00 / 0:40'`), 'transport shows position and length');
   check(await A.until(`return document.querySelector('#pages .ak-now')?.dataset.seq==='0'`), 'follow: first section highlighted at 0:00');
 
-  await tap('#dock [data-a=fwd]'); await tap('#dock [data-a=fwd]');
+  await tap('#recNow.np-along [data-a=fwd]'); await tap('#recNow.np-along [data-a=fwd]');
   check(await A.until(`return document.querySelector('#pages .ak-now')?.dataset.seq==='1'`), 'seek +10 s: Refrein highlighted', await now());
   check((await A.text('#dkSec')) === 'Refrein', 'transport names the current section', await A.text('#dkSec'));
-  await tap('#dock [data-a=fwd]'); await tap('#dock [data-a=fwd]');
+  await tap('#recNow.np-along [data-a=fwd]'); await tap('#recNow.np-along [data-a=fwd]');
   check(await A.until(`return document.querySelector('#pages .ak-now')?.dataset.seq==='2'`), 'seek to 0:20: untimed Couplet (spread between stamps)', await now());
   // Markeer stamps the first section without a time, in the text.
-  await tap('#dock [data-a=mark]');
+  await tap('#recNow.np-along [data-a=mark]');
   check(await A.until(`return document.getElementById('src').value.includes('[Couplet @0:20]')`), 'Markeer writes [Couplet @0:20] into the text');
   await tap('#pages [data-seq="3"] .ak-sh');
   check(await A.until(`return Math.abs(document.getElementById('plAudio').currentTime-30)<0.01 && document.querySelector('#pages .ak-now')?.dataset.seq==='3'`), 'tapping a section title seeks there (second Refrein, 0:30)');
 
   // Metronome: its own clock, from where the file was.
   await A.ev(`const b=document.getElementById('dkCount');b.getAttribute('aria-pressed')==='true'&&b.click()`);
-  await tap('#dock [data-src=metro]');
-  check(await A.until(`return !document.getElementById('plAudio') && document.querySelector('#dock [data-src=metro]').getAttribute('aria-pressed')==='true'`), 'metronome replaces the file');
+  await tap('#recNow.np-along [data-src=metro]');
+  check(await A.until(`return !document.getElementById('plAudio') && document.querySelector('#recNow.np-along [data-src=metro]').getAttribute('aria-pressed')==='true'`), 'metronome replaces the file');
   check((await A.text('#dkBpm')) === '120' && (await A.text('#dkMeter')) === '4/4', 'metronome: tempo and meter from the song');
   await tap('#pages [data-seq="2"] .ak-sh'); // 0:20
-  await tap('#dock [data-a=back]'); // 0:15
+  await tap('#recNow.np-along [data-a=back]'); // 0:15
   await tap('#dkPlay');
   const t1 = await A.text('#dkTime'); await sleep(700);
   const t2 = await A.text('#dkTime');
@@ -88,8 +88,8 @@ try {
   check(await A.until(`return document.querySelector('#stage .ak-now')?.dataset.seq==='2'`, 9000), 'metronome reaches 0:20: Couplet highlighted on stage', await A.ev(`return [document.getElementById('dkTime').textContent, document.querySelector('#stage .ak-now')?.dataset.seq]`));
   await tap('#dkPlay');
   await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(200);
-  await tap('#dock [data-a=close]');
-  check(await A.until(`return !document.getElementById('dock') && !document.querySelector('.ak-now')`), 'closing the dock stops and clears the highlight');
+  await tap('#recNow.np-along [data-a=close]');
+  check(await A.until(`return !document.querySelector('#recNow.np-along') && !document.querySelector('.ak-now')`), 'closing Meespelen stops and clears the highlight');
   check(await A.ev(`return !document.querySelector('script[src*="youtube"],script[src*="spotify"],iframe')`), 'still nothing third-party loaded');
   finish();
 } catch (e) {
