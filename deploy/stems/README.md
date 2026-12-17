@@ -15,7 +15,76 @@ Keep at least 8 GiB available for CPU inference. GPU selection requires at
 least 8 GiB of free VRAM and working NVIDIA utilisation counters. Benchmark
 the actual card before enabling automatic processing.
 
-## Linux service
+## Managed setup and updates
+
+Use the usual SSH deployment host and address in `deploy/deploy.env`. The app
+and worker share a trusted Linux host. The remote operator needs root, systemd
+with credentials, Python 3.14 with venv and ensurepip, ffmpeg with AAC and FLAC,
+ffprobe and runuser. CUDA also needs Linux x86_64, a CUDA 13 driver and
+nvidia-smi. System packages and drivers stay under the host operator's control.
+Read the [model licences and hashes](../../tools/stems/README.md) first.
+Reserve 127.0.0.1:42082 for the app. Never publish or proxy this port.
+
+From the repo, run the following for automatic server-wide processing on CUDA.
+
+```sh
+make deploy
+make stems-setup STEMS_DEVICES=cuda
+make stems
+```
+
+Setup **starts processing existing and future recordings in every band**,
+including private rounds. It prints an estimate, installs isolated packages
+and verified weights, creates a private credential on the host, enables the
+listener with a brief app restart and starts one worker. It verifies app
+health, the scope on the authenticated listener and worker registration.
+The worker checks the actual models before its first claim on each device.
+See *Beheer → Server* and *Opnames → Partijen*. No upload or reindex is needed.
+
+For a separate capacity check, use `make stems ACTION=plan`. It reads only
+aggregate metadata as the app user. The estimate assumes the standard data
+paths and current model generation. It counts original recordings and published
+takes separately. It cannot predict future uploads, custom mounts, extra
+checkpoints or unknown durations. Leave headroom and monitor free space.
+
+Use `STEMS_DEVICES=cpu` for CPU (the default) or a list like `0,2` to restrict
+CUDA. For a single band, pass `STEMS_WORKSPACE=42` to setup with the numeric ID
+from `make admin ARGS=bands`. A later explicit enable can change this. The app
+filters scheduling and claims. The worker also verifies its scope on every
+claim. Existing sets keep their normal permissions.
+
+| Command | Effect |
+|---|---|
+| `make stems` | Read app, worker, installed release, rollback, registration and capacity status. |
+| `make stems ACTION=install STEMS_DEVICES=cuda` | Stage and validate the worker. A first standalone install stays stopped and leaves the app untouched. |
+| `make stems ACTION=enable STEMS_WORKSPACE=all` | Enable or change scope, restart the app when needed and register the worker. |
+| `make stems ACTION=pause` / `ACTION=resume` | Stop across reboots or resume the same scope. The private listener stays up. |
+| `make stems ACTION=rotate` | Replace both credentials, restart the app and preserve a paused worker. |
+| `make stems ACTION=update` | Refresh code and changed dependencies. Pass an explicit device selection to switch providers. |
+| `make stems ACTION=rollback` | Swap back to the previous worker release and provider, preserving scope. The app and database are unchanged. |
+| `make stems ACTION=cleanup` | Remove unused managed build directories, preserving the current and previous releases. |
+| `make stems ACTION=uninstall` | Disconnect the listener, restart the app and remove the service, token, scratch and runtime. Keep the model cache for reinstall. |
+| `make stems ACTION=purge STEMS_CONFIRM=purge` | Remove the managed installation including its cache. This also works after uninstall. |
+
+Both removal paths leave the database, queue, recordings and published part
+sets alone. Never delete recording files to clean a worker. Cleanup runs on
+successful updates too. After initial setup ordinary `make deploy` updates an
+installed managed worker and preserves its scope and paused state. The first
+install, provider change or dependency update may require network access.
+Installations made by hand are left alone. Avoid mixing methods.
+
+A failed staging step leaves the old worker running. A failed service switch
+attempts to restore the previous files and running state. If deploy reports a
+worker failure, the app may already be updated. Check `make stems` and
+`journalctl -u akkoord-stems -n 25`, correct the reported cause and rerun
+update. A rollback of worker code requires an app that speaks the same
+protocol. Registration confirms the connection. For inference failures check
+the worker log and *Beheer → Server* after an idle period.
+
+Run `make test-stems` locally to test the launcher, private archive and
+lifecycle with temporary fixtures. This does not require SSH access or models.
+
+## Manual Linux service
 
 Use a trusted single host and systemd with LoadCredential and the %d
 specifier. Both processes must run in the same network namespace. The
@@ -149,7 +218,7 @@ fetch the original again and reuse checkpoints only for matching content,
 identity and model generation. An interrupted attempt can leave private
 checkpoints until the worker next sweeps entries aged 24 hours or more.
 
-Stop with `systemctl stop akkoord-stems` to pause. Existing playback and
+For a manual installation, use `systemctl stop akkoord-stems` to pause. Existing playback and
 uploads continue. On restart, remaining eligible jobs resume. To uninstall,
 disable the worker, remove its app listener drop-in, reload systemd and
 restart the app. Purge the private scratch and token after stopping both
