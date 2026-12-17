@@ -1,0 +1,86 @@
+package scat
+
+import (
+	"regexp"
+	"strings"
+	"unicode"
+)
+
+var stamped = regexp.MustCompile(`^(.*?)\s*((?:@\s*\d{1,4}(?::\d{1,2}){0,2}(?:\.\d+)?s?\s*)+)$`)
+
+// AlignmentShape mirrors parseSong/arranged and lineTimeline using this
+// package's existing private line classifier. Links are only from the
+// metadata area. Never include these results in a scat render.
+func AlignmentShape(body string) (counts []int, links []string) {
+	lines := strings.Split(strings.NewReplacer("\r\n", "\n", "\r", "\n", "\t", "    ").Replace(body), "\n")
+	header := reBareHeader
+	for i, l := range lines {
+		lines[i] = strings.TrimRightFunc(l, unicode.IsSpace)
+		if reHeader.MatchString(lines[i]) {
+			header = reHeader
+		}
+	}
+	first := 0
+	for first < len(lines) && !header.MatchString(lines[first]) {
+		first++
+	}
+	if first == len(lines) {
+		first = 0
+		for first < len(lines) && (strings.TrimSpace(lines[first]) == "" || reKV.MatchString(lines[first])) {
+			first++
+		}
+	}
+	var order string
+	for _, l := range lines[:first] {
+		if reURL.MatchString(l) {
+			links = append(links, strings.TrimSpace(l))
+			continue
+		}
+		if kv := reKV.FindStringSubmatch(l); kv != nil {
+			switch alias[strings.ToLower(strings.TrimSpace(kv[1]))] {
+			case "order":
+				order = kv[2]
+			case "link":
+				links = append(links, kv[2])
+			}
+		}
+	}
+	var name string
+	byName := map[string]int{}
+	for _, l := range lines[first:] {
+		if h := header.FindStringSubmatch(l); h != nil {
+			name = strings.TrimSpace(h[1])
+			if m := stamped.FindStringSubmatch(name); m != nil && strings.TrimSpace(m[1]) != "" {
+				name = strings.TrimSpace(m[1])
+			}
+			byName[strings.ToLower(name)] = len(counts)
+			counts = append(counts, 0)
+			continue
+		}
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
+		if len(counts) == 0 {
+			counts = append(counts, 0)
+		}
+		if !reNote.MatchString(l) && !reTab.MatchString(l) && !reLabel.MatchString(l) && !isChordLine(l) {
+			counts[len(counts)-1]++
+		}
+	}
+	var ordered []int
+	hasOrder := false
+	for _, n := range strings.Split(order, ",") {
+		n = strings.ToLower(strings.TrimSpace(n))
+		if n == "" {
+			continue
+		}
+		hasOrder = true
+		if i, ok := byName[n]; ok {
+			ordered = append(ordered, counts[i])
+		}
+	}
+	if hasOrder {
+		counts = ordered
+	}
+	return
+}
