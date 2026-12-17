@@ -6,6 +6,10 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- `make screenshots-remote REMOTE=my-runner` runs the manual README gallery
+  capture on the disposable browser runner. The same view, device, theme
+  and local output filters apply. The release command is unchanged.
+
 - Signed-in song discovery can query MusicBrainz and iTunes on explicit
   request. Optional keys and local indexes are managed in Beheer. No
   dataset downloads by default. See [Catalogue](CATALOGUE.md) for storage,
