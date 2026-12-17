@@ -134,8 +134,17 @@ try {
   check(await status(a,'Volgt Pien'),'former leader joins');
   await b.click('#stageX');
   check(await a.until(`return stage.hidden&&location.pathname.endsWith('/setlijsten/${set.id}')`)&&await status(b,'Jij leidt'),'closing leader stage shares underlying set');
+  await nav(b,'/planner');
+  check(await at(a,'/planner'),'leave the set for another shared page');
+  await action(b,'Terug naar de set');
+  check(await b.until("return !stage.hidden&&stageQ.textContent.startsWith('2/2')"),'leader resumes the saved occurrence');
+  check(await at(a,'/liedjes/'+song.id)&&await a.ev('return stage.hidden'),'other device resumes in its own layout');
+  await b.click('#stageX');
+  check(await at(a,'/planner'),'closing the resumed set returns to Planner');
   await action(b,'Stoppen');
   check(await status(a,'Samen'),'stopped');
+  await nav(a,'/setlijsten/'+set.id);
+  await a.until("return !!document.querySelector('#lMain [data-a=playall]')");
   await b.size(1440,900);
   await b.go('/liedjes/'+song.id);
   await a.click('#lMain [data-a=playall]');

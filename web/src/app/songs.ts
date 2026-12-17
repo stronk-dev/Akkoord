@@ -1814,9 +1814,10 @@ async function stageOpen(source?:{id:number;rev:number}) {
   await keepAwake();
 }
 function stageClose() {
+  stageView();
   stagePackClose();
   autoStop(); viewSemis = 0; queue = null; inkStop(); render();
-  $('stage').hidden = true; stageView(); $('stageNav').hidden = true; $('stageDots').hidden = true; drawCoEdit();
+  $('stage').hidden = true; $('stageNav').hidden = true; $('stageDots').hidden = true; drawCoEdit();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   wake?.release?.(); wake = null;
   stageBackground.forEach(el => { el.inert = false }); stageBackground.clear();

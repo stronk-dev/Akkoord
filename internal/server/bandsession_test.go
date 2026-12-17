@@ -89,6 +89,26 @@ func TestBandSession(t *testing.T) {
 	want(t, a.do("POST", path, beat, &list), 200)
 	beat.Target.Rev++
 	want(t, a.do("POST", path, beat, nil), 404)
+	beat.Base = list[0].Seq
+	beat.Target = &destination{View: "planner"}
+	list = nil
+	want(t, a.do("POST", path, beat, &list), 200)
+	if list[0].Return == nil || list[0].Return.ID != set.ID || list[0].Return.Rev != set.Rev {
+		t.Fatal("lost set return")
+	}
+	list = nil
+	want(t, v.do("GET", read, nil, &list), 200)
+	if list[0].Return != nil || list[0].Review != 0 {
+		t.Fatal("return shared with follower")
+	}
+	if _, err := st.UpdateSetlist(ctx, ws, set.ID, set.Rev, "Changed", []byte(`{"items":[{"break":true}]}`)); err != nil {
+		t.Fatal(err)
+	}
+	list = nil
+	want(t, a.do("GET", read, nil, &list), 200)
+	if list[0].Return != nil || list[0].Review != set.ID {
+		t.Fatal("stale return should offer review")
+	}
 	take := sessionCommand{Action: "take", Base: s.Seq, Session: s.Session, Target: &destination{View: "liedjes"}}
 	want(t, v.do("POST", path, take, nil), 409)
 	take.Base = list[0].Seq
