@@ -12,7 +12,7 @@ import { offBadge } from './offline.ts';
 import { icon } from './icons.ts';
 import { loadBandSongs, playSet, printSet, type SetEntry } from './songs.ts';
 import { listenSongs } from './recordings.ts';
-import { transposeKey } from '../song/chord.ts';
+import { transposeKey, fmtSteps } from '../song/chord.ts';
 import { parseSong } from '../song/parse.ts';
 import type { Grip } from '../song/resolve.ts';
 import { markPlayed, suggestFill, factsOfBody, today, type EventLike } from './played.ts';
@@ -145,7 +145,7 @@ function rowHtml(it: Item, i: number, n: number) {
   return `<li draggable="true" data-i="${i}">${handle}<span class="n">${n}</span>
     <a class="t" href="/liedjes/${it.song}" data-tip="Open het liedje">${s ? `<i class="dot st-${s.status}" title="${STATUS[s.status] ?? ''}"></i>` : ''}<b>${esc(s?.title || 'Verwijderd liedje')}</b><span class="small">${esc(s?.artist ?? '')}${it.version ? ` · <span class="vertag">${icon('branch')}${esc(vs.find(v => v.id === it.version)?.name ?? 'versie')}</span>` : ''}</span></a>
     <span class="key" data-tip="Toonsoort bij dit optreden">${keyFor(it)}</span>
-    <span class="tr" data-tip="Voor dit optreden transponeren, voor de hele band; het liedje zelf blijft zoals het is. Op het podium komt jouw eigen weergave van het liedje erbovenop."><button data-a="dn" aria-label="Halve toon omlaag voor dit optreden">−½</button><b>${tr ? (tr > 0 ? '+' : '') + tr : 'orig'}</b><button data-a="up" aria-label="Halve toon omhoog voor dit optreden">+½</button></span>
+    <span class="tr" data-tip="Voor dit optreden transponeren, voor de hele band; het liedje zelf blijft zoals het is. Op het podium komt jouw eigen weergave van het liedje erbovenop."><button data-a="dn" aria-label="Halve toon omlaag voor dit optreden">−½</button><b data-tip="${tr ? `${Math.abs(tr)} halve ${Math.abs(tr) === 1 ? 'toon' : 'tonen'} ${tr > 0 ? 'hoger' : 'lager'}` : 'Originele toonsoort'}">${tr ? fmtSteps(tr) : 'orig'}</b><button data-a="up" aria-label="Halve toon omhoog voor dit optreden">+½</button></span>
     ${ver}<label class="cp" data-tip="Capo voor dit optreden (de grepen schuiven mee)">capo <select data-a="capo"><option value="">liedje</option>${[0, 1, 2, 3, 4, 5, 6, 7].map(c => `<option value="${c}"${it.capo === c ? ' selected' : ''}>${c === 0 ? 'geen' : c}</option>`).join('')}</select></label>
     ${note}<button data-a="play" aria-label="Speel vanaf hier" data-tip="Op het podium, vanaf dit liedje">${icon('play')}</button>${move}${rm}</li>`;
 }
@@ -343,7 +343,7 @@ function bind() {
       }
       case 'up': case 'dn': {
         const n = Math.max(-11, Math.min(11, (it.transpose ?? 0) + (b.dataset.a === 'up' ? 1 : -1)));
-        bandEdit(`${titleOf(it)}: ${n ? (n > 0 ? '+' : '−') + Math.abs(n) : 'originele toonsoort'} voor dit optreden.`, c => { const x = c.items[i]; x.transpose = n; if (!x.transpose) delete x.transpose });
+        bandEdit(`${titleOf(it)}: ${n ? `${fmtSteps(n)} (${(k => k ? 'in ' + k : Math.abs(n) + ' halve ' + (Math.abs(n) === 1 ? 'toon' : 'tonen'))(songOf(it.song)?.key ? transposeKey(songOf(it.song)!.key, n) : '')})` : 'originele toonsoort'} voor dit optreden.`, c => { const x = c.items[i]; x.transpose = n; if (!x.transpose) delete x.transpose });
         document.querySelector<HTMLElement>(`#lItems [data-i="${i}"] [data-a="${b.dataset.a}"]`)?.focus(); break;
       }
       case 'mvup': case 'mvdn': { const j = i + (b.dataset.a === 'mvup' ? -1 : 1); if (j < 0 || j >= c.items.length) return; [c.items[i], c.items[j]] = [c.items[j], c.items[i]]; queueSave(); drawMain(); document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] [data-a="${b.dataset.a}"]`)?.focus(); break }

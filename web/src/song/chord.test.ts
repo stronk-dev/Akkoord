@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseChord, isChordLine, transposeChord, transposeLine, transposeKey, prefersFlats } from './chord.ts';
+import { parseChord, isChordLine, transposeChord, transposeLine, transposeKey, prefersFlats, fmtSteps } from './chord.ts';
 
 test('parses common chord symbols', () => {
   for (const s of ['C', 'Am', 'F#m7b5', 'Abmaj7', 'C/G', 'Dsus4', 'Bdim', 'Gaug', 'E7#9', 'Cadd9', 'A-7', 'BbΔ7', 'Bø', 'C°7', 'G6/9', '(Am)', 'Bm7/F#', 'C7(b9)'])
@@ -69,4 +69,12 @@ test('key spelling', () => {
   assert.equal(transposeKey('Bm', 1), 'Cm');
   assert.equal(transposeKey('Am', 1), 'Bbm');
   assert.equal(transposeKey('E', 2), 'F#');
+});
+
+test('fmtSteps: semitones as tones, like the −½/+½ buttons', () => {
+  assert.equal(fmtSteps(0), '');
+  assert.equal(fmtSteps(-1), '−½');
+  assert.equal(fmtSteps(-2), '−1');
+  assert.equal(fmtSteps(3), '+1½');
+  assert.equal(fmtSteps(11), '+5½');
 });
