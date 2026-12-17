@@ -74,7 +74,7 @@ const bandPageSQL = `SELECT id,name,slug,members,plan,allowed,status,status_reas
  WHERE `
 
 func (s *Store) AdminBandsPage(ctx context.Context, q AdminQuery) (AdminPage[AdminBand], error) {
-	order := map[string]string{"": "name COLLATE NOCASE,id", "name": "name COLLATE NOCASE,id", "activity": "last_active DESC,id", "size": "storage DESC,id", "newest": "created_at DESC,id"}[q.Sort]
+	order := map[string]string{"": "name COLLATE NOCASE,id", "name": "name COLLATE NOCASE,id", "activity": "last_active DESC,id", "size": "storage DESC,id", "newest": "created_at DESC,id DESC"}[q.Sort]
 	filter := map[string]string{"": "1", "allowed": "allowed", "blocked": "NOT allowed", "active": "status='active'", "readonly": "status='readonly'", "grace": "status='grace'", "parts": "parts!='off'", "video": "video", "usage": `(
  (storage_limit>0 AND rec+med+stems>=storage_limit*0.8) OR
  (media_limit>0 AND med>=media_limit*0.8) OR (?4>0 AND med>=?4*0.8) OR
@@ -157,7 +157,7 @@ const accountPageSQL = `SELECT a.id,coalesce(a.username,''),a.admin_at IS NOT NU
  AND `
 
 func (s *Store) AdminAccountsPage(ctx context.Context, q AdminQuery) (AdminPage[AccountInfo], error) {
-	order := map[string]string{"": "a.admin_at IS NULL,name COLLATE NOCASE,a.id", "name": "name COLLATE NOCASE,a.id", "newest": "a.created_at DESC,a.id", "activity": "activity DESC,a.id"}[q.Sort]
+	order := map[string]string{"": "a.admin_at IS NULL,name COLLATE NOCASE,a.id", "name": "name COLLATE NOCASE,a.id", "newest": "a.created_at DESC,a.id DESC", "activity": "activity DESC,a.id"}[q.Sort]
 	filter := map[string]string{"": "1", "admin": "a.admin_at IS NOT NULL", "member": "a.admin_at IS NULL", "frozen": "a.frozen_until>?3", "probation": "a.admin_at IS NULL AND a.probation_off IS NULL AND a.created_at>?3"}[q.Category]
 	if filter == "" {
 		return AdminPage[AccountInfo]{}, ErrBadChoice

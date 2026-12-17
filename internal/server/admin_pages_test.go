@@ -58,7 +58,7 @@ func TestAdminPages(t *testing.T) {
 	}
 	var accounts store.AdminPage[store.AccountInfo]
 	want(t, a.do("GET", "/api/admin/accounts?page=3&q=Proef&sort=newest", nil, &accounts), 200)
-	if accounts.Total != 120 || len(accounts.Items) != 20 {
+	if accounts.Total != 120 || len(accounts.Items) != 20 || accounts.Items[0].Username != "Proef 020" {
 		t.Fatal(accounts)
 	}
 	want(t, a.do("GET", "/api/admin/accounts?page=1&category=admin&band="+itoa(ws), nil, &accounts), 200)
