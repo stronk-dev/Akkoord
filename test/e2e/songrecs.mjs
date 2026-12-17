@@ -8,7 +8,7 @@
 // width is draggable and remembered; on a phone it is a bottom sheet.
 // usage: node test/e2e/songrecs.mjs <baseURL> <invite1> <invite2> [screenshot dir] [screenshot prefix]
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
-const [BASE, INV1, INV2, SHOTS, PREFIX = 'after'] = process.argv.slice(2);
+const [BASE, INV1, INV2, SHOTS = process.env.E2E_SHOTS, PREFIX = 'songrecs'] = process.argv.slice(2);
 const strip = `location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
 const req = (method, path, body) => `return await (async()=>{const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body === undefined ? 'undefined' : `JSON.stringify(${JSON.stringify(body)})`}});const t=await r.text();return {status:r.status,j:t?JSON.parse(t):null}})()`;
 // 30 s at 8 kHz mono: two tones of 12 s.
@@ -78,6 +78,7 @@ try {
   check(await open(A), 'Liedjes: the song bar\'s Opnames opens the panel with the song\'s versions');
   await shot(A, '1440');
   const n = await A.ev(`return document.querySelectorAll('#sRecs .rtl > li [data-rp]').length`);
+  check(await A.ev(`return document.querySelectorAll('#sRecs .rtl .sr-timing[href*="uitlijnen="]').length===4`),'owner can align each linked chapter');
   check(n === 4, 'every version once: two takes, the shared session, the own round (published chapters not twice)', n);
 
   // Header: the song's title, a count, close.
@@ -146,7 +147,8 @@ try {
   g = await B.ev(geo);
   check(!g.out.length && !g.sw && g.play === 1, 'phone: nothing sticks out, the play buttons aligned', g);
   const tall = await B.ev(`return [...document.querySelectorAll('#sRecs .rtl > li.sr-t')].every(l=>l.querySelector('.rl-when')&&l.getBoundingClientRect().height<130)`);
-  check(tall, 'phone: each line still has its date, compact');
+  check(tall, 'phone: each line still has its date, compact',await B.ev(`return [...document.querySelectorAll('#sRecs li.sr-t')].map(l=>l.offsetHeight)`));
+  check(!ff || await B.ev(`return [...document.querySelectorAll('#sRecs .rtl .sr-timing')].every(a=>a.href.includes('uitlijnen=${whole[0]}:'))&&document.querySelectorAll('#sRecs .rtl .sr-timing').length===1`),'member sees Timing only for the editable shared round');
   await B.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   check(await B.until(`return document.getElementById('insp').hidden`), 'phone: Esc closes the sheet');
 
