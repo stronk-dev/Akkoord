@@ -47,6 +47,7 @@ import (
 //	POST   /api/account/admin-offer  {accept}  the first lid of a fresh server, once
 
 var adminRoutes = []string{
+	"GET /api/admin/bands/{id}", "GET /api/admin/moderation",
 	"GET /api/admin", "PUT /api/admin/pauses/{what}", "PUT /api/admin/access", "PUT /api/admin/numbers",
 	"GET /api/admin/requests", "POST /api/admin/requests/{id}", "GET /api/admin/bands", "PUT /api/admin/bands/{id}",
 	"PUT /api/admin/plans/{key}", "DELETE /api/admin/plans/{key}", "GET /api/admin/accounts", "PUT /api/admin/accounts/{id}/admin",
@@ -70,6 +71,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"GET /api/admin/parts-policy": s.adminPartsPolicy, "POST /api/admin/parts-policy": s.adminPartsPolicy, "PUT /api/admin/parts-policy": s.adminPartsPolicy,
 		"GET /api/admin/storage": s.adminStorage, "PUT /api/admin/storage": s.adminStorage, "POST /api/admin/storage/revoke": s.revokeStorageWorker,
 		"GET /api/admin/jobs": s.adminJobs, "POST /api/admin/jobs/{id}/retry": s.adminRetryJob,
+		"GET /api/admin/bands/{id}": s.adminBandDetail, "GET /api/admin/moderation": s.adminModeration,
 		"GET /api/admin": s.adminOverview, "PUT /api/admin/pauses/{what}": s.adminPause, "PUT /api/admin/access": s.adminAccess,
 		"PUT /api/admin/numbers": s.adminNumbers, "GET /api/admin/requests": s.adminRequests, "POST /api/admin/requests/{id}": s.adminDecide,
 		"GET /api/admin/bands": s.adminBands, "PUT /api/admin/bands/{id}": s.adminBand, "PUT /api/admin/plans/{key}": s.adminPlan,
@@ -153,6 +155,8 @@ func adminErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		writeErr(w, http.StatusNotFound, "not found")
+	case errors.Is(err, store.ErrStale):
+		writeErr(w, 409, "stale")
 	case errors.Is(err, store.ErrLastAdmin):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "last_admin": true})
 	case errors.Is(err, store.ErrPlanInUse):
@@ -183,17 +187,15 @@ func (s *server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	q, _ := s.st.RequestQueue(r.Context())
-	open := 0
-	for _, x := range q {
-		if x.State == "open" {
-			open++
-		}
+	counts, err := s.st.AdminCounts(r.Context())
+	if err != nil {
+		serverErr(w, err)
+		return
 	}
-	held, _ := s.st.HeldInvites(r.Context())
-	writeJSON(w, http.StatusOK, map[string]any{"config": s.st.Config(r.Context()), "plans": plans, "open_requests": open,
-		"open_reports": s.st.OpenReports(r.Context()), "held_invites": len(held), "open_problems": s.st.OpenProblems(r.Context()),
-		"badges": store.BuiltinBadges, "badge_icons": store.BadgeIcons, "me": member(r).Account, "admins": len(s.st.Admins(r.Context()))})
+	writeJSON(w, http.StatusOK, map[string]any{"config": s.st.Config(r.Context()), "plans": plans, "open_requests": counts.Requests,
+		"open_reports": counts.Reports, "held_invites": counts.Held, "open_problems": counts.Problems, "attention": s.attention(r.Context(), counts.Failed),
+		"ceilings": map[string]any{"parts": s.parts != nil, "parts_workspace": s.st.PartsWorkspace, "video": s.media != nil, "alignment": s.ffEnabled(), "live": false, "max_recording_mb": s.recMax >> 20, "max_media_mb": s.mediaMax >> 20, "media_quota_mb": s.mediaQuota >> 20},
+		"badges":   store.BuiltinBadges, "badge_icons": store.BadgeIcons, "me": member(r).Account, "admins": len(s.st.Admins(r.Context()))})
 }
 
 func (s *server) adminPause(w http.ResponseWriter, r *http.Request) {
@@ -266,6 +268,10 @@ func (s *server) adminDecide(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) adminBands(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Has("page") {
+		adminPageList(s, w, r, s.st.AdminBandsPage)
+		return
+	}
 	bs, err := s.st.AdminBands(r.Context())
 	if err != nil {
 		serverErr(w, err)
@@ -280,19 +286,29 @@ func (s *server) adminBand(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Plan    *string           `json:"plan"`
-		Allowed *bool             `json:"allowed"`
-		Status  *store.BandStatus `json:"status"`
-		Badges  *[]store.Badge    `json:"badges"`
-		Review  *bool             `json:"invite_review"`
+		Plan      *string           `json:"plan"`
+		Rev       *int64            `json:"rev"`
+		Overrides *store.Overrides  `json:"overrides"`
+		Allowed   *bool             `json:"allowed"`
+		Status    *store.BandStatus `json:"status"`
+		Badges    *[]store.Badge    `json:"badges"`
+		Review    *bool             `json:"invite_review"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
 	ctx, a := r.Context(), s.actor(r)
 	var err error
-	if req.Plan != nil {
-		err = s.st.SetBandPlan(ctx, a, id, *req.Plan)
+	if req.Plan != nil || req.Overrides != nil {
+		if req.Overrides != nil && req.Rev == nil {
+			writeErr(w, 400, "base required")
+			return
+		}
+		err = s.st.SetBandFeatures(ctx, a, id, req.Plan, req.Overrides, req.Rev)
+		if err == nil {
+			s.featuresChanged()
+			s.hub.publish(id, liveEvent{Type: "changed", Topic: "band"})
+		}
 	}
 	if err == nil && req.Allowed != nil {
 		err = s.st.SetBandAllowed(ctx, a, id, *req.Allowed)
@@ -315,20 +331,64 @@ func (s *server) adminBand(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) adminPlan(w http.ResponseWriter, r *http.Request) {
-	p := store.Plan{MayPublic: true} // a client that does not send it keeps public pages allowed
+	// An older client can still send the original fields. It must not
+	// reset capabilities or re-enable a public page it didn't edit.
+	var p struct {
+		store.Plan
+		Base   *int64 `json:"rev"`
+		Public *bool  `json:"may_public"`
+	}
+	p.Video, p.Alignment = true, true
 	if !readJSON(w, r, &p) {
 		return
 	}
 	p.Key = r.PathValue("key")
 	p.Label = cleanName(p.Label, 40)
-	s.done(w, s.st.SavePlan(r.Context(), s.actor(r), p))
+	if p.Public != nil {
+		p.MayPublic = *p.Public
+	} else {
+		plans, err := s.st.Plans(r.Context())
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		p.MayPublic = true
+		for _, prior := range plans {
+			if prior.Key == p.Key {
+				p.MayPublic = prior.MayPublic
+				break
+			}
+		}
+	}
+	if p.Parts != "" && p.Base == nil {
+		writeErr(w, 400, "base required")
+		return
+	}
+	err := s.st.SavePlanAt(r.Context(), s.actor(r), p.Plan, p.Base)
+	if err == nil {
+		s.featuresChanged()
+	}
+	s.done(w, err)
 }
 
 func (s *server) adminPlanDelete(w http.ResponseWriter, r *http.Request) {
-	s.done(w, s.st.DeletePlan(r.Context(), s.actor(r), r.PathValue("key")))
+	var base *int64
+	if r.URL.Query().Has("rev") {
+		n, err := strconv.ParseInt(r.URL.Query().Get("rev"), 10, 64)
+		if err != nil || n < 1 {
+			writeErr(w, 400, "bad base")
+			return
+		}
+		base = &n
+	}
+	s.done(w, s.st.DeletePlanAt(r.Context(), s.actor(r), r.PathValue("key"), base))
 }
 
 func (s *server) adminAccounts(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Has("page") {
+		adminPageList(s, w, r, s.st.AdminAccountsPage)
+		return
+	}
 	v, err := s.st.Accounts(r.Context(), cleanName(r.URL.Query().Get("q"), 60))
 	if err != nil {
 		serverErr(w, err)
@@ -366,6 +426,10 @@ func (s *server) adminSetAdmin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) adminLog(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Has("page") {
+		adminPageList(s, w, r, s.st.AdminLogPage)
+		return
+	}
 	n, _ := strconv.Atoi(r.URL.Query().Get("n"))
 	if n <= 0 || n > 500 {
 		n = 200
