@@ -49,8 +49,8 @@ try {
 
   // Two songs on a setlist, played at a rehearsal in the planner.
   await A.go('/liedjes');
-  const s1 = await A.ev(post('/api/songs', { body: 'Title: Eerste nummer\n\n[Intro]\nC G\n' }));
-  const s2 = await A.ev(post('/api/songs', { body: 'Title: Tweede nummer\nLink: https://www.youtube.com/watch?v=dQw4w9WgXcQ\n\n[Intro]\nAm F\n' }));
+  const s1 = await A.ev(post('/api/songs', { body: 'Title: Eerste nummer\nLink: https://www.youtube.com/watch?v=dQw4w9WgXcQ\n\n[Intro]\nC G\n' }));
+  const s2 = await A.ev(post('/api/songs', { body: 'Title: Tweede nummer\n\n[Intro]\nAm F\n' }));
   const set = await A.ev(post('/api/setlists', { name: 'Repetitieset', items: [{ song: s1.id }, { break: true }, { song: s2.id }] }));
   const ev = await A.ev(post('/api/planner/events', { day: DAY, part: 'avond', kind: 'repetitie', start: '20:00', place: 'Oefenruimte', setlist: set.id }));
   check(s1.id && s2.id && set.id && ev.id, 'songs, setlist and rehearsal made', { s1, s2, set, ev });
@@ -290,8 +290,8 @@ try {
   check(await B.until(`return /1 take van de band in de rij/.test(document.getElementById('toast').textContent)&&/nog geen opname/.test(document.getElementById('toast').textContent)`), 'Luisteren says what plays and what has no recording yet', await B.ev(`return document.getElementById('toast').textContent`));
   check(await B.ev(`return document.querySelector('#recMini .rmvia')?.textContent==='Referentie-take van de band'&&/band-takes/.test(document.querySelector('#lMain [data-a=listen]').textContent)`), 'Luisteren and the mini player say it is the band\'s reference take, not YouTube/Spotify', await B.ev(`return document.querySelector('#recMini')?.textContent`));
   await B.ev(`document.getElementById('recAudio').pause()`);
-  check(await B.ev(`const lines=[...document.querySelectorAll('#lItems .listen-via')];return lines.length===2&&lines[0].textContent.includes('Referentie')&&lines[1].textContent.includes('YouTube apart')&&!document.querySelector('iframe[src*=youtube]')`),'listening explains each song without embedding the missing take');
-  await B.click('#lItems [data-i="2"] .listen-via a');
+  check(await B.ev(`const lines=[...document.querySelectorAll('#lItems .listen-via')];return lines.length===2&&lines[1].textContent.includes('Referentie')&&lines[0].textContent.includes('YouTube apart')&&!document.querySelector('iframe[src*=youtube]')`),'listening explains each song without embedding the missing take');
+  await B.click('#lItems [data-i="0"] .listen-via a');
   check(await B.until(`return document.querySelector('#sRecs .source-link [data-along]') && !document.querySelector('iframe[src*=youtube]')`),'per-song link opens Bronnen without playing an external source');
   // J4/Q5/Q6: a comment on the take reaches its uploader; the take's talk is a topic; its card counts comments.
   const tc = await B.ev(`return (await fetch('/api/recordings/${take.id}/comments',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({at:1,body:'Mooie overgang'})})).status`);
