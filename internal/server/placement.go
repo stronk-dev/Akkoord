@@ -33,6 +33,10 @@ func WithS3(t *recstore.S3) Option {
 	}
 }
 func (s *server) adminStorage(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet && r.URL.Query().Get("audit") == "local" {
+		s.auditStorage(w, r)
+		return
+	}
 	if r.Method == http.MethodPut {
 		var q struct {
 			Band    int64  `json:"band"`

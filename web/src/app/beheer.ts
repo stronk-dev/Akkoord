@@ -153,6 +153,9 @@ ${partPolicyCSS}
 .admWorker details,.admWorker code,.admWorker dd,.admWorker dl,.admWorker>div{min-width:0;overflow-wrap:anywhere}
 .admWorker code{user-select:all;font-size:.86em}
 .admWorker .admPin{display:block;max-width:100%;margin-block:4px}
+#admStorage h4{margin:4px 0 0}
+#admStorage [data-audit-results]{display:grid;gap:6px;overflow-wrap:anywhere}
+#admStorage [data-audit-results]:empty{display:none}
 .admStorageUsage{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:10px}
 .admStorageUsage>div{display:grid;gap:4px;min-width:0}
 .admStorageUsage progress{width:100%;height:8px;accent-color:var(--accent)}
@@ -936,6 +939,36 @@ interface StorageWorker {
 const storageProtection=(w:StorageWorker)=>w.encrypted?
   'Akkoord versleutelt de bestanden vóór verzending.':'De opslagbeheerder kan de bestanden beluisteren, ook privéopnames.';
 
+type FileGroup={files:number;bytes:number};
+interface LocalAudit {
+  originals:FileGroup;parts:FileGroup;derived:FileGroup;temporary:FileGroup;retiring:FileGroup;unknown:FileGroup;
+  missing:number;size_mismatch:number;
+}
+function storageSize(n:number) {
+  const scale=n>=2**40?4:n>=2**30?3:n>=2**20?2:n>=1024?1:0;
+  return (n/1024**scale).toLocaleString('nl-NL',{maximumFractionDigits:2})+' '+['B','KiB','MiB','GiB','TiB'][scale];
+}
+function bindStorageAudit(box:HTMLElement) {
+  const button=box.querySelector<HTMLButtonElement>('[data-audit]');
+  if(!button)return;
+  const results=box.querySelector<HTMLElement>('[data-audit-results]')!;
+  button.onclick=async()=>{
+    button.disabled=true;
+    results.textContent='Bestanden vergelijken…';
+    const r=await adm<LocalAudit>('GET','/api/admin/storage?audit=local');
+    if(!button.isConnected)return;
+    button.disabled=false;
+    if(!r.ok){results.textContent='Controle niet afgerond. Probeer het later opnieuw.';return}
+    const a=r.j;
+    const line=(label:string,g:FileGroup)=>`<div>${label} · ${g.files} · ${storageSize(g.bytes)}</div>`;
+    const issues=a.missing+a.size_mismatch+a.unknown.files;
+    results.innerHTML=`<b>${issues?'Controleer de afwijkingen':'Geen afwijkingen gevonden'}</b>
+      <div class="admStorageUsage"><div>${line('Originelen',a.originals)}${line('Partijen',a.parts)}${line('Afgeleide bestanden',a.derived)}</div>
+      <div>${line('Tijdelijk',a.temporary)}${line('Op te ruimen',a.retiring)}${line('Onbekend',a.unknown)}</div></div>
+      <span>${a.missing} ontbreken · ${a.size_mismatch} met afwijkende grootte</span>
+      <span>Momentopname van de lokale opnamemap. De controle vergelijkt namen en groottes met het register en verwijdert niets.${issues?' Controleer opnieuw als het kopiëren klaar is.':''}</span>`;
+  };
+}
 function storageWorkerCard(w:StorageWorker) {
   const bytes=(n:number)=>n>=2**40?(n/2**40).toLocaleString('nl-NL',{maximumFractionDigits:2})+' TiB':
     n>=2**30?(n/2**30).toLocaleString('nl-NL',{maximumFractionDigits:1})+' GiB':Math.ceil(n/2**20)+' MiB';
@@ -991,9 +1024,9 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
   }
   const totals=(...keys:(keyof PlacementBand)[])=>data.bands.reduce((n,b)=>n+keys.reduce((v,k)=>v+Number(b[k]||0),0),0);
   const copies=(label:string,total:number,verified:number,bytes:number,verifiedBytes:number)=>`
-    <div><b>${label} · ${size(bytes)}</b>
+    <div><b>${label} · ${storageSize(bytes)}</b>
     <progress aria-label="${label} gecontroleerd" max="${Math.max(bytes,1)}" value="${verifiedBytes}"></progress>
-    <span class="small">${verified} van ${total} gecontroleerd · ${size(verifiedBytes)}</span></div>`;
+    <span class="small">${verified} van ${total} gecontroleerd · ${storageSize(verifiedBytes)}</span></div>`;
   const labels:Record<string,string>=worker?
     {local:'Alleen lokaal','local+s3':'Lokaal + kopie bij werker',s3:'Alleen bij werker'}:
     {local:'Alleen lokaal','local+s3':'Lokaal + kopie in S3',s3:'Alleen S3','s3+local':'S3 + lokale kopie'};
@@ -1009,16 +1042,18 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
     <div class="admStorageUsage">
     ${copies('Originelen',totals('Total'),totals('Remote'),totals('OriginalBytes'),totals('RemoteBytes'))}
     ${copies('Partijen',totals('Sets'),totals('RemoteSets'),totals('PartBytes'),totals('RemotePartBytes'))}
-    </div><p class="small">Lokale bestanden · ${size(totals('LocalBytes','LocalPartBytes'))} aan originelen en partijen. De telling omvat ook opnames die alleen lokaal blijven.</p>`:''}
+    </div><p class="small">Lokale bestanden · ${storageSize(totals('LocalBytes','LocalPartBytes'))} aan originelen en partijen. De telling omvat ook opnames die alleen lokaal blijven.</p>`:''}
     ${worker?`<p class="small">Bij een dubbele kopie speelt Akkoord eerst het lokale bestand af. De cache is tijdelijke ruimte voor afspelen via de werker.${!worker.remote_only?' Alleen bij de werker opslaan is uitgeschakeld op de Akkoord-server.':''}</p>`:''}
     ${worker||data.s3||t.queued+t.waiting+t.running?`<p class="small">Kopieën · ${t.running} bezig · ${t.queued} in de wachtrij · ${t.waiting} wachten op een nieuwe poging</p>`:''}
     ${problems.length?`<p class="small" role="alert">Kopiëren mislukt · ${problems.join(' · ')}. Controleer de opslag en probeer het opnieuw bij Verwerking.</p>`:''}
     <p class="small">${worker||data.s3?'De keuze geldt voor originelen en partijen van alle opnames. Wie ze kan beluisteren in Akkoord blijft gelijk. Luisterkopieën blijven lokaal. Akkoord controleert de nieuwe kopie voordat de vorige verdwijnt.':'S3 is niet ingesteld op deze server. De luisterkopieën blijven altijd lokaal.'}</p>
     ${data.foreign?`<p class="small" role="alert">${data.foreign} bestanden horen bij een andere of niet-bereikbare opslag. Controleer de serverinstellingen.</p>`:''}
     ${data.pending_delete?`<p class="small">Nog op te ruimen · ${data.pending_delete}</p>`:''}
+    ${!fixed?`<div class="admrow"><button class="sm" type="button" data-audit>Lokale bestanden controleren</button></div><div class="small" aria-live="polite" data-audit-results></div>`:''}
     <form class="admpl"><div><b>Hele server</b><span class="small">Voor bands zonder eigen keuze</span></div>${pick(data.default)}${save}</form>
     ${data.bands.length?`<form class="admpl"><label class="small"><span>Band</span><select name="band">${data.bands.map(b=>`<option value="${b.id}" ${b.id===band?'selected':''}>${esc(b.band)}</option>`).join('')}</select></label>
     <div></div>${save}</form><p class="small" role="status"></p>`:''}`;
+  bindStorageAudit(box);
   const [global,one]=box.querySelectorAll<HTMLFormElement>('form');
   if(fixed) {
     for(const node of [...box.children]) if (!node.querySelector('h3') && node!==one && node.getAttribute('role')!=='status')node.remove();

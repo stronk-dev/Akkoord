@@ -126,15 +126,21 @@ try {
   check(await p.until(`const root=document.querySelector('#admStorage');return root.textContent.includes('Verbonden')&&
     root.textContent.includes('Akkoord versleutelt de bestanden vóór verzending')&&root.querySelector('[value=s3]').disabled&&
     !root.querySelector('[value="local+s3"]').disabled`),'app encrypts before sending to the mirror');
+  await p.click('#admStorage [data-audit]');
+  check(await p.until(`return document.querySelector('[data-audit-results]').textContent.includes('verwijdert niets')`),'compare local recording files without a deletion');
   await p.click('#admStorage [data-trust] summary');
   check(await p.ev(`const root=document.querySelector('#admStorage');return root.querySelector('[data-trust]').open &&
     root.querySelector('.admPin').textContent==='a1'.repeat(32)&&!root.querySelector('[value="s3+local"]')&&root.textContent.includes('TLS 1.3')`),'trust details and a single worker mirror');
   for(const [w,h] of sizes){
     await p.size(w,h);
-    await p.ev(`document.getElementById('admStorage').scrollIntoView({block:'center',behavior:'instant'})`);
+    await p.ev(`document.querySelector('.admWorker').scrollIntoView({block:'start',behavior:'instant'});window.scrollBy(0,-65)`);
     await sleep(160);
     check(await p.ev(`return [...document.querySelectorAll('#admStorage,.admWorker,.admWorker dd,#admStorage button,#admStorage select')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'worker status and actions fit at '+w);
-    if(shots) await p.shot(shots+'/worker-'+w+'.png');
+    if(shots){
+      await p.shot(shots+'/worker-'+w+'.png');
+      await p.ev(`document.querySelector('[data-audit-results]').scrollIntoView({block:'center',behavior:'instant'})`);
+      await p.shot(shots+'/audit-'+w+'.png');
+    }
   }
   await p.ev(`const f=document.querySelector('#admStorage form:last-of-type'),s=f.querySelector('[name=policy]');s.value='local+s3';s.dispatchEvent(new Event('change'));f.requestSubmit()`);
   check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('De toegangsrechten in Akkoord blijven gelijk')`),'confirm before copying existing recordings');

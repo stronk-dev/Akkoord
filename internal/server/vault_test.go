@@ -116,6 +116,15 @@ func TestPrivateStorageWorker(t *testing.T) {
 	if err = s.st.CheckTarget(ctx, "worker-other"); !errors.Is(err, store.ErrConflict) {
 		t.Fatal("target switch bypassed restore")
 	}
+	want(t, peer.do("GET", admin+"?audit=local", nil, nil), 404)
+	unknown := filepath.Join(local, "unknown-private-file")
+	check(os.WriteFile(unknown, []byte("test"), 0600))
+	var audit storageAudit
+	want(t, owner.do("GET", admin+"?audit=local", nil, &audit), 200)
+	if audit.Parts.Files != 1 || audit.Originals.Files != 1 || audit.Unknown.Bytes != 4 || audit.Missing != 0 || audit.SizeMismatch != 0 {
+		t.Fatalf("bad local inventory %+v", audit)
+	}
+	check(os.Remove(unknown))
 	beforeAlias := awaitPart(t, s, ws, id, "local+s3")
 	set("s3+local", 200)
 	p := awaitPart(t, s, ws, id, "local+s3")
@@ -149,6 +158,10 @@ func TestPrivateStorageWorker(t *testing.T) {
 	// Exercise the actual encrypted fallback by temporarily moving a local bundle.
 	localBundle := filepath.Join(local, p.Key)
 	check(os.Rename(localBundle, localBundle+".offline"))
+	want(t, owner.do("GET", admin+"?audit=local", nil, &audit), 200)
+	if audit.Missing != 1 || audit.Unknown.Files != 1 {
+		t.Fatalf("missing file went undetected %+v", audit)
+	}
 	read(owner, "/audio?v=part:bass", 206)
 	check(os.Rename(localBundle+".offline", localBundle))
 	if s.vault.storage.CacheUsed() == 0 {

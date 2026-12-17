@@ -16,6 +16,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/fed"
@@ -46,6 +47,7 @@ type server struct {
 	// Recording space admission (recording_space.go).
 	recReserve   uint64
 	recFree      func(string) (uint64, bool)
+	auditRunning atomic.Bool
 	recAdmission sync.Mutex
 	// optional ffmpeg (ffmpeg.go, recjobs.go): "" disables the server derivations
 	ff        tools

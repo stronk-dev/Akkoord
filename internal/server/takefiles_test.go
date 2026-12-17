@@ -82,6 +82,12 @@ func TestTakeFileRollbackAndRecovery(t *testing.T) {
 	if _, err = os.Stat(file("")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("previous file survived")
 	}
+	check(os.WriteFile(file(good), []byte("size"), 0600))
+	var a storageAudit
+	check(a.scan(ctx, s))
+	if a.SizeMismatch != 1 || a.Missing != 0 || a.Unknown.Files != 0 {
+		t.Fatalf("wrong size check %+v", a)
+	}
 	now := time.Now()
 	for _, name := range []string{"1.proxy.webm.job-2-1.part", "1.part", ".copy-123", "unknown", ".copy-999"} {
 		f := filepath.Join(s.recDir, name)
