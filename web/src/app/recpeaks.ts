@@ -14,7 +14,10 @@ const subs: (() => void)[] = [];
 const onLoad = () => { for (const f of subs) f() };
 
 /** Redraw when a level index or block arrives. */
-export function onPeaks(f: () => void) { subs.push(f) }
+export function onPeaks(f: () => void) {
+  subs.push(f);
+  return () => { const i = subs.indexOf(f); if (i >= 0) subs.splice(i, 1) };
+}
 
 /** The levels of recording id (once per session; null when the server has none). */
 export function levelsOf(id: number): Promise<Info | null> {

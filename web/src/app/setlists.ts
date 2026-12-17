@@ -11,6 +11,7 @@ import { onLive } from './live.ts';
 import { offBadge } from './offline.ts';
 import { icon } from './icons.ts';
 import { loadBandSongs, playSet, printSet, type SetEntry } from './songs.ts';
+import { playSetLink } from './follow.ts';
 import { linkSources } from './sources.ts';
 import { onPlayer, queueItems, queueState, type QItem } from './recplayer.ts';
 import { listenSongs } from './recordings.ts';
@@ -76,10 +77,10 @@ function listenLine(it: Item) {
   const links = linkSources(d && parseSong(d.body).meta.link);
   const via = listening.get(it);
   const path = '/liedjes/' + it.song + '?bronnen=1' + (it.version ? '&amp;versie=' + it.version : '');
-  const labels = [...new Set(links.map(l => l.label))].join(' / ');
-  return `<div class="listen-via small"><strong>${via ? 'In de rij · ' + via : 'Buiten de rij · geen bandtake beschikbaar'}</strong>
+  const buttons = links.map((l,i) => `<button type="button" class="sm" data-a="listenlink" data-link-index="${i}">${icon('listen')} ${l.label}${links.length>1?' '+(i+1):''} afspelen</button>`).join('');
+  return `<div class="listen-via small"><strong>${via ? 'In de rij · ' + via : links.length ? 'Los afspelen · geen bandtake' : 'Geen opname of afspeellink'}</strong>
     ${it.transpose ? `<span>Setlijst ${fmtSteps(it.transpose)} · ${via ? 'controleer Toonhoogte in de speler' : 'links veranderen niet van toonhoogte'}</span>` : ''}
-    <a href="${path}">${labels ? labels + ' apart afspelen' : 'Bronnen'}</a></div>`;
+    ${buttons || `<a href="${path}">Bronnen</a>`}</div>`;
 }
 let fillMin = 45, fillSugg: Candidate[] | null = null; // "vul aan tot N minuten"
 const hintHtml = (hs: string[]) => hs.length ? `<li class="lhint">${hs.map(h => `<span>${icon('warn')} ${esc(h)}</span>`).join('')}</li>` : '';
@@ -217,8 +218,8 @@ function drawMain() {
         <input type="date" id="lDate" value="${esc(c.date)}" aria-label="Datum" data-tip="Datum van het optreden of de repetitie">
         <input id="lPlace" value="${esc(c.place)}" placeholder="Plaats" aria-label="Plaats">
         <div class="lplay">
-        <button class="pri" data-a="playall" data-tip="Alle liedjes achter elkaar op het podium; pijltjes of tikken bladeren door, aan het eind naar het volgende liedje">${icon('play')} Spelen</button>
-        ${app.me ? `<button data-a="listen" aria-label="Luisteren: band-takes" data-tip="De opnames van de band achter elkaar beluisteren: per liedje de referentie-take (zonder referentie: de nieuwste take), in de speler onderin. Per liedje zie je wat speelt en welke links je apart kunt openen.">${icon('listen')} <span><span class="listen-label">Luisteren: </span>band-takes</span></button>` : ''}
+        <button class="pri" data-a="playall" data-tip="Alle liedjes achter elkaar op het podium; pijltjes of tikken bladeren door, aan het eind naar het volgende liedje">${icon('play')} Podium</button>
+        ${app.me ? `<button data-a="listen" aria-label="Luisteren: band-takes" data-tip="De opnames van de band achter elkaar beluisteren: per liedje de referentie-take (zonder referentie: de nieuwste take), in de speler onderin. Per liedje zie je wat speelt en welke links je apart kunt openen.">${icon('listen')} <span>Luisteren<span class="listen-label">: band-takes</span></span></button>` : ''}
         ${logNow ? logButton : ''}
         <button data-a="options" aria-expanded="${optionsOpen}" aria-controls="lOptions">${optionsOpen ? 'Minder' : 'Meer'} ${icon('down')}</button>
         </div>
@@ -459,6 +460,16 @@ function bind() {
       }
       case 'fillall': if (fillSugg) { for (const f of fillSugg) c.items.push({ song: f.id }); fillSugg = null; await loadDocs(c.items.flatMap(x => x.song ? [x.song] : [])); queueSave(); drawMain() } break;
       case 'fillx': fillSugg = null; drawMain(); break;
+      case 'listenlink': {
+        if (!it?.song || !listening.has(it)) break;
+        const doc = docs.get(it.version || it.song);
+        if (!doc) break;
+        playSetLink({key:'b'+it.song, song:it.song, version:it.version, body:doc.body,
+          rev:doc.rev, editable:false, semis:it.transpose}, Number(b.dataset.linkIndex));
+        localRow = {id:c.id,rev:c.rev,index:i};
+        drawPoint(); emit('setcue');
+        break;
+      }
       case 'listen': {
         // One entry per performance, including repeated songs in different keys.
         // Capo changes the fingering only.
@@ -520,7 +531,7 @@ function bind() {
     const b = t.closest<HTMLElement>('[data-id]'); if (!b) return null;
     const id = +b.dataset.id!;
     return [{ label: 'Openen', icon: 'open', run: () => openSet(id) },
-      { label: 'Spelen', icon: 'play', run: () => openSet(id).then(() => document.querySelector<HTMLElement>('#lMain [data-a="playall"]')?.click()) },
+      { label: 'Podium', icon: 'play', run: () => openSet(id).then(() => document.querySelector<HTMLElement>('#lMain [data-a="playall"]')?.click()) },
       { label: 'Afdrukken', icon: 'page', run: () => openSet(id).then(() => document.querySelector<HTMLElement>('#lMain [data-a="print"]')?.click()) }];
   });
 }

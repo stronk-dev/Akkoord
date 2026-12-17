@@ -1,3 +1,4 @@
+import { fmtSteps } from '../song/chord.ts';
 import { pitchSlot } from './pitch.ts';
 import { initJudge, loadJudge, judgeButton, judged, ratingLine, suggestions, revealButton, openJudge, JUDGE_CSS } from './judge.ts';
 import { shareCard } from './spaceshare.ts';
@@ -2013,7 +2014,7 @@ export async function listenSongs(songIds: number[], transpositions: number[] = 
     if (!r) { found[i] = null; continue }
     const gig = transpositions[i] ?? 0;
     const via = (f.reference ? 'Referentie-take van de band' : 'Nieuwste take van de band') +
-      (gig ? ` · Optreden ${gig > 0 ? '+' : ''}${gig}` : '');
+      (gig ? ` · Optreden ${fmtSteps(gig)}` : '');
     items.push(r.take ? { ...toP(r), via, gig } : { ...toP(r), qs: f.chapter.start, qe: f.chapter.end, via, gig });
   }
   if (!current()) return;
@@ -2120,7 +2121,7 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
       ? `<a class="sr-timing" href="/liedjes/${songId}?${version?`versie=${version}&amp;`:''}uitlijnen=${h.r.id}:${esc(h.chapter)}">Timing…</a>` : '';
     return `<li class="sr-t${isRef ? ' isref' : ''}${on(h) ? ' on' : ''}" data-k="${esc(key(h))}">
       <button class="sm rl-play" data-rp="${i}" aria-label="Afspelen" data-tip="Deze versie van het liedje afspelen">${icon(on(h) ? 'pause' : 'play')}</button>
-      <span class="rl-when"><a href="${esc(sessieHref(h.r))}" data-tip="Naar de sessie van die dag">${dayShort(h)}</a>${h.r.part ? `<span>${esc(h.r.part)}</span>` : ''}${flags}${timing}${panel?.along('take:' + key(h)) ?? ''}</span>
+      <span class="rl-when"><a href="${esc(sessieHref(h.r))}" data-tip="Naar de sessie van die dag">${dayShort(h)}</a>${h.r.part ? `<span>${esc(h.r.part)}</span>` : ''}${flags}${timing}${panel?.along('take:' + key(h)) ?? ''}${panel?.takeInfo('take:' + key(h)) ?? ''}</span>
       <span class="sr-i"><a class="sr-o" href="/opnames/${h.r.id}?t=${h.c.start}" data-tip="${esc(tip)}">${what || '<span class="rl-kind">Take</span>'}${sub ? ` <span class="tsub">${esc(sub)}</span>` : ''}</a>${verTag(songId, (h.c as RChapter).version)}${badges}${pills}</span>
       <span class="small rtime">${clock(h.c.end - h.c.start)}</span>
       <span class="sr-a">${canRef(h) ? `<button class="sm" data-rr="${i}" aria-pressed="${isRef}" aria-label="Referentie" data-tip="${isRef ? 'De referentie van de band (klik om weg te halen)' : 'Maak dit de referentie van de band: de versie om mee te spelen'}">${icon('flag')}</button>` : '<span></span>'}${h.chapter ? `<button class="sm rfav" data-rf="${i}" aria-pressed="${mine}" aria-label="Mijn favoriete take" data-tip="${mine ? 'Jouw favoriete take (klik om weg te halen)' : 'Kies dit als jouw favoriete take (alleen voor jou)'}${vs.length ? ': ' + esc(vs.map(v => v.name).join(', ')) : ''}">${icon('star')}${n ? `<b>${n}</b>` : ''}</button>` : '<span></span>'}<button class="sm" data-ab="${i}" aria-pressed="${ab.includes(key(h))}" data-tip="Vergelijken: kies twee versies (A/B)">${ab[0] === key(h) ? 'A' : ab[1] === key(h) ? 'B' : 'A/B'}</button><button class="sm" data-rl="${i}" aria-pressed="${isL}" aria-label="Herhalen" data-tip="Herhalen om mee te oefenen">${icon('repeat')}</button></span>
@@ -2137,7 +2138,7 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
     const rated = hits.some(h => judged(h.recording, h.chapter)?.votes.some(v => v.rating));
     const nh = hits.some(isReference) ? undefined : newest();
     const takes = hits.filter(h => h.r.take).length;
-    const head = `<p class="srh small"><span class="srh-n">${hits.length} ${hits.length === 1 ? 'versie' : 'versies'}</span>${takes && takes < hits.length ? `<span>${takes} ${takes === 1 ? 'take' : 'takes'}</span>` : ''}</p>${!nh ? '' : `<p class="rrefh small">${icon('flag')} <span>Nog geen referentie gekozen: Meespelen en Luisteren nemen de nieuwste take, <a href="/opnames/${nh.r.id}">${dayShort(nh)}</a>.</span></p>`}`;
+    const head = `<p class="srh small"><span class="srh-n">${hits.length} ${hits.length === 1 ? 'uitvoering in beeld' : 'uitvoeringen in beeld'}</span>${takes && takes < hits.length ? `<span>waarvan ${takes} ${takes === 1 ? 'gepubliceerde take' : 'gepubliceerde takes'}</span>` : ''}</p>${!nh ? '' : `<p class="rrefh small">${icon('flag')} <span>Nog geen referentie gekozen: Meespelen en Luisteren nemen de nieuwste take, <a href="/opnames/${nh.r.id}">${dayShort(nh)}</a>.</span></p>`}`;
     const abBar = ab.length === 2 ? `<div class="row rab"><b class="small">A/B</b><span class="small">A: ${dayShort(hits[at(ab[0])])} · B: ${dayShort(hits[at(ab[1])])}</span><button class="sm pri" data-abx data-tip="Wissel tussen A en B op dezelfde plek in het liedje">${icon('repeat')} Wissel</button><button class="sm" data-abc>Stoppen</button></div>`
       : ab.length === 1 ? '<p class="small rab">Kies nog een versie om te vergelijken (A/B).</p>' : '';
     const group = (h: Hit) => isReference(h) ? 'ref' : rated ? 'ranked' : (by.get(takeKey(h))?.length ?? 0) ? 'fav' : 'rest';
@@ -2252,7 +2253,7 @@ export async function recSong(id: number | null, context?: SourceContext) {
   const label = n ? n + (n === 1 ? ' opname' : ' opnames') : '';
   b.setAttribute('aria-label', 'Bronnen van dit liedje' + (label ? ' · ' + label : ''));
   b.dataset.tip = 'Bronnen · links, sporen en takes' + (label ? ' uit ' + label : '') + '. Eén opname kan meerdere takes bevatten.';
-  b.innerHTML = `${icon('wave')}<span class="tkl"> Bronnen</span>${n ? ` <span class="tkn">${n}<span class="tkl"> opn.</span></span>` : ''}`;
+  b.innerHTML = `${icon('wave')}<span class="tkl"> Bronnen</span>${n ? ` <span class="tkn">${n}<span class="tkl"> ${n===1?'opname':'opnames'}</span></span>` : ''}`;
 }
 /** The song's takes on a timeline with the reference and A/B (the song bar's Opnames, a take's A/B vergelijken). */
 function openSongRecs(song = barSong, compare = 0) {
@@ -2524,6 +2525,7 @@ h2 .rbadge{font-size:12px}
 #sRecs li.sr-t.isref{box-shadow:inset 3px 0 0 #1c7ed6}
 #sRecs .sr-t>.rl-play{grid-area:p;align-self:center}
 #sRecs .rl-when{grid-area:w;display:flex;flex-wrap:wrap;align-items:center;gap:0 6px;min-width:0;font-size:13.5px;color:var(--mut)}
+#sRecs .source-facts{flex-basis:100%;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
 #sRecs .rl-when a{flex:none;color:var(--ink);font-weight:650;text-decoration:none}#sRecs .rl-when a:hover{text-decoration:underline}
 #sRecs .rl-when>span:not(.rl-f)::before{content:"· "}
 #sRecs .rl-when .rl-f{margin:0}
@@ -2749,7 +2751,7 @@ export function initRecordings() {
   sb.dataset.tip = 'Bronnen · links, sporen, takes en de referentie';
   sb.innerHTML = icon('wave') + '<span class="tkl">Bronnen</span>';
   sb.onclick = () => openSongRecs();
-  $('sLinks').after(sb);
+  $('sAddLink').before(sb);
   // The editor's "Selectie publiceren": the dialog with its songs ticked.
   onEditionRequest(async ({ recording, chapters }) => { if (cur?.id === recording) await publishSelection(cur, true, chapters) });
   bind();

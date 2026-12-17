@@ -326,6 +326,16 @@ try {
   await shot('fail-150');
   await A.click('#recNow.np-along [data-a=close]');
 
+  const set = await A.ev(`return (await fetch('/api/setlists',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({name:'Alleen links',items:[{song:${s1.id}}]})})).json()`);
+  await A.go('/setlijsten/'+set.id);
+  await A.until("return !!document.querySelector('#lMain [data-a=listen]')");
+  hits.length=0;
+  await A.click('#lMain [data-a=listen]');
+  check(await A.until("return document.querySelectorAll('[data-a=listenlink]').length===2") && !hits.length,'link-only row offers both providers without contacting either');
+  await A.click('[data-a=listenlink][data-link-index="0"]');
+  check(await A.until("return vSets.classList.contains('active') && !!document.querySelector('#dkMedia iframe.pl-yt')"),'explicit link opens the player on the setlist');
+  await A.click('#recNow.np-along [data-a=close]');
+
   // The setting: off gives the link and the manual clock; nothing goes to the providers.
   await A.go('/ik/instellingen');
   await A.until(`return document.querySelector('[data-set=embeds][data-v=false]')`);

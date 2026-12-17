@@ -327,7 +327,7 @@ try {
   await A.type('#learnFilter','mine');
   check(await A.ev(`return !document.querySelector('#learnMine [data-song="${song.id}"]').hidden&&!document.querySelector('#learnMine [data-tick="${song.id}"]').checked`),'part practice does not complete the learning assignment');
   await A.go('/liedjes/'+song.id);
-  await A.click('#sInfo');await A.click('#inspB [data-a=roles]');
+  await A.click('#sTogether #sRoles');
   await A.until(`return !!document.querySelector('.songRoles[open] [data-role="practice"],.songRoles[open] [data-role="more"]')`);
   if(!await A.ev(`return !!document.querySelector('.songRoles[open] [data-role="practice"]')`))
     await A.click('.songRoles[open] [data-role="more"]');

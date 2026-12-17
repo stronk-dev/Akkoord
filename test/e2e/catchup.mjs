@@ -34,6 +34,7 @@ try{
     await call(a,'PUT',path,{base,part:{label,state:'open'}});
   };
   await role('Tweede stem');
+  check(!(await call(a,'GET','/api/catchup')).items.some(i=>i.kind==='role'), 'no personal role edits in missed changes');
   sql(`UPDATE events SET updated_at=unixepoch()-172800;
     UPDATE setlists SET updated_at=unixepoch()-172800;
     UPDATE song_role_revisions SET created_at=unixepoch()-172800;

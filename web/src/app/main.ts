@@ -20,7 +20,7 @@ import { initPlanner, showPlanner } from './planner.ts';
 import { fillMoment } from './moments.ts';
 import { initPractice, showPractice } from './practice.ts';
 import { initRecordings, showRecordings, leaveEditor } from './recordings.ts';
-import { enteringView, initNowPlaying } from './nowplaying.ts';
+import { enteringView, initNowPlaying, leaveSheet, restoreSheet } from './nowplaying.ts';
 import { initSamen } from './bandsession.ts';
 import { initBottom } from './bottom.ts';
 import { initListen } from './listen.ts';
@@ -99,6 +99,7 @@ async function route(following?:()=>boolean) {
   }
   hideLanding();
   const skel = gated();
+  if (v !== 'liedjes' && $('vSongs').matches('.active.has-song')) leaveSheet();
   if (!skel && !$(VIEWS[v]).classList.contains('active')) enteringView();
   for (const [k, el] of Object.entries(VIEWS)) $(el).classList.toggle('active', !skel && k === v);
   for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-nav]')) {
@@ -110,7 +111,7 @@ async function route(following?:()=>boolean) {
   if (skel) { skeleton(v); return }
   $('vSkel').classList.remove('active'); $('vSkel').replaceChildren(); drawLogin();
   if (v === 'vandaag') await showToday();
-  if (v === 'liedjes') { await showSongs(id, following); fillMoment() }
+  if (v === 'liedjes') { await showSongs(id, following); restoreSheet(); fillMoment() }
   if (v === 'setlijsten') await showSets(id, following);
   if (v === 'planner') await showPlanner(month, following);
   if (v === 'oefenen') await showPractice();

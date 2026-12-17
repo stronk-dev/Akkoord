@@ -850,7 +850,7 @@ export function practiceSong(id: number | null, sections: () => string[]) {
     btn.id = 'sPractice'; btn.className = 'sm'; btn.innerHTML = icon('list'); btn.setAttribute('aria-label', 'Op mijn werklijst');
     btn.dataset.tip = 'Op je werklijst: dit liedje of een stuk eruit moet nog werk hebben';
     btn.onclick = () => { const b = document.getElementById('prBar'); if (b && !b.hidden) b.hidden = true; else if (barSong) openBar('') };
-    bar.insertBefore(btn, $('sPrint'));
+    $('sInfo').before(btn);
   }
   let tr = document.getElementById('sTrain');
   if (!tr && bar) {

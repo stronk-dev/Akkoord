@@ -1,7 +1,8 @@
 // Timing edits the selected performance. The source player remains mounted.
 import { esc, api } from './core.ts';
 import { icon } from './icons.ts';
-import { coarse } from './recpeaks.ts';
+import { drawPeaks, levelsOf, onPeaks } from './recpeaks.ts';
+import type { WaveSource } from './recplayer.ts';
 import { arranged, fmtClock, type Song } from '../song/parse.ts';
 import { spanAt } from '../song/timeline.ts';
 import { performanceSpans, performanceLines, validBlocks, moveBlock, ms, type Block, type Alignment } from '../song/performance.ts';
@@ -9,7 +10,7 @@ import { performanceSpans, performanceLines, validBlocks, moveBlock, ms, type Bl
 interface Host {
   current:Alignment; path:string; title:string; song:Song; duration:number;
   available:{name:string;blocks:Block[]}[]; initial:Block[]; copy:boolean; changed:boolean;
-  recording?:number; automaticReason?:'plan'|'server'; toRaw(t:number):number;
+  waves: WaveSource[]; recording?:number; automaticReason?:'plan'|'server'; toRaw(t:number):number;
   time():number; playing():boolean; toggle():void; seek(t:number):void;
   saved(a:Alignment):void; valid():boolean;
 }
@@ -112,7 +113,6 @@ export function editTiming(h:Host){
   const action=(a:string)=>el<HTMLButtonElement>('[data-te="'+a+'"]');
   const message=(s:string)=>el('[role=status]').textContent=s;
   const wave=el('.te-wave'),cv=el<HTMLCanvasElement>('canvas');
-  let samples:Awaited<ReturnType<typeof coarse>>=null;
   const names=(b:Block)=>sections[b.seq]?.name??'Niet in het blad';
   const position=(t:number)=>100*Math.min(1,Math.max(0,t/length))+'%';
   function paint(){
@@ -124,11 +124,12 @@ export function editTiming(h:Host){
       g.fillRect(x,0,w*(blocks[i+1]?.start??length)/length-x,height);
     });
     g.fillStyle='#817368';
-    for(let i=0;i<w;i+=2){
-      const amp=samples?.amp[Math.floor(h.toRaw(i*length/w)/(samples?.step||1))]??0;
-      const n=Math.max(2,amp*height*.8);
-      g.fillRect(i,(height-n)/2,2,n);
-    }
+    const step=length/w;
+    for(const src of h.waves) drawPeaks(g,{
+      id:src.id,peaks:src.peaks,duration:src.duration||length,
+      W:w,mid:height/2,amp:height/2-4,seconds:length,
+      at:i=>{const t=h.toRaw(i*step);return [t,Math.min(t+step,src.line?.hi??length)]}
+    });
   }
   let active=-2,spans=performanceSpans(h.song,blocks,length,true);
   function tick(){
@@ -241,7 +242,7 @@ export function editTiming(h:Host){
       `<option value="${i}">Versie ${x.rev} · ${esc(x.author)}${x.stale?' · nalopen':''}</option>`).join('')}</select>
       ${btn('restore','Inladen')}`:'Geen eerdere timing beschikbaar.';
   };
-  function finish(){clearInterval(timer);observer.disconnect();dlg.close();dlg.remove();closeEditor=undefined}
+  function finish(){clearInterval(timer);observer.disconnect();unsubscribe();dlg.close();dlg.remove();closeEditor=undefined}
   function exit(){
     if(saving)return;
     if(!changed){finish();return}
@@ -323,9 +324,19 @@ export function editTiming(h:Host){
     wave.onpointercancel=()=>{wave.onpointermove=wave.onpointerup=null;draw()};
   };
   closeEditor=finish;
+  const unsubscribe=onPeaks(paint);
   const observer=new ResizeObserver(paint);observer.observe(wave);
   const timer=window.setInterval(tick,100);
   dlg.showModal();draw();
   message(changed?'Controleer de correctie voor je opslaat.':h.current.private?'Alleen voor jou':'Voor de band');
-  if(h.recording)void coarse(h.recording).then(s=>{if(dlg.isConnected){samples=s;paint()}}).catch(()=>{});
+  // A direct Timing link can open before the player has fetched its
+  // fallback. Only sample recordings already authorised for this source.
+  for(const src of h.waves) void (async()=>{
+    if(src.peaks?.length||await levelsOf(src.id)||!dlg.isConnected)return;
+    const r=await api<{peaks?:number[];duration:number}>('GET','/api/recordings/'+src.id,undefined,true);
+    if(!r.ok||!dlg.isConnected||!h.valid())return;
+    src.peaks=r.j.peaks;
+    if(r.j.duration>0)src.duration=r.j.duration;
+    paint();
+  })();
 }

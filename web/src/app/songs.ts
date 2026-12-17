@@ -157,14 +157,14 @@ let mine: MyView = { semis: 0, capo: null };
 const mineOn = () => !!mine.semis || mine.capo !== null;
 /** Proberen: a band transpose being tried. The editor shows `after` (read-only) until Terug or Toepassen. */
 let trying: { semis: number; before: string; after: string; chords: Grip[]; panes?: { edit: boolean; prev: boolean; tab: typeof view.tab } } | null = null;
-const fmtSemis = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n);
+const fmtSemis = (n: number) => fmtSteps(n) || '±0';
 const bandKind = () => cur?.kind === 'band' && !!app.me;
 
 
 // ---------- measuring + pages ----------
 const MONO = 'ui-monospace,Menlo,Consolas,"Courier New",monospace';
 let CW = 0.6;
-import { initSongRoles, songRoles } from './songroles.ts';
+import { initSongRoles, songRoles, showMyParts } from './songroles.ts';
 export function initSongs() {
   initSongRoles();
   const c = document.createElement('canvas').getContext('2d')!;
@@ -441,6 +441,7 @@ export const rerender = () => { cancelAnimationFrame(rq); clearTimeout(rt); rq =
 
 function drawHead() {
   const t = song.title || 'Naamloos';
+  $('vSongs').dataset.sheetKey = songKeyOpen() + ':' + (cur?.kind === 'band' ? cur.v : '');
   $('sTitle').textContent = t;
   const gig=sheetGig();
   $('sSub').textContent = [gig?`Set · ${gig.index+1}`:'',gig?.transpose?fmtSemis(gig.transpose):'',gig?.capo!=null&&mine.capo===null?'capo '+gig.capo:'',headInfo(song).sub].filter(Boolean).join(' · ');
@@ -449,7 +450,9 @@ function drawHead() {
   $('sLinks').innerHTML = links.map(l => mediaOf(l)
     ? `<a href="${esc(l)}" class="srcchip" data-link="${esc(l)}" data-inapp data-tip="${emb ? `Speelt ${esc(linkName(l))} hier in Meespelen; het blad volgt de speler.` : `Opent ${esc(linkName(l))} apart. Start de klok op het blad zelf.`} Rechtsklik: in nieuw tabblad, kopiëren, verwijderen">${icon('listen')} ${esc(linkName(l))}${emb ? ' ▸' : ' ↗'}</a>`
     : `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-link="${esc(l)}" data-tip="Opent ${esc(linkName(l))} in een nieuw tabblad. Rechtsklik: meer">${icon('listen')} ${esc(linkName(l))}</a>`).join(' ') +
-    (viewing || cur?.kind === 'band' ? '' : `<button class="sm lnk" id="sAddLink">${icon('plus')} Link toevoegen</button>`) + playButton();
+    playButton();
+  $('sAddLink').hidden = !!viewing;
+  $('sRoles').hidden = cur?.kind !== 'band' || !full();
   if ($('vSongs').classList.contains('active')) document.title = `${t} · Akkoord`;
   const st = $('sState');
   const info = cur?.kind === 'band' ? band.find(b => b.id === (cur as any).id) : null;
@@ -459,12 +462,11 @@ function drawHead() {
     st.innerHTML = `<span class="k">Status</span>${icon(STATUS_IC[info.status], '')}<span>${statusLabel(info.status)}</span>${icon('down')}`;
     st.querySelector('.ic')!.classList.add('st');
   }
+  showMyParts(info ? {song:info.id,version:shownVersion()?.id} : undefined);
   talkSong(info?.id ?? null);
   void recSong(info?.id ?? null, info ? {
     version: cur?.kind === 'band' ? cur.v : undefined,
     key: song.meta.key, semis: mine.semis, links,
-    search: karaokeLink(song.title, song.artist),
-    add: viewing ? undefined : () => linkPop($('sRecBtn')),
   } : undefined);
   drawPanes();
   drawVersions();
@@ -481,6 +483,7 @@ function linkPop(anchor: HTMLElement) {
     <p class="small" id="lpHint">${linkHint()}</p>
     <div class="small">Nog niet gevonden? Zoek op:</div>
     <div class="row"><a class="sm" target="_blank" rel="noopener noreferrer" href="https://music.youtube.com/search?q=${q}">YouTube Music</a><a class="sm" target="_blank" rel="noopener noreferrer" href="https://open.spotify.com/search/${q}">Spotify</a><a class="sm" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/results?search_query=${q}">YouTube</a></div>
+    ${karaokeLink(song.title, song.artist)}
     <p class="small">Kopieer daar de link (Delen › Link kopiëren) en plak hem hierboven.</p>`;
   document.body.append(m);
   const r = anchor.getBoundingClientRect();
@@ -1356,7 +1359,7 @@ function startImport(existing: boolean, file?: File, pasted?: string, search = f
 function infoPanel() {
   const b = inspector('Liedacties');
   const isBand = cur?.kind === 'band';
-  b.innerHTML = `<div class="row">${isBand ? '<button data-a="roles">'+icon('users')+' Bezetting</button><button data-a="setlist">'+icon('list')+' Op setlijst…</button>' : ''}${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<div data-played></div>' : ''}
+  b.innerHTML = `<div class="row">${isBand ? '<button data-a="setlist">'+icon('list')+' Op setlijst…</button>' : ''}${app.me ? '<button data-a="lookup">'+icon('search')+' Liedtekst zoeken</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<div data-played></div>' : ''}
     ${isBand ? `<h3>Versies en geschiedenis</h3><div class="row"><button data-a="hist">Geschiedenis</button><button data-a="fork">${icon('branch')} Nieuwe versie</button><button data-a="versions">${icon('layers')} Alle versies</button><button data-a="merge">${icon('merge')} Samenvoegen met…</button></div>
     <p class="small">Een nieuwe versie is een kopie om mee te spelen; de bandversie blijft. Twee keer hetzelfde liedje in de lijst? Voeg ze samen als versies.</p>` : ''}<h3>Blad</h3>
     <div class="row"><label class="small">Max. pagina's <select data-v="maxPages">${[1, 2, 3, 4].map(v => `<option${settings.maxPages === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -1382,7 +1385,6 @@ function infoPanel() {
   b.onclick = async e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
     if (!t || !cur) return;
-    if (t.dataset.a === 'roles' && cur.kind === 'band') { void songRoles({song:cur.id,version:shownVersion()?.id}); return }
     if (t.dataset.a === 'setlist' && cur?.kind === 'band') { void addToSetMenu(cur.id); return }
     if (t.dataset.a === 'lookup') { startImport(true,undefined,undefined,true); return }
     if (t.dataset.a === 'lyrics') { startImport(true); return }
@@ -1685,7 +1687,7 @@ function stageRender() {
   // My view plus the temporary ±; the gig's transpose is the set's, not mine.
   const own = (e ? e.mine?.semis ?? 0 : trying ? 0 : mine.semis) + viewSemis;
   $('stageT').textContent = fmtSemis(own);
-  $('stageLay').textContent = { auto: 'Auto', pages: 'Pagina’s', scroll: 'Scrollen' }[settings.stageLayout];
+  $('stageLay').textContent = { auto: 'Indeling', pages: 'Pagina’s', scroll: 'Scrollen' }[settings.stageLayout];
   stagePage = Math.min(stagePage, f.pages - 1);
   const st = $('stage'), top = st.scrollTop;
   st.classList.toggle('scroll', scrolling);
@@ -1807,7 +1809,11 @@ function songSeconds(): number {
   return m ? +m[1] * 60 + +m[2] : 210;
 }
 function drawAuto() {
-  $('stagePlay').innerHTML = icon(auto ? 'pause' : 'play'); $('stagePlay').setAttribute('aria-label', auto ? 'Pauze' : 'Automatisch doorbladeren');
+  const turn = $('stagePlay');
+  if (turn.getAttribute('aria-pressed') !== String(!!auto)) {
+    turn.textContent = auto ? 'Stop bladeren' : 'Bladeren';
+    turn.setAttribute('aria-pressed', String(!!auto));
+  }
   $('stageSpd').textContent = Math.round(speed() * 100) + '%';
   $('stageBar').hidden = !auto;
   ($('stageBar').firstElementChild as HTMLElement).style.width = (autoP * 100).toFixed(1) + '%';
@@ -2139,8 +2145,9 @@ function bind() {
   };
   onCtx($('pages'), pagesCtx);
   onCtx($('gm'), matrixCtx);
+  $('sAddLink').onclick = () => linkPop($('sAddLink'));
+  $('sRoles').onclick = () => { if (cur?.kind === 'band') void songRoles({song:cur.id,version:shownVersion()?.id}) };
   $('sLinks').addEventListener('click', e => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('#sAddLink'); if (b) { linkPop(b); return }
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-inapp]');
     if (a && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); playLink(a.dataset.link!) }
   });
