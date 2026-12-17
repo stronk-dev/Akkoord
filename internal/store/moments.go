@@ -42,17 +42,18 @@ const (
 )
 
 // MomentKinds in the order they win when more than one is due.
-var MomentKinds = []string{"gig_gap", "member_left", "after_jam", "be_found", "sub_list"}
+var MomentKinds = []string{"gig_gap", "member_left", "after_jam", "be_found", "sub_list", "prep"}
 
 // momentOnce: kinds offered once per subject forever (no row pruning).
 func momentOnce(kind string) bool { return kind == "be_found" || kind == "sub_list" }
 
 // momentAdultOnly: kinds never shown to someone marked jonger dan 16.
-func momentAdultOnly(kind string) bool { return kind != "after_jam" }
+func momentAdultOnly(kind string) bool { return kind != "after_jam" && kind != "prep" }
 
 // MomentCard is one card, as its person sees it. The client writes the
 // words; the server only says what the moment is.
 type MomentCard struct {
+	PrepCheck
 	Kind    string `json:"kind"`
 	Subject string `json:"subject"`
 	Band    string `json:"band,omitempty"` // member_left, gig_gap, be_found: the band; after_jam: the host
@@ -180,6 +181,9 @@ func (s *Store) Moment(ctx context.Context, v Member, may MomentMay) (*MomentCar
 // momentsOf: the cards of one kind that are due for v now.
 func (s *Store) momentsOf(ctx context.Context, kind string, v Member, may MomentMay, now time.Time) []MomentCard {
 	switch kind {
+	case "prep":
+		checks, _ := s.bandChecks(ctx, v, 0, now)
+		return checks
 	case "member_left":
 		return s.momentLeft(ctx, v, may, now)
 	case "gig_gap":
