@@ -88,7 +88,7 @@ try {
   check(await A.ev(`return document.querySelector('#inspT').textContent.includes('Bronnen') &&
     !!document.querySelector('#sRecs [data-along^="take:"]') &&
     !document.querySelector('#sLinks [data-karaoke]') && document.querySelectorAll('.song-job[role=group]').length===3`),'Bronnen groups playable takes and link search by song');
-  const details = await A.ev(`return [...document.querySelectorAll('#sRecs li.sr-t')].map(row=>{
+  const details = await A.ev(`return [...document.querySelectorAll('#sRecs .rtl > li.sr-t')].map(row=>{
     const f=row.querySelector('.source-facts');
     return {source:'take:'+row.dataset.k, text:f?.offsetHeight ? f.innerText : ''};
   })`);
@@ -171,7 +171,7 @@ try {
   check(ph.l <= 1 && ph.r >= ph.w - 1 && ph.b >= ph.h - 2 && ph.t > 40 && ph.modal === 'true', 'phone: a bottom sheet over the full width', ph);
   g = await B.ev(geo);
   check(!g.out.length && !g.sw && g.play === 1, 'phone: nothing sticks out, the play buttons aligned', g);
-  const rows = await B.ev(`return [...document.querySelectorAll('#sRecs li.sr-t')].map(l=>{
+  const rows = await B.ev(`return [...document.querySelectorAll('#sRecs .rtl > li.sr-t')].map(l=>{
     const info=l.querySelector('.source-facts');
     return {height:l.offsetHeight, info:info?.offsetHeight, date:!!l.querySelector('.rl-when a')};
   })`);
@@ -183,6 +183,7 @@ try {
 
   await B.click('#sActions');
   await shot(B, 'header-390');
+  check(await B.ev(`return sRecBtn.querySelector('.tkn .tkl').offsetWidth>0&&sRecBtn.innerText.includes('opname')`),'phone shows what the recording count means');
   check(await B.ev(`return [...document.querySelectorAll('.song-job')].every(g=>g.scrollWidth<=g.clientWidth+1&&g.offsetHeight>0)`),'expanded phone groups fit');
   // The other theme: the panel uses the theme's colours.
   await A.size(1440, 900);

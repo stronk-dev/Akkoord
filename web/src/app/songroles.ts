@@ -115,14 +115,19 @@ export function showMyParts(target?:Target) {
     const r=await api<SongRoles>('GET',path(target),undefined,true);
     if(seq!==songSeq||id!==activeSong||!full()||id!==owner()+'/'+path(target))return;
     const parts=r.ok?myParts(r.j):[];
-    box.textContent=parts.length?'Jij speelt '+parts.join(', '):'';
-    box.hidden=!parts.length;
+    const active=r.ok?r.j.parts.filter(p=>p.state!=='skip'):[];
+    const open=active.filter(p=>p.state==='open').length;
+    const offers=active.filter(p=>p.players.some(a=>a.offer)).length;
+    const review=active.filter(p=>p.review).length;
+    box.textContent=[parts.length?'Jij speelt '+parts.join(', '):'',open&&open+' open',
+      offers&&offers+' aangeboden',review&&review+' opnieuw kiezen'].filter(Boolean).join(' · ');
+    box.hidden=!box.textContent;
   };
   refreshSong();
 }
 export function initSongRoles(){
   const style=document.createElement('style'); style.textContent=styles; document.head.append(style);
-  on('me',()=>{ if (activeSong&&!activeSong.startsWith(owner()+'/')) showMyParts(); if (activeOwner!==owner()||!full()) dialog?.close() });
+  on('me',()=>{ if (activeSong&&(!full()||!activeSong.startsWith(owner()+'/'))) showMyParts(); if (activeOwner!==owner()||!full()) dialog?.close() });
   on('route',()=>{opening++;dialog?.close()});
   onLive(e=>{ if(e.type==='changed'&&['planner','members','songroles','setlists','agenda'].includes(e.topic??'')) {refreshSummary?.();refreshSong?.()} });
   addEventListener('online',()=>{refreshSummary?.();refreshSong?.()});

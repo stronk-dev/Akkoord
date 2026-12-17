@@ -2523,7 +2523,7 @@ h2 .rbadge{font-size:12px}
 #sRecs li.sr-t.isref{box-shadow:inset 3px 0 0 #1c7ed6}
 #sRecs .sr-t>.rl-play{grid-area:p;align-self:center}
 #sRecs .rl-when{grid-area:w;display:flex;flex-wrap:wrap;align-items:center;gap:0 6px;min-width:0;font-size:13.5px;color:var(--mut)}
-#sRecs .source-facts{flex-basis:100%;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+#sRecs .source-facts{flex-basis:100%;min-width:0;white-space:normal;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
 #sRecs .rl-when a{flex:none;color:var(--ink);font-weight:650;text-decoration:none}#sRecs .rl-when a:hover{text-decoration:underline}
 #sRecs .rl-when>span:not(.rl-f)::before{content:"· "}
 #sRecs .rl-when .rl-f{margin:0}
