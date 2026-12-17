@@ -61,7 +61,7 @@ try {
   // The lead bar (17 Dec):
   // Pien, elsewhere in the app, sees that Lars leads and follows with one tap.
   await b.size(1440,900);
-  await b.go('/liedjes');
+  await b.go('/liedjes/'+song.id);
   check(await b.until(`return document.getElementById('leadBar').hidden`),'no bar while nobody leads');
   await a.go('/setlijsten/'+set.id);
   await a.until(`return !!document.querySelector('#lMain [data-a=playall]')`);
@@ -69,11 +69,38 @@ try {
   await action(a,'lead');
   check(await b.until(`const l=document.getElementById('leadBar');return !l.hidden&&l.textContent.includes('Lars leidt')&&l.textContent.includes('Op het water')`),'elsewhere in the app: "Lars leidt Op het water"',await b.text('#leadBar'));
   check(await a.ev(`return document.getElementById('leadBar').hidden`),'the leader gets no bar');
-  check(await b.ev(`const r=document.getElementById('leadBar').getBoundingClientRect(),h=document.querySelector('body > header')?.getBoundingClientRect();return !h||r.bottom<=h.bottom+1`),'desktop: the bar sits in the header, over no content');
+  check(await b.until(`return document.querySelector('body > main').getBoundingClientRect().bottom<=leadBar.getBoundingClientRect().top`),'desktop: the page ends above the lead bar');
   if(process.env.SHOTS)await b.shot(`${process.env.SHOTS}/leadbar-1440.png`);
   await b.size(390,844); await sleep(250);
   check(await b.ev(`const r=document.getElementById('leadBar').getBoundingClientRect(),n=document.querySelector('nav.rail')?.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.width>0&&(!n||!n.height||r.bottom<=n.top+1)`),'phone: the bar fits above the tab bar');
   if(process.env.SHOTS)await b.shot(`${process.env.SHOTS}/leadbar-390.png`);
+  // The actual lead notification, song and drawing tools share the edge.
+  // Keep the toast visible across all resizes. tracksplay covers real loop messages.
+  await b.until(`return document.querySelector('#sLinks [data-play]')`);
+  await b.click('#sLinks [data-play]');
+  await b.until(`return document.querySelector('#dkSrc [data-src=metro]')`);
+  await b.click('#dkSrc [data-src=metro]');
+  await b.click('#pInk');
+  const shots=process.env.E2E_SHOTS||process.env.SHOTS;
+  for(const mode of ['row','mini']){
+    if(mode==='mini')await b.click('#dkMin');
+    for(const [w,h] of [[390,844],[820,1180],[1024,768],[1440,900]]){
+      await b.size(w,h);
+      await b.ev(`const t=document.getElementById('toast');t.hidden=false;t.textContent='Opgeslagen.'`);
+      await sleep(220);
+      const rects=await b.ev(`const n=document.querySelector('nav.rail');
+        return [document.querySelector('main'),inkBar,leadBar,${mode==='mini'?'recMini':'recNow'},...(innerWidth<=700?[n]:[]),document.getElementById('toast')].map(e=>{
+          const {top,left,right,bottom,height}=e.getBoundingClientRect();return {top,left,right,bottom,height};
+        })`);
+      const toast=rects.pop(),player=rects[3];
+      check(!!toast.height&&toast.top>=0&&toast.bottom<=rects[1].top&&rects.every((r,i)=>r.height>0&&r.left>=0&&r.right<=w+1&&r.bottom<=h+1&&(!i||r.top>=rects[i-1].bottom-1)),mode+' reserves the page above ink, lead, player and navigation at '+w,rects);
+      if(mode==='row'&&w===390)check(player.height<=72,'one-row phone player with both toolbars',player);
+      if(shots)await b.shot(`${shots}/bottom-${mode}-${w}.png`);
+    }
+  }
+  await b.ev("document.getElementById('toast').hidden=true");
+  await b.click('#inkBar [data-a=close]');
+  await b.click('#recMini [data-m=x]');
   await b.size(1440,900);
   await key(a,'ArrowRight');
   await b.click('#leadBar [data-lb=follow]');
