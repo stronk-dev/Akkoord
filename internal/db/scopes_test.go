@@ -38,7 +38,7 @@ band_page_takes band_pages band_parts band_rest calendar_feeds departures events
 hub_takes invites jobs learn_lists media media_nights members part_policies planner_changes played
 pot_entries practice_log publish_batches recording_parts recording_policies recording_takes
 recordings repertoire_band repertoire_lists required_roles rest_log rest_members
-rest_votes setlists share_links song_alignment_revisions song_files song_merges song_refs song_role_revisions songs
+rest_votes setlists share_links song_alignment_proposals song_alignment_revisions song_files song_merges song_refs song_role_revisions songs
 stage_plot_links stage_plots take_ratings tier_requests voicing_sheets work_items workspace_logos
 `
 
