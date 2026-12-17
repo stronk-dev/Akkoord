@@ -966,6 +966,17 @@ body:has(#recEd:not([hidden]),#scatView) :is(#recNow,#recMini,#inkBar){display:n
 /* The tab row is already part of the grid. bottom.ts measures the rest. */
 body>:is(#recMini,#recNow,#leadBar,#inkBar,#sheetUndo,#toast){bottom:calc(var(--safe-end) + var(--below,8px))}
 body>main{margin-bottom:var(--reserved,0px)}
+/* Give the sheet room to scroll past the floating player without changing
+   its measured viewport, scale or page count. A centered preview needs an
+   out-of-flow spacer so the extra room doesn't shift its starting position. */
+body:has(>#recNow.np-along:not([hidden],.np-folded)) #pages{
+  scroll-padding-bottom:var(--along-overlap);overflow-y:auto;overflow-anchor:none}
+body:has(>#recNow.np-along:not([hidden],.np-folded)) #pages:is(.scroll,.fitw)::after{
+  content:"";flex:none;height:var(--along-overlap)}
+body:has(>#recNow.np-along:not([hidden],.np-folded)) #pages:not(.scroll,.fitw){
+  position:relative;scrollbar-width:none}
+body:has(>#recNow.np-along:not([hidden],.np-folded)) #pages:not(.scroll,.fitw)::after{
+  content:"";position:absolute;top:100%;width:1px;height:var(--along-overlap);pointer-events:none}
 @media(min-width:1101px){body>#insp{margin-bottom:var(--reserved,0px)}}
 @media(max-width:1100px){
   body>#insp{bottom:calc(var(--safe-end) + var(--bars,0px));max-height:calc(var(--safe-h) - var(--bars,0px) - 6px)}

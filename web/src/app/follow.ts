@@ -695,7 +695,7 @@ function setBpm(b: number) {
 
 /** Open the dock; it starts this device's pick for the song (or its first link, embedded). min: folded away (stage). */
 export function openDock(o: { min?: boolean; play?: boolean; source?: string; align?: boolean } = {}) {
-  if (dock) { if (!o.min) { expand(); draw() } dock.querySelector<HTMLElement>('#dkPlay')?.focus(); return }
+  if (dock) { if (!o.min) { expand(); draw() } dock.querySelector<HTMLElement>('#dkPlay')?.focus({ preventScroll: true }); return }
   P.beginFollow({
     time: now, playing: () => playing() || busy, play, pause, seek,
     speed: () => media?.videoRates?.current() ?? (media?.setRate ? rate : 1),

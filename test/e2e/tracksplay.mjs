@@ -107,6 +107,21 @@ try {
   // ---- Meespelen: the Origineel is the default, the Instrumentaal plays and the sheet follows ----
   await A.go(`/liedjes/${song}`);
   await A.until(`return !!document.querySelector('#sLinks [data-play]')&&document.querySelectorAll('#pages .ak-sh').length>=4`);
+  // Measure the actual page, shell and scroll positions, not just the bar.
+  const sheetGeometry = () => A.ev(`return [scrollY, ...['main','#vSongs .song','#pages','#pages .pw:not([hidden])'].flatMap(selector=>{
+    const e=document.querySelector(selector),r=e.getBoundingClientRect();
+    return [r.left,r.top,r.width,r.height,e.scrollTop];
+  })]`);
+  const baseline = new Map();
+  for(const [w,h] of [[390,844],[1024,768],[1440,900]]){
+    await A.size(w,h); await sleep(220);
+    baseline.set(w,await sheetGeometry());
+    await shot('along-before-'+w);
+  }
+  async function stableSheet(w,label) {
+    const before=baseline.get(w),after=await sheetGeometry();
+    check(after.every((x,i)=>Math.abs(x-before[i])<=1),label+' keeps the page, sheet scale and scroll position at '+w,{before,after});
+  }
   // A live update supersedes the first permission check before it returns.
   // Keep the first request pending until the fresh list has chosen a source.
   await A.ev(`const original=window.fetch;
@@ -133,10 +148,20 @@ try {
     await A.size(w,h); await sleep(220);
     check(await A.ev(`return [recNow,dkPlay,dkMin,dkSrc,dkRate,dkCount].every(e=>{ const r=e.getBoundingClientRect();return e.scrollWidth<=e.clientWidth+1&&r.left>=0&&r.right<=innerWidth+1 })`),'expanded practice controls fit at '+w);
     await shot('along-'+w);
+    await stableSheet(w,'Meespelen');
+    const end=await A.ev(`const sc=document.getElementById('pages'), top=sc.scrollTop;
+      sc.scrollTop=sc.scrollHeight;
+      const bottom=Math.max(...[...sc.querySelectorAll('.pw:not([hidden]),.pnav')].map(e=>e.getBoundingClientRect().bottom));
+      const limit=recNow.getBoundingClientRect().top;
+      sc.scrollTop=top;
+      return {bottom,limit}`);
+    check(end.bottom<=end.limit+1,'last line and page controls can scroll clear of Meespelen at '+w,end);
     if(w===390){
-      check(await A.ev(`return recNow.offsetHeight<=72&&[dkPlay,dkSources,dkMore].every(b=>b.offsetHeight>=44)&&!dkCount.offsetWidth&&!dkRate.offsetWidth&&pages.getBoundingClientRect().bottom<=recNow.getBoundingClientRect().top+1`),'phone leaves the sheet above one row with play, source and Meer');
+      check(await A.ev(`return recNow.offsetHeight<=72&&[dkPlay,dkSources,dkMore].every(b=>b.offsetHeight>=44)&&!dkCount.offsetWidth&&!dkRate.offsetWidth&&recNow.getBoundingClientRect().bottom<=document.querySelector("nav.rail").getBoundingClientRect().top+1`),'phone keeps one row with play, source and Meer above navigation');
       await tap('#dkMore');
       check(await A.ev(`return dkMore.getAttribute('aria-expanded')==='true'&&dkCount.offsetWidth>0&&dkRate.offsetWidth>0`),'Meer reveals the practice options');
+      await sleep(180);
+      await stableSheet(w,'Meer');
       await shot('along-more-390');
       await tap('#dkMore');
     }else check(await A.ev('return !dkMore.offsetWidth&&dkRate.offsetWidth&&dkCount.offsetWidth'),'practice options directly available at '+w);

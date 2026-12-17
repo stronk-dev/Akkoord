@@ -25,7 +25,12 @@ export function initBottom() {
     const expanded = player.parentElement === document.body && !player.classList.contains('np-folded');
     const transport = expanded && player.offsetHeight ? player : mini;
     const tools = [lead, ink, undo].filter(node => node.offsetHeight);
-    const rows = [transport, ...tools].map(node => ({ node, height: node.offsetHeight }));
+    // Meespelen is a floating panel. Its source list, mixer and provider
+    // can change height during playback. Never feed that height back into
+    // the sheet fitter or move the drawing and live controls with it.
+    const floating = transport === player && player.classList.contains('np-along');
+    const order = floating ? [...tools, transport] : [transport, ...tools];
+    const rows = order.map(node => ({ node, height: node.offsetHeight }));
     const fixed = tools.reduce((total, node) => total + node.offsetHeight + gap, nav);
     let offset = nav;
     for (const {node, height} of rows) {
@@ -37,8 +42,10 @@ export function initBottom() {
     set(player, '--fixed-bars', fixed);
     set(toast, '--below', offset + 10);
     set(ink, '--bars', offset);
-    set(main, '--reserved', onStage ? 0 : reserved);
-    set(inspector, '--reserved', onStage ? 0 : reserved);
+    const docked = floating ? (tools.length ? fixed - nav + gap : 0) : reserved;
+    set(main, '--reserved', onStage ? 0 : docked);
+    set(main, '--along-overlap', onStage ? 0 : reserved - docked);
+    set(inspector, '--reserved', onStage ? 0 : docked);
     // A modal sheet covers navigation when it is the only bottom surface.
     // Keep an active transport and contextual controls reachable otherwise.
     set(inspector, '--bars', reserved ? offset : 0);
