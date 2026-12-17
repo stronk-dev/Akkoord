@@ -50,7 +50,7 @@ export interface StageFit extends Fit {
 interface Shape {
   width: number;
   lyric?: string;
-  marks?: Spread['chords'];
+  marks?: Pick<Spread['chords'][number], 'col' | 'text'>[];
 }
 
 function shapesOf(sections: Section[], n: Notation) {
@@ -86,7 +86,7 @@ function shapesOf(sections: Section[], n: Notation) {
 
 // Cut through whitespace between words, never through an overlying token.
 // A slightly wide row or an indivisible token can shrink locally.
-function slices(s: Shape, cap: number): Slice[] {
+export function slices(s: Shape, cap: number): Slice[] {
   const { lyric, marks, width } = s;
   const out: Slice[] = [];
   let start = 0;
