@@ -23,7 +23,7 @@ interface Item { song?: number; version?: number; break?: boolean; transpose?: n
 interface SetDoc { id: number; name: string; rev: number; date: string; place: string; items: Item[]; updated_at: number }
 interface SongInfo { id: number; title: string; artist: string; key: string; status: string; versions?: number }
 type VerName = { id: number; name: string; band: boolean; old?: number }
-interface SongDoc { id: number; body: string; sheet: { chords: Grip[] } | null }
+interface SongDoc { id: number; rev:number; body: string; sheet: { chords: Grip[] } | null }
 
 let sets: SetDoc[] = [];
 let cur: SetDoc | null = null;
@@ -244,7 +244,7 @@ async function entries(from = 0): Promise<SetEntry[]> {
   return c.items.slice(from).flatMap((it): SetEntry[] => {
     if (it.break) return [{ kind: 'break', note: it.note ?? '' }];
     const d = (it.version && docs.get(it.version)) || docs.get(it.song!), s = songOf(it.song);
-    return d ? [{ kind: 'song', id: it.song, title: s?.title || 'Naamloos', body: d.body, chords: d.sheet?.chords ?? [], transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '', mine: mine.get(it.song!) }] : [];
+    return d ? [{ kind: 'song', id: it.song, version:it.version,rev:d.rev, title: s?.title || 'Naamloos', body: d.body, chords: d.sheet?.chords ?? [], transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '', mine: mine.get(it.song!) }] : [];
   });
 }
 

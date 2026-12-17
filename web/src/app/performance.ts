@@ -1,0 +1,285 @@
+// Uitlijnen edits the selected performance. The source player remains mounted.
+import { esc, api } from './core.ts';
+import { icon } from './icons.ts';
+import { coarse } from './recpeaks.ts';
+import { arranged, fmtClock, type Song } from '../song/parse.ts';
+import { spanAt } from '../song/timeline.ts';
+import { performanceSpans, performanceLines, validBlocks, moveBlock, ms, type Block, type Alignment } from '../song/performance.ts';
+
+interface Host {
+  current:Alignment; path:string; title:string; song:Song; duration:number;
+  available:{name:string;blocks:Block[]}[]; initial:Block[]; copy:boolean;
+  recording?:number; toRaw(t:number):number;
+  time():number; playing():boolean; toggle():void; seek(t:number):void;
+  saved(a:Alignment):void; valid():boolean;
+}
+
+const css=`
+#timingEditor{padding:0;border:1px solid var(--line);border-radius:18px;background:var(--bg);color:var(--ink);width:min(920px,94vw);max-height:min(92dvh,var(--safe-h));height:790px;box-shadow:0 12px 60px #0004}
+#timingEditor::backdrop{background:#15100c77}
+#timingEditor[open]{display:flex;flex-direction:column;overflow:hidden}
+#timingEditor *{box-sizing:border-box}
+#timingEditor :is(header,footer,.te-row){display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#timingEditor :is(header,footer){padding:12px 18px;flex:none}
+#timingEditor header{border-bottom:1px solid var(--line);flex-wrap:nowrap}
+#timingEditor header>div{flex:1;min-width:0}
+#timingEditor header b{font-size:20px}
+#timingEditor header span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#timingEditor button{min-height:38px;justify-content:center}
+#timingEditor :is(input,select){min-width:0;max-width:100%;height:39px}
+#timingEditor input[type=number]{width:90px;font-variant-numeric:tabular-nums}
+#timingEditor main{padding:12px 18px;display:block;overflow:auto;min-height:0;flex:1;overscroll-behavior:contain}
+#timingEditor .te-wave{position:relative;margin:14px 20px 4px;flex:none;background:var(--panel,var(--bg));height:96px;border-radius:8px;isolation:isolate;touch-action:none}
+#timingEditor canvas{width:100%;height:100%;cursor:crosshair}
+#timingEditor .te-edge{position:absolute;top:0;bottom:0;transform:translateX(-50%);padding:0 7px;min-width:0;border:none;background:none;cursor:ew-resize;touch-action:none;border-radius:0}
+#timingEditor .te-edge:before{content:'';position:absolute;top:0;bottom:0;width:2px;background:var(--ink);opacity:.5;left:50%}
+#timingEditor .te-edge.on{z-index:2}
+#timingEditor .te-edge.on:before{background:#c33216;width:3px;opacity:1}
+#timingEditor .te-edge i{position:absolute;top:0;left:50%;background:var(--ink);color:var(--bg);font:600 11px/19px system-ui;min-width:17px;border-radius:4px}
+#timingEditor .te-edge.on i{background:#c33216;color:white}
+#timingEditor .te-head{position:absolute;top:0;bottom:0;pointer-events:none;width:2px;background:#2266f3;z-index:3}
+#timingEditor .te-head:after{content:'';position:absolute;width:10px;height:10px;left:-4px;bottom:0;border-radius:50%;background:inherit}
+#timingEditor .te-transport{padding:5px 16px 12px;border-bottom:1px solid var(--line)}
+#timingEditor .te-transport output{font-variant-numeric:tabular-nums;margin-right:auto;font-size:13px}
+#timingEditor .te-block{border:1px solid var(--line);background:var(--panel,var(--bg));border-radius:12px;margin:6px 0;overflow:hidden}
+#timingEditor .te-block.selected{border-color:var(--ink)}
+#timingEditor .te-label{padding:10px;display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;color:inherit;justify-content:flex-start;text-align:left}
+#timingEditor .te-label b{flex:1;min-width:0;overflow-wrap:anywhere}
+#timingEditor .te-n{font-variant-numeric:tabular-nums;padding:3px 6px;border-radius:5px;background:var(--line)}
+#timingEditor .te-block.active .te-n{background:#2152cc;color:white}
+#timingEditor .te-details{padding:4px 10px 12px}
+#timingEditor .te-details .te-row{margin-top:7px}
+#timingEditor .te-lyric{flex:1;min-width:76px;text-align:left;overflow-wrap:anywhere}
+#timingEditor .te-preview{padding:12px 16px;font-size:19px;line-height:1.55}
+#timingEditor .te-preview pre{font:600 16px/1.35 monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0}
+#timingEditor .te-preview .active{color:#2152cc;background:#4c85ff1c;border-radius:5px}
+#timingEditor details{padding:7px 0}
+#timingEditor summary{cursor:pointer;font-weight:600}
+#timingEditor footer{border-top:1px solid var(--line)}
+#timingEditor footer span{flex:1;min-width:88px;overflow-wrap:anywhere}
+#timingEditor [data-te=preview]{margin-left:auto}
+#timingEditor .te-notice{margin:0 0 8px;padding:8px;background:#f0a03018;border-radius:8px}
+@media(max-width:600px){
+dialog#timingEditor{inset:var(--safe-y) var(--safe-r) var(--safe-end) var(--safe-l);width:var(--safe-w);max-width:var(--safe-w);height:var(--safe-h);max-height:var(--safe-h);border-radius:0;margin:0}
+#timingEditor :is(main,header,footer,.te-transport){padding:9px 12px}
+#timingEditor .te-wave{height:67px;margin:10px 16px 0}
+#timingEditor .te-transport{gap:5px}
+#timingEditor .te-transport button{padding-inline:10px}
+#timingEditor button{min-height:42px}
+}
+@media(max-height:500px){
+#timingEditor .te-wave{height:32px;margin-top:3px}
+#timingEditor :is(header,footer,.te-transport){padding-block:3px}
+#timingEditor header span{display:none}
+}
+`;
+
+let closeEditor: (()=>void)|undefined;
+export function dismissTiming(){ closeEditor?.() }
+export function editTiming(h:Host){
+  if(!h.valid()||!h.initial.length||closeEditor)return;
+  const dlg=document.createElement('dialog');
+  dlg.id='timingEditor';dlg.setAttribute('aria-labelledby','teHeading');
+  const sections=arranged(h.song), length=h.duration;
+  const list=h.available;
+  let blocks=structuredClone(h.initial),selected=0,line=-1,preview=false,saving=false,changed=false;
+  const history:Block[][]=[];
+  const btn=(action:string,text:string,extra='')=>`<button type="button" class="sm" data-te="${action}" ${extra}>${text}</button>`;
+  dlg.innerHTML=`<style>${css}</style><header><div><b id="teHeading">Uitlijnen</b><span class="small">${esc(h.title)}</span></div>
+    ${btn('exit',icon('x'),'aria-label="Sluiten"')}</header>
+    <div class="te-wave"><canvas aria-label="Tijdbalk"></canvas><div class="te-handles"></div><i class="te-head"></i></div>
+    <div class="te-row te-transport">${btn('play',icon('play'),'aria-label="Afspelen"')}<output></output>
+    <button class="pri" data-te="tap" aria-keyshortcuts="Space">Begint nu</button></div>
+    <main>
+    <div class="te-notice small" hidden></div>
+    <div class="te-row">${btn('undo','Ongedaan')}${btn('preview','Bekijk met blad')}</div>
+    <div class="te-options">
+    ${h.current.proposal?.blocks.length?`<p class="te-row">${btn('proposal','Voorstel bekijken')}<span class="small">${h.current.proposal.vocal?'Zang':'Mix'} · nog nalopen</span></p>`:''}
+    ${list.length?`<details class="te-copy" ${h.copy?'open':''}><summary>Begin vanaf…</summary><p class="small">Neem de indeling over. Verschuif alle tijden evenveel, in seconden.</p><div class="te-row">
+      <select aria-label="Bron om te kopiëren">${list.map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join('')}</select>
+      <label>Verschuif <input type="number" step=".1" value="0" aria-label="Verschuiving in seconden"></label>${btn('copy','Overnemen')}</div></details>`:''}
+    <p class="small">Tik op Begint nu of druk op de spatiebalk bij elke inzet. Sleep de grens op de tijdbalk om bij te stellen.</p></div>
+    <div class="te-list"></div></main>
+    <footer><span class="small" role="status"></span>${btn('cancel','Annuleren')}<button class="pri" data-te="save">${h.current.private?'Voor mij opslaan':'Opslaan'}</button></footer>`;
+  document.body.append(dlg);
+  const el=<T extends HTMLElement=HTMLElement>(s:string)=>dlg.querySelector<T>(s)!;
+  const action=(a:string)=>el<HTMLButtonElement>('[data-te="'+a+'"]');
+  const message=(s:string)=>el('[role=status]').textContent=s;
+  const wave=el('.te-wave'),cv=el<HTMLCanvasElement>('canvas');
+  let samples:Awaited<ReturnType<typeof coarse>>=null;
+  const names=(b:Block)=>sections[b.seq]?.name??'Niet in het blad';
+  const position=(t:number)=>100*Math.min(1,Math.max(0,t/length))+'%';
+  function paint(){
+    const w=cv.width=Math.max(1,Math.floor(wave.clientWidth*2)),height=cv.height=wave.clientHeight*2;
+    const g=cv.getContext('2d')!;
+    blocks.forEach((b,i)=>{
+      const x=w*b.start/length;
+      g.fillStyle=b.seq<0?'#77777725':i===selected?'#5688fa37':i%2?'#aa80581c':'#aa805809';
+      g.fillRect(x,0,w*(blocks[i+1]?.start??length)/length-x,height);
+    });
+    g.fillStyle='#817368';
+    for(let i=0;i<w;i+=2){
+      const amp=samples?.amp[Math.floor(h.toRaw(i*length/w)/(samples?.step||1))]??0;
+      const n=Math.max(2,amp*height*.8);
+      g.fillRect(i,(height-n)/2,2,n);
+    }
+  }
+  let active=-2;
+  function tick(){
+    if(!h.valid()){dismissTiming();return}
+    const t=h.time(),p=h.playing(),a=action('play');
+    if(a.dataset.on!==String(p)){a.dataset.on=String(p);a.innerHTML=icon(p?'pause':'play');a.setAttribute('aria-label',p?'Pauze':'Afspelen')}
+    el('output').textContent=fmtClock(t)+' / '+fmtClock(length);
+    el('.te-head').style.left=position(t);
+    const idx=spanAt(performanceSpans(h.song,blocks,length,true),t);
+    if(active!==idx){
+      active=idx;
+      for(const row of dlg.querySelectorAll<HTMLElement>('[data-pass]'))row.classList.toggle('active',+row.dataset.pass!===idx);
+      if(preview)el('.te-preview [data-pass].active')?.scrollIntoView({block:'center'});
+    }
+    if(preview)for(const l of dlg.querySelectorAll<HTMLElement>('[data-from]'))l.classList.toggle('active',t>=+l.dataset.from!&&t<+l.dataset.to!);
+  }
+  function draw(){
+    const timing=performanceLines(h.song,blocks,length);
+    el('.te-handles').innerHTML=blocks.map((b,i)=>`<button class="te-edge ${selected===i?'on':''}" aria-label="Grens ${i+1} · ${esc(names(b))}" data-edge="${i}" style="left:${position(b.start)}"><i>${i+1}</i></button>`).join('');
+    action('undo').disabled=!history.length||preview;
+    action('preview').textContent=preview?'Bewerken':'Bekijk met blad';
+    action('tap').hidden=preview;
+    action('tap').textContent=line>=0?'Regel begint nu':'Begint nu';
+    el('.te-options').hidden=preview;
+    const panel=el('.te-list');
+    panel.classList.toggle('te-preview',preview);
+    panel.innerHTML=blocks.map((b,i)=>{
+      const rows=timing.filter(l=>l.seq===i);
+      if(preview){
+        let j=0;
+        return `<section data-pass="${i}"><strong>${esc(names(b))}</strong>${(sections[b.seq]?.lines??[]).map(l=>{
+          const row=(l.kind==='pair'||l.kind==='lyric')&&l.lyric.trim()?rows[j++]:null;
+          return (l.kind==='pair'||l.kind==='chords'?`<pre>${esc(l.chords)}</pre>`:'')+(row?`<div data-from="${row.start}" data-to="${row.end}">${esc(row.text)}</div>`:'');
+        }).join('')}</section>`;
+      }
+      return `<section class="te-block ${selected===i?'selected':''}" data-pass="${i}"><button class="te-label" data-te="select" aria-expanded="${i===selected}"><span class="te-n">${i+1}</span><b>${esc(names(b))}</b>${fmtClock(b.start)} ${icon('down')}</button>
+      ${i!==selected?'':`<div class="te-details"><div class="te-row">
+        <label>Start (s) <input data-start aria-label="Start in seconden" type="number" step=".1" min="0" value="${ms(b.start)}"></label>
+        ${btn('listen',icon('play')+' Hierheen')}${btn('repeat','Herhalen')}${btn('gap','Niet in het blad')}${btn('remove','Overslaan',blocks.length===1?'disabled':'')}</div>
+        <details ${line>=0?'open':''} ${!rows.length?'hidden':''}><summary>Regels uitlijnen (${rows.length})</summary>
+          ${rows.map((r,j)=>`<div class="te-row" data-line="${j}">${btn('line',esc(r.text),`aria-pressed="${line===j}" style="flex:1;text-align:left;white-space:normal;overflow-wrap:anywhere"`)}
+            <input data-line-time type="number" step=".1" min="0" aria-label="Regel ${j+1} in seconden" value="${ms(r.start)}">
+            ${btn('now','Nu','aria-label="Regel '+(j+1)+' begint nu"')}</div>`).join('')}</details></div>`}
+      </section>`;
+    }).join('');
+    active=-2;paint();tick();
+  }
+  function apply(next:Block[],pick=selected,row=-1){
+    if(!validBlocks(next,sections.length,length)){message('Controleer de volgorde en de lengte van de opname.');return}
+    history.push(blocks);if(history.length>80)history.shift();
+    changed=true;blocks=next;selected=pick;line=row;
+    message('Nog niet opgeslagen');draw();
+  }
+  function mark(t:number,row=-1,advance=false){
+    const next=structuredClone(blocks),b=next[selected];
+    let pick=selected,follow=-1;
+    t=ms(t);
+    if(row>=0){
+      const n=performanceLines(h.song,blocks,length).filter(l=>l.seq===selected).length;
+      b.lines??=Array(n).fill(-1);
+      while(b.lines.length<n)b.lines.push(-1);
+      b.lines[row]=t;
+      if(b.ends)b.ends[row]=-1;
+      if(advance&&row+1<n)follow=row+1;
+    }else{
+      next[selected]=moveBlock(b,t-b.start);
+      if(advance&&selected+1<blocks.length)pick++;
+    }
+    apply(next,pick,follow);
+    if(advance)el('.selected')?.scrollIntoView({block:'nearest'});
+  }
+  async function save(){
+    if(saving||!h.valid()||!validBlocks(blocks,sections.length,length))return;
+    saving=true;action('save').disabled=true;message('Opslaan…');
+    const {source,rev,song_rev,signature}=h.current;
+    const r=await api<Alignment>('PUT',h.path,{source,rev,song_rev,signature,blocks},true);
+    if(!dlg.isConnected||!h.valid())return;
+    saving=false;action('save').disabled=false;
+    if(r.ok){finish();h.saved(r.j);return}
+    const warn=el('.te-notice');warn.hidden=false;
+    warn.textContent=r.status===409?'De bron of de uitlijning is gewijzigd. Je bewerking blijft hier staan. Sluit en open opnieuw om de nieuwste versie te bekijken.':
+      r.status===404||r.status===403?'Geen toegang meer tot deze bron.':'Opslaan lukt niet. Controleer je verbinding en probeer opnieuw.';
+    el('main').scrollTop=0;message('Niet opgeslagen');
+  }
+  function finish(){clearInterval(timer);observer.disconnect();dlg.close();dlg.remove();closeEditor=undefined}
+  function exit(){
+    if(saving)return;
+    if(!changed){finish();return}
+    const warn=el('.te-notice');warn.hidden=false;
+    warn.innerHTML='Je wijzigingen zijn nog niet opgeslagen. '+btn('discard','Weggooien')+' '+btn('stay','Verder werken');
+    el('main').scrollTop=0;action('stay').focus();
+  }
+  dlg.oncancel=e=>{e.preventDefault();exit()};
+  dlg.onchange=e=>{
+    const f=e.target as HTMLInputElement;
+    if(f.matches('[data-start],[data-line-time]')){
+      const row=f.closest<HTMLElement>('[data-line]');
+      if(f.value!=='')mark(f.valueAsNumber,row?+row.dataset.line!:-1);
+    }
+  };
+  dlg.onclick=e=>{
+    const target=e.target as HTMLElement,b=target.closest<HTMLElement>('[data-te]');
+    if(!b||saving)return;
+    const i=selected,j=+(target.closest<HTMLElement>('[data-line]')?.dataset.line??-1);
+    const next=structuredClone(blocks);
+    switch(b.dataset.te){
+      case 'exit': case 'cancel': exit();break;
+      case 'discard':finish();break;
+      case 'stay':el('.te-notice').hidden=true;break;
+      case 'play':h.toggle();break;
+      case 'save':void save();break;
+      case 'tap':mark(h.time(),line,true);break;
+      case 'listen':h.seek(blocks[i].start);break;
+      case 'preview':preview=!preview;draw();el('main').scrollTop=0;break;
+      case 'select':selected=+b.closest<HTMLElement>('[data-pass]')!.dataset.pass!;line=-1;draw();break;
+      case 'repeat':case 'gap':{
+        const start=blocks[i].start,end=blocks[i+1]?.start??length;
+        const split=h.time()>start&&h.time()<end?h.time():(start+end)/2;
+        next.splice(i+1,0,{seq:b.dataset.te==='gap'?-1:blocks[i].seq,start:ms(split)});
+        apply(next,i+1);break;
+      }
+      case 'remove':next.splice(i,1);apply(next,Math.min(i,next.length-1));break;
+      case 'line':line=j;draw();break;
+      case 'now':mark(h.time(),j,true);break;
+      case 'proposal':apply(structuredClone(h.current.proposal!.blocks),0);break;
+      case 'copy':{
+        const src=list[el<HTMLSelectElement>('.te-copy select').selectedIndex];
+        const diff=el<HTMLInputElement>('.te-copy input').valueAsNumber;
+        apply(src.blocks.map(b=>moveBlock(b,diff)),0);break;
+      }
+      case 'undo':if(history.length){blocks=history.pop()!;selected=Math.min(selected,blocks.length-1);line=-1;draw()}break;
+    }
+  };
+  dlg.onkeydown=e=>{
+    if((e.target as HTMLElement).matches('input,select'))return;
+    if(e.code==='Space'&&!e.repeat&&!preview){e.preventDefault();e.stopPropagation();mark(h.time(),line,true)}
+    if(e.key==='Escape')e.stopPropagation();
+  };
+  const timeAt=(e:PointerEvent)=>Math.max(0,Math.min(length,(e.clientX-wave.getBoundingClientRect().left)*length/wave.clientWidth));
+  wave.onpointerdown=e=>{
+    const edge=(e.target as HTMLElement).closest<HTMLElement>('[data-edge]');
+    if(!edge){h.seek(timeAt(e));return}
+    const id=+edge.dataset.edge!,x=e.clientX;
+    wave.setPointerCapture(e.pointerId);
+    wave.onpointermove=ev=>{edge.style.left=position(timeAt(ev))};
+    wave.onpointerup=ev=>{
+      wave.onpointermove=wave.onpointerup=null;
+      selected=id;line=-1;
+      if(Math.abs(x-ev.clientX)>3&&!preview)mark(timeAt(ev));
+      draw();
+    };
+    wave.onpointercancel=()=>{wave.onpointermove=wave.onpointerup=null;draw()};
+  };
+  closeEditor=finish;
+  const observer=new ResizeObserver(paint);observer.observe(wave);
+  const timer=window.setInterval(tick,100);
+  dlg.showModal();draw();
+  message(h.current.private?'Alleen voor jou':'Voor de band');
+  if(h.recording)void coarse(h.recording).then(s=>{if(dlg.isConnected){samples=s;paint()}}).catch(()=>{});
+}
