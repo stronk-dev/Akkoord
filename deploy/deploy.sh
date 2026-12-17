@@ -118,4 +118,12 @@ if [[ $managed == installed ]]; then
 else
   echo "==> no managed Partijen worker (optional: make stems-setup STEMS_DEVICES=cuda)"
 fi
+# Ordinary deployment never pairs a storage destination. A disconnected
+# storage host must not hold up the app. Refresh only managed installations.
+if [[ -n ${STORAGE_HOST:-} ]]; then
+  echo "==> checking managed storage"
+  DEPLOY_HOST="$DEPLOY_HOST" deploy/storage.sh follow || {
+    echo "App deployed. Storage update pending. Check make storage and retry with make storage ACTION=upgrade." >&2
+  }
+fi
 echo "==> deployed"

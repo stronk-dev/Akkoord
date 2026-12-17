@@ -1,0 +1,68 @@
+# Managed recording storage
+
+One operator runs Akkoord and a separate Linux disk worker. The worker initiates mutual TLS connections to a **private** listener on the app host. The pool exposes no new listener. Public proxies must never forward this port. Keep the database, working directories and local playback copies on the app host.
+
+Setup enrols one destination with remote-only placement disabled. It leaves placement choices alone. A first installation should use a disposable pool directory and synthetic recordings. Keep local copies available until the real pool has passed interruption, integrity and restore tests. The worker is an online copy. Keep independent versioned backups.
+
+## Before pairing
+
+- Deploy an Akkoord release with worker support. Use a single private storage backend. An existing S3 destination needs a verified migration first.
+- Both hosts need systemd, OpenSSL, Python 3.9+, root SSH access with verified host keys and noninteractive authentication. The app account is `akkoord`. On the operator machine use Bash, Python 3.9+ and the repository's Go toolchain. Setup builds a static Linux worker locally.
+- Pick stable, distinct IPv4 LAN addresses in RFC 1918 space. Allow TCP from the worker address alone to the private app port. The listener also checks the worker IP and certificate. Keep clocks synchronized.
+- Prepare the pool mount and **all** backing mounts as distinct filesystems. Arrange for them to mount after reboot. Pre-create one dedicated, empty, root-owned directory under the pool, mode 0700. Use absolute paths without spaces or symlinks. The installer hands this directory to the system user `akkoord-storage`. It never recursively changes permissions. Ensure that user can traverse the parent directories and inspect each backing mount. For FUSE this may require explicitly allowing access to other users and restricting directory permissions separately.
+- Inform members about the operator's access. `STORAGE_PRIVATE=no` excludes private recordings. `yes` includes them. With `STORAGE_ENCRYPTION=off` the storage operator can read copied audio. With `on` the app encrypts stored copies and retains decryption keys. Both modes use authenticated transport and integrity checks. Neither choice encrypts the database, local cache, scratch or backups.
+
+Add the following to the gitignored `deploy/deploy.env` alongside the existing `DEPLOY_HOST`. Substitute your own SSH alias and paths.
+
+```sh
+STORAGE_HOST=pool-ssh-alias
+STORAGE_APP_IP=10.63.1.2
+STORAGE_WORKER_IP=10.63.1.3
+STORAGE_PORT=42083
+STORAGE_ROOT=/srv/pool/recordings-test
+STORAGE_MOUNT=/srv/pool
+STORAGE_BACKING=/srv/disk1,/srv/disk2
+STORAGE_BUDGET_MIB=5242880
+STORAGE_CACHE_MIB=30720
+STORAGE_GOARCH=amd64
+```
+
+The example shows the defaults for port, 5 TiB worker budget, 30 GiB app cache and architecture (`arm64` is also available). Available disk space can lower the effective budget. Leave enough capacity for staged uploads, copies awaiting verification and local processing.
+
+## Plan and setup
+
+Pass both choices explicitly each time. Values in the deployment file are ignored for these two options. The plan reads service, path, mount and space information over SSH. It creates no services, users, markers or keys. Setup additionally checks filesystem identities, the disk marker and a fresh live heartbeat.
+
+```sh
+make storage ACTION=plan STORAGE_PRIVATE=no STORAGE_ENCRYPTION=on
+make storage-setup STORAGE_PRIVATE=no STORAGE_ENCRYPTION=on
+make storage
+```
+
+Setup restarts Akkoord, enables the worker at boot and requires a newly connected healthy worker. Review the app status and Beheer → Server → Opslag. `healthy` reflects connectivity and disk checks. Wait for `ready` after inventory reconciliation. Verify backups before choosing any placement for band recordings.
+
+Each host keeps its own TLS private key. A temporary CA on the app host signs both leaves, then its private signing key is discarded. The app pins the worker leaf. Only the public request and signed certificates cross the SSH sessions. The app uses a managed systemd drop-in with a narrow peer allowlist. Worker credentials, configuration and the app's recovery material stay in `/etc/akkoord-storage` on their respective hosts.
+
+**Back up the app configuration, target identity and entire keys directory independently and securely.** The 32-byte `keys/integrity.key` is required even for plaintext recovery. Never regenerate it in place. Preserve every encryption key ID and corresponding file. Also retain the worker configuration, matching pool marker, data and a consistent app database backup. Exercise a restore into isolation. Changing a key setting cannot convert existing objects. The installer rejects changes to an existing target's settings during reinstallation.
+
+## Maintenance
+
+Run `make storage ACTION=…` from the checkout.
+
+| Action | Effect |
+| --- | --- |
+| `status` (default) | Read app and worker identity, service state, release, certificate renewal needs, usage and last fresh registration. Without `STORAGE_HOST`, read the app side only. |
+| `pause` / `resume` | Stop and disable the worker across reboots, or enable it again after checking its disk. The app remains usable. |
+| `upgrade` | Build and install the new binary and matching unit. Preserve pause, credentials and data. A failed health check attempts to restore the prior release. |
+| `rotate` | Replace both TLS keys, leaf certificates, CA and pin. Restart Akkoord. Preserve application recovery keys and the target identity. |
+| `rollback` | Swap the worker binary and unit with the preceding release. Use only a compatible version. Database and storage formats stay in place. |
+| `revoke` | From the app host alone, disable the listener, remove the peer pin and restart Akkoord. Use this immediately if the pool host is untrusted. Previously copied plaintext remains readable there. |
+| `uninstall` | With both hosts reachable, revoke access, disable and remove the worker service, binaries and worker TLS credentials. Preserve data, identity, configuration, service account and app keys. Verify all recordings are local first. |
+
+With `STORAGE_HOST` set, an ordinary `make deploy` follows an enabled managed installation. Unavailable hosts produce a warning so the app deployment can finish. Retry with `upgrade`. Upgrade and resume renew TLS credentials within 30 days of their one-year expiry. Schedule maintenance before expiry even on quiet servers. Rotating a paused pair preserves pause. Resume performs the live registration check.
+
+After revocation or removal, re-enrol only a trusted host using setup with the original settings. Interrupted setup may preserve a disabled identity and initialized marker. Inspect both systems before retrying. Host changes roll back on command failure where possible. SSH loss or machine failure during pairing can leave the two hosts at different stages. Run `make storage` before proceeding. Use `rotate` to repair mismatched credentials for an enrolled pair. Stop and investigate any unexpected empty directory, different target ID or changed disk. Never create an empty replacement or remove the marker to bypass a failed check.
+
+## Local verification
+
+`make test-storage` exercises the SSH protocol, both encryption choices, certificate generation and lifecycle in disposable directories. It uses real OpenSSL with simulated systemd, mounts, worker binary and heartbeats. It opens no SSH connections. Real host, mergerfs, boot ordering and restore checks remain separate operator tests.
