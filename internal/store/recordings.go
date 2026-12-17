@@ -311,8 +311,14 @@ func (s *Store) ShareRecording(ctx context.Context, ws, id int64, band bool) err
 // visibility-only operation, also used to re-share already rendered takes.
 func (s *Store) ChangeAudience(ctx context.Context, ws, id int64, band bool, rev int64) error {
 	if !band {
-		_, err := s.DB.ExecContext(ctx, `UPDATE recordings SET visibility = 'private', shared_at = NULL, updated_at = ? WHERE workspace_id = ? AND id = ?`, now(), ws, id)
-		return err
+		return s.tx(ctx, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, `UPDATE recordings SET visibility = 'private', shared_at = NULL, updated_at = ? WHERE workspace_id = ? AND id = ?`, now(), ws, id)
+			if err == nil && s.LocalPrivate {
+				// Invalidate any outstanding remote transfer lease in the same commit.
+				_, err = tx.ExecContext(ctx, `DELETE FROM jobs WHERE workspace_id=? AND recording_id=? AND kind='storage'`, ws, id)
+			}
+			return err
+		})
 	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {

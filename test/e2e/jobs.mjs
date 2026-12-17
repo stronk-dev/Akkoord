@@ -109,6 +109,42 @@ try {
   }
   await p.click(impact+' [type=button]');
   check(await p.ev(`return !document.querySelector('${impact}')&&document.querySelector('#admPartPolicy [name=rule]').value==='all'`),'cancel returns to saved policy');
+  // Only the aggregate worker report is synthetic. The server integration
+  // test exercises a paired disk, stale approvals and an actual revocation.
+  await p.ev(`window.vaultFetch=window.fetch;
+    window.workerSample={enabled:true,connected:true,healthy:true,ready:true,revoked:false,session:'fixture',encrypted:true,
+      private:false,remote_only:false,seen:Date.now()/1000,expires:Date.now()/1000+86400*90,free:2**40,used:2**36,
+      cache:2**29,limit:30*2**30,missing:0,unknown:0};
+    window.fetch=async(path,options)=>{
+      const r=await window.vaultFetch.call(window,path,options);
+      if(path!='/api/admin/storage'||(options?.method||'GET')!=='GET'||!r.ok) return r;
+      const data=await r.json();return Response.json({...data,worker:window.workerSample});
+    }`);
+  const refreshStorage=()=>p.click('#admStorage [data-refresh]');
+  await refreshStorage();
+  check(await p.until(`const root=document.querySelector('#admStorage');return root.textContent.includes('Verbonden')&&
+    root.textContent.includes('Privéopnames blijven lokaal')&&root.querySelector('[value=s3]').disabled&&
+    !root.querySelector('[value="local+s3"]').disabled`),'worker permits mirrors with explicit privacy scope');
+  for(const [w,h] of sizes){
+    await p.size(w,h);
+    await p.ev(`document.getElementById('admStorage').scrollIntoView({block:'center',behavior:'instant'})`);
+    await sleep(160);
+    check(await p.ev(`return [...document.querySelectorAll('#admStorage,.admWorker,.admWorker dd,#admStorage button,#admStorage select')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'worker status and actions fit at '+w);
+    if(process.env.JOB_SHOTS) await p.shot(process.env.JOB_SHOTS+'/worker-'+w+'.png');
+  }
+  await p.ev(`const f=document.querySelector('#admStorage form:last-of-type'),s=f.querySelector('[name=policy]');s.value='local+s3';s.dispatchEvent(new Event('change'));f.requestSubmit()`);
+  check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('Privéopnames blijven lokaal')`),'confirm before copying existing recordings');
+  await p.click('.dlg[open] [type=button]');
+  await p.click('#admStorage [data-revoke]');
+  check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('Bestanden blijven bewaard')`),'revocation requires confirmation');
+  await p.click('.dlg[open] [type=button]');
+  await p.ev(`Object.assign(window.workerSample,{healthy:false,connected:false,ready:false,encrypted:false})`);
+  await refreshStorage();
+  check(await p.until(`const root=document.querySelector('#admStorage');return root.textContent.includes('Geen verbinding')&&
+    root.textContent.includes('beluisteren')&&root.querySelector('[value="local+s3"]').disabled`),'offline blocks new copies and explains plaintext access');
+  await p.ev(`window.fetch=window.vaultFetch;delete window.vaultFetch;delete window.workerSample`);
+  await refreshStorage();
+  check(await p.until(`return !document.querySelector('.admWorker')`),'unpaired view restored');
   await report(true);
   await p.click('#admStems button');
   check(await p.until(`return document.querySelector('#admStems progress')?.value===.47 && !!document.querySelector('#admStems details[open]')`),'refresh shows active separation and retains the expanded profile');

@@ -110,3 +110,7 @@ func (s *Store) ReconcileInventory(ctx context.Context, target string, keys []st
 	}
 	return missing, len(present), nil
 }
+
+func (s *Store) LogStorageRevocation(ctx context.Context, a Actor) error {
+	return s.logTx(ctx, nil, a, "storage_revoke", "worker", "")
+}

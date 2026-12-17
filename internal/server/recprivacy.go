@@ -99,6 +99,9 @@ func (s *server) shareRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.st.LocalPrivate {
+		if !*q.Band && s.transfers != nil {
+			s.transfers.cancelSubject(rec.ID, 0)
+		}
 		s.jobs.place(rec.ID)
 	}
 	if *q.Band {

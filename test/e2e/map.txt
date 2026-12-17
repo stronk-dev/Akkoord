@@ -328,6 +328,12 @@ internal/server/recextra.go     recordings recedit songrecs nightpage
 internal/store/recextra.go      recordings recedit songrecs nightpage
 internal/recstore/*.go           jobs recordings recnoff
 internal/server/placement.go    jobs recordings datarights partijen
+internal/server/vault.go        jobs recordings datarights partijen
+internal/store/worker_storage.go jobs recordings datarights partijen
+internal/vaultlink/*.go         jobs recordings partijen
+internal/vaultdisk/*.go         jobs recordings partijen
+internal/vaultcodec/*.go        jobs recordings partijen
+cmd/akkoord-storage/*.go        jobs recordings partijen
 internal/store/placement.go     jobs recordings datarights partijen
 internal/server/jobrunner.go    jobs recordings recnoff recedit recformats photos partijen
 internal/store/jobs.go           jobs recordings recnoff recedit recformats photos partijen

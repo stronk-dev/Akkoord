@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/recstore"
@@ -56,8 +57,10 @@ func Start(dir string, c Config) (*Hub, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Even after network-online.target a private interface can come up late.
+	// Retry only the configured address. Never fall back to a wildcard bind.
 	listener, err := net.Listen("tcp", c.Listen)
-	if err != nil {
+	if err != nil && !errors.Is(err, syscall.EADDRNOTAVAIL) {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -65,7 +68,18 @@ func Start(dir string, c Config) (*Hub, error) {
 		lane: map[string]chan *request{bulk: make(chan *request), listen: make(chan *request), control: make(chan *request)}, pending: make(map[string]*request)}
 	h.srv = &http.Server{Handler: h, TLSConfig: tlsCfg, MaxHeaderBytes: 4096, ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 30 * time.Second, WriteTimeout: 35 * time.Second, IdleTimeout: 45 * time.Second, ErrorLog: log.New(io.Discard, "", 0)}
-	go func() { defer cancel(); _ = h.srv.ServeTLS(listener, "", "") }()
+	go func() {
+		defer cancel()
+		for listener == nil {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(5 * time.Second):
+				listener, _ = net.Listen("tcp", c.Listen)
+			}
+		}
+		_ = h.srv.ServeTLS(listener, "", "")
+	}()
 	return h, nil
 }
 func (h *Hub) Close() { h.cancel(); _ = h.srv.Close() }
@@ -80,6 +94,15 @@ func (h *Hub) snapshot() Status {
 	v.Healthy = v.Connected && v.Healthy
 	v.Ready = v.Healthy && v.Ready
 	return v
+}
+
+// Caller holds mu. Never hold the transfer lane for an entire verification
+// timeout when a worker disappears without sending a final health report.
+func (h *Hub) interruptPending() {
+	for token, p := range h.pending {
+		delete(h.pending, token)
+		p.reply <- frame{Code: "unavailable"}
+	}
 }
 func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	peer, err := netip.ParseAddrPort(r.RemoteAddr)
@@ -107,10 +130,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if reset {
 			h.status.Ready = false
 			h.boot = boot
-			for token, p := range h.pending {
-				delete(h.pending, token)
-				p.reply <- frame{Code: "unavailable"}
-			}
+			h.interruptPending()
 		}
 		h.status.Healthy = healthy
 		h.status.Free, h.status.Used, h.status.Seen = f.Free, f.Used, time.Now().Unix()
@@ -256,6 +276,12 @@ func (h *Hub) Reconcile(ctx context.Context, check func(context.Context, []strin
 			return
 		case <-h.notify:
 		case <-tick.C:
+			h.mu.Lock()
+			if !h.snapshot().Healthy {
+				h.status.Ready = false
+				h.interruptPending()
+			}
+			h.mu.Unlock()
 			if time.Now().Before(next) {
 				continue
 			}

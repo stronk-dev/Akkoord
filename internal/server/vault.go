@@ -2,10 +2,12 @@ package server
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"math"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,23 +24,27 @@ type vaultService struct {
 	link     *vaultlink.Hub
 	storage  *vaultcodec.Storage
 	reserved atomic.Int64
+	revoked  atomic.Bool
+	session  string
 }
 type vaultReport struct {
-	Enabled    bool  `json:"enabled"`
-	Connected  bool  `json:"connected"`
-	Healthy    bool  `json:"healthy"`
-	Ready      bool  `json:"ready"`
-	Encrypted  bool  `json:"encrypted"`
-	Private    bool  `json:"private"`
-	RemoteOnly bool  `json:"remote_only"`
-	Free       int64 `json:"free"`
-	Used       int64 `json:"used"`
-	Cache      int64 `json:"cache"`
-	Limit      int64 `json:"limit"`
-	Seen       int64 `json:"seen"`
-	Expires    int64 `json:"expires"`
-	Missing    int   `json:"missing"`
-	Unknown    int   `json:"unknown"`
+	Revoked    bool   `json:"revoked"`
+	Session    string `json:"session,omitempty"`
+	Enabled    bool   `json:"enabled"`
+	Connected  bool   `json:"connected"`
+	Healthy    bool   `json:"healthy"`
+	Ready      bool   `json:"ready"`
+	Encrypted  bool   `json:"encrypted"`
+	Private    bool   `json:"private"`
+	RemoteOnly bool   `json:"remote_only"`
+	Free       int64  `json:"free"`
+	Used       int64  `json:"used"`
+	Cache      int64  `json:"cache"`
+	Limit      int64  `json:"limit"`
+	Seen       int64  `json:"seen"`
+	Expires    int64  `json:"expires"`
+	Missing    int    `json:"missing"`
+	Unknown    int    `json:"unknown"`
 }
 
 func (s *server) vaultReport() *vaultReport {
@@ -47,8 +53,12 @@ func (s *server) vaultReport() *vaultReport {
 		return nil
 	}
 	r := &vaultReport{Enabled: v.cfg.Enabled, Private: v.cfg.AllowPrivate, RemoteOnly: v.cfg.AllowRemoteOnly, Encrypted: v.cfg.ActiveKey != "", Limit: v.cfg.CacheMiB << 20}
+	r.Revoked = v.revoked.Load()
 	if v.link == nil {
 		return r
+	}
+	if !r.Revoked {
+		r.Session = v.session
 	}
 	st := v.link.Status()
 	r.Connected, r.Healthy, r.Ready = st.Connected, st.Healthy, st.Ready
@@ -77,6 +87,12 @@ func (s *server) configureVault(v *vaultService) error {
 		return err
 	}
 	v.cfg = cfg
+	if _, e := os.Lstat(filepath.Join(v.dir, "runtime", "revoked")); e == nil {
+		v.revoked.Store(true)
+		return nil
+	} else if !errors.Is(e, os.ErrNotExist) {
+		return e
+	}
 	if !cfg.Enabled {
 		return nil
 	}
@@ -99,6 +115,7 @@ func (s *server) configureVault(v *vaultService) error {
 	}
 	s.st.LocalPrivate, s.st.MirrorOnly = !cfg.AllowPrivate, !cfg.AllowRemoteOnly
 	v.link, v.storage = link, codec
+	v.session = rand.Text()
 	s.remote, s.target = codec, target
 	return nil
 }
@@ -157,3 +174,45 @@ func writeWorkerStatus(dir string, status vaultlink.Status) error {
 	return os.Rename(f.Name(), filepath.Join(path, "status.json"))
 }
 func isVaultTarget(target string) bool { return strings.HasPrefix(target, "worker-") }
+
+// The marker blocks re-enrolment on reboot and routine upgrades. Only an
+// operator issuing fresh certificates can remove it. Never unlink audio.
+func (s *server) revokeStorageWorker(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Session string `json:"session"`
+	}
+	if !readJSON(w, r, &q) {
+		return
+	}
+	v := s.vault
+	if v == nil || v.link == nil || v.session != q.Session || !v.revoked.CompareAndSwap(false, true) {
+		writeErr(w, 409, "storage session changed")
+		return
+	}
+	marker := filepath.Join(v.dir, "runtime", "revoked")
+	// Stop access even if the volume is unexpectedly full.
+	v.link.Close()
+	f, err := os.OpenFile(marker, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err == nil {
+		err = f.Sync()
+		f.Close()
+		if d, e := os.Open(filepath.Dir(marker)); e == nil {
+			if err == nil {
+				err = d.Sync()
+			}
+			d.Close()
+		} else {
+			err = e
+		}
+	}
+	if err != nil && !errors.Is(err, os.ErrExist) {
+		writeErr(w, 500, "listener stopped but revocation was not persisted")
+		return
+	}
+	if err = s.st.LogStorageRevocation(r.Context(), s.actor(r)); err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.adminChanged()
+	w.WriteHeader(204)
+}
