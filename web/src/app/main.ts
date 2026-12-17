@@ -3,7 +3,7 @@ import { initPreviews } from './preview.ts';
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
-import { $, esc, api, app, emit, on, applyTheme, closeInspector, toast, mascot, initTips, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, type Me, type CtxItem } from './core.ts';
+import { $, esc, api, app, emit, on, applyTheme, closeInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, type Me, type CtxItem } from './core.ts';
 import { drawChip, bandGone, hello, switchTo } from './bands.ts';
 import { drawLogin, koppelLink, gated, landing, openLogin } from './login.ts';
 import { showLanding, hideLanding } from './landing.ts';
@@ -53,6 +53,7 @@ import { returning } from './core.ts';
 import { initAbout, showOver, hasNews, onNews, type OverTab } from './about.ts';
 
 async function route() {
+  tipHide();
   // A scoped preview belongs to the originating page, even if a cached
   // view stays mounted while another band or section becomes active.
   closePreview();
