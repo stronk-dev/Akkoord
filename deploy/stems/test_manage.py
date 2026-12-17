@@ -124,6 +124,28 @@ class Manager(unittest.TestCase):
         self.assertFalse(m.ROOT.exists() or m.CONF.exists() or self.active)
         self.assertEqual((m.DATA/'original').read_text(), 'preserve')
 
+    def test_private_listener_with_existing_proxy_filter(self):
+        # Both a fresh install and an in-place enable of an older verified
+        # bundle need the same narrow exception. Never reset the host list.
+        self.do('install', devices='cuda')
+        unit, listener, token, manifest = m.inventory()
+        code, _, _ = m.paths(m.managed()['current'])
+        template = code/'listener.conf'
+        allow = 'IPAddressAllow=127.0.0.1/32'
+        original = template.read_text()
+        for legacy in (True, False):
+            source = original.replace(allow, '') if legacy else original
+            template.write_text(source)
+            self.do('enable', 0 if legacy else 5)
+            bridge = listener.read_text().splitlines()
+            self.assertEqual([x for x in bridge if x.startswith('IPAddress')], [allow])
+            self.assertIn('Environment=AKKOORD_STEMS_LISTEN=127.0.0.1:42082', bridge)
+            self.assertEqual(template.read_text(), source)
+            self.assertIn('IPAddressDeny=any', unit.read_text())
+        self.assertIn(allow, original.splitlines())
+        self.do('uninstall')
+        self.assertFalse(listener.exists())
+
     def test_rollback_on_failure(self):
         self.do('install')
         self.do('enable', 5)
