@@ -14,7 +14,7 @@
 
 import { $, app, on, owner, esc, load, settings, store, toast, bp, full } from './core.ts';
 import * as P from './recplayer.ts';
-import { mountAlong, expand, collapse } from './nowplaying.ts';
+import { mountAlong, unmountAlong, listenAlong, expand, collapse } from './nowplaying.ts';
 import { icon } from './icons.ts';
 import { parseSong, arranged, fmtClock, type Song } from '../song/parse.ts';
 import { timeline, spanAt, headerRows, stampHeader, type Span } from '../song/timeline.ts';
@@ -24,7 +24,7 @@ import { audio, run, countInOnly, setVolume, getVolume, type Run } from './metro
 import { audioSource, urlSource, chapterSource, manualClock, youtubeSource, spotifySource, stemsSource, type Source, type EmbedProblem } from './player.ts';
 import { aliases, practiceKey, specific, isTakePick, takeFor, sameTake, type PracticeTake } from '../music/practicetake.ts';
 import { songTracks, trackSources, type TrackSource } from './trackplay.ts';
-import { loopJump, RATES, type Loop } from '../music/stems.ts';
+import { loopJump, type Loop } from '../music/stems.ts';
 import { openSing, closeSing, singOpen, sungLines } from './sing.ts';
 import { PARTS, PRESETS, type PartPreset } from '../music/parts.ts';
 import { onLive, onLiveOpen, setDoing } from './live.ts';
@@ -289,7 +289,7 @@ function updateTransport() {
   lastActive = playing() || busy;
   const title = song.title || sourceName() || 'Meespelen';
   dock.querySelector<HTMLElement>('.np-title')!.textContent = title;
-  dock.querySelector<HTMLElement>('.np-ctx')!.textContent = mode === 'none' ? 'Kies geluidsbron' : activeTake ? sourceName() : 'Meespelen · ' + sourceName();
+  $('dkSources').querySelector<HTMLElement>('.np-ctx')!.textContent = mode === 'none' ? 'Kies geluidsbron' : activeTake ? sourceName() : 'Meespelen · ' + sourceName();
   const choice = mode === 'none' ? '' : mediaId || mode;
   if (dock.dataset.choice !== choice) {
     dock.dataset.choice = choice;
@@ -474,7 +474,7 @@ function external(l: { m: Media; label: string }, why: string, open: boolean) {
   $('dkMedia').innerHTML = why
     ? `<div class="dk-fail" role="status">${icon('warn')} <span><b>${esc(why)}</b> ${tabLink(l.m.url)} en start de klok hier zelf (afspelen hieronder).</span></div>`
     : `<span class="small">${esc(l.label)} opent apart. Start de klok hier zelf. <a href="${esc(l.m.url)}" target="_blank" rel="noopener noreferrer">Opnieuw openen ↗</a></span>`;
-  if (dock?.classList.contains('dk-min')) expand();
+  if (dock?.classList.contains('np-folded')) expand();
 }
 
 function useTake(id: string, t: PracticeTake, part: PartPreset) {
@@ -612,41 +612,7 @@ export function openDock(o: { min?: boolean; play?: boolean } = {}) {
   });
   rack = document.createElement('div'); rack.id = 'followTracks'; rack.hidden = true;
   document.body.append(rack);
-  dock = document.createElement('div'); dock.id = 'dock'; dock.setAttribute('role', 'region'); dock.setAttribute('aria-label', 'Meespelen');
-  dock.dataset.lvScope = ''; // ↑/↓ in the dock: the music's volume (listen.ts)
-  dock.innerHTML = `<div class="np-grab" aria-hidden="true"></div>
-    <header class="np-h">
-      <div class="np-t"><button id="dkSources" data-a="sources" aria-controls="dkSrc" aria-expanded="true" data-tip="Geluidsbron kiezen"><span class="np-ctx"></span>${icon('down')}</button><b class="np-title"></b></div>
-      <button class="sm" data-n="full" aria-keyshortcuts="F" hidden>Vergroten</button>
-      <button class="sm" id="dkMin" data-n="collapse" aria-label="Nu speelt kleiner maken" data-tip="Kleiner (Esc)">${icon('down')}</button>
-      <button class="sm" data-a="close" aria-label="Meespelen sluiten" data-tip="Stoppen en sluiten">${icon('x')}</button>
-    </header>
-    <div id="dkSrc" class="dk-src" role="group" aria-label="Geluidsbron"></div>
-    <input type="file" id="dkFile" accept="audio/*,video/*" hidden>
-    <div id="dkTakeInfo" class="small" hidden></div>
-    <div id="dkMedia" class="dk-media"></div>
-    <div id="dkNote" class="dk-note small" role="status" hidden></div>
-    <div id="dkHint" class="small" hidden>Deze speler geeft geen positie door: druk hier en in de speler tegelijk op afspelen.</div>
-    <div data-timeline></div>
-    <div class="np-time"><span id="dkTime" class="dk-time"></span><b id="dkSec" class="dk-sec">·</b></div>
-    <div data-transport></div>
-    <div class="dk-row dk-tools">
-      <button class="sm" id="dkSing" data-a="sing" data-tip="De tekst groot in beeld, regel voor regel met de opname mee" hidden>${icon('mic')} Meezingen</button>
-      <button class="sm" data-a="mark" data-tip="Zet de huidige tijd in de tekst bij de eerste sectie zonder tijd ([Refrein @1:02]); druk telkens als een sectie begint">${icon('flag')} Markeer <span id="dkMark"></span></button>
-    </div>
-    <div class="dk-row dk-tr">
-      <button class="sm" id="dkCount" data-a="count" data-tip="Eén maat aftellen voor het begint">Aftellen</button>
-      <span class="dk-grp" data-tip="Tempo (uit Tempo:) en maatsoort (uit Maat:)"><button class="sm" data-a="slower" aria-label="Langzamer">−</button><b id="dkBpm"></b><span class="small">bpm <span id="dkMeter"></span></span><button class="sm" data-a="faster" aria-label="Sneller">+</button><button class="sm" data-a="tap" data-tip="Tik een paar keer mee in de maat">Tik</button></span>
-      <span class="dk-vols"><span id="dkMus"></span><span class="dk-klik"><span class="vc-l" aria-hidden="true">Klik</span><input type="range" id="dkVol" min="0" max="1" step="0.05" aria-label="Volume van de klik" data-tip="Volume van de klik (de metronoom en het aftellen); los van de muziek"></span></span>
-    </div>
-    <div class="dk-row dk-prac" id="dkPrac" hidden>
-      <button class="sm" id="dkLoop" data-a="loop"></button>
-      <select id="dkRate" aria-label="Snelheid van de opname" data-tip="Langzamer oefenen; de toonhoogte blijft gelijk">${RATES.map(r => `<option value="${r}">${r === 1 ? 'Normaal tempo' : Math.round(r * 100) + '%'}</option>`).join('')}</select>
-      <label id="dkPartLabel" hidden>Partijen <select id="dkTakePart">${Object.entries(PRESETS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('')}</select></label>
-      <button class="sm" id="dkOrig" data-a="orig" data-tip="Speel het Origineel: tijden die je markeert horen bij die opname" hidden>${icon('flag')} Origineel als klok</button>
-    </div>
-    <div class="dk-row dk-mix" id="dkMix" hidden></div>`;
-  mountAlong(dock, !!o.min);
+  dock = mountAlong(!!o.min);
   $<HTMLInputElement>('dkVol').value = String(getVolume());
   $('dkVol').oninput = e => setVolume(+(e.target as HTMLInputElement).value);
   $('dkFile').onchange = e => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) useFile(f) };
@@ -667,7 +633,7 @@ export function openDock(o: { min?: boolean; play?: boolean } = {}) {
     const r = (e.target as HTMLElement).closest<HTMLInputElement>('[data-vol]');
     if (r && media?.mix) { media.mix.set(+r.dataset.vol!, { vol: +r.value }); drawMix() }
   });
-  dock.addEventListener('click', e => {
+  listenAlong(e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a],[data-src]');
     if (!b) return;
     if (b.dataset.src) {
@@ -707,7 +673,6 @@ export function openDock(o: { min?: boolean; play?: boolean } = {}) {
     }
   });
   watch.observe($('pages'), { childList: true }); watch.observe($('stage'), { childList: true, subtree: true });
-  if (o.min) dock.classList.add('dk-min');
   key = ''; body = ''; sync(); draw();
   timer = window.setInterval(tick, 100);
   wantPlay = !!o.play;
@@ -754,7 +719,7 @@ function unmount() {
   if (!dock) return;
   rack.remove();
   stopAll(); clearInterval(timer); watch.disconnect(); if (singOpen()) closeSing(); setDoing('play', false);
-  dock.remove(); dock = null; cur = -1; wantPlay = false; paint(); drawStage();
+  unmountAlong(); dock = null; cur = -1; wantPlay = false; paint(); drawStage();
 }
 export const dockOpen = () => !!dock;
 
@@ -828,7 +793,7 @@ export function initFollow(h: FollowHooks) {
       P.toggle();
     } else {
       if (!dock) openDock();
-      else if (dock.classList.contains('dk-min')) expand(); else collapse();
+      else if (dock.classList.contains('np-folded')) expand(); else collapse();
     }
     drawStage();
   };
@@ -846,7 +811,7 @@ function drawStage() {
     onStage = stageOpen();
     $('stageMore').setAttribute('aria-expanded', 'false');
     if (onStage) {
-      restorePanel = !!dock && !dock.classList.contains('dk-min');
+      restorePanel = !!dock && !dock.classList.contains('np-folded');
       if (restorePanel) collapse();
     } else if (restorePanel && dock) expand();
   }
@@ -859,7 +824,7 @@ function drawStage() {
   if (pb.dataset.on !== String(p)) { pb.dataset.on = String(p); pb.innerHTML = icon(p ? 'pause' : 'play'); pb.setAttribute('aria-label', p ? 'Pauze' : `${name} afspelen`) }
   nb.querySelector('b')!.textContent = name;
   nb.querySelector('.ss-t')!.textContent = live ? fmtClock(Math.max(0, now())) : '';
-  const shown = !!dock && !dock.classList.contains('dk-min');
+  const shown = !!dock && !dock.classList.contains('np-folded');
   nb.setAttribute('aria-expanded', String(shown));
   nb.dataset.tip = shown ? `${name}: speler inklappen (blijft spelen)` : `${name}: de speler tonen`;
 }

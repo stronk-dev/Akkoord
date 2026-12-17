@@ -938,61 +938,13 @@ textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);pad
   #stageX:after{content:'×';font-size:20px}
 }
 #stageBar{position:fixed;left:var(--safe-l);right:var(--safe-r);bottom:var(--safe-end);height:4px;z-index:51;background:#0001}#stageBar i{display:block;height:100%;width:0;background:var(--acc)}
-/* ---- play-along dock (follow.ts) ---- */
+/* ---- Meespelen links and compact stage controls ---- */
 #sLinks .lnk+.lnk{margin-left:4px}.linkpop{width:min(420px,calc(100vw - 12px));max-width:none}.linkpop input{flex:1;min-width:0}.linkpop .row a{text-decoration:none}
 #sLinks .lnk{min-height:26px;padding:0 8px;font-size:12.5px;vertical-align:middle}#sLinks .lnk .ic{width:15px;height:15px}
 body:has(#recEd:not([hidden]),#scatView) :is(#recNow,#recMini,#inkBar){display:none}body:has(#insp:not([hidden])) #inkBar{display:none}
 @media(min-width:701px){body:has(#insp:not([hidden]):not(.dock)) #recMini{right:calc(var(--safe-r) + min(var(--iw,400px),var(--safe-w) - 300px) + 12px);width:min(460px,calc(var(--safe-w) - min(var(--iw,400px),var(--safe-w) - 300px) - 112px))}}
 body.has-recmini #inspB{padding-bottom:160px}
 body:has(#stage:not([hidden])) #recMini{display:none}
-#dock{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;font-size:13.5px}
-#dock .np-h{position:sticky;top:-10px;padding-block:4px;align-items:center;background:var(--bg);z-index:2}
-#dock .np-h button{min-width:40px;min-height:40px}
-body>#recNow #dock #dkSources{display:flex;align-items:center;justify-content:start;min-width:0;min-height:28px;padding:0;gap:4px;background:none;border:0}
-#dkSources .ic{width:16px;height:16px;flex:none;color:var(--accent-text)}
-#dkSources[aria-expanded=true] .ic{transform:rotate(180deg)}
-#dock .dk-row,#dock .dk-src{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-#dock .dk-row button,#dock .dk-src :is(button,a),#dock #dkRate{min-height:36px}
-#dock .dk-src [aria-pressed=true],#dock .dk-row button[aria-pressed=true]:not([data-lvb]){background:var(--ink);color:var(--bg);border-color:var(--ink)}
-#dock .dk-picks{display:flex;flex-wrap:wrap;gap:6px;min-width:0;width:100%;padding:8px;background:var(--card);border-radius:10px}
-#dock .dk-picks button{flex:1;white-space:nowrap}
-#dock #dkTake,#dock #dkTakePart{min-width:0;max-width:100%;min-height:40px;padding:4px 8px;text-overflow:ellipsis}
-#dock #dkTake{width:100%}
-#dock #dkTakeInfo{overflow-wrap:anywhere;line-height:1.35}
-#dock #dkPartLabel{display:flex;gap:6px;align-items:center;min-width:0;max-width:100%}
-#dock .dk-media:empty{display:none}
-#dock .dk-media iframe{display:block;margin:auto;border:0;border-radius:10px}
-#dock .pl-yt{width:min(400px,100%);aspect-ratio:16/9;height:auto;min-height:200px}
-#dock .dk-media>iframe:not(.pl-yt){width:100%;height:80px}
-#dock .np-time{justify-content:space-between;align-items:center}
-#dock .dk-time{font-variant-numeric:tabular-nums}
-#dock .dk-sec{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--accent-text)}
-#dock .dk-grp,#dock .dk-vols,#dock .dk-klik{display:inline-flex;align-items:center;gap:4px}
-#dock .dk-grp b{min-width:2em;text-align:center;font-variant-numeric:tabular-nums}
-#dock .dk-grp button{min-width:36px;padding:0 6px}
-#dock .dk-tr{border-top:1px solid var(--line);padding-top:10px;justify-content:space-between}
-#dock .dk-vols{gap:16px;flex-wrap:wrap}
-#dock .dk-klik .vc-l{font-size:13px;color:var(--mut)}
-#dock #dkVol{width:80px;min-height:0;padding:0}
-#dock input[type=range]{accent-color:var(--ink)}
-#dock .vc .vc-s{width:96px}
-#dock #dkRate{padding:3px 6px;width:auto}
-#dock .dk-tools{order:8}
-#dock .dk-tr{order:9}
-#dock .dk-mix{order:10;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(224px,100%),1fr));gap:6px}
-#dock .dk-mixt{display:inline-flex;gap:4px;align-items:center;grid-column:1/-1}
-#dock .dk-stem{display:flex;gap:4px;align-items:center;padding:4px 8px;border-radius:8px;background:var(--card)}
-#dock .dk-stem b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#dock .dk-stem.off b{opacity:.55;text-decoration:line-through}
-#dock .dk-stem input[type=range]{width:30%;min-height:0;padding:0}
-#dock .dk-stem button{min-width:36px;padding-inline:4px}
-@media(max-width:700px){
-  #dock .np-h{top:-4px}
-  #dock .dk-row button,#dock .dk-src :is(button,a),#dock #dkRate{min-height:40px}
-  #dock .dk-vols{width:100%;justify-content:space-between}
-}
-#dock .dk-fail,#dock .dk-note{display:flex;gap:6px;align-items:flex-start;padding:6px 8px;border-radius:10px;background:var(--card);line-height:1.35}#dock .dk-note[hidden]{display:none}
-#dock .dk-fail .ic,#dock .dk-note .ic{flex:none;color:var(--acc)}#dock .dk-fail a,#dock .dk-note a{white-space:nowrap;font-weight:600}
 #sLinks a.srcchip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border:1px solid var(--line);border-radius:999px;background:var(--card);min-height:26px}
 #sLinks a.srcchip:hover{border-color:var(--acc)}
 #stageSrc{max-width:min(46vw,260px)}#stageSrc .ss-name{display:inline-flex;gap:5px;align-items:center;min-width:0;overflow:hidden}
@@ -1043,7 +995,7 @@ body>#recNow #dock #dkSources{display:flex;align-items:center;justify-content:st
 #sing .sg-l.on{color:transparent;background-image:linear-gradient(90deg,#ff9b85 calc(var(--p,0)*100%),#fff 0);-webkit-background-clip:text;background-clip:text}
 #sing .sg-empty{font-size:22px;opacity:.7}
 @media (prefers-reduced-motion:reduce){#sing .sg-l{transition:none}}
-#pages .ak-sh,#stage .ak-sh{cursor:default}body:has(#dock) .ak-b[data-seq] .ak-sh{cursor:pointer}
+#pages .ak-sh,#stage .ak-sh{cursor:default}body:has(#recNow.np-along) .ak-b[data-seq] .ak-sh{cursor:pointer}
 #stagePlayAlong .ic{width:18px;height:18px;vertical-align:-3px}
 /* ---- gig pack (docs/UX.md §4b3): Podiumlicht, lock, clock, volgende, pedal, tuner, bulk import, overtypen, draaiboek, podiumplan ---- */
 #stage:is([data-light=amber],[data-light=red]),#stageNav:is([data-light=amber],[data-light=red]){filter:invert(1) url(#akAmber)}
