@@ -477,9 +477,11 @@ try {
   await A.until(`return (await (await fetch('/api/setlists')).json())[0]?.items?.length===1`);
   await A.ev(`for(const x of await (await fetch('/api/songs')).json()) if(/^Lijstlied /.test(x.title)) await fetch('/api/songs/'+x.id,{method:'DELETE',headers:{'X-Akkoord':'1'}})`);
   check(await A.ev(`return (await (await fetch('/api/songs')).json()).every(x=>!/^Lijstlied /.test(x.title))`), 'setlist: the 24 test songs are gone again');
-  await A.click('#lItems [data-a=up]'); await A.click('#lItems [data-a=up]');
+  await A.click('#lItems [data-a=up]');
+  check(await A.until(`return document.querySelector('#lItems .tr b').textContent==='+½'`), 'setlist: one press is a half tone and reads +½ (a member, 17 Dec)', await A.ev(`return document.querySelector('#lItems .tr b').textContent`));
+  await A.click('#lItems [data-a=up]');
   await A.click('[data-a=brk]');
-  check(await A.until(`return document.querySelectorAll('#lItems [data-i]').length===2 && document.querySelector('#lItems .tr b').textContent==='+2'`), 'setlist: gig transpose and a break');
+  check(await A.until(`return document.querySelectorAll('#lItems [data-i]').length===2 && document.querySelector('#lItems .tr b').textContent==='+1'`), 'setlist: gig transpose (two half tones read +1) and a break');
   check(await A.until(`return (await (await fetch('/api/setlists')).json())[0]?.items?.length===2`), 'setlist: saved', await A.ev(`return (await (await fetch('/api/setlists')).json())`));
   await A.click('[data-a=playall]');
   check(await A.until(`return !document.getElementById('stage').hidden && [...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent).join(' ')==='D A'`), 'setlist: plays transposed on stage',

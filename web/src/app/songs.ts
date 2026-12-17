@@ -33,7 +33,7 @@ import { initFollow, playButton, playLink, embedsAllowed, stageSource, karaokeLi
 import { shareCard } from './spaceshare.ts';
 import { recSong } from './recordings.ts';
 import { icon } from './icons.ts';
-import { tokenize, transposeKey, transposeChord } from '../song/chord.ts';
+import { tokenize, transposeKey, transposeChord, fmtSteps } from '../song/chord.ts';
 import { startSetLead, stopSetLead, stageMoved, stageReflow } from './setlead.ts';
 import { initStagePack, stageKey, stagePackOpen, stagePackClose, setLock, stageLocked, cycleLight, openPedal, nextCard, clockStart, clockEnter, clockStop } from './stagepack.ts';
 import { openTuner } from './tuner.ts';
@@ -218,7 +218,7 @@ function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)
   const vs = parseSong(txt);
   const notes: string[] = [];
   if (sounding) notes.push(`klinkend (capo ${g} niet nodig)`);
-  if (t) notes.push(`${t > 0 ? '+' : ''}${t} getransponeerd`);
+  if (t) notes.push(`${fmtSteps(t)} getransponeerd`);
   if (!sounding && g !== c && (!hasLine || !g)) notes.push(g ? `capo ${g}` : 'zonder capo');
   if (tabWarn.length) notes.push('tab deels een octaaf verschoven');
   return {
@@ -1605,7 +1605,7 @@ export function printSet(name: string, sub: string, entries: SetEntry[]) {
   let n = 0;
   const rows = entries.map(e => e.kind === 'break'
     ? `<li class="brk">Pauze${e.note ? ' · ' + esc(e.note) : ''}</li>`
-    : `<li><b>${++n}. ${esc(e.title || 'Naamloos')}</b>${e.transpose ? ` <span>${e.transpose > 0 ? '+' : ''}${e.transpose}</span>` : ''}${e.capo ? ` <span>capo ${e.capo}</span>` : ''}${e.note ? ` <i>${esc(e.note)}</i>` : ''}</li>`).join('');
+    : `<li><b>${++n}. ${esc(e.title || 'Naamloos')}</b>${e.transpose ? ` <span>${fmtSteps(e.transpose)}</span>` : ''}${e.capo ? ` <span>capo ${e.capo}</span>` : ''}${e.note ? ` <i>${esc(e.note)}</i>` : ''}</li>`).join('');
   let html = `<div class="ak-page ak-cover" style="width:${fr0.width}pt;height:${fr0.height}pt;padding:${fr0.margin}pt"><h1>${esc(name || 'Setlijst')}</h1><p>${esc(sub)}</p><ol>${rows}</ol></div>`;
   for (const e of entries) if (e.kind === 'song') { const v = entryView(e, 0, false); html += layout(v, printFrame(v), o, 'pt', 40).html }
   render(); // back to this device's open song (tuning etc.)

@@ -136,6 +136,15 @@ export function transposeLine(line: string, semis: number, flats: boolean | null
 }
 
 /** Transpose a key name like "Bm" or "Eb". */
+/**
+ * A transposition in tones, as musicians say it and as the −½/+½ buttons are
+ * labelled: −1 semitone is "−½", −2 is "−1", +3 is "+1½". Zero is "".
+ */
+export function fmtSteps(semis: number): string {
+  if (!semis) return '';
+  const a = Math.abs(semis), whole = Math.floor(a / 2), half = a % 2 ? '½' : '';
+  return (semis < 0 ? '−' : '+') + (whole ? String(whole) : '') + half;
+}
 export function transposeKey(key: string, semis: number): string {
   const c = parseChord(key.trim());
   if (!c) return key;
