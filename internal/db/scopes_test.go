@@ -16,7 +16,7 @@ import (
 const globalTables = `
 account_alerts account_settings accounts admin_claims admin_log band_badges
 band_blocks band_cells band_connections band_follows band_profiles band_requests
-cells contact_requests conversation_members conversation_reads conversation_votes
+capability_revisions cells contact_requests conversation_members conversation_reads conversation_votes
 conversations direct_pairs event_rsvps event_takes fed_keys invaller_asks
 invaller_instruments invaller_optin invaller_requests jam_comparisons
 jam_instruments jam_pool jam_votes message_reactions messages mod_hidden mod_log

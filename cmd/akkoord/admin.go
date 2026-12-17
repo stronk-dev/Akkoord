@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -39,8 +40,12 @@ Bands and plans:
   band -id N [-plan KEY] [-allow | -disallow] [-status active|grace|readonly [-reason admin|plan] [-note TEXT]] [-badges beheer,officieel,…]
                    (-pause -note TEXT = -status readonly -reason admin; -unpause = -status active)
   plans
-  plan -key KEY [-label TEXT] [-max-members N] [-storage-mb N] [-media-mb N] [-invite=true|false]
-  plan-delete -key KEY
+  plan -key KEY [-label TEXT] [-max-members N] [-storage-mb N] [-media-mb N] [-max-file-mb N]
+            [-invite=true|false] [-public=true|false] [-parts auto|request|off]
+            [-video true|false] [-alignment true|false] [-live true|false] [-rev N]
+  band -id N [-parts auto|request|off|inherit] [-video true|false|inherit]
+             [-alignment true|false|inherit] [-live true|false|inherit] [-rev N]
+  plan-delete -key KEY [-rev N]
 Band aanvragen:
   requests                      the queue
   approve -id N
@@ -88,6 +93,13 @@ func admin(args []string) error {
 	maxMembers := fs.Int("max-members", 0, "0: no limit")
 	storageMB := fs.Int64("storage-mb", 0, "0: no limit")
 	mediaMB := fs.Int64("media-mb", 0, "0: no limit")
+	maxFile := fs.Int64("max-file-mb", 0, "maximum file size for recordings and media, 0 inherits server")
+	public := fs.Bool("public", true, "allow a public page")
+	parts := fs.String("parts", "", "auto, request, off or inherit")
+	video := fs.String("video", "", "true, false or inherit")
+	alignment := fs.String("alignment", "", "true, false or inherit")
+	live := fs.String("live", "", "true, false or inherit (reserved, server disabled)")
+	rev := fs.Int64("rev", -1, "expected plan or band revision")
 	mayInvite := fs.Bool("invite", true, "bands on this plan may invite")
 	n := fs.Int("n", 50, "entries")
 	minutes := fs.Int("minutes", 0, "notice: ends by itself after this many minutes (0: until cleared)")
@@ -107,6 +119,8 @@ func admin(args []string) error {
 		fs.Parse(fs.Args()[1:])
 	}
 
+	provided := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { provided[f.Name] = true })
 	ctx := context.Background()
 	conn, err := db.Open(ctx, *dataPath)
 	if err != nil {
@@ -213,20 +227,57 @@ func admin(args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintln(tw, "ID\tBAND\tMEMBERS\tSTORAGE\tPLAN\tALLOWED\tSTATE\tBADGES\tLAST ACTIVE")
+		fmt.Fprintln(tw, "ID\tBAND\tMEMBERS\tSTORAGE\tPLAN\tALLOWED\tSTATE\tBADGES\tLAST ACTIVE\tREV\tPARTS\tVIDEO\tALIGNMENT\tLIVE")
 		for _, b := range bs {
 			var bl []string
 			for _, x := range b.Badges {
 				bl = append(bl, x.Label)
 			}
-			fmt.Fprintf(tw, "%d\t%s\t%d\t%d MB\t%s\t%v\t%s\t%s\t%s\n", b.ID, b.Name, b.Members, b.Storage>>20, b.Plan, b.Allowed, b.Status.State+" "+b.Status.Reason+" "+b.Status.Note, strings.Join(bl, ", "), day(b.LastActive))
+			fmt.Fprintf(tw, "%d\t%s\t%d\t%d MB\t%s\t%v\t%s\t%s\t%s\t%d\t%s\t%v\t%v\t%v\n", b.ID, b.Name, b.Members, b.Storage>>20, b.Plan, b.Allowed, b.Status.State+" "+b.Status.Reason+" "+b.Status.Note, strings.Join(bl, ", "), day(b.LastActive), b.Rev, b.Effective.Parts, b.Effective.Video, b.Effective.Alignment, b.Effective.Live)
 		}
 	case "band":
 		if *id == 0 {
 			return errors.New("pass -id N (see: akkoord admin bands)")
 		}
-		if *plan != "" {
-			if err := st.SetBandPlan(ctx, a, *id, *plan); err != nil {
+		if *plan != "" || *parts != "" || *video != "" || *alignment != "" || *live != "" {
+			b, err := st.AdminBandByID(ctx, *id)
+			if err != nil {
+				return err
+			}
+			var key *string
+			if *plan != "" {
+				key = plan
+			}
+			var o *store.Overrides
+			if *parts != "" || *video != "" || *alignment != "" || *live != "" {
+				o = &b.Overrides
+				if *parts == "inherit" {
+					o.Parts = nil
+				} else if *parts != "" {
+					o.Parts = parts
+				}
+				for _, field := range []struct {
+					v   string
+					dst **bool
+				}{{*video, &o.Video}, {*alignment, &o.Alignment}, {*live, &o.Live}} {
+					if field.v == "" {
+						continue
+					}
+					if field.v == "inherit" {
+						*field.dst = nil
+						continue
+					}
+					val, e := strconv.ParseBool(field.v)
+					if e != nil {
+						return e
+					}
+					*field.dst = &val
+				}
+			}
+			if !provided["rev"] {
+				*rev = b.Rev
+			}
+			if err := st.SetBandFeatures(ctx, a, *id, key, o, rev); err != nil {
 				return err
 			}
 		}
@@ -262,13 +313,65 @@ func admin(args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintln(tw, "KEY\tLABEL\tMAX MEMBERS\tSTORAGE MB\tMEDIA MB\tINVITE\tBANDS")
+		fmt.Fprintln(tw, "KEY\tLABEL\tMAX MEMBERS\tSTORAGE MB\tMEDIA MB\tFILE MB\tINVITE\tPUBLIC\tPARTS\tVIDEO\tALIGNMENT\tLIVE\tBANDS\tREV")
 		for _, p := range ps {
-			fmt.Fprintf(tw, "%s\t%s\t%d\t%d\t%d\t%v\t%d\n", p.Key, p.Label, p.MaxMembers, p.StorageMB, p.MediaMB, p.MayInvite, p.Bands)
+			fmt.Fprintf(tw, "%s\t%s\t%d\t%d\t%d\t%d\t%v\t%v\t%s\t%v\t%v\t%v\t%d\t%d\n", p.Key, p.Label, p.MaxMembers, p.StorageMB, p.MediaMB, p.MaxFileMB, p.MayInvite, p.MayPublic, p.Parts, p.Video, p.Alignment, p.Live, p.Bands, p.Rev)
 		}
 	case "plan":
-		return st.SavePlan(ctx, a, store.Plan{Key: *key, Label: *label, MaxMembers: *maxMembers, StorageMB: *storageMB, MediaMB: *mediaMB, MayInvite: *mayInvite})
+		ps, err := st.Plans(ctx)
+		if err != nil {
+			return err
+		}
+		p := store.Plan{Key: *key, MayInvite: true, MayPublic: true, Parts: "auto", Video: true, Alignment: true}
+		for _, old := range ps {
+			if old.Key == *key {
+				p = old
+				break
+			}
+		}
+		if provided["label"] {
+			p.Label = *label
+		}
+		if provided["max-members"] {
+			p.MaxMembers = *maxMembers
+		}
+		if provided["storage-mb"] {
+			p.StorageMB = *storageMB
+		}
+		if provided["media-mb"] {
+			p.MediaMB = *mediaMB
+		}
+		if provided["max-file-mb"] {
+			p.MaxFileMB = *maxFile
+		}
+		if provided["invite"] {
+			p.MayInvite = *mayInvite
+		}
+		if provided["public"] {
+			p.MayPublic = *public
+		}
+		if provided["parts"] {
+			p.Parts = *parts
+		}
+		for _, field := range []struct {
+			v   string
+			dst *bool
+		}{{*video, &p.Video}, {*alignment, &p.Alignment}, {*live, &p.Live}} {
+			if field.v != "" {
+				*field.dst, err = strconv.ParseBool(field.v)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if !provided["rev"] {
+			*rev = p.Rev
+		}
+		return st.SavePlanAt(ctx, a, p, rev)
 	case "plan-delete":
+		if provided["rev"] {
+			return st.DeletePlanAt(ctx, a, *key, rev)
+		}
 		return st.DeletePlan(ctx, a, *key)
 	case "requests":
 		rs, err := st.RequestQueue(ctx)

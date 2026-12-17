@@ -84,8 +84,9 @@ func (s *Store) EnqueueJob(ctx context.Context, spec JobSpec) (Job, error) {
 	}
 	defer tx.Rollback()
 	_, err = tx.ExecContext(ctx, `INSERT INTO jobs(workspace_id,recording_id,media_id,kind,chapter,spec_json,created_at,updated_at)
- SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM recordings WHERE workspace_id=?1 AND id=?2)
- OR EXISTS(SELECT 1 FROM media WHERE workspace_id=?1 AND id=?3)
+ SELECT ?1,?2,?3,?4,?5,?6,?7,?8 FROM (SELECT ?1 AS workspace_id,?2 AS recording_id,?3 AS media_id,?4 AS kind) AS j
+ WHERE (EXISTS(SELECT 1 FROM recordings WHERE workspace_id=?1 AND id=?2)
+ OR EXISTS(SELECT 1 FROM media WHERE workspace_id=?1 AND id=?3)) AND `+jobPermitted("j")+`
  ON CONFLICT DO UPDATE SET state='queued',spec_json=excluded.spec_json,runner_id='',lease_until=0,not_before=0,
  result=0,error='',failures=0,created_at=excluded.created_at,updated_at=excluded.updated_at
  WHERE jobs.workspace_id=excluded.workspace_id AND (
@@ -156,8 +157,7 @@ func (r LocalRunner) claim(ctx context.Context, short bool) (Job, error) {
  SELECT q.id FROM jobs q WHERE q.state='queued' AND q.not_before<=?1
  AND (q.kind!='align-vocal' OR NOT EXISTS(SELECT 1 FROM jobs mix WHERE mix.recording_id=q.recording_id
   AND mix.kind='align' AND mix.chapter=q.chapter AND mix.state IN ('queued','leased')))
- AND (q.kind!='parts' OR ((?5=0 OR q.workspace_id=?5)
- AND EXISTS(SELECT 1 FROM part_sources src WHERE src.id=q.recording_id AND src.workspace_id=q.workspace_id AND src.eligible)))
+ AND (q.kind!='parts' OR ?5=0 OR q.workspace_id=?5) AND `+jobPermitted("q")+`
  AND (SELECT count(*) FROM jobs WHERE state='leased' AND runner_id=?2 AND lease_until>?1)<?4
  AND q.kind IN (`+kinds+`)`+duration+`
  ORDER BY (SELECT max(h.served) FROM jobs h WHERE h.workspace_id=q.workspace_id),
@@ -278,7 +278,7 @@ func (s *Store) AdminJobs(ctx context.Context) ([]AdminJob, error) {
  j.state='failed' AND (coalesce(json_extract(j.spec_json,'$.rev'),0)=0 OR
  EXISTS(SELECT 1 FROM recordings WHERE id=j.recording_id AND rev=json_extract(j.spec_json,'$.rev')))
  FROM jobs j JOIN workspaces w ON w.id=j.workspace_id
- WHERE j.kind!='parts' OR ((?1=0 OR j.workspace_id=?1) AND (j.state IN ('leased','done') OR `+partsEligible+`))
+ WHERE (j.kind!='parts' OR ?1=0 OR j.workspace_id=?1) AND (j.state IN ('leased','done') OR `+jobPermitted("j")+`)
  ORDER BY CASE j.state WHEN 'failed' THEN 0 WHEN 'leased' THEN 1 WHEN 'queued' THEN 2 ELSE 3 END,j.updated_at DESC,j.id DESC LIMIT 50`, s.PartsWorkspace)
 	if err != nil {
 		return nil, err
@@ -299,7 +299,7 @@ func (s *Store) RetryJob(ctx context.Context, id int64, a Actor, kinds []string)
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var kind string
 		err := tx.QueryRowContext(ctx, `UPDATE jobs AS j SET state='queued',failures=0,error='',runner_id='',not_before=0,updated_at=?
- WHERE id=? AND state='failed' AND (kind!='parts' OR ((?3=0 OR workspace_id=?3) AND `+partsEligible+`)) AND (coalesce(json_extract(spec_json,'$.rev'),0)=0 OR
+ WHERE id=? AND state='failed' AND (kind!='parts' OR ?3=0 OR workspace_id=?3) AND `+jobPermitted("j")+` AND (coalesce(json_extract(spec_json,'$.rev'),0)=0 OR
  EXISTS(SELECT 1 FROM recordings WHERE id=j.recording_id AND rev=json_extract(j.spec_json,'$.rev')))
  RETURNING kind`, nowMS(), id, s.PartsWorkspace).Scan(&kind)
 		if errors.Is(err, sql.ErrNoRows) {

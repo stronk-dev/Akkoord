@@ -267,7 +267,7 @@ type quotaView struct {
 
 func (s *server) quota(ctx context.Context, ws int64) quotaView {
 	used, _ := s.st.BandMediaBytes(ctx, ws)
-	max := s.st.MediaQuota(ctx, ws, s.mediaQuota) // the plan's media limit, else the server's
+	max := s.st.MediaQuota(ctx, ws, s.mediaQuota)
 	q := quotaView{Used: used, Max: max}
 	q.Warn = max > 0 && float64(used) >= mediaQuotaWarn*float64(max)
 	return q
@@ -312,8 +312,18 @@ func (s *server) listMedia(w http.ResponseWriter, r *http.Request) {
 	if ni.Aanhang && v.tier == tierLid {
 		night["aanhang_by"] = ni.AanhangBy
 	}
+	caps, err := s.st.Features(ctx, v.ws)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	limit, err := s.st.MaxFile(ctx, v.ws, s.mediaMax)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
 	out := map[string]any{"night": night, "items": items, "tray": tray, "can_manage": v.tier == tierLid,
-		"caps": map[string]any{"ffmpeg": s.mediaFF(), "max_file": s.mediaMax}}
+		"caps": map[string]any{"ffmpeg": s.mediaFF(), "max_file": limit, "video": caps.Video}}
 	if v.tier == tierLid {
 		out["quota"] = s.quota(ctx, v.ws)
 	}
@@ -582,8 +592,7 @@ func (s *server) createMedia(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if q.Size <= 0 || s.mediaMax > 0 && q.Size > s.mediaMax {
-		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "file too large", "max": s.mediaMax})
+	if !s.fileAllowed(w, r, q.Size, s.mediaMax) || strings.HasPrefix(strings.ToLower(q.Type), "video/") && !s.videoAllowed(w, r) {
 		return
 	}
 	// The same bytes are already in the band where the uploader sees them: stored once.
@@ -699,6 +708,9 @@ func (s *server) mediaChunk(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "gap", "received": it.Received})
 		return
 	}
+	if !s.fileAllowed(w, r, it.Size, s.mediaMax) || it.Kind == "video" && !s.videoAllowed(w, r) {
+		return
+	}
 	limit := min(int64(maxChunk), it.Size-off)
 	body := io.Reader(http.MaxBytesReader(w, r.Body, maxChunk))
 	part := s.media.Path(mPart(it.ID))
@@ -737,6 +749,10 @@ func (s *server) mediaChunk(w http.ResponseWriter, r *http.Request) {
 		n, _ := io.ReadFull(body, head)
 		head = head[:n]
 		kind, ext, mime := sniffMedia(head)
+		if kind == "video" && !s.videoAllowed(w, r) {
+			s.dropLocked(r.Context(), it)
+			return
+		}
 		code := ""
 		switch {
 		case kind == "":
@@ -822,6 +838,10 @@ func (s *server) completeMedia(w http.ResponseWriter, r *http.Request) {
 	if it.Uploader != v.id {
 		unlock()
 		writeErr(w, http.StatusForbidden, "only the uploader can upload")
+		return
+	}
+	if !s.fileAllowed(w, r, it.Size, s.mediaMax) || it.Kind == "video" && !s.videoAllowed(w, r) {
+		unlock()
 		return
 	}
 	if it.Received != it.Size || it.Ext == "" {

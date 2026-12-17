@@ -409,7 +409,19 @@ func (s *server) renderJob(ctx context.Context, q *job, rec store.Recording, fil
 // ---------- handlers ----------
 
 func (s *server) recCaps(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"ffmpeg": s.ffEnabled(), "ffprobe": s.ffEnabled() && s.ff.ffprobe != ""})
+	ws := member(r).Workspace.ID
+	f, err := s.st.Features(r.Context(), ws)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	f.Live = false
+	maxFile, err := s.st.MaxFile(r.Context(), ws, s.recMax)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"capabilities": f, "max_file": maxFile, "ffmpeg": s.ffEnabled(), "ffprobe": s.ffEnabled() && s.ff.ffprobe != ""})
 }
 
 func (s *server) recordingPeaks(w http.ResponseWriter, r *http.Request) {

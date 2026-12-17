@@ -219,12 +219,13 @@ func (s *Store) transaction(ctx context.Context, opts *sql.TxOptions, f func(*sq
 
 // LogEntry is one admin action.
 type LogEntry struct {
-	ID     int64  `json:"id"`
-	At     int64  `json:"at"`
-	Actor  string `json:"actor"`
-	Action string `json:"action"`
-	Target string `json:"target"`
-	Detail string `json:"detail,omitempty"`
+	Category string `json:"category,omitempty"`
+	ID       int64  `json:"id"`
+	At       int64  `json:"at"`
+	Actor    string `json:"actor"`
+	Action   string `json:"action"`
+	Target   string `json:"target"`
+	Detail   string `json:"detail,omitempty"`
 }
 
 func (s *Store) logTx(ctx context.Context, q queryer, a Actor, action, target, detail string) error {
@@ -361,14 +362,17 @@ func (s *Store) SetAdmin(ctx context.Context, a Actor, acct int64, on bool) erro
 
 // AccountInfo is an account as /beheer and `admin list` show it.
 type AccountInfo struct {
-	ID       int64    `json:"id"`
-	Name     string   `json:"name"`
-	Names    []string `json:"names"`
-	Bands    []string `json:"bands"`
-	Username string   `json:"username,omitempty"`
-	Admin    bool     `json:"admin"`
-	Created  int64    `json:"created"`
-	Trust    *Trust   `json:"trust,omitempty"` // filled for /beheer (trust.go)
+	HasPassword bool     `json:"has_password"`
+	Passkeys    int      `json:"passkeys"`
+	LastActive  int64    `json:"last_active,omitempty"`
+	ID          int64    `json:"id"`
+	Name        string   `json:"name"`
+	Names       []string `json:"names"`
+	Bands       []string `json:"bands"`
+	Username    string   `json:"username,omitempty"`
+	Admin       bool     `json:"admin"`
+	Created     int64    `json:"created"`
+	Trust       *Trust   `json:"trust,omitempty"` // filled for /beheer (trust.go)
 }
 
 // Accounts finds accounts by a member name, band name or username (all
@@ -499,6 +503,12 @@ func (s *Store) TakeAdminOffer(ctx context.Context, acct int64, name string, acc
 
 // Plan is a set of limits (0: none). No payments.
 type Plan struct {
+	Rev        int64  `json:"rev"`
+	MaxFileMB  int64  `json:"max_file_mb"`
+	Parts      string `json:"parts"`
+	Video      bool   `json:"video"`
+	Alignment  bool   `json:"alignment"`
+	Live       bool   `json:"live"`
 	Key        string `json:"key"`
 	Label      string `json:"label"`
 	MaxMembers int    `json:"max_members"`
@@ -510,7 +520,7 @@ type Plan struct {
 }
 
 func (s *Store) Plans(ctx context.Context) ([]Plan, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT p.key, p.label, p.max_members, p.storage_mb, p.media_mb, p.may_invite, p.may_public, (SELECT count(*) FROM workspaces w WHERE w.plan = p.key)
+	rows, err := s.DB.QueryContext(ctx, `SELECT p.key, p.label, p.max_members, p.storage_mb, p.media_mb, p.may_invite, p.may_public,p.max_file_mb,p.parts,p.video,p.alignment,p.live,p.rev, (SELECT count(*) FROM workspaces w WHERE w.plan = p.key)
 		FROM plans p ORDER BY p.key = 'basis' DESC, p.key`)
 	if err != nil {
 		return nil, err
@@ -519,7 +529,7 @@ func (s *Store) Plans(ctx context.Context) ([]Plan, error) {
 	out := []Plan{}
 	for rows.Next() {
 		var p Plan
-		if err := rows.Scan(&p.Key, &p.Label, &p.MaxMembers, &p.StorageMB, &p.MediaMB, &p.MayInvite, &p.MayPublic, &p.Bands); err != nil {
+		if err := rows.Scan(&p.Key, &p.Label, &p.MaxMembers, &p.StorageMB, &p.MediaMB, &p.MayInvite, &p.MayPublic, &p.MaxFileMB, &p.Parts, &p.Video, &p.Alignment, &p.Live, &p.Rev, &p.Bands); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -527,38 +537,36 @@ func (s *Store) Plans(ctx context.Context) ([]Plan, error) {
 	return out, rows.Err()
 }
 
-// SavePlan adds or changes a plan.
-func (s *Store) SavePlan(ctx context.Context, a Actor, p Plan) error {
-	p.Key = invite.Slug(p.Key)
-	if p.Key == "" || len(p.Key) > 24 || p.MaxMembers < 0 || p.StorageMB < 0 || p.MediaMB < 0 {
-		return ErrPlan
-	}
-	if p.Label == "" {
-		p.Label = p.Key
-	}
-	return s.tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO plans(key, label, max_members, storage_mb, media_mb, may_invite, may_public) VALUES (?,?,?,?,?,?,?)
-			ON CONFLICT(key) DO UPDATE SET label = excluded.label, max_members = excluded.max_members, storage_mb = excluded.storage_mb, media_mb = excluded.media_mb, may_invite = excluded.may_invite, may_public = excluded.may_public`,
-			p.Key, p.Label, p.MaxMembers, p.StorageMB, p.MediaMB, p.MayInvite, p.MayPublic); err != nil {
-			return err
-		}
-		return s.logTx(ctx, tx, a, "plan", p.Key, fmt.Sprintf("%s: leden %d, opslag %d MB, media %d MB, uitnodigen %v, openbare pagina %v", p.Label, p.MaxMembers, p.StorageMB, p.MediaMB, p.MayInvite, p.MayPublic))
-	})
-}
-
 // DeletePlan removes a plan no band uses (basis stays).
 func (s *Store) DeletePlan(ctx context.Context, a Actor, key string) error {
+	return s.DeletePlanAt(ctx, a, key, nil)
+}
+
+func (s *Store) DeletePlanAt(ctx context.Context, a Actor, key string, base *int64) error {
 	if key == "basis" {
 		return ErrPlanInUse
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		var n int
-		tx.QueryRowContext(ctx, `SELECT count(*) FROM workspaces WHERE plan = ?`, key).Scan(&n)
-		if n > 0 {
-			return ErrPlanInUse
-		}
-		if err := affected(tx.ExecContext(ctx, `DELETE FROM plans WHERE key = ?`, key)); err != nil {
+		var rev int64
+		err := tx.QueryRowContext(ctx, `DELETE FROM plans WHERE key=?1 AND NOT EXISTS(SELECT 1 FROM workspaces WHERE plan=?1) RETURNING rev`, key).Scan(&rev)
+		if errors.Is(err, sql.ErrNoRows) {
+			var inUse bool
+			if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM workspaces WHERE plan=?)", key).Scan(&inUse); err != nil {
+				return err
+			}
+			if inUse {
+				return ErrPlanInUse
+			}
 			return ErrPlan
+		}
+		if err != nil {
+			return err
+		}
+		if base != nil && rev != *base {
+			return ErrStale
+		}
+		if _, err := capabilityRevision(ctx, tx, key, 0, rev, map[string]bool{"deleted": true}); err != nil {
+			return err
 		}
 		return s.logTx(ctx, tx, a, "plan_delete", key, "")
 	})
@@ -577,10 +585,10 @@ type Limits struct {
 func (s *Store) BandLimits(ctx context.Context, ws int64) (Limits, error) {
 	var l Limits
 	var since sql.NullInt64
-	err := s.DB.QueryRowContext(ctx, `SELECT w.plan, coalesce(p.label, w.plan), coalesce(p.max_members, 0), coalesce(p.storage_mb, 0), coalesce(p.media_mb, 0), coalesce(p.may_invite, 1),
+	err := s.DB.QueryRowContext(ctx, `SELECT w.plan, coalesce(p.label, w.plan), coalesce(p.max_members, 0), coalesce(p.storage_mb, 0), coalesce(p.media_mb, 0), p.may_invite,p.may_public,p.max_file_mb,p.parts,p.video,p.alignment,p.live,p.rev,
 			w.allowed, w.status, w.status_reason, w.status_note, w.status_at, (SELECT count(*) FROM members m WHERE m.workspace_id = w.id AND m.removed_at IS NULL)
 		FROM workspaces w LEFT JOIN plans p ON p.key = w.plan WHERE w.id = ?`, ws).Scan(
-		&l.Plan.Key, &l.Plan.Label, &l.Plan.MaxMembers, &l.Plan.StorageMB, &l.Plan.MediaMB, &l.Plan.MayInvite, &l.Allowed, &l.Status.State, &l.Status.Reason, &l.Status.Note, &since, &l.Members)
+		&l.Plan.Key, &l.Plan.Label, &l.Plan.MaxMembers, &l.Plan.StorageMB, &l.Plan.MediaMB, &l.Plan.MayInvite, &l.Plan.MayPublic, &l.Plan.MaxFileMB, &l.Plan.Parts, &l.Plan.Video, &l.Plan.Alignment, &l.Plan.Live, &l.Plan.Rev, &l.Allowed, &l.Status.State, &l.Status.Reason, &l.Status.Note, &since, &l.Members)
 	if errors.Is(err, sql.ErrNoRows) {
 		return l, ErrNotFound
 	}
@@ -616,11 +624,10 @@ func (s *Store) BandStorage(ctx context.Context, ws int64) int64 {
 	return n + m + s.BandPartBytes(ctx, ws)
 }
 
-// MediaQuota is the band's own limit for media: the plan's media MB when
-// set, else def (the server's -media-band-quota); 0 is no limit.
+// MediaQuota applies the smaller positive plan and operator limit.
 func (s *Store) MediaQuota(ctx context.Context, ws, def int64) int64 {
 	if l, err := s.BandLimits(ctx, ws); err == nil && l.Plan.MediaMB > 0 {
-		return l.Plan.MediaMB << 20
+		return Ceiling(l.Plan.MediaMB<<20, def)
 	}
 	return def
 }
@@ -637,52 +644,29 @@ func (s *Store) StorageRefused(ctx context.Context, ws, size int64) (quota int64
 
 // AdminBand is a band as /beheer lists it.
 type AdminBand struct {
-	ID         int64      `json:"id"`
-	Name       string     `json:"name"`
-	Slug       string     `json:"slug"`
-	Members    int        `json:"members"`
-	Storage    int64      `json:"storage"`
-	PartsBytes int64      `json:"parts_bytes"`
-	Plan       string     `json:"plan"`
-	Allowed    bool       `json:"allowed"`
-	Status     BandStatus `json:"status"`
-	Created    int64      `json:"created"`
-	LastActive int64      `json:"last_active,omitempty"`
-	Badges     []Badge    `json:"badges"`
-	Review     bool       `json:"invite_review,omitempty"` // new invites wait for an admin (trust.go)
+	Rev        int64        `json:"rev"`
+	Effective  Capabilities `json:"effective"`
+	Overrides  Overrides    `json:"overrides"`
+	Recordings int64        `json:"recordings"`
+	Media      int64        `json:"media"`
+	ID         int64        `json:"id"`
+	Name       string       `json:"name"`
+	Slug       string       `json:"slug"`
+	Members    int          `json:"members"`
+	Storage    int64        `json:"storage"`
+	PartsBytes int64        `json:"parts_bytes"`
+	Plan       string       `json:"plan"`
+	Allowed    bool         `json:"allowed"`
+	Status     BandStatus   `json:"status"`
+	Created    int64        `json:"created"`
+	LastActive int64        `json:"last_active,omitempty"`
+	Badges     []Badge      `json:"badges"`
+	Review     bool         `json:"invite_review,omitempty"` // new invites wait for an admin (trust.go)
 }
 
 func (s *Store) AdminBands(ctx context.Context) ([]AdminBand, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT w.id, w.name, coalesce(w.slug, ''), (SELECT count(*) FROM members m WHERE m.workspace_id = w.id AND m.removed_at IS NULL),
-			w.plan, w.allowed, w.status, w.status_reason, w.status_note, coalesce(w.status_at, 0), w.created_at, coalesce((SELECT max(last_seen_at) FROM sessions WHERE last_ws = w.id), 0), w.invite_review
-		FROM workspaces w ORDER BY w.name COLLATE NOCASE`)
-	if err != nil {
-		return nil, err
-	}
-	out := []AdminBand{}
-	for rows.Next() {
-		var b AdminBand
-		if err := rows.Scan(&b.ID, &b.Name, &b.Slug, &b.Members, &b.Plan, &b.Allowed, &b.Status.State, &b.Status.Reason, &b.Status.Note, &b.Status.Since, &b.Created, &b.LastActive, &b.Review); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		out = append(out, b)
-	}
-	rows.Close()
-	ids := make([]int64, len(out))
-	for i := range out {
-		ids[i] = out[i].ID
-		out[i].Storage = s.BandStorage(ctx, out[i].ID)
-		out[i].PartsBytes = s.BandPartBytes(ctx, out[i].ID)
-	}
-	bs := s.BadgesOf(ctx, ids...)
-	for i := range out {
-		out[i].Badges = bs[out[i].ID]
-		if out[i].Badges == nil {
-			out[i].Badges = []Badge{}
-		}
-	}
-	return out, nil
+	v, err := s.AdminBandsPage(ctx, AdminQuery{})
+	return v.Items, err
 }
 
 func (s *Store) bandName(ctx context.Context, q queryer, ws int64) (string, error) {
@@ -695,21 +679,7 @@ func (s *Store) bandName(ctx context.Context, q queryer, ws int64) (string, erro
 
 // SetBandPlan assigns a plan.
 func (s *Store) SetBandPlan(ctx context.Context, a Actor, ws int64, plan string) error {
-	return s.tx(ctx, func(tx *sql.Tx) error {
-		name, err := s.bandName(ctx, tx, ws)
-		if err != nil {
-			return err
-		}
-		var ok bool
-		tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM plans WHERE key = ?)`, plan).Scan(&ok)
-		if !ok {
-			return ErrPlan
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET plan = ? WHERE id = ?`, plan, ws); err != nil {
-			return err
-		}
-		return s.logTx(ctx, tx, a, "band_plan", name, plan)
-	})
+	return s.SetBandFeatures(ctx, a, ws, &plan, nil, nil)
 }
 
 // SetBandAllowed puts a band on the allowlist or takes it off.

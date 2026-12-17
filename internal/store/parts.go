@@ -87,7 +87,7 @@ func (s *Store) RequestParts(ctx context.Context, ws, id, member, audioRev, gen 
  SELECT r.id,r.audio_rev FROM recordings r JOIN part_sources src ON src.id=r.id
  LEFT JOIN jobs j ON j.recording_id=r.id AND j.kind='parts'
  WHERE r.workspace_id=?1 AND r.id=?2 AND r.audio_rev=?3
- AND (NOT src.eligible OR j.state='failed') AND coalesce(j.state,'')!='leased'
+ AND src.mode!='off' AND (NOT src.eligible OR j.state='failed') AND coalesce(j.state,'')!='leased'
  AND NOT EXISTS(SELECT 1 FROM recording_parts WHERE recording_id=r.id AND gen>=?5)
  AND EXISTS(SELECT 1 FROM members m WHERE m.workspace_id=?1 AND m.id=?4 AND m.removed_at IS NULL AND m.tier IN ('lid','invaller'))
  AND (r.uploaded_by=?4 OR EXISTS (SELECT 1 FROM recording_helpers WHERE recording_id=r.id AND member_id=?4))

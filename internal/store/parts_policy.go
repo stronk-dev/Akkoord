@@ -49,7 +49,7 @@ func (s *Store) PartsPolicy(ctx context.Context, gen int64) (PartsPolicyReport, 
 		}
 		rows, err := tx.QueryContext(ctx, `WITH work AS (
  SELECT r.workspace_id, t.bytes, j.state, r.eligible, r.duration,
- (NOT r.selected AND coalesce(t.gen,0)<?1 AND
+ (r.mode='auto' AND NOT r.selected AND coalesce(t.gen,0)<?1 AND
    (coalesce(j.state,'queued')='queued' OR
     (j.state IN ('done','failed') AND json_extract(j.spec_json,'$.gen')<?1))) AS optional
  FROM part_sources r

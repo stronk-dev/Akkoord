@@ -57,8 +57,10 @@ type Alignment struct {
 }
 
 type AlignmentList struct {
-	Items    []Alignment `json:"items"`
-	Writable bool        `json:"writable"`
+	Automatic bool        `json:"automatic"`
+	Reason    string      `json:"reason,omitempty"`
+	Items     []Alignment `json:"items"`
+	Writable  bool        `json:"writable"`
 }
 
 // AlignmentSections returns sung line counts in arranged order, never text.
@@ -439,6 +441,15 @@ func (s *Store) Alignments(ctx context.Context, m Member, song, version int64) (
 		if err != nil {
 			return err
 		}
+		f, err := features(ctx, tx, m.Workspace.ID)
+		if err != nil {
+			return err
+		}
+		if !f.Alignment {
+			list.Reason = "plan"
+			return nil
+		}
+		list.Automatic = true
 		return d.attachProposals(ctx, tx, list.Items)
 	})
 	return list, err

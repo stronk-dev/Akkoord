@@ -410,6 +410,7 @@ func fileBytes(p string) int64 {
 }
 
 type diskInfo struct {
+	Total int64  `json:"total,omitempty"`
 	Path  string `json:"path,omitempty"`
 	Bytes int64  `json:"bytes"`
 	Free  int64  `json:"free,omitempty"` // 0: unknown
@@ -432,11 +433,12 @@ func (s *server) adminHealth(w http.ResponseWriter, r *http.Request) {
 	if dbFile != "" {
 		db.Bytes = fileBytes(dbFile) + fileBytes(dbFile+"-wal")
 		db.Free = freeOf(filepath.Dir(dbFile))
+		db.Total = diskTotal(filepath.Dir(dbFile))
 	}
-	rec := diskInfo{Path: filepath.Base(s.recDir), Bytes: dirBytes(s.recDir), Free: freeOf(s.recDir)}
+	rec := diskInfo{Path: filepath.Base(s.recDir), Bytes: dirBytes(s.recDir), Free: freeOf(s.recDir), Total: diskTotal(s.recDir)}
 	med := diskInfo{}
 	if lm, ok := s.media.(localMedia); ok {
-		med = diskInfo{Path: filepath.Base(lm.dir), Bytes: dirBytes(lm.dir), Free: freeOf(lm.dir)}
+		med = diskInfo{Path: filepath.Base(lm.dir), Bytes: dirBytes(lm.dir), Free: freeOf(lm.dir), Total: diskTotal(lm.dir)}
 	}
 	usage, err := s.st.Usage(ctx)
 	if err != nil {

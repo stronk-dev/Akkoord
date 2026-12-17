@@ -231,6 +231,13 @@ func (s *Store) SavePerformanceProposal(ctx context.Context, ws int64, a Alignme
 		return err
 	}
 	return CommitJobOutput(ctx, s.DB, func(tx *sql.Tx) error {
+		f, err := features(ctx, tx, ws)
+		if err != nil {
+			return err
+		}
+		if !f.Alignment {
+			return ErrStale
+		}
 		d, err := alignmentSong(ctx, tx, ws, a.Song, a.Version)
 		if err != nil {
 			return err

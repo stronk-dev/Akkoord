@@ -42,6 +42,10 @@ func (s *server) alignments(w http.ResponseWriter, r *http.Request) {
 			storeErr(w, err)
 			return
 		}
+		if list.Automatic && !s.ffEnabled() {
+			list.Automatic = false
+			list.Reason = "server"
+		}
 		writeJSON(w, 200, list)
 		return
 	}
