@@ -15,13 +15,37 @@ const BRAVE = process.env.CHROME || [
 if (!BRAVE) { console.error('no Chromium-based browser found; set CHROME'); process.exit(2) }
 // The runner sets CDP_PORT per lane and E2E_TMP to its own temp dir (e2e-clean finds the profile by it).
 const port = Number(process.env.CDP_PORT || 19099);
-const prof = mkdtempSync(join(process.env.E2E_TMP || tmpdir(), 'prof-'));
-// Media flags: recordings play without a click, and getUserMedia gets a fake microphone (a beep).
-const br = spawn(BRAVE, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--no-first-run',
-  '--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', 'about:blank'], { stdio: 'ignore' });
-// The throwaway profile goes when the browser does (they add up to gigabytes otherwise).
-br.on('exit', () => { try { rmSync(prof, { recursive: true, force: true }) } catch { /* gone */ } });
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// Only retry a failed browser launch. Once a test has a session, failures
+// propagate normally. Never leave a stalled process holding the lane port.
+async function launch() {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const prof = mkdtempSync(join(process.env.E2E_TMP || tmpdir(), 'prof-'));
+    const br = spawn(BRAVE, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--no-first-run',
+      '--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', 'about:blank'], { stdio: 'ignore' });
+    const exited = new Promise(resolve => br.once('exit', () => {
+      try { rmSync(prof, { recursive: true, force: true }) } catch { /* runner also cleans its temp dir */ }
+      resolve();
+    }));
+    const until = Date.now() + 20000;
+    let reason = 'startup timed out';
+    while (Date.now() < until && br.exitCode === null && br.signalCode === null) {
+      try {
+        const res = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(1500) });
+        const ver = await res.json();
+        if (ver.webSocketDebuggerUrl) return { br, prof, url: ver.webSocketDebuggerUrl };
+      } catch (e) { reason = e.message }
+      await sleep(200);
+    }
+    if (br.exitCode !== null || br.signalCode !== null) reason = 'exited ' + (br.signalCode ?? br.exitCode);
+    else br.kill('SIGKILL');
+    await exited;
+    console.error(`Browser launch ${attempt} on port ${port} failed: ${reason}`);
+  }
+  throw new Error('Chromium never exposed its debugging endpoint');
+}
+const { br, prof, url } = await launch();
 
 // A single Chromium profile can keep 90 MB of cache after a test run.
 export function close() {
@@ -34,10 +58,11 @@ export function close() {
   br.once('exit', cleanup);
   br.kill();
 }
-let ver;
-for (let i = 0; i < 50; i++) { try { ver = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json(); break } catch { await sleep(200) } }
-const ws = new WebSocket(ver.webSocketDebuggerUrl);
-await new Promise(r => ws.onopen = r);
+const ws = new WebSocket(url);
+await new Promise((resolve, reject) => {
+  ws.onopen = resolve;
+  ws.onerror = () => { br.kill(); reject(new Error('Cannot open Chromium debugging socket')) };
+});
 let seq = 0; const waits = new Map(); export const errors = [];
 /** Raw CDP event listeners (e.g. Fetch.requestPaused): f(message). */
 export const listeners = new Set();
