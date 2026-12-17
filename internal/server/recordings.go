@@ -634,17 +634,20 @@ func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
 	if !s.fileAllowed(w, r, q.Size, s.recMax) {
 		return
 	}
-	if quota, over := s.st.StorageRefused(r.Context(), member(r).Workspace.ID, q.Size); over {
-		writeJSON(w, http.StatusInsufficientStorage, map[string]any{"error": "band storage quota", "quota": quota, "used": s.st.BandStorage(r.Context(), member(r).Workspace.ID)})
-		return
-	}
 	s.purgeAbandoned(r)
 	if err := os.MkdirAll(s.recDir, 0o700); err != nil {
 		serverErr(w, err)
 		return
 	}
 	rec.Size = q.Size
-	rec, err := s.admitRecording(r.Context(), member(r), rec)
+	err := s.reserveUpload(w, r, q.Size, false, func() error {
+		var err error
+		rec, err = s.admitRecording(r.Context(), member(r), rec)
+		return err
+	})
+	if errors.Is(err, errPlanLimit) {
+		return
+	}
 	if errors.Is(err, errDiskFull) {
 		writeErr(w, http.StatusInsufficientStorage, "not enough disk space")
 		return

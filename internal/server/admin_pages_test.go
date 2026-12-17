@@ -1,7 +1,9 @@
 package server
 
 import (
+	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -181,5 +183,55 @@ func TestAdminCapabilities(t *testing.T) {
 	f, err := st.Features(ctx, ws)
 	if err != nil || f.Video || f.Alignment || f.Parts != "off" {
 		t.Fatal(f, err)
+	}
+}
+
+func TestPlanConcurrentUploads(t *testing.T) {
+	ts, st, _ := setupMedia(t, 2<<20, 3<<20)
+	ctx := t.Context()
+	ws, err := st.CreateWorkspace(ctx, "Trio")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := joined(t, ts, st, ws, "Anna")
+	b := joined(t, ts, st, ws, "Bas")
+	if err := st.SavePlan(ctx, store.CLI, store.Plan{Key: "small", StorageMB: 1, MayInvite: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetBandPlan(ctx, store.CLI, ws, "small"); err != nil {
+		t.Fatal(err)
+	}
+	const size = 650_000
+	start := make(chan struct{})
+	result := make(chan int, 2)
+	// Separate uploads reserve against the same combined quota.
+	for _, x := range []struct {
+		c         *client
+		url, body string
+	}{
+		{a, "/api/media", `{"night":"n2026-12-12__0","size":650000}`},
+		{b, "/api/recordings", `{"day":"2026-12-12","size":650000,"name":"Avond"}`},
+	} {
+		r, err := http.NewRequestWithContext(ctx, "POST", ts.URL+x.url, strings.NewReader(x.body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("X-Akkoord", "1")
+		r.Header.Set("Content-Type", "application/json")
+		go func() {
+			<-start
+			response, err := x.c.c.Do(r)
+			if err != nil {
+				result <- 0
+				return
+			}
+			response.Body.Close()
+			result <- response.StatusCode
+		}()
+	}
+	close(start)
+	x, y := <-result, <-result
+	if min(x, y) != 201 || max(x, y) != 507 || st.BandStorage(ctx, ws) != size {
+		t.Fatal("overcommitted quota", x, y, st.BandStorage(ctx, ws))
 	}
 }
