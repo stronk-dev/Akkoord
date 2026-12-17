@@ -465,7 +465,7 @@ ak-preview[data-current] button[data-listen]{color:var(--acc);border-color:curre
 .ssub{font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #sBack{display:none}
 #sStatus.warn{color:var(--acc)}
-#sStatus{font-style:italic}#sStatus:not(:empty)::before{content:"· "}
+#sStatus{font-style:italic}:where(#sSub:not(:empty))+#sStatus:not(:empty)::before{content:"· "}
 #sLinks a{color:var(--acc);text-decoration:none;font-weight:600;margin-right:6px}
 #strip{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--line);flex:none;scrollbar-width:thin}
 #strip .sc{flex:0 0 auto;width:var(--dia-w,86px);height:auto;padding:3px 3px 5px;display:grid;gap:1px;background:var(--card);border:2px solid transparent}
@@ -1213,7 +1213,7 @@ dialog.pdfsplit:not([open]){display:none}
   .sbar:has(#sActions[aria-expanded=true]) :is(.strow,.ssub){grid-column-end:7}
   .sbar:has(#sActions[aria-expanded=true]) .ssub{margin-top:22px;white-space:normal;overflow-wrap:anywhere}
   .sbar:has(#sActions[aria-expanded=true]) .panes{grid-column:1/-1}
-  .sbar:has(#sActions[aria-expanded=true]) :is(#pEdit,#sInfo){display:inline-flex;align-items:center;gap:4px}
+  .sbar:has(#sActions[aria-expanded=true]) :is(#pEdit,#sInfo,#sRoles){display:inline-flex;align-items:center;gap:4px}
   .sbar:has(#sActions[aria-expanded=true]) #sRecBtn .tkn .tkl{display:inline}
   .sbar:has(#sActions[aria-expanded=true]) #pEdit::after{content:"Bewerken"}
   .sbar:has(#sActions[aria-expanded=false]) #sFiles{display:none}

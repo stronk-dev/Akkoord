@@ -13,7 +13,7 @@ import { icon } from './icons.ts';
 import { loadBandSongs, playSet, printSet, type SetEntry } from './songs.ts';
 import { playSetLink } from './follow.ts';
 import { linkSources } from './sources.ts';
-import { onPlayer, queueItems, queueState, type QItem } from './recplayer.ts';
+import { following, onPlayer, queueItems, queueState, type QItem } from './recplayer.ts';
 import { listenSongs } from './recordings.ts';
 import { transposeKey, fmtSteps } from '../song/chord.ts';
 import { parseSong } from '../song/parse.ts';
@@ -43,6 +43,7 @@ let listening = new Map<Item, string>();
 type SetPoint={id:number;rev:number;index:number};
 let localRow:SetPoint|undefined, sharedRow:SetPoint|undefined;
 let listenPlan:{items:QItem[];rows:SetPoint[];at:number}|undefined;
+let linkCue:{player:ReturnType<typeof following>;row:SetPoint}|undefined;
 export function setPoint(id?:number){
   if(cur && id===cur.id && localRow && localRow.id===id && localRow.rev===cur.rev && !dirty && !conflict)return localRow;
 }
@@ -60,12 +61,19 @@ export function showSetPoint(point?:SetPoint){
   drawPoint(!!point);
 }
 function listenStep(){
-  if(!listenPlan)return;
-  const at=queueItems()===listenPlan.items ? queueState().at : -1;
-  if(at===listenPlan.at)return;
-  localRow=listenPlan.rows[at];
-  if(at<0)listenPlan=undefined;
-  else listenPlan.at=at;
+  if(linkCue){
+    if(following()===linkCue.player)return;
+    const previous=linkCue.row;
+    linkCue=undefined;
+    if(localRow!==previous)return;
+    localRow=undefined;
+  }else if(listenPlan){
+    const at=queueItems()===listenPlan.items ? queueState().at : -1;
+    if(at===listenPlan.at)return;
+    localRow=listenPlan.rows[at];
+    if(at<0)listenPlan=undefined;
+    else listenPlan.at=at;
+  }else return;
   if(!$('vSets').classList.contains('active'))return;
   drawPoint(false);
   emit('setcue');
@@ -331,7 +339,7 @@ export async function liveEntries(id: number, rev: number, current: () => boolea
 }
 
 export async function openSet(id: number | null, push = true) {
-  listening.clear(); ++listenRequest;localRow=sharedRow=listenPlan=undefined;
+  listening.clear(); ++listenRequest;localRow=sharedRow=listenPlan=linkCue=undefined;
   const seq = ++opening;
   if (saving) await saving;
   if (seq !== opening) return;
@@ -464,9 +472,14 @@ function bind() {
         if (!it?.song || !listening.has(it)) break;
         const doc = docs.get(it.version || it.song);
         if (!doc) break;
+        // Replacing a take queue emits a deferred state change. It must not
+        // clear the cue belonging to the new player.
+        ++listenRequest;
+        listenPlan=undefined;
         playSetLink({key:'b'+it.song, song:it.song, version:it.version, body:doc.body,
           rev:doc.rev, editable:false, semis:it.transpose}, Number(b.dataset.linkIndex));
         localRow = {id:c.id,rev:c.rev,index:i};
+        linkCue={player:following(),row:localRow};
         drawPoint(); emit('setcue');
         break;
       }
@@ -480,6 +493,7 @@ function bind() {
         if (!r || !current()) break;
         listening = new Map(entries.map((it,i) => [it, r.via[i]]));
         const rows=c.items.flatMap((it,index)=>listening.get(it)?[{id:c.id,rev:c.rev,index}]:[]);
+        linkCue=undefined;
         listenPlan=rows.length?{items:r.items,rows,at:-1}:undefined;
         localRow=undefined;
         listenStep();
@@ -552,8 +566,8 @@ export async function showSets(id: number | null, following?:()=>boolean) {
 }
 export function initSets() {
   bind();
-  onPlayer(e=>{if(e==='state'&&listenPlan)queueMicrotask(listenStep)});
-  on('me', () => { ++opening; clearTimeout(saveT); dirty = false; conflict = null; localRow=sharedRow=listenPlan=undefined; cur = null; sets = []; docs.clear(); drawList(); drawMain() });
+  onPlayer(e=>{if(e==='state'&&(listenPlan||linkCue))queueMicrotask(listenStep)});
+  on('me', () => { ++opening; clearTimeout(saveT); dirty = false; conflict = null; localRow=sharedRow=listenPlan=linkCue=undefined; cur = null; sets = []; docs.clear(); drawList(); drawMain() });
   addEventListener('online', () => { if (dirty) void save() });
   addEventListener('beforeunload', e => { if (dirty && cur && !checkpoint(cur)) e.preventDefault() });
   const pull = async () => {
