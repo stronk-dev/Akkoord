@@ -47,6 +47,7 @@ stage_plot_links stage_plots take_ratings tier_requests voicing_sheets work_item
 type bandKey struct{ column, parent, target string }
 
 var bandChildren = map[string]bandKey{
+	"work_receipts":         {"member_id", "members", "id"},
 	"agreement_votes":       {"agreement_id", "band_agreements", "id"},
 	"departure_items":       {"departure_id", "departures", "id"},
 	"ink":                   {"song_id", "songs", "id"},

@@ -28,7 +28,7 @@ const TIMEOUT = 4000;
 
 // Keep only the offline reader's inputs. Room links, discussions, notices,
 // recordings and new endpoints must never implicitly opt into storage.
-const READABLE = /^\/api\/(?:songs(?:\/\d+(?:\/(?:myview|versions))?)?|sheets|setlists(?:\/\d+)?|members|myviews|ink\/\d+|agenda\/\d+|planner|me\/settings)$/;
+const READABLE = /^\/api\/(?:songs(?:\/\d+(?:\/(?:myview|versions))?)?|sheets|setlists(?:\/\d+)?|members|myviews|ink\/\d+|agenda\/\d+|planner|practice|me\/settings)$/;
 // The planner is read per month grid; seen=1 (the visit) shares the month's copy.
 const PLANNER = /^\?from=(\d{4}-\d{2}-\d{2})&to=(\d{4}-\d{2}-\d{2})(?:&seen=1)?$/;
 const IDENTITY = '/api/me';
@@ -131,7 +131,8 @@ self.addEventListener('fetch', e => {
     if (rest !== IDENTITY && !READABLE.test(rest)) return;
     // The cache key: the request itself, or a planner month without the visit flag.
     let key = req;
-    if ((url.search && !(rest === '/api/songs' && url.search === '?archived=1')) || rest === '/api/planner') {
+    if(rest==='/api/practice'&&/^\?today=\d{4}-\d{2}-\d{2}$/.test(url.search))key=url.origin+p;
+    else if ((url.search && !(rest === '/api/songs' && url.search === '?archived=1')) || rest === '/api/planner') {
       const m = rest === '/api/planner' && PLANNER.exec(url.search);
       if (!m) return;
       key = url.origin + p + '?from=' + m[1] + '&to=' + m[2];

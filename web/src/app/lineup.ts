@@ -12,6 +12,8 @@
 //   - Rusten and Wekken (Bandinstellingen), the band export (zip).
 //   - The oud-lid's page (/afscheid): the afscheidsmap, the afspraken and, of
 //     a resting band, the Kroniek and Wekken.
+import { practiceParts, filterHtml } from './workparts.ts';
+import { matches } from '../music/workplan.ts';
 import { $, esc, api, app, toast, arm, inspector, closeInspector, nav, bp, tier, emit } from './core.ts';
 import { icon } from './icons.ts';
 
@@ -137,7 +139,7 @@ export async function ledenExtras(box: HTMLElement) {
 /** Leden #leerlijst: my list (if any), the band's lists, and for a lid the maker.
  *  The section stays out of sight (data-empty) with nothing to show or make. */
 export async function leerlijstPane(box: HTMLElement, members: { id: number; name: string; tier?: string }[], pick = 0) {
-  const [mr, lr] = await Promise.all([api<LearnList>('GET', '/api/leerlijst', undefined, true), api<LearnList[]>('GET', '/api/leerlijsten', undefined, true)]);
+  const [mr, lr, parts] = await Promise.all([api<LearnList>('GET', '/api/leerlijst', undefined, true), api<LearnList[]>('GET', '/api/leerlijsten', undefined, true),practiceParts()]);
   const mine = mr.ok ? mr.j : null, lists = lr.ok ? lr.j : [];
   const players = members.filter(m => m.tier === 'lid' || m.tier === 'invaller' || !m.tier);
   const formers = members.filter(m => m.tier === 'oud-lid');
@@ -151,6 +153,8 @@ export async function leerlijstPane(box: HTMLElement, members: { id: number; nam
   box.innerHTML = (mine ? `<h4>Mijn leerlijst</h4>
       <p class="small">${mine.event_day ? `Voor ${esc(mine.event_place || 'het optreden')} op ${esc(longDay(mine.event_day))}` : 'Voor de setlijst'}${mine.made_by ? ', gemaakt door ' + esc(mine.made_by) : ''}.
         Vink af wat je kunt: dat is voor jou, niemand houdt scores bij.</p>
+      ${filterHtml((mine.items??[]).flatMap(i=>parts.get(i.song)??[]),'learnFilter')}
+      <p class="small" id="learnNoMatch" hidden>Geen liedjes met deze partij.</p>
       <ol class="learn" id="learnMine">${(mine.items ?? []).map(item).join('')}</ol>
       <p class="small" id="learnCount">${done} van ${mine.total} afgevinkt.</p>
       <label class="chk"><input type="checkbox" id="learnShare"${mine.share ? ' checked' : ''}> De band laten zien hoe ver ik ben <span class="small">alleen “klaar voor de gig: ${done} van ${mine.total}”, nooit welke</span></label>` : '')
@@ -164,6 +168,14 @@ export async function leerlijstPane(box: HTMLElement, members: { id: number; nam
       <div class="row"><button class="pri">Leerlijst maken</button></div></form>`;
   box.onchange = async e => {
     const t = e.target as HTMLInputElement;
+    if (t.id==='learnFilter') {
+      let count=0;
+      for(const row of box.querySelectorAll<HTMLElement>('#learnMine [data-song]')) {
+        row.hidden=!matches(parts.get(+row.dataset.song!)??[],t.value,app.me?.id??0);
+        if (!row.hidden) count++;
+      }
+      $('learnNoMatch').hidden=!!count;
+    }
     if (t.dataset.tick) {
       const r = await api<LearnList>('PUT', `/api/leerlijst/items/${t.dataset.tick}`, { done: t.checked });
       if (!r.ok) { t.checked = !t.checked; toast('Afvinken lukte niet.'); return }

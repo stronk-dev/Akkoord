@@ -305,6 +305,10 @@ export function clearOffline(slug?: string, keepBandChoice = false) {
   ++generation;
   removeStored(WARM_KEY);
   try {
+    if (!keepBandChoice) {
+      for (const key of Object.keys(localStorage)) if (key.startsWith('akkoord.work.'+(slug?slug+'.':''))) removeStored(key);
+      for (const key of Object.keys(sessionStorage)) if (key.startsWith('akkoord.practise.'+(slug?slug+'.':'')))sessionStorage.removeItem(key);
+    }
     for (const key of Object.keys(localStorage)) if (key.startsWith(WARM_KEY + '.' + (slug ? slug + '.' : ''))) removeStored(key);
   } catch { /* unavailable */ }
   clearTimeout(liveT);
@@ -329,6 +333,11 @@ export function initOffline() {
   if (!navigator.onLine) noteNet(false);
   on('me', () => {
     if (!app.me) { clearOffline(); lastOwner = ''; return }
+    if(Array.isArray(app.me.bands)) {
+      const allowed=new Set(app.me.bands.filter(b=>b.tier==='lid'||b.tier==='invaller').map(b=>'akkoord.work.'+b.slug+'.'+b.id+'.'+b.member));
+      if(full())allowed.add('akkoord.work.'+band()+'.'+owner());
+      try {for(const k of Object.keys(localStorage))if(k.startsWith('akkoord.work.')&&!allowed.has(k))removeStored(k)} catch{ /* unavailable */ }
+    }
     if (owner() !== lastOwner) { reset(); lastOwner = owner() }
     schedule();
   });

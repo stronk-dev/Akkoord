@@ -125,31 +125,24 @@ func workID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return id, true
 }
 
-// postWork puts a song or section on the member's own work list: 201 for a
-// new item, 200 when it was already open there.
+// postWork accepts one visible source and optional private part or change.
 func (s *server) postWork(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Song    int64  `json:"song"`
-		Section string `json:"section"`
-		Note    string `json:"note"`
+		store.WorkSource
+		Note string `json:"note"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	sec, ok := cleanSection(req.Section)
-	note, ok2 := workNote(req.Note)
-	if !ok || !ok2 {
-		writeErr(w, http.StatusBadRequest, "bad section or note")
+	src, ok := cleanWork(req.WorkSource)
+	note, noteOK := workNote(req.Note)
+	if !ok || !noteOK {
+		writeErr(w, 400, "bad work target")
 		return
 	}
-	m := member(r)
-	if err := s.st.PracticeSong(r.Context(), m.Workspace.ID, req.Song); err != nil {
-		practiceErr(w, err)
-		return
-	}
-	it, created, err := s.st.AddWork(r.Context(), m, req.Song, sec, note)
+	it, created, err := s.st.AddWork(r.Context(), member(r), src, note)
 	if err != nil {
-		serverErr(w, err)
+		practiceErr(w, err)
 		return
 	}
 	code := http.StatusOK
@@ -225,4 +218,62 @@ func practiceErr(w http.ResponseWriter, err error) {
 		return
 	}
 	serverErr(w, err)
+}
+
+func cleanWork(src store.WorkSource) (store.WorkSource, bool) {
+
+	var ok bool
+	src.Section, ok = cleanSection(src.Section)
+
+	for _, field := range []*string{&src.Part, &src.PartLabel, &src.Instrument, &src.Change} {
+		v, valid := workNote(*field)
+		*field = v
+		if !valid {
+			return src, false
+		}
+	}
+	pair := strings.Split(src.Change, ">")
+	if !ok || src.Song < 0 || src.Sheet < 0 || (src.Song == 0) == (src.Sheet == 0) ||
+		(src.Sheet != 0 && (src.Part != "" || src.Section != "")) ||
+		(src.Part == "") != (src.PartLabel == "") || src.Part == "" && src.Instrument != "" ||
+		src.Change != "" && (len(pair) != 2 || pair[0] == "" || pair[1] == "") ||
+		src.Shapes != "" && (src.Change == "" || !shapesOK(src.Shapes) || strings.Count(src.Shapes, "|") != 1) {
+		return src, false
+	}
+	return src, true
+}
+
+func (s *server) syncWork(w http.ResponseWriter, r *http.Request) {
+	var e store.WorkEdit
+	if !readJSON(w, r, &e) {
+		return
+	}
+	ok := true
+	switch e.Action {
+	case "add":
+		e.Src, ok = cleanWork(e.Src)
+	case "note", "tick", "remove":
+		ok = e.ID > 0
+	case "order":
+		ok = len(e.IDs) <= 1000 && len(e.BeforeIDs) <= 1000
+	default:
+		ok = false
+	}
+	note, noteOK := workNote(e.Note)
+	_, beforeOK := workNote(e.BeforeNote)
+	if !ok || !noteOK || !beforeOK || len(e.Token) < 16 || len(e.Token) > 64 {
+		writeErr(w, 400, "bad work edit")
+		return
+	}
+	e.Note = note
+	it, err := s.st.SyncWork(r.Context(), member(r), e)
+	if errors.Is(err, store.ErrConflict) {
+		writeErr(w, 409, "work changed")
+		return
+	}
+	if err != nil {
+		practiceErr(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"item": it})
 }

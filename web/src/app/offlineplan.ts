@@ -49,7 +49,7 @@ export function plannerPath(month: string): string {
 }
 
 /** The lists every kept page needs. */
-export const BASE = ['/api/songs', '/api/songs?archived=1', '/api/setlists', '/api/sheets', '/api/members', '/api/myviews'];
+export const BASE = ['/api/practice', '/api/songs', '/api/songs?archived=1', '/api/setlists', '/api/sheets', '/api/members', '/api/myviews'];
 /** Per song: the document, and the member's own view, ink and the version list. */
 export const songPaths = (id: number) => [`/api/songs/${id}`, `/api/songs/${id}/myview`, `/api/songs/${id}/versions`, `/api/ink/${id}`];
 
