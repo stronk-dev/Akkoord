@@ -95,6 +95,7 @@ const JOBS = {
   versions:       { est: 40,  setup: c => [c.newBand('Versieband')] },
   lineup:         { est: 90,  setup: c => [c.newBand('Lijnband'), c.direct(1), c.direct(1), c.direct(1)] },
   tracks:         { est: 40,  setup: c => [c.newBand('Sporenband'), c.newBand('Buurband')] },
+  performance:    { est: 21,  setup: c => [c.newBand('Timingband'), c.direct(1)] },
   tracksplay:     { est: 45,  setup: c => [c.newBand('Sporenband')] },
   samples:        { est: 35,  setup: c => [c.newBand('Voorbeeldband')] },
   gig:            { est: 45,  setup: c => [c.newBand('Gigband')] },

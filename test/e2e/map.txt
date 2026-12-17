@@ -587,3 +587,11 @@ web/src/app/setlists.ts         pitch pitchnofx
 web/src/app/recordings.ts       pitch pitchnofx
 internal/server/tuning*.go      pitch pitchnofx
 internal/store/tuning.go        pitch pitchnofx
+
+web/src/app/performance.ts               performance tracksplay embed
+web/src/song/**                          performance
+web/src/app/follow.ts                    performance
+web/src/app/sing.ts                      performance
+web/src/app/songs.ts                     performance
+internal/store/align*.go                 performance offlinenext
+internal/server/alignment.go             performance offlinenext embed
