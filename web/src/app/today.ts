@@ -1,4 +1,5 @@
 import { $, api, app, esc, full, load, owner, store, toast, band } from './core.ts';
+import { wrapUp } from './sessies.ts';
 import { songRoles } from './songroles.ts';
 import { state, type Thread } from './threads.ts';
 import { icon } from './icons.ts';
@@ -30,6 +31,7 @@ export async function showToday() {
   root.innerHTML = `<div class="jdwrap">
     <div class="jhead"><div><span class="small">${esc(date.format(now))} · ${esc(app.me.workspace.name)}</span><h2>Vandaag</h2></div>
       <button class="sm" id="jdRefresh">Vernieuwen</button></div>
+    <section id="jdWrapUp" class="jcard" aria-live="polite" hidden></section>
     <section id="jdCatchup" aria-live="polite"></section>
     <div class="jdgrid">
       ${panel('jdNext','Eerstvolgende afspraken','/ik/agenda','Mijn agenda')}
@@ -86,7 +88,7 @@ export async function showToday() {
       if(n) void visitNotice(n);
     });
   });
-  await Promise.all([schedule,practice,updates,catchup($('jdCatchup'),active)]);
+  await Promise.all([schedule,practice,updates,wrapUp($('jdWrapUp')),catchup($('jdCatchup'),active)]);
 }
 
 interface BandChange {
