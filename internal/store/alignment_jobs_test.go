@@ -119,6 +119,24 @@ func TestAlignmentJobs(t *testing.T) {
 	if next.Input.Sheet == fresh.Input.Sheet {
 		t.Fatal("old sheet", next)
 	}
+	exec("UPDATE songs SET deleted_at=100 WHERE id=?", song.ID)
+	refresh()
+	if err := r.Complete(ctx, next, 0); !errors.Is(err, ErrLease) {
+		t.Fatal("trashed song", err)
+	}
+	idle()
+	exec("UPDATE songs SET deleted_at=NULL WHERE id=?", song.ID)
+	refresh()
+	next = claim("align")
+	exec("INSERT INTO archived_nights(workspace_id,night,archived_at) VALUES(1,?,1)", NightKey("2026-01-02", "", 0))
+	refresh()
+	if err := r.Complete(ctx, next, 0); !errors.Is(err, ErrLease) {
+		t.Fatal("archived night", err)
+	}
+	idle()
+	exec("DELETE FROM archived_nights WHERE workspace_id=1")
+	refresh()
+	next = claim("align")
 	exec(`UPDATE recordings SET chapters_json='[]' WHERE id=1`)
 	refresh()
 	if err := r.Complete(ctx, next, 0); !errors.Is(err, ErrLease) {
