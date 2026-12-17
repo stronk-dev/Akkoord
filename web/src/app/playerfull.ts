@@ -69,7 +69,7 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
     drawRating();
   }
   function reload() {
-    if (!document.hidden) void loadJudge().then(syncRatings);
+    if (!document.hidden && P.playing()?.band) void loadJudge().then(syncRatings);
   }
   window.addEventListener('judgechange', syncRatings);
   document.addEventListener('visibilitychange', reload);
