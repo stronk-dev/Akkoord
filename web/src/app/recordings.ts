@@ -2494,7 +2494,7 @@ const CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}
 @media(max-width:700px){
   .sessionLinks>div{flex:1 1 270px;gap:4px}
   .sessionLinks>div a{justify-content:center;flex:auto;padding-inline:5px}
-  .sessionLinks a,.sessionActions>*{min-height:40px}
+  #rnSession .sessionLinks a,#rnSession .sessionActions>*{min-height:40px}
   #rnSession .sessionActions>*{flex:auto;justify-content:center}
   #rnSession .wbwcosts{padding:10px}
 }

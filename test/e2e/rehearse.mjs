@@ -16,9 +16,18 @@ const images=process.env.REHEARSE_SHOTS;
 async function shots(p,name) {
   for(const [w,h] of [[1440,900],[390,844]]){
     await p.size(w,h); await sleep(120);
-    check(await p.ev(`const main=document.querySelector('.rTool[open]')||document.getElementById('vReh');
+    check(await p.ev(`const dialog=document.querySelector('.rTool[open]');
+      const main=dialog||document.querySelector('#vRec.active.session-view .recm');
+      if(!main||!main.clientHeight)return false;
+      if(!dialog){
+        const top=main.scrollTop;
+        main.scrollTop=main.scrollHeight;
+        const end=main.querySelector('#vReh.active .rwrap')?.getBoundingClientRect().bottom;
+        main.scrollTop=top;
+        if(!end||end>main.getBoundingClientRect().bottom+1)return false;
+      }
       const r=main.getBoundingClientRect();
-      return r.top>=-1&&r.bottom<=innerHeight+1&&r.left>=-1&&r.right<=innerWidth+1&&[main,...main.querySelectorAll('.rtBody,.rtChoice,.rtOrder li,.ritem')].every(e=>e.scrollWidth<=e.clientWidth+1)`),name+' fits '+w);
+      return r.top>=-1&&r.bottom<=innerHeight+1&&r.left>=-1&&r.right<=innerWidth+1&&[main,...main.querySelectorAll('.rtBody,.rtChoice,.rtOrder li,#vReh,.ritem')].every(e=>e.scrollWidth<=e.clientWidth+1)`),name+' fits '+w);
     if(images)await p.shot(images+'/'+name+'-'+w+'.png');
   }
 }

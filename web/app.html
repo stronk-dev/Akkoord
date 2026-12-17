@@ -120,6 +120,10 @@ akkoord-mascot{display:inline-block;width:64px}
 nav.rail{overflow-y:auto;overscroll-behavior:contain;background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px;padding:10px 8px;grid-row:2}
 nav.rail a{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 4px;border-radius:12px;color:var(--mut);text-decoration:none;font-size:12.5px;font-weight:600}
 nav.rail a svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media(min-width:701px){
+  nav.rail{gap:clamp(2px,calc(2dvh - 14px),4px)}
+  nav.rail a{padding-block:clamp(3px,calc(4dvh - 30px),9px);min-height:44px}
+}
 nav.rail a:hover{color:var(--ink)}
 nav.rail a.on{background:var(--bg);color:var(--accent-text);box-shadow:inset 0 0 0 1px var(--line)}
 /* Ik: yours, not the band's work; at the bottom, apart (UX §3) */
@@ -641,6 +645,17 @@ textarea#src:focus-visible{outline:none}
 .plnav h2{text-transform:capitalize;margin-right:8px}
 .plnav button{display:inline-flex;align-items:center;gap:4px}
 .plroles{display:grid;gap:6px}.plroles .row{gap:6px}.plk{width:86px;flex:none;cursor:help}
+.prRole{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.prRole>span{display:flex;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere;font-weight:600}
+.prRole .seg{flex:none}
+.prRole .seg button{min-width:48px;min-height:36px;padding:0 10px}
+.prRole[data-role-state=off]>span{color:var(--mut);font-weight:500}
+.prRole[data-role-state=off] .seg .on{background:var(--bg);color:var(--mut);box-shadow:0 1px 2px #0001}
+.prRole[data-role-state=sometimes] .seg .on{color:var(--accent-text);background:var(--bg)}
+#prRoleAdd input{flex:1;min-width:100px}
+@media(max-width:700px){.prRole .seg button{min-height:42px;padding:0 7px}.prRole{flex-wrap:wrap}}
+.plroles :is([data-req],.plchip){display:inline-flex;align-items:center;gap:5px;max-width:100%;overflow-wrap:anywhere;white-space:normal;height:auto}
+#prRoles .ic,.plroles .chips .ic{width:16px;height:16px;flex:none}
 .plroles .chips button{min-height:30px;padding:0 9px}
 #plRoleAdd{gap:4px}#plRoleAdd input{min-height:30px;width:130px}
 .plgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}

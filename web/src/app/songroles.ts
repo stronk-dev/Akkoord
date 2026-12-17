@@ -1,6 +1,8 @@
+import { roleIcon } from './roleicon.ts';
 // Bezetting. One editor for a song, its arrangements, a set and one night.
 // An edit always addresses the scope that was on screen when it started.
 import { api, app, esc, full, load, on, owner, removeStored, store, tier, toast } from './core.ts';
+import { avatar, avatarStack } from './avatar.ts';
 import { icon } from './icons.ts';
 import { practiceLater } from './prepare.ts';
 import { onLive } from './live.ts';
@@ -46,6 +48,14 @@ const roster = (r:SongRoles,p:SongPart) => p.state==='skip'?'Niet nodig':p.state
   ].filter(Boolean).join(' · ')).join(', ');
 const describe = (r:SongRoles,p?:SongPart|null) => p?[p.label,roster(r,p),p.cue].filter(Boolean).join(' · '):'Geen eigen afspraak';
 
+// Scoped member photos are already available from the live band roster.
+// The same name and availability always appear in text, including offline.
+function partPortrait(r:SongRoles,p:SongPart){
+  const people=p.players.flatMap(a=>who(r,a.id)??[]);
+  const mark=roleIcon(p.instrument||p.label);
+  if(!people.length)return `<span class="srFace srEmpty" aria-hidden="true">${mark}</span>`;
+  return `<span class="srFace" aria-hidden="true">${people.length===1?avatar(people[0],42):avatarStack(people,33,2)}<i>${mark}</i></span>`;
+}
 const styles = `
 dialog.dlg.songRoles{width:min(580px,var(--safe-w));padding:0;overflow-wrap:anywhere}
 .songRoles .srHead,.srSummary summary,.srSong{display:flex;align-items:center;gap:12px;justify-content:space-between}
@@ -54,17 +64,48 @@ dialog.dlg.songRoles{width:min(580px,var(--safe-w));padding:0;overflow-wrap:anyw
 .srHead button{flex:none}
 .srBody{padding:16px 18px calc(18px + var(--safe-b));display:grid;gap:14px}
 .srBody>*,.srSummary,.srSong>span,.srLine>*{min-width:0}
-.srBody section,.srDraft{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel,var(--bg))}
+.srDraft{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel,var(--bg))}
 .songRoles .srBody form{padding:0}
 .songRoles .srBody form label{display:grid;gap:6px;min-width:0}
 .srBody input,.srBody select{width:100%;min-width:0;font-size:16px}
 .srBody .srPeople{display:grid;gap:8px}
-.srBody form .srPeople label{grid-template-columns:minmax(0,1fr) minmax(135px,45%);align-items:center}
+.srBody .srPeople .srChoice{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.srChoice>span{display:flex;align-items:center;gap:10px}
+.srChoice .seg{min-width:0}
+.songRoles .srPeople .seg label{display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer;font-size:13px;font-weight:600;min-height:36px;padding:4px 9px;border-radius:8px;margin:0}
+.srChoice .seg input{position:absolute;inset:0;cursor:pointer;opacity:0;width:100%;height:100%;margin:0}
+.srChoice label:has(:checked){background:var(--ink);color:var(--bg)}
+.srChoice label:has(:focus-visible){outline:3px solid var(--sup);outline-offset:1px}
+@media(max-width:600px){
+  .srBody .srPeople .srChoice{grid-template-columns:minmax(0,1fr)}
+  .srChoice .seg label{flex:auto}
+  .songRoles .srPeople .seg label{padding:4px;min-height:42px}
+}
 .srBody .srPeople small,.srSong small{display:block;color:var(--mut);margin-top:3px}
 .srActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .srActions button{white-space:normal;height:auto;min-width:0;overflow-wrap:anywhere}
 .srLine{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px}
-.srLine>div{display:grid;gap:3px}
+.srLine>div{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:13px;row-gap:2px;align-items:center}
+.srLine>div>:not(.srFace){grid-column:2}
+.srLine p{margin:0}
+.srFace{grid-column:1;grid-row:1/5;position:relative;display:inline-grid;place-items:center;align-self:start;margin:1px 3px 4px 0}
+.srFace i{position:absolute;bottom:-5px;right:-6px;background:var(--ink);color:var(--bg);display:grid;place-items:center;border:2px solid var(--bg);border-radius:50%;width:24px;height:24px}
+.srFace i .ic{width:15px;height:15px}
+.srEmpty{width:42px;height:42px;border-radius:50%;border:1.5px dashed currentColor;color:var(--mut);background:var(--card)}
+.srEmpty .ic{width:23px;height:23px}
+.srLine:has(.srWarn) .srEmpty{color:var(--accent-text);background:color-mix(in srgb,var(--acc) 8%,var(--bg))}
+.srLine .srFact{color:var(--mut);font-size:12px}
+.srIntro{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.srIntro a{color:var(--accent-text);min-height:32px;display:inline-flex;align-items:center}
+.srRows{display:grid;grid-template-columns:minmax(0,1fr)}
+.srRows section{padding:14px 0;display:grid;gap:9px;border-top:1px solid var(--line)}
+.srRows section:last-child{border-bottom:1px solid var(--line)}
+.srRows section:not(:has(.srExtra button)){gap:0}
+.srLine button[data-role=practice]{display:inline-flex;gap:4px;align-items:center;justify-content:center}
+.srLine .srBadge{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+.srLine .srBadge .srWarn{font-size:12px}
+.srLine .srNames{font-size:14px}
+.srLine .srNames:empty{display:none}
 .srLine [data-role=more]{width:42px;grid-column:3}
 .srLine [data-role=more][aria-expanded=true]{background:var(--ink);color:var(--bg)}
 .srLine [data-role=practice]{max-width:36vw;white-space:normal;height:auto}
@@ -94,7 +135,12 @@ dialog.dlg.songRoles{width:min(580px,var(--safe-w));padding:0;overflow-wrap:anyw
 .srActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .srActions button{width:100%;height:100%}
 .srActions button:only-child,.srActions [data-role=replace]{grid-column:1/-1}
-.srBody{padding-inline:14px;gap:12px}.srHead{padding:12px 14px}.srSummary summary{gap:7px}.srBody section{padding:12px}}
+.srBody{padding-inline:14px;gap:12px}.srHead{padding:12px 14px}.srSummary summary{gap:7px}.srLine>div{column-gap:10px}
+.srLine{gap:4px}
+.srLine [data-role=practice] span{display:none}
+.srLine button[data-role=practice]{width:42px}
+.srLine button[data-role=take]{max-width:88px;padding:5px}
+}
 `;
 let dialog:HTMLDialogElement|undefined;
 let opening=0;
@@ -213,6 +259,7 @@ export async function songRoles(target:Target, fallback?:SongRoles){
   d.innerHTML=`<div class="srHead"><div><h2 id="srTitle">${icon('users')} Bezetting</h2><div class="small">${esc(r.title||'Naamloos')} · ${label[r.scope]}</div></div><button aria-label="Sluiten" data-close>${icon('x')}</button></div><div class="srBody"></div>`;
   const body=d.querySelector<HTMLElement>('.srBody')!;
   d.querySelector<HTMLButtonElement>('[data-close]')!.onclick=()=>d.close();
+  d.addEventListener('click',e=>{if((e.target as Element).closest('.srIntro a'))d.close()});
   let pending=load<Edit|null>(draft,null);
   let busy=false;
   const active=()=>dialog===d&&d.open&&same();
@@ -222,7 +269,7 @@ export async function songRoles(target:Target, fallback?:SongRoles){
       const offer=p.players.find(a=>a.offer&&a.id!==me);
       const issue=problem(r,p);
       const canJoin=volunteer&&p.state!=='skip';
-      const practice='<button class="sm" data-role="practice">Op mijn werklijst</button>';
+      const practice=`<button class="sm" data-role="practice" aria-label="Op mijn werklijst · ${esc(p.label)}" data-tip="Op mijn werklijst">${icon('plus')}<span>Op mijn werklijst</span></button>`;
       const take=`<button class="sm${p.state==='open'?' pri':''}" data-role="take">${p.players.length&&!mine?'Ook meedoen':'Ik doe dit'}</button>`;
       const primary=mine?practice:canJoin&&p.state==='open'?take:'';
       const secondary=[
@@ -233,9 +280,10 @@ export async function songRoles(target:Target, fallback?:SongRoles){
         canEdit?'<button class="sm" data-role="edit">Wijzigen</button>':'',
       ].join('');
       return `<section tabindex="-1" data-part="${i}">
-        <div class="srLine"><div><b>${esc(pretty(p.label))}</b>
-          <span class="small ${issue?'srWarn':''}">${esc(issue==='Onzeker'?issue+' · '+why(r,p):issue||label[p.source??'song'])}</span>
-          ${p.state!=='open'?`<p>${esc(roster(r,p))}</p>`:''}
+        <div class="srLine"><div>${partPortrait(r,p)}
+          <span class="srBadge"><b>${esc(pretty(p.label))}</b>${issue?`<span class="srWarn">${esc(issue)}</span>`:''}</span>
+          ${p.state!=='open'?`<p class="srNames">${esc(roster(r,p))}</p>`:''}
+          ${p.source==='lineup'?'':`<span class="srFact">${esc(label[p.source??'song'])}</span>`}
           ${p.cue?`<p class="small">${esc(p.cue)}</p>`:''}
         </div>${primary}
         ${secondary?`<button class="sm" data-role="more" aria-controls="srExtra${i}" aria-expanded="false" aria-label="Meer voor ${esc(p.label)}">${icon('dots')}</button>`:''}
@@ -246,10 +294,11 @@ export async function songRoles(target:Target, fallback?:SongRoles){
       <p class="small">Nu · ${esc(describe(r,r.parts.find(p=>p.key===pending!.key)))}</p><p>Jouw keuze · ${esc(describe(r,pending.part))}</p>
       <div class="srActions"><button class="sm" data-role="retry">${pending.base===r.base?'Opnieuw proberen':'Keuze bekijken'}</button><button class="sm" data-role="discard">Verwerpen</button></div></div>`:'';
     const mine=myParts(r);
-    body.innerHTML=`${mine.length?'<strong>Jij speelt '+esc(mine.join(', '))+'</strong>':''}${message?`<p role="alert">${esc(message)}</p>`:''}${unsaved}
+    body.innerHTML=`<div class="srIntro">${mine.length?'<strong>Jij speelt '+esc(mine.join(', '))+'</strong>':''}
+      <a class="small" href="/ik#prRoles">Mijn vaste rollen</a></div>${message?`<p role="alert">${esc(message)}</p>`:''}${unsaved}
       ${r.version||r.set||r.event?`<div class="srActions"><button class="sm" data-role="song">Voor dit liedje</button>${r.event&&r.set?'<button class="sm" data-role="set">Alleen deze set</button>':''}</div>`:''}
       ${r.parts.length?'':'<p class="small">Nog geen partijen. Instrumenten uit de bandbezetting komen hier automatisch.</p>'}
-      ${r.parts.map(card).join('')}
+      <div class="srRows">${r.parts.map(card).join('')}</div>
       ${canEdit?`<button data-role="add">${icon('plus')} Partij toevoegen</button>`:''}
       ${recent?`<details><summary>Geschiedenis</summary>${recent}</details>`:''}`;
     if(pending)body.querySelectorAll<HTMLButtonElement>('section button,[data-role=add]').forEach(b=>b.disabled=true);
@@ -294,15 +343,20 @@ export async function songRoles(target:Target, fallback?:SongRoles){
       <label class="dlgf">Inzet <input name="cue" maxlength="120" value="${esc(p.cue)}" placeholder="Bijv. tweede refrein"></label>
       <div class="srPeople">${r.members.map(m=>{
         const player=p.players.find(a=>a.id===m.id);
-        return `<label><span>${esc(m.name)}${m.id===me?' (jij)':''}<small>${esc((m.roles??[]).join(' · '))}</small></span>
-          <select data-member="${m.id}"><option value="">Speelt niet</option><option value="yes" ${player&&!player.offer?'selected':''}>Afgesproken</option><option value="offer" ${player?.offer?'selected':''}>Aangeboden</option></select></label>`;
+        const selected=player?player.offer?'offer':'yes':'';
+        const options=[['','Speelt niet'],['yes','Afgesproken'],['offer','Aangeboden']];
+        return `<div class="srChoice">
+          <span>${avatar(m,34)}<span id="srPerson${m.id}">${esc(name(r,m.id))}<small>${esc((m.roles??[]).join(' · '))}</small></span></span>
+          <div class="seg" role="radiogroup" aria-labelledby="srPerson${m.id}">
+            ${options.map(([value,text])=>`<label><input type="radio" name="player-${m.id}" data-member="${m.id}" value="${value}" ${selected===value?'checked':''}>${text}</label>`).join('')}
+          </div></div>`;
       }).join('')}</div>
       <label class="dlgf" data-empty>Geen spelers<select name="empty"><option value="open">Open</option><option value="skip" ${p.state==='skip'?'selected':''}>Niet nodig</option></select></label>
       ${reset?'<button type="button" class="sm" data-role="reset">Deze wijziging weghalen</button>':''}
       <div class="dlga"><button type="button" data-role="cancel">Annuleren</button><button type="submit" class="pri">Opslaan</button></div>
     </form>`;
     const form=body.querySelector('form')!;
-    const players=()=>[...form.querySelectorAll<HTMLSelectElement>('[data-member]')].filter(s=>s.value).map(s=>({id:Number(s.dataset.member),offer:s.value==='offer'}));
+    const players=()=>[...form.querySelectorAll<HTMLInputElement>('[data-member]:checked')].filter(s=>s.value).map(s=>({id:Number(s.dataset.member),offer:s.value==='offer'}));
     const sync=()=>form.querySelector<HTMLElement>('[data-empty]')!.hidden=!!players().length;
     form.onchange=sync;sync();
     form.onsubmit=e=>{

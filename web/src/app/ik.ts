@@ -233,5 +233,5 @@ export function initIk() {
   onOfflineChange(() => { const el = document.getElementById('ikOff'); if (el) el.innerHTML = offlineSummary() });
   onSync(() => { const s = document.getElementById('ikSync'); if (s) s.innerHTML = syncLine() });
   on('me', () => { if (active()) showIk(tab) });
-  on('profile', () => { if (active() && tab === 'profiel') showProfile() });
+  // The profile redraws the changed controls itself. A second fetch here could replace a focused role picker.
 }

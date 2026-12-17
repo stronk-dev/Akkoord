@@ -14,7 +14,7 @@ const [BASE, INV, INV2, BIN, DB] = process.argv.slice(2);
 const page = () => newPage(BASE);
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
 const path = `return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
-const SHOTS = process.env.SHOTS; // optional folder for screenshots
+const SHOTS = process.env.SHOTS || process.env.E2E_SHOTS; // optional folder for screenshots
 const shot = async (p, name) => { if (SHOTS) { await sleep(250); await p.shot(`${SHOTS}/${name}.png`) } };
 const shown = id => `const e=document.getElementById(${JSON.stringify(id)});return !!e&&!e.hidden&&e.getBoundingClientRect().height>0`;
 
@@ -161,7 +161,7 @@ try {
   await A.go('/liedjes');
   check(await A.until(`const a=document.querySelector('nav.rail a[data-nav=ik]');return !!a&&!a.offsetWidth&&document.getElementById('railMore').offsetWidth>0`), 'phone: Ik is not in the bottom bar itself');
   await A.click('#railMore');
-  check(JSON.stringify(await A.until(`const m=[...document.querySelectorAll('[role=menu] [role=menuitem]')];return m.length&&m.map(x=>x.querySelector('.mi-l').textContent.trim())`)) === JSON.stringify(['Vandaag', 'Grepen', 'Oefenen', 'Overleg', 'Scene', 'Band', 'Ik']) && await A.ev(`const separators=[...document.querySelectorAll('[role=menu] hr')];return separators.map(h=>h.nextElementSibling.querySelector('.mi-l').textContent.trim()).join(',')==='Overleg,Band,Ik'&&!!separators.at(-1).nextElementSibling.querySelector('.av')`), 'phone: Meer lists Ik last, apart, with your picture', await A.ev(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map(x=>x.textContent.trim())`));
+  check(JSON.stringify(await A.until(`const m=[...document.querySelectorAll('[role=menu] [role=menuitem]')];return m.length&&m.map(x=>x.querySelector('.mi-l').textContent.trim())`)) === JSON.stringify(['Vandaag', 'Grepen', 'Oefenen', 'Sessies', 'Overleg', 'Scene', 'Band', 'Ik']) && await A.ev(`const separators=[...document.querySelectorAll('[role=menu] hr')];return separators.map(h=>h.nextElementSibling.querySelector('.mi-l').textContent.trim()).join(',')==='Overleg,Band,Ik'&&!!separators.at(-1).nextElementSibling.querySelector('.av')`), 'phone: Meer lists Ik last, apart, with your picture', await A.ev(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map(x=>x.textContent.trim())`));
   await shot(A, 'phone-meer-390');
   await A.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(x=>x.querySelector('.mi-l').textContent.trim()==='Scene').click()`);
   check(await A.until(`return document.getElementById('vScene').classList.contains('active')&&document.getElementById('railMore').classList.contains('on')&&!!document.getElementById('scAgenda')`), 'phone: Meer → Scene opens the scene agenda (Meer lit)', await A.ev(path));

@@ -255,7 +255,7 @@ func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error
 	for rows.Next() {
 		var id int64
 		var role string
-		var usual sql.NullBool
+		var usual bool
 		if err := rows.Scan(&id, &role, &usual); err != nil {
 			return nil, err
 		}

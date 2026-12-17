@@ -537,6 +537,7 @@ test/e2e/songroles.mjs            SELF
 internal/server/songroles.go      songroles practice
 internal/store/songroles.go       songroles practice
 web/src/app/songroles.ts          songroles practice
+web/src/app/roleicon.ts           songroles practice band availability
 internal/store/planner.go         songroles
 internal/store/versions.go        songroles
 web/src/app/versions.ts           songroles
@@ -584,6 +585,8 @@ internal/store/prep.go                   catchup moments
 web/src/app/moments.ts                   catchup moments
 web/src/app/today.ts                     catchup moments
 internal/store/songroles.go              catchup
+internal/store/memberroles.go            songroles band availability
+internal/server/usualroles_test.go       songroles
 internal/store/recordings.go             catchup
 web/src/app/songroles.ts                 catchup
 internal/store/planner.go                catchup

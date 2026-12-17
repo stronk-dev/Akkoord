@@ -1,3 +1,4 @@
+import { roleIcon } from './roleicon.ts';
 import { discuss } from './overleg.ts';
 import { eventPath } from './destinations.ts';
 // Planner: a shared month agenda. Everyone answers per day part (middag /
@@ -34,7 +35,7 @@ interface Ev { id: number; day: string; part: Part; kind: 'repetitie' | 'optrede
 interface Busy { band: number; name: string; state: 'optie' | 'bevestigd'; badges?: Badge[] }
 interface Avail { member: number; day: string; part: Part; answer: Answer; updated_at: number; confirmed_at: number; auto?: boolean; override?: boolean; hand?: Answer; busy?: Busy[] }
 interface Change { member: number; name: string; day: string; part: Part; what: string; event_kind?: Ev['kind']; at: number }
-type PMember = QMember & { avatar?: number };
+type PMember = QMember & { avatar?: number; all_roles?: string[] };
 interface Plan {
   members: PMember[]; required: string[]; events: Ev[]; feed: boolean;
   availability: Avail[];
@@ -152,7 +153,7 @@ async function setAnswer(day: string, part: Part, a: Answer | undefined) {
 // ---------- header + roles ----------
 function allRoles() {
   const seen = new Set<string>(SUGGESTED_ROLES);
-  for (const m of plan.members) for (const r of m.roles) seen.add(r);
+  for (const m of plan.members) for (const r of m.all_roles??m.roles) seen.add(r);
   for (const r of plan.required) seen.add(r);
   return [...seen];
 }
@@ -171,12 +172,12 @@ function drawHead() {
       <button data-a="feed" aria-label="Agenda koppelen" data-tip="Zet de repetities en optredens in je eigen agenda (Google, Apple, Outlook) via een geheime link">${icon('calendar')}<span class="plhide"> Agenda</span></button>
     </div>
     <div class="plroles">
-      <div class="row plmyroles"><span class="small plk" data-tip="Wat speel jij? Daarmee ziet de band of elke vereiste rol gedekt is.">Mijn rollen</span>
-        <span class="chips">${mine.length ? mine.map(r => `<span class="plchip">${esc(r)}</span>`).join('') : '<span class="small">nog geen</span>'}</span>
+      <div class="row plmyroles"><span class="small plk" data-tip="Alleen je vaste rollen tellen mee voor de bezetting.">Vaste rollen</span>
+        <span class="chips">${mine.length ? mine.map(r => `<span class="plchip">${roleIcon(r)}${esc(r)}</span>`).join('') : '<span class="small">nog geen</span>'}</span>
         <button class="sm" data-a="profile" data-tip="Je rollen, naam en foto staan in je profiel">${icon('pencil')} aanpassen in profiel</button>
       </div>
       <div class="row"><span class="small plk" data-tip="Een dagdeel wordt groen als elke vereiste rol gedekt is door iemand die kan. Zonder vereiste rollen: als iedereen kan. Geldt voor de hele band.">Vereist</span>
-        <span class="chips">${allRoles().map(r => `<button class="sm ${req.includes(r) ? 'on' : ''}" data-req="${esc(r)}" aria-pressed="${req.includes(r)}">${esc(r)}</button>`).join('')}</span>
+        <span class="chips">${allRoles().map(r => `<button class="sm ${req.includes(r) ? 'on' : ''}" data-req="${esc(r)}" aria-pressed="${req.includes(r)}">${roleIcon(r)}${esc(r)}</button>`).join('')}</span>
       </div>
       <div class="row plconf"><span class="small plk" data-tip="Klopt alles wat je hebt ingevuld nog, ook van lang geleden? Bevestig het in één keer, dan telt het weer volledig mee.">Mijn rooster</span>
         <button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="Al je antwoorden vanaf vandaag in één keer bevestigen, ook die van lang geleden (de band ziet dat niet als wijziging)">${icon('check')} Mijn rooster bevestigen</button>

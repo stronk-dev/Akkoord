@@ -23,26 +23,23 @@ func TestUsualRoles(t *testing.T) {
 	all := []string{"zang", "bas", "drums"}
 	legacy := map[string]any{"roles": all}
 	want(t, a.do("PUT", path, legacy, nil), 200)
-	if _, err := st.DB.Exec("UPDATE member_roles SET usual=NULL WHERE member_id=?", anna); err != nil {
-		t.Fatal(err)
-	}
 	var m store.Member
 	want(t, a.do("GET", "/api/me", nil, &m), 200)
-	if !m.RolesPending || !eq(m.Roles, "bas", "drums", "zang") || m.Usual == nil || len(m.Usual) > 0 || len(lineup().Parts) > 0 {
+	if !eq(m.Roles, "bas", "drums", "zang") || !eq(m.Usual, "bas", "drums", "zang") || len(lineup().Parts) != 3 {
 		t.Fatal(m)
 	}
 	want(t, a.do("PUT", path, map[string]any{"roles": all, "usual": []string{"gitaar"}}, nil), 400)
-	// Confirming no defaults is a real change, even though both lists stay the same.
-	confirm := map[string]any{"roles": all, "usual": []string{}, "base_roles": all, "base_usual": []string{}, "base_pending": true}
+	// An explicit empty subset removes every automatic assignment.
+	confirm := map[string]any{"roles": all, "usual": []string{}, "base_roles": all, "base_usual": all}
 	var saved store.MemberRoles
 	want(t, a.do("PUT", path, confirm, &saved), 200)
-	if saved.RolesPending || len(saved.Usual) != 0 {
+	if len(saved.Usual) != 0 {
 		t.Fatal(saved)
 	}
 	want(t, a.do("PUT", path, confirm, nil), 409)
 	save := map[string]any{"roles": all, "usual": []string{" Zang "}, "base_roles": all, "base_usual": []string{}}
 	want(t, a.do("PUT", path, save, &saved), 200)
-	if !eq(saved.Usual, "zang") || saved.RolesPending {
+	if !eq(saved.Usual, "zang") {
 		t.Fatal(saved)
 	}
 	var conflict struct{ Current store.MemberRoles }
@@ -56,7 +53,7 @@ func TestUsualRoles(t *testing.T) {
 	}
 	var members []store.Member
 	want(t, a.do("GET", "/api/members", nil, &members), 200)
-	if len(members) != 1 || !eq(members[0].Roles, "bas", "drums", "zang") || !eq(members[0].Usual, "zang") || members[0].RolesPending {
+	if len(members) != 1 || !eq(members[0].Roles, "bas", "drums", "zang") || !eq(members[0].Usual, "zang") {
 		t.Fatal(members)
 	}
 	var p plan

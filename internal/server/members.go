@@ -213,7 +213,7 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	if m.Avatar != 0 {
 		out["avatar"] = m.Avatar
 	}
-	out["roles"], out["usual"], out["roles_pending"] = m.Roles, m.Usual, m.RolesPending
+	out["roles"], out["usual"] = m.Roles, m.Usual
 	if !s.st.ShowWhere(r.Context(), m.Account) {
 		out["hide_where"] = true // Ik → Privacy: the page sends no where or doing on the live channel
 	}

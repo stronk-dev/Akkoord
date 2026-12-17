@@ -32,7 +32,7 @@ import { showPot } from './pot.ts';
 import { ledenPrikbord } from './prikbord.ts';
 import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, memberLineupItems } from './lineup.ts';
 
-export interface Member { id: number; name: string; avatar?: number; roles?: string[]; joined?: number; tier?: Tier; minor?: boolean }
+export interface Member { id: number; name: string; avatar?: number; roles?: string[]; usual?:string[]; joined?: number; tier?: Tier; minor?: boolean }
 interface Band { id: number; name: string; bio: string; logo?: number; second_lid?: boolean }
 export type BandTab = 'profiel' | 'leden' | 'instellingen' | 'pot' | 'podium';
 const TAB_TITLE: Record<BandTab, string> = { profiel: 'Band', leden: 'Leden', instellingen: 'Bandinstellingen', pot: 'Pot', podium: 'Podiumplan' };
@@ -133,12 +133,19 @@ const online = () => new Set(presence().map(h => h.member));
 const isNew = (m: Member) => !!m.joined && Date.now() / 1000 - m.joined < NEW_DAYS * 86400;
 const date = (s: number) => new Date(s * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
 
+function roleText(m:Member){
+  if(!m.roles?.length)return 'nog geen rollen';
+  const fixed=m.usual??m.roles;
+  const occasional=m.roles.filter(s=>!fixed.includes(s));
+  return [esc(fixed.join(', ')),occasional.length?'soms '+esc(occasional.join(', ')):''].filter(Boolean).join(' · ');
+}
+
 function gallery(id: number) {
   const on = online();
   return members.map(m => `<li class="mcard" data-mid="${m.id}" tabindex="0" aria-label="${esc(m.name)}">
     <span class="mav">${avatar(m, 64)}${on.has(m.id) ? `<i class="ondot" data-tip="${m.id === id ? 'Jij' : esc(m.name)} heeft Akkoord nu open"></i>` : ''}</span>
     <b>${esc(m.name)}${m.id === id ? ' <span class="small">(jij)</span>' : ''}</b>
-    <span class="small">${m.roles?.length ? esc(m.roles.join(', ')) : 'nog geen rollen'}</span>${tierPill(m.tier)}
+    <span class="small">${roleText(m)}</span>${tierPill(m.tier)}
     ${isNew(m) ? '<span class="badge">nieuw</span>' : ''}
   </li>`).join('');
 }
@@ -146,7 +153,7 @@ function gallery(id: number) {
 function memberRows(id: number) {
   const on = online();
   return members.map(m => `<li data-mid="${m.id}"><button type="button" class="mem" data-person="${m.id}" aria-label="Profiel van ${esc(m.name)}">${avatar(m, 32)}<span><span class="mname"><b>${esc(m.name)}</b>${m.id === id ? '<span class="small">(jij)</span>' : ''}${isNew(m) ? '<span class="badge">nieuw</span>' : ''}</span>
-      <span class="small mroles">${m.roles?.length ? esc(m.roles.join(', ')) : 'nog geen rollen'}${on.has(m.id) ? ' · online' : ''}</span></span></button>
+      <span class="small mroles">${roleText(m)}${on.has(m.id) ? ' · online' : ''}</span></span></button>
     <span class="mtier" data-slot="tier">${tierControl(m)}${tier() === 'lid' && m.tier !== 'wacht' ? `<label class="small mminor" data-tip="Niet vindbaar, geen contactverzoeken, geen berichten van buiten jullie bands. Alleen leden zien dit."><input type="checkbox" data-minor-of="${m.id}"${m.minor ? ' checked' : ''}> Jonger dan 16</label>` : ''}</span>
     ${m.id === id ? `<a class="btn sm" href="/ik" data-tip="Naam, foto en rollen">Mijn profiel</a>` : `<button class="sm lidonly" data-rm="${m.id}" aria-label="${esc(m.name)} uit de band halen" data-tip="Uit de band halen">×</button>`}</li>`).join('');
 }
@@ -346,7 +353,7 @@ function memberPanel(m: Member) {
   b.innerHTML = `<div class="prof"><div class="prhead">${avatar(m, 96, 'prav')}<b>${esc(m.name)}</b>
     <span class="small">${on ? 'Heeft Akkoord nu open' : 'Nu niet online'}${m.joined ? ' · lid sinds ' + date(m.joined) : ''}</span>${tierPill(m.tier, true)}</div>
     <p class="small">${esc(TIER_HINT[m.tier ?? 'lid'])}</p>
-    <h3>Rollen</h3><p>${m.roles?.length ? esc(m.roles.join(', ')) : '<span class="small">Nog geen rollen</span>'}</p>
+    <h3>Rollen</h3><p>${roleText(m)}</p>
     <div class="jlinks">
       ${me ? '<a class="btn" href="/ik">Mijn profiel bewerken</a>' : ''}
       ${tier()==='lid' && (!m.tier || ['lid','invaller'].includes(m.tier)) ? `<a class="btn" href="/band/leden?voor=${m.id}#leerlijst">Leerlijst maken</a>` : ''}

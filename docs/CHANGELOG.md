@@ -6,6 +6,11 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0079 keeps every existing member role as usual. Profile saves
+  can set a smaller `usual` subset of `roles`. Use `base_roles` and `base_usual`
+  from the previous read to detect stale edits. Planner members report the
+  usual list in `roles` and the complete list in `all_roles`.
+
 - Migration 0078 adds `night_links` for old session bookmarks. The authenticated
   `/api/sessions` index, `/resolve` and `/link` handlers share existing recording
   and media visibility rules. Existing rehearsal URLs still open the live agenda.

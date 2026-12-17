@@ -2,25 +2,22 @@ package store
 
 import (
 	"context"
-	"database/sql"
+
 	"slices"
 )
 
 type MemberRoles struct {
-	Roles        []string `json:"roles"`
-	Usual        []string `json:"usual"`
-	RolesPending bool     `json:"roles_pending"`
+	Roles []string `json:"roles"`
+	Usual []string `json:"usual"`
 }
 
 func emptyRoles() MemberRoles {
 	return MemberRoles{Roles: []string{}, Usual: []string{}}
 }
 
-func (r *MemberRoles) addRole(role string, usual sql.NullBool) {
+func (r *MemberRoles) addRole(role string, usual bool) {
 	r.Roles = append(r.Roles, role)
-	if !usual.Valid {
-		r.RolesPending = true
-	} else if usual.Bool {
+	if usual {
 		r.Usual = append(r.Usual, role)
 	}
 }
@@ -34,7 +31,7 @@ func memberRoles(ctx context.Context, db queryer, member int64) (MemberRoles, er
 	defer rows.Close()
 	for rows.Next() {
 		var role string
-		var usual sql.NullBool
+		var usual bool
 		if err := rows.Scan(&role, &usual); err != nil {
 			return out, err
 		}
@@ -45,7 +42,6 @@ func memberRoles(ctx context.Context, db queryer, member int64) (MemberRoles, er
 
 type RoleBase struct {
 	Roles, Usual []string
-	Pending      *bool
 }
 
 // SetMemberRoles checks the caller's snapshot and updates both lists inside
@@ -61,7 +57,7 @@ func (s *Store) SetMemberRoles(ctx context.Context, member int64, roles, usual [
 	if err != nil {
 		return cur, err
 	}
-	if base != nil && (!slices.Equal(base.Roles, cur.Roles) || !slices.Equal(base.Usual, cur.Usual) || (base.Pending != nil && *base.Pending != cur.RolesPending)) {
+	if base != nil && (!slices.Equal(base.Roles, cur.Roles) || !slices.Equal(base.Usual, cur.Usual)) {
 		return cur, ErrStale
 	}
 	for _, role := range cur.Roles {
