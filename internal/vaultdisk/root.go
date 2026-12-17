@@ -34,6 +34,8 @@ type Config struct {
 type Disk struct {
 	cfg    Config
 	writer sync.Mutex
+	rename func(*os.Root, string, string) error
+	flush  func(*os.Root) error
 }
 
 // Open validates the configuration without requiring an online mount. A worker
@@ -54,7 +56,7 @@ func Open(c Config) (*Disk, error) {
 			}
 		}
 	}
-	return &Disk{cfg: c}, nil
+	return &Disk{cfg: c, rename: (*os.Root).Rename, flush: syncDir}, nil
 }
 
 func clean(s string) bool {
