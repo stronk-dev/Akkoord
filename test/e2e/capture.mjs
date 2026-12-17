@@ -6,7 +6,7 @@ const shots = process.env.E2E_SHOTS;
 
 try {
   const A = await page(base), B = await page(base);
-  await A.join(invite, 'Anna'); await B.join(second, 'Bas');
+  await A.go('/');
   await A.ev(`return new Promise((resolve,reject)=>{
     const r=indexedDB.open('akkoord-rec',1);
     r.onupgradeneeded=()=>r.result.createObjectStore('chunks',{keyPath:['id','seq']});
@@ -17,6 +17,7 @@ try {
       tx.oncomplete=()=>{r.result.close();resolve(true)};
     }
   })`);
+  await A.join(invite, 'Anna'); await B.join(second, 'Bas');
   await A.go('/opnames');
   const cookies = async p => (await p.send('Network.getCookies', { urls: [base] })).cookies;
   const original = await cookies(A), other = await cookies(B);
@@ -73,7 +74,9 @@ try {
       document.querySelector('#rForm [name=name]').value='Avondtest';
     `);
     await A.send('Runtime.evaluate',{expression:"document.querySelector('[data-a=record]').click()",userGesture:true});
-    await A.until('return !!document.querySelector("#rRecT")');
+    await A.until("return !!document.querySelector('#micStart:enabled')");
+    await A.click('#micStart');
+    await A.until('return !!document.querySelector("#rRecT") && /[0-9]$/.test(location.pathname)');
     const id = await A.ev('rec.part(0,6000);rec.part(6000,12000);return +location.pathname.split("/").pop()');
     if (!abort) {
       const otherTab = await A.newTab();
@@ -84,6 +87,7 @@ try {
       await otherTab.closeTab();
       await A.send('Page.bringToFront');
       await A.click('[data-a=recstop]');
+    await A.click('[data-a=recstop]');
     }
     return id;
   };
@@ -163,5 +167,100 @@ try {
       resolve(await count('drafts')===0 && await count('pieces')===0 && await count('chunks')===1);
     }
   })`), 'cleanup preserves unowned legacy bytes without adopting them');
+  // Real browser encoder, fake microphone, no server codecs. Switch
+  // inputs, lose one, listen privately, then start with no server ID.
+  await A.send('Page.bringToFront');
+  await A.ev(`
+    const media=navigator.mediaDevices, get=media.getUserMedia.bind(media);
+    window.testTracks=[];window.inputs=['One','Two'];window.denied=true;
+    media.enumerateDevices=async()=>inputs.map(id=>({kind:'audioinput',label:id,deviceId:id}));
+    media.getUserMedia=async o=>{
+      if(denied)throw new DOMException('Denied','NotAllowedError');
+      const id=o.audio.deviceId?.exact||inputs[0]; delete o.audio.deviceId;
+      const stream=await get(o),track=stream.getAudioTracks()[0], settings=track.getSettings();
+      testTracks.push(track);
+      track.getSettings=()=>({...settings,deviceId:id,channelCount:2,sampleRate:48000});
+      return stream;
+    };
+    navigator.storage.estimate=async()=>({quota:200e6,usage:20e6});
+    navigator.storage.persist=async()=>false;
+    window.posts=[];
+    const send=window.fetch;
+    window.fetch=async (url,opt)=>{
+      if(url==='/api/recordings'&&opt?.method==='POST'){
+        const data=JSON.parse(opt.body); posts.push(data);
+        const res=await send(url,opt);
+        if(posts.length===1){window.lost=(await res.json()).id;throw new Error('dropped receipt')}
+        return res;
+      }
+      return send(url,opt);
+    };
+  `);
+  const tap=sel=>A.send('Runtime.evaluate',{expression:`document.querySelector('${sel}').click()`,userGesture:true});
+  await tap('[data-a=record]');
+  check(await A.until("return document.querySelector('#micError')?.textContent.includes('Geen toegang') && micStart.disabled"),'permission rejection is actionable');
+  await A.ev("denied=false");
+  await tap('#micRefresh');
+  check(await A.until("return !micStart.disabled && micInput.options.length===2 && micSettings.textContent.includes('48 kHz') && micStorage.textContent.includes('180 MB') && micStorage.textContent.includes('Weinig')"),'reported settings, quota and storage warning');
+  await A.ev("micInput.value='Two';micInput.dispatchEvent(new Event('change'))");
+  check(await A.until("return testTracks.length===2&&testTracks[0].readyState==='ended'&&!micStart.disabled&&micInput.value==='Two'"),'selecting an input releases the old one');
+  await A.ev("inputs=['One'];navigator.mediaDevices.dispatchEvent(new Event('devicechange'))");
+  check(await A.until("return micStart.disabled&&!micRefresh.hidden&&testTracks[1].readyState==='ended'"),'unplug prevents a silent start');
+  await tap('#micRefresh');
+  await A.until('return !micStart.disabled');
+  const screenshot=async (name,sel)=>{
+    for(const [w,h] of [[1440,900],[390,844]]){
+      await A.size(w,h);
+      await A.ev(`await new Promise(r=>setTimeout(r,150))`);
+      check(await A.ev(`const el=document.querySelector('${sel}'),r=el.getBoundingClientRect();
+        const close=el.querySelector('#micClose')?.getBoundingClientRect();
+        return r.width&&r.left>=-1&&r.right<=innerWidth+1&&el.scrollWidth<=el.clientWidth+1&&(!close||close.top>=0&&close.bottom<innerHeight)`),name+' fits '+w);
+      if(shots)await A.shot(shots+'/'+name+'-'+w+'.png');
+    }
+  };
+  await screenshot('mic-check','#micCheck');
+  await tap('#micTest');
+  check(await A.until("return !micPreview.hidden && micPreview.src.startsWith('blob:') && !posts.length",13000),'ten-second test stays on device');
+  await tap('#micPreview');
+  await A.ev("await micPreview.play();micPreview.pause()");
+  await A.click('#micDiscard');
+  check(await A.ev("return micPreview.hidden&&!micPreview.hasAttribute('src')"),'discard revokes the sample');
+  await A.click('#micClose');
+  check(await A.until("return !document.querySelector('#micCheck')&&testTracks.every(t=>t.readyState==='ended')"),'close releases all inputs');
+  await A.ev(`Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>false});
+    document.querySelector('#rForm [name=name]').value='Zonder netwerk'`);
+  await tap('[data-a=record]');
+  await A.until("return !!document.querySelector('#micStart:enabled')");
+  await tap('#micStart');
+  check(await A.until("return !!document.querySelector('.rrec')&&!posts.length"),'local start before any server request');
+  await A.ev("testTracks.at(-1).dispatchEvent(new Event('mute'))");
+  check(await A.until("return !rRecMute.hidden"),'muted track shows warning');
+  await A.ev("testTracks.at(-1).dispatchEvent(new Event('unmute'))");
+  await A.until("return rRecMute.hidden && rRecT.textContent!=='0:00'");
+  await A.click('[data-a=recmark]');
+  await screenshot('mic-recording','.rrec');
+  await A.ev("testTracks.at(-1).stop()");
+  check(await A.until("return !!document.querySelector('.rec-recovery [data-a=reccontinue]:enabled')&&!posts.length&&!document.querySelector('.rec-recovery').textContent.includes('ontbreken')"),'clean track end seals offline recording with continuation');
+  await tap('[data-a=reccontinue]');
+  await A.until("return !!document.querySelector('#micStart:enabled')");
+  await tap('#micStart');
+  await A.until("return !!document.querySelector('#rRecT') && rRecT.textContent!=='0:00'");
+  await A.click('[data-a=recstop]');
+  check(await A.ev("return !!document.querySelector('[data-a=recstop][data-armed]')&&testTracks.at(-1).readyState==='live'"),'a single accidental tap cannot stop a take');
+  await A.click('[data-a=recstop]');
+  check(await A.until("return document.querySelectorAll('.rec-recovery [data-a=recresume]:enabled').length===2 && !posts.length"),'two sealed local segments, neither registered');
+  await A.ev("delete navigator.onLine;window.dispatchEvent(new Event('online'))");
+  check(await A.until("return !!window.lost && posts.length>=2"),'simulate loss of first server response');
+  const match=await A.ev('return {first:posts[0].client_id,id:lost}');
+  await A.go('/b/testband/opnames');
+  check(await A.until(`const list=await (await fetch('/api/recordings')).json();
+    const first=list.find(r=>r.id===${match.id}),second=list.find(r=>r.continuation_of===${match.id});
+    return list.filter(r=>r.name.startsWith('Zonder netwerk')).length===2 &&
+      [first,second].every(r=>r?.state==='draft'&&r.visibility==='private'&&r.duration>0&&r.channels===2)`,18000),'reopen retries lost receipt once and links both private WebM files');
+  check(await A.until(`const r=await (await fetch('/api/recordings/${match.id}')).json();
+    return r.chapters.some(c=>c.marks?.some(m=>m.label==='Markering 1' && m.t>0 && m.t<=r.duration))`),'live marker survives offline delivery');
+  check(await A.ev(`const a=new Audio('/api/recordings/${match.id}/audio');
+    return await new Promise(resolve=>{a.oncanplay=()=>resolve(true);a.onerror=()=>resolve(false)})`),'WebM plays with ffmpeg disabled');
+  check(await A.until("return document.querySelector('#rDraftStatus')?.hidden"),'local queue empty after confirmation');
   finish();
 } catch(e) { finish(e) }

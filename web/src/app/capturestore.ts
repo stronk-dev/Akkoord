@@ -36,7 +36,7 @@ function read<T>(r: IDBRequest<T>): Promise<T> {
 
 export async function drafts(who: string): Promise<Draft[]> {
   const d = await db();
-  return read(d.transaction('drafts').objectStore('drafts').getAll(IDBKeyRange.bound([who, 0], [who, Infinity])));
+  return read(d.transaction('drafts').objectStore('drafts').getAll(IDBKeyRange.bound([who, -Infinity], [who, Infinity])));
 }
 
 const range = (d: Draft, from = 0) => IDBKeyRange.bound([d.who, d.id, from], [d.who, d.id, Infinity]);
@@ -74,7 +74,22 @@ export async function append(d: Draft, p?: Piece) {
       ds.put(next);
     };
   });
-  Object.assign(d, next);
+  d.saved = next.saved;
+  d.sealed = next.sealed;
+}
+
+// A registration receipt can race a chunk transaction. Patch only the
+// metadata, preserving the actual durable length and never recreating a row.
+export function receipt(d: Draft, patch: Partial<Pick<Draft,'remote'|'request'|'marks'>>) {
+  return write(ds => {
+    const r=ds.get([d.who,d.id]);
+    r.onsuccess=()=>{
+      if (!r.result || (r.result.remote && patch.remote && r.result.remote!==patch.remote)) {
+        ds.transaction.abort(); return;
+      }
+      ds.put({...r.result,...patch});
+    };
+  });
 }
 
 export function removeDraft(d: Draft) {

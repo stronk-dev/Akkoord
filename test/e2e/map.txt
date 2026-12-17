@@ -301,6 +301,9 @@ web/src/app/recordings.ts       playerfull
 web/src/music/playline.ts       playerfull
 web/src/music/playline.ts       player recordings songrecs played
 web/src/app/recplayer.ts        recordings recedit recformats recnoff photos played songrecs player nightpage
+web/src/app/mic*.ts             capture recordings photos
+internal/server/capture.go      capture recordings
+internal/store/capture.go       capture recordings
 web/src/app/capture*.ts         capture
 web/src/app/recupload.ts        capture recordings
 web/src/app/recordings.ts       capture

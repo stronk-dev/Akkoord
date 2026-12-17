@@ -295,7 +295,7 @@ export function drawLibrary() {
   if (!root) return;
   if (!app.me) { revealed.clear(); root.innerHTML = '<p class="small pad">Opnames zijn van de band. Meld je aan met een uitnodiging (Band).</p>'; return }
   const focus = document.activeElement?.id;
-  root.innerHTML = `${topHtml()}<div class="rl-table"><div class="rl-body" id="rList" role="${grouped() ? 'tree' : 'grid'}" aria-label="Opnames"></div></div>`;
+  root.innerHTML = `${topHtml()}<button id="rDraftStatus" type="button" hidden></button><div class="rl-table"><div class="rl-body" id="rList" role="${grouped() ? 'tree' : 'grid'}" aria-label="Opnames"></div></div>`;
   root.classList.toggle('rl-fopen', filtersOpen);
   if (focus === 'rlQ') { const i = root.querySelector<HTMLInputElement>('#rlQ')!; i.focus(); i.setSelectionRange(i.value.length, i.value.length) }
   drawBody();

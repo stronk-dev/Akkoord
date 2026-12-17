@@ -248,6 +248,11 @@ type recReq struct {
 	// create: a session started now in the browser, its local wall-clock time
 	// ("2006-01-02T15:04"); without an event it joins tonight's (startedNight).
 	Started string `json:"started"`
+
+	ClientID             string `json:"client_id"`
+	ContinuationClientID string `json:"continuation_client_id"`
+	ContinuationOf       int64  `json:"continuation_of"`
+	Channels             int    `json:"channels"`
 }
 
 func roundMS(v float64) float64 { return math.Round(v*1000) / 1000 }
@@ -457,7 +462,7 @@ func (s *server) listRecordings(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]recView, len(rs))
 	for i, rec := range rs {
-		out[i] = s.view(rec)
+		out[i] = s.captureView(rec, m.ID)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -488,7 +493,7 @@ func (s *server) recording(w http.ResponseWriter, r *http.Request) (store.Record
 		serverErr(w, err)
 		return rec, false
 	}
-	return rec, true
+	return rec, s.checkCapture(w, r, rec)
 }
 
 func (s *server) getRecording(w http.ResponseWriter, r *http.Request) {
@@ -502,6 +507,9 @@ func (s *server) getRecording(w http.ResponseWriter, r *http.Request) {
 // of its chapters (takes) and the disk space deleting it would free.
 type recView struct {
 	store.Recording
+	Channels       int   `json:"channels,omitempty"`
+	ContinuationOf int64 `json:"continuation_of,omitempty"`
+
 	PartsReady bool         `json:"parts_ready,omitempty"`
 	Jobs       []jobView    `json:"jobs,omitempty"`
 	Published  []chapterPub `json:"published,omitempty"`
@@ -523,7 +531,7 @@ type takeRef struct {
 // visible). A take names its source only to its uploader (the source's
 // uploader too), and only while the source exists: never to the band.
 func (s *server) fullView(r *http.Request, rec store.Recording) recView {
-	v := s.view(rec)
+	v := s.captureView(rec, member(r).ID)
 	if rec.Parent != 0 || rec.State == "uploading" {
 		return v
 	}
@@ -607,6 +615,33 @@ func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &q) {
 		return
 	}
+	request, valid := q.captureRequest()
+	if !valid {
+		writeErr(w, http.StatusBadRequest, "invalid capture metadata")
+		return
+	}
+	m := member(r)
+	if request != nil {
+		// Check before quota admission. An identical retry consumes no
+		// additional space even if the band used its last byte.
+		lock := &s.captureLocks[int(request.Token[0])%len(s.captureLocks)]
+		lock.Lock()
+		defer lock.Unlock()
+		prior, err := s.st.CaptureReplay(r.Context(), m, request)
+		if errors.Is(err, store.ErrConflict) {
+			writeErr(w, http.StatusConflict, "local draft changed or discarded")
+			return
+		}
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		if prior.ID != 0 {
+			s.recAudience(w, r, prior)
+			writeJSON(w, http.StatusOK, s.captureView(prior, m.ID))
+			return
+		}
+	}
 	var rec store.Recording
 	msg := ""
 	if q.Parent != 0 {
@@ -640,12 +675,21 @@ func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec.Size = q.Size
+	rec.InputChannels, rec.ContinuationOf = q.Channels, q.ContinuationOf
 	err := s.reserveUpload(w, r, q.Size, false, func() error {
 		var err error
-		rec, err = s.admitRecording(r.Context(), member(r), rec)
+		rec, err = s.admitRecording(r.Context(), m, rec, request)
 		return err
 	})
 	if errors.Is(err, errPlanLimit) {
+		return
+	}
+	if errors.Is(err, store.ErrCapturePending) {
+		writeErr(w, http.StatusTooEarly, "register previous recording first")
+		return
+	}
+	if errors.Is(err, store.ErrConflict) {
+		writeErr(w, http.StatusConflict, "previous recording unavailable")
 		return
 	}
 	if errors.Is(err, errDiskFull) {
@@ -663,7 +707,7 @@ func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, rec)
+	writeJSON(w, http.StatusCreated, s.captureView(rec, m.ID))
 }
 
 // startedNight puts a session recorded in the browser right now, without an
@@ -890,7 +934,7 @@ func (s *server) completeRecording(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
 	if rec.State != "uploading" { // already done: idempotent
 		s.recAudience(w, r, rec)
-		writeJSON(w, http.StatusOK, s.view(rec))
+		writeJSON(w, http.StatusOK, s.captureView(rec, m.ID))
 		return
 	}
 	if rec.Uploader != m.ID {
@@ -900,9 +944,14 @@ func (s *server) completeRecording(w http.ResponseWriter, r *http.Request) {
 	// A recording made in the browser declares a generous size up front and
 	// its real size when it is done: everything received, nothing more.
 	var fin struct {
-		Size int64 `json:"size"`
+		Size     int64   `json:"size"`
+		Duration float64 `json:"duration"`
 	}
 	if r.ContentLength > 0 && !readJSON(w, r, &fin) {
+		return
+	}
+	if fin.Duration < 0 || fin.Duration > maxRecDuration || (fin.Duration > 0 && (rec.Parent != 0 || rec.Take)) {
+		writeErr(w, http.StatusBadRequest, "bad capture duration")
 		return
 	}
 	if fin.Size > 0 && fin.Size != rec.Size {
@@ -944,7 +993,7 @@ func (s *server) completeRecording(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	if err := s.st.CompleteRecording(r.Context(), m.Workspace.ID, rec.ID); err != nil {
+	if err := s.st.CompleteRecording(r.Context(), m.Workspace.ID, rec.ID, roundMS(fin.Duration)); err != nil {
 		serverErr(w, err)
 		return
 	}
@@ -975,7 +1024,7 @@ func (s *server) completeRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recAudience(w, r, rec)
-	writeJSON(w, http.StatusOK, s.view(rec))
+	writeJSON(w, http.StatusOK, s.captureView(rec, m.ID))
 }
 
 // putRecording needs the rev the client last saw; a stale rev gets 409 + current.

@@ -1,3 +1,4 @@
+import { closeMicCheck } from './miccheck.ts';
 import { closePreview } from './recplayer.ts';
 import { initPreviews } from './preview.ts';
 // Akkoord app shell: rail, views, inspector, invite/share links.
@@ -55,6 +56,7 @@ import { returning } from './core.ts';
 import { initAbout, showOver, hasNews, onNews, type OverTab } from './about.ts';
 
 async function route(following?:()=>boolean) {
+  closeMicCheck();
   tipHide();
   // A scoped preview belongs to the originating page, even if a cached
   // view stays mounted while another band or section becomes active.

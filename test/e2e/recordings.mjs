@@ -955,6 +955,8 @@ try {
   await A.send('Page.bringToFront');
   await A.ev(`document.querySelector('#rForm [name=name]').value='Live opname'`);
   await A.send('Runtime.evaluate', { expression: `document.querySelector('#rForm [data-a=record]').click()`, userGesture: true });
+  await A.until("return !!document.querySelector('#micStart:enabled')");
+  await A.click('#micStart');
   const live = await A.until(`const m=/^\\/opnames\\/(\\d+)$/.exec(location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''));return m&&document.getElementById('rRecT')&&+m[1]`, 10000);
   check(live > 0, 'recording in the browser: timer and level meter', await A.ev(`return document.getElementById('rMain').textContent.slice(0,200)`));
   // The fake microphone beeps intermittently. Observe the bar over the
@@ -964,7 +966,7 @@ try {
     const watch=setInterval(()=>{
       const bar=document.getElementById('rRecLvl');
       if (!bar) return;
-      const width=bar.getBoundingClientRect().width;
+      const width=Number.parseFloat(bar.style.clipPath.split(" ")[1] || "0");
       min=Math.min(min,width); max=Math.max(max,width);
     },32);
     await new Promise(resolve=>setTimeout(resolve,6500));
@@ -974,6 +976,7 @@ try {
   // Trigger the same flush as a pagehide rather than sleeping until the 30 s timer.
   await A.ev("window.dispatchEvent(new Event('pagehide'))");
   check(await A.until(`const r=await (await fetch('/api/recordings/${live}')).json();return r.state==='uploading'&&r.received>0`, 3000), 'uploading while recording');
+  await A.click('[data-a=recstop]');
   await A.click('[data-a=recstop]');
   const made = await A.until(`const r=await (await fetch('/api/recordings/${live}')).json();return r.state==='draft'&&r.peaks?.length&&r`, 30000);
   if (!made) console.log(JSON.stringify(await A.ev(`const r=await (await fetch('/api/recordings/${live}')).json();delete r.peaks;return [r,document.getElementById('rMain').textContent.slice(0,300)]`)));

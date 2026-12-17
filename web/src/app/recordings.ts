@@ -52,7 +52,7 @@ import { volHtml } from './listen.ts';
 import { initComments, loadComments, laneHtml, listHtml as commentsHtml, compose, commentAction, commentSubmit, commentsChanged, COMMENT_CSS } from './reccomments.ts';
 import { exportHtml, exportAction, exportChange, exportJobDone, EXPORT_CSS, type ExRec } from './recexport.ts';
 import { CHUNK, verifyPrefix } from './recupload.ts';
-import { withRecorderLock, loadRecorder, recoveryList, recorderHtml, recorderAction, recorderBusy, recorderForget, initRecorder, RECORD_CSS } from './recrecord.ts';
+import { withRecorderLock, captureToken, liveId, bulletin, continueHtml, loadRecorder, recoveryList, recorderHtml, recorderAction, recorderBusy, recorderForget, initRecorder, RECORD_CSS } from './recrecord.ts';
 import { History, snapQuiet, shuttle, maxZoom, normGain, type Shuttle } from '../music/recedit.ts';
 import { onPeaks, drawPeaks, envelope, forgetPeaks, levelsOf } from './recpeaks.ts';
 import { takeName, takeLine, type TakeName } from '../music/takename.ts';
@@ -83,6 +83,7 @@ function verTag(song: number | undefined, v: number | undefined): string {
 interface Short { id: number; duration: number; cuts?: Span[]; type: string; size: number; uploaded_by: string; created_at: number; state: State; probed?: boolean }
 interface Job { id: number; recording: number; kind: 'probe' | 'peaks' | 'proxy' | 'short' | 'chapter' | 'publish' | 'parts'; chapter?: string; state: 'queued' | 'running' | 'done' | 'failed'; progress: number; error?: string; result?: number }
 export interface Rec {
+  channels?:number; continuation_of?:number;
   id: number; name: string; day: string; part: string; event?: number; event_kind?: string; setlist?: number; own_setlist?: number; setlist_name?: string;
   uploader: number; uploaded_by: string; ext: string; type: string; size: number; received: number; state: State; duration: number;
   chapters: RChapter[]; skips: Span[]; peaks?: number[]; rev: number; created_at: number; updated_at: number; short?: Short | null;
@@ -112,7 +113,7 @@ interface SongInfo { id: number; title: string; artist: string; key?: string; st
 interface SetInfo { id: number; name: string; date: string; items: { song?: number; break?: boolean }[] }
 interface EvInfo { id: number; day: string; part: string; kind: string; start: string; place: string; setlist?: number; setlist_name?: string }
 interface Up { who: string; id: number; file: File; url: string; sent: number; err: string; done: boolean; failed: boolean }
-interface An { frac: number; state: 'run' | 'done' | 'err'; msg: string; replace: boolean; result?: { chapters: Chapter[]; skips: Span[]; peaks: number[]; duration: number; regions: Region[]; ref: number | null } }
+interface An { marks?:number[]; frac: number; state: 'run' | 'done' | 'err'; msg: string; replace: boolean; result?: { chapters: Chapter[]; skips: Span[]; peaks: number[]; duration: number; regions: Region[]; ref: number | null } }
 
 const PEND = 'akkoord.rec.pending';
 const ACCEPT = 'audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.oga,.opus,.webm';
@@ -570,7 +571,7 @@ async function publishedDone(src: number, msg = 'Gepubliceerd: elk nummer staat 
 
 /** Delete a recording (the uploader's upload, or a band recording). */
 async function deleteRec(c: Rec) {
-  const r = await api('DELETE', `/api/recordings/${c.id}`);
+  const r = await api('DELETE', `/api/recordings/${c.id}`,undefined,false,captureToken(c.id));
   if (!r.ok && r.status !== 404) { toast('Verwijderen lukte niet.'); return }
   const u = ups.get(c.id); if (u) { u.failed = true; URL.revokeObjectURL(u.url); ups.delete(c.id) }
   analyses.delete(c.id);
@@ -776,6 +777,21 @@ async function applyAnalysis(id: number) {
   if (loose) { res.chapters = res.duration ? [{ start: 0, end: res.duration, title: '', ...(r.kind === 'home' && r.song ? { song: r.song } : {}) } as Chapter] : []; res.skips = [] }
   r.duration = res.duration;
   if (res.peaks.length) { r.peaks = res.peaks; r.peak_ref = res.ref }
+  if(a.marks?.length && res.duration){
+    // A check made during silence must remain reachable too. Make that
+    // gap a chapter only if a musician explicitly flagged a point in it.
+    for(const [i,t] of a.marks.entries()){
+      const at=Math.min(t,res.duration);
+      let atIndex=res.chapters.findIndex(c=>c.start<=at&&at<=c.end);
+      if(atIndex<0){
+        atIndex=res.chapters.filter(c=>c.end<at).length;
+        const start=res.chapters[atIndex-1]?.end??0, end=res.chapters[atIndex]?.start??res.duration;
+        res.chapters.splice(atIndex,0,{start,end,title:''});
+        res.skips=res.skips.filter(x=>x.end<=start||x.start>=end);
+      }
+      res.chapters[atIndex]=addMark(res.chapters[atIndex],at,'Markering '+(i+1));
+    }
+  }
   const fresh = a.replace || (!r.chapters.length && !r.skips.length);
   if (fresh) { r.chapters = res.chapters; r.skips = res.skips }
   else if (a.state !== 'err') proposals.set(id, { chapters: res.chapters, skips: res.skips }); // the editor offers it as suggestions
@@ -826,7 +842,7 @@ function batchLabel(r?: Pick<Rec, 'day' | 'part' | 'event_kind' | 'setlist_name'
   return r ? [fmtDay(r.day), PARTS[r.part]?.toLowerCase(), r.event_kind ? KIND[r.event_kind] ?? r.event_kind : '', r.setlist_name ?? ''].filter(Boolean).join(' · ') : 'Sessie';
 }
 /** The highlight follows the open recording or sessie (the rows stay). */
-function drawList() { markLibrary() }
+function drawList() { bulletin(); markLibrary() }
 /** Something in the library changed: fetch it again (now when it is on screen, else when it is shown). */
 let libT = 0;
 function libChanged() {
@@ -1300,6 +1316,10 @@ function drawMain() {
   $('vRec').classList.toggle('session-view',!!(nightUrl && nightCur && nightSection && !editing && !newForm && !albumKey));
   if (!editing) parkEditor();
   if (newForm) {
+    if(liveId()){
+      m.innerHTML=recorderHtml(liveId());
+      return;
+    }
     m.innerHTML = formHtml();
     const ready = fillFormEvents();
     if (new URLSearchParams(location.search).has('microfoon')) void ready.then(() => {
@@ -1342,7 +1362,7 @@ function drawNight(m: HTMLElement) {
   slot.hidden = !cur;
   if (!cur) { slot.innerHTML = ''; return }
   if (editing) { mountReview(); const ed = $('recEd'); if (ed.parentElement !== slot) { slot.innerHTML = ''; slot.append(ed); requestAnimationFrame(() => slot.scrollIntoView({ block: 'start' })) } return }
-  slot.innerHTML = `${recBarHtml(cur, nightCur)}<div class="rn-body" id="rnBody">${cur.state === 'uploading' ? uploadingHtml(cur) : playerHtml(cur)}</div>`;
+  slot.innerHTML = `${continueHtml(cur.id)}${cur.continuation_of?`<a class="small" href="/opnames/${cur.continuation_of}">${icon('back')} Vorige opname</a>`:''}${recBarHtml(cur, nightCur)}<div class="rn-body" id="rnBody">${cur.state === 'uploading' ? uploadingHtml(cur) : playerHtml(cur)}</div>`;
   if (cur.state === 'uploading') { const u = ups.get(cur.id); if (u) upProgress(u); anProgress(cur.id); return }
   anProgress(cur.id);
   mountReview();
@@ -1372,7 +1392,7 @@ function recBarHtml(r: Rec, n: Night | null) {
   const whole = n ? n.rows.filter(x => !x.take) : [];
   const what = isLoose(r) ? KIND_NL[r.kind!] : r.take ? 'Take' : isSource(r) ? 'Bron' : 'Hele opname';
   const chs = !r.take && !isLoose(r) && r.chapters.length ? `${r.chapters.length} ${r.chapters.length === 1 ? 'hoofdstuk' : 'hoofdstukken'}` : '';
-  const facts = [what, r.duration ? clock(r.duration) : '', chs].filter(Boolean).join(' · ');
+  const facts = [what, r.duration ? clock(r.duration) : '', chs, r.channels ? (r.channels===1?'1 ingangskanaal':r.channels+' ingangskanalen') : ''].filter(Boolean).join(' · ');
   const pick = whole.length > 1 || (r.take && whole.length) ? `<span class="rn-pick" role="group" aria-label="De opnames van deze avond">${whole.map(x => `<button class="sm" data-a="npick" data-id="${x.id}" aria-pressed="${x.id === r.id}" data-tip="${esc(x.name || 'Opname')}">${icon(isSource(x) ? 'wave' : 'listen')} ${isSource(x) ? 'Bron' : 'Hele opname'}${whole.length > 1 ? `: ${esc(x.name || 'Opname')}` : ''}</button>`).join('')}</span>` : '';
   return `<div class="rn-bar"><button class="sm rn-play" data-a="play" aria-label="Afspelen of pauzeren">${icon(mine() && P.isPlaying() ? 'pause' : 'play')}</button>
     <button class="rn-tog" data-a="nrec" aria-expanded="${recOpen}" data-tip="${recOpen ? 'Inklappen' : 'De golfvorm en hoofdstukken tonen'}"><span class="rn-what"><b>${esc(facts)}</b> <span class="small">${esc(takeLine(nameOf(r)))}</span></span>${icon('down')}</button>${pick}</div>`;
@@ -1701,7 +1721,8 @@ function drawWave() {
 // ---------- events ----------
 function bind() {
   $('vRec').addEventListener('click', async e => {
-    if (!(e.target as HTMLElement).closest('#rNew')) return;
+    if (!(e.target as HTMLElement).closest('#rNew,#rDraftStatus')) return;
+    if(liveId()>0){await openRec(liveId());return}
     if (!await flushRecording()) return;
     cur = null; nightCur = null; nightUrl = false; groupHi = 0; editing = false; P.setViewing(0); newForm = { day: sessionDay(new Date()), file: null, kind: 'session', song: 0 }; history.pushState(null, '', '/opnames' + libQS()); void checkPend(); drawList(); drawMain();
   });
@@ -1802,7 +1823,7 @@ async function resume(r: Rec, f: File) {
 
 async function action(b: HTMLElement, a: string, i: number) {
   if (a === 'cancel') { newForm = null; history.pushState(null, '', '/opnames' + libQS()); drawMain(); return }
-  if (a === 'record') { const meta = liveMeta(formMeta(), !!newForm?.manualEvent); newForm = null; await recorderAction('start', meta, b); return }
+  if (a === 'record') { const meta = liveMeta(formMeta(), !!newForm?.manualEvent); await recorderAction('start', meta, b); return }
   if (a?.startsWith('rec')) { await recorderAction(a, formMeta(), b); return }
   if (a === 'nrec') { recOpen = !recOpen; drawMain(); return }
   if (a === 'npick') { const id = +b.dataset.id!; if (nightCur) await openNight(nightCur.key, true, { rec: id }); else await openRec(id); return }
@@ -2778,15 +2799,31 @@ export function initRecordings() {
   initComments({ recId: () => cur?.id ?? 0, seek, now, clock, redraw: () => { laneKey = ''; drawWave() } });
   onMarks(() => { laneKey = ''; if (cur && active()) drawWave() });
   initRecorder({
-    opened: async (id: number) => { await refresh(); await openRec(id) },
-    analysed: (id: number, a: Analysis, duration: number) => {
-      lastAn = { id, a, real: duration };
-      analyses.set(id, { frac: 1, state: 'done', msg: '', replace: false, result: { ...proposal(a, duration), peaks: toPeaks(a, 4000), ref: refOf(a) } });
+    opened: async id => {
+      libChanged();
+      if(!active() || !newForm || id!==liveId())return;
+      newForm=null; await openRec(id);
+      // The local recorder remains controllable if the connection vanished
+      // between the creation receipt and the read of the new private row.
+      if(!cur && active() && liveId()===id){
+        newForm={day:sessionDay(new Date()),file:null,kind:'session',song:0};
+        drawMain();
+      }
     },
-    complete: async (id: number) => {
-      if (cur?.id === id) { const g = await api<Rec>('GET', `/api/recordings/${id}`); if (g.ok) cur = g.j }
-      await applyAnalysis(id); await refresh();
-      if (cur?.id === id) await openRec(id, true, undefined, true);
+    analysed: (id,a,duration,marks) => {
+      if(a)lastAn = { id, a, real: duration };
+      const result=a?.duration?{...proposal(a, duration),peaks:toPeaks(a,4000),ref:refOf(a)}:
+        {chapters:[],skips:[],duration,regions:[],peaks:[],ref:null};
+      analyses.set(id,{frac:1,state:'done',msg:'',replace:false,result,marks});
+    },
+    complete: async (id,ended) => {
+      const who=owner();
+      if (cur?.id === id) { const g = await api<Rec>('GET', `/api/recordings/${id}`); if (g.ok && cur?.id===id) cur = g.j }
+      if(who!==owner())return;
+      await applyAnalysis(id);
+      if(who!==owner())return;
+      libChanged();
+      if (cur?.id === id && active() && !editing) await openRec(id, true, undefined, !ended);
       else {
         const slot = document.getElementById('recRecoveries');
         if (slot) slot.innerHTML = recoveryList();
@@ -2794,8 +2831,13 @@ export function initRecordings() {
       }
     },
     redraw: id => {
+      if(liveId()===id&&id<0&&active()&&!newForm){
+        cur=null;nightCur=null;nightUrl=false;groupHi=0;editing=false;
+        newForm={day:sessionDay(new Date()),file:null,kind:'session',song:0};
+      }
       const slot = document.getElementById('recRecoveries');
-      if (slot) slot.innerHTML = recoveryList();
+      if (newForm && (liveId() || !slot)) drawMain();
+      else if (slot) slot.innerHTML = recoveryList();
       else if (cur?.id === id) drawMain();
       drawList();
     },

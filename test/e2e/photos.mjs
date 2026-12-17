@@ -271,6 +271,8 @@ try {
   await A.until(`return document.querySelector('#rForm [data-a=record]')`);
   await A.ev(`document.querySelector('#rForm [name=name]').value='Avondopname'`);
   await A.send('Runtime.evaluate', { expression: `document.querySelector('#rForm [data-a=record]').click()`, userGesture: true });
+  await A.until("return !!document.querySelector('#micStart:enabled')");
+  await A.click('#micStart');
   const recId = await A.until(`const m=/^\\/opnames\\/(\\d+)$/.exec(${bare});return m&&document.getElementById('rRecT')&&+m[1]`, 10000);
   check(recId > 0, 'recording in the browser');
   const recNight = await A.ev(`const r=await (await fetch('/api/recordings/${recId}')).json();return 'n'+r.day+'_'+(r.part||'')+'_'+(r.event||0)`);
@@ -285,6 +287,7 @@ try {
   const before = await A.ev(tray(recNight));
   await A.ev(SHOOT('rec1', 300));
   check(await A.until(`${tray(recNight)}===${before + 1}`, 15000) && before === 2, 'a shot while recording lands in the recording\'s night: tonight\'s album, with the planner\'s two', recNight);
+  await A.click('[data-a=recstop]');
   await A.click('[data-a=recstop]');
   await A.until(`const r=await (await fetch('/api/recordings/${recId}')).json();return r.state==='draft'`, 30000);
   check(await A.until(`const b=document.querySelector('#rnHead [data-m=shot]');return b&&b.dataset.night==='${recNight}'`, 10000), 'just after: Foto/video in the night\'s header (tonight)',
