@@ -11,7 +11,7 @@ export function initBottom() {
   const phone = matchMedia('(max-width:700px)');
   const gap = 6;
   const undo = $('sheetUndo');
-  let frame = 0;
+  let frame = 0, phoneMini = 0;
   function set(node: HTMLElement, key: string, px: number) {
     const value = px + 'px';
     if (node.style.getPropertyValue(key) !== value) node.style.setProperty(key, value);
@@ -45,8 +45,14 @@ export function initBottom() {
     set(main, '--reserved', onStage ? 0 : docked);
     set(main, '--player-overlap', overlap);
     set(inspector, '--reserved', onStage ? 0 : docked);
-    // The phone inspector is itself a floating sheet above the controls.
-    set(inspector, '--bars', offset > nav ? offset : 0);
+    // Tablet and desktop panels sit beside playback. A phone inspector
+    // opens above the mini. Expanding it again overlays the inspector too,
+    // without shrinking the sheet or moving its header.
+    if (!phone.matches || !height) phoneMini = 0;
+    else if (transport === mini) phoneMini = height;
+    const inset = offset - height + (height ? phoneMini : 0);
+    set(inspector, '--bars', inset > nav ? inset : 0);
+    set(inspector, '--overlap', phone.matches ? Math.max(0, height - phoneMini) : 0);
     set(toast, '--below', offset + 10);
   }
   function schedule() {

@@ -225,6 +225,14 @@ try {
       check(!!g && g.mr <= g.il + 1 && g.ml >= 88, `${w}: the mini player stays, beside the inspector`, g);
     }
     await shot(A, 'mini-beside-inspector');
+    await A.size(820, 1180); await sleep(250);
+    const height = await A.ev('return insp.offsetHeight');
+    await A.click('#recMini [data-m=expand]'); await sleep(250);
+    check(await A.ev(`const r=recNow.getBoundingClientRect(),q=insp.getBoundingClientRect();
+      return r.width>300&&r.left>=88&&r.right<=q.left&&q.height===${height}&&q.bottom>=innerHeight-1&&recNow.scrollWidth<=recNow.clientWidth+1`),
+      'tablet inspector keeps its full height beside either size of the player');
+    await shot(A,'floating-inspector-820');
+    await A.click('#recNow [data-n=collapse]');
     await A.size(1440, 900); await A.click('#inspX'); await A.until(`return document.getElementById('insp').hidden`);
   }
   await A.click('#recMini [data-m=expand]');
@@ -298,6 +306,15 @@ try {
   check(await B.until(`const m=document.getElementById('recMini');return !m.hidden&&m.getBoundingClientRect().width>0&&getComputedStyle(m).display!=='none'&&!document.getElementById('insp').hidden`), 'phone: the mini player stays over the song sheet');
   check(await B.until(`return insp.getBoundingClientRect().bottom<=recMini.getBoundingClientRect().top+1&&insp.offsetHeight>250`), 'phone: the inspector ends above the mini player');
   await shot(B, 'phone-mini-over-sheet');
+  const sheetHeight = await B.ev('return insp.offsetHeight');
+  await B.click('#recMini [data-m=expand]'); await sleep(270);
+  check(await B.ev(`inspB.scrollTop=inspB.scrollHeight;
+    const h=inspX.getBoundingClientRect(), last=[...inspB.children].filter(e=>e.offsetHeight).at(-1);
+    return !recNow.hidden&&insp.offsetHeight===${sheetHeight}&&h.top>=0&&h.bottom<recNow.getBoundingClientRect().top&&
+      last.getBoundingClientRect().bottom<=recNow.getBoundingClientRect().top+1`),
+    'phone inspector stays put when expanding playback and can scroll its last item clear');
+  await shot(B,'floating-inspector-390');
+  await B.click('#recNow [data-n=collapse]'); await sleep(150);
   await B.click('#inspX');
   await B.until(`return !document.getElementById('recMini').hidden&&document.getElementById('insp').hidden`);
   await shot(B, 'phone-mini');

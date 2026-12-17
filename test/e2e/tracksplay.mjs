@@ -475,6 +475,8 @@ try {
     await tap('#recMini [data-m=expand]');
     await sleep(220);
     check(await A.ev(`return recNow.offsetHeight>0&&document.querySelector('main').clientHeight===${room}&&!testPart.paused`),'practice panel floats over the setlist at '+w);
+    check(await A.ev(`const p=recNow.getBoundingClientRect(),b=dkPlay.getBoundingClientRect(),wv=recNow.querySelector('.np-wave').getBoundingClientRect();
+      return wv.height>0&&wv.top>=p.top&&b.height>=44&&b.bottom<=p.bottom+1`),'reopening shows the waveform and play button above the timing tools at '+w);
     await shot('along-open-setlist-'+w);
     await tap('#dkMin');
     await shot('along-setlist-'+w);
