@@ -696,20 +696,30 @@ async function drawPolicies(body: HTMLElement, savedForm?: HTMLFormElement) {
 const ago = (s: number) => s < 90 ? `${s} seconden` : s < 5400 ? `${Math.round(s / 60)} minuten` : s < 129600 ? `${Math.round(s / 3600)} uur` : `${Math.round(s / 86400)} dagen`;
 
 interface PlacementBand { id:number; band:string; override:string; Total:number; Local:number; Remote:number; Failed:number }
-interface PlacementReport { default:string; s3:boolean; foreign:number; pending_delete:number; bands:PlacementBand[] }
+interface PlacementReport {
+  space: { known:boolean; free:number; reserve:number; pending:number; paused:boolean };
+  transfers: { queued:number; waiting:number; running:number; access:number; checksum:number; target:number; generation:number; other:number };
+  default:string; s3:boolean; foreign:number; pending_delete:number; bands:PlacementBand[] }
 async function drawStorage(box:HTMLElement, band=0) {
   const r=await adm<PlacementReport>('GET','/api/admin/storage');
   if(!r.ok){box.textContent='Opnameopslag laden lukte niet.';return}
   const data=r.j;
+  const {space, transfers:t}=data;
+  const problems=[t.access && `${t.access} geen toegang`, t.checksum && `${t.checksum} afwijkende inhoud`,
+    t.target && `${t.target} andere bestemming`, t.generation && `${t.generation} verouderde versie`, t.other && `${t.other} overige fouten`].filter(Boolean);
   const labels:Record<string,string>={local:'Alleen lokaal','local+s3':'Lokaal + kopie in S3',s3:'Alleen S3','s3+local':'S3 + lokale kopie'};
   const pick=(key:string,inherit=false)=>`<label class="small"><span>${inherit?'Opslag voor deze band':'Standaardopslag'}</span><select name="policy">
     ${inherit?`<option value="">Standaard · ${labels[data.default]}</option>`:''}
     ${Object.entries(labels).map(([v,label])=>`<option value="${v}" ${key===v?'selected':''} ${v.includes('s3')&&!data.s3?'disabled':''}>${label}</option>`).join('')}</select></label>`;
   const save='<button class="sm" disabled>Opslaan</button>';
   box.innerHTML=`<div class="admrow"><h3>${icon('wave')} Opslag van opnames</h3><button class="sm" data-refresh>Vernieuwen</button></div>
-    <p class="small">${data.s3?'Akkoord controleert de nieuwe kopie voordat de vorige verdwijnt. Alleen originele opnames verhuizen.':'S3 is niet ingesteld op deze server. De luisterkopieën blijven altijd lokaal.'}</p>
+    <p class="small" data-space>${space.known?size(space.free)+' vrij':'Vrije ruimte onbekend'} · ${size(space.reserve)} reserve · ${size(space.pending)} voor lopende uploads</p>
+    ${space.paused?'<p role="alert">Weinig schijfruimte. Verwerking wacht tot er weer ruimte is. Maak ruimte vrij voor nieuwe uploads.</p>':''}
+    ${data.s3||t.queued+t.waiting+t.running?`<p class="small">Kopieën · ${t.running} bezig · ${t.queued} in de wachtrij · ${t.waiting} wachten op een nieuwe poging</p>`:''}
+    ${problems.length?`<p class="small" role="alert">Kopiëren mislukt · ${problems.join(' · ')}. Controleer de opslag en probeer het opnieuw bij Verwerking.</p>`:''}
+    <p class="small">${data.s3?'De keuze geldt voor originelen en partijen. Luisterkopieën blijven lokaal. Akkoord controleert de nieuwe kopie voordat de vorige verdwijnt.':'S3 is niet ingesteld op deze server. De luisterkopieën blijven altijd lokaal.'}</p>
     ${data.foreign?`<p class="small" role="alert">${data.foreign} bestanden horen bij een andere of niet-bereikbare S3-opslag. Controleer de serverinstellingen.</p>`:''}
-    ${data.pending_delete?`<p class="small">Nog te verwijderen uit S3 · ${data.pending_delete}</p>`:''}
+    ${data.pending_delete?`<p class="small">Nog op te ruimen · ${data.pending_delete}</p>`:''}
     <form class="admpl"><div><b>Hele server</b><span class="small">Voor bands zonder eigen keuze</span></div>${pick(data.default)}${save}</form>
     ${data.bands.length?`<form class="admpl"><label class="small"><span>Band</span><select name="band">${data.bands.map(b=>`<option value="${b.id}" ${b.id===band?'selected':''}>${esc(b.band)}</option>`).join('')}</select></label>
     <div></div>${save}</form><p class="small" role="status"></p>`:''}`;

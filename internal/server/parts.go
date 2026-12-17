@@ -206,7 +206,7 @@ func (s *server) servePart(w http.ResponseWriter, r *http.Request, rec store.Rec
 	}
 	f, err := s.openParts(r.Context(), p)
 	if err != nil {
-		writeErr(w, 404, "file missing")
+		audioReadError(w, err)
 		return
 	}
 	defer f.Close()

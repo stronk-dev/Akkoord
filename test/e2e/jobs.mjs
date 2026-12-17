@@ -60,6 +60,9 @@ try {
   check(await p.until(`return !!document.querySelector('#admJobs [data-refresh]')`), 'jobs panel on server tab');
   check(await p.until(`return document.querySelector('#admStorage [name=policy]')?.value==='local' && document.querySelector('#admStorage [value=s3]').disabled`),'local default, unconfigured S3 disabled');
   check(await p.ev(`const d=await (await fetch('/api/admin/storage')).json();return !d.s3&&!JSON.stringify(d).includes('Secret')&&d.bands.length>0`),'storage only shows aggregate metadata');
+  check(await p.ev(`const d=await (await fetch('/api/admin/storage')).json();
+    return d.space.reserve>0 && d.space.pending>=0 && d.transfers.waiting===0 &&
+      document.querySelector('#admStorage [data-space]')?.textContent.includes('reserve')`),'upload reservations and copy backlog are visible to admins');
   const change=async v=>{
     await p.ev(`const f=document.querySelector('#admStorage form:last-of-type'),s=f.querySelector('[name=policy]');s.value=${JSON.stringify(v)};s.dispatchEvent(new Event('change'));f.requestSubmit()`);
     check(await p.until(`const d=await (await fetch('/api/admin/storage')).json();return d.bands[0].override===${JSON.stringify(v)}&&document.querySelector('#admStorage form:last-of-type [name=policy]')?.value===${JSON.stringify(v)}`),'band override '+(v||'inherits again'));

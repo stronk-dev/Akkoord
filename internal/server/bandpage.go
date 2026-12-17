@@ -332,7 +332,7 @@ func (s *server) serveTakeFile(w http.ResponseWriter, r *http.Request, rec store
 	}
 	f, err := s.original(r.Context(), rec.ID, rec.Ext)
 	if err != nil {
-		writeErr(w, http.StatusNotFound, "file missing")
+		audioReadError(w, err)
 		return
 	}
 	defer f.Close()

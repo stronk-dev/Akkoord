@@ -57,7 +57,15 @@ func (s *server) adminStorage(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, 200, report)
+	space, err := s.recordingSpace(r.Context())
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, 200, struct {
+		store.PlacementReport
+		Space recordingSpace `json:"space"`
+	}{report, space})
 }
 
 func (j *jobRunner) place(id int64) {
@@ -330,4 +338,15 @@ func (s *server) mirror(ctx context.Context, key string, f io.ReadSeeker, size i
 		return errChecksum
 	}
 	return nil
+}
+
+// Serve the same temporary status for an authorised original or a part.
+// Access checks and the public part exclusion happen before opening storage.
+func audioReadError(w http.ResponseWriter, err error) {
+	if errors.Is(err, recstore.ErrUnavailable) || errors.Is(err, context.DeadlineExceeded) {
+		w.Header().Set("Retry-After", "30")
+		writeErr(w, http.StatusServiceUnavailable, "audio temporarily unavailable")
+		return
+	}
+	writeErr(w, http.StatusNotFound, "file missing")
 }
