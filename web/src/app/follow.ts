@@ -531,7 +531,7 @@ function sing() {
     correct: lines => {
       const blocks=corrected(passes,lines,sourceLength);
       if(!validBlocks(blocks,arranged(song).length,sourceLength)){
-        toast('De correctie valt buiten de opname. Pas de secties aan in Uitlijnen.');return;
+        toast('De correctie valt buiten de opname. Pas de secties aan bij Timing.');return;
       }
       closeSing();alignSource(false,blocks);
     },
@@ -889,7 +889,7 @@ export function initFollow(h: FollowHooks) {
     if (mappingPath && e.path===mappingPath)void refreshMappings();
     if (!refFor || e.topic !== 'recordings') return;
     if (e.type === 'job') {
-      if(e.data?.kind==='alignment'&&e.data.state==='done')void refreshMappings();
+      if(['align','align-vocal'].includes(e.data?.kind)&&e.data.state==='done')void refreshMappings();
       if (e.data?.kind === 'parts' && e.data.state === 'done' &&
         (takes.some(t => t.recording === e.data.recording) || tracks.some(t => t.tracks.some(x => x.id === e.data.recording)))) recheck();
     } else if (/^\/api\/recordings\/(?:refs|judge|archive|takes|\d+(?:\/(?:share|helpers|track|publish|keep))?)$/.test(e.path ?? '')) recheck();

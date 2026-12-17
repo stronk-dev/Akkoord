@@ -1,4 +1,4 @@
-// Uitlijnen edits the selected performance. The source player remains mounted.
+// Timing edits the selected performance. The source player remains mounted.
 import { esc, api } from './core.ts';
 import { icon } from './icons.ts';
 import { coarse } from './recpeaks.ts';
@@ -85,7 +85,7 @@ export function editTiming(h:Host){
   let blocks=structuredClone(h.initial),selected=0,line=-1,preview=false,saving=false,changed=false;
   const history:Block[][]=[];
   const btn=(action:string,text:string,extra='')=>`<button type="button" class="sm" data-te="${action}" ${extra}>${text}</button>`;
-  dlg.innerHTML=`<style>${css}</style><header><div><b id="teHeading">Uitlijnen</b><span class="small">${esc(h.title)}</span></div>
+  dlg.innerHTML=`<style>${css}</style><header><div><b id="teHeading">Timing</b><span class="small">${esc(h.title)}</span></div>
     ${btn('exit',icon('x'),'aria-label="Sluiten"')}</header>
     <div class="te-wave"><canvas aria-label="Tijdbalk"></canvas><div class="te-handles"></div><i class="te-head"></i></div>
     <div class="te-row te-transport">${btn('play',icon('play'),'aria-label="Afspelen"')}<output></output>

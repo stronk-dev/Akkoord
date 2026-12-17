@@ -143,7 +143,7 @@ export function openSing(h: SingHost) {
         <button class="sm" data-sg="back" aria-label="5 seconden terug">−5</button><button class="pri" data-sg="play" aria-label="Afspelen"></button><button class="sm" data-sg="fwd" aria-label="5 seconden vooruit">+5</button>
         <span class="sg-time"></span><span class="sg-vol"></span>
         <button class="sm" data-sg="close" aria-label="Meezingen sluiten" data-tip="Sluiten (Esc); de muziek speelt door">${icon('x')}</button></div>
-      <p class="sg-hint small" hidden>De regels zijn geschat uit de akkoorden. Kies Uitlijnen bij de geluidsbron om de timing aan te passen.</p>
+      <p class="sg-hint small" hidden>De regels zijn geschat uit de akkoorden. Kies Timing bij de geluidsbron om de timing aan te passen.</p>
       <div class="sg-sync" hidden><span class="sg-status" role="status"></span>
         <button class="sm" data-sg="align">Gelijkzetten</button>
         <button class="sm" data-sg="rest">Tussenspel</button>
