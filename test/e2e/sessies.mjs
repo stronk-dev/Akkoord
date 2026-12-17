@@ -1,0 +1,101 @@
+// Sessies: server-paged history, returning from a row, recording a jam and
+// dismissing one reminder without changing another person's queue.
+import { execFileSync } from 'node:child_process';
+import { page, check, finish, sleep } from './cdp.mjs';
+const [base,one,two,db]=process.argv.slice(2);
+const call=(p,method,url,body)=>p.ev(`const r=await fetch(${JSON.stringify(url)},{method:'${method}',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:${body?JSON.stringify(JSON.stringify(body)):'undefined'}});
+  if(!r.ok)throw new Error(r.status+' '+await r.text());return r.json().catch(()=>null)`);
+const date=n=>new Date(Date.now()+n*86400000).toISOString().slice(0,10);
+const shots=async (p,name,selector)=>{
+  for (const [w,h] of [[1440,900],[390,844]]){
+    await p.size(w,h);
+    await sleep(180);
+    check(await p.ev(`const el=document.querySelector('${selector}');
+      if(!el||!el.offsetHeight)return false;
+      const r=el.getBoundingClientRect();
+      return r.left>=-1&&r.right<=innerWidth+1&&el.scrollWidth<=el.clientWidth+1&&
+        [...el.querySelectorAll('button,a,input,select')].every(c=>{
+          if(!c.offsetWidth)return true;
+          const b=c.getBoundingClientRect();return b.left>=-1&&b.right<=innerWidth+1
+        })`),name+' fits '+w);
+    if(process.env.E2E_SHOTS)await p.shot(process.env.E2E_SHOTS+'/'+name+'-'+w+'.png');
+  }
+};
+try{
+  const a=await page(base),b=await page(base);
+  await a.join(one,'Anna');await b.join(two,'Pim');
+  const post=(path,body)=>call(a,'POST',path,body);
+  const song=(await post('/api/songs',{body:'Title: Zomerregen\n\n[Refrein]\nAm\n'})).id;
+  const event=(n,place)=>post('/api/planner/events',{day:date(n),part:'avond',kind:'repetitie',place});
+  const first=await event(-3,'Studio Noord');
+  const played=await event(-5,'De Kade');
+  await post('/api/played',{day:played.day,kind:'repetitie',event:played.id,items:[{song},{song}]});
+  await call(b,'PUT','/api/planner/availability',{day:played.day,part:'avond',answer:'kan'});
+  // Populate older dates in one transaction without 60 synthetic live pings.
+  execFileSync('sqlite3',[db,'.timeout 3000',`WITH RECURSIVE past(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM past WHERE n<60)
+    INSERT INTO events(workspace_id,day,part,kind,place)
+    SELECT workspace_id,date('${date(-8)}','-'||n||' days'),'middag','repetitie','Zaal '||n FROM events JOIN past WHERE id=${first.id}`]);
+  await event(3,'De Fabriek');
+  await event(4,'De Haven');
+  await event(7,'De Tuin');
+  await a.go('/sessies');
+  const list=".snPast .snLine";
+  const count=n=>a.until(`return vSessies.classList.contains('active') && document.querySelectorAll('${list}').length===${n}&&!snResults.hasAttribute('aria-busy')`);
+  check(await count(20)&&await a.ev(`return document.querySelectorAll('.snNext a').length===2&&document.querySelector('${list}').textContent.includes('Studio Noord')`),'two upcoming sessions and first 20 past sessions');
+  await shots(a,'sessions-list','#vSessies');
+  await a.click('#snMore');
+  check(await a.until("return document.querySelector('.snPager span')?.textContent==='Pagina 2' && !document.querySelector('.snNext')"),'pagination keeps the next two off later pages');
+  await a.click('#snMore');
+  check(await a.until("return document.querySelector('.snPager span')?.textContent==='Pagina 3'"),'third session page');
+  await a.click('#snMore');
+  check(await count(2)&&await a.ev("return snMore.disabled && snResults.textContent.includes('Zaal 60')"),'page four has the last two evenings');
+  await a.click(list);
+  check(await a.until("return location.pathname.includes('/opnames/sessie/n') && location.search.includes('deel=plan')"),'appointment row opens the plan on its session');
+  await a.ev('history.back()');
+  check(await count(2)&&await a.ev("return vSessies.classList.contains('active') && snMore.disabled"),'back restores the page');
+  await a.type('#snForm [name=q]','Studio Noord');
+  check(await count(1)&&await a.ev("return snResults.textContent.includes('Studio Noord')"),'search resets the offset');
+  await a.click('#snReset');
+  check(await count(20),'clear restores history');
+  await a.click('#snToggle');
+  await a.type('#snFilters [name=song]','zomerregen');
+  check(await count(1)&&await a.ev("return snResults.textContent.includes('2 liedjes gespeeld')"),'song filter includes repeated logged performances');
+  await a.type('#snFilters [name=place]','Noord');
+  check(await a.until("return snStatus.textContent.includes('Geen sessies gevonden')"),'combine filters');
+  await a.type('#snFilters [name=place]','Kade');
+  check(await count(1),'matching room');
+  await a.type('#snFilters [name=who]','Anna');
+  check(await a.until("return snStatus.textContent.includes('Geen sessies gevonden')"),'unknown attendance is not a yes');
+  await a.type('#snFilters [name=who]','Pim');
+  check(await count(1),'positive availability filter');
+  await shots(a,'sessions-filters','#vSessies');
+  await a.click('#snForm [name=open]');
+  check(await a.until("return snStatus.textContent.includes('Geen sessies gevonden')"),'open points excludes a completed night');
+  await a.click('#snReset');
+  check(await count(20),'return to all sessions');
+  await a.click('#snNew');
+  await a.type('#sessionForm [name=day]',date(-2));
+  await a.type('#sessionForm [name=part]','avond');
+  await a.type('#sessionForm [name=time]','20:30');
+  await a.type('#sessionForm [name=place]','Het Pakhuis');
+  await a.type('#sessionForm [name=title]','Vrije jam');
+  await shots(a,'sessions-jam','#sessionForm');
+  await a.click('#sessionForm button[type=submit]');
+  const id=await a.until(`return Number(location.pathname.match(/\\/opnames\\/sessie\\/n${date(-2)}_avond_(\\d+)/)?.[1])`);
+  check(id,'jam opens the new session');
+  const ev=await call(a,'GET','/api/planner/events/'+id);
+  check(ev.kind==='repetitie'&&ev.place==='Het Pakhuis'&&ev.note==='Vrije jam'&&ev.start==='20:30','one confirmed planner appointment for the jam');
+  await a.go('/vandaag');
+  const points=`return !!document.querySelector('#jdWrapUp:not([hidden]) a[href*="_${id}?deel=gespeeld"]')`;
+  check(await a.until(points),'Afronden shows the latest appointment and links to the missing log');
+  await shots(a,'sessions-wrapup','#jdWrapUp');
+  await a.click('#jdWrapUp [data-dismiss]');
+  await a.go('/vandaag');
+  check(await a.until("return jdWrapUp.hidden && jdWrapUp.getAttribute('aria-busy')==='false'"),'dismissal survives reload');
+  await b.go('/vandaag');
+  check(await b.until(points),'another member still has their reminder');
+  await call(b,'POST','/api/played',{day:ev.day,kind:ev.kind,event:id,items:[{song}]});
+  await b.click('#jdRefresh');
+  check(await b.until("return jdWrapUp.hidden && !jdWrapUp.childElementCount && jdWrapUp.getAttribute('aria-busy')==='false'"),'logging settles the latest session');
+  finish();
+}catch(e){finish(e)}
