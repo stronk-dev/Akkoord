@@ -83,6 +83,16 @@ func TestBandSession(t *testing.T) {
 	}
 	var set struct{ ID, Rev int64 }
 	want(t, a.do("POST", "/api/setlists", map[string]any{"name": "Set", "items": []any{map[string]any{"break": true}}}, &set), 201)
+	beat.Target = &destination{View: "set", ID: set.ID, Rev: set.Rev, Index: 1}
+	want(t, a.do("POST", path, beat, nil), 404)
+	beat.Target.Index = 0
+	want(t, a.do("POST", path, beat, &list), 200)
+	if list[0].Target == nil || *list[0].Target != *beat.Target {
+		t.Fatal("lost set row")
+	}
+	beat.Base = list[0].Seq
+	beat.Target.Rev++
+	want(t, a.do("POST", path, beat, nil), 404)
 	beat.Target = &destination{View: "slot", ID: set.ID, Rev: set.Rev, Index: 1}
 	want(t, a.do("POST", path, beat, nil), 404)
 	beat.Target.Index = 0

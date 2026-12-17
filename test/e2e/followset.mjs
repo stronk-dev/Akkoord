@@ -65,13 +65,24 @@ try {
   check(await at(c,'/opnames'),'next shared view follows automatically');
   await action(b,'Weer volgen');
   check(await at(b,'/opnames')&&await status(b,'Volgt Lars'),'latest view after independent pause');
+  const first=await add(a,'/api/songs',{body:'Title: De steiger\n\n[Intro]\nG D\n'});
   const rec=await a.ev(`const headers={'Content-Type':'application/json','X-Akkoord':'1'};
-    const r=await (await fetch('/api/recordings',{method:'POST',headers,body:JSON.stringify({name:'Test',day:'2026-12-17',size:128})})).json();
-    const data=new Uint8Array(128);data.set([73,68,51,4]);
+    // A playable 30-second mono recording, also used to test Luisteren.
+    const data=new Uint8Array(44+30*16000),v=new DataView(data.buffer);
+    const tag=(i,s)=>data.set(new TextEncoder().encode(s),i), u=(i,n)=>v.setUint32(i,n,true);
+    tag(0,'RIFF');u(4,data.length-8);tag(8,'WAVEfmt ');u(16,16);u(20,65537);
+    u(24,8000);u(28,16000);u(32,1048578);tag(36,'data');u(40,data.length-44);
+    const r=await (await fetch('/api/recordings',{method:'POST',headers,body:JSON.stringify({name:'Test',day:'2026-12-17',type:'audio/wav',size:data.length})})).json();
     await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers,body:data});
     await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers});
-    const src=await(await fetch('/api/recordings/'+r.id)).json();
-    const update=await fetch('/api/recordings/'+r.id,{method:'PUT',headers,body:JSON.stringify({name:src.name,day:src.day,state:'draft',rev:src.rev,duration:90,chapters:[],skips:[]})});
+    const ff=(await(await fetch('/api/recordings/caps')).json()).ffmpeg;
+    let src;
+    for(let i=0;i<80;i++){
+      src=await(await fetch('/api/recordings/'+r.id)).json();
+      if(src.state!=='uploading'&&(!ff||src.probed))break;
+      await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    const update=await fetch('/api/recordings/'+r.id,{method:'PUT',headers,body:JSON.stringify({name:src.name,day:src.day,state:'draft',rev:src.rev,duration:30,chapters:[{start:0,end:30,song:${first.id}}],skips:[]})});
     if(!update.ok)throw Error('fixture duration '+update.status);return r.id`);
   await nav(a,'/opnames/'+rec);await sleep(420);
   check(await at(b,'/opnames')&&await status(a,'Privé'),'private round stays local');
@@ -89,10 +100,9 @@ try {
   await a.ev('history.back()');
   check(await at(b,'/planner/2026-12'),'Back follows leader');
   await c.closeTab();
-  const first=await add(a,'/api/songs',{body:'Title: De steiger\n\n[Intro]\nG D\n'});
-  const long=Array.from({length:28},(_,i)=>'[Ronde '+(i+1)+']\nG       D\nLangs het water '+(i+1)+'\nEm      C\nOnder de maan\n').join('\n');
+  const long=Array.from({length:44},(_,i)=>'[Ronde '+(i+1)+']\nG       D\nLangs het water '+(i+1)+'\nEm      C\nOnder de maan\n').join('\n');
   const song=await add(a,'/api/songs',{body:'Title: Havenlicht\n\n'+long});
-  const set=await add(a,'/api/setlists',{name:'Op het water',items:[{song:first.id},{song:song.id}]});
+  const set=await add(a,'/api/setlists',{name:'Op het water',items:[{song:first.id},{song:song.id,transpose:3,capo:1}]});
   await nav(a,'/liedjes/'+first.id);
   check(await at(b,'/liedjes/'+first.id)&&await b.until("return src.value.includes('De steiger')"),'opens the band sheet');
   check(await b.ev('return history.length==='+ (initial+1)),'only local exploration adds history');
@@ -112,12 +122,15 @@ try {
     await a.click(nextPage);
     check(await b.until("return pages.scrollTop>0 || pages.querySelector('.pnav span')?.textContent.startsWith('2')"),'preview page reaches scrolling phone');
   }else check(false,'leader has page controls');
+  const fromPreview=await a.ev("return pages.querySelector('.pw:not([hidden]) [data-seq]')?.dataset.seq");
   await a.click('#sStage');
   check(await b.until("return !stage.hidden&&stage.textContent.includes('Havenlicht')"),'Podium follows from an ordinary phone sheet');
+  check(await a.until(`const el=stage.querySelector('[data-seq="${fromPreview}"]'),r=el?.getBoundingClientRect();return !!r&&r.left>=0&&r.left<innerWidth`),'opening Podium keeps the section from the sheet');
   await key(a,'ArrowRight');
-  check(await b.until("return stage.scrollTop>0 || stageP.textContent.startsWith('2/')"),'standalone stage turns follow');
+  const next=await a.ev("const pg=Number(stageP.textContent.split('/')[0]);return stage.querySelector('.ak-page[data-page=\"'+pg+'\"] [data-seq]')?.dataset.seq");
+  check(next!==fromPreview&&await b.until(`const el=stage.querySelector('[data-seq="${next}"]'),r=el?.getBoundingClientRect();return !!r&&r.top>=stage.getBoundingClientRect().top-1&&r.top<stage.getBoundingClientRect().bottom&&r.left>=0&&r.left<innerWidth`),'standalone stage turns follow the actual new section');
   await b.click('#stageX');
-  await key(a,'ArrowLeft');
+  await a.click('#stageDots [data-pg="0"]');
   check(await b.until("return stage.hidden && pages.scrollTop===0")&&await status(b,'Volgt Lars'),'local sheet preference preserves following',await b.ev("return [stage.hidden,pages.scrollTop,samen.textContent,pages.querySelector('[data-seq]')?.dataset.seq]"));
   await action(b,'Weergave weer volgen');
   check(await b.until("return !stage.hidden"),'one action follows presentation again');
@@ -202,8 +215,13 @@ try {
   check(await b.until("return !stage.hidden && stageQ.textContent.startsWith('2/2')"),'late join already at slot two');
   await b.click('#stageX');
   check(await at(b,'/liedjes/'+song.id)&&await status(b,'Volgt Lars')&&await b.ev('return stage.hidden'),'set slot follows on the ordinary sheet');
+  check(await b.until("return sSub.textContent.includes('Set · 2 · +3 · capo 1') && src.readOnly && src.value.includes('G       D')"),'sheet preserves gig key and capo without changing the source');
+  if(shots)await b.shot(shots+'/sheet-set-1440.png');
   await action(b,'Pauzeren');
+  check(await b.ev("return sSub.textContent.includes('Set · 2')"),'a local pause does not change the gig key');
   const paused="return !samenResume.hidden";
+  await b.click('#mineNote [data-m=band]');
+  check(await b.until("return !sSub.textContent.includes('Set · 2')&&!src.readOnly"),'return to editable band key without changing the saved chart');
   await b.go('/planner');
   check(await b.until(paused),'reload restores only a paused choice');
   await key(a,'ArrowLeft');
@@ -241,6 +259,8 @@ try {
   await a.click('#stageX');
   // A repeated song, then a break. No implicit player command and no
   // persistent edits to the plan during the unplanned performance.
+  const plays=()=>a.ev("return JSON.stringify(await (await fetch('/api/played')).json())");
+  const originalPlays=await plays();
   const plan=await add(a,'/api/setlists',{name:'Herhaling',items:[{song:first.id},{song:first.id},{break:true,note:'Water'},{song:song.id}]});
   await a.go('/setlijsten/'+plan.id);
   await a.until("return document.querySelectorAll('#lMain [data-a=play]').length>=2");
@@ -288,6 +308,25 @@ try {
   await action(a,'Stoppen');
   await a.click('#stageX');
   await b.click('#stageX');
+  check(await plays()===originalPlays,'a detour and its return write no false plays');
+  await a.ev(`const r=await fetch('/api/recordings/refs',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({song:${first.id},recording:${rec}})});if(!r.ok)throw Error('reference '+r.status)`);
+  const listen=await add(a,'/api/setlists',{name:'Luisterlijst',items:[{song:song.id},{song:first.id},{break:true},{song:first.id}]});
+  await a.go('/setlijsten/'+listen.id);
+  await action(a,'Sessie starten');
+  check(await status(b,'Lars leidt'),'listening session available');
+  await action(b,'Volgen');
+  check(await at(b,'/setlijsten/'+listen.id),'same listening list');
+  await a.click('#lMain [data-a=listen]');
+  const row=i=>`return document.querySelector('#lItems [aria-current=step]')?.dataset.i==='${i}' && stage.hidden`;
+  check(await b.until(row(1))&&await a.until("return !recAudio.paused"),'Luisteren skips the missing take on both screens');
+  await a.click('#recMini [data-m=qnext]');
+  check(await b.until(row(3))&&await a.until(row(3)),'same take after a break marks its distinct occurrence');
+  check(await b.ev("return recAudio.paused && recMini.hidden"),'following a listening queue stays silent');
+  if(shots)await b.shot(shots+'/listening-390.png');
+  await a.click('#recMini [data-m=x]');
+  check(await b.until("return !document.querySelector('#lItems [aria-current=step]')"),'closing the queue clears the cue');
+  await action(a,'Stoppen');
+  check(await status(b,'Samen'),'listening session ends');
   await b.go('/planner');
   await action(b,'Sessie starten');
   check(await status(b,'Jij leidt'),'phone owns the session before preparing');
@@ -299,7 +338,12 @@ try {
   await pick(b,'In de wacht');
   await b.click('#tussendoor .td-import');
   await b.click('#songImport [data-tab=Text]');
-  await b.type('#imRaw',extra.replace('Los zand','In de wacht'));await b.click('#imShow');
+  await b.type('#imRaw',extra);await b.click('#imShow');
+  await b.click('#imSave');
+  check(await b.until("return !!document.querySelector('dialog.dlg[open] [value=ok]')"),'a matching title and artist offer the saved chart');
+  await b.click('dialog.dlg[open] button[type=button]');
+  check(await b.until("return !imSave.disabled&&imBody.value.includes('Los zand')"),'declining the existing sheet preserves the preview');
+  await b.type('#imBody',extra.replace('Los zand','In de wacht'));
   await b.ev(`const old=window.fetch;window.fetch=async (u,o)=>{
     if(String(u).endsWith('/api/songs')&&o?.method==='POST'){
       window.fetch=old;await new Promise(resolve=>window.releaseSave=resolve);
@@ -311,7 +355,7 @@ try {
   await action(a,'Overnemen');
   check(await status(b,'Lars leidt'),'leader changes during import');
   await b.ev('window.releaseSave?.()');
-  check(await b.until("return !document.querySelector('#songImport[open]')")&&await a.ev(`const l=await(await fetch('/api/songs')).json();return l.some(x=>x.title==='In de wacht') && stage.hidden && location.pathname.endsWith('/setlijsten/${plan.id}')`),'late save adds the chart without taking the band along');
+  check(await b.until("return !document.querySelector('#songImport[open]')")&&await a.ev(`const l=await(await fetch('/api/songs')).json();return l.some(x=>x.title==='In de wacht') && stage.hidden && location.pathname.endsWith('/setlijsten/${listen.id}')`),'late save adds the chart without taking the band along');
   await action(a,'Stoppen');
   await b.click('#stageX');
 } catch(e){finish(e)}

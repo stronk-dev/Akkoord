@@ -274,7 +274,7 @@ export const TIER_HINT: Record<Tier, string> = {
 export const tierPill = (t: Tier | undefined, always = false) => !t || (t === 'lid' && !always) ? '' :
   `<span class="tierpill t-${t}" data-tip="${esc(TIER_HINT[t])}">${esc(TIER_NAME[t])}</span>`;
 export function removeStored(key: string) { try { localStorage.removeItem(key) } catch { /* storage disabled */ } }
-type Ev = 'destination' | 'me' | 'settings' | 'route' | 'profile' | 'band';
+type Ev = 'setcue' | 'destination' | 'me' | 'settings' | 'route' | 'profile' | 'band';
 const subs: Record<string, Array<() => void>> = {};
 export const on = (e: Ev, f: () => void) => { (subs[e] ||= []).push(f) };
 export const emit = (e: Ev) => { for (const f of subs[e] || []) f() };

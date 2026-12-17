@@ -91,12 +91,15 @@ func (s *server) shareable(ctx context.Context, m store.Member, d destination) b
 			return false
 		}
 		out.ID = id
-		if d.View == "slot" {
+		if d.View == "slot" || d.Rev != 0 {
 			var b setBody
 			if sl.Rev != d.Rev || json.Unmarshal(sl.Body, &b) != nil || d.Index < 0 || d.Index >= len(b.Items) || d.Page < 0 || d.Page > 10000 || d.Section < -1 || d.Section > 10000 {
 				return false
 			}
-			out.Rev, out.Index, out.Page, out.Section = d.Rev, d.Index, d.Page, d.Section
+			out.Rev, out.Index = d.Rev, d.Index
+			if d.View == "slot" {
+				out.Page, out.Section = d.Page, d.Section
+			}
 		}
 	case "recording":
 		r, err := s.st.Recording(ctx, ws, id)
