@@ -8,9 +8,9 @@
 
 import { $, esc, api, app, bp, clientId, owner, toast, full, mascot } from './core.ts';
 import { icon } from './icons.ts';
-import { readTable, textSet, readSets, matches, type Ref, type List } from '../song/library.ts';
+import { readTable, textSet, readSets, referenceResolver, type Ref, type List } from '../song/library.ts';
 import { unzip } from './zip.ts';
-import { kindOf, readBulk, pdfSong, verdicts, titleKey, type BulkKind, type BulkSong, type Verdict } from '../song/bulk.ts';
+import { kindOf, isDatabase, bulkSelection, SelectionLimit, verifyBackup, MAX_FILES, TOO_MANY, readBulk, pdfSong, verdicts, titleKey, type BulkKind, type BulkSong, type Verdict } from '../song/bulk.ts';
 
 interface Row {
   name: string; kind: BulkKind; why?: string;
@@ -23,9 +23,7 @@ interface SetRow extends List { name: string; take: boolean; open: boolean; dupl
 interface Target extends Ref { id?: number; row?: Row }
 interface Found { name: string; data: Uint8Array; backup?: boolean }
 
-const MAX_FILES = 1000;
 const MB = 1024 * 1024;
-const TOO_MANY = 'Meer dan 1000 bestanden. Kies een kleinere selectie.';
 
 /** Read a text file: UTF-8, else Windows-1252 (old OnSong and Word exports). */
 function text(b: Uint8Array): string {
@@ -62,29 +60,8 @@ async function gather(src: DataTransfer | FileList): Promise<{ found: Found[]; s
     if (list.length > MAX_FILES) throw new Error(TOO_MANY);
     for (const f of list) { files.push(f); names.push((f as any).webkitRelativePath || f.name) }
   }
-  const found: Found[] = [], skipped: { name: string; why: string }[] = [];
-  // Check sizes before allocating, including across multiple archives. A
-  // forged ZIP entry cannot inflate past its declaration (zip.ts).
-  let total = 0, texts = 0, count = 0;
-  function accept(name: string, bytes: number) {
-    if (++count > MAX_FILES) throw new Error(TOO_MANY);
-    const kind = kindOf(name);
-    const tabular = /\.(csv|tsv|txt|text)$/i.test(name);
-    if (kind.kind === 'skip' && !tabular && !/\.(json|plist|setlist)$/i.test(name)) {
-      skipped.push({name,why:kind.why!});
-      return false;
-    }
-    const pdf = kind.kind === 'pdf';
-    const max = pdf ? 25 : tabular ? 8 : 1;
-    if (bytes > max * MB) {
-      skipped.push({name,why:`groter dan ${max} MB`});
-      return false;
-    }
-    total += bytes;
-    if (!pdf) texts += bytes;
-    if (total > 400 * MB || texts > 32 * MB) throw new Error('Meer dan 400 MB aan bestanden of 32 MB aan tekst. Kies een kleinere selectie.');
-    return true;
-  }
+  const found: Found[] = [];
+  const { accept, skipped } = bulkSelection();
   for (let i = 0; i < files.length; i++) {
     const f = files[i], name = names[i];
     if (/(^|\/)\./.test(name)) continue;
@@ -95,7 +72,7 @@ async function gather(src: DataTransfer | FileList): Promise<{ found: Found[]; s
         let db = false;
         const z = await unzip(new Uint8Array(await f.arrayBuffer()), (n,bytes) => {
           if (!backup) return accept(n,bytes);
-          if (/\.sqlite3?$/i.test(n)) db = true;
+          if (isDatabase(n)) db = true;
           return !/(^|\/)(?:help|preferences|media|settings)(?:\/|\.)/i.test(n) &&
             /\.(?:onsong|cho|chopro|chordpro|crd|pro|txt|text|csv|tsv|pdf|json|plist|setlist)$/i.test(n) && accept(n,bytes);
         });
@@ -104,7 +81,7 @@ async function gather(src: DataTransfer | FileList): Promise<{ found: Found[]; s
         if (db || !z.entries.length) skipped.push({name,why:backup ?
           'OnSong-database en media overgeslagen. Ontbreekt er iets? Exporteer de liedjes als OnSong-tekst en de setlijsten als titellijsten.' : 'Geen leesbare bestanden gevonden.'});
       } catch (e) {
-        if (count > MAX_FILES || total > 400 * MB || texts > 32 * MB) throw e;
+        if (e instanceof SelectionLimit) throw e;
         skipped.push({ name, why: (e as Error).message });
       }
     } else if (accept(name,f.size)) found.push({ name, data: new Uint8Array(await f.arrayBuffer()) });
@@ -239,7 +216,7 @@ function review(found: Found[], skipped: {name:string; why:string}[], songs: (Re
   const next: Row[] = [], sets: List[] = [];
   for (const f of found) {
     if (sets.length > MAX_FILES || skipped.length > 2000 || sets.reduce((n,s)=>n+s.items.length,0)>5000) throw new Error('Te veel setlijsten of overgeslagen regels. Kies een kleinere selectie.');
-    if (next.length >= MAX_FILES) throw new Error('Meer dan 1000 liedjes. Kies een kleinere selectie.');
+    if (next.length > MAX_FILES) throw new Error('Meer dan 1000 liedjes. Kies een kleinere selectie.');
     if (/\.(csv|tsv|txt|text|json|plist|setlist)$/i.test(f.name)) {
       try {
         const name = f.name, raw = text(f.data);
@@ -253,7 +230,7 @@ function review(found: Found[], skipped: {name:string; why:string}[], songs: (Re
         }
         const data = /\.setlist$/i.test(name) ? null : readTable(name,raw);
         if (data) {
-          for (const song of data.songs) next.push({ name, song, kind:'text', table:true, verdict:'nieuw', take:true, open:false });
+          for (const song of data.songs) next.push({ name, song, kind:'text', table:true, verify:verifyBackup(name,f.backup), verdict:'nieuw', take:false, open:false });
           sets.push(...data.lists);
           for (const why of data.errors) skipped.push({name,why});
           continue;
@@ -272,16 +249,16 @@ function review(found: Found[], skipped: {name:string; why:string}[], songs: (Re
     }
     // A backup may contain personal notes and unrelated documents. Plain
     // text and PDFs inside one always require explicit per-file consent.
-    r.verify = f.backup && (r.kind === 'text' || r.kind === 'pdf');
+    r.verify = r.song && verifyBackup(f.name,f.backup);
     next.push(r);
   }
-  if (next.length > MAX_FILES || sets.length > MAX_FILES || sets.reduce((n,s)=>n+s.items.length,0)>5000) throw new Error('Te veel liedjes of setlijsten tegelijk. Splits de selectie op.');
+  if (next.length > MAX_FILES || sets.length > MAX_FILES || skipped.length > 2000 || sets.reduce((n,s)=>n+s.items.length,0)>5000) throw new Error('Te veel liedjes of setlijsten tegelijk. Splits de selectie op.');
   for (const s of skipped) next.push({ name: s.name, kind: 'skip', why: s.why, verdict: 'overslaan', take: false, open: false });
   const v = verdicts(next.map(r => r.song ? r.song.title : null), songs.map(s => s.title));
-  const byKey = new Map(songs.map(s => [titleKey(s.title), s] as const));
+  const existingSong = referenceResolver(songs);
   next.forEach((r, i) => {
     r.verdict = v[i]; r.take = v[i] === 'nieuw' && !r.verify;
-    if (v[i] === 'dubbel') { const s = byKey.get(titleKey(r.song!.title)); if (s) r.dup = s }
+    if (v[i] === 'dubbel') { const s = existingSong({title:r.song!.title}); if (s) r.dup = s }
   });
   rows = next.sort((a, b) => +(a.kind === 'skip') - +(b.kind === 'skip') || a.name.localeCompare(b.name, 'nl'));
   bandSongs = songs;
@@ -294,18 +271,9 @@ function review(found: Found[], skipped: {name:string; why:string}[], songs: (Re
 }
 
 function choices() {
-  const index = new Map<string,Target[]>();
-  for (const s of [...bandSongs,...rows.flatMap(row=>row.song && row.take ? [{title:row.song.title,artist:row.song.artist,row}] : [])]) {
-    const k=titleKey(s.title);
-    if (!index.has(k)) index.set(k,[]);
-    index.get(k)!.push(s);
-  }
-  return (list:List) => list.items.map(ref=>{
-    const group = index.get(titleKey(ref.title)) ?? [];
-    const artist = ref.artist && titleKey(ref.artist);
-    const selected = group.filter(s=>s.row && (!artist || titleKey(s.artist ?? '') === artist));
-    return matches(ref,selected.length ? selected : group);
-  });
+  const find = referenceResolver<Target>([...bandSongs, ...rows.flatMap(row =>
+    row.song && row.take ? [{title:row.song.title,artist:row.song.artist,row}] : [])]);
+  return (list: List) => list.items.map(find);
 }
 
 function drawSets(resolve: ReturnType<typeof choices>) {
@@ -317,7 +285,7 @@ function drawSets(resolve: ReturnType<typeof choices>) {
     if (s.take && !blocked && !s.done) total++;
     const desc = s.items.length>200 ? 'Maximaal 200 nummers per setlijst' : missing ? `${missing} niet eenduidig gekoppeld. Bekijk de volgorde.` :
       `${existing} uit de band · ${targets.length-existing} uit deze import`;
-    const details = s.open ? `<ol class="bi-order">${s.items.map((r,j)=>`<li>${esc(r.title || 'Geen titel')} <span>${!targets[j] ? 'Geen unieke match' : targets[j]?.id ? 'Uit de band' : 'Nieuwe import'}</span></li>`).join('')}</ol>` : '';
+    const details = s.open ? `<ol class="bi-order">${s.items.map((r,j)=>`<li>${esc(r.title || 'Geen titel')}${r.artist ? ' · '+esc(r.artist) : ''} <span>${!targets[j] ? 'Geen unieke match' : targets[j]?.id ? 'Uit de band' : 'Nieuwe import'}</span></li>`).join('')}</ol>` : '';
     const controls = s.done ? (s.done === 'ok' ? 'Geïmporteerd' : 'Mislukt') : blocked ? 'Overgeslagen' :
       `<span class="seg" role="group" aria-label="Setlijst importeren of overslaan"><button class="${s.take?'on':''}" data-r="take" aria-pressed="${s.take}">Importeren</button><button class="${!s.take?'on':''}" data-r="skip" aria-pressed="${!s.take}">Overslaan</button></span>`;
     return `<section class="bi-row" data-set-row="${i}"><div class="bi-main"><span class="bi-badge ${blocked || s.duplicate ? 'dup':'new'}">${s.duplicate?'Mogelijk dubbel':'Setlijst'}</span><b>${esc(s.name)}</b><div class="small">${desc}</div></div>

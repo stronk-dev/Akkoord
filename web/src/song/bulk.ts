@@ -22,9 +22,51 @@ const EXT: [RegExp, BulkKind][] = [
 /** What a file is by its name; skip carries a Dutch reason. */
 export function kindOf(name: string): { kind: BulkKind; why?: string } {
   for (const [re, k] of EXT) if (re.test(name)) return { kind: k };
+  if (isDatabase(name)) return { kind: 'skip', why: 'Projectdatabase overgeslagen. Exporteer eerst als CSV, OnSong-tekst of ChordPro.' };
   if (/\.backup$/i.test(name)) return { kind: 'skip', why: 'OnSong-back-up in zip: kies de .backup apart.' };
   if (/\.(?:docx?|pages|rtf)$/i.test(name)) return { kind: 'skip', why: 'Word-bestand: bewaar het als PDF of tekst' };
   return { kind: 'skip', why: 'onbekend bestandstype' };
+}
+
+export const isDatabase = (name: string) => /\.(?:sqlite3?|db3?)$/i.test(name);
+
+// Backup documents need consent even if a .txt file happens to be tabular.
+export function verifyBackup(name: string, backup = false) {
+  return backup && /\.(?:txt|text|pdf)$/i.test(name);
+}
+
+export const MAX_FILES = 1000;
+export const TOO_MANY = 'Meer dan 1000 bestanden. Kies een kleinere selectie.';
+const MB = 1024 * 1024;
+
+// A damaged archive is skippable. A selection limit applies to the whole
+// batch, including files nested in archives, so it must stop the review.
+export class SelectionLimit extends Error {}
+export function bulkSelection() {
+  const skipped: { name: string; why: string }[] = [];
+  // Check sizes before allocating, including across multiple archives. A
+  // forged ZIP entry cannot inflate past its declaration (zip.ts).
+  let total = 0, texts = 0, count = 0;
+  function accept(name: string, bytes: number) {
+    if (++count > MAX_FILES) throw new SelectionLimit(TOO_MANY);
+    const kind = kindOf(name);
+    const tabular = /\.(csv|tsv|txt|text)$/i.test(name);
+    if (kind.kind === 'skip' && !tabular && !/\.(json|plist|setlist)$/i.test(name)) {
+      skipped.push({name,why:kind.why!});
+      return false;
+    }
+    const pdf = kind.kind === 'pdf';
+    const max = pdf ? 25 : tabular ? 8 : 1;
+    if (bytes > max * MB) {
+      skipped.push({name,why:`groter dan ${max} MB`});
+      return false;
+    }
+    total += bytes;
+    if (!pdf) texts += bytes;
+    if (total > 400 * MB || texts > 32 * MB) throw new SelectionLimit('Meer dan 400 MB aan bestanden of 32 MB aan tekst. Kies een kleinere selectie.');
+    return true;
+  }
+  return { accept, skipped };
 }
 
 const META = new Map<string, string>([
@@ -38,6 +80,15 @@ const META_LINE = /^\s*([A-Za-z][A-Za-z ]{0,20}):\s*(.*?)\s*$/;
 const SECTION = /^\s*([A-Za-z][\w '#&.-]{0,30}?)\s*:\s*$/;
 const DIRECTIVE = /^\s*\{\s*([a-z_]+)\s*(?::\s*(.*?))?\s*\}\s*$/i;
 
+// Scat preserves section names. A bracketed vocal aside must stay in the
+// private text, even when it is on a line by itself.
+const SECTION_NAME = /^(?:intro|verse|couplet|pre[- ]?chorus|chorus|refrein|bridge|brug|outro|solo|instrumental|interlude|break|coda|tussenspel|ending)(?:\s+\d+)?$/i;
+export function bracketedLine(line: string): string | null {
+  const m = /^\s*\[([^\]]+)\]\s*$/.exec(line);
+  if (!m || isChordLine(m[1])) return null;
+  return SECTION_NAME.test(m[1].trim()) ? line.trim() : '(' + m[1] + ')';
+}
+
 /**
  * OnSong editor text → Akkoord text. The first line is the title and the
  * second the artist unless metadata tags say otherwise; "Key: G" and the like
@@ -49,21 +100,24 @@ export function fromOnSong(text: string): string {
   const lines = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n').split('\n');
   const head = new Map<string, string>();
   const body: string[] = [];
-  let i = 0, plain = 0, inBody = false;
+  let i = 0, plainTitle = false, inBody = false;
   // Header: metadata tags and the first two plain lines (title, artist), up to the first section or blank line after them.
   for (; i < lines.length; i++) {
     const l = lines[i];
-    if (!l.trim()) { if (head.size || plain) { i++; break } continue }
+    if (!l.trim()) { if (head.size) { i++; break } continue }
     const d = DIRECTIVE.exec(l);
+    if (d && /^(?:c|comment|ci|cb)$/i.test(d[1])) break;
     if (d) { const k = META.get(d[1].toLowerCase()) ?? ({ t: 'title', st: 'artist', subtitle: 'artist' } as Record<string, string>)[d[1].toLowerCase()]; if (k) head.set(k, d[2] ?? ''); continue }
     const s = SECTION.exec(l);
     if (s && !META.has(s[1].toLowerCase())) break;
     const m = META_LINE.exec(l);
     if (m && META.has(m[1].toLowerCase())) { const k = META.get(m[1].toLowerCase())!; if (k && m[2]) head.set(k, m[2]); continue }
-    if (/\[[^\]]+\]/.test(l) || isChordLine(l) || plain >= 2) break;
-    if (plain === 0 && !head.has('title')) head.set('title', l.trim());
-    else if (!head.has('artist')) head.set('artist', l.trim());
-    plain++;
+    // Only the second plain line after an untagged title can be an
+    // implicit artist. After tagged metadata the next line is song text.
+    if (l.includes('[') || isChordLine(l)) break;
+    if (!head.size) { head.set('title', l.trim()); plainTitle = true }
+    else if (plainTitle && head.size === 1) head.set('artist', l.trim());
+    else break;
   }
   for (; i < lines.length; i++) {
     const l = lines[i];
@@ -78,8 +132,11 @@ export function fromOnSong(text: string): string {
       if (body.length && body[body.length - 1] !== '') body.push('');
       body.push(`[${s[1].trim()}]`); inBody = true; continue;
     }
+    const bracketed = bracketedLine(l);
+    if (bracketed?.startsWith('[')) { body.push(bracketed); inBody = true; continue }
     if (!inBody && l.trim()) { body.push('[Couplet]'); inBody = true }
-    if (/\[[^\]\n]{1,24}\]/.test(l)) body.push(...splitInline(l));
+    if (bracketed) body.push(bracketed);
+    else if (/\[[^\]\n]{1,24}\]/.test(l)) body.push(...splitInline(l));
     else body.push(l.replace(/\s+$/, ''));
   }
   const out: string[] = [];
@@ -94,6 +151,8 @@ export interface BulkSong { title: string; artist: string; key: string; sections
 
 /** A text file → an Akkoord song (throws a Dutch message when it can't). */
 export function readBulk(name: string, text: string): BulkSong {
+  // Reject binary data before conversion removes unknown header fields.
+  if (isDatabase(name) || text.includes('\0') || !text.trim()) throw new Error('Kies een tekstbestand met inhoud.');
   const k = kindOf(name).kind;
   let body: string, format: string;
   if (k === 'onsong') {
@@ -115,7 +174,7 @@ export function pdfSong(name: string): BulkSong {
 
 /** Title for matching duplicates: case, accents, punctuation and a leading article don't count. */
 export function titleKey(t: string): string {
-  return t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  return t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim()
     .replace(/^(?:the|de|het|een|a|an) /, '');
 }
 

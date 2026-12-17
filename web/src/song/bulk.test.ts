@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { fromOnSong, kindOf, readBulk, pdfSong, titleKey, verdicts } from './bulk.ts';
+import { bulkSelection, SelectionLimit, verifyBackup, fromOnSong, kindOf, readBulk, pdfSong, titleKey, verdicts } from './bulk.ts';
 import { parseSong } from './parse.ts';
 import { zip, unzip } from '../app/zip.ts';
 
@@ -82,4 +82,58 @@ test('zip: deflated and stored entries round trip, folders and macOS junk left o
     assert.equal(new TextDecoder().decode(r.entries[1].data), 'héllo');
   }
   await assert.rejects(unzip(new Uint8Array(100)), /zip/);
+});
+
+test('OnSong tagged headers retain the first unlabelled lyric, bracketed sections and performance notes', () => {
+  const song = readBulk('kaart.onsong', '\uFEFF{t: Vlot}\r{st: Atelier}\rWater onder mijn voeten\r[Chorus]\r[G]Anker los');
+  assert.equal(song.title, 'Vlot');
+  assert.equal(song.artist, 'Atelier');
+  assert.deepEqual(song.sections, ['Couplet','Chorus']);
+  assert.match(song.body, /\[Couplet\]\nWater onder mijn voeten\n\[Chorus\]\nG\nAnker los/);
+  const anonymous = readBulk('naam.onsong', 'Title: Daglicht\nKey: Am\nHet spoor begint hier');
+  assert.equal(anonymous.artist, '');
+  assert.match(anonymous.body, /\[Couplet\]\nHet spoor begint hier/);
+  const comment = readBulk('sein.onsong', 'Sein\nCollectief\n{c: Twee tikken}\nVerse:\n[D]Schuif de luiken open');
+  assert.match(comment.body, /\[Intro\]\n> Twee tikken/);
+  const aside = readBulk('sein.onsong', 'Sein\nCollectief\n[Eigen woorden hier]');
+  assert.deepEqual(aside.sections,['Couplet']);
+  assert.match(aside.body,/\(Eigen woorden hier\)/);
+});
+
+test('database-only backup has no importable content and binary OnSong impostors are rejected', async () => {
+  const backup = await zip([{name:'Project/Library.SQLite3',data:'db'}, {name:'Project/cache.db',data:'db'}]);
+  const {accept, skipped} = bulkSelection();
+  const result = await unzip(backup,accept);
+  assert.deepEqual(result.entries, []);
+  assert.equal(skipped.length, 2);
+  assert.ok(skipped.every(row=>row.why.includes('Projectdatabase')));
+  assert.throws(()=>readBulk('project.onsong','SQLite format 3\0Title: Geen liedje'), /tekstbestand/);
+  assert.throws(()=>readBulk('empty.onsong','  \n'), /tekstbestand/);
+});
+
+test('only backup documents and plain text tables require per-file approval by default', () => {
+  for (const name of ['Notes.TXT','Other/About.text','Other/Score.pdf']) {
+    assert.equal(verifyBackup(name,true),true);
+    assert.equal(verifyBackup(name),false);
+  }
+  for (const name of ['Songs.csv','Songs.tsv','Songs/a.onsong','Songs/b.cho']) {
+    assert.equal(verifyBackup(name,true),false);
+  }
+});
+
+test('one expansion budget spans archives and standalone files before decompression', async () => {
+  const mb = 1024*1024;
+  const text = bulkSelection();
+  for (let n=0;n<4;n++) assert.equal(text.accept('songs.csv',8*mb), true);
+  const extra = await zip([{name:'one.onsong',data:'Titeltje'}]);
+  await assert.rejects(unzip(extra,text.accept), SelectionLimit);
+  const pdf = bulkSelection();
+  for (let n=0;n<16;n++) assert.equal(pdf.accept('sheet.pdf',25*mb), true);
+  assert.throws(()=>pdf.accept('one.pdf',1), SelectionLimit);
+  const many = bulkSelection();
+  assert.equal(many.accept('huge.tsv',8*mb+1), false);
+  assert.equal(many.accept('huge.onsong',mb+1), false);
+  assert.equal(many.accept('huge.pdf',25*mb+1), false);
+  for (let n=3;n<1000;n++) assert.equal(many.accept('one.txt',5), true);
+  assert.throws(()=>many.accept('one.txt',5), SelectionLimit);
 });
