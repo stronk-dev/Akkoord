@@ -90,7 +90,7 @@ func (c *Catchup) changes(ctx context.Context, tx *sql.Tx, m Member, seen int64)
 	ws := m.Workspace.ID
 	rows, err := tx.QueryContext(ctx, `SELECT id,scope,kind,title,closed_at,catchup_seq FROM conversations
  WHERE workspace_id=? AND kind IN ('add','drop') AND scope IN ('internal','band')
- AND outcome='applied' AND recording_id IS NULL AND catchup_seq>?`, ws, seen)
+ AND outcome='applied' AND recording_id IS NULL AND catchup_seq>? AND coalesce(closed_by, created_by, 0)<>?`, ws, seen, m.ID)
 	if err != nil {
 		return err
 	}
@@ -111,7 +111,7 @@ func (c *Catchup) changes(ctx context.Context, tx *sql.Tx, m Member, seen int64)
 	// Latest change per part and scope. Discard retired substitutions, deleted
 	// songs and cancelled nights. A reset is still a change to the agreement.
 	rows, err = tx.QueryContext(ctx, `SELECT v.catchup_seq,v.created_at*1000,v.song_id,s.title,coalesce(v.version_id,0),
- coalesce(v.setlist_id,0),coalesce(v.event_id,0),coalesce(e.day,''),v.part_key,v.body
+ coalesce(v.setlist_id,0),coalesce(v.event_id,0),coalesce(e.day,''),v.part_key,v.body,coalesce(v.author_id,0)
  FROM song_role_revisions v JOIN songs s ON s.id=v.song_id AND s.workspace_id=v.workspace_id AND s.deleted_at IS NULL
  LEFT JOIN events e ON e.id=v.event_id AND e.workspace_id=v.workspace_id
  WHERE v.workspace_id=? AND v.catchup_seq>? AND v.retired=0 AND (v.event_id IS NULL OR e.state!='geschrapt')
@@ -129,7 +129,8 @@ func (c *Catchup) changes(ctx context.Context, tx *sql.Tx, m Member, seen int64)
 	for rows.Next() {
 		it := BandChange{Kind: "role"}
 		var part, body string
-		if err := rows.Scan(&it.seq, &it.At, &it.Song, &it.Title, &it.Version, &it.Set, &it.Event, &it.Day, &part, &body); err != nil {
+		var author int64
+		if err := rows.Scan(&it.seq, &it.At, &it.Song, &it.Title, &it.Version, &it.Set, &it.Event, &it.Day, &part, &body, &author); err != nil {
 			return err
 		}
 		k := key{it.SongRoleTarget, part}
@@ -137,6 +138,11 @@ func (c *Catchup) changes(ctx context.Context, tx *sql.Tx, m Member, seen int64)
 			continue
 		}
 		done[k] = true
+		// Filter after coalescing so my correction also hides older
+		// agreements that no longer describe the part.
+		if author == m.ID {
+			continue
+		}
 		var parts []SongPart
 		if err := json.Unmarshal([]byte(body), &parts); err != nil {
 			return err
@@ -163,14 +169,16 @@ func assignedTo(part SongPart, id int64) bool {
 func (c *Catchup) audio(ctx context.Context, tx *sql.Tx, m Member, seen int64) error {
 	rows, err := tx.QueryContext(ctx, `SELECT r.id,r.day,coalesce(r.event_id,0),coalesce(r.setlist_id,0),
  coalesce(j.value->>'version',r.version_id,0),s.id,s.title,coalesce(j.value->>'start',0),
- r.catchup_seq,coalesce(r.shared_at,0)*1000,coalesce(x.catchup_seq,0),coalesce(x.set_at,0)
+ CASE WHEN r.uploaded_by IS NOT ?3 THEN r.catchup_seq ELSE 0 END,
+ CASE WHEN r.uploaded_by IS NOT ?3 THEN coalesce(r.shared_at,0)*1000 ELSE 0 END,
+ CASE WHEN x.set_by IS NOT ?3 THEN coalesce(x.catchup_seq,0) ELSE 0 END,coalesce(x.set_at,0)
  FROM recordings r JOIN json_each(r.chapters_json) j
  JOIN songs s ON s.id=j.value->>'song' AND s.workspace_id=r.workspace_id AND s.deleted_at IS NULL
  LEFT JOIN song_refs x ON x.workspace_id=r.workspace_id AND x.song_id=s.id AND x.recording_id=r.id AND (x.chapter=j.value->>'id' AND x.chapter!='' OR x.chapter='' AND j.key=(
  SELECT min(h.key) FROM json_each(r.chapters_json) h WHERE h.value->>'song'=s.id))
  WHERE r.workspace_id=?1 AND r.visibility='band' AND r.parent_id IS NULL AND r.state!='uploading'
  AND (r.catchup_seq>?2 OR r.id IN (SELECT recording_id FROM song_refs WHERE workspace_id=?1 AND catchup_seq>?2))
- AND (r.catchup_seq>?2 OR x.catchup_seq>?2) AND `+visibleSQL("?3")+` ORDER BY r.event_id,r.setlist_id,r.id,j.key`, m.Workspace.ID, seen, m.ID)
+ AND ((r.catchup_seq>?2 AND r.uploaded_by IS NOT ?3) OR (x.catchup_seq>?2 AND x.set_by IS NOT ?3)) AND `+visibleSQL("?3")+` ORDER BY r.event_id,r.setlist_id,r.id,j.key`, m.Workspace.ID, seen, m.ID)
 	if err != nil {
 		return err
 	}

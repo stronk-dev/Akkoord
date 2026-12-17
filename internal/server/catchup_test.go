@@ -37,6 +37,9 @@ func TestCatchup(t *testing.T) {
 		want(t, a.do("PUT", path, store.RoleEdit{Base: r.Base, Part: &store.SongPart{State: "open", Label: label}}, nil), 200)
 	}
 	role("Tweede stem")
+	if r := get(a); len(r.Items) != 0 {
+		t.Fatal("own part change", r)
+	}
 	before := get(k)
 	if len(before.Items) != 1 || before.Items[0].Label != "Tweede stem" || before.Receipt == "" || before.Receipt != get(k).Receipt {
 		t.Fatal(before)
@@ -53,9 +56,10 @@ func TestCatchup(t *testing.T) {
 		t.Fatal(read)
 	}
 	who := b.ids["Kees"]
+	uploader := b.ids["Lars"]
 	add := func(visibility string) int64 {
 		return exec(`INSERT INTO recordings(workspace_id,day,uploaded_by,size,state,visibility,shared_at,chapters_json)
- VALUES(?,'2030-07-12',?,1,'published',?,unixepoch(),?)`, b.ws, who, visibility, fmt.Sprintf(`[{"start":13.6,"end":77,"song":%d,"id":"take"}]`, song))
+ VALUES(?,'2030-07-12',?,1,'published',?,unixepoch(),?)`, b.ws, uploader, visibility, fmt.Sprintf(`[{"start":13.6,"end":77,"song":%d,"id":"take"}]`, song))
 	}
 	add("private")
 	if r := get(k); len(r.Items) != 0 || r.Receipt != "" {
@@ -65,8 +69,8 @@ func TestCatchup(t *testing.T) {
 	if r := get(k); len(r.Items) != 1 || r.Items[0].Kind != "recording" || r.Items[0].Recording != rec || r.Items[0].Start != 13.6 {
 		t.Fatal(r)
 	}
-	if r := get(a); len(r.Items) != 2 {
-		t.Fatal("recording for unassigned member", r)
+	if r := get(a); len(r.Items) != 0 {
+		t.Fatal("own upload or part", r)
 	}
 	var member store.Member
 	want(t, k.do("GET", "/api/me", nil, &member), 200)
@@ -76,7 +80,10 @@ func TestCatchup(t *testing.T) {
 	if err := b.st.SetSongRef(t.Context(), member, song, rec, "take"); err != nil {
 		t.Fatal(err)
 	}
-	if r := get(k); len(r.Items) != 1 || r.Items[0].Kind != "reference" {
+	if r := get(k); len(r.Items) != 1 || r.Items[0].Kind != "recording" {
+		t.Fatal("my reference must not hide another member's recording", r)
+	}
+	if r := get(a); len(r.Items) != 0 {
 		t.Fatal(r)
 	}
 	exec("UPDATE recordings SET visibility='private' WHERE id=?", rec)
