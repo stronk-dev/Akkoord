@@ -6,12 +6,13 @@ import { batch } from './batch.ts';
 // be transposed or capo'd for this gig only; the song itself never changes.
 // Play goes through the whole set on stage; print makes one bundle.
 
-import { $, esc, api, app, load, store, owner, removeStored, toast, undoToast, arm, on, onCtx, nav, type CtxItem } from './core.ts';
+import { $, esc, api, emit, app, load, store, owner, removeStored, toast, undoToast, arm, on, onCtx, nav, type CtxItem } from './core.ts';
 import { onLive } from './live.ts';
 import { offBadge } from './offline.ts';
 import { icon } from './icons.ts';
 import { loadBandSongs, playSet, printSet, type SetEntry } from './songs.ts';
 import { linkSources } from './sources.ts';
+import { onPlayer, queueItems, queueState, type QItem } from './recplayer.ts';
 import { listenSongs } from './recordings.ts';
 import { transposeKey, fmtSteps } from '../song/chord.ts';
 import { parseSong } from '../song/parse.ts';
@@ -36,6 +37,38 @@ let saveT = 0, saving: Promise<void> | null = null, serial = 0, opening = 0, dir
 let optionsOpen = false;
 let listenRequest = 0;
 let listening = new Map<Item, string>();
+// Listening skips missing takes and breaks. Keep occurrence identity even
+// when the same recording appears twice in the local queue.
+type SetPoint={id:number;rev:number;index:number};
+let localRow:SetPoint|undefined, sharedRow:SetPoint|undefined;
+let listenPlan:{items:QItem[];rows:SetPoint[];at:number}|undefined;
+export function setPoint(id?:number){
+  if(cur && id===cur.id && localRow && localRow.id===id && localRow.rev===cur.rev && !dirty && !conflict)return localRow;
+}
+function drawPoint(scroll=false){
+  const point=sharedRow??setPoint(cur?.id);
+  const index=point && point.id===cur?.id && point.rev===cur.rev && !dirty && !conflict ? point.index : -1;
+  for(const row of document.querySelectorAll<HTMLElement>('#lItems li[data-i]')){
+    if(Number(row.dataset.i)!==index){row.removeAttribute('aria-current');continue}
+    row.setAttribute('aria-current','step');
+    if(scroll)row.scrollIntoView({block:'nearest'});
+  }
+}
+export function showSetPoint(point?:SetPoint){
+  sharedRow=point;
+  drawPoint(!!point);
+}
+function listenStep(){
+  if(!listenPlan)return;
+  const at=queueItems()===listenPlan.items ? queueState().at : -1;
+  if(at===listenPlan.at)return;
+  localRow=listenPlan.rows[at];
+  if(at<0)listenPlan=undefined;
+  else listenPlan.at=at;
+  if(!$('vSets').classList.contains('active'))return;
+  drawPoint(false);
+  emit('setcue');
+}
 
 function listenLine(it: Item) {
   if (!it.song || !listening.has(it)) return '';
@@ -91,7 +124,7 @@ const checkpoint = (c: SetDoc) => !!app.me && store(draftKey(c.id), c);
 function queueSave(delay = 600) {
   const c = cur;
   if (!c) return;
-  dirty = true; ++serial; drawList(); clearTimeout(saveT);
+  dirty = true; ++serial; drawPoint(); drawList(); clearTimeout(saveT);
   saveT = window.setTimeout(() => { if (cur === c) void save() }, delay);
   $('lState').textContent = checkpoint(c) ? 'Niet opgeslagen…' : 'Lokale kopie mislukt. Houd de pagina open.';
 }
@@ -216,6 +249,7 @@ function drawMain() {
       <div class="lsearch"><input id="lAdd" placeholder="Liedje toevoegen… (titel, artiest of toonsoort)" autocomplete="off" aria-label="Liedje toevoegen"><div id="lAddRes" class="lres" hidden></div></div>
       <button data-a="brk" data-tip="Een pauze tussen twee sets">${icon('plus')} Pauze</button>
     </div>`;
+  drawPoint();
   if (app.me&&count&&!dirty) roleSummary($('lRoles'),c.id,fromEvent||undefined);
 }
 /** Lower case, no accents: "Café" finds "cafe". */
@@ -296,7 +330,7 @@ export async function liveEntries(id: number, rev: number, current: () => boolea
 }
 
 export async function openSet(id: number | null, push = true) {
-  listening.clear(); ++listenRequest;
+  listening.clear(); ++listenRequest;localRow=sharedRow=listenPlan=undefined;
   const seq = ++opening;
   if (saving) await saving;
   if (seq !== opening) return;
@@ -379,6 +413,10 @@ function bind() {
     switch (b.dataset.a) {
       case 'jump': {
         const link = m.querySelector<HTMLAnchorElement>(`#lItems li[data-i="${b.dataset.pos}"] a.t`);
+        if(link){
+          localRow={id:c.id,rev:c.rev,index:Number(b.dataset.pos)};
+          emit('destination');drawPoint();
+        }
         link?.focus({preventScroll:true}); link?.scrollIntoView({block:'center'}); break;
       }
       case 'options': {
@@ -430,6 +468,10 @@ function bind() {
         const r = await listenSongs(entries.map(it => it.song!), entries.map(it => it.transpose ?? 0), current);
         if (!r || !current()) break;
         listening = new Map(entries.map((it,i) => [it, r.via[i]]));
+        const rows=c.items.flatMap((it,index)=>listening.get(it)?[{id:c.id,rev:c.rev,index}]:[]);
+        listenPlan=rows.length?{items:r.items,rows,at:-1}:undefined;
+        localRow=undefined;
+        listenStep();
         drawMain();
         toast(r.n ? `${r.n} ${r.n === 1 ? 'take' : 'takes'} van de band in de rij${r.missing ? ' · ' + r.missing + ' nog geen opname' : ''}. Zie de bron per liedje.` : 'Geen bandtakes in de rij. Kies per liedje een bron.', 5500, r.n ? 'nod' : undefined);
         break;
@@ -499,7 +541,8 @@ export async function showSets(id: number | null, following?:()=>boolean) {
 }
 export function initSets() {
   bind();
-  on('me', () => { ++opening; clearTimeout(saveT); dirty = false; conflict = null; cur = null; sets = []; docs.clear(); drawList(); drawMain() });
+  onPlayer(e=>{if(e==='state'&&listenPlan)queueMicrotask(listenStep)});
+  on('me', () => { ++opening; clearTimeout(saveT); dirty = false; conflict = null; localRow=sharedRow=listenPlan=undefined; cur = null; sets = []; docs.clear(); drawList(); drawMain() });
   addEventListener('online', () => { if (dirty) void save() });
   addEventListener('beforeunload', e => { if (dirty && cur && !checkpoint(cur)) e.preventDefault() });
   const pull = async () => {

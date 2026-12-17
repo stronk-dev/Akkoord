@@ -233,9 +233,23 @@ function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)
  * top, plus extra (Podium ±). On stage a set entry adds its gig transpose
  * first (entryView): sounding = song + gig + mine + Podium; capo = mine ?? gig ?? song.
  */
+// Apply gig settings only to this reader. Never write them to the
+// musician's saved view or to the band's editable chart.
+type SheetGig=Pick<Extract<SetEntry,{kind:'song'}>,'id'|'version'|'transpose'|'capo'> & {index:number};
+let readingGig:SheetGig|undefined;
+function sheetGig(){
+  if(readingGig && cur?.kind==='band' && cur.id===readingGig.id && cur.v===readingGig.version && !viewing && !trying)return readingGig;
+}
+export function followGig(entry?:SetEntry,index=0){
+  const next=entry?.kind==='song'?{id:entry.id,version:entry.version,transpose:entry.transpose,capo:entry.capo,index}:undefined;
+  if(JSON.stringify(readingGig)===JSON.stringify(next))return;
+  readingGig=next;
+  if($('stage').hidden && $('vSongs').classList.contains('active'))rerender();
+}
 function makeView(extra = 0): View {
   if (trying) return viewOf(text(), song, trying.chords, extra);
-  return viewOf(text(), song, sheet.chords, mine.semis + extra, mine.capo ?? capoOf(song));
+  const gig=sheetGig();
+  return viewOf(text(), song, sheet.chords, (gig?.transpose??0) + mine.semis + extra, mine.capo ?? gig?.capo ?? capoOf(song));
 }
 
 /** Sections to show, with tab staves dropped when asked. */
@@ -428,7 +442,8 @@ export const rerender = () => { cancelAnimationFrame(rq); clearTimeout(rt); rq =
 function drawHead() {
   const t = song.title || 'Naamloos';
   $('sTitle').textContent = t;
-  $('sSub').textContent = headInfo(song).sub;
+  const gig=sheetGig();
+  $('sSub').textContent = [gig?`Set · ${gig.index+1}`:'',gig?.transpose?fmtSemis(gig.transpose):'',gig?.capo!=null&&mine.capo===null?'capo '+gig.capo:'',headInfo(song).sub].filter(Boolean).join(' · ');
   const links = (song.meta.link || '').split('\n').map(s => s.trim()).filter(l => /^https?:\/\//.test(l));
   const emb = embedsAllowed();
   $('sLinks').innerHTML = links.map(l => mediaOf(l)
@@ -500,7 +515,7 @@ function linkName(u: string) {
 const SRC_LABEL: Record<string, string> = { section: 'gekozen voor sectie', song: 'gekozen', text: 'uit de tekst', library: 'voorstel', none: 'onbekend' };
 function drawStrip(v?: View) {
   // My view (Bekijken) shows its own chords and grips; else the band's.
-  const items = v && mineOn() && !trying ? chordStrip(v.song, v.chords) : strip();
+  const items = v && (mineOn()||sheetGig()) && !trying ? chordStrip(v.song, v.chords) : strip();
   $('strip').innerHTML = items.length ? items.map(i => {
     const g = i.grip ? dia({ ...i.grip, n: showChord(i.sym, notation()) }, { ...look() }) : `<div class="nog">${esc(i.sym)}<br><span class="small">geen greep</span></div>`;
     return `<button class="sc src-${i.source}" data-sym="${esc(i.sym)}" data-sec="${esc(i.section ?? '')}" title="${esc(i.sym)}: ${SRC_LABEL[i.source]}">${g}<span class="cap">${i.section ? esc(i.section) : SRC_LABEL[i.source]}</span></button>`;
@@ -514,7 +529,8 @@ function drawMine() {
   $('sMine').hidden = !on;
   $('sMineT').textContent = `${[mine.semis ? fmtSemis(mine.semis) : '', mine.capo !== null ? `capo ${mine.capo}` : ''].filter(Boolean).join(' · ')} · alleen voor jou`;
   $('sMine').dataset.tip = `Je bekijkt dit liedje ${mine.semis ? `${fmtSemis(mine.semis)}${key ? ` (${key} → ${transposeKey(key, mine.semis)})` : ''}` : 'met een eigen capo'}. Alleen jij ziet dit, op al je apparaten; de band ziet het liedje zoals het is.`;
-  $('sApply').hidden = !on || !mine.semis || !!viewing;
+  const gig=sheetGig();
+  $('sApply').hidden = !on || !mine.semis || !!viewing || !!gig;
   $('sApply').textContent = cur?.kind === 'band' ? 'Toepassen voor de band…' : 'Toepassen op het liedje…';
   $('tryBar').hidden = !trying;
   $('vSongs').classList.toggle('trying', !!trying);
@@ -523,9 +539,10 @@ function drawMine() {
     $('tryApply').textContent = cur?.kind === 'band' ? 'Toepassen voor de band' : 'Toepassen op het liedje';
   }
   // The editor is paused while I look at another key: typing there would edit the band's key.
-  const paused = on && !viewing;
+  const paused = (on || !!gig) && !viewing;
   $('mineNote').hidden = !paused;
-  if (paused) $('mineNote').innerHTML = `${icon('lock')} De tekst staat in de toonsoort van de band en is op slot zolang je ${esc(fmtSemis(mine.semis))} bekijkt. <button class="sm" data-m="reset">Terug naar de band</button>${mine.semis ? ` <button class="sm" data-m="apply">Toepassen voor de band…</button>` : ''}`;
+  if (gig) $('mineNote').innerHTML = `${icon('lock')} Je leest dit liedje in de set. <button class="sm" data-m="band">Bandblad bewerken</button>`;
+  else if (paused) $('mineNote').innerHTML = `${icon('lock')} De tekst staat in de toonsoort van de band en is op slot zolang je ${esc(fmtSemis(mine.semis))} bekijkt. <button class="sm" data-m="reset">Terug naar de band</button>${mine.semis ? ` <button class="sm" data-m="apply">Toepassen voor de band…</button>` : ''}`;
   src().readOnly = !!viewing || !!trying || paused;
 }
 
@@ -1772,7 +1789,7 @@ function shownSong() {
   if (e?.kind === 'break') return null;
   const st = !$('stage').hidden ? viewSemis : 0; // stage shift, separate from personal chord shapes and capo
   if (e) return { key: songKey(), body: e.body, editable: false, song: e.id, version:e.version,rev:e.rev, semis: e.transpose + st };
-  return { key: songKeyOpen(), body: text(), editable: !viewing, version:cur?.kind==='band'?cur.v:undefined,rev:cur?.kind==='band'?cur.rev:undefined,dirty,song: cur?.kind === 'band' ? cur.id : undefined, semis: st || undefined };
+  return { key: songKeyOpen(), body: text(), editable: !viewing, version:cur?.kind==='band'?cur.v:undefined,rev:cur?.kind==='band'?cur.rev:undefined,dirty,song: cur?.kind === 'band' ? cur.id : undefined, semis: (sheetGig()?.transpose??0) + st || undefined };
 }
 /** Show section seq (play order) on stage: turn to its page, or scroll it near the top. */
 function stageFollow(seq: number) {
@@ -2092,14 +2109,15 @@ function bind() {
   $('tryApply').onclick = () => void tryApply();
   $('mineNote').addEventListener('click', e => {
     const m = (e.target as HTMLElement).closest<HTMLElement>('[data-m]')?.dataset.m;
+    if(m==='band'){stageMoved();followGig();return}
     if (m === 'reset') setMine({ semis: 0, capo: null }); else if (m === 'apply') void tryStart();
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && trying && $('stage').hidden && !document.querySelector('dialog[open],.ctx')) { e.preventDefault(); tryEnd() } });
   $('sInfo').onclick = infoPanel;
   $('sStage').onclick = openStage;
   $('sPrint').onclick = doPrint;
-  const mineHint = () => toast(trying ? 'Je probeert een andere toonsoort. Kies grepen na Toepassen of Terug.' : `Je bekijkt je eigen weergave (${fmtSemis(mine.semis)}), alleen voor jou. Grepen kies je voor de band in de bandtoonsoort: tik × bij je weergave.`, 6000);
-  $('strip').addEventListener('click', e => { const c = chordFromEvent(e); if (!c) return; if (mineOn() || trying) { mineHint(); return } chordPanel(c.sym, c.sec) });
+  const mineHint = () => toast(sheetGig()?'Je leest dit liedje in de set. Kies Bandblad bewerken om grepen te wijzigen.':trying ? 'Je probeert een andere toonsoort. Kies grepen na Toepassen of Terug.' : `Je bekijkt je eigen weergave (${fmtSemis(mine.semis)}), alleen voor jou. Grepen kies je voor de band in de bandtoonsoort: tik × bij je weergave.`, 6000);
+  $('strip').addEventListener('click', e => { const c = chordFromEvent(e); if (!c) return; if (mineOn() || trying || sheetGig()) { mineHint(); return } chordPanel(c.sym, c.sec) });
   const chordOf = (t: HTMLElement) => chordFromEvent({ target: t } as any);
   onCtx($('strip'), t => { const c = chordOf(t); return c ? chordCtx(c.sym, c.sec) : null });
   // Bars and section boundaries (sheetdrag.ts) add their own items; a long press on them opens the same menu.
@@ -2138,7 +2156,7 @@ function bind() {
   onCtx($('sList'), (t, at) => { const k = t.closest<HTMLElement>('[data-k]')?.dataset.k; return k && k[0] === 'b' ? songCtx(+k.slice(1), at) : null });
   $('pages').addEventListener('click', e => {
     const c = chordFromEvent(e); if (!c) return;
-    if (mineOn() || trying) { mineHint(); return }
+    if (mineOn() || trying || sheetGig()) { mineHint(); return }
     if ($('vSongs').classList.contains('transformed')) { toast('Je ziet de klinkende akkoorden. Kies grepen in de strook hierboven.'); return }
     chordPanel(c.sym, c.sec);
   });

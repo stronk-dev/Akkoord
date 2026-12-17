@@ -3,8 +3,8 @@
 import { $, api, app, bp, clientId, full, here, menu, nav, on, owner, toast, type CtxItem } from './core.ts';
 import { onLive, onLiveOpen, liveConnected, presenceItems, presence, memberName, onPresence, watchLocation, withholdPresence } from './live.ts';
 import { destination, describe, readPath, type Destination } from './sessionroute.ts';
-import { liveEntries, liveSong, setBusy } from './setlists.ts';
-import { playSet, songBusy, closeStage, presentSong, sheetPoint, sheetSelection, positionSheet, type SetEntry } from './songs.ts';
+import { liveEntries, liveSong, setBusy, setPoint, showSetPoint } from './setlists.ts';
+import { playSet, songBusy, closeStage, presentSong, followGig, sheetPoint, sheetSelection, positionSheet, type SetEntry } from './songs.ts';
 import { recordingBusy,recordingPoint,showRecordingPoint,clearRecordingPoint } from './recordings.ts';
 import { clockAnchor } from './stagepack.ts';
 import { sharedCollection } from './grepen.ts';
@@ -37,12 +37,13 @@ const button=()=>$<HTMLButtonElement>('samen');
 
 function choose(s?:Session, role:Mode='watch'){
   ++generation;
+  if(role==='watch'||role==='lead'||selected!==s?.session)followGig();
   if(role==='watch'||role==='lead')presentation='auto';
   if(selected!==s?.session || role!=='lead'){
     ready=undefined;nextSlot=undefined;
     document.querySelector<HTMLDialogElement>('#tussendoor')?.close();
   }
-  if(mode==='follow' && role!=='follow')clearRecordingPoint();
+  if(mode==='follow' && role!=='follow'){clearRecordingPoint();showSetPoint()}
   mode=role;sessionPlayback(role); selected=s?.session||0; privateLook=false; unavailable=false;
   applied=0; cache=undefined; joining=returning=false; anchor=undefined;
   try {
@@ -58,6 +59,7 @@ function local():Destination|undefined {
       const song=sheetSelection();
       if(song && (!d.id||song.id===d.id))return {view:'song',...song,...sheetPoint()};
     }
+    if(d?.view==='set')return {...d,...setPoint(d.id)};
     if(d?.view==='recording')return {...d,offset:recordingPoint(d.id)??d.offset};
     if(d?.view==='planner'){
       const day=plannerDay();
@@ -298,7 +300,7 @@ async function apply(s:Session){
   const d=s.target;
   const token=++generation;
   const valid=()=>token===generation&&active()&&online()&&mode==='follow'&&current()?.session===s.session&&current()?.seq===s.seq;
-  if(!d){unavailable=true;applied=0;joining=false;paint();return}
+  if(!d){followGig();showSetPoint();clearRecordingPoint();unavailable=true;applied=0;joining=false;paint();return}
   if(blocked(d)){pause();return}
   joining=true;
   try{
@@ -337,7 +339,7 @@ async function apply(s:Session){
         finally{navigating=false}
         applied=s.seq;unavailable=false;return;
       }
-      dest=entry.kind==='break'?{view:'set',id:d.id}:{view:'song',id:entry.id,version:entry.version};
+      dest=entry.kind==='break'?{view:'set',id:d.id,rev:d.rev,index:point.index}:{view:'song',id:entry.id,version:entry.version};
     }
     const path=readPath(dest);
     if(!path||!valid())return;
@@ -353,6 +355,8 @@ async function apply(s:Session){
     }finally{navigating=false}
     if(!same||(!applied&&!reading))await route(valid);
     if(!valid())return;
+    followGig(d.view==='slot'?cache?.entries[point.index]:undefined, point.index);
+    if(dest.view==='set')showSetPoint(dest.rev?{id:dest.id!,rev:dest.rev,index:point.index}:undefined);
     if(dest.view==='song')positionSheet(point);
     if(dest.view==='recording')showRecordingPoint(dest.id!,dest.offset??0);
     applied=s.seq;unavailable=false;
@@ -380,6 +384,14 @@ async function refresh(renew=false){
 }
 
 export function stageView(stage?:Stage){
+  // The host can switch readers mid-song. Keep the musical position
+  // in both directions, even when the preview uses different pagination.
+  if(mode==='lead'&&!returning&&!navigating){
+    const sheet=sheetSelection();
+    const same=(reader:Stage)=>sheet && reader.song?.id===sheet.id && reader.song.version===sheet.version;
+    if(!reading && stage && same(stage))stage.jump({index:0,...sheetPoint()});
+    if(!stage && reading && same(reading))positionSheet(reading.position());
+  }
   if(!stage&&reading?.id&&mode==='lead'){anchor=clockAnchor();nextSlot=reading.next()}
   reading=stage;
   if(navigating)return;
@@ -410,6 +422,7 @@ export function stageReflow(){
 }
 function moved(){
   if(navigating)return;
+  followGig();
   if(returning){++generation;returning=false}
   pause();schedule();paint();
 }
@@ -417,7 +430,7 @@ function reset(){
   const key=app.me&&full()?owner():'';
   if(key===identity){paint();return}
   ++epoch;++refreshing;++generation;
-  identity=key;sessions=[];selected=0;mode='watch';cache=undefined;
+  followGig();identity=key;sessions=[];selected=0;mode='watch';cache=undefined;
   ready=undefined;nextSlot=undefined;sessionPlayback('watch');
   document.querySelector<HTMLDialogElement>('#tussendoor')?.close();
   anchor=undefined;writing=again=stopRequested=privateLook=joining=returning=unavailable=false;
@@ -444,6 +457,7 @@ export function initSamen(render:(current:()=>boolean)=>Promise<void>){
   });
   onLiveOpen(()=>{paint();void refresh(true);if(mode==='lead')schedule()});
   onPresence(paint);
+  on('setcue',()=>{if(mode==='lead'&&!reading)schedule()});
   on('destination',()=>{if(!joining)moved()});
   watchLocation(push=>{if(push||!joining)moved()});
   for(const event of ['pointerdown','keydown','input'])addEventListener(event,e=>{

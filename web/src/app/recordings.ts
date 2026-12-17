@@ -2008,7 +2008,7 @@ export async function listenSongs(songIds: number[], transpositions: number[] = 
   }
   if (!current()) return;
   if (items.length) P.playQueue(items);
-  return { via: found.map(f => !f ? '' : f.reference ? 'Referentie' : 'Nieuwste take'), n: items.length, missing: found.filter(f => !f).length, fallback: found.filter(f => f && !f.reference).length };
+  return { items, via: found.map(f => !f ? '' : f.reference ? 'Referentie' : 'Nieuwste take'), n: items.length, missing: found.filter(f => !f).length, fallback: found.filter(f => f && !f.reference).length };
 }
 
 const pubCache = new Map<string, Map<string, number>>();
