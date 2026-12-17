@@ -39,11 +39,12 @@ try {
   for (const n of ['Sanne', 'Kees']) cli('trust', '-account', /^(\d+)\s/m.exec(cli('list', '-q', n).split('\n').slice(1).find(l => l.includes(n)) ?? '')?.[1], '-lift-probation');
   await A.send('Page.bringToFront');
   await A.go('/beheer');
-  await A.until(`return !!document.querySelector('#admWrap [data-tab=pleinen]')`);
-  await A.click('#admWrap [data-tab=pleinen]');
+  await A.until(`return !!document.querySelector('#admWrap [data-tab=moderatie]')`);
+  await A.click('#admWrap [data-tab=moderatie]');
+  await A.click('[data-view=pleinen]');
   await A.until(`return !!document.getElementById('admPlein')`);
   const seed = async (title, kind, aud, region = '') => {
-    await A.ev(`const f=document.getElementById('admPlein');f.elements.title.value=${JSON.stringify(title)};f.elements.kind.value=${JSON.stringify(kind)};f.dispatchEvent(new Event('change',{bubbles:true}));${region ? `f.elements.region.value=${JSON.stringify(region)};` : ''}f.querySelector('[name=aud][value=${aud}]').checked=true;f.requestSubmit()`);
+    await A.ev(`const f=document.getElementById('admPlein');f.parentElement.open=true;f.elements.title.value=${JSON.stringify(title)};f.elements.kind.value=${JSON.stringify(kind)};f.dispatchEvent(new Event('change',{bubbles:true}));${region ? `f.elements.region.value=${JSON.stringify(region)};` : ''}f.querySelector('[name=aud][value=${aud}]').checked=true;f.requestSubmit()`);
     return A.until(`return [...document.querySelectorAll('#admPList [data-plein]')].some(c=>c.querySelector('h3').textContent.includes(${JSON.stringify(title || 'Utrecht')}))`);
   };
   // The region select holds the server's one list (GET /api/regions): ids, with their labels.
@@ -123,7 +124,8 @@ try {
   await K.ev(`const f=document.getElementById('plEditF');f.elements.about.value='Stokken, vellen, oefenpads en metronomen';f.requestSubmit()`);
   check(await K.until(`return document.getElementById('plMine')?.textContent.includes('oefenpads en metronomen')`), 'proposal edit: the new description in the waiting list');
   await A.go('/beheer');
-  await A.click('#admWrap [data-tab=pleinen]');
+  await A.click('#admWrap [data-tab=moderatie]');
+  await A.click('[data-view=pleinen]');
   await A.until(`return [...document.querySelectorAll('#admPProps [data-plein]')].some(c=>c.textContent.includes('Drummers'))`, 15000);
   await A.ev(`[...document.querySelectorAll('#admPProps [data-plein]')].find(c=>c.textContent.includes('Drummers')).querySelector('[data-papprove]').click()`);
   check(await A.until(`return [...document.querySelectorAll('#admPList [data-plein]')].some(c=>c.textContent.includes('Drummers'))`), 'beheer: approved, Drummers is open');
@@ -182,7 +184,8 @@ try {
   check(await A.until(`return document.getElementById('plLog')?.textContent.includes('titel gewijzigd van “Gear” naar “Gear en pedalen”')`), 'log: the rename, from and to');
   // The admin: Bewerken on a plein card in /beheer.
   await A.go('/beheer');
-  await A.click('#admWrap [data-tab=pleinen]');
+  await A.click('#admWrap [data-tab=moderatie]');
+  await A.click('[data-view=pleinen]');
   await A.until(`return !!document.querySelector('#admPList [data-plein="${utrecht.id}"] [data-pedit-open]')`, 15000);
   await A.click(`#admPList [data-plein="${utrecht.id}"] [data-pedit-open]`);
   await A.ev(`const f=document.querySelector('#admPList [data-plein="${utrecht.id}"] [data-pedit]');f.elements.about.value='Alles over spelen in Utrecht';f.requestSubmit()`);
