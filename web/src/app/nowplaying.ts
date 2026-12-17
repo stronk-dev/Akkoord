@@ -27,6 +27,7 @@ import { studioOpen } from './recstudio.ts';
 import { volHtml } from './listen.ts';
 import { pitchSlot } from './pitch.ts';
 import { speedPicker } from './speed.ts';
+import { waveGestures, waveHint } from './wavegesture.ts';
 import { transport } from './playercontrols.ts';
 import { PRESETS } from '../music/parts.ts';
 import { fullscreen, FULL_CSS, canMovePlayer } from './playerfull.ts';
@@ -44,6 +45,7 @@ export const NP_KEYS: [string, string][] = [
   ['↑ / ↓', 'Volume 5 % harder / zachter (met de focus in de speler, niet op de tijdlijn)'],
   ['Esc', 'Nu speelt kleiner maken'],
   ['F / V', 'Vergroten of terug / wissel beeld in de grote speler'],
+  ['Golfvorm', waveHint],
   ['Dubbeltik', 'Op de golfvorm: links 10 s terug, rechts 10 s vooruit (vaker tikken telt op)'],
 ];
 
@@ -102,7 +104,7 @@ function describe(r: P.PRec, l: Line): { ctx: string; title: string; links: stri
 }
 
 function timelineBar(chapter: boolean, r?: P.PRec, l?: Line) {
-  return `<div class="np-wave" role="slider" tabindex="0" aria-label="Positie${chapter ? ' in het hoofdstuk' : ''}" aria-valuemin="0">
+  return `<div class="np-wave" role="slider" tabindex="0" aria-label="Positie${chapter ? ' in het hoofdstuk' : ''}" aria-description="${waveHint}" aria-valuemin="0">
       <canvas></canvas><i class="np-played"></i><i class="np-loop" hidden></i><div class="np-marks">${l?.marks.map(m => `<span class="np-mk" style="left:${l!.length ? (m.v / l!.length) * 100 : 0}%" data-ch="${m.ch}"><b>${esc(chTitle(r!, m.ch))}</b></span>`).join('') || ''}</div><i class="np-head"></i>
     </div>`;
 }
@@ -146,6 +148,7 @@ function markup(p:Panel) {
     ${p.extra||''}`;
 }
 function attachTimeline() {
+  if (drag?.host === 'wave' && !wave.isConnected) { drag = null; hideBubble() }
   bindPosition(el.querySelector<HTMLButtonElement>('.np-move')!);
   wave = el.querySelector('.np-wave')!;
   cv = wave.querySelector('canvas')!;
@@ -480,42 +483,40 @@ function bubble(text: string, x: number, y: number) {
 }
 const hideBubble = (ms = 0) => { clearTimeout(bubT); bubT = window.setTimeout(() => { bub.hidden = true }, ms) };
 
-/** Drag to scrub on a bar (the waveform or the mini player's bar): a time bubble while dragging, the audio follows on release. */
+/** Show a preview during the drag. Seek or repeat on release. */
 function scrubber(host: HTMLElement, kind: 'wave' | 'mini') {
-  host.onpointerdown = e => {
-    if (e.button > 0) return;
-    e.preventDefault();
-    const box = host.getBoundingClientRect(), l = P.line(), x0 = e.clientX, touch = e.pointerType !== 'mouse';
-    const vAt = (cx: number) => Math.max(0, Math.min(1, (cx - box.left) / box.width)) * l.length;
-    const select = full && kind === 'wave';
-    if (!touch || select || kind === 'mini') resetTaps();
-    const start = vAt(x0);
-    let moved = false;
-    host.setPointerCapture?.(e.pointerId);
-    const show = (cx: number) => {
-      drag = { v: vAt(cx), host: kind, from: select && moved ? start : undefined };
-      const mk = l.marks[markAt(l, drag.v)], r = P.playing();
-      bubble(`${clock(drag.v)}${mk && r ? ` · ${chTitle(r, mk.ch)}` : ''}`, cx, box.top);
-      tick();
+  function seek(v: number) {
+    if (kind === 'wave' && P.currentLoop()) P.setLoop(null);
+    P.seekLine(v);
+    tick();
+  }
+  waveGestures(host, (e, box) => {
+    const l = P.line(), touch = e.pointerType !== 'mouse';
+    if (!l.length) return;
+    if (!touch || kind === 'mini') resetTaps();
+    const vAt = (x: number) => x / box.width * l.length;
+    const start = vAt(Math.max(0, Math.min(box.width, e.clientX - box.left)));
+    return {
+      head: kind === 'mini' ? null : toV(l, P.pos()) / l.length * box.width,
+      preview(x, mode) {
+        if (mode !== 'tap') resetTaps();
+        drag = { v: vAt(x), host: kind, from: mode === 'loop' ? start : undefined };
+        const mk = l.marks[markAt(l, drag.v)], r = P.playing();
+        bubble(`${clock(drag.v)}${mk && r ? ` · ${chTitle(r, mk.ch)}` : ''}`, box.left + x, box.top);
+        tick();
+      },
+      cancel() { drag = null; resetTaps(); hideBubble(); tick() },
+      finish(x, mode, u) {
+        const v = vAt(x);
+        drag = null;
+        if (touch && mode === 'tap' && kind === 'wave') { tap(u.clientX, box, v, u.timeStamp); return }
+        resetTaps(); hideBubble(500);
+        const range = mode === 'loop' && rangeIn(l, toR(l, start), toR(l, v));
+        if (range) { abA = null; P.setLoop(range); P.seekLine(Math.min(start, v)); tick() }
+        else seek(v);
+      },
     };
-    if (!touch) show(e.clientX);
-    host.onpointermove = m => {
-      if (Math.abs(m.clientX - x0) > 6) moved = true;
-      if (moved) resetTaps();
-      if (moved || !touch) show(m.clientX);
-    };
-    host.onpointerup = host.onpointercancel = u => {
-      host.onpointermove = host.onpointerup = host.onpointercancel = null;
-      if (u.type === 'pointercancel') { drag = null; hideBubble(); tick(); return }
-      if (!select && touch && !moved && kind === 'wave') { drag = null; tap(u.clientX, box, vAt(u.clientX), u.timeStamp); return }
-      const v = drag?.v ?? vAt(u.clientX);
-      drag = null; hideBubble(500);
-      const range = select && moved && rangeIn(l, toR(l, start), toR(l, v));
-      if (range) { abA = null; P.setLoop(range); P.seekLine(Math.min(start, v)) }
-      else { if (select && P.currentLoop()) P.setLoop(null); P.seekLine(v) }
-      tick();
-    };
-  };
+  });
   // Double-tap (touch): left half −10 s, right half +10 s; more taps add up. A single tap seeks there
   // (after a moment; a second tap counts from where the first one found the player).
   function tap(cx: number, box: DOMRect, v: number, now: number) {
@@ -524,7 +525,7 @@ function scrubber(host: HTMLElement, kind: 'wave' | 'mini') {
       clearTimeout(single);
       taps = { ...taps, at: now, acc: taps.acc + 10 };
       const l = P.line();
-      P.seekLine(toV(l, taps.from) + side * taps.acc);
+      seek(toV(l, taps.from) + side * taps.acc);
       bubble(`${side < 0 ? '−' : '+'}${taps.acc} s`, box.left + box.width * (side < 0 ? 0.25 : 0.75), box.top + box.height / 2);
       hideBubble(800); tick();
       return;
@@ -532,7 +533,7 @@ function scrubber(host: HTMLElement, kind: 'wave' | 'mini') {
     taps = { at: now, side, acc: 0, from: P.pos(), item };
     clearTimeout(single);
     single = window.setTimeout(() => {
-      if (item === P.playing() && open && wave?.isConnected && !full) { P.seekLine(v); tick() }
+      if (item === P.playing() && open && wave?.isConnected) seek(v);
     }, 300);
   }
   host.onkeydown = e => {
@@ -558,6 +559,7 @@ function closeFull() {
   drag = null;
 }
 function toggleFull() {
+  resetTaps();
   if (!wanted() || (!full && !canMovePlayer() && el.querySelector('iframe'))) return;
   if (full) {
     closeFull(); draw();
@@ -803,7 +805,7 @@ body:has(#stage:not([hidden]))>#recNow.np-along{z-index:65}
 #recNow.np-preview .np-wave{height:20px;margin-top:8px}
 #recNow .np-wave canvas{position:absolute;inset:0;width:100%;height:100%;color:var(--ink);border-color:var(--mut)}
 #recNow .np-played{position:absolute;left:0;top:0;bottom:0;width:calc(var(--f,0)*100%);background:var(--acc);opacity:.2;border-radius:8px 0 0 8px;pointer-events:none}
-#recNow .np-head{position:absolute;top:-6px;bottom:-6px;left:calc(var(--f,0)*100%);width:2px;margin-left:-1px;background:var(--acc);pointer-events:none}
+#recNow .np-head{position:absolute;top:-6px;bottom:-6px;left:calc(var(--f,0)*100%);width:2px;margin-left:-1px;background:var(--acc);cursor:grab;touch-action:none}
 #recNow .np-head::after{content:"";position:absolute;top:-5px;left:-5px;width:12px;height:12px;border-radius:50%;background:var(--acc)}
 #recNow .np-loop{position:absolute;top:0;bottom:0;background:rgba(47,158,68,.22);border-left:2px solid #2f9e44;border-right:2px solid #2f9e44;pointer-events:none}
 #recNow .np-marks{position:absolute;inset:0;pointer-events:none}

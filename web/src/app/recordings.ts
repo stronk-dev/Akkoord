@@ -40,6 +40,7 @@ import {
   assignSetlist as assignSetlist0, sensitivity, proposeOpts, DEFAULT_SENS, type Chapter, type Span, type Region, type Analysis, type Sensitivity,
 } from '../music/segment.ts';
 import { reanchor, closeEdges, type Doc as TDoc } from '../music/timeline.ts';
+import { waveGestures, waveHint } from './wavegesture.ts';
 import { addMark, removeMark, stepMark, snapPoints, snap, loopRange, orderTakes, rankTakes, takeKey, votesByTake, LOOP_SPEEDS, type TakeVote, type Mark } from '../music/recmarks.ts';
 import { analyzeBytes, fileBytes, urlBytes, setEstimate, type ByteSource } from './recdecode.ts';
 import * as P from './recplayer.ts';
@@ -142,7 +143,6 @@ let zoom = 1, viewStart = 0;
 let idleT = 0; // position shown for a recording the player is not playing
 let saveT = 0, dirty = false, peaksDirty = false;
 let saving: Promise<unknown> | null = null;
-let loopMode = false;
 let markFor: { ch: number; t: number } | null = null;
 let saveMsg = '';
 const proposals = new Map<number, Proposal>(); // the detection's suggestions per recording (this session)
@@ -1088,7 +1088,7 @@ function playerHtml(r: Rec) {
       <p class="small" id="rAnTxt"></p>
       ${exportOpen ? `<div id="rExport" class="rexport">${exportHtml(exRec(r))}</div>` : ''}
     </div>
-    <div class="rwave" data-lv-scope><canvas id="rCanvas" aria-label="Golfvorm: tik om te spoelen${loopMode ? ', sleep om een stuk te kiezen om te herhalen' : ''}"></canvas>
+    <div class="rwave" data-lv-scope><canvas id="rCanvas" aria-label="Golfvorm. ${waveHint}"></canvas>
       <div class="rcl" id="rCl" data-tip="Klik hier om een opmerking op dat moment te plaatsen"></div></div>
     <div class="rtrans" data-lv-scope>
       ${transport(r.chapters.length > 1 ? 'hoofdstuk' : '', playingHere, 'inline')}
@@ -1106,9 +1106,8 @@ function playerHtml(r: Rec) {
         <button class="sm" data-a="norm" data-v="0" aria-pressed="${!P.normOn()}" data-tip="Het geüploade bestand, zonder normaliseren">Origineel</button>
       </span>
       ${r.state !== 'uploading' ? partsSlot(r.id, 'rParts') : ''}
-      <span class="seg"><button data-a="zout" aria-label="Uitzoomen" data-tip="Uitzoomen (Ctrl + scrollen zoomt waar de muis staat)">−</button><button data-a="zin" aria-label="Inzoomen" data-tip="Inzoomen rond de afspeelpositie; scrol of sleep daarna over de golfvorm om te schuiven">+</button></span>
+      <span class="seg"><button data-a="zout" aria-label="Uitzoomen" data-tip="Uitzoomen (Ctrl + scrollen zoomt waar de muis staat)">−</button><button data-a="zin" aria-label="Inzoomen" data-tip="Inzoomen rond de afspeelpositie. Schuif met het scrolwiel, Shift + slepen of twee vingers.">+</button></span>
     </div>
-    ${loopMode ? `<p class="small rloophint">${icon('repeat')} Sleep over de golfvorm om het stuk te kiezen dat herhaald wordt.</p>` : ''}
     ${marks ? `<div class="rtmarks" data-i="0">${marks}</div>` : ''}
     ${!r.take && !src && !loose ? `<h3>Hoofdstukken</h3>
     <ol class="rchaps" id="rChaps">${r.chapters.map((c, i) => chapterRow(c, i, t)).join('') || `<li class="small pad">Geen hoofdstukken. Zet ze in Bewerken.</li>`}</ol>` : ''}
@@ -1171,7 +1170,7 @@ function seenNight(n: Night) {
 export async function openNight(key: string, push = true, o: { edit?: boolean; rec?: number; group?: number; t?: number; following?:()=>boolean } = {}) {
   albumKey = '';
   if (!await flushRecording()) return;
-  newForm = null; markFor = null; loopMode = false;
+  newForm = null; markFor = null;
   const n = await loadNight(key);
   if(o.following && !o.following())return;
   nightCur = n; nightUrl = !!n; groupHi = n ? o.group ?? 0 : 0;
@@ -1391,7 +1390,7 @@ async function loadCur(id: number | null, edit: boolean, t?: number, following?:
 export async function openRec(id: number | null, push = true, t?: number, edit = false, following?:()=>boolean) {
   albumKey = '';
   if (!await flushRecording()) return;
-  newForm = null; markFor = null; loopMode = false; nightUrl = false; groupHi = 0;
+  newForm = null; markFor = null; nightUrl = false; groupHi = 0;
   await loadCur(id, edit, t, following);
   if(following && !following())return;
   const key = cur ? nightOf(cur) : '';
@@ -1471,15 +1470,15 @@ function tickUI() {
   const pb = document.getElementById('rPlay'), on = mine() && P.isPlaying();
   if (pb && pb.dataset.on !== String(on)) { pb.dataset.on = String(on); pb.innerHTML = icon(on ? 'pause' : 'play') }
   // keep the playhead in view when zoomed
-  if (zoom > 1 && on) { const w = d / zoom; if (t < viewStart || t > viewStart + w) viewStart = Math.max(0, Math.min(d - w, t - w * 0.1)) }
+  if (zoom > 1 && on && !loopDraft) { const w = d / zoom; if (t < viewStart || t > viewStart + w) viewStart = Math.max(0, Math.min(d - w, t - w * 0.1)) }
   drawWave();
 }
 function toggleLoop() {
   if (!cur || !ensure()) return;
-  if (P.currentLoop() || loopMode) { P.setLoop(null); loopMode = false; drawMain(); return }
+  if (P.currentLoop()) { P.setLoop(null); drawMain(); return }
   const i = chapterAt(now(), cur.chapters);
   if (i >= 0) P.setLoop({ start: cur.chapters[i].start, end: cur.chapters[i].end });
-  loopMode = true;
+  else { toast('Sleep over de golfvorm om een stuk te herhalen.'); return }
   drawMain();
 }
 function startMark() {
@@ -1509,10 +1508,7 @@ async function toggleFav(c: RChapter) {
 
 // ---------- waveform ----------
 const LANE = 22; // chapter lane height (CSS px)
-let cv: HTMLCanvasElement | null = null, scrubbing = false;
-// A press on the waveform: a click seeks, a drag pans (when zoomed in) or scrubs (when not).
-let press: { x: number; t: number; view: number; moved: boolean } | null = null;
-let looping: { a: number; x: number } | null = null, loopDraft: { start: number; end: number } | null = null;
+let cv: HTMLCanvasElement | null = null, loopDraft: Span | null = null;
 const win = () => { const d = dur(), w = d / zoom; viewStart = Math.max(0, Math.min(viewStart, d - w)); return [viewStart, viewStart + w] as const };
 const xOf = (t: number, W: number) => { const [a, b] = win(); return ((t - a) / (b - a || 1)) * W };
 const tOf = (x: number, W: number) => { const [a, b] = win(); return a + (x / W) * (b - a) };
@@ -1526,37 +1522,42 @@ function setupCanvas() {
     compose(tOf(e.offsetX, lane.clientWidth));
   };
   laneKey = '';
-  cv.onpointerdown = e => {
-    if (!cur || !dur()) return;
-    const W = cv!.clientWidth;
-    try { cv!.setPointerCapture(e.pointerId) } catch { /* not an active pointer */ }
-    if (loopMode) { looping = { a: snapT(tOf(e.offsetX, W), W), x: e.offsetX }; return }
-    // On the playhead: scrub it. Anywhere else: click to seek, drag to pan (zoomed in) or scrub.
-    if (Math.abs(xOf(now(), W) - e.offsetX) <= 6 || zoom <= 1) { scrubbing = true; seek(tOf(e.offsetX, W)); return }
-    press = { x: e.offsetX, t: tOf(e.offsetX, W), view: viewStart, moved: false };
-    cv!.style.cursor = 'grabbing';
-  };
-  cv.onpointermove = e => {
-    if (!cur) return;
-    const W = cv!.clientWidth, t = tOf(e.offsetX, W);
-    if (looping) { if (Math.abs(e.offsetX - looping.x) > 4) { loopDraft = loopRange(looping.a, snapT(t, W), dur()); drawWave() } return }
-    if (scrubbing) { seek(t); return }
-    if (press) {
-      if (Math.abs(e.offsetX - press.x) > 4) press.moved = true;
-      if (press.moved) { viewStart = press.view - ((e.offsetX - press.x) / W) * (dur() / zoom); drawWave() }
-      return;
-    }
-    cv!.style.cursor = loopMode ? 'col-resize' : zoom > 1 ? 'grab' : 'pointer';
-  };
-  cv.onpointerup = cv.onpointercancel = e => {
-    if (looping) {
-      const W = cv!.clientWidth;
-      if (loopDraft) { P.setLoop(loopDraft); seek(loopDraft.start) } else seek(tOf(e.offsetX, W));
-      looping = null; loopDraft = null; drawMain();
-    }
-    if (press) { if (!press.moved && e.type === 'pointerup') seek(press.t); press = null; cv!.style.cursor = 'grab' }
-    scrubbing = false;
-  };
+  loopDraft = null;
+  waveGestures(cv, (e, box) => {
+    const d = dur(), w = box.width;
+    if (!cur || !d) return;
+    const [a, b] = win(), span = b - a;
+    const time = (x: number) => a + x / w * span;
+    const edges = snapPoints(cur.chapters);
+    const edge = (x: number) => snap(time(x), edges, 8 / w * span);
+    const start = edge(e.clientX - box.left);
+    const range = (x: number) => loopRange(start, edge(x), d);
+    const scrub = (x: number) => {
+      if (!ensure()) return;
+      if (P.currentLoop()) P.setLoop(null);
+      seek(time(x));
+    };
+    return {
+      head: xOf(now(), w),
+      preview(x, mode) {
+        if (mode === 'scrub') scrub(x);
+        if (mode === 'loop') { loopDraft = range(x); drawWave() }
+      },
+      pan(from, to, scale) {
+        zoom = Math.max(1, Math.min(maxZoom(d), d / span * scale));
+        viewStart = time(from) - to / w * d / zoom;
+        drawWave();
+      },
+      cancel() { loopDraft = null; drawWave() },
+      finish(x, mode) {
+        loopDraft = null;
+        const loop = mode === 'loop' && range(x);
+        if (!loop) { scrub(x); return }
+        if (!ensure()) { drawWave(); return }
+        P.setLoop(loop); seek(loop.start); drawMain();
+      },
+    };
+  });
   // Ctrl/Cmd + wheel (or a pinch on a trackpad) zooms where the pointer is. Zoomed in, any scroll
   // pans the waveform; zoomed out completely the page scrolls as usual (viewport.ts).
   cv.onwheel = e => {
@@ -1580,8 +1581,6 @@ async function quietNear(t: number, on = snapOn): Promise<number> {
   const n = pk.length / 2;
   return snapQuiet(t, { start: 0, step: d / n, values: Array.from({ length: n }, (_, i) => Math.max(Math.abs(pk[2 * i]), Math.abs(pk[2 * i + 1])) / 128) });
 }
-/** Snap a loop edge to chapter edges and markers within 8 px. */
-function snapT(t: number, W: number) { const [a, b] = win(); return snap(t, snapPoints(cur!.chapters), (8 / W) * (b - a)) }
 let hatch: CanvasPattern | null = null, laneKey = '';
 // Let a label squeeze a little before shortening it. Keep a bare number
 // for very short chapters. The chapter list always has the full title.
@@ -1783,7 +1782,7 @@ async function action(b: HTMLElement, a: string, i: number) {
     case 'loop': toggleLoop(); break;
     case 'cloop':
       if (!ensure()) return;
-      if (isLoop(ch)) { P.setLoop(null); loopMode = false } else { P.setLoop({ start: ch.start, end: ch.end }); if (!P.isPlaying()) P.play() }
+      if (isLoop(ch)) { P.setLoop(null) } else { P.setLoop({ start: ch.start, end: ch.end }); if (!P.isPlaying()) P.play() }
       drawMain(); break;
     case 'mark': startMark(); break;
     case 'mcancel': markFor = null; drawMain(); break;
@@ -2482,7 +2481,6 @@ h2 .rbadge{font-size:12px}
 .rtrans{display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:1400px}
 .rtrans .chk{margin:0}.rtime{font-variant-numeric:tabular-nums}
 .rtrans [aria-pressed=true],.rfav[aria-pressed=true],.rchaps [data-a=cloop][aria-pressed=true],.rsong [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.rloophint{margin:4px 0}
 #rNow{max-width:30ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .redit{margin-top:8px}
 .rchaps{list-style:none;padding:0;margin:6px 0;display:grid;gap:4px;max-width:1100px}
