@@ -105,3 +105,16 @@ func inventory(ctx context.Context, r *os.Root, list bool) ([]string, int64, int
 	}
 	return keys, used, reserved, nil
 }
+
+// CheapStatus validates the mount set and worker marker without scanning
+// objects. Use this on heartbeats between capacity and inventory checks.
+func (d *Disk) CheapStatus() error {
+	r, err := d.root()
+	if err != nil {
+		return err
+	}
+	if r.Close() != nil {
+		return ErrUnavailable
+	}
+	return nil
+}
