@@ -136,6 +136,7 @@ export function clockEnter(i: number) {
   if (!plan || i === at) return;
   at = i; entered = Date.now(); drawClock();
 }
+export const clockAnchor=()=>plan?anchor:undefined;
 export function clockStop() { clearInterval(timer); timer = 0; plan = null; const el = document.getElementById('stageClock'); if (el) el.hidden = true }
 export function drawClock() {
   const el = document.getElementById('stageClock');

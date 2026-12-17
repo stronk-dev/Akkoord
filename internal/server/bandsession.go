@@ -159,6 +159,8 @@ type sessionView struct {
 	Leader    int64        `json:"leader"`
 	Followers []int64      `json:"followers,omitempty"`
 	Target    *destination `json:"target,omitempty"`
+	Return    *destination `json:"return,omitempty"`
+	Review    int64        `json:"review,omitempty"`
 }
 type participant struct {
 	member int64
@@ -242,6 +244,14 @@ func (l *bandSessions) update(now time.Time, ws, who int64, client string, a ses
 			p.until = until
 			// An omitted target renews while the leader is looking privately.
 			if a.Target != nil && (p.Target == nil || *a.Target != *p.Target) {
+				// Only a validated live position can become a return point.
+				// Keep it through subsequent pages, never across takeover.
+				if p.Target != nil && p.Target.View == "slot" {
+					p.Return = p.Target
+				}
+				if a.Target.View == "slot" {
+					p.Return = nil
+				}
 				p.Target = a.Target
 				p.Seq = next()
 			}
@@ -270,6 +280,9 @@ func (l *bandSessions) update(now time.Time, ws, who int64, client string, a ses
 			continue
 		}
 		item := v.sessionView
+		if v != p || v.Leader != who || v.client != client {
+			item.Return = nil
+		}
 		if v != p {
 			item.Target = nil
 		}
@@ -343,6 +356,15 @@ func (s *server) bandSession(w http.ResponseWriter, r *http.Request) {
 	for i := range list {
 		v := &list[i]
 		v.Followers = slices.DeleteFunc(v.Followers, func(id int64) bool { return !valid(id) })
+		if v.Return != nil && !s.shareable(ctx, m, *v.Return) {
+			// A reordered set needs review. Deleted or inaccessible sets
+			// do not even yield a link.
+			id := v.Return.ID
+			v.Return = nil
+			if s.shareable(ctx, m, destination{View: "set", ID: id}) {
+				v.Review = id
+			}
+		}
 		if v.Target != nil && !s.shareable(ctx, m, *v.Target) {
 			v.Target = nil
 		}

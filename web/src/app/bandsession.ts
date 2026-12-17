@@ -1,17 +1,18 @@
 // The band shell owns the lease and the opt-in. Podium only supplies
 // position and rendering callbacks while this device is reading there.
-import { $, api, app, bp, clientId, full, here, menu, on, owner, toast, type CtxItem } from './core.ts';
+import { $, api, app, bp, clientId, full, here, menu, nav, on, owner, toast, type CtxItem } from './core.ts';
 import { onLive, onLiveOpen, liveConnected, presenceItems, presence, memberName, onPresence, watchLocation, withholdPresence } from './live.ts';
 import { destination, describe, readPath, type Destination } from './sessionroute.ts';
 import { liveEntries, setBusy } from './setlists.ts';
 import { playSet, songBusy, closeStage, openStage, type SetEntry } from './songs.ts';
 import { recordingBusy } from './recordings.ts';
+import { clockAnchor } from './stagepack.ts';
 import { sharedCollection } from './grepen.ts';
 import { plannerBusy, plannerDay } from './planner.ts';
 import { rehearsalBusy } from './repetitie.ts';
 import { recorderBusy } from './recrecord.ts';
 
-interface Session {session:number; leader:number; seq:number; followers?:number[]; target?:Destination}
+interface Session {session:number; leader:number; seq:number; followers?:number[]; target?:Destination; return?:Destination; review?:number}
 interface Point {index:number; page:number; section:number}
 interface Stage {id?:number; rev?:number; position:()=>Point; jump:(p:Point)=>void}
 type Mode='watch'|'lead'|'follow'|'paused';
@@ -19,6 +20,7 @@ const url='/api/live/sessions', bookmark='akkoord.samen';
 let sessions:Session[]=[], selected=0, mode:Mode='watch', privateLook=false, unavailable=false;
 let identity='', epoch=0, generation=0, applied=0, navigating=false, joining=false;
 let reading:Stage|undefined, route:(current:()=>boolean)=>Promise<void>;
+let anchor:number|undefined, returning=false;
 let pending=0, writing=false, again=false, stopRequested=false, refreshing=0;
 let cache:{id:number;rev:number;entries:SetEntry[]}|undefined;
 const name=(id:number)=>memberName(id)||presence().find(x=>x.member===id)?.name||'Bandlid';
@@ -30,7 +32,7 @@ const button=()=>$<HTMLButtonElement>('samen');
 function choose(s?:Session, role:Mode='watch'){
   ++generation;
   mode=role; selected=s?.session||0; privateLook=false; unavailable=false;
-  applied=0; cache=undefined; joining=false;
+  applied=0; cache=undefined; joining=returning=false; anchor=undefined;
   try {
     if(role==='follow'||role==='paused') sessionStorage.setItem(bookmark,JSON.stringify({owner:identity,session:selected}));
     else sessionStorage.removeItem(bookmark);
@@ -91,6 +93,13 @@ function openControl(anchor:HTMLElement){
   if(s&&mode==='lead'){
     items.push({label:'Jij leidt · '+describe(s.target)});
     if(privateLook||!d||unavailable)items.push({label:'Je kijkt privé. De band blijft hier.'});
+    if(s.return)items.push({label:'Terug naar de set',hint:'Verder bij nummer '+((s.return.index??0)+1),off:!online()||returning,run:()=>void resumeSet(s)});
+    if(s.review)items.push({label:'Gewijzigde set bekijken',hint:'Bekijk de nieuwe volgorde eerst privé',run:()=>{
+      if(mode!=='lead'||selected!==s.session||blocked())return;
+      privateLook=true;paint();
+      if(reading)closeStage();
+      nav('/setlijsten/'+s.review);
+    }});
     items.push({label:privateLook?'Verder leiden':'Privé kijken',hint:privateLook?'Deel weer de volgende bandpagina':'Houd de gedeelde pagina vast',run:()=>{privateLook=!privateLook;paint();schedule()}},
       {label:'Stoppen',danger:true,run:()=>void send('stop')});
   }else if(s){
@@ -113,6 +122,32 @@ function openControl(anchor:HTMLElement){
   const people=presenceItems();
   if(people.length)items.push('-',...people);
   menu(anchor,items,'Samen','end');
+}
+// The leader can close the reader, show another page and resume at the
+// exact saved occurrence. Recheck both the lease and revision after I/O.
+async function resumeSet(s:Session){
+  const d=s.return;
+  if(!d||mode!=='lead'||returning||blocked()||!online())return;
+  const token=++generation;
+  const valid=()=>token===generation&&active()&&online()&&mode==='lead'&&
+    selected===s.session&&current()?.seq===s.seq&&!blocked();
+  returning=true;
+  try{
+    const entries=await liveEntries(d.id!,d.rev!,valid);
+    if(!valid())return;
+    const r=await api<Session[]>('GET',url+'?session='+selected,undefined,true);
+    if(!valid())return;
+    const latest=r.ok&&r.j.find(x=>x.session===selected);
+    const i=d.index??0;
+    if(!latest||latest.seq!==s.seq||latest.return?.rev!==d.rev||!entries?.[i]){
+      toast('De set of sessie is veranderd. Controleer de set in Samen.');void refresh();return;
+    }
+    privateLook=false;
+    if(reading)closeStage();
+    playSet(entries,i,anchor,{id:d.id!,rev:d.rev!});
+    reading?.jump({index:i,page:d.page??0,section:d.section??-1});
+    schedule();
+  }finally{if(generation===token)returning=false}
 }
 function release(l:Session,action:'leave'|'stop',keepalive=false){
   if(!active())return;
@@ -257,6 +292,7 @@ async function refresh(renew=false){
 }
 
 export function stageView(stage?:Stage){
+  if(!stage&&reading?.id&&mode==='lead')anchor=clockAnchor();
   reading=stage;
   if(navigating)return;
   if(mode==='follow'){
@@ -277,6 +313,7 @@ export function stageReflow(){
 }
 function moved(){
   if(navigating)return;
+  if(returning){++generation;returning=false}
   pause();schedule();paint();
 }
 function reset(){
@@ -284,7 +321,7 @@ function reset(){
   if(key===identity){paint();return}
   ++epoch;++refreshing;++generation;
   identity=key;sessions=[];selected=0;mode='watch';cache=undefined;
-  writing=again=stopRequested=privateLook=joining=unavailable=false;
+  anchor=undefined;writing=again=stopRequested=privateLook=joining=returning=unavailable=false;
   if(!key){choose();return}
   try{
     const c=JSON.parse(sessionStorage.getItem(bookmark)||'null');
@@ -311,6 +348,7 @@ export function initSamen(render:(current:()=>boolean)=>Promise<void>){
   on('destination',()=>{if(!joining)moved()});
   watchLocation(push=>{if(push||!joining)moved()});
   for(const event of ['pointerdown','keydown','input'])addEventListener(event,e=>{
+    if(returning){++generation;returning=false}
     if(mode!=='follow')return;
     if(joining||event==='input'||(e.target as Element)?.closest?.('textarea,[contenteditable=true]'))pause();
   },true);
