@@ -1572,6 +1572,13 @@ to the conversation. They do not notify people who have yet to vote.
   Safari). A file no piece decoder takes is decoded whole up to
   400 MB, beyond that it is listened to at 4× (slow, but any format the browser plays).
 ## 4d. Overleg: rehearsals, threads, proposals (built Dec 2026, reworked)
+
+- **Samen.** Share the visible band song on entering Liedjes, including
+  a restored selection. Follow the musical section and progress within it.
+  Lists and read panels use relative scrolling. The desktop library, song
+  actions and sources can follow temporarily. The receiving device renders
+  its own permitted contents. Search terms, forms, playback and edits stay
+  local. Pausing restores independent navigation.
 - **Sessies.** Enter from the desktop rail or *Meer* on a phone. Keep
   *Opnames* on the phone rail. Two upcoming appointments precede the paged
   history, including sessions with media alone. Filter by song, room, positive
