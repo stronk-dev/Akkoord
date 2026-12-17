@@ -98,7 +98,10 @@ async function verify(who: string, settle = true) {
   for (const p of saved.pending) have.delete(p);
   storedSongs = saved.keep.songs.filter(id => have.has(`/api/songs/${id}`)).length;
   storedSets = saved.keep.sets.filter(id => have.has(`/api/setlists/${id}`)).length;
-  ready.set('all', missing([...keepPaths(saved.keep, saved.extra)], have));
+  // A song with no confirmed timing has no timing cache entry. Retain
+  // optional entries through eviction without requiring one for every song.
+  const required=[...keepPaths(saved.keep,saved.extra)].filter(p=>!p.endsWith('/alignments'));
+  ready.set('all', missing([...required,...saved.pending.filter(p=>p.endsWith('/alignments'))], have));
   for (const id of saved.keep.sets) ready.set('set:' + id, missing(needsOfSet(id, saved.sets.find(s => s.id === id)), have));
   for (const e of saved.keep.events) ready.set('ev:' + e.id, missing(needsOfEvent(e, saved.sets), have));
   if (settle) phase = [...ready.values()].every(m => !m.total) ? 'klaar' : 'deels';
