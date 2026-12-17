@@ -213,9 +213,11 @@ try {
     await A.until(`return ${strip}==='/opnames/${id}'`);
     check(await A.until(vis), 'the mini player stays on the recording that is playing');
     await nav(`/liedjes/${s2}`);
-    await A.until(`const b=document.getElementById('sRecBtn');return b&&!b.hidden`, 8000);
+    // The persistent song toolbar can still belong to the previous route.
+    check(await A.until(`return ${strip}==='/liedjes/${s2}' && document.getElementById('sTitle').textContent==='Tweede lied'
+      && document.getElementById('sRecBtn').offsetWidth>0`, 8000), 'the second song and its recording button are visible');
     await A.click('#sRecBtn');
-    await A.until(`return !document.getElementById('insp').hidden`, 8000);
+    check(await A.until(`return document.querySelector('#insp #sRecs [data-rp]')?.offsetWidth>0`, 8000), 'the song inspector is open with a playable take');
     for (const [w, h] of [[1440, 900], [1366, 768], [1024, 768]]) {
       await A.size(w, h); await sleep(250);
       const g = await A.ev(`const m=document.getElementById('recMini'),i=document.getElementById('insp');if(m.hidden||!m.getBoundingClientRect().width)return null;const r=m.getBoundingClientRect(),q=i.getBoundingClientRect();return {mr:r.right,ml:r.left,il:q.left,iw:q.width,w:innerWidth}`);

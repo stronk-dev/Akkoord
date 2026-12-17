@@ -24,7 +24,8 @@ run_job() {
   unzip -q /work/chrome.zip -d /work
   export CHROME=/work/chrome-linux64/chrome
   "$CHROME" --version
-  export E2E_JOBS=1 PORT=54600 CDP_PORT=44700 GOPROXY=off
+  export E2E_JOBS=2 PORT=54600 CDP_PORT=44700 GOPROXY=off
+  if [[ -n "$1" ]]; then E2E_JOBS=1; fi
   if [[ "$2" == 1 ]]; then
     mkdir /work/shots
     export E2E_SHOTS=/work/shots REVIEW_SHOTS=/work/shots REHEARSE_SHOTS=/work/shots CATCHUP_SHOTS=/work/shots
@@ -32,6 +33,11 @@ run_job() {
   local result=0
   unshare --user --map-current-user --net --keep-caps bash -ec '
     ip link set lo up
+    # Chrome treats a loopback-only host as offline. Present a local carrier
+    # without any peer, default route or connection to the host network.
+    ip link add test0 type dummy
+    ip addr add 192.0.2.1/32 dev test0
+    ip link set test0 up
     exec make e2e VERSION=dev ARGS="${1:+--only $1}"
   ' bash "$1" || result=$?
   if ((result)); then
@@ -43,6 +49,7 @@ run_job() {
 
 if [[ ${1-} == --job ]]; then
   run_job "$2" "$3" >&2
+  echo akkoord-e2e-passed
   if [[ "$3" == 1 ]]; then
     tar -C /work/shots -czf - .
   fi
@@ -72,11 +79,22 @@ remote() {
     -p TasksMax=600 -p RuntimeMaxSec=5400 -p KillMode=control-group \
     /bin/bash -ec 'umask 077; mkdir /work/src; cd /work/src; tar -xzf -; exec bash test/e2e/remote.sh --job \"$only\" $shots'"
 }
+# A manual systemctl stop can make systemd-run exit zero. Require a receipt
+# written by the job itself after make has succeeded, even without screenshots.
+checked() {
+  local line
+  if ! IFS= read -r line || [[ "$line" != akkoord-e2e-passed ]]; then
+    echo 'Remote suite did not confirm success.' >&2
+    return 1
+  fi
+  cat
+}
 if [[ "$shots" == 1 ]]; then
   mkdir -p bin
   dest=$(mktemp bin/remote-shots.XXXXXXXX)
-  git archive --format=tar.gz "$commit" | remote >"$dest"
+  git archive --format=tar.gz "$commit" | remote | checked >"$dest"
+  gzip -t "$dest"
   echo "Screenshots in $dest (tar.gz)"
 else
-  git archive --format=tar.gz "$commit" | remote
+  git archive --format=tar.gz "$commit" | remote | checked
 fi

@@ -133,7 +133,11 @@ try {
     await caretAt(13, 0);
     await undoKey();
     check(await ln(6) === '| Em  | C   | D |' && await ln(4) === DRAGGED, 'one history: Ctrl/Cmd+Z in the editor undoes the sheet bar edit', [await ln(6), await ln(4)]);
-    await keyE('z', 90, 2); // and Ctrl+Z on the sheet (focus back on the page) then has nothing stale to undo
+    // Leave the textarea first. Linux Chromium otherwise performs another
+    // native undo before the sheet has a chance to handle the shortcut.
+    await A.ev("document.getElementById('src').blur()");
+    await keyE('z', 90, mods);
+    check(await ln(4) === DRAGGED && await ln(6) === '| Em  | C   | D |', 'a second undo on the sheet cannot replay the stale edit');
     await A.ev(`document.querySelector('.ctx')?.remove()`);
 
     // Keyboard: the caret on a bar, Alt+←/→ moves it to the next bar place; Alt+Shift a letter.
