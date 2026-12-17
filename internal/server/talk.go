@@ -42,6 +42,9 @@ func (s *server) talkRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.Handle("DELETE /api/messages/{id}", s.auth(s.asHat(s.deleteMessage, true)))
 	mux.Handle("POST /api/messages/{id}/reactions", s.auth(s.asHat(s.react, true)))
 	mux.Handle("POST /api/messages/{id}/promoted", s.auth(s.asHat(s.promoted, true)))
+	mux.Handle("GET /api/reminders", s.auth(s.reminderSettings))
+	mux.Handle("PUT /api/reminders", s.auth(s.reminderSettings))
+	mux.Handle("POST /api/reminders", s.auth(s.remind))
 	mux.Handle("GET /api/notices", s.auth(s.listNotices))
 	mux.Handle("POST /api/notices/seen", s.auth(s.seenNotices))
 	s.spaceRoutes(mux, limits)
@@ -890,7 +893,7 @@ func (s *server) closeProposal(w http.ResponseWriter, r *http.Request) {
 // ---------- notices ----------
 
 func (s *server) listNotices(w http.ResponseWriter, r *http.Request) {
-	s.releaseHeld(r) // plein notices held in quiet hours
+	s.releaseHeld(r)                                               // plein notices held in quiet hours
 	ns, err := s.st.AccountNotices(r.Context(), member(r).Account) // one bell for all the person's bands
 	if err != nil {
 		serverErr(w, err)

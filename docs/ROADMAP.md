@@ -1,6 +1,6 @@
 # Akkoord roadmap
 
-**17 December 2026 · through song discovery and screen layout.** The [changelog](CHANGELOG.md) covers release details and migrations. An open proposal needs a reason to start. A missing test calls for checking the existing path first.
+**18 December 2026 · through gig tasks and participation reminders.** The [changelog](CHANGELOG.md) covers release details and migrations. An open proposal needs a reason to start. A missing test calls for checking the existing path first.
 
 ## Delivery order
 
@@ -8,6 +8,8 @@ Keep the music work independent of the storage destination. A field check can wa
 
 | Order | Journey | Stop when |
 |---|---|---|
+| Implemented | Staff one confirmed gig | Post a task, invite an outside musician privately, confirm or replace one helper, and end access automatically. The opt-in trade directory stays separate. |
+| Implemented | Collect a missing answer | Send one manual reminder per day for a live planner slot or undecided proposal. Recheck eligibility at delivery and link to the answer. |
 | Implemented | Start or supplement a song | Compare recordings, review missing links, try [optional catalogue](CATALOGUE.md) progressions and preserve existing revisions. Verify large-index costs and correction effort separately before expanding automation. |
 | Implemented | Read a repeating verse on stage | Scherm and Podium can share an opening column between a short intro and half a verse without separating chords from words. |
 | Implemented | Control recording growth | The [worker](../deploy/stems/README.md) processes current and historical recordings. An admin can narrow automatic selection, preview savings and retain existing sets. A musician can request one deferred session. Dual copies recover independently of the encoder. See [DESIGN §9](DESIGN.md#9-session-recordings-opnames). |
@@ -80,7 +82,7 @@ The demo also powers `walkthrough.mjs`. It checks Band and Ik initials, the sess
 ## Decided work and remaining product choices
 
 - **Tempo.** A song can carry tempo and the device can tap it. Setlist items still have a text note. Define per-item BPM and reset to the song value, an explicit action to save taps as a revision, and a beat offset for click alongside a recording. [UX §4b](UX.md) currently overstates set-item support.
-- **Rehearsal and practice.** A musician can assign a song or section, practise it and carry open agenda items forward. Check the need for non-voter reminders separately. Chat mentions already work. See [Practice §10](PRACTICE.md) and [Journeys](JOURNEYS.md).
+- **Rehearsal and practice.** A musician can assign a song or section, practise it and carry open agenda items forward. Proposal reminders and chat mentions are separate actions. See [Practice §10](PRACTICE.md) and [Journeys](JOURNEYS.md).
 - **Played history.** Add per-song notes, energy and segues to frozen performances while preserving repeats and skipped songs. Recording ratings must never rewrite the played log.
 - **Portability and runners.** The next step in [TOPOLOGY §11](TOPOLOGY.md) is a verified band import and relocation rehearsal with rollback. Existing export and local routing do not move a live band. Decide the rule 5 boundary before T2 remote server runners. T3 adds band and personal workers. Keep the self-hosted application complete and local by default.
 

@@ -685,6 +685,14 @@ async function submit(e: SubmitEvent) {
 // ---------- notices (top bar) ----------
 let notices: Notice[] = [];
 const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
+  reminder: n => n.conv ? 'Wil je nog stemmen op het voorstel?' : `Wil je je beschikbaarheid voor ${esc(n.day)} (${esc(n.what)}) invullen?`,
+  crew: n => ({
+    host: 'De aanmeldingen voor een taak zijn gewijzigd.',
+    confirmed: 'Je helpt mee bij een optreden. Bekijk je taak en de afspraken.',
+    declined: 'Je bent niet ingedeeld voor deze taak.',
+    changed: 'De afspraken voor je taak zijn gewijzigd.',
+    ended: 'Je taak bij een optreden is vervallen.',
+  } as Record<string, string>)[(n.what || '').split(':')[0]] || 'Je taak is gewijzigd.',
   mention: n => `<b>${esc(n.by)}</b> noemde je in ${esc(n.conv_title || 'een gesprek')}`,
   reply: n => `<b>${esc(n.by)}</b> antwoordde je in ${esc(n.conv_title || 'een gesprek')}`,
   dm: n => `<b>${esc(n.by)}</b> stuurde je een bericht${n.conv_title ? ` in ${esc(n.conv_title)}` : ''}`,
@@ -731,7 +739,7 @@ NOTICE_TEXT['scene-inval'] = n => ({
   found: `${esc(n.band)}: er is al iemand gevonden voor ${ivDay(n)}, dank je`,
   closed: `${esc(n.band)}: de invalvraag voor ${ivDay(n)} is niet meer nodig`,
 } as Record<string, string>)[n.what ?? ''] ?? `Invalvraag van ${esc(n.band)}`;
-const NOTICE_ICON: Record<string, string> = { 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users' };
+const NOTICE_ICON: Record<string, string> = { reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');

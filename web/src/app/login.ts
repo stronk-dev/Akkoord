@@ -10,6 +10,7 @@
 
 import { $, esc, api, app, toast, mascot, here, band, type Me } from './core.ts';
 import { icon } from './icons.ts';
+import { crewInvite } from './crew.ts';
 import { codePath } from './links.ts';
 import { qrSvg } from './qr.ts';
 import { askDialog } from './bands.ts';
@@ -157,7 +158,8 @@ function drawForm() {
   el.innerHTML = `<div class="lc">
     <div class="loginHead"><h2 id="loginH"><akkoord-mascot data-react aria-hidden="true"></akkoord-mascot> ${ev ? 'Inloggen om je aan te melden' : 'Inloggen'}</h2>${gated() ? '' : '<button type="button" data-l="close" id="loginClose">Terug</button>'}</div>
     ${ev ? `<div id="loginScene">${icon('calendar')}<p>Log in, dan meld je je meteen aan voor dit evenement: als publiek, of om mee te spelen. Het adres zie je zodra je bent aangemeld.</p></div>` : ''}
-    <p class="small">Vul je uitnodigingscode in. Een terugkoppelcode van je band (12 tekens) werkt ook. Al ingelogd op een ander apparaat? Haal daar een code via <b>Ik → Account → Op ander apparaat inloggen</b>.</p>
+    ${crewInvite()?`<div id="loginScene">${icon('people')}<p>Log in met je eigen Akkoord-account om de taak te bekijken. Daarna kies je of je wilt helpen. Je wordt geen bandlid.</p></div>`:''}
+    <p class="small">${crewInvite()?'':'Vul je uitnodigingscode in. Een terugkoppelcode van je band (12 tekens) werkt ook. '}Al ingelogd op een ander apparaat? Haal daar een code via <b>Ik → Account → Op ander apparaat inloggen</b>.</p>
     <form id="loginForm"><input id="loginCode" aria-label="Code" placeholder="Code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" autocorrect="off" maxlength="300" required>
       <button class="pri">Inloggen</button></form>
     <div id="loginMsg" role="alert"></div>
@@ -307,6 +309,8 @@ async function submit(form?: HTMLFormElement) {
 function signedIn(me: Me) {
   if (!me?.workspace) { location.reload(); return }
   sessionStorage.setItem('akkoord.hello', `Ingelogd als ${me.name}.`);
+  // Assigning the same fragment may only scroll the document, skipping startup.
+  if (crewInvite()) { location.reload(); return }
   const mine = (me.bands ?? [me.workspace]).some(b => b.slug === band());
   const deep = here() !== '/' && !OPEN.test(here());
   if (deep && (!band() || mine)) { location.assign(location.pathname + location.search + location.hash); return }

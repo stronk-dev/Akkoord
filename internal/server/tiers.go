@@ -78,6 +78,8 @@ var personalRoutes = []string{
 // aanhangRoutes: what aanhang may call besides personalRoutes. Every one of
 // them filters its answer by tier; none returns song text.
 var aanhangRoutes = []string{
+	"GET /api/crew", "POST /api/crew", "POST /api/crew/preview",
+	"GET /api/crew/{id}/plot", "GET /api/crew/{id}/media/{asset}",
 	"GET /api/members", "GET /api/members/{id}/avatar", "GET /api/bands/resolve",
 	"GET /api/planner", "GET /api/planner/unseen", "POST /api/planner/seen",
 	"GET /api/search", "GET /api/notices", "POST /api/notices/seen",
@@ -208,7 +210,7 @@ func liveFor(tier string, ev liveEvent) bool {
 	switch ev.Topic {
 	case "band", "members", "settings", "bands", "status", "push":
 		return true
-	case "planner", "recordings", "notices", "talk", "media", "scene": // media: its own audience (mediaAudience) decides further; scene: a ping only
+	case "crew", "planner", "recordings", "notices", "talk", "media", "scene": // media: its own audience (mediaAudience) decides further; scene: a ping only
 		return tier == store.TierAanhang
 	}
 	return false

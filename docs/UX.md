@@ -2385,3 +2385,17 @@ a second device for one member to check independent pause, follows Back,
 then exercises a saved set, takeover, manual turns and an interrupted
 return. The pure route tests and Go tests cover the vocabulary and
 authorization boundaries. Physical audio output remains a separate check.
+
+### Helping at a gig
+
+Open **Taken** on a confirmed gig in Planner or Agenda. A host posts a
+role and can copy a one-use invitation. The musician signs in, checks the
+band, day and role, and chooses whether to apply. The host opens the bell
+notice to confirm one applicant or keep a reserve. Replacing a helper asks
+for confirmation. Return through **Ik → Taken bij optredens**. The online
+dialog clears private content when hidden and checks access on return.
+
+A full member uses **Herinner** in a Planner slot or open proposal. The
+recipient lands on that day part or proposal and can answer there.
+**Ik → Instellingen** separates the band's bell preference from reminder
+notifications on this device.

@@ -31,7 +31,8 @@ func (s *Store) Bands(ctx context.Context, acct int64) ([]MyBand, error) {
 
 func (s localCells) bands(ctx context.Context, acct int64) ([]MyBand, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT w.id, w.name, coalesce(w.slug, ''), coalesce(l.updated_at, 0), m.id, m.instrument,
-		(SELECT count(*) FROM notices n WHERE n.member_id = m.id AND n.read_at IS NULL), m.tier
+		(SELECT count(*) FROM notices n WHERE n.member_id = m.id AND n.read_at IS NULL AND n.kind NOT IN ('crew','reminder')), m.tier,
+        EXISTS(SELECT 1 FROM notices n WHERE n.member_id=m.id AND n.read_at IS NULL AND n.kind IN ('crew','reminder'))
 		FROM members m JOIN workspaces w ON w.id = m.workspace_id LEFT JOIN workspace_logos l ON l.workspace_id = w.id
 		WHERE m.account_id = ? AND m.removed_at IS NULL ORDER BY m.id`, acct)
 	if err != nil {
@@ -39,14 +40,33 @@ func (s localCells) bands(ctx context.Context, acct int64) ([]MyBand, error) {
 	}
 	defer rows.Close()
 	out := []MyBand{}
+	var check []int
 	for rows.Next() {
+		var actions bool
 		var b MyBand
-		if err := rows.Scan(&b.ID, &b.Name, &b.Slug, &b.Logo, &b.Member, &b.Instrument, &b.Unread, &b.Tier); err != nil {
+		if err := rows.Scan(&b.ID, &b.Name, &b.Slug, &b.Logo, &b.Member, &b.Instrument, &b.Unread, &b.Tier, &actions); err != nil {
 			return nil, err
+		}
+		if actions {
+			check = append(check, len(out))
 		}
 		out = append(out, b)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// Answering or closing a question can invalidate a previously unread
+	// notice. Keep the badge consistent with the bell, including on other hats.
+	for _, i := range check {
+		b := &out[i]
+		m := Member{ID: b.Member, Workspace: Workspace{ID: b.ID}, Tier: b.Tier, Account: acct}
+		ns, err := s.notices(ctx, m, true)
+		if err != nil {
+			return nil, err
+		}
+		b.Unread += len(ns)
+	}
+	return out, nil
 }
 
 // AccountMembers returns the account's active members, each with its band.

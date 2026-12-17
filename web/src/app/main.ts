@@ -1,3 +1,4 @@
+import { initCrew, closeCrew, crewInvite } from './crew.ts';
 import { closeMicCheck } from './miccheck.ts';
 import { closePreview } from './recplayer.ts';
 import { initPreviews } from './preview.ts';
@@ -56,6 +57,7 @@ import { returning } from './core.ts';
 import { initAbout, showOver, hasNews, onNews, type OverTab } from './about.ts';
 
 async function route(following?:()=>boolean) {
+  closeCrew();
   closeMicCheck();
   tipHide();
   // A scoped preview belongs to the originating page, even if a cached
@@ -354,6 +356,7 @@ initIk();
 initNotify(); // browser notifications on this device
 initPrefs();
 initTiers();
+initCrew();
 initSecurity();
 initReclaims();
 initBeheer();
@@ -421,7 +424,7 @@ onBandLost(slug => bandGone(slug));
   // A bare URL (the home-screen icon opens /liedjes): the band this device used
   // last, without asking the server first, so it also works offline.
   const last = localStorage.getItem('akkoord.band');
-  if (!band() && last && !PUBLIC.test(here()) && !/^#(ak2|AK1)/.test(decodeURIComponent(location.hash))) {
+  if (!band() && last && !crewInvite() && !PUBLIC.test(here()) && !/^#(ak2|AK1)/.test(decodeURIComponent(location.hash))) {
     let to = last;
     for (const [re, kind] of OLD_OBJ) { // an object link opens in the band that has it (online)
       const m = re.exec(here());

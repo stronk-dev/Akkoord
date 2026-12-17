@@ -151,6 +151,8 @@ little, and Postgres would break the single-binary shape.
 |---|---|---|
 | Accounts, sessions, passkeys, recovery | global | The router validates the session (or signs a short-lived assertion the cell trusts). |
 | Member rows | cell | Joins write the account (global) and member (cell), with retry. |
+| Event staffing | host cell | `crew_jobs` owns `crew_helpers` and `crew_assets`. The signed-in applicant identity can come from another band. Recheck membership, restrictions and expiry at the host. A future remote cell needs explicit revocation and an account inbox query. |
+| Reminder days | band cell | `reminder_days` claims a question for the entire band. Delivery uses the existing bell. |
 | Bell across bands, Web Push | global fan-in | Cells push notice summaries (id, band, kind, path); visibility re-checked by the cell. |
 | *Mijn agenda*, busy days across bands | global, from summaries | Cells publish busy rows only, no band content. |
 | Practice tempo, personal collecties | global / fan-out | Tempo reads drills by shape and tempo from each cell. |

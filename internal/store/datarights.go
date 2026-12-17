@@ -126,6 +126,8 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	// Nummers die ik ken (repertoire.go): my own list. Never a comparison
 	// result: none is stored.
 	// A temporary rate limit, exported without the pool fingerprint.
+	q("crew", `SELECT j.role,e.day,h.state FROM crew_helpers h JOIN crew_jobs j ON j.id=h.job_id
+        JOIN events e ON e.id=j.event_id WHERE h.account_id=? ORDER BY e.day`, acct)
 	q("jam_comparisons", `SELECT event_id, at FROM jam_comparisons WHERE account_id = ? ORDER BY at`, acct)
 	q("tunebook", `SELECT title, artist, created_at FROM tunebook WHERE account_id = ? ORDER BY id`, acct)
 	q("invaller_answers", `SELECT w.name AS band, q.kind, q.instrument, q.day, q.part, k.answer, k.answered_at, k.picked

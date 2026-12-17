@@ -173,6 +173,14 @@ func (s *Store) NotifyMessage(ctx context.Context, m Member, c Conv, msg Message
 // Notices lists m's newest notices (at most 60), dropping any whose
 // conversation m can no longer read.
 func (s *Store) Notices(ctx context.Context, m Member) ([]Notice, error) {
+	return s.notices(ctx, m, false)
+}
+
+func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]Notice, error) {
+	filter := ""
+	if unreadActions {
+		filter = " AND n.kind IN ('crew','reminder') AND n.read_at IS NULL"
+	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.read_at IS NOT NULL, coalesce(bm.display_name, ''), coalesce(bw.name, ''),
 		coalesce(n.conversation_id, 0), coalesce(n.space_id, 0), coalesce(sp.name, ''), coalesce(n.message_id, 0), coalesce(msg.body, ''), coalesce(msg.deleted, 0) OR msg.hidden_at IS NOT NULL,
 		coalesce(n.connection_id, 0), coalesce(bc.state, ''), coalesce(fw.name, ''), coalesce(n.batch_id, 0), coalesce(n.recording_id, 0), msg.at, coalesce(n.tier_request_id, 0),
@@ -180,7 +188,7 @@ func (s *Store) Notices(ctx context.Context, m Member) ([]Notice, error) {
 		FROM notices n LEFT JOIN members bm ON bm.id = n.by_member LEFT JOIN workspaces bw ON bw.id = bm.workspace_id
 		LEFT JOIN spaces sp ON sp.id = n.space_id LEFT JOIN messages msg ON msg.id = n.message_id
 		LEFT JOIN band_connections bc ON bc.id = n.connection_id LEFT JOIN workspaces fw ON fw.id = bc.from_ws
-		WHERE n.member_id = ? ORDER BY n.id DESC LIMIT 60`, m.ID)
+		WHERE n.member_id = ?`+filter+` ORDER BY n.id DESC LIMIT 60`, m.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -227,6 +235,12 @@ func (s *Store) Notices(ctx context.Context, m Member) ([]Notice, error) {
 		if !Full(tier) && (n.Space != 0 || n.Kind == "connect" || n.Kind == "share" || n.Kind == "space" || n.Kind == "event" || n.Kind == "takes" && tier != TierAanhang) {
 			continue // spaces and band connections are lid + invaller business
 		}
+		if n.Kind == "crew" && !s.currentCrewNotice(ctx, m, n) {
+			continue
+		}
+		if n.Kind == "reminder" && !s.pendingReminder(ctx, m, n) {
+			continue
+		}
 		if n.Kind == "approval" {
 			q, err := s.tierRequest(ctx, m.Workspace.ID, n.Request)
 			if err != nil || tier != TierLid || q.AskedBy == m.ID || q.Member == m.ID {
@@ -238,6 +252,9 @@ func (s *Store) Notices(ctx context.Context, m Member) ([]Notice, error) {
 			c, err := s.Conv(ctx, m, n.Conv)
 			if err != nil {
 				continue // gone, or no longer readable: say nothing
+			}
+			if n.Kind == "reminder" && !openReminderProposal(c) {
+				continue
 			}
 			n.ConvTitle = c.Title
 		}

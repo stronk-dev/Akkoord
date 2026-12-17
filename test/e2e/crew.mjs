@@ -1,0 +1,77 @@
+// An outside musician uses an assignment link. Nothing changes in either
+// membership, and losing the assignment closes access on an open device.
+import { page, check, finish, sleep } from './cdp.mjs';
+const [base, hostInvite, guestInvite] = process.argv.slice(2);
+const action = a => '[data-crew="'+a+'"]';
+async function wait(p, selector) {
+  if (!await p.until(`return !!document.querySelector(${JSON.stringify(selector)})`)) {
+    throw Error(selector+' missing, '+await p.ev("return document.querySelector('#crewDialog')?.innerText || document.body.innerText.slice(0,320)"));
+  }
+}
+async function press(p,a) { await wait(p,action(a)); await p.click(action(a)) }
+async function capture(p,name) {
+  for (const [w,h] of [[1440,900],[390,844]]) {
+    await p.size(w,h);
+    await sleep(220);
+    const fit = await p.ev(`const d=document.querySelector('#crewDialog'), b=d.querySelector('[data-crew=close]').getBoundingClientRect();
+      return d.scrollWidth<=d.clientWidth+1&&b.top>=0&&b.right<=innerWidth&&b.bottom<innerHeight&&document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest('[data-crew=close]')!=null`);
+    check(fit, name+' fits and close remains reachable at '+w);
+    if (process.env.SHOTS) await p.shot(process.env.SHOTS+'/crew-'+name+'-'+w+'.png');
+  }
+}
+try {
+  const h=await page(base), g=await page(base);
+  await g.join(guestInvite,'Noor');
+  await h.join(hostInvite,'Jules');
+  await h.size(1440,900);
+  const day = new Date(Date.now()+4*864e5).toISOString().slice(0,10);
+  const event=await h.ev(`const r=await fetch('/api/planner/events',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
+    body:JSON.stringify({day:'${day}',part:'avond',state:'bevestigd',kind:'optreden',place:'De Kelder',start:'20:30',details:{doors:'20:00',soundcheck:'17:45',contact:'Andere persoon',phone:'05990000'}})});return r.json()`);
+  const planner='/planner/'+day.slice(0,7)+'?event='+event.id;
+  await h.go(planner);
+  const btn='[data-crew-event="'+event.id+'"]';
+  await wait(h,btn); await h.click(btn);
+  await press(h,'create');
+  await h.type('#crewRole','sound');
+  await h.type('#crewBrief','Meld je bij de zijingang. De mengtafel staat achter in de zaal.');
+  await h.type('#crewContact','Daan bij de bar');
+  await capture(h,'create');
+  await press(h,'save');
+  await press(h,'invite');
+  await wait(h,'#crewLink');
+  const link=await h.ev("return document.querySelector('#crewLink').value");
+  check(link.startsWith(base+'/ik#crew='),'link uses only a fragment');
+  await g.go(link.slice(base.length));
+  await wait(g,action('apply'));
+  check(await g.ev("return !location.hash && !document.body.innerText.includes('Daan bij de bar')"),'preview removes the fragment and withholds contact');
+  await press(g,'apply');
+  await wait(g,action('withdraw'));
+  const id=await g.ev("return document.querySelector('[data-crew-job]').dataset.crewJob");
+  check(!(await g.text('#crewDialog')).includes('Daan bij de bar'),'pending sees no handover');
+  await h.go(planner+'&crew='+id);
+  await wait(h,action('accept'));
+  check((await h.text('#crewDialog')).includes('Noor'),'host identifies applicant on deep link');
+  await capture(h,'host');
+  await press(h,'accept');
+  await wait(h,action('remove'));
+  await g.go('/ik?crew='+id);
+  await wait(g,'.crewBrief');
+  const handover=await g.text('#crewDialog');
+  check(handover.includes('Daan bij de bar') && handover.includes('17:45') && !handover.includes('Andere persoon') && !handover.includes('05990000'),'confirmed helper sees selected contact and times only',handover);
+  await capture(g,'helper');
+  check(await g.ev(`return (await (await fetch('/api/bands')).json()).length===1 && !JSON.stringify(localStorage).includes('Daan bij de bar')`),'no new membership or browser storage');
+  await g.ev("window.dispatchEvent(new Event('offline'))");
+  check(await g.ev("return !document.querySelector('#crewDialog')"),'losing connectivity clears sensitive content');
+  await g.click('#ikCrew');
+  await wait(g,'.crewBrief');
+  await h.send('Page.bringToFront');
+  await wait(h,action('remove'));
+  await h.ev("window.confirm=()=>true");
+  await press(h,'remove');
+  check(await h.until("return document.getElementById('crewMessage')?.textContent.includes('weer open')"),'host can reopen the task');
+  await g.send('Page.bringToFront');
+  check(await g.until("return document.getElementById('crewBody')?.innerText.length>0 && !document.querySelector('.crewBrief')"),'returning guest loses access');
+  await g.go(link.slice(base.length));
+  check(await g.until("return document.getElementById('crewBody')?.textContent.includes('ongeldig')"),'consumed link cannot be used to sign up again');
+  finish();
+} catch(e) { finish(e) }

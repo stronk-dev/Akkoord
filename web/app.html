@@ -1452,6 +1452,57 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
 .gig h3{margin:0 0 2px;font-size:16px}
 .gig ol{margin:8px 0 0;padding-left:22px}
 .gig.past{opacity:.7}
+/* Gig tasks stay inside a single modal. Only the body scrolls. */
+.gig [data-crew-event]{margin-top:8px;background:var(--bg);display:flex;align-items:center;gap:6px;min-height:40px}
+#ikCrew{justify-self:start;min-height:40px}
+#crewDialog[open]{inset:calc(var(--safe-y) + 10px) calc(var(--safe-r) + 10px) calc(var(--safe-end) + 10px) calc(var(--safe-l) + 10px);margin:auto;width:min(596px,calc(var(--safe-w) - 20px));max-height:calc(var(--safe-h) - 20px);display:flex;flex-direction:column;overflow:hidden;overflow-wrap:anywhere;border-radius:16px;border:1px solid var(--line);font-size:14px}
+#crewDialog header,.crewHead,.crewActions,.crewPerson{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#crewDialog header{flex:none;padding:10px 12px 10px 16px;justify-content:space-between;border-bottom:1px solid var(--line);flex-wrap:nowrap}
+#crewDialog [data-crew=close]{flex:none;width:42px;min-height:42px;background:none;border-color:transparent;padding:0}
+#crewDialog [data-crew=close]:hover{background:var(--card)}
+#crewBody,#crewDialog article,#crewForm,.crewShare{display:grid;gap:12px;align-content:start}
+#crewBody{overflow:auto;overscroll-behavior:contain;padding:16px;scroll-padding:16px}
+#crewBody[inert]{opacity:.65}
+#crewMessage:not(:empty){padding:10px 16px;flex:none;color:var(--accent-text);background:var(--card);font-weight:550}
+#crewBody article{border:1px solid var(--line);border-radius:14px;padding:14px}
+#crewBody article:focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
+#crewBody h3{margin:0;font-size:17px;display:flex;align-items:center;gap:8px}
+#crewBody h3 .ic{width:32px;height:32px;padding:6px;background:var(--card);border-radius:9px;color:var(--accent-text)}
+#crewBody button{white-space:normal;min-height:38px}
+#crewBody a{color:var(--accent-text);width:fit-content}
+.crewHead{justify-content:space-between}
+.crewState{background:var(--card);color:var(--mut);padding:4px 9px;border-radius:8px;font-size:13px;font-weight:600}
+.crewState[data-state=confirmed]{background:light-dark(#e2f5e8,#143c23);color:light-dark(#176436,#91e9ad)}
+.crewState[data-state=pending]{background:light-dark(#fff0cc,#453811);color:light-dark(#835300,#ffd783)}
+.crewBrief{white-space:pre-wrap}
+.crewActions p,.crewPerson span{flex:1 1 152px}
+.crewPerson{border-top:1px solid var(--line);padding-top:10px}
+.crewPerson small{color:var(--mut);font-size:13px}
+#crewBody dl{display:flex;gap:14px;flex-wrap:wrap;margin:0}
+#crewBody dt{color:var(--mut);font-size:13px}
+#crewBody dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+#crewBody summary{cursor:pointer;padding-block:6px}
+#crewBody ol{margin:6px 0;padding-left:22px}
+#crewBody [data-crew=cancel]{color:var(--accent-text);background:transparent}
+#crewForm{padding:0}
+#crewScope:empty{display:none}
+#crewForm label{display:grid;gap:5px;font-weight:600}
+#crewForm :is(input:not([type=checkbox]),textarea,select),#crewLink{width:100%;font-size:16px;font-weight:400;padding:10px;min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:8px}
+#crewForm textarea{resize:vertical}
+#crewForm fieldset{margin:0;padding:8px;border-radius:10px;border:1px solid var(--line)}
+#crewForm fieldset label{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:400}
+#crewForm input[type=checkbox]{flex:none;width:18px;height:18px;accent-color:var(--action)}
+.crewShare{padding:12px;background:var(--card);border-radius:12px}
+#crewLink{flex:1 1 150px}
+@media(max-width:600px){
+  #crewBody{padding:12px}
+  #crewBody article{padding:12px}
+  #crewBody button,#ikCrew,.gig [data-crew-event]{min-height:44px}
+  .crewPerson span{flex-basis:100%}
+  .crewActions button,.crewPerson button{flex:1 1 auto}
+}
+@media print{#crewDialog[open]{display:none}}
+
 .waitwrap{text-align:center}
 .waitwrap akkoord-mascot{width:96px;display:inline-block}
 #lItems li[aria-current=step]{border-color:var(--acc);box-shadow:inset 4px 0 var(--acc);background:color-mix(in srgb,var(--acc) 10%,var(--card))}
@@ -1732,6 +1783,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
       <a href="/ik/account" data-tab="account"><span data-ic="key"></span> Account</a>
       <a href="/ik/instellingen" data-tab="instellingen"><span data-ic="sliders"></span> Instellingen</a>
     </nav>
+    <button class="sm" id="ikCrew" hidden><span data-ic="people"></span> Mijn taken bij optredens</button>
     <section id="ikProfile" class="ikpane"></section>
     <section id="ikSettings" class="ikpane" hidden></section>
     <section id="ikAccount" class="ikpane" hidden></section>
