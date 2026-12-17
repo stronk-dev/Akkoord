@@ -1,6 +1,6 @@
 # Akkoord roadmap
 
-**17 December 2026 · through Bronnen, shared controls and server administration.** The [changelog](CHANGELOG.md) covers release details and migrations. An open proposal needs a reason to start. A missing test calls for checking the existing path first.
+**17 December 2026 · through song discovery and screen layout.** The [changelog](CHANGELOG.md) covers release details and migrations. An open proposal needs a reason to start. A missing test calls for checking the existing path first.
 
 ## Delivery order
 
@@ -8,6 +8,8 @@ Keep the music work independent of the storage destination. A field check can wa
 
 | Order | Journey | Stop when |
 |---|---|---|
+| Implemented | Start or supplement a song | Compare recordings, review missing links, try [optional catalogue](CATALOGUE.md) progressions and preserve existing revisions. Verify large-index costs and correction effort separately before expanding automation. |
+| Implemented | Read a repeating verse on stage | Scherm and Podium can share an opening column between a short intro and half a verse without separating chords from words. |
 | Implemented | Control recording growth | The [worker](../deploy/stems/README.md) processes current and historical recordings. An admin can narrow automatic selection, preview savings and retain existing sets. A musician can request one deferred session. Dual copies recover independently of the encoder. See [DESIGN §9](DESIGN.md#9-session-recordings-opnames). |
 | Implemented | Listen and play along | Meespelen, the recording player, preview controls and video hand off between sources. Mini, stage and full screen follow the active clock. Physical lock-screen playback is a separate check below. |
 | Implemented | Prepare for rehearsal | Bezetting inherits band roles through song, arrangement, set and rehearsal. The [private worklist](PRACTICE.md) supports parts, changes, collections, sessions and offline edits. |
