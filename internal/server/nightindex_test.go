@@ -104,3 +104,92 @@ func TestNightIndex(t *testing.T) {
 	exec("UPDATE members SET tier='aanhang' WHERE id=?", C)
 	want(t, c.do("GET", route, nil, nil), 403)
 }
+
+// A band uploads the recorder separately, after playing the planned set.
+// The log already counts these chapters. The list and the detail must agree.
+func TestSessionGroups(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Repetitie")
+	other, _ := st.CreateWorkspace(ctx, "Anders")
+	a, b := joined(t, ts, st, ws, "Anna"), joined(t, ts, st, ws, "Bas")
+	outsider := joined(t, ts, st, other, "Dirk")
+	owner := meID(a)
+	const day = "2026-12-13"
+	const loose = "n2026-12-13_middag_0"
+	event := func(part string) int64 {
+		return nightExec(t, st, `INSERT INTO events(workspace_id,day,part,kind,place) VALUES(?,?,?,'repetitie','Hal')`, ws, day, part)
+	}
+	ev := event("middag")
+	key := store.NightKey(day, "middag", ev)
+	page := func(c *client, filter string) []store.NightIndexRow {
+		var p store.NightIndexPage
+		want(t, c.do("GET", "/api/sessions?today=2026-12-17"+filter, nil, &p), 200)
+		return p.Past
+	}
+	check := func(c *client, k, plan string, groups ...string) {
+		t.Helper()
+		var result struct {
+			Key, Plan string
+			Groups    []string
+		}
+		want(t, c.do("GET", "/api/sessions/resolve?groups=1&key="+k, nil, &result), 200)
+		if result.Key != k || result.Plan != plan || !eq(result.Groups, groups...) {
+			t.Fatalf("groups for %s: %+v", k, result)
+		}
+	}
+	src := nightExec(t, st, `INSERT INTO recordings(workspace_id,day,part,uploaded_by,size,state,visibility,chapters_json)
+ VALUES(?,?,'middag',?,1,'published','private','[{"id":"a","title":"Blauw"}]')`, ws, day, owner)
+	check(a, loose, "")
+	check(b, key, "")
+	if aRows, bRows := page(a, ""), page(b, ""); len(aRows) != 2 || len(bRows) != 1 || bRows[0].Recordings != 0 {
+		t.Fatal("private round grouped or exposed")
+	}
+	nightExec(t, st, "UPDATE recordings SET visibility='band' WHERE id=?", src)
+	nightExec(t, st, `INSERT INTO recordings(workspace_id,day,part,uploaded_by,size,state,visibility,source_id,source_rev,source_chapter,chapters_json)
+ VALUES(?,?,'middag',?,1,'published','band',?,1,'a','[{"title":"Blauw"}]')`, ws, day, owner, src)
+	nightExec(t, st, `INSERT INTO media(workspace_id,day,part,uploader_id,kind,state,size,created_at,updated_at) VALUES(?,?,'middag',?,'photo','ready',1,1,1)`, ws, day, owner)
+	check(b, key, key, loose)
+	check(b, loose, key, loose)
+	check(outsider, loose, "")
+	check(outsider, key, "")
+	for _, filter := range []string{"", "&place=Hal&song=Blauw&limit=1"} {
+		p := page(b, filter)
+		if len(p) != 1 || p[0].Key != key || p[0].Takes != 1 || p[0].Recordings != 1 || p[0].Played != 1 || p[0].Photos != 0 {
+			t.Fatalf("projected session: %+v", p)
+		}
+	}
+	if p := page(a, ""); len(p) != 1 || p[0].Photos != 1 {
+		t.Fatalf("own tray: %+v", p)
+	}
+	nightExec(t, st, `INSERT INTO recordings(workspace_id,day,part,event_id,uploaded_by,size,state,visibility)
+ VALUES(?,?,'middag',?,?,1,'draft','private')`, ws, day, ev, owner)
+	check(a, loose, key, key, loose)
+	check(b, loose, key, loose)
+	if p := eventPlayed(t, b, ev); p == nil || len(p.Items) != 1 {
+		t.Fatal("missing automatic play")
+	}
+	// Only the matching part is relevant. No part requires a unique day.
+	evening := event("avond")
+	check(b, key, key, loose)
+	nightExec(t, st, "UPDATE recordings SET part=NULL WHERE workspace_id=? AND event_id IS NULL", ws)
+	check(b, key, "")
+	nightExec(t, st, "DELETE FROM events WHERE id=?", evening)
+	check(b, key, key, "n2026-12-13__0")
+	nightExec(t, st, "UPDATE recordings SET part='middag' WHERE workspace_id=? AND event_id IS NULL", ws)
+	second := event("middag")
+	check(b, key, "")
+	check(b, loose, "")
+	if p := page(b, ""); len(p) != 3 {
+		t.Fatalf("ambiguous day: %+v", p)
+	}
+	if eventPlayed(t, b, ev) != nil || eventPlayed(t, b, second) != nil {
+		t.Fatal("ambiguous recording counted")
+	}
+	nightExec(t, st, "DELETE FROM events WHERE id=?", second)
+	nightExec(t, st, "UPDATE events SET state='optie' WHERE id=?", ev)
+	check(b, key, "")
+	if p := page(b, ""); len(p) != 2 {
+		t.Fatalf("unconfirmed event: %+v", p)
+	}
+}

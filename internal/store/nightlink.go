@@ -38,6 +38,53 @@ func seesNight(ctx context.Context, tx *sql.Tx, m Member, n Night, media NightMe
 	return false, rows.Err()
 }
 
+// matchedRounds projects the same unambiguous shared audio used by Gespeeld.
+// A match groups existing night keys for display. It never changes ownership,
+// publication, the physical album, a review queue or an archive key.
+const matchedRounds = `SELECT DISTINCT r.day,coalesce(r.part,'') raw,e.part,e.id ev
+ FROM events e JOIN recordings r ON r.workspace_id=e.workspace_id AND r.day=e.day
+ WHERE e.workspace_id=?1 AND e.state='bevestigd' AND r.event_id IS NULL AND ` + bandNightRec
+
+// SessionGroups returns the plan and the actual audio/album keys to browse.
+// No private-only round can establish a match. Keep the event's own group
+// available only when this viewer can see its contents.
+func (s *Store) SessionGroups(ctx context.Context, m Member, n Night, media NightMediaAccess) (string, []string, error) {
+	if !Full(m.Tier) {
+		return "", nil, nil
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return "", nil, err
+	}
+	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, `WITH matches AS (`+matchedRounds+` AND e.day=?2)
+ SELECT raw,part,ev FROM matches WHERE ev=CASE WHEN ?3!=0 THEN ?3 ELSE
+ (SELECT ev FROM matches WHERE raw=?4) END ORDER BY raw DESC`, m.Workspace.ID, n.Day, n.Event, n.Part)
+	if err != nil {
+		return "", nil, err
+	}
+	defer rows.Close()
+	var plan Night
+	var keys []string
+	for rows.Next() {
+		var raw string
+		plan.Day = n.Day
+		if err := rows.Scan(&raw, &plan.Part, &plan.Event); err != nil {
+			return "", nil, err
+		}
+		keys = append(keys, NightKey(n.Day, raw, 0))
+	}
+	if err := rows.Err(); err != nil || len(keys) == 0 || (n.Event != 0 && n != plan) {
+		return "", nil, err
+	}
+	if ok, err := seesNight(ctx, tx, m, plan, media); err != nil {
+		return "", nil, err
+	} else if ok {
+		keys = append([]string{plan.Key()}, keys...)
+	}
+	return plan.Key(), keys, nil
+}
+
 // LinkedNight gives precedence to a fresh loose upload at the same address.
 // An old bookmark must not reveal that a private upload ever existed.
 func (s *Store) LinkedNight(ctx context.Context, m Member, n Night, media NightMediaAccess) (Night, error) {

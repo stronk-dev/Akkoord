@@ -97,5 +97,31 @@ try {
   check(other.key===key&&other.event===0&&await hidden(), 'bookmark and recording reveal no private round to bandmate');
   await b.go('/opnames/sessie/n'+day+'_avond_'+event+'?deel=opnames');
   check(await b.until("return !!document.querySelector('#rnSession .sessionLinks')&&rnRec.hidden&&!vRec.textContent.includes('Privéronde')"), 'bandmate sees the new appointment without the private recording');
+  // One plan, one separately uploaded band round, no physical rewrite.
+  const rehearsal=past(9), raw='n'+rehearsal+'_middag_0';
+  const plan=await api(a,'/api/planner/events',{day:rehearsal,part:'middag',kind:'repetitie',state:'bevestigd',start:'15:00',place:'De Schuur'});
+  const target='n'+rehearsal+'_middag_'+plan.id;
+  const seed=sql=>execFileSync('sqlite3',[db,'.timeout 3000',sql]);
+  seed(`INSERT INTO recordings(workspace_id,day,part,uploaded_by,name,size,received,state,visibility,chapters_json)
+    SELECT workspace_id,'${rehearsal}','middag',id,'Bandronde',64,64,'published','band','[{"id":"t","title":"Zomerregen"}]' FROM members WHERE id=${me.id}`);
+  await a.go('/sessies');
+  check(await a.until(`const rows=[...document.querySelectorAll('.snPast .snLine')].filter(e=>e.href.includes('n${rehearsal}_'));
+    return rows.length===1 && rows[0].textContent.includes('1 liedje gespeeld · 1 opname')`),'one rehearsal with played count and matching audio');
+  await a.click(`.snPast a[href*="${target}"]`);
+  await a.until("return !!document.querySelector('#rnSession [data-discuss]')");
+  await a.click('#rnSession a[href$="?deel=opnames"]');
+  check(await a.until(`return rnRec.textContent.includes('Bandronde')&&!!document.querySelector('#rnSession a[href*="${target}?deel=plan"]')&&!document.querySelector('[data-link-night]')`),'appointment reaches separately uploaded audio and retains the plan');
+  await a.go('/opnames/sessie/'+raw);
+  check(await a.until(`return rnRec.textContent.includes('Bandronde')&&!!document.querySelector('#rnSession a[href*="${target}?deel=gespeeld"]')`),'old loose audio bookmark reaches wrap-up');
+  seed(`INSERT INTO recordings(workspace_id,day,part,event_id,uploaded_by,name,size,received,state,visibility)
+    SELECT workspace_id,'${rehearsal}','middag',${plan.id},id,'Extra ronde',64,64,'published','band' FROM members WHERE id=${me.id}`);
+  await a.go('/opnames/sessie/'+target+'?deel=opnames');
+  check(await a.until(`return rnRec.textContent.includes('Extra ronde')&&!!document.querySelector('#rnSession .sessionActions a[href*="${raw}"]')`),'direct and separate audio groups remain reachable');
+  for(const [w,h] of [[1440,900],[390,844]]){
+    await a.size(w,h);
+    await shot(a,w,'groups','#rnSession');
+  }
+  await a.click(`#rnSession .sessionActions a[href*="${raw}"]`);
+  check(await a.until("return rnRec.textContent.includes('Bandronde')"),'switch groups without changing membership');
   finish();
 } catch (e) { finish(e) }

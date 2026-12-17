@@ -47,6 +47,7 @@ try{
         && (innerWidth>700||sub.scrollWidth<=sub.clientWidth+1)`),'song toolbar fits and groups shortcuts at '+w);
     check(await a.ev(`const b=sRoles.getBoundingClientRect(), hint=sMineParts.getBoundingClientRect(), status=sState.getBoundingClientRect(),panes=document.querySelector('.sbar .panes').getBoundingClientRect();
       return hint.height>0&&hint.top>=b.bottom-1&&b.width<155&&(innerWidth<701||Math.abs(panes.left-status.right)<20)`),'compact Bezetting, role below, status by view controls at '+w);
+    check(await a.ev(`return pEdit.offsetWidth>0&&getComputedStyle(pEdit,'::after').content.includes('Bewerken')`),'editor toggle has a visible label at '+w);
     if(process.env.E2E_SHOTS)await a.shot(process.env.E2E_SHOTS+'/song-tools-'+w+'.png');
     if(w===390)await a.click('#sActions');
   }

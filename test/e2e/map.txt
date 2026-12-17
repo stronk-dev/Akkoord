@@ -221,7 +221,7 @@ internal/server/practice.go     practice reeks tiers
 internal/store/practice.go      practice reeks tiers
 internal/server/played.go       played songs
 internal/store/played.go        played songs
-internal/store/playednight.go   played tracks
+internal/store/playednight.go   played tracks sessies sessionpage
 internal/server/search.go       search tiers
 internal/store/search.go        search tiers
 web/src/music/beat.ts           play practice embed

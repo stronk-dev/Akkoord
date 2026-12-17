@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-17-losse-ronde",
+    "date": "2026-12-17",
+    "title": "Je repetitie en de opname bij elkaar",
+    "items": [
+      "Past een losse bandopname bij één bevestigde afspraak? In Sessies zie je de gespeelde liedjes, takes en opname nu op één regel. Via Opnames kun je meteen terugluisteren.",
+      "Bij meerdere afspraken op hetzelfde dagdeel blijft een losse opname apart. Kies dan de juiste afspraak in de opname-editor.",
+      "Bij Liedjes staat nu ook op de computer Bewerken naast het pictogram onder Voorbereiden."
+    ]
+  },
+  {
     "id": "2026-12-17-sessies",
     "date": "2026-12-17",
     "title": "Van repetitie tot terugluisteren",

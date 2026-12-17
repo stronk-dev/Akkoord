@@ -6,6 +6,11 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Group unambiguous separately uploaded band rounds with the session behind
+  Gespeeld. Prevent duplicate automatic plays for competing appointments in
+  the same day part. Keep recording, album, archive and review keys unchanged.
+  The desktop editor toggle now displays its label.
+
 ## v2026.12.17.8 (2026-12-17)
 
 - Migration 0079 keeps every existing member role as usual. Profile saves

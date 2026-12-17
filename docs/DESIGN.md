@@ -625,6 +625,18 @@ and play history. Upcoming results use the viewer's day and hour. The cost
 flag uses the viewer's running balance with people in visible expenses.
 Payments have no per-expense allocation. `/api/sessies` still lists batches.
 
+**Separate uploads.** The session index and automatic play log share the
+same conservative rule. A band-visible session recording with no event can
+match a confirmed appointment only if it is the only appointment that day
+in that part (or the only one that day when the recording has no part).
+An explicit event ID wins. Private-only nights and photos alone never
+establish a match. The index combines counts for the matched keys after
+visibility filtering. For full members `GET /api/sessions/resolve?groups=1&key=…`
+also returns the plan and the actual visible night keys for that plan when
+there is a match. This grouping is reversible on the next read. Album
+settings, bookmarks, review progress, archives and recording metadata
+continue to use the original keys.
+
 **Linking a loose night.** `POST /api/sessions/link` creates a planner event
 and changes the grouping keys, recording revisions and review references in
 one transaction. It keeps file paths, ownership and audiences. Migration

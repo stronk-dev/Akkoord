@@ -78,10 +78,12 @@ const nightBalances = `
 // member. A tray remains its uploader's only. Recording sources and published
 // takes appear in separate columns, never including condensed copies.
 var nightIndexSQL = `WITH` + nightBalances + `
+ matched AS MATERIALIZED (` + matchedRounds + `),
  rec AS (
-   SELECT r.id,r.day,coalesce(r.part,'') part,coalesce(r.event_id,0) ev,
+   SELECT r.id,r.day,coalesce(x.part,r.part,'') part,coalesce(r.event_id,x.ev,0) ev,
           r.source_rev,r.source_id,r.visibility,r.state,r.chapters_json,r.name
-   FROM recordings r WHERE r.workspace_id=?1 AND r.kind='session' AND r.parent_id IS NULL
+   FROM recordings r LEFT JOIN matched x ON r.event_id IS NULL AND x.day=r.day AND x.raw=coalesce(r.part,'')
+   WHERE r.workspace_id=?1 AND r.kind='session' AND r.parent_id IS NULL
      AND (r.state!='uploading' OR r.uploaded_by=?2) AND ` + visibleSQL("?2") + `
  ),
  audio AS (
@@ -90,9 +92,10 @@ var nightIndexSQL = `WITH` + nightBalances + `
    FROM rec GROUP BY day,part,ev
  ),
  album AS (
-   SELECT day,part,event_id ev,sum(kind='photo') photos,sum(kind='video') videos
-   FROM media WHERE workspace_id=?1 AND (uploader_id=?2 OR (shared_at>0 AND state='ready' AND warn=''))
-   GROUP BY day,part,event_id
+   SELECT m.day,coalesce(x.part,m.part) part,coalesce(x.ev,m.event_id) ev,sum(m.kind='photo') photos,sum(m.kind='video') videos
+   FROM media m LEFT JOIN matched x ON m.event_id=0 AND x.day=m.day AND x.raw=m.part
+   WHERE m.workspace_id=?1 AND (m.uploader_id=?2 OR (m.shared_at>0 AND m.state='ready' AND m.warn=''))
+   GROUP BY 1,2,3
  ),
  nights AS (
    SELECT day,part,id ev FROM events WHERE workspace_id=?1 AND state!='geschrapt'

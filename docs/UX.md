@@ -1595,6 +1595,10 @@ to the conversation. They do not notify people who have yet to vote.
   availability or unfinished work. A *Kan* answer does not prove attendance.
   *Sessie vastleggen* creates a confirmed appointment. *Afspraak maken*
   attaches an existing loose session without changing its audience.
+  When a separate band recording matches one confirmed appointment without
+  ambiguity, show their totals on one line. The recording opens with links
+  back to its plan and wrap-up. If more than one recording or album group
+  belongs to that appointment, switch between the groups inside *Opnames*.
 - **Session detail.** *Sessie openen* in Planner and existing
   `/repetitie/{eventId}` links lead to `/opnames/sessie/{key}`. *Repetitie*
   or *Afspraak* opens planning and discussion. *Opnames* shows media and takes.
