@@ -1,8 +1,9 @@
 package server
 
 import (
-	"github.com/stronk-dev/akkoord/internal/store"
 	"testing"
+
+	"github.com/stronk-dev/akkoord/internal/store"
 )
 
 func TestSongRoles(t *testing.T) {
@@ -114,4 +115,97 @@ func TestSongRoles(t *testing.T) {
 	if !r.Parts[0].Review || r.Parts[0].State != "open" {
 		t.Fatal("departed player still counts", r)
 	}
+}
+
+func TestSongRolesArrangements(t *testing.T) {
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(t.Context(), "Trio")
+	a := joined(t, ts, st, ws, "Anna")
+	into, _ := mkSong(t, a, "Title: Avondlicht\n\n[Vers]\nC\n")
+	from, _ := mkSong(t, a, "Title: Morgenlicht\n\n[Vers]\nAm\n")
+	get := func(path string) store.SongRoles {
+		t.Helper()
+		var r store.SongRoles
+		want(t, a.do("GET", path, nil, &r), 200)
+		return r
+	}
+	role := store.SongPart{State: "open", Label: "Trompet"}
+	fromPath := "/api/songroles/" + itoa(from)
+	intoPath := "/api/songroles/" + itoa(into)
+	want(t, a.do("PUT", fromPath, store.RoleEdit{Base: get(fromPath).Base, Part: &role}, nil), 200)
+	var sl store.Setlist
+	want(t, a.do("POST", "/api/setlists", map[string]any{"name": "Vrijdag", "items": []SetItem{{Song: from}, {Song: into}}}, &sl), 201)
+	setPath := fromPath + "?set=" + itoa(sl.ID)
+	override := get(setPath)
+	role.Label = "Bugel"
+	want(t, a.do("PUT", setPath, store.RoleEdit{Key: override.Parts[0].Key, Base: override.Base, Part: &role}, nil), 200)
+	var merged store.MergeResult
+	want(t, a.do("POST", "/api/songs/"+itoa(into)+"/merge", map[string]any{"with": from}, &merged), 200)
+	ver := intoPath + "?version=" + itoa(from)
+	if len(get(intoPath).Parts) > 0 || get(ver).Parts[0].Label != "Trompet" || get(ver + "&set=" + itoa(sl.ID)).Parts[0].Label != "Bugel" {
+		t.Fatal("merge failed to preserve exceptions")
+	}
+	want(t, a.do("POST", "/api/merges/"+itoa(merged.ID)+"/undo", nil, nil), 200)
+	if get(fromPath).Parts[0].Label != "Trompet" || get(setPath).Parts[0].Label != "Bugel" {
+		t.Fatal("undo lost exceptions")
+	}
+	// Fork twice, carrying the arrangement decision without copying it to the song.
+	songPath := "/api/songs/" + itoa(from)
+	var v store.Version
+	want(t, a.do("POST", songPath+"/versions", map[string]any{"base": getVerSong(t, a, from).Rev, "name": "Klein"}, &v), 201)
+	scoped := fromPath + "?version=" + itoa(v.ID)
+	cur := get(scoped)
+	role.Label = "Fluit"
+	want(t, a.do("PUT", scoped, store.RoleEdit{Base: cur.Base, Key: cur.Parts[0].Key, Part: &role}, nil), 200)
+	var fork store.Version
+	want(t, a.do("POST", songPath+"/versions", map[string]any{"base": getVerSong(t, a, v.ID).Rev, "from": v.ID, "name": "Trio"}, &fork), 201)
+	if get(fromPath + "?version=" + itoa(fork.ID)).Parts[0].Label != "Fluit" || get(fromPath).Parts[0].Label != "Trompet" {
+		t.Fatal("fork lost arrangement or rewrote song")
+	}
+}
+
+func TestSongRolesStaleTargets(t *testing.T) {
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(t.Context(), "Trio")
+	a := joined(t, ts, st, ws, "Anna")
+	b := joined(t, ts, st, ws, "Jules")
+	song, _ := mkSong(t, a, "Title: Avondlicht\n\n[Vers]\nC\n")
+	get := func(path string) store.SongRoles {
+		t.Helper()
+		var r store.SongRoles
+		want(t, a.do("GET", path, nil, &r), 200)
+		return r
+	}
+	root := "/api/songroles/" + itoa(song)
+	role := store.SongPart{State: "open", Label: "Tweede stem"}
+	initial := get(root)
+	want(t, b.do("PUT", "/api/planner/roles", map[string]any{"roles": []string{"zang"}}, nil), 200)
+	want(t, a.do("PUT", root, store.RoleEdit{Base: initial.Base, Part: &role}, nil), 409)
+
+	event := mkEvent(t, a, "2030-07-12", "avond", "repetitie")
+	agenda := "/api/agenda/" + itoa(event.ID)
+	items := []agendaItem{{ID: "a1", Song: song}, {ID: "b2", Topic: "Volgende maand"}}
+	want(t, b.do("PUT", agenda, map[string]any{"rev": 0, "items": items, "current": "a1"}, nil), 200)
+	night := root + "?event=" + itoa(event.ID)
+	eventEdit := store.RoleEdit{Base: get(night).Base, Part: &role}
+	want(t, b.do("PUT", agenda, map[string]any{"rev": 1, "items": items, "current": "b2"}, nil), 200)
+	want(t, a.do("PUT", night, eventEdit, nil), 200)
+	if len(get(night).Parts) != 2 || len(get(root).Parts) != 1 {
+		t.Fatal("agenda move retargeted the change")
+	}
+	want(t, b.do("PUT", agenda, map[string]any{"rev": 2, "items": items[1:]}, nil), 200)
+	want(t, a.do("GET", night, nil, nil), 404)
+	want(t, b.do("PUT", agenda, map[string]any{"rev": 3, "items": items}, nil), 200)
+	if len(get(night).Parts) != 1 {
+		t.Fatal("removed agenda item revived an old substitution")
+	}
+
+	var sl store.Setlist
+	want(t, a.do("POST", "/api/setlists", map[string]any{"name": "Vrijdag", "items": []SetItem{{Song: song}}}, &sl), 201)
+	setPath := root + "?set=" + itoa(sl.ID)
+	previous := get(setPath)
+	for i, items := range [][]SetItem{{}, {{Song: song}}} {
+		want(t, a.do("PUT", "/api/setlists/"+itoa(sl.ID), map[string]any{"rev": i + 1, "name": "Vrijdag", "items": items}, nil), 200)
+	}
+	want(t, a.do("PUT", setPath, store.RoleEdit{Base: previous.Base, Part: &role}, nil), 409)
 }

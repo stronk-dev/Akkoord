@@ -37,21 +37,22 @@ const problem = (r:SongRoles,p:SongPart) => {
   if (!p.players.some(a=>answer(r,a)==='kan')) return 'Onzeker';
   return p.review?'Opnieuw kiezen':'';
 };
+const pretty=(s:string)=>s.slice(0,1).toLocaleUpperCase('nl')+s.slice(1);
 const roster = (r:SongRoles,p:SongPart) => p.state==='skip'?'Niet nodig':p.state==='open'?'Open':
   p.players.map(a=>[name(r,a.id),a.offer?'aangeboden':p.source==='lineup'?'':'afgesproken',
     r.event?({niet:'kan niet',kan:'kan',misschien:'misschien'}[answer(r,a)??'']??'geen antwoord'):''
   ].filter(Boolean).join(' · ')).join(', ');
-const describe = (r:SongRoles,p?:SongPart|null) => p?[p.label,roster(r,p),p.cue].filter(Boolean).join(' · '):'Volgens bovenliggende bezetting';
+const describe = (r:SongRoles,p?:SongPart|null) => p?[p.label,roster(r,p),p.cue].filter(Boolean).join(' · '):'Geen eigen afspraak';
 
 const styles = `
 dialog.dlg.songRoles{width:min(580px,var(--safe-w));padding:0;overflow-wrap:anywhere}
-.songRoles .srHead,.songRoles .srLine,.srSummary summary,.srSong{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.songRoles .srHead,.srSummary summary,.srSong{display:flex;align-items:center;gap:12px;justify-content:space-between}
 .srHead{position:sticky;top:0;z-index:1;background:var(--bg);border-bottom:1px solid var(--line);padding:14px 18px}
 .srHead h2{margin-bottom:4px}
 .srHead button{flex:none}
 .srBody{padding:16px 18px calc(18px + var(--safe-b));display:grid;gap:14px}
 .srBody>*,.srSummary,.srSong>span,.srLine>*{min-width:0}
-.srBody section,.srDraft{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel,var(--bg))}
+.srBody section,.srDraft{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel,var(--bg))}
 .songRoles .srBody form{padding:0}
 .songRoles .srBody form label{display:grid;gap:6px;min-width:0}
 .srBody input,.srBody select{width:100%;min-width:0;font-size:16px}
@@ -59,6 +60,22 @@ dialog.dlg.songRoles{width:min(580px,var(--safe-w));padding:0;overflow-wrap:anyw
 .srBody form .srPeople label{grid-template-columns:minmax(0,1fr) minmax(135px,45%);align-items:center}
 .srBody .srPeople small,.srSong small{display:block;color:var(--mut);margin-top:3px}
 .srActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.srActions button{white-space:normal;height:auto;min-width:0;overflow-wrap:anywhere}
+.srLine{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px}
+.srLine>div{display:grid;gap:3px}
+.srLine [data-role=more]{width:42px;grid-column:3}
+.srLine [data-role=more][aria-expanded=true]{background:var(--ink);color:var(--bg)}
+.srLine [data-role=practice]{max-width:36vw;white-space:normal;height:auto}
+.srBody .srExtra{border-top:1px solid var(--line);padding-top:10px}
+.srBody .srExtra:empty{display:none}
+.srBody .srExtra button{flex:1 1 auto}
+.srBody section{scroll-margin:88px 0 12px}
+.srBody section:has([aria-expanded=true]){border-color:var(--accent-text)}
+.srBody section:focus{outline:2px solid var(--accent-text);outline-offset:1px}
+.srBody .srLine b{font-size:16px}
+.srHead>div{min-width:0}
+.srHead .small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srSummary .srSong small{line-height:1.55}
 .songRoles .srHead button,.srBody button,.srSummary summary,.srSong{min-height:40px}
 .srWarn,.srBody [role=alert]{color:var(--accent-text);font-weight:600}
 .srBody details>div{margin-top:10px}
@@ -72,15 +89,19 @@ dialog.dlg.songRoles{width:min(580px,var(--safe-w));padding:0;overflow-wrap:anyw
 .srSummary .srSong .ic{flex:none}
 .srSummary .srSong:is(:focus-visible,:hover){background:var(--bg)}
 @media(max-width:700px){.songRoles .srHead button,.srBody button,.srSummary summary,.srSong{min-height:44px}
+.srActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.srActions button{width:100%;height:100%}
+.srActions button:only-child,.srActions [data-role=replace]{grid-column:1/-1}
 .srBody{padding-inline:14px;gap:12px}.srHead{padding:12px 14px}.srSummary summary{gap:7px}.srBody section{padding:12px}}
 `;
 let dialog:HTMLDialogElement|undefined;
+let opening=0;
 let activeOwner='';
 let refreshSummary:(()=>void)|undefined;
 export function initSongRoles(){
   const style=document.createElement('style'); style.textContent=styles; document.head.append(style);
   on('me',()=>{ if (activeOwner!==owner()||!full()) dialog?.close() });
-  on('route',()=>dialog?.close());
+  on('route',()=>{opening++;dialog?.close()});
   onLive(e=>{ if(e.type==='changed'&&['planner','members','songroles','setlists','agenda'].includes(e.topic??'')) refreshSummary?.() });
   addEventListener('online',()=>refreshSummary?.());
 }
@@ -109,12 +130,13 @@ export function roleSummary(box:HTMLElement,set:number,event?:number){
         const issue=problem(r,p);
         const absent=p.players.filter(a=>answer(r,a)==='niet').map(a=>name(r,a.id));
         if(issue) gaps.set(issue,(gaps.get(issue)??0)+1);
-        if(issue||absent.length) alerts.push([p.label,issue,absent.length?absent.join(', ')+' kan niet':''].filter(Boolean).join(' · '));
+        if(issue||absent.length) alerts.push([pretty(p.label),issue,absent.length?absent.join(', ')+(absent.length>1?' kunnen niet':' kan niet'):''].filter(Boolean).join(' · '));
       }
-      const detail=alerts.length?alerts.join(' / '):r.parts.filter(p=>p.state!=='skip').map(p=>p.label+' · '+p.players.map(a=>name(r,a.id)).join(', ')).join(' / ')||'Geen partijen nodig';
-      return `<button class="srSong" data-role-index="${i}"><span>${esc(r.title||'Naamloos')}${r.version?' · vaste versie':''}<small>${esc(detail)}</small></span>${icon(alerts.length?'warn':'right')}</button>`;
+      const parts=r.parts.filter(p=>p.state!=='skip');
+      const detail=alerts.length?alerts.map(esc).join('<br>'):esc(parts.map(p=>pretty(p.label)+' · '+p.players.map(a=>name(r,a.id)).join(', ')).join(' / ')||(r.parts.length?'Geen partijen nodig':'Nog geen partijen'));
+      return `<button class="srSong" data-role-index="${i}"><span>${esc(r.title||'Naamloos')}${r.version?' · vaste versie':''}<small>${detail}</small></span>${icon(alerts.length?'warn':'right')}</button>`;
     }).join('');
-    const count=[...gaps].map(([k,n])=>n+' '+k.toLocaleLowerCase('nl')).join(' · ');
+    const count=[...gaps].map(([k,n])=>k==='Vervanging nodig'?'Vervanging nodig voor '+n+(n===1?' partij':' partijen'):n+' '+k.toLocaleLowerCase('nl')).join(' · ');
     box.innerHTML=`<details class="srSummary" ${open?'open':''}><summary><b>${icon('users')} Bezetting</b><span class="small ${count?'srWarn':''}">${esc(count||'Wie speelt wat?')}</span>${icon('down')}</summary>${content}</details>`;
     box.onclick=e=>{
       const i=(e.target as HTMLElement).closest<HTMLElement>('[data-role-index]')?.dataset.roleIndex;
@@ -127,11 +149,12 @@ export function roleSummary(box:HTMLElement,set:number,event?:number){
 
 export async function songRoles(target:Target, fallback?:SongRoles){
   if(!app.me||!full())return;
+  const ticket=++opening;
   const me=app.me.id, identity=owner();
   const canEdit=tier()==='lid', volunteer=canEdit||!!(target.event||target.set);
   const url=path(target);
   const draft='akkoord.role.draft.'+app.me.workspace.slug+'.'+identity+'.'+url;
-  const same=()=>owner()===identity&&full();
+  const same=()=>owner()===identity&&full()&&ticket===opening;
   const result=await api<SongRoles>('GET',url);
   if(!same())return;
   let r=result.j;
@@ -139,7 +162,7 @@ export async function songRoles(target:Target, fallback?:SongRoles){
     if(result.status===0&&fallback)r=fallback;
     else if(result.status===0&&!target.set&&!target.event){
       const cache=await api<SongRoles[]>('GET','/api/songroles');
-      const row=cache.j?.find(a=>a.song===target.song&&(a.version||0)===(target.version||0));
+      const row=cache.ok&&cache.j.find(a=>a.song===target.song&&(a.version||0)===(target.version||0));
       if(!row||!same()){toast('Deze bezetting is nog niet offline beschikbaar.');return}
       const members=await api<Person[]>('GET','/api/members');
       if(!members.ok||!same()){toast('De ledenlijst is niet offline beschikbaar.');return}
@@ -160,24 +183,31 @@ export async function songRoles(target:Target, fallback?:SongRoles){
   d.querySelector<HTMLButtonElement>('[data-close]')!.onclick=()=>d.close();
   let pending=load<Edit|null>(draft,null);
   let busy=false;
-  const active=()=>dialog===d&&same();
+  const active=()=>dialog===d&&d.open&&same();
   function draw(message=''){
     const card=(p:SongPart,i:number)=>{
       const mine=p.players.find(a=>a.id===me);
       const offer=p.players.find(a=>a.offer&&a.id!==me);
       const issue=problem(r,p);
       const canJoin=volunteer&&p.state!=='skip';
-      return `<section data-part="${i}">
-        <div class="srLine"><b>${esc(p.label)}</b><span class="small ${issue?'srWarn':''}">${esc(issue||label[p.source??'song'])}</span></div>
-        ${p.cue?`<p class="small">${esc(p.cue)}</p>`:''}
-        ${p.state==='assigned'?`<p>${esc(roster(r,p))}</p>`:p.state==='skip'?'<p class="small">Niet nodig</p>':''}
-        <div class="srActions">
-          ${canJoin&&(!mine||mine.offer)?`<button class="sm" data-role="take">${p.players.length&&!mine?'Ook meedoen':'Ik doe dit'}</button>`:''}
-          ${canJoin&&!mine?`<button class="sm" data-role="offer">Ik kan invallen</button>`:''}
-          ${canEdit&&offer&&!mine?`<button class="sm" data-role="replace">Overnemen van ${esc(name(r,offer.id))}</button>`:''}
-          ${p.state!=='skip'?'<button class="sm" data-role="practice">Op mijn werklijst</button>':''}
-          ${canEdit?'<button class="sm" data-role="edit">Wijzigen</button>':''}
-        </div></section>`;
+      const practice='<button class="sm" data-role="practice">Op mijn werklijst</button>';
+      const take=`<button class="sm${p.state==='open'?' pri':''}" data-role="take">${p.players.length&&!mine?'Ook meedoen':'Ik doe dit'}</button>`;
+      const primary=mine?practice:canJoin&&p.state==='open'?take:'';
+      const secondary=[
+        canJoin&&(!mine||mine.offer)&&primary!==take?take:'',
+        canJoin&&!mine?'<button class="sm" data-role="offer">Ik kan invallen</button>':'',
+        canEdit&&offer&&!mine?`<button class="sm" data-role="replace">Overnemen van ${esc(name(r,offer.id))}</button>`:'',
+        !mine&&p.state!=='skip'?practice:'',
+        canEdit?'<button class="sm" data-role="edit">Wijzigen</button>':'',
+      ].join('');
+      return `<section tabindex="-1" data-part="${i}">
+        <div class="srLine"><div><b>${esc(pretty(p.label))}</b>
+          <span class="small ${issue?'srWarn':''}">${esc(issue||label[p.source??'song'])}</span>
+          ${p.state!=='open'?`<p>${esc(roster(r,p))}</p>`:''}
+          ${p.cue?`<p class="small">${esc(p.cue)}</p>`:''}
+        </div>${primary}
+        ${secondary?`<button class="sm" data-role="more" aria-controls="srExtra${i}" aria-expanded="false" aria-label="Meer voor ${esc(p.label)}">${icon('dots')}</button>`:''}
+        </div><template>${secondary}</template><div id="srExtra${i}" class="srActions srExtra"></div></section>`;
     };
     const recent=r.history?.filter(h=>h.key).map(h=>`<div class="small"><strong>${esc(name(r,h.author))}</strong> · ${esc(new Date(h.at*1000).toLocaleString('nl-NL'))}<br>${esc(describe(r,h.before))} → ${esc(describe(r,h.after))}</div>`).join('');
     const unsaved=pending?`<div class="srDraft"><strong>Niet opgeslagen</strong>
@@ -197,11 +227,18 @@ export async function songRoles(target:Target, fallback?:SongRoles){
     busy=true;
     const res=await api<SongRoles & {current?:SongRoles}>('PUT',url,q);
     busy=false;
-    if(!same())return;
+    if(owner()!==identity||!full())return;
     if(res.ok){
       removeStored(draft);
       refreshSummary?.();
-      if(active()){r=res.j;pending=null;draw('');body.querySelector<HTMLButtonElement>('button')?.focus({preventScroll:true})}
+      if(active()){
+        r=res.j;pending=null;draw();
+        const key=q.key||r.history?.[0]?.key;
+        const i=r.parts.findIndex(p=>p.key===key);
+        const focus=body.querySelector<HTMLElement>(i>=0?`[data-part="${i}"]`:'[data-role=add]');
+        focus?.focus({preventScroll:true});
+        focus?.scrollIntoView({block:'nearest'});
+      }
       return;
     }
     if([401,403,404].includes(res.status)){removeStored(draft);d.close();toast('De bezetting is gewijzigd of niet meer beschikbaar.');return}
@@ -245,6 +282,18 @@ export async function songRoles(target:Target, fallback?:SongRoles){
     d.scrollTop=0;
     form.querySelector('input')!.focus({preventScroll:true});
   }
+  function collapse(){
+    const open=body.querySelector<HTMLButtonElement>('[data-role=more][aria-expanded=true]');
+    if(open){
+      open.setAttribute('aria-expanded','false');
+      open.closest('section')!.querySelector('.srExtra')!.replaceChildren();
+    }
+    return open;
+  }
+  d.oncancel=e=>{
+    const open=collapse();
+    if(open){e.preventDefault();open.focus()}
+  };
   body.onclick=e=>{
     const button=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-role]');
     if(!button||busy||!active())return;
@@ -261,6 +310,14 @@ export async function songRoles(target:Target, fallback?:SongRoles){
     }
     const p=r.parts[Number(button.closest<HTMLElement>('[data-part]')?.dataset.part)];
     if(!p)return;
+    if(action==='more'){
+      if(collapse()===button)return;
+      const section=button.closest('section')!;
+      section.querySelector('.srExtra')!.append(section.querySelector('template')!.content.cloneNode(true));
+      button.setAttribute('aria-expanded','true');
+      section.scrollIntoView({block:'nearest'});
+      return;
+    }
     if(action==='edit')return edit(p);
     if(action==='practice'){d.close();return void practiceLater(r.song,'',{key:p.key,label:p.label,instrument:p.instrument})}
     if(action==='take'||action==='offer'||action==='replace'){

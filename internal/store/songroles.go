@@ -72,14 +72,14 @@ type roleSnapshot struct {
 	parts          []SongPart
 }
 type rolePlan struct {
-	members   []RoleMember
-	tier      map[int64]string
-	defaults  []SongPart
-	songs     map[int64]roleSong
-	targets   []SongRoleTarget
-	snapshots map[SongRoleTarget]roleSnapshot
-	day, slot string
-	eventRev  int64
+	members          []RoleMember
+	tier             map[int64]string
+	defaults         []SongPart
+	songs            map[int64]roleSong
+	targets          []SongRoleTarget
+	snapshots        map[SongRoleTarget]roleSnapshot
+	day, slot        string
+	eventRev, setRev int64
 }
 type roleSong struct {
 	title      string
@@ -214,7 +214,7 @@ func (p *rolePlan) load(ctx context.Context, tx *sql.Tx, m Member, q SongRoleTar
 	}
 	if set != 0 {
 		var body string
-		err := tx.QueryRowContext(ctx, "SELECT body_json FROM setlists WHERE id=? AND workspace_id=?", set, ws).Scan(&body)
+		err := tx.QueryRowContext(ctx, "SELECT body_json,rev FROM setlists WHERE id=? AND workspace_id=?", set, ws).Scan(&body, &p.setRev)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -294,7 +294,7 @@ func (p *rolePlan) resolve(t SongRoleTarget) SongRoles {
 	// Include inherited decisions, the resolved version, eligible players and roles.
 	// Advancing the rehearsal cursor never invalidates an unrelated edit.
 	hash := sha256.New()
-	fmt.Fprintln(hash, t, song.band, p.eventRev)
+	fmt.Fprintln(hash, t, song.band, p.eventRev, p.setRev)
 	_ = json.NewEncoder(hash).Encode(p.members)
 	for _, scope := range chain {
 		snap := p.snapshots[scope]
