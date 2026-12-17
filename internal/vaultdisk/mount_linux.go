@@ -15,33 +15,25 @@ func mounts(c Config, root os.FileInfo) (string, error) {
 		return "", err
 	}
 	info := strings.Split(string(raw), "\n")
-	var id strings.Builder
-	seen := map[uint64]bool{}
-	for i, path := range append([]string{c.Mount}, c.Backing...) {
+	return poolIdentity(c, uint64(root.Sys().(*syscall.Stat_t).Dev), func(path string) (mountInfo, error) {
 		fi, err := os.Lstat(path)
 		if err != nil || !fi.IsDir() {
-			return "", ErrUnavailable
+			return mountInfo{}, ErrUnavailable
 		}
-		dev := uint64(fi.Sys().(*syscall.Stat_t).Dev)
-		// A systemd sandbox may expose a bind mount of the root itself.
-		if seen[dev] || i == 0 && dev != uint64(root.Sys().(*syscall.Stat_t).Dev) {
-			return "", ErrUnavailable
-		}
-		seen[dev] = true
 		fs, err := mountType(path, info)
 		if err != nil {
-			return "", err
+			return mountInfo{}, err
 		}
-		fmt.Fprintf(&id, "%q %q\n", path, fs)
-		if i != 0 {
+		m := mountInfo{dev: uint64(fi.Sys().(*syscall.Stat_t).Dev), fs: fs}
+		if path != c.Mount {
 			var st syscall.Statfs_t
 			if syscall.Statfs(path, &st) != nil {
-				return "", ErrUnavailable
+				return mountInfo{}, ErrUnavailable
 			}
-			fmt.Fprintf(&id, "%v\n", st.Fsid)
+			m.identity = fmt.Sprint(st.Fsid)
 		}
-	}
-	return id.String(), nil
+		return m, nil
+	})
 }
 
 // Match the visible mount, not a covered mount or the parent of an empty

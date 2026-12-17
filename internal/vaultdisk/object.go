@@ -17,6 +17,7 @@ const (
 	maxChunk   = 1 << 20
 	ready      = ".object"
 	pending    = ".part"
+	creating   = ".creating"
 )
 
 // The immutable header travels with the payload. A listing after a crash can
@@ -109,19 +110,37 @@ func (d *Disk) Begin(key string, size int64, digest string) (int64, error) {
 			return 0, ErrConflict
 		}
 		if suffix == ready {
-			return size, verify(f, o)
+			if err := verify(f, o); err != nil {
+				return 0, err
+			}
+		} else if f.Sync() != nil || syncDir(r) != nil {
+			// A crash can leave bytes on disk ahead of the last acknowledgement.
+			return 0, ErrUnavailable
 		}
 		return n, nil
 	}
 	if err := d.reserve(r, size); err != nil {
 		return 0, err
 	}
-	return 0, create(r, key+pending, o.header())
+	// A crash or ENOSPC in the first few bytes must not expose a short
+	// header to inventory or make all future reservations fail. Only the
+	// scratch header is disposable. A .part already owns its reservation.
+	tmp := key + creating
+	if err := discard(r, tmp); err != nil {
+		return 0, err
+	}
+	if err := create(r, tmp, o.header()); err != nil {
+		return 0, err
+	}
+	if err := r.Rename(tmp, key+pending); err != nil {
+		return 0, ErrUnavailable
+	}
+	return 0, syncDir(r)
 }
 
 // Write accepts only contiguous bytes. A repeated prefix must be identical,
 // including after a broken connection or an interrupted write.
-func (d *Disk) Write(key string, off int64, b []byte) error {
+func (d *Disk) Write(key string, off int64, b []byte) (err error) {
 	if !validKey.MatchString(key) || off < 0 || len(b) == 0 || len(b) > maxChunk {
 		return ErrConflict
 	}
@@ -136,7 +155,11 @@ func (d *Disk) Write(key string, off int64, b []byte) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() {
+		if e := f.Close(); e != nil && err == nil {
+			err = ErrUnavailable
+		}
+	}()
 	o, n, err := inspect(f, false)
 	if err != nil {
 		return err
@@ -199,6 +222,9 @@ func (d *Disk) Commit(key string, size int64, digest string) error {
 	if got != o {
 		return ErrConflict
 	}
+	if !installed && f.Sync() != nil {
+		return ErrUnavailable
+	}
 	if err := verify(f, o); err != nil {
 		// A corrupt partial can be re-transmitted. Never change published bytes.
 		if !installed && errors.Is(err, ErrConflict) {
@@ -208,10 +234,10 @@ func (d *Disk) Commit(key string, size int64, digest string) error {
 		}
 		return err
 	}
-	if !installed && r.Rename(key+pending, key+ready) != nil {
+	if !installed && d.rename(r, key+pending, key+ready) != nil {
 		return ErrUnavailable
 	}
-	return syncDir(r)
+	return d.flush(r)
 }
 
 func (d *Disk) Stat(key string) (int64, string, error) {
@@ -276,19 +302,25 @@ func (d *Disk) Delete(key string) error {
 		return err
 	}
 	defer r.Close()
-	for _, suffix := range []string{ready, pending} {
-		name := key + suffix
-		f, err := regular(r, name, os.O_RDONLY)
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err != nil {
+	for _, suffix := range []string{ready, pending, creating} {
+		if err := discard(r, key+suffix); err != nil {
 			return err
-		}
-		f.Close()
-		if err = r.Remove(name); err != nil {
-			return ErrUnavailable
 		}
 	}
 	return syncDir(r)
+}
+
+func discard(r *os.Root, name string) error {
+	f, err := regular(r, name, os.O_RDONLY)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	f.Close()
+	if err = r.Remove(name); err != nil {
+		return ErrUnavailable
+	}
+	return nil
 }

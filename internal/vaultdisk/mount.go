@@ -1,6 +1,32 @@
 package vaultdisk
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
+
+type mountInfo struct {
+	dev          uint64
+	fs, identity string
+}
+
+func poolIdentity(c Config, rootDev uint64, probe func(string) (mountInfo, error)) (string, error) {
+	var id strings.Builder
+	seen := map[uint64]bool{}
+	for i, path := range append([]string{c.Mount}, c.Backing...) {
+		m, err := probe(path)
+		// A systemd sandbox may expose a bind mount of the root itself.
+		if err != nil || seen[m.dev] || i == 0 && m.dev != rootDev {
+			return "", ErrUnavailable
+		}
+		seen[m.dev] = true
+		fmt.Fprintf(&id, "%q %q\n", path, m.fs)
+		if i != 0 {
+			fmt.Fprintf(&id, "%s\n", m.identity)
+		}
+	}
+	return id.String(), nil
+}
 
 // mountinfo escapes whitespace and backslashes as octal sequences.
 var unescape = strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`)
