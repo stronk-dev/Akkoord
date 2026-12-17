@@ -6,6 +6,26 @@ rounds, tracks and published takes. Starting one worker starts draining that
 queue. No manual upload, SQL update or batch API is needed. Inform users and
 check storage before starting it.
 
+### Choose the work before enabling
+
+Under *Beheer → Mededeling en server → Partijen maken*, select the server
+default or a band. *Alles* preserves the original automatic behavior.
+*Alleen takes en liedtracks* processes published takes with their own audio,
+home recordings and original songs. Full rehearsals, backing and karaoke
+tracks and individual stems then wait for a request. With a connected
+worker, the uploader or helper can open the recording and choose
+*Partijen maken*. That request covers the entire audio revision.
+
+Review the count and estimated storage change, then choose *Toepassen*.
+An override takes precedence over the default. Choose *Standaard volgen*
+to remove it. Worker workspace restrictions still apply. The change leaves
+running jobs, explicit requests and completed files intact. Switching back
+queues outstanding eligible work. Run `make stems ACTION=plan` after saving.
+It uses the same eligibility view on updated servers. Older databases
+retain the all-originals estimate. Allow separately for unknown durations.
+
+### Capacity
+
 Each job uses the original, up to 12 hours. Allow the source size plus about
 4.5 GB per hour of scratch, plus the eight AAC files at roughly 460 MB per
 hour in recording storage. A long rehearsal and its separately published

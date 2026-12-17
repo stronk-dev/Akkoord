@@ -68,6 +68,10 @@ On Linux and macOS, Akkoord checks free space before accepting a new recording, 
 
 Derived audio jobs and the Partijen worker wait when their estimated writes would leave less than one extra upload chunk (32 MiB) above that floor. They retry automatically without spending the failure budget. To keep 30 GiB free, set `AKKOORD_RECORDING_RESERVE_MIB=30720` and restart Akkoord. Allow separately for worker scratch files, concurrent writes and anything else sharing the volume. This is an admission check, not filesystem preallocation. If the OS cannot report free space, the check is skipped.
 
+The server default is 256 MiB. For systemd, set a custom value in a service drop-in under `[Service]` using `Environment=AKKOORD_RECORDING_RESERVE_MIB=30720`, reload the unit and restart the app. A service drop-in survives redeployment. The setting belongs to the running app.
+
+See [Partijen selection](deploy/stems/README.md#choose-the-work-before-enabling) to limit future work. *Beheer → Mededeling en server → Opslag van opnames* shows capacity, pending transfers and errors. During an outage, both dual policies keep newly generated parts locally playable while the copy waits. A remote-only file needs the remote service for playback. Keep independent backups. Changing automatic selection frees no existing space.
+
 ### As a systemd service
 
 [deploy/deploy.sh](deploy/deploy.sh) is what the project's own server uses: it builds for Linux, copies the binary over SSH, creates a system user `akkoord`, installs the hardened unit [deploy/akkoord.service.in](deploy/akkoord.service.in) (data in `/var/lib/akkoord`), rehearses the migrations and restarts. Put your host in the gitignored `deploy/deploy.env` (copy [deploy/deploy.env.example](deploy/deploy.env.example)), then `make deploy`. `make invite` and `make admin ARGS=…` run the CLI on that host.
