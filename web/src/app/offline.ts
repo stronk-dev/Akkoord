@@ -189,7 +189,7 @@ async function keepBand(b: MyBand, stale: () => boolean) {
   if (active) { saved = result(); await verify(who,false); paint() }
   const cache = await cachedPaths(who);
   const fixed = [...BASE.filter(p => p !== '/api/myviews' && p !== '/api/setlists'), ...keep.months.map(plannerPath),
-    ...keep.sets.map(id => `/api/setlists/${id}`), ...keep.events.filter(e => e.kind === 'repetitie').map(e => `/api/agenda/${e.id}`)];
+    ...keep.sets.flatMap(id => [`/api/setlists/${id}`,`/api/songroles?set=${id}`]), ...keep.events.map(e=>`/api/songroles?event=${e.id}`), ...keep.events.filter(e => e.kind === 'repetitie').map(e => `/api/agenda/${e.id}`)];
   await batch(fixed, p => get(p), stale);
 
   // The head revision includes the song's grips. Views, extra versions and
@@ -305,7 +305,9 @@ export function clearOffline(slug?: string, keepBandChoice = false) {
   ++generation;
   removeStored(WARM_KEY);
   try {
-    for (const key of Object.keys(localStorage)) if (key.startsWith(WARM_KEY + '.' + (slug ? slug + '.' : ''))) removeStored(key);
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(WARM_KEY + '.' + (slug ? slug + '.' : '')) || key.startsWith('akkoord.role.draft.' + (slug ? slug + '.' : ''))) removeStored(key);
+    }
   } catch { /* unavailable */ }
   clearTimeout(liveT);
   if (!slug && !keepBandChoice) removeStored('akkoord.band');
@@ -334,7 +336,7 @@ export function initOffline() {
   });
   addEventListener('akkoord-library-changed', () => schedule(4000));
   onLive(e => {
-    if (e.type === 'changed' && ['songs','setlists','sheets','planner','ink','agenda','members'].includes(e.topic ?? '')) schedule(4000);
+    if (e.type === 'changed' && ['songs','songroles','setlists','sheets','planner','ink','agenda','members'].includes(e.topic ?? '')) schedule(4000);
   });
   if (!canKeep()) return;
   navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(() => navigator.serviceWorker.ready).then(() => schedule()).catch(() => { /* unsupported */ });
