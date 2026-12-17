@@ -44,6 +44,7 @@ const PAUSES: [string, string, string][] = [
   ['requests', 'Band aanvragen', 'Het openbare formulier zegt “Aanmelden is even gesloten”.'],
 ];
 const ACTION: Record<string, string> = {
+  band_capabilities:'uitzonderingen van band', public_agenda:'openbare agenda', push:'webpush',
   storage_revoke: 'toegang van opslagwerker ingetrokken', storage: 'opslagkeuze gewijzigd',
   job_retry: 'verwerking opnieuw gestart', parts_policy: 'automatische verwerking van partijen gewijzigd',
   pause: 'pauze aan', unpause: 'pauze uit', access: 'toegang', set: 'instelling', plan: 'plan', plan_delete: 'plan verwijderd',
@@ -465,7 +466,7 @@ function drawAccess(body:HTMLElement) {
 }
 function drawPlans(body:HTMLElement) {
   body.innerHTML=`    <section class="admplans"><h3>${icon('layers')} Plannen</h3>
-      <p class="small">Nieuwe bands krijgen Basis. Nul betekent geen extra limiet van het plan. Limieten en uitgeschakelde functies van de server blijven gelden. Automatische partijen volgen de selectie onder Server.</p>
+      <p class="small">Nieuwe bands krijgen Basis. Opslag is het totaal van opnames, partijen en media. Nul betekent geen extra limiet van het plan. Limieten en uitgeschakelde functies van de server blijven gelden. Automatische partijen volgen de selectie onder Server.</p>
       <div class="admtable">${ov!.plans.map(p => planRow(p)).join('')}${planRow({ key: '', label: '', max_members: 0, storage_mb: 0, media_mb: 0, may_invite: true, may_public: true, bands: 0, rev:0, parts:'off', max_file_mb:0, video:false, alignment:false, live:false })}</div></section>`;
   const plans = body.querySelector<HTMLElement>('.admtable')!;
   // Reconcile just the submitted row with the server's normalized plan.
@@ -533,7 +534,7 @@ function planRow(p:Plan) {
       <label class="field"><span>Naam</span><input name="label" maxlength="40" value="${esc(p.label)}"></label>
       <label class="field"><span>Partijen ${ceiling('parts')?'· '+ceiling('parts'):''}</span><select name="parts">${partsOptions(p.parts)}</select></label></div>
     <div class="admplanfields">
-      ${num('max_members','Leden',p.max_members)}${num('storage_mb','Opnames (MB)',p.storage_mb)}
+      ${num('max_members','Leden',p.max_members)}${num('storage_mb','Opslag (MB)',p.storage_mb)}
       ${num('media_mb','Media (MB)',p.media_mb)}${num('max_file_mb','Per bestand (MB)',p.max_file_mb)}
     </div>
     <div class="admplanopts">
@@ -580,13 +581,13 @@ const capacity=(name:string,used:number,max:number,bytes=true)=>{
 function usage(b: ABand) {
   const p=ov!.plans.find(x=>x.key===b.plan);
   const media=smaller(p?.media_mb||0,ov!.ceilings.media_quota_mb);
-  return capacity('Leden',b.members,p?.max_members||0,false)+capacity('Opnames',b.recordings,(p?.storage_mb||0)*1048576)+capacity('Media',b.media,media*1048576);
+  return capacity('Leden',b.members,p?.max_members||0,false)+capacity('Opslag',b.storage,(p?.storage_mb||0)*1048576)+capacity('Media',b.media,media*1048576);
 }
 const bandHeading=(b:ABand)=>`${badgePills(b.badges)}${stateLabel(b.status)?`<span class="admpill warn" data-state="${b.status.state}">${stateLabel(b.status)}</span>`:''}`;
 
 async function drawBands(body:HTMLElement) {
   const ui=list({title:'Bands',placeholder:'Naam of code',plans:ov!.plans,
-    categories:{'':'Alle',active:'Actief',grace:'Plan loopt af',readonly:'Alleen-lezen',allowed:'Toegestaan',blocked:'Niet op lijst',usage:'Veel verbruik',parts:'Partijen',video:'Video'},
+    categories:{'':'Alle',active:'Actief',grace:'Plan loopt af',readonly:'Alleen-lezen',allowed:'Toegestaan',blocked:'Niet op lijst',usage:'Vanaf 80%',parts:'Partijen',video:'Video'},
     sorts:{name:'Naam',activity:'Laatst actief',size:'Meeste opslag',newest:'Nieuwste eerst'}});
   const r=await adm<Page<ABand>>('GET','/api/admin/bands?'+ui.query);
   if (!body.isConnected)return;
@@ -634,7 +635,8 @@ async function drawBand(body:HTMLElement,id:number) {
         ${link('Toegang wijzigen','server',{focus:'admAccess'})}</p>
       ${b.invite_review?`<p class="small" data-review>Nieuwe uitnodigingen van deze band wachten op goedkeuring. ${link('Bekijken','mensen',{view:'uitnodigingen'})} <button class="sm" data-unreview>Weer vrijgeven</button></p>`:''}
       <div class="admusage">${usage(b)}</div>
-      <p class="small">Partijen ${size(b.parts_bytes || 0)} · per opname ${numeric(smaller(max_recording_mb,plan.max_file_mb))} · per mediabestand ${numeric(smaller(max_media_mb,plan.max_file_mb))}</p>
+      <p class="small">Opnames ${size(b.recordings)} · Partijen ${size(b.parts_bytes || 0)} · media ${size(b.media)}</p>
+      <p class="small">Per opname ${numeric(smaller(max_recording_mb,plan.max_file_mb))} · per mediabestand ${numeric(smaller(max_media_mb,plan.max_file_mb))}</p>
     </section>
     <form class="admcard" id="admExceptions"><h3>Rechten en uitzonderingen</h3>
       <p class="small">${esc(plan.label)} · uitnodigen ${capText(plan.may_invite)} · openbare bandpagina ${capText(plan.may_public!==false)}. De server bepaalt wat beschikbaar is.</p>
@@ -645,7 +647,7 @@ async function drawBand(body:HTMLElement,id:number) {
     </form>
     <section class="admcard"><div class="admrow"><h3 class="grow">Leden (${members.length})</h3>
       ${link('Accounts bekijken','mensen',{band:id})}</div>
-      <div class="admmembers">${members.map(m=>`<div>${m.account?link(m.name,'mensen',{q:m.name,band:id}):esc(m.name)} <span class="small">${esc(m.tier)}</span></div>`).join('')}</div>
+      <div class="admmembers">${members.map(m=>`<div>${m.account?link(m.name,'mensen',{q:m.account,band:id}):esc(m.name)} <span class="small">${esc(m.tier)}</span></div>`).join('')}</div>
     </section>
     <section class="admcard" id="admStorage"></section>
     <section class="admcard" id="admPartPolicy"></section>
@@ -753,7 +755,7 @@ function badgeDialog(b: ABand, done: () => void) {
 // ---------- admins ----------
 async function drawAdmins(body: HTMLElement) {
   const ui=list({title:'Accounts',form:'admAcctQ',placeholder:'Naam, gebruikersnaam of band',band:true,
-    categories:{'':'Alle',admin:'Beheerders',probation:'Proeftijd',frozen:'Bevroren',member:'Leden'},sorts:{name:'Naam',newest:'Nieuwste eerst'}});
+    categories:{'':'Alle',admin:'Beheerders',probation:'Proeftijd',frozen:'Bevroren',member:'Geen beheerder'},sorts:{name:'Naam',activity:'Laatst actief',newest:'Nieuwste eerst'}});
   const r=await adm<Page<Acct>>('GET','/api/admin/accounts?'+ui.query);
   if (!body.isConnected) return;
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
@@ -1031,7 +1033,7 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
 
 interface Job { id:number; kind:string; state:string; band:string; since:number; attempt:number; retry:boolean }
 const jobLabels:Record<string,string> = {
-  probe: 'Bestand uitlezen', peaks: 'Golfvorm maken', proxy: 'Luisterkopie maken', short: 'Ingekorte versie maken',
+  align: 'Timing schatten', 'align-vocal':'Zang uitlijnen', probe: 'Bestand uitlezen', peaks: 'Golfvorm maken', proxy: 'Luisterkopie maken', short: 'Ingekorte versie maken',
   chapter: 'Hoofdstuk exporteren', publish: 'Takes publiceren', parts: 'Partijen maken', storage: 'Opname kopiëren en controleren', mprep: 'Foto of video verwerken', mstream: 'Videokopie maken'
 };
 const states:Record<string,string> = { failed: 'Mislukt', queued: 'Wacht', leased: 'Bezig', done: 'Klaar' };
@@ -1117,9 +1119,16 @@ function drawPublicAgenda(box: HTMLElement) {
 
 // ---------- the audit log ----------
 const auditKinds:Record<string,string>={'':'Alle',access:'Toegang',bands:'Bands',plans:'Plannen',moderation:'Moderatie',server:'Server',cli:'CLI'};
+function logDetail(e: Entry) {
+  if(e.action!=='band_capabilities')return e.detail;
+  try {
+    const data=JSON.parse(e.detail || '{}');
+    return keys.filter(k=>data[k]!=null).map(k=>features[k]+' '+capText(data[k])).join(', ') || 'Alles volgens plan';
+  }catch{return e.detail}
+}
 function logRows(items:Entry[]) {
   return `<ul class="admlog" id="admLog">${items.map(e=>`<li><span class="small">${day(e.at)}</span><b>${esc(e.actor)}</b>
-    <span><span class="admpill">${esc(auditKinds[e.category]||e.category)}</span> ${esc(ACTION[e.action] || e.action)}${e.target?' · '+esc(e.target):''}${e.detail?` <span class="small">(${esc(e.detail)})</span>`:''}</span></li>`).join('') || '<li>Nog niets.</li>'}</ul>`;
+    <span><span class="admpill">${esc(auditKinds[e.category]||e.category)}</span> ${esc(ACTION[e.action] || MOD[e.action] || e.action)}${e.target?' · '+esc(e.target):''}${e.detail?` <span class="small">(${esc(logDetail(e))})</span>`:''}</span></li>`).join('') || '<li>Nog niets.</li>'}</ul>`;
 }
 async function drawLog(body:HTMLElement) {
   const ui=list({title:'Logboek',placeholder:'Wie of wat',band:true,account:true,categories:auditKinds});

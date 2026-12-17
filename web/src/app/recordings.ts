@@ -539,7 +539,7 @@ type UpMeta = { name: string; day: string; part: string; event: number; setlist:
 async function startUpload(file: File, meta: UpMeta, open = true) {
   const r = await api<any>('POST', '/api/recordings', { ...meta, size: file.size, type: file.type });
   if (!r.ok) {
-    toast(r.status === 413 ? `Dit bestand is te groot (maximaal ${fmtBytes(r.j?.max ?? 0)}).` : r.status === 507 ? 'Er is niet genoeg ruimte op de server.' : 'Toevoegen lukte niet.', 7000, 'shake');
+    toast(r.status === 413 ? `Dit bestand is te groot (maximaal ${fmtBytes(r.j?.max ?? 0)}).` : r.status === 507 ? r.j?.quota ? `Dit bestand past niet meer binnen de bandopslag (${fmtBytes(r.j.used)} van ${fmtBytes(r.j.quota)} gebruikt).` : 'Er is niet genoeg ruimte op de server.' : 'Toevoegen lukte niet.', 7000, 'shake');
     return;
   }
   const rec: Rec = r.j;
