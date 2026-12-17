@@ -402,7 +402,7 @@ try {
   await A.ev(`window.open=(...args)=>{window.link=args}`);
   await A.click('#sLinks a[data-inapp]');
   check(await A.until(`return window.link?.[0]?.includes('dQw4w9WgXcQ') && !document.querySelector('#dkMedia iframe') && !!document.querySelector('#dkMedia a[target="_blank"]')`), 'link opens outside Akkoord with a manual clock and reopen link');
-  await A.ev(`document.querySelector('#dock [data-a=close]')?.click()`); await sleep(200);
+  await A.ev(`document.querySelector('#recNow.np-along [data-a=close]')?.click()`); await sleep(200);
   await A.go('/ik/instellingen'); await A.until(`return document.querySelector('[data-set=embeds][data-v=true]')`);
   await A.click('[data-set=embeds][data-v=true]');
   await A.go('/liedjes/' + id); await A.until(`return document.querySelector('#sLinks a[data-inapp]')`);
