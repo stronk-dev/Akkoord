@@ -24,7 +24,8 @@ run_job() {
   unzip -q /work/chrome.zip -d /work
   export CHROME=/work/chrome-linux64/chrome
   "$CHROME" --version
-  export E2E_JOBS=2 PORT=54600 CDP_PORT=44700 GOPROXY=off
+  # Stay below Linux's ephemeral port range even across successive launches.
+  export E2E_JOBS=2 PORT=21600 CDP_PORT=22600 GOPROXY=off
   if [[ -n "$1" ]]; then E2E_JOBS=1; fi
   if [[ "$2" == 1 ]]; then
     mkdir /work/shots
@@ -76,7 +77,7 @@ remote() {
     -p PrivateDevices=yes -p NoNewPrivileges=yes -p LimitCORE=0 \
     -p 'InaccessiblePaths=-/var/lib/akkoord -/var/www/akkoord -/etc/akkoord -/run/docker.sock -/run/user -/run/dbus -/run/systemd/private' \
     -p MemoryMax=6G -p MemorySwapMax=0 -p CPUQuota=300% -p Nice=12 \
-    -p TasksMax=600 -p RuntimeMaxSec=5400 -p KillMode=control-group \
+    -p TasksMax=1400 -p RuntimeMaxSec=5400 -p KillMode=control-group \
     /bin/bash -ec 'umask 077; mkdir /work/src; cd /work/src; tar -xzf -; exec bash test/e2e/remote.sh --job \"$only\" $shots'"
 }
 # A manual systemctl stop can make systemd-run exit zero. Require a receipt
