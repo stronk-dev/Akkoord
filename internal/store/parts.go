@@ -13,21 +13,26 @@ func (s *Store) PartsAllowed(ws int64) bool {
 	return s.PartsWorkspace == 0 || s.PartsWorkspace == ws
 }
 
-// ScheduleParts also covers private and loose recordings. The only excluded
-// sources are incomplete uploads, staged takes and condensed children. A new
-// model generation can supersede an attempt without hiding the usable set.
+// A policy can pause an automatic row between claims. Keep its identity,
+// attempt count and failure budget intact while it waits.
+const partsEligible = `EXISTS (SELECT 1 FROM part_sources src WHERE src.id=j.recording_id AND src.workspace_id=j.workspace_id AND src.eligible)`
+
 func (s *Store) ScheduleParts(ctx context.Context, id, gen int64) error {
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO jobs(workspace_id,recording_id,kind,spec_json,created_at,updated_at,priority)
+	return s.scheduleParts(ctx, s.DB, id, gen, false)
+}
+
+func (s *Store) scheduleParts(ctx context.Context, q queryer, id, gen int64, preserveLease bool) error {
+	_, err := q.ExecContext(ctx, `INSERT INTO jobs(workspace_id,recording_id,kind,spec_json,created_at,updated_at,priority)
  SELECT r.workspace_id,r.id,'parts',json_object('gen',?3),?1,?1,
  CASE WHEN rp.gen IS NOT NULL THEN -1 WHEN ?2!=0 THEN 6000000000+r.created_at
  WHEN r.source_rev>0 OR r.kind!='session' THEN 5000000000
  ELSE r.created_at END
- FROM recordings r LEFT JOIN recording_parts rp ON rp.recording_id=r.id
- WHERE (?4=0 OR r.workspace_id=?4) AND (?2=0 OR r.id=?2) AND `+originalsSQL+` AND coalesce(rp.gen,0)<?3
+ FROM part_sources r LEFT JOIN recording_parts rp ON rp.recording_id=r.id
+ WHERE (?4=0 OR r.workspace_id=?4) AND (?2=0 OR r.id=?2) AND r.eligible AND coalesce(rp.gen,0)<?3
  ORDER BY r.id DESC
  ON CONFLICT(recording_id,kind,chapter) DO UPDATE SET state='queued',spec_json=excluded.spec_json,
  priority=excluded.priority,updated_at=?1,error='',failures=0,runner_id='',lease_until=0,not_before=0,result=0
- WHERE json_extract(jobs.spec_json,'$.gen')<?3`, nowMS(), id, gen, s.PartsWorkspace)
+ WHERE json_extract(jobs.spec_json,'$.gen')<?3 AND (NOT ?5 OR jobs.state!='leased')`, nowMS(), id, gen, s.PartsWorkspace, preserveLease)
 	return err
 }
 
@@ -53,14 +58,15 @@ type PartSet struct {
 func (s *Store) Parts(ctx context.Context, ws, id, viewer int64) (p PartSet, err error) {
 	var manifest string
 	err = s.DB.QueryRowContext(ctx, `SELECT r.workspace_id,r.id,r.audio_rev,`+ruleSQL+`,
- coalesce(j.id,0),coalesce(j.attempt,0),coalesce(j.state,'queued'),
+ coalesce(j.id,0),coalesce(j.attempt,0),
+ CASE WHEN NOT src.eligible AND coalesce(j.state,'')!='leased' THEN 'deferred' ELSE coalesce(j.state,'queued') END,
  coalesce(t.gen,0),coalesce(t.bytes,0),coalesce(t.made_at,0),
  coalesce(t.model_set,''),coalesce(t.weights_sha,''),coalesce(t.worker_version,''),coalesce(t.runner_id,''),
  coalesce(t.object_key,''),coalesce(t.digest,''),coalesce(t.policy,''),coalesce(t.target,''),coalesce(t.manifest,'{}')
- FROM recordings r LEFT JOIN recording_policies p ON p.workspace_id=r.workspace_id
+ FROM recordings r JOIN part_sources src ON src.id=r.id LEFT JOIN recording_policies p ON p.workspace_id=r.workspace_id
  LEFT JOIN jobs j ON j.recording_id=r.id AND j.kind='parts'
  LEFT JOIN recording_parts t ON t.recording_id=r.id AND t.audio_rev=r.audio_rev
- WHERE r.workspace_id=?1 AND r.id=?2 AND `+originalsSQL+` AND (?3=0 OR `+visibleSQL("?3")+`)`, ws, id, viewer).Scan(
+ WHERE r.workspace_id=?1 AND r.id=?2 AND (?3=0 OR `+visibleSQL("?3")+`)`, ws, id, viewer).Scan(
 		&p.Workspace, &p.Recording, &p.AudioRev, &p.WantedPolicy, &p.JobID, &p.Attempt, &p.State,
 		&p.Gen, &p.Bytes, &p.MadeAt, &p.Model, &p.WeightsSHA, &p.Version, &p.Runner, &p.Key, &p.Digest, &p.Policy, &p.Target, &manifest)
 	if err == nil {
@@ -69,22 +75,36 @@ func (s *Store) Parts(ctx context.Context, ws, id, viewer int64) (p PartSet, err
 	return
 }
 
-// Retry is scoped to the current uploader/helpers even if the band can listen.
-func (s *Store) RetryParts(ctx context.Context, ws, id, member int64) error {
+// RequestParts is idempotent for a given recording and audio revision.
+// Only the current uploader/helpers can request a deferred source or retry
+// failure. Recheck access after taking the writer lock, before scheduling.
+func (s *Store) RequestParts(ctx context.Context, ws, id, member, audioRev, gen int64) error {
 	if !s.PartsAllowed(ws) {
 		return ErrStale
 	}
-	res, err := s.DB.ExecContext(ctx, `UPDATE jobs SET state='queued',failures=0,error='',runner_id='',not_before=0,updated_at=?1
- WHERE workspace_id=?2 AND recording_id=?3 AND kind='parts' AND state='failed' AND EXISTS
- (SELECT 1 FROM recordings r WHERE r.id=?3 AND (r.uploaded_by=?4 OR EXISTS
- (SELECT 1 FROM recording_helpers WHERE recording_id=r.id AND member_id=?4)))`, nowMS(), ws, id, member)
-	if err != nil {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `INSERT INTO part_requests(recording_id,audio_rev)
+ SELECT r.id,r.audio_rev FROM recordings r JOIN part_sources src ON src.id=r.id
+ LEFT JOIN jobs j ON j.recording_id=r.id AND j.kind='parts'
+ WHERE r.workspace_id=?1 AND r.id=?2 AND r.audio_rev=?3
+ AND (NOT src.eligible OR j.state='failed') AND coalesce(j.state,'')!='leased'
+ AND NOT EXISTS(SELECT 1 FROM recording_parts WHERE recording_id=r.id AND gen>=?5)
+ AND EXISTS(SELECT 1 FROM members m WHERE m.workspace_id=?1 AND m.id=?4 AND m.removed_at IS NULL AND m.tier IN ('lid','invaller'))
+ AND (r.uploaded_by=?4 OR EXISTS (SELECT 1 FROM recording_helpers WHERE recording_id=r.id AND member_id=?4))
+ ON CONFLICT(recording_id) DO UPDATE SET audio_rev=excluded.audio_rev`, ws, id, audioRev, member, gen)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return ErrStale
+		}
+		if err = s.scheduleParts(ctx, tx, id, gen, true); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE jobs SET state='queued',failures=0,error='',runner_id='',not_before=0,updated_at=?
+ WHERE workspace_id=? AND recording_id=? AND kind='parts' AND state='failed'`, nowMS(), ws, id)
 		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrStale
-	}
-	return nil
+	})
 }
 
 func (s *Store) BandPartBytes(ctx context.Context, ws int64) int64 {
@@ -231,7 +251,8 @@ func (s *Store) PartsQueue(ctx context.Context) (map[string]int64, error) {
 	var queued, running, done, failed int64
 	err := s.DB.QueryRowContext(ctx, `SELECT count(*) FILTER(WHERE state='queued'),
  count(*) FILTER(WHERE state='leased'),count(*) FILTER(WHERE state='done'),
- count(*) FILTER(WHERE state='failed') FROM jobs WHERE kind='parts' AND (?1=0 OR workspace_id=?1)`, s.PartsWorkspace).Scan(&queued, &running, &done, &failed)
+ count(*) FILTER(WHERE state='failed') FROM jobs j WHERE kind='parts' AND (?1=0 OR workspace_id=?1)
+ AND (state IN ('leased','done') OR `+partsEligible+`)`, s.PartsWorkspace).Scan(&queued, &running, &done, &failed)
 	if err != nil {
 		return nil, err
 	}
