@@ -95,7 +95,7 @@ try {
   await sleep(350);
   check(await b.ev("return !seen.length && ![...document.querySelectorAll('audio,video')].some(x=>!x.paused)"),'no read receipt or playback');
   await a.click('#rMain [data-a=f15]');
-  check(await b.until("return document.getElementById('rSamen')?.textContent.includes('0:15') && rTime.textContent.includes('0:15')"),'a deliberate recording cue updates the idle view');
+  check(await b.until("return document.getElementById('rSamen')?.textContent.includes('0:15') && rTime.textContent.includes('0:15')"),'a deliberate recording cue updates the idle view',await a.ev('return [rTime.textContent,samen.textContent]'),await b.ev("return [rTime.textContent,rSamen.textContent,samen.textContent]"));
   check(await b.ev("return !seen.length && ![...document.querySelectorAll('audio,video')].some(x=>!x.paused)"),'a cue does not play audio or mark the recording seen');
   await a.ev('history.back()');
   check(await at(b,'/planner/2026-12'),'Back follows leader');
