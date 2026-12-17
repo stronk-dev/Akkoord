@@ -2063,11 +2063,11 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
       ? `<a class="sr-timing" href="/liedjes/${songId}?${version?`versie=${version}&amp;`:''}uitlijnen=${h.r.id}:${esc(h.chapter)}">Timing…</a>` : '';
     return `<li class="sr-t${isRef ? ' isref' : ''}${on(h) ? ' on' : ''}" data-k="${esc(key(h))}">
       <button class="sm rl-play" data-rp="${i}" aria-label="Afspelen" data-tip="Deze versie van het liedje afspelen">${icon(on(h) ? 'pause' : 'play')}</button>
-      <span class="rl-when"><a href="${esc(sessieHref(h.r))}" data-tip="Naar de sessie van die dag">${dayShort(h)}</a>${h.r.part ? `<span>${esc(h.r.part)}</span>` : ''}${flags}${timing}</span>
+      <span class="rl-when"><a href="${esc(sessieHref(h.r))}" data-tip="Naar de sessie van die dag">${dayShort(h)}</a>${h.r.part ? `<span>${esc(h.r.part)}</span>` : ''}${flags}${timing}${panel?.along('take:' + key(h)) ?? ''}</span>
       <span class="sr-i"><a class="sr-o" href="/opnames/${h.r.id}?t=${h.c.start}" data-tip="${esc(tip)}">${what || '<span class="rl-kind">Take</span>'}${sub ? ` <span class="tsub">${esc(sub)}</span>` : ''}</a>${verTag(songId, (h.c as RChapter).version)}${badges}${pills}</span>
       <span class="small rtime">${clock(h.c.end - h.c.start)}</span>
       <span class="sr-a">${canRef(h) ? `<button class="sm" data-rr="${i}" aria-pressed="${isRef}" aria-label="Referentie" data-tip="${isRef ? 'De referentie van de band (klik om weg te halen)' : 'Maak dit de referentie van de band: de versie om mee te spelen'}">${icon('flag')}</button>` : '<span></span>'}${h.chapter ? `<button class="sm rfav" data-rf="${i}" aria-pressed="${mine}" aria-label="Mijn favoriete take" data-tip="${mine ? 'Jouw favoriete take (klik om weg te halen)' : 'Kies dit als jouw favoriete take (alleen voor jou)'}${vs.length ? ': ' + esc(vs.map(v => v.name).join(', ')) : ''}">${icon('star')}${n ? `<b>${n}</b>` : ''}</button>` : '<span></span>'}<button class="sm" data-ab="${i}" aria-pressed="${ab.includes(key(h))}" data-tip="Vergelijken: kies twee versies (A/B)">${ab[0] === key(h) ? 'A' : ab[1] === key(h) ? 'B' : 'A/B'}</button><button class="sm" data-rl="${i}" aria-pressed="${isL}" aria-label="Herhalen" data-tip="Herhalen om mee te oefenen">${icon('repeat')}</button></span>
-      ${panel?.along('take:' + key(h)) ?? ''}${ratingLine(judged(h.recording, h.chapter))}</li>
+      ${ratingLine(judged(h.recording, h.chapter))}</li>
       ${isL && looping === key(h) ? `<li class="rsl"><label class="small">Snelheid <select data-rs>${LOOP_SPEEDS.map(v => `<option value="${v}"${P.playSpeed() === v ? ' selected' : ''}>${String(v).replace('.', ',')}×</option>`).join('')}</select></label><span class="small">de toonhoogte blijft gelijk</span></li>` : ''}`;
   };
   const draw = () => {
@@ -2310,10 +2310,11 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
 }
 
 const CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}
-#sRecs .source-line,#sRecs .source-take{grid-column:1/-1;display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere}
-#sRecs .source-take{grid-column:2/-1}
-#sRecs .source-take span,#sRecs .source-line span{flex:1 1 105px}
-#sRecs .source-take button,#sRecs .source-line button{font-size:12px;min-height:28px;padding:2px 6px}
+#sRecs .source-line{grid-column:1/-1;display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere}
+#sRecs .rl-when button.source-take{display:inline-flex;align-items:center;justify-content:center;min-height:28px;min-width:28px;padding:0}
+#sRecs .source-take .ic{width:15px;height:15px}
+#sRecs .source-line span{flex:1 1 105px}
+#sRecs .source-line button{font-size:12px;min-height:28px;padding:2px 6px}
 #sRecs .source-link{margin-block:8px;display:grid;gap:4px;padding-block:6px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 #sRecs .source-panel a{font-size:13px;font-weight:600}
 #sRecs .sp-box{margin-top:18px}#sRecs .sp-l{display:block;list-style:none;margin:0;padding:0}

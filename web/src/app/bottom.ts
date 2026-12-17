@@ -39,7 +39,9 @@ export function initBottom() {
     set(ink, '--bars', offset);
     set(main, '--reserved', onStage ? 0 : reserved);
     set(inspector, '--reserved', onStage ? 0 : reserved);
-    set(inspector, '--bars', offset);
+    // A modal sheet covers navigation when it is the only bottom surface.
+    // Keep an active transport and contextual controls reachable otherwise.
+    set(inspector, '--bars', reserved ? offset : 0);
   }
   function schedule() {
     if (!frame) frame = requestAnimationFrame(layout);

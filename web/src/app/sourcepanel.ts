@@ -51,8 +51,8 @@ export function sourcePanel(el: HTMLElement, ctx: SourceContext, sources: Return
   return {
     along(id: string) {
       if (!takes.has(id)) return '';
-      return `<div class="source-take small"><button class="sm" data-along="${esc(id)}">Meespelen</button>
-        <span>${esc(status(id))}</span></div>`;
+      const label = 'Meespelen · ' + esc(status(id));
+      return `<button class="sm source-take" data-along="${esc(id)}" aria-label="${label}" data-tip="${label}">${icon('metro')}</button>`;
     },
     track(id: number) {
       return sources.tracks.filter(t => t.tracks[0].id === id)
