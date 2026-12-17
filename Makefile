@@ -1,4 +1,4 @@
-.PHONY: web run build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean samples screenshots release corpus deploy stems invite admin clean
+.PHONY: web run build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean samples screenshots release corpus deploy stems stems-setup test-stems invite admin clean
 
 BIN := bin/akkoord
 DATA ?= akkoord.db
@@ -55,6 +55,16 @@ deploy:
 #   make stems ACTION=install STEMS_DEVICES=0,2
 stems:
 	deploy/stems.sh
+
+# Explicit automatic backfill for all bands, or one chosen workspace.
+stems-setup:
+	STEMS_WORKSPACE="$${STEMS_WORKSPACE-all}" deploy/stems.sh plan
+	deploy/stems.sh install
+	STEMS_WORKSPACE="$${STEMS_WORKSPACE-all}" deploy/stems.sh enable
+
+test-stems:
+	python3 -B deploy/stems/test_manage.py
+	deploy/stems_test.sh
 
 # Browser test of login/sync/share (needs node + a Chromium-based browser).
 # Browser tests (test/e2e/README.md): all scripts in parallel lanes (E2E_JOBS=1
