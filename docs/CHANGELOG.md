@@ -6,6 +6,12 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Beheer brings compute and storage diagnostics together, with registration, trust, work queues and recovery actions. Older workers can omit version or model information.
+- Preview a managed deployment with `make deploy-plan`. App, compute and storage now report separate results. A failed role returns a nonzero status even after another role succeeds. See [retry and compatibility](../deploy/ROLES.md#deploy-and-retry).
+- Storage maintenance checks the app pin against the worker certificate and reports the last successful explicit renewal check. [Scheduling](../deploy/storage/README.md) remains an operator task.
+- `admin check-recordings -details` traces local discrepancies to the registry and related work. An optional `-keys` directory enables read-only cache counts. The web inventory still reports totals only.
+- Browser tests now supervise disposable profiles through abrupt exits, check for existing headless sessions and guard direct launches on macOS. See [browser tests](../test/e2e/README.md).
+
 - Updated public contribution guidelines for fictional examples, private project context and human-only commit credits. Tool disclosure stays in the pull request.
 
 - Migration 0087 reserves recording numbers across deletes and retains local cleanup work through crashes and band purges. An idle sweep expires abandoned uploads after a week. First renders use the same durable file reservation as replacement audio. Browser-rendered takes publish atomically and reject stale edits. Downloads follow the current edit revision, and replacing take audio invalidates its condensed version in the same commit.
