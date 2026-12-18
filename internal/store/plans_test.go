@@ -63,6 +63,27 @@ func TestPlanDefaultsAndPeriod(t *testing.T) {
 	if band != 1 {
 		t.Fatal(band)
 	}
+	// The band's lids hear of the decision; an invaller does not.
+	_, err = s.DB.ExecContext(ctx, `INSERT INTO members(id,workspace_id,display_name,tier) VALUES(7,1,'Kees','invaller')`)
+	check(err)
+	planNotices := func(member int64) []Notice {
+		t.Helper()
+		ns, err := s.Notices(ctx, Member{ID: member, DisplayName: "x", Workspace: Workspace{ID: 1}})
+		check(err)
+		var out []Notice
+		for _, n := range ns {
+			if n.Kind == "plan" {
+				out = append(out, n)
+			}
+		}
+		return out
+	}
+	if ns := planNotices(1); len(ns) != 1 || ns[0].What != "approved" || ns[0].PlanLabel != "Plus" {
+		t.Fatalf("decision notice %+v", ns)
+	}
+	if ns := planNotices(7); len(ns) != 0 {
+		t.Fatal("an invaller got a plan notice", ns)
+	}
 	v, err := s.BandPlanOf(ctx, 1, 0)
 	check(err)
 	if v.Plan.Key != "plus" || v.Plan.Description == "" || v.Request == nil || v.Request.State != "approved" || v.StorageMax != 100<<20 || v.Until != until {
@@ -80,6 +101,26 @@ func TestPlanDefaultsAndPeriod(t *testing.T) {
 	}
 	later := now.Add(30 * 24 * time.Hour).Unix()
 	check(s.SetPlanUntil(ctx, CLI, 1, &later))
+	// A week before the end: one reminder per lid and end date, also when
+	// the tick runs again (as after a restart).
+	if told, err := s.RemindPlanEnds(ctx); err != nil || len(told) != 0 {
+		t.Fatal("reminded a month ahead", told, err)
+	}
+	soon := now.Add(6 * 24 * time.Hour).Unix()
+	check(s.SetPlanUntil(ctx, CLI, 1, &soon))
+	for i, want := range []int{1, 0} {
+		if told, err := s.RemindPlanEnds(ctx); err != nil || len(told) != want {
+			t.Fatal("reminder run", i, told, err)
+		}
+	}
+	if ns := planNotices(1); len(ns) != 2 || ns[0].What != "ending" || ns[0].Day != time.Unix(soon-1, 0).Format(time.DateOnly) {
+		t.Fatalf("reminder notice %+v", ns)
+	}
+	// Renewed: the old reminder says nothing any more.
+	check(s.SetPlanUntil(ctx, CLI, 1, &later))
+	if ns := planNotices(1); len(ns) != 1 || ns[0].What != "approved" {
+		t.Fatalf("stale reminder kept %+v", ns)
+	}
 	if s.BandStatusOf(ctx, 1).State != BandActive {
 		t.Fatal("renewal kept grace")
 	}

@@ -146,6 +146,7 @@ func (s *server) adminDecidePlanRequest(w http.ResponseWriter, r *http.Request) 
 	if err == nil {
 		s.runExpiry(r.Context()) // an end date in the past takes effect now
 		s.planChanged(ws)
+		s.hub.publish(ws, liveEvent{Type: "changed", Topic: "notices"}) // the decision's notice
 	}
 	s.done(w, err)
 }
@@ -178,6 +179,12 @@ func (s *server) runExpiry(ctx context.Context) {
 	}
 	for _, ws := range changed {
 		s.planChanged(ws)
+	}
+	// A week before a period ends its lids hear of it, once per end date.
+	if told, err := s.st.RemindPlanEnds(ctx); err != nil && ctx.Err() == nil {
+		slog.Error("plan reminders", "err", err)
+	} else if len(told) > 0 {
+		s.hub.publishMembers(told, liveEvent{Type: "changed", Topic: "notices"})
 	}
 	if len(changed) > 0 {
 		s.adminChanged()

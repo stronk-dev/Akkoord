@@ -7,6 +7,11 @@
 // Plus in grace (the bar and the panel say so, nothing is locked); an end
 // date past the grace days drops it back to Basis, export still downloads;
 // a full band sees the storage note; aanhang gets 403; phone layout fits.
+// Plan notices: the band's lids find the operator's approval and rejection
+// in the bell and get there to the panel; a week before the period ends
+// they get one reminder (a second tick adds none), with a push text that
+// carries neither the plan's description nor the operator's note; an
+// aanhang member sees none of them.
 // usage: node test/e2e/plans.mjs <baseURL> <setup invite> <direct invite> <akkoord binary> <db>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
@@ -25,6 +30,9 @@ async function tab(p, name) {
   await sleep(300);
 }
 const panel = `document.querySelector('#bConf [data-slot="plan-settings"] #plan')`;
+const daysAhead = n => { const d = new Date(); d.setDate(d.getDate() + n); return d };
+const planNotices = async p => (await call(p, 'GET', '/api/notices')).j.filter(n => n.kind === 'plan');
+const bellItem = text => `[...document.querySelectorAll('.ntl li button')].find(b=>b.textContent.includes(${JSON.stringify(text)}))`;
 
 try {
   const A = await page(), B = await page();
@@ -84,11 +92,40 @@ try {
   check(sql(`SELECT status||'/'||status_reason FROM workspaces WHERE id=1`) === 'grace/plan', 'approve: an end date in the past starts the grace', sql(`SELECT status FROM workspaces WHERE id=1`));
   check(sql(`SELECT count(*) FROM admin_log WHERE action='plan_request'`) === '1', 'approve: audited');
 
+  // ---- plan notice: the approval, in the bell and back to the panel ----
+  await B.go('/');
+  const approved = await B.until(`const n=(await (await fetch('/api/notices')).json()).find(n=>n.kind==='plan'&&n.what==='approved');return n||null`);
+  check(approved && approved.plan_label === 'Plus' && approved.alert?.kind === 'requests' && approved.alert.path.endsWith('/band/instellingen#plan')
+    && !/Factuur|Voorwaarden/.test(approved.alert.body) && approved.alert.body.includes('goed'), 'notice: the lid hears of the approval, push text without the note', approved);
+  check(await B.until(`const b=document.getElementById('noticeBtn');return b&&!b.hidden&&!!b.querySelector('.nb')`), 'bell: the badge counts the notice');
+  await B.ev(`document.getElementById('noticeBtn').click()`);
+  check(await B.until(`const b=${bellItem('keurde jullie aanvraag goed')};return !!b&&b.textContent.includes('Plus')`), 'bell: the approval names the plan');
+  await shot(B, 'plan-notice-bell');
+  await B.ev(`${bellItem('keurde jullie aanvraag goed')}.click()`);
+  check(await B.until(`return location.pathname.endsWith('/band/instellingen')&&location.hash==='#plan'&&!!${panel}`), 'bell: the notice opens Plan en gebruik');
+
   await B.go('/band/instellingen#plan');
   check(await B.until(`const p=${panel};return p?.querySelector('[data-plan-label]')?.textContent==='Plus'&&p.querySelector('[data-period]')?.textContent.includes('terug naar Basis')&&p.querySelector('[data-request=approved]')?.textContent.includes('Factuur volgt.')`), 'grace: the panel shows Plus, the fallback and the answer');
   check(await B.until(`const b=document.getElementById('bandPausedBar');return !!b&&!b.hidden&&b.textContent.includes('terug naar Basis')`), 'grace: the bar says the band falls back, nothing is lost');
   const save = await call(B, 'PATCH', '/api/band', { bio: 'Nog steeds' });
   check(save.status < 300, 'grace: changes still work (never read-only)', save.status);
+
+  // ---- plan notice: a week before the end, once ----
+  await A.go('/beheer?tab=bands&band=1');
+  await A.until(`return !!document.querySelector('#admUntil')`);
+  await A.ev(`const f=document.getElementById('admUntil');f.elements.until.value='${ymd(daysAhead(5))}';f.requestSubmit()`);
+  const ending = await B.until(`const n=(await (await fetch('/api/notices')).json()).find(n=>n.kind==='plan'&&n.what==='ending');return n||null`);
+  check(ending && ending.day === ymd(daysAhead(5)) && ending.alert?.kind === 'requests' && ending.alert.body.startsWith('Jullie plan loopt nog tot en met')
+    && ending.alert.path.endsWith('/band/instellingen#plan'), 'reminder: the lid hears a week ahead that the plan ends', ending);
+  await A.go('/beheer?tab=bands&band=1');
+  await A.until(`return !!document.querySelector('#admUntil')`);
+  await A.ev(`const f=document.getElementById('admUntil');f.elements.until.value='${ymd(daysAhead(5))}';f.requestSubmit()`);
+  await sleep(800);
+  check(sql(`SELECT count(*) FROM notices n JOIN members m ON m.id=n.member_id WHERE m.display_name='Bas' AND n.kind='plan' AND n.what LIKE 'ending:%'`) === '1', 'reminder: a second run adds no duplicate');
+  await B.go('/');
+  await B.ev(`document.getElementById('noticeBtn').click()`);
+  check(await B.until(`return !!${bellItem('Jullie plan loopt nog tot en met')}`), 'bell: the reminder is listed');
+  await shot(B, 'plan-reminder-bell');
 
   // ---- an end date past the grace days: back to Basis, nothing locked ----
   await A.go('/beheer?tab=bands&band=1');
@@ -106,6 +143,19 @@ try {
   check(await B.until(`const p=${panel};return p?.querySelector('[data-plan-label]')?.textContent==='Basis'&&!!p.querySelector('[data-full]')`), 'full: the panel says new uploads and partijen wait');
   check(await B.until(`return !!document.getElementById('bplAsk')`), 'full: a new request can be made');
 
+  // ---- plan notice: a rejection ----
+  const asked = await call(B, 'POST', '/api/band/plan/request', { plan: 'plus', note: 'Toch weer meer nodig.' });
+  check(asked.status === 204, 'reject: the band asks again', asked.status);
+  const rid = sql(`SELECT id FROM plan_requests WHERE state='open'`);
+  const no = await call(A, 'POST', '/api/admin/plan-requests/' + rid, { approve: false, note: 'Nu even niet.' });
+  check(no.status < 300, 'reject: the operator rejects', no.status);
+  const rejected = await B.until(`const n=(await (await fetch('/api/notices')).json()).find(n=>n.kind==='plan'&&n.what==='rejected');return n||null`);
+  check(rejected && rejected.plan_label === 'Plus' && rejected.alert?.body.includes('af') && !rejected.alert.body.includes('Nu even niet'), 'reject: the lid hears of it, push text without the note', rejected);
+  check((await planNotices(B)).every(n => n.what !== 'ending'), 'reject: the reminder for an ended period is gone');
+  await B.go('/');
+  await B.ev(`document.getElementById('noticeBtn').click()`);
+  check(await B.until(`const b=${bellItem('wees jullie aanvraag af')};return !!b&&b.textContent.includes('Plus')`), 'bell: the rejection is listed');
+
   // ---- phone ----
   await B.size(390, 844);
   await B.go('/band/instellingen#plan');
@@ -117,6 +167,7 @@ try {
   sql(`UPDATE members SET tier='aanhang' WHERE display_name='Bas'`);
   const denied = await call(B, 'GET', '/api/band/plan');
   check(denied.status === 403, 'aanhang: no plan panel', denied.status);
+  check((await planNotices(B)).length === 0, 'aanhang: no plan notices');
 
   finish();
 } catch (e) { finish(e) }

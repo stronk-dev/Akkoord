@@ -37,7 +37,7 @@ interface Profile { band: number; name: string; listed: boolean; city: string; s
   gigs?: { event: number; day: string; part: string; start?: string; place?: string }[]; takes?: { id: number; name: string; day: string; audio: string; duration: number }[] }
 interface ContactPerson { member: number; name: string; instrument?: string; state?: string }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
-export interface Notice { night?: string; expense?: number; event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; request?: number; post?: number; instrument?: string }
+export interface Notice { night?: string; expense?: number; event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; request?: number; post?: number; instrument?: string; plan_label?: string }
 
 /** Scene → Bands (/scene/bands) and another band's card (/scene/bands/{id}). */
 export type DirRoute = { kind: 'bands' } | { kind: 'band'; id: number };
@@ -703,6 +703,9 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   judge: n => `Takes beoordelen (${n.count ?? 0}) · ${esc(n.day ?? '')}`,
   takes: n => `<b>${esc(n.by)}</b> publiceerde ${n.count ?? 0} ${n.count === 1 ? 'take' : 'takes'}${n.rec_name ? ` van ${esc(n.rec_name)}` : n.day ? ` van ${esc(n.day)}` : ''}`,
   comment: n => `<b>${esc(n.by)}</b> reageerde op ${esc(n.rec_name || 'een take')} die je volgt`,
+  plan: n => n.what === 'ending'
+    ? `<b>Jullie plan loopt nog tot en met ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }) : '')}</b>. Daarna werkt alles nog even; verlengen kan de beheerder.`
+    : `<b>De beheerder ${n.what === 'approved' ? 'keurde' : 'wees'} jullie aanvraag ${n.what === 'approved' ? 'goed' : 'af'}</b>${n.plan_label ? `: ${esc(n.plan_label)}` : ''}`,
   approval: n => n.one_lid ? `<b>${esc(n.subject)}</b> wil dat één lid weer genoeg is voor nieuwe leden en invallers: keur je het goed?` : `<b>${esc(n.subject)}</b> ${n.joining ? 'wil erbij als' : 'wordt'} ${esc((n.tier === 'invaller' ? 'invaller' : 'lid'))}: keur je het goed?${n.by ? ` (gevraagd door ${esc(n.by)})` : ''}`,
 };
 // Scene notices (social events, scene.ts): your RSVP moved, an event you go to moved or was cancelled, a request to host, the weekly digest.
@@ -739,7 +742,7 @@ NOTICE_TEXT['scene-inval'] = n => ({
   found: `${esc(n.band)}: er is al iemand gevonden voor ${ivDay(n)}, dank je`,
   closed: `${esc(n.band)}: de invalvraag voor ${ivDay(n)} is niet meer nodig`,
 } as Record<string, string>)[n.what ?? ''] ?? `Invalvraag van ${esc(n.band)}`;
-const NOTICE_ICON: Record<string, string> = { reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users' };
+const NOTICE_ICON: Record<string, string> = { reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users', plan: 'layers' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');

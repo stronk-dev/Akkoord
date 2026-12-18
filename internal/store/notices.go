@@ -20,7 +20,7 @@ import (
 // Notice is one entry of the notice list.
 type Notice struct {
 	ID         int64    `json:"id"`
-	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | takes | judge | comment | approval | event
+	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | takes | judge | comment | approval | event | plan
 	At         int64    `json:"at"`
 	Read       bool     `json:"read"`
 	By         string   `json:"by,omitempty"`
@@ -51,6 +51,7 @@ type Notice struct {
 	What       string   `json:"what,omitempty"`       // scene notices: what happened (going, waitlist, moved, cancelled…); event: moved | cancelled
 	EventKind  string   `json:"event_kind,omitempty"` // event: optreden | repetitie | …
 	Post       int64    `json:"post,omitempty"`       // scene notices of the prikbord: the post
+	PlanLabel  string   `json:"plan_label,omitempty"` // plan: the plan asked for (approved | rejected)
 }
 
 func (s *Store) addNotice(ctx context.Context, member int64, kind string, by int64, refs map[string]int64) {
@@ -185,7 +186,7 @@ func (s *Store) Notices(ctx context.Context, m Member) ([]Notice, error) {
 func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]Notice, error) {
 	filter := ""
 	if unreadActions {
-		filter = " AND n.kind IN ('crew','reminder') AND n.read_at IS NULL"
+		filter = " AND n.kind IN ('crew','reminder','plan') AND n.read_at IS NULL"
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.read_at IS NOT NULL, coalesce(bm.display_name, ''), coalesce(bw.name, ''),
 		coalesce(n.conversation_id, 0), coalesce(n.space_id, 0), coalesce(sp.name, ''), coalesce(n.message_id, 0), coalesce(msg.body, ''), coalesce(msg.deleted, 0) OR msg.hidden_at IS NOT NULL,
@@ -246,6 +247,11 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 		}
 		if n.Kind == "reminder" && !s.pendingReminder(ctx, m, n) {
 			continue
+		}
+		if n.Kind == "plan" {
+			if tier != TierLid || !s.currentPlanNotice(ctx, m.Workspace.ID, &n) {
+				continue
+			}
 		}
 		if n.Kind == "approval" {
 			q, err := s.tierRequest(ctx, m.Workspace.ID, n.Request)

@@ -155,6 +155,20 @@ func alertOf(n store.BandNotice) *Alert {
 		if n.By != "" {
 			a.Body += " (door " + n.By + ")"
 		}
+	case "plan":
+		// Plan en gebruik (bandplan.ts): never the plan's text or the
+		// operator's note, only what happened.
+		switch n.What {
+		case "approved":
+			a.Body = "De beheerder keurde jullie aanvraag voor een ander plan goed"
+		case "rejected":
+			a.Body = "De beheerder wees jullie aanvraag voor een ander plan af"
+		case "ending":
+			a.Body = "Jullie plan loopt nog tot en met " + nlDay(n.Day)
+		default:
+			return nil
+		}
+		a.Kind, a.Path = "requests", "/band/instellingen#plan"
 	case "scene-wbw":
 		what := map[string]string{"expense": "zette een uitgave met jou erin", "payment": "noteerde een Betaling met jou: klopt die?",
 			"klopt": "zegt dat je Betaling klopt", "klopt_niet": "zegt dat je Betaling niet klopt"}[n.What]

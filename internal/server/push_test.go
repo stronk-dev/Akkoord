@@ -410,6 +410,9 @@ func TestAlertKinds(t *testing.T) {
 		{store.BandNotice{Notice: store.Notice{ID: -6, Kind: "scene-event", Band: "De Wolven", Day: "2026-03-12", What: "cancelled"}}, "events", "De Wolven, 12 maart is afgelast"},
 		{store.BandNotice{Notice: store.Notice{ID: -7, Kind: "scene-wbw", Band: "Sanne · Koperkapel", Day: "Pizza", What: "expense"}}, "wbw", "Sanne · Koperkapel zette een uitgave met jou erin"}, // never the description,
 		{store.BandNotice{Notice: store.Notice{ID: -8, Kind: "scene-wbw", Band: "Kees · Koperkapel", Day: "€ 20,00", What: "payment"}}, "wbw", "Kees · Koperkapel noteerde een Betaling met jou: klopt die?"},
+		{store.BandNotice{Notice: store.Notice{ID: 11, Kind: "plan", What: "approved", PlanLabel: "Plus"}}, "requests", "De beheerder keurde jullie aanvraag voor een ander plan goed"}, // never the plan's text
+		{store.BandNotice{Notice: store.Notice{ID: 12, Kind: "plan", What: "rejected"}}, "requests", "De beheerder wees jullie aanvraag voor een ander plan af"},
+		{store.BandNotice{Notice: store.Notice{ID: 13, Kind: "plan", What: "ending", Day: "2026-03-12"}}, "requests", "Jullie plan loopt nog tot en met 12 maart"},
 	} {
 		a := alertOf(c.n)
 		if c.kind == "" {
@@ -461,5 +464,49 @@ func TestReminderDeliveryRecheck(t *testing.T) {
 	st.DropPushEndpoint(ctx, subs[0].Endpoint)
 	if p.reminderCurrent(subs[0], &a) {
 		t.Fatal("retry on a removed device")
+	}
+}
+
+// Plan notices reach a band's lids on a device that opted in to requests:
+// the operator's decision on a plan request, and once a week before the
+// plan period ends. Never the plan's text or the operator's note.
+func TestPlanNoticePush(t *testing.T) {
+	ts, st, p := setupPush(t)
+	ctx := context.Background()
+	fp := newFakePush(t)
+	ws, _ := st.CreateWorkspace(ctx, "Wolven")
+	jo, pim := joined(t, ts, st, ws, "Jo"), joined(t, ts, st, ws, "Pim")
+	makeAdmin(t, st, jo)
+	if err := st.SavePlan(ctx, store.CLI, store.Plan{Key: "plus", Label: "Plus", Parts: "off", Description: "Geheime voorwaarden", Offered: true}); err != nil {
+		t.Fatal(err)
+	}
+	want(t, fp.subscribe(pim, "/pim", "requests"), 200)
+	want(t, pim.do("POST", "/api/band/plan/request", map[string]string{"plan": "plus", "note": "meer"}, nil), 204)
+	var id int64
+	st.DB.QueryRow(`SELECT id FROM plan_requests`).Scan(&id)
+	want(t, jo.do("POST", "/api/admin/plan-requests/"+itoa(id), map[string]any{"approve": true, "note": "Factuur volgt"}, nil), 204)
+	a := fp.waitFor(t, "/pim", 1)[0]
+	if a.Kind != "requests" || a.Body != "De beheerder keurde jullie aanvraag voor een ander plan goed" || !strings.HasSuffix(a.Path, "/band/instellingen#plan") || a.Title != "Wolven" {
+		t.Fatal(a)
+	}
+	// A week before the end, once, however often the tick runs.
+	end := time.Now().Add(3 * 24 * time.Hour).Unix()
+	if err := st.SetPlanUntil(ctx, store.CLI, ws, &end); err != nil {
+		t.Fatal(err)
+	}
+	p.s.runExpiry(ctx)
+	p.s.runExpiry(ctx)
+	a = fp.waitFor(t, "/pim", 2)[1]
+	if a.Body != "Jullie plan loopt nog tot en met "+nlDay(time.Unix(end-1, 0).Format(time.DateOnly)) {
+		t.Fatal(a)
+	}
+	time.Sleep(100 * time.Millisecond)
+	for _, m := range fp.messages("/pim") {
+		if strings.Contains(m.Body, "Geheime") || strings.Contains(m.Body, "Factuur") {
+			t.Fatal("plan text pushed", m)
+		}
+	}
+	if n := len(fp.messages("/pim")); n != 2 {
+		t.Fatal("pushed again", fp.messages("/pim"))
 	}
 }

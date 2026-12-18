@@ -369,7 +369,8 @@ func (s *Store) OpenPlanRequests(ctx context.Context) int {
 }
 
 // DecidePlanRequest approves (the band gets the plan, with an optional new
-// period end) or rejects an open request. Returns the band's id.
+// period end) or rejects an open request. Returns the band's id; the band's
+// lids get a notice of the decision.
 func (s *Store) DecidePlanRequest(ctx context.Context, a Actor, id int64, approve bool, note string, until *int64) (int64, error) {
 	var ws int64
 	var plan string
@@ -386,7 +387,9 @@ func (s *Store) DecidePlanRequest(ctx context.Context, a Actor, id int64, approv
 		return 0, err
 	}
 	name, _ := s.bandName(ctx, s.DB, ws)
+	what := state + ":" + strconv.FormatInt(id, 10)
 	if !approve {
+		s.notifyPlan(ctx, ws, what, "")
 		return ws, s.logTx(ctx, nil, a, "plan_request", name, strings.TrimSpace("afgewezen: "+plan+" "+note))
 	}
 	if err := s.SetBandFeatures(ctx, a, ws, &plan, nil, nil); err != nil {
@@ -399,7 +402,93 @@ func (s *Store) DecidePlanRequest(ctx context.Context, a Actor, id int64, approv
 			return ws, err
 		}
 	}
+	s.notifyPlan(ctx, ws, what, "")
 	return ws, s.logTx(ctx, nil, a, "plan_request", name, "goedgekeurd: "+plan)
+}
+
+// ---------- plan notices ----------
+
+// PlanNoticeDays: how long before a plan period ends the lids hear of it.
+const PlanNoticeDays = 7
+
+// notifyPlan gives every lid of band ws a plan notice (kind 'plan'). what
+// is "approved:<request>", "rejected:<request>" or "ending:<plan_until>";
+// a unique index keeps each one to a single notice per lid, so a tick that
+// runs again (after a restart too) adds nothing. Returns who got one.
+func (s *Store) notifyPlan(ctx context.Context, ws int64, what, day string) []int64 {
+	rows, err := s.DB.QueryContext(ctx, `INSERT OR IGNORE INTO notices(member_id,kind,day,what,created_at)
+ SELECT id,'plan',?,?,? FROM members WHERE workspace_id=? AND removed_at IS NULL AND tier='lid' RETURNING member_id`, day, what, nowMS(), ws)
+	if err != nil {
+		return nil
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
+		}
+	}
+	rows.Close()
+	for _, id := range ids {
+		s.noticed(0, id, 0)
+	}
+	return ids
+}
+
+// currentPlanNotice fills in a plan notice for the bell: the plan a decided
+// request asked for, or the last day of a period that ends. A reminder for
+// an end date that was changed since says nothing any more.
+func (s *Store) currentPlanNotice(ctx context.Context, ws int64, n *Notice) bool {
+	what, ref, _ := strings.Cut(n.What, ":")
+	id, err := strconv.ParseInt(ref, 10, 64)
+	if err != nil {
+		return false
+	}
+	n.What = what
+	switch what {
+	case "approved", "rejected":
+		err = s.DB.QueryRowContext(ctx, `SELECT coalesce(p.label,r.plan_key) FROM plan_requests r LEFT JOIN plans p ON p.key=r.plan_key
+ WHERE r.id=? AND r.workspace_id=? AND r.state=?`, id, ws, what).Scan(&n.PlanLabel)
+		return err == nil
+	case "ending":
+		var cur bool
+		err = s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM workspaces WHERE id=? AND plan_until=?)`, ws, id).Scan(&cur)
+		return err == nil && cur
+	}
+	return false
+}
+
+// RemindPlanEnds tells the lids of every band whose plan period ends within
+// PlanNoticeDays, once per end date (a renewal to a later date reminds
+// again). Basis has nothing to fall back from. Returns who got a notice.
+func (s *Store) RemindPlanEnds(ctx context.Context) ([]int64, error) {
+	now := s.clock()
+	rows, err := s.DB.QueryContext(ctx, `SELECT id,plan_until FROM workspaces WHERE plan_until IS NOT NULL AND plan_until>? AND plan_until<=? AND plan!=?`,
+		now, now+PlanNoticeDays*86400, BasePlan)
+	if err != nil {
+		return nil, err
+	}
+	type due struct{ id, until int64 }
+	var all []due
+	for rows.Next() {
+		var d due
+		if err := rows.Scan(&d.id, &d.until); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		all = append(all, d)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var out []int64
+	for _, d := range all {
+		// The end is exclusive: the last day that counts is the day before.
+		last := time.Unix(d.until-1, 0).Format(time.DateOnly)
+		out = append(out, s.notifyPlan(ctx, d.id, "ending:"+strconv.FormatInt(d.until, 10), last)...)
+	}
+	return out, nil
 }
 
 // ---------- Partijen and storage ----------
