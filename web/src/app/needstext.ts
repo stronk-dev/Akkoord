@@ -6,7 +6,7 @@ export interface NeedLine {
   key: string; k: string; one: string; many: string;
   n: number; maybe?: number; for: NeedWho[]; brought: NeedWho[]; brought_n: number;
   without?: string[]; ask: number; room?: string; room_has?: number; open: number;
-  extra?: string; fixed?: boolean; edited?: boolean; who?: number;
+  extra?: string; fixed?: boolean; edited?: boolean; unused?: boolean; who?: number;
 }
 export interface NeedExtra { id: string; k: string; n?: number; l?: string; who?: number }
 export interface NeedChanges {

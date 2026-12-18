@@ -767,7 +767,7 @@ async function choose(id: string, pick = false) {
     external(l, p.msg, false); draw();
   };
   try {
-    const src = l.m.kind === 'youtube' ? await youtubeSource(l.m, l.label, box, problem) : await spotifySource(l.m, l.label, box, problem);
+    const src = l.m.kind === 'youtube' ? await youtubeSource(l.m, l.label, box, problem, settings.ytHost) : await spotifySource(l.m, l.label, box, problem);
     if (g !== gen || !dock) { src.destroy(); return }
     if (media) { src.destroy(); return } // a fatal problem arrived while loading: the fallback stands
     media = src; mode = 'media';

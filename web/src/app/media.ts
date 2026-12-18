@@ -1,3 +1,4 @@
+import { filesHtml, bindFilesPanels } from './filespanel.ts';
 import { claimPlayback } from './playback.ts';
 // Photos and videos of a night (docs/SESSION_PHOTOS.md, UX.md §4e): the
 // album on the sessie and album pages, the uploader's own tray, uploads with
@@ -439,7 +440,7 @@ function drawLb() {
     ${lbAt > 0 ? `<button class="mlb-nav prev" data-m="lbprev" aria-label="Vorige (←)">${icon('left')}</button>` : ''}
     ${lbAt < lbItems.length - 1 ? `<button class="mlb-nav next" data-m="lbnext" aria-label="Volgende (→)">${icon('right')}</button>` : ''}
     <footer class="mlb-f"><span class="small">${footLine(it)}</span>
-      <span class="mlb-a">${acts}</span></footer>`;
+      <span class="mlb-a">${acts}</span>${it.mine && it.state !== 'uploading' ? `<div class="mlb-files small">${filesHtml('/api/media/' + it.id)}</div>` : ''}</footer>`;
   const video = lb.querySelector('video');
   if (video) {
     video.onplay = () => {
@@ -717,6 +718,7 @@ const MEDIA_CSS = `
 .mlb-x:hover,.mlb-nav:hover{background:#000c}
 .mlb-f{position:absolute;left:0;right:0;bottom:0;min-height:64px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;padding:8px 14px calc(8px + env(safe-area-inset-bottom));background:#111}
 .mlb-f .small{color:#ccc}.mlb-a{display:flex;flex-wrap:wrap;gap:6px}
+.mlb-files{flex-basis:100%}.mlb-files .rfiles{max-width:none;max-height:45vh;overflow:auto;border-color:#444}.mlb-files .rfiles-w{color:#aaa}
 .mlb-a .btn,.mlb-a button{background:#2a2a2a;color:#fff;border-color:#444}.mlb-a .pri{background:var(--acc);color:#fff}
 .mlb a.btn{display:inline-flex;gap:4px;align-items:center;text-decoration:none;border:1px solid #444;border-radius:8px;padding:0 10px;min-height:32px;font-size:13px}
 @media (max-width:700px){.mlb-nav{display:none}.mlb-stage{inset:0 0 96px 0}.mlb-f{min-height:96px}}
@@ -729,6 +731,7 @@ const MEDIA_CSS = `
 export function initMedia() {
   if (document.getElementById('mediaCss')) return;
   document.head.append(Object.assign(document.createElement('style'), { id: 'mediaCss', textContent: MEDIA_CSS }));
+  bindFilesPanels();
   document.addEventListener('click', onClick, true);
   document.addEventListener('change', onChange);
   document.addEventListener('submit', onSubmit);

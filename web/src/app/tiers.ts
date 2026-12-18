@@ -6,8 +6,12 @@
 //   - the waiting screen for a member whose invite still needs a second lid;
 //   - an oud-lid gets only their farewell page (/afscheid, lineup.ts) and Ik;
 //   - when my tier changes (live), the page reloads into the new shape.
-import { $, api, app, esc, on, tier, TIER_NAME, TIER_HINT, type Me, type Tier } from './core.ts';
+import { $, api, app, esc, on, tier, TIER_NAME, type Me, type Tier } from './core.ts';
 import { onLive } from './live.ts';
+import { t } from './i18n.ts';
+
+const AS: Partial<Record<Tier, string>> = { lid: 'invite.asLid', invaller: 'invite.asInvaller', aanhang: 'invite.asAanhang' };
+const HINT: Partial<Record<Tier, string>> = { lid: 'tier.lid', invaller: 'tier.invaller', aanhang: 'tier.aanhang' };
 import { crewButton } from './crew.ts';
 
 interface Gig { id: number; state: string; day: string; part: string; start: string; place: string; setlist_name?: string; setlist_titles?: string[] }
@@ -17,7 +21,7 @@ const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString('nl-NL'
 
 /** Views aanhang may open; anything else goes to Overleg (a planner link to Agenda). */
 export function tierView<V extends string>(v: V): V | 'overleg' | 'agenda' | 'wacht' | 'afscheid' {
-  if (!app.me || v === 'beheer' || v === 'aanvragen' || v === 'over') return v; // the account's, not the band's (the server checks)
+  if (!app.me || v === 'beheer' || v === 'aanvragen' || v === 'over' || v === 'avond' || v === 'bemiddeling') return v; // the account's, not the band's (the server checks)
   const t = tier();
   if (t === 'wacht') return v === 'ik' ? v : 'wacht';
   if (t === 'oud-lid') return v === 'ik' ? v : 'afscheid';
@@ -68,15 +72,14 @@ export async function showAgenda() {
 
 /** The waiting screen: in the band, but a second lid has not approved yet. */
 export async function showWait() {
-  document.title = 'Wacht op goedkeuring · Akkoord';
+  document.title = t('wait.docTitle');
   const r = await api<{ tier: Tier; asker?: string }[]>('GET', '/api/approvals');
   const q = r.ok ? r.j[0] : undefined;
   $('waitWrap').innerHTML = `<akkoord-mascot follow></akkoord-mascot>
-    <h2 id="waitTitle">Wacht op goedkeuring</h2>
-    <p>Je bent uitgenodigd bij <b>${esc(app.me?.workspace.name ?? 'de band')}</b>${q ? ` als <b>${esc(TIER_NAME[q.tier].toLowerCase())}</b>` : ''}${q?.asker ? ` door ${esc(q.asker)}` : ''}.
-      Een tweede lid van de band moet dat nog goedkeuren. Zodra dat gebeurt, gaat de band hier vanzelf open.</p>
-    ${q ? `<p class="small">${esc(TIER_HINT[q.tier])}</p>` : ''}
-    <p class="small">Je kunt deze pagina sluiten; je blijft ingelogd. Je eigen instellingen vind je onder <a href="/ik">Ik</a>.</p>`;
+    <h2 id="waitTitle">${t('wait.title')}</h2>
+    <p>${t('wait.body', { band: esc(app.me?.workspace.name ?? t('wait.theBand')), as: q ? t(AS[q.tier] ?? 'invite.asLid') : '', by: q?.asker ? t('wait.by', { name: esc(q.asker) }) : '' })}</p>
+    ${q && HINT[q.tier] ? `<p class="small">${esc(t(HINT[q.tier]!))}</p>` : ''}
+    <p class="small">${t('wait.leave')}</p>`;
 }
 
 async function gigBadge() {

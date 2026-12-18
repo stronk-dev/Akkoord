@@ -14,7 +14,7 @@ export interface MyBand { id: number; name: string; slug: string; logo?: number;
 export interface Me { id: number; name: string; workspace: { id: number; name: string; slug?: string }; avatar?: number; roles?: string[]; usual?: string[];
   account?: number; bands?: MyBand[]; instrument?: string; tier?: Tier;
   /** Server admin (only ever sent to the admin), the one-time offer, a band paused by the admin (DESIGN §6.4). */
-  admin?: boolean; admin_offer?: boolean; /** Ik → Privacy: don't show the band where I am (presence detail). */ hide_where?: boolean; band_status?: { state: 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend'; note?: string } }
+  admin?: boolean; admin_offer?: boolean; /** The Bemiddelaar role (the mediated evening). */ mediator?: boolean; /** Ik → Privacy: don't show the band where I am (presence detail). */ hide_where?: boolean; band_status?: { state: 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend'; note?: string } }
 
 // ---------- the band of this tab (docs/BANDS.md) ----------
 // A person can be in several bands. Each tab is in one, named by its URL:
@@ -163,6 +163,8 @@ export interface Settings {
   stageLayout: 'auto' | 'pages' | 'scroll'; // auto: scroll when portrait, pages when landscape
   stageLight: 'normal' | 'amber' | 'red'; // Podiumlicht: amber or red on black (stagepack.ts)
   embeds: boolean; // play YouTube/Spotify links in embedded players (AGENTS rule 5); off: a new tab and a manual clock
+  ytHost: 'nocookie' | 'youtube'; // where the YouTube player loads from: youtube-nocookie.com, or youtube.com (recognises Premium)
+  lang: string; // interface language (i18n.ts): '' = from the browser, else nl, en, de, fr (xx: pseudo-locale, layout checks)
 }
 // Settings follow the account (prefs.ts syncs, prefsync.ts merges): defaults,
 // then the account's document (cached here), then this device's overrides for
@@ -170,9 +172,9 @@ export interface Settings {
 const LS_SET = 'akkoord.settings'; // the account's document (before Dec 2026: this device's settings)
 const LS_DEV = 'akkoord.settings.device'; // device-only overrides, key -> value
 export const DEFAULTS: Readonly<Settings> = { instrument: 'guitar', lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, maxPages: 2, columns: 'auto',
-  paper: 'a4', margin: 'normal', accidentals: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto', stageLight: 'normal', embeds: true };
-/** Settings that may differ per device (they depend on the screen). */
-export const SCREEN_KEYS: (keyof Settings)[] = ['diaSize', 'textSize', 'maxPages', 'columns', 'stageLayout', 'stageScale', 'stageLight', 'theme', 'embeds'];
+  paper: 'a4', margin: 'normal', accidentals: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto', stageLight: 'normal', embeds: true, ytHost: 'nocookie', lang: '' };
+/** Settings that may differ per device (they depend on the screen, or on what this browser is signed in to). */
+export const SCREEN_KEYS: (keyof Settings)[] = ['diaSize', 'textSize', 'maxPages', 'columns', 'stageLayout', 'stageScale', 'stageLight', 'theme', 'embeds', 'ytHost'];
 function loadAccount(): Doc {
   const d: Doc = {};
   const old = load<any>('akkoordkaart.v1', null)?.view; // the original app's view settings

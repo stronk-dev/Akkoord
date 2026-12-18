@@ -113,7 +113,8 @@ try {
   check(await B.ev(`return window.__jobs.every(e=>!/recordings\\/1(\\/|$)/.test(e.path||''))`), 'Bas got no job events of the private round', await B.ev(`return window.__jobs`));
   if (process.env.E2E_SHOTS) { await A.size(1440, 900); await A.go('/opnames/1'); await sleep(800); await A.shot(process.env.E2E_SHOTS + '/workerjobs-renders-1440.png'); await A.size(390, 844); await A.shot(process.env.E2E_SHOTS + '/workerjobs-renders-390.png') }
 
-  // Changing a kind saves with its revision.
+  // Changing a kind saves with its revision (back on Machines after the screenshots).
+  if (process.env.E2E_SHOTS) { await A.size(1440, 900); await A.go('/beheer?tab=machines&focus=admRuns'); await A.until(`return !!document.querySelector('#admPlacement [data-kind=proxy] [data-mode]')`, 10000) }
   await A.ev(`const s=document.querySelector('#admPlacement [data-kind=proxy] [data-mode]');s.value='app';s.dispatchEvent(new Event('change'))`);
   check(await A.until(`return (await (await fetch('/api/admin/job-placement')).json()).kinds.find(k=>k.kind==='proxy').mode==='app'`), 'listening copy moved to this server');
   check(await A.ev(`return (await fetch('/api/admin/job-placement/proxy',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({mode:'auto',fallback_s:60,rev:1})})).status===409`), 'a stale revision is refused');

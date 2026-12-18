@@ -7,10 +7,64 @@
       "In elke repetitie staat nu het blok Wat we nodig hebben: hoeveel gitaar- en basversterkers, zangmicrofoons, een drumstel en wat nog meer, uitgerekend uit wie er kan en wat ze spelen. Wie misschien zei, staat er apart bij.",
       "Stel één keer in wat elke rol nodig heeft bij Band → Spullen, met vaste extra's zoals monitors. Heb je een podiumplan, dan kun je dat eerst vergelijken en overnemen.",
       "Bij Mijn profiel vink je aan wat je zelf altijd meeneemt, zoals je eigen versterker of bekkens en snare. Dat vraagt de band dan niet aan de ruimte.",
-      "Per avond pas je aantallen aan, zet je congas of iets anders erbij of haal je iets weg. Wat je toevoegt blijft bij de volgende repetitie staan tot je het weghaalt.",
+      "Per avond pas je aantallen aan, zet je congas of iets anders erbij of haal je iets weg. Wat je toevoegt blijft bij de volgende repetitie staan tot je het weghaalt. Komt er niemand meer die een aangepaste regel gebruikt, dan blijft die staan met Niemand meer die dit gebruikt, zodat je hem zelf weghaalt.",
       "Lijst voor de ruimte kopiëren geeft een tekst met alleen aantallen, zonder namen. Tik daarna Ja, gevraagd: verandert er later iets, dan zie je wat er anders is.",
       "Delen jullie een oefenruimte met andere bands, dan heeft die onder Pot één lijst Wat staat er, die elke band in de ruimte ziet en bijwerkt. Wat jullie nodig hebben en wie er komt, zien zij niet.",
       "In de Planner staat bij een repetitie hoeveel er nog te regelen is, en wie het de ruimte vroeg ziet het op Vandaag."
+    ]
+  },
+  {
+    "id": "2026-12-18-talen",
+    "date": "2026-12-18",
+    "title": "Akkoord in het Engels, Duits en Frans: eerst het binnenkomen",
+    "items": [
+      "Wie Akkoord opent in een browser in het Engels, Duits of Frans, ziet de welkomstpagina, het inloggen, de uitnodiging van de band en het herstel van een account in die taal. In elke andere taal: Engels.",
+      "Kies zelf onder Ik → Instellingen → Taal (of onderaan de welkomstpagina). De keuze volgt je account; in één band kan iedereen een andere taal hebben. Liedteksten, akkoorden en namen blijven zoals ze geschreven zijn.",
+      "De vertalingen zijn door een computer gemaakt en nog niet nagekeken. Klopt er iets niet, gebruik dan ‘Vertaling verbeteren’ in Instellingen.",
+      "Herstelcodes komen nu in de taal van je scherm. Je oude Nederlandse herstelcode blijft gewoon werken, en een tikfout wijst Akkoord aan."
+    ]
+  },
+  {
+    "id": "2026-12-18-youtube-premium",
+    "date": "2026-12-18",
+    "title": "YouTube Premium in de ingesloten speler",
+    "items": [
+      "Ik → Instellingen → Luisteren: kies of de YouTube-speler laadt via youtube-nocookie.com (standaard, privacyvriendelijker) of via youtube.com. youtube.com herkent je aanmelding bij YouTube in die browser, zodat je met YouTube Premium geen reclame krijgt. YouTube krijgt in beide gevallen alleen het nummer van de video.",
+      "Spotify speelt hele nummers alleen in een browser op de computer waarin je bent aangemeld bij Spotify Premium; anders een fragment van 30 seconden. Dat staat nu ook zo bij de instelling en in de speler."
+    ]
+  },
+  {
+    "id": "2026-12-18-bestanden-en-taken",
+    "date": "2026-12-18",
+    "title": "Bestanden per opname, en taken annuleren in Beheer",
+    "items": [
+      "Op de pagina van een opname zien de uploader en wie meehelpt onder Bestanden wat Akkoord ervan maakte: luisterkopie, golfvorm, ingekorte versie, hoofdstuk-downloads, Partijen en gepubliceerde takes, met de grootte en of het op deze server of ook in de opslag staat.",
+      "Opnieuw maken maakt de luisterkopie, golfvorm of ingekorte versie opnieuw uit het origineel; het huidige bestand blijft werken tot het nieuwe klaar is. Nu opruimen haalt hoofdstuk-downloads meteen weg. Het origineel verandert hier nooit.",
+      "Bij je eigen foto's en video's staat hetzelfde in de grote weergave, met Opnieuw maken voor de videokopie.",
+      "Beheerders: Machines → Wat draait waar toont per taak hoe lang hij meestal duurt en op welke machine hij nu draait, met daaronder de takenlijst. Filter op taak, plaats of alleen mislukt, en annuleer een taak die wacht of bezig is.",
+      "Beheerders: bij Opslag van opnames staat per band hoeveel ruimte luisterkopieën, golfvormen, ingekorte versies, downloads, videokopieën en miniaturen innemen, met Opnieuw maken wat ontbreekt."
+    ]
+  },
+  {
+    "id": "2026-12-18-bemiddeling",
+    "date": "2026-12-18",
+    "title": "Een avond aanvragen via bemiddeling, en Boekbaar voor bands",
+    "items": [
+      "Organisatoren vragen zonder account een avond met livemuziek aan op /avond: wanneer, waar, wat er al is, wat voor avond en het budget of voor de lol. Ze krijgen één keer een code waarmee ze hun aanvraag volgen. Een bemiddelaar belt eerst.",
+      "Bands zetten in Bandinstellingen → Boekbaar aan voor welke avonden, in welke regio en vanaf welke gage per muzikant ze gevraagd willen worden. Standaard staat het uit; een band met leden jonger dan 16 kan het niet aanzetten.",
+      "Een vraag van de bemiddelaar staat in Vandaag → Te beantwoorden: wat, waar, wanneer en jullie eigen gage. Interesse zet de datum meteen als voorstel in de planner; niet antwoorden telt als nee.",
+      "Gekozen? De datum wordt een optie. Op de Afspraken van de avond bevestigt elke partij alleen haar eigen regel; wordt een regel gewijzigd, dan moet alleen die opnieuw bevestigd worden. Is alles rond, dan staat het optreden bevestigd in de planner en wacht de gage in Pot. Verandert er daarna nog iets, dan blijft het optreden bevestigd en vraagt alleen de gewijzigde regel een nieuwe bevestiging; de kaart zegt dat erbij.",
+      "Bemiddelaars (een rol die de beheerder aan- of uitzet in Beheer → Mensen) zien in Bemiddeling alleen bands die passen en die avond vrij zijn. Akkoord betaalt en int niets; de regel Bemiddeling staat op €0."
+    ]
+  },
+  {
+    "id": "2026-12-18-machines-koppelen",
+    "date": "2026-12-18",
+    "title": "Beheer: een machine koppelen met een code",
+    "items": [
+      "Beheerders: onder Beheer → Machines staat nu ‘Gekoppelde machines’ met de knop Machine toevoegen. Je kiest een naam en krijgt een koppelcode die één keer werkt en 30 minuten geldig is, met de manieren om Akkoord op die machine te installeren.",
+      "Zodra de machine zich meldt, zie je ‘… is gekoppeld’ met wat de zelftest vond: wat hij kan maken en welke mappen hij aanbiedt. Een nieuwe machine doet nog niets tot jij kiest wat hij doet.",
+      "Elke kaart toont naam, versie, wat de machine kan en het laatste contact. Met Toegang intrekken is hij meteen los; opnieuw koppelen kan alleen met een nieuwe code."
     ]
   },
   {

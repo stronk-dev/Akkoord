@@ -165,6 +165,22 @@ func (b *stemsBridge) cancelSubject(rec, media int64) {
 	}
 }
 
+// cancelJob drops the worker's attempt of job id after an admin cancel.
+// A derivation lease answers 410 from now on; a Partijen lease is simply
+// unknown (409), which old workers already handle.
+func (b *stemsBridge) cancelJob(id int64) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, a := range b.attempts {
+		if a.claim.ID == id {
+			if a.kind != "" {
+				b.gone[a.lease] = time.Now()
+			}
+			b.drop(a)
+		}
+	}
+}
+
 // prune forgets attempts whose lease the queue no longer holds (worker
 // gone, lease expired) and old 410 markers. Caller holds b.mu.
 func (b *stemsBridge) prune(ctx context.Context, db *sql.DB) {
@@ -788,9 +804,33 @@ func (s *server) workView(q store.Job) (jobView, bool) {
 	return jobView{}, false
 }
 
+// medianRun is the median of finished runs in milliseconds, and per hour
+// of media when the runs covered a measured duration.
+func medianRun(xs []store.JobSample) (p50, perHour int64) {
+	if len(xs) == 0 {
+		return 0, 0
+	}
+	var flat, unit []float64
+	for _, x := range xs {
+		flat = append(flat, float64(x.RanMS))
+		if x.Units > 0 {
+			unit = append(unit, float64(x.RanMS)/x.Units*3600)
+		}
+	}
+	med := func(v []float64) int64 {
+		slices.Sort(v)
+		return int64(math.Round(v[len(v)/2]))
+	}
+	p50 = med(flat)
+	if len(unit) > 0 {
+		perHour = med(unit)
+	}
+	return p50, perHour
+}
+
 // adminJobPlacement shows and changes where each kind may run.
 //
-//	GET /api/admin/job-placement          {kinds:[{kind,mode,fallback_s,rev,queued,leased,failed}], worker:[kinds]}
+//	GET /api/admin/job-placement          {kinds:[{kind,mode,fallback_s,rev,queued,leased,failed,running,p50_ms,p50_hour_ms}], worker:[kinds]}
 //	PUT /api/admin/job-placement/{kind}   {mode, fallback_s, rev, confirm} -> 200 {rev} | 409 stale | 409 {confirm:true}
 func (s *server) adminJobPlacement(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "GET" {
@@ -802,6 +842,11 @@ func (s *server) adminJobPlacement(w http.ResponseWriter, r *http.Request) {
 		worker := s.stems.remoteKinds()
 		if worker == nil {
 			worker = []string{}
+		}
+		if samples, err := s.st.JobSamples(r.Context()); err == nil {
+			for i := range ps {
+				ps[i].P50, ps[i].PerHour = medianRun(samples[ps[i].Kind])
+			}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"kinds": ps, "worker": worker, "local": s.jobs.kinds, "supported": workKinds})
 		return

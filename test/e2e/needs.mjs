@@ -142,8 +142,11 @@ try {
   await shots(A, 'block', '.ndBox', '#vRec');
   await answer(D, 'niet');
   check(await A.until(`return document.querySelector('.ndBox .ndChanged')?.textContent.includes('1 zangmicrofoon op de PA minder')`, 10000), 'Gewijzigd sinds je het vroeg: one mic fewer');
+  // The DI count was changed for this evening: without Dewi it stays, marked.
+  check(await A.until(`return document.querySelector('.ndBox [data-key="di"]')?.textContent.includes('Niemand meer die dit gebruikt')`, 10000), 'edited line stays: Niemand meer die dit gebruikt');
   await shots(A, 'changed', '.ndBox', '#vRec');
   await answer(D, 'kan');
+  check(await A.until(`return !document.querySelector('.ndBox [data-key="di"]')?.textContent.includes('Niemand meer') && document.querySelector('.ndBox [data-key="di"]')?.textContent.includes('Dewi')`, 10000), 'marker gone once Dewi comes again');
 
   // ---------- private: not in the feed or the event ----------
   const feed = (await call(A, 'POST', '/api/planner/feed')).j;

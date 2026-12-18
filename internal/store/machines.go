@@ -1,0 +1,366 @@
+package store
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/base32"
+	"encoding/json"
+	"errors"
+	"net/netip"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+// The machine registry (DESIGN §9, TOPOLOGY §11). The link itself lives in
+// internal/machine and server/machines.go; this is what the app remembers.
+
+// MachinesListenKey is the server setting where the running app records
+// the machine listener's addresses, so `akkoord admin machine code` can put
+// them in a join code.
+const MachinesListenKey = "machines_listen"
+
+var (
+	ErrMachineName    = errors.New("machine name must be 1–40 letters, digits, spaces, dots, dashes or underscores")
+	ErrMachineTaken   = errors.New("a machine with this name is already linked")
+	ErrMachineRefused = errors.New("machine refused")
+)
+
+// Machine is one row of the registry. Offers is the last capability report
+// as the app re-encoded it.
+type Machine struct {
+	ID           string          `json:"id"`
+	Name         string          `json:"name"`
+	State        string          `json:"state"`
+	Transport    string          `json:"transport"`
+	Fingerprint  string          `json:"fingerprint"`
+	CertNotAfter int64           `json:"cert_not_after"`
+	AllowFrom    string          `json:"allow_from"`
+	Created      int64           `json:"created"`
+	CreatedBy    string          `json:"created_by"`
+	Seen         int64           `json:"seen"`
+	Version      string          `json:"version"`
+	Offers       json.RawMessage `json:"offers"`
+	Revoked      int64           `json:"revoked,omitempty"`
+	Rev          int64           `json:"rev"`
+}
+
+const machineCols = `id, name, state, transport, cert_fpr, cert_not_after, allow_from, created_at, created_by, seen_at, version, offers_json, revoked_at, rev`
+
+func scanMachine(r interface{ Scan(...any) error }) (Machine, error) {
+	var m Machine
+	var offers string
+	err := r.Scan(&m.ID, &m.Name, &m.State, &m.Transport, &m.Fingerprint, &m.CertNotAfter, &m.AllowFrom, &m.Created, &m.CreatedBy, &m.Seen, &m.Version, &offers, &m.Revoked, &m.Rev)
+	m.Offers = json.RawMessage(offers)
+	return m, err
+}
+
+// CleanMachineName trims a proposed name and checks it.
+func CleanMachineName(name string) (string, error) {
+	name = strings.Join(strings.Fields(name), " ")
+	if name == "" || utf8.RuneCountInString(name) > 40 {
+		return "", ErrMachineName
+	}
+	for _, r := range name {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(" .-_", r) {
+			return "", ErrMachineName
+		}
+	}
+	return name, nil
+}
+
+// MachineCA returns the app's machine CA, making it once with mk.
+func (s *Store) MachineCA(ctx context.Context, mk func() (certPEM, keyPEM []byte, err error)) (certPEM, keyPEM []byte, err error) {
+	var c, k string
+	err = s.DB.QueryRowContext(ctx, `SELECT cert_pem, key_pem FROM machine_ca WHERE id = 1`).Scan(&c, &k)
+	if err == nil {
+		return []byte(c), []byte(k), nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, nil, err
+	}
+	nc, nk, err := mk()
+	if err != nil {
+		return nil, nil, err
+	}
+	// Two processes may race (the app and the CLI): the first one wins.
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO machine_ca(id, cert_pem, key_pem, created_at) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO NOTHING`, string(nc), string(nk), s.clock()); err != nil {
+		return nil, nil, err
+	}
+	err = s.DB.QueryRowContext(ctx, `SELECT cert_pem, key_pem FROM machine_ca WHERE id = 1`).Scan(&c, &k)
+	return []byte(c), []byte(k), err
+}
+
+// MachinesListen: the addresses the running app listens on for machines.
+func (s *Store) MachinesListen(ctx context.Context) []netip.AddrPort {
+	var out []netip.AddrPort
+	for _, f := range strings.Split(s.Setting(ctx, MachinesListenKey), ",") {
+		if a, err := netip.ParseAddrPort(strings.TrimSpace(f)); err == nil {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// SetMachinesListen records the listener's addresses ("" when it is off).
+func (s *Store) SetMachinesListen(ctx context.Context, addrs []netip.AddrPort) error {
+	var f []string
+	for _, a := range addrs {
+		f = append(f, a.String())
+	}
+	return s.setSetting(ctx, nil, MachinesListenKey, strings.Join(f, ","))
+}
+
+// CreateMachineCode keeps a new join code's hash for a proposed name. The
+// code itself is never stored or logged.
+func (s *Store) CreateMachineCode(ctx context.Context, a Actor, name, hash string, ttl time.Duration) (string, int64, error) {
+	name, err := CleanMachineName(name)
+	if err != nil {
+		return "", 0, err
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return "", 0, err
+	}
+	defer tx.Rollback()
+	var taken bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM machines WHERE name = ? AND state <> 'revoked')`, name).Scan(&taken); err != nil {
+		return "", 0, err
+	}
+	if taken {
+		return "", 0, ErrMachineTaken
+	}
+	now := s.clock()
+	exp := now + int64(ttl/time.Second)
+	// Expired and used codes are no use to anyone.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM machine_codes WHERE expires_at < ? - 86400`, now); err != nil {
+		return "", 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO machine_codes(hash, name, created_at, expires_at, created_by) VALUES (?,?,?,?,?)`, hash, name, now, exp, a.Name); err != nil {
+		return "", 0, err
+	}
+	if err := s.logTx(ctx, tx, a, "machine code", name, "valid until "+time.Unix(exp, 0).UTC().Format("2006-01-02 15:04 UTC")); err != nil {
+		return "", 0, err
+	}
+	return name, exp, tx.Commit()
+}
+
+// Enrollment is what the link hands the registry when a machine presents a
+// code. Sign makes the certificate for the new id.
+type Enrollment struct {
+	Hash      string
+	From      netip.Addr
+	Version   string
+	Offers    []byte
+	Sign      func(id string) (fpr string, notAfter int64, err error)
+	machineID string
+}
+
+func newMachineID() string {
+	var b [10]byte
+	rand.Read(b[:])
+	return "m_" + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b[:]))
+}
+
+// EnrollMachine consumes a code and creates the machine (active, no
+// duties). Any problem with the code is ErrMachineRefused, never more.
+func (s *Store) EnrollMachine(ctx context.Context, e Enrollment) (Machine, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return Machine{}, err
+	}
+	defer tx.Rollback()
+	now := s.clock()
+	var name, by string
+	err = tx.QueryRowContext(ctx, `SELECT name, created_by FROM machine_codes WHERE hash = ? AND used_at = 0 AND expires_at > ?`, e.Hash, now).Scan(&name, &by)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Machine{}, ErrMachineRefused
+	}
+	if err != nil {
+		return Machine{}, err
+	}
+	var taken bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM machines WHERE name = ? AND state <> 'revoked')`, name).Scan(&taken); err != nil {
+		return Machine{}, err
+	}
+	if taken {
+		return Machine{}, ErrMachineRefused
+	}
+	id := newMachineID()
+	fpr, notAfter, err := e.Sign(id)
+	if err != nil {
+		return Machine{}, err
+	}
+	allow := ""
+	if e.From.IsValid() {
+		allow = e.From.Unmap().String()
+	}
+	offers := string(e.Offers)
+	if offers == "" {
+		offers = "{}"
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO machines(id, name, cert_fpr, cert_not_after, allow_from, created_at, created_by, seen_at, version, offers_json) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+		id, name, fpr, notAfter, allow, now, by, now, e.Version, offers); err != nil {
+		return Machine{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE machine_codes SET used_at = ?, machine_id = ? WHERE hash = ?`, now, id, e.Hash); err != nil {
+		return Machine{}, err
+	}
+	if err := s.logTx(ctx, tx, Actor{Name: name}, "machine enrolled", name, id+" from "+allow); err != nil {
+		return Machine{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Machine{}, err
+	}
+	return s.MachineByID(ctx, id)
+}
+
+// Machines lists the registry: linked machines first, then by name.
+func (s *Store) Machines(ctx context.Context) ([]Machine, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+machineCols+` FROM machines ORDER BY state = 'revoked', name COLLATE NOCASE, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Machine{}
+	for rows.Next() {
+		m, err := scanMachine(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// MachineByID returns one machine (any state).
+func (s *Store) MachineByID(ctx context.Context, id string) (Machine, error) {
+	m, err := scanMachine(s.DB.QueryRowContext(ctx, `SELECT `+machineCols+` FROM machines WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return m, ErrNotFound
+	}
+	return m, err
+}
+
+// MachineByName finds a machine that is not revoked by its name, or any
+// machine by its id.
+func (s *Store) MachineByName(ctx context.Context, ref string) (Machine, error) {
+	m, err := scanMachine(s.DB.QueryRowContext(ctx, `SELECT `+machineCols+` FROM machines WHERE (name = ? AND state <> 'revoked') OR id = ? LIMIT 1`, ref, ref))
+	if errors.Is(err, sql.ErrNoRows) {
+		return m, ErrNotFound
+	}
+	return m, err
+}
+
+// LinkedMachine is the machine holding the certificate with this
+// fingerprint, if it is still active and the certificate current.
+func (s *Store) LinkedMachine(ctx context.Context, fpr string) (Machine, error) {
+	m, err := scanMachine(s.DB.QueryRowContext(ctx, `SELECT `+machineCols+` FROM machines WHERE cert_fpr = ? AND state = 'active' AND cert_not_after > ?`, fpr, s.clock()))
+	if errors.Is(err, sql.ErrNoRows) {
+		return m, ErrMachineRefused
+	}
+	return m, err
+}
+
+// MachineContact records a heartbeat: when, the release and the offers.
+func (s *Store) MachineContact(ctx context.Context, id, version string, offers []byte) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE machines SET seen_at = ?, version = ?, offers_json = ? WHERE id = ? AND state = 'active'`, s.clock(), version, string(offers), id)
+	return err
+}
+
+// RenewMachine swaps the certificate of an active machine. The old one
+// stops working at once.
+func (s *Store) RenewMachine(ctx context.Context, id, oldFpr, newFpr string, notAfter int64) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE machines SET cert_fpr = ?, cert_not_after = ? WHERE id = ? AND cert_fpr = ? AND state = 'active'`, newFpr, notAfter, id, oldFpr)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrMachineRefused
+	}
+	return nil
+}
+
+// RevokeMachine takes a machine's access away for good; a new code is the
+// only way back. rev < 0 skips the revision check.
+func (s *Store) RevokeMachine(ctx context.Context, a Actor, id string, rev int64) (Machine, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return Machine{}, err
+	}
+	defer tx.Rollback()
+	m, err := scanMachine(tx.QueryRowContext(ctx, `SELECT `+machineCols+` FROM machines WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return m, ErrNotFound
+	}
+	if err != nil {
+		return m, err
+	}
+	if rev >= 0 && rev != m.Rev {
+		return m, ErrStale
+	}
+	if m.State == "revoked" {
+		return m, nil
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE machines SET state = 'revoked', revoked_at = ?, rev = rev + 1 WHERE id = ?`, s.clock(), id); err != nil {
+		return m, err
+	}
+	if err := s.logTx(ctx, tx, a, "machine revoked", m.Name, m.ID); err != nil {
+		return m, err
+	}
+	if err := tx.Commit(); err != nil {
+		return m, err
+	}
+	return s.MachineByID(ctx, id)
+}
+
+// SetMachineSource changes where a machine may dial from: an address, a
+// prefix, or "" for any private source.
+func (s *Store) SetMachineSource(ctx context.Context, a Actor, id, from string) error {
+	if from != "" {
+		if p, err := netip.ParsePrefix(from); err == nil {
+			from = p.Masked().String()
+		} else if ip, err := netip.ParseAddr(from); err == nil {
+			from = ip.Unmap().String()
+		} else {
+			return errors.New("source must be an address or prefix")
+		}
+	}
+	res, err := s.DB.ExecContext(ctx, `UPDATE machines SET allow_from = ?, rev = rev + 1 WHERE id = ? AND state = 'active'`, from, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return s.logTx(ctx, nil, a, "machine source", id, from)
+}
+
+// MachineRevokedAmong returns which of these ids are no longer active (the
+// link closes their open lanes, also after a revocation from the CLI).
+func (s *Store) MachineRevokedAmong(ctx context.Context, ids []string) []string {
+	var out []string
+	for _, id := range ids {
+		var st string
+		if s.DB.QueryRowContext(ctx, `SELECT state FROM machines WHERE id = ?`, id).Scan(&st) == nil && st == "active" {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
+}
+
+// AllowedSource: whether a machine may dial from this address.
+func AllowedSource(allow string, from netip.Addr) bool {
+	if allow == "" {
+		return true
+	}
+	from = from.Unmap()
+	if p, err := netip.ParsePrefix(allow); err == nil {
+		return p.Contains(from)
+	}
+	ip, err := netip.ParseAddr(allow)
+	return err == nil && ip == from
+}
