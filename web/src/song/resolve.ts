@@ -13,7 +13,8 @@ import { grips, norm, finger } from '../music/grips.ts';
 import { tokenize, bareToken } from './chord.ts';
 import type { Song, Section } from './parse.ts';
 
-export interface Grip { n: string; b: number; f: number[]; g: number[]; s?: string; i?: string }
+// dropped: library grips only, never saved: the chord tones a simplified grip leaves out (Dutch names).
+export interface Grip { n: string; b: number; f: number[]; g: number[]; s?: string; i?: string; dropped?: string[] }
 export type Source = 'section' | 'song' | 'text' | 'library' | 'none';
 export interface Resolved { sym: string; grip: Grip | null; source: Source }
 
