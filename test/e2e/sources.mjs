@@ -21,8 +21,10 @@ const COVER = 'https://coverartarchive.org/release/12345678-1234-1234-1234-12345
 const VIDEO = 'https://www.youtube.com/watch?v=bbbbbbbbbbb';
 const body = `Title: Fietspad\nArtist: Voorbeeld\nLink: ${SPOTIFY}\n\n[Couplet]\nG     D\nLangs de kade\n`;
 // The provider stubs: the status, id lookups and one-service searches.
-const STUB = `window.calls=[];window.left=63;const orig=window.fetch;
+const STUB = `window.calls=[];window.local=[];window.left=63;const orig=window.fetch;
   window.fetch=async (url,opt)=>{
+    if(url==='/api/catalogue/search'){const q=JSON.parse(opt.body);local.push(q);
+      return Response.json({results:q.spotify?[{source:'MusicBrainz',title:'Fietspad',artist:'Voorbeeld',mbid:'${MBID}',isrc:'${ISRC}',spotify:'${SPOTIFY}',duration:200}]:[],charts:[]})}
     if(url==='/api/song-lookup'){
       if(!opt||!opt.method||opt.method==='GET')return Response.json({rev:0,spotify:true,youtube:true,deezer:true,youtube_remaining:left,youtube_limit:100});
       const q=JSON.parse(opt.body);calls.push(q);
@@ -54,10 +56,18 @@ try {
   await A.click('#inspB [data-a=sources]');
   check(await A.until(`return document.getElementById('inspT').textContent==='Bronnen' && document.querySelectorAll('#inspB .bron').length===6`), 'the card has one slot per source: YouTube, Spotify, Deezer, MusicBrainz, Hoes, Akkoorden',
     await A.ev(`return [...document.querySelectorAll('#inspB .bron')].map(s=>s.dataset.slot).join()`));
-  check(await A.until(`return ${slot('deezer')}==='suggested' && ${slot('musicbrainz')}==='suggested'`), 'opening suggests Deezer and MusicBrainz from the Spotify link');
+  // Opening asks only this server's own index; the services wait for a tap.
+  check(await A.until(`return ${slot('musicbrainz')}==='suggested' && local.length===1`), 'opening suggests MusicBrainz from the own index by the Spotify track');
+  await sleep(400);
+  check(await A.ev(`return calls.length===0 && ${slot('deezer')}==='empty' && local[0].spotify==='${SPOTIFY}' && !local[0].title && ${slot('musicbrainz', 'text')}.includes('zeker · via je Spotify-link')`),
+    'opening sends nothing to a music service, only the Spotify id to the own index', await A.ev('return {calls,local}'));
+  if (SHOTS) await A.shot(`${SHOTS}/sources-open-1440.png`);
+  check(await A.ev(`return !!document.querySelector('#inspB [data-act=ids]')?.textContent.includes('Andere diensten zoeken op code')`), 'a button asks the other services by code');
+  await A.click('#inspB [data-act=ids]');
+  check(await A.until(`return ${slot('deezer')}==='suggested' && ${slot('musicbrainz')}==='suggested'`), 'the tap suggests Deezer and MusicBrainz from the Spotify link');
   check(await A.ev(`return ${slot('spotify')}==='linked' && ${slot('deezer', 'text')}.includes('Voorstel · zeker · via je Spotify-link') && ${slot('youtube', 'text')}.includes('waarschijnlijk') && ${slot('cover')}==='suggested'`),
     'states: Spotify Gekoppeld, Deezer zeker, YouTube waarschijnlijk, Hoes from MusicBrainz', await A.ev(`return document.getElementById('inspB').innerText`));
-  check(await A.ev(`return calls.length===1 && Object.keys(calls[0]).join()==='ids' && JSON.stringify(calls[0].ids)==='{"spotify":"0123456789012345678901"}'`), 'opening sends only the song\'s ids: no title, no service search', await A.ev('return calls'));
+  check(await A.ev(`return calls.length===1 && Object.keys(calls[0]).join()==='ids' && JSON.stringify(calls[0].ids)==='{"spotify":"0123456789012345678901"}'`), 'the tap sends only the song\'s ids: no title, no service search', await A.ev('return calls'));
   check(await A.ev(`return !!document.querySelector('#inspB [data-act=take-all]')?.textContent.includes('Alle 3 zekere')`), 'one button takes all zeker suggestions (waarschijnlijk stays out)');
   const shots = async name => {
     for (const [w, h] of [[1440, 900], [390, 844]]) {
@@ -118,7 +128,7 @@ try {
   await A.ev(STUB);
   check((await A.text('#sAddLink')).trim() === 'Bronnen', 'the song header button is Bronnen');
   await A.click('#sAddLink');
-  check(await A.until(`return document.getElementById('inspT').textContent==='Bronnen' && !!document.querySelector('#inspB [data-act=own-on]') && calls.length>0`), 'the header button opens the same card');
+  check(await A.until(`return document.getElementById('inspT').textContent==='Bronnen' && !!document.querySelector('#inspB [data-act=own-on]') && local.length>0`), 'the header button opens the same card');
   await sleep(300);
   await A.ev(`calls.length=0`);
   await A.click('#inspB [data-act=own-on]');

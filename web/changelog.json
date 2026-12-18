@@ -5,7 +5,7 @@
     "title": "Bronnen: per dienst koppelen",
     "items": [
       "De knop Aanvullen bij een liedje heet nu Bronnen (ook onder Liedacties). Je ziet per dienst één regel, voor YouTube, Spotify, Deezer, MusicBrainz, de hoes en akkoorden uit de catalogus: wat gekoppeld is, door wie en hoe. Tekst of akkoorden zoeken start je onderaan.",
-      "Heeft een liedje al een link, dan stelt Akkoord de andere diensten voor via de codes van die opname, nooit via de titel. Zeker of waarschijnlijk staat erbij. Overnemen bewaart alleen die bron als nieuwe versie van het liedje; Niet deze verbergt het voorstel op dit apparaat.",
+      "Bij openen kijkt Akkoord alleen in de eigen catalogus van de server. Met Andere diensten zoeken op code, en na elke Overnemen, vraagt Akkoord de andere diensten naar dezelfde opname via de codes, nooit via de titel. Zeker of waarschijnlijk staat erbij. Overnemen bewaart alleen die bron als nieuwe versie van het liedje; Niet deze verbergt het voorstel op dit apparaat.",
       "Zoeken doet elke dienst apart, alleen als je erop tikt. Zoeken op YouTube zegt hoeveel zoekopdrachten er vandaag nog over zijn. Een link plakken kan altijd.",
       "Wijzigen zet de nieuwe link op de plek van de oude. Ontkoppelen haalt hem weg; terugzetten kan via Geschiedenis.",
       "Eigen nummer, niet opzoeken: Akkoord zoekt het liedje dan nergens op. Met Toch opzoeken zet je dat terug.",

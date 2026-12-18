@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applySource, cascadeIDs, cleanLink, hitIDs, linkSlot, linkedBy, pickedSuggestions, slotsOf, sourceLabel, suggestionsOf, dismissKey } from './slots.ts';
+import { applySource, cascadeIDs, cleanLink, hitIDs, localSuggestions, linkSlot, linkedBy, pickedSuggestions, slotsOf, sourceLabel, suggestionsOf, dismissKey } from './slots.ts';
 import { parseSong } from './parse.ts';
 
 const video = 'https://www.youtube.com/watch?v=a234567890b';
@@ -124,4 +124,18 @@ test('a pasted link is stored without tracking; YouTube Music stays YouTube Musi
   assert.equal(cleanLink('https://youtu.be/a234567890b?si=x'), video);
   const body = song('Link: https://music.youtube.com/watch?v=a234567890b');
   assert.equal(applySource(body, { slot: 'youtube', url: video }), body);
+});
+
+test('opening asks only the own index: id matches on the Spotify track, never titles', () => {
+  const id = '1a2b3c4d5e6f7g8h9i0jkl';
+  const recs = [
+    { source: 'Lokale catalogus', title: 'Grijze middag', artist: 'Juni', spotify: 'https://open.spotify.com/track/zzzzzzzzzzzzzzzzzzzzzz', mbid: 'bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee' },
+    { source: 'Lokale catalogus', title: 'Grijze middag', artist: 'Juni', spotify: track, mbid, isrc: 'NLA1X2600001', youtube: video },
+  ];
+  const charts = [{ id: 'c1', source: 'Chordonomicon', artist: 'Juni', title: 'Grijze middag', spotify: track, chords: ['G'], license: 'CC BY-NC 4.0' },
+    { id: 'c2', source: 'ChoCo', artist: 'Juni', title: 'Grijze middag', chords: ['G'], license: 'CC BY 4.0' }];
+  const s = localSuggestions(recs, charts, id);
+  assert.deepEqual(s.map(x => [x.slot, x.value, x.match]), [['musicbrainz', mbid, 'zeker'], ['youtube', video, 'zeker'], ['chords', 'c1', 'zeker']]);
+  assert.equal(s[0].isrc, 'NLA1X2600001');
+  assert.deepEqual(localSuggestions(recs, charts, ''), []);
 });

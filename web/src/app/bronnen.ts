@@ -10,7 +10,7 @@ import { fmtClock, linkParts, parseSong, type Song } from '../song/parse.ts';
 import { mediaOf } from '../song/media.ts';
 import { coverURL, deezerID, deezerURL, isrcOf, mbidOf, noLookup, safeURL, trackURL, type Hit, type Progression } from '../song/discovery.ts';
 import {
-  SLOTS, applySource, cascadeIDs, cleanLink, dismissKey, isLinkSlot, linkSlot, linkedBy, pickedSuggestions, slotName, slotsOf, sourceLabel,
+  SLOTS, applySource, cascadeIDs, cleanLink, localSuggestions, dismissKey, isLinkSlot, linkSlot, linkedBy, pickedSuggestions, slotName, slotsOf, sourceLabel,
   suggestionsOf, viaText, type Change, type RevLabel, type SlotId, type SlotView, type Suggestion,
 } from '../song/slots.ts';
 
@@ -214,6 +214,7 @@ export function openSources(host: SourcesHost) {
     const song = parseSong(host.body()), off = noLookup(song), ro = host.readonly();
     const slots = slotsOf(song, off ? [] : suggestions, dismissed());
     const sure = slots.filter(v => v.state === 'suggested' && v.suggestion!.match === 'zeker');
+    const ids = cascadeIDs(song) && navigator.onLine;
     const dis = ro || working ? ' disabled' : '';
     const who = (v: SlotView) => { const w = linkedBy(revs, v.id); return w ? `<div class="small">Door ${esc(w.author || '?')} · ${esc(when(w.at))}${w.how ? ' · ' + esc(w.how) : ''}</div>` : '' };
     const slotHtml = (v: SlotView) => {
@@ -251,7 +252,8 @@ export function openSources(host: SourcesHost) {
       ${slots.map(slotHtml).join('')}
       ${sure.length > 1 && !ro ? `<button class="pri" data-act="take-all"${dis}>Alle ${sure.length} zekere voorstellen overnemen</button>` : ''}
       <p class="small" role="status" data-msg>${esc([note, ...warnings].filter(Boolean).join(' '))}</p>
-      ${off ? '' : `<p class="small">Voorstellen komen alleen via codes (ISRC, Spotify, MusicBrainz), nooit via de titel. Zoeken doet elke dienst apart, alleen als je erop tikt.${esc(budget)}</p>
+      ${!off && ids ? `<button class="sm" data-act="ids"${working ? ' disabled' : ''} data-tip="Vraagt MusicBrainz, Deezer en Spotify naar deze opname, alleen met de codes (ISRC, Spotify, MusicBrainz), nooit met de titel.">Andere diensten zoeken op code</button>` : ''}
+      ${off ? '' : `<p class="small">Bij openen kijkt Akkoord alleen in de eigen catalogus van deze server. Voorstellen komen via codes (ISRC, Spotify, MusicBrainz), nooit via de titel. Zoeken doet elke dienst apart, alleen als je erop tikt.${esc(budget)}</p>
       <div class="row"><button class="sm" data-act="own-on"${dis}>Eigen nummer, niet opzoeken</button></div>`}
       <div class="row"><button class="sm" data-act="text"${ro ? ' disabled' : ''}>Tekst of akkoorden zoeken…</button></div>
       <p class="small">Tekst en akkoorden haal je met het importvenster; je ziet eerst een voorbeeld.</p>`;
@@ -280,6 +282,16 @@ export function openSources(host: SourcesHost) {
     draw();
     return err;
   }
+  /** On opening: only this server's own catalogue index, by the song's Spotify track. */
+  async function local() {
+    const ids = cascadeIDs(parseSong(host.body()));
+    if (!ids?.spotify || closed) return;
+    const r = await discover({ spotify: 'https://open.spotify.com/track/' + ids.spotify }, true);
+    if (closed) return;
+    suggestions = localSuggestions(r.results, r.charts || [], ids.spotify);
+    draw();
+  }
+  /** At the music services, by id only: after the member's tap or a confirmed link. */
   async function cascade() {
     const ids = cascadeIDs(parseSong(host.body()));
     draw();
@@ -288,7 +300,9 @@ export function openSources(host: SourcesHost) {
     note = 'Andere diensten opzoeken met de codes van dit liedje…'; draw();
     const r = await discover({ ids });
     if (closed) return;
-    suggestions = suggestionsOf(r.results, r.charts || []);
+    const found = suggestionsOf(r.results, r.charts || []);
+    // Keep what the own index found for a service the lookup did not answer.
+    suggestions = [...found, ...suggestions.filter(o => !found.some(f => f.slot === o.slot))];
     warnings = r.warnings || [];
     note = before;
     draw();
@@ -300,6 +314,7 @@ export function openSources(host: SourcesHost) {
     const v = slotsOf(song, suggestions, dismissed()).find(x => x.id === slot);
     if (act === 'play') { host.play(t.dataset.url!); return }
     if (act === 'text') { host.importText(); return }
+    if (act === 'ids') { void cascade(); return }
     if (act === 'dismiss' && v?.suggestion) { store(dkey, [...dismissed(), dismissKey(v.suggestion)].slice(-200)); draw(); return }
     if (act === 'search' || act === 'change') { sheet = { slot, replace: act === 'change' ? (v?.links[0] || v?.value) : undefined }; drawSheet(); return }
     if (act === 'take' && v?.suggestion) {
@@ -322,13 +337,13 @@ export function openSources(host: SourcesHost) {
     if (act === 'own-on' || act === 'own-off') {
       const on = act === 'own-on';
       const err = await save([{ slot: 'none', on }], on ? 'Bronnen: eigen nummer, niet opzoeken' : 'Bronnen: weer opzoeken');
-      if (!err && !on) void cascade();
+      if (!err && !on) void local();
     }
   };
   draw();
   void Promise.all([lookupStatus(), host.revisions()]).then(([s, r]) => {
     status = s; revs = r;
-    if (!closed) void cascade();
+    if (!closed) void local();
   });
 }
 

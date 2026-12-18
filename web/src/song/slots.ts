@@ -243,3 +243,25 @@ export function hitIDs(hit: Hit) {
   if (hit.deezer && Number.isSafeInteger(hit.deezer) && hit.deezer > 0) ids.deezer = hit.deezer;
   return Object.keys(ids).length ? ids : null;
 }
+
+/**
+ * Suggestions from this server's own catalogue index (POST
+ * /api/catalogue/search {spotify}), asked on opening the card: no music
+ * service is contacted. Only records that carry the song's own Spotify
+ * track count (an id match, zeker); title matches are never suggested.
+ */
+export function localSuggestions(records: Hit[], charts: Progression[], spotify: string): Suggestion[] {
+  const out: Suggestion[] = [];
+  const own = (u = '') => { const m = mediaOf(safeURL(trackURL(u))); return m?.kind === 'spotify' && m.id === spotify };
+  if (!spotify) return out;
+  for (const r of records) {
+    if (!own(r.spotify) && r.spotify !== spotify) continue;
+    const hit: Hit = { ...r, source: 'MusicBrainz' };
+    if (mbidOf(r.mbid)) out.push({ slot: 'musicbrainz', value: mbidOf(r.mbid), isrc: isrcOf(r.isrc) || undefined, match: 'zeker', via: 'spotify', hit });
+    const yt = trackURL(r.youtube || '');
+    if (yt) out.push({ slot: 'youtube', value: yt, match: 'zeker', via: 'musicbrainz', hit });
+    if (out.length) break;
+  }
+  for (const c of charts) if (c.chords?.length && c.id && (own(c.spotify) || c.spotify === spotify)) out.push({ slot: 'chords', value: c.id, match: 'zeker', via: 'spotify', chart: c });
+  return out;
+}
