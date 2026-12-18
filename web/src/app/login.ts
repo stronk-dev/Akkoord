@@ -15,7 +15,7 @@ import { codePath } from './links.ts';
 import { qrSvg } from './qr.ts';
 import { askDialog } from './bands.ts';
 import { getAssertion, autofillHere } from './passkey.ts';
-import { serverPasskeys, when, type Reclaim } from './security.ts';
+import { serverPasskeys, forgot, when, type Reclaim } from './security.ts';
 import { requestLink } from './aanvraag.ts';
 import { policyLinks } from './datarights.ts';
 import { t, tn, fmtTime } from './i18n.ts';
@@ -170,7 +170,7 @@ function drawForm() {
           <input id="loginUser" name="username" autocomplete="username webauthn" autocapitalize="off" spellcheck="false" maxlength="32" required>
           <label for="loginPass" class="small">${t('login.password')}</label><input id="loginPass" name="password" type="password" autocomplete="current-password" maxlength="256" required>
           <button class="pri">${t('login.submit')}</button><div id="loginPwMsg" role="alert"></div>
-          <p class="small">${t('login.forgotQ')} ${t('login.forgot')}</p></form></details></div>
+          <p class="small" id="loginForgot">${t('login.forgotQ')} ${forgot(t('login.forgot'))}</p></form></details></div>
     <div class="alt"><button type="button" data-l="pair">${icon('device')} ${t('login.pair')}</button><button type="button" data-l="restore">${icon('key')} ${t('login.restore')}</button></div>
     ${ev ? `<p class="small" id="loginSceneNew">${t('login.eventNew')} <a href="/uitagenda">${t('login.eventBack')}</a></p>` : ''}
     ${requestLink()}
@@ -185,7 +185,10 @@ function stopAutofill() { autofill?.abort(); autofill = null }
 
 /** Show the passkey button, and offer passkeys in the username field's autofill where the browser can. */
 async function passkeyWays() {
-  if (!await serverPasskeys()) return;
+  const pk = await serverPasskeys();
+  const f = document.getElementById('loginForgot'); // the server's ways are known now
+  if (f) f.textContent = 'Wachtwoord vergeten? ' + forgot();
+  if (!pk) return;
   const b = document.getElementById('loginPasskey');
   if (b) b.hidden = false;
   if (!await autofillHere() || !document.getElementById('loginUser')) return;

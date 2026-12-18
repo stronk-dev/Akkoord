@@ -53,6 +53,8 @@ const BASE: Place[] = [
   { title: 'Paneelbreedtes', where: 'Ik → Instellingen → Dit apparaat', href: '/ik/instellingen', at: '[data-ik=widths]', words: 'breedte zijpaneel lijst' },
   { title: 'Offline', where: 'Ik → Instellingen → Dit apparaat', href: '/ik/instellingen', at: '.ikoff', words: 'zonder internet offline bewaren cache opslag' },
   { title: 'Meldingen op dit apparaat', where: 'Ik → Instellingen', href: '/ik/instellingen', at: '#ikNotify', words: 'notificaties push meldingen browser' },
+  { title: 'Meldingen per e-mail', where: 'Ik → Instellingen', href: '/ik/instellingen', at: '#ikMail', words: 'mail email e-mail weekoverzicht afmelden uitschrijven' },
+  { title: 'E-mailadres', where: 'Ik → Account', href: '/ik/account', at: '#aMail', words: 'mail email e-mail adres herstellen inloggen' },
   { title: 'Tips op het juiste moment', where: 'Ik → Instellingen', href: '/ik/instellingen', words: 'tips momentkaarten' },
   { title: 'Installeren als app', where: 'Ik → Instellingen', href: '/ik/instellingen', words: 'app beginscherm installeren homescreen ipad iphone android' },
   { title: 'Stemmen', where: 'Ik → Instellingen → Dit apparaat', href: '/ik/instellingen', words: 'stemapparaat tuner stemmen' },

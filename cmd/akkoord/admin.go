@@ -34,6 +34,8 @@ Switches (never sign-in, passkeys, passwords or reclaim):
                                 off: only notifications while Akkoord is open in a tab
   set public_agenda on|off      the public agenda /uitagenda with its iCal and RSS feeds;
                                 off: they answer 404 and bands cannot mark events Openbaar
+  set mail on|off               e-mail through the configured relay (Beheer → Server → E-mail);
+                                off: nothing is sent and recovery by e-mail stops; addresses stay
 The bar on every page (deploy.sh sets one during a deploy):
   notice -message TEXT [-minutes N]   show it (N: ends by itself after N minutes)
   notice -clear                 take it away
@@ -233,12 +235,15 @@ func admin(args []string) error {
 		return st.SetAccess(ctx, a, *mode)
 	case "set":
 		if rest := words; len(rest) > 0 {
-			if len(rest) != 2 || rest[0] != "push" && rest[0] != "public_agenda" || rest[1] != "on" && rest[1] != "off" {
-				return errors.New("set push on|off, or set public_agenda on|off")
+			if len(rest) != 2 || rest[0] != "push" && rest[0] != "public_agenda" && rest[0] != "mail" || rest[1] != "on" && rest[1] != "off" {
+				return errors.New("set push on|off, set public_agenda on|off, or set mail on|off")
 			}
 			set := st.SetPush
 			if rest[0] == "public_agenda" {
 				set = st.SetPublicAgenda
+			}
+			if rest[0] == "mail" {
+				set = st.SetMail
 			}
 			if err := set(ctx, a, rest[1] == "on"); err != nil {
 				return err
