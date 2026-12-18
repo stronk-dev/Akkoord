@@ -106,6 +106,7 @@ try {
   await A.ev(`document.querySelector('.ndBox [data-key="standaard:toetsen"] button').click()`);
   await A.until(`return document.querySelector('dialog.ndSheet button[value=remove]')`);
   await shots(A, 'sheet', 'dialog.ndSheet', 'body');
+  check(await A.ev(`return document.querySelector('dialog.ndSheet [data-gear-day]')?.getAttribute('href')`) === `/band/spullen?dag=${DAY}`, 'band gear can be borrowed for the day from the sheet');
   await A.ev(`document.querySelector('dialog.ndSheet button[value=remove]').click()`);
   check(await A.until(`return !document.querySelector('.ndBox .ndLines [data-key="standaard:toetsen"]') && document.querySelector('.ndBox .ndRemoved')?.textContent.includes('keyboardstandaard')`), 'keyboard stand off for this evening, can be put back');
 

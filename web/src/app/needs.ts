@@ -155,6 +155,7 @@ function lineSheet(box: HTMLElement, l: NeedLine) {
       ${radio('open', 'Nog regelen')}
       ${radio('wij', 'Nemen we mee:', ` <select name="who" aria-label="Wie neemt het mee">${memberOptions(v, l.who || extra?.who || app.me?.id || 0)}</select>`)}
     </fieldset>
+    ${v.day >= new Date().toISOString().slice(0, 10) ? `<p class="small"><a href="/band/spullen?dag=${v.day}" data-gear-day>${icon('equipment')} Band-spullen lenen voor ${esc(fmtDay(v.day))}</a></p>` : ''}
     <p class="small">Alleen voor deze avond. Het bandprofiel blijft zoals het is.</p>
     <div class="row"><button class="pri" value="save">Opslaan</button>
       ${!l.extra && (l.edited || v.changes.room?.[l.key] || v.changes.who?.[l.key]) ? '<button value="reset">Terug naar afgeleid</button>' : ''}
@@ -166,6 +167,7 @@ function lineSheet(box: HTMLElement, l: NeedLine) {
     if (step) { n = Math.max(0, Math.min(50, n + Number(step.dataset.step))); out.textContent = String(n) }
   });
   d.querySelector('select')!.addEventListener('change', () => { d.querySelector<HTMLInputElement>('input[value=wij]')!.checked = true });
+  d.querySelector('[data-gear-day]')?.addEventListener('click', () => d.close());
   d.querySelector('form')!.addEventListener('submit', async e => {
     e.preventDefault();
     const act = (e.submitter as HTMLButtonElement | null)?.value || 'save';
@@ -280,7 +282,7 @@ function drawProfile(box: HTMLElement, p: ProfileView) {
   box.innerHTML = `<section class="ndProfile" id="needs"><h3>Wat we meestal nodig hebben</h3>
     <p class="small">Geldt voor elke repetitie: per rol wat iemand nodig heeft die komt. Per avond pas je het aan in de sessie. Eén microfoon per persoon met zang of backings, één drumstel per avond.</p>
     <h4>Per rol</h4>${p.roles.length ? `<ul class="ndRoles">${p.roles.map(roleRow).join('')}</ul>` : '<p class="small">Nog geen rollen in de band. Leden zetten hun rollen bij Mijn profiel.</p>'}
-    <h4>Altijd erbij</h4><ul class="ndRoles"><li class="ndRole" data-role="" data-set="true"><span class="small">${esc(p.profile.extras.map(i => itemText(i, ks)).join(', ') || 'Niets vast, bijv. monitors of een stekkerdoos.')}</span>
+    <h4>Altijd erbij</h4><ul class="ndRoles"><li class="ndRole" data-role="" data-set="true"><span class="ndRoleName">Vast</span><span class="small">${esc(p.profile.extras.map(i => itemText(i, ks)).join(', ') || 'Niets vast, bijv. monitors of een stekkerdoos.')}</span>
       ${edit ? '<button type="button" class="sm" data-np="edit">Aanpassen</button>' : ''}<div class="ndEditor" hidden></div></li></ul>
     ${plot ? `<div class="ndPlot"><p class="small">Volgens het podiumplan: ${esc(Object.entries(plot.counts).map(([k, n]) => { const kd = ks.find(x => x.k === k); return kd ? `${n} ${n === 1 ? kd.one : kd.many}` : '' }).filter(Boolean).join(', '))}.</p>
       ${plot.add.length ? `<p class="small">Meer dan het profiel bij de hele band: ${esc(plot.add.map(i => itemText(i, ks)).join(', '))}. Overnemen zet dat bij Altijd erbij.</p>${edit ? '<button type="button" class="sm" data-np="plot">Overnemen uit podiumplan</button>' : ''}` :
@@ -445,7 +447,7 @@ export function initNeeds() {
 }
 
 const styles = `
-.ndBox{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--bg);margin:10px 0;scroll-margin-top:70px}
+.ndBox{container-type:inline-size;display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--bg);margin:10px 0;scroll-margin-top:70px}
 .ndBox h3,.ndProfile h3{margin:0;display:flex;align-items:center;gap:8px}
 .ndBox p{margin:0}
 .ndHead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
@@ -455,6 +457,7 @@ const styles = `
 .ndLine{width:100%;min-height:48px;display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;text-align:left;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit}
 .ndLine:disabled{opacity:1;cursor:default}
 .ndLine small{display:block;color:var(--mut)}
+.ndWhat{min-width:0;overflow-wrap:anywhere}
 .ndLines [data-open=true] .ndMark,.ndLines [data-open=true] .ndState{color:var(--accent-text)}
 .ndState{font-size:14px;text-align:right}
 .ndWarn,.ndChanged{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:10px;background:var(--card)}
@@ -497,5 +500,6 @@ const styles = `
 .ndRoomGear h4,.ndRoomGear p{margin:0}
 .plneeds{display:inline-flex;align-items:center;gap:4px}
 .plneeds[data-open=true]{color:var(--accent-text);font-weight:600}
-@media (max-width:560px){.ndItem{grid-template-columns:minmax(0,1fr) 64px auto}.ndItem [name=l]{grid-column:1/-1;order:3}.ndRole{grid-template-columns:1fr auto}.ndRole>.small{grid-column:1/-1;order:3}}
+@container (max-width:520px){.ndLine{grid-template-columns:auto minmax(0,1fr)}.ndState{grid-column:2;text-align:left;font-weight:600}}
+@media (max-width:560px){.ndItem{grid-template-columns:minmax(0,1fr) 64px auto}.ndItem [name=l]{grid-column:1/-1;order:3}.ndRole{grid-template-columns:1fr auto}.ndRole>.small{grid-column:1/-1;order:3}.ndEditor{order:4}}
 `;
