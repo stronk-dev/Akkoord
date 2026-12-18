@@ -59,6 +59,16 @@
     ]
   },
   {
+    "id": "2026-12-18-tabbalk",
+    "date": "2026-12-18",
+    "title": "Tabs als echte notenbalk",
+    "items": [
+      "Een tab die je zelf typt (e|--3--|) staat nu als notenbalk op het blad: lijnen voor de snaren, de fretnummers erop, maatstrepen van boven tot onder en tekens voor hammer-on, bend, slide, demping en vibrato.",
+      "Het werkt ook zonder snaarnamen of met spaties en lange streepjes, op het podium, bij Meespelen en op papier. Een akkoord erboven staat boven zijn noot.",
+      "Op je telefoon breekt een lange balk af bij een maatstreep, dus nooit meer opzij schuiven."
+    ]
+  },
+  {
     "id": "2026-12-18-instellingen",
     "date": "2026-12-18",
     "title": "Instellingen op orde: tien groepen en een zoekveld",
