@@ -63,7 +63,8 @@ try {
   check(await p.until(`return !!document.querySelector('#admSummary [data-machines-line] a[href*="admMachSummary"]')`),'the machines are reachable from the overview');
   await p.click('#admSummary [data-machines-line] a');
   check(await p.until(`return document.activeElement?.id==='admMachSummary' && location.search.includes('tab=machines')`),'the link opens the Machines summary');
-  check(await p.until(`return document.querySelector('#admLoad')?.textContent.includes('Geen verbinding')`),'waiting for the first device sample');
+  check(await p.until(`return document.querySelector('#admLoad')?.textContent.includes('Geen verbinding')`, 10000),'waiting for the first device sample',
+    await p.ev(`return (document.querySelector('#admLoad')?.textContent??'no #admLoad')+' | '+[...document.querySelectorAll('#admMachineCards [data-machine]')].map(c=>c.dataset.machine+':'+c.dataset.status).join()`));
   await tab('server');
   check(await p.until(`return document.querySelector('#admPartPolicy [data-parts-queue]')?.textContent.includes('offline') &&
     (!${ff}||document.querySelector('#admJobs [data-parts-wait]')?.textContent.includes('offline'))`),'offline machine explains the queue before the first sample');

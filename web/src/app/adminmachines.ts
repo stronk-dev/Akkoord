@@ -52,6 +52,7 @@ export const linkedCSS=`
 .admduty input{width:20px;height:20px;margin:0;flex:none}
 .admduty [data-status]{font-size:13px;text-align:right;display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
 .admduty select{min-height:34px;max-width:100%}
+.admduty [data-status] label{white-space:nowrap;min-width:auto;gap:6px}
 .admduty>p{grid-column:1/-1;margin:0 0 4px 28px}
 .admmach details summary{cursor:pointer;min-height:40px;line-height:40px}
 .admmach dl{display:grid;grid-template-columns:auto minmax(0,1fr);margin:0;gap:6px 12px;line-height:1.45}
