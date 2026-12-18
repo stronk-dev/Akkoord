@@ -1,4 +1,5 @@
-// Live channel: one EventSource per page. A hidden page stays connected for
+// Live channel: one EventSource per device and band, shared by its tabs
+// (below: the leader tab holds it). A hidden device stays connected for
 // presence ("away": the band sees a dimmed avatar, never where or doing) until
 // the server says its time as "here" is up (an hour after it was last
 // visible); then it stays connected only for this device's notifications
@@ -12,10 +13,20 @@
 // switched that off under Ik → Privacy. The server relays only the path; this
 // side names it from what the viewer may open (titleFor), so a private
 // recording shows as "Opnames" and nothing else.
+//
+// One stream per device: the tabs of one member on one device elect a leader
+// with a Web Lock; only the leader opens the EventSource and passes every
+// event on over a BroadcastChannel. The other tabs tell the leader whether
+// they are visible, where they are and what they do; the leader announces
+// the device as a whole (presencepure.ts, deviceView). When the leader tab
+// closes, the next tab takes the lock and opens the stream. Without
+// BroadcastChannel or Web Locks every tab has its own stream, as before.
+// A failed stream (server restart behind a proxy, 503 when the server is
+// full) is tried again after a growing, randomly spread delay.
 
 import { $, app, esc, on, api, clientId, here as path, bp, menu, nav, type CtxItem } from './core.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
-import { spotOf, presenceLine, stateLine, goTarget, DOING_ORDER, type Spot } from './presencepure.ts';
+import { spotOf, presenceLine, stateLine, goTarget, DOING_ORDER, deviceView, streamMode, retryDelay, type Spot, type TabState } from './presencepure.ts';
 
 export interface LiveEvent {
   type: 'changed' | 'presence' | 'relay' | 'job' | 'stage' | 'session' | 'away';
@@ -40,7 +51,7 @@ const openSubs: Array<() => void> = [];
 export const onLiveOpen = (f: () => void) => { openSubs.push(f) };
 /** Who else has the app open, per page ('left' entries: net nog hier, no page). */
 export const presence = () => here;
-export const liveConnected = () => es?.readyState === 1;
+export const liveConnected = () => role === 'follower' ? deviceUp : es?.readyState === 1;
 
 // Presence knows ids and names; the band list adds the avatar versions.
 async function loadMembers() {
@@ -49,39 +60,127 @@ async function loadMembers() {
   if (r.ok) { rememberAvatars(r.j); roster=new Map(r.j.map(m=>[m.id,m.name])); drawPresence(); for(const f of presenceSubs)f() }
 }
 
-// A hidden page stays connected as "away" (hiddenSince: when it was last
+// A hidden device stays connected as "away" (since: when its last tab was
 // visible) until the server sends "away" (awayDone); after that it closes,
 // unless this device wants notifications (notify.ts): then it stays
 // connected as "bg", which the band does not see.
 let wantBackground: () => boolean = () => false;
-let hiddenSince = 0, awayDone = false;
+let hiddenSince = 0, seenAt = Date.now(), awayDone = false;
 export const keepInBackground = (f: () => boolean) => { wantBackground = f };
-const stayClosed = () => document.hidden && awayDone && !wantBackground();
-/** Reconnect now (notifications switched on or off while hidden). */
-export const reopenLive = () => { if (document.hidden && awayDone) { if (wantBackground()) open(); else close() } };
+/** Notifications switched on or off: the device may need a different stream. */
+export const reopenLive = () => changed();
 // A page being left (or put in the back/forward cache) opens nothing more:
 // the hidden-for-notifications rule must not start a stream while unloading.
 let leaving = false;
-function open() {
-  close();
-  if (leaving || !app.me || typeof EventSource === 'undefined' || stayClosed()) return;
-  loadMembers();
+
+// ---------- the device's tabs ----------
+type Role = 'solo' | 'leader' | 'follower';
+let role: Role = 'solo', chan: BroadcastChannel | null = null, chanKey = '', deviceUp = false;
+let release: (() => void) | null = null, abortLock: AbortController | null = null;
+const tabs = new Map<string, TabState>(); // leader: the device's other tabs
+const shareable = () => typeof BroadcastChannel === 'function' && !!(navigator as any).locks?.request;
+const setRole = (r: Role) => { role = r; document.documentElement.dataset.live = r };
+
+function myState(): TabState {
   if (document.hidden && !hiddenSince) hiddenSince = Date.now(); // opened in a background tab
-  const q = !document.hidden ? (app.me.hide_where || withheld ? '' : `&where=${encodeURIComponent(path())}`) : awayDone ? '&bg=1' : `&away=${hiddenSince}`;
-  es = new EventSource(bp(`/api/live?client=${clientId}${q}`));
-  sentKey = ''; if (doingNow()) sendWhere(); // a reconnect while recording or editing
-  es.onopen = () => { for (const f of openSubs) f() };
-  es.onmessage = m => {
-    let e: LiveEvent; try { e = JSON.parse(m.data) } catch { return }
-    if (e.type === 'away') { awayDone = true; if (document.hidden) { if (wantBackground()) open(); else close() } return }
-    if (e.type === 'presence') { here = e.here ?? []; drawPresence(); for (const f of presenceSubs) f() }
-    if (e.type === 'changed' && e.topic && TOPIC_KIND[e.topic]) forget(TOPIC_KIND[e.topic]);
-    if (e.client === clientId) return;
-    if (e.type === 'changed' && e.topic === 'members') loadMembers();
-    for (const f of subs) f(e);
+  const quiet = !app.me || app.me.hide_where || withheld;
+  return { id: clientId, vis: !document.hidden, since: document.hidden ? hiddenSince : 0, bg: wantBackground(), where: quiet ? '' : path(), doing: withheld ? '' : doingNow(), seen: seenAt, at: Date.now() };
+}
+const device = () => deviceView([myState(), ...tabs.values()], Date.now());
+const post = (m: unknown) => { try { chan?.postMessage(m) } catch { /* closed */ } };
+/** Something about this tab changed: the leader re-reads the device, a follower tells the leader. */
+function changed() { if (role === 'follower') post({ t: 'state', s: myState() }); else sync() }
+
+/** Join the stream of this member on this device (a new member: a new group). */
+function join() {
+  const key = app.me ? `akkoord-live-${app.me.id}` : '';
+  if (key === chanKey && !leaving) { if (role === 'follower') post({ t: 'state', s: myState() }); else sync(true); return }
+  part();
+  chanKey = key;
+  if (!key || leaving) return;
+  loadMembers();
+  if (!shareable()) { setRole('solo'); sync(true); return }
+  chan = new BroadcastChannel(key);
+  chan.onmessage = e => heard(e.data);
+  setRole('follower');
+  post({ t: 'hello', s: myState() });
+  const ac = abortLock = new AbortController();
+  (navigator as any).locks.request(key, { signal: ac.signal }, () => new Promise<void>(res => { release = res; lead() })).catch(() => { /* aborted */ });
+}
+/** Leave the group: the lock goes to the next tab, which opens the stream. */
+function part() {
+  if (role === 'follower') post({ t: 'bye', id: clientId });
+  stop();
+  abortLock?.abort(); release?.(); abortLock = release = null;
+  chan?.close(); chan = null; chanKey = ''; tabs.clear(); deviceUp = false;
+  setRole('solo');
+}
+function lead() {
+  setRole('leader');
+  tabs.clear();
+  post({ t: 'who' }); // the other tabs answer with their state
+  setTimeout(() => { if (role === 'leader') sync(true) }, document.hidden ? 200 : 0); // a hidden leader waits a moment to hear of visible tabs
+}
+function heard(m: any) {
+  if (!m || typeof m !== 'object') return;
+  if (role === 'leader') {
+    if ((m.t === 'state' || m.t === 'hello') && m.s?.id) { tabs.set(m.s.id, m.s); sync() }
+    if (m.t === 'hello') post({ t: 'snap', here, up: liveConnected() });
+    if (m.t === 'bye') { tabs.delete(m.id); sync() }
+    if (m.t === 'reopen') sync(true);
+    return;
+  }
+  if (role !== 'follower') return;
+  if (m.t === 'ev') handle(String(m.d));
+  else if (m.t === 'open') { deviceUp = true; for (const f of openSubs) f() }
+  else if (m.t === 'down') { deviceUp = false; here = []; drawPresence(); for (const f of presenceSubs) f() }
+  else if (m.t === 'snap') { deviceUp = !!m.up; here = m.here ?? []; drawPresence(); for (const f of presenceSubs) f() }
+  else if (m.t === 'who') post({ t: 'state', s: myState() });
+}
+// Followers say they are still there; the leader forgets tabs it no longer hears from.
+setInterval(() => { if (role === 'follower') post({ t: 'state', s: myState() }); else if (role === 'leader' && tabs.size) sync() }, 20_000);
+
+// ---------- the stream (leader or solo tab) ----------
+let mode = '', fails = 0, retryT = 0;
+/** Open, keep or close the stream as the device needs (force: reconnect anyway). */
+function sync(force = false) {
+  if (role === 'follower') return;
+  const d = device();
+  if (d.vis) awayDone = false;
+  const want = leaving || !app.me || typeof EventSource === 'undefined' ? '' : streamMode(d, awayDone);
+  if (want === mode && !force && (es || !want)) { if (es) sendWhere(); return }
+  mode = want;
+  if (want) connect(want, d.where); else stop();
+}
+function connect(m: string, where: string) {
+  es?.close(); clearTimeout(retryT);
+  const q = m === 'vis' ? (where ? `&where=${encodeURIComponent(where)}` : '') : m === 'bg' ? '&bg=1' : `&away=${m.slice(5)}`;
+  const src = es = new EventSource(bp(`/api/live?client=${clientId}${q}`));
+  sentKey = ''; if (device().doing) sendWhere(); // a reconnect while recording or editing
+  src.onopen = () => { fails = 0; for (const f of openSubs) f(); post({ t: 'open' }) };
+  src.onmessage = e => { handle(e.data); post({ t: 'ev', d: e.data }) };
+  src.onerror = () => {
+    if (src !== es || src.readyState !== 2) return; // the browser retries by itself (after the server's spread retry delay)
+    // Closed for good (a 503 when the server is full, a proxy error during a
+    // restart): try again later, spread so a whole band does not come back at once.
+    es = null; mode = ''; post({ t: 'down' });
+    retryT = window.setTimeout(() => sync(), retryDelay(fails++, Math.random()));
   };
 }
-function close() { es?.close(); es = null; here = []; drawPresence() }
+function stop() {
+  clearTimeout(retryT);
+  if (es) { es.close(); es = null; post({ t: 'down' }) }
+  mode = ''; here = []; drawPresence();
+}
+function handle(raw: string) {
+  let e: LiveEvent; try { e = JSON.parse(raw) } catch { return }
+  if (e.type === 'away') { if (role !== 'follower') { awayDone = true; sync() } return }
+  if (e.type === 'presence') { here = e.here ?? []; drawPresence(); for (const f of presenceSubs) f() }
+  if (e.type === 'changed' && e.topic && TOPIC_KIND[e.topic]) forget(TOPIC_KIND[e.topic]);
+  if (e.client === clientId) return;
+  if (e.type === 'changed' && e.topic === 'members') loadMembers();
+  for (const f of subs) f(e);
+}
 
 /** Send an ephemeral event to the rest of the band (not stored). */
 export function relay(data: unknown) {
@@ -97,20 +196,21 @@ export function setDoing(kind: 'edit' | 'play' | 'record' | 'listen', on: boolea
   if (doing.has(kind) === on) return;
   const before = doingNow();
   if (on) doing.add(kind); else doing.delete(kind);
-  if (doingNow() !== before) sendWhere();
+  if (doingNow() !== before) changed();
 }
 
 let whereT = 0, sentKey = '', withheld=false;
 // Privé kijken must also withhold the passive one-time visit shortcut.
 export function withholdPresence(hide:boolean){
   if(hide===withheld)return;
-  withheld=hide;sendWhere();
+  withheld=hide;changed();
 }
+/** Tell the band where the device is now (the leader's stream; withheld places are already empty). */
 function sendWhere() {
   clearTimeout(whereT);
   whereT = window.setTimeout(() => {
     if (!es || !app.me || app.me.hide_where) return; // switched off: the page says nothing
-    const body = withheld ? {where:'',doing:''} : { where: path(), doing: doingNow() }, key = JSON.stringify(body);
+    const d = device(), body = { where: d.where, doing: d.doing }, key = JSON.stringify(body);
     if (key === sentKey) return;
     sentKey = key;
     fetch('/api/live', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Akkoord': '1', 'X-Akkoord-Client': clientId }, body: key }).catch(() => { sentKey = '' });
@@ -118,7 +218,7 @@ function sendWhere() {
 }
 
 /** Ik → Privacy changed: send where this page is again (or stop sending). */
-export function whereChanged() { open() } // reconnects with or without ?where=
+export function whereChanged() { if (role === 'follower') post({ t: 'reopen' }); else sync(true) } // reconnects with or without ?where=
 
 // ---------- naming a bandmate's page, from what this viewer may open ----------
 // Per item: the title, null when the viewer can't open it (or it's gone), or
@@ -203,10 +303,10 @@ function openHere(anchor: HTMLElement) {
 // Another page: editing was about the last one (audio keeps playing across pages).
 let locationChanged=(push:boolean)=>{};
 export const watchLocation=(f:(push:boolean)=>void)=>{locationChanged=f};
-function moved() { doing.delete('edit'); sendWhere(); drawPresence() }
+function moved() { doing.delete('edit'); seenAt = Date.now(); changed(); drawPresence() }
 
 export function initLive() {
-  on('me', ()=>{roster.clear();open()});
+  on('me', ()=>{roster.clear();join()});
   on('profile', drawPresence);
   // The app changes pages with pushState; tell the band where this page is now.
   for (const k of ['pushState', 'replaceState'] as const) {
@@ -217,12 +317,16 @@ export function initLive() {
   // Every switch reconnects, so the stream's address says what the band may see.
   document.addEventListener('visibilitychange', () => {
     if (leaving) return;
-    if (document.hidden) hiddenSince ||= Date.now(); else { hiddenSince = 0; awayDone = false }
-    if (stayClosed()) close(); else open();
+    if (document.hidden) hiddenSince ||= Date.now(); else { hiddenSince = 0; seenAt = Date.now() }
+    changed();
   });
-  addEventListener('pagehide', () => { leaving = true; close() });
-  addEventListener('pageshow', e => { if (leaving || e.persisted) { leaving = false; open() } });
-  addEventListener('online', open);
+  // Leaving, or frozen in the background: hand the stream to another tab.
+  const away = () => { leaving = true; part() }, back = () => { if (leaving) { leaving = false; join() } };
+  addEventListener('pagehide', away);
+  addEventListener('pageshow', e => { if (leaving || e.persisted) back() });
+  document.addEventListener('freeze', away);
+  document.addEventListener('resume', back);
+  addEventListener('online', () => { fails = 0; if (role !== 'follower') sync(true) });
   $('here').hidden = true;
   $('here').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('.hdot'); if (b) openHere(b) });
 }

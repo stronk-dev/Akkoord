@@ -56,6 +56,7 @@ After that, members invite each other in the app, and new bands can ask for a pl
 | `-media-band-quota` | 500 | Photos and videos per band in GB (0: no limit). |
 | `-media-url` | off | A separate media origin that bypasses a CDN, with signed short-lived URLs. |
 | `-ffmpeg`, `-ffprobe` | on `PATH` | Paths, or `none` to switch off. |
+| `-live-max` | 5000 | Most live streams (`/api/live`) open at once, about one per device with Akkoord open. Past it a page polls and tries again later. `-1`: no limit. See [The live stream](#the-live-stream). |
 | `-check-migrations` | | Rehearse an upgrade on a private temporary copy of the database and exit. |
 
 Environment: `AKKOORD_PUBLIC_URL` (the default for `-public-url`), and `AKKOORD_TRUSTED_PROXY`: the address of your reverse proxy as Akkoord sees it (e.g. `127.0.0.1`). Only requests from that address may set the client address with `X-Real-IP`, which the rate limits on sign-in, invites and *Band aanvragen* use.
@@ -204,7 +205,7 @@ Akkoord speaks plain HTTP and expects a reverse proxy in front for TLS. Any prox
 - **Forward the scheme.** Send `X-Forwarded-Proto: https`, so session cookies are marked secure. The app trusts this header because it only listens on localhost: don't expose its port to the network directly.
 - **Forward the client address** in `X-Real-IP` and set `AKKOORD_TRUSTED_PROXY`, or every visitor shares one rate limit.
 - **Body size.** Recordings, photos and videos are uploaded in 16 MiB chunks: allow at least 32 MiB for `/api/recordings/{id}/chunk` and `/api/media/{id}/chunk` (in Nginx: `client_max_body_size 32m;` in a location for those paths). A proxy 413 leaves the upload stuck at 0%.
-- **Long-lived responses.** `/api/live` is a server-sent event stream: turn off response buffering for it and allow long read timeouts (in Nginx: `proxy_buffering off; proxy_read_timeout 1h;`).
+- **Long-lived responses.** `/api/live` is a server-sent event stream: turn off response buffering for it and allow long read timeouts (in Nginx: `proxy_buffering off; proxy_read_timeout 1h;`). Details in [The live stream](#the-live-stream).
 - **Range requests** for `/api/recordings/…` must pass through unchanged (no compression, no buffering of whole files).
 - **Caching.** Bundles under `/assets/` are content-hashed and served `immutable`; HTML is `no-cache, no-transform`; `/api` is `no-store`. A CDN can follow these headers as they are.
 
@@ -218,6 +219,18 @@ akkoord.example {
 	}
 }
 ```
+
+### The live stream
+
+Every device with Akkoord open keeps one server-sent event stream, `GET /api/live`, for changes by bandmates, presence and stage follow. The tabs of one browser share it (one tab holds it and passes events on to the others), so count devices, not tabs. Without it pages still work: they poll and refresh more slowly. What the proxy needs:
+
+- **No buffering, no compression.** Akkoord answers `Content-Type: text/event-stream`, `Cache-Control: no-store, no-transform` and `X-Accel-Buffering: no`. Nginx honours the last one; with `proxy_buffering off;` on the location it is certain. Caddy flushes event streams by itself (`flush_interval -1` does no harm). HAProxy and Traefik need no change, as long as no compression is configured for this path. A proxy that buffers or gzips the stream delivers events late or in bursts.
+- **Timeouts longer than the heartbeat.** Akkoord writes a line every 25 seconds and ends each stream itself after 12 to 15 minutes (the page reconnects at once). Read and idle timeouts on the stream must be above 25 seconds: 60 seconds is enough, 1 hour is fine (Nginx `proxy_read_timeout`, HAProxy `timeout server` and `timeout client`, or `timeout tunnel`). Cloudflare's 100-second idle limit is covered by the heartbeat.
+- **Connections.** Each stream holds one connection from the browser to the proxy and one from the proxy to Akkoord. Allow at least twice the number of devices you expect, plus normal traffic: Nginx `worker_connections` (per worker) and the open file limit of both services (`LimitNOFILE` in systemd, `ulimit -n` in a container). `-live-max` (default 5000) caps the streams on Akkoord's side; past it a new stream gets `503` with `Retry-After` and that page keeps polling.
+- **HTTP/2 to the browser.** Browsers open at most six HTTP/1.1 connections per site; over HTTP/2 the stream and all other requests share one. Caddy, Traefik and Nginx (`listen 443 ssl; http2 on;`) do this by default or with one line.
+- **Restarts.** When Akkoord restarts, every stream drops at once. Each stream asks its browser to wait a different time before reconnecting (2 to 10 seconds, spread wider when many streams are open so that about 250 come back each second), and a page whose stream fails outright (for example a `502` from the proxy while Akkoord is down) tries again after a random delay that doubles up to a minute. A proxy needs no retry or queueing of its own for `/api/live`.
+
+The load test in `test/load` measures what one server holds (`make load-remote` on the disposable test runner, or `go run ./test/load` on a spare machine; never against a server people use). [docs/SCALE.md §1.4](docs/SCALE.md#14-live-stream-and-api-load) lists the numbers.
 
 ### Anubis (optional)
 
