@@ -13,6 +13,8 @@ writeFileSync(join(profile, 'akkoord-browser.pid'), String(process.pid));
 const browser = spawn(process.env.CHROME, [
   '--headless=new', '--remote-debugging-port=' + process.env.CDP_PORT, '--user-data-dir=' + profile,
   '--no-first-run', '--autoplay-policy=no-user-gesture-required',
+  // The app follows the browser's languages (i18n.ts); the suite reads Dutch. i18n.mjs overrides per page.
+  '--accept-lang=nl-NL,nl',
   '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', 'about:blank',
 ], { stdio: 'ignore', detached: true });
 

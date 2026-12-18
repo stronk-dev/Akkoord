@@ -103,6 +103,7 @@ const JOBS = {
   playerfull:     { est: 15,  setup: c => [c.newBand('Luisterclub')] },
   nightpage:      { est: 40,  setup: c => [c.newBand('Nachtband'), c.direct(1)] },
   signedout:      { est: 25,  setup: c => [c.newBand('Wolven')] },
+  i18n:           { est: 40,  setup: c => [c.newBand('Talen'), c.direct(1), c.direct(1), c.direct(1)] },
   jam:            { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(2), c.bin, c.db] } },
   bemiddeling:    { est: 45,  setup: c => [c.newBand('De Kraaien'), c.newBand('Bluesbus'), c.newBand('Bemiddelband'), c.bin, c.db] },
   invaller:       { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'), v = c.newBand('Vossen'); return [w, k, u, v, c.direct(4), c.bin, c.db] } },

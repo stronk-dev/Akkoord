@@ -101,19 +101,19 @@ test/e2e/mobile-overlays.mjs    review
 # ---- sign-in, accounts, bands, members ----------------------------------------
 web/src/app/login.ts            band bands signin admin signedout about datarights agenda
 web/src/app/skeleton.ts         signedout about
-web/src/app/landing.ts          signedout about
+web/src/app/landing.ts          signedout about i18n
 web/src/app/passkey.ts          signin
 web/src/app/qr.ts               signin bands
-web/src/app/security.ts         signin bands admin trust
+web/src/app/security.ts         signin bands admin trust i18n
 web/src/app/pow.ts              admin bands
-web/src/app/aanvraag.ts         admin bands signedout
-web/src/app/account.ts          bands signin admin band signedout datarights notify
+web/src/app/aanvraag.ts         admin bands signedout i18n
+web/src/app/account.ts          bands signin admin band signedout datarights notify i18n
 web/src/app/reclaim.ts          signin band
 web/src/app/links.ts            band bands signin trust tiers prikbord
 web/src/app/bands.ts            bands band signin availability admin widescreen
 web/src/app/badges.ts           bands admin social signin tiers lineup plans
 web/src/app/band.ts             band bands tiers social played admin signin trust profile pot lineup datarights gig prikbord repertoire widescreen plans
-web/src/app/ik.ts               band bands offline embed signin admin signedout about trust profile datarights gig wbw notify widescreen offlinenext
+web/src/app/ik.ts               i18n band bands offline embed signin admin signedout about trust profile datarights gig wbw notify widescreen offlinenext
 web/src/app/profile.ts          band bands social review
 web/src/app/camera.ts           band
 web/src/app/prefs.ts            band offline embed bands
@@ -135,9 +135,9 @@ internal/server/recfiles.go     bestanden
 internal/server/recfiles_test.go NONE
 internal/server/admin_pages.go  jobs admin datarights plans
 internal/version/worker.go      jobs
-web/src/app/tiers.ts            tiers about lineup
-internal/server/account.go      bands signin admin band
-internal/store/account.go       bands signin admin band datarights
+web/src/app/tiers.ts            tiers about lineup i18n
+internal/server/account.go      bands signin admin band i18n
+internal/store/account.go       bands signin admin band datarights i18n
 internal/store/accounts.go      bands signin admin band jam samenspelen
 internal/server/credentials.go  signin bands
 internal/store/credentials.go   signin bands
@@ -169,10 +169,10 @@ internal/store/reclaim.go       signin band
 internal/server/tiers.go        tiers social band nightpage trust profile jam pleinen pot lineup datarights gig samples wbw partijen
 internal/store/tiers.go         tiers social band nightpage lineup notify
 internal/store/profile.go       band bands social review
-internal/invite/**              band bands signin admin
+internal/invite/**              band bands signin admin i18n
 internal/webauthn/**            signin
 # Data and operator pages: my export, account deletion, band export, policies, Probleem melden, health.
-web/src/app/datarights.ts       datarights admin signin bands band
+web/src/app/datarights.ts       datarights admin signin bands band i18n
 internal/server/datarights.go   datarights admin samenspelen gesprek invaller repertoire
 internal/server/export.go       datarights lineup
 internal/server/policy.go       datarights
@@ -752,3 +752,12 @@ web/src/app/band.ts             bemiddeling
 internal/store/planner.go       bemiddeling
 web/src/app/beheer.ts           bemiddeling
 internal/store/admin_pages.go   bemiddeling
+
+# ---- interface languages (I04/I06) ----
+web/src/app/i18n.ts             ALL
+web/src/app/language.ts         i18n signedout band
+web/src/app/recoverywords.ts    i18n signin bands
+web/i18n/nl.json                ALL
+web/i18n/*.json                 i18n signedout
+web/i18n/glossary/*.json        NONE
+test/e2e/i18n.mjs               SELF

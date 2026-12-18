@@ -1,0 +1,12 @@
+{
+  "comment": "How a typed recovery phrase is read: input -> words joined by one space. Checked by internal/invite (Go) and web/src/app/recoverywords.test.ts (TS).",
+  "cases": [
+    ["gitaar disco banaan kroket sok plof blub gitaar disco banaan kroket sok", "gitaar disco banaan kroket sok plof blub gitaar disco banaan kroket sok"],
+    ["gitaar-disco-banaan-kroket-sok-plof-blub-gitaar-disco-banaan-kroket-sok", "gitaar disco banaan kroket sok plof blub gitaar disco banaan kroket sok"],
+    ["  Gitaar  DISCO\nbanaan\tkroket ", "gitaar disco banaan kroket"],
+    ["1. gitaar 2. disco 3) banaan, 4: kroket", "gitaar disco banaan kroket"],
+    ["Café Crème Größe Noël œuvre", "cafe creme grosse noel oeuvre"],
+    ["  ", ""],
+    ["gitaar–disco—banaan", "gitaar disco banaan"]
+  ]
+}
