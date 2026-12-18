@@ -1912,7 +1912,7 @@ e2e `moments.mjs`.
 An organiser asks for an evening with live music; a person (the
 *Bemiddelaar*, an account role an admin switches on in Beheer → Mensen,
 separate from admin)
-composes it from bands that opted in. Migration 0091, `store/mediation.go`,
+composes it from bands that opted in. Migration 0092, `store/mediation.go`,
 `server/mediation.go`.
 
 - **Organiser** (no account, no e-mail): the public form `/avond` (proof of
