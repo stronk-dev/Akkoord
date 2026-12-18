@@ -121,15 +121,15 @@ export async function leaveCurrent() {
   const ok = await modal(waiting
     ? { title: t('wait.withdrawAsk', { band: name }), icon: 'x', note: t('wait.withdrawNote'), ok: t('wait.withdraw') }
     : { title: `${name} niet meer volgen?`, icon: 'leave', ok: 'Niet meer volgen',
-      note: `Je ziet dan niets meer van ${esc(name)}: geen optredens, kanaal of opnames. ${others ? 'Je andere bands blijven zoals ze zijn.' : 'Je zit verder in geen band, dus je wordt daarna op je apparaten uitgelogd. Je gegevens wissen doe je onder Ik → Account.'} Terugkomen kan met een nieuwe uitnodiging of via de bandpagina.` });
+      note: `Je ziet dan niets meer van ${esc(name)}: geen optredens, kanaal of opnames. ${others ? 'Je andere bands blijven zoals ze zijn.' : 'Je zit verder in geen band. Je blijft ingelogd en houdt Ik: je account, instellingen en gegevens.'} Terugkomen kan met een nieuwe uitnodiging of via de bandpagina.` });
   if (!ok) return;
-  const r = await api<{ signed_out: boolean }>('POST', '/api/band/leave');
+  const r = await api<{ bandless: boolean }>('POST', '/api/band/leave');
   if (!r.ok) { toast(r.status === 409 ? 'Uit de band gaan doe je met Overdracht (Band → Leden).' : 'Dat lukte niet. Probeer het zo opnieuw.', 6000, 'shake'); return }
   const slug = band();
   if (localStorage.getItem('akkoord.band') === slug) localStorage.removeItem('akkoord.band');
   clearOffline(slug); dropDrafts(slug); dropBandCollecties(slug);
   sessionStorage.setItem('akkoord.hello', waiting ? t('wait.withdrawn') : `Je volgt ${name} niet meer.`);
-  location.replace(r.j.signed_out ? '/' : '/liedjes');
+  location.replace('/liedjes'); // bare: the server picks a band of mine, or the empty home
 }
 
 /** This tab's band is not mine (any more): wipe what this device kept of it, go to another. */

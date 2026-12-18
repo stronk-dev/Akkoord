@@ -64,7 +64,7 @@ export const reopenLive = () => { if (document.hidden && awayDone) { if (wantBac
 let leaving = false;
 function open() {
   close();
-  if (leaving || !app.me || typeof EventSource === 'undefined' || stayClosed()) return;
+  if (leaving || !app.me || app.me.tier === 'geen' || typeof EventSource === 'undefined' || stayClosed()) return; // geen: no band to follow
   loadMembers();
   if (document.hidden && !hiddenSince) hiddenSince = Date.now(); // opened in a background tab
   const q = !document.hidden ? (app.me.hide_where || withheld ? '' : `&where=${encodeURIComponent(path())}`) : awayDone ? '&bg=1' : `&away=${hiddenSince}`;

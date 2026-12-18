@@ -136,8 +136,8 @@ nav.rail .railav{display:grid;place-items:center;width:24px;height:24px}
 nav.rail .railav .av{--s:24px;width:24px;height:24px;font-size:10px!important}
 nav.rail .railav .ic{width:24px;height:24px}
 nav.rail a.on .railav .av{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--accent-text)}
-body:is([data-tier=wacht],[data-tier=oud-lid]) nav.rail a[data-nav=ik]{margin-top:0}
-body:is([data-tier=wacht],[data-tier=oud-lid]) nav.rail a[data-nav=ik]::before{display:none}
+body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) nav.rail a[data-nav=ik]{margin-top:0}
+body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) nav.rail a[data-nav=ik]::before{display:none}
 main{grid-row:2;min-height:0;overflow:hidden;position:relative}
 .view{display:none;height:100%}
 .view.active{display:flex}
@@ -1408,12 +1408,12 @@ dialog.pdfsplit:not([open]){display:none}
 nav.rail a[data-nav=agenda]{display:none}
 body[data-tier=aanhang] nav.rail a:is([data-nav=liedjes],[data-nav=setlijsten],[data-nav=planner],[data-nav=oefenen],[data-nav=grepen],[data-nav=band]){display:none}
 body[data-tier=aanhang] nav.rail a:is([data-nav=overleg],[data-nav=scene],[data-nav=opnames],[data-nav=agenda],[data-nav=ik]){display:flex}
-body:is([data-tier=wacht],[data-tier=oud-lid]) nav.rail a{display:none}
-body:is([data-tier=wacht],[data-tier=oud-lid]) nav.rail a[data-nav=ik]{display:flex}
+body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) nav.rail a{display:none}
+body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) nav.rail a[data-nav=ik]{display:flex}
 body[data-tier=oud-lid] nav.rail a:is([data-nav=overleg],[data-nav=scene]){display:flex}
-body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) #railMore{display:none!important}
+body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) #railMore{display:none!important}
 body[data-tier]:not([data-tier=lid]) .lidonly{display:none!important}
-body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{display:none!important}
+body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) .fullonly{display:none!important}
 .tierpill{display:inline-block;border-radius:20px;padding:0 8px;font-size:11.5px;font-weight:700;line-height:18px;vertical-align:1px;background:var(--bg);color:var(--mut);box-shadow:inset 0 0 0 1px var(--line);white-space:nowrap}
 .tierpill.t-invaller{color:var(--accent-text,var(--acc));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 45%,var(--line))}
 .tierpill.t-aanhang{background:color-mix(in srgb,var(--acc) 10%,var(--bg));color:var(--ink)}
@@ -1594,7 +1594,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
 .jdrow>span{min-width:0;overflow-wrap:anywhere}.jdrow small{display:block;color:var(--mut);margin-top:4px}
 .jdrow:hover,.jdrow:focus-visible{color:var(--accent-text)}.jdstart{display:flex;align-items:center;gap:10px;font-size:14px}
 @media(max-width:820px){.jdwrap{padding:14px;gap:12px}.jdgrid{grid-template-columns:1fr;gap:12px}}
-body:not([data-tier=lid],[data-tier=invaller]) nav.rail [data-nav=sessies],body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) nav.rail [data-nav=vandaag],body:not([data-tier]) nav.rail [data-nav=vandaag],body[data-tier=""] nav.rail :is([data-nav=vandaag],[data-nav=sessies]){display:none}
+body:not([data-tier=lid],[data-tier=invaller]) nav.rail [data-nav=sessies],body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) nav.rail [data-nav=vandaag],body:not([data-tier]) nav.rail [data-nav=vandaag],body[data-tier=""] nav.rail :is([data-nav=vandaag],[data-nav=sessies]){display:none}
 @media(max-width:700px){nav.rail a[data-nav=vandaag]{display:none}}
 @media(min-width:701px){
  nav.rail a:is([data-nav=planner],[data-nav=overleg],[data-nav=band]){border-top:1px solid var(--line);border-radius:3px 3px 12px 12px}

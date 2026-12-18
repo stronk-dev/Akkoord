@@ -305,24 +305,50 @@ func TestLeaveBand(t *testing.T) {
 
 	// Aanhang with another band: out of this one only.
 	var out struct {
-		SignedOut bool `json:"signed_out"`
+		Bandless bool `json:"bandless"`
 	}
 	want(t, fan.do("POST", "/api/b/"+ws+"/band/leave", nil, &out), 200)
-	if out.SignedOut {
-		t.Fatal("signed out with a band left")
+	if out.Bandless {
+		t.Fatal("bandless with a band left")
 	}
 	want(t, fan.do("GET", "/api/b/"+ws+"/me", nil, nil), 404)
 	want(t, fan.do("GET", "/api/b/"+ks+"/me", nil, nil), 200)
-	// Aanhang with no other band: out, and signed out.
+	// Aanhang with no other band: out, still signed in with an empty home:
+	// Ik (account, settings, export, delete) and nothing else.
 	want(t, only.do("POST", "/api/band/leave", nil, &out), 200)
-	if !out.SignedOut {
-		t.Fatal("still signed in without a band")
+	if !out.Bandless {
+		t.Fatal("no band left, but not bandless")
 	}
-	want(t, only.do("GET", "/api/me", nil, nil), 401)
+	var me struct {
+		ID, Account int64
+		Name, Tier  string
+		Bands       []store.Band
+	}
+	want(t, only.do("GET", "/api/me", nil, &me), 200)
+	if me.Tier != store.TierNone || me.ID != 0 || me.Name != "Joris" || len(me.Bands) != 0 {
+		t.Fatalf("bandless me = %+v", me)
+	}
+	for _, p := range []string{"/api/account", "/api/me/settings", "/api/bands", "/api/account/export", "/api/account/delete"} {
+		want(t, only.do("GET", p, nil, nil), 200)
+	}
+	for _, p := range []string{"/api/songs", "/api/members", "/api/prikbord", "/api/muzikanten", "/api/gesprekken", "/api/b/" + ws + "/songs", "/api/notices"} {
+		want(t, only.do("GET", p, nil, nil), 403)
+	}
+	want(t, only.do("POST", "/api/band/leave", nil, nil), 403)
+	// An invite brings the same account back into a band.
+	want(t, joinWith(t, only, st, kraaien, "Joris"), 200)
+	var back struct {
+		Account int64
+		Tier    string
+	}
+	want(t, only.do("GET", "/api/b/"+ks+"/me", nil, &back), 200)
+	if back.Account != me.Account || back.Tier == store.TierNone {
+		t.Fatalf("back in a band: %+v (was account %d)", back, me.Account)
+	}
 	// The lid's member list lost both.
 	var ms []store.Member
 	want(t, a.do("GET", "/api/members", nil, &ms), 200)
-	if len(ms) != 2 {
+	if len(ms) != 2 { // Anna and Inge
 		t.Fatalf("members = %+v", ms)
 	}
 
@@ -339,8 +365,12 @@ func TestLeaveBand(t *testing.T) {
 		t.Fatalf("approvals = %+v", qs)
 	}
 	want(t, w.do("POST", "/api/band/leave", nil, &out), 200)
-	if !out.SignedOut {
-		t.Fatal("a withdrawn newcomer stays signed in")
+	if !out.Bandless {
+		t.Fatal("a withdrawn newcomer has a band")
+	}
+	want(t, w.do("GET", "/api/me", nil, &me), 200)
+	if me.Tier != store.TierNone || me.Name != "Lotte" {
+		t.Fatalf("withdrawn newcomer me = %+v", me)
 	}
 	want(t, a.do("GET", "/api/approvals", nil, &qs), 200)
 	var ns []store.Notice

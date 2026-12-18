@@ -20,6 +20,28 @@ import (
 
 const TierHome = "thuis"
 
+// TierNone: an account signed in that is in no band at all (it stopped
+// following its last band or withdrew its only request). Its devices stay
+// signed in with an empty home: Ik (account, sign-in, settings, export,
+// delete) and nothing else (server/tiers.go bandlessRoutes).
+const TierNone = "geen"
+
+// ErrNoMembership: the session is alive but its account is in no band. The
+// Member carries only the account, its last name and TierNone.
+var ErrNoMembership = errors.New("signed in without a band")
+
+// bandless: the answer for a live session whose account has no membership:
+// ErrNoMembership, or ErrNotFound for a deleted or unknown account.
+func (s *Store) bandless(ctx context.Context, m Member) (Member, bool, error) {
+	var name string
+	err := s.DB.QueryRowContext(ctx, `SELECT coalesce((SELECT display_name FROM members WHERE account_id = a.id ORDER BY id DESC LIMIT 1), '')
+		FROM accounts a WHERE a.id = ? AND a.deleted_at IS NULL`, m.Account).Scan(&name)
+	if err != nil {
+		return Member{}, false, ErrNotFound
+	}
+	return Member{Account: m.Account, DisplayName: name, Tier: TierNone}, false, ErrNoMembership
+}
+
 // HasHome: acct has a live membership that is not waiting for approval.
 func (s *Store) HasHome(ctx context.Context, acct int64) bool {
 	var ok bool
@@ -69,9 +91,9 @@ var ErrNotSelfLeave = errors.New("lid and invaller leave through Overdracht")
 // (Verzoek intrekken). Both are taken out like a removal by a lid
 // (removed_at; a non-player gets no Afscheid page). Lid and invaller leave
 // through Overdracht (ErrNotSelfLeave), so the last-lid guard is untouched.
-// signedOut: the account has no other live membership, so its devices are
-// signed out (RemoveMember).
-func (s *Store) LeaveBand(ctx context.Context, m Member) (signedOut bool, err error) {
+// bandless: the account has no other live membership; its devices stay
+// signed in with an empty home (ErrNoMembership), unlike a removal by a lid.
+func (s *Store) LeaveBand(ctx context.Context, m Member) (bandless bool, err error) {
 	tier, err := s.TierOf(ctx, m.ID)
 	if err != nil {
 		return false, ErrNotFound
@@ -84,7 +106,7 @@ func (s *Store) LeaveBand(ctx context.Context, m Member) (signedOut bool, err er
 			return false, err
 		}
 	}
-	if err := s.RemoveMember(ctx, m.Workspace.ID, m.ID); err != nil {
+	if err := s.removeMember(ctx, m.Workspace.ID, m.ID, false); err != nil {
 		return false, err
 	}
 	var other bool

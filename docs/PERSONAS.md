@@ -184,7 +184,7 @@ journeys per persona (§4), each ending with its exit.
    - Other aanhang and scene: pleinen, scene events.
    - Hosts: crew Taken.
 10. **Exit.**
-    - *Niet meer volgen* in the band menu (built): out of that band only, other bands untouched. With no band left the devices are signed out (account deletion stays under Ik → Account).
+    - *Niet meer volgen* in the band menu (built): out of that band only, other bands untouched. With no band left they stay signed in with an empty home: Ik and how to get back into a band.
     - A lid can still remove them, or they delete the whole account.
     - Personal export works (`personalRoutes`).
 11. **Open questions.** Is a fan a band member at all, or a follower of a band? Should following ever be public?
@@ -206,7 +206,7 @@ journeys per persona (§4), each ending with its exit.
 7. **Entry points.** An invaller or lid invite in a band with *Een tweede lid keurt goed*. Joining with an approval invite (`/api/claim`, `links.go:24`).
 8. **Rights and limits.** Nothing of the band: Ik, devices, privacy, export and delete only. Cannot start a band (`store/admin.go:928`) unless he is approved somewhere else.
 9. **Interactions.** Lids of the band (approval). Nobody else.
-10. **Exit.** Rejection removes him. He withdraws himself with *Verzoek intrekken* (built). He can delete the account.
+10. **Exit.** Rejection removes him. He withdraws himself with *Verzoek intrekken* (built); with no other band he stays signed in with an empty home (Ik). He can delete the account.
 11. **Open questions.** How long may a wait last before it lapses?
 
 ### 2.6 Musician without a band
