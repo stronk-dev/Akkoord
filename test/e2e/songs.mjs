@@ -440,8 +440,9 @@ try {
   await A.type('#inspB [data-paste] input', 'https://music.youtube.com/watch?v=dQw4w9WgXcQ');
   await A.ev(`document.querySelector('#inspB [data-paste]').requestSubmit()`);
   check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('Link: https://music.youtube.com/watch?v=dQw4w9WgXcQ')`), 'link added through the header');
-  check((await A.text('#sLinks')).includes('YouTube Music'), 'header shows YouTube Music');
-  check(await A.ev(`return /▸/.test(document.querySelector('#sLinks a[data-inapp]').textContent)`), 'header chip: YouTube Music ▸ (plays here, embedded)');
+  // The card saves through the open song; the header redraws once the save returns.
+  check(await A.until(`return document.getElementById('sLinks').textContent.includes('YouTube Music')`), 'header shows YouTube Music', await A.text('#sLinks'));
+  check(await A.until(`return /▸/.test(document.querySelector('#sLinks a[data-inapp]')?.textContent||'')`), 'header chip: YouTube Music ▸ (plays here, embedded)');
   // With embeds switched off in Instellingen, the link opens outside Akkoord (embed.mjs covers the embedded player).
   await A.go('/ik/instellingen');
   await A.until(`return document.querySelector('[data-set=embeds][data-v=false]')`);
