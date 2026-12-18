@@ -3,14 +3,47 @@
 package catalogue
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
 )
 
-// A real sort spills to SQLite temp files that no folder lists; the
-// watchdog still sees them grow.
+// An unlinked file in the SQLite temp folder is counted while it is open,
+// whatever name /proc gives it; one elsewhere is not.
 func TestOpenTempBytes(t *testing.T) {
+	tmp, other := t.TempDir(), t.TempDir()
+	t.Setenv("SQLITE_TMPDIR", tmp)
+	base := openTempBytes()
+	hold := func(dir string, n int) *os.File {
+		f, err := os.CreateTemp(dir, "x")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(f.Name()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.Write(make([]byte, n)); err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	a := hold(tmp, 70000)
+	b := hold(other, 50000)
+	defer b.Close()
+	if got := openTempBytes() - base; got != 70000 {
+		t.Fatalf("open temp bytes %d, want 70000", got)
+	}
+	a.Close()
+	if got := openTempBytes() - base; got != 0 {
+		t.Fatalf("closed temp file still counted: %d", got)
+	}
+}
+
+// A real sort spills to SQLite temp files that no folder lists; the
+// watchdog still sees them.
+func TestOpenTempBytesSort(t *testing.T) {
+	t.Setenv("SQLITE_TMPDIR", t.TempDir())
 	db, err := open(filepath.Join(t.TempDir(), "x.db"), "mode=rwc")
 	if err != nil {
 		t.Fatal(err)
@@ -22,6 +55,7 @@ func TestOpenTempBytes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	base := openTempBytes()
 	done := make(chan error, 1)
 	go func() { _, err := db.Exec("CREATE INDEX ix ON a(x)"); done <- err }()
 	var most int64
@@ -32,8 +66,8 @@ func TestOpenTempBytes(t *testing.T) {
 				t.Fatalf("temp files during the sort: %d bytes (%v)", most, err)
 			}
 			return
-		case <-time.After(2 * time.Millisecond):
-			most = max(most, openTempBytes())
+		case <-time.After(time.Millisecond):
+			most = max(most, openTempBytes()-base)
 		}
 	}
 }
