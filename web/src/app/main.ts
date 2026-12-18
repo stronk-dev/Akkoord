@@ -447,7 +447,7 @@ onBandLost(slug => bandGone(slug));
   // The interface language: its catalogue loads next to /api/me, before anything is drawn.
   const [r] = await Promise.all([api<Me>('GET', '/api/me'), startLanguage()]);
   $<HTMLInputElement>('inbName').placeholder = $('inbName').ariaLabel = t('invite.namePlaceholder');
-  $('inbAgeT').textContent = t('invite.age16');
+  $('inbAgeT').textContent = t('invite.age16'); $('inbAgeLink').textContent = t('invite.age16Terms');
   if (r.status === 404 && r.j?.band === false && band()) { bandGone(band()); return }
   if (r.ok) app.me = r.j;
   if (app.me && !band() && !PUBLIC.test(here()) && !/^#(ak2|AK1)/.test(decodeURIComponent(location.hash))) {

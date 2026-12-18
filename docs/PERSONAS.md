@@ -308,7 +308,7 @@ Decided 18 Dec 2026: Akkoord is for people of 16 and older (DESIGN §10.5a). The
 4. **Current solutions outside Akkoord.** The school's own platform, a WhatsApp group run by the teacher, parents in the loop by phone.
 5. **What Akkoord offers today.**
    - Every way in that makes an account asks *Ik ben 16 jaar of ouder* and keeps the date (invitation, Band aanvragen; `accounts.age16_at`). No date of birth.
-   - Onze afspraken, the privacy statement and the house rules say so.
+   - Onze afspraken states the rule (the one place); the tick links there, and the privacy statement lists only that the declaration date is kept.
    - *Melden* → *Jonger dan 16*; Beheer can then remove the account with the same removal as Account verwijderen.
    - The old *jonger dan 16* mark and all its exceptions are gone; an old mark only shows in the person's export.
 6. **How we can improve.** Youth bands and music schools (teachers, schools, parents, under-16 players) are a separate persona to work out properly (U22): whether and how Akkoord could serve them without bringing back the friction removed here.

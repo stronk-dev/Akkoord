@@ -144,8 +144,9 @@ try {
   await B.go(W1B.replace(BASE, ''));
   await B.until(`return !document.getElementById('inbName').hidden`);
   check(await B.ev(`return !document.getElementById('inbAge').hidden&&!document.getElementById('inbAgeBox').checked`), 'invitation: "Ik ben 16 jaar of ouder" shown, not ticked');
+  check(await B.ev(`return document.getElementById('inbAgeLink')?.getAttribute('href')==='/afspraken'`), 'invitation: the tick links to Onze afspraken');
   await B.type('#inbName', 'Bas'); await B.click('#inbA .pri');
-  check(await toastHas(B, 'voor mensen van 16 jaar') && !(await B.ev(`return (await fetch('/api/me')).ok`)), 'invitation: no account without the tick');
+  check(await toastHas(B, 'Vink aan dat je 16 jaar of ouder bent') && !(await B.ev(`return (await fetch('/api/me')).ok`)), 'invitation: no account without the tick');
   await B.age16(); await B.click('#inbA .pri');
   check(await B.until(`return (await fetch('/api/me')).ok`), 'invitation: ticked, joined');
   check(sql(`SELECT a.age16_at IS NOT NULL FROM accounts a JOIN members m ON m.account_id = a.id WHERE m.display_name = 'Bas'`) === '1', 'invitation: the declaration is kept with its date');

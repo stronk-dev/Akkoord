@@ -19,7 +19,7 @@ const CATS: [string, string, string][] = [
   ['oplichting', 'Oplichting', 'Betalen om te mogen spelen, nep-managers of -labels, betaalverzoeken.'],
   ['intimidatie', 'Intimidatie', 'Lastigvallen, ongewenste toenadering, bedreigen.'],
   ['onwettig', 'Onwettig (DSA)', 'Iets wat in strijd is met de wet, zoals auteursrecht of haat.'],
-  ['jonger16', 'Jonger dan 16', 'Deze persoon is jonger dan 16. Akkoord is voor mensen van 16 jaar en ouder.'],
+  ['jonger16', 'Jonger dan 16', 'Deze persoon is jonger dan 16 (zie Onze afspraken).'],
   ['anders', 'Anders', 'Iets anders wat niet hoort.'],
 ];
 

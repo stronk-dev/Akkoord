@@ -252,6 +252,7 @@ try {
   await P.type('#aqName', 'Lotte'); await P.type('#aqBand', 'De Nieuwe');
   await P.type('#aqNote', 'Ik speel bas en wil een band beginnen.'); await P.type('#aqContact', 'Instagram @lotte');
   check(await P.ev(`return !!document.getElementById('aqAge')&&!document.getElementById('aqForm').checkValidity()`), 'Band aanvragen: "Ik ben 16 jaar of ouder" is required (U12)');
+  check(await P.ev(`return !!document.querySelector('.aqage a[href="/afspraken"]')`), 'Band aanvragen: the tick links to Onze afspraken');
   await P.ev(`document.getElementById('aqAge').checked=true`);
   await P.click('#aqSend');
   // The proof of work is CPU-bound in the page: on a busy machine (parallel lanes) it can take a minute.

@@ -286,7 +286,7 @@ Decided 16 Dec 2026 (docs/META.md): *everything stays, only the login goes*; pol
 
 **Band → Exporteren** (Bandinstellingen; `GET /api/band/export`, `lidOnly`; a read, so it works in a read-only or resting band). This is the one band export: the old `GET /api/export` (Rusten's "Alles downloaden", once a thinner zip for lids and invallers) is an alias that answers with the same zip, under the same lid-only rule, since the zip holds everything (the planner and the played log included). One zip, streamed like the personal export (`server/export.go`, `bandExport`): `README.txt`, `index.json` (band, members by name/tier/roles/joined/left, songs, revisions with author and parent, setlists, planner events, the played log, recordings and media with each row's file), `liedjes/<titel>-<id>.txt` (the head) and `liedjes/<titel>-<id>/versies/<rev>.txt` (every revision), `opnames/` (originals of the recordings and published takes with `visibility='band'`; never a private round), `fotos-en-videos/` (shared, ready originals), `bandafspraken.txt` (the accepted version; `agreement` and `resting` in `index.json`). Files missing on disk are listed with `missing: true`. The same format is meant as the import for moving a band (SCALE §4.4).
 
-**Policy pages** (`/privacy`, `/huisregels`, `/cookies`; `server/policy.go`). Server-rendered, no script, no external request (system fonts), readable signed out, linked from the Inloggen card (`#loginLegal`), Ik → Account → Hulp and the signed-out Ik menu. The texts live in `server_settings` (`policy_<key>`, `policy_<key>_at`); until the admin edits one, the built-in template shows with a note that it is the template and `[[…]]` fill-ins marked. The templates follow the code: the privacy statement lists what is kept, why, on what basis and how long, a *Wat we niet verzamelen* list (no email, phone, location, analytics, ads, AI training), the only third parties (LRCLIB on a search, YouTube/Spotify on play, the host and proxy as processors), the rights with the in-app ways to use them, and the 16-and-older line (§10.5a: the dated declaration, removal by the admin); the cookie statement names the one session cookie, localStorage and the service worker as functional and says why there is no banner (Telecommunicatiewet 11.7a); the house rules are short numbered items. /beheer → **Beleid** edits them (simple text: `##`, `-`, `1.`, `**vet**`), shows *laatst gewijzigd*, and an empty text goes back to the template. The service worker never stores these pages as the app shell.
+**Policy pages** (`/privacy`, `/huisregels`, `/cookies`; `server/policy.go`). Server-rendered, no script, no external request (system fonts), readable signed out, linked from the Inloggen card (`#loginLegal`), Ik → Account → Hulp and the signed-out Ik menu. The texts live in `server_settings` (`policy_<key>`, `policy_<key>_at`); until the admin edits one, the built-in template shows with a note that it is the template and `[[…]]` fill-ins marked. The templates follow the code: the privacy statement lists what is kept, why, on what basis and how long, a *Wat we niet verzamelen* list (no email, phone, location, analytics, ads, AI training), the only third parties (LRCLIB on a search, YouTube/Spotify on play, the host and proxy as processors), the rights with the in-app ways to use them, and that the date of the 16-or-older declaration is kept (§10.5a; the rule itself lives only in Onze afspraken); the cookie statement names the one session cookie, localStorage and the service worker as functional and says why there is no banner (Telecommunicatiewet 11.7a); the house rules are short numbered items. /beheer → **Beleid** edits them (simple text: `##`, `-`, `1.`, `**vet**`), shows *laatst gewijzigd*, and an empty text goes back to the template. The service worker never stores these pages as the app shell.
 
 **Probleem melden** (Ik → Account → Hulp, and the Ik menu; `POST /api/problems`, any tier, five a day per account). The person writes what went wrong. Always sent: the route with the band and every segment with a digit replaced by `…` and no query; the version; the coarse browser label (server side, `deviceLabel`). Opt-in, each with a checkbox and a preview: the screen size, and the page's last errors from an in-memory ring of 10 (`datarights.ts`; never stored). The client and the server both redact errors: quoted text of 12+ characters (could be lyrics or a message), band paths, queries and numbers go. Song text is never attached. /beheer → **Meldingen** lists them (open first), *Afgehandeld* / *Weer open*, and *Kopiëren als GitHub-issue* (Markdown on the clipboard; the admin pastes it in their own browser: nothing is sent from the server).
 
@@ -1227,10 +1227,12 @@ Migration 0032.
 
 ### 10.5a Minimum age 16
 
-Akkoord is for people of 16 and older (band leader, 18 Dec 2026). Every
-way in that makes an account asks *Ik ben 16 jaar of ouder* and keeps the
-time of that declaration (`accounts.age16_at`, unix s; migration 0098). No
-date of birth is asked or kept.
+Akkoord is for people of 16 and older (band leader, 18 Dec 2026). The rule
+is stated in one place, Onze afspraken (`/afspraken`); every tick links
+there, and the privacy text only lists that the declaration date is kept.
+Every way in that makes an account asks *Ik ben 16 jaar of ouder* and keeps
+the time of that declaration (`accounts.age16_at`, unix s; migration 0098).
+No date of birth is asked or kept.
 
 - **Invitation** (`POST /api/join {token, name, age16}`): a signed-out join
   that would make an account needs `age16` (400 `{age16: true, message}`
@@ -1244,7 +1246,7 @@ date of birth is asked or kept.
 - **Terugkoppelen**: the new account carries the old account's declaration
   (same person, vouched for by their band).
 - **Accounts from before the rule** keep `age16_at` NULL; nobody is asked
-  again.
+  again (band leader's decision).
 - **Removal.** *Melden* has the category *Jonger dan 16* (`jonger16`). On
   such a report Beheer offers *Account verwijderen…*
   (`POST /api/admin/reports/{id} {action: "remove"}`), which runs the

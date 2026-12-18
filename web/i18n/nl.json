@@ -109,7 +109,8 @@
   "device.linkAsk": "Het apparaat met code <b>{code}</b> inloggen als <b>{name}</b>? Alleen doen als het nu voor je ligt.",
 
   "invite.age16": "Ik ben 16 jaar of ouder",
-  "invite.age16Need": "Akkoord is voor mensen van 16 jaar en ouder. Vink het vakje aan als dat klopt.",
+  "invite.age16Need": "Vink aan dat je 16 jaar of ouder bent (zie Onze afspraken).",
+  "invite.age16Terms": "Onze afspraken",
   "invite.namePlaceholder": "Je naam",
   "invite.nameTaken": "Ben jij {name}? Log dan in via je andere apparaat (Account → Op ander apparaat inloggen).",
   "invite.joinAnyway": "Toch als nieuw lid",

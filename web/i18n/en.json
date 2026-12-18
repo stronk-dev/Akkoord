@@ -109,7 +109,8 @@
   "device.linkAsk": "Sign in the device with code <b>{code}</b> as <b>{name}</b>? Only do this if it's in front of you right now.",
 
   "invite.age16": "I am 16 or older",
-  "invite.age16Need": "Akkoord is for people aged 16 and over. Tick the box if that's you.",
+  "invite.age16Need": "Tick the box to confirm you are 16 or older (see Our agreements).",
+  "invite.age16Terms": "Our agreements",
   "invite.namePlaceholder": "Your name",
   "invite.nameTaken": "Are you {name}? Then sign in through your other device (Account → Sign in on another device).",
   "invite.joinAnyway": "Join as a new member anyway",

@@ -933,7 +933,7 @@ async function drawReports(body: HTMLElement) {
     }
     if (action === 'remove') { // reported as younger than 16 (U12): the same removal as Account verwijderen
       const ok = await modal({ title: 'Account verwijderen?', icon: 'warn', ok: 'Verwijderen',
-        note: 'Akkoord is voor mensen van 16 jaar en ouder. Verwijderen haalt de inloggegevens, apparaten en sessies weg en beëindigt elk lidmaatschap, net als Account verwijderen. Wat de persoon voor een band maakte blijft bij die band. Was dit het laatste lid, dan gaat die band op alleen-lezen. Dit kan niet terug.' });
+        note: 'Verwijderen haalt de inloggegevens, apparaten en sessies weg en beëindigt elk lidmaatschap, net als Account verwijderen. Wat de persoon voor een band maakte blijft bij die band. Was dit het laatste lid, dan gaat die band op alleen-lezen. Dit kan niet terug.' });
       if (ok !== true) return;
     }
     const msg: Record<string, string> = { hide: 'Verborgen. De persoon krijgt uitleg.', freeze: 'Bevroren. De persoon krijgt uitleg.', readonly: 'De band staat op alleen-lezen.', dismiss: 'Afgewezen.', remove: 'Het account is verwijderd.' };

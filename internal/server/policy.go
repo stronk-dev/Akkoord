@@ -22,9 +22,6 @@ var policyTitles = map[string]string{
 	"cookies":    "Cookies en opslag",
 }
 
-// Minimum age 16 (U12): no accounts for children, so no parental consent
-// (AVG art. 8, UAVG art. 5) and no separate rules for minors.
-const age16 = "Akkoord is voor mensen van 16 jaar en ouder. Wie een account maakt (met een uitnodiging of een bandaanvraag), bevestigt dat en we bewaren wanneer. Blijkt iemand jonger te zijn, dan kan de beheerder dat account verwijderen; meld het via *Melden* (Jonger dan 16) of bij de beheerder."
 
 func policyTemplate(key string) string {
 	switch key {
@@ -81,10 +78,7 @@ Je mag zien wat we van je hebben, het meenemen, laten verbeteren of laten verwij
 - **Mijn gegevens downloaden** (Ik → Account) geeft je alles van jou in één zip.
 - **Account verwijderen** (Ik → Account) haalt je inloggegevens, apparaten en sessies weg. Wat je voor de band maakte blijft bij de band, onder je naam.
 - Een lid kan de hele band exporteren (Band → Bandinstellingen).
-Ben je het niet eens met hoe we met je gegevens omgaan? Laat het de beheerder weten. Je mag ook een klacht indienen bij de Autoriteit Persoonsgegevens.
-
-## 16 jaar en ouder
-` + age16
+Ben je het niet eens met hoe we met je gegevens omgaan? Laat het de beheerder weten. Je mag ook een klacht indienen bij de Autoriteit Persoonsgegevens.`
 
 const huisregelsTemplate = `## Afspraken op deze server
 1. Deel alleen muziek waarvan jullie de rechten hebben, of die je privé oefent. Songteksten blijven binnen de band.
@@ -100,9 +94,6 @@ const huisregelsTemplate = `## Afspraken op deze server
 
 ## Wat we niet beloven
 Dit is een hobbyserver. We doen ons best, maar beloven niets over beschikbaarheid. Maak zelf ook af en toe een export.
-
-## 16 jaar en ouder
-` + age16 + `
 
 ## Wijzigingen
 Veranderen deze afspraken, dan staat dat in de app voordat het ingaat.`

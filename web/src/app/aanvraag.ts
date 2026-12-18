@@ -75,8 +75,7 @@ async function drawForm(root: HTMLElement) {
       <label for="aqNote">Wie ben je en wat speel je?</label><textarea id="aqNote" name="note" maxlength="600" required placeholder="Een paar zinnen: wie je bent, wat je speelt, wat voor band het wordt."></textarea>
       <label for="aqContact">Contact (niet verplicht)</label><input id="aqContact" name="contact" maxlength="120" placeholder="Bijvoorbeeld Instagram @…">
       <div class="hp" aria-hidden="true"><label for="aqSite">Website</label><input id="aqSite" name="website" tabindex="-1" autocomplete="off"></div>
-      <label class="aqage"><input type="checkbox" id="aqAge" name="age16" required> Ik ben 16 jaar of ouder</label>
-      <p class="small">Akkoord is voor mensen van 16 jaar en ouder.</p>
+      <label class="aqage"><input type="checkbox" id="aqAge" name="age16" required> Ik ben 16 jaar of ouder <a href="/afspraken" target="_blank" rel="noopener">Onze afspraken</a></label>
       <p class="small">Er is geen e-mail. Na het versturen krijg je een code: daarmee zie je hier later of je aanvraag is goedgekeurd. Dit apparaat onthoudt hem. Een aanvraag vervalt na 30 dagen.</p>
       <button class="pri" id="aqSend">${icon('send')} Aanvraag versturen</button>
       <div id="aqMsg" role="alert"></div>
@@ -129,7 +128,7 @@ async function drawStatus(root: HTMLElement, code: string) {
   const body = s.state === 'open' ? `<p>Je aanvraag voor <b>${esc(s.band)}</b> ligt bij de beheerder van deze server. Kijk later nog eens op deze pagina. Hij vervalt op ${esc(until)} als er niets mee gebeurt.</p>`
     : s.state === 'approved' ? `<p>Je mag <b>${esc(s.band)}</b> beginnen. Met deze startcode maak je de band, met jou als eerste lid, en ben je meteen ingelogd. Hij werkt één keer.</p>
       <div class="aqcode" id="aqStart">${esc(s.start ?? '')}</div>
-      ${s.age16 ? '' : '<label class="aqage"><input type="checkbox" id="aqStartAge"> Ik ben 16 jaar of ouder</label>'}
+      ${s.age16 ? '' : '<label class="aqage"><input type="checkbox" id="aqStartAge"> Ik ben 16 jaar of ouder <a href="/afspraken" target="_blank" rel="noopener">Onze afspraken</a></label>'}
       <div class="aqrow"><button class="pri" data-q="start">${icon('plus')} Band beginnen</button></div>
       <p class="small">Op een ander apparaat beginnen? Typ daar je aanvraagcode op deze pagina: je krijgt dan een nieuwe startcode (deze vervalt dan).</p>`
     : s.state === 'rejected' ? `<p>De beheerder heeft je aanvraag voor <b>${esc(s.band)}</b> afgewezen.</p>${s.note ? `<p>“${esc(s.note)}”</p>` : ''}`
@@ -145,7 +144,7 @@ async function drawStatus(root: HTMLElement, code: string) {
   root.querySelector('[data-q=forget]')!.addEventListener('click', () => { keep(''); drawForm(root) });
   root.querySelector('[data-q=start]')?.addEventListener('click', async e => {
     const b = e.currentTarget as HTMLButtonElement, age = document.getElementById('aqStartAge') as HTMLInputElement | null;
-    if (age && !age.checked) { $('aqMsg').textContent = 'Akkoord is voor mensen van 16 jaar en ouder. Vink het vakje aan als dat klopt.'; age.focus(); return }
+    if (age && !age.checked) { $('aqMsg').textContent = 'Vink aan dat je 16 jaar of ouder bent (zie Onze afspraken).'; age.focus(); return }
     b.disabled = true;
     const x = await api<Me>('POST', '/api/band-requests/start', { code: s.start, age16: !!age?.checked });
     b.disabled = false;
