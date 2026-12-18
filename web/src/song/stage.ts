@@ -5,6 +5,7 @@ import { spread, retext, type Spread } from './anchor.ts';
 import { showChord, PLAIN, type Notation } from './display.ts';
 import { tokenize, bareToken } from './chord.ts';
 import { sameHead, type Line, type Section } from './parse.ts';
+import { staffGroups, staffSlices } from './staff.ts';
 
 export interface Slice {
   start: number;
@@ -49,6 +50,9 @@ export interface StageFit extends Fit {
 }
 interface Shape {
   width: number;
+  /** A drawn staff: wraps at these bar columns, repeating head columns of names. */
+  cuts?: number[];
+  head?: number;
   lyric?: string;
   marks?: Pick<Spread['chords'][number], 'col' | 'text'>[];
 }
@@ -80,6 +84,16 @@ function shapesOf(sections: Section[], n: Notation) {
         shapes.set(l, { width });
       } else if (l.kind === 'label') shapes.set(l, { width: l.text.length });
     }
+    // A drawn staff wraps at its bar lines, the chord line above with it.
+    for (const g of staffGroups(s.lines)) {
+      if (!g.staff) continue;
+      const shape: Shape = { width: g.staff.width, cuts: g.staff.cuts, head: g.staff.head };
+      for (let i = g.from; i < g.to; i++) {
+        const w = shapes.get(s.lines[i])?.width ?? 0;
+        shape.width = Math.max(shape.width, w);
+      }
+      for (let i = g.from; i < g.to; i++) shapes.set(s.lines[i], shape);
+    }
   }
   return shapes;
 }
@@ -87,6 +101,8 @@ function shapesOf(sections: Section[], n: Notation) {
 // Cut through whitespace between words, never through an overlying token.
 // A slightly wide row or an indivisible token can shrink locally.
 export function slices(s: Shape, cap: number): Slice[] {
+  if (s.cuts) return staffSlices({ width: s.width, cuts: s.cuts, head: s.head ?? 0 }, cap)
+    .map(p => ({ start: p.start, end: p.end, chordRow: false, scale: Math.min(1, cap / Math.max(1, p.width)) }));
   const { lyric, marks, width } = s;
   const out: Slice[] = [];
   let start = 0;
@@ -314,6 +330,7 @@ function splitFit(
             used += sizes[i];
             if (used + above > limit) break;
             if (lines[i].kind === 'tab' && lines[i + 1]?.kind === 'tab' && !staves[index].has(i + 1)) continue;
+            if (lines[i].kind === 'chords' && lines[i + 1]?.kind === 'tab') continue;
             const distance = (!part && i + 1 === midpoints[index] ? -3 : 0) + Math.abs(used - target) - (lines[i].kind === 'blank' ? 2 : 0);
             if (distance < best) {
               best = distance;
