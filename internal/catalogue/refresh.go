@@ -154,7 +154,11 @@ func (m Manager) Status(ctx context.Context) []Dataset {
 				// The process that built it is gone: the next pass resumes it.
 				unlock()
 				d.Running = false
-				d.Cause, _, d.Error = explain(context.Canceled, "", 0)
+				phase := ""
+				if d.Progress != nil {
+					phase = d.Progress.Phase
+				}
+				d.Cause, _, d.Error = explain(context.Canceled, phase, 0)
 				d.Next = m.now().Unix()
 			}
 		case d.Error != "":
