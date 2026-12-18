@@ -242,6 +242,9 @@ func (s *server) createPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.postChanged(r, m.Workspace.ID, id)
+	if req.Release == 0 {
+		s.tellPostFollowers(ctx, m.Workspace.ID, id) // following.go
+	}
 	s.writePost(w, r, id, http.StatusCreated)
 }
 

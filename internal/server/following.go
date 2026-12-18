@@ -85,3 +85,23 @@ func (s *server) tellFollowers(ctx context.Context, x store.Release, told map[in
 		s.hub.publishAccount(a, liveEvent{Type: "changed", Topic: "notices"})
 	}
 }
+
+// tellPostFollowers: post conv on band ws's channel is new to the band's
+// followers who may read it (one notice per band per day, kind post). The
+// notice, push and mail name the band and a fixed line, never the post's
+// text. A post that announces a release tells nobody: the release did.
+func (s *server) tellPostFollowers(ctx context.Context, ws, conv int64) {
+	b, err := s.st.Band(ctx, ws)
+	if err != nil {
+		return
+	}
+	now := time.Now()
+	for _, a := range s.st.Followers(ctx, store.FollowOwner{Band: ws}) {
+		tiers, err := s.st.AccountTiers(ctx, a)
+		if err != nil || store.Full(tiers[ws]) || !s.st.PostShownTo(ctx, a, conv) {
+			continue
+		}
+		s.st.TellFollower(ctx, a, store.FollowOwner{Band: ws, Name: b.Name}, "post", 0, "", now)
+		s.hub.publishAccount(a, liveEvent{Type: "changed", Topic: "notices"})
+	}
+}
