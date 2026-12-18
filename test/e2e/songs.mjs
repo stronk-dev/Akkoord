@@ -168,16 +168,6 @@ try {
   check(await B.until(`return !document.querySelector('#pages svg.ak-ink g[data-g]')`, 7000), 'ink: the pointer fades away');
   await A.click('#inkBar [data-a=close]');
 
-  // A mark on the second of two equal sections stays there: never a phantom copy on the first.
-  await setSrc(A, (await srcVal(A)) + '\n[Inkrefrein]\nC       G\nNa na na de eerste keer\n\n[Inkrefrein]\nF       C\nLa la la de tweede keer\n'); await sleep(800);
-  const twice = await A.until(`const s=[...document.querySelectorAll('#pages .ak-b')].filter(b=>b.dataset.s==='Inkrefrein');return s.length===2&&s.map(b=>+b.dataset.o)`, 4000);
-  check(twice && twice[0] !== twice[1], 'ink: two equal sections get their own occurrence', twice || await A.ev(`return [...document.querySelectorAll('#pages .ak-b')].map(b=>b.dataset.s+':'+b.dataset.o)`));
-  await A.ev(`const l=await (await fetch('/api/ink/${id}')).json(),me=l.find(x=>x.name==='Anna');
-    const st={id:'phantom1',tool:'pen',w:2,s:'Inkrefrein',o:${twice ? twice[1] : 1},k:'',p:[[0,0],[4,0]]};
-    await fetch('/api/ink/${id}/'+me.layer,{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({base:me.rev,strokes:[...me.strokes,st]})});
-    location.reload()`).catch(() => {});
-  await sleep(1500);
-  check(await A.until(`return document.querySelectorAll('#pages svg.ak-ink path[data-id=phantom1]').length===1`, 6000), 'ink: a mark on the second chorus is drawn once, not also on the first');
   // Stage.
   await A.click('#sStage'); await sleep(400);
   check(!(await A.ev(`return document.getElementById('stage').hidden`)) &&
@@ -205,10 +195,19 @@ try {
   check(await A.until(`return document.querySelector('#strip svg')`) && (await A.ev(`return document.querySelector('#strip svg').outerHTML`)) !== before, 'left-handed applies to song grips');
 
   // Long song: columns/pages, never a split section.
+  // A mark on the last of ten equal sections is drawn once, on its own page:
+  // never a phantom copy on an earlier page that holds the same section name.
+  await A.ev(`const l=await (await fetch('/api/ink/${id}')).json(),me=l.find(x=>x.name==='Anna');
+    const st={id:'phantom1',tool:'pen',w:2,s:'Extra',o:9,k:'',p:[[0,0],[4,0]]};
+    const r=await fetch('/api/ink/${id}/'+me.layer,{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({base:me.rev,strokes:[...me.strokes,st]})});
+    if(!r.ok)throw Error('ink put '+r.status)`);
+  await A.go(`/liedjes/${id}`); await sleep(600);
   await A.ev(`document.getElementById('vSongs').dataset.edit==='1' || document.getElementById('pEdit').click()`); await A.click('.ptabs [data-tab=text]');
-  const long = song.replace(/^Order:.*\r?\n/m, '').replace(/\[Outro\][^]*$/, '') + Array.from({ length: 10 }, (_, i) => `[Extra ${i}]\nAm7    Dmaj7\nla la la la la\nC   G\nla la la\n`).join('\n');
+  const long = song.replace(/^Order:.*\r?\n/m, '').replace(/\[Outro\][^]*$/, '') + Array.from({ length: 10 }, (_, i) => `[Extra]\nAm7    Dmaj7\nla la la la la ${i}\nC   G\nla la la\n`).join('\n');
   await setSrc(A, long); await sleep(400);
   check(/2 kolommen|2 pagina/.test(await A.text('#pInfo')), 'long song uses columns/pages', await A.text('#pInfo'));
+  const ph = await A.until(`const pg=[...document.querySelectorAll('#pages .ak-page')];const on=pg.filter(p=>p.querySelector('svg.ak-ink path[data-id=phantom1]'));const own=pg.filter(p=>[...p.querySelectorAll('.ak-b')].some(b=>b.dataset.s==='Extra'&&b.dataset.o==='9'));const ex=pg.filter(p=>[...p.querySelectorAll('.ak-b')].some(b=>b.dataset.s==='Extra'));return on.length&&{pages:pg.length,on:on.map(p=>pg.indexOf(p)),own:own.map(p=>pg.indexOf(p)),extra:ex.map(p=>pg.indexOf(p))}`, 5000);
+  check(ph && ph.on.length === 1 && ph.own.includes(ph.on[0]), 'ink: a mark on a repeated section is drawn once, on its own page', ph);
   // Stage: swipe the page to turn it; a tap in the middle does nothing.
   await A.click('#sStage'); await sleep(500);
   await A.size(900, 420); await sleep(400); // a small landscape stage: the song needs several pages
