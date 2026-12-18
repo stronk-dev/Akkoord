@@ -179,7 +179,7 @@ ${partPolicyCSS}
 .admplacement{margin-block:12px}
 .admplace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:8px 16px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .admplace select{min-height:40px;max-width:100%}
-.admplacename{display:flex;flex-direction:column;gap:2px;min-width:0}
+.admplacename,.admstay{display:flex;flex-direction:column;gap:2px;min-width:0}
 .admfb{display:block;min-width:0}
 @container admin (max-width:740px){
  .admplace{grid-template-columns:minmax(0,1fr)}
@@ -1229,6 +1229,17 @@ const jobHelp:Record<string,string> = {
   mprep: 'Draait een foto of video recht, verkleint hem en haalt locatiegegevens weg.',
   mstream: 'Maakt een videokopie die op elke telefoon en browser afspeelt.',
 };
+// Why a kind cannot move to the processing worker (yet).
+const stayReason:Record<string,string> = {
+  probe: 'Draait waar het bestand binnenkomt: leest alleen het begin van het bestand.',
+  short: 'Kan nog niet naar de verwerker; volgt later.',
+  chapter: 'Kan nog niet naar de verwerker; volgt later.',
+  publish: 'Kan nog niet naar de verwerker; volgt later.',
+  align: 'Blijft voorlopig op deze server.',
+  'align-vocal': 'Blijft voorlopig op deze server.',
+  mprep: 'Blijft op deze server: foto’s en video’s met locatiegegevens gaan niet naar een andere machine.',
+  mstream: 'Kan later naar een verwerker met videokaart.',
+};
 const states:Record<string,string> = { failed: 'Mislukt', queued: 'Wacht', leased: 'Bezig', done: 'Klaar' };
 
 // The queue survives a disabled processor and an offline worker. Update both
@@ -1253,18 +1264,20 @@ async function drawPlacement(box: HTMLElement) {
   const r = await adm<{kinds:Placement[]; worker:string[]; supported:string[]}>('GET', '/api/admin/job-placement');
   if (!box.isConnected) return;
   if (!r.ok) { box.innerHTML='<p class="small">Plaatsing laden lukte niet.</p>'; return }
-  const {kinds, worker} = r.j;
+  const {kinds, worker, supported} = r.j;
   const can = worker.map(k=>jobLabels[k]||k);
   box.innerHTML = `<h4>Waar draait wat</h4>
     <p class="small" data-worker-kinds>${can.length?`Verwerker kan nu: ${esc(can.join(' · '))}.`:'Geen verwerker die bewerkingen aanbiedt. Alles draait op deze server.'}</p>
     ${kinds.map(p=>`<div class="admplace" data-kind="${esc(p.kind)}">
       <span class="admplacename"><b>${esc(jobLabels[p.kind]||p.kind)}</b>${jobHelp[p.kind]?`<span class="small" data-help>${esc(jobHelp[p.kind])}</span>`:''}</span>
-      <select aria-label="Plaats voor ${esc(jobLabels[p.kind]||p.kind)}" data-mode>${(Object.keys(modeLabels) as Placement['mode'][]).map(m=>`<option value="${m}"${m===p.mode?' selected':''}>${esc(modeLabels[m])}</option>`).join('')}</select>
-      <span class="admfb"><select aria-label="Terugvallen na" data-fallback${p.mode==='auto'?'':' hidden'}>${[...new Set([...fallbacks,p.fallback_s])].sort((a,b)=>a-b).map(n=>`<option value="${n}"${n===p.fallback_s?' selected':''}>Terugvallen na ${secs(n)}</option>`).join('')}</select></span>
+      ${supported.includes(p.kind)?`<select aria-label="Plaats voor ${esc(jobLabels[p.kind]||p.kind)}" data-mode>${(Object.keys(modeLabels) as Placement['mode'][]).map(m=>`<option value="${m}"${m===p.mode?' selected':''}>${esc(modeLabels[m])}</option>`).join('')}</select>
+      <span class="admfb"><select aria-label="Terugvallen na" data-fallback${p.mode==='auto'?'':' hidden'}>${[...new Set([...fallbacks,p.fallback_s])].sort((a,b)=>a-b).map(n=>`<option value="${n}"${n===p.fallback_s?' selected':''}>Terugvallen na ${secs(n)}</option>`).join('')}</select></span>`
+      :`<span class="admstay" data-stay><b>Deze server</b><span class="small">${esc(stayReason[p.kind]||'Kan niet naar de verwerker.')}</span></span><span></span>`}
       <span class="small">${p.queued} wacht · ${p.leased} bezig · ${p.failed} mislukt</span>
     </div>`).join('')}
     <p class="small">Wijzigen raakt lopende taken niet. Partijen draaien altijd op de verwerker.</p>`;
   for (const row of box.querySelectorAll<HTMLElement>('.admplace')) {
+    if (row.querySelector('[data-stay]')) continue;
     const p = kinds.find(k=>k.kind===row.dataset.kind)!;
     const mode = row.querySelector<HTMLSelectElement>('[data-mode]')!, fb = row.querySelector<HTMLSelectElement>('[data-fallback]')!;
     const save = async () => {
