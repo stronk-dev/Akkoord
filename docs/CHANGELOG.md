@@ -7,6 +7,7 @@ What bands see in the app is not listed here.
 ## Onuitgebracht
 
 - Spotify: when linking is refused or the check call fails, the log now carries Spotify's own error message (`spotify=`), so an operator can tell an unregistered user from other refusals. `deploy/machine.sh ADOPT=stems` no longer writes the runtime folder as the join code.
+- Pausing a linked machine (M09, DESIGN §9 *Machines*): migration `0101_machine_pause` adds `machines.paused_at`. `POST /api/admin/machines/{id}/pause {paused, rev}` (409 stale or revoked; audit `machine paused` / `machine resumed`) and `akkoord admin machine pause NAME` / `resume NAME` (the name may come before or after `-data`; `machine list` shows state `paused`, `-json` adds `paused`). A paused machine keeps its duties; its derivation and Partijen claims answer 204, this server takes its kinds over after their fallback delay, running leases finish. New recording copies to a paused holder wait (`ErrUnavailable`, retried with the usual backoff); reads go on. Catalogue search on a paused holder falls back to the online lookup and the catalogue sync skips it. `GET /api/admin/machines` items add `paused`; `GET /api/admin/job-placement` adds `paused` (machine ids). `GET /api/admin/jobs` adds `?place=app|<machine id>` (this server's runners, or a machine's `<id>` and `<id>:parts`); the job list's Plaats filter now lists each linked machine instead of the old processing worker ids.
 
 ## v2026.12.18.4 (2026-12-18)
 

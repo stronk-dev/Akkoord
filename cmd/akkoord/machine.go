@@ -110,12 +110,12 @@ func parseSlots(raw string) (map[string]int, error) {
 	return out, nil
 }
 
-// adminMachine: `akkoord admin machine code|list|revoke|source`, run on the
+// adminMachine: `akkoord admin machine code|list|duty|pause|resume|revoke|source`, run on the
 // app host (deploy/machine.sh calls it over SSH by the installed path).
 func adminMachine(args []string) error {
 	if len(args) == 0 {
 		fmt.Print(adminHelp)
-		return errors.New("machine: code, list, duty, revoke or source")
+		return errors.New("machine: code, list, duty, pause, resume, revoke or source")
 	}
 	sub := args[0]
 	fs := flag.NewFlagSet("admin machine "+sub, flag.ExitOnError)
@@ -126,7 +126,19 @@ func adminMachine(args []string) error {
 	from := fs.String("from", "", "address or prefix the machine may dial from; any = every private source")
 	add := fs.String("add", "", "duty: give these duties (comma-separated, e.g. class:recordings,job:parts)")
 	remove := fs.String("remove", "", "duty: take these duties away")
-	fs.Parse(args[1:])
+	// pause NAME and resume NAME: the name may come before or after flags.
+	rest := args[1:]
+	lead := ""
+	if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
+		lead, rest = rest[0], rest[1:]
+	}
+	fs.Parse(rest)
+	if *name == "" {
+		*name = lead
+		if *name == "" && fs.NArg() > 0 {
+			*name = fs.Arg(0)
+		}
+	}
 	ctx := context.Background()
 	conn, err := db.Open(ctx, *dataPath)
 	if err != nil {
@@ -187,7 +199,11 @@ func adminMachine(args []string) error {
 					pools = append(pools, p.Classes...)
 				}
 			}
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", m.Name, m.ID, m.State, m.Version, seen,
+			state := m.State
+			if m.Paused != 0 && state == "active" {
+				state = "paused"
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", m.Name, m.ID, state, m.Version, seen,
 				time.Unix(m.CertNotAfter, 0).Format("2006-01-02"), strings.Join(append(pools, o.Processing.Kinds...), ","), strings.Join(duties[m.ID], ","))
 		}
 		return tw.Flush()
@@ -234,6 +250,20 @@ func adminMachine(args []string) error {
 			}
 		}
 		return nil
+	case "pause", "resume":
+		m, err := st.MachineByName(ctx, *name)
+		if err != nil {
+			return fmt.Errorf("machine %q: %w", *name, err)
+		}
+		if _, err := st.PauseMachine(ctx, store.CLI, m.ID, sub == "pause", -1); err != nil {
+			return fmt.Errorf("%s: %w", m.Name, err)
+		}
+		if sub == "pause" {
+			fmt.Printf("paused %s (%s): it keeps its duties and gets no new work; this server takes over after the fallback delay\n", m.Name, m.ID)
+		} else {
+			fmt.Printf("resumed %s (%s)\n", m.Name, m.ID)
+		}
+		return nil
 	case "source":
 		m, err := st.MachineByName(ctx, *name)
 		if err != nil {
@@ -247,5 +277,5 @@ func adminMachine(args []string) error {
 		}
 		return st.SetMachineSource(ctx, store.CLI, m.ID, f)
 	}
-	return fmt.Errorf("machine %s: unknown (code, list, duty, revoke or source)", sub)
+	return fmt.Errorf("machine %s: unknown (code, list, duty, pause, resume, revoke or source)", sub)
 }

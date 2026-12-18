@@ -47,6 +47,8 @@ Machines (Beheer → Machines; the app needs -machines-listen):
   machine code -name NAME [-ttl 30m] [-json]   a single-use join code (at most 24h); shown once
   machine list [-json]          enrolled machines: state, version, last contact, offers, duties
   machine duty -name NAME [-add D,…] [-remove D,…]   duties: class:recordings, class:catalogue, job:parts, job:peaks, …
+  machine pause NAME|ID         no new work for it (duties stay); this server takes over after the fallback delay
+  machine resume NAME|ID        give it work again
   machine revoke -name NAME|ID  takes its access away at once; a new code is the only way back
   machine source -name NAME|ID -from ADDR|PREFIX|any   where it may dial from
 Storage:

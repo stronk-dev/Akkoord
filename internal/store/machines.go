@@ -44,15 +44,17 @@ type Machine struct {
 	Version      string          `json:"version"`
 	Offers       json.RawMessage `json:"offers"`
 	Revoked      int64           `json:"revoked,omitempty"`
-	Rev          int64           `json:"rev"`
+	// Paused: when an admin paused it (0: working). It keeps its duties.
+	Paused int64 `json:"paused,omitempty"`
+	Rev    int64 `json:"rev"`
 }
 
-const machineCols = `id, name, state, transport, cert_fpr, cert_not_after, allow_from, created_at, created_by, seen_at, version, offers_json, revoked_at, rev`
+const machineCols = `id, name, state, transport, cert_fpr, cert_not_after, allow_from, created_at, created_by, seen_at, version, offers_json, revoked_at, paused_at, rev`
 
 func scanMachine(r interface{ Scan(...any) error }) (Machine, error) {
 	var m Machine
 	var offers string
-	err := r.Scan(&m.ID, &m.Name, &m.State, &m.Transport, &m.Fingerprint, &m.CertNotAfter, &m.AllowFrom, &m.Created, &m.CreatedBy, &m.Seen, &m.Version, &offers, &m.Revoked, &m.Rev)
+	err := r.Scan(&m.ID, &m.Name, &m.State, &m.Transport, &m.Fingerprint, &m.CertNotAfter, &m.AllowFrom, &m.Created, &m.CreatedBy, &m.Seen, &m.Version, &offers, &m.Revoked, &m.Paused, &m.Rev)
 	m.Offers = json.RawMessage(offers)
 	return m, err
 }
@@ -317,6 +319,62 @@ func (s *Store) RevokeMachine(ctx context.Context, a Actor, id string, rev int64
 		return m, err
 	}
 	return s.MachineByID(ctx, id)
+}
+
+// PauseMachine pauses (on) or resumes an active machine, fenced on its
+// revision (rev < 0 skips the check); it returns the new revision. Duties
+// stay as they are: the app simply gives a paused machine no new work.
+func (s *Store) PauseMachine(ctx context.Context, a Actor, id string, on bool, rev int64) (int64, error) {
+	var next int64
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		var state, name string
+		var paused, mrev int64
+		err := tx.QueryRowContext(ctx, `SELECT state, name, paused_at, rev FROM machines WHERE id = ?`, id).Scan(&state, &name, &paused, &mrev)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if state != "active" || rev >= 0 && rev != mrev {
+			return ErrStale
+		}
+		if (paused != 0) == on {
+			next = mrev
+			return nil
+		}
+		at := int64(0)
+		if on {
+			at = max(s.clock(), 1)
+		}
+		if err := tx.QueryRowContext(ctx, `UPDATE machines SET paused_at = ?, rev = rev + 1 WHERE id = ? RETURNING rev`, at, id).Scan(&next); err != nil {
+			return err
+		}
+		what := "machine resumed"
+		if on {
+			what = "machine paused"
+		}
+		return s.logTx(ctx, tx, a, what, name, id)
+	})
+	return next, err
+}
+
+// PausedMachines lists the active machines that are paused.
+func (s *Store) PausedMachines(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM machines WHERE state = 'active' AND paused_at != 0`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
 }
 
 // SetMachineSource changes where a machine may dial from: an address, a

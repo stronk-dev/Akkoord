@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-18-machine-pauzeren",
+    "date": "2026-12-18",
+    "title": "Beheer: een machine pauzeren",
+    "items": [
+      "Beheerders: bij elke gekoppelde machine staat nu Pauzeren. Zijn taken blijven aangevinkt, maar hij krijgt geen nieuw werk; wat al loopt maakt hij af. Deze server neemt zijn bewerkingen over na de terugvaltijd.",
+      "Bewaart de machine opnames, dan blijven die leesbaar zolang hij verbonden is; nieuwe opnames blijven op deze server en gaan erheen na Hervatten. De catalogus zoekt zolang online.",
+      "Hervatten is één klik. De pauze staat op de machinekaart en in Wat draait waar, en blijft staan na een herstart.",
+      "Bij de takenlijst kies je onder Plaats nu elke gekoppelde machine bij naam."
+    ]
+  },
+  {
     "id": "2026-12-18-thuis",
     "date": "2026-12-18",
     "title": "Een thuis zonder band, stoppen met volgen en aanhang worden",
