@@ -387,6 +387,19 @@ optional `state`. The rules (docs/BANDS.md §13):
 - **Band page.** `GET /api/directory/{id}` serves another band's card to a band that shares a
   person with it, a space, or (listed and not blocked) the directory; `POST /api/connections`
   also accepts a band that shares a person.
+- **Personal feed** (U18, migration `0106_account_feeds`, `server/agendafeed.go`,
+  `store/agendafeed.go`). Ik → Agenda → *Abonneren*: one secret `.ics` link per account
+  (`account_feeds`, only the token hash; `POST /api/me/agenda/feed` replaces it, `DELETE`
+  revokes it, `GET` says whether there is one). Served on `/cal/<token>.ics` like a band feed
+  (a token is either a band's or an account's). It renders every band of the account with the
+  band feed's renderer, each as the account's tier there allows (`AccountFeedEvents`): lid and
+  invaller as the band feed; aanhang confirmed gigs only, without note, setlist or the private
+  gig details; wacht, oud-lid and a removed member nothing; proposals never. Then, as in
+  Ik → Agenda, the scene events the person answered *going* (kind, band, day, part, start,
+  state; never the host's place or note) and the invalbeurten they accepted (instrument,
+  band, day, part, start, place, state). Followed bands' public events are not in it: the
+  public agenda and the band pages have their own `.ics`. The token is in no export (only `created_at`), notice or
+  log; deleting the account drops it.
 
 ### 7.0.2 Social events and open jams (built Dec 2026, docs/social/BUILD.md agent E)
 
@@ -397,7 +410,8 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
 
 - **Visibility** `band | aanhang | hub`. *band*: the band (its aanhang still sees gigs in the
   planner, as before). *aanhang*: also the band's aanhang, any kind. *hub*: everyone signed in
-  (any band, any tier but wacht). Only a `bevestigd` event can be set to hub (409 `hub_state`),
+  (any band, any tier but wacht). Aanhang see an *aanhang* event only once it is
+  `bevestigd`. Only a `bevestigd` event can be set to hub (409 `hub_state`),
   and on every read a hub event that is no longer bevestigd counts as aanhang
   (`EffectiveVisibility`). Someone with an answer keeps seeing the event (also cancelled).
   `SceneVisible(vis, state, hostTier, rsvp)` is the one rule; a hidden event is a 404.
@@ -558,8 +572,9 @@ feeds), the tick in `web/src/app/scene.ts`.
 Band leader's decisions, 18 Dec 2026 (docs/SOCIAL.md §6, *Publishing and following*): a band
 or a musician publishes a take as a **release** with its own page, writes **posts** on its own
 **channel** that signed-in people answer, and is **followed** by people who are told about
-both, without an algorithm and without public counts. This section is the design; nothing of it
-is built yet. It extends §6.6 (band page, public band page, Muzikantkaart), §7.0.2 (following),
+both, without an algorithm and without public counts. This section is the design. Built so far:
+a band's release and its signed-in page (migration 0102, `internal/server/releases.go`); the
+musician's side, posts, following notices, public pages, feeds and numbers are not built yet. It extends §6.6 (band page, public band page, Muzikantkaart), §7.0.2 (following),
 §10.4–10.5 (moderation, trust, *Melden*), §10.8 (push) and §10.15 (e-mail). The journeys are in
 [PERSONAS.md](PERSONAS.md) §4, *Publishing and following*.
 
@@ -969,7 +984,16 @@ The live notification announces only a planner change.
   - **Policy.** `GET /api/admin/storage` returns counts, targets and choices. `PUT` accepts `{band,policy}` where zero selects the default. Policies are `local` (initial), `local+s3`, `s3+local` or `s3`. For S3 the first target is preferred on reads. On the managed worker both mirror spellings use the local file first. The admin offers one mirror and accepts the legacy spelling for older clients. Empty policy clears a band override. Choosing S3 affects existing and new originals. A change fences old leases. The local job runner reconciles completed files, streams each required copy, and compares the SHA-256 of a complete read-back before retiring a local original. It can recover a missing local primary from a verified S3 copy. An unavailable or corrupt backup cannot replace an existing verified original. Failed tasks can be retried under *Verwerking*.
   - **Recordings on a machine** (M08). The [linked machine](../deploy/machine/README.md) holding the duty `class:recordings` (one at a time) is the alternative to S3 in the same remote policy slots; its store opens only while it holds the duty. The app keeps the store's keys and vault id in `AKKOORD_STORAGE_DIR` (default `storage/` next to the database when machines are enabled). Switching between machines with different stores or to S3 requires returning to local storage and completing retirement. Remote-only placement stays off. Akkoord applies server and band placement to recording originals, Partijen and session media originals regardless of audience (media originals follow once M01 lands; until then they stay in the local media folder). The machine sees one pool of opaque keys and cannot tell the classes apart. The app keeps class, owner and generation. Sharing or withdrawing access never moves bytes or cancels a placement job. Only the app makes playback decisions and selects the encryption key before sending objects. The machine has no visibility or encryption settings. A machine with the duty `class:catalogue` builds and serves the catalogue index (§9, *Catalogue on a machine*).
   - **Transport and permissions.** The machine dials the app's private machine listener over mutual TLS 1.3 (*Machines*). The objects and catalogue lanes run under `/m/v1/objects/` with the store protocol (heartbeat, inventory, transfer, playback, `catalogue` and `query` ops); the app issues opaque keys and one-use commands. The machine has no public route, band membership or database access. A policy change that can enable copies must include the current admin report's `session`. The old storage listener, pairing and `POST /api/admin/storage/revoke` are gone: revoking or retiring the machine closes the lanes.
-  - **Machines** (M05, M07, M08; band leader's decisions, 18 Dec 2026). One binary in machine mode (`akkoord machine`) enrolls with a single-use `AKM1-…` join code and keeps a P-256 key and a 90-day client certificate from the app's machine CA. It offers what its host gave it (`-store`, `-catalogue`) and the processing kinds its self-check passed (ffmpeg encode, Partijen runtime and models; `-kinds` narrows), in the control heartbeat. One `placement` table (migration 0099) holds a mode per subject, `job:<kind>` and `class:recordings` / `class:catalogue`, and `placement_machines` assigns duties (`PUT /api/admin/machines/{id}/duties`, `akkoord admin machine duty`). A class has one holder; a job kind any number, and a job duty turns the kind's mode from this server to automatic (fallback to this server after the delay). A machine runs a lane only for duties it holds: the store opens with `class:recordings`, the catalogue with `class:catalogue`, the job runner for job duties it offers; duty changes reach it in the next heartbeat. `class:recordings` cannot be dropped while objects are on the machine, `class:catalogue` not while it serves. Uitfaseren (`GET`/`POST /api/admin/machines/{id}/retire`) lists what is left and revokes only when nothing is; revocation closes the lanes at once and returns the machine's duties to this server. No compatibility window: the old workers stop at the switch and are taken over in one operator step (deploy/machine/README.md).
+  - **Machines** (M05, M07, M08; band leader's decisions, 18 Dec 2026). One binary in machine mode (`akkoord machine`) enrolls with a single-use `AKM1-…` join code and keeps a P-256 key and a 90-day client certificate from the app's machine CA. It offers what its host gave it (`-store`, `-catalogue`) and the processing kinds its self-check passed (ffmpeg encode, Partijen runtime and models; `-kinds` narrows), in the control heartbeat. One `placement` table (migration 0099) holds a mode per subject, `job:<kind>` and `class:recordings` / `class:catalogue`, and `placement_machines` assigns duties (`PUT /api/admin/machines/{id}/duties`, `akkoord admin machine duty`). A class has one holder; a job kind any number, and a job duty turns the kind's mode from this server to automatic (fallback to this server after the delay). A machine runs a lane only for duties it holds: the store opens with `class:recordings`, the catalogue with `class:catalogue`, the job runner for job duties it offers; duty changes reach it in the next heartbeat. `class:recordings` cannot be dropped while objects are on the machine, `class:catalogue` not while it serves. Pauzeren (M09; band leader's decision, 18 Dec 2026; `POST /api/admin/machines/{id}/pause {paused, rev}`, `akkoord admin machine pause|resume NAME`, `machines.paused_at`, migration 0101) keeps the duties but gives no new work: claims on the jobs lane answer 204, so this server takes the machine's kinds over after the kind's fallback delay (a fresh paused machine still counts as offering them, as a busy one would); running leases finish. A paused holder of `class:recordings` keeps the placement: new copies wait on this server and are retried as for an unreachable machine, existing objects stay readable while the link is up. A paused holder of `class:catalogue` gets no searches (online lookup instead) and no configuration. The pause shows on the machine card and in Wat draait waar; Hervatten is one step without re-ticking. Uitfaseren (`GET`/`POST /api/admin/machines/{id}/retire`) lists what is left and revokes only when nothing is; revocation closes the lanes at once and returns the machine's duties to this server. No compatibility window: the old workers stop at the switch and are taken over in one operator step (deploy/machine/README.md).
+  - **One machines page** (M10, designed 18 Dec 2026, not built; UX §4ac). Placement keeps one table, but the admin edits it in one place: a duty checklist per machine, with the app host listed as a machine. Where this bullet and those around it differ, this one describes the target.
+    - **Deze server is a machine.** A built-in registry row `app` (`transport: builtin`, never revoked or paused, always connected) has offers computed locally: its folders (recordings, media, catalogue, data directory), the kinds its ffmpeg can run, and no Partijen unless a same-host machine provides them. `GET /api/admin/machines` lists it first, in the same shape as a linked machine. Runner ids are recorded as machine ids. `local` and `storage` become `app`, and `<id>:parts` becomes `<id>`. One `machineName(id)` lookup serves the cards, the overview and the job list.
+    - **The mode follows from the holders.** A job kind's holders are rows in `placement_machines`, `app` included. App alone: `app`. App plus machines: `auto`, with the app as reserve after `fallback_s`. Machines only: `worker`, which needs `confirm` when none is connected. `placement.mode` becomes derived and is written in the same transaction as the duty. *Wat draait waar* and its mode selects go. The reserve delay is edited in the app card's row. Every kind keeps at least one holder or a fixed rule: unticking the last holder is refused (`reason: last`). Partijen are the exception, because the app has no lane for them. With no holder they wait, and the overview says so.
+    - **A class duty is the move.** `PUT /api/admin/machines/{id}/duties {subject, on, rev, preview}` with `preview: true` returns the move plan without changing anything. For recordings: counts, bytes, verified copies, free space for Akkoord, private rounds and band exceptions. For the catalogue: download size, budget, estimated build time and what serves search meanwhile. It also returns a `plan` token bound to the placement revision and the storage report `session`. The same call with `plan` gives the duty and starts the move in one transaction: the server-wide recordings policy (`local+s3` on that machine) or the catalogue location (`where: worker`, `pending`). "Naar de opslagmachine" (`POST /api/admin/catalogue/location`) remains only for the CLI and is folded into the duty. Unticking a class returns a plan too: catalogue to `local` or `off`, recordings back here; *Opruimen* of copies or of the old index stays a separate confirmation. A class keeps one holder. Ticking it on another machine is a machine-to-machine move under the existing rules: verified copy first, the old holder serves until the new one passes.
+    - **One snapshot for the page.** `GET /api/admin/machines/overview` returns `{summary, machines:[{id, name, builtin, state, since, version, offers, health:{folders:[{class, free_akkoord, disk_free, budget}], devices, slots}, rows:[{subject, held, can, why, reserve_s, status, progress, counts}]}], subjects:[{subject, group, cells:{<machine>: mark}}], attention:[…]}`. It replaces the page's five calls (health, storage, job-placement, catalogue, machines). `status` and `why` are fixed codes the client words. `summary` and `attention` are computed server-side from the same state machine (Verbonden, Bezig, Gepauzeerd, Probleem, Niet bereikbaar, Ingetrokken), with one consequence per held duty for a paused or unreachable machine. Bytes are numbers; the client formats them with one decimal helper. Live updates arrive through the admin event `machines` or a 5 s poll while visible. They never redraw an open preview.
+    - **Folders from Beheer** (choice C1). The host grants disks at install (`SPACES=/srv,…`, `-spaces`), which the unit adds to `ReadWritePaths`. The machine reports `spaces:[{id, mount, fs, total, free}]` with its offers, where `id` is the device id and mount, hashed. `PUT /api/admin/machines/{id}/folders {space, class, budget_mib, rev}` records the request in `machine_folders(machine_id, class, space_id, budget_mib, state, rev)`. The control reply carries it. The machine creates `<space>/akkoord/<class>`, runs the same checks as `-store` and `-catalogue`, and reports the folder as an ordinary pool. The app never sends a path. A space outside the granted list cannot exist, and a folder that holds data cannot be removed. Folders given with `-store` or `-catalogue` stay valid and are listed the same way.
+    - **Every kind can be placed, unless a stated rule fixes it.** Only two steps stay fixed to the app: removing location data (new kind `mclean`, below) and `probe`, which reads a fresh upload where it lands. Copy transfers (`storage`) are not a kind on the checklist. The app encrypts, sends and verifies them, and they show as the progress of their storage row. `mstream` becomes claimable (`workKinds`); the CPU libx264 path comes first and NVENC stays E03. `align` and `align-vocal` become claimable as an envelope job: the machine decodes the mix or the vocals track and returns `envelope.f32` (one amplitude per 50 ms). The app checks its length against the duration and matches it against the sheet itself. A machine never receives song structure, text or ids. `mprep` is claimable for clean items (below).
+    - **Location first, then anywhere** (§9b). Location removal becomes its own app-only step `mclean`, run before `mprep` only when needed: a video whose pure-Go blanking failed (`Warn`) and a HEIC original. HEIC gets the same in-place blanking as MOV: the Exif item's bytes are zeroed and the size is kept. An item is offered to a machine only when `warn = ''` and it is not an unconverted HEIC; the claim SQL checks this. A file that cannot be cleaned stays in the uploader's tray as today and never leaves the app.
+    - **Job list.** `GET /api/admin/jobs?view=attention|running|queued|done&machine=<id>&kind=&since=` replaces the runner-id filter. `attention` means failures of the last 7 days plus jobs waiting longer than their reserve delay. Transfers appear only with `kind=storage`.
   - **Verification and reads.** The worker checks disk identities, syncs staged bytes and confirms the immutable object after close. The app verifies the plaintext digest on a fresh read before accepting a copy. [AKVLT001](../internal/vaultcodec/FORMAT.md) authenticates chunks in both modes and optionally encrypts them. The bounded app cache pins active chunks and respects the recording reserve. A fresh open checks access and the remote header. Inventory pauses deletion on reconnect, reports unknown keys without deleting them and rechecks missing objects before repair.
   - **Transfer recovery.** One transfer runner works independently of encoding and separation. For either dual policy a new set becomes playable after local verification. The local set owns its pending target key until full read-back, a matching source, generation, lease and policy permit promotion. An interrupted migration keeps its staging key while the reservation is valid. A retry checks the remote digest before repeating a PUT. A changed target cannot inherit a key. Expired transfer leases and temporary outages consume no failure budget. SQLite stores the next retry, with backoff capped at five minutes. Transfers restart at object boundaries. Access, target, version and checksum failures are reported separately. A verified remote original can replace its local copy under S3-only placement once local jobs release the file.
   - **Take replacements** (migrations 0076–0077). The empty local token retains legacy filenames. A replacement reserves a random token in `take_file_cleanup` before linking the completed recording to a new name in the same directory. The old audio and browser upload still exist. The replacement transaction verifies the previous token, syncs the file and containing directory and commits the new pointer with SQLite synchronous FULL on its connection. It converts the reservation into retirement receipts for superseded files. A failed install leaves the unused token eligible for cleanup in one hour. A sweep rechecks live ownership under the database writer lock, skips reused live paths and retries failed unlinks. The recording filesystem must support hard links and directory sync. Back up the whole directory and database together. Migration 0077 preserves the owning band through deletion and disarms a reservation if its take disappears. Existing 0076 receipts lack that proof. They remain in `take_file_unattributed` for manual review on the source disk. See TOPOLOGY §6.3 for moves and restores. Older binaries cannot use the upgraded schema.
@@ -978,7 +1002,7 @@ The live notification announces only a planner change.
   - **Restore diagnostics.** The on-host `admin check-recordings` command opens the backup read-only. Only `-details` correlates findings with owner IDs, job attempts, cleanup receipts and hashed object locations. Optional worker cache counts use the integrity key to match object identities without initializing the live cache. The HTTP inventory never includes these details.
   - **Inventory and scratch.** `GET /api/admin/storage?audit=local` permits one on-demand comparison at a time. Counts and bytes cover originals, sets, derivatives, temporary and retiring files, and unknown entries. This compares local file names and known sizes without hashing audio. Repeat after transfers settle. Startup and hourly sweeps look only for known disposable scratch patterns at least 24 hours old, excluding live job attempts. The worker's optional inventory extension distinguishes staged keys from readable objects. Unrecognized staged or installed keys are reported and preserved.
   - **Transfer framing.** A new worker advertises 4 MiB writes on Begin. The sender falls back to 1 MiB for older workers. The worker still syncs each acknowledged write. Uncached sequential verification buffers up to 1 MiB per network request, verifying every individual authenticated chunk. Interactive playback keeps its small range requests.
-  - **Catalogue on a machine** (M03, M08). The catalogue is a service, not an object: the machine stores downloads, staging and indexes in its own directory and budget (`-catalogue`, `-catalogue-budget-mib`, default 50 GiB), outside the object root and inventory. The machine host offers a catalogue folder, an admin gives the machine the duty `class:catalogue` and then chooses "Naar de opslagmachine" in Beheer → Machines → Wat staat waar. Either side alone refuses. The app sends the configuration revision and pinned manifest. The worker fetches only from the compiled host list and runs the same admission and checksum rules. A search sends the typed artist, title or Spotify id. The worker answers only for datasets enabled at that revision (`stale` otherwise), and the app re-applies `Config.Enabled` and rebuilds URLs from validated ids. Timeout 800 ms; after three failures in a row the worker is skipped for a minute. On failure, search reports `catalogue: "unreachable"` ("Catalogus is nu niet bereikbaar") and lookup continues online. The read path switches only after the canary queries (taken from the serving index when the move starts) all hit on the target. The local index is removed only on a separate confirmation. Moving back rebuilds locally while the worker keeps serving, then asks the worker to drop its index. Revoking the machine, or taking its catalogue duty away (band leader's decision, 18 Dec 2026), switches a worker-served catalogue off at once (`location.where: "off"`, search reports `catalogue: "off"`): nothing rebuilds by itself, lookup continues online and Beheer asks an admin to choose Lokaal or the worker again. A local index that still serves keeps serving. Each step is in the admin log.
+  - **Catalogue on a machine** (M03, M08). The catalogue is a service, not an object: the machine stores downloads, staging and indexes in its own directory and budget (`-catalogue`, `-catalogue-budget-mib`, default 50 GiB), outside the object root and inventory. The machine host offers a catalogue folder, an admin gives the machine the duty `class:catalogue` and then chooses "Naar de opslagmachine" in Beheer → Machines → Wat staat waar. Either side alone refuses (M10: ticking the duty in the machine's checklist is the move, with its preview; see *One machines page*). The app sends the configuration revision and pinned manifest. The worker fetches only from the compiled host list and runs the same admission and checksum rules. A search sends the typed artist, title or Spotify id. The worker answers only for datasets enabled at that revision (`stale` otherwise), and the app re-applies `Config.Enabled` and rebuilds URLs from validated ids. Timeout 800 ms; after three failures in a row the worker is skipped for a minute. On failure, search reports `catalogue: "unreachable"` ("Catalogus is nu niet bereikbaar") and lookup continues online. The read path switches only after the canary queries (taken from the serving index when the move starts) all hit on the target. The local index is removed only on a separate confirmation. Moving back rebuilds locally while the worker keeps serving, then asks the worker to drop its index. Revoking the machine, or taking its catalogue duty away (band leader's decision, 18 Dec 2026), switches a worker-served catalogue off at once (`location.where: "off"`, search reports `catalogue: "off"`): nothing rebuilds by itself, lookup continues online and Beheer asks an admin to choose Lokaal or the worker again. A local index that still serves keeps serving. Each step is in the admin log.
   - **SQLite temp files on the data disk** (band leader's decision, 18 Dec 2026). The app process sends SQLite's temporary files to `<data dir>/tmp` (`SQLITE_TMPDIR`, created 0700 and emptied at start), the storage worker's catalogue service to `<catalogue_dir>/tmp`, and `admin refresh-index` uses the same folder as the server. A catalogue index sort can need many GB, and the system `/tmp` may be RAM-backed. SQLite unlinks each temp file when it opens it, so the folder normally looks empty; the catalogue watchdog counts the open temp files (Linux) and any change in the used space of that file system as progress (CATALOGUE.md).
   - **Local capacity.** See [recording space](../SELFHOST.md#local-recording-space). Account for the remaining bytes of accepted uploads across all bands before admitting another. Derived writes leave an extra upload chunk free. Admins see aggregate capacity and copy counts without recording details.
   - **Missing remote original.** A confirmed object 404 during a remote-first read with a working local fallback, or during verification before a move to S3-only, clears the remote flag for that generation. Placement checks size and SHA-256, uploads from the same open local file and reads the remote bytes back before marking the copy healthy. An outage leaves the flag intact. This is detection on access or migration. Keep independent backups for loss of the sole copy.
@@ -1099,10 +1123,10 @@ The client previews the next gig and the current member's open work in *Voorstel
   - `store.Runner` exposes Claim, Heartbeat, Complete and Fail. `LocalRunner` takes the SQLite writer lock, recovers expired leases, then chooses the least recently served band and prefers audio before video within that band. One local encoder runs at a time. It claims only operations supported on this server. Startup scans reconcile missing requests and leave existing live leases alone. Browser decoding and export remain available without ffmpeg.
   - Every claim increases the attempt. Leases last 60 seconds with a heartbeat every 15 seconds. The owner, attempt and expiry guard progress through the queue and final writes. Outputs stage under attempt-specific names. The installation transaction checks ownership and, for selection-dependent operations, the source revision. Each published take commits independently so a retry can skip completed work. Derived files can be regenerated. A crash between file installation and queuing the next step can cause a repeat pass at startup.
   - Retryable failures and expired leases wait one second, then two, up to three attempts. Timeouts, stale selections and missing inputs fail immediately. Repeated scans do not reset exhausted jobs. An explicit retry resets the failure budget and preserves the attempt counter. Finished jobs remain visible to the recording's audience for ten minutes. The admin view exposes only operational metadata via `GET /api/admin/jobs` and logs `POST /api/admin/jobs/{id}/retry`. Both require a fresh admin session. Rows carry `runner`, `ran_ms` and a fixed failure `reason` (`decode`, `encode`, `input`, `gpu`, `disk`, `timeout`, `cancelled`, `other`), never ffmpeg's text. No outbound request.
-  - **Processing worker** (migration `0090_job_placement.sql`). The Partijen worker `akkoord-stems` may also make the waveform, the listening copy, the condensed version, a chapter's download and the published takes over the same loopback listener. It offers a kind only when the operator lists it (`-kinds peaks,proxy,short,chapter,publish`, default `parts`) and its ffmpeg passes a self-check (libopus, a one-second encode), and it reports `caps {jobs: "akkoord-jobs-v1", kinds, slots}` in `/status`. The app offers derivations only to a worker on the same `version.JobsProtocol`; a worker without caps gets Partijen only. Both sides link `internal/mediaproc`, so outputs are identical. `job_placement(kind, mode, fallback_s, rev)` decides per kind: `app` (this server), `auto` (the worker when a fresh one offers the kind, this server once the job waited `fallback_s`, or at once when no worker offers it) and `worker` (only the worker). Defaults: peaks and proxy `auto` 60 s, short, chapter and publish `auto` 120 s, the rest `app`. A media item whose location could not be removed is never offered to the worker (claim SQL). Beheer → Verwerking edits placement (`GET /api/admin/job-placement`, `PUT /api/admin/job-placement/{kind} {mode, fallback_s, rev, confirm}`, audit `job_placement`; `worker` for a kind no worker offers needs `confirm`). Protocol, all additive: `/ready` reports `jobs` and `ranges`; `POST /claim {kinds}` with `X-Jobs` returns `{lease, kind, size, duration, recipe, deadline_s}` (numbers only, never names, titles, bands or visibility): `recipe.channels` for peaks and proxy, `recipe.render` for a short or a chapter and `recipe.takes: [{chapter, render}]` for publish, where `render` is `mediaproc.RenderRecipe {keeps, gains, duration, rec_gain, norm, limiter, bitrate}` (spans as times, gains in dB, planned by the same `renderPlan`/`takesPlan` the local lane runs; chapter ids are opaque timeline ids); several leases at once, bounded by the advertised `audio` slots; `GET /source` honours `Range: bytes=N-` and the worker resumes a broken download with it; `PUT /output/{name}` takes only the kind's allowlisted names (`peaks.256|1024|4096`, `proxy.webm`, `render.webm`, `take-<chapter>.webm` for a chapter of the claimed recipe) into attempt-scoped temp names, size-capped and refused with 507 on a full disk; `POST /complete {outputs: [{name, size, sha256}], meta: {samples | duration}}` is checked (SHA-256, WebM magic, peaks sizes against `samples`, proxy duration within 0.5 s of a measured one) and installed through the same store functions and lease fencing as the local lane (a short through `CompleteShort` replacing older shorts, a chapter renamed to its revision's download under `CommitJobOutput`); a publish job installs each take with `POST /complete?part=<chapter>` as it is made (the job's `result` counts them, a retry's recipe lists only the takes still missing) and ends with `POST /complete` without outputs, refused while a planned take is missing; renders must be WebM and, when this server has ffprobe, as long as their recipe; `POST /fail {reason}`. A deleted or replaced subject answers 410 and its staged files are removed at once. Private rounds are processed on the worker as Partijen are; the worker never sees names or visibility and the app keeps deciding who sees progress. The app derives when its own ffmpeg or a fresh worker can; `caps.ffmpeg` stays true only when every audio kind (peaks, proxy, short, chapter, publish) can run somewhere. Runs record `started_at`, `ran_ms`, `units` and `reason` for later estimates.
+  - **Processing worker** (migration `0090_job_placement.sql`). The Partijen worker `akkoord-stems` may also make the waveform, the listening copy, the condensed version, a chapter's download and the published takes over the same loopback listener. It offers a kind only when the operator lists it (`-kinds peaks,proxy,short,chapter,publish`, default `parts`) and its ffmpeg passes a self-check (libopus, a one-second encode), and it reports `caps {jobs: "akkoord-jobs-v1", kinds, slots}` in `/status`. The app offers derivations only to a worker on the same `version.JobsProtocol`; a worker without caps gets Partijen only. Both sides link `internal/mediaproc`, so outputs are identical. `job_placement(kind, mode, fallback_s, rev)` decides per kind: `app` (this server), `auto` (the worker when a fresh one offers the kind, this server once the job waited `fallback_s`, or at once when no worker offers it) and `worker` (only the worker). Defaults: peaks and proxy `auto` 60 s, short, chapter and publish `auto` 120 s, the rest `app`. A media item whose location could not be removed is never offered to the worker (claim SQL). M10 splits location removal into the app-only step `mclean` and offers `mprep`, `mstream`, `align` and `align-vocal` to machines (*One machines page*). Beheer → Verwerking edits placement (`GET /api/admin/job-placement`, `PUT /api/admin/job-placement/{kind} {mode, fallback_s, rev, confirm}`, audit `job_placement`; `worker` for a kind no worker offers needs `confirm`). Protocol, all additive: `/ready` reports `jobs` and `ranges`; `POST /claim {kinds}` with `X-Jobs` returns `{lease, kind, size, duration, recipe, deadline_s}` (numbers only, never names, titles, bands or visibility): `recipe.channels` for peaks and proxy, `recipe.render` for a short or a chapter and `recipe.takes: [{chapter, render}]` for publish, where `render` is `mediaproc.RenderRecipe {keeps, gains, duration, rec_gain, norm, limiter, bitrate}` (spans as times, gains in dB, planned by the same `renderPlan`/`takesPlan` the local lane runs; chapter ids are opaque timeline ids); several leases at once, bounded by the advertised `audio` slots; `GET /source` honours `Range: bytes=N-` and the worker resumes a broken download with it; `PUT /output/{name}` takes only the kind's allowlisted names (`peaks.256|1024|4096`, `proxy.webm`, `render.webm`, `take-<chapter>.webm` for a chapter of the claimed recipe) into attempt-scoped temp names, size-capped and refused with 507 on a full disk; `POST /complete {outputs: [{name, size, sha256}], meta: {samples | duration}}` is checked (SHA-256, WebM magic, peaks sizes against `samples`, proxy duration within 0.5 s of a measured one) and installed through the same store functions and lease fencing as the local lane (a short through `CompleteShort` replacing older shorts, a chapter renamed to its revision's download under `CommitJobOutput`); a publish job installs each take with `POST /complete?part=<chapter>` as it is made (the job's `result` counts them, a retry's recipe lists only the takes still missing) and ends with `POST /complete` without outputs, refused while a planned take is missing; renders must be WebM and, when this server has ffprobe, as long as their recipe; `POST /fail {reason}`. A deleted or replaced subject answers 410 and its staged files are removed at once. Private rounds are processed on the worker as Partijen are; the worker never sees names or visibility and the app keeps deciding who sees progress. The app derives when its own ffmpeg or a fresh worker can; `caps.ffmpeg` stays true only when every audio kind (peaks, proxy, short, chapter, publish) can run somewhere. Runs record `started_at`, `ran_ms`, `units` and `reason` for later estimates.
   - **Verwerking for members** (`internal/server/procview.go`). The recording page lists each automatic step (Gegevens lezen, Golfvorm, Luisterkopie, Ingekorte versie, Takes maken) with its state; photos and videos show theirs in the tray and lightbox. A failure shows a fixed reason in plain Dutch, never ffmpeg's text. Members never see where a step runs, how many jobs wait or whose they are. An estimate (`eta_s`) is the sum of measured durations ahead in the shared lane (80th percentile per kind over the last 50 runs, per second of media), rounded up to a bucket, and only when every job ahead has at least five measured runs; otherwise no number. A step placed only on the worker while none offers it reads "Wacht tot de verwerking weer beschikbaar is". The uploader and helpers may retry a failed step of the current revision once per ten minutes (media: the uploader); live `job` events follow the recording's audience, and a media failure reaches only its uploader.
   - **Bestanden** (`internal/server/recfiles.go`, `web/src/app/filespanel.ts`). Per recording (uploader and helpers) and per photo or video (uploader) a disclosure lists what exists, not what ran: the original, listening copy, waveform levels, condensed version, chapter downloads, Partijen and published takes (media: original, display copy, thumbnail, poster, video copy), each with its size from disk and its place in plain words, "deze server" or "de opslag" (a verified storage copy says so); never a machine name. *Opnieuw maken* re-queues the waveform, listening copy, condensed version or video copy with `by` set and deletes nothing first: the old file is served until the job installs the new one (once per kind per ten minutes). *Nu opruimen* removes chapter downloads, which the daily sweep would remove anyway. No route deletes or rewrites an original; deleting a source stays *Bron verwijderen*. The admin sees only totals per band and kind (Machines → Opslag van opnames, `GET /api/admin/storage/derived`) and can queue what existing recordings and media miss.
-  - **Operator view** (Beheer → Machines → *Wat draait waar*, `web/src/app/adminruns.ts`). Per kind: placement, counts, the median run (per hour of media when runs measured one) and the machine running it now; below it the job list (also under Server → Verwerking) with filters by kind, machine and failures, *Opnieuw proberen* and *Annuleren*. Cancel (`POST /api/admin/jobs/{id}/cancel`, audit `job_cancel`) fails a waiting or running job with reason `cancelled`, stops a local attempt at once and answers 410 to the worker's next request for that lease; storage transfers are not cancelled here. Machine names come from one lookup (`machineName(runner)`), so a machine registry replaces the table, not the views.
+  - **Operator view** (Beheer → Machines → *Wat draait waar*, `web/src/app/adminruns.ts`; M10 replaces it with the overview and the per-machine checklists, UX §4ac). Per kind: placement, counts, the median run (per hour of media when runs measured one) and the machine running it now; below it the job list (also under Server → Verwerking) with filters by kind, machine and failures, *Opnieuw proberen* and *Annuleren*. Cancel (`POST /api/admin/jobs/{id}/cancel`, audit `job_cancel`) fails a waiting or running job with reason `cancelled`, stops a local attempt at once and answers 410 to the worker's next request for that lease; storage transfers are not cancelled here. Machine names come from one lookup (`machineName(runner)`), so a machine registry replaces the table, not the views.
 - **Server-side ffmpeg (optional).** At startup the server looks up `ffmpeg` and `ffprobe` on PATH, or takes `-ffmpeg path` / `-ffprobe path` (`none` disables). Without ffmpeg everything above works as described: the browser analyses, draws, condenses and exports. With it, the local runner (`internal/server/jobrunner.go`) runs one job at a time, each a fixed argument list through `exec.CommandContext` (no shell, a minimal environment, the input is only ever the stored file that the upload sniffed), at nice 10, in its own process group (killed whole on cancel), with a timeout of 10 min + 2× the recording's duration. Progress goes out on the live channel (type `job`, topic `recordings`, to those who may see the recording, at most once a second); a `changed` event follows a finished job. `GET /api/recordings/{id}` includes its recent `jobs`; `GET /api/recordings/caps → {ffmpeg, ffprobe}`. After an upload completes (not for condensed versions), and at startup for recordings that still miss them:
   - **probe**: ffprobe's format, codec, sample rate, channels and bitrate (`meta_json`) and its duration;
   - **peaks**: one decoding pass to mono 16 kHz s16; its sample count is the **exact duration** (it overrides the browser's and ffprobe's, `probed = 1`; chapters and skips past it are clipped without a rev bump) and it writes int8 min/max pairs at **256, 1024 and 4096 samples per pair** (62.5, 15.6 and 3.9 pairs/s) as `<id>.peaks.<spp>`. `GET …/peaks → {rate, levels: [{spp, count}]}`, `GET …/peaks?spp=N&start=I&count=K` (K ≤ 65536) returns raw pairs; the waveform picks the coarsest level with a pair per pixel once the stored 4000-pair overview is too coarse, fetching blocks of 4096 pairs as the view needs them;
@@ -1130,7 +1154,7 @@ Import, farewell, jam and pinned-take previews use the original local object or 
 - **Visibility: one function.** `server.mayViewMedia(viewer, tier, item, aanhangNight)` decides every read: the uploader always (their tray, items still processing); nobody else before it is shared (`shared_at`), `ready` and without a warning; lids and invallers every shared item of their band; aanhang only items of nights a lid marked *Ook voor aanhang*; anything else (wacht, gone) nothing. Every endpoint, list, card thumbnail, waveform mark and live event goes through it (live: `mediaAudience`, default deny; the night switch tells the audience before and after). Not visible = 404. Never in share links, scat, `.ics` or spaces. Deleting: the uploader their own, any lid anything shared (`mayDeleteMedia`). Aanhang's routes are the read-only ones in `tiers.go` (`aanhangRoutes`); uploading, sharing, deleting and night settings are 403 for them.
 - **API.** `GET /api/media?night=` (`{night, items, tray, can_manage, caps, quota (lids)}`), `GET /api/media/nights`, `POST /api/media {night, name, size, type, taken_at, taken_src, client_key, sha256?}` (resume by `client_key`; duplicate by hash → `{dup, item}`; 413 over `-media-max-file`; 507 `{error: quota|disk}`), `PUT /api/media/{id}/chunk?offset=` (the recordings protocol; the first chunk is sniffed: 415 `{code: type|heic|webm|photo_size}`), `POST /api/media/{id}/complete` (a duplicate found now drops the new row), `PUT /api/media/{id}/poster` (browser poster when the server has no ffmpeg), `POST /api/media/share {ids}` (the caller's own ready tray items), `PUT /api/media/night?night= {aanhang, cover}` (lids), `GET /api/media/{id}`, `DELETE /api/media/{id}`, `GET /api/media/{id}/file?v=t|d|p|s|o[&dl=1]` (Range, `private, no-store`, CSP sandbox), `GET /api/media/marks?recording=`, `PUT /api/media/clock?recording= {start, src} | {offset}`.
 - **Location removed, pixels kept.** JPEG: a streaming segment rewrite drops every APPn and COM but ICC and Adobe, and anything after EOI (motion-photo trailers); the orientation comes back as a minimal Exif with only that tag. The entropy-coded data is byte for byte the original. PNG/WebP: metadata chunks dropped. MP4/MOV: pure Go first (`blankMovMeta`: `udta`, `meta`, `uuid`, XMP, `loci`, `©xyz` renamed to `free` and zeroed, same size), then with ffmpeg a stream-copy remux with `-map_metadata -1`. A container that cannot be parsed gets `warn = meta`: tray only, never shareable. The capture time is read in the browser before upload (EXIF `DateTimeOriginal` + offset, MP4 `mvhd`), else the file time.
-- **Derived files.** Photos: 2048 px display and 480 px thumbnail JPEGs in pure Go (`golang.org/x/image/draw`), 64 MP limit read from the header first. HEIC: the browser converts when it can (Safari), else ffmpeg, else 415 with a clear message. Video with ffmpeg (job queue `mprep` then `mstream`): poster, thumbnail, ffprobe, and a 1080p H.264 CRF 21 `+faststart` playback copy (HDR tone-mapped to SDR), unless the original plays in browsers as is (`stream = orig`). Without ffmpeg MP4/MOV play as uploaded with a browser-made poster; WebM is refused. Missing derived files are made again at startup.
+- **Derived files.** Photos: 2048 px display and 480 px thumbnail JPEGs in pure Go (`golang.org/x/image/draw`), 64 MP limit read from the header first. HEIC: the browser converts when it can (Safari), else ffmpeg, else 415 with a clear message. Video with ffmpeg (job queue `mprep` then `mstream`): poster, thumbnail, ffprobe, and a 1080p H.264 CRF 21 `+faststart` playback copy (HDR tone-mapped to SDR), unless the original plays in browsers as is (`stream = orig`). Without ffmpeg MP4/MOV play as uploaded with a browser-made poster; WebM is refused. Missing derived files are made again at startup. M10: location removal (`mclean`, app only, also for HEIC by in-place Exif blanking) runs before anything else; only a clean item may be processed on a machine (§9, *One machines page*).
 - **Storage.** `-media DIR` (default `media/` next to the database) behind `mediaStorage` (local folder only): `<id>.part` while uploading, `<id>.o.<ext>` original, `.d.jpg`, `.t.jpg`, `.p.jpg`, `.s.mp4`. Limits: `-media-max-file` (MB, default 4096), `-media-band-quota` (GB, default 500; lids see a warning from 80%), free disk checked before accepting and before a render. Uploads abandoned for a week are removed. `-media-url https://…` serves files from a separate origin with HMAC-signed, 6 h links (`/m/{ws}/{id}/{v}?e=&t=`; key in `DIR/.urlkey`); off by default.
 - **On the waveform.** `recording_clocks`: a recording's device start (browser recording: its start; uploaded file: modification time minus duration; else the upload time, flagged as a guess) and a nudge the uploader sets in the editor. A take maps through its source's kept spans; a photo in a cut-out stretch has no mark. Marks show only what the viewer may see; the clock only to the source's uploader.
 - **The camera, during a session.** A *Foto/video* button (UX §4j) on tonight's planner event, the browser recorder and the night's header that night (`isTonight`: the night's day is the session day, which runs until 04:00, or the calendar day). It is a file input with `accept="image/*,video/*"` and `capture="environment"`; what it returns goes through the same `POST /api/media` and chunks into that night, in the uploader's tray. No new route, no server change. *Foto maken* for pictures (§6.6 profile, band logo) is the same idea for one image: a capture input on touch devices, a `getUserMedia` window elsewhere whose frame goes through the existing shrink and `PUT …/avatar` / `PUT /api/band/logo`; the stream is stopped on every way the window closes and nothing else leaves the browser.
@@ -1364,10 +1388,12 @@ the routes each tier may call (`aanhangRoutes`, `personalRoutes` for
 for any other route, so a new endpoint is closed to aanhang until someone
 adds it on purpose. On the allowed routes the data is filtered:
 
-- *Planner*: aanhang gets gigs (`optreden`) only, no note, no availability
+- *Planner*: aanhang gets confirmed gigs (`optreden`, `bevestigd`) only, never an optie or
+  voorstel (band leader's decision, 18 Dec 2026; also their changes, the unseen badge and
+  search), no note, no availability
   grid, no other members' answers, and `setlist_titles` (titles, never a
   song body or setlist note); the unseen badge counts gigs only; `MyAgenda`
-  (Ik) likewise.
+  (Ik) likewise, and the personal `.ics` feed carries only their confirmed gigs (§7.0.1).
 - *Recordings*: `visibleSQL` / `CanSee` give aanhang only band takes marked
   `for_aanhang` (set with `PUT /api/recordings/{id}/aanhang` by the uploader
   or a lid); no sources, rounds, drafts or condensed children.
@@ -1512,9 +1538,44 @@ live sync, cards) is Overleg's, with the rules below on top.
 - **Live:** a post, edit or hide pings every member in the plein's audience
   (topic `talk`, path `/api/convs/{id}`); plein settings ping
   `/api/pleinen`.
+- **Without a moderator (U19, `store/pleinhandover.go`):** an open plein is
+  without a moderator while its owner band is gone (`weg`), resting
+  (`rust`, §10.2b) or otherwise read-only (`pauze`), or none of its
+  moderators is still a lid or invaller of that band (`vertrokken`: an
+  Overdracht, removal, another tier, a deleted account). Only moderators
+  still in the owner band are listed, and a member of a read-only band no
+  longer moderates. The state is derived on every read (`orphan`,
+  `orphan_why`), so everyone who sees the plein sees *Geen moderator* and
+  why, above the conversation and on its card. Posting goes on as usual
+  (band leader, 18 Dec 2026); the plein's own slow mode still applies. A sweep (right after
+  lineup changes, a removal, a tier or band status change, and every minute)
+  marks the start of a spell (`orphan_since`) and prompts once: the owner
+  band's lids (`plein` notice `orphan`: choose a moderator or hand it over)
+  and each admin through their oldest membership (`admin`: assign a band or
+  close it). These notices are listed only while the plein is still without
+  a moderator. They and the offer below also go out as Web Push under
+  "requests" (§10.8), carrying only a name, the plein's name and the path;
+  `assigned` stays in the bell. Ways out:
+  - the owner band's lids name a moderator (Moderatoren);
+  - **Overdragen**: a moderator or a lid of the owner band, also while the
+    band rests (`restGate`), offers the plein to someone who wrote in it as
+    themselves and is lid or invaller of another band that is not read-only
+    (`GET`/`POST /api/pleinen/{id}/handover`, one pending offer, 0
+    withdraws). The candidates are only what the plein already shows
+    ("Naam · Band"). They get a notice (`offer`) and accept or decline in the
+    plein (`POST …/handover/answer {accept}`); accepting makes their band the
+    owner and them its one moderator;
+  - an admin assigns another band in /beheer → Pleinen → *Toewijzen*
+    (`PUT /api/admin/pleinen/{id}/owner {band}`; its longest-standing lid
+    moderates, its lids get an `assigned` notice, audit `plein-assign`), or
+    closes the plein;
+  - the band wakes, and its moderators count again.
+  Rusten (§10.2b) lists the open pleinen the band runs (`GET /api/rust`
+  `pleinen`) and suggests handing them over before resting. Every step is in
+  the plein's log. Migration 0107.
 
-Go `TestPleinen`, `TestPleinEdit`, `TestPleinQuietHours`, `TestOneRegionList`; e2e
-`pleinen.mjs`.
+Go `TestPleinen`, `TestPleinEdit`, `TestPleinQuietHours`, `TestOneRegionList`,
+`TestPleinHandover`; e2e `pleinen.mjs`.
 
 ### 10.5 Trust: contact requests, person blocks, Melden, probation
 
@@ -1549,7 +1610,10 @@ Migration 0032.
   blocker ever learning which they are. Effects: their messages show as
   "Bericht van iemand die je hebt geblokkeerd" (body blanked on the server),
   no contact requests either way, pending ones are closed. The blocked
-  person is never told.
+  person is never told. A block outlives the membership it was made on
+  (migration 0103: `blocked_member` is SET NULL on delete, the block keeps
+  its `blocked_account`; a detached one is lifted with
+  `DELETE /api/person-blocks/0?blok={id}`).
 - **Melden** (`reports`): on a message (also member and band; other
   features register kinds in `reportKinds`). The reporter picks a category
   (spam, oplichting, intimidatie, onwettig, anders), a note, and which of
@@ -2408,8 +2472,8 @@ Tests: Go `TestMediatedEvening`, `TestMediationLimits`; e2e `bemiddeling.mjs`.
 
 Band leader's decision, 18 Dec 2026: e-mail is an optional module and a
 server-side exception to AGENTS.md rule 5, like Web Push. Code:
-`internal/mail` (relay client, message builder, the `.eml` sink for test
-instances), `internal/mail/mailtest` (an in-process SMTP relay for tests),
+`internal/mail` (relay client, message builder, the HTML template, the
+`.eml` sink for test instances), `internal/mail/mailtest` (an in-process SMTP relay for tests),
 `internal/server/mail.go` and `mail_http.go`, `internal/store/mail.go`,
 `web/src/app/mail.ts` and `adminmail.ts`. Migration `0093_mail.sql`.
 
@@ -2478,6 +2542,27 @@ approvals. Credentials are untouched; old sessions stay signed in and get a
 security notice (*Mijn apparaten* signs them out) and the address gets a
 security mail.
 
+**Branded mail** (band leader's decision, 18 Dec 2026; replaces "plain text
+only for now"). Every mail is `multipart/alternative`: the `text/plain` part
+first, unchanged, then a `text/html` part rendered from the same fixed,
+catalogue-driven Dutch template data (`internal/mail/html.go`, `mail.Page`:
+preheader, header with the logo and the server's host, heading, paragraphs
+or notices, one button with a plain-link fallback, notes, and a footer with
+the reason, *Kiezen wat je krijgt* and the unsubscribe links). The HTML is
+table-based with inline CSS, at most 600 px wide (a fixed 600 px table for
+Outlook only), with `prefers-color-scheme: dark` overrides, and reads with
+images blocked (alt text on the ink header block). Branding comes from
+`web/brand`: the logo as a 96 px PNG (`akkoord-logo-mail.png`) inside
+`multipart/related` as an inline `cid:` image, the palette, and the fonts'
+fallback stack; no remote fonts, images, styles or tracking pixels, and the
+only links are the server's own. `html/template` escapes every value.
+Security mail (account changes, address confirmation, recovery) keeps its
+own tone (*Beveiliging*) and has no unsubscribe or preferences link.
+Beheer → Server → E-mail → *Voorbeeld van een mail* shows a sample with
+fictional notices (`GET /api/admin/mail/preview`, the logo as a `data:` URL)
+in an `<iframe sandbox srcdoc>` without scripts; *Testmail sturen* sends the
+branded version.
+
 **Logs.** `slog` lines carry the kind, the account id and the outcome class;
 `mail_sent` keeps kind and outcome for 30 days. Never an address, subject,
 token or the relay's answer. The audit log records `mail_relay` (what
@@ -2486,7 +2571,8 @@ switch).
 
 **Test instances.** `-fake-smtp-dir DIR` writes every mail as an `.eml`
 file instead of sending it, with waits of seconds and no quiet hours
-(`test/e2e/mail.mjs`, `mailrecover.mjs`).
+(`test/e2e/mail.mjs`, `mailrecover.mjs`; `eml.mjs` reads the MIME parts and
+renders the HTML part in a page).
 
 ### 10.2b Band transitions (built Dec 2026)
 
@@ -2542,7 +2628,10 @@ refuses every non-GET except `restGate` (wake, directory). Waking needs two
 *former lids* (lids at rest time, or oud-leden who left as lid), or one when
 the band had only one. Waking restores the snapshotted tiers, gives a waking
 oud-lid their old tier back, posts "De band is wakker!" in the first band
-channel and clears the rest state. An admin `SetBandStatus` also clears it.
+channel and clears the rest state. An admin `SetBandStatus` also clears it. A plein the band runs has
+no moderator while it rests (§10.4 *Without a moderator*): Rusten names
+those pleinen so the lids can hand them over first, and they may still do
+so while resting.
 
 **Export.** One band export (16 Dec: the two merged): `GET /api/export` is
 an alias of `GET /api/band/export` (§ "Band → Exporteren"; `export.go`,
@@ -2657,6 +2746,85 @@ the request of next of kin*).
 | the server admin | delete the account at the request of next of kin, with a note in the audit log |
 
 Tests: `TestMemoriam`, `TestAdminDeleteKin`; e2e `memoriam.mjs`.
+### 10.2e Band opheffen: closing a band for good (built Dec 2026)
+
+Band leader's decision, 18 Dec 2026: every lid agrees, the band export is
+downloaded first, then 30 days to change their mind, then everything of the
+band is wiped. Resting (§10.2b) stays the way to stop for now. Migration 0103
+(`band_closures`, `band_closure_votes`, `band_exports`; `workspaces.status_reason`
+and `notices.kind` gain `opheffen`, widened in place like `rustend`). Store
+`internal/store/bandclose.go`, server `internal/server/bandclose.go`, client
+`web/src/app/bandclose.ts` (Bandinstellingen, under Rusten).
+
+**The journey.** Anna and Bas are the lids of Wolven, Ivo plays as invaller,
+Fien follows as aanhang, and Wolven shares a space with Vossen. The band
+stops for good.
+
+1. Anna opens Band → Bandinstellingen → *Band opheffen*. *Wat er gebeurt, en
+   voor wie* lists what is wiped and what each group keeps (below). Step 1 is
+   *Export downloaden*; until a lid downloaded the band export in the last 24
+   hours (`band_exports`, written when the zip finished), *Band opheffen
+   voorstellen* stays disabled and `POST` answers 409 `{export}`.
+2. Anna proposes (armed). Her proposal is her agreement. The lids read a line
+   in their own channel (*Alleen leden*, else the band channel), and every
+   other lid gets a bell notice (`notices.kind = opheffen`, `what` = the
+   proposal's start), also as a Web Push under *requests* (band leader's
+   decision, 18 Dec 2026). It carries only the band (title), that closing was
+   proposed, and the path `/band/instellingen#opheffen`. It goes once the lid
+   answers or the proposal ends (agreed, refused, undone, or the admin's
+   state).
+3. Bas sees *Anna stelt voor…* with who agreed and who did not yet. *Niet
+   opheffen* by any lid ends the proposal (the lids read that too). *Ik ga
+   akkoord* by the last lid starts the 30 days.
+4. The band is read-only (`status = readonly, reason = opheffen`). Every tier
+   sees the bar with the date (`band_status.closes`, unix ms): lids and
+   invallers that everything will be wiped and how to keep their own data,
+   aanhang that the band will disappear from their list. Lines go to the band
+   channel, the aanhang channel and every space shared with another band.
+   Reading, playing and the export keep working.
+5. Within the 30 days any lid can *Opheffen terugdraaien*, and the server
+   admin can set the band to any other state in Beheer (the bands list shows
+   *Wordt opgeheven op …*). Undoing returns the band to what it was: resting
+   if it rested, else active. Waking a resting band waits until the closure
+   is undone (409 `{closing}`).
+6. After the 30 days a sweep (every minute, and at start) deletes the band.
+
+**Who may.** Only a current lid proposes, agrees, says no or undoes (all
+`lidOnly`; `POST` and `DELETE` also pass the read-only gate, `restGate`).
+A band paused by the admin or by its plan cannot be closed this way (409
+`{readonly}`). A resting band can. A lid who joins during the proposal must
+agree too; one who leaves no longer counts.
+
+**What is deleted.** Everything with the band's `workspace_id`, through the
+normal deletion paths: the workspace row cascades through every band table
+(songs and revisions, setlists, planner, recordings and takes, private ones
+included, Partijen, song files, channels and their messages, the pot, the
+agreements, the band page and releases, invites, members). Photos and videos
+go first through the media path (rows, files and jobs). The recording
+triggers leave receipts that the server drains at once
+(`sweepDeletedRecordings`, the take and part sweeps); copies on operator
+storage follow through the placement sweep, as for any deleted recording.
+The admin log gets `band_closed` (name and id only). `TestBandClose` walks
+every foreign key to `workspaces` and `members` and every `workspace_id`
+column and fails on any row left, and on any recording or media file.
+
+**What stays, and for whom.**
+
+| who | after the wipe |
+|---|---|
+| lids and invallers | their account; the band is gone from their list. With no other band they stay signed in with an empty home (§10.2). Their own data (private recordings included) they download beforehand under Ik → Account |
+| aanhang | the band is gone from their list |
+| other bands in a shared space | the space stays; the closing band's lines and the items it shared go |
+| other bands' copies of a song | stay theirs |
+| Gesprekken and own plein posts | move to the author's other band; someone in no other band loses them. Only these move: lines in a shared space or the band's own channels go |
+| person blocks on its members | stay: a block holds for the account (`blocked_member` becomes NULL; Ik → Privacy lists it under the name it was made with and lifts it by its id) |
+| contact requests | an open one from a member goes on from their other band; one from someone in no other band, or to a member of the band, goes |
+| RSVPs and *samen spelen* pairs of its members | go |
+| shared costs, rooms | the other bands' lines and rooms stay; the band's own share goes |
+| crew helpers from other bands | get the generic "ended" notice |
+
+Tests: `TestBandClose`, `TestBandCloseFromRest`, `TestBandCloseWipeKeeps`; e2e `bandclose.mjs`.
+
 ## 13. Gig pack data (Dec 2026)
 
 UX in docs/UX.md §4k.
@@ -2676,6 +2844,17 @@ UX in docs/UX.md §4k.
   public ref, revocable. `/podiumplan/{token}` is server-rendered HTML with
   `default-src 'none'`, no script, no-store, noindex; it shows nothing but
   the plot body and the band name.
+- `event_brief_links` (migration 0105): a read-only page for one confirmed
+  gig, for crew or an organiser without an account (UX: the day sheet's
+  *Briefing zonder account*). Hashed tokens with a public ref, made and
+  revoked by a lid (`/api/planner/events/{id}/briefs`). `/optreden/{token}`
+  is server-rendered like the Podiumplan (no script, no-store, noindex, the
+  failed-lookup limiter) and built from a fixed list: band name, day, the
+  public draaiboek part (times, address, parking) and the place; the contact
+  and phone, the catering, the stage plot and the setlist's song titles only
+  when ticked (each off by default). Never song text, the event note,
+  draaiboek notes or member names. It answers 404 once revoked, when the gig is no longer confirmed or
+  deleted, and after the day following the gig (server time).
 - Set times, the set clock and pitch detection (McLeod NSDF) are pure TS
   (`web/src/app/settimes.ts`, `web/src/music/pitch.ts`); the zip reader is
   `web/src/app/zip.ts`, the importers `web/src/song/bulk.ts` and `library.ts`.
@@ -2734,9 +2913,10 @@ Migration 0084 stores performance notes, energy and segue alongside each frozen 
 
 ## 14. Interface languages (Dec 2026)
 
-The interface speaks Dutch, English, German and French; the onboarding (landing page, Inloggen, invitations, the waiting screen, Ik → Account and the Ik menu) comes first, the rest of the app follows area by area. Song text, section labels, chord names, notation, member and band names and anything a member typed never translate (`translate="no"` where chords show).
+The interface speaks Dutch, English, German and French; the onboarding (landing page, Inloggen, invitations, the waiting screen, Ik → Account and the Ik menu) came first, then the shell (rail, Ik tabs, Instellingen, search, the song list and bar, Ik → Agenda, Overleg); the rest of the app follows area by area. Song text, section labels, chord names, notation, member and band names and anything a member typed never translate (`translate="no"` where chords show).
 
 - **Choice.** Account setting `lang` ('' = automatic). Automatic takes the first of the browser's languages whose primary subtag is one of the four, else English. The choice syncs like every setting, so two members of one band can read different languages. Ik → Instellingen → Taal names each language in itself.
+- **Shell markup.** Static text in `web/app.html` (the rail, the Ik tabs, the song bar) stays Dutch in the file and names its key: `data-i18n="rail.liedjes"` for the element's own text (icons and badges stay), `data-i18n-tip`, `-label`, `-ph` and `-title` for attributes. `localize()` applies the catalogue once it has loaded; a unit test checks that each key's Dutch equals the markup. Paths shown to members (search results, "Ik → Instellingen → …") are built from the same keys, so they read as the screen does.
 - **Catalogues.** `web/i18n/<lang>.json`, flat keys namespaced by screen, `{name}` placeholders, CLDR plural keys (`_one`, `_many`, `_other`) selected with `Intl.PluralRules`. Dutch is the source and is compiled into `app.js`; the other languages are content-hashed assets fetched before the first render and precached for offline use. Missing keys fall back to English, then Dutch. `web/src/app/i18n.ts` holds `t()`, `tn()` and the Intl formatters; nothing is translated at runtime by a service.
 - **Glossary.** Product names (Vandaag, Liedjes, Repetitie, Invaller, Aanhang, lid, band, herstelcode…) translate through one fixed glossary per language (`web/i18n/glossary/<lang>.json`); the unit test fails when a message uses a term without its translation. Akkoord stays Akkoord.
 - **Workflow.** Developers add Dutch keys; the other languages are machine-drafted at development time and shipped marked as machine translations, with "Vertaling verbeteren" in Instellingen sending a suggestion to the admin. The test requires the same keys, placeholders, markup and plural forms in every catalogue. A pseudo-locale (`lang: xx`, accented and 40% longer) exists for layout checks only.

@@ -13,10 +13,11 @@ import { parseSong, parseClock } from '../song/parse.ts';
 import { parseTempo } from '../music/beat.ts';
 import { plan as mkPlan, dayLines, clockAt, overCurfew, mins, type PlanIn } from './settimes.ts';
 import { playSet, type SetEntry } from './songs.ts';
+import { briefSection } from './brief.ts';
 
 export interface Details { load_in?: string; soundcheck?: string; doors?: string; set_start?: string; curfew?: string; contact?: string; phone?: string;
   address?: string; parking?: string; catering?: string; notes?: string }
-interface Ev { id: number; day: string; part: string; kind: string; start: string; place: string; note: string; setlist?: number; setlist_name?: string; details?: Details }
+interface Ev { id: number; day: string; part: string; kind: string; state?: string; start: string; place: string; note: string; setlist?: number; setlist_name?: string; details?: Details }
 
 const TIMES: [keyof Details, string][] = [['load_in', 'Laden'], ['soundcheck', 'Soundcheck'], ['doors', 'Deuren'], ['set_start', 'Aanvang set'], ['curfew', 'Uiterlijk klaar']];
 const TEXTS: [keyof Details, string, string, number][] = [
@@ -104,6 +105,7 @@ export async function openDaySheet(ev: Ev) {
   dlg.setAttribute('aria-labelledby', 'gsT');
   dlg.innerHTML = `<div class="row"><h2 id="gsT">${icon('list')} Draaiboek · ${esc(ev.place || 'Optreden')}</h2><span class="sp"></span><button data-g="x" aria-label="Sluiten">${icon('x')}</button></div>
     <div id="gsBody">${body}</div>
+    <section id="gsBrief" class="gsbrief"></section>
     <div class="row"><button data-g="print">${icon('page')} Afdrukken</button>${set?.entries.length ? `<button data-g="stage">${icon('play')} Set op het podium</button>` : ''}<span class="sp"></span><button class="pri" data-g="x">Klaar</button></div>`;
   document.body.append(dlg);
   dlg.addEventListener('click', e => {
@@ -126,5 +128,6 @@ export async function openDaySheet(ev: Ev) {
   });
   dlg.addEventListener('close', () => dlg.remove());
   dlg.showModal();
+  void briefSection(dlg.querySelector<HTMLElement>('#gsBrief')!, ev);
   if (!set && ev.setlist) toast('De setlijst kon niet geladen worden.', 3000);
 }

@@ -79,6 +79,7 @@ func (s *server) lineupChanged(r *http.Request, ids ...int64) {
 	for _, t := range []string{"members", "band"} {
 		s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: t, Path: r.URL.Path, By: m.DisplayName, Member: m.ID, Client: clientID(r)})
 	}
+	s.sweepPleinen(clientID(r)) // a departure or a rest can leave a plein without a moderator
 }
 
 // ---------- Overdracht ----------
@@ -510,6 +511,9 @@ func (s *server) wakeBand(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, store.ErrNotResting):
 		writeErr(w, http.StatusConflict, "the band is not resting")
+		return
+	case errors.Is(err, store.ErrClosing):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "closing": true})
 		return
 	case errors.Is(err, store.ErrForbidden):
 		writeErr(w, http.StatusForbidden, "former lids wake the band")

@@ -120,7 +120,7 @@ func (s *Store) shutdownOverlay(ctx context.Context, st *BandStatus) {
 	if sd == nil || sd.Phase == ShutdownAnnounced {
 		return
 	}
-	*st = BandStatus{State: BandReadonly, Reason: ReasonShutdown, Note: sd.Notice, Since: sd.ReadonlyAt}
+	*st = BandStatus{State: BandReadonly, Reason: ReasonShutdown, Note: sd.Notice, Since: sd.ReadonlyAt, Closes: st.Closes}
 }
 
 // SetShutdown plans (or changes) the shutdown. The reminders start over, so

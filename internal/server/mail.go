@@ -25,6 +25,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/url"
 	"os"
@@ -35,6 +36,7 @@ import (
 
 	"github.com/stronk-dev/akkoord/internal/mail"
 	"github.com/stronk-dev/akkoord/internal/store"
+	"github.com/stronk-dev/akkoord/web"
 )
 
 const (
@@ -390,31 +392,74 @@ func (m *mailer) unsubLink(ctx context.Context, st mailSettings, a store.MailAdd
 	return m.origin(st) + "/m/u/" + id + "." + b64(mac[:16]) + "?soort=" + kind
 }
 
-func (m *mailer) footer(ctx context.Context, st mailSettings, a store.MailAddr, kinds []string) string {
+const mailChoseReason = "Je krijgt deze mail omdat je in Akkoord koos voor mail hierover."
+
+// footer: the reason, the preferences link and the unsubscribe links, as
+// text and as the HTML footer (the same links).
+func (m *mailer) footer(ctx context.Context, st mailSettings, a store.MailAddr, kinds []string, p *mail.Page) string {
 	var b strings.Builder
-	b.WriteString("\n-- \nJe krijgt deze mail omdat je in Akkoord koos voor mail hierover. Kiezen wat je krijgt: " + m.origin(st) + "/ik/instellingen\n")
+	prefs := m.origin(st) + "/ik/instellingen"
+	b.WriteString("\n-- \n" + mailChoseReason + " Kiezen wat je krijgt: " + prefs + "\n")
+	p.Reason = mailChoseReason
+	p.Links = append(p.Links, mail.Link{Label: "Kiezen wat je krijgt", URL: prefs})
 	for _, k := range kinds {
-		b.WriteString("Geen mail meer over " + mailKindLabel[k] + ": " + m.unsubLink(ctx, st, a, k) + "\n")
+		u := m.unsubLink(ctx, st, a, k)
+		b.WriteString("Geen mail meer over " + mailKindLabel[k] + ": " + u + "\n")
+		p.Links = append(p.Links, mail.Link{Label: "Geen mail meer over " + mailKindLabel[k], URL: u})
 	}
-	b.WriteString("Helemaal geen meldingen en overzichten meer per mail: " + m.unsubLink(ctx, st, a, "alles") + "\n")
+	u := m.unsubLink(ctx, st, a, "alles")
+	b.WriteString("Helemaal geen meldingen en overzichten meer per mail: " + u + "\n")
+	p.Links = append(p.Links, mail.Link{Label: "Helemaal geen meldingen en overzichten meer per mail", URL: u})
 	return b.String()
+}
+
+// page starts a mail's HTML alternative: the server's name and the logo.
+func (m *mailer) page(st mailSettings, heading, preheader string) *mail.Page {
+	host := m.origin(st)
+	if u, err := url.Parse(host); err == nil && u.Host != "" {
+		host = u.Host
+	}
+	return &mail.Page{Heading: heading, Preheader: preheader, Server: host, Logo: mailLogo()}
+}
+
+var mailLogoOnce = sync.OnceValue(func() []byte {
+	b, _ := fs.ReadFile(web.Files, "brand/akkoord-logo-mail.png")
+	return b
+})
+
+// mailLogo: the brand logo for mail (web/brand, 96 px), sent inline.
+func mailLogo() []byte { return mailLogoOnce() }
+
+// securityPage: a security or account mail's HTML; never an unsubscribe link.
+func (m *mailer) securityPage(st mailSettings, heading, reason string) *mail.Page {
+	p := m.page(st, heading, heading)
+	p.Security, p.Reason = true, reason
+	return p
 }
 
 // noticeMail: the notices as push shows them (band, line, link).
 func (m *mailer) noticeMail(ctx context.Context, st mailSettings, a store.MailAddr, alerts []*Alert) mail.Message {
 	var b strings.Builder
 	var kinds []string
+	subject := alerts[0].Title + ": " + clip(alerts[0].Body, 90)
+	p := m.page(st, "Nieuw in Akkoord", subject)
+	if len(alerts) > 1 {
+		subject = "Akkoord: " + strconv.Itoa(len(alerts)) + " nieuwe meldingen"
+		p.Heading = strconv.Itoa(len(alerts)) + " nieuwe meldingen"
+	}
 	for _, al := range alerts {
 		b.WriteString(al.Title + ": " + al.Body + "\n" + m.origin(st) + al.Path + "\n\n")
+		p.Items = append(p.Items, mail.Item{Title: al.Title, Line: al.Body, URL: m.origin(st) + al.Path})
 		if !has(kinds, al.Kind) {
 			kinds = append(kinds, al.Kind)
 		}
 	}
-	subject := alerts[0].Title + ": " + clip(alerts[0].Body, 90)
-	if len(alerts) > 1 {
-		subject = "Akkoord: " + strconv.Itoa(len(alerts)) + " nieuwe meldingen"
+	if len(alerts) == 1 { // one notice: the button is its link
+		p.Action, p.Items[0].URL = &mail.Link{Label: "Bekijken in Akkoord", URL: p.Items[0].URL}, ""
+	} else {
+		p.Action = &mail.Link{Label: "Open Akkoord", URL: m.origin(st) + "/vandaag"}
 	}
-	return mail.Message{Subject: subject, Body: b.String() + m.footer(ctx, st, a, kinds), Unsubscribe: m.unsubLink(ctx, st, a, "alles")}
+	return mail.Message{Subject: subject, Body: b.String() + m.footer(ctx, st, a, kinds, p), Unsubscribe: m.unsubLink(ctx, st, a, "alles"), Page: p}
 }
 
 // digest: the Monday overview from 08:00, once per ISO week, only when
@@ -450,21 +495,27 @@ func (m *mailer) digestMail(ctx context.Context, st mailSettings, a store.MailAd
 	mon := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	evs, _ := m.s.st.AccountWeek(ctx, a.Account, mon.Format(time.DateOnly), mon.AddDate(0, 0, 6).Format(time.DateOnly))
 	var b strings.Builder
+	_, w := now.ISOWeek()
+	p := m.page(st, "Je week in Akkoord", "Week "+strconv.Itoa(w)+": wat er deze week staat en wat op je wacht")
 	band := ""
 	for _, e := range evs {
 		if e.Band != band {
 			if band == "" {
 				b.WriteString("Deze week\n")
+				p.Paras = append(p.Paras, "Deze week")
 			}
 			band = e.Band
 			b.WriteString("\n" + e.Band + "\n")
+			p.Sections = append(p.Sections, mail.Section{Title: e.Band})
 		}
 		day, _ := time.Parse(time.DateOnly, e.Day)
-		line := "  " + nlWeekdays[day.Weekday()] + " " + nlDay(e.Day) + " · " + e.Kind
+		line := nlWeekdays[day.Weekday()] + " " + nlDay(e.Day) + " · " + e.Kind
 		if e.Start != "" {
 			line += " · " + e.Start
 		}
-		b.WriteString(line + "\n")
+		b.WriteString("  " + line + "\n")
+		sec := &p.Sections[len(p.Sections)-1]
+		sec.Lines = append(sec.Lines, line)
 	}
 	ns, _ := m.s.st.AccountNotices(ctx, a.Account)
 	count := map[string]int{}
@@ -481,21 +532,23 @@ func (m *mailer) digestMail(ctx context.Context, st mailSettings, a store.MailAd
 		{"reminders", "1 herinnering", "%d herinneringen"}} {
 		switch n := count[k.kind]; {
 		case n == 1:
-			waits = append(waits, "  "+k.one)
+			waits = append(waits, k.one)
 		case n > 1:
-			waits = append(waits, "  "+fmt.Sprintf(k.many, n))
+			waits = append(waits, fmt.Sprintf(k.many, n))
 		}
 	}
 	if len(evs) == 0 && len(waits) == 0 {
 		return mail.Message{}, false
 	}
 	if len(waits) > 0 {
-		b.WriteString("\nWacht op jou\n" + strings.Join(waits, "\n") + "\n")
+		b.WriteString("\nWacht op jou\n  " + strings.Join(waits, "\n  ") + "\n")
+		p.Sections = append(p.Sections, mail.Section{Title: "Wacht op jou", Lines: waits})
 	}
 	b.WriteString("\nOpen Akkoord: " + m.origin(st) + "/vandaag\n")
-	_, w := now.ISOWeek()
-	return mail.Message{Subject: "Akkoord: je week (week " + strconv.Itoa(w) + ")", Body: b.String() + m.footer(ctx, st, a, []string{"digest"}),
-		Unsubscribe: m.unsubLink(ctx, st, a, "digest")}, true
+	p.Action = &mail.Link{Label: "Open Akkoord", URL: m.origin(st) + "/vandaag"}
+	p.Heading = "Je week in Akkoord (week " + strconv.Itoa(w) + ")"
+	return mail.Message{Subject: "Akkoord: je week (week " + strconv.Itoa(w) + ")", Body: b.String() + m.footer(ctx, st, a, []string{"digest"}, p),
+		Unsubscribe: m.unsubLink(ctx, st, a, "digest"), Page: p}, true
 }
 
 // ---------- security mail ----------
@@ -510,6 +563,8 @@ var securityLines = map[string]string{
 	"mail_removed":     "Dit e-mailadres is uit je Akkoord-account verwijderd. Je krijgt hier geen mail meer van Akkoord.",
 	"mail_added":       "Dit e-mailadres hoort nu bij je Akkoord-account.",
 }
+
+const mailSecurityReason = "Je krijgt deze mail omdat dit adres bij een Akkoord-account hoort of hoorde. Over de beveiliging van je account krijg je altijd bericht; daar kun je je niet voor afmelden."
 
 // security mails a security notice to the person's confirmed address
 // (to: a given address instead, e.g. the one just removed). Never a choice:
@@ -534,12 +589,18 @@ func (m *mailer) security(acct int64, kind, to string) {
 			}
 			to = a.Address
 		}
+		const other = "Was jij dit niet? Log onbekende apparaten uit en controleer je inloggegevens onder Ik → Account:"
+		p := m.securityPage(st, "Beveiliging van je account", mailSecurityReason)
+		p.Preheader, p.Paras, p.Notes = line, []string{line}, []string{strings.TrimSuffix(other, ":") + "."}
+		p.Action = &mail.Link{Label: "Naar Ik → Account", URL: m.origin(st) + "/ik/account"}
 		m.deliver(ctx, st, acct, "security", to, mail.Message{Subject: "Akkoord: beveiliging van je account",
-			Body: line + "\n\nWas jij dit niet? Log onbekende apparaten uit en controleer je inloggegevens onder Ik → Account:\n" + m.origin(st) + "/ik/account\n"})
+			Body: line + "\n\n" + other + "\n" + m.origin(st) + "/ik/account\n", Page: p})
 	}()
 }
 
 // ---------- links someone asked for ----------
+
+const mailAskedReason = "Je krijgt deze mail omdat iemand dit adres in Akkoord invulde. Je krijgt geen andere mail tenzij je daar zelf om vraagt."
 
 // verifyMail sends the confirmation link for acct's new address, or, when
 // the address belongs to another account, a mail that says so (the app
@@ -554,16 +615,26 @@ func (m *mailer) verifyMail(acct int64, address string, lookup []byte, taken boo
 			return
 		}
 		if taken {
+			paras := []string{"Iemand wilde dit adres toevoegen aan een Akkoord-account op " + m.origin(st) + ".",
+				"Dit adres hoort al bij een ander Akkoord-account op deze server. Wil je het bij een ander account gebruiken? Verwijder het daar eerst onder Ik → Account."}
+			note := "Was jij dit niet? Dan hoef je niets te doen."
+			p := m.securityPage(st, "Je e-mailadres voor Akkoord", mailAskedReason)
+			p.Paras, p.Notes = paras, []string{note}
 			m.deliver(ctx, st, acct, "verify", address, mail.Message{Subject: "Je e-mailadres voor Akkoord",
-				Body: "Iemand wilde dit adres toevoegen aan een Akkoord-account op " + m.origin(st) + ".\n\nDit adres hoort al bij een ander Akkoord-account op deze server. Wil je het bij een ander account gebruiken? Verwijder het daar eerst onder Ik → Account.\n\nWas jij dit niet? Dan hoef je niets te doen.\n"})
+				Body: strings.Join(paras, "\n\n") + "\n\n" + note + "\n", Page: p})
 			return
 		}
 		tok, err := m.s.st.NewMailToken(ctx, "verify", acct, lookup, mailVerifyTTL)
 		if err != nil {
 			return
 		}
+		link, note := m.origin(st)+"/m/v/"+tok, "Was jij dit niet? Dan hoef je niets te doen: zonder bevestiging sturen we niets."
+		p := m.securityPage(st, "Bevestig je e-mailadres", mailAskedReason)
+		p.Preheader = "Bevestig dat dit adres van jou is (24 uur geldig)."
+		p.Paras, p.Notes = []string{p.Preheader}, []string{note}
+		p.Action = &mail.Link{Label: "E-mailadres bevestigen", URL: link}
 		m.deliver(ctx, st, acct, "verify", address, mail.Message{Subject: "Bevestig je e-mailadres voor Akkoord",
-			Body: "Bevestig dat dit adres van jou is (24 uur geldig):\n" + m.origin(st) + "/m/v/" + tok + "\n\nWas jij dit niet? Dan hoef je niets te doen: zonder bevestiging sturen we niets.\n"})
+			Body: "Bevestig dat dit adres van jou is (24 uur geldig):\n" + link + "\n\n" + note + "\n", Page: p})
 	}()
 }
 
@@ -597,9 +668,13 @@ func (m *mailer) recoverMail(address string) {
 		if !ok {
 			return
 		}
+		const asked, how = "Iemand vroeg om in te loggen op je Akkoord-account met dit e-mailadres.", "Inloggen op het apparaat waar je deze link opent (30 minuten geldig, één keer):"
+		link, note := m.origin(st)+"/m/h/"+tok, "Heb je dit niet zelf gevraagd? Doe dan niets: zonder deze link komt niemand binnen."
+		p := m.securityPage(st, "Inloggen op je Akkoord-account", "Je krijgt deze mail omdat iemand met dit adres vroeg om in te loggen op Akkoord.")
+		p.Preheader, p.Paras, p.Notes = asked, []string{asked, strings.TrimSuffix(how, ":") + "."}, []string{note}
+		p.Action = &mail.Link{Label: "Inloggen", URL: link}
 		m.deliver(ctx, st, acct, "recover", a.Address, mail.Message{Subject: "Inloggen op je Akkoord-account",
-			Body: "Iemand vroeg om in te loggen op je Akkoord-account met dit e-mailadres.\n\nInloggen op het apparaat waar je deze link opent (30 minuten geldig, één keer):\n" +
-				m.origin(st) + "/m/h/" + tok + "\n\nHeb je dit niet zelf gevraagd? Doe dan niets: zonder deze link komt niemand binnen.\n"})
+			Body: asked + "\n\n" + how + "\n" + link + "\n\n" + note + "\n", Page: p})
 	}()
 }
 

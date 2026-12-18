@@ -11,6 +11,59 @@
     ]
   },
   {
+    "id": "2026-12-18-mail-huisstijl",
+    "date": "2026-12-18",
+    "title": "Mail van Akkoord in de huisstijl",
+    "items": [
+      "Mail van Akkoord ziet er nu uit als Akkoord: met het logo, de kleuren en één duidelijke knop. Werkt de knop niet, dan staat de link er gewoon onder. De gewone tekstversie zit er nog steeds in.",
+      "Afbeeldingen en lettertypes komen nooit van een andere server en er zitten geen meetpixels in. Ook met afbeeldingen uit of in donkere modus blijft de mail goed leesbaar.",
+      "Onderaan staat waarom je de mail krijgt, waar je kiest wat je krijgt en hoe je je afmeldt. Mail over de beveiliging van je account heeft geen afmeldlink.",
+      "Beheerders: onder Beheer → Server → E-mail zie je bij ‘Voorbeeld van een mail’ hoe een melding eruitziet, en de testmail komt in de nieuwe vorm."
+    ]
+  },
+  {
+    "id": "2026-12-18-talen-schil",
+    "date": "2026-12-18",
+    "title": "Meer Akkoord in het Engels, Duits en Frans: menu, instellingen, liedjes en overleg",
+    "items": [
+      "Het menu aan de zijkant (onderaan op de telefoon), de tabbladen onder Ik en alle kopjes en keuzes in Instellingen staan nu in je eigen taal. Ook de zoekfunctie toont de weg zoals je hem op het scherm ziet, bijvoorbeeld Me → Settings → Stage and app.",
+      "De liedjeslijst, de knoppen boven een liedje, Mijn agenda, de agenda van de aanhang en Overleg (kanalen, gesprekken en het berichtvak) volgen ook je taal. Liedteksten, akkoorden en wat iemand schreef blijven zoals ze zijn.",
+      "Nog niet alles is vertaald; de rest volgt per onderdeel. In het Nederlands verandert er niets."
+    ]
+  },
+  {
+    "id": "2026-12-18-plein-overdragen",
+    "date": "2026-12-18",
+    "title": "Pleinen: een plein zonder moderator, en overdragen",
+    "items": [
+      "Rust de band die een plein beheert, of zijn de moderatoren uit de band, dan ziet iedereen in dat plein ‘Geen moderator’ en waarom. Schrijven gaat gewoon door.",
+      "De leden van die band en de beheerder krijgen er meteen een melding van, ook als browsermelding als je meldingen over verzoeken aan hebt. De leden kiezen een nieuwe moderator, of dragen het plein over.",
+      "Overdragen: een moderator of een lid van de band kiest bij ‘Overdragen’ iemand van een andere band die in het plein schreef. Neemt die het aan, dan beheert die band het plein en is die de moderator. Dat kan ook nog als je band rust.",
+      "Bij Rusten zie je welke pleinen je band beheert, zodat je ze eerst kunt overdragen.",
+      "Beheerders: bij elk plein in Beheer → Moderatie → Pleinen staat ‘Toewijzen’ om een andere band het te laten beheren. Sluiten kan daar ook."
+    ]
+  },
+  {
+    "id": "2026-12-18-mijn-agenda-abonneren",
+    "date": "2026-12-18",
+    "title": "Al je bands in één agenda-app",
+    "items": [
+      "Onder Ik → Agenda staat nu ‘Abonneren in je agenda-app’: één geheime link voor de afspraken van al je bands. Per band zie je daarin wat je daar mag zien; als aanhang alleen bevestigde optredens, en voorstellen staan er nooit in. Liedteksten nooit.",
+      "In die link staan ook de scene-afspraken waar je bij bent en je invalbeurten.",
+      "Als aanhang zie je in de app voortaan alleen bevestigde optredens van de band, net als in de agenda-link: geen opties en geen voorstellen.",
+      "De link zie je één keer. Kwijt? Maak een nieuwe; de oude stopt dan. Met Intrekken krijgt elke agenda die de link gebruikt niets meer."
+    ]
+  },
+  {
+    "id": "2026-12-18-briefing",
+    "date": "2026-12-18",
+    "title": "Briefing voor crew zonder account",
+    "items": [
+      "Bij een bevestigd optreden maak je in het draaiboek een link voor crew of de organisator die geen account wil: de tijden, de plaats, het adres en parkeren. Vink aan of de contactpersoon, de catering, het podiumplan en de titels van de setlijst ook meegaan.",
+      "Liedteksten, notities en namen van leden staan er nooit op. De link werkt tot en met de dag na het optreden, stopt als het optreden niet doorgaat, en je trekt hem in met één knop."
+    ]
+  },
+  {
     "id": "2026-12-18-lang-niet-gebruikt",
     "date": "2026-12-18",
     "title": "Beheer: accounts die lang niet gebruikt zijn",
@@ -18,6 +71,40 @@
       "Beheerders: onder Mensen → Accounts staat het filter ‘Lang niet gebruikt’. Je ziet welke accounts al een tijd niet zijn gebruikt, standaard 24 maanden: niet geopend en geen berichten, liedjesbewerkingen of opnames; het getal stel je daar zelf in. Er verdwijnt niets vanzelf: jij beslist per account.",
       "Verwijder je zo’n account, dan gaat dat net als Account verwijderen: naam, liedjes, opnames en berichten blijven bij de band. Was het het laatste lid van een band, dan zie je dat vooraf en wordt die band alleen-lezen.",
       "De privacytekst noemt de regel en het aantal maanden."
+    ]
+  },
+  {
+    "id": "2026-12-18-opheffen",
+    "date": "2026-12-18",
+    "title": "Een band opheffen",
+    "items": [
+      "Stopt de band voorgoed? Onder Band → Bandinstellingen staat nu ‘Band opheffen’. Er staat eerst bij wat er gebeurt, voor leden, invallers, aanhang en gedeelde ruimtes.",
+      "Eerst download een lid de export, dan stelt hij het voor. Het gaat alleen door als elk lid akkoord is; één lid dat nee zegt, haalt het voorstel van tafel. De andere leden zien het voorstel in hun meldingen, en met meldingen aan ook onder ‘verzoeken’ op hun apparaat.",
+      "Daarna is er 30 dagen bedenktijd: de band is alleen-lezen en elk lid kan het terugdraaien. Na die 30 dagen wordt alles van de band gewist: liedjes, opnames, foto's en video's, en alle kanalen. Wie je hebt geblokkeerd, blijft geblokkeerd, ook als diens band wordt opgeheven.",
+      "De balk bovenaan van een band die rust, gepauzeerd is of opgeheven wordt, staat nu als een eigen regel boven de pagina, ook op de telefoon."
+    ]
+  },
+  {
+    "id": "2026-12-18-uitgaven",
+    "date": "2026-12-18",
+    "title": "Uitbrengen: een take met een eigen pagina",
+    "items": [
+      "Leden brengen een gepubliceerde take uit vanuit het menu van de take in Opnames: met een titel, een hoes (initialen, het logo of een eigen afbeelding), een toelichting en een datum. De uitgave krijgt een eigen pagina.",
+      "Jullie kiezen wie hem hoort: jullie band en aanhang, of iedereen die op de server is ingelogd. Hij staat op de bandpagina onder Uitgaven. Wie jullie blokkeerden ziet hem niet, en zonder account bestaat de pagina niet.",
+      "Nooit songtekst: een regel uit het liedje in de toelichting weigert Akkoord. Een cover kan nooit openbaar of om te downloaden; downloaden staat uit tot jullie het aanzetten, en kan alleen bij eigen werk.",
+      "Bewerken en intrekken doe je onder Band → Profiel → Uitgaven. Niemand ziet tellers. Gaat de take uit de band of wordt hij verwijderd, dan is de uitgave ingetrokken.",
+      "Beheerders: met ‘Covers uitbrengen binnen de server’ (Beheer → Mededeling en server) bepaal je of een cover verder mag dan de eigen aanhang van een band. Zet je het uit, dan horen de leden van elke band waarvan een uitgave daardoor alleen voor de aanhang wordt het in de bel."
+    ]
+  },
+  {
+    "id": "2026-12-18-machine-pauzeren",
+    "date": "2026-12-18",
+    "title": "Beheer: een machine pauzeren",
+    "items": [
+      "Beheerders: bij elke gekoppelde machine staat nu Pauzeren. Zijn taken blijven aangevinkt, maar hij krijgt geen nieuw werk; wat al loopt maakt hij af. Deze server neemt zijn bewerkingen over na de terugvaltijd.",
+      "Bewaart de machine opnames, dan blijven die leesbaar zolang hij verbonden is; nieuwe opnames blijven op deze server en gaan erheen na Hervatten. De catalogus zoekt zolang online.",
+      "Hervatten is één klik. De pauze staat op de machinekaart en in Wat draait waar, en blijft staan na een herstart.",
+      "Bij de takenlijst kies je onder Plaats nu elke gekoppelde machine bij naam."
     ]
   },
   {

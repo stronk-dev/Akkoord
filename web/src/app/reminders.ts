@@ -1,3 +1,4 @@
+import { t } from './i18n.ts';
 import { api, app, esc, full, tier, toast } from './core.ts';
 import { icon } from './icons.ts';
 
@@ -30,7 +31,7 @@ export async function showReminderSettings(root: HTMLElement, refresh: () => voi
   const box = root.querySelector<HTMLElement>('#ikReminders');
   const me = app.me;
   if (!box || !me || !full()) return;
-  box.innerHTML = `<h3>Herinneringen van ${esc(me.workspace.name)}</h3>
+  box.innerHTML = `<h3>${t('set.reminders', { band: esc(me.workspace.name) })}</h3>
     <div class="field"><label class="check"><input type="checkbox" disabled> Ontvangen via de bel</label>
       <span class="small">Een bandlid kan je één keer per dag per vraag herinneren als je nog niet hebt gestemd of je beschikbaarheid nog niet hebt ingevuld. Zet dit uit om deze herinneringen ook op je andere apparaten te stoppen.</span>
       <span class="small" role="status">Laden…</span></div>`;

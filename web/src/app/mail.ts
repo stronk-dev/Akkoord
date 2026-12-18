@@ -6,6 +6,7 @@
 //     Monday overview (security notices always come);
 //   - signed out, /ik/account → Account herstellen → Via e-mail: a link
 //     that signs you in (one answer for every address).
+import { t } from './i18n.ts';
 import { api, app, esc, toast, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
@@ -64,7 +65,7 @@ function formHtml(i: MailInfo) {
 }
 
 function accountHtml(i: MailInfo): string {
-  if (!i.available && !i.address) return i.off ? `<h3 id="mailH">E-mailadres</h3><p class="small">${icon('lock')} E-mail is uitgezet door de beheerder van deze server.</p>` : '';
+  if (!i.available && !i.address) return i.off ? `<h3 id="mailH">${t('set.mailH')}</h3><p class="small">${icon('lock')} E-mail is uitgezet door de beheerder van deze server.</p>` : '';
   const uses = [i.notices || i.digest ? 'meldingen per mail (je kiest zelf welke)' : '', i.recovery ? 'weer inloggen als je je apparaat kwijt bent' : ''].filter(Boolean).join(' en ');
   const intro = `<p class="small">${uses ? 'Voor ' + uses + '. ' : ''}Je bandleden zien dit adres niet; de beheerder van deze server wel, voor hulp bij inloggen.</p>`;
   let body: string;
@@ -76,7 +77,7 @@ function accountHtml(i: MailInfo): string {
     ${i.failing ? `<p class="small">${icon('warn')} Mail naar dit adres komt niet aan. Klopt het adres? Stuur een nieuwe link om het opnieuw te proberen.</p>` : ''}
     ${i.recovery ? '<p class="small">Telefoon kwijt? Kies bij Inloggen → Account herstellen → Via e-mail: je krijgt een link die je meteen inlogt. Je andere apparaten krijgen een melding.</p>' : ''}
     <div class="mailrow"><button data-mail="edit">Wijzigen</button><button data-mail="remove">Verwijderen</button></div>`;
-  return `<h3 id="mailH">E-mailadres</h3>${intro}<div class="accountBox" id="mailBox">${body}<span role="alert" class="small" id="mailMsg"></span></div>`;
+  return `<h3 id="mailH">${t('set.mailH')}</h3>${intro}<div class="accountBox" id="mailBox">${body}<span role="alert" class="small" id="mailMsg"></span></div>`;
 }
 
 /** account.ts calls this when Ik → Account is shown. */
@@ -128,7 +129,7 @@ async function click(b: HTMLButtonElement) {
 
 function settingsHtml(i: MailInfo): string {
   if (!i.available || !i.notices && !i.digest) return '';
-  const head = `<h3 id="mailSetH">Meldingen per e-mail</h3>`;
+  const head = `<h3 id="mailSetH">${t('set.mailNotifyH')}</h3>`;
   if (!i.verified) return head + `<p class="small">Nog geen bevestigd e-mailadres. <a href="/ik/account#aMail">E-mailadres toevoegen</a></p>`;
   const kinds = i.notices ? `<div class="mailkinds">${KINDS.map(([k, l, h]) => `<label class="ntsw"><input type="checkbox" data-mailkind="${k}"${i.kinds.includes(k) ? ' checked' : ''}> <span>${esc(l)}${h ? `<br><span class="small">${esc(h)}</span>` : ''}</span></label>`).join('')}</div>` : '';
   const digest = i.digest ? `<label class="ntsw"><input type="checkbox" id="mailDigest"${i.digest_on ? ' checked' : ''}> <span>Weekoverzicht<br><span class="small">Maandagochtend: je week per band en wat op je wacht. Alleen als er iets in staat.</span></span></label>` : '';

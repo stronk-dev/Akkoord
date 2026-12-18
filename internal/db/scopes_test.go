@@ -14,7 +14,7 @@ import (
 // carry a workspace_id. E.g. messages.workspace_id is the sender's band,
 // which need not own the conversation.
 const globalTables = `
-recording_id_clock account_alerts account_settings accounts admin_claims admin_log band_badges
+recording_id_clock account_alerts account_feeds account_settings accounts admin_claims admin_log band_badges
 band_blocks band_cells band_connections band_follows band_profiles band_requests
 capability_revisions cells contact_requests conversation_members conversation_reads conversation_votes
 conversations direct_pairs evening_asks evening_lines evening_requests event_rsvps event_takes fed_keys invaller_asks
@@ -24,7 +24,7 @@ jam_instruments jam_pool jam_votes message_reactions messages mod_hidden mod_log
 moment_cards moment_mutes moment_off musician_cards pairings part_policy_revisions passkeys person_blocks
 plan_requests plans plein_held plein_joins plein_log plein_moderators plein_prefs pleinen
 prikbord_interest prikbord_posts prikbord_reactions prikbord_searches provider_links provider_playlists
-problem_reports push_marks push_subscriptions reclaim_approvals reclaims reports
+problem_reports push_marks push_subscriptions reclaim_approvals reclaims release_covers releases reports
 room_bands room_bookings room_codes rooms samen_matches samen_pairs samen_rounds
 samen_ticks scene_digests scene_notices server_settings sessions shared_cost_bands
 shared_costs social_events space_bands space_invites space_items spaces tunebook
@@ -34,13 +34,13 @@ webauthn_challenges
 
 // Each row lives in the cell that owns its workspace_id.
 const bandTables = `
-agendas archived_nights availability band_needs band_agreements boekbaar band_page_gigs band_page_names
+agendas archived_nights availability band_closure_votes band_closures band_exports band_needs band_agreements boekbaar band_page_gigs band_page_names
 band_page_takes band_pages band_parts band_rest calendar_feeds crew_jobs departures event_needs events
 gear_items hub_takes invites jobs learn_lists media media_nights members memoriam night_links part_policies planner_changes played
 pot_entries practice_log publish_batches recording_parts recording_policies recording_takes
 recordings reminder_days repertoire_band repertoire_lists required_roles rest_log rest_members
 rest_votes setlists share_links song_alignment_proposals song_alignment_revisions song_files song_merges song_refs song_role_revisions songs
-stage_plot_links stage_plots take_ratings tier_requests voicing_sheets work_items workspace_logos
+event_brief_links stage_plot_links stage_plots take_ratings tier_requests voicing_sheets work_items workspace_logos
 `
 
 // A band child inherits its owner's cell through a required foreign key.

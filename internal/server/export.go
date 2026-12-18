@@ -257,6 +257,17 @@ func (s *server) bandExport(w http.ResponseWriter, r *http.Request) {
 	if agreement != nil {
 		o.bytes("bandafspraken.txt", []byte(agreed))
 	}
+	// Releases (releases.go): the list and each cover image.
+	if rels, err := s.st.ReleaseExport(r.Context(), m.Workspace.ID); err == nil && len(rels) > 0 {
+		for _, rel := range rels {
+			if f, ok := rel["cover_file"].(string); ok {
+				if _, b, _, err := s.st.ReleaseCover(r.Context(), rel["id"].(int64)); err == nil {
+					o.bytes(f, b)
+				}
+			}
+		}
+		o.json("uitgaven.json", rels)
+	}
 	s.copyFiles(r, o, x.Docs["recordings"].([]map[string]any), x.Recordings, "opnames", false)
 	s.copyFiles(r, o, x.Docs["media"].([]map[string]any), x.Media, "fotos-en-videos", true)
 	o.json("index.json", map[string]any{
@@ -270,6 +281,8 @@ func (s *server) bandExport(w http.ResponseWriter, r *http.Request) {
 	})
 	if err := o.close(); err != nil {
 		slog.Error("band export", "band", m.Workspace.ID, "err", err)
+	} else if err := s.st.NoteBandExport(r.Context(), m.Workspace.ID, m.ID); err != nil { // Band opheffen asks for it (bandclose.go)
+		slog.Error("band export note", "band", m.Workspace.ID, "err", err)
 	}
 }
 

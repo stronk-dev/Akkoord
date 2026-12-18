@@ -229,11 +229,40 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_plein_handover.sql") {
+		// Prompts about a plein without a moderator (store/pleinhandover.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"notices", `'release', 'opheffen')`, `'release', 'opheffen', 'plein')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_age16.sql") {
 		// Melden: "jonger dan 16" (U12), which Beheer may answer by removing
 		// the account.
 		if err := widenChecks(ctx, tx, [][3]string{
 			{"reports", `'onwettig', 'anders')`, `'onwettig', 'anders', 'jonger16')`},
+		}); err != nil {
+			return err
+		}
+	}
+	if strings.HasSuffix(name, "_releases.sql") {
+		// Melden: "auteursrecht" (a release that is someone else's work);
+		// notices "release": the operator's covers switch made a band's
+		// release aanhang-only (store/releases.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"reports", `'anders', 'jonger16')`, `'anders', 'jonger16', 'auteursrecht')`},
+			{"notices", `'plan', 'invaller')`, `'plan', 'invaller', 'release')`},
+		}); err != nil {
+			return err
+		}
+	}
+	if strings.HasSuffix(name, "_band_close.sql") {
+		// Band opheffen: read-only during the 30 days (store/bandclose.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"workspaces", `'admin', 'plan', 'rustend')`, `'admin', 'plan', 'rustend', 'opheffen')`},
+			// A proposal in each lid's bell and push (requests).
+			{"notices", `'invaller', 'release')`, `'invaller', 'release', 'opheffen')`},
 		}); err != nil {
 			return err
 		}

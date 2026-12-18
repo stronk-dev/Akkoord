@@ -62,6 +62,8 @@ Machines (Beheer → Machines; the app needs -machines-listen):
   machine code -name NAME [-ttl 30m] [-json]   a single-use join code (at most 24h); shown once
   machine list [-json]          enrolled machines: state, version, last contact, offers, duties
   machine duty -name NAME [-add D,…] [-remove D,…]   duties: class:recordings, class:catalogue, job:parts, job:peaks, …
+  machine pause NAME|ID         no new work for it (duties stay); this server takes over after the fallback delay
+  machine resume NAME|ID        give it work again
   machine revoke -name NAME|ID  takes its access away at once; a new code is the only way back
   machine source -name NAME|ID -from ADDR|PREFIX|any   where it may dial from
 Storage:
@@ -265,8 +267,15 @@ func admin(args []string) error {
 		return st.SetAccess(ctx, a, *mode)
 	case "set":
 		if rest := words; len(rest) > 0 {
-			if len(rest) != 2 || rest[0] != "push" && rest[0] != "public_agenda" && rest[0] != "mail" || rest[1] != "on" && rest[1] != "off" {
-				return errors.New("set push on|off, set public_agenda on|off, or set mail on|off")
+			if len(rest) != 2 || rest[0] != "push" && rest[0] != "public_agenda" && rest[0] != "mail" && rest[0] != "release_covers" || rest[1] != "on" && rest[1] != "off" {
+				return errors.New("set push on|off, set public_agenda on|off, set mail on|off, or set release_covers on|off")
+			}
+			if rest[0] == "release_covers" {
+				if _, err := st.SetReleaseCovers(ctx, a, rest[1] == "on"); err != nil {
+					return err
+				}
+				fmt.Println(rest[0], rest[1])
+				return nil
 			}
 			set := st.SetPush
 			if rest[0] == "public_agenda" {

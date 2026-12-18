@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"html/template"
@@ -20,6 +21,7 @@ import (
 //	GET    /api/admin/mail                       relay (never the password), uses, counts
 //	PUT    /api/admin/mail   {rev, host?, port?, mode?, user?, password?, from?, from_name?, notices?, digest?, recovery?, hourly?, daily?, on?}
 //	POST   /api/admin/mail/test {to?}            one test mail; the outcome class
+//	GET    /api/admin/mail/preview               a sample HTML mail (fictional data) for a sandboxed iframe
 //	GET    /api/mail                             my address and choices, what the server offers
 //	PUT    /api/mail/address {address}           add or replace (a link to confirm); replacing needs a fresh sign-in
 //	DELETE /api/mail/address                     (fresh when confirmed)
@@ -180,6 +182,40 @@ func requestOrigin(r *http.Request) string {
 	return scheme + "://" + r.Host
 }
 
+// testMail: what Testmail sturen sends, text and HTML.
+func (m *mailer) testMail(st mailSettings) mail.Message {
+	paras := []string{"Deze mail komt van Akkoord op " + m.origin(st) + ". De mailserver werkt.",
+		"Niemand krijgt mail van Akkoord tot je in Beheer een gebruik aanzet en iemand er zelf om vraagt."}
+	p := m.page(st, "Testmail", "De mailserver werkt.")
+	p.Paras, p.Reason = paras, "Je krijgt deze mail omdat een beheerder van deze Akkoord-server een testmail stuurde."
+	if o := m.origin(st); o != "" {
+		p.Action = &mail.Link{Label: "Open Akkoord", URL: o + "/beheer"}
+	}
+	return mail.Message{Subject: "Testmail van Akkoord", Body: strings.Join(paras, "\n\n") + "\n", Page: p}
+}
+
+// adminMailPreview: a sample notice mail as HTML, with fictional notices
+// and the logo as a data: URL (Beheer shows it in a sandboxed iframe).
+func (s *server) adminMailPreview(w http.ResponseWriter, r *http.Request) {
+	st := s.mail.settings(r.Context())
+	if s.rp == nil {
+		st.Origin = requestOrigin(r)
+	}
+	o := s.mail.origin(st)
+	p := s.mail.page(st, "2 nieuwe meldingen", "De Voorbeeldband: De repetitie van vrijdag is verplaatst")
+	p.Items = []mail.Item{{Title: "De Voorbeeldband", Line: "De repetitie van vrijdag is verplaatst naar 20:00", URL: o + "/vandaag"},
+		{Title: "De Voorbeeldband", Line: "Sanne vraagt of je zaterdag kunt spelen", URL: o + "/vandaag"}}
+	p.Action = &mail.Link{Label: "Open Akkoord", URL: o + "/vandaag"}
+	p.Reason = mailChoseReason
+	p.Links = []mail.Link{{Label: "Kiezen wat je krijgt", URL: o + "/ik/instellingen"}, {Label: "Helemaal geen meldingen en overzichten meer per mail", URL: o + "/ik/instellingen"}}
+	html, err := mail.RenderHTML(p, "data:image/png;base64,"+base64.StdEncoding.EncodeToString(p.Logo))
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"html": html, "subject": "Akkoord: 2 nieuwe meldingen"})
+}
+
 // adminMailTest {to?}: one test mail (to the admin's own confirmed address by default).
 func (s *server) adminMailTest(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -208,8 +244,7 @@ func (s *server) adminMailTest(w http.ResponseWriter, r *http.Request) {
 	if s.rp == nil {
 		st.Origin = requestOrigin(r)
 	}
-	err = s.mail.deliver(ctx, st, 0, "test", to, mail.Message{Subject: "Testmail van Akkoord",
-		Body: "Deze mail komt van Akkoord op " + s.mail.origin(st) + ". De mailserver werkt.\n\nNiemand krijgt mail van Akkoord tot je in Beheer een gebruik aanzet en iemand er zelf om vraagt.\n"})
+	err = s.mail.deliver(ctx, st, 0, "test", to, s.mail.testMail(st))
 	class := mail.Class(err)
 	// Remember the outcome (and the address links use); a changed setting meanwhile wins.
 	raw := s.st.Setting(ctx, keyMailRelay)

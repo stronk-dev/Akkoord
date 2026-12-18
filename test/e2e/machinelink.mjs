@@ -6,8 +6,12 @@
 // (`akkoord admin machine code`, as make machine does over SSH). The cards
 // show name, version, capabilities and last contact. Duties (M08): nothing
 // is stored on a machine before it has the duty; ticking Opnames bewaren
-// makes its store and the storage card names it. Uitfaseren checks nothing
-// is left first; Toegang intrekken disconnects at once, the machine
+// makes its store and the storage card names it. Pauzeren (M09) keeps the
+// duties ticked but gives no new work (a linked machine identity from
+// fakemachine.mjs claims nothing while paused), shows in the card and in
+// Wat draait waar, and Hervatten (or `admin machine resume`) gives work
+// again; the job list's Plaats filter lists each linked machine and finds
+// its runs. Uitfaseren checks nothing is left first; Toegang intrekken disconnects at once, the machine
 // notices and its duty goes back to this server. 1440 and 390 px.
 // usage: node test/e2e/machinelink.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
 import { execFileSync, spawn } from 'node:child_process';
@@ -15,6 +19,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { page, check, finish, sleep } from './cdp.mjs';
+import { fakeMachine } from './fakemachine.mjs';
 const [base, invite, bin, db] = process.argv.slice(2);
 const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, q], { encoding: 'utf8' }).trim();
 const cli = (...args) => execFileSync(bin, ['admin', 'machine', ...args, '-data', db], { encoding: 'utf8' });
@@ -31,7 +36,8 @@ function machine(code) {
   machines.push(m);
   return m;
 }
-const cleanup = () => { for (const m of machines) { m.proc.kill('SIGTERM'); rmSync(m.dir, { recursive: true, force: true }) } };
+const fakes = [];
+const cleanup = () => { for (const m of machines) { m.proc.kill('SIGTERM'); rmSync(m.dir, { recursive: true, force: true }) } for (const f of fakes) f.stop() };
 const linked = '#admLinked';
 const fits = async (p, label) => {
   for (const [w, h] of [[1440, 900], [390, 844]]) {
@@ -122,6 +128,71 @@ try {
   if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await p.ev(`document.querySelector('${linked}').scrollIntoView({block:'start',behavior:'instant'})`); await sleep(200); await p.shot(`${process.env.E2E_SHOTS}/machinelink-duties-${w}.png`) }
   await p.size(1440, 900);
 
+  // ---- Pauzeren: duties stay, no new work; Hervatten in one click ----
+  const schuur = fakeMachine(bin, db, 'schuur', ['peaks']);
+  fakes.push(schuur);
+  await schuur.ready();
+  schuur.duty('job:peaks');
+  await sleep(2500); // the app reads duties given on the CLI within two seconds
+  const sid = schuur.id;
+  // Its processing lane reports in (as the machine's worker does every 30 s).
+  const lane = (route, body, headers = {}) => schuur.jobs('POST', route, JSON.stringify(body), { 'Content-Type': 'application/json', ...headers });
+  const report = () => lane('/status', { device: 'cpu', devices: [{ id: 'cpu' }], caps: { jobs: 'akkoord-jobs-v1', kinds: ['peaks'], slots: { audio: 1 } } });
+  check((await report()).status === 204, 'schuur reports it can make waveforms');
+  // A waiting waveform job, fresh, so this server leaves it to schuur.
+  const ws = sql(`SELECT min(id) FROM workspaces`);
+  const job = sql(`INSERT INTO recordings (workspace_id,day,ext,state,size,received,probed) VALUES(${ws},'2026-12-12','wav','draft',16044,16044,1);
+    INSERT INTO jobs (workspace_id,recording_id,kind,spec_json,not_before,created_at,updated_at) VALUES(${ws},last_insert_rowid(),'peaks','{}',0,${Date.now()},${Date.now()});
+    SELECT last_insert_rowid();`);
+  const attempts = () => sql(`SELECT coalesce(sum(attempt),0) FROM jobs WHERE kind='peaks' AND recording_id=(SELECT recording_id FROM jobs WHERE id=${job})`);
+  const claim = () => lane('/claim', { kinds: ['peaks'] }, { 'X-Jobs': 'akkoord-jobs-v1' });
+  await p.go('/beheer?tab=machines');
+  check(await p.until(`const b=document.querySelector('${box(sid)} [data-machine-pause]');return !!b&&b.textContent.includes('Pauzeren')&&document.querySelector('${box(sid)} [data-duty="job:peaks"]')?.checked`, 10000),
+    'schuur has the waveform duty and a Pauzeren button', await p.ev(`return document.querySelector('${box(sid)}')?.textContent`));
+  await p.click(`${box(sid)} [data-machine-pause]`);
+  check(await p.until(`const c=document.querySelector('${box(sid)}');return !!c?.querySelector('[data-paused]')&&c.querySelector('[data-machine-pause]').textContent.includes('Hervatten')`, 8000),
+    'Pauzeren: the card says Gepauzeerd and offers Hervatten');
+  check(await p.ev(`const c=document.querySelector('${box(sid)}');return c.querySelector('[data-duty="job:peaks"]').checked&&c.querySelector('[data-pause-note]').textContent.includes('Krijgt geen nieuw werk')&&c.querySelector('[data-pause-note]').textContent.includes('blijven aangevinkt')`),
+    'its duties stay ticked and the note says what a pause means');
+  check(sql(`SELECT paused_at>0 FROM machines WHERE id='${sid}'`) === '1' && sql(`SELECT count(*) FROM placement_machines WHERE machine_id='${sid}'`) === '1', 'the pause is stored and the duty kept');
+  await sleep(2100); // the placement cache
+  check((await claim()).status === 204 && attempts() === '0', 'a paused machine claims no new work', attempts());
+  await fits(p, 'paused');
+  if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await p.ev(`document.querySelector('${box(sid)}').scrollIntoView({block:'start',behavior:'instant'})`); await sleep(200); await p.shot(`${process.env.E2E_SHOTS}/machinelink-paused-${w}.png`) }
+  await p.size(1440, 900);
+  // Wat draait waar shows the pause.
+  await p.go('/beheer?tab=machines&focus=admRuns');
+  check(await p.until(`return document.querySelector('#admPlacement [data-paused]')?.textContent.includes('schuur')&&document.querySelector('#admPlacement [data-kind=peaks] [data-on]')?.textContent.includes('schuur (gepauzeerd)')`, 10000),
+    'Wat draait waar: schuur is gepauzeerd', await p.ev(`return document.querySelector('#admPlacement')?.textContent`));
+  // The CLI: resume and pause by name, as on the app host.
+  cli('resume', 'schuur');
+  check(sql(`SELECT paused_at FROM machines WHERE id='${sid}'`) === '0', 'admin machine resume schuur');
+  cli('pause', 'schuur');
+  check(JSON.parse(cli('list', '-json')).find(m => m.name === 'schuur').paused > 0, 'admin machine pause schuur, and list shows it');
+  // Hervatten in Beheer: one click, no re-ticking; the work goes on.
+  await p.go('/beheer?tab=machines');
+  check(await p.until(`return document.querySelector('${box(sid)} [data-machine-pause]')?.textContent.includes('Hervatten')`, 10000), 'Beheer shows the CLI pause');
+  await p.click(`${box(sid)} [data-machine-pause]`);
+  check(await p.until(`const c=document.querySelector('${box(sid)}');return !c.querySelector('[data-paused]')&&c.querySelector('[data-machine-pause]').textContent.includes('Pauzeren')&&c.querySelector('[data-duty="job:peaks"]').checked`, 8000),
+    'Hervatten: working again, duty still ticked');
+  check(sql(`SELECT paused_at FROM machines WHERE id='${sid}'`) === '0', 'the resume is stored');
+  await report();
+  const resumed = await claim();
+  check(resumed.status === 200 && sql(`SELECT count(*) FROM jobs WHERE runner_id='${sid}' AND state='leased'`) === '1', 'after Hervatten the machine leases the waiting job', resumed.status + ' ' + resumed.body);
+  // Its Partijen lane counts as the same place.
+  sql(`INSERT INTO jobs (workspace_id,recording_id,kind,spec_json,state,runner_id,created_at,updated_at)
+    SELECT workspace_id,recording_id,'chapter','{}','done','${sid}:parts',1,1 FROM jobs WHERE id=${job}`);
+  // The job list's Plaats filter lists the linked machine and finds its run.
+  await p.go('/beheer?tab=machines&focus=admRuns');
+  check(await p.until(`return [...document.querySelectorAll('#admRunList [data-filter=machine] option')].some(o=>o.value==='${sid}'&&o.textContent==='schuur')`, 10000),
+    'Plaats lists schuur', await p.ev(`return [...document.querySelectorAll('#admRunList [data-filter=machine] option')].map(o=>o.value+'='+o.textContent).join()`));
+  await p.ev(`const s=document.querySelector('#admRunList [data-filter=machine]');s.value='${sid}';s.dispatchEvent(new Event('change'))`);
+  check(await p.until(`const rows=[...document.querySelectorAll('#admRunList .admjob')];return rows.length>=2&&rows.some(r=>r.querySelector('b')?.textContent==='Hoofdstuk exporteren')&&rows.every(r=>r.querySelector('[data-runner]')?.textContent==='schuur')`, 8000),
+    'filter by place: the runs on schuur, both lanes', await p.ev(`return document.querySelector('#admRunList')?.textContent`));
+  schuur.drop('job:peaks');
+  await p.go('/beheer?tab=machines');
+  check(await p.until(`return [...document.querySelectorAll('${linked} [data-machine]')].length>=3`, 10000), 'back on Gekoppelde machines');
+
   // ---- Uitfaseren: zolder has nothing on it, so it goes cleanly ----
   await p.click(`${box(zid)} [data-machine-retire]`);
   check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('Er staat niets meer op')`), 'retiring zolder checks first and asks');
@@ -139,7 +210,7 @@ try {
   check(sql(`SELECT count(*) FROM placement_machines`) === '0' && sql(`SELECT mode FROM placement WHERE subject='class:recordings'`) === 'app', 'the duty went back to this server');
   check(await p.until(`return document.querySelector('#admMirror .admpill')?.textContent==='Geen machine'`, 10000), 'the storage card says no machine holds recordings');
   const audit = sql(`SELECT group_concat(action, '|') FROM admin_log WHERE action LIKE 'machine%'`).split('|');
-  check(audit.includes('machine revoked') && audit.includes('machine duty'), 'the audit log has the duty and the revocation', audit);
+  check(audit.includes('machine revoked') && audit.includes('machine duty') && audit.includes('machine paused') && audit.includes('machine resumed'), 'the audit log has the duty, the pause and resume and the revocation', audit);
   await fits(p, 'after revoking');
   finish();
 } catch (e) { finish(e) } finally { cleanup() }

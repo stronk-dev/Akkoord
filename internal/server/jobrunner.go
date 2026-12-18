@@ -372,14 +372,27 @@ func (s *server) retryKinds() []string {
 	return kinds
 }
 
-// adminJobs lists jobs without subjects: ?kind=, ?runner= (comma-separated
-// runners of the last attempt, the lanes of one machine) and ?failed=1
-// narrow it.
+// placeRunners are the runner ids of one place in the job list filter:
+// "app" is this server's lanes, any other value a linked machine's id with
+// its derivation lane ("<id>") and its Partijen lane ("<id>:parts").
+func placeRunners(place string) []string {
+	if place == "app" {
+		return []string{"local", "storage", "fake-parts"}
+	}
+	return []string{place, place + ":parts"}
+}
+
+// adminJobs lists jobs without subjects: ?kind=, ?place= (app or a machine
+// id), ?runner= (comma-separated runners of the last attempt) and
+// ?failed=1 narrow it.
 func (s *server) adminJobs(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	f := store.JobFilter{Kind: q.Get("kind"), Failed: q.Get("failed") == "1"}
 	if v := q.Get("runner"); v != "" {
 		f.Runners = strings.Split(v, ",")
+	}
+	if v := q.Get("place"); v != "" {
+		f.Runners = append(f.Runners, placeRunners(v)...)
 	}
 	rows, err := s.st.AdminJobList(r.Context(), f)
 	if err != nil {

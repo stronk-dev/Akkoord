@@ -1,5 +1,6 @@
 // Home Screen installation belongs to this browser. Downloading band data
 // and enabling notifications remain separate choices in the installed app.
+import { t } from './i18n.ts';
 import { $, app, full, load, on, store } from './core.ts';
 import { icon } from './icons.ts';
 
@@ -36,7 +37,7 @@ function instructions() {
   d.className = 'dlg';
   d.setAttribute('aria-labelledby', 'installTitle');
   d.innerHTML = `<form method="dialog">
-    <h2 id="installTitle">${icon('device')}Akkoord installeren</h2>
+    <h2 id="installTitle">${icon('device')}${t('set.install')}</h2>
     <ol class="install-steps">${apple ? `
       <li>Open Akkoord in <b>Safari</b> en tik op <b>Deel</b> (soms onder <b>Meer</b>).</li>
       <li>Kies <b>Zet op beginscherm</b>. Scrol zo nodig omlaag.</li>
