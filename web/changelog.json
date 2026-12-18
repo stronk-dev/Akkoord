@@ -2,13 +2,11 @@
   {
     "id": "2026-12-18-lesbrief",
     "date": "2026-12-18",
-    "title": "Lesbrief: een link voor de leerlingen en ouders van je lesband",
+    "title": "Lesbrief: een link voor je leerlingen en hun ouders",
     "items": [
-      "Geef je les aan een band? Open een setlijst en kies Meer → Lesbrief…. Je maakt een link voor leerlingen en ouders, zonder account: wanneer en waar, de liedjes met toonsoort, tempo en akkoorden, de grepen per instrument (ook in de toonsoort waarin je een liedje transponeerde) en je eigen oefenopname.",
-      "Op de link staan nooit songteksten, namen of foto’s. De teksten print je zelf met Afdrukken. Wil je hulp bij het ritme, vink dan scat-tekst aan: lettergrepen als da-doo, nooit de echte tekst.",
-      "Een opname van de les, met leerlingen erop, gaat alleen mee als je aanvinkt dat de ouders toestemming gaven. Akkoord bewaart wie dat aanvinkte en wanneer.",
-      "Transponeer je later een liedje op de setlijst, kies dan Bijwerken bij de link: dan staan de grepen in de nieuwe toonsoort. Onderaan de lesbrief staat Probleem melden, voor wie iets wil melden zonder account.",
-      "Je kiest hoe lang de link werkt (een week tot een jaar). Intrekken kan altijd: de pagina en de opnames werken dan meteen niet meer."
+      "Geef je les aan een band? Kies bij een setlijst Meer → Lesbrief… en deel een link voor leerlingen en ouders, zonder account: wanneer en waar, de liedjes met akkoorden en grepen, en je eigen oefenopname.",
+      "Nooit songteksten, namen of foto’s. Een opname van de les gaat alleen mee als je aanvinkt dat de ouders toestemming gaven.",
+      "Je kiest hoe lang de link werkt en kunt hem altijd intrekken. Onderaan staat Probleem melden, voor wie iets wil melden zonder account."
     ]
   },
   {
@@ -16,9 +14,9 @@
     "date": "2026-12-18",
     "title": "Je gesprekken blijven van jou, ook zonder band",
     "items": [
-      "Speel je in geen enkele band meer, dan vind je je gesprekken nog onder Overleg → Gesprekken. Je leest ze, schrijft verder en krijgt meldingen in het belletje.",
-      "Je berichten in een gesprek en op een plein zijn van jou, niet van een band. Ongelezen en meldingen zijn hetzelfde in elke band waar je in zit.",
-      "Wordt een band opgeheven, dan blijven de berichten van de leden in gesprekken, op pleinen en in gedeelde ruimtes staan onder hun eigen naam, zonder de band. Wat de band deelde, gaat mee met de band."
+      "Speel je in geen enkele band meer, dan vind je je gesprekken nog onder Overleg → Gesprekken. Je leest ze, schrijft verder en krijgt meldingen in de bel.",
+      "Je berichten in een gesprek en op een plein zijn van jou, niet van een band. Wat je al gelezen hebt, is hetzelfde in elke band waarin je speelt.",
+      "Wordt een band opgeheven, dan blijven de berichten van de leden in gesprekken, op pleinen en in gedeelde ruimtes staan onder hun eigen naam."
     ]
   },
   {
@@ -26,62 +24,49 @@
     "date": "2026-12-18",
     "title": "Uitgaven voor iedereen, ook zonder account",
     "items": [
-      "Eigen werk kun je nu uitbrengen voor Iedereen, ook zonder account. Dat kan alleen als Eigen werk is aangevinkt; een cover blijft bij wie is ingelogd.",
-      "Een openbare uitgave krijgt een eigen pagina onder jullie openbare bandpagina, met hoes, titel, toelichting en speler. Nooit songtekst, akkoorden of namen van leden, en niemand ziet tellers.",
-      "Downloaden kies je per uitgave en staat standaard uit.",
-      "Volgen kan met een podcast-app of RSS-lezer: de bandpagina heeft een feed met jullie openbare uitgaven.",
-      "Op de pagina van de uitgave in de app staat de code om de speler op jullie eigen site in te sluiten.",
-      "Iedereen kan een openbare pagina melden via Melden, ook zonder account, bijvoorbeeld over auteursrecht. Wie meldt krijgt een kenmerk en ziet daarmee later de beslissing. De beheerder ziet de melding in Beheer → Meldingen; de band hoort nooit wie meldde.",
-      "Verbergt beheer een uitgave na een melding, dan krijgen alle leden van de band de reden en hoe ze bezwaar maken."
+      "Eigen werk breng je nu ook uit voor iedereen, ook zonder account: met een eigen pagina op jullie openbare bandpagina, een feed voor podcast-apps en een speler om op je eigen site te zetten. Staat de openbare bandpagina nog uit, dan zet je hem bij Uitbrengen meteen aan.",
+      "Downloaden kies je per uitgave. Nooit songtekst, akkoorden of namen van leden, en niemand ziet tellers.",
+      "Iedereen kan een openbare pagina of een Lesbrief melden, ook zonder account. Wie naam en contact achterlaat, hoort de beslissing; bij auteursrecht is dat verplicht. De band hoort nooit wie meldde."
     ]
   },
   {
     "id": "2026-12-18-kanaal",
     "date": "2026-12-18",
-    "title": "Kanaal: de band schrijft berichten, iedereen die is ingelogd reageert",
+    "title": "Kanaal: berichten van de band",
     "items": [
-      "Op de bandpagina (Scene → Bands) staat nu Kanaal. Leden schrijven daar korte berichten, als de band of met hun eigen naam, voor iedereen die is ingelogd of alleen voor de band en de aanhang.",
-      "Wie een bericht mag zien, kan meteen reageren, ook met een nieuw account. Links in een reactie kunnen pas na de eerste twee weken.",
-      "De band houdt het netjes: een lid verbergt een reactie (anderen zien ‘Verborgen door de band’, de schrijver ziet nog zijn eigen tekst), zet reacties met één tik op iedereen, alleen aanhang of uit, en kan iemand blokkeren. Wat er gebeurde staat in het logboek van het kanaal.",
-      "Elk bericht en elke reactie kun je melden; beheer ziet alleen wat je meestuurt.",
-      "Bij Uitbrengen staat ‘Aankondigen op het kanaal’ aan: de band zet er dan een bericht bij met een link naar de uitgave. Trek je de uitgave in, dan verdwijnt dat bericht mee.",
-      "Leden horen het in de bel als iemand reageert, hooguit één keer per uur per bericht. Nergens staan tellers: niemand ziet hoeveel reacties, lezers of volgers er zijn."
+      "Op de bandpagina staat nu Kanaal. Leden schrijven er korte berichten, als de band of onder hun eigen naam, voor iedereen die is ingelogd of alleen voor de band en de aanhang. Wie een bericht ziet, kan reageren.",
+      "De band houdt het netjes: een reactie verbergen, reacties aan, alleen voor de aanhang of uit, en een logboek van wat er gebeurde. Bij Uitbrengen kondig je de uitgave meteen aan op het kanaal.",
+      "Leden horen in de bel als iemand reageert, hooguit één keer per uur per bericht. Nergens tellers: niemand ziet hoeveel reacties of lezers er zijn."
     ]
   },
   {
     "id": "2026-12-18-volgen",
     "date": "2026-12-18",
-    "title": "Volgen: hoor het als een band of muzikant iets uitbrengt",
+    "title": "Volgen: hoor wat er nieuw is van een band of muzikant",
     "items": [
       "Op de kaart van een andere band, op een uitgave en op een Muzikantkaart staat nu Volgen. Niemand ziet wie volgt, ook de band of muzikant zelf niet.",
-      "Brengt een band die je volgt iets uit wat jij mag horen, dan krijg je één melding per band per dag, hoeveel het er ook zijn. In de melding staat Niet meer volgen.",
-      "Kies onder Ik → Instellingen ‘Nieuw van wie je volgt’ voor meldingen op dit apparaat of per e-mail. Beide staan uit tot je ze aanzet; ’s nachts wacht een melding op dit apparaat tot 9:00. Een mail noemt alleen de band, nooit de titel of de toelichting.",
-      "Het weekoverzicht Deze week in de scene noemt ook wat er nieuw is van wie je volgt, met de titels. Een ingetrokken uitgave verdwijnt uit je meldingen."
+      "Brengt wie je volgt iets uit of schrijft de band een bericht op het kanaal, dan krijg je één melding per band per dag, met Niet meer volgen erbij. Op dit apparaat of per e-mail zet je dat aan onder Ik → Instellingen → ‘Nieuw van wie je volgt’.",
+      "Het weekoverzicht noemt ook wat er nieuw is van wie je volgt."
     ]
   },
   {
     "id": "2026-12-18-akkoorden-zoeken",
     "date": "2026-12-18",
-    "title": "Akkoorden vinden, eerst bekijken, dan in je tekst",
+    "title": "Akkoorden zoeken: eerst bekijken, dan in je tekst",
     "items": [
-      "Akkoorden zoeken kijkt nu op titel en artiest, niet alleen naar je eigen Spotify-link. Elk resultaat zegt hoe het gevonden is (via je Spotify-link, via MusicBrainz, via Spotify of alleen op titel) en hoe zeker dat is.",
-      "Je ziet eerst een voorbeeld: per deel van je liedje welke akkoorden erbij komen. Pas als je ‘In de tekst zetten’ kiest, komen ze in het liedje, boven de regels van het juiste couplet of refrein, nooit als blok onderaan. Met Ongedaan maken haal je ze meteen weer weg.",
-      "Staat een schema in een andere toonsoort dan je liedje, dan zegt Akkoord dat erbij: misschien een capo of een andere versie.",
-      "Heb je de akkoorden weggehaald, dan zegt de Akkoorden-regel bij Bronnen dat ook. Je kiest dan opnieuw voorstellen, een ander resultaat of ontkoppelen. Met ‘Klopt niet’ komt dat schema voor niemand in de band meer als voorstel voor dit liedje: iedereen ziet het als ‘Eerder afgewezen’, onderaan.",
-      "Niets gevonden? Dan zegt Akkoord dat gewoon: geen akkoorden in de open datasets voor dit nummer, met erbij waarom. Je kunt meteen zelf akkoorden typen, een akkoordenloop bouwen (één voor de coupletten, eventueel één voor het refrein, eerst als voorbeeld) of een andere versie zoeken.",
-      "Akkoord vindt vaker akkoorden: elke Spotify-link van een opname in MusicBrainz telt nu mee, niet alleen de eerste. De catalogus bouwt dat bij de volgende wekelijkse ronde vanzelf opnieuw op."
+      "Akkoorden zoeken kijkt nu ook op titel en artiest, vindt vaker iets en zegt bij elk resultaat hoe zeker het is.",
+      "Je ziet eerst een voorbeeld. Kies je ‘In de tekst zetten’, dan komen de akkoorden boven de juiste regels van elk couplet en refrein. Met Ongedaan maken haal je ze meteen weer weg.",
+      "Klopt een schema niet, kies dan ‘Klopt niet’: het komt voor niemand in de band meer als voorstel. Niets gevonden? Typ zelf akkoorden of bouw een akkoordenloop."
     ]
   },
   {
     "id": "2026-12-18-elk-soort-werk-op-een-machine",
     "date": "2026-12-18",
-    "title": "Machines: ook video’s, foto’s en timing",
+    "title": "Voor beheerders: al het werk op een machine",
     "items": [
-      "Een machine kan nu ook videokopieën maken, foto’s en video’s klaarmaken (HEIC naar JPEG, voorbeeldbeeld, formaat) en de timing van een opname schatten. Vink het aan op de kaart van de machine in Beheer → Machines.",
-      "De locatie gaat er altijd eerst uit, op deze server. Ook een HEIC-foto wordt nu eerst hier schoongemaakt; pas daarna mag een machine hem omzetten. Een bestand dat niet schoon te krijgen is, gaat nooit naar een machine.",
-      "Voor timing krijgt een machine alleen het geluid en geeft het alleen getallen terug. De tekst en de opbouw van het liedje blijven op deze server, die het voorstel zelf maakt.",
-      "Alles wat een machine terugstuurt, wordt hier gecontroleerd voordat het gebruikt wordt. Alleen Locatie weghalen en Duur en formaat lezen blijven altijd op deze server; de kaart zegt waarom.",
-      "Video en Automatisch uitlijnen staan bij Plannen nu ook als beschikbaar wanneer alleen een machine ze kan."
+      "Een machine kan nu ook video’s en foto’s klaarmaken en de timing van een opname schatten. Vink het aan op de kaart van de machine in Beheer → Machines.",
+      "Deze server haalt de locatie er altijd eerst uit en controleert alles wat een machine terugstuurt. Een machine krijgt nooit songtekst.",
+      "Bij Plannen staan video en automatisch uitlijnen ook als beschikbaar wanneer alleen een machine ze kan."
     ]
   },
   {
