@@ -142,9 +142,11 @@ func (c *client) appJobs(ctx context.Context) bool {
 }
 
 // cpuFree: CPU derivations wait while the box is busy, as Partijen do.
+// The monitor's memory veto (8 GiB free for a separation model) does not
+// apply: ffmpeg needs a fraction of that.
 func cpuFree(s stemload.Status) bool {
 	for _, d := range s.Devices {
-		if d.ID == "cpu" && (d.Reason == "busy" || d.Reason == "memory") {
+		if d.ID == "cpu" && d.Reason == "busy" {
 			return false
 		}
 	}

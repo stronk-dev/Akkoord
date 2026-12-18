@@ -5,7 +5,7 @@ Run Akkoord by itself first. Choose [Partijen](stems/README.md) for audio separa
 | Installation | Required services | What changes |
 |---|---|---|
 | Local recordings | Akkoord | The app owns the database and local files. Recording and playback work without a GPU, network disk or provider. Optional ffmpeg jobs also run here. |
-| CPU or GPU separation | Akkoord and Partijen on the same host | The worker needs model files and temporary space. A GPU is optional. Enabling can queue historical audio including private rounds. |
+| CPU or GPU separation, waveform and listening copy | Akkoord and the processing worker on the same host | The worker needs model files and temporary space. A GPU is optional. Enabling can queue historical audio including private rounds. |
 | Mirrored recordings | Akkoord and one storage host | The worker verifies its mounts and initiates a connection to the app. A local mirror remains the first read. Partijen is optional. |
 | App, separate GPU host and separate disk host | Future design only | The current Partijen listener is local. Moving the app alone breaks this arrangement. Keep compute together with the app until a separately reviewed transport, job isolation, cutover and rollback exist. |
 

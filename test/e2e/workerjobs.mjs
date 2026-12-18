@@ -1,0 +1,86 @@
+// The processing worker makes the waveform and listening copy (DESIGN §9,
+// "Processing worker"). The app runs without its own ffmpeg; akkoord-stems
+// with -kinds peaks,proxy and the real ffmpeg claims both jobs over the
+// loopback listener. A private round's results reach only its uploader.
+// usage: node test/e2e/workerjobs.mjs <base> <invite Anna> <invite Bas> <akkoord binary> <db>
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { execFileSync, spawn } from 'node:child_process';
+import { page, check, finish, sleep } from './cdp.mjs';
+
+const [base, invA, invB, bin, db] = process.argv.slice(2);
+const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, q], { encoding: 'utf8' }).trim();
+let worker, state;
+
+try {
+  const ff = (() => { try { return execFileSync('sh', ['-c', 'command -v ffmpeg'], { encoding: 'utf8' }).trim() } catch { return '' } })();
+  check(!!ff, 'the runner has a real ffmpeg for the worker');
+  const stems = join(dirname(bin), 'akkoord-stems');
+  execFileSync('go', ['build', '-o', stems, './cmd/akkoord-stems'], { stdio: 'inherit' });
+  state = mkdtempSync(join(tmpdir(), 'akkoord-e2e-worker-'));
+  const listen = '127.0.0.1:' + (+new URL(base).port + 1);
+  worker = spawn(stems, ['-server', listen, '-token-file', db + '.token', '-state', state, '-devices', 'cpu',
+    '-kinds', 'peaks,proxy', '-models', 'none', '-ffmpeg', ff], { stdio: ['ignore', 'inherit', 'inherit'] });
+
+  const A = await page(base);
+  await A.join(invA, 'Anna');
+  const B = await page(base);
+  await B.join(invB, 'Bas');
+  // Bas listens to the band's live channel for the whole run.
+  await B.go('/opnames');
+  await B.ev(`window.__jobs=[];const es=new EventSource('/api/live?client=bas-e2e');es.onmessage=m=>{try{const e=JSON.parse(m.data);if(e.type==='job'||e.type==='changed'&&/recordings\\/1$/.test(e.path||''))window.__jobs.push(e)}catch{}}`);
+
+  // The worker reports its capabilities after the ffmpeg self-check.
+  check(await A.until(`return (await (await fetch('/api/recordings/caps')).json()).ffmpeg===false`), 'the app itself has no ffmpeg');
+  const ok = await A.ev(`const n=8000,b=new Uint8Array(44+2*n),d=new DataView(b.buffer),tag=(i,s)=>[...s].forEach((c,j)=>b[i+j]=c.charCodeAt(0));
+    tag(0,'RIFF');d.setUint32(4,b.length-8,true);tag(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);
+    d.setUint32(24,8000,true);d.setUint32(28,16000,true);d.setUint16(32,2,true);d.setUint16(34,16,true);tag(36,'data');d.setUint32(40,2*n,true);
+    for(let i=0;i<n;i++)d.setInt16(44+2*i,Math.round(8000*Math.sin(2*Math.PI*440*i/8000)),true);
+    const headers={'X-Akkoord':'1','Content-Type':'application/json'};
+    const rec=await (await fetch('/api/recordings',{method:'POST',headers,body:JSON.stringify({name:'Prive ronde',day:'2026-12-12',size:b.length})})).json();
+    const path='/api/recordings/'+rec.id;
+    return rec.id===1&&(await fetch(path+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b})).ok&&(await fetch(path+'/complete',{method:'POST',headers})).ok`);
+  check(ok, 'a private round uploaded');
+  check(await A.until(`const r=await (await fetch('/api/recordings/1')).json();return r.peak_rate===16000&&r.proxy==='webm'`, 60000),
+    'the worker made the waveform and the listening copy', sql(`SELECT kind,state,runner_id,reason FROM jobs`));
+  check(sql(`SELECT group_concat(kind||':'||runner_id||':'||state,',') FROM (SELECT * FROM jobs WHERE kind IN ('peaks','proxy') ORDER BY kind)`) === 'peaks:worker:done,proxy:worker:done',
+    'both ran on the worker', sql(`SELECT kind,runner_id,state FROM jobs`));
+  check(await A.ev(`const p=await (await fetch('/api/recordings/1/peaks')).json();return p.rate===16000&&p.levels.length===3&&p.levels[0].count>=62`), 'waveform levels are served');
+  check(await A.ev(`const r=await fetch('/api/recordings/1/audio?v=proxy');return r.ok&&(r.headers.get('Content-Type')||'').includes('webm')`), 'the listening copy plays');
+  await A.go('/opnames/1');
+  check(await A.until(`return !!document.getElementById('rCanvas')&&[...document.querySelectorAll('[data-a=norm][data-v="1"]')].some(b=>b.dataset.tip.includes('lichte versie van de server'))`),
+    'the recording page offers Genormaliseerd from the server copy');
+  if (process.env.E2E_SHOTS) { await A.size(1440, 900); await A.shot(process.env.E2E_SHOTS + '/workerjobs-1440.png'); await A.size(390, 844); await A.shot(process.env.E2E_SHOTS + '/workerjobs-390.png') }
+
+  // A bandmate sees nothing of a private round, live or by id.
+  check(await B.ev(`return (await fetch('/api/recordings/1')).status===404&&(await fetch('/api/recordings/1/peaks')).status===404`), 'Bas gets 404 on the private round');
+  await sleep(500);
+  check(await B.ev(`return window.__jobs.length===0`), 'Bas got no job events', await B.ev(`return window.__jobs`));
+
+  // The admin sees the runner and where each kind may run, without titles.
+  execFileSync(bin, ['admin', 'grant', '-account', sql(`SELECT account_id FROM members WHERE name='Anna' LIMIT 1`), '-data', db]);
+  const jobs = await A.ev(`return (await fetch('/api/admin/jobs')).json()`);
+  check(Array.isArray(jobs) && jobs.filter(j => j.kind === 'peaks' || j.kind === 'proxy').every(j => j.runner === 'worker') && !JSON.stringify(jobs).includes('Prive'),
+    'admin rows name the worker and no title', jobs);
+  const pl = await A.ev(`return (await fetch('/api/admin/job-placement')).json()`);
+  check(pl.kinds.find(k => k.kind === 'peaks')?.mode === 'auto' && pl.worker.join() === 'peaks,proxy', 'placement: waveform on the worker, else here', pl);
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await A.size(w, h);
+    await A.go('/beheer?tab=server');
+    await A.ev(`document.getElementById('admJobs')?.scrollIntoView({block:'start',behavior:'instant'})`);
+    check(await A.until(`const j=document.getElementById('admJobs');return j&&j.querySelector('[data-worker-kinds]')?.textContent.includes('Golfvorm')&&
+      [...j.querySelectorAll('.admjob [data-runner]')].some(e=>e.textContent==='Verwerker')`, 10000), 'Beheer → Verwerking names the worker at ' + w);
+    check(await A.ev(`return [...document.querySelectorAll('#admPlacement .admplace select')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0})`), 'placement controls fit at ' + w);
+    if (process.env.E2E_SHOTS) await A.shot(process.env.E2E_SHOTS + '/workerjobs-beheer-' + w + '.png');
+  }
+  // Changing a kind saves with its revision.
+  await A.ev(`const s=document.querySelector('#admPlacement [data-kind=proxy] [data-mode]');s.value='app';s.dispatchEvent(new Event('change'))`);
+  check(await A.until(`return (await (await fetch('/api/admin/job-placement')).json()).kinds.find(k=>k.kind==='proxy').mode==='app'`), 'listening copy moved to this server');
+  check(await A.ev(`return (await fetch('/api/admin/job-placement/proxy',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({mode:'auto',fallback_s:60,rev:1})})).status===409`), 'a stale revision is refused');
+  check(await B.ev(`return (await fetch('/api/admin/job-placement')).status===404`), 'a member cannot read placement');
+} catch (e) { finish(e) } finally {
+  worker?.kill('SIGTERM');
+  if (state) rmSync(state, { recursive: true, force: true });
+}
+finish();

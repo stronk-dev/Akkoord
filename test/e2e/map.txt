@@ -71,9 +71,9 @@ test/*.ts                       NONE
 web/dist/**                     NONE
 internal/catalog/build.py       NONE
 tools/stems/**                  partijen jobs
-cmd/akkoord-stems/**            partijen jobs
-internal/stemload/**            jobs
-internal/server/stems.go        partijen jobs
+cmd/akkoord-stems/**            partijen jobs workerjobs
+internal/stemload/**            jobs workerjobs
+internal/server/stems.go        partijen jobs workerjobs
 internal/server/stemoutput.go   partijen jobs
 web/src/app/stemload.ts         jobs
 test/e2e/map_test.go            NONE
@@ -119,7 +119,7 @@ web/src/app/offlineplan.ts      offline offlinenext
 web/src/app/install.ts          install
 web/src/app/ik.ts               install
 test/e2e/install.mjs            SELF
-web/src/app/beheer.ts           jobs admin about trust profile pleinen lineup datarights notify agenda partijen journeys plans
+web/src/app/beheer.ts           jobs workerjobs admin about trust profile pleinen lineup datarights notify agenda partijen journeys plans
 web/src/app/adminlists.ts       admin about trust pleinen datarights journeys
 web/src/app/admindashboard.ts   admin jobs datarights journeys plans
 web/src/app/adminworkers.ts     jobs admin
@@ -133,7 +133,7 @@ internal/server/credentials.go  signin bands
 internal/store/credentials.go   signin bands
 internal/store/pairing.go       signin bands
 internal/store/sessions.go      signin bands band admin nightpage tracks judge
-internal/server/admin.go        jobs admin about trust profile pleinen datarights notify plans
+internal/server/admin.go        jobs workerjobs admin about trust profile pleinen datarights notify plans
 internal/store/admin.go         admin trust profile lineup datarights notify partijen plans
 web/src/app/about.ts            about admin
 internal/server/about.go        about
@@ -358,9 +358,9 @@ internal/vaultdisk/*.go         jobs recordings partijen
 internal/vaultcodec/*.go        jobs recordings partijen
 cmd/akkoord-storage/*.go        jobs recordings partijen
 internal/store/placement.go     jobs recordings datarights partijen
-internal/server/jobrunner.go    jobs recordings recnoff recedit recformats photos partijen
-internal/store/jobs.go           jobs recordings recnoff recedit recformats photos partijen plans
-internal/server/recjobs.go      jobs recordings recedit recformats songrecs nightpage partijen
+internal/server/jobrunner.go    jobs workerjobs recordings recnoff recedit recformats photos partijen
+internal/store/jobs.go           jobs workerjobs recordings recnoff recedit recformats photos partijen plans
+internal/server/recjobs.go      jobs workerjobs recordings recedit recformats songrecs nightpage partijen
 internal/server/recprivacy.go   recordings recedit recformats recordingdates recnoff photos songrecs nightpage judge
 internal/store/recderive.go     recordings recedit recformats songrecs nightpage
 internal/server/takes.go        recordings recedit search songrecs nightpage judge partijen
@@ -368,9 +368,14 @@ internal/store/takes.go         recordings recedit search songrecs nightpage
 internal/store/takename.go      recordings recedit songrecs
 internal/server/library.go      recordings recedit recformats recordingdates recnoff photos played songrecs tracks
 internal/store/library.go       recordings recedit recformats recordingdates recnoff photos played songrecs tracks samples judge
-internal/server/ffmpeg.go       recordings recedit recformats recnoff photos songrecs
+internal/server/ffmpeg.go       recordings recedit recformats recnoff photos songrecs workerjobs
+internal/mediaproc/*_test.go    NONE
+internal/mediaproc/**           recordings recedit recformats songrecs photos workerjobs
+internal/server/workjobs.go     workerjobs jobs recordings recnoff
+internal/server/workjobs_test.go NONE
+internal/store/jobplacement.go  workerjobs jobs
+internal/store/jobplacement_test.go NONE
 internal/server/diskfree_*.go   recordings photos songrecs
-internal/server/prio_*.go       recordings recformats songrecs
 internal/server/media*.go       photos recordings songrecs
 internal/store/media.go         photos recordings songrecs
 

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -26,6 +27,7 @@ type fakeWorker struct {
 	t        *testing.T
 	endpoint string
 	secret   string
+	token    string // the credential file
 }
 
 func (f fakeWorker) do(method, route, lease string, body []byte, hdr map[string]string) (int, []byte) {
@@ -124,7 +126,7 @@ func workerApp(t *testing.T) (*server, *httptest.Server, fakeWorker, string) {
 	ts := httptest.NewServer(h)
 	t.Cleanup(func() { ts.Close(); h.Close(); conn.Close() })
 	s := h.jobs.s
-	return s, ts, fakeWorker{t, "http://" + s.stems.listener.Addr().String(), secret}, recDir
+	return s, ts, fakeWorker{t, "http://" + s.stems.listener.Addr().String(), secret, token}, recDir
 }
 
 func waitFor(t *testing.T, what string, ok func() bool) {
@@ -397,5 +399,57 @@ func TestWorkerPeaksMatchLocal(t *testing.T) {
 	b, _ := os.ReadFile(filepath.Join(dir, "worker.webm"))
 	if code := w.complete(c.Lease, []output{{"proxy.webm", b}}, map[string]any{"duration": wd}, false); code != 204 {
 		t.Fatalf("proxy complete %d", code)
+	}
+}
+
+// The real akkoord-stems binary with the real ffmpeg, against an app
+// without its own: an upload gets its waveform and listening copy.
+func TestRealWorkerBinary(t *testing.T) {
+	if os.Getenv("AKKOORD_FFMPEG_TEST") != "1" {
+		t.Skip("set AKKOORD_FFMPEG_TEST=1 to run against the real ffmpeg")
+	}
+	ff, _ := FindFFmpeg("", "")
+	if ff == "" {
+		t.Skip("no ffmpeg on PATH")
+	}
+	s, ts, w, _ := workerApp(t)
+	bin := filepath.Join(t.TempDir(), "akkoord-stems")
+	build := exec.Command("go", "build", "-o", bin, "./cmd/akkoord-stems")
+	build.Dir = "../.."
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v %s", err, out)
+	}
+	state := filepath.Join(t.TempDir(), "state")
+	os.Mkdir(state, 0700)
+	cmd := exec.Command(bin, "-server", w.endpoint[len("http://"):], "-token-file", w.token, "-state", state, "-devices", "cpu",
+		"-kinds", "peaks,proxy", "-ffmpeg", ff)
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cmd.Process.Signal(os.Interrupt); cmd.Wait() })
+	ctx := t.Context()
+	ws, _ := s.st.CreateWorkspace(ctx, "Band")
+	a := joined(t, ts, s.st, ws, "Anna")
+	waitFor(t, "worker caps", func() bool { return len(s.stems.remoteKinds()) == 2 })
+	_, id := partUpload(t, a, partFixture())
+	for end := time.Now().Add(60 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		rec, _ := s.st.Recording(ctx, ws, id)
+		if rec.PeakRate == peakRate && rec.Proxy == "webm" {
+			break
+		}
+		if time.Now().After(end) {
+			var states string
+			s.st.DB.QueryRow(`SELECT group_concat(kind||':'||state||':'||runner_id||':'||reason) FROM jobs`).Scan(&states)
+			t.Fatalf("not derived: %+v %s", rec, states)
+		}
+	}
+	var runners string
+	s.st.DB.QueryRow(`SELECT group_concat(runner_id) FROM jobs WHERE kind IN ('peaks','proxy')`).Scan(&runners)
+	if runners != "worker,worker" {
+		t.Fatalf("runners %q", runners)
+	}
+	if left, _ := filepath.Glob(filepath.Join(state, "work-*")); len(left) != 0 {
+		t.Fatalf("scratch left %v", left)
 	}
 }
