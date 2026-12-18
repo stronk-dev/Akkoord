@@ -588,8 +588,11 @@ holds *Statistiek*, the gallery and the Kroniek.
 - **Overzicht** (`/band`): *Statistiek*, the members gallery and the Kroniek.
 - **Bandpagina** (`/band/bandpagina`): a state line ("Openbaar op /p/… ·
   Bekijken · Link kopiëren", or "Alleen voor ingelogde bands op deze
-  server"), then *Over de band*, *Op de bandpagina* (§4ad), *Uitgaven* (lid)
-  and *Gevonden worden* (bandgids, Repertoire-overlap, Boekbaar). *Over de
+  server"), jump buttons, then the monthly parts first: *Kanaal* (the way to
+  the band's own channel on its scene page: *Bericht plaatsen* for a lid,
+  which lands on the composer, and *Kanaal bekijken*; Overzicht links to it
+  too), *Uitgaven* (lid), then *Over de band*, *Op de bandpagina* (§4ad) and
+  *Gevonden worden* (bandgids, Repertoire-overlap, Boekbaar). *Over de
   band* has *Bewerken* (logo, bio; any member; the logo row
   has *Logo of foto kiezen*, *Foto maken* with the back camera
   (`capture="environment"`) or the webcam window titled *Bandfoto maken*, not
@@ -3310,7 +3313,9 @@ every group and shows each result with its group name.
 
 ### Band → Leden, Bandpagina and Instellingen
 
-Built with U40d (18 Dec 2026). Until U40e, the first tab is a plain
+Built with U40d (18 Dec 2026). The reach audit (U46) asked for the band's
+own channel to be reachable and for the frequent parts on top, so Bandpagina
+opens with *Kanaal* and *Uitgaven* before the editors. Until U40e, the first tab is a plain
 *Overzicht* with *Statistiek*, the gallery and the Kroniek, and the large
 header stays on every tab.
 

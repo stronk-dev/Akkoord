@@ -3,9 +3,10 @@
 //   /band/leden              Leden        #wacht (departures, In memoriam, requests, approvals, reclaims),
 //                                         #ledenlijst, #uitnodigen (invite, active links, Iemand zoeken),
 //                                         #afspraken (Bandafspraken) and #leerlijst (lineup.ts)
-//   /band/bandpagina         Bandpagina   everything others see: #overdeband (logo, bio), the band page
-//                                         (bandpage.ts), #uitgaven (releases.ts) and #gevonden (bandgids,
-//                                         repertoire overlap, Boekbaar)
+//   /band/bandpagina         Bandpagina   everything others see: #kanaal (the way to the band's channel,
+//                                         kanaal.ts), #uitgaven (releases.ts), #overdeband (logo, bio), the
+//                                         band page (bandpage.ts) and #gevonden (bandgids, repertoire overlap,
+//                                         Boekbaar); the monthly parts first
 //   /band/pot                Pot          the band's money as a ledger (pot.ts; lid and invaller)
 //   /band/podium             Podium       stage plot and input list (plot.ts; lid and invaller)
 //   /band/spullen            Spullen      equipment and loans (gear.ts, lid only)
@@ -62,7 +63,7 @@ const SET_AT: Record<string, [SetGroup, string?]> = {
 const SECTION_TAB: Record<string, BandTab> = {
   kroniek: 'overzicht',
   wacht: 'leden', ledenlijst: 'leden', uitnodigen: 'leden', afspraken: 'leden', leerlijst: 'leden',
-  overdeband: 'bandpagina', bPageBox: 'bandpagina', uitgaven: 'bandpagina', gevonden: 'bandpagina', bGids: 'bandpagina', bandgids: 'bandpagina', boekbaar: 'bandpagina',
+  kanaal: 'bandpagina', overdeband: 'bandpagina', bPageBox: 'bandpagina', uitgaven: 'bandpagina', gevonden: 'bandpagina', bGids: 'bandpagina', bandgids: 'bandpagina', boekbaar: 'bandpagina',
   ...Object.fromEntries(Object.keys(SET_AT).map(k => [k, 'instellingen' as BandTab])),
 };
 const OLD_ROUTE = /\/band\/(kroniek|afspraken|leerlijst|podiumplan)\/?$/;
@@ -290,9 +291,21 @@ function logoRow(b: Band) {
         ${b.logo ? '<button type="button" class="sm" data-b="rmlogo">Weghalen</button>' : ''}</span><input type="file" id="bLogoFile" accept="${TYPES.join(',')}" hidden>${captureInput('bLogoCam', 'environment')}</div>`;
 }
 
+/** The band's own channel lives on its scene page (kanaal.ts); this is the way there. */
+const channelPath = (me: NonNullable<typeof app.me>) => `/scene/bands/${me.workspace.id}`;
+
+/** Bandpagina → Kanaal: what the channel is, and the ways to write and read it. */
+function kanaalPane(me: NonNullable<typeof app.me>) {
+  return `<h3 id="kanaalH">${icon('chat')} Kanaal</h3>
+    <p class="small">Korte berichten van de band, voor wie jullie volgt, jullie aanhang en wie de bandpagina opent. Nooit tellers.</p>
+    <div class="row">${tier() === 'lid' ? `<a class="btn pri sm" id="bPost" href="${channelPath(me)}#knCompose">${icon('send')} Bericht plaatsen</a>` : ''}
+      <a class="btn sm" id="bChannel" href="${channelPath(me)}#knChannel">Kanaal bekijken</a></div>`;
+}
+
 /** Overzicht: Statistiek and the members gallery (the Kroniek follows in its own section). */
 function overviewPane(me: NonNullable<typeof app.me>) {
-  return `<div class="row"><button data-b="stats" data-tip="Wat speelden we waar, hoe vaak, en het jaar in het kort">Statistiek</button></div>
+  return `<div class="row"><button data-b="stats" data-tip="Wat speelden we waar, hoe vaak, en het jaar in het kort">Statistiek</button>
+      <a class="btn" href="${channelPath(me)}#knChannel" data-tip="Berichten van de band voor volgers en aanhang">${icon('chat')} Kanaal</a></div>
     <h3>Leden</h3>
     <ul class="gallery" id="bGallery">${gallery(me.id)}</ul>`;
 }
@@ -430,9 +443,17 @@ function draw() {
     root.innerHTML = `<div id="bHeadBox"></div><div id="bProf" class="bpane"></div>
       <section id="kroniek" class="bpane bsec" aria-labelledby="kroniekH"><h3 id="kroniekH">${icon('calendar')} Kroniek</h3><div id="bKron" class="bpane"></div></section>
       <div id="bPageTop" class="bpane"><p class="small bpstate" id="bpState" role="status" hidden></p>
-        <section id="overdeband" class="bsec" aria-labelledby="overdebandH"><h3 id="overdebandH">${icon('mic')} Over de band</h3><div id="bAbout"></div></section></div>
-      <div id="bPageBox" class="bpane"></div>
+        <nav class="jlinks lnjump" aria-label="Naar een deel van Bandpagina">
+          <a class="btn sm" href="/band/bandpagina#kanaal">Kanaal</a>
+          <a class="btn sm lidonly" href="/band/bandpagina#uitgaven">Uitgaven</a>
+          <a class="btn sm" href="/band/bandpagina#overdeband">Over de band</a>
+          <a class="btn sm" href="/band/bandpagina#bPageBox">Op de bandpagina</a>
+          <a class="btn sm" href="/band/bandpagina#gevonden">Gevonden worden</a>
+        </nav>
+        <section id="kanaal" class="bsec" aria-labelledby="kanaalH"></section></div>
       <section id="uitgaven" class="bpane bsec" hidden></section>
+      <section id="overdeband" class="bpane bsec" aria-labelledby="overdebandH"><h3 id="overdebandH">${icon('mic')} Over de band</h3><div id="bAbout"></div></section>
+      <div id="bPageBox" class="bpane"></div>
       <section id="gevonden" class="bpane bsec" aria-labelledby="gevondenH"><h3 id="gevondenH">${icon('search')} Gevonden worden</h3>
         <p class="small">Hoe andere bands en organisatoren jullie vinden op deze server.</p>
         <div id="bGids" class="bslot" data-slot="directory-settings" hidden></div><!-- talkview.ts: "vindbaar in de bandgids" -->
@@ -451,12 +472,13 @@ function draw() {
   fillFacts();
   fillState();
   put($('bProf'), overviewPane(me));
+  put($('kanaal'), kanaalPane(me));
   if (!(editing && $('bAbout').querySelector('#bEdit textarea:focus'))) put($('bAbout'), aboutPane());
   put($('bLeden'), ledenPane(me));
   redrawReclaims();
   if (!document.activeElement?.matches('#bNameIn')) put(document.getElementById('bgBand'), nameRow());
   put(document.getElementById('bgToegang'), tier() === 'lid' ? secondLidRow() : '');
-  for (const [k, id] of [['overzicht', 'bProf'], ['overzicht', 'kroniek'], ['bandpagina', 'bPageTop'], ['bandpagina', 'bPageBox'], ['bandpagina', 'gevonden'], ['leden', 'bLeden'], ['leden', 'afspraken'], ['leden', 'leerlijst'], ['instellingen', 'bConf'], ['pot', 'bPot'], ['spullen', 'bNeeds'], ['spullen', 'bGear'], ['podium', 'bPodium']]) $(id).hidden = k !== tab;
+  for (const [k, id] of [['overzicht', 'bProf'], ['overzicht', 'kroniek'], ['bandpagina', 'bPageTop'], ['bandpagina', 'overdeband'], ['bandpagina', 'bPageBox'], ['bandpagina', 'gevonden'], ['leden', 'bLeden'], ['leden', 'afspraken'], ['leden', 'leerlijst'], ['instellingen', 'bConf'], ['pot', 'bPot'], ['spullen', 'bNeeds'], ['spullen', 'bGear'], ['podium', 'bPodium']]) $(id).hidden = k !== tab;
   $('uitgaven').hidden = tab !== 'bandpagina' || tier() !== 'lid'; // the band's releases (releases.ts)
   if (tab === 'pot' && !$('bPot').dataset.bound) showPot($('bPot'));
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#bTabs a')) { const on = a.dataset.tab === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') }

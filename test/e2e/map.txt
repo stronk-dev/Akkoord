@@ -1010,7 +1010,7 @@ web/src/app/security.ts          shutdown
 test/e2e/shutdown.mjs            SELF
 
 # ---- a band's channel: posts and replies (DESIGN §7.0.5, P3) --------------------
-web/src/app/kanaal.ts            kanaal
+web/src/app/kanaal.ts            kanaal band
 internal/server/posts.go         kanaal release
 internal/server/posts_test.go    NONE
 internal/store/posts.go          kanaal

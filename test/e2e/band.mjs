@@ -114,7 +114,7 @@ try {
   check(await B.until(`return document.getElementById('who').textContent.includes('Bas')`, 9000), 'approval: applicant joins');
   await B.size(1280, 900);
   await A.send('Page.bringToFront');
-  await A.go('/band/leden#uitnodigen');
+  await A.go('/band/leden');
   await A.until(`return !!document.querySelector('#activeLinks [data-revoke]')`);
   // Right click on a link: revoke from the menu, then confirm on the button.
   const [lx, ly] = await A.ev(`const g=document.querySelector('#activeLinks .grant');g.scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,50));const r=g.getBoundingClientRect();return [r.x+20,r.y+10]`);
@@ -173,10 +173,15 @@ try {
   await B.go('/band#bPageBox');
   check(await B.until(`return ${rel}==='/band/bandpagina'&&document.querySelector('#bTabs a.on')?.dataset.tab==='bandpagina'&&!document.getElementById('bPageBox').hidden`), 'bandpagina: the old /band#bPageBox opens the Bandpagina tab');
   const bp = await B.until(`const s=document.getElementById('bpState');if(!s||s.hidden||!document.getElementById('opdebandpagina'))return null;
-    const order=['bpState','overdeband','bPageBox','uitgaven','gevonden'].map(id=>document.getElementById(id));
-    return {state:s.textContent.trim(),edit:!!document.querySelector('#overdeband [data-b=edit]'),order:order.every((e,i)=>!i||order[i-1].compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING),
+    const order=['bpState','kanaal','uitgaven','overdeband','bPageBox','gevonden'].map(id=>document.getElementById(id));
+    const k=document.getElementById('kanaal'),post=k?.querySelector('#bPost'),kr=k?.getBoundingClientRect();
+    return {state:s.textContent.trim(),edit:!!document.querySelector('#overdeband [data-b=edit]'),
+      post:post?.textContent.trim()==='Bericht plaatsen'&&/\/scene\/bands\/\d+#knCompose$/.test(post.getAttribute('href')),kanaalTop:kr&&kr.top<innerHeight,order:order.every((e,i)=>!i||order[i-1].compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING),
       gids:!!document.querySelector('#gevonden #bGids'),fits:${fitsNow}}`, 8000);
-  check(bp && /Alleen voor ingelogde bands/.test(bp.state) && bp.edit && bp.order && bp.gids && bp.fits, 'bandpagina (390): state line, Over de band, Op de bandpagina, Uitgaven, Gevonden worden, in that order, fitting', bp);
+  check(bp && /Alleen voor ingelogde bands/.test(bp.state) && bp.edit && bp.post && bp.kanaalTop && bp.order && bp.gids && bp.fits, 'bandpagina (390): state line, Kanaal with Bericht plaatsen above the fold, Uitgaven, Over de band, Op de bandpagina, Gevonden worden, fitting', bp);
+  // Bericht plaatsen leads to the band's own channel with the composer ready.
+  await B.click('#bPost');
+  check(await B.until(`return /^\\/scene\\/bands\\/\\d+$/.test(${rel})&&document.activeElement?.closest('#knCompose')!=null`, 8000), 'bandpagina: Bericht plaatsen opens the channel with the composer focused');
   await B.go('/band/instellingen#bandgids');
   check(await B.until(`return ${rel}==='/band/bandpagina'&&!!document.querySelector('#gevonden #tProfile [name=listed]')`, 8000), 'bandpagina: the old /band/instellingen#bandgids lands on Gevonden worden');
   if (process.env.E2E_SHOTS) await B.shot(`${process.env.E2E_SHOTS}/bandpagina-390.png`);
@@ -347,7 +352,7 @@ try {
   check(await C.until(`return document.getElementById('inbT').textContent.includes('Ben jij anna?')`), 'join: same name warns', await C.text('#inbT'));
   await C.ev(`[...document.querySelectorAll('#inbA button')].find(b=>b.textContent==='Niet nu').click()`);
   check(await C.ev(`return (await fetch('/api/me')).status`) === 401, 'join: warning did not log in');
-  await A.go('/band/leden#uitnodigen');
+  await A.go('/band/leden');
   await A.until(`return !!document.querySelector('[data-revoke]')`);
   await A.click('[data-revoke]'); await A.click('[data-revoke]');
   await A.until(`return !document.querySelector('[data-revoke]')`);
