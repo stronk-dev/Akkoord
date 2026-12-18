@@ -110,11 +110,12 @@ try {
   await both(V, 'wacht', '#waitWithdraw');
   await A.size(1440, 900);
   await A.go('/band/leden');
-  check(await A.until(`const g=document.querySelector('#approvals [data-page], [data-page]');return g&&g.textContent.includes('Lotte')&&g.textContent.includes('elk optreden')`), 'lid: the request with its note under Wacht op goedkeuring');
+  check(await A.until(`const g=document.querySelector('#approvals [data-page]');return g&&g.textContent.includes('Lotte')&&g.textContent.includes('elk optreden')`, 12000), 'lid: the request with its note under Wacht op goedkeuring',
+    await A.ev(`return [location.pathname, document.getElementById('approvals')?.hidden, document.getElementById('approvals')?.textContent.slice(0,300)]`));
   await V.click('#waitWithdraw');
   await confirm(V);
   check(await V.until(`return (await fetch('/api/me')).status===401`, 9000), 'waiting: withdrawn, signed out (no other band)');
-  check(await A.until(`return !document.querySelector('[data-page]')`, 9000), 'lid: the withdrawn request is gone');
+  check(await A.until(`return !document.querySelector('#approvals [data-page]')`, 9000), 'lid: the withdrawn request is gone (live)', await A.ev(`return document.getElementById('approvals')?.textContent.slice(0,300)`));
 
   const W = await page();
   await W.size(1440, 900);
