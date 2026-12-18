@@ -44,6 +44,9 @@ func newJobRunner(s *server) *jobRunner {
 			kinds = append(kinds, "probe")
 		}
 	}
+	if s.media != nil {
+		kinds = append(kinds, "mclean") // HEIC blanking is pure Go
+	}
 	if s.mediaFF() {
 		kinds = append(kinds, "mprep", "mstream")
 	}

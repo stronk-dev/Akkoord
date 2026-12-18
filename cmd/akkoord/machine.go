@@ -45,7 +45,7 @@ func machineMode(args []string) error {
 	catalogueBudget := fs.Int64("catalogue-budget-mib", 0, "most MiB the catalogue may use (default 50 GiB)")
 	kinds := fs.String("kinds", "", "limit the processing kinds offered (comma-separated; default: every kind the self-check passes)")
 	ffmpeg := fs.String("ffmpeg", "", `ffmpeg for processing (default: "ffmpeg" on PATH; "none" offers no processing)`)
-	ffprobe := fs.String("ffprobe", "", `ffprobe to check listening copies (default: PATH; "none": off)`)
+	ffprobe := fs.String("ffprobe", "", `ffprobe to check listening copies and read videos (default: PATH; "none": off, and no video kinds)`)
 	work := fs.String("work", "", "private scratch for processing (default: work/ in -state)")
 	models := fs.String("models", "/opt/akkoord-stems/models", "Partijen: verified ONNX model folder (installed separately)")
 	script := fs.String("script", "/opt/akkoord-stems/worker.py", "Partijen: separator script")
@@ -78,7 +78,7 @@ func machineMode(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	slog.Info("akkoord machine", "version", version.Version)
-	probe := machine.Probe{FFmpeg: *ffmpeg, Restrict: restrict, Parts: func() bool { return procworker.PartsReady(*script, *python, *models) }}
+	probe := machine.Probe{FFmpeg: *ffmpeg, FFprobe: *ffprobe, Restrict: restrict, Parts: func() bool { return procworker.PartsReady(*script, *python, *models) }}
 	proc := probe.Run(ctx)
 	lanes := &machine.Lanes{
 		Store:     machine.StoreConfig{Root: *storeDir, Mount: *storeMount, Backing: backing, BudgetMiB: *storeBudget},

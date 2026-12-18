@@ -39,9 +39,21 @@ import (
 // chapter comes back as render.webm; a publish job sends each take as
 // take-<chapter>.webm with POST /complete?part=<chapter>, which installs
 // that take at once, and ends with a POST /complete without part.
+//
+// Alignment (align, align-vocal): the machine decodes the mix or the
+// vocals and returns envelope.f32, one amplitude per 50 ms. It never gets
+// the song, its structure or any id of it; this server checks the length
+// and matches the envelope against the sheet itself.
+//
+// Media (mprep, mstream; workmedia.go): only for an item whose location
+// was removed here already (store.MediaStaysSQL). Removing it (mclean) and
+// reading a fresh upload (probe) stay on this server.
 
 // workKinds are the derivation kinds the worker may claim in this release.
-var workKinds = []string{"peaks", "proxy", "short", "chapter", "publish"}
+var workKinds = []string{"peaks", "proxy", "short", "chapter", "publish", "mstream", "align", "align-vocal", "mprep"}
+
+// mediaKind: the job works on a photo or video, not a recording.
+func mediaKind(kind string) bool { return kind == "mprep" || kind == "mstream" }
 
 // workOutputs is the allowlist of output names per kind. A publish job's
 // names are take-<chapter>.webm for the chapters of its recipe.
@@ -50,6 +62,12 @@ var workOutputs = map[string][]string{
 	"proxy":   {"proxy.webm"},
 	"short":   {"render.webm"},
 	"chapter": {"render.webm"},
+	// The envelope as little-endian float32.
+	"align":       {"envelope.f32"},
+	"align-vocal": {"envelope.f32"},
+	"mstream":     {"stream.mp4"},
+	// A HEIC comes back as photo.jpg; a video's poster frame is optional.
+	"mprep": {"photo.jpg", "poster.jpg"},
 }
 
 // allowed: name is an output this attempt may upload.
@@ -59,6 +77,9 @@ func (a *stemAttempt) allowed(name string) bool {
 		ch, ok2 := strings.CutSuffix(ch, ".webm")
 		_, planned := a.takes[ch]
 		return ok && ok2 && planned
+	}
+	if a.kind == "mprep" {
+		return a.media.Kind == "photo" && name == "photo.jpg" || a.media.Kind == "video" && name == "poster.jpg"
 	}
 	return slices.Contains(workOutputs[a.kind], name)
 }
@@ -139,7 +160,7 @@ func (s *server) localKind(kind string) bool {
 // fresh machine with the duty unless it runs only here. Every availability
 // shown to bands and admins follows this, never this server's ffmpeg alone.
 func (s *server) derives(kind string) bool {
-	if media := kind == "mprep" || kind == "mstream"; media && s.media == nil || !media && s.recDir == "" {
+	if media := mediaKind(kind); media && s.media == nil || !media && s.recDir == "" {
 		return false
 	}
 	mode := s.jobMode(kind)
@@ -252,14 +273,15 @@ func (s *server) claimWork(w http.ResponseWriter, r *http.Request, m store.Machi
 	b.mu.Unlock()
 	var kinds []string
 	for _, k := range asked {
-		if slices.Contains(offered, k) && !slices.Contains(kinds, k) {
+		// A kind needs its folder here: recordings or media.
+		if slices.Contains(offered, k) && !slices.Contains(kinds, k) && (mediaKind(k) && s.media != nil || !mediaKind(k) && s.recDir != "") {
 			kinds = append(kinds, k)
 		}
 	}
 	slots := b.audioSlots(m.ID)
 	// A paused machine gets no new work; this server takes its kinds over
 	// after their fallback delay.
-	if len(kinds) == 0 || slots < 1 || s.recDir == "" || s.paused(m.ID) {
+	if len(kinds) == 0 || slots < 1 || s.paused(m.ID) {
 		w.WriteHeader(204)
 		return
 	}
@@ -285,6 +307,10 @@ func (s *server) claimWork(w http.ResponseWriter, r *http.Request, m store.Machi
 	}
 	if err != nil {
 		w.WriteHeader(503)
+		return
+	}
+	if c.Media != 0 {
+		s.claimMedia(w, ctx, m, runner, c)
 		return
 	}
 	rec, err := s.st.Recording(ctx, c.Workspace, c.Recording)
@@ -318,7 +344,23 @@ func (s *server) claimWork(w http.ResponseWriter, r *http.Request, m store.Machi
 	recipe := map[string]any{"channels": meta.Channels}
 	var plan mediaproc.RenderRecipe
 	takes := map[string]takeWork{}
+	size := rec.Size
+	var src func(context.Context, int64) (io.Reader, func(), error)
 	switch c.Kind {
+	case "align", "align-vocal":
+		src, size, err = s.alignSource(ctx, c, rec)
+		if alignmentRetired(err) {
+			runner.Complete(ctx, c, 0) // the replacement, if any, is queued already
+			w.WriteHeader(204)
+			return
+		}
+		if err != nil {
+			runner.Yield(ctx, c, time.Minute)
+			w.WriteHeader(503)
+			return
+		}
+		// The step only: no song, no structure, no id.
+		recipe = map[string]any{"step": envelopeStep}
 	case "short", "chapter":
 		if plan, err = renderPlan(rec, c.Kind, c.Chapter); err != nil {
 			runner.FailReason(ctx, c, "processing failed", "input", false)
@@ -351,15 +393,22 @@ func (s *server) claimWork(w http.ResponseWriter, r *http.Request, m store.Machi
 	}
 	life, cancel := context.WithCancel(s.parts.ctx)
 	q := &job{jobView: viewOf(c), ws: c.Workspace, attempt: c.Attempt, failures: c.Failures, rev: c.Input.Rev, by: c.Input.By, cancel: cancel}
-	a := &stemAttempt{machine: m.ID, lease: rand.Text(), claim: c, q: q, ctx: life, size: rec.Size, duration: rec.Duration, probed: rec.Probed, ext: rec.Ext,
-		kind: c.Kind, rec: rec, runner: runner, deadline: time.Now().Add(s.jobs.timeout(rec.Duration)), outputs: map[string]string{}, plan: plan, takes: takes}
+	a := &stemAttempt{machine: m.ID, lease: rand.Text(), claim: c, q: q, ctx: life, size: size, duration: rec.Duration, probed: rec.Probed, ext: rec.Ext,
+		kind: c.Kind, rec: rec, runner: runner, deadline: time.Now().Add(s.jobs.timeout(rec.Duration)), outputs: map[string]string{}, plan: plan, takes: takes, src: src}
+	s.handOut(w, a, recipe, rec.Rev)
+}
+
+// handOut registers the attempt and answers the claim.
+func (s *server) handOut(w http.ResponseWriter, a *stemAttempt, recipe map[string]any, rev int64) {
+	b := s.stems
 	b.mu.Lock()
 	b.attempts[a.lease] = a
 	b.mu.Unlock()
-	s.publishJob(q, true)
-	key := sha256.Sum256(fmt.Appendf(nil, "%x/%s/%d/%d/%d/%d", b.salt, m.ID, c.ID, c.Attempt, rec.Rev, rec.Size))
+	s.publishJob(a.q, true)
+	c := a.claim
+	key := sha256.Sum256(fmt.Appendf(nil, "%x/%s/%d/%d/%d/%d", b.salt, a.machine, c.ID, c.Attempt, rev, a.size))
 	w.Header().Set("X-Jobs", version.JobsProtocol)
-	writeJSON(w, 200, map[string]any{"lease": a.lease, "kind": c.Kind, "key": fmt.Sprintf("%x", key), "size": rec.Size, "duration": rec.Duration,
+	writeJSON(w, 200, map[string]any{"lease": a.lease, "kind": c.Kind, "key": fmt.Sprintf("%x", key), "size": a.size, "duration": a.duration,
 		"recipe": recipe, "deadline_s": int(time.Until(a.deadline).Seconds())})
 }
 
@@ -374,10 +423,23 @@ func outputLimit(a *stemAttempt, name string) int64 {
 		}
 		return 2*mediaproc.PeakPairs(int64(max(d, 1)*2*peakRate), max(spp, 1)) + 1024
 	}
+	switch name {
+	case "envelope.f32":
+		return 4 * int64(maxRecDuration/envelopeStep+2)
+	case "photo.jpg":
+		return 4*a.size + 64<<20
+	case "poster.jpg":
+		return 32 << 20
+	}
 	return 3*a.size + 64<<20
 }
 
 func (s *server) workTarget(a *stemAttempt, name string) string {
+	if a.claim.Media != 0 {
+		// Next to the item's files, never one of them: an output is
+		// checked and rewritten before it becomes one (workmedia.go).
+		return s.media.Path(strconv.FormatInt(a.media.ID, 10) + ".w." + name)
+	}
 	return s.derivedPath(a.rec.ID, name)
 }
 
@@ -390,6 +452,13 @@ type workManifest struct {
 	Meta struct {
 		Samples  int64   `json:"samples"`
 		Duration float64 `json:"duration"`
+		// mprep of a video: what ffprobe said on the machine.
+		Width  int    `json:"width"`
+		Height int    `json:"height"`
+		Codec  string `json:"codec"`
+		PixFmt string `json:"pix_fmt"`
+		HDR    bool   `json:"hdr"`
+		Audio  string `json:"audio"`
 	} `json:"meta"`
 }
 
@@ -535,7 +604,11 @@ func (s *server) workRequest(w http.ResponseWriter, r *http.Request, a *stemAtte
 			return
 		}
 		s.workFinished(a, "done", "")
-		s.publishChanged(a.claim.Workspace, a.rec.ID)
+		if a.claim.Media != 0 {
+			s.mediaJobDone(a.q, nil)
+		} else {
+			s.publishChanged(a.claim.Workspace, a.rec.ID)
+		}
 		if a.kind == "chapter" {
 			s.sweepRenders()
 		}
@@ -586,22 +659,8 @@ func (s *server) workFinished(a *stemAttempt, state, msg string) {
 	s.publishJob(a.q, true)
 }
 
-// workSource streams the original. A Range of the form bytes=N- resumes.
+// workSource streams the source. A Range of the form bytes=N- resumes.
 func (s *server) workSource(ctx context.Context, w http.ResponseWriter, r *http.Request, a *stemAttempt) {
-	src, err := s.original(ctx, a.rec.ID, a.ext)
-	if errors.Is(err, recstore.ErrUnavailable) {
-		w.WriteHeader(507)
-		return
-	}
-	if err != nil {
-		w.WriteHeader(503)
-		return
-	}
-	defer src.Close()
-	if err = a.runner.Heartbeat(ctx, a.claim); err != nil {
-		w.WriteHeader(409)
-		return
-	}
 	var from int64
 	if rg := r.Header.Get("Range"); rg != "" {
 		v, ok := strings.CutPrefix(rg, "bytes=")
@@ -612,14 +671,42 @@ func (s *server) workSource(ctx context.Context, w http.ResponseWriter, r *http.
 			w.WriteHeader(416)
 			return
 		}
-		if _, err := src.Seek(n, io.SeekStart); err != nil {
-			w.WriteHeader(503)
-			return
-		}
 		from = n
 	}
+	open := a.src
+	if open == nil {
+		open = func(ctx context.Context, from int64) (io.Reader, func(), error) {
+			src, err := s.original(ctx, a.rec.ID, a.ext)
+			if err != nil {
+				return nil, nil, err
+			}
+			if _, err := src.Seek(from, io.SeekStart); err != nil {
+				src.Close()
+				return nil, nil, err
+			}
+			return src, func() { src.Close() }, nil
+		}
+	}
+	src, done, err := open(ctx, from)
+	if errors.Is(err, recstore.ErrUnavailable) {
+		w.WriteHeader(507)
+		return
+	}
+	if err != nil {
+		w.WriteHeader(503)
+		return
+	}
+	defer done()
+	if err = a.runner.Heartbeat(ctx, a.claim); err != nil {
+		w.WriteHeader(409)
+		return
+	}
+	subject := "recording"
+	if a.claim.Media != 0 {
+		subject = "media"
+	}
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("X-Subject", "recording")
+	w.Header().Set("X-Subject", subject)
 	w.Header().Set("Accept-Ranges", "bytes")
 	w.Header().Set("Content-Length", strconv.FormatInt(a.size-from, 10))
 	if from > 0 {
@@ -638,8 +725,23 @@ func (s *server) workInstall(ctx context.Context, a *stemAttempt, m workManifest
 		staged[k] = v
 	}
 	s.stems.mu.Unlock()
-	if err := verifyOutputs(staged, workOutputs[a.kind], m); err != nil {
+	want := workOutputs[a.kind]
+	if a.kind == "mprep" {
+		// A HEIC needs its JPEG; a video's poster may be missing.
+		switch {
+		case a.media.Kind == "photo":
+			want = []string{"photo.jpg"}
+		case len(m.Outputs) > 0:
+			want = []string{"poster.jpg"}
+		default:
+			want = nil
+		}
+	}
+	if err := verifyOutputs(staged, want, m); err != nil {
 		return err
+	}
+	if a.claim.Media != 0 {
+		return s.workMediaInstall(ctx, a, m, staged)
 	}
 	rec, err := s.st.Recording(ctx, a.claim.Workspace, a.rec.ID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -706,6 +808,8 @@ func (s *server) workInstall(ctx context.Context, a *stemAttempt, m workManifest
 			return errInvariant
 		}
 		return s.st.SetProxy(ctx, rec.ID, "webm", func() error { return os.Rename(path, s.workTarget(a, "proxy.webm")) })
+	case "align", "align-vocal":
+		return s.workAlignInstall(ctx, a, rec, staged["envelope.f32"])
 	}
 	return errChecksum
 }

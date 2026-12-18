@@ -189,7 +189,9 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 		s.transfers.wg.Add(1)
 		go s.transfers.work()
 	}
-	if s.ffEnabled() || s.mediaFF() {
+	// Without ffmpeg the loop still removes locations (mclean) and
+	// schedules alignment for machines.
+	if s.ffEnabled() || s.media != nil || s.recDir != "" {
 		s.jobs.start()
 	}
 	mux := http.NewServeMux()

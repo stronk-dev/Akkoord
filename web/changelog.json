@@ -1,5 +1,17 @@
 [
   {
+    "id": "2026-12-18-elk-soort-werk-op-een-machine",
+    "date": "2026-12-18",
+    "title": "Machines: ook video’s, foto’s en timing",
+    "items": [
+      "Een machine kan nu ook videokopieën maken, foto’s en video’s klaarmaken (HEIC naar JPEG, voorbeeldbeeld, formaat) en de timing van een opname schatten. Vink het aan op de kaart van de machine in Beheer → Machines.",
+      "De locatie gaat er altijd eerst uit, op deze server. Ook een HEIC-foto wordt nu eerst hier schoongemaakt; pas daarna mag een machine hem omzetten. Een bestand dat niet schoon te krijgen is, gaat nooit naar een machine.",
+      "Voor timing krijgt een machine alleen het geluid en geeft het alleen getallen terug. De tekst en de opbouw van het liedje blijven op deze server, die het voorstel zelf maakt.",
+      "Alles wat een machine terugstuurt, wordt hier gecontroleerd voordat het gebruikt wordt. Alleen Locatie weghalen en Duur en formaat lezen blijven altijd op deze server; de kaart zegt waarom.",
+      "Video en Automatisch uitlijnen staan bij Plannen nu ook als beschikbaar wanneer alleen een machine ze kan."
+    ]
+  },
+  {
     "id": "2026-12-18-machines-een-pagina",
     "date": "2026-12-18",
     "title": "Beheer: Machines op één pagina, met Deze server als machine",
