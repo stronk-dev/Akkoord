@@ -41,6 +41,9 @@ func TestCheckRecordings(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(dir, "unknown"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
+	if err := admin([]string{"check-recordings", "-data", path, "-recordings", dir, "-details"}); err == nil || err.Error() != "recording inventory requires investigation" {
+		t.Fatalf("pre-receipt trace: %v", err)
+	}
 	if run() == nil {
 		t.Fatal("unknown files should require review")
 	}

@@ -266,6 +266,10 @@ akkoord admin check-recordings -data restore/akkoord.db -recordings restore/reco
 
 This opens SQLite read-only and never starts workers or runs migrations. It supports backups with the recording storage schema from migration 0077 onward. It reads each local original, condensed recording or Partijen bundle with a registered SHA-256 digest sequentially. `no_digest` counts files checked by size alone. Missing files (including excluded proxies and peaks), wrong sizes, mismatched digests, unreadable files or unknown entries require investigation and return a nonzero exit status. Preserve unknown files and compare the backup dates before deciding what to recover. The Beheer inventory stays metadata-only.
 
+To investigate a discrepancy, repeat the command with `-details`. Keep this report private. It links matching filenames to workspace and recording numbers, the audio revision, current related jobs, scratch attempts and pending cleanup where the backup has that evidence. Jobs can be retried or replaced. A related job does not establish who wrote a file. Compare `name_sha256` with the SHA-256 of the exact basename, without a newline. An unrecognized name stays unattributed even if it starts with a known recording number.
+
+The report hashes registered target IDs and object keys the same way. `copy_registered` reflects the database at backup time. To count possible local cache chunks for worker objects, add `-keys restore/keys` with the protected `integrity.key` and place the restored cache next to `recordings` as `recordings.cache`. This reads cache names only. A matching name cannot prove integrity or replace a missing original. The command never contacts a worker, prunes the cache or removes files.
+
 Back up remote objects and any encryption keys separately. This check covers local files only. Keep the restored instance isolated from production storage, start it on a separate port with the restored paths and test playback.
 
 ## Upgrades and migrations

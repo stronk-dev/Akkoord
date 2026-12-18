@@ -51,6 +51,14 @@ func TestCachePinsBoundsAndUploadReserve(t *testing.T) {
 		t.Fatal(s.CacheUsed())
 	}
 	path := cacheFile(t, cfg)
+	counts, err := CountCachedChunks(cfg.CacheDir, cfg.KeyDir)
+	check(t, err)
+	if counts(cfg.Target, object) != 1 || counts("unrelated", object) != 0 || counts(cfg.Target, "other") != 0 {
+		t.Fatal("cache identity mismatch")
+	}
+	if _, err = CountCachedChunks(cfg.CacheDir, t.TempDir()); err != ErrKey {
+		t.Fatal("accepted missing integrity key")
+	}
 	encoded, err := os.ReadFile(path)
 	check(t, err)
 	for _, secret := range [][]byte{p[:64], bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32)} {
