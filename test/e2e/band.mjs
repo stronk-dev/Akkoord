@@ -60,8 +60,8 @@ try {
   check(await A.ev(`return !document.querySelector('#ikTabs a[data-tab=account],#ikTabs a[data-tab=privacy]')`), 'ik: no Account or Privacy tab (groups of Instellingen)');
   await A.click('#ikTabs a[data-tab=instellingen]');
   check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik/instellingen'&&!!document.querySelector('#ikAccount #personal')&&!!document.querySelector('[data-group=apparaten] #devices')`), 'ik: Instellingen holds Account (recovery) and Apparaten (devices)');
-  await A.go('/ik');
-  check(await A.until(`return !!document.querySelector('#ikProfile #prName')&&document.querySelector('#ikTabs a.on')?.dataset.tab==='profiel'`), 'ik: /ik is Mijn profiel');
+  await A.go('/ik/profiel');
+  check(await A.until(`return document.getElementById('prName')?.offsetWidth>0&&!!document.querySelector('[data-group=jij] #ikProfile')&&document.querySelector('#ikTabs a.on')?.dataset.tab==='instellingen'`), 'ik: /ik/profiel is Jij in {band}, a group of Instellingen');
   await A.go('/grepen');
   check((await A.setNames())[0].includes('alleen hier'), 'joined: pre-existing collectie is device-only', await A.setNames());
   check((await A.sheets()).length === 0, 'joined: nothing uploaded without asking');
@@ -191,13 +191,15 @@ try {
   // Roles live in the profile (header name); the planner shows them read-only.
   check(!(await A.ev(`return !!document.querySelector('#plHead [data-role]')`)), 'planner: own roles are not edited here');
   await A.click('nav.rail a[data-nav=ik]');
-  await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik'&&!!document.querySelector('#ikProfile [data-prole="zang"]')`);
+  await A.until(`return !!document.querySelector('#ikOverview .ovpic')`);
+  await A.click('#ikOverview .ovpic');
+  await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik/profiel'&&document.querySelector('#ikProfile [data-prole="zang"]')?.offsetWidth>0`);
   await A.click('[data-prole="zang"]');
   await A.until(`return document.querySelector('[data-prole="zang"]')?.classList.contains('on')`);
   await A.go('/planner/' + day.slice(0, 7));
   check(await A.until(`return document.querySelector('.plmyroles')?.textContent.includes('zang')`), 'profile: role edit shows in planner',
     await A.ev(`return document.querySelector('.plmyroles')?.textContent`));
-  await A.go('/ik');
+  await A.go('/ik/profiel');
   // Avatar: no picture yet = initials; upload one (downscaled in the page) = an <img> everywhere.
   check(await A.ev(`return document.querySelector('#whoBtn span.av')?.textContent==='A'`), 'avatar: initials before upload');
   await A.ev(`const c=document.createElement('canvas');c.width=600;c.height=400;const g=c.getContext('2d');g.fillStyle='#e2462c';g.fillRect(0,0,600,400);

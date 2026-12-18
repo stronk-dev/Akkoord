@@ -144,7 +144,7 @@ try{
   await a.type('#prRoleNew','solo');
   await a.click('#prRoleAdd [value=usual]');
   check(await a.until(`return !!document.querySelector('[data-prole="solo"].on')`),'custom usual role');
-  await a.go('/ik#prRoles');
+  await a.go('/ik/profiel#prRoles');
   check(await a.until(`return !!document.querySelector('#prRoles [data-choice=sometimes][data-instrument=bas].on')`),'occasional role survives reload');
   for(const [w,h] of [[1440,900],[390,844]]){
     await a.size(w,h);

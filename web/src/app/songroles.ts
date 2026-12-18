@@ -305,7 +305,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
       <div class="srActions"><button class="sm" data-role="retry">${pending.base===r.base?'Opnieuw proberen':'Keuze bekijken'}</button><button class="sm" data-role="discard">Verwerpen</button></div></div>`:'';
     const mine=myParts(r);
     body.innerHTML=`<div class="srIntro">${mine.length?'<strong>Jij speelt '+esc(mine.join(', '))+'</strong>':''}
-      <a class="small" href="/ik#prRoles">Mijn vaste rollen</a></div>${message?`<p role="alert">${esc(message)}</p>`:''}${unsaved}
+      <a class="small" href="/ik/profiel#prRoles">Mijn vaste rollen</a></div>${message?`<p role="alert">${esc(message)}</p>`:''}${unsaved}
       ${r.version||r.set||r.event?`<div class="srActions"><button class="sm" data-role="song">Voor dit liedje</button>${r.event&&r.set?'<button class="sm" data-role="set">Alleen deze set</button>':''}</div>`:''}
       ${r.decision_id?`<button class="srPending" data-role="discussion">Voorstel in Overleg ${icon('right')}</button>`:proposing?'<p class="small">Wijzig een partij of voeg er een toe om die aan de band voor te stellen.</p>':''}
       ${r.parts.length?'':'<p class="small">Nog geen partijen. Instrumenten uit de bandbezetting komen hier automatisch.</p>'}

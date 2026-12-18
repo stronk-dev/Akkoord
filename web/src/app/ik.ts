@@ -1,24 +1,25 @@
 // Ik: everything personal, a rail item of its own (at the bottom, apart from
 // the band's work; on a phone under Meer). One page with tabs and routes:
-//   /ik                 Profiel        (profile.ts; moves into Instellingen with U40c)
+//   /ik                 Overzicht      (ikoverzicht.ts: you as a person, no task list)
 //   /ik/agenda          Agenda         (bands.ts: all your bands' plans)
 //   /ik/wiebetaaldwat   Wie betaalde wat (wbw.ts: my balances with people across bands)
 //   /ik/muzikantkaart   Muzikantkaart  (muzikant.ts: the opt-in card for other musicians)
 //   /ik/instellingen    Instellingen   (here; UX §4ad): ten groups with a jump
 //                       list and a filter, one row pattern (settingsui.ts).
-//   /ik/privacy, /ik/account  open Instellingen at that group (old URLs).
+//   /ik/profiel, /ik/privacy, /ik/account  open Instellingen at that group
+//                       (Jij in {band}, Privacy, Account); /ik#prRoles and
+//                       /ik#prBrings, the old profile anchors, go to /ik/profiel.
 // Your picture in the header is a short menu of quick things (whoMenu).
 // Settings follow the account (prefs.ts); screen-dependent ones can be set
 // "alleen op dit apparaat".
 
 import { momentSwitchHtml, wireMomentSwitch, loadMomentSwitch } from './moments.ts';
-import { crewInbox } from './crew.ts';
 import { openPedal } from './stagepack.ts';
 import { $, app, on, esc, band, here, tier, settings, setSetting, setDeviceOnly, device, toast, ctxMenu, menu, nav, load, store, fitTabs, type Settings, type CtxItem, type MyBand, SCREEN_KEYS } from './core.ts';
 import { INSTRUMENTS } from '../music/instrument.ts';
 import { icon } from './icons.ts';
-import { avatar } from './avatar.ts';
-import { showProfile, initProfile } from './profile.ts';
+import { showProfile, initProfile, unfoldProfile } from './profile.ts';
+import { showOverview } from './ikoverzicht.ts';
 import { showAccount, initAccount, logout, accountRowsHtml, devicesRowsHtml } from './account.ts';
 import { syncStatus, onSync } from './prefs.ts';
 import { clearOffline, autoOn, setAuto, offlineSummary, onOfflineChange, refreshNext } from './offline.ts';
@@ -42,29 +43,35 @@ import { spotifyHtml, loadSpotify, wireSpotify, spotifyReturn } from './spotify.
 import { row, sub, group, jumpList, filterRows, toggleRow, reveal, settingsCss, type Group } from './settingsui.ts';
 import { openSearch } from './search.ts';
 
-export type IkTab = 'profiel' | 'instellingen' | 'account' | 'agenda' | 'privacy' | 'muzikantkaart' | 'wiebetaaldwat';
-type Pane = Exclude<IkTab, 'account' | 'privacy'>;
-const PANES: Record<Pane, string> = { profiel: 'ikProfile', instellingen: 'ikSettings', agenda: 'ikAgenda', muzikantkaart: 'ikCard', wiebetaaldwat: 'ikWbw' };
-const TITLES: Record<IkTab, () => string> = { profiel: () => t('ik.myProfile'), instellingen: () => t('menu.settings'), account: () => t('menu.account'), agenda: () => t('agenda.mine'), privacy: () => t('ik.tabPrivacy'), muzikantkaart: () => t('ik.tabCard'), wiebetaaldwat: () => t('ik.tabWbw') };
-let tab: Pane = 'profiel';
+export type IkTab = 'overzicht' | 'profiel' | 'instellingen' | 'account' | 'agenda' | 'privacy' | 'muzikantkaart' | 'wiebetaaldwat';
+type Pane = Exclude<IkTab, 'account' | 'privacy' | 'profiel'>;
+const PANES: Record<Pane, string> = { overzicht: 'ikOverview', instellingen: 'ikSettings', agenda: 'ikAgenda', muzikantkaart: 'ikCard', wiebetaaldwat: 'ikWbw' };
+const TITLES: Record<IkTab, () => string> = { overzicht: () => t('rail.ik'), profiel: () => t('set.gJij', { band: app.me?.workspace.name ?? '' }), instellingen: () => t('menu.settings'), account: () => t('menu.account'), agenda: () => t('agenda.mine'), privacy: () => t('ik.tabPrivacy'), muzikantkaart: () => t('ik.tabCard'), wiebetaaldwat: () => t('ik.tabWbw') };
+let tab: Pane = 'overzicht';
+/** The Instellingen groups with a URL of their own. */
+const GROUP_URL: Partial<Record<IkTab, GroupId>> = { profiel: 'jij', account: 'account', privacy: 'privacy' };
 
 export function showIk(want: IkTab) {
-  // Signed out or in no band (tier geen): only Instellingen (this device, the account).
+  // The old profile anchors (/ik#prRoles, /ik#prBrings) are rows of Jij in {band} now.
+  if (want === 'overzicht' && /^#pr[A-Z]/.test(location.hash)) { history.replaceState(history.state, '', '/ik/profiel' + location.hash); want = 'profiel' }
+  // Signed out: only Instellingen (this device, the account). In no band
+  // (tier geen): Overzicht and Instellingen; the ways back in are on the start page.
   const none = app.me?.tier === 'geen';
-  // /ik/account and /ik/privacy are groups of Instellingen now; their URLs stay.
-  const at: GroupId | null = want === 'account' || want === 'privacy' ? want : null;
-  let pane: Pane = want === 'account' || want === 'privacy' ? 'instellingen' : want;
-  if ((!app.me || none) && pane !== 'instellingen') { history.replaceState(null, '', '/ik/instellingen'); pane = 'instellingen' }
+  // /ik/profiel, /ik/account and /ik/privacy are groups of Instellingen; their URLs stay.
+  const at: GroupId | null = GROUP_URL[want] ?? null;
+  let pane: Pane = at ? 'instellingen' : want as Pane;
+  const allowed = (p: Pane) => app.me ? !none || p === 'instellingen' || p === 'overzicht' : p === 'instellingen';
+  if (!allowed(pane)) { history.replaceState(null, '', '/ik/instellingen'); pane = 'instellingen' }
+  if (want === 'profiel' && app.me) unfoldProfile();
   tab = pane;
   for (const [k, id] of Object.entries(PANES)) $(id).hidden = k !== pane;
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#ikTabs a')) {
     const on = a.dataset.tab === pane; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
-    a.hidden = (!app.me || none) && a.dataset.tab !== 'instellingen';
+    a.hidden = !allowed(a.dataset.tab as Pane);
   }
   fitTabs($('ikTabs'));
-  document.title = TITLES[at ?? pane]() + ' · Akkoord';
-  $('ikCrew').hidden = !app.me || none || !['profiel', 'agenda'].includes(pane);
-  if (pane === 'profiel') { showProfile(); if (app.me) crewInbox() }
+  document.title = TITLES[want === 'profiel' || at ? want : pane]() + ' · Akkoord';
+  if (pane === 'overzicht') void showOverview($('ikOverview'));
   if (pane === 'instellingen') showSettings(at);
   if (pane === 'agenda') showAgenda($('ikAgenda'));
   if (pane === 'muzikantkaart') showCardEditor();
@@ -189,7 +196,7 @@ function buildSettings() {
   settingsCss();
   const groups = groupsFor(st);
   const body: Partial<Record<GroupId, string>> = {
-    jij: '<div id="ikJij"></div>',
+    jij: '<div id="ikProfile" class="prof"></div>',
     weergave: '<div id="ikWeergave"></div>',
     luisteren: '<div id="ikLuisteren"></div>',
     meldingen: '<div id="ikMeld"></div>',
@@ -225,7 +232,6 @@ function drawSettings() {
   fill('ikLuisteren', listen[1].map(fieldRow).join('') + spotifyHtml());
   if (st !== 'out') fill('ikMeld', meldingenHtml());
   fill('ikDevice', deviceHtml());
-  if (st === 'band') fill('ikJij', jijHtml());
   if (st !== 'out') fill('ikDanger', dangerHtml());
   void drawMailSettings();
   const f = document.getElementById('ikFilter') as HTMLInputElement | null;
@@ -241,21 +247,6 @@ function fieldRow([k, label, opts, hint]: Field): string {
     `<button class="${String(v) === String(o) ? 'on' : ''}" data-set="${k}" data-v="${o}">${l}</button>`).join('')}</div>`;
   return row({ id: 'f-' + k, label, value: esc(String(value)), device: local, attrs: `data-field="${k}"`, words: [Array.isArray(opts) ? opts.map(o => o[1]).join(' ') : '', hint ?? '', k].join(' '),
     editor: `${control}${hint ? `<span class="small">${hint}</span>` : ''}${screen().has(k) ? `<label class="small devonly"><input type="checkbox" data-devonly="${k}"${local ? ' checked' : ''}> ${t('set.deviceOnly')}</label>` : ''}` });
-}
-
-/** Jij in {band}: how your bandmates see you. Edited on Profiel for now. */
-function jijHtml(): string {
-  const me = app.me;
-  if (!me) return '';
-  const others = (me.bands ?? []).filter(b => b.slug !== band());
-  const usual = me.usual ?? [], some = (me.roles ?? []).filter(r => !usual.includes(r));
-  const roles = [usual.length ? `${t('set.rolesUsual')}: ${usual.map(esc).join(', ')}` : '', some.length ? `${t('set.rolesSome')}: ${some.map(esc).join(', ')}` : ''].filter(Boolean).join(' · ') || t('set.rolesNone');
-  const edit = (href: string) => `<a class="btn sm" href="${href}">${t('set.change')}</a>`;
-  return row({ id: 'jij-name', label: t('set.name'), value: esc(me.name), action: edit('/ik'), words: 'naam name' })
-    + row({ id: 'jij-photo', label: t('set.photo'), value: `${avatar(me, 24)} ${me.avatar ? t('set.photoOwn') : t('set.photoInitials')}`, action: edit('/ik'), words: 'foto avatar camera' })
-    + (tier() === 'lid' || tier() === 'invaller' ? row({ id: 'jij-roles', label: t('set.roles'), value: roles, action: edit('/ik#prRoles'), words: 'rollen instrumenten vast soms zang' })
-      + row({ id: 'jij-brings', label: t('set.brings'), action: edit('/ik#prBrings'), words: 'meenemen spullen versterker' }) : '')
-    + (others.length ? `<p class="small">${t('set.otherBands', { bands: others.map(b => esc(b.name)).join(', ') })} ${others.map(b => `<a href="/b/${esc(b.slug)}/ik/instellingen#jij" data-band-link>${t('set.toBand', { band: esc(b.name) })}</a>`).join(' · ')}</p>` : '');
 }
 
 /** Meldingen: this device, the other devices, e-mail, reminders per band, tips. */
@@ -346,8 +337,8 @@ function openGroup(g: GroupId | null, scroll = true) {
 
 /** The group (and maybe a spot in it) the URL asks for. */
 function fromLocation(at: GroupId | null): [GroupId | null, string] {
-  const h = decodeURIComponent(location.hash.slice(1)), p = /\/ik\/(account|privacy)\/?$/.exec(here())?.[1] as GroupId | undefined;
-  at ??= p ?? null;
+  const h = decodeURIComponent(location.hash.slice(1)), p = /\/ik\/(profiel|account|privacy)\/?$/.exec(here())?.[1] as IkTab | undefined;
+  at ??= (p && GROUP_URL[p]) ?? null;
   if (h && (ORDER as string[]).includes(h)) return [h as GroupId, ''];
   // Old anchors whose rows are drawn later (Spotify's return, mail, Privacy).
   const later: Record<string, GroupId> = { diensten: 'luisteren', aMail: 'account', pvIn: 'privacy', pvRequests: 'privacy', personal: 'account', myDevices: 'apparaten' };
@@ -376,7 +367,7 @@ function showSettings(at: GroupId | null) {
   loadMomentSwitch(redraw);
   void loadSpotify(redraw);
   void showAccount();
-  if (state() === 'band') void showPrivacy($('ikPrivacyBody'));
+  if (state() === 'band') { void showPrivacy($('ikPrivacyBody')); void showProfile() }
   if (state() !== 'out') { void loadPushDevices(redraw); void loadReminders(redraw) }
   const [g, spot] = fromLocation(at);
   openGroup(g, false);
@@ -418,11 +409,11 @@ function places(): Place[] {
 
 export function initIk() {
   registerPlaces(places);
-  initProfile();
   initAccount();
   initPrivacy(() => active() && tab === 'instellingen');
   const root = $('ikSettings');
   const redraw = () => { if (active() && tab === 'instellingen') drawSettings() };
+  initProfile(root);
   initInstall(root);
   wireLanguage(root);
   wireNotify(root, redraw);

@@ -16,7 +16,7 @@ import (
 )
 
 // Signing in without a device or phrase (DESIGN §6.3): passkeys and a
-// username with a password, both set while signed in (Ik → Account), plus
+// username with a password, both set while signed in (Ik → Instellingen → Account), plus
 // re-auth for credential changes and security notices on every device.
 //
 //	GET    /api/auth/methods                       public: {passkeys} (passkeys need -public-url)
