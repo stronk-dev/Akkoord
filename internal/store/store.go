@@ -152,6 +152,8 @@ type Member struct {
 	// the server sends it to the band's lids and the invaller only.
 	InvallerUntil string `json:"invaller_until,omitempty"`
 	InvallerAfter string `json:"invaller_after,omitempty"`
+	// Memoriam: two lids marked this member in memoriam (memoriam.go). Filled by Members.
+	Memoriam bool `json:"memoriam,omitempty"`
 }
 
 // ErrNoBand: the session is valid but its account is not a member of the
@@ -246,7 +248,8 @@ func (s *Store) RenameMember(ctx context.Context, memberID int64, name string) e
 
 func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0), m.created_at, m.tier,
-		CASE WHEN m.tier IN ('invaller', 'wacht') THEN coalesce(m.invaller_until, '') ELSE '' END, m.invaller_after FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
+		CASE WHEN m.tier IN ('invaller', 'wacht') THEN coalesce(m.invaller_until, '') ELSE '' END, m.invaller_after,
+		EXISTS(SELECT 1 FROM memoriam x WHERE x.member_id = m.id AND x.set_at IS NOT NULL) FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
 		WHERE m.workspace_id = ? AND m.removed_at IS NULL ORDER BY m.id`, workspaceID)
 	if err != nil {
 		return nil, err
@@ -255,7 +258,7 @@ func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error
 	for rows.Next() {
 		var m Member
 		m.MemberRoles = emptyRoles()
-		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Avatar, &m.Joined, &m.Tier, &m.InvallerUntil, &m.InvallerAfter); err != nil {
+		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Avatar, &m.Joined, &m.Tier, &m.InvallerUntil, &m.InvallerAfter, &m.Memoriam); err != nil {
 			rows.Close()
 			return nil, err
 		}

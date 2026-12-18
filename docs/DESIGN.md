@@ -273,16 +273,19 @@ Band leader's decision, 16 Dec 2026: Akkoord stays a walled garden for signed-in
 
 Decided 16 Dec 2026 (docs/META.md): *everything stays, only the login goes*; policy pages from the real data flows; Probleem melden to the admin; server health in /beheer.
 
-**Mijn gegevens downloaden** (Ik → Account → *Je gegevens*; `GET /api/account/export`, any tier, `personalRoutes`). A zip streamed from the server (`archive/zip` straight to the response, revision texts a page of 200 at a time, files copied from disk with `Store`): `README.txt`, `account.json` (account dates, username, whether a recovery phrase is set, passkeys by name and dates only, devices by coarse label and dates, settings), `bands.json` (memberships, tier, instrument, roles, joined/left), `liedjes.json` + `liedjes/<band>/<titel>-<id>/<rev>.txt` (every revision the person saved), `berichten.json` (own messages, not deleted ones), `beschikbaarheid.json`, `collecties.json` (personal collecties), `opnames.json` + the originals of own recordings (private ones too; condensed children are left out), `fotos-en-videos.json` + own originals, `profiel/foto-<band>.*`. Only rows the person authored, uploaded or answered: never another member's recording, message or revision; never hashes, keys or tokens (`TestMyExportOwnDataOnly`).
+**Mijn gegevens downloaden** (Ik → Account → *Je gegevens*; `GET /api/account/export`, any tier, `personalRoutes`). A zip streamed from the server (`archive/zip` straight to the response, revision texts a page of 200 at a time, files copied from disk with `Store`): `README.txt`, `account.json` (account dates, username, whether a recovery phrase is set, passkeys by name and dates only, devices by coarse label and dates, settings), `bands.json` (memberships, tier, instrument, roles, joined/left), `liedjes.json` + `liedjes/<band>/<titel>-<id>/<rev>.txt` (every revision the person saved), `berichten.json` (own messages, not deleted ones), `beschikbaarheid.json`, `collecties.json` (personal collecties), `inkt.json` (own ink layers: band, title, artist, strokes; never song text), `opnames.json` + the originals of own recordings (private ones too; condensed children are left out), `fotos-en-videos.json` + own originals, `profiel/foto-<band>.*`. Only rows the person authored, uploaded or answered: never another member's recording, message or revision; never hashes, keys or tokens (`TestMyExportOwnDataOnly`).
 
-**Account verwijderen** (Ik → Account; `GET /api/account/delete` says which bands would lose their last lid, `POST /api/account/delete {confirm:"verwijderen", orphan_ok}`). Needs a fresh session (`Fresh`, as for credential changes; 403 `{reauth}`), the typed word, and the dialog offers *Download je gegevens eerst*. What it does (`store.DeleteAccount`, one transaction):
+**Account verwijderen** (Ik → Account; `GET /api/account/delete` says which bands would lose their last lid and lists `bands` (each membership but a waiting one: name, slug, tier, the person's name there, and for a lid or invaller the songs with their ink), `POST /api/account/delete {confirm:"verwijderen", orphan_ok, bands:{<band id>:{name, ink:{<song>:choice}}}}`). Needs a fresh session (`Fresh`, as for credential changes; 403 `{reauth}`), the typed word, and the dialog offers *Download je gegevens eerst* (the personal export holds `inkt.json`, the person's ink layers, which is what *Meenemen* keeps). What it does (`store.DeleteAccount`, one transaction):
+- **the farewell per band first** (U15, the same choices as the Overdracht, §10.2b): a lid or invaller gets a finished departure with their ink choice per song (`keep`, the default; `give`; `take`) and becomes `oud-lid`, so the Kroniek shows their joining and leaving and kept parts carry their name. Per band the person chooses whether their name in that band's history (songs, revisions, messages, recordings, kept parts, a space's "accepted by") stays or becomes `Oud-lid` (`name: keep | oud-lid`; `members.display_name`, `band_parts.label`, `space_bands.accepted_name`). A band left out of `bands` keeps everything. A choice about another band, a song without the person's ink or an unknown value is 400 `ErrBadFarewell` and nothing happens;
 - passkeys, password and username, recovery phrase, link code, WebAuthn handle and challenges, sessions (every device signed out), pairings, alerts, account settings and open join requests are deleted; the admin flag goes;
-- every membership ends (`members.removed_at`, like *Uit de band*): the person shows as a former member in history; their invite links and profile picture go, as when a lid removes someone;
+- every membership then ends (`members.removed_at`): a deleted account is in no band, so nothing that asks "is this person still around" (gesprekken, votes to wake, reclaims, the invallerlijst) sees them; their invite links and profile picture go, as when a lid removes someone;
 - open reclaims of or towards the account are cancelled;
 - `accounts.deleted_at` is set and `newSession` refuses a deleted account, so no flow (password, passkey, phrase, device code, reclaim, link) can sign it in again;
 - songs, revisions (with the member's name), messages, recordings, photos and personal collecties stay. Nothing of the band's work is touched.
 
-*Last lid.* A band where the person is the only lid answers 409 `{last_lid:[{name,slug,others}]}`. The dialog explains: make someone else lid first (Band → Leden), or tick that the band may become read-only (`orphan_ok`): it gets `status=readonly`, reason `admin`, note `store.OrphanNote` (*geen lid meer*), and an `band_orphaned` entry in the admin log, so the admin can reopen it. A band with two lids has no guard. If another branch adds an *oud-lid* tier, the membership end above is where it goes.
+*Last lid.* A band where the person is the only lid answers 409 `{last_lid:[{name,slug,others}]}`. The dialog explains: make someone else lid first (Band → Leden), or tick that the band may become read-only (`orphan_ok`): it gets `status=readonly`, reason `admin`, note `store.OrphanNote` (*geen lid meer*), and an `band_orphaned` entry in the admin log, so the admin can reopen it. A band with two lids has no guard. The membership still ends as oud-lid with a finished departure.
+
+**At the request of next of kin** (/beheer → Mensen → Accounts → *Verwijderen voor nabestaanden…*; `POST /api/admin/accounts/{id}/delete {confirm:"verwijderen", note}`, admin, fresh session). The same `DeleteAccount` with everything kept (name and ink) and `orphan_ok`. The note (who asked and how it was checked; no contact details, at most 300 characters) goes into the admin log as `account_delete_kin`. Not for the admin's own account (409). Go `TestAdminDeleteKin`.
 
 **Band → Exporteren** (Bandinstellingen; `GET /api/band/export`, `lidOnly`; a read, so it works in a read-only or resting band). This is the one band export: the old `GET /api/export` (Rusten's "Alles downloaden", once a thinner zip for lids and invallers) is an alias that answers with the same zip, under the same lid-only rule, since the zip holds everything (the planner and the played log included). One zip, streamed like the personal export (`server/export.go`, `bandExport`): `README.txt`, `index.json` (band, members by name/tier/roles/joined/left, songs, revisions with author and parent, setlists, planner events, the played log, recordings and media with each row's file), `liedjes/<titel>-<id>.txt` (the head) and `liedjes/<titel>-<id>/versies/<rev>.txt` (every revision), `opnames/` (originals of the recordings and published takes with `visibility='band'`; never a private round), `fotos-en-videos/` (shared, ready originals), `bandafspraken.txt` (the accepted version; `agreement` and `resting` in `index.json`). Files missing on disk are listed with `missing: true`. The same format is meant as the import for moving a band (SCALE §4.4).
 
@@ -2225,11 +2228,14 @@ Tests: `TestOverdrachtAndOudLid`, `TestOudLidGate`, `TestLeerlijst`,
 `TestRustendAndExport`, `TestWekken`, `TestBandafspraken`,
 `TestBandTransitionsWidenChecks`; e2e `lineup.mjs`.
 
+Account verwijderen runs the same Overdracht per band (§6.7,
+`TestDeleteAccountFarewell`, e2e `memoriam.mjs`).
+
 ### 10.2c Invaller until a date (built Dec 2026)
 
 An invaller often plays for a season or a few gigs. A lid can give an
 invaller a **last day**. The default is no end date, so existing bands see
-no change. Migration 0097 adds `members.invaller_until` and
+no change. Migration 0096 adds `members.invaller_until` and
 `invaller_after` (`aanhang` | `oud-lid`), the same pair on `invites`, and
 the notice kind `invaller`. Store: `internal/store/invallerend.go`, server:
 `internal/server/invallerend.go`, client: `web/src/app/band.ts`.
@@ -2266,6 +2272,51 @@ the notice kind `invaller`. Store: `internal/store/invallerend.go`, server:
 Tests: `TestInvallerUntilADate` (fake clock: the last second still counts,
 midnight ends it, notice once, moved date, open stream, oud-lid),
 `TestInvallerEndDropsWithTheTier`; e2e `invallerend.mjs`.
+
+### 10.2d In memoriam (built Dec 2026)
+
+When a member dies, the band keeps their name and work and stops asking
+them anything. Migration 0098 (`memoriam`), store `memoriam.go`, server
+`memoriam.go`, client `lineup.ts` (Leden) and `security.ts` (the alert).
+
+**Two lids.** A lid picks *In memoriam…* on a member's row in Band → Leden
+(any tier but wacht, never themselves). The dialog says what happens, that
+a second lid confirms and that the person's own devices can undo it for 30
+days. `POST /api/memoriam {member}` records the ask; another lid confirms it
+with the same call from the ask in Leden (*Bevestigen*). In a band with no
+other lid than the asker, the ask is enough. A lid withdraws a waiting ask
+with `DELETE /api/memoriam/{member}`. All three are `lidOnly`.
+
+**What it does.** The member becomes oud-lid (`prev_tier` kept), their ink
+layers stay as read-only parts named after them (`band_parts`), open tier
+requests and an open departure go, and the admin log gets `band_memoriam`.
+Name, recordings, songs, revisions and messages stay. Band → Leden shows a
+quiet *in memoriam* by the name instead of the tier pill (`Member.memoriam`).
+Nothing asks them anything: as oud-lid they drop out of the planner,
+reminders and votes (`formerLids` skips them for waking), and scene-wide the
+invallerlijst (`invalTargets`) and the Muzikantkaart directory (`Cards`) skip
+an account in memoriam (`InMemoriam`).
+
+**The way back.** Against two lids "burying" a living member, the person's
+account gets an alert (`account_alerts` kind `memoriam`, detail the mark's
+id) on every device. It stays in the banner with *Klopt niet,
+terugdraaien* while it can be undone: `POST
+/api/account/memoriam/{id}/undo` (a personal route, so it works as oud-lid)
+by that account only, within 30 days of the mark (`MemoriamUndo`; 409
+`{late}` after). Undoing restores the tier, drops the parts it made and the
+mark, and logs `band_memoriam_undo`. Anyone else gets 404.
+
+**Next of kin** may ask the server's admin to delete the account (§6.7, *At
+the request of next of kin*).
+
+| who | may |
+|---|---|
+| a lid (not the member) | ask, confirm another lid's ask, withdraw a waiting ask |
+| invaller, aanhang, oud-lid | nothing (403) |
+| the member's own account | undo within 30 days |
+| the server admin | delete the account at the request of next of kin, with a note in the audit log |
+
+Tests: `TestMemoriam`, `TestAdminDeleteKin`; e2e `memoriam.mjs`.
 ## 13. Gig pack data (Dec 2026)
 
 UX in docs/UX.md §4k.

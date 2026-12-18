@@ -815,3 +815,21 @@ web/src/app/band.ts             invallerend
 web/src/app/links.ts            invallerend
 web/src/app/talkview.ts         invallerend
 web/src/app/destinations.ts     invallerend
+
+# ---- In memoriam, next of kin, the farewell at deletion (U13, U15) ----
+internal/store/memoriam.go      memoriam lineup
+internal/server/memoriam.go     memoriam
+internal/store/memoriam_test.go NONE
+internal/server/memoriam_test.go NONE
+internal/store/datarights.go    memoriam
+internal/server/datarights.go   memoriam
+internal/store/transitions.go   memoriam
+web/src/app/datarights.ts       memoriam
+web/src/app/lineup.ts           memoriam
+web/src/app/band.ts             memoriam
+web/src/app/security.ts         memoriam
+web/src/app/beheer.ts           memoriam
+internal/server/admin.go        memoriam
+internal/store/admin_pages.go   memoriam
+internal/store/credentials.go   memoriam
+test/e2e/memoriam.mjs           SELF

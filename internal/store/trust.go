@@ -766,7 +766,7 @@ func (s *Store) RemoveReportedAccount(ctx context.Context, a Actor, id int64, re
 	if r.TargetAccount == 0 {
 		return Deleted{}, ErrNotFound
 	}
-	d, err := s.DeleteAccount(ctx, r.TargetAccount, r.TargetLabel, true)
+	d, err := s.DeleteAccount(ctx, r.TargetAccount, r.TargetLabel, DeleteOpts{OrphanOK: true})
 	if err != nil {
 		return d, err
 	}

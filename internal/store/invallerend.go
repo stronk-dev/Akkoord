@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// Invaller until a date (migration 0097, docs/DESIGN.md §10.2c).
+// Invaller until a date (migration 0096, docs/DESIGN.md §10.2c).
 //
 // A lid may give an invaller an end date: on the invite (Band → Leden →
 // Iemand uitnodigen, "Invaller") or later on the member. The date is the

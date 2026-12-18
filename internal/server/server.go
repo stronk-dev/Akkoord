@@ -390,6 +390,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.searchRoutes(mux)
 	s.mediaRoutes(mux)
 	s.lineupRoutes(mux)
+	s.memoriamRoutes(mux)
 
 	s.bandRoutes(mux, limits)
 	s.bandPageRoutes(mux)

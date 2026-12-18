@@ -71,6 +71,8 @@ var personalRoutes = []string{
 	"GET /api/push", "PUT /api/push", "DELETE /api/push", "GET /api/push/devices", "DELETE /api/push/devices/{id}",
 	// Data rights (datarights.go): the person's own export, deleting the account, Probleem melden.
 	"GET /api/account/export", "GET /api/account/delete", "POST /api/account/delete", "POST /api/problems",
+	// In memoriam (memoriam.go): the person themselves undoes a mark, whatever their tier there.
+	"POST /api/account/memoriam/{id}/undo",
 	// Moment cards (moments.go): the person's own switch and their own cards' state.
 	"GET /api/me/momenten", "PUT /api/me/momenten", "POST /api/momenten/done",
 	// Ik → Instellingen → Diensten (spotify.go): the person's own Spotify link.
@@ -162,6 +164,8 @@ var lidOnly = []string{
 	// Band transitions (lineup.go): Leerlijsten, resting, the agreement.
 	"POST /api/leerlijsten", "DELETE /api/leerlijsten/{id}", "POST /api/rust/vote", "DELETE /api/rust/vote", "PUT /api/rust/directory",
 	"PUT /api/afspraken", "POST /api/afspraken/{id}/vote",
+	// In memoriam (memoriam.go): asking, confirming and withdrawing is a lid's call.
+	"GET /api/memoriam", "POST /api/memoriam", "DELETE /api/memoriam/{id}",
 	"GET /api/band/export", "GET /api/export", // the whole band in one zip (export.go; /api/export is the old path)
 	// Plan en gebruik (plans.go): the band's plan, use and a request for more.
 	"GET /api/band/plan", "POST /api/band/plan/request", "DELETE /api/band/plan/request",
