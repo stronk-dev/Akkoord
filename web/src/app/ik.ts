@@ -125,7 +125,9 @@ const SETTINGS: [string, Field[]][] = [
   ]],
   ['Luisteren', [
     ['embeds', 'Spelers van YouTube/Spotify insluiten', YN,
-      'Ja: een liedje met een YouTube- of Spotify-link speelt in Meespelen, en het blad volgt de speler. YouTube of Spotify krijgt dan alleen het nummer van de video of het nummer te zien (en dat het van Akkoord komt). Spotify speelt soms alleen een fragment. Open dan de link in Spotify. Bij Nee openen links in een nieuw tabblad en start je de klok zelf.'],
+      'Ja: een liedje met een YouTube- of Spotify-link speelt in Meespelen, en het blad volgt de speler. YouTube of Spotify krijgt dan alleen het nummer van de video of het nummer te zien (en dat het van Akkoord komt). Spotify speelt hele nummers alleen in een browser op de computer waarin je bent aangemeld bij Spotify Premium; anders, en op telefoon en tablet, speelt het een fragment van 30 seconden. Open dan de link in Spotify. Bij Nee openen links in een nieuw tabblad en start je de klok zelf.'],
+    ['ytHost', 'YouTube-speler laden via', [['nocookie', 'youtube-nocookie.com'], ['youtube', 'youtube.com']],
+      'youtube-nocookie.com is privacyvriendelijker, maar herkent je YouTube-account niet: met YouTube Premium zie je daar toch reclame. youtube.com gebruikt je aanmelding bij YouTube in deze browser, zodat Premium werkt. In beide gevallen krijgt YouTube alleen het nummer van de video (en dat het van Akkoord komt).'],
   ]],
 ];
 

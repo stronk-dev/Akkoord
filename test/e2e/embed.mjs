@@ -1,8 +1,8 @@
 // Browser test of the embedded YouTube and Spotify players (AGENTS rule 5):
 // the source chip under the title, the docked player, the transport and
 // section follow driven by the player's clock, the stage's source control, the
-// remembered pick, failure states with "Openen in nieuw tabblad", the setting
-// that switches embeds off, and that nothing goes to YouTube or Spotify for a
+// remembered pick, failure states with "Openen in nieuw tabblad", the YouTube
+// host choice (youtube-nocookie.com or youtube.com), the setting that switches embeds off, and that nothing goes to YouTube or Spotify for a
 // song without a link or with the setting off.
 // The listening volume: YouTube gets it via setVolume/mute (capped at 100 %),
 // Spotify (no volume in its API) shows the control disabled.
@@ -356,6 +356,41 @@ try {
   check(await A.until("return !!document.querySelector('#dkMedia iframe.pl-yt')"),'pinned link is playing again');
   await A.click('#lItems a.t');
   check(await A.until("return vSongs.classList.contains('active') && !document.querySelector('#dkMedia iframe') && dkNote.textContent.includes('niet meer op het blad')"),'changing version cannot bind the old video to a different clock');
+  await A.click('#recNow.np-along [data-a=close]');
+
+  // YouTube host (18 Dec 2026): youtube-nocookie.com by default, youtube.com when the member
+  // picks it (a Premium sign-in is recognised there). Only the video id and origin go along.
+  await A.go('/ik/instellingen');
+  await A.until(`return document.querySelector('[data-set=ytHost][data-v=youtube]')`);
+  check(await A.ev(`const f=document.querySelector('[data-field=ytHost]');return f.textContent.includes('YouTube-speler laden via')&&f.textContent.includes('Premium')&&document.querySelector('[data-set=ytHost][data-v=nocookie]').classList.contains('on')`), 'Instellingen: "YouTube-speler laden via", youtube-nocookie.com by default, Premium explained');
+  check(await A.ev(`return /Spotify Premium/.test(document.querySelector('[data-field=embeds]').textContent)&&/computer/.test(document.querySelector('[data-field=embeds]').textContent)`), 'Instellingen: Spotify full tracks only on a desktop browser with Premium, said plainly');
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await A.size(w, h); await sleep(300);
+    await A.ev(`document.querySelector('[data-field=ytHost]').scrollIntoView({block:'center'})`); await sleep(200);
+    const fit = await A.ev(`const f=document.querySelector('[data-field=ytHost]'),r=f.getBoundingClientRect(),b=[...f.querySelectorAll('[data-set]')].map(x=>x.getBoundingClientRect());
+      return {ok:r.left>=-1&&r.right<=innerWidth+1&&b.every(x=>x.width>0&&x.left>=-1&&x.right<=innerWidth+1)&&document.documentElement.scrollWidth<=innerWidth+1,r:[r.left,r.right],b:b.map(x=>[x.left,x.right]),sw:document.documentElement.scrollWidth}`);
+    check(fit.ok, `Instellingen ${w}px: the YouTube host choice fits without horizontal scroll`, fit);
+    await shot('ythost-' + w);
+  }
+  await A.size(1366, 860);
+  await A.click('[data-set=ytHost][data-v=youtube]');
+  check(await A.until(`return document.querySelector('[data-set=ytHost][data-v=youtube]').classList.contains('on')&&JSON.parse(localStorage.getItem('akkoord.settings')||'{}').ytHost==='youtube'`), 'picking youtube.com is stored with the account settings');
+  await A.go('/liedjes/' + s1.id);
+  await A.until(`return document.querySelectorAll('#sLinks a.srcchip').length===2`);
+  hits.length = 0;
+  await A.click('#sLinks a.srcchip');
+  check(await A.until(`return document.querySelector('#recNow.np-along #dkMedia iframe.pl-yt')?.src.startsWith('https://www.youtube.com/embed/${YT_ID}?')`), 'youtube.com chosen: the player loads from www.youtube.com/embed', await A.ev(`return document.querySelector('#dkMedia iframe')?.src`));
+  for (let i = 0; i < 50 && !hits.some(u => u.startsWith(`https://www.youtube.com/embed/${YT_ID}?`)); i++) await sleep(100);
+  const ytq = await A.ev(`return [...new URL(document.querySelector('#dkMedia iframe.pl-yt').src).searchParams.keys()].sort().join()`);
+  check(hits.some(u => u.startsWith(`https://www.youtube.com/embed/${YT_ID}?`)) && hits.every(u => u.startsWith('https://www.youtube.com/iframe_api') || u.startsWith(`https://www.youtube.com/embed/${YT_ID}?`)) && ytq === 'enablejsapi,origin,playsinline,rel', 'youtube.com: still only the API and the video id (plus origin) go to YouTube', [hits, ytq]);
+  await A.click('#recNow.np-along [data-a=close]');
+  await A.go('/ik/instellingen');
+  await A.until(`return document.querySelector('[data-set=ytHost][data-v=nocookie]')`);
+  await A.click('[data-set=ytHost][data-v=nocookie]');
+  await A.go('/liedjes/' + s1.id);
+  await A.until(`return document.querySelectorAll('#sLinks a.srcchip').length===2`);
+  await A.click('#sLinks a.srcchip');
+  check(await A.until(`return document.querySelector('#recNow.np-along #dkMedia iframe.pl-yt')?.src.startsWith('https://www.youtube-nocookie.com/embed/${YT_ID}?')`), 'back to youtube-nocookie.com: the player loads from there again');
   await A.click('#recNow.np-along [data-a=close]');
 
   // The setting: off gives the link and the manual clock; nothing goes to the providers.
