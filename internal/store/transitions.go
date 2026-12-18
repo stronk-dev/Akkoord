@@ -377,42 +377,47 @@ func (s *Store) FinishDeparture(ctx context.Context, ws, id int64) (Departure, e
 				return ErrLastLid
 			}
 		}
-		take, err := s.takeaway(ctx, tx, ws, id)
-		if err != nil {
-			return err
-		}
-		label := PartLabel(d.Name, d.Part)
-		for _, it := range d.Items {
-			switch it.Choice {
-			case ChoiceKeep:
-				if _, err := tx.ExecContext(ctx, `INSERT INTO band_parts(workspace_id, song_id, member_id, label, kept_at) VALUES (?,?,?,?,?)
-					ON CONFLICT(song_id, member_id) DO UPDATE SET label = excluded.label`, ws, it.Song, d.Member, label, nowMS()); err != nil {
-					return err
-				}
-				continue
-			case ChoiceGive:
-				if err := giveInk(ctx, tx, it.Song, d.Member); err != nil {
-					return err
-				}
-			}
-			if _, err := tx.ExecContext(ctx, `DELETE FROM ink WHERE song_id = ? AND layer = ?`, it.Song, d.Member); err != nil {
-				return err
-			}
-		}
-		tb, _ := json.Marshal(take)
-		if _, err := tx.ExecContext(ctx, `UPDATE departures SET done_at = ?, takeaway = ?, prev_tier = ? WHERE id = ?`, nowMS(), string(tb), tier, id); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE members SET tier = ? WHERE id = ?`, TierOudLid, d.Member); err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, `DELETE FROM tier_requests WHERE member_id = ?`, d.Member)
-		return err
+		return s.finishTx(ctx, tx, ws, id, d.Member, PartLabel(d.Name, d.Part), tier, d.Items)
 	})
 	if err != nil {
 		return d, err
 	}
 	return s.Departure(ctx, ws, id)
+}
+
+// finishTx applies departure id's choices (items) for member, who had tier,
+// and makes them oud-lid. Shared by the Overdracht and Account verwijderen.
+func (s *Store) finishTx(ctx context.Context, tx *sql.Tx, ws, id, member int64, label, tier string, items []DepartureItem) error {
+	take, err := s.takeaway(ctx, tx, ws, id)
+	if err != nil {
+		return err
+	}
+	for _, it := range items {
+		switch it.Choice {
+		case ChoiceKeep:
+			if _, err := tx.ExecContext(ctx, `INSERT INTO band_parts(workspace_id, song_id, member_id, label, kept_at) VALUES (?,?,?,?,?)
+				ON CONFLICT(song_id, member_id) DO UPDATE SET label = excluded.label`, ws, it.Song, member, label, nowMS()); err != nil {
+				return err
+			}
+			continue
+		case ChoiceGive:
+			if err := giveInk(ctx, tx, it.Song, member); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM ink WHERE song_id = ? AND layer = ?`, it.Song, member); err != nil {
+			return err
+		}
+	}
+	tb, _ := json.Marshal(take)
+	if _, err := tx.ExecContext(ctx, `UPDATE departures SET done_at = ?, takeaway = ?, prev_tier = ? WHERE id = ?`, nowMS(), string(tb), tier, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE members SET tier = ? WHERE id = ?`, TierOudLid, member); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `DELETE FROM tier_requests WHERE member_id = ?`, member)
+	return err
 }
 
 // giveInk appends member's strokes on song to the band layer (0).
@@ -826,6 +831,8 @@ func formerLids(ctx context.Context, q queryer, ws int64) ([]int64, error) {
 	rows, err := q.QueryContext(ctx, `SELECT m.id FROM members m WHERE m.workspace_id = ?1 AND m.removed_at IS NULL AND (
 		EXISTS (SELECT 1 FROM rest_members r WHERE r.workspace_id = ?1 AND r.member_id = m.id AND r.tier = 'lid')
 		OR (m.tier = 'oud-lid' AND EXISTS (SELECT 1 FROM departures d WHERE d.member_id = m.id AND d.prev_tier = 'lid' AND d.done_at IS NOT NULL)))
+		-- Nobody votes for someone in memoriam (memoriam.go).
+		AND NOT EXISTS (SELECT 1 FROM memoriam x WHERE x.member_id = m.id AND x.set_at IS NOT NULL)
 		ORDER BY m.id`, ws)
 	if err != nil {
 		return nil, err
@@ -1308,7 +1315,7 @@ func (s *Store) Kroniek(ctx context.Context, ws int64) ([]ChronEntry, error) {
 		{`SELECT created_at * 1000, name, '' FROM workspaces WHERE id = ?1`, func(r row) { add(r.ms, "start", r.a+" begint in Akkoord") }},
 		{`SELECT created_at * 1000, title, '' FROM songs WHERE workspace_id = ?1 AND deleted_at IS NULL ORDER BY created_at, id LIMIT 1`, func(r row) { add(r.ms, "song", "Eerste liedje: "+r.a) }},
 		{`SELECT m.created_at * 1000, m.display_name, coalesce(d.prev_tier, m.tier) FROM members m LEFT JOIN departures d ON d.member_id = m.id AND d.done_at IS NOT NULL
-			WHERE m.workspace_id = ?1 AND m.removed_at IS NULL AND (m.tier IN ('lid', 'invaller') OR d.id IS NOT NULL)`, func(r row) {
+			WHERE m.workspace_id = ?1 AND (m.removed_at IS NULL AND m.tier IN ('lid', 'invaller') OR d.id IS NOT NULL)`, func(r row) {
 			if r.b == TierInvaller {
 				add(r.ms, "join", r.a+" valt in")
 			} else {

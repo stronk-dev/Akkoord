@@ -377,6 +377,7 @@ type AccountInfo struct {
 	Created     int64    `json:"created"`
 	Trust       *Trust   `json:"trust,omitempty"` // filled for /beheer (trust.go)
 	Mediator    bool     `json:"mediator,omitempty"` // the Bemiddelaar role (mediation.go), filled for /beheer
+	Deleted     bool     `json:"deleted,omitempty"`  // Account verwijderen ran (filled by AdminAccountsPage)
 }
 
 // Accounts finds accounts by a member name, band name or username (all

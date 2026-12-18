@@ -36,7 +36,9 @@ import { boekbaarSettings } from './boekbaar.ts';
 import { ledenPrikbord } from './prikbord.ts';
 import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, memberLineupItems } from './lineup.ts';
 
-export interface Member { id: number; name: string; avatar?: number; roles?: string[]; usual?:string[]; joined?: number; tier?: Tier; minor?: boolean }
+export interface Member { id: number; name: string; avatar?: number; roles?: string[]; usual?:string[]; joined?: number; tier?: Tier; minor?: boolean; memoriam?: boolean }
+/** The quiet mark by the name of someone in memoriam (DESIGN §10.2c). */
+const memoriamMark = '<span class="small mmem" data-memoriam data-tip="Twee leden zetten deze naam op In memoriam. Naam, opnames en partijen blijven.">in memoriam</span>';
 interface Band { id: number; name: string; bio: string; logo?: number; second_lid?: boolean }
 export type BandTab = 'profiel' | 'leden' | 'instellingen' | 'pot' | 'podium' | 'spullen';
 const TAB_TITLE: Record<BandTab, string> = { profiel: 'Band', leden: 'Leden', instellingen: 'Bandinstellingen', pot: 'Pot', podium: 'Podiumplan', spullen: 'Spullen' };
@@ -150,7 +152,7 @@ function gallery(id: number) {
   return members.map(m => `<li class="mcard" data-mid="${m.id}" tabindex="0" aria-label="${esc(m.name)}">
     <span class="mav">${avatar(m, 64)}${on.has(m.id) ? `<i class="ondot" data-tip="${m.id === id ? 'Jij' : esc(m.name)} heeft Akkoord nu open"></i>` : ''}</span>
     <b>${esc(m.name)}${m.id === id ? ' <span class="small">(jij)</span>' : ''}</b>
-    <span class="small">${roleText(m)}</span>${tierPill(m.tier)}
+    <span class="small">${roleText(m)}</span>${m.memoriam ? memoriamMark : tierPill(m.tier)}
     ${isNew(m) ? '<span class="badge">nieuw</span>' : ''}
   </li>`).join('');
 }
@@ -167,6 +169,7 @@ function memberRows(id: number) {
 function tierControl(m: Member) {
   const t = m.tier ?? 'lid', asked = openApprovals().find(a => a.member === m.id);
   const wait = asked && !asked.joining ? ` <span class="small" data-tip="Wacht op een tweede lid">→ ${esc(TIER_NAME[asked.tier].toLowerCase())}?</span>` : '';
+  if (m.memoriam) return memoriamMark;
   if (tier() !== 'lid' || t === 'wacht' || t === 'oud-lid') return tierPill(t, true) + wait;
   return `<select data-tier-of="${m.id}" aria-label="Soort lid van ${esc(m.name)}" data-tip="${esc(TIER_HINT[t])}">${(['lid', 'invaller', 'aanhang'] as Tier[]).map(x =>
     `<option value="${x}"${x === t ? ' selected' : ''}>${TIER_NAME[x]}</option>`).join('')}</select>${wait}`;

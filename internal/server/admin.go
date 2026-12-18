@@ -28,6 +28,7 @@ import (
 //	GET    /api/admin/accounts?q=
 //	PUT    /api/admin/accounts/{id}/admin {on}
 //	PUT    /api/admin/accounts/{id}/mediator {on}  the Bemiddelaar role (mediation.go)
+//	POST   /api/admin/accounts/{id}/delete {confirm, note}  at the request of next of kin (memoriam.go)
 //	GET    /api/admin/log
 //	GET    /api/admin/reports, POST /api/admin/reports/{id}, GET /api/admin/modlog,
 //	GET    /api/admin/invites, POST /api/admin/invites/{ref}, PUT /api/admin/accounts/{id}/trust  (trust.go)
@@ -67,6 +68,7 @@ var adminRoutes = []string{
 	"GET /api/admin/pleinen", "POST /api/admin/pleinen", "POST /api/admin/pleinen/{id}", "PUT /api/admin/pleinen/{id}", "GET /api/admin/pleinen/log",
 	"GET /api/admin/problems", "PUT /api/admin/problems/{id}", "GET /api/admin/policies", "PUT /api/admin/policies/{key}", "GET /api/admin/health",
 	"PUT /api/admin/accounts/{id}/mediator", // mediation.go
+	"POST /api/admin/accounts/{id}/delete",  // next of kin (memoriam.go)
 	"PUT /api/admin/push",                   // push.go
 	"PUT /api/admin/public-agenda",          // publicagenda.go
 	// machines.go
@@ -93,6 +95,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"PUT /api/admin/plan-defaults":       s.adminPlanDefaults,
 		"PUT /api/admin/accounts/{id}/admin": s.adminSetAdmin, "GET /api/admin/log": s.adminLog,
 		"PUT /api/admin/accounts/{id}/mediator": s.adminSetMediator, // the Bemiddelaar role (mediation.go)
+		"POST /api/admin/accounts/{id}/delete":  s.adminDeleteKin,   // at the request of next of kin (memoriam.go)
 		// The moderation queue and the trust tools (trust.go).
 		"GET /api/admin/reports": s.adminReports, "POST /api/admin/reports/{id}": s.adminReport, "GET /api/admin/modlog": s.adminModLog,
 		"GET /api/admin/invites": s.adminHeldInvites, "POST /api/admin/invites/{ref}": s.adminDecideInvite, "PUT /api/admin/accounts/{id}/trust": s.adminTrust,

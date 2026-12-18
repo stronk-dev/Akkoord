@@ -17,7 +17,9 @@ export interface Reclaim {
   started_by?: string; approvals?: { name: string; at: number }[]; need?: number; created: number; code_until?: number; redeemed?: number; due?: number;
   ended?: number; ended_by?: string; ended_how?: string; can_cancel?: boolean; can_approve?: boolean; can_code?: boolean; code?: string;
 }
-interface Alert { id: number; kind: string; detail?: string; at: number; seen: boolean; mine?: boolean; reclaim?: Reclaim }
+/** In memoriam (DESIGN §10.2c): two lids marked this person; undoable until `until` (unix s). */
+interface Memoriam { id: number; band: string; until: number; active: boolean }
+interface Alert { id: number; kind: string; detail?: string; at: number; seen: boolean; mine?: boolean; reclaim?: Reclaim; memoriam?: Memoriam }
 
 export const when = (s: number) => new Date(s * 1000).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const day = (s: number) => new Date(s * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -223,14 +225,18 @@ function alertText(a: Alert): string {
     case 'contact_request': return `Nieuw contactverzoek van <b>${esc(a.detail)}</b>. Accepteren, negeren of blokkeren doe je onder Ik → Privacy.`;
     case 'mod_action': return esc(a.detail);
     case 'invite_review': return `Nieuwe uitnodigingen van <b>${esc(a.detail)}</b> gaan voorlopig eerst langs beheer. Dat gebeurt automatisch na een paar meldingen over mensen die via jouw link binnenkwamen; je hoeft niets te doen.`;
+    case 'memoriam': return a.memoriam?.active
+      ? `Leden van <b>${esc(a.memoriam.band)}</b> hebben je op <b>In memoriam</b> gezet: ze denken dat je bent overleden. Je naam en opnames blijven, maar de band vraagt je niets meer. Klopt dat niet? Tot ${esc(day(a.memoriam.until))} kun je het hier terugdraaien.`
+      : `In memoriam in <b>${esc(a.memoriam?.band ?? 'een band')}</b> ${a.memoriam?.until ? 'kan niet meer worden teruggedraaid.' : 'is teruggedraaid.'}`;
     case 'reclaim_stopped': return `Het terugkoppelen van ${who} is gestopt${r?.ended_by ? ' door ' + esc(r.ended_by) : r?.ended_how === 'expired' ? ': de code of goedkeuring verliep' : ''}.`;
   }
   return 'Er is iets aan je account veranderd.';
 }
 
-const stoppable = (a: Alert) => !!a.reclaim?.can_cancel && a.reclaim.state === 'waiting' && (a.kind === 'reclaim_target' || a.kind === 'reclaim_peer');
+const stoppable = (a: Alert) => !!a.reclaim?.can_cancel && a.reclaim.state === 'waiting' && (a.kind === 'reclaim_target' || a.kind === 'reclaim_peer')
+  || a.kind === 'memoriam' && !!a.memoriam?.active;
 
-function stopLabel(a: Alert) { return a.kind === 'reclaim_target' ? 'Dit ben ik niet, stoppen' : 'Klopt niet, stoppen' }
+function stopLabel(a: Alert) { return a.kind === 'memoriam' ? 'Klopt niet, terugdraaien' : a.kind === 'reclaim_target' ? 'Dit ben ik niet, stoppen' : 'Klopt niet, stoppen' }
 
 async function loadAlerts() {
   if (!app.me) { alerts = []; drawBanner(); return }
@@ -259,6 +265,7 @@ function drawBanner() {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
       if (!b) return;
       if (b.dataset.stop) { stopReclaim(+b.dataset.stop, b); return }
+      if (b.dataset.undoMemoriam) { undoMemoriam(+b.dataset.undoMemoriam, b); return }
       const ids = (b.dataset.seen ?? '').split(',').filter(Boolean).map(Number);
       if (ids.length) { for (const id of ids) hidden.add(id); api('POST', '/api/account/alerts/seen', { ids }, true); drawBanner() }
       if (b.dataset.go) nav(b.dataset.go);
@@ -271,7 +278,7 @@ function drawBanner() {
   const same = alerts.filter(x => x.reclaim && x.reclaim.id === a.reclaim?.id).map(x => x.id);
   const mine = [...new Set([a.id, ...same])].join(',');
   el.innerHTML = `<div class="secA${stop ? ' urgent' : ''}" data-alert="${a.id}" data-kind="${a.kind}">${icon(stop || a.kind === 'mod_action' ? 'warn' : a.kind === 'contact_request' ? 'chat' : 'lock')}<p>${alertText(a)}</p>
-    <div class="row">${stop ? `<button class="danger" data-stop="${a.reclaim!.id}">${stopLabel(a)}</button>` : ''}
+    <div class="row">${stop && a.memoriam ? `<button class="danger" data-undo-memoriam="${a.memoriam.id}">${stopLabel(a)}</button>` : stop ? `<button class="danger" data-stop="${a.reclaim!.id}">${stopLabel(a)}</button>` : ''}
     ${a.kind === 'reclaim_ask' ? `<button data-go="${a.reclaim?.band_slug ? '/b/' + esc(a.reclaim.band_slug) : ''}/band/leden" data-seen="${mine}">Naar Leden</button>` : ''}
     ${a.kind === 'contact_request' ? `<button class="pri" data-go="/ik/privacy" data-seen="${mine}">Bekijken</button>` : ''}
     ${rest.length ? `<button data-seen="${[a.id, ...rest.map(x => x.id)].join(',')}" data-all>Alles gezien (${rest.length + 1})</button>` : ''}
@@ -296,6 +303,16 @@ function drawAlertList() {
   const html = alerts.length ? `<h3>Meldingen over je account</h3>` + alerts.map(a => `<div class="grant" data-alert="${a.id}"><div><span class="small">${esc(when(a.at))}${a.mine ? ' · dit apparaat' : ''}</span><p>${alertText(a)}</p></div>
     ${stoppable(a) ? `<button class="sm danger" data-stop="${a.reclaim!.id}">${stopLabel(a)}</button>` : ''}</div>`).join('') : '';
   if (box.dataset.html !== html) { box.dataset.html = html; box.innerHTML = html }
+}
+
+/** The person undoes an In memoriam mark (only their own devices can). */
+async function undoMemoriam(id: number, b: HTMLButtonElement) {
+  b.disabled = true;
+  const r = await api('POST', `/api/account/memoriam/${id}/undo`);
+  b.disabled = false;
+  if (!r.ok) { toast(r.status === 409 ? 'De 30 dagen zijn voorbij. Vraag een lid van de band om je opnieuw uit te nodigen.' : 'Terugdraaien lukte niet. Probeer het opnieuw.', 7000, 'shake'); loadAlerts(); return }
+  toast('Teruggedraaid. Je bent weer gewoon lid van de band.', 6000, 'nod');
+  setTimeout(() => location.reload(), 900); // your tier in that band changed
 }
 
 async function stopReclaim(id: number, b: HTMLButtonElement) {

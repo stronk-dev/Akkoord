@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -158,6 +159,10 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("availability", `SELECT w.name AS band, a.day, a.part, a.answer, a.updated_at FROM availability a JOIN workspaces w ON w.id = a.workspace_id
 		WHERE a.member_id IN `+mine+` ORDER BY a.day, a.part`, acct)
 	q("collecties", `SELECT name, body_json, created_at, updated_at FROM voicing_sheets WHERE owner_account = ? ORDER BY id`, acct)
+	// My ink layers (what the Overdracht would let me take along): strokes
+	// anchored to section names, never the song's text.
+	q("ink", `SELECT w.name AS band, s.title, s.artist, i.strokes, i.updated_at FROM ink i JOIN members m ON m.id = i.layer AND m.account_id = ?
+		JOIN songs s ON s.id = i.song_id AND s.deleted_at IS NULL JOIN workspaces w ON w.id = s.workspace_id WHERE i.strokes != '[]' ORDER BY w.name, s.title COLLATE NOCASE`, acct)
 	// Own snapshots only. No joins to the recordings: their audience
 	// may have changed since this member voted.
 	q("take_ratings", `SELECT w.name AS band, a.take_key, a.rev, a.rating, a.note, a.propose, a.created_at
@@ -364,21 +369,115 @@ type Deleted struct {
 	Members map[int64]int64
 }
 
+// Farewell choices at Account verwijderen (U15, DESIGN §10.2b): per band,
+// the same per-song ink choices as the Overdracht, and whether the person's
+// name stays in that band's history or becomes OudLidName.
+const (
+	NameKeep   = "keep"
+	NameOudLid = "oud-lid"
+	// OudLidName replaces a name in a band's history when the person chose so.
+	OudLidName = "Oud-lid"
+)
+
+// BandFarewell is the person's choice for one band (zero value: keep all).
+type BandFarewell struct {
+	Name string           `json:"name"` // keep | oud-lid
+	Ink  map[int64]string `json:"ink"`  // song → keep | give | take
+}
+
+// DeleteOpts: how an account is deleted.
+type DeleteOpts struct {
+	OrphanOK bool                   // the last lid of a band: it becomes read-only
+	Bands    map[int64]BandFarewell // band id → choices; a band left out keeps everything
+	Kin      *Actor                 // an admin deleting at the request of next of kin
+	Note     string                 // the admin's note (no contact details)
+}
+
+// ErrBadFarewell: a choice for a band or song the person has no say over.
+var ErrBadFarewell = errors.New("not a choice for this account")
+
+// FarewellBand is one of the person's bands as Account verwijderen offers
+// it: the name choice, and for a lid or invaller the songs with their ink.
+type FarewellBand struct {
+	ID    int64           `json:"id"`
+	Name  string          `json:"name"`
+	Slug  string          `json:"slug"`
+	Tier  string          `json:"tier"`
+	As    string          `json:"as"` // the person's name in this band
+	Items []DepartureItem `json:"items"`
+}
+
+// inkItems: songs of band ws with ink on member's layer (choice keep).
+func inkItems(ctx context.Context, q queryer, ws, member int64) ([]DepartureItem, error) {
+	rows, err := q.QueryContext(ctx, `SELECT s.id, s.title, json_array_length(i.strokes) FROM ink i JOIN songs s ON s.id = i.song_id AND s.workspace_id = ? AND s.deleted_at IS NULL
+		WHERE i.layer = ? AND i.strokes != '[]' ORDER BY s.title COLLATE NOCASE, s.id`, ws, member)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []DepartureItem{}
+	for rows.Next() {
+		it := DepartureItem{Choice: ChoiceKeep}
+		if err := rows.Scan(&it.Song, &it.Title, &it.Strokes); err != nil {
+			return nil, err
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}
+
+// DeleteFarewell lists the bands Account verwijderen asks about: every
+// membership but a waiting one.
+func (s *Store) DeleteFarewell(ctx context.Context, acct int64) ([]FarewellBand, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT w.id, w.name, coalesce(w.slug, ''), m.tier, m.display_name, m.id FROM members m JOIN workspaces w ON w.id = m.workspace_id
+		WHERE m.account_id = ? AND m.removed_at IS NULL AND m.tier != 'wacht' ORDER BY w.name COLLATE NOCASE, w.id`, acct)
+	if err != nil {
+		return nil, err
+	}
+	out := []FarewellBand{}
+	var ids []int64
+	for rows.Next() {
+		var b FarewellBand
+		var id int64
+		if err := rows.Scan(&b.ID, &b.Name, &b.Slug, &b.Tier, &b.As, &id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		b.Items = []DepartureItem{}
+		out, ids = append(out, b), append(ids, id)
+	}
+	rows.Close()
+	for i := range out {
+		if Full(out[i].Tier) {
+			if out[i].Items, err = inkItems(ctx, s.DB, out[i].ID, ids[i]); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return out, rows.Err()
+}
+
 // DeleteAccount: everything stays, only the login goes (decided 16 Dec
 // 2026). Songs, revisions, messages, recordings and photos stay with the
-// band under the member's name. Passkeys, password, recovery phrase, link
-// codes, devices, sessions, pairings and alerts are deleted; every
-// membership ends (a former member in history, like "Uit de band"); open
-// reclaims stop; the account is marked deleted so no flow signs it in again
-// (newSession refuses it). A band where this is the last lid needs
-// orphanOK: it then becomes read-only with OrphanNote.
-func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, orphanOK bool) (Deleted, error) {
+// band. Passkeys, password, recovery phrase, link codes, devices, sessions,
+// pairings and alerts are deleted; open reclaims stop; the account is marked
+// deleted so no flow signs it in again (newSession refuses it).
+//
+// First it runs the farewell per band (U15): a lid or invaller goes through
+// the Overdracht with the person's ink choices (o.Bands; keep when left
+// out) and becomes oud-lid with a finished departure, like any leaver (the
+// Kroniek shows it, kept parts carry their name). Where the person chose
+// NameOudLid, their name in that band's history becomes OudLidName. Then
+// every membership ends (removed_at): a deleted account is in no band. A
+// band where this is the last lid needs o.OrphanOK: it then becomes
+// read-only with OrphanNote.
+func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o DeleteOpts) (Deleted, error) {
 	d := Deleted{Members: map[int64]int64{}}
 	last, err := s.LastLidBands(ctx, acct)
 	if err != nil {
 		return d, err
 	}
-	if len(last) > 0 && !orphanOK {
+	if len(last) > 0 && !o.OrphanOK {
 		return d, ErrLastLidBands
 	}
 	err = s.tx(ctx, func(tx *sql.Tx) error {
@@ -388,6 +487,9 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, orph
 		}
 		at := now()
 		a := Actor{Account: acct, Name: name}
+		if o.Kin != nil {
+			a = *o.Kin
+		}
 		for _, b := range last {
 			if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET status = 'readonly', status_reason = 'admin', status_note = ?, status_at = ? WHERE id = ?`, OrphanNote, s.clock(), b.ID); err != nil {
 				return err
@@ -396,19 +498,14 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, orph
 				return err
 			}
 		}
-		rows, err := tx.QueryContext(ctx, `UPDATE members SET removed_at = ?, recovery_hash = NULL WHERE account_id = ? AND removed_at IS NULL RETURNING id, workspace_id`, at, acct)
-		if err != nil {
+		if err := s.farewellAll(ctx, tx, acct, o.Bands, d.Members); err != nil {
 			return err
 		}
-		for rows.Next() {
-			var m, ws int64
-			if err := rows.Scan(&m, &ws); err != nil {
-				rows.Close()
-				return err
-			}
-			d.Members[m] = ws
+		// The account is gone: no membership of it stays current, so
+		// whatever asks "is this person still around" says no.
+		if _, err := tx.ExecContext(ctx, `UPDATE members SET removed_at = coalesce(removed_at, ?), recovery_hash = NULL WHERE account_id = ?`, at, acct); err != nil {
+			return err
 		}
-		rows.Close()
 		for _, q := range []string{
 			// As when a lid removes a member: their invite links and picture go.
 			`DELETE FROM invites WHERE member_id IN ` + mine + ` OR created_by IN ` + mine,
@@ -466,9 +563,96 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, orph
 			password_hash = NULL, password_at = NULL, webauthn_handle = NULL, admin_at = NULL, deleted_at = ? WHERE id = ?`, at, acct); err != nil {
 			return err
 		}
+		if o.Kin != nil {
+			return s.logTx(ctx, tx, a, "account_delete_kin", fmt.Sprintf("%s (account %d)", name, acct), clip(o.Note, 300))
+		}
 		return s.logTx(ctx, tx, a, "account_delete", fmt.Sprintf("%s (account %d)", name, acct), fmt.Sprintf("%d lidmaatschap(pen) beëindigd", len(d.Members)))
 	})
 	return d, err
+}
+
+// farewellAll ends every current membership of acct (gone: member → band)
+// with the person's choices; see DeleteAccount.
+func (s *Store) farewellAll(ctx context.Context, tx *sql.Tx, acct int64, bands map[int64]BandFarewell, gone map[int64]int64) error {
+	type mem struct {
+		id, ws     int64
+		tier, name string
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id, workspace_id, tier, display_name FROM members WHERE account_id = ? AND removed_at IS NULL`, acct)
+	if err != nil {
+		return err
+	}
+	var ms []mem
+	for rows.Next() {
+		var m mem
+		if err := rows.Scan(&m.id, &m.ws, &m.tier, &m.name); err != nil {
+			rows.Close()
+			return err
+		}
+		ms, gone[m.id] = append(ms, m), m.ws
+	}
+	rows.Close()
+	seen := map[int64]bool{}
+	for _, m := range ms {
+		fw, chosen := bands[m.ws]
+		seen[m.ws] = true
+		if fw.Name != "" && fw.Name != NameKeep && fw.Name != NameOudLid || chosen && m.tier == TierWacht {
+			return ErrBadFarewell
+		}
+		switch {
+		case Full(m.tier):
+			items, err := inkItems(ctx, tx, m.ws, m.id)
+			if err != nil {
+				return err
+			}
+			for song, c := range fw.Ink {
+				i := slices.IndexFunc(items, func(it DepartureItem) bool { return it.Song == song })
+				if i < 0 || !validChoice(c) {
+					return ErrBadFarewell
+				}
+				items[i].Choice = c
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM departures WHERE member_id = ?`, m.id); err != nil {
+				return err
+			}
+			var dep int64
+			if err := tx.QueryRowContext(ctx, `INSERT INTO departures(workspace_id, member_id, started_by, prev_tier, part, started_at) VALUES (?,?,?,?,'',?) RETURNING id`,
+				m.ws, m.id, m.id, m.tier, nowMS()).Scan(&dep); err != nil {
+				return err
+			}
+			for _, it := range items {
+				if _, err := tx.ExecContext(ctx, `INSERT INTO departure_items(departure_id, song_id, choice) VALUES (?,?,?)`, dep, it.Song, it.Choice); err != nil {
+					return err
+				}
+			}
+			label := PartLabel(m.name, "")
+			if fw.Name == NameOudLid {
+				label = "Partij van een oud-lid"
+			}
+			if err := s.finishTx(ctx, tx, m.ws, dep, m.id, label, m.tier, items); err != nil {
+				return err
+			}
+		case len(fw.Ink) > 0:
+			return ErrBadFarewell
+		}
+		if fw.Name == NameOudLid {
+			for _, q := range []string{
+				`UPDATE members SET display_name = '` + OudLidName + `' WHERE id = ?`,
+				`UPDATE band_parts SET label = 'Partij van een oud-lid' WHERE member_id = ?`,
+				`UPDATE space_bands SET accepted_name = '` + OudLidName + `' WHERE accepted_by = ?`,
+			} {
+				if _, err := tx.ExecContext(ctx, q, m.id); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	for ws := range bands {
+		if !seen[ws] {
+			return ErrBadFarewell // not one of the person's bands
+		}
+	}
+	return nil
 }
 
 // AccountDeleted reports whether the account was deleted.

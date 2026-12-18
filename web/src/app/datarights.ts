@@ -64,11 +64,45 @@ export function drawDataRights() {
 
 // ---------- Account verwijderen ----------
 interface LastLid { id: number; name: string; slug: string; others: number }
+type InkChoice = 'keep' | 'give' | 'take';
+/** One band's farewell (DESIGN §10.2b): the name in its history, and per song with ink the Overdracht's choice. */
+interface FarewellBand { id: number; name: string; slug: string; tier: string; as: string; items: { song: number; title: string; strokes: number }[] }
+const INK: [InkChoice, string, string][] = [
+  ['keep', 'Bewaren', 'Blijft als je partij in de band (alleen lezen).'],
+  ['give', 'Aan de band', 'Gaat naar de gedeelde bandlaag.'],
+  ['take', 'Meenemen', 'Zit in je download (inkt.json) en verdwijnt uit de band.'],
+];
+const tierWord: Record<string, string> = { lid: 'lid', invaller: 'invaller', aanhang: 'aanhang', 'oud-lid': 'oud-lid' };
+
+/** Per band: keep the name or become "Oud-lid", and the ink choices. */
+const farewellHtml = (bands: FarewellBand[]) => bands.length ? `<section id="delBands" aria-label="Per band">
+    <p class="small"><b>Per band</b> kies je wat er achterblijft. Zonder keuze blijft alles zoals het is.</p>
+    ${bands.map(b => `<fieldset class="delBand" data-band="${b.id}"><legend><b>${esc(b.name)}</b> <span class="small">als ${esc(b.as)}, ${esc(tierWord[b.tier] ?? b.tier)}</span></legend>
+      <div class="small">Je naam in de geschiedenis van de band (liedjes, berichten, opnames):</div>
+      <label class="small"><input type="radio" name="delName${b.id}" value="keep" checked> Blijft “${esc(b.as)}”</label>
+      <label class="small"><input type="radio" name="delName${b.id}" value="oud-lid"> Wordt “Oud-lid”</label>
+      ${b.items.length ? `<div class="small">Wat je in de liedjes tekende:</div><ul class="depitems">${b.items.map(it => `<li data-song="${it.song}"><b>${esc(it.title)}</b>
+        <span class="seg" role="radiogroup" aria-label="${esc(it.title)}">${INK.map(([c, l, hint]) => `<button type="button" data-ink="${c}" role="radio" aria-checked="${c === 'keep'}" class="${c === 'keep' ? 'on' : ''}" data-tip="${esc(hint)}">${l}</button>`).join('')}</span></li>`).join('')}</ul>` : ''}
+    </fieldset>`).join('')}</section>` : '';
+
+/** The choices as POST /api/account/delete takes them. */
+function farewellChoices(d: HTMLElement) {
+  const out: Record<string, { name: string; ink: Record<string, InkChoice> }> = {};
+  for (const f of d.querySelectorAll<HTMLElement>('.delBand')) {
+    const ink: Record<string, InkChoice> = {};
+    for (const li of f.querySelectorAll<HTMLElement>('[data-song]')) {
+      const c = li.querySelector<HTMLElement>('[data-ink].on')?.dataset.ink as InkChoice | undefined;
+      if (c && c !== 'keep') ink[li.dataset.song!] = c;
+    }
+    out[f.dataset.band!] = { name: f.querySelector<HTMLInputElement>('input[type=radio]:checked')?.value ?? 'keep', ink };
+  }
+  return out;
+}
 
 async function deleteAccount() {
-  const r = await api<{ last_lid: LastLid[] }>('GET', '/api/account/delete');
+  const r = await api<{ last_lid: LastLid[]; bands?: FarewellBand[] }>('GET', '/api/account/delete');
   if (!r.ok) { toast('Dat lukte niet. Controleer je verbinding.', 5000, 'shake'); return }
-  const last = r.j.last_lid;
+  const last = r.j.last_lid, bands = r.j.bands ?? [];
   const d = document.createElement('dialog');
   d.className = 'dlg'; d.id = 'delDlg'; d.setAttribute('aria-labelledby', 'delH');
   const lastHtml = last.length ? `<div class="msgbox" id="delLast" role="alert"><p>${icon('warn')} Je bent het laatste <b>lid</b> van ${last.map(b => `<b>${esc(b.name)}</b>`).join(', ')}.</p>
@@ -78,10 +112,11 @@ async function deleteAccount() {
     <p>Alles blijft, alleen je login gaat.</p>
     <ul class="small" style="margin:0;padding-left:18px">
       <li>Je passkeys, wachtwoord, herstelcode en apparaten worden verwijderd. Je bent overal uitgelogd en kunt niet meer inloggen.</li>
-      <li>Je bent geen lid meer van je bands. In de geschiedenis sta je als oud-lid.</li>
-      <li>Wat je maakte (liedjes, versies, berichten, opnames, foto's) blijft bij de band, onder je naam.</li>
+      <li>Je neemt afscheid van je bands, zoals bij een vertrek: daarna ben je oud-lid.</li>
+      <li>Wat je maakte (liedjes, versies, berichten, opnames, foto's) blijft bij de band, onder je naam of als “Oud-lid”.</li>
     </ul>
-    <p class="small"><a href="/api/account/export" download id="delExport">${icon('download')} Download je gegevens eerst</a>: daarna kan het niet meer.</p>
+    <p class="small"><a href="/api/account/export" download id="delExport">${icon('download')} Download je gegevens eerst</a>: daarna kan het niet meer. Je inkt zit erin.</p>
+    ${farewellHtml(bands)}
     ${lastHtml}
     <label class="dlgf"><span>Typ <b>verwijderen</b> om te bevestigen</span><input id="delWord" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="20"></label>
     <p class="small" id="delMsg" role="alert"></p>
@@ -91,6 +126,11 @@ async function deleteAccount() {
   const orphan = d.querySelector<HTMLInputElement>('#delOrphan');
   const ready = () => { go.disabled = word.value.trim().toLowerCase() !== 'verwijderen' || (!!orphan && !orphan.checked) };
   word.oninput = ready; if (orphan) orphan.onchange = ready;
+  d.addEventListener('click', e => {
+    const c = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-ink]');
+    if (!c) return;
+    for (const x of c.parentElement!.querySelectorAll<HTMLButtonElement>('[data-ink]')) { x.classList.toggle('on', x === c); x.setAttribute('aria-checked', String(x === c)) }
+  });
   const end = () => { if (d.open) d.close(); d.remove() };
   f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
   d.onclose = () => d.remove();
@@ -98,7 +138,7 @@ async function deleteAccount() {
     e.preventDefault();
     if (go.disabled) return;
     go.disabled = true;
-    const body = { confirm: word.value, orphan_ok: !!orphan?.checked };
+    const body = { confirm: word.value, orphan_ok: !!orphan?.checked, bands: farewellChoices(d) };
     let x = await api('POST', '/api/account/delete', body);
     if (x.status === 403 && x.j?.reauth) { if (await reauth()) x = await api('POST', '/api/account/delete', body) }
     if (!x.ok) {
