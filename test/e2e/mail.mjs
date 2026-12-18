@@ -80,16 +80,17 @@ try {
   check((await call(A, 'PUT', '/api/admin/mail', { rev: status.j.rev, notices: true })).status === 409, 'switching a use on before a test is refused');
 
   await A.ev(`const f=document.getElementById('admMailTest');f.elements.to.value='beheer@voorbeeld.nl';f.requestSubmit()`);
-  check(await A.until(`return /Verzonden/.test(document.getElementById('admMailResult')?.textContent||'')`, 8000), 'Testmail sturen: Verzonden');
+  check(await A.until(`return /Verzonden/.test(document.getElementById('admMailResult')?.textContent||'')`, 8000), 'Testmail sturen: Verzonden (also after a live redraw of the tab)');
   const test = await mailTo('beheer@voorbeeld.nl', () => true, 5000);
   check(!!test && /Akkoord Wolven/.test(test.hdr('From')) && /akkoord@voorbeeld\.nl/.test(test.hdr('From')), 'the test mail is written, from the configured sender', test?.head);
   check(!!test && !test.head.includes('geheim') && !test.text.includes('geheim'), 'the password is not in the mail');
   check(await A.until(`return !document.querySelector('#admMailUse fieldset').disabled`), 'after the test, the uses can be switched on');
-  for (const name of ['notices', 'digest', 'recovery']) {
+  for (const name of ['notices', 'digest', 'recovery']) { // a live admin event may redraw the tab in between: wait for the box
+    await A.until(`const c=document.querySelector('#admMailUse [name=${name}]');return c&&!c.disabled&&!c.closest('fieldset').disabled`);
     await A.ev(`const c=document.querySelector('#admMailUse [name=${name}]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
     check(await A.until(`return document.querySelector('#admMailUse [name=${name}]')?.checked&&(await (await fetch('/api/admin/mail')).json()).${name}`), 'switched on: ' + name);
   }
-  check(await A.ev(`return document.querySelector('#admMail').dataset.state==='Aan'`), 'the box reads Aan');
+  check(await A.until(`return document.querySelector('#admMail')?.dataset.state==='Aan'`), 'the box reads Aan');
   if (SHOTS) { await A.ev(`document.getElementById('admMailBox').scrollIntoView()`); await A.shot(join(SHOTS, 'mail-admin-1440.png')) }
   await A.size(390, 844); await sleep(300);
   check(await A.ev(`const b=document.getElementById('admMail').getBoundingClientRect();return b.width<=390&&document.documentElement.scrollWidth<=390`), 'the E-mail box fits at 390 px');

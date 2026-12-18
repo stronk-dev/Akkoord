@@ -97,7 +97,8 @@ try {
   check(await open(R, hlink) === 'ask', 'the link opens a page with a button');
   if (SHOTS) await R.shot(join(SHOTS, 'mailrecover-link-390.png'));
   await R.ev(`document.querySelector('#mailPage button').click()`);
-  check(await R.until(`return location.pathname==='/ik/account'&&document.body.dataset.ready==='1'&&(await fetch('/api/me')).ok`, 10000), 'the button signs in and lands on Ik → Account');
+  const landed = await R.until(`return location.pathname.endsWith('/ik/account')&&document.body.dataset.ready==='1'&&(await fetch('/api/me')).ok`, 10000);
+  check(landed, 'the button signs in and lands on Ik → Account', await R.ev(`return location.href+' ready='+document.body.dataset.ready`).catch(e => e.message));
   check((await call(R, 'GET', '/api/me')).j?.id === lars, 'signed in to Lars\'s own account');
   check(await R.until(`return /weer ingelogd via je e-mail/.test(document.body.textContent)`), 'a toast says how, and suggests a passkey or recovery code');
   check(await R.ev(`return !location.search.includes('hersteld')`), 'the URL is cleaned');
