@@ -66,5 +66,6 @@ test('a consent proposal is not a majority vote and remains in the proposal filt
   assert.equal(decisionLabel(t,100),'Wacht op de uitslag');
   const done=th({...t,closed_at:100,decision:{...t.decision!,state:'blocked'}});
   assert.equal(decisionLabel(done,101),'Gestopt na bezwaar');
+  assert.equal(decisionLabel({...done,decision:{...done.decision!,method:'reject'}},101),'Afgewezen');
   assert.deepEqual(filterThreads([done,th({}),t],'voorstellen'),[t,done]);
 });

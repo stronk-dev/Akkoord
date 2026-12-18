@@ -142,3 +142,96 @@ func TestDecision(t *testing.T) {
 	want(t, b.do("POST", create, q, nil), 403)
 	due("stale")
 }
+
+func TestDecisionResolution(t *testing.T) {
+	ts, st := setup(t)
+	ctx := t.Context()
+	ws, _ := st.CreateWorkspace(ctx, "Trio")
+	a, b, c := joined(t, ts, st, ws, "Anna"), joined(t, ts, st, ws, "Pim"), joined(t, ts, st, ws, "Jo")
+	guest := joined(t, ts, st, ws, "Gast")
+	if _, err := st.DB.Exec("UPDATE members SET tier='invaller' WHERE id=?", meID(guest)); err != nil {
+		t.Fatal(err)
+	}
+	song, _ := mkSong(t, a, "Title: Test\n\n[Vers]\nC\n")
+	root := "/api/songroles/" + itoa(song)
+	roles := func() store.SongRoles {
+		var r store.SongRoles
+		want(t, a.do("GET", root, nil, &r), 200)
+		return r
+	}
+	var path string
+	create := func() store.Conv {
+		var p store.Conv
+		part := store.SongPart{Label: "Solo", Instrument: "Gitaar", Cue: "Vanaf het refrein", State: "open"}
+		want(t, a.do("POST", "/api/threads/part", store.PartProposal{Target: store.SongRoleTarget{Song: song}, Edit: store.RoleEdit{Base: roles().Base, Part: &part}, Deadline: time.Now().Add(time.Hour).UnixMilli()}, &p), 201)
+		path = "/api/threads/" + itoa(p.ID)
+		return p
+	}
+	act := func(m *client, action string, review int64, status int) store.Conv {
+		var out store.Conv
+		want(t, m.do("POST", path+"/decision", map[string]any{"action": action, "review": review}, &out), status)
+		return out
+	}
+	vote := func(m *client, choice string, status int) store.Conv {
+		var out store.Conv
+		want(t, m.do("POST", path+"/vote", map[string]string{"choice": choice}, &out), status)
+		return out
+	}
+	p := create()
+	first := p.Decision.Review
+	act(guest, "apply", first, 403)
+	act(a, "apply", 0, 409)
+	p = act(b, "volunteer", first, 200)
+	if len(p.Decision.Volunteers) != 1 || p.Decision.Volunteers[0] != meID(b) || len(p.Votes) != 0 || len(p.Decision.After.Players) != 0 {
+		t.Fatal("volunteering changed the vote or the assignment")
+	}
+	p = act(b, "retract", p.Decision.Review, 200)
+	if len(p.Decision.Volunteers) != 0 {
+		t.Fatal("could not retract")
+	}
+	vote(a, "ja", 200)
+	p = vote(b, "ja", 200)
+	if p.Decision.State != "pending" || len(roles().Parts) > 0 {
+		t.Fatal("majority prematurely applied")
+	}
+	p = vote(c, "ja", 200)
+	if p.Decision.State != "applied" || p.Decision.Method != "unanimous" || len(roles().Parts) != 1 || len(roles().History) != 1 {
+		t.Fatal("unanimity did not apply once")
+	}
+	act(b, "apply", first, 409)
+	vote(b, "nee", 409)
+	act(c, "undo", 0, 200)
+	p = create()
+	before := p.Decision.Review
+	p = vote(b, "nee", 200)
+	act(c, "apply", before, 409)
+	act(c, "reject", before, 409)
+	p = act(c, "apply", p.Decision.Review, 200)
+	if p.Decision.Method != "apply" || p.Decision.DecidedBy != meID(c) || p.Decision.Names[meID(c)] != "Jo" || len(p.Votes) != 1 || p.Votes[0].Choice != "nee" || roles().History[0].Author != meID(c) {
+		t.Fatal("override did not preserve objection and actor")
+	}
+	act(a, "reject", before, 409)
+	p = act(a, "undo", 0, 200)
+	if p.Decision.DecidedBy != meID(c) || len(roles().Parts) > 0 {
+		t.Fatal("lost original decision after undo")
+	}
+	p = create()
+	p = act(b, "reject", p.Decision.Review, 200)
+	if p.Decision.Method != "reject" || p.Decision.State != "blocked" || p.Decision.DecidedBy != meID(b) || len(roles().Parts) > 0 {
+		t.Fatal("rejection changed roster")
+	}
+	p = create()
+	r := roles()
+	want(t, a.do("PUT", root, store.RoleEdit{Base: r.Base, Part: &store.SongPart{Label: "Bas", State: "open"}}, nil), 200)
+	p = act(b, "apply", p.Decision.Review, 200)
+	if p.Decision.State != "stale" || roles().Parts[0].Label != "Bas" {
+		t.Fatal("overrode a newer revision")
+	}
+	p = create()
+	if _, err := st.DB.Exec("UPDATE conversations SET decision_due=1 WHERE id=?", p.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{"apply", "reject", "volunteer"} {
+		act(b, action, p.Decision.Review, 409)
+	}
+}
