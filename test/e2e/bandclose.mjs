@@ -88,6 +88,8 @@ try {
       await p.size(w, w === 390 ? 844 : 900);
       await p.go(who === 'aanhang' ? '/overleg' : '/band');
       check(await p.until(`const b=document.getElementById('bandPausedBar');return !!b&&!b.hidden&&b.textContent.includes('opgeheven')&&b.textContent.includes(${JSON.stringify(words)})`, 9000), `${w}: the ${who} sees the date and what it means`, await bar(p));
+      check(await p.ev(`const b=document.getElementById('bandPausedBar').getBoundingClientRect(),m=document.querySelector('body>main').getBoundingClientRect();return b.width>=innerWidth-2&&b.bottom<=m.top+1&&b.height<200`), `${w}: the bar is a full-width row above the page`,
+        await p.ev(`return JSON.stringify([document.getElementById('bandPausedBar').getBoundingClientRect(),document.querySelector('body>main').getBoundingClientRect()])`));
       check(await fits(p, w), `${w}: the ${who}'s page fits`);
       await shot(p, `${who}-${w}`);
     }

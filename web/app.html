@@ -199,8 +199,9 @@ textarea.code{width:100%;min-height:70px;margin:8px 0;border:1px solid var(--lin
 #inbox .inbage{display:inline-flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}#inbox .inbage[hidden]{display:none}
 #inbox .inbage a{color:#fff;text-decoration:underline}
 #inbox .inbage input{width:20px;height:20px;min-height:0;margin:0;accent-color:#141210}
-body:has(#inbox:not([hidden])){grid-template-rows:auto auto minmax(0,1fr)}
-body:has(#inbox:not([hidden])) nav.rail,body:has(#inbox:not([hidden])) main,body:has(#inbox:not([hidden])) #insp{grid-row:3}
+/* The join prompt or a read-only band's bar (beheer.ts #bandPausedBar) gets a row of its own under the header. */
+body:has(:is(#inbox,#bandPausedBar):not([hidden])){grid-template-rows:auto auto minmax(0,1fr)}
+body:has(:is(#inbox,#bandPausedBar):not([hidden])) nav.rail,body:has(:is(#inbox,#bandPausedBar):not([hidden])) main,body:has(:is(#inbox,#bandPausedBar):not([hidden])) #insp{grid-row:3}
 #toast{position:fixed;left:var(--safe-center);pointer-events:none;width:max-content;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:60;max-width:min(560px,calc(var(--safe-w) - 24px));overflow-wrap:anywhere;box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:14px}
 #toast.act{pointer-events:auto;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}#toast.act>span{flex:1 1 auto}#toast.act[hidden]{display:none}
 #toast .undo{background:transparent;color:inherit;border:1px solid color-mix(in srgb,var(--bg) 45%,transparent);border-radius:9px;padding:4px 10px;display:inline-flex;gap:6px;align-items:center;font:inherit;cursor:pointer;white-space:nowrap;flex:none}#toast .undo svg{width:15px;height:15px}
@@ -1209,8 +1210,8 @@ dialog.pdfsplit:not([open]){display:none}
 @media (max-width:700px){body,body.insp-open{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
   nav.rail{grid-row:3;flex-direction:row;justify-content:space-around;border-right:0;border-top:1px solid var(--line);padding:4px}
   nav.rail a{flex:1;padding:6px 2px}
-  body:has(#inbox:not([hidden])){grid-template-rows:auto auto minmax(0,1fr) auto}
-  body:has(#inbox:not([hidden])) nav.rail{grid-row:4}
+  body:has(:is(#inbox,#bandPausedBar):not([hidden])){grid-template-rows:auto auto minmax(0,1fr) auto}
+  body:has(:is(#inbox,#bandPausedBar):not([hidden])) nav.rail{grid-row:4}
   #insp{top:auto;left:var(--safe-l);width:var(--safe-w);height:min(88dvh,calc(var(--safe-h) - 6px));border-radius:16px 16px 0 0;border-left:0;box-shadow:0 -8px 30px rgba(0,0,0,.25)}
   #sPrint{grid-column:5/8;grid-row:4;align-self:center}
   }
