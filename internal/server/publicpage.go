@@ -276,7 +276,7 @@ func (s *server) publicICS(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				continue
 			}
-			e.Note, e.SetlistName, e.Setlist, e.CreatedBy = "", "", 0, "" // never notes or setlists
+			e.Note, e.SetlistName, e.Setlist, e.CreatedBy, e.Creator = "", "", 0, "", 0 // never notes, setlists or who planned it
 			evs = append(evs, e)
 		}
 	}

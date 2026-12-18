@@ -188,7 +188,7 @@ async function showEvent(main: HTMLElement, id: number) {
         <div class="row"><b>${esc(when(e))}</b>${p.acting ? `<a class="btn sm" href="${eventPath(e.day,e.id)}">Planner</a>` : p.mine?.status === 'going' ? '<a href="/ik/agenda">Mijn agenda</a>' : ''}</div>
         <div id="scWhere">${e.address ? `${icon('flag')} <b>Adres:</b> <span id="scAddress">${esc(e.address)}</span>${e.region ? ` <span class="small">(${esc(e.region_name || e.region)})</span>` : ''}` : e.region ? `${icon('flag')} Regio: <span id="scRegionTxt">${esc(e.region_name || e.region)}</span> <span class="small">Het adres zie je als je bent aangemeld.</span>` : ''}</div>
         ${e.blurb ? `<p id="scBlurb">${esc(e.blurb)}</p>` : ''}
-        <div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ' (Scene zodra het bevestigd is)' : ''}${p.acting ? ' · <button class="sm" data-to-host>Zichtbaarheid wijzigen</button>' : ''}${p.page_gig ? ' · openbaar via de bandpagina' : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ' · <span id="scIsPublic">ook openbaar, op de <a href="/uitagenda" target="_blank" rel="noopener">uitagenda</a></span>' : ''}</div>
+        <div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ' (Scene zodra het bevestigd is)' : ''}${p.acting && tier() === 'lid' ? ' · <button class="sm" data-to-host>Zichtbaarheid wijzigen</button>' : ''}${p.page_gig ? ' · openbaar via de bandpagina' : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ' · <span id="scIsPublic">ook openbaar, op de <a href="/uitagenda" target="_blank" rel="noopener">uitagenda</a></span>' : ''}</div>
       </div>
       ${samenHtml(p.samen, e.band_name)}
       ${whoHtml(p)}
@@ -305,8 +305,10 @@ function hostHtml(p: Page) {
   const insts = (p.instruments ?? []).map(i => `${i.instrument}:${i.cap}`).join(', ');
   const rsvpRow = (x: RSVP) => `<li><span class="grow"><b>${esc(x.name)} · ${esc(x.band)}</b>${playedHint(x.played_with)} <span class="small">${esc(x.category)}${x.instrument ? ` (${esc(x.instrument)})` : ''}${x.aanhang ? ' · aanhang' : ''} · ${esc(x.status === 'going' ? 'gaat' : x.status === 'waitlist' ? 'wachtlijst' : x.status === 'pending' ? 'wacht op jullie' : 'afgemeld door jullie')}${x.show_name ? '' : ' · naam verborgen voor anderen'}</span></span>
     <span class="acts">${x.status === 'pending' ? `<button class="sm pri" data-sc="approve" data-id="${x.id}">Goedkeuren</button>` : ''}${x.status !== 'removed' ? `<button class="sm" data-sc="remove" data-id="${x.id}">Afmelden</button>` : ''}</span></li>`;
+  // Zichtbaarheid and the settings are a lid's (tiers.go lidOnly); an
+  // invaller of the band still sees and handles the Aanmeldingen.
   return `<section class="scsec" id="scHostSec"><h3>${icon('sliders')} Organiseren</h3>
-    <form id="scHost" class="form" data-rev="${e.rev}" data-scene="${e.scene_rev}">
+    ${tier() !== 'lid' ? '<p class="small" id="scLidOnly">Wie dit ziet en de gegevens van de afspraak wijzigt een lid van de band.</p>' : `<form id="scHost" class="form" data-rev="${e.rev}" data-scene="${e.scene_rev}">
       <div role="alert" data-conflict hidden>De afspraak is intussen gewijzigd. Je invoer staat hieronder. <a href="/scene/${e.id}" target="_blank" rel="noopener">Bekijk de huidige versie</a> of <button type="button" class="sm">Verwerp mijn invoer en herlaad</button></div>
       <fieldset class="field"><legend>Wie ziet dit in Akkoord?</legend><div class="checks">
         ${(['band', 'aanhang', 'hub'] as const).map(v => `<label class="check"><input type="radio" name="vis" value="${v}"${e.visibility === v ? ' checked' : ''}${v === 'hub' && e.state !== 'bevestigd' ? ' disabled' : ''}> ${esc(VIS_NL[v])}${v === 'hub' && e.state !== 'bevestigd' ? ' <span class="small">(eerst bevestigen in de planner)</span>' : ''}</label>`).join('')}
@@ -329,7 +331,7 @@ function hostHtml(p: Page) {
       <label data-kinds="jam" class="check"><input type="checkbox" name="share_lyrics"${e.share_lyrics ? ' checked' : ''}> Tekst delen met deelnemers <span class="small">(alleen eigen nummers, alleen op de avond)</span></label>
       <label data-kinds="jam" class="check"><input type="checkbox" name="votes_locked"${e.votes_locked ? ' checked' : ''}> Stemmen sluiten</label>
       <div class="actions"><button class="pri" type="submit">Bewaren</button></div>
-    </form>
+    </form>`}
     <h3>${icon('people')} Aanmeldingen</h3>
     <ul class="tkcards" id="scRsvps">${rs.map(rsvpRow).join('') || '<li class="small">Nog niemand.</li>'}</ul>
     ${p.candidate_takes?.length ? `<h3>${icon('wave')} Takes van deze avond delen met wie meespeelde</h3>

@@ -315,8 +315,16 @@ func (s *server) putEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e.ID = id
+	old, err := s.st.Event(r.Context(), member(r).Workspace.ID, id)
+	if err != nil {
+		eventErr(w, err)
+		return
+	}
+	if !store.MayManageEvent(member(r), old) {
+		writeErr(w, http.StatusForbidden, "not your event")
+		return
+	}
 	before, social := s.sceneBefore(r, id) // social.go
-	old, _ := s.st.Event(r.Context(), member(r).Workspace.ID, id)
 	cur, err := s.st.UpdateEvent(r.Context(), member(r), req.Rev, e)
 	switch {
 	case errors.Is(err, store.ErrStale):
@@ -355,8 +363,16 @@ func (s *server) putEventState(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "state (voorstel, optie, bevestigd, geschrapt) and rev required")
 		return
 	}
+	old, err := s.st.Event(r.Context(), member(r).Workspace.ID, id)
+	if err != nil {
+		eventErr(w, err)
+		return
+	}
+	if !store.MayManageEvent(member(r), old) {
+		writeErr(w, http.StatusForbidden, "not your event")
+		return
+	}
 	before, social := s.sceneBefore(r, id) // social.go
-	old, _ := s.st.Event(r.Context(), member(r).Workspace.ID, id)
 	cur, err := s.st.SetEventState(r.Context(), member(r), id, req.Rev, req.State)
 	switch {
 	case errors.Is(err, store.ErrStale):
@@ -403,6 +419,10 @@ func (s *server) deleteEvent(w http.ResponseWriter, r *http.Request) {
 	old, err := s.st.Event(r.Context(), member(r).Workspace.ID, id)
 	if err != nil {
 		eventErr(w, err)
+		return
+	}
+	if !store.MayManageEvent(member(r), old) {
+		writeErr(w, http.StatusForbidden, "not your event")
 		return
 	}
 	if rev := r.URL.Query().Get("rev"); rev != "" && rev != fmt.Sprint(old.Rev) {
