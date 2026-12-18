@@ -1272,11 +1272,14 @@ dialog.pdfsplit:not([open]){display:none}
   .sbar:has(#sActions[aria-expanded=true]) #pEdit::after{content:"Bewerken"}
   .sbar:has(#sActions[aria-expanded=false]) #sFiles{display:none}
   .sbar:has(#sActions[aria-expanded=false]):has(#sRecBtn[data-audio=true]) #sLinks{display:flex;grid-area:3/1/4/8;margin:0}
+  /* The band song's status stays in the header on a phone: one tap opens the choice. */
+  .sbar:has(#sActions[aria-expanded=false]) #sState{grid-area:3/1/4/4;min-height:32px;justify-content:flex-start;font-size:13px}
+  .sbar:has(#sActions[aria-expanded=false]):has(#sRecBtn[data-audio=true]):has(#sState:not([hidden])) #sLinks{grid-area:3/4/4/8}
   .sbar:has(#sActions[aria-expanded=false]) #sLinks>:not([data-play]){display:none}
   .sbar:has(#sActions[aria-expanded=false]) #sLinks [data-play]{min-height:36px;width:100%;margin:0;justify-content:center}
   #sLinks{grid-column:1/5;grid-row:4}
   #sLinks a{white-space:normal;overflow-wrap:anywhere;min-height:30px}
-  .sbar:has(#sActions[aria-expanded=false]) :is(#sLinks,#sState,#sInfo,#sTrain,#sPractice,#sPrint,#sRoles,#sMineParts){display:none}
+  .sbar:has(#sActions[aria-expanded=false]) :is(#sLinks,#sInfo,#sTrain,#sPractice,#sPrint,#sRoles,#sMineParts){display:none}
   #strip{padding:4px 6px}
   #strip .sc{width:min(70px,var(--dia-w,86px))}
   .sbody{flex:1 0 250px}

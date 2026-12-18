@@ -14,7 +14,6 @@
 import { momentSwitchHtml, wireMomentSwitch, loadMomentSwitch } from './moments.ts';
 import { crewInbox } from './crew.ts';
 import { openPedal } from './stagepack.ts';
-import { openTuner } from './tuner.ts';
 import { $, app, on, esc, band, here, tier, settings, setSetting, setDeviceOnly, device, toast, ctxMenu, menu, nav, load, store, fitTabs, type Settings, type CtxItem, type MyBand, SCREEN_KEYS } from './core.ts';
 import { INSTRUMENTS } from '../music/instrument.ts';
 import { icon } from './icons.ts';
@@ -268,7 +267,7 @@ function meldingenHtml(): string {
     + momentSwitchHtml();
 }
 
-/** Dit apparaat: install, offline, the pedal and tuner test, panel widths. */
+/** Dit apparaat: install, offline, the pedal test, panel widths (the tuner lives in Oefenen). */
 function deviceHtml(): string {
   const auto = autoOn();
   const seg = (on: boolean, yes: string, no: string, label: string) => `<div class="seg" role="group" aria-label="${label}"><button class="${on ? 'on' : ''}" data-ik="${yes}" aria-pressed="${on}">${t('common.on')}</button><button class="${on ? '' : 'on'}" data-ik="${no}" aria-pressed="${!on}">${t('common.off')}</button></div>`;
@@ -280,8 +279,8 @@ function deviceHtml(): string {
       <p class="small ikoffst" id="ikOff" role="status">${offlineSummary()}</p>
       ${auto ? safariAdvice() : ''}
       <div class="row">${auto ? `<button data-ik="offline">${t('set.offlineNow')}</button>` : ''}<button data-ik="clearOffline" data-tip="${t('set.offlineClearTip')}">${t('set.offlineClear')}</button></div>` })
-    + row({ id: 'test', label: t('set.test'), hint: t('set.pedalHint'), words: 'pedaal pedal bluetooth voetpedaal stemmen tuner stemapparaat',
-      action: `<button class="sm" data-ik="pedal">${icon('key')} ${t('set.pedal')}</button><button class="sm" data-ik="tuner">${icon('note')} ${t('set.tune')}</button>` })
+    + row({ id: 'test', label: t('set.test'), hint: t('set.pedalHint'), words: 'pedaal pedal bluetooth voetpedaal',
+      action: `<button class="sm" data-ik="pedal">${icon('key')} ${t('set.pedal')}</button>` })
     + row({ id: 'widths', label: t('set.widths'), hint: t('set.widthsHint'), device: true, words: 'paneelbreedtes breedte zijpaneel',
       action: `<button class="sm" data-ik="widths">${t('set.widthsReset')}</button>` });
 }
@@ -410,7 +409,7 @@ function places(): Place[] {
     own(t('set.signinRow'), 'account', '#signinH', 'passkey wachtwoord gebruikersnaam inloggen'),
     own(t('set.linkRow'), 'account', '[data-row=link]', 'koppelen koppelcode twee accounts'),
     own(t('set.pairRow'), 'apparaten', '[data-row=pair]', 'ander apparaat inloggen koppelen goedkeuren'),
-    own(t('set.test'), 'dit-apparaat', '[data-ik=pedal]', 'pedaal pedal tuner stemmen testen'),
+    own(t('set.test'), 'dit-apparaat', '[data-ik=pedal]', 'pedaal pedal testen'),
     own('Mijn gegevens downloaden', 'gegevens', '#aExport', 'download export zip gegevens'),
     own('Account verwijderen', 'ingrijpend', '#aDelete', 'account verwijderen opzeggen'),
     own(t('set.gIngrijpend'), 'ingrijpend', '#ikDanger', 'vertrekken uit de band niet meer volgen intrekken'),
@@ -477,7 +476,6 @@ export function initIk() {
     }
     const a = el.closest<HTMLButtonElement>('[data-ik]');
     if (a?.dataset.ik === 'pedal') openPedal();
-    if (a?.dataset.ik === 'tuner') openTuner();
     if (a?.dataset.ik === 'clearOffline') {
       clearOffline(undefined, true); drawSettings(); toast(t(autoOn() ? 'set.offlineClearedAuto' : 'set.offlineCleared'), 6000);
     }
