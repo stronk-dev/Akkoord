@@ -247,6 +247,23 @@ func TestRecordingJobsWithFFmpeg(t *testing.T) {
 		}
 	}
 
+	// A changed cut retains the chapter ID. The old download must be
+	// unreachable even before the expiry sweep, including legacy names.
+	if err := os.WriteFile(filepath.Join(dir, itoa(rec.ID)+".chapter-"+chID+".webm"), []byte("old"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	edit["rev"] = rec.Rev
+	edit["chapters"] = []any{map[string]any{"id": chID, "title": "Een", "start": 0.8, "end": 2}}
+	edit["skips"] = []any{}
+	want(t, a.do("PUT", path, edit, &rec), 200)
+	if rec.Chapters[0].ID != chID {
+		t.Fatal("test lost chapter identity")
+	}
+	want(t, a.do("GET", path+"/render/"+chID, nil, nil), 404)
+	want(t, a.do("POST", path+"/render", map[string]any{"kind": "chapter", "chapter": chID}, nil), 202)
+	jobs.waitIdle()
+	want(t, a.do("GET", path+"/render/"+chID, nil, nil), 200)
+
 	// Deleting removes the audio and everything derived from it.
 	if files, _ := filepath.Glob(filepath.Join(dir, itoa(rec.ID)+".*")); len(files) < 5 {
 		t.Fatalf("derived files: %v", files)

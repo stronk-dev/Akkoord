@@ -80,9 +80,10 @@ func (s *Store) CreateTake(ctx context.Context, ws, source, rev, by int64, t Rec
 // keeper flag stay; timed messages move by -shift (the change in the
 // chapter's start) and those that fall outside the new length lose their
 // time (they join the general discussion). rev: the source revision it was
-// cut from (checked when checkRev). install moves the file in, inside the
-// transaction. drop: an upload row whose file this was, removed with it.
-func (s *Store) ReplaceTake(ctx context.Context, ws, take int64, checkRev bool, t Recording, previous string, shift float64, drop int64, install func() error) error {
+// cut from. Also check the previous take's revision and visibility
+// because either can change while a render is in progress.
+func (s *Store) ReplaceTake(ctx context.Context, ws int64, old, t Recording, shift float64, drop int64, install func() error) error {
+	take := old.ID
 	c, closeConn, err := s.takeConn(ctx)
 	if err != nil {
 		return err
@@ -96,16 +97,12 @@ func (s *Store) ReplaceTake(ctx context.Context, ws, take int64, checkRev bool, 
 	if err := checkLease(ctx, tx); err != nil {
 		return err
 	}
-	rev := t.SourceRev
-	if !checkRev {
-		rev = 0
-	}
 	if t.Source != 0 {
-		if err := sourceAt(ctx, tx, ws, t.Source, rev); err != nil && !(errors.Is(err, ErrNotFound) && !checkRev) {
+		if err := sourceAt(ctx, tx, ws, t.Source, t.SourceRev); err != nil {
 			return err
 		}
 	}
-	if t.LocalToken == "" || t.LocalToken == previous {
+	if t.LocalToken == "" || t.LocalToken == old.LocalToken {
 		return ErrConflict
 	}
 	reserved, err := tx.ExecContext(ctx, "DELETE FROM take_file_cleanup WHERE workspace_id=? AND reserved_for=? AND token=? AND ext=? AND due>unixepoch()", ws, take, t.LocalToken, t.Ext)
@@ -121,15 +118,15 @@ func (s *Store) ReplaceTake(ctx context.Context, ws, take int64, checkRev bool, 
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE recordings SET local_token=?, name = ?, ext = ?, mime = ?, size = ?, received = ?, duration = ?, chapters_json = ?, skips_json = '[]',
 		peaks_json = ?, audio_rev = rev + 1, probed = 0, meta_json = '{}', proxy_ext = '', peak_rate = 0, source_rev = ?, source_spec = ?, gain = ?, norm = ?, peak_ref = NULL, rev = rev + 1, updated_at = ?
-		WHERE workspace_id = ? AND id = ? AND source_rev > 0 AND state != 'uploading' AND local_token=? AND (?='' OR visibility=?)`,
-		t.LocalToken, t.Name, t.Ext, t.Mime, t.Size, t.Size, t.Duration, string(t.Chapters), peaksOr(t), t.SourceRev, t.SourceSpec, t.Gain, t.Norm, now(), ws, take, previous, t.Visibility, t.Visibility)
+		WHERE workspace_id = ? AND id = ? AND source_rev > 0 AND state != 'uploading' AND local_token=? AND rev=? AND visibility=?`,
+		t.LocalToken, t.Name, t.Ext, t.Mime, t.Size, t.Size, t.Duration, string(t.Chapters), peaksOr(t), t.SourceRev, t.SourceSpec, t.Gain, t.Norm, now(), ws, take, old.LocalToken, old.Rev, old.Visibility)
 	if err != nil {
 		return err
 	}
 	if k, _ := res.RowsAffected(); k != 1 {
 		return ErrStale
 	}
-	if t.Visibility == "private" {
+	if old.Visibility == "private" {
 		if _, err := tx.ExecContext(ctx, "UPDATE recordings SET visibility='band',shared_at=? WHERE id=?", now(), take); err != nil {
 			return err
 		}
@@ -139,6 +136,11 @@ func (s *Store) ReplaceTake(ctx context.Context, ws, take int64, checkRev bool, 
 		if _, err := tx.ExecContext(ctx, "DELETE FROM recording_seen WHERE recording_id=?", take); err != nil {
 			return err
 		}
+	}
+	// A condensed recording has a separate playable row. Detach it
+	// atomically, even when the process dies before cleaning up its files.
+	if _, err := tx.ExecContext(ctx, "DELETE FROM recordings WHERE workspace_id=? AND parent_id=?", ws, take); err != nil {
+		return err
 	}
 	// A republished take has new bytes under the same id. Retire only the
 	// previous generation's opaque key, inside the replacement transaction.
@@ -199,19 +201,25 @@ func shiftMessages(ctx context.Context, tx *sql.Tx, rec int64, shift, length flo
 
 // UpdateTakeMeta saves a take's new name and chapter (title, song, markers)
 // when only those changed at the source: no new audio, rev + 1.
-func (s *Store) UpdateTakeMeta(ctx context.Context, ws, take int64, t Recording) error {
+func (s *Store) UpdateTakeMeta(ctx context.Context, ws, take, baseRev int64, t Recording) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	if err := sourceAt(ctx, tx, ws, t.Source, t.SourceRev); err != nil {
+		return err
+	}
 	if err := snapshotEdit(ctx, tx, ws, take, 0, true); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE recordings SET name = ?, chapters_json = ?, source_rev = ?, source_spec = ?, rev = rev + 1, updated_at = ?
-		WHERE workspace_id = ? AND id = ? AND source_rev > 0`, t.Name, string(t.Chapters), t.SourceRev, t.SourceSpec, now(), ws, take)
+	result, err := tx.ExecContext(ctx, `UPDATE recordings SET name = ?, chapters_json = ?, source_rev = ?, source_spec = ?, rev = rev + 1, updated_at = ?
+		WHERE workspace_id = ? AND id = ? AND source_rev > 0 AND rev=?`, t.Name, string(t.Chapters), t.SourceRev, t.SourceSpec, now(), ws, take, baseRev)
 	if err != nil {
 		return err
+	}
+	if n, _ := result.RowsAffected(); n != 1 {
+		return ErrStale
 	}
 	if err := snapshotEdit(ctx, tx, ws, take, 0, false); err != nil {
 		return err

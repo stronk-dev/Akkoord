@@ -34,7 +34,7 @@ func TestTakeFileRollbackAndRecovery(t *testing.T) {
 	replace := func(token string, fail bool) error {
 		check(s.st.ReserveTakeFile(ctx, ws, 1, token, "wav"))
 		rec := store.Recording{LocalToken: token, SourceRev: 2, Ext: "wav", Size: 3, Chapters: []byte("[]")}
-		return s.st.ReplaceTake(ctx, ws, 1, false, rec, "", 0, 0, func() error {
+		return s.st.ReplaceTake(ctx, ws, store.Recording{ID: 1, Rev: 1, Visibility: "band"}, rec, 0, 0, func() error {
 			check(os.WriteFile(file(token), []byte("new"), 0600))
 			check(syncInstalled(file(token)))
 			if fail {
@@ -59,12 +59,24 @@ func TestTakeFileRollbackAndRecovery(t *testing.T) {
 			t.Fatalf("wrong generation %q", b)
 		}
 	}
+	_, err = conn.Exec("INSERT INTO recordings(workspace_id,day,parent_id,state,size,ext) VALUES(?,'2026-01-02',1,'draft',3,'wav')", ws)
+	check(err)
+	check(os.WriteFile(s.audioPath(2, "wav"), []byte("cut"), 0600))
+	checkShort := func(rows, receipts int) {
+		t.Helper()
+		var live, retired int
+		check(conn.QueryRow("SELECT (SELECT count(*) FROM recordings WHERE parent_id=1),(SELECT count(*) FROM recording_cleanup WHERE recording_id=2)").Scan(&live, &retired))
+		if live != rows || retired != receipts {
+			t.Fatalf("condensed version live=%d cleanup=%d", live, retired)
+		}
+	}
 	abandoned, good := rand.Text(), rand.Text()
 	if !errors.Is(replace(abandoned, true), os.ErrPermission) {
 		t.Fatal("expected interrupted installation")
 	}
 	reopen()
 	assertLive("", "old")
+	checkShort(1, 0)
 	_, err = conn.Exec("UPDATE take_file_cleanup SET due=0")
 	check(err)
 	s.sweepTakeFiles(ctx)
@@ -74,6 +86,13 @@ func TestTakeFileRollbackAndRecovery(t *testing.T) {
 	check(replace(good, false))
 	reopen()
 	assertLive(good, "new")
+	checkShort(0, 1)
+	s.jobs = &jobRunner{s: s, ctx: ctx}
+	s.sweepDeletedRecordings(ctx)
+	checkShort(0, 0)
+	if _, err = os.Stat(s.audioPath(2, "wav")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("superseded condensed audio survived")
+	}
 	// Simulate an outdated cleanup receipt for the active generation.
 	_, err = conn.Exec("INSERT INTO take_file_cleanup(workspace_id,recording_id,token,ext,due) VALUES(?,1,?,'wav',0)", ws, good)
 	check(err)
@@ -138,7 +157,7 @@ func TestTakeFileOwnerSurvivesPurge(t *testing.T) {
 	exec("DELETE FROM workspaces WHERE id=7")
 	create(7)
 	rec := store.Recording{LocalToken: token, SourceRev: 2, Ext: "wav", Size: 3, Chapters: []byte("[]")}
-	err = st.ReplaceTake(ctx, 7, 1, false, rec, "", 0, 0, func() error {
+	err = st.ReplaceTake(ctx, 7, store.Recording{ID: 1, Rev: 1, Visibility: "band"}, rec, 0, 0, func() error {
 		t.Fatal("reused IDs consumed a previous band's reservation")
 		return nil
 	})

@@ -318,6 +318,7 @@ func TestTakesRepublish(t *testing.T) {
 		t.Fatalf("favourite = %d", code)
 	}
 	b.do("PUT", tPath+"/keep", map[string]any{"kept": true}, nil)
+	want(t, b.do("PUT", "/api/recordings/refs", map[string]any{"song": f.song, "recording": first}, nil), 200)
 
 	// Nothing changed: nothing to do.
 	if res := f.publish(t); res.State != "done" || res.Unchanged != 1 || len(res.Render) != 0 {
@@ -389,6 +390,20 @@ func TestTakesRepublish(t *testing.T) {
 		t.Fatalf("favourite after republishing %+v", favs)
 	}
 
+	// Omitting a previously published chapter changes the next
+	// selection only. Its reference and audio must still be reachable.
+	f.chapter(0)["omit"] = true
+	f.save(t)
+	f.publish(t)
+	var refs []struct{ Recording int64 }
+	want(t, b.do("GET", "/api/recordings/refs", nil, &refs), 200)
+	if len(refs) != 1 || refs[0].Recording != first {
+		t.Fatal("reference lost on replacement or omit", refs)
+	}
+	want(t, b.do("GET", tPath+"/audio", nil, nil), 200)
+	delete(f.chapter(0), "omit")
+	f.save(t)
+
 	// Withdraw ("Uit de band halen"): kept, but not the band's; publishing brings it back with its history.
 	if code := a.do("POST", tPath+"/share", map[string]any{"band": false}, nil); code != 200 {
 		t.Fatalf("withdraw = %d", code)
@@ -396,6 +411,11 @@ func TestTakesRepublish(t *testing.T) {
 	if code := b.do("GET", tPath, nil, nil); code != 404 {
 		t.Fatalf("withdrawn take = %d", code)
 	}
+	want(t, b.do("GET", "/api/recordings/refs", nil, &refs), 200)
+	if len(refs) != 0 {
+		t.Fatal("withdrawn reference exposed")
+	}
+	want(t, b.do("GET", tPath+"/audio", nil, nil), 404)
 	if st := f.takes(t)[f.src.Chapters[0].ID].State; st != "withdrawn" {
 		t.Fatalf("state %s", st)
 	}
@@ -526,6 +546,13 @@ func TestTakesBrowserUpload(t *testing.T) {
 		t.Fatal("stale upload replaced the live take")
 	}
 	want(t, b.do("GET", "/api/recordings/"+itoa(stale.ID), nil, nil), 404)
+	// An upload planned before withdrawal may not silently publish
+	// the take again. A new explicit render of the withdrawn take may.
+	_, withdrawn := up(nil)
+	chunk(a, withdrawn.ID, 0, wav)
+	want(t, a.do("POST", tPath+"/share", map[string]any{"band": false}, nil), 200)
+	want(t, a.do("POST", "/api/recordings/"+itoa(withdrawn.ID)+"/complete", nil, nil), 409)
+	want(t, b.do("GET", tPath+"/audio", nil, nil), 404)
 	_, up2 := up(nil)
 	chunk(a, up2.ID, 0, wav)
 	if code := a.do("POST", "/api/recordings/"+itoa(up2.ID)+"/complete", nil, &done); code != 200 || done.ID != tk.ID || done.Duration != 70 {

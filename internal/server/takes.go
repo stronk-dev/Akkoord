@@ -42,15 +42,24 @@ const takeBitrate = "160k" // the band's copy of these songs: more than the 96k 
 // takeSpec is what a take was cut from: the source spans and levels (the
 // audio) and the chapter's title, song, setlist item and markers.
 type takeSpec struct {
-	Keeps   []recSpan `json:"k"`
-	Gain    float64   `json:"g,omitempty"`  // the chapter's
-	RecGain float64   `json:"rg,omitempty"` // the whole recording's
-	Norm    bool      `json:"n,omitempty"`  // the recording is normalised
-	Title   string    `json:"t,omitempty"`
-	Song    int64     `json:"s,omitempty"`
-	Version int64     `json:"v,omitempty"` // the song version (migration 0049)
-	Item    *int      `json:"i,omitempty"`
-	Marks   []recMark `json:"m,omitempty"`
+	// Present only on a pending browser replacement. A stale completion
+	// must not overwrite edits, re-share a withdrawal or recreate a deletion.
+	Base    *takeUploadBase `json:"base,omitempty"`
+	Keeps   []recSpan       `json:"k"`
+	Gain    float64         `json:"g,omitempty"`  // the chapter's
+	RecGain float64         `json:"rg,omitempty"` // the whole recording's
+	Norm    bool            `json:"n,omitempty"`  // the recording is normalised
+	Title   string          `json:"t,omitempty"`
+	Song    int64           `json:"s,omitempty"`
+	Version int64           `json:"v,omitempty"` // the song version (migration 0049)
+	Item    *int            `json:"i,omitempty"`
+	Marks   []recMark       `json:"m,omitempty"`
+}
+
+type takeUploadBase struct {
+	ID         int64  `json:"id"`
+	Rev        int64  `json:"rev"`
+	Visibility string `json:"visibility"`
 }
 
 func (s takeSpec) audio() string {
@@ -260,7 +269,11 @@ func (s *server) publishTakes(w http.ResponseWriter, r *http.Request) {
 				nc[0].Gain = oc[0].Gain
 			}
 			nt.Chapters, _ = json.Marshal(nc)
-			if err := s.st.UpdateTakeMeta(ctx, m.Workspace.ID, t.ID, nt); err != nil {
+			if err := s.st.UpdateTakeMeta(ctx, m.Workspace.ID, t.ID, t.Rev, nt); err != nil {
+				if errors.Is(err, store.ErrStale) || errors.Is(err, store.ErrNotFound) {
+					writeErr(w, 409, "recording changed, publish again")
+					return
+				}
 				serverErr(w, err)
 				return
 			}
@@ -431,7 +444,7 @@ func (s *server) takesJob(ctx context.Context, q *job, src store.Recording, file
 		}
 		t := takeRecord(src, c, wk.i, wk.p, wk.old)
 		t.Ext, t.Mime, t.Size = "webm", "audio/webm", st.Size()
-		err = s.installTake(ctx, q.ws, src, t, wk.old, tmp, 0, q.by, src.UploadedBy, true)
+		err = s.installTake(ctx, q.ws, src, t, wk.old, tmp, 0, q.by, src.UploadedBy)
 		os.Remove(tmp)
 		if err != nil {
 			return err
@@ -447,7 +460,7 @@ func (s *server) takesJob(ctx context.Context, q *job, src store.Recording, file
 // installTake stores a rendered take: a new row (shared with the band) or
 // new audio for old in place. file is moved to the take's audio path inside
 // the store's transaction. drop: the upload row file came from (browser).
-func (s *server) installTake(ctx context.Context, ws int64, src store.Recording, t store.Recording, old *store.Recording, file string, drop, by int64, name string, checkRev bool) error {
+func (s *server) installTake(ctx context.Context, ws int64, src store.Recording, t store.Recording, old *store.Recording, file string, drop, by int64, name string) error {
 	var err error
 	if old == nil {
 		t.ID, err = s.st.CreateTake(ctx, ws, src.ID, t.SourceRev, by, t, s.linkRender(file, t.Ext))
@@ -459,8 +472,7 @@ func (s *server) installTake(ctx context.Context, ws int64, src store.Recording,
 			return err
 		}
 		shift := parseSpec(t.SourceSpec).start() - parseSpec(old.SourceSpec).start()
-		t.Visibility = old.Visibility
-		err = s.st.ReplaceTake(ctx, ws, old.ID, checkRev, t, old.LocalToken, shift, drop, func() error {
+		err = s.st.ReplaceTake(ctx, ws, *old, t, shift, drop, func() error {
 			return s.linkRender(file, t.Ext)(old.ID, t.LocalToken)
 		})
 		t.ID = old.ID
@@ -491,7 +503,7 @@ func (s *server) installTake(ctx context.Context, ws int64, src store.Recording,
 	}
 	s.sweepTakeFiles(ctx)
 	s.cleanRetiredParts(ctx, false)
-	s.dropShorts(ctx, ws, old.ID, 0)
+	s.sweepDeletedRecordings(ctx)
 	s.derive(ws, old.ID)
 	if old.Visibility == "private" { // withdrawn: publishing brings it back
 		s.takeShared(ws, old.ID, by, name, false)
@@ -561,6 +573,9 @@ func (s *server) takeUpload(w http.ResponseWriter, r *http.Request, q *recReq) s
 		writeErr(w, http.StatusBadRequest, msg)
 		return store.Recording{}
 	}
+	if old != nil {
+		p.spec.Base = &takeUploadBase{ID: old.ID, Rev: old.Rev, Visibility: old.Visibility}
+	}
 	rec := takeRecord(src, chs[i], i, p, old)
 	rec.Day, rec.Part, rec.Event, rec.OwnSetlist, rec.Peaks = src.Day, src.Part, src.Event, src.OwnSetlist, peaks
 	return rec
@@ -576,12 +591,21 @@ func (s *server) completeTake(ctx context.Context, m store.Member, up store.Reco
 	if err != nil {
 		return 0, err
 	}
+	spec := parseSpec(up.SourceSpec)
 	for k := range takes {
 		if t := takes[k]; t.SourceChapter == up.SourceChapter && t.ID != up.ID {
+			if spec.Base == nil || spec.Base.ID != t.ID || spec.Base.Rev != t.Rev || spec.Base.Visibility != t.Visibility {
+				return 0, store.ErrStale
+			}
+			spec.Base = nil
+			up.SourceSpec = spec.String()
 			src := store.Recording{ID: up.Source}
-			err := s.installTake(ctx, m.Workspace.ID, src, up, &t, s.audioPath(up.ID, up.Ext), up.ID, m.ID, m.DisplayName, true)
+			err := s.installTake(ctx, m.Workspace.ID, src, up, &t, s.audioPath(up.ID, up.Ext), up.ID, m.ID, m.DisplayName)
 			return t.ID, err
 		}
+	}
+	if spec.Base != nil {
+		return 0, store.ErrStale
 	}
 	if err := s.st.PublishTake(ctx, m.Workspace.ID, up.ID); err != nil {
 		return 0, err

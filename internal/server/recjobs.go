@@ -189,7 +189,11 @@ func (s *server) derivedPath(id int64, suffix string) string {
 	return filepath.Join(s.recDir, strconv.FormatInt(id, 10)+"."+suffix)
 }
 
-func chapterFile(chapter string) string { return "chapter-" + chapter + ".webm" }
+// A chapter ID survives edits. Only the exact edit's export may be served,
+// even when a crash prevents removal of an earlier download.
+func chapterFile(rev int64, chapter string) string {
+	return fmt.Sprintf("rev-%d.chapter-%s.webm", rev, chapter)
+}
 
 // removeFiles removes a recording's audio and everything derived from it,
 // and stops its jobs.
@@ -371,7 +375,7 @@ func (s *server) renderJob(ctx context.Context, q *job, rec store.Recording, fil
 	limiter := rec.Gain > 0 || slices.ContainsFunc(chs, func(c recChapter) bool { return rec.Gain+c.Gain > 0 })
 	progress := func(f float64) { s.progress(q, f) }
 	if q.Kind == "chapter" {
-		out := s.derivedPath(rec.ID, chapterFile(q.Chapter))
+		out := s.derivedPath(rec.ID, chapterFile(rec.Rev, q.Chapter))
 		defer os.Remove(q.temp(out))
 		if err := s.ff.render(ctx, file, q.temp(out), c, renderOpts{norm: rec.Norm, limiter: limiter}, progress); err != nil {
 			return err
@@ -520,7 +524,7 @@ func (s *server) renderedChapter(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
-	f, err := os.Open(s.derivedPath(rec.ID, chapterFile(ch)))
+	f, err := os.Open(s.derivedPath(rec.ID, chapterFile(rec.Rev, ch)))
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "not rendered")
 		return
