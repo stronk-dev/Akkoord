@@ -2,6 +2,7 @@
 // emoji or symbol glyphs so everything looks the same on every device.
 
 const P: Record<string, string> = {
+  equipment: '<rect x="2.5" y="6.5" width="19" height="14" rx="2"/><path d="M8 6.5v-2a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M3 12h18M7 10.5v3M17 10.5v3M6 20v1M18 20v1"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
   bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/>',
   repeat: '<path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/>',

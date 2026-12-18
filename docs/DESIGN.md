@@ -1209,6 +1209,14 @@ Migration 0032.
 - **Jonger dan 16.** A lid marks a member (Band → Leden; only leden see the
   mark). The person is then not findable, gets no contact requests, and
   cannot be reached by `post` outside a shared band.
+### Equipment loans
+
+Migration 0086 adds one item per physical object. GET and POST `/api/gear` require an active lid in its own band. A shared room, Prikbord post or accepted space grants no access. The only room data used is a calendar date in a link. The inventory stores no location. A live change invalidates the board for full members only. Today shows actionable requests and custody. These actions require a connection.
+
+The creator owns a personal item or manages a band item. Only the personal owner or another full member for band items can approve and hand over. A borrower cannot approve their own request or confirm receipt. Any other full member can receive it. Requests are tentative. Reservation declines overlapping requests in one write transaction. Intervals include both dates in the server calendar. An overdue physical loan blocks handover even if a later reservation has begun. An expired request or uncollected reservation lapses without a job.
+
+The latest revision for the item guards every operation. Each changed item or loan row has a full snapshot with its previous revision, including automatic cancellations. Removal, demotion or account transfer cancels uncollected loans by that member and retires personal items. Band property can be claimed by another custodian. Outstanding physical loans stay visible until someone confirms receipt. An archived item is then omitted. Recent receipts show the latest five closed requests per active item.
+
 ### 10.6 The band pot and shared costs (built Dec 2026)
 
 A ledger only, as decided in SCALE §7 and docs/SOCIAL.md: Akkoord
