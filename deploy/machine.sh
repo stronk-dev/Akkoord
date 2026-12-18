@@ -124,11 +124,26 @@ devs=yes
 sed -e "s|@FLAGS@|${flags# }|" -e "s|@RW@|${rw:+ReadWritePaths=${rw# }}|" -e "s|@PRIVATEDEVICES@|$devs|" \
   deploy/machine/akkoord-machine.service.in > "$out/akkoord-machine.service"
 
+# An upgrade without settings keeps the installed unit, so a deploy never
+# drops a machine's folders, Partijen runtime or devices.
+keep=no
+if [[ ( $action == upgrade || $action == plan ) && -z $store$mount$backing$budget$catalogue$catbudget$kinds$stems$devices ]]; then
+  if current=$(ssh "$host" "sed -n 's|^ExecStart=/opt/akkoord-machine/akkoord machine -state /var/lib/akkoord-machine -join /etc/akkoord-machine/join *||p' /etc/systemd/system/akkoord-machine.service 2>/dev/null"); then
+    keep=yes
+  elif [[ $action == upgrade ]]; then
+    usage_error "no installed machine on $host (ACTION=install)"
+  fi
+fi
 echo "==> plan for $host"
 echo "    binary   /opt/akkoord-machine/akkoord ($VERSION)"
-echo "    unit     akkoord-machine.service (user akkoord-machine, state /var/lib/akkoord-machine)"
-echo "    folders  ${store:-no store folder}${catalogue:+, catalogue $catalogue}${kinds:+, kinds $kinds}"
-echo "    flags   ${flags:- none}"
+if [[ $keep == yes ]]; then
+  echo "    unit     keeps the installed akkoord-machine.service"
+  echo "    flags   ${current:+ $current}${current:- none}"
+else
+  echo "    unit     akkoord-machine.service (user akkoord-machine, state /var/lib/akkoord-machine)"
+  echo "    folders  ${store:-no store folder}${catalogue:+, catalogue $catalogue}${kinds:+, kinds $kinds}"
+  echo "    flags   ${flags:- none}"
+fi
 [[ -n $adopt ]] && echo "    adopts   the old $adopt worker: stops it, keeps its data, settings and keys"
 if [[ $action == plan ]]; then exit 0; fi
 if [[ $action == install && -z $code ]]; then
@@ -160,7 +175,8 @@ ssh "$host" "set -e
   fi
   chmod 0755 /opt/akkoord-machine/akkoord.new
   mv -f /opt/akkoord-machine/akkoord.new /opt/akkoord-machine/akkoord
-  install -m 0644 /opt/akkoord-machine/akkoord-machine.service /etc/systemd/system/akkoord-machine.service
+  if [ '$keep' != yes ]; then install -m 0644 /opt/akkoord-machine/akkoord-machine.service /etc/systemd/system/akkoord-machine.service; fi
+  rm -f /opt/akkoord-machine/akkoord-machine.service
   systemctl daemon-reload
   systemctl enable akkoord-machine >/dev/null"
 if [[ -n $code ]]; then
