@@ -86,6 +86,7 @@ type releaseView struct {
 	// Followed: on the release page for someone outside the band, whether
 	// they follow it (Volgen); absent for the band's own members.
 	Followed *bool `json:"followed,omitempty"`
+	Post      string `json:"post,omitempty"` // the announcing post's page, right after Uitbrengen
 }
 
 // releaseCtx is one release with what the rules need.
@@ -196,6 +197,9 @@ type releaseReq struct {
 	OwnWork   *bool   `json:"own_work"`
 	Cover     *string `json:"cover"`
 	State     *string `json:"state"`
+	// Post: on a new release, also announce it on the band's channel with
+	// this text ("" = a fixed line with the title; posts.go).
+	Post *string `json:"post"`
 }
 
 // refuse answers a refused form with what the app explains.
@@ -339,6 +343,26 @@ func (s *server) postRelease(w http.ResponseWriter, r *http.Request) {
 		refuseRelease(w, why)
 		return
 	}
+	var postBody string
+	if req.Post != nil {
+		t := strings.TrimSpace(*req.Post)
+		if t == "" {
+			t = "Nieuw uitgebracht: " + x.Title
+		}
+		body, ok := cleanText(t, store.PostMax)
+		if !ok {
+			writeErr(w, http.StatusBadRequest, "a post is at most 2000 characters")
+			return
+		}
+		if s.quotesSong(ctx, m.Workspace.ID, rec, body) {
+			refuseRelease(w, "lyrics")
+			return
+		}
+		if !s.allowSocialText(w, r, body) {
+			return
+		}
+		postBody = body
+	}
 	x, err = s.st.CreateRelease(ctx, m, x)
 	switch {
 	case errors.Is(err, store.ErrConflict):
@@ -355,7 +379,21 @@ func (s *server) postRelease(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, s.releaseOut(ctx, c, m.Workspace.Name))
+	v := s.releaseOut(ctx, c, m.Workspace.Name)
+	if postBody != "" && bandPostLimit.allow(m.Workspace.ID, postsPerDay, 24*time.Hour) {
+		// The release announces itself on the channel, as the band, for the
+		// audience it reaches (a public release: everyone signed in until
+		// the public pages come).
+		aud := store.AudScene
+		if c.aud == store.AudAanhang {
+			aud = store.AudAanhang
+		}
+		if id, err := s.st.CreateChannelPost(ctx, m, store.ChannelPostIn{Body: postBody, Audience: aud, Replies: x.Replies, Release: x.ID, AsBand: true}); err == nil {
+			v.Post = store.PostPage(m.Workspace.ID, id)
+			s.postChanged(r, m.Workspace.ID, id)
+		}
+	}
+	writeJSON(w, http.StatusCreated, v)
 }
 
 // ownRelease: release {id} of the caller's band (else 404).
@@ -616,7 +654,7 @@ func (s *server) releaseCoverImage(w http.ResponseWriter, r *http.Request) {
 	writeErr(w, http.StatusNotFound, "no cover")
 }
 
-// bandChannel: a band's releases the caller may see, newest first. Its name
+// bandChannel: a band's releases and posts the caller may see, newest first. Its name
 // for anyone signed in who may see one of them (an aanhang member reaches
 // the band's releases here, not through the directory).
 func (s *server) bandChannel(w http.ResponseWriter, r *http.Request) {
@@ -651,15 +689,18 @@ func (s *server) bandChannel(w http.ResponseWriter, r *http.Request) {
 			out = append(out, s.releaseOut(ctx, c, b.Name))
 		}
 	}
+	posts := s.bandPosts(ctx, m, id, b.Name, 50) // posts.go
 	tier := tiers[id]
-	if len(out) == 0 && !store.Full(tier) && tier != store.TierAanhang {
+	if len(out) == 0 && len(posts) == 0 && !store.Full(tier) && tier != store.TierAanhang {
 		if p, err := s.st.BandCard(ctx, m, id); err != nil || !pageVisible(p) {
 			writeErr(w, http.StatusNotFound, "not found") // nothing to show of a band the caller cannot see
 			return
 		}
 	}
 	follows, _ := s.st.Follows(ctx, m.Account)
-	writeJSON(w, http.StatusOK, map[string]any{"band": id, "name": b.Name, "releases": out, "lid": tier == store.TierLid, "followed": follows[id], "own": store.Full(tier)})
+	// may_post: a lid of this band, signed in as that band (Kanaal's composer).
+	writeJSON(w, http.StatusOK, map[string]any{"band": id, "name": b.Name, "releases": out, "posts": posts, "lid": tier == store.TierLid,
+		"followed": follows[id], "own": store.Full(tier), "may_post": tier == store.TierLid && m.Workspace.ID == id})
 }
 
 // adminReleaseCovers {on}: Covers uitbrengen binnen de server (Beheer →

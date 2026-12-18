@@ -60,6 +60,10 @@ func (s *server) pingConv(r *http.Request, c store.Conv) {
 		s.pingPlein(r, c)
 		return
 	}
+	if c.Scope == store.ScopeKanaal {
+		s.postChanged(r, c.Band(), c.ID) // posts.go
+		return
+	}
 	m := member(r)
 	if c.Scope == store.ScopeDirect {
 		// A 1-on-1: both people, in every band they have open.
@@ -615,6 +619,15 @@ func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 		s.postPlein(w, r, c, msg, req.Card, req.AsBand)
 		return
 	}
+	if c.Scope == store.ScopeKanaal {
+		// A reply on a band's channel: text only (posts.go).
+		if req.Card != nil || req.At != nil || req.End != nil || req.AsBand {
+			writeErr(w, http.StatusBadRequest, "a reply takes text only")
+			return
+		}
+		s.postReply(w, r, c, text)
+		return
+	}
 	if req.AsBand {
 		writeErr(w, http.StatusBadRequest, "as_band is for pleinen")
 		return
@@ -736,7 +749,9 @@ func (s *server) editMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if old, err := s.st.Message(r.Context(), member(r), id); err == nil {
-		if cv, err := s.st.Conv(r.Context(), member(r), old.Conv); err == nil && (cv.Scope == store.ScopeSpace && !s.st.BeheerSpace(r.Context(), cv.Space) && !s.allowSocialText(w, r, text) || cv.Scope == store.ScopePlein && !s.pleinText(w, r, text) ||
+		if cv, err := s.st.Conv(r.Context(), member(r), old.Conv); err == nil && cv.Scope == store.ScopeKanaal && !s.channelEdit(w, r, old, text) {
+			return
+		} else if err == nil && (cv.Scope == store.ScopeSpace && !s.st.BeheerSpace(r.Context(), cv.Space) && !s.allowSocialText(w, r, text) || cv.Scope == store.ScopePlein && !s.pleinText(w, r, text) ||
 			cv.Scope == store.ScopeDirect && (!s.allowReach(w, r, cv.DirectOther(member(r).Account), "post") || hasLink(text) && !s.allowReach(w, r, 0, "link"))) {
 			return
 		}
@@ -753,6 +768,10 @@ func (s *server) editMessage(w http.ResponseWriter, r *http.Request) {
 func (s *server) deleteMessage(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
+		return
+	}
+	if old, err := s.st.Message(r.Context(), member(r), id); err == nil && old.Parent == 0 && s.st.PostWorkspace(r.Context(), old.Conv) != 0 {
+		writeErr(w, http.StatusBadRequest, "a post is removed with DELETE /api/band/posts/{id}")
 		return
 	}
 	c, err := s.st.DeleteMessage(r.Context(), member(r), id)
@@ -779,6 +798,10 @@ func (s *server) react(w http.ResponseWriter, r *http.Request) {
 	}
 	if !store.ValidReaction(req.Key) {
 		writeErr(w, http.StatusBadRequest, "unknown reaction")
+		return
+	}
+	if old, err := s.st.Message(r.Context(), member(r), id); err == nil && s.st.PostWorkspace(r.Context(), old.Conv) != 0 {
+		writeErr(w, http.StatusBadRequest, "no reactions on a channel") // no likes (SOCIAL §2.3)
 		return
 	}
 	c, err := s.st.React(r.Context(), member(r), id, req.Key, req.On)
