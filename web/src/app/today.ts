@@ -1,4 +1,5 @@
-import { $, api, app, esc, full, load, owner, store, toast, band } from './core.ts';
+import { $, api, app, esc, full, tier, load, owner, store, toast, band } from './core.ts';
+import { gearTasks, type GearBoard } from './gear.ts';
 import { wrapUp } from './sessies.ts';
 import { songRoles } from './songroles.ts';
 import { state, type Thread } from './threads.ts';
@@ -71,7 +72,7 @@ export async function showToday() {
     $('jdLearn').innerHTML = (learn.length ? link('/band/leerlijst','Mijn leerlijst',learn.map(it=>it.title).join(' · ')) : '') + work ||
       empty(w.ok && (l.ok || l.status===404) ? 'Voeg een liedje of sectie toe aan je werklijst.' : 'Werklijst niet bereikbaar.');
   });
-  const updates = Promise.all([get<Notice[]>('/api/notices'), get<{id:number;band:string;instrument:string;day:string;answer:string;picked:boolean}[]>('/api/invaller/vragen'),get<{incoming:unknown[]}>('/api/me/privacy'),get<Thread[]>('/api/threads')]).then(([r,q,privacy,threads])=>{
+  const updates = Promise.all([get<Notice[]>('/api/notices'), get<{id:number;band:string;instrument:string;day:string;answer:string;picked:boolean}[]>('/api/invaller/vragen'),get<{incoming:unknown[]}>('/api/me/privacy'),get<Thread[]>('/api/threads'),tier()==='lid' ? get<GearBoard>('/api/gear') : null]).then(([r,q,privacy,threads,gear])=>{
     if (!active()) return;
     const notices = r.ok ? r.j : [];
     const requests = notices.filter(n=>!n.read && ['approval','scene-request','connect','scene-wbw'].includes(n.kind));
@@ -81,7 +82,8 @@ export async function showToday() {
     const contacts = count ? link('/ik/privacy#pvIn', count === 1 ? '1 contactverzoek' : count + ' contactverzoeken','Beantwoorden in Privacy') : '';
     const votes = threads.ok ? threads.j.filter(t => state(t)==='open' && !t.votes?.some(v => v.member===app.me?.id)) : [];
     const decisions = votes.slice(0,3).map(t=>link('/overleg/'+t.id,t.title,'Stemmen · '+app.me?.workspace.name)).join('');
-    $('jdRequests').innerHTML = contacts + asks + decisions + list(requests) || empty(r.ok && q.ok && privacy.ok && threads.ok ? 'Geen nieuwe verzoeken.' : 'Verzoeken niet bereikbaar.');
+    const equipment = gear?.ok && tier()==='lid' ? gearTasks(gear.j).slice(0,3).map(t=>link('/band/spullen#spul-'+t.item,t.title,t.hint)).join('') : '';
+    $('jdRequests').innerHTML = equipment + contacts + asks + decisions + list(requests) || empty(r.ok && q.ok && privacy.ok && threads.ok ? 'Geen nieuwe verzoeken.' : 'Verzoeken niet bereikbaar.');
     $('jdRecent').innerHTML = list(notices.filter(n=>!requests.includes(n))) || empty(r.ok ? 'Nog geen meldingen.' : 'Meldingen niet bereikbaar.');
     root.querySelectorAll<HTMLButtonElement>('[data-notice]').forEach(b=>b.onclick=()=>{
       const n = notices.find(n=>n.id===Number(b.dataset.notice));

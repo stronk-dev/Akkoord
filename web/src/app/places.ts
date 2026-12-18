@@ -33,6 +33,7 @@ const BASE: Place[] = [
   { title: 'Kroniek', where: 'Band', href: '/band/kroniek', words: 'geschiedenis tijdlijn' },
   { title: 'Leerlijst', where: 'Band', href: '/band/leerlijst', words: 'leren nieuwe nummers' },
   { title: 'Podiumplan', where: 'Band', href: '/band/podiumplan', words: 'stage plot inputlijst stageplot podium' },
+  { title: 'Spullen', where: 'Band', href: '/band/spullen', words: 'lenen uitlenen uitleen apparatuur inventaris versterker terugbrengen' },
   { title: 'Pot', where: 'Band', href: '/band/pot', words: 'geld kas kosten saldo' },
   { title: 'Statistiek', where: 'Band', href: '/band/statistiek', words: 'stats cijfers jaar' },
   { title: 'Ik', where: 'Pagina', href: '/ik', words: 'profiel mij mijn' },

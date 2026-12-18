@@ -38,7 +38,7 @@ func decisionLock(ctx context.Context, tx *sql.Tx) error {
 	_, err := tx.ExecContext(ctx, "UPDATE conversations SET decision_at=decision_at WHERE 0")
 	return err
 }
-func decisionMember(ctx context.Context, tx *sql.Tx, m Member) error {
+func activeLid(ctx context.Context, tx *sql.Tx, m Member) error {
 	var ok bool
 	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members m JOIN workspaces w ON w.id=m.workspace_id
  WHERE m.id=? AND w.id=? AND m.tier='lid' AND m.removed_at IS NULL AND w.status!='readonly')`, m.ID, m.Workspace.ID).Scan(&ok)
@@ -52,7 +52,7 @@ func decisionMember(ctx context.Context, tx *sql.Tx, m Member) error {
 }
 func decisionPlan(ctx context.Context, tx *sql.Tx, m Member, t SongRoleTarget) (rolePlan, error) {
 	var p rolePlan
-	if err := decisionMember(ctx, tx, m); err != nil {
+	if err := activeLid(ctx, tx, m); err != nil {
 		return p, err
 	}
 	var active bool
@@ -131,7 +131,7 @@ func (s *Store) respondDecision(ctx context.Context, m Member, c Conv, choice st
 		if err := decisionLock(ctx, tx); err != nil {
 			return err
 		}
-		if err := decisionMember(ctx, tx, m); err != nil {
+		if err := activeLid(ctx, tx, m); err != nil {
 			return err
 		}
 		at := nowMS()
@@ -177,7 +177,7 @@ func (s *Store) DecisionAction(ctx context.Context, m Member, id int64, action s
 		if err := decisionLock(ctx, tx); err != nil {
 			return err
 		}
-		if err := decisionMember(ctx, tx, m); err != nil {
+		if err := activeLid(ctx, tx, m); err != nil {
 			return err
 		}
 		at := nowMS()

@@ -3,7 +3,7 @@
 // split by agreed shares (each band's part a proposal in its own pot), and a
 // booking calendar shows each band's slots with clashes marked.
 
-import { esc, api, toast, arm, copy } from './core.ts';
+import { esc, api, toast, arm, copy, tier } from './core.ts';
 import { eventPath } from './destinations.ts';
 import { icon } from './icons.ts';
 import { euro, parseEuro } from './potmoney.ts';
@@ -80,6 +80,7 @@ function roomHtml(r: Room) {
     ${bs.length ? `<ul class="potbook">${bs.map(b => `<li data-bk="${b.id}" class="${b.conflicts.length ? 'potclash' : ''}">
       <b>${fmtDay(b.day)} ${esc(b.start)}–${esc(b.until)}</b> ${esc(b.band_name)}${b.note ? ` <span class="small">${esc(b.note)}</span>` : ''}
       ${b.conflicts.length ? `<span class="potclashtxt">${icon('warn')} Botst met ${b.conflicts.map(c => byId.get(c)).filter(Boolean).map(c => `${esc(c!.band_name)} ${esc(c!.start)}–${esc(c!.until)}`).join(', ')}</span>` : ''}
+      ${b.mine && tier()==='lid' && b.day>=iso(new Date()) ? `<a class="btn sm" href="/band/spullen?dag=${esc(b.day)}">Spullen lenen</a>` : ''}
       ${b.mine ? '<button class="sm" data-r="unbook">Weghalen</button>' : ''}</li>`).join('')}</ul>` : '<p class="small">Nog niets gepland.</p>'}
     <form class="roomBook potgrid" data-room="${r.id}">
       <label>Dag <input type="date" name="day" required></label><label>Van <input type="time" name="start" value="19:00" required></label>

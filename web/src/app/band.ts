@@ -1,8 +1,9 @@
-// Band: the band's own profile. Header (logo, name, bio) and five tabs:
+// Band: the band's own profile. Header (logo, name, bio) and six tabs:
 //   /band                    Profiel           members gallery, bio, statistiek, the band page (bandpage.ts),
 //                                              and #kroniek: the band's timeline (lineup.ts)
 //   /band/leden              Leden             members with roles, invite, approvals, remove; vertrek,
 //                                              #afspraken (Bandafspraken) and #leerlijst (lineup.ts)
+//   /band/spullen            Spullen           equipment and loans (gear.ts, lid only)
 //   /band/pot                Pot               the band's money as a ledger (pot.ts; lid and invaller)
 //   /band/podium             Podium            stage plot and input list (plot.ts; lid and invaller)
 //   /band/instellingen       Bandinstellingen  band name, invites and approvals, active links, export, rusten
@@ -14,6 +15,7 @@
 // a pill on every member, a lid changes it in Leden (a raise waits for a
 // second lid, links.ts shows the approvals), invites pick a tier.
 
+import { showGear, initGear } from './gear.ts';
 import { refreshReclaims, redrawReclaims, startReclaim } from './reclaim.ts';
 import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, TIER_NAME, TIER_HINT, full, fitTabs, type Tier } from './core.ts';
 import { initAccess, enterCode, refreshAccess, openApprovals, setSecondLid } from './links.ts';
@@ -34,8 +36,8 @@ import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, membe
 
 export interface Member { id: number; name: string; avatar?: number; roles?: string[]; usual?:string[]; joined?: number; tier?: Tier; minor?: boolean }
 interface Band { id: number; name: string; bio: string; logo?: number; second_lid?: boolean }
-export type BandTab = 'profiel' | 'leden' | 'instellingen' | 'pot' | 'podium';
-const TAB_TITLE: Record<BandTab, string> = { profiel: 'Band', leden: 'Leden', instellingen: 'Bandinstellingen', pot: 'Pot', podium: 'Podiumplan' };
+export type BandTab = 'profiel' | 'leden' | 'instellingen' | 'pot' | 'podium' | 'spullen';
+const TAB_TITLE: Record<BandTab, string> = { profiel: 'Band', leden: 'Leden', instellingen: 'Bandinstellingen', pot: 'Pot', podium: 'Podiumplan', spullen: 'Spullen' };
 /** The sections that were tabs once: their parent tab (old URLs and #anchors land there). */
 const SECTION_TAB: Record<string, BandTab> = { bPageBox:'profiel', bGids:'instellingen', uitnodigen: 'leden', kroniek: 'profiel', afspraken: 'leden', leerlijst: 'leden' };
 const OLD_ROUTE = /\/band\/(kroniek|afspraken|leerlijst|podiumplan)\/?$/;
@@ -69,6 +71,7 @@ export async function showBand(t: BandTab | 'statistiek' | 'podiumplan' | 'kroni
   tab = tt;
   document.title = TAB_TITLE[tt] + ' · Akkoord';
   draw();
+  if (tt === 'spullen' && document.getElementById('bGear')) showGear($('bGear'));
   if (tt !== 'podium' && pod) hidePlot(pod);
   if (tt === 'pot' && document.getElementById('bPot')?.dataset.bound) showPot($('bPot')); // a fresh pane is started by draw()
   if (tt === 'podium' && podium()) { await showPlot(podium()!); document.title = 'Podiumplan · Akkoord' }
@@ -199,6 +202,7 @@ function header(me: NonNullable<typeof app.me>) {
       <a href="/band/leden" data-tab="leden" data-tip="Wie er in de band zit, de bandafspraken en leerlijsten">${icon('people')} Leden<span class="tabn" id="bReqN" hidden></span></a>
       ${full() ? `<a href="/band/pot" data-tab="pot" data-tip="Gages, kosten en wie wat krijgt (geen betalingen)">${icon('card')} Pot</a>
       <a href="/band/podium" data-tab="podium" data-tip="Podiumplan en inputlijst voor de techniek">${icon('layout')} Podiumplan</a>` : ''}
+      ${tier() === 'lid' ? `<a href="/band/spullen" data-tab="spullen">${icon('equipment')} Spullen</a>` : ''}
       <a href="/band/instellingen" data-tab="instellingen" aria-label="Bandinstellingen">${icon('sliders')} <span class="tlong">Bandinstellingen</span><span class="tshort">Instellingen</span></a>
     </nav>`;
 }
@@ -307,7 +311,7 @@ function draw() {
       <div id="bLeden" class="bpane"></div>
       <section id="afspraken" class="bpane bsec" aria-labelledby="afsprakenH"><h3 id="afsprakenH">${icon('check')} Bandafspraken</h3><div id="bAgree" class="bpane"></div></section>
       <section id="leerlijst" class="bpane bsec" aria-labelledby="leerlijstH" data-empty><h3 id="leerlijstH">${icon('list')} Leerlijst</h3><div id="bLearn" class="bpane"></div></section>
-      <div id="bConf" class="bpane"></div><div id="bPot" class="bpane"></div><div id="bPodium" class="bpane"></div>`;
+      <div id="bConf" class="bpane"></div><div id="bPot" class="bpane"></div><div id="bGear" class="bpane"></div><div id="bPodium" class="bpane"></div>`;
     initBandPage($('bPageBox'));
   }
   const ta = document.getElementById('bBio') as HTMLTextAreaElement | null;
@@ -318,7 +322,7 @@ function draw() {
   put($('bLeden'), ledenPane(me));
   redrawReclaims();
   if (!document.activeElement?.matches('#bNameIn')) put($('bConf'), confPane());
-  for (const [k, id] of [['profiel', 'bProf'], ['profiel', 'bPageBox'], ['profiel', 'kroniek'], ['leden', 'bLeden'], ['leden', 'afspraken'], ['leden', 'leerlijst'], ['instellingen', 'bConf'], ['pot', 'bPot'], ['podium', 'bPodium']]) $(id).hidden = k !== tab;
+  for (const [k, id] of [['profiel', 'bProf'], ['profiel', 'bPageBox'], ['profiel', 'kroniek'], ['leden', 'bLeden'], ['leden', 'afspraken'], ['leden', 'leerlijst'], ['instellingen', 'bConf'], ['pot', 'bPot'], ['spullen', 'bGear'], ['podium', 'bPodium']]) $(id).hidden = k !== tab;
   if (tab === 'pot' && !$('bPot').dataset.bound) showPot($('bPot'));
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#bTabs a')) { const on = a.dataset.tab === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') }
   fitTabs($('bTabs'));
@@ -391,6 +395,7 @@ async function saveBand(patch: { name?: string; bio?: string }) {
 }
 
 export function initBand() {
+  initGear();
   initAccess(refreshMembers);
   const root = $('bBand');
   onCtx(root, (t) => {

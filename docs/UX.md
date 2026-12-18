@@ -2407,3 +2407,7 @@ notifications on this device.
 From Bezetting, add or edit a part and choose *Voorstellen* instead of the default direct save. From *Overleg → Onderwerpen en voorstellen → Bezetting voorstellen*, select a song, then the part. The latter path starts in proposal mode. The proposed deadline defaults to two days ahead and uses the device’s local time.
 
 Use *Voorstellen* to find an active or completed decision. Compare the current and proposed assignments, respond, retract a response or mute the thread. After *Bezwaar* the composer receives focus. A member can open the same Bezetting from the proposal and undo an applied change if its base is current. The deadline runs on the server. Offline replies are never queued as consent.
+
+### Equipment inside a band
+
+Open *Band → Spullen* to add one item, choose personal or band ownership and request dates. A band's own rehearsal room slot in *Pot* offers *Spullen lenen* with the day prefilled. The inventory shows reservations separately from physical custody. *Vandaag* links to the relevant item for requests, pickup and returns. Confirm *Meegeven* at pickup. The borrower needs a different full member to confirm *Terug ontvangen*. Expand *Recente aanvragen* to see who confirmed. Stock and loans stay within this band.

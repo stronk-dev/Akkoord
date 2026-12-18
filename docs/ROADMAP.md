@@ -1,6 +1,6 @@
 # Akkoord roadmap
 
-**18 December 2026 · through set performance and Bezetting proposals.** The [changelog](CHANGELOG.md) covers release details and migrations. An open proposal needs a reason to start. A missing test calls for checking the existing path first.
+**18 December 2026 · through band equipment loans.** The [changelog](CHANGELOG.md) covers release details and migrations. An open proposal needs a reason to start. A missing test calls for checking the existing path first.
 
 ## Delivery order
 
@@ -29,6 +29,7 @@ Keep the music work independent of the storage destination. A field check can wa
 | Implemented | Find a source for a song | [Bronnen](UX.md) brings together reference, takes, tracks and links. Set listening labels the queue and opens other sources on request. |
 | Implemented | Lead and follow across the band | [Samen](UX.md#samen-destinations) starts without a set. Shared pages follow automatically. Local work pauses following. A leader can return to the saved slot. Reader state follows across layouts. Tussendoor prepares, imports or calls a song and resumes the same or next planned slot. PA hardware still needs a field check. |
 | Implemented | Move between sheet, stage and rehearsal | [Shared bottom controls](BOTTOM.md), scalable chord placement, song tools by job and explicit import of a linked set into an empty rehearsal. |
+| Implemented | Borrow equipment inside the band | [Spullen](DESIGN.md#equipment-loans) connects room dates and Vandaag to reservation, handover and confirmed return. No partner or public inventory. |
 | Implemented | Run the server | [Beheer](BEHEER.md) covers incident response, search, plan capabilities, moderation and history. [Server contract](BEHEER-API.md). |
 | Research | Personal streaming accounts | Verify provider terms, account and playback limits before deciding whether to extend rule 5. |
 | Implemented | Decide a part together | [Overleg](DESIGN.md#part-proposals) takes a proposed Bezetting change through a deadline, objections, withdrawal and guarded undo. The first decision type is a part assignment. |

@@ -677,3 +677,10 @@ web/src/app/overleg.ts           consent
 web/src/app/talkcss.ts           consent
 web/src/app/talkview.ts          consent
 web/src/app/songroles.ts         consent
+
+internal/store/gear.go          gear
+internal/server/gear.go         gear
+web/src/app/gear.ts             gear
+web/src/app/band.ts             gear
+web/src/app/potrooms.ts         gear
+web/src/app/today.ts            gear
