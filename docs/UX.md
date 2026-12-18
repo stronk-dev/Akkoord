@@ -12,22 +12,12 @@ and availability remain readable without the symbol.
 
 ## Song jobs and playback modes · 17 December 2026
 
-**The song bar (U56 B3).** On a wide screen it is two rows. The first is
-the actions: Podium, Meespelen with the listening links, Bewerken, Overleg
-and ⋯ (Liedacties). The second is the facts, each a chip that acts: the key
-between −½ and +½, the tempo (a tap starts the click), the duration, how
-often the band played it (a tap opens that history), Bronnen with its count,
-my part ("Jij: Bas", a tap opens Bezetting) and the leerlijst. Afdrukken,
-Oefen deze grepen and Op mijn werklijst sit in Liedacties. A member can read
-their assigned parts on Bezetting. Offers remain separate. On a phone the
-compact header keeps shortcuts to the sheet, edit mode, transpose, Podium,
-Bronnen and chat, with the facts as one row of chips below; Meer expands the
-groups (Spelen, Over dit liedje, Samen) and lets the subtitle wrap.
-
-**Liedjes rows.** Each row shows the status as icon and word (never colour
-alone), then a quiet line: "4× gespeeld · 17 dec" or "lang niet gespeeld"
-(three months without a Gespeeld, the same rule as the filter), the number
-of takes and the viewer's own leerlijst tick (te leren, geleerd).
+**Spelen** groups Meespelen, listening links and Podium. **Voorbereiden**
+groups editing, transpose, Bronnen, Link, files, chord drills and printing.
+**Samen** groups Bezetting, Overleg, Werklijst and song actions. A member can
+read their assigned parts on Bezetting. Offers remain separate. On a phone,
+Meer expands these groups and lets the subtitle wrap. The compact header
+keeps shortcuts to the sheet, edit mode, transpose, Podium, Bronnen and chat.
 
 | Name | What it identifies |
 |---|---|
@@ -47,11 +37,7 @@ this order:
 1. **Luisteren**: what can be played. The source context (song key,
    automatic timing), the linked YouTube and Spotify players with
    Meespelen and Timing, then references, takes, chapters, A/B and
-   favourites, then the song's tracks (Sporen). Each take shows a mini
-   waveform with the song's sections behind it (its own timing, else
-   estimated, drawn dashed) and its rating as a labelled bar (Goed, Matig,
-   Weg ermee); the sheet key, source key and timing state sit behind
-   *Details*.
+   favourites, then the song's tracks (Sporen).
 2. **Koppelen**: where the song comes from. One slot per service
    (YouTube, Spotify, Deezer, MusicBrainz, cover, chords), suggestions,
    own song (never look up) and text import. Koppelen links, changes and
@@ -495,7 +481,7 @@ and also browsable on its own.
   the log itself (aanpassen, two-click verwijderen).
 - A song's *Meer* panel shows "N× gespeeld" (live vs repetitie), the last time
   and every occurrence; the Liedjes list has a *Lang niet gespeeld* filter
-  (Klaar and never played, or not played for 3 months; oldest first).
+  (Klaar and never played, or not played for 6 months; oldest first).
 
 **Mijn agenda** (`/ik/agenda`, Ik → Agenda) brings together band events over
 the next three months, confirmed Scene attendance and selected substitute jobs.
@@ -1809,12 +1795,7 @@ to the conversation. They do not notify people who have yet to vote.
 - **Proposals.** Votes exist only for the repertoire. *Voorstel: nieuw liedje*:
   title, artist, optional link, optionally an existing song in *Suggestie*.
   *Voorstel: liedje eruit*: a song. Each is a thread (its discussion) with
-  *Ja / Nee / Maakt niet uit*; the tally shows who voted what (avatars). In
-  the Onderwerpen list (and a song's list) an open proposal's row carries a
-  tally bar with each choice and *Nog niet* in words and counts (never the
-  colour alone), the faces of the lids who have not voted yet ("Nog niet
-  gestemd: Bas, jij"), and for a lid the three vote buttons, so voting needs
-  no extra tap. A vote
+  *Ja / Nee / Maakt niet uit*; the tally shows who voted what (avatars). A vote
   can change until the proposal is closed. *Aangenomen* once ja beats nee even
   if everyone who has not voted says nee; *Verworpen* once ja can no longer beat
   nee (a tie, or nobody for it). Nothing happens by itself: any member applies
@@ -1837,13 +1818,6 @@ to the conversation. They do not notify people who have yet to vote.
   with its channels; *Nieuwe ruimte met een andere band*; the directory moved
   to Scene → Bands). Right: the open conversation or page. Under 700 px the two panes
   alternate with a back button.
-- **Alle gesprekken** (`/overleg/inbox`): every conversation the person may
-  read in one list, newest first, with filters (*Alles, Ongelezen*, then the
-  kinds present) and a search. Each row: the face of who wrote last (an icon
-  when there is none), the title, bold with the unread count when unread (a
-  plein: *Nieuw*, never a number), the short time (*14:05*, *gisteren*, a
-  weekday, a date), the first line of the last message ("Bas: …") and where
-  it lives. A message from someone you blocked shows no line.
 - **A conversation** (everywhere the same: a channel, a thread in the
   inspector, a shared item's discussion) follows the chat conventions below
   (§4f). Messages oldest to newest, grouped per author (same person, same
@@ -4359,18 +4333,13 @@ landing page:
   (`/overleg/pleinen`). Aanhang see the section too, with only the pleinen
   open to aanhang.
 - **The overview** lists pleinen by kind (Regio's, Genres, Instrumenten,
-  Onderwerpen) as rows, joined ones first, then the liveliest: who it is
-  for, how lively it is in words (*Vandaag actief*, *Deze week actief*,
-  *Nog stil*; never a count), for a joined plein *Nieuw* and the last line
-  ("Naam · Band: …", as the digest shows it), the owner band and its
-  moderators, and *Meedoen* / *Meegedaan*. It says who you speak as
-  ("Sanne · De Wolven"). A lid opens *Plein voorstellen* (name, kind,
-  region, about, for whom; while it waits, *Bewerken* on the proposal
-  changes any of it): it waits for the admin; a rejection shows the
-  admin's note. The weekly *Uit je pleinen* digest shows at the top of the
-  page when on. Quiet hours (from–to) and the digest switch live in Ik →
-  Instellingen → Meldingen (*Pleinen: stille uren en weekoverzicht*); the
-  overview links there. No numbers anywhere.
+  Onderwerpen) with who it is for, the owner band and its moderators, and
+  *Meedoen* / *Meegedaan*. It says who you speak as ("Sanne · De Wolven").
+  A lid finds *Een plein voorstellen* (name, kind, region, about, for whom;
+  while it waits, *Bewerken* on the proposal changes any of it):
+  it waits for the admin; a rejection shows the admin's note. *Rust*: quiet
+  hours (from–to) and the weekly *Uit je pleinen* digest, shown at the top
+  of the page when on. No numbers anywhere.
 - **A plein** (`/overleg/plein/{id}`) is an Overleg conversation: the header
   has the title, who it is for, *Meedoen*; for moderators *Langzaam* (slow
   mode) and *Logboek*; for the owner band's lids *Moderatoren* and

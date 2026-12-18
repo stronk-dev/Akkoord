@@ -32,7 +32,6 @@ import { initMedia } from './media.ts';
 import { clean, dec2 } from '../music/share.ts';
 import { showScat } from './scat.ts';
 import { initIk, showIk, whoMenu, type IkTab } from './ik.ts';
-import { spotifyReturn } from './spotify.ts';
 import { initPrefs } from './prefs.ts';
 import { avatar, rememberAvatars, setAvatarBase } from './avatar.ts';
 
@@ -487,7 +486,6 @@ onBandLost(slug => bandGone(slug));
   drawWho();
   hello();
   emit('me');
-  spotifyReturn(); // back from Spotify's consent, on whatever page the member started it
   if (!(await links())) await route();
   else { for (const el of Object.values(VIEWS)) $(el).classList.remove('active'); $('vSongs').classList.add('active'); await showSongs(null) }
   document.body.dataset.ready = '1';

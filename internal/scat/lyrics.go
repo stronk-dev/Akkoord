@@ -16,12 +16,7 @@ func LyricLines(src string) []string {
 	src = strings.ReplaceAll(strings.ReplaceAll(src, "\r\n", "\n"), "\r", "\n")
 	var out []string
 	head := true // the metadata block before the first other line
-	lines := strings.Split(strings.ReplaceAll(src, "\t", "    "), "\n")
-	for i, l := range lines {
-		lines[i] = strings.TrimRightFunc(l, unicode.IsSpace)
-	}
-	tabs := tabRows(lines)
-	for i, l := range lines {
+	for _, l := range strings.Split(src, "\n") {
 		t := strings.TrimSpace(l)
 		if t == "" {
 			continue
@@ -30,7 +25,7 @@ func LyricLines(src string) []string {
 			continue
 		}
 		head = false
-		if reHeader.MatchString(t) || reBareHeader.MatchString(t) || tabs[i] != 0 || reGrip.MatchString(t) ||
+		if reHeader.MatchString(t) || reBareHeader.MatchString(t) || reTab.MatchString(t) || reGrip.MatchString(t) ||
 			reNote.MatchString(t) || reRule.MatchString(t) || reURL.MatchString(t) || reLabel.MatchString(t) || isChordLine(t) {
 			continue
 		}
