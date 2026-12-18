@@ -74,7 +74,11 @@ func TestServiceLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.HTTP = serviceHTTP(t)
-	go s.Run(ctx)
+	// Run starts each pass's builds in their own goroutines and waits for
+	// them on exit: wait for it before the directory goes.
+	ran := make(chan struct{})
+	go func() { s.Run(ctx); close(ran) }()
+	defer func() { cancel(); <-ran }()
 	q := Query{Rev: 3, Artist: "De Proefband", Title: "Maan in mei"}
 	if _, code := call(t, s, "records", q); code != "unavailable" {
 		t.Fatal("answered before configure", code)
