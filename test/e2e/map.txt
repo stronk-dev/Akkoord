@@ -217,6 +217,8 @@ internal/server/fakespotify.go  spotify
 internal/sealed/**              spotify
 web/src/app/spotify*.ts         spotify
 web/src/song/playlist.ts        spotify
+web/src/song/plausible.ts       sources import chords
+web/src/song/plausible.test.ts  NONE
 internal/server/catalogue.go    admin import chords catworker
 internal/server/cataloguework.go catworker admin
 internal/server/fakecatalogue.go catworker
