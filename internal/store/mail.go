@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// E-mail (DESIGN §10.14): one address per person, verified by a link,
+// E-mail (DESIGN §10.15): one address per person, verified by a link,
 // opt-in per use. The relay settings are the server's (server/mail.go);
 // here are the addresses, single-use links, watermarks and the send log.
 

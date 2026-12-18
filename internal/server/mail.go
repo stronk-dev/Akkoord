@@ -1,6 +1,6 @@
 package server
 
-// E-mail (DESIGN §10.14; band leader's decision of 18 Dec 2026): an optional
+// E-mail (DESIGN §10.15; band leader's decision of 18 Dec 2026): an optional
 // module and a server-side exception to "no external runtime requests"
 // (AGENTS.md rule 5), like Web Push. Off until the operator configures one
 // SMTP relay (Beheer → Server → E-mail, or -smtp on the server); Akkoord
@@ -151,7 +151,7 @@ func WithMail(env MailEnv) (Option, error) {
 	return func(s *server) {
 		s.mailEnv, s.mailRoots = relay, roots
 		if env.FakeDir != "" {
-			s.mailSend, s.mailFast = mail.Dir(env.FakeDir), true
+			s.mailSend, s.mailFast, s.mailDNS = mail.Dir(env.FakeDir), true, fakeDNS
 		}
 	}, nil
 }

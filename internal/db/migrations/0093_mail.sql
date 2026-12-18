@@ -1,4 +1,4 @@
--- E-mail (DESIGN §10.14): an optional module, off until the operator
+-- E-mail (DESIGN §10.15): an optional module, off until the operator
 -- configures one SMTP relay. The relay settings live in server_settings
 -- ("mail_relay", the password write-only); the main switch is "mail".
 --

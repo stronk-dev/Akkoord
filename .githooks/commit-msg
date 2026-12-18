@@ -1,0 +1,7 @@
+#!/bin/sh
+# Refuse commits whose message credits a tool (see attribution.sh).
+dir=$(dirname "$0")
+if ! sed '/^#/d' "$1" | sh "$dir/attribution.sh" >&2; then
+  echo 'commit-msg: remove tool co-author or "generated with" lines; credit only people.' >&2
+  exit 1
+fi

@@ -4,6 +4,7 @@
 //     the recovery phrase), when the session did not sign in in the last 10 minutes;
 //   - security notices on every device of the person ("Er is een passkey
 //     toegevoegd…", a band that wants to move your member: "Dit ben ik niet, stoppen").
+import { locale } from './i18n.ts';
 import { $, api, app, esc, on, toast, nav, uid, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
@@ -18,7 +19,7 @@ export interface Reclaim {
 }
 interface Alert { id: number; kind: string; detail?: string; at: number; seen: boolean; mine?: boolean; reclaim?: Reclaim }
 
-export const when = (s: number) => new Date(s * 1000).toLocaleString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+export const when = (s: number) => new Date(s * 1000).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const day = (s: number) => new Date(s * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
 
 let methods: { passkeys: boolean; mail_recovery?: boolean } | null = null;
@@ -87,9 +88,9 @@ async function changing<T>(acc: Acc, call: () => Promise<ApiRes<T>>): Promise<Ap
 let acc: Acc | null = null;
 export const FORGOT = 'Er is geen e-mail, dus een vergeten wachtwoord kan niemand herstellen. Kom dan binnen met een passkey, je herstelcode, een ander ingelogd apparaat of via je band (terugkoppelen).';
 /** The forgotten-password line: with recovery by e-mail on this server, that way first. */
-export const forgot = () => methods?.mail_recovery
+export const forgot = (none = FORGOT) => methods?.mail_recovery
   ? 'Kom binnen via je e-mail (Account herstellen → Via e-mail), met een passkey, je herstelcode, een ander ingelogd apparaat of via je band (terugkoppelen).'
-  : FORGOT;
+  : none;
 
 /** account.ts calls this with /api/account. */
 export async function drawSignin(a: Acc) {

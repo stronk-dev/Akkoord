@@ -1,4 +1,4 @@
-// Browser test of recovery by e-mail (DESIGN §10.14, §6.3). The server writes
+// Browser test of recovery by e-mail (DESIGN §10.15, §6.3). The server writes
 // every mail as an .eml file (-fake-smtp-dir).
 // The admin has a tested mail server with Herstellen per e-mail on; Lars has
 // a confirmed address. On a new device, signed out, Ik → Account → Account

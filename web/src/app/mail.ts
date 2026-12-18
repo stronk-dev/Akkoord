@@ -1,4 +1,4 @@
-// E-mail (DESIGN §10.14), the person's side. Optional: nothing shows until
+// E-mail (DESIGN §10.15), the person's side. Optional: nothing shows until
 // the server's operator set up a mail server, and nothing is sent until the
 // person adds and confirms an address.
 //   - Ik → Account → E-mailadres: add (a link to confirm), change, remove;

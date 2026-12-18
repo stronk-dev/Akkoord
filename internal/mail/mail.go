@@ -1,5 +1,5 @@
 // Package mail hands messages to one operator-configured SMTP relay
-// (DESIGN §10.14). It never looks up MX records and never delivers
+// (DESIGN §10.15). It never looks up MX records and never delivers
 // directly: the only host it connects to is the relay in Config.
 //
 // Encryption in transit is required. Port 465 style implicit TLS, or

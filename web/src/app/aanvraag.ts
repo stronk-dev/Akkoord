@@ -4,6 +4,7 @@
 // person types; a hidden field catches bots. The private status code is
 // shown once and kept in this browser; once approved, the page shows the
 // start code and "Band beginnen" makes the band and signs them in.
+import { t } from './i18n.ts';
 import { $, api, app, esc, toast, mascot, copy, type Me } from './core.ts';
 import { icon } from './icons.ts';
 import { solve } from './pow.ts';
@@ -156,4 +157,4 @@ async function otherCode(root: HTMLElement) {
 }
 
 /** For the Inloggen card: a link to the request page (signed out). */
-export const requestLink = () => app.me ? '' : `<p class="small">Nog geen band op deze server en niemand die je kan uitnodigen? <a href="/aanvragen" id="loginAanvraag">Band aanvragen</a></p>`;
+export const requestLink = () => app.me ? '' : `<p class="small">${t('login.requestQ')} <a href="/aanvragen" id="loginAanvraag">${t('login.request')}</a></p>`;
