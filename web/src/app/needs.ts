@@ -352,13 +352,21 @@ export async function showBrings(box: HTMLElement) {
       ${b.options.length ? b.options.map(o => `<label><input type="checkbox" value="${esc(o.k)}"${b.brings.includes(o.k) ? ' checked' : ''}> ${esc(o.label)}</label>`).join('') :
         `<span class="small">${b.set ? 'Hiervoor is niets nodig.' : 'De band heeft nog niet ingesteld wat hiervoor nodig is.'}</span>`}</fieldset>`).join('')}` : '';
 }
+// One save per role at a time; quick ticks send the latest state afterwards.
 async function onBringChange(e: Event) {
   const input = (e.target as Element).closest<HTMLInputElement>('.ndBring input');
   if (!input) return;
   const set = input.closest<HTMLElement>('.ndBring')!, box = set.closest<HTMLElement>('#prBrings')!;
-  const kinds = [...set.querySelectorAll<HTMLInputElement>('input:checked')].map(i => i.value);
-  const r = await api('PUT', '/api/needs/brings', { role: set.dataset.role, kinds });
-  if (!r.ok) { toast('Opslaan lukte niet.', 4000, 'shake'); void showBrings(box) }
+  if (set.dataset.saving) { set.dataset.again = '1'; return }
+  set.dataset.saving = '1';
+  try {
+    do {
+      delete set.dataset.again;
+      const kinds = [...set.querySelectorAll<HTMLInputElement>('input:checked')].map(i => i.value);
+      const r = await api('PUT', '/api/needs/brings', { role: set.dataset.role, kinds });
+      if (!r.ok) { toast('Opslaan lukte niet.', 4000, 'shake'); void showBrings(box); return }
+    } while (set.dataset.again);
+  } finally { delete set.dataset.saving }
 }
 
 // ---------- Pot: what stands in a shared room ----------
