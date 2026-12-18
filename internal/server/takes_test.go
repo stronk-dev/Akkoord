@@ -471,6 +471,22 @@ func TestTakesBrowserUpload(t *testing.T) {
 		t.Fatalf("band sees the take while it uploads = %d", code)
 	}
 	chunk(a, tk.ID, 0, wav)
+	// Fail after the file is installed but before band publication commits.
+	if _, err := st.DB.Exec(`CREATE TRIGGER interrupt_publish BEFORE UPDATE OF state ON recordings WHEN NEW.state='published' BEGIN SELECT RAISE(ABORT,'interrupted'); END`); err != nil {
+		t.Fatal(err)
+	}
+	want(t, a.do("POST", tPath+"/complete", nil, nil), 500)
+	pending, err := st.Recording(ctx, ws, tk.ID)
+	if err != nil || pending.State != "uploading" || pending.Visibility != "private" {
+		t.Fatalf("lost retry after interrupted publication: %+v %v", pending, err)
+	}
+	want(t, b.do("GET", tPath, nil, nil), 404)
+	if _, err := st.DB.Exec("DROP TRIGGER interrupt_publish"); err != nil {
+		t.Fatal(err)
+	}
+	if code, n := chunk(a, tk.ID, 0, wav); code != 200 || n != int64(len(wav)) {
+		t.Fatalf("retry %d %d", code, n)
+	}
 	var done struct {
 		recDoc
 		Visibility string
@@ -498,6 +514,18 @@ func TestTakesBrowserUpload(t *testing.T) {
 	if a.do("POST", path+"/publish", map[string]any{"rev": src.Rev}, &res); res.State != "browser" || len(res.Render) != 1 {
 		t.Fatalf("republish without ffmpeg %+v", res)
 	}
+	_, stale := up(nil)
+	chunk(a, stale.ID, 0, wav)
+	edit["rev"] = src.Rev
+	edit["name"] = "Andere naam"
+	want(t, a.do("PUT", path, edit, &src), 200)
+	want(t, a.do("POST", "/api/recordings/"+itoa(stale.ID)+"/complete", nil, nil), 409)
+	var unchanged recDoc
+	want(t, b.do("GET", tPath, nil, &unchanged), 200)
+	if unchanged.Rev != tk.Rev || unchanged.Duration != 80 {
+		t.Fatal("stale upload replaced the live take")
+	}
+	want(t, b.do("GET", "/api/recordings/"+itoa(stale.ID), nil, nil), 404)
 	_, up2 := up(nil)
 	chunk(a, up2.ID, 0, wav)
 	if code := a.do("POST", "/api/recordings/"+itoa(up2.ID)+"/complete", nil, &done); code != 200 || done.ID != tk.ID || done.Duration != 70 {

@@ -111,6 +111,18 @@ func TestPartsReplacementFences(t *testing.T) {
 	check(err)
 	check(s.InstallParts(c3, p3, "one"))
 	current("three")
+	// A stale restore receipt must never retire a live bundle.
+	_, err = s.DB.Exec("INSERT INTO part_retirements(object_key,workspace_id,target,sweep_at) VALUES('three',1,'',0)")
+	check(err)
+	stale, err := s.RetiredParts(ctx, "")
+	check(err)
+	for _, key := range stale {
+		if key.Key == "three" {
+			t.Fatal("current bundle scheduled for deletion")
+		}
+	}
+	_, err = s.DB.Exec("DELETE FROM part_retirements WHERE object_key='three'")
+	check(err)
 	c4, p4 := stage(4, "four")
 	_, err = s.DB.Exec("UPDATE recordings SET audio_rev=audio_rev+1 WHERE id=1")
 	check(err)

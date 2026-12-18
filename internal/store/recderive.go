@@ -94,24 +94,18 @@ func (s *Store) UnderivedRecordings(ctx context.Context) ([]Underived, error) {
 
 // CompleteShort stores a condensed version the server rendered: a complete
 // child recording of parent, uploaded by m.
-func (s *Store) CompleteShort(ctx context.Context, ws, parent, by int64, r Recording, install func(int64) error) (int64, error) {
-	var id int64
-	err := CommitJobOutput(ctx, s.DB, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `INSERT INTO recordings(workspace_id, name, day, part, uploaded_by, ext, mime, size, received, state, duration,
+func (s *Store) CompleteShort(ctx context.Context, ws, parent, by int64, r Recording, install func(int64, string) error) (int64, error) {
+	return s.createRender(ctx, ws, r.Ext, func(tx *sql.Tx, id int64, token string) error {
+		res, err := tx.ExecContext(ctx, `INSERT INTO recordings(id,local_token,workspace_id, name, day, part, uploaded_by, ext, mime, size, received, state, duration,
 		parent_id, cuts_json, visibility, probed, created_at, updated_at)
-		SELECT workspace_id, name, day, part, ?, ?, ?, ?, ?, 'draft', ?, id, ?, 'private', 1, ?, ? FROM recordings WHERE workspace_id = ? AND id = ?`,
-			nullable(by), r.Ext, r.Mime, r.Size, r.Size, r.Duration, string(r.Cuts), now(), now(), ws, parent)
+		SELECT ?,?,workspace_id, name, day, part, ?, ?, ?, ?, ?, 'draft', ?, id, ?, 'private', 1, ?, ? FROM recordings WHERE workspace_id = ? AND id = ?`,
+			id, token, nullable(by), r.Ext, r.Mime, r.Size, r.Size, r.Duration, string(r.Cuts), now(), now(), ws, parent)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrNotFound
 		}
-		id, err = res.LastInsertId()
-		if err != nil {
-			return err
-		}
-		return install(id)
-	})
-	return id, err
+		return nil
+	}, install)
 }

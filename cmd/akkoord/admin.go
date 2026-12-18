@@ -39,6 +39,9 @@ Optional local music catalogue:
   refresh-index [-musicbrainz=true|false] [-scope links|all]
                 [-chordonomicon=true|false] [-noncommercial=true|false]
                 [-choco=true|false] [-cadence weekly|monthly] [-configure-only]
+Storage:
+  check-recordings -data PATH -recordings DIR
+                                compare local files and known checksums, read only
 Bands and plans:
   bands                         members, storage, plan, allowlist, pause, badges
   band -id N [-plan KEY] [-allow | -disallow] [-status active|grace|readonly [-reason admin|plan] [-note TEXT]] [-badges beheer,officieel,…]
@@ -72,6 +75,9 @@ func admin(args []string) error {
 		return nil
 	}
 	cmd := args[0]
+	if cmd == "check-recordings" {
+		return checkRecordings(args[1:])
+	}
 	if cmd == "refresh-index" {
 		return refreshIndex(args[1:])
 	}

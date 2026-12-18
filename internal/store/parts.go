@@ -221,7 +221,7 @@ func (s *Store) ConfirmPartMirror(ctx context.Context, p PartSet) error {
 type RetiredPart struct{ Key, Target string }
 
 func (s *Store) RetiredParts(ctx context.Context, target string) ([]RetiredPart, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT object_key,target FROM part_retirements WHERE (target='' OR target=?) AND sweep_at<=unixepoch() ORDER BY sweep_at LIMIT 8`, target)
+	rows, err := s.DB.QueryContext(ctx, `SELECT object_key,target FROM part_retirements WHERE (target='' OR target=?) AND sweep_at<=unixepoch() AND NOT EXISTS (SELECT 1 FROM recording_parts p WHERE p.object_key=part_retirements.object_key) ORDER BY sweep_at LIMIT 8`, target)
 	if err != nil {
 		return nil, err
 	}

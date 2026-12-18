@@ -469,9 +469,9 @@ func (s *Store) CreateRecording(ctx context.Context, m Member, r Recording, requ
 	if err := inheritCapture(ctx, tx, m, &r, request); err != nil {
 		return Recording{}, err
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO recordings(workspace_id, name, day, part, event_id, setlist_id, uploaded_by, size, parent_id, cuts_json, duration, visibility,
+	res, err := tx.ExecContext(ctx, `INSERT INTO recordings(id,workspace_id, name, day, part, event_id, setlist_id, uploaded_by, size, parent_id, cuts_json, duration, visibility,
 		chapters_json, peaks_json, source_id, source_chapter, source_rev, source_spec, gain, norm, kind, song_id, stem_group, stem_label, own_work, created_at, updated_at, version_id, input_channels, continuation_of)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,'private',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), m.ID, r.Size,
+		VALUES ((SELECT last_id+1 FROM recording_id_clock),?,?,?,?,?,?,?,?,?,?,?,'private',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), m.ID, r.Size,
 		nullable(r.Parent), cuts, r.Duration, chapters, peaks, nullable(r.Source), r.SourceChapter, r.SourceRev, r.SourceSpec,
 		r.Gain, r.Norm || r.SourceRev == 0, // uploads start normalised; a take has its source's levels
 		r.Kind, nullable(r.SongID), nullable(r.StemGroup), r.StemLabel, r.OwnWork, now(), now(), nullable(r.Version), r.InputChannels, nullable(r.ContinuationOf))
@@ -598,7 +598,7 @@ type Abandoned struct{ ID, Workspace int64 }
 
 // AbandonedUploads lists unfinished uploads not touched since before (unix s).
 func (s *Store) AbandonedUploads(ctx context.Context, before int64) ([]Abandoned, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, workspace_id FROM recordings WHERE state = 'uploading' AND updated_at < ?`, before)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, workspace_id FROM recordings WHERE state = 'uploading' AND updated_at < ? ORDER BY updated_at LIMIT 64`, before)
 	if err != nil {
 		return nil, err
 	}
@@ -612,6 +612,17 @@ func (s *Store) AbandonedUploads(ctx context.Context, before int64) ([]Abandoned
 		out = append(out, a)
 	}
 	return out, rows.Err()
+}
+
+// DeleteAbandonedUpload rechecks the cutoff after acquiring the writer lock.
+// An upload can resume or complete between the scan and the recording lock.
+func (s *Store) DeleteAbandonedUpload(ctx context.Context, a Abandoned, before int64) (bool, error) {
+	res, err := s.DB.ExecContext(ctx, `DELETE FROM recordings WHERE workspace_id=? AND id=? AND state='uploading' AND updated_at<?`, a.Workspace, a.ID, before)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
 }
 
 // SongIDs returns the ids of a band's songs (to validate chapter links).

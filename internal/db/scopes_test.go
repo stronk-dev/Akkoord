@@ -14,7 +14,7 @@ import (
 // carry a workspace_id. E.g. messages.workspace_id is the sender's band,
 // which need not own the conversation.
 const globalTables = `
-account_alerts account_settings accounts admin_claims admin_log band_badges
+recording_id_clock account_alerts account_settings accounts admin_claims admin_log band_badges
 band_blocks band_cells band_connections band_follows band_profiles band_requests
 capability_revisions cells contact_requests conversation_members conversation_reads conversation_votes
 conversations direct_pairs event_rsvps event_takes fed_keys invaller_asks
@@ -116,7 +116,7 @@ func TestTableScopes(t *testing.T) {
 			}
 		case table == "workspaces":
 			checkBandKey(t, conn, table, bandKey{column: "id"})
-		case table == "recording_copies" || table == "part_retirements" || table == "take_file_cleanup":
+		case table == "recording_copies" || table == "part_retirements" || table == "take_file_cleanup" || table == "recording_cleanup":
 			// Pending storage cleanup must retain its band id after
 			// deleting that band. This tombstone cannot use a cascading FK.
 			checkBandKey(t, conn, table, bandKey{column: "workspace_id"})

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -42,6 +43,33 @@ func installSynced(src, dest string) error {
 	return syncInstalled(dest)
 }
 
+func (s *server) linkRender(src, ext string) func(int64, string) error {
+	return func(id int64, token string) error {
+		dest := filepath.Join(s.recDir, localKey(id, ext, token))
+		if err := os.Link(src, dest); err != nil {
+			return err
+		}
+		return syncInstalled(dest)
+	}
+}
+
+func removeRegular(path string) error {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return os.ErrInvalid
+	}
+	if err = os.Remove(path); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
 var takeNamePattern = regexp.MustCompile(`^[1-9][0-9]*\.(take-[A-Z2-7]{26}\.)?(webm|mp3|wav|ogg|flac|aac|m4a)$`)
 
 func (s *server) sweepTakeFiles(ctx context.Context) {
@@ -50,7 +78,7 @@ func (s *server) sweepTakeFiles(ctx context.Context) {
 		if !takeNamePattern.MatchString(name) {
 			return os.ErrInvalid
 		}
-		err := os.Remove(filepath.Join(s.recDir, name))
+		err := removeRegular(filepath.Join(s.recDir, name))
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
@@ -98,7 +126,45 @@ func (s *server) sweepScratch(ctx context.Context, now time.Time) {
 	}
 }
 
+// An older SQLite snapshot can have a lower high-water mark than its
+// accompanying directory. Leave unmatched files alone and skip their IDs.
+func (s *server) reserveExistingNumbers() error {
+	dir, err := os.Open(s.recDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	var highest int64
+	for {
+		entries, err := dir.ReadDir(256)
+		for _, entry := range entries {
+			n := entry.Name()
+			prefix, suffix, ok := strings.Cut(n, ".")
+			if !ok || !(suffix == "part" || takeNamePattern.MatchString(n) || chapterRender.MatchString(n) || derivedAudio.MatchString(n)) {
+				continue
+			}
+			if id, e := strconv.ParseInt(prefix, 10, 64); e == nil && id > highest {
+				highest = id
+			}
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return err
+		}
+	}
+	_, err = s.st.DB.Exec("UPDATE recording_id_clock SET last_id=? WHERE last_id<?", highest, highest)
+	return err
+}
+
 func (s *server) startFileMaintenance() {
+	if err := s.reserveExistingNumbers(); err != nil {
+		slog.Warn("could not check existing recording numbers", "err", err)
+	}
 	s.jobs.wg.Add(1)
 	go func() {
 		defer s.jobs.wg.Done()
@@ -106,6 +172,8 @@ func (s *server) startFileMaintenance() {
 		tick := time.NewTicker(time.Hour)
 		defer tick.Stop()
 		for {
+			s.purgeAbandoned(ctx, time.Now())
+			s.sweepDeletedRecordings(ctx)
 			s.sweepTakeFiles(ctx)
 			s.sweepScratch(ctx, time.Now())
 			select {
@@ -145,6 +213,99 @@ func (s *server) recordingFiles(rec store.Recording, derivedOnly bool) []string 
 		}
 		if err != nil {
 			return paths
+		}
+	}
+}
+
+// Collect derivative names in one pass, outside the SQLite writer lock.
+// Re-read each receipt under the lock before unlinking anything.
+func (s *server) sweepDeletedRecordings(ctx context.Context) {
+	ids, err := s.st.PendingRecordingCleanup(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
+			slog.Warn("recording cleanup scan deferred", "err", err)
+		}
+		return
+	}
+	s.cleanupRecordings(ctx, ids)
+}
+
+func (s *server) cleanupRecordings(ctx context.Context, ids []int64) {
+	if len(ids) == 0 || s.recDir == "" {
+		return
+	}
+	names := make(map[int64][]string, len(ids))
+	for _, id := range ids {
+		names[id] = nil
+	}
+	dir, err := os.Open(s.recDir)
+	if err != nil {
+		return
+	}
+	defer dir.Close()
+	for ctx.Err() == nil {
+		entries, err := dir.ReadDir(128)
+		for _, entry := range entries {
+			n := entry.Name()
+			prefix, _, _ := strings.Cut(n, ".")
+			id, parseErr := strconv.ParseInt(prefix, 10, 64)
+			if _, ok := names[id]; parseErr == nil && ok && (chapterRender.MatchString(n) || derivedAudio.MatchString(n)) {
+				names[id] = append(names[id], n)
+			}
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return
+		}
+	}
+	for id, derived := range names {
+		err := s.st.FinishRecordingCleanup(ctx, id, func(r store.Recording) error {
+			s.jobs.forget(id)
+			audio := localKey(id, r.Ext, r.LocalToken)
+			final := filepath.Join(s.recDir, audio)
+			if takeNamePattern.MatchString(audio) {
+				if fi, e := os.Lstat(final); e == nil && fi.Size() != r.Size {
+					return os.ErrInvalid
+				}
+			}
+			if r.State == "uploading" {
+				// If both paths exist after a failed link, an unrelated final
+				// file is not ours. Keep the receipt and partial for inspection.
+				part := s.partPath(id)
+				if takeNamePattern.MatchString(audio) {
+					if fi, e := os.Lstat(final); e == nil {
+						if r.LocalToken == "" && r.Received != r.Size {
+							return os.ErrInvalid
+						}
+						if pi, e := os.Lstat(part); e == nil && !os.SameFile(pi, fi) {
+							return os.ErrExist
+						} else if e != nil && !errors.Is(e, os.ErrNotExist) {
+							return e
+						}
+					} else if !errors.Is(e, os.ErrNotExist) {
+						return e
+					}
+				}
+				if err := removeRegular(part); err != nil {
+					return err
+				}
+			}
+			if takeNamePattern.MatchString(audio) {
+				if err := removeRegular(final); err != nil {
+					return err
+				}
+			}
+			for _, n := range derived {
+				if err := removeRegular(filepath.Join(s.recDir, n)); err != nil {
+					return err
+				}
+			}
+			return syncDirectory(s.recDir)
+		})
+		if err != nil && ctx.Err() == nil {
+			slog.Warn("recording cleanup deferred", "recording", id, "err", err)
 		}
 	}
 }

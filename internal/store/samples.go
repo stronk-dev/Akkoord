@@ -70,9 +70,9 @@ func (s *Store) CreateSampleRecording(ctx context.Context, m Member, key string,
 		r.Kind = KindSession
 	}
 	t := now()
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO recordings(workspace_id, name, day, uploaded_by, ext, mime, size, received, state, duration,
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO recordings(id,workspace_id, name, day, uploaded_by, ext, mime, size, received, state, duration,
 		visibility, shared_at, chapters_json, peaks_json, peak_ref, norm, kind, song_id, sample, created_at, updated_at)
-		VALUES (?,?,?,?,'webm','audio/webm',?,?,'published',?,'band',?,?,?,?,1,?,?,?,?,?)`,
+		VALUES ((SELECT last_id+1 FROM recording_id_clock),?,?,?,?,'webm','audio/webm',?,?,'published',?,'band',?,?,?,?,1,?,?,?,?,?)`,
 		m.Workspace.ID, r.Name, r.Day, m.ID, r.Size, r.Size, r.Duration, t, chapters, peaks, r.PeakRef, r.Kind, nullable(r.SongID), key, t, t)
 	if err != nil {
 		return Recording{}, err

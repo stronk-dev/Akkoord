@@ -669,7 +669,6 @@ func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
 	if !s.fileAllowed(w, r, q.Size, s.recMax) {
 		return
 	}
-	s.purgeAbandoned(r)
 	if err := os.MkdirAll(s.recDir, 0o700); err != nil {
 		serverErr(w, err)
 		return
@@ -731,18 +730,80 @@ func (s *server) startedNight(r *http.Request, q *recReq, rec *store.Recording) 
 }
 
 // purgeAbandoned drops uploads nobody continued for a week.
-func (s *server) purgeAbandoned(r *http.Request) {
-	old, err := s.st.AbandonedUploads(r.Context(), time.Now().Add(-abandonedAfter).Unix())
+func (s *server) purgeAbandoned(ctx context.Context, now time.Time) {
+	before := now.Add(-abandonedAfter).Unix()
+	old, err := s.st.AbandonedUploads(ctx, before)
 	if err != nil {
 		return
 	}
 	for _, a := range old {
 		unlock := s.recLocks.lock(a.ID)
-		if rec, err := s.st.DeleteRecording(r.Context(), a.Workspace, a.ID); err == nil {
-			s.removeFiles(rec)
-		}
+		// Deletion queues the exact files for this maintenance pass.
+		_, err = s.st.DeleteAbandonedUpload(ctx, a, before)
 		unlock()
+		if err != nil {
+			return
+		}
 	}
+}
+
+// A completion can be interrupted after installing the audio but before
+// committing its new state. Resume and verify the same bytes in either case.
+func (s *server) uploadFile(rec store.Recording, flags int) (*os.File, error) {
+	path := s.partPath(rec.ID)
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) && rec.Received == rec.Size && rec.Ext != "" {
+		path = s.audioPath(rec.ID, rec.Ext)
+		info, err = os.Lstat(path)
+		if err == nil && info.Size() != rec.Size {
+			return nil, os.ErrInvalid
+		}
+	}
+	if errors.Is(err, os.ErrNotExist) && rec.Received == 0 && flags == os.O_WRONLY {
+		return os.OpenFile(path, flags|os.O_CREATE|os.O_EXCL, 0600)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() < rec.Received {
+		return nil, os.ErrInvalid
+	}
+	return os.OpenFile(path, flags, 0)
+}
+
+func (s *server) installUpload(rec store.Recording) error {
+	f, err := s.uploadFile(rec, os.O_WRONLY)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	final := s.audioPath(rec.ID, rec.Ext)
+	if f.Name() != final {
+		// Only discard an unacknowledged suffix. Never extend a short file.
+		if err = f.Truncate(rec.Size); err != nil {
+			return err
+		}
+		if err = f.Sync(); err != nil {
+			return err
+		}
+		if err = os.Link(f.Name(), final); err != nil {
+			if !errors.Is(err, os.ErrExist) {
+				return err
+			}
+			a, e := f.Stat()
+			b, e2 := os.Lstat(final)
+			if e != nil || e2 != nil || !os.SameFile(a, b) {
+				return err
+			}
+		}
+		if err = syncDirectory(s.recDir); err != nil {
+			return err
+		}
+		if err = os.Remove(f.Name()); err != nil {
+			return err
+		}
+	}
+	return syncDirectory(s.recDir)
 }
 
 // verifyUpload compares every previously accepted byte, including a partial
@@ -774,7 +835,7 @@ func (s *server) verifyUpload(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 409, "upload changed")
 		return
 	}
-	f, err := os.Open(s.partPath(id))
+	f, err := s.uploadFile(rec, os.O_RDONLY)
 	if err != nil {
 		serverErr(w, err)
 		return
@@ -840,7 +901,7 @@ func (s *server) putChunk(w http.ResponseWriter, r *http.Request) {
 	// A stale retry must not overwrite previously verified bytes. Only
 	// append the suffix beyond the current offset after checking the overlap.
 	if off < rec.Received {
-		f, err := os.Open(s.partPath(id))
+		f, err := s.uploadFile(rec, os.O_RDONLY)
 		if err != nil {
 			serverErr(w, err)
 			return
@@ -889,14 +950,22 @@ func (s *server) putChunk(w http.ResponseWriter, r *http.Request) {
 		}
 		body = io.MultiReader(bytes.NewReader(head), body)
 	}
-	f, err := os.OpenFile(s.partPath(rec.ID), os.O_WRONLY|os.O_CREATE, 0o600)
+	f, err := s.uploadFile(rec, os.O_WRONLY)
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
 	n, err := io.Copy(io.NewOffsetWriter(f, off), io.LimitReader(body, limit+1))
-	if cerr := f.Close(); err == nil {
-		err = cerr
+	syncErr := f.Sync()
+	if cerr := f.Close(); syncErr == nil {
+		syncErr = cerr
+	}
+	if syncErr == nil && off == 0 {
+		syncErr = syncDirectory(s.recDir)
+	}
+	if syncErr != nil {
+		serverErr(w, syncErr)
+		return
 	}
 	over := n > limit
 	n = min(n, limit)
@@ -972,30 +1041,17 @@ func (s *server) completeRecording(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "incomplete", "received": rec.Received})
 		return
 	}
-	final := s.audioPath(rec.ID, rec.Ext)
-	if f, err := os.OpenFile(s.partPath(rec.ID), os.O_WRONLY, 0); err == nil {
-		err = f.Truncate(rec.Size) // drop anything written past the declared size
-		if err == nil {
-			err = f.Sync()
-		}
-		f.Close()
-		if err == nil {
-			err = os.Rename(s.partPath(rec.ID), final)
-			if err == nil {
-				err = syncDirectory(s.recDir)
-			}
-		}
-		if err != nil {
-			serverErr(w, err)
-			return
-		}
-	} else if _, serr := os.Stat(final); serr != nil { // renamed by an earlier, interrupted complete?
+	if err := s.installUpload(rec); err != nil {
 		serverErr(w, err)
 		return
 	}
-	if err := s.st.CompleteRecording(r.Context(), m.Workspace.ID, rec.ID, roundMS(fin.Duration)); err != nil {
-		serverErr(w, err)
-		return
+	// Browser takes must never pass through an independently committed
+	// draft. A failed publication must remain retryable and private.
+	if !rec.Take {
+		if err := s.st.CompleteRecording(r.Context(), m.Workspace.ID, rec.ID, roundMS(fin.Duration)); err != nil {
+			serverErr(w, err)
+			return
+		}
 	}
 	if rec.Parent != 0 {
 		s.dropShorts(r.Context(), m.Workspace.ID, rec.Parent, rec.ID)
@@ -1003,6 +1059,10 @@ func (s *server) completeRecording(w http.ResponseWriter, r *http.Request) {
 		// A browser-rendered take: new audio for the chapter's take, or a new
 		// take; either way the band's the moment it is complete.
 		id, err := s.completeTake(r.Context(), m, rec)
+		if errors.Is(err, store.ErrStale) || errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrConflict) {
+			writeErr(w, http.StatusConflict, "recording changed, publish again")
+			return
+		}
 		if err != nil {
 			serverErr(w, err)
 			return

@@ -247,7 +247,7 @@ With `ffmpeg` and `ffprobe` on the server, Akkoord makes listening proxies, zoom
 Three things to back up, separately:
 
 1. **The database** (`akkoord.db`): songs, revisions, setlists, the planner, conversations, accounts. Use [Litestream](https://litestream.io) to replicate it continuously to object storage or another disk. Don't copy the file while the server runs (it uses WAL mode): use Litestream, or `sqlite3 akkoord.db ".backup backup.db"`.
-2. **Recordings** (`recordings/`): Litestream doesn't cover them. Files are written once and renamed into place when complete, so a nightly rsync is enough:
+2. **Recordings** (`recordings/`): Litestream doesn't cover them. Store the local originals and Partijen bundles on a filesystem that supports hard links and directory sync. Keep versioned backups so they can be matched with a database snapshot. One way to copy a local directory is
    ```sh
    rsync -a --delete --exclude '*.part' /var/lib/akkoord/recordings/ backup:akkoord-recordings/
    ```
@@ -258,7 +258,15 @@ Three things to back up, separately:
    ```
    Keep `.urlkey` if you use `-media-url`. `*.d.jpg`, `*.t.jpg`, `*.p.jpg` and `*.s.mp4` are derived and can be excluded.
 
-A database restored without its files leaves recordings that don't play; files without their rows are orphans that can be deleted. **Practise a restore** once: restore all three into a scratch directory, start a second instance on another port with `-data`, `-recordings` and `-media` pointing there, and play a recording.
+**Practise a restore.** Restore all three into an isolated directory. Before starting the app, check the restored local files against the restored database.
+
+```sh
+akkoord admin check-recordings -data restore/akkoord.db -recordings restore/recordings
+```
+
+This opens SQLite read-only and never starts workers or runs migrations. It supports backups with the recording storage schema from migration 0077 onward. It reads each local original, condensed recording or Partijen bundle with a registered SHA-256 digest sequentially. `no_digest` counts files checked by size alone. Missing files (including excluded proxies and peaks), wrong sizes, mismatched digests, unreadable files or unknown entries require investigation and return a nonzero exit status. Preserve unknown files and compare the backup dates before deciding what to recover. The Beheer inventory stays metadata-only.
+
+Back up remote objects and any encryption keys separately. This check covers local files only. Keep the restored instance isolated from production storage, start it on a separate port with the restored paths and test playback.
 
 ## Upgrades and migrations
 
