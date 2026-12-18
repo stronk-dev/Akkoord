@@ -6,6 +6,11 @@ Capo: 2
 Notities: refrein laatste keer zonder drums
 Credits: Joris en Merel
 Link: https://example.invalid/oefenopname
+Link: https://www.deezer.com/track/77 · studio
+https://example.invalid/live-opname · live
+ISRC: NLXYZ2600001
+MusicBrainz: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+Bronnen: geen
 Status: Oefenen
 Volgorde: Couplet, Refrein, Brug, Refrein
 Em    022000

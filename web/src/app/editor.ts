@@ -2,7 +2,7 @@
 // truth), with a highlighted copy behind it, chord/section popovers on hover
 // and click, chord autocomplete, and a small toolbar of helpers.
 
-import { lineKinds, sectionAt, headerName, fmtClock, FIELDS, type LineKind } from '../song/parse.ts';
+import { lineKinds, sectionAt, headerName, fmtClock, FIELDS, linkParts, type LineKind } from '../song/parse.ts';
 import { tokenize, isBarMark } from '../song/chord.ts';
 import { transposeTabLines } from '../song/tabs.ts';
 import { tabOptions, pairRows, transposeRows } from '../song/edit.ts';
@@ -251,7 +251,8 @@ export function addMeta(name: string, value: string) {
 }
 /** Removes the first metadata line whose value is exactly value. */
 export function removeMetaValue(value: string) {
-  const lines = ta.value.split('\n'), i = lines.findIndex(l => /^[\p{L} ]+:\s*/u.test(l) && l.replace(/^[^:]+:\s*/, '').trim() === value);
+  // A link may carry a label after it ("… · live"); the line goes with it.
+  const lines = ta.value.split('\n'), i = lines.findIndex(l => /^[\p{L} ]+:\s*/u.test(l) && [l.replace(/^[^:]+:\s*/, '').trim()].some(v => v === value || linkParts(v).url === value));
   if (i < 0) return false;
   const from = lines.slice(0, i).join('\n').length + (i ? 1 : 0);
   replaceRange(i ? from - 1 : from, from + lines[i].length + (i ? 0 : 1), '');

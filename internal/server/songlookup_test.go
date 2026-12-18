@@ -193,7 +193,7 @@ func TestSongLookupSelection(t *testing.T) {
 		}
 	})}
 	q := lookupQuery{Artist: "Zout", Title: "Zand", ISRC: isrc, Selected: true, Duration: 120}
-	out := c.selected(context.Background(), q, songLookupKeys{YouTubeKey: "test"}, func(context.Context) bool { t.Fatal("unnecessary spending"); return false })
+	out := c.selected(context.Background(), q, songLookupKeys{YouTubeKey: "test"})
 	if len(out.Results) != 1 {
 		t.Fatal(out)
 	}
@@ -239,8 +239,8 @@ func TestSongLookupBoundaries(t *testing.T) {
 		t.Fatal(item)
 	}
 	q := lookupQuery{Title: "Zand", Artist: "Zout"}
-	if c.youtube(ctx, q, "secret") != videoLink(video) {
-		t.Fatal("youtube candidate")
+	if rows, err := c.youtube(ctx, q, "secret"); err != nil || len(rows) != 2 || rows[1].YouTube != videoLink(video) || rows[1].Artist != "Zout" {
+		t.Fatal("youtube candidates", rows)
 	}
 	if _, err := c.mbSearch(ctx, q); err == nil || c.pace(ctx, "musicbrainz.org") == nil {
 		t.Fatal("rate limit")

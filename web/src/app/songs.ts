@@ -33,6 +33,8 @@ import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag } from './sheetdrag.ts';
 import { leaveSheet, restoreSheet } from './nowplaying.ts';
 import { initFollow, alignTake, playButton, playLink, embedsAllowed, stageSource, karaokeLink } from './follow.ts';
+import { openSources } from './bronnen.ts';
+import { openBulkSources, bareChip, bareList, bareBar, bareLoading } from './bulkbronnen.ts';
 import { shareCard } from './spaceshare.ts';
 import { recSong } from './recordings.ts';
 import { icon } from './icons.ts';
@@ -449,9 +451,11 @@ function drawHead() {
   $('sSub').textContent = [gig?`Set · ${gig.index+1}`:'',gig?.transpose?fmtSemis(gig.transpose):'',gig?.capo!=null&&mine.capo===null?'capo '+gig.capo:'',headInfo(gig?.bpm ? {...song,meta:{...song.meta,tempo:String(gig.bpm)}} : song).sub].filter(Boolean).join(' · ');
   const links = (song.meta.link || '').split('\n').map(s => s.trim()).filter(l => /^https?:\/\//.test(l));
   const emb = embedsAllowed();
+  // "Link: … · live": the label follows the service name on the chip.
+  const chip = (l: string) => esc(linkName(l) + (song.linkLabels?.[l] ? ' · ' + song.linkLabels[l] : ''));
   $('sLinks').innerHTML = links.map(l => mediaOf(l)
-    ? `<a href="${esc(l)}" class="srcchip" data-link="${esc(l)}" data-inapp data-tip="${emb ? `Speelt ${esc(linkName(l))} hier in Meespelen; het blad volgt de speler.` : `Opent ${esc(linkName(l))} apart. Start de klok op het blad zelf.`} Rechtsklik: in nieuw tabblad, kopiëren, verwijderen">${icon('listen')} ${esc(linkName(l))}${emb ? ' ▸' : ' ↗'}</a>`
-    : `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-link="${esc(l)}" data-tip="Opent ${esc(linkName(l))} in een nieuw tabblad. Rechtsklik: meer">${icon('listen')} ${esc(linkName(l))}</a>`).join(' ') +
+    ? `<a href="${esc(l)}" class="srcchip" data-link="${esc(l)}" data-inapp data-tip="${emb ? `Speelt ${esc(linkName(l))} hier in Meespelen; het blad volgt de speler.` : `Opent ${esc(linkName(l))} apart. Start de klok op het blad zelf.`} Rechtsklik: in nieuw tabblad, kopiëren, verwijderen">${icon('listen')} ${chip(l)}${emb ? ' ▸' : ' ↗'}</a>`
+    : `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-link="${esc(l)}" data-tip="Opent ${esc(linkName(l))} in een nieuw tabblad. Rechtsklik: meer">${icon('listen')} ${chip(l)} ↗</a>`).join(' ') +
     (coverURL(song.meta.cover||'')?`<a href="${esc(song.meta.cover)}" target="_blank" rel="noopener noreferrer">Hoes ↗</a>`:'')+playButton();
   $('sAddLink').hidden = !!viewing;
   $('sRoles').hidden = cur?.kind !== 'band' || !full();
@@ -479,7 +483,7 @@ function linkPop(anchor: HTMLElement) {
 }
 function linkName(u: string) {
   const h = (() => { try { return new URL(u).hostname } catch { return '' } })();
-  return /spotify/.test(h) ? 'Spotify' : /music\.youtube/.test(h) ? 'YouTube Music' : /youtu/.test(h) ? 'YouTube' : /soundcloud/.test(h) ? 'SoundCloud' : /apple/.test(h) ? 'Apple Music' : h.replace(/^www\./, '') || 'Link';
+  return /spotify/.test(h) ? 'Spotify' : /(^|\.)deezer\.com$/.test(h) ? 'Deezer' : /music\.youtube/.test(h) ? 'YouTube Music' : /youtu/.test(h) ? 'YouTube' : /soundcloud/.test(h) ? 'SoundCloud' : /apple/.test(h) ? 'Apple Music' : h.replace(/^www\./, '') || 'Link';
 }
 const SRC_LABEL: Record<string, string> = { section: 'gekozen voor sectie', song: 'gekozen', text: 'uit de tekst', library: 'voorstel', none: 'onbekend' };
 function drawStrip(v?: View) {
@@ -609,13 +613,15 @@ function drawList() {
     `<li><button data-k="${key}" class="${on ? 'cur' : ''}">${st ? `<i class="dot st-${st}" title="${statusLabel(st)}"></i>` : ''}<b>${esc(title || 'Naamloos')}${sample ? SAMPLE_PILL : ''}${versions > 1 ? `<span class="vercount" title="${versions} versies van dit liedje">${versions} versies</span>` : ''}</b><span class="small">${esc(sub)}</span></button>${key.startsWith('b') ? `<button class="songMenu" data-song-menu="${key.slice(1)}" aria-haspopup="menu" aria-label="Acties voor ${esc(title)}">${icon('dots')}</button>` : ''}</li>`;
   let h = '';
   if (app.me) {
-    $('sFilter').innerHTML = [['', 'Alle'], ...STATUSES].map(([k, l]) => `<button class="sm${view.filter === k ? ' on' : ''}" data-f="${k}">${l}${k ? ` <span class="small">${band.filter(b => b.status === k).length}</span>` : ''}</button>`).join('') + staleChip(view.filter);
+    $('sFilter').innerHTML = [['', 'Alle'], ...STATUSES].map(([k, l]) => `<button class="sm${view.filter === k ? ' on' : ''}" data-f="${k}">${l}${k ? ` <span class="small">${band.filter(b => b.status === k).length}</span>` : ''}</button>`).join('') + staleChip(view.filter) + bareChip(view.filter);
     const stale = staleList(view.filter, band.filter(s => match(s.title + ' ' + s.artist)), drawList);
-    const bs = stale?.map(x => x.song) ?? band.filter(s => match(s.title + ' ' + s.artist) && (!view.filter || s.status === view.filter))
+    const bare = bareList(view.filter, band.filter(s => match(s.title + ' ' + s.artist)), drawList);
+    const bs = stale?.map(x => x.song) ?? bare ?? band.filter(s => match(s.title + ' ' + s.artist) && (!view.filter || s.status === view.filter))
       .sort((a, b) => (a.title || '').localeCompare(b.title || '', 'nl'));
     if (!q && !view.filter) h += dupeHint();
+    if (bare && full()) h += bareBar(bs.length);
     h += `<ul>` + (bs.map((s, i) => item('b' + s.id, s.title, [s.artist, s.key, stale?.[i].sub].filter(Boolean).join(' · '), cur?.kind === 'band' && cur.id === s.id, s.status, s.sample, s.versions ?? 0)).join('') ||
-      (band.length ? '<li class="small pad">Niets gevonden.</li>' : `<li class="emptyl"><akkoord-mascot follow></akkoord-mascot><span>Nog geen liedjes. Maak de eerste!</span>${tier() === 'lid' ? `<button class="sm" data-smp="add" data-tip="Een paar liedjes uit het publieke domein, met akkoorden, een gegenereerde begeleiding om mee te spelen en te zingen, en een voorbeeldsessie in Opnames. Weg te halen met één klik.">${icon('plus')} Voorbeeldliedjes toevoegen</button>` : ''}</li>`)) + '</ul>';
+      (bare && bareLoading() ? '<li class="small pad">Liedjes nalopen…</li>' : band.length ? '<li class="small pad">Niets gevonden.</li>' : `<li class="emptyl"><akkoord-mascot follow></akkoord-mascot><span>Nog geen liedjes. Maak de eerste!</span>${tier() === 'lid' ? `<button class="sm" data-smp="add" data-tip="Een paar liedjes uit het publieke domein, met akkoorden, een gegenereerde begeleiding om mee te spelen en te zingen, en een voorbeeldsessie in Opnames. Weg te halen met één klik.">${icon('plus')} Voorbeeldliedjes toevoegen</button>` : ''}</li>`)) + '</ul>';
     // Samples: one click takes them all out again (lid only, like adding).
     if (band.some(s => s.sample) && tier() === 'lid') h += `<p class="small smp-row">${SAMPLE_PILL} Voorbeeldliedjes uit het publieke domein. <button class="sm" data-smp="remove" data-tip="Haalt alle voorbeeldliedjes, hun begeleiding en de voorbeeldsessie weg">Voorbeelden verwijderen</button></p>`;
   } else $('sFilter').innerHTML = '';
@@ -1351,10 +1357,46 @@ function startImport(existing: boolean, file?: File, pasted?: string, search = f
   },file,pasted);
 }
 
+/** The Bronnen card for the open song (bronnen.ts); a song on this device only keeps the importer. */
+function sourcesCard() {
+  const c = cur;
+  if (c?.kind !== 'band' || !app.me) { startImport(true,undefined,undefined,true); return }
+  const who = owner();
+  openSources({
+    key: who + '.' + docId(c),
+    body: () => cur === c ? src().value : '',
+    readonly: () => cur !== c || owner() !== who ? 'Open het liedje opnieuw.' : viewing ? 'Je bekijkt een oudere versie. Ga terug naar de huidige om bronnen te koppelen.' :
+      !full() || app.me?.band_status?.state === 'readonly' ? 'Je kunt de bronnen bekijken, niet wijzigen.' : '',
+    async commit(change, label) {
+      if (cur !== c || owner() !== who || viewing) return 'Open het liedje opnieuw.';
+      if (dirty || saving || conflict) return 'Bewaar eerst je wijzigingen aan het liedje.';
+      const from = src().value, to = change(from);
+      if (to === from) return '';
+      src().value = to;
+      const r = await commitBand({ body: to, base: c.rev, kind: 'text', label });
+      if (r.ok) return '';
+      // Only source lines were at stake: undo them and load the newer song.
+      if (cur === c && src().value === to) src().value = from;
+      if (r.status === 409) {
+        await poll();
+        return 'Iemand heeft het liedje intussen gewijzigd. Er is niets overschreven. Kijk de bronnen opnieuw na.';
+      }
+      return 'Bewaren lukte niet. Controleer je verbinding.';
+    },
+    async revisions() {
+      const r = await api<RevInfo[]>('GET', `/api/songs/${docId(c)}/revisions`, undefined, true);
+      return r.ok && Array.isArray(r.j) ? r.j : [];
+    },
+    play(url) { closeInspector(); void playLink(url).then(ok => { if (!ok) toast('Open het liedje opnieuw om deze link te gebruiken.') }) },
+    importText() { closeInspector(); startImport(true,undefined,undefined,true) },
+    karaoke: () => karaokeLink(song.title, song.artist),
+  });
+}
+
 function infoPanel() {
   const b = inspector('Liedacties');
   const isBand = cur?.kind === 'band';
-  b.innerHTML = `<div class="row" data-song-actions>${isBand ? '<button data-a="setlist">'+icon('list')+' Op setlijst…</button>' : ''}${app.me ? '<button data-a="lookup">'+icon('search')+' Aanvullen</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<div data-played></div>' : ''}
+  b.innerHTML = `<div class="row" data-song-actions>${isBand ? '<button data-a="setlist">'+icon('list')+' Op setlijst…</button>' : ''}${app.me ? '<button data-a="sources" data-tip="Per dienst: YouTube, Spotify, Deezer, MusicBrainz, hoes en akkoorden. Koppelen, voorstellen nalopen, per dienst zoeken.">'+icon('link')+' Bronnen</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<div data-played></div>' : ''}
     ${isBand ? `<h3>Versies en geschiedenis</h3><div class="row"><button data-a="hist">Geschiedenis</button><button data-a="fork">${icon('branch')} Nieuwe versie</button><button data-a="versions">${icon('layers')} Alle versies</button><button data-a="merge">${icon('merge')} Samenvoegen met…</button></div>
     <p class="small">Een nieuwe versie is een kopie om mee te spelen; de bandversie blijft. Twee keer hetzelfde liedje in de lijst? Voeg ze samen als versies.</p>` : ''}<h3>Blad</h3>
     <div class="row"><label class="small">Max. pagina's <select data-v="maxPages">${[1, 2, 3, 4].map(v => `<option${settings.maxPages === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -1381,7 +1423,7 @@ function infoPanel() {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
     if (!t || !cur) return;
     if (t.dataset.a === 'setlist' && cur?.kind === 'band') { void addToSetMenu(cur.id); return }
-    if (t.dataset.a === 'lookup') { startImport(true,undefined,undefined,true); return }
+    if (t.dataset.a === 'sources') { sourcesCard(); return }
     if (t.dataset.a === 'lyrics') { startImport(true); return }
     if (t.dataset.a === 'hist') { historyPanel(); return }
     if (t.dataset.a === 'fork') { closeInspector(); void forkVersion(); return }
@@ -1995,7 +2037,7 @@ function songCtx(id: number, at: { x: number; y: number }): CtxItem[] {
     { label: 'Afdrukken', icon: 'page', run: () => open().then(doPrint) },
     { label: 'Stemmen', icon: 'note', run: () => open().then(() => openTuner(song.meta.tuning || '', song.title)) },
     '-',
-    { label: 'Aanvullen', icon: 'search', run: () => open().then(() => { if (cur?.kind === 'band' && cur.id === id) startImport(true,undefined,undefined,true) }) },
+    { label: 'Bronnen', icon: 'link', hint: 'YouTube, Spotify, Deezer, MusicBrainz, hoes en akkoorden', run: () => open().then(() => { if (cur?.kind === 'band' && cur.id === id) sourcesCard() }) },
     { label: 'Grepen oefenen', icon: 'repeat', run: () => nav('/oefenen?bron=song:' + id) },
     { label: 'Bezetting', icon: 'users', run: () => void songRoles({song:id}) },
     { label: 'Op mijn werklijst', icon: 'check', run: () => practiceLater(id) },
@@ -2078,6 +2120,12 @@ function bind() {
     const sb = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-smp]');
     if (sb) { samples(sb.dataset.smp as 'add' | 'remove', sb); return }
     if (dupeClick(e.target as HTMLElement)) return;
+    if ((e.target as Element).closest('[data-bulk-sources]')) {
+      const q = $<HTMLInputElement>('sFind').value.trim().toLowerCase();
+      const ids = (bareList(view.filter, band.filter(s => !q || (s.title + ' ' + s.artist).toLowerCase().includes(q)), drawList) || []).map(s => s.id);
+      void openBulkSources({ title: 'Zonder bronnen', ids, onSaved: () => void refreshList() });
+      return;
+    }
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-k]');
     if (!b) return;
     const k = b.dataset.k!;
@@ -2182,7 +2230,8 @@ function bind() {
   };
   onCtx($('pages'), pagesCtx);
   onCtx($('gm'), matrixCtx);
-  $('sAddLink').onclick = () => linkPop($('sAddLink'));
+  // Bronnen: per service for a band song; a song on this device keeps the link field.
+  $('sAddLink').onclick = () => cur?.kind === 'band' && app.me ? sourcesCard() : linkPop($('sAddLink'));
   $('sRoles').onclick = () => { if (cur?.kind === 'band') void songRoles({song:cur.id,version:shownVersion()?.id}) };
   $('sLinks').addEventListener('click', e => {
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-inapp]');

@@ -5,8 +5,10 @@ import { collecties } from './grepen.ts';
 import { instOf, instrument } from '../music/instrument.ts';
 import { parseChord } from '../song/chord.ts';
 import { renamedPicks, sectionChords, resolve, type Grip } from '../song/resolve.ts';
-import {choices,linkFields,progressionBody} from './songfind.ts';
-import {addSources,type Selection} from '../song/discovery.ts';
+import {linkFields,progressionBody} from './songfind.ts';
+import {type Selection} from '../song/discovery.ts';
+import {draftSources} from './bronnen.ts';
+import {applySource,type Change} from '../song/slots.ts';
 import { bindLookup, type ChartChoice } from './lookup.ts';
 import { decodeInto, fileBytes } from './recdecode.ts';
 import { ChordEstimator, type Hints } from '../music/estimate.ts';
@@ -66,7 +68,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         <div class="imActions"><button class="pri" id="imFind">${opts.linksOnly?'Links zoeken':'Opnames zoeken'}</button>
           <button type="button" id="imChordFind" data-tip="Zoek zonder externe diensten">Alleen lokaal</button></div>
         <span class="small">${navigator.onLine?
-          (opts.linksOnly?'':'LRCLIB zoekt tekst. ')+'De server zoekt muziek bij externe catalogi met artiest en titel. Alleen lokaal deelt niets.':
+          (opts.linksOnly?'':'LRCLIB zoekt tekst. ')+'De server zoekt de opname in MusicBrainz (eerst op deze server) met artiest en titel. Andere diensten daarna per bron. Alleen lokaal deelt niets.':
           'Offline · plak tekst of kies een eigen bestand.'}</span>
         <div id="imNotice" class="small"></div>
         <span role="status" class="small"></span>
@@ -249,7 +251,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   dialog.oncancel = e => { if (mode.disabled) e.preventDefault() };
   const lookup = el<HTMLFormElement>('Lookup');
   const stop = who||ctx.attach ? bindLookup(lookup,who,(source,charts,chosen,selection)=>preview(source,'',false,false,charts,chosen,selection),current?.meta.duration,ctx) : undefined;
-  let extras=():{links:string[];cover:string}=>({links:[],cover:''});
+  let extras=():Change[]=>[];
   const updates=()=>['merge','timing','duration','supplement','extend'].includes(mode.value);
   const savedParts=current?vocalNames(current):[];
   if (current && arranged(current).some(s=>savedParts.includes(s.name) && s.lines.some(l=>l.kind==='pair'||l.kind==='lyric'))) {
@@ -301,7 +303,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
     try {
       returnTo=document.activeElement instanceof HTMLElement ? document.activeElement : null;
       stop?.();
-      extras=choices(el('Choices'),selection,current);
+      extras=draftSources(el('Choices'),{current,hit:selection?.hit,found:selection?.found,artist:selection?.hit.artist||'',title:selection?.hit.title||''});
       const data = local ? savedVocals(opts.current!.body) : readImport(source,name);
       if (audio) data.format='Audio';
       guessed=data.format==='Akkoord' ? respace(source).doubt : [];
@@ -553,8 +555,8 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
     try {
       checkSize(output.value);
       save.disabled = true; mode.disabled = true; el<HTMLButtonElement>('Back').disabled = true;
-      const {links,cover}=extras();
-      const body=addSources(output.value,links,cover);
+      // Only the ticked sources, each as one source line (song/slots.ts).
+      const body=extras().reduce(applySource,output.value);
       checkSize(body);
       await opts.apply(body,updates());
       dialog.close();

@@ -4,6 +4,7 @@ import { api, app, type Me } from './core.ts';
 import type { Chart } from '../song/schemes.ts';
 import {bindLinks,discover,type FindContext} from './songfind.ts';
 import {match,identify,trackURL,linksFor,type Hit,type Selection} from '../song/discovery.ts';
+import {hitIDs} from '../song/slots.ts';
 import { fmtClock, parseClock } from '../song/parse.ts';
 
 interface Recording {
@@ -140,27 +141,30 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
     const chosen=record.hit;
     if(ctx.linksOnly && chosen && linksFor(chosen,ctx.current?.meta.link).length){offer(chosen);return}
     const song={artist:record.artistName,title:record.trackName};
-    status.textContent='Bronnen combineren…';
+    // The other sources come from the picked recording's ids only: never a
+    // second title search, never a YouTube search (P21 §2.4).
+    const ids=chosen&&hitIDs(chosen);
+    status.textContent=ids?'Andere bronnen opzoeken met de codes van deze opname…':'';
     const [charts,more]=await Promise.all([
       ctx.linksOnly?[]:same?found:lookup(song.artist,song.title).then(r=>r?.charts?.filter(c=>c.match)),
-      !chosen?.art&&navigator.onLine&&!localOnly ?
-        discover({...song,selected:true,duration:chosen?.duration??record.duration,isrc:chosen?.isrc,deezer:chosen?.deezer}):undefined
+      ids&&navigator.onLine&&!localOnly ? discover({ids}):undefined
     ]);
     if(!current(token)||pick!==selection)return;
-    // The selection endpoint returns the requested recording. Do not mix
-    // unrelated covers or remix results into a band's existing sources.
-    const extra=more?.results.find(h=>match(h.title,song.title)&&match(h.artist,song.artist)&&
-      (!h.isrc||!chosen?.isrc||h.isrc===chosen.isrc)&&(!(chosen?.duration||record.duration)||!h.duration||Math.abs(h.duration-(chosen?.duration||record.duration!))<=3));
-    const hit:Hit={source:'LRCLIB',...song,...chosen,...extra};
-    if(chosen?.spotify)hit.spotify=chosen.spotify;
-    if(chosen?.youtube)hit.youtube=chosen.youtube;
+    // The release and cover of the recording itself, when the lookup found it.
+    const release=more?.results.find(h=>h.source==='MusicBrainz'&&(!chosen?.mbid||h.mbid===chosen.mbid));
+    const hit:Hit={source:'LRCLIB',...song,...chosen};
+    for(const k of ['album','year','cover','art'] as const)if(!hit[k]&&release?.[k])(hit as any)[k]=release[k];
     status.textContent='';
     if(more?.warnings?.length)notice.textContent=more.warnings.join(' ');
-    if(ctx.linksOnly){offer(hit);return}
-    const spotify=trackURL(hit.spotify||'')||(same?existing:undefined);
+    if(ctx.linksOnly){
+      // Meespelen plays a link that is surely this recording.
+      for(const r of more?.results||[])if(r.match==='zeker'){hit.spotify??=r.source==='Spotify'?r.spotify:undefined;hit.youtube??=r.source==='YouTube'?r.youtube:undefined}
+      offer(hit);return;
+    }
+    const spotify=trackURL(hit.spotify||'')||trackURL(more?.results.find(r=>r.source==='Spotify'&&r.match==='zeker')?.spotify||'')||(same?existing:undefined);
     const local=await discover({...song,spotify},true);
     if(!current(token)||pick!==selection)return;
-    preview(source,charts,undefined,{hit,progressions:local.charts||[]});
+    preview(source,charts,undefined,{hit,progressions:local.charts||[],found:more});
   }
   async function byURL(url:string){
     reset();
@@ -265,7 +269,7 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
         badge.textContent=r.hit.source;
         const tags=document.createElement('span');
         tags.className='imTags';
-        for(const text of [r.hasSyncedLyrics?'Tijdcodes':r.hasPlainLyrics?'Tekst':'',r.hit.spotify?'Spotify':'',r.hit.youtube?'YouTube':'']){
+        for(const text of [r.id<0||r.instrumental?'':r.hasSyncedLyrics?'Tekst met tijdcodes':r.hasPlainLyrics?'Tekst zonder tijdcodes':'Geen tekst',r.hit.isrc?'ISRC':'']){
           if(!text)continue;
           const tag=document.createElement('span');tag.textContent=text;tags.append(tag);
         }
@@ -300,8 +304,10 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
     }
     const spotify=match(song.title,ctx.current?.title||'')&&match(song.artist,ctx.current?.artist||'')?existing:undefined;
     let rows:Recording[]=[];
+    // One recording search: MusicBrainz (the local index first), next to
+    // LRCLIB for the text. Each other service is searched in its own slot.
     const [data]=await Promise.all([
-      discover(local?{...song,spotify}:song,local),
+      discover(local?{...song,spotify}:{...song,service:'musicbrainz'},local),
       !ctx.linksOnly&&!local&&song.artist?run('v2/search?'+new URLSearchParams({track_name:song.title,artist_name:song.artist}),value=>{if(Array.isArray(value))rows=value}):undefined
     ]);
     if(!current(token))return;

@@ -48,7 +48,8 @@ try {
       if(url.endsWith('/get/25')) return Response.json({...match,syncedLyrics:${JSON.stringify(lrc)}});
       return Response.json([match,{...match,id:26,instrumental:true}]);
     }`);
-  await a.click('#sInfo'); await a.click('[data-a=lookup]');
+  // Text lookup for an existing song: Tekst importeren → Zoeken (Bronnen is its own card).
+  await a.click('#sInfo'); await a.click('[data-a=lyrics]'); await a.click('#imTabs [data-tab=Lookup]');
   check(await a.ev(`return !document.querySelector('#imLookup').hidden && document.querySelector('#imLookup [name=title]').value==='Fietspad' && !calls.length`),'lookup: prefilled, no automatic requests');
   await a.click('#imFind');
   check(await a.until(`return document.querySelectorAll('#imHits button').length===2 && !document.querySelector('#imHits button:last-child').disabled && !document.querySelector('#imHits img')`),'lookup: safe results, instrumental available');
@@ -289,7 +290,8 @@ try {
       const song={artist:'Voorbeeld',title:'Fietspad',album:'Naar de kust',duration:20,source:'MusicBrainz',year:2025};
       if(url==='/api/song-lookup'){
         const data=JSON.parse(opt.body);findCalls.push(data);
-        if(data.selected)return Response.json({results:[{...song,spotify:'https://open.spotify.com/track/0123456789012345678901',youtube:'https://www.youtube.com/watch?v=abcdefghijk'}]});
+        // The pick's other sources come by id; a match on title stays unticked.
+        if(data.ids)return Response.json({results:[{...song,source:'Spotify',spotify:'https://open.spotify.com/track/0123456789012345678901',via:'isrc',match:'waarschijnlijk'},{...song,source:'YouTube',youtube:'https://www.youtube.com/watch?v=abcdefghijk',via:'musicbrainz',match:'waarschijnlijk'}]});
         return Response.json({results:[{...song,isrc:'NLAAA2500123'},{...song,title:'Fietspad (live)',duration:103}]});
       }
       if(url==='/api/catalogue/search')return Response.json({results:[],charts:[{source:'Chordonomicon',id:'review',license:'CC BY-NC 4.0',chords:['Am','D','G']}]});
@@ -308,14 +310,14 @@ try {
       if(process.env.E2E_SHOTS)await a.shot(process.env.E2E_SHOTS+'/'+name+'-'+w+'.png');
     }
   };
-  await a.click('#sAddLink');
-  check(await a.ev(`return !findCalls.length && document.getElementById('imTitle').textContent.includes('aanvullen')`),'Aanvullen never searches on open');
+  await a.click('#sInfo'); await a.click('[data-a=lyrics]'); await a.click('#imTabs [data-tab=Lookup]');
+  check(await a.ev(`return !findCalls.length && document.getElementById('imTitle').textContent.includes('aanvullen')`),'the lookup never searches on open');
   await a.click('#imFind');
-  check(await a.until(`return document.querySelectorAll('#imHits button').length===2 && Object.keys(findCalls[0]).sort().join()==='artist,title'`),'recording cards send only the entered metadata');
+  check(await a.until(`return document.querySelectorAll('#imHits button').length===2 && Object.keys(findCalls[0]).sort().join()==='artist,service,title' && findCalls[0].service==='musicbrainz'`),'one recording search sends only the entered metadata, to MusicBrainz');
   await screens('find-song');
   await a.click('#imHits button');
-  check(await a.until(`return document.querySelectorAll('#imChoices input').length===2 && !document.querySelector('#imChoices :checked')&&document.querySelector('#imMode').value==='supplement'&&document.querySelector('#imSave').disabled`),'only chosen links can be added to the existing sheet');
-  await a.click('#imChoices input');
+  check(await a.until(`return document.querySelectorAll('#imChoices input[data-slot]').length===2 && !document.querySelector('#imChoices :checked')&&document.querySelector('#imMode').value==='supplement'&&document.querySelector('#imSave').disabled && Object.keys(findCalls[1]).join()==='ids'`),'only chosen links can be added to the existing sheet; the pick asks by id');
+  await a.click('#imChoices input[data-slot=spotify]');
   await screens('find-preview');
   check(await a.ev(`return document.querySelector('#src').value===beforeFind && !document.getElementById('imSave').disabled`),'a link preview does not edit the live sheet');
   await a.click('#imSave');
@@ -336,5 +338,27 @@ try {
     findCalls[0].url==='https://open.spotify.com/track/0123456789012345678901' &&
     !!document.querySelector('#imHits button')`),'pasted track lookup sends no playlist or share parameters');
   await a.click('#imClose');
+  // Song sources (P21 S4–S5). The lookup contract: one service by title, or
+  // ids only; never a mix. Rejected requests reach no provider.
+  await a.go('/liedjes/'+id);
+  const post = body => a.ev(`return (await fetch('/api/song-lookup',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify(${JSON.stringify(body)})})).status`);
+  const mixes = [{service:'youtube',title:'Fietspad',isrc:'NLAAA2500123'},{ids:{isrc:'NLAAA2500123'},title:'Fietspad'},{ids:{spotify:'kort'}},{ids:{}},{service:'soundcloud',title:'Fietspad'}];
+  const codes = []; for (const m of mixes) codes.push(await post(m));
+  check(codes.every(c=>c===400),'lookup: a service search or an id lookup never mixes in other fields',codes);
+  const status = await a.ev(`return (await fetch('/api/song-lookup')).json()`);
+  check(status && 'youtube_remaining' in status && !Object.keys(status).some(k=>/secret|key/.test(k)),'lookup: members see which services are on, never a key',status);
+  // Source keys live in the song text, play no part on paper and never leave the band.
+  const keys = 'ISRC: NLAAA2500123\nMusicBrainz: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\nLink: https://www.deezer.com/track/3135556 · studio\nLink: https://www.youtube.com/watch?v=abcdefghijk · live\n';
+  check(await a.ev(`const s=await (await fetch('/api/songs/${id}')).json();
+    return (await fetch('/api/songs/${id}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:${JSON.stringify(keys)}+s.body,base:s.rev})})).status`)===200,'sources: keys saved as a normal revision');
+  await a.go('/liedjes/'+id);
+  const chips = await a.until(`const c=[...document.querySelectorAll('#sLinks a[data-link]')].map(x=>x.textContent.trim()+'|'+(x.target||'')+'|'+x.hasAttribute('data-inapp'));return c.length>=3&&c`);
+  check(chips && chips.includes('Deezer · studio ↗|_blank|false') && chips.some(c=>c.startsWith('YouTube · live')&&c.endsWith('|true')),'sources: a Deezer link is an outbound chip; a label follows the service name',chips);
+  check(await a.ev(`const t=document.getElementById('pages').textContent;return !!t.trim() && !/NLAAA|aaaaaaaa|studio|deezer/i.test(t)`),'sources: ISRC, MusicBrainz and labels stay off the sheet');
+  if(process.env.E2E_SHOTS){for(const [w,h] of [[1440,900],[390,844]]){await a.size(w,h);await a.shot(process.env.E2E_SHOTS+'/sources-chips-'+w+'.png')}}
+  await a.click('#sInfo'); await a.click('#inspB [data-a=scat]');
+  const scatPath = await a.until(`return document.getElementById('scatLink')?.getAttribute('href')`);
+  const shared = await a.ev(`return (await (await fetch('/api/s/${(scatPath||'').slice(3)}')).json()).body||''`);
+  check(/^\/s\//.test(scatPath||'') && shared.includes('Fietspad') && !/NLAAA|aaaaaaaa|deezer|youtube|studio|· live|ISRC|MusicBrainz/i.test(shared),'sources: a share without lyrics carries no ids, links or labels',shared.slice(0,400));
   finish();
 } catch(e) {finish(e)}
