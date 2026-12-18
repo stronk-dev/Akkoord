@@ -113,9 +113,49 @@ const KV = /^\s*([A-Za-z][A-Za-z ]{0,19}?)\s*:\s*(.*?)\s*$/;
 const GRIP = /^\s*(\S+)\s*[=:]?\s+([x\dX]{6}|(?:(?:x|X|\d{1,2})[\s-]){5}(?:x|X|\d{1,2}))\s*$/;
 // Section headers without brackets ("Verse 1:", "Chorus"), only used when a file has no [headers].
 const BARE_HEADER = /^\s*((?:intro|verse|couplet|pre-?chorus|chorus|refrein|bridge|brug|outro|solo|instrumental|interlude|break|coda|end(?:ing)?)(?:\s+\d+)?)\s*:?\s*$/i;
-const TAB = /^\s*[a-gA-G][#b]?\s*\|[-\dhpbrsx\/\\~|().=*^<> ]{3,}$/;
-/** A tablature staff line ("e|--3--0--|"). */
+// Staff line body: dashes (also typed as em or en dashes), frets, techniques,
+// bars and repeat marks.
+const BODY = "[-\u2014\u2013\\dhpbrstxX\\/\\\\~|().=*^<>: ]";
+const TAB = new RegExp(`^\\s*[a-gA-G][#b]?\\s*\\|${BODY}{3,}$`);
+// Looser forms count only in a run of at least four staff-like lines (a lone
+// line that only looks like a tab is never a staff): a name and spaces before
+// the dashes ("e  --3--"), or no name at all ("|---3---|", "||--3--").
+const TAB_LOOSE = new RegExp(`^\\s*[a-gA-G][#b]?\\s+[-\u2014\u2013]${BODY}{2,}$`);
+const TAB_BARE = new RegExp(`^\\s*(?:\\|{1,2}:?|[-\u2014\u2013])${BODY}{2,}$`);
+// Palm mute marks directly above or below a staff: "PM----  P.M.---|".
+const TAB_ANNOT = /^\s*(?:(?:P\.?\s?M\.?|let ring)[-.\s|]*)+$/i;
+/** A tablature staff line ("e|--3--0--|"), on its own. */
 export const isTabLine = (l: string) => TAB.test(l);
+const dashy = (l: string) => {
+  const b = l.replace(/^\s*[a-gA-G]?[#b]?\s*/, '').replace(/\s/g, '');
+  const d = (b.match(/[-\u2014\u2013=]/g) || []).length;
+  return d >= 3 && d >= b.length * 0.4;
+};
+/**
+ * Which source lines are tablature: 1 a staff line, 2 a palm-mute line beside
+ * a staff, 0 anything else. Named lines ("e|--3--") always count, as before;
+ * nameless and spaced forms only in a run of four or more.
+ */
+export function tabRows(lines: string[]): number[] {
+  const loose = (l: string) => (TAB_LOOSE.test(l) || TAB_BARE.test(l)) && dashy(l);
+  const out = lines.map(l => (TAB.test(l) ? 1 : 0));
+  for (let i = 0; i < lines.length;) {
+    if (!TAB.test(lines[i]) && !loose(lines[i])) { i++; continue }
+    let j = i;
+    while (j < lines.length && (TAB.test(lines[j]) || loose(lines[j]))) j++;
+    if (j - i >= 4) for (let k = i; k < j; k++) out[k] = 1;
+    i = j;
+  }
+  for (let i = 0; i < lines.length; i++)
+    if (!out[i] && TAB_ANNOT.test(lines[i]) && lines[i].trim() && (out[i - 1] === 1 || out[i + 1] === 1)) out[i] = 2;
+  return out;
+}
+/** Leading string name of a staff line and where its body starts ("e |--" -> e, 2). */
+export function tabPrefix(l: string): { name: string; body: number } {
+  const m = /^\s*([a-gA-G][#b]?)\s*(?=[|\-\u2014\u2013])/.exec(l);
+  if (m) return { name: m[1], body: m[0].length };
+  return { name: '', body: /^\s*/.exec(l)![0].length };
+}
 // Performance notes, the things a band pencils in: "> ..." or ChordPro {c: ...} / {comment: ...}.
 const NOTE = /^\s*(?:>\s?(.*)|\{(?:c|comment|ci|comment_italic|cb|comment_box)\s*:\s*(.*?)\s*\})\s*$/i;
 const RULE = /^[\s\-=_*~#.]+$/;
@@ -190,7 +230,7 @@ export function parseSong(src: string): Song {
 
   // Sections.
   let cur: Section | null = null;
-  const body = lines.slice(first);
+  const body = lines.slice(first), tabs = tabRows(body);
   for (let i = 0; i < body.length; i++) {
     const l = body[i];
     const h = isHeader(l);
@@ -206,10 +246,10 @@ export function parseSong(src: string): Song {
     const nt = NOTE.exec(l);
     const at = (ln: Line) => { rowOf.set(ln, first + i); cur!.lines.push(ln) };
     if (nt) { at({ kind: 'note', text: (nt[1] ?? nt[2] ?? '').trim() }); continue }
-    if (TAB.test(l)) { at({ kind: 'tab', text: l }); continue }
+    if (tabs[i]) { at({ kind: 'tab', text: l }); continue }
     if (isChordLine(l)) {
       const next = body[i + 1];
-      if (next !== undefined && next.trim() && !isHeader(next) && !isChordLine(next) && !LABEL.test(next) && !TAB.test(next) && !NOTE.test(next)) {
+      if (next !== undefined && next.trim() && !isHeader(next) && !isChordLine(next) && !LABEL.test(next) && !tabs[i + 1] && !NOTE.test(next)) {
         const ln: Line = { kind: 'pair', chords: l, lyric: next };
         rowOf.set(ln, first + i);
         cur.lines.push(ln);
@@ -269,6 +309,7 @@ export function lineKinds(src: string): LineKind[] {
   const isHeader = (l: string) => (bracketed ? HEADER : BARE_HEADER).test(l);
   let first = lines.findIndex(isHeader);
   if (first < 0) { first = 0; while (first < lines.length && (lines[first].trim() === '' || KV.test(lines[first]))) first++ }
+  const tabs = tabRows(lines.map(l => l.replace(/\t/g, '    ').replace(/\s+$/, '')));
   return lines.map((l, i): LineKind => {
     if (!l.trim()) return { kind: 'blank' };
     if (i < first) {
@@ -281,7 +322,7 @@ export function lineKinds(src: string): LineKind[] {
     }
     if (isHeader(l)) return { kind: 'header' };
     if (NOTE.test(l)) return { kind: 'note' };
-    if (TAB.test(l)) return { kind: 'tab' };
+    if (tabs[i]) return { kind: 'tab' };
     if (isChordLine(l)) return { kind: 'chord' };
     return { kind: 'text' };
   });
