@@ -111,7 +111,6 @@ type EventRef = {id:number; rev?:number; caption:string};
 let active: {close:()=>void; refresh:()=>void; hide:()=>void} | undefined;
 export const closeCrew = () => active?.close();
 export function initCrew() {
-  $('ikCrew').onclick = () => openBoard();
   document.addEventListener('click',e=>{
     const b = (e.target as Element).closest<HTMLElement>('[data-crew-event]');
     if (b) openBoard({id:Number(b.dataset.crewEvent),rev:Number(b.dataset.rev),caption:b.dataset.when!});

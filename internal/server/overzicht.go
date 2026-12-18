@@ -1,0 +1,214 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// Ik → Overzicht (UX §4ad): you as a person. Your bands and roles, your own
+// figures (money, storage, the Muzikantkaart), the state of your account,
+// and how many things wait on Vandaag. No task list: the count links there.
+//
+//	GET /api/me/overzicht → {bands, money?, storage?, card?, account, todo_count}
+//
+// Your own figures only: balances are yours with each person, storage is
+// what you uploaded yourself. The browser writes the sentences (in the
+// interface language). Read-only: it marks nothing seen. A figure comes from
+// the store or from the person's own routes, through their gates (sub), as
+// on the start page.
+
+func (s *server) overzichtRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /api/me/overzicht", s.auth(s.overzicht))
+}
+
+type ovBand struct {
+	Slug   string   `json:"slug"`
+	Name   string   `json:"name"`
+	Tier   string   `json:"tier"`
+	Logo   int64    `json:"logo,omitempty"`
+	Roles  []string `json:"roles"`
+	Unread int      `json:"unread"`
+	// An invaller's last day and what follows (aanhang | oud-lid).
+	Until string `json:"until,omitempty"`
+	After string `json:"after,omitempty"`
+}
+type ovMoney struct {
+	Total  int64    `json:"total"`   // + owed to you, − you owe, over everyone
+	OwedBy []string `json:"owed_by"` // who owes you
+	OweTo  []string `json:"owe_to"`  // whom you owe
+	Check  int      `json:"check"`   // payments to you waiting for "Klopt dit?"
+}
+type ovStorage struct {
+	Bytes   int64 `json:"bytes"`
+	Private int64 `json:"private"`
+}
+type ovCard struct {
+	On          bool     `json:"on"`
+	Instruments []string `json:"instruments"`
+	Region      string   `json:"region,omitempty"`
+	Invaller    bool     `json:"invallerlijst,omitempty"`
+}
+type ovAccount struct {
+	Recovery bool `json:"recovery"`
+	Password bool `json:"password"`
+	Passkeys int  `json:"passkeys"`
+	// Mail: "" when the server sends no mail, else none | unconfirmed | confirmed.
+	Mail    string `json:"mail,omitempty"`
+	Devices int    `json:"devices"`
+	// Missing: what the account still lacks (the same rows Vandaag lists).
+	Missing int `json:"missing"`
+}
+type ovOut struct {
+	Bands     []ovBand   `json:"bands"`
+	Money     *ovMoney   `json:"money,omitempty"`
+	Storage   *ovStorage `json:"storage,omitempty"`
+	Card      *ovCard    `json:"card,omitempty"`
+	Account   ovAccount  `json:"account"`
+	TodoCount int        `json:"todo_count"`
+}
+
+func (s *server) overzicht(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	me := member(r)
+	out := ovOut{Bands: []ovBand{}}
+	bands, err := s.st.Bands(ctx, me.Account)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	tab := bandOf(r)
+	if tab == "" {
+		tab = me.Workspace.Slug
+	}
+	var full []store.MyBand
+	for _, b := range bands {
+		if b.Tier == store.TierOudLid {
+			continue
+		}
+		o := ovBand{Slug: b.Slug, Name: b.Name, Tier: b.Tier, Logo: b.Logo, Roles: []string{}, Unread: b.Unread}
+		if store.Full(b.Tier) {
+			full = append(full, b)
+			// Your own row of the band's member list: the usual roles and an invaller's end.
+			var ms []struct {
+				ID    int64    `json:"id"`
+				Usual []string `json:"usual"`
+				Until string   `json:"invaller_until"`
+				After string   `json:"invaller_after"`
+			}
+			if s.sub(r, b.Slug, "/api/members", &ms) == http.StatusOK {
+				for _, m := range ms {
+					if m.ID == b.Member {
+						if m.Usual != nil {
+							o.Roles = m.Usual
+						}
+						if b.Tier == store.TierInvaller && m.Until != "" {
+							o.Until, o.After = m.Until, m.After
+							if o.After == "" {
+								o.After = store.TierAanhang
+							}
+						}
+					}
+				}
+			}
+		}
+		out.Bands = append(out.Bands, o)
+	}
+	// The account's own routes go through a band where the person plays, as on the start page.
+	acct := tab
+	if len(full) > 0 && !isFull(bands, tab) {
+		acct = full[0].Slug
+	}
+
+	// ---- money: your balance with everyone in Wie betaalde wat ----
+	if v, err := s.st.WbwOverview(ctx, me.Account, 0); err == nil {
+		m := &ovMoney{Total: v.Total, OwedBy: []string{}, OweTo: []string{}}
+		for _, p := range v.People {
+			switch {
+			case p.Balance > 0:
+				m.OwedBy = append(m.OwedBy, p.Name)
+			case p.Balance < 0:
+				m.OweTo = append(m.OweTo, p.Name)
+			}
+		}
+		for _, p := range v.Payments {
+			if p.CanConfirm && p.State == "open" {
+				m.Check++
+			}
+		}
+		if len(v.People) > 0 || m.Check > 0 {
+			out.Money = m
+		}
+	}
+
+	// ---- storage: what you uploaded yourself, across your bands ----
+	if n, p, err := s.st.AccountStorage(ctx, me.Account); err == nil && n > 0 {
+		out.Storage = &ovStorage{n, p}
+	}
+
+	// ---- the Muzikantkaart ----
+	var card struct {
+		Card struct {
+			On          bool     `json:"on"`
+			Instruments []string `json:"instruments"`
+			Region      string   `json:"region"`
+		} `json:"card"`
+	}
+	if s.sub(r, acct, "/api/me/muzikantkaart", &card) == http.StatusOK {
+		c := &ovCard{On: card.Card.On, Instruments: card.Card.Instruments, Region: card.Card.Region}
+		if c.Instruments == nil {
+			c.Instruments = []string{}
+		}
+		var opt struct {
+			Optin struct {
+				Instruments []string `json:"instruments"`
+			} `json:"optin"`
+		}
+		c.Invaller = s.sub(r, acct, "/api/me/invaller", &opt) == http.StatusOK && len(opt.Optin.Instruments) > 0
+		out.Card = c
+	}
+
+	// ---- the account: recovery, a second way in, the e-mail address, devices ----
+	if a, err := s.st.Account(ctx, me.Account, sessionToken(r)); err == nil {
+		out.Account = ovAccount{Recovery: a.Recovery, Password: a.Password > 0, Passkeys: len(a.Passkeys), Devices: len(a.Devices)}
+	}
+	var mail struct {
+		Available bool   `json:"available"`
+		Address   string `json:"address"`
+		Verified  bool   `json:"verified"`
+	}
+	if s.sub(r, acct, "/api/mail", &mail) == http.StatusOK && mail.Available {
+		switch {
+		case mail.Address == "":
+			out.Account.Mail = "none"
+		case mail.Verified:
+			out.Account.Mail = "confirmed"
+		default:
+			out.Account.Mail = "unconfirmed"
+		}
+	}
+	a := &out.Account
+	if !a.Recovery {
+		a.Missing++
+	}
+	if !a.Password && a.Passkeys == 0 {
+		a.Missing++
+	}
+	if a.Mail == "unconfirmed" {
+		a.Missing++
+	}
+
+	// ---- how many things wait on Vandaag (its own rows, through its own handler) ----
+	var start struct {
+		Todo []json.RawMessage `json:"todo"`
+	}
+	if s.sub(r, tab, "/api/me/start", &start) == http.StatusOK {
+		out.TodoCount = len(start.Todo)
+	}
+	// Sub-requests remember their band as this device's: put the tab's back.
+	if tab != "" {
+		s.sub(r, tab, "/api/bands", nil)
+	}
+	writeJSON(w, http.StatusOK, out)
+}

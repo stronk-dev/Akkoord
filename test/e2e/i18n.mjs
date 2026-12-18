@@ -195,7 +195,7 @@ try {
     check(await P.ev(`return document.getElementById('sAdd').ariaLabel===${JSON.stringify(c['songs.addLabel'])}&&${own('#sAdd')}===${JSON.stringify(c['songs.add'])}`), `${lang}: "+ ${c['songs.add']}"`);
     // Ik: tabs, Instellingen headings and fields.
     await P.go('/ik/instellingen');
-    check(await P.until(`return ${own('#ikTabs [data-tab=instellingen]')}===${JSON.stringify(c['menu.settings'])}&&${own('#ikTabs [data-tab=agenda]')}===${JSON.stringify(c['rail.agenda'])}&&${own('#ikTabs [data-tab=profiel]')}===${JSON.stringify(c['ik.tabProfiel'])}&&document.querySelector('#ikSettings h2')?.textContent===${JSON.stringify(c['menu.settings'])}`), `${lang}: Ik tabs and the Instellingen title`);
+    check(await P.until(`return ${own('#ikTabs [data-tab=instellingen]')}===${JSON.stringify(c['menu.settings'])}&&${own('#ikTabs [data-tab=agenda]')}===${JSON.stringify(c['rail.agenda'])}&&${own('#ikTabs [data-tab=overzicht]')}===${JSON.stringify(c['ik.tabOverzicht'])}&&document.querySelector('#ikSettings h2')?.textContent===${JSON.stringify(c['menu.settings'])}`), `${lang}: Ik tabs and the Instellingen title`);
     const heads = [c['rail.grepen'], c['songs.sheetLabel'], c['set.chords'], c['set.stageApp'], c['set.gWeergave'], c['set.gLuisteren'], c['set.gMeldingen'], c['set.device'], c['set.gIngrijpend']];
     check(await P.until(`const h=[...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent);return ${JSON.stringify(heads)}.every(x=>h.includes(x))`), `${lang}: Instellingen headings`,
       await P.ev(`return [...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent)`));

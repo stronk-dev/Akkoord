@@ -100,7 +100,7 @@ func reachMessage(err error) string {
 	case errors.Is(err, errProbation):
 		return "Je account is nog nieuw (proeftijd van 14 dagen). Links, contactverzoeken, nieuwe kanalen en je zonder goedkeuring aanmelden voor een jam kunnen nog niet."
 	case errors.Is(err, errFrozen):
-		return "Beheer heeft je berichten in gedeelde plekken bevroren. Waarom staat bij je meldingen onder Ik → Account."
+		return "Beheer heeft je berichten in gedeelde plekken bevroren. Waarom staat bij je meldingen onder Ik → Instellingen → Account."
 	case errors.Is(err, errBlocked):
 		return "Dat lukt niet bij deze persoon."
 	}
