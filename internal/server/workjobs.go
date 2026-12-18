@@ -528,7 +528,12 @@ func (s *server) workRequest(w http.ResponseWriter, r *http.Request, a *stemAtte
 			w.WriteHeader(413)
 			return
 		}
-		if err := s.roomFor(max(r.ContentLength, 0)); err != nil {
+		if a.claim.Media != 0 {
+			if free, ok := s.media.Free(); ok && free < uint64(max(r.ContentLength, 0))+diskReserve {
+				w.WriteHeader(507)
+				return
+			}
+		} else if err := s.roomFor(max(r.ContentLength, 0)); err != nil {
 			w.WriteHeader(507)
 			return
 		}

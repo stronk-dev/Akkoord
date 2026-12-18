@@ -149,7 +149,7 @@ try {
     'both ran on the machine', sql(`SELECT kind,runner_id,state FROM jobs WHERE media_id=${vid}`));
   check(await A.ev(`const r=await fetch('/api/media/${vid}/file?v=s',{headers:{Range:'bytes=0-15'}});return r.status===206&&new TextDecoder().decode(new Uint8Array(await r.arrayBuffer())).includes('ftyp')`),
     'the playback copy is served');
-  const song = await A.ev(`const r=await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:'Title: Maanlicht\n[Vers]\nOnder de maan\n'})});return (await r.json()).id`);
+  const song = await A.ev(`const r=await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:'Title: Maanlicht\\n[Vers]\\nOnder de maan\\n'})});return (await r.json()).id`);
   const linked = await A.ev(`const headers={'X-Akkoord':'1','Content-Type':'application/json'};const r=await (await fetch('/api/recordings/1')).json();
     const chapters=r.chapters.map((c,i)=>i===0?{...c,song:${song}}:c);
     return (await fetch('/api/recordings/1',{method:'PUT',headers,body:JSON.stringify({name:r.name,day:r.day,state:r.state,rev:r.rev,chapters,skips:r.skips})})).ok`);
