@@ -286,15 +286,64 @@ func TestCatalogueMove(t *testing.T) {
 	}
 }
 
-func TestCatalogueRevokedFallsBack(t *testing.T) {
-	s, _, _ := catalogueServer(t, WithFakeCatalogueWorker)
+// Revocation switches a worker-served catalogue off: nothing rebuilds by
+// itself, search says so, lookup goes online, and only an admin's choice
+// brings it back. A local index that still serves keeps serving.
+func TestCatalogueRevokedTurnsOff(t *testing.T) {
+	s, ts, _ := catalogueServer(t, WithFakeCatalogueWorker)
 	ctx := t.Context()
-	if err := s.st.MoveCatalogue(ctx, store.CLI, store.CatalogueLocation{Where: "local"}, store.CatalogueLocation{Where: "worker"}, "test"); err != nil {
+	ws, _ := s.st.CreateWorkspace(ctx, "Test")
+	a := joined(t, ts, s.st, ws, "Anna")
+	makeAdmin(t, s.st, a)
+	c, _ := s.st.Catalogue(ctx)
+	c.MusicBrainz = true
+	if err := s.st.SetCatalogue(ctx, store.CLI, c); err != nil {
 		t.Fatal(err)
 	}
+	move := func(from, to store.CatalogueLocation) {
+		t.Helper()
+		if err := s.st.MoveCatalogue(ctx, store.CLI, from, to, "test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A move to the worker that had not switched yet: local keeps serving.
+	move(store.CatalogueLocation{Where: "local"}, store.CatalogueLocation{Where: "local", Pending: "worker"})
 	s.catalogueRevoked(ctx)
 	if l := s.catalogueWhere(ctx); l.Where != "local" || l.Pending != "" {
-		t.Fatal("revocation kept the remote catalogue", l)
+		t.Fatal("revocation during a move", l)
+	}
+	for _, from := range []store.CatalogueLocation{{Where: "worker"}, {Where: "worker", Pending: "local"}} {
+		move(s.catalogueWhere(ctx), from)
+		s.catalogueRevoked(ctx)
+		if l := s.catalogueWhere(ctx); l.Where != "off" || l.Pending != "" {
+			t.Fatal("revocation kept or rebuilt the catalogue", from, l)
+		}
+		if cfg, _ := s.localCatalogueConfig(ctx); cfg.MusicBrainz {
+			t.Fatal("local build started without a choice")
+		}
+	}
+	var out struct {
+		Results   []catalogue.Recording
+		Catalogue string
+		Warnings  []string
+	}
+	want(t, a.do("POST", "/api/catalogue/search", map[string]string{"title": "Maan in mei"}, &out), 200)
+	if out.Catalogue != "off" || len(out.Results) != 0 || len(out.Warnings) != 1 {
+		t.Fatalf("search while off: %+v", out)
+	}
+	var rep struct {
+		Location struct{ Where, Pending string }
+	}
+	want(t, a.do("GET", "/api/admin/catalogue", nil, &rep), 200)
+	if rep.Location.Where != "off" {
+		t.Fatal("Beheer does not show the missing location", rep)
+	}
+	want(t, a.do("POST", "/api/admin/catalogue/location", map[string]string{"where": "local"}, nil), 200)
+	if l := s.catalogueWhere(ctx); l.Where != "local" || l.Pending != "" {
+		t.Fatal("admin choice", l)
+	}
+	if cfg, _ := s.localCatalogueConfig(ctx); !cfg.MusicBrainz {
+		t.Fatal("local build not allowed after the choice")
 	}
 	if !errors.Is(s.st.MoveCatalogue(ctx, store.CLI, store.CatalogueLocation{Where: "worker"}, store.CatalogueLocation{Where: "local"}, "x"), store.ErrStale) {
 		t.Fatal("stale move accepted")
@@ -385,10 +434,15 @@ func TestCatalogueOverStorageLink(t *testing.T) {
 		t.Fatal("latency", p50)
 	}
 	want(t, a.do("POST", "/api/admin/storage/revoke", map[string]string{"session": s.vault.session}, nil), 204)
-	if s.catalogueWhere(ctx).Where != "local" || s.catalogueOffered() {
+	if s.catalogueWhere(ctx).Where != "off" || s.catalogueOffered() {
 		t.Fatal("revocation kept the remote catalogue")
 	}
+	if r := search(); len(r.Results) != 0 || r.Catalogue != "off" {
+		t.Fatalf("off after revocation: %+v", r)
+	}
+	// The admin chooses local again; the local index never left.
+	want(t, a.do("POST", "/api/admin/catalogue/location", map[string]string{"where": "local"}, nil), 200)
 	if r := search(); len(r.Results) != 1 || r.Catalogue != "" {
-		t.Fatalf("local after revocation: %+v", r)
+		t.Fatalf("local after the choice: %+v", r)
 	}
 }

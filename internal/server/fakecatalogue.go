@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/catalogue"
@@ -56,13 +57,25 @@ func fakeFree(string) (uint64, bool) { return 45 << 30, true }
 // fakeCatalogueWorker runs the worker's catalogue service in process, in
 // place of the private link. A file next to its directory pauses it.
 type fakeCatalogueWorker struct {
-	svc   *catalogue.Service
-	pause string
+	svc     *catalogue.Service
+	pause   string
+	revoked atomic.Bool
 }
 
 func (f *fakeCatalogueWorker) HasCatalogue() bool {
 	_, err := os.Stat(f.pause)
-	return err != nil
+	return err != nil && !f.revoked.Load()
+}
+
+// revoke stands in for Toegang intrekken on a test instance: the worker is
+// gone for good and the catalogue follows the real revocation path.
+func (f *fakeCatalogueWorker) revoke(s *server) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		f.revoked.Store(true)
+		s.catalogueRevoked(r.Context())
+		s.adminChanged()
+		w.WriteHeader(204)
+	}
 }
 func (f *fakeCatalogueWorker) Catalogue(ctx context.Context, op string, body []byte) ([]byte, error) {
 	if !f.HasCatalogue() {

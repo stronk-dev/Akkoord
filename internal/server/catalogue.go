@@ -44,6 +44,7 @@ func (s *server) catalogueRoutes(mux *http.ServeMux) {
 		s.catalogueTick = 5 * time.Second
 	}
 	if f, ok := s.catRemote.(*fakeCatalogueWorker); ok {
+		mux.Handle("POST /api/admin/catalogue/fake-revoke", s.adminOnly(f.revoke(s)))
 		s.jobs.wg.Add(1)
 		go func() { defer s.jobs.wg.Done(); f.svc.Run(s.jobs.ctx) }()
 	}
@@ -117,7 +118,11 @@ func (s *server) searchCatalogue(w http.ResponseWriter, r *http.Request) {
 		charts = []catalogue.Chart{}
 	}
 	out := map[string]any{"results": results, "charts": charts}
-	if err != nil {
+	switch {
+	case errors.Is(err, errOff):
+		out["catalogue"] = "off"
+		out["warnings"] = []string{"De catalogus staat uit tot een beheerder kiest waar hij staat."}
+	case err != nil:
 		out["catalogue"] = "unreachable"
 		out["warnings"] = []string{"Catalogus is nu niet bereikbaar."}
 	}

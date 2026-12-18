@@ -7,6 +7,7 @@
       "Beheerders kunnen onder Beheer → Server → Liedjes de muziekcatalogus naar de opslagwerker verhuizen. De werker downloadt en bouwt de index zelf; zoeken gebruikt de lokale index tot de werker klaar is en een paar controlevragen goed beantwoordt.",
       "De lokale index verdwijnt pas na een tweede bevestiging. Controleren laat zien hoeveel controlevragen de catalogus vindt en hoe snel.",
       "Is de werker even niet bereikbaar? Dan zegt Alleen lokaal 'Catalogus is nu niet bereikbaar' en zoekt Opnames zoeken gewoon verder bij de online diensten.",
+      "Trekt de beheerder de opslagwerker in? Dan staat de catalogus uit tot een beheerder kiest waar hij staat. Opnames zoeken werkt dan met de online diensten.",
       "De werker krijgt alleen de ingetypte artiest, titel of Spotify-code, nooit songteksten, setlijsten of gegevens over leden en bands."
     ]
   },

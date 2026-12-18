@@ -111,7 +111,7 @@ func (s *server) localCatalogueConfig(ctx context.Context) (catalogue.Config, er
 	if err != nil {
 		return c, err
 	}
-	if l := s.catalogueWhere(ctx); l.Where == "worker" && l.Pending != "local" {
+	if l := s.catalogueWhere(ctx); l.Where != "local" && l.Pending != "local" {
 		c.MusicBrainz, c.Chordonomicon, c.ChoCo = false, false, false
 	}
 	return c, nil
@@ -170,11 +170,17 @@ func (s *server) askWorker(ctx context.Context, c catalogue.Config, q catalogue.
 
 var errUnreachable = errors.New("catalogue unreachable")
 
+// errOff: the worker was revoked and no admin has chosen a location yet.
+var errOff = errors.New("catalogue has no location")
+
 // catalogueSearch answers from whichever side serves. charts=false asks
 // only for recordings (song lookup).
 func (s *server) catalogueSearch(ctx context.Context, c catalogue.Config, q catalogue.Query, charts bool) ([]catalogue.Recording, []catalogue.Chart, error) {
-	if s.catalogueWhere(ctx).Where == "worker" {
+	switch s.catalogueWhere(ctx).Where {
+	case "worker":
 		return s.askWorker(ctx, c, q, charts)
+	case "off":
+		return nil, nil, errOff
 	}
 	recs := catalogue.Records(ctx, s.catalogueDir, c, q.Artist, q.Title, q.Spotify)
 	var chs []catalogue.Chart
@@ -437,7 +443,21 @@ func (s *server) adminCatalogueLocation(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	next := l
+	event := "move " + q.Where
 	switch {
+	case q.Where == "local" && l.Where == "off":
+		// After a revocation: build locally from scratch, no canary needed.
+		next, event = store.CatalogueLocation{Where: "local", Since: time.Now().Unix()}, "choose local"
+	case q.Where == "worker" && l.Where == "off" && l.Pending == "":
+		if !s.catalogueOffered() {
+			writeErr(w, 409, "storage worker offers no catalogue")
+			return
+		}
+		if !c.MusicBrainz && !c.Enabled("chordonomicon") && !c.ChoCo {
+			writeErr(w, 400, "select at least one source")
+			return
+		}
+		next.Pending, next.Probes = "worker", nil
 	case q.Where == "worker" && l.Where == "local" && l.Pending == "":
 		if !s.catalogueOffered() {
 			writeErr(w, 409, "storage worker offers no catalogue")
@@ -459,8 +479,7 @@ func (s *server) adminCatalogueLocation(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, 409, "catalogue location changed")
 		return
 	}
-	event := "move " + q.Where
-	if next.Pending == "" {
+	if next.Pending == "" && event != "choose local" {
 		event = "cancel move"
 	}
 	if err := s.st.MoveCatalogue(ctx, s.actor(r), l, next, event); err != nil {
@@ -474,7 +493,7 @@ func (s *server) adminCatalogueLocation(w http.ResponseWriter, r *http.Request) 
 	if l.Pending == "worker" && next.Pending == "" {
 		go s.dropOnWorker(s.jobs.ctx)
 	}
-	if next.Pending == "local" {
+	if next.Pending == "local" || next.Where == "local" && l.Where == "off" {
 		select {
 		case s.catalogueWake <- false:
 		default:
@@ -539,22 +558,23 @@ func (s *server) adminCatalogueRemoveLocal(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, 200, map[string]int64{"freed": freed})
 }
 
-// Revoking the worker turns the remote catalogue off at once. Search falls
-// back to local and online lookup; the local build follows the config.
+// Revoking the worker turns the remote catalogue off at once. A local index
+// that still serves keeps serving. Otherwise nothing rebuilds by itself: the
+// catalogue stays off, song lookup goes online, and Beheer asks an admin to
+// choose a location again.
 func (s *server) catalogueRevoked(ctx context.Context) {
 	l := s.catalogueWhere(ctx)
-	if l.Where == "local" && l.Pending == "" {
+	next := store.CatalogueLocation{Where: "off", Since: time.Now().Unix()}
+	event := "location off (revoked)"
+	switch {
+	case l.Where == "local" && l.Pending == "":
+		return
+	case l.Where == "local":
+		next, event = store.CatalogueLocation{Where: "local", Since: time.Now().Unix()}, "cancel move (revoked)"
+	case l.Where == "off" && l.Pending == "":
 		return
 	}
-	next := store.CatalogueLocation{Where: "local", Since: time.Now().Unix()}
-	if err := s.st.MoveCatalogue(ctx, system, l, next, "location local (revoked)"); err != nil {
+	if err := s.st.MoveCatalogue(ctx, system, l, next, event); err != nil {
 		slog.Warn("catalogue location not reset after revocation")
-		return
-	}
-	if s.catalogueWake != nil {
-		select {
-		case s.catalogueWake <- false:
-		default:
-		}
 	}
 }

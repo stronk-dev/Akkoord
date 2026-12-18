@@ -58,7 +58,8 @@ func (s *Store) LogCatalogueRefresh(ctx context.Context, a Actor) error {
 const catalogueWhereKey = "catalogue_location"
 
 // CatalogueLocation says which side serves catalogue searches. During a
-// move Pending names the target while Where keeps serving. Probes are the
+// move Pending names the target while Where keeps serving. "off" follows a
+// revoked worker: nothing serves or builds until an admin chooses again. Probes are the
 // canary queries taken from the serving index when the move started.
 type CatalogueLocation struct {
 	Where   string            `json:"where"`
@@ -69,7 +70,7 @@ type CatalogueLocation struct {
 
 func (l CatalogueLocation) valid() bool {
 	ok := func(s string) bool { return s == "local" || s == "worker" }
-	return ok(l.Where) && (l.Pending == "" || ok(l.Pending) && l.Pending != l.Where) && len(l.Probes) <= 8
+	return (ok(l.Where) || l.Where == "off") && (l.Pending == "" || ok(l.Pending) && l.Pending != l.Where) && len(l.Probes) <= 8
 }
 
 func (s *Store) CatalogueLocation(ctx context.Context) (CatalogueLocation, error) {

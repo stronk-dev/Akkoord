@@ -7,7 +7,7 @@ interface Config {
 interface Dataset {id:string;download:number;disk:number;rows:number;last:number;error?:string;running:boolean}
 interface WorkerStatus {configured:boolean;rev:number;datasets:Dataset[];used:number;free:number;budget:number}
 interface Location {
-  where:'local'|'worker'; pending?:'local'|'worker'; offered:boolean; paired:boolean; local_bytes:number;
+  where:'local'|'worker'|'off'; pending?:'local'|'worker'; offered:boolean; paired:boolean; local_bytes:number;
   probes:number; worker?:WorkerStatus; unreachable?:boolean; p50_ms?:number; p95_ms?:number;
 }
 interface Status { config:Config;datasets:Dataset[];location?:Location }
@@ -143,14 +143,14 @@ function drawWhere(box:HTMLElement,st:Status,adm:Admin,saved:(r:ApiRes,ok?:strin
   const sum=(ds:Dataset[]|undefined,f:(d:Dataset)=>number)=>(ds||[]).filter(d=>c[d.id as keyof typeof names]).reduce((n,d)=>n+f(d),0);
   const w=l.worker;
   const state=l.pending==='worker'?'Wordt gebouwd bij de opslagwerker':l.pending==='local'?'Wordt weer lokaal gebouwd':
-    l.where==='worker'?'Bij de opslagwerker':'Lokaal';
+    l.where==='worker'?'Bij de opslagwerker':l.where==='off'?'Uit · kies waar de catalogus staat':'Lokaal';
   const facts:string[]=[];
   if(l.where==='local'||l.pending==='local')facts.push('lokale index '+bytes(l.local_bytes));
   if(w&&(l.where==='worker'||l.pending))facts.push('index bij de werker '+bytes(sum(w.datasets,d=>d.disk)));
   if(l.where==='worker'&&l.p50_ms)facts.push(`zoeken ${l.p50_ms} ms (p95 ${l.p95_ms} ms)`);
   const running=w?.datasets?.some(d=>d.running);
   const errors=(w?.datasets||[]).filter(d=>d.error&&c[d.id as keyof typeof names]).map(d=>names[d.id as keyof typeof names]+': '+d.error);
-  let hint='';
+  let hint=l.where==='off'&&!l.pending?'De opslagwerker is ingetrokken. Zoeken gebruikt nu alleen de online diensten tot je hier een plek kiest. Lokaal bouwt de index opnieuw op deze server.':'';
   if(l.where==='local'&&!l.pending&&!l.offered)hint=l.paired?
     'De opslagwerker biedt nog geen catalogus. Zet hem aan op de werker met <code>make storage ACTION=catalogue-setup</code>.':
     'Geen opslagwerker gekoppeld. De catalogus blijft op deze server.';
@@ -158,13 +158,14 @@ function drawWhere(box:HTMLElement,st:Status,adm:Admin,saved:(r:ApiRes,ok?:strin
   box.innerHTML=`<h3>Waar staat de catalogus</h3>
     <div class="admrow"><b>${state}</b>${l.unreachable?'<span class="admpill warn">Werker niet bereikbaar</span>':''}</div>
     <p class="small" data-where-facts>${facts.join(' · ')||'Nog geen index.'}</p>
-    ${l.pending==='worker'?`<p class="small">${running?'De werker downloadt en bouwt de index. ':''}Zoeken gebruikt de lokale index tot de werker klaar is en de controlevragen goed beantwoordt.</p>`:''}
+    ${l.pending==='worker'?`<p class="small">${running?'De werker downloadt en bouwt de index. ':''}${l.where==='off'?'Zoeken gebruikt de online diensten tot de werker klaar is.':'Zoeken gebruikt de lokale index tot de werker klaar is en de controlevragen goed beantwoordt.'}</p>`:''}
     ${l.pending==='local'?'<p class="small">Zoeken gebruikt de werker tot de lokale index klaar is. Daarna ruimt de werker zijn index op.</p>':''}
     ${errors.map(e=>`<p role="alert">${esc(e)}</p>`).join('')}
     ${hint?`<p class="small" data-where-hint>${hint}</p>`:''}
     <div class="admrow" data-where-actions>
-      ${l.where==='local'&&!l.pending?`<button data-where-go ${l.offered&&enabled?'':'disabled'}>Naar de opslagwerker</button>`:''}
-      ${l.pending?`<button data-where-cancel>Verhuizing stoppen</button>`:''}
+      ${l.where==='off'?`<button class="pri" data-where-local ${enabled?'':'disabled'}>Lokaal gebruiken</button>`:''}
+      ${(l.where==='local'||l.where==='off')&&!l.pending?`<button data-where-go ${l.offered&&enabled?'':'disabled'}>Naar de opslagwerker</button>`:''}
+      ${l.pending&&l.where!=='off'?`<button data-where-cancel>Verhuizing stoppen</button>`:''}
       ${l.where==='worker'&&!l.pending?`<button data-where-back>Terug naar lokaal</button>`:''}
       <button class="sm" data-where-check ${l.pending?'disabled':''}>Controleren</button>
       ${l.where==='worker'&&!l.pending&&l.local_bytes>0?`<button class="sm" data-where-remove>Lokale index verwijderen · ${bytes(l.local_bytes)} vrijmaken</button>`:''}
@@ -182,13 +183,15 @@ function drawWhere(box:HTMLElement,st:Status,adm:Admin,saved:(r:ApiRes,ok?:strin
     preview.hidden=false;
     preview.innerHTML=`<p class="small">De werker downloadt ca. ${bytes(download)} zelf van de vaste bronnen en bouwt de index.
       ${w?`Catalogusbudget bij de werker: ${bytes(w.free)} vrij van ${bytes(w.budget)}.`:''}
-      Zoeken gebruikt de lokale index tot de werker klaar is. De lokale index blijft staan tot je hem apart verwijdert.</p>
+      ${l.where==='off'?'Zoeken gebruikt de online diensten tot de werker klaar is.':'Zoeken gebruikt de lokale index tot de werker klaar is. De lokale index blijft staan tot je hem apart verwijdert.'}</p>
       <div class="admrow"><button class="pri" data-where-confirm>Verhuizen naar de werker</button><button class="sm" data-where-nope>Annuleren</button></div>`;
     preview.querySelector<HTMLButtonElement>('[data-where-confirm]')!.onclick=()=>move('worker','Verhuizing gestart.');
     preview.querySelector<HTMLButtonElement>('[data-where-nope]')!.onclick=()=>{preview.hidden=true;preview.replaceChildren()};
   };
   const cancel=$('[data-where-cancel]');
   if(cancel)cancel.onclick=()=>move(l.pending==='worker'?'local':'worker','Verhuizing gestopt.');
+  const local=$('[data-where-local]');
+  if(local)local.onclick=()=>move('local','De catalogus wordt lokaal gebouwd.');
   const back=$('[data-where-back]');
   if(back)back.onclick=()=>move('local','De catalogus wordt weer lokaal gebouwd.');
   $('[data-where-check]')!.onclick=async()=>{

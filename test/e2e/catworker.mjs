@@ -5,7 +5,8 @@
 // the canary queries; the local index goes only after a second click;
 // Controleren reports the hits. With the worker paused, Liedje zoeken →
 // Alleen lokaal says "Catalogus is nu niet bereikbaar"; back to local
-// rebuilds and switches. Search answers at every step. 1440 and 390 px.
+// rebuilds and switches. Search answers at every step. Revoking the worker
+// turns the catalogue off until an admin chooses Lokaal. 1440 and 390 px.
 // usage: node test/e2e/catworker.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
 import { execFileSync } from 'node:child_process';
 import { writeFileSync, rmSync } from 'node:fs';
@@ -102,8 +103,26 @@ try {
   await A.click(`${card} [data-where-back]`);
   check(await A.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('Lokaal')&&!t.includes('Wordt weer lokaal')`, 25000), 'back: switched to the rebuilt local index', await text(A));
   await answers(A, 'local again');
+
+  // ---- revocation: off until an admin chooses, no automatic rebuild ----
+  await A.click(`${card} [data-where-go]`);
+  await A.click(`${card} [data-where-confirm]`);
+  check(await A.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('Bij de opslagwerker')&&!t.includes('Wordt gebouwd')`, 25000), 'again on the worker', await text(A));
+  check((await call(A, 'POST', '/api/admin/catalogue/fake-revoke', {})).status === 204, 'revoke: the stand-in worker is revoked');
+  await sleep(2500);
+  const off = await call(A, 'GET', '/api/admin/catalogue');
+  check(off.j.location.where === 'off' && !off.j.location.pending && !off.j.datasets.some(d => d.running), 'revoke: the catalogue is off and nothing rebuilds by itself', off.j.location);
+  const none = await search(A);
+  check(none.j?.catalogue === 'off' && none.j.results.length === 0 && none.j.warnings?.[0]?.includes('beheerder'), 'revoke: search says the catalogue is off', none.j);
+  await A.go('/beheer');
+  await A.ev(`document.querySelector('#admWrap [data-tab=server]').click()`);
+  check(await A.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('kies waar de catalogus staat')&&t.includes('online diensten')&&!!document.querySelector('${card} [data-where-local]')&&document.querySelector('${card} [data-where-go]').disabled`, 10000), 'Beheer: the card asks for a location; the revoked worker is not offered', await text(A));
+  await fits(A, 'off');
+  await A.click(`${card} [data-where-local]`);
+  check(await A.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('Lokaal')&&!t.includes('kies waar')`, 10000), 'choose: Lokaal gebruiken', await text(A));
+  await answers(A, 'local after the choice');
   const log = await call(A, 'GET', '/api/admin/log');
   const steps = JSON.stringify(log.j);
-  check(['move worker', 'location worker', 'check', 'remove local', 'move local', 'location local'].every(s => steps.includes(s)), 'audit: every step is in the admin log');
+  check(['move worker', 'location worker', 'check', 'remove local', 'move local', 'location local', 'location off (revoked)', 'choose local'].every(s => steps.includes(s)), 'audit: every step is in the admin log');
 } catch (e) { finish(e) }
 finish();
