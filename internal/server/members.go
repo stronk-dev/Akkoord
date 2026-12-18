@@ -217,6 +217,10 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	if !s.st.ShowWhere(r.Context(), m.Account) {
 		out["hide_where"] = true // Ik → Privacy: the page sends no where or doing on the live channel
 	}
+	// A member's own Spotify link (spotify.go): only while the admin offers it.
+	if st := s.spotifyState(r.Context(), m.Account); st != "" {
+		out["spotify"] = st
+	}
 	return out
 }
 

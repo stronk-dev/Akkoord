@@ -110,6 +110,9 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	// Browser notifications (push.go): which device, which push service, which kinds; never the keys.
 	q("push_subscriptions", `SELECT device, substr(endpoint, 1, instr(substr(endpoint, 9), '/') + 7) AS push_service, kinds, created_at, last_ok_at
 		FROM push_subscriptions WHERE account_id = ? ORDER BY id`, acct)
+	// A linked Spotify account (spotify.go): never the sealed token.
+	q("spotify", `SELECT scopes, linked_at, expires_at, ended_at, refresh_ct IS NOT NULL AS linked FROM provider_links WHERE account_id = ? AND provider = 'spotify'`, acct)
+	q("spotify_playlists", `SELECT list_kind, list_id, playlist_id, updated_at FROM provider_playlists WHERE account_id = ? ORDER BY list_kind, list_id`, acct)
 	// The prikbord (prikbord.go): posts I placed, my reactions, my band's Interesse I tapped, my saved searches.
 	q("prikbord_posts", `SELECT p.id, p.kind, coalesce(w.name, '') AS band, p.commitments, p.instruments_json AS instruments, p.region, p.genres_json AS genres, p.title, p.body,
 		p.rhythm, p.gigs, p.trial, p.visibility, p.federable, p.created_at, p.expires_at, p.closed_at, p.outcome
@@ -414,6 +417,9 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, orph
 			`DELETE FROM invites WHERE member_id IN ` + mine + ` OR created_by IN ` + mine,
 			`DELETE FROM member_avatars WHERE member_id IN ` + mine,
 			`DELETE FROM push_subscriptions WHERE account_id = ?`,
+			// A linked Spotify account and the playlist ids it made (spotify.go).
+			`DELETE FROM provider_links WHERE account_id = ?`,
+			`DELETE FROM provider_playlists WHERE account_id = ?`,
 			// The prikbord: my own person posts and saved searches go; a band post stays the band's.
 			`DELETE FROM prikbord_posts WHERE account_id = ? AND workspace_id IS NULL`,
 			`DELETE FROM prikbord_searches WHERE account_id = ?`,

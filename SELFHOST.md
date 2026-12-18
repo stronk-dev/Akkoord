@@ -258,6 +258,8 @@ Three things to back up, separately:
    ```
    Keep `.urlkey` if you use `-media-url`. `*.d.jpg`, `*.t.jpg`, `*.p.jpg` and `*.s.mp4` are derived and can be excluded.
 
+`provider.key` next to the database seals the Spotify client secret and members' Spotify links. Litestream does not copy it, on purpose: a database backup alone yields no usable secret. Keep it with your other secrets if links should survive a restore; without it, enter the Spotify keys again in Beheer and members link again.
+
 **Practise a restore.** Restore all three into an isolated directory. Before starting the app, check the restored local files against the restored database.
 
 ```sh

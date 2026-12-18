@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- A member's own Spotify link (DESIGN §7.0c, AGENTS rule 5), off until an admin switches it on: Beheer → Server → Liedjes → *Spotify koppelen per lid* (`GET`/`PUT /api/admin/spotify {rev, on, seats}`, `POST /api/admin/spotify/unlink-all`, audit `spotify_link`; setting `spotify_link`, default 5 seats). Members: `GET /api/spotify`, `POST`/`DELETE /api/spotify/link`, `GET /api/oauth/spotify/callback` (register `<public-url>/api/oauth/spotify/callback` in the Spotify app), and *Naar Spotify* on a setlist or the werklijst (`GET`/`POST /api/spotify/playlist`). `/api/me` adds `spotify` while the feature is on. Scope `playlist-modify-private` only. New file `provider.key` (32-byte AES-256-GCM key, 0600) next to the database, created on first use: it seals members' refresh tokens and, at start, the Spotify client secret already in `song_lookup` (read old, write new). Back it up with your secrets, not with the database. Test flag `-fake-spotify` (an in-process stand-in for Spotify). Migration `0091_provider_links.sql` (`provider_links`, `provider_playlists`).
+
 ## v2026.12.18.3 (2026-12-18)
 
 - SQLite temp files (catalogue index sorts) now go to `<data dir>/tmp` for the whole app process (`SQLITE_TMPDIR`, created 0700 and emptied at start), and to `<catalogue_dir>/tmp` in the storage worker's catalogue service, instead of the system `/tmp`, which may be a RAM-backed tmpfs. `admin refresh-index` uses the same folder. Make sure the data disk has room; no other configuration.

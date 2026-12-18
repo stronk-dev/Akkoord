@@ -34,6 +34,7 @@ import { refreshTalk } from './overleg.ts';
 import { notifyHtml, wireNotify } from './notify.ts';
 import { hasNews } from './about.ts';
 import { registerPlaces } from './places.ts';
+import { spotifyHtml, loadSpotify, wireSpotify, spotifyReturn } from './spotify.ts';
 
 export type IkTab = 'profiel' | 'instellingen' | 'account' | 'agenda' | 'privacy' | 'muzikantkaart' | 'wiebetaaldwat';
 const PANES: Record<IkTab, string> = { profiel: 'ikProfile', instellingen: 'ikSettings', account: 'ikAccount', agenda: 'ikAgenda', privacy: 'ikPrivacy', muzikantkaart: 'ikCard', wiebetaaldwat: 'ikWbw' };
@@ -53,7 +54,11 @@ export function showIk(t: IkTab) {
   document.title = TITLES[t] + ' · Akkoord';
   $('ikCrew').hidden = !app.me || !['profiel', 'agenda'].includes(t);
   if (t === 'profiel') { showProfile(); if (app.me) crewInbox() }
-  if (t === 'instellingen') { drawSettings(); loadMomentSwitch(() => { if (active() && tab === 'instellingen') drawSettings() }) }
+  if (t === 'instellingen') {
+    spotifyReturn();
+    drawSettings(); loadMomentSwitch(() => { if (active() && tab === 'instellingen') drawSettings() });
+    void loadSpotify(() => { if (active() && tab === 'instellingen') drawSettings() });
+  }
   if (t === 'account') showAccount();
   if (t === 'agenda') showAgenda($('ikAgenda'));
   if (t === 'privacy') showPrivacy($('ikPrivacy'));
@@ -154,7 +159,7 @@ function drawSettings() {
         `<button class="${String(settings[k]) === String(v) ? 'on' : ''}" data-set="${k}" data-v="${v}">${l}</button>`).join('')}</div>`}${hint ? `<span class="small">${hint}</span>` : ''}${screen.has(k)
         ? `<label class="small devonly"><input type="checkbox" data-devonly="${k}"${local ? ' checked' : ''}> Alleen op dit apparaat</label>` : ''}</div>`;
     }).join('')).join('') +
-    `${momentSwitchHtml()}<div id="ikReminders"></div><div id="ikNotify">${notifyHtml()}</div>
+    `${spotifyHtml()}${momentSwitchHtml()}<div id="ikReminders"></div><div id="ikNotify">${notifyHtml()}</div>
     <h3>Dit apparaat</h3>
     ${offlineHtml()}
     <div class="field"><span>Pedaal</span><p class="small">Welke toets je bluetooth-pedaal stuurt en wat die op het podium doet (volgende pagina of liedje).</p><div class="row"><button data-ik="pedal">${icon('key')} Pedaal testen en instellen</button><button data-ik="tuner">${icon('note')} Stemmen</button></div></div>
@@ -186,6 +191,7 @@ export function initIk() {
   initInstall(root);
   wireNotify(root, () => { if (active() && tab === 'instellingen') drawSettings() });
   wireMomentSwitch(root, () => { if (active() && tab === 'instellingen') drawSettings() });
+  wireSpotify(root, () => { if (active() && tab === 'instellingen') drawSettings() });
   root.addEventListener('input', e => {
     const r = (e.target as HTMLElement).closest<HTMLInputElement>('[data-range]');
     if (!r) return;
