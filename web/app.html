@@ -1069,19 +1069,18 @@ body:has(#stage:not([hidden])) #recMini{display:none}
 }
 body:has(#stage:not([hidden])) #toast.background-news{display:none}
 @media(max-width:1220px){
-  #stageNav:has(#stageSrc:not([hidden]),#samen:is([data-mode=follow],[data-mode=lead],[data-mode=paused])){background:#fff;border-radius:12px;align-items:flex-end}
-  #stageNav:has(#stageSrc:not([hidden]),#samen:is([data-mode=follow],[data-mode=lead],[data-mode=paused])) #stageMore{display:flex;align-items:center;justify-content:center;min-width:40px;flex:none}
-  #stageNav:has(#stageSrc:not([hidden]),#samen:is([data-mode=follow],[data-mode=lead],[data-mode=paused])) #stageTools{flex-wrap:wrap;justify-content:flex-end;overflow:hidden auto;max-height:calc(var(--safe-h) - 24px)}
-  #stageNav:has(#stageSrc:not([hidden]),#samen:is([data-mode=follow],[data-mode=lead],[data-mode=paused])):has(#stageMore[aria-expanded=false]) #stageTools>:not(#stagePlayAlong,#stageSrc,#stageP,#stageDots,.grp:has(#stageT),#stageLay){display:none}
+  #stageNav{background:#fff;border-radius:12px;align-items:flex-end}
+  #stageNav #stageMore{display:flex;align-items:center;justify-content:center;min-width:40px;flex:none}
+  #stageNav #stageTools{flex-wrap:wrap;justify-content:flex-end;overflow:hidden auto;max-height:calc(var(--safe-h) - 24px)}
+  #stageNav:has(#stageMore[aria-expanded=false]) #stageTools>:not(#stagePlayAlong,#stageSrc,#stageP,#stageDots,.grp:has(#stageT),#stageLay){display:none}
   #stageNav #stageMore[aria-expanded=true]{background:#141210;color:#fff}
 }
 @media(max-width:760px){
   #stageNav:has(#stageSrc:not([hidden])):has(#stageMore[aria-expanded=false]) #stageTools>:not(#stagePlayAlong,#stageSrc){display:none}
-  #stageNav:has(#stageSrc:not([hidden])) button{min-height:40px}
+  #stageNav button{min-height:40px}
   #stageNav #stagePlayAlong{min-width:40px}
   #stageAudio{max-width:100%;flex-wrap:wrap}
-  #stageNav:has(#samen:is([data-mode=follow],[data-mode=lead],[data-mode=paused])) button{min-height:40px}
-  #stageNav:has(#samen:is([data-mode=follow],[data-mode=lead],[data-mode=paused])):has(#stageMore[aria-expanded=false]) #stageTools>:is(#stageDots,#stageLay){display:none}
+  #stageNav:has(#stageMore[aria-expanded=false]) #stageTools>:is(#stageDots,#stageLay){display:none}
   #stageTools{min-width:0}
   #stageSrc{max-width:min(calc(var(--safe-w) - 152px),calc(100% - 44px))}
   #stageNav .grp:has(#stagePlay){max-width:100%;flex-wrap:wrap;justify-content:center}

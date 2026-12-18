@@ -36,9 +36,11 @@ try {
   const bpm=n=>p.until(`return document.getElementById('dkBpm')?.textContent==='${n}'`,2500);
   const next=async()=>{await p.ev("stage.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))");await sleep(250)};
   check(await bpm(92),'Podium inherits the first slot');
-  await act('faster');
+  await p.ev(`let time=performance.now();try {
+    for(let i=0;i<4;i++){performance.now=()=>time;document.querySelector('#dkTools [data-a=tap]').click();time+=60000/110}
+  }finally{delete performance.now}`);
   await p.size(1180,800);await sleep(250);
-  check(await bpm(93)&&await p.ev("return document.querySelector('#dkTools [data-a=tempo-save]').hidden"),'local adjustment survives a repaint and cannot edit the chart from a set');
+  check(await bpm(110)&&await p.ev("return document.querySelector('#dkTools [data-a=tempo-save]').hidden"),'local adjustment survives a repaint and cannot edit the chart from a set');
   await next();
   check(await bpm(118)&&await p.ev("return stage.textContent.includes('118 bpm')"),'adjacent repeat resets personal tempo');
   await next();
@@ -52,6 +54,23 @@ try {
   await p.click('#toast .undo');
   check(await p.until(`return (await(await fetch('/api/setlists/${set.id}')).json()).items[1].bpm===118`),'undo saves a new set revision');
 
+  // Two edits to the same repetition. No automatic remapping or overwrite.
+  await p.ev(`const send=window.fetch;window.fetch=async (url,o)=>{
+    if(String(url).endsWith('/setlists/${set.id}')&&o?.method==='PUT'){
+      window.fetch=send;
+      const data=JSON.parse(o.body); data.items[1].bpm=99;
+      const r=await send(url,{...o,body:JSON.stringify(data)});
+      if(!r.ok)throw Error('intervening set edit '+r.status);
+    }
+    return send(url,o)
+  }`);
+  await edit(1,'121');
+  check(await p.until("const d=document.querySelector('#lMain .banner details');return d?.textContent.includes('121 bpm')&&d.textContent.includes('99 bpm')"),'conflict preserves and compares both tempos');
+  await p.click('#lMain [data-a=mine]');
+  check(await p.ev("return document.querySelector('.dlg').textContent.includes('Hele setlijst')"),'replacing the set needs explicit approval');
+  await p.click('.dlg [type=button]');
+  await p.click('#lMain [data-a=theirs]');
+  check(await p.text(slot(1))==='Set · 99 bpm','cancel and accept the current set');
   await p.go('/liedjes/'+song);
   await p.until("return !!document.querySelector('#sLinks [data-play]')&&src.value.includes('Pendel')");
   await p.click('#sLinks [data-play]');

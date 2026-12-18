@@ -115,9 +115,10 @@ try {
   if (SHOTS) await A.shot(SHOTS + '/gig-draaiboek.png');
 
   // ---------- stage: set clock, volgende, Podiumlicht ----------
+  check((await A.text('#gigSheet')).includes('107 bpm'), 'saved slot tempo reaches the day sheet');
   await A.click('#gigSheet [data-g=stage]');
   check(await A.until(`return !document.getElementById('stage').hidden&&!document.getElementById('stageClock').hidden`), 'the set on stage with the set clock');
-  check(await A.ev("return gigSheet.textContent.includes('107 bpm') && stage.textContent.includes('107 bpm')"), 'saved slot tempo reaches the day sheet and Podium');
+  check((await A.text('#stage')).includes('107 bpm'), 'day sheet carries its saved slot tempo into Podium');
   check(await A.until(`return /nog 7 min tot pauze · op schema/.test(document.getElementById('stageClock').textContent)`), 'set clock: nog 7 min tot pauze, on schedule', await A.ev(`return document.getElementById('stageClock').textContent`));
   check(await A.until(`const n=document.getElementById('stageNext');return !n.hidden&&/Twee/.test(n.textContent)&&/D/.test(n.querySelector('.sn-key')?.textContent||'')&&n.querySelector('.sn-first b')?.textContent==='D'`), 'volgende card: the next song, its key and first chord', await A.ev(`return document.getElementById('stageNext').textContent`));
   await A.ev(`const real=Date.now.bind(Date);window.__dn=real;Date.now=()=>real()+5*60000`);
