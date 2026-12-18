@@ -16,9 +16,13 @@ const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', DB, q], { enc
 const SHOTS = process.env.E2E_SHOTS;
 const DAY = '2026-12-12', NIGHT = 'n2026-12-12_avond_0';
 const H = `{'Content-Type':'application/json','X-Akkoord':'1'}`;
-async function shots(P, name) {
+async function shots(P, name, sel) {
   if (!SHOTS) return;
-  for (const [w, h] of [[390, 844], [1440, 900]]) { await P.size(w, h); await sleep(300); await P.shot(`${SHOTS}/bestanden-${name}-${w}.png`) }
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await P.size(w, h); await sleep(300);
+    if (sel) await P.ev(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({block:'start',behavior:'instant'})`);
+    await sleep(150); await P.shot(`${SHOTS}/bestanden-${name}-${w}.png`);
+  }
 }
 // Every element matching sel lies within the viewport horizontally.
 const fitAll = sel => `const es=[...document.querySelectorAll(${JSON.stringify(sel)})];return es.length>0&&es.every(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.left>=0&&r.right<=innerWidth+1})`;
@@ -63,7 +67,7 @@ try {
   check(await A.ev(`return !!document.querySelector('#rFiles li[data-file=proxy] [data-files-act=remake]')&&!!document.querySelector('#rFiles li[data-file=peaks] [data-files-act=remake]')&&!!document.querySelector('#rFiles li[data-file=chapter] [data-files-act=clean]')`), 'Opnieuw maken on derived files, Nu opruimen on downloads');
   await A.size(390, 844); await sleep(300);
   check(await A.ev(fitAll('#rFiles details.rfiles, #rFiles li, #rFiles button')), 'phone: the panel and its buttons fit');
-  await shots(A, 'recording');
+  await shots(A, 'recording', '#rFiles');
   await A.size(1440, 900);
 
   // Opnieuw maken: queued again, the old listening copy keeps playing.
@@ -133,7 +137,7 @@ try {
   await A.until(`return !!document.querySelector('#admRunList .admjob[data-job="${waiting}"] [data-cancel]')`);
   await A.size(390, 844); await sleep(300);
   check(await A.ev(fitAll('#admRuns select, #admRunList button, #admRunList .admjob')), 'phone: filters, rows and buttons fit');
-  await shots(A, 'runs');
+  await shots(A, 'runs', '#admRunList');
   await A.size(1440, 900);
   await A.click(`#admRunList .admjob[data-job="${waiting}"] [data-cancel]`);
   check(await A.until(`return document.querySelector('dialog.dlg')?.textContent.includes('Het origineel blijft zoals het is')`), 'cancel asks first and says the original stays');
@@ -150,7 +154,6 @@ try {
   check(await A.ev(`return !document.querySelector('#admStorage').textContent.includes('Repetitie')`), 'no titles in the totals');
   await A.click('#admStorage [data-derive]');
   check(await A.until(`return document.getElementById('toast')?.textContent.includes('Ontbrekende bestanden')`), 'Opnieuw maken wat ontbreekt: queued');
-  await A.ev(`document.getElementById('admStorage').scrollIntoView({block:'start',behavior:'instant'})`);
-  await shots(A, 'opslag');
+  await shots(A, 'opslag', '#admStorage [data-derived]');
   finish();
 } catch (e) { finish(e) }
