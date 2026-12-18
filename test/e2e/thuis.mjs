@@ -68,7 +68,8 @@ try {
   check(JSON.stringify(await railShown(J)) === '["ik"]', 'no band: only Ik in the rail', await railShown(J));
   await both(J, 'geenband', '#waitIk');
   await J.click('#waitIk');
-  check(await J.until(`return location.pathname==='/ik'&&document.getElementById('vIk').classList.contains('active')`), 'no band: Ik opens');
+  check(await J.until(`return location.pathname==='/ik/account'&&document.getElementById('vIk').classList.contains('active')&&!document.getElementById('ikAccount').hidden`), 'no band: Ik opens on Account', await J.ev(`return location.pathname`));
+  check(await J.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).sort().join(',')`) === 'account,instellingen', 'no band: Ik shows only Account and Instellingen');
   await both(J, 'geenband-ik');
   const ms = (await call(A, 'GET', '/api/members')).j;
   check(!ms.some(m => m.id === joris), 'the lid no longer sees Joris in the band', ms.map(m => m.name));
