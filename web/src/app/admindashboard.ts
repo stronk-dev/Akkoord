@@ -7,10 +7,10 @@ export interface Attention {
   attention: { failed_jobs:number; offline_workers?:string[]; stale_backup:boolean; disks?:string[] };
 }
 interface Check {
-  version:string; uptime:number; ffmpeg:boolean; backup:{configured:boolean;stale?:boolean;missing?:boolean};
+  stems_worker?:{paused?:boolean;model?:string;stale?:boolean}; version:string; uptime:number; ffmpeg:boolean; backup:{configured:boolean;stale?:boolean;missing?:boolean};
 }
 interface About { about: { operator_name:string; operator_contact:string } }
-interface Placement { default:string; worker?:{healthy:boolean} }
+interface Placement { default:string; worker?:{healthy:boolean;revoked:boolean} }
 type Fetch = <T>(method:string,path:string)=>Promise<ApiRes<T>>;
 
 function tasks(o: Attention) {
@@ -22,7 +22,7 @@ function tasks(o: Attention) {
     {n:o.open_reports,title:'Meldingen beoordelen',url:path('moderatie',{view:'meldingen',category:'open'})},
     {n:o.open_problems,title:'Problemen uitzoeken',url:path('moderatie',{view:'problemen',category:'open'})},
     {n:a?.failed_jobs,title:'Mislukte taken',url:path('server',{focus:'admJobs'})},
-    ...(a?.offline_workers || []).map(k=>({n:1,title:(k==='storage'?'Opslagwerker':'Partijenwerker')+' offline',url:path('server',{focus:k==='storage'?'admStorage':'admStems'})})),
+    ...(a?.offline_workers || []).map(k=>({n:1,title:(k==='storage'?'Opslagwerker':'Partijenwerker')+' controleren',url:path('server',{focus:k==='storage'?'admMirror':'admCompute'})})),
     {n:a?.stale_backup?1:0,title:'Back-up controleren',url:path('server',{focus:'admBackup'})},
     ...(a?.disks || []).map(k=>({n:1,title:'Schijf boven 80% · '+(disks[k]||k),url:path('server',{focus:'admDisk-'+k})})),
   ].filter(x=>x.n>0);
@@ -45,7 +45,10 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number;ceilings
   const summary=el.querySelector('#admSummary')!;
   if(!health.ok){summary.textContent='Serverstatus laden lukte niet.';return}
   const h=health.j, a=info.ok?info.j.about:null, s=storage.ok?storage.j:null;
-  summary.innerHTML=`Akkoord ${esc(h.version)} · draait ${ago(h.uptime)} · ffmpeg ${h.ffmpeg?'aan':'uit'} · Partijen ${!o.ceilings.parts?'uit':o.ceilings.parts_online?'beschikbaar':'werker offline'} · ${s?.worker?s.worker.healthy?'opslagwerker verbonden':'opslagwerker offline':s?'opslag '+esc(s.default):'opslag onbekend'} · ${link('Server bekijken','server')}`;
+  const w=h.stems_worker;
+  const processing=!o.ceilings.parts?'uit':w?.paused?'gepauzeerd':w?.stale?'contact verlopen':w?.model==='missing'?'model ontbreekt':w?.model==='failed'?'modelcontrole mislukt':o.ceilings.parts_online?'verbonden':'werker offline';
+  const storageState=s?.worker?s.worker.revoked?'ingetrokken':s.worker.healthy?'verbonden':'niet beschikbaar':s?'niet gekoppeld':'onbekend';
+  summary.innerHTML=`Akkoord ${esc(h.version)} · draait ${ago(h.uptime)} · ffmpeg ${h.ffmpeg?'aan':'uit'} · ${link('Partijen · '+processing,'server',{focus:'admCompute'})} · ${link('Opslagwerker · '+storageState,'server',{focus:'admMirror'})} · ${link('Server bekijken','server')}`;
   const list=el.querySelector<HTMLElement>('#admChecklist')!;
   const key='akkoord.admin.setup.'+o.me;
   const reviewed=load<Record<string,boolean>>(key,{});
@@ -55,7 +58,7 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number;ceilings
     ['backup','Recente back-up',path('server',{focus:'admBackup'}),h.backup.configured&&!h.backup.stale&&!h.backup.missing],
     ['ffmpeg','ffmpeg controleren',path('server',{focus:'admHealth'}),h.ffmpeg||undefined],
     ['storage','Opslag kiezen',path('server',{focus:'admStorage'})],
-    ['workers','Werkers controleren',path('server',{focus:'admPartPolicy'})],
+    ['workers','Werkers controleren',path('server',{focus:'admWorkers'})],
     ['access','Toegang kiezen',path('server',{focus:'admAccess'})],
     ['plan','Standaardplan controleren',path('plannen',{focus:'admBasis'})],
   ];

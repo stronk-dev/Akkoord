@@ -26,6 +26,7 @@ const (
 // One bounded metadata line and a raw payload. The worker has no route
 // for requesting a key. Each response belongs to a single live request.
 type frame struct {
+	Version  string `json:"version,omitempty"`
 	Stages   bool   `json:"stages,omitempty"`
 	WriteMax int64  `json:"write_max,omitempty"`
 	Token    string `json:"token,omitempty"`

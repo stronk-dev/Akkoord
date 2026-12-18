@@ -339,7 +339,7 @@ func (s *server) retryKinds() []string {
 }
 
 func (s *server) adminJobs(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.st.AdminJobs(r.Context())
+	rows, err := s.st.AdminJobsByKind(r.Context(), r.URL.Query().Get("kind"))
 	if err != nil {
 		serverErr(w, err)
 		return

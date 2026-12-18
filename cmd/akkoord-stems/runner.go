@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -33,6 +34,10 @@ type runner struct {
 	monitor                       monitor
 	state, python, script, models string
 	progress                      atomic.Int64
+	reports                       sync.Mutex
+	terminalReport                bool
+	modelsChecked                 sync.Map // device id -> bounded preflight result
+	scratchBlocked                atomic.Bool
 	beat                          time.Duration
 }
 
@@ -136,12 +141,15 @@ func (r *runner) separate(ctx context.Context, device, input, dir string, long b
 func (r *runner) process(ctx context.Context, j claim, device string) error {
 	var fs syscall.Statfs_t
 	if syscall.Statfs(r.state, &fs) != nil {
+		r.scratchBlocked.Store(true)
 		return errYield
 	}
 	free := uint64(fs.Bavail) * uint64(fs.Bsize)
 	if free < uint64(j.Size)+(2<<30) {
+		r.scratchBlocked.Store(true)
 		return errYield
 	}
+	r.scratchBlocked.Store(false)
 	input := filepath.Join(r.state, "source")
 	defer os.Remove(input)
 	key, err := r.source(ctx, j, input)

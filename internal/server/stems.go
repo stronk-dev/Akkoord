@@ -66,17 +66,18 @@ func ScopedStemsOption(addr, path string, fake bool, workspace int64) (Option, e
 	}
 	return func(s *server) {
 		s.st.PartsWorkspace = workspace
-		s.stems = &stemsBridge{listener: ln, auth: sha256.Sum256([]byte("Bearer " + token))}
+		s.stems = &stemsBridge{listener: ln, pauseFile: os.Getenv("AKKOORD_STEMS_PAUSE_FILE"), auth: sha256.Sum256([]byte("Bearer " + token))}
 	}, nil
 }
 
 type stemsBridge struct {
-	listener net.Listener
-	auth     [32]byte
-	mu       sync.Mutex
-	last     time.Time
-	snapshot *stemload.Status
-	current  *stemAttempt
+	listener  net.Listener
+	pauseFile string
+	auth      [32]byte
+	mu        sync.Mutex
+	last      time.Time
+	snapshot  *stemload.Status
+	current   *stemAttempt
 }
 
 type stemAttempt struct {
@@ -97,7 +98,37 @@ func (b *stemsBridge) runner(s *server) store.LocalRunner {
 func (b *stemsBridge) status() *stemload.Status {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if time.Since(b.last) > 90*time.Second {
+	return b.available(b.paused())
+}
+
+// An operator-managed marker distinguishes an intentional stop from a
+// missed heartbeat. Never infer a pause just because registration is stale.
+func (b *stemsBridge) paused() bool {
+	if b.pauseFile == "" {
+		return false
+	}
+	info, err := os.Stat(b.pauseFile)
+	return err == nil && info.Mode().IsRegular()
+}
+
+func (b *stemsBridge) observation(workspace int64) (*stemload.Status, map[string]any) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	paused := b.paused()
+	m := map[string]any{"workspace": workspace, "paused": paused}
+	if st := b.snapshot; st != nil {
+		m["seen"] = b.last.Unix()
+		m["version"] = st.Version
+		m["model"] = st.Model
+		m["stale"] = time.Since(b.last) > 90*time.Second
+	}
+	return b.available(paused), m
+}
+
+// Caller holds b.mu. A recent failed preflight is evidence of contact,
+// but must not signal availability to the queue or management scripts.
+func (b *stemsBridge) available(paused bool) *stemload.Status {
+	if paused || time.Since(b.last) > 90*time.Second || b.snapshot == nil || b.snapshot.Model == "failed" || b.snapshot.Model == "missing" {
 		return nil
 	}
 	return b.snapshot

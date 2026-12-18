@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/vaultdisk"
+	"github.com/stronk-dev/akkoord/internal/version"
 )
 
 // Each lane owns its own outbound connections. In particular a multi-GB
@@ -58,7 +59,7 @@ func Run(ctx context.Context, dir string, c WorkerConfig, disk *vaultdisk.Disk) 
 					if e != nil {
 						next = time.Time{}
 					}
-					f := frame{Free: max(free, 0), Used: max(used, 0)}
+					f := frame{Version: version.Worker(), Free: max(free, 0), Used: max(used, 0)}
 					if e != nil {
 						f.Code = "unavailable"
 					}
