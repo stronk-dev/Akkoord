@@ -11,6 +11,39 @@
     ]
   },
   {
+    "id": "2026-12-18-zoeken-instelling",
+    "date": "2026-12-18",
+    "title": "Zoeken naar een instelling blijft erop staan",
+    "items": [
+      "Kies je in Zoeken een instelling, zoals Pedaal, dan blijft Instellingen bij dat veld staan en licht het op, ook als de pagina zich vlak na het openen nog bijwerkt."
+    ]
+  },
+  {
+    "id": "2026-12-18-bronnen-kaart",
+    "date": "2026-12-18",
+    "title": "Bronnen: per dienst koppelen",
+    "items": [
+      "De knop Aanvullen bij een liedje heet nu Bronnen (ook onder Liedacties). Je ziet per dienst één regel, voor YouTube, Spotify, Deezer, MusicBrainz, de hoes en akkoorden uit de catalogus: wat gekoppeld is, door wie en hoe. Tekst of akkoorden zoeken start je onderaan.",
+      "Bij openen kijkt Akkoord alleen in de eigen catalogus van de server. Met Andere diensten zoeken op code, en na elke Overnemen, vraagt Akkoord de andere diensten naar dezelfde opname via de codes, nooit via de titel. Zeker of waarschijnlijk staat erbij. Overnemen bewaart alleen die bron als nieuwe versie van het liedje; Niet deze verbergt het voorstel op dit apparaat.",
+      "Zoeken doet elke dienst apart, alleen als je erop tikt. Zoeken op YouTube zegt hoeveel zoekopdrachten er vandaag nog over zijn. Een link plakken kan altijd.",
+      "Wijzigen zet de nieuwe link op de plek van de oude. Ontkoppelen haalt hem weg; terugzetten kan via Geschiedenis.",
+      "Eigen nummer, niet opzoeken: Akkoord zoekt het liedje dan nergens op. Met Toch opzoeken zet je dat terug.",
+      "Liedje zoeken zoekt de opname in MusicBrainz en de tekst bij LRCLIB. In het voorbeeld staan daarna dezelfde bronnen; alleen zekere voorstellen zijn al aangevinkt."
+    ]
+  },
+  {
+    "id": "2026-12-18-bronnen-codes",
+    "date": "2026-12-18",
+    "title": "Een liedje onthoudt bij welke opname het hoort",
+    "items": [
+      "Bovenaan een liedje kun je nu ISRC: en MusicBrainz: zetten, de codes van de opname. Met Bronnen: geen zoekt Akkoord dit liedje nooit op bij een muziekdienst, handig voor een eigen nummer.",
+      "Een Deezer-link mag als Link: in het liedje. Hij staat als knopje onder de titel en opent Deezer in een nieuw tabblad.",
+      "Achter een link mag een korte naam, zoals Link: https://… · live. Die staat op het knopje.",
+      "Codes, Bronnen en namen bij links komen niet op papier en niet in een deellink.",
+      "Bij Aanvullen zoekt Akkoord niet meer vanzelf op YouTube. Kent MusicBrainz geen video, plak dan zelf een link of zoek in een nieuw tabblad."
+    ]
+  },
+  {
     "id": "2026-12-18-catalogus-voortgang",
     "date": "2026-12-18",
     "title": "Muziekcatalogus: zien hoe ver hij is, en waarom iets niet lukt",
@@ -29,9 +62,9 @@
       "Beheerders: de verwerker kan nu ook de ingekorte versie, de download van één hoofdstuk en de takes van Selectie publiceren maken. Onder Beheer → Machines → Wat draait waar kies je ook voor deze taken waar ze draaien.",
       "Bij publiceren komt elke take binnen zodra hij klaar is. Valt de verwerker halverwege weg, dan maakt hij daarna alleen de takes die nog ontbreken.",
       "Heeft de server zelf geen ffmpeg maar de verwerker wel, dan maakt de server gewoon de ingekorte versie en de takes; je browser hoeft dat niet meer te doen."
-      ]
-    },
-    {
+    ]
+  },
+  {
     "id": "2026-12-18-verwerking",
     "date": "2026-12-18",
     "title": "Zien wat er met je opname, foto of video gebeurt",
@@ -40,9 +73,9 @@
       "Waar de server genoeg ervaring mee heeft, zie je ongeveer hoe lang het nog duurt. Zonder die ervaring staat er geen tijd.",
       "Lukte een stap niet, dan staat er waarom in gewone woorden, en kunnen jij en wie meekijkt het opnieuw proberen. Bandleden zien wie dat kan. In de bibliotheek staat dan ‘Mislukt’ bij jouw opname, en ‘Verwerken’ zolang de server nog bezig is.",
       "Bij foto's en video's zie je in je eigen uploads en in de grote weergave hoe het met de videokopie gaat. Een mislukte videokopie zie je nu ook, met Opnieuw proberen; delen kan gewoon, het origineel speelt al."
-      ]
-    },
-    {
+    ]
+  },
+  {
     "id": "2026-12-18-machines",
     "date": "2026-12-18",
     "title": "Beheer → Machines",
@@ -51,34 +84,9 @@
       "Onder Wat staat waar zie je per soort gegevens waar ze staan: opnames en Partijen, foto’s en video’s, de catalogus en de back-ups. Daar kies je ook de opslag en verhuis of controleer je de catalogus.",
       "Onder Wat draait waar kies je per soort taak waar die draait. Taken die niet naar een andere machine kunnen, zeggen waarom.",
       "Server houdt de status, Partijen per band, de wachtrij en de instellingen. Server inrichten en Overzicht leiden naar de juiste plek op Machines."
-      ]
-    },
-    {
-    "id": "2026-12-18-bronnen-kaart",
-    "date": "2026-12-18",
-    "title": "Bronnen: per dienst koppelen",
-    "items": [
-      "De knop Aanvullen bij een liedje heet nu Bronnen (ook onder Liedacties). Je ziet per dienst één regel, voor YouTube, Spotify, Deezer, MusicBrainz, de hoes en akkoorden uit de catalogus: wat gekoppeld is, door wie en hoe. Tekst of akkoorden zoeken start je onderaan.",
-      "Bij openen kijkt Akkoord alleen in de eigen catalogus van de server. Met Andere diensten zoeken op code, en na elke Overnemen, vraagt Akkoord de andere diensten naar dezelfde opname via de codes, nooit via de titel. Zeker of waarschijnlijk staat erbij. Overnemen bewaart alleen die bron als nieuwe versie van het liedje; Niet deze verbergt het voorstel op dit apparaat.",
-      "Zoeken doet elke dienst apart, alleen als je erop tikt. Zoeken op YouTube zegt hoeveel zoekopdrachten er vandaag nog over zijn. Een link plakken kan altijd.",
-      "Wijzigen zet de nieuwe link op de plek van de oude. Ontkoppelen haalt hem weg; terugzetten kan via Geschiedenis.",
-      "Eigen nummer, niet opzoeken: Akkoord zoekt het liedje dan nergens op. Met Toch opzoeken zet je dat terug.",
-      "Liedje zoeken zoekt de opname in MusicBrainz en de tekst bij LRCLIB. In het voorbeeld staan daarna dezelfde bronnen; alleen zekere voorstellen zijn al aangevinkt."
-      ]
-    },
-    {
-    "id": "2026-12-18-bronnen-codes",
-    "date": "2026-12-18",
-    "title": "Een liedje onthoudt bij welke opname het hoort",
-    "items": [
-      "Bovenaan een liedje kun je nu ISRC: en MusicBrainz: zetten, de codes van de opname. Met Bronnen: geen zoekt Akkoord dit liedje nooit op bij een muziekdienst, handig voor een eigen nummer.",
-      "Een Deezer-link mag als Link: in het liedje. Hij staat als knopje onder de titel en opent Deezer in een nieuw tabblad.",
-      "Achter een link mag een korte naam, zoals Link: https://… · live. Die staat op het knopje.",
-      "Codes, Bronnen en namen bij links komen niet op papier en niet in een deellink.",
-      "Bij Aanvullen zoekt Akkoord niet meer vanzelf op YouTube. Kent MusicBrainz geen video, plak dan zelf een link of zoek in een nieuw tabblad."
-      ]
-    },
-    {
+    ]
+  },
+  {
     "id": "2026-12-18-plan-meldingen",
     "date": "2026-12-18",
     "title": "Meldingen over het plan van je band",
@@ -86,9 +94,9 @@
       "Keurt de beheerder een aanvraag voor een ander plan goed of af, dan krijgen de leden van de band een melding die naar Plan en gebruik leidt.",
       "Een week voordat het plan afloopt krijgen de leden één herinnering.",
       "Staan meldingen aan op je apparaat, dan komen ze ook als pushbericht onder Invalverzoeken en beschikbaarheidsvragen. Daarin staat nooit de tekst van het plan of het bericht van de beheerder."
-      ]
-    },
-    {
+    ]
+  },
+  {
     "id": "2026-12-18-verwerker",
     "date": "2026-12-18",
     "title": "Golfvorm en luisterkopie kunnen op een tweede machine",
@@ -97,9 +105,9 @@
       "Beheerders: de verwerker die partijen maakt, kan nu ook de golfvorm en de lichte luisterversie van een opname maken. Zo hoeft de server zelf geen ffmpeg te hebben en wacht een nieuwe opname niet achter een lange klus.",
       "Onder Beheer → Verwerking kies je per soort taak waar die mag draaien: op deze server, op de verwerker met terugval naar deze server, of alleen op de verwerker.",
       "Bij elke taak zie je nu waar die draaide en, als hij mislukte, waarom. Titels en namen blijven verborgen."
-      ]
-    },
-    {
+    ]
+  },
+  {
     "id": "2026-12-18-catalogus-werker",
     "date": "2026-12-18",
     "title": "De muziekcatalogus kan bij de opslagwerker staan",
@@ -109,9 +117,9 @@
       "Is de werker even niet bereikbaar? Dan zegt Alleen lokaal 'Catalogus is nu niet bereikbaar' en zoekt Opnames zoeken gewoon verder bij de online diensten.",
       "Trekt de beheerder de opslagwerker in? Dan staat de catalogus uit tot een beheerder kiest waar hij staat. Opnames zoeken werkt dan met de online diensten.",
       "De werker krijgt alleen de ingetypte artiest, titel of Spotify-code, nooit songteksten, setlijsten of gegevens over leden en bands."
-      ]
-    },
-    {
+    ]
+  },
+  {
     "id": "2026-12-18-server-inrichten",
     "date": "2026-12-18",
     "title": "Server inrichten in Beheer",

@@ -96,7 +96,11 @@ try {
   await A.ev(typeQ('pedaal'));
   check(await A.until(`const h=document.querySelector('#srch h3'),o=document.querySelector('#srch .sropt');return h?.textContent.includes('instellingen')&&o?.textContent.includes('Pedaal')&&o.textContent.includes('Dit apparaat')`), 'pages and settings: "pedaal" finds Ik → Instellingen → Pedaal first');
   await A.ev(`document.querySelector('#srch input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`);
-  check(await A.until(`const b=document.querySelector('[data-ik=pedal]'),f=b?.closest('.field');return location.pathname.endsWith('/ik/instellingen')&&f&&f.classList.contains('plflash')&&(()=>{const r=b.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight})()`, 5000), 'Enter opens Instellingen, scrolled to Pedaal and highlighted');
+  // The highlight lasts about two seconds and the scroll is smooth: check that
+  // the field lights up, then that it rests inside the screen once the scroll
+  // has settled (the page may redraw in between; the field must stay put).
+  check(await A.until(`const f=document.querySelector('[data-ik=pedal]')?.closest('.field');return location.pathname.endsWith('/ik/instellingen')&&f?.classList.contains('plflash')`, 8000), 'Enter opens Instellingen with Pedaal highlighted');
+  check(await A.until(`const at=()=>{const r=document.querySelector('[data-ik=pedal]')?.getBoundingClientRect();return r&&r.top>=0&&r.bottom<=innerHeight&&Math.round(r.top)};const a=at();if(a===false||a===undefined)return false;await new Promise(ok=>setTimeout(ok,300));return at()===a`, 8000), 'Enter scrolls Instellingen to Pedaal');
   await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}))`);
   await A.until(`return !document.getElementById('srch').hidden`);
   await A.ev(typeQ('podiumlicht'));
