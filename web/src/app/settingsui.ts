@@ -68,16 +68,17 @@ export const sub = (title: string) => `<h4 class="ssub">${title}</h4>`;
 
 export interface Group { id: string; title: string; intro?: string; summary?: string; danger?: boolean }
 
-/** A group: heading, one-liner, then its rows (body). */
-export function group(g: Group, body: string, attrs = ''): string {
+/** A group: heading, one-liner, then its rows (body). base is the page of
+ *  the groups (Ik's Instellingen, or the band's). */
+export function group(g: Group, body: string, attrs = '', base = '/ik/instellingen'): string {
   return `<section class="sgroup${g.danger ? ' sgdanger' : ''}" data-group="${g.id}"${attrs ? ' ' + attrs : ''}>
-    <h3 class="sgh"><a class="sgback" href="/ik/instellingen" data-jump="" aria-label="${attr(t('set.backToAll'))}">${icon('back')}</a><span>${g.title}</span></h3>
+    <h3 class="sgh"><a class="sgback" href="${base}" data-jump="" aria-label="${attr(t('set.backToAll'))}">${icon('back')}</a><span>${g.title}</span></h3>
     ${g.intro ? `<p class="small sgi">${g.intro}</p>` : ''}${body}</section>`;
 }
 
 /** The jump list: one link per group; on a phone the list of groups itself. */
-export function jumpList(groups: Group[]): string {
-  return groups.map(g => `<a href="/ik/instellingen#${g.id}" data-jump="${g.id}"${g.danger ? ' class="jdanger"' : ''}><span class="jt">${g.title}</span>${g.summary ? `<span class="small js">${g.summary}</span>` : ''}${icon('right')}</a>`).join('');
+export function jumpList(groups: Group[], base = '/ik/instellingen'): string {
+  return groups.map(g => `<a href="${base}#${g.id}" data-jump="${g.id}"${g.danger ? ' class="jdanger"' : ''}><span class="jt">${g.title}</span>${g.summary ? `<span class="small js">${g.summary}</span>` : ''}${icon('right')}</a>`).join('');
 }
 
 /** Filter words: lower case, no accents, letters and digits only. */

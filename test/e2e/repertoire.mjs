@@ -67,8 +67,8 @@ try {
   check(wolf.every(Boolean), 'setup: De Wolven has 14 songs (12 covers, 2 of their own)');
 
   // ---------- Lars: the switch in Bandinstellingen ----------
-  await L.go('/band/instellingen');
-  check(await L.until(`return !!document.querySelector('#rpBand #rpOn')`), 'Bandinstellingen: the Repertoire-overlap section');
+  await L.go('/band/bandpagina#gevonden');
+  check(await L.until(`return !!document.querySelector('#rpBand #rpOn')`), 'Bandpagina → Gevonden worden: the Repertoire-overlap section');
   check(await L.ev(`return !document.getElementById('rpOn').checked&&document.querySelector('#rpBand .rplead').textContent.includes('Standaard staat dit uit')`), 'off by default, and it says so');
   check(await L.ev(`const t=document.getElementById('rpBand').textContent;return t.includes('titel en artiest')&&t.includes('Nooit songteksten, akkoorden of grepen')&&t.includes('Eigen nummers')`), 'it says what is compared and what never is');
   check(await L.ev(`return document.getElementById('rpOn').getAttribute('aria-label').includes('jams') && document.getElementById('rpBand').textContent.includes('een uur')`), 'the switch explains the jam comparison and its limit');
@@ -157,7 +157,7 @@ try {
   await shots(K, 'samen', '#scSamen');
 
   // ---------- switching off ----------
-  await L.go('/band/instellingen');
+  await L.go('/band/bandpagina#gevonden');
   await L.until(`return !!document.querySelector('#rpBand #rpOn')`);
   await L.ev(`document.getElementById('rpOn').click()`);
   check(await toast(L, /staat uit/), 'Lars switches it off');

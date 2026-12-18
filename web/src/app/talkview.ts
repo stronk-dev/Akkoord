@@ -376,6 +376,13 @@ export async function directorySettings(el: HTMLElement) {
     <div class="actions"><button class="pri">Bewaren</button></div></form>`;
 }
 
+/** Save the band's listing in the bandgids (Scene → Bands, and Band → Bandpagina). */
+export async function saveDirectory(f: HTMLFormElement) {
+  const val = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value.trim();
+  const r = await api('PUT', '/api/directory/profile', { listed: (f.elements.namedItem('listed') as HTMLInputElement).checked, city: val('city'), style: val('style'), about: val('about') });
+  toast(r.ok ? 'Bewaard.' : 'Bewaren lukte niet.', 3000, r.ok ? 'nod' : 'shake');
+}
+
 let dirSort = true, dirBadge = '';
 /** "Nieuwe ruimte met een andere band": pick the band from the band gids
  *  (one contact request; after their yes you share a space), or, for a band
@@ -700,10 +707,7 @@ async function submit(e: SubmitEvent) {
     go(`/overleg/${r.j.id}`);
     return;
   }
-  if (f.id === 'tProfile') {
-    const r = await api('PUT', '/api/directory/profile', { listed: (f.elements.namedItem('listed') as HTMLInputElement).checked, city: val('city'), style: val('style'), about: val('about') });
-    toast(r.ok ? 'Bewaard.' : 'Bewaren lukte niet.', 3000, r.ok ? 'nod' : 'shake');
-  }
+  if (f.id === 'tProfile') await saveDirectory(f);
 }
 
 // ---------- notices (top bar) ----------

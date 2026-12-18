@@ -122,10 +122,10 @@ try {
   await invite(A, A, B, 'lid', 'Bas');
   check(await tierOf(B) === 'lid', 'invite lid in a one-lid band: in at once');
 
-  // ---- the setting: Bandinstellingen → Nieuwe leden en invallers ----
+  // ---- the setting: Band → Instellingen → Toegang → Nieuwe leden en invallers ----
   await A.send('Page.bringToFront');
   await A.size(1440, 900);
-  await A.go('/band/instellingen');
+  await A.go('/band/instellingen#nieuweLeden');
   const set0 = await A.until(`const f=document.getElementById('secondLid');return f&&{off:f.querySelector('input[value="0"]').checked,text:f.textContent}`);
   check(set0 && set0.off && set0.text.includes('Wie uitnodigt, beslist') && set0.text.includes('overgenomen account'), 'setting: default is "Wie uitnodigt, beslist", each choice explained', set0);
   await A.ev(`document.getElementById('nieuweLeden').scrollIntoView()`);
@@ -223,7 +223,7 @@ try {
 
   // ---- switching the setting off needs the other lid ----
   await A.size(1440, 900);
-  await A.go('/band/instellingen');
+  await A.go('/band/instellingen#nieuweLeden');
   await A.until(`return !!document.querySelector('#secondLid input[value="0"]')`);
   await A.ev(`document.querySelector('#secondLid input[value="0"]').click()`);
   check(await A.until(`return document.getElementById('toast').textContent.includes('Zodra een ander lid')`), 'setting off: asks the other lid');
@@ -234,9 +234,9 @@ try {
   await B.click('#noticeBtn');
   check(await B.until(`return document.getElementById('inspB').textContent.includes('één lid weer genoeg')`), 'setting off: a notice in the other lid\'s bell', await B.ev(`return document.getElementById('inspB').textContent.slice(0,600)`));
   await B.ev(`[...document.querySelectorAll('#inspB [data-n]')].find(b=>b.textContent.includes('één lid weer genoeg')).click()`);
-  check(await B.until(`${path}==='/band/instellingen'&&!!document.querySelector('#oneLidReq [data-tapprove]')`), 'setting off: the notice opens Bandinstellingen with Goedkeuren');
+  check(await B.until(`${path}==='/band/instellingen'&&!!document.querySelector('#oneLidReq [data-tapprove]')`), 'setting off: the notice opens Band → Instellingen → Toegang with Goedkeuren');
   await B.size(390, 844);
-  await B.go('/band/instellingen');
+  await B.go('/band/instellingen#nieuweLeden');
   await B.until(`return !!document.querySelector('#oneLidReq [data-tapprove]')`);
   await B.ev(`document.getElementById('nieuweLeden').scrollIntoView()`);
   const fit = await B.ev(`const f=document.getElementById('secondLid');return f.getBoundingClientRect().right<=innerWidth+1&&document.scrollingElement.scrollWidth<=innerWidth+1`);
@@ -245,7 +245,7 @@ try {
   check(await B.until(`const x=document.querySelector('#oneLidReq [data-pending-tiers]');return x?.textContent.includes('Jolien · nieuw als invaller')&&x.textContent.includes('Groupie · van invaller naar lid')&&x.getBoundingClientRect().right<=innerWidth+1`),'decision names both pending changes on mobile');
   await B.click('#oneLidReq [data-tapprove]');
   check(await B.until(`return document.getElementById('toast').textContent.includes('wie uitnodigt, beslist weer')`), 'setting off: the other lid approves');
-  check(await B.until(`return document.getElementById('oneLidReq').hidden&&document.querySelector('#secondLid input[value="0"]').checked`), 'setting off: Bandinstellingen shows one lid deciding');
+  check(await B.until(`return document.getElementById('oneLidReq').hidden&&document.querySelector('#secondLid input[value="0"]').checked`), 'setting off: Toegang shows one lid deciding');
   check((await call(A, 'GET', '/api/band')).j?.second_lid === false, 'setting off: off for the band');
   check(await tierOf(J)==='invaller' && await tierOf(G)==='lid','one decision admits the joiner and promotes the existing player');
   await B.go('/band/leden');

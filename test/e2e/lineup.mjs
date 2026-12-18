@@ -129,12 +129,12 @@ try {
     await A.ev(`return document.getElementById('learnOverview')?.textContent`));
 
   // ---- Rustend ----
-  await A.go('/band/instellingen');
+  await A.go('/band/instellingen#rusten');
   await A.until(`return !!document.getElementById('restBtn')`);
   await armClick(A, '#restBtn');
   check(await A.until(`return document.getElementById('rustVotes')?.textContent.includes('Anna')`), 'rust: Anna\'s vote counts (1 of 2)');
   await B.size(1280, 860);
-  await B.go('/band/instellingen');
+  await B.go('/band/instellingen#rusten');
   await B.until(`return !!document.getElementById('restBtn')`);
   await armClick(B, '#restBtn');
   check(await B.until(`return document.getElementById('rustState')?.textContent.includes('rust de band')`, 12000), 'rust: the band rests');
@@ -142,9 +142,9 @@ try {
   const ed = await call(A, 'PUT', `/api/songs/${songs[0]}`, { body: 'Title: x', base: 1 });
   check(ed.status === 403 && ed.j?.reason === 'rustend', 'rust: edits are refused', ed);
   check((await call(A, 'GET', `/api/songs/${songs[0]}`)).status === 200, 'rust: reading works');
-  await A.go('/band/instellingen');
+  await A.go('/band/instellingen#rusten');
   // One band export (Exporteren, lid only); the old /api/export path answers with the same zip.
-  check(await A.until(`return !document.getElementById('exportBtn')&&document.querySelectorAll('#bExport').length===1`), 'one export button in Bandinstellingen (Exporteren)');
+  check(await A.until(`return !document.getElementById('exportBtn')&&document.querySelectorAll('#bExport').length===1`), 'one export button in Band → Instellingen (Exporteren)');
   const zip = await A.until(`const a=document.getElementById('bExport');if(!a)return null;const r=await fetch(a.getAttribute('href'));const b=new Uint8Array(await r.arrayBuffer());const s=new TextDecoder('latin1').decode(b);
     const o=await fetch('/api/export');const ob=new TextDecoder('latin1').decode(new Uint8Array(await o.arrayBuffer()));
     return {status:r.status,type:r.headers.get('Content-Type'),cd:r.headers.get('Content-Disposition'),pk:s.startsWith('PK'),index:s.includes('index.json'),song:/liedjes\\/Havenlicht-\\d+\\.txt/.test(s),vers:s.includes('/versies/'),
@@ -161,7 +161,7 @@ try {
   await armClick(S, '#byeWake');
   check(await S.until(`return document.getElementById('byeWake')?.disabled`), 'wekken: one vote (needs two)');
   check((await call(A, 'GET', '/api/rust')).j.resting, 'wekken: still resting after one vote');
-  await B.go('/band/instellingen');
+  await B.go('/band/instellingen#rusten');
   await B.until(`return !!document.getElementById('wakeBtn')`);
   await armClick(B, '#wakeBtn');
   check(await B.until(`return !(await (await fetch('/api/rust')).json()).resting`, 9000), 'wekken: two former lids wake the band');

@@ -1,7 +1,7 @@
 import { listenShots, MAKE_WAV } from './listenshots.mjs';
 // Browser test of the band page and the public band page (DESIGN §6.5, docs/SOCIAL.md §6; band leader, 16 Dec
 // 2026: "a walled garden for SIGNED IN. but some public features like a public profile, with specific
-// recordings, or links to spotify"): a lid edits the profile in Band → Profiel (bio, region, genres, links),
+// recordings, or links to spotify"): a lid edits the profile in Band → Bandpagina (bio, region, genres, links),
 // marks a confirmed gig public, switches on the public page and marks a published take Openbaar (own work,
 // with the sung-words warning). Takes on the band page (16 Dec):
 // the editor lists only the chosen takes, "Take kiezen…" searches the published ones and adds one, and a
@@ -50,15 +50,15 @@ try {
   const take = await A.until(`const l=await (await fetch('/api/recordings')).json();return l.find(r=>r.take&&r.state!=='uploading')`, 30000);
   check(take?.id > 0, 'the take exists', take);
 
-  // ----- Band → Profiel: bio, region, genres, links -----
-  await A.go('/band');
+  // ----- Band → Bandpagina: bio, region, genres, links -----
+  await A.go('/band/bandpagina');
   await A.until(`return document.querySelector('[data-b=edit]')`);
   await A.click('[data-b=edit]');
   await A.until(`return document.getElementById('bBio')`);
   await A.type('#bBio', 'Wij spelen folk uit de polder.');
   await A.ev(`document.querySelector('#bEdit .pri').click()`);
   check(await A.until(`return document.querySelector('#bHeadBox .bbio')?.textContent.includes('folk uit de polder')`), 'the bio is saved');
-  check(await A.until(`return document.querySelector('#bpForm select[name=region]')`, 8000), 'Band → Profiel has the band page form');
+  check(await A.until(`return document.querySelector('#bpForm select[name=region]')`, 8000), 'Band → Bandpagina has the band page form');
   await A.ev(`const f=document.getElementById('bpForm');f.region.value='utrecht';f.genres.value='folk, americana';f.spotify.value='https://open.spotify.com/artist/abc';f.website.value='https://profielband.example/';f.querySelector('.pri').click()`);
   check(await A.until(`return /Utrecht e\\.o\\. · folk, americana/.test(document.getElementById('bFacts')?.textContent)&&document.querySelector('#bFacts a[href^="https://open.spotify.com"]')`), 'the header shows region, genres and the Spotify link');
   await A.ev(`const f=document.getElementById('bpForm');f.instagram.value='https://evil.example/x';f.querySelector('.pri').click()`);
@@ -203,7 +203,7 @@ try {
   check(await A.until(`return /eigen werk/.test(document.getElementById('toast')?.textContent)`), 'and needs "Eigen werk" there too');
   await A.click('[data-bp=pubno]');
   check(await A.until(`const d=await (await fetch('/api/band/page')).json();return !document.getElementById('bpAsk')&&d.takes.find(t=>t.id===${take.id})?.public===false`), 'cancelled: not public');
-  await A.go('/band');
+  await A.go('/band/bandpagina');
   check(await A.until(`return document.querySelector('#bpTakes [data-take="${take.id}"]')&&document.querySelectorAll('#bpTakes [data-take]').length===1`, 8000), 'the editor lists the take put on from Opnames');
   await A.click(`#bpTakes [data-take="${take.id}"] [data-bp=tdel]`);
   check(await A.until(`return document.getElementById('bpNoTakes')`), 'the editor\'s remove button takes it off');
