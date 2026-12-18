@@ -392,9 +392,11 @@ optional `state`. The rules (docs/BANDS.md §13):
   (a token is either a band's or an account's). It renders every band of the account with the
   band feed's renderer, each as the account's tier there allows (`AccountFeedEvents`): lid and
   invaller as the band feed; aanhang confirmed gigs only, without note, setlist or the private
-  gig details; wacht, oud-lid and a removed member nothing; proposals never. Scene RSVPs,
-  invalbeurten and followed bands' public events are not in it: the public agenda and the
-  band pages have their own `.ics`. The token is in no export (only `created_at`), notice or
+  gig details; wacht, oud-lid and a removed member nothing; proposals never. Then, as in
+  Ik → Agenda, the scene events the person answered *going* (kind, band, day, part, start,
+  state; never the host's place or note) and the invalbeurten they accepted (instrument,
+  band, day, part, start, place, state). Followed bands' public events are not in it: the
+  public agenda and the band pages have their own `.ics`. The token is in no export (only `created_at`), notice or
   log; deleting the account drops it.
 
 ### 7.0.2 Social events and open jams (built Dec 2026, docs/social/BUILD.md agent E)
@@ -406,7 +408,8 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
 
 - **Visibility** `band | aanhang | hub`. *band*: the band (its aanhang still sees gigs in the
   planner, as before). *aanhang*: also the band's aanhang, any kind. *hub*: everyone signed in
-  (any band, any tier but wacht). Only a `bevestigd` event can be set to hub (409 `hub_state`),
+  (any band, any tier but wacht). Aanhang see an *aanhang* event only once it is
+  `bevestigd`. Only a `bevestigd` event can be set to hub (409 `hub_state`),
   and on every read a hub event that is no longer bevestigd counts as aanhang
   (`EffectiveVisibility`). Someone with an answer keeps seeing the event (also cancelled).
   `SceneVisible(vis, state, hostTier, rsvp)` is the one rule; a hidden event is a 404.
@@ -1373,7 +1376,9 @@ the routes each tier may call (`aanhangRoutes`, `personalRoutes` for
 for any other route, so a new endpoint is closed to aanhang until someone
 adds it on purpose. On the allowed routes the data is filtered:
 
-- *Planner*: aanhang gets gigs (`optreden`) only, no note, no availability
+- *Planner*: aanhang gets confirmed gigs (`optreden`, `bevestigd`) only, never an optie or
+  voorstel (band leader's decision, 18 Dec 2026; also their changes, the unseen badge and
+  search), no note, no availability
   grid, no other members' answers, and `setlist_titles` (titles, never a
   song body or setlist note); the unseen badge counts gigs only; `MyAgenda`
   (Ik) likewise, and the personal `.ics` feed carries only their confirmed gigs (§7.0.1).

@@ -2,11 +2,14 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
 )
 
 // TestPersonalAgendaFeed: one account in four bands at four tiers. The
@@ -146,5 +149,57 @@ func TestPersonalAgendaFeed(t *testing.T) {
 	}
 	if strings.Contains(all, tok) || !strings.Contains(all, "agenda_feed") {
 		t.Fatalf("export: token %v, names %s", strings.Contains(all, tok), zipNames(files))
+	}
+}
+
+// TestPersonalFeedSceneAndInval: the scene events I go to and the
+// invalbeurten I accepted are in my personal feed, with the fields
+// Ik → Agenda shows (never the host's planner note).
+func TestPersonalFeedSceneAndInval(t *testing.T) {
+	w := newInvalWorld(t)
+	ev := w.gig(invalDay+2, "")
+	var res struct{ Requests []store.InvalRequest }
+	want(t, w.lars.do("POST", "/api/planner/events/"+itoa(ev.ID)+"/invaller", map[string]any{"instruments": []string{"basgitaar"}, "region": "utrecht"}, &res), 201)
+	req := res.Requests[0]
+	want(t, w.kees.do("POST", "/api/invaller/vragen/"+itoa(req.ID), map[string]any{"answer": "kan"}, nil), 200)
+	p, _ := w.page(w.lars, ev.ID)
+	var ask int64
+	for _, a := range p.Requests[0].Answers {
+		if a.Name == "Kees" {
+			ask = a.ID
+		}
+	}
+	want(t, w.lars.do("POST", "/api/invaller/verzoeken/"+itoa(req.ID)+"/pick", map[string]any{"ask": ask, "text": "Top!"}, nil), 200)
+
+	// A De Wolven jam on the scene, with a planner note; Kees goes.
+	var jam store.Event
+	want(t, w.lars.do("POST", "/api/planner/events", map[string]any{"day": dayAhead(invalDay + 4), "part": "avond", "kind": "repetitie", "start": "20:00",
+		"place": "Geheim Hok", "note": "NotaHost", "state": "bevestigd"}, &jam), 201)
+	want(t, w.lars.do("PUT", "/api/scene/events/"+itoa(jam.ID), map[string]any{"visibility": "hub", "kind": "jam", "region": "Utrecht", "address": "Kerkstraat 1",
+		"rules": "Wees aardig", "instruments": map[string]int{"gitaar": 1}}, nil), 200)
+	want(t, w.kees.do("PUT", "/api/scene/events/"+itoa(jam.ID)+"/rsvp", map[string]any{"category": "publiek"}, nil), 200)
+
+	var feed struct{ Path string }
+	want(t, w.kees.do("POST", "/api/me/agenda/feed", nil, &feed), 200)
+	res2, err := http.Get(w.kees.url + feed.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res2.Body)
+	res2.Body.Close()
+	body := string(b)
+	for _, s := range []string{"SUMMARY:Invallen · basgitaar (avond) · De Wolven", "LOCATION:De Vorst", fmt.Sprintf("UID:inval-%d@", req.ID),
+		"SUMMARY:Open jam · De Wolven", fmt.Sprintf("UID:event-%d@", jam.ID)} {
+		if !strings.Contains(body, s) {
+			t.Errorf("feed lacks %q", s)
+		}
+	}
+	for _, s := range []string{"NotaHost", "Geheim Hok", "Kerkstraat"} {
+		if strings.Contains(body, s) {
+			t.Errorf("feed leaks %q", s)
+		}
+	}
+	if t.Failed() {
+		t.Log(body)
 	}
 }

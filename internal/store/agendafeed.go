@@ -52,11 +52,18 @@ func (s *Store) AccountFeed(ctx context.Context, token string) (int64, error) {
 	return acct, err
 }
 
-// FeedBand is one band's part of a personal feed.
+// FeedBand is one band's part of a personal feed. Label, when set, names
+// the events instead of their planner kind; UID is their UID prefix
+// ("event" when empty).
 type FeedBand struct {
 	Name   string
+	Label  string
+	UID    string
 	Events []Event
 }
+
+// sceneLabel and the invaller label follow Ik → Agenda (commitmentLabel).
+var sceneLabel = map[string]string{"jam": "Open jam", "open": "Open repetitie", "gig": "Optreden"}
 
 // AccountFeedEvents lists, per band of the account, the events from `from`
 // (YYYY-MM-DD) on as the account's tier in that band allows:
@@ -66,7 +73,12 @@ type FeedBand struct {
 //     name; the gig details keep only their public part (times, address,
 //     parking), as in aanhang's planner;
 //   - wacht, oud-lid or a removed member: nothing.
-func (s *Store) AccountFeedEvents(ctx context.Context, acct int64, from string) ([]FeedBand, error) {
+//
+// Then, as in Ik → Agenda (MyAgenda): scene events the account answered
+// "going" (kind, band, day, part, start and state; never the host's place
+// or note) and invalbeurten it accepted (instrument, band, day, part,
+// start, place and state), until `to`.
+func (s *Store) AccountFeedEvents(ctx context.Context, acct int64, from, to string) ([]FeedBand, error) {
 	ms, err := s.AccountMembers(ctx, acct)
 	if err != nil {
 		return nil, err
@@ -84,6 +96,33 @@ func (s *Store) AccountFeedEvents(ctx context.Context, acct int64, from string) 
 			evs = aanhangFeed(evs)
 		}
 		out = append(out, FeedBand{Name: m.Workspace.Name, Events: evs})
+	}
+	seen := map[int64]bool{}
+	for _, b := range out {
+		for _, e := range b.Events {
+			seen[e.ID] = true
+		}
+	}
+	mine, err := s.MyAgenda(ctx, acct, from, to)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range mine {
+		e := Event{ID: a.ID, Day: a.Day, Part: a.Part, Start: a.Start, State: a.State}
+		switch a.Source {
+		case "scene":
+			if seen[a.ID] {
+				continue
+			}
+			label := sceneLabel[a.Kind]
+			if label == "" {
+				label = a.Kind
+			}
+			out = append(out, FeedBand{Name: a.Band, Label: label, Events: []Event{e}})
+		case "invaller":
+			e.ID, e.Place = a.Request, a.Place
+			out = append(out, FeedBand{Name: a.Band, Label: "Invallen · " + a.Kind, UID: "inval", Events: []Event{e}})
+		}
 	}
 	return out, nil
 }

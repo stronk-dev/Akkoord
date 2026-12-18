@@ -2,7 +2,9 @@ package server
 
 // The personal agenda feed (Ik → Agenda → Abonneren): one secret .ics URL
 // per account with the events of all its bands, each as the account's tier
-// there allows (store.AccountFeedEvents). It is served on the band feed's
+// there allows (store.AccountFeedEvents), plus the scene events the person
+// said they go to and the invalbeurten they accepted, with the fields
+// Ik → Agenda shows. It is served on the band feed's
 // own path, /cal/<token>.ics: a token is either a band's or an account's.
 //
 //	GET    /api/me/agenda/feed   {on, since}
@@ -63,7 +65,7 @@ func (s *server) personalCalendar(w http.ResponseWriter, r *http.Request, tok st
 		return
 	}
 	from := time.Now().AddDate(0, -6, 0).Format("2006-01-02")
-	bands, err := s.st.AccountFeedEvents(r.Context(), acct, from)
+	bands, err := s.st.AccountFeedEvents(r.Context(), acct, from, time.Now().AddDate(2, 0, 0).Format("2006-01-02"))
 	if err != nil {
 		serverErr(w, err)
 		return

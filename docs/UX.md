@@ -447,7 +447,9 @@ excludes cancellations from clashes and shows how bookings affect availability.
 *Abonneren in je agenda-app* (a fold above the list) makes one secret `.ics` link for all
 the person's bands, shown once with *Kopiëren* and *Openen in agenda-app* (webcal); *Nieuwe
 link maken* (two taps) stops the old one and *Intrekken* (two taps) stops it. Each band is
-in it as the person's tier there allows (aanhang: confirmed gigs only; proposals never).
+in it as the person's tier there allows (aanhang: confirmed gigs only; proposals never), plus
+the scene events they go to and the invalbeurten they accepted. Aanhang see only confirmed
+gigs in the list too.
 
 **Band page** (`/scene/bands/{id}`): another band's name (and city, style,
 about when it is in the directory), why you see it ("iemand van jullie speelt ook

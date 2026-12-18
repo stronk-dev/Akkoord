@@ -201,7 +201,7 @@ function feedPanel(d: HTMLDetailsElement) {
   const b = d.querySelector<HTMLElement>('#agFeedB')!;
   const draw = () => {
     const path = url ? new URL(url).pathname : '';
-    b.innerHTML = `<p>Met deze geheime link zet je de afspraken van al je bands in je eigen agenda-app: per band wat je daar mag zien (als aanhang alleen bevestigde optredens, nooit voorstellen). Wie de link heeft, ziet die afspraken (geen liedteksten).</p>
+    b.innerHTML = `<p>Met deze geheime link zet je de afspraken van al je bands in je eigen agenda-app: per band wat je daar mag zien (als aanhang alleen bevestigde optredens, nooit voorstellen), plus de scene-afspraken waar je bij bent en je invalbeurten. Wie de link heeft, ziet die afspraken (geen liedteksten).</p>
       ${url ? `<textarea class="code" readonly id="agFeedUrl" aria-label="Agenda-link">${esc(url)}</textarea>
         <div class="row"><button class="pri" data-af="copy">${icon('copy')} Kopiëren</button><a href="webcal://${esc(location.host + path)}">Openen in agenda-app</a></div>
         <p>Bewaar hem nu: we tonen hem maar één keer. Kwijt? Maak een nieuwe; de oude stopt dan.</p>`

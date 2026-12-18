@@ -525,22 +525,33 @@ func icsCalendar(name, host string, bands []store.FeedBand) string {
 		host = "akkoord"
 	}
 	for _, fb := range bands {
-		band := fb.Name
+		band, uid := fb.Name, fb.UID
+		if uid == "" {
+			uid = "event"
+		}
 		for _, e := range fb.Events {
 			d, err := time.Parse("2006-01-02", e.Day)
 			if err != nil || e.State == "voorstel" {
 				continue // a candidate date is not in anyone's calendar yet
 			}
 			add("BEGIN:VEVENT")
-			add(fmt.Sprintf("UID:event-%d@%s", e.ID, icsText(host)))
-			add("DTSTAMP:" + time.Unix(e.UpdatedAt, 0).UTC().Format("20060102T150405Z"))
-			add(fmt.Sprintf("SEQUENCE:%d", e.Rev-1))
-			title := kindName[e.Kind] + " (" + e.Part + ")"
+			add(fmt.Sprintf("UID:%s-%d@%s", uid, e.ID, icsText(host)))
+			stamp := e.UpdatedAt
+			if stamp == 0 {
+				stamp = time.Now().Unix()
+			}
+			add("DTSTAMP:" + time.Unix(stamp, 0).UTC().Format("20060102T150405Z"))
+			add(fmt.Sprintf("SEQUENCE:%d", max(e.Rev-1, 0)))
+			kind := kindName[e.Kind]
+			if fb.Label != "" {
+				kind = fb.Label
+			}
+			title := kind + " (" + e.Part + ")"
 			if e.Start != "" {
 				start, _ := time.Parse("2006-01-02 15:04", e.Day+" "+e.Start)
 				add("DTSTART:" + start.Format("20060102T150405"))
 				add("DURATION:PT3H")
-				title = kindName[e.Kind]
+				title = kind
 			} else {
 				add("DTSTART;VALUE=DATE:" + d.Format("20060102"))
 				add("DTEND;VALUE=DATE:" + d.AddDate(0, 0, 1).Format("20060102"))

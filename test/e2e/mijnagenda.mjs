@@ -2,7 +2,7 @@
 // DESIGN §7.0.1): Anna is lid of De Wolven and aanhang of Koperkapel. She
 // makes one secret .ics link for both bands: De Wolven's rehearsal and optie
 // are in it, of Koperkapel only the confirmed gig (no optie, no rehearsal, no
-// note), never a proposal. The link is shown once; a new link stops the old
+// note), never a proposal; Ik → Agenda shows aanhang the same. The link is shown once; a new link stops the old
 // one, and Intrekken gives 404.
 // usage: node test/e2e/mijnagenda.mjs <baseURL> <newWolven> <newKoperkapel> <directKoperkapel> <db>   (see run.sh)
 import { execFileSync } from 'node:child_process';
@@ -44,6 +44,9 @@ try {
 
   // ---------- make the link ----------
   check(await openFeed(A) === 'Link maken', 'no link yet: Link maken');
+  // In the app too, aanhang see only Koperkapel's confirmed gig.
+  check(await A.until(`const t=document.querySelector('.agList')?.textContent||'';return t.includes('Paradiso Zaal')&&t.includes('Wolvenoptie')`), 'Ik → Agenda lists both bands');
+  check(await A.ev(`const t=document.querySelector('.agList').textContent;return !t.includes('Koperoptie')&&!t.includes('Koperhok')`), 'Ik → Agenda: no optie or rehearsal of the aanhang band');
   await A.click('#agFeedB [data-af=new]');
   const url = await A.until(`return document.getElementById('agFeedUrl')?.value`);
   check(/^https?:\/\/[^/]+\/cal\/[\w-]+\.ics$/.test(url || ''), 'the link is shown once', url);
