@@ -49,7 +49,7 @@ test('a fresh server: keyless sources make song lookup Aan; extras are listed wi
 
 test('the Spotify note suggests this server\'s callback as redirect URI', () => {
   const f = fresh();
-  assert.match(item(byId(f).liedjes, 'Spotify').note, /developer\.spotify\.com.*Web API.*het adres van deze server\/api\/oauth\/spotify\/callback in \(voor koppelen per lid/);
+  assert.match(item(byId(f).liedjes, 'Spotify').note, /developer\.spotify\.com.*Web API.*het adres van deze server\/api\/oauth\/spotify\/callback in .*Premium.*Spotify koppelen per lid aanzet.*User Management/);
   f.origin = 'https://akkoord.example';
   const note = item(byId(f).liedjes, 'Spotify').note;
   assert.match(note, /redirect-URI https:\/\/akkoord\.example\/api\/oauth\/spotify\/callback in/);

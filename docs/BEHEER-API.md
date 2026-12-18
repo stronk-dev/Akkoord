@@ -13,7 +13,7 @@ Every `/api/admin` route requires an administrator and a fresh credential check.
 | `stale_backup` | A configured stamp is missing or more than 36 hours old. An unset stamp belongs on the setup checklist. |
 | `disks` | Labels `db`, `recordings` and `media` whose configured filesystem has less than 20% available. Several directories may share a filesystem. |
 
-This check only reads counters, worker state, the backup timestamp and filesystem statistics. `GET /api/admin/health` provides details, including `total` and `free` in bytes on supported filesystems. It also walks the local folders for a usage breakdown. The overview's `ceilings` holds deployment settings. `parts_workspace` zero means all workspaces. A positive value restricts the separator to that band.
+This check only reads counters, worker state, the backup timestamp and filesystem statistics. `GET /api/admin/health` provides details, including `total` and `free` in bytes on supported filesystems. It also walks the local folders for a usage breakdown. The overview's `ceilings` holds deployment settings and what this server can run.
 
 ## Find a band or person
 

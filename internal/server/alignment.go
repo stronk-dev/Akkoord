@@ -42,7 +42,7 @@ func (s *server) alignments(w http.ResponseWriter, r *http.Request) {
 			storeErr(w, err)
 			return
 		}
-		if list.Automatic && !s.ffEnabled() {
+		if list.Automatic && !s.alignRuns() {
 			list.Automatic = false
 			list.Reason = "server"
 		}

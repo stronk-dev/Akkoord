@@ -47,7 +47,6 @@ After that, members invite each other in the app, and new bands can ask for a pl
 | `-data` | `akkoord.db` | The SQLite database. |
 | `-public-url` | `$AKKOORD_PUBLIC_URL` | The address people use, e.g. `https://akkoord.example`. Passkeys need it (its host is the relying party). |
 | `-recordings` | `recordings/` next to the database | Session recordings (audio files). |
-| `-stems-workspace` | all | Limit Partijen to a single existing positive band ID. |
 | `-machines-listen` | `$AKKOORD_MACHINES_LISTEN`, off | Private listener for [linked machines](deploy/machine/README.md) (comma-separated ip:port; loopback, private or link-local only; deploy defaults it to `127.0.0.1:42090`). Machines do storage, the catalogue, Partijen and processing once an admin gives them duties in Beheer → Machines. |
 | `-max-recording-mb` | 2048 | Largest recording upload. |
 | `-recording-reserve-mib` | `$AKKOORD_RECORDING_RESERVE_MIB` or 256 | Keep this many MiB free on the local recordings volume. Use a positive whole number. An explicit flag takes precedence. |

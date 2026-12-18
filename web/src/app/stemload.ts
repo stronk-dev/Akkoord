@@ -8,7 +8,7 @@ interface Device {
 }
 export interface StemInfo {
   stems?: StemLoad | null;
-  stems_worker?: {workspace:number;seen?:number;stale?:boolean;paused?:boolean;model?:string;version?:string;machine?:string;name?:string};
+  stems_worker?: {seen?:number;stale?:boolean;paused?:boolean;model?:string;version?:string;machine?:string;name?:string};
   stems_queue?: { queued: number; running: number; done: number; failed: number };
 }
 interface StemLoad {

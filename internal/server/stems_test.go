@@ -85,7 +85,7 @@ func TestPartsOverMachineLink(t *testing.T) {
 	call(a, "/status", []byte(`{"device":"unexpected"}`), 400)
 	call(a, "/status", []byte(`{"version":"private path"}`), 400)
 	call(a, "/status", []byte(`{"model":"missing","version":"v2026.12.17.3"}`), 204)
-	if st, report := s.stems.observation(s, 0); st != nil || report["model"] != "missing" || report["machine"] != kelder || report["stale"] != false || s.partsAvailable() {
+	if st, report := s.stems.observation(s); st != nil || report["model"] != "missing" || report["machine"] != kelder || report["stale"] != false || s.partsAvailable() {
 		t.Fatalf("recent failed model preflight: %v", report)
 	}
 	call(a, "/status", []byte(`{"device":"cpu","devices":[{"id":"cpu"}]}`), 204)
@@ -203,9 +203,9 @@ func TestPartsOverMachineLink(t *testing.T) {
 	r.until("lanes stopped", func() bool { return lane().Base == "" })
 }
 
-// One band only (AKKOORD_STEMS_WORKSPACE): other bands are not queued and
-// keep their ready sets.
-func TestStemsWorkspace(t *testing.T) {
+// Every band gets Partijen from a machine with the duty: no setting limits
+// them to one band (the plan and the band's own choice decide).
+func TestStemsEveryBand(t *testing.T) {
 	ctx := t.Context()
 	check := func(err error) {
 		t.Helper()
@@ -215,39 +215,28 @@ func TestStemsWorkspace(t *testing.T) {
 	}
 	r := machineSetup(t, WithRecordings(t.TempDir(), 1<<20))
 	s := r.link.s
-	other, err := s.st.CreateWorkspace(ctx, "Other")
-	check(err)
-	ws, err := s.st.CreateWorkspace(ctx, "Trial")
-	check(err)
-	s.st.PartsWorkspace = ws
-	a := joined(t, r.ts, s.st, ws, "One")
-	b := joined(t, r.ts, s.st, other, "Two")
 	data := partFixture()
 	m, lane := r.fakeMachine("kelder", "parts")
 	r.duty(m, "job:parts", true, 200)
 	r.until("lanes", func() bool { return lane().Has("job:parts") })
 	code, raw := laneCall(t, lane(), "GET", "/m/v1/jobs/ready", nil, nil)
-	var status struct{ Workspace int64 }
+	var status struct{ Workspace *int64 }
 	check(json.Unmarshal(raw, &status))
-	if code != 200 || status.Workspace != ws {
-		t.Fatal(code, status)
+	if code != 200 || status.Workspace == nil || *status.Workspace != 0 {
+		t.Fatal("ready must report all bands", code, string(raw))
 	}
 	code, _ = laneCall(t, lane(), "POST", "/m/v1/jobs/status", []byte(`{"device":"cpu","devices":[{"id":"cpu"}]}`), map[string]string{"X-Model": stemsModel})
 	want(t, code, 204)
-	var v partStatus
-	foreign, rid := partUpload(t, b, data)
-	want(t, b.do("GET", foreign+"/parts", nil, &v), 200)
-	if v.Available || v.Retry || v.State != "queued" {
-		t.Fatal("machine offered to another band", v)
-	}
-	want(t, b.do("POST", foreign+"/parts", nil, nil), 409)
-	if p, err := s.st.Parts(ctx, other, rid, 0); err != nil || p.JobID != 0 {
-		t.Fatal("queued out-of-scope upload", err)
-	}
-	path, _ := partUpload(t, a, data)
-	want(t, a.do("GET", path+"/parts", nil, &v), 200)
-	if !v.Available || v.State != "queued" {
-		t.Fatal("machine missing on selected band", v)
+	for _, name := range []string{"Een", "Twee"} {
+		ws, err := s.st.CreateWorkspace(ctx, name)
+		check(err)
+		c := joined(t, r.ts, s.st, ws, "Lid "+name)
+		path, _ := partUpload(t, c, data)
+		var v partStatus
+		want(t, c.do("GET", path+"/parts", nil, &v), 200)
+		if !v.Available || v.State != "queued" {
+			t.Fatal("band without Partijen", name, v)
+		}
 	}
 	code, _ = laneCall(t, lane(), "POST", "/m/v1/jobs/claim", []byte("{}"), map[string]string{"X-Model": stemsModel})
 	want(t, code, 200)
@@ -262,7 +251,7 @@ func TestProcessingMachineObservation(t *testing.T) {
 	b.mu.Lock()
 	b.workers[m] = &procMachine{id: m, last: time.Now().Add(-91 * time.Second), snapshot: &stemload.Status{Model: "ready"}}
 	b.mu.Unlock()
-	if st, rep := b.observation(s, 42); st != nil || rep["workspace"] != int64(42) || rep["stale"] != true || rep["machine"] != m {
+	if st, rep := b.observation(s); st != nil || rep["stale"] != true || rep["machine"] != m {
 		t.Fatalf("stale machine: %v", rep)
 	}
 	// A revoked machine's report is gone.
@@ -270,7 +259,7 @@ func TestProcessingMachineObservation(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.release(m)
-	if _, rep := b.observation(s, 42); rep["machine"] != nil {
+	if _, rep := b.observation(s); rep["machine"] != nil {
 		t.Fatalf("revoked machine still observed: %v", rep)
 	}
 }

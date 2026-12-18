@@ -42,7 +42,7 @@ func TestCapabilityQueueGates(t *testing.T) {
 	song, err := s.CreateSong(ctx, 1, 1, "Title: Maanlicht\n[Vers]\nOnder de maan\n")
 	check(err)
 	exec("UPDATE recordings SET kind='original',song_id=? WHERE id=1", song.ID)
-	s.PartsWorkspace = 1
+	exec("DELETE FROM recordings WHERE workspace_id=2") // one band's queue
 	r.Kinds = []string{"parts"}
 	check(s.SetPartsPolicy(ctx, CLI, 1, "takes", 1, 1))
 	j := take("parts")

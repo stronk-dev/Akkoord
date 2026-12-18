@@ -9,10 +9,6 @@ import (
 
 const partsModelSQL = `, coalesce((SELECT model_set FROM recording_parts WHERE recording_id=r.id AND audio_rev=r.audio_rev),'')`
 
-func (s *Store) PartsAllowed(ws int64) bool {
-	return s.PartsWorkspace == 0 || s.PartsWorkspace == ws
-}
-
 // A policy can pause an automatic row between claims. Keep its identity,
 // attempt count and failure budget intact while it waits.
 const partsEligible = `EXISTS (SELECT 1 FROM part_sources src WHERE src.id=j.recording_id AND src.workspace_id=j.workspace_id AND src.eligible)`
@@ -28,11 +24,11 @@ func (s *Store) scheduleParts(ctx context.Context, q queryer, id, gen int64, pre
  WHEN r.source_rev>0 OR r.kind!='session' THEN 5000000000
  ELSE r.created_at END
  FROM part_sources r LEFT JOIN recording_parts rp ON rp.recording_id=r.id
- WHERE (?4=0 OR r.workspace_id=?4) AND (?2=0 OR r.id=?2) AND r.eligible AND coalesce(rp.gen,0)<?3
+ WHERE (?2=0 OR r.id=?2) AND r.eligible AND coalesce(rp.gen,0)<?3
  ORDER BY r.id DESC
  ON CONFLICT(recording_id,kind,chapter) DO UPDATE SET state='queued',spec_json=excluded.spec_json,
  priority=excluded.priority,updated_at=?1,error='',failures=0,runner_id='',lease_until=0,not_before=0,result=0
- WHERE json_extract(jobs.spec_json,'$.gen')<?3 AND (NOT ?5 OR jobs.state!='leased')`, nowMS(), id, gen, s.PartsWorkspace, preserveLease)
+ WHERE json_extract(jobs.spec_json,'$.gen')<?3 AND (NOT ?4 OR jobs.state!='leased')`, nowMS(), id, gen, preserveLease)
 	return err
 }
 
@@ -79,9 +75,6 @@ func (s *Store) Parts(ctx context.Context, ws, id, viewer int64) (p PartSet, err
 // Only the current uploader/helpers can request a deferred source or retry
 // failure. Recheck access after taking the writer lock, before scheduling.
 func (s *Store) RequestParts(ctx context.Context, ws, id, member, audioRev, gen int64) error {
-	if !s.PartsAllowed(ws) {
-		return ErrStale
-	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `INSERT INTO part_requests(recording_id,audio_rev)
  SELECT r.id,r.audio_rev FROM recordings r JOIN part_sources src ON src.id=r.id
@@ -151,7 +144,7 @@ func (s *Store) ReserveParts(ctx context.Context, p *PartSet, previous string) e
 func (s *Store) InstallParts(ctx context.Context, p PartSet, previous string) error {
 	j, ok := ctx.Value(leaseKey{}).(Job)
 	if !ok || j.Workspace != p.Workspace || j.Recording != p.Recording ||
-		!(j.Kind == "storage" || j.Kind == "parts" && j.Input.Gen == p.Gen && s.PartsAllowed(j.Workspace)) {
+		!(j.Kind == "storage" || j.Kind == "parts" && j.Input.Gen == p.Gen) {
 		return ErrLease
 	}
 	if p.Policy != p.WantedPolicy && !(j.Kind == "parts" && p.Policy == "local" && (p.WantedPolicy == "local+s3" || p.WantedPolicy == "s3+local")) {
@@ -245,14 +238,14 @@ func (s *Store) FinishRetiredPart(ctx context.Context, key string, deleted bool)
 	return err
 }
 
-// PartsQueue counts work in the configured scope, independent of the admin job list's 50-row
+// PartsQueue counts work across all bands, independent of the admin job list's 50-row
 // limit. Never include a filename, an uploader or a recording identifier.
 func (s *Store) PartsQueue(ctx context.Context) (map[string]int64, error) {
 	var queued, running, done, failed int64
 	err := s.DB.QueryRowContext(ctx, `SELECT count(*) FILTER(WHERE state='queued'),
  count(*) FILTER(WHERE state='leased'),count(*) FILTER(WHERE state='done'),
- count(*) FILTER(WHERE state='failed') FROM jobs j WHERE kind='parts' AND (?1=0 OR workspace_id=?1)
- AND (state IN ('leased','done') OR `+partsEligible+`)`, s.PartsWorkspace).Scan(&queued, &running, &done, &failed)
+ count(*) FILTER(WHERE state='failed') FROM jobs j WHERE kind='parts'
+ AND (state IN ('leased','done') OR `+partsEligible+`)`).Scan(&queued, &running, &done, &failed)
 	if err != nil {
 		return nil, err
 	}

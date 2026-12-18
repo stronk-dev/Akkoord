@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -32,12 +31,6 @@ const stemsModel = version.ComputeProtocol
 
 // SHA-256 of the concatenated lowercase export hashes in tools/stems/weights.py.
 const stemsWeights = "455a8c456ecd1a6bd6d362636cd775048ded8b13873d9a6029cae810c5edbb2e"
-
-// WithPartsWorkspace limits Partijen to one band (AKKOORD_STEMS_WORKSPACE),
-// whichever machine makes them. 0 is every band by its own setting.
-func WithPartsWorkspace(workspace int64) Option {
-	return func(s *server) { s.st.PartsWorkspace = workspace }
-}
 
 // stemsBridge is the jobs lane of the machine link (machines.go): what each
 // processing machine last reported and the attempts it holds. Machines are
@@ -149,12 +142,12 @@ const machineStale = 90 * time.Second
 
 // observation is the Partijen machine's state for the health page: the
 // freshest machine with the Partijen duty.
-func (b *stemsBridge) observation(s *server, workspace int64) (*stemload.Status, map[string]any) {
+func (b *stemsBridge) observation(s *server) (*stemload.Status, map[string]any) {
 	duties := s.duties()
 	names := s.machineNames(context.Background())
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	m := map[string]any{"workspace": workspace, "paused": false}
+	m := map[string]any{"paused": false}
 	var best *procMachine
 	for id, w := range b.workers {
 		if slices.Contains(duties[id], "job:parts") && (best == nil || w.last.After(best.last)) {
@@ -268,7 +261,8 @@ func (s *server) jobsLane(w http.ResponseWriter, r *http.Request, m store.Machin
 	route := r.Method + " " + r.URL.Path
 	switch route {
 	case "GET /ready":
-		writeJSON(w, 200, map[string]any{"workspace": s.st.PartsWorkspace, "connected": true, "jobs": version.JobsProtocol, "ranges": true})
+		// workspace 0: every band by its own setting (older machines check it).
+		writeJSON(w, 200, map[string]any{"workspace": 0, "connected": true, "jobs": version.JobsProtocol, "ranges": true})
 		return
 	case "POST /status":
 		var st stemload.Status
@@ -302,7 +296,7 @@ func (s *server) jobsLane(w http.ResponseWriter, r *http.Request, m store.Machin
 		w.WriteHeader(204)
 		return
 	case "POST /claim":
-		w.Header().Set("X-Workspace", strconv.FormatInt(s.st.PartsWorkspace, 10))
+		w.Header().Set("X-Workspace", "0")
 		s.claimStem(w, r, m)
 		return
 	case "GET /source", "POST /heartbeat", "POST /yield", "POST /complete", "POST /fail":
@@ -328,7 +322,7 @@ func (s *server) jobsLane(w http.ResponseWriter, r *http.Request, m store.Machin
 		w.WriteHeader(409)
 		return
 	}
-	if a == nil || !s.st.PartsAllowed(a.claim.Workspace) || a.ctx.Err() != nil || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Lease")), []byte(a.lease)) != 1 {
+	if a == nil || a.ctx.Err() != nil || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Lease")), []byte(a.lease)) != 1 {
 		w.WriteHeader(409)
 		return
 	}

@@ -7,7 +7,7 @@ interface Band {
   id: number; band: string; override: Rule | '';
   bytes: number; queued: number; deferred: number; running: number;
 }
-interface Report { rev: number; default: Rule; workspace: number; bands: Band[] }
+interface Report { rev: number; default: Rule; bands: Band[] }
 interface Preview {
   rev: number; defer: number; resume: number; defer_bytes: number; resume_bytes: number;
   unknown: number; bytes: number; running: number;
@@ -52,7 +52,7 @@ export async function drawPartPolicy(box: HTMLElement,
   function selectScope() {
     generation++;
     const band = report.bands.find(b => b.id === +scope.value);
-    const affected = band ? [band] : report.bands.filter(b => !b.override && (!report.workspace || b.id === report.workspace));
+    const affected = band ? [band] : report.bands.filter(b => !b.override);
     const total = (key: 'bytes' | 'queued' | 'deferred' | 'running') => affected.reduce((n, b) => n + b[key], 0);
     initial = band ? band.override : report.default;
     rule.innerHTML = (band ? '<option value="">Standaard volgen</option>' : '') +
@@ -60,12 +60,10 @@ export async function drawPartPolicy(box: HTMLElement,
     // Mark the saved value so the admin live refresh preserves unsaved choices.
     for (const opt of rule.options) opt.defaultSelected = opt.value === initial;
     rule.value = initial;
-    rule.disabled = !!(band && report.workspace && report.workspace !== band.id);
-    hint.textContent = rule.disabled ? 'De bewerkingsmachine is voor deze band uitgeschakeld.' :
-      (band ? 'Serverstandaard: ' + labels[report.default] + '. ' : 'Voor bands zonder eigen keuze. ') +
-      'Onder liedtracks vallen thuisopnames en originele nummers. Kies je alleen takes en liedtracks, dan kun je andere opnames apart aanvragen.' +
-      (report.workspace && !band ? ' Alleen de actieve band telt nu mee. De standaard geldt ook als er later bands bijkomen.' : '');
-    counts.textContent = rule.disabled ? '' : `${size(total('bytes'))} in gebruik · ${total('queued')} in de wachtrij · ${total('running')} bezig · ${total('deferred')} op aanvraag`;
+    rule.disabled = false;
+    hint.textContent = (band ? 'Serverstandaard: ' + labels[report.default] + '. ' : 'Voor bands zonder eigen keuze. ') +
+      'Onder liedtracks vallen thuisopnames en originele nummers. Kies je alleen takes en liedtracks, dan kun je andere opnames apart aanvragen.';
+    counts.textContent = `${size(total('bytes'))} in gebruik · ${total('queued')} in de wachtrij · ${total('running')} bezig · ${total('deferred')} op aanvraag`;
     status.replaceChildren();
   }
   function show(data: Report, selected: number) {
