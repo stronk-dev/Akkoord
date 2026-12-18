@@ -45,7 +45,7 @@ function setup(list:HTMLElement, all:Journey[]) {
     <p class="small">Per onderdeel wat aan staat, wat ontbreekt en wat daarvoor nodig is. Afgeleid van de echte instellingen; niets start vanzelf.</p>
     <div class="admsetup">${all.map(j=>`<article class="admcard" data-journey="${j.id}" data-state="${j.state}">
       <div class="admrow"><h4 class="grow">${esc(j.title)}</h4><span class="admpill${j.state==='aan'?'':' warn'}">${STATE[j.state]}</span></div>
-      <ul>${j.items.map(i=>`<li data-on="${i.on}"${i.optional?' data-optional':''}>${icon(i.on?'check':i.optional?'info':'warn')}
+      <ul>${j.items.map(i=>`<li data-item="${esc(i.label)}" data-on="${i.on}"${i.optional?' data-optional':''}>${icon(i.on?'check':i.optional?'info':'warn')}
         <div><b>${esc(i.label)}</b>${!i.on&&!i.optional&&i.need?` <span class="small">· nodig: ${NEED[i.need]}</span>`:''}${i.note?`<div class="small">${esc(i.note)}</div>`:''}</div></li>`).join('')}</ul>
       <a class="btn sm" data-setup-action href="${esc(j.action.to)}">${esc(j.action.label)} ${icon('right')}</a></article>`).join('')}</div></details>`;
 }
@@ -94,6 +94,6 @@ export const dashboardStyle=`
 .admsetup li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px;align-items:start;font-size:14px}
 .admsetup li svg{width:18px;height:18px;margin-top:2px}
 .admsetup li[data-on=true] svg{color:var(--accent-text)}
-.admsetup [data-setup-action]{justify-self:start;display:inline-flex;align-items:center;gap:6px;min-height:40px}
+#admSetup [data-setup-action]{justify-self:start;display:inline-flex;align-items:center;gap:6px;min-height:40px;max-width:100%}
 
 `;

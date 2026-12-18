@@ -77,7 +77,7 @@ try {
   const songs = await A.until(journey('liedjes'));
   check(songs.state==='deels' && /Deezer/.test(songs.text) && songs.text.includes('Spotify') && /nodig: sleutel/.test(songs.text) && songs.text.includes('Geplakte YouTube-links werken zonder sleutel'),
     'fresh server: song lookup is partly on, Deezer is on by default, Spotify needs a key, YouTube search stays optional', songs);
-  check(await A.ev(`const li=[...document.querySelectorAll('#admSetup [data-journey=liedjes] li')].find(l=>l.textContent.startsWith('Deezer'));return li?.dataset.on==='true'`),'fresh server: the Deezer item reads on');
+  check(await A.ev(`const li=document.querySelector('#admSetup [data-journey=liedjes] [data-item=Deezer]');return li?.dataset.on==='true'`),'fresh server: the Deezer item reads on');
   check(songs.label==='Spotify-sleutels invullen' && songs.action.includes('focus=admDiscovery'),'the song journey has one action to the lookup keys', songs);
   const chordsJ = await A.until(journey('akkoorden'));
   check(chordsJ.state==='deels' && /Download ca\. .* · vraagt .* vrij · /.test(chordsJ.text) && chordsJ.action.includes('focus=admIndex'),'chord datasets are proposed with the disk check', chordsJ);
@@ -90,7 +90,9 @@ try {
   for (const w of [1440,390]) {
     await A.size(w, w===390?844:900);
     await sleep(150);
-    check(await A.ev(`const s=document.getElementById('admSetup');return s.scrollWidth<=s.clientWidth+1&&[...s.querySelectorAll('[data-setup-action]')].every(a=>a.getBoundingClientRect().right<=innerWidth+1&&a.offsetHeight>=40)`),'setup journeys fit '+w);
+    const fit = await A.ev(`const s=document.getElementById('admSetup'),bad=[...s.querySelectorAll('[data-setup-action]')].filter(a=>a.getBoundingClientRect().right>innerWidth+1||a.offsetHeight<40).map(a=>[a.textContent.trim(),a.offsetHeight,Math.round(a.getBoundingClientRect().right)]);
+      return {ok:s.scrollWidth<=s.clientWidth+1&&!bad.length,sw:s.scrollWidth,cw:s.clientWidth,bad}`);
+    check(fit.ok,'setup journeys fit '+w,fit);
     if (process.env.E2E_SHOTS) { mkdirSync(process.env.E2E_SHOTS,{recursive:true}); await A.ev(`document.getElementById('admSetup').scrollIntoView()`); await A.shot(process.env.E2E_SHOTS+'/setup-fresh-'+w+'.png') }
   }
   // Follow the one action, enable Spotify in the existing control and return.
@@ -104,7 +106,7 @@ try {
   for (const w of [390,1440]) {
     await A.size(w, w===390?844:900);
     await A.go('/beheer');
-    const after = await A.until(`const j=document.querySelector('#admSetup [data-journey=liedjes]');return j&&!j.textContent.includes('Nodig: een Client ID')&&{state:j.dataset.state,spotify:[...j.querySelectorAll('li')].find(l=>l.textContent.startsWith('Spotify'))?.dataset.on,deezer:[...j.querySelectorAll('li')].find(l=>l.textContent.startsWith('Deezer'))?.dataset.on,label:j.querySelector('[data-setup-action]').textContent.trim()}`);
+    const after = await A.until(`const j=document.querySelector('#admSetup [data-journey=liedjes]');return j&&!j.textContent.includes('Nodig: een Client ID')&&{state:j.dataset.state,spotify:j.querySelector('[data-item=Spotify]')?.dataset.on,deezer:j.querySelector('[data-item=Deezer]')?.dataset.on,label:j.querySelector('[data-setup-action]').textContent.trim()}`);
     check(after?.spotify==='true' && after.deezer==='true' && after.label!=='Spotify-sleutels invullen','after saving keys the Spotify item reads on and the action moves on ('+w+')', after);
     if (process.env.E2E_SHOTS) { await A.ev(`document.getElementById('admSetup').scrollIntoView()`); await A.shot(process.env.E2E_SHOTS+'/setup-spotify-'+w+'.png') }
   }
@@ -112,7 +114,7 @@ try {
   const keys = (await call(A,'GET','/api/admin/song-lookup')).j;
   check((await call(A,'PUT','/api/admin/song-lookup',{rev:keys.rev,deezer:false,spotify_id:'',spotify_secret:''})).status===200,'Deezer switched off and keys removed');
   await A.go('/beheer');
-  check(await A.until(`const j=document.querySelector('#admSetup [data-journey=liedjes]');return j&&[...j.querySelectorAll('li')].find(l=>l.textContent.startsWith('Deezer'))?.dataset.on==='false'&&j.querySelector('[data-setup-action]').textContent.includes('Deezer aanzetten')`),'an explicit Deezer opt-out stays off');
+  check(await A.until(`const j=document.querySelector('#admSetup [data-journey=liedjes]');return j&&j.querySelector('[data-item=Deezer]')?.dataset.on==='false'&&j.querySelector('[data-setup-action]').textContent.includes('Deezer aanzetten')`),'an explicit Deezer opt-out stays off');
   const k2 = (await call(A,'GET','/api/admin/song-lookup')).j;
   await call(A,'PUT','/api/admin/song-lookup',{rev:k2.rev,deezer:true});
   await A.size(1366,844);
@@ -404,7 +406,7 @@ try {
   await A.go('/beheer');
   const expected=['view=aanvragen','view=uitnodigingen','view=meldingen','view=problemen','focus=admJobs','focus=admCompute','focus=admMirror','focus=admBackup','focus=admDisk-db','focus=admDisk-recordings','focus=admDisk-media'];
   check(await A.until(`const links=[...document.querySelectorAll('.admattention a')];return ${JSON.stringify(expected)}.every(s=>links.some(a=>a.href.includes(s)))`),'all eleven attention links target their specific queue, worker, disk or backup');
-  check(await A.until(`const on=(j,label)=>[...document.querySelectorAll('#admSetup [data-journey='+j+'] li')].find(l=>l.textContent.startsWith(label))?.dataset.on==='true';
+  check(await A.until(`const on=(j,label)=>document.querySelector('#admSetup [data-journey='+j+'] [data-item="'+label+'"]')?.dataset.on==='true';
     return on('opnames','Back-up') && on('publiek','Naam en contact') && document.querySelector('#admSetup [data-journey=publiek]').dataset.state==='aan'`),'healthy backup and contact read on in their journeys');
   check(await A.ev(`return !!document.getElementById('admSetup') && !!document.querySelector('.admattention a')`),'setup journeys and warnings show together');
   check(await A.ev(`return document.getElementById('admWrap').offsetWidth===${adminWidth} && ${adminWidth}===1024`),'dashboard and log share the desktop width');

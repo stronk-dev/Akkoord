@@ -6158,7 +6158,7 @@ Repeteren
     <p class="small">Per onderdeel wat aan staat, wat ontbreekt en wat daarvoor nodig is. Afgeleid van de echte instellingen; niets start vanzelf.</p>
     <div class="admsetup">${t.map(a=>`<article class="admcard" data-journey="${a.id}" data-state="${a.state}">
       <div class="admrow"><h4 class="grow">${u(a.title)}</h4><span class="admpill${a.state==="aan"?"":" warn"}">${Hye[a.state]}</span></div>
-      <ul>${a.items.map(i=>`<li data-on="${i.on}"${i.optional?" data-optional":""}>${b(i.on?"check":i.optional?"info":"warn")}
+      <ul>${a.items.map(i=>`<li data-item="${u(i.label)}" data-on="${i.on}"${i.optional?" data-optional":""}>${b(i.on?"check":i.optional?"info":"warn")}
         <div><b>${u(i.label)}</b>${!i.on&&!i.optional&&i.need?` <span class="small">· nodig: ${Pye[i.need]}</span>`:""}${i.note?`<div class="small">${u(i.note)}</div>`:""}</div></li>`).join("")}</ul>
       <a class="btn sm" data-setup-action href="${u(a.action.to)}">${u(a.action.label)} ${b("right")}</a></article>`).join("")}</div></details>`}async function Xie(e,t,n,a){let i=Zie(t);e.innerHTML=`<section id="admSetup" aria-busy="true"><p class="small">Server inrichten laden…</p></section>
     <div class="admrow"><h3 class="grow">${i.length?"Vraagt aandacht":"Alles bijgewerkt"}</h3><button type="button" class="sm" data-refresh>Vernieuwen</button></div>
@@ -6183,7 +6183,7 @@ Repeteren
 .admsetup li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px;align-items:start;font-size:14px}
 .admsetup li svg{width:18px;height:18px;margin-top:2px}
 .admsetup li[data-on=true] svg{color:var(--accent-text)}
-.admsetup [data-setup-action]{justify-self:start;display:inline-flex;align-items:center;gap:6px;min-height:40px}
+#admSetup [data-setup-action]{justify-self:start;display:inline-flex;align-items:center;gap:6px;min-height:40px;max-width:100%}
 
 `;var Qie=`
 #admHealthBox,#admStemList{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
