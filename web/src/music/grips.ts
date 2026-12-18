@@ -215,4 +215,67 @@ function anyGrips(root,p){const q=[p.suf,p.suf,ivsOf(p),'Eigen'],name=NOTES[root
     if(near){const seen=new Set(out.map(x=>x.c.f.join()));for(const x of grips(root,near))if(!seen.has(x.c.f.join()))out.push({...x,c:{...x.c,n:name}})}}
   return out.map(x=>simplified(x,root,p))}
 
-export { anyGrips, X, VO, voicing, norm, CAGED, SHELL, setName, strOf, FAM, place, finger, capOf, grips };
+// ---------- Added after the port: slash chords with their bass note lowest ----------
+// Open slash shapes as charts write them (standard tuning, low string first): root, quality, bass.
+const SLASH=[[0,'maj',4,'032010'],[0,'maj',7,'332010'],[0,'maj',11,'x22010'],[2,'maj',6,'200232'],[2,'maj',9,'x00232'],[2,'maj',0,'x30232'],
+ [2,'maj',11,'x20232'],[7,'maj',11,'x20033'],[7,'maj',2,'xx0433'],[7,'maj',6,'2x0003'],[9,'m',7,'3x2210'],[9,'m',6,'2x2210'],[9,'m',4,'002210'],
+ [9,'m',0,'x32210'],[4,'m',11,'x22000'],[4,'m',7,'3x2000'],[5,'maj',0,'x33211'],[5,'maj',9,'x03211'],[9,'maj',1,'x42220'],[9,'maj',4,'002220'],
+ [4,'maj',8,'4x2100'],[2,'m',5,'1x0231'],[2,'m',0,'x30231'],[2,'m',9,'x00231']];
+const ivOf=qk=>{const q=QUAL.find(x=>x[0]===qk);if(q)return q[2];const p=qualityOf(qk);return p?ivsOf(p):null};
+/** Fingers a shape needs: fretted notes, a barre at the lowest fret counting once. */
+function fingersOf(f){const fr=f.filter(x=>x>0);if(!fr.length)return 0;const mn=Math.min(...fr),at=f.map((x,s)=>x===mn?s:-1).filter(s=>s>=0);
+  let n=fr.length;if(at.length>1){let ok=true;for(let s=at[0];s<=at[at.length-1];s++)if(!(f[s]>=mn))ok=false;if(ok)n-=at.length-1}return n}
+/**
+ * Guitar grips for a slash chord: shapes whose lowest sounding string plays
+ * `bass`, with the chord's own tones above it (the fifth may go). The open
+ * shapes charts print first; then library shapes that already have it lowest;
+ * then library shapes with the bass added on a lower string (strings in
+ * between open when they ring a chord tone, else muted), shapes muted from
+ * below and a free search; among those: with the fifth, no muted string
+ * inside, low on the neck, more strings. Empty when none is playable (and on ukulele and bass).
+ */
+function slashGrips(root,qk,bass){
+  if(instrument().kind==='bass'||BASE.length<6)return[];
+  const iv=ivOf(qk);if(!iv)return[];
+  const N=BASE.length,o=OFF(),T=new Set(iv.map(i=>(root+i)%12)),need=[...T].filter(p=>p!==(root+7)%12||!iv.includes(7)),fifth=(root+7)%12;
+  const ok=f=>{const b=bassStr(f);if(b<0||(TUN[b]+f[b])%12!==bass)return false;
+    const snd=f.map((x,s)=>x>=0?s:-1).filter(s=>s>=0);if(snd.length<3)return false;
+    const pcs=new Set(snd.map(s=>(TUN[s]+f[s])%12));if(!need.every(p=>pcs.has(p)))return false;
+    if([...pcs].some(p=>!T.has(p)&&p!==bass))return false;
+    const fr=f.filter(x=>x>0);if(fr.length&&Math.max(...fr)-Math.min(...fr)>3)return false;
+    if(snd[snd.length-1]-snd[0]+1-snd.length>1)return false;
+    return fingersOf(f)<=4};
+  const cand=[],seen=new Set();
+  const add=(f,rank,g)=>{const k=f.join();if(seen.has(k)||!ok(f))return;seen.add(k);
+    const fr=f.filter(x=>x>0),pos=f.includes(0)&&Math.max(0,...fr)<=4?0:Math.min(...fr);
+    const pcs=new Set(f.map((x,s)=>x>=0?(TUN[s]+x)%12:-1));
+    const snd=f.map((x,s)=>x>=0?s:-1).filter(s=>s>=0),gaps=snd[snd.length-1]-snd[0]+1-snd.length;
+    cand.push({f,g,rank:[rank?1:0,pcs.has(fifth)||!T.has(fifth)?0:1,gaps,pos,-snd.length,cand.length],pos})};
+  for(const[r,q,b,sh]of SLASH)if(r===root&&q===qk&&b===bass){const f=pad([...sh].map(c=>c==='x'?-1:+c),o,-1);if(stdOK(f))add(f,0,null)}
+  const base=grips(root,qk);
+  for(const x of base)add(x.c.f.slice(),1,x.c.g);
+  for(const x of base){const f0=x.c.f,L=bassStr(f0);if(L<1)continue;
+    const fr=f0.filter(v=>v>0),lo=fr.length?Math.min(...fr):0,hi=fr.length?Math.max(...fr):0;
+    for(let s=L-1;s>=0;s--)for(let bf=0;bf<=15;bf++){if((TUN[s]+bf)%12!==bass)continue;
+      if(bf>0&&fr.length&&(Math.max(hi,bf)-Math.min(lo,bf)>3))continue;
+      for(const fill of[true,false]){const f=f0.slice();f[s]=bf;for(let t=0;t<s;t++)f[t]=-1;
+        for(let t=s+1;t<L;t++)f[t]=fill&&T.has(TUN[t])?0:-1;add(f,2,null)}}}
+  for(const x of base){const f=x.c.f.slice();for(let s=0;s<N;s++){if(f[s]<0)continue;if((TUN[s]+f[s])%12===bass)break;f[s]=-1}add(f,3,null)}
+  for(const x of search(root,new Set(need),new Set([...T,bass]),bass))add(x.f,4,null);
+  cand.sort((a,b)=>{for(let i=0;i<a.rank.length;i++)if(a.rank[i]!==b.rank[i])return a.rank[i]-b.rank[i];return 0});
+  const name=NOTES[root]+(QUAL.find(x=>x[0]===qk)?.[1]??qk)+'/'+NOTES[bass];
+  return cand.slice(0,12).map(x=>({fam:'Gangbaar',grp:'Met basnoot',set:'',c:tag(norm({n:name,b:1,f:x.f,g:x.g?x.g.slice():finger(x.f)})),cap:(x.pos?'':'open · ')+NOTES[bass]+' in bas'+(x.pos?` · fret ${x.pos}`:''),pos:x.pos}))}
+
+// Named shapes charts print for a chord, before the library's (standard tuning): root, quality, frets low string first.
+const CHART=[[4,'7#9','076780']];
+/** The chart shape for a chord, as a library item; null when there is none or the tuning differs. */
+function chartGrip(root,qk){if(instrument().kind==='bass'||BASE.length<6)return null;
+  const x=CHART.find(c=>c[0]===root&&c[1]===qk);if(!x)return null;
+  const f=pad([...x[2]].map(c=>c==='x'?-1:+c),OFF(),-1);if(!stdOK(f))return null;
+  const q=QUAL.find(y=>y[0]===qk);
+  return{fam:'Gangbaar',grp:'Gangbaar',set:'',c:tag(norm({n:NOTES[root]+(q?q[1]:qk),b:1,f,g:finger(f)})),cap:'open · '+capOf(qk,root,f),pos:0}}
+/** The grip a song suggests for a chord: the chart shape, else the first library grip with the root lowest, else the first. */
+function firstGrip(root,qk){const c=chartGrip(root,qk);if(c)return c;const all=grips(root,qk);
+  return all.find(x=>{const b=bassStr(x.c.f);return b>=0&&(TUN[b]+x.c.f[b])%12===root})??all[0]??null}
+
+export { SLASH, chartGrip, firstGrip, slashGrips, anyGrips, X, VO, voicing, norm, CAGED, SHELL, setName, strOf, FAM, place, finger, capOf, grips };
