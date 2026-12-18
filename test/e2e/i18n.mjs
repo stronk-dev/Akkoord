@@ -212,7 +212,8 @@ try {
     await P.ev(`document.querySelector('#srch input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
     // Ik → Agenda.
     await P.go('/ik/agenda');
-    check(await P.until(`return document.querySelector('#ikAgenda h2')?.textContent===${JSON.stringify(c['agenda.mine'])}&&!document.getElementById('agBody')`), `${lang}: ${c['agenda.mine']}`);
+    check(await P.until(`return document.querySelector('#ikAgenda h2')?.textContent===${JSON.stringify(c['agenda.mine'])}&&(!!document.querySelector('#ikAgenda .agList')||document.getElementById('agBody')?.textContent===${JSON.stringify(c['agenda.nothing'])})`), `${lang}: ${c['agenda.mine']}`,
+      await P.ev(`return document.getElementById('ikAgenda')?.textContent.slice(0,200)`));
     // Overleg: the side, a channel's header and the composer.
     await P.go('/overleg');
     check(await P.until(`const h=[...document.querySelectorAll('#vTalk .tkside h4')].map(e=>e.textContent.trim());return h.includes(${JSON.stringify(c['talk.channels'])})&&h.includes(${JSON.stringify(c['talk.topics'])})&&document.getElementById('tTopics')?.textContent.includes(${JSON.stringify(c['talk.topicsAndProposals'])})`), `${lang}: Overleg side`,
