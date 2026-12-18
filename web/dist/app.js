@@ -6508,11 +6508,11 @@ ${sre}
 .admplacement{margin-block:12px}
 .admplace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:8px 16px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .admplace select{min-height:40px;max-width:100%}
-.admplace select[hidden]{display:block;visibility:hidden}
+.admfb{display:block;min-width:0}
 @container admin (max-width:740px){
  .admplace{grid-template-columns:minmax(0,1fr)}
  .admplace select{min-height:44px;width:100%}
- .admplace select[hidden]{display:none}
+ .admfb:has(>[hidden]){display:none}
 }
 .admjob{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 9em 10em;gap:8px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .admjob .admpill{justify-self:start}
@@ -6817,7 +6817,7 @@ _Gemeld via Probleem melden; geen namen of songteksten._
     ${n.map(r=>`<div class="admplace" data-kind="${u(r.kind)}">
       <b>${u(u4[r.kind]||r.kind)}</b>
       <select aria-label="Plaats voor ${u(u4[r.kind]||r.kind)}" data-mode>${Object.keys(Lre).map(s=>`<option value="${s}"${s===r.mode?" selected":""}>${u(Lre[s])}</option>`).join("")}</select>
-      <select aria-label="Terugvallen na" data-fallback${r.mode==="auto"?"":" hidden"}>${[...new Set([...dxe,r.fallback_s])].sort((s,o)=>s-o).map(s=>`<option value="${s}"${s===r.fallback_s?" selected":""}>Terugvallen na ${cxe(s)}</option>`).join("")}</select>
+      <span class="admfb"><select aria-label="Terugvallen na" data-fallback${r.mode==="auto"?"":" hidden"}>${[...new Set([...dxe,r.fallback_s])].sort((s,o)=>s-o).map(s=>`<option value="${s}"${s===r.fallback_s?" selected":""}>Terugvallen na ${cxe(s)}</option>`).join("")}</select></span>
       <span class="small">${r.queued} wacht · ${r.leased} bezig · ${r.failed} mislukt</span>
     </div>`).join("")}
     <p class="small">Wijzigen raakt lopende taken niet. Partijen draaien altijd op de verwerker.</p>`;for(let r of e.querySelectorAll(".admplace")){let s=n.find(c=>c.kind===r.dataset.kind),o=r.querySelector("[data-mode]"),l=r.querySelector("[data-fallback]"),d=async()=>{let c={mode:o.value,fallback_s:Number(l.value),rev:s.rev},p=await De("PUT","/api/admin/job-placement/"+encodeURIComponent(s.kind),c);if(p.status===409&&p.j?.confirm){let m=await Vt({title:"Alleen de verwerker?",icon:"warn",note:"Deze taken wachten tot de verwerker ze kan doen. Musici zien dat het wacht.",ok:"Toch instellen"});if(m!=="ok"&&m!==!0){aO(e);return}p=await De("PUT","/api/admin/job-placement/"+encodeURIComponent(s.kind),{...c,confirm:!0})}y(p.ok?"Plaats opgeslagen.":p.status===409?"Iemand anders wijzigde dit. Opnieuw geladen.":"Opslaan lukte niet."),aO(e)};o.onchange=d,l.onchange=d}}async function s2(e,t=e.dataset.kind||""){e.dataset.kind=t;let n=await De("GET","/api/admin/jobs"+(t?"?kind="+encodeURIComponent(t):""));if(!e.isConnected||e.dataset.kind!==t)return;let a=n.ok?n.j.map(r=>`<div class="admjob" data-job="${r.id}">
