@@ -352,10 +352,12 @@ type Wiped struct {
 
 // WipeBand deletes band ws for good, if its 30 days are over. Before the
 // workspace row goes (and its foreign keys cascade through the band's
-// tables), the person's own words elsewhere move to their other band:
-// messages in a Gesprek (1-on-1) and their own (not the band's) posts on a
-// plein. Someone in no other band loses those too. The caller removes the
-// media files first and runs the recording and part sweeps after.
+// tables), the members' words outside the band lose their band context and
+// stay, under the writer's name (route C): in a shared space's channels,
+// and anything still marked with the band in a Gesprek or on a plein (a
+// Gesprek and a person's own plein posts have none since 0116). Posts as
+// the band and cards (band material) go with the band. The caller removes
+// the media files first and runs the recording and part sweeps after.
 func (s *Store) WipeBand(ctx context.Context, ws int64) (Wiped, error) {
 	w := Wiped{Members: map[int64]int64{}}
 	err := s.tx(ctx, func(tx *sql.Tx) error {
@@ -377,13 +379,10 @@ func (s *Store) WipeBand(ctx context.Context, ws int64) (Wiped, error) {
 		}
 		rows.Close()
 		for _, q := range []string{
-			// Personal words move to the author's other band (live first).
-			`UPDATE messages SET (workspace_id, author_id) = (
-				SELECT o.workspace_id, o.id FROM members a JOIN members o ON o.account_id = a.account_id AND o.workspace_id != ?1
-				WHERE a.id = messages.author_id ORDER BY o.removed_at IS NOT NULL, o.tier = 'wacht', o.id LIMIT 1)
-			WHERE workspace_id = ?1 AND as_band = 0 AND author_id IS NOT NULL
-			AND conversation_id IN (SELECT conversation_id FROM direct_pairs UNION SELECT c.id FROM conversations c JOIN pleinen p ON p.space_id = c.space_id)
-			AND EXISTS (SELECT 1 FROM members a JOIN members o ON o.account_id = a.account_id AND o.workspace_id != ?1 WHERE a.id = messages.author_id)`,
+			// Words outside the band stay without it (the member row goes, the
+			// author's account and name stay on the message).
+			`UPDATE messages SET workspace_id = NULL WHERE workspace_id = ?1 AND as_band = 0 AND card_json = '' AND author_account IS NOT NULL
+			AND conversation_id IN (SELECT id FROM conversations WHERE workspace_id IS NULL)`,
 			// An open contact request keeps going from the requester's other band.
 			`UPDATE contact_requests SET from_member = (
 				SELECT o.id FROM members a JOIN members o ON o.account_id = a.account_id AND o.workspace_id != ?1

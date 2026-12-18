@@ -962,3 +962,14 @@ web/src/app/badges.ts            shutdown
 web/src/app/adminlists.ts        shutdown admin
 web/src/app/security.ts          shutdown
 test/e2e/shutdown.mjs            SELF
+# ---- Messages without a band (U34, ownership step 3) ----
+internal/store/gesprekken.go    bandclose
+internal/store/messages.go      bandclose notify
+internal/store/conversations.go bandclose
+internal/store/social.go        notify
+internal/store/pleinen.go       notify
+internal/server/gesprekken.go   bandclose
+internal/server/talk.go         bandclose
+web/src/app/conv.ts             bandclose
+web/src/app/tiers.ts            bandclose
+web/src/app/overleg.ts          bandclose

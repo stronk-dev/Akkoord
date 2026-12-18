@@ -96,7 +96,7 @@ func TestBandClose(t *testing.T) {
 	sp := exec(`INSERT INTO spaces(name, created_by_ws, created_by, created_at) VALUES ('Wolven & Vossen', ?, ?, 1)`, ws, aid)
 	exec(`INSERT INTO space_bands(space_id, workspace_id, joined_at) VALUES (?, ?, 1), (?, ?, 1)`, sp, ws, sp, vossen)
 	spConv := exec(`INSERT INTO conversations(scope, space_id, kind, title, created_at, last_at) VALUES ('space', ?, 'channel', 'Algemeen', 1, 1)`, sp)
-	exec(`INSERT INTO messages(conversation_id, workspace_id, author_id, body, created_at, updated_at) VALUES (?, ?, ?, 'van de wolven', 1, 1), (?, ?, ?, 'van de vossen', 1, 1)`, spConv, ws, aid, spConv, vossen, cid)
+	exec(`INSERT INTO messages(conversation_id, workspace_id, author_id, author_account, author_label, body, created_at, updated_at) VALUES (?, ?, ?, ?, 'Anna', 'van de wolven', 1, 1), (?, ?, ?, ?, 'Carla', 'van de vossen', 1, 1)`, spConv, ws, aid, aAcct, spConv, vossen, cid, cAcct)
 	// Gesprekken: Bas (as Wolven) with Carla, and Anna (in no other band) with Carla.
 	direct := func(m, acct int64, label string) int64 {
 		s := exec(`INSERT INTO spaces(name, created_at) VALUES ('pair', 1)`)
@@ -106,7 +106,7 @@ func TestBandClose(t *testing.T) {
 			lo, hi, lm, hm = hi, lo, hm, lm
 		}
 		exec(`INSERT INTO direct_pairs(space_id, conversation_id, a_account, a_member, a_label, b_account, b_member, b_label, created_at) VALUES (?,?,?,?,?,?,?,?,1)`, s, conv, lo, lm, label, hi, hm, "Carla", 1)
-		exec(`INSERT INTO messages(conversation_id, workspace_id, author_id, body, created_at, updated_at) VALUES (?, ?, ?, 'hoi carla', 1, 1)`, conv, ws, m)
+		exec(`INSERT INTO messages(conversation_id, workspace_id, author_id, author_account, author_label, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'hoi carla', 1, 1)`, conv, ws, m, acct, strings.Split(label, " · ")[0])
 		return conv
 	}
 	basPair, annaPair := direct(bid, bAcct, "Bas · Wolven"), direct(aid, aAcct, "Anna · Wolven")
@@ -255,8 +255,8 @@ func TestBandClose(t *testing.T) {
 		t.Fatal("no band_closed in the admin log")
 	}
 
-	// Bas keeps Vossen and his 1-on-1 line (now his Vossen member's); Anna,
-	// in no other band, stays signed in without a band; her line went.
+	// Bas keeps Vossen; Anna, in no other band, stays signed in without a
+	// band. Both keep their 1-on-1 lines: the person's, without the band.
 	var me struct {
 		Tier      string
 		Workspace store.Workspace
@@ -270,19 +270,32 @@ func TestBandClose(t *testing.T) {
 	if me.Tier != store.TierNone {
 		t.Fatalf("Anna's tier = %q", me.Tier)
 	}
-	var author, wsOf int64
-	if err := st.DB.QueryRow(`SELECT author_id, workspace_id FROM messages WHERE conversation_id = ?`, basPair).Scan(&author, &wsOf); err != nil || author != bVossen || wsOf != vossen {
-		t.Fatalf("Bas's 1-on-1 line: %d %d %v", author, wsOf, err)
+	for pair, acct := range map[int64]int64{basPair: bAcct, annaPair: aAcct} {
+		var author, wsOf sql.NullInt64
+		var account int64
+		if err := st.DB.QueryRow(`SELECT author_id, workspace_id, author_account FROM messages WHERE conversation_id = ?`, pair).Scan(&author, &wsOf, &account); err != nil || author.Valid || wsOf.Valid || account != acct {
+			t.Fatalf("1-on-1 line of %d: %v %v %d %v", acct, author, wsOf, account, err)
+		}
 	}
-	var n int
-	st.DB.QueryRow(`SELECT count(*) FROM messages WHERE conversation_id = ?`, annaPair).Scan(&n)
-	if n != 0 {
-		t.Fatal("a line of someone in no other band stayed without a band")
+	// Anna, in no band, reads and writes her Gesprek with Carla.
+	var ms struct{ Messages []store.Message }
+	want(t, a.do("GET", "/api/convs/"+itoa(annaPair)+"/messages", nil, &ms), 200)
+	if len(ms.Messages) != 1 || !ms.Messages[0].Mine || ms.Messages[0].AuthorName != "Anna" {
+		t.Fatalf("Anna's Gesprek without a band = %+v", ms.Messages)
 	}
-	// The space stays for Vossen with only their line.
+	want(t, a.do("POST", "/api/convs/"+itoa(annaPair)+"/messages", map[string]any{"text": "nog steeds hier"}, nil), 201)
+	var cnt store.Counts
+	want(t, a.do("GET", "/api/convs/counts", nil, &cnt), 200)
+	want(t, a.do("GET", "/api/notices", nil, nil), 200)
+	if gs := gesprekken(t, a, ""); len(gs) != 1 || gs[0].ID != annaPair || gs[0].Gone {
+		t.Fatalf("Anna's Gesprekken without a band = %+v", gs)
+	}
+	want(t, a.do("POST", "/api/messages/"+itoa(ms.Messages[0].ID)+"/reactions", map[string]any{"emoji": "👍"}, nil), 403)
+	want(t, a.do("POST", "/api/convs/"+itoa(basPair)+"/messages", map[string]any{"text": "meelezen?"}, nil), 403)
+	// The space stays for Vossen, with Anna's line under her name, without the band.
 	var bodies string
 	st.DB.QueryRow(`SELECT group_concat(body) FROM messages WHERE conversation_id = ?`, spConv).Scan(&bodies)
-	if bodies != "van de vossen" {
+	if bodies != "van de wolven,van de vossen" {
 		t.Fatalf("space after = %q", bodies)
 	}
 	want(t, c.do("GET", "/api/me", nil, nil), 200)
@@ -432,7 +445,7 @@ func TestBandCloseWipeKeeps(t *testing.T) {
 	spConv := exec(`INSERT INTO conversations(scope, space_id, kind, title, created_at, last_at) VALUES ('space', ?, 'channel', 'Algemeen', 1, 1)`, sp)
 	bandConv := exec(`INSERT INTO conversations(scope, workspace_id, kind, title, created_at, last_at) VALUES ('band', ?, 'channel', 'Band', 1, 1)`, ws)
 	msg := func(conv int64) int64 {
-		return exec(`INSERT INTO messages(conversation_id, workspace_id, author_id, body, created_at, updated_at) VALUES (?, ?, ?, 'regel', 1, 1)`, conv, ws, bid)
+		return exec(`INSERT INTO messages(conversation_id, workspace_id, author_id, author_account, author_label, body, created_at, updated_at) VALUES (?, ?, ?, ?, 'Bas', 'regel', 1, 1)`, conv, ws, bid, bAcct)
 	}
 	plMsg, spMsg, bandMsg := msg(plConv), msg(spConv), msg(bandConv)
 
@@ -462,22 +475,24 @@ func TestBandCloseWipeKeeps(t *testing.T) {
 		t.Fatal("not wiped")
 	}
 
-	// Only the plein line moved; the shared-space and band lines are gone.
-	var author, wsOf int64
-	if err := st.DB.QueryRow(`SELECT author_id, workspace_id FROM messages WHERE id = ?`, plMsg).Scan(&author, &wsOf); err != nil || author != bVossen || wsOf != vossen {
-		t.Fatalf("plein line: %v %d %d", err, author, wsOf)
-	}
-	for _, id := range []int64{spMsg, bandMsg} {
-		var n int
-		st.DB.QueryRow(`SELECT count(*) FROM messages WHERE id = ?`, id).Scan(&n)
-		if n != 0 {
-			t.Fatalf("message %d moved instead of going with the band", id)
+	// The plein and shared-space lines stay Bas's, without the band (they
+	// do not move to his other band); the band channel's line is gone.
+	for _, id := range []int64{plMsg, spMsg} {
+		var wsOf sql.NullInt64
+		var account int64
+		if err := st.DB.QueryRow(`SELECT workspace_id, author_account FROM messages WHERE id = ?`, id).Scan(&wsOf, &account); err != nil || wsOf.Valid || account != bAcct {
+			t.Fatalf("line %d: %v %v %d", id, err, wsOf, account)
 		}
+	}
+	var n int
+	st.DB.QueryRow(`SELECT count(*) FROM messages WHERE id = ?`, bandMsg).Scan(&n)
+	if n != 0 {
+		t.Fatal("the band channel's line stayed")
 	}
 	var vossenLines int
 	st.DB.QueryRow(`SELECT count(*) FROM messages WHERE workspace_id = ?`, vossen).Scan(&vossenLines)
-	if vossenLines != 1 {
-		t.Fatalf("Vossen got %d lines, want only the plein line", vossenLines)
+	if vossenLines != 0 {
+		t.Fatalf("Vossen got %d lines", vossenLines)
 	}
 
 	// Both blocks hold, detached from the gone memberships.

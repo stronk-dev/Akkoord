@@ -133,7 +133,7 @@ function sideHtml() {
   const gesprekken = directSide(cur);
   const allRead = anyUnread ? `<button class="sm btn" data-a="allread" id="tAllRead" data-tip="${tr('talk.allRead')}" aria-label="${tr('talk.allRead')}">${icon('check')}</button>` : '';
   const inbox = `<a class="tch${route.kind==='inbox'?' on':''}" href="/overleg/inbox">${icon('list')} ${tr('talk.inbox')}</a>`;
-  if (tier() === 'oud-lid') return `${inbox}${gesprekken || `<h4>${tr('talk.directs')}</h4><p class="small" id="tNoDirects">${tr('talk.noDirects')}</p>`}`; // a former member: only their own Gesprekken
+  if (tier() === 'oud-lid' || tier() === 'geen') return `${inbox}${gesprekken || `<h4>${tr('talk.directs')}</h4><p class="small" id="tNoDirects">${tr('talk.noDirects')}</p>`}`; // a former member, or someone in no band: only their own Gesprekken
   if (!full()) return `${inbox}<h4>${tr('talk.channels')}<span class="sp"></span>${allRead}</h4>${chanList}${gesprekken}${pleinen}`; // aanhang: the Aanhang channel (and private ones they are in), their 1-on-1s, pleinen open to aanhang
   return `${inbox}<h4>${tr('talk.channels')}<span class="sp"></span>${allRead}<a class="sm btn" href="/overleg/nieuw" data-tip="${tr('talk.newChannel')}" aria-label="${tr('talk.newChannel')}">${icon('plus')}</a></h4>
     ${chanList}
@@ -789,7 +789,7 @@ function drawBell() {
   const b = document.getElementById('noticeBtn');
   if (!b) return;
   const n = counts?.notices ?? 0;
-  b.hidden = !app.me || app.me.tier === 'geen'; // geen: in no band, no notices
+  b.hidden = !app.me;
   b.innerHTML = `${icon('bell')}${n ? `<span class="nb">${n > 99 ? '99+' : n}</span>` : ''}`;
   b.setAttribute('aria-label', n ? `Meldingen (${n} nieuw)` : 'Meldingen');
 }

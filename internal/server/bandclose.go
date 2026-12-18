@@ -68,7 +68,7 @@ func (s *server) agreeBandClose(w http.ResponseWriter, r *http.Request) {
 		day := time.UnixMilli(c.WipeAt).Format("2-1-2006")
 		s.tellBand(r, "Alle leden zijn akkoord: de band wordt op "+day+" opgeheven. Tot dan is alles alleen-lezen en kan elk lid het terugdraaien (Band → Bandinstellingen). Daarna wordt alles van de band gewist: liedjes, setlijsten, de planner, opnames, foto's en video's, en alle kanalen. Wil je iets bewaren? Download dan je eigen gegevens onder Ik → Account.",
 			"De band wordt op "+day+" opgeheven. Tot dan kun je alles nog lezen en beluisteren; daarna verdwijnt de band, ook uit je lijst met bands.",
-			m.Workspace.Name+" wordt op "+day+" opgeheven. Dan verdwijnen hun berichten en wat ze hier deelden; deze ruimte blijft voor de andere bands.")
+			m.Workspace.Name+" wordt op "+day+" opgeheven. Wat ze hier deelden verdwijnt dan; hun berichten blijven, onder de naam van wie ze schreef. Deze ruimte blijft voor de andere bands.")
 		ms, _ := s.st.Members(r.Context(), m.Workspace.ID)
 		ids := make([]int64, 0, len(ms))
 		for _, x := range ms {
@@ -132,11 +132,21 @@ func (s *server) firstChannel(ctx context.Context, ws int64, scope string) int64
 
 // say posts text as m in conv and pings whoever reads it.
 func (s *server) say(r *http.Request, m store.Member, conv int64, text string) {
+	s.sayAs(r, m, conv, text, false)
+}
+
+// sayAs: say, and with asBand the line is the band's (named as the band, and
+// it goes with the band when it is wiped; a person's own words stay).
+func (s *server) sayAs(r *http.Request, m store.Member, conv int64, text string, asBand bool) {
 	if conv == 0 {
 		return
 	}
-	if _, err := s.st.AddMessage(r.Context(), m, store.Message{Conv: conv, Body: text}); err != nil {
+	msg, err := s.st.AddMessage(r.Context(), m, store.Message{Conv: conv, Body: text})
+	if err != nil {
 		return
+	}
+	if asBand {
+		s.st.DB.ExecContext(r.Context(), `UPDATE messages SET as_band = 1 WHERE id = ?`, msg.ID)
 	}
 	if c, err := s.st.Conv(r.Context(), m, conv); err == nil {
 		s.pingConv(r, c)
@@ -184,7 +194,7 @@ func (s *server) tellBand(r *http.Request, band, aanhang, space string) {
 	}
 	rows.Close()
 	for _, c := range convs {
-		s.say(r, m, c, space)
+		s.sayAs(r, m, c, space, true)
 	}
 }
 

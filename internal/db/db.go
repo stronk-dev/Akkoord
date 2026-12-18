@@ -274,6 +274,17 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_person_messages.sql") {
+		// Messages without a band (route C, step 3): dropping a NOT NULL is
+		// the same kind of in-place edit as widening a CHECK.
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"messages", "workspace_id    INTEGER NOT NULL REFERENCES workspaces(id)", "workspace_id    INTEGER REFERENCES workspaces(id)"},
+			{"plein_held", "member_id       INTEGER NOT NULL REFERENCES members(id)", "member_id       INTEGER REFERENCES members(id)"},
+			{"scene_notices", `'samen', 'inval')`, `'samen', 'inval', 'mention', 'reply', 'dm')`},
+		}); err != nil {
+			return err
+		}
+	}
 	body, err := migrationFS.ReadFile(path.Join("migrations", name))
 	if err != nil {
 		return err

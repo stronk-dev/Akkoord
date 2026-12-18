@@ -38,6 +38,8 @@ export { cardHtml, playCard, viewCard, type Card } from './convcards.ts';
 export interface Reaction { key: string; who: string[]; mine?: boolean }
 export interface Msg {
   id: number; conv: number; author: number; author_name: string; band?: string; band_id?: number; body: string;
+  /** I wrote it (the server decides by person: the same from any band, or from none). */
+  mine?: boolean;
   card?: Card; parent?: number; quote?: { id: number; author: string; body: string; deleted?: boolean }; replies?: number;
   at?: number; end?: number; deleted?: boolean; reactions?: Reaction[]; promoted?: number; section?: string; song?: number;
   event?: number; event_day?: string; created_at: number; edited_at?: number; updated_at: number;
@@ -144,6 +146,8 @@ class View implements ConvView {
   messages() { return this.list }
   /** Who "me" is here: my hat in a 1-on-1 (the same in every band), else the band member. */
   meId() { return this.info?.self || app.me?.id || 0 }
+  /** Did I write m? The server says so per person (a Gesprek is the person's, whatever band they wrote from). */
+  isMine(m: Msg) { return m.mine ?? (!!m.author && m.author === this.meId()) }
   ta() { return this.el.querySelector<HTMLTextAreaElement>('.cvf textarea') }
 
   async reload() {
@@ -223,7 +227,7 @@ class View implements ConvView {
     this.pending = false;
     const top = this.el.querySelector<HTMLElement>('.cvtop')!;
     top.innerHTML = this.more ? `<button type="button" class="sm cvmore" data-a="older">Oudere berichten</button>` : '';
-    const nu = firstUnread(this.list, this.readAt, this.meId());
+    const nu = firstUnread(this.list.map(m => ({ ...m, mine: this.isMine(m) })), this.readAt, this.meId());
     const focused = f && ul.contains(f) ? (f.closest<HTMLElement>('li[data-c]')?.dataset.c ?? '') : '';
     let out = '', day = '';
     this.list.forEach((m, i) => {
@@ -262,12 +266,13 @@ class View implements ConvView {
 
   mentionsMe(m: Msg) {
     const me = app.me;
-    if (!me || m.author === this.meId() || m.deleted) return false;
+    if (!me || !me.name || this.isMine(m) || m.deleted) return false;
     return new RegExp('(^|[^\\p{L}\\p{N}])@' + me.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}])', 'iu').test(m.body);
   }
 
   msgHtml(m: Msg, cont: boolean): string {
-    const me = this.meId(), mine = m.author === me && !m.deleted;
+    const me = this.meId(), mine = this.isMine(m) && !m.deleted;
+    const react = app.me?.tier !== 'geen'; // reacting is a band member's; in no band you read and write
     const name = m.author_name || 'Oud lid', full = new Date(m.created_at).toLocaleString('nl-NL', { dateStyle: 'full', timeStyle: 'short' });
     const time = new Date(m.created_at).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
     const edited = m.edited_at ? ` <span class="cvedited" data-tip="Bewerkt ${esc(new Date(m.edited_at).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }))}">(bewerkt)</span>` : '';
@@ -290,8 +295,8 @@ class View implements ConvView {
     }).join('');
     const confirm = this.confirmDel === m.id ? `<div class="cvconfirm" role="alert">Bericht verwijderen? Dit kan niet ongedaan.<button type="button" class="sm danger" data-a="cdelyes">Verwijderen</button><button type="button" class="sm" data-a="cdelno">Annuleren</button></div>` : '';
     const bar = `<div class="cvbar" role="toolbar" aria-label="Acties voor dit bericht">
-      ${QUICK.slice(0, 3).map(e => `<button type="button" class="cvtb e" data-react="${e}" aria-label="Reageer met ${e}">${e}</button>`).join('')}
-      <button type="button" class="cvtb" data-a="reactpick" aria-label="Reactie toevoegen" data-tip="Reactie toevoegen">${icon('smile')}</button>
+      ${react ? `${QUICK.slice(0, 3).map(e => `<button type="button" class="cvtb e" data-react="${e}" aria-label="Reageer met ${e}">${e}</button>`).join('')}
+      <button type="button" class="cvtb" data-a="reactpick" aria-label="Reactie toevoegen" data-tip="Reactie toevoegen">${icon('smile')}</button>` : ''}
       <button type="button" class="cvtb" data-a="reply" aria-label="Antwoorden" data-tip="Antwoorden (met citaat)">${icon('reply')}</button>
       ${mine ? `<button type="button" class="cvtb" data-a="cedit" aria-label="Bewerken" data-tip="Bewerken">${icon('pencil')}</button>` : ''}
       <button type="button" class="cvtb" data-a="more" aria-label="Meer" data-tip="Meer: kopiëren, link, verwijderen">${icon('dots')}</button></div>`;
@@ -300,7 +305,7 @@ class View implements ConvView {
     return `<li data-c="${m.id}" id="m${m.id}" class="${cls}${m.hidden ? ' hid' : ''}" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}${quote}${hid}
       ${m.body ? `<div class="tkbody cvbody">${renderBody(m.body, people, me, replaceCodes)}${cont ? edited : ''}</div>` : ''}
       ${m.card ? cardHtml(m.card, this.info!) : ''}
-      ${reacts ? `<div class="cvrs">${reacts}<button type="button" class="cvr add" data-a="reactpick" aria-label="Reactie toevoegen" data-tip="Reactie toevoegen">${icon('smile')}<span>+</span></button></div>` : ''}
+      ${reacts ? `<div class="cvrs">${reacts}${react ? `<button type="button" class="cvr add" data-a="reactpick" aria-label="Reactie toevoegen" data-tip="Reactie toevoegen">${icon('smile')}<span>+</span></button>` : ''}</div>` : ''}
       ${extra ? `<div class="row cvextra">${extra}</div>` : ''}${confirm}</div>${bar}</li>`;
   }
 
@@ -338,7 +343,7 @@ class View implements ConvView {
     if (!r.ok) { if (r.status === 404) this.reload(); return }
     if (!r.j.messages.length) return;
     const atEnd = this.nearEnd();
-    const fresh = r.j.messages.filter(m => !this.list.some(x => x.id === m.id) && m.author !== this.meId() && m.id > (this.list.at(-1)?.id ?? 0)).length;
+    const fresh = r.j.messages.filter(m => !this.list.some(x => x.id === m.id) && !this.isMine(m) && m.id > (this.list.at(-1)?.id ?? 0)).length;
     this.list = mergeMessages(this.list, r.j.messages);
     this.track(r.j.messages);
     this.redraw();
@@ -465,7 +470,7 @@ class View implements ConvView {
     if (e.key === 'Escape' && (this.replyTo || this.card)) { e.preventDefault(); this.replyTo = null; this.card = null; this.drawCtx(); return }
     // Up in an empty composer edits your last message (Slack, Discord).
     if (e.key === 'ArrowUp' && !ta.value && !mod && !e.shiftKey) {
-      const last = [...this.list].reverse().find(m => m.author === this.meId() && !m.deleted);
+      const last = [...this.list].reverse().find(m => this.isMine(m) && !m.deleted);
       if (last) { e.preventDefault(); this.edit(last); return }
     }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && (!touch() || mod)) {
@@ -533,7 +538,7 @@ class View implements ConvView {
     if (e.key === 'Escape') { e.preventDefault(); this.ta()?.focus(); return }
     if (!m || t !== cur) return;
     if (e.key === 'r' || e.key === 'Enter') { e.preventDefault(); this.reply(m) }
-    else if (e.key === 'e' && m.author === this.meId() && !m.deleted) { e.preventDefault(); this.edit(m) }
+    else if (e.key === 'e' && this.isMine(m) && !m.deleted) { e.preventDefault(); this.edit(m) }
   }
 
   edit(m: Msg) {
@@ -646,12 +651,13 @@ class View implements ConvView {
 
 /** The message menu (right click, long press, or the ⋯ button). */
 function items(v: View, m: Msg): CtxItem[] {
-  const mine = m.author === v.meId();
+  const mine = v.isMine(m);
   const link = `${location.origin}${v.info?.recording ? `/opnames/${v.info.recording}` : `/overleg/${m.conv}`}#m${m.id}`;
+  const react = app.me?.tier !== 'geen'; // in no band: read and write, no reactions
   const out: CtxItem[] = [
-    { label: 'Reageren', icon: 'smile', hint: QUICK.join(' '), run: () => { const li = v.el.querySelector<HTMLElement>(`li[data-c="${m.id}"]`); emojiPicker(li?.querySelector('.cvbar [data-a=reactpick]') ?? li ?? v.el, em => v.react(m, em, true), 'Reageren met een emoji') } },
-    ...QUICK.map((e): CtxItem => ({ label: `${e}  ${nameOf(e)}`, on: !!m.reactions?.some(r => reactKey(r.key) === e && r.mine), run: () => { v.react(m, e) } })),
-    '-',
+    ...(react ? [{ label: 'Reageren', icon: 'smile', hint: QUICK.join(' '), run: () => { const li = v.el.querySelector<HTMLElement>(`li[data-c="${m.id}"]`); emojiPicker(li?.querySelector('.cvbar [data-a=reactpick]') ?? li ?? v.el, em => v.react(m, em, true), 'Reageren met een emoji') } } as CtxItem,
+      ...QUICK.map((e): CtxItem => ({ label: `${e}  ${nameOf(e)}`, on: !!m.reactions?.some(r => reactKey(r.key) === e && r.mine), run: () => { v.react(m, e) } })),
+      '-' as CtxItem] : []),
     { label: 'Antwoorden', icon: 'reply', run: () => v.reply(m) },
     { label: 'Tekst kopiëren', icon: 'copy', run: () => { copy(m.body).then(ok => toast(ok ? 'Gekopieerd.' : 'Kopiëren lukte niet.', 2000)) } },
     { label: 'Link naar bericht kopiëren', icon: 'link', run: () => { copy(link).then(ok => toast(ok ? 'Link gekopieerd.' : 'Kopiëren lukte niet.', 2000)) } },

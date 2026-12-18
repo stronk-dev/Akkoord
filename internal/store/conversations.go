@@ -266,6 +266,20 @@ func (s *Store) InSpace(ctx context.Context, ws, space int64) (bool, error) {
 // band (and, with a recording anchor, may see the recording); private — m is
 // one of its people; space — m's band is in the space.
 func (s *Store) CanSeeConversation(ctx context.Context, c *Conv, m Member) (bool, error) {
+	if c.Scope == ScopeDirect {
+		// Only the two people, from any band or none; never a bandmate.
+		// One who blocked the other no longer sees it (gesprekken.go).
+		// Not someone only waiting to get into a band (the server lets a
+		// person without a band in only for their own Gesprek).
+		acct, tier := s.accountOf(ctx, m), m.Tier
+		if tier == "" && m.ID != 0 {
+			tier, _ = s.TierOf(ctx, m.ID)
+		}
+		if acct == 0 || acct != c.dA && acct != c.dB || tier == TierWacht {
+			return false, nil
+		}
+		return !s.BlockedBy(ctx, acct, c.DirectOther(acct)), nil
+	}
 	tier, err := s.MemberTier(ctx, m)
 	if err != nil || !TierSees(c.Scope, tier) {
 		return false, err
@@ -294,18 +308,6 @@ func (s *Store) CanSeeConversation(ctx context.Context, c *Conv, m Member) (bool
 	case ScopePlein:
 		// Open pleinen only; aanhang only where the plein is open to them.
 		return (c.plState == PleinOpen || c.plState == PleinClosed) && (Full(tier) || c.plAudience == AudienceAll), nil
-	case ScopeDirect:
-		// Only the two people, through any of their bands; never a bandmate.
-		// One who blocked the other no longer sees it (gesprekken.go).
-		if m.Account == 0 {
-			if err := s.DB.QueryRowContext(ctx, `SELECT coalesce(account_id, 0) FROM members WHERE id = ?`, m.ID).Scan(&m.Account); err != nil {
-				return false, nil
-			}
-		}
-		if m.Account != c.dA && m.Account != c.dB {
-			return false, nil
-		}
-		return !s.BlockedBy(ctx, m.Account, c.DirectOther(m.Account)), nil
 	}
 	return false, nil
 }
@@ -353,26 +355,30 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 		args = append(args, f.Kind)
 	}
 	// Prefilter (a superset; CanSeeConversation decides): my band's, or a space my band is in.
-	seen := `coalesce(r.seen_at, (SELECT created_at * 1000 FROM members WHERE id = ?1))`
+	// A Gesprek or a plein is the person's: read by account, mine by account.
+	person := `(dp.space_id IS NOT NULL OR pl.id IS NOT NULL)`
+	seen := `CASE WHEN ` + person + ` THEN coalesce(ar.seen_at, 0) ELSE coalesce(r.seen_at, (SELECT created_at * 1000 FROM members WHERE id = ?1)) END`
+	others := `CASE WHEN ` + person + ` THEN coalesce(x.author_account, 0) != ?3 ELSE coalesce(x.author_id, 0) != ?1 END`
 	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, c.scope, coalesce(c.workspace_id, 0), coalesce(c.space_id, 0), coalesce(sp.name, ''), c.kind, c.title,
 		coalesce(c.song_id, 0), coalesce(sg.title, ''), coalesce(sg.status, ''), sg.archived_at IS NOT NULL,
 		coalesce(c.version_id, 0), coalesce((SELECT v.version_name FROM songs v WHERE v.id = c.version_id AND v.deleted_at IS NULL), ''),
 		c.section, coalesce(c.setlist_id, 0), coalesce(sl.name, ''), coalesce(c.event_id, 0), coalesce(e.day, ''), coalesce(e.kind, ''), c.item,
 		coalesce(c.recording_id, 0), coalesce(`+takeNameSQL("rc")+`, ''), coalesce(c.space_item_id, 0), c.artist, c.link,
 		coalesce(c.created_by, 0), coalesce(cm.display_name, ''), c.created_at, c.last_at, coalesce(c.closed_at, 0), coalesce(xm.display_name, ''), coalesce(c.outcome, ''),
-		coalesce(c.decision_json,''),coalesce(c.decision_due,0),coalesce(c.decision_state,''),coalesce(r.muted,0),coalesce(c.decision_at,0)>`+seen+`,
+		coalesce(c.decision_json,''),coalesce(c.decision_due,0),coalesce(c.decision_state,''),coalesce(CASE WHEN `+person+` THEN ar.muted ELSE r.muted END,0),coalesce(c.decision_at,0)>`+seen+`,
         coalesce(c.archived_at, 0), coalesce(pl.id, 0), coalesce(pl.audience, ''), coalesce(pl.state, ''), dp.space_id IS NOT NULL,
 		(SELECT count(*) FROM messages x WHERE x.conversation_id = c.id AND x.deleted = 0),
-		(SELECT count(*) FROM messages x WHERE x.conversation_id = c.id AND x.deleted = 0 AND coalesce(x.author_id, 0) != ?1 AND x.created_at > `+seen+`)
+		(SELECT count(*) FROM messages x WHERE x.conversation_id = c.id AND x.deleted = 0 AND `+others+` AND x.created_at > `+seen+`)
 			+ (c.kind != 'channel' AND coalesce(c.created_by, 0) != ?1 AND c.created_at > `+seen+`
 				AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.conversation_id = c.id AND x.deleted = 0)),
-		coalesce((SELECT coalesce(lm.display_name, '') || char(10) || x.body FROM messages x LEFT JOIN members lm ON lm.id = x.author_id
+		coalesce((SELECT coalesce(lm.display_name, x.author_label, '') || char(10) || x.body FROM messages x LEFT JOIN members lm ON lm.id = x.author_id
 			WHERE x.conversation_id = c.id AND x.deleted = 0 ORDER BY x.id DESC LIMIT 1), '')
 		FROM conversations c LEFT JOIN songs sg ON sg.id = c.song_id LEFT JOIN setlists sl ON sl.id = c.setlist_id LEFT JOIN events e ON e.id = c.event_id
 		LEFT JOIN recordings rc ON rc.id = c.recording_id LEFT JOIN spaces sp ON sp.id = c.space_id
 		LEFT JOIN members cm ON cm.id = c.created_by LEFT JOIN members xm ON xm.id = c.closed_by
 		LEFT JOIN conversation_reads r ON r.conversation_id = c.id AND r.member_id = ?1 LEFT JOIN pleinen pl ON pl.space_id = c.space_id
 		LEFT JOIN direct_pairs dp ON dp.conversation_id = c.id AND ?3 IN (dp.a_account, dp.b_account)
+		LEFT JOIN account_reads ar ON ar.conversation_id = c.id AND ar.account_id = ?3
 		WHERE (c.workspace_id = ?2 OR c.space_id IN (SELECT space_id FROM space_bands WHERE workspace_id = ?2) OR pl.id IS NOT NULL OR dp.space_id IS NOT NULL)
 			AND (c.song_id IS NULL OR sg.deleted_at IS NULL) AND `+strings.Join(where, " AND ")+`
 		ORDER BY c.last_at DESC, c.id DESC`, args...)
@@ -967,19 +973,35 @@ func (s *Store) DeleteThread(ctx context.Context, m Member, id int64) error {
 	return s.DeleteConv(ctx, m, id)
 }
 
-// MarkRead records that m has read the conversation up to now.
+// MarkRead records that m has read the conversation up to now: a Gesprek
+// or a plein for the person (in every band, and without one), anything
+// else for the member.
 func (s *Store) MarkRead(ctx context.Context, m Member, id int64) error {
-	if _, err := s.Conv(ctx, m, id); err != nil {
+	c, err := s.Conv(ctx, m, id)
+	if err != nil {
 		return err
 	}
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO conversation_reads(member_id, conversation_id, seen_at) VALUES (?, ?, ?)
+	if personScope(c.Scope) {
+		return s.markAccountRead(ctx, s.accountOf(ctx, m), id)
+	}
+	_, err = s.DB.ExecContext(ctx, `INSERT INTO conversation_reads(member_id, conversation_id, seen_at) VALUES (?, ?, ?)
 		ON CONFLICT(member_id, conversation_id) DO UPDATE SET seen_at = max(seen_at, excluded.seen_at)`, m.ID, id, nowMS())
+	return err
+}
+
+func (s *Store) markAccountRead(ctx context.Context, acct, conv int64) error {
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO account_reads(account_id, conversation_id, seen_at) VALUES (?, ?, ?)
+		ON CONFLICT(account_id, conversation_id) DO UPDATE SET seen_at = max(seen_at, excluded.seen_at)`, acct, conv, nowMS())
 	return err
 }
 
 // ReadAt is when m last marked the conversation read (unix ms, 0 = never).
 func (s *Store) ReadAt(ctx context.Context, m Member, id int64) int64 {
 	var at int64
+	if s.isPersonConv(ctx, id) {
+		s.DB.QueryRowContext(ctx, `SELECT seen_at FROM account_reads WHERE account_id = ? AND conversation_id = ?`, s.accountOf(ctx, m), id).Scan(&at)
+		return at
+	}
 	s.DB.QueryRowContext(ctx, `SELECT seen_at FROM conversation_reads WHERE member_id = ? AND conversation_id = ?`, m.ID, id).Scan(&at)
 	return at
 }

@@ -933,21 +933,39 @@ func (s *Store) HostAccounts(ctx context.Context, ws int64) []int64 {
 // they never clash with band notices in one list).
 func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.read_at IS NOT NULL, coalesce(CASE WHEN n.kind='inval' AND n.what LIKE 'kan:%' THEN q.event_id ELSE n.event_id END, 0), n.what, n.count, n.day, n.band_name, coalesce(n.post_id, 0),
-		coalesce(n.request_id, 0), coalesce(w.name, ''), coalesce(w.slug, '')
+		coalesce(n.request_id, 0), coalesce(w.name, ''), coalesce(w.slug, ''),
+		coalesce(n.conversation_id, 0), coalesce(n.message_id, 0), coalesce(am.display_name, msg.author_label, ''), coalesce(msg.body, ''),
+		coalesce(msg.deleted, 0) OR msg.hidden_at IS NOT NULL OR coalesce(msg.mod_hidden, 0)
 		FROM scene_notices n LEFT JOIN invaller_requests q ON q.id = n.request_id LEFT JOIN workspaces w ON w.id = q.workspace_id
+		LEFT JOIN messages msg ON msg.id = n.message_id LEFT JOIN members am ON am.id = msg.author_id
 		WHERE n.account_id = ? ORDER BY n.id DESC LIMIT 60`, acct)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := []BandNotice{}
+	own := false // a notice about the person's own conversation: checked below
 	for rows.Next() {
 		var n Notice
 		var home, slug string
-		if err := rows.Scan(&n.ID, &n.Kind, &n.At, &n.Read, &n.Event, &n.What, &n.Count, &n.Day, &n.Band, &n.Post, &n.Request, &home, &slug); err != nil {
+		var gone bool
+		if err := rows.Scan(&n.ID, &n.Kind, &n.At, &n.Read, &n.Event, &n.What, &n.Count, &n.Day, &n.Band, &n.Post, &n.Request, &home, &slug,
+			&n.Conv, &n.Message, &n.By, &n.Excerpt, &gone); err != nil {
+			rows.Close()
 			return nil, err
 		}
 		n.ID = -n.ID
+		if n.Conv != 0 { // a mention, reply or opening in a Gesprek or a plein
+			if gone {
+				n.Excerpt = ""
+			}
+			if r := []rune(n.Excerpt); len(r) > 120 {
+				n.Excerpt = string(r[:120]) + "…"
+			}
+			own = true
+			out = append(out, BandNotice{Notice: n})
+			continue
+		}
+		n.By, n.Excerpt = "", ""
 		if n.Kind == "wbw" && n.What == "expense" {
 			n.Expense, n.Count = int64(n.Count), 0
 		}
@@ -962,7 +980,25 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 		b.Notice = n
 		out = append(out, b)
 	}
-	return out, rows.Err()
+	rows.Close()
+	if err := rows.Err(); err != nil || !own {
+		return out, err
+	}
+	// The audience rule, as for every notice: only a conversation the
+	// person can still read (no band needed for a Gesprek).
+	viewer := s.personViewer(ctx, acct)
+	keep := out[:0]
+	for _, b := range out {
+		if b.Conv != 0 {
+			c, err := s.Conv(ctx, viewer, b.Conv)
+			if err != nil {
+				continue
+			}
+			b.ConvTitle = c.Title
+		}
+		keep = append(keep, b)
+	}
+	return keep, nil
 }
 
 // SceneUnread: a person's unread scene notices.

@@ -500,7 +500,7 @@ func (s *Store) openPair(ctx context.Context, fromMember, toMember int64, body, 
 	tx.QueryRowContext(ctx, `SELECT id FROM conversations WHERE space_id = ? AND kind = 'channel' AND archived_at IS NULL ORDER BY id LIMIT 1`, space).Scan(&conv)
 	if conv != 0 {
 		ms := nowMS()
-		if _, err := tx.ExecContext(ctx, `INSERT INTO messages(conversation_id, workspace_id, author_id, body, created_at, updated_at) VALUES (?,?,?,?,?,?)`, conv, fromWS, fromMember, body, ms, ms); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO messages(conversation_id, workspace_id, author_id, author_label, body, created_at, updated_at) VALUES (?,?,?,?,?,?,?)`, conv, fromWS, fromMember, from.DisplayName, body, ms, ms); err != nil {
 			return Pair{}, err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE conversations SET last_at = ? WHERE id = ?`, ms, conv); err != nil {
@@ -1020,8 +1020,8 @@ func (s *Store) Snapshot(ctx context.Context, m Member, msg int64, earlier []int
 		}
 		var body, card, who string
 		var at int64
-		s.DB.QueryRowContext(ctx, `SELECT x.body, x.card_json, x.created_at, coalesce(am.display_name || ' · ' || w.name, '') FROM messages x
-			LEFT JOIN members am ON am.id = x.author_id LEFT JOIN workspaces w ON w.id = x.workspace_id WHERE x.id = ?`, id).Scan(&body, &card, &at, &who)
+		s.DB.QueryRowContext(ctx, `SELECT x.body, x.card_json, x.created_at, coalesce(am.display_name, nullif(x.author_label, ''), '') || coalesce(' · ' || w.name, '') FROM messages x
+			LEFT JOIN members am ON am.id = x.author_id LEFT JOIN workspaces w ON w.id = coalesce(x.workspace_id, am.workspace_id) WHERE x.id = ?`, id).Scan(&body, &card, &at, &who)
 		if card != "" {
 			var k struct{ Kind string }
 			json.Unmarshal([]byte(card), &k)
