@@ -119,7 +119,7 @@ try {
   check(await S.until(`${path}==='/afscheid'`), 'oud-lid: a band page leads to Afscheid');
   // `/` is her start page: the ways back in, her card and the farewell, nothing new from the band.
   await S.go('/');
-  check(await S.until(`return ${path}==='/vandaag'&&!!document.querySelector('#tErbij')&&!!document.querySelector('#tAfscheid a[href="/afscheid"]')&&!!document.querySelector('#tKaart')`, 9000), 'oud-lid: the start page has Erbij komen, the Muzikantkaart and Afscheid', await S.ev(`return document.getElementById('vToday').textContent.slice(0,400)`));
+  check(await S.until(`${path}==='/vandaag'&&!!document.querySelector('#tErbij')&&!!document.querySelector('#tAfscheid a[href$="/afscheid"]')&&!!document.querySelector('#tKaart')`, 9000), 'oud-lid: the start page has Erbij komen, the Muzikantkaart and Afscheid', await S.ev(`return [location.pathname, ...[...document.querySelectorAll('#vToday .tile')].map(t=>t.id+'>'+[...t.querySelectorAll('a')].map(a=>a.getAttribute('href')).join(','))].join(' | ')`));
   check(await S.ev(`return !document.querySelector('#tStraks,#jdCatchup,#jdWrapUp')`), 'oud-lid: no Straks, Gemist or Afronden of the band');
   check((await railShown(S)).includes('vandaag'), 'oud-lid: Vandaag in the rail');
   await both(S, 'oudlid-start', '#tErbij');

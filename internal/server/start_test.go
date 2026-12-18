@@ -33,6 +33,10 @@ type startView struct {
 		Slug, Name string
 		Count      int
 	}
+	Home *struct {
+		Card     *struct{ Visible bool }
+		Afscheid *struct{ Band, Since string }
+	}
 }
 
 func startOf(t *testing.T, c *client, slug string) (startView, string) {
@@ -189,6 +193,17 @@ func TestStartPage(t *testing.T) {
 	h, raw := startOf(t, joris, "")
 	if h.Shape != "home" || strings.Contains(raw, `"Een"`) || strings.Contains(raw, `"`+sEen+`"`) || strings.Contains(raw, "Ruif") {
 		t.Fatalf("after leaving = %s", raw)
+	}
+
+	// ---- oud-lid: the ways in, her card and the farewell ----
+	sara := newClient(t, ts.URL)
+	inviteAs(t, anna, anna, sara, "lid", "Sara")
+	var dep struct{ ID int64 }
+	want(t, sara.do("POST", "/api/departures", map[string]any{}, &dep), 200)
+	want(t, anna.do("POST", "/api/departures/"+itoa(dep.ID)+"/finish", map[string]any{"afscheid": false}, nil), 200)
+	o, raw := startOf(t, sara, "")
+	if o.Shape != "home" || o.Home == nil || o.Home.Card == nil || o.Home.Afscheid == nil || o.Home.Afscheid.Band != "Een" {
+		t.Fatalf("oud-lid = %s", raw)
 	}
 
 	// ---- admin: one line, only above zero ----
