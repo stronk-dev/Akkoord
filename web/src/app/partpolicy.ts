@@ -61,7 +61,7 @@ export async function drawPartPolicy(box: HTMLElement,
     for (const opt of rule.options) opt.defaultSelected = opt.value === initial;
     rule.value = initial;
     rule.disabled = !!(band && report.workspace && report.workspace !== band.id);
-    hint.textContent = rule.disabled ? 'De verwerker is voor deze band uitgeschakeld.' :
+    hint.textContent = rule.disabled ? 'De bewerkingsmachine is voor deze band uitgeschakeld.' :
       (band ? 'Serverstandaard: ' + labels[report.default] + '. ' : 'Voor bands zonder eigen keuze. ') +
       'Onder liedtracks vallen thuisopnames en originele nummers. Kies je alleen takes en liedtracks, dan kun je andere opnames apart aanvragen.' +
       (report.workspace && !band ? ' Alleen de actieve band telt nu mee. De standaard geldt ook als er later bands bijkomen.' : '');

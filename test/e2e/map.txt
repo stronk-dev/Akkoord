@@ -73,9 +73,9 @@ internal/catalog/build.py       NONE
 tools/stems/**                  partijen jobs
 cmd/akkoord-stems/**            partijen jobs workerjobs
 internal/stemload/**            jobs workerjobs
-internal/server/stems.go        partijen jobs workerjobs
+internal/server/stems.go        partijen jobs workerjobs machines
 internal/server/stemoutput.go   partijen jobs
-web/src/app/stemload.ts         jobs
+web/src/app/stemload.ts         machines jobs
 test/e2e/map_test.go            NONE
 test/e2e/README.md              NONE
 Makefile                        band
@@ -119,11 +119,11 @@ web/src/app/offlineplan.ts      offline offlinenext
 web/src/app/install.ts          install
 web/src/app/ik.ts               install
 test/e2e/install.mjs            SELF
-web/src/app/beheer.ts           jobs workerjobs admin about trust profile pleinen lineup datarights notify agenda partijen journeys plans
-web/src/app/adminlists.ts       admin about trust pleinen datarights journeys
-web/src/app/admindashboard.ts   admin jobs datarights journeys plans
-web/src/app/serversetup.ts      admin
-web/src/app/adminworkers.ts     jobs admin
+web/src/app/beheer.ts           machines jobs workerjobs catworker admin about trust profile pleinen lineup datarights notify agenda partijen journeys plans
+web/src/app/adminlists.ts       machines admin about trust pleinen datarights journeys
+web/src/app/admindashboard.ts   machines admin jobs datarights journeys plans
+web/src/app/serversetup.ts      machines admin
+web/src/app/adminworkers.ts     machines jobs workerjobs catworker admin
 internal/server/admin_pages.go  jobs admin datarights plans
 internal/version/worker.go      jobs
 web/src/app/tiers.ts            tiers about lineup
@@ -185,7 +185,7 @@ web/src/app/importsheet.ts      import align
 web/src/app/arrange.ts          import
 web/src/app/lookup.ts           import align chords embed samples catworker
 web/src/app/songfind.ts         import align chords embed samples catworker
-web/src/app/catalogueadmin.ts   admin catworker
+web/src/app/catalogueadmin.ts   machines admin catworker
 internal/server/songlookup*.go  admin import embed
 internal/server/catalogue.go    admin import chords catworker
 internal/server/cataloguework.go catworker admin
