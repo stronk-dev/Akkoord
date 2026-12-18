@@ -63,6 +63,9 @@ func (s *server) lookupKeys(ctx context.Context) (songLookupKeys, string, error)
 	var keys songLookupKeys
 	err := s.st.DB.QueryRowContext(ctx, "SELECT value FROM server_settings WHERE key='song_lookup'").Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
+		// Deezer needs no key or download: on until an administrator
+		// saves a choice. Saved settings keep their explicit value.
+		keys.Deezer = true
 		return keys, "", nil
 	}
 	if err == nil {

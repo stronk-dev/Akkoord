@@ -122,6 +122,7 @@ test/e2e/install.mjs            SELF
 web/src/app/beheer.ts           jobs admin about trust profile pleinen lineup datarights notify agenda partijen journeys plans
 web/src/app/adminlists.ts       admin about trust pleinen datarights journeys
 web/src/app/admindashboard.ts   admin jobs datarights journeys plans
+web/src/app/serversetup.ts      admin
 web/src/app/adminworkers.ts     jobs admin
 internal/server/admin_pages.go  jobs admin datarights plans
 internal/version/worker.go      jobs

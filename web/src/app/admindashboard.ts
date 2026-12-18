@@ -1,4 +1,5 @@
-import { esc, load, store, type ApiRes } from './core.ts';
+import { esc, type ApiRes } from './core.ts';
+import { journeys, type Journey, type SetupFacts, type SetupState } from './serversetup.ts';
 import { icon } from './icons.ts';
 import { link, path, type Tab } from './adminlists.ts';
 
@@ -7,10 +8,10 @@ export interface Attention {
   attention: { failed_jobs:number; offline_workers?:string[]; stale_backup:boolean; disks?:string[] };
 }
 interface Check {
-  stems_worker?:{paused?:boolean;model?:string;stale?:boolean}; version:string; uptime:number; ffmpeg:boolean; backup:{configured:boolean;stale?:boolean;missing?:boolean};
+  ffmpeg:boolean; stems_worker?:{paused?:boolean;model?:string;stale?:boolean}; version:string; uptime:number; ffmpeg:boolean; backup:{configured:boolean;stale?:boolean;missing?:boolean};
 }
 interface About { about: { operator_name:string; operator_contact:string } }
-interface Placement { default:string; worker?:{healthy:boolean;revoked:boolean} }
+interface Placement { default:string; s3:boolean; worker?:{healthy:boolean;revoked:boolean} }
 type Fetch = <T>(method:string,path:string)=>Promise<ApiRes<T>>;
 
 function tasks(o: Attention) {
@@ -36,64 +37,63 @@ export function count(o:Attention,tab:Tab):number {
   if (tab==='server') return attentionCount(o)-count(o,'mensen')-count(o,'moderatie')-count(o,'plannen');
   return 0;
 }
-export async function dashboard(el:HTMLElement,o:Attention & {me:number;ceilings:{parts:boolean;parts_online:boolean}},adm:Fetch,ago:(s:number)=>string) {
+const STATE:Record<SetupState,string>={aan:'Aan',deels:'Deels',uit:'Uit',onbekend:'Onbekend'};
+const NEED:Record<string,string>={sleutel:'sleutel',schijfruimte:'schijfruimte',werker:'werker',instelling:'instelling',serverprogramma:'serverprogramma'};
+function setup(list:HTMLElement, all:Journey[]) {
+  const done=all.filter(j=>j.state==='aan').length;
+  list.innerHTML=`<details${done<all.length?' open':''}><summary><h3>Server inrichten <span class="small">· ${done} van ${all.length} helemaal aan</span></h3></summary>
+    <p class="small">Per onderdeel wat aan staat, wat ontbreekt en wat daarvoor nodig is. Afgeleid van de echte instellingen; niets start vanzelf.</p>
+    <div class="admsetup">${all.map(j=>`<article class="admcard" data-journey="${j.id}" data-state="${j.state}">
+      <div class="admrow"><h4 class="grow">${esc(j.title)}</h4><span class="admpill${j.state==='aan'?'':' warn'}">${STATE[j.state]}</span></div>
+      <ul>${j.items.map(i=>`<li data-on="${i.on}"${i.optional?' data-optional':''}>${icon(i.on?'check':i.optional?'info':'warn')}
+        <div><b>${esc(i.label)}</b>${!i.on&&!i.optional&&i.need?` <span class="small">· nodig: ${NEED[i.need]}</span>`:''}${i.note?`<div class="small">${esc(i.note)}</div>`:''}</div></li>`).join('')}</ul>
+      <a class="btn sm" data-setup-action href="${esc(j.action.to)}">${esc(j.action.label)} ${icon('right')}</a></article>`).join('')}</div></details>`;
+}
+export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{push:boolean;public_agenda:boolean};ceilings:{parts:boolean;parts_online:boolean}},adm:Fetch,ago:(s:number)=>string) {
   const items=tasks(o);
-  el.innerHTML=`<div class="admrow"><h3 class="grow">${items.length?'Vraagt aandacht':'Alles bijgewerkt'}</h3><button type="button" class="sm" data-refresh>Vernieuwen</button></div>
+  el.innerHTML=`<section id="admSetup" aria-busy="true"><p class="small">Server inrichten laden…</p></section>
+    <div class="admrow"><h3 class="grow">${items.length?'Vraagt aandacht':'Alles bijgewerkt'}</h3><button type="button" class="sm" data-refresh>Vernieuwen</button></div>
     <div class="admattention">${items.map(t=>`<a href="${esc(t.url)}"><b>${t.n}</b> ${esc(t.title)} ${icon('right')}</a>`).join('')}</div>
-    <p class="small" id="admSummary" role="status">Server controleren…</p>
-    <div id="admChecklist"></div>`;
-  const [health,info,storage]=await Promise.all([adm<Check>('GET','/api/admin/health'),adm<About>('GET','/api/admin/about'),adm<Placement>('GET','/api/admin/storage')]);
+    <p class="small" id="admSummary" role="status">Server controleren…</p>`;
+  const [health,info,storage,lookup,catalogue]=await Promise.all([adm<Check>('GET','/api/admin/health'),adm<About>('GET','/api/admin/about'),adm<Placement>('GET','/api/admin/storage'),
+    adm<SetupFacts['lookup']>('GET','/api/admin/song-lookup'),adm<SetupFacts['catalogue']>('GET','/api/admin/catalogue')]);
   if(!el.isConnected)return;
   const summary=el.querySelector('#admSummary')!;
+  const list=el.querySelector<HTMLElement>('#admSetup')!;
+  list.removeAttribute('aria-busy');
+  setup(list,journeys({
+    lookup:lookup.ok?lookup.j:undefined, catalogue:catalogue.ok?catalogue.j:undefined,
+    push:o.config.push, agenda:o.config.public_agenda, about:info.ok?info.j.about:undefined,
+    health:health.ok?health.j:undefined, storage:storage.ok?storage.j:undefined,
+    parts:{available:o.ceilings.parts,online:o.ceilings.parts_online},
+  }));
   if(!health.ok){summary.textContent='Serverstatus laden lukte niet.';return}
-  const h=health.j, a=info.ok?info.j.about:null, s=storage.ok?storage.j:null;
+  const h=health.j, s=storage.ok?storage.j:null;
   const w=h.stems_worker;
   const processing=!o.ceilings.parts?'uit':w?.paused?'gepauzeerd':w?.stale?'contact verlopen':w?.model==='missing'?'model ontbreekt':w?.model==='failed'?'modelcontrole mislukt':o.ceilings.parts_online?'verbonden':'werker offline';
   const storageState=s?.worker?s.worker.revoked?'ingetrokken':s.worker.healthy?'verbonden':'niet beschikbaar':s?'niet gekoppeld':'onbekend';
   summary.innerHTML=`Akkoord ${esc(h.version)} · draait ${ago(h.uptime)} · ffmpeg ${h.ffmpeg?'aan':'uit'} · ${link('Partijen · '+processing,'server',{focus:'admCompute'})} · ${link('Opslagwerker · '+storageState,'server',{focus:'admMirror'})} · ${link('Server bekijken','server')}`;
-  const list=el.querySelector<HTMLElement>('#admChecklist')!;
-  const key='akkoord.admin.setup.'+o.me;
-  const reviewed=load<Record<string,boolean>>(key,{});
-  const rows:[string,string,string,boolean?][]=[
-    ['claim','Beheerder aangesteld','/ik/account',true],
-    ['contact','Naam en contact',path('publiek',{focus:'admAbout'}),!!(a?.operator_name && a.operator_contact)],
-    ['backup','Recente back-up',path('server',{focus:'admBackup'}),h.backup.configured&&!h.backup.stale&&!h.backup.missing],
-    ['ffmpeg','ffmpeg controleren',path('server',{focus:'admHealth'}),h.ffmpeg||undefined],
-    ['storage','Opslag kiezen',path('server',{focus:'admStorage'})],
-    ['workers','Werkers controleren',path('server',{focus:'admWorkers'})],
-    ['access','Toegang kiezen',path('server',{focus:'admAccess'})],
-    ['plan','Standaardplan controleren',path('plannen',{focus:'admBasis'})],
-  ];
-  const render=()=>{
-    const done=rows.filter(([k,,,ok])=>ok??reviewed[k]).length;
-    list.hidden=done===rows.length;
-    if(list.hidden){list.replaceChildren();return}
-    list.innerHTML=`<details${!reviewed.hidden?' open':''}><summary>Server inrichten · ${done} van ${rows.length}</summary>
-      <p class="small">Vink handmatige controles zelf af. Deze vinkjes gelden alleen voor jou in deze browser. Optionele onderdelen mag je uit laten.</p>
-      <div class="admchecks">${rows.map(([k,label,url,ok])=>`<div><input type="checkbox" data-checked="${k}" aria-label="${label} gecontroleerd"${(ok??reviewed[k])?' checked':''}${ok!=null?' disabled':''}>
-      <div><a href="${esc(url)}">${label}</a><div class="small">${ok==null?'Handmatig':ok?'Automatisch gecontroleerd':'Automatisch · nog niet in orde'}</div></div></div>`).join('')}</div></details>`;
-    const d=list.querySelector('details')!;
-    d.ontoggle=()=>{reviewed.hidden=!d.open;store(key,reviewed)};
-    list.querySelectorAll<HTMLInputElement>('[data-checked]').forEach(x=>x.onchange=()=>{
-      reviewed[x.dataset.checked!]=x.checked;store(key,reviewed);render();list.querySelector<HTMLInputElement>('[data-checked="'+x.dataset.checked+'"]')?.focus();
-    });
-  };
-  render();
 }
 export const dashboardStyle=`
 #admDashboard{display:grid;gap:12px}
 #admIncident{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:light-dark(#a51f21,#802022);color:white;padding:10px 14px;border-radius:12px}
 #admIncident a{color:inherit;font-weight:600;min-height:32px;display:inline-flex;align-items:center}
 #admIncident b{margin-right:auto;flex:1 1 200px}
-.admattention,.admchecks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,224px),1fr));gap:10px}
+.admattention{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,224px),1fr));gap:10px}
 .admattention:empty{display:none}
 .admattention a{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;border:1px solid var(--line);border-radius:12px;color:var(--ink);background:var(--card);padding:12px;text-decoration:none;gap:10px;font-size:14px;font-weight:550}
 .admattention a:hover{border-color:var(--accent-text)}
 .admattention b{font-size:20px;color:var(--accent-text);font-variant-numeric:tabular-nums}
-#admChecklist{border-top:1px solid var(--line);padding-top:8px}
-#admChecklist summary{font-weight:600;cursor:pointer;padding:10px 0}
-#admChecklist p{margin-bottom:8px}
-.admchecks>div{display:flex;align-items:center;gap:8px;min-height:40px}
-.admchecks input{flex:none;width:20px;height:20px;margin:0}
-.admchecks a{font-size:14px}
+#admSetup summary{cursor:pointer;list-style-position:outside}
+#admSetup summary h3{display:inline;margin:0}
+#admSetup>details>p{margin:6px 0 10px}
+.admsetup{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px}
+.admsetup article{display:grid;gap:8px;align-content:start;min-width:0;overflow-wrap:anywhere}
+.admsetup h4{margin:0;font-size:15px}
+.admsetup ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.admsetup li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px;align-items:start;font-size:14px}
+.admsetup li svg{width:18px;height:18px;margin-top:2px}
+.admsetup li[data-on=true] svg{color:var(--accent-text)}
+.admsetup [data-setup-action]{justify-self:start;display:inline-flex;align-items:center;gap:6px;min-height:40px}
+
 `;

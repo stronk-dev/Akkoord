@@ -141,7 +141,29 @@ func (s *server) adminCatalogue(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 202, map[string]bool{"queued": true})
 		return
 	}
-	writeJSON(w, 200, map[string]any{"config": c, "datasets": s.catalogueManager().Status(ctx)})
+	// The same disk check a refresh applies, so Beheer can propose a
+	// download without starting one.
+	datasets := s.catalogueManager().Status(ctx)
+	for i := range datasets {
+		datasets[i].Need = int64(catalogue.Required(datasets[i].ID, c.Scope, datasets[i].Disk))
+	}
+	out := map[string]any{"config": c, "datasets": datasets, "available": s.catalogueDir != ""}
+	if free, ok := s.catalogueFree(); ok {
+		out["free"] = free
+	}
+	writeJSON(w, 200, out)
+}
+
+// catalogueFree measures the catalogue folder, or the data folder before the
+// first download created it.
+func (s *server) catalogueFree() (uint64, bool) {
+	if s.catalogueDir == "" {
+		return 0, false
+	}
+	if free, ok := diskFree(s.catalogueDir); ok {
+		return free, true
+	}
+	return diskFree(filepath.Dir(s.catalogueDir))
 }
 
 const indexLicences = `

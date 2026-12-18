@@ -4,8 +4,8 @@ interface Config {
   rev:number; musicbrainz:boolean; scope:'links'|'all'; choco:boolean;
   chordonomicon:boolean; cadence:'weekly'|'monthly';
 }
-interface Dataset {id:string;download:number;disk:number;rows:number;last:number;error?:string;running:boolean}
-interface Status { config:Config;datasets:Dataset[] }
+interface Dataset {id:string;download:number;disk:number;rows:number;last:number;error?:string;running:boolean;need?:number}
+interface Status { config:Config;datasets:Dataset[];free?:number }
 interface Keys {rev:number;spotify:boolean;youtube:boolean;youtube_remaining:number;youtube_limit:number;deezer:boolean}
 type Admin=<T=any>(method:string,path:string,body?:unknown)=>Promise<ApiRes<T>>;
 const index='/api/admin/catalogue',providers='/api/admin/song-lookup';
@@ -45,7 +45,7 @@ export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,
     const r=await adm<Status>('GET',index);
     if(!left.isConnected)return;
     if(!r.ok){left.textContent='Catalogus niet bereikbaar.';return}
-    const {config:c,datasets}=r.j;
+    const {config:c,datasets,free}=r.j;
     const enabled=c.musicbrainz||c.choco||c.chordonomicon;
     const running=datasets?.some(d=>d.running);
     left.innerHTML=`<h3>Lokale muziekcatalogus</h3>
@@ -55,6 +55,7 @@ export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,
           const d=datasets?.find(d=>d.id===id);
           return `<div class="catData"><label><input type="checkbox" name="${id}"${checked(c[id as keyof typeof names])}> ${name}</label>
             <p class="small">${d?`Download ca. ${bytes(d.download)} · index ${bytes(d.disk)} · ${d.rows.toLocaleString('nl-NL')} items<br>
+              ${d.need?`<span data-disk="${id}">Vraagt ${bytes(d.need)} vrij · ${free==null?'vrije ruimte onbekend':bytes(free)+' vrij'+(free<d.need?' · te weinig ruimte':'')}</span><br>`:''}
               ${d.running?'Bezig…':d.last?'Bijgewerkt '+new Date(d.last*1000).toLocaleString('nl-NL'):'Nog niet bijgewerkt'}`:'Geen meting beschikbaar'}</p>
             ${d?.error?`<p role="alert">${esc(d.error)}</p>`:''}</div>`
         }).join('')}

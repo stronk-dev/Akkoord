@@ -26,8 +26,9 @@ All commands in the last column follow `akkoord admin`. Run `akkoord admin help`
 ### First installation
 
 1. Create a setup link with `akkoord invite -new-workspace NAME`. Join the band and claim admin under Ik → Account. If the first offer has passed, use `akkoord admin claim` on the host.
-2. On **Overzicht**, follow the checklist links. Add a name and a way to contact the operator. Connect the backup job to `-backup-stamp` and update its file after successful backups of both the database and media. A missing configured stamp or one older than 36 hours needs attention.
-3. Review FFmpeg, recording storage, worker availability, access mode and the **basis** plan. Optional processors can stay off. The checklist reads actual state where available. Review ticks and the collapsed state are local to the administrator and device. Closing the checklist leaves outage indicators visible.
+2. **Overzicht** opens with **Server inrichten**: one card per journey (finding songs, chords, notifications, recordings and storage, public pages, processing and Partijen). Each card lists what is on, what is missing and what that needs (a key, disk space, a setting, a server program or a worker), with one action that opens the existing control. Every state is read from the live settings and status; nothing is ticked by hand.
+3. Add a name and a way to contact the operator. Connect the backup job to `-backup-stamp` and update its file after successful backups of both the database and media. A missing configured stamp or one older than 36 hours needs attention.
+4. Deezer needs no key or download and is on for a server that never saved a lookup choice; an explicit choice is kept. Spotify needs a Client ID and Secret. YouTube search is optional: pasted links work without a key. Catalogue datasets are proposed with the same disk check a refresh applies (`need` and `free` in `GET /api/admin/catalogue`) and never start until saved. Optional processors can stay off. Review access mode and the **basis** plan.
 
 ## Plans and exceptions
 
