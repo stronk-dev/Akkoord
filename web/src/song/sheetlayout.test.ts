@@ -116,3 +116,16 @@ test('golden: fixed columns are kept', () => {
   const two = fit(secs, a4(), withLayout(PRINT, { columns: 2 }, true));
   assert.equal(two.columns, 2);
 });
+
+test('golden: a long song of many verses fills its own page count with whole lines', () => {
+  const verse = (n: number) => Array.from({ length: 4 }, (_, i) => 'Am          F           C          G\nWe lopen langs de haven en het water is nog stil ' + n + i + '\n').join('');
+  const secs = parseSong('Title: Lange avond\n\n' + Array.from({ length: 8 }, (_, i) => '[Couplet ' + (i + 1) + ']\n' + verse(i)).join('\n')).sections;
+  const base = { ...PRINT, readable: 10, maxFont: 26 };
+  const at = (l: object) => {
+    const f = paperFit(secs, a4(), withLayout(base, l, true));
+    return [f.pages, f.columns, f.font, [...(f.flow?.values() ?? [])].some(parts => parts.length > 1)];
+  };
+  assert.deepEqual(at({}), [1, 2, 11, true]); // automatic: the fewest pages, lines wrapped
+  assert.deepEqual(at({ pages: 2 }), [2, 1, 15.25, false]);
+  assert.deepEqual(at({ pages: 3 }), [3, 1, 17, false]);
+});

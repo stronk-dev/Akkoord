@@ -139,7 +139,11 @@ try {
   // bigger chords, saved for the band as an "Opmaak" revision; a set prints
   // every song with its own layout; the stage follows the chord size.
   {
-    const long = charts[2], info = () => p.text('#pInfo');
+    // Eight verses of long lines: automatic is one page of small, wrapped text.
+    const verse = n => Array.from({length:4},(_,i)=>'Am          F           C          G\nWe lopen langs de haven en het water is nog stil '+n+i+'\n').join('');
+    const long = { title:'Lange avond', chords:128 }, info = () => p.text('#pInfo');
+    long.id = await post('/api/songs',{body:'Title: Lange avond\nKey: Am\n\n'+Array.from({length:8},(_,i)=>'[Couplet '+(i+1)+']\n'+verse(i)).join('\n')});
+    const set2 = await post('/api/setlists',{name:'Lange set',items:[{song:long.id},{song:charts[0].id}]});
     await open(long);
     await p.click('#pLay');
     check(await p.until("return !!document.getElementById('pLayBar').offsetWidth && /Auto/.test(document.querySelector('[data-lv=pages]').textContent)"),'Opmaak opens a layout bar next to the sheet, automatic at first');
@@ -173,14 +177,14 @@ try {
     await p.click('#stageX');
     await p.until("return document.getElementById('stage').hidden");
     // A set prints every song with its own layout.
-    await p.go('/setlijsten/'+set);
+    await p.go('/setlijsten/'+set2);
     await p.until("return !!document.querySelector('#lMain [data-a=print]')");
     await p.ev("window.print=()=>{};document.querySelector('#lMain [data-a=print]').click()");
     const printed = await p.until(`const pages=[...document.querySelectorAll('#print .ak-page:not(.ak-cover)')];
       if(!pages.length)return;
       const t=pages.map(pg=>pg.querySelector('.ak-t')?.textContent||'');
       return {own:pages.filter(pg=>pg.classList.contains('ak-ck')).length, plain:pages.filter(pg=>!pg.classList.contains('ak-ck')).length, titles:t.filter(Boolean)}`);
-    check(printed && printed.own>=1 && printed.own<=target && printed.plain===1 && printed.titles.join()==='Hele nacht,Een trap','the set print keeps each song its own layout',printed);
+    check(printed && printed.own>=1 && printed.own<=target && printed.plain===1 && printed.titles.join()==='Lange avond,Een trap','the set print keeps each song its own layout',printed);
     // Automatisch takes the line out again.
     await open(long);
     await p.until("return !!document.getElementById('pLay')");

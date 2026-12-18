@@ -378,7 +378,8 @@ function splitFit(
       later,
       over: print && pages > (o.maxPages ?? Infinity),
       split: bs.length > source.length,
-      cost: print ? paperCost(pages, smallest, o) : cost,
+      // A song's own page count (fill) prefers whole lines over larger, wrapped ones.
+      cost: print ? paperCost(pages, smallest, o) + (o.fill ? wraps * 50 : 0) : cost,
     };
   }
   if (scroll) {
