@@ -1076,19 +1076,8 @@ function observe(from:HTMLElement|null, value:MachineFacts) {
 async function drawMachines(panel:HTMLElement) {
   panel.innerHTML=machinesLayout();
   panel.addEventListener('click',async e=>{
-    const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-jump],button[data-revoke]');
+    const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-jump]');
     if(button?.dataset.jump)jump(panel,button.dataset.jump);
-    if(!button?.hasAttribute('data-revoke'))return;
-    const worker=snapshots.get(panel)?.placement?.worker;
-    if(!worker?.session)return;
-    if(!await modal({title:'Toegang intrekken?',note:'De opslagmachine wordt direct losgekoppeld. Bestanden blijven bewaard. Alleen de beheerder van de machines kan de verbinding herstellen.',ok:'Toegang intrekken'})) return;
-    if(!button.isConnected)return;
-    button.disabled=true;
-    const r=await adm('POST','/api/admin/storage/revoke',{session:worker.session});
-    if(!r.ok) toast('Controleer de koppeling op de server. Intrekken kon niet worden bevestigd.',7000,'shake');
-    else toast('Toegang ingetrokken.');
-    const box=$('admStorage');
-    if(box&&panel.contains(box))await drawStorage(box,Number(box.querySelector<HTMLSelectElement>('[name=band]')?.value)||0);
   });
   const health=async()=>{
     const r=await adm<Health>('GET','/api/admin/health');
@@ -1102,7 +1091,7 @@ async function drawMachines(panel:HTMLElement) {
     box.hidden=false;
     drawStemLoad(box,h,health);
   };
-  await Promise.all([load(),drawLinked($('admLinked'),adm),drawStorage($('admStorage')),drawPlacement($('admPlacement')),
+  await Promise.all([load(),drawLinked($('admLinked'),adm,()=>{void health(); void drawPlacement($('admPlacement')); void drawStorage($('admStorage'))}),drawStorage($('admStorage')),drawPlacement($('admPlacement')),
     catalogueWhere($('admCatWhere'),adm,saved,where=>observe(panel,{catalogue:where}))]);
 }
 async function drawStorage(box:HTMLElement, band=0, fixed=false) {
@@ -1127,8 +1116,9 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
     <div><b>${label} · ${storageSize(bytes)}</b>
     <progress aria-label="${label} gecontroleerd" max="${Math.max(bytes,1)}" value="${verifiedBytes}"></progress>
     <span class="small">${verified} van ${total} gecontroleerd · ${storageSize(verifiedBytes)}</span></div>`;
+  const on=worker?.name?'op '+worker.name:'op de opslagmachine';
   const labels:Record<string,string>=worker?
-    {local:'Alleen lokaal','local+s3':'Lokaal + kopie op de opslagmachine',s3:'Alleen op de opslagmachine'}:
+    {local:'Alleen lokaal','local+s3':'Lokaal + kopie '+on,s3:'Alleen '+on}:
     {local:'Alleen lokaal','local+s3':'Lokaal + kopie in S3',s3:'Alleen S3','s3+local':'S3 + lokale kopie'};
   const pick=(key:string,inherit=false)=>`<label class="small"><span>${inherit?'Opslag voor deze band':'Standaardopslag'}</span><select name="policy">
     ${inherit?`<option value="" ${worker&&!worker.session?"disabled":""}>Standaard · ${labels[data.default]}</option>`:''}
@@ -1137,7 +1127,7 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
   box.innerHTML=`<div class="admrow"><h3>${icon('wave')} Opslag van opnames</h3><button class="sm" data-refresh>Vernieuwen</button></div>
     <p class="small" data-space>${space.known?size(space.free)+' vrij':'Vrije ruimte onbekend'} · ${size(space.reserve)} reserve · ${size(space.pending)} voor lopende uploads</p>
     ${space.paused?'<p role="alert">Weinig schijfruimte. Verwerking wacht tot er weer ruimte is. Maak ruimte vrij voor nieuwe uploads.</p>':''}
-    ${(worker||data.s3)&&totals('Total')?`<h4>${worker?'Op de opslagmachine':'In S3'} · ${fixed?'deze band':'alle bands'}</h4>
+    ${(worker||data.s3)&&totals('Total')?`<h4>${worker?'Op '+(worker.name||'de opslagmachine'):'In S3'} · ${fixed?'deze band':'alle bands'}</h4>
     <div class="admStorageUsage">
     ${copies('Originelen',totals('Total'),totals('Remote'),totals('OriginalBytes'),totals('RemoteBytes'))}
     ${copies('Partijen',totals('Sets'),totals('RemoteSets'),totals('PartBytes'),totals('RemotePartBytes'))}
@@ -1194,6 +1184,8 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
 
 interface Job { id:number; kind:string; state:string; band:string; since:number; attempt:number; retry:boolean; runner?:string; reason?:string }
 const runnerLabels:Record<string,string> = { local:'Deze server', worker:'Bewerkingsmachine', stems:'Bewerkingsmachine', storage:'Deze server', 'fake-parts':'Deze server' };
+// A linked machine shows by its name ("machine:<naam>").
+const runnerLabel = (r:string) => r.startsWith('machine:') ? r.slice(8) : runnerLabels[r] || '';
 const reasonLabels:Record<string,string> = { decode:'bestand kon niet gelezen worden', input:'bestand kon niet gelezen worden', encode:'kopie maken mislukte', gpu:'videokaart', disk:'schijf vol', timeout:'duurde te lang', cancelled:'geannuleerd' };
 const modeLabels:Record<Placement['mode'],string> = { app:'Deze server', auto:'Machine, anders deze server', worker:'Alleen op een machine' };
 const fallbacks=[30,60,120,300,600,1800];
@@ -1250,17 +1242,19 @@ async function drawPlacement(box: HTMLElement) {
   observe(box,{jobs:r.ok?r.j:null});
   if (!box.isConnected) return;
   if (!r.ok) { box.innerHTML='<p class="small">Plaatsing laden lukte niet.</p>'; return }
-  const {kinds, worker, supported} = r.j;
+  const {kinds, worker, supported} = r.j, names = r.j.names||{};
   const can = worker.map(k=>jobLabels[k]||k);
-  box.innerHTML = `<p class="small" data-worker-kinds>${can.length?`Bewerkingsmachine kan nu: ${esc(can.join(' · '))}.`:'Geen machine die bewerkingen aanbiedt. Alles draait op deze server.'}</p>
+  const on = (p:{machines?:string[]}) => (p.machines||[]).map(id=>names[id]||id);
+  box.innerHTML = `<p class="small" data-worker-kinds>${can.length?`Machines kunnen nu: ${esc(can.join(' · '))}.`:'Geen machine die bewerkingen aanbiedt. Alles draait op deze server.'}</p>
     ${kinds.map(p=>`<div class="admplace" data-kind="${esc(p.kind)}">
-      <span class="admplacename"><b>${esc(jobLabels[p.kind]||p.kind)}</b>${jobHelp[p.kind]?`<span class="small" data-help>${esc(jobHelp[p.kind])}</span>`:''}</span>
-      ${supported.includes(p.kind)?`<select aria-label="Plaats voor ${esc(jobLabels[p.kind]||p.kind)}" data-mode>${(Object.keys(modeLabels) as Placement['mode'][]).map(m=>`<option value="${m}"${m===p.mode?' selected':''}>${esc(modeLabels[m])}</option>`).join('')}</select>
+      <span class="admplacename"><b>${esc(jobLabels[p.kind]||p.kind)}</b>${jobHelp[p.kind]?`<span class="small" data-help>${esc(jobHelp[p.kind])}</span>`:''}${on(p).length?`<span class="small" data-on>Taak van ${esc(on(p).join(', '))}</span>`:''}</span>
+      ${p.kind==='parts'?`<span class="admstay" data-stay><b>Alleen op machines</b><span class="small">${on(p).length?'Met de modellen op de machine.':'Geef een machine de taak Partijen bij Gekoppelde machines.'}</span></span><span></span>`
+      :supported.includes(p.kind)?`<select aria-label="Plaats voor ${esc(jobLabels[p.kind]||p.kind)}" data-mode>${(Object.keys(modeLabels) as Placement['mode'][]).map(m=>`<option value="${m}"${m===p.mode?' selected':''}>${esc(modeLabels[m])}</option>`).join('')}</select>
       <span class="admfb"><select aria-label="Terugvallen na" data-fallback${p.mode==='auto'?'':' hidden'}>${[...new Set([...fallbacks,p.fallback_s])].sort((a,b)=>a-b).map(n=>`<option value="${n}"${n===p.fallback_s?' selected':''}>Terugvallen na ${secs(n)}</option>`).join('')}</select></span>`
       :`<span class="admstay" data-stay><b>Deze server</b><span class="small">${esc(stayReason[p.kind]||'Kan niet naar een machine.')}</span></span><span></span>`}
       <span class="small">${p.queued} wacht · ${p.leased} bezig · ${p.failed} mislukt</span>
     </div>`).join('')}
-    <p class="small">Wijzigen raakt lopende taken niet. Partijen draaien altijd op de bewerkingsmachine.</p>`;
+    <p class="small">Wijzigen raakt lopende taken niet. Welke machine wat doet, kies je bij Gekoppelde machines; een taak geven zet de plek op Automatisch.</p>`;
   for (const row of box.querySelectorAll<HTMLElement>('.admplace')) {
     if (row.querySelector('[data-stay]')) continue;
     const p = kinds.find(k=>k.kind===row.dataset.kind)!;
@@ -1286,7 +1280,7 @@ async function drawJobs(body: HTMLElement, kind=body.dataset.kind||'') {
   if (!body.isConnected||body.dataset.kind!==kind) return;
   const rows = r.ok ? r.j.map(j => `<div class="admjob" data-job="${j.id}">
     <div><b${jobHelp[j.kind]?` title="${esc(jobHelp[j.kind])}"`:''}>${esc(jobLabels[j.kind] || j.kind)}</b><span class="small">${esc(j.band)}</span></div>
-    <div class="small">${ago(Math.max(0, Math.floor((Date.now() - j.since)/1000)))} geleden${j.attempt ? `<span class="small">Poging ${j.attempt}${j.runner&&runnerLabels[j.runner]?` · <span data-runner>${esc(runnerLabels[j.runner])}</span>`:''}</span>` : ''}</div>
+    <div class="small">${ago(Math.max(0, Math.floor((Date.now() - j.since)/1000)))} geleden${j.attempt ? `<span class="small">Poging ${j.attempt}${j.runner&&runnerLabel(j.runner)?` · <span data-runner>${esc(runnerLabel(j.runner))}</span>`:''}</span>` : ''}</div>
     <span${j.state==='queued' && j.kind==='parts'?' data-parts-wait':''} class="admpill${j.state === 'failed' ? ' warn' : ''}">${esc(states[j.state] || j.state)}${j.state==='failed'&&j.reason&&reasonLabels[j.reason]?` · ${esc(reasonLabels[j.reason])}`:''}</span>
     ${j.retry ? `<button type="button" class="sm" data-retry="${j.id}">Opnieuw proberen</button>` : ''}
   </div>`).join('') : '';

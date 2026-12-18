@@ -9,7 +9,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,7 +16,6 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/vaultdisk"
-	"github.com/stronk-dev/akkoord/internal/vaulttest"
 )
 
 // fakeCatalogue answers queries at once, echoes the body, and holds a
@@ -55,27 +53,21 @@ type pair struct {
 	stop func()
 }
 
-// startPair starts an app hub and an in-process worker over mutual TLS on
-// loopback. cat == nil is a v1 worker: objects only, no capabilities.
+// startPair starts an app hub and an in-process worker over TLS on
+// loopback. cat == nil serves objects only.
 func startPair(t *testing.T, cat CatalogueService) pair {
 	t.Helper()
-	serverDir, workerDir, _ := vaulttest.Certificates(t)
-	l, err := net.Listen("tcp4", "127.0.0.1:0")
-	processCheck(t, err)
-	addr := l.Addr().String()
-	processCheck(t, l.Close())
-	cfg := Config{ID: "0123456789abcdef0123456789abcdef", Listen: addr, PeerIP: "127.0.0.1", Enabled: true}
-	h, err := Start(serverDir, cfg)
-	processCheck(t, err)
-	root := filepath.Join(workerDir, "fixture")
+	hs := newHubServer(t)
+	h := hs.hub.Load()
+	root := filepath.Join(t.TempDir(), "fixture")
 	processCheck(t, os.Mkdir(root, 0700))
-	dc := vaultdisk.Config{Root: root, ID: cfg.ID, Budget: 64 << 20}
+	dc := vaultdisk.Config{Root: root, ID: testVault, Budget: 64 << 20}
 	processCheck(t, vaultdisk.Init(dc))
 	disk, err := vaultdisk.Open(dc)
 	processCheck(t, err)
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- Run(ctx, workerDir, WorkerConfig{ID: cfg.ID, Server: addr}, disk, cat) }()
+	go func() { done <- Run(ctx, hs.link(), disk, cat) }()
 	stop := func() { cancel(); <-done; h.Close() }
 	t.Cleanup(func() {
 		if ctx.Err() == nil {
@@ -90,7 +82,7 @@ func TestCatalogueLanes(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 
-	// A v1 worker advertises nothing and is treated as objects-only.
+	// A worker without a catalogue offers objects only.
 	old := startPair(t, nil)
 	if s := old.hub.Status(); len(s.Caps) != 1 || s.Caps[0] != "objects" || old.hub.HasCatalogue() {
 		t.Fatalf("v1 worker caps %v", s.Caps)

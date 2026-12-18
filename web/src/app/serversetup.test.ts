@@ -83,21 +83,22 @@ test('a dataset that does not fit opens the disk status and says what to free', 
   assert.match(item(byId(f).akkoorden, 'ChoCo').note, /vrije ruimte onbekend/);
 });
 
-test('enabled datasets, a paired storage machine and a paused processing machine are reported honestly', () => {
+test('enabled datasets, a storage machine and a stale processing machine are reported honestly', () => {
   const f = fresh();
   f.catalogue!.config.chordonomicon = true;
   f.catalogue!.config.choco = true;
   f.catalogue!.datasets[2].rows = 10;
-  f.storage!.worker = {healthy: false, revoked: false};
+  f.storage!.worker = {healthy: false, revoked: false, machine: 'm_fixture', name: 'zolder'};
   f.parts = {available: true, online: true};
-  f.health!.stems_worker = {paused: true};
+  f.health!.stems_worker = {stale: true};
   const j = byId(f);
   assert.ok(item(j.akkoorden, 'ChoCo').on);
   assert.match(item(j.akkoorden, 'Chordonomicon').note, /wacht op de eerste download/);
   assert.equal(item(j.opnames, 'Opslagmachine').on, false);
   assert.match(item(j.opnames, 'Opslagmachine').to, /tab=machines&focus=admMirror/);
   assert.equal(j.partijen.state, 'uit');
-  assert.match(j.partijen.items[0].note!, /Gepauzeerd/);
+  assert.match(item(j.opnames, 'Opslagmachine').note!, /zolder: niet bereikbaar/);
+  assert.match(j.partijen.items[0].note!, /Contact verlopen/);
 });
 
 test('missing status is unknown rather than a guess', () => {

@@ -60,11 +60,9 @@ func main() {
 		reserveMiB := flag.String("recording-reserve-mib", os.Getenv("AKKOORD_RECORDING_RESERVE_MIB"), "keep this many MiB free on the recording volume (default 256)")
 		recMax := flag.Int64("max-recording-mb", server.DefaultRecMaxMB, "largest recording upload in MB")
 		ffmpeg := flag.String("ffmpeg", "", `ffmpeg for recording proxies, peaks and renders (default: "ffmpeg" on PATH; "none" disables)`)
-		stemsListen := flag.String("stems-listen", os.Getenv("AKKOORD_STEMS_LISTEN"), "optional private Partijen runner address (loopback only)")
 		machinesListen := flag.String("machines-listen", os.Getenv("AKKOORD_MACHINES_LISTEN"), "optional private machine listener, comma-separated ip:port (loopback, private or link-local; never the public address)")
-		stemsToken := flag.String("stems-token-file", os.Getenv("AKKOORD_STEMS_TOKEN_FILE"), "Partijen runner secret file")
 		var stemsWorkspace int64
-		flag.Func("stems-workspace", "limit Partijen jobs to one positive workspace ID (AKKOORD_STEMS_WORKSPACE, default all bands)", func(raw string) error {
+		flag.Func("stems-workspace", "limit Partijen jobs, on any machine, to one positive workspace ID (AKKOORD_STEMS_WORKSPACE, default all bands)", func(raw string) error {
 			id, e := stemload.WorkspaceID(raw)
 			if e != nil {
 				return e
@@ -148,14 +146,22 @@ func main() {
 					os.Exit(1)
 				}
 			}
-			stems, e := server.ScopedStemsOption(*stemsListen, *stemsToken, *fakeParts, stemsWorkspace)
-			if e != nil {
-				slog.Error("invalid Partijen configuration", "err", e)
-				os.Exit(1)
+			if os.Getenv("AKKOORD_STEMS_LISTEN") != "" || os.Getenv("AKKOORD_STORAGE_DIR") != "" && len(machineAddrs) == 0 {
+				// The loopback Partijen listener and the storage listener are
+				// gone: both workers are machines now (deploy/machine/README.md).
+				slog.Warn("the Partijen and storage worker listeners are retired; adopt the workers as machines with make adopt and set AKKOORD_MACHINES_LISTEN")
 			}
-			err = serve(*addr, *dataPath, stemsWorkspace, stems, server.WithFakeParts(*fakeParts), server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20),
+			storage := server.Option(nil)
+			if dir := os.Getenv("AKKOORD_STORAGE_DIR"); dir != "" {
+				storage = server.WithStorageWorker(dir)
+			} else if len(machineAddrs) > 0 && remote == nil {
+				// Recordings may live on a machine: the app's own storage
+				// settings and keys sit next to the database.
+				storage = server.WithStorageWorker(filepath.Join(filepath.Dir(*dataPath), "storage"))
+			}
+			err = serve(*addr, *dataPath, stemsWorkspace, server.WithPartsWorkspace(stemsWorkspace), server.WithFakeParts(*fakeParts), server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20),
 				server.WithRecordingReserve(reserve), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
-				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), catalogueStandIn, server.WithMachines(machineAddrs))
+				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), catalogueStandIn, server.WithMachines(machineAddrs), storage)
 		}
 	}
 	if err != nil {
@@ -202,9 +208,6 @@ func serve(addr, dataPath string, stemsWorkspace int64, opts ...server.Option) e
 		if !exists {
 			return errors.New("Partijen workspace does not exist")
 		}
-	}
-	if dir := os.Getenv("AKKOORD_STORAGE_DIR"); dir != "" {
-		opts = append(opts, server.WithStorageWorker(dir))
 	}
 	opts = append(opts, server.WithCatalogue(dataPath))
 	srv := &http.Server{

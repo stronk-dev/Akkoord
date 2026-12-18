@@ -122,7 +122,7 @@ func (r LocalRunner) Claim(ctx context.Context) (Job, error) {
 // ClaimParts excludes long and unknown inputs inside the atomic claim. A
 // short-work window must never repeatedly lease and yield the same long job.
 func (r LocalRunner) ClaimParts(ctx context.Context, short bool) (Job, error) {
-	r.Kinds = []string{"parts"}
+	r.Kinds, r.Worker = []string{"parts"}, true
 	return r.claim(ctx, short)
 }
 
@@ -161,13 +161,14 @@ func (r LocalRunner) claim(ctx context.Context, short bool) (Job, error) {
 		}
 	}
 	args = append(args, remote)
-	// Placement only concerns kinds with a job_placement row. Partijen and
-	// storage transfers run on their own lanes.
-	placement := ` AND (NOT EXISTS(SELECT 1 FROM job_placement p WHERE p.kind=q.kind AND p.mode!='app')
- OR EXISTS(SELECT 1 FROM job_placement p WHERE p.kind=q.kind AND p.mode='auto' AND (q.kind NOT IN (SELECT value FROM json_each(?` + strconv.Itoa(len(args)) + `))
+	// Placement only concerns kinds with a placement row. Storage
+	// transfers run on their own lane.
+	// Partijen always run on their own lane (machines or the test stand-in).
+	placement := ` AND (q.kind='parts' OR NOT EXISTS(SELECT 1 FROM placement p WHERE p.subject='job:'||q.kind AND p.mode!='app')
+ OR EXISTS(SELECT 1 FROM placement p WHERE p.subject='job:'||q.kind AND p.mode='auto' AND (q.kind NOT IN (SELECT value FROM json_each(?` + strconv.Itoa(len(args)) + `))
   OR q.created_at<=?1-p.fallback_s*1000)))`
 	if r.Worker {
-		placement = ` AND EXISTS(SELECT 1 FROM job_placement p WHERE p.kind=q.kind AND p.mode IN ('auto','worker'))
+		placement = ` AND EXISTS(SELECT 1 FROM placement p WHERE p.subject='job:'||q.kind AND p.mode IN ('auto','worker'))
  AND NOT EXISTS(SELECT 1 FROM media m WHERE m.id=q.media_id AND m.warn!='')`
 	}
 	duration := ""
@@ -382,7 +383,7 @@ type ActiveJob struct {
 	Job
 	Units     float64
 	StartedAt int64
-	Mode      string // job_placement mode, "" for a kind without a row
+	Mode      string // placement mode, "" for a kind without a row
 }
 
 // ActiveJobs lists the derivations that wait or run on any lane, running
@@ -391,7 +392,7 @@ type ActiveJob struct {
 func (s *Store) ActiveJobs(ctx context.Context) ([]ActiveJob, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+jobColumns+`,
  CASE WHEN state='leased' AND units>0 THEN units ELSE coalesce((SELECT duration FROM recordings WHERE id=jobs.recording_id),(SELECT duration FROM media WHERE id=jobs.media_id),0) END,
- started_at, coalesce((SELECT mode FROM job_placement p WHERE p.kind=jobs.kind),'')
+ started_at, coalesce((SELECT mode FROM placement p WHERE p.subject='job:'||jobs.kind),'')
  FROM jobs WHERE state IN ('queued','leased') AND kind NOT IN ('parts','storage')
  ORDER BY state='leased' DESC, created_at, id`)
 	if err != nil {

@@ -86,14 +86,14 @@ try {
   await shots(A, 'recovered');
 
   // ----- placed only on the processing worker, none connected -----
-  sql(`UPDATE job_placement SET mode='worker' WHERE kind='proxy'`);
+  sql(`UPDATE placement SET mode='worker' WHERE subject='job:proxy'`);
   sql(`UPDATE jobs SET state='failed',failures=3,reason='timeout' WHERE recording_id=${rec.id} AND kind='proxy'`);
   await A.size(1440, 900); await A.go(`/opnames/${rec.id}`);
   check(await A.until(`return document.querySelector('#rJobs li[data-kind=proxy]')?.textContent.includes('Mislukt: duurde te lang')`), 'Luisterkopie: Mislukt: duurde te lang');
   await A.click('#rJobs li[data-kind=proxy] [data-a=jobretry]');
   check(await A.until(`return document.querySelector('#rJobs li[data-kind=proxy]')?.textContent.includes('Wacht tot de verwerking weer beschikbaar is')`), 'held: waits until processing is available again');
   check(await A.ev(`return [200,206].includes((await fetch('${path}/audio',{headers:{Range:'bytes=0-99'}})).status)`), 'the original still plays');
-  sql(`UPDATE job_placement SET mode='auto' WHERE kind='proxy'`);
+  sql(`UPDATE placement SET mode='auto' WHERE subject='job:proxy'`);
 
   // ----- a video copy fails: visible, still shareable, retried -----
   if (clip) {

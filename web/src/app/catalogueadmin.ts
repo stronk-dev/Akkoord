@@ -227,10 +227,10 @@ function drawWhere(box:HTMLElement,st:Status,adm:Admin,saved:(r:ApiRes,ok?:strin
     return [d.id,names[d.id as keyof typeof names]+' · '+x.head+(x.pct!=null?' · '+x.pct+' %':'')];
   });
   const errors=(w?.datasets||[]).filter(d=>d.error&&!d.running&&c[d.id as keyof typeof names]).map(d=>names[d.id as keyof typeof names]+': '+d.error);
-  let hint=l.where==='off'&&!l.pending?'De opslagmachine is ingetrokken. Zoeken gebruikt nu alleen de online diensten tot je hier een plek kiest. Lokaal bouwt de index opnieuw op deze server.':'';
+  let hint=l.where==='off'&&!l.pending?'De machine met de catalogus is ingetrokken of heeft die taak niet meer. Zoeken gebruikt nu alleen de online diensten tot je hier een plek kiest. Lokaal bouwt de index opnieuw op deze server.':'';
   if(l.where==='local'&&!l.pending&&!l.offered)hint=l.paired?
-    'De opslagmachine biedt nog geen catalogus. Zet hem aan op die machine met <code>make storage ACTION=catalogue-setup</code>.':
-    'Geen opslagmachine gekoppeld. De catalogus blijft op deze server.';
+    'De machine met de taak Catalogus biedt nog geen catalogus. Controleer op die machine de catalogusmap (<code>make machine CATALOGUE=…</code>).':
+    'Geen gekoppelde machine met de taak Catalogus. Geef die taak bij Gekoppelde machines aan een machine met een catalogusmap; tot dan blijft de catalogus op deze server.';
   else if(l.where==='local'&&!l.pending&&!enabled)hint='Kies eerst een bron en bewaar.';
   box.innerHTML=`<style>${whereCSS}</style><h3>Catalogus</h3>
     <div class="admrow"><b>${state}</b>${l.unreachable?'<span class="admpill warn">Opslagmachine niet bereikbaar</span>':''}</div>

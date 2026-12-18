@@ -25,7 +25,7 @@ function tasks(o: Attention) {
     {n:o.open_reports,title:'Meldingen beoordelen',url:path('moderatie',{view:'meldingen',category:'open'})},
     {n:o.open_problems,title:'Problemen uitzoeken',url:path('moderatie',{view:'problemen',category:'open'})},
     {n:a?.failed_jobs,title:'Mislukte taken',url:path('server',{focus:'admJobs'})},
-    ...(a?.offline_workers || []).map(k=>({n:1,title:(k==='storage'?'Opslagmachine':'Bewerkingsmachine')+' controleren',url:path('machines',{focus:k==='storage'?'admMirror':'admCompute'})})),
+    ...(a?.offline_workers || []).map(k=>({n:1,title:(k==='storage'?'Opslagmachine':'Machine voor Partijen')+' controleren',url:path('machines',{focus:k==='storage'?'admMirror':'admCompute'})})),
     {n:a?.stale_backup?1:0,title:'Back-up controleren',url:path('server',{focus:'admBackup'})},
     ...(a?.disks || []).map(k=>({n:1,title:'Schijf boven 80% · '+(disks[k]||k),url:path('server',{focus:'admDisk-'+k})})),
   ].filter(x=>x.n>0);
@@ -82,8 +82,8 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{
   const h=health.j, s=storage.ok?storage.j:null;
   const w=h.stems_worker;
   const processing=!o.ceilings.parts?'uit':w?.paused?'gepauzeerd':w?.stale?'contact verlopen':w?.model==='missing'?'model ontbreekt':w?.model==='failed'?'modelcontrole mislukt':o.ceilings.parts_online?'verbonden':'machine offline';
-  const storageState=s?.worker?s.worker.revoked?'ingetrokken':s.worker.healthy?'verbonden':'niet beschikbaar':s?'niet gekoppeld':'onbekend';
-  summary.innerHTML=`Akkoord ${esc(h.version)} · draait ${ago(h.uptime)} · ffmpeg ${h.ffmpeg?'aan':'uit'} · ${link('Partijen · '+processing,'machines',{focus:'admCompute'})} · ${link('Opslagmachine · '+storageState,'machines',{focus:'admMirror'})} · ${link('Machines bekijken','machines')}`;
+  const storageState=s?.worker?.machine?s.worker.healthy?'verbonden':'niet beschikbaar':s?'geen machine':'onbekend';
+  summary.innerHTML=`Akkoord ${esc(h.version)} · draait ${ago(h.uptime)} · ffmpeg ${h.ffmpeg?'aan':'uit'} · ${link('Partijen · '+processing,'machines',{focus:'admCompute'})} · ${link('Opslag op een machine · '+storageState,'machines',{focus:'admMirror'})} · ${link('Machines bekijken','machines')}`;
 }
 export const dashboardStyle=netCheckStyle+`
 #admNetCheck{display:grid;gap:6px}

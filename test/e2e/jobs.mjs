@@ -1,10 +1,11 @@
 // Server administration: no private data in the queue, retry with the
 // existing row and real audio. The disposable fixture simulates a failure.
-import { copyFileSync, readFileSync } from 'node:fs';
+import { copyFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { page, check, finish, sleep } from './cdp.mjs';
-let server;
+import { fakeMachine } from './fakemachine.mjs';
+let server, machine;
 const [base, invite, bin, db, addr] = process.argv.slice(2);
 const sql = query => execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, query], { encoding:'utf8' }).trim();
 
@@ -35,13 +36,14 @@ try {
     sql(`UPDATE jobs SET state='failed',failures=3,error='Secret source' WHERE kind='proxy'`);
   }
   execFileSync(bin,['admin','grant','-account',sql('SELECT id FROM accounts LIMIT 1'),'-data',db]);
-  // The actual loopback service accepts synthetic telemetry. Keep the
-  // credential and job capabilities outside the browser process.
-  const key = readFileSync(db+'.token','utf8'), worker = '127.0.0.1:' + (+new URL(base).port + 1);
-  const send = (route, payload, lease='') => fetch('http://'+worker+route, {
-    method:'POST', headers:{Authorization:'Bearer '+key,'X-Model':'mel-ht-v1','X-Lease':lease},
-    body:JSON.stringify(payload)
-  });
+  // A linked machine with the Partijen duty sends synthetic telemetry on
+  // the real jobs lane (mutual TLS). Its key stays outside the browser.
+  machine = fakeMachine(bin, db, 'kelder', ['parts']);
+  await machine.ready();
+  machine.duty('job:parts');
+  const send = (route, payload, lease='') => machine.jobs('POST', route, JSON.stringify(payload),
+    {'X-Model':'mel-ht-v1','X-Lease':lease,'Content-Type':'application/json'})
+    .then(r=>({ok:r.status>=200&&r.status<300,status:r.status,json:async()=>JSON.parse(r.body)}));
   const card = (id, reason) => ({id,reason,busy:15,encode:reason==='video'?35:0,decode:0,free:17280,
     week:Array.from({length:168},(_,i)=>i<24?-1:i%24>=16&&i%24<22?72:5)});
   const report = active => send('/status',{
@@ -143,8 +145,8 @@ try {
   // Only the aggregate worker report is synthetic. The server integration
   // test exercises a paired disk, stale approvals and an actual revocation.
   await p.ev(`window.vaultFetch=window.fetch;
-    window.workerSample={version:'v2026.12.17.3',enabled:true,connected:true,healthy:true,ready:true,revoked:false,session:'fixture',encrypted:true,
-      trust:{app_expires:Date.now()/1000+86400*90,worker_expires:Date.now()/1000+86400*90,fingerprint:'a1'.repeat(32)},remote_only:false,seen:Date.now()/1000,expires:Date.now()/1000+86400*90,free:2**40,used:2**36,
+    window.workerSample={version:'v2026.12.17.3',machine:'m_fixture',name:'zolder',enabled:true,connected:true,healthy:true,ready:true,revoked:false,session:'fixture',encrypted:true,
+      remote_only:false,seen:Date.now()/1000,free:2**40,used:2**36,
       cache:2**29,limit:30*2**30,missing:0,unknown:0};
     window.fetch=async(path,options)=>{
       const r=await window.vaultFetch.call(window,path,options);
@@ -173,7 +175,7 @@ try {
       check(await p.ev(`return [...document.querySelectorAll('#admMachines,.admcard#${role},#${role} dd,#${role} button')].every(e=>{
         const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1
       })`),sample+' worker card and actions fit at '+w);
-      if(sample==='paused'||sample==='stale')check(await p.ev(`const hint=document.querySelector('#${role} .admworkerhint');
+      if(sample==='stale')check(await p.ev(`const hint=document.querySelector('#${role} .admworkerhint');
         return !!hint && getComputedStyle(hint).display==='block' && hint.querySelectorAll('code').length &&
           [...hint.querySelectorAll('code')].every(c=>c.offsetWidth<=hint.clientWidth) && hint.offsetHeight<120`),
         sample+' recovery instructions stay together at '+w);
@@ -187,30 +189,30 @@ try {
   check(await p.ev(`const h=await (await fetch('/api/admin/health')).json();
     return !h.stems&&h.stems_worker.seen>0&&h.stems_worker.model==='missing'&&h.stems_worker.workspace===0`),'failed preflight keeps authentication evidence but is unavailable');
   check((await send('/status',{...sample,model:'ready'})).ok,'the worker can recover');
-  for(const [mode,label] of [['idle','In rust'],['paused','Gepauzeerd'],['stale','Contact verlopen']]){
+  for(const [mode,label] of [['idle','In rust'],['stale','Contact verlopen']]){
     await p.ev(`window.workerState='${mode}'`);
     await p.click('#admLoad button');
     await showRole(mode,'admCompute',label);
   }
-  await p.ev(`delete window.workerState;window.workerSample.revoked=true`);
+  // A machine that no longer holds recordings: this server keeps them.
+  await p.ev(`delete window.workerState;window.workerSample.machine=''`);
   await refreshStorage();
-  await showRole('revoked','admMirror','Ingetrokken');
-  await p.ev(`window.workerSample.revoked=false`);
+  check(await p.until(`const c=document.getElementById('admMirror');return c.querySelector('.admpill')?.textContent==='Geen machine'&&c.textContent.includes('Opnames bewaren')`),'no machine holds recordings: the card says how to give one the duty');
+  await p.ev(`window.workerSample.machine='m_fixture'`);
   await refreshStorage();
-  check(await p.until(`return document.querySelector('#admMirror .admpill')?.textContent==='Verbonden'`),'storage access restored in the fixture');
+  check(await p.until(`return document.querySelector('#admMirror .admpill')?.textContent==='Verbonden'`),'storage machine restored in the fixture');
   await report(false);
   await p.click('#admLoad button');
   check(await p.until(`return document.querySelector('#admLoad')?.textContent.includes('Videoverwerking bezig')`),'measurement restored');
   await p.click('#admStorage [data-audit]');
   check(await p.until(`return document.querySelector('[data-audit-results]').textContent.includes('verwijdert niets')`),'compare local recording files without a deletion');
-  await p.click('#admMirror [data-trust] summary');
-  check(await p.ev(`const card=document.querySelector('#admMirror');return card.querySelector('[data-trust]').open &&
-    card.querySelector('.admPin').textContent==='a1'.repeat(32)&&!document.querySelector('#admStorage [value="s3+local"]')&&card.textContent.includes('TLS 1.3')`),'trust details and a single storage machine copy');
+  check(await p.ev(`const card=document.querySelector('#admMirror');return card.textContent.includes('zolder')&&card.textContent.includes('Machinekoppeling')&&
+    !card.querySelector('[data-trust],[data-revoke]')&&!document.querySelector('#admStorage [value="s3+local"]')&&document.querySelector('#admStorage').textContent.includes('op zolder')`),'the storage card names the machine and its link, a single machine copy, no separate trust or revoke');
   for(const [w,h] of sizes){
     await p.size(w,h);
     await p.ev(`document.querySelector('#admMirror').scrollIntoView({block:'start',behavior:'instant'});window.scrollBy(0,-65)`);
     await sleep(160);
-    check(await p.ev(`return [...document.querySelectorAll('#admStorage,#admMirror,#admMirror dd,#admMirror .admPin,#admMirror button,#admStorage button,#admStorage select')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'storage machine status and actions fit at '+w);
+    check(await p.ev(`return [...document.querySelectorAll('#admStorage,#admMirror,#admMirror dd,#admMirror button,#admStorage button,#admStorage select')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'storage machine status and actions fit at '+w);
     if(shots){
       await p.shot(shots+'/worker-'+w+'.png');
       await p.ev(`document.querySelector('[data-audit-results]').scrollIntoView({block:'center',behavior:'instant'})`);
@@ -220,16 +222,13 @@ try {
   await p.ev(`const f=document.querySelector('#admStorage form:last-of-type'),s=f.querySelector('[name=policy]');s.value='local+s3';s.dispatchEvent(new Event('change'));f.requestSubmit()`);
   check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('De toegangsrechten in Akkoord blijven gelijk')`),'confirm before copying existing recordings');
   await p.click('.dlg[open] [type=button]');
-  await p.click('#admMirror [data-revoke]');
-  check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('Bestanden blijven bewaard')`),'revocation requires confirmation');
-  await p.click('.dlg[open] [type=button]');
   await p.ev(`Object.assign(window.workerSample,{healthy:false,connected:false,ready:false,encrypted:false})`);
   await refreshStorage();
   check(await p.until(`const card=document.querySelector('#admMirror');return card.textContent.includes('Contact verlopen')&&
     card.textContent.includes('beluisteren')&&document.querySelector('#admStorage [value="local+s3"]').disabled`),'offline blocks new copies and explains plaintext access');
   await p.ev(`window.fetch=window.vaultFetch;delete window.vaultFetch;delete window.workerSample`);
   await refreshStorage();
-  check(await p.until(`return document.querySelector('#admMirror .admpill')?.textContent==='Niet gekoppeld' && !document.querySelector('#admMirror [data-trust]')`),'unpaired view restored');
+  check(await p.until(`return document.querySelector('#admMirror .admpill')?.textContent==='Geen machine'`),'without a machine holding recordings the real view is restored');
   await report(true);
   await p.click('#admLoad button');
   check(await p.until(`return document.querySelector('#admLoad progress')?.value===.47 && !!document.querySelector('#admLoad details[open]')`),'refresh shows active separation and retains the expanded profile');
@@ -256,14 +255,17 @@ try {
       UPDATE jobs SET state='leased',runner_id='local',lease_until=1 WHERE kind='proxy';
       INSERT INTO jobs (workspace_id,recording_id,kind,spec_json,created_at,updated_at)
       VALUES (2,2,'peaks','{}',1,1),(2,2,'proxy','{}',2,2);`);
-    server = spawn(bin,['-addr',addr,'-data',db,'-stems-listen',worker,'-stems-token-file',db+'.token'],{stdio:'ignore'});
+    server = spawn(bin,['-addr',addr,'-data',db,'-machines-listen','127.0.0.1:'+(+new URL(base).port+3)],{stdio:'ignore'});
     for(let i=0;i<100 && sql("SELECT count(*) FROM jobs WHERE state!='done' AND kind!='parts'")!=='0';i++) await sleep(100);
     check(sql("SELECT count(*) FROM jobs WHERE state!='done' AND kind!='parts'")==='0', 'restarted server finishes queued and expired jobs');
     check(sql("SELECT count(*) FROM jobs WHERE kind='parts' AND state='queued' AND attempt=0")==='2',
       'startup backfills the second original and the encoder leaves both parts jobs untouched');
     check(sql("SELECT group_concat(workspace_id) FROM (SELECT workspace_id FROM jobs WHERE kind IN ('proxy','peaks') ORDER BY served)")==='2,1,2,1','the least recently served band gets the next turn');
     check(sql("SELECT attempt FROM jobs WHERE recording_id=1 AND kind='proxy'")==='3','restart reclaimed the expired lease on the same row');
-    check((await send('/status',{device:'cpu',devices:[{id:'cpu',free:12345,week:Array(168).fill(-1)}]})).status===204,'loopback worker reports readiness');
+    // The machine reconnects with the same certificate after the restart.
+    let st=0;
+    for(let i=0;i<50&&st!==204;i++){ try{ st=(await send('/status',{device:'cpu',devices:[{id:'cpu',free:12345,week:Array(168).fill(-1)}]})).status }catch{} if(st!==204)await sleep(200) }
+    check(st===204,'the machine reports readiness after the restart');
     const {lease}=await (await send('/claim',{short:false})).json();
     check(!!lease && (await send('/heartbeat',{progress:.4},lease)).ok,'the worker picks up a pre-existing original');
     await p.go('/beheer?tab=machines');
@@ -320,5 +322,5 @@ try {
       (await (await fetch('/api/recordings/1/parts')).json()).state==='queued'`),'explicit request queues the full recording');
   }
 } catch(e){finish(e)}
-finally { server?.kill() }
+finally { server?.kill(); machine?.stop() }
 finish();

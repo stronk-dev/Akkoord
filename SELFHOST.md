@@ -47,8 +47,8 @@ After that, members invite each other in the app, and new bands can ask for a pl
 | `-data` | `akkoord.db` | The SQLite database. |
 | `-public-url` | `$AKKOORD_PUBLIC_URL` | The address people use, e.g. `https://akkoord.example`. Passkeys need it (its host is the relying party). |
 | `-recordings` | `recordings/` next to the database | Session recordings (audio files). |
-| `-stems-workspace` | all | Limit the live worker to a single existing positive band ID. Managed setup pins the same scope on both services. |
-| `-stems-listen`, `-stems-token-file` | off | Optional [local Partijen worker](deploy/stems/README.md). Use a dedicated loopback address and private token file. After deploying, `make stems-setup STEMS_DEVICES=cuda` enables automatic processing for old and new recordings in every band, including private rounds. `make stems` shows status. |
+| `-stems-workspace` | all | Limit Partijen to a single existing positive band ID. |
+| `-machines-listen` | `$AKKOORD_MACHINES_LISTEN`, off | Private listener for [linked machines](deploy/machine/README.md) (comma-separated ip:port; loopback, private or link-local only; deploy defaults it to `127.0.0.1:42090`). Machines do storage, the catalogue, Partijen and processing once an admin gives them duties in Beheer → Machines. |
 | `-max-recording-mb` | 2048 | Largest recording upload. |
 | `-recording-reserve-mib` | `$AKKOORD_RECORDING_RESERVE_MIB` or 256 | Keep this many MiB free on the local recordings volume. Use a positive whole number. An explicit flag takes precedence. |
 | `-media` | `media/` next to the database | Session photos and videos. |
@@ -72,11 +72,11 @@ The server default is 256 MiB. For systemd, set a custom value in a service drop
 
 See [Partijen selection](deploy/stems/README.md#choose-the-work-before-enabling) to limit future work. *Beheer → Mededeling en server → Opslag van opnames* shows capacity, pending transfers and errors. During an outage, both dual policies keep newly generated parts locally playable while the copy waits. A remote-only file needs the remote service for playback. Keep independent backups. Changing automatic selection frees no existing space.
 
-### Optional recording storage worker
+### Optional recordings on a machine
 
-An operator managing a second Linux machine can [pair a storage worker](deploy/storage/README.md) for recording originals and Partijen. The storage machine calls a dedicated private address on the app machine. Keep this listener off the public proxy. S3 and the worker are alternative destinations. Deploying Akkoord alone never pairs a worker or moves existing local recordings.
+An operator managing a second Linux machine can [link it as a machine](deploy/machine/README.md) and give it the duty Opnames bewaren for recording originals and Partijen. The machine calls the app's private machine listener. Keep this listener off the public proxy. S3 and the machine are alternative destinations. Deploying Akkoord alone never links a machine or moves existing local recordings.
 
-The app selects placement for all recordings in scope, including private rounds, and controls encryption at rest. The worker has no visibility into playback permissions. Pairing leaves the default local. Start with disposable recordings. Test recovery of the database, target identity, keys and objects together before selecting a mirror for any band. A mirror uses additional disk space and follows deletions. Keep independent backups.
+The app selects placement for all recordings in scope, including private rounds, and controls encryption at rest. The machine has no visibility into playback permissions. Giving the duty leaves the default local. Start with disposable recordings. Test recovery of the database, target identity, keys and objects together before selecting a mirror for any band. A mirror uses additional disk space and follows deletions. Keep independent backups.
 
 ### As a systemd service
 

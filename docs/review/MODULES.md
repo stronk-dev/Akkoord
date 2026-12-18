@@ -11,7 +11,7 @@ mapped to areas in `test/e2e/map.txt`. Unit tests sit next to their module as
 |---|---|
 | `cmd/akkoord` | The server and the admin CLI (`akkoord admin …`), flags, health check. |
 | `cmd/akkoord-stems` | Optional local Partijen worker: loopback client that drives the Python engine ([STEMS](../STEMS.md)). |
-| `cmd/akkoord-storage` | Optional operator storage worker, outbound only (TOPOLOGY §11). |
+| `internal/procworker` | Processing on a linked machine (Partijen, waveform, listening copy, renders) over the jobs lane (DESIGN §9). |
 | `cmd/webbuild` | Bundles the frontend into `web/dist` with esbuild's Go API. |
 | `cmd/notices` | Writes the licence texts served at `/licenties` and the contributors list. |
 

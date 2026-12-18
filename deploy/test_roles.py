@@ -1,8 +1,6 @@
 """Role deployment against disposable files and process doubles only."""
 import argparse
-import base64
 import contextlib
-import hashlib
 import importlib.util
 import io
 import os
@@ -48,22 +46,15 @@ echo binary > "$2"
 case "$2" in
   *sha256sum*) echo inspect >> calls; echo "${APP:-update}" ;;
   *systemctl*restart*) echo restart >> calls; exit "${RESTART:-0}" ;;
-  *managed.json*) echo managed >> calls; echo "${MANAGED:-installed}" ;;
-  *worker-protocols*) echo protocols >> calls; echo "compute=${COMPUTE_PROTOCOL:-mel-ht-v1}"
-    echo "storage=${STORAGE_PROTOCOL:-/storage/v1/}" ;;
   mkdir*|*ffmpeg*) echo setup >> calls ;;
   *) exit 44 ;;
 esac
 ''')
-        self.script('deploy/stems.sh', '''
-[ -z "${STEMS_WORKSPACE-}${STEMS_DEVICES-}${STEMS_CONFIRM-}" ]
-echo "compute $1" >> calls
-exit "${COMPUTE:-0}"
-''')
-        self.script('deploy/storage.sh', '''
-echo "storage $1" >> calls
-if [ "${DISABLED:-}" = yes ]; then echo "Skipping maintenance."; fi
-exit "${STORAGE:-0}"
+        # Per-machine choices never leak from the deploy into an upgrade.
+        self.script('deploy/machine.sh', '''
+[ -z "${NAME-}${ADOPT-}${CODE-}${STORE-}${PURGE-}" ]
+echo "machine $ACTION $HOST" >> calls
+exit "${MACHINE:-0}"
 ''')
 
     def script(self, path, body):
@@ -74,89 +65,54 @@ exit "${STORAGE:-0}"
     def invoke(self, *args, status=0, **env):
         calls = self.root / 'calls'
         calls.write_text('')
-        settings = dict(PATH=str(self.root / 'bin'), DEPLOY_HOST='app', STORAGE_HOST='disk',
-                        STEMS_WORKSPACE='all', STEMS_DEVICES='0', STEMS_CONFIRM='purge',
-                        STORAGE_TOKEN='secret-fixture-value')
+        settings = dict(PATH=str(self.root / 'bin'), DEPLOY_HOST='app', MACHINE_HOSTS='kelder,root@zolder',
+                        NAME='kelder', ADOPT='storage', CODE='AKM1-fixture', STORE='/srv/x', PURGE='yes')
         settings.update(env)
         result = sp.run(['deploy/deploy.sh', *args], cwd=self.root, env=settings, text=True,
                         stdout=sp.PIPE, stderr=sp.STDOUT, timeout=10)
         self.assertEqual(result.returncode, status, result.stdout)
-        self.assertNotIn(settings['STORAGE_TOKEN'], result.stdout)
+        self.assertNotIn('AKM1-fixture', result.stdout)
         return calls.read_text().splitlines(), result.stdout
 
     def test_preview_and_no_restart(self):
         calls, output = self.invoke('--plan')
-        self.assertEqual(calls, ['build', 'inspect', 'managed', 'compute preview', 'storage preview'])
+        self.assertEqual(calls, ['build', 'inspect', 'machine plan kelder', 'machine plan root@zolder'])
         self.assertIn('App: update', output)
-        calls, output = self.invoke(APP='unchanged', MANAGED='absent', DISABLED='yes')
-        self.assertEqual(calls, ['build', 'inspect', 'managed', 'storage follow'])
-        for role in ('compute', 'storage'):
-            self.assertIn(f'[{role}] skipped', output)
+        calls, output = self.invoke(APP='unchanged', MACHINE_HOSTS='')
+        self.assertEqual(calls, ['build', 'inspect'])
+        self.assertIn('[machines] skipped (no MACHINE_HOSTS)', output)
 
     def test_repair_and_app_failure(self):
         calls, output = self.invoke(APP='repair', RESTART='1', status=1)
         self.assertIn('restart', calls)
-        self.assertNotIn('managed', calls)
-        self.assertNotIn('storage follow', calls)
+        self.assertNotIn('machine upgrade kelder', calls)
         self.assertIn('[app] failed', output)
-        self.assertIn('[compute] skipped (app failed', output)
-        self.assertIn('[storage] skipped (app failed', output)
+        self.assertIn('[machines] skipped (app failed', output)
 
     def test_independent_failures_and_retries(self):
-        calls, output = self.invoke(COMPUTE='1', STORAGE='255', status=1)
+        calls, output = self.invoke(MACHINE='1', status=1)
         self.assertIn('restart', calls)
         self.assertIn('[app] follow OK', output)
-        self.assertEqual(calls[-2:], ['compute follow', 'storage follow'])
-        for role in ('compute', 'storage'):
-            self.assertIn(f'[{role}] failed', output)
-            self.assertIn(f'DEPLOY_ROLES={role}', output)
-            retry, _ = self.invoke(DEPLOY_ROLES=role)
-            self.assertNotIn('build', retry)
-            self.assertEqual(retry[-2:], ['protocols', role + ' follow'])
+        self.assertEqual(calls[-2:], ['machine upgrade kelder', 'machine upgrade root@zolder'])
+        self.assertIn('[machines] failed (kelder', output)
+        self.assertIn('DEPLOY_ROLES=machines', output)
+        retry, _ = self.invoke(DEPLOY_ROLES='machines')
+        self.assertEqual(retry, ['machine upgrade kelder', 'machine upgrade root@zolder'])
 
-    def test_incompatible_contract_and_invalid_input(self):
-        versions = (HERE.parent / 'internal/version/version.go').read_text()
-        self.assertIn('ComputeProtocol = "mel-ht-v1"', versions)
-        self.assertIn('StorageProtocol = "/storage/v1/"', versions)
-        calls, output = self.invoke(DEPLOY_ROLES='compute,storage', COMPUTE_PROTOCOL='legacy',
-                                    STORAGE_PROTOCOL='/storage/v0/', status=1)
-        self.assertEqual(calls, ['managed', 'protocols', 'protocols'])
-        self.assertEqual(output.count('incompatible app protocol'), 2)
-        for settings in (dict(DEPLOY_ROLES='compute,'), dict(DEPLOY_ROLES=''), dict(DEPLOY_DIR='/srv/../etc'),
+    def test_retired_roles_and_invalid_input(self):
+        for roles in ('compute', 'app,storage'):
+            calls, output = self.invoke(DEPLOY_ROLES=roles, status=2)
+            self.assertEqual(calls, [])
+            self.assertIn('retired', output)
+        for settings in (dict(DEPLOY_ROLES='machines,'), dict(DEPLOY_ROLES=''), dict(DEPLOY_DIR='/srv/../etc'),
                          dict(DEPLOY_HOST='-oProxyCommand=unsafe')):
             self.assertEqual(self.invoke(status=2, **settings)[0], [])
+        calls, output = self.invoke(DEPLOY_ROLES='machines', MACHINE_HOSTS='-oProxyCommand=x', status=1)
+        self.assertEqual(calls, [])
+        self.assertIn('invalid host', output)
 
 
 class Workers(unittest.TestCase):
-    def test_storage_preview_and_registration(self):
-        storage = manager('storage')
-        server = dict(id='one', enabled=True, revoked=False, encrypted=True, expiring=False)
-        client = dict(id='one', installed=True, expiring=False, active=True, paused=False)
-        actions = []
-
-        @contextlib.contextmanager
-        def session(target, side, action):
-            yield lambda verb, **kw: actions.append(verb), server if side == 'app' else client
-
-        storage.session = session
-        storage.release = lambda: dict(binary=base64.b64encode(b'new').decode(), unit='service')
-        with patch.dict(os.environ, DEPLOY_HOST='app', STORAGE_HOST='disk'), contextlib.redirect_stdout(io.StringIO()):
-            storage.operate('preview')
-            self.assertEqual(actions, [])
-            client.update(binary_sha256=hashlib.sha256(b'new').hexdigest(),
-                          unit_sha256=hashlib.sha256(b'service').hexdigest())
-            storage.operate('follow')
-            self.assertEqual(actions, ['wait'])
-            client.update(paused=True, active=False)
-            storage.operate('follow')
-            self.assertEqual(actions, ['wait'])
-            client.update(unit_sha256='different')
-            storage.operate('follow')
-            self.assertEqual(actions, ['wait', 'install'])
-            client.update(expiring=True)
-            storage.operate('preview')
-            self.assertEqual(actions, ['wait', 'install'])
-
     def test_compute_preserves_running_release_and_pause(self):
         m = manager('stems')
         tmpdir = tempfile.TemporaryDirectory()

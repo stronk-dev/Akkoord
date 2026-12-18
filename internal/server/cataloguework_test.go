@@ -2,10 +2,7 @@ package server
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/json"
 	"errors"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,11 +14,10 @@ import (
 
 	"github.com/stronk-dev/akkoord/internal/catalogue"
 	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/store"
-	"github.com/stronk-dev/akkoord/internal/vaultdisk"
 	"github.com/stronk-dev/akkoord/internal/vaultlink"
-	"github.com/stronk-dev/akkoord/internal/vaulttest"
 )
 
 func catalogueServer(t *testing.T, opts ...func(string) Option) (*server, *httptest.Server, string) {
@@ -350,58 +346,26 @@ func TestCatalogueRevokedTurnsOff(t *testing.T) {
 	}
 }
 
-// The same move over the real private link: mutual TLS, the worker's own
-// catalogue service and its v2 lanes. Revocation turns it off at once.
-func TestCatalogueOverStorageLink(t *testing.T) {
+// The same move over the real machine link: mutual TLS, the machine's own
+// catalogue service and its lanes, only after the duty. Revocation turns it
+// off at once.
+func TestCatalogueOverMachineLink(t *testing.T) {
 	ctx := t.Context()
-	check := func(err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
 	t.Setenv("AKKOORD_S3_ENDPOINT", "")
-	root, local := t.TempDir(), t.TempDir()
-	check(os.Chmod(root, 0700))
-	app, workerDir, _ := vaulttest.Certificates(t)
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	check(err)
-	cfg := vaultlink.Config{ID: "c87c205d0cd752c105b58b7e85330a6c", Listen: l.Addr().String(), PeerIP: "127.0.0.1", CacheMiB: 4, ActiveKey: "one", Enabled: true}
-	check(l.Close())
-	b, err := json.Marshal(cfg)
-	check(err)
-	check(os.WriteFile(filepath.Join(app, "config.json"), b, 0600))
-	check(os.Mkdir(filepath.Join(app, "runtime"), 0700))
-	check(os.Mkdir(filepath.Join(app, "keys"), 0700))
-	for _, name := range []string{"integrity", "one"} {
-		key := make([]byte, 32)
-		rand.Read(key)
-		check(os.WriteFile(filepath.Join(app, "keys", name+".key"), key, 0600))
-	}
-	diskCfg := vaultdisk.Config{Root: root, ID: cfg.ID, Budget: 32 << 20}
-	check(vaultdisk.Init(diskCfg))
-	disk, err := vaultdisk.Open(diskCfg)
-	check(err)
 	releases := fakeReleases()
-	s, ts, _ := catalogueServer(t,
-		func(string) Option { return WithRecordings(local, 8<<20) },
-		func(string) Option { return WithStorageWorker(app) },
-		func(string) Option {
-			return func(s *server) { s.catalogueHTTP, s.catalogueFree = releases, fakeFree }
-		})
-	if s.vault.link == nil {
-		t.Fatal("link not configured")
+	dbPath := filepath.Join(t.TempDir(), "app.db")
+	r := machineSetup(t, WithCatalogue(dbPath), func(s *server) { s.catalogueHTTP, s.catalogueFree = releases, fakeFree })
+	s, ts := r.link.s, r.ts
+	dir := t.TempDir()
+	catDir := filepath.Join(dir, "catalogue")
+	lanes := &machine.Lanes{Catalogue: catDir, CatalogueHTTP: releases, CatalogueFree: fakeFree}
+	_, enrolled := r.startWith(r.code("kelder"), dir, func(c *machine.Config) { c.Store, c.Catalogue, c.Lanes = "", catDir, lanes.Run })
+	mid := <-enrolled
+	r.until("catalogue folder offered", func() bool { return strings.Contains(string(r.machine(mid).Offers), `"catalogue"`) })
+	if s.catalogueOffered() {
+		t.Fatal("catalogue offered without the duty")
 	}
-	svc, err := catalogue.OpenService(filepath.Join(t.TempDir(), "catalogue"), 50<<30, fakeFree)
-	check(err)
-	svc.HTTP = releases
-	wctx, cancel := context.WithCancel(ctx)
-	stopped := make(chan error, 1)
-	go svc.Run(wctx)
-	go func() {
-		stopped <- vaultlink.Run(wctx, workerDir, vaultlink.WorkerConfig{Server: cfg.Listen, ID: cfg.ID}, disk, svc)
-	}()
-	defer func() { cancel(); check(<-stopped) }()
+	want(t, r.ad.do("PUT", "/api/admin/machines/"+mid+"/duties", map[string]any{"subject": "class:catalogue", "on": true}, nil), 200)
 	ws, _ := s.st.CreateWorkspace(ctx, "Test")
 	a := joined(t, ts, s.st, ws, "Anna")
 	makeAdmin(t, s.st, a)
@@ -433,7 +397,9 @@ func TestCatalogueOverStorageLink(t *testing.T) {
 	if p50, _ := s.catRoute.percentiles(); p50 > 800 {
 		t.Fatal("latency", p50)
 	}
-	want(t, a.do("POST", "/api/admin/storage/revoke", map[string]string{"session": s.vault.session}, nil), 204)
+	// While it serves the catalogue the duty stays; revocation ends it.
+	want(t, r.ad.do("PUT", "/api/admin/machines/"+mid+"/duties", map[string]any{"subject": "class:catalogue", "on": false}, nil), 409)
+	want(t, a.do("POST", "/api/admin/machines/"+mid+"/revoke", map[string]any{}, nil), 204)
 	if s.catalogueWhere(ctx).Where != "off" || s.catalogueOffered() {
 		t.Fatal("revocation kept the remote catalogue")
 	}

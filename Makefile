@@ -1,4 +1,4 @@
-.PHONY: e2e-remote verify-remote web run build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean samples screenshots screenshots-remote release corpus deploy deploy-plan test-roles stems stems-setup test-stems storage storage-setup test-storage invite admin clean
+.PHONY: e2e-remote verify-remote web run build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean samples screenshots screenshots-remote release corpus deploy deploy-plan test-roles stems stems-setup test-stems machine invite admin clean
 
 BIN := bin/akkoord
 DATA ?= akkoord.db
@@ -66,27 +66,18 @@ stems:
 stems-setup:
 	STEMS_WORKSPACE="$${STEMS_WORKSPACE-all}" deploy/stems.sh plan
 	deploy/stems.sh install
-	STEMS_WORKSPACE="$${STEMS_WORKSPACE-all}" deploy/stems.sh enable
+	@echo "Runtime installed. Link it: make machine HOST=<this host> ADOPT=stems"
 
 test-stems:
 	python3 -B deploy/stems/test_manage.py
 	deploy/stems_test.sh
 	python3 -B deploy/stems/test_registration.py
 
-# Separate private recording storage worker. See deploy/storage/README.md.
-storage:
-	deploy/storage.sh
-
 # Add a machine (machine mode of the same binary) over SSH, e.g.
-# make machine HOST=user@kelder NAME=kelder STORE=/srv/akkoord. See deploy/machine.sh.
+# make machine HOST=user@kelder NAME=kelder STORE=/srv/akkoord, or take over an
+# old storage or Partijen worker with ADOPT=storage|stems. See deploy/machine/README.md.
 machine:
 	deploy/machine.sh
-
-storage-setup:
-	deploy/storage.sh setup
-
-test-storage:
-	python3 -B deploy/storage/test_manage.py
 
 # Browser test of login/sync/share (needs node + a Chromium-based browser).
 # Browser tests (test/e2e/README.md): all scripts in parallel lanes (E2E_JOBS=1

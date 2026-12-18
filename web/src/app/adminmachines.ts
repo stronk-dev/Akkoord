@@ -1,8 +1,9 @@
 // Beheer → Machines → Gekoppelde machines: the machines that enrolled over
 // the machine link (internal/machine), what each can do, when it was last in
 // contact, and "Machine toevoegen" with a single-use join code. A new machine
-// does nothing until the operator chooses what it does; that choice comes
-// with placement on machines. Codes are shown once and never stored here.
+// does nothing until the operator gives it duties here ("Doet"): keeping
+// recordings, the catalogue, or kinds of processing it offers. "Uitfaseren"
+// checks nothing is left on it first. Codes are shown once, never stored.
 import { esc, toast, modal, copy, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 
@@ -11,8 +12,8 @@ interface Pool { id:string; classes:string[]; path:string; free:number; total:nu
 interface Check { name:string; ok:boolean; reason?:string }
 interface Offers { version?:string; os?:string; arch?:string; cpus?:number; pools?:Pool[]; processing?:{ kinds:string[]; restricted?:boolean; checks:Check[] } }
 export interface LinkedMachine { id:string; name:string; state:'active'|'revoked'; status:'connected'|'unreachable'|'expiring'|'expired'|'revoked';
-  connected:boolean; version:string; seen:number; created:number; created_by:string; cert_not_after:number; allow_from:string; offers:Offers; rev:number; revoked?:number }
-export interface MachineRegistry { listener:'on'|'off'|'failed'; listen:string[]; machines:LinkedMachine[] }
+  connected:boolean; version:string; seen:number; created:number; created_by:string; cert_not_after:number; allow_from:string; offers:Offers; rev:number; revoked?:number; duties?:string[] }
+export interface MachineRegistry { listener:'on'|'off'|'failed'; listen:string[]; machines:LinkedMachine[]; storage?:boolean }
 
 export const linkedCSS=`
 #admLinked{display:grid;gap:12px;min-width:0}
@@ -21,6 +22,10 @@ export const linkedCSS=`
 #admLinked dd{margin:0;overflow-wrap:anywhere}
 #admLinked button{min-height:40px}
 #admLinked details summary{cursor:pointer;min-height:40px;line-height:40px}
+#admLinked fieldset{border:0;margin:0;padding:0;display:grid;gap:2px}
+#admLinked fieldset legend{padding:0;margin-bottom:4px}
+#admLinked fieldset label{display:flex;gap:8px;align-items:center;min-height:40px}
+#admLinked fieldset input{width:20px;height:20px;margin:0}
 #admMachineDlg code{display:block;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);overflow-wrap:anywhere;user-select:all;font-size:13px}
 #admMachineDlg .route{display:grid;gap:4px}
 #admMachineDlg .route>div{display:flex;gap:8px;align-items:start}
@@ -52,25 +57,47 @@ export function offerText(o:Offers) {
     host:[o.os&&o.arch?`${o.os}/${o.arch}`:'',o.cpus?`${o.cpus} kernen`:''].filter(Boolean).join(' · ') };
 }
 
+/** The duties this machine could take, in a fixed order: data first. */
+function dutyChoices(m:LinkedMachine) {
+  const o=m.offers||{}, out:{subject:string;label:string}[]=[];
+  const pool=(c:string)=>(o.pools||[]).some(p=>p.ok&&p.classes.includes(c));
+  if(pool('recordings'))out.push({subject:'class:recordings',label:'Opnames bewaren'});
+  if(pool('catalogue'))out.push({subject:'class:catalogue',label:'Catalogus bouwen en doorzoeken'});
+  for(const k of o.processing?.kinds||[])out.push({subject:'job:'+k,label:(kindLabels[k]||k).replace(/^./,c=>c.toUpperCase())+' maken'});
+  // A duty it no longer offers stays visible, so it can be switched off.
+  for(const d of m.duties||[])if(!out.some(c=>c.subject===d))out.push({subject:d,label:d.startsWith('class:')?(classLabels[d.slice(6)]||d)+' (niet meer aangeboden)':(kindLabels[d.slice(4)]||d)+' (niet meer aangeboden)'});
+  return out;
+}
+
+function dutyText(m:LinkedMachine) {
+  const d=m.duties||[];
+  if(!d.length)return 'Nog niets. Een nieuwe machine doet niets tot je kiest wat hij doet.';
+  return d.map(x=>x.startsWith('class:')?(classLabels[x.slice(6)]||x)+' bewaren':(kindLabels[x.slice(4)]||x)).join(', ');
+}
+
 function card(m:LinkedMachine) {
   const [label,warn]=statusLabel[m.status];
   const t=offerText(m.offers||{});
+  const choices=m.state==='revoked'?[]:dutyChoices(m);
   return `<article class="admcard" data-machine="${esc(m.id)}" data-status="${m.status}">
     <div class="admrow"><h4 class="grow">${icon('device')} ${esc(m.name)}</h4><span class="admpill${warn?' warn':''}">${label}</span></div>
     <dl>${fact('Versie',esc(m.version||'Niet gemeld'))}${fact('Laatste contact',esc(when(m.seen)))}
       ${t.host?fact('Machine',esc(t.host)):''}${fact('Kan',esc(t.make))}${fact('Mappen',esc(t.pools))}
       ${t.checks?fact('Zelftest',esc(t.checks)):''}
-      ${fact('Doet','Nog niets. Een nieuwe machine doet niets tot je kiest wat hij doet.')}
+      ${m.state==='revoked'?'':fact('Doet',esc(dutyText(m)))}
       ${m.state==='revoked'?fact('Ingetrokken',esc(m.revoked?date(m.revoked):'')):fact('Toegang',`Wederzijdse TLS · certificaat tot ${esc(date(m.cert_not_after))}, vernieuwt zichzelf`)}
       ${m.allow_from&&m.state!=='revoked'?fact('Vanaf',esc(m.allow_from)):''}
       ${fact('Gekoppeld',esc(date(m.created)+(m.created_by?' · code van '+m.created_by:'')))}</dl>
     ${m.status==='unreachable'?'<p class="small admworkerhint warn">Al 20 seconden geen contact. Controleer of <code>akkoord-machine</code> draait en het netwerk naar deze server open is.</p>':''}
-    ${m.state!=='revoked'?`<div class="admrow"><button type="button" class="sm" data-machine-revoke="${esc(m.id)}">Toegang intrekken</button></div>`:''}
+    ${choices.length?`<fieldset data-duties="${esc(m.id)}"><legend class="small">Taken voor ${esc(m.name)}</legend>
+      ${choices.map(c=>`<label><input type="checkbox" data-duty="${esc(c.subject)}" ${(m.duties||[]).includes(c.subject)?'checked':''}> <span>${esc(c.label)}</span></label>`).join('')}
+      <p class="small">Wat geen machine doet, doet deze server. Opslag kiest op welke machine opnames staan; per band kies je daarna wat er komt.</p></fieldset>`:''}
+    ${m.state!=='revoked'?`<div class="admrow"><button type="button" class="sm" data-machine-retire="${esc(m.id)}">Uitfaseren</button><button type="button" class="sm" data-machine-revoke="${esc(m.id)}">Toegang intrekken</button></div>`:''}
   </article>`;
 }
 
 /** The "Gekoppelde machines" box; draws itself and redraws after changes. */
-export async function drawLinked(box:HTMLElement, adm:Admin) {
+export async function drawLinked(box:HTMLElement, adm:Admin, changed?:()=>void) {
   const r=await adm<MachineRegistry>('GET','/api/admin/machines');
   if(!box.isConnected)return;
   if(!r.ok){box.innerHTML='<p class="small">Gekoppelde machines laden lukte niet.</p>';return}
@@ -84,16 +111,43 @@ export async function drawLinked(box:HTMLElement, adm:Admin) {
     ${listener==='failed'?'<p class="small admworkerhint warn" role="alert">De koppelpoort kon niet open. Controleer het adres in <code>AKKOORD_MACHINES_LISTEN</code> en het serverlog.</p>':''}
     ${live.length?`<div class="admgrid">${live.map(card).join('')}</div>`:off?'':'<p class="small" data-machines-none>Nog geen machines. Alles werkt ook met alleen deze server.</p>'}
     ${gone.length?`<details><summary class="small">Ingetrokken (${gone.length})</summary><div class="admgrid">${gone.map(card).join('')}</div></details>`:''}`;
-  box.querySelector<HTMLButtonElement>('[data-machine-add]')!.onclick=()=>void addMachine(adm,()=>drawLinked(box,adm));
+  box.querySelector<HTMLButtonElement>('[data-machine-add]')!.onclick=()=>void addMachine(adm,()=>drawLinked(box,adm,changed));
+  const dutyErr:Record<string,string>={ offer:'Die machine biedt dat (nu) niet aan.', storage:'Opnames op een machine staan op deze server niet aan. Zet AKKOORD_MACHINES_LISTEN en deploy opnieuw.',
+    held:'Een andere machine bewaart dit al. Haal het daar eerst weg.', in_use:'Er staan nog kopieën op deze machine. Zet eerst in Opslag alle banden op Alleen deze server en wacht tot alles terug is.' };
+  for(const f of box.querySelectorAll<HTMLFieldSetElement>('[data-duties]'))for(const c of f.querySelectorAll<HTMLInputElement>('[data-duty]'))c.onchange=async()=>{
+    const m=machines.find(x=>x.id===f.dataset.duties)!, on=c.checked;
+    c.disabled=true;
+    const res=await adm<{reason?:string}>('PUT',`/api/admin/machines/${encodeURIComponent(m.id)}/duties`,{subject:c.dataset.duty,on,rev:m.rev});
+    if(res.ok)toast(on?`${m.name} doet dit nu.`:`${m.name} doet dit niet meer. Deze server neemt het over.`);
+    else toast(dutyErr[(res.j as any)?.reason||'']||(res.status===409?'De machine veranderde intussen. Bekijk hem opnieuw.':'Opslaan lukte niet.'),8000,'shake');
+    await drawLinked(box,adm,changed); changed?.();
+  };
+  for(const b of box.querySelectorAll<HTMLButtonElement>('[data-machine-retire]'))b.onclick=async()=>{
+    const m=machines.find(x=>x.id===b.dataset.machineRetire)!;
+    b.disabled=true;
+    const chk=await adm<{blockers:string[]}>('GET',`/api/admin/machines/${encodeURIComponent(m.id)}/retire`);
+    b.disabled=false;
+    if(!chk.ok){toast('Controleren lukte niet.',6000,'shake');return}
+    const left=chk.j.blockers||[];
+    if(left.length){
+      toast(`${m.name} kan nog niet weg. `+left.map(x=>x==='recordings'?'Er staan nog opnames op. Zet in Opslag alle banden op Alleen deze server en wacht tot alles terug is.':'De catalogus draait erop. Kies bij Catalogus eerst Deze server.').join(' '),10000,'shake');
+      return;
+    }
+    if(!await modal({title:`${m.name} uitfaseren?`,note:'Er staat niets meer op dat deze server nodig heeft. De machine krijgt geen taken meer en wordt losgekoppeld; deze server doet zijn werk. Opnieuw koppelen kan met een nieuwe code.',ok:'Uitfaseren'}))return;
+    const res=await adm('POST',`/api/admin/machines/${encodeURIComponent(m.id)}/retire`,{rev:m.rev});
+    if(res.ok)toast(`${m.name} is uitgefaseerd.`);
+    else toast(res.status===409?'Er kwam intussen iets bij op de machine. Kijk opnieuw.':'Uitfaseren lukte niet.',6000,'shake');
+    await drawLinked(box,adm,changed); changed?.();
+  };
   for(const b of box.querySelectorAll<HTMLButtonElement>('[data-machine-revoke]'))b.onclick=async()=>{
     const m=machines.find(x=>x.id===b.dataset.machineRevoke)!;
-    if(!await modal({title:`Toegang van ${m.name} intrekken?`,note:'De machine wordt direct losgekoppeld en het certificaat werkt nooit meer. Wat op de machine staat blijft daar. Opnieuw koppelen kan alleen met een nieuwe code.',ok:'Toegang intrekken'}))return;
+    if(!await modal({title:`Toegang van ${m.name} intrekken?`,note:'Voor noodgevallen. De machine wordt direct losgekoppeld en het certificaat werkt nooit meer; zijn taken gaan terug naar deze server. Kopieën op de machine blijven daar en zijn vanaf nu onbereikbaar. Netjes stoppen doe je met Uitfaseren.',ok:'Toegang intrekken'}))return;
     if(!b.isConnected)return;
     b.disabled=true;
     const res=await adm('POST',`/api/admin/machines/${encodeURIComponent(m.id)}/revoke`,{rev:m.rev});
     if(res.ok)toast(`Toegang van ${m.name} ingetrokken.`);
     else toast(res.status===409?'De machine veranderde intussen. Bekijk hem opnieuw.':'Intrekken lukte niet.',6000,'shake');
-    await drawLinked(box,adm);
+    await drawLinked(box,adm,changed); changed?.();
   };
 }
 
