@@ -87,6 +87,7 @@ try {
   await A.ev(`document.querySelector('dialog.dlg[open] .pri').click()`);
   check(await A.until(`return document.getElementById('toast')?.textContent.includes('logboek')`), 'deleted');
   check(await A.until(`return !document.querySelector('#admAccts [data-acct]')`, 8000), 'the list is empty');
+  await S.go('/'); await P.go('/'); // back from the script-free privacy page (its CSP allows no fetch)
   check(await S.ev(`return (await fetch('/api/me')).status`) === 401, 'Sanne is signed out');
   check(await P.ev(`return (await fetch('/api/me')).status`) === 200, 'Piet is untouched');
   const kept = await call(A, 'GET', `/api/songs/${song}/revisions`);
