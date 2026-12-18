@@ -115,8 +115,8 @@ flags='' rw=''
 [[ -n $catbudget ]] && flags+=" -catalogue-budget-mib $catbudget"
 [[ -n $kinds ]] && flags+=" -kinds $kinds"
 if [[ -n $stems ]]; then
-  IFS=: read -r code runtime models <<<"$stems"
-  flags+=" -script $code/worker.py -python $runtime/bin/python -models $models"
+  IFS=: read -r stemcode runtime models <<<"$stems"
+  flags+=" -script $stemcode/worker.py -python $runtime/bin/python -models $models"
 fi
 [[ -n $devices ]] && flags+=" -devices $devices"
 devs=yes
@@ -164,6 +164,7 @@ ssh "$host" "set -e
   systemctl daemon-reload
   systemctl enable akkoord-machine >/dev/null"
 if [[ -n $code ]]; then
+  [[ $code =~ ^AKM1- ]] || usage_error 'refusing to write something other than a join code'
   # The code goes over stdin, never on a command line or in a log.
   printf '%s\n' "$code" | ssh "$host" "umask 077; cat > /etc/akkoord-machine/join && chown akkoord-machine:akkoord-machine /etc/akkoord-machine/join"
 fi
