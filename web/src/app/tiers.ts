@@ -8,9 +8,9 @@
 //     their home without a band: Scene → Prikbord and Muzikanten, and
 //     Overleg → Gesprekken (the server's homeRoutes);
 //   - when my tier changes (live), the page reloads into the new shape.
-import { $, api, app, esc, on, tier, TIER_NAME, type Me, type Tier } from './core.ts';
+import { $, api, app, esc, on, tier, type Me, type Tier } from './core.ts';
 import { onLive } from './live.ts';
-import { t } from './i18n.ts';
+import { t, locale } from './i18n.ts';
 
 const AS: Partial<Record<Tier, string>> = { lid: 'invite.asLid', invaller: 'invite.asInvaller', aanhang: 'invite.asAanhang' };
 const HINT: Partial<Record<Tier, string>> = { lid: 'tier.lid', invaller: 'tier.invaller', aanhang: 'tier.aanhang' };
@@ -20,7 +20,7 @@ import { leaveCurrent } from './bands.ts';
 interface Gig { id: number; state: string; day: string; part: string; start: string; place: string; setlist_name?: string; setlist_titles?: string[] }
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 /** Views aanhang may open; anything else goes to Overleg (a planner link to Agenda). */
 export function tierView<V extends string>(v: V): V | 'overleg' | 'agenda' | 'wacht' | 'afscheid' {
@@ -37,18 +37,18 @@ export function tierView<V extends string>(v: V): V | 'overleg' | 'agenda' | 'wa
 
 function gigHTML(g: Gig, past: boolean) {
   const titles = g.setlist_titles ?? [];
-  return `<li class="gig${past ? ' past' : ''}" data-gig="${g.id}"><h3>${esc(g.place || 'Optreden')}</h3>
-    <span class="small">${esc(longDay(g.day))} · ${esc(g.start || (g.part === 'middag' ? 'middag' : 'avond'))}</span>
+  return `<li class="gig${past ? ' past' : ''}" data-gig="${g.id}"><h3>${esc(g.place || t('agenda.gig'))}</h3>
+    <span class="small">${esc(longDay(g.day))} · ${esc(g.start || t(g.part === 'middag' ? 'agenda.afternoon' : 'agenda.evening'))}</span>
     ${crewButton(g)}
-    ${titles.length ? `<div class="small">Setlijst${g.setlist_name ? ' “' + esc(g.setlist_name) + '”' : ''}:</div><ol>${titles.map(t => `<li>${esc(t)}</li>`).join('')}</ol>`
-      : g.setlist_name ? `<div class="small">Setlijst “${esc(g.setlist_name)}”</div>` : ''}</li>`;
+    ${titles.length ? `<div class="small">${g.setlist_name ? t('agenda.setlistNamed', { name: esc(g.setlist_name) }) : t('agenda.setlist')}:</div><ol>${titles.map(x => `<li>${esc(x)}</li>`).join('')}</ol>`
+      : g.setlist_name ? `<div class="small">${t('agenda.setlistNamed', { name: esc(g.setlist_name) })}</div>` : ''}</li>`;
 }
 
 /** Agenda for aanhang: the band's gigs, upcoming first. */
 export async function showAgenda() {
-  document.title = 'Agenda · Akkoord';
+  document.title = t('rail.agenda') + ' · Akkoord';
   const box = $('agWrap');
-  if (!box.innerHTML) box.innerHTML = '<p class="small">Laden…</p>';
+  if (!box.innerHTML) box.innerHTML = `<p class="small">${t('common.loading')}</p>`;
   const now = new Date(), from = new Date(now), to = new Date(now);
   from.setDate(from.getDate() - 30); to.setDate(to.getDate() + 365); // within the planner's 400 days
   const query = new URLSearchParams(location.search);
@@ -58,14 +58,14 @@ export async function showAgenda() {
     if (Number.isFinite(when.getTime())) { from.setTime(+when); to.setTime(+when); from.setDate(from.getDate()-30); to.setDate(to.getDate()+90) }
   }
   const r = await api<{ events: Gig[] }>('GET', `/api/planner?from=${iso(from)}&to=${iso(to)}&seen=1`);
-  if (!r.ok) { box.innerHTML = '<p class="small">De agenda is nu niet te laden.</p>'; return }
+  if (!r.ok) { box.innerHTML = `<p class="small">${t('agenda.unavailable')}</p>`; return }
   const today = iso(now), gigs = r.j.events ?? [];
   const next = gigs.filter(g => g.day >= today).sort((a, b) => a.day.localeCompare(b.day));
   const past = gigs.filter(g => g.day < today).sort((a, b) => b.day.localeCompare(a.day));
-  box.innerHTML = `<h2>Optredens van ${esc(app.me?.workspace.name ?? 'de band')}</h2>
-    <p class="small">Je bent hier ${esc(TIER_NAME[tier()].toLowerCase())}: je ziet de optredens met de liedjes op de setlijst, het kanaal Aanhang en de opnames die de band met je deelt.</p>
-    ${next.length ? `<ul class="gigs" id="gigsNext">${next.map(g => gigHTML(g, false)).join('')}</ul>` : '<p id="gigsNone">Nog geen optredens gepland.</p>'}
-    ${past.length ? `<h3>Eerder</h3><ul class="gigs">${past.map(g => gigHTML(g, true)).join('')}</ul>` : ''}`;
+  box.innerHTML = `<h2>${t('agenda.gigsOf', { band: esc(app.me?.workspace.name ?? t('wait.theBand')) })}</h2>
+    <p class="small">${t('agenda.aanhangIntro')}</p>
+    ${next.length ? `<ul class="gigs" id="gigsNext">${next.map(g => gigHTML(g, false)).join('')}</ul>` : `<p id="gigsNone">${t('agenda.noGigs')}</p>`}
+    ${past.length ? `<h3>${t('agenda.earlier')}</h3><ul class="gigs">${past.map(g => gigHTML(g, true)).join('')}</ul>` : ''}`;
   $('gigBadge').hidden = true;
   if (target > 0) {
     const selected = box.querySelector<HTMLElement>(`[data-gig="${target}"]`);

@@ -1,4 +1,4 @@
-import { t, locale, fmtTime } from './i18n.ts';
+import { t, has, locale, fmtTime, localize } from './i18n.ts';
 import { startLanguage } from './language.ts';
 import { initCrew, closeCrew, crewInvite } from './crew.ts';
 import { closeMicCheck } from './miccheck.ts';
@@ -149,7 +149,7 @@ async function route(following?:()=>boolean) {
   if (v !== 'opnames') leaveEditor(false);
   if (v === 'opnames') await showRecordings(id, edit, batch, night, album, following, resolvedEvent);
   if (v === 'sessies') await showSessies();
-  if (v === 'grepen') { showGrepen(!!following); document.title = 'Grepen · Akkoord' }
+  if (v === 'grepen') { showGrepen(!!following); document.title = t('rail.grepen') + ' · Akkoord' }
   if (v === 'band') await showBand(sub as Parameters<typeof showBand>[0]);
   if (v === 'ik') showIk(sub as IkTab);
   if (v === 'overleg') await showTalk();
@@ -174,7 +174,7 @@ function skeleton(v: View) {
   const el = $('vSkel');
   el.innerHTML = skeletonHtml(v);
   el.classList.add('active');
-  document.title = shapeFor(v).title + ' · Akkoord';
+  document.title = (has('rail.' + v) ? t('rail.' + v) : shapeFor(v).title) + ' · Akkoord';
   drawLogin();
 }
 
@@ -183,8 +183,8 @@ function drawWho() {
   drawChip();
   if (me) rememberAvatars([me]);
   $('who').innerHTML = me
-    ? `<button id="whoBtn" aria-haspopup="menu" data-tip="Instellingen, probleem melden, wat is nieuw" aria-label="Ik: ${esc(me.name)} (menu)"><span class="whot"><span>${esc(me.name)}</span></span><span class="whoav">${avatar(me, 30)}</span></button>`
-    : `<button id="whoBtn" aria-haspopup="menu" data-tip="Inloggen, instellingen, account herstellen" aria-label="Niet aangemeld (menu)"><span class="whot"><span>Niet aangemeld</span></span><span class="whoav"><span class="av" aria-hidden="true" style="--s:30px;--av:#6b645c">${icon('user')}</span></span></button>`;
+    ? `<button id="whoBtn" aria-haspopup="menu" data-tip="${esc(t('shell.whoTip'))}" aria-label="${esc(t('shell.whoMenu', { name: me.name }))}"><span class="whot"><span>${esc(me.name)}</span></span><span class="whoav">${avatar(me, 30)}</span></button>`
+    : `<button id="whoBtn" aria-haspopup="menu" data-tip="${esc(t('shell.whoTipSignedOut'))}" aria-label="${esc(t('shell.whoMenuSignedOut'))}"><span class="whot"><span>${esc(t('menu.signedOut'))}</span></span><span class="whoav"><span class="av" aria-hidden="true" style="--s:30px;--av:#6b645c">${icon('user')}</span></span></button>`;
   // Ik in the rail: your own small picture. Signed out, Instellingen (per device) is what works.
   $('railMed').hidden = !me?.mediator; // Bemiddeling: only for the role (the server 404s anyone else)
   const ik = $('railIk') as HTMLAnchorElement;
@@ -196,7 +196,7 @@ function drawWho() {
 function drawNewsDot() {
   const n = hasNews();
   $('who').classList.toggle('news', n);
-  document.getElementById('whoBtn')?.setAttribute('aria-label', (app.me ? `Ik: ${app.me.name}` : 'Niet aangemeld') + (n ? ', iets nieuws' : '') + ' (menu)');
+  document.getElementById('whoBtn')?.setAttribute('aria-label', app.me ? t(n ? 'shell.whoMenuNews' : 'shell.whoMenu', { name: app.me.name }) : t(n ? 'shell.whoMenuSignedOutNews' : 'shell.whoMenuSignedOut'));
 }
 onNews(drawNewsDot);
 
@@ -429,7 +429,7 @@ $('railMore').onclick = () => {
   menu(b, links.flatMap((a): CtxItem[] => [...(['overleg','band','ik'].includes(a.dataset.nav!) ? ['-' as const] : []), {
     label: [text(a), a.querySelector('span[id]:not([hidden])')?.textContent].filter(Boolean).join(' ') || a.dataset.nav!,
     lead: a.dataset.nav === 'ik' ? a.querySelector('.railav')!.innerHTML : a.querySelector('svg')?.outerHTML, on: a.classList.contains('on'), run: () => a.click()
-  }]), 'Meer', 'end');
+  }]), t('rail.more'), 'end');
 };
 $('logo').addEventListener('click', () => mascot('nod'));
 addEventListener('keydown', e => { if (!e.defaultPrevented && !document.querySelector('dialog[open]') && e.key === 'Escape' && $('stage').hidden && !$('insp').hidden) closeInspector() });
@@ -454,6 +454,7 @@ onBandLost(slug => bandGone(slug));
   }
   // The interface language: its catalogue loads next to /api/me, before anything is drawn.
   const [r] = await Promise.all([api<Me>('GET', '/api/me'), startLanguage()]);
+  localize(document.body); // the rail, Ik tabs and song bar in app.html
   $<HTMLInputElement>('inbName').placeholder = $('inbName').ariaLabel = t('invite.namePlaceholder');
   $('inbAgeT').textContent = t('invite.age16'); $('inbAgeLink').textContent = t('invite.age16Terms');
   if (r.status === 404 && r.j?.band === false && band()) { bandGone(band()); return }

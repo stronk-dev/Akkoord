@@ -1,3 +1,4 @@
+import { t as tr } from './i18n.ts';
 import { previewHtml } from './preview.ts';
 import { loadRegions } from './regions.ts';
 import { pendingShare } from './spaceshare.ts';
@@ -51,16 +52,19 @@ let spaceChans: Record<number, Chan[]> = {};
 let directs: Chan[] = []; // Gesprekken: my 1-on-1s across bands (the account's, in every band)
 let counts: Counts | null = null;
 
-const AUD: Record<string, [string, string]> = {
-  band: ['hash', 'De band'], internal: ['lock', 'Alleen leden'], aanhang: ['people', 'Band en aanhang'], private: ['lock', 'Privé'], space: ['hash', 'Beide bands'],
-  direct: ['chat', 'Alleen jullie twee'],
-};
+// Audiences and their tooltips, in the interface language (functions: the catalogue loads after the modules).
+const aud = (): Record<string, [string, string]> => ({
+  band: ['hash', tr('talk.audBand')], internal: ['lock', tr('talk.audInternal')], aanhang: ['people', tr('talk.audAanhang')], private: ['lock', tr('talk.audPrivate')], space: ['hash', tr('talk.audSpace')],
+  direct: ['chat', tr('talk.audDirect')],
+});
 /** What an audience means, on the header label's tooltip (no standing banner above the chat). */
-const AUD_TIP: Record<string, string> = {
-  aanhang: 'De aanhang (partners, crew, fans) leest hier mee. Liedteksten en kaarten kunnen hier niet.',
-  space: 'De andere band ziet alles wat je hier plaatst. Liedjes gaan zonder tekst, afspraken alleen met datum, tijd en plek.',
-  direct: 'Een gesprek tussen jullie twee. Niemand uit jullie bands leest mee; je ziet het in al je bands. Alleen tekst: liedjes en andere kaarten blijven in de band.',
-};
+const audTip = (): Record<string, string> => ({
+  aanhang: tr('talk.audAanhangTip'),
+  space: tr('talk.audSpaceTip'),
+  direct: tr('talk.audDirectTip'),
+});
+/** The inbox filters: the ids stay Dutch (they are in the URL), the buttons follow the language. */
+const groupName = (g: string) => (({ Alles: tr('talk.all'), Ongelezen: tr('talk.unread'), Privé: tr('talk.audPrivate'), Ruimtes: tr('talk.spaces'), Band: tr('rail.band'), Pleinen: tr('talk.pleinen'), Onderwerpen: tr('talk.topics'), Voorstellen: tr('talk.proposals'), Stemmen: tr('talk.vote') }) as Record<string, string>)[g] ?? g;
 const go = (path: string) => { if (here() + location.search + location.hash !== path) history.pushState(null, '', path); dispatchEvent(new PopStateEvent('popstate')) };
 
 function parse(p: string): Route {
@@ -106,7 +110,7 @@ async function loadDirects() {
 
 function chanLink(c: Chan, on: boolean) {
   const n = counts?.channels?.[c.id] ?? c.unread;
-  return `<a class="tch${on ? ' on' : ''}${n ? ' unread' : ''}" href="/overleg/${c.id}" data-conv="${c.id}">${icon(AUD[c.scope]?.[0] ?? 'hash')}<span class="grow">${esc(c.title)}</span>${n ? `<i class="udot" title="${n} nieuw"></i>` : ''}</a>`;
+  return `<a class="tch${on ? ' on' : ''}${n ? ' unread' : ''}" href="/overleg/${c.id}" data-conv="${c.id}">${icon(aud()[c.scope]?.[0] ?? 'hash')}<span class="grow">${esc(c.title)}</span>${n ? `<i class="udot" title="${tr('talk.newCount', { n })}"></i>` : ''}</a>`;
 }
 
 /** Gesprekken: the 1-on-1s, "Naam · Band" of the other, newest first (none: no section). */
@@ -122,23 +126,23 @@ function sideHtml() {
   const cur = route.kind === 'conv' ? route.id : 0, open = chans.filter(c => !c.archived_at), gone = chans.filter(c => c.archived_at);
   const topicsUnread = (counts?.topics ?? 0) > 0;
   const chanList = `${open.map(c => chanLink(c, c.id === cur)).join('')}
-    ${gone.length ? `<details><summary class="small">Gearchiveerd (${gone.length})</summary>${gone.map(c => chanLink(c, c.id === cur)).join('')}</details>` : ''}`;
+    ${gone.length ? `<details><summary class="small">${tr('talk.archived', { n: gone.length })}</summary>${gone.map(c => chanLink(c, c.id === cur)).join('')}</details>` : ''}`;
   const pleinen = pleinSide({ plein: route.kind === 'plein' ? route.id : 0, all: route.kind === 'pleinen' });
   const anyUnread = (counts?.topics ?? 0) + Object.values(counts?.channels ?? {}).filter(Boolean).length + Object.values(counts?.spaces ?? {}).filter(Boolean).length + Object.values(counts?.directs ?? {}).filter(Boolean).length > 0;
   const gesprekken = directSide(cur);
-  const allRead = anyUnread ? `<button class="sm btn" data-a="allread" id="tAllRead" data-tip="Alles gelezen" aria-label="Alles gelezen">${icon('check')}</button>` : '';
-  const inbox = `<a class="tch${route.kind==='inbox'?' on':''}" href="/overleg/inbox">${icon('list')} Alle gesprekken</a>`;
-  if (tier() === 'oud-lid') return `${inbox}${gesprekken || '<h4>Gesprekken</h4><p class="small" id="tNoDirects">Nog geen gesprekken. Een gesprek begint op het <a href="/scene/prikbord">Prikbord</a> of bij een <a href="/scene/muzikanten">Muzikantkaart</a>.</p>'}`; // a former member: only their own Gesprekken
-  if (!full()) return `${inbox}<h4>Kanalen<span class="sp"></span>${allRead}</h4>${chanList}${gesprekken}${pleinen}`; // aanhang: the Aanhang channel (and private ones they are in), their 1-on-1s, pleinen open to aanhang
-  return `${inbox}<h4>Kanalen<span class="sp"></span>${allRead}<a class="sm btn" href="/overleg/nieuw" data-tip="Nieuw kanaal" aria-label="Nieuw kanaal">${icon('plus')}</a></h4>
+  const allRead = anyUnread ? `<button class="sm btn" data-a="allread" id="tAllRead" data-tip="${tr('talk.allRead')}" aria-label="${tr('talk.allRead')}">${icon('check')}</button>` : '';
+  const inbox = `<a class="tch${route.kind==='inbox'?' on':''}" href="/overleg/inbox">${icon('list')} ${tr('talk.inbox')}</a>`;
+  if (tier() === 'oud-lid') return `${inbox}${gesprekken || `<h4>${tr('talk.directs')}</h4><p class="small" id="tNoDirects">${tr('talk.noDirects')}</p>`}`; // a former member: only their own Gesprekken
+  if (!full()) return `${inbox}<h4>${tr('talk.channels')}<span class="sp"></span>${allRead}</h4>${chanList}${gesprekken}${pleinen}`; // aanhang: the Aanhang channel (and private ones they are in), their 1-on-1s, pleinen open to aanhang
+  return `${inbox}<h4>${tr('talk.channels')}<span class="sp"></span>${allRead}<a class="sm btn" href="/overleg/nieuw" data-tip="${tr('talk.newChannel')}" aria-label="${tr('talk.newChannel')}">${icon('plus')}</a></h4>
     ${chanList}
-    <h4>Onderwerpen</h4>
-    <a class="tch${route.kind === 'topics' ? ' on' : ''}${topicsUnread ? ' unread' : ''}" href="/overleg/onderwerpen" id="tTopics">${icon('chat')}<span class="grow">Onderwerpen en voorstellen</span>${topicsUnread ? '<i class="udot"></i>' : ''}</a>
+    <h4>${tr('talk.topics')}</h4>
+    <a class="tch${route.kind === 'topics' ? ' on' : ''}${topicsUnread ? ' unread' : ''}" href="/overleg/onderwerpen" id="tTopics">${icon('chat')}<span class="grow">${tr('talk.topicsAndProposals')}</span>${topicsUnread ? '<i class="udot"></i>' : ''}</a>
     ${gesprekken}
-    <h4>Andere bands</h4>
+    <h4>${tr('talk.otherBands')}</h4>
     ${spaces.map(sp => `<a class="tch${route.kind === 'space' && route.id === sp.id ? ' on' : ''}" href="/overleg/ruimte/${sp.id}" data-space="${sp.id}">${icon('space')}<span class="grow">${esc(sp.name)}</span></a>
       ${(spaceChans[sp.id] ?? []).filter(c => !c.archived_at).map(c => chanLink(c, c.id === cur).replace('class="tch', 'class="tch sub')).join('')}`).join('')}
-    <a class="tch${route.kind === 'newspace' ? ' on' : ''}" href="/overleg/ruimte/nieuw" id="tNewSpace">${icon('plus')}<span class="grow">Nieuwe ruimte met een andere band</span></a>
+    <a class="tch${route.kind === 'newspace' ? ' on' : ''}" href="/overleg/ruimte/nieuw" id="tNewSpace">${icon('plus')}<span class="grow">${tr('talk.newSpaceWith')}</span></a>
     ${pleinen}`;
 }
 
@@ -174,10 +178,10 @@ export async function showTalk() {
   const v = $('vTalk');
   route = parse(here());
   host = null;
-  document.title = 'Overleg · Akkoord';
-  if (!app.me) { v.innerHTML = '<div class="tkmain"><p>Overleg is er voor bandleden. Vraag een bandlid om een uitnodigingslink.</p></div>'; return }
+  document.title = tr('rail.overleg') + ' · Akkoord';
+  if (!app.me) { v.innerHTML = `<div class="tkmain"><p>${tr('talk.membersOnly')}</p></div>`; return }
   if (!v.querySelector('.tkside')) {
-    v.innerHTML = '<nav class="tkside" aria-label="Kanalen en ruimtes"></nav><section class="tkmain"></section>';
+    v.innerHTML = `<nav class="tkside" aria-label="${tr('talk.sideLabel')}"></nav><section class="tkmain"></section>`;
     v.onclick = click;
     v.onsubmit = submit;
   }
@@ -197,7 +201,7 @@ export async function showTalk() {
     case 'space': return showSpace(main, route.id);
     case 'new': return showNew(main, route.space);
     case 'newspace': return showNewSpace(main);
-    case 'pleinen': document.title = 'Pleinen · Akkoord'; return showPleinen(main, drawSide);
+    case 'pleinen': document.title = tr('talk.pleinen') + ' · Akkoord'; return showPleinen(main, drawSide);
     case 'plein': return showPlein(main, route.id, drawSide);
   }
 }
@@ -205,13 +209,13 @@ export async function showTalk() {
 // The index links into the original audience and composer of each conversation.
 let inboxTerm = '';
 async function showInbox(main: HTMLElement) {
-  document.title = 'Alle gesprekken · Akkoord';
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug">${icon('back')}</a><h2>Alle gesprekken</h2></header>
+  document.title = tr('talk.inbox') + ' · Akkoord';
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2></header>
     <div class="tkpanel" id="talkIndex">
-      <div class="jlinks"><a href="/ik/privacy#pvIn">Contactverzoeken</a>${full() ? '<a href="/overleg/ruimte/nieuw">Nieuwe ruimte</a>' : ''}</div>
-      <input type="search" aria-label="Gesprekken zoeken" placeholder="Zoek een gesprek, band of persoon">
-      <div class="jlinks" role="group" aria-label="Gesprekken filteren"></div>
-      <div class="jcard" aria-live="polite">Laden…</div>
+      <div class="jlinks"><a href="/ik/privacy#pvIn">${tr('talk.contactRequests')}</a>${full() ? `<a href="/overleg/ruimte/nieuw">${tr('talk.newSpace')}</a>` : ''}</div>
+      <input type="search" aria-label="${tr('talk.searchLabel')}" placeholder="${tr('talk.searchPh')}">
+      <div class="jlinks" role="group" aria-label="${tr('talk.filterLabel')}"></div>
+      <div class="jcard" aria-live="polite">${tr('common.loading')}</div>
     </div>`;
   const box = main.querySelector<HTMLElement>('#talkIndex')!;
   const threads = full() ? await api<Thread[]>('GET','/api/threads',undefined,true) : null;
@@ -227,7 +231,7 @@ async function showInbox(main: HTMLElement) {
     const rows = [
       ...[...chans,...directs,...Object.values(spaceChans).flat()].filter(c=>!c.archived_at).map(c=>({
         group:c.scope==='direct'?'Privé':c.scope==='space'?'Ruimtes':'Band', title:c.other || c.title,
-        audience: (c.space ? spaces.find(s=>s.id===c.space)?.name : '') || AUD[c.scope]?.[1] || 'Band',
+        audience: (c.space ? spaces.find(s=>s.id===c.space)?.name : '') || aud()[c.scope]?.[1] || tr('rail.band'),
         path:'/overleg/'+c.id, unread:c.scope==='direct' ? counts?.directs?.[c.id] ?? c.unread : counts?.channels?.[c.id] ?? c.unread, at:c.last_at||0
       })),
       ...joinedPleinen().map(p=>({group:'Pleinen',title:p.title,audience:'Plein',path:'/overleg/plein/'+p.id,unread:p.unread?1:0,at:0})),
@@ -239,11 +243,11 @@ async function showInbox(main: HTMLElement) {
     ].sort((a,b)=>Number(!!b.unread)-Number(!!a.unread) || b.at-a.at);
     const groups = ['Alles','Ongelezen',...new Set(rows.map(r=>r.group))];
     if (!groups.includes(group)) group='Alles';
-    filters.innerHTML = groups.map(g=>`<button class="sm" data-group="${g}" aria-pressed="${g===group}">${g}</button>`).join('');
+    filters.innerHTML = groups.map(g=>`<button class="sm" data-group="${g}" aria-pressed="${g===group}">${groupName(g)}</button>`).join('');
     const term = input.value.toLocaleLowerCase().trim();
     const matches = rows.filter(r=>(group==='Alles' || (group==='Ongelezen'?r.unread:r.group===group)) && (r.title+' '+r.audience).toLocaleLowerCase().includes(term));
-    results.innerHTML = matches.map(r=>`<a class="jdrow" href="${esc(r.path)}"><span><b>${esc(r.title)}</b><small>${esc(r.audience)}</small></span>${r.unread ? '<b class="small">Nieuw</b>' : icon('right')}</a>`).join('') || '<p class="small">Geen gesprekken in deze selectie.</p>';
-    if (threads && !threads.ok) results.insertAdjacentHTML('beforeend','<p class="small">Onderwerpen laden lukte niet.</p>');
+    results.innerHTML = matches.map(r=>`<a class="jdrow" href="${esc(r.path)}"><span><b>${esc(r.title)}</b><small>${esc(r.audience)}</small></span>${r.unread ? `<b class="small">${tr('talk.new')}</b>` : icon('right')}</a>`).join('') || `<p class="small">${tr('talk.noneSelected')}</p>`;
+    if (threads && !threads.ok) results.insertAdjacentHTML('beforeend',`<p class="small">${tr('talk.topicsFailed')}</p>`);
   };
   filters.onclick = e => {
     const b = (e.target as Element).closest<HTMLElement>('[data-group]');
@@ -258,7 +262,7 @@ async function showInbox(main: HTMLElement) {
 }
 
 async function showTopics(main: HTMLElement) {
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug naar kanalen">${icon('back')}</a><h2>Onderwerpen en voorstellen</h2></header><section id="bTalk" class="tkpanel"></section>`; await bandTalk($('bTalk'));
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="${tr('talk.backToChannels')}">${icon('back')}</a><h2>${tr('talk.topicsAndProposals')}</h2></header><section id="bTalk" class="tkpanel"></section>`; await bandTalk($('bTalk'));
   const id = Number(new URLSearchParams(location.search).get('onderwerp'));
   if (id > 0 && route.kind === 'topics' && here().startsWith('/overleg/onderwerpen')) await openThread(id);
 }
@@ -284,14 +288,15 @@ async function showConv(main: HTMLElement, id: number) {
   }
   if (c.scope === 'direct') return showDirect(main, c);
   const sp = c.space ? spaces.find(s => s.id === c.space) : undefined;
-  const aud = AUD[c.scope] ?? AUD.band;
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug">${icon('back')}</a>${icon(aud[0])}<h2 class="tkh">${esc(c.title)}</h2>
-      <span class="small${sp ? ' tkspace' : ''}"${AUD_TIP[sp ? 'space' : c.scope] ? ` data-tip="${AUD_TIP[sp ? 'space' : c.scope]}"` : ''}>${sp ? `${esc(sp.name)}: ${esc(sp.bands.map(b => b.name).join(' en '))}` : esc(aud[1])}</span><span class="sp"></span>
-      <span class="tkacts"><button class="sm" data-a="people" aria-label="Wie leest mee">${icon('people')}<span class="lbl"> Wie leest mee</span></button>
-      <button class="sm" data-a="rename" data-id="${c.id}" aria-label="Hernoemen">${icon('pencil')}<span class="lbl"> Hernoemen</span></button>
-      <button class="sm" data-a="archive" data-id="${c.id}" data-on="${c.archived_at ? 0 : 1}" aria-label="${c.archived_at ? 'Terughalen' : 'Archiveren'}">${icon('archive')}<span class="lbl"> ${c.archived_at ? 'Terughalen' : 'Archiveren'}</span></button></span></header>
+  const a = aud()[c.scope] ?? aud().band, tips = audTip(), tip = tips[sp ? 'space' : c.scope];
+  const arch = tr(c.archived_at ? 'talk.restore' : 'talk.archive');
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a>${icon(a[0])}<h2 class="tkh">${esc(c.title)}</h2>
+      <span class="small${sp ? ' tkspace' : ''}"${tip ? ` data-tip="${tip}"` : ''}>${sp ? `${esc(sp.name)}: ${esc(sp.bands.map(b => b.name).join(` ${tr('talk.and')} `))}` : esc(a[1])}</span><span class="sp"></span>
+      <span class="tkacts"><button class="sm" data-a="people" aria-label="${tr('talk.readers')}">${icon('people')}<span class="lbl"> ${tr('talk.readers')}</span></button>
+      <button class="sm" data-a="rename" data-id="${c.id}" aria-label="${tr('talk.rename')}">${icon('pencil')}<span class="lbl"> ${tr('talk.rename')}</span></button>
+      <button class="sm" data-a="archive" data-id="${c.id}" data-on="${c.archived_at ? 0 : 1}" aria-label="${arch}">${icon('archive')}<span class="lbl"> ${arch}</span></button></span></header>
     <div class="tkpanel" id="tConv"></div>`;
-  mountConv($('tConv'), id, { seen: () => { c.unread = 0; refreshTalk(); drawSide() }, changed: () => { refreshTalk() }, empty: 'Nog niets gezegd. Begin maar.' });
+  mountConv($('tConv'), id, { seen: () => { c.unread = 0; refreshTalk(); drawSide() }, changed: () => { refreshTalk() }, empty: tr('talk.emptyStart') });
 
 }
 
@@ -300,11 +305,11 @@ function showDirect(main: HTMLElement, c: Chan) {
   document.title = `${c.other ?? c.title} · Akkoord`;
   const bands = c.band_space ? `<a class="sm btn" href="/overleg/ruimte/${c.band_space}" id="tToSpace">${icon('space')}<span class="lbl"> Naar de ruimte</span></a>`
     : !c.gone && !c.archived_at && full() ? `<button class="sm" data-a="tobands" data-id="${c.id}" id="tToBands" data-tip="Open een gedeelde ruimte tussen jullie bands; dit gesprek blijft van jullie twee">${icon('space')}<span class="lbl"> Met onze bands verder</span></button>` : '';
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug">${icon('back')}</a>${icon('chat')}<h2 class="tkh">${esc(c.other ?? c.title)}</h2>
-      <span class="small tkdirect" data-tip="${AUD_TIP.direct}">${esc(AUD.direct[1])}</span><span class="sp"></span>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a>${icon('chat')}<h2 class="tkh">${esc(c.other ?? c.title)}</h2>
+      <span class="small tkdirect" data-tip="${audTip().direct}">${esc(aud().direct[1])}</span><span class="sp"></span>
       <span class="tkacts">${bands}${c.other_member && !c.gone ? `<button class="sm" data-a="dblock" data-member="${c.other_member}" data-name="${esc(c.other ?? '')}" aria-label="Blokkeren">${icon('block')}<span class="lbl"> Blokkeren</span></button>` : ''}</span></header>
     <div class="tkpanel" id="tConv"></div>`;
-  mountConv($('tConv'), c.id, { seen: () => { c.unread = 0; refreshTalk(); drawSide() }, changed: () => { refreshTalk() }, empty: 'Nog niets gezegd.', placeholder: `Bericht aan ${(c.other ?? '').split(' · ')[0] || 'de ander'}` });
+  mountConv($('tConv'), c.id, { seen: () => { c.unread = 0; refreshTalk(); drawSide() }, changed: () => { refreshTalk() }, empty: tr('talk.empty'), placeholder: tr('talk.messageTo', { name: (c.other ?? '').split(' · ')[0] || tr('talk.theOther') }) });
 }
 
 async function showPeople(id: number) {

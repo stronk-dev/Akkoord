@@ -1628,25 +1628,25 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="akRed" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".3 .59 .11 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/></filter><filter id="akAmber" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".3 .59 .11 0 0  .18 .35 .07 0 0  0 0 0 0 0  0 0 0 1 0"/></filter></svg>
-<header class="top"><div id="logo" title="Akkoord!"><akkoord-mascot follow data-react></akkoord-mascot><h1>Akkoord<span>.</span></h1></div><span id="net" hidden data-tip="Geen verbinding: je ziet de laatst bewaarde versie. Wat je wijzigt wordt op dit apparaat bewaard en verstuurd zodra er weer verbinding is.">Offline</span><div id="samenGroup" role="group" aria-label="Samen"><button id="samenResume" hidden>Weer volgen</button><button id="samen" aria-haspopup="menu" hidden>Samen</button></div><div id="here" hidden></div><button id="noticeBtn" hidden aria-label="Meldingen" data-tip="Meldingen: wie je noemde, antwoordde of iets deelde"></button><div id="who"></div></header>
+<header class="top"><div id="logo" title="Akkoord!"><akkoord-mascot follow data-react></akkoord-mascot><h1>Akkoord<span>.</span></h1></div><span id="net" hidden data-tip="Geen verbinding: je ziet de laatst bewaarde versie. Wat je wijzigt wordt op dit apparaat bewaard en verstuurd zodra er weer verbinding is." data-i18n="shell.offline" data-i18n-tip="shell.offlineTip">Offline</span><div id="samenGroup" role="group" aria-label="Samen"><button id="samenResume" hidden>Weer volgen</button><button id="samen" aria-haspopup="menu" hidden>Samen</button></div><div id="here" hidden></div><button id="noticeBtn" hidden aria-label="Meldingen" data-tip="Meldingen: wie je noemde, antwoordde of iets deelde" data-i18n-tip="shell.noticesTip" data-i18n-label="shell.noticesLabel"></button><div id="who"></div></header>
 <div id="inbox" role="status" hidden><span class="row" style="flex-wrap:nowrap;gap:10px"><akkoord-mascot follow style="width:40px;flex:none"></akkoord-mascot><span id="inbT"></span></span><div class="row"><input id="inbName" hidden maxlength="40" placeholder="Je naam" aria-label="Je naam" autocomplete="name"><label id="inbAge" class="inbage" hidden><input type="checkbox" id="inbAgeBox"><span id="inbAgeT">Ik ben 16 jaar of ouder</span> <a id="inbAgeLink" href="/afspraken" target="_blank" rel="noopener">Onze afspraken</a></label><span class="row" id="inbA"></span></div></div>
 
-<nav class="rail" aria-label="Hoofdmenu">
-  <a href="/vandaag" data-nav="vandaag"><span data-ic="star"></span>Vandaag</a>
-  <a href="/liedjes" data-nav="liedjes"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Liedjes</a>
-  <a href="/setlijsten" data-nav="setlijsten"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg>Setlijsten</a>
-  <a href="/grepen" data-nav="grepen"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M5 8h14M9.7 3v18M14.3 3v18M5 13h14"/><circle cx="12" cy="10.5" r="1.4" fill="currentColor"/></svg>Grepen</a>
-  <a href="/oefenen" data-nav="oefenen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>Oefenen</a>
-  <a href="/planner" data-nav="planner"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 15l2 2 4-4"/></svg>Planner<span id="planBadge" hidden></span></a>
-  <a href="/sessies" data-nav="sessies"><svg viewBox="0 0 24 24"><path d="M3 5h18v16H3zM7 3v4M17 3v4M3 10h18M10 13l4 2.5-4 2.5z"/></svg>Sessies</a>
-  <a href="/opnames" data-nav="opnames"><svg viewBox="0 0 24 24"><path d="M3 12h1M6.5 8v8M10 4v16M13.5 7v10M17 10v4M20.5 11.5v1"/></svg>Opnames<span id="recBadge" hidden></span></a>
-  <a href="/overleg" data-nav="overleg"><svg viewBox="0 0 24 24"><path d="M4 5.5h16v10H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg>Overleg</a>
-  <a href="/scene" data-nav="scene" data-tip="Scene: agenda, prikbord, muzikanten en bands op deze server"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z"/></svg>Scene</a>
-  <a href="/bemiddeling" data-nav="bemiddeling" id="railMed" hidden data-tip="Bemiddeling: aanvragen van organisatoren, bands vragen, afspraken"><span data-ic="calendar"></span>Bemiddeling</a>
-  <a href="/agenda" data-nav="agenda"><span data-ic="calendar"></span>Agenda<span id="gigBadge" hidden></span></a>
-  <a href="/band" data-nav="band"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.8 0 5 2.2 5 5"/></svg>Band<span id="requestBadge" hidden></span></a>
-  <a href="/ik" data-nav="ik" id="railIk" data-tip="Ik: profiel, agenda, account en instellingen"><span class="railav" aria-hidden="true"><span data-ic="user"></span></span>Ik</a>
-  <button id="railMore" aria-haspopup="menu" aria-label="Meer onderdelen"><span data-ic="dots"></span>Meer</button>
+<nav class="rail" aria-label="Hoofdmenu" data-i18n-label="rail.main">
+  <a href="/vandaag" data-nav="vandaag" data-i18n="rail.vandaag"><span data-ic="star"></span>Vandaag</a>
+  <a href="/liedjes" data-nav="liedjes" data-i18n="rail.liedjes"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Liedjes</a>
+  <a href="/setlijsten" data-nav="setlijsten" data-i18n="rail.setlijsten"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg>Setlijsten</a>
+  <a href="/grepen" data-nav="grepen" data-i18n="rail.grepen"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M5 8h14M9.7 3v18M14.3 3v18M5 13h14"/><circle cx="12" cy="10.5" r="1.4" fill="currentColor"/></svg>Grepen</a>
+  <a href="/oefenen" data-nav="oefenen" data-i18n="rail.oefenen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>Oefenen</a>
+  <a href="/planner" data-nav="planner" data-i18n="rail.planner"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 15l2 2 4-4"/></svg>Planner<span id="planBadge" hidden></span></a>
+  <a href="/sessies" data-nav="sessies" data-i18n="rail.sessies"><svg viewBox="0 0 24 24"><path d="M3 5h18v16H3zM7 3v4M17 3v4M3 10h18M10 13l4 2.5-4 2.5z"/></svg>Sessies</a>
+  <a href="/opnames" data-nav="opnames" data-i18n="rail.opnames"><svg viewBox="0 0 24 24"><path d="M3 12h1M6.5 8v8M10 4v16M13.5 7v10M17 10v4M20.5 11.5v1"/></svg>Opnames<span id="recBadge" hidden></span></a>
+  <a href="/overleg" data-nav="overleg" data-i18n="rail.overleg"><svg viewBox="0 0 24 24"><path d="M4 5.5h16v10H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg>Overleg</a>
+  <a href="/scene" data-nav="scene" data-tip="Scene: agenda, prikbord, muzikanten en bands op deze server" data-i18n="rail.scene" data-i18n-tip="rail.sceneTip"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z"/></svg>Scene</a>
+  <a href="/bemiddeling" data-nav="bemiddeling" id="railMed" hidden data-tip="Bemiddeling: aanvragen van organisatoren, bands vragen, afspraken" data-i18n="rail.bemiddeling" data-i18n-tip="rail.bemiddelingTip"><span data-ic="calendar"></span>Bemiddeling</a>
+  <a href="/agenda" data-nav="agenda" data-i18n="rail.agenda"><span data-ic="calendar"></span>Agenda<span id="gigBadge" hidden></span></a>
+  <a href="/band" data-nav="band" data-i18n="rail.band"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.8 0 5 2.2 5 5"/></svg>Band<span id="requestBadge" hidden></span></a>
+  <a href="/ik" data-nav="ik" id="railIk" data-tip="Ik: profiel, agenda, account en instellingen" data-i18n="rail.ik" data-i18n-tip="rail.ikTip"><span class="railav" aria-hidden="true"><span data-ic="user"></span></span>Ik</a>
+  <button id="railMore" aria-haspopup="menu" aria-label="Meer onderdelen" data-i18n="rail.more" data-i18n-label="rail.moreLabel"><span data-ic="dots"></span>Meer</button>
 </nav>
 
 <main>
@@ -1656,54 +1656,54 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
       <div id="sMoment" hidden></div><!-- moment cards (moments.ts): one calm tip, a day after a moment -->
       <div id="sInstall" hidden>
         <button id="sInstallGo"><img src="/brand/icon-192.png" width="36" height="36" alt=""><span><b>Akkoord installeren</b><span class="small">Open de app vanaf je beginscherm.</span></span></button>
-        <button id="sInstallHide" aria-label="Installatietip verbergen"><span data-ic="x"></span></button>
+        <button id="sInstallHide" aria-label="Installatietip verbergen" data-i18n-label="songs.installHide"><span data-ic="x"></span></button>
       </div>
       <div class="song-create">
-      <button class="pri" id="sAdd" aria-haspopup="menu" aria-expanded="false" aria-label="Liedje toevoegen" data-tip="Opzoeken, leeg liedblad, plakken of bestand, of een hele map"><span data-ic="plus"></span> Liedje</button>
+      <button class="pri" id="sAdd" aria-haspopup="menu" aria-expanded="false" aria-label="Liedje toevoegen" data-tip="Opzoeken, leeg liedblad, plakken of bestand, of een hele map" data-i18n="songs.add" data-i18n-tip="songs.addTip" data-i18n-label="songs.addLabel"><span data-ic="plus"></span> Liedje</button>
       <!-- The four ways in, picked from the + Liedje menu (songs.ts). Kept as buttons: their hidden state says what is available, and drops and tests use them. -->
       <span hidden>
-      <button class="pri" id="sLookup" hidden data-tip="Begin met artiest en titel. Bekijk het voorbeeld voordat je iets bewaart."><span data-ic="search"></span> Liedje zoeken</button>
-      <button id="sNew" data-tip="Begin met een leeg liedblad">Zelf schrijven</button>
-      <button id="sImport" data-tip="Plak tekst of kies een tekst- of audiobestand">Importeren</button>
-      <button id="sBulk" hidden data-tip="Een map of zip met ChordPro, OnSong, tekst en PDF’s in één keer naar de band"><span data-ic="upload"></span> Verhuizen naar Akkoord</button>
+      <button class="pri" id="sLookup" hidden data-tip="Begin met artiest en titel. Bekijk het voorbeeld voordat je iets bewaart." data-i18n="songs.lookup" data-i18n-tip="songs.lookupTip"><span data-ic="search"></span> Liedje zoeken</button>
+      <button id="sNew" data-tip="Begin met een leeg liedblad" data-i18n="songs.new" data-i18n-tip="songs.newTip">Zelf schrijven</button>
+      <button id="sImport" data-tip="Plak tekst of kies een tekst- of audiobestand" data-i18n="songs.import" data-i18n-tip="songs.importTip">Importeren</button>
+      <button id="sBulk" hidden data-tip="Een map of zip met ChordPro, OnSong, tekst en PDF’s in één keer naar de band" data-i18n="songs.bulk" data-i18n-tip="songs.bulkTip"><span data-ic="upload"></span> Verhuizen naar Akkoord</button>
       </span>
       </div>
-      <input id="sFind" placeholder="Zoek in je lijst…" aria-label="Zoek liedje" autocomplete="off">
+      <input id="sFind" placeholder="Zoek in je lijst…" aria-label="Zoek liedje" autocomplete="off" data-i18n-label="songs.find" data-i18n-ph="songs.findPh">
       <div class="row" id="sFilter"></div>
       <div id="sList"></div>
-      <p class="small" id="sAnon" hidden>Je bent niet aangemeld bij een band. Liedjes blijven op dit apparaat.</p>
+      <p class="small" id="sAnon" hidden data-i18n="songs.anon">Je bent niet aangemeld bij een band. Liedjes blijven op dit apparaat.</p>
     </aside>
     <section class="song" aria-label="Liedje">
       <div class="sbar">
-        <button id="sBack" aria-label="Terug naar de lijst"><span data-ic="back"></span></button>
+        <button id="sBack" aria-label="Terug naar de lijst" data-i18n-label="songs.back"><span data-ic="back"></span></button>
         <div class="stitle"><span class="strow"><span id="sTitle"></span><button id="sVer" class="verchip" hidden aria-haspopup="menu"></button></span><span class="ssub"><span id="sSub"></span> <span id="sStatus" role="status"></span></span></div>
-        <button id="sActions" class="sm" data-tip="Liedacties" aria-expanded="false" aria-label="Liedacties, status en luisterlinks"><span data-ic="down"></span></button>
-        <span id="sMine" class="minechip" hidden><span id="sMineT"></span><button id="sMineX" aria-label="Terug naar de toonsoort van de band" data-tip="Terug naar de toonsoort van de band">×</button></span><button id="sApply" class="sm" hidden data-tip="Eerst proberen: je ziet de nieuwe tekst met de gewijzigde akkoorden gemarkeerd, en kiest dan of het voor de hele band wordt">Toepassen voor de band…</button>
+        <button id="sActions" class="sm" data-tip="Liedacties" aria-expanded="false" aria-label="Liedacties, status en luisterlinks" data-i18n-tip="songs.actionsTip" data-i18n-label="songs.actionsLabel"><span data-ic="down"></span></button>
+        <span id="sMine" class="minechip" hidden><span id="sMineT"></span><button id="sMineX" aria-label="Terug naar de toonsoort van de band" data-tip="Terug naar de toonsoort van de band" data-i18n-tip="songs.mineBackTip" data-i18n-label="songs.mineBackTip">×</button></span><button id="sApply" class="sm" hidden data-tip="Eerst proberen: je ziet de nieuwe tekst met de gewijzigde akkoorden gemarkeerd, en kiest dan of het voor de hele band wordt" data-i18n="songs.applyBand" data-i18n-tip="songs.applyBandTip">Toepassen voor de band…</button>
         <span class="sp"></span>
-        <button id="sState" class="stat" aria-haspopup="menu" data-tip="Status: hoe ver is de band met dit liedje? Suggestie (idee), dan Uitzoeken (vorm en rollen), Oefenen (vorm staat) en Klaar. Iedereen ziet het in de lijst."></button>
+        <button id="sState" class="stat" aria-haspopup="menu" data-tip="Status: hoe ver is de band met dit liedje? Suggestie (idee), dan Uitzoeken (vorm en rollen), Oefenen (vorm staat) en Klaar. Iedereen ziet het in de lijst." data-i18n-tip="songs.stateTip"></button>
         <div class="seg panes" role="group" aria-label="Panelen">
-          <button id="pStrip" aria-pressed="false" aria-label="Grepenbalk" data-tip="Balk met alle grepen van dit liedje tonen of verbergen (alleen op dit apparaat)"><span data-ic="chords"></span></button>
-          <button id="pList" aria-pressed="true" aria-label="Liedjeslijst" data-tip="Liedjeslijst tonen of verbergen"><span data-ic="sidebar"></span></button>
-          <button id="pPrev" aria-pressed="true" aria-label="Blad" data-tip="Het blad (voorbeeld zoals het afgedrukt wordt) tonen of verbergen (alleen op dit apparaat)"><span data-ic="page"></span></button>
+          <button id="pStrip" aria-pressed="false" aria-label="Grepenbalk" data-tip="Balk met alle grepen van dit liedje tonen of verbergen (alleen op dit apparaat)" data-i18n-tip="songs.stripTip" data-i18n-label="songs.stripLabel"><span data-ic="chords"></span></button>
+          <button id="pList" aria-pressed="true" aria-label="Liedjeslijst" data-tip="Liedjeslijst tonen of verbergen" data-i18n-tip="songs.listTip" data-i18n-label="songs.listLabel"><span data-ic="sidebar"></span></button>
+          <button id="pPrev" aria-pressed="true" aria-label="Blad" data-tip="Het blad (voorbeeld zoals het afgedrukt wordt) tonen of verbergen (alleen op dit apparaat)" data-i18n-tip="songs.sheetTip" data-i18n-label="songs.sheetLabel"><span data-ic="page"></span></button>
         </div>
         <div class="song-tools">
-          <div class="song-job" role="group" aria-label="Spelen"><button class="pri" id="sStage" data-tip="Volledig scherm om van te spelen: grote letters, bladeren met pijltjes of automatisch">Podium</button><span id="sLinks"></span></div>
+          <div class="song-job" role="group" aria-label="Spelen"><button class="pri" id="sStage" data-tip="Volledig scherm om van te spelen: grote letters, bladeren met pijltjes of automatisch" data-i18n="songs.stage" data-i18n-tip="songs.stageTip">Podium</button><span id="sLinks"></span></div>
           <div class="song-job" role="group" aria-label="Voorbereiden" id="sPrepare">
-          <button id="pEdit" aria-pressed="false" aria-label="Bewerken" data-tip="Bewerken tonen of verbergen: tekst en grepen (alleen op dit apparaat)"><span data-ic="editor"></span></button>
+          <button id="pEdit" aria-pressed="false" aria-label="Bewerken" data-tip="Bewerken tonen of verbergen: tekst en grepen (alleen op dit apparaat)" data-i18n-tip="songs.editTip" data-i18n-label="songs.editLabel"><span data-ic="editor"></span></button>
         <div id="sTranspose" role="group" aria-label="Transponeren">
-        <button id="sDn" class="sm" data-tip="Bekijk het liedje een halve toon lager, alleen voor jou. Het liedje van de band verandert niet." aria-label="Halve toon omlaag bekijken (alleen voor jou)">−½</button><button id="sUp" class="sm" data-tip="Bekijk het liedje een halve toon hoger, alleen voor jou. Het liedje van de band verandert niet." aria-label="Halve toon omhoog bekijken (alleen voor jou)">+½</button>
+        <button id="sDn" class="sm" data-tip="Bekijk het liedje een halve toon lager, alleen voor jou. Het liedje van de band verandert niet." aria-label="Halve toon omlaag bekijken (alleen voor jou)" data-i18n-tip="songs.downTip" data-i18n-label="songs.downLabel">−½</button><button id="sUp" class="sm" data-tip="Bekijk het liedje een halve toon hoger, alleen voor jou. Het liedje van de band verandert niet." aria-label="Halve toon omhoog bekijken (alleen voor jou)" data-i18n-tip="songs.upTip" data-i18n-label="songs.upLabel">+½</button>
         </div>
-        <button id="sAddLink" class="sm" data-tip="Per dienst koppelen: YouTube, Spotify, Deezer, MusicBrainz, hoes en akkoorden. Tekst importeren kan daar ook."><span data-ic="link"></span> Bronnen</button><span id="sFiles"></span>
-        <button id="sPrint" class="sm" data-tip="Afdrukken of als PDF bewaren, precies zoals het blad hier">Afdrukken</button></div>
+        <button id="sAddLink" class="sm" data-tip="Per dienst koppelen: YouTube, Spotify, Deezer, MusicBrainz, hoes en akkoorden. Tekst importeren kan daar ook." data-i18n="songs.sources" data-i18n-tip="songs.sourcesTip"><span data-ic="link"></span> Bronnen</button><span id="sFiles"></span>
+        <button id="sPrint" class="sm" data-tip="Afdrukken of als PDF bewaren, precies zoals het blad hier" data-i18n="songs.print" data-i18n-tip="songs.printTip">Afdrukken</button></div>
           <div class="song-job" role="group" aria-label="Samen" id="sTogether">
-        <button id="sRoles" class="sm" hidden aria-haspopup="dialog" aria-describedby="sMineParts"><span data-ic="users"></span> Bezetting</button><small id="sMineParts" hidden></small>
-        <button id="sInfo" aria-label="Liedacties: geschiedenis, blad, delen, verwijderen" data-tip="Meer: geschiedenis, bladopties, delen, verwijderen"><span data-ic="dots"></span></button></div>
+        <button id="sRoles" class="sm" hidden aria-haspopup="dialog" aria-describedby="sMineParts" data-i18n="songs.roles"><span data-ic="users"></span> Bezetting</button><small id="sMineParts" hidden></small>
+        <button id="sInfo" aria-label="Liedacties: geschiedenis, blad, delen, verwijderen" data-tip="Meer: geschiedenis, bladopties, delen, verwijderen" data-i18n-tip="songs.moreTip" data-i18n-label="songs.moreLabel"><span data-ic="dots"></span></button></div>
         </div>
       </div>
-      <div class="banner" id="conflict" hidden><span id="conflictT"></span><span class="row"><button id="cMine">Mijn versie erover</button><button id="cTheirs">Hun versie laden</button></span></div>
+      <div class="banner" id="conflict" hidden><span id="conflictT"></span><span class="row"><button id="cMine" data-i18n="songs.conflictMine">Mijn versie erover</button><button id="cTheirs" data-i18n="songs.conflictTheirs">Hun versie laden</button></span></div>
       <div class="note" id="histNote" hidden></div>
       <div class="note vernote" id="verNote" role="status" hidden></div>
-      <div class="trybar" id="tryBar" role="region" aria-label="Proberen" hidden><button id="tryBack"><span data-ic="back"></span> Terug</button><span id="tryT"></span><button id="tryApply" class="pri">Toepassen voor de band</button></div>
+      <div class="trybar" id="tryBar" role="region" aria-label="Proberen" hidden><button id="tryBack" data-i18n="login.back"><span data-ic="back"></span> Terug</button><span id="tryT"></span><button id="tryApply" class="pri" data-i18n="songs.tryApplyBand">Toepassen voor de band</button></div>
       <div class="note" id="mineNote" hidden></div>
       <div class="note coedit" id="coEdit" role="status" hidden></div>
       <div id="strip" aria-label="Grepen in dit liedje" data-tip="Alle grepen in dit liedje. Klik er een om een andere te kiezen; onder Bewerken → Grepen zie je ook de afwijkingen per sectie."></div>
@@ -1711,13 +1711,13 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
         <div class="left">
           <div class="ptabs">
             <div class="row" role="tablist" aria-label="Bewerken">
-            <button role="tab" id="textTab" aria-controls="textPane" data-tab="text" data-tip="De tekst met akkoorden: de bron van alles">Tekst</button>
-            <button role="tab" id="gripTab" aria-controls="gm" data-tab="grips" data-tip="Welke greep je speelt, voor het hele liedje en per sectie">Grepen</button>
+            <button role="tab" id="textTab" aria-controls="textPane" data-tab="text" data-tip="De tekst met akkoorden: de bron van alles" data-i18n="songs.textTab" data-i18n-tip="songs.textTabTip">Tekst</button>
+            <button role="tab" id="gripTab" aria-controls="gm" data-tab="grips" data-tip="Welke greep je speelt, voor het hele liedje en per sectie" data-i18n="rail.grepen">Grepen</button>
             </div>
             <span class="sp"></span>
             <button id="edFork" class="sm" hidden aria-label="Nieuwe versie" data-tip="Een nieuwe versie van dit liedje om mee te spelen: een kopie van deze tekst en grepen. De bandversie blijft zoals hij is."><span data-ic="branch"></span><span class="efl"> Nieuwe versie</span></button>
-            <button id="edHelp" aria-label="Hoe schrijf je een liedje?" data-tip="Hoe schrijf je een liedje?">?</button>
-            <button class="close" id="pEditX" aria-label="Bewerken sluiten" data-tip="Bewerken sluiten"><span data-ic="x"></span></button>
+            <button id="edHelp" aria-label="Hoe schrijf je een liedje?" data-tip="Hoe schrijf je een liedje?" data-i18n-label="songs.help">?</button>
+            <button class="close" id="pEditX" aria-label="Bewerken sluiten" data-tip="Bewerken sluiten" data-i18n-label="songs.editClose"><span data-ic="x"></span></button>
           </div>
           <div class="edpane" id="textPane" role="tabpanel" aria-labelledby="textTab">
             <div class="edtools" id="edTools"></div>
@@ -1795,16 +1795,16 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
     <div id="ovBody" class="ovbody"></div>
   </div></div>
   <div class="view" id="vIk"><div class="pagewrap">
-    <nav class="tabs" id="ikTabs" aria-label="Ik">
-      <a href="/ik" data-tab="profiel"><span data-ic="user"></span> Profiel</a>
-      <a href="/ik/agenda" data-tab="agenda"><span data-ic="calendar"></span> Agenda</a>
-      <a href="/ik/wiebetaaldwat" data-tab="wiebetaaldwat"><span data-ic="euro"></span> Wie betaalde wat</a>
-      <a href="/ik/muzikantkaart" data-tab="muzikantkaart"><span data-ic="note"></span> Muzikantkaart</a>
-      <a href="/ik/privacy" data-tab="privacy"><span data-ic="lock"></span> Privacy</a>
-      <a href="/ik/account" data-tab="account"><span data-ic="key"></span> Account</a>
-      <a href="/ik/instellingen" data-tab="instellingen"><span data-ic="sliders"></span> Instellingen</a>
+    <nav class="tabs" id="ikTabs" aria-label="Ik" data-i18n-label="rail.ik">
+      <a href="/ik" data-tab="profiel" data-i18n="ik.tabProfiel"><span data-ic="user"></span> Profiel</a>
+      <a href="/ik/agenda" data-tab="agenda" data-i18n="rail.agenda"><span data-ic="calendar"></span> Agenda</a>
+      <a href="/ik/wiebetaaldwat" data-tab="wiebetaaldwat" data-i18n="ik.tabWbw"><span data-ic="euro"></span> Wie betaalde wat</a>
+      <a href="/ik/muzikantkaart" data-tab="muzikantkaart" data-i18n="ik.tabCard"><span data-ic="note"></span> Muzikantkaart</a>
+      <a href="/ik/privacy" data-tab="privacy" data-i18n="ik.tabPrivacy"><span data-ic="lock"></span> Privacy</a>
+      <a href="/ik/account" data-tab="account" data-i18n="menu.account"><span data-ic="key"></span> Account</a>
+      <a href="/ik/instellingen" data-tab="instellingen" data-i18n="menu.settings"><span data-ic="sliders"></span> Instellingen</a>
     </nav>
-    <button class="sm" id="ikCrew" hidden><span data-ic="people"></span> Mijn taken bij optredens</button>
+    <button class="sm" id="ikCrew" hidden data-i18n="ik.crew"><span data-ic="people"></span> Mijn taken bij optredens</button>
     <section id="ikProfile" class="ikpane"></section>
     <section id="ikSettings" class="ikpane" hidden></section>
     <section id="ikAccount" class="ikpane" hidden></section>

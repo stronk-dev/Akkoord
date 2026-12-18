@@ -5,7 +5,7 @@ import { commitmentLabel, commitmentPath, type Commitment } from './destinations
 // linking two accounts, and copying a song to another band of yours.
 
 import { $, esc, api, app, band, menu, modal, toast, mascot, account, setSetting, tier, TIER_NAME, type CtxItem, type MyBand } from './core.ts';
-import { t } from './i18n.ts';
+import { t, locale } from './i18n.ts';
 import { icon } from './icons.ts';
 import { codePath } from './links.ts';
 import { clearOffline } from './offline.ts';
@@ -162,19 +162,21 @@ type MyEvent = Commitment;
 const bookingKey = (e: MyEvent) => e.slug || e.source + ':' + (e.request || e.id);
 /** What a booking does to your answer in your other bands (docs/BANDS.md §13). */
 const autoEffect = (e: MyEvent) => e.state === 'optie' || e.state === 'bevestigd' ? (e.kind === 'optreden' && e.state === 'bevestigd' ? 'kan niet' : 'misschien') : '';
-const PARTS: Record<string, string> = { ochtend: 'ochtend', middag: 'middag', avond: 'avond', dag: 'hele dag' };
-const STATE_NL: Record<string, string> = { voorstel: 'voorstel', optie: 'optie', bevestigd: 'bevestigd', geschrapt: 'geschrapt' };
+const parts = (): Record<string, string> => ({ ochtend: t('agenda.morning'), middag: t('agenda.afternoon'), avond: t('agenda.evening'), dag: t('agenda.allDay') });
+const states = (): Record<string, string> => ({ voorstel: t('agenda.proposal'), optie: t('agenda.option'), bevestigd: t('agenda.confirmed'), geschrapt: t('agenda.cancelled') });
+const effects = (): Record<string, string> => ({ 'kan niet': t('agenda.fxNo'), misschien: t('agenda.fxMaybe') });
 
 export async function showAgenda(root: HTMLElement) {
   style();
   const from = new Date(), to = new Date(); to.setDate(to.getDate() + 90);
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  root.innerHTML = `<h2>Mijn agenda</h2><p class="small">Je bands, aanmeldingen en invalbeurten in de komende drie maanden. Alleen jij ziet dit overzicht; je bands zien elkaars agenda niet. Open een afspraak via de bandnaam.</p>
-    <p class="small agHow">${icon('auto')} Een optie of een repetitie zet je in je andere bands automatisch op <i>misschien</i>, een bevestigd optreden op <i>kan niet</i>. Zij zien dan alleen <i>Bezet bij</i> en de bandnaam. Vrijgeven of schrappen haalt het weg; je kunt het daar altijd zelf overschrijven.</p><div id="agBody" class="small">Laden…</div>`;
+  root.innerHTML = `<h2>${t('agenda.mine')}</h2><p class="small">${t('agenda.mineIntro')}</p>
+    <p class="small agHow">${icon('auto')} ${t('agenda.mineHow')}</p><div id="agBody" class="small">${t('common.loading')}</div>`;
   const r = await api<MyEvent[]>('GET', `/api/me/agenda?from=${iso(from)}&to=${iso(to)}`);
   const body = root.querySelector('#agBody')!;
-  if (!r.ok) { body.textContent = 'Agenda laden lukte niet.'; return }
-  if (!r.j.length) { body.textContent = 'Niets gepland.'; return }
+  if (!r.ok) { body.textContent = t('agenda.loadFailed'); return }
+  if (!r.j.length) { body.textContent = t('agenda.nothing'); return }
+  const PARTS = parts(), STATE = states(), FX = effects();
   // A clash: something of another band on the same day part. A cancelled
   // event never clashes; a proposal clashes softly (nothing is held yet).
   const busy = new Map<string, Set<string>>();
@@ -182,11 +184,11 @@ export async function showAgenda(root: HTMLElement) {
   body.outerHTML = `<ul class="agList">${r.j.map(e => {
     const others = [...(busy.get(e.day + e.part) ?? [])].filter(s => s !== bookingKey(e));
     const clash = e.state !== 'geschrapt' && others.length > 0;
-    const day = new Date(e.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
+    const day = new Date(e.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
     const fx = e.source ? '' : autoEffect(e), st = e.state ?? 'bevestigd';
-    return `<li class="st-${st}${clash ? ' clash' : ''}"${clash ? ' title="Op dit dagdeel staat ook iets bij een andere band"' : ''}><span class="agd">${esc(day)}</span><span class="agst st-${st}">${esc(STATE_NL[st] ?? st)}</span><span class="agw">${esc(commitmentLabel(e))} · ${esc(e.start || PARTS[e.part] || e.part)}${e.place ? ' · ' + esc(e.place) : ''}
-      ${clash ? `<span class="agclash">${icon('warn')} botst met ${esc(r.j.filter(o => others.includes(bookingKey(o)) && o.day === e.day && o.part === e.part && o.state !== 'geschrapt').map(o => o.band).filter((v, i, a) => a.indexOf(v) === i).join(', '))}</span>` : ''}
-      ${fx ? `<span class="small agfx">elders: ${fx}</span>` : ''}</span>
+    return `<li class="st-${st}${clash ? ' clash' : ''}"${clash ? ` title="${esc(t('agenda.clashTitle'))}"` : ''}><span class="agd">${esc(day)}</span><span class="agst st-${st}">${esc(STATE[st] ?? st)}</span><span class="agw">${esc(commitmentLabel(e))} · ${esc(e.start || PARTS[e.part] || e.part)}${e.place ? ' · ' + esc(e.place) : ''}
+      ${clash ? `<span class="agclash">${icon('warn')} ${t('agenda.clashWith', { bands: esc(r.j.filter(o => others.includes(bookingKey(o)) && o.day === e.day && o.part === e.part && o.state !== 'geschrapt').map(o => o.band).filter((v, i, a) => a.indexOf(v) === i).join(', ')) })}</span>` : ''}
+      ${fx ? `<span class="small agfx">${t('agenda.elsewhere', { fx: FX[fx] ?? fx })}</span>` : ''}</span>
       <a class="agb" href="${esc(commitmentPath(e))}" ${e.source ? '' : 'data-band-link'}>${esc(e.band)}</a></li>`;
   }).join('')}</ul>`;
 }
