@@ -476,7 +476,15 @@ into it; the proposal holds that.
 - **Scope.** When the proposal is narrowed, only rows inside the part change.
   A test checks that the text outside it is byte-identical.
 
-The output is `{ text, bars: { row, col, at, conf, why }[] }`.
+The output (built in P37) is `{ text, edits, notes, source, meter }`. An edit
+is one rewritten row or staff, `{ from, to, before, after, bars, level, why,
+taken }`, with every bar's `{ line, col, at, conf, level, why }`. A row is the
+unit that is taken or left: leaving out one bar line of a row would merge two
+bars and change what the others mean, so a row with a *Nakijken* bar is not
+taken by default (`taken: false`) and its bars carry the `?`. A note is a row
+left as it is, with its reason ("heeft al maatstrepen", "bestaande
+maatstrepen wijken af van de tellen", "opmerking op de regel: zelf indelen",
+"In de tab-editor indelen").
 
 ### 4.6 Fallbacks without audio
 

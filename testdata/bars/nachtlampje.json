@@ -1,0 +1,208 @@
+{
+ "note": "Synthetic take: 92 BPM 4/4, pickup, 2/4 bar before the chorus, held chord, 104 BPM from the last chorus.",
+ "inputs": {
+  "beats": [
+   {
+    "start": 0,
+    "end": 51.87,
+    "bpm": 92,
+    "phase": 0.348,
+    "conf": 0.9
+   },
+   {
+    "start": 51.87,
+    "end": 73.639,
+    "bpm": 104,
+    "phase": 0.523,
+    "conf": 0.9
+   }
+  ],
+  "changes": [
+   {
+    "at": 0.348,
+    "chord": "E7"
+   },
+   {
+    "at": 1,
+    "chord": "Am7"
+   },
+   {
+    "at": 3.609,
+    "chord": "Dmaj7"
+   },
+   {
+    "at": 6.217,
+    "chord": "Am7"
+   },
+   {
+    "at": 8.826,
+    "chord": "E7sus4"
+   },
+   {
+    "at": 11.435,
+    "chord": "Am7"
+   },
+   {
+    "at": 14.043,
+    "chord": "Dmaj7"
+   },
+   {
+    "at": 16.652,
+    "chord": "Am7"
+   },
+   {
+    "at": 19.261,
+    "chord": "E7"
+   },
+   {
+    "at": 21.87,
+    "chord": "E7"
+   },
+   {
+    "at": 23.174,
+    "chord": "F"
+   },
+   {
+    "at": 25.783,
+    "chord": "G"
+   },
+   {
+    "at": 28.391,
+    "chord": "Am7"
+   },
+   {
+    "at": 31,
+    "chord": "E7"
+   },
+   {
+    "at": 33.609,
+    "chord": "F"
+   },
+   {
+    "at": 36.217,
+    "chord": "G"
+   },
+   {
+    "at": 38.826,
+    "chord": "Am7"
+   },
+   {
+    "at": 41.435,
+    "chord": "Dmaj7"
+   },
+   {
+    "at": 44.043,
+    "chord": "Am7"
+   },
+   {
+    "at": 46.652,
+    "chord": "E7sus4"
+   },
+   {
+    "at": 51.87,
+    "chord": "F"
+   },
+   {
+    "at": 54.177,
+    "chord": "G"
+   },
+   {
+    "at": 56.485,
+    "chord": "Am7"
+   },
+   {
+    "at": 58.793,
+    "chord": "E7"
+   },
+   {
+    "at": 61.1,
+    "chord": "F"
+   },
+   {
+    "at": 63.408,
+    "chord": "G"
+   },
+   {
+    "at": 65.716,
+    "chord": "Am7"
+   },
+   {
+    "at": 67.446,
+    "chord": "F"
+   },
+   {
+    "at": 68.023,
+    "chord": "E7"
+   },
+   {
+    "at": 70.331,
+    "chord": "Am7"
+   }
+  ],
+  "sections": [
+   {
+    "seq": 0,
+    "start": 0
+   },
+   {
+    "seq": 1,
+    "start": 11.435
+   },
+   {
+    "seq": 2,
+    "start": 23.174
+   },
+   {
+    "seq": 3,
+    "start": 38.826
+   },
+   {
+    "seq": 4,
+    "start": 51.87
+   },
+   {
+    "seq": 5,
+    "start": 65.716,
+    "end": 72.639
+   }
+  ],
+  "lines": [
+   {
+    "seq": 1,
+    "line": 0,
+    "start": 11.135,
+    "end": 16.452
+   },
+   {
+    "seq": 1,
+    "line": 1,
+    "start": 16.352,
+    "end": 21.67
+   },
+   {
+    "seq": 2,
+    "line": 0,
+    "start": 22.974,
+    "end": 28.191
+   },
+   {
+    "seq": 2,
+    "line": 1,
+    "start": 28.191,
+    "end": 33.409
+   },
+   {
+    "seq": 4,
+    "line": 0,
+    "start": 51.67,
+    "end": 56.285
+   },
+   {
+    "seq": 4,
+    "line": 1,
+    "start": 56.285,
+    "end": 60.9
+   }
+  ]
+ }
+}

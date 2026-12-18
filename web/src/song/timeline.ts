@@ -2,7 +2,7 @@
 // times from their "@m:ss" stamps; sections without one are estimated from
 // their bars (chords) and the tempo, or spread between the stamps around them.
 
-import { tokenize } from './chord.ts';
+import { lineBarCount } from './gridline.ts';
 import { arranged, fmtClock, headerName, parseClock, type Section, type Song } from './parse.ts';
 
 export interface Span {
@@ -14,13 +14,14 @@ export interface Span {
 }
 
 /**
- * Rough length of a section in bars: one bar per chord on chord lines, one per
- * lyric line without chords. Never less than one bar.
+ * Rough length of a section in bars: the measures of a chord line with bar
+ * marks ("%" and beat dots included, gridline.ts), else one bar per chord,
+ * and one per lyric line without chords. Never less than one bar.
  */
 export function sectionBars(s: Section): number {
   let n = 0;
   for (const l of s.lines) {
-    if (l.kind === 'pair' || l.kind === 'chords') n += Math.max(1, tokenize(l.chords).filter(t => t.chord).length);
+    if (l.kind === 'pair' || l.kind === 'chords') n += lineBarCount(l.chords);
     else if (l.kind === 'lyric') n += 1;
   }
   return Math.max(1, n);

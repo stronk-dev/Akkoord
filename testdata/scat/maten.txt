@@ -1,0 +1,29 @@
+Title: Maten en Staven
+Artist: De Testband
+Tempo: 92
+Time: 4/4
+
+[Intro]
+| Am7 | Dmaj7 | Am7 . . E7sus4 | % |
+
+[Riff]
+|-----0-----|-----3-----|
+|---1---1---|---0---0---|
+|-2-------2-|-0-------0-|
+|-----------|-----------|
+|-----------|-----------|
+|-----------|-----------|
+
+[Couplet 1]
+Am7               Dmaj7
+De stoep is warm, de lucht is grijs
+| G | % |
+ik tel de druppels op de ruit
+|---3---|
+
+[Solo]
+E7 | Am F | G . . C | x2
+e  --------0--
+B  ------1----
+G  ----2------
+D  --2--------

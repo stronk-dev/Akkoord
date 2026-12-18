@@ -57,7 +57,8 @@ func alignmentShape(body string, weighted bool) (counts []int, links []string, w
 	}
 	var name string
 	byName := map[string]int{}
-	for _, l := range lines[first:] {
+	tabs := tabRows(lines[first:])
+	for i, l := range lines[first:] {
 		if h := header.FindStringSubmatch(l); h != nil {
 			name = strings.TrimSpace(h[1])
 			if m := stamped.FindStringSubmatch(name); m != nil && strings.TrimSpace(m[1]) != "" {
@@ -79,7 +80,7 @@ func alignmentShape(body string, weighted bool) (counts []int, links []string, w
 			}
 			counts = append(counts, 0)
 		}
-		if !reNote.MatchString(l) && !reTab.MatchString(l) && !reLabel.MatchString(l) && !isChordLine(l) {
+		if !reNote.MatchString(l) && tabs[i] == 0 && !reLabel.MatchString(l) && !isChordLine(l) {
 			counts[len(counts)-1]++
 			if weighted {
 				i := len(weights) - 1

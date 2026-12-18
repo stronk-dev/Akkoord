@@ -1,0 +1,38 @@
+{
+ "note": "Analysis at 92 BPM 4/4: two bars of riff, two of lick, then a slot of three bars.",
+ "inputs": {
+  "beats": [
+   {
+    "start": 0,
+    "end": 19.261,
+    "bpm": 92,
+    "phase": 0.348
+   }
+  ],
+  "changes": [
+   {
+    "at": 1.0,
+    "chord": "E5"
+   },
+   {
+    "at": 3.609,
+    "chord": "G5"
+   }
+  ],
+  "sections": [
+   {
+    "seq": 0,
+    "start": 1.0
+   },
+   {
+    "seq": 1,
+    "start": 6.217
+   },
+   {
+    "seq": 2,
+    "start": 11.435,
+    "end": 19.261
+   }
+  ]
+ }
+}

@@ -1,0 +1,42 @@
+{
+ "note": "Analysis in 6/8 counted in eighths (180 BPM, a bar is 2 s): an even split and a change on the last eighth.",
+ "inputs": {
+  "beats": [
+   {
+    "start": 0,
+    "end": 6.6,
+    "bpm": 180,
+    "phase": 0.167
+   }
+  ],
+  "changes": [
+   {
+    "at": 0.5,
+    "chord": "Am"
+   },
+   {
+    "at": 2.5,
+    "chord": "F"
+   },
+   {
+    "at": 3.5,
+    "chord": "C"
+   },
+   {
+    "at": 4.5,
+    "chord": "G"
+   },
+   {
+    "at": 6.167,
+    "chord": "Am"
+   }
+  ],
+  "sections": [
+   {
+    "seq": 0,
+    "start": 0.5,
+    "end": 6.5
+   }
+  ]
+ }
+}

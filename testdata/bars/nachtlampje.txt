@@ -1,0 +1,27 @@
+Title: Nachtlampje
+Artist: De Testband
+Tempo: 92
+Order: Intro, Couplet, Refrein, Solo, Refrein, Outro
+
+[Intro]
+E7 Am7 Dmaj7 Am7 E7sus4
+
+[Couplet]
+Am7              Dmaj7
+de straat is leeg, de lamp is aan
+Am7              E7
+ik wacht hier tot de bus weer gaat
+E7
+
+[Refrein]
+F                G
+nachtlampje, nachtlampje
+Am7              E7
+brand maar door tot morgenvroeg
+F G
+
+[Solo]
+Am7 Dmaj7 Am7 E7sus4
+
+[Outro]
+Am7 F E7 Am7

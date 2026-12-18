@@ -14,7 +14,7 @@
 // when the song has no section stamps; with 'always' (the original plays: its
 // YouTube/Spotify link or the Origineel track) they win for every vocal line.
 
-import { tokenize } from './chord.ts';
+import { lineBarCount } from './gridline.ts';
 import type { Song } from './parse.ts';
 import { arranged } from './parse.ts';
 import { timeline, type TimelineOpts } from './timeline.ts';
@@ -31,8 +31,8 @@ export interface LineTime {
   timed: boolean; // from "Line times:" or a section stamp at its first line, not interpolated
 }
 
-/** Bars a line takes: its chords (at least one). */
-const barsOf = (chords: string) => Math.max(1, tokenize(chords).filter(t => t.chord).length);
+/** Bars a line takes: its measures, or its chords (at least one; gridline.ts). */
+const barsOf = lineBarCount;
 
 export interface LineOpts extends TimelineOpts {
   /** When "Line times:" apply: always (default; the original plays) or only without section stamps. */

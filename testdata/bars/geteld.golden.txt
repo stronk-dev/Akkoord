@@ -1,0 +1,30 @@
+source count · meter 4/4 (Time:)
+--- text
+Title: Kort Geteld
+Artist: De Testband
+Tempo: 120
+Time: 4/4
+Duration: 0:16
+
+[Intro]
+| C G | Am F |
+
+[Couplet]
+C G
+we tellen tot vier
+Am F
+en dan weer opnieuw
+
+[Slot]
+| C G | Am F | C G | F C |
+
+--- edits
+rows 7-7 chords Nakijken (niet aangevinkt) · zonder tijden geteld
+  0:0 Nakijken 0.30 zonder tijden geteld
+  0:6 Nakijken 0.30 zonder tijden geteld
+rows 16-16 chords Nakijken (niet aangevinkt) · zonder tijden geteld
+  0:0 Nakijken 0.30 zonder tijden geteld
+  0:6 Nakijken 0.30 zonder tijden geteld
+  0:13 Nakijken 0.30 zonder tijden geteld
+  0:19 Nakijken 0.30 zonder tijden geteld
+--- notes

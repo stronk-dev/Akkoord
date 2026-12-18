@@ -1,0 +1,37 @@
+source analysis · meter 4/4 (Time:)
+--- text
+Title: Staven
+Artist: De Testband
+Tempo: 92
+Time: 4/4
+
+[Riff]
+  E5         | G5
+e|-----------|------------|
+B|-----------|------------|
+G|-----------|------------|
+D|-2-2-2-2---|-5-5-5-5----|
+A|-2-2-2-2---|-5-5-5-5----|
+E|-0-0-0-0---|-3-3-3-3----|
+
+[Lick]
+e|-----------------|
+B|--------8--------|
+G|-------9-9-------|
+
+[Slot]
+e|-----0-----|-----3-----|
+B|---1---1---|---0---0---|
+G|-2-------2-|-0-------0-|
+Am (mute) F
+| Am | F | C |
+
+--- edits
+rows 6-12 staff Zeker · akkoordwissel op tel 1
+  1:1 @1.00 Zeker 1.00 akkoordwissel op tel 1
+  1:13 @3.61 Zeker 1.00 akkoordwissel op tel 1
+--- notes
+row 15 Nakijken: In de tab-editor indelen
+row 20 Zeker: heeft al maatstrepen
+row 23 Nakijken: opmerking op de regel: zelf indelen
+row 24 Nakijken: bestaande maatstrepen wijken af van de tellen
