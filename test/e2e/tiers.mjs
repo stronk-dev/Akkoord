@@ -75,7 +75,7 @@ try {
   await G.go('/liedjes');
   check(await G.until(`${path}.startsWith('/overleg')&&document.getElementById('vTalk').classList.contains('active')`), 'aanhang: Liedjes leads to Overleg', await G.ev(path));
   const rail = await railShown(G);
-  check(JSON.stringify(rail) === JSON.stringify(['opnames', 'overleg', 'scene', 'agenda', 'ik']), 'aanhang: rail is Opnames, Overleg, Scene, Agenda, Ik', rail);
+  check(JSON.stringify(rail) === JSON.stringify(['vandaag', 'opnames', 'overleg', 'scene', 'agenda', 'ik']), 'aanhang: rail is Vandaag, Opnames, Overleg, Scene, Agenda, Ik', rail);
   check(await G.until(`const t=[...document.querySelectorAll('#vTalk .tkside .tch')].map(a=>a.textContent.trim());const ch=t.filter(x=>x!=='Alle gesprekken');return ch.length===1&&ch[0].includes('Aanhang')`), 'aanhang: only the Aanhang channel',
     await G.ev(`return [...document.querySelectorAll('#vTalk .tkside .tch')].map(a=>a.textContent.trim())`));
   check(await G.until(`return document.getElementById('vTalk').textContent.includes('Welkom bij de aanhang')`), 'aanhang: reads the Aanhang channel');
@@ -265,7 +265,7 @@ try {
   await V.go('/agenda');
   const phone = await V.until(`const r=[...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>getComputedStyle(a).display!=='none');const rail=document.querySelector('nav.rail').getBoundingClientRect();
     return document.querySelector('#gigsNext .gig')&&{n:r.length,fit:r.every(a=>{const b=a.getBoundingClientRect();return b.left>=rail.left-1&&b.right<=rail.right+1&&b.width>40}),more:getComputedStyle(document.getElementById('railMore')).display,wide:document.scrollingElement.scrollWidth<=innerWidth+1}`);
-  check(phone && phone.n === 5 && phone.fit && phone.more === 'none' && phone.wide, 'phone: aanhang rail of five (with Scene), Agenda fits', phone);
+  check(phone && phone.n === 6 && phone.fit && phone.more === 'none' && phone.wide, 'phone: aanhang rail of six (Vandaag first, with Scene), Agenda fits', phone);
   await A.size(390, 844);
   await A.go('/band/leden');
   const leden = await A.until(`const s=[...document.querySelectorAll('#bLeden [data-tier-of]')];return s.length>=3&&{fit:s.every(x=>x.getBoundingClientRect().right<=innerWidth+1),wide:document.scrollingElement.scrollWidth<=innerWidth+1,radios:document.querySelectorAll('input[name=invTier]').length}`);

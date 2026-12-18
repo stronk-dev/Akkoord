@@ -7,7 +7,7 @@
 // the date in the planner as a voorstel at once; silence is no. Once picked
 // the band confirms its own line on the agreement card (afspraken.ts) and
 // can still cancel late (Afzeggen).
-import { api, esc, toast, mascot, tier } from './core.ts';
+import { api, esc, toast, mascot } from './core.ts';
 import { icon } from './icons.ts';
 import { loadRegions, regionOptions } from './regions.ts';
 import { cardHtml, CARD_CSS, KIND, PRESENT, euro, eveningDay, type EveningCard } from './afspraken.ts';
@@ -34,7 +34,7 @@ function style() { if (styled) return; styled = true; const s = document.createE
 
 const short = new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
 
-/** The calm request as a card (Vandaag → Te beantwoorden, and Boekbaar). */
+/** The calm request as a card (Vandaag → Te doen, and Boekbaar). */
 export function askHtml(a: BandAsk, may: boolean): string {
   const fee = a.for_fun ? 'Voor de lol: eten en drinken' : `Gage: ${euro(a.fee_low)}–${euro(a.fee_high)} per muzikant`;
   const pa = a.present.includes('pa') ? 'Geluid: is er' : 'Geluid: nog niet geregeld';
@@ -150,9 +150,3 @@ async function bandAsks(box: HTMLElement) {
   bindAsks(box, () => void bandAsks(box));
 }
 
-/** Open requests for Vandaag → Te beantwoorden (lid and invaller). */
-export async function openAsks(): Promise<{ asks: BandAsk[]; may: boolean }> {
-  if (tier() !== 'lid' && tier() !== 'invaller') return { asks: [], may: false };
-  const r = await api<{ asks: BandAsk[]; may: boolean }>('GET', '/api/band/bemiddeling', undefined, true);
-  return r.ok ? { asks: r.j.asks.filter(a => a.state === 'open' || a.again), may: r.j.may } : { asks: [], may: false };
-}

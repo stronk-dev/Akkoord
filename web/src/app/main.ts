@@ -35,7 +35,7 @@ import { initIk, showIk, whoMenu, type IkTab } from './ik.ts';
 import { initPrefs } from './prefs.ts';
 import { avatar, rememberAvatars, setAvatarBase } from './avatar.ts';
 
-import { showToday, startToday } from './today.ts';
+import { showToday } from './today.ts';
 type View = 'vandaag' | 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'sessies' | 'repetitie' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'aanhang' | 'over' | 'avond' | 'bemiddeling';
 const VIEWS: Record<View, string> = { vandaag:'vToday', liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', sessies:'vSessies', repetitie:'vRec', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', scene: 'vScene', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', aanhang: 'vFan', over: 'vOver', avond: 'vAvond', bemiddeling: 'vMed' };
 import { initSecurity } from './security.ts';
@@ -77,7 +77,9 @@ async function route(following?:()=>boolean) {
   const p = here();
   let resolvedEvent: Appointment | undefined;
   let v: View = 'liedjes', id: number | null = null, m: RegExpExecArray | null, month: string | null = null, sub = '', edit = false, batch = 0, night = '', album = '';
-  if (/^\/vandaag\/?$/.test(p)) v = 'vandaag';
+  // `/` is the start page for everyone signed in (UX §4ad): it reads as /vandaag.
+  if (p === '/' && app.me) { v = 'vandaag'; history.replaceState(history.state, '', '/vandaag' + location.search + location.hash) }
+  else if (/^\/vandaag\/?$/.test(p)) v = 'vandaag';
   else if ((m = /^\/(?:liedjes|songs)(?:\/(\d+))?\/?$/.exec(p))) id = m[1] ? +m[1] : null;
   else if ((m = /^\/setlijsten(?:\/(\d+))?\/?$/.exec(p))) { v = 'setlijsten'; id = m[1] ? +m[1] : null }
   else if ((m = /^\/planner(?:\/(\d{4}-\d{2}))?\/?$/.exec(p))) { v = 'planner'; month = m[1] ?? null }
@@ -138,7 +140,7 @@ async function route(following?:()=>boolean) {
     if (a.classList.toggle('on', a.dataset.nav === selected)) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
-  $('railMore').classList.toggle('on', ['vandaag','sessies','oefenen','overleg','scene','bemiddeling','grepen','band','ik'].includes(selected));
+  $('railMore').classList.toggle('on', ['sessies','oefenen','overleg','scene','bemiddeling','grepen','band','ik'].includes(selected));
   closeInspector();
   if (skel) { skeleton(v); return }
   $('vSkel').classList.remove('active'); $('vSkel').replaceChildren(); drawLogin();
@@ -433,7 +435,12 @@ $('railMore').onclick = () => {
     lead: a.dataset.nav === 'ik' ? a.querySelector('.railav')!.innerHTML : a.querySelector('svg')?.outerHTML, on: a.classList.contains('on'), run: () => a.click()
   }]), t('rail.more'), 'end');
 };
-$('logo').addEventListener('click', () => mascot('nod'));
+// The logo leads to the start page (UX §4ad), the mascot nods either way.
+$('logo').addEventListener('click', () => {
+  mascot('nod');
+  if (!app.me || here() === '/vandaag') return;
+  history.pushState(null, '', '/vandaag'); void route();
+});
 addEventListener('keydown', e => { if (!e.defaultPrevented && !document.querySelector('dialog[open]') && e.key === 'Escape' && $('stage').hidden && !$('insp').hidden) closeInspector() });
 
 // Old URLs (no /b/{band}): an object link opens in the band that has it,
@@ -468,9 +475,6 @@ onBandLost(slug => bandGone(slug));
       if (m) { const x = await api<{ slug: string }>('GET', `/api/bands/resolve?${kind}=${m[1]}`, undefined, true); if (x.ok) to = x.j.slug }
     }
     if (to) { location.replace('/b/' + to + here().replace(/^\/songs/, '/liedjes') + location.search + location.hash); return }
-  }
-  if (app.me && (here() === '/' || here()==='/liedjes' && location.search === '?start=1') && !location.hash) {
-    history.replaceState(null,'', startToday() && navigator.onLine ? '/vandaag' : '/liedjes');
   }
   if (band()) setAvatarBase('/api/b/' + band());
   if (band() && app.me) localStorage.setItem('akkoord.band', band());

@@ -34,6 +34,8 @@ import (
 const sessionCookie = "ak_s"
 
 type server struct {
+	// api: the API mux behind the band prefix, for the start page's sub-requests (start.go).
+	api http.Handler
 	reportForm    bool // the signed-out report form (/melden) is served: Lesbrief links to it
 	catalogueDir  string
 	// lookupHTTP paces the song lookup hosts for every caller.
@@ -438,6 +440,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.planRoutes(mux)       // the band's plan and use, asking for another plan (plans.go)
 	s.mailRoutes(mux, limits) // e-mail (mail.go)
 	s.invallerEndRoutes(mux)
+	s.startRoutes(mux) // the start page, Vandaag (start.go)
+	s.api = bandPrefix(mux)
 	go s.sweepReclaims()
 
 	// A Lesbrief links to the signed-out report form only where it exists.
@@ -467,7 +471,7 @@ func serveBrand(w http.ResponseWriter, r *http.Request) {
 	w.Write(b)
 }
 
-const manifest = `{"name":"Akkoord","short_name":"Akkoord","start_url":"/liedjes?start=1","scope":"/","display":"standalone",
+const manifest = `{"name":"Akkoord","short_name":"Akkoord","start_url":"/","scope":"/","display":"standalone",
 "background_color":"#fff7ec","theme_color":"#2a1d16","lang":"nl",
 "icons":[{"src":"/brand/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"/brand/icon-512.png","sizes":"512x512","type":"image/png"},
 {"src":"/brand/favicon.svg","sizes":"any","type":"image/svg+xml"}]}`

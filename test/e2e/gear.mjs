@@ -46,7 +46,7 @@ try{
  await b.type(amp+' [name=from]',later.toISOString().slice(0,10));
  check(await b.ev(`return !document.querySelector('${amp} .gearAsk button').disabled`),'a free day re-enables the request');
  await a.go('/vandaag');
- const task='#jdRequests a[href*="/band/spullen#spul-"]';
+ const task='#jdTodo a[href*="/band/spullen#spul-"]';
  check(await seen(a,task),'owner sees the request in Vandaag');
  await a.click(task);
  check(await seen(a,move('reserve')),'request opens its item');

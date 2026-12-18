@@ -1,0 +1,246 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+type startView struct {
+	Shape   string
+	Context string
+	Summary struct{ Text, Kind string }
+	Bands   []struct{ Slug, Name, Tier string }
+	Roles   []struct{ Role, Text, Href string }
+	Next    []store.MyEvent
+	Todo    []struct {
+		Kind, Group, Band, Title, Hint, Href string
+		Decide                               bool
+		Vote                                 *struct{ Thread int64 }
+		RSVP                                 *struct{ Event int64 }
+	}
+	Practice []struct{ Title, Hint, Href string }
+	Gigs     []struct {
+		Slug, Band, Day, Place string
+		ID                     int64
+		Songs                  int
+	}
+	Missed []struct {
+		Slug, Name string
+		Count      int
+	}
+	Home *struct {
+		Card     *struct{ Visible bool }
+		Afscheid *struct{ Band, Since string }
+	}
+}
+
+func startOf(t *testing.T, c *client, slug string) (startView, string) {
+	t.Helper()
+	path := "/api/me/start"
+	if slug != "" {
+		path = "/api/b/" + slug + "/me/start"
+	}
+	var raw json.RawMessage
+	want(t, c.do("GET", path, nil, &raw), 200)
+	var v startView
+	if err := json.Unmarshal(raw, &v); err != nil {
+		t.Fatal(err)
+	}
+	return v, string(raw)
+}
+
+func bandSlug(t *testing.T, c *client, name string) string {
+	t.Helper()
+	var bs []store.MyBand
+	want(t, c.do("GET", "/api/bands", nil, &bs), 200)
+	for _, b := range bs {
+		if b.Name == name {
+			return b.Slug
+		}
+	}
+	t.Fatalf("no band %q in %+v", name, bs)
+	return ""
+}
+
+func (v startView) kinds(group string) []string {
+	var out []string
+	for _, t := range v.Todo {
+		if t.Group == group {
+			out = append(out, t.Kind)
+		}
+	}
+	return out
+}
+
+// The start page per role (UX §4ad): each shape, a mixed account, the tier
+// rules of each band, and the role lines only where they apply.
+func TestStartPage(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	een, _ := st.CreateWorkspace(ctx, "Een")
+	twee, _ := st.CreateWorkspace(ctx, "Twee")
+	anna := joined(t, ts, st, een, "Anna")
+	kees := joined(t, ts, st, twee, "Kees")
+	bram, joris := newClient(t, ts.URL), newClient(t, ts.URL)
+	inviteAs(t, anna, anna, bram, "invaller", "Bram")
+	inviteAs(t, anna, anna, joris, "aanhang", "Joris")
+	sEen, sTwee := bandSlug(t, anna, "Een"), bandSlug(t, kees, "Twee")
+
+	day := time.Now().AddDate(0, 0, 3).Format("2006-01-02")
+	song, _ := mkSong(t, anna, "Title: Nachtbus\n\n[Couplet]\nde laatste bus rijdt door de regen\n")
+	var sl struct{ ID int64 }
+	anna.do("POST", "/api/setlists", map[string]any{"name": "Winter", "items": []any{map[string]any{"song": song}}}, &sl)
+	var gig store.Event
+	want(t, anna.do("POST", "/api/planner/events", map[string]any{"day": day, "part": "avond", "kind": "optreden", "place": "Café De Ruif", "setlist": sl.ID}, &gig), 201)
+	want(t, anna.do("PUT", "/api/planner/events/"+itoa(gig.ID), map[string]any{"day": day, "part": "avond", "kind": "optreden", "place": "Café De Ruif", "setlist": sl.ID, "state": "bevestigd", "rev": gig.Rev}, nil), 200)
+	mkEvent(t, anna, time.Now().AddDate(0, 0, 2).Format("2006-01-02"), "avond", "repetitie")
+	// An open proposal for a vote.
+	var th struct{ ID int64 }
+	if code := anna.do("POST", "/api/threads", map[string]any{"kind": "drop", "song": song, "title": "Nachtbus eraf?"}, &th); code != 201 && code != 200 {
+		t.Logf("proposal = %d (no vote row checked)", code)
+		th.ID = 0
+	}
+	// Someone asks to join: a lid's Beslissen row, never an invaller's.
+	var link struct{ Token string }
+	want(t, anna.do("POST", "/api/invites", map[string]string{"tier": "lid"}, &link), 200)
+	requestJoin(t, anna, newClient(t, ts.URL), link.Token, "Vera")
+
+	// ---- lid: full shape, the next commitments, Beslissen first in the band's group ----
+	a, raw := startOf(t, anna, sEen)
+	if a.Shape != "full" || len(a.Next) < 2 || a.Next[0].Kind != "repetitie" {
+		t.Fatalf("lid start = %s", raw)
+	}
+	var decide bool
+	for _, r := range a.Todo {
+		if r.Kind == "request" && r.Group == sEen && r.Decide {
+			decide = true
+		}
+	}
+	if !decide {
+		t.Fatalf("lid: no Beslissen row for the join request: %s", raw)
+	}
+	if !strings.Contains(strings.Join(a.kinds(""), ","), "recovery") {
+		t.Fatalf("lid: no recovery row for you: %s", raw)
+	}
+	if th.ID != 0 && !strings.Contains(strings.Join(a.kinds(sEen), ","), "vote") {
+		t.Fatalf("lid: no vote row: %s", raw)
+	}
+	if len(a.Roles) != 0 {
+		t.Fatalf("lid without a role got role lines: %s", raw)
+	}
+
+	// ---- invaller: no lid rows ----
+	b, raw := startOf(t, bram, sEen)
+	if b.Shape != "full" || !strings.HasPrefix(b.Context, time.Now().Format("")) || !strings.Contains(b.Context, "Invaller in Een") {
+		t.Fatalf("invaller start = %s", raw)
+	}
+	for _, r := range b.Todo {
+		if r.Decide || r.Kind == "request" {
+			t.Fatalf("invaller got a lid row: %s", raw)
+		}
+	}
+
+	// ---- aanhang: the gig and its song count; no lyrics, no rehearsals, no practice ----
+	j, raw := startOf(t, joris, sEen)
+	if j.Shape != "aanhang" || len(j.Gigs) != 1 || j.Gigs[0].Songs != 1 || j.Gigs[0].Place != "Café De Ruif" || j.Context == "" {
+		t.Fatalf("aanhang start = %s", raw)
+	}
+	if strings.Contains(raw, "regen") || strings.Contains(raw, "repetitie") || len(j.Practice) != 0 || len(j.Missed) != 0 {
+		t.Fatalf("aanhang sees band material: %s", raw)
+	}
+	for _, r := range j.Todo {
+		if r.Vote != nil || r.Decide {
+			t.Fatalf("aanhang got a player's row: %s", raw)
+		}
+	}
+
+	// ---- mixed: Anna also follows Twee as aanhang; Twee's rows follow Twee's rules ----
+	if code := joinWith(t, anna, st, twee, "Anna"); code != 200 {
+		t.Fatalf("second band = %d", code)
+	}
+	var inTwee struct{ ID int64 }
+	anna.do("GET", "/api/b/"+sTwee+"/me", nil, &inTwee)
+	want(t, kees.do("PUT", "/api/members/"+itoa(inTwee.ID)+"/tier", map[string]string{"tier": "aanhang"}, nil), 200)
+	want(t, kees.do("POST", "/api/planner/events", map[string]any{"day": day, "part": "middag", "kind": "repetitie"}, nil), 201)
+	m, raw := startOf(t, anna, sEen)
+	if m.Shape != "mixed" || !strings.Contains(m.Context, "Een en Twee") {
+		t.Fatalf("mixed start = %s", raw)
+	}
+	for _, e := range m.Next {
+		if e.Slug == sTwee && e.Kind == "repetitie" {
+			t.Fatalf("mixed: a rehearsal of the aanhang band: %s", raw)
+		}
+	}
+	for _, r := range m.Todo {
+		if r.Group == sTwee && (r.Decide || r.Vote != nil) {
+			t.Fatalf("mixed: a player's row from the aanhang band: %s", raw)
+		}
+	}
+	// The sub-requests leave the session's band as it was.
+	var me struct{ Workspace struct{ Slug string } }
+	anna.do("GET", "/api/me", nil, &me)
+	if me.Workspace.Slug != sEen {
+		t.Fatalf("session band moved to %q", me.Workspace.Slug)
+	}
+
+	// ---- left: nothing of the band; no band at all is the home shape ----
+	want(t, joris.do("POST", "/api/band/leave", nil, nil), 200)
+	h, raw := startOf(t, joris, "")
+	if h.Shape != "home" || strings.Contains(raw, `"Een"`) || strings.Contains(raw, `"`+sEen+`"`) || strings.Contains(raw, "Ruif") {
+		t.Fatalf("after leaving = %s", raw)
+	}
+
+	// ---- oud-lid: the ways in, her card and the farewell ----
+	sara := newClient(t, ts.URL)
+	inviteAs(t, anna, anna, sara, "lid", "Sara")
+	var dep struct{ ID int64 }
+	want(t, sara.do("POST", "/api/departures", map[string]any{}, &dep), 200)
+	want(t, anna.do("POST", "/api/departures/"+itoa(dep.ID)+"/finish", map[string]any{"afscheid": false}, nil), 200)
+	o, raw := startOf(t, sara, "")
+	if o.Shape != "home" || o.Home == nil || o.Home.Card == nil || o.Home.Afscheid == nil || o.Home.Afscheid.Band != "Een" {
+		t.Fatalf("oud-lid = %s", raw)
+	}
+
+	// ---- admin: one line, only above zero ----
+	makeAdmin(t, st, kees)
+	// (The server's own attention, a full disk, may already count here.)
+	if _, raw := startOf(t, kees, sTwee); strings.Contains(raw, "probleem") {
+		t.Fatalf("admin line before the report: %s", raw)
+	}
+	want(t, bram.do("POST", "/api/problems", map[string]any{"note": "De speler stopt"}, nil), 200)
+	k, raw := startOf(t, kees, sTwee)
+	if len(k.Roles) != 1 || k.Roles[0].Role != "admin" || !strings.Contains(k.Roles[0].Text, "1 probleem") {
+		t.Fatalf("admin line = %s", raw)
+	}
+	if a, raw := startOf(t, anna, sEen); len(a.Roles) != 0 {
+		t.Fatalf("non-admin got the admin line: %s", raw)
+	}
+}
+
+// The mediator's line: only for the role, only with a request waiting.
+func TestStartMediatorLine(t *testing.T) {
+	w := newMedWorld(t)
+	ctx := context.Background()
+	var marit struct{ Account int64 }
+	w.marit.do("GET", "/api/me", nil, &marit)
+	if err := w.st.SetMediator(ctx, store.CLI, marit.Account, true); err != nil {
+		t.Fatal(err)
+	}
+	if v, raw := startOf(t, w.marit, ""); len(v.Roles) != 0 {
+		t.Fatalf("mediator line without requests: %s", raw)
+	}
+	code, _ := w.organiser(nil)
+	want(t, code, 201)
+	v, raw := startOf(t, w.marit, "")
+	if len(v.Roles) != 1 || v.Roles[0].Role != "mediator" || !strings.Contains(v.Roles[0].Text, "1 aanvraag") || v.Roles[0].Href != "/bemiddeling" {
+		t.Fatalf("mediator line = %s", raw)
+	}
+	if v, raw := startOf(t, w.kees, ""); len(v.Roles) != 0 {
+		t.Fatalf("a band member got the mediator line: %s", raw)
+	}
+}

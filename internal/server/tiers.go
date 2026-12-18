@@ -69,6 +69,8 @@ func gateMux(patterns ...[]string) *http.ServeMux {
 // band's name and logo (the waiting screen).
 var personalRoutes = []string{
 	"GET /api/me", "PATCH /api/me", "GET /api/me/settings", "PUT /api/me/settings", "GET /api/me/agenda",
+	// The start page (start.go): every row comes from a sub-request through these same gates.
+	"GET /api/me/start",
 	// The personal agenda feed (agendafeed.go): the account's own link; each band filters by its tier.
 	"GET /api/me/agenda/feed", "POST /api/me/agenda/feed", "DELETE /api/me/agenda/feed",
 	"GET /api/account", "DELETE /api/devices/{ref}", "POST /api/devices", "POST /api/account/preview", "POST /api/account/activate",
@@ -292,7 +294,7 @@ func (s *server) ownGesprek(r *http.Request, pat string, acct int64) bool {
 // in). Every handler here works on the account alone, never on a member or
 // a band: who am I, sign-in and devices, settings, export and deleting.
 var bandlessRoutes = []string{
-	"GET /api/me", "GET /api/bands", "GET /api/me/settings", "PUT /api/me/settings", "POST /api/logout",
+	"GET /api/me", "GET /api/bands", "GET /api/me/settings", "PUT /api/me/settings", "POST /api/logout", "GET /api/me/start",
 	"GET /api/account", "DELETE /api/devices/{ref}",
 	"POST /api/account/reauth", "POST /api/account/reauth/options", "POST /api/account/reauth/passkey",
 	"POST /api/passkeys/options", "POST /api/passkeys", "DELETE /api/passkeys/{id}", "PUT /api/account/password", "DELETE /api/account/password",

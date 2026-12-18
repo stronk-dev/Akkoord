@@ -8,6 +8,11 @@ const shot = (a, name) => process.env.SHOTS && a.shot(`${process.env.SHOTS}/inst
 try {
   const a = await page(base);
   await a.join(invite, 'Mila');
+  // The installed app starts at the start page (UX §4ad): start_url is /.
+  const mf = await a.ev(`return (await (await fetch('/manifest.webmanifest')).json()).start_url`);
+  check(mf === '/', 'manifest: the installed app starts at /', mf);
+  await a.go('/');
+  check(await a.until(`return location.pathname.endsWith('/vandaag')&&document.getElementById('vToday').classList.contains('active')`), 'opening the app opens Vandaag');
   await a.go('/liedjes');
   check(!await a.ev(card), 'desktop song list has no installation tip');
   await a.size(375, 740);

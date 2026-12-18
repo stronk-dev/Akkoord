@@ -2893,10 +2893,7 @@ hint. *Afronden* and *Gemist* are one row each and unfold in place.
 
 **Opening Akkoord.** `/` is the start page for everyone signed in (band
 leader's decision, round 2).
-- Today `main.ts` sends `/` to `/vandaag` only after a per-device opt-in
-  (`akkoord.start.{owner}`), and otherwise to `/liedjes`. The installed
-  app starts at `/liedjes?start=1`.
-- New: signed in, `/` and `/b/{slug}/` render Vandaag, and the URL becomes
+- Built (U42): signed in, `/` and `/b/{slug}/` render Vandaag, and the URL becomes
   `/vandaag` under the band prefix as today. The manifest's `start_url`
   becomes `/`. The opt-in, its checkbox and `?start=1` go.
 - A tab or app that is still open keeps its own URL. A reload keeps the
