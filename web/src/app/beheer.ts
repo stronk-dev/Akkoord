@@ -1147,7 +1147,9 @@ async function drawMachines(panel:HTMLElement) {
     if(hint)row.insertAdjacentHTML('beforeend',`<p class="small admworkerhint${warn?' warn':''}" data-parts-hint>${hint}</p>`);
   };
   const hooks={
-    extra:(m:OvMachine)=>current&&partsMachine(current)?.id===m.id||!current&&m.duties.includes('job:parts')?'<div id="admLoad"></div>':'',
+    // The overview being drawn decides, not the previous one: a duty given
+    // since the last draw puts the device load on its card at once.
+    extra:(m:OvMachine,o:MachinesOverview)=>partsMachine(o)?.id===m.id?'<div id="admLoad"></div>':'',
     drawn:(o:MachinesOverview)=>{
       current=o;
       paintParts(o);
