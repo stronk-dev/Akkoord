@@ -84,7 +84,7 @@ export const dashboardStyle=`
 .admattention a{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;border:1px solid var(--line);border-radius:12px;color:var(--ink);background:var(--card);padding:12px;text-decoration:none;gap:10px;font-size:14px;font-weight:550}
 .admattention a:hover{border-color:var(--accent-text)}
 .admattention b{font-size:20px;color:var(--accent-text);font-variant-numeric:tabular-nums}
-#admSetup summary{cursor:pointer;list-style-position:outside}
+#admSetup summary{cursor:pointer;padding:6px 0}
 #admSetup summary h3{display:inline;margin:0}
 #admSetup>details>p{margin:6px 0 10px}
 .admsetup{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px}
