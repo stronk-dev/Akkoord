@@ -287,6 +287,26 @@ The report hashes registered target IDs and object keys the same way. `copy_regi
 
 Back up remote objects and any encryption keys separately. This check covers local files only. Keep the restored instance isolated from production storage, start it on a separate port with the restored paths and test playback.
 
+## Handing the server over
+
+When someone else takes over the server, or you stop running it, go through Beheer → Server → *Overdragen of stoppen*. Every step has a CLI equivalent (`akkoord admin help`).
+
+1. **Name a second admin early.** Overzicht nudges you while you are the only one. The new operator needs an account on this server first: invite them to a band, then Mensen → Accounts → *Beheerder maken* (`akkoord admin grant -account N`).
+2. **Check what a next operator needs.** The checklist shows a second admin, your name and contact on Over Akkoord, your own privacy text, a recent backup (`-backup-stamp`) and `-public-url`. `akkoord admin handover-check` shows the first three.
+3. **Hand over the settings.** *Instellingen downloaden* (`akkoord admin export-settings > settings.json`) gives the switches, numbers, plans, Over Akkoord, policy texts and admins as readable JSON, for the new operator to review or to set up a fresh server. It never contains secrets; `not_exported` names the settings it left out (keys, tokens and internal state). When the database moves along (step 4) every setting moves with it. Flags, environment and files outside the database do not: the `-smtp` relay and its password file, `-public-url`, `-backup-stamp` and the reverse proxy are set again on the new host.
+4. **Move the server, if it moves.** Stop the service, take a final Litestream snapshot or `sqlite3 akkoord.db ".backup handover.db"`, and copy `recordings/`, `media/`, `provider.key` and, with machines, the storage directory (`AKKOORD_STORAGE_DIR`) next to the database (see [Backups](#backups)). On the new host run `akkoord -check-migrations` on the copy, then start it. Keep the same public address if you can: passkeys belong to that address and stop working on another one (members can still sign in with a password, a recovery phrase or a device code, then add a new passkey). Update DNS and the reverse proxy.
+5. **Transfer admin.** In *Overdragen of stoppen* pick the new admin and choose *Overdragen en mijn beheer intrekken* (`akkoord admin handover -account NEW -from OLD`). The new admin is granted first, so the server is never without one. The new operator then updates Over Akkoord with their own name and contact.
+
+## Stopping the server
+
+Stop in steps, so every band can take its work along. In Beheer → Server → *Overdragen of stoppen* → *Server stoppen* (or `akkoord admin shutdown -readonly YYYY-MM-DD -final YYYY-MM-DD -message TEXT`):
+
+1. **Announce.** Every page shows a bar with your message and both dates, and every member gets a notice to download their things (Ik → Account → *Mijn gegevens downloaden*; lids also Band → Bandinstellingen → *Exporteren*). Nobody can start a band or ask for one from now on. The default *Als het stopt* text promises at least three months' notice; Beheer warns when you give less.
+2. **Read-only** from the first date: every band can still read, play and download, but nothing changes. A reminder goes out a week before the last day.
+3. **Closed** after the last day: sign-ins and the API are refused and every page shows a closing page with your message and contact. `/healthz` keeps answering. Take your own final backup, then stop the service.
+
+Until the last day has passed you can cancel (*Afblazen*, `akkoord admin shutdown -cancel`); every band is as it was before, and whoever got a notice hears that the server stays. After it, only `akkoord admin shutdown -cancel -force` reopens the server.
+
 ## Upgrades and migrations
 
 ```sh

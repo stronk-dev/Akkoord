@@ -939,3 +939,16 @@ internal/server/admin.go         pleinen
 web/src/app/lineup.ts            pleinen
 web/src/app/destinations.ts      pleinen
 web/src/app/talkview.ts          pleinen
+
+# ---- Server shutdown and hand-over (U31) ----
+internal/store/shutdown.go       shutdown admin
+internal/server/shutdown.go      shutdown admin
+internal/server/shutdown_test.go NONE
+cmd/akkoord/shutdown_test.go     NONE
+internal/server/about.go         shutdown
+web/src/app/adminlifecycle.ts    shutdown admin
+web/src/app/about.ts             shutdown
+web/src/app/badges.ts            shutdown
+web/src/app/adminlists.ts        shutdown admin
+web/src/app/security.ts          shutdown
+test/e2e/shutdown.mjs            SELF

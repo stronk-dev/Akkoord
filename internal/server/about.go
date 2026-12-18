@@ -19,7 +19,7 @@ import (
 // Over Akkoord, Onze afspraken, Wat is nieuw and the bars (docs/UX.md §4k).
 // Public, no session, nothing fetched from elsewhere:
 //
-//	GET /api/status      {version, build, news, notice?}  the bars poll it
+//	GET /api/status      {version, build, news, notice?, shutdown?}  the bars poll it
 //	GET /api/about       version, source, operator, Steun links, shutdown terms, credits
 //	GET /api/changelog   web/changelog.json (Wat is nieuw)
 //	GET /licenties       web/notices.txt (+ the chord catalogue's licence when built in)
@@ -66,7 +66,8 @@ func news() string {
 func (s *server) aboutRoutes(mux *http.ServeMux) {
 	latest := news()
 	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"version": version.Version, "build": s.build, "news": latest, "notice": s.st.Broadcast(r.Context())})
+		writeJSON(w, http.StatusOK, map[string]any{"version": version.Version, "build": s.build, "news": latest, "notice": s.st.Broadcast(r.Context()),
+			"shutdown": s.st.ShutdownPlan(r.Context())}) // the server stops (shutdown.go): the bar on every page
 	})
 	mux.HandleFunc("GET /api/about", s.getAbout)
 	mux.HandleFunc("GET /api/changelog", func(w http.ResponseWriter, r *http.Request) {
@@ -198,9 +199,18 @@ func (s *server) noticeChanged() {
 }
 
 // watchNotice notices a message set from the CLI (deploy.sh sets "Akkoord
-// wordt bijgewerkt" before a restart) and passes it on to open pages.
+// wordt bijgewerkt" before a restart) and passes it on to open pages. It
+// also moves a shutdown along (shutdown.go): its reminders, and open pages
+// when it is planned from the CLI or reaches its read-only or closed phase.
 func (s *server) watchNotice() {
-	last := s.st.NoticeStamp(contextBG())
+	stamp := func() string {
+		v := s.st.NoticeStamp(contextBG())
+		if sd := s.st.ShutdownPlan(contextBG()); sd != nil {
+			v += "\x00" + sd.Phase + sd.Readonly + sd.Final + sd.Notice
+		}
+		return v
+	}
+	last := stamp()
 	t := time.NewTicker(5 * time.Second)
 	defer t.Stop()
 	for {
@@ -208,7 +218,10 @@ func (s *server) watchNotice() {
 		case <-s.streams.closing:
 			return
 		case <-t.C:
-			if now := s.st.NoticeStamp(contextBG()); now != last {
+			if stage, err := s.st.ShutdownSweep(contextBG()); err == nil && stage != "" {
+				s.hub.publishAll(liveEvent{Type: "changed", Topic: "security"})
+			}
+			if now := stamp(); now != last {
 				last = now
 				s.noticeChanged()
 			}

@@ -14,10 +14,12 @@ interface Link { label: string; url: string }
 interface About { version: string; source: string; operator?: { name: string; contact: string } | null; support: Link[]; support_custom: boolean; shutdown: string; catalog: boolean; contributors: string[] }
 interface Entry { id: string; date: string; title: string; items: string[] }
 interface Broadcast { message: string; until?: number }
-interface Status { version: string; build: string; news: string; notice?: Broadcast | null }
+interface Shutdown { notice: string; readonly: string; final: string; phase: 'announced' | 'readonly' | 'closed' }
+interface Status { version: string; build: string; news: string; notice?: Broadcast | null; shutdown?: Shutdown | null }
 
 const SEEN = 'akkoord.nieuw';             // the newest Wat is nieuw entry this device has seen
 const CLOSED = 'akkoord.notice.closed';    // the message (and end) the person closed
+const SD_CLOSED = 'akkoord.shutdown.closed'; // the shutdown bar the person closed (per phase and dates)
 const TITLES: Record<OverTab, string> = { over: 'Over Akkoord', afspraken: 'Onze afspraken', nieuw: 'Wat is nieuw' };
 
 const CSS = `
@@ -47,6 +49,9 @@ const CSS = `
 #topBars>div[hidden]{display:none}
 #topBars span{flex:1;min-width:0;overflow-wrap:anywhere}
 #noticeBar{background:var(--acc);color:#fff}
+#shutdownBar{background:var(--ink);color:var(--bg)}
+#shutdownBar button{background:transparent;color:var(--bg);border-color:transparent;min-height:32px;padding:4px}
+#shutdownBar button.pri{background:var(--acc);border-color:var(--acc);color:#fff;padding:4px 10px}
 #noticeBar button{background:transparent;color:#fff;border-color:transparent;min-height:32px;padding:4px}
 #reloadBar,#newsCard{background:var(--ink);color:var(--bg)}
 #reloadBar button.pri,#newsCard button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
@@ -174,11 +179,14 @@ function bars() {
   let el = document.getElementById('topBars');
   if (!el) {
     el = document.createElement('div'); el.id = 'topBars';
-    el.innerHTML = `<div id="noticeBar" role="status" hidden>${icon('bell')}<span id="noticeText"></span><button id="noticeX" aria-label="Melding sluiten" data-tip="Sluiten">${icon('x')}</button></div>
+    el.innerHTML = `<div id="shutdownBar" role="status" hidden>${icon('archive')}<span id="shutdownText"></span><button class="pri sm" id="shutdownGo">Downloaden</button><button id="shutdownX" aria-label="Melding sluiten" data-tip="Sluiten">${icon('x')}</button></div>
+      <div id="noticeBar" role="status" hidden>${icon('bell')}<span id="noticeText"></span><button id="noticeX" aria-label="Melding sluiten" data-tip="Sluiten">${icon('x')}</button></div>
       <div id="reloadBar" role="status" hidden>${icon('download')}<span>Nieuwe versie beschikbaar.</span><button class="pri sm" id="reloadGo">Herladen</button></div>
       <div id="newsCard" role="status" hidden>${icon('star')}<span id="newsText"></span><button class="pri sm" id="newsGo">Bekijken</button><button class="sm" id="newsX" aria-label="Sluiten">${icon('x')}</button></div>`;
     document.body.append(el);
     $('noticeX').onclick = () => { store(CLOSED, $('noticeBar').dataset.key ?? ''); $('noticeBar').hidden = true };
+    $('shutdownX').onclick = () => { store(SD_CLOSED, $('shutdownBar').dataset.key ?? ''); $('shutdownBar').hidden = true };
+    $('shutdownGo').onclick = () => nav('/ik/account'); // Mijn gegevens downloaden; lids also find Exporteren in Band → Bandinstellingen
     $('reloadGo').onclick = () => location.reload();
     $('newsGo').onclick = () => { $('newsCard').hidden = true; nav('/nieuw') }; // the page marks what is new, then remembers
     $('newsX').onclick = () => markSeen($('newsCard').dataset.id ?? '');
@@ -197,6 +205,27 @@ function drawNotice(n: Broadcast | null | undefined) {
   $('noticeText').textContent = n.message + (n.until ? ` (tot ${new Date(n.until * 1000).toLocaleString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})` : '');
   bar.hidden = false;
   if (n.until) endT = window.setTimeout(() => { bar.hidden = true }, Math.min(n.until * 1000 - Date.now(), 2 ** 31 - 1));
+}
+
+// The server stops (Beheer → Server → Overdragen of stoppen): a bar for
+// everyone with the dates and the admin's notice. Closing it hides it until
+// the next phase or new dates. Reaching read-only or closed reloads the page,
+// so the band's read-only state (or the closing page) shows at once.
+let sdPhase: string | null | undefined;
+function drawShutdown(sd: Shutdown | null | undefined) {
+  bars();
+  const phase = sd?.phase ?? null;
+  if (sdPhase !== undefined && phase !== sdPhase && (phase === 'readonly' || phase === 'closed')) { location.reload(); return }
+  sdPhase = phase;
+  const bar = $('shutdownBar');
+  const key = sd ? [sd.phase, sd.readonly, sd.final, sd.notice].join('|') : '';
+  if (!sd || sd.phase === 'closed' || stored(SD_CLOSED) === key) { bar.hidden = true; return }
+  bar.dataset.key = key;
+  $('shutdownText').textContent = (sd.phase === 'readonly'
+    ? `Deze server is alleen-lezen en stopt na ${longDate(sd.final)}. Download wat je wilt bewaren.`
+    : `Deze server stopt. Vanaf ${longDate(sd.readonly)} alleen-lezen, ${longDate(sd.final)} is de laatste dag.`) + ` “${sd.notice}”`;
+  $('shutdownGo').hidden = !app.me;
+  bar.hidden = false;
 }
 
 const loadedBuild = () => document.querySelector<HTMLMetaElement>('meta[name=akkoord-build]')?.content ?? '';
@@ -225,6 +254,7 @@ export function checkStatus() {
     checking = null;
     if (!r.ok) return;
     drawNotice(r.j.notice);
+    drawShutdown(r.j.shutdown);
     const mine = loadedBuild();
     bars();
     $('reloadBar').hidden = !mine || mine === '__BUILD__' || mine === r.j.build;
