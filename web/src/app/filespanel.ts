@@ -42,6 +42,10 @@ const opened = new Set<string>(); // panels the member opened, kept open across 
 
 /** A closed panel for base (/api/recordings/ID or /api/media/ID); it loads when opened. */
 export function filesHtml(base:string) {
+  // Redrawn while open: load again once the host has put the panel in place.
+  if (opened.has(base)) setTimeout(() => {
+    for (const d of document.querySelectorAll<HTMLDetailsElement>('details.rfiles[open]')) if (d.dataset.files === base && !d.dataset.loaded) void load(d);
+  });
   return `<details class="rfiles" data-files="${esc(base)}"${opened.has(base) ? ' open' : ''}>
     <summary>${icon('archive')} Bestanden</summary><div class="rfiles-b" aria-live="polite">${opened.has(base) ? 'Laden…' : ''}</div></details>`;
 }
@@ -59,6 +63,7 @@ function rowHtml(f:FileRow) {
 
 async function load(d:HTMLDetailsElement) {
   const base = d.dataset.files!, body = d.querySelector<HTMLElement>('.rfiles-b')!;
+  d.dataset.loaded = '1';
   const r = await api<Files>('GET', base + '/files', undefined, true);
   if (!d.isConnected) return;
   if (!r.ok) { body.textContent = r.status === 403 ? 'Alleen de uploader en wie meehelpt zien de bestanden.' : 'Laden lukte niet.'; return }
