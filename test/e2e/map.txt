@@ -319,7 +319,7 @@ web/src/app/recrecord.ts        recordings recnoff songrecs nightpage tracks
 web/src/app/recdecode.ts        recordings recedit recformats recnoff import songrecs nightpage
 web/src/app/recpeaks.ts         recordings recedit recformats recnoff songrecs player playerfull nightpage
 web/src/app/recexport.ts        recordings recedit songrecs nightpage
-web/src/app/edition.ts          recordings recedit songrecs nightpage partijen
+web/src/app/edition.ts          recordings recedit songrecs nightpage partijen recnoff
 web/src/app/reccomments.ts      recordings songrecs nightpage
 web/src/app/takepills.ts        recordings recedit search social songrecs nightpage
 web/src/app/media.ts            photos recordings songrecs nightpage
