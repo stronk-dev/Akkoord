@@ -557,6 +557,7 @@ func (s *server) adminReport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.accountGone(rep.TargetAccount, d)
+		s.noticeDecided(r.Context(), id, req.Action, reason)
 		s.done(w, nil)
 		return
 	}
@@ -571,6 +572,9 @@ func (s *server) adminReport(w http.ResponseWriter, r *http.Request) {
 	}
 	if acct != 0 {
 		s.hub.publishAccount(acct, liveEvent{Type: "changed", Topic: "security"}) // the statement of reasons
+	}
+	if rep.State == "open" {
+		s.noticeDecided(r.Context(), id, req.Action, reason) // a notice from /melden: its page and mail show the decision
 	}
 	if req.Action == store.ModHide && rep.Kind == "message" {
 		s.pingMessage(r.Context(), rep.Target)

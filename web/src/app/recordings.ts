@@ -73,7 +73,7 @@ import type { PracticeTake } from '../music/practicetake.ts';
 import { KIND_NL, kindChip, kindPicker, isLoose, otherArtists, ownWorkKind, mayLeave, newStemGroup, sporenHtml, RIGHTS_NOTE, OWN_TIP, TRACKS_CSS, LOOSE_KINDS, type Kind, type Tracks } from './tracks.ts';
 import * as V from '../music/viewport.ts';
 import { markTake } from './bandpage.ts';
-import { releaseDialog, coversAllowed } from './releases.ts';
+import { releaseDialog, releaseOptions } from './releases.ts';
 
 type State = 'uploading' | 'draft' | 'published';
 type RChapter = Chapter & { id?: string; marks?: Mark[]; gain?: number; omit?: boolean; keep?: boolean; version?: number };
@@ -1986,7 +1986,8 @@ async function action(b: HTMLElement, a: string, i: number) {
       drawMain(); break;
     }
     case 'release': {
-      const rel = await releaseDialog({ id: c.id, name: takeLine(nameOf(c)), day: c.day, own_work: !!c.own_work || c.band_page === 'public' }, undefined, await coversAllowed());
+      const opts = await releaseOptions();
+      const rel = await releaseDialog({ id: c.id, name: takeLine(nameOf(c)), day: c.day, own_work: !!c.own_work || c.band_page === 'public' }, undefined, opts.covers, opts.publicPage);
       if (!rel) return;
       c.release = rel.id;
       if (cur && cur.id === c.id) cur.release = rel.id; // the library may have reloaded meanwhile

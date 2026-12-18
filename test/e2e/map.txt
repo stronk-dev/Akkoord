@@ -902,6 +902,23 @@ internal/server/recordings.go    release
 internal/server/export.go        release
 internal/store/trust.go          release
 test/e2e/release.mjs             SELF
+# ---- public release, feed, embed and Melden without an account (§7.0.5, P4) ----
+internal/server/publicrelease.go      publicrelease
+internal/server/publicnotice.go       publicrelease
+internal/server/publicrelease_test.go NONE
+internal/store/publicnotices.go       publicrelease trust
+internal/server/releases.go           publicrelease
+internal/store/releases.go            publicrelease
+web/src/app/releases.ts               publicrelease
+web/src/app/recordings.ts             publicrelease
+web/src/app/beheer.ts                 publicrelease
+internal/server/publicpage.go         publicrelease
+internal/server/publicposter.go       publicrelease
+internal/server/policy.go             publicrelease
+internal/server/trust.go              publicrelease
+internal/store/trust.go               publicrelease
+internal/server/invallerend.go        publicrelease
+test/e2e/publicrelease.mjs            SELF
 # ---- Band opheffen (U16) ----
 internal/store/bandclose.go     bandclose lineup
 internal/server/bandclose.go    bandclose

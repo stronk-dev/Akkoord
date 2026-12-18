@@ -22,6 +22,7 @@ var publicTmpl = template.Must(template.New("p").Parse(`<!DOCTYPE html>
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
 {{if .Gigs}}<link rel="alternate" type="text/calendar" title="Optredens" href="/p/{{.Slug}}/agenda.ics">{{end}}
+{{if .Releases}}<link rel="alternate" type="application/rss+xml" title="{{.Name}}" href="/p/{{.Slug}}/feed.rss">{{end}}
 <style>
 :root{--ink:#172523;--cream:#fff8e9;--orange:#ff744e;--mint:#b6dfc8;--line:#d6d3c4;--gutter:clamp(20px,5vw,68px)}
 *{box-sizing:border-box}
@@ -77,6 +78,9 @@ audio{display:block;width:100%;min-width:0;height:44px}
 .names{margin-top:42px}
 .names ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,224px),1fr));gap:20px}
 .names li{display:grid;gap:3px;border-top:1px solid var(--line);padding-top:12px}
+.rels{display:grid;gap:10px}.rel{display:flex;gap:14px;align-items:center;border-top:1px solid var(--line);padding-top:10px}
+.rel img,.rel .ini{width:64px;height:64px;border-radius:10px;object-fit:cover;flex:none;display:grid;place-items:center;background:var(--ink);color:var(--cream);font-weight:900}
+.rel a{font-weight:700;font-size:18px}.rel span{display:block;color:#4d5e59;font-size:14px}
 .fans{display:flex;align-items:center;gap:22px;background:#d9ebd9;padding:clamp(22px,3vw,34px);border-radius:16px;margin-block:44px 20px}
 .fans svg{height:42px;width:42px}.fans h2{font-size:22px;margin-bottom:5px}
 .fanact{margin:14px 0 0}.fanbtn{background:var(--ink);color:var(--cream);border-color:var(--ink)}
@@ -110,6 +114,10 @@ audio{display:block;width:100%;min-width:0;height:44px}
 </div></header>
 <main class="wrap">
 {{if .Links}}<nav class="links" aria-label="Links">{{range .Links}}<a href="{{index . 1}}" rel="noopener noreferrer nofollow" target="_blank">{{index . 0}}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg></a>{{end}}</nav>{{end}}
+{{if .Releases}}<section id="uitgaven" class="releases program-full" style="margin-top:clamp(28px,4vw,48px)"><h2 style="margin-bottom:16px">Uitgaven</h2><ul class="rels">{{range .Releases}}<li class="rel">
+{{if .Cover}}<img src="{{.Cover}}" alt="" width="64" height="64">{{else}}<span class="ini" aria-hidden="true">{{$.Initials}}</span>{{end}}
+<div><a href="{{.Href}}">{{.Title}}</a><span>{{.Date}}</span></div></li>{{end}}</ul>
+<a class="calendar" id="feedLink" href="/p/{{.Slug}}/feed.rss"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19h.01M5 12a7 7 0 0 1 7 7M5 5a14 14 0 0 1 14 14"/></svg>Volgen in je podcast-app of RSS-lezer</a></section>{{end}}
 {{if or .Gigs .Takes}}<div class="program">
 {{if .Takes}}<section id="takes" class="players"><h2>Opnames</h2><ul>{{range .Takes}}<li class="recording">
 <div class="track"><b>{{.Name}}</b><span class="stamp">{{.Date}}</span></div>
@@ -125,6 +133,6 @@ audio{display:block;width:100%;min-width:0;height:44px}
 <p class="fanact"><a class="btn fanbtn" id="fanJoin" href="/aanhang/{{.Slug}}">Aanhang worden</a></p></div></section>
 </main>
 <footer class="wrap foot"><span class="brand"><img src="/brand/akkoord-logo.svg" alt="">Akkoord</span>
-{{if .Agenda}}<a href="/uitagenda">Uitagenda</a>{{end}}<a href="/privacy">Privacy</a><a href="/" id="login">Muzikant? Log in</a></footer>
+{{if .Agenda}}<a href="/uitagenda">Uitagenda</a>{{end}}<a href="/melden?u=/p/{{.Slug}}" id="melden" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/" id="login">Muzikant? Log in</a></footer>
 </body></html>
 `))

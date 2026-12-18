@@ -72,6 +72,9 @@ type releaseView struct {
 	Updated  bool    `json:"updated,omitempty"` // the take was re-cut since: "Bijgewerkt"
 	Page     string  `json:"page"`              // the app path of its page
 	Mine     bool    `json:"mine,omitempty"`    // a lid of the band: may edit and withdraw
+	// Public: the page for people without an account (/p/{slug}/r/{id}),
+	// while the release is public now and the band's public page is on.
+	Public string `json:"public_url,omitempty"`
 	// For the band's lids (Band → Profiel → Uitgaven).
 	Recording int64  `json:"recording,omitempty"`
 	TakeName  string `json:"take_name,omitempty"`
@@ -173,10 +176,26 @@ func (s *server) releaseOut(ctx context.Context, c releaseCtx, bandName string) 
 			v.TakeName = c.rec.Name
 		}
 	}
+	if c.live() && c.own && c.aud == store.AudPublic {
+		if slug := s.publicSlug(ctx, x.Band); slug != "" {
+			v.Public = "/p/" + slug + "/r/" + id
+		}
+	}
 	if !c.live() {
 		v.Audio, v.Download = "", ""
 	}
 	return v
+}
+
+// publicSlug: band ws's public page slug while that page may be shown ("" otherwise).
+func (s *server) publicSlug(ctx context.Context, ws int64) string {
+	if s.publicOff || !s.st.MayPublic(ctx, ws) {
+		return ""
+	}
+	if p, err := s.st.BandPageOf(ctx, ws); err == nil && p.Public.On && p.Public.Slug != "" {
+		return p.Public.Slug
+	}
+	return ""
 }
 
 // releaseReq is the form; a field left out keeps its value (on a new
@@ -211,12 +230,12 @@ func (s *server) applyRelease(ctx context.Context, m store.Member, x *store.Rele
 	if rec.OtherArtists() {
 		return "other", nil
 	}
-	if req.OwnWork != nil {
-		if err := s.st.SetTakeOwnWork(ctx, m, rec.ID, *req.OwnWork); err != nil {
-			return "", err
-		}
-	}
+	// The eigen werk tick as it would be after this save; it is stored
+	// only when the save is not refused.
 	own := s.st.TakeOwnWork(ctx, m.Workspace.ID, rec)
+	if req.OwnWork != nil {
+		own = rec.OwnWork || *req.OwnWork
+	}
 	if req.Title != nil {
 		x.Title = cleanName(*req.Title, releaseTitleMax)
 	}
@@ -272,6 +291,11 @@ func (s *server) applyRelease(ctx context.Context, m store.Member, x *store.Rele
 	case s.quotesSong(ctx, m.Workspace.ID, rec, x.Note):
 		return "lyrics", nil
 	}
+	if req.OwnWork != nil {
+		if err := s.st.SetTakeOwnWork(ctx, m, rec.ID, *req.OwnWork); err != nil {
+			return "", err
+		}
+	}
 	return "", nil
 }
 
@@ -307,7 +331,7 @@ func (s *server) bandReleases(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, s.releaseOut(ctx, c, m.Workspace.Name))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"releases": out, "covers": s.st.ReleaseCoversOn(ctx)})
+	writeJSON(w, http.StatusOK, map[string]any{"releases": out, "covers": s.st.ReleaseCoversOn(ctx), "public_page": s.publicSlug(ctx, m.Workspace.ID)})
 }
 
 func (s *server) postRelease(w http.ResponseWriter, r *http.Request) {
