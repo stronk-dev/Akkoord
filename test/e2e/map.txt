@@ -746,6 +746,8 @@ web/src/music/clickgrid.ts        tracksplay player
 web/src/song/stage.ts             layout
 web/src/song/layout.ts            layout
 web/src/song/render.ts            layout
+web/src/song/sheetlayout.ts       layout
+web/src/app/sheetdrag.ts          layout
 
 # Deadline decisions in Overleg and Bezetting
 internal/server/decision.go      consent

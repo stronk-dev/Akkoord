@@ -23,6 +23,7 @@ import { originLine, copyTargets, copyItems, copyMenu } from './bands.ts';
 import { assignSong, practiceLater } from './prepare.ts';
 import { choose } from './choose.ts';
 import { tempoText } from '../song/tempo.ts';
+import { parseLayout, withLayout, setLayoutLine, fmtLayout, stepLayout, isAuto, sameLayout, type SheetLayout } from '../song/sheetlayout.ts';
 import { modal, nav, pagePath, actToast, $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, tier } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop, refitAfterInk } from './ink.ts';
@@ -196,9 +197,10 @@ export function initSongs() {
 // grows the text, so a short song fills its page instead of a top-left corner.
 const TEXT = { compact: [9, 18], normal: [10, 26], large: [12, 32], xl: [14, 40] } as const;
 const MARGIN = { narrow: 24, normal: 36, wide: 54 } as const;
-function printOpts(): FitOptions {
+/** Paper fit options: my text size and page defaults, then the song's own layout (sheetlayout.ts). */
+function printOpts(v: View): FitOptions {
   const [readable, maxFont] = TEXT[settings.textSize] ?? TEXT.normal;
-  return { ...PRINT, readable, maxFont, charWidth: CW, maxPages: settings.maxPages, columns: settings.columns === 'auto' ? [1, 2] : [+settings.columns] };
+  return withLayout({ ...PRINT, readable, maxFont, charWidth: CW, maxPages: settings.maxPages, columns: settings.columns === 'auto' ? [1, 2] : [+settings.columns] }, layOf(v), true);
 }
 const printFrame = (v: View) => paper(settings.paper, MARGIN[settings.margin] ?? 36, headRows(v.song));
 function strip(): StripItem[] { return chordStrip(song, sheet.chords) }
@@ -207,7 +209,12 @@ function strip(): StripItem[] { return chordStrip(song, sheet.chords) }
  * What the sheet shows. Usually the song as written; with "klinkend" capo view
  * or a stage-only transpose it is a transposed copy (text and grips), never saved.
  */
-interface View { song: Song; chords: Grip[]; grips: 'top' | 'sections' | 'off'; semis: number; note: string }
+interface View { song: Song; chords: Grip[]; grips: 'top' | 'sections' | 'off'; semis: number; note: string; layout?: SheetLayout }
+/** The layout a view is shown with: a layout being tried in the bar, else the song's own line. */
+const layOf = (v: View): SheetLayout => v.layout ?? parseLayout(v.song.meta.layout).layout;
+/** Opmaak being tried for the open song (not saved yet), keyed to that song. */
+let layDraft: { key: string; l: SheetLayout } | null = null;
+const layHere = () => layDraft && layDraft.key === songKeyOpen() ? layDraft.l : null;
 export let viewSemis = 0; // Podium ±: temporary, on top of my view (and a setlist's gig transpose)
 const capoOf = (s: Song) => Math.max(0, Math.min(12, parseInt(s.meta.capo || '0', 10) || 0));
 /**
@@ -257,9 +264,10 @@ export function followGig(entry?:SetEntry,index=0){
   if($('stage').hidden && $('vSongs').classList.contains('active'))rerender();
 }
 function makeView(extra = 0): View {
-  if (trying) return viewOf(text(), song, trying.chords, extra);
-  const gig=sheetGig();
-  return gigView(viewOf(text(), song, sheet.chords, (gig?.transpose??0) + mine.semis + extra, mine.capo ?? gig?.capo ?? capoOf(song)),gig?.bpm);
+  const gig=sheetGig(), l = layHere();
+  const v = trying ? viewOf(text(), song, trying.chords, extra)
+    : gigView(viewOf(text(), song, sheet.chords, (gig?.transpose??0) + mine.semis + extra, mine.capo ?? gig?.capo ?? capoOf(song)),gig?.bpm);
+  return l ? { ...v, layout: l } : v;
 }
 
 /** Sections to show, with tab staves dropped when asked. */
@@ -338,9 +346,11 @@ function stageLayout(v: View, scroll: boolean, width: number, height: number) {
   const frame: Frame = { width, height, margin: 18, gutter: 32, headRows: headRows(v.song) };
   const k = settings.stageScale;
   // Pages: fill each screen (columns as needed). Scroll: one column at a steady size, read top to bottom.
-  const o: FitOptions = scroll
+  // The song's own text, chord and column choices apply; its page count is for paper only.
+  const own = layOf(v);
+  const o: FitOptions = withLayout(scroll
     ? { minFont: 10 * k, readable: 24 * k, maxFont: 24 * k, step: 1, columns: [1], charWidth: CW, lineHeight: 1.25 }
-    : { minFont: 12 * k, readable: 20 * k, maxFont: 46 * k, step: 1, columns: [1, 2, 3], charWidth: CW, lineHeight: 1.2 };
+    : { minFont: 12 * k, readable: 20 * k, maxFont: 46 * k, step: 1, columns: [1, 2, 3], charWidth: CW, lineHeight: 1.2 }, scroll ? { ...own, columns: undefined } : own, false);
   return layout(v, frame, o, 'px', Math.min(width, height) / 11, scroll);
 }
 function pageNav(n: number) {
@@ -383,10 +393,12 @@ function renderScreen(v: View) {
   if (!scroll && n > 1) box.append(pageNav(n));
   box.scrollTop = top;
   inkAttach(box, cur?.kind === 'band' ? cur.id : null);
+  layShown = { pages: layShown.pages, columns: f.columns };
   const info = [`Scherm · ${scroll ? 'scrollen' : `${f.pages} scherm${f.pages > 1 ? 'en' : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''}`}`];
   if (f.over) info.push('te groot voor pagina’s');
   for (const x of song.warnings) info.push(`<b>${esc(x)}</b>`);
   $('pInfo').innerHTML = info.join(' · ');
+  drawLayBar(v);
   highlight();
   drawMatrix();
   if (!$('stage').hidden) stageRender();
@@ -396,7 +408,7 @@ function render() {
   song = parseSong(text());
   useTuning(parseTuning(song.meta.tuning));
   drawHead();
-  const o = printOpts(), v = makeView();
+  const v = makeView(), o = printOpts(v);
   drawStrip(v);
   $('vSongs').classList.toggle('transformed', v.semis !== 0);
   drawMine();
@@ -431,16 +443,84 @@ function render() {
   if (fit === 'page' && n > 1) box.append(pageNav(n));
   box.scrollTop = fit === 'width' ? top : 0;
   inkAttach(box, cur?.kind === 'band' ? cur.id : null);
-  const w: string[] = [`${f.pages} pagina${f.pages > 1 ? "'s" : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''} · ${f.font}pt`];
+  layShown = { pages: f.pages, columns: f.columns };
+  const w: string[] = [`${f.pages} pagina${f.pages > 1 ? "'s" : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''} · ${+f.font.toFixed(2)}pt`];
   if (f.over) w.push(`<b>past niet op ${o.maxPages} pagina${o.maxPages! > 1 ? "'s" : ''}</b>`);
   else if (f.split) w.push('lange secties verdeeld');
-  else if (f.font < PRINT.readable) w.push('kleine letters door lange regels');
+  else if (f.font < o.readable) w.push('kleine letters door lange regels');
   for (const x of song.warnings) w.push(`<b>${esc(x)}</b>`);
   $('pInfo').innerHTML = w.join(' · ');
+  drawLayBar(v);
   highlight();
   drawMatrix();
   if (!$('stage').hidden) stageRender();
 }
+// ---------- Opmaak: the song's own layout (sheetlayout.ts) ----------
+// The bar next to the sheet tries a layout live; Bewaren writes the song's
+// "Opmaak:" line as a normal revision (label "Opmaak"), so the band prints and
+// plays it the same way. My own zoom (Instellingen) stays on top.
+let layShown = { pages: 1, columns: 1 };
+/** Who may save the open song's layout, or why not. */
+function layBlocked(): string {
+  if (!cur) return 'Open eerst een liedje.';
+  if (viewing) return 'Je bekijkt een oudere versie.';
+  if (trying) return 'Je probeert een andere toonsoort; rond dat eerst af.';
+  if (conflict) return 'Los eerst het verschil met de bandversie op.';
+  if (cur.kind === 'band' && (!app.me || !full() || app.me.band_status?.state === 'readonly')) return 'Alleen een voorbeeld: je kunt dit liedje niet wijzigen.';
+  return '';
+}
+function drawLayBar(v: View) {
+  const bar = $('pLayBar'), saved = parseLayout(song.meta.layout).layout, l = layOf(v), draft = layHere();
+  const val = (k: string) => bar.querySelector<HTMLElement>(`[data-lv="${k}"]`)!;
+  val('pages').textContent = l.pages ? String(l.pages) : `Auto · ${layShown.pages}`;
+  val('text').textContent = `${l.text ?? 100}%`;
+  val('chords').textContent = `${l.chords ?? 100}%`;
+  val('columns').textContent = l.columns ? String(l.columns) : `Auto · ${layShown.columns}`;
+  const changed = !!draft && !sameLayout(draft, saved), blocked = layBlocked();
+  bar.querySelector<HTMLElement>('.lact')!.hidden = !changed;
+  bar.querySelector<HTMLButtonElement>('[data-ly=save]')!.disabled = !!blocked;
+  bar.querySelector<HTMLButtonElement>('[data-ly=auto]')!.disabled = isAuto(l);
+  $('pLay').classList.toggle('own', !isAuto(saved));
+  $('pLayNote').textContent = changed
+    ? (blocked || `Nog niet bewaard. Bewaren geldt voor de hele band${cur?.kind === 'local' ? '' : ' (een nieuwe versie)'}.`)
+    : isAuto(saved) ? 'Automatisch: het blad past zichzelf in. Je eigen lettergrootte (Instellingen) komt erbovenop.'
+    : `Opmaak van dit liedje: ${fmtLayout(saved)}.`;
+}
+function layStep(what: 'pages' | 'text' | 'chords' | 'columns', d: number) {
+  const key = songKeyOpen(), base = layHere() ?? parseLayout(song.meta.layout).layout;
+  // A page count is for paper: show the paper while it changes, and step from its pages.
+  if (what === 'pages' && view.sheet !== 'paper') { view.sheet = 'paper'; saveView(); drawPanes(); render() }
+  const next = stepLayout(base, what, d, layShown);
+  if (sameLayout(next, base)) { toast(d < 0 ? 'Kleiner gaat niet.' : 'Groter gaat niet.'); return }
+  layDraft = { key, l: next }; prevPage = 0; rerender();
+}
+async function laySave() {
+  const l = layHere();
+  if (!l || !cur) return;
+  const why = layBlocked();
+  if (why) { toast(why, 4000); return }
+  const c = cur;
+  if (saving) await saving;
+  if (cur !== c) return;
+  const next = setLayoutLine(src().value, l);
+  layDraft = null;
+  if (next === src().value) { rerender(); return }
+  src().value = next;
+  src().dispatchEvent(new Event('input'));
+  await save({ label: 'Opmaak' });
+  if (cur === c && !dirty) toast(isAuto(l) ? 'Opmaak weer automatisch, voor de band.' : `Opmaak bewaard: ${fmtLayout(l)}.`, 3500, 'nod');
+}
+function bindLayBar() {
+  $('pLayBar').addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-ly]'); if (!b) return;
+    const what = b.dataset.ly!;
+    if (what === 'save') { void laySave(); return }
+    if (what === 'undo') { layDraft = null; rerender(); return }
+    if (what === 'auto') { layDraft = { key: songKeyOpen(), l: {} }; prevPage = 0; rerender(); return }
+    layStep(what as 'pages' | 'text' | 'chords' | 'columns', +(b.dataset.d || 0));
+  });
+}
+
 // Next frame, or soon anyway: background tabs get no frames but must stay current.
 let rq = 0, rt = 0;
 const renderNow = () => {
@@ -1456,7 +1536,7 @@ function infoPanel() {
     <div class="row"><label class="small">Max. pagina's <select data-v="maxPages">${[1, 2, 3, 4].map(v => `<option${settings.maxPages === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
     <label class="small">Kolommen <select data-v="columns">${[['auto', 'Automatisch'], ['1', '1'], ['2', '2']].map(([v, l]) => `<option value="${v}"${settings.columns === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
     </div>
-    <p class="small">Meer opties (lettergrootte, papier, notatie…) onder <a style="display:inline-block;line-height:24px" href="/ik/instellingen">Instellingen</a> (je foto rechtsboven). Ze gelden voor alle liedjes, op al je apparaten.</p>
+    <p class="small">Voor liedjes zonder eigen opmaak; een liedje kan zijn eigen pagina's en kolommen hebben (Opmaak, naast het blad). Meer opties (lettergrootte, papier, notatie…) onder <a style="display:inline-block;line-height:24px" href="/ik/instellingen">Instellingen</a> (je foto rechtsboven). Ze gelden voor alle liedjes, op al je apparaten.</p>
     <h3>Delen en exporteren</h3>
     ${!isBand && app.me ? '<button class="pri" data-a="toband">Naar de band</button>' : ''}
     ${isBand ? '<p class="small">Dit liedje is van de band: iedereen ziet de nieuwste versie.</p>' : '<p class="small">Dit liedje staat alleen op dit apparaat.</p>'}
@@ -1639,7 +1719,7 @@ async function applyRestore() {
 // ---------- print + stage ----------
 function doPrint() {
   render();
-  const o = printOpts(), v = makeView();
+  const v = makeView(), o = printOpts(v);
   $('print').innerHTML = layout(v, printFrame(v), o, 'pt', 40).html;
   inkPrint($('print'), cur?.kind === 'band' ? cur.id : null);
   print();
@@ -1755,14 +1835,14 @@ export function playSet(entries: SetEntry[], i = 0, anchor?: number, source?: { 
 }
 /** Print a set: an overview page, then every song (with its gig transpose and capo). */
 export function printSet(name: string, sub: string, entries: SetEntry[]) {
-  const o = printOpts();
   const fr0 = paper(settings.paper, MARGIN[settings.margin] ?? 36, 0);
   let n = 0;
   const rows = entries.map(e => e.kind === 'break'
     ? `<li class="brk">Pauze${e.note ? ' · ' + esc(e.note) : ''}</li>`
     : `<li><b>${++n}. ${esc(e.title || 'Naamloos')}</b>${(e.bpm ?? facts(e.body).tempo) ? ` <span>${e.bpm ?? facts(e.body).tempo} bpm</span>` : ''}${e.transpose ? ` <span>${fmtSteps(e.transpose)}</span>` : ''}${e.capo ? ` <span>capo ${e.capo}</span>` : ''}${e.note ? ` <i>${esc(e.note)}</i>` : ''}</li>`).join('');
   let html = `<div class="ak-page ak-cover" style="width:${fr0.width}pt;height:${fr0.height}pt;padding:${fr0.margin}pt"><h1>${esc(name || 'Setlijst')}</h1><p>${esc(sub)}</p><ol>${rows}</ol></div>`;
-  for (const e of entries) if (e.kind === 'song') { const v = entryView(e, 0, false); html += layout(v, printFrame(v), o, 'pt', 40).html }
+  // Each song with its own layout (Opmaak), so every song keeps its own fit.
+  for (const e of entries) if (e.kind === 'song') { const v = entryView(e, 0, false); html += layout(v, printFrame(v), printOpts(v), 'pt', 40).html }
   render(); // back to this device's open song (tuning etc.)
   $('print').innerHTML = html;
   print();
@@ -2193,7 +2273,7 @@ function bind() {
   $('sNew').onclick = () => create(NEW_SONG);
   $('sAdd').onclick = () => menu($('sAdd'), addItems(), tr('songs.addLabel'));
   $('sBack').onclick = () => { showSong(false); history.pushState(null, '', '/liedjes') };
-  bindPanes(); drawPanes();
+  bindPanes(); bindLayBar(); drawPanes();
   bindMatrix();
   initFollow({ shown: shownSong, saveTempo, stageFollow, addLink: linkPop });
   initEditor({
@@ -2216,7 +2296,7 @@ function bind() {
   alignBtn.onclick = () => { const t = src(); openAlign(edHost, t.value.slice(0, t.selectionStart).split('\n').length - 1) };
   $('edFollow').after(alignBtn);
   // On a phone, keep at most one extra toolbar between the player and the sheet.
-  const toolbars = [$('sActions'), $('pOptions'), $('edMore')];
+  const toolbars = [$('sActions'), $('pOptions'), $('pLay'), $('edMore')];
   for (const button of toolbars) button.onclick = () => {
     const expand = button.getAttribute('aria-expanded') !== 'true';
     for (const b of toolbars) b.setAttribute('aria-expanded', String(expand && b === button));

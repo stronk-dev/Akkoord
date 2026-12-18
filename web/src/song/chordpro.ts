@@ -16,6 +16,7 @@ const OUT: [string, string][] = [
   ['title', 'Title'], ['artist', 'Artist'], ['key', 'Key'], ['capo', 'Capo'], ['tuning', 'Tuning'], ['tempo', 'Tempo'],
   ['time', 'Time'], ['duration', 'Duration'], ['order', 'Order'], ['credits', 'Credits'], ['status', 'Status'],
   ['isrc', 'ISRC'], ['musicbrainz', 'MusicBrainz'], ['sources', 'Bronnen'],
+  ['layout', 'Opmaak'],
 ];
 const MULTI: [string, string][] = [['notes', 'Notes'], ['link', 'Link']];
 // ChordPro directive -> field key.
