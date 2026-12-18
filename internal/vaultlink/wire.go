@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+
+	"github.com/stronk-dev/akkoord/internal/version"
 )
 
 const blockSize = 1 << 20
@@ -14,7 +16,7 @@ const blockSize = 1 << 20
 // larger writes. A rolling upgrade keeps the old 1 MiB wire limit.
 const writeSize = 4 << 20
 const maxList = 16 << 20
-const protocol = "/storage/v1/"
+const protocol = version.StorageProtocol
 const (
 	control = "inventory"
 	bulk    = "transfer"

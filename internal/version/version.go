@@ -9,3 +9,8 @@ var Version = "dev"
 
 // Source is where the code lives (Over Akkoord, /licenties).
 const Source = "https://github.com/stronk-dev/Akkoord"
+
+// Worker contracts are independent of release tags. Change the corresponding
+// deploy preflight expectation when an incompatible change lands.
+const ComputeProtocol = "mel-ht-v1"
+const StorageProtocol = "/storage/v1/"

@@ -1,4 +1,4 @@
-.PHONY: e2e-remote verify-remote web run build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean samples screenshots screenshots-remote release corpus deploy stems stems-setup test-stems storage storage-setup test-storage invite admin clean
+.PHONY: e2e-remote verify-remote web run build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean samples screenshots screenshots-remote release corpus deploy deploy-plan test-roles stems stems-setup test-stems storage storage-setup test-storage invite admin clean
 
 BIN := bin/akkoord
 DATA ?= akkoord.db
@@ -49,6 +49,12 @@ vet:
 #   make deploy DEPLOY_HOST=user@host
 deploy:
 	deploy/deploy.sh
+
+deploy-plan:
+	deploy/deploy.sh --plan
+
+test-roles:
+	python3 -B deploy/test_roles.py
 
 # Partijen on the deployment host. Defaults to status. See deploy/stems/README.md.
 #   make stems ACTION=plan STEMS_WORKSPACE=42

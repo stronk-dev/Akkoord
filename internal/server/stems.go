@@ -24,11 +24,12 @@ import (
 	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/stemload"
 	"github.com/stronk-dev/akkoord/internal/store"
+	"github.com/stronk-dev/akkoord/internal/version"
 )
 
 // The first real model supersedes the phase-one placeholder generation.
 const stemsGeneration = 2
-const stemsModel = "mel-ht-v1"
+const stemsModel = version.ComputeProtocol
 
 // SHA-256 of the concatenated lowercase export hashes in tools/stems/weights.py.
 const stemsWeights = "455a8c456ecd1a6bd6d362636cd775048ded8b13873d9a6029cae810c5edbb2e"

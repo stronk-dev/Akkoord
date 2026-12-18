@@ -6,6 +6,7 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=exec
+Environment=AKKOORD_WORKER_VERSION=@WORKER_VERSION@
 ExecStart=/opt/akkoord-storage/akkoord-storage run -dir /etc/akkoord-storage
 User=akkoord-storage
 Group=akkoord-storage

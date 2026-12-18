@@ -34,13 +34,32 @@ The app checks membership and recording visibility, selects eligible work, lease
 
 ## Deploy and retry
 
-Use `make stems ACTION=plan` or `make storage ACTION=plan` before first setup. Review scope and capacity before explicitly enabling either role. Routine `make deploy` updates the app first and follows existing managed installations. An intentionally paused worker should stay paused.
+Use `make stems ACTION=plan` or `make storage ACTION=plan` before first setup. Review scope and capacity before explicitly enabling either role. Routine deployment follows existing managed installations only. Keep the same checkout and deployment settings for a retry.
+
+| Command on the management machine | Effect |
+|---|---|
+| `make deploy-plan` | Build candidates and inspect the app, compute and storage over SSH. Show planned changes, restarts, certificate renewal and skips. The compute comparison uses disposable staging. No services, configuration, model caches or recordings change. |
+| `make deploy` | Check and update the app, then check each managed worker independently. A failed role makes the command exit nonzero. Previously successful roles stay installed. |
+| `make deploy-plan DEPLOY_ROLES=compute,storage` | Preview a subset against the running app. A worker-only retry requires a matching protocol reported by the running app's `-worker-protocols` flag. For older apps, use a full deploy first. |
+| `make deploy DEPLOY_ROLES=app` | Update the app alone. Recheck worker compatibility and registration afterwards. |
+| `make deploy DEPLOY_ROLES=compute` | Retry just the managed Partijen update with the installed provider, workspace and pause state. |
+| `make deploy DEPLOY_ROLES=storage` | Retry just managed storage. This can also restart the app for certificate renewal. No pairing or change of storage policy. |
+
+The preview compares candidates with installed files. It cannot guarantee that migrations, dependency downloads, registration or service startup will succeed. Only the actual app update rehearses migrations on a private copy. Compare logs for all selected roles before retrying. The app can be healthy while either worker is unavailable.
+
+An identical, healthy app stays running. An app restart alone does not require worker restarts. A worker can report an older release when its executable, dependencies and service settings still match. An active worker must register again after an app restart. Paused workers stay paused. Disabled or revoked storage, unconfigured storage, `STORAGE_FOLLOW=no` or an absent managed Partijen installation are reported as skips. A worker-only retry respects those settings.
 
 | Observed outcome | Operator action |
 |---|---|
-| App probe fails | Inspect app startup and migrations first. Verify schema compatibility before rolling back a binary. |
-| App succeeds, processing update fails | The app has already changed. Storage follow may have been skipped. Inspect `make stems`, retry `make stems ACTION=update` after fixing the cause, then check storage separately. |
-| Storage follow warns or was disabled | The deploy can still finish. Check `make storage` and use `make storage ACTION=upgrade` when appropriate. For certificate maintenance alone use `make storage ACTION=renew`. A due rotation can restart the app. |
-| No frequent deploys | Arrange renewal checks on a trusted management host. No automatic schedule is installed. Disabling storage follow also disables renewal through deploy. |
+| App update or probe fails | Worker updates are skipped. Inspect startup and migrations on the host. Fix the cause and retry the full deployment. The on-disk binary might have changed even if the new process failed to start. |
+| Compute update fails | Storage is still checked. Inspect `make stems` and the worker journal. Check disk, runtime, models, provider and listener before retrying compute. An enabled but stopped worker requires investigation and explicit resume. |
+| Storage host unreachable or unhealthy | Inspect `make storage` and both services. Check SSH access, mounts, trust and registration. Retry storage after correcting the cause. The app stays deployed. |
+| No frequent deploys | Arrange `make storage ACTION=renew` on a trusted management host. No automatic schedule is installed. Disabling storage follow also disables renewal through deploy. |
 
-For a future combined admin view, route an alert to the responsible role and its filtered jobs. Show last successful contact separately from current intent, observed health, version, capabilities, effective policy and next action. Label missing evidence as unknown. Keep policy edits in their existing owner and SSH operations outside the web app.
+### Rollback and removal
+
+* **App.** A binary rollback is unsafe if the previous release cannot read the migrated schema or stored objects. Prefer a forward fix. Before deploying a compatible earlier checkout, confirm its schema support, worker contracts and tested backup recovery. Never undo migrations by removing migration records. Recovery from an incompatible schema requires a coordinated restore and reconciliation of newer writes.
+* **Compute.** Check the previous release with `make stems`. Use `make stems ACTION=rollback` only with a compatible app. It restores the previous provider and preserves workspace scope. `ACTION=cleanup` keeps the current and previous releases. `ACTION=uninstall` removes the worker and scratch, retaining the model cache. Recordings and published parts remain under app control.
+* **Storage.** Verify local copies before detaching. `make storage ACTION=rollback` swaps the previous binary and service template together, retaining the current trust relationship. `ACTION=uninstall` keeps stored recordings and identity material. Never remove files manually to resolve an inventory discrepancy.
+
+After a failed switch, inspect the actual state on both hosts before retrying. Restoration is best effort when a management connection breaks. Verify playback and fresh registration after recovery. Run `make test-roles` for the isolated deployment fixtures. The per-worker lifecycle fixtures cover installation, rollback, cleanup and removal.

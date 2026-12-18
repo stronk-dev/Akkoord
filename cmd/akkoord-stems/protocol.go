@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/stronk-dev/akkoord/internal/version"
 )
 
 type client struct {
@@ -119,7 +121,7 @@ func (c *client) post(ctx context.Context, path, lease string, data any, out *cl
 				return err
 			}
 		}
-		req.Header.Set("X-Model", "mel-ht-v1")
+		req.Header.Set("X-Model", version.ComputeProtocol)
 	}
 	resp, err := c.send(req, lease)
 	if err != nil {

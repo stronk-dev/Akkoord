@@ -5,6 +5,7 @@ After=network.target
 
 [Service]
 ExecStart=@DEPLOY_DIR@/akkoord -addr @ADDR@ -data /var/lib/akkoord/akkoord.db -public-url '@URL@'
+Environment=AKKOORD_STEMS_PAUSE_FILE=/opt/akkoord-stems/paused
 Restart=on-failure
 User=akkoord
 Group=akkoord
