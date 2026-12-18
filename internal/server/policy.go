@@ -56,6 +56,7 @@ Akkoord is vrije software (publiek domein). Deze server is van de beheerder, nie
 - **Meldingen op je apparaat** (alleen als je ze aanzet): het adres dat je browser ons geeft om meldingen te bezorgen, met de sleutels om ze te versleutelen, en welke soorten je wilt. Per apparaat; weg als je het uitzet, uitlogt of je account verwijdert.
 - **E-mailadres** (alleen als je het zelf toevoegt): voor de meldingen per mail die je kiest, het weekoverzicht als je dat aanzet, beveiligingsmeldingen over je account en een herstellink als je je apparaat kwijt bent. De beheerder van deze server kan het zien, voor hulp bij inloggen; je bandleden niet. Een niet bevestigd adres is na een dag weg; een bevestigd adres tot je het verwijdert of je account verwijdert. [[haal deze regel weg als je e-mail niet gebruikt]]
 - **IP-adressen**: alleen in het geheugen, tegen misbruik (te veel pogingen). Bij een openbare *Band aanvragen* bewaren we een grof deel (de eerste drie getallen) 30 dagen.
+- **Meldingen zonder account** (/melden, over een openbare pagina): wat je invult, met je naam en contactgegevens om je over de beslissing te laten weten. Alleen de beheerder ziet naam en contact, de band nooit. Naam en contact gaan 6 maanden na de beslissing weg; de melding zelf en de beslissing blijven.
 - **Probleemmeldingen**: wat je zelf invult, de pagina (zonder band of nummers), de versie en het soort browser. Alleen de beheerder ziet ze.
 
 ## Wat we niet verzamelen
@@ -79,6 +80,7 @@ Back-ups staan [[waar: "op een tweede schijf bij de beheerder thuis" of "bij (be
 
 ## Wat openbaar is (alleen als een band dat aanzet)
 - **Openbare bandpagina**: wat een lid van de band aanzet (de tekst over de band, links, logo, optredens, takes die Openbaar zijn), en de naam van een bandlid alleen als dat lid dat zelf aanzet.
+- **Openbare uitgaven**: een take die de band als eigen werk uitbrengt voor *Iedereen*, op de openbare bandpagina, in een RSS-feed voor podcast-apps en als speler om in te sluiten op een andere site. Hoes, titel, datum en de toelichting van de band; nooit songtekst, akkoorden of namen van leden. Een cover wordt nooit openbaar. Niemand ziet tellers. Downloaden alleen als de band dat per uitgave aanzet.
 - **Openbare agenda** (/uitagenda, met een iCal- en een RSS-feed): optredens, open jams en open repetities die de band Openbaar maakt, met soort, band, dag en tijd, regio en de tekst van de band. Nooit het adres, en nooit wie er komen of meespelen. [[haal deze regel weg als je de openbare agenda uitzet met akkoord admin set public_agenda off]]
 Het adres van een evenement zie je pas als je bent ingelogd en je hebt aangemeld.
 
@@ -95,6 +97,8 @@ const huisregelsTemplate = `## Afspraken op deze server
 3. De band is zelf verantwoordelijk voor wat hij uploadt. Een lid beheert de band: wie erin mag, en als wat.
 4. Het beheer kan een band op alleen-lezen zetten, bijvoorbeeld bij misbruik. Er wordt dan niets verwijderd en je kunt alles blijven downloaden.
 5. Meldingen over inhoud (bijvoorbeeld auteursrecht) gaan naar de beheerder: [[hoe je het beheer bereikt]]. We reageren binnen [[termijn]].
+6. Een band brengt alleen eigen werk openbaar uit of om te downloaden. Een cover blijft bij wie is ingelogd, of bij de eigen aanhang als het beheer dat kiest.
+7. Openbare pagina's hebben een *Melden*-link naar /melden: daar meldt iedereen iets, ook zonder account, bijvoorbeeld over auteursrecht. Je krijgt een kenmerk om de beslissing te volgen. De beheerder is een hostingdienst: we beslissen over elke melding, geven de band de reden en hoe die bezwaar maakt, en noemen nooit wie meldde.
 
 ## Wat we beloven
 - Geen advertenties, geen tracking, geen verkoop van gegevens.

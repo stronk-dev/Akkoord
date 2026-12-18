@@ -110,8 +110,8 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   const p = url.pathname;
-  // Public band pages (/p/…) are server pages, not the app: never cached, never the shell.
-  if (p.startsWith('/p/') || /^\/(?:uitagenda(?:\.ics|\.rss)?|privacy|huisregels|cookies|licenties)\/?$/.test(p)) return;
+  // Public band pages (/p/…) and the notice form (/melden) are server pages, not the app: never cached, never the shell.
+  if (p.startsWith('/p/') || /^\/(?:uitagenda(?:\.ics|\.rss)?|privacy|huisregels|cookies|licenties)\/?$/.test(p) || /^\/melden(?:\/|$)/.test(p)) return;
 
   if (p.startsWith('/assets/') || p.startsWith('/brand/') || p === '/manifest.webmanifest' || p === '/favicon.ico') {
     e.respondWith((async () => {

@@ -77,6 +77,7 @@ func (s *server) tierChangedBG(id, ws int64) {
 }
 
 func (s *server) runInvallerSweep(ctx context.Context) {
+	s.st.PurgePublicNotices(ctx) // the notifier's contact, 6 months after the decision (publicnotice.go)
 	if _, err := s.st.ExpireInvallers(ctx); err != nil && ctx.Err() == nil {
 		slog.Error("invaller end dates", "err", err)
 	}

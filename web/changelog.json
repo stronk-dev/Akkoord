@@ -1,5 +1,19 @@
 [
   {
+    "id": "2026-12-18-openbare-uitgaven",
+    "date": "2026-12-18",
+    "title": "Uitgaven voor iedereen, ook zonder account",
+    "items": [
+      "Eigen werk kun je nu uitbrengen voor Iedereen, ook zonder account. Dat kan alleen als Eigen werk is aangevinkt; een cover blijft bij wie is ingelogd.",
+      "Een openbare uitgave krijgt een eigen pagina onder jullie openbare bandpagina, met hoes, titel, toelichting en speler. Nooit songtekst, akkoorden of namen van leden, en niemand ziet tellers.",
+      "Downloaden kies je per uitgave en staat standaard uit.",
+      "Volgen kan met een podcast-app of RSS-lezer: de bandpagina heeft een feed met jullie openbare uitgaven.",
+      "Op de pagina van de uitgave in de app staat de code om de speler op jullie eigen site in te sluiten.",
+      "Iedereen kan een openbare pagina melden via Melden, ook zonder account, bijvoorbeeld over auteursrecht. Wie meldt krijgt een kenmerk en ziet daarmee later de beslissing. De beheerder ziet de melding in Beheer → Meldingen; de band hoort nooit wie meldde.",
+      "Verbergt beheer een uitgave na een melding, dan krijgen alle leden van de band de reden en hoe ze bezwaar maken."
+    ]
+  },
+  {
     "id": "2026-12-18-kanaal",
     "date": "2026-12-18",
     "title": "Kanaal: de band schrijft berichten, iedereen die is ingelogd reageert",

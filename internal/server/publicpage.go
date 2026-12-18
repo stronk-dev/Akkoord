@@ -46,8 +46,9 @@ func (s *server) publicRoutes(mux *http.ServeMux, proxy netip.Addr) {
 	mux.HandleFunc("GET /p/{slug}/agenda.ics", lim.wrap(s.publicICS))
 	mux.HandleFunc("GET /p/{slug}/logo", lim.wrap(s.publicLogo))
 	mux.HandleFunc("GET /p/{slug}/take/{id}", lim.wrap(s.publicTake))
-	s.publicAgendaRoutes(mux, lim) // the public agenda (publicagenda.go)
-	s.fanRoutes(mux, lim)          // Aanhang worden (fanrequests.go)
+	s.publicAgendaRoutes(mux, lim)  // the public agenda (publicagenda.go)
+	s.fanRoutes(mux, lim)           // Aanhang worden (fanrequests.go)
+	s.publicReleaseRoutes(mux, lim) // public releases, the feed and Melden (publicrelease.go)
 }
 
 // rateLimit counts every request per client address and for the server, per minute.
@@ -132,11 +133,13 @@ type publicView struct {
 	Logo, Indexable, Agenda                             bool
 	Gigs                                                []publicGig
 	Takes                                               []publicTake
+	Releases                                            []publicRel
 	Names                                               []store.PublicName
 }
 
 type publicGig struct{ Date, Time, Place string }
 type publicTake struct{ Name, Date, Src string }
+type publicRel struct{ Title, Date, Href, Cover string }
 
 var nlDays = [...]string{"zo", "ma", "di", "wo", "do", "vr", "za"}
 var nlMonths = [...]string{"januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"}
@@ -192,6 +195,16 @@ func (s *server) publicPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	for _, c := range s.publicReleases(ctx, ws) { // public releases: eigen werk only (publicrelease.go)
+		x, href := c.x, "/p/"+p.Public.Slug+"/r/"+strconv.FormatInt(c.x.ID, 10)
+		rel := publicRel{Title: x.Title, Date: nlDate(x.Day), Href: href}
+		if x.Cover == "image" && x.CoverV > 0 {
+			rel.Cover = href + "/cover?v=" + strconv.FormatInt(x.CoverV, 10)
+		} else if x.Cover == "logo" && b.Logo != 0 {
+			rel.Cover = href + "/cover?v=" + strconv.FormatInt(b.Logo, 10)
+		}
+		v.Releases = append(v.Releases, rel)
+	}
 	v.Names, _ = s.st.PublicNames(ctx, ws)
 	// OpenGraph: an absolute URL when the server knows its address.
 	base := ""
@@ -227,7 +240,7 @@ func (s *server) publicPage(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-cache, no-transform")
-	h.Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+	h.Set("Content-Security-Policy", publicCSP("'none'"))
 	if !v.Indexable {
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 	}

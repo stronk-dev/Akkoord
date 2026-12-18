@@ -101,6 +101,7 @@ type server struct {
 	// Band aanvragen (bandrequests.go): used challenges, requests per client
 	reqGuard requestGuard
 	fanGuard requestGuard // Aanhang worden (fanrequests.go)
+	noticeGuard noticeGuard // Melden without an account (publicnotice.go)
 	// Avond aanvragen (mediation.go): the same guard for the organiser form
 	eveGuard requestGuard
 	// public band pages (publicpage.go): -public-pages=false switches them off
