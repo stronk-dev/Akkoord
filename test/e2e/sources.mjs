@@ -116,8 +116,9 @@ try {
   await A.go('/liedjes/' + id);
   await A.until(`return document.querySelector('#src')?.value.includes('Tempo: 99')`);
   await A.ev(STUB);
-  await A.click('#sInfo'); await A.click('#inspB [data-a=sources]');
-  await A.until(`return !!document.querySelector('#inspB [data-act=own-on]') && calls.length>0`);
+  check((await A.text('#sAddLink')).trim() === 'Bronnen', 'the song header button is Bronnen');
+  await A.click('#sAddLink');
+  check(await A.until(`return document.getElementById('inspT').textContent==='Bronnen' && !!document.querySelector('#inspB [data-act=own-on]') && calls.length>0`), 'the header button opens the same card');
   await sleep(300);
   await A.ev(`calls.length=0`);
   await A.click('#inspB [data-act=own-on]');

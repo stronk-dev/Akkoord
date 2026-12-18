@@ -10,7 +10,7 @@ import { fmtClock, linkParts, parseSong, type Song } from '../song/parse.ts';
 import { mediaOf } from '../song/media.ts';
 import { coverURL, deezerID, deezerURL, isrcOf, mbidOf, noLookup, safeURL, trackURL, type Hit, type Progression } from '../song/discovery.ts';
 import {
-  SLOTS, applySource, cascadeIDs, dismissKey, isLinkSlot, linkSlot, linkedBy, pickedSuggestions, slotName, slotsOf, sourceLabel,
+  SLOTS, applySource, cascadeIDs, cleanLink, dismissKey, isLinkSlot, linkSlot, linkedBy, pickedSuggestions, slotName, slotsOf, sourceLabel,
   suggestionsOf, viaText, type Change, type RevLabel, type SlotId, type SlotView, type Suggestion,
 } from '../song/slots.ts';
 
@@ -60,7 +60,7 @@ function hitValue(slot: SlotId, h: Hit) {
 /** A pasted value for a slot: a link of that service, a MusicBrainz recording or a cover URL. */
 function pasted(slot: SlotId, raw: string) {
   const v = raw.trim();
-  if (isLinkSlot(slot)) { const url = trackURL(safeURL(v)); return url && linkSlot(url) === slot ? url : '' }
+  if (isLinkSlot(slot)) { const url = cleanLink(safeURL(v)); return url && linkSlot(url) === slot ? url : '' }
   if (slot === 'musicbrainz') return mbidOf(v) || mbidOf(/^https:\/\/(?:beta\.)?musicbrainz\.org\/recording\/([0-9a-f-]{36})\/?$/i.exec(v)?.[1]);
   if (slot === 'cover') return coverURL(v);
   return '';
@@ -76,6 +76,8 @@ const viewURL = (s: Pick<Suggestion, 'slot' | 'value'>) => s.slot === 'musicbrai
 export interface Picked { slot: SlotId; value: string; isrc?: string; chart?: Progression; how: 'zoeken' | 'handmatig'; hit?: Hit }
 interface SheetOptions {
   slot: SlotId; artist: string; title: string; status: LookupStatus | null; replacing?: boolean; off?: boolean;
+  /** Extra links under the search, e.g. "Zoek karaoke op YouTube". */
+  extra?: string;
   pick: (p: Picked) => void | Promise<void>; back: () => void; budget?: (left: number) => void;
 }
 /** One slot's own search: one service, once per tap, artist and title prefilled; pasting always works. */
@@ -103,7 +105,7 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
       o.slot === 'cover' ? '<p class="small">De hoes komt uit MusicBrainz: koppel eerst de opname, of plak een link uit het Cover Art Archive.</p>' : ''}
     <ul class="bron-hits" data-hits></ul>
     ${canPaste ? `<form data-paste class="row"><label>Plak een ${o.slot === 'musicbrainz' ? 'MusicBrainz-opname' : o.slot === 'cover' ? 'hoeslink' : name + '-link'}<input name="url" type="url" maxlength="2048" autocomplete="off"></label><button class="sm">Koppelen</button></form>` : ''}
-    ${SEARCH_TAB[o.slot] ? `<a target="_blank" rel="noopener noreferrer" href="${esc(SEARCH_TAB[o.slot](q))}">Zelf zoeken op ${esc(name)} in een nieuw tabblad ↗</a>` : ''}
+    ${SEARCH_TAB[o.slot] ? `<div class="row"><a target="_blank" rel="noopener noreferrer" href="${esc(SEARCH_TAB[o.slot](q))}">Zelf zoeken op ${esc(name)} in een nieuw tabblad ↗</a>${o.extra || ''}</div>` : ''}
     <p class="small" role="status" data-msg></p></div>`;
   const msg = el.querySelector<HTMLElement>('[data-msg]')!, list = el.querySelector<HTMLElement>('[data-hits]')!;
   el.querySelector<HTMLElement>('[data-back]')!.onclick = () => o.back();
@@ -191,6 +193,10 @@ export interface SourcesHost {
   commit(change: (body: string) => string, label: string): Promise<string>;
   revisions(): Promise<RevLabel[]>;
   play(url: string): void;
+  /** Lyrics and chords stay in the importer (LRCLIB is not a slot). */
+  importText(): void;
+  /** "Zoek karaoke op YouTube ↗" for the YouTube slot, or ''. */
+  karaoke(): string;
 }
 
 /** The Bronnen card for an open band song, in the inspector. */
@@ -246,12 +252,15 @@ export function openSources(host: SourcesHost) {
       ${sure.length > 1 && !ro ? `<button class="pri" data-act="take-all"${dis}>Alle ${sure.length} zekere voorstellen overnemen</button>` : ''}
       <p class="small" role="status" data-msg>${esc([note, ...warnings].filter(Boolean).join(' '))}</p>
       ${off ? '' : `<p class="small">Voorstellen komen alleen via codes (ISRC, Spotify, MusicBrainz), nooit via de titel. Zoeken doet elke dienst apart, alleen als je erop tikt.${esc(budget)}</p>
-      <div class="row"><button class="sm" data-act="own-on"${dis}>Eigen nummer, niet opzoeken</button></div>`}`;
+      <div class="row"><button class="sm" data-act="own-on"${dis}>Eigen nummer, niet opzoeken</button></div>`}
+      <div class="row"><button class="sm" data-act="text"${ro ? ' disabled' : ''}>Tekst of akkoorden zoeken…</button></div>
+      <p class="small">Tekst en akkoorden haal je met het importvenster; je ziet eerst een voorbeeld.</p>`;
   }
   function drawSheet() {
     const s = sheet!, song = parseSong(host.body());
     searchSheet(b, {
       slot: s.slot, artist: song.artist, title: song.title, status, replacing: !!s.replace, off: noLookup(song),
+      extra: s.slot === 'youtube' ? host.karaoke() : '',
       back: () => { sheet = null; draw() },
       budget: left => { if (status) status.youtube_remaining = left },
       pick: async p => {
@@ -290,6 +299,7 @@ export function openSources(host: SourcesHost) {
     const act = t.dataset.act!, slot = t.dataset.slot as SlotId, song = parseSong(host.body());
     const v = slotsOf(song, suggestions, dismissed()).find(x => x.id === slot);
     if (act === 'play') { host.play(t.dataset.url!); return }
+    if (act === 'text') { host.importText(); return }
     if (act === 'dismiss' && v?.suggestion) { store(dkey, [...dismissed(), dismissKey(v.suggestion)].slice(-200)); draw(); return }
     if (act === 'search' || act === 'change') { sheet = { slot, replace: act === 'change' ? (v?.links[0] || v?.value) : undefined }; drawSheet(); return }
     if (act === 'take' && v?.suggestion) {

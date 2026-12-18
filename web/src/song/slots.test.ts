@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applySource, cascadeIDs, hitIDs, linkSlot, linkedBy, pickedSuggestions, slotsOf, sourceLabel, suggestionsOf, dismissKey } from './slots.ts';
+import { applySource, cascadeIDs, cleanLink, hitIDs, linkSlot, linkedBy, pickedSuggestions, slotsOf, sourceLabel, suggestionsOf, dismissKey } from './slots.ts';
 import { parseSong } from './parse.ts';
 
 const video = 'https://www.youtube.com/watch?v=a234567890b';
@@ -117,4 +117,11 @@ test('a picked recording is looked up by its ids only', () => {
   assert.deepEqual(hitIDs({ source: 'MusicBrainz', title: 'x', artist: 'y', mbid, isrc: 'NLA1X2600001', spotify: track }), { mbid, spotify: '1a2b3c4d5e6f7g8h9i0jkl' });
   assert.deepEqual(hitIDs({ source: 'Deezer', title: 'x', artist: 'y', isrc: 'NLA1X2600001', deezer: 3135556 }), { isrc: 'NLA1X2600001', deezer: 3135556 });
   assert.equal(hitIDs({ source: 'LRCLIB', title: 'x', artist: 'y' }), null);
+});
+
+test('a pasted link is stored without tracking; YouTube Music stays YouTube Music', () => {
+  assert.equal(cleanLink('https://music.youtube.com/watch?v=a234567890b&si=x'), 'https://music.youtube.com/watch?v=a234567890b');
+  assert.equal(cleanLink('https://youtu.be/a234567890b?si=x'), video);
+  const body = song('Link: https://music.youtube.com/watch?v=a234567890b');
+  assert.equal(applySource(body, { slot: 'youtube', url: video }), body);
 });

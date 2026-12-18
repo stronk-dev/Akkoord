@@ -310,8 +310,8 @@ try {
       if(process.env.E2E_SHOTS)await a.shot(process.env.E2E_SHOTS+'/'+name+'-'+w+'.png');
     }
   };
-  await a.click('#sAddLink');
-  check(await a.ev(`return !findCalls.length && document.getElementById('imTitle').textContent.includes('aanvullen')`),'Aanvullen never searches on open');
+  await a.click('#sInfo'); await a.click('[data-a=lyrics]'); await a.click('#imTabs [data-tab=Lookup]');
+  check(await a.ev(`return !findCalls.length && document.getElementById('imTitle').textContent.includes('aanvullen')`),'the lookup never searches on open');
   await a.click('#imFind');
   check(await a.until(`return document.querySelectorAll('#imHits button').length===2 && Object.keys(findCalls[0]).sort().join()==='artist,service,title' && findCalls[0].service==='musicbrainz'`),'one recording search sends only the entered metadata, to MusicBrainz');
   await screens('find-song');

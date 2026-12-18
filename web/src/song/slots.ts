@@ -29,6 +29,11 @@ export function linkSlot(raw: string): LinkSlot | '' {
   return deezerID(url) ? 'deezer' : '';
 }
 const canon = (url: string) => trackURL(linkParts(url).url) || linkParts(url).url;
+/** A link as stored: without tracking; a YouTube Music link stays on YouTube Music. */
+export function cleanLink(raw: string) {
+  const url = trackURL(raw), m = mediaOf(safeURL(raw.trim()));
+  return m?.kind === 'youtube' && /^music\.youtube\.com$/.test(new URL(m.url).hostname) ? 'https://music.youtube.com/watch?v=' + m.id : url;
+}
 
 export type Match = 'zeker' | 'waarschijnlijk';
 export interface Suggestion {
@@ -187,7 +192,7 @@ export function applySource(body: string, c: Change): string {
     const i = find(sameLink(c.remove));
     if (i >= 0) lines.splice(i, 1);
   } else {
-    const url = trackURL(c.url) || '';
+    const url = cleanLink(c.url) || '';
     if (!url || linkSlot(url) !== c.slot) return body;
     const old = c.replace ? find(sameLink(c.replace)) : -1;
     const dup = find(sameLink(url));

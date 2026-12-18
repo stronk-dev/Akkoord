@@ -1385,6 +1385,8 @@ function sourcesCard() {
       return r.ok && Array.isArray(r.j) ? r.j : [];
     },
     play(url) { closeInspector(); void playLink(url).then(ok => { if (!ok) toast('Open het liedje opnieuw om deze link te gebruiken.') }) },
+    importText() { closeInspector(); startImport(true,undefined,undefined,true) },
+    karaoke: () => karaokeLink(song.title, song.artist),
   });
 }
 
@@ -2219,7 +2221,8 @@ function bind() {
   };
   onCtx($('pages'), pagesCtx);
   onCtx($('gm'), matrixCtx);
-  $('sAddLink').onclick = () => linkPop($('sAddLink'));
+  // Bronnen: per service for a band song; a song on this device keeps the link field.
+  $('sAddLink').onclick = () => cur?.kind === 'band' && app.me ? sourcesCard() : linkPop($('sAddLink'));
   $('sRoles').onclick = () => { if (cur?.kind === 'band') void songRoles({song:cur.id,version:shownVersion()?.id}) };
   $('sLinks').addEventListener('click', e => {
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-inapp]');
