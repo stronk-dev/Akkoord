@@ -10,7 +10,7 @@ const person=(id:number,name:string,offer=false)=>`<span class="tkPerson">${avat
 function partLine(p:SongPart,names:Record<number,string>) {
   const players=p.players.map(a=>person(a.id,names[a.id]||'Oud-lid',a.offer)).join('');
   return `<div class="tkPart">${roleIcon(p.instrument||p.label)}<div>
-    <b>${esc(p.label)}</b>${p.instrument.toLowerCase()!==p.label.toLowerCase()?` <span class="small">· ${esc(p.instrument)}</span>`:''}
+    <div><b>${esc(p.label)}</b>${p.instrument.toLowerCase()!==p.label.toLowerCase()?` <span class="small">· ${esc(p.instrument)}</span>`:''}</div>
     <div class="tkPlayers">${players||(p.state==='skip'?'Niet nodig':'Nog niemand toegewezen')}</div>
     ${p.cue?`<span class="small">${esc(p.cue)}</span>`:''}</div></div>`;
 }
@@ -45,7 +45,7 @@ export function decisionHtml(t:Thread) {
     ${method?`<p>${esc(method)}${d.decided_at?' · '+date(d.decided_at):''}</p>`:''}
     ${notice?`<p>${esc(notice)}</p>`:''}
     ${g.nee.length?`<p class="tkObjection">Bezwaar van ${esc(g.nee.map(v=>v.name).join(', '))}</p>`:''}
-    ${g.ja.length||open?`<p class="small">${open?`${g.ja.length} van ${t.members} akkoord`:'Akkoord'}${g.ja.length?' · '+esc(g.ja.map(v=>v.name).join(', ')):''}</p>`:''}
+    ${g.ja.length||open?`<p class="small" role="status">${mine==='ja'&&open?'Je stem is opgeslagen. ':''}${open?`${g.ja.length} van ${t.members} akkoord`:'Akkoord'}${g.ja.length?' · '+esc(g.ja.map(v=>v.name).join(', ')):''}</p>`:''}
     ${canAct?`<div class="tkReply"><button data-vote="${mine==='ja'?'neutraal':'ja'}" aria-pressed="${mine==='ja'}">${mine==='ja'?'Akkoord intrekken':'Akkoord'}</button>
       <button data-vote="${mine==='nee'?'neutraal':'nee'}" aria-pressed="${mine==='nee'}">${mine==='nee'?'Bezwaar intrekken':'Bezwaar'}</button></div>
       <details class="tkResolve"><summary>Nu beslissen als bandlid</summary>

@@ -125,11 +125,16 @@ try{
  await b.click(panel+' [data-decision=reject]');
  check(await b.until(`const d=document.querySelector('.tkConfirm[open]');return d?.textContent.includes('Anna')&&d.textContent.includes('Pim')`),'confirm names objector and deciding member');
  await shot(b,'.tkConfirm[open]','override');
- await b.click('.tkConfirm [value=cancel]');
+ await b.click('.tkConfirm[open] [value=cancel]');
+ await b.until(`return !document.querySelector('.tkConfirm')`);
  check(await seen(b,panel+'[data-state=pending]'),'cancelling leaves the decision open');
  await b.click(panel+' [data-decision=reject]');
- await b.click('.tkConfirm [value=confirm]');
- check(await b.until(`return document.querySelector('.tkDecision[data-state=blocked]')?.textContent.includes('Afgewezen door Pim')`),'another full member can reject early with attribution');
+ await seen(b,'.tkConfirm[open]');
+ await b.click('.tkConfirm[open] [value=confirm]');
+ await b.until(`return !document.querySelector('.tkConfirm')`);
+ const rejected=await b.until(`return document.querySelector('.tkDecision[data-state=blocked]')?.textContent.includes('Afgewezen door Pim')`);
+ if(!rejected)console.log('FAIL resolution result',await b.ev(`return [document.querySelector('.tkDecision')?.innerText,document.querySelector('#toast')?.innerText,document.querySelector('.tkConfirm')?.open]`));
+ check(rejected,'another full member can reject early with attribution');
 
  await a.go('/overleg/onderwerpen');
  await seen(a,'#bTalk [data-new=part]');
