@@ -107,6 +107,7 @@ type server struct {
 	publicOff bool
 	// data rights and health (datarights.go): the file the backup job touches
 	backupStamp string
+	backups     *backupService
 	// browser notifications (push.go): the Web Push dispatcher; pushAllow and
 	// pushRetry are for tests (which endpoints, how long between tries)
 	push      *pusher
@@ -175,6 +176,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	}
 	if len(s.machineAddrs) > 0 {
 		s.startMachines()
+		s.startBackups()
 	} else if err := s.st.SetMachinesListen(context.Background(), nil); err != nil {
 		slog.Error("machine listener: clearing its addresses failed", "err", err)
 	}
@@ -189,7 +191,9 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 		s.transfers.wg.Add(1)
 		go s.transfers.work()
 	}
-	if s.ffEnabled() || s.mediaFF() {
+	// Without ffmpeg the loop still removes locations (mclean) and
+	// schedules alignment for machines.
+	if s.ffEnabled() || s.media != nil || s.recDir != "" {
 		s.jobs.start()
 	}
 	mux := http.NewServeMux()
@@ -425,7 +429,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.invallerEndRoutes(mux)
 	go s.sweepReclaims()
 
-	return Handler{Handler: securityHeaders(bandPrefix(csrf(mux))), hub: s.streams, jobs: s.jobs, push: s.push}
+	return Handler{Handler: securityHeaders(s.closedGate(bandPrefix(csrf(mux)))), hub: s.streams, jobs: s.jobs, push: s.push}
 }
 
 // serveBrand serves logo, favicons and app icons. Names are stable, so cache

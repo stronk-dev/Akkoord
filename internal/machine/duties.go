@@ -21,11 +21,13 @@ import (
 
 // Assignment is what the app asked this machine to do at the last
 // heartbeat: its duties, the vault id its store must carry while it holds
-// recordings, and how to reach the lanes.
+// recordings, the id of its backups folder while it holds database backups,
+// and how to reach the lanes.
 type Assignment struct {
-	ID     string
-	Duties []string
-	Vault  string
+	ID      string
+	Duties  []string
+	Vault   string
+	Backups string
 	// Base is the listener that answered (https://ip:port); Client makes
 	// a client with the machine's certificate (timeout 0: none).
 	Base   string
@@ -33,7 +35,7 @@ type Assignment struct {
 }
 
 func (a Assignment) key() string {
-	return a.Base + "|" + a.Vault + "|" + strings.Join(a.Duties, ",")
+	return a.Base + "|" + a.Vault + "|" + a.Backups + "|" + strings.Join(a.Duties, ",")
 }
 
 // Has reports a duty.
@@ -81,8 +83,9 @@ func (l *Lanes) log() *slog.Logger {
 
 // Run serves a until ctx ends. Nothing is stored and nothing runs without
 // a duty: the store is opened (and made, when empty) only for
-// class:recordings, the catalogue only for class:catalogue, and only the
-// kinds the app assigned are claimed.
+// class:recordings, its backups/ subfolder only for class:backups, the
+// catalogue only for class:catalogue, and only the kinds the app assigned
+// are claimed.
 func (l *Lanes) Run(ctx context.Context, a Assignment) {
 	var wg sync.WaitGroup
 	defer wg.Wait()
@@ -93,6 +96,15 @@ func (l *Lanes) Run(ctx context.Context, a Assignment) {
 			l.log().Error("machine store unavailable: recordings stay on the app until it is fixed", "err", err)
 		} else {
 			disk = d
+		}
+	}
+	var backups *vaultdisk.Disk
+	if a.Has("class:backups") && l.Store.Root != "" {
+		d, err := l.openBackups(a.Backups)
+		if err != nil {
+			l.log().Error("machine backups folder unavailable: the app keeps warning that backups are not made", "err", err)
+		} else {
+			backups = d
 		}
 	}
 	var cat vaultlink.CatalogueService
@@ -119,17 +131,17 @@ func (l *Lanes) Run(ctx context.Context, a Assignment) {
 			cat = svc
 		}
 	}
-	if disk != nil || cat != nil {
+	if disk != nil || backups != nil || cat != nil {
 		link := vaultlink.Link{Base: a.Base + strings.TrimSuffix(PathObjects, "/"), Target: a.ID,
 			Client: func() *http.Client { return a.Client(25 * time.Second) }}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := vaultlink.Run(ctx, link, disk, cat); err != nil && ctx.Err() == nil {
+			if err := vaultlink.RunPools(ctx, link, vaultlink.Pools{Recordings: disk, Backups: backups}, cat); err != nil && ctx.Err() == nil {
 				l.log().Error("machine objects lane", "err", err)
 			}
 		}()
-		l.log().Info("machine holds data", "recordings", disk != nil, "catalogue", cat != nil)
+		l.log().Info("machine holds data", "recordings", disk != nil, "backups", backups != nil, "catalogue", cat != nil)
 	}
 	var kinds []string
 	parts := false
@@ -193,6 +205,38 @@ func (l *Lanes) openStore(vault string) (*vaultdisk.Disk, error) {
 	}
 	if err := d.CheapStatus(); err != nil {
 		return nil, errors.New("the store folder belongs to another app or its disk is missing")
+	}
+	return d, nil
+}
+
+// openBackups opens the backups folder (backups/ in the store folder) for
+// the app's backup id. It is a pool of its own: an empty folder is marked
+// for that id, a folder of another id is refused. The store folder itself
+// need not be marked for recordings.
+func (l *Lanes) openBackups(id string) (*vaultdisk.Disk, error) {
+	if !vaultlink.ValidID(id) {
+		return nil, errors.New("the app sent no valid backup id")
+	}
+	budget := l.Store.BudgetMiB
+	if budget <= 0 {
+		budget = 1 << 20
+	}
+	root := filepath.Join(filepath.Clean(l.Store.Root), vaultdisk.BackupsDir)
+	cfg := vaultdisk.Config{Root: root, Mount: l.Store.Mount, Backing: l.Store.Backing, ID: id, Budget: budget << 20}
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return nil, err
+	}
+	if _, err := os.Stat(filepath.Join(root, ".akkoord-vault")); errors.Is(err, os.ErrNotExist) {
+		if err := vaultdisk.Init(cfg); err != nil {
+			return nil, errors.New("the backups folder is not empty and has no marker of this app")
+		}
+	}
+	d, err := vaultdisk.Open(cfg)
+	if err != nil {
+		return nil, err
+	}
+	if err := d.CheapStatus(); err != nil {
+		return nil, errors.New("the backups folder belongs to another backup key or its disk is missing")
 	}
 	return d, nil
 }

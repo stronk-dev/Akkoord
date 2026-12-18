@@ -36,14 +36,12 @@ const url = (tab:string, focus:string) => '/beheer?' + new URLSearchParams({tab,
 const TO = {
   lookup:url('server','admDiscovery'), index:url('server','admIndex'), push:url('server','admPushBox'),
   agenda:url('server','admAgendaBox'), mail:url('server','admMailBox'), about:url('publiek','admAbout'), health:url('server','admHealth'),
-  backup:url('server','admBackup'), storage:url('machines','admStorage'), mirror:url('machines','admMirror'),
-  compute:url('machines','admCompute'), where:url('machines','admCatWhere'), runs:url('machines','admRuns'),
+  backup:url('server','admBackup'), storage:url('machines','admStorage'), mirror:url('machines','admMachSummary'),
+  compute:url('machines','admMachSummary'), where:url('machines','admCatWhere'), runs:url('machines','admMachSummary'),
   net:url('overzicht','admNetCheck'),
 };
-export function bytes(n:number) {
-  const k = n >= 1e9 ? 1e9 : 1e6;
-  return !n ? '0 B' : (n/k).toLocaleString('nl-NL', {maximumFractionDigits: n >= 1e10 ? 0 : 1}) + (k === 1e9 ? ' GB' : ' MB');
-}
+export { bytes } from './units.ts';
+import { bytes } from './units.ts';
 const names:Record<string,string> = {musicbrainz:'Lokale MusicBrainz-index', chordonomicon:'Akkoorden uit Chordonomicon', choco:'Akkoorden uit ChoCo'};
 const adds:Record<string,string> = {
   musicbrainz:'Extra: zoeken zonder externe dienst en sneller koppelen aan opnames.',
@@ -97,10 +95,11 @@ function journey(id:string, title:string, items:SetupItem[], fallback:{label:str
   return {id, title, items, state: state(items, known), action: open ? {label:open.action, to:open.to} : fallback};
 }
 
-// Spotify's dashboard asks for a redirect URI. Suggest the callback this
-// server reserves for linking a member's account later; unused for now.
+// Spotify's dashboard asks for a redirect URI: the callback members use to
+// link their own account (DESIGN §7.0c). The app runs in Spotify's personal
+// tier: its owner needs Premium, and each member who links is added by hand.
 export function spotifyHint(origin?:string) {
-  return `Maak een app op developer.spotify.com en kies Web API. Vul als redirect-URI ${origin ? origin.replace(/\/$/, '') : 'het adres van deze server'}/api/oauth/spotify/callback in (voor koppelen per lid) en kopieer Client ID en Client Secret.`;
+  return `Maak een app op developer.spotify.com en kies Web API. Vul als redirect-URI ${origin ? origin.replace(/\/$/, '') : 'het adres van deze server'}/api/oauth/spotify/callback in en kopieer Client ID en Client Secret. De eigenaar van de app heeft Spotify Premium nodig, anders stopt ook het zoeken. Leden koppelen hun eigen Spotify pas als je Spotify koppelen per lid aanzet en hun account toevoegt bij User Management in het dashboard.`;
 }
 
 // Which journey a probed host serves, and whether that part is in use.
@@ -150,7 +149,7 @@ export function journeys(f:SetupFacts):Journey[] {
     // extra, but once paired an unreachable or revoked one is a real problem.
     worker?.machine
       ? {label:'Opslagmachine', on:worker.healthy, need:'machine', note:(worker.name ? worker.name+': ' : '')+(worker.healthy ? 'verbonden.' : 'niet bereikbaar.'), to:TO.mirror, action:'Opslagmachine controleren'}
-      : {label:'Opslag', on:!!s, note:!s ? 'Onbekend.' : s.s3 ? 'S3-opslag ingesteld.' : 'Op deze server. Een gekoppelde machine met de taak Opnames bewaren is een optionele extra kopie.', to:TO.storage, action:'Opslag bekijken'},
+      : {label:'Opslag', on:!!s, note:!s ? 'Onbekend.' : s.s3 ? 'S3-opslag ingesteld.' : 'Op deze server. Een machine met Kopie van opnames aangevinkt is een optionele extra kopie.', to:TO.storage, action:'Opslag bekijken'},
   ];
   const pub:SetupItem[] = [
     {label:'Naam en contact', on:!!(f.about?.operator_name && f.about.operator_contact), need:'instelling', note:f.about?.operator_name && f.about.operator_contact ? 'Staat op de publieke pagina’s.' : 'Nodig: wie de server beheert en hoe je die bereikt.', to:TO.about, action:'Contact invullen'},

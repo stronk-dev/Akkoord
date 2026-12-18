@@ -61,7 +61,7 @@ func (s *server) adminPartsPolicy(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodPut {
 		for _, b := range report.Bands {
-			if s.st.PartsAllowed(b.ID) && (*q.Band == b.ID || (*q.Band == 0 && b.Override == "")) {
+			if *q.Band == b.ID || (*q.Band == 0 && b.Override == "") {
 				s.hub.publish(b.ID, liveEvent{Type: "changed", Topic: "recordings", Path: "/api/recordings/parts-policy"})
 			}
 		}

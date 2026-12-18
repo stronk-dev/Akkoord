@@ -1,10 +1,8 @@
 package server
 
 import (
-	"bufio"
 	"context"
 	"database/sql"
-	"encoding/binary"
 	"errors"
 	"io"
 	"math"
@@ -12,12 +10,13 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/mediaproc"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
 var errAlignmentBusy = errors.New("alignment waiting for capacity")
 
-const envelopeStep = .05
+const envelopeStep = mediaproc.EnvelopeStep
 
 // A single encoder owns this volatile cache. Process multiple chapters of
 // the same vocal stream without repeatedly decoding a two-hour rehearsal.
@@ -120,56 +119,7 @@ func (s *server) mixPeaks(rec store.Recording, a store.Alignment) []float64 {
 }
 
 func (s *server) decodeEnvelope(ctx context.Context, in io.Reader) ([]float64, error) {
-	// Restrict input to this one private pipe, including for playlist-shaped
-	// files. No protocol, path or URL supplied by a recording may be opened.
-	const rate = 8000
-	cmd, _ := s.ff.command(ctx, s.ff.ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-threads", "1",
-		"-protocol_whitelist", "pipe", "-i", "pipe:0", "-vn", "-map", "0:a:0", "-ac", "1", "-ar", strconv.Itoa(rate),
-		"-t", strconv.Itoa(maxRecDuration), "-f", "s16le", "-")
-	cmd.Stdin = in
-	pipe, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
-	}
-	if err = start(cmd); err != nil {
-		return nil, err
-	}
-	r := bufio.NewReaderSize(pipe, 32<<10)
-	var amps []float64
-	buf := make([]byte, int(rate*envelopeStep)*2)
-	var readErr error
-	for {
-		n, e := io.ReadFull(r, buf)
-		if n >= 2 {
-			var peak float64
-			for i := 0; i+1 < n; i += 2 {
-				peak = max(peak, math.Abs(float64(int16(binary.LittleEndian.Uint16(buf[i:i+2])))))
-			}
-			amps = append(amps, peak/32768)
-		}
-		if e != nil {
-			if e != io.EOF && e != io.ErrUnexpectedEOF {
-				readErr = e
-			}
-			break
-		}
-		if len(amps) > maxRecDuration/envelopeStep {
-			_ = pipe.Close()
-			readErr = errors.New("audio exceeds duration limit")
-			break
-		}
-	}
-	err = cmd.Wait()
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-	if readErr != nil {
-		return nil, readErr
-	}
-	if err != nil || len(amps) == 0 {
-		return nil, errors.New("cannot decode alignment audio")
-	}
-	return amps, nil
+	return s.ff.mp().Envelope(ctx, in, maxRecDuration)
 }
 
 func (s *server) alignmentAmps(ctx context.Context, a store.Alignment, c store.Job) ([]float64, error) {
@@ -231,32 +181,39 @@ func (s *server) alignmentAmps(ctx context.Context, a store.Alignment, c store.J
 	return playEnvelope(a, raw, envelopeStep), nil
 }
 
+// alignmentCurrent is the alignment job c was made for, or ErrStale when
+// the clock or the sheet moved on since.
+func (s *server) alignmentCurrent(ctx context.Context, c store.Job) (store.Alignment, error) {
+	a, err := s.st.AlignmentForJob(ctx, c.Workspace, c.Input.Song, c.Recording, c.Chapter)
+	if err == nil && (a.Signature != c.Input.Clock || a.SongRev != c.Input.Sheet) {
+		err = store.ErrStale
+	}
+	return a, err
+}
+
+// alignmentRetired: the input is gone or changed, not a failure. The
+// transactional outbox has already scheduled the replacement, if one exists.
+func alignmentRetired(err error) bool {
+	return errors.Is(err, store.ErrStale) || errors.Is(err, store.ErrNotFound) || errors.Is(err, sql.ErrNoRows)
+}
+
 func (s *server) runAlignment(ctx context.Context, c store.Job) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	current := func() (store.Alignment, error) {
-		a, err := s.st.AlignmentForJob(ctx, c.Workspace, c.Input.Song, c.Recording, c.Chapter)
-		if err == nil && (a.Signature != c.Input.Clock || a.SongRev != c.Input.Sheet) {
-			err = store.ErrStale
-		}
-		return a, err
-	}
-	a, err := current()
+	a, err := s.alignmentCurrent(ctx, c)
 	var amps []float64
 	if err == nil {
 		amps, err = s.alignmentAmps(ctx, a, c)
 	}
 	if err == nil && len(amps) > 0 {
-		if a, err = current(); err == nil {
+		if a, err = s.alignmentCurrent(ctx, c); err == nil {
 			err = s.st.SavePerformanceProposal(ctx, c.Workspace, a, amps, envelopeStep, c.Kind == "align-vocal")
 			if err == nil {
 				return true, nil
 			}
 		}
 	}
-	// This is a retired input, not a model failure. The transactional
-	// outbox has already scheduled the replacement, if one exists.
-	if errors.Is(err, store.ErrStale) || errors.Is(err, store.ErrNotFound) || errors.Is(err, sql.ErrNoRows) {
+	if alignmentRetired(err) {
 		return false, nil
 	}
 	return false, err

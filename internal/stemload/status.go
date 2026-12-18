@@ -3,7 +3,6 @@
 package stemload
 
 import (
-	"errors"
 	"math"
 	"slices"
 	"strconv"
@@ -11,16 +10,6 @@ import (
 
 	"github.com/stronk-dev/akkoord/internal/version"
 )
-
-// WorkspaceID parses a positive decimal SQLite ID. A malformed setting
-// must never silently select the zero value (all workspaces).
-func WorkspaceID(raw string) (int64, error) {
-	n, err := strconv.ParseUint(raw, 10, 63)
-	if err != nil || n == 0 {
-		return 0, errors.New("expected a positive decimal workspace ID")
-	}
-	return int64(n), nil
-}
 
 // Status is a snapshot for the loopback runner and server administrators.
 // Device is empty when nothing can start, and identifies the actual device
@@ -41,7 +30,7 @@ type Status struct {
 }
 
 // JobKinds are the derivation kinds a worker may advertise.
-var JobKinds = []string{"parts", "peaks", "proxy", "short", "chapter", "publish", "mstream"}
+var JobKinds = []string{"parts", "peaks", "proxy", "short", "chapter", "publish", "mstream", "mprep", "align", "align-vocal"}
 
 // Caps are advertised only after a real check on the worker: the Partijen
 // model preflight, or an ffmpeg self-check for the derivation kinds.

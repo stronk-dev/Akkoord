@@ -47,7 +47,6 @@ After that, members invite each other in the app, and new bands can ask for a pl
 | `-data` | `akkoord.db` | The SQLite database. |
 | `-public-url` | `$AKKOORD_PUBLIC_URL` | The address people use, e.g. `https://akkoord.example`. Passkeys need it (its host is the relying party). |
 | `-recordings` | `recordings/` next to the database | Session recordings (audio files). |
-| `-stems-workspace` | all | Limit Partijen to a single existing positive band ID. |
 | `-machines-listen` | `$AKKOORD_MACHINES_LISTEN`, off | Private listener for [linked machines](deploy/machine/README.md) (comma-separated ip:port; loopback, private or link-local only; deploy defaults it to `127.0.0.1:42090`). Machines do storage, the catalogue, Partijen and processing once an admin gives them duties in Beheer → Machines. |
 | `-max-recording-mb` | 2048 | Largest recording upload. |
 | `-recording-reserve-mib` | `$AKKOORD_RECORDING_RESERVE_MIB` or 256 | Keep this many MiB free on the local recordings volume. Use a positive whole number. An explicit flag takes precedence. |
@@ -259,7 +258,7 @@ With `ffmpeg` and `ffprobe` on the server, Akkoord makes listening proxies, zoom
 
 Three things to back up, separately:
 
-1. **The database** (`akkoord.db`): songs, revisions, setlists, the planner, conversations, accounts. Use [Litestream](https://litestream.io) to replicate it continuously to object storage or another disk. Don't copy the file while the server runs (it uses WAL mode): use Litestream, or `sqlite3 akkoord.db ".backup backup.db"`.
+1. **The database** (`akkoord.db`): songs, revisions, setlists, the planner, conversations, accounts. Let a linked machine keep sealed backups ([below](#database-backups-on-a-linked-machine)), or use [Litestream](https://litestream.io) to replicate it continuously to object storage or another disk. Don't copy the file while the server runs (it uses WAL mode): use Litestream, or `sqlite3 akkoord.db ".backup backup.db"`.
 2. **Recordings** (`recordings/`): Litestream doesn't cover them. Store the local originals and Partijen bundles on a filesystem that supports hard links and directory sync. Keep versioned backups so they can be matched with a database snapshot. One way to copy a local directory is
    ```sh
    rsync -a --delete --exclude '*.part' /var/lib/akkoord/recordings/ backup:akkoord-recordings/
@@ -272,6 +271,36 @@ Three things to back up, separately:
    Keep `.urlkey` if you use `-media-url`. `*.d.jpg`, `*.t.jpg`, `*.p.jpg` and `*.s.mp4` are derived and can be excluded.
 
 `provider.key` next to the database seals the Spotify client secret and members' Spotify links. Litestream does not copy it, on purpose: a database backup alone yields no usable secret. Keep it with your other secrets if links should survive a restore; without it, enter the Spotify keys again in Beheer and members link again.
+
+### Database backups on a linked machine
+
+Instead of (or next to) Litestream, a linked machine (`akkoord machine -store …`, see [deploy/machine/README.md](deploy/machine/README.md)) can keep the database backups. In Beheer → Machines tick **Back-ups van de database bewaren** on the machine; a machine with only that duty is a backup-only machine. The app then, every 15 minutes:
+
+- takes a consistent snapshot of the database (`VACUUM INTO`, no downtime),
+- packs it with `provider.key` and the recordings storage settings and keys (`storage/config.json`, `storage/keys/`), and seals the lot with AES-256-GCM under **`backup.key`** (made next to the database on first use),
+- ships it over the machine link into `backups/` inside the machine's store folder, and keeps the newest 8, one per day for 7 days and one per week for 8 weeks, at most 20 GiB (`akkoord admin backup policy -interval 15 -keep 8 -daily 7 -weekly 8 -budget-mib 20480` changes it).
+
+You lose at most one interval of work while the machine is reachable. Beheer → Server → *Laatste back-up* shows the age and size of the last good one, the machine's state, **Nu back-up maken** and **Hersteltest**, and warns when the last good backup is older than an hour (four intervals).
+
+**Keep a copy of `backup.key` off the server** (a password manager, a USB stick in a drawer). It never leaves the server, so the machine only ever holds ciphertext; without the key no backup opens. Beheer shows its fingerprint so you can check your copy.
+
+Restore drill, without touching the live database:
+
+```sh
+akkoord admin backup list -data /var/lib/akkoord/akkoord.db
+akkoord admin backup restore -data /var/lib/akkoord/akkoord.db -to /tmp/akkoord-drill            # the newest
+akkoord admin backup restore -data /var/lib/akkoord/akkoord.db -to /tmp/akkoord-drill2 -snapshot akb-…
+```
+
+The running server fetches the snapshot from the machine (only it holds the link); the command opens it with `backup.key`, checks every file against the manifest, runs `PRAGMA integrity_check`, checks the schema version and prints the result. A damaged snapshot or the wrong key is refused. Delete the folder afterwards.
+
+If the server itself is gone, copy a snapshot from the machine (`<store>/backups/akb-….object`) and your copy of `backup.key` to the new host:
+
+```sh
+akkoord admin backup restore -from akb-20261218T120000Z-ab12cd34.object -key backup.key -to /var/lib/akkoord-restore
+```
+
+The folder then holds `akkoord.db`, `provider.key` and `storage/` (config and keys). For a **full restore**: put `akkoord.db` and `provider.key` in the data folder, `storage/` where `AKKOORD_STORAGE_DIR` points (default `storage/` next to the database), and enrol the machine that holds recordings again. Recording originals, Partijen and media originals that have a copy on that machine come back through it (their own copy class, read with the restored keys); listening copies, waveforms and thumbnails are made again. Originals that lived only on the old server come from your rsync of `recordings/` and `media/`, as below. Check them with `check-recordings` before starting the app.
 
 **Practise a restore.** Restore all three into an isolated directory. Before starting the app, check the restored local files against the restored database.
 
@@ -286,6 +315,26 @@ To investigate a discrepancy, repeat the command with `-details`. Keep this repo
 The report hashes registered target IDs and object keys the same way. `copy_registered` reflects the database at backup time. To count possible local cache chunks for worker objects, add `-keys restore/keys` with the protected `integrity.key` and place the restored cache next to `recordings` as `recordings.cache`. This reads cache names only. A matching name cannot prove integrity or replace a missing original. The command never contacts a worker, prunes the cache or removes files.
 
 Back up remote objects and any encryption keys separately. This check covers local files only. Keep the restored instance isolated from production storage, start it on a separate port with the restored paths and test playback.
+
+## Handing the server over
+
+When someone else takes over the server, or you stop running it, go through Beheer → Server → *Overdragen of stoppen*. Every step has a CLI equivalent (`akkoord admin help`).
+
+1. **Name a second admin early.** Overzicht nudges you while you are the only one. The new operator needs an account on this server first: invite them to a band, then Mensen → Accounts → *Beheerder maken* (`akkoord admin grant -account N`).
+2. **Check what a next operator needs.** The checklist shows a second admin, your name and contact on Over Akkoord, your own privacy text, a recent backup (`-backup-stamp`) and `-public-url`. `akkoord admin handover-check` shows the first three.
+3. **Hand over the settings.** *Instellingen downloaden* (`akkoord admin export-settings > settings.json`) gives the switches, numbers, plans, Over Akkoord, policy texts and admins as readable JSON, for the new operator to review or to set up a fresh server. It never contains secrets; `not_exported` names the settings it left out (keys, tokens and internal state). When the database moves along (step 4) every setting moves with it. Flags, environment and files outside the database do not: the `-smtp` relay and its password file, `-public-url`, `-backup-stamp` and the reverse proxy are set again on the new host.
+4. **Move the server, if it moves.** Stop the service, take a final Litestream snapshot or `sqlite3 akkoord.db ".backup handover.db"`, and copy `recordings/`, `media/`, `provider.key` and, with machines, the storage directory (`AKKOORD_STORAGE_DIR`) next to the database (see [Backups](#backups)). On the new host run `akkoord -check-migrations` on the copy, then start it. Keep the same public address if you can: passkeys belong to that address and stop working on another one (members can still sign in with a password, a recovery phrase or a device code, then add a new passkey). Update DNS and the reverse proxy.
+5. **Transfer admin.** In *Overdragen of stoppen* pick the new admin and choose *Overdragen en mijn beheer intrekken* (`akkoord admin handover -account NEW -from OLD`). The new admin is granted first, so the server is never without one. The new operator then updates Over Akkoord with their own name and contact.
+
+## Stopping the server
+
+Stop in steps, so every band can take its work along. In Beheer → Server → *Overdragen of stoppen* → *Server stoppen* (or `akkoord admin shutdown -readonly YYYY-MM-DD -final YYYY-MM-DD -message TEXT`):
+
+1. **Announce.** Every page shows a bar with your message and both dates, and every member gets a notice to download their things (in the app, by push on devices that allow it, and by e-mail to every confirmed address when e-mail is on; the same for the later reminders and a cancel) (Ik → Account → *Mijn gegevens downloaden*; lids also Band → Bandinstellingen → *Exporteren*). Nobody can start a band or ask for one from now on. The default *Als het stopt* text promises at least three months' notice; Beheer warns when you give less.
+2. **Read-only** from the first date: every band can still read, play and download, but nothing changes. A reminder goes out a week before the last day.
+3. **Closed** after the last day: sign-ins and the API are refused and every page shows a closing page with your message and contact. `/healthz` keeps answering. Take your own final backup, then stop the service.
+
+Until the last day has passed you can cancel (*Afblazen*, `akkoord admin shutdown -cancel`); every band is as it was before, and whoever got a notice hears that the server stays. After it, only `akkoord admin shutdown -cancel -force` reopens the server.
 
 ## Upgrades and migrations
 

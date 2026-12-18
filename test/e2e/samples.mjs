@@ -37,7 +37,7 @@ try {
   await A.until(`return document.getElementById('sTitle').textContent.includes('Kortjakje')`);
   const want = 'https://www.youtube.com/results?search_query=Altijd+is+Kortjakje+ziek+Traditioneel+karaoke';
   // Bronnen (header) → YouTube: the karaoke search sits next to the YouTube search.
-  await tap('#sAddLink');
+  await tap('#sRecBtn');
   await A.until(`return !!document.querySelector('#inspB .bron[data-slot=youtube] [data-act=search]')`);
   await tap('#inspB .bron[data-slot=youtube] [data-act=search]');
   const kar = await A.until(`const a=document.querySelector('#inspB [data-sheet=youtube] a[data-karaoke]');return a&&{href:a.href,target:a.target,rel:a.rel,text:a.textContent}`);

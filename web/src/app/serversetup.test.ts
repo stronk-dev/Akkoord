@@ -43,13 +43,13 @@ test('a fresh server: keyless sources make song lookup Aan; extras are listed wi
   assert.equal(j.publiek.action.label, 'Contact invullen');
   assert.equal(j.partijen.state, 'uit');
   assert.equal(j.partijen.items[0].need, 'machine');
-  assert.match(j.partijen.action.to, /tab=machines&focus=admCompute/);
+  assert.match(j.partijen.action.to, /tab=machines&focus=admMachSummary/);
   for (const x of Object.values(j)) assert.match(x.action.to, /^\/beheer\?tab=\w+&focus=adm/);
 });
 
 test('the Spotify note suggests this server\'s callback as redirect URI', () => {
   const f = fresh();
-  assert.match(item(byId(f).liedjes, 'Spotify').note, /developer\.spotify\.com.*Web API.*het adres van deze server\/api\/oauth\/spotify\/callback in \(voor koppelen per lid/);
+  assert.match(item(byId(f).liedjes, 'Spotify').note, /developer\.spotify\.com.*Web API.*het adres van deze server\/api\/oauth\/spotify\/callback in .*Premium.*Spotify koppelen per lid aanzet.*User Management/);
   f.origin = 'https://akkoord.example';
   const note = item(byId(f).liedjes, 'Spotify').note;
   assert.match(note, /redirect-URI https:\/\/akkoord\.example\/api\/oauth\/spotify\/callback in/);
@@ -95,7 +95,7 @@ test('enabled datasets, a storage machine and a stale processing machine are rep
   assert.ok(item(j.akkoorden, 'ChoCo').on);
   assert.match(item(j.akkoorden, 'Chordonomicon').note, /wacht op de eerste download/);
   assert.equal(item(j.opnames, 'Opslagmachine').on, false);
-  assert.match(item(j.opnames, 'Opslagmachine').to, /tab=machines&focus=admMirror/);
+  assert.match(item(j.opnames, 'Opslagmachine').to, /tab=machines&focus=admMachSummary/);
   assert.equal(j.partijen.state, 'uit');
   assert.match(item(j.opnames, 'Opslagmachine').note!, /zolder: niet bereikbaar/);
   assert.match(j.partijen.items[0].note!, /Contact verlopen/);

@@ -30,6 +30,7 @@ type worker struct {
 	link    Link
 	boot    string
 	disk    *vaultdisk.Disk
+	backups *vaultdisk.Disk
 	cat     CatalogueService
 	online  atomic.Bool
 	changed atomic.Bool
@@ -45,16 +46,41 @@ type CatalogueService interface {
 // Run serves objects from disk (when not nil) and the catalogue (when cat
 // is not nil) until ctx ends.
 func Run(ctx context.Context, l Link, disk *vaultdisk.Disk, cat CatalogueService) error {
-	if l.Base == "" || l.Target == "" || l.Client == nil || disk == nil && cat == nil {
+	return RunPools(ctx, l, Pools{Recordings: disk}, cat)
+}
+
+// Pools are a machine's object pools: recordings and database backups.
+// Either may be nil.
+type Pools struct {
+	Recordings *vaultdisk.Disk
+	Backups    *vaultdisk.Disk
+}
+
+// RunPools serves the given pools and the catalogue (when cat is not nil)
+// until ctx ends.
+func RunPools(ctx context.Context, l Link, p Pools, cat CatalogueService) error {
+	disk := p.Recordings
+	if l.Base == "" || l.Target == "" || l.Client == nil || disk == nil && p.Backups == nil && cat == nil {
 		return errConfig
 	}
-	w := &worker{link: l, boot: rand.Text(), disk: disk, cat: cat}
+	w := &worker{link: l, boot: rand.Text(), disk: disk, backups: p.Backups, cat: cat}
+	// Health and capacity come from the recordings pool when there is one;
+	// a backups-only machine reports its backups pool.
+	health := disk
+	if health == nil {
+		health = p.Backups
+	}
 	var wg sync.WaitGroup
 	lanes := []string{"status"}
 	var caps []string
-	if disk != nil {
+	if disk != nil || p.Backups != nil {
 		lanes = append(lanes, control, bulk, listen, listen, listen, listen)
+	}
+	if disk != nil {
 		caps = append(caps, "objects")
+	}
+	if p.Backups != nil {
+		caps = append(caps, "backups")
 	}
 	if cat != nil {
 		// Separate lanes: a long build never delays a search or a heartbeat.
@@ -68,24 +94,33 @@ func Run(ctx context.Context, l Link, disk *vaultdisk.Disk, cat CatalogueService
 			defer wg.Done()
 			defer client.CloseIdleConnections()
 			delay := time.Second
-			var free, used int64
+			var free, used, bfree, bused int64
 			var next time.Time
 			for ctx.Err() == nil {
 				var wait time.Duration
 				switch {
 				case lane == "status":
 					var e error
-					if disk != nil {
-						e = disk.CheapStatus()
+					if health != nil {
+						e = health.CheapStatus()
 						if e == nil && (next.IsZero() || time.Now().After(next) || w.changed.Swap(false)) {
-							free, used, e = disk.Status()
+							if disk != nil {
+								free, used, e = disk.Status()
+							}
+							if e == nil && p.Backups != nil {
+								// A failing backups pool shows in Beheer as a
+								// failed backup, never as recordings unavailable.
+								if bf, bu, be := p.Backups.Status(); be == nil {
+									bfree, bused = bf, bu
+								}
+							}
 							next = time.Now().Add(5 * time.Minute)
 						}
 						if e != nil {
 							next = time.Time{}
 						}
 					}
-					f := frame{Version: version.Worker(), Free: max(free, 0), Used: max(used, 0), Caps: caps}
+					f := frame{Version: version.Worker(), Free: max(free, 0), Used: max(used, 0), BFree: max(bfree, 0), BUsed: max(bused, 0), Caps: caps}
 					if e != nil {
 						f.Code = "unavailable"
 					}
@@ -175,6 +210,13 @@ func (w *worker) apply(ctx context.Context, lane string, f frame) frame {
 		return frame{Code: "conflict"}
 	}
 	d := w.disk
+	switch f.Pool {
+	case "":
+	case PoolBackups:
+		d = w.backups
+	default:
+		return frame{Code: "conflict"}
+	}
 	if d == nil {
 		return frame{Code: "refused"}
 	}

@@ -189,13 +189,3 @@ func TestProbeAndStatus(t *testing.T) {
 	}
 }
 
-func TestWorkspaceID(t *testing.T) {
-	for _, raw := range []string{"", "0", "000", "-1", "+1", "all", " 1", "1 ", "1.0", "1e2", "0xff", "9223372036854775808"} {
-		if _, err := WorkspaceID(raw); err == nil {
-			t.Errorf("accepted %q", raw)
-		}
-	}
-	if v, err := WorkspaceID("12"); err != nil || v != 12 {
-		t.Fatal(v, err)
-	}
-}

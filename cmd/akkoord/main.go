@@ -30,7 +30,6 @@ import (
 	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/server"
 	"github.com/stronk-dev/akkoord/internal/sqlitetmp"
-	"github.com/stronk-dev/akkoord/internal/stemload"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/version"
 )
@@ -61,16 +60,10 @@ func main() {
 		recMax := flag.Int64("max-recording-mb", server.DefaultRecMaxMB, "largest recording upload in MB")
 		ffmpeg := flag.String("ffmpeg", "", `ffmpeg for recording proxies, peaks and renders (default: "ffmpeg" on PATH; "none" disables)`)
 		machinesListen := flag.String("machines-listen", os.Getenv("AKKOORD_MACHINES_LISTEN"), "optional private machine listener, comma-separated ip:port (loopback, private or link-local; never the public address)")
-		var stemsWorkspace int64
-		flag.Func("stems-workspace", "limit Partijen jobs, on any machine, to one positive workspace ID (AKKOORD_STEMS_WORKSPACE, default all bands)", func(raw string) error {
-			id, e := stemload.WorkspaceID(raw)
-			if e != nil {
-				return e
-			}
-			if stemsWorkspace != 0 && stemsWorkspace != id {
-				return errors.New("conflicting Partijen workspace IDs")
-			}
-			stemsWorkspace = id
+		// Retired: Partijen follow each band's plan and the machines' duties.
+		// An old unit file that still passes it starts anyway.
+		flag.Func("stems-workspace", "retired and ignored (Partijen follow each band's plan)", func(string) error {
+			slog.Warn("-stems-workspace is retired and ignored: Partijen follow each band's plan")
 			return nil
 		})
 		fakeParts := flag.Bool("fake-parts", false, "TEST INSTANCES ONLY: split small PCM WAV fixtures into synthetic frequency bands")
@@ -151,11 +144,8 @@ func main() {
 				slog.Warn("fake catalogue worker enabled, test instances only")
 				catalogueStandIn = server.WithFakeCatalogueWorker(*dataPath)
 			}
-			if raw, ok := os.LookupEnv("AKKOORD_STEMS_WORKSPACE"); ok {
-				if e := flag.Set("stems-workspace", raw); e != nil {
-					slog.Error("invalid AKKOORD_STEMS_WORKSPACE", "err", e)
-					os.Exit(1)
-				}
+			if os.Getenv("AKKOORD_STEMS_WORKSPACE") != "" {
+				slog.Warn("AKKOORD_STEMS_WORKSPACE is retired and ignored: Partijen follow each band's plan")
 			}
 			if *fakeSMTP != "" {
 				slog.Warn("fake mail sink enabled, test instances only")
@@ -178,7 +168,7 @@ func main() {
 				// settings and keys sit next to the database.
 				storage = server.WithStorageWorker(filepath.Join(filepath.Dir(*dataPath), "storage"))
 			}
-			err = serve(*addr, *dataPath, stemsWorkspace, server.WithPartsWorkspace(stemsWorkspace), server.WithFakeParts(*fakeParts), server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20),
+			err = serve(*addr, *dataPath, server.WithFakeParts(*fakeParts), server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20),
 				server.WithRecordingReserve(reserve), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
 				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), server.WithLiveMax(*liveMax), catalogueStandIn, server.WithMachines(machineAddrs), storage, mailOpt, spotifyStandIn)
 		}
@@ -200,7 +190,7 @@ func recordingReserve(raw string) (uint64, error) {
 	return n << 20, nil
 }
 
-func serve(addr, dataPath string, stemsWorkspace int64, opts ...server.Option) error {
+func serve(addr, dataPath string, opts ...server.Option) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -219,15 +209,6 @@ func serve(addr, dataPath string, stemsWorkspace int64, opts ...server.Option) e
 	}
 	defer conn.Close()
 
-	if stemsWorkspace != 0 {
-		var exists bool
-		if err := conn.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM workspaces WHERE id=?)", stemsWorkspace).Scan(&exists); err != nil {
-			return err
-		}
-		if !exists {
-			return errors.New("Partijen workspace does not exist")
-		}
-	}
 	opts = append(opts, server.WithCatalogue(dataPath), server.WithProviderKey(dataPath))
 	srv := &http.Server{
 		Addr:              addr,

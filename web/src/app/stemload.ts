@@ -8,7 +8,7 @@ interface Device {
 }
 export interface StemInfo {
   stems?: StemLoad | null;
-  stems_worker?: {workspace:number;seen?:number;stale?:boolean;paused?:boolean;model?:string;version?:string;machine?:string;name?:string};
+  stems_worker?: {seen?:number;stale?:boolean;paused?:boolean;model?:string;version?:string;machine?:string;name?:string};
   stems_queue?: { queued: number; running: number; done: number; failed: number };
 }
 interface StemLoad {
@@ -89,7 +89,7 @@ export function drawStemLoad(el: HTMLElement, s: StemInfo, reload:()=>Promise<St
       else open.delete(d.dataset.card!);
     }
     if (!status) {
-      const why=w?.paused?'Machine gepauzeerd':w?.stale?'Laatste contact verlopen':w?.model==='missing'?'Model ontbreekt':w?.model==='failed'?'Modelcontrole mislukt':'Geen verbinding met de bewerkingsmachine';
+      const why=w?.paused?'Machine gepauzeerd':w?.stale?'Laatste contact verlopen':w?.model==='missing'?'Model ontbreekt':w?.model==='failed'?'Modelcontrole mislukt':'Geen verbinding met de machine voor Partijen';
       list.innerHTML = queue+`<p role="status">${why}. Taken blijven in de wachtrij staan.</p>`;
       return;
     }

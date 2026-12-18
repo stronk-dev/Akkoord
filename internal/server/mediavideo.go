@@ -1,18 +1,14 @@
 package server
 
 import (
-	"bufio"
 	"context"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"math"
 	"os"
-	"strconv"
-	"strings"
 	"time"
+
+	"github.com/stronk-dev/akkoord/internal/mediaproc"
 )
 
 // Videos (docs/SESSION_PHOTOS.md §8). The original is kept with its location
@@ -216,160 +212,28 @@ func (m *movInfo) readTkhd(f *os.File, off, n int64) {
 
 // ---------- ffmpeg ----------
 
-// videoMeta is what ffprobe says about a video.
-type videoMeta struct {
-	Duration float64
-	Width    int // upright
-	Height   int
-	Codec    string
-	PixFmt   string
-	HDR      bool // PQ or HLG transfer
-	Audio    string
-}
+// The recipes are internal/mediaproc, which a processing machine runs too.
+
+type videoMeta = mediaproc.VideoMeta
 
 func (t tools) probeVideo(ctx context.Context, file string) (videoMeta, error) {
-	var vm videoMeta
-	cmd, tail := t.command(ctx, t.ffprobe, "-v", "error", "-show_entries",
-		"format=duration:stream=codec_type,codec_name,width,height,pix_fmt,color_transfer:stream_side_data=rotation", "-of", "json", "--", file)
-	out, err := cmd.Output()
-	if err != nil {
-		return vm, failed(err, tail)
-	}
-	var p struct {
-		Format struct {
-			Duration string `json:"duration"`
-		} `json:"format"`
-		Streams []struct {
-			Type     string `json:"codec_type"`
-			Codec    string `json:"codec_name"`
-			Width    int    `json:"width"`
-			Height   int    `json:"height"`
-			PixFmt   string `json:"pix_fmt"`
-			Transfer string `json:"color_transfer"`
-			Side     []struct {
-				Rotation float64 `json:"rotation"`
-			} `json:"side_data_list"`
-		} `json:"streams"`
-	}
-	if err := json.Unmarshal(out, &p); err != nil {
-		return vm, fmt.Errorf("ffprobe output: %w", err)
-	}
-	if d, err := strconv.ParseFloat(p.Format.Duration, 64); err == nil && d > 0 && !math.IsInf(d, 0) {
-		vm.Duration = math.Round(d*1000) / 1000
-	}
-	for _, s := range p.Streams {
-		switch s.Type {
-		case "video":
-			if vm.Codec != "" || s.Codec == "mjpeg" || s.Codec == "png" { // cover art
-				continue
-			}
-			vm.Codec, vm.PixFmt, vm.Width, vm.Height = s.Codec, s.PixFmt, s.Width, s.Height
-			vm.HDR = s.Transfer == "smpte2084" || s.Transfer == "arib-std-b67"
-			for _, sd := range s.Side {
-				if r := math.Mod(math.Abs(sd.Rotation), 180); r > 45 && r < 135 {
-					vm.Width, vm.Height = vm.Height, vm.Width
-				}
-			}
-		case "audio":
-			if vm.Audio == "" {
-				vm.Audio = s.Codec
-			}
-		}
-	}
-	if vm.Codec == "" {
-		return vm, errors.New("no video stream")
-	}
-	return vm, nil
+	return t.mp().ProbeVideo(ctx, file)
 }
 
-// run runs ffmpeg with args, reporting progress (seconds of output) when asked.
-func (t tools) run(ctx context.Context, progress func(sec float64), args ...string) error {
-	base := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-nostats"}
-	if progress != nil {
-		base = append(base, "-progress", "pipe:1")
-	}
-	cmd, tail := t.command(ctx, t.ffmpeg, append(base, args...)...)
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return err
-	}
-	if err := start(cmd); err != nil {
-		return err
-	}
-	sc := bufio.NewScanner(stdout)
-	for sc.Scan() {
-		k, v, _ := strings.Cut(sc.Text(), "=")
-		if progress != nil && (k == "out_time_us" || k == "out_time_ms") {
-			if us, err := strconv.ParseInt(v, 10, 64); err == nil && us > 0 {
-				progress(float64(us) / 1e6)
-			}
-		}
-	}
-	io.Copy(io.Discard, stdout)
-	if err := cmd.Wait(); err != nil {
-		return failed(err, tail)
-	}
-	return nil
-}
-
-// remuxClean copies the video and audio streams into a new file without any
-// metadata, the index in front.
 func (t tools) remuxClean(ctx context.Context, in, out, ext string) error {
-	format := map[string]string{"mp4": "mp4", "mov": "mov", "webm": "matroska"}[ext]
-	if format == "" {
-		return errors.New("unknown container")
-	}
-	args := []string{"-i", in, "-map", "0:v", "-map", "0:a?", "-c", "copy", "-map_metadata", "-1", "-map_chapters", "-1"}
-	if format != "matroska" {
-		args = append(args, "-movflags", "+faststart")
-	}
-	return t.run(ctx, nil, append(args, "-f", format, "-y", out)...)
+	return t.mp().RemuxClean(ctx, in, out, ext)
 }
 
-// toneMap turns PQ/HLG into SDR BT.709 (zscale and tonemap, as in Debian's ffmpeg).
-const toneMap = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
-
-// fit1080 limits the short side to 1080 px (portrait clips stay sharp).
-const fit1080 = "scale='if(gte(iw,ih),-2,min(1080,iw))':'if(gte(iw,ih),min(1080,ih),-2)'"
-
-// poster grabs one upright frame at sec as a JPEG, long edge at most 1280.
 func (t tools) poster(ctx context.Context, in, out string, sec float64, hdr bool) error {
-	vf := "scale='if(gte(iw,ih),min(1280,iw),-2)':'if(gte(iw,ih),-2,min(1280,ih))'"
-	if hdr {
-		vf = toneMap + "," + vf
-	}
-	err := t.run(ctx, nil, "-ss", strconv.FormatFloat(sec, 'f', 3, 64), "-i", in, "-frames:v", "1", "-vf", vf, "-map_metadata", "-1", "-q:v", "3", "-f", "image2", "-y", out)
-	if err != nil && hdr { // no zscale in this ffmpeg: a washed-out frame beats none
-		return t.poster(ctx, in, out, sec, false)
-	}
-	return err
+	return t.mp().Poster(ctx, in, out, sec, hdr)
 }
 
-// streamCopy encodes the 1080p H.264 playback copy (CRF 21, faststart).
 func (t tools) streamCopy(ctx context.Context, in, out string, vm videoMeta, progress func(sec float64)) error {
-	vf := fit1080 + ",format=yuv420p"
-	if vm.HDR {
-		vf = toneMap + "," + fit1080
-	}
-	args := []string{"-i", in, "-map", "0:v:0", "-map", "0:a:0?", "-vf", vf,
-		"-c:v", "libx264", "-preset", "medium", "-crf", "21", "-maxrate", "10M", "-bufsize", "20M", "-profile:v", "high",
-		"-c:a", "aac", "-b:a", "160k", "-ac", "2", "-map_metadata", "-1", "-map_chapters", "-1", "-movflags", "+faststart", "-f", "mp4", "-y", out}
-	err := t.run(ctx, progress, args...)
-	if err != nil && vm.HDR && ctx.Err() == nil {
-		vm.HDR = false
-		return t.streamCopy(ctx, in, out, vm, progress)
-	}
-	return err
+	return t.mp().StreamCopy(ctx, in, out, vm, progress)
 }
 
-// heicToJPEG converts a HEIC/AVIF photo to a JPEG without metadata (upright).
 func (t tools) heicToJPEG(ctx context.Context, in, out string) error {
-	return t.run(ctx, nil, "-i", in, "-frames:v", "1", "-map_metadata", "-1", "-q:v", "2", "-f", "image2", "-y", out)
+	return t.mp().HEICToJPEG(ctx, in, out)
 }
 
-// playsAsIs: the original is already what the playback copy would be
-// (H.264 4:2:0 SDR up to 1080p with AAC or no audio, in MP4/MOV).
-func playsAsIs(vm videoMeta, ext string) bool {
-	return (ext == "mp4" || ext == "mov") && vm.Codec == "h264" && vm.PixFmt == "yuv420p" && !vm.HDR &&
-		min(vm.Width, vm.Height) <= 1080 && (vm.Audio == "" || vm.Audio == "aac")
-}
+func playsAsIs(vm videoMeta, ext string) bool { return mediaproc.PlaysAsIs(vm, ext) }

@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strconv"
-	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -101,10 +99,6 @@ func (s *server) attention(ctx context.Context, failed int) map[string]any {
 	if lm, ok := s.media.(localMedia); ok {
 		inspect("media", lm.dir)
 	}
-	stale := false
-	if s.backupStamp != "" {
-		fi, err := os.Stat(s.backupStamp)
-		stale = err != nil || time.Since(fi.ModTime()) > backupStale
-	}
+	stale, _ := s.backupHealth(ctx)["stale"].(bool)
 	return map[string]any{"failed_jobs": failed, "offline_workers": offline, "disks": disks, "stale_backup": stale}
 }

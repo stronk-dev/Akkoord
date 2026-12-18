@@ -21,7 +21,11 @@ export async function lookupStatus(): Promise<LookupStatus | null> {
   return r.ok && r.j ? r.j : null;
 }
 
-const CSS = `.bron{border-top:1px solid var(--line,#ddd);padding:10px 0;display:grid;gap:6px}
+const CSS = `.bron-parts{position:sticky;top:-12px;z-index:2;background:var(--bg,#fff);padding:12px 0 6px;margin:-12px 0 0;gap:6px}
+.bron-part{scroll-margin-top:48px}
+.bron-part>h3{margin:10px 0 6px}
+.bron-part+.bron-part{border-top:2px solid var(--line,#ddd);margin-top:14px}
+.bron{border-top:1px solid var(--line,#ddd);padding:10px 0;display:grid;gap:6px}
 .bron:first-of-type{border-top:0}
 .bron-h{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 .bron-h b{min-width:7.5em}
@@ -86,7 +90,7 @@ interface SheetOptions {
   extra?: string;
   pick: (p: Picked) => void | Promise<void>; back: () => void; budget?: (left: number) => void;
   /** The chords search: the song's own Spotify link and chart ids rejected for this song. */
-  spotify?: string; rejected?: Set<string>; auto?: boolean;
+  spotify?: string; rejected?: () => Promise<Set<string>>; auto?: boolean;
   /** When the chords search finds nothing: type them in the editor or build a loop. */
   none?: { type: () => void; loop: () => void };
 }
@@ -141,7 +145,7 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
   };
   el.querySelector<HTMLElement>('[data-back]')!.onclick = () => o.back();
   let hits: { value: string; hit?: Hit; chart?: Progression }[] = [];
-  let lastCharts: Progression[] = [];
+  let lastCharts: Progression[] = [], lastRejected = new Set<string>();
   const form = el.querySelector<HTMLFormElement>('[data-q]');
   if (form) form.onsubmit = async e => {
     e.preventDefault();
@@ -154,9 +158,10 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
       if (o.slot === 'chords') {
         // Every proven path: the own link, MusicBrainz and Spotify by title and artist, ChoCo by title.
         const r = await discover({ artist, title, ...(o.spotify ? { spotify: o.spotify } : {}), wide: true }, true) as Awaited<ReturnType<typeof discover>> & { chart_note?: string };
-        const no = (c: Progression) => o.rejected?.has(c.id) ? 1 : 0;
+        const turned = await o.rejected?.() ?? new Set<string>();
+        const no = (c: Progression) => turned.has(c.id) ? 1 : 0;
         hits = (r.charts || []).filter(c => progressionBody(c)).sort((a, b) => no(a) - no(b)).map(c => ({ value: c.id, chart: c }));
-        lastCharts = hits.map(h => h.chart!);
+        lastCharts = hits.map(h => h.chart!); lastRejected = turned;
         msg.textContent = hits.length ? '' : (r.warnings || []).join(' ');
         if (!hits.length) none(r.chart_note || '');
       } else {
@@ -173,7 +178,7 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
       list.innerHTML = hits.map((h, i) => {
         const m = h.chart && matchText(h.chart), key = h.chart && keyCheck(h.chart, '', lastCharts).key;
         const text = h.chart ? `${esc(h.chart.source)} · ${esc(h.chart.artist)} · ${esc(h.chart.title)}` : esc(h.hit!.title);
-        const sub = h.chart ? `${o.rejected?.has(h.chart.id) ? '<b>Eerder afgewezen voor dit liedje</b> · ' : ''}${esc(m!.label)} · ${esc(m!.how)} · ${chartParts(h.chart).map(p => esc(partLabel(p))).join(', ')}${key ? ' · in ' + esc(key) + ' (geschat)' : ''} · ${esc(h.chart.license)}` :
+        const sub = h.chart ? `${lastRejected.has(h.chart.id) ? '<b>Eerder afgewezen voor dit liedje</b> · ' : ''}${esc(m!.label)} · ${esc(m!.how)} · ${chartParts(h.chart).map(p => esc(partLabel(p))).join(', ')}${key ? ' · in ' + esc(key) + ' (geschat)' : ''} · ${esc(h.chart.license)}` :
           esc([h.hit!.artist, h.hit!.album, h.hit!.year, h.hit!.duration ? fmtClock(h.hit!.duration) : '', o.slot === 'musicbrainz' && h.hit!.isrc ? 'ISRC ' + h.hit!.isrc : ''].filter(Boolean).join(' · '));
         const view = viewURL({ slot: o.slot, value: h.value });
         return `<li><div><strong>${text}</strong><div class="small">${sub}</div></div>
@@ -230,7 +235,6 @@ export interface SourcesHost {
   /** Saves one revision with this change and label; '' when saved, else a message. */
   commit(change: (body: string) => string, label: string): Promise<string>;
   revisions(): Promise<RevLabel[]>;
-  play(url: string): void;
   /** Lyrics and chords stay in the importer (LRCLIB is not a slot). */
   importText(): void;
   /** "Zoek karaoke op YouTube ↗" for the YouTube slot, or ''. */
@@ -243,13 +247,14 @@ export interface SourcesHost {
   typeChords(): void;
 }
 
-/** The Bronnen card for an open band song, in the inspector. */
-export function openSources(host: SourcesHost) {
+/** The Bronnen card for an open band song: Koppelen inside the one Bronnen panel (into), or alone in the inspector. */
+export function openSources(host: SourcesHost, into?: HTMLElement) {
   style();
-  let closed = false, suggestions: Suggestion[] = [], warnings: string[] = [], status: LookupStatus | null = null, revs: RevLabel[] = [];
+  let shut = false, suggestions: Suggestion[] = [], warnings: string[] = [], status: LookupStatus | null = null, revs: RevLabel[] = [];
   let note = '', working = false, sheet: { slot: SlotId; replace?: string; auto?: boolean } | null = null;
   let preview: { chart: Progression; others: Progression[] } | null = null;
-  const b = inspector('Bronnen', () => { closed = true });
+  const b = into ?? inspector('Bronnen', () => { shut = true });
+  const closed = () => shut || !b.isConnected;
   const dkey = 'akkoord.bronnen.niet.' + host.key;
   /** Charts the band turned down for this song: on the server, the same for every member. */
   let band = new Set<string>();
@@ -257,7 +262,7 @@ export function openSources(host: SourcesHost) {
   const when = (t: number) => new Date(t * (t < 1e12 ? 1000 : 1)).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
   function draw() {
     // An open search keeps its results: a late lookup never redraws it.
-    if (closed || sheet || preview || loop) return;
+    if (closed() || sheet || preview || loop) return;
     const song = parseSong(host.body()), off = noLookup(song), ro = host.readonly();
     const slots = slotsOf(song, off ? [] : suggestions, dismissed());
     // Chords always go through their preview, never with the other sources at once.
@@ -271,7 +276,6 @@ export function openSources(host: SourcesHost) {
         if (isLinkSlot(v.id)) body = v.links.map(l => {
           const { url, label } = linkParts(l);
           return `<div class="bron-l"><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(linkText(url))}${label ? ' · ' + esc(label) : ''} ↗</a>
-            ${v.id !== 'deezer' ? `<button class="sm" data-act="play" data-url="${esc(url)}">${icon('metro')} Meespelen</button>` : ''}
             <button class="sm" data-act="unlink" data-slot="${v.id}" data-url="${esc(url)}"${dis}>Ontkoppelen</button></div>`;
         }).join('') + `<div class="row"><button class="sm" data-act="change" data-slot="${v.id}"${dis}>Wijzigen</button></div>`;
         else if (v.id === 'musicbrainz') body = `<div class="bron-l"><a href="${esc(mbLink(v.value))}" target="_blank" rel="noopener noreferrer">Opname ${esc(v.value.slice(0, 8))}… ↗</a>${v.isrc ? `<span class="small">ISRC ${esc(v.isrc)}</span>` : ''}</div>
@@ -316,7 +320,7 @@ export function openSources(host: SourcesHost) {
     searchSheet(b, {
       slot: s.slot, artist: song.artist, title: song.title, status, replacing: !!s.replace, off: noLookup(song),
       spotify: cascadeIDs(song)?.spotify ? 'https://open.spotify.com/track/' + cascadeIDs(song)!.spotify : undefined,
-      rejected: rejected(), auto: s.auto,
+      rejected: async () => { await bandReady; return rejected() }, auto: s.auto,
       none: host.readonly() ? undefined : { type: () => host.typeChords(), loop: () => { sheet = null; loop = { verse: '', chorus: '' }; drawLoop() } },
       extra: s.slot === 'youtube' ? host.karaoke() : '',
       back: () => { sheet = null; draw() },
@@ -325,7 +329,7 @@ export function openSources(host: SourcesHost) {
         if (p.slot === 'chords' && p.chart) { sheet = null; preview = { chart: p.chart, others: p.charts || [] }; drawPreview(); return }
         const err = await save(changesFor(p, song, s.replace), sourceLabel([p.slot], s.replace ? 'gewijzigd' : 'gekoppeld', p.how));
         if (err) { const m = b.querySelector('[data-msg]'); if (m) m.textContent = err; return }
-        sheet = null; b.scrollTop = 0; void cascade();
+        sheet = null; if (into) into.scrollIntoView({ block: 'start' }); else b.scrollTop = 0; void cascade();
       },
     });
   }
@@ -450,9 +454,9 @@ export function openSources(host: SourcesHost) {
   /** On opening: only this server's own catalogue index, by the song's Spotify track. */
   async function local() {
     const ids = cascadeIDs(parseSong(host.body()));
-    if (!ids?.spotify || closed) return;
+    if (!ids?.spotify || closed()) return;
     const r = await discover({ spotify: 'https://open.spotify.com/track/' + ids.spotify }, true);
-    if (closed) return;
+    if (closed()) return;
     suggestions = localSuggestions(r.results, r.charts || [], ids.spotify);
     draw();
   }
@@ -460,11 +464,11 @@ export function openSources(host: SourcesHost) {
   async function cascade() {
     const ids = cascadeIDs(parseSong(host.body()));
     draw();
-    if (!ids || !navigator.onLine || closed) return;
+    if (!ids || !navigator.onLine || closed()) return;
     const before = note;
     note = 'Andere diensten opzoeken met de codes van dit liedje…'; draw();
     const r = await discover({ ids });
-    if (closed) return;
+    if (closed()) return;
     const found = suggestionsOf(r.results, r.charts || []);
     // Keep what the own index found for a service the lookup did not answer.
     suggestions = [...found, ...suggestions.filter(o => !found.some(f => f.slot === o.slot))];
@@ -477,7 +481,6 @@ export function openSources(host: SourcesHost) {
     if (!t || t.disabled) return;
     const act = t.dataset.act!, slot = t.dataset.slot as SlotId, song = parseSong(host.body());
     const v = slotsOf(song, suggestions, dismissed()).find(x => x.id === slot);
-    if (act === 'play') { host.play(t.dataset.url!); return }
     if (act === 'text') { host.importText(); return }
     if (act === 'ids') { void cascade(); return }
     if (act === 'dismiss' && v?.suggestion) {
@@ -535,9 +538,11 @@ export function openSources(host: SourcesHost) {
   const main = b.onclick;
   restore = () => { b.onclick = main };
   draw();
-  void Promise.all([lookupStatus(), host.revisions(), host.rejections()]).then(([s, r, no]) => {
-    status = s; revs = r; if (no) band = new Set(no);
-    if (!closed) void local();
+  // The band's rejections first: a chord search waits for them, so a turned-down chart never shows as fine.
+  const bandReady = host.rejections().then(no => { if (no) band = new Set(no) });
+  void Promise.all([lookupStatus(), host.revisions(), bandReady]).then(([s, r]) => {
+    status = s; revs = r;
+    if (!closed()) void local();
   });
 }
 

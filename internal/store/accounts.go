@@ -6,6 +6,8 @@ import (
 	"errors"
 	"sort"
 	"strings"
+
+	"github.com/stronk-dev/akkoord/internal/db"
 )
 
 // One person, several bands (docs/BANDS.md). An account holds the login,
@@ -476,6 +478,9 @@ func linkTx(ctx context.Context, tx *sql.Tx, into, from int64) ([]int64, error) 
 		ON CONFLICT(member_id) DO UPDATE SET mime = excluded.mime, bytes = excluded.bytes, updated_at = excluded.updated_at`, into); err != nil {
 		return nil, err
 	}
+	if err := moveOwnerTx(ctx, tx, from, into); err != nil {
+		return nil, err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM accounts WHERE id = ?`, from); err != nil {
 		return nil, err
 	}
@@ -533,4 +538,16 @@ func (s *Store) copySongInto(ctx context.Context, src SongDoc, fromBand string, 
 		return SongDoc{}, err
 	}
 	return s.Song(ctx, toWS, nid)
+}
+
+// moveOwnerTx hands what account from made to account into, before from
+// goes (an account merge). Rows of from's members follow by trigger; this
+// also covers rows whose member row is already gone.
+func moveOwnerTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
+	for _, c := range db.OwnerColumns {
+		if _, err := tx.ExecContext(ctx, `UPDATE `+c.Table+` SET `+c.Account+` = ? WHERE `+c.Account+` = ?`, into, from); err != nil {
+			return err
+		}
+	}
+	return nil
 }

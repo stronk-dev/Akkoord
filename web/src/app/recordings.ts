@@ -2352,8 +2352,14 @@ export async function recSong(id: number | null, context?: SourceContext) {
   barSong = id;
   const b = document.getElementById('sRecBtn');
   if (!b) return;
-  b.hidden = !id || !app.me;
-  if (!id || !app.me) { delete b.dataset.audio; return }
+  // One Bronnen button (docs/UX.md): songs.ts decides when it shows; this draws its recording count.
+  if (!id || !app.me) {
+    delete b.dataset.audio;
+    b.setAttribute('aria-label', 'Bronnen van dit liedje');
+    b.dataset.tip = 'Bronnen · een link bij dit liedje plakken';
+    b.innerHTML = `${icon('wave')}<span class="tkl"> Bronnen</span>`;
+    return;
+  }
   const l = await listCached();
   if (barSong !== id) return;
   const mine = l.filter(r => r.state !== 'uploading' && r.chapters.some(c => c.song === id));
@@ -2363,17 +2369,20 @@ export async function recSong(id: number | null, context?: SourceContext) {
   b.dataset.audio = String(mine.length > 0); // Meespelen also accepts permitted session chapters
   const label = n ? n + (n === 1 ? ' opname' : ' opnames') : '';
   b.setAttribute('aria-label', 'Bronnen van dit liedje' + (label ? ' · ' + label : ''));
-  b.dataset.tip = 'Bronnen · links, sporen en takes' + (label ? ' uit ' + label : '') + '. Eén opname kan meerdere takes bevatten.';
+  b.dataset.tip = 'Bronnen · luisteren (links, takes en sporen' + (label ? ' uit ' + label : '') + ') en koppelen (YouTube, Spotify, hoes en akkoorden). Eén opname kan meerdere takes bevatten.';
   b.innerHTML = `${icon('wave')}<span class="tkl"> Bronnen</span>${n ? ` <span class="tkn">${n}<span class="tkl"> ${n===1?'opname':'opnames'}</span></span>` : ''}`;
 }
-/** The song's takes on a timeline with the reference and A/B (the song bar's Opnames, a take's A/B vergelijken). */
-function openSongRecs(song = barSong, compare = 0) {
+/** Bronnen's Luisteren part for the song in the bar (songs.ts composes the panel): links, takes, tracks. */
+export function listenInto(box: HTMLElement) {
+  return barSong ? songRecordings(box, barSong, 0, sourceContext) : Promise.resolve();
+}
+/** A take's A/B vergelijken: the song's takes on a timeline with the reference. */
+function openSongRecs(song: number | null, compare: number) {
   if (!song) return;
-  const context = !compare && barSong === song ? sourceContext : undefined;
-  const el = inspector(`${context ? 'Bronnen' : 'Opnames'} van ${songTitle(song) || 'dit liedje'}`);
+  const el = inspector(`Opnames van ${songTitle(song) || 'dit liedje'}`);
   el.replaceChildren();
   const box = document.createElement('div'); box.id = 'sRecs'; el.append(box);
-  void songRecordings(box, song, compare, context);
+  void songRecordings(box, song, compare);
 }
 
 /** "Soort en liedje…": rename a loose recording, link it to another song, change its kind, part or eigen-werk tick. */
@@ -2934,12 +2943,6 @@ export function initRecordings() {
   });
   v.classList.toggle('lib-off', libOff);
   $('rMain').addEventListener('click', e => { if (nightCur && (e.target as HTMLElement).closest('.rl-night, .rl-nbody')) sessionClick(e, { rows: () => nightCur?.rows ?? [] }) });
-  const sb = document.createElement('button');
-  sb.id = 'sRecBtn'; sb.hidden = true; sb.setAttribute('aria-label', 'Bronnen van dit liedje');
-  sb.dataset.tip = 'Bronnen · links, sporen, takes en de referentie';
-  sb.innerHTML = icon('wave') + '<span class="tkl">Bronnen</span>';
-  sb.onclick = () => openSongRecs();
-  $('sAddLink').before(sb);
   // The editor's "Selectie publiceren": the dialog with its songs ticked.
   onEditionRequest(async ({ recording, chapters }) => { if (cur?.id === recording) await publishSelection(cur, true, chapters) });
   bind();

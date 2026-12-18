@@ -228,6 +228,7 @@ function alertText(a: Alert): string {
     case 'admin_changed': return `Beheer van deze server: ${esc(a.detail)}.`;
     case 'contact_request': return `Nieuw contactverzoek van <b>${esc(a.detail)}</b>. Accepteren, negeren of blokkeren doe je onder Ik → Privacy.`;
     case 'mod_action': return esc(a.detail);
+    case 'server_shutdown': return esc(a.detail); // the server stops: the reminders to download (shutdown.go)
     case 'mail_added': return `Er is een e-mailadres bevestigd voor je account (${esc(a.detail)}).`;
     case 'mail_changed': return `Het e-mailadres van je account is gewijzigd (nu ${esc(a.detail)}). Was jij dit niet? Verwijder het onder Ik → Account.`;
     case 'mail_removed': return `Het e-mailadres van je account is verwijderd (${esc(a.detail)}).`;

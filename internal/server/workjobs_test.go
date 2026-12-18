@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -473,16 +474,27 @@ func TestPlacementGovernsDerives(t *testing.T) {
 	if !s.derives("peaks") || !s.serverRenders() || !caps() {
 		t.Fatal("this server derives by default")
 	}
+	// Unticking Deze server leaves peaks to machines: refused while it is
+	// the last holder, then asked to confirm while no machine can take it.
+	app := func(on, confirm bool, code int) {
+		t.Helper()
+		want(t, r.ad.do("PUT", "/api/admin/machines/app/duties", map[string]any{"subject": "job:peaks", "on": on, "rev": r.machine("app").Rev, "confirm": confirm}, nil), code)
+	}
+	app(false, false, 409)
+	spare, _ := r.fakeMachine("zolder", "peaks")
+	r.duty(spare, "job:peaks", true, 200)
+	app(false, false, 409)
+	app(false, true, 200)
 	var pl struct{ Kinds []store.JobPlacement }
 	want(t, r.ad.do("GET", "/api/admin/job-placement", nil, &pl), 200)
-	rev := int64(-1)
 	for _, k := range pl.Kinds {
+		if k.Kind == "peaks" && (k.Mode != "worker" || slices.Contains(k.Machines, "app")) {
+			t.Fatalf("peaks on machines only: %+v", k)
+		}
 		if k.Kind == "peaks" {
-			rev = k.Rev
+			want(t, r.ad.do("PUT", "/api/admin/job-placement/peaks", map[string]any{"mode": "app", "fallback_s": 60, "rev": k.Rev}, nil), 409)
 		}
 	}
-	want(t, r.ad.do("PUT", "/api/admin/job-placement/peaks", map[string]any{"mode": "worker", "rev": rev}, nil), 409)
-	want(t, r.ad.do("PUT", "/api/admin/job-placement/peaks", map[string]any{"mode": "worker", "rev": rev, "confirm": true}, nil), 200)
 	if s.derives("peaks") || s.serverRenders() || caps() {
 		t.Fatal("only machines, none connected: nothing derives peaks")
 	}
@@ -500,5 +512,10 @@ func TestPlacementGovernsDerives(t *testing.T) {
 	want(t, r.ad.do("POST", "/api/admin/machines/"+id+"/revoke", map[string]any{}, nil), 204)
 	if s.derives("peaks") || caps() {
 		t.Fatal("a revoked machine still derives")
+	}
+	// The last machine with the duty goes: peaks come back to this server.
+	want(t, r.ad.do("POST", "/api/admin/machines/"+spare+"/revoke", map[string]any{}, nil), 204)
+	if !s.derives("peaks") || !caps() {
+		t.Fatal("revoking the last holder hands peaks back to this server")
 	}
 }

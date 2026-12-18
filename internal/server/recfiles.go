@@ -342,6 +342,12 @@ func (s *server) mediaFiles(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	rows := []fileRow{{Kind: "original", Bytes: s.media.Size(mOrig(it.ID, it.Ext)), Where: "server"}}
+	if p, err := s.st.MediaPlacement(r.Context(), it.ID); err == nil && p.Remote && p.Target == s.target {
+		rows[0].Where, rows[0].Verified = "server+storage", true
+		if !p.Local {
+			rows[0].Where, rows[0].Bytes = "storage", p.Size
+		}
+	}
 	if rows[0].Bytes == 0 {
 		rows[0].Bytes = it.Size
 	}

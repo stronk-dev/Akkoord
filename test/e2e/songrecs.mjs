@@ -88,6 +88,8 @@ try {
   check(await A.ev(`return document.querySelector('#inspT').textContent.includes('Bronnen') &&
     !!document.querySelector('#sRecs [data-along^="take:"]') &&
     !document.querySelector('#sLinks [data-karaoke]') && document.querySelectorAll('.song-job[role=group]').length===3`),'Bronnen groups playable takes and link search by song');
+  const parts = `return [...document.querySelectorAll('#inspB section.bron-part')].map(s=>s.dataset.part+':'+!!s.querySelector(s.dataset.part==='luisteren'?'#sRecs [data-rp]':'.bron[data-slot=spotify]')).join()`;
+  check(await A.until(`return (${parts.slice(7)})==='luisteren:true,koppelen:true'`), 'one panel: Luisteren with the takes, then Koppelen with the services', await A.ev(parts));
   const details = await A.ev(`return [...document.querySelectorAll('#sRecs .rtl > li.sr-t')].map(row=>{
     const f=row.querySelector('.source-facts');
     return {source:'take:'+row.dataset.k, text:f?.offsetHeight ? f.innerText : ''};
@@ -166,6 +168,7 @@ try {
   // ----- phone: a bottom sheet -----
   await B.size(390, 844);
   check(await open(B), 'phone: the panel opens');
+  check(await B.until(`return (${parts.slice(7)})==='luisteren:true,koppelen:true'`), 'phone: the same two parts in the sheet', await B.ev(parts));
   await shot(B, 'phone');
   const ph = await B.ev(`const p=document.getElementById('insp').getBoundingClientRect();return {l:p.left,r:p.right,b:p.bottom,t:p.top,h:innerHeight,w:innerWidth,modal:document.getElementById('insp').getAttribute('aria-modal')}`);
   check(ph.l <= 1 && ph.r >= ph.w - 1 && ph.b >= ph.h - 2 && ph.t > 40 && ph.modal === 'true', 'phone: a bottom sheet over the full width', ph);

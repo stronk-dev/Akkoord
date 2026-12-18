@@ -8,10 +8,9 @@ import (
 )
 
 type PartsPolicyReport struct {
-	Rev       int64       `json:"rev"`
-	Default   string      `json:"default"`
-	Workspace int64       `json:"workspace"`
-	Bands     []PartsBand `json:"bands"`
+	Rev     int64       `json:"rev"`
+	Default string      `json:"default"`
+	Bands   []PartsBand `json:"bands"`
 }
 
 type PartsBand struct {
@@ -42,7 +41,7 @@ type PartsPreview struct {
 }
 
 func (s *Store) PartsPolicy(ctx context.Context, gen int64) (PartsPolicyReport, error) {
-	report := PartsPolicyReport{Workspace: s.PartsWorkspace, Bands: []PartsBand{}}
+	report := PartsPolicyReport{Bands: []PartsBand{}}
 	err := s.snapshot(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, "SELECT id,policy FROM part_policy_revisions ORDER BY id DESC LIMIT 1").Scan(&report.Rev, &report.Default); err != nil {
 			return err
@@ -55,7 +54,6 @@ func (s *Store) PartsPolicy(ctx context.Context, gen int64) (PartsPolicyReport, 
  FROM part_sources r
  LEFT JOIN jobs j ON j.recording_id=r.id AND j.kind='parts'
  LEFT JOIN recording_parts t ON t.recording_id=r.id AND t.audio_rev=r.audio_rev
- WHERE ?2=0 OR r.workspace_id=?2
  )
  SELECT w.id,w.name,coalesce(p.policy,''),coalesce(sum(x.bytes),0),
  count(*) FILTER(WHERE x.state='queued' AND x.eligible),
@@ -67,7 +65,7 @@ func (s *Store) PartsPolicy(ctx context.Context, gen int64) (PartsPolicyReport, 
  FROM workspaces w
  LEFT JOIN part_policies p ON p.workspace_id=w.id
  LEFT JOIN work x ON x.workspace_id=w.id
- GROUP BY w.id ORDER BY w.name COLLATE NOCASE,w.id`, gen, s.PartsWorkspace)
+ GROUP BY w.id ORDER BY w.name COLLATE NOCASE,w.id`, gen)
 		if err != nil {
 			return err
 		}
@@ -85,7 +83,7 @@ func (s *Store) PartsPolicy(ctx context.Context, gen int64) (PartsPolicyReport, 
 }
 
 func (s *Store) validPartsPolicy(ws int64, policy string) bool {
-	return (ws == 0 || ws > 0 && s.PartsAllowed(ws)) && (policy == "all" || policy == "takes" || ws > 0 && policy == "")
+	return ws >= 0 && (policy == "all" || policy == "takes" || ws > 0 && policy == "")
 }
 
 func (s *Store) PreviewPartsPolicy(ctx context.Context, ws int64, policy string, gen int64) (PartsPreview, error) {

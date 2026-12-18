@@ -63,11 +63,12 @@ function features(p: BandPlan) {
     return `<li class="${on && server ? 'yes' : 'no'}">${icon(on && server ? 'check' : 'x')}<span><b>${title}</b> <span class="small">· ${state}${on && server && hint ? ' · ' + hint : ''}</span></span></li>`;
   };
   const f = p.features, a = p.available;
+  // Live is not built yet: no band reads it as something their plan lacks.
   return `<ul class="bplfeat" aria-label="Wat jullie plan bevat">
     ${row(f.parts !== 'off', a.parts, 'Partijen', PARTS[f.parts])}
     ${row(f.video, a.video, 'Video’s verwerken')}
     ${row(f.alignment, a.alignment, 'Automatisch uitlijnen')}
-    ${row(f.live, a.live, 'Live uitzenden')}
+    ${a.live ? row(f.live, a.live, 'Live uitzenden') : ''}
     ${row(p.may_invite, true, 'Nieuwe mensen uitnodigen')}
     ${row(p.may_public, true, 'Openbare bandpagina')}
   </ul>`;

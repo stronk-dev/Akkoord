@@ -195,7 +195,7 @@ func jobPermitted(alias string) string {
 	return fmt.Sprintf(`(CASE
  WHEN %[1]s.kind='parts' THEN EXISTS (SELECT 1 FROM part_sources src WHERE src.id=%[1]s.recording_id AND src.workspace_id=%[1]s.workspace_id AND src.eligible)
  WHEN %[1]s.kind IN ('align','align-vocal') THEN EXISTS(SELECT 1 FROM band_features cap WHERE cap.workspace_id=%[1]s.workspace_id AND cap.alignment)
- WHEN %[1]s.kind IN ('mprep','mstream') THEN EXISTS(SELECT 1 FROM media md JOIN band_features cap ON cap.workspace_id=md.workspace_id
+ WHEN %[1]s.kind IN ('mclean','mprep','mstream') THEN EXISTS(SELECT 1 FROM media md JOIN band_features cap ON cap.workspace_id=md.workspace_id
  WHERE md.id=%[1]s.media_id AND md.workspace_id=%[1]s.workspace_id AND (md.kind!='video' OR cap.video))
  ELSE 1 END)`, alias)
 }

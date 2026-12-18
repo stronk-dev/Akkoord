@@ -86,7 +86,8 @@ function listenLine(it: Item) {
   const d = docs.get(it.version || it.song);
   const links = linkSources(d && parseSong(d.body).meta.link);
   const via = listening.get(it);
-  const path = '/liedjes/' + it.song + '?bronnen=1' + (it.version ? '&amp;versie=' + it.version : '');
+  // Nothing to play yet: Bronnen opens at Koppelen to link a source.
+  const path = '/liedjes/' + it.song + '?bronnen=' + (via ? '1' : 'koppelen') + (it.version ? '&amp;versie=' + it.version : '');
   const buttons = links.map((l,i) => `<button type="button" class="sm" data-a="listenlink" data-link-index="${i}">${icon('listen')} ${l.label}${links.length>1?' '+(i+1):''} afspelen</button>`).join('');
   return `<div class="listen-via small"><strong>${via ? 'In de rij · ' + via : links.length ? 'Los afspelen · geen bandtake' : 'Geen opname of afspeellink'}</strong>
     ${it.transpose ? `<span>Setlijst ${fmtSteps(it.transpose)} · ${via ? 'controleer Toonhoogte in de speler' : 'links veranderen niet van toonhoogte'}</span>` : ''}

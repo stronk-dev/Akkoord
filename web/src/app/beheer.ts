@@ -7,22 +7,26 @@ import { icon } from './icons.ts';
 import { reauth } from './security.ts';
 import { onLive } from './live.ts';
 import { badgePills, bandStateText, type Badge } from './badges.ts';
-import { workerCSS, machinesLayout, serverCard, processingCard, storageCard, whereRows, type StorageWorker, type PlacementBand, type PlacementReport, type MachineFacts } from './adminworkers.ts';
-import { drawPlacement, drawRuns, runsCSS, jobLabels } from './adminruns.ts';
-import { drawLinked, linkedCSS } from './adminmachines.ts';
+import { workerCSS, partsState, storageState, type StorageWorker, type PlacementBand, type PlacementReport } from './adminworkers.ts';
+import { drawRuns, runsCSS } from './adminruns.ts';
+import { drawMachineCards, linkedCSS, machinesLayout } from './adminmachines.ts';
+import type { OvMachine, Overview as MachinesOverview } from './machinesview.ts';
+import { bytes } from './units.ts';
 import { drawStemLoad, stemLoadCSS, type StemInfo } from './stemload.ts';
 import { drawPartPolicy, partPolicyCSS } from './partpolicy.ts';
 import { catalogueAdmin, catalogueWhere } from './catalogueadmin.ts';
 import { drawServerTab } from './about.ts';
 import { drawMailAdmin } from './adminmail.ts';
+import { drawLifecycle, lifecycleCards, lifecycleCSS, type Shutdown } from './adminlifecycle.ts';
+import { drawBackup } from './adminbackup.ts';
 
 interface Pause { on: boolean; message: string }
 interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number; push: boolean; public_agenda: boolean; release_covers: boolean; default_plan: string; plan_grace_days: number; inactive_months: number }
 type Parts = 'auto'|'request'|'off';
 interface Features { parts: Parts; video:boolean; alignment:boolean; live:boolean }
-interface Ceilings extends Omit<Features,'parts'> { parts_workspace?:number; parts:boolean; parts_online:boolean; media:boolean; max_recording_mb:number; max_media_mb:number; media_quota_mb:number }
+interface Ceilings extends Omit<Features,'parts'> { parts:boolean; parts_online:boolean; media:boolean; max_recording_mb:number; max_media_mb:number; media_quota_mb:number }
 interface Plan extends Features { max_file_mb:number; rev:number; key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number; description?: string; offered?: boolean }
-interface Overview extends Attention { ceilings: Ceilings; config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number }
+interface Overview extends Attention { ceilings: Ceilings; config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number; shutdown?: Shutdown | null }
 interface Snap { id?: number; who?: string; text: string; at?: number; reported?: boolean }
 interface Report { id: number; kind: string; target: number; target_label: string; target_band?: string; reporter: string; category: string; note?: string; snapshot: Snap[]; state: 'open' | 'actioned' | 'dismissed'; decided_by?: string; decided_at?: number; at: number; probation?: boolean; hidden?: boolean; frozen_until?: number; band_state?: string }
 interface ModEntry { id: number; at: number; actor: string; action: string; target: string; report?: number; reason?: string }
@@ -30,7 +34,7 @@ interface Held { ref: string; band: string; band_id: number; by: string; tier: s
 interface Trust { probation_until?: number; frozen_until?: number; invited_by?: string[]; actions?: number }
 interface PlanReq { id: number; band: number; band_name: string; current_plan: string; by: string; plan: string; plan_label: string; note: string; state: string; created: number; decided_by?: string; decision_note?: string; decided_at?: number }
 interface Req { id: number; state: string; name: string; band: string; note: string; contact?: string; created: number; expires: number; decided_by?: string; decided_at?: number; decision_note?: string; same_client: number; band_id?: number }
-interface BandState { state: 'active' | 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend' | 'opheffen'; note?: string; since?: number; closes?: number }
+interface BandState { state: 'active' | 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend' | 'opheffen' | 'shutdown'; note?: string; since?: number; closes?: number }
 interface ABand { rev:number; effective:Features; overrides:Partial<Features>; recordings:number; media:number; id: number; name: string; slug: string; members: number; storage: number; parts_bytes?: number; plan: string; allowed: boolean; status: BandState; created: number; last_active?: number; badges: Badge[]; invite_review?: boolean; plan_until?: number }
 interface Acct { email?:string; has_password:boolean; passkeys:number; last_active?:number; id: number; name: string; names: string[]; bands: string[]; username?: string; admin: boolean; created: number; trust?: Trust; mediator?: boolean; deleted?: boolean; last_lid?: string[] }
 interface Entry { category:string; id: number; at: number; actor: string; action: string; target: string; detail?: string }
@@ -41,7 +45,7 @@ interface Problem { id: number; name: string; note: string; route: string; versi
 interface Policy { key: string; title: string; text: string; updated: number; template: string }
 interface Disk { total?:number; path?: string; bytes: number; free?: number }
 interface Health extends StemInfo { version: string; go: string; started: number; uptime: number; db: Disk; recordings: Disk; media: Disk; ffmpeg: boolean; open_problems: number;
-  bands: { id: number; name: string; recordings: number; media: number }[]; backup: { configured: boolean; at?: number; age?: number; stale?: boolean; missing?: boolean; stale_after: number } }
+  bands: { id: number; name: string; recordings: number; media: number }[]; backup: { configured: boolean; machine?: string; at?: number; age?: number; stale?: boolean; missing?: boolean; stale_after: number } }
 
 const PAUSES: [string, string, string][] = [
   ['invites', 'Nieuwe uitnodigingen', 'Geen band kan nog iemand uitnodigen (Band → Leden).'],
@@ -61,6 +65,7 @@ const ACTION: Record<string, string> = {
   'plein-create': 'plein gemaakt', 'plein-open': 'plein goedgekeurd', 'plein-afgewezen': 'plein afgewezen', 'plein-update': 'plein bijgewerkt',
   account_delete: 'account verwijderd (door zichzelf)', account_delete_kin: 'account verwijderd (voor nabestaanden)', account_delete_inactive: 'account verwijderd (lang niet gebruikt)', band_memoriam: 'in memoriam gezet', band_memoriam_undo: 'in memoriam teruggedraaid', band_orphaned: 'band zonder lid, alleen-lezen', band_closed: 'band opgeheven en gewist', policy: 'beleid gewijzigd', policy_reset: 'beleid terug naar sjabloon',
   problem_done: 'melding afgehandeld', problem_open: 'melding weer open',
+  shutdown: 'server stoppen gepland', shutdown_cancel: 'server stoppen afgeblazen', admin_handover: 'beheer overgedragen',
 };
 
 const CSS = `
@@ -71,6 +76,7 @@ ${workerCSS}
 ${linkedCSS}
 ${runsCSS}
 ${partPolicyCSS}
+${lifecycleCSS}
 #vAdmin{overflow:auto;width:100%;container:admin / inline-size}
 #vAdmin.active{display:block}
 .admwrap{width:100%;max-width:1024px;margin:0 auto;padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-content:start;overflow-wrap:anywhere}
@@ -257,13 +263,16 @@ ${partPolicyCSS}
 .admwrap :is(#admPushBox,#admAgendaBox,#admCoversBox,#admAccess)>section{height:100%;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:14px}
 #bandPausedBar{grid-column:1/-1;grid-row:2;display:flex;gap:10px;align-items:center;justify-content:center;padding:8px 12px;background:var(--acc);color:#fff;font-weight:600}
 #bandPausedBar[hidden]{display:none}
+body:has(#bandPausedBar:not([hidden])){grid-template-rows:auto auto minmax(0,1fr)}
+body:has(#bandPausedBar:not([hidden])) nav.rail,body:has(#bandPausedBar:not([hidden])) main,body:has(#bandPausedBar:not([hidden])) #insp{grid-row:3}
+@media (max-width:700px){body:has(#bandPausedBar:not([hidden])){grid-template-rows:auto auto minmax(0,1fr) auto}body:has(#bandPausedBar:not([hidden])) nav.rail{grid-row:4}}
 #bandPausedBar[data-state=grace]{background:var(--card);color:var(--ink);border-bottom:2px solid var(--acc)}
 `;
 let styled = false;
 function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
 
 const day = (t?: number) => t ? new Date(t * 1000).toLocaleString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–';
-const size = (n: number) => n >= 1 << 30 ? (n / (1 << 30)).toFixed(1) + ' GB' : (n / (1 << 20)).toFixed(n < 10 << 20 && n > 0 ? 1 : 0) + ' MB';
+const size = bytes;
 
 /** An admin call; a stale sign-in asks "Bevestig dat jij het bent" once. */
 async function adm<T = any>(method: string, path: string, body?: unknown): Promise<ApiRes<T>> {
@@ -363,7 +372,7 @@ async function drawTab() {
   const band=positive(params.get('band'));
   switch(tab) {
     case 'overzicht': {
-      panel.innerHTML='<div id="admDashboard"></div><div class="admpanel" id="admEmergency"></div><div id="admBroadcast"></div>';
+      panel.innerHTML=lifecycleCards(ov.admins,ov.shutdown)+'<div id="admDashboard"></div><div class="admpanel" id="admEmergency"></div><div id="admBroadcast"></div>';
       drawPauses($('admEmergency'));
       const task=dashboard($('admDashboard'),ov,adm,ago);
       panel.querySelector<HTMLButtonElement>('[data-refresh]')!.onclick=()=>void reload();
@@ -378,6 +387,7 @@ async function drawTab() {
     case 'logboek': await drawLog(panel);break;
     case 'machines': await drawMachines(panel);break;
     case 'server': {
+      if(view==='overdragen'){await drawLifecycle(panel,adm,saved,()=>void reload());break}
       const shortcuts=[['admHealth','Status'],['admPartPolicy','Partijen'],['admJobs','Verwerking'],['admCatalogue','Liedjes'],['admAccess','Toegang'],['admPushBox','Meldingen'],['admMailBox','E-mail'],['admAgendaBox','Agenda']];
       panel.innerHTML=`<div class="admrow">${shortcuts.map(([id,label])=>`<button class="sm" data-jump="${id}">${label}</button>`).join('')}${link('Machines','machines',{},'admjump')}</div>
         <div id="admHealthBox"></div><section class="admcard" id="admPartPolicy"></section>
@@ -503,6 +513,7 @@ function drawPlans(body:HTMLElement) {
       <p class="small">Opslag is het totaal van opnames, partijen en media. Nul betekent geen extra limiet van het plan. Limieten en uitgeschakelde functies van de server blijven gelden. Automatische partijen volgen de selectie onder Server.
         Bands zien hun plan, de beschrijving en hun gebruik onder Bandinstellingen. Akkoord toont geen prijzen: zet eventuele voorwaarden zelf in de beschrijving.
         Loopt de einddatum van een band af, dan werkt alles nog tijdens het respijt. Daarna gaat de band terug naar Basis. Er wordt niets verwijderd of op slot gezet.</p>
+      ${ov!.ceilings.live?'':'<p class="small" data-live-later>Live uitzenden komt later. Bands zien het pas als het op deze server werkt.</p>'}
       <div class="admtable">${ov!.plans.map(p => planRow(p)).join('')}${planRow({ key: '', label: '', max_members: 0, storage_mb: 0, media_mb: 0, may_invite: true, may_public: true, bands: 0, rev:0, parts:'off', max_file_mb:0, video:false, alignment:false, live:false, description:'', offered:true })}</div></section>`;
   drawPlanRequests(body.querySelector<HTMLElement>('#admPlanReqs')!);
   const defaults=body.querySelector<HTMLFormElement>('#admPlanDefaults')!;
@@ -601,7 +612,8 @@ const smaller=(a:number,b:number)=>a&&b?Math.min(a,b):a||b||0;
 function ceiling(k:keyof Features) {
   const c=ov!.ceilings;
   if (k==='parts' && c.parts && !c.parts_online) return 'Machine offline';
-  if (k==='video' && c.media && !c.video) return 'Uit op de server · ffmpeg of ffprobe ontbreekt';
+  if (k==='video' && c.media && !c.video) return 'Uit op de server · geen ffmpeg hier en geen machine voor videowerk';
+  if (k==='alignment' && !c.alignment) return 'Uit op de server · geen ffmpeg hier en geen machine voor uitlijnen';
   return c[k]?'':k==='live'?'Nog niet beschikbaar':'Uit op de server';
 }
 
@@ -622,7 +634,8 @@ function planRow(p:Plan) {
     </div>
     <div class="admplanopts">
       ${toggle('may_invite','Uitnodigen',p.may_invite)}${toggle('may_public','Openbare bandpagina',p.may_public!==false)}
-      ${(['video','alignment','live'] as const).map(k=>toggle(k,features[k],p[k],ceiling(k))).join('')}
+      ${(['video','alignment'] as const).map(k=>toggle(k,features[k],p[k],ceiling(k))).join('')}
+      ${ov!.ceilings.live?toggle('live',features.live,p.live):`<input type="checkbox" name="live" hidden${p.live?' checked':''}>`}
       ${toggle('offered','Bands kunnen dit plan aanvragen',p.offered!==false)}
     </div>
     <label class="field admplandesc"><span>Beschrijving voor bands</span><textarea name="description" maxlength="600" rows="2" placeholder="Wat zit erin, en waar staan je voorwaarden">${esc(p.description||'')}</textarea></label>
@@ -701,8 +714,7 @@ async function drawBand(body:HTMLElement,id:number) {
   const select=(k:keyof Features)=>{
     const choice=b.overrides?.[k];
     const value=b.effective[k];
-    const workspace=ov!.ceilings.parts_workspace;
-    const unavailable=k==='parts' && workspace && workspace!==id?'Geen machine voor deze band':ceiling(k);
+    const unavailable=ceiling(k);
     const inherited=capText(plan[k]);
     return `<label class="field"><span>${features[k]}</span><select name="${k}">
       <option value=""${choice==null?' selected':''}>Plan · ${inherited}</option>
@@ -728,7 +740,7 @@ async function drawBand(body:HTMLElement,id:number) {
     </section>
     <form class="admcard" id="admExceptions"><h3>Rechten en uitzonderingen</h3>
       <p class="small">${esc(plan.label)} · uitnodigen ${capText(plan.may_invite)} · openbare bandpagina ${capText(plan.may_public!==false)}. De server bepaalt wat beschikbaar is.</p>
-      <div class="admfeature">${keys.map(select).join('')}</div>
+      <div class="admfeature">${keys.map(k=>k!=='live'||ov!.ceilings.live?select(k):`<select name="live" hidden><option value=""${b.overrides?.live==null?' selected':''}></option><option value="on"${b.overrides?.live===true?' selected':''}></option><option value="off"${b.overrides?.live===false?' selected':''}></option></select>`).join('')}</div>
       <p class="small">${link('Partijen op Server','server',{focus:'admPartPolicy',band:id})} · Kies welke opnames van deze band automatisch worden verwerkt.</p>
       <div class="admrow"><button class="sm pri" disabled>Uitzonderingen opslaan</button>
         <button type="button" class="sm" data-inherit>Alles volgens plan</button></div>
@@ -1080,10 +1092,7 @@ interface LocalAudit {
   originals:FileGroup;parts:FileGroup;derived:FileGroup;temporary:FileGroup;retiring:FileGroup;unknown:FileGroup;
   missing:number;size_mismatch:number;
 }
-function storageSize(n:number) {
-  const scale=n>=2**40?4:n>=2**30?3:n>=2**20?2:n>=1024?1:0;
-  return (n/1024**scale).toLocaleString('nl-NL',{maximumFractionDigits:2})+' '+['B','KiB','MiB','GiB','TiB'][scale];
-}
+const storageSize=bytes;
 function bindStorageAudit(box:HTMLElement) {
   const button=box.querySelector<HTMLButtonElement>('[data-audit]');
   if(!button)return;
@@ -1105,48 +1114,72 @@ function bindStorageAudit(box:HTMLElement) {
       <span>Momentopname van de lokale opnamemap. De controle vergelijkt namen en groottes met het register en verwijdert niets.${issues?' Controleer opnieuw als het kopiëren klaar is.':''}</span>`;
   };
 }
-// The Machines page reads the same snapshots as the detailed boxes, also
-// after a retry or revocation. Each box reports what it loaded; the machine
-// cards and "Wat staat waar" redraw from that, so an open storage or catalogue
-// preview, a pending placement choice and an open device profile stay intact.
-const snapshots=new WeakMap<HTMLElement,MachineFacts>();
-function observe(from:HTMLElement|null, value:MachineFacts) {
-  const panel=from?.closest<HTMLElement>('.admpanel');
-  if(!panel?.isConnected)return;
-  const facts={...snapshots.get(panel),...value};
-  snapshots.set(panel,facts);
-  if(!panel.querySelector('#admMachines'))return;
-  const label=(k:string)=>jobLabels[k]||k;
-  const band=facts.health?.bands?.find(b=>b.id===facts.health?.stems_worker?.workspace)?.name;
-  panel.querySelector('#admThis')!.innerHTML=serverCard(facts,label,size,ago);
-  panel.querySelector('#admCompute [data-summary]')!.innerHTML=processingCard(facts,label,band);
-  panel.querySelector('#admMirror')!.innerHTML=storageCard(facts,storageSize);
-  panel.querySelector('[data-where-rows]')!.innerHTML=whereRows(facts,size,ago);
-}
+// The Partijen machine's state, from the last health snapshot: its Partijen
+// row and the device load in its card's Details. Also the queue notes.
+const healthSeen=new WeakMap<HTMLElement,Health>();
 
 // ---------- Beheer → Machines ----------
 async function drawMachines(panel:HTMLElement) {
   panel.innerHTML=machinesLayout();
-  panel.addEventListener('click',async e=>{
-    const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-jump]');
-    if(button?.dataset.jump)jump(panel,button.dataset.jump);
-  });
-  const health=async()=>{
+  const root=$('admMachines');
+  let health:Health|null=null, placement:PlacementReport|null=null;
+  const readHealth=async()=>{
     const r=await adm<Health>('GET','/api/admin/health');
-    observe(panel,{health:r.ok?r.j:null});
-    return r.ok?r.j:null;
+    health=r.ok?r.j:null;
+    if(health)healthSeen.set(panel,health);
+    return health;
   };
-  const load=async()=>{
-    const h=await health();
-    const box=panel.querySelector<HTMLElement>('#admLoad');
-    if(!h||!box||!(h.stems||h.stems_queue))return;
-    box.hidden=false;
-    drawStemLoad(box,h,health);
+  // The machine that makes Partijen: the one the health report names, else
+  // the first with the duty.
+  const partsMachine=(o:MachinesOverview)=>{
+    const live=o.machines.filter(m=>m.state!=='revoked'&&m.duties.includes('job:parts'));
+    return live.find(m=>m.id===health?.stems_worker?.machine)||live[0];
   };
-  const placement=()=>drawPlacement($('admPlacement'),adm,j=>observe($('admPlacement'),{jobs:j}));
-  await Promise.all([load(),drawLinked($('admLinked'),adm,()=>{void health(); void placement(); void drawStorage($('admStorage'))}),drawStorage($('admStorage')),placement(),
+  let current:MachinesOverview|null=null;
+  const paintParts=(o:MachinesOverview)=>{
+    const m=partsMachine(o);
+    if(!m)return;
+    const row=root.querySelector<HTMLElement>(`[data-machine="${m.id}"] [data-row="job:parts"]`);
+    if(!row)return;
+    const [label,hint,warn]=partsState(health,placement);
+    const st=row.querySelector<HTMLElement>('[data-status]')!;
+    st.innerHTML=`<span class="admpill${warn?' warn':''}" data-parts-state>${esc(label)}</span>${st.innerHTML?' '+st.innerHTML:''}`;
+    if(hint)row.insertAdjacentHTML('beforeend',`<p class="small admworkerhint${warn?' warn':''}" data-parts-hint>${hint}</p>`);
+  };
+  const hooks={
+    // The overview being drawn decides, not the previous one: a duty given
+    // since the last draw puts the device load on its card at once.
+    extra:(m:OvMachine,o:MachinesOverview)=>partsMachine(o)?.id===m.id?'<div id="admLoad"></div>':'',
+    drawn:(o:MachinesOverview)=>{
+      current=o;
+      paintParts(o);
+      const box=root.querySelector<HTMLElement>('#admLoad');
+      if(box&&health)drawStemLoad(box,health,async()=>{ const h=await readHealth(); if(current){ const st=root.querySelectorAll('[data-parts-state],[data-parts-hint]'); st.forEach(e=>e.remove()); paintParts(current) } return h });
+    },
+    changed:()=>{ void drawStorage($('admStorage')) },
+  };
+  await readHealth();
+  const first=await drawMachineCards(root,adm,hooks);
+  current=first;
+  await Promise.all([drawStorage($('admStorage'),0,false,p=>{ placement=p; if(current){ root.querySelectorAll('[data-parts-state],[data-parts-hint]').forEach(e=>e.remove()); paintParts(current) } }),
     drawRuns($('admRunList'),{...runs(),title:'Taken'}),
-    catalogueWhere($('admCatWhere'),adm,saved,where=>observe(panel,{catalogue:where}))]);
+    catalogueWhere($('admCatWhere'),adm,saved,()=>{})]);
+  // Live: a fresh snapshot every 5 s while the page is visible. Cards are
+  // redrawn only when something changed and nothing in them has focus.
+  // What a redraw would change: states, duties and the summary, not the
+  // queue counts that move with every job.
+  const key=(o:MachinesOverview)=>JSON.stringify([o.listener,o.summary,o.subjects.map(x=>[x.subject,x.waiting,Object.entries(x.cells).map(([id,c])=>[id,c.mark,c.delay_s])]),
+    o.machines.map(m=>[m.id,m.status,m.paused,m.duties,m.rows.map(r=>[r.subject,r.held,r.can,r.reserve_s,r.status])])]);
+  let last=current?key(current):'';
+  const timer=setInterval(async()=>{
+    if(!root.isConnected){clearInterval(timer);return}
+    if(document.hidden||document.querySelector('dialog[open]')||root.querySelector('#admMachineCards :focus'))return;
+    const r=await adm<MachinesOverview>('GET','/api/admin/machines/overview');
+    if(!r.ok||!root.isConnected||key(r.j)===last)return;
+    last=key(r.j);
+    await readHealth();
+    await drawMachineCards(root,adm,hooks,r.j);
+  },5000);
 }
 interface DerivedBand { id:number; band:string; proxy:number; peaks:number; short:number; chapter:number; video:number; images:number }
 // What one band's derived files take, by kind: no titles, no per-recording list.
@@ -1159,11 +1192,11 @@ function derivedLine(d:DerivedBand|undefined) {
     <span>Blijven op deze server. Akkoord maakt ze opnieuw uit de originelen.</span>
     <span><button type="button" class="sm" data-derive>Opnieuw maken wat ontbreekt</button></span>`;
 }
-async function drawStorage(box:HTMLElement, band=0, fixed=false) {
+async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:PlacementReport|null)=>void) {
   const derivedReq=fixed?null:adm<{bands:DerivedBand[]}>('GET','/api/admin/storage/derived');
   const r=await adm<PlacementReport>('GET','/api/admin/storage');
   const derived=derivedReq?(await derivedReq):null;
-  if(!fixed)observe(box,{placement:r.ok?r.j:null});
+  report?.(r.ok?r.j:null);
   if(!r.ok){box.textContent='Opnameopslag laden lukte niet.';return}
   const data=r.j;
   const {space, transfers:t,worker}=data;
@@ -1191,18 +1224,22 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
     ${inherit?`<option value="" ${worker&&!worker.session?"disabled":""}>Standaard · ${labels[data.default]}</option>`:''}
     ${Object.entries(labels).map(([v,label])=>`<option value="${v}" ${key===v?'selected':''} ${v.includes('s3')&&(!data.s3&&!worker?.healthy||v==='s3'&&worker&&!worker.remote_only)?'disabled':''}>${label}</option>`).join('')}</select></label>`;
   const save='<button class="sm" disabled>Opslaan</button>';
-  box.innerHTML=`<div class="admrow"><h3>${icon('wave')} Opslag van opnames</h3><button class="sm" data-refresh>Vernieuwen</button></div>
+  const [stLabel,stHint,stWarn]=storageState(data);
+  box.innerHTML=`<div class="admrow"><h3 class="grow">${icon('wave')} Opslag van opnames</h3>${fixed?'':`<span class="admpill${stWarn?' warn':''}" data-storage-state>${esc(worker?.name&&worker.machine?worker.name+' · ':'')}${esc(stLabel)}</span>`}<button class="sm" data-refresh>Vernieuwen</button></div>
+    ${!fixed&&stHint?`<p class="small admworkerhint${stWarn?' warn':''}" data-storage-hint>${stHint}</p>`:''}
+    ${!fixed&&worker?.machine?`<p class="small" data-protection>${storageProtection(worker)}</p>`:''}
     <p class="small" data-space>${space.known?size(space.free)+' vrij':'Vrije ruimte onbekend'} · ${size(space.reserve)} reserve · ${size(space.pending)} voor lopende uploads</p>
     ${space.paused?'<p role="alert">Weinig schijfruimte. Verwerking wacht tot er weer ruimte is. Maak ruimte vrij voor nieuwe uploads.</p>':''}
-    ${(worker||data.s3)&&totals('Total')?`<h4>${worker?'Op '+(worker.name||'de opslagmachine'):'In S3'} · ${fixed?'deze band':'alle bands'}</h4>
+    ${(worker||data.s3)&&totals('Total','Media')?`<h4>${worker?'Op '+(worker.name||'de opslagmachine'):'In S3'} · ${fixed?'deze band':'alle bands'}</h4>
     <div class="admStorageUsage">
     ${copies('Originelen',totals('Total'),totals('Remote'),totals('OriginalBytes'),totals('RemoteBytes'))}
     ${copies('Partijen',totals('Sets'),totals('RemoteSets'),totals('PartBytes'),totals('RemotePartBytes'))}
-    </div><p class="small">Lokale bestanden · ${storageSize(totals('LocalBytes','LocalPartBytes'))} aan originelen en partijen. De telling omvat ook opnames die alleen lokaal blijven.</p>`:''}
+    ${totals('Media')?copies('Foto’s en video’s',totals('Media'),totals('RemoteMedia'),totals('MediaBytes'),totals('RemoteMediaBytes')):''}
+    </div><p class="small">Lokale bestanden · ${storageSize(totals('LocalBytes','LocalPartBytes','LocalMediaBytes'))} aan originelen, partijen, foto’s en video’s. De telling omvat ook opnames die alleen lokaal blijven.</p>`:''}
     ${worker?`<p class="small">Bij een dubbele kopie speelt Akkoord eerst het lokale bestand af. De cache is tijdelijke ruimte voor afspelen via de opslagmachine.${!worker.remote_only?' Alleen op de opslagmachine opslaan is uitgeschakeld op de Akkoord-server.':''}</p>`:''}
     ${worker||data.s3||t.queued+t.waiting+t.running?`<p class="small">Kopieën · ${t.running} bezig · ${t.queued} in de wachtrij · ${t.waiting} wachten op een nieuwe poging</p>`:''}
     ${problems.length?`<p class="small" role="alert">Kopiëren mislukt · ${problems.join(' · ')}. Controleer de opslag en probeer het opnieuw bij Verwerking.</p>`:''}
-    <p class="small">${worker||data.s3?'De keuze geldt voor originelen en partijen van alle opnames. Wie ze kan beluisteren in Akkoord blijft gelijk. Luisterkopieën blijven lokaal. Akkoord controleert de nieuwe kopie voordat de vorige verdwijnt.':'S3 is niet ingesteld op deze server. De luisterkopieën blijven altijd lokaal.'}</p>
+    <p class="small">${worker||data.s3?'De keuze geldt voor originelen en partijen van alle opnames en voor originele foto’s en video’s. Wie ze kan beluisteren of bekijken in Akkoord blijft gelijk. Luisterkopieën, weergaven en videokopieën blijven lokaal. Akkoord controleert de nieuwe kopie voordat de vorige verdwijnt.':'S3 is niet ingesteld op deze server. De luisterkopieën blijven altijd lokaal.'}</p>
     ${data.foreign?`<p class="small" role="alert">${data.foreign} bestanden horen bij een andere of niet-bereikbare opslag. Controleer de serverinstellingen.</p>`:''}
     ${data.pending_delete?`<p class="small">Nog op te ruimen · ${data.pending_delete}</p>`:''}
     ${!fixed?`<div class="admrow"><button class="sm" type="button" data-audit>Lokale bestanden controleren</button></div><div class="small" aria-live="polite" data-audit-results></div>`:''}
@@ -1216,7 +1253,7 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
     one.querySelector<HTMLSelectElement>('[name=band]')!.disabled=true;
   }
   const current=()=>Number(one?.querySelector<HTMLSelectElement>('[name=band]')?.value)||0;
-  box.querySelector<HTMLButtonElement>('[data-refresh]')!.onclick=()=>void drawStorage(box,current(),fixed);
+  box.querySelector<HTMLButtonElement>('[data-refresh]')!.onclick=()=>void drawStorage(box,current(),fixed,report);
   const bind=(form:HTMLFormElement,id:number,initial:string)=>{
     const choice=form.querySelector<HTMLSelectElement>('[name=policy]')!, button=form.querySelector('button')!;
     choice.onchange=()=>{button.disabled=choice.value===initial};
@@ -1228,12 +1265,12 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
       const policy=choice.value;
       if(worker&&(policy||data.default).includes('s3')){
         const who=id?data.bands.find(b=>b.id===id)?.band:'alle bands zonder eigen keuze';
-        const note=`Dit geldt voor alle bestaande en nieuwe opnames van ${esc(who||"deze band")}. De toegangsrechten in Akkoord blijven gelijk. ${storageProtection(worker)}`+
+        const note=`Dit geldt voor alle bestaande en nieuwe opnames, foto’s en video’s van ${esc(who||"deze band")}. De toegangsrechten in Akkoord blijven gelijk. ${storageProtection(worker)}`+
           ((policy||data.default)==='s3'?' Na controle verwijdert Akkoord de lokale originelen.':'');
         if(!await modal({title:'Opnames kopiëren?',note,ok:'Opslaan'})||!form.isConnected||policy!==choice.value){button.disabled=choice.value===initial;return}
       }
       const res=await adm('PUT','/api/admin/storage',{band:id,policy,session:worker?.session});
-      if(saved(res,'Opslagkeuze bewaard.'))await drawStorage(box,current(),fixed);
+      if(saved(res,'Opslagkeuze bewaard.'))await drawStorage(box,current(),fixed,report);
       else button.disabled=false;
     };
   };
@@ -1251,7 +1288,7 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
       if(again)again.onclick=async()=>{
         again.disabled=true;
         const res=await adm('POST','/api/admin/storage/derived',{});
-        toast(res.ok?'Ontbrekende bestanden worden gemaakt. Bekijk de voortgang bij Wat draait waar.':'Dat lukte niet. Probeer het later opnieuw.');
+        toast(res.ok?'Ontbrekende bestanden worden gemaakt. Bekijk de voortgang bij Taken.':'Dat lukte niet. Probeer het later opnieuw.');
       };
     }
   };
@@ -1264,7 +1301,7 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
 function updateQueue(panel: HTMLElement) {
   if (!ov) return;
   const c=ov.ceilings;
-  const w=snapshots.get(panel.closest<HTMLElement>('.admpanel')!)?.health?.stems_worker;
+  const w=healthSeen.get(panel.closest<HTMLElement>('.admpanel')!)?.stems_worker;
   const detail=w?.paused?'machine gepauzeerd':w?.stale?'contact verlopen':w?.model==='missing'?'model ontbreekt':w?.model==='failed'?'modelcontrole mislukt':'machine offline';
   const reason=!c.parts?'Partijen staan uit op de server':!c.parts_online?'Partijen wachten · '+detail:'';
   for (const note of panel.querySelectorAll<HTMLElement>('[data-parts-queue]')) {
@@ -1281,12 +1318,14 @@ function drawJobs(body:HTMLElement, kind?:string) { return drawRuns(body, runs()
 
 async function drawHealth(body: HTMLElement) {
   const r = await adm<Health>('GET', '/api/admin/health');
-  observe(body,{health:r.ok?r.j:null});
+  const owner=body.closest<HTMLElement>('.admpanel');
+  if(r.ok&&owner)healthSeen.set(owner,r.j);
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
   const h = r.j, b = h.backup;
   const disk = (label: string, d: Disk, hint: string) => `<div class="admcard" id="admDisk-${d===h.db?'db':d===h.media?'media':'recordings'}"><h3>${esc(label)}</h3><p><b>${size(d.bytes)}</b>${d.path ? ` <span class="small">(${esc(d.path)})</span>` : ''}</p>
     <p class="small">${d.free!=null ? `${size(d.free)} vrij op die schijf. ${d.total?Math.round((1-d.free/d.total)*100)+'% bezet. ':''}` : ''}${hint}</p></div>`;
-  const backup = !b.configured ? `<p>Niet ingesteld.</p><p class="small">Start de server met <code>-backup-stamp /pad/naar/laatste-backup</code> en laat je back-up (Litestream, rsync van opnames en media) dat bestand aanraken na elke geslaagde run (<code>touch</code>). Dan zie je hier hoe oud de laatste is.</p>`
+  const backup = b.machine !== undefined ? `<div data-machine-backup><p class="small">Back-ups laden…</p></div>`
+    : !b.configured ? `<p>Niet ingesteld.</p><p class="small">Vink op de kaart van een gekoppelde machine <b>Back-ups van de database</b> aan bij ${link('Machines','machines')}: dan maakt Akkoord zelf elke 15 minuten een versleutelde back-up. Of start de server met <code>-backup-stamp /pad/naar/laatste-backup</code> en laat je eigen back-up (Litestream, rsync van opnames en media) dat bestand aanraken na elke geslaagde run (<code>touch</code>).</p>`
     : b.missing ? `<p><b>${icon('warn')} Nog nooit</b></p><p class="small">Het stempelbestand bestaat (nog) niet. Draait de back-up wel?</p>`
     : `<p><b>${b.stale ? icon('warn') + ' ' : ''}${ago(b.age ?? 0)} geleden</b> <span class="small">(${day(b.at)})</span></p>${b.stale ? `<p class="small">Ouder dan ${Math.round(b.stale_after / 3600)} uur: kijk of de back-up nog draait.</p>` : '<p class="small">In orde.</p>'}`;
   body.innerHTML = `<section><h3>${icon('device')} Server</h3><p class="small">Een momentopname; herlaad dit tabblad voor nieuwe cijfers. Er gaat niets naar buiten. Wat elke machine bewaart en maakt staat bij ${link('Machines','machines')}.</p></section>
@@ -1298,6 +1337,8 @@ async function drawHealth(body: HTMLElement) {
       ${disk("Foto's en video's", h.media, 'Originelen en afgeleide bestanden.')}
     </div>
     <div id="admUsage" class="admrow"><span class="small grow">Verbruik van opnames en media per band, met de limieten van het plan.</span>${link('Bekijk per band','bands',{sort:'size'},'admjump')}</div>`;
+  const mb = body.querySelector<HTMLElement>('[data-machine-backup]');
+  if (mb) void drawBackup(mb, adm, { size, day, ago });
   function syncWorker(status: Health) {
     if (ov && body.isConnected && status.stems_queue) {
       ov.ceilings.parts_online=!!status.stems;
@@ -1549,7 +1590,7 @@ function drawPausedBar() {
   if (!el) { el = document.createElement('div'); el.id = 'bandPausedBar'; el.setAttribute('role', 'status'); $('inbox').after(el) }
   el.hidden = false;
   el.dataset.state = p.state;
-  el.innerHTML = `${icon(p.state === 'grace' ? 'warn' : 'lock')}<span>${bandStateText(p)}${p.note ? ` Bericht van de beheerder: “${esc(p.note)}”` : ''}</span>`;
+  el.innerHTML = `${icon(p.state === 'grace' ? 'warn' : 'lock')}<span>${bandStateText(p)}${p.note && p.reason !== 'shutdown' ? ` Bericht van de beheerder: “${esc(p.note)}”` : ''}</span>`; // shutdown: its notice is in the bar on top (about.ts)
 }
 
 // The header button for admins (16 Dec): a lock icon

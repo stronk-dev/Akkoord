@@ -124,6 +124,8 @@ const JOBS = {
   bandclose:      { est: 110, setup: c => [c.newBand('Wolven'), c.direct(1), c.direct(1), c.direct(1), c.newBand('Vossen'), c.db] },
   // Long-unused accounts in Beheer (Anna becomes admin by the CLI; sessions aged with sqlite3).
   inactive:       { est: 30,  setup: c => [c.newBand('Wolven'), c.direct(1), c.direct(1), c.bin, c.db] },
+  // Stopping the server and handing it over (Anna becomes admin by the CLI; the last day is moved back with sqlite3).
+  shutdown:       { est: 60,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
   // In memoriam, deletion for next of kin (Anna becomes admin by the CLI) and the farewell in Account verwijderen.
   memoriam:       { est: 45,  setup: c => [c.newBand('Wolven'), c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] },
   tracks:         { est: 40,  setup: c => [c.newBand('Sporenband'), c.newBand('Buurband')] },
@@ -138,6 +140,8 @@ const JOBS = {
   machines:       { est: 15, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3), '-fake-catalogue-worker'], setup: c => [c.newBand('Machineband'), c.bin, c.db] },
   // The machine link on a loopback port; the script starts real `akkoord machine` processes.
   machinelink:    { est: 25, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Machineband'), c.bin, c.db] },
+  // A real `akkoord machine -store` holds database backups (M04).
+  backups:        { est: 25, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Back-upband'), c.bin, c.db] },
   // A member's own Spotify against the in-process stand-in (Spotify's consent page, token endpoint, Web API).
   spotify:        { est: 25, server: ['-fake-spotify'], setup: c => [c.newBand('Spotifyband'), c.bin, c.db] },
   // A stand-in storage worker that offers the catalogue, synthetic downloads.

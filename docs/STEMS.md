@@ -47,9 +47,9 @@ UX §4b (the Partijen mixer).
   `internal/server/machinelanes.go`). Job routes are never registered on the
   public app port. Routes: `GET /ready`, `POST /status`, `POST /claim`,
   `GET /source`, `POST /heartbeat`, `POST /yield`, `POST /complete`,
-  `POST /fail`. Requests with an `Origin` header are refused. An optional
-  `-stems-workspace` (or `AKKOORD_STEMS_WORKSPACE`) limits Partijen jobs, on
-  any machine, to one band; the app applies it to every claim.
+  `POST /fail`. Requests with an `Origin` header are refused. Every band gets
+  Partijen by its plan and its own choice; the old one-band limit
+  (`-stems-workspace`, `AKKOORD_STEMS_WORKSPACE`) is ignored with a log line.
 - **Jobs.** `parts` is a job kind in the persisted job table
   (`internal/store/jobs.go`, migration 0060), claimed only by machines
   with the `job:parts` duty (runner `<machine id>:parts`, `Kinds` filter,
@@ -144,7 +144,7 @@ UX §4b (the Partijen mixer).
 
 ## 6. Operations
 
-- Flags: `-machines-listen`, `-stems-workspace` (see SELFHOST.md). Runtime:
+- Flags: `-machines-listen` (see SELFHOST.md). Runtime:
   `make stems ACTION=install STEMS_DEVICES=cuda|cpu|0,2`, then
   `make machine HOST=… ADOPT=stems`; status `make stems` and Beheer → Machines.
 - Capacity per job: the source plus about 4.5 GB scratch per audio hour, plus
