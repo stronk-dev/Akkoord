@@ -52,15 +52,19 @@ try {
   });
   // Beheer → Machines holds the machine cards, the device load and the
   // storage choice; Beheer → Server keeps the Partijen policy and the queue.
+  // The device load sits in the Details of the machine that makes Partijen.
+  const openLoad = () => p.ev(`const d=document.getElementById('admLoad')?.closest('details');if(d)d.open=true;return !!d`);
   const tab = async name => {
     await p.ev(`document.querySelector('#admWrap [data-tab=${name}]').click()`);
-    check(await p.until(`return !!document.querySelector('${name==='machines'?'#admLoad:not([hidden]) button':'#admJobs [data-refresh]'}')`), 'Beheer → '+name);
+    check(await p.until(`return !!document.querySelector('${name==='machines'?'#admLoad button':'#admJobs [data-refresh]'}')`), 'Beheer → '+name);
+    if (name==='machines') await openLoad();
   };
   await p.go('/beheer');
-  check(await p.until(`return !!document.querySelector('#admSummary a[href*="admCompute"]') && !!document.querySelector('#admSummary a[href*="admMirror"]')`),'both machines are reachable from the overview');
-  await p.click('#admSummary a[href*="admCompute"]');
-  check(await p.until(`return document.activeElement?.id==='admCompute' && location.search.includes('tab=machines')`),'the processing link focuses the machine');
-  check(await p.until(`return document.querySelector('#admLoad')?.textContent.includes('Geen verbinding')`),'waiting for the first device sample');
+  check(await p.until(`return !!document.querySelector('#admSummary [data-machines-line] a[href*="admMachSummary"]')`),'the machines are reachable from the overview');
+  await p.click('#admSummary [data-machines-line] a');
+  check(await p.until(`return document.activeElement?.id==='admMachSummary' && location.search.includes('tab=machines')`),'the link opens the Machines summary');
+  check(await p.until(`return document.querySelector('#admLoad')?.textContent.includes('Geen verbinding')`, 10000),'waiting for the first device sample',
+    await p.ev(`return (document.querySelector('#admLoad')?.textContent??'no #admLoad')+' | '+[...document.querySelectorAll('#admMachineCards [data-machine]')].map(c=>c.dataset.machine+':'+c.dataset.status).join()`));
   await tab('server');
   check(await p.until(`return document.querySelector('#admPartPolicy [data-parts-queue]')?.textContent.includes('offline') &&
     (!${ff}||document.querySelector('#admJobs [data-parts-wait]')?.textContent.includes('offline'))`),'offline machine explains the queue before the first sample');
@@ -93,9 +97,8 @@ try {
   if (ff) check(await p.until(`const j=document.querySelector('.admjob');return j?.textContent.includes('Testband')&&j.textContent.includes('Mislukt')&&!!j.querySelector('[data-retry]')`), 'failed tasks first with retry');
   else check(!jobs.length,'no ffmpeg, no encoder jobs');
   for(const kind of ['parts','storage']){
-    await tab('machines');
-    await p.click(`#${kind==='parts'?'admCompute':'admMirror'} a[href*="kind=${kind}"]`);
-    check(await p.until(`return document.querySelector('#admJobs select')?.value==='${kind}'&&document.activeElement?.id==='admJobs'`),'open the '+kind+' queue from its machine');
+    await p.go(`/beheer?tab=server&focus=admJobs&kind=${kind}`);
+    check(await p.until(`return document.querySelector('#admJobs select')?.value==='${kind}'&&document.activeElement?.id==='admJobs'`),'open the '+kind+' queue');
     check(await p.ev(`const rows=await (await fetch('/api/admin/jobs?kind=${kind}')).json();
       return rows.length===document.querySelectorAll('#admJobs .admjob').length&&rows.every(j=>j.kind==='${kind}')&&
         rows.length===${jobs.filter(j=>j.kind===kind).length}`),'only jobs for '+kind);
@@ -162,20 +165,22 @@ try {
     }`);
   const refreshStorage=()=>p.click('#admStorage [data-refresh]');
   await refreshStorage();
-  check(await p.until(`const root=document.querySelector('#admStorage'),card=document.querySelector('#admMirror');return card.textContent.includes('Verbonden')&&
-    card.textContent.includes('Akkoord versleutelt de bestanden vóór verzending')&&root.querySelector('[value=s3]').disabled&&
+  check(await p.until(`const root=document.querySelector('#admStorage');return root.querySelector('[data-storage-state]')?.textContent==='zolder · Verbonden'&&
+    root.querySelector('[data-protection]')?.textContent.includes('Akkoord versleutelt de bestanden vóór verzending')&&root.querySelector('[value=s3]').disabled&&
     !root.querySelector('[value="local+s3"]').disabled`),'app encrypts before sending to the storage machine');
-  const showRole = async (sample,role,expected)=>{
-    check(await p.until(`return document.querySelector('#${role} .admpill')?.textContent==='${expected}' &&
-      document.getElementById('${role}').textContent.includes('v2026.12.17.3') &&
-      !document.querySelector('#admMachines').textContent.includes('Secret')`),sample+' reports last contact and release without private data');
+  // The Partijen state is in the Partijen row of kelder's card.
+  const partsRow=`[data-machine="${machine.id}"] [data-row="job:parts"]`;
+  const showRole = async (sample,expected)=>{
+    check(await p.until(`return document.querySelector('${partsRow} [data-parts-state]')?.textContent==='${expected}' &&
+      !document.querySelector('#admMachines').textContent.includes('Secret')`),sample+' shows in the Partijen row without private data',
+      await p.ev(`return document.querySelector('${partsRow}')?.textContent`));
     for(const [w,h] of sizes){
       await p.size(w,h);
-      await p.ev(`document.getElementById('${role}').scrollIntoView({block:'center',behavior:'instant'})`);
-      check(await p.ev(`return [...document.querySelectorAll('#admMachines,.admcard#${role},#${role} dd,#${role} button')].every(e=>{
-        const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1
-      })`),sample+' worker card and actions fit at '+w);
-      if(sample==='stale')check(await p.ev(`const hint=document.querySelector('#${role} .admworkerhint');
+      await p.ev(`document.querySelector('${partsRow}').scrollIntoView({block:'center',behavior:'instant'})`);
+      check(await p.ev(`const c=document.querySelector('${partsRow}').closest('.admcard');return [...document.querySelectorAll('#admMachines')].concat(c,...c.querySelectorAll('dd,button,[data-row]')).every(e=>{
+        const r=e.getBoundingClientRect();return !r.width||(r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1)
+      })`),sample+' machine card and actions fit at '+w);
+      if(sample==='stale')check(await p.ev(`const hint=document.querySelector('${partsRow} [data-parts-hint]');
         return !!hint && getComputedStyle(hint).display==='block' && hint.querySelectorAll('code').length &&
           [...hint.querySelectorAll('code')].every(c=>c.offsetWidth<=hint.clientWidth) && hint.offsetHeight<120`),
         sample+' recovery instructions stay together at '+w);
@@ -185,34 +190,34 @@ try {
   const sample={version:'v2026.12.17.3',device:'cuda:0',devices:[card('cuda:0','')],slot:42};
   check((await send('/status',{...sample,model:'missing'})).ok,'the worker can report a missing model without a path');
   await p.click('#admLoad button');
-  await showRole('missing','admCompute','Model ontbreekt');
+  await showRole('missing','Model ontbreekt');
   check(await p.ev(`const h=await (await fetch('/api/admin/health')).json();
     return !h.stems&&h.stems_worker.seen>0&&h.stems_worker.model==='missing'&&!('workspace' in h.stems_worker)`),'failed preflight keeps authentication evidence but is unavailable');
   check((await send('/status',{...sample,model:'ready'})).ok,'the worker can recover');
   for(const [mode,label] of [['idle','In rust'],['stale','Contact verlopen']]){
     await p.ev(`window.workerState='${mode}'`);
     await p.click('#admLoad button');
-    await showRole(mode,'admCompute',label);
+    await showRole(mode,label);
   }
   // A machine that no longer holds recordings: this server keeps them.
   await p.ev(`delete window.workerState;window.workerSample.machine=''`);
   await refreshStorage();
-  check(await p.until(`const c=document.getElementById('admMirror');return c.querySelector('.admpill')?.textContent==='Geen machine'&&c.textContent.includes('Opnames bewaren')`),'no machine holds recordings: the card says how to give one the duty');
+  check(await p.until(`const c=document.getElementById('admStorage');return c.querySelector('[data-storage-state]')?.textContent==='Geen machine'&&c.querySelector('[data-storage-hint]').textContent.includes('Kopie van opnames en Partijen')`),'no machine holds recordings: the box says how to give one the duty');
   await p.ev(`window.workerSample.machine='m_fixture'`);
   await refreshStorage();
-  check(await p.until(`return document.querySelector('#admMirror .admpill')?.textContent==='Verbonden'`),'storage machine restored in the fixture');
+  check(await p.until(`return document.querySelector('#admStorage [data-storage-state]')?.textContent==='zolder · Verbonden'`),'storage machine restored in the fixture');
   await report(false);
   await p.click('#admLoad button');
   check(await p.until(`return document.querySelector('#admLoad')?.textContent.includes('Videoverwerking bezig')`),'measurement restored');
   await p.click('#admStorage [data-audit]');
   check(await p.until(`return document.querySelector('[data-audit-results]').textContent.includes('verwijdert niets')`),'compare local recording files without a deletion');
-  check(await p.ev(`const card=document.querySelector('#admMirror');return card.textContent.includes('zolder')&&card.textContent.includes('Machinekoppeling')&&
-    !card.querySelector('[data-trust],[data-revoke]')&&!document.querySelector('#admStorage [value="s3+local"]')&&document.querySelector('#admStorage').textContent.includes('op zolder')`),'the storage card names the machine and its link, a single machine copy, no separate trust or revoke');
+  check(await p.ev(`const box=document.querySelector('#admStorage');return box.querySelector('[data-storage-state]').textContent.includes('zolder')&&
+    !box.querySelector('[data-trust],[data-revoke]')&&!box.querySelector('[value="s3+local"]')&&box.textContent.includes('op zolder')`),'the storage box names the machine, a single machine copy, no separate trust or revoke');
   for(const [w,h] of sizes){
     await p.size(w,h);
-    await p.ev(`document.querySelector('#admMirror').scrollIntoView({block:'start',behavior:'instant'});window.scrollBy(0,-65)`);
+    await p.ev(`document.querySelector('#admStorage').scrollIntoView({block:'start',behavior:'instant'});window.scrollBy(0,-65)`);
     await sleep(160);
-    check(await p.ev(`return [...document.querySelectorAll('#admStorage,#admMirror,#admMirror dd,#admMirror button,#admStorage button,#admStorage select')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'storage machine status and actions fit at '+w);
+    check(await p.ev(`return [...document.querySelectorAll('#admStorage,#admStorage [data-storage-state],#admStorage button,#admStorage select')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'storage machine status and actions fit at '+w);
     if(shots){
       await p.shot(shots+'/worker-'+w+'.png');
       await p.ev(`document.querySelector('[data-audit-results]').scrollIntoView({block:'center',behavior:'instant'})`);
@@ -224,11 +229,11 @@ try {
   await p.click('.dlg[open] [type=button]');
   await p.ev(`Object.assign(window.workerSample,{healthy:false,connected:false,ready:false,encrypted:false})`);
   await refreshStorage();
-  check(await p.until(`const card=document.querySelector('#admMirror');return card.textContent.includes('Contact verlopen')&&
-    card.textContent.includes('beluisteren')&&document.querySelector('#admStorage [value="local+s3"]').disabled`),'offline blocks new copies and explains plaintext access');
+  check(await p.until(`const box=document.querySelector('#admStorage');return box.querySelector('[data-storage-state]')?.textContent==='zolder · Contact verlopen'&&
+    box.querySelector('[data-protection]')?.textContent.includes('beluisteren')&&box.querySelector('[value="local+s3"]').disabled`),'offline blocks new copies and explains plaintext access');
   await p.ev(`window.fetch=window.vaultFetch;delete window.vaultFetch;delete window.workerSample`);
   await refreshStorage();
-  check(await p.until(`return document.querySelector('#admMirror .admpill')?.textContent==='Geen machine'`),'without a machine holding recordings the real view is restored');
+  check(await p.until(`return document.querySelector('#admStorage [data-storage-state]')?.textContent==='Geen machine'`),'without a machine holding recordings the real view is restored');
   await report(true);
   await p.click('#admLoad button');
   check(await p.until(`return document.querySelector('#admLoad progress')?.value===.47 && !!document.querySelector('#admLoad details[open]')`),'refresh shows active separation and retains the expanded profile');
@@ -269,6 +274,8 @@ try {
     const {lease}=await (await send('/claim',{short:false})).json();
     check(!!lease && (await send('/heartbeat',{progress:.4},lease)).ok,'the worker picks up a pre-existing original');
     await p.go('/beheer?tab=machines');
+    await p.until(`return !!document.querySelector('#admLoad dd')`);
+    await openLoad();
     check(await p.until(`return [...document.querySelectorAll('#admLoad dd')].map(e=>e.textContent).join()==='1,1,0,0'`),'real admin counts include the running backfill and queued recording');
     check((await send('/yield',{},lease)).ok && (await send('/heartbeat',{progress:.8},lease)).status===409, 'released lease cannot write progress');
     check(sql("SELECT count(*) FROM jobs WHERE kind='parts' AND state='queued' AND failures=0")==='2','backfill yields without burning retries');

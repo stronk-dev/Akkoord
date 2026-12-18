@@ -1,4 +1,5 @@
 import {esc,toast, type ApiRes} from './core.ts';
+import { bytes, freeOnDisk, leftInBudget } from './units.ts';
 import {spotifyHint} from './serversetup.ts';
 import {line, type DatasetStatus} from './catstatus.ts';
 import {netCheck, netCheckStyle} from './netcheckview.ts';
@@ -21,10 +22,6 @@ type Admin=<T=any>(method:string,path:string,body?:unknown)=>Promise<ApiRes<T>>;
 const index='/api/admin/catalogue',providers='/api/admin/song-lookup';
 const names={musicbrainz:'MusicBrainz · CC0',choco:'ChoCo · CC BY',chordonomicon:'Chordonomicon · CC BY-NC'};
 const checked=(v:boolean)=>v?' checked':'';
-function bytes(n:number){
-  const k=n>=1e9?1e9:1e6;
-  return !n?'0 B':(n/k).toLocaleString('nl-NL',{maximumFractionDigits:2})+(k===1e9?' GB':' MB');
-}
 const css=`#admCatalogue{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:16px;align-items:start}
 #admCatalogue .admcard,#admCatalogue fieldset{display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
 #admCatalogue fieldset{padding:0;border:none;margin:0}
@@ -90,7 +87,7 @@ export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,
           const d=datasets?.find(d=>d.id===id);
           return `<div class="catData"><label><input type="checkbox" name="${id}"${checked(c[id as keyof typeof names])}> ${name}</label>
             <p class="small">${d?`Download ca. ${bytes(d.download)} · index ${bytes(d.disk)} · ${d.rows.toLocaleString('nl-NL')} items
-              ${d.need?`<br><span data-disk="${id}">Vraagt ${bytes(d.need)} vrij · ${free==null?'vrije ruimte onbekend':bytes(free)+' vrij'+(free<d.need?' · te weinig ruimte':'')}</span>`:''}`:'Geen meting beschikbaar'}</p>
+              ${d.need?`<br><span data-disk="${id}">Vraagt ${bytes(d.need)} vrij · ${free==null?'vrije ruimte onbekend':freeOnDisk(free)+(free<d.need?' · te weinig ruimte':'')}</span>`:''}`:'Geen meting beschikbaar'}</p>
             ${d?`<div data-ds="${id}" data-running="${d.running?'1':''}">${dsStatus(d)}</div>`:''}</div>`
         }).join('')}
         <label class="catField">MusicBrainz<select name="scope"><option value="links">Alleen opnames met ISRC of links</option><option value="all" ${c.scope==='all'?'selected':''}>Alle opnames</option></select></label>
@@ -192,7 +189,7 @@ export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,
   if(root.isConnected)await spotifyAdmin(root.querySelector<HTMLElement>('#admSpotify')!,adm,saved);
 }
 
-// Where the index lives (Beheer → Machines → Wat staat waar): on this server
+// Where the index lives (Beheer → Machines → Verplaatsen): on this server
 // or on the storage machine. A move builds on the target first, switches only
 // after the canary queries match, and removes the local index only on a
 // separate second confirmation. The dataset choices stay in the Liedjes card.
@@ -233,7 +230,7 @@ function drawWhere(box:HTMLElement,st:Status,adm:Admin,saved:(r:ApiRes,ok?:strin
   let hint=l.where==='off'&&!l.pending?'De machine met de catalogus is ingetrokken of heeft die taak niet meer. Zoeken gebruikt nu alleen de online diensten tot je hier een plek kiest. Lokaal bouwt de index opnieuw op deze server.':'';
   if(l.where==='local'&&!l.pending&&!l.offered)hint=l.paired?
     'De machine met de taak Catalogus biedt nog geen catalogus. Controleer op die machine de catalogusmap (<code>make machine CATALOGUE=…</code>).':
-    'Geen gekoppelde machine met de taak Catalogus. Geef die taak bij Gekoppelde machines aan een machine met een catalogusmap; tot dan blijft de catalogus op deze server.';
+    'Geen machine heeft de taak Catalogus. Vink Catalogus aan op de kaart van een machine met een catalogusmap; tot dan blijft de catalogus op deze server.';
   else if(l.where==='local'&&!l.pending&&!enabled)hint='Kies eerst een bron en bewaar.';
   box.innerHTML=`<style>${whereCSS}</style><h3>Catalogus</h3>
     <div class="admrow"><b>${state}</b>${l.unreachable?'<span class="admpill warn">Opslagmachine niet bereikbaar</span>':''}</div>
@@ -263,7 +260,7 @@ function drawWhere(box:HTMLElement,st:Status,adm:Admin,saved:(r:ApiRes,ok?:strin
     const download=sum(st.datasets,d=>d.download);
     preview.hidden=false;
     preview.innerHTML=`<p class="small">De opslagmachine downloadt ca. ${bytes(download)} zelf van de vaste bronnen en bouwt de index.
-      ${w?`Catalogusbudget op de opslagmachine: ${bytes(w.free)} vrij van ${bytes(w.budget)}.`:''}
+      ${w?`Catalogusbudget op de opslagmachine: ${leftInBudget(w.free)} van ${bytes(w.budget)}.`:''}
       ${l.where==='off'?'Zoeken gebruikt de online diensten tot de opslagmachine klaar is.':'Zoeken gebruikt de lokale index tot de opslagmachine klaar is. De lokale index blijft staan tot je hem apart verwijdert.'}</p>
       <div class="admrow"><button class="pri" data-where-confirm>Verhuizen naar de opslagmachine</button><button class="sm" data-where-nope>Annuleren</button></div>`;
     preview.querySelector<HTMLButtonElement>('[data-where-confirm]')!.onclick=()=>move('worker','Verhuizing gestart.');

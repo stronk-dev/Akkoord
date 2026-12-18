@@ -3,6 +3,7 @@ import { journeys, type Journey, type SetupFacts, type SetupState } from './serv
 import { icon } from './icons.ts';
 import { link, path, type Tab } from './adminlists.ts';
 import { netCheck, netCheckStyle } from './netcheckview.ts';
+import { summaryText, type Overview as MachinesOverview } from './machinesview.ts';
 
 export interface Attention {
   open_requests:number; open_reports:number; open_problems:number; held_invites:number; open_plan_requests?:number;
@@ -25,7 +26,7 @@ function tasks(o: Attention) {
     {n:o.open_reports,title:'Meldingen beoordelen',url:path('moderatie',{view:'meldingen',category:'open'})},
     {n:o.open_problems,title:'Problemen uitzoeken',url:path('moderatie',{view:'problemen',category:'open'})},
     {n:a?.failed_jobs,title:'Mislukte taken',url:path('server',{focus:'admJobs'})},
-    ...(a?.offline_workers || []).map(k=>({n:1,title:(k==='storage'?'Opslagmachine':'Machine voor Partijen')+' controleren',url:path('machines',{focus:k==='storage'?'admMirror':'admCompute'})})),
+    ...(a?.offline_workers || []).map(k=>({n:1,title:(k==='storage'?'Opslagmachine':'Machine voor Partijen')+' controleren',url:path('machines',{focus:'admMachSummary'})})),
     {n:a?.stale_backup?1:0,title:'Back-up controleren',url:path('server',{focus:'admBackup'})},
     ...(a?.disks || []).map(k=>({n:1,title:'Schijf boven 80% · '+(disks[k]||k),url:path('server',{focus:'admDisk-'+k})})),
   ].filter(x=>x.n>0);
@@ -60,8 +61,9 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{
     <div class="admrow"><h3 class="grow">${items.length?'Vraagt aandacht':'Alles bijgewerkt'}</h3><button type="button" class="sm" data-refresh>Vernieuwen</button></div>
     <div class="admattention">${items.map(t=>`<a href="${esc(t.url)}"><b>${t.n}</b> ${esc(t.title)} ${icon('right')}</a>`).join('')}</div>
     <p class="small" id="admSummary" role="status">Server controleren…</p>`;
-  const [health,info,storage,lookup,catalogue,mail]=await Promise.all([adm<Check>('GET','/api/admin/health'),adm<About>('GET','/api/admin/about'),adm<Placement>('GET','/api/admin/storage'),
-    adm<SetupFacts['lookup']>('GET','/api/admin/song-lookup'),adm<SetupFacts['catalogue']>('GET','/api/admin/catalogue'),adm<SetupFacts['mail']>('GET','/api/admin/mail')]);
+  const [health,info,storage,lookup,catalogue,mail,machines]=await Promise.all([adm<Check>('GET','/api/admin/health'),adm<About>('GET','/api/admin/about'),adm<Placement>('GET','/api/admin/storage'),
+    adm<SetupFacts['lookup']>('GET','/api/admin/song-lookup'),adm<SetupFacts['catalogue']>('GET','/api/admin/catalogue'),adm<SetupFacts['mail']>('GET','/api/admin/mail'),
+    adm<MachinesOverview>('GET','/api/admin/machines/overview')]);
   if(!el.isConnected)return;
   const summary=el.querySelector('#admSummary')!;
   const list=el.querySelector<HTMLElement>('#admSetup')!;
@@ -79,11 +81,11 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{
     setup(list,journeys({...facts,net:results}),list.querySelector('details')?.open);
   }});
   if(!health.ok){summary.textContent='Serverstatus laden lukte niet.';return}
-  const h=health.j, s=storage.ok?storage.j:null;
-  const w=h.stems_worker;
-  const processing=!o.ceilings.parts?'uit':w?.paused?'gepauzeerd':w?.stale?'contact verlopen':w?.model==='missing'?'model ontbreekt':w?.model==='failed'?'modelcontrole mislukt':o.ceilings.parts_online?'verbonden':'machine offline';
-  const storageState=s?.worker?.machine?s.worker.healthy?'verbonden':'niet beschikbaar':s?'geen machine':'onbekend';
-  summary.innerHTML=`Akkoord ${esc(h.version)} · draait ${ago(h.uptime)} · ffmpeg ${h.ffmpeg?'aan':'uit'} · ${link('Partijen · '+processing,'machines',{focus:'admCompute'})} · ${link('Opslag op een machine · '+storageState,'machines',{focus:'admMirror'})} · ${link('Machines bekijken','machines')}`;
+  const h=health.j;
+  // The same line as the top of Beheer → Machines.
+  const m=machines.ok?summaryText(machines.j):null;
+  summary.innerHTML=`Akkoord ${esc(h.version)} · draait ${ago(h.uptime)} · ffmpeg ${h.ffmpeg?'aan':'uit'}<br>
+    <span data-machines-line data-level="${m?.level||'warn'}">${link('Machines','machines',{focus:'admMachSummary'})} · ${esc(m?m.text:'Machines laden lukte niet.')}</span>`;
 }
 export const dashboardStyle=netCheckStyle+`
 #admNetCheck{display:grid;gap:6px}

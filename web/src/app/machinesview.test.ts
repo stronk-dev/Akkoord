@@ -1,0 +1,47 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { summaryText, cellText, rowStatus, whyText, type OvSummary } from './machinesview.ts';
+
+const base = (): OvSummary => ({only_app: false, problems: [], waiting: [], does: [], reserve: []});
+
+test('only Deze server', () => {
+  assert.deepEqual(summaryText({summary: {...base(), only_app: true}}), {level: 'ok', text: 'Alles draait op deze server.'});
+});
+
+test('all fine: who does what, and Deze server does the rest', () => {
+  const s = {...base(), does: [{machine: 'm1', name: 'kelder', subjects: ['recordings', 'catalogue']}, {machine: 'm2', name: 'gpu-doos', subjects: ['parts', 'video']}], reserve: ['audio']};
+  assert.equal(summaryText({summary: s}).text,
+    'Alles in orde. kelder bewaart kopieën van opnames en de catalogus; gpu-doos maakt Partijen en videokopieën; Deze server doet de rest en springt in.');
+  const idle = {...base(), does: [{machine: 'm1', name: 'schuur', subjects: []}]};
+  assert.equal(summaryText({summary: idle}).text, 'Alles in orde. schuur doet nog niets; Deze server doet de rest.');
+});
+
+test('a problem comes first, with its consequences merged', () => {
+  const since = new Date(2026, 11, 18, 14, 2).getTime() / 1000;
+  const s = {...base(), does: [{machine: 'm1', name: 'gpu-doos', subjects: ['audio']}], problems: [{machine: 'm1', name: 'gpu-doos', code: 'unreachable' as const, since,
+    consequences: [{subject: 'job:peaks', code: 'app_takes_over' as const, delay_s: 60}, {subject: 'job:proxy', code: 'app_takes_over' as const, delay_s: 60},
+      {subject: 'job:parts', code: 'waits' as const, waiting: 3}]}]};
+  const r = summaryText({summary: s}, since + 60);
+  assert.equal(r.level, 'warn');
+  assert.equal(r.text, 'gpu-doos is niet bereikbaar sinds 14:02; Deze server neemt golfvormen en luisterkopieën over na 1 min; Partijen wachten (3): geen andere machine kan het.');
+});
+
+test('cells and rows in a few words', () => {
+  assert.equal(cellText({mark: 'reserve', delay_s: 600}), 'reserve na 10 min');
+  assert.equal(cellText({mark: 'does', running: 2}), '2 bezig');
+  assert.equal(cellText({mark: 'no', why: 'no_model'}), 'geen model');
+  assert.equal(cellText({mark: 'fixed', why: 'location'}), 'altijd hier');
+  assert.equal(rowStatus({subject: 'job:peaks', group: 'make', held: true, can: true, reserve_s: 60}, true), 'reserve na 1 min');
+  assert.match(whyText('no_folder', 'class:catalogue', 'kelder'), /kelder heeft geen catalogusmap/);
+  assert.match(whyText('upload', 'job:probe', 'Deze server'), /altijd eerst hier binnenkomt/);
+});
+
+test('media and backups are Bewaren rows; the catalogue without datasets is off', () => {
+  const s = {...base(), does: [{machine: 'm1', name: 'kelder', subjects: ['recordings', 'media', 'backups']}]};
+  assert.equal(summaryText({summary: s}).text,
+    'Alles in orde. kelder bewaart kopieën van opnames, foto’s en video’s en back-ups van de database; Deze server doet de rest.');
+  assert.equal(cellText({mark: 'off', why: 'none'}), 'Uit');
+  assert.equal(rowStatus({subject: 'class:backups', group: 'keep', held: true, can: true, status: 'sealed'}, false), 'versleuteld');
+  assert.match(whyText('backups_elsewhere', 'class:backups', 'Deze server'), /Vink Back-ups aan op een machine/);
+  assert.match(whyText('media', 'class:media', 'Deze server'), /kopie van foto’s en video’s/);
+});

@@ -25,19 +25,6 @@ func (r *machineRig) availability() availability {
 	return availability{p.Available["video"], p.Available["alignment"], o.Ceilings.Video, o.Ceilings.Alignment}
 }
 
-func (r *machineRig) place(kind, mode string) {
-	r.t.Helper()
-	var pl struct{ Kinds []store.JobPlacement }
-	want(r.t, r.ad.do("GET", "/api/admin/job-placement", nil, &pl), 200)
-	for _, k := range pl.Kinds {
-		if k.Kind == kind {
-			want(r.t, r.ad.do("PUT", "/api/admin/job-placement/"+kind, map[string]any{"mode": mode, "rev": k.Rev, "confirm": true}, nil), 200)
-			return
-		}
-	}
-	r.t.Fatalf("no placement for %s", kind)
-}
-
 // Video and automatic alignment are available when the placement can run
 // them: this server's own ffmpeg or a machine holding the duty, not the
 // app host's ffmpeg alone.
@@ -52,7 +39,6 @@ func TestAvailabilityFollowsMachines(t *testing.T) {
 	// playback-copy duty does not make video available, since preparing a
 	// video still needs this server's ffmpeg.
 	id, lane := r.fakeMachine("kelder", "peaks", "mstream")
-	r.place("mstream", "auto")
 	r.duty(id, "job:mstream", true, 200)
 	r.until("lanes", func() bool { return lane().Has("job:mstream") })
 	w := fakeWorker{t, r, id, lane}
@@ -72,9 +58,6 @@ func TestAvailabilityFollowsMachines(t *testing.T) {
 	widen(&offerKinds, "mprep", "align")
 	widen(&stemload.JobKinds, "mprep", "align")
 	gpu, gpuLane := r.fakeMachine("studio", "mprep", "mstream", "align")
-	for _, k := range []string{"mprep", "align"} {
-		r.place(k, "auto")
-	}
 	for _, k := range []string{"mprep", "mstream", "align"} {
 		r.duty(gpu, "job:"+k, true, 200)
 	}
@@ -86,12 +69,15 @@ func TestAvailabilityFollowsMachines(t *testing.T) {
 		t.Fatalf("a machine holding the duties, no local ffmpeg: %+v", got)
 	}
 
-	// Placement still decides: "only this server" without ffmpeg runs nothing.
-	r.place("mstream", "app")
+	// Placement still decides: "only this server" without ffmpeg runs
+	// nothing. The mode follows the holders, so that is taking the duty
+	// away from both machines.
+	r.duty(id, "job:mstream", false, 200)
+	r.duty(gpu, "job:mstream", false, 200)
 	if got := r.availability(); got.planVideo || got.ceilVideo || !got.planAlign {
 		t.Fatalf("playback copies only on this server: %+v", got)
 	}
-	r.place("mstream", "auto")
+	r.duty(gpu, "job:mstream", true, 200)
 
 	// A machine that goes away takes its availability along.
 	want(t, r.ad.do("POST", "/api/admin/machines/"+gpu+"/revoke", map[string]any{}, nil), 204)
@@ -100,17 +86,23 @@ func TestAvailabilityFollowsMachines(t *testing.T) {
 	}
 }
 
-// With its own ffmpeg, this server shows video and alignment unless the
-// placement sends that work only to machines and none holds the duty.
+// With its own ffmpeg, this server shows video and alignment: the machines
+// page keeps those kinds on this server.
 func TestAvailabilityLocalFollowsPlacement(t *testing.T) {
 	dir := t.TempDir()
 	r := machineSetup(t, WithRecordings(filepath.Join(dir, "recordings"), 1<<20), WithMedia(filepath.Join(dir, "media"), 1<<20, 1<<30, ""), WithFFmpeg("/bin/false", "/bin/false"))
 	if got := r.availability(); got != (availability{true, true, true, true}) {
 		t.Fatalf("local ffmpeg: %+v", got)
 	}
-	r.place("align", "worker")
-	r.place("mstream", "worker")
-	if got := r.availability(); got != (availability{}) {
-		t.Fatalf("only machines, none connected: %+v", got)
+	// Video copies and alignment stay on Deze server (fixed kinds of the
+	// machines page): it cannot be unticked, so with its own ffmpeg they stay
+	// available whatever machines hold.
+	id, _ := r.fakeMachine("kelder", "peaks", "mstream")
+	r.duty(id, "job:mstream", true, 200)
+	for _, k := range []string{"align", "mstream"} {
+		r.duty(store.AppMachine, "job:"+k, false, 409)
+	}
+	if got := r.availability(); got != (availability{true, true, true, true}) {
+		t.Fatalf("fixed on this server: %+v", got)
 	}
 }

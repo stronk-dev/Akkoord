@@ -1,11 +1,11 @@
 // Database backups on a linked machine (M04, DESIGN §9 "Backups on a
 // machine"). Beheer → Server says backups are not set up and points to the
 // duty. A real `akkoord machine -store …` links; ticking "Back-ups van de
-// database bewaren" opens its backups/ folder and the app ships a sealed
-// snapshot by itself. The Server tab shows the last backup's age and size,
-// the machine and its health; "Nu back-up maken" adds one and "Hersteltest"
-// restores a disposable copy and checks it. Wat staat waar names the
-// machine. `akkoord admin backup restore -to DIR` fetches a snapshot through
+// database" under Bewaren on its card opens its backups/ folder and the app
+// ships a sealed snapshot by itself; the card and the summary line name the
+// machine. The Server tab shows the last backup's age and size, the machine
+// and its health; "Nu back-up maken" adds one and "Hersteltest" restores a
+// disposable copy and checks it. `akkoord admin backup restore -to DIR` fetches a snapshot through
 // the running server and verifies it; `-from` opens a file copied from the
 // machine with backup.key. A damaged snapshot is refused. 1440 and 390 px.
 // usage: node test/e2e/backups.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
@@ -32,7 +32,7 @@ try {
 
   // ---- not set up yet: the card points to the duty ----
   await p.go('/beheer?tab=server&focus=admBackup');
-  check(await p.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('Niet ingesteld')&&t.includes('Back-ups van de database bewaren')`, 10000),
+  check(await p.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('Niet ingesteld')&&t.includes('Back-ups van de database')`, 10000),
     'Server says backups are not set up and names the machine duty', await p.ev(`return document.querySelector('${card}')?.textContent`));
 
   // ---- a machine with a store folder links and offers backups ----
@@ -47,9 +47,9 @@ try {
   const kid = await (async () => { for (let i = 0; i < 80; i++) { const id = sql(`SELECT id FROM machines WHERE name='kluis'`); if (id) return id; await sleep(250) } return '' })();
   check(!!kid, 'kluis enrolled', log);
   await p.go('/beheer?tab=machines');
-  const box = `#admLinked [data-machine="${kid}"]`;
+  const box = `#admMachines [data-machine="${kid}"]`;
   check(await p.until(`const f=document.querySelector('${box} [data-duty="class:backups"]');return !!f&&!f.checked`, 15000),
-    'kluis offers Back-ups van de database bewaren, unticked', await p.ev(`return document.querySelector('#admLinked')?.textContent`));
+    'kluis offers Back-ups van de database under Bewaren, unticked', await p.ev(`return document.querySelector('#admMachines')?.textContent`));
   check(!existsSync(join(pool, 'backups')), 'no backups folder before the duty');
   await p.click(`${box} [data-duty="class:backups"]`);
   check(await p.until(`return document.querySelector('${box} [data-duty="class:backups"]')?.checked`, 10000), 'the duty is ticked');
@@ -62,9 +62,13 @@ try {
   check(!raw.includes('SQLite format 3') && !raw.includes('Back-upband') && !raw.includes('Anna'), 'the machine holds ciphertext only');
   check(existsSync(join(dirname(db), 'backup.key')) && !raw.includes(readFileSync(join(dirname(db), 'backup.key'), 'utf8').trim()), 'backup.key stays on the app host');
 
-  // ---- Wat staat waar names the machine ----
-  check(await p.until(`return document.querySelector('[data-where="backups"] [data-value]')?.textContent.includes('Op kluis')`, 10000),
-    'Wat staat waar: back-ups on kluis', await p.ev(`return document.querySelector('[data-where="backups"]')?.textContent`));
+  // ---- the machines page names the machine ----
+  await p.go('/beheer?tab=machines');
+  check(await p.until(`const r=document.querySelector('${box} [data-row="class:backups"]');return !!r&&r.querySelector('[data-duty]').checked&&r.querySelector('[data-status]').textContent==='versleuteld'
+      &&(document.getElementById('admMachSummary')?.textContent||'').includes('kluis bewaart back-ups van de database')`, 15000),
+    'the card and the summary: back-ups on kluis', await p.ev(`return document.getElementById('admMachSummary')?.textContent+' | '+document.querySelector('${box} [data-row="class:backups"]')?.textContent`));
+  check(await p.ev(`const r=document.querySelector('#admMachines [data-machine=app] [data-row="class:backups"]');return !!r&&!r.querySelector('[data-duty]').checked&&r.textContent.includes('Niet hier')`),
+    'Deze server keeps no backups of its own and says why');
 
   // ---- Server tab: last backup, Nu back-up maken, Hersteltest ----
   await p.go('/beheer?tab=server&focus=admBackup');

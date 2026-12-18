@@ -1,5 +1,19 @@
 [
   {
+    "id": "2026-12-18-machines-een-pagina",
+    "date": "2026-12-18",
+    "title": "Beheer: Machines op één pagina, met Deze server als machine",
+    "items": [
+      "Bovenaan Beheer → Machines staat nu één zin die zegt wat waar draait en wat waar staat, of wat er mis is en wat er intussen gebeurt. Overzicht laat dezelfde zin zien.",
+      "Elke machine heeft dezelfde kaart met één lijst om aan te vinken: Bewaren en Maken. Deze server staat er zelf als eerste bij, en zegt bij alles wat hier blijft één keer waarom.",
+      "Vink je een soort werk aan op een machine, dan blijft Deze server aangevinkt als reserve. Hoe lang die wacht, kies je in de rij van Deze server. Wat als laatste iets doet, kun je niet uitvinken.",
+      "Met twee of meer machines staat er een overzicht: per onderwerp wie het doet en wie reserve is. Een vakje brengt je naar die rij in de kaart.",
+      "Onder Bewaren staan ook foto’s en video’s (die volgen het vinkje voor kopieën van opnames) en back-ups van de database. Staan er geen datasets voor de catalogus aan, dan staat er ‘Uit’ in het overzicht; de kaart zegt waarom.",
+      "Ruimte staat overal in GB en TB, zoals schijven verkocht worden, met ‘vrij op schijf’ of ‘nog binnen budget’ erbij.",
+      "De oude blokken Bewerkingen op machines, Opslag op een machine, Gekoppelde machines en Wat draait waar zijn weg. Kopieën en de catalogus verhuis je voorlopig onder Verplaatsen."
+    ]
+  },
+  {
     "id": "2026-12-18-backups-op-machine",
     "date": "2026-12-18",
     "title": "Back-ups van de database op een gekoppelde machine",

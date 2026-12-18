@@ -870,7 +870,7 @@ func medianRun(xs []store.JobSample) (p50, perHour int64) {
 // adminJobPlacement shows and changes where each kind may run.
 //
 //	GET /api/admin/job-placement          {kinds:[{kind,mode,fallback_s,rev,queued,leased,failed,running,p50_ms,p50_hour_ms}], worker:[kinds], names:{id:name}, paused:[ids]}
-//	PUT /api/admin/job-placement/{kind}   {mode, fallback_s, rev, confirm} -> 200 {rev} | 409 stale | 409 {confirm:true}
+//	PUT /api/admin/job-placement/{kind}   {fallback_s, rev} -> 200 {rev} | 409 stale | 409 {reason:"duties"} for another mode
 func (s *server) adminJobPlacement(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "GET" {
 		ps, err := s.st.JobPlacements(r.Context())
@@ -905,17 +905,18 @@ func (s *server) adminJobPlacement(w http.ResponseWriter, r *http.Request) {
 		Mode     string `json:"mode"`
 		Fallback int64  `json:"fallback_s"`
 		Rev      int64  `json:"rev"`
-		Confirm  bool   `json:"confirm"`
 	}
 	if !readJSON(w, r, &q) {
 		return
 	}
 	kind := r.PathValue("kind")
-	if q.Mode == "worker" && !q.Confirm && !slices.Contains(s.remoteKinds(), kind) {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "no worker offers this kind", "confirm": true})
+	// The mode follows from the holders (Beheer → Machines, a duty per
+	// machine, Deze server included); only the reserve delay is set here.
+	if q.Mode != "" && q.Mode != s.jobMode(kind) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "the mode follows from the machines that do this kind", "reason": "duties"})
 		return
 	}
-	rev, err := s.st.SetJobPlacement(r.Context(), s.actor(r), kind, q.Mode, q.Fallback, q.Rev)
+	rev, err := s.st.SetJobReserve(r.Context(), s.actor(r), kind, q.Fallback, q.Rev)
 	switch {
 	case errors.Is(err, store.ErrBadPlacement):
 		writeErr(w, http.StatusBadRequest, err.Error())
