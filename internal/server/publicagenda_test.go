@@ -123,7 +123,7 @@ func TestPublicAgenda(t *testing.T) {
 	}
 
 	// Not Openbaar yet: the page is there, the event is not.
-	if code, body := page(""); code != 200 || strings.Contains(body, "De Wolven") || !strings.Contains(body, `id="empty"`) {
+	if code, body := page(""); code != 200 || strings.Contains(body, "De Wolven") || !strings.Contains(body, `id="empty"`) || !strings.Contains(body, `href="/avond?via=uitagenda"`) {
 		t.Fatalf("before Openbaar: %d %s", code, body)
 	}
 

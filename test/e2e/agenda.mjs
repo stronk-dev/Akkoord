@@ -69,6 +69,17 @@ try {
   check(!['Kerkstraat', 'Oefenhok', 'Café De Kroeg', 'Geheime', 'Sanne', 'Koperkapel'].some(w => html.includes(w)), 'never the address, the place, the note or who comes');
   check(await V.ev(`return document.title==='Uitagenda · Akkoord'&&!!document.querySelector('meta[property="og:title"]')&&document.querySelector('meta[name=description]').content.includes('2 evenementen')`), 'title, description and OpenGraph');
   check(await V.ev(`return !!document.querySelector('#regions a[href="/uitagenda?regio=utrecht"]')`), 'region filter: Utrecht offered');
+  // An organiser finds Avond aanvragen from the agenda (one tap) and, on a band page, only when the band is Boekbaar.
+  check(await V.ev(`const a=document.querySelector('header.top a#avond[href="/avond?via=uitagenda"]'),r=a?.getBoundingClientRect();return !!r&&r.width>0&&r.bottom<innerHeight`), 'organiser: Avond aanvragen in the agenda header, above the fold');
+  const pub = (await call(L, 'GET', '/api/band/page')).j?.public_url;
+  await plain(V, pub);
+  check(pub && await V.ev(`return !!document.querySelector('h1')&&!document.querySelector('a[href^="/avond"]')`), 'band page: no Avond aanvragen while the band is not Boekbaar', pub);
+  check((await call(L, 'PUT', '/api/band/boekbaar', { on: true, kinds: ['feest'], region: 'amsterdam' })).status === 200, 'setup: the band turns Boekbaar on');
+  await plain(V, pub);
+  check(await V.ev(`const a=document.querySelector('.actions a#avond'),r=a?.getBoundingClientRect();return !!r&&r.width>0&&r.bottom<innerHeight&&a.getAttribute('href').startsWith('/avond?via=')`), 'band page: Avond aanvragen in the hero once Boekbaar');
+  await V.ev(`document.querySelector('a#avond').click()`);
+  check(await V.until(`return location.pathname==='/avond'&&!!document.getElementById('avForm')&&document.querySelector('#avForm [name=via]')?.value.length>0`, 8000), 'the link opens the request form, noting where it came from');
+  await plain(V, '/uitagenda');
   if (process.env.SHOTS) {
     await V.size(1440, 1000); await sleep(200); await V.shot(`${process.env.SHOTS}/agenda-1440.png`);
     await V.size(390, 844); await sleep(200); await V.shot(`${process.env.SHOTS}/agenda-390.png`);

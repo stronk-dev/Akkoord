@@ -2108,7 +2108,8 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   voor de geluidsman* makes a read-only link (`/podiumplan/{token}`): the
   plan, inputs and note only, no lyrics, no member names beyond the labels
   you typed, no contacts, no script; revocable.
-- **Stemmen** (stage toolbar, the song menu, Ik > Dit apparaat): a tuner on
+- **Stemmen** (Oefenen's header, the stage toolbar, the song menu; U52 moved it
+  out of Ik > Dit apparaat): a tuner on
   the microphone, entirely in the browser. Explains first that nothing is
   recorded or sent; the strings of the song's tuning as chips (tap for a
   reference tone); a needle, note name and cents ("zuiver" within 3 cents);
@@ -3378,7 +3379,7 @@ today.
 | 21 display rows | Instellingen | all | rare | **I· Weergave en muziek** (four sub-blocks, rows unchanged) |
 | Spelers insluiten, YouTube-host, Spotify | Instellingen | all; Spotify when offered | once | **I· Luisteren en diensten**; V · D when Spotify expires within 14 days |
 | Tips, reminders (this band only), Meldingen op dit apparaat, e-mail kinds | Instellingen | full; mail when on | once | **I· Meldingen** (reminders: one row per band) |
-| Offline, Nu bijwerken, wissen; pedal test, tuner; panel widths | Instellingen · Dit apparaat | full / all | rare | **I· Dit apparaat** (pedal and tuner as one *Testen* row; the tuner also stays in the song and stage menus) |
+| Offline, Nu bijwerken, wissen; pedal test, tuner; panel widths | Instellingen · Dit apparaat | full / all | rare | **I· Dit apparaat** (the pedal as the *Testen* row; the tuner moved to Oefenen's header in U52 and stays in the song and stage menus) |
 | Leave a band | band menu (aanhang, wacht); Leden row (lid, invaller) | all | once | **I· Ingrijpend** (one row per band); the old places stay as shortcuts |
 | Over Akkoord, Onze afspraken, Wat is nieuw | Ik footer | all | rare | unchanged |
 

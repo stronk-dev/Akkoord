@@ -65,7 +65,7 @@ function base(): Place[] {
     { title: t('set.mailH'), where: acc, href: '/ik/account', at: '#aMail', words: 'e-mailadres mail email e-mail adres herstellen inloggen' },
     { title: 'Tips op het juiste moment', where: meld, href: '/ik/instellingen#meldingen', at: '[data-field=moments]', words: 'tips momentkaarten' },
     { title: 'Installeren als app', where: dev, href: '/ik/instellingen#dit-apparaat', words: 'app beginscherm installeren homescreen ipad iphone android' },
-    { title: t('set.tune'), where: dev, href: '/ik/instellingen', words: 'stemmen stemapparaat tuner stemmen' },
+    { title: t('set.tune'), where: 'Oefenen', href: '/oefenen', at: '#prTune', words: 'stemmen stemapparaat tuner stemmen' },
   ];
 }
 
