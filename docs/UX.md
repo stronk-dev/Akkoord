@@ -2112,7 +2112,10 @@ Rules in DESIGN §6.4. In the app:
 
 Replaces the Machines tab as built by M06–M09 and the storage and catalogue
 location parts of §4j/§4k below. Rules and API in DESIGN §9 (*Machines*,
-*One machines page*).
+*One machines page*). M10a built the summary line, the overview, the cards
+with their checklist and Deze server as a machine. Until M10c the storage
+and catalogue boxes stay under *Verplaatsen* below the cards; the job list
+keeps its filters until M10b.
 
 **What was wrong.** The tab stacked nine blocks from three generations: a
 *Deze server* card, the old *Bewerkingen op machines* and *Opslag op een

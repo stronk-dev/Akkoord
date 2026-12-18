@@ -117,15 +117,16 @@ try {
   await A.click('dialog.mlb [data-m=lbclose]');
   check(await B.ev(`return (await fetch('/api/media/${photo.id}/files')).status`) === 404, 'Bas: a photo he cannot see stays hidden');
 
-  // ----- the admin: Wat draait waar, cancel and retry, totals per band -----
+  // ----- the admin: Machines → Taken, cancel and retry, totals per band -----
   execFileSync(BIN, ['admin', 'grant', '-account', sql('SELECT id FROM accounts ORDER BY id LIMIT 1'), '-data', DB]);
   // A waiting job nobody will run soon, to cancel.
   sql(`INSERT INTO jobs(workspace_id,recording_id,kind,chapter,spec_json,state,not_before,created_at,updated_at)
     VALUES(1,${rec.id},'chapter','wacht','{}','queued',${Date.now() + 3600e3},${Date.now()},${Date.now()})`);
   const waiting = +sql(`SELECT id FROM jobs WHERE chapter='wacht'`);
   await A.go('/beheer?tab=machines&focus=admRuns');
-  check(await A.until(`return !!document.querySelector('#admRunList .admjob')&&!!document.querySelector('#admPlacement [data-kind=peaks]')`, 10000), 'Machines → Wat draait waar: placement and the job list');
-  check(await A.until(`return /± .+ per (uur opname|keer)/.test(document.querySelector('#admPlacement [data-kind=peaks] [data-typical]')?.textContent||'')`), 'a typical run per kind', await A.ev(`return document.querySelector('#admPlacement [data-kind=peaks]')?.textContent`));
+  check(await A.until(`return !!document.querySelector('#admRunList .admjob')&&!!document.querySelector('#admMachineCards [data-machine=app] [data-row="job:peaks"]')`, 10000), 'Machines: Deze server\'s checklist and the job list');
+  check(await A.until(`return /± .+ per (uur opname|keer)/.test(document.querySelector('#admMachineCards [data-machine=app] [data-typical=peaks]')?.textContent||'')`), 'a typical run per kind, in Deze server\'s Details',
+    await A.ev(`return document.querySelector('#admMachineCards [data-machine=app] details')?.textContent`));
   check(await A.ev(`return [...document.querySelectorAll('#admRunList .admjob[data-state=done] [data-runner]')].some(e=>e.textContent==='Deze server')`), 'finished jobs name the machine: Deze server');
   check(await A.ev(`return !document.querySelector('#admRunList').textContent.includes('Repetitie')`), 'no titles in the job list');
   // Filters: one kind, one place, only failures.

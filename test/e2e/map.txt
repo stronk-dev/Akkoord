@@ -80,7 +80,10 @@ internal/server/machinelanes.go machinelink machines workerjobs jobs catworker
 test/e2e/fakemachine.mjs        jobs machines
 internal/server/machines.go     machinelink machines
 internal/store/machines.go      machinelink
-web/src/app/adminmachines.ts    machinelink machines
+web/src/app/adminmachines.ts    machinelink machines jobs workerjobs bestanden admin
+internal/server/machinesview.go machines machinelink workerjobs admin
+web/src/app/machinesview.ts     machines machinelink admin jobs
+web/src/app/units.ts            machines admin jobs catworker bestanden
 internal/server/stemoutput.go   partijen jobs
 web/src/app/stemload.ts         machines jobs
 test/e2e/map_test.go            NONE

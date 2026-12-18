@@ -77,7 +77,7 @@ var adminRoutes = []string{
 	"PUT /api/admin/push",          // push.go
 	"PUT /api/admin/public-agenda", // publicagenda.go
 	// machines.go
-	"GET /api/admin/machines", "POST /api/admin/machines/codes", "POST /api/admin/machines/{id}/revoke",
+	"GET /api/admin/machines", "GET /api/admin/machines/overview", "POST /api/admin/machines/codes", "POST /api/admin/machines/{id}/revoke",
 	"PUT /api/admin/machines/{id}/duties", "GET /api/admin/machines/{id}/retire", "POST /api/admin/machines/{id}/retire", "POST /api/admin/machines/{id}/pause",
 
 	// mail.go
@@ -121,7 +121,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"PUT /api/admin/public-agenda":  s.adminPublicAgenda,  // the public agenda (publicagenda.go)
 		"PUT /api/admin/release-covers": s.adminReleaseCovers, // Covers uitbrengen binnen de server (releases.go)
 		// Enrolled machines (machines.go).
-		"GET /api/admin/machines": s.adminMachines, "POST /api/admin/machines/codes": s.adminMachineCode, "POST /api/admin/machines/{id}/revoke": s.adminRevokeMachine,
+		"GET /api/admin/machines": s.adminMachines, "GET /api/admin/machines/overview": s.adminMachinesOverview, "POST /api/admin/machines/codes": s.adminMachineCode, "POST /api/admin/machines/{id}/revoke": s.adminRevokeMachine,
 		"PUT /api/admin/machines/{id}/duties": s.adminMachineDuty, "GET /api/admin/machines/{id}/retire": s.adminRetireMachine, "POST /api/admin/machines/{id}/retire": s.adminRetireMachine, "POST /api/admin/machines/{id}/pause": s.adminPauseMachine,
 	}
 	// E-mail: the relay and its uses (mail.go).
@@ -196,6 +196,8 @@ func adminErr(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusNotFound, "not found")
 	case errors.Is(err, store.ErrStale):
 		writeErr(w, 409, "stale")
+	case errors.Is(err, store.ErrBuiltin):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "reason": "builtin"})
 	case errors.Is(err, store.ErrLastAdmin):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "last_admin": true})
 	case errors.Is(err, store.ErrPlanInUse):

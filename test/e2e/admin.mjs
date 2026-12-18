@@ -469,8 +469,10 @@ try {
         attention:{failed_jobs:6,offline_workers:['parts','storage'],stale_backup:true,disks:['db','recordings','media']}});
     }`});
   await A.go('/beheer');
-  const expected=['view=aanvragen','view=uitnodigingen','view=meldingen','view=problemen','focus=admJobs','focus=admCompute','focus=admMirror','focus=admBackup','focus=admDisk-db','focus=admDisk-recordings','focus=admDisk-media'];
-  check(await A.until(`const links=[...document.querySelectorAll('.admattention a')];return ${JSON.stringify(expected)}.every(s=>links.some(a=>a.href.includes(s)))`),'all eleven attention links target their specific queue, worker, disk or backup');
+  const expected=['view=aanvragen','view=uitnodigingen','view=meldingen','view=problemen','focus=admJobs','focus=admMachSummary','focus=admBackup','focus=admDisk-db','focus=admDisk-recordings','focus=admDisk-media'];
+  check(await A.until(`const links=[...document.querySelectorAll('.admattention a')];return ${JSON.stringify(expected)}.every(s=>links.some(a=>a.href.includes(s)))`),'every attention link targets its specific queue, the machines summary, a disk or the backup');
+  check(await A.until(`const l=document.querySelector('#admSummary [data-machines-line]');return l?.textContent.includes('Alles draait op deze server.')&&l.querySelector('a[href*="tab=machines"][href*="admMachSummary"]')`),
+    'Overzicht: the machines summary line, linking to Machines', await A.ev(`return document.querySelector('#admSummary')?.textContent`));
   check(await A.until(`const on=(j,label)=>document.querySelector('#admSetup [data-journey='+j+'] [data-item="'+label+'"]')?.dataset.on==='true';
     return on('opnames','Back-up') && on('publiek','Naam en contact') && document.querySelector('#admSetup [data-journey=publiek]').dataset.state==='aan'`),'healthy backup and contact read on in their journeys');
   check(await A.ev(`return !!document.getElementById('admSetup') && !!document.querySelector('.admattention a')`),'setup journeys and warnings show together');
@@ -493,7 +495,7 @@ try {
       ['mensen','mensen','#admAcctQ'],['aanvragen','mensen&view=aanvragen&category=all','#admReqs'],
       ['uitnodigingen','mensen&view=uitnodigingen','#admHeld'],['moderatie','moderatie','#admReports'],
       ['problemen','moderatie&view=problemen','#admProbs'],['pleinen','moderatie&view=pleinen','#admPlein'],
-      ['geschiedenis','moderatie&view=geschiedenis','#admModLog'],['machines','machines','#admThis dl'],['server','server','#admHealth'],
+      ['geschiedenis','moderatie&view=geschiedenis','#admModLog'],['machines','machines','#admMachineCards [data-machine=app]'],['server','server','#admHealth'],
       ['publiek','publiek','#admAbout'],['beleid','publiek&view=beleid','[data-policy=privacy]'],
       ['logboek','logboek','#admLog']]) {
       await A.go('/beheer?tab='+query);

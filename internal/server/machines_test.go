@@ -222,7 +222,8 @@ func (r *machineRig) machine(id string) machineView {
 func TestMachineEnroll(t *testing.T) {
 	r := machineSetup(t)
 	l := r.list()
-	if l.Listener != "on" || len(l.Listen) != 1 || len(l.Machines) != 0 {
+	// Deze server is listed first, as the built-in machine.
+	if l.Listener != "on" || len(l.Listen) != 1 || len(l.Machines) != 1 || l.Machines[0].ID != store.AppMachine || l.Machines[0].Status != "connected" {
 		t.Fatalf("listener: %+v", l)
 	}
 	if got := r.st.Setting(context.Background(), store.MachinesListenKey); got != l.Listen[0] {
@@ -433,12 +434,12 @@ func TestMachinesOff(t *testing.T) {
 	makeAdmin(t, st, a)
 	var l machineList
 	want(t, a.do("GET", "/api/admin/machines", nil, &l), 200)
-	if l.Listener != "off" || len(l.Machines) != 0 {
+	if l.Listener != "off" || len(l.Machines) != 1 || l.Machines[0].Transport != "builtin" {
 		t.Fatalf("%+v", l)
 	}
 	var raw map[string]json.RawMessage
 	want(t, a.do("GET", "/api/admin/machines", nil, &raw), 200)
-	if string(raw["listen"]) != "[]" || string(raw["machines"]) != "[]" {
+	if string(raw["listen"]) != "[]" || !strings.HasPrefix(string(raw["machines"]), `[{"id":"app"`) {
 		t.Fatalf("lists must be arrays: %s %s", raw["listen"], raw["machines"])
 	}
 	var out map[string]any

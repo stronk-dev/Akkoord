@@ -1,12 +1,14 @@
-// Beheer → Machines (M05-1, M08): one page with a card per role (this
-// server, processing on machines, the machine that holds recordings), "Wat
-// staat waar", "Wat draait waar" and the linked machines with their duties.
-// Processing is a linked machine with the Partijen duty, fed with synthetic
-// status over the real jobs lane (mutual TLS); the storage machine's report
-// is a fixture in the page (as in jobs.mjs); the catalogue location uses
-// the in-process stand-in (-fake-catalogue-worker). The Server tab keeps
-// only status, Partijen policy, queue and settings; Overzicht and Server
-// inrichten link to the Machines anchors. 1440 and 390 px.
+// Beheer → Machines (M10a, UX §4ac): one page, one model. The admin first
+// sees only Deze server: one summary line, one card with its checklist, and
+// every kind that stays on it says once why. A linked machine (fakemachine
+// .mjs, real mutual TLS) gets the same card; ticking a kind there keeps
+// Deze server ticked as the reserve, with its delay in Deze server's row.
+// The overview matrix appears with a second machine (a table at 1440, a
+// list at 390). Unticking the last holder of a kind is refused, unticking
+// Deze server while no machine can take the kind asks first. A pause shows
+// in the summary with what happens meanwhile; Overzicht shows the same line.
+// Sizes are decimal and say "vrij op schijf". The old role cards, "Wat
+// draait waar" and "Gekoppelde machines" are gone. 1440 and 390 px.
 // usage: node test/e2e/machines.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
 import { mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -16,6 +18,11 @@ const [base, invite, bin, db] = process.argv.slice(2);
 const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, q], { encoding: 'utf8' }).trim();
 const shots = process.env.E2E_SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
+const card = id => `#admMachineCards [data-machine="${id}"]`;
+const row = (id, sub) => `${card(id)} [data-row="${sub}"]`;
+const summary = `return document.querySelector('#admMachSummary span')?.textContent||''`;
+const fits = `return vAdmin.scrollWidth<=vAdmin.clientWidth+1&&[...document.querySelectorAll('#admMachines,#admMachines .admcard,#admMachines button,#admMachines select,#admMachines label,#admOverview table,#admOverview li,#admMove')]
+  .every(e=>{const r=e.getBoundingClientRect();return !r.width||(r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1)})`;
 
 let machine;
 try {
@@ -23,119 +30,141 @@ try {
   await p.join(invite, 'Anna');
   execFileSync(bin, ['admin', 'grant', '-account', sql('SELECT min(id) FROM accounts'), '-data', db]);
 
-  // A linked machine with the Partijen duty reports over the jobs lane.
-  machine = fakeMachine(bin, db, 'kelder', ['parts', 'peaks']);
+  // ---- J1: only Deze server ----
+  await p.go('/beheer?tab=machines');
+  check(await p.until(`return document.querySelector('#admMachSummary span')?.textContent==='Alles draait op deze server.'`, 10000), 'the summary: everything runs on this server', await p.ev(summary));
+  check(await p.ev(`const cs=[...document.querySelectorAll('#admMachineCards [data-machine]')];return cs.length===1&&cs[0].dataset.machine==='app'&&cs[0].hasAttribute('data-builtin')&&cs[0].querySelector('h4').textContent.includes('Deze server')&&cs[0].querySelector('.admpill').textContent==='Verbonden'`),
+    'one card: Deze server, as a machine, connected');
+  check(await p.ev(`return document.getElementById('admOverview').hidden`), 'no overview with one machine: the card says it all');
+  check(await p.ev(`const c=document.querySelector('${row('app', 'class:db')} input');return c.checked&&c.disabled&&document.querySelector('${row('app', 'class:db')} [data-why]').textContent.startsWith('Altijd hier')`),
+    'Bewaren: database and keys, locked, always here');
+  const why = sub => p.ev(`return document.querySelector('${row('app', sub)} [data-why]')?.textContent||''`);
+  check((await why('job:probe')).includes('altijd eerst hier binnenkomt') && (await why('job:mprep')).includes('locatiegegevens') &&
+    (await why('job:align')).includes('opbouw van het liedje') && (await why('job:mstream')).includes('videokopieën'), 'every kind that stays here says once why',
+    await p.ev(`return [...document.querySelectorAll('${card('app')} [data-why]')].map(e=>e.textContent)`));
+  check(await p.ev(`const c=document.querySelector('${row('app', 'job:parts')} input');return !c.checked&&c.disabled&&document.querySelector('${row('app', 'job:parts')} [data-why]').textContent.includes('geen Partijen-model')`),
+    'Partijen: cannot, with the reason and who can');
+  check(await p.ev(`return document.querySelectorAll('${card('app')} [data-why]').length===new Set([...document.querySelectorAll('${card('app')} [data-why]')].map(e=>e.closest('[data-row]').dataset.row)).size`), 'one reason per row');
+  check(await p.ev(`const t=document.querySelector('${card('app')} [data-space]')?.textContent||'';return /^\\d+(,\\d)? (kB|MB|GB|TB) vrij op schijf/.test(t)&&!/[KMGT]iB/.test(document.getElementById('admMachines').textContent)`),
+    'sizes are decimal and say vrij op schijf', await p.ev(`return document.querySelector('${card('app')} [data-space]')?.textContent`));
+  check(await p.ev(`return !document.querySelector('#admCompute,#admMirror,#admPlacement,#admLinked,#admThis,#admWhere,[data-where-rows]')&&
+    !/Wat draait waar|Gekoppelde machines|Wat staat waar|Bewerkingen op machines|Opslag op een machine|terugval|Bewerkingsmachine|werker|Wacht op capaciteit|Eerste meting loopt/i.test(document.getElementById('admMachines').textContent)`),
+    'the old role cards, Wat draait waar and Gekoppelde machines are gone');
+  check(await p.ev(`return !!document.querySelector('#admMove #admStorage [name=policy]')&&!!document.querySelector('#admMove #admCatWhere')&&!!document.querySelector('#admRuns #admRunList')`),
+    'copies and the catalogue move under Verplaatsen; the job list stays');
+  // The last holder of a kind cannot be unticked.
+  check(await p.ev(`return (await (await fetch('/api/admin/machines/app/duties',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({subject:'job:peaks',on:false})})).json()).reason==='last'`),
+    'the API refuses to take the last holder away');
+  await p.click(`${row('app', 'job:peaks')} input`);
+  check(await p.until(`return (document.getElementById('toast')?.textContent||'').includes('Niemand anders doet dit')&&document.querySelector('${row('app', 'job:peaks')} input')?.checked`, 8000),
+    'unticking the last holder: refused in words, still ticked');
+  check(await p.ev(`return (await fetch('/api/admin/machines/app/duties',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({subject:'job:probe',on:false})})).status===409`),
+    'a fixed kind cannot be unticked');
+  if (shots) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await p.ev(`document.getElementById('admMachines').scrollIntoView({block:'start',behavior:'instant'})`); await sleep(200); await p.shot(`${shots}/machines-only-app-${w}.png`) }
+  await p.size(1440, 900);
+
+  // ---- J2: a linked machine with the same card ----
+  machine = fakeMachine(bin, db, 'kelder', ['parts', 'peaks', 'proxy', 'mstream']);
   await machine.ready();
-  machine.duty('job:parts');
-  await sleep(2500); // the app reads duties given on the CLI within two seconds
-  const send = (route, payload) => machine.jobs('POST', route, JSON.stringify(payload), { 'X-Model': 'mel-ht-v1', 'Content-Type': 'application/json' });
+  const kid = machine.id;
+  await p.go('/beheer?tab=machines');
+  check(await p.until(`return !!document.querySelector('${card(kid)}')&&document.querySelectorAll('#admMachineCards [data-machine]')[0].dataset.machine==='app'`, 10000),
+    'kelder gets a card, after Deze server');
+  check(await p.ev(`const c=document.querySelector('${card(kid)}');return c.querySelector('[data-idle]')?.textContent.includes('Doet nog niets')&&
+    [...c.querySelectorAll('[data-duty]')].every(i=>!i.checked)&&!!c.querySelector('[data-duty="job:peaks"]')&&!c.querySelector('[data-duty="job:mstream"]')&&
+    c.querySelector('[data-row="class:catalogue"] [data-why]')?.textContent.includes('geen catalogusmap')`),
+    'its checklist: nothing ticked, what it offers, no kind that stays on Deze server, and why it cannot keep the catalogue',
+    await p.ev(`return document.querySelector('${card(kid)}')?.textContent`));
+  check(await p.ev(`const o=document.getElementById('admOverview');return !o.hidden&&[...o.querySelectorAll('thead th')].map(t=>t.textContent).join('|')==='|Deze server|kelder'`), 'the overview: one column per machine');
+  await p.click(`${row(kid, 'job:peaks')} input`);
+  check(await p.until(`return (document.getElementById('toast')?.textContent||'').includes('kelder maakt nu golfvormen. Deze server springt in na 1 min')`, 8000),
+    'ticking a kind on kelder keeps Deze server as reserve, and says so', await p.ev(`return document.getElementById('toast')?.textContent`));
+  check(await p.until(`return document.querySelector('${row(kid, 'job:peaks')} input')?.checked&&document.querySelector('${row('app', 'job:peaks')} input')?.checked&&
+    document.querySelector('${row('app', 'job:peaks')} select[data-reserve]')?.value==='60'`, 8000), 'Deze server stays ticked with its reserve delay in its own row');
+  check(sql(`SELECT mode FROM placement WHERE subject='job:peaks'`) === 'auto', 'the mode follows: auto');
+  check(await p.ev(`const m=s=>document.querySelector('#admOverview tr[data-subject=audio] [data-cell="'+s+'"]')?.dataset.mark;return m('${kid}')==='does'&&m('app')==='reserve'&&
+    document.querySelector('#admOverview tr[data-subject=audio] [data-cell=app]').textContent.includes('reserve na 1 min')`), 'the overview: kelder does it, Deze server is reserve');
+  check(await p.until(`const t=(${summary.replace('return ', '')});return t.startsWith('Alles in orde.')&&t.includes('kelder maakt golfvormen')&&t.includes('Deze server doet de rest en springt in')`),
+    'the summary says what runs where', await p.ev(summary));
+  // The reserve delay, in Deze server's row.
+  await p.ev(`const s=document.querySelector('${row('app', 'job:peaks')} select[data-reserve]');s.value='300';s.dispatchEvent(new Event('change'))`);
+  check(await p.until(`return (await (await fetch('/api/admin/job-placement')).json()).kinds.find(k=>k.kind==='peaks').fallback_s===300`, 8000), 'the reserve delay is saved');
+  // Unticking Deze server: no machine can take waveforms now, so it asks.
+  await p.until(`return !!document.querySelector('${row('app', 'job:peaks')} input:not([disabled])')`, 8000);
+  await p.click(`${row('app', 'job:peaks')} input`);
+  check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('Alleen op machines?')`, 8000), 'unticking Deze server while no machine can take it asks first');
+  await p.click('.dlg[open] .pri');
+  check(await p.until(`return document.querySelector('${row('app', 'job:peaks')} input')?.checked===false`, 8000) && sql(`SELECT mode FROM placement WHERE subject='job:peaks'`) === 'worker',
+    'waveforms on machines only', sql(`SELECT mode FROM placement WHERE subject='job:peaks'`));
+  await p.click(`${row(kid, 'job:peaks')} input`);
+  check(await p.until(`return (document.getElementById('toast')?.textContent||'').includes('Niemand anders doet dit')&&document.querySelector('${row(kid, 'job:peaks')} input')?.checked`, 8000),
+    'kelder is now the last holder: refused');
+  await p.click(`${row('app', 'job:peaks')} input`);
+  check(await p.until(`return document.querySelector('${row('app', 'job:peaks')} input')?.checked`, 8000) && sql(`SELECT mode FROM placement WHERE subject='job:peaks'`) === 'auto', 'Deze server back as reserve');
+  // Partijen: no holder, then kelder.
+  await p.click(`${row(kid, 'job:parts')} input`);
+  check(await p.until(`return document.querySelector('#admOverview tr[data-subject=parts] [data-cell="${kid}"]')?.dataset.mark==='does'&&document.querySelector('#admOverview tr[data-subject=parts] [data-cell=app]')?.textContent.includes('geen model')`, 8000),
+    'Partijen: kelder does them, Deze server has no model');
+  // The device load sits in the Details of the machine that makes Partijen.
   const device = { id: 'cpu', reason: '', busy: 10, encode: 0, decode: 0, free: 8192, week: Array(168).fill(5) };
-  check((await send('/status', { version: 'v2026.12.18.1', model: 'ready', device: 'cpu', slot: 3, active: false, short: false, progress: 0, devices: [device] })).status === 204,
-    'the processing machine reports its status');
-
-  // Storage machine and processing states as page fixtures.
-  await p.go('/beheer');
-  await p.ev(`window.realFetch=window.fetch;
-    window.storageMachine={version:'v2026.12.18.1',machine:'m_fixture',name:'zolder',enabled:true,connected:true,healthy:true,ready:true,revoked:false,session:'fixture',encrypted:true,
-      remote_only:false,seen:Date.now()/1000,free:2**40,used:2**36,cache:2**29,limit:30*2**30,missing:0,unknown:0};
-    window.fetch=async(path,options)=>{
-      const r=await window.realFetch.call(window,path,options);
-      if(path==='/api/admin/health'&&r.ok&&window.stemsState){
-        const h=await r.json();
-        if(window.stemsState==='paused'){h.stems=null;h.stems_worker.paused=true}
-        if(window.stemsState==='stale'){h.stems=null;h.stems_worker.stale=true;h.stems_worker.seen-=120}
-        return Response.json(h);
-      }
-      if(path!=='/api/admin/storage'||(options?.method||'GET')!=='GET'||!r.ok||!window.storageMachine)return r;
-      return Response.json({...await r.json(),worker:window.storageMachine});
-    }`);
-
-  // ---- Overzicht points at Machines ----
-  check(await p.until(`return !!document.querySelector('#admSummary a[href*="tab=machines"][href*="admCompute"]') &&
-    !!document.querySelector('#admSummary a[href*="tab=machines"][href*="admMirror"]')`, 10000), 'Overzicht: both machines link to the Machines page');
-  check(await p.until(`return document.querySelector('#admSetup [data-journey=partijen] [data-setup-action]')?.getAttribute('href').includes('tab=machines')`),
-    'Server inrichten: Bewerkingen en Partijen opens Machines');
-  check(await p.ev(`return document.querySelector('#admSetup [data-journey=partijen] h4')?.textContent==='Bewerkingen en Partijen'`), 'Server inrichten speaks of machines');
-
-  // ---- the Machines page ----
-  await p.ev(`document.querySelector('#admWrap [data-tab=machines]').click()`);
-  // The cards show the report as of the last refresh.
-  await p.until(`return !!document.querySelector('#admLoad button')`, 10000);
+  check((await machine.jobs('POST', '/status', JSON.stringify({ version: 'v2026.12.18.1', model: 'ready', device: 'cpu', slot: 3, active: false, short: false, progress: 0, devices: [device] }),
+    { 'X-Model': 'mel-ht-v1', 'Content-Type': 'application/json' })).status === 204, 'kelder reports its Partijen device');
+  await p.go('/beheer?tab=machines');
+  await p.until(`return !!document.querySelector('${card(kid)} #admLoad')`, 10000);
+  await p.ev(`document.querySelector('${card(kid)} details[data-details]').open=true`);
   await p.click('#admLoad button');
-  const cards = `return ['admThis','admCompute','admMirror'].map(id=>document.querySelector('#'+id+' .admpill')?.textContent).join('|')`;
-  check(await p.until(`return /^Draait\\|(Verbonden|In rust)\\|Verbonden$/.test((()=>{${cards}})())`, 10000), 'three machine cards with one state each', [await p.ev(cards), await p.ev(`const h=await (await fetch('/api/admin/health')).json();return JSON.stringify({s:!!h.stems,w:h.stems_worker,now:Date.now()/1000})`)]);
-  check(await p.ev(`const t=document.querySelector('#admThis').textContent;return t.includes('Deze server')&&t.includes('Bewaart')&&t.includes('database en sleutels')&&t.includes('Maakt')`),
-    'Deze server says what it keeps and makes');
-  check(await p.until(`const t=document.querySelector('#admCompute').textContent;return t.includes('Bewerkingen op machines')&&t.includes('v2026.12.18.1')&&t.includes('Biedt')&&t.includes('Partijen maken')&&t.includes('kelder')`),
-    'processing names the machine with the Partijen duty, its version and offers', await p.ev(`return document.querySelector('#admCompute').textContent`));
-  check(await p.ev(`const t=document.querySelector('#admMirror').textContent;return t.includes('Opslag op een machine')&&t.includes('zolder')&&t.includes('v2026.12.18.1')&&t.includes('Akkoord versleutelt')&&!document.querySelector('#admMirror [data-revoke],#admMirror [data-trust]')`),
-    'the storage card names the machine, version and protection; access is handled on the machine itself');
-  // The linked machine shows its duties, and what it offers as choices.
-  check(await p.until(`const f=document.querySelector('#admLinked [data-duties]');return !!f&&f.querySelector('[data-duty="job:parts"]')?.checked&&!f.querySelector('[data-duty="job:peaks"]').checked&&!f.querySelector('[data-duty^="class:"]')`, 10000),
-    'Gekoppelde machines: kelder does Partijen, offers waveforms, offers no folders', await p.ev(`return JSON.stringify([...document.querySelectorAll('#admLinked [data-duty]')].map(c=>[c.dataset.duty,c.checked]))+JSON.stringify((await (await fetch('/api/admin/machines')).json()).machines.map(m=>[m.name,m.status,m.duties,m.offers?.processing]))`), sql(`SELECT * FROM placement_machines`));
-  check(await p.ev(`return document.querySelector('#admRuns [data-kind=parts] [data-on]')?.textContent.includes('kelder')`), 'Wat draait waar names the machine for Partijen');
-  check(await p.until(`return !!document.querySelector('#admLoad:not([hidden]) #admStemList')`), 'device load sits in the processing machine card');
-  check(await p.until(`const v=k=>document.querySelector('[data-where='+k+'] [data-value]')?.textContent||'';
-    return v('recordings').startsWith('Op deze server')&&v('catalogue')==='Op deze server'&&v('media').startsWith('Op deze server')&&v('backups')==='Niet ingesteld'`),
-    'Wat staat waar: recordings, media, catalogue and backups');
-  check(await p.ev(`return !!document.querySelector('#admWhere #admStorage [name=policy]') && !!document.querySelector('#admWhere #admCatWhere [data-where-check]')`),
-    'the storage choice and the catalogue move live under Wat staat waar');
-  check(await p.until(`return !!document.querySelector('#admRuns [data-kind=peaks] select[data-mode]')&&!!document.querySelector('#admRuns [data-kind=probe] [data-stay]')&&
-    document.querySelector('#admRuns [data-kind=peaks] [data-help]')?.textContent.length>10`), 'Wat draait waar: a choice per kind, a reason where there is none');
-  check(await p.ev(`return !/werker/i.test(document.getElementById('admWrap').textContent)`), 'the Machines page never says werker');
+  check(await p.until(`return !!document.querySelector('${card(kid)} details[open] #admLoad #admStemList')&&!!document.querySelector('${row(kid, 'job:parts')} [data-parts-state]')`, 10000),
+    'devices in the Details of kelder, its Partijen state in its row', await p.ev(`return document.querySelector('${card(kid)}')?.textContent`));
 
-  // In-page jumps from the cards and rows.
-  await p.click('[data-where=catalogue] [data-jump]');
-  check(await p.until(`return document.activeElement?.id==='admCatWhere'`), 'Wijzigen opens the catalogue location');
-  await p.click('#admCatWhere [data-where-check]');
-  check(await p.until(`return (document.querySelector('#admCatWhere [data-where-result]')?.textContent||'').length>5`), 'Controleren answers on the Machines page');
-
-  // ---- state changes ----
-  const state = async (role, expected, label) => {
-    check(await p.until(`return document.querySelector('#${role} .admpill')?.textContent==='${expected}'`, 8000), label,
-      await p.ev(`return document.querySelector('#${role} .admpill')?.textContent`));
-  };
-  await p.ev(`window.stemsState='stale'`);
-  await p.click('#admLoad button');
-  await state('admCompute', 'Contact verlopen', 'processing machine stale');
-  check(await p.ev(`return document.querySelector('#admCompute .admworkerhint')?.textContent.includes('akkoord-machine')`), 'stale: says what to check');
-  await p.ev(`delete window.stemsState`);
-  await p.click('#admLoad button');
-  const refresh = () => p.click('#admStorage [data-refresh]');
-  await p.ev(`window.storageMachine.machine=''`);
-  await refresh();
-  await state('admMirror', 'Geen machine', 'no machine holds recordings');
-  await p.ev(`Object.assign(window.storageMachine,{machine:'m_fixture',connected:false,healthy:false,ready:false})`);
-  await refresh();
-  await state('admMirror', 'Contact verlopen', 'storage machine offline');
-  await p.ev(`Object.assign(window.storageMachine,{connected:true,healthy:true,ready:true})`);
-  await refresh();
-  await state('admMirror', 'Verbonden', 'storage machine back');
-  check(await p.until(`return (document.querySelector('[data-where=recordings] [data-value]')?.textContent||'').startsWith('Op deze server')`), 'the recordings row follows the storage report');
-
-  // ---- fits at 1440 and 390 ----
+  // ---- fits, and screenshots at 1440 and 390 ----
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await p.size(w, h);
-    await sleep(200);
-    check(await p.ev(`return vAdmin.scrollWidth<=vAdmin.clientWidth+1 && [...document.querySelectorAll('#admMachines .admcard,#admMachines button,#admMachines a,.admwhere,#admWhere button,#admWhere select,#admRuns select,#admRuns .admjump')]
-      .every(e=>{const r=e.getBoundingClientRect();return !r.width||(r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1)})`), 'Machines fits at ' + w);
-    if (w === 1440) check(await p.ev(`const t=[...document.querySelectorAll('#admMachines>.admgrid>.admcard')].map(c=>c.getBoundingClientRect().top);return t.length===3&&t.every(v=>Math.abs(v-t[0])<2)`), 'three cards side by side at 1440');
-    else check(await p.ev(`const r=document.querySelector('.admSelect select');return !!r&&r.value==='machines'&&r.getBoundingClientRect().width>0`), 'the mobile selector shows Machines at 390');
-    if (shots) for (const id of ['admMachines', 'admWhere', 'admRuns']) {
-      await p.ev(`document.getElementById('${id}').scrollIntoView({block:'start',behavior:'instant'})`);
-      await sleep(120);
-      await p.shot(`${shots}/machines-${id}-${w}.png`);
+    await sleep(250);
+    await p.ev(`document.getElementById('admOverview').open=true`);
+    check(await p.ev(fits), 'the Machines page fits at ' + w);
+    if (w === 1440) check(await p.ev(`const t=document.querySelector('#admOverview table');const cs=[...document.querySelectorAll('#admMachineCards>.admcard')].map(c=>c.getBoundingClientRect().top);
+      return t.getBoundingClientRect().width>0&&cs.length===2&&Math.abs(cs[0]-cs[1])<2`), 'at 1440: the overview table and the cards side by side');
+    else check(await p.ev(`return document.querySelector('#admOverview table').getBoundingClientRect().width===0&&document.querySelector('#admOverview li[data-subject=audio]')?.textContent.includes('kelder')&&
+      document.querySelector('#admOverview li[data-subject=audio]').textContent.includes('reserve Deze server na 5 min')&&
+      [...document.querySelectorAll('#admMachineCards .admduty label')].every(l=>l.getBoundingClientRect().height>=44||!l.getBoundingClientRect().width)`),
+      'at 390: the overview as a list, rows of 44 px', await p.ev(`return document.querySelector('#admOverview ul')?.textContent`));
+    if (shots) {
+      await p.ev(`document.getElementById('admMachines').scrollIntoView({block:'start',behavior:'instant'})`);
+      await sleep(150);
+      await p.shot(`${shots}/machines-${w}.png`);
+      await p.ev(`document.getElementById('admMachineCards').scrollIntoView({block:'start',behavior:'instant'})`);
+      await sleep(150);
+      await p.shot(`${shots}/machines-cards-${w}.png`);
     }
   }
   await p.size(1440, 900);
+  // A cell opens that row in that machine's card.
+  await p.click(`#admOverview tr[data-subject=parts] [data-cell="${kid}"] a`);
+  check(await p.until(`return document.querySelector('${row(kid, 'job:parts')}')?.classList.contains('flash')`), 'an overview cell opens the row in the card');
 
-  // ---- the Server tab keeps its own things only ----
+  // ---- J5: a pause, in the summary and on the card ----
+  await p.click(`${card(kid)} [data-machine-pause]`);
+  check(await p.until(`const t=(${summary.replace('return ', '')});return document.getElementById('admMachSummary').dataset.level==='warn'&&t.startsWith('kelder is gepauzeerd sinds')&&
+    t.includes('Deze server neemt golfvormen over na 5 min')&&t.includes('Partijen wachten')`, 10000), 'the summary names the pause and what happens meanwhile', await p.ev(summary));
+  check(await p.ev(`const c=document.querySelector('${card(kid)}');return !!c.querySelector('[data-paused]')&&c.querySelector('[data-consequences]')?.textContent.includes('Deze server neemt golfvormen over na 5 min')`),
+    'the card lists the consequence per duty');
+  if (shots) { await p.ev(`document.getElementById('admMachines').scrollIntoView({block:'start',behavior:'instant'})`); await sleep(150); await p.shot(`${shots}/machines-paused-1440.png`) }
+
+  // ---- Overzicht shows the same line and links here ----
+  await p.go('/beheer');
+  check(await p.until(`return (document.querySelector('#admSummary [data-machines-line]')?.textContent||'').includes('kelder is gepauzeerd')`, 10000), 'Overzicht: the same summary line',
+    await p.ev(`return document.querySelector('#admSummary')?.textContent`));
+  check(await p.until(`return document.querySelector('#admSetup [data-journey=partijen] [data-setup-action]')?.getAttribute('href').includes('tab=machines')`), 'Server inrichten: Bewerkingen en Partijen opens Machines');
+  await p.click('#admSummary [data-machines-line] a');
+  check(await p.until(`return location.search.includes('tab=machines')&&document.activeElement?.id==='admMachSummary'`, 10000), 'and opens the Machines summary');
+  await p.click(`${card(kid)} [data-machine-pause]`);
+  check(await p.until(`return (${summary.replace('return ', '')}).startsWith('Alles in orde.')`, 10000), 'Hervatten: all fine again');
+
+  // ---- the Server tab keeps its own things ----
   await p.ev(`document.querySelector('#admWrap [data-tab=server]').click()`);
   check(await p.until(`return !!document.querySelector('#admJobs [data-refresh]')&&!!document.querySelector('#admIndex')`, 10000), 'Server tab loaded');
-  check(await p.ev(`return !document.querySelector('#admWorkers,#admStems,#admCatWhere,#admPlacement,#admStorage,#admCompute,#admMirror')&&!/Waar draait wat|Waar staat de catalogus|werker/i.test(document.getElementById('admWrap').textContent)`),
-    'no worker grid, duplicate cards or placement left on the Server tab');
-  check(await p.until(`return !!document.querySelector('#admIndex [data-where-line] a[href*="tab=machines"]')`), 'the catalogue card points to Machines for its location');
-  await p.click('#admIndex [data-where-line] a');
-  check(await p.until(`return location.search.includes('tab=machines')&&document.activeElement?.id==='admCatWhere'`, 10000), 'and opens the location on the Machines page');
+  check(await p.ev(`return !document.querySelector('#admMachineCards,#admCatWhere,#admStorage,#admPlacement')&&!/werker/i.test(document.getElementById('admWrap').textContent)`),
+    'no machine cards or placement on the Server tab');
+  check(await p.ev(`return !/[KMGT]iB/.test(document.getElementById('admWrap').textContent)`), 'Server status in decimal units too');
   finish();
 } catch (e) { finish(e) } finally { machine?.stop() }

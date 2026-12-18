@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -14,11 +16,14 @@ func TestJobPlacementClaims(t *testing.T) {
 	var remote []string
 	local.Remote = func() []string { return remote }
 	worker := LocalRunner{Store: s, Kinds: []string{"peaks", "proxy", "mprep"}, ID: "worker", Limit: 2, Worker: true}
+	// The mode follows from the holders (SetDuty); here it is set directly
+	// to test the claim rule per mode, and the delay through SetJobReserve.
 	set := func(mode string, fallback int64) {
 		t.Helper()
 		var rev int64
+		s.DB.Exec(`UPDATE placement SET mode=? WHERE subject='job:peaks'`, mode)
 		s.DB.QueryRow(`SELECT rev FROM placement WHERE subject='job:peaks'`).Scan(&rev)
-		if _, err := s.SetJobPlacement(ctx, Actor{}, "peaks", mode, fallback, rev); err != nil {
+		if _, err := s.SetJobReserve(ctx, Actor{}, "peaks", fallback, rev); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -68,11 +73,11 @@ func TestJobPlacementClaims(t *testing.T) {
 	claims(local, "auto, busy worker, after the delay")
 
 	// A stale revision is refused.
-	if _, err := s.SetJobPlacement(ctx, Actor{}, "peaks", "app", 60, 1); !errors.Is(err, ErrStale) {
+	if _, err := s.SetJobReserve(ctx, Actor{}, "peaks", 60, 1); !errors.Is(err, ErrStale) {
 		t.Fatalf("stale rev: %v", err)
 	}
-	if _, err := s.SetJobPlacement(ctx, Actor{}, "peaks", "elsewhere", 60, 99); !errors.Is(err, ErrBadPlacement) {
-		t.Fatalf("bad mode: %v", err)
+	if _, err := s.SetJobReserve(ctx, Actor{}, "peaks", -5, 99); !errors.Is(err, ErrBadPlacement) {
+		t.Fatalf("bad delay: %v", err)
 	}
 	var logged int
 	s.DB.QueryRow(`SELECT count(*) FROM admin_log WHERE action='job_placement'`).Scan(&logged)
@@ -181,15 +186,15 @@ func TestMachineDuties(t *testing.T) {
 	}
 	ps, _ := s.JobPlacements(ctx)
 	for _, p := range ps {
-		if p.Kind == "peaks" && len(p.Machines) != 2 {
-			t.Fatal("both machines listed", p)
+		if p.Kind == "peaks" && strings.Join(p.Machines, ",") != "app,m_kelder,m_zolder" {
+			t.Fatal("this server and both machines listed", p)
 		}
 	}
 	if _, err := s.RevokeMachine(ctx, CLI, "m_kelder", -1); err != nil {
 		t.Fatal(err)
 	}
 	d, _ := s.Duties(ctx)
-	if len(d["m_kelder"]) != 0 || len(d["m_zolder"]) != 1 {
+	if len(d["m_kelder"]) != 0 || len(d["m_zolder"]) != 1 || len(d[AppMachine]) == 0 {
 		t.Fatal("revocation keeps duties", d)
 	}
 	if _, err := s.SetDuty(ctx, CLI, "m_kelder", "job:peaks", true, -1, nil); err == nil {
@@ -260,5 +265,72 @@ func TestMachinePause(t *testing.T) {
 	}
 	if _, err := s.PauseMachine(ctx, CLI, "m_kelder", false, -1); !errors.Is(err, ErrStale) {
 		t.Fatalf("resume revoked: %v", err)
+	}
+}
+
+// Deze server is the built-in machine "app": a job kind's mode follows from
+// its holders, the last holder cannot be taken away (except for Partijen),
+// revocation hands a kind no one else does back to this server, and the
+// built-in row cannot be revoked or paused.
+func TestDerivedModes(t *testing.T) {
+	ctx := context.Background()
+	s, _, _ := jobFixture(t)
+	if _, err := s.DB.Exec(`INSERT INTO machines(id,name,created_at) VALUES('m_kelder','kelder',1)`); err != nil {
+		t.Fatal(err)
+	}
+	mode := func(kind string) (m string) {
+		s.DB.QueryRow(`SELECT mode FROM placement WHERE subject='job:'||?`, kind).Scan(&m)
+		return
+	}
+	if mode("peaks") != "app" || mode("parts") != "worker" {
+		t.Fatal("defaults", mode("peaks"), mode("parts"))
+	}
+	if d, _ := s.Duties(ctx); !slices.Contains(d[AppMachine], "job:peaks") || slices.Contains(d[AppMachine], "job:parts") {
+		t.Fatal("this server holds the kinds it runs, never Partijen", d[AppMachine])
+	}
+	if _, err := s.SetDuty(ctx, CLI, AppMachine, "job:peaks", false, -1, nil); !errors.Is(err, ErrDutyLast) {
+		t.Fatal("the last holder was taken away", err)
+	}
+	if _, err := s.SetDuty(ctx, CLI, "m_kelder", "job:peaks", true, -1, nil); err != nil || mode("peaks") != "auto" {
+		t.Fatal("this server and a machine: auto", mode("peaks"), err)
+	}
+	if _, err := s.SetDuty(ctx, CLI, AppMachine, "job:peaks", false, -1, nil); err != nil || mode("peaks") != "worker" {
+		t.Fatal("a machine only: worker", mode("peaks"), err)
+	}
+	if _, err := s.SetDuty(ctx, CLI, "m_kelder", "job:peaks", false, -1, nil); !errors.Is(err, ErrDutyLast) {
+		t.Fatal("the machine was the last holder", err)
+	}
+	if _, err := s.SetDuty(ctx, CLI, AppMachine, "job:peaks", true, -1, nil); err != nil || mode("peaks") != "auto" {
+		t.Fatal("this server back as reserve", mode("peaks"), err)
+	}
+	if _, err := s.SetDuty(ctx, CLI, "m_kelder", "job:peaks", false, -1, nil); err != nil || mode("peaks") != "app" {
+		t.Fatal("this server alone: app", mode("peaks"), err)
+	}
+	// Partijen may lose their last holder: they wait.
+	if _, err := s.SetDuty(ctx, CLI, "m_kelder", "job:parts", true, -1, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetDuty(ctx, CLI, "m_kelder", "job:parts", false, -1, nil); err != nil || mode("parts") != "worker" {
+		t.Fatal("Partijen without holder", mode("parts"), err)
+	}
+	// Revocation: a kind only the machine did goes back to this server.
+	s.SetDuty(ctx, CLI, "m_kelder", "job:proxy", true, -1, nil)
+	if _, err := s.SetDuty(ctx, CLI, AppMachine, "job:proxy", false, -1, nil); err != nil || mode("proxy") != "worker" {
+		t.Fatal("proxy on the machine only", mode("proxy"), err)
+	}
+	if _, err := s.RevokeMachine(ctx, CLI, "m_kelder", -1); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := s.Duties(ctx); mode("proxy") != "app" || !slices.Contains(d[AppMachine], "job:proxy") {
+		t.Fatal("revocation hands proxy back", mode("proxy"), d[AppMachine])
+	}
+	if _, err := s.RevokeMachine(ctx, CLI, AppMachine, -1); !errors.Is(err, ErrBuiltin) {
+		t.Fatal("this server was revoked", err)
+	}
+	if _, err := s.PauseMachine(ctx, CLI, AppMachine, true, -1); !errors.Is(err, ErrBuiltin) {
+		t.Fatal("this server was paused", err)
+	}
+	if _, err := s.SetJobReserve(ctx, CLI, "peaks", 300, 0); !errors.Is(err, ErrStale) {
+		t.Fatal("stale reserve", err)
 	}
 }

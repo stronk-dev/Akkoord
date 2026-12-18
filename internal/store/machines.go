@@ -26,7 +26,14 @@ var (
 	ErrMachineName    = errors.New("machine name must be 1–40 letters, digits, spaces, dots, dashes or underscores")
 	ErrMachineTaken   = errors.New("a machine with this name is already linked")
 	ErrMachineRefused = errors.New("machine refused")
+	// ErrBuiltin: Deze server is a machine in the registry, but it cannot be
+	// revoked, paused, retired or moved to another source.
+	ErrBuiltin = errors.New("this server is built in: it cannot be revoked, paused or retired")
 )
+
+// AppMachine is the registry id of this server (migration 0108). Its
+// transport is "builtin"; it is always connected.
+const AppMachine = "app"
 
 // Machine is one row of the registry. Offers is the last capability report
 // as the app re-encoded it.
@@ -300,6 +307,9 @@ func (s *Store) RevokeMachine(ctx context.Context, a Actor, id string, rev int64
 	if err != nil {
 		return m, err
 	}
+	if m.Transport == "builtin" {
+		return m, ErrBuiltin
+	}
 	if rev >= 0 && rev != m.Rev {
 		return m, ErrStale
 	}
@@ -327,14 +337,17 @@ func (s *Store) RevokeMachine(ctx context.Context, a Actor, id string, rev int64
 func (s *Store) PauseMachine(ctx context.Context, a Actor, id string, on bool, rev int64) (int64, error) {
 	var next int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		var state, name string
+		var state, name, transport string
 		var paused, mrev int64
-		err := tx.QueryRowContext(ctx, `SELECT state, name, paused_at, rev FROM machines WHERE id = ?`, id).Scan(&state, &name, &paused, &mrev)
+		err := tx.QueryRowContext(ctx, `SELECT state, name, transport, paused_at, rev FROM machines WHERE id = ?`, id).Scan(&state, &name, &transport, &paused, &mrev)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
+		}
+		if transport == "builtin" {
+			return ErrBuiltin
 		}
 		if state != "active" || rev >= 0 && rev != mrev {
 			return ErrStale
@@ -389,7 +402,7 @@ func (s *Store) SetMachineSource(ctx context.Context, a Actor, id, from string) 
 			return errors.New("source must be an address or prefix")
 		}
 	}
-	res, err := s.DB.ExecContext(ctx, `UPDATE machines SET allow_from = ?, rev = rev + 1 WHERE id = ? AND state = 'active'`, from, id)
+	res, err := s.DB.ExecContext(ctx, `UPDATE machines SET allow_from = ?, rev = rev + 1 WHERE id = ? AND state = 'active' AND transport <> 'builtin'`, from, id)
 	if err != nil {
 		return err
 	}
