@@ -10,8 +10,10 @@ import (
 	"hash"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -76,27 +78,80 @@ type release struct {
 	max         int64
 }
 
-func resolve(ctx context.Context, h *http.Client, id string) (release, error) {
+// Source is one pinned dataset release as the app release knows it. The
+// MusicBrainz entry names the export directory; its digest comes from the
+// release's own SHA256SUMS.
+type Source struct {
+	ID     string `json:"id"`
+	URL    string `json:"url"`
+	Digest string `json:"digest,omitempty"`
+	Size   int64  `json:"size,omitempty"`
+}
+
+// Manifest lists the releases compiled into this build, for a remote
+// builder that must use exactly these.
+func Manifest() []Source {
+	out := []Source{{ID: "musicbrainz", URL: musicBase}}
+	for _, id := range datasets[1:] {
+		r, _ := pinned(id)
+		out = append(out, Source{ID: id, URL: r.raw, Digest: r.digest, Size: r.max})
+	}
+	return out
+}
+
+var md5Pattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// Valid checks a source against the compiled host list. A remote builder
+// refuses any other host, whoever asks.
+func (s Source) Valid() bool {
+	u, err := url.Parse(s.URL)
+	if err != nil || u.Scheme != "https" || u.User != nil || !hosts[u.Host] || len(s.URL) > 512 {
+		return false
+	}
+	if s.ID == "musicbrainz" {
+		return s.Digest == "" && s.Size == 0 && strings.HasSuffix(u.Path, "/")
+	}
+	return slices.Contains(datasets[1:], s.ID) && s.Size > 0 && s.Size <= 16<<30 &&
+		(digestPattern.MatchString(s.Digest) || md5Pattern.MatchString(s.Digest))
+}
+
+func (m Manager) resolve(ctx context.Context, h *http.Client, id string) (release, error) {
+	base := musicBase
+	if p, ok := m.Pinned[id]; ok {
+		if !p.Valid() || p.ID != id {
+			return release{}, errors.New("invalid catalogue source")
+		}
+		if id != "musicbrainz" {
+			return release{p.URL, p.Digest, p.Size}, nil
+		}
+		base = p.URL
+	}
+	if id != "musicbrainz" {
+		return pinned(id)
+	}
+	stamp, err := manifest(ctx, h, base+"LATEST")
+	if err != nil {
+		return release{}, err
+	}
+	if !dumpDate.MatchString(stamp) {
+		return release{}, errors.New("invalid dump date")
+	}
+	root := base + stamp + "/"
+	sums, err := manifest(ctx, h, root+"SHA256SUMS")
+	if err != nil {
+		return release{}, err
+	}
+	for _, line := range strings.Split(sums, "\n") {
+		f := strings.Fields(line)
+		if len(f) == 2 && strings.TrimPrefix(f[1], "*") == "mbdump.tar.bz2" && digestPattern.MatchString(f[0]) {
+			return release{root + "mbdump.tar.bz2", f[0], 12 << 30}, nil
+		}
+	}
+	return release{}, errors.New("missing dataset checksum")
+}
+
+func pinned(id string) (release, error) {
 	switch id {
-	case "musicbrainz":
-		stamp, err := manifest(ctx, h, musicBase+"LATEST")
-		if err != nil {
-			return release{}, err
-		}
-		if !dumpDate.MatchString(stamp) {
-			return release{}, errors.New("invalid dump date")
-		}
-		root := musicBase + stamp + "/"
-		sums, err := manifest(ctx, h, root+"SHA256SUMS")
-		if err != nil {
-			return release{}, err
-		}
-		for _, line := range strings.Split(sums, "\n") {
-			f := strings.Fields(line)
-			if len(f) == 2 && strings.TrimPrefix(f[1], "*") == "mbdump.tar.bz2" && digestPattern.MatchString(f[0]) {
-				return release{root + "mbdump.tar.bz2", f[0], 12 << 30}, nil
-			}
-		}
 	case "chordonomicon":
 		return release{"https://huggingface.co/datasets/ailsntua/Chordonomicon/resolve/f3a8b678bd65639c01caa342921733f1db01be23/chordonomicon_v2.csv", "9d2f4ccdc876a4e816712f128e4772b2af558c2a2923cce5be3a0364fbad9a8d", 264198044}, nil
 	case "choco":

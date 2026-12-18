@@ -70,6 +70,7 @@ func main() {
 			return nil
 		})
 		fakeParts := flag.Bool("fake-parts", false, "TEST INSTANCES ONLY: split small PCM WAV fixtures into synthetic frequency bands")
+		fakeCatalogue := flag.Bool("fake-catalogue-worker", false, "TEST INSTANCES ONLY: an in-process storage worker that offers the catalogue, with synthetic dataset downloads")
 		ffprobe := flag.String("ffprobe", "", `ffprobe for recording metadata (default: "ffprobe" on PATH; "none" disables)`)
 		mediaDir := flag.String("media", "", "directory for session photos and videos (default: media/ next to the database)")
 		mediaMax := flag.Int64("media-max-file", server.DefaultMediaMaxMB, "largest photo or video upload in MB (0: no limit)")
@@ -125,6 +126,11 @@ func main() {
 			if *fakeParts {
 				slog.Warn("fake parts separator enabled, test instances only")
 			}
+			catalogueStandIn := server.Option(nil)
+			if *fakeCatalogue {
+				slog.Warn("fake catalogue worker enabled, test instances only")
+				catalogueStandIn = server.WithFakeCatalogueWorker(*dataPath)
+			}
 			if raw, ok := os.LookupEnv("AKKOORD_STEMS_WORKSPACE"); ok {
 				if e := flag.Set("stems-workspace", raw); e != nil {
 					slog.Error("invalid AKKOORD_STEMS_WORKSPACE", "err", e)
@@ -138,7 +144,7 @@ func main() {
 			}
 			err = serve(*addr, *dataPath, stemsWorkspace, stems, server.WithFakeParts(*fakeParts), server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20),
 				server.WithRecordingReserve(reserve), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
-				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway))
+				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), catalogueStandIn)
 		}
 	}
 	if err != nil {

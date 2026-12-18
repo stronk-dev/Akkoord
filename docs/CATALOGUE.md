@@ -1,6 +1,6 @@
 # Optional local song catalogue
 
-The catalogue is disabled on a fresh install. A signed-in musician can search an enabled index without making a provider request. The index lives on the Akkoord host, so the browser still needs a connection to that host. Searches never enqueue a refresh. The local index contains neither lyrics nor audio.
+The catalogue is disabled on a fresh install. A signed-in musician can search an enabled index without making a provider request. The index lives on the Akkoord host or, when the operator chooses it, on the paired storage worker (DESIGN §9, *Catalogue on the worker*). Either way the browser only talks to the Akkoord host. When the worker is unreachable, search says "Catalogus is nu niet bereikbaar" and lookup continues online. Searches never enqueue a refresh. The local index contains neither lyrics nor audio.
 
 ## Finding a recording
 

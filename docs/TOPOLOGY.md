@@ -325,7 +325,8 @@ Steps 1–4 now run on one node. Federation remains off by default.
 4. Storage: the storage interface for recordings, then the placement policy with local and
    `s3` targets, copies and verification. On 17 Dec the operator approved a dedicated
    [private storage worker](../deploy/storage/README.md) as an alternative remote target.
-   Only that worker initiates the connection. Scope covers recording originals and Partijen.
+   Only that worker initiates the connection. Scope covers recording originals, Partijen, session media originals (M01) and,
+   separately opted in on the worker host, the catalogue index (DESIGN §9).
    The operator selects placement in Akkoord for the server or band. It applies equally to
    private and shared rounds. Akkoord encrypts before sending by default and always checks
    playback permissions. Transport uses mutual TLS in either at-rest mode. This exception to

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -40,6 +41,9 @@ type Status struct {
 	Expires   int64  `json:"expires"`
 	Missing   int    `json:"missing"`
 	Unknown   int    `json:"unknown"`
+	// Capabilities the current worker boot advertised. Empty for a v1
+	// worker, which serves objects only.
+	Caps []string `json:"caps,omitempty"`
 }
 type request struct {
 	ctx   context.Context
@@ -78,7 +82,8 @@ func Start(dir string, c Config) (*Hub, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	h := &Hub{cfg: c, ctx: ctx, cancel: cancel, notify: make(chan struct{}, 1), status: Status{Trust: trust, ID: c.ID, Expires: expiry.Unix()},
-		lane: map[string]chan *request{bulk: make(chan *request), listen: make(chan *request), control: make(chan *request)}, pending: make(map[string]*request)}
+		lane: map[string]chan *request{bulk: make(chan *request), listen: make(chan *request), control: make(chan *request),
+			catalog: make(chan *request), query: make(chan *request)}, pending: make(map[string]*request)}
 	h.srv = &http.Server{Handler: h, TLSConfig: tlsCfg, MaxHeaderBytes: 4096, ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 30 * time.Second, WriteTimeout: 35 * time.Second, IdleTimeout: 45 * time.Second, ErrorLog: log.New(io.Discard, "", 0)}
 	go func() {
@@ -148,6 +153,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.status.Version = version.Reported(f.Version)
 		h.status.Healthy = healthy
 		h.status.Free, h.status.Used, h.status.Seen = f.Free, f.Used, time.Now().Unix()
+		h.status.Caps = capabilities(f.Caps)
 		h.mu.Unlock()
 		if reset && healthy {
 			select {
@@ -180,6 +186,9 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			limit = maxList
 		case "read":
 			limit = p.cmd.Size
+		}
+		if catalogueOps[p.cmd.Op] != "" {
+			limit = maxBody
 		}
 		f, err := decode(r.Body, limit)
 		if err != nil || f.Token != token {
@@ -233,7 +242,14 @@ func (h *Hub) call(ctx context.Context, lane string, f frame) (frame, error) {
 	if !ready.Healthy || f.Op == "delete" && !ready.Ready {
 		return frame{}, recstore.ErrUnavailable
 	}
-	if f.Op != "list" && !validKey.MatchString(f.Key) {
+	if want := catalogueOps[f.Op]; want != "" {
+		if want != lane || f.Key != "" || len(f.Data) > maxBody {
+			return frame{}, os.ErrInvalid
+		}
+		if !slices.Contains(ready.Caps, "catalogue") {
+			return frame{}, ErrNoCatalogue
+		}
+	} else if f.Op != "list" && !validKey.MatchString(f.Key) {
 		return frame{}, os.ErrInvalid
 	}
 	timeout := 25 * time.Second
@@ -268,6 +284,10 @@ func (h *Hub) call(ctx context.Context, lane string, f frame) (frame, error) {
 			return frame{}, os.ErrNotExist
 		case "conflict":
 			return frame{}, ErrIntegrity
+		case "stale":
+			return frame{}, ErrStale
+		case "refused":
+			return frame{}, ErrRefused
 		default:
 			return frame{}, recstore.ErrUnavailable
 		}
@@ -275,6 +295,47 @@ func (h *Hub) call(ctx context.Context, lane string, f frame) (frame, error) {
 }
 
 var ErrIntegrity = errors.New("worker rejected object integrity")
+
+// Catalogue outcomes. None of them is ever read as "no results".
+var (
+	ErrNoCatalogue = errors.New("storage worker offers no catalogue")
+	ErrStale       = errors.New("storage worker catalogue revision differs")
+	ErrRefused     = errors.New("storage worker refused the catalogue")
+)
+
+var knownCaps = []string{"objects", "catalogue"}
+
+// Keep only known capability names, once each, in a fixed order.
+func capabilities(in []string) []string {
+	var out []string
+	for _, c := range knownCaps {
+		if slices.Contains(in, c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// HasCatalogue reports whether the connected worker boot offers the
+// catalogue service. A v1 worker never does.
+func (h *Hub) HasCatalogue() bool {
+	s := h.Status()
+	return s.Healthy && slices.Contains(s.Caps, "catalogue")
+}
+
+// Catalogue sends one catalogue or query operation with a JSON body and
+// returns the worker's JSON reply. The caller bounds the time.
+func (h *Hub) Catalogue(ctx context.Context, op string, body []byte) ([]byte, error) {
+	lane := catalogueOps[op]
+	if lane == "" {
+		return nil, os.ErrInvalid
+	}
+	out, err := h.call(ctx, lane, frame{Op: op, Data: body})
+	if err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
 
 // Reconcile runs independently of playback. A new boot cannot inherit a
 // previous inventory receipt. An unknown object is never a deletion request.

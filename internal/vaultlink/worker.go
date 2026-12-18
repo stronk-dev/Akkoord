@@ -21,11 +21,20 @@ type worker struct {
 	cfg     WorkerConfig
 	boot    string
 	disk    *vaultdisk.Disk
+	cat     CatalogueService
 	online  atomic.Bool
 	changed atomic.Bool
 }
 
-func Run(ctx context.Context, dir string, c WorkerConfig, disk *vaultdisk.Disk) error {
+// CatalogueService answers catalogue and query operations on a worker
+// whose host opted in. It returns a JSON reply or a protocol code such as
+// "refused", "stale" or "unavailable". It never sees object keys.
+type CatalogueService interface {
+	Handle(ctx context.Context, op string, body []byte) ([]byte, string)
+}
+
+// Run serves objects from disk and, when cat is not nil, the catalogue.
+func Run(ctx context.Context, dir string, c WorkerConfig, disk *vaultdisk.Disk, cat CatalogueService) error {
 	cfg, deadline, err := credentials(dir, false)
 	if err != nil {
 		return err
@@ -33,11 +42,18 @@ func Run(ctx context.Context, dir string, c WorkerConfig, disk *vaultdisk.Disk) 
 	if !address(c.Server) || !validID.MatchString(c.ID) {
 		return errConfig
 	}
-	w := &worker{cfg: c, boot: rand.Text(), disk: disk}
+	w := &worker{cfg: c, boot: rand.Text(), disk: disk, cat: cat}
 	var wg sync.WaitGroup
 	ctx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
-	for _, lane := range []string{"status", control, bulk, listen, listen, listen, listen} {
+	lanes := []string{"status", control, bulk, listen, listen, listen, listen}
+	caps := []string{"objects"}
+	if cat != nil {
+		// Separate lanes: a long build never delays a search or a heartbeat.
+		lanes = append(lanes, catalog, query, query)
+		caps = append(caps, "catalogue")
+	}
+	for _, lane := range lanes {
 		t := &http.Transport{TLSClientConfig: cfg.Clone(), ForceAttemptHTTP2: true, IdleConnTimeout: 40 * time.Second, TLSHandshakeTimeout: 5 * time.Second}
 		client := &http.Client{Transport: t, Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 		wg.Add(1)
@@ -59,7 +75,7 @@ func Run(ctx context.Context, dir string, c WorkerConfig, disk *vaultdisk.Disk) 
 					if e != nil {
 						next = time.Time{}
 					}
-					f := frame{Version: version.Worker(), Free: max(free, 0), Used: max(used, 0)}
+					f := frame{Version: version.Worker(), Free: max(free, 0), Used: max(used, 0), Caps: caps}
 					if e != nil {
 						f.Code = "unavailable"
 					}
@@ -132,6 +148,22 @@ func (w *worker) post(ctx context.Context, c *http.Client, lane, path string, f 
 
 func (w *worker) apply(ctx context.Context, lane string, f frame) frame {
 	var out frame
+	if want := catalogueOps[f.Op]; want != "" {
+		if want != lane || f.Key != "" || len(f.Data) > maxBody {
+			return frame{Code: "conflict"}
+		}
+		if w.cat == nil {
+			return frame{Code: "refused"}
+		}
+		data, code := w.cat.Handle(ctx, f.Op, f.Data)
+		if code != "" {
+			return frame{Code: code}
+		}
+		if len(data) > maxBody {
+			return frame{Code: "conflict"}
+		}
+		return frame{Data: data}
+	}
 	if f.Op != "list" && !validKey.MatchString(f.Key) {
 		return frame{Code: "conflict"}
 	}

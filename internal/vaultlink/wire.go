@@ -21,7 +21,21 @@ const (
 	control = "inventory"
 	bulk    = "transfer"
 	listen  = "read"
+	// Protocol v2 lanes. A worker polls them only when it advertises the
+	// catalogue capability. An app that predates them answers 404.
+	catalog = "catalogue"
+	query   = "query"
 )
+
+// Catalogue bodies travel as the raw payload, bounded on both ends.
+const maxBody = 64 << 10
+
+// Only these operations carry a JSON body instead of an object key. Every
+// other operation keeps the strict key pattern.
+var catalogueOps = map[string]string{
+	"configure": catalog, "status": catalog, "refresh": catalog, "drop": catalog,
+	"records": query, "charts": query,
+}
 
 // One bounded metadata line and a raw payload. The worker has no route
 // for requesting a key. Each response belongs to a single live request.
@@ -38,7 +52,10 @@ type frame struct {
 	Code     string `json:"code,omitempty"`
 	Free     int64  `json:"free,omitempty"`
 	Used     int64  `json:"used,omitempty"`
-	Data     []byte `json:"-"`
+	// Advertised in the status frame. A v1 worker sends none and is
+	// treated as objects-only.
+	Caps []string `json:"caps,omitempty"`
+	Data []byte   `json:"-"`
 }
 
 func (f frame) reader() io.Reader {

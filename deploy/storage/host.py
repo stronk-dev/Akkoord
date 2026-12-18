@@ -80,6 +80,10 @@ def mounted(path):
     return any(line.split()[4] == str(path) for line in Path('/proc/self/mountinfo').read_text().splitlines())
 
 
+def catalogue_unit():
+    return SYSTEM / (NAME + '.service.d') / '80-catalogue.conf'
+
+
 def private_system_path(path):
     return path.parts[1] in ('home', 'root', 'tmp', 'dev', 'proc', 'sys')
 
@@ -384,10 +388,40 @@ class Host:
         system('enable', self.unit)
         system('restart', self.unit)
 
+    def catalogue(self, path, budget_mib):
+        # The host's own opt-in. The app alone can never make a worker download.
+        require(not self.app and self.action == 'catalogue-setup' and self.config.get('root'), 'run setup first')
+        target, root = Path(path), Path(self.config['root'])
+        require(re.fullmatch(r'/[A-Za-z0-9._+/-]+', path) and target.resolve() == target
+                and not private_system_path(target) and target != root
+                and root not in target.parents and target not in root.parents,
+                'use a dedicated catalogue directory outside the object pool, without links')
+        require(type(budget_mib) is int and 1024 <= budget_mib <= 2**40, 'invalid STORAGE_CATALOGUE_BUDGET_MIB')
+        require(target.parent.is_dir(), 'create the parent of the catalogue directory first')
+        if target.exists():
+            require(target.is_dir() and not target.is_symlink() and target.stat().st_uid == account(NAME)[0]
+                    and not any(target.glob('*.vault*')), 'check ownership of the existing catalogue directory')
+        else:
+            folder(target, 0o700, account(NAME))
+        config = dict(self.config, catalogue_dir=path, catalogue_budget_mib=budget_mib)
+        self.change(CONFIG, json.dumps(config), 0o640, (0, account(NAME)[1]))
+        self.config = config
+        dropin = catalogue_unit()
+        if not dropin.parent.exists():
+            folder(dropin.parent)
+        # Downloads need DNS and HTTPS beyond the app's address. The binary
+        # accepts only its compiled dataset hosts, including on redirects.
+        self.change(dropin, '[Service]\nReadWritePaths=' + path + '\nIPAddressAllow=any\n', 0o644)
+        self.service_changed = True
+        system('daemon-reload')
+        fs = os.statvfs(target)
+        return dict(path=path, budget_mib=budget_mib, free_mib=fs.f_bavail * fs.f_frsize // (1 << 20))
+
     def uninstall(self):
         if UNIT.exists():
             self.pause()
             self.change(UNIT, None)
+        self.change(catalogue_unit(), None)
         for file in ('cert.pem', 'ca.pem', 'key.pem'):
             self.change(CONF / file, None)
         for name in (NAME, 'template', 'version'):
@@ -444,7 +478,8 @@ class Host:
                     result = preflight(**message)
                 else:
                     require(verb in ('begin','configure','install','rollback','disable','csr','issue','pair',
-                                     'listen','init','pause','start','wait','renewal_checked','uninstall'), 'invalid command')
+                                     'listen','init','pause','start','wait','renewal_checked','uninstall',
+                                     'catalogue'), 'invalid command')
                     result = getattr(self, verb)(**message)
                 print(json.dumps({'ok': result}), flush=True)
         except Exception as error:

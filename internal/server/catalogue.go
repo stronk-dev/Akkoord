@@ -23,15 +23,33 @@ func catalogueDir(dataPath string) string {
 	}
 	return p + ".catalogue"
 }
+
+// RefreshCatalogue is the CLI's foreground build. It builds nothing while
+// the index lives on the storage worker.
 func RefreshCatalogue(ctx context.Context, st *store.Store, dataPath string) error {
-	m := catalogue.Manager{Dir: catalogueDir(dataPath), Config: st.Catalogue, Free: diskFree}
+	s := &server{st: st}
+	m := catalogue.Manager{Dir: catalogueDir(dataPath), Config: s.localCatalogueConfig, Free: diskFree}
 	return m.Refresh(ctx, true)
 }
 func (s *server) catalogueManager() catalogue.Manager {
-	return catalogue.Manager{Dir: s.catalogueDir, Config: s.st.Catalogue, Free: diskFree}
+	free := s.catalogueFree
+	if free == nil {
+		free = diskFree
+	}
+	return catalogue.Manager{Dir: s.catalogueDir, Config: s.localCatalogueConfig, Free: free, HTTP: s.catalogueHTTP}
 }
 func (s *server) catalogueRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/catalogue/search", s.auth(s.searchCatalogue))
+	if s.catalogueTick == 0 {
+		s.catalogueTick = 5 * time.Second
+	}
+	if f, ok := s.catRemote.(*fakeCatalogueWorker); ok {
+		s.jobs.wg.Add(1)
+		go func() { defer s.jobs.wg.Done(); f.svc.Run(s.jobs.ctx) }()
+	}
+	if s.vault != nil || s.catRemote != nil {
+		s.startCatalogueSync()
+	}
 	if s.catalogueDir == "" {
 		return
 	}
@@ -58,12 +76,20 @@ func (s *server) catalogueRoutes(mux *http.ServeMux) {
 	}()
 	s.catalogueWake <- false
 }
+
+// catalogueResults feeds song lookup. An unreachable worker yields nothing
+// here, and lookup continues with the online providers.
 func (s *server) catalogueResults(ctx context.Context, artist, title, spotify string) []catalogue.Recording {
 	c, err := s.st.Catalogue(ctx)
 	if err != nil {
 		return nil
 	}
-	return catalogue.Records(ctx, s.catalogueDir, c, artist, title, spotify)
+	q := catalogue.Query{Artist: strings.TrimSpace(artist), Title: strings.TrimSpace(title), Spotify: spotify}
+	if !q.Valid() {
+		return nil
+	}
+	recs, _, _ := s.catalogueSearch(ctx, c, q, false)
+	return recs
 }
 func (s *server) searchCatalogue(w http.ResponseWriter, r *http.Request) {
 	var q struct{ Artist, Title, Spotify string }
@@ -83,15 +109,19 @@ func (s *server) searchCatalogue(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	results := catalogue.Records(ctx, s.catalogueDir, c, q.Artist, q.Title, q.Spotify)
-	charts := catalogue.Charts(ctx, s.catalogueDir, c, q.Artist, q.Title, q.Spotify)
+	results, charts, err := s.catalogueSearch(ctx, c, catalogue.Query{Artist: q.Artist, Title: q.Title, Spotify: q.Spotify}, true)
 	if results == nil {
 		results = []catalogue.Recording{}
 	}
 	if charts == nil {
 		charts = []catalogue.Chart{}
 	}
-	writeJSON(w, 200, map[string]any{"results": results, "charts": charts})
+	out := map[string]any{"results": results, "charts": charts}
+	if err != nil {
+		out["catalogue"] = "unreachable"
+		out["warnings"] = []string{"Catalogus is nu niet bereikbaar."}
+	}
+	writeJSON(w, 200, out)
 }
 func (s *server) adminCatalogue(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -113,6 +143,7 @@ func (s *server) adminCatalogue(w http.ResponseWriter, r *http.Request) {
 		case s.catalogueWake <- false:
 		default:
 		}
+		s.wakeCatalogueSync()
 	}
 	c, err := s.st.Catalogue(ctx)
 	if err != nil {
@@ -141,7 +172,7 @@ func (s *server) adminCatalogue(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 202, map[string]bool{"queued": true})
 		return
 	}
-	writeJSON(w, 200, map[string]any{"config": c, "datasets": s.catalogueManager().Status(ctx)})
+	writeJSON(w, 200, map[string]any{"config": c, "datasets": s.catalogueManager().Status(ctx), "location": s.catalogueLocationReport(ctx)})
 }
 
 const indexLicences = `
