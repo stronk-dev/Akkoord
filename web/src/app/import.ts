@@ -7,6 +7,7 @@ import { parseChord } from '../song/chord.ts';
 import { renamedPicks, sectionChords, resolve, type Grip } from '../song/resolve.ts';
 import {linkFields,progressionBody} from './songfind.ts';
 import {keyCheck,matchText,partLabel,placeProgression} from '../song/progression.ts';
+import {plausibility,songFlats,transposeChart} from '../song/plausible.ts';
 import {type Selection} from '../song/discovery.ts';
 import {draftSources} from './bronnen.ts';
 import {applySource,type Change} from '../song/slots.ts';
@@ -333,20 +334,25 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         drafts.supplement=opts.current!.body;
         schemeOption('Alleen de gekozen links toevoegen','supplement');
       }
-      const progression=selection?.progressions.find(p=>progressionBody(p));
+      const found=selection?.progressions.find(p=>progressionBody(p));
+      // Checked against the open song's key and chords; a chart that fits after a shift comes transposed.
+      const fit=found&&plausibility(found,opts.current?.body||'');
+      const progression=found&&fit&&fit.verdict==='getransponeerd'?transposeChart(found,fit.shift,songFlats(opts.current?.body||'')):found;
+      const misfit=fit?.verdict==='past niet';
       let placement='';
-      if(progression)try{
+      if(progression&&fit)try{
         // Chords over the matching sections' lines, never a block at the end (progression.ts).
         const place=(original:string)=>placeProgression(original,progression);
         const fresh=place(data.metadataOnly?data.body.replace(/\[Spel\]\s*$/,''):data.body);
         drafts.catalogue=fresh.body;
-        schemeOption('Nieuw met akkoorden · '+progression.source,'catalogue');
-        const m=matchText(progression),k=keyCheck(progression,opts.current?.body||'',selection!.progressions);
-        placement=[m.label+', '+m.how+'.',k.warn||(k.key?'Schema in '+k.key+' (geschat).':'')].filter(Boolean).join(' ');
+        schemeOption((misfit?'Past niet · ':'Nieuw met akkoorden · ')+progression.source,'catalogue');
+        const m=matchText(fit.match?{...progression,match:fit.match}:progression),k=keyCheck(progression,opts.current?.body||'',selection!.progressions);
+        placement=[m.label+', '+m.how+'.',progression.source==='Chordonomicon'?'Door gebruikers gemaakt, niet officieel.':'',
+          fit.verdict==='niet te controleren'?k.warn||(k.key?'Schema in '+k.key+' (geschat).':''):fit.text,fit.structure].filter(Boolean).join(' ');
         if(opts.current && current && !current.chords.length){
           const into=place(opts.current.body);
           drafts.extend=into.body;
-          schemeOption('Akkoorden in '+(current.title||'dit liedje')+' zetten · '+progression.source,'extend');
+          schemeOption((misfit?'Past niet · ':'')+'Akkoorden in '+(current.title||'dit liedje')+' zetten · '+progression.source,'extend');
           placement+=' '+into.plan.map(r=>r.section+(r.part?' ← '+partLabel(r.part):'')+(r.action==='over'?' ('+r.lines+' regels)':r.action==='none'?' (geen deel)':'')).join(', ')+'.';
         }
       }catch{ /* A bad catalogue chart must never block the import. */ }
@@ -414,7 +420,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       if(supplement&&mode.value==='new')mode.value=timing&&!current?.meta['line times']?'timing':'supplement';
       if(drafts.catalogue&&!opts.current&&mode.value==='new')mode.value='catalogue';
       // A chart picked for the open song goes into its own sections by default.
-      if(drafts.extend&&data.metadataOnly&&mode.value==='new')mode.value='extend';
+      if(drafts.extend&&data.metadataOnly&&mode.value==='new'&&!misfit)mode.value='extend';
       let previous = mode.value as keyof typeof drafts;
       const paint = () => {
         clearUndo();

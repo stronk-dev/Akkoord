@@ -1,0 +1,128 @@
+{
+ "production shape: Abm power chords vs D/E chart": {
+  "verdict": "twijfelachtig",
+  "shift": 4,
+  "cause": "capo 4",
+  "score": 0.567,
+  "own": "Abm",
+  "chartKey": "D",
+  "text": "Twijfelachtig: het schema (in D) lijkt maar deels op dit liedje (Abm), ook na transponeren met +4 halve tonen. Luister het na."
+ },
+ "production shape, key only": {
+  "verdict": "getransponeerd",
+  "shift": 6,
+  "cause": "capo 6",
+  "score": 1,
+  "own": "Abm",
+  "chartKey": "D",
+  "text": "Past na transponeren met +6 halve tonen (andere stemming?). Waarschijnlijk geschreven met capo 6 of voor een andere stemming; omgezet met +6 halve tonen naar Abm."
+ },
+ "same order, shift -5": {
+  "verdict": "getransponeerd",
+  "shift": -5,
+  "cause": "B-standaard of Drop A",
+  "score": 1,
+  "own": "G",
+  "chartKey": "C",
+  "text": "Past na transponeren met −5 halve tonen (andere stemming?). Waarschijnlijk geschreven voor een andere stemming (bijv. B-standaard of Drop A) of met capo; omgezet met −5 halve tonen naar G."
+ },
+ "same order, shift -4": {
+  "verdict": "getransponeerd",
+  "shift": -4,
+  "cause": "C-standaard of Drop Bb",
+  "score": 1,
+  "own": "Ab",
+  "chartKey": "C",
+  "text": "Past na transponeren met −4 halve tonen (andere stemming?). Waarschijnlijk geschreven voor een andere stemming (bijv. C-standaard of Drop Bb) of met capo; omgezet met −4 halve tonen naar Ab."
+ },
+ "same order, shift -3": {
+  "verdict": "getransponeerd",
+  "shift": -3,
+  "cause": "C#-standaard of Drop B",
+  "score": 1,
+  "own": "A",
+  "chartKey": "C",
+  "text": "Past na transponeren met −3 halve tonen (andere stemming?). Waarschijnlijk geschreven voor een andere stemming (bijv. C#-standaard of Drop B) of met capo; omgezet met −3 halve tonen naar A."
+ },
+ "same order, shift -2": {
+  "verdict": "getransponeerd",
+  "shift": -2,
+  "cause": "D-standaard of Drop C",
+  "score": 1,
+  "own": "Bb",
+  "chartKey": "C",
+  "text": "Past na transponeren met −2 halve tonen (andere stemming?). Waarschijnlijk geschreven voor een andere stemming (bijv. D-standaard of Drop C) of met capo; omgezet met −2 halve tonen naar Bb."
+ },
+ "same order, shift -1": {
+  "verdict": "getransponeerd",
+  "shift": -1,
+  "cause": "Eb-standaard (een halve toon lager)",
+  "score": 1,
+  "own": "B",
+  "chartKey": "C",
+  "text": "Past na transponeren met −1 halve tonen (andere stemming?). Waarschijnlijk geschreven voor een andere stemming (bijv. Eb-standaard (een halve toon lager)) of met capo; omgezet met −1 halve tonen naar B."
+ },
+ "same order, shift 0": {
+  "verdict": "past",
+  "shift": 0,
+  "cause": "",
+  "score": 1,
+  "own": "C",
+  "chartKey": "C",
+  "text": "Past bij de akkoorden in je tekst (C)."
+ },
+ "same order, shift 1": {
+  "verdict": "getransponeerd",
+  "shift": 1,
+  "cause": "capo 1",
+  "score": 1,
+  "own": "Db",
+  "chartKey": "C",
+  "text": "Past na transponeren met +1 halve tonen (andere stemming?). Waarschijnlijk geschreven met capo 1 of voor een andere stemming; omgezet met +1 halve tonen naar Db."
+ },
+ "same order, shift 2": {
+  "verdict": "getransponeerd",
+  "shift": 2,
+  "cause": "capo 2",
+  "score": 1,
+  "own": "D",
+  "chartKey": "C",
+  "text": "Past na transponeren met +2 halve tonen (andere stemming?). Waarschijnlijk geschreven met capo 2 of voor een andere stemming; omgezet met +2 halve tonen naar D."
+ },
+ "same order, shift 3": {
+  "verdict": "getransponeerd",
+  "shift": 3,
+  "cause": "capo 3",
+  "score": 1,
+  "own": "Eb",
+  "chartKey": "C",
+  "text": "Past na transponeren met +3 halve tonen (andere stemming?). Waarschijnlijk geschreven met capo 3 of voor een andere stemming; omgezet met +3 halve tonen naar Eb."
+ },
+ "same order, shift 4": {
+  "verdict": "getransponeerd",
+  "shift": 4,
+  "cause": "capo 4",
+  "score": 1,
+  "own": "E",
+  "chartKey": "C",
+  "text": "Past na transponeren met +4 halve tonen (andere stemming?). Waarschijnlijk geschreven met capo 4 of voor een andere stemming; omgezet met +4 halve tonen naar E."
+ },
+ "same order, shift 5": {
+  "verdict": "getransponeerd",
+  "shift": 5,
+  "cause": "capo 5",
+  "score": 1,
+  "own": "F",
+  "chartKey": "C",
+  "text": "Past na transponeren met +5 halve tonen (andere stemming?). Waarschijnlijk geschreven met capo 5 of voor een andere stemming; omgezet met +5 halve tonen naar F."
+ },
+ "same order, shift 6": {
+  "verdict": "getransponeerd",
+  "shift": 6,
+  "cause": "capo 6",
+  "score": 1,
+  "own": "F#",
+  "chartKey": "C",
+  "text": "Past na transponeren met +6 halve tonen (andere stemming?). Waarschijnlijk geschreven met capo 6 of voor een andere stemming; omgezet met +6 halve tonen naar F#."
+ }
+}

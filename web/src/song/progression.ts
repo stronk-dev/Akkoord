@@ -94,7 +94,7 @@ const chordRows = (chords: string[]) => {
 };
 
 /** The credit line the song keeps: source, chart id and licence. */
-export const creditOf = (p: Progression) => [p.source, p.id, p.license].join(' · ').replace(/\s+/g, ' ');
+export const creditOf = (p: Progression) => [p.source, p.id, p.license, p.shift ? 'omgezet ' + (p.shift > 0 ? '+' : '−') + Math.abs(p.shift) : ''].filter(Boolean).join(' · ').replace(/\s+/g, ' ');
 
 /**
  * Place a chart into a song (the rule shown in the preview):

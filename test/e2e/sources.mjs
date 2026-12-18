@@ -298,5 +298,85 @@ try {
   await A.until(`return !!document.querySelector('#inspB [data-none-act=type]')`);
   await A.click('#inspB [data-none-act=type]');
   check(await A.until(`const s=document.getElementById('src');return document.activeElement===s&&s.value.slice(0,s.selectionStart).trimEnd().endsWith('[Couplet 1]')`), 'chords: Zelf akkoorden typen puts the cursor in the editor under the first section');
+
+  // P29: every chart is checked against the song's key and the band's own
+  // chords. A chart that fits under no shift is never shown as found; one
+  // that fits after a shift (another tuning) opens transposed to the song.
+  const OWN2 = 'https://open.spotify.com/track/2222222222222222222222';
+  const fitBody = `Title: Kademuur\nArtist: Voorbeeld\nKey: Bm\nLink: ${OWN2}\n\n[Couplet 1]\nB5   G5   D5   A5\nla la la\n\n[Refrein 1]\nE5   F#5   B5\nla la la\n\n[Couplet 2]\nB5   G5   D5   A5\nla la la\n\n[Refrein 2]\nE5   F#5   B5\nla la la\n\n[Couplet 3]\nderde regel\n`;
+  const fid = +(await A.ev(`return (await (await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:${JSON.stringify(fitBody)}})})).json()).id`));
+  // Matched by the song's own track, but chromatic: no shift fits.
+  const MISFIT = `{source:'Chordonomicon',id:'mis1',license:'CC BY-NC 4.0',artist:'Voorbeeld',title:'Kademuur',spotify:'${OWN2}',via:'spotify',match:'zeker',
+    chords:['C','C#','D','Eb','E','F','F#','G'],parts:[{kind:'verse',n:1,chords:['C','C#','D','Eb']},{kind:'chorus',n:1,chords:['E','F','F#','G']}]}`;
+  // The band's chords in the same order, written five semitones higher (standard shapes for a band in B standard).
+  const SHIFTED = `{source:'Chordonomicon',id:'sh1',license:'CC BY-NC 4.0',artist:'Voorbeeld',title:'Kademuur',spotify:'https://open.spotify.com/track/3333333333333333333333',via:'musicbrainz',match:'waarschijnlijk',
+    chords:['E','C','G','D','A','B','E','E','C','G','D','A','B','E'],parts:[{kind:'verse',n:1,chords:['E','C','G','D']},{kind:'chorus',n:1,chords:['A','B','E']},{kind:'verse',n:2,chords:['E','C','G','D']},{kind:'chorus',n:2,chords:['A','B','E']}]}`;
+  const FITSTUB = `const o3=window.fetch;window.fetch=async (url,opt)=>{
+    if(url==='/api/catalogue/search'){const q=JSON.parse(opt.body);return Response.json({results:[],charts:q.wide?[${MISFIT},${SHIFTED}]:[${MISFIT}]})}
+    if(url==='/api/song-lookup'&&(!opt||!opt.method||opt.method==='GET'))return Response.json({rev:0,spotify:true,youtube:false,deezer:true,youtube_remaining:0,youtube_limit:100});
+    return o3(url,opt)}`;
+  const fitOf = () => A.ev(`return (await (await fetch('/api/songs/${fid}')).json()).body`);
+  const openFit = async () => {
+    await A.go('/liedjes/' + fid);
+    await A.until(`return document.querySelector('#src')?.value.includes('Kademuur')`);
+    await A.ev(FITSTUB);
+    await A.click('#sRecBtn');
+    await A.until(`return document.getElementById('inspT').textContent.startsWith('Bronnen') && !!document.querySelector('#inspB .bron[data-slot=chords]')`);
+  };
+  await openFit();
+  const chordSlot = `document.querySelector('#inspB .bron[data-slot=chords]')`;
+  check(await A.until(`const s=${chordSlot};return s.dataset.verdict==='past niet'&&s.textContent.includes('Gevonden bij Chordonomicon, maar past niet bij dit liedje (Bm; de akkoorden staan in C)')`),
+    'fit: the own-track chart that fits under no shift says so instead of Voorstel', await A.ev(`return ${chordSlot}?.innerText`));
+  check(await A.ev(`const s=${chordSlot};return s.querySelector('.bron-st').textContent==='Past niet'&&!s.textContent.includes('Voorstel')&&s.querySelector('[data-act=take]').textContent==='Toch bekijken'&&s.querySelector('[data-act=dismiss]').textContent==='Niet deze'&&s.textContent.includes('door gebruikers gemaakt, niet officieel')`),
+    'fit: collapsed with Toch bekijken and Niet deze, and says it is user-made');
+  if (SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await A.size(w, h); await sleep(150); await A.shot(`${SHOTS}/sources-fit-card-${w}.png`) }
+  await A.size(1440, 900);
+  await A.click('#inspB .bron[data-slot=chords] [data-act=search]');
+  await A.until(`return !!document.querySelector('#inspB [data-sheet=chords] [data-q]')`);
+  await A.ev(`document.querySelector('#inspB [data-sheet=chords] [data-q]').requestSubmit()`);
+  const hitsOf = `[...document.querySelectorAll('#inspB [data-sheet=chords] [data-hits] li')]`;
+  check(await A.until(`const li=${hitsOf};return li.length===2&&li[0].dataset.verdict==='getransponeerd'&&li[1].dataset.verdict==='past niet'`), 'fit: results ranked by verdict, the transposable chart first',
+    await A.ev(`return ${hitsOf}.map(l=>l.dataset.verdict+': '+l.innerText).join(' | ')`));
+  check(await A.ev(`const li=${hitsOf};return li[0].textContent.includes('Past na transponeren met −5 halve tonen (andere stemming?)')&&li[0].textContent.includes('B-standaard of Drop A')&&li[0].textContent.includes('door gebruikers gemaakt, niet officieel')`),
+    'fit: the shifted chart names the shift and the likely tuning', await A.ev(`return ${hitsOf}[0].innerText`));
+  check(await A.ev(`const li=${hitsOf}[1];return li.textContent.includes('Gevonden bij Chordonomicon, maar past niet bij dit liedje (Bm; de akkoorden staan in C)')&&li.querySelector('[data-pick]').textContent==='Toch bekijken'&&!!li.querySelector('[data-reject]')`),
+    'fit: the misfit is collapsed in the results with Toch bekijken and Niet deze');
+  if (SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await A.size(w, h); await sleep(150); await A.shot(`${SHOTS}/sources-fit-results-${w}.png`) }
+  await A.size(1440, 900);
+  const nf = await A.ev(`return (await (await fetch('/api/songs/${fid}/revisions')).json()).length`);
+  await A.click('#inspB [data-sheet=chords] [data-pick="0"]');
+  const row3 = `[...document.querySelectorAll('#inspB .bron-plan li')].find(l=>l.dataset.row==='Couplet 3')?.querySelector('.bron-ch')?.textContent`;
+  check(await A.until(`return !!document.querySelector('#inspB [data-preview=sh1]')&&${row3}==='B G D A'&&document.querySelector('#inspB [data-fit]').textContent.includes('omgezet met −5 halve tonen naar Bm')`),
+    'fit: the preview opens transposed to the song by default', await A.ev(`return document.getElementById('inspB').innerText`));
+  check(await A.ev(`return document.querySelector('#inspB [data-pv=move]').textContent==='Zoals in het schema (E)'&&!!document.querySelector('#inspB [data-pv=power]')`), 'fit: the preview offers the chart as written and as power chords');
+  await A.click('#inspB [data-pv=power]');
+  check(await A.until(`return ${row3}==='B5 G5 D5 A5'`), 'fit: Toon als powerchords shows root plus fifth', await A.ev(`return ${row3}`));
+  await A.click('#inspB [data-pv=move]');
+  check(await A.until(`return ${row3}==='E5 C5 G5 D5'&&document.querySelector('#inspB [data-pv=move]').textContent==='Omzetten naar Bm (−5)'`), 'fit: Zoals in het schema shows the chart as written');
+  await A.click('#inspB [data-pv=move]');
+  await A.until(`return ${row3}==='B5 G5 D5 A5'`);
+  if (SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await A.size(w, h); await sleep(150); await A.shot(`${SHOTS}/sources-fit-preview-${w}.png`) }
+  await A.size(1440, 900);
+  check((await A.ev(`return (await (await fetch('/api/songs/${fid}/revisions')).json()).length`)) === nf && (await fitOf()) === fitBody, 'fit: nothing is saved before the explicit tap');
+  await A.click('#inspB [data-pv=apply]');
+  const fitted = await A.until(`const b=(await (await fetch('/api/songs/${fid}')).json()).body;return b.includes('Chord source:')&&b`);
+  const FL = (fitted || '').split('\n');
+  check(fitted.includes('Chord source: Chordonomicon · sh1 · CC BY-NC 4.0 · omgezet −5') && /^B5\s+G5\s+D5\s+A5\s*$/.test(FL[FL.indexOf('derde regel') - 1] || '') && fitted.includes('E5   F#5   B5'),
+    'fit: the transposed power chords go into the empty section, the band\'s own chords stay, the credit names the shift', fitted);
+  await A.ev(`[...document.querySelectorAll('#toast button')].find(b=>b.textContent.includes('Ongedaan maken'))?.click()`);
+  check(await A.until(`return (await (await fetch('/api/songs/${fid}')).json()).body===${JSON.stringify(fitBody)}`), 'fit: Ongedaan maken restores the text');
+  // Niet deze on the collapsed misfit turns it down for the whole band.
+  await openFit();
+  await A.until(`return ${chordSlot}?.dataset.verdict==='past niet'`);
+  await A.click('#inspB .bron[data-slot=chords] [data-act=search]');
+  await A.until(`return !!document.querySelector('#inspB [data-sheet=chords] [data-q]')`);
+  await A.ev(`document.querySelector('#inspB [data-sheet=chords] [data-q]').requestSubmit()`);
+  await A.until(`return ${hitsOf}.length===2`);
+  await A.click('#inspB [data-sheet=chords] [data-reject]');
+  check(await A.until(`return ${hitsOf}.length===1&&document.querySelector('#inspB [data-sheet=chords] [data-msg]').textContent.includes('voor niemand in de band meer')`), 'fit: Niet deze removes the misfit from the results');
+  const fitRej = await A.ev(`return (await (await fetch('/api/songs/${fid}/chart-rejections')).json())`);
+  check(fitRej.length === 1 && fitRej[0].chart === 'mis1', 'fit: the misfit is turned down for the band on the server', fitRej);
+  await openFit();
+  check(await A.until(`return ${slot('chords')}==='empty'`), 'fit: the turned-down misfit is no longer offered on the card');
   finish();
 } catch (e) { finish(e) }

@@ -14,6 +14,8 @@ export interface Progression {
   /** How it was matched: spotify (own link), musicbrainz, spotify-search, title. */
   via?:string;
   match?:'zeker'|'waarschijnlijk'|'twijfel';
+  /** Semitones the member moved the chart to fit the song (plausible.ts); 0 or absent: as written. */
+  shift?:number;
 }
 /** A picked recording, the chord charts for it and the id lookup's suggestions. */
 export interface Selection {hit:Hit; progressions:Progression[]; found?:{results:Hit[];warnings?:string[]}}
