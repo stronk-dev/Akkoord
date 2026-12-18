@@ -8,6 +8,8 @@ run_job() {
   test "$(stat -f -c %T /work)" = tmpfs
   umask 077
   export HOME=/work/home TMPDIR=/work/tmp GOMAXPROCS=2 GOFLAGS=-p=2
+  # The full-suite slot is wide: give the Go phase its cores too.
+  if (($4 > 2)); then export GOMAXPROCS=16 GOFLAGS=-p=8; fi
   mkdir "$HOME" "$TMPDIR"
   for tool in go node make curl unzip sqlite3 ffmpeg ffprobe ip unshare; do
     command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
@@ -34,8 +36,7 @@ run_job() {
   export CHROME=/work/chrome-linux64/chrome
   "$CHROME" --version
   # Stay below Linux's ephemeral port range even across successive launches.
-  export E2E_JOBS=2 PORT=21600 CDP_PORT=22600 GOPROXY=off
-  if [[ -n "$1" ]]; then E2E_JOBS=1; fi
+  export E2E_JOBS=$4 PORT=21600 CDP_PORT=22600 GOPROXY=off
   if [[ "$2" == 1 ]]; then
     mkdir /work/shots
     export E2E_SHOTS=/work/shots REVIEW_SHOTS=/work/shots REHEARSE_SHOTS=/work/shots CATCHUP_SHOTS=/work/shots
@@ -68,7 +69,7 @@ run_job() {
       go test -v -run "^(${3//,/|})$" ./internal/server ./internal/store
     fi
     exec make e2e VERSION=dev ARGS="${1:+--only $1}"
-  ' bash "$1" "$3" "${4-}" || result=$?
+  ' bash "$1" "$3" "${5-}" || result=$?
   if ((result)); then
     grep -hE '^(FAIL|Error:|TypeError:|ReferenceError:|panic:)' bin/e2e/last/*.log 2>/dev/null | cut -c1-240 | head -40 || :
   fi
@@ -77,7 +78,7 @@ run_job() {
 }
 
 if [[ ${1-} == --job ]]; then
-  run_job "$2" "$3" "$4" "${5-}" >&2
+  run_job "$2" "$3" "$4" "$5" "${6-}" >&2
   echo akkoord-e2e-passed
   if [[ "$3" == 1 ]]; then
     tar -C /work/shots -czf - .
@@ -93,7 +94,14 @@ if [[ -z "$pool" ]]; then
   envf="$(git rev-parse --path-format=absolute --git-common-dir)/../deploy/deploy.env"
   [[ -f "$envf" ]] && pool=$(sed -n 's/^E2E_REMOTE=//p' "$envf" | tail -1 | tr -d "\"' ")
 fi
-[[ -n "$pool" ]] || { echo 'Set REMOTE (or E2E_REMOTE in deploy/deploy.env) to a host or a list such as hostA:8,hostB:1' >&2; exit 2; }
+# The whole suite runs on one wide slot (E2E_REMOTE_FULL, or REMOTE_FULL) when
+# one is configured; selections and screenshot sets use the small slots.
+full=${REMOTE_FULL-}
+if [[ -z "$full" && -z "${REMOTE-}" ]]; then
+  [[ -f "${envf-}" ]] && full=$(sed -n 's/^E2E_REMOTE_FULL=//p' "$envf" | tail -1 | tr -d "\"' ")
+fi
+[[ -z "$full" || "$full" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$ ]] || { echo 'Invalid E2E_REMOTE_FULL' >&2; exit 2; }
+[[ -n "$pool" || -n "$full" ]] || { echo 'Set REMOTE (or E2E_REMOTE in deploy/deploy.env) to a host or a list such as hostA:8,hostB:1' >&2; exit 2; }
 only=${ONLY-}
 shots=${REMOTE_SHOTS:-0}
 mode=${1:-browser}
@@ -129,8 +137,16 @@ commit=$(git rev-parse --verify HEAD)
 # up to 40 minutes when all are busy.
 defslots=${REMOTE_SLOTS:-3}
 [[ "$defslots" =~ ^[1-9]$ ]] || { echo 'REMOTE_SLOTS must be 1 to 9' >&2; exit 2; }
-host= slot=
+host= slot= lanes=2
+wide=0
+[[ -n "$full" && -z "$only" && "$mode" != gallery ]] && wide=1
 for t in $(seq 80); do
+  if ((wide)); then
+    ssh -T -o BatchMode=yes -o ConnectTimeout=10 "$full" "! systemctl is-active -q akkoord-e2e-full" </dev/null 2>/dev/null &&
+      { host=$full slot=full lanes=16; break; }
+    [[ $t == 1 ]] && echo "The full-suite slot on $full is busy; waiting for it." >&2
+    sleep 30; continue
+  fi
   IFS=, read -ra hosts <<<"$pool"
   for entry in "${hosts[@]}"; do
     h=${entry%%:*} n=$defslots
@@ -145,16 +161,18 @@ done
 [[ -n "$host" ]] || { echo "No free test slot in $pool after 40 minutes." >&2; exit 75; }
 echo "Testing $commit on $host, slot $slot" >&2
 
+limits='MemoryMax=6G -p CPUQuota=300% -p TasksMax=1400' tmpfs=4G
+[[ $slot == full ]] && limits='MemoryMax=32G -p CPUQuota=3200% -p TasksMax=8000' tmpfs=16G
 remote() {
   ssh -T -o BatchMode=yes -o ConnectTimeout=10 "$host" \
     "systemd-run --quiet --collect --wait --pipe --unit=akkoord-e2e-$slot \
-    -p DynamicUser=yes -p TemporaryFileSystem=/work:size=4G,mode=1777 \
+    -p DynamicUser=yes -p TemporaryFileSystem=/work:size=$tmpfs,mode=1777 \
     -p PrivateTmp=disconnected -p ProtectSystem=strict -p ProtectHome=tmpfs \
     -p PrivateDevices=yes -p NoNewPrivileges=yes -p LimitCORE=0 \
     -p 'InaccessiblePaths=-/var/lib/akkoord -/var/www/akkoord -/etc/akkoord -/run/docker.sock -/run/user -/run/dbus -/run/systemd/private' \
-    -p MemoryMax=6G -p MemorySwapMax=0 -p CPUQuota=300% -p Nice=12 \
-    -p TasksMax=1400 -p RuntimeMaxSec=5400 -p KillMode=control-group \
-    /bin/bash -ec 'umask 077; mkdir /work/src; cd /work/src; tar -xzf -; exec bash test/e2e/remote.sh --job \"$only\" $shots $mode $checks'"
+    -p $limits -p MemorySwapMax=0 -p Nice=12 \
+    -p RuntimeMaxSec=5400 -p KillMode=control-group \
+    /bin/bash -ec 'umask 077; mkdir /work/src; cd /work/src; tar -xzf -; exec bash test/e2e/remote.sh --job \"$only\" $shots $mode $lanes $checks'"
 }
 # A manual systemctl stop can make systemd-run exit zero. Require a receipt
 # written by the job itself after make has succeeded, even without screenshots.
