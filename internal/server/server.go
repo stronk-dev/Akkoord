@@ -102,6 +102,11 @@ type server struct {
 	push      *pusher
 	pushAllow func(*url.URL) bool
 	pushRetry []time.Duration
+	// The machine link (machines.go): the listener's addresses, the open
+	// link, and for tests the client certificate lifetime and renewal window.
+	machineAddrs []netip.AddrPort
+	machines     *machineLink
+	machineTimes *[2]time.Duration
 }
 
 // Handler is the app; Close ends open live streams and running ffmpeg jobs so
@@ -115,6 +120,7 @@ type Handler struct {
 
 func (h Handler) Close() {
 	h.hub.close()
+	h.jobs.s.machines.close()
 	if v := h.jobs.s.vault; v != nil && v.link != nil {
 		v.link.Close()
 	}
@@ -145,6 +151,11 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	}
 	if s.vault != nil && s.vault.link != nil {
 		s.startVault()
+	}
+	if len(s.machineAddrs) > 0 {
+		s.startMachines()
+	} else if err := s.st.SetMachinesListen(context.Background(), nil); err != nil {
+		slog.Error("machine listener: clearing its addresses failed", "err", err)
 	}
 	if s.recDir != "" {
 		s.startFileMaintenance()

@@ -66,6 +66,8 @@ var adminRoutes = []string{
 	"GET /api/admin/problems", "PUT /api/admin/problems/{id}", "GET /api/admin/policies", "PUT /api/admin/policies/{key}", "GET /api/admin/health",
 	"PUT /api/admin/push",          // push.go
 	"PUT /api/admin/public-agenda", // publicagenda.go
+	// machines.go
+	"GET /api/admin/machines", "POST /api/admin/machines/codes", "POST /api/admin/machines/{id}/revoke",
 }
 
 func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
@@ -96,6 +98,8 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"GET /api/admin/policies": s.adminPolicies, "PUT /api/admin/policies/{key}": s.adminPolicy, "GET /api/admin/health": s.adminHealth,
 		"PUT /api/admin/push":          s.adminPush,         // browser notifications (push.go)
 		"PUT /api/admin/public-agenda": s.adminPublicAgenda, // the public agenda (publicagenda.go)
+		// Enrolled machines (machines.go).
+		"GET /api/admin/machines": s.adminMachines, "POST /api/admin/machines/codes": s.adminMachineCode, "POST /api/admin/machines/{id}/revoke": s.adminRevokeMachine,
 	}
 	for p, f := range h {
 		mux.Handle(p, s.adminOnly(f))

@@ -77,6 +77,11 @@ test-stems:
 storage:
 	deploy/storage.sh
 
+# Add a machine (machine mode of the same binary) over SSH, e.g.
+# make machine HOST=user@kelder NAME=kelder STORE=/srv/akkoord. See deploy/machine.sh.
+machine:
+	deploy/machine.sh
+
 storage-setup:
 	deploy/storage.sh setup
 

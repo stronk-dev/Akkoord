@@ -7,6 +7,7 @@
 //	akkoord link-accounts -data db -into MEMBER -from MEMBER [-yes]   one person, two accounts (docs/BANDS.md)
 //	akkoord admin COMMAND -data db …      server admin (admin.go; `akkoord admin help`)
 //	akkoord healthcheck [-addr 127.0.0.1:8080]   exit 0 if /healthz answers ok (the container HEALTHCHECK)
+//	akkoord machine -state DIR [-join FILE] [-store DIR] [-catalogue DIR] [-kinds …]   machine mode (machine.go)
 package main
 
 import (
@@ -25,6 +26,7 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/server"
 	"github.com/stronk-dev/akkoord/internal/sqlitetmp"
@@ -43,6 +45,8 @@ func main() {
 		err = admin(os.Args[2:])
 	} else if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		err = healthcheck(os.Args[2:])
+	} else if len(os.Args) > 1 && os.Args[1] == "machine" {
+		err = machineMode(os.Args[2:])
 	} else {
 		check := flag.Bool("check-migrations", false, "test the upgrade on a private temporary copy and exit")
 		protocols := flag.Bool("worker-protocols", false, "print supported worker contracts and exit")
@@ -57,6 +61,7 @@ func main() {
 		recMax := flag.Int64("max-recording-mb", server.DefaultRecMaxMB, "largest recording upload in MB")
 		ffmpeg := flag.String("ffmpeg", "", `ffmpeg for recording proxies, peaks and renders (default: "ffmpeg" on PATH; "none" disables)`)
 		stemsListen := flag.String("stems-listen", os.Getenv("AKKOORD_STEMS_LISTEN"), "optional private Partijen runner address (loopback only)")
+		machinesListen := flag.String("machines-listen", os.Getenv("AKKOORD_MACHINES_LISTEN"), "optional private machine listener, comma-separated ip:port (loopback, private or link-local; never the public address)")
 		stemsToken := flag.String("stems-token-file", os.Getenv("AKKOORD_STEMS_TOKEN_FILE"), "Partijen runner secret file")
 		var stemsWorkspace int64
 		flag.Func("stems-workspace", "limit Partijen jobs to one positive workspace ID (AKKOORD_STEMS_WORKSPACE, default all bands)", func(raw string) error {
@@ -124,6 +129,11 @@ func main() {
 					os.Exit(1)
 				}
 			}
+			machineAddrs, e := machine.ParseListen(*machinesListen)
+			if e != nil {
+				slog.Error("invalid machine listener", "err", e)
+				os.Exit(1)
+			}
 			if *fakeParts {
 				slog.Warn("fake parts separator enabled, test instances only")
 			}
@@ -145,7 +155,7 @@ func main() {
 			}
 			err = serve(*addr, *dataPath, stemsWorkspace, stems, server.WithFakeParts(*fakeParts), server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20),
 				server.WithRecordingReserve(reserve), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
-				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), catalogueStandIn)
+				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), catalogueStandIn, server.WithMachines(machineAddrs))
 		}
 	}
 	if err != nil {
