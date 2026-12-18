@@ -132,7 +132,8 @@ and also browsable on its own.
   changes in Bezetting and new audio for assigned songs. Open each destination
   without losing the list. *Alles als gelezen markeren* acknowledges the
   reviewed set across devices for this membership. Vandaag is redesigned in
-  §4ad (U40b): now and next for you across all your bands. Explicit links always win. On phones the four primary
+  §4ad (U40b): now and next for you across all your bands, tailored per role,
+  and `/` becomes the start page for everyone signed in (no opt-in). Explicit links always win. On phones the four primary
   tabs stay Liedjes, Setlijsten, Planner and Opnames. Meer groups the rest.
   Overleg includes the band's own talk and spaces with other bands (§4n).
   Scene covers discovery beyond the band. See [Journeys](JOURNEYS.md).
@@ -2480,6 +2481,16 @@ Band leader's decisions, 18 Dec 2026:
   lids. Practice appears by name only, with no counters.
 - Vandaag gets a rework too. The three pages are designed together from
   the questions people ask, so each question has one place to look.
+- Round 2:
+  - Vandaag is "now and next, for you, across your bands". Ik and Band
+    have no task list, and *Recente activiteit* goes.
+  - Gig readiness is the song statuses, availability and open crew
+    roles.
+  - **`/` is the start page.** Opening Akkoord opens it. A tab or app
+    that was still open simply stays where it was. There is no *Openen op*
+    setting.
+  - The start page is tailored to each role, from the same parts (see
+    *The start page per role*).
 
 **What was wrong.**
 - **Vandaag** is a band page (`/b/{slug}/vandaag`) that mixes three jobs.
@@ -2550,11 +2561,15 @@ line or a link to the home, never a second copy.
 | anyone | How do I look to my band? My roles? | **Ik → Instellingen → Jij in {band}** | Ik header (roles per band) |
 | invaller | Until when am I in this band? | **Band → Leden** (my row) | Ik's *Mijn bands* tile line |
 | invaller | What is the set and when do I arrive? | **the event** (gig pack) | Vandaag → *Straks* links there |
-| aanhang | When do they play next? | **Agenda** (`/agenda`, the aanhang rail item) | — |
-| aanhang | Is there anything new to hear? | **Opnames** (takes *Voor aanhang*) | Ik's *Nieuw om te horen* line |
-| aanhang | Did I say I'm coming? A task I took? | **Agenda** → *Te doen* strip (choice C10) | — |
-| musician without a band | How do I get into a band? | **Ik → Overzicht** (empty home: code, *Band aanvragen*) | — |
-| musician without a band | Can other musicians find me? | **Ik → Muzikantkaart** | Ik's *Muzikantkaart* tile |
+| aanhang | When do they play next? | **Vandaag** (aanhang start page) → *Optredens* | Agenda (`/agenda`, the full list) |
+| aanhang | Is there anything new to hear? | **Opnames** (takes *Voor aanhang*) | Vandaag → *Nieuw om te horen* tile |
+| aanhang | Did I say I'm coming? A task I took? | **Vandaag** → *Te doen* | — |
+| musician without a band | How do I get into a band? | **Vandaag** (no-band start page: code, *Band aanvragen*, prikbord) | band chip *Bij een andere band aansluiten* |
+| musician without a band | Did anyone answer my card, Gezocht or invaller offer? | **Vandaag** → *Te doen* | Ik → Muzikantkaart |
+| musician without a band | Can other musicians find me? | **Ik → Muzikantkaart** | the *Muzikantkaart* tile on Vandaag (no band) and Ik |
+| server admin | Does the server need me? | **Beheer → Overzicht** | one line at the top of Vandaag |
+| bemiddelaar | Which requests wait for me? | **Bemiddeling** (`/bemiddeling`) | a *Bemiddeling* tile on Vandaag |
+| anyone | I open Akkoord: what do I see first? | **`/`, the start page (Vandaag)** | — |
 | member of two bands | What is on this week in both bands? | **Vandaag** (across bands) | Ik → Agenda |
 | member of two bands | Which band am I in now, and how do I switch? | **band chip** | Ik's *Mijn bands* tile |
 | member of two bands | Do I have the same roles in both? | **Ik → Instellingen → Jij in {band}** (per band, with a switch link) | — |
@@ -2564,6 +2579,8 @@ line or a link to the home, never a second copy.
 ### One job per page
 
 - **Vandaag: now and next, for you, across all your bands.** It is the
+  start page: `/` opens it for everyone signed in, with content tailored
+  to their tiers and roles (below). It is the
   home of *Straks* (the next commitments), *Te doen* (everything that
   waits for you to act), *Oefenen* (what to practise next, as links),
   *Afronden* and *Wat heb ik gemist?*.
@@ -2580,12 +2597,14 @@ line or a link to the home, never a second copy.
 
   Each *Te doen* row names its band, and acting on another band's row
   switches to that band first. Vandaag no longer repeats the bell's
-  *Recente activiteit* (choice C12).
+  *Recente activiteit* (decided).
 - **Ik: you as a person, plus your settings.** The overview answers "who
   am I here": your bands and roles, your own numbers (balance, storage,
   card, later followers) and the state of your account. It has no task
   list. One line points to Vandaag: "3 dingen wachten op je · Vandaag ›".
-  The full agenda stays an Ik tab. Vandaag shows only the next few.
+  The full agenda stays an Ik tab. Vandaag shows only the next few. A
+  person in no band has the same Ik. Their ways back into a band are on
+  the start page.
 - **Band: the band as a whole, plus the band's settings.** The overview
   answers "how are we doing": readiness for the next gig, who is in, the
   year so far, releases, the plan and the Kroniek. It has no personal
@@ -2620,8 +2639,8 @@ Sizes use the shared helper of §4ac (`412 MB`, `4,9 GB`).
 ### Journeys
 
 **J1. A new member's first visit.** Vera accepts an invaller invite to De
-Wolven. She lands on Liedjes with the hello toast, as today. The Ik and
-Vandaag rail items each carry a dot until opened once.
+Wolven. She lands on the start page (`/` → Vandaag) with the hello toast.
+The Ik rail item carries a dot until opened once.
 - Vandaag's summary reads "Welkom! Drie dingen om te beginnen."
 - *Te doen → Voor jou* lists three rows:
   - *Kies je rollen in De Wolven*;
@@ -2675,19 +2694,22 @@ rows. The group has four blocks:
   row in Leden.
 - For aanhang the row reads *… niet meer volgen…*. While waiting for
   approval it reads *Verzoek … intrekken…*.
-- With no band left, Ik → Overzicht shows the empty home: *Code
-  invullen*, *Band aanvragen* and *Je gegevens*. Vandaag and Band are not
-  in her rail, as today for tier *geen*.
+- With no band left, `/` opens the no-band start page. It shows *Afscheid
+  van De Wolven* (the takeaway and the afscheidsmap), her Muzikantkaart,
+  the ways back in (*Code invullen*, *Band aanvragen*, *Prikbord*) and her
+  open conversations. Her rail is Vandaag and Ik.
 - *Account verwijderen…* stays the last row, below a line: "Dit gaat over
   je hele account, niet over één band."
 
-**J6. An aanhang member.** Joris follows De Wolven as aanhang. His rail
-keeps Overleg, Scene, Agenda, Opnames and Ik.
-- His Agenda is his "now": the next gigs with the set's titles, with a
-  *Te doen* strip on top (choice C10). The strip lists an RSVP to give, a
-  crew task he took, and a Wie betaalde wat line to confirm.
-- Ik → Overzicht shows his bands ("Aanhang van De Wolven"), *Nieuw om te
-  horen* ("2 nieuwe takes", opening Opnames) and his balance.
+**J6. An aanhang member.** Joris follows De Wolven as aanhang. He opens
+Akkoord and gets the aanhang start page.
+- *Optredens*: the next gigs, with day, place and the number of songs in
+  the set.
+- *Nieuw om te horen*: "2 nieuwe takes", which opens Opnames.
+- *Te doen*: an RSVP to give, a crew task he took, a Wie betaalde wat
+  line to confirm.
+- One line for the Aanhang channel's unread messages.
+His rail gains Vandaag at the top. Agenda stays as the full list.
 
 **J7. A member of two bands.** Bram also plays in Koperkapel.
 - Vandaag shows both bands' next commitments in one *Straks* list.
@@ -2725,14 +2747,14 @@ the `.jcard` and `.jdrow` styles of today's Vandaag:
    columns. The large value is Archivo 32 in the ink colour. Only the
    first tile of a page uses the accent colour.
 3. **Lijst** (list): a titled card of *Rij* rows, with *Alles tonen*.
-4. **Voet** (footer): quiet links, such as the start-page line or *Hele
-   kroniek*.
+4. **Voet** (footer): quiet links, such as *Hele kroniek* or *Hele
+   agenda*.
 
 A tile, row or line opens its home. The pages never mark anything read
 by being opened. *Wat heb ik gemist?* keeps its explicit *Alles als
 gelezen markeren*.
 
-### Vandaag at 1440
+### The start page for a lid at 1440
 
 ```text
 ┌ Vandaag ──────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -2767,7 +2789,6 @@ gelezen markeren*.
 │ │  Hotel Zuid · Nieuwe referentie · gisteren         ›   …                                            │   │
 │ │  [ Nog 4 tonen ]                                                     Koperkapel · 4 nieuw ›         │   │
 │ └─────────────────────────────────────────────────────────────────────────────────────────────────────┘   │
-│ Op dit apparaat opent Akkoord op Liedjes · Wijzigen                                                       │
 └───────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -2793,10 +2814,8 @@ gelezen markeren*.
   thread vote call.
 - **Afronden** and **Wat heb ik gemist?** are unchanged in behaviour.
   *Gemist* gains one line per other band at its foot.
-- **Voet.** The start-page line opens Ik → Instellingen → Dit apparaat →
-  *Openen op* (choice C11).
 
-### Vandaag at 390
+### The start page for a lid at 390
 
 ```text
 ┌──────────────────────────────┐
@@ -2825,6 +2844,171 @@ gelezen markeren*.
 
 At 390, Te doen shows four rows with their group names folded into the
 hint. *Afronden* and *Gemist* are one row each and unfold in place.
+
+### The start page per role
+
+**Opening Akkoord.** `/` is the start page for everyone signed in (band
+leader's decision, round 2).
+- Today `main.ts` sends `/` to `/vandaag` only after a per-device opt-in
+  (`akkoord.start.{owner}`), and otherwise to `/liedjes`. The installed
+  app starts at `/liedjes?start=1`.
+- New: signed in, `/` and `/b/{slug}/` render Vandaag, and the URL becomes
+  `/vandaag` under the band prefix as today. The manifest's `start_url`
+  becomes `/`. The opt-in, its checkbox and `?start=1` go.
+- A tab or app that is still open keeps its own URL. A reload keeps the
+  path too. Akkoord adds no "last page" memory of its own: the browser
+  already does that. Explicit links (an invite, a song, a notice) always
+  win, as today.
+- Signed out, `/` stays the landing page.
+- Offline, the start page still opens (choice C13). *Straks* comes from
+  the offline planner copy (§4ab), with one line: "Offline. Te doen en
+  Gemist komen terug zodra je verbinding hebt. Je liedjes staan klaar ›".
+
+**One page, chosen per person.** The server builds the page from the
+person's tier in each band and their account roles (`GET /api/me/start`).
+The browser draws it with the shared parts.
+- One route, one component set.
+- Blocks without data are left out, so a page never shows an empty shell.
+- The order is always the same:
+  1. role lines (Beheer, Bemiddeling);
+  2. the Kop;
+  3. the tiles;
+  4. *Te doen*;
+  5. *Afronden*;
+  6. *Gemist*.
+
+**Is "band leader" a role?** No. In the code every lid is equal (DESIGN
+§10.2; `lidOnly` in `server/tiers.go`), and PERSONAS §2.2 keeps "a band
+contact person" as an open question. A band leader therefore gets the lid
+page. The rows that only lids can act on (requests, approvals, the plan,
+Bemiddeling asks, links that end soon) sort first in that band's group,
+under the subheading *Beslissen*. Choice C14 asks whether to add a role.
+
+| Person | Comes with | Start page shows, in order | Never shows |
+|---|---|---|---|
+| **Lid** | When and where next? What waits? What to practise? What did I miss? | Kop · *Straks* (wide) · *Oefenen* · *Gemist* · *Te doen* (*Voor jou*, then per band) · *Afronden* · *Gemist* list | band totals, plan, followers (Band); notice feed (bell); practice counts |
+| **Band leader** (a lid) | The same, plus: who wants in, who waits for a second lid, is the plan full? | As lid. In each band's group the *Beslissen* rows come first: requests, approvals, reclaims, departures, In memoriam asks, a decided plan request, Bemiddeling asks, links ending within 3 days | the decisions themselves (they happen in Leden, Overleg and Bandinstellingen) |
+| **Invaller** | Which gigs am I in, what is the set, what do I learn, until when am I in? | Kop with "Invaller in De Wolven t/m 14 mrt" · *Straks* (only events they are in or asked for; the gig pack link) · *Oefenen* with *Mijn leerlijst* first · *Te doen* · *Gemist* | lid-only rows, *Alleen leden* channels, band money beyond their own lines |
+| **Aanhang** | When do they play? Anything new to hear? Did I say I'm coming? | Kop ("Aanhang van De Wolven") · *Optredens* (wide: the next gigs, day, place, the number of songs in the set) · *Nieuw om te horen* (takes *Voor aanhang*) · *Te doen* (RSVP, crew task, Wie betaalde wat) · one line for the Aanhang channel | lyrics, rehearsals, practice, readiness, other members' answers, *Gemist*, *Afronden* |
+| **No band** (tier *geen*; also someone with only a Muzikantkaart) | How do I get (back) into a band? Did anyone react to me? | Kop ("Je zit nu in geen band") · *Erbij komen* (wide: *Code invullen*, *Band aanvragen*, *Prikbord*) · *Muzikantkaart* (on or off, on the invallerlijst) · *Te doen* (invaller questions, prikbord reactions, contact requests, unread conversations) | band data of any kind |
+| **Oud-lid** (no other band) | What can I take along? Where do I go now? | As *no band*, plus an *Afscheid van {band}* tile (date, takeaway, afscheidsmap) that opens `/afscheid` | anything new from the band |
+| **Waiting** (tier *wacht*) | Am I in yet? | The waiting page as today. For a person who also has another band, it is one row, "Wacht op goedkeuring van Koperkapel", in *Voor jou* | the waiting band's content |
+| **Two bands, mixed tiers** (lid in De Wolven, aanhang of Koperkapel) | What is on in both? | One page. *Straks* merges both: Koperkapel's gigs as aanhang events, De Wolven's as commitments. *Te doen* groups per band, each with that band's tier rules. *Oefenen* and *Gemist* only for De Wolven. *Nieuw om te horen* for Koperkapel | anything of Koperkapel that an aanhang may not see |
+| **Bemiddelaar** (account role) | Which requests wait for me? Which bands answered? | A *Bemiddeling* tile above the Kop: open requests, answers in, the next evening. It opens `/bemiddeling`. Then their own band page as above | the requests' details (they live on `/bemiddeling`) |
+| **Organiser** | — | No start page: an organiser has no account. Their status page is the request's status code (PERSONAS §2.12) | — |
+| **Server admin** | Does the server need me? | One line above everything when Beheer has attention items: "Beheer · 2 bandaanvragen · 1 melding ›". It opens Beheer → Overzicht. Then their own page | any detail of the items; the line is absent at zero |
+
+**The rail item stays "Vandaag" for everyone.** The page answers one
+question for every role: what matters now. The content differs, the
+question does not.
+- "Start" names a mechanism, not what you find there.
+- "Thuis" is already the word for the no-band home ("Je thuis op deze
+  server", `/afscheid`) and would read oddly for a lid.
+- "Vandaag" is the name people know.
+- The Akkoord logo in the rail also leads to `/`.
+- The rail item is added where it is missing today: for aanhang (above
+  Agenda) and for *geen* and *oud-lid* (above Ik). On phones it stays in
+  *Meer*, except for slim rails, where it is the first item. Choice C15
+  asks whether it becomes a bottom tab on phones.
+
+### The start page for aanhang at 1440
+
+```text
+┌ Vandaag ──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│  ┌──────┐ Vandaag                                                               [mascot, wave]            │
+│  │ DO   │ Aanhang van De Wolven                                                                           │
+│  │ 19   │ Morgen speelt De Wolven in Café De Ruif. Kom je?                                                │
+│  └──────┘                                                                                                 │
+│ ┌ Optredens ──────────────────────────────────┐ ┌ Nieuw om te horen ────┐                                 │
+│ │ vr 20 dec · 21:30                           │ │ 2 takes               │                                 │
+│ │ Café De Ruif · 14 liedjes                   │ │ Avondrood (live)      │                                 │
+│ │ Daarna: za 11 jan · Het Huis                │ │ Zwerver               │                                 │
+│ │ Alle optredens ›                          › │ │                     › │                                 │
+│ └─────────────────────────────────────────────┘ └───────────────────────┘                                 │
+│ Te doen                                                                                                   │
+│   ✓ Kom je vrijdag? · Café De Ruif                                         [ Ja ] [ Misschien ] [ Nee ]   │
+│   ⚑ Je taak bij het optreden: merchandise · vr 20 dec                                                ›    │
+│ ✉ Aanhang-kanaal · 3 nieuwe berichten ›                                                                   │
+└───────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+The RSVP answers in place. It uses the existing RSVP call, as votes do on
+the lid page.
+
+### The start page for aanhang at 390
+
+```text
+┌──────────────────────────────┐
+│ Vandaag            [mascot]  │
+│ Aanhang van De Wolven        │
+│ Morgen speelt De Wolven.     │
+│ ┌──────────────────────────┐ │
+│ │ Optredens  vr 20 · 21:30 │ │
+│ │ Café De Ruif · 14 liedj. │ │
+│ └──────────────────────── › │
+│ ┌──────────────────────────┐ │
+│ │ Nieuw om te horen  2     │ │
+│ └──────────────────────── › │
+│ Te doen                      │
+│  Kom je vrijdag?             │
+│  [Ja] [Misschien] [Nee]      │
+│  Taak: merchandise        ›  │
+│ Aanhang-kanaal · 3 nieuw  ›  │
+└──────────────────────────────┘
+```
+
+### The start page without a band at 1440
+
+```text
+┌ Vandaag ──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│  ┌──────┐ Vandaag                                                               [mascot, look]            │
+│  │ DO   │ Je zit nu in geen band                                                                          │
+│  │ 19   │ Met een code kom je erbij, of vraag een band aan. Twee muzikanten reageerden op je.             │
+│  └──────┘                                                                                                 │
+│ ┌ Erbij komen ────────────────────────────────┐ ┌ Muzikantkaart ────────┐ ┌ Afscheid ─────────────┐       │
+│ │ [ Code invullen ]  [ Band aanvragen ]       │ │ Zichtbaar             │ │ De Wolven             │       │
+│ │ Prikbord: 4 bands zoeken een bassist      › │ │ bas · Utrecht         │ │ sinds 2 dec           │       │
+│ │                                             │ │ op de invallerlijst   │ │ afscheidsmap open     │       │
+│ └─────────────────────────────────────────────┘ └─────────────────────› ┘ └─────────────────────› ┘       │
+│ Te doen                                                                                                   │
+│   ✉ Koperkapel vraagt: kun je op za 11 jan invallen (bas)?                                           ›    │
+│   ☰ Twee reacties op je Beschikbaar op het prikbord                                                  ›    │
+│   ✉ Gesprek met Sanne · 1 nieuw                                                                      ›    │
+└───────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+*Prikbord: 4 bands zoeken een bassist* counts the open *Gezocht* posts for
+the instruments on the person's card. Those posts are public to every
+signed-in musician (§4v), so this is no count of private activity. Without
+a card, the line reads "Prikbord: bands die iemand zoeken ›". *Afscheid*
+shows only for an oud-lid.
+
+### The start page without a band at 390
+
+```text
+┌──────────────────────────────┐
+│ Vandaag            [mascot]  │
+│ Je zit nu in geen band.      │
+│ ┌──────────────────────────┐ │
+│ │ Erbij komen              │ │
+│ │ [Code invullen]          │ │
+│ │ [Band aanvragen]         │ │
+│ │ Prikbord: 4 zoeken bas › │ │
+│ └──────────────────────────┘ │
+│ ┌───────────┐┌────────────┐ │
+│ │ Kaart     ││ Afscheid   │ │
+│ │ zichtbaar ││ De Wolven  │ │
+│ └──────── › └────────── › │
+│ Te doen                      │
+│  Invallen za 11 jan?      ›  │
+│  2 reacties op prikbord   ›  │
+└──────────────────────────────┘
+```
+
+**Role lines** (admin, bemiddelaar) sit above the Kop at full width, one
+row each, in the *Rij* style with the role's line icon. They never grow
+into a list. Example: `⚙ Beheer · 2 bandaanvragen · 1 melding ›` and
+`⚖ Bemiddeling · 3 aanvragen · 2 antwoorden binnen ›`.
 
 ### Ik → Overzicht at 1440
 
@@ -2867,8 +3051,7 @@ hint. *Afronden* and *Gemist* are one row each and unfold in place.
   - Later, *Volgers*: the follower total of your Muzikantkaart, shown
     only to you (§7.0.5).
   - Aanhang: *Nieuw om te horen* replaces *Opslag*.
-- **No task list.** One line links Vandaag with its count. A person
-  without Vandaag (aanhang) gets their Agenda.
+- **No task list.** One line links Vandaag with its count.
 
 ### Ik → Overzicht at 390
 
@@ -3123,10 +3306,10 @@ today.
 | *Eerstvolgende afspraken* (4, 90 days, across bands; *Repetitie voorbereiden*) | panel | lid, invaller | daily | **V · Straks** tile; full list **I → Agenda** |
 | *Te beantwoorden*: room needs (lid), Bemiddeling asks (inline), gear tasks (lid), contact requests, invaller questions, open votes, approval/request/connect/wbw notices | panel, this band only | lid, invaller | daily | **V · Te doen**, across bands, grouped. Each row opens its home: Spullen, Pot or the event, Ik → Instellingen → Privacy, Muzikantkaart, Overleg, Leden, Wie betaalde wat |
 | *Oefenen* (leerlijst link, werklijst 3) | panel | lid, invaller | daily | **Oefenen** is home; V · *Oefenen* tile (names) |
-| *Recente activiteit* (other notices, 5) | panel | lid, invaller | — | **dropped**: the bell is home (choice C12) |
+| *Recente activiteit* (other notices, 5) | panel | lid, invaller | — | **dropped**: the bell is home (decided) |
 | *Afronden* (the last session's open tasks; hide per device) | card | lid, invaller | per session | **V · Afronden** (unchanged) |
 | *Wat heb ik gemist?* (band changes, *Alles als gelezen*) | card | lid, invaller | per visit | **V · Gemist**, this band in full plus one line per other band |
-| *Open Vandaag bij het starten* (per device, per band) | checkbox | lid, invaller | once | **I· Dit apparaat → Openen op** (per device, all bands; choice C11); V footer line links there |
+| *Open Vandaag bij het starten* (per device, per band) | checkbox | lid, invaller | once | **dropped**: `/` is the start page for everyone; the installed app's `start_url` becomes `/` |
 
 **Ik**
 
@@ -3182,7 +3365,7 @@ today.
 | Bandgids, Repertoire-overlap, Boekbaar | Bandinstellingen | lid | rare | **B → Bandpagina → Gevonden worden**; V · D for a Boekbaar ask |
 | Plan en gebruik, Meer nodig? | Bandinstellingen | lid | rare | **B· Plan en gebruik**; B · tile |
 | Nieuwe leden en invallers (who decides) | Bandinstellingen | lid | once | **B· Toegang**; a line in Leden links to it |
-| Code of link invoeren | Bandinstellingen | all | — | **dropped** here: the band chip, the Ik empty home and the signed-out Band page keep it |
+| Code of link invoeren | Bandinstellingen | all | — | **dropped** here: the band chip, the no-band start page and the signed-out Band page keep it |
 | Exporteren | Bandinstellingen | lid | rare | **B· Je gegevens** |
 | Rusten, Wekken, Zichtbaar blijven; Band opheffen | Bandinstellingen | lid | once | **B· Ingrijpend** (opheffen last; `#opheffen` kept) |
 | Member menu | Profiel, Leden | as today | — | unchanged |
@@ -3206,7 +3389,11 @@ job: Vandaag is about now, Ik about you, Band about the band.
 | Vandaag, other band row toast | "Naar Koperkapel." |
 | Ik, all fine | "Je account is in orde." (plus the balance when it is not zero: "Je krijgt nog € 12,50 van twee mensen.") |
 | Ik, something missing | "Nog 2 dingen te regelen voor je account." |
-| Ik, no band | "Je zit nu in geen band. Met een code kom je erbij, of vraag een band aan." |
+| Vandaag, no band | "Je zit nu in geen band. Met een code kom je erbij, of vraag een band aan." |
+| Vandaag, aanhang | "Morgen speelt De Wolven in Café De Ruif. Kom je?" |
+| Vandaag, offline | "Offline. Te doen en Gemist komen terug zodra je verbinding hebt. Je liedjes staan klaar ›" |
+| Role line, admin | "Beheer · 2 bandaanvragen · 1 melding ›" |
+| Role line, bemiddelaar | "Bemiddeling · 3 aanvragen · 2 antwoorden binnen ›" |
 | Band, gig near | "Klaar voor vrijdag: 12 van 14 liedjes op Klaar. Nog één antwoord open." |
 | Band, nothing planned | "Nog niets gepland. De laatste repetitie was op 14 dec." |
 | Band, resting | "De band rust sinds 1 dec. Alles is te lezen; wekken kan onder Instellingen." |
@@ -3241,8 +3428,14 @@ Three read-only summary endpoints feed the overview pages. Each page then
 needs one request instead of ten, and the server decides what each tier
 may see. All three are `no-store` and mark nothing read.
 
-- **`GET /api/me/vandaag`** (account path: add `me\/vandaag` to
-  `ACCOUNT_API` in `core.ts`). Lid and invaller of at least one band.
+- **`GET /api/me/start`** (account path: add `me\/start` to
+  `ACCOUNT_API` in `core.ts`). Anyone signed in. The server picks the
+  blocks per band tier and account role.
+  - `shape`: `full`, `aanhang`, `home` (no band, oud-lid) or `mixed`.
+    *Wacht* without another band keeps its waiting page.
+  - `roles[]`: `{role: 'admin'|'mediator', text, href}`. The admin's line
+    reuses the attention counts of Beheer → Overzicht. The mediator's
+    reuses the Bemiddeling queue counts.
   - `summary {text, kind}`.
   - `next[]`: up to 3 commitments across bands, the shape of
     `/api/me/agenda`.
@@ -3254,7 +3447,10 @@ may see. All three are `no-store` and mark nothing read.
     questions, account state (recovery phrase, sign-in ways, mail
     confirmation), Spotify expiry and the admin offer.
   - `practice[]`: up to 3 werklijst or leerlijst items of the tab's band,
-    with title and section or change.
+    with title and section or change (full members only).
+  - `gigs[]` and `new_takes {count, titles}` for aanhang bands.
+  - `home`: the card state, the open *Gezocht* count for the card's
+    instruments, the afscheid of an oud-lid.
   - `missed[]`: `{slug, name, count}` for the bands other than the tab's.
     The tab's band keeps `GET /api/catchup` for its full list and its
     receipt.
@@ -3299,9 +3495,13 @@ may see. All three are `no-store` and mark nothing read.
 
 ### What goes
 
-- Vandaag's *Recente activiteit* panel (the bell is home), its
-  *Vernieuwen* button, and its per-band start checkbox. The last becomes
-  one per-device row in Ik → Instellingen.
+- Vandaag's *Recente activiteit* panel (the bell is home) and its
+  *Vernieuwen* button.
+- The start-page opt-in: the per-band checkbox, `startToday()`,
+  `akkoord.start.{owner}` and `?start=1` in the manifest. `/` is the start
+  page.
+- The *Te doen* strip on Agenda proposed for aanhang. Aanhang get the
+  start page instead.
 - The Ik tabs *Profiel*, *Privacy* and *Account*. Their URLs stay and open
   the matching group of Instellingen.
 - `#ikCrew` on Ik.
