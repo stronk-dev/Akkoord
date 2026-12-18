@@ -2,6 +2,7 @@ package scat
 
 import (
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -118,6 +119,24 @@ func TestDropsNotesAndPrivateMeta(t *testing.T) {
 		if !strings.Contains(out, ok) {
 			t.Errorf("scat lacks %q:\n%s", ok, out)
 		}
+	}
+}
+
+// Kanttekeningen (">> …" under a header or line, also as ChordPro {c: >> …}) are band-only like
+// "> notes": the scat drops them, and the rest scats as if they were never there.
+func TestDropsKanttekeningen(t *testing.T) {
+	body := "Title: Rondje\n[Refrein]\n%sAm      F\nlantaarn in de nacht\n%s| C | G |\n%s"
+	with := fmt.Sprintf(body, ">> Fuzz aan, ingetogen\n", ">> samen stoppen\n", "{c: >> laat ringen}\n")
+	out := Render(with, 5)
+	for _, got := range []string{out, Sheet(with, 5), Chart(with)} {
+		for _, bad := range []string{"Fuzz", "ingetogen", "samen", "stoppen", "ringen", ">", "{c"} {
+			if strings.Contains(got, bad) {
+				t.Errorf("public sheet contains %q:\n%s", bad, got)
+			}
+		}
+	}
+	if out != Render(fmt.Sprintf(body, "", "", ""), 5) {
+		t.Errorf("kanttekeningen changed the scat:\n%s", out)
 	}
 }
 

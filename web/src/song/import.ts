@@ -1,5 +1,5 @@
 // File and clipboard imports. The caller reviews plain source before saving.
-import { type Song, arranged, fmtClock, headerName, parseClock, parseSong } from './parse.ts';
+import { type Song, arranged, fmtClock, headerName, parseClock, parseSong, kantOf } from './parse.ts';
 import { isChordLine } from './chord.ts';
 import { looksLikeChordPro, fromChordPro } from './chordpro.ts';
 
@@ -261,6 +261,7 @@ export function planImport(original:string,data:Imported,opts:MergeOptions={}) {
       else if (l.kind==='tab'||l.kind==='label') keep.push(l.text);
       else if (l.kind==='note') keep.push('> '+l.text);
       else if (l.kind==='blank') keep.push('');
+      const k=kantOf.get(l); if (k) keep.push('>> '+k);
     }
     const grid=existing?keep:raw;
     return {...h,raw,grid,vocal,existing,weight:weight(grid),count:0,pos,i};

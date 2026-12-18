@@ -17,7 +17,14 @@ export type Line =
  * seconds; `reps` are the start times of later plays of the same section
  * ("[Refrein @1:02 @2:30]", for an Order: that repeats it).
  */
-export interface Section { name: string; lines: Line[]; at?: number; reps?: number[] }
+export interface Section { name: string; lines: Line[]; at?: number; reps?: number[]; kant?: string }
+
+/**
+ * Margin notes (kanttekeningen): a ">> text" line right under a section
+ * header belongs to the section (Section.kant), one right under any other
+ * line belongs to that line (here). Band-only, like lyrics and "> notes".
+ */
+export const kantOf = new WeakMap<Line, string>();
 
 /** A grip from the metadata table, e.g. "C#m  x46654". Frets low E..high e, -1 = muted. */
 export interface GripDef { name: string; frets: number[] }
@@ -158,6 +165,8 @@ export function tabPrefix(l: string): { name: string; body: number } {
 }
 // Performance notes, the things a band pencils in: "> ..." or ChordPro {c: ...} / {comment: ...}.
 const NOTE = /^\s*(?:>\s?(.*)|\{(?:c|comment|ci|comment_italic|cb|comment_box)\s*:\s*(.*?)\s*\})\s*$/i;
+// A margin note: ">> ..." (or ChordPro {c: >> ...}), anchored to the line above it.
+export const KANT = /^\s*(?:>>\s?(.*?)|\{(?:c|comment|ci|comment_italic|cb|comment_box)\s*:\s*>>\s?(.*?)\s*\})\s*$/i;
 const RULE = /^[\s\-=_*~#.]+$/;
 const LABEL = /^\s*(?:solo|intro|outro|riff|bridge|instrumental|interlude|break|coda|fill|tag|ending|refrein|couplet|tussenspel|herhaal|repeat)\b[^a-z]*$/i;
 
@@ -243,6 +252,16 @@ export function parseSong(src: string): Song {
     }
     if (!cur) { cur = { name: '', lines: [] }; song.sections.push(cur) }
     if (!l.trim()) { cur.lines.push({ kind: 'blank' }); continue }
+    const kt = KANT.exec(l);
+    if (kt) {
+      const text = (kt[1] ?? kt[2] ?? '').trim(), join = (a?: string) => (a ? a + ' · ' : '') + text;
+      let anchor: Line | undefined;
+      for (let j = cur.lines.length - 1; j >= 0 && !anchor; j--) if (cur.lines[j].kind !== 'blank') anchor = cur.lines[j];
+      if (!text) continue;
+      if (anchor) kantOf.set(anchor, join(kantOf.get(anchor)));
+      else cur.kant = join(cur.kant);
+      continue;
+    }
     const nt = NOTE.exec(l);
     const at = (ln: Line) => { rowOf.set(ln, first + i); cur!.lines.push(ln) };
     if (nt) { at({ kind: 'note', text: (nt[1] ?? nt[2] ?? '').trim() }); continue }
@@ -270,7 +289,7 @@ export function parseSong(src: string): Song {
     while (out.length && out[out.length - 1].kind === 'blank') out.pop();
     s.lines = out;
   }
-  song.sections = song.sections.filter(s => s.lines.length || s.name);
+  song.sections = song.sections.filter(s => s.lines.length || s.name || s.kant);
 
   // Distinct chords, in order of first use.
   const seen = new Set<string>();

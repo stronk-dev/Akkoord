@@ -462,7 +462,8 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
     if (ly?.classList.contains('ak-ly')) col = sourceCol(shownLyric(ly), col) + Number(row.dataset.offset || 0);
     return go({ kind: 'spot', row: +r, col });
   }
-  return { items };
+  /** One sheet edit from elsewhere (a kanttekening): applied, undoable with Ongedaan maken. */
+  return { items, edit: (next: string) => edit(next) };
 }
 
 /** Where a bar or section edit leaves the focus: a bar (chord-line row, token) or a header row. */

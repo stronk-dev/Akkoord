@@ -10,7 +10,7 @@
 //  3. then use the largest font that keeps that page count;
 //  4. ties go to fewer columns.
 
-import { sameHead, type Section, type Song } from './parse.ts';
+import { sameHead, kantOf, type Section, type Song } from './parse.ts';
 import { spread, unfill } from './anchor.ts';
 
 export const ROWS = { header: 1.15, pair: 2, line: 1, blank: 0.5, gap: 0.7 };
@@ -24,6 +24,7 @@ export interface Block {
   seq?: number; // index of the source section in the list given to blocks()
   at?: number; // start time of this play of the section ("[Refrein @1:02 @2:30]"), first part only
   notes: number[]; // lengths of note lines: they wrap, so their height depends on font and column
+  kants?: number[]; // lengths of its kanttekeningen (section, then lines): they stack in the margin
   name?: string; // the section's own name (section.name may say "(vervolg)")
   inkOcc?: number; // occurrence for ink anchoring (continuations share their first part's)
   keys?: string[]; // per line of section.lines: a stable anchor for ink (see lineKeys)
@@ -48,6 +49,30 @@ export function lineKeys(lines: Section['lines']): string[] {
     const n = seen.get(k) ?? 0; seen.set(k, n + 1);
     return n ? `${k}#${n}` : k;
   });
+}
+
+/**
+ * Kanttekeningen sit in a margin on the right of every column, `ch` monospace
+ * characters wide (Frame.kant): wide on paper and wide screens, a marker strip
+ * on a phone. The text column is that much narrower.
+ */
+export const KANT_SIDE = 15, KANT_DOT = 2.2, KANT_SIZE = 0.8;
+/** Width left for the text of a column. */
+export function textWidth(colW: number, font: number, charWidth: number, frame: { kant?: number }): number {
+  return colW - (frame.kant ?? 0) * charWidth * font;
+}
+/** Whether a section has any kanttekening (the song then gets a margin). */
+export function hasKant(sections: Section[]): boolean {
+  return sections.some(s => s.kant || s.lines.some(l => kantOf.has(l)));
+}
+/** Rows a kanttekening of `len` characters takes in a side margin of `ch` characters (at most 4 lines). */
+export function kantRows(len: number, ch: number): number {
+  return ch < 6 ? 0 : Math.min(4, Math.max(1, Math.ceil(len / Math.max(1, (ch - 1.5) / KANT_SIZE))));
+}
+/** Rows the kanttekeningen of a block need beyond its own height, when they stack in the margin. */
+export function kantOver(b: Pick<Block, 'kants' | 'rows'>, ch: number): number {
+  if (!b.kants?.length || ch < 6) return 0;
+  return Math.max(0, b.kants.reduce((a, n) => a + kantRows(n, ch), 0) - b.rows);
 }
 
 /** Rows a performance note takes: it wraps to the column instead of widening it. */
@@ -79,6 +104,7 @@ function measure(section: Section, lines: Section['lines'], part: number, keys?:
     name: section.name,
     keys: keys ? lines.map(l => keys.get(l) ?? '') : lineKeys(lines),
     notes: lines.flatMap(l => (l.kind === 'note' ? [l.text.length] : [])),
+    kants: [...(!part && section.kant ? [section.kant.length] : []), ...lines.flatMap(l => { const k = kantOf.get(l); return k ? [k.length] : [] })],
     rows: (header ? ROWS.header : 0) + lines.reduce((a, l) => a + lineRows(l), 0),
     chars: Math.max(header.length, ...lines.map(lineChars), 1),
   };
@@ -123,6 +149,7 @@ export interface Frame {
   gutter: number; // between columns
   headRows: number; // rows reserved on the first page for title/meta (0 = none)
   headExtra?: number; // extra fixed space under the title on page 1 (grip strip), in frame units
+  kant?: number; // margin for kanttekeningen on the right of each column, in characters (0 = none)
 }
 
 export interface FitOptions {
@@ -151,7 +178,7 @@ export interface Fit {
 
 /** Place blocks at a given font size and column count; null if something can't fit. */
 export function pack(bs: Block[], frame: Frame, font: number, ncols: number, o: FitOptions, extra?: Extra): Placed[] | null {
-  const colW = (frame.width - 2 * frame.margin - (ncols - 1) * frame.gutter) / ncols;
+  const full = (frame.width - 2 * frame.margin - (ncols - 1) * frame.gutter) / ncols, colW = textWidth(full, font, o.charWidth, frame);
   const rowH = o.lineHeight * font;
   const colRows = (frame.height - 2 * frame.margin) / rowH;
   const headRows = frame.headRows; // head rows are sized relative to the body font too
@@ -163,7 +190,7 @@ export function pack(bs: Block[], frame: Frame, font: number, ncols: number, o: 
     const b0 = bs[i];
     if (b0.chars * o.charWidth * font > colW) return null;
     const wrap = b0.notes.reduce((a, n) => a + noteRows(n, font, colW, o.charWidth) - 1, 0);
-    const ex = (extra ? extra(b0, colW) / rowH : 0) + wrap;
+    const ex = (extra ? extra(b0, full) / rowH : 0) + wrap + kantOver(b0, frame.kant ?? 0);
     const b = ex ? { ...b0, rows: b0.rows + ex } : b0;
     const gap = y > 0 ? ROWS.gap : 0;
     if (y + gap + b.rows > avail()) {
