@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, NEW_W, NEW_K, DIRECT_K, DB] = process.argv.slice(2);
 const page = () => newPage(BASE);
+const SHOTS = process.env.SHOTS || process.env.E2E_SHOTS; // optional folder for screenshots
 const sql = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' });
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
 // The calendar app: no session, from outside the browser.
@@ -47,8 +48,8 @@ try {
   const url = await A.until(`return document.getElementById('agFeedUrl')?.value`);
   check(/^https?:\/\/[^/]+\/cal\/[\w-]+\.ics$/.test(url || ''), 'the link is shown once', url);
   check(await A.ev(`return document.querySelector('#agFeedB a[href^="webcal://"]')?.getAttribute('href').endsWith(new URL(${JSON.stringify(url)}).pathname)`), 'Openen in agenda-app (webcal)');
-  if (process.env.SHOTS) {
-    for (const [w, h] of [[1440, 1000], [390, 844]]) { await A.size(w, h); await sleep(250); await A.shot(`${process.env.SHOTS}/mijnagenda-${w}.png`) }
+  if (SHOTS) {
+    for (const [w, h] of [[1440, 1000], [390, 844]]) { await A.size(w, h); await sleep(250); await A.shot(`${SHOTS}/mijnagenda-${w}.png`) }
     await A.size(1440, 1000);
   }
   const path = new URL(url).pathname;
