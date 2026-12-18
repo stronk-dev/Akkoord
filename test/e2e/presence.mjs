@@ -19,10 +19,12 @@ window.__hide=v=>{H=v;document.dispatchEvent(new Event('visibilitychange'))};`;
 const dot = `const d=[...document.querySelectorAll('#here .hdot')].find(d=>d.dataset.tip.startsWith('Anna'));`;
 const READ = `const annaNow=async()=>{
   if(document.getElementById('here').offsetWidth>0){${dot}return d?{tip:d.dataset.tip,cls:d.className,op:+getComputedStyle(d).opacity,at:'top'}:null}
-  document.getElementById('samen').click();await new Promise(r=>setTimeout(r,80));
+  const wait=async f=>{for(let i=0;i<20&&!f();i++)await new Promise(r=>setTimeout(r,50))};
+  if(!document.querySelector('.pop.ctx'))document.getElementById('samen').click();
+  await wait(()=>document.querySelector('.pop.ctx'));
   const m=document.querySelector('.pop.ctx'),row=m&&[...m.querySelectorAll('.ctxi,[data-ci]')].find(r=>r.textContent.startsWith('Anna')),st=row&&row.querySelector('.hstate');
   const out=row?{tip:row.querySelector('.mi-l').childNodes[0].textContent,cls:st?st.className:'',op:st?+getComputedStyle(st).opacity:1,at:'samen',row:row.textContent}:null;
-  dispatchEvent(new Event('blur'));return out};`;
+  dispatchEvent(new Event('blur'));await wait(()=>!document.querySelector('.pop.ctx'));await new Promise(r=>setTimeout(r,60));return out};`;
 const anna = p => p.ev(`${READ}return annaNow()`);
 const waitAnna = (p, ok, ms = 8000) => p.until(`${READ}const a=await annaNow();return (${ok})(a)&&(a||'gone')`, ms);
 
