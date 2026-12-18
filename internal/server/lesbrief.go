@@ -245,7 +245,7 @@ func (s *server) publicLesson(w http.ResponseWriter, r *http.Request) {
 		}
 		v.Takes = append(v.Takes, lessonTakeView{N: i + 1, Kind: t.Kind, Day: nlDate(rec.Day), Duration: rec.Duration})
 	}
-	if s.reportForm {
+	if s.reportForm && !s.publicOff { // /melden answers 404 while public pages are off
 		v.Report = "/melden?lesbrief=" + b.ReportID
 	}
 	if b.ConsentAt != 0 {

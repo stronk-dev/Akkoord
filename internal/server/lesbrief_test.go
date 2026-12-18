@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -121,7 +123,7 @@ func TestLessonBriefLink(t *testing.T) {
 			t.Fatalf("page leaks %q:\n%s", no, page)
 		}
 	}
-	if strings.Contains(page, "bijwerken") || strings.Contains(page, "Probleem melden") { // no report form on this server
+	if strings.Contains(page, "bijwerken") || !strings.Contains(page, `href="/melden?lesbrief=`) { // Probleem melden: the signed-out form
 		t.Fatalf("page:\n%s", page)
 	}
 	// The scat link: syllables under the chords, still no lyrics.
@@ -219,5 +221,92 @@ func TestLessonBriefRateLimited(t *testing.T) {
 	}
 	if last != 429 {
 		t.Fatalf("after %d misses = %d, want 429", perIP+1, last)
+	}
+}
+
+// Probleem melden on a Lesbrief: /melden?lesbrief=<report id> names the
+// Lesbrief (band and setlist, never the link), the notice targets it by
+// lesson_brief_links.report_id and lands in Beheer → Meldingen as kind
+// lesbrief; an admin's hide takes the Lesbrief offline. Name and contact
+// are optional except for auteursrecht.
+func TestLessonBriefNotice(t *testing.T) {
+	ts, st, _ := setupRec(t, 1<<20)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Bandklas")
+	a := joined(t, ts, st, ws, "Docentnaam")
+	adm := joined(t, ts, st, func() int64 { w, _ := st.CreateWorkspace(ctx, "Beheer"); return w }(), "Admin")
+	makeAdmin(t, st, adm)
+	song := newSong(t, a, "Title: Kadelicht\nKey: G\n\n[Couplet]\nG D\nvlinderkoorts\n")
+	var sl struct{ ID int64 }
+	want(t, a.do("POST", "/api/setlists", map[string]any{"name": "Winterset", "items": []any{map[string]any{"song": song}}}, &sl), 201)
+	var link struct{ Path string }
+	want(t, a.do("POST", "/api/setlists/"+itoa(sl.ID)+"/lesbrief", map[string]any{}, &link), 201)
+	get := func(path string) (int, string) {
+		res, err := noticeClient().Get(ts.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(b)
+	}
+	code, page := get(link.Path)
+	m := regexp.MustCompile(`href="/melden\?lesbrief=([0-9a-f]+)"`).FindStringSubmatch(page)
+	if code != 200 || m == nil {
+		t.Fatalf("lesbrief = %d, no report link:\n%s", code, page)
+	}
+	rid := m[1]
+	if strings.Contains(rid, strings.TrimPrefix(link.Path, "/lesbrief/")) {
+		t.Fatal("the report id is the token")
+	}
+	code, page = get("/melden?lesbrief=" + rid)
+	if code != 200 || !strings.Contains(page, "Lesbrief van Bandklas: Winterset") || !strings.Contains(page, `name="lesbrief" value="`+rid+`"`) ||
+		!strings.Contains(page, `id="noticeAnon"`) || strings.Contains(page, link.Path) {
+		t.Fatalf("form = %d\n%s", code, page)
+	}
+	secret := st.RequestSecret(ctx)
+	form := func(i int, extra map[string]string) url.Values {
+		v := url.Values{"token": {noticeFormToken(secret, time.Now().Add(-time.Duration(10+i)*time.Second).Unix())}, "lesbrief": {rid},
+			"category": {"onwettig"}, "explanation": {"Hier klopt iets niet."}, "good_faith": {"1"}}
+		for k, x := range extra {
+			v.Set(k, x)
+		}
+		return v
+	}
+	// Auteursrecht needs a name and contact; an unknown Lesbrief is refused.
+	if code, _, body := postNotice(t, ts.URL, form(1, map[string]string{"category": "auteursrecht", "work": "Kadelicht", "role": "rechthebbende"})); code != 400 || !strings.Contains(body, "Bij auteursrecht") {
+		t.Fatalf("auteursrecht without a name = %d", code)
+	}
+	if code, _, body := postNotice(t, ts.URL, form(2, map[string]string{"lesbrief": "ffff"})); code != 400 || !strings.Contains(body, "Deze Lesbrief bestaat niet") {
+		t.Fatalf("unknown lesbrief = %d", code)
+	}
+	// Anonymous is fine for other categories.
+	code, loc, _ := postNotice(t, ts.URL, form(3, nil))
+	if code != 303 || !strings.HasPrefix(loc, "/melden/") {
+		t.Fatalf("anonymous notice = %d %q", code, loc)
+	}
+	var queue []struct {
+		ID          int64
+		Kind        string
+		TargetLabel string `json:"target_label"`
+		Category    string
+		Notice      *struct{ Code, Name, Contact string }
+	}
+	want(t, adm.do("GET", "/api/admin/reports", nil, &queue), 200)
+	if len(queue) != 1 || queue[0].Kind != "lesbrief" || queue[0].Category != "onwettig" || queue[0].Notice == nil || queue[0].Notice.Name != "" ||
+		queue[0].Notice.Code != strings.TrimPrefix(loc, "/melden/") {
+		t.Fatalf("queue = %+v", queue)
+	}
+	var target int64
+	st.DB.QueryRow(`SELECT target_id FROM public_notices WHERE target_kind = 'lesbrief'`).Scan(&target)
+	if target != sl.ID {
+		t.Fatalf("notice target = %d, want setlist %d", target, sl.ID)
+	}
+	want(t, adm.do("POST", "/api/admin/reports/"+itoa(queue[0].ID), map[string]any{"action": "hide", "reason": "niet in orde"}, nil), 204)
+	if code, _ := get(link.Path); code != 404 {
+		t.Fatalf("hidden lesbrief = %d", code)
+	}
+	if code, page := get("/melden?lesbrief=" + rid); code != 200 || !strings.Contains(page, "niet (meer)") {
+		t.Fatalf("form for a hidden lesbrief = %d", code)
 	}
 }

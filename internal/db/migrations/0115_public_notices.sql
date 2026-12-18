@@ -11,8 +11,9 @@
 -- role for a copyright notice, and the decision with its reasons.
 --
 -- code          the reference, e.g. M7K2-QX4P (unique, not guessable)
--- target_kind   release | page
--- target_id     the release id, or the band's id for its public page
+-- target_kind   release | page | lesbrief
+-- target_id     the release id, the band's id for its public page, or the
+--               setlist id of a Lesbrief (reached by its report_id, 0117)
 -- work          for auteursrecht: which work it is about
 -- role          for auteursrecht: rechthebbende | namens (acts for one)
 -- name, contact as typed; blanked by the purge 6 months after decided_at
@@ -24,7 +25,7 @@ CREATE TABLE public_notices (
   id            INTEGER PRIMARY KEY,
   code          TEXT    NOT NULL UNIQUE,
   report_id     INTEGER REFERENCES reports(id) ON DELETE SET NULL,
-  target_kind   TEXT    NOT NULL CHECK (target_kind IN ('release', 'page')),
+  target_kind   TEXT    NOT NULL CHECK (target_kind IN ('release', 'page', 'lesbrief')),
   target_id     INTEGER NOT NULL,
   category      TEXT    NOT NULL,
   explanation   TEXT    NOT NULL DEFAULT '',

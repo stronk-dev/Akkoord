@@ -16,6 +16,7 @@ import { previewHtml } from './preview.ts';
 import { reportButton } from './report.ts';
 import { uploadPicture } from './profile.ts';
 import { followButton } from './volgen.ts';
+import { publicPageOn } from './bandpage.ts';
 
 export interface Release {
   id: number; band: number; band_name: string; title: string; note?: string; day: string;
@@ -34,6 +35,8 @@ export interface TakeRef { id: number; name: string; day: string; own_work?: boo
 const AUD: Record<string, string> = { aanhang: 'Band en aanhang', scene: 'Iedereen die is ingelogd', public: 'Iedereen, ook zonder account' };
 
 const CSS = `
+#relPublicWarn{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:6px 0 0;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--accent,#ff744e) 14%,transparent)}
+#relPublicWarn[hidden]{display:none}
 .relcov{width:var(--s,56px);height:var(--s,56px);flex:none;border-radius:10px;object-fit:cover;background:var(--accent-soft,#e8e2d6);display:inline-grid;place-items:center;font:700 calc(var(--s,56px)*.36)/1 var(--display,inherit);color:var(--ink);letter-spacing:.02em;overflow:hidden}
 .relpage{display:grid;gap:14px;grid-template-columns:minmax(0,220px) minmax(0,1fr);align-items:start}
 .relpage .relcov{--s:220px;width:100%;height:auto;aspect-ratio:1}
@@ -91,7 +94,9 @@ export function releaseDialog(take: TakeRef, rel?: Release, covers = true, publi
         <label class="check"><input type="radio" name="aud" value="scene"${aud === 'scene' ? ' checked' : ''}> <span>${AUD.scene}<span class="small">Iedereen met een account op deze server, ook andere bands.</span></span></label>
         <label class="check"><input type="radio" name="aud" value="public"${aud === 'public' ? ' checked' : ''}> <span>${AUD.public}<span class="small" id="relPublicNote">${publicPage
           ? `Op jullie openbare bandpagina, in een RSS-feed voor podcast-apps en als speler om op een andere site in te sluiten. Alleen eigen werk. Niemand ziet tellers.`
-          : `Alleen eigen werk. Jullie openbare bandpagina staat uit: zet die aan onder Band, Profiel, anders zien alleen ingelogde mensen hem.`}</span></span></label>
+          : `Alleen eigen werk. Op jullie openbare bandpagina, in een RSS-feed en als speler om in te sluiten.`}</span></span></label>
+        <p class="relwarn" id="relPublicWarn" role="status" hidden>${icon('lock')} <span>Jullie openbare bandpagina staat uit. Zolang die uit staat, zien alleen ingelogde mensen deze uitgave.</span>
+          ${tier() === 'lid' ? `<button type="button" class="sm" data-rel="pubon">${icon('globe')} Openbare bandpagina aanzetten</button>` : ''}</p>
       </fieldset>
       <label class="check"><input type="checkbox" name="own"${own ? ' checked' : ''}> <span>Eigen werk: de band maakte dit zelf<span class="small" id="relCoverNote"></span></span></label>
       <label class="check"><input type="checkbox" name="down"${rel?.allow_download ? ' checked' : ''}> <span>Downloaden toestaan<span class="small">Alleen voor eigen werk. Standaard uit.</span></span></label>
@@ -110,6 +115,7 @@ export function releaseDialog(take: TakeRef, rel?: Release, covers = true, publi
       if (publicRadio.disabled && publicRadio.checked) sceneRadio.checked = true;
       sceneRadio.disabled = !isOwn && !covers;
       if (sceneRadio.disabled && sceneRadio.checked) f.querySelector<HTMLInputElement>('[name=aud][value=aanhang]')!.checked = true;
+      $('relPublicWarn').hidden = !!publicPage || !publicRadio.checked;
       $('relCoverNote').textContent = isOwn ? 'Muziek en opname van jullie zelf.'
         : covers ? 'Een cover kan naar de aanhang of naar iedereen die is ingelogd, nooit openbaar en nooit om te downloaden (zie de huisregels).'
         : 'Een cover blijft op deze server bij jullie aanhang (de beheerder koos dat).';
@@ -124,6 +130,17 @@ export function releaseDialog(take: TakeRef, rel?: Release, covers = true, publi
     const end = (v: Release | null) => { if (done) return; done = true; if (d.open) d.close(); d.remove(); back?.focus?.({ preventScroll: true }); resolve(v) };
     d.querySelector<HTMLButtonElement>('[data-rel=no]')!.onclick = () => end(null);
     d.querySelector<HTMLButtonElement>('[data-rel=pick]')!.onclick = () => f.querySelector<HTMLInputElement>('[name=file]')!.click();
+    const pubOn = d.querySelector<HTMLButtonElement>('[data-rel=pubon]');
+    if (pubOn) pubOn.onclick = async () => {
+      pubOn.disabled = true;
+      const slug = await publicPageOn();
+      pubOn.disabled = false;
+      if (!slug) return;
+      publicPage = slug;
+      $('relPublicNote').textContent = 'Op jullie openbare bandpagina, in een RSS-feed voor podcast-apps en als speler om op een andere site in te sluiten. Alleen eigen werk. Niemand ziet tellers.';
+      toast('De openbare bandpagina staat aan.', 4000, 'nod');
+      sync();
+    };
     d.onclose = () => end(null);
     f.onsubmit = async e => {
       e.preventDefault();
