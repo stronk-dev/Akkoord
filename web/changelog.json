@@ -17,6 +17,18 @@
       "Beheerders: de verwerker die partijen maakt, kan nu ook de golfvorm en de lichte luisterversie van een opname maken. Zo hoeft de server zelf geen ffmpeg te hebben en wacht een nieuwe opname niet achter een lange klus.",
       "Onder Beheer → Verwerking kies je per soort taak waar die mag draaien: op deze server, op de verwerker met terugval naar deze server, of alleen op de verwerker.",
       "Bij elke taak zie je nu waar die draaide en, als hij mislukte, waarom. Titels en namen blijven verborgen."
+      ]
+    },
+    {
+    "id": "2026-12-18-catalogus-werker",
+    "date": "2026-12-18",
+    "title": "De muziekcatalogus kan bij de opslagwerker staan",
+    "items": [
+      "Beheerders kunnen onder Beheer → Server → Liedjes de muziekcatalogus naar de opslagwerker verhuizen. De werker downloadt en bouwt de index zelf; zoeken gebruikt de lokale index tot de werker klaar is en een paar controlevragen goed beantwoordt.",
+      "De lokale index verdwijnt pas na een tweede bevestiging. Controleren laat zien hoeveel controlevragen de catalogus vindt en hoe snel.",
+      "Is de werker even niet bereikbaar? Dan zegt Alleen lokaal 'Catalogus is nu niet bereikbaar' en zoekt Opnames zoeken gewoon verder bij de online diensten.",
+      "Trekt de beheerder de opslagwerker in? Dan staat de catalogus uit tot een beheerder kiest waar hij staat. Opnames zoeken werkt dan met de online diensten.",
+      "De werker krijgt alleen de ingetypte artiest, titel of Spotify-code, nooit songteksten, setlijsten of gegevens over leden en bands."
     ]
   },
   {

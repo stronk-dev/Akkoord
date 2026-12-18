@@ -64,7 +64,7 @@ func TestPrivateStorageWorker(t *testing.T) {
 	workerCtx, cancel := context.WithCancel(ctx)
 	stopped := make(chan error, 1)
 	go func() {
-		stopped <- vaultlink.Run(workerCtx, worker, vaultlink.WorkerConfig{Server: cfg.Listen, ID: cfg.ID}, disk)
+		stopped <- vaultlink.Run(workerCtx, worker, vaultlink.WorkerConfig{Server: cfg.Listen, ID: cfg.ID}, disk, nil)
 	}()
 	defer func() { cancel(); check(<-stopped) }()
 	until := func(label string, ok func() bool) {

@@ -68,6 +68,11 @@ Run `make storage ACTION=…` from the checkout.
 | `rollback` | Swap the worker binary and unit with the preceding release. Use only a compatible version. Database and storage formats stay in place. |
 | `revoke` | From the app host alone, disable the listener, remove the peer pin and restart Akkoord. Use this immediately if the pool host is untrusted. Previously copied plaintext remains readable there. |
 | `uninstall` | With both hosts reachable, revoke access, disable and remove the worker service, binaries and worker TLS credentials. Preserve data, identity, configuration, service account and app keys. Verify all recordings are local first. |
+| `catalogue-setup` | Opt this worker host into the catalogue: set `STORAGE_CATALOGUE_DIR` (a dedicated directory outside the object pool) and optionally `STORAGE_CATALOGUE_BUDGET_MIB` (default 51200). Writes `catalogue_dir` and `catalogue_budget_mib` to the worker config and a unit drop-in that allows the directory and outbound HTTPS for the dataset downloads, then restarts the worker. Run it again to change the budget. The app still uses its local index until an admin chooses **Naar de opslagwerker** under Beheer → Server → Liedjes. |
+
+### Catalogue on the worker
+
+The worker downloads the catalogue datasets itself (MusicBrainz, Hugging Face, Zenodo). The binary accepts only its compiled host list, also on redirects, and the URLs and checksums come from the app release. The drop-in lifts the unit's app-only address filter so DNS and HTTPS work. An operator may additionally restrict outbound traffic to the dataset hosts in their own firewall. The catalogue has its own budget and directory, never counted against the object pool. Searches carry only the typed artist, title or Spotify track id; the worker never receives song text, lyrics, setlists or member and band data, and never logs query text. Revoking the worker turns the catalogue off at once: nothing rebuilds by itself, song lookup uses the online providers, and Beheer asks an admin to choose a location again. Leftover index files on a revoked host are open data.
 
 ### Which machine connects where
 

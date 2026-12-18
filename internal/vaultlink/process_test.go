@@ -75,7 +75,7 @@ func TestVaultChild(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	if mode == "run" {
-		processCheck(t, Run(ctx, dir, c, disk))
+		processCheck(t, Run(ctx, dir, c, disk, nil))
 		return
 	}
 	w := &worker{cfg: c, boot: rand.Text(), disk: disk}

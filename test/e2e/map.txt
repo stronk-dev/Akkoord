@@ -182,13 +182,15 @@ web/src/app/import.ts           import align gig
 web/src/app/importreview.ts     import
 web/src/app/importsheet.ts      import align
 web/src/app/arrange.ts          import
-web/src/app/lookup.ts           import align chords embed samples
-web/src/app/songfind.ts         import align chords embed samples
-web/src/app/catalogueadmin.ts   admin
+web/src/app/lookup.ts           import align chords embed samples catworker
+web/src/app/songfind.ts         import align chords embed samples catworker
+web/src/app/catalogueadmin.ts   admin catworker
 internal/server/songlookup*.go  admin import embed
-internal/server/catalogue.go    admin import chords
-internal/store/catalogue.go     admin import
-internal/catalogue/**           admin import chords
+internal/server/catalogue.go    admin import chords catworker
+internal/server/cataloguework.go catworker admin
+internal/server/fakecatalogue.go catworker
+internal/store/catalogue.go     admin import catworker
+internal/catalogue/**           admin import chords catworker
 web/src/app/ink.ts              songs lineup
 web/src/app/scat.ts             songs review jam
 web/src/app/histdiff.ts         history songs
@@ -349,14 +351,14 @@ internal/server/recextra.go     recordings recedit songrecs nightpage
 internal/store/recextra.go      recordings recedit songrecs nightpage
 internal/recstore/*.go           jobs recordings recnoff
 internal/server/placement.go    jobs recordings datarights partijen
-internal/server/vault.go        jobs recordings datarights partijen
+internal/server/vault.go        jobs recordings datarights partijen catworker
 internal/server/storageaudit.go jobs
 internal/server/recording_trace.go NONE
 internal/store/worker_storage.go jobs recordings datarights partijen
-internal/vaultlink/*.go         jobs recordings partijen
+internal/vaultlink/*.go         jobs recordings partijen catworker
 internal/vaultdisk/*.go         jobs recordings partijen
 internal/vaultcodec/*.go        jobs recordings partijen
-cmd/akkoord-storage/*.go        jobs recordings partijen
+cmd/akkoord-storage/*.go        jobs recordings partijen catworker
 internal/store/placement.go     jobs recordings datarights partijen
 internal/server/jobrunner.go    jobs workerjobs recordings recnoff recedit recformats photos partijen
 internal/store/jobs.go           jobs workerjobs recordings recnoff recedit recformats photos partijen plans

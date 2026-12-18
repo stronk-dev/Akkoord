@@ -54,3 +54,80 @@ func (s *Store) SetCatalogue(ctx context.Context, a Actor, c catalogue.Config) e
 func (s *Store) LogCatalogueRefresh(ctx context.Context, a Actor) error {
 	return s.logTx(ctx, nil, a, "catalogue", "refresh", "")
 }
+
+const catalogueWhereKey = "catalogue_location"
+
+// CatalogueLocation says which side serves catalogue searches. During a
+// move Pending names the target while Where keeps serving. "off" follows a
+// revoked worker: nothing serves or builds until an admin chooses again. Probes are the
+// canary queries taken from the serving index when the move started.
+type CatalogueLocation struct {
+	Where   string            `json:"where"`
+	Pending string            `json:"pending,omitempty"`
+	Probes  []catalogue.Probe `json:"probes,omitempty"`
+	Since   int64             `json:"since,omitempty"`
+}
+
+func (l CatalogueLocation) valid() bool {
+	ok := func(s string) bool { return s == "local" || s == "worker" }
+	return (ok(l.Where) || l.Where == "off") && (l.Pending == "" || ok(l.Pending) && l.Pending != l.Where) && len(l.Probes) <= 8
+}
+
+func (s *Store) CatalogueLocation(ctx context.Context) (CatalogueLocation, error) {
+	l := CatalogueLocation{Where: "local"}
+	var value string
+	err := s.DB.QueryRowContext(ctx, "SELECT value FROM server_settings WHERE key=?", catalogueWhereKey).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return l, nil
+	}
+	if err != nil {
+		return l, err
+	}
+	if err = json.Unmarshal([]byte(value), &l); err != nil || !l.valid() {
+		return CatalogueLocation{Where: "local"}, ErrConflict
+	}
+	return l, nil
+}
+
+// MoveCatalogue replaces the location only if it still equals prior, so two
+// admins or the switch loop cannot step over each other. Each step is
+// written to the admin log.
+func (s *Store) MoveCatalogue(ctx context.Context, a Actor, prior, next CatalogueLocation, event string) error {
+	if !next.valid() {
+		return ErrConflict
+	}
+	b, err := json.Marshal(next)
+	if err != nil {
+		return err
+	}
+	old, err := json.Marshal(prior)
+	if err != nil {
+		return err
+	}
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		var value string
+		err := tx.QueryRowContext(ctx, "SELECT value FROM server_settings WHERE key=?", catalogueWhereKey).Scan(&value)
+		if errors.Is(err, sql.ErrNoRows) {
+			value, err = `{"where":"local"}`, nil
+		}
+		if err != nil {
+			return err
+		}
+		var cur CatalogueLocation
+		if json.Unmarshal([]byte(value), &cur) != nil {
+			return ErrConflict
+		}
+		if c, _ := json.Marshal(cur); string(c) != string(old) {
+			return ErrStale
+		}
+		if err = s.setSetting(ctx, tx, catalogueWhereKey, string(b)); err != nil {
+			return err
+		}
+		return s.logTx(ctx, tx, a, "catalogue", event, next.Where+" "+next.Pending)
+	})
+}
+
+// LogCatalogue records a catalogue step that changes no setting.
+func (s *Store) LogCatalogue(ctx context.Context, a Actor, event, detail string) error {
+	return s.logTx(ctx, nil, a, "catalogue", event, detail)
+}

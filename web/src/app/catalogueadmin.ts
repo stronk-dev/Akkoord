@@ -5,7 +5,12 @@ interface Config {
   chordonomicon:boolean; cadence:'weekly'|'monthly';
 }
 interface Dataset {id:string;download:number;disk:number;rows:number;last:number;error?:string;running:boolean}
-interface Status { config:Config;datasets:Dataset[] }
+interface WorkerStatus {configured:boolean;rev:number;datasets:Dataset[];used:number;free:number;budget:number}
+interface Location {
+  where:'local'|'worker'|'off'; pending?:'local'|'worker'; offered:boolean; paired:boolean; local_bytes:number;
+  probes:number; worker?:WorkerStatus; unreachable?:boolean; p50_ms?:number; p95_ms?:number;
+}
+interface Status { config:Config;datasets:Dataset[];location?:Location }
 interface Keys {rev:number;spotify:boolean;youtube:boolean;youtube_remaining:number;youtube_limit:number;deezer:boolean}
 type Admin=<T=any>(method:string,path:string,body?:unknown)=>Promise<ApiRes<T>>;
 const index='/api/admin/catalogue',providers='/api/admin/song-lookup';
@@ -29,8 +34,10 @@ const css=`#admCatalogue{display:grid;grid-template-columns:repeat(auto-fit,minm
 
 export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,ok?:string)=>boolean){
   root.innerHTML=`<style>${css}</style><section class="admcard" id="admIndex">Catalogus laden…</section>
-    <section class="admcard" id="admDiscovery">Zoekdiensten laden…</section>`;
+    <section class="admcard" id="admDiscovery">Zoekdiensten laden…</section>
+    <section class="admcard" id="admCatWhere" aria-live="polite"></section>`;
   const left=root.querySelector<HTMLElement>('#admIndex')!,right=root.querySelector<HTMLElement>('#admDiscovery')!;
+  const where=root.querySelector<HTMLElement>('#admCatWhere')!;
   function bind(el:HTMLElement,send:(f:HTMLFormElement)=>Promise<boolean>,reload:()=>Promise<void>){
     const f=el.querySelector('form')!;
     const lock=f.querySelector('fieldset')!;
@@ -41,15 +48,24 @@ export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,
       try{if(await send(f)&&el.isConnected)await reload()}finally{lock.disabled=false}
     };
   }
+  async function loadWhere(){
+    const r=await adm<Status>('GET',index);
+    if(!r.ok||!r.j.location||!where.isConnected)return;
+    // A finished move also changes the settings card: redraw both once.
+    if(!r.j.location.pending){await loadIndex();return}
+    drawWhere(where,r.j,adm,saved,loadIndex,loadWhere);
+  }
   async function loadIndex(){
     const r=await adm<Status>('GET',index);
     if(!left.isConnected)return;
     if(!r.ok){left.textContent='Catalogus niet bereikbaar.';return}
     const {config:c,datasets}=r.j;
+    if(r.j.location)drawWhere(where,r.j,adm,saved,loadIndex,loadWhere);
     const enabled=c.musicbrainz||c.choco||c.chordonomicon;
     const running=datasets?.some(d=>d.running);
-    left.innerHTML=`<h3>Lokale muziekcatalogus</h3>
-      <p class="small">Optionele downloads op de server. Zoeken gebruikt eerst de lokale index. Geen songteksten of audio. Gratis voor elke band, in elk plan.</p>
+    const remote=r.j.location?.where==='worker';
+    left.innerHTML=`<h3>Muziekcatalogus</h3>
+      <p class="small">Optionele downloads ${remote?'bij de opslagwerker':'op de server'}. Zoeken gebruikt eerst de catalogus. Geen songteksten of audio. Gratis voor elke band, in elk plan.</p>
       <form><fieldset>
         ${Object.entries(names).map(([id,name])=>{
           const d=datasets?.find(d=>d.id===id);
@@ -115,4 +131,93 @@ export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,
   }
   await loadIndex();
   if(root.isConnected)await loadKeys();
+}
+
+// Where the index lives: on this server or on the storage worker. A move
+// builds on the target first, switches only after the canary queries match,
+// and removes the local index only on a separate second confirmation.
+let pollWhere=0;
+function drawWhere(box:HTMLElement,st:Status,adm:Admin,saved:(r:ApiRes,ok?:string)=>boolean,reload:()=>Promise<void>,poll:()=>Promise<void>){
+  const l=st.location!,c=st.config;
+  const enabled=c.musicbrainz||c.choco||c.chordonomicon;
+  const sum=(ds:Dataset[]|undefined,f:(d:Dataset)=>number)=>(ds||[]).filter(d=>c[d.id as keyof typeof names]).reduce((n,d)=>n+f(d),0);
+  const w=l.worker;
+  const state=l.pending==='worker'?'Wordt gebouwd bij de opslagwerker':l.pending==='local'?'Wordt weer lokaal gebouwd':
+    l.where==='worker'?'Bij de opslagwerker':l.where==='off'?'Uit · kies waar de catalogus staat':'Lokaal';
+  const facts:string[]=[];
+  if(l.where==='local'||l.pending==='local')facts.push('lokale index '+bytes(l.local_bytes));
+  if(w&&(l.where==='worker'||l.pending))facts.push('index bij de werker '+bytes(sum(w.datasets,d=>d.disk)));
+  if(l.where==='worker'&&l.p50_ms)facts.push(`zoeken ${l.p50_ms} ms (p95 ${l.p95_ms} ms)`);
+  const running=w?.datasets?.some(d=>d.running);
+  const errors=(w?.datasets||[]).filter(d=>d.error&&c[d.id as keyof typeof names]).map(d=>names[d.id as keyof typeof names]+': '+d.error);
+  let hint=l.where==='off'&&!l.pending?'De opslagwerker is ingetrokken. Zoeken gebruikt nu alleen de online diensten tot je hier een plek kiest. Lokaal bouwt de index opnieuw op deze server.':'';
+  if(l.where==='local'&&!l.pending&&!l.offered)hint=l.paired?
+    'De opslagwerker biedt nog geen catalogus. Zet hem aan op de werker met <code>make storage ACTION=catalogue-setup</code>.':
+    'Geen opslagwerker gekoppeld. De catalogus blijft op deze server.';
+  else if(l.where==='local'&&!l.pending&&!enabled)hint='Kies eerst een bron en bewaar.';
+  box.innerHTML=`<h3>Waar staat de catalogus</h3>
+    <div class="admrow"><b>${state}</b>${l.unreachable?'<span class="admpill warn">Werker niet bereikbaar</span>':''}</div>
+    <p class="small" data-where-facts>${facts.join(' · ')||'Nog geen index.'}</p>
+    ${l.pending==='worker'?`<p class="small">${running?'De werker downloadt en bouwt de index. ':''}${l.where==='off'?'Zoeken gebruikt de online diensten tot de werker klaar is.':'Zoeken gebruikt de lokale index tot de werker klaar is en de controlevragen goed beantwoordt.'}</p>`:''}
+    ${l.pending==='local'?'<p class="small">Zoeken gebruikt de werker tot de lokale index klaar is. Daarna ruimt de werker zijn index op.</p>':''}
+    ${errors.map(e=>`<p role="alert">${esc(e)}</p>`).join('')}
+    ${hint?`<p class="small" data-where-hint>${hint}</p>`:''}
+    <div class="admrow" data-where-actions>
+      ${l.where==='off'?`<button class="pri" data-where-local ${enabled?'':'disabled'}>Lokaal gebruiken</button>`:''}
+      ${(l.where==='local'||l.where==='off')&&!l.pending?`<button data-where-go ${l.offered&&enabled?'':'disabled'}>Naar de opslagwerker</button>`:''}
+      ${l.pending&&l.where!=='off'?`<button data-where-cancel>Verhuizing stoppen</button>`:''}
+      ${l.where==='worker'&&!l.pending?`<button data-where-back>Terug naar lokaal</button>`:''}
+      <button class="sm" data-where-check ${l.pending?'disabled':''}>Controleren</button>
+      ${l.where==='worker'&&!l.pending&&l.local_bytes>0?`<button class="sm" data-where-remove>Lokale index verwijderen · ${bytes(l.local_bytes)} vrijmaken</button>`:''}
+    </div>
+    <div data-where-preview hidden></div><p class="small" role="status" data-where-result></p>`;
+  const $=(sel:string)=>box.querySelector<HTMLElement>(sel);
+  const result=$('[data-where-result]')!;
+  const move=async(to:'worker'|'local',ok:string)=>{
+    if(saved(await adm('POST',index+'/location',{where:to}),ok))await reload();
+  };
+  const go=$('[data-where-go]');
+  if(go)go.onclick=()=>{
+    const preview=$('[data-where-preview]')!;
+    const download=sum(st.datasets,d=>d.download);
+    preview.hidden=false;
+    preview.innerHTML=`<p class="small">De werker downloadt ca. ${bytes(download)} zelf van de vaste bronnen en bouwt de index.
+      ${w?`Catalogusbudget bij de werker: ${bytes(w.free)} vrij van ${bytes(w.budget)}.`:''}
+      ${l.where==='off'?'Zoeken gebruikt de online diensten tot de werker klaar is.':'Zoeken gebruikt de lokale index tot de werker klaar is. De lokale index blijft staan tot je hem apart verwijdert.'}</p>
+      <div class="admrow"><button class="pri" data-where-confirm>Verhuizen naar de werker</button><button class="sm" data-where-nope>Annuleren</button></div>`;
+    preview.querySelector<HTMLButtonElement>('[data-where-confirm]')!.onclick=()=>move('worker','Verhuizing gestart.');
+    preview.querySelector<HTMLButtonElement>('[data-where-nope]')!.onclick=()=>{preview.hidden=true;preview.replaceChildren()};
+  };
+  const cancel=$('[data-where-cancel]');
+  if(cancel)cancel.onclick=()=>move(l.pending==='worker'?'local':'worker','Verhuizing gestopt.');
+  const local=$('[data-where-local]');
+  if(local)local.onclick=()=>move('local','De catalogus wordt lokaal gebouwd.');
+  const back=$('[data-where-back]');
+  if(back)back.onclick=()=>move('local','De catalogus wordt weer lokaal gebouwd.');
+  $('[data-where-check]')!.onclick=async()=>{
+    result.textContent='Controleren…';
+    const r=await adm<{hits:number;total:number;ms:number;reachable:boolean}>('POST',index+'/check',{});
+    if(!box.isConnected)return;
+    result.textContent=!r.ok?'Controleren lukte niet.':!r.j.reachable?'Catalogus is nu niet bereikbaar.':
+      !r.j.total?'Nog geen controlevragen: er is geen index.':`Controle: ${r.j.hits} van ${r.j.total} gevonden · ${r.j.ms} ms per vraag`;
+  };
+  const remove=$('[data-where-remove]') as HTMLButtonElement|null;
+  if(remove){
+    let armed=false;
+    remove.onclick=async()=>{
+      if(!armed){
+        armed=true;
+        remove.textContent=`Zeker weten? Verwijder ${bytes(l.local_bytes)} lokale index`;
+        remove.classList.add('pri');
+        result.textContent='Opnieuw bouwen kost uren. Zoeken blijft de werker gebruiken.';
+        return;
+      }
+      remove.disabled=true;
+      if(saved(await adm('POST',index+'/remove-local',{confirm:true}),'Lokale index verwijderd.'))await reload();
+      else remove.disabled=false;
+    };
+  }
+  clearTimeout(pollWhere);
+  // Only this card follows a running move; the settings form keeps its edits.
+  if(l.pending)pollWhere=window.setTimeout(()=>{if(box.isConnected)void poll()},3000);
 }

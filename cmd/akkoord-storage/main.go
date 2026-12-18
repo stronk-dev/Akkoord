@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/stronk-dev/akkoord/internal/catalogue"
 	"github.com/stronk-dev/akkoord/internal/vaultdisk"
 	"github.com/stronk-dev/akkoord/internal/vaultlink"
 )
@@ -52,7 +53,18 @@ func run(args []string) error {
 	case "run":
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		return vaultlink.Run(ctx, *dir, c, d)
+		// The catalogue is a separate opt-in of this host. Without its
+		// directory every catalogue operation is refused.
+		var cat vaultlink.CatalogueService
+		if c.CatalogueDir != "" {
+			svc, err := catalogue.OpenService(c.CatalogueDir, c.CatalogueBudgetMiB<<20, diskFree)
+			if err != nil {
+				return err
+			}
+			go svc.Run(ctx)
+			cat = svc
+		}
+		return vaultlink.Run(ctx, *dir, c, d, cat)
 	}
 	return usage
 }
