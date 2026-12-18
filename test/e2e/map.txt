@@ -121,7 +121,10 @@ web/src/app/ik.ts               install
 test/e2e/install.mjs            SELF
 web/src/app/beheer.ts           jobs admin about trust profile pleinen lineup datarights notify agenda partijen journeys
 web/src/app/adminlists.ts       admin about trust pleinen datarights journeys
-web/src/app/admindashboard.ts   admin datarights journeys
+web/src/app/admindashboard.ts   admin jobs datarights journeys
+web/src/app/adminworkers.ts     jobs admin
+internal/server/admin_pages.go  jobs admin datarights
+internal/version/worker.go      jobs
 web/src/app/tiers.ts            tiers about lineup
 internal/server/account.go      bands signin admin band
 internal/store/account.go       bands signin admin band datarights
@@ -347,6 +350,8 @@ internal/store/recextra.go      recordings recedit songrecs nightpage
 internal/recstore/*.go           jobs recordings recnoff
 internal/server/placement.go    jobs recordings datarights partijen
 internal/server/vault.go        jobs recordings datarights partijen
+internal/server/storageaudit.go jobs
+internal/server/recording_trace.go NONE
 internal/store/worker_storage.go jobs recordings datarights partijen
 internal/vaultlink/*.go         jobs recordings partijen
 internal/vaultdisk/*.go         jobs recordings partijen

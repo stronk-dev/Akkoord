@@ -42,6 +42,10 @@ def fixture():
         clock = max(clock, text(status)['seen'])
     clock += int(os.getenv('ELAPSED', '0'))
     h.time.time = lambda: int(clock)
+    if os.getenv('LIVE_PULSE') and target == 'app':
+        def heartbeat(seconds):
+            status.write_text(json.dumps(dict(text(status), seen=clock+1)))
+        h.time.sleep = heartbeat
     if os.getenv('DUE_ON') == target:
         h.CHECK = 400 * 86400
     if target == 'pool' and os.getenv('DISCONNECT_AFTER_PAIR'):
@@ -281,7 +285,11 @@ ACTION=uninstall
         self.assertIn('CA:FALSE', certificate)
         old = (b / 'cert.pem').read_text()
         self.assertIn('worker_sha256', self.run_action())
-        self.assertIn('No restart', self.run_action('follow'))
+        self.assertIn('Storage: update', self.run_action('preview', BUILD='two', DUE_ON='app'))
+        self.assertEqual((self.root / 'pool/bin/version').read_text(), 'one')
+        self.assertEqual((b / 'cert.pem').read_text(), old)
+        self.assertIn('did not reconnect', self.run_action('follow', fail=True))
+        self.assertIn('No restart', self.run_action('follow', LIVE_PULSE='1'))
         self.assertIn('Neither certificate', self.run_action('renew', BUILD='two'))
         self.assertEqual((b / 'cert.pem').read_text(), old)
         (b / 'cert.pem').unlink()
