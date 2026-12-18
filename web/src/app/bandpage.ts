@@ -110,6 +110,19 @@ async function savePage(patch: Partial<Page> & { public?: PublicPage }) {
   return true;
 }
 
+/** Switch the band's public page on (a lid, from the release dialog): the
+ *  same PUT as the switch in Band → Profiel. Resolves the page's slug, or ''
+ *  with a toast when it could not. */
+export async function publicPageOn(): Promise<string> {
+  const r = await api<Doc>('GET', '/api/band/page', undefined, true);
+  if (!r.ok) { toast('Lukte niet. Probeer het onder Band, Profiel.', 5000, 'shake'); return '' }
+  if (!r.j.public_allowed) { toast(r.j.public_refused === 'plan' ? 'Jullie plan heeft geen openbare bandpagina.' : 'Openbare bandpagina’s staan op deze server uit.', 5000, 'shake'); return '' }
+  doc = r.j;
+  if (!(await savePage({ public: { ...r.j.page.public, on: true } }))) return '';
+  const again = await api<Doc>('GET', '/api/band/page', undefined, true);
+  return again.ok ? again.j.page.public.slug || 'on' : 'on';
+}
+
 export function initBandPage(el: HTMLElement) {
   const reload = () => showBandPage(el);
   el.addEventListener('input', e => {

@@ -184,11 +184,40 @@ func (s *Store) RevokeLessonBrief(ctx context.Context, ws, setlist int64, ref st
 	return nil
 }
 
+// lessonHidden: an admin hid the Lesbrief of setlist id after a notice
+// (Melden without an account, kind lesbrief): its links show nothing.
+func (s *Store) lessonHidden(ctx context.Context, setlist int64) bool {
+	var hidden bool
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM mod_hidden WHERE kind = 'lesbrief' AND target_id = ?)`, setlist).Scan(&hidden)
+	return hidden
+}
+
+// LessonBriefByReport resolves the Lesbrief link whose Probleem melden link
+// carries report id rid, while it has not expired at now and is not hidden;
+// with the band and the setlist's name (for the report's label).
+func (s *Store) LessonBriefByReport(ctx context.Context, rid string, now time.Time) (Workspace, LessonBrief, string, error) {
+	var w Workspace
+	var name string
+	if rid == "" {
+		return w, LessonBrief{}, "", ErrNotFound
+	}
+	b, err := scanLessonBrief(s.DB.QueryRowContext(ctx, `SELECT `+lessonBriefCols+` WHERE l.report_id = ?`, rid))
+	if errors.Is(err, sql.ErrNoRows) || err == nil && (b.Expires < now.Unix() || s.lessonHidden(ctx, b.Setlist)) {
+		return w, b, "", ErrNotFound
+	}
+	if err != nil {
+		return w, b, "", err
+	}
+	err = s.DB.QueryRowContext(ctx, `SELECT w.id, w.name, coalesce(sl.name, '') FROM lesson_brief_links l JOIN workspaces w ON w.id = l.workspace_id
+		LEFT JOIN setlists sl ON sl.id = l.setlist_id WHERE l.report_id = ?`, rid).Scan(&w.ID, &w.Name, &name)
+	return w, b, name, err
+}
+
 // LessonBriefByToken resolves a Lesbrief link that has not expired at now.
 func (s *Store) LessonBriefByToken(ctx context.Context, token string, now time.Time) (Workspace, LessonBrief, error) {
 	var w Workspace
 	b, err := scanLessonBrief(s.DB.QueryRowContext(ctx, `SELECT `+lessonBriefCols+` WHERE l.token_hash = ?`, HashToken(token)))
-	if errors.Is(err, sql.ErrNoRows) || err == nil && b.Expires < now.Unix() {
+	if errors.Is(err, sql.ErrNoRows) || err == nil && (b.Expires < now.Unix() || s.lessonHidden(ctx, b.Setlist)) {
 		return w, b, ErrNotFound
 	}
 	if err != nil {

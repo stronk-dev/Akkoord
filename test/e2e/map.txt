@@ -301,7 +301,7 @@ web/src/song/lessongrips.ts     lesbrief
 web/src/song/lessongrips.test.ts NONE
 web/src/app/setlists.ts         lesbrief
 internal/server/lesbrief.go     lesbrief
-internal/store/lesbrief.go      lesbrief
+internal/store/lesbrief.go      lesbrief publicrelease
 internal/scat/chart.go          lesbrief
 internal/scat/chart_test.go     NONE
 web/src/app/settimes.ts         gig
@@ -903,7 +903,7 @@ web/src/app/sceneview.ts         release
 web/src/app/band.ts              release
 web/src/app/recordings.ts        release
 web/src/app/report.ts            release
-web/src/app/bandpage.ts          release
+web/src/app/bandpage.ts          release publicrelease
 internal/store/bandpage.go       release
 internal/server/tiers.go         release
 internal/server/recordings.go    release
@@ -933,7 +933,7 @@ internal/server/spaces.go        volgen
 test/e2e/volgen.mjs              SELF
 # ---- public release, feed, embed and Melden without an account (§7.0.5, P4) ----
 internal/server/publicrelease.go      publicrelease
-internal/server/publicnotice.go       publicrelease
+internal/server/publicnotice.go       publicrelease lesbrief
 internal/server/publicrelease_test.go NONE
 internal/store/publicnotices.go       publicrelease trust
 internal/server/releases.go           publicrelease

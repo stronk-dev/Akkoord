@@ -34,6 +34,7 @@ import (
 // decision also go by mail.
 //
 //	GET  /melden?u=<path>   the form, the item prefilled (checked to be public now)
+//	GET  /melden?lesbrief=<report id>   the form for a Lesbrief (lesbrief.go's Probleem melden)
 //	POST /melden            303 to /melden/{code}; 400 the form again with what is missing
 //	GET  /melden/{code}     the notice's state by its reference
 
@@ -187,9 +188,33 @@ func (s *server) resolveNoticePath(ctx context.Context, u string) (noticeTarget,
 	return noticeTarget{}, false
 }
 
+// resolveNoticeLesbrief: the Lesbrief whose Probleem melden link carries
+// report id rid (lesson_brief_links.report_id), while the link works. The
+// report names the band and the setlist, never the link's token.
+func (s *server) resolveNoticeLesbrief(ctx context.Context, rid string) (noticeTarget, bool) {
+	ws, b, setlist, err := s.st.LessonBriefByReport(ctx, strings.TrimSpace(rid), time.Now())
+	if err != nil {
+		return noticeTarget{}, false
+	}
+	label := "Lesbrief van " + ws.Name
+	if setlist != "" {
+		label += ": " + setlist
+	}
+	return noticeTarget{Kind: "lesbrief", ID: b.Setlist, WS: ws.ID, Band: ws.Name, Label: label,
+		Snapshot: []store.SnapItem{{ID: b.Setlist, Who: ws.Name, Text: label, Reported: true}}}, true
+}
+
+// resolveNotice: the item a form is about, a Lesbrief (by its report id) or a public path.
+func (s *server) resolveNotice(ctx context.Context, u, lesbrief string) (noticeTarget, bool) {
+	if lesbrief != "" {
+		return s.resolveNoticeLesbrief(ctx, lesbrief)
+	}
+	return s.resolveNoticePath(ctx, u)
+}
+
 // noticeFormView is what the form template gets.
 type noticeFormView struct {
-	Token, U, Label, Error                           string
+	Token, U, Lesbrief, Label, Error                 string
 	Category, Explanation, Work, Role, Name, Contact string
 	Good                                             bool
 	Categories                                       [][2]string
@@ -206,7 +231,7 @@ func noticeHeaders(w http.ResponseWriter) {
 
 func (s *server) renderNoticeForm(w http.ResponseWriter, r *http.Request, code int, v noticeFormView) {
 	v.Token, v.Categories = s.formToken(time.Now().Unix()), noticeCategories
-	if t, ok := s.resolveNoticePath(r.Context(), v.U); ok {
+	if t, ok := s.resolveNotice(r.Context(), v.U, v.Lesbrief); ok {
 		v.Known, v.Label, v.U = true, t.Label, t.Path
 	}
 	noticeHeaders(w)
@@ -221,7 +246,8 @@ func (s *server) noticeForm(w http.ResponseWriter, r *http.Request) {
 		notFoundPage(w)
 		return
 	}
-	s.renderNoticeForm(w, r, http.StatusOK, noticeFormView{U: r.URL.Query().Get("u")})
+	q := r.URL.Query()
+	s.renderNoticeForm(w, r, http.StatusOK, noticeFormView{U: q.Get("u"), Lesbrief: q.Get("lesbrief")})
 }
 
 func (s *server) postNotice(w http.ResponseWriter, r *http.Request) {
@@ -236,7 +262,7 @@ func (s *server) postNotice(w http.ResponseWriter, r *http.Request) {
 	}
 	f := r.PostForm
 	trim := func(k string) string { return strings.TrimSpace(f.Get(k)) }
-	v := noticeFormView{U: trim("u"), Category: trim("category"), Explanation: trim("explanation"), Work: trim("work"), Role: trim("role"),
+	v := noticeFormView{U: trim("u"), Lesbrief: trim("lesbrief"), Category: trim("category"), Explanation: trim("explanation"), Work: trim("work"), Role: trim("role"),
 		Name: trim("name"), Contact: trim("contact"), Good: f.Get("good_faith") == "1"}
 	fail := func(msg string) {
 		v.Error = msg
@@ -247,7 +273,7 @@ func (s *server) postNotice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	t, ok := s.resolveNoticePath(ctx, v.U)
+	t, ok := s.resolveNotice(ctx, v.U, v.Lesbrief)
 	cat := ""
 	for _, c := range noticeCategories {
 		if c[0] == v.Category {
@@ -257,6 +283,9 @@ func (s *server) postNotice(w http.ResponseWriter, r *http.Request) {
 	explanation, _ := cleanText(v.Explanation, 100000)
 	work, _ := cleanText(v.Work, 100000)
 	switch {
+	case !ok && v.Lesbrief != "":
+		fail("Deze Lesbrief bestaat niet (meer). Meld het adres van een openbare pagina, of vraag de docent naar de nieuwe link.")
+		return
 	case !ok:
 		fail("Dit adres is geen openbare pagina op deze server (meer). Kopieer het adres van de pagina die je wilt melden.")
 		return
@@ -272,8 +301,10 @@ func (s *server) postNotice(w http.ResponseWriter, r *http.Request) {
 	case cat == "auteursrecht" && (work == "" || v.Role != "rechthebbende" && v.Role != "namens"):
 		fail("Bij auteursrecht: noem het werk en of je de rechthebbende bent of namens die meldt.")
 		return
-	case v.Name == "" || v.Contact == "":
-		fail("Vul je naam en een e-mailadres of ander contact in, zodat de beheerder je de beslissing kan laten weten.")
+	case cat == "auteursrecht" && (v.Name == "" || v.Contact == ""):
+		// Only a copyright notice needs to say who sends it (DSA Art. 16(2)(c));
+		// any other notice may be anonymous, and then gets no answer.
+		fail("Bij auteursrecht: vul je naam en een e-mailadres of ander contact in, zodat de beheerder je de beslissing kan laten weten.")
 		return
 	case utf8.RuneCountInString(v.Name) > noticeFieldMax || utf8.RuneCountInString(v.Contact) > noticeFieldMax || utf8.RuneCountInString(work) > noticeFieldMax*2:
 		fail("Een van de velden is te lang.")
@@ -308,7 +339,7 @@ func (s *server) postNotice(w http.ResponseWriter, r *http.Request) {
 		role := map[string]string{"rechthebbende": "de rechthebbende", "namens": "namens de rechthebbende"}[v.Role]
 		note = "Werk: " + work + " (melder is " + role + ")\n\n" + explanation
 	}
-	kind := map[string]string{"release": "release", "page": "band"}[t.Kind]
+	kind := map[string]string{"release": "release", "page": "band", "lesbrief": "lesbrief"}[t.Kind]
 	n, err := s.st.AddPublicNotice(ctx, store.PublicNotice{TargetKind: t.Kind, TargetID: t.ID, Category: cat, Explanation: explanation,
 		Work: work, Role: v.Role, Name: v.Name, Contact: v.Contact},
 		store.Report{Kind: kind, Target: t.ID, TargetWS: t.WS, TargetLabel: t.Label, Reporter: "Melding zonder account", Note: note, Snapshot: t.Snapshot})
@@ -434,9 +465,12 @@ var noticeFormTmpl = template.Must(template.New("n").Parse(`<!DOCTYPE html>
 {{if .Error}}<p class="err" role="alert" id="noticeError">{{.Error}}</p>{{end}}
 <form method="post" action="/melden" id="noticeForm">
 <input type="hidden" name="token" value="{{.Token}}">
-<label class="f"><span>Over welke pagina gaat het?</span>
+{{if .Lesbrief}}<input type="hidden" name="lesbrief" value="{{.Lesbrief}}">
+<p class="f"><span>Over welke pagina gaat het?</span>
+{{if .Known}}<span class="hint" id="noticeItem">{{.Label}}</span>{{else}}<span class="hint" id="noticeItem">Een Lesbrief die niet (meer) bestaat.</span>{{end}}</p>
+{{else}}<label class="f"><span>Over welke pagina gaat het?</span>
 {{if .Known}}<span class="hint" id="noticeItem">{{.Label}}</span>{{end}}
-<input type="text" name="u" value="{{.U}}" required aria-describedby="uHint"><span class="hint" id="uHint">Het adres van de openbare pagina, bijvoorbeeld /p/bandnaam/r/12.</span></label>
+<input type="text" name="u" value="{{.U}}" required aria-describedby="uHint"><span class="hint" id="uHint">Het adres van de openbare pagina, bijvoorbeeld /p/bandnaam/r/12.</span></label>{{end}}
 <fieldset><legend>Waar gaat het om?</legend>
 {{$c := .Category}}{{range .Categories}}<label class="opt"><input type="radio" name="category" value="{{index . 0}}"{{if eq $c (index . 0)}} checked{{end}} required> <span>{{index . 1}}</span></label>{{end}}
 </fieldset>
@@ -446,14 +480,17 @@ var noticeFormTmpl = template.Must(template.New("n").Parse(`<!DOCTYPE html>
 <label class="opt"><input type="radio" name="role" value="rechthebbende"{{if eq .Role "rechthebbende"}} checked{{end}}> <span>Ik ben de rechthebbende</span></label>
 <label class="opt"><input type="radio" name="role" value="namens"{{if eq .Role "namens"}} checked{{end}}> <span>Ik meld namens de rechthebbende</span></label>
 </fieldset>
-<label class="f"><span>Je naam</span><input type="text" name="name" maxlength="200" value="{{.Name}}" required autocomplete="name"></label>
-<label class="f"><span>E-mailadres of ander contact</span><input type="text" name="contact" maxlength="200" value="{{.Contact}}" required autocomplete="email">
+<fieldset id="noticeWho"><legend>Wie meldt</legend>
+<p class="hint" id="noticeAnon">Verplicht bij auteursrecht, anders mag je het leeg laten. Meld je zonder naam en contact, dan bekijkt de beheerder je melding wel, maar krijg je geen antwoord. Je kenmerk laat de beslissing later wel zien.</p>
+<label class="f"><span>Je naam</span><input type="text" name="name" maxlength="200" value="{{.Name}}" autocomplete="name"></label>
+<label class="f"><span>E-mailadres of ander contact</span><input type="text" name="contact" maxlength="200" value="{{.Contact}}" autocomplete="email">
 <span class="hint">Alleen de beheerder ziet je naam en contact. Ze gaan 6 maanden na de beslissing weg.</span></label>
+</fieldset>
 <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
 <label class="opt"><input type="checkbox" name="good_faith" value="1"{{if .Good}} checked{{end}} required> <span>Ik verklaar dat wat ik hier meld naar waarheid en zo goed als ik weet juist is.</span></label>
 <button type="submit" id="noticeSend">Melding versturen</button>
 </form>
-<p class="foot"><a href="/huisregels">Huisregels</a><a href="/privacy">Privacy</a>{{if .Known}}<a href="{{.U}}">Terug naar de pagina</a>{{end}}</p>
+<p class="foot"><a href="/huisregels">Huisregels</a><a href="/privacy">Privacy</a>{{if and .Known .U}}<a href="{{.U}}">Terug naar de pagina</a>{{end}}</p>
 </main></body></html>
 `))
 

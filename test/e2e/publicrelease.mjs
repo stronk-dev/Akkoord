@@ -1,6 +1,7 @@
 // Browser test of a public release (DESIGN §7.0.5, P4): a lid releases an
 // eigen werk take for everyone from the take's menu (Iedereen and
-// Downloaden only once Eigen werk is ticked); the app shows the public link
+// Downloaden only once Eigen werk is ticked; with the public band page off
+// the form warns and switches it on in place); the app shows the public link
 // and the embed code. A visitor without an account finds it on the public
 // band page, plays it, downloads it, follows the RSS feed (an enclosure that
 // plays) and sees the player framed on another page. Never song text,
@@ -65,10 +66,9 @@ try {
   const take = await A.until(`const l=await (await fetch('/api/recordings')).json();return l.find(r=>r.take&&r.state!=='uploading')`, 30000);
   check(take?.id > 0, 'the take exists', take);
 
-  // The band's public page on (Band → Profiel; its own test is bandpage).
-  const pageOn = await A.ev(req('PUT', '/api/band/page', { public: { on: true, bio: true, takes: true } }));
-  const slug = pageOn.j?.public?.slug;
-  check(pageOn.status === 200 && slug, 'the public band page is on', pageOn);
+  // The band's public page shows its bio and takes, but is still off.
+  const pageOff = await A.ev(req('PUT', '/api/band/page', { public: { on: false, bio: true, takes: true } }));
+  check(pageOff.status === 200 && !pageOff.j?.public?.on, 'the public band page is off', pageOff);
 
   // ----- Uitbrengen… for everyone -----
   await A.go(`/opnames/${take.id}`);
@@ -82,6 +82,13 @@ try {
   await A.ev(`const f=document.querySelector('#relDlg form');f.own.click()`);
   check(await A.ev(`const f=document.querySelector('#relDlg form');return !f.querySelector('[name=aud][value=public]').disabled&&!f.down.disabled`), 'ticking Eigen werk offers Iedereen and Downloaden');
   await A.ev(`const f=document.querySelector('#relDlg form');f.querySelector('[name=aud][value=public]').click();f.down.click();f.title.value='Lantaarn';f.note.value='Opgenomen in de oefenruimte, december.'`);
+  check(await A.until(`const w=document.getElementById('relPublicWarn');return w&&!w.hidden&&/staat uit/.test(w.textContent)&&!!w.querySelector('[data-rel=pubon]')`),
+    'Iedereen with the public band page off: a warning with a button to switch it on');
+  await A.click('#relPublicWarn [data-rel=pubon]');
+  check(await A.until(`return document.getElementById('relPublicWarn').hidden&&/staat aan/.test(${toast.slice(7)})`, 8000), 'the button switches the band page on, in the dialog', await A.ev(toast));
+  const pageOn = await A.ev(req('GET', '/api/band/page'));
+  const slug = pageOn.j?.page?.public?.slug;
+  check(pageOn.j?.page?.public?.on && pageOn.j?.page?.public?.bio && slug, 'the public band page is on, its other choices kept', pageOn.j?.page?.public);
   await A.click('#relSave');
   check(await A.until(`return !document.getElementById('relDlg')&&/Uitgebracht voor iedereen, ook zonder account/.test(${toast.slice(7)})`, 10000), 'released for everyone', await A.ev(toast));
   const rel = (await A.ev(req('GET', '/api/band/releases'))).j?.releases?.[0];
@@ -136,6 +143,8 @@ try {
   await sleep(300);
   await V.until(`return location.pathname==='/melden'&&document.readyState==='complete'`);
   check(await V.ev(`return document.getElementById('noticeItem')?.textContent.includes('Lantaarn')`), 'Melden: the form names the release');
+  check(await V.ev(`const f=document.getElementById('noticeForm');return !f.name.required&&!f.contact.required&&/geen antwoord/.test(document.getElementById('noticeAnon')?.textContent)`),
+    'Melden: name and contact optional, and an anonymous notice gets no answer');
   await shot(V, 'form');
   await V.ev(`const f=document.getElementById('noticeForm');f.querySelector('[name=category][value=auteursrecht]').checked=true;
     f.explanation.value='Dit is mijn nummer, niet van deze band.';f.work.value='Lantaarn, van een fictieve maker';
