@@ -39,6 +39,7 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'plan') return '/band/instellingen#plan';
   if (n.kind === 'invaller') return '/band/leden';
   if (n.kind === 'release') return n.page && /^\/scene\/bands\/\d+\/r\/\d+$/.test(n.page) ? n.page : '/band#uitgaven';
+  if (n.kind === 'opheffen') return '/band/instellingen#opheffen';
   if (n.kind === 'approval') return (n.one_lid ? '/band/instellingen' : '/band/leden') + request;
   if (n.kind === 'connect') return '/scene/bands';
   if (n.kind === 'space' && n.space) return '/overleg/ruimte/' + n.space;

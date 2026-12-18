@@ -880,3 +880,23 @@ internal/server/recordings.go    release
 internal/server/export.go        release
 internal/store/trust.go          release
 test/e2e/release.mjs             SELF
+# ---- Band opheffen (U16) ----
+internal/store/bandclose.go     bandclose lineup
+internal/server/bandclose.go    bandclose
+internal/server/bandclose_test.go NONE
+web/src/app/bandclose.ts        bandclose
+web/src/app/badges.ts           bandclose
+web/src/app/band.ts             bandclose
+web/src/app/beheer.ts           bandclose
+internal/store/admin.go         bandclose
+internal/store/admin_pages.go   bandclose
+internal/store/transitions.go   bandclose
+internal/server/lineup.go       bandclose
+internal/server/export.go       bandclose
+internal/server/tiers.go        bandclose
+test/e2e/bandclose.mjs          SELF
+internal/store/notices.go       bandclose notify
+internal/server/push.go         bandclose notify
+web/src/app/talkview.ts         bandclose
+web/src/app/destinations.ts     bandclose
+internal/db/db.go               bandclose

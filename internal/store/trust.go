@@ -133,8 +133,11 @@ func (s *Store) ShowWhere(ctx context.Context, acct int64) bool {
 
 // ---------- person blocks ----------
 
-// PersonBlock is a member the person blocked, as they saw it.
+// PersonBlock is a member the person blocked, as they saw it. Member is 0
+// once that membership is gone (its band was wiped): the block still holds
+// for the account and is lifted by its ID.
 type PersonBlock struct {
+	ID     int64  `json:"id"`
 	Member int64  `json:"member"`
 	Name   string `json:"name"`
 	At     int64  `json:"at"`
@@ -153,7 +156,7 @@ func (s *Store) BlockedBy(ctx context.Context, blocker, blocked int64) bool {
 // tell the blocker that they are one person.
 func (s *Store) BlockedMembers(ctx context.Context, acct int64) map[int64]bool {
 	out := map[int64]bool{}
-	rows, err := s.DB.QueryContext(ctx, `SELECT blocked_member FROM person_blocks WHERE account_id = ?`, acct)
+	rows, err := s.DB.QueryContext(ctx, `SELECT blocked_member FROM person_blocks WHERE account_id = ? AND blocked_member IS NOT NULL`, acct)
 	if err != nil {
 		return out
 	}
@@ -167,7 +170,7 @@ func (s *Store) BlockedMembers(ctx context.Context, acct int64) map[int64]bool {
 }
 
 func (s *Store) PersonBlocks(ctx context.Context, acct int64) ([]PersonBlock, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT blocked_member, name, created_at FROM person_blocks WHERE account_id = ? ORDER BY created_at DESC`, acct)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, coalesce(blocked_member, 0), name, created_at FROM person_blocks WHERE account_id = ? ORDER BY created_at DESC`, acct)
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +178,7 @@ func (s *Store) PersonBlocks(ctx context.Context, acct int64) ([]PersonBlock, er
 	out := []PersonBlock{}
 	for rows.Next() {
 		var b PersonBlock
-		if err := rows.Scan(&b.Member, &b.Name, &b.At); err != nil {
+		if err := rows.Scan(&b.ID, &b.Member, &b.Name, &b.At); err != nil {
 			return nil, err
 		}
 		out = append(out, b)
@@ -216,9 +219,13 @@ func (s *Store) BlockPerson(ctx context.Context, acct, member int64) (PersonBloc
 		return PersonBlock{}, ErrBadChoice
 	}
 	at := s.clock()
+	var id int64
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO person_blocks(account_id, blocked_member, blocked_account, name, created_at) VALUES (?,?,?,?,?)
 			ON CONFLICT DO NOTHING`, acct, member, nullable(other), label, at); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `SELECT id FROM person_blocks WHERE account_id = ? AND blocked_member = ?`, acct, member).Scan(&id); err != nil {
 			return err
 		}
 		if other != 0 { // "nog eens samen spelen": a block removes it all, both ways (samen.go)
@@ -232,10 +239,16 @@ func (s *Store) BlockPerson(ctx context.Context, acct, member int64) (PersonBloc
 		_, err := tx.ExecContext(ctx, `UPDATE contact_requests SET state = 'withdrawn', decided_at = ? WHERE state = 'pending' AND from_account = ? AND to_member = ?`, at, acct, member)
 		return err
 	})
-	return PersonBlock{Member: member, Name: label, At: at}, err
+	return PersonBlock{ID: id, Member: member, Name: label, At: at}, err
 }
 
-func (s *Store) UnblockPerson(ctx context.Context, acct, member int64) error {
+// UnblockPerson lifts acct's block on member, or with member 0 the block
+// with that id (one whose membership is gone).
+func (s *Store) UnblockPerson(ctx context.Context, acct, member, id int64) error {
+	if member == 0 {
+		_, err := s.DB.ExecContext(ctx, `DELETE FROM person_blocks WHERE account_id = ? AND id = ?`, acct, id)
+		return err
+	}
 	_, err := s.DB.ExecContext(ctx, `DELETE FROM person_blocks WHERE account_id = ? AND blocked_member = ?`, acct, member)
 	return err
 }

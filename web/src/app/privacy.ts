@@ -14,7 +14,7 @@ import { KIND_LABEL, forgetDevice } from './notify.ts';
 import { choosePair, goPair, type PairRes } from './gesprek.ts';
 
 interface Privacy { contact_open: boolean; findable: boolean; show_where: boolean; probation_until?: number; frozen_until?: number }
-interface Block { member: number; name: string; at: number }
+interface Block { id: number; member: number; name: string; at: number }
 interface Contact { id: number; from?: string; to: string; text: string; state: string; space?: number; conv?: number; at: number; incoming: boolean }
 interface Data { privacy: Privacy; blocks: Block[]; incoming: Contact[]; outgoing: Contact[] }
 interface PushDevice { id: number; device: string; service: string; kinds: string[]; created_at: number; last_ok_at?: number; this?: boolean }
@@ -53,7 +53,7 @@ export async function showPrivacy(el: HTMLElement) {
     <ul class="tkcards" id="pvPush">${devices.map(d => `<li data-push="${d.id}"><span class="grow">${icon('bell')} <b>${esc(d.device || 'Browser')}</b>${d.this ? ' <span class="small">(dit apparaat)</span>' : ''}<br><span class="small">via ${esc(d.service)} · sinds ${new Date(d.created_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' })} · ${esc(d.kinds.map(k => KIND_LABEL[k] ?? k).join(', '))}</span></span>
       <span class="acts"><button class="sm" data-pv="pushdel" data-id="${d.id}">Verwijderen</button></span></li>`).join('') || '<li class="small">Geen.</li>'}</ul>
     <h3>Geblokkeerd (${blocks.length})</h3>
-    <ul class="tkcards" id="pvBlocks">${blocks.map(b => `<li data-member="${b.member}"><span class="grow">${esc(b.name)} <span class="small">sinds ${day(b.at)}</span></span><span class="acts"><button class="sm" data-pv="unblock" data-id="${b.member}">Deblokkeren</button></span></li>`).join('') || '<li class="small">Niemand.</li>'}</ul>`;
+    <ul class="tkcards" id="pvBlocks">${blocks.map(b => `<li data-member="${b.member}"><span class="grow">${esc(b.name)} <span class="small">sinds ${day(b.at)}</span></span><span class="acts"><button class="sm" data-pv="unblock" data-id="${b.member}" data-blok="${b.id}">Deblokkeren</button></span></li>`).join('') || '<li class="small">Niemand.</li>'}</ul>`;
   if (location.hash === '#pvIn') document.getElementById('pvRequests')?.scrollIntoView({block:'start'});
 }
 
@@ -120,7 +120,8 @@ export function initPrivacy(visible: () => boolean) {
         return;
       }
       case 'unblock': {
-        const r = await api('DELETE', `/api/person-blocks/${id}`);
+        // member 0: the membership is gone (its band was wiped); the block is lifted by its own id
+        const r = await api('DELETE', id ? `/api/person-blocks/${id}` : `/api/person-blocks/0?blok=${b.dataset.blok}`);
         toast(r.ok ? 'Gedeblokkeerd.' : 'Lukte niet.', 3000);
         redraw();
         return;

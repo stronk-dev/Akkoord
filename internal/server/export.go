@@ -281,6 +281,8 @@ func (s *server) bandExport(w http.ResponseWriter, r *http.Request) {
 	})
 	if err := o.close(); err != nil {
 		slog.Error("band export", "band", m.Workspace.ID, "err", err)
+	} else if err := s.st.NoteBandExport(r.Context(), m.Workspace.ID, m.ID); err != nil { // Band opheffen asks for it (bandclose.go)
+		slog.Error("band export note", "band", m.Workspace.ID, "err", err)
 	}
 }
 

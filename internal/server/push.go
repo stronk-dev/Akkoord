@@ -186,6 +186,10 @@ func alertOf(n store.BandNotice) *Alert {
 			a.Body = n.Subject + " is invaller tot en met " + nlDay(n.Day) + "; daarna " + next + ". Verlengen kan onder Leden"
 		}
 		a.Kind, a.Path = "requests", "/band/leden"
+	case "opheffen":
+		// Band opheffen (bandclose.go): only that it was proposed; the title
+		// is the band. Gone once this lid answered or the proposal ended.
+		a.Kind, a.Body, a.Path = "requests", "Opheffen van de band is voorgesteld: ga je akkoord?", "/band/instellingen#opheffen"
 	case "scene-wbw":
 		what := map[string]string{"expense": "zette een uitgave met jou erin", "payment": "noteerde een Betaling met jou: klopt die?",
 			"klopt": "zegt dat je Betaling klopt", "klopt_niet": "zegt dat je Betaling niet klopt"}[n.What]

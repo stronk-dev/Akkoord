@@ -806,6 +806,13 @@ Rules in DESIGN §10.2b. In the app:
   rusten*: who wants it ("1 van 2 nodig") and *Ik wil de band laten rusten*
   (armed) / *Stem intrekken*. Resting shows the date, the read-only bar
   ("Deze band rust…"), *Zichtbaar blijven in de bandgids* and *Band wekken*.
+- **Band opheffen** (DESIGN §10.2e), lids only, under Rusten. Closed by
+  default: *Wat er gebeurt, en voor wie* (a disclosure) and two numbered
+  steps, *Export downloaden* (with who downloaded it and when) and *Band
+  opheffen voorstellen* (armed, disabled until a fresh export). An open
+  proposal shows who agreed and who did not yet, with *Ik ga akkoord* and
+  *Niet opheffen*. During the 30 days: the date and *Opheffen terugdraaien*.
+  Every tier sees the read-only bar with the date in words for their tier.
 
 ## 4j. Foto's en video's of a night (built Dec 2026)
 

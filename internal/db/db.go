@@ -249,6 +249,16 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_band_close.sql") {
+		// Band opheffen: read-only during the 30 days (store/bandclose.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"workspaces", `'admin', 'plan', 'rustend')`, `'admin', 'plan', 'rustend', 'opheffen')`},
+			// A proposal in each lid's bell and push (requests).
+			{"notices", `'invaller', 'release')`, `'invaller', 'release', 'opheffen')`},
+		}); err != nil {
+			return err
+		}
+	}
 	body, err := migrationFS.ReadFile(path.Join("migrations", name))
 	if err != nil {
 		return err
