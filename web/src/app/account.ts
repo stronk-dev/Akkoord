@@ -69,7 +69,8 @@ export async function showAccount() {
   }
   if (root.dataset.member !== String(me.id)) { root.innerHTML = accountHtml(); $('aLinkBox').innerHTML = linkHtml(); root.dataset.member = String(me.id) }
   refreshAccount();
-  refreshAccess();
+  const none = me.tier === 'geen'; // in no band: the account only (no requests, no members to merge)
+  if (!none) refreshAccess();
   void drawMailAccount();
   if (new URLSearchParams(location.search).get('hersteld') === 'email') {
     history.replaceState(history.state, '', location.pathname + location.hash);
@@ -77,6 +78,7 @@ export async function showAccount() {
   }
   drawAdminBox();
   drawDataRights();
+  if (none) return;
   const r = await api<Member[]>('GET', '/api/members');
   if (r.ok && app.me?.id === me.id) { members = r.j; if (!document.querySelector('#bMerge select:focus, #bMerge input:focus') && !$('mergeResult')?.childElementCount) $('aMergeBox').innerHTML = mergeHtml(me.id) }
 }
@@ -156,7 +158,7 @@ async function generate(b: HTMLButtonElement) {
     <p class="small">${t('account.activateWithin')}</p>
     <button class="pri" id="activate">${t('account.activate')}</button>
     <button id="discard">${t('common.cancel')}</button><span role="alert"></span>`;
-  const text = `Akkoord · ${app.me!.workspace.name} · ${app.me!.name}\n\n${phrase}\n\n${t('account.fileText', { url: location.origin + '/ik/account' })}`;
+  const text = `Akkoord · ${app.me!.workspace.name ? app.me!.workspace.name + ' · ' : ''}${app.me!.name}\n\n${phrase}\n\n${t('account.fileText', { url: location.origin + '/ik/account' })}`;
   $('copyWords').onclick = async () => toast(t(await copy(phrase) ? 'account.copied' : 'account.copyFailed'));
   $('saveWords').onclick = () => {
     const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));

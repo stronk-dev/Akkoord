@@ -49,6 +49,9 @@ try {
   await J.join(D2, 'Joris');
   await K.join(INV2, 'Kees');
   const joris = (await call(J, 'GET', '/api/me')).j.id;
+  // Every refused API call of Joris's pages, kept across page loads: the empty home must ask nothing it may not.
+  await J.send('Page.addScriptToEvaluateOnNewDocument', { source: `{const f=window.fetch;window.fetch=async(...a)=>{const r=await f(...a);if(r.status===403){const u=String(a[0]?.url??a[0]);const l=JSON.parse(sessionStorage.getItem('e2e403')||'[]');l.push(u);sessionStorage.setItem('e2e403',JSON.stringify(l))}return r}}` });
+  const refused = async () => { const l = await J.ev(`return JSON.parse(sessionStorage.getItem('e2e403')||'[]')`); await J.ev(`sessionStorage.removeItem('e2e403')`); return l };
 
   // ---- aanhang stops following their only band (U10) ----
   check((await call(A, 'PUT', `/api/members/${joris}/tier`, { tier: 'aanhang' })).status === 200, 'Joris becomes aanhang');
@@ -66,11 +69,25 @@ try {
   check(await tierOf(J) === 'geen', 'aanhang: still signed in, in no band');
   check((await call(J, 'GET', '/api/account')).status === 200 && (await call(J, 'GET', '/api/songs')).status === 403 && (await call(J, 'GET', '/api/prikbord')).status === 403, 'no band: the account answers, nothing else');
   check(JSON.stringify(await railShown(J)) === '["ik"]', 'no band: only Ik in the rail', await railShown(J));
+  check(await J.ev(`return document.getElementById('srchBtn')?.hidden!==false&&document.getElementById('noticeBtn').hidden`), 'no band: no search or bell in the header');
   await both(J, 'geenband', '#waitIk');
   await J.click('#waitIk');
   check(await J.until(`return location.pathname==='/ik/account'&&document.getElementById('vIk').classList.contains('active')&&!document.getElementById('ikAccount').hidden`), 'no band: Ik opens on Account', await J.ev(`return location.pathname`));
   check(await J.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).sort().join(',')`) === 'account,instellingen', 'no band: Ik shows only Account and Instellingen');
   await both(J, 'geenband-ik');
+  // Herstelcode maken works on the account alone.
+  await refused();
+  await J.go('/ik/account');
+  check(await J.until(`return !!document.getElementById('generate')`), 'no band: Account offers Herstelcode maken');
+  await J.click('#generate');
+  check(await J.until(`return !!document.getElementById('activate')&&document.querySelectorAll('#draft .words span').length===12`), 'no band: the twelve words show');
+  await J.click('#activate');
+  check(await J.until(`return (await (await fetch('/api/account')).json()).recovery===true`), 'no band: the recovery code is saved', await J.ev(`return document.querySelector('#draft [role=alert]')?.textContent`));
+  await J.go('/ik/instellingen');
+  await J.until(`return !document.getElementById('ikSettings').hidden&&!!document.querySelector('#ikSettings select, #ikSettings input')`);
+  await sleep(800);
+  const no = await refused();
+  check(no.length === 0, 'no band: Ik (Account, Instellingen) asks nothing the server refuses', no);
   const ms = (await call(A, 'GET', '/api/members')).j;
   check(!ms.some(m => m.id === joris), 'the lid no longer sees Joris in the band', ms.map(m => m.name));
 
