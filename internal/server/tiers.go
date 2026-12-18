@@ -165,15 +165,18 @@ var lidOnly = []string{
 	"GET /api/band/plan", "POST /api/band/plan/request", "DELETE /api/band/plan/request",
 	// Sample songs (samples.go): what goes into the band's library is a lid's call.
 	"POST /api/songs/samples", "DELETE /api/songs/samples",
+	// The mediated evening (mediation.go): Boekbaar, answers, the band's card line, the gage.
+	"PUT /api/band/boekbaar", "POST /api/band/bemiddeling/{id}", "POST /api/band/bemiddeling/{id}/confirm",
+	"POST /api/band/bemiddeling/{id}/afzeggen", "POST /api/pot/gage/{id}",
 }
 
 var (
 	// Server admin routes (admin.go) are the account's, in any band and any
 	// tier; the handlers themselves answer 404 to non-admins.
-	wachtGate   = gateMux(personalRoutes, adminRoutes)
-	aanhangGate = gateMux(personalRoutes, adminRoutes, aanhangRoutes)
+	wachtGate   = gateMux(personalRoutes, adminRoutes, mediatorRoutes)
+	aanhangGate = gateMux(personalRoutes, adminRoutes, mediatorRoutes, aanhangRoutes)
 	lidGate     = gateMux(lidOnly)
-	oudLidGate  = gateMux(personalRoutes, adminRoutes, oudLidRoutes)
+	oudLidGate  = gateMux(personalRoutes, adminRoutes, mediatorRoutes, oudLidRoutes)
 )
 
 func gateHas(mux *http.ServeMux, r *http.Request) bool {

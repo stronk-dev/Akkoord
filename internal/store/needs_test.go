@@ -156,6 +156,39 @@ func TestDeriveNeedsChanges(t *testing.T) {
 	}
 }
 
+// A count changed for this evening stays when nobody who uses it comes, and
+// is marked so a member removes it; unchanged lines simply disappear.
+func TestDeriveNeedsUnusedEdit(t *testing.T) {
+	in := needsBand()
+	two, one := 2, 1
+	in.Changes.Count = map[string]int{"di": two, "monitor": one, "overig:congas": one, "x:gone": one, "raket": one}
+	r := DeriveNeeds(in)
+	if l := lineOf(t, r, "di"); l.Unused || !l.Edited || l.N != 2 {
+		t.Fatalf("di with Dewi coming %+v", l)
+	}
+	in.People[3].Answer = "niet" // Dewi, the only one with keys
+	r = DeriveNeeds(in)
+	if l := lineOf(t, r, "di"); !l.Unused || l.N != 2 || l.Ask != 2 || len(l.For) != 0 {
+		t.Fatalf("di without Dewi %+v", l)
+	}
+	if l := lineOf(t, r, "monitor"); !l.Unused || l.N != 1 {
+		t.Fatalf("monitor %+v", l)
+	}
+	if l := lineOf(t, r, "overig:congas"); !l.Unused || l.One != "congas" {
+		t.Fatalf("congas %+v", l)
+	}
+	for _, l := range r.Lines {
+		if l.Key == "standaard:toetsen" || l.Key == "x:gone" || l.Key == "raket" {
+			t.Fatalf("unexpected line %+v", l)
+		}
+	}
+	// A maybe who uses it still counts as someone who might use it.
+	in.People[3].Answer = "misschien"
+	if l := lineOf(t, DeriveNeeds(in), "di"); l.Unused {
+		t.Fatalf("di with Dewi maybe %+v", l)
+	}
+}
+
 func TestDeriveNeedsRoom(t *testing.T) {
 	in := needsBand()
 	in.HasRoom = true

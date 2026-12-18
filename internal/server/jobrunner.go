@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -371,8 +372,16 @@ func (s *server) retryKinds() []string {
 	return kinds
 }
 
+// adminJobs lists jobs without subjects: ?kind=, ?runner= (comma-separated
+// runners of the last attempt, the lanes of one machine) and ?failed=1
+// narrow it.
 func (s *server) adminJobs(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.st.AdminJobsByKind(r.Context(), r.URL.Query().Get("kind"))
+	q := r.URL.Query()
+	f := store.JobFilter{Kind: q.Get("kind"), Failed: q.Get("failed") == "1"}
+	if v := q.Get("runner"); v != "" {
+		f.Runners = strings.Split(v, ",")
+	}
+	rows, err := s.st.AdminJobList(r.Context(), f)
 	if err != nil {
 		serverErr(w, err)
 		return
@@ -406,6 +415,49 @@ func (s *server) adminRetryJob(w http.ResponseWriter, r *http.Request) {
 		s.parts.signal()
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// adminCancelJob stops a waiting or running job. A local attempt is
+// cancelled in place; the processing worker's next request for its lease
+// gets 410 (Partijen: 409, as for any lost lease). Those who see the
+// subject learn it stopped, as for any failure.
+func (s *server) adminCancelJob(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	j, err := s.st.CancelJob(r.Context(), id, s.actor(r))
+	if errors.Is(err, store.ErrStale) {
+		writeErr(w, http.StatusConflict, "not waiting or running")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	for _, lane := range []*jobRunner{s.jobs, s.parts} {
+		if lane != nil {
+			lane.cancelJob(id)
+		}
+	}
+	if s.stems != nil {
+		s.stems.cancelJob(id)
+	}
+	j.State, j.Reason, j.Error = "failed", "cancelled", "cancelled"
+	q := &job{jobView: viewOf(j), ws: j.Workspace, media: j.Media}
+	if j.Kind != "align" && j.Kind != "align-vocal" {
+		s.publishJob(q, true)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// cancelJob stops this lane's running attempt of job id, if any.
+func (j *jobRunner) cancelJob(id int64) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.cur != nil && j.cur.ID == id {
+		j.cur.cancel()
+	}
 }
 
 // temp isolates simultaneous attempts. ffmpeg writes its own .part

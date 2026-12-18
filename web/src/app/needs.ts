@@ -77,7 +77,7 @@ function draw(box: HTMLElement, v: NeedsView) {
     <button type="button" class="ndLine" data-nd="line" ${edit ? '' : 'disabled'}>
       <span class="ndMark">${icon(l.open > 0 ? 'open' : 'check')}</span>
       <span class="ndWhat"><b>${esc(label(l))}</b>${l.n && l.maybe ? ` <span class="small">+${l.maybe} misschien</span>` : ''}${l.extra ? ' <span class="small">extra</span>' : ''}
-        ${l.for.length ? `<small>${l.for.map(w => esc(w.name) + (w.maybe ? '*' : '')).join(', ')}</small>` : ''}</span>
+        ${l.for.length ? `<small>${l.for.map(w => esc(w.name) + (w.maybe ? '*' : '')).join(', ')}</small>` : ''}${l.unused ? '<small class="ndUnused">Niemand meer die dit gebruikt</small>' : ''}</span>
       <span class="ndState">${esc(status(l))}</span></button></li>`;
   const text = roomText(v.lines, fmtDay(v.day), v.start || '', v.part, v.kan, v.maybe);
   const asked = v.asked ? new Date(v.asked.at * 1000).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
@@ -146,6 +146,7 @@ function lineSheet(box: HTMLElement, l: NeedLine) {
   const how = manual === 'wij' || l.who ? 'wij' : manual === 'heeft' || manual === 'navragen' ? manual : l.room === 'heeft' ? 'heeft' : 'open';
   const radio = (value: string, text: string, extraHtml = '') => `<label class="ndRadio"><input type="radio" name="how" value="${value}"${how === value ? ' checked' : ''}> ${text}${extraHtml}</label>`;
   const d = sheet(amount(l, l.n || 1), `<form method="dialog" class="ndForm">
+    ${l.unused ? '<p class="small ndUnused">Niemand meer die dit gebruikt. Haal het weg als het niet meer nodig is.</p>' : ''}
     ${l.for.length ? `<p class="small">Nodig voor: ${l.for.map(w => esc(w.name) + (w.maybe ? ' (misschien)' : '')).join(', ')}</p>` : ''}
     ${l.brought.length && !l.who ? `<p class="small">${esc(andList(l.brought.map(w => w.name)))} neemt zelf mee.</p>` : ''}
     <div class="ndCount"><span>Aantal deze avond</span><button type="button" class="sm" data-step="-1" aria-label="Eén minder">−</button><output>${l.n}</output><button type="button" class="sm" data-step="1" aria-label="Eén meer">+</button></div>
@@ -352,13 +353,21 @@ export async function showBrings(box: HTMLElement) {
       ${b.options.length ? b.options.map(o => `<label><input type="checkbox" value="${esc(o.k)}"${b.brings.includes(o.k) ? ' checked' : ''}> ${esc(o.label)}</label>`).join('') :
         `<span class="small">${b.set ? 'Hiervoor is niets nodig.' : 'De band heeft nog niet ingesteld wat hiervoor nodig is.'}</span>`}</fieldset>`).join('')}` : '';
 }
+// One save per role at a time; quick ticks send the latest state afterwards.
 async function onBringChange(e: Event) {
   const input = (e.target as Element).closest<HTMLInputElement>('.ndBring input');
   if (!input) return;
   const set = input.closest<HTMLElement>('.ndBring')!, box = set.closest<HTMLElement>('#prBrings')!;
-  const kinds = [...set.querySelectorAll<HTMLInputElement>('input:checked')].map(i => i.value);
-  const r = await api('PUT', '/api/needs/brings', { role: set.dataset.role, kinds });
-  if (!r.ok) { toast('Opslaan lukte niet.', 4000, 'shake'); void showBrings(box) }
+  if (set.dataset.saving) { set.dataset.again = '1'; return }
+  set.dataset.saving = '1';
+  try {
+    do {
+      delete set.dataset.again;
+      const kinds = [...set.querySelectorAll<HTMLInputElement>('input:checked')].map(i => i.value);
+      const r = await api('PUT', '/api/needs/brings', { role: set.dataset.role, kinds });
+      if (!r.ok) { toast('Opslaan lukte niet.', 4000, 'shake'); void showBrings(box); return }
+    } while (set.dataset.again);
+  } finally { delete set.dataset.saving }
 }
 
 // ---------- Pot: what stands in a shared room ----------
@@ -460,6 +469,7 @@ const styles = `
 .ndWhat{min-width:0;overflow-wrap:anywhere}
 .ndLines [data-open=true] .ndMark,.ndLines [data-open=true] .ndState{color:var(--accent-text)}
 .ndState{font-size:14px;text-align:right}
+.ndUnused{color:var(--warn,#b3541e);font-weight:600}
 .ndWarn,.ndChanged{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:10px;background:var(--card)}
 .ndChanged{border:1px solid var(--accent-text)}
 .ndChanged p{margin:4px 0 8px}

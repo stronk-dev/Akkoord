@@ -11,6 +11,7 @@ import { isTabLine } from './parse.ts';
 import { layoutPair, type Mark } from './anchor.ts';
 import { syllables, english, type Syl } from './syllable.ts';
 import { downbeat } from './place.ts';
+import { beatSyllable } from './stress.ts';
 
 export type Reading = 'mono' | 'tabs8' | 'tabs4' | 'proportional' | 'spread';
 export interface Respaced {
@@ -87,8 +88,8 @@ const listed = (chords: string, lyric: string) => {
 function spreadCols(lyric: string, n: number, en: boolean): number[] {
   const syls = syllables(lyric, en);
   if (!syls.length) return Array.from({ length: n }, (_, k) => k * 2);
-  const d = downbeat(lyric, syls);
-  return Array.from({ length: n }, (_, k) => syls[Math.min(syls.length - 1, d + Math.floor(k * (syls.length - d + 3) / n))].col);
+  const d = downbeat(lyric, syls, en);
+  return Array.from({ length: n }, (_, k) => syls[beatSyllable(lyric, syls, en, d, k / n, n >= 3 && k === n - 1)].col);
 }
 
 export function respace(src: string): Respaced {

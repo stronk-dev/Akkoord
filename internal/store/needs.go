@@ -341,6 +341,7 @@ type NeedLine struct {
 	Extra   string `json:"extra,omitempty"`  // id of an evening extra
 	Fixed   bool   `json:"fixed,omitempty"`  // from the profile's fixed extras
 	Edited  bool   `json:"edited,omitempty"` // the count was changed for this evening
+	Unused  bool   `json:"unused,omitempty"` // edited, but nobody who uses it comes
 	Who     int64  `json:"who,omitempty"`    // member chosen to bring all of it
 }
 
@@ -500,11 +501,24 @@ func DeriveNeeds(in NeedsInput) NeedsResult {
 		l.Fixed = true
 	}
 	ch := in.Changes
-	for key, n := range ch.Count {
-		if l := lines[key]; l != nil {
-			l.N, l.Edited = n, true
-			l.BrN = min(l.BrN, n)
+	// A count changed for this evening keeps its line even when nobody who
+	// uses it comes; it is marked Unused so a member removes it.
+	for _, key := range slices.Sorted(maps.Keys(ch.Count)) {
+		n := ch.Count[key]
+		l := lines[key]
+		if l == nil {
+			k, label, _ := strings.Cut(key, ":")
+			if _, i := needKind(key); i >= 0 {
+				l = line(NeedItem{K: key})
+			} else if k == "overig" && label != "" {
+				l = line(NeedItem{K: k, L: label})
+			} else {
+				continue
+			}
 		}
+		l.N, l.Edited = n, true
+		l.BrN = min(l.BrN, n)
+		l.Unused = len(l.For) == 0 && !l.Fixed
 	}
 	for _, x := range ch.Extras {
 		l := &NeedLine{Key: "x:" + x.ID, K: x.K, For: []NeedWho{}, Brought: []NeedWho{}, N: x.count(), Extra: x.ID}

@@ -1,8 +1,13 @@
 package server
 
 import (
+	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
+
+	"github.com/stronk-dev/akkoord/internal/invite"
+	"github.com/stronk-dev/akkoord/internal/store"
 )
 
 // Only authenticated handlers call this helper.
@@ -51,8 +56,15 @@ func (s *server) revokeDevice(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
+// previewRecovery drafts a phrase from the word list of the page's language
+// (body {"lang"}), else of the browser's (Accept-Language), else English.
 func (s *server) previewRecovery(w http.ResponseWriter, r *http.Request) {
-	phrase, err := s.st.DraftRecovery(r.Context(), member(r).Account, sessionToken(r))
+	var req struct{ Lang string }
+	if r.ContentLength != 0 {
+		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 256)).Decode(&req) // optional
+	}
+	lang := invite.Negotiate(req.Lang, r.Header.Get("Accept-Language"))
+	phrase, err := s.st.DraftRecovery(r.Context(), member(r).Account, sessionToken(r), lang)
 	if err != nil {
 		linkError(w, err)
 		return
@@ -90,6 +102,12 @@ func (s *server) recoverAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token, id, err := s.st.Recover(r.Context(), phrase)
+	if errors.Is(err, store.ErrNotFound) {
+		// Say which words are in no word list (a typo), never whether the rest matched.
+		_, unknown := invite.PhraseLang(phrase)
+		writeJSON(w, 404, map[string]any{"error": "link or request unavailable", "unknown": unknown})
+		return
+	}
 	if err != nil {
 		linkError(w, err)
 		return

@@ -1,0 +1,91 @@
+// The interface language on this page (i18n.ts holds the catalogue runtime):
+// chosen before the first render, changed under Ik → Instellingen → Taal (and
+// on the landing page), with "Vertaling verbeteren" for the machine
+// translations (a suggestion to the server's admin, like Probleem melden).
+import { $, api, app, esc, settings, setSetting, toast } from './core.ts';
+import { icon } from './icons.ts';
+import { t, lang, negotiate, loadLanguage, LANGS, LANG_NAME, MACHINE, type Dict, type Lang } from './i18n.ts';
+import { redactedRoute } from './datarights.ts';
+
+const browser = () => typeof navigator === 'undefined' ? [] : navigator.languages?.length ? navigator.languages : [navigator.language ?? ''];
+/** The language the settings and the browser ask for. */
+export const wanted = (): Lang => negotiate(settings.lang, browser());
+
+/** Before the first render: load the catalogue for the wanted language. */
+export function startLanguage(): Promise<Lang> {
+  let urls: Record<string, string> = {};
+  try { urls = JSON.parse(document.getElementById('i18nAssets')?.textContent || '{}') } catch { /* no map: Dutch */ }
+  return loadLanguage(wanted(), urls, async url => {
+    try { const r = await fetch(url); return r.ok ? await r.json() as Dict : null } catch { return null }
+  });
+}
+
+/** Switch language: stored in the account (or on this device signed out), then the page opens again in it. */
+export function chooseLanguage(v: string) {
+  if (v === settings.lang) return;
+  setSetting('lang', v);
+  if (wanted() === lang()) return;
+  toast(t('lang.reloading'), 2000);
+  // Let the settings sync start (prefs.ts debounces); a pending change also survives the reload.
+  setTimeout(() => location.reload(), 900);
+}
+
+/** Ik → Instellingen → Taal. */
+export function languageHtml(): string {
+  const auto = negotiate('', browser());
+  const opts: [string, string][] = [['', t('lang.auto', { name: LANG_NAME[auto] })], ...LANGS.map(l => [l, LANG_NAME[l]] as [string, string])];
+  if (settings.lang === 'xx') opts.push(['xx', LANG_NAME.xx]);
+  return `<h3 id="langH">${esc(t('lang.h'))}</h3>
+    <div class="field" data-field="lang" id="langField"><span>${esc(t('lang.label'))}</span>
+      <div class="seg" role="group" aria-labelledby="langH">${opts.map(([v, l]) =>
+        `<button class="${settings.lang === v ? 'on' : ''}" data-lang="${v}" aria-pressed="${settings.lang === v}"${v ? ` lang="${v === 'xx' ? 'en' : v}"` : ''}>${esc(l)}</button>`).join('')}</div>
+      <span class="small">${esc(t('lang.hint'))}</span>
+      ${MACHINE.has(lang()) ? `<p class="small" id="langMachine">${icon('info')} ${esc(t('lang.machine'))}</p>
+      <div class="row"><button data-lang-improve id="langImprove">${icon('pencil')} ${esc(t('lang.improve'))}</button></div>` : ''}
+    </div>`;
+}
+
+/** A compact picker (the landing page footer). */
+export function languageSelect(id: string): string {
+  return `<label class="langSel" for="${id}">${icon('globe')}<select id="${id}" aria-label="${esc(t('landing.language'))}">${LANGS.map(l =>
+    `<option value="${l}"${l === lang() ? ' selected' : ''} lang="${l}">${esc(LANG_NAME[l])}</option>`).join('')}</select></label>`;
+}
+
+/** Wire clicks of languageHtml() inside root. */
+export function wireLanguage(root: HTMLElement) {
+  root.addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-lang],[data-lang-improve]');
+    if (!b) return;
+    if (b.hasAttribute('data-lang-improve')) { improveTranslation(); return }
+    chooseLanguage(b.dataset.lang ?? '');
+  });
+}
+
+/** "Vertaling verbeteren": where, what it says, what it should say. Goes to the admin as a problem report. */
+export function improveTranslation() {
+  if (!app.me) { toast(t('lang.signInFirst')); return }
+  const d = document.createElement('dialog');
+  d.className = 'dlg'; d.id = 'langDlg'; d.setAttribute('aria-labelledby', 'langDlgH');
+  d.innerHTML = `<form method="dialog"><h2 id="langDlgH">${icon('pencil')}<span>${esc(t('lang.improveH'))} · ${esc(LANG_NAME[lang()])}</span></h2>
+    <p class="small">${esc(t('lang.improveNote'))}</p>
+    <label class="dlgf"><span>${esc(t('lang.improveWhere'))}</span><input id="langWhere" maxlength="200" placeholder="${esc(t('lang.improveWherePh'))}"></label>
+    <label class="dlgf"><span>${esc(t('lang.improveNow'))}</span><textarea id="langNow" rows="2" maxlength="600"></textarea></label>
+    <label class="dlgf"><span>${esc(t('lang.improveBetter'))}</span><textarea id="langBetter" rows="2" maxlength="600" required></textarea></label>
+    <div class="dlga"><button type="button" value="">${esc(t('common.cancel'))}</button><button class="pri" id="langSend">${esc(t('lang.send'))}</button></div></form>`;
+  document.body.append(d);
+  const end = () => { if (d.open) d.close(); d.remove() };
+  d.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
+  d.onclose = () => d.remove();
+  d.querySelector('form')!.onsubmit = async e => {
+    e.preventDefault();
+    const v = (id: string) => $<HTMLInputElement>(id).value.trim();
+    if (!v('langBetter')) return;
+    const note = `[Vertaling ${lang()}] ${v('langWhere')}\nNu: ${v('langNow')}\nBeter: ${v('langBetter')}`;
+    const r = await api('POST', '/api/problems', { note, route: redactedRoute(), screen: '', errors: [] });
+    if (!r.ok) { toast(t('lang.sendFailed'), 6000, 'shake'); return }
+    end();
+    toast(t('lang.sent'), 5000, 'nod');
+  };
+  d.showModal();
+  $('langWhere').focus();
+}

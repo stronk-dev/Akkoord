@@ -73,7 +73,7 @@ try {
   // ---- Server inrichten: per journey what is on, missing and needed ----
   const journey = (id) => `const j=document.querySelector('#admSetup [data-journey=${id}]');return j&&{state:j.dataset.state,text:j.textContent,action:j.querySelector('[data-setup-action]')?.getAttribute('href'),label:j.querySelector('[data-setup-action]')?.textContent.trim()}`;
   check(await A.until(`const s=document.getElementById('admSetup'),first=document.querySelector('#admDashboard>*');
-    return s&&first===s&&[...s.querySelectorAll('[data-journey]')].map(j=>j.dataset.journey).join()==='liedjes,akkoorden,meldingen,opnames,publiek,partijen'&&s.querySelector('details').open`),'Beheer opens with Server inrichten: six journeys, open while something is missing');
+    return s&&first===s&&[...s.querySelectorAll('[data-journey]')].map(j=>j.dataset.journey).join()==='liedjes,akkoorden,meldingen,email,opnames,publiek,partijen'&&s.querySelector('details').open`),'Beheer opens with Server inrichten: seven journeys, open while something is missing');
   const songs = await A.until(journey('liedjes'));
   check(songs.state==='aan' && songs.text.includes('Spotify') && songs.text.includes('Geplakte YouTube-links werken zonder sleutel') && !/nodig: /.test(songs.text),
     'fresh server: song lookup is on with the keyless sources; Spotify, YouTube search and the local index are extras', songs);

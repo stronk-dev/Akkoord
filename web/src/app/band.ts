@@ -33,6 +33,7 @@ import { uploadPicture, TYPES } from './profile.ts';
 import { takePhoto, captureInput, takeButton } from './camera.ts';
 import { showBandPage, initBandPage, fillFacts } from './bandpage.ts';
 import { showPot } from './pot.ts';
+import { boekbaarSettings } from './boekbaar.ts';
 import { ledenPrikbord } from './prikbord.ts';
 import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, memberLineupItems } from './lineup.ts';
 
@@ -278,6 +279,7 @@ function confPane() {
     <div id="bGids" class="bslot" data-slot="directory-settings" hidden></div><!-- directory branch: "vindbaar in de bandgids" -->
     <div class="bslot" data-slot="repertoire-settings" hidden></div><!-- repertoire.ts: Repertoire-overlap -->
     ${tier() === 'lid' ? '<div class="bslot" data-slot="plan-settings" hidden></div><!-- bandplan.ts: Plan en gebruik -->' : ''}
+    <div class="bslot bsec" data-slot="boekbaar-settings" hidden></div><!-- boekbaar.ts: Boekbaar and the band's mediated evenings -->
     ${tier() === 'lid' ? secondLidPane() : ''}
     <h3>Uitnodigingen en goedkeuring</h3>
     <p class="small">Nieuwe leden komen binnen met een uitnodigingslink${band?.second_lid ? ' en wachten tot een tweede bandlid ze toelaat (onder <a href="/band/leden">Leden</a>)' : ''}. Je eigen apparaten koppel je onder <a href="/ik/account">Account</a>.</p>
@@ -340,6 +342,12 @@ function draw() {
     }
     const rep = $('bConf').querySelector<HTMLElement>('[data-slot="repertoire-settings"]');
     if (rep && rep.hidden && !rep.dataset.bound && tab === 'instellingen') { rep.dataset.bound = '1'; bandRepertoire(rep) }
+    const boek = $('bConf').querySelector<HTMLElement>('[data-slot="boekbaar-settings"]');
+    if (boek && !boek.dataset.bound && tab === 'instellingen') {
+      boek.dataset.bound = '1';
+      // From the planner's Bemiddeling link: /band/instellingen#boekbaar lands on it.
+      boekbaarSettings(boek).then(() => { if (location.hash === '#boekbaar') boek.scrollIntoView({ block: 'start', behavior: 'smooth' }) });
+    }
     const plan = $('bConf').querySelector<HTMLElement>('[data-slot="plan-settings"]');
     if (plan && !plan.dataset.bound && tab === 'instellingen') {
       plan.dataset.bound = '1';
