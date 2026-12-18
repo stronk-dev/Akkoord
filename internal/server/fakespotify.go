@@ -148,6 +148,8 @@ func (f *fakeSpotify) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	switch {
+	case r.Method == "GET" && r.URL.Path == "/v1/markets":
+		fakeJSON(w, 200, map[string]any{"markets": []string{"NL"}})
 	case r.Method == "GET" && r.URL.Path == "/v1/me/playlists":
 		fakeJSON(w, 200, map[string]any{"items": []any{}, "total": 0})
 	case r.Method == "POST" && r.URL.Path == "/v1/me/playlists":
