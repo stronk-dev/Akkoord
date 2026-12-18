@@ -149,7 +149,7 @@ func main() {
 			if os.Getenv("AKKOORD_STEMS_LISTEN") != "" || os.Getenv("AKKOORD_STORAGE_DIR") != "" && len(machineAddrs) == 0 {
 				// The loopback Partijen listener and the storage listener are
 				// gone: both workers are machines now (deploy/machine/README.md).
-				slog.Warn("the Partijen and storage worker listeners are retired; adopt the workers as machines with make adopt and set AKKOORD_MACHINES_LISTEN")
+				slog.Warn("the Partijen and storage worker listeners are retired; adopt the workers as machines with make machine HOST=… ADOPT=storage|stems (deploy/machine/README.md) and set AKKOORD_MACHINES_LISTEN")
 			}
 			storage := server.Option(nil)
 			if dir := os.Getenv("AKKOORD_STORAGE_DIR"); dir != "" {
