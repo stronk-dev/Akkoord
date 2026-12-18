@@ -106,8 +106,8 @@ web/src/app/account.ts          bands signin admin band signedout datarights not
 web/src/app/reclaim.ts          signin band
 web/src/app/links.ts            band bands signin trust tiers prikbord
 web/src/app/bands.ts            bands band signin availability admin widescreen
-web/src/app/badges.ts           bands admin social signin tiers lineup
-web/src/app/band.ts             band bands tiers social played admin signin trust profile pot lineup datarights gig prikbord repertoire widescreen
+web/src/app/badges.ts           bands admin social signin tiers lineup plans
+web/src/app/band.ts             band bands tiers social played admin signin trust profile pot lineup datarights gig prikbord repertoire widescreen plans
 web/src/app/ik.ts               band bands offline embed signin admin signedout about trust profile datarights gig wbw notify widescreen offlinenext
 web/src/app/profile.ts          band bands social review
 web/src/app/camera.ts           band
@@ -119,11 +119,11 @@ web/src/app/offlineplan.ts      offline offlinenext
 web/src/app/install.ts          install
 web/src/app/ik.ts               install
 test/e2e/install.mjs            SELF
-web/src/app/beheer.ts           jobs admin about trust profile pleinen lineup datarights notify agenda partijen journeys
+web/src/app/beheer.ts           jobs admin about trust profile pleinen lineup datarights notify agenda partijen journeys plans
 web/src/app/adminlists.ts       admin about trust pleinen datarights journeys
-web/src/app/admindashboard.ts   admin jobs datarights journeys
+web/src/app/admindashboard.ts   admin jobs datarights journeys plans
 web/src/app/adminworkers.ts     jobs admin
-internal/server/admin_pages.go  jobs admin datarights
+internal/server/admin_pages.go  jobs admin datarights plans
 internal/version/worker.go      jobs
 web/src/app/tiers.ts            tiers about lineup
 internal/server/account.go      bands signin admin band
@@ -133,8 +133,8 @@ internal/server/credentials.go  signin bands
 internal/store/credentials.go   signin bands
 internal/store/pairing.go       signin bands
 internal/store/sessions.go      signin bands band admin nightpage tracks judge
-internal/server/admin.go        jobs admin about trust profile pleinen datarights notify
-internal/store/admin.go         admin trust profile lineup datarights notify partijen
+internal/server/admin.go        jobs admin about trust profile pleinen datarights notify plans
+internal/store/admin.go         admin trust profile lineup datarights notify partijen plans
 web/src/app/about.ts            about admin
 internal/server/about.go        about
 internal/store/about.go         about
@@ -299,7 +299,7 @@ internal/server/parts.go        partijen
 internal/server/partstorage.go  partijen jobs
 internal/server/fakeparts.go    partijen
 internal/store/parts.go         partijen jobs
-web/src/app/recparts.ts         partijen jobs
+web/src/app/recparts.ts         partijen jobs plans
 web/src/app/partpolicy.ts       jobs
 internal/server/parts_policy.go jobs partijen
 internal/store/parts_policy.go  jobs partijen
@@ -359,7 +359,7 @@ internal/vaultcodec/*.go        jobs recordings partijen
 cmd/akkoord-storage/*.go        jobs recordings partijen
 internal/store/placement.go     jobs recordings datarights partijen
 internal/server/jobrunner.go    jobs recordings recnoff recedit recformats photos partijen
-internal/store/jobs.go           jobs recordings recnoff recedit recformats photos partijen
+internal/store/jobs.go           jobs recordings recnoff recedit recformats photos partijen plans
 internal/server/recjobs.go      jobs recordings recedit recformats songrecs nightpage partijen
 internal/server/recprivacy.go   recordings recedit recformats recordingdates recnoff photos songrecs nightpage judge
 internal/store/recderive.go     recordings recedit recformats songrecs nightpage
@@ -693,3 +693,9 @@ web/src/app/gear.ts             gear
 web/src/app/band.ts             gear
 web/src/app/potrooms.ts         gear
 web/src/app/today.ts            gear
+
+# ---- plans a band can see and grow out of (DESIGN §6.4) ----------------------
+web/src/app/bandplan.ts         plans
+internal/server/plans.go        plans admin
+internal/store/plans.go         plans admin partijen jobs
+test/e2e/plans.mjs              SELF

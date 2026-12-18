@@ -14,20 +14,21 @@ import { catalogueAdmin } from './catalogueadmin.ts';
 import { drawServerTab } from './about.ts';
 
 interface Pause { on: boolean; message: string }
-interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number; push: boolean; public_agenda: boolean }
+interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number; push: boolean; public_agenda: boolean; default_plan: string; plan_grace_days: number }
 type Parts = 'auto'|'request'|'off';
 interface Features { parts: Parts; video:boolean; alignment:boolean; live:boolean }
 interface Ceilings extends Omit<Features,'parts'> { parts_workspace?:number; parts:boolean; parts_online:boolean; media:boolean; max_recording_mb:number; max_media_mb:number; media_quota_mb:number }
-interface Plan extends Features { max_file_mb:number; rev:number; key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number }
+interface Plan extends Features { max_file_mb:number; rev:number; key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number; description?: string; offered?: boolean }
 interface Overview extends Attention { ceilings: Ceilings; config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number }
 interface Snap { id?: number; who?: string; text: string; at?: number; reported?: boolean }
 interface Report { id: number; kind: string; target: number; target_label: string; target_band?: string; reporter: string; category: string; note?: string; snapshot: Snap[]; state: 'open' | 'actioned' | 'dismissed'; decided_by?: string; decided_at?: number; at: number; minor?: boolean; probation?: boolean; hidden?: boolean; frozen_until?: number; band_state?: string }
 interface ModEntry { id: number; at: number; actor: string; action: string; target: string; report?: number; reason?: string }
 interface Held { ref: string; band: string; band_id: number; by: string; tier: string; created: number }
 interface Trust { probation_until?: number; frozen_until?: number; minor?: boolean; invited_by?: string[]; actions?: number }
+interface PlanReq { id: number; band: number; band_name: string; current_plan: string; by: string; plan: string; plan_label: string; note: string; state: string; created: number; decided_by?: string; decision_note?: string; decided_at?: number }
 interface Req { id: number; state: string; name: string; band: string; note: string; contact?: string; created: number; expires: number; decided_by?: string; decided_at?: number; decision_note?: string; same_client: number; band_id?: number }
 interface BandState { state: 'active' | 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend'; note?: string; since?: number }
-interface ABand { rev:number; effective:Features; overrides:Partial<Features>; recordings:number; media:number; id: number; name: string; slug: string; members: number; storage: number; parts_bytes?: number; plan: string; allowed: boolean; status: BandState; created: number; last_active?: number; badges: Badge[]; invite_review?: boolean }
+interface ABand { rev:number; effective:Features; overrides:Partial<Features>; recordings:number; media:number; id: number; name: string; slug: string; members: number; storage: number; parts_bytes?: number; plan: string; allowed: boolean; status: BandState; created: number; last_active?: number; badges: Badge[]; invite_review?: boolean; plan_until?: number }
 interface Acct { has_password:boolean; passkeys:number; last_active?:number; id: number; name: string; names: string[]; bands: string[]; username?: string; admin: boolean; created: number; trust?: Trust }
 interface Entry { category:string; id: number; at: number; actor: string; action: string; target: string; detail?: string }
 interface Plein { id: number; title: string; kind: string; about?: string; audience: string; state: string; owner: string; slow: number; moderators: { name: string; band: string }[] }
@@ -144,6 +145,8 @@ ${partPolicyCSS}
 .admplanfoot{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap}
 .admplanfoot .admrow{margin-left:auto}
 .admplanfoot .admswitch{font-weight:500;font-size:14px}
+.admplandesc textarea{width:100%;box-sizing:border-box;min-height:56px}
+#admPlanDefaults{align-items:end;flex-wrap:wrap}#admUntil{align-items:end;flex-wrap:wrap}
 .admsearch,.admbandplan,.admmessage{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px}
 .admbandplan .admswitch{min-height:38px;font-size:14px}
 #admJobs{display:grid;gap:12px}
@@ -500,9 +503,23 @@ function drawAccess(body:HTMLElement) {
   };
 }
 function drawPlans(body:HTMLElement) {
-  body.innerHTML=`    <section class="admplans"><h3>${icon('layers')} Plannen</h3>
-      <p class="small">Nieuwe bands krijgen Basis. Opslag is het totaal van opnames, partijen en media. Nul betekent geen extra limiet van het plan. Limieten en uitgeschakelde functies van de server blijven gelden. Automatische partijen volgen de selectie onder Server.</p>
-      <div class="admtable">${ov!.plans.map(p => planRow(p)).join('')}${planRow({ key: '', label: '', max_members: 0, storage_mb: 0, media_mb: 0, may_invite: true, may_public: true, bands: 0, rev:0, parts:'off', max_file_mb:0, video:false, alignment:false, live:false })}</div></section>`;
+  const c=ov!.config;
+  body.innerHTML=`<section class="admcard" id="admPlanReqs" tabindex="-1" hidden></section>
+    <section class="admplans"><h3>${icon('layers')} Plannen</h3>
+      <form class="admrow" id="admPlanDefaults"><label class="field"><span>Nieuwe bands krijgen</span><select name="default_plan">${ov!.plans.map(p=>`<option value="${esc(p.key)}"${p.key===c.default_plan?' selected':''}>${esc(p.label)}</option>`).join('')}</select></label>
+        <label class="field"><span>Respijt na einddatum (dagen)</span><input type="number" name="grace_days" min="0" max="365" required value="${c.plan_grace_days}"></label>
+        <button class="sm">Opslaan</button></form>
+      <p class="small">Opslag is het totaal van opnames, partijen en media. Nul betekent geen extra limiet van het plan. Limieten en uitgeschakelde functies van de server blijven gelden. Automatische partijen volgen de selectie onder Server.
+        Bands zien hun plan, de beschrijving en hun gebruik onder Bandinstellingen. Akkoord toont geen prijzen: zet eventuele voorwaarden zelf in de beschrijving.
+        Loopt de einddatum van een band af, dan werkt alles nog tijdens het respijt. Daarna gaat de band terug naar Basis. Er wordt niets verwijderd of op slot gezet.</p>
+      <div class="admtable">${ov!.plans.map(p => planRow(p)).join('')}${planRow({ key: '', label: '', max_members: 0, storage_mb: 0, media_mb: 0, may_invite: true, may_public: true, bands: 0, rev:0, parts:'off', max_file_mb:0, video:false, alignment:false, live:false, description:'', offered:true })}</div></section>`;
+  drawPlanRequests(body.querySelector<HTMLElement>('#admPlanReqs')!);
+  const defaults=body.querySelector<HTMLFormElement>('#admPlanDefaults')!;
+  defaults.onsubmit=async e=>{
+    e.preventDefault();
+    const v={default_plan:(defaults.elements.namedItem('default_plan') as HTMLSelectElement).value,grace_days:+(defaults.elements.namedItem('grace_days') as HTMLInputElement).value};
+    if(saved(await adm('PUT','/api/admin/plan-defaults',v))){c.default_plan=v.default_plan;c.plan_grace_days=v.grace_days;await reload()}
+  };
   const plans = body.querySelector<HTMLElement>('.admtable')!;
   // Reconcile just the submitted row with the server's normalized plan.
   // Leave other forms in place, including a half-filled new plan.
@@ -541,12 +558,46 @@ function drawPlans(body:HTMLElement) {
       const r = await adm('PUT', '/api/admin/plans/' + encodeURIComponent(key), {
         rev: Number(f.dataset.rev), parts:val('parts').value, video:val('video').checked,
         alignment:val('alignment').checked, live:val('live').checked, max_file_mb:+val('max_file_mb').value,
+        description:(f.elements.namedItem('description') as HTMLTextAreaElement).value, offered:val('offered').checked,
         label: val('label').value, max_members: +val('max_members').value, storage_mb: +val('storage_mb').value, media_mb: +val('media_mb').value, may_invite: val('may_invite').checked, may_public: val('may_public').checked });
       if (saved(r)) await refreshPlan(f);
     };
     f.querySelector<HTMLButtonElement>('[data-del]')?.addEventListener('click', e => arm(e.currentTarget as HTMLElement, 'Echt weg?', async () => { if (saved(await adm('DELETE', '/api/admin/plans/' + f.dataset.plan+'?rev='+f.dataset.rev), 'Plan verwijderd.')) await refreshPlan(f) }));
   }
   plans.querySelectorAll<HTMLFormElement>('form').forEach(bindPlan);
+}
+
+// A period end covers the whole named day: it ends at the next midnight.
+const untilOf=(v:string)=>{ if(!v)return 0; const d=new Date(v+'T00:00'); d.setDate(d.getDate()+1); return Math.floor(d.getTime()/1000) };
+const untilValue=(t?:number)=>{ if(!t)return ''; const d=new Date((t-1)*1000); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` };
+const lastDay=(t:number)=>new Date((t-1)*1000).toLocaleDateString('nl-NL',{day:'numeric',month:'short',year:'numeric'});
+
+// Bands asking for another plan (Bandinstellingen → Plan en gebruik).
+async function drawPlanRequests(box:HTMLElement) {
+  const r=await adm<PlanReq[]>('GET','/api/admin/plan-requests');
+  if(!box.isConnected||!r.ok)return;
+  const open=r.j.filter(x=>x.state==='open'), done=r.j.filter(x=>x.state!=='open').slice(0,5);
+  box.hidden=!r.j.length;
+  const label=(k:string)=>ov!.plans.find(p=>p.key===k)?.label||k;
+  const states:Record<string,string>={approved:'goedgekeurd',rejected:'afgewezen',withdrawn:'ingetrokken'};
+  box.innerHTML=`<h3>${icon('bell')} Planaanvragen${open.length?` (${open.length})`:''}</h3>
+    ${open.length?'':'<p class="small">Geen open aanvragen.</p>'}
+    ${open.map(x=>`<form class="admcard" data-plan-req="${x.id}"><h3>${link(x.band_name,'bands',{band:x.band})} <span class="small">van ${esc(label(x.current_plan))} naar <b>${esc(x.plan_label)}</b></span></h3>
+      <p class="small">${esc(x.by)}, ${day(x.created)}</p>${x.note?`<p>“${esc(x.note)}”</p>`:''}
+      <div class="admrow"><label class="field"><span>Loopt tot en met (mag leeg)</span><input type="date" name="until"></label>
+        <label class="field grow"><span>Bericht voor de band (mag leeg)</span><input name="note" maxlength="300"></label></div>
+      <div class="admrow"><button class="pri sm" type="submit" data-approve>${icon('check')} Goedkeuren</button><button class="sm" type="button" data-reject>Afwijzen</button></div></form>`).join('')}
+    ${done.length?`<details><summary class="small">Eerder</summary>${done.map(x=>`<p class="small">${esc(x.band_name)} · ${esc(x.plan_label)} · ${states[x.state]||esc(x.state)}${x.decided_by?' door '+esc(x.decided_by):''}${x.decided_at?', '+day(x.decided_at):''}${x.decision_note?' · “'+esc(x.decision_note)+'”':''}</p>`).join('')}</details>`:''}`;
+  box.querySelectorAll<HTMLFormElement>('[data-plan-req]').forEach(f=>{
+    const decide=async(approve:boolean)=>{
+      const v=(k:string)=>(f.elements.namedItem(k) as HTMLInputElement).value;
+      const until=untilOf(v('until'));
+      const res=await adm('POST','/api/admin/plan-requests/'+f.dataset.planReq,{approve,note:v('note'),...(approve&&until?{until}:{})});
+      if(saved(res,approve?'Goedgekeurd. De band heeft het nieuwe plan.':'Afgewezen.'))await reload();
+    };
+    f.onsubmit=e=>{e.preventDefault();decide(true)};
+    f.querySelector<HTMLButtonElement>('[data-reject]')!.onclick=()=>decide(false);
+  });
 }
 
 const partsText:Record<Parts,string>={auto:'Automatisch',request:'Op aanvraag',off:'Uit'};
@@ -567,8 +618,9 @@ function planRow(p:Plan) {
   const num=(key:string,label:string,n:number)=>`<label class="field"><span>${label}</span><input type="number" name="${key}" required min="0" value="${n}"></label>`;
   const toggle=(key:string,label:string,on:boolean,note='')=>`<label class="admswitch"><input type="checkbox" name="${key}"${on?' checked':''}>
     <span>${label}${note?`<small class="small">${note}</small>`:''}</span></label>`;
+  const standard=p.key&&p.key===ov!.config.default_plan;
   return `<form class="admcard form" data-plan="${esc(p.key)}" data-rev="${p.rev}"${p.key==='basis'?' id="admBasis"':''}>
-    <div class="admrow"><h3 class="grow">${esc(p.key || 'Nieuw plan')}${p.key==='basis'?' <span class="admpill">Standaard</span>':''}</h3>
+    <div class="admrow"><h3 class="grow">${esc(p.key || 'Nieuw plan')}${standard?' <span class="admpill">Standaard</span>':''}${p.key==='basis'?' <span class="admpill">Terugval</span>':''}</h3>
       ${p.key?link(p.bands+' band'+(p.bands===1?'':'s'),'bands',{plan:p.key}):''}</div>
     <div class="admplanname">${p.key?'':'<label class="field"><span>Plancode</span><input name="key" maxlength="24" placeholder="bijv. plus" required></label>'}
       <label class="field"><span>Naam</span><input name="label" maxlength="40" value="${esc(p.label)}"></label>
@@ -580,7 +632,9 @@ function planRow(p:Plan) {
     <div class="admplanopts">
       ${toggle('may_invite','Uitnodigen',p.may_invite)}${toggle('may_public','Openbare bandpagina',p.may_public!==false)}
       ${(['video','alignment','live'] as const).map(k=>toggle(k,features[k],p[k],ceiling(k))).join('')}
+      ${toggle('offered','Bands kunnen dit plan aanvragen',p.offered!==false)}
     </div>
+    <label class="field admplandesc"><span>Beschrijving voor bands</span><textarea name="description" maxlength="600" rows="2" placeholder="Wat zit erin, en waar staan je voorwaarden">${esc(p.description||'')}</textarea></label>
     <div class="admplanfoot"><div class="admrow">${p.key&&p.key!=='basis'?'<button type="button" class="sm" data-del>Verwijderen</button>':''}
       <button type="submit" class="sm pri">${p.key?'Opslaan':'Toevoegen'}</button></div></div></form>`;
 }
@@ -671,6 +725,9 @@ async function drawBand(body:HTMLElement,id:number) {
       ${b.status.note?`<p>${esc(b.status.note)} · ${day(b.status.since)}</p>`:''}
       <div class="admbandplan"><label class="field"><span>Plan</span><select data-plan>${ov!.plans.map(p=>`<option value="${esc(p.key)}"${p.key===b.plan?' selected':''}>${esc(p.label)}</option>`).join('')}</select></label>
         <label class="admswitch"><input type="checkbox" data-allow${b.allowed?' checked':''}> Op toegangslijst</label></div>
+      <form class="admrow" id="admUntil"><label class="field"><span>Plan loopt tot en met</span><input type="date" name="until" value="${untilValue(b.plan_until)}"></label>
+        <button class="sm" type="submit">Einddatum opslaan</button>${b.plan_until?'<button class="sm" type="button" data-until-clear>Geen einddatum</button>':''}</form>
+      <p class="small">${b.plan_until?`Na ${lastDay(b.plan_until)} werkt alles nog ${ov!.config.plan_grace_days} dagen; daarna gaat de band terug naar Basis. Er wordt niets verwijderd.`:'Geen einddatum: het plan loopt door tot je het wijzigt.'}</p>
       <p class="small">${ov!.config.access==='allowlist'?'Alleen bands op de lijst mogen groeien.':'De server staat open. De toegangslijst geldt pas als je die inschakelt.'}
         ${link('Toegang wijzigen','server',{focus:'admAccess'})}</p>
       ${b.invite_review?`<p class="small" data-review>Nieuwe uitnodigingen van deze band wachten op goedkeuring. ${link('Bekijken','mensen',{view:'uitnodigingen'})} <button class="sm" data-unreview>Weer vrijgeven</button></p>`:''}
@@ -728,6 +785,9 @@ async function drawBand(body:HTMLElement,id:number) {
   box.querySelector<HTMLButtonElement>('[data-statebtn]')!.onclick=()=>{if(!draft())stateDialog(b,x=>put({status:x},'Status opgeslagen.'))};
   box.querySelector<HTMLButtonElement>('[data-badges]')!.onclick=()=>{if(!draft())badgeDialog(b,()=>{if(body.isConnected)void reload()})};
   box.querySelector<HTMLButtonElement>('[data-unreview]')?.addEventListener('click',()=>{if(!draft())void put({invite_review:false},'Uitnodigingen weer vrij.')});
+  const until=box.querySelector<HTMLFormElement>('#admUntil')!;
+  until.onsubmit=e=>{e.preventDefault();const v=untilOf((until.elements.namedItem('until') as HTMLInputElement).value);if(!draft())void put({plan_until:v||null},v?'Einddatum opgeslagen.':'Einddatum gewist.')};
+  until.querySelector<HTMLButtonElement>('[data-until-clear]')?.addEventListener('click',()=>{if(!draft())void put({plan_until:null},'Einddatum gewist.')});
   const log=$('admBandLog');
   await Promise.all([drawStorage($('admStorage'),id,true),
     adm<Page<Entry>>('GET','/api/admin/log?page=1&band='+id).then(res=>{

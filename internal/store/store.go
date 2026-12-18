@@ -90,7 +90,7 @@ func (s *Store) freeSlug(ctx context.Context, name string) string {
 }
 
 func (s *Store) CreateWorkspace(ctx context.Context, name string) (int64, error) {
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO workspaces(name, slug) VALUES (?, ?)`, name, s.freeSlug(ctx, name))
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO workspaces(name, slug, plan) VALUES (?, ?, `+defaultPlanSQL+`)`, name, s.freeSlug(ctx, name))
 	if err != nil {
 		return 0, err
 	}

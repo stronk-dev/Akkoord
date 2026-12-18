@@ -52,7 +52,8 @@ var adminRoutes = []string{
 	"GET /api/admin/bands/{id}", "GET /api/admin/moderation",
 	"GET /api/admin", "PUT /api/admin/pauses/{what}", "PUT /api/admin/access", "PUT /api/admin/numbers",
 	"GET /api/admin/requests", "POST /api/admin/requests/{id}", "GET /api/admin/bands", "PUT /api/admin/bands/{id}",
-	"PUT /api/admin/plans/{key}", "DELETE /api/admin/plans/{key}", "GET /api/admin/accounts", "PUT /api/admin/accounts/{id}/admin",
+	"PUT /api/admin/plans/{key}", "DELETE /api/admin/plans/{key}", "GET /api/admin/accounts",
+	"GET /api/admin/plan-requests", "POST /api/admin/plan-requests/{id}", "PUT /api/admin/plan-defaults", // plans.go "PUT /api/admin/accounts/{id}/admin",
 	"GET /api/admin/storage", "PUT /api/admin/storage", "POST /api/admin/storage/revoke",
 	"GET /api/admin/parts-policy", "POST /api/admin/parts-policy", "PUT /api/admin/parts-policy",
 	"GET /api/admin/jobs", "POST /api/admin/jobs/{id}/retry",
@@ -79,6 +80,8 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"PUT /api/admin/numbers": s.adminNumbers, "GET /api/admin/requests": s.adminRequests, "POST /api/admin/requests/{id}": s.adminDecide,
 		"GET /api/admin/bands": s.adminBands, "PUT /api/admin/bands/{id}": s.adminBand, "PUT /api/admin/plans/{key}": s.adminPlan,
 		"DELETE /api/admin/plans/{key}": s.adminPlanDelete, "GET /api/admin/accounts": s.adminAccounts,
+		"GET /api/admin/plan-requests": s.adminPlanRequests, "POST /api/admin/plan-requests/{id}": s.adminDecidePlanRequest,
+		"PUT /api/admin/plan-defaults":       s.adminPlanDefaults,
 		"PUT /api/admin/accounts/{id}/admin": s.adminSetAdmin, "GET /api/admin/log": s.adminLog,
 		// The moderation queue and the trust tools (trust.go).
 		"GET /api/admin/reports": s.adminReports, "POST /api/admin/reports/{id}": s.adminReport, "GET /api/admin/modlog": s.adminModLog,
@@ -196,8 +199,8 @@ func (s *server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"config": s.st.Config(r.Context()), "plans": plans, "open_requests": counts.Requests,
-		"open_reports": counts.Reports, "held_invites": counts.Held, "open_problems": counts.Problems, "attention": s.attention(r.Context(), counts.Failed),
-		"ceilings": map[string]any{"parts": s.parts != nil, "parts_online": s.partsAvailable(), "parts_workspace": s.st.PartsWorkspace, "video": s.mediaFF(), "media": s.media != nil, "alignment": s.ffEnabled(), "live": false, "max_recording_mb": s.recMax >> 20, "max_media_mb": s.mediaMax >> 20, "media_quota_mb": s.mediaQuota >> 20},
+		"open_reports": counts.Reports, "held_invites": counts.Held, "open_problems": counts.Problems, "open_plan_requests": s.st.OpenPlanRequests(r.Context()), "attention": s.attention(r.Context(), counts.Failed),
+		"ceilings": map[string]any{"parts": s.parts != nil, "parts_online": s.partsAvailable(), "parts_workspace": s.st.PartsWorkspace, "video": s.mediaFF(), "media": s.media != nil, "alignment": s.ffEnabled(), "live": s.liveReady(), "max_recording_mb": s.recMax >> 20, "max_media_mb": s.mediaMax >> 20, "media_quota_mb": s.mediaQuota >> 20},
 		"badges":   store.BuiltinBadges, "badge_icons": store.BadgeIcons, "me": member(r).Account, "admins": len(s.st.Admins(r.Context()))})
 }
 
@@ -296,6 +299,7 @@ func (s *server) adminBand(w http.ResponseWriter, r *http.Request) {
 		Status    *store.BandStatus `json:"status"`
 		Badges    *[]store.Badge    `json:"badges"`
 		Review    *bool             `json:"invite_review"`
+		Until     untilField        `json:"plan_until"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -311,6 +315,12 @@ func (s *server) adminBand(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			s.featuresChanged()
 			s.hub.publish(id, liveEvent{Type: "changed", Topic: "band"})
+		}
+	}
+	if err == nil && req.Until.set {
+		if err = s.st.SetPlanUntil(ctx, a, id, req.Until.value); err == nil {
+			s.runExpiry(ctx)
+			s.planChanged(id)
 		}
 	}
 	if err == nil && req.Allowed != nil {
@@ -338,8 +348,10 @@ func (s *server) adminPlan(w http.ResponseWriter, r *http.Request) {
 	// reset capabilities or re-enable a public page it didn't edit.
 	var p struct {
 		store.Plan
-		Base   *int64 `json:"rev"`
-		Public *bool  `json:"may_public"`
+		Base        *int64  `json:"rev"`
+		Public      *bool   `json:"may_public"`
+		Description *string `json:"description"`
+		Offered     *bool   `json:"offered"`
 	}
 	p.Video, p.Alignment = true, true
 	if !readJSON(w, r, &p) {
@@ -347,27 +359,36 @@ func (s *server) adminPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	p.Key = r.PathValue("key")
 	p.Label = cleanName(p.Label, 40)
+	plans, err := s.st.Plans(r.Context())
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	p.MayPublic, p.Plan.Offered = true, true
+	for _, prior := range plans {
+		if prior.Key == p.Key {
+			p.MayPublic, p.Plan.Description, p.Plan.Offered = prior.MayPublic, prior.Description, prior.Offered
+			break
+		}
+	}
 	if p.Public != nil {
 		p.MayPublic = *p.Public
-	} else {
-		plans, err := s.st.Plans(r.Context())
-		if err != nil {
-			serverErr(w, err)
+	}
+	if p.Offered != nil {
+		p.Plan.Offered = *p.Offered
+	}
+	if p.Description != nil {
+		if len([]rune(*p.Description)) > 600 {
+			writeErr(w, 400, "description too long")
 			return
 		}
-		p.MayPublic = true
-		for _, prior := range plans {
-			if prior.Key == p.Key {
-				p.MayPublic = prior.MayPublic
-				break
-			}
-		}
+		p.Plan.Description, _ = cleanText(*p.Description, 600)
 	}
 	if p.Parts != "" && p.Base == nil {
 		writeErr(w, 400, "base required")
 		return
 	}
-	err := s.st.SavePlanAt(r.Context(), s.actor(r), p.Plan, p.Base)
+	err = s.st.SavePlanAt(r.Context(), s.actor(r), p.Plan, p.Base)
 	if err == nil {
 		s.featuresChanged()
 	}

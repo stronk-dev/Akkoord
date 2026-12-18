@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Plans: a band-facing description and an *offered* switch per plan, a default plan for new bands and grace days (Beheer → Plannen, `PUT /api/admin/plan-defaults`), an optional plan end per band (`plan_until`; Beheer, `admin band -until`), and plan requests from bands (`GET /api/band/plan`, `POST`/`DELETE /api/band/plan/request`, `GET`/`POST /api/admin/plan-requests`). After the end date and the grace days a band falls back to `basis`; nothing is deleted or locked. New Partijen jobs wait while a band is at its storage limit. The plan's `live` flag is enforced against the server instead of forced off. Migration `0088_plan_controls.sql`.
 - The catalogue index and song lookup are free in every plan. The non-commercial declaration is removed from Beheer, the catalogue API (`noncommercial`) and `admin refresh-index` (`-noncommercial`; passing it is now an error). Chordonomicon and configured Deezer and Spotify lookups no longer depend on it. Saved settings load unchanged; no migration.
 - Bezetting proposals apply on the final unanimous vote or at the existing no-objection deadline. Full members can explicitly apply or reject early. `POST /api/threads/{id}/decision` accepts `apply`, `reject`, `volunteer` and `retract` with the latest `review` number. A concurrent response requires reviewing the change again. Resolution metadata and volunteers live in the existing decision JSON. No migration or deployment setting is required.
 

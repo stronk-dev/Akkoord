@@ -9,7 +9,7 @@ import { PARTS, PRESETS, singleFile, withoutMe, type PartPreset } from '../music
 
 interface Status {
   state: 'deferred' | 'queued' | 'running' | 'ready' | 'failed';
-  reason?: 'plan'|'server'; progress: number; available: boolean; retry: boolean; request?: boolean; model?: string; bytes?: number; gen?: number;
+  reason?: 'plan'|'server'|'quota'; progress: number; available: boolean; retry: boolean; request?: boolean; model?: string; bytes?: number; gen?: number;
 }
 const states = new Map<number, Status>();
 const pending = new Map<number, symbol>();
@@ -36,6 +36,7 @@ function control(id: number, status?: Status) {
       data-tip="Partijen klaar · gemaakt op de server">${icon('sliders')} ${k === 'all' ? 'Partijen' : PRESETS[k]}</button>`;
   }
   if (status.reason==='plan') return '<span class="small">Partijen maken staat uit voor deze band.</span>';
+  if (status.reason==='quota') return '<span class="small" data-parts-quota>De bandopslag is vol: partijen wachten tot er ruimte is.</span>';
   if (!available) return '';
   if (state === 'deferred') return status.request
     ? `<button type="button" class="sm" data-parts-request aria-haspopup="dialog">${icon('sliders')} Partijen maken</button>` : '';
@@ -199,7 +200,7 @@ export function initParts(ensure: (id: number) => boolean) {
       const r = await api('POST', path(id));
       b.disabled = false;
       if (who !== owner()) return;
-      if (!r.ok) toast(request ? 'Partijen aanvragen lukte niet.' : 'Opnieuw proberen lukte niet.');
+      if (!r.ok) toast(r.status === 507 ? 'De bandopslag is vol: partijen wachten tot er ruimte is. Meer nodig? Band → Bandinstellingen → Plan en gebruik.' : request ? 'Partijen aanvragen lukte niet.' : 'Opnieuw proberen lukte niet.', r.status === 507 ? 7000 : undefined);
       void refresh(id);
     } else if (P.playing()?.id === id || (slot.id === 'rParts' && ensure(id))) open(id, slot.id);
   });
