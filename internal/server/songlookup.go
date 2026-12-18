@@ -23,9 +23,6 @@ type lookupQuery struct {
 	// providers only by identifiers already known for the song.
 	Service string     `json:"service"`
 	IDs     *sourceIDs `json:"ids"`
-	// chartSearch asks Spotify for every release of the song (the chord
-	// catalogue's candidates); never from the request body.
-	chartSearch bool
 }
 
 // sourceIDs are the provider identifiers a song can carry in its text.
@@ -155,10 +152,7 @@ func (s *server) songLookupRoutes(mux *http.ServeMux) {
 	// An independent bucket keeps a band search from spending sign-in attempts.
 	var requests postLimit
 	slots := make(chan struct{}, 6)
-	if s.lookupHTTP == nil {
-		s.lookupHTTP = &lookupClient{}
-	}
-	providers := s.lookupHTTP
+	providers := &lookupClient{}
 	// Members see which services this server can search and the YouTube
 	// budget left today, never a credential.
 	mux.Handle("GET /api/song-lookup", s.auth(func(w http.ResponseWriter, r *http.Request) {

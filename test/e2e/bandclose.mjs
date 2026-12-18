@@ -7,14 +7,19 @@
 //     controls; Carla's band reads it in the shared space.
 //   - Anna undoes it; they close it again; once the 30 days are over (moved
 //     in the database) the server wipes the band: Anna, in no other band,
-//     stays signed in with an empty home, Bas too; Carla's space stays
-//     without the Wolven's lines.
+//     stays signed in with an empty home, Bas too; Carla's space stays,
+//     with Anna's line under her name and without the band's notes.
+//   - A musician who left their last band opens Gesprekken (ownership step
+//     3): Anna, in no band, still finds Overleg → Gesprekken and the bell,
+//     reads her 1-on-1 with Carla, writes in it, and Carla reads that.
 // Phone (390) and desktop (1440) layouts of the section and the bar.
-// usage: node test/e2e/bandclose.mjs <baseURL> <invite> <direct1> <direct2> <direct3> <invite band 2> <db>   (see runner.mjs)
+// usage: node test/e2e/bandclose.mjs <baseURL> <invite> <direct1> <direct2> <direct3> <invite band 2> <bin> <db>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
-const [BASE, INV, D1, D2, D3, INV2, DB] = process.argv.slice(2);
+const [BASE, INV, D1, D2, D3, INV2, BIN, DB] = process.argv.slice(2);
+const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
+const acct = name => /^(\d+)\s/m.exec(cli('list', '-q', name).split('\n').slice(1).find(l => l.includes(name)) ?? '')?.[1];
 const page = () => newPage(BASE);
 const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', DB, q], { encoding: 'utf8' }).trim();
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
@@ -43,6 +48,16 @@ try {
   const sc = (await call(C, 'GET', `/api/convs?space=${sp.id}`)).j[0].id;
   await call(C, 'POST', `/api/convs/${sc}/messages`, { text: 'Hallo van de vossen' });
   await call(A, 'POST', `/api/convs/${sc}/messages`, { text: 'Hallo van de wolven' });
+  // A 1-on-1 between Anna and Carla (a contact request, Alleen wij tweeën).
+  for (const n of ['Anna', 'Carla']) cli('trust', '-account', acct(n), '-lift-probation');
+  check((await call(A, 'PUT', '/api/directory/profile', { listed: true, city: 'Utrecht' })).status === 200, 'setup: Wolven is in the band directory');
+  await call(A, 'PUT', '/api/me/privacy', { findable: true });
+  const ask = await call(C, 'POST', '/api/contact', { to: (await call(A, 'GET', '/api/me')).j.id, text: 'Hoi Anna, zin om te jammen?' });
+  check(ask.status === 201, 'setup: Carla asks Anna for contact', ask);
+  const pair = await call(A, 'POST', `/api/contact/${ask.j.id}`, { action: 'accept' });
+  check(pair.status === 200 && pair.j.mode === 'pair' && pair.j.conv > 0, 'setup: a Gesprek between Anna and Carla', pair);
+  const dm = pair.j.conv;
+  check((await call(A, 'POST', `/api/convs/${dm}/messages`, { text: 'Graag, Carla' })).status === 201, 'setup: Anna answers');
 
   // ---- what it means, and the export first ----
   for (const w of [1440, 390]) {
@@ -129,7 +144,34 @@ try {
   check((await call(B, 'GET', '/api/me')).j?.tier === 'geen', 'Bas too');
   check(sql(`SELECT count(*) FROM songs`) === '0' && sql(`SELECT count(*) FROM members WHERE display_name IN ('Anna','Bas','Ivo','Fien')`) === '0', 'no song or member of the band is left');
   await C.go(`/overleg/${sc}`);
-  check(await C.until(`const t=document.getElementById('tConv')?.textContent||'';return t.includes('Hallo van de vossen')&&!t.includes('Hallo van de wolven')`, 9000), 'the space stays for Vossen, without the Wolven\'s lines');
+  check(await C.until(`const t=document.getElementById('tConv')?.textContent||'';return t.includes('Hallo van de vossen')&&t.includes('Hallo van de wolven')&&!t.includes('wordt op')`, 9000), 'the space stays for Vossen: Anna\'s line stays, the band\'s notes went');
+  const spm = (await call(C, 'GET', `/api/convs/${sc}/messages`)).j.messages ?? [];
+  const wl = spm.find(m => m.body === 'Hallo van de wolven');
+  check(wl?.author_name === 'Anna' && !wl.band, 'Anna\'s line in the space is under her name, without the band', wl);
+
+  // ---- a musician who left their last band opens Gesprekken ----
+  for (const w of [1440, 390]) {
+    await A.size(w, w === 390 ? 844 : 900);
+    await A.go('/overleg');
+    check(await A.until(`const a=document.querySelector('nav.rail [data-nav="overleg"]');return !!a&&a.offsetWidth>0`, 9000), `${w}: Anna, in no band, has Overleg`);
+    check(await A.until(`return !!document.querySelector('.tkside a[href="/overleg/${dm}"]')`, 9000), `${w}: Overleg → Gesprekken lists her 1-on-1 with Carla`, await A.ev(`return document.querySelector('.tkside')?.textContent||location.pathname`));
+    check(await A.ev(`const b=document.getElementById('noticeBtn');return !!b&&!b.hidden`), `${w}: the bell is there`);
+    check(await fits(A, w), `${w}: Overleg fits`);
+    await shot(A, `bandless-overleg-${w}`);
+  }
+  await A.size(1440, 900);
+  await A.go(`/overleg/${dm}`);
+  check(await A.until(`const t=document.querySelector('#vTalk .tkmain')?.textContent||'';return t.includes('zin om te jammen')&&t.includes('Graag, Carla')&&!!document.querySelector('.cvf textarea')`, 9000), 'she reads the 1-on-1, her own line included, and can write',
+    await A.ev(`return (document.querySelector('#vTalk .tkmain')?.textContent||'').slice(0,300)`));
+  check(await A.ev(`return !document.querySelector('#vTalk .cvbar [data-a=reactpick]')`), 'no reacting without a band');
+  check(await A.ev(`const li=[...document.querySelectorAll('#vTalk li[data-c]')].find(l=>l.textContent.includes('Graag, Carla'));return !!li?.querySelector('[data-a=cedit]')`), 'her own line is hers: she can edit it');
+  await A.type('.cvf textarea', 'Nog steeds hier, zonder band');
+  await A.ev(`document.querySelector('.cvf').requestSubmit()`);
+  check(await A.until(`return document.querySelector('#vTalk .tkmain')?.textContent.includes('Nog steeds hier')`, 9000), 'she writes in it');
+  check(await C.until(`return (await (await fetch('/api/convs/${dm}/messages')).json()).messages.some(m=>m.body==='Nog steeds hier, zonder band'&&m.author_name==='Anna'&&!m.mine)`, 9000), 'Carla reads it, from Anna');
+  await call(C, 'POST', `/api/convs/${dm}/messages`, { text: '@Anna fijn' });
+  check(await A.until(`return (await (await fetch('/api/notices')).json()).some(n=>n.kind==='mention'&&n.conv===${dm})`, 9000), 'a mention reaches Anna\'s bell without a band');
+  await shot(A, 'bandless-gesprek-1440');
   await A.go('/ik');
   check(await A.until(`return document.body.dataset.ready==='1'`, 9000), 'Anna\'s app still opens');
   await shot(A, 'after-390');

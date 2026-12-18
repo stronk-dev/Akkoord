@@ -46,7 +46,6 @@ func (s *server) releaseRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/releases/{id}/audio", s.auth(s.releaseAudio))
 	mux.Handle("GET /api/releases/{id}/cover", s.auth(s.releaseCoverImage))
 	mux.Handle("GET /api/releases/{id}/download", s.auth(s.releaseDownload))
-	s.followRoutes(mux) // following.go
 }
 
 const (
@@ -73,9 +72,6 @@ type releaseView struct {
 	Updated  bool    `json:"updated,omitempty"` // the take was re-cut since: "Bijgewerkt"
 	Page     string  `json:"page"`              // the app path of its page
 	Mine     bool    `json:"mine,omitempty"`    // a lid of the band: may edit and withdraw
-	// Public: the page for people without an account (/p/{slug}/r/{id}),
-	// while the release is public now and the band's public page is on.
-	Public string `json:"public_url,omitempty"`
 	// For the band's lids (Band → Profiel → Uitgaven).
 	Recording int64  `json:"recording,omitempty"`
 	TakeName  string `json:"take_name,omitempty"`
@@ -86,10 +82,6 @@ type releaseView struct {
 	State     string `json:"state,omitempty"`
 	Hidden    bool   `json:"hidden,omitempty"` // hidden by a moderator
 	Gone      bool   `json:"take_gone,omitempty"`
-	// Followed: on the release page for someone outside the band, whether
-	// they follow it (Volgen); absent for the band's own members.
-	Followed *bool `json:"followed,omitempty"`
-	Post      string `json:"post,omitempty"` // the announcing post's page, right after Uitbrengen
 }
 
 // releaseCtx is one release with what the rules need.
@@ -181,26 +173,10 @@ func (s *server) releaseOut(ctx context.Context, c releaseCtx, bandName string) 
 			v.TakeName = c.rec.Name
 		}
 	}
-	if c.live() && c.own && c.aud == store.AudPublic {
-		if slug := s.publicSlug(ctx, x.Band); slug != "" {
-			v.Public = "/p/" + slug + "/r/" + id
-		}
-	}
 	if !c.live() {
 		v.Audio, v.Download = "", ""
 	}
 	return v
-}
-
-// publicSlug: band ws's public page slug while that page may be shown ("" otherwise).
-func (s *server) publicSlug(ctx context.Context, ws int64) string {
-	if s.publicOff || !s.st.MayPublic(ctx, ws) {
-		return ""
-	}
-	if p, err := s.st.BandPageOf(ctx, ws); err == nil && p.Public.On && p.Public.Slug != "" {
-		return p.Public.Slug
-	}
-	return ""
 }
 
 // releaseReq is the form; a field left out keeps its value (on a new
@@ -216,9 +192,6 @@ type releaseReq struct {
 	OwnWork   *bool   `json:"own_work"`
 	Cover     *string `json:"cover"`
 	State     *string `json:"state"`
-	// Post: on a new release, also announce it on the band's channel with
-	// this text ("" = a fixed line with the title; posts.go).
-	Post *string `json:"post"`
 }
 
 // refuse answers a refused form with what the app explains.
@@ -238,12 +211,12 @@ func (s *server) applyRelease(ctx context.Context, m store.Member, x *store.Rele
 	if rec.OtherArtists() {
 		return "other", nil
 	}
-	// The eigen werk tick as it would be after this save; it is stored
-	// only when the save is not refused.
-	own := s.st.TakeOwnWork(ctx, m.Workspace.ID, rec)
 	if req.OwnWork != nil {
-		own = rec.OwnWork || *req.OwnWork
+		if err := s.st.SetTakeOwnWork(ctx, m, rec.ID, *req.OwnWork); err != nil {
+			return "", err
+		}
 	}
+	own := s.st.TakeOwnWork(ctx, m.Workspace.ID, rec)
 	if req.Title != nil {
 		x.Title = cleanName(*req.Title, releaseTitleMax)
 	}
@@ -299,11 +272,6 @@ func (s *server) applyRelease(ctx context.Context, m store.Member, x *store.Rele
 	case s.quotesSong(ctx, m.Workspace.ID, rec, x.Note):
 		return "lyrics", nil
 	}
-	if req.OwnWork != nil {
-		if err := s.st.SetTakeOwnWork(ctx, m, rec.ID, *req.OwnWork); err != nil {
-			return "", err
-		}
-	}
 	return "", nil
 }
 
@@ -339,7 +307,7 @@ func (s *server) bandReleases(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, s.releaseOut(ctx, c, m.Workspace.Name))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"releases": out, "covers": s.st.ReleaseCoversOn(ctx), "public_page": s.publicSlug(ctx, m.Workspace.ID)})
+	writeJSON(w, http.StatusOK, map[string]any{"releases": out, "covers": s.st.ReleaseCoversOn(ctx)})
 }
 
 func (s *server) postRelease(w http.ResponseWriter, r *http.Request) {
@@ -367,26 +335,6 @@ func (s *server) postRelease(w http.ResponseWriter, r *http.Request) {
 		refuseRelease(w, why)
 		return
 	}
-	var postBody string
-	if req.Post != nil {
-		t := strings.TrimSpace(*req.Post)
-		if t == "" {
-			t = "Nieuw uitgebracht: " + x.Title
-		}
-		body, ok := cleanText(t, store.PostMax)
-		if !ok {
-			writeErr(w, http.StatusBadRequest, "a post is at most 2000 characters")
-			return
-		}
-		if s.quotesSong(ctx, m.Workspace.ID, rec, body) {
-			refuseRelease(w, "lyrics")
-			return
-		}
-		if !s.allowSocialText(w, r, body) {
-			return
-		}
-		postBody = body
-	}
 	x, err = s.st.CreateRelease(ctx, m, x)
 	switch {
 	case errors.Is(err, store.ErrConflict):
@@ -397,27 +345,12 @@ func (s *server) postRelease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.releaseChanged(r, rec.ID)
-	s.tellFollowers(ctx, x, nil) // following.go
 	c, err := s.releaseContext(ctx, m, x, map[int64]string{m.Workspace.ID: m.Tier})
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
-	v := s.releaseOut(ctx, c, m.Workspace.Name)
-	if postBody != "" && bandPostLimit.allow(m.Workspace.ID, postsPerDay, 24*time.Hour) {
-		// The release announces itself on the channel, as the band, for the
-		// audience it reaches (a public release: everyone signed in until
-		// the public pages come).
-		aud := store.AudScene
-		if c.aud == store.AudAanhang {
-			aud = store.AudAanhang
-		}
-		if id, err := s.st.CreateChannelPost(ctx, m, store.ChannelPostIn{Body: postBody, Audience: aud, Replies: x.Replies, Release: x.ID, AsBand: true}); err == nil {
-			v.Post = store.PostPage(m.Workspace.ID, id)
-			s.postChanged(r, m.Workspace.ID, id)
-		}
-	}
-	writeJSON(w, http.StatusCreated, v)
+	writeJSON(w, http.StatusCreated, s.releaseOut(ctx, c, m.Workspace.Name))
 }
 
 // ownRelease: release {id} of the caller's band (else 404).
@@ -459,14 +392,6 @@ func (s *server) putRelease(w http.ResponseWriter, r *http.Request) {
 		}
 		x.State = "withdrawn"
 	} else {
-		// Followers who could not hear it before and can now (a wider
-		// audience) hear of it once; other edits tell nobody.
-		before := s.releaseAudience(ctx, x)
-		defer func() {
-			if y, err := s.st.ReleaseByID(ctx, x.ID); err == nil {
-				s.tellFollowers(ctx, y, before)
-			}
-		}()
 		rec, err := s.st.Recording(ctx, m.Workspace.ID, x.Recording)
 		if err != nil || !rec.Published() {
 			s.st.WithdrawRelease(ctx, x.ID)
@@ -604,13 +529,7 @@ func (s *server) getRelease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b, _ := s.st.Band(r.Context(), c.x.Band)
-	v := s.releaseOut(r.Context(), c, b.Name)
-	if !store.Full(c.tier) { // Volgen on the page (following.go); private, no count
-		follows, _ := s.st.Follows(r.Context(), member(r).Account)
-		f := follows[c.x.Band]
-		v.Followed = &f
-	}
-	writeJSON(w, http.StatusOK, v)
+	writeJSON(w, http.StatusOK, s.releaseOut(r.Context(), c, b.Name))
 }
 
 func (s *server) releaseAudio(w http.ResponseWriter, r *http.Request) {
@@ -678,7 +597,7 @@ func (s *server) releaseCoverImage(w http.ResponseWriter, r *http.Request) {
 	writeErr(w, http.StatusNotFound, "no cover")
 }
 
-// bandChannel: a band's releases and posts the caller may see, newest first. Its name
+// bandChannel: a band's releases the caller may see, newest first. Its name
 // for anyone signed in who may see one of them (an aanhang member reaches
 // the band's releases here, not through the directory).
 func (s *server) bandChannel(w http.ResponseWriter, r *http.Request) {
@@ -713,18 +632,14 @@ func (s *server) bandChannel(w http.ResponseWriter, r *http.Request) {
 			out = append(out, s.releaseOut(ctx, c, b.Name))
 		}
 	}
-	posts := s.bandPosts(ctx, m, id, b.Name, 50) // posts.go
 	tier := tiers[id]
-	if len(out) == 0 && len(posts) == 0 && !store.Full(tier) && tier != store.TierAanhang {
+	if len(out) == 0 && !store.Full(tier) && tier != store.TierAanhang {
 		if p, err := s.st.BandCard(ctx, m, id); err != nil || !pageVisible(p) {
 			writeErr(w, http.StatusNotFound, "not found") // nothing to show of a band the caller cannot see
 			return
 		}
 	}
-	follows, _ := s.st.Follows(ctx, m.Account)
-	// may_post: a lid of this band, signed in as that band (Kanaal's composer).
-	writeJSON(w, http.StatusOK, map[string]any{"band": id, "name": b.Name, "releases": out, "posts": posts, "lid": tier == store.TierLid,
-		"followed": follows[id], "own": store.Full(tier), "may_post": tier == store.TierLid && m.Workspace.ID == id})
+	writeJSON(w, http.StatusOK, map[string]any{"band": id, "name": b.Name, "releases": out, "lid": tier == store.TierLid})
 }
 
 // adminReleaseCovers {on}: Covers uitbrengen binnen de server (Beheer →

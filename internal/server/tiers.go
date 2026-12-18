@@ -40,6 +40,8 @@ import (
 //     band: homeMember), so aanhang and a former member keep them. A route
 //     of a conversation or message passes only for the account's own
 //     Gesprek. Someone only waiting gets none of it.
+//   - in no band at all (store.TierNone): Ik (bandlessRoutes), and the
+//     person's own Gesprekken (bandlessGesprekRoutes), which need no band.
 //
 //	POST /api/band/leave                 aanhang: Niet meer volgen; wacht: Verzoek intrekken → {signed_out}
 
@@ -100,8 +102,6 @@ var personalRoutes = []string{
 var homeRoutes = []string{
 	// The Muzikantkaart (bandpage.go).
 	"GET /api/me/muzikantkaart", "PUT /api/me/muzikantkaart", "GET /api/muzikanten", "GET /api/muzikanten/{id}/photo",
-	// Volgen (following.go): a musician or a band, as the person; private.
-	"PUT /api/muzikanten/{id}/follow", "PUT /api/scene/follow/{id}",
 	// The Prikbord (prikbord.go): the person's side (prikMay refuses band actions).
 	"GET /api/prikbord", "GET /api/prikbord/mine", "GET /api/prikbord/{id}", "POST /api/prikbord", "PUT /api/prikbord/{id}",
 	"POST /api/prikbord/{id}/renew", "POST /api/prikbord/{id}/close", "POST /api/prikbord/{id}/react", "DELETE /api/prikbord/{id}/react",
@@ -119,9 +119,6 @@ var homeRoutes = []string{
 	// see its aanhang releases, everyone else signed in its scene releases).
 	"GET /api/directory/{id}/channel", "GET /api/releases/{id}", "GET /api/releases/{id}/audio", "GET /api/releases/{id}/cover",
 	"GET /api/releases/{id}/download",
-	// A band's channel (posts.go): reading a post as the person. Replying
-	// goes through POST /api/convs/{id}/messages from a band the person is in.
-	"GET /api/posts/{id}",
 }
 
 // aanhangRoutes: what aanhang may call besides personalRoutes. Every one of
@@ -145,10 +142,6 @@ var aanhangRoutes = []string{
 	"GET /api/media", "GET /api/media/nights", "GET /api/media/marks", "GET /api/media/{id}", "GET /api/media/{id}/file",
 	// Melden (trust.go): what aanhang can read, they can report.
 	"POST /api/reports",
-	// Releases and a band's channel (releases.go, posts.go): what the
-	// release rule admits; a reply goes through POST /api/convs/{id}/messages.
-	"GET /api/directory/{id}/channel", "GET /api/releases/{id}", "GET /api/releases/{id}/audio", "GET /api/releases/{id}/cover",
-	"GET /api/releases/{id}/download", "GET /api/posts/{id}",
 	// The scene (social.go): the hub agenda, Volgen, an event page trimmed to
 	// the viewer and an RSVP as publiek (store.CheckCategory refuses meespelen
 	// for an aanhang profile). No pool, songs or takes: those are for players.
@@ -207,9 +200,6 @@ var lidOnly = []string{
 	"PUT /api/band/page", "PUT /api/band/page/gigs/{id}", "PUT /api/band/page/takes/{id}", "GET /api/band/page/takes",
 	// Releases (releases.go): only lids release, edit and withdraw for the band.
 	"GET /api/band/releases", "POST /api/band/releases", "PUT /api/band/releases/{id}", "PUT /api/band/releases/{id}/cover",
-	// The band's channel (posts.go): only lids post, edit, switch replies and hide.
-	"POST /api/band/posts", "PUT /api/band/posts/{id}", "DELETE /api/band/posts/{id}", "GET /api/band/posts/log",
-	"POST /api/posts/{id}/replies/{msg}/hide",
 	"PUT /api/recordings/archive", // archiving a session is a lid's call (16 Dec)
 	"POST /api/pleinen/propose",   // a plein is proposed on behalf of the band
 	// The pot (pot.go): an invaller only reads their own lines (store.PotView)
@@ -246,9 +236,42 @@ var (
 	lidGate     = gateMux(lidOnly)
 	oudLidGate  = gateMux(personalRoutes, adminRoutes, mediatorRoutes, oudLidRoutes)
 	homeGate    = gateMux(homeRoutes)
-	// An account in no band at all (store.TierNone): only Ik.
+	// An account in no band at all (store.TierNone): only Ik, and its Gesprekken.
 	bandlessGate = gateMux(bandlessRoutes)
+	gesprekGate  = gateMux(bandlessGesprekRoutes)
 )
+
+// bandlessGesprekRoutes: what an account in no band keeps besides Ik (route C,
+// ownership step 3): its Gesprekken, read and written as the person, with
+// the counts behind their dots and the bell (store.TalkCounts and
+// AccountNotices need no band). A conversation or message route passes
+// only for the account's own Gesprek (ownGesprek); reacting is a band
+// member's (the store refuses it).
+var bandlessGesprekRoutes = []string{
+	"GET /api/gesprekken", "GET /api/convs/counts", "GET /api/notices", "POST /api/notices/seen",
+	"GET /api/convs/{id}", "GET /api/convs/{id}/messages", "GET /api/convs/{id}/people", "POST /api/convs/{id}/seen", "POST /api/convs/{id}/messages",
+	"GET /api/messages/{id}", "PUT /api/messages/{id}", "DELETE /api/messages/{id}",
+}
+
+// bandlessGesprek: r is one of bandlessGesprekRoutes, for account acct's own Gesprek.
+func (s *server) bandlessGesprek(r *http.Request, acct int64) bool {
+	_, pat := gesprekGate.Handler(r)
+	return pat != "" && s.ownGesprek(r, pat, acct)
+}
+
+// ownGesprek: a route of pattern pat that names a conversation or message
+// passes only for a Gesprek (1-on-1) of account acct; any other pattern passes.
+func (s *server) ownGesprek(r *http.Request, pat string, acct int64) bool {
+	msg := strings.Contains(pat, "/api/messages/{id}")
+	if !msg && !strings.Contains(pat, "/api/convs/{id}") {
+		return true
+	}
+	conv, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if msg {
+		conv = s.st.MessageConv(r.Context(), conv)
+	}
+	return conv > 0 && s.st.IsDirectOf(r.Context(), conv, acct)
+}
 
 // bandlessRoutes: what an account in no band may call (it stopped
 // following its last band, or withdrew its only request, and stays signed
@@ -278,17 +301,8 @@ var bandlessRoutes = []string{
 // conversation or message route passes only for the account's own Gesprek.
 func (s *server) homeMember(r *http.Request, m store.Member) (store.Member, bool) {
 	_, pat := homeGate.Handler(r)
-	if pat == "" || !s.st.HasHome(r.Context(), m.Account) {
+	if pat == "" || !s.st.HasHome(r.Context(), m.Account) || !s.ownGesprek(r, pat, m.Account) {
 		return m, false
-	}
-	if msg := strings.Contains(pat, "/api/messages/"); msg || strings.Contains(pat, "/api/convs/") {
-		conv, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		if msg {
-			conv = s.st.MessageConv(r.Context(), conv)
-		}
-		if conv <= 0 || !s.st.IsDirectOf(r.Context(), conv, m.Account) {
-			return m, false
-		}
 	}
 	m.Tier, m.Workspace = store.TierHome, store.Workspace{}
 	return m, true

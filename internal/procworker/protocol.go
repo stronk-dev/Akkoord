@@ -47,10 +47,6 @@ type recipe struct {
 		Chapter string
 		Render  mediaproc.RenderRecipe
 	}
-	Step   float64 // align, align-vocal: the envelope's step in seconds
-	Photo  bool    // mprep: a HEIC to convert to JPEG
-	Poster bool    // mprep of a video: also grab a poster frame
-	At     float64 // mprep: the poster frame's time
 }
 
 func (j claim) parts() bool { return j.Kind == "" || j.Kind == "parts" }

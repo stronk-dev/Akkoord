@@ -300,14 +300,13 @@ func (s *Store) viewerFlags(ctx context.Context, m Member, tier string, p *Plein
 	s.DB.QueryRowContext(ctx, `SELECT joined_at FROM plein_joins WHERE plein_id = ? AND account_id = ?`, p.ID, m.Account).Scan(&joined)
 	p.Joined = joined.Valid
 	if p.Joined {
-		// Unread: a message by someone else (any of my hats counts as me)
-		// after the newest read of any of my hats, and from joining on (the same
+		// Unread: a message by someone else (the person, from any band, is
+		// me) after the person's read mark, and from joining on (the same
 		// millisecond counts: a post as you join is new to you).
 		s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM messages x WHERE x.conversation_id = ?1 AND x.deleted = 0 AND x.hidden_at IS NULL
-			AND coalesce(x.author_id, 0) NOT IN (SELECT id FROM members WHERE account_id = ?2)
+			AND coalesce(x.author_account, 0) != ?2
 			AND x.created_at >= ?3
-			AND x.created_at > coalesce((SELECT max(r.seen_at) FROM conversation_reads r JOIN members mm ON mm.id = r.member_id
-				WHERE r.conversation_id = ?1 AND mm.account_id = ?2), 0))`, p.Conv, m.Account, joined.Int64).Scan(&p.Unread)
+			AND x.created_at > coalesce((SELECT seen_at FROM account_reads WHERE conversation_id = ?1 AND account_id = ?2), 0))`, p.Conv, m.Account, joined.Int64).Scan(&p.Unread)
 	}
 	p.Moderator = Full(tier) && s.IsPleinModerator(ctx, m.Account, p.ID)
 	p.Manager = (tier == TierLid && m.Workspace.ID == p.OwnerID) || s.IsAdmin(ctx, m.Account)
@@ -511,6 +510,7 @@ func (s *Store) HidePleinMessage(ctx context.Context, a Actor, id, msg int64, hi
 		}
 		if hide {
 			tx.ExecContext(ctx, `DELETE FROM notices WHERE message_id = ?`, msg)
+			tx.ExecContext(ctx, `DELETE FROM scene_notices WHERE message_id = ?`, msg)
 			tx.ExecContext(ctx, `DELETE FROM plein_held WHERE message_id = ?`, msg)
 		}
 		snap := body
@@ -566,7 +566,7 @@ func (s *Store) LogPleinPost(ctx context.Context, id int64, m Member, action str
 // LastPleinPost: when the person (any hat) last posted in conversation conv (unix ms, 0: never).
 func (s *Store) LastPleinPost(ctx context.Context, conv, acct int64) int64 {
 	var at sql.NullInt64
-	s.DB.QueryRowContext(ctx, `SELECT max(m.created_at) FROM messages m JOIN members mm ON mm.id = m.author_id WHERE m.conversation_id = ? AND mm.account_id = ?`, conv, acct).Scan(&at)
+	s.DB.QueryRowContext(ctx, `SELECT max(created_at) FROM messages WHERE conversation_id = ? AND author_account = ?`, conv, acct).Scan(&at)
 	return at.Int64
 }
 
@@ -649,63 +649,73 @@ func QuietUntil(p PleinPrefs, t time.Time) time.Time {
 }
 
 // NotifyPlein: mentions of people who wrote here and a reply to someone's
-// message. In the receiver's quiet hours the notice is held until they end.
-// No @iedereen (refused before this). Returns who got a notice now.
-func (s *Store) NotifyPlein(ctx context.Context, m Member, c Conv, msg Message, people []Person, now time.Time) []int64 {
-	targets := map[int64]string{}
+// message, in the person's own bell (a plein is the person's, not a band's).
+// In the receiver's quiet hours the notice is held until they end. No
+// @iedereen (refused before this). Returns who got a notice now.
+func (s *Store) NotifyPlein(ctx context.Context, m Member, c Conv, msg Message, people []Person, now time.Time) Told {
+	targets := map[int64]string{} // account → kind
 	for _, id := range Mentions(msg.Body, people) {
-		targets[id] = "mention"
+		if a := s.liveAccount(ctx, id); a != 0 {
+			targets[a] = "mention"
+		}
 	}
 	if msg.Parent != 0 {
 		var author sql.NullInt64
-		s.DB.QueryRowContext(ctx, `SELECT author_id FROM messages WHERE id = ?`, msg.Parent).Scan(&author)
+		s.DB.QueryRowContext(ctx, `SELECT author_account FROM messages WHERE id = ?`, msg.Parent).Scan(&author)
 		if author.Valid {
 			if _, ok := targets[author.Int64]; !ok {
 				targets[author.Int64] = "reply"
 			}
 		}
 	}
-	var out []int64
-	for id, kind := range targets {
-		if id == m.ID {
+	me := s.accountOf(ctx, m)
+	var out Told
+	for acct, kind := range targets {
+		if acct == me {
 			continue
 		}
-		var acct int64
-		s.DB.QueryRowContext(ctx, `SELECT coalesce(account_id, 0) FROM members WHERE id = ? AND removed_at IS NULL`, id).Scan(&acct)
-		if acct == 0 || acct == m.Account {
-			continue
-		}
-		if ok, _ := s.CanSeeConversation(ctx, &c, Member{ID: id}); !ok {
+		if ok, _ := s.CanSeeConversation(ctx, &c, s.personViewer(ctx, acct)); !ok {
 			continue
 		}
 		if until := QuietUntil(s.PleinPrefsOf(ctx, acct), now); !until.IsZero() {
-			s.DB.ExecContext(ctx, `INSERT INTO plein_held(member_id, kind, conversation_id, message_id, by_member, created_at, release_at) VALUES (?,?,?,?,?,?,?)`,
-				id, kind, c.ID, msg.ID, m.ID, now.UnixMilli(), until.UnixMilli())
+			s.DB.ExecContext(ctx, `INSERT INTO plein_held(account_id, kind, conversation_id, message_id, by_member, created_at, release_at) VALUES (?,?,?,?,?,?,?)`,
+				acct, kind, c.ID, msg.ID, nullable(m.ID), now.UnixMilli(), until.UnixMilli())
 			continue
 		}
-		s.addNotice(ctx, id, kind, m.ID, map[string]int64{"conversation_id": c.ID, "message_id": msg.ID})
-		out = append(out, id)
+		if s.addAccountNotice(ctx, acct, kind, c.ID, msg.ID) {
+			out.Accounts = append(out.Accounts, acct)
+		}
 	}
 	return out
 }
 
+// liveAccount: the account of member id while it is in its band (0 otherwise).
+func (s *Store) liveAccount(ctx context.Context, id int64) int64 {
+	var acct int64
+	s.DB.QueryRowContext(ctx, `SELECT coalesce(account_id, 0) FROM members WHERE id = ? AND removed_at IS NULL`, id).Scan(&acct)
+	return acct
+}
+
 // ReleaseHeld delivers held plein notices whose quiet hours are over.
-// Returns the members who got one.
-func (s *Store) ReleaseHeld(ctx context.Context, now time.Time) []int64 {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, member_id, kind, coalesce(conversation_id, 0), coalesce(message_id, 0), coalesce(by_member, 0) FROM plein_held WHERE release_at <= ?`, now.UnixMilli())
+// Returns the people who got one.
+func (s *Store) ReleaseHeld(ctx context.Context, now time.Time) Told {
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, coalesce(account_id, 0), kind, coalesce(conversation_id, 0), coalesce(message_id, 0) FROM plein_held WHERE release_at <= ?`, now.UnixMilli())
 	if err != nil {
-		return nil
+		return Told{}
 	}
-	type held struct{ id, member, conv, msg, by int64; kind string }
+	type held struct {
+		id, acct, conv, msg int64
+		kind                string
+	}
 	var hs []held
 	for rows.Next() {
 		var h held
-		if rows.Scan(&h.id, &h.member, &h.kind, &h.conv, &h.msg, &h.by) == nil {
+		if rows.Scan(&h.id, &h.acct, &h.kind, &h.conv, &h.msg) == nil {
 			hs = append(hs, h)
 		}
 	}
 	rows.Close()
-	var out []int64
+	var out Told
 	for _, h := range hs {
 		res, err := s.DB.ExecContext(ctx, `DELETE FROM plein_held WHERE id = ?`, h.id)
 		if err != nil {
@@ -714,8 +724,9 @@ func (s *Store) ReleaseHeld(ctx context.Context, now time.Time) []int64 {
 		if n, _ := res.RowsAffected(); n == 0 {
 			continue // another request delivered it
 		}
-		s.addNotice(ctx, h.member, h.kind, h.by, map[string]int64{"conversation_id": h.conv, "message_id": h.msg})
-		out = append(out, h.member)
+		if s.addAccountNotice(ctx, h.acct, h.kind, h.conv, h.msg) {
+			out.Accounts = append(out.Accounts, h.acct)
+		}
 	}
 	return out
 }
@@ -746,10 +757,10 @@ func (s *Store) Digest(ctx context.Context, m Member, now time.Time) ([]DigestPl
 		if !p.Joined {
 			continue
 		}
-		rows, err := s.DB.QueryContext(ctx, `SELECT coalesce(mm.display_name, ''), coalesce(w.name, ''), x.as_band, x.body FROM messages x
-			LEFT JOIN members mm ON mm.id = x.author_id LEFT JOIN workspaces w ON w.id = x.workspace_id
+		rows, err := s.DB.QueryContext(ctx, `SELECT coalesce(mm.display_name, x.author_label, ''), coalesce(w.name, ''), x.as_band, x.body FROM messages x
+			LEFT JOIN members mm ON mm.id = x.author_id LEFT JOIN workspaces w ON w.id = coalesce(x.workspace_id, mm.workspace_id)
 			WHERE x.conversation_id = ? AND x.deleted = 0 AND x.hidden_at IS NULL AND x.created_at > ? AND x.body != ''
-			AND coalesce(x.author_id, 0) NOT IN (SELECT id FROM members WHERE account_id = ?) ORDER BY x.id DESC LIMIT 3`, p.Conv, since, m.Account)
+			AND coalesce(x.author_account, 0) != ? ORDER BY x.id DESC LIMIT 3`, p.Conv, since, m.Account)
 		if err != nil {
 			return nil, err
 		}
@@ -761,7 +772,10 @@ func (s *Store) Digest(ctx context.Context, m Member, now time.Time) ([]DigestPl
 				rows.Close()
 				return nil, err
 			}
-			by := name + " · " + band
+			by := name
+			if band != "" {
+				by += " · " + band
+			}
 			if asBand {
 				by = band
 			}

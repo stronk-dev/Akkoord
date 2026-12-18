@@ -502,7 +502,7 @@ func (s *server) postPlein(w http.ResponseWriter, r *http.Request, c store.Conv,
 		return
 	}
 	people, _ := s.st.People(ctx, m, c)
-	s.pingNotices(r, s.st.NotifyPlein(ctx, m, c, out, people, s.now()))
+	s.pingTold(r, s.st.NotifyPlein(ctx, m, c, out, people, s.now()))
 	s.pingConv(r, c)
 	ms := []store.Message{out}
 	s.cards(r, c, ms)
@@ -771,7 +771,7 @@ func (s *server) pingPleinList(r *http.Request, p store.Plein) {
 
 // releaseHeld delivers held plein notices whose quiet hours are over.
 func (s *server) releaseHeld(r *http.Request) {
-	s.pingNotices(r, s.st.ReleaseHeld(r.Context(), s.now()))
+	s.pingTold(r, s.st.ReleaseHeld(r.Context(), s.now()))
 }
 
 // ---------- admin ----------

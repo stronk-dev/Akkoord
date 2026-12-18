@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"sort"
 	"strconv"
@@ -930,47 +929,43 @@ func (s *Store) HostAccounts(ctx context.Context, ws int64) []int64 {
 	return out
 }
 
-// sceneNoticeShown: a follow notice is shown while its (latest) release is
-// live and not hidden: a withdrawn release is never announced (nor pushed or
-// mailed, which read this list).
-const sceneNoticeShown = `(n.kind <> 'release' OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(n.detail) THEN n.detail ELSE '[]' END) j
-	JOIN releases x ON x.id = j.value WHERE x.state = 'live' AND x.mod_hidden = 0
-	AND NOT EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind = 'release' AND h.target_id = x.id)))`
-
 // sceneNotices lists a person's scene notices as notices (ids negated, so
 // they never clash with band notices in one list).
 func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.read_at IS NOT NULL, coalesce(CASE WHEN n.kind='inval' AND n.what LIKE 'kan:%' THEN q.event_id ELSE n.event_id END, 0), n.what, n.count, n.day, n.band_name, coalesce(n.post_id, 0),
 		coalesce(n.request_id, 0), coalesce(w.name, ''), coalesce(w.slug, ''),
-		coalesce(n.workspace_id, 0), coalesce(mc.id, 0), coalesce(n.release_id, 0), n.detail,
-		EXISTS (SELECT 1 FROM band_follows f WHERE f.account_id = n.account_id AND f.workspace_id = n.workspace_id)
-			OR EXISTS (SELECT 1 FROM card_follows f WHERE f.account_id = n.account_id AND f.card_account_id = n.owner_account)
+		coalesce(n.conversation_id, 0), coalesce(n.message_id, 0), coalesce(am.display_name, msg.author_label, ''), coalesce(msg.body, ''),
+		coalesce(msg.deleted, 0) OR msg.hidden_at IS NOT NULL OR coalesce(msg.mod_hidden, 0)
 		FROM scene_notices n LEFT JOIN invaller_requests q ON q.id = n.request_id LEFT JOIN workspaces w ON w.id = q.workspace_id
-		LEFT JOIN musician_cards mc ON mc.account_id = n.owner_account
-		WHERE n.account_id = ? AND `+sceneNoticeShown+` ORDER BY n.id DESC LIMIT 60`, acct)
+		LEFT JOIN messages msg ON msg.id = n.message_id LEFT JOIN members am ON am.id = msg.author_id
+		WHERE n.account_id = ? ORDER BY n.id DESC LIMIT 60`, acct)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := []BandNotice{}
+	own := false // a notice about the person's own conversation: checked below
 	for rows.Next() {
 		var n Notice
-		var home, slug, detail string
-		var release int64
-		var following bool
+		var home, slug string
+		var gone bool
 		if err := rows.Scan(&n.ID, &n.Kind, &n.At, &n.Read, &n.Event, &n.What, &n.Count, &n.Day, &n.Band, &n.Post, &n.Request, &home, &slug,
-			&n.FollowBand, &n.FollowCard, &release, &detail, &following); err != nil {
+			&n.Conv, &n.Message, &n.By, &n.Excerpt, &gone); err != nil {
+			rows.Close()
 			return nil, err
 		}
 		n.ID = -n.ID
-		switch n.Kind {
-		case "release", "post": // a band or musician you follow (following.go): the release's page, and Niet meer volgen
-			n.Following, n.Release, n.detail = following, release, detail
-		case "digest":
-			if detail != "" {
-				json.Unmarshal([]byte(detail), &n.Lines)
+		if n.Conv != 0 { // a mention, reply or opening in a Gesprek or a plein
+			if gone {
+				n.Excerpt = ""
 			}
+			if r := []rune(n.Excerpt); len(r) > 120 {
+				n.Excerpt = string(r[:120]) + "…"
+			}
+			own = true
+			out = append(out, BandNotice{Notice: n})
+			continue
 		}
+		n.By, n.Excerpt = "", ""
 		if n.Kind == "wbw" && n.What == "expense" {
 			n.Expense, n.Count = int64(n.Count), 0
 		}
@@ -981,32 +976,35 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 				b.Home, b.HomeSlug = home, slug
 			}
 		}
-		n.Kind = "scene-" + n.Kind // scene-rsvp | scene-event | scene-request | scene-digest | scene-wbw | scene-prikbord | scene-samen | scene-inval | scene-release | scene-post
+		n.Kind = "scene-" + n.Kind // scene-rsvp | scene-event | scene-request | scene-digest | scene-wbw | scene-prikbord | scene-samen | scene-inval
 		b.Notice = n
 		out = append(out, b)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
 	rows.Close()
-	for i := range out {
-		n := &out[i].Notice
-		if n.Kind == "scene-release" { // what is still live of it: the count, the latest title and page
-			if c, latest, title := s.liveReleases(ctx, n.detail); c > 0 {
-				n.Count, n.Release, n.What = c, latest, title
-			}
-		}
-		if n.FollowBand != 0 && n.Release != 0 {
-			n.Page = "/scene/bands/" + strconv.FormatInt(n.FollowBand, 10) + "/r/" + strconv.FormatInt(n.Release, 10)
-		}
+	if err := rows.Err(); err != nil || !own {
+		return out, err
 	}
-	return out, nil
+	// The audience rule, as for every notice: only a conversation the
+	// person can still read (no band needed for a Gesprek).
+	viewer := s.personViewer(ctx, acct)
+	keep := out[:0]
+	for _, b := range out {
+		if b.Conv != 0 {
+			c, err := s.Conv(ctx, viewer, b.Conv)
+			if err != nil {
+				continue
+			}
+			b.ConvTitle = c.Title
+		}
+		keep = append(keep, b)
+	}
+	return keep, nil
 }
 
 // SceneUnread: a person's unread scene notices.
 func (s *Store) SceneUnread(ctx context.Context, acct int64) int {
 	var n int
-	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM scene_notices n WHERE n.account_id = ? AND n.read_at IS NULL AND `+sceneNoticeShown, acct).Scan(&n)
+	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM scene_notices WHERE account_id = ? AND read_at IS NULL`, acct).Scan(&n)
 	return n
 }
 
@@ -1045,19 +1043,13 @@ func (s *Store) MaybeDigest(ctx context.Context, acct int64, now time.Time) (boo
 	}
 	// The prikbord's saved searches add a line (what: how many matches).
 	matches := s.prikMatchesSince(ctx, acct, last)
-	// Nieuw van wie je volgt: up to five lines, owner and title (following.go).
-	lines, _ := s.followedSince(ctx, acct, last)
-	if n == 0 && matches == 0 && len(lines) == 0 {
+	if n == 0 && matches == 0 {
 		return false, nil
 	}
 	what := ""
 	if matches > 0 {
 		what = strconv.Itoa(matches)
 	}
-	if _, err := s.DB.ExecContext(ctx, `INSERT INTO scene_notices(account_id, kind, what, count, created_at, detail) VALUES (?, 'digest', ?, ?, ?, ?)`,
-		acct, what, n, nowMS(), digestDetail(lines)); err != nil {
-		return false, err
-	}
-	s.noticed(acct, 0, 0)
+	s.AddSceneNotice(ctx, acct, "digest", SceneEvent{}, what, n)
 	return true, nil
 }

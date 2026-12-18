@@ -349,12 +349,7 @@ func (s *server) getBandCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The band page (bandpage.go) for a band that listed itself or shares a space.
-	out := s.bandCardOut(r, p, pageVisible(p))
-	if p.State != "own" { // Volgen (following.go): private, never a count
-		follows, _ := s.st.Follows(r.Context(), member(r).Account)
-		out["followed"] = follows[id]
-	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, http.StatusOK, s.bandCardOut(r, p, pageVisible(p)))
 }
 
 // putProfile: the band's directory entry (off by default).

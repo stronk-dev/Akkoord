@@ -315,8 +315,18 @@ func (s localCells) seenAccountNotices(ctx context.Context, acct int64, ids []in
 			ON CONFLICT(member_id, conversation_id) DO UPDATE SET seen_at = max(seen_at, excluded.seen_at)`, append([]any{nowMS()}, args...)...)
 		return err
 	}
+	// The person's own conversations (a Gesprek, a plein): read by account.
+	readOwn := func(where string, args ...any) error {
+		_, err := s.DB.ExecContext(ctx, `INSERT INTO account_reads(account_id, conversation_id, seen_at)
+			SELECT account_id, conversation_id, ? FROM scene_notices WHERE read_at IS NULL AND conversation_id IS NOT NULL AND `+where+`
+			ON CONFLICT(account_id, conversation_id) DO UPDATE SET seen_at = max(seen_at, excluded.seen_at)`, append([]any{nowMS()}, args...)...)
+		return err
+	}
 	if len(ids) == 0 {
 		if err := readConvs(mine, acct); err != nil {
+			return err
+		}
+		if err := readOwn(`account_id = ?`, acct); err != nil {
 			return err
 		}
 		if _, err := s.DB.ExecContext(ctx, `UPDATE scene_notices SET read_at = ? WHERE read_at IS NULL AND account_id = ?`, nowMS(), acct); err != nil {
@@ -326,7 +336,10 @@ func (s localCells) seenAccountNotices(ctx context.Context, acct int64, ids []in
 		return err
 	}
 	for _, id := range ids {
-		if id < 0 { // a scene notice (social.go)
+		if id < 0 { // a scene notice (social.go), or one of the person's own conversations
+			if err := readOwn(`account_id = ? AND id = ?`, acct, -id); err != nil {
+				return err
+			}
 			if _, err := s.DB.ExecContext(ctx, `UPDATE scene_notices SET read_at = ? WHERE read_at IS NULL AND account_id = ? AND id = ?`, nowMS(), acct, -id); err != nil {
 				return err
 			}
@@ -438,6 +451,11 @@ func linkTx(ctx context.Context, tx *sql.Tx, into, from int64) ([]int64, error) 
 	for _, q := range []string{
 		`UPDATE sessions SET account_id = ?1 WHERE account_id = ?2`,
 		`UPDATE voicing_sheets SET owner_account = ?1 WHERE owner_account = ?2`,
+		// The person's own conversations: read marks, notices and held notices.
+		`INSERT INTO account_reads(account_id, conversation_id, seen_at, muted) SELECT ?1, conversation_id, seen_at, muted FROM account_reads WHERE account_id = ?2
+			ON CONFLICT(account_id, conversation_id) DO UPDATE SET seen_at = max(seen_at, excluded.seen_at)`,
+		`UPDATE scene_notices SET account_id = ?1 WHERE account_id = ?2 AND conversation_id IS NOT NULL`,
+		`UPDATE plein_held SET account_id = ?1 WHERE account_id = ?2`,
 		`UPDATE passkeys SET account_id = ?1 WHERE account_id = ?2`, // the same person's authenticators keep working
 		`INSERT OR IGNORE INTO account_settings(account_id, body_json, rev, updated_at) SELECT ?1, body_json, rev, updated_at FROM account_settings WHERE account_id = ?2`,
 		`UPDATE accounts SET recovery_hash = NULL, link_hash = NULL WHERE id = ?2`,

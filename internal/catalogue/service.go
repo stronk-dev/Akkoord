@@ -239,7 +239,7 @@ func (s *Service) Handle(ctx context.Context, op string, body []byte) ([]byte, s
 			return nil, "unavailable"
 		}
 		return reply(struct{}{})
-	case "records", "charts", "chart-search":
+	case "records", "charts":
 		var q Query
 		if !strict(body, &q) || !q.Valid() {
 			return nil, "conflict"
@@ -259,13 +259,6 @@ func (s *Service) Handle(ctx context.Context, op string, body []byte) ([]byte, s
 				out = []Recording{}
 			}
 			return reply(out)
-		}
-		if op == "chart-search" {
-			out, tried := SearchCharts(ctx, s.Dir, st.Config, ChartQuery{Artist: q.Artist, Title: q.Title, Spotify: q.Spotify, Candidates: q.Candidates})
-			if out == nil {
-				out = []Chart{}
-			}
-			return reply(ChartReply{Charts: out, Tried: tried})
 		}
 		out := Charts(ctx, s.Dir, st.Config, q.Artist, q.Title, q.Spotify)
 		if out == nil {

@@ -86,12 +86,6 @@ const JOBS = {
   profile:        { est: 40, setup: c => [c.newBand('Profielband'), c.direct(1), c.newBand('Andereband')] },
   // A band release (releases.go): band 1 releases, band 2 looks on, band 3 is blocked.
   release:        { est: 35, setup: c => [c.newBand('Uitgaveband'), c.direct(1), c.newBand('Buurband'), c.newBand('Blokband')] },
-  // Following tells you (following.go): band 1 releases, band 2 follows; mail as .eml files.
-  volgen:         { est: 45, server: c => ['-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('De Wolven'), c.direct(1), c.newBand('Buurband'), c.bin, c.db, c.db + '.mail'] },
-  // A band's channel (posts.go): band 1 posts and moderates, band 2 replies.
-  kanaal:         { est: 25, setup: c => [c.newBand('Kanaalband'), c.direct(1), c.newBand('Buurband')] },
-  // A public release, its feed and embed, and Melden without an account (Anna becomes admin by the CLI).
-  publicrelease:  { est: 45, setup: c => [c.newBand('Openband'), c.bin, c.db] },
   bands:          { est: 43, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.direct(1), c.db] } },
   played:         { est: 11,  setup: c => [c.newBand('Gespeeldband'), c.direct(1)] },
   availability:   { est: 39,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('De Kraaien'); return [w, k, c.direct(1), c.direct(2), c.bin, c.db] } },
@@ -126,8 +120,9 @@ const JOBS = {
   // A home without a band: Niet meer volgen, oud-lid home, Aanhang worden (PERSONAS §2.4–2.6).
   thuis:          { est: 60,  setup: c => [c.newBand('Thuisband'), c.direct(1), c.direct(1), c.newBand('Buurband')] },
   lineup:         { est: 90,  setup: c => [c.newBand('Lijnband'), c.direct(1), c.direct(1), c.direct(1)] },
-  // Band opheffen: lids agree, the 30 days, the wipe (sqlite3 moves the date); a second band shares a space.
-  bandclose:      { est: 110, setup: c => [c.newBand('Wolven'), c.direct(1), c.direct(1), c.direct(1), c.newBand('Vossen'), c.db] },
+  // Band opheffen: lids agree, the 30 days, the wipe (sqlite3 moves the date); a second band shares a space;
+  // a 1-on-1 (probation lifted by the CLI) that Anna keeps in no band.
+  bandclose:      { est: 120, setup: c => [c.newBand('Wolven'), c.direct(1), c.direct(1), c.direct(1), c.newBand('Vossen'), c.bin, c.db] },
   // Long-unused accounts in Beheer (Anna becomes admin by the CLI; sessions aged with sqlite3).
   inactive:       { est: 30,  setup: c => [c.newBand('Wolven'), c.direct(1), c.direct(1), c.bin, c.db] },
   // Stopping the server and handing it over (Anna becomes admin by the CLI; the last day is moved back with sqlite3).

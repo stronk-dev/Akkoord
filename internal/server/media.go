@@ -773,7 +773,7 @@ func (s *server) mediaChunk(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case kind == "":
 			code = "type"
-		case ext == "heic" && !s.derives("mprep"):
+		case ext == "heic" && !s.mediaFF():
 			code = "heic"
 		case ext == "webm" && !s.mediaFF():
 			code = "webm"
@@ -905,14 +905,12 @@ func (s *server) ingest(ctx context.Context, it store.Media) (store.Media, int, 
 	part := s.media.Path(mPart(it.ID))
 	orig := s.media.Path(mOrig(it.ID, it.Ext))
 	it.State = "ready"
-	next := ""
 	switch {
 	case it.Kind == "photo" && it.Ext == "heic":
 		if err := os.Rename(part, orig); err != nil {
 			return it, 0, err
 		}
 		it.State = "processing"
-		next = "mclean" // its location goes first, here
 	case it.Kind == "photo":
 		if err := s.stripPhoto(part, orig, &it); err != nil {
 			return it, http.StatusUnsupportedMediaType, err
@@ -935,11 +933,8 @@ func (s *server) ingest(ctx context.Context, it store.Media) (store.Media, int, 
 		if err := os.Rename(part, orig); err != nil {
 			return it, 0, err
 		}
-		switch {
-		case it.Warn != "" && s.mediaFF():
-			it.State, next = "processing", "mclean" // ffmpeg removes what the Go walk could not, here
-		case it.Warn == "" && s.derives("mprep"):
-			it.State, next = "processing", "mprep"
+		if s.mediaFF() {
+			it.State = "processing"
 		}
 	default:
 		return it, http.StatusUnsupportedMediaType, errNotImage
@@ -950,8 +945,8 @@ func (s *server) ingest(ctx context.Context, it store.Media) (store.Media, int, 
 	if err := s.st.SaveMedia(ctx, it); err != nil {
 		return it, 0, err
 	}
-	if next != "" { // after the row says so: the job reads it
-		s.jobs.addMedia(it.Workspace, it.ID, next)
+	if it.State == "processing" { // after the row says so: the job reads it
+		s.jobs.addMedia(it.Workspace, it.ID, "mprep")
 	} else if it.Warn == "" {
 		s.jobs.placeMedia(it.ID)
 	}
@@ -1352,7 +1347,7 @@ func absMS(v int64) int64 {
 
 // deriveMedia queues what stored items still miss (at startup).
 func (s *server) deriveMedia() {
-	if !s.derives("mprep") {
+	if !s.mediaFF() {
 		return
 	}
 	us, err := s.st.MediaToDerive(s.jobs.ctx)
@@ -1361,24 +1356,12 @@ func (s *server) deriveMedia() {
 		return
 	}
 	for _, it := range us {
-		s.jobs.addMedia(it.Workspace, it.ID, firstStep(it))
+		s.jobs.addMedia(it.Workspace, it.ID, "mprep")
 	}
 }
 
-// firstStep: an item that may still hold its location starts with mclean
-// on this server; any other starts with mprep, which may run on a machine.
-func firstStep(it store.Media) string {
-	if it.State == "processing" && (it.Ext == "heic" || it.Warn != "") {
-		return "mclean"
-	}
-	return "mprep"
-}
-
-// runMediaJob: "mclean" removes the location (always here) and queues
-// "mprep"; "mprep" makes an item ready (HEIC to JPEG; a video's clean
-// remux, its size and length, its poster) and queues "mstream", the
-// playback copy. mprep and mstream may also run on a machine (workmedia.go)
-// once the item is clean.
+// runMediaJob: "mprep" makes an item ready (HEIC to JPEG; a video's clean
+// remux, its size and length, its poster) and queues "mstream", the playback copy.
 func (s *server) runMediaJob(ctx context.Context, q *job) error {
 	it, err := s.st.MediaByID(ctx, q.ws, q.media)
 	if errors.Is(err, store.ErrNotFound) || err == nil && it.State == "uploading" {
@@ -1409,7 +1392,7 @@ func (s *server) runMediaJob(ctx context.Context, q *job) error {
 			os.Remove(staged(name))
 		}
 	}()
-	var remove, next string
+	var remove string
 	stream := false
 	it.Error = ""
 	fail := func(msg string, err error) error {
@@ -1425,39 +1408,6 @@ func (s *server) runMediaJob(ctx context.Context, q *job) error {
 		return err
 	}
 	switch q.Kind {
-	case "mclean":
-		if it.State != "processing" {
-			return nil
-		}
-		switch {
-		case it.Kind == "photo" && it.Ext == "heic":
-			// Blank in place, only the original in the media folder: an
-			// unplaced upload is always there.
-			it.Warn = ""
-			if local := s.media.Path(mOrig(it.ID, it.Ext)); orig != local || blankHEIC(local) != nil {
-				it.Warn = "meta" // mprep converts it here, where -map_metadata -1 drops it
-				if !s.mediaFF() {
-					it.State, it.Error = "failed", "heic" // nobody may convert it
-					break
-				}
-			}
-			next = "mprep"
-		case it.Kind == "video" && it.Warn != "" && s.mediaFF():
-			clean := staged(mOrig(it.ID, it.Ext))
-			if err := s.ff.remuxClean(ctx, orig, clean, it.Ext); err == nil {
-				outputs = append(outputs, mOrig(it.ID, it.Ext))
-				it.Warn = ""
-			} else {
-				os.Remove(clean)
-				if ctx.Err() != nil {
-					return ctx.Err()
-				}
-				slog.Warn("media remux failed", "media", it.ID, "err", err)
-			}
-			next = "mprep"
-		default:
-			next = "mprep"
-		}
 	case "mprep":
 		if it.Kind == "photo" && it.Ext == "heic" {
 			jpg, display, thumb := mOrig(it.ID, "jpg"), mDisplay(it.ID), mThumb(it.ID)
@@ -1472,7 +1422,7 @@ func (s *server) runMediaJob(ctx context.Context, q *job) error {
 				return fail("heic", err)
 			}
 			it.Width, it.Height, it.Display, it.Thumb = w, h, true, true
-			it.Ext, it.Mime, it.Warn = "jpg", "image/jpeg", "" // the conversion keeps no metadata
+			it.Ext, it.Mime = "jpg", "image/jpeg"
 			remove = orig
 			it.State = "ready"
 			break
@@ -1579,10 +1529,7 @@ func (s *server) runMediaJob(ctx context.Context, q *job) error {
 		os.Remove(remove)
 	}
 	if stream {
-		next = "mstream"
-	}
-	if next != "" {
-		s.jobs.addMedia(it.Workspace, it.ID, next)
+		s.jobs.addMedia(it.Workspace, it.ID, "mstream")
 	}
 	if it.State == "ready" && it.Warn == "" {
 		s.jobs.placeMedia(it.ID)

@@ -25,7 +25,7 @@ func TestLastActiveUsesIndexes(t *testing.T) {
 		plan = append(plan, detail)
 	}
 	all := strings.Join(plan, "\n")
-	for _, idx := range []string{"members_account", "messages_author", "revisions_author", "recordings_uploader"} {
+	for _, idx := range []string{"members_account", "messages_author", "messages_author_account", "revisions_author", "recordings_uploader"} {
 		if !strings.Contains(all, idx) {
 			t.Errorf("plan does not use %s:\n%s", idx, all)
 		}

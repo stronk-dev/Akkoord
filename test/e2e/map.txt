@@ -902,44 +902,6 @@ internal/server/recordings.go    release
 internal/server/export.go        release
 internal/store/trust.go          release
 test/e2e/release.mjs             SELF
-# ---- following tells you (DESIGN §7.0.5, P2) ----------------------------------
-web/src/app/volgen.ts            volgen release
-internal/server/following.go     volgen release
-internal/server/following_test.go NONE
-internal/store/following.go      volgen notify
-internal/db/migrations/0113_following.sql volgen notify
-web/src/app/talkview.ts          volgen
-web/src/app/releases.ts          volgen
-web/src/app/muzikant.ts          volgen
-web/src/app/destinations.ts      volgen
-web/src/app/notify.ts            volgen
-web/src/app/mail.ts              volgen
-web/src/app/convcss.ts           volgen
-internal/server/push.go          volgen
-internal/server/mail.go          volgen
-internal/store/social.go         volgen
-internal/store/notices.go        volgen
-internal/store/push.go           volgen
-internal/server/bandpage.go      volgen
-internal/server/spaces.go        volgen
-test/e2e/volgen.mjs              SELF
-# ---- public release, feed, embed and Melden without an account (§7.0.5, P4) ----
-internal/server/publicrelease.go      publicrelease
-internal/server/publicnotice.go       publicrelease
-internal/server/publicrelease_test.go NONE
-internal/store/publicnotices.go       publicrelease trust
-internal/server/releases.go           publicrelease
-internal/store/releases.go            publicrelease
-web/src/app/releases.ts               publicrelease
-web/src/app/recordings.ts             publicrelease
-web/src/app/beheer.ts                 publicrelease
-internal/server/publicpage.go         publicrelease
-internal/server/publicposter.go       publicrelease
-internal/server/policy.go             publicrelease
-internal/server/trust.go              publicrelease
-internal/store/trust.go               publicrelease
-internal/server/invallerend.go        publicrelease
-test/e2e/publicrelease.mjs            SELF
 # ---- Band opheffen (U16) ----
 internal/store/bandclose.go     bandclose lineup
 internal/server/bandclose.go    bandclose
@@ -1000,23 +962,14 @@ web/src/app/badges.ts            shutdown
 web/src/app/adminlists.ts        shutdown admin
 web/src/app/security.ts          shutdown
 test/e2e/shutdown.mjs            SELF
-
-# ---- a band's channel: posts and replies (DESIGN §7.0.5, P3) --------------------
-web/src/app/kanaal.ts            kanaal
-internal/server/posts.go         kanaal release
-internal/server/posts_test.go    NONE
-internal/store/posts.go          kanaal
-internal/server/releases.go      kanaal
-web/src/app/releases.ts          kanaal
-web/src/app/talkview.ts          kanaal
-web/src/app/sceneview.ts         kanaal
-web/src/app/destinations.ts      kanaal
-internal/server/talk.go          kanaal
-internal/server/trust.go         kanaal
-internal/store/trust.go          kanaal
-internal/store/conversations.go  kanaal
-internal/store/messages.go       kanaal
-internal/store/notices.go        kanaal
-internal/server/push.go          kanaal
-internal/server/tiers.go         kanaal
-test/e2e/kanaal.mjs              SELF
+# ---- Messages without a band (U34, ownership step 3) ----
+internal/store/gesprekken.go    bandclose
+internal/store/messages.go      bandclose notify
+internal/store/conversations.go bandclose
+internal/store/social.go        notify
+internal/store/pleinen.go       notify
+internal/server/gesprekken.go   bandclose
+internal/server/talk.go         bandclose
+web/src/app/conv.ts             bandclose
+web/src/app/tiers.ts            bandclose
+web/src/app/overleg.ts          bandclose

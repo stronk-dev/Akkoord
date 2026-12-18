@@ -314,7 +314,8 @@ func TestLeaveBand(t *testing.T) {
 	want(t, fan.do("GET", "/api/b/"+ws+"/me", nil, nil), 404)
 	want(t, fan.do("GET", "/api/b/"+ks+"/me", nil, nil), 200)
 	// Aanhang with no other band: out, still signed in with an empty home:
-	// Ik (account, settings, export, delete) and nothing else.
+	// Ik (account, settings, export, delete) and their own Gesprekken
+	// (with the bell), nothing else.
 	want(t, only.do("POST", "/api/band/leave", nil, &out), 200)
 	if !out.Bandless {
 		t.Fatal("no band left, but not bandless")
@@ -328,10 +329,10 @@ func TestLeaveBand(t *testing.T) {
 	if me.Tier != store.TierNone || me.ID != 0 || me.Name != "Joris" || len(me.Bands) != 0 {
 		t.Fatalf("bandless me = %+v", me)
 	}
-	for _, p := range []string{"/api/account", "/api/me/settings", "/api/bands", "/api/account/export", "/api/account/delete"} {
+	for _, p := range []string{"/api/account", "/api/me/settings", "/api/bands", "/api/account/export", "/api/account/delete", "/api/gesprekken", "/api/notices"} {
 		want(t, only.do("GET", p, nil, nil), 200)
 	}
-	for _, p := range []string{"/api/songs", "/api/members", "/api/prikbord", "/api/muzikanten", "/api/gesprekken", "/api/b/" + ws + "/songs", "/api/notices"} {
+	for _, p := range []string{"/api/songs", "/api/members", "/api/prikbord", "/api/muzikanten", "/api/b/" + ws + "/songs", "/api/convs?kind=channel"} {
 		want(t, only.do("GET", p, nil, nil), 403)
 	}
 	want(t, only.do("POST", "/api/band/leave", nil, nil), 403)

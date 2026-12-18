@@ -18,8 +18,8 @@ const names = (xs: string[]) => xs.length ? xs.map(esc).join(', ') : 'niemand';
 
 /** What closing means, for whom: the journey written out before anyone agrees. */
 function what(c: Closure): string {
-  const spaces = c.spaces.length ? `<li><b>Gedeelde ruimtes</b> (${names(c.spaces)}): de band verlaat ze. Jullie berichten en wat jullie daar deelden verdwijnen; de ruimte blijft voor de andere bands. Een liedje dat een andere band al kopieerde, blijft van hen.</li>`
-    : '<li><b>Gedeelde ruimtes</b> met andere bands: de band verlaat ze; jullie berichten en wat jullie deelden verdwijnen, de ruimte blijft voor de anderen. Een liedje dat een andere band al kopieerde, blijft van hen.</li>';
+  const spaces = c.spaces.length ? `<li><b>Gedeelde ruimtes</b> (${names(c.spaces)}): de band verlaat ze. Wat jullie daar deelden verdwijnt; jullie berichten blijven staan onder je eigen naam, zonder de band. De ruimte blijft voor de andere bands. Een liedje dat een andere band al kopieerde, blijft van hen.</li>`
+    : '<li><b>Gedeelde ruimtes</b> met andere bands: de band verlaat ze; wat jullie deelden verdwijnt, jullie berichten blijven onder je eigen naam, de ruimte blijft voor de anderen. Een liedje dat een andere band al kopieerde, blijft van hen.</li>';
   return `<details class="clWhat" id="closeWhat"><summary>Wat er gebeurt, en voor wie</summary>
     <ul class="small">
       <li><b>Na 30 dagen wordt alles van de band gewist</b>: liedjes met al hun versies, setlijsten, de planner, opnames en takes (ook privé-opnames van leden), foto's en video's, Partijen, alle kanalen en berichten, de pot, de bandafspraken, de bandpagina en uitgaven. Ook de kopieën op de opslag van de beheerder. Dit kan daarna niet meer terug.</li>
@@ -27,7 +27,7 @@ function what(c: Closure): string {
       <li><b>Leden en invallers</b>: de band verdwijnt uit hun lijst. Hun eigen gegevens (ook privé-opnames) downloaden ze zelf onder Ik → Account → Mijn gegevens downloaden. Wie in geen andere band speelt, blijft ingelogd met een lege thuis.</li>
       <li><b>Aanhang</b> volgt de band niet meer. Ze lezen het in het aanhangkanaal zodra alle leden akkoord zijn.</li>
       ${spaces}
-      <li><b>Gesprekken</b> (1-op-1) zijn van de persoon: wie in een andere band zit, houdt ze.</li>
+      <li><b>Gesprekken</b> (1-op-1) en eigen berichten op een plein zijn van de persoon: iedereen houdt ze, ook wie in geen andere band speelt.</li>
     </ul></details>`;
 }
 
