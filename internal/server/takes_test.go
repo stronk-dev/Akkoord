@@ -88,8 +88,8 @@ func TestTakeKeepsOnlySelection(t *testing.T) {
 		}
 	}
 	c := newCondenser(p.spec.Keeps, nil, 6, rate, 1)
-	out := c.push(in, nil)
-	if !c.done() || len(out) != 1000 {
+	out := c.Push(in, nil)
+	if !c.Done() || len(out) != 1000 {
 		t.Fatalf("out %d", len(out))
 	}
 	for i, v := range out {
@@ -661,7 +661,7 @@ func TestTakeRealFFmpeg(t *testing.T) {
 	}
 	p := planTake(store.Recording{Duration: 3}, nil, recChapter{Start: 1, End: 2}, true)
 	out := filepath.Join(dir, "take.webm")
-	if err := (tools{ff, fp}).render(context.Background(), in, out, newCondenser(p.spec.Keeps, nil, 3, renderRate, 2), renderOpts{bitrate: takeBitrate}, func(float64) {}); err != nil {
+	if err := (tools{ff, fp}).render(context.Background(), in, out, newCondenser(p.spec.Keeps, nil, 3, renderRate, 2), renderOpts{Bitrate: takeBitrate}, func(float64) {}); err != nil {
 		t.Fatal(err)
 	}
 	dec, err := exec.Command(ff, "-v", "error", "-i", out, "-f", "s16le", "-ac", "1", "-ar", "48000", "-").Output()
