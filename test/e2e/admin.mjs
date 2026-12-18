@@ -128,7 +128,7 @@ try {
   await A.go('/beheer');
   check(await A.until(`return !!document.querySelector('#admNetCheck [data-netcheck-run]') && !document.querySelector('#admNetCheck [data-host]')`),'Verbinding testen waits for the admin (no probe on load)');
   await A.click('#admNetCheck [data-netcheck-run]');
-  const net = await A.until(`const rows=[...document.querySelectorAll('#admNetCheck [data-host]')];return rows.length>=15&&rows.map(r=>({host:r.dataset.host,cause:r.dataset.cause,text:r.textContent.replace(/\s+/g,' ').trim()}))`, 20000);
+  const net = await A.until(`const rows=[...document.querySelectorAll('#admNetCheck [data-host]')];return rows.length>=15&&rows.map(r=>({host:r.dataset.host,cause:r.dataset.cause,text:r.textContent.replace(/\\s+/g,' ').trim()}))`, 20000);
   check(!!net && net.every(r=>['ok','dns','blocked','tls','http','redirect','other'].includes(r.cause) && r.text.includes(r.host) && r.text.length>20)
     && ['ftp.musicbrainz.org','huggingface.co','zenodo.org','api.deezer.com','itunes.apple.com','fcm.googleapis.com'].every(h=>net.some(r=>r.host===h)),'Verbinding testen: every fixed host reports reachable or a cause in words', net);
   const unreach = (net||[]).filter(r=>r.cause!=='ok').map(r=>r.host);
