@@ -49,7 +49,7 @@ func (s *server) adminStorage(w http.ResponseWriter, r *http.Request) {
 		// A pre-pairing (or stale) admin page cannot approve a different
 		// destination. Clearing a band override can also enable remote copies.
 		if q.Policy != "local" && (s.vault == nil && q.Session != "" ||
-			s.vault != nil && (q.Session == "" || q.Session != s.vault.session || s.vault.revoked.Load())) {
+			s.vault != nil && (q.Session == "" || q.Session != s.vault.session)) {
 			writeErr(w, 409, "storage session changed")
 			return
 		}

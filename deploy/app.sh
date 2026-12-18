@@ -48,14 +48,6 @@ rsync -az "$out/akkoord.service" "$DEPLOY_HOST:$DEPLOY_DIR/akkoord.service"
 echo "==> installing and restarting"
 ssh "$DEPLOY_HOST" "set -e
   cd '$DEPLOY_DIR'
-  # Older installations could pin private audio to the app host. Leave
-  # their running app intact until the operator reviews that change.
-  if [ -f /etc/akkoord-storage/config.json ]; then
-    python3 -c 'import json,sys; c=json.load(sys.stdin); sys.exit(0 if not c.get(\"enabled\") or c.get(\"allow_private\") is True else 1)' </etc/akkoord-storage/config.json || {
-      echo 'Review legacy storage scope in deploy/storage/README.md. Keeping the current binary.' >&2
-      exit 1
-    }
-  fi
   # Older units use DynamicUser. Release that temporary identity before
   # checking for the permanent account used by the service and invite CLI.
   if systemctl show -p DynamicUser --value akkoord | grep -qx yes; then

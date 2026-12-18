@@ -58,7 +58,7 @@ var adminRoutes = []string{
 	"GET /api/admin/requests", "POST /api/admin/requests/{id}", "GET /api/admin/bands", "PUT /api/admin/bands/{id}",
 	"PUT /api/admin/plans/{key}", "DELETE /api/admin/plans/{key}", "GET /api/admin/accounts",
 	"GET /api/admin/plan-requests", "POST /api/admin/plan-requests/{id}", "PUT /api/admin/plan-defaults", // plans.go "PUT /api/admin/accounts/{id}/admin",
-	"GET /api/admin/storage", "PUT /api/admin/storage", "POST /api/admin/storage/revoke",
+	"GET /api/admin/storage", "PUT /api/admin/storage",
 	"GET /api/admin/storage/derived", "POST /api/admin/storage/derived", // recfiles.go
 	"GET /api/admin/parts-policy", "POST /api/admin/parts-policy", "PUT /api/admin/parts-policy",
 	"GET /api/admin/jobs", "POST /api/admin/jobs/{id}/retry", "POST /api/admin/jobs/{id}/cancel", "GET /api/admin/job-placement", "PUT /api/admin/job-placement/{kind}",
@@ -74,6 +74,7 @@ var adminRoutes = []string{
 	"PUT /api/admin/public-agenda",          // publicagenda.go
 	// machines.go
 	"GET /api/admin/machines", "POST /api/admin/machines/codes", "POST /api/admin/machines/{id}/revoke",
+	"PUT /api/admin/machines/{id}/duties", "GET /api/admin/machines/{id}/retire", "POST /api/admin/machines/{id}/retire",
 
 	// mail.go
 	"GET /api/admin/mail", "PUT /api/admin/mail", "POST /api/admin/mail/test",
@@ -87,7 +88,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"GET /api/admin/catalogue": s.adminCatalogue, "PUT /api/admin/catalogue": s.adminCatalogue, "POST /api/admin/catalogue/refresh": s.adminCatalogue,
 		"POST /api/admin/catalogue/location": s.adminCatalogueLocation, "POST /api/admin/catalogue/check": s.adminCatalogueCheck, "POST /api/admin/catalogue/remove-local": s.adminCatalogueRemoveLocal, "POST /api/admin/network-check": s.adminNetworkCheck,
 		"GET /api/admin/parts-policy": s.adminPartsPolicy, "POST /api/admin/parts-policy": s.adminPartsPolicy, "PUT /api/admin/parts-policy": s.adminPartsPolicy,
-		"GET /api/admin/storage": s.adminStorage, "PUT /api/admin/storage": s.adminStorage, "POST /api/admin/storage/revoke": s.revokeStorageWorker,
+		"GET /api/admin/storage": s.adminStorage, "PUT /api/admin/storage": s.adminStorage,
 		"GET /api/admin/storage/derived": s.adminDerived, "POST /api/admin/storage/derived": s.adminDerived,
 		"GET /api/admin/jobs": s.adminJobs, "POST /api/admin/jobs/{id}/retry": s.adminRetryJob, "POST /api/admin/jobs/{id}/cancel": s.adminCancelJob,
 		"GET /api/admin/job-placement": s.adminJobPlacement, "PUT /api/admin/job-placement/{kind}": s.adminJobPlacement,
@@ -113,6 +114,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"PUT /api/admin/public-agenda": s.adminPublicAgenda, // the public agenda (publicagenda.go)
 		// Enrolled machines (machines.go).
 		"GET /api/admin/machines": s.adminMachines, "POST /api/admin/machines/codes": s.adminMachineCode, "POST /api/admin/machines/{id}/revoke": s.adminRevokeMachine,
+		"PUT /api/admin/machines/{id}/duties": s.adminMachineDuty, "GET /api/admin/machines/{id}/retire": s.adminRetireMachine, "POST /api/admin/machines/{id}/retire": s.adminRetireMachine,
 	}
 	// E-mail: the relay and its uses (mail.go).
 	h["GET /api/admin/mail"], h["PUT /api/admin/mail"], h["POST /api/admin/mail/test"] = s.adminMail, s.adminMail, s.adminMailTest

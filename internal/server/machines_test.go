@@ -38,6 +38,7 @@ type machineRig struct {
 	ts   *httptest.Server
 	st   *store.Store
 	link *machineLink
+	h    Handler
 	ad   *client
 	logs *syncBuf
 	skip func(time.Duration)
@@ -66,7 +67,7 @@ func machineSetup(t *testing.T, opts ...Option) *machineRig {
 	ws, _ := st.CreateWorkspace(context.Background(), "Wolven")
 	ad := joined(t, ts, st, ws, "Anna")
 	makeAdmin(t, st, ad)
-	return &machineRig{t: t, ts: ts, st: st, link: h.jobs.s.machines, ad: ad, logs: logs, now: now, skip: func(d time.Duration) { off.Add(int64(d)) }}
+	return &machineRig{t: t, ts: ts, st: st, h: h, link: h.jobs.s.machines, ad: ad, logs: logs, now: now, skip: func(d time.Duration) { off.Add(int64(d)) }}
 }
 
 func (r *machineRig) code(name string) string {
@@ -108,19 +109,78 @@ func (r *machineRig) until(what string, ok func() bool) {
 
 // start runs a real machine (akkoord machine) in-process with this code.
 func (r *machineRig) start(code string, dir string) (stop func(), enrolled <-chan string) {
+	return r.startWith(code, dir, nil)
+}
+
+// startWith runs a machine whose config tune may change (lanes, offers).
+func (r *machineRig) startWith(code string, dir string, tune func(*machine.Config)) (stop func(), enrolled <-chan string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	ch := make(chan string, 4)
 	done := make(chan struct{})
+	cfg := machine.Config{StateDir: dir, Code: code, Version: "v-test", Heartbeat: 50 * time.Millisecond, Now: r.now,
+		Store:      filepath.Join(dir, "pool"),
+		Processing: &machine.Processing{Kinds: []string{"peaks", "proxy", "bogus"}, Checks: []machine.Check{{Name: "ffmpeg", OK: true}}},
+		Log:        slog.Default(), Enrolled: func(id string) { ch <- id }}
+	if tune != nil {
+		tune(&cfg)
+	}
 	go func() {
 		defer close(done)
-		machine.Run(ctx, machine.Config{StateDir: dir, Code: code, Version: "v-test", Heartbeat: 50 * time.Millisecond, Now: r.now,
-			Store:      filepath.Join(dir, "pool"),
-			Processing: &machine.Processing{Kinds: []string{"peaks", "proxy", "bogus"}, Checks: []machine.Check{{Name: "ffmpeg", OK: true}}},
-			Log:        slog.Default(), Enrolled: func(id string) { ch <- id }})
+		machine.Run(ctx, cfg)
 	}()
 	stop = func() { cancel(); <-done }
 	r.t.Cleanup(stop)
 	return stop, ch
+}
+
+// fakeMachine enrolls a machine over real mutual TLS that offers these
+// processing kinds and whose lanes only record their assignment: the test
+// speaks the lane protocol itself with the machine's own certificate.
+func (r *machineRig) fakeMachine(name string, kinds ...string) (id string, lane func() machine.Assignment) {
+	r.t.Helper()
+	var mu sync.Mutex
+	var cur machine.Assignment
+	_, enrolled := r.startWith(r.code(name), r.t.TempDir(), func(c *machine.Config) {
+		c.Store = ""
+		c.Processing = &machine.Processing{Kinds: kinds, Checks: []machine.Check{{Name: "ffmpeg", OK: true}}}
+		c.Lanes = func(ctx context.Context, a machine.Assignment) {
+			mu.Lock()
+			cur = a
+			mu.Unlock()
+			<-ctx.Done()
+			mu.Lock()
+			cur = machine.Assignment{}
+			mu.Unlock()
+		}
+	})
+	id = <-enrolled
+	r.until(name+" connected", func() bool { return r.link.connected()[id] })
+	return id, func() machine.Assignment { mu.Lock(); defer mu.Unlock(); return cur }
+}
+
+// duty gives or takes a duty through Beheer.
+func (r *machineRig) duty(id, subject string, on bool, code int) {
+	r.t.Helper()
+	want(r.t, r.ad.do("PUT", "/api/admin/machines/"+id+"/duties", map[string]any{"subject": subject, "on": on, "rev": r.machine(id).Rev}, nil), code)
+}
+
+// laneCall speaks to a lane as the machine with this assignment.
+func laneCall(t *testing.T, a machine.Assignment, method, route string, body []byte, hdr map[string]string) (int, []byte) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), method, a.Base+route, bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range hdr {
+		req.Header.Set(k, v)
+	}
+	res, err := a.Client(10 * time.Second).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	return res.StatusCode, b
 }
 
 // rawEnroll calls the enroll route directly, as a stranger would.

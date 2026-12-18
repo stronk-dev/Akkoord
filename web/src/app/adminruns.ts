@@ -10,7 +10,7 @@ import type { Placement as BasePlacement, JobPlacement as BaseJobPlacement } fro
 type Adm = <T = any>(method: string, path: string, body?: unknown) => Promise<ApiRes<T>>;
 
 /** A kind's placement with where it runs now and its median run. */
-export interface Placement extends BasePlacement { running?:string[]; p50_ms?:number; p50_hour_ms?:number }
+export interface Placement extends BasePlacement { running?:string[]; machines?:string[]; p50_ms?:number; p50_hour_ms?:number }
 export interface JobPlacement extends Omit<BaseJobPlacement,'kinds'> { kinds:Placement[] }
 export interface AdminJob { id:number; kind:string; state:string; band:string; since:number; attempt:number; retry:boolean; cancel?:boolean; runner?:string; ran_ms?:number; reason?:string }
 
@@ -23,6 +23,7 @@ const machines:Record<string,{name:string;runners:string[]}> = {
 /** The Dutch name of the machine behind a runner id ('' when none ran it). */
 export function machineName(runner?:string) {
   if(!runner)return '';
+  if(runner.startsWith('machine:'))return runner.slice(8); // a linked machine, by its name
   for(const m of Object.values(machines))if(m.runners.includes(runner))return m.name;
   return runner;
 }
@@ -108,23 +109,26 @@ export async function drawPlacement(box:HTMLElement, adm:Adm, loaded:(j:JobPlace
   loaded(r.ok?r.j:null);
   if (!box.isConnected) return;
   if (!r.ok) { box.innerHTML='<p class="small">Plaatsing laden lukte niet.</p>'; return }
-  const {kinds, worker, supported} = r.j;
+  const {kinds, worker, supported} = r.j, names = r.j.names||{};
   const can = worker.map(k=>jobLabels[k]||k);
+  // A linked machine's duty and its runs carry its id ("<id>" or "<id>:parts").
+  const on = (p:Placement)=>(p.machines||[]).map(id=>names[id]||id);
   const now = (p:Placement)=>{
-    const where=[...new Set((p.running||[]).map(machineName))];
+    const where=[...new Set((p.running||[]).map(id=>names[id.split(':')[0]]||machineName(id)))];
     return where.length?`Nu op ${where.join(' en ')}`:'';
   };
-  box.innerHTML = `<p class="small" data-worker-kinds>${can.length?`Bewerkingsmachine kan nu: ${esc(can.join(' · '))}.`:'Geen machine die bewerkingen aanbiedt. Alles draait op deze server.'}</p>
+  box.innerHTML = `<p class="small" data-worker-kinds>${can.length?`Machines kunnen nu: ${esc(can.join(' · '))}.`:'Geen machine die bewerkingen aanbiedt. Alles draait op deze server.'}</p>
     ${kinds.map(p=>`<div class="admplace" data-kind="${esc(p.kind)}">
-      <span class="admplacename"><b>${esc(jobLabels[p.kind]||p.kind)}</b>${jobHelp[p.kind]?`<span class="small" data-help>${esc(jobHelp[p.kind])}</span>`:''}</span>
-      ${supported.includes(p.kind)?`<select aria-label="Plaats voor ${esc(jobLabels[p.kind]||p.kind)}" data-mode>${(Object.keys(modeLabels) as Placement['mode'][]).map(m=>`<option value="${m}"${m===p.mode?' selected':''}>${esc(modeLabels[m])}</option>`).join('')}</select>
+      <span class="admplacename"><b>${esc(jobLabels[p.kind]||p.kind)}</b>${jobHelp[p.kind]?`<span class="small" data-help>${esc(jobHelp[p.kind])}</span>`:''}${on(p).length?`<span class="small" data-on>Taak van ${esc(on(p).join(', '))}</span>`:''}</span>
+      ${p.kind==='parts'?`<span class="admstay" data-stay><b>Alleen op machines</b><span class="small">${on(p).length?'Met de modellen op de machine.':'Geef een machine de taak Partijen bij Gekoppelde machines.'}</span></span><span></span>`
+      :supported.includes(p.kind)?`<select aria-label="Plaats voor ${esc(jobLabels[p.kind]||p.kind)}" data-mode>${(Object.keys(modeLabels) as Placement['mode'][]).map(m=>`<option value="${m}"${m===p.mode?' selected':''}>${esc(modeLabels[m])}</option>`).join('')}</select>
       <span class="admfb"><select aria-label="Terugvallen na" data-fallback${p.mode==='auto'?'':' hidden'}>${[...new Set([...fallbacks,p.fallback_s])].sort((a,b)=>a-b).map(n=>`<option value="${n}"${n===p.fallback_s?' selected':''}>Terugvallen na ${secs(n)}</option>`).join('')}</select></span>`
       :`<span class="admstay" data-stay><b>Deze server</b><span class="small">${esc(stayReason[p.kind]||'Kan niet naar een machine.')}</span></span><span></span>`}
       <span class="admplacecount small"><span>${p.queued} wacht · ${p.leased} bezig · ${p.failed} mislukt</span>
         ${typical(p)?`<span data-typical title="Mediaan van de laatste geslaagde keren">${esc(typical(p))}</span>`:''}
         ${now(p)?`<span data-now>${esc(now(p))}</span>`:''}</span>
     </div>`).join('')}
-    <p class="small">Wijzigen raakt lopende taken niet. Partijen draaien altijd op de bewerkingsmachine.</p>`;
+    <p class="small">Wijzigen raakt lopende taken niet. Welke machine wat doet, kies je bij Gekoppelde machines; een taak geven zet de plek op Automatisch.</p>`;
   for (const row of box.querySelectorAll<HTMLElement>('.admplace')) {
     if (row.querySelector('[data-stay]')) continue;
     const p = kinds.find(k=>k.kind===row.dataset.kind)!;

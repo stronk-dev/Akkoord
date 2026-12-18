@@ -26,10 +26,10 @@ import (
 	"github.com/stronk-dev/akkoord/internal/version"
 )
 
-// Derivation jobs on the processing worker (DESIGN §9, "Processing worker").
-// The worker advertises kinds in /status after its own ffmpeg self-check;
-// placement per kind (job_placement) decides whether it may claim them.
-// Bytes flow only through this listener: GET /source (with Range), PUT
+// Derivation jobs on processing machines (DESIGN §9, "Machines"). A machine
+// advertises kinds in /status after its own ffmpeg self-check; placement per
+// kind and the machine's duties decide whether it may claim them. Bytes flow
+// only through the machine link's jobs lane: GET /source (with Range), PUT
 // /output/{name} into attempt-scoped temp names, POST /complete with a
 // manifest. Installation uses the same store functions as the local lane,
 // under the same lease and revision fencing. The worker never learns
@@ -70,65 +70,76 @@ type workTake struct {
 	Render  mediaproc.RenderRecipe `json:"render"`
 }
 
-const workRunnerID = "worker"
-
-// remoteLocked lists the derivation kinds a fresh worker on this release's
-// recipe version offers. Caller holds b.mu.
-func (b *stemsBridge) remoteLocked() []string {
-	st := b.snapshot
-	if st == nil || st.Caps == nil || st.Caps.Jobs != version.JobsProtocol || b.paused() || time.Since(b.last) > 90*time.Second {
+// kinds lists the derivation kinds this machine offers on this release's
+// recipe version and has the duty for. Caller holds b.mu.
+func (w *procMachine) kinds(duties []string) []string {
+	st := w.snapshot
+	if st == nil || st.Caps == nil || st.Caps.Jobs != version.JobsProtocol || time.Since(w.last) > machineStale {
 		return nil
 	}
 	var out []string
 	for _, k := range st.Caps.Kinds {
-		if slices.Contains(workKinds, k) {
+		if slices.Contains(workKinds, k) && slices.Contains(duties, "job:"+k) {
 			out = append(out, k)
 		}
 	}
 	return out
 }
 
-func (b *stemsBridge) remoteKinds() []string {
+// remoteKinds lists the derivation kinds some fresh machine with the duty
+// offers right now.
+func (s *server) remoteKinds() []string {
+	b := s.stems
 	if b == nil {
 		return nil
 	}
+	duties := s.duties()
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.remoteLocked()
+	var out []string
+	for id, w := range b.workers {
+		for _, k := range w.kinds(duties[id]) {
+			if !slices.Contains(out, k) {
+				out = append(out, k)
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b string) int { return slices.Index(workKinds, a) - slices.Index(workKinds, b) })
+	return out
 }
 
-// audioSlots is how many derivation leases the worker may hold at once.
-func (b *stemsBridge) audioSlots() int {
+// audioSlots is how many derivation leases a machine may hold at once.
+func (b *stemsBridge) audioSlots(machine string) int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.snapshot == nil || b.snapshot.Caps == nil {
+	w := b.workers[machine]
+	if w == nil || w.snapshot == nil || w.snapshot.Caps == nil {
 		return 0
 	}
-	n, ok := b.snapshot.Caps.Slots["audio"]
+	n, ok := w.snapshot.Caps.Slots["audio"]
 	if !ok {
 		return 1
 	}
 	return n
 }
 
-// derives reports whether a derivation kind can run anywhere: on this
-// server's ffmpeg or on a fresh worker that advertises it.
+// derives reports whether a derivation kind can run anywhere its placement
+// allows: on this server's ffmpeg unless the kind runs only on machines, or
+// on a fresh machine with the duty unless it runs only here.
 func (s *server) derives(kind string) bool {
 	if s.recDir == "" {
 		return false
 	}
-	if s.ffEnabled() {
+	mode := s.jobMode(kind)
+	if s.ffEnabled() && mode != "worker" {
 		return true
 	}
-	return s.stems != nil && slices.Contains(s.stems.remoteKinds(), kind)
+	return mode != "app" && slices.Contains(s.remoteKinds(), kind)
 }
 
 // serverRenders: every audio kind the recording page relies on can run.
 // The browser does the rest (DESIGN §9) when this is false.
 func (s *server) serverRenders() bool {
-	if s.ffEnabled() {
-		return true
-	}
 	for _, k := range []string{"peaks", "proxy", "short", "chapter", "publish"} {
 		if !s.derives(k) {
 			return false
@@ -194,32 +205,40 @@ func (b *stemsBridge) prune(ctx context.Context, db *sql.DB) {
 			continue
 		}
 		var n int
-		err := db.QueryRowContext(ctx, `SELECT count(*) FROM jobs WHERE id=? AND attempt=? AND state='leased' AND runner_id=?`, a.claim.ID, a.claim.Attempt, workRunnerID).Scan(&n)
+		err := db.QueryRowContext(ctx, `SELECT count(*) FROM jobs WHERE id=? AND attempt=? AND state='leased' AND runner_id=?`, a.claim.ID, a.claim.Attempt, a.runner.ID).Scan(&n)
 		if err == nil && n == 0 {
 			b.drop(a)
 		}
 	}
 }
 
-func (s *server) workRunner(slots int) store.LocalRunner {
-	return store.LocalRunner{Store: s.st, ID: workRunnerID, Limit: slots, Worker: true}
+// workRunner is a machine's derivation lane; its runner id is the machine id.
+func (s *server) workRunner(machine string, slots int) store.LocalRunner {
+	return store.LocalRunner{Store: s.st, ID: machine, Limit: slots, Worker: true}
 }
 
-// claimWork leases one derivation job of the requested kinds to the worker.
-func (s *server) claimWork(w http.ResponseWriter, r *http.Request, asked []string) {
+// claimWork leases one derivation job of the requested kinds to machine m:
+// only kinds it offers and has the duty for.
+func (s *server) claimWork(w http.ResponseWriter, r *http.Request, m store.Machine, asked []string) {
 	b := s.stems
 	if r.Header.Get("X-Jobs") != version.JobsProtocol {
 		w.WriteHeader(400)
 		return
 	}
-	offered := b.remoteKinds()
+	duties := s.duties()[m.ID]
+	b.mu.Lock()
+	var offered []string
+	if pm := b.workers[m.ID]; pm != nil {
+		offered = pm.kinds(duties)
+	}
+	b.mu.Unlock()
 	var kinds []string
 	for _, k := range asked {
 		if slices.Contains(offered, k) && !slices.Contains(kinds, k) {
 			kinds = append(kinds, k)
 		}
 	}
-	slots := b.audioSlots()
+	slots := b.audioSlots(m.ID)
 	if len(kinds) == 0 || slots < 1 || s.recDir == "" {
 		w.WriteHeader(204)
 		return
@@ -237,7 +256,7 @@ func (s *server) claimWork(w http.ResponseWriter, r *http.Request, asked []strin
 		w.WriteHeader(204)
 		return
 	}
-	runner := s.workRunner(slots)
+	runner := s.workRunner(m.ID, slots)
 	runner.Kinds = kinds
 	c, err := runner.Claim(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -312,13 +331,13 @@ func (s *server) claimWork(w http.ResponseWriter, r *http.Request, asked []strin
 	}
 	life, cancel := context.WithCancel(s.parts.ctx)
 	q := &job{jobView: viewOf(c), ws: c.Workspace, attempt: c.Attempt, failures: c.Failures, rev: c.Input.Rev, by: c.Input.By, cancel: cancel}
-	a := &stemAttempt{lease: rand.Text(), claim: c, q: q, ctx: life, size: rec.Size, duration: rec.Duration, probed: rec.Probed, ext: rec.Ext,
+	a := &stemAttempt{machine: m.ID, lease: rand.Text(), claim: c, q: q, ctx: life, size: rec.Size, duration: rec.Duration, probed: rec.Probed, ext: rec.Ext,
 		kind: c.Kind, rec: rec, runner: runner, deadline: time.Now().Add(s.jobs.timeout(rec.Duration)), outputs: map[string]string{}, plan: plan, takes: takes}
 	b.mu.Lock()
 	b.attempts[a.lease] = a
 	b.mu.Unlock()
 	s.publishJob(q, true)
-	key := sha256.Sum256(fmt.Appendf(nil, "%x/%d/%d/%d/%d", b.auth, c.ID, c.Attempt, rec.Rev, rec.Size))
+	key := sha256.Sum256(fmt.Appendf(nil, "%x/%s/%d/%d/%d/%d", b.salt, m.ID, c.ID, c.Attempt, rec.Rev, rec.Size))
 	w.Header().Set("X-Jobs", version.JobsProtocol)
 	writeJSON(w, 200, map[string]any{"lease": a.lease, "kind": c.Kind, "key": fmt.Sprintf("%x", key), "size": rec.Size, "duration": rec.Duration,
 		"recipe": recipe, "deadline_s": int(time.Until(a.deadline).Seconds())})
@@ -839,7 +858,7 @@ func (s *server) adminJobPlacement(w http.ResponseWriter, r *http.Request) {
 			serverErr(w, err)
 			return
 		}
-		worker := s.stems.remoteKinds()
+		worker := s.remoteKinds()
 		if worker == nil {
 			worker = []string{}
 		}
@@ -848,7 +867,11 @@ func (s *server) adminJobPlacement(w http.ResponseWriter, r *http.Request) {
 				ps[i].P50, ps[i].PerHour = medianRun(samples[ps[i].Kind])
 			}
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"kinds": ps, "worker": worker, "local": s.jobs.kinds, "supported": workKinds})
+		local := s.jobs.kinds
+		if local == nil {
+			local = []string{}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"kinds": ps, "worker": worker, "local": local, "supported": workKinds, "names": s.machineNames(r.Context())})
 		return
 	}
 	var q struct {
@@ -861,7 +884,7 @@ func (s *server) adminJobPlacement(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kind := r.PathValue("kind")
-	if q.Mode == "worker" && !q.Confirm && !slices.Contains(s.stems.remoteKinds(), kind) {
+	if q.Mode == "worker" && !q.Confirm && !slices.Contains(s.remoteKinds(), kind) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "no worker offers this kind", "confirm": true})
 		return
 	}
@@ -877,6 +900,7 @@ func (s *server) adminJobPlacement(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	s.placementChanged()
 	s.jobs.signal()
 	writeJSON(w, http.StatusOK, map[string]any{"rev": rev})
 }

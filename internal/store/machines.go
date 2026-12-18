@@ -307,6 +307,9 @@ func (s *Store) RevokeMachine(ctx context.Context, a Actor, id string, rev int64
 	if _, err := tx.ExecContext(ctx, `UPDATE machines SET state = 'revoked', revoked_at = ?, rev = rev + 1 WHERE id = ?`, s.clock(), id); err != nil {
 		return m, err
 	}
+	if err := dropDuties(ctx, tx, id); err != nil {
+		return m, err
+	}
 	if err := s.logTx(ctx, tx, a, "machine revoked", m.Name, m.ID); err != nil {
 		return m, err
 	}

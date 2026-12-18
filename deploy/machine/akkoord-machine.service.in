@@ -1,5 +1,6 @@
-# Rendered by deploy/machine.sh: @FLAGS@ (the host's own folders and limits)
-# and @RW@ (ReadWritePaths for those folders) are substituted.
+# Rendered by deploy/machine.sh: @FLAGS@ (the host's own folders and limits),
+# @RW@ (ReadWritePaths for those folders) and @PRIVATEDEVICES@ (no for a GPU)
+# are substituted.
 [Unit]
 Description=Akkoord machine (linked to the Akkoord app over mutual TLS)
 After=network-online.target
@@ -19,8 +20,10 @@ ConfigurationDirectoryMode=0700
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
+# Never the app's database, also when the machine runs on the app host.
+InaccessiblePaths=-/var/lib/akkoord
 PrivateTmp=yes
-PrivateDevices=yes
+PrivateDevices=@PRIVATEDEVICES@
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes

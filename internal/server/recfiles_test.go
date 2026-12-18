@@ -228,8 +228,8 @@ func TestAdminCancelJob(t *testing.T) {
 		t.Fatalf("claim %d %+v", code, c)
 	}
 	var rows []store.AdminJob
-	want(t, a.do("GET", "/api/admin/jobs?kind=peaks&runner=worker", nil, &rows), 200)
-	if len(rows) != 1 || rows[0].State != "leased" || !rows[0].Cancel || rows[0].Runner != "worker" {
+	want(t, a.do("GET", "/api/admin/jobs?kind=peaks&runner="+w.id, nil, &rows), 200)
+	if len(rows) != 1 || rows[0].State != "leased" || !rows[0].Cancel || rows[0].Runner != "machine:kelder" {
 		t.Fatalf("running row = %+v", rows)
 	}
 	jobID := rows[0].ID
@@ -246,7 +246,7 @@ func TestAdminCancelJob(t *testing.T) {
 	}
 	rows = nil
 	want(t, a.do("GET", "/api/admin/jobs?failed=1", nil, &rows), 200)
-	if len(rows) != 1 || rows[0].ID != jobID || rows[0].Reason != "cancelled" || rows[0].Runner != "worker" || rows[0].Cancel || !rows[0].Retry {
+	if len(rows) != 1 || rows[0].ID != jobID || rows[0].Reason != "cancelled" || rows[0].Runner != "machine:kelder" || rows[0].Cancel || !rows[0].Retry {
 		t.Fatalf("cancelled row = %+v", rows)
 	}
 	var n int
@@ -275,7 +275,7 @@ func TestAdminCancelJob(t *testing.T) {
 	}
 	want(t, a.do("GET", "/api/admin/job-placement", nil, &place), 200)
 	for _, p := range place.Kinds {
-		if p.Kind == c.Kind && (len(p.Running) != 1 || p.Running[0] != "worker") {
+		if p.Kind == c.Kind && (len(p.Running) != 1 || p.Running[0] != w.id) {
 			t.Fatalf("%s running on %v", p.Kind, p.Running)
 		}
 	}

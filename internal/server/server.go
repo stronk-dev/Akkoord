@@ -77,7 +77,8 @@ type server struct {
 	remakes   remakeLimit // members' "make again" of derived files (recfiles.go)
 	transfers *jobRunner
 	parts     *jobRunner
-	stems     *stemsBridge
+	stems     *stemsBridge   // the machines' jobs lane (stems.go)
+	placement placementCache // duties and job modes (machinelanes.go)
 	fakeParts bool
 	fakeDelay time.Duration
 	posts     postLimit // message posting rate (talk.go)
@@ -140,9 +141,6 @@ type Handler struct {
 func (h Handler) Close() {
 	h.hub.close()
 	h.jobs.s.machines.close()
-	if v := h.jobs.s.vault; v != nil && v.link != nil {
-		v.link.Close()
-	}
 	h.jobs.close()
 }
 
@@ -169,7 +167,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 		s.transfers.kinds = []string{"storage"}
 		s.transfers.runner = store.LocalRunner{Store: s.st, ID: "storage", Limit: 1, Kinds: s.transfers.kinds}
 	}
-	if s.vault != nil && s.vault.link != nil {
+	if s.vault != nil && s.vault.storage != nil {
 		s.startVault()
 	}
 	if len(s.machineAddrs) > 0 {

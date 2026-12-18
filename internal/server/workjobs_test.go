@@ -6,50 +6,66 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"io"
-	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/mediaproc"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/version"
 )
 
-// fakeWorker speaks the worker side of the private listener.
+// fakeWorker is a machine over the real link whose jobs lane the test
+// speaks itself, with the machine's certificate.
 type fakeWorker struct {
-	t        *testing.T
-	endpoint string
-	secret   string
-	token    string // the credential file
+	t    *testing.T
+	r    *machineRig
+	id   string
+	lane func() machine.Assignment
 }
 
 func (f fakeWorker) do(method, route, lease string, body []byte, hdr map[string]string) (int, []byte) {
 	f.t.Helper()
-	req, err := http.NewRequest(method, f.endpoint+route, bytes.NewReader(body))
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	req.Header.Set("Authorization", "Bearer "+f.secret)
-	if lease != "" {
-		req.Header.Set("X-Lease", lease)
-	}
+	h := map[string]string{}
 	for k, v := range hdr {
-		req.Header.Set(k, v)
+		h[k] = v
 	}
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		f.t.Fatal(err)
+	if lease != "" {
+		h["X-Lease"] = lease
 	}
-	defer res.Body.Close()
-	got, _ := io.ReadAll(res.Body)
-	return res.StatusCode, got
+	return laneCall(f.t, f.lane(), method, "/m/v1/jobs"+route, body, h)
+}
+
+// stale backdates the machine's last processing report.
+func (f fakeWorker) stale(s *server) {
+	s.stems.mu.Lock()
+	if pm := s.stems.workers[f.id]; pm != nil {
+		pm.last = time.Now().Add(-91 * time.Second)
+	}
+	s.stems.mu.Unlock()
+}
+
+// realMachine runs the machine's own processing lane (the procworker that
+// akkoord machine runs) in-process with these kinds as duties.
+func (f fakeWorker) realMachine(name, ff, fp string, kinds ...string) string {
+	f.t.Helper()
+	dir := f.t.TempDir()
+	lanes := &machine.Lanes{Offered: kinds, Proc: machine.ProcConfig{State: filepath.Join(dir, "work"), Devices: "cpu", FFmpeg: ff, FFprobe: fp, Slots: map[string]int{"audio": 1}}}
+	_, enrolled := f.r.startWith(f.r.code(name), dir, func(c *machine.Config) {
+		c.Store = ""
+		c.Processing = &machine.Processing{Kinds: kinds, Checks: []machine.Check{{Name: "ffmpeg", OK: true}}}
+		c.Lanes = lanes.Run
+	})
+	id := <-enrolled
+	f.r.until(name+" connected", func() bool { return f.r.link.connected()[id] })
+	for _, k := range kinds {
+		f.r.duty(id, "job:"+k, true, 200)
+	}
+	return id
 }
 
 func (f fakeWorker) status(caps string) {
@@ -106,27 +122,19 @@ func (f fakeWorker) complete(lease string, outs []output, meta map[string]any, c
 	return code
 }
 
-// workerApp starts an app without its own ffmpeg and with a worker listener.
+// workerApp starts an app without its own ffmpeg and one linked machine
+// with every processing duty.
 func workerApp(t *testing.T) (*server, *httptest.Server, fakeWorker, string) {
 	t.Helper()
-	dir := t.TempDir()
-	const secret = "fixture-only-123456789-123456789-123456789"
-	token := filepath.Join(dir, "token")
-	os.WriteFile(token, []byte(secret), 0600)
-	opt, err := StemsOption("127.0.0.1:0", token, false)
-	if err != nil {
-		t.Fatal(err)
+	recDir := filepath.Join(t.TempDir(), "recordings")
+	r := machineSetup(t, WithRecordings(recDir, 1<<20))
+	kinds := []string{"peaks", "proxy", "short", "chapter", "publish", "parts"}
+	id, lane := r.fakeMachine("kelder", kinds...)
+	for _, k := range kinds {
+		r.duty(id, "job:"+k, true, 200)
 	}
-	conn, err := db.Open(t.Context(), filepath.Join(dir, "t.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	recDir := filepath.Join(dir, "recordings")
-	h := New(conn, WithRecordings(recDir, 1<<20), opt).(Handler)
-	ts := httptest.NewServer(h)
-	t.Cleanup(func() { ts.Close(); h.Close(); conn.Close() })
-	s := h.jobs.s
-	return s, ts, fakeWorker{t, "http://" + s.stems.listener.Addr().String(), secret, token}, recDir
+	r.until("lanes", func() bool { return len(lane().Duties) == len(kinds) })
+	return r.link.s, r.ts, fakeWorker{t, r, id, lane}, recDir
 }
 
 func waitFor(t *testing.T, what string, ok func() bool) {
@@ -237,7 +245,7 @@ func TestWorkerDerivations(t *testing.T) {
 	}
 	rows, _ := s.st.AdminJobs(ctx)
 	for _, r := range rows {
-		if r.Kind == "peaks" && (r.Runner != "worker" || r.State != "done") {
+		if r.Kind == "peaks" && (r.Runner != w.id || r.State != "done") {
 			t.Fatalf("admin row %+v", r)
 		}
 	}
@@ -309,10 +317,8 @@ func TestWorkerDerivations(t *testing.T) {
 	}
 
 	// 90 s without status: the worker is stale and nothing is offered.
-	s.stems.mu.Lock()
-	s.stems.last = time.Now().Add(-91 * time.Second)
-	s.stems.mu.Unlock()
-	if s.derives("peaks") || len(s.stems.remoteKinds()) != 0 {
+	w.stale(s)
+	if s.derives("peaks") || len(s.remoteKinds()) != 0 {
 		t.Fatal("a stale worker still counts")
 	}
 	// An upload meanwhile waits; when the worker returns it is queued.
@@ -414,36 +420,26 @@ func TestWorkerPeaksMatchLocal(t *testing.T) {
 	}
 }
 
-// The real akkoord-stems binary with the real ffmpeg, against an app
+// A machine's own processing lane with the real ffmpeg, against an app
 // without its own: an upload gets its waveform and listening copy.
 func TestRealWorkerBinary(t *testing.T) {
 	if os.Getenv("AKKOORD_FFMPEG_TEST") != "1" {
 		t.Skip("set AKKOORD_FFMPEG_TEST=1 to run against the real ffmpeg")
 	}
-	ff, _ := FindFFmpeg("", "")
+	ff, fp := FindFFmpeg("", "")
 	if ff == "" {
 		t.Skip("no ffmpeg on PATH")
 	}
 	s, ts, w, _ := workerApp(t)
-	bin := filepath.Join(t.TempDir(), "akkoord-stems")
-	build := exec.Command("go", "build", "-o", bin, "./cmd/akkoord-stems")
-	build.Dir = "../.."
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v %s", err, out)
+	// Only the real machine derives.
+	for _, k := range []string{"peaks", "proxy"} {
+		w.r.duty(w.id, "job:"+k, false, 200)
 	}
-	state := filepath.Join(t.TempDir(), "state")
-	os.Mkdir(state, 0700)
-	cmd := exec.Command(bin, "-server", w.endpoint[len("http://"):], "-token-file", w.token, "-state", state, "-devices", "cpu",
-		"-kinds", "peaks,proxy", "-ffmpeg", ff)
-	cmd.Stderr = os.Stderr
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cmd.Process.Signal(os.Interrupt); cmd.Wait() })
+	mid := w.realMachine("zolder", ff, fp, "peaks", "proxy")
 	ctx := t.Context()
 	ws, _ := s.st.CreateWorkspace(ctx, "Band")
 	a := joined(t, ts, s.st, ws, "Anna")
-	waitFor(t, "worker caps", func() bool { return len(s.stems.remoteKinds()) == 2 })
+	waitFor(t, "worker caps", func() bool { return len(s.remoteKinds()) == 2 })
 	_, id := partUpload(t, a, partFixture())
 	for end := time.Now().Add(60 * time.Second); ; time.Sleep(100 * time.Millisecond) {
 		rec, _ := s.st.Recording(ctx, ws, id)
@@ -458,10 +454,51 @@ func TestRealWorkerBinary(t *testing.T) {
 	}
 	var runners string
 	s.st.DB.QueryRow(`SELECT group_concat(runner_id) FROM jobs WHERE kind IN ('peaks','proxy')`).Scan(&runners)
-	if runners != "worker,worker" {
+	if runners != mid+","+mid {
 		t.Fatalf("runners %q", runners)
 	}
-	if left, _ := filepath.Glob(filepath.Join(state, "work-*")); len(left) != 0 {
-		t.Fatalf("scratch left %v", left)
+}
+
+// Placement decides where a kind runs, also on an app with its own ffmpeg:
+// "only machines" stops local derivation and the recording page's server
+// renders until a machine with the duty reports, and revocation falls back.
+func TestPlacementGovernsDerives(t *testing.T) {
+	r := machineSetup(t, WithRecordings(filepath.Join(t.TempDir(), "recordings"), 1<<20), WithFFmpeg("/bin/false", ""))
+	s := r.link.s
+	caps := func() bool {
+		var c struct{ FFmpeg bool }
+		want(t, r.ad.do("GET", "/api/recordings/caps", nil, &c), 200)
+		return c.FFmpeg
+	}
+	if !s.derives("peaks") || !s.serverRenders() || !caps() {
+		t.Fatal("this server derives by default")
+	}
+	var pl struct{ Kinds []store.JobPlacement }
+	want(t, r.ad.do("GET", "/api/admin/job-placement", nil, &pl), 200)
+	rev := int64(-1)
+	for _, k := range pl.Kinds {
+		if k.Kind == "peaks" {
+			rev = k.Rev
+		}
+	}
+	want(t, r.ad.do("PUT", "/api/admin/job-placement/peaks", map[string]any{"mode": "worker", "rev": rev}, nil), 409)
+	want(t, r.ad.do("PUT", "/api/admin/job-placement/peaks", map[string]any{"mode": "worker", "rev": rev, "confirm": true}, nil), 200)
+	if s.derives("peaks") || s.serverRenders() || caps() {
+		t.Fatal("only machines, none connected: nothing derives peaks")
+	}
+	id, lane := r.fakeMachine("kelder", "peaks")
+	r.duty(id, "job:peaks", true, 200)
+	r.until("lanes", func() bool { return lane().Has("job:peaks") })
+	w := fakeWorker{t, r, id, lane}
+	w.status(`,"caps":{"jobs":"` + version.JobsProtocol + `","kinds":["peaks"],"slots":{"audio":1}}`)
+	if !s.derives("peaks") || !caps() {
+		t.Fatal("a machine with the duty derives")
+	}
+	if _, code := w.claim("proxy"); code != 204 {
+		t.Fatal("claimed a kind without the duty")
+	}
+	want(t, r.ad.do("POST", "/api/admin/machines/"+id+"/revoke", map[string]any{}, nil), 204)
+	if s.derives("peaks") || caps() {
+		t.Fatal("a revoked machine still derives")
 	}
 }

@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-18-machines-taken",
+    "date": "2026-12-18",
+    "title": "Beheer: machines krijgen taken",
+    "items": [
+      "Beheerders: bij elke gekoppelde machine kies je nu wat hij doet: opnames bewaren, de catalogus, Partijen maken, golfvormen, afspeelkopieën en renders. Hij krijgt alleen taken die zijn zelftest doorstond, en doet niets tot jij een vinkje zet.",
+      "Opnames bewaren en de catalogus staan elk op één machine; bewerkingen kunnen op meerdere machines tegelijk, ook op een aparte machine met een videokaart. Wat geen machine doet, doet deze server, zoals altijd.",
+      "Wat draait waar en de kaarten noemen de machine bij naam. Met Uitfaseren controleert Akkoord eerst of er niets meer op staat en koppelt hem dan los; Toegang intrekken blijft voor noodgevallen.",
+      "De oude opslagwerker en Partijenwerker zijn voortaan gewone machines. De beheerder van de server zet ze in één keer over; daarna werken ze zoals voorheen."
+    ]
+  },
+  {
     "id": "2026-12-18-in-memoriam",
     "date": "2026-12-18",
     "title": "In memoriam, en afscheid nemen als je je account verwijdert",

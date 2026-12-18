@@ -9,7 +9,7 @@ mkdir -p "$tmp/bin" "$tmp/deploy/stems"
 cp Makefile "$tmp"
 cp deploy/{env.sh,version.sh,stems.sh} "$tmp/deploy"
 cp deploy/stems/{*.conf,*.service} "$tmp/deploy/stems"
-ln -s "$PWD"/{go.mod,go.sum,cmd,internal,tools} "$tmp/"
+ln -s "$PWD"/{go.mod,go.sum,cmd,internal,tools,web} "$tmp/"
 cd "$tmp"
 unset ACTION STEMS_CONFIRM STEMS_DEVICES STEMS_WORKSPACE DEPLOY_HOST DEPLOY_DIR AKKOORD_ADDR GOARCH
 export PATH="$tmp/bin:$PATH" STEMS_TEST_DIR="$tmp" GOPROXY=off
@@ -35,7 +35,7 @@ import os, sys
 from pathlib import Path
 assert sys.flags.isolated and Path.cwd().stat().st_mode & 0o077 == 0
 files = {"manage.py"}
-if sys.argv[1] in ("install", "update", "preview", "follow"):
+if sys.argv[1] in ("install", "update"):
     files.update("""akkoord-stems worker.py separate.py trial.py weights.py requirements.txt
         requirements-cuda.txt listener.conf akkoord-stems.service cuda.conf VERSION""".split())
     assert Path("VERSION").read_text().strip()
@@ -73,10 +73,13 @@ base='--dir|/srv/app|--addr|127.0.0.1:8080'
 check_run "status|$base" make -s stems
 [[ $(cat host) == test-target ]]
 check_run "plan|$base|--workspace|12" make -s stems ACTION=plan STEMS_WORKSPACE=12
-check_run "enable|$base|--workspace|all|--devices|0,2" make -s stems ACTION=enable STEMS_WORKSPACE=all STEMS_DEVICES=0,2
 check_run "purge|$base|--confirm|purge" make -s stems ACTION=purge STEMS_CONFIRM=purge
-for action in pause resume rotate cleanup uninstall; do
+for action in cleanup uninstall; do
   check_run "$action|$base" deploy/stems.sh "$action"
+done
+# The loopback worker's service actions are retired with the machine link.
+for action in enable pause resume rotate preview follow; do
+  reject ACTION=$action
 done
 reject ACTION=purge
 reject ACTION='status;exit 0'
@@ -96,16 +99,11 @@ check_run "install|$base|--devices|cpu" make -s stems ACTION=install
 check_run "status|$base" make -s stems
 check_run "plan|$base|--devices|cuda" make -s stems ACTION=plan STEMS_DEVICES=cuda
 check_run "update|$base" deploy/stems.sh update
-check_run "preview|$base" deploy/stems.sh preview
-check_run "follow|$base" deploy/stems.sh follow
 check_run "rollback|$base" deploy/stems.sh rollback
 check_run 'update|--dir|/srv/next app|--addr|[::1]:9090' env DEPLOY_HOST=user@test-override \
   DEPLOY_DIR='/srv/next app' AKKOORD_ADDR='[::1]:9090' deploy/stems.sh update
 [[ $(cat host) == user@test-override ]]
 : > actions
-check_run "enable|$base|--workspace|all|--devices|cuda" make -s stems-setup STEMS_DEVICES=cuda
-[[ $(paste -sd, actions) == plan,install,enable ]]
-: > actions
-check_run "enable|$base|--workspace|12|--devices|cpu" make -s stems-setup STEMS_DEVICES=cpu STEMS_WORKSPACE=12
-[[ $(paste -sd, actions) == plan,install,enable ]]
+check_run "install|$base|--devices|cuda" make -s stems-setup STEMS_DEVICES=cuda
+[[ $(paste -sd, actions) == plan,install ]]
 echo 'Partijen launcher checks passed'
