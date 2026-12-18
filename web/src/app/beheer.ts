@@ -4,6 +4,7 @@ import { tabs, views, route, path, link, positive, list, listStyle, type Tab, ty
 import { dashboard, dashboardStyle, count, attentionCount, type Attention } from './admindashboard.ts';
 import { $, api, app, esc, on, toast, mascot, arm, modal, nav, copy, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
+import { row } from './settingsui.ts';
 import { reauth } from './security.ts';
 import { onLive } from './live.ts';
 import { badgePills, bandStateText, type Badge } from './badges.ts';
@@ -1539,18 +1540,19 @@ export function drawAdminBox() {
   const box = document.getElementById('aAdmin');
   if (!box || !app.me) return;
   const me = app.me;
-  const html = me.admin ? `<h3>Beheer</h3><div class="accountBox"><b>${icon('key')} Je bent beheerder van deze server</b>
-      <span class="small">Pauzes, toegang, aanvragen, bands en beheerders.</span><div class="row"><button data-adm="go" class="pri">Naar Beheer</button></div></div>`
-    : me.admin_offer ? `<h3>Beheer</h3><div class="accountBox" id="admOffer"><b>${icon('key')} Jij bent de eerste op deze server</b>
+  // Beheer itself is the header lock; this row only says it, or offers it.
+  const html = me.admin ? row({ id: 'admin', label: 'Beheer', value: `${icon('key')} Je bent beheerder van deze server`, words: 'beheer beheerder admin' })
+    : me.admin_offer ? row({ id: 'admin', label: 'Beheerder worden', value: 'Jij bent de eerste op deze server', open: true, words: 'beheer beheerder admin',
+      editor: `<div class="accountBox" id="admOffer"><b>${icon('key')} Jij bent de eerste op deze server</b>
       <span class="small">Er is nog geen beheerder. Wil jij het worden? Dan kun je uitnodigen pauzeren, aanvragen voor nieuwe bands goedkeuren en bands beheren. Dit wordt je maar één keer gevraagd; later kan het met <code>akkoord admin claim</code> op de server.</span>
-      <div class="row"><button class="pri" data-adm="accept">Maak mij beheerder</button><button data-adm="decline">Niet nu</button></div></div>`
-    : `<details id="admClaim"><summary>Beheerder van deze server worden</summary><form class="accountBox" id="admClaimForm">
+      <div class="row"><button class="pri" data-adm="accept">Maak mij beheerder</button><button data-adm="decline">Niet nu</button></div></div>` })
+    : row({ id: 'admin', label: 'Beheerder van deze server worden', more: 'Openen', attrs: 'id="admClaim"', words: 'beheer beheerder admin claim code',
+      editor: `<form class="accountBox" id="admClaimForm">
       <span class="small">Draai op de server <code>akkoord admin claim</code> (of <code>make admin ARGS=claim</code>): dat geeft een code van 12 tekens, 10 minuten geldig. Typ hem hier. Je bevestigt eerst dat jij het bent.</span>
       <label for="admCode">Beheerderscode</label><input id="admCode" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="20" required placeholder="K7QM-3XPA-H4KD">
-      <div class="row"><button class="pri">Beheerder worden</button></div><span class="small" role="alert" id="admClaimMsg"></span></form></details>`;
+      <div class="row"><button class="pri">Beheerder worden</button></div><span class="small" role="alert" id="admClaimMsg"></span></form>` });
   if (box.dataset.html === html) return;
   box.dataset.html = html; box.innerHTML = html;
-  box.querySelector('[data-adm=go]')?.addEventListener('click', () => nav('/beheer'));
   box.querySelector('[data-adm=accept]')?.addEventListener('click', () => offer(true));
   box.querySelector('[data-adm=decline]')?.addEventListener('click', () => offer(false));
   box.querySelector<HTMLFormElement>('#admClaimForm')?.addEventListener('submit', async e => {

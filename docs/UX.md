@@ -236,10 +236,12 @@ and also browsable on its own.
   *Inloggen*, *Instellingen*, *Herstelcode gebruiken*, then *Over Akkoord* and
   *Privacy en huisregels*.
 - **Ik page** (`/ik`): one page with tabs, in this order: *Profiel* (`/ik`),
-  *Agenda* (`/ik/agenda`), *Wie betaalde wat*, *Muzikantkaart*, *Privacy*,
-  *Account*, *Instellingen*. Seven tabs fit one line from a laptop up; narrower,
-  the bar scrolls sideways with a fade (`fitTabs`), like Band. Signed out only
-  Account and Instellingen show. A quiet footer links *Over Akkoord*, *Onze
+  *Agenda* (`/ik/agenda`), *Wie betaalde wat*, *Muzikantkaart*,
+  *Instellingen*. Since U40a (§4ad) *Privacy* and *Account* are groups of
+  Instellingen; `/ik/privacy` and `/ik/account` open them. The tabs fit one
+  line from a laptop up; narrower, the bar scrolls sideways with a fade
+  (`fitTabs`), like Band. Signed out, and in no band, only Instellingen
+  shows. A quiet footer links *Over Akkoord*, *Onze
   afspraken* and *Wat is nieuw*. Personal things live only here; the Band page is
   about the band.
   Designed to change (§4ad, U40): five tabs with *Overzicht* first
@@ -642,8 +644,11 @@ Until U40d and U40e land, this is what is built.
   appear: top bar, presence dots, band list, planner, ink layers. The
   planner's "aanpassen in profiel" opens this page.
 
-**Ik → Instellingen** (`/ik/instellingen`). Regrouped by U40a (§4ad):
-ten groups with a jump list and a filter, one row pattern.
+**Ik → Instellingen** (`/ik/instellingen`). Regrouped by U40a (§4ad, built
+18 Dec 2026): ten groups with a jump list and a filter, one row pattern
+(`settingsui.ts`). Until U40c moves the profile editor in, the rows of
+*Jij in {band}* show name, photo and roles and their *Wijzigen* opens
+Profiel. Push devices are listed under Meldingen, not Privacy.
 - Grepen, Blad, Akkoorden, Podium en app (what Band → Weergave was), each
   screen-dependent one with *Alleen op dit apparaat*; a line says whether the
   settings are in the account or still waiting for a connection. *Dit

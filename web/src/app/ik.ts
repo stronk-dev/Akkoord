@@ -1,12 +1,12 @@
 // Ik: everything personal, a rail item of its own (at the bottom, apart from
 // the band's work; on a phone under Meer). One page with tabs and routes:
-//   /ik                 Profiel        (profile.ts)
+//   /ik                 Profiel        (profile.ts; moves into Instellingen with U40c)
 //   /ik/agenda          Agenda         (bands.ts: all your bands' plans)
 //   /ik/wiebetaaldwat   Wie betaalde wat (wbw.ts: my balances with people across bands)
 //   /ik/muzikantkaart   Muzikantkaart  (muzikant.ts: the opt-in card for other musicians)
-//   /ik/privacy         Privacy        (privacy.ts: contact requests, blocks, findable)
-//   /ik/account         Account        (account.ts: recovery, devices, merge, sign out)
-//   /ik/instellingen    Instellingen   (here: display and music settings; notify.ts: Meldingen op dit apparaat)
+//   /ik/instellingen    Instellingen   (here; UX §4ad): ten groups with a jump
+//                       list and a filter, one row pattern (settingsui.ts).
+//   /ik/privacy, /ik/account  open Instellingen at that group (old URLs).
 // Your picture in the header is a short menu of quick things (whoMenu).
 // Settings follow the account (prefs.ts); screen-dependent ones can be set
 // "alleen op dit apparaat".
@@ -15,61 +15,61 @@ import { momentSwitchHtml, wireMomentSwitch, loadMomentSwitch } from './moments.
 import { crewInbox } from './crew.ts';
 import { openPedal } from './stagepack.ts';
 import { openTuner } from './tuner.ts';
-import { $, app, on, settings, setSetting, setDeviceOnly, device, toast, ctxMenu, menu, nav, load, store, fitTabs, type Settings, type CtxItem, SCREEN_KEYS } from './core.ts';
+import { $, app, on, esc, band, here, tier, settings, setSetting, setDeviceOnly, device, toast, ctxMenu, menu, nav, load, store, fitTabs, type Settings, type CtxItem, type MyBand, SCREEN_KEYS } from './core.ts';
 import { INSTRUMENTS } from '../music/instrument.ts';
 import { icon } from './icons.ts';
+import { avatar } from './avatar.ts';
 import { showProfile, initProfile } from './profile.ts';
-import { showAccount, initAccount, logout } from './account.ts';
+import { showAccount, initAccount, logout, accountRowsHtml, devicesRowsHtml } from './account.ts';
 import { syncStatus, onSync } from './prefs.ts';
 import { clearOffline, autoOn, setAuto, offlineSummary, onOfflineChange, refreshNext } from './offline.ts';
 import { initInstall, installHtml, safariAdvice } from './install.ts';
-import { showAgenda } from './bands.ts';
+import { showAgenda, leaveCurrent, switchTo } from './bands.ts';
+import { startDeparture } from './lineup.ts';
 import { openLogin } from './login.ts';
 import { showPrivacy, initPrivacy } from './privacy.ts';
 import { showCardEditor } from './muzikant.ts';
 import { showWbw } from './wbw.ts';
-import { reportProblem } from './datarights.ts';
-import { showReminderSettings } from './reminders.ts';
+import { reportProblem, dataRowsHtml, deleteRowHtml, dataRightsClick } from './datarights.ts';
+import { remindersRow, loadReminders, wireReminders } from './reminders.ts';
 import { languageHtml, wireLanguage } from './language.ts';
 import { t } from './i18n.ts';
 import { drawMailSettings } from './mail.ts';
 import { refreshTalk } from './overleg.ts';
-import { notifyHtml, wireNotify } from './notify.ts';
+import { notifyHtml, notifySummary, wireNotify, pushDevicesHtml, pushDevicesSummary, loadPushDevices } from './notify.ts';
 import { hasNews } from './about.ts';
-import { registerPlaces } from './places.ts';
+import { registerPlaces, type Place } from './places.ts';
 import { spotifyHtml, loadSpotify, wireSpotify, spotifyReturn } from './spotify.ts';
+import { row, sub, group, jumpList, filterRows, toggleRow, reveal, settingsCss, type Group } from './settingsui.ts';
+import { openSearch } from './search.ts';
 
 export type IkTab = 'profiel' | 'instellingen' | 'account' | 'agenda' | 'privacy' | 'muzikantkaart' | 'wiebetaaldwat';
-const PANES: Record<IkTab, string> = { profiel: 'ikProfile', instellingen: 'ikSettings', account: 'ikAccount', agenda: 'ikAgenda', privacy: 'ikPrivacy', muzikantkaart: 'ikCard', wiebetaaldwat: 'ikWbw' };
+type Pane = Exclude<IkTab, 'account' | 'privacy'>;
+const PANES: Record<Pane, string> = { profiel: 'ikProfile', instellingen: 'ikSettings', agenda: 'ikAgenda', muzikantkaart: 'ikCard', wiebetaaldwat: 'ikWbw' };
 const TITLES: Record<IkTab, () => string> = { profiel: () => t('ik.myProfile'), instellingen: () => t('menu.settings'), account: () => t('menu.account'), agenda: () => t('agenda.mine'), privacy: () => t('ik.tabPrivacy'), muzikantkaart: () => t('ik.tabCard'), wiebetaaldwat: () => t('ik.tabWbw') };
-const SIGNED_OUT: IkTab[] = ['account', 'instellingen'];
-let tab: IkTab = 'profiel';
+let tab: Pane = 'profiel';
 
-export function showIk(t: IkTab) {
-  // In no band (tier geen): only the account and this device's settings.
+export function showIk(want: IkTab) {
+  // Signed out or in no band (tier geen): only Instellingen (this device, the account).
   const none = app.me?.tier === 'geen';
-  if (none && !SIGNED_OUT.includes(t)) { history.replaceState(null, '', '/ik/account'); t = 'account' }
-  tab = t;
-  for (const [k, id] of Object.entries(PANES)) $(id).hidden = k !== t;
-  // Signed out only Instellingen (this device) and Account (herstellen) work here.
+  // /ik/account and /ik/privacy are groups of Instellingen now; their URLs stay.
+  const at: GroupId | null = want === 'account' || want === 'privacy' ? want : null;
+  let pane: Pane = want === 'account' || want === 'privacy' ? 'instellingen' : want;
+  if ((!app.me || none) && pane !== 'instellingen') { history.replaceState(null, '', '/ik/instellingen'); pane = 'instellingen' }
+  tab = pane;
+  for (const [k, id] of Object.entries(PANES)) $(id).hidden = k !== pane;
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#ikTabs a')) {
-    const on = a.dataset.tab === t; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
-    a.hidden = (!app.me || none) && !SIGNED_OUT.includes(a.dataset.tab as IkTab);
+    const on = a.dataset.tab === pane; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    a.hidden = (!app.me || none) && a.dataset.tab !== 'instellingen';
   }
   fitTabs($('ikTabs'));
-  document.title = TITLES[t]() + ' · Akkoord';
-  $('ikCrew').hidden = !app.me || none || !['profiel', 'agenda'].includes(t);
-  if (t === 'profiel') { showProfile(); if (app.me) crewInbox() }
-  if (t === 'instellingen') {
-    spotifyReturn();
-    drawSettings(); loadMomentSwitch(() => { if (active() && tab === 'instellingen') drawSettings() });
-    void loadSpotify(() => { if (active() && tab === 'instellingen') drawSettings() });
-  }
-  if (t === 'account') showAccount();
-  if (t === 'agenda') showAgenda($('ikAgenda'));
-  if (t === 'privacy') showPrivacy($('ikPrivacy'));
-  if (t === 'muzikantkaart') showCardEditor();
-  if (t === 'wiebetaaldwat') showWbw($('ikWbw'));
+  document.title = TITLES[at ?? pane]() + ' · Akkoord';
+  $('ikCrew').hidden = !app.me || none || !['profiel', 'agenda'].includes(pane);
+  if (pane === 'profiel') { showProfile(); if (app.me) crewInbox() }
+  if (pane === 'instellingen') showSettings(at);
+  if (pane === 'agenda') showAgenda($('ikAgenda'));
+  if (pane === 'muzikantkaart') showCardEditor();
+  if (pane === 'wiebetaaldwat') showWbw($('ikWbw'));
 }
 const active = () => $('vIk').classList.contains('active');
 
@@ -152,60 +152,295 @@ function rangeHtml(k: string, spec: string) {
   return `<div class="row"><input type="range" data-range="${k}" min="${min}" max="${max}" step="${step}" value="${v}" aria-label="${k}"><output>${Math.round(v * 100)}%</output></div>`;
 }
 
+// ---------- the groups ----------
+type GroupId = 'jij' | 'weergave' | 'luisteren' | 'meldingen' | 'privacy' | 'account' | 'apparaten' | 'dit-apparaat' | 'gegevens' | 'ingrijpend';
+const ORDER: GroupId[] = ['jij', 'weergave', 'luisteren', 'meldingen', 'privacy', 'account', 'apparaten', 'dit-apparaat', 'gegevens', 'ingrijpend'];
+type State = 'out' | 'none' | 'band';
+const state = (): State => !app.me ? 'out' : app.me.tier === 'geen' ? 'none' : 'band';
+/** The groups that work for this person: signed out only this device's and Account herstellen. */
+function groupsFor(st: State): GroupId[] {
+  if (st === 'out') return ['weergave', 'luisteren', 'account', 'dit-apparaat'];
+  if (st === 'none') return ORDER.filter(g => g !== 'jij' && g !== 'privacy');
+  return ORDER;
+}
+const bandName = () => esc(app.me?.workspace.name ?? '');
+function groupInfo(id: GroupId): Group {
+  const title: Record<GroupId, string> = { jij: t('set.gJij', { band: bandName() }), weergave: t('set.gWeergave'), luisteren: t('set.gLuisteren'), meldingen: t('set.gMeldingen'), privacy: t('ik.tabPrivacy'),
+    account: t('menu.account'), apparaten: t('set.gApparaten'), 'dit-apparaat': t('set.device'), gegevens: t('set.gGegevens'), ingrijpend: t('set.gIngrijpend') };
+  const intro: Record<GroupId, string> = { jij: t('set.gJijIntro'), weergave: t('set.gWeergaveIntro'), luisteren: t('set.gLuisterenIntro'), meldingen: t('set.gMeldingenIntro'), privacy: t('set.gPrivacyIntro'),
+    account: t('set.gAccountIntro'), apparaten: t('set.gApparatenIntro'), 'dit-apparaat': t('set.gDeviceIntro'), gegevens: t('set.gGegevensIntro'), ingrijpend: t('set.gIngrijpendIntro') };
+  return { id, title: title[id], intro: intro[id], danger: id === 'ingrijpend', summary: summary(id) };
+}
+/** One short line per group, for the list of groups on a phone. */
+function summary(id: GroupId): string {
+  const me = app.me;
+  if (id === 'jij' && me) return esc([me.name, ...(me.usual ?? [])].join(' · '));
+  if (id === 'weergave') return esc([INSTRUMENTS.find(x => x.id === settings.instrument)?.name ?? '', settings.theme === 'auto' ? '' : settings.theme === 'dark' ? t('set.dark') : t('set.light')].filter(Boolean).join(' · '));
+  if (id === 'meldingen' && me) return t('set.browserIs', { v: notifySummary().toLowerCase() });
+  return '';
+}
+
+let built = '';
+/** The page's frame: header, filter, jump list, one section per group. Built once per person and language. */
+function buildSettings() {
+  const root = $('ikSettings'), st = state();
+  const key = [st, app.me?.id ?? 0, app.me?.tier ?? '', (app.me?.bands ?? []).map(b => b.slug + b.tier).join(','), t('menu.settings')].join('|');
+  if (built === key && root.querySelector('#ikSet')) return;
+  built = key;
+  settingsCss();
+  const groups = groupsFor(st);
+  const body: Partial<Record<GroupId, string>> = {
+    jij: '<div id="ikJij"></div>',
+    weergave: '<div id="ikWeergave"></div>',
+    luisteren: '<div id="ikLuisteren"></div>',
+    meldingen: '<div id="ikMeld"></div>',
+    privacy: '<div id="ikPrivacyBody"></div>',
+    account: accountRowsHtml(),
+    apparaten: devicesRowsHtml(),
+    'dit-apparaat': '<div id="ikDevice"></div>',
+    gegevens: dataRowsHtml(),
+    ingrijpend: '<div id="ikDanger"></div>',
+  };
+  const attrs: Partial<Record<GroupId, string>> = { privacy: 'id="ikPrivacy"', account: 'id="ikAccount"' };
+  root.innerHTML = `<div class="ikset" id="ikSet" data-at="">
+    <div class="iksethead"><h2>${t('menu.settings')}</h2><input type="search" id="ikFilter" placeholder="${esc(t('set.filter'))}" aria-label="${esc(t('set.filter'))}" autocomplete="off" enterkeyhint="search"></div>
+    <p class="small ikSync" id="ikSync">${syncLine()}</p>
+    <div class="iksetbody"><nav class="ikjump" id="ikJump" aria-label="${esc(t('menu.settings'))}"></nav>
+      <div class="ikgroups" id="ikGroups">${groups.map(g => group(groupInfo(g), body[g] ?? '', attrs[g])).join('')}
+        <p class="snone" id="ikNoHit" hidden>${t('set.noHit')} <a href="#" data-search-all>${t('set.searchAll')} ›</a></p></div></div></div>`;
+  watchGroups();
+}
+
+/** Redraw the groups drawn from this device's state (cheap, on every change). */
 function drawSettings() {
   const root = $('ikSettings');
   if ((document.activeElement as HTMLInputElement | null)?.matches?.('#ikSettings [data-range]')) return; // don't break a drag
-  const screen = new Set<string>(SCREEN_KEYS);
-  root.innerHTML = `<h2>${t('menu.settings')}</h2>${installHtml()}
-    <p class="small">${t('set.intro')}</p>
-    <p class="small ikSync" id="ikSync">${syncLine()}</p>${languageHtml()}` +
-    settingsList().map(([title, fields]) => `<h3>${title}</h3>` + fields.map(([k, label, opts, hint]) => {
-      const local = k in device;
-      return `<div class="field${local ? ' local' : ''}" data-field="${k}"><span>${label}${local ? ` <b class="devtag">${icon('device')} ${t('set.deviceTag')}</b>` : ''}</span>${typeof opts === 'string' ? rangeHtml(k, opts) : `<div class="seg">${opts.map(([v, l]) =>
-        `<button class="${String(settings[k]) === String(v) ? 'on' : ''}" data-set="${k}" data-v="${v}">${l}</button>`).join('')}</div>`}${hint ? `<span class="small">${hint}</span>` : ''}${screen.has(k)
-        ? `<label class="small devonly"><input type="checkbox" data-devonly="${k}"${local ? ' checked' : ''}> ${t('set.deviceOnly')}</label>` : ''}</div>`;
-    }).join('')).join('') +
-    `${spotifyHtml()}${momentSwitchHtml()}<div id="ikReminders"></div><div id="ikNotify">${notifyHtml()}</div><div id="ikMail"></div>
-    <h3>${t('set.device')}</h3>
-    ${offlineHtml()}
-    <div class="field"><span>${t('set.pedal')}</span><p class="small">${t('set.pedalHint')}</p><div class="row"><button data-ik="pedal">${icon('key')} ${t('set.pedalTest')}</button><button data-ik="tuner">${icon('note')} ${t('set.tune')}</button></div></div>
-    <div class="field"><span>${t('set.widths')}</span><div class="row"><button data-ik="widths">${t('set.widthsReset')}</button></div><span class="small">${t('set.widthsHint')}</span></div>`;
-  void showReminderSettings(root, refreshTalk);
+  if (!root.querySelector('#ikSet')) buildSettings();
+  const st = state();
+  const fill = (id: string, html: string) => { const el = document.getElementById(id); if (el) el.innerHTML = html };
+  $('ikJump').innerHTML = jumpList(groupsFor(st).map(groupInfo));
+  markJump(current);
+  const sync = document.getElementById('ikSync'); if (sync) sync.innerHTML = syncLine();
+  const [grepen, blad, akkoorden, podium, listen] = settingsList();
+  fill('ikWeergave', languageHtml() + [grepen, blad, akkoorden, podium].map(([title, fields]) => sub(title) + fields.map(fieldRow).join('')).join(''));
+  fill('ikLuisteren', listen[1].map(fieldRow).join('') + spotifyHtml());
+  if (st !== 'out') fill('ikMeld', meldingenHtml());
+  fill('ikDevice', deviceHtml());
+  if (st === 'band') fill('ikJij', jijHtml());
+  if (st !== 'out') fill('ikDanger', dangerHtml());
   void drawMailSettings();
+  const f = document.getElementById('ikFilter') as HTMLInputElement | null;
+  if (f?.value) runFilter(f.value);
 }
 
-/** Ik → Instellingen → Dit apparaat: one switch for all full memberships. */
-function offlineHtml() {
+const screen = () => new Set<string>(SCREEN_KEYS);
+/** One display setting as a row: value in words, the segmented control unfolds. */
+function fieldRow([k, label, opts, hint]: Field): string {
+  const local = k in device, v = settings[k];
+  const value = typeof opts === 'string' ? `${Math.round((v as number) * 100)}%` : opts.find(([o]) => String(o) === String(v))?.[1] ?? '';
+  const control = typeof opts === 'string' ? rangeHtml(k, opts) : `<div class="seg">${opts.map(([o, l]) =>
+    `<button class="${String(v) === String(o) ? 'on' : ''}" data-set="${k}" data-v="${o}">${l}</button>`).join('')}</div>`;
+  return row({ id: 'f-' + k, label, value: esc(String(value)), device: local, attrs: `data-field="${k}"`, words: [Array.isArray(opts) ? opts.map(o => o[1]).join(' ') : '', hint ?? '', k].join(' '),
+    editor: `${control}${hint ? `<span class="small">${hint}</span>` : ''}${screen().has(k) ? `<label class="small devonly"><input type="checkbox" data-devonly="${k}"${local ? ' checked' : ''}> ${t('set.deviceOnly')}</label>` : ''}` });
+}
+
+/** Jij in {band}: how your bandmates see you. Edited on Profiel for now. */
+function jijHtml(): string {
+  const me = app.me;
+  if (!me) return '';
+  const others = (me.bands ?? []).filter(b => b.slug !== band());
+  const usual = me.usual ?? [], some = (me.roles ?? []).filter(r => !usual.includes(r));
+  const roles = [usual.length ? `${t('set.rolesUsual')}: ${usual.map(esc).join(', ')}` : '', some.length ? `${t('set.rolesSome')}: ${some.map(esc).join(', ')}` : ''].filter(Boolean).join(' · ') || t('set.rolesNone');
+  const edit = (href: string) => `<a class="btn sm" href="${href}">${t('set.change')}</a>`;
+  return row({ id: 'jij-name', label: t('set.name'), value: esc(me.name), action: edit('/ik'), words: 'naam name' })
+    + row({ id: 'jij-photo', label: t('set.photo'), value: `${avatar(me, 24)} ${me.avatar ? t('set.photoOwn') : t('set.photoInitials')}`, action: edit('/ik'), words: 'foto avatar camera' })
+    + (tier() === 'lid' || tier() === 'invaller' ? row({ id: 'jij-roles', label: t('set.roles'), value: roles, action: edit('/ik#prRoles'), words: 'rollen instrumenten vast soms zang' })
+      + row({ id: 'jij-brings', label: t('set.brings'), action: edit('/ik#prBrings'), words: 'meenemen spullen versterker' }) : '')
+    + (others.length ? `<p class="small">${t('set.otherBands', { bands: others.map(b => esc(b.name)).join(', ') })} ${others.map(b => `<a href="/b/${esc(b.slug)}/ik/instellingen#jij" data-band-link>${t('set.toBand', { band: esc(b.name) })}</a>`).join(' · ')}</p>` : '');
+}
+
+/** Meldingen: this device, the other devices, e-mail, reminders per band, tips. */
+function meldingenHtml(): string {
+  return row({ id: 'notify', label: t('set.notifyRow'), labelId: 'ntHead', value: notifySummary(), device: true, words: 'meldingen notificaties push browser dit apparaat', editor: `<div id="ikNotify">${notifyHtml()}</div>` })
+    + row({ id: 'pushdevs', label: t('set.pushDevices'), value: pushDevicesSummary(), more: t('set.view'), words: 'pushdienst apparaten meldingen verwijderen', editor: pushDevicesHtml() })
+    + '<div id="ikMailRow"></div>'
+    + remindersRow()
+    + momentSwitchHtml();
+}
+
+/** Dit apparaat: install, offline, the pedal and tuner test, panel widths. */
+function deviceHtml(): string {
   const auto = autoOn();
   const seg = (on: boolean, yes: string, no: string, label: string) => `<div class="seg" role="group" aria-label="${label}"><button class="${on ? 'on' : ''}" data-ik="${yes}" aria-pressed="${on}">${t('common.on')}</button><button class="${on ? '' : 'on'}" data-ik="${no}" aria-pressed="${!on}">${t('common.off')}</button></div>`;
-  return `<div class="field fullonly ikoff"><span>${t('set.offline')}</span>
-      ${seg(auto, 'autoOn', 'autoOff', t('set.offlineLabel'))}
+  const install = installHtml();
+  return (install ? row({ id: 'install', label: t('set.install'), words: 'app beginscherm installeren homescreen', action: install }) : '')
+    + row({ id: 'offline', label: t('set.offline'), value: t(auto ? 'common.on' : 'common.off'), cls: 'fullonly ikoff', words: 'offline zonder internet bewaren cache opslag',
+      editor: `${seg(auto, 'autoOn', 'autoOff', t('set.offlineLabel'))}
       <span class="small">${t('set.offlineHint')}</span>
       <p class="small ikoffst" id="ikOff" role="status">${offlineSummary()}</p>
       ${auto ? safariAdvice() : ''}
-      <div class="row">${auto ? `<button data-ik="offline">${t('set.offlineNow')}</button>` : ''}<button data-ik="clearOffline" data-tip="${t('set.offlineClearTip')}">${t('set.offlineClear')}</button></div></div>`;
+      <div class="row">${auto ? `<button data-ik="offline">${t('set.offlineNow')}</button>` : ''}<button data-ik="clearOffline" data-tip="${t('set.offlineClearTip')}">${t('set.offlineClear')}</button></div>` })
+    + row({ id: 'test', label: t('set.test'), hint: t('set.pedalHint'), words: 'pedaal pedal bluetooth voetpedaal stemmen tuner stemapparaat',
+      action: `<button class="sm" data-ik="pedal">${icon('key')} ${t('set.pedal')}</button><button class="sm" data-ik="tuner">${icon('note')} ${t('set.tune')}</button>` })
+    + row({ id: 'widths', label: t('set.widths'), hint: t('set.widthsHint'), device: true, words: 'paneelbreedtes breedte zijpaneel',
+      action: `<button class="sm" data-ik="widths">${t('set.widthsReset')}</button>` });
+}
+
+/** Ingrijpend: leaving each band (its own confirmation), then the account itself. */
+function dangerHtml(): string {
+  const me = app.me;
+  if (!me) return '';
+  const list: MyBand[] = me.bands?.length ? me.bands : me.workspace.slug ? [{ id: me.workspace.id, name: me.workspace.name, slug: me.workspace.slug, member: me.id, unread: 0, tier: tier() }] : [];
+  const rows = list.map(b => {
+    const tr = b.slug === band() ? tier() : b.tier ?? 'lid', here = b.slug === band(), n = esc(b.name);
+    const [label, hint, go] = tr === 'lid' || tr === 'invaller' ? [t('set.leave', { band: n }), t('set.leaveHint'), t('set.leaveGo')]
+      : tr === 'aanhang' ? [t('set.unfollow', { band: n }), t('set.unfollowHint'), t('set.unfollowGo')]
+      : tr === 'wacht' ? [t('set.withdraw', { band: n }), t('set.withdrawHint'), t('set.withdrawGo')] : ['', '', ''];
+    if (!label) return '';
+    return row({ id: 'leave-' + b.slug, label, danger: true, value: here ? hint : `${hint} ${t('set.leaveSwitch', { band: n })}`, words: 'vertrekken uit de band stoppen niet meer volgen intrekken overdracht',
+      action: `<button class="sm" data-leave="${esc(b.slug)}">${go}</button>` });
+  }).join('');
+  return rows + (rows ? '<hr class="sdiv">' : '') + deleteRowHtml();
+}
+
+/** Start leaving the tab's band: the same action as in Leden or the band menu. */
+function leaveHere() {
+  const me = app.me, tr = tier();
+  if (!me) return;
+  if (tr === 'lid' || tr === 'invaller') void startDeparture(me.id, me.name);
+  else if (tr === 'aanhang' || tr === 'wacht') void leaveCurrent();
+}
+
+// ---------- jump list, groups in view, the filter ----------
+let current: GroupId | null = null;
+const phone = () => matchMedia('(max-width:720px)').matches;
+function markJump(g: GroupId | null) {
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('#ikJump a')) {
+    const on = a.dataset.jump === g; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+  }
+}
+let observer: IntersectionObserver | null = null;
+function watchGroups() {
+  observer?.disconnect();
+  if (typeof IntersectionObserver === 'undefined') return;
+  observer = new IntersectionObserver(es => {
+    if (phone()) return;
+    const top = es.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+    if (top) markJump((top.target as HTMLElement).dataset.group as GroupId);
+  }, { root: $('vIk'), rootMargin: '0px 0px -65% 0px' });
+  for (const g of document.querySelectorAll('#ikGroups .sgroup')) observer.observe(g);
+}
+
+/** Open a group: on a phone as its own page, wider as a scroll to it. */
+function openGroup(g: GroupId | null, scroll = true) {
+  current = g;
+  const set = document.getElementById('ikSet');
+  if (!set) return;
+  set.dataset.at = g ?? '';
+  for (const el of document.querySelectorAll<HTMLElement>('#ikGroups .sgroup')) el.classList.toggle('sgat', el.dataset.group === g);
+  markJump(g);
+  if (!scroll) return;
+  if (phone()) { $('vIk').scrollTop = 0; return }
+  const el = g && document.querySelector<HTMLElement>(`#ikGroups .sgroup[data-group="${g}"]`);
+  if (el) el.scrollIntoView({ block: 'start' });
+}
+
+/** The group (and maybe a spot in it) the URL asks for. */
+function fromLocation(at: GroupId | null): [GroupId | null, string] {
+  const h = decodeURIComponent(location.hash.slice(1)), p = /\/ik\/(account|privacy)\/?$/.exec(here())?.[1] as GroupId | undefined;
+  at ??= p ?? null;
+  if (h && (ORDER as string[]).includes(h)) return [h as GroupId, ''];
+  // Old anchors whose rows are drawn later (Spotify's return, mail, Privacy).
+  const later: Record<string, GroupId> = { diensten: 'luisteren', aMail: 'account', pvIn: 'privacy', pvRequests: 'privacy', personal: 'account', myDevices: 'apparaten' };
+  if (later[h] && !document.getElementById(h)) return [later[h], ''];
+  if (h && /^[A-Za-z][\w-]*$/.test(h)) {
+    const el = document.getElementById(h), g = el?.closest<HTMLElement>('.sgroup')?.dataset.group as GroupId | undefined;
+    if (g) return [g, h];
+  }
+  return [at, ''];
+}
+
+function runFilter(term: string) {
+  const groups = document.getElementById('ikGroups');
+  if (!groups) return;
+  const n = filterRows(groups, term);
+  $('ikSet').classList.toggle('filtering', !!term.trim());
+  $('ikNoHit').hidden = !term.trim() || n > 0;
+}
+
+let quiet = false; // a redraw for a changed person: stay where the reader is
+function showSettings(at: GroupId | null) {
+  spotifyReturn();
+  buildSettings();
+  drawSettings();
+  const redraw = () => { if (active() && tab === 'instellingen') drawSettings() };
+  loadMomentSwitch(redraw);
+  void loadSpotify(redraw);
+  void showAccount();
+  if (state() === 'band') void showPrivacy($('ikPrivacyBody'));
+  if (state() !== 'out') { void loadPushDevices(redraw); void loadReminders(redraw) }
+  const [g, spot] = fromLocation(at);
+  openGroup(g, false);
+  if (!quiet) requestAnimationFrame(() => {
+    const el = spot ? document.getElementById(spot) : null;
+    if (el) { reveal(el); (el.closest('.srow') ?? el).scrollIntoView({ block: 'start' }) }
+    else openGroup(g);
+  });
+  // A leave row of another band switched here: start it now.
+  const q = new URLSearchParams(location.search);
+  if (q.has('vertrek')) { history.replaceState(history.state, '', location.pathname + '#ingrijpend'); leaveHere() }
+}
+
+/** Every row of Instellingen in the search (places.ts), with its group. */
+function places(): Place[] {
+  const P = (...p: string[]) => [t('rail.ik'), t('menu.settings'), ...p].join(' → ');
+  const [grepen, blad, akkoorden, podium, listen] = settingsList();
+  const fields = ([section, fields]: [string, Field[]], g: string, hash: string): Place[] => fields.map(([k, label, opts, hint]) => ({
+    title: label, where: P(g, section), href: '/ik/instellingen#' + hash, at: `#ikSettings [data-field="${k}"]`,
+    words: [Array.isArray(opts) ? opts.map(o => o[1]).join(' ') : '', hint ?? '', k].join(' '),
+  }));
+  const own = (title: string, g: GroupId, at: string, words: string): Place => ({ title, where: P(groupInfo(g).title), href: '/ik/instellingen#' + g, at, words });
+  return [
+    ...[grepen, blad, akkoorden, podium].flatMap(x => fields(x, t('set.gWeergave'), 'weergave')),
+    ...fields([t('set.gLuisteren'), listen[1]], t('set.gLuisteren'), 'luisteren').map(p => ({ ...p, where: P(t('set.gLuisteren')) })),
+    own(t('lang.h'), 'weergave', '#langField', 'taal language vertaling'),
+    own(t('set.notifyRow'), 'meldingen', '[data-row=notify]', 'meldingen op dit apparaat notificaties push browser'),
+    own(t('set.pushDevices'), 'meldingen', '[data-row=pushdevs]', 'pushdienst apparaten meldingen'),
+    own(t('set.remindersRow'), 'meldingen', '[data-row=reminders]', 'herinneringen herinneren stemmen beschikbaarheid'),
+    own(t('set.signinRow'), 'account', '#signinH', 'passkey wachtwoord gebruikersnaam inloggen'),
+    own(t('set.linkRow'), 'account', '[data-row=link]', 'koppelen koppelcode twee accounts'),
+    own(t('set.pairRow'), 'apparaten', '[data-row=pair]', 'ander apparaat inloggen koppelen goedkeuren'),
+    own(t('set.test'), 'dit-apparaat', '[data-ik=pedal]', 'pedaal pedal tuner stemmen testen'),
+    own('Mijn gegevens downloaden', 'gegevens', '#aExport', 'download export zip gegevens'),
+    own('Account verwijderen', 'ingrijpend', '#aDelete', 'account verwijderen opzeggen'),
+    own(t('set.gIngrijpend'), 'ingrijpend', '#ikDanger', 'vertrekken uit de band niet meer volgen intrekken'),
+  ];
 }
 
 export function initIk() {
-  // Ik → Instellingen → <section> in the search, in the language on screen.
-  registerPlaces(() => settingsList().flatMap(([section, fields]) => fields.map(([k, label, opts, hint]) => ({
-    title: label, where: [t('rail.ik'), t('menu.settings'), section].join(' → '), href: '/ik/instellingen', at: `#ikSettings [data-field="${k}"]`,
-    words: [Array.isArray(opts) ? opts.map(o => o[1]).join(' ') : '', hint ?? '', k].join(' '),
-  }))));
+  registerPlaces(places);
   initProfile();
   initAccount();
-  initPrivacy(() => active() && tab === 'privacy');
+  initPrivacy(() => active() && tab === 'instellingen');
   const root = $('ikSettings');
+  const redraw = () => { if (active() && tab === 'instellingen') drawSettings() };
   initInstall(root);
   wireLanguage(root);
-  wireNotify(root, () => { if (active() && tab === 'instellingen') drawSettings() });
-  wireMomentSwitch(root, () => { if (active() && tab === 'instellingen') drawSettings() });
-  wireSpotify(root, () => { if (active() && tab === 'instellingen') drawSettings() });
+  wireNotify(root, redraw);
+  wireMomentSwitch(root, redraw);
+  wireSpotify(root, redraw);
+  wireReminders(root, redraw, refreshTalk);
   root.addEventListener('input', e => {
-    const r = (e.target as HTMLElement).closest<HTMLInputElement>('[data-range]');
+    const el = e.target as HTMLElement;
+    if (el.id === 'ikFilter') { runFilter((el as HTMLInputElement).value); return }
+    const r = el.closest<HTMLInputElement>('[data-range]');
     if (!r) return;
     r.nextElementSibling!.textContent = Math.round(+r.value * 100) + '%';
     setSetting(r.dataset.range as keyof Settings, +r.value as never);
+  });
+  root.addEventListener('keydown', e => {
+    const f = e.target as HTMLInputElement;
+    if (f.id === 'ikFilter' && e.key === 'Escape' && f.value) { e.stopPropagation(); f.value = ''; runFilter('') }
   });
   root.addEventListener('change', e => {
     const c = (e.target as HTMLElement).closest<HTMLInputElement>('[data-devonly]');
@@ -214,6 +449,25 @@ export function initIk() {
   });
   root.addEventListener('click', async e => {
     const el = e.target as HTMLElement;
+    const u = el.closest<HTMLElement>('[data-unfold]');
+    if (u) { toggleRow(u); return }
+    const j = el.closest<HTMLAnchorElement>('[data-jump]');
+    if (j && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      const g = (j.dataset.jump || null) as GroupId | null;
+      const path = '/ik/instellingen' + (g ? '#' + g : '');
+      if (here() + location.hash !== path) history.pushState(null, '', path);
+      openGroup(g);
+      return;
+    }
+    if (el.closest('[data-search-all]')) { e.preventDefault(); openSearch(($('ikFilter') as HTMLInputElement).value); return }
+    const lv = el.closest<HTMLElement>('[data-leave]');
+    if (lv) {
+      const slug = lv.dataset.leave!;
+      if (slug === band()) leaveHere(); else switchTo(slug, '/ik/instellingen?vertrek=1#ingrijpend');
+      return;
+    }
+    if (dataRightsClick(el)) return;
     const b = el.closest<HTMLElement>('[data-set]');
     if (b) {
       const k = b.dataset.set as keyof Settings, v = b.dataset.v!;
@@ -249,9 +503,9 @@ export function initIk() {
       toast(t('set.widthsBack'), 3000);
     }
   });
-  on('settings', () => { if (active() && tab === 'instellingen') drawSettings() });
+  on('settings', redraw);
   onOfflineChange(() => { const el = document.getElementById('ikOff'); if (el) el.innerHTML = offlineSummary() });
   onSync(() => { const s = document.getElementById('ikSync'); if (s) s.innerHTML = syncLine() });
-  on('me', () => { if (active()) showIk(tab) });
+  on('me', () => { if (active()) { quiet = true; try { showIk(tab) } finally { quiet = false } } });
   // The profile redraws the changed controls itself. A second fetch here could replace a focused role picker.
 }

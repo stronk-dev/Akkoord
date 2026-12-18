@@ -1,0 +1,207 @@
+// The row pattern of Instellingen (UX §4ad, U40a): one helper for every
+// settings row, group, jump list and the in-page filter. A row is a label
+// (left), its current value in plain words (right, muted), then *Wijzigen*
+// (which unfolds the editor under the row) or an inline control (a switch or
+// a button). Editors stay in the page while folded, so a redraw, the search
+// (places.ts land) and a deep link can reach them. Pure HTML builders plus
+// small DOM helpers that only touch the document when called.
+
+import { t } from './i18n.ts';
+import { icon } from './icons.ts';
+
+export interface Row {
+  /** Stable id: the fold state and the filter key. */
+  id: string;
+  label: string;
+  /** Current value, plain words (HTML allowed, already escaped). */
+  value?: string;
+  /** One short line under the label. */
+  hint?: string;
+  /** Folded editor: *Wijzigen* (or `more`) unfolds it under the row. */
+  editor?: string;
+  /** Inline control instead of an editor: a switch or a button. */
+  action?: string;
+  /** The unfold button's word (*Bekijken* for lists). */
+  more?: string;
+  /** Extra words for the filter (the place words of the search). */
+  words?: string;
+  /** Held only on this device (the *dit apparaat* tag). */
+  device?: boolean;
+  /** Unfolded on first draw. */
+  open?: boolean;
+  /** Extra attributes on the row element (data-field, id, class). */
+  attrs?: string;
+  cls?: string;
+  /** id on the label (an old anchor: langH, signinH, …). */
+  labelId?: string;
+  /** A danger row (Ingrijpend). */
+  danger?: boolean;
+  /** id on the value, for a module that fills it in later. */
+  valueId?: string;
+}
+
+/** Rows the person unfolded: kept across redraws of the page. */
+const opened = new Set<string>();
+const closed = new Set<string>();
+export const isOpen = (r: Pick<Row, 'id' | 'open'>) => opened.has(r.id) || (!!r.open && !closed.has(r.id));
+export function setOpen(id: string, on: boolean) {
+  if (on) { opened.add(id); closed.delete(id) } else { opened.delete(id); closed.add(id) }
+}
+
+const attr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const plain = (s: string) => s.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+
+/** One settings row. */
+export function row(r: Row): string {
+  const open = !!r.editor && isOpen(r);
+  const tag = r.device ? ` <b class="devtag">${icon('device')} ${t('set.deviceTag')}</b>` : '';
+  const words = attr([plain(r.label), plain(r.value ?? ''), plain(r.hint ?? ''), r.words ?? ''].join(' '));
+  const btn = r.editor ? `<button type="button" class="sm srbtn" data-unfold="${attr(r.id)}" aria-expanded="${open}" aria-controls="sre-${attr(r.id)}">${r.more ?? t('set.change')}</button>` : r.action ?? '';
+  return `<div class="srow${r.danger ? ' srdanger' : ''}${r.device ? ' local' : ''}${r.cls ? ' ' + r.cls : ''}" data-row="${attr(r.id)}" data-words="${words}"${r.attrs ? ' ' + r.attrs : ''}>
+    <div class="srhead"><span class="srl"><span class="srlab"${r.labelId ? ` id="${r.labelId}"` : ''}>${r.label}</span>${tag}${r.hint ? `<span class="small srhint">${r.hint}</span>` : ''}</span>
+      <span class="srv"${r.valueId ? ` id="${r.valueId}"` : ''}>${r.value ?? ''}</span><span class="sra">${btn}</span></div>
+    ${r.editor ? `<div class="sred" id="sre-${attr(r.id)}"${open ? '' : ' hidden'}>${r.editor}</div>` : ''}</div>`;
+}
+
+/** A small heading inside a group (Grepen, Blad, … in Weergave en muziek). */
+export const sub = (title: string) => `<h4 class="ssub">${title}</h4>`;
+
+export interface Group { id: string; title: string; intro?: string; summary?: string; danger?: boolean }
+
+/** A group: heading, one-liner, then its rows (body). */
+export function group(g: Group, body: string, attrs = ''): string {
+  return `<section class="sgroup${g.danger ? ' sgdanger' : ''}" data-group="${g.id}"${attrs ? ' ' + attrs : ''}>
+    <h3 class="sgh"><a class="sgback" href="/ik/instellingen" data-jump="" aria-label="${attr(t('set.backToAll'))}">${icon('back')}</a><span>${g.title}</span></h3>
+    ${g.intro ? `<p class="small sgi">${g.intro}</p>` : ''}${body}</section>`;
+}
+
+/** The jump list: one link per group; on a phone the list of groups itself. */
+export function jumpList(groups: Group[]): string {
+  return groups.map(g => `<a href="/ik/instellingen#${g.id}" data-jump="${g.id}"${g.danger ? ' class="jdanger"' : ''}><span class="jt">${g.title}</span>${g.summary ? `<span class="small js">${g.summary}</span>` : ''}${icon('right')}</a>`).join('');
+}
+
+/** Filter words: lower case, no accents, letters and digits only. */
+export const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+/** Every typed word appears in the row's words. */
+export function matches(words: string, term: string): boolean {
+  const want = fold(term).split(' ').filter(Boolean);
+  if (!want.length) return true;
+  const have = fold(words);
+  return want.every(w => have.includes(w));
+}
+
+/** Narrow root to the rows matching term (headings kept); the number shown. */
+export function filterRows(root: HTMLElement, term: string): number {
+  let shown = 0;
+  for (const g of root.querySelectorAll<HTMLElement>('.sgroup')) {
+    let inGroup = 0;
+    // A row inside another row's editor counts with its outer row.
+    for (const r of g.querySelectorAll<HTMLElement>('.srow')) {
+      if (r.parentElement?.closest('.srow')) continue;
+      const hit = matches(r.dataset.words ?? '', term);
+      r.classList.toggle('srmiss', !hit);
+      if (hit) inGroup++;
+    }
+    for (const h of g.querySelectorAll<HTMLElement>('.ssub')) {
+      let n = h.nextElementSibling, any = false;
+      while (n && !n.classList.contains('ssub')) { if (n.classList.contains('srow') && !n.classList.contains('srmiss')) any = true; n = n.nextElementSibling }
+      h.classList.toggle('srmiss', !any && !!term.trim());
+    }
+    g.classList.toggle('sgmiss', !inGroup && !!term.trim());
+    shown += inGroup;
+  }
+  root.classList.toggle('filtering', !!term.trim());
+  return shown;
+}
+
+/** Unfold (or fold) the row of a [data-unfold] button. */
+export function toggleRow(b: HTMLElement, force?: boolean) {
+  const id = b.dataset.unfold!, r = b.closest<HTMLElement>('.srow'), ed = r?.querySelector<HTMLElement>(':scope > .sred');
+  if (!ed) return;
+  const on = force ?? ed.hidden;
+  ed.hidden = !on;
+  b.setAttribute('aria-expanded', String(on));
+  setOpen(id, on);
+}
+
+/** Make el visible: open its group (a page of its own on a phone) and
+ *  unfold every folded row around it. */
+export function reveal(el: Element | null) {
+  const g = el?.closest<HTMLElement>('.sgroup'), set = el?.closest<HTMLElement>('.ikset');
+  if (g && set && set.dataset.at !== g.dataset.group) {
+    set.dataset.at = g.dataset.group ?? '';
+    for (const x of set.querySelectorAll<HTMLElement>('.sgroup')) x.classList.toggle('sgat', x === g);
+  }
+  for (let e = el?.closest<HTMLElement>('.sred[hidden]'); e; e = e.parentElement?.closest<HTMLElement>('.sred[hidden]') ?? null) {
+    const b = e.parentElement?.querySelector<HTMLElement>(':scope > .srhead [data-unfold]');
+    if (b) toggleRow(b, true); else e.hidden = false;
+  }
+}
+
+/** A switch (an on/off row's inline control). */
+export const toggle = (id: string, on: boolean, label: string, more = '') =>
+  `<label class="sw"><input type="checkbox" role="switch" id="${id}"${on ? ' checked' : ''}${more ? ' ' + more : ''}><span class="swk" aria-hidden="true"></span><span class="vh">${label}</span></label>`;
+
+let styled = false;
+export function settingsCss() {
+  if (styled || typeof document === 'undefined') return;
+  styled = true;
+  const s = document.createElement('style');
+  s.textContent = `
+.ikset{display:grid;gap:10px}
+.iksethead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.iksethead input{flex:1 1 220px;max-width:340px}
+.iksetbody{display:grid;grid-template-columns:190px minmax(0,1fr);gap:0 22px;align-items:start}
+.ikjump{position:sticky;top:0;display:grid;gap:1px;padding:4px 0}
+.ikjump a{display:flex;align-items:center;gap:6px;min-height:34px;padding:4px 10px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:14px}
+.ikjump a .js,.ikjump a>.ic{display:none}
+.ikjump a:hover{background:var(--card)}
+.ikjump a.on{background:var(--card);font-weight:600;box-shadow:inset 3px 0 0 var(--ink)}
+.ikjump a.jdanger{margin-top:8px;color:light-dark(#a11e18,#ff9789)}
+.ikgroups{display:grid;gap:22px;min-width:0}
+.sgroup{scroll-margin-top:8px;min-width:0}
+.sgroup>.sgh{display:flex;align-items:center;gap:6px;font-size:17px;margin:0 0 2px}
+.sgroup>.sgi{margin:0 0 6px}
+.sgback{display:none}
+.sgdanger{border-top:2px solid light-dark(#e8c4bd,#5a2a24);padding-top:14px}
+.sgdanger>.sgh{color:light-dark(#a11e18,#ff9789)}
+.ssub{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:14px 0 2px}
+.srow{border-bottom:1px solid var(--line);min-width:0}
+.srow.local{border-left:3px solid var(--sup);padding-left:9px}
+.srhead{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto;gap:4px 12px;align-items:center;min-height:48px;padding:6px 0}
+.srl{display:grid;gap:1px;min-width:0}.srlab{font-weight:500;overflow-wrap:anywhere}
+.srl .devtag{justify-self:start}
+.srv{color:var(--mut);font-size:14px;overflow-wrap:anywhere;min-width:0}
+.sra{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.sred{padding:2px 0 14px;display:grid;gap:8px;min-width:0}
+.sred>.field:first-child{margin-top:0}
+.srdanger .srlab{color:light-dark(#a11e18,#ff9789)}
+.srmiss,.sgmiss{display:none!important}
+.sw{position:relative;display:inline-flex;align-items:center;min-height:38px;cursor:pointer}
+.sw input{position:absolute;opacity:0;width:44px;height:26px;margin:0;cursor:pointer}
+.swk{width:44px;height:26px;border-radius:13px;background:var(--line);position:relative;transition:background .15s}
+.swk::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--bg);box-shadow:0 1px 2px #0004;transition:transform .15s}
+.sw input:checked+.swk{background:var(--action)}.sw input:checked+.swk::after{transform:translateX(18px)}
+.sw input:focus-visible+.swk{outline:3px solid var(--sup);outline-offset:2px}
+.sw input:disabled+.swk{opacity:.5}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ikset .snone{padding:10px 0}
+.ikset.filtering .ikjump{visibility:hidden}
+@media (max-width:720px){
+  .iksetbody{grid-template-columns:minmax(0,1fr)}
+  .ikjump{position:static;gap:0}
+  .ikjump a{display:grid;grid-template-columns:minmax(0,1fr) auto;min-height:56px;border-bottom:1px solid var(--line);border-radius:0;padding:6px 2px}
+  .ikjump a .jt{font-weight:600}.ikjump a .js{display:block;grid-column:1}.ikjump a>.ic{display:block;grid-row:1/span 2;grid-column:2;width:18px;height:18px;color:var(--mut)}
+  .ikjump a.on{box-shadow:none;background:none}
+  .ikset:not(.filtering)[data-at=""] .ikgroups{display:none}
+  .ikset:not(.filtering):not([data-at=""]) .ikjump{display:none}
+  .ikset:not(.filtering):not([data-at=""]) .sgroup:not(.sgat){display:none}
+  .ikset.filtering .ikjump{display:none}
+  .ikset:not(.filtering) .sgback{display:inline-flex;align-items:center;min-height:44px;min-width:36px;color:var(--ink)}
+  .srhead{grid-template-columns:minmax(0,1fr) auto;min-height:44px}
+  .srv{grid-column:1;grid-row:2;font-size:13px}
+  .sra{grid-column:2;grid-row:1/span 2}
+  .sgdanger{border-top:0;padding-top:0}
+}`;
+  document.head.append(s);
+}

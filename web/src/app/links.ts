@@ -233,7 +233,7 @@ export function initAccess(onMembers: () => void) {
     if (ref) revoke(b, ref);
   };
   root.addEventListener('click', click);
-  $('ikAccount').addEventListener('click', click);
+  $('ikSettings').addEventListener('click', click); // Instellingen → Apparaten: approving your own device
   on('me', () => {
     ++current;
     last = '';

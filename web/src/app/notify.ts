@@ -195,23 +195,49 @@ export function initNotify() {
   addEventListener('storage', e => { if (e.key === KEY) { reopenLive(); tell() } });
 }
 
-// ---------- Ik → Instellingen ----------
-/** "Meldingen op dit apparaat" (ik.ts puts it under Dit apparaat). */
+// ---------- Ik → Instellingen → Meldingen ----------
+/** The value of the "Op dit apparaat" row: Aan · 4 van 6 soorten, or Uit. */
+export function notifySummary(): string {
+  if (!app.me || !supported()) return t('common.off');
+  const p = pref(), on = p.on && permission() === 'granted';
+  return on ? t('set.notifyOn', { n: p.kinds.length, all: NOTIFY_KINDS.length }) : permission() === 'denied' ? t('set.notifyBlocked') : t('common.off');
+}
+
+/** "Op dit apparaat": the editor of its row (ik.ts puts it in Meldingen). */
 export function notifyHtml(): string {
   const p = pref(), perm = permission();
-  const head = `<h3 id="ntHead">${t('set.notifyH')}</h3>`;
-  if (!app.me) return head + `<p class="small" id="ntNote">Meld je aan om meldingen te krijgen.</p>`;
-  if (!supported()) return head + `<p class="small" id="ntNote">Deze browser kan geen meldingen tonen.</p>`;
+  if (!app.me) return `<p class="small" id="ntNote">Meld je aan om meldingen te krijgen.</p>`;
+  if (!supported()) return `<p class="small" id="ntNote">Deze browser kan geen meldingen tonen.</p>`;
   const on = p.on && perm === 'granted';
   const note = perm === 'denied' ? `${icon('warn')} Je browser blokkeert meldingen van Akkoord. Sta ze toe in de site-instellingen van je browser en zet dit daarna weer aan.`
     : info && !info.push ? `${icon('lock')} <b>Uitgezet door de beheerder</b>: je krijgt alleen meldingen zolang Akkoord open is, ook op de achtergrond.`
     : !pushable() ? `Deze browser geeft alleen meldingen zolang Akkoord open is. Op iPhone en iPad: zet Akkoord eerst op je beginscherm.`
     : `Ook als Akkoord dicht is: de melding gaat dan versleuteld via de pushdienst van je browsermaker (Google, Mozilla of Apple), die ziet dat er iets binnenkomt maar niet wat.`;
-  return head + `<div class="ntbox" id="ntBox">
+  return `<div class="ntbox" id="ntBox">
     <label class="ntsw"><input type="checkbox" id="ntOn"${on ? ' checked' : ''}> <span><b>Meldingen van je browser</b><br><span class="small">Standaard uit; geldt alleen voor deze browser op dit apparaat.</span></span></label>
     <p class="small" id="ntNote" data-admin-off="${info && !info.push ? 1 : 0}">${note}</p>
     <div class="ntkinds" id="ntKinds"${on ? '' : ' hidden'}>${NOTIFY_KINDS.map(([k, l, h]) => `<label class="ntsw"><input type="checkbox" data-ntkind="${k}"${p.kinds.includes(k) ? ' checked' : ''}> <span>${esc(l)}${h ? `<br><span class="small">${esc(h)}</span>` : ''}</span></label>`).join('')}
     <p class="small">Nooit: momentkaarten, weekoverzichten of reclame.</p></div></div>`;
+}
+
+// The devices that get notifications through a push service (they moved
+// here from Privacy): each removable. Loaded when Instellingen opens.
+interface PushDevice { id: number; device: string; service: string; kinds: string[]; created_at: number; last_ok_at?: number; this?: boolean }
+let devices: PushDevice[] | null = null;
+/** Fetch the list; redraw() draws Meldingen again. */
+export async function loadPushDevices(redraw: () => void) {
+  if (!app.me) { devices = null; return }
+  const r = await api<{ devices: PushDevice[] }>('GET', '/api/push/devices', undefined, true);
+  const next = r.ok ? r.j.devices : [];
+  if (JSON.stringify(next) !== JSON.stringify(devices)) { devices = next; redraw() }
+}
+/** The value of the row: "2 · laatst: iPhone". */
+export const pushDevicesSummary = () => !devices ? '' : devices.length ? `${devices.length} · ${esc(devices[0].device || 'Browser')}${devices.length > 1 ? ' …' : ''}` : t('set.none');
+export function pushDevicesHtml(): string {
+  const list = devices ?? [];
+  return `<p class="small">Apparaten die een melding krijgen als Akkoord dicht is. Die gaat versleuteld via de pushdienst van de browsermaker: die ziet dat er iets binnenkomt, niet wat.</p>
+    <ul class="tkcards" id="pvPush">${list.map(d => `<li data-push="${d.id}"><span class="grow">${icon('bell')} <b>${esc(d.device || 'Browser')}</b>${d.this ? ' <span class="small">(dit apparaat)</span>' : ''}<br><span class="small">via ${esc(d.service)} · sinds ${new Date(d.created_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' })} · ${esc(d.kinds.map(k => KIND_LABEL[k] ?? k).join(', '))}</span></span>
+      <span class="acts"><button class="sm" data-pushdel="${d.id}">Verwijderen</button></span></li>`).join('') || '<li class="small">Geen.</li>'}</ul>`;
 }
 
 let css = false;
@@ -229,6 +255,15 @@ export function wireNotify(root: HTMLElement, redraw: () => void) {
     if (t.id === 'ntOn') { t.disabled = true; await setNotify(t.checked); redraw() }
     else if (t.dataset.ntkind) await setNotifyKind(t.dataset.ntkind, t.checked);
   });
+  root.addEventListener('click', async e => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-pushdel]');
+    if (!b) return;
+    const r = await api('DELETE', `/api/push/devices/${b.dataset.pushdel}`);
+    toast(r.ok ? 'Verwijderd: dat apparaat krijgt geen meldingen meer als Akkoord dicht is.' : 'Lukte niet.', 4000);
+    if (r.ok && b.closest('li')?.textContent?.includes('(dit apparaat)')) await forgetDevice(); // this device: its switch goes off too
+    await loadPushDevices(redraw);
+  });
+  onLive(e => { if (e.type === 'changed' && e.topic === 'push' && root.isConnected && !root.hidden) void loadPushDevices(redraw) });
   onNotifyChange(redraw);
   if (app.me && !info) pushInfo().then(() => redraw());
 }

@@ -63,8 +63,8 @@ try {
   {
     const nl = cat('nl');
     check(await A.ev(`return ${own('[data-nav=liedjes]')}==='Liedjes'&&${own('[data-nav=ik]')}==='Ik'&&${own('#ikTabs [data-tab=instellingen]')}==='Instellingen'&&document.getElementById('railIk').dataset.tip===${JSON.stringify(nl['rail.ikTip'])}`), 'Dutch member: rail and Ik tabs unchanged');
-    check(await A.ev(`const h=[...document.querySelectorAll('#ikSettings h3')].map(e=>e.textContent);return ['Grepen','Blad','Akkoorden','Podium en app','Luisteren','Dit apparaat'].every(x=>h.includes(x))`), 'Dutch member: Instellingen headings unchanged',
-      await A.ev(`return [...document.querySelectorAll('#ikSettings h3')].map(e=>e.textContent)`));
+    check(await A.ev(`const h=[...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent);return ['Jij in Talen','Weergave en muziek','Grepen','Blad','Akkoorden','Podium en app','Luisteren en diensten','Meldingen','Privacy','Account','Apparaten','Dit apparaat','Je gegevens en hulp','Ingrijpend'].every(x=>h.includes(x))`), 'Dutch member: Instellingen in ten groups, Weergave with its four blocks',
+      await A.ev(`return [...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent)`));
   }
   // Anna's Dutch recovery words, used later from an English page.
   await A.go('/ik/account');
@@ -119,7 +119,7 @@ try {
     check(await P.ev(`return document.getElementById('langMachine')?.textContent.trim()===${JSON.stringify(c['lang.machine'])}&&document.getElementById('langImprove')?.textContent.trim()===${JSON.stringify(c['lang.improve'])}`), `${lang}: marked as machine translation, with "${c['lang.improve']}"`);
     check(await P.ev(`return ['Nederlands','English','Deutsch','Français'].every(n=>[...document.querySelectorAll('[data-lang]')].some(b=>b.textContent===n))`), `${lang}: every language named in itself`);
     if (lang === 'de') {
-      for (const [w, h] of [[390, 844], [1440, 900]]) { await P.size(w, h); check(await fits(P, '#langField') === true, `de: Taal fits at ${w}`, await fits(P, '#langField')); await shot(P, `de-settings-${w}`) }
+      for (const [w, h] of [[390, 844], [1440, 900]]) { await P.size(w, h); if (w === 390) { await P.go('/ik/instellingen#weergave'); await P.until(`return document.getElementById('langField')?.offsetWidth>0`) } check(await fits(P, '#langField') === true, `de: Taal fits at ${w}`, await fits(P, '#langField')); await shot(P, `de-settings-${w}`) }
       await P.size(1440, 900);
       await P.click('#langImprove');
       check(await P.until(`return document.getElementById('langDlg')?.open&&document.getElementById('langDlgH').textContent.includes('Übersetzung verbessern')`), 'de: the suggestion form');
@@ -196,17 +196,18 @@ try {
     // Ik: tabs, Instellingen headings and fields.
     await P.go('/ik/instellingen');
     check(await P.until(`return ${own('#ikTabs [data-tab=instellingen]')}===${JSON.stringify(c['menu.settings'])}&&${own('#ikTabs [data-tab=agenda]')}===${JSON.stringify(c['rail.agenda'])}&&${own('#ikTabs [data-tab=profiel]')}===${JSON.stringify(c['ik.tabProfiel'])}&&document.querySelector('#ikSettings h2')?.textContent===${JSON.stringify(c['menu.settings'])}`), `${lang}: Ik tabs and the Instellingen title`);
-    const heads = [c['rail.grepen'], c['songs.sheetLabel'], c['set.chords'], c['set.stageApp'], c['set.listen'], c['set.device'], c['set.notifyH']];
-    check(await P.until(`const h=[...document.querySelectorAll('#ikSettings h3')].map(e=>e.textContent);return ${JSON.stringify(heads)}.every(x=>h.includes(x))`), `${lang}: Instellingen headings`,
-      await P.ev(`return [...document.querySelectorAll('#ikSettings h3')].map(e=>e.textContent)`));
-    check(await P.ev(`return document.title.startsWith(${JSON.stringify(c['menu.settings'])})&&document.querySelector('[data-field=stageLight]>span')?.textContent.startsWith(${JSON.stringify(c['set.stageLight'])})&&document.querySelector('[data-set=theme][data-v=dark]')?.textContent===${JSON.stringify(c['set.dark'])}`), `${lang}: fields and options (${c['set.stageLight']}, ${c['set.dark']})`);
+    const heads = [c['rail.grepen'], c['songs.sheetLabel'], c['set.chords'], c['set.stageApp'], c['set.gWeergave'], c['set.gLuisteren'], c['set.gMeldingen'], c['set.device'], c['set.gIngrijpend']];
+    check(await P.until(`const h=[...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent);return ${JSON.stringify(heads)}.every(x=>h.includes(x))`), `${lang}: Instellingen headings`,
+      await P.ev(`return [...document.querySelectorAll('#ikSettings h3,#ikSettings h4')].map(e=>e.textContent)`));
+    check(await P.ev(`return document.getElementById('ikFilter')?.placeholder===${JSON.stringify(c['set.filter'])}&&document.querySelector('[data-row=notify] .srlab')?.textContent===${JSON.stringify(c['set.notifyRow'])}`), `${lang}: the filter and the rows in ${lang}`);
+    check(await P.ev(`return document.title.startsWith(${JSON.stringify(c['menu.settings'])})&&document.querySelector('[data-field=stageLight] .srlab')?.textContent.startsWith(${JSON.stringify(c['set.stageLight'])})&&document.querySelector('[data-set=theme][data-v=dark]')?.textContent===${JSON.stringify(c['set.dark'])}`), `${lang}: fields and options (${c['set.stageLight']}, ${c['set.dark']})`);
     if (lang === 'de') for (const [w, h] of [[390, 844], [1440, 900]]) { await P.size(w, h); check(await fits(P, '#ikSettings') === true, `de: Einstellungen fit at ${w}`, await fits(P, '#ikSettings')); await shot(P, `de-instellingen-${w}`) }
     await P.size(1440, 900);
     // The search shows the path as it reads on screen.
     await P.click('#srchBtn');
     await P.until(`return !document.getElementById('srch').hidden`);
     await P.ev(typeQ(c['set.stageLight']));
-    const path = [c['rail.ik'], c['menu.settings'], c['set.stageApp']].join(' → ');
+    const path = [c['rail.ik'], c['menu.settings'], c['set.gWeergave'], c['set.stageApp']].join(' → ');
     check(await P.until(`const o=[...document.querySelectorAll('#srch .sropt')].find(o=>o.querySelector('b')?.textContent===${JSON.stringify(c['set.stageLight'])});return document.querySelector('#srch h3')?.textContent===${JSON.stringify(c['search.places'])}&&o?.querySelector('.small')?.textContent===${JSON.stringify(path)}`), `${lang}: the search finds "${c['set.stageLight']}" at ${path}`,
       await P.ev(`return document.getElementById('srList')?.textContent`));
     await P.ev(`document.querySelector('#srch input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);

@@ -57,8 +57,10 @@ try {
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await A.size(w, h);
     // ---- Ik → Instellingen → Diensten: link ----
-    await A.go('/ik/instellingen');
+    await A.go('/ik/instellingen#luisteren');
     check(await A.until(`return document.querySelector('[data-sp-state=none]')&&!document.querySelector('[data-sp=link]').disabled`, 8000), `${w}: Diensten says Niet gekoppeld with Spotify koppelen`, await text(A, '#ikSettings [data-field=spotify]'));
+    await A.ev(`const b=document.querySelector('[data-unfold=spotify]');if(b?.getAttribute('aria-expanded')==='false')b.click()`);
+    check(await A.ev(`return !document.querySelector('[data-field=spotify] .sred').hidden&&document.querySelector('[data-field=spotify] .srv').textContent==='Niet gekoppeld'`), `${w}: the Spotify row says Niet gekoppeld and unfolds`);
     check(await fits(A, '#ikSettings [data-field=spotify]'), `${w}: the Diensten card fits`);
     await into(A, '#ikSettings [data-field=spotify]'); await sleep(150);
     if (shots) await A.shot(`${shots}/spotify-diensten-${w}.png`);
