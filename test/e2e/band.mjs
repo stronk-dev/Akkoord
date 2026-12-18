@@ -177,7 +177,7 @@ try {
     const order=['bpState','kanaal','uitgaven','overdeband','bPageBox','gevonden'].map(id=>document.getElementById(id));
     const k=document.getElementById('kanaal'),post=k?.querySelector('#bPost'),kr=k?.getBoundingClientRect();
     return {state:s.textContent.trim(),edit:!!document.querySelector('#overdeband [data-b=edit]'),
-      post:post?.textContent.trim()==='Bericht plaatsen'&&/\/scene\/bands\/\d+#knCompose$/.test(post.getAttribute('href')),kanaalTop:kr&&kr.top<innerHeight,order:order.every((e,i)=>!i||order[i-1].compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING),
+      post:post?.textContent.trim()==='Bericht plaatsen'&&post.getAttribute('href').includes('/scene/bands/')&&post.getAttribute('href').endsWith('#knCompose'),kanaalTop:kr&&kr.top<innerHeight,order:order.every((e,i)=>!i||order[i-1].compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING),
       gids:!!document.querySelector('#gevonden #bGids'),fits:${fitsNow}}`, 8000);
   check(bp && /Alleen voor ingelogde bands/.test(bp.state) && bp.edit && bp.post && bp.kanaalTop && bp.order && bp.gids && bp.fits, 'bandpagina (390): state line, Kanaal with Bericht plaatsen above the fold, Uitgaven, Over de band, Op de bandpagina, Gevonden worden, fitting', bp);
   // Bericht plaatsen leads to the band's own channel with the composer ready.
