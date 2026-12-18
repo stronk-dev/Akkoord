@@ -120,11 +120,15 @@ web/src/app/offlineplan.ts      offline offlinenext
 web/src/app/install.ts          install
 web/src/app/ik.ts               install
 test/e2e/install.mjs            SELF
-web/src/app/beheer.ts           machines jobs workerjobs catworker admin about trust profile pleinen lineup datarights notify agenda partijen journeys plans
+web/src/app/beheer.ts           machines jobs workerjobs catworker admin about trust profile pleinen lineup datarights notify agenda partijen journeys plans bestanden
 web/src/app/adminlists.ts       machines admin about trust pleinen datarights journeys
 web/src/app/admindashboard.ts   machines admin jobs datarights journeys plans
 web/src/app/serversetup.ts      machines admin
-web/src/app/adminworkers.ts     machines jobs workerjobs catworker admin
+web/src/app/adminworkers.ts     machines jobs workerjobs catworker admin bestanden
+web/src/app/adminruns.ts        machines jobs workerjobs bestanden
+web/src/app/filespanel.ts       bestanden
+internal/server/recfiles.go     bestanden
+internal/server/recfiles_test.go NONE
 internal/server/admin_pages.go  jobs admin datarights plans
 internal/version/worker.go      jobs
 web/src/app/tiers.ts            tiers about lineup
@@ -367,7 +371,7 @@ internal/vaultcodec/*.go        jobs recordings partijen
 cmd/akkoord-storage/*.go        jobs recordings partijen catworker
 internal/store/placement.go     jobs recordings datarights partijen
 internal/server/jobrunner.go    jobs workerjobs recordings recnoff recedit recformats photos partijen procview
-internal/store/jobs.go           jobs workerjobs recordings recnoff recedit recformats photos partijen plans procview
+internal/store/jobs.go           jobs workerjobs recordings recnoff recedit recformats photos partijen plans procview bestanden
 internal/server/recjobs.go      jobs workerjobs recordings recedit recformats songrecs nightpage partijen procview
 internal/server/recprivacy.go   recordings recedit recformats recordingdates recnoff photos songrecs nightpage judge
 internal/store/recderive.go     recordings recedit recformats songrecs nightpage
@@ -382,11 +386,11 @@ internal/mediaproc/**           recordings recedit recformats songrecs photos wo
 internal/server/media.go        photos procview
 internal/server/workjobs.go     workerjobs jobs recordings recnoff
 internal/server/workjobs_test.go NONE
-internal/server/procview.go     procview recordings photos
+internal/server/procview.go     procview recordings photos bestanden
 internal/server/procview_test.go NONE
 web/src/app/work.ts             procview recordings photos
 web/src/app/work.test.ts        NONE
-internal/store/jobplacement.go  workerjobs jobs
+internal/store/jobplacement.go  workerjobs jobs machines bestanden
 internal/store/jobplacement_test.go NONE
 internal/server/diskfree_*.go   recordings photos songrecs
 internal/server/media*.go       photos recordings songrecs

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"strconv"
+	"strings"
 )
 
 // JobPlacement is where one derivation kind may run (migration 0089).
@@ -16,6 +17,12 @@ type JobPlacement struct {
 	Queued   int64  `json:"queued"`
 	Leased   int64  `json:"leased"`
 	Failed   int64  `json:"failed"`
+	// Running lists the machines (runner ids) with a running attempt now.
+	Running []string `json:"running"`
+	// P50 is the median run in milliseconds over the last finished runs;
+	// PerHour the median per hour of media, for kinds that scale with it.
+	P50     int64 `json:"p50_ms,omitempty"`
+	PerHour int64 `json:"p50_hour_ms,omitempty"`
 }
 
 // JobPlacements lists every kind with its queue counts. Counts include all
@@ -24,7 +31,8 @@ func (s *Store) JobPlacements(ctx context.Context) ([]JobPlacement, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT p.kind,p.mode,p.fallback_s,p.rev,
  (SELECT count(*) FROM jobs WHERE kind=p.kind AND state='queued'),
  (SELECT count(*) FROM jobs WHERE kind=p.kind AND state='leased'),
- (SELECT count(*) FROM jobs WHERE kind=p.kind AND state='failed')
+ (SELECT count(*) FROM jobs WHERE kind=p.kind AND state='failed'),
+ coalesce((SELECT group_concat(DISTINCT runner_id) FROM jobs WHERE kind=p.kind AND state='leased' AND runner_id!=''),'')
  FROM job_placement p ORDER BY CASE p.kind WHEN 'probe' THEN 0 WHEN 'peaks' THEN 1 WHEN 'proxy' THEN 2 WHEN 'short' THEN 3
  WHEN 'chapter' THEN 4 WHEN 'publish' THEN 5 WHEN 'align' THEN 6 WHEN 'align-vocal' THEN 7 WHEN 'mprep' THEN 8 ELSE 9 END,p.kind`)
 	if err != nil {
@@ -34,8 +42,13 @@ func (s *Store) JobPlacements(ctx context.Context) ([]JobPlacement, error) {
 	out := []JobPlacement{}
 	for rows.Next() {
 		var p JobPlacement
-		if err := rows.Scan(&p.Kind, &p.Mode, &p.Fallback, &p.Rev, &p.Queued, &p.Leased, &p.Failed); err != nil {
+		var running string
+		if err := rows.Scan(&p.Kind, &p.Mode, &p.Fallback, &p.Rev, &p.Queued, &p.Leased, &p.Failed, &running); err != nil {
 			return nil, err
+		}
+		p.Running = []string{}
+		if running != "" {
+			p.Running = strings.Split(running, ",")
 		}
 		out = append(out, p)
 	}

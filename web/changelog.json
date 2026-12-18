@@ -1,5 +1,17 @@
 [
   {
+    "id": "2026-12-18-bestanden-en-taken",
+    "date": "2026-12-18",
+    "title": "Bestanden per opname, en taken annuleren in Beheer",
+    "items": [
+      "Op de pagina van een opname zien de uploader en wie meehelpt onder Bestanden wat Akkoord ervan maakte: luisterkopie, golfvorm, ingekorte versie, hoofdstuk-downloads, Partijen en gepubliceerde takes, met de grootte en of het op deze server of ook in de opslag staat.",
+      "Opnieuw maken maakt de luisterkopie, golfvorm of ingekorte versie opnieuw uit het origineel; het huidige bestand blijft werken tot het nieuwe klaar is. Nu opruimen haalt hoofdstuk-downloads meteen weg. Het origineel verandert hier nooit.",
+      "Bij je eigen foto's en video's staat hetzelfde in de grote weergave, met Opnieuw maken voor de videokopie.",
+      "Beheerders: Machines → Wat draait waar toont per taak hoe lang hij meestal duurt en op welke machine hij nu draait, met daaronder de takenlijst. Filter op taak, plaats of alleen mislukt, en annuleer een taak die wacht of bezig is.",
+      "Beheerders: bij Opslag van opnames staat per band hoeveel ruimte luisterkopieën, golfvormen, ingekorte versies, downloads, videokopieën en miniaturen innemen, met Opnieuw maken wat ontbreekt."
+    ]
+  },
+  {
     "id": "2026-12-18-catalogus-voortgang",
     "date": "2026-12-18",
     "title": "Muziekcatalogus: zien hoe ver hij is, en waarom iets niet lukt",

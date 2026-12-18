@@ -227,6 +227,6 @@ export function machinesLayout() {
       <article class="admcard" id="admMirror">Opslag controleren…</article></div></section>
     <section id="admWhere" aria-labelledby="admWhereH"><h3 id="admWhereH">${icon('archive')} Wat staat waar</h3><div class="admcard" data-where-rows></div>
       <section class="admcard" id="admStorage"></section><section class="admcard" id="admCatWhere" aria-live="polite"></section></section>
-    <section class="admcard" id="admRuns"><div class="admrow"><h3 class="grow">${icon('list')} Wat draait waar</h3>${go('server','admJobs','Alle taken in Verwerking')}</div>
-      <div id="admPlacement" class="admplacement"></div></section>`;
+    <section class="admcard" id="admRuns"><div class="admrow"><h3 class="grow">${icon('list')} Wat draait waar</h3></div>
+      <div id="admPlacement" class="admplacement"></div><section id="admRunList"></section></section>`;
 }
