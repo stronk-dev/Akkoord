@@ -28,7 +28,9 @@ interface Ceilings extends Omit<Features,'parts'> { parts:boolean; parts_online:
 interface Plan extends Features { max_file_mb:number; rev:number; key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number; description?: string; offered?: boolean }
 interface Overview extends Attention { ceilings: Ceilings; config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number; shutdown?: Shutdown | null }
 interface Snap { id?: number; who?: string; text: string; at?: number; reported?: boolean }
-interface Report { id: number; kind: string; target: number; target_label: string; target_band?: string; reporter: string; category: string; note?: string; snapshot: Snap[]; state: 'open' | 'actioned' | 'dismissed'; decided_by?: string; decided_at?: number; at: number; probation?: boolean; hidden?: boolean; frozen_until?: number; band_state?: string }
+interface Report { id: number; kind: string; target: number; target_label: string; target_band?: string; reporter: string; category: string; note?: string; snapshot: Snap[]; state: 'open' | 'actioned' | 'dismissed'; decided_by?: string; decided_at?: number; at: number; probation?: boolean; hidden?: boolean; frozen_until?: number; band_state?: string;
+  /** Sent without an account through /melden: the reference and the notifier's contact (admins only, never the band). */
+  notice?: { code: string; target_kind: string; work?: string; role?: string; name?: string; contact?: string; state: string } }
 interface ModEntry { id: number; at: number; actor: string; action: string; target: string; report?: number; reason?: string }
 interface Held { ref: string; band: string; band_id: number; by: string; tier: string; created: number }
 interface Trust { probation_until?: number; frozen_until?: number; invited_by?: string[]; actions?: number }
@@ -973,8 +975,9 @@ async function drawReports(body: HTMLElement) {
   const rows=ui.local(r.j,x=>({at:x.at,category:x.state,terms:[x.id,x.target_label,x.target_band,x.reporter,x.category,CAT[x.category],x.note]}));
   const card = (x: Report) => `<div class="admcard${x.state === 'open' ? ' on' : ''}" data-report-card="${x.id}"><h3>${esc(x.target_label || x.kind)} <span class="admpill">${esc(CAT[x.category] ?? x.category)}</span>
       ${x.probation ? '<span class="admpill">nieuw account</span>' : ''}${x.hidden ? '<span class="admpill">verborgen</span>' : ''}${x.frozen_until ? '<span class="admpill">bevroren</span>' : ''}${x.state !== 'open' ? ` <span class="admpill">${x.state === 'dismissed' ? 'afgewezen' : 'afgehandeld'}</span>` : ''}</h3>
-    <p class="small">Gemeld door ${esc(x.reporter)} · ${day(x.at)} · ${esc(({ message: 'bericht', member: 'persoon', band: 'band' } as Record<string, string>)[x.kind] ?? x.kind)}${x.target_band ? ' · band ' + esc(x.target_band) : ''}</p>
+    <p class="small">Gemeld door ${esc(x.reporter)} · ${day(x.at)} · ${esc(({ message: 'bericht', member: 'persoon', band: 'band', release: 'uitgave' } as Record<string, string>)[x.kind] ?? x.kind)}${x.target_band ? ' · band ' + esc(x.target_band) : ''}</p>
     ${x.note ? `<p>“${esc(x.note)}”</p>` : ''}
+    ${x.notice ? `<p class="small" data-notice="${esc(x.notice.code)}">Melding zonder account, kenmerk <b>${esc(x.notice.code)}</b>${x.notice.role ? ` · ${x.notice.role === 'rechthebbende' ? 'de rechthebbende' : 'namens de rechthebbende'}` : ''}${x.notice.name || x.notice.contact ? ` · ${esc(x.notice.name ?? '')} (${esc(x.notice.contact ?? '')})` : ' · contact verlopen'}. Je toelichting en de beslissing staan op /melden/${esc(x.notice.code)}${x.notice.contact?.includes('@') ? ' en gaan per mail als mail aanstaat' : ''}.</p>` : ''}
     <ol class="admsnap">${x.snapshot.map(s => `<li${s.reported ? ' class="rep"' : ''}><b>${esc(s.who ?? '')}</b> ${esc(s.text)}</li>`).join('')}</ol>
     ${x.decided_by ? `<p class="small">${esc(x.decided_by)}, ${day(x.decided_at)}</p>` : ''}
     <label class="field admreason"><span>Toelichting voor de persoon (niet verplicht)</span><input data-why maxlength="500" aria-label="Toelichting"></label>

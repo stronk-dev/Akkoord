@@ -1,0 +1,174 @@
+// Browser test of a public release (DESIGN §7.0.5, P4): a lid releases an
+// eigen werk take for everyone from the take's menu (Iedereen and
+// Downloaden only once Eigen werk is ticked); the app shows the public link
+// and the embed code. A visitor without an account finds it on the public
+// band page, plays it, downloads it, follows the RSS feed (an enclosure that
+// plays) and sees the player framed on another page. Never song text,
+// chords or member names. The visitor reports it through /melden (no
+// script: a timed form, a reference code); the admin hides it in Beheer →
+// Meldingen with a reason; the code page shows the decision and the
+// release is gone. Screenshots at 1440 and 390.
+// usage: node test/e2e/publicrelease.mjs <baseURL> <invite (new band)> <akkoord binary> <db>
+import { execFileSync } from 'node:child_process';
+import { page as newPage, sleep, check, finish, browserSend } from './cdp.mjs';
+import { MAKE_WAV } from './listenshots.mjs';
+const [BASE, INV, BIN, DB] = process.argv.slice(2);
+const DAY = '2026-12-05';
+const LYRIC = 'Zing de geheime regel van de nacht';
+const CHORDS = 'Cmaj7/G    F#m7b5    Bbsus4';
+const SHOTS = process.env.E2E_SHOTS || process.env.SHOTS;
+const H = `{'Content-Type':'application/json','X-Akkoord':'1'}`;
+const req = (method, path, body) => `const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:${H}${body === undefined ? '' : `,body:JSON.stringify(${JSON.stringify(body)})`}});let j=null;try{j=await r.json()}catch{};return {status:r.status,j}`;
+const fits = `return document.documentElement.scrollWidth<=innerWidth+1`;
+const toast = `return document.getElementById('toast')?.textContent||''`;
+const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
+const sql1 = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' }).trim();
+// Fetch as a visitor from the test itself: the public pages' policy lets no script on them connect anywhere.
+const get = (path, headers = {}) => fetch(new URL(path, BASE), { headers, redirect: 'manual' });
+
+// A server page (no app): navigate and wait for the document only.
+async function plain(p, path) {
+  await p.send('Page.bringToFront');
+  await p.send('Page.navigate', { url: path.startsWith('http') || path.startsWith('about:') ? path : BASE + path });
+  await sleep(300);
+  await p.until(`return document.readyState === 'complete'`);
+}
+
+async function shot(P, name) {
+  if (!SHOTS) return;
+  for (const w of [1440, 390]) {
+    await P.send('Page.bringToFront');
+    await P.size(w, w === 390 ? 844 : 1000);
+    await sleep(250);
+    check(await P.ev(fits), `${name} fits at ${w}`);
+    await P.shot(`${SHOTS}/publicrelease-${name}-${w}.png`);
+  }
+  await P.size(1280, 900);
+}
+
+try {
+  const A = await newPage(BASE), V = await newPage(BASE);
+  await A.join(INV, 'Anna');
+  for (const P of [A, V]) await P.size(1280, 900);
+
+  // ----- the take: a song with lyrics and chords, one published chapter -----
+  await A.go('/opnames');
+  const song = await A.ev(req('POST', '/api/songs', { body: `Title: Lantaarn\n\n[Couplet]\n${CHORDS}\n${LYRIC}\n` }));
+  const src = await A.ev(`${MAKE_WAV}
+    let r=await (await fetch('/api/recordings',{method:'POST',headers:${H},body:JSON.stringify({name:'Repetitie',day:'${DAY}',part:'avond',size:b.length,type:'audio/wav'})})).json();
+    await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+    r=await (await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}})).json();
+    return r`);
+  const done = await A.until(`const r=await (await fetch('/api/recordings/${src.id}')).json();return r.duration>11&&!(r.jobs||[]).some(j=>j.state==='queued'||j.state==='running')&&r`, 30000);
+  const saved = await A.ev(req('PUT', `/api/recordings/${src.id}`, { name: 'Repetitie', day: DAY, part: 'avond', state: 'draft', duration: done?.duration ?? 12, rev: done?.rev ?? 0, chapters: [{ start: 1, end: 9, title: 'Lantaarn', song: song.j.id }], skips: [] }));
+  check((await A.ev(req('POST', `/api/recordings/${src.id}/publish`, { rev: saved.j?.rev ?? 0 }))).status === 200, 'the take is published');
+  const take = await A.until(`const l=await (await fetch('/api/recordings')).json();return l.find(r=>r.take&&r.state!=='uploading')`, 30000);
+  check(take?.id > 0, 'the take exists', take);
+
+  // The band's public page on (Band → Profiel; its own test is bandpage).
+  const pageOn = await A.ev(req('PUT', '/api/band/page', { public: { on: true, bio: true, takes: true } }));
+  const slug = pageOn.j?.public?.slug;
+  check(pageOn.status === 200 && slug, 'the public band page is on', pageOn);
+
+  // ----- Uitbrengen… for everyone -----
+  await A.go(`/opnames/${take.id}`);
+  await A.until(`return document.querySelector('#rMain [data-a=more]')`, 10000);
+  if (!(await A.ev(`return !!document.querySelector('#rMain [data-a=release]')`))) await A.click('#rMain [data-a=more]');
+  await A.until(`return document.querySelector('#rMain [data-a=release]')`);
+  await A.click('#rMain [data-a=release]');
+  await A.until(`return document.getElementById('relDlg')?.open`);
+  check(await A.ev(`const f=document.querySelector('#relDlg form');return f.querySelector('[name=aud][value=public]').disabled&&f.down.disabled&&/openbare bandpagina/.test(document.getElementById('relPublicNote').textContent)`),
+    'Iedereen and Downloaden wait for Eigen werk; the form says where it goes');
+  await A.ev(`const f=document.querySelector('#relDlg form');f.own.click()`);
+  check(await A.ev(`const f=document.querySelector('#relDlg form');return !f.querySelector('[name=aud][value=public]').disabled&&!f.down.disabled`), 'ticking Eigen werk offers Iedereen and Downloaden');
+  await A.ev(`const f=document.querySelector('#relDlg form');f.querySelector('[name=aud][value=public]').click();f.down.click();f.title.value='Lantaarn';f.note.value='Opgenomen in de oefenruimte, december.'`);
+  await A.click('#relSave');
+  check(await A.until(`return !document.getElementById('relDlg')&&/Uitgebracht voor iedereen, ook zonder account/.test(${toast.slice(7)})`, 10000), 'released for everyone', await A.ev(toast));
+  const rel = (await A.ev(req('GET', '/api/band/releases'))).j?.releases?.[0];
+  const pub = `/p/${slug}/r/${rel?.id}`;
+  check(rel?.audience === 'public' && rel.allow_download && rel.public_url === pub, 'stored: public, download, its public address', rel);
+
+  // The app's release page: the public link and, for a lid, the embed code.
+  await A.go(`/scene/bands/1/r/${rel.id}`);
+  check(await A.until(`return document.querySelector('#relPublic a')?.getAttribute('href')===${JSON.stringify(pub)}&&/\\/embed/.test(document.querySelector('#relEmbed textarea')?.value)`, 8000),
+    'the app shows the public page and the embed code');
+
+  // ----- a visitor without an account -----
+  await plain(V, `/p/${slug}`);
+  check(await V.until(`return !!document.querySelector('#uitgaven a[href=${JSON.stringify(pub)}]')&&!!document.getElementById('feedLink')&&!!document.getElementById('melden')`),
+    'visitor: the band page lists the release, the feed and Melden');
+  await V.ev(`document.querySelector('#uitgaven a[href=${JSON.stringify(pub)}]').click()`);
+  await sleep(300);
+  await V.until(`return location.pathname===${JSON.stringify(pub)}&&document.readyState==='complete'`);
+  check(await V.ev(`return document.getElementById('title')?.textContent==='Lantaarn'&&/december/.test(document.getElementById('note')?.textContent)&&!!document.getElementById('player')`),
+    'visitor: title, note and player');
+  const pageText = await V.ev(`return document.documentElement.outerHTML`);
+  check(!/geheime regel|Cmaj7|F#m7b5|Bbsus4|Anna|Repetitie/i.test(pageText) && !/<script/i.test(pageText), 'no song text, chords, member names, session or script on the page');
+  check(await V.until(`const a=document.getElementById('player');if(a.preload!=='metadata'){a.preload='metadata';a.load()}return a.readyState>=1&&a.duration>5`, 10000), 'visitor: the player loads the take');
+  const player = await V.ev(`return document.getElementById('player').src`);
+  check((await get(player, { Range: 'bytes=0-15' })).status === 206, 'and serves ranges');
+  const dl = await get(await V.ev(`return document.getElementById('download').href`));
+  check(dl.status === 200 && /^attachment/.test(dl.headers.get('content-disposition') ?? ''), 'visitor: Downloaden gives the file', [dl.status, dl.headers.get('content-disposition')]);
+  check((await get(pub + '/audio')).status === 404, 'an unsigned audio address is a 404');
+  await shot(V, 'page');
+
+  // The feed: an item with an enclosure that plays.
+  const feed = await (await get(`/p/${slug}/feed.rss`)).text();
+  const enc = /<enclosure url="([^"]+)"/.exec(feed)?.[1]?.replaceAll('&amp;', '&');
+  check(/<title>Lantaarn<\/title>/.test(feed) && enc && !/geheime regel|Cmaj7/.test(feed), 'the feed lists it with an enclosure, no song text', feed.slice(0, 400));
+  check((await get(enc ?? '/', { Range: 'bytes=0-15' })).status === 206, 'the enclosure plays');
+
+  // The embed, framed by another page.
+  await plain(V, 'about:blank');
+  await V.ev(`const f=document.createElement('iframe');f.src=${JSON.stringify(BASE + pub + '/embed')};f.width=560;f.height=152;document.body.append(f)`);
+  await sleep(1200);
+  const tree = await V.send('Page.getFrameTree');
+  const targets = (await browserSend('Target.getTargets')).targetInfos ?? [];
+  const child = tree.frameTree.childFrames?.[0]?.frame?.url || targets.find(t => t.type === 'iframe' && t.url.includes('/embed'))?.url || '';
+  check(child.endsWith(pub + '/embed'), 'another page frames the player', child);
+  await plain(V, pub + '/embed');
+  check(await V.ev(`return document.getElementById('title')?.textContent==='Lantaarn'&&!!document.getElementById('player')`), 'the embed: title and player');
+  if (SHOTS) { await V.size(560, 152); await sleep(200); await V.shot(`${SHOTS}/publicrelease-embed.png`); await V.size(1280, 900) }
+
+  // ----- Melden without an account -----
+  await plain(V, pub);
+  await V.ev(`document.getElementById('melden').click()`);
+  await sleep(300);
+  await V.until(`return location.pathname==='/melden'&&document.readyState==='complete'`);
+  check(await V.ev(`return document.getElementById('noticeItem')?.textContent.includes('Lantaarn')`), 'Melden: the form names the release');
+  await shot(V, 'form');
+  await V.ev(`const f=document.getElementById('noticeForm');f.querySelector('[name=category][value=auteursrecht]').checked=true;
+    f.explanation.value='Dit is mijn nummer, niet van deze band.';f.work.value='Lantaarn, van een fictieve maker';
+    f.querySelector('[name=role][value=rechthebbende]').checked=true;f.name.value='Mila Voorbeeld';f.contact.value='mila@example.org';f.good_faith.checked=true`);
+  await V.ev(`document.getElementById('noticeSend').click()`); // within seconds of opening the form
+  await sleep(500);
+  await V.until(`return document.readyState==='complete'&&!!document.getElementById('noticeError')`);
+  check(await V.ev(`return /snel/.test(document.getElementById('noticeError')?.textContent)&&document.getElementById('noticeForm').contact.value==='mila@example.org'`),
+    'Melden: a form sent within seconds is refused, keeping what was typed');
+  await sleep(5500);
+  await V.ev(`document.getElementById('noticeSend').click()`);
+  await sleep(500);
+  const code = await V.until(`return /^\\/melden\\/[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(location.pathname)&&document.getElementById('noticeState')?.textContent==='Ontvangen'&&document.getElementById('noticeCode').textContent`, 8000);
+  check(!!code, 'Melden: sent, with a reference code', await V.ev(`return location.pathname+' '+(document.getElementById('noticeError')?.textContent||'')`));
+  await shot(V, 'received');
+
+  // ----- Beheer → Meldingen: the admin hides it -----
+  cli('grant', '-account', sql1(`SELECT account_id FROM members WHERE display_name = 'Anna'`));
+  await A.go('/beheer');
+  await A.until(`return !!document.querySelector('#admWrap [data-tab=moderatie]')`, 10000);
+  await A.ev(`document.querySelector('#admWrap [data-tab=moderatie]').click()`);
+  const card = await A.until(`return document.querySelector('#admReports [data-notice="${code}"]')?.closest('[data-report-card]')?.textContent`, 8000);
+  check(/Lantaarn/.test(card) && /Auteursrecht/.test(card) && /mila@example\.org/.test(card) && /rechthebbende/.test(card), 'beheer: the notice with its code, category and contact', card);
+  await A.type('#admReports [data-why]', 'Geen eigen werk van de band');
+  await A.ev(`document.querySelector('#admReports [data-act=hide]').click()`);
+  check(await A.until(`return !document.querySelector('#admReports [data-notice="${code}"]')`, 8000), 'beheer: handled');
+  await plain(V, `/melden/${code}`);
+  check(await V.ev(`return document.getElementById('noticeState')?.textContent==='Beslist'&&/verborgen/.test(document.getElementById('noticeDecision')?.textContent)&&/Geen eigen werk/.test(document.getElementById('noticeReasons')?.textContent)`),
+    'the code page shows the decision and the reason');
+  await shot(V, 'decided');
+  check((await get(pub)).status === 404, 'the release page is gone');
+  check(!/Lantaarn/.test(await (await get(`/p/${slug}/feed.rss`)).text()), 'and out of the feed');
+  const mine = (await A.ev(req('GET', '/api/band/releases'))).j?.releases?.[0];
+  check(mine?.hidden === true, 'the band sees it as hidden by beheer', mine);
+  finish();
+} catch (e) { finish(e) }

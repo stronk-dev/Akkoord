@@ -36,7 +36,7 @@ export function bp(path: string): string {
   return '/api/b/' + bandSlug + path.slice(4);
 }
 /** Pages the server serves itself, outside any band (policies, licences): never prefixed. */
-const SERVER_PAGE = /^\/(privacy|huisregels|cookies|licenties|uitagenda(?:\.ics|\.rss)?)(\/|$|\?|#)/;
+const SERVER_PAGE = /^\/(privacy|huisregels|cookies|licenties|melden|uitagenda(?:\.ics|\.rss)?)(\/|$|\?|#)/;
 /** An app path for this tab's band: /b/{slug}/… (public link pages stay as they are). */
 export function pagePath(path: string): string {
   if (!bandSlug || !path.startsWith('/') || path.startsWith('/b/') || path.startsWith('/api/') || /^\/(i|d|s|p|ruimte|koppel)\//.test(path) || SERVER_PAGE.test(path)) return path;

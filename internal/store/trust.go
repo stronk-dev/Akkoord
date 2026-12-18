@@ -580,6 +580,9 @@ type Report struct {
 	Hidden      bool       `json:"hidden,omitempty"`    // the item is hidden already
 	FrozenUntil int64      `json:"frozen_until,omitempty"`
 	BandState   string     `json:"band_state,omitempty"`
+	// Notice: sent without an account through /melden (for admins only:
+	// the notifier's name and contact never reach the owner).
+	Notice *PublicNotice `json:"notice,omitempty"`
 
 	TargetAccount int64 `json:"-"`
 	TargetMember  int64 `json:"-"`
@@ -626,6 +629,11 @@ func (s *Store) scanReport(ctx context.Context, row interface{ Scan(...any) erro
 	r.Hidden = s.ModHidden(ctx, r.Kind, r.Target)
 	if r.TargetWS != 0 {
 		r.BandState = s.BandStatusOf(ctx, r.TargetWS).State
+	}
+	if r.ReporterAcct == 0 {
+		if n, err := s.PublicNoticeOf(ctx, r.ID); err == nil {
+			r.Notice = &n
+		}
 	}
 	return r, nil
 }
@@ -759,6 +767,31 @@ func (s *Store) ModAction(ctx context.Context, a Actor, id int64, action string,
 	}
 	if err := s.modLog(ctx, a, action, r.TargetAccount, r.TargetLabel, id, reason); err != nil {
 		return 0, err
+	}
+	if action == ModHide && r.Kind == "release" && r.TargetWS != 0 {
+		// A band's release has no one account: every lid gets the statement.
+		text := "Beheer heeft " + what + " na een melding (" + r.Category + "). Regel: " + ReportCategories[r.Category] + "."
+		if reason != "" {
+			text += " Toelichting: " + reason + "."
+		}
+		text += " Zijn jullie het er niet mee eens? Stuur beheer een bericht via Scene → Bands → Contact met beheer."
+		rows, err := s.DB.QueryContext(ctx, `SELECT DISTINCT account_id FROM members WHERE workspace_id = ? AND tier = 'lid' AND removed_at IS NULL AND account_id IS NOT NULL`, r.TargetWS)
+		if err != nil {
+			return 0, err
+		}
+		var lids []int64
+		for rows.Next() {
+			var id int64
+			if rows.Scan(&id) == nil {
+				lids = append(lids, id)
+			}
+		}
+		rows.Close()
+		for _, id := range lids {
+			if err := s.AddAlert(ctx, nil, id, "mod_action", text, 0, ""); err != nil {
+				return 0, err
+			}
+		}
 	}
 	if action == ModDismiss || r.TargetAccount == 0 {
 		return 0, nil
