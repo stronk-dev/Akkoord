@@ -23,6 +23,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/fed"
 	"github.com/stronk-dev/akkoord/internal/mail"
 	"github.com/stronk-dev/akkoord/internal/recstore"
+	"github.com/stronk-dev/akkoord/internal/sealed"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/version"
 	"github.com/stronk-dev/akkoord/internal/webauthn"
@@ -121,6 +122,10 @@ type server struct {
 	mailNow   func() time.Time
 	mailFast  bool
 	mailDNS   txtResolver // Domein controleren (mail_domain.go); nil = the system resolver
+	// provider secrets at rest (internal/sealed): the key file next to the
+	// database; a member's own Spotify link (spotify.go)
+	box     *sealed.Box
+	spotify spotifyLink
 }
 
 // Handler is the app; Close ends open live streams and running ffmpeg jobs so
@@ -157,6 +162,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 			o(s)
 		}
 	}
+	s.initSpotify()
 	s.jobs = newJobRunner(s)
 	if s.recDir != "" && s.remote != nil {
 		s.transfers = newJobRunner(s)
@@ -343,6 +349,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("POST /api/chord-search", s.auth(searchChords))
 	s.catalogueRoutes(mux)
 	s.songLookupRoutes(mux)
+	s.spotifyRoutes(mux)
 	mux.Handle("POST /api/songs", s.auth(s.createSong))
 	mux.Handle("POST /api/songs/samples", s.auth(s.addSamples))      // samples.go
 	mux.Handle("DELETE /api/songs/samples", s.auth(s.removeSamples)) // samples.go

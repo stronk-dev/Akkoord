@@ -100,7 +100,7 @@ function journey(id:string, title:string, items:SetupItem[], fallback:{label:str
 // Spotify's dashboard asks for a redirect URI. Suggest the callback this
 // server reserves for linking a member's account later; unused for now.
 export function spotifyHint(origin?:string) {
-  return `Maak een app op developer.spotify.com en kies Web API. Vul als redirect-URI ${origin ? origin.replace(/\/$/, '') : 'het adres van deze server'}/api/oauth/spotify/callback in (nu nog niet gebruikt; later voor koppelen per lid) en kopieer Client ID en Client Secret.`;
+  return `Maak een app op developer.spotify.com en kies Web API. Vul als redirect-URI ${origin ? origin.replace(/\/$/, '') : 'het adres van deze server'}/api/oauth/spotify/callback in (voor koppelen per lid) en kopieer Client ID en Client Secret.`;
 }
 
 // Which journey a probed host serves, and whether that part is in use.

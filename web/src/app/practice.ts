@@ -8,6 +8,7 @@
 
 import { $, esc, api, app, owner, band, load, store, look, toast, on, mascot, inspector, nav, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
+import { openSpotifyPlaylist } from './spotify.ts';
 import { dia } from '../music/diagram.ts';
 import { parseSong, type Song } from '../song/parse.ts';
 import { resolve, type Grip } from '../song/resolve.ts';
@@ -211,6 +212,7 @@ export function initPractice() {
     const t = e.target as HTMLElement;
     if(t.closest('#prRetry,#prDiscard')){void syncWork(!!t.closest('#prDiscard')).then(()=>showPractice());return}
     if(sessionClick(t))return;
+    if(t.closest('[data-spotify-werk]')){void openSpotifyPlaylist('werklijst');return}
     const tb = t.closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab | undefined;
     if (tb) { setTab(tb); return }
     const w = t.closest<HTMLElement>('[data-wissel]')?.dataset.wissel;
@@ -325,6 +327,8 @@ function drawList() {
   if(!available.length || (filter!=='mine'&&!matches(available,filter,0)))filter='';
   const { open, done } = splitWork(data.work.filter(visible));
   const options=filterHtml(available,'prFilter',filter);
+  // Naar Spotify (spotify.ts): only while the admin offers a member's own Spotify.
+  const spot=app.me.spotify&&open.length?`<button class="sm" data-spotify-werk data-tip="Je werklijst als privé-afspeellijst in je eigen Spotify">${icon('listen')} Naar Spotify</button>`:'';
   const sheets=collecties().filter(c=>c.sid&&!c.loc&&c.chords.length);
   const prevSong = $<HTMLSelectElement>('prAddSong')?.value;
   const sync=workState();
@@ -339,7 +343,7 @@ function drawList() {
       <select id="prAddSec" aria-label="Welk stuk"><option value="">het hele liedje</option></select>
       <input id="prAddNote" maxlength="200" placeholder="Notitie, bv. bridge: wissel naar F#m" aria-label="Notitie">
       <button id="prAddGo"${songs.length||sheets.length ? '' : ' disabled'}>${icon('plus')} Op werklijst</button></form>
-    ${options?`<div class="jhead"><span class="small">${open.length} te oefenen</span>${options}</div>`:''}
+    ${options||spot?`<div class="jhead"><span class="small">${open.length} te oefenen</span>${options}${spot}</div>`:''}
     ${open.length ? `<ol class="prq" id="prWork">${open.map((w, i) => itemHtml(w, i, open.length)).join('')}</ol>`
     : filter?`<p class="small">Geen open oefeningen met deze partij.</p>`: `<div class="empty"><akkoord-mascot></akkoord-mascot><p>Je werklijst is leeg.</p><p class="small">Zet hier een liedje of een stuk op. In een liedje kan het ook: met ${icon('list')} in de balk, of rechtsklik op een sectie. En vanuit de Wisseltrainer.</p></div>`}
     ${done.length ? `<details id="prDone"><summary>Klaar (${done.length})</summary><ul class="prlog">${done.map(w => `<li data-id="${w.id}"><span class="small">${esc(day(w.done!))}</span>
