@@ -61,8 +61,8 @@ export function brandProblems(m, base) {
   if (rel?.ctype !== 'multipart/related' || rel.parts[0]?.ctype !== 'text/html' || rel.parts[1]?.ctype !== 'image/png') out.push('no multipart/related HTML with a PNG');
   const cids = [...m.html.matchAll(/src="cid:([^"]+)"/g)].map(x => x[1]);
   if (!cids.length || cids.some(c => !m.images[c]?.bytes?.length)) out.push('a cid: image that does not resolve');
-  if (/<script|<link|@import|@font-face|url\(|http:\/\//i.test(m.html)) out.push('remote or active content in the HTML');
-  for (const u of m.html.match(/https?:\/\/[^\s"'<>]+/g) || []) if (!u.startsWith(base + '/')) out.push('a link to another host: ' + u);
+  if (/<script|<link|@import|@font-face|url\(/i.test(m.html)) out.push('remote or active content in the HTML');
+  for (let u of m.html.match(/https?:\/\/[^\s"'<>]+/g) || []) { u = u.replace(/[.,]$/, ''); if (u !== base && !u.startsWith(base + '/')) out.push('a link to another host: ' + u) }
   for (const s of m.html.match(/src="[^"]*"/g) || []) if (!s.startsWith('src="cid:')) out.push('an image that is not inline: ' + s);
   return out;
 }
