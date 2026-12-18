@@ -16,6 +16,7 @@ func TestGear(t *testing.T) {
 	a, b, c := joined(t, ts, st, ws, "Anna"), joined(t, ts, st, ws, "Pim"), joined(t, ts, st, ws, "Rik")
 	x := joined(t, ts, st, ws2, "Noor")
 	const path = "/api/gear"
+	want(t, a.do("GET", "/band/spullen", nil, nil), 200)
 	board := func(p *client) store.GearBoard {
 		t.Helper()
 		var b store.GearBoard
