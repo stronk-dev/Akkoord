@@ -10,6 +10,10 @@ async function shot(p,sel,name){
    await sleep(220);
    check(await p.ev(`const el=document.querySelector('${sel}'),r=el.getBoundingClientRect();
      return r.width>0&&r.left>=-1&&r.right<=innerWidth+1&&el.scrollWidth<=el.clientWidth+1`),name+' fits '+w);
+   if(name==='objection'&&w===390)check(await p.ev(`const reply=document.querySelector('#inspB .cvf textarea').getBoundingClientRect(),
+     toast=document.querySelector('#toast').getBoundingClientRect();
+     return reply.height>0&&reply.top>=0&&reply.bottom<=innerHeight+1&&(!toast.height||toast.bottom<=reply.top||toast.top>=reply.bottom)`),
+     'phone reply is visible without an overlapping toast');
    if(process.env.E2E_SHOTS)await p.shot(process.env.E2E_SHOTS+'/consent-'+name+'-'+w+'.png');
  }
 }
