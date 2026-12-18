@@ -1,5 +1,18 @@
 [
   {
+    "id": "2026-12-18-akkoorden-zoeken",
+    "date": "2026-12-18",
+    "title": "Akkoorden vinden, eerst bekijken, dan in je tekst",
+    "items": [
+      "Akkoorden zoeken kijkt nu op titel en artiest, niet alleen naar je eigen Spotify-link. Elk resultaat zegt hoe het gevonden is (via je Spotify-link, via MusicBrainz, via Spotify of alleen op titel) en hoe zeker dat is.",
+      "Je ziet eerst een voorbeeld: per deel van je liedje welke akkoorden erbij komen. Pas als je ‘In de tekst zetten’ kiest, komen ze in het liedje, boven de regels van het juiste couplet of refrein, nooit als blok onderaan. Met Ongedaan maken haal je ze meteen weer weg.",
+      "Staat een schema in een andere toonsoort dan je liedje, dan zegt Akkoord dat erbij: misschien een capo of een andere versie.",
+      "Heb je de akkoorden weggehaald, dan zegt de Akkoorden-regel bij Bronnen dat ook. Je kiest dan opnieuw voorstellen, een ander resultaat of ontkoppelen. Met ‘Klopt niet’ komt dat schema voor niemand in de band meer als voorstel voor dit liedje: iedereen ziet het als ‘Eerder afgewezen’, onderaan.",
+      "Niets gevonden? Dan zegt Akkoord dat gewoon: geen akkoorden in de open datasets voor dit nummer, met erbij waarom. Je kunt meteen zelf akkoorden typen, een akkoordenloop bouwen (één voor de coupletten, eventueel één voor het refrein, eerst als voorbeeld) of een andere versie zoeken.",
+      "Akkoord vindt vaker akkoorden: elke Spotify-link van een opname in MusicBrainz telt nu mee, niet alleen de eerste. De catalogus bouwt dat bij de volgende wekelijkse ronde vanzelf opnieuw op."
+    ]
+  },
+  {
     "id": "2026-12-18-elk-soort-werk-op-een-machine",
     "date": "2026-12-18",
     "title": "Machines: ook video’s, foto’s en timing",

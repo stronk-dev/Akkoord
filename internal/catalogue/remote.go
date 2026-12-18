@@ -16,12 +16,29 @@ type Query struct {
 	Artist  string `json:"artist,omitempty"`
 	Title   string `json:"title,omitempty"`
 	Spotify string `json:"spotify,omitempty"`
+	// Candidates are Spotify tracks the app proved to be this song (only
+	// in a chart search): bare track ids, at most 20.
+	Candidates []string `json:"candidates,omitempty"`
 }
 
 // Valid applies the same limits as the app's search endpoint.
 func (q Query) Valid() bool {
+	if len(q.Candidates) > 20 {
+		return false
+	}
+	for _, id := range q.Candidates {
+		if !spotifyID.MatchString(id) {
+			return false
+		}
+	}
 	return q.Rev >= 0 && len(q.Artist) <= 640 && len(q.Title) <= 640 && len(q.Spotify) <= 1024 &&
 		(q.Title != "" || q.Spotify != "") && (q.Spotify == "" || SpotifyID(q.Spotify) != "")
+}
+
+// ChartReply is the worker's answer to a chart search.
+type ChartReply struct {
+	Charts []Chart `json:"charts"`
+	Tried  Tried   `json:"tried"`
 }
 
 var (
@@ -86,28 +103,41 @@ func CleanCharts(c Config, in []Chart) []Chart {
 	for _, r := range in {
 		var license string
 		switch {
-		case r.Source == "Chordonomicon" && c.Enabled("chordonomicon") && per[r.Source] < 1:
+		case r.Source == "Chordonomicon" && c.Enabled("chordonomicon") && per[r.Source] < 5:
 			license = "CC BY-NC 4.0"
 		case r.Source == "ChoCo" && c.ChoCo && per[r.Source] < 3:
 			license = "CC BY 4.0"
 		default:
 			continue
 		}
-		if !chartID.MatchString(r.ID) || len(r.Chords) == 0 || len(r.Chords) > 1024 {
+		if !chartID.MatchString(r.ID) || len(r.Chords) == 0 || len(r.Chords) > 1024 || len(r.Parts) > 64 {
 			continue
 		}
 		v := Chart{Source: r.Source, Artist: text(r.Artist), Title: text(r.Title), ID: r.ID, License: license}
-		ok := true
-		for _, ch := range r.Chords {
-			if !chordPattern.MatchString(ch) {
+		ok := symbols(r.Chords)
+		for _, p := range r.Parts {
+			if !partKind.MatchString(p.Kind) || p.N < 0 || p.N > 99 || len(p.Chords) > 1024 || !symbols(p.Chords) {
 				ok = false
-				break
 			}
 		}
 		if !ok {
 			continue
 		}
 		v.Chords = append([]string(nil), r.Chords...)
+		for _, p := range r.Parts {
+			v.Parts = append(v.Parts, Part{Kind: p.Kind, N: p.N, Chords: append([]string(nil), p.Chords...)})
+		}
+		switch r.Via {
+		case "spotify", "musicbrainz", "spotify-search", "title":
+			v.Via = r.Via
+		}
+		switch r.Match {
+		case "zeker", "waarschijnlijk", "twijfel":
+			v.Match = r.Match
+		}
+		if v.Via == "spotify" && v.Match != "zeker" || v.Via != "spotify" && v.Match == "zeker" {
+			v.Match = "twijfel"
+		}
 		if id := strings.TrimPrefix(r.Spotify, spotifyBase); spotifyID.MatchString(id) {
 			v.Spotify = spotifyBase + id
 		} else if r.Source == "Chordonomicon" {
@@ -117,6 +147,17 @@ func CleanCharts(c Config, in []Chart) []Chart {
 		out = append(out, v)
 	}
 	return out
+}
+
+var partKind = regexp.MustCompile(`^(intro|verse|chorus|bridge|outro|solo|instrumental|interlude)$`)
+
+func symbols(list []string) bool {
+	for _, ch := range list {
+		if !chordPattern.MatchString(ch) {
+			return false
+		}
+	}
+	return true
 }
 
 // Probe is one canary query taken from an installed index, with the id a

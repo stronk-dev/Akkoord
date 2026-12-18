@@ -1426,6 +1426,24 @@ function sourcesCard(into: HTMLElement) {
     },
     importText() { closeInspector(); startImport(true,undefined,undefined,true) },
     karaoke: () => karaokeLink(song.title, song.artist),
+    async rejections() {
+      const r = await api<{ chart: string }[]>('GET', `/api/songs/${docId(c)}/chart-rejections`, undefined, true);
+      return r.ok && Array.isArray(r.j) ? r.j.map(x => x.chart) : null;
+    },
+    async reject(chart, on) {
+      if (cur !== c) return 'Open het liedje opnieuw.';
+      const r = await api(on ? 'POST' : 'DELETE', `/api/songs/${docId(c)}/chart-rejections`, { chart }, true);
+      return r.ok ? '' : 'Bewaren lukte niet. Controleer je verbinding.';
+    },
+    typeChords() {
+      if (cur !== c) return;
+      closeInspector(); setMode('edit');
+      // The cursor on the first line under the first section header: chords go above the lyrics there.
+      const text = src().value, m = /^\[[^\]\n]*\][^\n]*\n?/m.exec(text);
+      const at = m ? m.index + m[0].length : text.length;
+      src().setSelectionRange(at, at); src().focus();
+      toast('Typ de akkoorden op een eigen regel boven de tekst, bijvoorbeeld Am   F   C   G.', 6000);
+    },
   }, into);
 }
 

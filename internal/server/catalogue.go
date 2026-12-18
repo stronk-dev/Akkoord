@@ -3,8 +3,10 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -39,6 +41,9 @@ func (s *server) catalogueManager() catalogue.Manager {
 }
 func (s *server) catalogueRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/catalogue/search", s.auth(s.searchCatalogue))
+	mux.Handle("GET /api/songs/{id}/chart-rejections", s.auth(s.chartRejections))
+	mux.Handle("POST /api/songs/{id}/chart-rejections", s.auth(s.chartRejections))
+	mux.Handle("DELETE /api/songs/{id}/chart-rejections", s.auth(s.chartRejections))
 	if s.catalogueTick == 0 {
 		s.catalogueTick = 5 * time.Second
 	}
@@ -93,7 +98,13 @@ func (s *server) catalogueResults(ctx context.Context, artist, title, spotify st
 	return recs
 }
 func (s *server) searchCatalogue(w http.ResponseWriter, r *http.Request) {
-	var q struct{ Artist, Title, Spotify string }
+	var q struct {
+		Artist, Title, Spotify string
+		// Wide also asks Spotify (with the operator's key) which tracks
+		// carry this title and artist, as chord candidates. Only on a
+		// member's explicit chord search.
+		Wide bool
+	}
 	if !readJSON(w, r, &q) {
 		return
 	}
@@ -103,14 +114,30 @@ func (s *server) searchCatalogue(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "invalid catalogue query")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	var candidates []string
+	search := "off"
+	if q.Wide && q.Title != "" && q.Artist != "" {
+		if keys, _, err := s.lookupKeys(r.Context()); err == nil && keys.SpotifyID != "" && s.lookupHTTP != nil {
+			search = "on"
+			ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
+			candidates = s.spotifyCandidates(ctx, keys, q.Artist, q.Title)
+			cancel()
+		}
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
 	c, err := s.st.Catalogue(ctx)
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
-	results, charts, err := s.catalogueSearch(ctx, c, catalogue.Query{Artist: q.Artist, Title: q.Title, Spotify: q.Spotify}, true)
+	query := catalogue.Query{Artist: q.Artist, Title: q.Title, Spotify: q.Spotify}
+	results, _, err := s.catalogueSearch(ctx, c, query, false)
+	query.Candidates = candidates
+	charts, tried, cerr := s.chartSearch(ctx, c, query)
+	if err == nil {
+		err = cerr
+	}
 	if results == nil {
 		results = []catalogue.Recording{}
 	}
@@ -126,8 +153,75 @@ func (s *server) searchCatalogue(w http.ResponseWriter, r *http.Request) {
 		out["catalogue"] = "unreachable"
 		out["warnings"] = []string{"Catalogus is nu niet bereikbaar."}
 	}
+	if len(charts) == 0 {
+		out["chart_note"] = s.chartNote(ctx, c, err, tried, search, q.Spotify != "")
+	}
 	writeJSON(w, 200, out)
 }
+
+// spotifyCandidates asks Spotify, with the operator's key, which tracks
+// carry this title and artist. Only artist and title are sent; only tracks
+// whose title and first artist fold to the same text count.
+func (s *server) spotifyCandidates(ctx context.Context, keys songLookupKeys, artist, title string) []string {
+	rows, err := s.lookupHTTP.spotify(ctx, keys, lookupQuery{Artist: artist, Title: title, chartSearch: true}, "")
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, r := range rows {
+		if id := catalogue.SpotifyID(r.Spotify); id != "" && catalogue.Norm(r.Title, true) == catalogue.Norm(title, true) &&
+			catalogue.Norm(r.Artist, false) == catalogue.Norm(artist, false) && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// chartNote says plainly why no chart was found.
+func (s *server) chartNote(ctx context.Context, c catalogue.Config, err error, tried catalogue.Tried, search string, own bool) string {
+	switch {
+	case !c.Enabled("chordonomicon") && !c.ChoCo:
+		return "Deze server heeft geen akkoordencatalogus aanstaan. Een beheerder zet Chordonomicon of ChoCo aan in Beheer."
+	case errors.Is(err, errOff):
+		return "De catalogus staat uit tot een beheerder kiest waar hij staat."
+	case err != nil:
+		return "De catalogus is nu niet bereikbaar: hij verhuist, of de machine waar hij staat is offline. Probeer het later opnieuw."
+	}
+	if s.catalogueWhere(ctx).Where == "local" {
+		for _, d := range s.localStatus(ctx) {
+			if (d.ID == "chordonomicon" || d.ID == "choco") && c.Enabled(d.ID) && d.Rows < 1 {
+				return "De akkoordencatalogus wordt nog gebouwd. Probeer het later opnieuw."
+			}
+		}
+	}
+	var why []string
+	if c.Enabled("chordonomicon") {
+		if !own {
+			why = append(why, "dit liedje heeft geen Spotify-link")
+		}
+		if !c.MusicBrainz {
+			why = append(why, "de MusicBrainz-index staat uit")
+		} else if tried.MusicBrainz == 0 {
+			why = append(why, "MusicBrainz kent geen Spotify-opname met deze titel en artiest")
+		} else {
+			why = append(why, fmt.Sprintf("%d Spotify-opnames uit MusicBrainz geprobeerd", tried.MusicBrainz))
+		}
+		if search == "off" {
+			why = append(why, "zoeken via Spotify staat niet aan")
+		} else {
+			why = append(why, fmt.Sprintf("%d opnames uit Spotify geprobeerd", tried.Search))
+		}
+	}
+	note := ""
+	if len(why) > 0 {
+		note = "Waarom niet: " + strings.Join(why, ", ") + "."
+	}
+	if c.Enabled("chordonomicon") {
+		note += " Chordonomicon heeft lang niet voor elk nummer een Spotify-code, en zonder die code gebruikt Akkoord een schema niet."
+	}
+	return strings.TrimSpace(note)
+}
+
 func (s *server) adminCatalogue(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	if r.Method == http.MethodPut {
