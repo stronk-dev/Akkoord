@@ -198,8 +198,8 @@ try {
   // A mark on the last of ten equal sections is drawn once, on its own page:
   // never a phantom copy on an earlier page that holds the same section name.
   await A.ev(`const l=await (await fetch('/api/ink/${id}')).json(),me=l.find(x=>x.name==='Anna');
-    const st={id:'phantom1',tool:'pen',w:2,s:'Extra',o:9,k:'',p:[[0,0],[4,0]]};
-    const r=await fetch('/api/ink/${id}/'+me.layer,{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({base:me.rev,strokes:[...me.strokes,st]})});
+    const st={id:'phantom1',tool:'pen',w:2,s:'Extra',o:9,k:'',p:[[0,0],[4,0]]},st2={id:'phantom2',tool:'pen',w:2,s:'Refrein',o:1,k:'',p:[[0,0],[4,0]]};
+    const r=await fetch('/api/ink/${id}/'+me.layer,{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({base:me.rev,strokes:[...me.strokes,st,st2]})});
     if(!r.ok)throw Error('ink put '+r.status)`);
   await A.go(`/liedjes/${id}`); await sleep(600);
   await A.ev(`document.getElementById('vSongs').dataset.edit==='1' || document.getElementById('pEdit').click()`); await A.click('.ptabs [data-tab=text]');
@@ -215,6 +215,8 @@ try {
   for (let i = 0; i < 3 && (await A.text('#stageLay')) !== 'Pagina’s'; i++) { await A.click('#stageLay'); await sleep(300) }
   await A.ev(`document.getElementById('toast').hidden=true`);
   check(/^1\/\d/.test(await A.text('#stageP')), 'stage: the test song has several pages', [await A.text('#stageP'), await A.text('#stageLay')]);
+  const ph2 = await A.ev(`return [...document.querySelectorAll('#stage .ak-page')].map(p=>({own:[...p.querySelectorAll('.ak-b')].some(b=>b.dataset.s==='Refrein'&&b.dataset.o==='1'),first:[...p.querySelectorAll('.ak-b')].some(b=>b.dataset.s==='Refrein'&&b.dataset.o==='0'),n:p.querySelectorAll('svg.ak-ink path[data-id=phantom2]').length}))`);
+  check(ph2.some(p => p.first && !p.own) && ph2.every(p => p.n === (p.own ? 1 : 0)), 'ink: a mark on the second chorus never shows on the page of the first', ph2);
   if (/^1\/\d/.test(await A.text('#stageP'))) {
     const sm = (type, x, y) => A.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
     const W = await A.ev(`return innerWidth`), H = await A.ev(`return innerHeight`);
