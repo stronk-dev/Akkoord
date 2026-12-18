@@ -151,8 +151,11 @@ async function drawNieuw(body: HTMLElement, following:boolean) {
   const entries = await loadLog();
   const seen = stored(SEEN);
   // New since this device last looked: the entries above the last seen one
-  // (all of them when that one is older than the list; none on a first visit).
-  const at = entries.findIndex(e => e.id === seen), cut = !seen ? 0 : at < 0 ? entries.length : at;
+  // (none on a first visit). An entry no longer listed (merged or dropped)
+  // falls back to its date prefix: everything from that day on is new.
+  const at = entries.findIndex(e => e.id === seen), day = /^\d{4}-\d{2}-\d{2}/.exec(seen ?? '')?.[0];
+  const older = day ? entries.findIndex(e => e.date < day) : -1;
+  const cut = !seen ? 0 : at >= 0 ? at : older >= 0 ? older : entries.length;
   body.innerHTML = `<section class="ovnews" id="ovNews"><h2>${icon('star')} Wat is nieuw</h2>
     ${entries.map((e, i) => `<article data-entry="${esc(e.id)}"><h3>${esc(e.title)}${i < cut ? '<span class="ovpill">Nieuw</span>' : ''}</h3>
       <span class="small">${esc(longDate(e.date))}</span><ul class="ovlist">${e.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></article>`).join('') || '<p>Nog niets.</p>'}</section>`;
