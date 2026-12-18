@@ -66,7 +66,9 @@ try {
   check(await B.until(`return document.querySelector('#strip [data-sym="C"]')?.classList.contains('src-song')`), 'member B sees the chosen grips');
 
   // Status.
-  await A.click('#sState'); await A.click('.smenu [data-status=oefenen]');
+  await A.click('#sState');
+  check(await A.until(`const m=document.querySelector('.smenu'),x=m?.querySelector('.popDismiss button')?.getBoundingClientRect(),t=m?.querySelector('.popDismiss b')?.getBoundingClientRect();return !!x&&!!t&&x.width<60&&x.left>=t.right`), 'status menu: the close button sits beside its title');
+  await A.click('.smenu [data-status=oefenen]');
   check(await A.until(`return (await (await fetch('/api/songs')).json())[0].status==='oefenen'`), 'status saved');
 
   // Transpose for the band (−½/+½ is a personal view; Toepassen voor de band applies it):
