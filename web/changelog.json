@@ -1,5 +1,17 @@
 [
   {
+    "id": "2026-12-18-bemiddeling",
+    "date": "2026-12-18",
+    "title": "Een avond aanvragen via bemiddeling, en Boekbaar voor bands",
+    "items": [
+      "Organisatoren vragen zonder account een avond met livemuziek aan op /avond: wanneer, waar, wat er al is, wat voor avond en het budget of voor de lol. Ze krijgen één keer een code waarmee ze hun aanvraag volgen. Een bemiddelaar belt eerst.",
+      "Bands zetten in Bandinstellingen → Boekbaar aan voor welke avonden, in welke regio en vanaf welke gage per muzikant ze gevraagd willen worden. Standaard staat het uit; een band met leden jonger dan 16 kan het niet aanzetten.",
+      "Een vraag van de bemiddelaar staat in Vandaag → Te beantwoorden: wat, waar, wanneer en jullie eigen gage. Interesse zet de datum meteen als voorstel in de planner; niet antwoorden telt als nee.",
+      "Gekozen? De datum wordt een optie. Op de Afspraken van de avond bevestigt elke partij alleen haar eigen regel; wordt een regel gewijzigd, dan moet alleen die opnieuw bevestigd worden. Is alles rond, dan staat het optreden bevestigd in de planner en wacht de gage in Pot. Verandert er daarna nog iets, dan blijft het optreden bevestigd en vraagt alleen de gewijzigde regel een nieuwe bevestiging; de kaart zegt dat erbij.",
+      "Bemiddelaars (een rol die de beheerder aan- of uitzet in Beheer → Mensen) zien in Bemiddeling alleen bands die passen en die avond vrij zijn. Akkoord betaalt en int niets; de regel Bemiddeling staat op €0."
+    ]
+  },
+  {
     "id": "2026-12-18-machines-koppelen",
     "date": "2026-12-18",
     "title": "Beheer: een machine koppelen met een code",

@@ -34,8 +34,8 @@ import { initPrefs } from './prefs.ts';
 import { avatar, rememberAvatars, setAvatarBase } from './avatar.ts';
 
 import { showToday, startToday } from './today.ts';
-type View = 'vandaag' | 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'sessies' | 'repetitie' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'over';
-const VIEWS: Record<View, string> = { vandaag:'vToday', liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', sessies:'vSessies', repetitie:'vRec', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', scene: 'vScene', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', over: 'vOver' };
+type View = 'vandaag' | 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'sessies' | 'repetitie' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'over' | 'avond' | 'bemiddeling';
+const VIEWS: Record<View, string> = { vandaag:'vToday', liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', sessies:'vSessies', repetitie:'vRec', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', scene: 'vScene', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', over: 'vOver', avond: 'vAvond', bemiddeling: 'vMed' };
 import { initSecurity } from './security.ts';
 import { initReclaims } from './reclaim.ts';
 import { initTiers, tierView, showAgenda, showWait } from './tiers.ts';
@@ -52,6 +52,8 @@ import { initPills } from './takepills.ts';
 import { initBeheer, showBeheer } from './beheer.ts';
 import { initReport } from './report.ts';
 import { showAanvraag } from './aanvraag.ts';
+import { showAvond } from './avond.ts';
+import { showBemiddeling } from './bemiddeling.ts';
 import { refusedText } from './badges.ts';
 import { returning } from './core.ts';
 import { initAbout, showOver, hasNews, onNews, type OverTab } from './about.ts';
@@ -89,6 +91,8 @@ async function route(following?:()=>boolean) {
   else if (/^\/afscheid\/?$/.test(p)) v = 'afscheid';
   else if (/^\/beheer\/?$/.test(p)) v = 'beheer';
   else if (/^\/aanvragen\/?$/.test(p)) v = 'aanvragen';
+  else if (/^\/avond(\/[A-Za-z0-9-]+)?\/?$/.test(p)) v = 'avond';
+  else if (/^\/bemiddeling\/?$/.test(p)) v = 'bemiddeling';
   else if ((m = /^\/(over|afspraken|nieuw)\/?$/.exec(p))) { v = 'over'; sub = m[1] }
   if (/^\/songs/.test(p)) history.replaceState(null, '', p.replace(/^\/songs/, '/liedjes'));
   // Tiers: aanhang has only Overleg, Agenda, Opnames and Ik; someone waiting only Ik.
@@ -127,7 +131,7 @@ async function route(following?:()=>boolean) {
     if (a.classList.toggle('on', a.dataset.nav === selected)) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
-  $('railMore').classList.toggle('on', ['vandaag','sessies','oefenen','overleg','scene','grepen','band','ik'].includes(selected));
+  $('railMore').classList.toggle('on', ['vandaag','sessies','oefenen','overleg','scene','bemiddeling','grepen','band','ik'].includes(selected));
   closeInspector();
   if (skel) { skeleton(v); return }
   $('vSkel').classList.remove('active'); $('vSkel').replaceChildren(); drawLogin();
@@ -149,6 +153,8 @@ async function route(following?:()=>boolean) {
   if (v === 'afscheid') await showAfscheid();
   if (v === 'beheer') await showBeheer();
   if (v === 'aanvragen') await showAanvraag(); // a full page: no Inloggen dialog over it
+  if (v === 'avond') await showAvond(); // the organiser's public page (no account)
+  if (v === 'bemiddeling') await showBemiddeling(); // mediators only (the server 404s anyone else)
   if (v === 'over') await showOver(sub as OverTab, !!following); // readable signed out (/over, /afspraken, /nieuw)
 }
 
@@ -173,6 +179,7 @@ function drawWho() {
     ? `<button id="whoBtn" aria-haspopup="menu" data-tip="Instellingen, probleem melden, wat is nieuw" aria-label="Ik: ${esc(me.name)} (menu)"><span class="whot"><span>${esc(me.name)}</span></span><span class="whoav">${avatar(me, 30)}</span></button>`
     : `<button id="whoBtn" aria-haspopup="menu" data-tip="Inloggen, instellingen, account herstellen" aria-label="Niet aangemeld (menu)"><span class="whot"><span>Niet aangemeld</span></span><span class="whoav"><span class="av" aria-hidden="true" style="--s:30px;--av:#6b645c">${icon('user')}</span></span></button>`;
   // Ik in the rail: your own small picture. Signed out, Instellingen (per device) is what works.
+  $('railMed').hidden = !me?.mediator; // Bemiddeling: only for the role (the server 404s anyone else)
   const ik = $('railIk') as HTMLAnchorElement;
   ik.querySelector('.railav')!.innerHTML = me ? avatar(me, 24) : icon('user');
   ik.setAttribute('href', me ? '/ik' : '/ik/instellingen');
@@ -383,7 +390,7 @@ document.addEventListener('click', e => {
   const mine = '/b/' + band();
   let h = a.getAttribute('href')!;
   if (band() && (h === mine || h.startsWith(mine + '/'))) h = h.slice(mine.length) || '/liedjes';
-  if (!a.hasAttribute('data-nav') && !/^\/(vandaag|liedjes|setlijsten|oefenen|opnames|sessies|planner|repetitie|overleg|scene|band|ik|agenda|beheer|aanvragen|over|afspraken|nieuw)(\/|$|\?|#)/.test(h)) return;
+  if (!a.hasAttribute('data-nav') && !/^\/(vandaag|liedjes|setlijsten|oefenen|opnames|sessies|planner|repetitie|overleg|scene|band|ik|agenda|beheer|bemiddeling|aanvragen|avond|over|afspraken|nieuw)(\/|$|\?|#)/.test(h)) return;
   e.preventDefault();
   if (here() + location.search + location.hash !== h) history.pushState(null, '', h);
   route();
@@ -403,7 +410,7 @@ addEventListener('popstate', async e => {
 $('inspX').onclick = closeInspector;
 $('railMore').onclick = () => {
   const b = $('railMore');
-  const links = [...document.querySelectorAll<HTMLAnchorElement>('nav.rail [data-nav]')].filter(a => !a.offsetWidth && a.dataset.nav !== 'agenda' && (a.dataset.nav !== 'sessies' || ['lid','invaller'].includes(document.body.dataset.tier??'')) && (a.dataset.nav !== 'vandaag' || !!app.me));
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('nav.rail [data-nav]')].filter(a => !a.offsetWidth && !a.hidden && a.dataset.nav !== 'agenda' && (a.dataset.nav !== 'sessies' || ['lid','invaller'].includes(document.body.dataset.tier??'')) && (a.dataset.nav !== 'vandaag' || !!app.me));
   const text = (a: HTMLElement) => [...a.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('').trim();
   // The band's work first; Ik (yours) apart at the bottom, as in the rail.
   menu(b, links.flatMap((a): CtxItem[] => [...(['overleg','band','ik'].includes(a.dataset.nav!) ? ['-' as const] : []), {
@@ -417,7 +424,7 @@ addEventListener('keydown', e => { if (!e.defaultPrevented && !document.querySel
 // Old URLs (no /b/{band}): an object link opens in the band that has it,
 // anything else in the band this device used last.
 const OLD_OBJ: [RegExp, string][] = [[/^\/(?:liedjes|songs)\/(\d+)/, 'song'], [/^\/setlijsten\/(\d+)/, 'setlist'], [/^\/repetitie\/(\d+)/, 'event']];
-const PUBLIC = /^\/(i|d|s|ruimte|koppel)\/|^\/aanvragen\/?$/;
+const PUBLIC = /^\/(i|d|s|ruimte|koppel)\/|^\/aanvragen\/?$|^\/avond(\/|$)/;
 onBandLost(slug => bandGone(slug));
 
 (async () => {

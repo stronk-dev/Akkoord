@@ -30,7 +30,7 @@ interface PlanReq { id: number; band: number; band_name: string; current_plan: s
 interface Req { id: number; state: string; name: string; band: string; note: string; contact?: string; created: number; expires: number; decided_by?: string; decided_at?: number; decision_note?: string; same_client: number; band_id?: number }
 interface BandState { state: 'active' | 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend'; note?: string; since?: number }
 interface ABand { rev:number; effective:Features; overrides:Partial<Features>; recordings:number; media:number; id: number; name: string; slug: string; members: number; storage: number; parts_bytes?: number; plan: string; allowed: boolean; status: BandState; created: number; last_active?: number; badges: Badge[]; invite_review?: boolean; plan_until?: number }
-interface Acct { has_password:boolean; passkeys:number; last_active?:number; id: number; name: string; names: string[]; bands: string[]; username?: string; admin: boolean; created: number; trust?: Trust }
+interface Acct { has_password:boolean; passkeys:number; last_active?:number; id: number; name: string; names: string[]; bands: string[]; username?: string; admin: boolean; created: number; trust?: Trust; mediator?: boolean }
 interface Entry { category:string; id: number; at: number; actor: string; action: string; target: string; detail?: string }
 interface Plein { id: number; title: string; kind: string; about?: string; audience: string; state: string; owner: string; slow: number; moderators: { name: string; band: string }[] }
 interface History extends ModEntry { category:string; plein?:number; snapshot?:string }
@@ -859,17 +859,25 @@ function badgeDialog(b: ABand, done: () => void) {
 // ---------- admins ----------
 async function drawAdmins(body: HTMLElement) {
   const ui=list({title:'Accounts',form:'admAcctQ',placeholder:'Naam, gebruikersnaam of band',band:true,account:true,
-    categories:{'':'Alle',admin:'Beheerders',probation:'Proeftijd',frozen:'Bevroren',member:'Geen beheerder'},sorts:{name:'Naam',activity:'Laatst actief',newest:'Nieuwste eerst'}});
+    categories:{'':'Alle',admin:'Beheerders',probation:'Proeftijd',frozen:'Bevroren',mediator:'Bemiddelaars',member:'Geen beheerder'},sorts:{name:'Naam',activity:'Laatst actief',newest:'Nieuwste eerst'}});
   const r=await adm<Page<Acct>>('GET','/api/admin/accounts?'+ui.query);
   if (!body.isConnected) return;
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
   body.innerHTML = `${ui.controls(r.j)}<p class="small">Beheerders kunnen elkaar toevoegen en intrekken. De laatste beheerder blijft. Iedereen die dit aangaat krijgt een melding.</p>
-    <div class="admgrid" id="admAccts">${r.j.items.map(a => `<div class="admcard" data-acct="${a.id}"><h3>${esc(a.name)}${a.admin ? ' <span class="admpill warn">Beheerder</span>' : ''}${a.id === ov!.me ? ' <span class="admpill">jij</span>' : ''}</h3>
+    <div class="admgrid" id="admAccts">${r.j.items.map(a => `<div class="admcard" data-acct="${a.id}"><h3>${esc(a.name)}${a.admin ? ' <span class="admpill warn">Beheerder</span>' : ''}${a.mediator ? ' <span class="admpill" data-mediator-pill>Bemiddelaar</span>' : ''}${a.id === ov!.me ? ' <span class="admpill">jij</span>' : ''}</h3>
       <p class="small">${esc(a.bands.join(', ') || 'geen band')}${a.names.length > 1 ? ' · ook bekend als ' + esc(a.names.slice(1).join(', ')) : ''}${a.username ? ' · gebruikersnaam ' + esc(a.username) : ''} · account ${a.id}</p>
       <p class="small">${a.passkeys||0} passkeys · ${a.has_password?'wachtwoord ingesteld':'geen wachtwoord'}${a.last_active?' · actief '+day(a.last_active):''} · ${link('Logboek','logboek',{account:a.id})}</p>
       ${trustLine(a)}
+      <label class="check small admmed" data-tip="Bemiddelaar: ziet aanvragen van organisatoren via /avond, vraagt boekbare bands en stelt de afspraken van de avond op. Los van beheerder."><input type="checkbox" data-mediator="${a.id}"${a.mediator ? ' checked' : ''}> Bemiddelaar</label>
       <div class="admrow">${a.admin ? `<button class="sm" data-revoke="${a.id}">Intrekken</button>` : `<button class="sm pri" data-grant="${a.id}">Beheerder maken</button>`}${a.trust?.probation_until ? `<button class="sm" data-lift="${a.id}">Proeftijd opheffen</button>` : ''}${a.trust?.frozen_until ? `<button class="sm" data-unfreeze="${a.id}">Bevriezing opheffen</button>` : ''}</div></div>`).join('')}</div>${ui.paging(r.j)}`;
   ui.bind(body);
+  // The Bemiddelaar role: a plain switch, separate from admin (mediation.go).
+  body.querySelectorAll<HTMLInputElement>('[data-mediator]').forEach(c => c.onchange = async () => {
+    const on = c.checked;
+    c.disabled = true;
+    if (saved(await adm('PUT', `/api/admin/accounts/${c.dataset.mediator}/mediator`, { on }), on ? 'Bemiddelaar gemaakt.' : 'Geen bemiddelaar meer.')) drawAdmins(body);
+    else { c.checked = !on; c.disabled = false }
+  });
   body.onclick = async e => {
     const tr = (e.target as HTMLElement).closest<HTMLElement>('[data-lift],[data-unfreeze]');
     if (tr) {

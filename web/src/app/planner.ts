@@ -32,7 +32,7 @@ import {
 } from './quorum.ts';
 
 type EvState = 'voorstel' | 'optie' | 'bevestigd' | 'geschrapt';
-interface Ev { id: number; day: string; part: Part; kind: 'repetitie' | 'optreden'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; rev: number; state: EvState; details?: Details }
+interface Ev { id: number; day: string; part: Part; kind: 'repetitie' | 'optreden'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; rev: number; state: EvState; details?: Details; mediated?: number }
 /** Another band of the member's that has them booked (only band and state cross). */
 interface Busy { band: number; name: string; state: 'optie' | 'bevestigd'; badges?: Badge[] }
 interface Avail { member: number; day: string; part: Part; answer: Answer; updated_at: number; confirmed_at: number; auto?: boolean; override?: boolean; hand?: Answer; busy?: Busy[] }
@@ -218,7 +218,7 @@ function partCell(day: string, part: Part) {
   const label = `${PART_NL[part]}: jij ${mine ? ANSWER_NL[mine].toLowerCase() : 'nog geen antwoord'}${isAuto ? ` (automatisch: ${busyText(au!.busy!)})` : ''}. ${c.can} van ${c.total} kunnen${who.length ? ` (${who.map(m => m.name).join(', ')})` : ''}${c.maybe ? `, ${c.maybe} misschien` : ''}${c.green ? ', compleet' : ''}${old ? '. Jouw antwoord is al lang niet bevestigd' : ''}${isNew ? '. Gewijzigd sinds je vorige bezoek' : recent ? '. Onlangs gewijzigd' : ''}${ev ? `. ${KIND_NL[ev.kind]}${ev.start ? ' ' + ev.start : ''}${ev.state !== 'bevestigd' ? ' (' + STATE_NL[ev.state].toLowerCase() + ')' : ''}` : ''}. Tik om je antwoord te wisselen, rechtsklik voor het vorige.`;
   return `<button class="pp${c.green ? ' ok' : ''}${ev ? ' has-ev ev-' + ev.kind + ' st-' + ev.state : ''}${old ? ' stale' : ''}${isNew ? ' new' : recent ? ' chg' : ''}" data-part="${part}" data-mine="${mine ?? ''}" style="--lv:${Math.round(lv * 100)}%" aria-label="${esc(label)}">
     <span class="me a-${mine ?? 'geen'}${isAuto ? ' auto' : ''}">${icon(ANSWER_IC[mine ?? 'geen'])}</span><span class="pn">${part === 'middag' ? 'mid' : 'av'}</span>${avatarStack(who, 16, 4) || '<span class="avs"></span>'}<span class="cnt">${c.can}/${c.total}${c.maybe ? ` <span>+${c.maybe}?</span>` : ''}</span>
-    ${ev ? `<span class="evb">${ev.state !== 'bevestigd' ? `<i>${esc(STATE_NL[ev.state])}</i> ` : ''}${esc(KIND_NL[ev.kind])}${ev.start ? ' ' + esc(ev.start) : ''}${evs.length > 1 ? ` +${evs.length - 1}` : ''}</span>` : ''}</button>`;
+    ${ev ? `<span class="evb">${ev.state !== 'bevestigd' ? `<i>${esc(STATE_NL[ev.state])}</i> ` : ''}${esc(KIND_NL[ev.kind])}${ev.start ? ' ' + esc(ev.start) : ''}${ev.mediated ? ' · bemiddeling' : ''}${evs.length > 1 ? ` +${evs.length - 1}` : ''}</span>` : ''}</button>`;
 }
 function drawGrid() {
   const days = monthGrid(month), today = isoLocal(new Date());
@@ -265,6 +265,7 @@ function partHtml(day: string, part: Part) {
       ${e.setlist ? `<div class="small">Setlijst: <a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${esc(e.setlist_name || 'setlijst')}</a></div>` : ''}
       ${e.details ? `<div class="small pltimes">${esc(timesLine(e.details))}</div>` : ''}
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
+      ${e.mediated ? `<div class="small plmed" data-mediated="${e.mediated}">${icon('calendar')} <b>Bemiddeling</b> · <a href="/band/instellingen#boekbaar">Afspraken van de avond</a></div>` : ''}
       ${e.kind === 'repetitie' && tier()==='lid' ? `<a class="small" href="/band/pot?dag=${e.day}&amp;start=${encodeURIComponent(e.start || '')}&amp;event=${e.id}#potRooms">Oefenruimte boeken</a>` : ''}
       <div class="plactions"><a class="btn sm pri" data-session="${e.id}" href="/opnames/sessie/${nightKey(e.day,e.part,e.id)}?deel=plan">${icon('list')} Sessie openen</a><button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button>${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="Het draaiboek van de dag: tijden uit de setlijst, adres, contact; af te drukken">${icon('list')} Draaiboek</button>` : ''}${e.kind === 'optreden' ? crewButton(e) : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} Overleg</button><a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="Delen met de aanhang of de scene, aanmeldingen, open jam">${icon('globe')} Zichtbaarheid</a><button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button></div><div>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
       ${invalFor(e, today()) ? invalSlot(e.id, c.missing) : ''}

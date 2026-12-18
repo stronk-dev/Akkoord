@@ -98,6 +98,7 @@ function draw() {
     <p class="small">Een kasboek, geen bank: Akkoord betaalt en int niets. Pizza of drankjes na een avond, betaald door één persoon voor wie er was (ook van andere banden)? Dat zet je bij de avond onder Kosten; je eigen stand staat in <a href="/ik/wiebetaaldwat">Ik → Wie betaalde wat</a>. Wat jullie contant of per bank regelen, zet je hier als <b>verrekend</b>.${p.limited ? ' Je ziet alleen de regels waarin jij staat.' : ''}</p>
     ${form ? `<div id="potFormBox">${formHtml(form.kind, form.entry)}</div>` : ''}
     ${p.proposals.length ? `<section class="potcard" id="potProps"><h4>Voorstellen van gedeelde kosten</h4>${p.proposals.map(proposalHtml).join('')}</section>` : ''}
+    ${lid() ? '<section class="potcard potwide" id="potGage" hidden></section>' : ''}
     <section class="potcard" id="potBal"><h4>${p.limited ? 'Jouw saldo' : 'Wie krijgt wat'}</h4>${balHtml(p)}</section>
     <section class="potcard potwide"><h4>Regels ${year}</h4>${p.entries.length ? `<ul id="potList">${p.entries.slice().reverse().map(entryHtml).join('')}</ul>` : '<p class="small" id="potList">Nog niets in ' + year + '.</p>'}</section>
     ${p.summary ? summaryHtml(p.summary) : ''}
@@ -107,7 +108,31 @@ function draw() {
   if (!lid()) return;
   for (const [k, sel] of [['shared', '#potShared'], ['rooms', '#potRooms']] as const) { const n = box.querySelector(sel), o = old[k]; if (n && o) n.replaceWith(o) }
   drawShared(box.querySelector('#potShared')!);
+  drawGage(box.querySelector<HTMLElement>('#potGage')!);
   drawRooms(box.querySelector('#potRooms')!, () => load());
+}
+
+// A mediated evening that is rond (store/mediation.go): its gage waits here
+// as a proposal. A lid accepts it as a normal Gage line (into the pot, on
+// the gig) or declines it (no line). Nothing is paid or collected.
+interface GageProposal { request: number; kind: string; day: string; town: string; amount: number; event?: number }
+async function drawGage(el: HTMLElement) {
+  const r = await api<GageProposal[]>('GET', '/api/pot/gage', undefined, true);
+  if (!el.isConnected) return;
+  const list = r.ok ? r.j : [];
+  el.hidden = !list.length;
+  if (!list.length) return;
+  el.innerHTML = `<h4>Gage via bemiddeling</h4>${list.map(g => `<div class="row" data-gage="${g.request}" style="flex-wrap:wrap;gap:8px;align-items:center">
+      <span class="grow"><b>${euro(g.amount)}</b> · ${esc(fmtDay(g.day))} · ${esc(g.town)}<span class="small"> Afgesproken op de kaart van de avond. Accepteren zet het als gage in de pot.</span></span>
+      <button class="pri sm" data-gacc="1">${icon('check')} Accepteren</button><button class="sm" data-gacc="0">Afwijzen</button></div>`).join('')}`;
+  el.querySelectorAll<HTMLButtonElement>('[data-gacc]').forEach(b => b.onclick = async () => {
+    const id = b.closest<HTMLElement>('[data-gage]')!.dataset.gage;
+    b.disabled = true;
+    const x = await api('POST', '/api/pot/gage/' + id, { accept: b.dataset.gacc === '1' }, true);
+    if (!x.ok) { b.disabled = false; toast('Dat lukte niet.', 5000, 'shake'); return }
+    toast(b.dataset.gacc === '1' ? 'De gage staat in de pot.' : 'Afgewezen: er komt geen regel.');
+    load();
+  });
 }
 
 function balHtml(p: Pot) {
