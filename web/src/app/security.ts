@@ -308,11 +308,13 @@ function drawAlertList() {
 /** The person undoes an In memoriam mark (only their own devices can). */
 async function undoMemoriam(id: number, b: HTMLButtonElement) {
   b.disabled = true;
+  // The tier change reloads the page (live), maybe before the answer: say it after the reload.
+  const hello = 'Teruggedraaid. Je bent weer gewoon lid van de band.';
+  sessionStorage.setItem('akkoord.hello', hello);
   const r = await api('POST', `/api/account/memoriam/${id}/undo`);
   b.disabled = false;
-  if (!r.ok) { toast(r.status === 409 ? 'De 30 dagen zijn voorbij. Vraag een lid van de band om je opnieuw uit te nodigen.' : 'Terugdraaien lukte niet. Probeer het opnieuw.', 7000, 'shake'); loadAlerts(); return }
-  toast('Teruggedraaid. Je bent weer gewoon lid van de band.', 6000, 'nod');
-  setTimeout(() => location.reload(), 900); // your tier in that band changed
+  if (!r.ok) { sessionStorage.removeItem('akkoord.hello'); toast(r.status === 409 ? 'De 30 dagen zijn voorbij. Vraag een lid van de band om je opnieuw uit te nodigen.' : 'Terugdraaien lukte niet. Probeer het opnieuw.', 7000, 'shake'); loadAlerts(); return }
+  location.reload(); // your tier in that band changed
 }
 
 async function stopReclaim(id: number, b: HTMLButtonElement) {

@@ -87,8 +87,7 @@ try {
   }
   check((await call(B, 'POST', `/api/account/memoriam/1/undo`)).status === 404, 'Bas cannot undo it for her');
   await S.ev(`document.querySelector('#secAlerts [data-undo-memoriam]').click()`);
-  check(await S.until(`return document.getElementById('toast')?.textContent.includes('Teruggedraaid')`), 'undone from her own device');
-  await sleep(1200);
+  check(await S.until(`return document.getElementById('toast')?.textContent.includes('Teruggedraaid')`, 10000), 'undone from her own device');
   check(await S.until(`return (await fetch('/api/me').then(r=>r.json())).tier==='lid'`), 'Sanne is lid again');
 
   // ---- Beheer: deletion at the request of next of kin ----
