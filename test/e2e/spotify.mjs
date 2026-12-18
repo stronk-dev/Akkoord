@@ -43,7 +43,7 @@ try {
   await A.go('/beheer');
   await A.until(`return !!document.querySelector('#admWrap [data-tab=server]')`);
   await A.ev(`document.querySelector('#admWrap [data-tab=server]').click()`);
-  check(await A.until(`const t=document.querySelector('#admSpotify')?.textContent||'';return t.includes('Koppelen per lid')&&t.includes('Uit')&&t.includes('/api/oauth/spotify/callback')`, 10000), 'Beheer: the Spotify card says Uit with the redirect URI', await text(A, '#admSpotify'));
+  check(await A.until(`const t=document.querySelector('#admSpotify')?.textContent||'';return t.includes('koppelen per lid')&&t.includes('Uit')&&t.includes('/api/oauth/spotify/callback')`, 10000), 'Beheer: the Spotify card says Uit with the redirect URI', await text(A, '#admSpotify'));
   await A.click('#admSpotify [data-spa-toggle]');
   check(await A.until(`const t=document.querySelector('#admSpotify')?.textContent||'';return t.includes('Aan')&&t.includes('Gekoppeld: 0 van 5')`), 'Beheer: switched on, 0 of 5 seats used', await text(A, '#admSpotify'));
   for (const [w, h] of [[1440, 900], [390, 844]]) {

@@ -132,10 +132,6 @@ var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory"
 // profile, links, the calendar feed, spaces and connections between bands).
 var lidOnly = []string{
 	"GET /api/gear", "POST /api/gear",
-	// What the band needs from a room (needs.go): a substitute reads the list
-	// and sets only what they bring.
-	"PUT /api/planner/events/{id}/needs", "POST /api/planner/events/{id}/needs/asked", "PUT /api/needs/profile",
-	"GET /api/needs/tasks", "PUT /api/rooms/{id}/gear",
 	"POST /api/threads/part", "POST /api/threads/{id}/decision",
 	"PATCH /api/band", "PUT /api/band/logo", "DELETE /api/band/logo", "POST /api/invites", "GET /api/links", "DELETE /api/links/{ref}",
 	"POST /api/requests/{id}", "DELETE /api/members/{id}", "POST /api/members/{id}/merge", "PUT /api/members/{id}/tier",
@@ -167,18 +163,15 @@ var lidOnly = []string{
 	"GET /api/band/plan", "POST /api/band/plan/request", "DELETE /api/band/plan/request",
 	// Sample songs (samples.go): what goes into the band's library is a lid's call.
 	"POST /api/songs/samples", "DELETE /api/songs/samples",
-	// The mediated evening (mediation.go): Boekbaar, answers, the band's card line, the gage.
-	"PUT /api/band/boekbaar", "POST /api/band/bemiddeling/{id}", "POST /api/band/bemiddeling/{id}/confirm",
-	"POST /api/band/bemiddeling/{id}/afzeggen", "POST /api/pot/gage/{id}",
 }
 
 var (
 	// Server admin routes (admin.go) are the account's, in any band and any
 	// tier; the handlers themselves answer 404 to non-admins.
-	wachtGate   = gateMux(personalRoutes, adminRoutes, mediatorRoutes)
-	aanhangGate = gateMux(personalRoutes, adminRoutes, mediatorRoutes, aanhangRoutes)
+	wachtGate   = gateMux(personalRoutes, adminRoutes)
+	aanhangGate = gateMux(personalRoutes, adminRoutes, aanhangRoutes)
 	lidGate     = gateMux(lidOnly)
-	oudLidGate  = gateMux(personalRoutes, adminRoutes, mediatorRoutes, oudLidRoutes)
+	oudLidGate  = gateMux(personalRoutes, adminRoutes, oudLidRoutes)
 )
 
 func gateHas(mux *http.ServeMux, r *http.Request) bool {
@@ -212,8 +205,7 @@ func liveFor(tier string, ev liveEvent) bool {
 	if store.Full(tier) {
 		return true
 	}
-	if strings.HasSuffix(ev.Path, "/parts") || strings.HasSuffix(ev.Path, "/tuning") || ev.Path == "/api/recordings/parts-policy" || ev.Path == "/api/recordings/judge" || ev.Type == "relay" ||
-		strings.Contains(ev.Path, "/needs") { // the room list is the players' (needs.go)
+	if strings.HasSuffix(ev.Path, "/parts") || strings.HasSuffix(ev.Path, "/tuning") || ev.Path == "/api/recordings/parts-policy" || ev.Path == "/api/recordings/judge" || ev.Type == "relay" {
 		return false
 	}
 	if tier == store.TierAanhang && ev.Type == "presence" {

@@ -50,8 +50,6 @@ const JOBS = {
   }, setup: c => [c.newBand('Verwerkband'), c.direct(1), c.bin, c.db] },
   // Forces failures in the disposable database (sqlite3), as jobs does.
   procview:       { est: 30, setup: c => [c.newBand('Verwerkband'), c.direct(1), c.bin, c.db] },
-  // Derived files per recording and photo, the admin's job view (sqlite3 for a waiting job).
-  bestanden:      { est: 35, setup: c => [c.newBand('Bestandenband'), c.direct(1), c.bin, c.db] },
   recordings:     { est: 104, setup: c => [c.newBand('Opnameband'), c.direct(1)] },
   capture:        { est: 14, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Testband'), c.direct(1), c.newBand('Zijband')] },
   judge:          { est: 16, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Testband'), c.direct(1)] },
@@ -66,7 +64,6 @@ const JOBS = {
   sessionpage:     { est:  9,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   rehearse:       { est:  6,  setup: c => [c.newBand('Repetitieband'), c.direct(1)] },
   gear:           { est: 12, setup: c => [c.newBand('De Maten'), c.direct(1)] },
-  needs:          { est: 45, setup: c => [c.newBand('De Kade'), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.newBand('Buren'), c.bin, c.db] },
   consent:        { est: 22, setup: c => [c.newBand('De Maten'), c.direct(1)] },
   songroles:      { est: 10,  setup: c => [c.newBand('Trio'), c.direct(1)] },
   overleg:        { est: 12,  setup: c => [c.newBand('Overlegband'), c.direct(1)] },
@@ -104,9 +101,7 @@ const JOBS = {
   playerfull:     { est: 15,  setup: c => [c.newBand('Luisterclub')] },
   nightpage:      { est: 40,  setup: c => [c.newBand('Nachtband'), c.direct(1)] },
   signedout:      { est: 25,  setup: c => [c.newBand('Wolven')] },
-  i18n:           { est: 40,  setup: c => [c.newBand('Talen'), c.direct(1), c.direct(1), c.direct(1)] },
   jam:            { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(2), c.bin, c.db] } },
-  bemiddeling:    { est: 45,  setup: c => [c.newBand('De Kraaien'), c.newBand('Bluesbus'), c.newBand('Bemiddelband'), c.bin, c.db] },
   invaller:       { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'), v = c.newBand('Vossen'); return [w, k, u, v, c.direct(4), c.bin, c.db] } },
   repertoire:     { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'), v = c.newBand('Vossen'); return [w, k, u, v, c.bin, c.db] } },
   moments:        { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'); return [w, k, u, c.bin, c.db] } },
@@ -114,9 +109,6 @@ const JOBS = {
   agenda:         { est: 20,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.bin, c.db] } },
   // Browser notifications: the CLI switches push off (admin).
   notify:         { est: 30,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.bin, c.db] },
-  // E-mail: every mail an .eml file in <db>.mail, waits of seconds.
-  mail:           { est: 40,  server: c => ['-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.bin, c.db, c.db + '.mail'] },
-  mailrecover:    { est: 30,  server: c => ['-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('De Wolven'), c.direct(1), c.bin, c.db, c.db + '.mail'] },
   wbw:            { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(2), c.direct(2), c.bin, c.db] } },
   pot:            { est: 20,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('De Kraaien'); return [w, k, c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] } },
   versions:       { est: 40,  setup: c => [c.newBand('Versieband')] },
@@ -133,8 +125,6 @@ const JOBS = {
     writeFileSync(c.db+'.token', randomBytes(32).toString('hex'), {mode:0o600});
     return ['-stems-listen','127.0.0.1:'+(+new URL(c.base).port+1),'-stems-token-file',c.db+'.token','-fake-catalogue-worker'];
   }, setup: c => [c.newBand('Machineband'), c.bin, c.db] },
-  // The machine link on a loopback port; the script starts real `akkoord machine` processes.
-  machinelink:    { est: 25, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Machineband'), c.bin, c.db] },
   // A member's own Spotify against the in-process stand-in (Spotify's consent page, token endpoint, Web API).
   spotify:        { est: 25, server: ['-fake-spotify'], setup: c => [c.newBand('Spotifyband'), c.bin, c.db] },
   // A stand-in storage worker that offers the catalogue, synthetic downloads.

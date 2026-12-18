@@ -30,9 +30,6 @@ import { showCardEditor } from './muzikant.ts';
 import { showWbw } from './wbw.ts';
 import { reportProblem } from './datarights.ts';
 import { showReminderSettings } from './reminders.ts';
-import { languageHtml, wireLanguage } from './language.ts';
-import { t } from './i18n.ts';
-import { drawMailSettings } from './mail.ts';
 import { refreshTalk } from './overleg.ts';
 import { notifyHtml, wireNotify } from './notify.ts';
 import { hasNews } from './about.ts';
@@ -77,20 +74,20 @@ export function whoMenu(anchor: HTMLElement, at?: { x: number; y: number }) {
   const me = app.me, news = hasNews();
   const items: CtxItem[] = me ? [
     { label: `${me.name}${(me.bands?.length ?? 1) > 1 ? ` · ${me.bands!.length} bands` : ' · ' + me.workspace.name}` },
-    { label: t('menu.account'), icon: 'key', hint: t('menu.accountHint'), run: () => nav('/ik/account') },
-    { label: t('menu.settings'), icon: 'sliders', hint: t('menu.settingsHint'), run: () => nav('/ik/instellingen') },
-    { label: t('menu.problem'), icon: 'flag', hint: t('menu.problemHint'), run: () => reportProblem() },
-    { label: t('menu.news'), icon: 'star', hint: t(news ? 'menu.newsHintNew' : 'menu.newsHint'), dot: news, run: () => nav('/nieuw') },
+    { label: 'Account', icon: 'key', hint: 'Inloggen, apparaten en herstel', run: () => nav('/ik/account') },
+    { label: 'Instellingen', icon: 'sliders', hint: 'Weergave, instrument, blad en podium', run: () => nav('/ik/instellingen') },
+    { label: 'Probleem melden', icon: 'flag', hint: 'Naar de beheerder van deze server', run: () => reportProblem() },
+    { label: 'Wat is nieuw', icon: 'star', hint: news ? 'Nieuw sinds je laatst keek' : 'Wat er veranderd is in Akkoord', dot: news, run: () => nav('/nieuw') },
     '-',
-    { label: t('account.signOut'), icon: 'logout', run: () => { logout(); nav('/ik/account') } },
+    { label: 'Uitloggen', icon: 'logout', run: () => { logout(); nav('/ik/account') } },
   ] : [
-    { label: t('menu.signedOut') },
-    { label: t('login.title'), icon: 'key', hint: t('menu.signInHint'), run: () => { nav('/liedjes'); openLogin() } },
-    { label: t('menu.settings'), icon: 'sliders', hint: t('menu.settingsHintDevice'), run: () => nav('/ik/instellingen') },
-    { label: t('login.restore'), icon: 'key', run: () => nav('/ik/account') },
+    { label: 'Niet aangemeld' },
+    { label: 'Inloggen', icon: 'key', hint: 'Met een code van je andere apparaat', run: () => { nav('/liedjes'); openLogin() } },
+    { label: 'Instellingen', icon: 'sliders', hint: 'Gelden op dit apparaat', run: () => nav('/ik/instellingen') },
+    { label: 'Herstelcode gebruiken', icon: 'key', run: () => nav('/ik/account') },
     '-',
-    { label: t('landing.footAbout'), icon: 'info', hint: t('menu.aboutHint'), run: () => nav('/over') },
-    { label: t('menu.privacy'), icon: 'lock', hint: t('menu.privacyHint'), run: () => { location.href = '/privacy' } },
+    { label: 'Over Akkoord', icon: 'info', hint: 'Versie, onze afspraken, wat is nieuw', run: () => nav('/over') },
+    { label: 'Privacy en huisregels', icon: 'lock', hint: 'Wat deze server bewaart, en de afspraken', run: () => { location.href = '/privacy' } },
   ];
   if (at) ctxMenu(at.x, at.y, items); else menu(anchor, items, 'Ik', 'end');
 }
@@ -133,9 +130,7 @@ const SETTINGS: [string, Field[]][] = [
   ]],
   ['Luisteren', [
     ['embeds', 'Spelers van YouTube/Spotify insluiten', YN,
-      'Ja: een liedje met een YouTube- of Spotify-link speelt in Meespelen, en het blad volgt de speler. YouTube of Spotify krijgt dan alleen het nummer van de video of het nummer te zien (en dat het van Akkoord komt). Spotify speelt hele nummers alleen in een browser op de computer waarin je bent aangemeld bij Spotify Premium; anders, en op telefoon en tablet, speelt het een fragment van 30 seconden. Open dan de link in Spotify. Bij Nee openen links in een nieuw tabblad en start je de klok zelf.'],
-    ['ytHost', 'YouTube-speler laden via', [['nocookie', 'youtube-nocookie.com'], ['youtube', 'youtube.com']],
-      'youtube-nocookie.com is privacyvriendelijker, maar herkent je YouTube-account niet: met YouTube Premium zie je daar toch reclame. youtube.com gebruikt je aanmelding bij YouTube in deze browser, zodat Premium werkt. In beide gevallen krijgt YouTube alleen het nummer van de video (en dat het van Akkoord komt).'],
+      'Ja: een liedje met een YouTube- of Spotify-link speelt in Meespelen, en het blad volgt de speler. YouTube of Spotify krijgt dan alleen het nummer van de video of het nummer te zien (en dat het van Akkoord komt). Spotify speelt soms alleen een fragment. Open dan de link in Spotify. Bij Nee openen links in een nieuw tabblad en start je de klok zelf.'],
   ]],
 ];
 
@@ -157,20 +152,19 @@ function drawSettings() {
   const screen = new Set<string>(SCREEN_KEYS);
   root.innerHTML = `<h2>Instellingen</h2>${installHtml()}
     <p class="small">Hoe jij liedjes, grepen en het podium ziet: op al je apparaten hetzelfde. Wat van het scherm afhangt kun je per apparaat anders zetten met <i>alleen op dit apparaat</i>.</p>
-    <p class="small ikSync" id="ikSync">${syncLine()}</p>${languageHtml()}` +
+    <p class="small ikSync" id="ikSync">${syncLine()}</p>` +
     SETTINGS.map(([title, fields]) => `<h3>${title}</h3>` + fields.map(([k, label, opts, hint]) => {
       const local = k in device;
       return `<div class="field${local ? ' local' : ''}" data-field="${k}"><span>${label}${local ? ` <b class="devtag">${icon('device')} dit apparaat</b>` : ''}</span>${typeof opts === 'string' ? rangeHtml(k, opts) : `<div class="seg">${opts.map(([v, l]) =>
         `<button class="${String(settings[k]) === String(v) ? 'on' : ''}" data-set="${k}" data-v="${v}">${l}</button>`).join('')}</div>`}${hint ? `<span class="small">${hint}</span>` : ''}${screen.has(k)
         ? `<label class="small devonly"><input type="checkbox" data-devonly="${k}"${local ? ' checked' : ''}> Alleen op dit apparaat</label>` : ''}</div>`;
     }).join('')).join('') +
-    `${spotifyHtml()}${momentSwitchHtml()}<div id="ikReminders"></div><div id="ikNotify">${notifyHtml()}</div><div id="ikMail"></div>
+    `${spotifyHtml()}${momentSwitchHtml()}<div id="ikReminders"></div><div id="ikNotify">${notifyHtml()}</div>
     <h3>Dit apparaat</h3>
     ${offlineHtml()}
     <div class="field"><span>Pedaal</span><p class="small">Welke toets je bluetooth-pedaal stuurt en wat die op het podium doet (volgende pagina of liedje).</p><div class="row"><button data-ik="pedal">${icon('key')} Pedaal testen en instellen</button><button data-ik="tuner">${icon('note')} Stemmen</button></div></div>
     <div class="field"><span>Paneelbreedtes</span><div class="row"><button data-ik="widths">Standaardbreedtes</button></div><span class="small">De breedte van lijsten en het zijpaneel geldt altijd alleen op dit apparaat. Sleep de rand om te wijzigen.</span></div>`;
   void showReminderSettings(root, refreshTalk);
-  void drawMailSettings();
 }
 
 /** Ik → Instellingen → Dit apparaat: one switch for all full memberships. */
@@ -195,7 +189,6 @@ export function initIk() {
   initPrivacy(() => active() && tab === 'privacy');
   const root = $('ikSettings');
   initInstall(root);
-  wireLanguage(root);
   wireNotify(root, () => { if (active() && tab === 'instellingen') drawSettings() });
   wireMomentSwitch(root, () => { if (active() && tab === 'instellingen') drawSettings() });
   wireSpotify(root, () => { if (active() && tab === 'instellingen') drawSettings() });
