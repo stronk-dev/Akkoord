@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-18-briefing",
+    "date": "2026-12-18",
+    "title": "Briefing voor crew zonder account",
+    "items": [
+      "Bij een bevestigd optreden maak je in het draaiboek een link voor crew of de organisator die geen account wil: de tijden, de plaats, het adres en parkeren. Vink aan of de contactpersoon, de catering, het podiumplan en de titels van de setlijst ook meegaan.",
+      "Liedteksten, notities en namen van leden staan er nooit op. De link werkt tot en met de dag na het optreden, stopt als het optreden niet doorgaat, en je trekt hem in met één knop."
+    ]
+  },
+  {
     "id": "2026-12-18-lang-niet-gebruikt",
     "date": "2026-12-18",
     "title": "Beheer: accounts die lang niet gebruikt zijn",

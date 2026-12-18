@@ -2758,6 +2758,17 @@ UX in docs/UX.md §4k.
   public ref, revocable. `/podiumplan/{token}` is server-rendered HTML with
   `default-src 'none'`, no script, no-store, noindex; it shows nothing but
   the plot body and the band name.
+- `event_brief_links` (migration 0105): a read-only page for one confirmed
+  gig, for crew or an organiser without an account (UX: the day sheet's
+  *Briefing zonder account*). Hashed tokens with a public ref, made and
+  revoked by a lid (`/api/planner/events/{id}/briefs`). `/optreden/{token}`
+  is server-rendered like the Podiumplan (no script, no-store, noindex, the
+  failed-lookup limiter) and built from a fixed list: band name, day, the
+  public draaiboek part (times, address, parking) and the place; the contact
+  and phone, the catering, the stage plot and the setlist's song titles only
+  when ticked (each off by default). Never song text, the event note,
+  draaiboek notes or member names. It answers 404 once revoked, when the gig is no longer confirmed or
+  deleted, and after the day following the gig (server time).
 - Set times, the set clock and pitch detection (McLeod NSDF) are pure TS
   (`web/src/app/settimes.ts`, `web/src/music/pitch.ts`); the zip reader is
   `web/src/app/zip.ts`, the importers `web/src/song/bulk.ts` and `library.ts`.

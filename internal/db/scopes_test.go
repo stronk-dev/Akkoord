@@ -40,7 +40,7 @@ gear_items hub_takes invites jobs learn_lists media media_nights members memoria
 pot_entries practice_log publish_batches recording_parts recording_policies recording_takes
 recordings reminder_days repertoire_band repertoire_lists required_roles rest_log rest_members
 rest_votes setlists share_links song_alignment_proposals song_alignment_revisions song_files song_merges song_refs song_role_revisions songs
-stage_plot_links stage_plots take_ratings tier_requests voicing_sheets work_items workspace_logos
+event_brief_links stage_plot_links stage_plots take_ratings tier_requests voicing_sheets work_items workspace_logos
 `
 
 // A band child inherits its owner's cell through a required foreign key.
