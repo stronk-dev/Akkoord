@@ -9,6 +9,7 @@
 import { $, esc, api, app, owner, band, load, store, look, toast, on, mascot, inspector, nav, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { openSpotifyPlaylist } from './spotify.ts';
+import { openTuner } from './tuner.ts';
 import { dia } from '../music/diagram.ts';
 import { parseSong, type Song } from '../song/parse.ts';
 import { resolve, type Grip } from '../song/resolve.ts';
@@ -206,11 +207,13 @@ export function initPractice() {
   const v = $('vPrac');
   v.innerHTML = `<div class="prwrap"><div class="prhead"><h2>Oefenen</h2><div class="seg" role="tablist" aria-label="Oefenen">
     <button data-tab="lijst" data-tip="Jouw lijst van liedjes en stukken die nog werk nodig hebben. Vink af wat klaar is">Werklijst</button>
-    <button data-tab="wissels" data-tip="Oefen de grepen van een liedje, setlijst, optreden, je werklijst of een collectie: wissels, reeksen of door elkaar">Trainer</button></div></div>
+    <button data-tab="wissels" data-tip="Oefen de grepen van een liedje, setlijst, optreden, je werklijst of een collectie: wissels, reeksen of door elkaar">Trainer</button></div>
+    <button class="sm" id="prTune" data-tip="Stem je instrument met de microfoon van dit apparaat">${icon('note')} Stemmen</button></div>
     <div id="prLearn" hidden></div><section id="prLijst"></section><section id="prWissel" hidden></section></div>`;
   v.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     if(t.closest('#prRetry,#prDiscard')){void syncWork(!!t.closest('#prDiscard')).then(()=>showPractice());return}
+    if(t.closest('#prTune')){openTuner();return}
     if(sessionClick(t))return;
     if(t.closest('[data-spotify-werk]')){void openSpotifyPlaylist('werklijst');return}
     const tb = t.closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab | undefined;
