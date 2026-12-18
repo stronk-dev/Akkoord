@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -324,4 +325,76 @@ func TestCatalogueCauses(t *testing.T) {
 		}
 	}
 	_ = os.Remove(filepath.Join(dir, "choco.json"))
+}
+
+// The database steps are watched by file growth: a merge whose files keep
+// growing runs for more than 12 fake hours, one whose files stop growing is
+// stopped as stalled and keeps its progress.
+func TestCatalogueDatabaseStall(t *testing.T) {
+	archive, err := base64.StdEncoding.DecodeString(lifecycleArchive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { testMerge = nil }()
+	for _, grows := range []bool{true, false} {
+		clk := newClock()
+		start := clk.at.Load()
+		var seen atomic.Int64 // bytes the status showed during the merge
+		h := &http.Client{Transport: transport(func(r *http.Request) (*http.Response, error) {
+			var b []byte
+			switch r.URL.String() {
+			case musicBase + "LATEST":
+				b = []byte("20261216-002810")
+			case musicBase + "20261216-002810/SHA256SUMS":
+				b = []byte(fmt.Sprintf("%x *mbdump.tar.bz2", sha256.Sum256(archive)))
+			default:
+				b = archive
+			}
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(b)), ContentLength: int64(len(b)), Request: r}, nil
+		})}
+		cfg := &liveConfig{c: Config{MusicBrainz: true, Scope: "links", Cadence: "monthly"}}
+		m := Manager{Dir: t.TempDir(), HTTP: h, Config: cfg.get, Now: clk.now, Tick: time.Millisecond,
+			Free: func(string) (uint64, bool) { return 45 << 30, true }}
+		testMerge = func(ctx context.Context, files []string) {
+			// A file SQLite ignores outside WAL mode stands in for growth.
+			wal := files[2]
+			defer os.Remove(wal)
+			for i := 0; ; i++ {
+				if grows && i == 60 {
+					return
+				}
+				step := time.Minute
+				if grows {
+					step = 14 * time.Minute
+					f, _ := os.OpenFile(wal, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+					f.Write(make([]byte, 1024))
+					f.Close()
+				}
+				clk.add(step)
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(3 * time.Millisecond):
+				}
+				if p := m.Status(ctx)[0].Progress; p != nil && p.Phase == "merge" {
+					seen.Store(p.Done)
+				}
+			}
+		}
+		err := m.Refresh(t.Context(), true)
+		d := m.Status(t.Context())[0]
+		if grows {
+			if err != nil || d.Rows != 1 || clk.since(start) < 12*time.Hour || seen.Load() < 50*1024 {
+				t.Fatalf("a growing merge was stopped after %s: %v %+v (seen %d)", clk.since(start), err, d, seen.Load())
+			}
+			continue
+		}
+		if !errors.Is(err, errStalled) || d.Cause != causeStalled || d.Progress == nil || d.Progress.Phase != "merge" ||
+			!strings.Contains(d.Error, "samenvoegen") {
+			t.Fatalf("a stuck merge: %v %+v %+v", err, d, d.Progress)
+		}
+		if got := time.Duration(d.Failed-start) * time.Second; got < 15*time.Minute || got > 18*time.Minute {
+			t.Fatalf("stopped after %s of fake time", got)
+		}
+	}
 }

@@ -145,7 +145,10 @@ func music(ctx context.Context, tx *sql.Tx, archive io.Reader, scope string, t *
 	if len(seen) != len(copies) {
 		return formatError("missing MusicBrainz core tables")
 	}
-	t.phase("merge", 0, 0)
+	t.phase("merge", t.written(), 0)
+	if testMerge != nil {
+		testMerge(ctx, t.files)
+	}
 	merge := mergeSchema
 	if scope == "links" {
 		merge += " WHERE c.id IS NOT NULL OR s.rec IS NOT NULL"
@@ -153,13 +156,16 @@ func music(ctx context.Context, tx *sql.Tx, archive io.Reader, scope string, t *
 	if _, err := tx.ExecContext(ctx, merge); err != nil {
 		return err
 	}
-	t.phase("index", 0, 0)
+	t.phase("index", t.written(), 0)
 	_, err := tx.ExecContext(ctx, indexSchema)
 	return err
 }
 
 // The archive's uncompressed size is unknown; progress counts the
 // compressed bytes read, which is honest and ends at 100 %.
+// testMerge stands in for a long merge in tests. Nil in production.
+var testMerge func(ctx context.Context, files []string)
+
 func importMusic(ctx context.Context, tx *sql.Tx, path, scope string, t *tracker) error {
 	f, err := os.Open(path)
 	if err != nil {

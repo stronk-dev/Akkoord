@@ -49,7 +49,7 @@ function shown(st:Status):Dataset[]{
 function dsStatus(d:Dataset,now=Date.now()/1000){
   const l=line(d,now);
   return `<p class="small" data-ds-head>${esc(l.head)}</p>
-    ${l.pct!=null?`<progress max="100" value="${l.pct}" aria-label="${esc(l.head)}">${l.pct} %</progress><p class="small" data-ds-pct>${l.pct} %</p>`:''}
+    ${l.pct!=null?`<progress max="100" value="${l.pct}" aria-label="${esc(l.head)}">${l.pct} %</progress>`:''}
     ${l.state==='failed'?l.detail.map(x=>`<p role="alert">${esc(x)}</p>`).join(''):l.detail.length?`<p class="small" data-ds-detail>${esc(l.detail.join(' · '))}</p>`:''}
     ${l.network?'<div data-ds-net></div>':''}`;
 }

@@ -27,10 +27,12 @@ test('import reports the share of the archive read, the table and rows; database
   assert.equal(l.head, 'Bezig · stap 4 van 7 · importeren (tabel recording)');
   assert.match(l.detail[0], /38 % van het archief gelezen/);
   assert.match(l.detail.join(), /12,4 mln\. regels/);
-  const merge = line({...base(), running: true, progress: {...p, phase: 'merge', step: 5, total: 0, done: 0, moved: T - 3600}}, T);
+  const merge = line({...base(), running: true, progress: {...p, phase: 'merge', step: 5, total: 0, done: 1.2e9, moved: T, phase_started: T - 3600}}, T);
   assert.equal(merge.pct, undefined);
-  assert.match(merge.detail.join(), /laatste stappen in de database/);
+  assert.match(merge.detail.join(' · '), /laatste stappen in de database · 1,2 GB geschreven · sinds \d\d:\d\d/);
   assert.doesNotMatch(merge.detail.join(), /nog ca\.|geen nieuwe bytes/);
+  // Files that stop growing are named too (the server stops them at 15 min).
+  assert.match(line({...base(), running: true, progress: {...p, phase: 'index', done: 1e9, moved: T - 600}}, T).detail.join(), /geen nieuwe bytes sinds 10 min/);
   // A streaming step that is quiet says so (the server stops it at 15 min).
   assert.match(line({...base(), running: true, progress: {...p, moved: T - 300}}, T).detail.join(), /geen nieuwe bytes sinds 5 min/);
 });
