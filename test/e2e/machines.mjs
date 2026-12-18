@@ -58,6 +58,9 @@ try {
 
   // ---- the Machines page ----
   await p.ev(`document.querySelector('#admWrap [data-tab=machines]').click()`);
+  // The cards show the report as of the last refresh.
+  await p.until(`return !!document.querySelector('#admLoad button')`, 10000);
+  await p.click('#admLoad button');
   const cards = `return ['admThis','admCompute','admMirror'].map(id=>document.querySelector('#'+id+' .admpill')?.textContent).join('|')`;
   check(await p.until(`return /^Draait\\|(Verbonden|In rust)\\|Verbonden$/.test((()=>{${cards}})())`, 10000), 'three machine cards with one state each', [await p.ev(cards), await p.ev(`const h=await (await fetch('/api/admin/health')).json();return JSON.stringify({s:!!h.stems,w:h.stems_worker,now:Date.now()/1000})`)]);
   check(await p.ev(`const t=document.querySelector('#admThis').textContent;return t.includes('Deze server')&&t.includes('Bewaart')&&t.includes('database en sleutels')&&t.includes('Maakt')`),
@@ -68,7 +71,7 @@ try {
     'the storage card names the machine, version and protection; access is handled on the machine itself');
   // The linked machine shows its duties, and what it offers as choices.
   check(await p.until(`const f=document.querySelector('#admLinked [data-duties]');return !!f&&f.querySelector('[data-duty="job:parts"]')?.checked&&!f.querySelector('[data-duty="job:peaks"]').checked&&!f.querySelector('[data-duty^="class:"]')`, 10000),
-    'Gekoppelde machines: kelder does Partijen, offers waveforms, offers no folders');
+    'Gekoppelde machines: kelder does Partijen, offers waveforms, offers no folders', await p.ev(`return document.querySelector('#admLinked')?.innerHTML.slice(0,1500)`));
   check(await p.ev(`return document.querySelector('#admRuns [data-kind=parts] [data-on]')?.textContent.includes('kelder')`), 'Wat draait waar names the machine for Partijen');
   check(await p.until(`return !!document.querySelector('#admLoad:not([hidden]) #admStemList')`), 'device load sits in the processing machine card');
   check(await p.until(`const v=k=>document.querySelector('[data-where='+k+'] [data-value]')?.textContent||'';

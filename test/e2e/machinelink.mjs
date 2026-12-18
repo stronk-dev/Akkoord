@@ -132,7 +132,7 @@ try {
   // ---- Toegang intrekken: at once, and the machine notices ----
   const id = kid;
   await p.click(`${linked} [data-machine-revoke="${id}"]`);
-  check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('nieuwe code')`), 'revoking asks first');
+  check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('Voor noodgevallen')`), 'revoking asks first and says it is for emergencies');
   await p.click('.dlg[open] .pri');
   check(await p.until(`return document.querySelector('${linked} details [data-machine="${id}"]')?.dataset.status==='revoked'`, 10000), 'kelder moves to Ingetrokken');
   check(await (async () => { for (let i = 0; i < 40; i++) { if (kelder.log.includes('access refused')) return true; await sleep(250) } return false })(), 'the machine is refused and says so', kelder.log);
