@@ -20,7 +20,7 @@ import (
 // Notice is one entry of the notice list.
 type Notice struct {
 	ID         int64    `json:"id"`
-	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | takes | judge | comment | approval | event | plan
+	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | takes | judge | comment | approval | event | plan | invaller
 	At         int64    `json:"at"`
 	Read       bool     `json:"read"`
 	By         string   `json:"by,omitempty"`
@@ -246,6 +246,9 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 			continue
 		}
 		if n.Kind == "reminder" && !s.pendingReminder(ctx, m, n) {
+			continue
+		}
+		if n.Kind == "invaller" && !s.currentInvallerNotice(ctx, m, tier, &n) {
 			continue
 		}
 		if n.Kind == "plan" {

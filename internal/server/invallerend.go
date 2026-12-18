@@ -1,0 +1,103 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// Invaller until a date (store/invallerend.go, docs/DESIGN.md §10.2c).
+//
+//	POST /api/invites {tier: "invaller", until, after}   an invite with an end date
+//	PUT  /api/members/{id}/invaller {until, after}        lid: set, move or remove ("") it
+//
+// A sweep every minute ends the periods that passed and sends the notices
+// three days before; a session resolving an ended invaller ends theirs on
+// the spot (store.SessionMemberBand).
+
+func (s *server) invallerEndRoutes(mux *http.ServeMux) {
+	mux.Handle("PUT /api/members/{id}/invaller", s.auth(s.putInvallerEnd))
+	s.st.TierChanged = s.tierChangedBG
+	go s.sweepInvallers()
+}
+
+func (s *server) putInvallerEnd(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req store.InvallerEnd
+	if !readJSON(w, r, &req) {
+		return
+	}
+	err := s.st.SetInvallerEnd(r.Context(), member(r), id, req)
+	switch {
+	case errors.Is(err, store.ErrBadDate):
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "date": true})
+		return
+	case errors.Is(err, store.ErrNotInvaller):
+		writeErr(w, http.StatusConflict, err.Error())
+		return
+	case errors.Is(err, store.ErrNotFound):
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	case err != nil:
+		serverErr(w, err)
+		return
+	}
+	s.runInvallerSweep(r.Context()) // a date within three days: the notices now
+	ms, _ := s.st.Members(r.Context(), member(r).Workspace.ID)
+	for _, x := range ms {
+		if x.ID == id {
+			writeJSON(w, http.StatusOK, store.InvallerEnd{Until: x.InvallerUntil, After: x.InvallerAfter})
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, store.InvallerEnd{})
+}
+
+// tierChangedBG is the store's TierChanged hook: the member's open streams
+// filter by their new tier, their pages refresh their bands, and the band's
+// member lists refresh.
+func (s *server) tierChangedBG(id, ws int64) {
+	ctx := context.Background()
+	if t, err := s.st.TierOf(ctx, id); err == nil {
+		s.hub.retier(id, t)
+	}
+	if acct := s.st.MemberAccount(ctx, id); acct != 0 {
+		s.hub.publishAccount(acct, liveEvent{Type: "changed", Topic: "bands"})
+	}
+	for _, t := range []string{"members", "band", "notices"} { // notices: the lids' "is nu aanhang"
+		s.hub.publish(ws, liveEvent{Type: "changed", Topic: t})
+	}
+}
+
+func (s *server) runInvallerSweep(ctx context.Context) {
+	if _, err := s.st.ExpireInvallers(ctx); err != nil && ctx.Err() == nil {
+		slog.Error("invaller end dates", "err", err)
+	}
+	if told, err := s.st.RemindInvallerEnds(ctx); err != nil && ctx.Err() == nil {
+		slog.Error("invaller reminders", "err", err)
+	} else if len(told) > 0 {
+		s.hub.publishMembers(told, liveEvent{Type: "changed", Topic: "notices"})
+	}
+}
+
+// sweepInvallers: at start, then every minute.
+func (s *server) sweepInvallers() {
+	s.runInvallerSweep(contextBG())
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-s.streams.closing:
+			return
+		case <-t.C:
+			s.runInvallerSweep(contextBG())
+		}
+	}
+}

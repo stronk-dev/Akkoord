@@ -353,6 +353,12 @@ func (s *Store) takeaway(ctx context.Context, q queryer, ws, id int64) (Takeaway
 //   - give: their strokes join the band's shared layer (attributed to them);
 //   - take: saved in the takeaway (downloadable after leaving), then removed.
 func (s *Store) FinishDeparture(ctx context.Context, ws, id int64) (Departure, error) {
+	return s.finishDeparture(ctx, ws, id, false)
+}
+
+// finishDeparture: anyStatus also finishes in a resting or read-only band
+// (an invaller's end date, invallerend.go).
+func (s *Store) finishDeparture(ctx context.Context, ws, id int64, anyStatus bool) (Departure, error) {
 	d, err := s.Departure(ctx, ws, id)
 	if err != nil {
 		return d, err
@@ -360,7 +366,7 @@ func (s *Store) FinishDeparture(ctx context.Context, ws, id int64) (Departure, e
 	if d.DoneAt != 0 {
 		return d, ErrConflict
 	}
-	if BandStatusClosed(s.BandStatusOf(ctx, ws)) {
+	if !anyStatus && BandStatusClosed(s.BandStatusOf(ctx, ws)) {
 		return d, ErrResting
 	}
 	err = s.tx(ctx, func(tx *sql.Tx) error {
@@ -400,8 +406,12 @@ func (s *Store) FinishDeparture(ctx context.Context, ws, id int64) (Departure, e
 			}
 		}
 		tb, _ := json.Marshal(take)
-		if _, err := tx.ExecContext(ctx, `UPDATE departures SET done_at = ?, takeaway = ?, prev_tier = ? WHERE id = ?`, nowMS(), string(tb), tier, id); err != nil {
+		res, err := tx.ExecContext(ctx, `UPDATE departures SET done_at = ?, takeaway = ?, prev_tier = ? WHERE id = ? AND done_at IS NULL`, nowMS(), string(tb), tier, id)
+		if err != nil {
 			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrConflict // finished meanwhile
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE members SET tier = ? WHERE id = ?`, TierOudLid, d.Member); err != nil {
 			return err

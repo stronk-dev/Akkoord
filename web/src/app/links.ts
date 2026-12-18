@@ -139,11 +139,15 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
   const me = app.me;
   button.disabled = true;
   const t = inviteTier();
-  const r = await api('POST', device ? '/api/devices' : '/api/invites', device ? undefined : { tier: t });
+  // An invaller invite may carry an end date (Band → Leden, store/invallerend.go).
+  const end = t === 'invaller' ? { until: (document.getElementById('invUntilDate') as HTMLInputElement | null)?.value ?? '',
+    after: document.querySelector<HTMLInputElement>('input[name="invAfter"]:checked')?.value ?? 'aanhang' } : {};
+  const r = await api('POST', device ? '/api/devices' : '/api/invites', device ? undefined : { tier: t, ...end });
   button.disabled = false;
   if (!me || me.id !== app.me?.id || !button.isConnected) return;
   if (!r.ok) {
     const why = refusedText(r.j);
+    if (r.j?.date && !device) { toast('Kies als laatste dag vandaag of later.', 6000, 'shake'); document.getElementById('invUntilDate')?.focus(); return }
     if (why && !device) { const h = $('bMsg'); h.hidden = false; h.innerHTML = `<span class="small" id="bRefused">${why}</span>`; delete h.dataset.ref }
     toast(why ?? 'Link maken lukte niet.', 8000, 'shake');
     return;
@@ -155,7 +159,7 @@ async function makeLink(button: HTMLButtonElement, device: boolean) {
   holder.hidden = false;
   holder.innerHTML = (device ? `<div class="pairCode" id="devCode">${esc(grouped(r.j.token))}</div>
     <span class="small">Typ deze code op je andere apparaat in het vak <b>Inloggen</b> (staat op elke pagina zolang je niet bent ingelogd). Eén keer geldig, 5 minuten. Je komt daar binnen in al je bands.</span>` : `<strong class="plate">${esc(r.j.token)}</strong>
-    <span class="small">Uitnodiging als <b>${esc(TIER_NAME[t].toLowerCase())}</b>. 14 dagen geldig. Een lid laat elke aanvraag toe door het nummer te vergelijken${t === 'aanhang' || !secondLid ? '' : '; daarna keurt een tweede lid het goed (in een band met één lid ben jij dat)'}.</span>${r.j.held ? '<span class="small" id="bHeld"><b>Deze link wacht eerst op beheer.</b> Nieuwe uitnodigingen van jullie band gaan voorlopig langs de beheerders van deze server; de link werkt zodra die hem goedkeuren.</span>' : ''}`) + `
+    <span class="small">Uitnodiging als <b>${esc(TIER_NAME[t].toLowerCase())}</b>${r.j.until ? ` tot en met <b>${esc(new Date(r.j.until + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' }))}</b>, daarna ${r.j.after === 'oud-lid' ? 'oud-lid' : 'aanhang'}` : ''}. 14 dagen geldig. Een lid laat elke aanvraag toe door het nummer te vergelijken${t === 'aanhang' || !secondLid ? '' : '; daarna keurt een tweede lid het goed (in een band met één lid ben jij dat)'}.</span>${r.j.held ? '<span class="small" id="bHeld"><b>Deze link wacht eerst op beheer.</b> Nieuwe uitnodigingen van jullie band gaan voorlopig langs de beheerders van deze server; de link werkt zodra die hem goedkeuren.</span>' : ''}`) + `
     <a class="small" href="${esc(r.j.path)}">${esc(url)}</a>
     <div class="row"><button class="sm" data-copy-link>${copied ? 'Link gekopieerd' : 'Link kopiëren'}</button>
     <span class="small">Kenmerk ${esc(r.j.ref.slice(0, 4))}</span></div>`;
