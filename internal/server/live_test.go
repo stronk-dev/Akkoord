@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -243,5 +244,123 @@ func TestLivePresenceDetail(t *testing.T) {
 	want(t, postWhere(t, a, "pageA", map[string]any{"where": "/planner"}), 204)
 	if p, ok := presenceOf(t, kch, "Anna", func(p livePresence) bool { return p.Where == "/planner" }); !ok {
 		t.Fatalf("back on, Kees sees %+v", p)
+	}
+}
+
+// Presence states: a hidden page stays listed as away (no where, no doing),
+// a dropped page shows its member as left for the grace and then not at all,
+// a quick reconnect shows nothing in between, and a hidden page stops
+// counting after the away limit and is told so.
+func TestLivePresenceStates(t *testing.T) {
+	ts, st := setupWith(t, WithPresence(900*time.Millisecond, 2500*time.Millisecond))
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "One")
+	a := joined(t, ts, st, ws, "Anna")
+	k := joined(t, ts, st, ws, "Kees")
+	kch, kclose := stream(t, k, "pageK")
+	defer kclose()
+	open := func(q string) (<-chan liveEvent, func()) {
+		t.Helper()
+		ctx, cancel := context.WithCancel(context.Background())
+		req, _ := http.NewRequestWithContext(ctx, "GET", a.url+"/api/live?client=pageA&"+q, nil)
+		res, err := a.c.Do(req)
+		if err != nil || res.StatusCode != 200 {
+			t.Fatalf("live %s: %v", q, err)
+		}
+		ch := make(chan liveEvent, 32)
+		go func() {
+			defer close(ch)
+			sc := bufio.NewScanner(res.Body)
+			for sc.Scan() {
+				if d, ok := strings.CutPrefix(sc.Text(), "data: "); ok {
+					var ev liveEvent
+					json.Unmarshal([]byte(d), &ev)
+					ch <- ev
+				}
+			}
+		}()
+		stop := func() { cancel(); res.Body.Close() }
+		t.Cleanup(stop) // a failed check must not leave a stream that keeps the test server open
+		return ch, stop
+	}
+	gone := func(why string) {
+		t.Helper()
+		end := time.After(3 * time.Second)
+		for {
+			select {
+			case ev := <-kch:
+				if ev.Type != "presence" {
+					continue
+				}
+				found := false
+				for _, h := range ev.Here {
+					found = found || h.Name == "Anna"
+				}
+				if !found {
+					return
+				}
+			case <-end:
+				t.Fatal(why)
+			}
+		}
+	}
+	now := func() string { return strconv.FormatInt(time.Now().UnixMilli(), 10) }
+
+	_, aclose := open("where=/liedjes/7")
+	if _, ok := presenceOf(t, kch, "Anna", func(p livePresence) bool { return p.State == "" && p.Where == "/liedjes/7" }); !ok {
+		t.Fatal("visible page not listed")
+	}
+	// Tab switch: the visible stream closes and a hidden one opens at once.
+	aclose()
+	ach, aclose := open("away=" + now() + "&where=/liedjes/7")
+	if p, ok := presenceOf(t, kch, "Anna", func(p livePresence) bool { return p.State != "" }); !ok || p.State != "away" || p.Where != "" || p.Doing != "" {
+		t.Fatalf("hidden page = %+v %v", p, ok)
+	}
+	postWhere(t, a, "pageA", map[string]any{"where": "/opnames/3", "doing": "listen"})
+	for end := time.After(400 * time.Millisecond); ; {
+		select {
+		case ev := <-kch:
+			for _, h := range ev.Here {
+				if h.Name == "Anna" && (h.Where != "" || h.Doing != "" || h.State != "away") {
+					t.Fatalf("hidden page leaks %+v", h)
+				}
+			}
+			continue
+		case <-end:
+		}
+		break
+	}
+	// The away limit: the band stops seeing it, without "net nog hier", and the page is told.
+	gone("expired hidden page still listed")
+	if _, ok := next(t, ach, "away"); !ok {
+		t.Fatal("hidden page not told its time is up")
+	}
+	aclose()
+	if p, ok := presenceOf(t, kch, "Anna", func(livePresence) bool { return true }); ok {
+		t.Fatalf("expired page left a mark: %+v", p)
+	}
+	// An old timestamp is expired at once; bg=1 never counts.
+	_, oclose := open("away=1000")
+	if p, ok := presenceOf(t, kch, "Anna", func(livePresence) bool { return true }); ok {
+		t.Fatalf("stale hidden page listed: %+v", p)
+	}
+	oclose()
+
+	// A dropped stream: left after the rejoin window, then gone after the grace.
+	_, aclose = open("where=/liedjes")
+	presenceOf(t, kch, "Anna", func(p livePresence) bool { return p.State == "" })
+	aclose()
+	if p, ok := presenceOf(t, kch, "Anna", func(p livePresence) bool { return p.State == "left" }); !ok || p.Where != "" {
+		t.Fatalf("dropped page = %+v %v", p, ok)
+	}
+	gone("left mark outlived the grace")
+
+	// Sign-out ends pages on purpose: no mark.
+	_, aclose = open("where=/liedjes")
+	defer aclose()
+	presenceOf(t, kch, "Anna", func(p livePresence) bool { return p.State == "" })
+	want(t, a.do("POST", "/api/logout", nil, nil), 204)
+	if p, ok := presenceOf(t, kch, "Anna", func(p livePresence) bool { return p.State == "left" }); ok {
+		t.Fatalf("signed out shows %+v", p)
 	}
 }

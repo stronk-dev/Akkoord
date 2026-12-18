@@ -77,6 +77,8 @@ func main() {
 		mediaURL := flag.String("media-url", "", "separate media origin that bypasses the CDN, e.g. https://media.example (off by default; media URLs get signed short-lived tokens)")
 		backupStamp := flag.String("backup-stamp", "", "a file your backup job touches after each run; /beheer shows its age and warns after 36 hours")
 		publicURL := flag.String("public-url", os.Getenv("AKKOORD_PUBLIC_URL"), "the address people use, e.g. https://akkoord.example (passkeys need it)")
+		presenceGrace := flag.Duration("presence-grace", 0, `how long a member whose page dropped shows as "net nog hier" (default 10m)`)
+		presenceAway := flag.Duration("presence-away", 0, "how long a hidden page counts as here after it was last visible (default 1h)")
 		publicPages := flag.Bool("public-pages", true, "allow bands to switch on a public band page at /p/{slug} (false: every such page answers 404)")
 		flag.Parse()
 		if *protocols {
@@ -136,7 +138,7 @@ func main() {
 			}
 			err = serve(*addr, *dataPath, stemsWorkspace, stems, server.WithFakeParts(*fakeParts), server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20),
 				server.WithRecordingReserve(reserve), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
-				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp))
+				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway))
 		}
 	}
 	if err != nil {

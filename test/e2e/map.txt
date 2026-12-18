@@ -500,6 +500,8 @@ internal/store/push.go          notify
 internal/webpush/**             notify
 web/src/app/notify.ts           notify
 test/e2e/notify.mjs             SELF
+# ---- presence states (tab switch, net nog hier) ----
+test/e2e/presence.mjs           presence
 
 # Cross-feature handoffs
 test/e2e/journeys.mjs SELF

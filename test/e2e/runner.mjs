@@ -35,6 +35,8 @@ const JOBS = {
   journeys:       { est: 20, setup: c => [c.newBand('Testband'), c.bin, c.db] },
   band:           { est: 45,  setup: c => [c.newBand('Testband')] },
   songs:          { est: 76, setup: c => [c.newBand('Songband'), c.direct(1)] },
+  // A short "net nog hier" grace and away limit, so the script can wait them out.
+  presence:       { est: 75, server: ['-presence-grace', '8s', '-presence-away', '14s'], setup: c => [c.newBand('Hierband'), c.direct(1)] },
   editview:       { est: 30, setup: c => [c.newBand('Bekijkband'), c.direct(1)] },
   play:           { est: 10,  setup: c => [c.newBand('Speelband')] },
   jobs:           { est: 12, server: c => {

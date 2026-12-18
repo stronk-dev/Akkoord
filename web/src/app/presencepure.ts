@@ -68,6 +68,12 @@ export function presenceLine(name: string, where: string | undefined, doing: str
   return `${name} · ${placeLabel(s, title)}`;
 }
 
+/** The line for a bandmate whose page is hidden ("away": still reachable) or
+ *  who just left ("left": the stream dropped a moment ago). Never a place. */
+export function stateLine(name: string, state: 'away' | 'left'): string {
+  return state === 'away' ? `${name} · op de achtergrond` : `${name} · net nog hier`;
+}
+
 /** Where Ga erheen goes for this viewer, or '' when there is nothing they may open. */
 export function goTarget(where: string | undefined, title?: string | null): string {
   const s = spotOf(where);
