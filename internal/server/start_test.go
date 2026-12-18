@@ -270,3 +270,76 @@ func TestStartMediatorLine(t *testing.T) {
 		t.Fatalf("a band member got the mediator line: %s", raw)
 	}
 }
+
+// Unread chat on the start page (U50): one row per channel with something
+// new, naming the count and the channel, opening that channel.
+func TestStartChatRow(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	een, _ := st.CreateWorkspace(ctx, "Een")
+	anna := joined(t, ts, st, een, "Anna")
+	bram := newClient(t, ts.URL)
+	inviteAs(t, anna, anna, bram, "lid", "Bram")
+	slug := bandSlug(t, anna, "Een")
+	var chans []struct {
+		ID    int64
+		Title string
+	}
+	want(t, anna.do("GET", "/api/convs?kind=channel", nil, &chans), 200)
+	var algemeen int64
+	for _, c := range chans {
+		if c.Title == "Algemeen" {
+			algemeen = c.ID
+		}
+	}
+	if algemeen == 0 {
+		t.Fatalf("no Algemeen in %+v", chans)
+	}
+	if v, raw := startOf(t, anna, slug); strings.Contains(strings.Join(v.kinds(slug), ","), "chat") {
+		t.Fatalf("chat row before any message: %s", raw)
+	}
+	for _, text := range []string{"Zaterdag om acht?", "Ik neem de kabels mee", "Wie heeft de setlijst?"} {
+		want(t, bram.do("POST", "/api/convs/"+itoa(algemeen)+"/messages", map[string]any{"text": text}, nil), 201)
+	}
+	v, raw := startOf(t, anna, slug)
+	var row *struct{ Title, Href string }
+	for _, r := range v.Todo {
+		if r.Kind == "chat" && r.Group == slug {
+			row = &struct{ Title, Href string }{r.Title, r.Href}
+		}
+	}
+	if row == nil || row.Title != "3 nieuwe berichten in Algemeen" || row.Href != "/overleg/"+itoa(algemeen) {
+		t.Fatalf("chat row = %+v in %s", row, raw)
+	}
+	if strings.Contains(raw, "kabels") {
+		t.Fatalf("the start page carries message text: %s", raw)
+	}
+	// The writer has nothing unread; reading clears the row.
+	if b, raw := startOf(t, bram, slug); strings.Contains(strings.Join(b.kinds(slug), ","), "chat") {
+		t.Fatalf("writer got a chat row: %s", raw)
+	}
+	want(t, anna.do("POST", "/api/convs/"+itoa(algemeen)+"/seen", nil, nil), 204)
+	if v, raw := startOf(t, anna, slug); strings.Contains(strings.Join(v.kinds(slug), ","), "chat") {
+		t.Fatalf("chat row after reading: %s", raw)
+	}
+}
+
+func TestChatTodos(t *testing.T) {
+	cs := []startChan{
+		{ID: 1, Kind: "channel", Title: "Algemeen", Unread: 1, LastAt: 10},
+		{ID: 2, Kind: "channel", Title: "Kroeg", Unread: 4, LastAt: 30},
+		{ID: 3, Kind: "channel", Title: "Oud", Unread: 2, Archived: 5, LastAt: 40},
+		{ID: 4, Kind: "topic", Title: "Intro", Unread: 2, LastAt: 50},
+	}
+	got := chatTodos(cs)
+	if len(got) != 2 || got[0].Title != "4 nieuwe berichten in Kroeg" || got[1].Title != "1 nieuw bericht in Algemeen" || got[1].Href != "/overleg/1" {
+		t.Fatalf("rows = %+v", got)
+	}
+	for i := int64(5); i < 9; i++ {
+		cs = append(cs, startChan{ID: i, Kind: "channel", Title: "K", Unread: 1, LastAt: i})
+	}
+	got = chatTodos(cs)
+	if len(got) != 3 || got[2].Title != "4 andere kanalen met nieuwe berichten" || got[2].Href != "/overleg/inbox?groep=Ongelezen" {
+		t.Fatalf("folded rows = %+v", got)
+	}
+}

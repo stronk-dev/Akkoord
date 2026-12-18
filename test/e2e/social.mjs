@@ -237,8 +237,9 @@ try {
   check(await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/setlijsten/${set.id}'`), 'card: the title opens the setlist');
 
   // Phone: list → conversation, nothing wider than the screen, the composer on screen with a send button.
-  await B.go('/overleg');
-  check(await B.until(`return !document.querySelector('#vTalk').classList.contains('open')&&document.querySelector('#vTalk .tkside').offsetWidth>=380`), 'phone: Overleg opens on the list of channels');
+  // (/overleg itself lands in a conversation, U50; the back button's /overleg/kanalen is the list.)
+  await B.go('/overleg/kanalen');
+  check(await B.until(`return !document.querySelector('#vTalk').classList.contains('open')&&document.querySelector('#vTalk .tkside').offsetWidth>=380`), 'phone: /overleg/kanalen is the list of channels');
   await B.ev(`document.querySelector('#vTalk .tkside a.tch[href="/overleg/${alg}"]').click()`);
   check(await B.until(`const m=document.querySelector('#vTalk .tkmain'),f=document.querySelector('#tConv .cvbox'),s=document.querySelector('#tConv .cvsend');return m&&m.getBoundingClientRect().width>=380&&f&&f.getBoundingClientRect().bottom<=innerHeight&&s.offsetWidth>0&&document.documentElement.scrollWidth<=innerWidth`), 'phone: the conversation fills the width, the composer and send button are on screen',
     await B.ev(`return [document.querySelector('#vTalk .tkmain')?.getBoundingClientRect().width, document.querySelector('#tConv .cvbox')?.getBoundingClientRect().bottom, innerHeight, document.documentElement.scrollWidth]`));

@@ -140,7 +140,9 @@ async function route(following?:()=>boolean) {
     if (a.classList.toggle('on', a.dataset.nav === selected)) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
-  $('railMore').classList.toggle('on', ['sessies','oefenen','overleg','scene','bemiddeling','grepen','band','ik'].includes(selected));
+  // Meer is on when the page's own tab is folded into it (which tabs the bottom bar shows depends on the tier).
+  const tab = document.querySelector<HTMLElement>(`nav.rail [data-nav="${selected}"]`);
+  $('railMore').classList.toggle('on', !!tab && !tab.hidden && !tab.offsetWidth);
   closeInspector();
   if (skel) { skeleton(v); return }
   $('vSkel').classList.remove('active'); $('vSkel').replaceChildren(); drawLogin();
@@ -427,10 +429,12 @@ addEventListener('popstate', async e => {
 $('inspX').onclick = closeInspector;
 $('railMore').onclick = () => {
   const b = $('railMore');
-  const links = [...document.querySelectorAll<HTMLAnchorElement>('nav.rail [data-nav]')].filter(a => !a.offsetWidth && !a.hidden && a.dataset.nav !== 'agenda' && (a.dataset.nav !== 'sessies' || ['lid','invaller'].includes(document.body.dataset.tier??'')) && (a.dataset.nav !== 'vandaag' || !!app.me));
+  // The tabs the bottom bar folds away, only those the tier opens (an aanhang's Liedjes or a lid's Agenda are no tab of theirs).
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('nav.rail [data-nav]')].filter(a => !a.offsetWidth && !a.hidden && tierView(a.dataset.nav!) === a.dataset.nav && (a.dataset.nav !== 'sessies' || ['lid','invaller'].includes(document.body.dataset.tier??'')) && (a.dataset.nav !== 'vandaag' || !!app.me));
   const text = (a: HTMLElement) => [...a.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('').trim();
-  // The band's work first; Ik (yours) apart at the bottom, as in the rail.
-  menu(b, links.flatMap((a): CtxItem[] => [...(['overleg','band','ik'].includes(a.dataset.nav!) ? ['-' as const] : []), {
+  // The band's work first, then talk and the scene, Band; Ik (yours) apart at the bottom, as in the rail.
+  const group = (nav: string) => ['overleg','scene','bemiddeling'].includes(nav) ? 1 : nav === 'band' ? 2 : nav === 'ik' ? 3 : 0;
+  menu(b, links.flatMap((a, i): CtxItem[] => [...(i && group(a.dataset.nav!) !== group(links[i-1].dataset.nav!) ? ['-' as const] : []), {
     label: [text(a), a.querySelector('span[id]:not([hidden])')?.textContent].filter(Boolean).join(' ') || a.dataset.nav!,
     lead: a.dataset.nav === 'ik' ? a.querySelector('.railav')!.innerHTML : a.querySelector('svg')?.outerHTML, on: a.classList.contains('on'), run: () => a.click()
   }]), t('rail.more'), 'end');
