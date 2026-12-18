@@ -3,6 +3,7 @@ package vaultcodec
 import (
 	"container/list"
 	"context"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -33,6 +34,29 @@ type entry struct {
 }
 
 var cacheName = regexp.MustCompile(`^[a-f0-9]{64}-[a-f0-9]{64}-[a-f0-9]{1,16}\.avc1$`)
+
+// CountCachedChunks indexes names only. Never open the live cache here:
+// initialization can prune entries. Matches are hints, not verified bytes.
+func CountCachedChunks(dir, keyDir string) (func(target, key string) int, error) {
+	integrity, err := readKey(keyDir, "integrity")
+	if err != nil {
+		return nil, err
+	}
+	counts := make(map[string]int)
+	entries, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	for _, e := range entries {
+		if e.Type().IsRegular() && cacheName.MatchString(e.Name()) {
+			counts[e.Name()[:64]]++
+		}
+	}
+	return func(target, key string) int {
+		s := Storage{cfg: Config{Target: target}, integrity: integrity}
+		return counts[hex.EncodeToString(s.identity(key))]
+	}, nil
+}
 
 func (s *Storage) CacheUsed() int64 {
 	if s.cache == nil {

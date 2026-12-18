@@ -2,10 +2,12 @@ package server
 
 import (
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -186,8 +188,77 @@ func TestRecordingIntegrity(t *testing.T) {
 	if err = os.Symlink("1.wav", filepath.Join(dir, "5.wav")); err != nil {
 		t.Fatal(err)
 	}
-	a, err := CheckRecordingFiles(ctx, st.DB, dir)
-	if err != nil || a.Checks.Verified != 1 || a.Checks.Corrupt != 1 || a.Checks.NoDigest != 1 || a.Checks.Unavailable != 1 || a.SizeMismatch != 1 || a.Missing != 1 || a.Unknown.Files != 2 {
+	a, err := InspectRecordingFiles(ctx, st.DB, dir, false, "")
+	if err != nil || len(a.Details) != 0 || a.Checks.Verified != 1 || a.Checks.Corrupt != 1 || a.Checks.NoDigest != 1 || a.Checks.Unavailable != 1 || a.SizeMismatch != 1 || a.Missing != 1 || a.Unknown.Files != 2 {
 		t.Fatalf("report %+v checks %+v err=%v", a, a.Checks, err)
 	}
+
+	exec := func(q string, args ...any) {
+		if _, err := st.DB.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("UPDATE recording_copies SET object_key='secret-object',target='worker-private-pool',s3_ok=1 WHERE recording_id=2")
+	exec(`INSERT INTO jobs(id,workspace_id,recording_id,kind,state,attempt,spec_json,error,created_at,updated_at)
+        VALUES(49,?,2,'storage','failed',3,'{}','private-text',1,1)`, ws)
+	exec(`INSERT INTO recording_cleanup(recording_id,workspace_id,token,ext,uploading,received,size,attempts,due) VALUES(10,?,'','wav',0,4,4,3,200)`, ws)
+	exec(`INSERT INTO part_retirements(object_key,workspace_id,target) VALUES('secret-retirement',?,'worker-private-pool')`, ws)
+	for _, name := range []string{"2.private-filename", "10.wav", "10.peaks.1", "1.proxy.webm.job-49-2.part", "2.proxy.webm.job-49-2.part", "secret-retirement"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keys := t.TempDir()
+	if err := os.WriteFile(filepath.Join(keys, "integrity.key"), make([]byte, 32), 0600); err != nil {
+		t.Fatal(err)
+	}
+	report, err := InspectRecordingFiles(ctx, st.DB, dir, true, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []string{"secret-", "private-", ".wav", "webm", keys, dir} {
+		if strings.Contains(string(out), v) {
+			t.Fatalf("private value in report: %s", v)
+		}
+	}
+	find := func(name, issue string) *fileFinding {
+		t.Helper()
+		for _, f := range report.Details {
+			if f.NameHash == locator(name) && f.Issue == issue {
+				return f
+			}
+		}
+		t.Fatalf("no %s for %s", issue, name)
+		return nil
+	}
+	f := find("2.wav", "digest_mismatch")
+	if f.Workspace != ws || f.Recording != 2 || f.Remote == nil || f.Remote.TargetHash != locator("worker-private-pool") || f.Remote.KeyHash != locator("secret-object") || f.Remote.Cache == nil || *f.Remote.Cache != 0 || f.Remote.Registered == nil || !*f.Remote.Registered || len(f.Jobs) != 1 || f.Jobs[0].ID != 49 {
+		t.Fatalf("bad copy trace %+v", f)
+	}
+	if f := find("2.private-filename", "unknown"); f.Workspace != 0 || f.Recording != 0 || f.Jobs != nil {
+		t.Fatal("guessed an owner")
+	}
+	if f := find("2.proxy.webm.job-49-2.part", "scratch"); f.ScratchAttempt != 2 || len(f.Jobs) != 1 || f.Jobs[0].Attempt != 3 {
+		t.Fatal("lost job attempt")
+	}
+	if f := find("10.wav", "retiring"); f.Workspace != ws || f.CleanupAttempts != 3 || f.CleanupDue != 200 {
+		t.Fatal("lost cleanup receipt")
+	}
+	if f := find("secret-retirement", "retiring"); f.Workspace != ws || f.Remote == nil || f.Recording != 0 {
+		t.Fatal("lost part retirement")
+	}
+	if f := find("1.proxy.webm.job-49-2.part", "scratch"); f.Workspace != 0 || f.Recording != 0 {
+		t.Fatal("unrelated scratch attributed to job")
+	}
+	if f := find("10.peaks.1", "retiring"); f.Recording != 10 || f.CleanupAttempts != 3 {
+		t.Fatal("lost derived cleanup receipt")
+	}
+	find("3.wav", "no_digest")
+	find("4.wav", "size_mismatch")
+	find("5.wav", "unavailable")
+	find("6.wav", "missing")
 }

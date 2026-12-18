@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"io"
 	"net/http"
@@ -11,8 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/stronk-dev/akkoord/internal/store"
 )
 
 // The admin HTTP inventory compares metadata only. No audio reads,
@@ -23,6 +20,7 @@ type auditGroup struct {
 	Bytes int64 `json:"bytes"`
 }
 type storageAudit struct {
+	finding      func(name, issue string)
 	Checks       *IntegrityCounts `json:"checks,omitempty"`
 	Originals    auditGroup       `json:"originals"`
 	Parts        auditGroup       `json:"parts"`
@@ -43,14 +41,6 @@ type IntegrityCounts struct {
 	Unavailable int `json:"unavailable"`
 }
 
-// CheckRecordingFiles performs a sequential, local-only check without
-// starting a server, transferring objects or running maintenance.
-func CheckRecordingFiles(ctx context.Context, conn *sql.DB, dir string) (storageAudit, error) {
-	a := storageAudit{Checks: &IntegrityCounts{}}
-	err := a.scan(ctx, &server{st: &store.Store{DB: conn}, recDir: dir})
-	return a, err
-}
-
 func (s *server) auditStorage(w http.ResponseWriter, r *http.Request) {
 	if s.recDir == "" || !s.auditRunning.CompareAndSwap(false, true) {
 		writeErr(w, 503, "audit unavailable")
@@ -65,6 +55,12 @@ func (s *server) auditStorage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, report)
+}
+
+func (a *storageAudit) note(name, issue string) {
+	if a.finding != nil && issue != "" {
+		a.finding(name, issue)
+	}
 }
 
 func (a *storageAudit) scan(ctx context.Context, s *server) error {
@@ -185,6 +181,9 @@ func (a *storageAudit) scan(ctx context.Context, s *server) error {
 				if x, ok := expect[e.Name()]; ok && x.required && a.Checks != nil {
 					a.Checks.Unavailable++
 					delete(expect, e.Name())
+					a.note(e.Name(), "unavailable")
+				} else {
+					a.note(e.Name(), "unknown")
 				}
 				a.Unknown.Files++
 				continue
@@ -197,13 +196,24 @@ func (a *storageAudit) scan(ctx context.Context, s *server) error {
 				group = x.group
 				if x.required && x.size >= 0 && x.size != info.Size() {
 					a.SizeMismatch++
+					a.note(n, "size_mismatch")
 				} else if x.required && a.Checks != nil && (group == &a.Originals || group == &a.Parts || group == &a.Derived && takeNamePattern.MatchString(n)) {
-					a.Checks.verify(filepath.Join(s.recDir, n), x.size, digests[n])
+					a.note(n, a.Checks.verify(filepath.Join(s.recDir, n), x.size, digests[n]))
 				}
 			} else if retiring[prefix] && (chapterRender.MatchString(n) || derivedAudio.MatchString(n)) {
 				group = &a.Retiring
 			} else if scratchName.MatchString(n) || chapterRender.MatchString(n) {
 				group = &a.Temporary
+			}
+			switch group {
+			case &a.Unknown:
+				a.note(n, "unknown")
+			case &a.Retiring:
+				a.note(n, "retiring")
+			case &a.Temporary:
+				if scratchName.MatchString(n) {
+					a.note(n, "scratch")
+				}
 			}
 			group.Files++
 			group.Bytes += info.Size()
@@ -215,32 +225,36 @@ func (a *storageAudit) scan(ctx context.Context, s *server) error {
 			return err
 		}
 	}
-	for _, x := range expect {
+	for name, x := range expect {
 		if x.required {
+			a.note(name, "missing")
 			a.Missing++
 		}
 	}
 	return nil
 }
 
-func (a *IntegrityCounts) verify(path string, size int64, want string) {
+func (a *IntegrityCounts) verify(path string, size int64, want string) string {
 	if want == "" {
 		a.NoDigest++
-		return
+		return "no_digest"
 	}
 	f, err := os.Open(path)
 	if err != nil {
 		a.Unavailable++
-		return
+		return "unavailable"
 	}
 	defer f.Close()
 	got, err := digest(f, size)
 	switch {
 	case err != nil:
 		a.Unavailable++
+		return "unavailable"
 	case got != want:
 		a.Corrupt++
+		return "digest_mismatch"
 	default:
 		a.Verified++
+		return ""
 	}
 }
