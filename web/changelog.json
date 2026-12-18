@@ -29,6 +29,19 @@
       "Is de werker even niet bereikbaar? Dan zegt Alleen lokaal 'Catalogus is nu niet bereikbaar' en zoekt Opnames zoeken gewoon verder bij de online diensten.",
       "Trekt de beheerder de opslagwerker in? Dan staat de catalogus uit tot een beheerder kiest waar hij staat. Opnames zoeken werkt dan met de online diensten.",
       "De werker krijgt alleen de ingetypte artiest, titel of Spotify-code, nooit songteksten, setlijsten of gegevens over leden en bands."
+      ]
+    },
+    {
+    "id": "2026-12-18-server-inrichten",
+    "date": "2026-12-18",
+    "title": "Server inrichten in Beheer",
+    "items": [
+      "Beheer begint met Server inrichten: per onderdeel zie je wat aan staat, wat ontbreekt en wat daarvoor nodig is, zoals een sleutel, schijfruimte of een werker.",
+      "Extra's zoals Spotify, YouTube zoeken en de muziekcatalogus staan erbij met wat ze toevoegen. Ze zijn optioneel: zonder staat een onderdeel gewoon aan.",
+      "Spotify-sleutels instellen: Beheer legt uit welke app je maakt en welke redirect-URI je invult (nu nog niet gebruikt; later voor koppelen per lid).",
+      "Elke kaart heeft één knop naar de juiste instelling. Alles komt uit de echte instellingen; niets start vanzelf.",
+      "Deezer zoekt nu standaard mee, want het heeft geen sleutel of download nodig. Heeft de beheerder het uitgezet, dan blijft het uit.",
+      "De muziekcatalogus stel je voor met de schijfruimte die de download vraagt en wat er vrij is. Past hij niet, dan zie je hoeveel je nog moet vrijmaken."
     ]
   },
   {

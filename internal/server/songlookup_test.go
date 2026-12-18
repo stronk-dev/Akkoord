@@ -48,7 +48,8 @@ func TestSongLookupAdmin(t *testing.T) {
 	makeAdmin(t, st, a)
 	var status songLookupStatus
 	want(t, a.do("GET", admin, nil, &status), 200)
-	if status.Rev != 0 || status.Spotify || status.YouTube || status.Deezer || status.YouTubeRemaining != 100 {
+	// Deezer needs no key: on for a server that never saved a choice.
+	if status.Rev != 0 || status.Spotify || status.YouTube || !status.Deezer || status.YouTubeRemaining != 100 {
 		t.Fatal(status)
 	}
 	want(t, a.do("PUT", admin, map[string]any{"rev": 0, "spotify_id": "testkey12345"}, nil), 400)
@@ -109,6 +110,11 @@ func TestSongLookupAdmin(t *testing.T) {
 	want(t, a.do("PUT", admin, map[string]any{"rev": 1, "spotify_id": "", "spotify_secret": "", "youtube_key": "", "deezer": false}, &status), 200)
 	if status.Spotify || status.YouTube || status.Deezer || status.YouTubeRemaining != 99 {
 		t.Fatal(status)
+	}
+	// An explicit choice to switch Deezer off survives a reload.
+	want(t, a.do("GET", admin, nil, &status), 200)
+	if status.Deezer {
+		t.Fatal("explicit Deezer choice lost", status)
 	}
 	want(t, a.do("GET", "/api/admin/log", nil, &resp), 200)
 	if strings.Contains(string(resp), "01234") || !strings.Contains(string(resp), "song_lookup") {

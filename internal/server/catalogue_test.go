@@ -31,6 +31,17 @@ func TestCatalogueAccess(t *testing.T) {
 	if !q.Valid() || q.MusicBrainz || q.ChoCo || q.Chordonomicon || len(status.Datasets) != 3 {
 		t.Fatal(status)
 	}
+	// Each dataset carries the disk a refresh waits for, so Beheer can
+	// propose a download without starting one.
+	for _, d := range status.Datasets {
+		if d.Need < 2<<30 || d.Running || d.Rows != 0 {
+			t.Fatal("disk check", d)
+		}
+	}
+	if catalogue.Required("musicbrainz", "all", 0) <= catalogue.Required("musicbrainz", "links", 0) ||
+		catalogue.Required("choco", "", 10<<30) != 30<<30 {
+		t.Fatal("admission floor")
+	}
 	want(t, a.do("POST", route+"/refresh", map[string]any{}, nil), 400)
 	// Chord search is free in every plan: Chordonomicon needs no server declaration.
 	q.Chordonomicon = true

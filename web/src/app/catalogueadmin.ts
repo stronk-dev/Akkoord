@@ -1,16 +1,17 @@
 import {esc,toast, type ApiRes} from './core.ts';
+import {spotifyHint} from './serversetup.ts';
 
 interface Config {
   rev:number; musicbrainz:boolean; scope:'links'|'all'; choco:boolean;
   chordonomicon:boolean; cadence:'weekly'|'monthly';
 }
-interface Dataset {id:string;download:number;disk:number;rows:number;last:number;error?:string;running:boolean}
+interface Dataset {id:string;download:number;disk:number;rows:number;last:number;error?:string;running:boolean;need?:number}
 interface WorkerStatus {configured:boolean;rev:number;datasets:Dataset[];used:number;free:number;budget:number}
 interface Location {
   where:'local'|'worker'|'off'; pending?:'local'|'worker'; offered:boolean; paired:boolean; local_bytes:number;
   probes:number; worker?:WorkerStatus; unreachable?:boolean; p50_ms?:number; p95_ms?:number;
 }
-interface Status { config:Config;datasets:Dataset[];location?:Location }
+interface Status { config:Config;datasets:Dataset[];location?:Location;free?:number }
 interface Keys {rev:number;spotify:boolean;youtube:boolean;youtube_remaining:number;youtube_limit:number;deezer:boolean}
 type Admin=<T=any>(method:string,path:string,body?:unknown)=>Promise<ApiRes<T>>;
 const index='/api/admin/catalogue',providers='/api/admin/song-lookup';
@@ -59,7 +60,7 @@ export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,
     const r=await adm<Status>('GET',index);
     if(!left.isConnected)return;
     if(!r.ok){left.textContent='Catalogus niet bereikbaar.';return}
-    const {config:c,datasets}=r.j;
+    const {config:c,datasets,free}=r.j;
     if(r.j.location)drawWhere(where,r.j,adm,saved,loadIndex,loadWhere);
     const enabled=c.musicbrainz||c.choco||c.chordonomicon;
     const running=datasets?.some(d=>d.running);
@@ -71,6 +72,7 @@ export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,
           const d=datasets?.find(d=>d.id===id);
           return `<div class="catData"><label><input type="checkbox" name="${id}"${checked(c[id as keyof typeof names])}> ${name}</label>
             <p class="small">${d?`Download ca. ${bytes(d.download)} · index ${bytes(d.disk)} · ${d.rows.toLocaleString('nl-NL')} items<br>
+              ${d.need?`<span data-disk="${id}">Vraagt ${bytes(d.need)} vrij · ${free==null?'vrije ruimte onbekend':bytes(free)+' vrij'+(free<d.need?' · te weinig ruimte':'')}</span><br>`:''}
               ${d.running?'Bezig…':d.last?'Bijgewerkt '+new Date(d.last*1000).toLocaleString('nl-NL'):'Nog niet bijgewerkt'}`:'Geen meting beschikbaar'}</p>
             ${d?.error?`<p role="alert">${esc(d.error)}</p>`:''}</div>`
         }).join('')}
@@ -113,6 +115,7 @@ export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,
       ${k.youtube?'<label><input type="checkbox" name="dropY"> Sleutel verwijderen</label>':''}
       <label class="catData"><input type="checkbox" name="deezer"${checked(k.deezer)}> Deezer gebruiken</label>
       <strong>Spotify · ${k.spotify?'ingesteld':'geen sleutels'}</strong>
+      <p class="small" data-spotify-hint>${esc(spotifyHint(location.origin))}</p>
       ${secret('spotify_id','Spotify Client ID')}${secret('spotify_secret','Spotify Client Secret')}
       ${k.spotify?'<label><input type="checkbox" name="dropS"> Spotify-sleutels verwijderen</label>':''}
       <button class="pri">Zoekdiensten bewaren</button></fieldset></form>`;

@@ -20,6 +20,8 @@ type Dataset struct {
 	Last     int64  `json:"last"`
 	Error    string `json:"error,omitempty"`
 	Running  bool   `json:"running"`
+	// Need is the free disk a refresh requires before it starts.
+	Need int64 `json:"need,omitempty"`
 }
 type snapshot struct {
 	Dataset
@@ -192,6 +194,12 @@ func required(id, scope string) uint64 {
 	}
 }
 
+// Required is the free disk a refresh of this dataset waits for: the
+// admission floor or three times the current index, whichever is larger.
+func Required(id, scope string, disk int64) uint64 {
+	return max(required(id, scope), 3*uint64(max(disk, 0)))
+}
+
 func (m Manager) update(parent context.Context, c Config, scope string, s *snapshot) error {
 	ctx, cancel := context.WithTimeout(parent, 12*time.Hour)
 	defer cancel()
@@ -214,7 +222,7 @@ func (m Manager) update(parent context.Context, c Config, scope string, s *snaps
 			return e
 		}
 	}
-	if free, ok := m.Free(m.Dir); !ok || free < max(required(id, scope), 3*uint64(s.Disk)) {
+	if free, ok := m.Free(m.Dir); !ok || free < Required(id, scope, s.Disk) {
 		return errSpace
 	}
 	// Cancel a download or a join on an operator opt-out or low disk.
