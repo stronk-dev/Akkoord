@@ -2108,6 +2108,309 @@ Rules in DESIGN §6.4. In the app:
   *Beheer*, accent for *Officieel*, green for *Geverifieerd*, grey for custom.
   The Bandgids has *Officieel eerst* (on by default) and a badge filter.
 
+## 4ac. Beheer → Machines: one page, one model (M10, designed 18 Dec 2026)
+
+Replaces the Machines tab as built by M06–M09 and the storage and catalogue
+location parts of §4j/§4k below. Rules and API in DESIGN §9 (*Machines*,
+*One machines page*).
+
+**What was wrong.** The tab stacked nine blocks from three generations: a
+*Deze server* card, the old *Bewerkingen op machines* and *Opslag op een
+machine* role cards, *Gekoppelde machines* with duty checkboxes, *Wat staat
+waar*, the long *Opslag van opnames* policy block, *Catalogus* with *Naar de
+opslagmachine*, *Wat draait waar* and a 50-row job list. A machine's duties,
+the placement modes and the data moves sat in three places. A machine could
+not take the catalogue duty unless its host had a catalogue folder, and
+nothing on the page said so. Ticking the duty still moved nothing. The app
+host was a different kind of card with different words. Several kinds could
+never leave it: timing, vocal alignment and photo and video processing. One
+kind could show "Taak van kelder" and "Deze server" at once. Free space read
+"41 TB" in one card and "4,99 TiB" in the next. These were two different
+measures in two unit systems.
+
+**The model in one sentence.** Every machine, *Deze server* included, has
+the same card: what it **can** do, what it **does** and whether it is
+**healthy**, with one checklist for everything it can store or make. Ticking
+a storage item is the move: a preview first, then progress in the same row.
+
+### Words
+
+| Term | Meaning |
+|---|---|
+| **Deze server** | The app host. Listed as a machine, always first and always connected. It holds the database and keys. Everything works with it alone. |
+| **machine** | A linked host (`akkoord machine`). Never "werker", "verwerker", "opslagmachine" or "Partijenwerker". |
+| **Kan** | What the machine offers: its folders and the kinds its self-check passed. |
+| **Doet** | The ticked rows of its checklist. |
+| **Reserve** | *Deze server* ticked for a kind that machines also do. It takes a job once the job has waited the reserve delay, or at once when no machine is connected. |
+| **Bewaren** / **Maken** | The two groups of a checklist: data it keeps and kinds of work it does. |
+| **Vrij voor Akkoord** | The free space Akkoord may use on a folder: the budget minus what Akkoord already uses, capped by the free disk space. The disk's own free space appears only in the details, labelled *schijf*. |
+
+Sizes use one helper everywhere: decimal units with a Dutch comma (`412 GB`,
+`4,9 TB`), the way disks are sold (choice C5). Budgets entered in Beheer are
+in GB.
+
+### Journeys
+
+**J1. First install, only Deze server.** The admin opens Machines. The
+summary line reads "Alles draait op deze server." The overview has one
+column. The one card is *Deze server*. *Bewaren* shows *Database en
+sleutels* (locked, "altijd hier"), *Opnames en Partijen*, *Foto's en video's*
+and *Catalogus* (ticked when a dataset is on). *Maken* ticks every kind its
+ffmpeg can run. *Partijen* is unticked and disabled: "Kan niet: geen
+Partijen-model op deze server. Een machine met een videokaart kan het."
+*Machine toevoegen* sits in the page header. When the machine listener is
+off, the button stays available and opens the explanation, not a code:
+"Koppelen staat uit. Zet `AKKOORD_MACHINES_LISTEN` (een privé adres) en
+deploy opnieuw." No empty role cards, no *Opslag van opnames* block, no
+*Wat draait waar*.
+
+**J2. Adding a GPU box.** *Machine toevoegen* → name *gpu-doos* → code and
+the install lines (unchanged). When gpu-doos reports in, the dialog shows
+what it can do and one button, *Naar gpu-doos*. That closes the dialog and
+scrolls to its new card, which is outlined once. Its checklist is all
+unticked: "Doet nog niets. Kies hieronder wat gpu-doos doet." The *Maken*
+group offers what the self-check passed: Partijen, golfvormen, luisterkopieën,
+ingekorte versies, hoofdstukken, takes, videokopieën, timing and
+alignment. Under the group, *Alles wat gpu-doos kan* ticks those rows in one
+go after a confirmation listing them (choice C6). Ticking a kind that Deze
+server also does keeps Deze server ticked as reserve. The toast says so:
+"gpu-doos maakt nu golfvormen. Deze server springt in na 1 min." Partijen
+had no holder: its overview row turns from *wacht* to *gpu-doos*, and the
+queued Partijen start.
+
+**J3. Adding a storage box with the catalogue.** The machine is installed
+with a store folder, or with a granted disk (J8). Its card's *Bewaren* group
+offers *Kopie van opnames en Partijen* and *Catalogus*. Ticking *Kopie van
+opnames en Partijen* unfolds a preview inside the row:
+
+```text
+[x] Kopie van opnames en Partijen
+    Kopieert 1 900 opnames en 640 Partijen (412 GB) naar kelder en
+    controleert elke kopie. Ook privéopnames. Versleuteld; de sleutel blijft
+    op deze server. Afspelen blijft van deze server. Ruimte: 4,9 TB vrij
+    voor Akkoord. 2 bands met een eigen keuze blijven zoals ze zijn.
+    [ Kopiëren starten ]  [ Annuleren ]
+```
+
+*Annuleren* unticks it again. *Kopiëren starten* saves the duty and the
+server-wide policy in one request. The row then shows progress: "1 240 van
+1 900 gecontroleerd · 270 GB · nog ± 2 uur". Failures show inline: "3
+mislukt · [Opnieuw]". The copy jobs never appear as jobs of Deze server in
+the overview. They are the progress of this row. *Per band anders (2)* under
+the row opens the band exceptions (*Standaard*, *Alleen hier*, *Hier + kopie
+op kelder*) with the same preview. The Bands tab keeps its read-only line
+per band. The catalogue: see J4.
+
+**J4. Moving the catalogue.** On kelder's card the admin ticks *Catalogus*.
+The preview unfolds:
+
+```text
+[x] Catalogus
+    kelder downloadt ca. 31 GB van de vaste bronnen en bouwt de index
+    (± 3 uur). Ruimte: 54 GB vrij voor Akkoord van 60 GB. Zoeken gebruikt
+    Deze server tot kelder klaar is en de controlevragen goed beantwoordt.
+    [ Verhuizen ]  [ Annuleren ]
+```
+
+*Verhuizen* gives the duty and starts the move in one request. There is no
+second *Naar de opslagmachine* step anywhere. kelder's row shows the build:
+"MusicBrainz · downloaden 42 %". Deze server's *Catalogus* row stays ticked
+and reads "zoekt nog hier · verhuist naar kelder". After the canary
+switch, Deze server's row unticks itself and offers the clean-up in place:
+"Oude index · 6,1 GB · [Opruimen]" (a separate confirmation, as today).
+Moving on to another machine (kelder → nas) is the same tick on nas.
+kelder serves until nas passes, then drops its index. Unticking the holder
+asks where to: *Terug naar Deze server* (rebuild here, kelder keeps serving
+until then) or *Uit* (online lookup only). Liedjes → Catalogus keeps the
+dataset choices and one line: "Staat op kelder · Wijzigen bij Machines".
+
+A machine without a catalogue folder shows the row disabled with its
+reason and fix: "Kan niet: kelder heeft geen catalogusmap · [Map kiezen]"
+(J8). Without a granted disk, the reason ends in the copyable host command
+instead.
+
+**J5. Pausing for maintenance.** *Pauzeren* on the card (M09). The pill
+reads *Gepauzeerd*. Every *Doet* row says what happens meanwhile: kinds with
+Deze server as reserve "Deze server neemt over na 1 min", kinds without a
+reserve "wacht tot je hervat (3 in de wachtrij)", copies "Kopiëren wacht;
+afspelen gaat door", catalogue "Zoekt door". Running jobs finish. The summary
+line names it: "kelder is gepauzeerd sinds 14:02." *Hervatten* in the same
+place.
+
+**J6. Retiring a machine.** *Uitfaseren* (in the card's ⋯ menu) unfolds a
+plan in the card, one line per duty, with what happens:
+
+```text
+kelder uitfaseren
+  Golfvormen, luisterkopieën   stoppen; Deze server doet het           klaar
+  Kopie van opnames            originelen staan hier · kopieën opruimen
+  Catalogus                    terug naar Deze server (± 3 uur) ▾      kelder zoekt tot dan
+  [ Start uitfaseren ]  [ Annuleren ]
+```
+
+*Start* puts the machine in *Uitfaseren*: no new work, and each line runs
+its own move with progress in the same plan. When every line says *klaar*,
+the button becomes *Loskoppelen*, which revokes it. *Toegang intrekken*
+stays in the ⋯ menu as the emergency path, with its warning. The old toasts
+that sent the admin to Opslag and Catalogus are gone.
+
+**J7. A machine is offline.** After 20 s without contact the pill turns
+*Niet bereikbaar sinds 14:02*. The summary line at the top says it, and
+Overzicht gets the same line. The card lists the consequences per *Doet*
+row, computed on the server:
+- "Golfvormen: Deze server neemt over"
+- "Partijen: 3 wachten, geen andere machine kan het"
+- "Kopie van opnames: wacht, de originelen staan hier"
+- "Catalogus: zoeken gebruikt de online diensten"
+
+The hint shows one check, "Draait `akkoord-machine` en is
+10.0.0.2:42090 bereikbaar?", with *Opnieuw kijken*. Nothing changes duties
+by itself.
+
+**J8. Giving a machine a folder from Beheer** (choice C1). A machine
+installed with `SPACES=/srv` reports the disks under those paths. Each
+shows mount, total, free and what Akkoord already keeps there. A
+disabled *Catalogus* or *Kopie van opnames* row offers *Map kiezen*:
+
+```text
+Map voor de catalogus op kelder
+  (•) /srv        schijf 41 TB vrij
+  ( ) /mnt/extra  schijf 1,8 TB vrij
+  Budget  [ 60 ] GB
+  kelder maakt de map akkoord/catalogus op die schijf.
+  [ Map maken ]  [ Annuleren ]
+```
+
+The app sends only the disk id the machine reported, the class and the
+budget. It never sends a path. The machine creates the folder, runs its
+check and reports a new folder within a heartbeat. The row then becomes
+tickable. A machine without granted disks explains it once, with the
+exact command: "Geef kelder eerst schijfruimte: `make machine HOST=…@kelder
+ACTION=upgrade SPACES=/srv` [Kopiëren]". *Mappen* in the card details lists
+each folder with *Budget wijzigen* and, when nothing is kept there,
+*Weghalen*.
+
+### The page at 1440
+
+```text
+┌ Beheer ─ … · Machines · … ─────────────────────────────────────────────────────────────────────────────────┐
+│ Machines                                                                         [ + Machine toevoegen ]    │
+│ ● Alles in orde. kelder bewaart kopieën en de catalogus, gpu-doos maakt Partijen en video's;               │
+│   Deze server doet de rest en springt in.                                                                  │
+│                                                                                                            │
+│ Overzicht                                   Deze server        kelder               gpu-doos               │
+│  Bewaren                                                                                                   │
+│   Database en sleutels                      ● altijd           –                    –                      │
+│   Opnames en Partijen · 412 GB              ● origineel        ● kopie · 100 %      –                      │
+│   Foto's en video's · 41 GB                 ● origineel        ○ kan                –                      │
+│   Catalogus                                 –                  ● zoekt · 38 ms      –                      │
+│  Maken                                                       wacht · bezig · mislukt (24 u)                │
+│   Golfvormen, luisterkopieën                ○ na 1 min         ● 1 bezig            ● 0                    │
+│   Partijen                                  – geen model       –                    ● 3 wachten            │
+│   Videokopieën                              ○ na 10 min        –                    ●                      │
+│   Timing en zang uitlijnen                  ●                  ○ kan                ○ kan                  │
+│   Foto's en video's klaarmaken              ● ⓘ                ○ kan                ○ kan                  │
+│   Locatie weghalen, duur en formaat lezen   ● altijd hier ⓘ    –                    –                      │
+│  ● doet het  ○ reserve of kan  – kan niet · een cel opent die rij in de kaart                              │
+│                                                                                                            │
+│ ┌ Deze server ─────────── ● Verbonden ┐ ┌ kelder ─────────────── ● Bezig ┐ ┌ gpu-doos ── ● Verbonden ┐   │
+│ │ v2026.12.18.4 · 4 kernen · ffmpeg   │ │ v2026.12.18.4 · 8 kernen        │ │ … · RTX 3060 · 16 kernen │   │
+│ │ Vrij voor Akkoord 212 GB            │ │ Vrij voor Akkoord 4,9 TB · 54 GB│ │ Werkmap 180 GB vrij       │   │
+│ │ Bewaren                             │ │ Bewaren                         │ │ Bewaren                   │   │
+│ │ [x] Database en sleutels  altijd    │ │ [x] Kopie van opnames  100 %    │ │  geen mappen · Map kiezen │   │
+│ │ [x] Opnames en Partijen  origineel  │ │     Per band anders (2) ›       │ │ Maken                     │   │
+│ │ [ ] Catalogus  oude index · Opruimen│ │ [x] Catalogus  zoekt · 38 ms    │ │ [x] Partijen   3 wachten  │   │
+│ │ Maken                               │ │ Maken                           │ │ [x] Golfvormen, luister…  │   │
+│ │ [x] Golfvormen…  reserve na [1 min▾]│ │ [x] Golfvormen…   1 bezig       │ │ [x] Videokopieën          │   │
+│ │ [x] Videokopieën reserve na[10 min▾]│ │ [ ] Videokopieën  geen H.264    │ │ [ ] Timing en uitlijnen   │   │
+│ │ [ ] Partijen  kan niet: geen model  │ │ [ ] Timing en uitlijnen         │ │ Alles wat gpu-doos kan    │   │
+│ │ [x] Timing en uitlijnen             │ │                                 │ │                           │   │
+│ │ [x] Locatie weghalen…  altijd hier ⓘ│ │                                 │ │                           │   │
+│ │ Taken › · Details ▾                 │ │ Taken › · Details ▾ · Pauzeren ⋯│ │ Taken › · Details ▾ · ⋯   │   │
+│ └─────────────────────────────────────┘ └─────────────────────────────────┘ └───────────────────────────┘   │
+│                                                                                                            │
+│ Taken     [ Aandacht 3 ] [ Bezig 2 ] [ Wachtrij 14 ] [ Klaar ]   Machine [ Alle ▾ ]  Soort [ Alle ▾ ]      │
+│  Videokopie maken · Band A       mislukt · duurde te lang · gpu-doos · 12 min geleden   [ Opnieuw ]        │
+│  Partijen maken · Band B         mislukt · bestand kon niet gelezen worden · gpu-doos   [ Opnieuw ]        │
+│  …                                                                                                         │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Summary line.** One sentence from the server: all fine, or the most
+  urgent problem first ("gpu-doos is niet bereikbaar sinds 14:02; video's
+  gaan na 10 min naar Deze server"). Overzicht in Beheer shows the same
+  line and links here.
+- **Overzicht** is read-only, one row per subject and one column per
+  machine, never more than 12 rows. The *Maken* rows merge kinds that always
+  travel together on today's machines (peaks and proxy; short, chapter and
+  publish as *Renders en takes*; align and align-vocal). Each card's
+  checklist keeps them as separate rows. A cell links to that row in that
+  machine's card. On a page with only Deze server the overview is hidden,
+  because the card says the same.
+- **Cards** are Deze server first, then by name, in a grid of up to three.
+  *Details* unfolds facts that are not needed to act: versions per lane,
+  certificate expiry, the disk per folder (*schijf* and *vrij voor
+  Akkoord*), devices and their load (the old Partijen measurement rows live
+  here, only on the machine that makes Partijen), self-check results,
+  *Lokale bestanden controleren* and *Opnieuw maken wat ontbreekt* (Deze
+  server only). The ⋯ menu holds *Uitfaseren* and *Toegang intrekken*.
+- **Rows that cannot be ticked** say why once, in the row. Examples: "Kan
+  niet: geen catalogusmap · Map kiezen", "Kan niet: geen ffmpeg met H.264",
+  "Altijd hier: haalt locatiegegevens weg voordat iets deze server
+  verlaat", "Altijd hier: leest een nieuwe upload, die altijd eerst hier
+  binnenkomt". The ⓘ in the overview opens the same sentence.
+- **Taken** opens on *Aandacht*: failures of the last 7 days and jobs
+  waiting longer than their reserve delay, newest first. *Bezig* and
+  *Wachtrij* show live counts. *Klaar* is the only tab with finished jobs,
+  limited to 50 and grouped by kind. Copying transfers are not in the list.
+  They belong to their storage row; *Soort: Kopiëren* shows them on request.
+  *Taken ›* on a card opens the list filtered to that machine. The machine
+  filter lists the registry, Deze server included, never runner ids.
+
+### The page at 390
+
+```text
+┌──────────────────────────────┐
+│ ‹ Beheer   Machines        ＋ │
+│ ● Alles in orde.             │
+│ Overzicht                  › │
+│ ┌──────────────────────────┐ │
+│ │ Deze server  ● Verbonden │ │
+│ │ 212 GB vrij voor Akkoord │ │
+│ │ Doet: database, opnames, │ │
+│ │ reserve voor 6 soorten   │ │
+│ └──────────────────────── › │
+│ ┌──────────────────────────┐ │
+│ │ kelder          ● Bezig  │ │
+│ │ Kopie opnames 100 % ·    │ │
+│ │ catalogus · golfvormen   │ │
+│ └──────────────────────── › │
+│ ┌──────────────────────────┐ │
+│ │ gpu-doos ○ Niet bereikb. │ │
+│ │ Partijen wachten (3) ·   │ │
+│ │ video naar Deze server   │ │
+│ └──────────────────────── › │
+│ Taken · 3 vragen aandacht  › │
+└──────────────────────────────┘
+```
+
+*Overzicht* opens a list with one block per subject: "Golfvormen,
+luisterkopieën: kelder, gpu-doos · reserve Deze server na 1 min". A card
+opens a full-width page with the same checklist. Rows are 44 px. A preview
+unfolds under its row, so the confirmation button is always under the
+thumb. *Taken* opens the filtered list. Each job is two lines: the kind and
+band, then the state with its reason and the machine.
+
+### What goes
+
+*Bewerkingen op machines* and *Opslag op een machine* (with their states
+"Wacht op capaciteit", "Modellen nog niet gestart", "Eerste meting
+loopt"), *Gekoppelde machines* as a separate block, *Wat staat waar*, the
+*Opslag van opnames* block on this page, *Catalogus* with *Naar de
+opslagmachine*, *Wat draait waar* with its mode selects, "Taak van …" lines,
+"(terugval)" labels and the "Bewerkingsmachine" runner names. Server →
+Verwerking keeps only the job list, which is the same component as *Taken*.
+
 ## 4k. Over Akkoord, Onze afspraken, Wat is nieuw and the bars (built Dec 2026)
 
 Rules in DESIGN §6.5. One page with tabs, like Ik, readable signed out (the
@@ -2145,7 +2448,8 @@ landing page:
   override. Local is the default. S3 options are disabled until configured by
   the operator. The selected band's counts show original recordings, local
   files, verified copies and failed jobs. Refresh updates the counts.
-  With a paired disk worker, *Opslagwerker* replaces the S3 labels. The
+  (M10 moves the storage choices and the machine parts of this panel to
+  Machines, §4ac.) With a paired disk worker, *Opslagwerker* replaces the S3 labels. The
   panel reports last contact, capacity, cache use and missing copies.
   *Vertrouwen en certificaten* shows both expiries, worker certificate
   fingerprint and renewal instructions. The single mirror choice uses a
