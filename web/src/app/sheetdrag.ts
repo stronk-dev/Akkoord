@@ -241,7 +241,8 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
     }
     const row = el.closest<HTMLElement>('.ak-cl'), r = row && rowAttr(row);
     if (!row || r === undefined) return null;
-    const len = el.textContent!.length || 1, kind = el.classList.contains('ak-bar') ? 'bar' as const : 'chord' as const;
+    // A chord drawn larger than the text (Opmaak) sits in a box of data-w chars.
+    const len = +(el.dataset.w || 0) || el.textContent!.length || 1, kind = el.classList.contains('ak-bar') ? 'bar' as const : 'chord' as const;
     const cell = el.getBoundingClientRect().width / len, local = el.offsetWidth / len;
     if (row.dataset.ln !== undefined) {
       const ly = row.nextElementSibling as HTMLElement | null;
@@ -455,7 +456,7 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
     if (tokEl?.classList.contains('ak-c')) return go({ kind: 'chord', row: +r, tok: +tokEl.dataset.t! });
     if (tokEl) return [];
     // An empty spot on a chord line: a bar right there (the nearest free column).
-    const probe = row.querySelector<HTMLElement>('[data-t]'), cw = probe ? probe.getBoundingClientRect().width / (probe.textContent!.length || 1) : 0;
+    const probe = row.querySelector<HTMLElement>('[data-t]'), cw = probe ? probe.getBoundingClientRect().width / (+(probe.dataset.w || 0) || probe.textContent!.length || 1) : 0;
     if (!cw) return [];
     let col = Math.max(0, Math.round((at.x - row.getBoundingClientRect().left) / cw));
     const ly = row.dataset.ln !== undefined ? row.nextElementSibling as HTMLElement | null : null;

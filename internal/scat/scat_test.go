@@ -279,3 +279,20 @@ func TestSourceKeysStayInTheBand(t *testing.T) {
 		t.Fatal(links)
 	}
 }
+
+// The band's sheet layout is a known field, so it is not taken for a free
+// title line, and it stays out of scat like other band-only metadata.
+func TestLayoutStaysInTheBand(t *testing.T) {
+	for _, line := range []string{"Opmaak: 2 pagina's · akkoorden 120%", "Layout: 1 page"} {
+		src := "Title: Valse Wals\n" + line + "\n\n[Couplet]\nC     G\nla la la\n"
+		out := Render(src, 7)
+		for _, leak := range []string{"Opmaak", "Layout", "pagina", "page", "akkoorden"} {
+			if strings.Contains(out, leak) {
+				t.Fatalf("scat carries %q:\n%s", leak, out)
+			}
+		}
+		if !strings.HasPrefix(out, "Title: Valse Wals\n") {
+			t.Fatal(out)
+		}
+	}
+}
