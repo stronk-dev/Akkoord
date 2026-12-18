@@ -12,7 +12,7 @@ import { batch } from './batch.ts';
 // (sceneview.ts calls showDirectory).
 // Every conversation renders with conv.ts; the server decides who sees what.
 
-import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier } from './core.ts';
+import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier, load, store } from './core.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { switchTo, rightsOnce } from './bands.ts';
 import { icon } from './icons.ts';
@@ -175,6 +175,20 @@ export function showDirectory(main: HTMLElement, r: DirRoute) {
 const redo = () => host && (route.kind === 'bands' || route.kind === 'band') ? showDirectory(host, route) : showTalk();
 
 /** Show the Overleg area for the current URL. */
+const lastKey = () => 'akkoord.overleg.last.' + band();
+/** Where Overleg lands: the channel (or 1-on-1) with the latest unread
+ * message, else the one used last on this device, else on a desktop the
+ * first channel (0: the list). */
+function landing(desk: boolean): number {
+  const open = chans.filter(c => !c.archived_at), mine = directs.filter(c => !c.archived_at);
+  const unread = [...open.filter(c => (counts?.channels?.[c.id] ?? c.unread) > 0), ...mine.filter(c => (counts?.directs?.[c.id] ?? c.unread) > 0)]
+    .sort((a, b) => (b.last_at || 0) - (a.last_at || 0));
+  if (unread[0]) return unread[0].id;
+  const last = load<number>(lastKey(), 0);
+  if (last && [...open, ...mine].some(c => c.id === last)) return last;
+  return desk ? open[0]?.id ?? 0 : 0;
+}
+
 export async function showTalk() {
   convCss();
   const v = $('vTalk');
@@ -189,8 +203,12 @@ export async function showTalk() {
   }
   if (!await loadSide()) return;
   if (route.kind === 'home') {
-    const first = chans.find(c => !c.archived_at);
-    if (first && matchMedia('(min-width:701px)').matches) { history.replaceState(null, '', `/overleg/${first.id}`); route = { kind: 'conv', id: first.id } }
+    // Overleg opens in a conversation (U50): one with unread messages, else
+    // the one used last. On a phone /overleg/kanalen (the back button) is the
+    // channel list itself, and with nothing to land in the list shows.
+    const desk = matchMedia('(min-width:701px)').matches;
+    const id = here() === '/overleg/kanalen' && !desk ? 0 : landing(desk);
+    if (id) { history.replaceState(null, '', `/overleg/${id}`); route = { kind: 'conv', id } }
   }
   v.classList.toggle('open', route.kind !== 'home');
   drawSide();
@@ -212,7 +230,7 @@ export async function showTalk() {
 let inboxTerm = '';
 async function showInbox(main: HTMLElement) {
   document.title = tr('talk.inbox') + ' · Akkoord';
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2></header>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2></header>
     <div class="tkpanel" id="talkIndex">
       <div class="jlinks"><a href="/ik/privacy#pvIn">${tr('talk.contactRequests')}</a>${full() ? `<a href="/overleg/ruimte/nieuw">${tr('talk.newSpace')}</a>` : ''}</div>
       <input type="search" aria-label="${tr('talk.searchLabel')}" placeholder="${tr('talk.searchPh')}">
@@ -264,7 +282,7 @@ async function showInbox(main: HTMLElement) {
 }
 
 async function showTopics(main: HTMLElement) {
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="${tr('talk.backToChannels')}">${icon('back')}</a><h2>${tr('talk.topicsAndProposals')}</h2></header><section id="bTalk" class="tkpanel"></section>`; await bandTalk($('bTalk'));
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('talk.backToChannels')}">${icon('back')}</a><h2>${tr('talk.topicsAndProposals')}</h2></header><section id="bTalk" class="tkpanel"></section>`; await bandTalk($('bTalk'));
   const id = Number(new URLSearchParams(location.search).get('onderwerp'));
   if (id > 0 && route.kind === 'topics' && here().startsWith('/overleg/onderwerpen')) await openThread(id);
 }
@@ -289,10 +307,11 @@ async function showConv(main: HTMLElement, id: number) {
     c = r.j.conv;
   }
   if (c.scope === 'direct') return showDirect(main, c);
+  if (c.kind === 'channel') store(lastKey(), c.id);
   const sp = c.space ? spaces.find(s => s.id === c.space) : undefined;
   const a = aud()[c.scope] ?? aud().band, tips = audTip(), tip = tips[sp ? 'space' : c.scope];
   const arch = tr(c.archived_at ? 'talk.restore' : 'talk.archive');
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a>${icon(a[0])}<h2 class="tkh">${esc(c.title)}</h2>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a>${icon(a[0])}<h2 class="tkh">${esc(c.title)}</h2>
       <span class="small${sp ? ' tkspace' : ''}"${tip ? ` data-tip="${tip}"` : ''}>${sp ? `${esc(sp.name)}: ${esc(sp.bands.map(b => b.name).join(` ${tr('talk.and')} `))}` : esc(a[1])}</span><span class="sp"></span>
       <span class="tkacts"><button class="sm" data-a="people" aria-label="${tr('talk.readers')}">${icon('people')}<span class="lbl"> ${tr('talk.readers')}</span></button>
       <button class="sm" data-a="rename" data-id="${c.id}" aria-label="${tr('talk.rename')}">${icon('pencil')}<span class="lbl"> ${tr('talk.rename')}</span></button>
@@ -304,10 +323,11 @@ async function showConv(main: HTMLElement, id: number) {
 
 // ---------- a 1-on-1 (Gesprekken) ----------
 function showDirect(main: HTMLElement, c: Chan) {
+  store(lastKey(), c.id);
   document.title = `${c.other ?? c.title} · Akkoord`;
   const bands = c.band_space ? `<a class="sm btn" href="/overleg/ruimte/${c.band_space}" id="tToSpace">${icon('space')}<span class="lbl"> Naar de ruimte</span></a>`
     : !c.gone && !c.archived_at && full() ? `<button class="sm" data-a="tobands" data-id="${c.id}" id="tToBands" data-tip="Open een gedeelde ruimte tussen jullie bands; dit gesprek blijft van jullie twee">${icon('space')}<span class="lbl"> Met onze bands verder</span></button>` : '';
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a>${icon('chat')}<h2 class="tkh">${esc(c.other ?? c.title)}</h2>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a>${icon('chat')}<h2 class="tkh">${esc(c.other ?? c.title)}</h2>
       <span class="small tkdirect" data-tip="${audTip().direct}">${esc(aud().direct[1])}</span><span class="sp"></span>
       <span class="tkacts">${bands}${c.other_member && !c.gone ? `<button class="sm" data-a="dblock" data-member="${c.other_member}" data-name="${esc(c.other ?? '')}" aria-label="Blokkeren">${icon('block')}<span class="lbl"> Blokkeren</span></button>` : ''}</span></header>
     <div class="tkpanel" id="tConv"></div>`;
@@ -324,7 +344,7 @@ async function showPeople(id: number) {
 async function showNew(main: HTMLElement, space: number) {
   const ms = space ? { ok: true, j: [] as Person[] } : await api<Person[]>('GET', '/api/members', undefined, true);
   const others = (ms.ok ? ms.j : []).filter(m => m.id !== app.me?.id);
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug naar kanalen">${icon('back')}</a><h2>Nieuw kanaal</h2></header>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="Terug naar kanalen">${icon('back')}</a><h2>Nieuw kanaal</h2></header>
     <form class="form tkpanel" id="tNew" data-space="${space}">
       <label class="field"><span>Naam</span><input name="title" maxlength="80" required placeholder="bv. Gear, Vervoer, Merch"></label>
       ${space ? '<p class="small">Voor beide bands in deze ruimte.</p>' : `<fieldset class="field"><legend>Wie leest mee</legend><div class="checks">
@@ -342,7 +362,7 @@ async function showSpace(main: HTMLElement, id: number) {
   const r = await api<{ space: Space; items: SpaceItem[] }>('GET', `/api/spaces/${id}`);
   if (!r.ok) { main.innerHTML = '<p>Deze ruimte bestaat niet (meer) of je band zit er niet (meer) in.</p>'; return }
   const sp = r.j.space, items = r.j.items, ch = (spaceChans[id] ?? []).filter(c => !c.archived_at);
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug">${icon('back')}</a>${icon('space')}<h2>${esc(sp.name)}</h2><span class="sp"></span>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="Terug">${icon('back')}</a>${icon('space')}<h2>${esc(sp.name)}</h2><span class="sp"></span>
       <span class="tkacts"><button class="sm" data-a="invite" data-id="${id}" aria-label="Uitnodigen">${icon('link')}<span class="lbl"> Uitnodigen</span></button>
       <button class="sm" data-a="srename" data-id="${id}" aria-label="Hernoemen">${icon('pencil')}<span class="lbl"> Hernoemen</span></button>
       <button class="sm" data-a="leave" data-id="${id}" aria-label="Verlaten">${icon('leave')}<span class="lbl"> Verlaten</span></button></span></header>
@@ -392,7 +412,7 @@ async function showNewSpace(main: HTMLElement) {
     : p.state === 'sent' ? '<span class="small">Gevraagd, wacht op antwoord</span>'
     : p.state === 'received' ? `<button class="sm pri" data-a="decide" data-id="${p.connection}" data-accept="1">Accepteren</button>`
     : `<button class="sm pri" data-a="connect" data-band="${p.band}">${icon('share')} Ruimte vragen</button>`;
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug">${icon('back')}</a><h2 class="tkh">${icon('space')}Nieuwe ruimte</h2></header>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="Terug">${icon('back')}</a><h2 class="tkh">${icon('space')}Nieuwe ruimte</h2></header>
     <div class="tkpanel" id="tNewSp">
       ${pendingShare().html}
       ${incoming.length ? `<h3>Verzoeken aan jullie</h3><ul class="tkcards">${incoming.map(x => `<li><span class="grow"><b>${esc(x.from_name)}</b> wil een ruimte (${esc(x.by)})${x.note ? `<br><span class="small">${esc(x.note)}</span>` : ''}</span><span class="acts"><button class="sm pri" data-a="decide" data-id="${x.id}" data-accept="1">Accepteren</button><button class="sm" data-a="decide" data-id="${x.id}" data-accept="0">Afwijzen</button></span></li>`).join('')}</ul>` : ''}

@@ -133,8 +133,15 @@ and also browsable on its own.
   without losing the list. *Alles als gelezen markeren* acknowledges the
   reviewed set across devices for this membership. Vandaag is redesigned in
   §4ad (U40b): now and next for you across all your bands, tailored per role,
-  and `/` becomes the start page for everyone signed in (no opt-in). Explicit links always win. On phones the four primary
-  tabs stay Liedjes, Setlijsten, Planner and Opnames. Meer groups the rest.
+  and `/` becomes the start page for everyone signed in (no opt-in). Explicit links always win. On phones the bottom
+  bar has four tabs per tier, chosen by daily use, then Meer with the rest
+  (U50): a lid Vandaag, Liedjes, Planner and Overleg; an invaller Vandaag,
+  Liedjes, Oefenen (with the count of leerlijst songs to go) and Planner;
+  aanhang Vandaag, Overleg, Agenda and Opnames (Meer: Scene, Ik). Meer gets
+  a dot when a tab inside it has something new. Setlijsten is two taps away
+  under Meer, or through the gig in Straks on Vandaag. Overleg opens in the channel
+  with unread messages, else the one used last; its back button shows the
+  channel list (`/overleg/kanalen`). The desktop rail keeps every tab.
   Overleg includes the band's own talk and spaces with other bands (§4n).
   Scene covers discovery beyond the band. See [Journeys](JOURNEYS.md).
 - **Ik in the rail** (band leader's decision, 16 Dec 2026: the top right was too
@@ -1702,8 +1709,8 @@ to the conversation. They do not notify people who have yet to vote.
   actions and sources can follow temporarily. The receiving device renders
   its own permitted contents. Search terms, forms, playback and edits stay
   local. Pausing restores independent navigation.
-- **Sessies.** Enter from the desktop rail or *Meer* on a phone. Keep
-  *Opnames* on the phone rail. Two upcoming appointments precede the paged
+- **Sessies.** Enter from the desktop rail or *Meer* on a phone (with
+  *Opnames*, since U50; aanhang keeps Opnames in the bar). Two upcoming appointments precede the paged
   history, including sessions with media alone. Filter by song, room, positive
   availability or unfinished work. A *Kan* answer does not prove attendance.
   *Sessie vastleggen* creates a confirmed appointment. *Afspraak maken*
