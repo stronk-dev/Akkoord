@@ -1,0 +1,164 @@
+// Browser test of the e-mail module (DESIGN §10.15). The server writes every
+// mail as an .eml file (-fake-smtp-dir) with waits of seconds.
+// Anna (admin) finds E-mail "Uit" in Server inrichten, fills in the mail
+// server in Beheer → Server → E-mail (the password is write-only), sends a
+// test mail, checks the domain (SPF, DMARC, DKIM) and switches the uses on: the journey reads "Aan". Lars adds his
+// address under Ik → Account, opens the link from the mail (a button, then
+// confirmed) and his open tab shows "Bevestigd" live. He chooses Gesprekken
+// under Ik → Instellingen → Meldingen per e-mail; Joris mentions him and the
+// mail comes (the notice line, never the message text, with RFC 8058
+// headers); the link in its footer switches that kind off. 1440 and 390 px.
+// usage: node test/e2e/mail.mjs <baseURL> <newWolven> <directWolven> <directWolven> <bin> <db> <mail dir>   (see runner.mjs)
+import { execFileSync } from 'node:child_process';
+import { readdirSync, readFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { page as newPage, check, finish, sleep } from './cdp.mjs';
+const [BASE, NEW_W, DIR_L, DIR_J, BIN, DB, MAILDIR] = process.argv.slice(2);
+const SHOTS = process.env.MAIL_SHOTS || process.env.E2E_SHOTS;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+
+// The mails so far: headers, and the quoted-printable body decoded.
+function mails() {
+  let names = [];
+  try { names = readdirSync(MAILDIR).filter(n => n.endsWith('.eml') && !n.startsWith('.')).sort() } catch { }
+  return names.map(n => {
+    const raw = readFileSync(join(MAILDIR, n), 'utf8'), at = raw.indexOf('\r\n\r\n');
+    const head = raw.slice(0, at).replace(/\r\n[ \t]+/g, ' '), body = raw.slice(at + 4);
+    const hdr = k => (head.match(new RegExp('^' + k + ': (.*)$', 'mi')) || [])[1] || '';
+    const text = Buffer.from(body.replace(/=\r\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))), 'latin1').toString('utf8');
+    return { name: n, head, to: hdr('To'), subject: hdr('Subject'), hdr, text };
+  });
+}
+async function mailTo(addr, has, ms = 20000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const m = mails().filter(m => m.to.toLowerCase().includes(addr) && has(m));
+    if (m.length) return m[m.length - 1];
+    await sleep(250);
+  }
+  return null;
+}
+const linkIn = (m, path) => (m?.text.match(new RegExp('https?://[^\\s]*' + path + '[^\\s]*')) || [])[0];
+async function open(p, url) { // a server page, not the app shell
+  await p.send('Page.navigate', { url });
+  return p.until(`return document.readyState==='complete'&&document.getElementById('mailPage')?.dataset.state`, 8000);
+}
+
+try {
+  const A = await newPage(BASE), L = await newPage(BASE), J = await newPage(BASE);
+  await A.join(NEW_W, 'Anna');
+  execFileSync(BIN, ['admin', 'grant', '-account', String((await call(A, 'GET', '/api/me')).j.id), '-data', DB]);
+  await L.join(DIR_L, 'Lars');
+  await J.join(DIR_J, 'Joris');
+
+  // ---------- nothing until the admin sets it up ----------
+  check((await call(L, 'GET', '/api/mail')).j?.available === false, 'no mail server: e-mail is not available to members');
+  await L.size(1440, 1000);
+  await L.go('/ik/account');
+  check(await L.ev(`return document.getElementById('aMail')?.textContent.trim()===''`), 'Ik → Account shows no e-mail box without a mail server');
+
+  // ---------- Server inrichten: Uit ----------
+  await A.size(1440, 1000);
+  await A.go('/beheer');
+  const journey = `const j=document.querySelector('#admSetup [data-journey=email]');return j&&{state:j.dataset.state,text:j.textContent,label:j.querySelector('[data-setup-action]')?.textContent.trim(),to:j.querySelector('[data-setup-action]')?.getAttribute('href')}`;
+  let j = await A.until(journey);
+  check(j?.state === 'uit' && j.label === 'E-mail instellen' && /focus=admMailBox/.test(j.to) && j.text.includes('Akkoord bezorgt nooit zelf'), 'Server inrichten: E-mail is Uit, the next step E-mail instellen', j);
+
+  // ---------- Beheer → Server → E-mail ----------
+  await A.go('/beheer?tab=server&focus=admMailBox');
+  check(await A.until(`return !!document.getElementById('admMailRelay')`), 'Beheer → Server: the E-mail box with the mail server form');
+  check(await A.ev(`return document.querySelector('[data-jump=admMailBox]')?.textContent==='E-mail'`), 'a shortcut E-mail on the Server tab');
+  check(await A.until(`return document.querySelector('#admMailUse fieldset')?.disabled`), 'the uses wait for a test mail');
+  await A.ev(`const f=document.getElementById('admMailRelay'),set=(n,v)=>{f.elements[n].value=v};
+    set('host','smtp.voorbeeld.nl');set('user','akkoord');set('password','geheim-e2e-wachtwoord');set('from','akkoord@voorbeeld.nl');set('from_name','Akkoord Wolven');
+    f.requestSubmit()`);
+  check(await A.until(`return document.querySelector('#admMail')?.dataset.state==='Nog niet getest'&&!!document.getElementById('admMailTest')`), 'saved: the box says not tested yet and offers a test mail');
+  check(await A.until(`const p=document.querySelector('#admMailRelay [name=password]');return p&&p.value===''&&/ingesteld/.test(p.placeholder)`), 'the password field stays empty and says it is set');
+  const status = await call(A, 'GET', '/api/admin/mail');
+  check(status.j.password_set === true && !JSON.stringify(status.j).includes('geheim-e2e'), 'the admin API never returns the password', status.j);
+  check((await call(A, 'PUT', '/api/admin/mail', { rev: status.j.rev, notices: true })).status === 409, 'switching a use on before a test is refused');
+
+  await A.until(`const f=document.getElementById('admMailTest');if(!f)return false;f.elements.to.value='beheer@voorbeeld.nl';f.requestSubmit();return true`);
+  check(await A.until(`return /Verzonden/.test(document.getElementById('admMailResult')?.textContent||'')`, 8000), 'Testmail sturen: Verzonden (also after a live redraw of the tab)');
+  const test = await mailTo('beheer@voorbeeld.nl', () => true, 5000);
+  check(!!test && /Akkoord Wolven/.test(test.hdr('From')) && /akkoord@voorbeeld\.nl/.test(test.hdr('From')), 'the test mail is written, from the configured sender', test?.head);
+  check(!!test && !test.head.includes('geheim') && !test.text.includes('geheim'), 'the password is not in the mail');
+  // Domein controleren: only on the tap (test instances answer from a fixed table, no network).
+  check(await A.until(`return !!document.getElementById('admMailDomain')&&document.getElementById('admMailDomainOut').textContent===''`), 'Domein controleren waits for a tap');
+  await A.until(`const f=document.getElementById('admMailDomain');if(!f)return false;f.elements.selector.value='akkoord';f.requestSubmit();return true`);
+  const dom = await A.until(`const l=[...document.querySelectorAll('#admMailDomainOut [data-check]')];return l.length===3&&l.map(x=>x.dataset.check+':'+x.dataset.state).join()`, 8000);
+  check(dom === 'spf:ok,dmarc:ok,dkim:ok', 'SPF, DMARC and DKIM (selector akkoord) of voorbeeld.nl read In orde', dom);
+  check(await A.ev(`return /SPF: In orde/.test(document.getElementById('admMailDomainOut').textContent)&&/v=spf1/.test(document.getElementById('admMailDomainOut').textContent)`), 'each row says it in Dutch and shows the record');
+  await A.until(`const f=document.getElementById('admMailDomain');if(!f)return false;f.elements.selector.value='nergens';f.requestSubmit();return true`);
+  check(await A.until(`return document.querySelector('#admMailDomainOut [data-check=dkim]')?.dataset.state==='missing'`, 8000), 'an unknown selector: DKIM Ontbreekt');
+  check(await A.until(`const f=document.querySelector('#admMailUse fieldset');return f&&!f.disabled`), 'after the test, the uses can be switched on');
+  for (const name of ['notices', 'digest', 'recovery']) { // a live admin event may redraw the tab in between: wait for the box
+    await A.until(`const c=document.querySelector('#admMailUse [name=${name}]');if(!c||c.closest('fieldset').disabled)return false;if(!c.checked){c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))}return true`);
+    check(await A.until(`return document.querySelector('#admMailUse [name=${name}]')?.checked&&(await (await fetch('/api/admin/mail')).json()).${name}`), 'switched on: ' + name);
+  }
+  check(await A.until(`return document.querySelector('#admMail')?.dataset.state==='Aan'`), 'the box reads Aan');
+  if (SHOTS) { await A.ev(`document.getElementById('admMailBox')?.scrollIntoView()`); await A.shot(join(SHOTS, 'mail-admin-1440.png')) }
+  await A.size(390, 844); await sleep(300);
+  check(await A.until(`const b=document.getElementById('admMail')?.getBoundingClientRect();return b&&b.width<=390&&document.documentElement.scrollWidth<=390`), 'the E-mail box fits at 390 px');
+  if (SHOTS) { await A.ev(`document.getElementById('admMailBox')?.scrollIntoView()`); await A.shot(join(SHOTS, 'mail-admin-390.png')) }
+  await A.size(1440, 1000);
+  await A.go('/beheer');
+  j = await A.until(`${journey.replace('return j&&', 'return j&&j.dataset.state===\'aan\'&&')}`);
+  check(j?.state === 'aan', 'Server inrichten: E-mail now reads Aan', j);
+
+  // ---------- Lars adds and confirms his address ----------
+  await L.go('/ik/account');
+  check(await L.until(`return !!document.getElementById('mailAddr')`), 'Ik → Account → E-mailadres: a field to add one');
+  check(await L.ev(`return /bandleden zien dit adres niet/.test(document.getElementById('aMail').textContent)`), 'it says bandmates do not see it');
+  await L.ev(`document.getElementById('mailAddr').value='lars@voorbeeld.nl';document.getElementById('mailForm').requestSubmit()`);
+  check(await L.until(`return /Wacht op bevestiging/.test(document.getElementById('aMail').textContent)`), 'pending: Wacht op bevestiging');
+  const verify = await mailTo('lars@voorbeeld.nl', m => !!linkIn(m, '/m/v/'));
+  const vlink = linkIn(verify, '/m/v/');
+  check(!!vlink && vlink.startsWith(BASE), 'a mail with the confirm link to this server', verify?.text);
+  if (SHOTS) await L.shot(join(SHOTS, 'mail-account-pending-1440.png'));
+  const T = await L.newTab();
+  check(await open(T, vlink) === 'ask', 'the link opens a page with a button (mail scanners only GET)');
+  check((await call(L, 'GET', '/api/mail')).j.verified === false, 'opening the link alone confirms nothing');
+  await T.ev(`document.querySelector('#mailPage button').click()`);
+  check(await T.until(`return document.getElementById('mailPage')?.dataset.state==='verified'`, 8000), 'the button confirms: Bevestigd');
+  await L.send('Page.bringToFront', {});
+  check(await L.until(`return /Bevestigd/.test(document.getElementById('aMail')?.textContent||'')`, 8000), 'the open Ik → Account shows Bevestigd live');
+  check(await L.ev(`return /lars@voorbeeld\\.nl/.test(document.getElementById('aMail').textContent)&&/Via e-mail/.test(document.getElementById('aMail').textContent)`), 'it shows the address and how to recover with it');
+  if (SHOTS) await L.shot(join(SHOTS, 'mail-account-1440.png'));
+  await L.size(390, 844); await sleep(300);
+  check(await L.ev(`return document.documentElement.scrollWidth<=390`), 'Ik → Account fits at 390 px');
+  if (SHOTS) { await L.ev(`document.getElementById('aMail').scrollIntoView()`); await L.shot(join(SHOTS, 'mail-account-390.png')) }
+  // The admin sees it in Beheer → Accounts.
+  await A.go('/beheer?tab=mensen');
+  check(await A.until(`return [...document.querySelectorAll('[data-email]')].some(e=>e.textContent==='lars@voorbeeld.nl')`, 8000), 'Beheer → Accounts shows the confirmed address');
+
+  // ---------- Meldingen per e-mail ----------
+  await L.size(1440, 1000);
+  await L.go('/ik/instellingen');
+  check(await L.until(`return !!document.querySelector('#ikMail [data-mailkind=talk]')`), 'Ik → Instellingen → Meldingen per e-mail lists the kinds');
+  check(await L.ev(`const c=k=>document.querySelector('#ikMail [data-mailkind='+k+']').checked;return c('events')&&c('requests')&&!c('talk')`), 'events and requests on, conversations off by default');
+  check(await L.ev(`return /Nooit songteksten/.test(document.getElementById('ikMail').textContent)`), 'it says mails never hold lyrics or message text');
+  await L.ev(`const c=document.querySelector('#ikMail [data-mailkind=talk]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await L.until(`return (await (await fetch('/api/mail')).json()).kinds.includes('talk')`), 'Gesprekken switched on');
+  if (SHOTS) { await L.ev(`document.getElementById('ikMail').scrollIntoView()`); await L.shot(join(SHOTS, 'mail-settings-1440.png')) }
+  await L.size(390, 844); await sleep(300);
+  check(await L.ev(`return document.documentElement.scrollWidth<=390`), 'Instellingen fits at 390 px');
+  if (SHOTS) { await L.ev(`document.getElementById('ikMail').scrollIntoView()`); await L.shot(join(SHOTS, 'mail-settings-390.png')) }
+
+  // ---------- a mention by mail: the line, never the message ----------
+  const algemeen = (await call(J, 'GET', '/api/convs')).j.find(c => c.title === 'Algemeen')?.id;
+  check((await call(J, 'POST', `/api/convs/${algemeen}/messages`, { text: '@Lars de zilvervismelodie klinkt goed' })).status < 300, 'Joris mentions Lars');
+  const notice = await mailTo('lars@voorbeeld.nl', m => linkIn(m, '/m/u/') && /soort=talk/.test(m.text), 30000);
+  check(!!notice, 'the mention comes by mail while it is unread', mails().map(m => m.subject));
+  check(!!notice && !/zilvervis/i.test(notice.text + notice.head), 'the mail never holds the message text', notice?.text);
+  check(!!notice && /Joris/.test(notice.text) && notice.text.includes(BASE + '/b/de-wolven/overleg/'), 'it says who and links into the app', notice?.text);
+  check(!!notice && /^<https?:\/\/.*\/m\/u\/.*>$/.test(notice.hdr('List-Unsubscribe')) && notice.hdr('List-Unsubscribe-Post') === 'List-Unsubscribe=One-Click', 'RFC 8058 one-click unsubscribe headers', notice?.head);
+  const ulink = (notice?.text.match(/https?:\/\/\S*\/m\/u\/\S*soort=talk/) || [])[0];
+  check(await open(T, ulink) === 'ask', 'the footer link for Gesprekken asks first');
+  await T.ev(`document.querySelector('#mailPage button[value=talk]').click()`);
+  check(await T.until(`return document.getElementById('mailPage')?.dataset.state==='off'`, 8000), 'one tap switches it off');
+  const after = (await call(L, 'GET', '/api/mail')).j;
+  check(!after.kinds.includes('talk') && after.kinds.includes('events'), 'only Gesprekken is off', after.kinds);
+  finish();
+} catch (e) { finish(e) }

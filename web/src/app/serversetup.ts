@@ -16,6 +16,8 @@ export interface SetupFacts {
     location?:{ where:'local'|'worker'|'off'; worker?:{ free:number; datasets:(Partial<DatasetStatus> & { id:string; rows:number; running:boolean })[] } };
   };
   push:boolean; agenda:boolean;
+  // E-mail (adminmail.ts): the relay, its last test and the uses.
+  mail?: { configured:boolean; on:boolean; test_ok:boolean; env:boolean; notices:boolean; digest:boolean; recovery:boolean };
   origin?:string; // this server's address, for the Spotify redirect URI hint
   about?: { operator_name:string; operator_contact:string };
   health?: { ffmpeg:boolean; backup:{ configured:boolean; stale?:boolean; missing?:boolean };
@@ -33,7 +35,7 @@ export interface Journey { id:string; title:string; state:SetupState; items:Setu
 const url = (tab:string, focus:string) => '/beheer?' + new URLSearchParams({tab, focus});
 const TO = {
   lookup:url('server','admDiscovery'), index:url('server','admIndex'), push:url('server','admPushBox'),
-  agenda:url('server','admAgendaBox'), about:url('publiek','admAbout'), health:url('server','admHealth'),
+  agenda:url('server','admAgendaBox'), mail:url('server','admMailBox'), about:url('publiek','admAbout'), health:url('server','admHealth'),
   backup:url('server','admBackup'), storage:url('machines','admStorage'), mirror:url('machines','admMirror'),
   compute:url('machines','admCompute'), where:url('machines','admCatWhere'), runs:url('machines','admRuns'),
   net:url('overzicht','admNetCheck'),
@@ -154,6 +156,17 @@ export function journeys(f:SetupFacts):Journey[] {
     {label:'Naam en contact', on:!!(f.about?.operator_name && f.about.operator_contact), need:'instelling', note:f.about?.operator_name && f.about.operator_contact ? 'Staat op de publieke pagina’s.' : 'Nodig: wie de server beheert en hoe je die bereikt.', to:TO.about, action:'Contact invullen'},
     {label:'Openbare agenda', on:f.agenda, optional:true, need:'instelling', note:f.agenda ? 'Bands kunnen een evenement openbaar maken.' : 'Extra: bands maken evenementen openbaar op /uitagenda en in feeds. Nu uit.', to:TO.agenda, action:'Agenda aanzetten'},
   ];
+  const m = f.mail;
+  const mail:SetupItem[] = [
+    {label:'Mailserver', on:!!m?.configured, need:'instelling', to:TO.mail, action:'E-mail instellen',
+      note:!m?.configured ? 'Nodig: de mailserver (SMTP) van je mailprovider of hoster. Akkoord bezorgt nooit zelf.' : m.env ? 'Ingesteld op de server.' : 'Ingesteld in Beheer.'},
+    {label:'Testmail', on:!!m?.configured && m.test_ok, need:'instelling', to:TO.mail, action:'Testmail sturen',
+      note:m?.test_ok ? 'Aangekomen bij de mailserver.' : 'Nodig: een testmail die de mailserver aanneemt.'},
+    ...(m?.configured && !m.on ? [{label:'E-mail aan', on:false, need:'instelling' as Need, to:TO.mail, action:'E-mail aanzetten', note:'Uitgezet: er gaat niets de deur uit.'}] : []),
+    {label:'Meldingen per e-mail', on:!!m?.notices, optional:true, need:'instelling', to:TO.mail, action:'Meldingen aanzetten', note:m?.notices ? 'Leden kiezen zelf welke.' : 'Extra: meldingen per mail voor wie dat kiest.'},
+    {label:'Weekoverzicht', on:!!m?.digest, optional:true, need:'instelling', to:TO.mail, action:'Weekoverzicht aanzetten', note:m?.digest ? 'Maandag 8:00.' : 'Extra: maandagochtend een overzicht van de week.'},
+    {label:'Herstellen per e-mail', on:!!m?.recovery, optional:true, need:'instelling', to:TO.mail, action:'Herstellen aanzetten', note:m?.recovery ? 'Een herstellink logt meteen in.' : 'Extra: weer inloggen met een link per mail.'},
+  ];
   const w = h?.stems_worker;
   const partsOn = f.parts.available && f.parts.online && !w?.paused && !w?.stale && w?.model !== 'missing' && w?.model !== 'failed';
   const parts:SetupItem[] = [
@@ -166,6 +179,7 @@ export function journeys(f:SetupFacts):Journey[] {
     journey('liedjes', 'Liedjes vinden', songs, {label:'Zoekdiensten bekijken', to:TO.lookup}, !!l),
     journey('akkoorden', 'Akkoorden', chords, {label:'Catalogus bekijken', to:TO.index}, !!c),
     journey('meldingen', 'Meldingen', push, {label:'Meldingen bekijken', to:TO.push}),
+    journey('email', 'E-mail', mail, {label:'E-mail bekijken', to:TO.mail}, !!m),
     journey('opnames', 'Opnames en opslag', recordings, {label:'Opslag bekijken', to:TO.storage}, !!h && !!s),
     journey('publiek', 'Publieke pagina’s', pub, {label:'Publiek bekijken', to:TO.about}, !!f.about),
     journey('partijen', 'Bewerkingen en Partijen', parts, {label:'Machines bekijken', to:TO.runs}),

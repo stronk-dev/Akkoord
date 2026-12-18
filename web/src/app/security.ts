@@ -22,7 +22,7 @@ interface Alert { id: number; kind: string; detail?: string; at: number; seen: b
 export const when = (s: number) => new Date(s * 1000).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const day = (s: number) => new Date(s * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
 
-let methods: { passkeys: boolean } | null = null;
+let methods: { passkeys: boolean; mail_recovery?: boolean } | null = null;
 /** Does the server do passkeys (it needs its public address)? */
 export async function serverPasskeys() {
   if (!methods) { const r = await api<{ passkeys: boolean }>('GET', '/api/auth/methods', undefined, true); if (!r.ok) return false; methods = r.j }
@@ -87,6 +87,10 @@ async function changing<T>(acc: Acc, call: () => Promise<ApiRes<T>>): Promise<Ap
 
 let acc: Acc | null = null;
 export const FORGOT = 'Er is geen e-mail, dus een vergeten wachtwoord kan niemand herstellen. Kom dan binnen met een passkey, je herstelcode, een ander ingelogd apparaat of via je band (terugkoppelen).';
+/** The forgotten-password line: with recovery by e-mail on this server, that way first. */
+export const forgot = (none = FORGOT) => methods?.mail_recovery
+  ? 'Kom binnen via je e-mail (Account herstellen → Via e-mail), met een passkey, je herstelcode, een ander ingelogd apparaat of via je band (terugkoppelen).'
+  : none;
 
 /** account.ts calls this with /api/account. */
 export async function drawSignin(a: Acc) {
@@ -110,7 +114,7 @@ export async function drawSignin(a: Acc) {
         <div class="field"><label for="pwUser">Gebruikersnaam</label><input id="pwUser" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="32" value="${esc(a.username ?? '')}" required></div>
         <div class="field"><label for="pwNew">${a.password ? 'Nieuw wachtwoord' : 'Wachtwoord'}</label><input id="pwNew" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="256" required></div>
       </div>
-      <span class="small">Minstens 10 tekens. ${FORGOT}</span>
+      <span class="small">Minstens 10 tekens. ${forgot()}</span>
       <div class="row"><button class="pri">${a.password ? 'Wachtwoord wijzigen' : 'Opslaan'}</button>${a.password ? '<button type="button" data-b="pwRm">Verwijderen</button>' : ''}</div>
       <span role="alert" id="pwMsg" class="small"></span></form>
     <div id="secList"></div>`;
@@ -222,6 +226,10 @@ function alertText(a: Alert): string {
     case 'admin_changed': return `Beheer van deze server: ${esc(a.detail)}.`;
     case 'contact_request': return `Nieuw contactverzoek van <b>${esc(a.detail)}</b>. Accepteren, negeren of blokkeren doe je onder Ik → Privacy.`;
     case 'mod_action': return esc(a.detail);
+    case 'mail_added': return `Er is een e-mailadres bevestigd voor je account (${esc(a.detail)}).`;
+    case 'mail_changed': return `Het e-mailadres van je account is gewijzigd (nu ${esc(a.detail)}). Was jij dit niet? Verwijder het onder Ik → Account.`;
+    case 'mail_removed': return `Het e-mailadres van je account is verwijderd (${esc(a.detail)}).`;
+    case 'mail_recovered': return `Iemand is ingelogd op je account met een herstellink uit je e-mail (${esc(a.detail || 'onbekend apparaat')}). Was jij dit niet? Log dat apparaat uit onder Ik → Account → Mijn apparaten en verwijder of wijzig je e-mailadres.`;
     case 'invite_review': return `Nieuwe uitnodigingen van <b>${esc(a.detail)}</b> gaan voorlopig eerst langs beheer. Dat gebeurt automatisch na een paar meldingen over mensen die via jouw link binnenkwamen; je hoeft niets te doen.`;
     case 'reclaim_stopped': return `Het terugkoppelen van ${who} is gestopt${r?.ended_by ? ' door ' + esc(r.ended_by) : r?.ended_how === 'expired' ? ': de code of goedkeuring verliep' : ''}.`;
   }
@@ -274,6 +282,7 @@ function drawBanner() {
     <div class="row">${stop ? `<button class="danger" data-stop="${a.reclaim!.id}">${stopLabel(a)}</button>` : ''}
     ${a.kind === 'reclaim_ask' ? `<button data-go="${a.reclaim?.band_slug ? '/b/' + esc(a.reclaim.band_slug) : ''}/band/leden" data-seen="${mine}">Naar Leden</button>` : ''}
     ${a.kind === 'contact_request' ? `<button class="pri" data-go="/ik/privacy" data-seen="${mine}">Bekijken</button>` : ''}
+    ${a.kind === 'mail_recovered' ? `<button class="pri" data-go="/ik/account" data-seen="${mine}">Mijn apparaten</button>` : ''}
     ${rest.length ? `<button data-seen="${[a.id, ...rest.map(x => x.id)].join(',')}" data-all>Alles gezien (${rest.length + 1})</button>` : ''}
     <button data-seen="${mine}">${stop ? 'Later' : 'Gezien'}</button></div></div>`;
   placeBanner(el);

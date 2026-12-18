@@ -3,6 +3,7 @@ package server
 
 import (
 	"context"
+	"crypto/x509"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -20,6 +21,7 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/fed"
+	"github.com/stronk-dev/akkoord/internal/mail"
 	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/version"
@@ -110,6 +112,15 @@ type server struct {
 	machineAddrs []netip.AddrPort
 	machines     *machineLink
 	machineTimes *[2]time.Duration
+	// e-mail (mail.go): the mailer; the relay from the server's environment,
+	// extra trusted roots, and for tests the sender, clock and short waits
+	mail      *mailer
+	mailEnv   *mailSettings
+	mailRoots *x509.CertPool
+	mailSend  func(context.Context, mail.Config, mail.Message) error
+	mailNow   func() time.Time
+	mailFast  bool
+	mailDNS   txtResolver // Domein controleren (mail_domain.go); nil = the system resolver
 }
 
 // Handler is the app; Close ends open live streams and running ffmpeg jobs so
@@ -165,6 +176,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 		s.startParts()
 	}
 	s.push = newPusher(s)
+	s.mail = newMailer(s)
 	s.startDecisions()
 	if s.transfers != nil {
 		s.transfers.wg.Add(1)
@@ -392,6 +404,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.repertoireRoutes(mux) // repertoire answers: the band's opt-in, Nummers die ik ken (repertoire.go)
 	s.momentRoutes(mux)     // moment cards (moments.go)
 	s.planRoutes(mux)       // the band's plan and use, asking for another plan (plans.go)
+	s.mailRoutes(mux, limits) // e-mail (mail.go)
 	go s.sweepReclaims()
 
 	return Handler{Handler: securityHeaders(bandPrefix(csrf(mux))), hub: s.streams, jobs: s.jobs, push: s.push}

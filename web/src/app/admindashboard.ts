@@ -60,15 +60,15 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{
     <div class="admrow"><h3 class="grow">${items.length?'Vraagt aandacht':'Alles bijgewerkt'}</h3><button type="button" class="sm" data-refresh>Vernieuwen</button></div>
     <div class="admattention">${items.map(t=>`<a href="${esc(t.url)}"><b>${t.n}</b> ${esc(t.title)} ${icon('right')}</a>`).join('')}</div>
     <p class="small" id="admSummary" role="status">Server controleren…</p>`;
-  const [health,info,storage,lookup,catalogue]=await Promise.all([adm<Check>('GET','/api/admin/health'),adm<About>('GET','/api/admin/about'),adm<Placement>('GET','/api/admin/storage'),
-    adm<SetupFacts['lookup']>('GET','/api/admin/song-lookup'),adm<SetupFacts['catalogue']>('GET','/api/admin/catalogue')]);
+  const [health,info,storage,lookup,catalogue,mail]=await Promise.all([adm<Check>('GET','/api/admin/health'),adm<About>('GET','/api/admin/about'),adm<Placement>('GET','/api/admin/storage'),
+    adm<SetupFacts['lookup']>('GET','/api/admin/song-lookup'),adm<SetupFacts['catalogue']>('GET','/api/admin/catalogue'),adm<SetupFacts['mail']>('GET','/api/admin/mail')]);
   if(!el.isConnected)return;
   const summary=el.querySelector('#admSummary')!;
   const list=el.querySelector<HTMLElement>('#admSetup')!;
   list.removeAttribute('aria-busy');
   const facts:SetupFacts={
     lookup:lookup.ok?lookup.j:undefined, catalogue:catalogue.ok?catalogue.j:undefined,
-    push:o.config.push, agenda:o.config.public_agenda, about:info.ok?info.j.about:undefined,
+    push:o.config.push, agenda:o.config.public_agenda, mail:mail.ok?mail.j:undefined, about:info.ok?info.j.about:undefined,
     health:health.ok?health.j:undefined, storage:storage.ok?storage.j:undefined,
     parts:{available:o.ceilings.parts,online:o.ceilings.parts_online}, origin:location.origin,
   };
