@@ -640,7 +640,7 @@ person's answer under a post. A *follower* is an account that ticked *Volgen*.
   the same slug rules as `/p/`), `public_photo` (off), `indexable` (off) and `replies_default`
   (`off`).
 - **`public_notices`**: signed-out notices (below): `id`, `code` (the reference), `target_kind`
-  (`release | post | page | musician`), `target_id`, `category`, `explanation`, `work` (for
+  (`release | post | page | musician | lesbrief`; a Lesbrief by its setlist), `target_id`, `category`, `explanation`, `work` (for
   *auteursrecht*: which work, and whether the notifier is the rights holder or acts for one),
   `name`, `contact`, `good_faith_at`, `snapshot_json`, `state` (`open | decided`), `decision`,
   `decided_at`, `created_at`. Name and contact are deleted 6 months after the decision.
@@ -689,6 +689,11 @@ The rule lives in one place, `ReleaseVisible(viewer, release)` / `PostVisible`, 
   toestaan* only when the take is ticked; the server checks it again on every save and every
   public request (unticking later turns a public release into a scene release and a download
   off, with a notice to the lids).
+- **Public needs the public band page.** Choosing *Iedereen, ook zonder account* while the
+  band's public page is off shows a warning in the form: until it is on, only signed-in people
+  see the release. For a lid the warning carries a button that switches the public page on in
+  place, with the same `PUT /api/band/page` as Band → Profiel (band leader's decision, 18 Dec
+  2026).
 - **A cover** (not ticked) may be released to `aanhang` or `scene`, never `public`, never as a
   download. The form says why in one sentence and links to the huisregels.
 - **The operator switch** *Covers uitbrengen binnen de server* (`akkoord admin set
@@ -749,6 +754,7 @@ GET  /p/{slug}/bericht/{pid}           a public post, without replies
 GET  /p/{slug}/feed.rss                RSS 2.0 of public releases (with <enclosure>) and posts
 GET  /muzikant/{slug}…                 the same set for a public musician page
 GET  /melden?u=<path>, POST /melden    the signed-out notice form
+GET  /melden?lesbrief=<report_id>      the same form for a Lesbrief (§13a)
 GET  /melden/{code}                    the notice's state by its reference
 ```
 
@@ -821,7 +827,9 @@ at once.
   *Melden* link to `/melden?u=<path>`. The form: the item (prefilled from the path, checked to be
   public now), a category (*auteursrecht*, *onwettig*, *intimidatie*, *oplichting*, *spam*,
   *anders*), an explanation (≤ 2000), for *auteursrecht* which work and in what role, a name and
-  an e-mail address or other contact, and *Ik verklaar dit naar waarheid*. No script: a signed,
+  an e-mail address or other contact (required only for *auteursrecht*; any other notice may be
+  anonymous, and the form says it then gets no answer; band leader's decision, 18 Dec 2026), and
+  *Ik verklaar dit naar waarheid*. No script: a signed,
   timed form token (at least 5 seconds), a honeypot, 5 notices per client a day and 200 for the
   server. The answer is a reference code and `/melden/{code}`, which shows *Ontvangen* and later
   the decision with its reasons; with the mail module on and an address given, the receipt and
@@ -2909,7 +2917,8 @@ UX in docs/UX.md §4k.
   page says the grips for the new key are not there yet. A *Probleem melden*
   link goes to the signed-out report form (`/melden?lesbrief=<report_id>`,
   an opaque id, never the token or the ref), only when the server serves
-  that form. Recordings: only
+  that form and public pages are on. The notice targets that link's setlist
+  (report kind `lesbrief`); an admin's *Verbergen* takes its links offline. Recordings: only
   the maker's own complete uploads, each marked *docent* (their practice
   take) or *les* (a recording of the lesson); a *les* recording needs the
   maker's confirmation that the parents consented, stored as `consent_by`
