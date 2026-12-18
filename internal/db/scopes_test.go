@@ -34,8 +34,8 @@ webauthn_challenges
 
 // Each row lives in the cell that owns its workspace_id.
 const bandTables = `
-agendas archived_nights availability band_agreements boekbaar band_page_gigs band_page_names
-band_page_takes band_pages band_parts band_rest calendar_feeds crew_jobs departures events
+agendas archived_nights availability band_needs band_agreements boekbaar band_page_gigs band_page_names
+band_page_takes band_pages band_parts band_rest calendar_feeds crew_jobs departures event_needs events
 gear_items hub_takes invites jobs learn_lists media media_nights members night_links part_policies planner_changes played
 pot_entries practice_log publish_batches recording_parts recording_policies recording_takes
 recordings reminder_days repertoire_band repertoire_lists required_roles rest_log rest_members
@@ -64,6 +64,7 @@ var bandChildren = map[string]bandKey{
 	"learn_items":           {"list_id", "learn_lists", "id"},
 	"member_avatars":        {"member_id", "members", "id"},
 	"member_roles":          {"member_id", "members", "id"},
+	"member_brings":         {"member_id", "members", "id"},
 	"notices":               {"member_id", "members", "id"},
 	"part_requests":         {"recording_id", "recordings", "id"},
 	"played_songs":          {"played_id", "played", "id"},

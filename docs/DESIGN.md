@@ -1327,6 +1327,64 @@ day part in the planner, and a lid adjusts that.
   `TestSharedCostAcceptance`, `TestRoomRentAndBookings`.
 - e2e: `pot.mjs`.
 
+### 10.6b What the band needs from a room (built Dec 2026)
+
+For rehearsals only. The list for an evening is derived on every read by
+`store.DeriveNeeds` (`internal/store/needs.go`, pure, table-tested) and never
+stored. Three sources feed it, each kept in one place:
+
+- **Who comes:** planner answers for the event's day part (a stale *kan*
+  weighs as *misschien*, as in Bezetting), plus substitutes found for the
+  event (`invaller_requests` state `found`). *Kan* counts; *misschien* is a
+  separate number; *niet* and no answer are left out.
+- **What they play:** the union of assigned parts in the evening's Bezetting
+  (`ListSongRoles` for the event); without agenda or set, the member's *Vast*
+  roles.
+- **What a role needs:** the band profile `band_needs` (one JSON body with a
+  rev): `{roles: {role: [{k, n, l}]}, extras: [...]}`. Kinds are a fixed
+  vocabulary (`NeedKinds`: gitaar-, bas- and keyboardversterker, zang- and
+  instrumentmicrofoon, DI channels, drumstel, keyboardstandaard, monitor,
+  stekkerdoos, overig with a label). A role missing from the map counts
+  nothing and is reported; an empty list means nothing is needed. Role words
+  only pre-fill suggestions in the editor, never the derivation.
+
+Rules: per person and line, the largest count of their roles (one mic for a
+singer with lead and backings); drumstel counts once per evening; what an
+attendee brings for a role (`member_brings`, their own rows only) is
+subtracted, and drum parts make "drumstel zonder bekkens en snare"; profile
+extras are added; the evening's changes apply last. A line whose count was
+changed stays even when nobody who uses it comes (not even a maybe); it is
+marked `unused` ("Niemand meer die dit gebruikt") so a member removes it.
+
+`event_needs` holds only the evening's changes (`count`, `removed`,
+`extras`, `who`, `room`, `attend`) and its own rev. Each change is one op
+(`PUT /api/planner/events/{id}/needs {rev, op}`); a stale rev returns 409
+with the current list, and the client re-applies the op unless the same line
+changed. Without its own row, an evening starts from the latest earlier
+rehearsal that has one: extras, removed lines and counts carry over; room
+answers, who-brings and attendance overrides do not. `asked_json` keeps the
+copied text and a snapshot of the asked counts; the response lists
+*changed_since_asked* in Dutch without names. Nothing of this is in
+`events.details`, `place` or `note`.
+
+Shared rooms (§10.6) gain `rooms.gear_json` with `gear_rev`: what stands in
+the room, one list for every band in it, edited by any lid of those bands
+(`PUT /api/rooms/{id}/gear`). It holds kinds and counts only. A rehearsal is
+compared with the room the band booked on that day.
+
+**Privacy.** Band data only: lid and invaller read; lid changes the profile
+and evenings; everyone their own brings; aanhang gets 403 and no live pings
+for `/needs` paths. Never in the calendar feed, public pages, push payloads,
+the Podiumplan link or other bands, except the shared room list. The band
+export carries the profile and evening changes; the account export the
+member's own brings.
+
+**Tests.** Go: `TestDeriveNeeds*`, `TestAskedDiff`, `TestSuggestNeeds`,
+`TestRoomNeeds` (permissions, revision 409, carry-over, shared-room
+visibility, calendar feed). TS: `needstext.test.ts` (the copy text byte for
+byte, no names). e2e: `needs.mjs`, with additions in `pot.mjs` and
+`gear.mjs`.
+
 ### 10.7 Wie betaalde wat (built Dec 2026)
 
 Who paid what at an event, for the people who were there, from any band:

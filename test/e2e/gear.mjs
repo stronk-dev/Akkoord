@@ -20,6 +20,8 @@ try{
  await a.go('/band');
  await a.click('#bTabs [data-tab=spullen]');
  check(await seen(a,'#gearNew:not([hidden])'),'Band opens the inventory');
+ check(await seen(a,'#bNeeds .ndProfile'),'the band profile for room needs sits above the inventory');
+ check(await a.ev(`return document.querySelector('#bNeeds').compareDocumentPosition(document.querySelector('#bGear'))===Node.DOCUMENT_POSITION_FOLLOWING`),'profile first, then the items');
  await a.type('#gearNew [name=name]','Basversterker');
  await a.click('#gearNew button');
  check(await seen(a,'#bGear .gearCard') && !(await a.ev("return !!document.querySelector('#bGear .gearAsk')")),'personal item is available to other members');
