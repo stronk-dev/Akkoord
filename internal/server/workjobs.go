@@ -123,19 +123,37 @@ func (b *stemsBridge) audioSlots(machine string) int {
 	return n
 }
 
-// derives reports whether a derivation kind can run anywhere its placement
-// allows: on this server's ffmpeg unless the kind runs only on machines, or
-// on a fresh machine with the duty unless it runs only here.
+// localKind: this server's own tools can make a job kind.
+func (s *server) localKind(kind string) bool {
+	switch kind {
+	case "mprep", "mstream":
+		return s.mediaFF()
+	case "probe":
+		return s.ffEnabled() && s.ff.ffprobe != ""
+	}
+	return s.ffEnabled()
+}
+
+// derives reports whether a job kind can run anywhere its placement allows:
+// on this server's own tools unless the kind runs only on machines, or on a
+// fresh machine with the duty unless it runs only here. Every availability
+// shown to bands and admins follows this, never this server's ffmpeg alone.
 func (s *server) derives(kind string) bool {
-	if s.recDir == "" {
+	if media := kind == "mprep" || kind == "mstream"; media && s.media == nil || !media && s.recDir == "" {
 		return false
 	}
 	mode := s.jobMode(kind)
-	if s.ffEnabled() && mode != "worker" {
+	if s.localKind(kind) && mode != "worker" {
 		return true
 	}
 	return mode != "app" && slices.Contains(s.remoteKinds(), kind)
 }
+
+// videoRuns: uploaded videos get prepared and a playback copy somewhere.
+func (s *server) videoRuns() bool { return s.derives("mprep") && s.derives("mstream") }
+
+// alignRuns: automatic alignment can run somewhere.
+func (s *server) alignRuns() bool { return s.derives("align") }
 
 // serverRenders: every audio kind the recording page relies on can run.
 // The browser does the rest (DESIGN §9) when this is false.

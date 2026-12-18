@@ -145,17 +145,16 @@ export function serverCard(f:MachineFacts,label:Label,size:(n:number)=>string,ag
     <div class="admrow">${go('server','admHealth','Status')}</div>`;
 }
 
-export function processingCard(f:MachineFacts,label:Label,band?:string) {
+export function processingCard(f:MachineFacts,label:Label) {
   const h=f.health;
   if(!h)return heading('Bewerkingen op machines','wave',machineState('processing',f),'Gekoppelde machines met taken maken Partijen en, als je dat kiest, golfvormen en kopieën.');
   const {stems:s,stems_worker:w,stems_queue:q}=h;
   const models:Record<string,string>={pending:'Nog niet gestart',checking:'Controle loopt',missing:'Bestand ontbreekt',failed:'Controle mislukt',ready:'Gecontroleerd'};
-  const scope=w?.workspace?(band||'Band '+w.workspace):w?'Alle bands volgens hun instellingen':'Niet vastgesteld';
   const offers=[...(w?['Partijen maken']:[]),...(f.jobs?.worker||[]).map(label)];
   const does=[...(w?['Partijen maken']:[]),...duties(f.jobs,label).remote];
   return heading('Bewerkingen op machines','wave',machineState('processing',f),'Scheiden opnames in zang en instrumenten en kunnen golfvormen en kopieën overnemen.')
     +`<dl>${fact('Biedt',list(offers,'Niets'))}${fact('Doet',list(does,'Niets'))}
-      ${fact('Bereik',esc(scope))}${w?.name?fact('Partijen op',esc(w.name)):''}${contact(w)}
+      ${w?.name?fact('Partijen op',esc(w.name)):''}${contact(w)}
       ${fact('Toegang',w?'Machinekoppeling (wederzijdse TLS)':'Geen machine met de taak Partijen')}
       ${fact('Modellen',models[w?.model||'']||'Niet gemeld')}
       ${s?fact('Apparaten',s.devices?.map(d=>deviceName(d.id)+(d.reason==='disabled'?' (meting)':'')).join(', ')||'Niet gemeld'):''}

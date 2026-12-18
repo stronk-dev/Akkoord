@@ -187,7 +187,7 @@ try {
   await p.click('#admLoad button');
   await showRole('missing','admCompute','Model ontbreekt');
   check(await p.ev(`const h=await (await fetch('/api/admin/health')).json();
-    return !h.stems&&h.stems_worker.seen>0&&h.stems_worker.model==='missing'&&h.stems_worker.workspace===0`),'failed preflight keeps authentication evidence but is unavailable');
+    return !h.stems&&h.stems_worker.seen>0&&h.stems_worker.model==='missing'&&!('workspace' in h.stems_worker)`),'failed preflight keeps authentication evidence but is unavailable');
   check((await send('/status',{...sample,model:'ready'})).ok,'the worker can recover');
   for(const [mode,label] of [['idle','In rust'],['stale','Contact verlopen']]){
     await p.ev(`window.workerState='${mode}'`);

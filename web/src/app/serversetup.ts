@@ -97,10 +97,11 @@ function journey(id:string, title:string, items:SetupItem[], fallback:{label:str
   return {id, title, items, state: state(items, known), action: open ? {label:open.action, to:open.to} : fallback};
 }
 
-// Spotify's dashboard asks for a redirect URI. Suggest the callback this
-// server reserves for linking a member's account later; unused for now.
+// Spotify's dashboard asks for a redirect URI: the callback members use to
+// link their own account (DESIGN §7.0c). The app runs in Spotify's personal
+// tier: its owner needs Premium, and each member who links is added by hand.
 export function spotifyHint(origin?:string) {
-  return `Maak een app op developer.spotify.com en kies Web API. Vul als redirect-URI ${origin ? origin.replace(/\/$/, '') : 'het adres van deze server'}/api/oauth/spotify/callback in (voor koppelen per lid) en kopieer Client ID en Client Secret.`;
+  return `Maak een app op developer.spotify.com en kies Web API. Vul als redirect-URI ${origin ? origin.replace(/\/$/, '') : 'het adres van deze server'}/api/oauth/spotify/callback in en kopieer Client ID en Client Secret. De eigenaar van de app heeft Spotify Premium nodig, anders stopt ook het zoeken. Leden koppelen hun eigen Spotify pas als je Spotify koppelen per lid aanzet en hun account toevoegt bij User Management in het dashboard.`;
 }
 
 // Which journey a probed host serves, and whether that part is in use.

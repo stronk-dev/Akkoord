@@ -21,7 +21,7 @@ interface Pause { on: boolean; message: string }
 interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number; push: boolean; public_agenda: boolean; release_covers: boolean; default_plan: string; plan_grace_days: number; inactive_months: number }
 type Parts = 'auto'|'request'|'off';
 interface Features { parts: Parts; video:boolean; alignment:boolean; live:boolean }
-interface Ceilings extends Omit<Features,'parts'> { parts_workspace?:number; parts:boolean; parts_online:boolean; media:boolean; max_recording_mb:number; max_media_mb:number; media_quota_mb:number }
+interface Ceilings extends Omit<Features,'parts'> { parts:boolean; parts_online:boolean; media:boolean; max_recording_mb:number; max_media_mb:number; media_quota_mb:number }
 interface Plan extends Features { max_file_mb:number; rev:number; key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number; description?: string; offered?: boolean }
 interface Overview extends Attention { ceilings: Ceilings; config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number; shutdown?: Shutdown | null }
 interface Snap { id?: number; who?: string; text: string; at?: number; reported?: boolean }
@@ -510,6 +510,7 @@ function drawPlans(body:HTMLElement) {
       <p class="small">Opslag is het totaal van opnames, partijen en media. Nul betekent geen extra limiet van het plan. Limieten en uitgeschakelde functies van de server blijven gelden. Automatische partijen volgen de selectie onder Server.
         Bands zien hun plan, de beschrijving en hun gebruik onder Bandinstellingen. Akkoord toont geen prijzen: zet eventuele voorwaarden zelf in de beschrijving.
         Loopt de einddatum van een band af, dan werkt alles nog tijdens het respijt. Daarna gaat de band terug naar Basis. Er wordt niets verwijderd of op slot gezet.</p>
+      ${ov!.ceilings.live?'':'<p class="small" data-live-later>Live uitzenden komt later. Bands zien het pas als het op deze server werkt.</p>'}
       <div class="admtable">${ov!.plans.map(p => planRow(p)).join('')}${planRow({ key: '', label: '', max_members: 0, storage_mb: 0, media_mb: 0, may_invite: true, may_public: true, bands: 0, rev:0, parts:'off', max_file_mb:0, video:false, alignment:false, live:false, description:'', offered:true })}</div></section>`;
   drawPlanRequests(body.querySelector<HTMLElement>('#admPlanReqs')!);
   const defaults=body.querySelector<HTMLFormElement>('#admPlanDefaults')!;
@@ -608,7 +609,8 @@ const smaller=(a:number,b:number)=>a&&b?Math.min(a,b):a||b||0;
 function ceiling(k:keyof Features) {
   const c=ov!.ceilings;
   if (k==='parts' && c.parts && !c.parts_online) return 'Machine offline';
-  if (k==='video' && c.media && !c.video) return 'Uit op de server · ffmpeg of ffprobe ontbreekt';
+  if (k==='video' && c.media && !c.video) return 'Uit op de server · geen ffmpeg hier en geen machine voor videowerk';
+  if (k==='alignment' && !c.alignment) return 'Uit op de server · geen ffmpeg hier en geen machine voor uitlijnen';
   return c[k]?'':k==='live'?'Nog niet beschikbaar':'Uit op de server';
 }
 
@@ -629,7 +631,8 @@ function planRow(p:Plan) {
     </div>
     <div class="admplanopts">
       ${toggle('may_invite','Uitnodigen',p.may_invite)}${toggle('may_public','Openbare bandpagina',p.may_public!==false)}
-      ${(['video','alignment','live'] as const).map(k=>toggle(k,features[k],p[k],ceiling(k))).join('')}
+      ${(['video','alignment'] as const).map(k=>toggle(k,features[k],p[k],ceiling(k))).join('')}
+      ${ov!.ceilings.live?toggle('live',features.live,p.live):`<input type="checkbox" name="live" hidden${p.live?' checked':''}>`}
       ${toggle('offered','Bands kunnen dit plan aanvragen',p.offered!==false)}
     </div>
     <label class="field admplandesc"><span>Beschrijving voor bands</span><textarea name="description" maxlength="600" rows="2" placeholder="Wat zit erin, en waar staan je voorwaarden">${esc(p.description||'')}</textarea></label>
@@ -708,8 +711,7 @@ async function drawBand(body:HTMLElement,id:number) {
   const select=(k:keyof Features)=>{
     const choice=b.overrides?.[k];
     const value=b.effective[k];
-    const workspace=ov!.ceilings.parts_workspace;
-    const unavailable=k==='parts' && workspace && workspace!==id?'Geen machine voor deze band':ceiling(k);
+    const unavailable=ceiling(k);
     const inherited=capText(plan[k]);
     return `<label class="field"><span>${features[k]}</span><select name="${k}">
       <option value=""${choice==null?' selected':''}>Plan · ${inherited}</option>
@@ -735,7 +737,7 @@ async function drawBand(body:HTMLElement,id:number) {
     </section>
     <form class="admcard" id="admExceptions"><h3>Rechten en uitzonderingen</h3>
       <p class="small">${esc(plan.label)} · uitnodigen ${capText(plan.may_invite)} · openbare bandpagina ${capText(plan.may_public!==false)}. De server bepaalt wat beschikbaar is.</p>
-      <div class="admfeature">${keys.map(select).join('')}</div>
+      <div class="admfeature">${keys.map(k=>k!=='live'||ov!.ceilings.live?select(k):`<select name="live" hidden><option value=""${b.overrides?.live==null?' selected':''}></option><option value="on"${b.overrides?.live===true?' selected':''}></option><option value="off"${b.overrides?.live===false?' selected':''}></option></select>`).join('')}</div>
       <p class="small">${link('Partijen op Server','server',{focus:'admPartPolicy',band:id})} · Kies welke opnames van deze band automatisch worden verwerkt.</p>
       <div class="admrow"><button class="sm pri" disabled>Uitzonderingen opslaan</button>
         <button type="button" class="sm" data-inherit>Alles volgens plan</button></div>
@@ -1124,9 +1126,8 @@ function observe(from:HTMLElement|null, value:MachineFacts) {
   snapshots.set(panel,facts);
   if(!panel.querySelector('#admMachines'))return;
   const label=(k:string)=>jobLabels[k]||k;
-  const band=facts.health?.bands?.find(b=>b.id===facts.health?.stems_worker?.workspace)?.name;
   panel.querySelector('#admThis')!.innerHTML=serverCard(facts,label,size,ago);
-  panel.querySelector('#admCompute [data-summary]')!.innerHTML=processingCard(facts,label,band);
+  panel.querySelector('#admCompute [data-summary]')!.innerHTML=processingCard(facts,label);
   panel.querySelector('#admMirror')!.innerHTML=storageCard(facts,storageSize);
   panel.querySelector('[data-where-rows]')!.innerHTML=whereRows(facts,size,ago);
 }

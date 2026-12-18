@@ -28,9 +28,6 @@ var (
 // Store wraps the database handle.
 type Store struct {
 	DB *sql.DB
-	// PartsWorkspace restricts new separation work, never access to existing
-	// results. Set once at startup. Zero preserves the all-band queue.
-	PartsWorkspace int64
 	// Keep verified local copies when required by the app.
 	MirrorOnly bool
 	// Now is the clock of the reclaim wait (nil: time.Now); tests skip ahead.

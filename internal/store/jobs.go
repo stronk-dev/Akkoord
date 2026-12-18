@@ -78,9 +78,6 @@ func scanJob(row interface{ Scan(...any) error }) (Job, error) {
 // export or a newer selection may replace a finished job. Derivation scans
 // must never renew an exhausted retry budget. Attempts only increase.
 func (s *Store) EnqueueJob(ctx context.Context, spec JobSpec) (Job, error) {
-	if spec.Kind == "parts" && !s.PartsAllowed(spec.Workspace) {
-		return Job{}, sql.ErrNoRows
-	}
 	b, err := json.Marshal(spec.Input)
 	if err != nil {
 		return Job{}, err
@@ -136,9 +133,6 @@ func (r LocalRunner) claim(ctx context.Context, short bool) (Job, error) {
 	}
 	defer tx.Rollback()
 	now := nowMS()
-	// Leave other bands' old parts attempts intact, even when the ordinary
-	// encoder sweeps expired leases. They can resume if scope changes.
-	scope := r.Store.PartsWorkspace
 	// A restart during an idempotent transfer is not a damaged recording.
 	// Reclaim with a new attempt number, even after several interruptions.
 	if _, err = tx.ExecContext(ctx, `UPDATE jobs SET state='queued',runner_id='',lease_until=0,not_before=0,updated_at=?
@@ -146,11 +140,11 @@ func (r LocalRunner) claim(ctx context.Context, short bool) (Job, error) {
 		return Job{}, err
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE jobs SET `+failJob+` WHERE state='leased' AND lease_until<=?1
- AND (?5=0 OR kind!='parts' OR workspace_id=?5)`, now, "lease expired", true, MaxJobAttempts, scope)
+`, now, "lease expired", true, MaxJobAttempts)
 	if err != nil {
 		return Job{}, err
 	}
-	args := []any{now, r.ID, now + JobLease.Milliseconds(), r.Limit, scope}
+	args := []any{now, r.ID, now + JobLease.Milliseconds(), r.Limit}
 	for _, kind := range r.Kinds {
 		args = append(args, kind)
 	}
@@ -184,7 +178,7 @@ func (r LocalRunner) claim(ctx context.Context, short bool) (Job, error) {
  SELECT q.id FROM jobs q WHERE q.state='queued' AND q.not_before<=?1
  AND (q.kind!='align-vocal' OR NOT EXISTS(SELECT 1 FROM jobs mix WHERE mix.recording_id=q.recording_id
   AND mix.kind='align' AND mix.chapter=q.chapter AND mix.state IN ('queued','leased')))
- AND (q.kind!='parts' OR ?5=0 OR q.workspace_id=?5) AND `+jobPermitted("q")+` AND `+partsRoom("q")+`
+ AND `+jobPermitted("q")+` AND `+partsRoom("q")+`
  AND (SELECT count(*) FROM jobs WHERE state='leased' AND runner_id=?2 AND lease_until>?1)<?4
  AND q.kind IN (`+kinds+`)`+duration+`
  ORDER BY (SELECT max(h.served) FROM jobs h WHERE h.workspace_id=q.workspace_id),
@@ -204,8 +198,8 @@ const failJob = `updated_at=?1,error=?2,lease_until=0,failures=failures+1,
 
 func (r LocalRunner) finish(ctx context.Context, j Job, set string, args ...any) error {
 	args = append([]any{nowMS()}, args...)
-	args = append(args, j.ID, j.Attempt, r.ID, r.Store.PartsWorkspace, r.Store.PartsWorkspace)
-	res, err := r.Store.DB.ExecContext(ctx, `UPDATE jobs SET `+set+` WHERE id=? AND attempt=? AND runner_id=? AND state='leased' AND lease_until>?1 AND (?=0 OR kind!='parts' OR workspace_id=?)`, args...)
+	args = append(args, j.ID, j.Attempt, r.ID)
+	res, err := r.Store.DB.ExecContext(ctx, `UPDATE jobs SET `+set+` WHERE id=? AND attempt=? AND runner_id=? AND state='leased' AND lease_until>?1`, args...)
 	if err != nil {
 		return err
 	}
@@ -358,10 +352,10 @@ func (s *Store) AdminJobList(ctx context.Context, f JobFilter) ([]AdminJob, erro
  EXISTS(SELECT 1 FROM recordings WHERE id=j.recording_id AND rev=json_extract(j.spec_json,'$.rev'))),
  j.state IN ('queued','leased') AND j.kind!='storage'
  FROM jobs j JOIN workspaces w ON w.id=j.workspace_id
- WHERE (?2='' OR j.kind=?2) AND (?3='[]' OR j.runner_id IN (SELECT value FROM json_each(?3))) AND (?4=0 OR j.state='failed')
- AND (j.kind!='parts' OR ?1=0 OR j.workspace_id=?1) AND (j.state IN ('leased','done') OR `+jobPermitted("j")+`)
+ WHERE (?1='' OR j.kind=?1) AND (?2='[]' OR j.runner_id IN (SELECT value FROM json_each(?2))) AND (?3=0 OR j.state='failed')
+ AND (j.state IN ('leased','done') OR `+jobPermitted("j")+`)
  ORDER BY CASE j.state WHEN 'failed' THEN 0 WHEN 'leased' THEN 1 WHEN 'queued' THEN 2 ELSE 3 END,j.updated_at DESC,j.id DESC LIMIT 50`,
-		s.PartsWorkspace, f.Kind, string(runners), f.Failed)
+		f.Kind, string(runners), f.Failed)
 	if err != nil {
 		return nil, err
 	}
@@ -405,9 +399,9 @@ func (s *Store) RetryJob(ctx context.Context, id int64, a Actor, kinds []string)
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var kind string
 		err := tx.QueryRowContext(ctx, `UPDATE jobs AS j SET state='queued',failures=0,error='',reason='',runner_id='',not_before=0,updated_at=?
- WHERE id=? AND state='failed' AND (kind!='parts' OR ?3=0 OR workspace_id=?3) AND `+jobPermitted("j")+` AND (coalesce(json_extract(spec_json,'$.rev'),0)=0 OR
+ WHERE id=? AND state='failed' AND `+jobPermitted("j")+` AND (coalesce(json_extract(spec_json,'$.rev'),0)=0 OR
  EXISTS(SELECT 1 FROM recordings WHERE id=j.recording_id AND rev=json_extract(j.spec_json,'$.rev')))
- RETURNING kind`, nowMS(), id, s.PartsWorkspace).Scan(&kind)
+ RETURNING kind`, nowMS(), id).Scan(&kind)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrStale
 		}
