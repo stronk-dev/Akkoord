@@ -2,14 +2,19 @@
 // truth), with a highlighted copy behind it, chord/section popovers on hover
 // and click, chord autocomplete, and a small toolbar of helpers.
 
-import { lineKinds, sectionAt, headerName, fmtClock, FIELDS, linkParts, type LineKind } from '../song/parse.ts';
+import { lineKinds, sectionAt, headerName, fmtClock, FIELDS, linkParts, parseSong, tabRows, type LineKind } from '../song/parse.ts';
+import { splitSystems } from '../song/staff.ts';
+import { namesFor } from '../song/tabgrid.ts';
+import { parseTuning } from '../music/tuning.ts';
+import { INSTRUMENTS } from '../music/instrument.ts';
+import { openTabEditor } from './tabedit.ts';
 import { tokenize, isBarMark } from '../song/chord.ts';
 import { transposeTabLines } from '../song/tabs.ts';
 import { tabOptions, pairRows, transposeRows } from '../song/edit.ts';
 import { moveChord, followEdit, editPair } from '../song/anchor.ts';
 import { diffSpan } from '../song/realign.ts';
 import { aroundHead, freeCol, moveBarAt, moveBoundary, snapBar, stepBarAt, type Unit } from '../song/bars.ts';
-import { $, esc, placePopup, ctxMenu, toast, type CtxItem } from './core.ts';
+import { $, esc, placePopup, ctxMenu, toast, settings, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { dividerItems, dividerCss, headName, type DivAt } from './sheetdrag.ts';
 
@@ -180,6 +185,68 @@ function onPopClick(e: MouseEvent) {
   if (a === 'secGrips') { closePop(); hooks.sectionGrips(b.dataset.sec!) }
   if (a === 'dup' || a === 'up' || a === 'down') { moveSection(+b.dataset.row!, a); closePop() }
   if (a === 'field') { insertField(b.dataset.k!); closePop() }
+  if (a === 'tabEdit') { closePop(); editTabAt(+b.dataset.row!) }
+}
+
+// ---------- tab staves (the tab editor, tabedit.ts) ----------
+/** The staff (one system) a tab row belongs to: its source rows [from, to) and the chord line above. */
+function staffAt(row: number): { from: number; to: number; chord: number | null; kinds: number[] } | null {
+  if (kinds[row]?.kind !== 'tab') return null;
+  let a = row, b = row + 1;
+  while (a > 0 && kinds[a - 1]?.kind === 'tab') a--;
+  while (b < kinds.length && kinds[b]?.kind === 'tab') b++;
+  const lines = ta.value.split('\n'), texts = lines.slice(a, b), ks = tabRows(texts).map(k => k || 1);
+  const idx = texts.flatMap((_, k) => (ks[k] === 1 ? [k] : []));
+  const ends: number[] = [];
+  let n = 0;
+  for (const sys of splitSystems(idx.map(k => texts[k]))) { n += sys.length; ends.push(idx[n - 1] + 1) }
+  for (const [si, end] of ends.entries()) {
+    const from = a + (si ? ends[si - 1] : 0), to = si === ends.length - 1 ? b : a + end;
+    if (row >= from && row < to) {
+      const chord = !si && a > 0 && kinds[a - 1]?.kind === 'chord' && !pairs.has(a - 1) ? a - 1 : null;
+      return { from, to, chord, kinds: ks.slice(from - a, to - a) };
+    }
+  }
+  return null;
+}
+const offsetOf = (row: number) => ta.value.split('\n').slice(0, row).join('\n').length + (row ? 1 : 0);
+function tabPop(row: number) {
+  const p = pointOf(row + 1, 0);
+  openPop(`<b>Tab</b><span class="small">Noten in een raster per maat; het blijft netjes uitgelijnd.</span><div class="row"><button data-a="tabEdit" data-row="${row}">${icon('hash')} Tab bewerken</button></div>`, p.x, p.y + 4, 'click');
+}
+/** Open the tab editor on the staff at a row; its edit replaces the staff (and the chord line above) as one undoable edit. */
+export function editTabAt(row: number) {
+  if (ta.readOnly) { toast('De tekst staat nu op slot: je bekijkt een oude versie, een andere toonsoort of een probeersel.', 5000); return }
+  const st = staffAt(row);
+  if (!st) return;
+  const lines = ta.value.split('\n'), meta = parseSong(ta.value).meta;
+  openTabEditor({
+    lines: lines.slice(st.from, st.to), kinds: st.kinds, chord: st.chord !== null ? lines[st.chord] : null,
+    time: meta.time, names: [],
+    done: out => {
+      const first = st.chord ?? st.from, from = offsetOf(first), to = offsetOf(st.to - 1) + lines[st.to - 1].length;
+      const text = out.join('\n');
+      replaceRange(from, to, text, from);
+    },
+  });
+}
+/** "Tab invoegen": a new staff for the song's tuning (or the bass's strings) after the caret's line. */
+export function insertTab() {
+  if (ta.readOnly) { toast('De tekst staat nu op slot: je bekijkt een oude versie, een andere toonsoort of een probeersel.', 5000); return }
+  const meta = parseSong(ta.value).meta;
+  const inst = INSTRUMENTS.find(i => i.id === settings.instrument);
+  const midi = inst?.kind === 'bass' ? inst.midi : meta.tuning ? parseTuning(meta.tuning).midi : [40, 45, 50, 55, 59, 64];
+  const pos = ta.selectionEnd, end = ta.value.indexOf('\n', pos);
+  openTabEditor({
+    lines: [], kinds: [], chord: null, time: meta.time, names: namesFor(midi),
+    done: out => {
+      // On its own lines, a blank line apart from what comes before and after it.
+      const at = end < 0 ? ta.value.length : end, before = ta.value.slice(0, at), after = ta.value.slice(at);
+      const lead = !before.trim() ? '' : before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
+      const text = lead + out.join('\n') + (after.replace(/^\n/, '').trim() && !/^\n\s*\n/.test(after) ? '\n' : '');
+      replaceRange(at, at, text, at + text.length);
+    },
+  });
 }
 
 // ---------- edits (through the undo stack where possible) ----------
@@ -651,6 +718,7 @@ export function initEditor(h: EditorHooks) {
   $('edTools').innerHTML =
     `<select id="edSec" data-tip="Nieuwe sectie op de regel van de cursor" aria-label="Sectie invoegen"><option value="">+ Sectie</option>${SECTIONS.map(s => `<option>${s}</option>`).join('')}${h.fromCollectie ? '<option value="@coll">Uit collectie…</option>' : ''}</select>` +
     `<button id="edNote" data-tip="Een potloodnotitie op de regel van de cursor: ‘allemaal stil’, ‘phaser aan’, ‘opbouwen’… Staat op het blad, nooit openbaar.">${icon('pencil')} Notitie</button>` +
+    `<button id="edTab" data-tip="Een tabbalk invoegen onder de cursor: noten per maat in een raster, netjes uitgelijnd">${icon('hash')} Tab</button>` +
     `<button id="edField" data-tip="Titel, toonsoort, stemming, notities, link… bovenaan het liedje">${icon('plus')} Veld</button>` +
     `<button id="edFollow" aria-pressed="${follow}" data-tip="Akkoorden volgen de tekst: typ of wis je iets in een tekstregel, dan schuiven de akkoorden erboven mee en blijven ze op hun lettergreep. Een akkoord verplaatsen: slepen, of Alt+pijltje.">${icon('link')} Volgen</button>` +
     `<button id="edMore" aria-label="Meer tekstgereedschap" aria-expanded="false">${icon('dots')}</button>`;
@@ -659,6 +727,7 @@ export function initEditor(h: EditorHooks) {
   $('edFollow').onclick = () => { follow = !follow; localStorage.setItem(LS_FOLLOW, follow ? '1' : '0'); $('edFollow').setAttribute('aria-pressed', String(follow)) };
   $('edNote').onmousedown = e => e.preventDefault();
   $('edNote').onclick = () => insertNote();
+  $('edTab').onclick = () => insertTab();
   $('edField').onclick = e => { const r = (e.target as HTMLElement).getBoundingClientRect(); fieldsHelp(r.left, r.bottom + 4) };
   $('edHelp').onclick = e => {
     const r = (e.target as HTMLElement).getBoundingClientRect();
@@ -737,6 +806,7 @@ export function initEditor(h: EditorHooks) {
     const c = chordAt(row, col);
     if (c) { closePop(); hooks.pick(c.sym, secOf(row), false); return } // straight to the grip panel
     if (kinds[row]?.kind === 'header' && col < lineAt(row).trimEnd().length) { headerPop(row); return }
+    if (kinds[row]?.kind === 'tab' && !ta.readOnly) { tabPop(row); return }
     if (popKind) closePop();
   });
   // Right click on a chord over a lyric: move, rename, remove, Uitlijnen (songs.ts builds the menu), insert a bar.
