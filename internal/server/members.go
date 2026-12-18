@@ -207,6 +207,9 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	} else if s.st.AdminOffer(r.Context(), m.Account) {
 		out["admin_offer"] = true
 	}
+	if s.st.IsMediator(r.Context(), m.Account) {
+		out["mediator"] = true // the Bemiddeling rail item (mediation.go)
+	}
 	if bs := s.st.BandStatusOf(r.Context(), m.Workspace.ID); bs.State != store.BandActive {
 		out["band_status"] = bs // grace or read-only: the app shows a bar
 	}

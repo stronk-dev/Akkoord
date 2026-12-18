@@ -87,6 +87,18 @@ test('media links', () => {
   assert.match(youtubeEmbed('dQw4w9WgXcQ', 'https://a.b'), /^https:\/\/www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ\?enablejsapi=1&/);
 });
 
+test('the YouTube embed host follows the member\'s choice and carries only id, start and origin', () => {
+  for (const [host, base] of [['nocookie', 'https://www.youtube-nocookie.com/embed/'], ['youtube', 'https://www.youtube.com/embed/']] as const) {
+    const u = new URL(youtubeEmbed('dQw4w9WgXcQ', 'https://band.example', 65.7, host));
+    assert.equal(u.origin + u.pathname, base + 'dQw4w9WgXcQ');
+    assert.deepEqual([...u.searchParams.keys()].sort(), ['enablejsapi', 'origin', 'playsinline', 'rel', 'start']);
+    assert.equal(u.searchParams.get('origin'), 'https://band.example');
+    assert.equal(u.searchParams.get('start'), '65');
+  }
+  assert.ok(youtubeEmbed('dQw4w9WgXcQ', 'https://a.b').startsWith('https://www.youtube-nocookie.com/'), 'nocookie by default');
+  assert.ok(youtubeEmbed('dQw4w9WgXcQ', 'https://a.b', 0, 'other' as any).startsWith('https://www.youtube-nocookie.com/'), 'an unknown value falls back to nocookie');
+});
+
 test('layout blocks carry the start time of each play and their source index', async () => {
   const { blocks } = await import('./layout.ts');
   const { arranged } = await import('./parse.ts');

@@ -2,10 +2,14 @@ package server
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/invite"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -132,6 +136,58 @@ func TestRevokeDevice(t *testing.T) {
 			}
 		case <-end:
 			t.Fatal("stream still connected")
+		}
+	}
+}
+
+// Recovery words come in the page's language (else the browser's, else
+// English); any list recovers, Dutch phrases included, typed loosely; a
+// mistyped word is pointed out by position.
+func TestRecoveryLanguages(t *testing.T) {
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(context.Background(), "Band")
+	a := joined(t, ts, st, ws, "Anna")
+	id := meID(a)
+	for _, lang := range []string{"nl", "en", "de", "fr"} {
+		var p phrasePayload
+		want(t, a.do("POST", "/api/account/preview", map[string]string{"lang": lang}, &p), 200)
+		if got, unknown := invite.PhraseLang(p.Phrase); got != lang || len(unknown) != 0 {
+			t.Fatalf("asked %s, got %q (%s)", lang, got, p.Phrase)
+		}
+		want(t, a.do("POST", "/api/account/activate", p, nil), 204)
+		guest := newClient(t, ts.URL)
+		bad := strings.Fields(p.Phrase)
+		bad[2] = "zzzq"
+		var miss struct{ Unknown []int }
+		want(t, guest.do("POST", "/api/recover", phrasePayload{strings.Join(bad, " ")}, &miss), 404)
+		if len(miss.Unknown) != 1 || miss.Unknown[0] != 2 {
+			t.Fatalf("%s: unknown %v", lang, miss.Unknown)
+		}
+		numbered := ""
+		for i, w := range strings.Fields(p.Phrase) {
+			numbered += fmt.Sprintf("%d. %s\n", i+1, strings.ToUpper(w))
+		}
+		var m store.Member
+		want(t, guest.do("POST", "/api/recover", phrasePayload{numbered}, &m), 200)
+		if m.ID != id {
+			t.Fatalf("%s: recovered another member", lang)
+		}
+		a = guest
+	}
+	// No body: the browser's language decides; none of the four: English.
+	for accept, lang := range map[string]string{"de-CH,de;q=0.9": "de", "es-ES": "en", "": "en", "nl": "nl"} {
+		req, _ := http.NewRequest("POST", ts.URL+"/api/account/preview", nil)
+		req.Header.Set("X-Akkoord", "1")
+		req.Header.Set("Accept-Language", accept)
+		res, err := a.c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var p phrasePayload
+		json.NewDecoder(res.Body).Decode(&p)
+		res.Body.Close()
+		if got, _ := invite.PhraseLang(p.Phrase); res.StatusCode != 200 || got != lang {
+			t.Fatalf("Accept-Language %q: %d %q", accept, res.StatusCode, got)
 		}
 	}
 }

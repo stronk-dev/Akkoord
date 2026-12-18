@@ -27,6 +27,7 @@ import (
 //	DELETE /api/admin/plans/{key}
 //	GET    /api/admin/accounts?q=
 //	PUT    /api/admin/accounts/{id}/admin {on}
+//	PUT    /api/admin/accounts/{id}/mediator {on}  the Bemiddelaar role (mediation.go)
 //	GET    /api/admin/log
 //	GET    /api/admin/reports, POST /api/admin/reports/{id}, GET /api/admin/modlog,
 //	GET    /api/admin/invites, POST /api/admin/invites/{ref}, PUT /api/admin/accounts/{id}/trust  (trust.go)
@@ -56,16 +57,20 @@ var adminRoutes = []string{
 	"PUT /api/admin/plans/{key}", "DELETE /api/admin/plans/{key}", "GET /api/admin/accounts",
 	"GET /api/admin/plan-requests", "POST /api/admin/plan-requests/{id}", "PUT /api/admin/plan-defaults", // plans.go "PUT /api/admin/accounts/{id}/admin",
 	"GET /api/admin/storage", "PUT /api/admin/storage", "POST /api/admin/storage/revoke",
+	"GET /api/admin/storage/derived", "POST /api/admin/storage/derived", // recfiles.go
 	"GET /api/admin/parts-policy", "POST /api/admin/parts-policy", "PUT /api/admin/parts-policy",
-	"GET /api/admin/jobs", "POST /api/admin/jobs/{id}/retry", "GET /api/admin/job-placement", "PUT /api/admin/job-placement/{kind}",
+	"GET /api/admin/jobs", "POST /api/admin/jobs/{id}/retry", "POST /api/admin/jobs/{id}/cancel", "GET /api/admin/job-placement", "PUT /api/admin/job-placement/{kind}",
 	"GET /api/admin/log", "POST /api/account/admin-claim", "POST /api/account/admin-offer",
 	"GET /api/admin/about", "PUT /api/admin/about", "PUT /api/admin/notice", // about.go
 	"GET /api/admin/reports", "POST /api/admin/reports/{id}", "GET /api/admin/modlog", "GET /api/admin/invites", "POST /api/admin/invites/{ref}",
 	"PUT /api/admin/accounts/{id}/trust",
 	"GET /api/admin/pleinen", "POST /api/admin/pleinen", "POST /api/admin/pleinen/{id}", "PUT /api/admin/pleinen/{id}", "GET /api/admin/pleinen/log",
 	"GET /api/admin/problems", "PUT /api/admin/problems/{id}", "GET /api/admin/policies", "PUT /api/admin/policies/{key}", "GET /api/admin/health",
-	"PUT /api/admin/push",          // push.go
-	"PUT /api/admin/public-agenda", // publicagenda.go
+	"PUT /api/admin/accounts/{id}/mediator", // mediation.go
+	"PUT /api/admin/push",                   // push.go
+	"PUT /api/admin/public-agenda",          // publicagenda.go
+	// machines.go
+	"GET /api/admin/machines", "POST /api/admin/machines/codes", "POST /api/admin/machines/{id}/revoke",
 }
 
 func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
@@ -76,7 +81,8 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"POST /api/admin/catalogue/location": s.adminCatalogueLocation, "POST /api/admin/catalogue/check": s.adminCatalogueCheck, "POST /api/admin/catalogue/remove-local": s.adminCatalogueRemoveLocal, "POST /api/admin/network-check": s.adminNetworkCheck,
 		"GET /api/admin/parts-policy": s.adminPartsPolicy, "POST /api/admin/parts-policy": s.adminPartsPolicy, "PUT /api/admin/parts-policy": s.adminPartsPolicy,
 		"GET /api/admin/storage": s.adminStorage, "PUT /api/admin/storage": s.adminStorage, "POST /api/admin/storage/revoke": s.revokeStorageWorker,
-		"GET /api/admin/jobs": s.adminJobs, "POST /api/admin/jobs/{id}/retry": s.adminRetryJob,
+		"GET /api/admin/storage/derived": s.adminDerived, "POST /api/admin/storage/derived": s.adminDerived,
+		"GET /api/admin/jobs": s.adminJobs, "POST /api/admin/jobs/{id}/retry": s.adminRetryJob, "POST /api/admin/jobs/{id}/cancel": s.adminCancelJob,
 		"GET /api/admin/job-placement": s.adminJobPlacement, "PUT /api/admin/job-placement/{kind}": s.adminJobPlacement,
 		"GET /api/admin/bands/{id}": s.adminBandDetail, "GET /api/admin/moderation": s.adminModeration,
 		"GET /api/admin": s.adminOverview, "PUT /api/admin/pauses/{what}": s.adminPause, "PUT /api/admin/access": s.adminAccess,
@@ -86,6 +92,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"GET /api/admin/plan-requests": s.adminPlanRequests, "POST /api/admin/plan-requests/{id}": s.adminDecidePlanRequest,
 		"PUT /api/admin/plan-defaults":       s.adminPlanDefaults,
 		"PUT /api/admin/accounts/{id}/admin": s.adminSetAdmin, "GET /api/admin/log": s.adminLog,
+		"PUT /api/admin/accounts/{id}/mediator": s.adminSetMediator, // the Bemiddelaar role (mediation.go)
 		// The moderation queue and the trust tools (trust.go).
 		"GET /api/admin/reports": s.adminReports, "POST /api/admin/reports/{id}": s.adminReport, "GET /api/admin/modlog": s.adminModLog,
 		"GET /api/admin/invites": s.adminHeldInvites, "POST /api/admin/invites/{ref}": s.adminDecideInvite, "PUT /api/admin/accounts/{id}/trust": s.adminTrust,
@@ -96,6 +103,8 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"GET /api/admin/policies": s.adminPolicies, "PUT /api/admin/policies/{key}": s.adminPolicy, "GET /api/admin/health": s.adminHealth,
 		"PUT /api/admin/push":          s.adminPush,         // browser notifications (push.go)
 		"PUT /api/admin/public-agenda": s.adminPublicAgenda, // the public agenda (publicagenda.go)
+		// Enrolled machines (machines.go).
+		"GET /api/admin/machines": s.adminMachines, "POST /api/admin/machines/codes": s.adminMachineCode, "POST /api/admin/machines/{id}/revoke": s.adminRevokeMachine,
 	}
 	for p, f := range h {
 		mux.Handle(p, s.adminOnly(f))
@@ -424,6 +433,7 @@ func (s *server) adminAccounts(w http.ResponseWriter, r *http.Request) {
 	for i := range v { // the invite chain, probation, freeze: admins only
 		t := s.st.TrustOf(r.Context(), v[i].ID)
 		v[i].Trust = &t
+		v[i].Mediator = s.st.IsMediator(r.Context(), v[i].ID)
 	}
 	writeJSON(w, http.StatusOK, v)
 }
@@ -448,6 +458,28 @@ func (s *server) adminSetAdmin(w http.ResponseWriter, r *http.Request) {
 		for _, a := range s.st.Admins(r.Context()) {
 			s.hub.publishAccount(a, liveEvent{Type: "changed", Topic: "security"})
 		}
+	}
+	s.done(w, err)
+}
+
+// adminSetMediator grants or takes the Bemiddelaar role (separate from admin).
+func (s *server) adminSetMediator(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		On *bool `json:"on"`
+	}
+	if !readJSON(w, r, &req) || req.On == nil {
+		if req.On == nil {
+			writeErr(w, http.StatusBadRequest, "missing on")
+		}
+		return
+	}
+	err := s.st.SetMediator(r.Context(), s.actor(r), id, *req.On)
+	if err == nil {
+		s.hub.publishAccount(id, liveEvent{Type: "changed", Topic: "security"}) // /api/me changes
 	}
 	s.done(w, err)
 }

@@ -70,8 +70,9 @@ type server struct {
 	// optional ffmpeg (ffmpeg.go, recjobs.go): "" disables the server derivations
 	ff        tools
 	jobs      *jobRunner
-	rates     rateCache  // measured job rates for members' estimates (procview.go)
-	retries   retryLimit // members' retries of failed derivations
+	rates     rateCache   // measured job rates for members' estimates (procview.go)
+	retries   retryLimit  // members' retries of failed derivations
+	remakes   remakeLimit // members' "make again" of derived files (recfiles.go)
 	transfers *jobRunner
 	parts     *jobRunner
 	stems     *stemsBridge
@@ -94,6 +95,8 @@ type server struct {
 	pwFails backoff
 	// Band aanvragen (bandrequests.go): used challenges, requests per client
 	reqGuard requestGuard
+	// Avond aanvragen (mediation.go): the same guard for the organiser form
+	eveGuard requestGuard
 	// public band pages (publicpage.go): -public-pages=false switches them off
 	publicOff bool
 	// data rights and health (datarights.go): the file the backup job touches
@@ -103,6 +106,11 @@ type server struct {
 	push      *pusher
 	pushAllow func(*url.URL) bool
 	pushRetry []time.Duration
+	// The machine link (machines.go): the listener's addresses, the open
+	// link, and for tests the client certificate lifetime and renewal window.
+	machineAddrs []netip.AddrPort
+	machines     *machineLink
+	machineTimes *[2]time.Duration
 	// provider secrets at rest (internal/sealed): the key file next to the
 	// database; a member's own Spotify link (spotify.go)
 	box     *sealed.Box
@@ -120,6 +128,7 @@ type Handler struct {
 
 func (h Handler) Close() {
 	h.hub.close()
+	h.jobs.s.machines.close()
 	if v := h.jobs.s.vault; v != nil && v.link != nil {
 		v.link.Close()
 	}
@@ -151,6 +160,11 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	}
 	if s.vault != nil && s.vault.link != nil {
 		s.startVault()
+	}
+	if len(s.machineAddrs) > 0 {
+		s.startMachines()
+	} else if err := s.st.SetMachinesListen(context.Background(), nil); err != nil {
+		slog.Error("machine listener: clearing its addresses failed", "err", err)
 	}
 	if s.recDir != "" {
 		s.startFileMaintenance()
@@ -190,7 +204,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/vandaag", "/sessies", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/ik/wiebetaaldwat", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/band/podiumplan", "/band/podium", "/band/pot", "/band/spullen", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/overleg/band/{id}", "/overleg/plein/{id}", "/overleg/prikbord/{sub}", "/overleg/prikbord/{id}/bewerken", "/overleg/scene/{id}", "/scene", "/scene/{sub}", "/scene/{sub}/{id}", "/scene/prikbord/{id}/bewerken", "/aanvragen"} {
+	for _, p := range []string{"/{$}", "/vandaag", "/sessies", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/ik/wiebetaaldwat", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/band/podiumplan", "/band/podium", "/band/pot", "/band/spullen", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/overleg/band/{id}", "/overleg/plein/{id}", "/overleg/prikbord/{sub}", "/overleg/prikbord/{id}/bewerken", "/overleg/scene/{id}", "/scene", "/scene/{sub}", "/scene/{sub}/{id}", "/scene/prikbord/{id}/bewerken", "/aanvragen", "/avond", "/avond/{code}"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Every app page also lives under its band: /b/{slug}/liedjes/12 (docs/BANDS.md).
@@ -355,6 +369,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("PATCH /api/practice/work/{id}", s.auth(s.patchWork))
 	mux.Handle("DELETE /api/practice/work/{id}", s.auth(s.deleteWork))
 	s.recordingRoutes(mux)
+	s.recFileRoutes(mux)
 	s.sessionRoutes(mux)
 	s.libraryRoutes(mux)
 	s.overlegRoutes(mux)
@@ -372,6 +387,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.aboutRoutes(mux)
 	s.trustRoutes(mux)
 	s.requestRoutes(mux, limits)
+	s.mediationRoutes(mux, limits) // the mediated evening: /avond, Bemiddeling, Boekbaar (mediation.go)
 	s.sceneRoutes(mux)                               // social events and open jams (social.go)
 	mux.HandleFunc("GET /api/regions", s.getRegions) // the one region list (regions.go)
 	s.wbwRoutes(mux)                                 // Wie betaalde wat (wbw.go)

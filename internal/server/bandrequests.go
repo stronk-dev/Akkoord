@@ -167,40 +167,10 @@ func (s *server) postBandRequest(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "too_fast": errors.Is(err, errTooFast), "pow": true})
 		return
 	}
-	g := &s.reqGuard
-	ip := s.limits.client(r)
-	now := s.now().Unix()
-	g.mu.Lock()
-	if g.used == nil {
-		g.used, g.by = map[string]int64{}, map[netip.Addr][]int64{}
-	}
-	for k, until := range g.used {
-		if until < now {
-			delete(g.used, k)
-		}
-	}
-	if _, dup := g.used[req.Challenge]; dup {
-		g.mu.Unlock()
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "challenge used", "pow": true})
+	ip, ok := s.admitRequest(w, r, &s.reqGuard, req.Challenge)
+	if !ok {
 		return
 	}
-	g.used[req.Challenge] = now + int64(powMaxAge.Seconds())
-	recent := g.by[ip][:0]
-	for _, t := range g.by[ip] {
-		if t > now-86400 {
-			recent = append(recent, t)
-		}
-	}
-	g.by[ip] = recent
-	if len(recent) >= perClient {
-		g.mu.Unlock()
-		w.Header().Set("Retry-After", "3600")
-		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "too many requests from here", "rate": true})
-		return
-	}
-	g.by[ip] = append(g.by[ip], now)
-	g.mu.Unlock()
-
 	if req.Website != "" { // a bot filled the hidden field: looks fine, stores nothing
 		writeJSON(w, http.StatusCreated, map[string]string{"code": store.GroupRequestCode(store.RequestCode())})
 		return
@@ -227,6 +197,42 @@ func (s *server) postBandRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	s.adminChanged()
 	writeJSON(w, http.StatusCreated, map[string]string{"code": store.GroupRequestCode(code)})
+}
+
+// admitRequest: a solved challenge may be used once, and a client sends at
+// most perClient requests a day through guard g. Answers the refusal itself.
+func (s *server) admitRequest(w http.ResponseWriter, r *http.Request, g *requestGuard, challenge string) (netip.Addr, bool) {
+	ip := s.limits.client(r)
+	now := s.now().Unix()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.used == nil {
+		g.used, g.by = map[string]int64{}, map[netip.Addr][]int64{}
+	}
+	for k, until := range g.used {
+		if until < now {
+			delete(g.used, k)
+		}
+	}
+	if _, dup := g.used[challenge]; dup {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "challenge used", "pow": true})
+		return ip, false
+	}
+	g.used[challenge] = now + int64(powMaxAge.Seconds())
+	recent := g.by[ip][:0]
+	for _, t := range g.by[ip] {
+		if t > now-86400 {
+			recent = append(recent, t)
+		}
+	}
+	g.by[ip] = recent
+	if len(recent) >= perClient {
+		w.Header().Set("Retry-After", "3600")
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "too many requests from here", "rate": true})
+		return ip, false
+	}
+	g.by[ip] = append(g.by[ip], now)
+	return ip, true
 }
 
 func (s *server) bandRequestStatus(w http.ResponseWriter, r *http.Request) {
