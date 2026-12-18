@@ -52,7 +52,7 @@ try {
   // storage choice; Beheer → Server keeps the Partijen policy and the queue.
   const tab = async name => {
     await p.ev(`document.querySelector('#admWrap [data-tab=${name}]').click()`);
-    check(await p.until(`return !!document.querySelector('${name==='machines'?'#admThis':'#admJobs [data-refresh]'}')`), 'Beheer → '+name);
+    check(await p.until(`return !!document.querySelector('${name==='machines'?'#admLoad:not([hidden]) button':'#admJobs [data-refresh]'}')`), 'Beheer → '+name);
   };
   await p.go('/beheer');
   check(await p.until(`return !!document.querySelector('#admSummary a[href*="admCompute"]') && !!document.querySelector('#admSummary a[href*="admMirror"]')`),'both machines are reachable from the overview');

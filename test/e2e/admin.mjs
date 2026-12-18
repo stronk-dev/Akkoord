@@ -136,7 +136,7 @@ try {
       const n = cards.filter(c=>near(c.top,cards[0].top)).length;
       return {
         columns:n,
-        tabs:tabs.length===8 && tabs.every(t=>near(t.height,tabs[0].height) && t.right<=innerWidth+1),
+        tabs:tabs.length===9 && tabs.every(t=>near(t.height,tabs[0].height) && t.right<=innerWidth+1),
         pauses:cards.length===4 && cards.every((c,i)=>near(c.left,cards[i%n].left)) &&
           all('#admPauses form').every(f=>{const b=rect(f.querySelector('button')), t=rect(f.querySelector('input[name=message]'));
             return near(b.bottom,t.bottom) || (b.top>=t.bottom && near(b.left,t.left))}),
