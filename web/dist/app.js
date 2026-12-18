@@ -4470,7 +4470,7 @@ a.btn{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 1
 .relnote{white-space:pre-wrap;margin:0;overflow-wrap:anywhere}
 .rellist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .rellist li{display:flex;gap:12px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-width:0}
-.rellist .grow{flex:1 1 auto;min-width:0}.rellist a.relt{font-weight:700;overflow-wrap:anywhere}
+.rellist .grow{flex:1 1 auto;min-width:0}.rellist a.relt{font-weight:700;overflow-wrap:anywhere;color:inherit;text-underline-offset:2px}
 .rellist .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .rellist li.gone{opacity:.65}
 #relDlg form{display:grid;gap:12px}#relDlg textarea{width:100%;font:inherit;min-height:88px}
