@@ -2,41 +2,30 @@
 //  1. the song's grepenset, entry for this section
 //  2. the song's grepenset, song-wide entry
 //  3. the grip table in the song text ("C#m  x46654")
-//  4. the library's suggestion for that chord (not chosen yet): a chart shape, else
-//     the first grip with the root lowest; a slash chord's bass note lowest where playable
+//  4. the library's first grip for that chord (not chosen yet)
 // Only grips for the player's instrument count (Grip.i; absent = guitar): a
 // ukulele pick never shows as a guitar grip. The text grip table is guitar.
 
 import { findChord } from '../music/find.ts';
 import { rootOf } from '../music/theory.ts';
 import { instrument, instOf } from '../music/instrument.ts';
-import { grips, slashGrips, firstGrip, norm, finger } from '../music/grips.ts';
+import { grips, norm, finger } from '../music/grips.ts';
 import { tokenize, bareToken } from './chord.ts';
 import type { Song, Section } from './parse.ts';
 
-// dropped: library grips only, never saved: the chord tones a simplified grip leaves out (Dutch names).
-// nobass: a guitar slash chord whose bass note no playable shape puts lowest (the written note). Never saved either.
-export interface Grip { n: string; b: number; f: number[]; g: number[]; s?: string; i?: string; dropped?: string[]; nobass?: string }
+export interface Grip { n: string; b: number; f: number[]; g: number[]; s?: string; i?: string }
 export type Source = 'section' | 'song' | 'text' | 'library' | 'none';
 export interface Resolved { sym: string; grip: Grip | null; source: Source }
 
 const strip = (sym: string) => sym.replace(/^\((.*)\)$/, '$1');
 
-/** The library's suggestion for a symbol (guitar: a slash bass lowest where playable; on bass, the slash note itself). */
+/** The library's first grip for a symbol; slash basses are ignored for the shape (on bass, they are the note). */
 export function libraryGrip(sym: string): Grip | null {
   const sl = /\/([A-G][#b♯♭]?)$/.exec(strip(sym)), base = strip(sym).replace(/\/[A-G][#b♯♭]?$/, '');
   const f = findChord(base);
   if (!f) return null;
-  if (sl && instrument().kind === 'bass') {
-    const g = grips(rootOf(sl[1])!, '5').find((x: any) => x.fam === 'Grondtoon');
-    return g ? { ...g.c, f: g.c.f.slice(), g: g.c.g.slice(), n: sym } : null;
-  }
-  // Guitar: the slash note lowest where playable, else the plain grip that says so (nobass).
-  const s = sl ? slashGrips(f.r, f.k, rootOf(sl[1])!)[0] : null, g = s ?? firstGrip(f.r, f.k);
-  if (!g) return null;
-  const out: Grip = { ...g.c, f: g.c.f.slice(), g: g.c.g.slice(), n: sym };
-  if (sl && !s && instrument().kind !== 'bass' && g.c.f.length >= 6) out.nobass = sl[1];
-  return out;
+  const g = sl && instrument().kind === 'bass' ? grips(rootOf(sl[1])!, '5').find((x: any) => x.fam === 'Grondtoon') : grips(f.r, f.k)[0];
+  return g ? { ...g.c, f: g.c.f.slice(), g: g.c.g.slice(), n: sym } : null;
 }
 
 const sequence = (part: Section) => part.lines.flatMap(l => l.kind === 'pair' || l.kind === 'chords'

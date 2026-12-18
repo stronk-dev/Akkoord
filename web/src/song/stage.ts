@@ -1,11 +1,10 @@
 // Layout for the stage and for print sheets that need wrapping. Keep the original Line objects (ink keys, source rows
 // and chord token indices) even when a row needs several visual lines.
-import { blocks, fit, pack, roomy, ROWS, type Block, type Extra, type Fit, type FitOptions, type Frame, type Placed } from './layout.ts';
+import { blocks, fit, pack, ROWS, type Block, type Extra, type Fit, type FitOptions, type Frame, type Placed } from './layout.ts';
 import { spread, retext, type Spread } from './anchor.ts';
 import { showChord, PLAIN, type Notation } from './display.ts';
 import { tokenize, bareToken } from './chord.ts';
 import { sameHead, type Line, type Section } from './parse.ts';
-import { staffGroups, staffSlices } from './staff.ts';
 
 export interface Slice {
   start: number;
@@ -50,14 +49,11 @@ export interface StageFit extends Fit {
 }
 interface Shape {
   width: number;
-  /** A drawn staff: wraps at these bar columns, repeating head columns of names. */
-  cuts?: number[];
-  head?: number;
   lyric?: string;
   marks?: Pick<Spread['chords'][number], 'col' | 'text'>[];
 }
 
-function shapesOf(sections: Section[], n: Notation, k = 1) {
+function shapesOf(sections: Section[], n: Notation) {
   const shapes = new Map<Line, Shape>();
   for (const s of sections) {
     let tab: Shape | undefined;
@@ -71,31 +67,18 @@ function shapesOf(sections: Section[], n: Notation, k = 1) {
       }
       tab = undefined;
       if (l.kind === 'pair') {
-        const sp = spread(l.chords, l.lyric, roomy((t) => retext(t, (b) => showChord(b, n)), k));
-        shapes.set(l, { width: Math.max(sp.width, ...sp.chords.map((c) => c.col + c.text.length)), lyric: sp.lyric, marks: sp.chords });
+        const sp = spread(l.chords, l.lyric, (t) => retext(t, (b) => showChord(b, n)));
+        shapes.set(l, { width: sp.width, lyric: sp.lyric, marks: sp.chords });
       } else if (l.kind === 'lyric') shapes.set(l, { width: l.lyric.length, lyric: l.lyric });
       else if (l.kind === 'chords') {
         let width = l.chords.length;
-        if (k !== 1) {
-          const sp = spread(l.chords, '', roomy((t) => retext(t, (b) => showChord(b, n)), k));
-          width = Math.max(sp.width, ...sp.chords.map((c) => c.col + c.text.length));
-        } else for (const t of tokenize(l.chords))
+        for (const t of tokenize(l.chords))
           if (t.chord) {
             const bare = bareToken(t.text);
             width += showChord(bare, n).length - bare.length;
           }
         shapes.set(l, { width });
       } else if (l.kind === 'label') shapes.set(l, { width: l.text.length });
-    }
-    // A drawn staff wraps at its bar lines, the chord line above with it.
-    for (const g of staffGroups(s.lines)) {
-      if (!g.staff) continue;
-      const shape: Shape = { width: g.staff.width, cuts: g.staff.cuts, head: g.staff.head };
-      for (let i = g.from; i < g.to; i++) {
-        const w = shapes.get(s.lines[i])?.width ?? 0;
-        shape.width = Math.max(shape.width, w);
-      }
-      for (let i = g.from; i < g.to; i++) shapes.set(s.lines[i], shape);
     }
   }
   return shapes;
@@ -104,8 +87,6 @@ function shapesOf(sections: Section[], n: Notation, k = 1) {
 // Cut through whitespace between words, never through an overlying token.
 // A slightly wide row or an indivisible token can shrink locally.
 export function slices(s: Shape, cap: number): Slice[] {
-  if (s.cuts) return staffSlices({ width: s.width, cuts: s.cuts, head: s.head ?? 0 }, cap)
-    .map(p => ({ start: p.start, end: p.end, chordRow: false, scale: Math.min(1, cap / Math.max(1, p.width)) }));
   const { lyric, marks, width } = s;
   const out: Slice[] = [];
   let start = 0;
@@ -272,9 +253,8 @@ function splitFit(
   sections: Section[], frame: StageFrame, o: FitOptions, scroll: boolean,
   extra: Extra | undefined, n: Notation, print: boolean,
 ): StageFit | null {
-  const k = o.chordScale ?? 1,
-    source = blocks(sections, false, k),
-    shapes = shapesOf(sections, n, k);
+  const source = blocks(sections),
+    shapes = shapesOf(sections, n);
   const width = frame.width - 2 * frame.margin;
   const floor = print ? o.minFont : Math.ceil(o.readable * 0.85);
   const staves = source.map(b => staffStarts(b.section.lines));
@@ -310,7 +290,7 @@ function splitFit(
         wraps += parts.length - 1;
         if (print) for (const p of parts) smallest = Math.min(smallest, font * p.scale);
         compressed += parts.reduce((sum, p) => sum + 1 - p.scale, 0);
-        return parts.reduce((sum, p) => sum + (p.chordRow ? 1 + k : l.kind === 'chords' ? k : 1), 0);
+        return parts.reduce((sum, p) => sum + (p.chordRow ? 2 : 1), 0);
       });
       const heading = b.section.name ? ROWS.header : 0;
       const strip = extra ? extra(b, col) / row : 0;
@@ -334,7 +314,6 @@ function splitFit(
             used += sizes[i];
             if (used + above > limit) break;
             if (lines[i].kind === 'tab' && lines[i + 1]?.kind === 'tab' && !staves[index].has(i + 1)) continue;
-            if (lines[i].kind === 'chords' && lines[i + 1]?.kind === 'tab') continue;
             const distance = (!part && i + 1 === midpoints[index] ? -3 : 0) + Math.abs(used - target) - (lines[i].kind === 'blank' ? 2 : 0);
             if (distance < best) {
               best = distance;
@@ -395,8 +374,7 @@ function splitFit(
       later,
       over: print && pages > (o.maxPages ?? Infinity),
       split: bs.length > source.length,
-      // A song's own page count (fill) prefers whole lines over larger, wrapped ones.
-      cost: print ? paperCost(pages, smallest, o) + (o.fill ? wraps * 50 : 0) : cost,
+      cost: print ? paperCost(pages, smallest, o) : cost,
     };
   }
   if (scroll) {
@@ -430,8 +408,7 @@ function splitFit(
 }
 
 function paperCost(pages: number, font: number, o: FitOptions) {
-  // A song's own page count (fill): any count up to it is fine, the larger text wins.
-  return (pages > (o.maxPages ?? Infinity) ? 10000 : 0) + (font < o.readable ? 1000 : 0) + (o.fill ? 0 : pages * 100) - font;
+  return (pages > (o.maxPages ?? Infinity) ? 10000 : 0) + (font < o.readable ? 1000 : 0) + pages * 100 - font;
 }
 
 // Keep print's normal fit, including its stanza and paper-size rules. Try
@@ -445,9 +422,8 @@ export function paperFit(
 ): Fit & { flow?: Flow } {
   const normal = fit(sections, frame, o, extra);
   if (!normal.over && normal.pages <= 1 && normal.font >= o.readable) return normal;
-  const k = o.chordScale ?? 1,
-    source = blocks(sections, false, k),
-    shapes = shapesOf(sections, n, k);
+  const source = blocks(sections),
+    shapes = shapesOf(sections, n);
   const width = frame.width - 2 * frame.margin;
   const floor = normal.over ? o.minFont : Math.min(o.readable, normal.font);
   let best: Candidate | undefined;
@@ -475,7 +451,7 @@ export function paperFit(
           flow.set(l, parts);
           for (const part of parts) {
             smallest = Math.min(smallest, font * part.scale);
-            rows += part.chordRow ? 1 + k : l.kind === 'chords' ? k : 1;
+            rows += part.chordRow ? 2 : 1;
           }
         }
         // pack() already knows the height of every wrapped line here.
@@ -486,8 +462,6 @@ export function paperFit(
       if (!placed || (placed[0]?.page ?? 0) > 0) continue;
       const pages = (placed.at(-1)?.page ?? 0) + 1;
       if (pages > normal.pages) continue;
-      // A song's own page count fills its pages with whole lines; wrap only to rescue a failed fit.
-      if (o.fill && !normal.over) continue;
       if (pages === normal.pages && !(normal.over && normal.split) && (font <= normal.font || normal.font >= o.readable)) continue;
       const later = (frame.height - 2 * frame.margin) / row,
         first = later - stageHeader(frame, row) / row;

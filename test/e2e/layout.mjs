@@ -4,22 +4,12 @@ import { page, check, finish, sleep } from './cdp.mjs';
 const [base, invite] = process.argv.slice(2);
 const sizes = [[1440,900], [1024,768], [390,844]];
 const staff = Array.from('eBGDAE', (s,i) => s+'|'+('--'+i+'--3--5---').repeat(6)+'|').join('\n');
-// A drawn staff: chords above, palm mute, hammer-on, bend, slide, mute, vibrato, two bars per line.
-const riff = ['   D5'+' '.repeat(20)+'C5',
-  '     PM------',
-  'e|---------------------|---------------------|---------------------|',
-  'B|---------------------|---------------------|-------8b10r8--------|',
-  'G|---------------------|-------5h7-----------|-----7/9-------------|',
-  'D|-7-----7-----7---7---|-5-----5-----5---5---|-7---------7~~~------|',
-  'A|-5---x-5-----5---5---|-3---x-3-----3---3---|-5---x-----5---------|',
-  'E|---------------------|---------------------|---------------------|'].join('\n');
 const verse = 'C     G\nKoffie op de trap\nF     C\nDe stoelen staan al klaar\n';
 const charts = [
   { title:'Een trap', music:'[Intro]\nC F G C\n', chords:4 },
   { title:'Ver gezicht', music:'[Regel]\nC          F                              Am                 G\nWe kijken vanaf deze brug naar de schepen aan de kade en blijven zitten tot de laatste vrachtboot vertrekt\n', chords:4 },
   { title:'Hele nacht', music:'[Lang]\n'+Array.from({length:60}, (_,i)=>'C       F\nWij tellen tot '+(i+1)+' in de nacht\n').join(''), chords:120 },
   { title:'Zes snaren', music:'[Solo]\n'+(staff+'\n').repeat(16), chords:0, tabs:96 },
-  { title:'Eigen riff', music:'[Riff]\n'+riff+'\n\n[Los]\ne|--3--0--|\n', chords:2, tabs:8 },
   { title:'Terug naar af', music:'[Intro]\nC F G\n[Couplet]\n'+verse.repeat(4)+'[Refrein]\n'+verse.repeat(2)+'[Uit]\nC G C\n', chords:30 },
 ];
 
@@ -61,17 +51,17 @@ async function inspect(target,c) {
         fill:Math.round(100*Math.max(0,...b.map(x=>x.bottom-r.top))/r.height),
         crop:b.some(x=>x.bottom>r.bottom+1 || x.right>r.right+1 || x.left<r.left-1 || x.top<r.top-1),
         wide:[...o.querySelectorAll('.ak-cl,.ak-ly,.ak-tb')].filter(el=>el.scrollWidth>el.clientWidth+1).length,
-        staff:blocks.every(el=>el.querySelectorAll('.ak-st:not(.ak-pm)').length%6===0)
+        staff:blocks.every(el=>el.querySelectorAll('.ak-tb').length%6===0)
       }
     });
-    const data={pages,chords:tmp.querySelectorAll('.ak-b .ak-c').length,tabs:tmp.querySelectorAll('.ak-tb[data-r]').length,
+    const data={pages,chords:tmp.querySelectorAll('.ak-b .ak-c').length,tabs:tmp.querySelectorAll('.ak-tb').length,
       lines:tmp.querySelectorAll('.ak-ly[data-k]').length};
     tmp.remove();return data`);
   check(doc.chords===c.chords && doc.tabs===(c.tabs||0) && (c.chords!==120 || doc.lines===60),
     c.title+' '+target+' retains all anchors and strings',doc);
   check(doc.pages.length && doc.pages.every(x=>x.blocks && !x.crop && !x.wide && x.staff),
     c.title+' '+target+' keeps content on the page and tab staves together',doc);
-  if (c.chords===120 || c.tabs>=96) check(doc.pages[0].fill>=50, c.title+' '+target+' uses the opening page',doc);
+  if (c.chords===120 || c.tabs) check(doc.pages[0].fill>=50, c.title+' '+target+' uses the opening page',doc);
 }
 
 async function endOfStage(label, set=false) {
@@ -124,52 +114,10 @@ try {
     await p.until("return !!document.querySelector('#stage:not([hidden]) .ak-page')");
     await inspect('#stage',c);
     await endOfStage(c.title);
-    if(c.tabs>=96) await shot('tabs-1440');
+    if(c.tabs) await shot('tabs-1440');
     await p.click('#stageX');
     await p.until("return document.getElementById('stage').hidden");
   }
-
-  // A typed staff is drawn: string lines, frets, bars across the staff and
-  // its techniques, with the original lines as the text alternative. A lone
-  // line stays text. At 390 the stage wraps it at a bar instead of scrolling.
-  const riffChart = charts.find(c=>c.title==='Eigen riff');
-  await open(riffChart);
-  for (const [w,h] of [[1440,900],[390,844]]) for (const t of ['light','dark']) {
-    await resize(w,h);
-    await p.ev(`document.documentElement.dataset.theme='${t}'`);
-    await sleep(200);
-    const st = await p.until(`const rows=[...document.querySelectorAll('#pages .ak-st')];
-      if(rows.length<7) return;
-      const src=${JSON.stringify(riff.split('\n').slice(1))};
-      const page=document.querySelector('#pages .ak-page');
-      return {rows:rows.length, strings:rows[1].querySelectorAll('.ak-sl').length, frets:document.querySelectorAll('#pages .ak-sf').length,
-        bars:document.querySelectorAll('#pages .ak-sb').length, arcs:document.querySelectorAll('#pages .ak-sc').length,
-        mutes:document.querySelectorAll('#pages .ak-sx').length, pm:!!document.querySelector('#pages .ak-sa'),
-        alt:rows.filter(r=>r.dataset.r).map(r=>r.querySelector('.ak-sr').textContent).join('|')===src.join('|'),
-        lone:[...document.querySelectorAll('#pages .ak-tb:not(.ak-st)')].map(r=>r.textContent).join(),
-        chordOver:(()=>{const c=document.querySelector('#pages .ak-cl .ak-c'), f=Math.min(...[...document.querySelectorAll('#pages .ak-sf')].map(x=>x.getBoundingClientRect().left));
-          return c ? Math.round(c.getBoundingClientRect().left-f) : null})(),
-        wide:[...document.querySelectorAll('#pages .ak-st,#pages .ak-cl')].filter(el=>el.scrollWidth>el.clientWidth+1).length,
-        side:document.getElementById('pages').scrollWidth>document.getElementById('pages').clientWidth+1}`, 4000);
-    check(st && st.strings>=1 && st.frets>=25 && st.bars>=20 && st.arcs>=4 && st.mutes>=3 && st.pm && st.alt,
-      'a typed staff is drawn with strings, frets, bars and techniques at '+w+' '+t, st);
-    check(st?.lone==='e|--3--0--|', 'a lone staff-like line stays text', st?.lone);
-    check(st && !st.wide && !st.side && Math.abs(st.chordOver ?? 99) <= 2, 'the chord above sits over its note and nothing scrolls sideways at '+w, st);
-    await shot('staff-'+w+'-'+t);
-    await p.click('#sStage');
-    await p.until("return !!document.querySelector('#stage:not([hidden]) .ak-st')");
-    await sleep(300);
-    const sg = await p.ev(`const s=document.getElementById('stage'), rows=[...s.querySelectorAll('.ak-page:not([hidden]) .ak-st')];
-      return {rows:rows.length, pieces:rows.filter(r=>!r.dataset.r).length,
-        wide:rows.filter(el=>el.scrollWidth>el.clientWidth+1).length, side:s.scrollWidth>s.clientWidth+1}`);
-    check(sg.rows>=7 && !sg.wide && !sg.side && (w>400 || sg.pieces>=6), 'the stage draws the staff and wraps it at a bar at '+w+' '+t, sg);
-    await shot('staff-stage-'+w+'-'+t);
-    await p.click('#stageX');
-    await p.until("return document.getElementById('stage').hidden");
-  }
-  await p.ev(`delete document.documentElement.dataset.theme`);
-  await resize(...sizes[0]);
-  await open(charts[0]);
 
   // A desktop monitor does not imply a landscape preview. Narrow and widen
   // the editor using the same keyboard separator exposed to the musician.
@@ -186,77 +134,6 @@ try {
   await p.click('#pOptions');
   await p.click('#pEditX');
   check(await p.until("return !!document.querySelector('#pages.screen:not(.scroll)')"),'Auto returns to pages when the pane expands');
-
-  // P33. A song's own layout: the long song should print on more pages with
-  // bigger chords, saved for the band as an "Opmaak" revision; a set prints
-  // every song with its own layout; the stage follows the chord size.
-  {
-    // Eight verses of long lines: automatic is one page of small, wrapped text.
-    const verse = n => Array.from({length:4},(_,i)=>'Am          F           C          G\nWe lopen langs de haven en het water is nog stil '+n+i+'\n').join('');
-    const long = { title:'Lange avond', chords:128 }, info = () => p.text('#pInfo');
-    long.id = await post('/api/songs',{body:'Title: Lange avond\nKey: Am\n\n'+Array.from({length:8},(_,i)=>'[Couplet '+(i+1)+']\n'+verse(i)).join('\n')});
-    const set2 = await post('/api/setlists',{name:'Lange set',items:[{song:long.id},{song:charts[0].id}]});
-    await open(long);
-    await p.click('#pLay');
-    check(await p.until("return !!document.getElementById('pLayBar').offsetWidth && /Auto/.test(document.querySelector('[data-lv=pages]').textContent)"),'Opmaak opens a layout bar next to the sheet, automatic at first');
-    // The automatic paper fit first (Bladopties → Papier), then one page more.
-    await p.click('.pctl [data-sv=paper]');
-    const auto = await p.until("const m=/^(\\d+) pagina.*?([\\d.]+)pt/.exec(document.getElementById('pInfo').textContent);return m && {pages:+m[1],font:+m[2]}");
-    await p.click('.pctl [data-sv=screen]');
-    await p.until("return !!document.querySelector('#pages.screen')");
-    await p.click('[data-ly=pages][data-d="1"]');
-    check(await p.until("return !document.querySelector('#pages.screen') && !!document.querySelector('#pages .ak-page')"),'a page count shows the paper');
-    const target = auto.pages+1;
-    const more = await p.until(`const m=/^(\\d+) pagina.*?([\\d.]+)pt/.exec(document.getElementById('pInfo').textContent);return m && +m[2]>${auto.font} && {pages:+m[1],font:+m[2],shown:document.querySelector('[data-lv=pages]').textContent}`);
-    check(more && more.pages<=target && more.shown===String(target), 'one more page makes the text larger', {auto, more, info: await info()});
-    await p.click('[data-ly=chords][data-d="1"]'); await p.click('[data-ly=chords][data-d="1"]');
-    const rows = await p.until(`const pg=document.querySelector('#pages .ak-page.ak-ck');if(!pg)return;
-      const c=pg.querySelector('.ak-cl').getBoundingClientRect().height, l=pg.querySelector('.ak-ly').getBoundingClientRect().height;
-      return {c,l,chords:document.querySelector('[data-lv=chords]').textContent}`);
-    check(rows && rows.c>rows.l*1.15 && rows.chords==='120%','chords 120% get taller chord rows on the live preview',rows);
-    check(await p.ev("return !document.getElementById('pLayBar').querySelector('.lact').hidden && /Nog niet bewaard/.test(pLayNote.textContent)"),'the tried layout says it is not saved yet');
-    await shot('opmaak-1440');
-    await p.click('[data-ly=save]');
-    const saved = await p.until(`const s=await (await fetch('/api/songs/${long.id}')).json();
-      const r=await (await fetch('/api/songs/${long.id}/revisions')).json();
-      return /\\nOpmaak: ${target} pagina's · akkoorden 120%\\n/.test(s.body) && r[0]?.label==='Opmaak' && {rev:r[0].label}`,8000);
-    check(saved,'Bewaren writes the Opmaak line as a revision labelled Opmaak',saved);
-    check(await p.until("return document.getElementById('pLayBar').querySelector('.lact').hidden && /Opmaak van dit liedje/.test(pLayNote.textContent) && pLay.classList.contains('own')"),'after saving the bar shows the song layout');
-    // The stage uses the song's chord size too.
-    await p.click('#sStage');
-    check(await p.until("return !!document.querySelector('#stage:not([hidden]) .ak-page.ak-ck')"),'the stage draws the song with its chord size');
-    await inspect('#stage',long);
-    await p.click('#stageX');
-    await p.until("return document.getElementById('stage').hidden");
-    // A set prints every song with its own layout.
-    await p.go('/setlijsten/'+set2);
-    await p.until("return !!document.querySelector('#lMain [data-a=print]')");
-    await p.ev("window.print=()=>{};document.querySelector('#lMain [data-a=print]').click()");
-    const printed = await p.until(`const pages=[...document.querySelectorAll('#print .ak-page:not(.ak-cover)')];
-      if(!pages.length)return;
-      const t=pages.map(pg=>pg.querySelector('.ak-t')?.textContent||'');
-      return {own:pages.filter(pg=>pg.classList.contains('ak-ck')).length, plain:pages.filter(pg=>!pg.classList.contains('ak-ck')).length, titles:t.filter(Boolean)}`);
-    check(printed && printed.own>=1 && printed.own<=target && printed.plain===1 && printed.titles.join()==='Lange avond,Een trap','the set print keeps each song its own layout',printed);
-    // Automatisch takes the line out again.
-    await open(long);
-    await p.until("return !!document.getElementById('pLay')");
-    if (await p.ev("return pLay.getAttribute('aria-expanded')!=='true'")) await p.click('#pLay');
-    await p.click('[data-ly=auto]');
-    await p.click('[data-ly=save]');
-    check(await p.until(`const s=await (await fetch('/api/songs/${long.id}')).json();return !/Opmaak:/.test(s.body)`,8000),'Automatisch removes the layout line');
-    // The phone: the bar wraps within the screen.
-    await resize(390,844);
-    await open(long);
-    if (await p.ev("return pLay.getAttribute('aria-expanded')!=='true'")) await p.click('#pLay');
-    const phone = await p.until(`const b=document.getElementById('pLayBar'), r=b.getBoundingClientRect();
-      return r.width>0 && {fits:r.right<=innerWidth+1 && r.left>=-1 && b.scrollWidth<=b.clientWidth+1,
-        small:[...b.querySelectorAll('button')].filter(x=>x.offsetWidth && x.getBoundingClientRect().height<31).length}`);
-    check(phone?.fits && phone.small===0,'the layout bar fits a phone with full-size buttons',phone);
-    await shot('opmaak-390');
-    await p.click('#pLay');
-    await p.click('.pctl [data-sv=screen]');
-    await resize(...sizes[0]);
-  }
 
   await p.go('/setlijsten/'+set);
   await p.until("return !!document.querySelector('#lMain [data-a=playall]')");
