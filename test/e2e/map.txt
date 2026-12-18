@@ -860,3 +860,23 @@ internal/store/invaller.go       thuis
 internal/store/gesprekken.go     thuis
 internal/store/trust.go          thuis
 internal/store/conversations.go  thuis
+
+# ---- releases (DESIGN §7.0.5, P1) ---------------------------------------------
+web/src/app/releases.ts          release
+internal/server/releases.go      release
+internal/server/releases_test.go NONE
+internal/store/releases.go       release
+internal/scat/lyrics.go          release
+internal/scat/lyrics_test.go     NONE
+web/src/app/talkview.ts          release
+web/src/app/sceneview.ts         release
+web/src/app/band.ts              release
+web/src/app/recordings.ts        release
+web/src/app/report.ts            release
+web/src/app/bandpage.ts          release
+internal/store/bandpage.go       release
+internal/server/tiers.go         release
+internal/server/recordings.go    release
+internal/server/export.go        release
+internal/store/trust.go          release
+test/e2e/release.mjs             SELF

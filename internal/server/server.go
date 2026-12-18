@@ -394,6 +394,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	s.bandRoutes(mux, limits)
 	s.bandPageRoutes(mux)
+	s.releaseRoutes(mux) // releases (releases.go)
 	s.publicRoutes(mux, proxy)
 	s.credentialRoutes(mux, limits)
 	s.reclaimRoutes(mux, limits)

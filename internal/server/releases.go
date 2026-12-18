@@ -1,0 +1,687 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"image"
+	"image/jpeg"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"golang.org/x/image/draw"
+
+	"github.com/stronk-dev/akkoord/internal/scat"
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// Releases (DESIGN §7.0.5): a lid turns one of the band's published takes
+// into a release with its own page: a title, a cover, a note, a day and an
+// audience. The rule of who sees it is store.ReleaseVisible; anything a
+// viewer may not see is a 404, the same as an unknown id.
+//
+//	GET  /api/band/releases               the band's releases, withdrawn ones too (lids)
+//	POST /api/band/releases               {recording, title?, note?, day?, audience, download?, replies?, own_work?, cover?}
+//	PUT  /api/band/releases/{id}          the same fields; {state: "withdrawn"} = Intrekken
+//	PUT  /api/band/releases/{id}/cover    an image body (JPEG, PNG, WebP, ≤ 2 MB), or {cover: none|logo}
+//	GET  /api/directory/{id}/channel      a band's releases the viewer may see, newest first
+//	GET  /api/releases/{id}               one release page
+//	GET  /api/releases/{id}/audio         the take (Range, no-store)
+//	GET  /api/releases/{id}/cover         the cover image or the band's logo
+//	GET  /api/releases/{id}/download      the take as a file, only while download and eigen werk
+//
+// Never on a release: song text, chords, scat, setlist, session, other
+// takes, member names, the uploader, play or follower numbers. The note is
+// refused when it quotes a line of the take's song (lyricsGuard).
+
+func (s *server) releaseRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /api/band/releases", s.auth(s.bandReleases))
+	mux.Handle("POST /api/band/releases", s.auth(s.postRelease))
+	mux.Handle("PUT /api/band/releases/{id}", s.auth(s.putRelease))
+	mux.Handle("PUT /api/band/releases/{id}/cover", s.auth(s.putReleaseCover))
+	mux.Handle("GET /api/directory/{id}/channel", s.auth(s.bandChannel))
+	mux.Handle("GET /api/releases/{id}", s.auth(s.getRelease))
+	mux.Handle("GET /api/releases/{id}/audio", s.auth(s.releaseAudio))
+	mux.Handle("GET /api/releases/{id}/cover", s.auth(s.releaseCoverImage))
+	mux.Handle("GET /api/releases/{id}/download", s.auth(s.releaseDownload))
+}
+
+const (
+	releaseTitleMax = 80
+	releaseNoteMax  = 1000
+	coverPx         = 1200
+)
+
+// releaseView is a release as a viewer sees it. The lid fields are only
+// filled for the band's own lids.
+type releaseView struct {
+	ID       int64   `json:"id"`
+	Band     int64   `json:"band"`
+	BandName string  `json:"band_name"`
+	Title    string  `json:"title"`
+	Note     string  `json:"note,omitempty"`
+	Day      string  `json:"day"`
+	Cover    string  `json:"cover"`               // none | logo | image
+	CoverURL string  `json:"cover_url,omitempty"` // when there is a picture to show
+	Audio    string  `json:"audio,omitempty"`
+	Download string  `json:"download,omitempty"`
+	Duration float64 `json:"duration,omitempty"`
+	Audience string  `json:"audience"`          // who it reaches now
+	Updated  bool    `json:"updated,omitempty"` // the take was re-cut since: "Bijgewerkt"
+	Page     string  `json:"page"`              // the app path of its page
+	Mine     bool    `json:"mine,omitempty"`    // a lid of the band: may edit and withdraw
+	// For the band's lids (Band → Profiel → Uitgaven).
+	Recording int64  `json:"recording,omitempty"`
+	TakeName  string `json:"take_name,omitempty"`
+	Chosen    string `json:"chosen,omitempty"` // the audience the band chose (Audience may be narrower)
+	OwnWork   bool   `json:"own_work,omitempty"`
+	AllowDown bool   `json:"allow_download,omitempty"`
+	Replies   string `json:"replies,omitempty"`
+	State     string `json:"state,omitempty"`
+	Hidden    bool   `json:"hidden,omitempty"` // hidden by a moderator
+	Gone      bool   `json:"take_gone,omitempty"`
+}
+
+// releaseCtx is one release with what the rules need.
+type releaseCtx struct {
+	x       store.Release
+	rec     store.Recording
+	recOK   bool // the take is still a published take of the band
+	own     bool // the take's eigen werk tick now
+	aud     string
+	tier    string // the viewer's tier in the band
+	blocked bool
+}
+
+func (c releaseCtx) live() bool { return c.x.State == "live" && !c.x.ModHidden && c.recOK }
+
+func (c releaseCtx) visible() bool {
+	return c.live() && store.ReleaseVisible(c.tier, c.blocked, c.aud)
+}
+
+// loadRelease reads release id for the request's account. A release whose
+// take left the band is withdrawn on the way (the take follows).
+func (s *server) loadRelease(ctx context.Context, m store.Member, id int64) (releaseCtx, error) {
+	x, err := s.st.ReleaseByID(ctx, id)
+	if err != nil {
+		return releaseCtx{}, err
+	}
+	return s.releaseContext(ctx, m, x, nil)
+}
+
+func (s *server) releaseContext(ctx context.Context, m store.Member, x store.Release, tiers map[int64]string) (releaseCtx, error) {
+	c := releaseCtx{x: x}
+	if x.Recording != 0 {
+		if rec, err := s.st.Recording(ctx, x.Band, x.Recording); err == nil && rec.Published() {
+			c.rec, c.recOK = rec, true
+		}
+	}
+	if !c.recOK && x.State == "live" {
+		if err := s.st.WithdrawRelease(ctx, x.ID); err != nil {
+			return c, err
+		}
+		c.x.State = "withdrawn"
+	}
+	c.own = c.recOK && s.st.TakeOwnWork(ctx, x.Band, c.rec)
+	c.aud = store.EffectiveAudience(x.Audience, c.own, s.st.ReleaseCoversOn(ctx))
+	if tiers == nil {
+		var err error
+		if tiers, err = s.st.AccountTiers(ctx, m.Account); err != nil {
+			return c, err
+		}
+	}
+	c.tier = tiers[x.Band]
+	if !store.Full(c.tier) {
+		c.blocked = s.st.ReleaseBlocked(ctx, x.Band, m.Account)
+	}
+	return c, nil
+}
+
+// view builds what the viewer sees of c.
+func (s *server) releaseOut(ctx context.Context, c releaseCtx, bandName string) releaseView {
+	x := c.x
+	id := strconv.FormatInt(x.ID, 10)
+	v := releaseView{ID: x.ID, Band: x.Band, BandName: bandName, Title: x.Title, Note: x.Note, Day: x.Day, Cover: x.Cover, Audience: c.aud,
+		Page: "/scene/bands/" + strconv.FormatInt(x.Band, 10) + "/r/" + id}
+	switch x.Cover {
+	case "image":
+		if x.CoverV > 0 {
+			v.CoverURL = "/api/releases/" + id + "/cover?v=" + strconv.FormatInt(x.CoverV, 10)
+		} else {
+			v.Cover = "none"
+		}
+	case "logo":
+		if _, _, lv, err := s.st.BandLogo(ctx, x.Band); err == nil {
+			v.CoverURL = "/api/releases/" + id + "/cover?v=l" + strconv.FormatInt(lv, 10)
+		} else {
+			v.Cover = "none"
+		}
+	}
+	if c.recOK {
+		v.Audio, v.Duration = "/api/releases/"+id+"/audio", c.rec.Duration
+		v.Updated = x.TakeRev > 0 && c.rec.SourceRev > x.TakeRev
+		if x.Download && c.own {
+			v.Download = "/api/releases/" + id + "/download"
+		}
+	}
+	if c.tier == store.TierLid {
+		v.Mine, v.Recording, v.Chosen, v.OwnWork, v.AllowDown, v.Replies, v.State, v.Hidden, v.Gone =
+			true, x.Recording, x.Audience, c.own, x.Download, x.Replies, x.State, x.ModHidden, !c.recOK
+		if c.recOK {
+			v.TakeName = c.rec.Name
+		}
+	}
+	if !c.live() {
+		v.Audio, v.Download = "", ""
+	}
+	return v
+}
+
+// releaseReq is the form; a field left out keeps its value (on a new
+// release: its default).
+type releaseReq struct {
+	Recording int64   `json:"recording"`
+	Title     *string `json:"title"`
+	Note      *string `json:"note"`
+	Day       *string `json:"day"`
+	Audience  *string `json:"audience"`
+	Download  *bool   `json:"download"`
+	Replies   *string `json:"replies"`
+	OwnWork   *bool   `json:"own_work"`
+	Cover     *string `json:"cover"`
+	State     *string `json:"state"`
+}
+
+// refuse answers a refused form with what the app explains.
+func refuseRelease(w http.ResponseWriter, why string) {
+	msg := map[string]string{
+		"own_work": "public and download need eigen werk",
+		"covers":   "covers stay with the band's aanhang on this server",
+		"lyrics":   "no song text in the note",
+		"other":    "someone else's track is never released",
+	}[why]
+	writeJSON(w, http.StatusBadRequest, map[string]any{"error": msg, why: true})
+}
+
+// applyRelease merges req into x for take rec and checks the rules. It
+// returns the reason a save is refused ("" when it may be saved).
+func (s *server) applyRelease(ctx context.Context, m store.Member, x *store.Release, rec store.Recording, req releaseReq) (string, error) {
+	if rec.OtherArtists() {
+		return "other", nil
+	}
+	if req.OwnWork != nil {
+		if err := s.st.SetTakeOwnWork(ctx, m, rec.ID, *req.OwnWork); err != nil {
+			return "", err
+		}
+	}
+	own := s.st.TakeOwnWork(ctx, m.Workspace.ID, rec)
+	if req.Title != nil {
+		x.Title = cleanName(*req.Title, releaseTitleMax)
+	}
+	if strings.TrimSpace(x.Title) == "" {
+		x.Title = cleanName(rec.Name, releaseTitleMax)
+	}
+	if req.Note != nil {
+		x.Note = cleanBio(*req.Note, releaseNoteMax)
+	}
+	if req.Day != nil {
+		x.Day = strings.TrimSpace(*req.Day)
+	}
+	if !validDay(x.Day) {
+		x.Day = rec.Day
+	}
+	if req.Audience != nil {
+		x.Audience = *req.Audience
+	}
+	if !store.ValidAudience(x.Audience) {
+		return "", errBadAudience
+	}
+	if req.Download != nil {
+		x.Download = *req.Download
+	}
+	if req.Replies != nil {
+		x.Replies = *req.Replies
+	}
+	if x.Replies == "" {
+		x.Replies = "on"
+	}
+	if !store.ValidReplies(x.Replies) {
+		return "", errBadAudience
+	}
+	if req.Cover != nil {
+		switch c := *req.Cover; {
+		case c == "none" || c == "logo":
+			x.Cover = c
+		case c == "image" && x.CoverV > 0:
+			x.Cover = c
+		default:
+			return "", errBadAudience
+		}
+	}
+	if x.Cover == "" {
+		x.Cover = "none"
+	}
+	x.OwnWork = own
+	switch {
+	case (x.Audience == store.AudPublic || x.Download) && !own:
+		return "own_work", nil
+	case !own && x.Audience != store.AudAanhang && !s.st.ReleaseCoversOn(ctx):
+		return "covers", nil
+	case s.quotesSong(ctx, m.Workspace.ID, rec, x.Note):
+		return "lyrics", nil
+	}
+	return "", nil
+}
+
+var errBadAudience = errors.New("bad choice")
+
+// quotesSong: does text quote a line (≥ 4 words) of a song the take links?
+func (s *server) quotesSong(ctx context.Context, ws int64, rec store.Recording, text string) bool {
+	if strings.TrimSpace(text) == "" {
+		return false
+	}
+	for _, id := range store.ReleaseSongIDs(rec) {
+		if d, err := s.st.Song(ctx, ws, id); err == nil && scat.QuotesLyrics(text, d.Body, 4) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *server) bandReleases(w http.ResponseWriter, r *http.Request) {
+	ctx, m := r.Context(), member(r)
+	xs, err := s.st.BandReleases(ctx, m.Workspace.ID, false)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	tiers := map[int64]string{m.Workspace.ID: m.Tier}
+	out := []releaseView{}
+	for _, x := range xs {
+		c, err := s.releaseContext(ctx, m, x, tiers)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		out = append(out, s.releaseOut(ctx, c, m.Workspace.Name))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"releases": out, "covers": s.st.ReleaseCoversOn(ctx), "max": s.st.ReleaseMax(ctx)})
+}
+
+func (s *server) postRelease(w http.ResponseWriter, r *http.Request) {
+	ctx, m := r.Context(), member(r)
+	var req releaseReq
+	if !readJSON(w, r, &req) {
+		return
+	}
+	rec, err := s.st.Recording(ctx, m.Workspace.ID, req.Recording)
+	if err != nil || !rec.Published() {
+		writeErr(w, http.StatusNotFound, "not a published take of the band")
+		return
+	}
+	x := store.Release{Band: m.Workspace.ID, Recording: rec.ID, Audience: store.AudAanhang, Replies: "on", TakeRev: rec.SourceRev}
+	why, err := s.applyRelease(ctx, m, &x, rec, req)
+	if errors.Is(err, errBadAudience) {
+		writeErr(w, http.StatusBadRequest, "audience aanhang|scene|public, replies on|aanhang|off, cover none|logo")
+		return
+	}
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	if why != "" {
+		refuseRelease(w, why)
+		return
+	}
+	x, err = s.st.CreateRelease(ctx, m, x)
+	switch {
+	case errors.Is(err, store.ErrConflict):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "this take already has a release", "release": s.st.LiveRelease(ctx, rec.ID)})
+		return
+	case errors.Is(err, store.ErrLimit):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "too many releases", "limit": s.st.ReleaseMax(ctx)})
+		return
+	case err != nil:
+		serverErr(w, err)
+		return
+	}
+	s.releaseChanged(r, rec.ID)
+	c, err := s.releaseContext(ctx, m, x, map[int64]string{m.Workspace.ID: m.Tier})
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, s.releaseOut(ctx, c, m.Workspace.Name))
+}
+
+// ownRelease: release {id} of the caller's band (else 404).
+func (s *server) ownRelease(w http.ResponseWriter, r *http.Request) (store.Release, bool) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return store.Release{}, false
+	}
+	x, err := s.st.ReleaseByID(r.Context(), id)
+	if err != nil || x.Band != member(r).Workspace.ID {
+		writeErr(w, http.StatusNotFound, "not found")
+		return x, false
+	}
+	return x, true
+}
+
+func (s *server) putRelease(w http.ResponseWriter, r *http.Request) {
+	ctx, m := r.Context(), member(r)
+	x, ok := s.ownRelease(w, r)
+	if !ok {
+		return
+	}
+	var req releaseReq
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if x.State != "live" {
+		writeErr(w, http.StatusConflict, "withdrawn")
+		return
+	}
+	if req.State != nil {
+		if *req.State != "withdrawn" {
+			writeErr(w, http.StatusBadRequest, "state: withdrawn")
+			return
+		}
+		if err := s.st.WithdrawRelease(ctx, x.ID); err != nil {
+			serverErr(w, err)
+			return
+		}
+		x.State = "withdrawn"
+	} else {
+		rec, err := s.st.Recording(ctx, m.Workspace.ID, x.Recording)
+		if err != nil || !rec.Published() {
+			s.st.WithdrawRelease(ctx, x.ID)
+			writeErr(w, http.StatusConflict, "withdrawn")
+			return
+		}
+		why, err := s.applyRelease(ctx, m, &x, rec, req)
+		if errors.Is(err, errBadAudience) {
+			writeErr(w, http.StatusBadRequest, "audience aanhang|scene|public, replies on|aanhang|off, cover none|logo|image")
+			return
+		}
+		if err != nil {
+			storeErr(w, err)
+			return
+		}
+		if why != "" {
+			refuseRelease(w, why)
+			return
+		}
+		if err := s.st.UpdateRelease(ctx, x); err != nil {
+			storeErr(w, err)
+			return
+		}
+	}
+	s.releaseChanged(r, x.Recording)
+	x, _ = s.st.ReleaseByID(ctx, x.ID)
+	c, err := s.releaseContext(ctx, m, x, map[int64]string{m.Workspace.ID: m.Tier})
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.releaseOut(ctx, c, m.Workspace.Name))
+}
+
+// putReleaseCover: an image body becomes the cover (re-encoded to a square
+// JPEG without metadata); JSON {cover: none|logo} switches back.
+func (s *server) putReleaseCover(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	x, ok := s.ownRelease(w, r)
+	if !ok {
+		return
+	}
+	if x.State != "live" {
+		writeErr(w, http.StatusConflict, "withdrawn")
+		return
+	}
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		var req struct {
+			Cover string `json:"cover"`
+		}
+		if !readJSON(w, r, &req) {
+			return
+		}
+		if req.Cover != "none" && req.Cover != "logo" {
+			writeErr(w, http.StatusBadRequest, "cover none|logo")
+			return
+		}
+		x.Cover = req.Cover
+		if err := s.st.UpdateRelease(ctx, x); err != nil {
+			storeErr(w, err)
+			return
+		}
+		s.releaseChanged(r, x.Recording)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	b, _, ok := readImage(w, r)
+	if !ok {
+		return
+	}
+	jpg, err := squareJPEG(b, coverPx)
+	if err != nil {
+		writeErr(w, http.StatusUnsupportedMediaType, "PNG, JPEG or WebP only")
+		return
+	}
+	v, err := s.st.SetReleaseCover(ctx, x.ID, "image/jpeg", jpg)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	s.releaseChanged(r, x.Recording)
+	writeJSON(w, http.StatusOK, map[string]int64{"cover": v})
+}
+
+// squareJPEG crops the middle square of an image and writes it at most px
+// wide as a JPEG: nothing of the upload's metadata survives.
+func squareJPEG(b []byte, px int) ([]byte, error) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(b))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > maxPixels {
+		return nil, errNotImage
+	}
+	src, _, err := image.Decode(bytes.NewReader(b))
+	if err != nil {
+		return nil, errNotImage
+	}
+	bd := src.Bounds()
+	side := min(bd.Dx(), bd.Dy())
+	x0, y0 := bd.Min.X+(bd.Dx()-side)/2, bd.Min.Y+(bd.Dy()-side)/2
+	sq := image.NewRGBA(image.Rect(0, 0, side, side))
+	draw.Draw(sq, sq.Bounds(), src, image.Pt(x0, y0), draw.Src)
+	var out bytes.Buffer
+	if err := jpeg.Encode(&out, fitImage(sq, px), &jpeg.Options{Quality: 85}); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
+// releaseChanged: the band's lists and the take's menu refresh.
+func (s *server) releaseChanged(r *http.Request, rec int64) {
+	ws := member(r).Workspace.ID
+	s.hub.publish(ws, liveEvent{Type: "changed", Topic: "releases", Client: clientID(r)})
+	if rec != 0 {
+		s.hub.publish(ws, liveEvent{Type: "changed", Topic: "recordings", Client: clientID(r)})
+	}
+}
+
+// visibleRelease: release {id} when the caller may see it (else 404).
+func (s *server) visibleRelease(w http.ResponseWriter, r *http.Request) (releaseCtx, bool) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return releaseCtx{}, false
+	}
+	c, err := s.loadRelease(r.Context(), member(r), id)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		serverErr(w, err)
+		return c, false
+	}
+	if err != nil || !c.visible() {
+		writeErr(w, http.StatusNotFound, "not found")
+		return c, false
+	}
+	return c, true
+}
+
+func (s *server) getRelease(w http.ResponseWriter, r *http.Request) {
+	c, ok := s.visibleRelease(w, r)
+	if !ok {
+		return
+	}
+	b, _ := s.st.Band(r.Context(), c.x.Band)
+	writeJSON(w, http.StatusOK, s.releaseOut(r.Context(), c, b.Name))
+}
+
+func (s *server) releaseAudio(w http.ResponseWriter, r *http.Request) {
+	c, ok := s.visibleRelease(w, r)
+	if !ok || s.recDir == "" {
+		if ok {
+			writeErr(w, http.StatusNotFound, "not found")
+		}
+		return
+	}
+	s.serveTakeFile(w, r, c.rec)
+}
+
+func (s *server) releaseDownload(w http.ResponseWriter, r *http.Request) {
+	c, ok := s.visibleRelease(w, r)
+	if !ok {
+		return
+	}
+	if !c.x.Download || !c.own || s.recDir == "" {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	f, err := s.original(r.Context(), c.rec.ID, c.rec.Ext)
+	if err != nil {
+		audioReadError(w, err)
+		return
+	}
+	defer f.Close()
+	name := strings.Map(func(r rune) rune {
+		if r < 32 || strings.ContainsRune(`"\/:*?<>|`, r) {
+			return '-'
+		}
+		return r
+	}, c.x.Title)
+	w.Header().Set("Content-Type", c.rec.Mime)
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+"."+c.rec.Ext+`"`)
+	http.ServeContent(w, r, "", time.Unix(c.rec.CreatedAt, 0), f)
+}
+
+func (s *server) releaseCoverImage(w http.ResponseWriter, r *http.Request) {
+	c, ok := s.visibleRelease(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	switch c.x.Cover {
+	case "image":
+		if mime, b, v, err := s.st.ReleaseCover(ctx, c.x.ID); err == nil {
+			serveSocialImage(w, r, mime, b, v)
+			return
+		}
+	case "logo":
+		if mime, b, v, err := s.st.BandLogo(ctx, c.x.Band); err == nil {
+			// The logo's version carries an "l" in the release's URL.
+			q := r.URL.Query()
+			if q.Get("v") == "l"+strconv.FormatInt(v, 10) {
+				q.Set("v", strconv.FormatInt(v, 10))
+				r.URL.RawQuery = q.Encode()
+			}
+			serveSocialImage(w, r, mime, b, v)
+			return
+		}
+	}
+	writeErr(w, http.StatusNotFound, "no cover")
+}
+
+// bandChannel: a band's releases the caller may see, newest first. Its name
+// for anyone signed in who may see one of them (an aanhang member reaches
+// the band's releases here, not through the directory).
+func (s *server) bandChannel(w http.ResponseWriter, r *http.Request) {
+	ctx, m := r.Context(), member(r)
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	b, err := s.st.Band(ctx, id)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	xs, err := s.st.BandReleases(ctx, id, true)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	tiers, err := s.st.AccountTiers(ctx, m.Account)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	out := []releaseView{}
+	for _, x := range xs {
+		c, err := s.releaseContext(ctx, m, x, tiers)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		if c.visible() {
+			out = append(out, s.releaseOut(ctx, c, b.Name))
+		}
+	}
+	tier := tiers[id]
+	if len(out) == 0 && !store.Full(tier) && tier != store.TierAanhang {
+		if p, err := s.st.BandCard(ctx, m, id); err != nil || !pageVisible(p) {
+			writeErr(w, http.StatusNotFound, "not found") // nothing to show of a band the caller cannot see
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"band": id, "name": b.Name, "releases": out, "lid": tier == store.TierLid})
+}
+
+// adminReleaseCovers {on}: Covers uitbrengen binnen de server (Beheer →
+// Mededeling en server). Off turns live cover releases beyond the aanhang
+// into aanhang releases.
+func (s *server) adminReleaseCovers(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		On bool `json:"on"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	bands, err := s.st.SetReleaseCovers(r.Context(), s.actor(r), req.On)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	for _, ws := range bands {
+		s.hub.publish(ws, liveEvent{Type: "changed", Topic: "releases"})
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// Melden on a release: the reporter must see it; the snapshot is what they saw.
+func init() {
+	reportKinds["release"] = func(s *server, r *http.Request, id int64, _ []int64) (reportTarget, error) {
+		ctx := r.Context()
+		c, err := s.loadRelease(ctx, member(r), id)
+		if err != nil || !c.visible() {
+			return reportTarget{}, store.ErrNotFound
+		}
+		b, _ := s.st.Band(ctx, c.x.Band)
+		text := "Uitgave: " + c.x.Title + " · " + b.Name + ", " + c.x.Day
+		if c.x.Note != "" {
+			text += " · " + c.x.Note
+		}
+		return reportTarget{Band: c.x.Band, Label: c.x.Title + " · " + b.Name, Snapshot: []store.SnapItem{{ID: id, Who: b.Name, Text: text, Reported: true}}}, nil
+	}
+}

@@ -95,18 +95,19 @@ type Pause struct {
 
 // Config is the server's switches and numbers.
 type Config struct {
-	Pauses       map[string]Pause `json:"pauses"`
-	Access       string           `json:"access"`
-	BandsPerWeek int              `json:"bands_per_week"`
-	PowBits      int              `json:"pow_bits"`
-	Push         bool             `json:"push"`          // Web Push on (push.go); off: only notifications in an open tab
-	PublicAgenda bool             `json:"public_agenda"` // the public agenda /uitagenda and its feeds (publicagenda.go)
-	DefaultPlan  string           `json:"default_plan"`  // the plan new bands get (plans.go)
-	GraceDays    int              `json:"plan_grace_days"`
+	Pauses        map[string]Pause `json:"pauses"`
+	Access        string           `json:"access"`
+	BandsPerWeek  int              `json:"bands_per_week"`
+	PowBits       int              `json:"pow_bits"`
+	Push          bool             `json:"push"`           // Web Push on (push.go); off: only notifications in an open tab
+	PublicAgenda  bool             `json:"public_agenda"`  // the public agenda /uitagenda and its feeds (publicagenda.go)
+	ReleaseCovers bool             `json:"release_covers"` // covers may reach beyond the band's aanhang (releases.go)
+	DefaultPlan   string           `json:"default_plan"`   // the plan new bands get (plans.go)
+	GraceDays     int              `json:"plan_grace_days"`
 }
 
 func (s *Store) Config(ctx context.Context) Config {
-	c := Config{Pauses: map[string]Pause{}, Access: s.Access(ctx), BandsPerWeek: s.BandsPerWeek(ctx), PowBits: s.PowBits(ctx), Push: !s.PushOff(ctx), PublicAgenda: !s.PublicAgendaOff(ctx),
+	c := Config{Pauses: map[string]Pause{}, Access: s.Access(ctx), BandsPerWeek: s.BandsPerWeek(ctx), PowBits: s.PowBits(ctx), Push: !s.PushOff(ctx), PublicAgenda: !s.PublicAgendaOff(ctx), ReleaseCovers: s.ReleaseCoversOn(ctx),
 		DefaultPlan: s.DefaultPlan(ctx), GraceDays: s.PlanGraceDays(ctx)}
 	for _, p := range Pauses {
 		on, msg := s.Paused(ctx, p)
@@ -186,8 +187,9 @@ func (s *Store) SetNumber(ctx context.Context, a Actor, key string, n int) error
 	switch {
 	case key == keyBandsPerWeek && n >= 0 && n <= 100:
 	case key == keyPowBits && n >= 8 && n <= 28:
+	case key == keyReleaseMax && n >= 1 && n <= 10000:
 	default:
-		return fmt.Errorf("bands_per_week 0–100 or pow_bits 8–28")
+		return fmt.Errorf("bands_per_week 0–100, pow_bits 8–28 or release_max 1–10000")
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if err := s.setSetting(ctx, tx, key, strconv.Itoa(n)); err != nil {
@@ -375,7 +377,7 @@ type AccountInfo struct {
 	Username    string   `json:"username,omitempty"`
 	Admin       bool     `json:"admin"`
 	Created     int64    `json:"created"`
-	Trust       *Trust   `json:"trust,omitempty"` // filled for /beheer (trust.go)
+	Trust       *Trust   `json:"trust,omitempty"`    // filled for /beheer (trust.go)
 	Mediator    bool     `json:"mediator,omitempty"` // the Bemiddelaar role (mediation.go), filled for /beheer
 	Deleted     bool     `json:"deleted,omitempty"`  // Account verwijderen ran (filled by AdminAccountsPage)
 	// The confirmed e-mail address, for sign-in support (band leader's

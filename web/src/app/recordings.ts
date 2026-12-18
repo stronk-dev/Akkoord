@@ -73,6 +73,7 @@ import type { PracticeTake } from '../music/practicetake.ts';
 import { KIND_NL, kindChip, kindPicker, isLoose, otherArtists, ownWorkKind, mayLeave, newStemGroup, sporenHtml, RIGHTS_NOTE, OWN_TIP, TRACKS_CSS, LOOSE_KINDS, type Kind, type Tracks } from './tracks.ts';
 import * as V from '../music/viewport.ts';
 import { markTake } from './bandpage.ts';
+import { releaseDialog, coversAllowed } from './releases.ts';
 
 type State = 'uploading' | 'draft' | 'published';
 type RChapter = Chapter & { id?: string; marks?: Mark[]; gain?: number; omit?: boolean; keep?: boolean; version?: number };
@@ -103,6 +104,7 @@ export interface Rec {
   aanhang?: boolean; // a take marked "Voor aanhang" (tiers: the only recordings aanhang sees)
   hub?: boolean; // a take the band put "in de hub": plein cards may carry it (pleinen)
   band_page?: '' | 'bands' | 'public'; // a published take on the band page (bandpage.ts): signed-in bands, or Openbaar too
+  release?: number; // its live release (releases.ts)
   // a take's name, derived by the server (takename.go): its song's live title and the chapter's own title as subtitle
   song?: number; song_title?: string; subtitle?: string;
   // what it is (migration 0040, tracks.ts): a session, a home take or a track of song; stems share a group
@@ -1039,6 +1041,8 @@ function playerHtml(r: Rec) {
   } else if (r.take) {
     more.push(`<button class="sm" data-a="export">${icon('download')} Downloaden</button>`);
     if (r.visibility === 'band' && tier() === 'lid') {
+      more.push(r.release ? `<a class="btn sm" id="rReleased" href="/band#uitgaven" data-tip="Deze take is uitgebracht: bewerken of intrekken onder Band, Profiel">${icon('send')} Uitgebracht</a>`
+        : `<button class="sm" data-a="release" data-tip="Een eigen pagina met hoes, titel en toelichting, voor jullie aanhang of iedereen die is ingelogd">${icon('send')} Uitbrengen…</button>`);
       if (!r.band_page) more.push(`<button class="sm" data-a="bpadd" data-tip="Andere bands op deze server (ingelogd) kunnen hem afspelen op jullie bandpagina">${icon('globe')} Op de bandpagina zetten</button>`);
       else {
         if (r.band_page !== 'public') more.push(`<button class="sm" data-a="bppub" data-tip="Ook op de openbare bandpagina: iedereen met de link, zonder account">${icon('globe')} Openbaar op de bandpagina…</button>`);
@@ -1095,7 +1099,7 @@ function playerHtml(r: Rec) {
       ${loose ? '' : src ? summaryHtml(r) : publishedHtml(r)}
       <div class="row rbar">
         ${actions}
-        ${more.length ? `<button class="sm" data-a="more" aria-expanded="${moreOpen}" aria-label="Meer opties" data-tip="Meer: ${loose ? 'downloaden, eigen ronde' : src ? 'meekijken, delen, verwijderen' : r.take ? `downloaden, ${tier() === 'lid' && r.visibility === 'band' ? 'bandpagina, ' : ''}uit de band halen` : 'concept, eigen ronde, verwijderen'}">${icon('dots')}</button>` : ''}
+        ${more.length ? `<button class="sm" data-a="more" aria-expanded="${moreOpen}" aria-label="Meer opties" data-tip="Meer: ${loose ? 'downloaden, eigen ronde' : src ? 'meekijken, delen, verwijderen' : r.take ? `downloaden, ${tier() === 'lid' && r.visibility === 'band' ? 'uitbrengen, bandpagina, ' : ''}uit de band halen` : 'concept, eigen ronde, verwijderen'}">${icon('dots')}</button>` : ''}
         <span class="small" id="rState">${dirty ? 'Niet opgeslagen…' : ''}</span>
       </div>
       ${r.take && full() && r.visibility === 'band' ? `<div class="row rbar rshare" role="group" aria-label="Take delen">
@@ -1979,6 +1983,12 @@ async function action(b: HTMLElement, a: string, i: number) {
       if (!r.ok) { toast(r.status === 403 ? 'Alleen wie de take publiceerde of een lid kan dat.' : 'Dat lukte niet.'); return }
       c.hub = r.j.hub;
       toast(c.hub ? 'In de hub: je kunt deze take nu in een plein delen.' : 'Uit de hub: kaarten in pleinen spelen hem niet meer af.', 3500, c.hub ? 'nod' : undefined);
+      drawMain(); break;
+    }
+    case 'release': {
+      const rel = await releaseDialog({ id: c.id, name: takeLine(nameOf(c)), day: c.day, own_work: !!c.own_work || c.band_page === 'public' }, undefined, await coversAllowed());
+      if (!rel) return;
+      c.release = rel.id;
       drawMain(); break;
     }
     case 'bpadd': case 'bppub': case 'bpdel': {
