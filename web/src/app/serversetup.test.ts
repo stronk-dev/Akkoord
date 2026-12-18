@@ -17,59 +17,85 @@ const fresh = (): SetupFacts => ({
   parts: {available: false, online: false},
 });
 const byId = (f: SetupFacts) => Object.fromEntries(journeys(f).map(j => [j.id, j]));
+const item = (j: {items: {label: string}[]}, label: string) => j.items.find(i => i.label.includes(label)) as any;
 
-test('a fresh server shows every journey with what is missing and one action', () => {
+test('a fresh server: keyless sources make song lookup Aan; extras are listed with what they add', () => {
   const j = byId(fresh());
   assert.deepEqual(Object.keys(j), ['liedjes', 'akkoorden', 'meldingen', 'opnames', 'publiek', 'partijen']);
-  assert.equal(j.liedjes.state, 'deels');
-  assert.ok(j.liedjes.items.find(i => i.label === 'Deezer')!.on);
+  assert.equal(j.liedjes.state, 'aan');
+  assert.ok(item(j.liedjes, 'Deezer').on);
+  for (const x of ['Spotify', 'YouTube', 'MusicBrainz-index']) {
+    assert.ok(item(j.liedjes, x).optional && !item(j.liedjes, x).on, x);
+    assert.match(item(j.liedjes, x).note, /^Extra: /, x);
+  }
+  assert.match(item(j.liedjes, 'YouTube').note, /Geplakte YouTube-links werken zonder sleutel/);
+  // The next step is the first extra that can be taken.
   assert.equal(j.liedjes.action.label, 'Spotify-sleutels invullen');
   assert.match(j.liedjes.action.to, /focus=admDiscovery/);
-  const yt = j.liedjes.items.find(i => i.label === 'YouTube zoeken')!;
-  assert.ok(yt.optional && /Geplakte YouTube-links werken/.test(yt.note!));
-  assert.equal(j.akkoorden.state, 'deels');
-  const choco = j.akkoorden.items.find(i => i.label.includes('ChoCo'))!;
-  assert.equal(choco.need, 'schijfruimte');
-  assert.match(choco.note!, /vraagt 2,1 GB vrij · 40 GB vrij · past/);
+  assert.equal(j.akkoorden.state, 'aan');
+  assert.match(item(j.akkoorden, 'ChoCo').note, /vraagt 2,1 GB vrij · 40 GB vrij · past/);
+  assert.equal(j.akkoorden.action.label, 'Download voorstellen');
+  assert.match(j.akkoorden.action.to, /focus=admIndex/);
   assert.equal(j.meldingen.state, 'aan');
   assert.equal(j.opnames.state, 'deels');
   assert.equal(j.opnames.action.label, 'Back-up instellen');
-  assert.equal(j.publiek.state, 'deels');
+  assert.equal(j.publiek.state, 'uit');
+  assert.equal(j.publiek.action.label, 'Contact invullen');
   assert.equal(j.partijen.state, 'uit');
   assert.equal(j.partijen.items[0].need, 'werker');
   for (const x of Object.values(j)) assert.match(x.action.to, /^\/beheer\?tab=\w+&focus=adm/);
 });
 
-test('enabling an item flips only that item; one chord set is enough', () => {
+test('the Spotify note suggests this server\'s callback as redirect URI', () => {
   const f = fresh();
-  f.lookup!.spotify = true;
-  f.catalogue!.config.musicbrainz = true;
-  f.catalogue!.datasets[0].rows = 1000;
-  f.catalogue!.config.choco = true;
-  f.catalogue!.datasets[2].rows = 10;
-  const j = byId(f);
-  assert.equal(j.liedjes.state, 'aan');
-  assert.equal(j.liedjes.action.label, 'Zoekdiensten bekijken');
-  assert.equal(j.akkoorden.state, 'aan');
+  assert.match(item(byId(f).liedjes, 'Spotify').note, /developer\.spotify\.com.*Web API.*het adres van deze server\/api\/oauth\/spotify\/callback in \(nu nog niet gebruikt/);
+  f.origin = 'https://akkoord.example';
+  const note = item(byId(f).liedjes, 'Spotify').note;
+  assert.match(note, /redirect-URI https:\/\/akkoord\.example\/api\/oauth\/spotify\/callback in/);
+  assert.doesNotMatch(note, /127\.0\.0\.1/);
 });
 
-test('an explicit Deezer opt-out, too little disk and a paused worker are reported honestly', () => {
+test('extras never make a card Deels; required items do', () => {
   const f = fresh();
+  f.push = false; f.agenda = false;
+  f.about = {operator_name: 'Beheer', operator_contact: 'via de band'};
+  const j = byId(f);
+  assert.equal(j.meldingen.state, 'aan');
+  assert.equal(j.meldingen.action.label, 'Web Push aanzetten');
+  assert.equal(j.publiek.state, 'aan');
   f.lookup!.deezer = false;
+  const k = byId(f);
+  assert.equal(k.liedjes.state, 'deels');
+  assert.equal(k.liedjes.action.label, 'Deezer aanzetten');
+});
+
+test('a dataset that does not fit opens the disk status and says what to free', () => {
+  const f = fresh();
   f.catalogue!.free = 1*GB;
+  const j = byId(f);
+  const choco = item(j.akkoorden, 'ChoCo');
+  assert.match(choco.note, /1 GB vrij · maak nog 1,1 GB vrij/);
+  assert.equal(choco.action, 'Schijfruimte bekijken');
+  assert.match(j.akkoorden.action.to, /focus=admHealth/);
+  assert.notEqual(j.akkoorden.action.label, 'Download voorstellen');
+  f.catalogue!.free = undefined;
+  assert.match(item(byId(f).akkoorden, 'ChoCo').note, /vrije ruimte onbekend/);
+});
+
+test('enabled datasets, a paired worker and a paused processor are reported honestly', () => {
+  const f = fresh();
   f.catalogue!.config.chordonomicon = true;
-  f.push = false;
+  f.catalogue!.config.choco = true;
+  f.catalogue!.datasets[2].rows = 10;
+  f.storage!.worker = {healthy: false, revoked: false};
   f.parts = {available: true, online: true};
   f.health!.stems_worker = {paused: true};
   const j = byId(f);
-  assert.equal(j.liedjes.action.label, 'Deezer aanzetten');
-  assert.match(j.akkoorden.items.find(i => i.label.includes('ChoCo'))!.note!, /te weinig ruimte/);
-  assert.match(j.akkoorden.items.find(i => i.label.includes('Chordonomicon'))!.note!, /wacht op de eerste download/);
-  assert.equal(j.meldingen.state, 'deels');
+  assert.ok(item(j.akkoorden, 'ChoCo').on);
+  assert.match(item(j.akkoorden, 'Chordonomicon').note, /wacht op de eerste download/);
+  assert.equal(item(j.opnames, 'Opslagwerker').on, false);
   assert.equal(j.partijen.state, 'uit');
   assert.match(j.partijen.items[0].note!, /Gepauzeerd/);
-  f.catalogue!.free = undefined;
-  assert.match(byId(f).akkoorden.items[2].note!, /vrije ruimte onbekend/);
 });
 
 test('missing status is unknown rather than a guess', () => {

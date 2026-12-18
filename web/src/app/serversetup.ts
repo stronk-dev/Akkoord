@@ -11,6 +11,7 @@ export interface SetupFacts {
     datasets:{ id:string; download:number; need?:number; rows:number; running:boolean; error?:string }[];
   };
   push:boolean; agenda:boolean;
+  origin?:string; // this server's address, for the Spotify redirect URI hint
   about?: { operator_name:string; operator_contact:string };
   health?: { ffmpeg:boolean; backup:{ configured:boolean; stale?:boolean; missing?:boolean };
     stems_worker?:{ paused?:boolean; model?:string; stale?:boolean } };
@@ -34,24 +35,34 @@ export function bytes(n:number) {
   return !n ? '0 B' : (n/k).toLocaleString('nl-NL', {maximumFractionDigits: n >= 1e10 ? 0 : 1}) + (k === 1e9 ? ' GB' : ' MB');
 }
 const names:Record<string,string> = {musicbrainz:'Lokale MusicBrainz-index', chordonomicon:'Akkoorden uit Chordonomicon', choco:'Akkoorden uit ChoCo'};
+const adds:Record<string,string> = {
+  musicbrainz:'Extra: zoeken zonder externe dienst en sneller koppelen aan opnames.',
+  chordonomicon:'Extra: akkoordschema’s zoeken bij een Spotify-link.',
+  choco:'Extra: akkoordschema’s zoeken op titel.',
+};
 
-// A dataset that is off is proposed with the same disk check a refresh
-// applies. It is never started from here.
+// Catalogue datasets are optional extras. One that is off is proposed with
+// the same disk check a refresh applies; it is never started from here. When
+// it does not fit, the action opens the disk status instead.
 function dataset(c:NonNullable<SetupFacts['catalogue']>, id:string):SetupItem {
   const d = c.datasets.find(x => x.id === id);
   const enabled = !!c.config[id as keyof typeof c.config];
-  const base = {label:names[id], to:TO.index, action:'Catalogus bekijken'};
-  if (c.available === false) return {...base, on:false, optional:true, note:'Niet beschikbaar: de server draait zonder datamap.'};
+  const base = {label:names[id], optional:true, need:'schijfruimte' as Need, to:TO.index, action:'Catalogus bekijken'};
+  if (c.available === false) return {...base, on:false, note:'Niet beschikbaar: de server draait zonder datamap.'};
   if (enabled && d?.rows) return {...base, on:true, note:d.rows.toLocaleString('nl-NL') + ' items'};
-  if (enabled) return {...base, on:false, need:'schijfruimte',
+  if (enabled) return {...base, on:false,
     note: d?.running ? 'Aangezet · eerste download bezig.' : d?.error ? 'Aangezet · nog niet gelukt: ' + d.error : 'Aangezet · wacht op de eerste download.'};
   const need = d?.need ?? 0;
-  const disk = c.free == null ? 'vrije ruimte onbekend, dus een download start niet'
-    : `${bytes(c.free)} vrij · ${c.free >= need ? 'past' : 'te weinig ruimte'}`;
-  return {...base, on:false, need:'schijfruimte', action:'Download voorstellen',
-    note:`Download ca. ${bytes(d?.download ?? 0)} · vraagt ${bytes(need)} vrij · ${disk}.`};
+  const head = `${adds[id]} Download ca. ${bytes(d?.download ?? 0)} · vraagt ${bytes(need)} vrij`;
+  if (c.free == null) return {...base, on:false, to:TO.health, action:'Schijfruimte controleren',
+    note:`${head} · vrije ruimte onbekend, dus een download start niet.`};
+  if (c.free < need) return {...base, on:false, to:TO.health, action:'Schijfruimte bekijken',
+    note:`${head} · ${bytes(c.free)} vrij · maak nog ${bytes(need - c.free)} vrij.`};
+  return {...base, on:false, action:'Download voorstellen', note:`${head} · ${bytes(c.free)} vrij · past.`};
 }
 
+// Only required items decide the state. Optional extras are listed with what
+// they add and never make a card Deels.
 function state(items:SetupItem[], known = true):SetupState {
   if (!known) return 'onbekend';
   const counted = items.filter(i => !i.optional);
@@ -59,8 +70,16 @@ function state(items:SetupItem[], known = true):SetupState {
   return on === counted.length ? 'aan' : on ? 'deels' : 'uit';
 }
 function journey(id:string, title:string, items:SetupItem[], fallback:{label:string;to:string}, known = true):Journey {
-  const open = items.find(i => !i.on && !i.optional);
+  // A missing requirement first, then the first extra with a next step
+  // (an unavailable or already enabled dataset has none).
+  const open = items.find(i => !i.on && !i.optional) ?? items.find(i => !i.on && i.action !== 'Catalogus bekijken');
   return {id, title, items, state: state(items, known), action: open ? {label:open.action, to:open.to} : fallback};
+}
+
+// Spotify's dashboard asks for a redirect URI. Suggest the callback this
+// server reserves for linking a member's account later; unused for now.
+export function spotifyHint(origin?:string) {
+  return `Maak een app op developer.spotify.com en kies Web API. Vul als redirect-URI ${origin ? origin.replace(/\/$/, '') : 'het adres van deze server'}/api/oauth/spotify/callback in (nu nog niet gebruikt; later voor koppelen per lid) en kopieer Client ID en Client Secret.`;
 }
 
 export function journeys(f:SetupFacts):Journey[] {
@@ -68,34 +87,33 @@ export function journeys(f:SetupFacts):Journey[] {
   const songs:SetupItem[] = [
     {label:'MusicBrainz en iTunes', on:true, note:'Zonder sleutel, als een lid zoekt.', to:TO.lookup, action:'Zoekdiensten bekijken'},
     {label:'Deezer', on:!!l?.deezer, need:'instelling', note:l?.deezer ? 'Zonder sleutel.' : 'Uitgezet. Werkt zonder sleutel.', to:TO.lookup, action:'Deezer aanzetten'},
-    {label:'Spotify', on:!!l?.spotify, need:'sleutel', note:l?.spotify ? 'Sleutels ingesteld.' : 'Nodig: een Client ID en Client Secret.', to:TO.lookup, action:'Spotify-sleutels invullen'},
+    {label:'Spotify', on:!!l?.spotify, optional:true, need:'sleutel', note:l?.spotify ? 'Sleutels ingesteld.' : 'Extra: Spotify-links en -spelers bij zoekresultaten. ' + spotifyHint(f.origin), to:TO.lookup, action:'Spotify-sleutels invullen'},
     {label:'YouTube zoeken', on:!!l?.youtube, optional:true, need:'sleutel',
-      note:l?.youtube ? 'Sleutel ingesteld.' : 'Optioneel. Geplakte YouTube-links werken zonder sleutel.', to:TO.lookup, action:'YouTube-sleutel invullen'},
+      note:l?.youtube ? 'Sleutel ingesteld.' : 'Extra: video’s zoeken vanuit Akkoord. Geplakte YouTube-links werken zonder sleutel.', to:TO.lookup, action:'YouTube-sleutel invullen'},
     ...(c ? [dataset(c,'musicbrainz')] : []),
   ];
-  const chordSets = c ? [dataset(c,'chordonomicon'), dataset(c,'choco')] : [];
-  // Either chord dataset is enough for chord search.
-  if (chordSets.some(i => i.on)) for (const i of chordSets) if (!i.on) i.optional = true;
   const chords:SetupItem[] = [
     {label:'Grepen, bladen en transponeren', on:true, note:'Werkt altijd, zonder downloads.', to:TO.index, action:'Catalogus bekijken'},
-    ...chordSets,
+    ...(c ? [dataset(c,'chordonomicon'), dataset(c,'choco')] : []),
   ];
   const push:SetupItem[] = [
     {label:'Meldingen in een open tabblad', on:true, note:'Zonder externe dienst.', to:TO.push, action:'Meldingen bekijken'},
-    {label:'Web Push', on:f.push, need:'instelling', note:f.push ? 'Ook als Akkoord dicht is, als iemand het op een apparaat aanzet.' : 'Uit: alleen meldingen zolang Akkoord open is.', to:TO.push, action:'Web Push aanzetten'},
+    {label:'Web Push', on:f.push, optional:true, need:'instelling', note:f.push ? 'Ook als Akkoord dicht is, als iemand het op een apparaat aanzet.' : 'Extra: meldingen ook als Akkoord dicht is. Nu alleen zolang Akkoord open is.', to:TO.push, action:'Web Push aanzetten'},
   ];
   const worker = s?.worker;
   const recordings:SetupItem[] = [
     {label:'ffmpeg', on:!!h?.ffmpeg, need:'serverprogramma', note:h?.ffmpeg ? 'Afspeelkopieën, golfvormen en renders.' : 'Nodig voor afspeelkopieën en golfvormen. Installeer ffmpeg op de server.', to:TO.health, action:'ffmpeg controleren'},
     {label:'Back-up', on:!!h && h.backup.configured && !h.backup.stale && !h.backup.missing, need:'instelling',
       note:!h?.backup.configured ? 'Nodig: -backup-stamp, aangeraakt na elke geslaagde back-up.' : h.backup.missing ? 'Nog nooit gemeld.' : h.backup.stale ? 'Te oud.' : 'Recent.', to:TO.backup, action:'Back-up instellen'},
-    {label:'Opslag', on:!!s && (!worker || (worker.healthy && !worker.revoked)), need:'werker',
-      note:!s ? 'Onbekend.' : worker ? (worker.revoked ? 'Opslagwerker ingetrokken.' : worker.healthy ? 'Opslagwerker verbonden.' : 'Opslagwerker niet bereikbaar.') : s.s3 ? 'S3-opslag ingesteld.' : 'Op deze server. Een opslagwerker is optioneel.',
-      to:worker ? TO.mirror : TO.storage, action:worker ? 'Opslagwerker controleren' : 'Opslag bekijken'},
+    // Local storage is complete on its own; a paired worker is an extra, but
+    // once paired an unreachable or revoked worker is a real problem.
+    worker
+      ? {label:'Opslagwerker', on:worker.healthy && !worker.revoked, need:'werker', note:worker.revoked ? 'Ingetrokken.' : worker.healthy ? 'Verbonden.' : 'Niet bereikbaar.', to:TO.mirror, action:'Opslagwerker controleren'}
+      : {label:'Opslag', on:!!s, note:!s ? 'Onbekend.' : s.s3 ? 'S3-opslag ingesteld.' : 'Op deze server. Een opslagwerker is een optionele extra kopie op een andere machine.', to:TO.storage, action:'Opslag bekijken'},
   ];
   const pub:SetupItem[] = [
     {label:'Naam en contact', on:!!(f.about?.operator_name && f.about.operator_contact), need:'instelling', note:f.about?.operator_name && f.about.operator_contact ? 'Staat op de publieke pagina’s.' : 'Nodig: wie de server beheert en hoe je die bereikt.', to:TO.about, action:'Contact invullen'},
-    {label:'Openbare agenda', on:f.agenda, need:'instelling', note:f.agenda ? 'Bands kunnen een evenement openbaar maken.' : 'Uit: /uitagenda en de feeds geven 404.', to:TO.agenda, action:'Agenda aanzetten'},
+    {label:'Openbare agenda', on:f.agenda, optional:true, need:'instelling', note:f.agenda ? 'Bands kunnen een evenement openbaar maken.' : 'Extra: bands maken evenementen openbaar op /uitagenda en in feeds. Nu uit.', to:TO.agenda, action:'Agenda aanzetten'},
   ];
   const w = h?.stems_worker;
   const partsOn = f.parts.available && f.parts.online && !w?.paused && !w?.stale && w?.model !== 'missing' && w?.model !== 'failed';

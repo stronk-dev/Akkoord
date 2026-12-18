@@ -1,4 +1,5 @@
 import {esc,toast, type ApiRes} from './core.ts';
+import {spotifyHint} from './serversetup.ts';
 
 interface Config {
   rev:number; musicbrainz:boolean; scope:'links'|'all'; choco:boolean;
@@ -98,6 +99,7 @@ export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,
       ${k.youtube?'<label><input type="checkbox" name="dropY"> Sleutel verwijderen</label>':''}
       <label class="catData"><input type="checkbox" name="deezer"${checked(k.deezer)}> Deezer gebruiken</label>
       <strong>Spotify · ${k.spotify?'ingesteld':'geen sleutels'}</strong>
+      <p class="small" data-spotify-hint>${esc(spotifyHint(location.origin))}</p>
       ${secret('spotify_id','Spotify Client ID')}${secret('spotify_secret','Spotify Client Secret')}
       ${k.spotify?'<label><input type="checkbox" name="dropS"> Spotify-sleutels verwijderen</label>':''}
       <button class="pri">Zoekdiensten bewaren</button></fieldset></form>`;

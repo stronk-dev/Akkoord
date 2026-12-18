@@ -41,12 +41,12 @@ const STATE:Record<SetupState,string>={aan:'Aan',deels:'Deels',uit:'Uit',onbeken
 const NEED:Record<string,string>={sleutel:'sleutel',schijfruimte:'schijfruimte',werker:'werker',instelling:'instelling',serverprogramma:'serverprogramma'};
 function setup(list:HTMLElement, all:Journey[]) {
   const done=all.filter(j=>j.state==='aan').length;
-  list.innerHTML=`<details${done<all.length?' open':''}><summary><h3>Server inrichten <span class="small">· ${done} van ${all.length} helemaal aan</span></h3></summary>
-    <p class="small">Per onderdeel wat aan staat, wat ontbreekt en wat daarvoor nodig is. Afgeleid van de echte instellingen; niets start vanzelf.</p>
+  list.innerHTML=`<details${done<all.length?' open':''}><summary><h3>Server inrichten <span class="small">· ${done} van ${all.length} aan</span></h3></summary>
+    <p class="small">Per onderdeel wat aan staat, wat ontbreekt en wat daarvoor nodig is. Extra’s zijn optioneel. Afgeleid van de echte instellingen; niets start vanzelf.</p>
     <div class="admsetup">${all.map(j=>`<article class="admcard" data-journey="${j.id}" data-state="${j.state}">
       <div class="admrow"><h4 class="grow">${esc(j.title)}</h4><span class="admpill${j.state==='aan'?'':' warn'}">${STATE[j.state]}</span></div>
       <ul>${j.items.map(i=>`<li data-item="${esc(i.label)}" data-on="${i.on}"${i.optional?' data-optional':''}>${icon(i.on?'check':i.optional?'info':'warn')}
-        <div><b>${esc(i.label)}</b>${!i.on&&!i.optional&&i.need?` <span class="small">· nodig: ${NEED[i.need]}</span>`:''}${i.note?`<div class="small">${esc(i.note)}</div>`:''}</div></li>`).join('')}</ul>
+        <div><b>${esc(i.label)}</b>${!i.on&&!i.optional&&i.need?` <span class="small">· nodig: ${NEED[i.need]}</span>`:''}${!i.on&&i.optional?' <span class="small">· extra</span>':''}${i.note?`<div class="small">${esc(i.note)}</div>`:''}</div></li>`).join('')}</ul>
       <a class="btn sm" data-setup-action href="${esc(j.action.to)}">${esc(j.action.label)} ${icon('right')}</a></article>`).join('')}</div></details>`;
 }
 export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{push:boolean;public_agenda:boolean};ceilings:{parts:boolean;parts_online:boolean}},adm:Fetch,ago:(s:number)=>string) {
@@ -65,7 +65,7 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{
     lookup:lookup.ok?lookup.j:undefined, catalogue:catalogue.ok?catalogue.j:undefined,
     push:o.config.push, agenda:o.config.public_agenda, about:info.ok?info.j.about:undefined,
     health:health.ok?health.j:undefined, storage:storage.ok?storage.j:undefined,
-    parts:{available:o.ceilings.parts,online:o.ceilings.parts_online},
+    parts:{available:o.ceilings.parts,online:o.ceilings.parts_online}, origin:location.origin,
   }));
   if(!health.ok){summary.textContent='Serverstatus laden lukte niet.';return}
   const h=health.j, s=storage.ok?storage.j:null;

@@ -5,9 +5,11 @@
     "title": "Server inrichten in Beheer",
     "items": [
       "Beheer begint met Server inrichten: per onderdeel zie je wat aan staat, wat ontbreekt en wat daarvoor nodig is, zoals een sleutel, schijfruimte of een werker.",
+      "Extra's zoals Spotify, YouTube zoeken en de muziekcatalogus staan erbij met wat ze toevoegen. Ze zijn optioneel: zonder staat een onderdeel gewoon aan.",
+      "Spotify-sleutels instellen: Beheer legt uit welke app je maakt en welke redirect-URI je invult (nu nog niet gebruikt; later voor koppelen per lid).",
       "Elke kaart heeft één knop naar de juiste instelling. Alles komt uit de echte instellingen; niets start vanzelf.",
       "Deezer zoekt nu standaard mee, want het heeft geen sleutel of download nodig. Heeft de beheerder het uitgezet, dan blijft het uit.",
-      "De muziekcatalogus stel je voor met de schijfruimte die de download vraagt en wat er vrij is."
+      "De muziekcatalogus stel je voor met de schijfruimte die de download vraagt en wat er vrij is. Past hij niet, dan zie je hoeveel je nog moet vrijmaken."
     ]
   },
   {
