@@ -1,0 +1,173 @@
+// The shared parts of the overview pages (UX §4ad, *Shared parts*): Kop,
+// Tegels, Lijst with Rij rows, and Voet. Vandaag uses them now; Ik and Band
+// → Overzicht reuse them. Pure HTML builders (no fetching, no DOM state), so
+// a unit test can pin them; style() adds the CSS once.
+import { icon } from './icons.ts';
+
+const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+/** The mascot's mood from the summary's kind: nod when nothing waits, look
+ * (it follows the pointer) when something does, a wink on a first visit. */
+export type Kind = 'calm' | 'waiting' | 'welcome';
+const MOOD: Record<Kind, string> = { calm: 'nod', waiting: '', welcome: 'wink' };
+
+export interface Kop {
+  /** The picture: a date block (Vandaag), a picture or a logo (already HTML). */
+  pic: string;
+  title: string;
+  context?: string;
+  summary?: string;
+  kind?: Kind;
+}
+const date = new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
+/** Vandaag's picture: the day in a block ("DO / 19"). */
+export function dateBlock(d: Date): string {
+  const day = date.formatToParts(d).find(p => p.type === 'weekday')?.value.replace('.', '') ?? '';
+  return `<span class="tkday" aria-hidden="true"><small>${esc(day.toUpperCase())}</small><b>${d.getDate()}</b></span>`;
+}
+export function kop(k: Kop): string {
+  return `<header class="tkop">${k.pic}<div class="tkoptext"><h2>${esc(k.title)}</h2>
+    ${k.context ? `<span class="tkctx">${esc(k.context)}</span>` : ''}
+    ${k.summary ? `<p class="tksum" role="status">${esc(k.summary)}</p>` : ''}</div>
+    <akkoord-mascot follow data-mood="${MOOD[k.kind ?? 'calm']}" aria-hidden="true"></akkoord-mascot></header>`;
+}
+
+export interface Tile {
+  id: string;
+  /** The question, small above the value. */
+  title: string;
+  /** The large value (a date, a number, a name). */
+  value?: string;
+  /** One or two short lines under it. */
+  lines?: string[];
+  /** Extra HTML (buttons, small links) below the lines; makes the tile a card, not one link. */
+  extra?: string;
+  /** The tile's home: the whole tile links there (without extra). */
+  href?: string;
+  /** Marks the link as another band's (main.ts keeps the URL as it is). */
+  band?: boolean;
+  wide?: boolean;
+  /** Only the first tile of a page. */
+  accent?: boolean;
+  /** The foot of the tile: a quiet link. */
+  more?: { href: string; label: string };
+}
+/** One tile. A tile without a value, lines or extra is left out. */
+export function tile(t: Tile): string {
+  if (!t.value && !t.lines?.length && !t.extra) return '';
+  const cls = `tile${t.wide ? ' wide' : ''}${t.accent ? ' accent' : ''}`;
+  const body = `<span class="tq">${esc(t.title)}</span>${t.value ? `<b class="tv">${esc(t.value)}</b>` : ''}
+    ${(t.lines ?? []).map(l => `<span class="tl">${esc(l)}</span>`).join('')}`;
+  const more = t.more ? `<a class="tmore" href="${esc(t.more.href)}">${esc(t.more.label)} ${icon('right')}</a>` : '';
+  if (t.extra || !t.href) return `<section class="${cls}" id="${esc(t.id)}">${t.href ? `<a class="tmain" href="${esc(t.href)}"${t.band ? ' data-band-link' : ''}>${body}</a>` : `<div class="tmain">${body}</div>`}${t.extra ?? ''}${more}</section>`;
+  return `<section class="${cls}" id="${esc(t.id)}"><a class="tmain" href="${esc(t.href)}"${t.band ? ' data-band-link' : ''}>${body}<span class="tgo">${icon('right')}</span></a>${more}</section>`;
+}
+export const tiles = (ts: Tile[]) => {
+  const html = ts.map(tile).filter(Boolean);
+  return html.length ? `<div class="tgrid">${html.join('')}</div>` : '';
+};
+
+export interface Row {
+  icon: string;
+  title: string;
+  hint?: string;
+  href?: string;
+  /** Inline buttons (votes, RSVP); the row is then no link. */
+  inline?: string;
+  /** data-* attributes for the row (already escaped by the caller via attrs()). */
+  data?: Record<string, string | number>;
+}
+const attrs = (d?: Record<string, string | number>) => Object.entries(d ?? {}).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('');
+/** One Rij: line icon, title, hint, then a chevron or inline buttons. */
+export function row(r: Row): string {
+  const text = `<span class="ri">${icon(r.icon)}</span><span class="rt"><b>${esc(r.title)}</b>${r.hint ? `<small>${esc(r.hint)}</small>` : ''}</span>`;
+  if (r.inline !== undefined) return `<div class="jdrow trow"${attrs(r.data)}>${text}<span class="rb">${r.inline}</span></div>`;
+  return `<a class="jdrow trow" href="${esc(r.href ?? '#')}"${attrs(r.data)}>${text}${icon('right')}</a>`;
+}
+/** A titled card of rows: groups each with an optional subheading, and Alles tonen past max. */
+export function list(id: string, title: string, groups: { name?: string; rows: string[] }[], max = 8): string {
+  const all = groups.filter(g => g.rows.length);
+  if (!all.length) return '';
+  let left = max, hidden = 0;
+  const html = all.map(g => {
+    const shown = g.rows.map(r => left-- > 0 ? r : (hidden++, r.replace(/^<(a|div) class="jdrow trow"/, '<$1 hidden class="jdrow trow"')));
+    return `${g.name ? `<h4 class="tgroup">${esc(g.name)}</h4>` : ''}${shown.join('')}`;
+  }).join('');
+  const total = all.reduce((n, g) => n + g.rows.length, 0);
+  return `<section class="jcard tlist" id="${esc(id)}"><div class="jhead"><h3>${esc(title)}${total ? ` <span class="small">· ${total}</span>` : ''}</h3></div>${html}
+    ${hidden ? `<button type="button" class="sm tall" data-all>Alles tonen</button>` : ''}</section>`;
+}
+/** Quiet links at the foot of a page. */
+export const foot = (links: { href: string; label: string }[]) =>
+  links.length ? `<footer class="tfoot">${links.map(l => `<a href="${esc(l.href)}">${esc(l.label)}</a>`).join(' · ')}</footer>` : '';
+
+/** Alles tonen inside box: show the hidden rows. The Kop's mascot plays its mood once. */
+export function bindList(box: HTMLElement) {
+  const m = box.querySelector<HTMLElement & { play?: (s: string) => void }>('.tkop akkoord-mascot[data-mood]');
+  if (m?.dataset.mood) setTimeout(() => m.play?.(m.dataset.mood!), 200);
+  box.querySelectorAll<HTMLButtonElement>('.tlist [data-all]').forEach(b => b.onclick = () => {
+    const card = b.closest('.tlist')!;
+    card.querySelectorAll<HTMLElement>('.trow[hidden]').forEach(r => r.hidden = false);
+    b.remove();
+  });
+}
+
+const CSS = `
+.tkop{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:16px;align-items:center}
+.tkop akkoord-mascot{width:64px;height:64px}
+.tkday{display:grid;place-items:center;width:64px;height:68px;border-radius:12px;background:var(--card);border:1px solid var(--line);line-height:1}
+.tkday small{font-size:12px;font-weight:700;color:var(--accent-text);letter-spacing:.04em}
+.tkday b{font:800 28px Archivo,Inter,sans-serif}
+.tkoptext{display:grid;gap:2px}
+.tkoptext h2{font-size:30px}
+.tkctx{color:var(--mut);font-size:14px}
+.tksum{margin:4px 0 0;font-size:16px}
+.troles{display:grid;gap:0}
+.troles .trow{padding:10px 0}
+.tgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.tile{display:grid;align-content:start;gap:6px;min-width:0;padding:14px 16px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.tile.wide{grid-column:span 2}
+.tile .tmain{display:grid;gap:4px;color:var(--ink);text-decoration:none;position:relative;min-width:0}
+.tile a.tmain:hover .tq,.tile a.tmain:focus-visible .tq{color:var(--accent-text)}
+.tile .tq{font-size:13px;font-weight:700;color:var(--mut)}
+.tile .tv{font:800 26px/1.15 Archivo,Inter,sans-serif;color:var(--ink);overflow-wrap:anywhere}
+.tile.accent{border-color:color-mix(in srgb,var(--acc) 45%,var(--line))}
+.tile.accent .tv{color:var(--accent-text)}
+.tile .tl{font-size:14px;color:var(--mut);overflow-wrap:anywhere}
+.tile .tgo{position:absolute;right:0;top:0;color:var(--mut)}
+.tile .tgo svg,.tmore svg{width:16px;height:16px;vertical-align:-3px}
+.tile .tmore{font-size:13.5px;justify-self:start;color:var(--accent-text);text-decoration:none;font-weight:600}.tile .tmore:hover{text-decoration:underline}
+.tile .row{gap:6px;flex-wrap:wrap}
+.tile .tsub{display:block;font-size:14px;color:var(--ink);text-decoration:none;padding:3px 0}
+.tile .tsub small{color:var(--mut)}
+.tlist .tgroup{margin:10px 0 0;font-size:13px;color:var(--mut);text-transform:none}
+.tlist .tgroup.decide{color:var(--accent-text)}
+.trow{gap:12px}
+.trow .ri{flex:none;color:var(--mut);display:grid}.trow .ri svg{width:20px;height:20px}
+.trow .rt{flex:1;min-width:0}
+.trow .rb{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.trow .rb .bkreq{flex-basis:100%}
+.tlist .tall{justify-self:start;margin-top:6px}
+.tfoot{color:var(--mut);font-size:14px}
+.toff{display:flex;gap:10px;align-items:center;padding:10px 14px;border:1px dashed var(--line);border-radius:12px;color:var(--mut)}
+@media(max-width:1100px){.tgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){
+  .tgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .tile.wide{grid-column:1/-1}
+  .tile{padding:12px}
+  .tile .tv{font-size:22px}
+  .tkop{grid-template-columns:auto minmax(0,1fr) auto;gap:10px}
+  .tkop akkoord-mascot{width:44px;height:44px}
+  .tkday{width:48px;height:52px}.tkday b{font-size:22px}
+  .tkoptext h2{font-size:24px}
+  .tksum{font-size:15px}
+  .trow:has(.rb){flex-wrap:wrap}.trow .rb{flex-basis:100%;justify-content:flex-start}
+}
+@media(max-width:380px){.tgrid{grid-template-columns:1fr}}
+`;
+let styled = false;
+export function style() {
+  if (styled || typeof document === 'undefined') return;
+  styled = true;
+  const s = document.createElement('style'); s.textContent = CSS; document.head.append(s);
+}

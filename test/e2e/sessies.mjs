@@ -95,7 +95,7 @@ try{
   await b.go('/vandaag');
   check(await b.until(points),'another member still has their reminder');
   await call(b,'POST','/api/played',{day:ev.day,kind:ev.kind,event:id,items:[{song}]});
-  await b.click('#jdRefresh');
+  await b.go('/vandaag'); // Vandaag has no Vernieuwen button (UX §4ad): open it again
   check(await b.until("return jdWrapUp.hidden && !jdWrapUp.childElementCount && jdWrapUp.getAttribute('aria-busy')==='false'"),'logging settles the latest session');
   finish();
 }catch(e){finish(e)}

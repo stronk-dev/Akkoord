@@ -1050,3 +1050,11 @@ web/src/app/datarights.ts       ik
 web/src/app/notify.ts           ik
 web/src/app/talkview.ts         ik
 web/src/app/lineup.ts           ik
+
+# ---- the start page, Vandaag (UX §4ad, start.go, tiles.ts) ----
+internal/server/start.go         vandaag thuis tiers offline install journeys catchup gear needs bemiddeling
+internal/server/start_test.go    NONE
+web/src/app/today.ts             vandaag thuis offline wbw crew invaller practice trust admin
+web/src/app/tiles.ts             vandaag thuis
+web/src/app/tiles.test.ts        NONE
+test/e2e/vandaag.mjs             SELF

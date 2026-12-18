@@ -1,7 +1,7 @@
 // Browser test of a home without a band and the ways in and out of one
 // (docs/PERSONAS.md §2.4–2.6; tiers.go homeRoutes, fanrequests.go):
 //   - aanhang stops following their only band from the band menu (Niet meer
-//     volgen): out of the band, still signed in with an empty home (Ik, own
+//     volgen): out of the band, still signed in with the no-band start page (Ik, own
 //     Gesprekken under Overleg, the bell and how to get back into a band);
 //   - a lid leaves through the Overdracht: as oud-lid the Afscheid page offers
 //     her home; she edits her Muzikantkaart, opens the Prikbord and Gesprekken,
@@ -65,14 +65,14 @@ try {
   check(await J.until(`return document.querySelector('dialog[open]')?.textContent.includes('Je blijft ingelogd')`), 'aanhang: the confirmation says it is the last band and they stay signed in');
   await shot(J, 'nietmeervolgen-390');
   await confirm(J);
-  check(await J.until(`return !!document.querySelector('#waitTitle[data-none]')&&!!document.getElementById('waitBack')`, 9000), 'aanhang: left the only band, the empty home explains the way back', await J.ev(`return location.pathname`));
+  check(await J.until(`return document.getElementById('vToday').classList.contains('active')&&!!document.querySelector('#tErbij [data-code]')&&!!document.querySelector('#tErbij a[href="/aanvragen"]')&&document.querySelector('.tkctx')?.textContent.includes('geen band')`, 9000), 'aanhang: left the only band, the no-band start page shows the ways back in', await J.ev(`return location.pathname`));
   check(await tierOf(J) === 'geen', 'aanhang: still signed in, in no band');
   check((await call(J, 'GET', '/api/account')).status === 200 && (await call(J, 'GET', '/api/songs')).status === 403 && (await call(J, 'GET', '/api/prikbord')).status === 403, 'no band: the account answers, nothing else');
   // Their own Gesprekken stay theirs in no band (route C): Ik and Overleg, and the bell.
-  check(JSON.stringify(await railShown(J)) === '["overleg","ik"]', 'no band: Overleg (own Gesprekken) and Ik in the rail', await railShown(J));
+  check(JSON.stringify(await railShown(J)) === '["vandaag","overleg","ik"]', 'no band: Vandaag, Overleg (own Gesprekken) and Ik in the rail', await railShown(J));
   check(await J.ev(`return document.getElementById('srchBtn')?.hidden!==false&&!document.getElementById('noticeBtn').hidden`), 'no band: no search, but the bell in the header');
-  await both(J, 'geenband', '#waitIk');
-  await J.click('#waitIk');
+  await both(J, 'geenband', '#tErbij');
+  await J.click('nav.rail a[data-nav=ik]');
   check(await J.until(`return location.pathname==='/ik/instellingen'&&document.getElementById('vIk').classList.contains('active')&&!!document.querySelector('#ikAccount #personal')`), 'no band: Ik opens on Instellingen, with Account', await J.ev(`return location.pathname`));
   check(await J.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join(',')`) === 'instellingen' && await J.ev(`const g=[...document.querySelectorAll('#ikGroups .sgroup')].map(g=>g.dataset.group);return !g.includes('jij')&&!g.includes('privacy')&&g.includes('account')&&g.includes('ingrijpend')`), 'no band: Ik shows only Instellingen, without Jij in de band or Privacy');
   await both(J, 'geenband-ik');
@@ -117,6 +117,12 @@ try {
   check((await call(S, 'GET', '/api/songs')).status === 403 && (await call(S, 'GET', '/api/convs')).status === 403, 'oud-lid: the band stays closed');
   await S.go('/planner');
   check(await S.until(`${path}==='/afscheid'`), 'oud-lid: a band page leads to Afscheid');
+  // `/` is her start page: the ways back in, her card and the farewell, nothing new from the band.
+  await S.go('/');
+  check(await S.until(`${path}==='/vandaag'&&!!document.querySelector('#tErbij')&&!!document.querySelector('#tAfscheid a[href$="/afscheid"]')&&!!document.querySelector('#tKaart')`, 9000), 'oud-lid: the start page has Erbij komen, the Muzikantkaart and Afscheid', await S.ev(`return [location.pathname, ...[...document.querySelectorAll('#vToday .tile')].map(t=>t.id+'>'+[...t.querySelectorAll('a')].map(a=>a.getAttribute('href')).join(','))].join(' | ')`));
+  check(await S.ev(`return !document.querySelector('#tStraks,#jdCatchup,#jdWrapUp')`), 'oud-lid: no Straks, Gemist or Afronden of the band');
+  check((await railShown(S)).includes('vandaag'), 'oud-lid: Vandaag in the rail');
+  await both(S, 'oudlid-start', '#tErbij');
 
   // ---- Aanhang worden from the public band page (U21), withdraw (U10) ----
   const pg = (await call(A, 'PUT', '/api/band/page', { public: { on: true } })).j;
@@ -142,7 +148,7 @@ try {
     await A.ev(`return [location.pathname, document.getElementById('approvals')?.hidden, document.getElementById('approvals')?.textContent.slice(0,300)]`));
   await V.click('#waitWithdraw');
   await confirm(V);
-  check(await V.until(`return !!document.querySelector('#waitTitle[data-none]')`, 9000), 'waiting: withdrawn, still signed in with the empty home');
+  check(await V.until(`return !!document.querySelector('#vToday.active #tErbij')`, 9000), 'waiting: withdrawn, still signed in with the no-band start page');
   check(await A.until(`return !document.querySelector('#approvals [data-page]')`, 9000), 'lid: the withdrawn request is gone (live)', await A.ev(`return document.getElementById('approvals')?.textContent.slice(0,300)`));
 
   const W = await page();

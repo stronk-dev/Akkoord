@@ -51,7 +51,7 @@ try {
       await P.ev(`document.querySelector('[data-a=seen]')?.click()`);
     }],
     practice: [`/oefenen?bron=song:${song}`],
-    today: ['/vandaag', P => ready(P, `!!document.querySelector('#jdNext .jdrow')`)],
+    today: ['/vandaag', P => ready(P, `!!document.querySelector('#tStraks a.tmain')`)],
     recordings: ['/opnames', async P => {
       await ready(P, `document.querySelectorAll('#rList .rl-s').length===3`);
       await P.ev(`const row=document.querySelectorAll('#rList .rl-s')[1];if(!row.classList.contains('open'))row.querySelector('.rl-sh').click()`);
