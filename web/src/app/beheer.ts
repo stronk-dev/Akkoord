@@ -260,6 +260,9 @@ ${lifecycleCSS}
 .admwrap :is(#admPushBox,#admAgendaBox,#admAccess)>section{height:100%;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:14px}
 #bandPausedBar{grid-column:1/-1;grid-row:2;display:flex;gap:10px;align-items:center;justify-content:center;padding:8px 12px;background:var(--acc);color:#fff;font-weight:600}
 #bandPausedBar[hidden]{display:none}
+body:has(#bandPausedBar:not([hidden])){grid-template-rows:auto auto minmax(0,1fr)}
+body:has(#bandPausedBar:not([hidden])) nav.rail,body:has(#bandPausedBar:not([hidden])) main,body:has(#bandPausedBar:not([hidden])) #insp{grid-row:3}
+@media (max-width:700px){body:has(#bandPausedBar:not([hidden])){grid-template-rows:auto auto minmax(0,1fr) auto}body:has(#bandPausedBar:not([hidden])) nav.rail{grid-row:4}}
 #bandPausedBar[data-state=grace]{background:var(--card);color:var(--ink);border-bottom:2px solid var(--acc)}
 `;
 let styled = false;
@@ -1522,7 +1525,7 @@ function drawPausedBar() {
   if (!el) { el = document.createElement('div'); el.id = 'bandPausedBar'; el.setAttribute('role', 'status'); $('inbox').after(el) }
   el.hidden = false;
   el.dataset.state = p.state;
-  el.innerHTML = `${icon(p.state === 'grace' ? 'warn' : 'lock')}<span>${bandStateText(p)}${p.note ? ` Bericht van de beheerder: “${esc(p.note)}”` : ''}</span>`;
+  el.innerHTML = `${icon(p.state === 'grace' ? 'warn' : 'lock')}<span>${bandStateText(p)}${p.note && p.reason !== 'shutdown' ? ` Bericht van de beheerder: “${esc(p.note)}”` : ''}</span>`; // shutdown: its notice is in the bar on top (about.ts)
 }
 
 // The header button for admins (16 Dec): a lock icon

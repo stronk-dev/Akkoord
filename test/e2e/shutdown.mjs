@@ -28,7 +28,12 @@ const plusDays = (d, n) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(
 const song = n => ({ body: `Title: ${n}\nKey: C\n\n[Couplet]\nC        G\nla la la la\n` });
 const NOTICE = 'Ik stop met deze server. Vraag gerust hoe je verder kunt.';
 // Two clicks on an armed button (the first asks "Echt …?").
-const twice = async (p, sel) => { await p.ev(`document.querySelector(${JSON.stringify(sel)}).click()`); await sleep(150); await p.ev(`document.querySelector(${JSON.stringify(sel)}).click()`) };
+const twice = async (p, sel) => {
+  const q = JSON.stringify(sel);
+  await p.ev(`document.querySelector(${q}).click()`);
+  check(await p.until(`return document.querySelector(${q})?.textContent.startsWith('Echt')`, 4000), `${sel} asks first`);
+  await p.ev(`document.querySelector(${q}).click()`);
+};
 
 try {
   const A = await page(), B = await page();
@@ -87,8 +92,13 @@ try {
     const r = await B.ev(`const r=await fetch(${JSON.stringify(p)});const b=new Uint8Array(await r.arrayBuffer());return r.status+':'+String.fromCharCode(b[0],b[1])`);
     check(r === '200:PK', `read-only: ${p} still downloads`, r);
   }
-  await B.size(390, 844);
-  await shot(B, 'readonly-390');
+  for (const w of [1440, 390]) {
+    await B.size(w, w === 390 ? 844 : 900);
+    await sleep(200);
+    const g = await B.ev(`const r=document.getElementById('bandPausedBar').getBoundingClientRect(),m=document.querySelector('main').getBoundingClientRect();return {w:r.width,h:r.height,bottom:r.bottom,main:m.top}`);
+    check(g.w >= w - 100 && g.h < 200 && g.main >= g.bottom - 1, `${w}: the read-only bar is a row above the page`, g);
+    await shot(B, `readonly-${w}`);
+  }
 
   // ---- cancel ----
   await view(390);
@@ -101,8 +111,8 @@ try {
   await view(1440);
   check(await A.ev(`return document.querySelector('[data-check=second_admin]')?.dataset.ok==='true'&&document.querySelector('#admHandoverForm select')?.textContent.includes('Bram')`), 'two admins: Bram can take over');
   await twice(A, '#admHandoverGo');
-  check(await A.until(`return location.pathname==='/'||!location.pathname.startsWith('/beheer')`, 10000), 'Anna leaves Beheer');
-  check((await call(A, 'GET', '/api/admin')).status === 404, 'Anna is no longer admin');
+  check(await A.until(`return location.pathname!=='/beheer'&&document.body.dataset.ready==='1'`, 10000), 'Anna leaves Beheer');
+  check(await A.until(`return (await fetch('/api/admin')).status===404`, 5000), 'Anna is no longer admin');
   check(cli('list', '-admins').includes('Bram') && !cli('list', '-admins').includes('Anna'), 'Bram is the admin now');
 
   // ---- closed after the last day (planned from the CLI, dates moved back in the database) ----

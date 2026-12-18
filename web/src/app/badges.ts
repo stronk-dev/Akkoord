@@ -42,7 +42,7 @@ const PAUSE: Record<string, string> = {
 export function bandStateText(s: { state: string; reason?: string }): string {
   if (s.state === 'grace') return 'Het plan van deze band is afgelopen. Alles werkt nog; na de respijttijd gaat de band terug naar Basis. Er gaat niets verloren. Zie Band → Bandinstellingen → Plan en gebruik.';
   if (s.reason === 'rustend') return 'Deze band rust: alles is alleen-lezen. Lezen, afspelen, de Bandkroniek en alles downloaden werkt; twee leden van toen (of het enige lid) kunnen de band wekken onder Band → Bandinstellingen.';
-  if (s.reason === 'shutdown') return 'Deze server stopt: alle bands zijn nu alleen-lezen. Lezen, afspelen en downloaden werkt tot en met de laatste dag. Download wat je wilt bewaren: Ik → Account → Mijn gegevens downloaden, en als lid ook Band → Bandinstellingen → Exporteren.';
+  if (s.reason === 'shutdown') return 'Deze server stopt: alle bands zijn alleen-lezen. Lezen, afspelen en downloaden werkt nog tot en met de laatste dag.';
   if (s.reason === 'plan') return 'Het plan van deze band is verlopen: de band is alleen-lezen. Lezen, afspelen en downloaden werkt nog, er gaat niets verloren; wijzigen, uploaden en uitnodigen kan pas weer als de beheerder de band weer aanzet.';
   return 'De beheerder van deze server heeft deze band op pauze gezet: de band is alleen-lezen. Lezen, afspelen en downloaden werkt nog, er gaat niets verloren; wijzigen, uploaden en uitnodigen kan even niet.';
 }
