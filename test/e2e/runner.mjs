@@ -120,6 +120,8 @@ const JOBS = {
   // In memoriam, deletion for next of kin (Anna becomes admin by the CLI) and the farewell in Account verwijderen.
   // Long-unused accounts in Beheer (Anna becomes admin by the CLI; sessions aged with sqlite3).
   inactive:       { est: 30,  setup: c => [c.newBand('Wolven'), c.direct(1), c.direct(1), c.bin, c.db] },
+  // Stopping the server and handing it over (Anna becomes admin by the CLI; the last day is moved back with sqlite3).
+  shutdown:       { est: 60,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
   memoriam:       { est: 45,  setup: c => [c.newBand('Wolven'), c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] },
   tracks:         { est: 40,  setup: c => [c.newBand('Sporenband'), c.newBand('Buurband')] },
   performance:    { est: 21,  setup: c => [c.newBand('Timingband'), c.direct(1)] },

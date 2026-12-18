@@ -15,6 +15,7 @@ import { drawPartPolicy, partPolicyCSS } from './partpolicy.ts';
 import { catalogueAdmin, catalogueWhere } from './catalogueadmin.ts';
 import { drawServerTab } from './about.ts';
 import { drawMailAdmin } from './adminmail.ts';
+import { drawLifecycle, lifecycleCards, lifecycleCSS, type Shutdown } from './adminlifecycle.ts';
 
 interface Pause { on: boolean; message: string }
 interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number; push: boolean; public_agenda: boolean; default_plan: string; plan_grace_days: number; inactive_months: number }
@@ -22,7 +23,7 @@ type Parts = 'auto'|'request'|'off';
 interface Features { parts: Parts; video:boolean; alignment:boolean; live:boolean }
 interface Ceilings extends Omit<Features,'parts'> { parts_workspace?:number; parts:boolean; parts_online:boolean; media:boolean; max_recording_mb:number; max_media_mb:number; media_quota_mb:number }
 interface Plan extends Features { max_file_mb:number; rev:number; key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number; description?: string; offered?: boolean }
-interface Overview extends Attention { ceilings: Ceilings; config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number }
+interface Overview extends Attention { ceilings: Ceilings; config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number; shutdown?: Shutdown | null }
 interface Snap { id?: number; who?: string; text: string; at?: number; reported?: boolean }
 interface Report { id: number; kind: string; target: number; target_label: string; target_band?: string; reporter: string; category: string; note?: string; snapshot: Snap[]; state: 'open' | 'actioned' | 'dismissed'; decided_by?: string; decided_at?: number; at: number; probation?: boolean; hidden?: boolean; frozen_until?: number; band_state?: string }
 interface ModEntry { id: number; at: number; actor: string; action: string; target: string; report?: number; reason?: string }
@@ -30,7 +31,7 @@ interface Held { ref: string; band: string; band_id: number; by: string; tier: s
 interface Trust { probation_until?: number; frozen_until?: number; invited_by?: string[]; actions?: number }
 interface PlanReq { id: number; band: number; band_name: string; current_plan: string; by: string; plan: string; plan_label: string; note: string; state: string; created: number; decided_by?: string; decision_note?: string; decided_at?: number }
 interface Req { id: number; state: string; name: string; band: string; note: string; contact?: string; created: number; expires: number; decided_by?: string; decided_at?: number; decision_note?: string; same_client: number; band_id?: number }
-interface BandState { state: 'active' | 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend'; note?: string; since?: number }
+interface BandState { state: 'active' | 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend' | 'shutdown'; note?: string; since?: number }
 interface ABand { rev:number; effective:Features; overrides:Partial<Features>; recordings:number; media:number; id: number; name: string; slug: string; members: number; storage: number; parts_bytes?: number; plan: string; allowed: boolean; status: BandState; created: number; last_active?: number; badges: Badge[]; invite_review?: boolean; plan_until?: number }
 interface Acct { email?:string; has_password:boolean; passkeys:number; last_active?:number; id: number; name: string; names: string[]; bands: string[]; username?: string; admin: boolean; created: number; trust?: Trust; mediator?: boolean; deleted?: boolean; last_lid?: string[] }
 interface Entry { category:string; id: number; at: number; actor: string; action: string; target: string; detail?: string }
@@ -61,6 +62,7 @@ const ACTION: Record<string, string> = {
   'plein-create': 'plein gemaakt', 'plein-open': 'plein goedgekeurd', 'plein-afgewezen': 'plein afgewezen', 'plein-update': 'plein bijgewerkt',
   account_delete: 'account verwijderd (door zichzelf)', account_delete_kin: 'account verwijderd (voor nabestaanden)', account_delete_inactive: 'account verwijderd (lang niet gebruikt)', band_memoriam: 'in memoriam gezet', band_memoriam_undo: 'in memoriam teruggedraaid', band_orphaned: 'band zonder lid, alleen-lezen', policy: 'beleid gewijzigd', policy_reset: 'beleid terug naar sjabloon',
   problem_done: 'melding afgehandeld', problem_open: 'melding weer open',
+  shutdown: 'server stoppen gepland', shutdown_cancel: 'server stoppen afgeblazen', admin_handover: 'beheer overgedragen',
 };
 
 const CSS = `
@@ -71,6 +73,7 @@ ${workerCSS}
 ${linkedCSS}
 ${runsCSS}
 ${partPolicyCSS}
+${lifecycleCSS}
 #vAdmin{overflow:auto;width:100%;container:admin / inline-size}
 #vAdmin.active{display:block}
 .admwrap{width:100%;max-width:1024px;margin:0 auto;padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-content:start;overflow-wrap:anywhere}
@@ -363,7 +366,7 @@ async function drawTab() {
   const band=positive(params.get('band'));
   switch(tab) {
     case 'overzicht': {
-      panel.innerHTML='<div id="admDashboard"></div><div class="admpanel" id="admEmergency"></div><div id="admBroadcast"></div>';
+      panel.innerHTML=lifecycleCards(ov.admins,ov.shutdown)+'<div id="admDashboard"></div><div class="admpanel" id="admEmergency"></div><div id="admBroadcast"></div>';
       drawPauses($('admEmergency'));
       const task=dashboard($('admDashboard'),ov,adm,ago);
       panel.querySelector<HTMLButtonElement>('[data-refresh]')!.onclick=()=>void reload();
@@ -378,6 +381,7 @@ async function drawTab() {
     case 'logboek': await drawLog(panel);break;
     case 'machines': await drawMachines(panel);break;
     case 'server': {
+      if(view==='overdragen'){await drawLifecycle(panel,adm,saved,()=>void reload());break}
       const shortcuts=[['admHealth','Status'],['admPartPolicy','Partijen'],['admJobs','Verwerking'],['admCatalogue','Liedjes'],['admAccess','Toegang'],['admPushBox','Meldingen'],['admMailBox','E-mail'],['admAgendaBox','Agenda']];
       panel.innerHTML=`<div class="admrow">${shortcuts.map(([id,label])=>`<button class="sm" data-jump="${id}">${label}</button>`).join('')}${link('Machines','machines',{},'admjump')}</div>
         <div id="admHealthBox"></div><section class="admcard" id="admPartPolicy"></section>

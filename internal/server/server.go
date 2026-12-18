@@ -417,7 +417,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.invallerEndRoutes(mux)
 	go s.sweepReclaims()
 
-	return Handler{Handler: securityHeaders(bandPrefix(csrf(mux))), hub: s.streams, jobs: s.jobs, push: s.push}
+	return Handler{Handler: securityHeaders(s.closedGate(bandPrefix(csrf(mux)))), hub: s.streams, jobs: s.jobs, push: s.push}
 }
 
 // serveBrand serves logo, favicons and app icons. Names are stable, so cache

@@ -874,3 +874,16 @@ internal/store/admin_pages.go   inactive
 internal/store/datarights.go    inactive
 web/src/app/beheer.ts           inactive
 test/e2e/inactive.mjs           SELF
+
+# ---- Server shutdown and hand-over (U31) ----
+internal/store/shutdown.go       shutdown admin
+internal/server/shutdown.go      shutdown admin
+internal/server/shutdown_test.go NONE
+cmd/akkoord/shutdown_test.go     NONE
+internal/server/about.go         shutdown
+web/src/app/adminlifecycle.ts    shutdown admin
+web/src/app/about.ts             shutdown
+web/src/app/badges.ts            shutdown
+web/src/app/adminlists.ts        shutdown admin
+web/src/app/security.ts          shutdown
+test/e2e/shutdown.mjs            SELF
