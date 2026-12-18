@@ -77,7 +77,7 @@ if [[ ${1-} == --job ]]; then
 fi
 
 cd "$(dirname "$0")/../.."
-host=${REMOTE:?Set REMOTE to a trusted SSH host}
+pool=${REMOTE:?Set REMOTE to a trusted SSH host, or a list such as hostA,hostB:6}
 only=${ONLY-}
 shots=${REMOTE_SHOTS:-0}
 mode=${1:-browser}
@@ -91,7 +91,7 @@ if [[ "$mode" == verify && -n "$only" ]]; then
   exit 2
 fi
 [[ "$mode" == verify || "$mode" == browser || "$mode" == gallery ]] || exit 2
-[[ "$host" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$ && "$only" =~ ^[a-zA-Z0-9_,]*$ && "$shots" =~ ^[01]$ ]] ||
+[[ "$pool" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*(:[1-9])?(,[a-zA-Z0-9_][a-zA-Z0-9_.@-]*(:[1-9])?)*$ && "$only" =~ ^[a-zA-Z0-9_,]*$ && "$shots" =~ ^[01]$ ]] ||
   { echo 'Invalid REMOTE, ONLY or REMOTE_SHOTS' >&2; exit 2; }
 if [[ "$mode" == gallery ]]; then
   [[ -z "$only" ]] || { echo "Use SHOT_VIEWS instead of ONLY for screenshots" >&2; exit 2; }
@@ -101,13 +101,33 @@ if [[ "$mode" == gallery ]]; then
 fi
 git diff --quiet HEAD -- || { echo 'Commit tracked changes before testing HEAD remotely.' >&2; exit 2; }
 commit=$(git rev-parse --verify HEAD)
-echo "Testing $commit on $host" >&2
-
 # The privileged side only starts a bounded transient unit. Extraction and
-# the whole repository run under a temporary uid. One unit per host.
+# the whole repository run under a temporary uid. REMOTE is a pool of hosts,
+# each with a number of slots (host:N, default REMOTE_SLOTS or 3): units
+# akkoord-e2e-1..N, each with its own CPU, memory and time caps and its own
+# network namespace. The run takes the first free slot in pool order and waits
+# up to 40 minutes when all are busy.
+defslots=${REMOTE_SLOTS:-3}
+[[ "$defslots" =~ ^[1-9]$ ]] || { echo 'REMOTE_SLOTS must be 1 to 9' >&2; exit 2; }
+host= slot=
+for t in $(seq 80); do
+  IFS=, read -ra hosts <<<"$pool"
+  for entry in "${hosts[@]}"; do
+    h=${entry%%:*} n=$defslots
+    [[ "$entry" == *:* ]] && n=${entry##*:}
+    free=$(ssh -T -o BatchMode=yes -o ConnectTimeout=10 "$h" \
+      "for i in \$(seq $n); do systemctl is-active -q akkoord-e2e-\$i || { echo \$i; break; }; done" </dev/null 2>/dev/null) || continue
+    [[ "$free" =~ ^[1-9]$ ]] && { host=$h slot=$free; break 2; }
+  done
+  [[ $t == 1 ]] && echo "All test slots in $pool are busy; waiting for one." >&2
+  sleep 30
+done
+[[ -n "$host" ]] || { echo "No free test slot in $pool after 40 minutes." >&2; exit 75; }
+echo "Testing $commit on $host, slot $slot" >&2
+
 remote() {
   ssh -T -o BatchMode=yes -o ConnectTimeout=10 "$host" \
-    "systemd-run --quiet --collect --wait --pipe --unit=akkoord-e2e \
+    "systemd-run --quiet --collect --wait --pipe --unit=akkoord-e2e-$slot \
     -p DynamicUser=yes -p TemporaryFileSystem=/work:size=4G,mode=1777 \
     -p PrivateTmp=disconnected -p ProtectSystem=strict -p ProtectHome=tmpfs \
     -p PrivateDevices=yes -p NoNewPrivileges=yes -p LimitCORE=0 \
