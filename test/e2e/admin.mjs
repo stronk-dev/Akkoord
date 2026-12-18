@@ -122,6 +122,63 @@ try {
   check(await A.until(`const j=document.querySelector('#admSetup [data-journey=liedjes]');return j&&j.dataset.state==='deels'&&j.querySelector('[data-item=Deezer]')?.dataset.on==='false'&&j.querySelector('[data-setup-action]').textContent.includes('Deezer aanzetten')`),'an explicit Deezer opt-out stays off and makes the card Deels');
   const k2 = (await call(A,'GET','/api/admin/song-lookup')).j;
   await call(A,'PUT','/api/admin/song-lookup',{rev:k2.rev,deezer:true});
+
+  // ---- Verbinding testen: each fixed host once, a cause per host in words ----
+  await A.size(1440,900);
+  await A.go('/beheer');
+  check(await A.until(`return !!document.querySelector('#admNetCheck [data-netcheck-run]') && !document.querySelector('#admNetCheck [data-host]')`),'Verbinding testen waits for the admin (no probe on load)');
+  await A.click('#admNetCheck [data-netcheck-run]');
+  const net = await A.until(`const rows=[...document.querySelectorAll('#admNetCheck [data-host]')];return rows.length>=15&&rows.map(r=>({host:r.dataset.host,cause:r.dataset.cause,text:r.textContent.replace(/\s+/g,' ').trim()}))`, 20000);
+  check(!!net && net.every(r=>['ok','dns','blocked','tls','http','redirect','other'].includes(r.cause) && r.text.includes(r.host) && r.text.length>20)
+    && ['ftp.musicbrainz.org','huggingface.co','zenodo.org','api.deezer.com','itunes.apple.com','fcm.googleapis.com'].every(h=>net.some(r=>r.host===h)),'Verbinding testen: every fixed host reports reachable or a cause in words', net);
+  const unreach = (net||[]).filter(r=>r.cause!=='ok').map(r=>r.host);
+  const songsNote = await A.ev(`return document.querySelector('#admSetup [data-journey=liedjes] [data-item=Verbinding]')?.textContent||''`);
+  const songHosts = ['musicbrainz.org','coverartarchive.org','itunes.apple.com','www.youtube.com','api.deezer.com'].filter(h=>unreach.includes(h));
+  check(songHosts.length ? songHosts.every(h=>songsNote.includes(h)) && /niet bereiken|niet vinden|Beveiligde verbinding|foutcode|vaste lijst|onbekende reden/.test(songsNote)
+    && await A.ev(`return document.querySelector('#admSetup [data-journey=liedjes]').dataset.state==='deels'`) : !songsNote,
+    'Server inrichten marks Liedjes vinden with the unreachable hosts it uses', {unreach,songsNote});
+  if (process.env.E2E_SHOTS) for (const w of [1440,390]) { await A.size(w,w===390?844:900); await A.ev(`document.getElementById('admNetCheck').scrollIntoView()`); await A.shot(process.env.E2E_SHOTS+'/netcheck-'+w+'.png') }
+
+  // ---- Catalogue progress: step, bar and measured facts; causes in words ----
+  // The status is stubbed in the page: a real MusicBrainz build takes hours.
+  await A.size(1440,900);
+  const realCat = (await call(A,'GET','/api/admin/catalogue')).j;
+  const T = Math.floor(Date.now()/1000);
+  const running = {...realCat, config:{...realCat.config, musicbrainz:true, chordonomicon:true}, datasets: realCat.datasets.map(d=>
+    d.id==='musicbrainz' ? {...d, running:true, progress:{phase:'import',step:4,steps:7,done:38,total:100,rows:12400000,table:'recording',rate:1,started:T-4000,phase_started:T-3000,moved:T}} :
+    d.id==='chordonomicon' ? {...d, error:'Deze server kan huggingface.co niet bereiken (uitgaand verkeer geblokkeerd?).', cause:'blocked', host:'huggingface.co', failed:T,
+      progress:{phase:'resolve',step:1,steps:5,started:T,phase_started:T,moved:T}} : d)};
+  await A.ev(`window.__cat=${JSON.stringify(running)};window.__catHits=0;const o=window.fetch;
+    window.fetch=(u,opt)=>{if(String(u).endsWith('/api/admin/catalogue')&&(!opt||!opt.method||opt.method==='GET')){window.__catHits++;
+      return Promise.resolve(new Response(JSON.stringify(window.__cat),{status:200,headers:{'Content-Type':'application/json'}}))}return o(u,opt)}`);
+  await tab(A,'server');
+  const prog = await A.until(`const b=document.querySelector('#admIndex [data-ds=musicbrainz]');return b&&b.dataset.running==='1'&&{head:b.querySelector('[data-ds-head]')?.textContent,
+    pct:b.querySelector('progress')?.value,pctText:b.querySelector('[data-ds-pct]')?.textContent,detail:b.querySelector('[data-ds-detail]')?.textContent,
+    poll:document.querySelector('#admIndex [data-poll]')?.textContent,refresh:document.querySelector('#admIndex [data-refresh-index]').disabled}`);
+  check(prog?.head==='Bezig · stap 4 van 7 · importeren (tabel recording)' && prog.pct===38 && prog.pctText==='38 %'
+    && /38 % van het archief gelezen · 12,4 mln\. regels · nog ca\. 1 min · gestart \d\d:\d\d · bezig sinds 1 u \d+ min/.test(prog.detail)
+    && /Ververst elke 10 s/.test(prog.poll) && prog.refresh===false,'a running build shows its step, table, bar, rows, estimate and start, refreshed every 10 s; the others can still start', prog);
+  const fail = await A.ev(`const b=document.querySelector('#admIndex [data-ds=chordonomicon]');return {head:b.querySelector('[data-ds-head]').textContent,alert:b.querySelector('[role=alert]')?.textContent,btn:!!b.querySelector('[data-ds-net] [data-netcheck-run]')}`);
+  check(/^Mislukt · .* · tijdens release controleren$/.test(fail.head) && /huggingface\.co niet bereiken \(uitgaand verkeer geblokkeerd\?\)/.test(fail.alert) && fail.btn && !/serverlog/.test(fail.alert),
+    'a blocked download names the host and the cause and offers Verbinding testen', fail);
+  for (const w of [1440,390]) {
+    await A.size(w,w===390?844:900);
+    await A.ev(`document.getElementById('admIndex').scrollIntoView()`);
+    check(await A.ev(`const c=document.querySelector('#admCatalogue');return c.scrollWidth<=c.clientWidth+1&&document.querySelector('#admIndex progress').getBoundingClientRect().right<=innerWidth+1`),'catalogue progress fits '+w);
+    if (process.env.E2E_SHOTS) await A.shot(process.env.E2E_SHOTS+'/catalogue-progress-'+w+'.png');
+  }
+  await A.size(1440,900);
+  await A.click('#admIndex [data-ds=chordonomicon] [data-netcheck-run]');
+  const catNet = await A.until(`const r=[...document.querySelectorAll('#admIndex [data-ds=chordonomicon] [data-host]')].map(x=>x.dataset.host);return r.length&&r`, 20000);
+  check(!!catNet && catNet.includes('huggingface.co') && catNet.includes('ftp.musicbrainz.org') && !catNet.includes('api.deezer.com'),'the catalogue card tests only the dataset hosts', catNet);
+  // The build finishes: the next 10 s poll redraws the card, then polling stops.
+  const doneCat = {...running, datasets: running.datasets.map(d=>d.id==='musicbrainz' ? {...d, running:false, rows:5, last:T, progress:undefined} : d)};
+  await A.ev(`window.__cat=${JSON.stringify(doneCat)}`);
+  check(await A.until(`return /^Bijgewerkt /.test(document.querySelector('#admIndex [data-ds=musicbrainz] [data-ds-head]')?.textContent||'') && !document.querySelector('#admIndex [data-poll]').textContent`, 14000),'a finished build shows Bijgewerkt and the 10 s refresh ends');
+  const hits = await A.ev(`return window.__catHits`);
+  await sleep(11000);
+  check(await A.ev(`return window.__catHits`) === hits,'no status requests while nothing builds');
+  await A.go('/beheer');
   await A.size(1366,844);
 
   // ---- pause invites: Bas's invite shows the message; unpause ----

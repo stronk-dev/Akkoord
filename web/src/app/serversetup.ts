@@ -3,15 +3,17 @@
 // states can be tested without a browser. Every action opens an existing
 // Beheer control; nothing here changes a setting or starts a download.
 
+import { short, NETWORK, type DatasetStatus } from './catstatus.ts';
+
 export interface SetupFacts {
   lookup?: { deezer:boolean; spotify:boolean; youtube:boolean };
   catalogue?: {
     available?:boolean; free?:number;
     config:{ musicbrainz:boolean; chordonomicon:boolean; choco:boolean };
-    datasets:{ id:string; download:number; need?:number; rows:number; running:boolean; error?:string }[];
+    datasets:(Partial<DatasetStatus> & { id:string; download:number; rows:number; running:boolean })[];
     // Where the index lives (M03): on this server, on the storage worker, or
     // off after the worker's access was revoked.
-    location?:{ where:'local'|'worker'|'off'; worker?:{ free:number; datasets:{ id:string; rows:number; running:boolean; error?:string }[] } };
+    location?:{ where:'local'|'worker'|'off'; worker?:{ free:number; datasets:(Partial<DatasetStatus> & { id:string; rows:number; running:boolean })[] } };
   };
   push:boolean; agenda:boolean;
   origin?:string; // this server's address, for the Spotify redirect URI hint
@@ -20,8 +22,10 @@ export interface SetupFacts {
     stems_worker?:{ paused?:boolean; model?:string; stale?:boolean } };
   storage?: { default:string; s3:boolean; worker?:{ healthy:boolean; revoked:boolean } };
   parts:{ available:boolean; online:boolean };
+  // The result of "Verbinding testen", once the admin ran it on this page.
+  net?:{ host:string; group:string; use:string; cause:string; text:string }[];
 }
-export type Need = 'sleutel'|'schijfruimte'|'werker'|'instelling'|'serverprogramma';
+export type Need = 'sleutel'|'schijfruimte'|'werker'|'instelling'|'serverprogramma'|'netwerk';
 export interface SetupItem { label:string; on:boolean; note?:string; need?:Need; optional?:boolean; to:string; action:string }
 export type SetupState = 'aan'|'deels'|'uit'|'onbekend';
 export interface Journey { id:string; title:string; state:SetupState; items:SetupItem[]; action:{ label:string; to:string } }
@@ -31,7 +35,7 @@ const TO = {
   lookup:url('server','admDiscovery'), index:url('server','admIndex'), push:url('server','admPushBox'),
   agenda:url('server','admAgendaBox'), about:url('publiek','admAbout'), health:url('server','admHealth'),
   backup:url('server','admBackup'), storage:url('server','admStorage'), mirror:url('server','admMirror'),
-  compute:url('server','admCompute'),
+  compute:url('server','admCompute'), net:url('overzicht','admNetCheck'),
 };
 export function bytes(n:number) {
   const k = n >= 1e9 ? 1e9 : 1e6;
@@ -58,10 +62,14 @@ function dataset(c:NonNullable<SetupFacts['catalogue']>, id:string):SetupItem {
     note:'Uit: de opslagwerker is ingetrokken. Kies waar de catalogus staat; zoeken gebruikt intussen de online bronnen.'};
   if (!remote && c.available === false) return {...base, on:false, note:'Niet beschikbaar: de server draait zonder datamap.'};
   const at = remote ? ' · bij de opslagwerker' : '';
-  if (enabled && d?.rows) return {...base, on:true, note:d.rows.toLocaleString('nl-NL') + ' items' + at};
-  if (enabled && d?.rows) return {...base, on:true, note:d.rows.toLocaleString('nl-NL') + ' items'};
-  if (enabled) return {...base, on:false,
-    note: d?.running ? 'Aangezet · eerste download bezig.' : d?.error ? 'Aangezet · nog niet gelukt: ' + d.error : 'Aangezet · wacht op de eerste download.'};
+  // A network cause points to the connection test (a local build only:
+  // the worker's own reachability is not this server's).
+  const net = !remote && NETWORK.has(d?.cause ?? '') ? {action:'Verbinding testen', to:TO.net} : {};
+  const busy = d?.running ? short(d as DatasetStatus) : '';
+  if (enabled && d?.rows) return {...base, on:true, note:d.rows.toLocaleString('nl-NL') + ' items' + at +
+    (busy ? ' · wordt bijgewerkt: ' + busy : d.error ? ' · laatste update mislukt: ' + d.error : '')};
+  if (enabled) return {...base, on:false, ...(d?.error && !d.running ? net : {}),
+    note: d?.running ? 'Aangezet · ' + (busy || 'eerste download bezig') + '.' : d?.error ? 'Aangezet · nog niet gelukt: ' + d.error : 'Aangezet · wacht op de eerste download.'};
   const need = d?.need ?? 0;
   const head = `${adds[id]} Download ca. ${bytes(d?.download ?? 0)} · vraagt ${bytes(need)} vrij`;
   if (free == null) return {...base, on:false, to:TO.health, action:'Schijfruimte controleren',
@@ -92,6 +100,25 @@ export function spotifyHint(origin?:string) {
   return `Maak een app op developer.spotify.com en kies Web API. Vul als redirect-URI ${origin ? origin.replace(/\/$/, '') : 'het adres van deze server'}/api/oauth/spotify/callback in (nu nog niet gebruikt; later voor koppelen per lid) en kopieer Client ID en Client Secret.`;
 }
 
+// Which journey a probed host serves, and whether that part is in use.
+function serves(f:SetupFacts, use:string, group:string):string|undefined {
+  const l = f.lookup, c = f.catalogue, local = (c?.location?.where ?? 'local') === 'local';
+  if (group === 'catalogue') {
+    if (!local || !c?.config[use as keyof typeof c.config]) return undefined;
+    return use === 'musicbrainz' ? 'liedjes' : 'akkoorden';
+  }
+  if (group === 'push') return f.push ? 'meldingen' : undefined;
+  if (group !== 'lookup') return undefined;
+  return use === 'always' || l?.[use as keyof typeof l] ? 'liedjes' : undefined;
+}
+// After a connection test: one required item per journey whose hosts in use
+// the server cannot reach.
+function reach(f:SetupFacts, id:string):SetupItem[] {
+  const bad = (f.net ?? []).filter(r => r.cause !== 'ok' && serves(f, r.use, r.group) === id);
+  if (!f.net) return [];
+  return bad.length ? [{label:'Verbinding', on:false, need:'netwerk', note:bad.map(r => r.text).join(' '), to:TO.net, action:'Verbinding testen'}] : [];
+}
+
 export function journeys(f:SetupFacts):Journey[] {
   const l = f.lookup, c = f.catalogue, h = f.health, s = f.storage;
   const songs:SetupItem[] = [
@@ -100,15 +127,16 @@ export function journeys(f:SetupFacts):Journey[] {
     {label:'Spotify', on:!!l?.spotify, optional:true, need:'sleutel', note:l?.spotify ? 'Sleutels ingesteld.' : 'Extra: Spotify-links en -spelers bij zoekresultaten. ' + spotifyHint(f.origin), to:TO.lookup, action:'Spotify-sleutels invullen'},
     {label:'YouTube zoeken', on:!!l?.youtube, optional:true, need:'sleutel',
       note:l?.youtube ? 'Sleutel ingesteld.' : 'Extra: video’s zoeken vanuit Akkoord. Geplakte YouTube-links werken zonder sleutel.', to:TO.lookup, action:'YouTube-sleutel invullen'},
-    ...(c ? [dataset(c,'musicbrainz')] : []),
+    ...(c ? [dataset(c,'musicbrainz')] : []), ...reach(f, 'liedjes'),
   ];
   const chords:SetupItem[] = [
     {label:'Grepen, bladen en transponeren', on:true, note:'Werkt altijd, zonder downloads.', to:TO.index, action:'Catalogus bekijken'},
-    ...(c ? [dataset(c,'chordonomicon'), dataset(c,'choco')] : []),
+    ...(c ? [dataset(c,'chordonomicon'), dataset(c,'choco')] : []), ...reach(f, 'akkoorden'),
   ];
   const push:SetupItem[] = [
     {label:'Meldingen in een open tabblad', on:true, note:'Zonder externe dienst.', to:TO.push, action:'Meldingen bekijken'},
     {label:'Web Push', on:f.push, optional:true, need:'instelling', note:f.push ? 'Ook als Akkoord dicht is, als iemand het op een apparaat aanzet.' : 'Extra: meldingen ook als Akkoord dicht is. Nu alleen zolang Akkoord open is.', to:TO.push, action:'Web Push aanzetten'},
+    ...reach(f, 'meldingen'),
   ];
   const worker = s?.worker;
   const recordings:SetupItem[] = [
