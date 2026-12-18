@@ -1,7 +1,7 @@
 import { roleIcon } from './roleicon.ts';
 // Bezetting. One editor for a song, its arrangements, a set and one night.
 // An edit always addresses the scope that was on screen when it started.
-import { api, app, esc, full, load, on, owner, removeStored, store, tier, toast } from './core.ts';
+import { api, app, esc, full, load, nav, on, owner, removeStored, store, tier, toast } from './core.ts';
 import { avatar, avatarStack } from './avatar.ts';
 import { icon } from './icons.ts';
 import { practiceLater } from './prepare.ts';
@@ -14,10 +14,10 @@ export interface SongPart {
   key:string; label:string; instrument:string; cue?:string;
   state:'open'|'skip'|'assigned'; players:Player[]; source?:Source; review?:boolean;
 }
-interface Target { song:number; version?:number; set?:number; event?:number }
+export interface Target { song:number; version?:number; set?:number; event?:number }
 interface Change { author:number; at:number; key:string; before?:SongPart; after?:SongPart }
 export interface SongRoles extends Target {
-  title:string; base:string; scope:Source; parts:SongPart[]; members:Person[]; history?:Change[];
+  title:string; base:string; decision_id?:number; scope:Source; parts:SongPart[]; members:Person[]; history?:Change[];
 }
 interface Edit { key:string; base:string; part:SongPart|null }
 const label:Record<Source,string> = {lineup:'Volgens bezetting',song:'Voor dit liedje',version:'Alleen deze versie',set:'Alleen deze set',event:'Alleen deze avond'};
@@ -122,6 +122,14 @@ dialog.dlg.songRoles{width:min(580px,var(--safe-w));padding:0;overflow-wrap:anyw
 .songRoles .srHead button,.srBody button,.srSummary summary,.srSong{min-height:40px}
 .srWarn,.srBody [role=alert]{color:var(--accent-text);font-weight:600}
 .srBody details>div{margin-top:10px}
+.srDecide{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-radius:12px;padding:3px;gap:4px;background:var(--line)}
+.srDecide label{position:relative;text-align:center;padding:11px 3px;cursor:pointer;font-size:14px;font-weight:600}
+.srDecide label:has(:checked){background:var(--card);border-radius:9px}
+.srDecide input{position:absolute;opacity:0;inset:0;width:100%;margin:0;cursor:pointer}
+.srDecide label:focus-within{outline:2px solid var(--accent-text);border-radius:9px}
+.srBody .srDue{min-width:0;gap:6px;display:grid;grid-template-columns:minmax(0,1fr)}
+.srDue input{min-width:0;max-width:100%;width:100%;font-size:16px}
+.srBody .srPending{height:auto;white-space:normal;justify-content:space-between;text-align:left}
 .srSummary{margin:8px 0;border-block:1px solid var(--line);padding:4px 0;overflow-wrap:anywhere}
 .srSummary summary{cursor:pointer;list-style:none;padding:6px 2px}
 .srSummary summary::-webkit-details-marker{display:none}
@@ -225,7 +233,7 @@ export function roleSummary(box:HTMLElement,set:number,event?:number){
   void refresh();
 }
 
-export async function songRoles(target:Target, fallback?:SongRoles){
+export async function songRoles(target:Target, fallback?:SongRoles, proposing=false){
   if(!app.me||!full())return;
   const ticket=++opening;
   const me=app.me.id, identity=owner();
@@ -297,6 +305,7 @@ export async function songRoles(target:Target, fallback?:SongRoles){
     body.innerHTML=`<div class="srIntro">${mine.length?'<strong>Jij speelt '+esc(mine.join(', '))+'</strong>':''}
       <a class="small" href="/ik#prRoles">Mijn vaste rollen</a></div>${message?`<p role="alert">${esc(message)}</p>`:''}${unsaved}
       ${r.version||r.set||r.event?`<div class="srActions"><button class="sm" data-role="song">Voor dit liedje</button>${r.event&&r.set?'<button class="sm" data-role="set">Alleen deze set</button>':''}</div>`:''}
+      ${r.decision_id?`<button class="srPending" data-role="discussion">Voorstel in Overleg ${icon('right')}</button>`:proposing?'<p class="small">Wijzig een partij of voeg er een toe om die aan de band voor te stellen.</p>':''}
       ${r.parts.length?'':'<p class="small">Nog geen partijen. Instrumenten uit de bandbezetting komen hier automatisch.</p>'}
       <div class="srRows">${r.parts.map(card).join('')}</div>
       ${canEdit?`<button data-role="add">${icon('plus')} Partij toevoegen</button>`:''}
@@ -336,6 +345,8 @@ export async function songRoles(target:Target, fallback?:SongRoles){
   function edit(initial?:SongPart,key=initial?.key??''){
     const p=initial??{label:'',instrument:'',cue:'',players:[],state:'open'};
     const reset=r.parts.find(a=>a.key===key)?.source===r.scope;
+    const later=new Date(Date.now()+48*3600000);
+    const local=new Date(+later-later.getTimezoneOffset()*60000).toISOString().slice(0,16);
     body.innerHTML=`<form>
       <label class="dlgf">Partij<input name="label" maxlength="60" required value="${esc(p.label)}" placeholder="Bijv. Tweede stem hoog"></label>
       <label class="dlgf">Instrument<input name="instrument" list="srInstruments" maxlength="60" value="${esc(p.instrument)}" placeholder="Bijv. Zang"></label>
@@ -353,16 +364,45 @@ export async function songRoles(target:Target, fallback?:SongRoles){
       }).join('')}</div>
       <label class="dlgf" data-empty>Geen spelers<select name="empty"><option value="open">Open</option><option value="skip" ${p.state==='skip'?'selected':''}>Niet nodig</option></select></label>
       ${reset?'<button type="button" class="sm" data-role="reset">Deze wijziging weghalen</button>':''}
+      ${pending?'':r.decision_id?'<p class="small">Er loopt een voorstel. Als je nu opslaat, kan dat voorstel niet meer automatisch doorgaan.</p>':`<div class="srDecide" role="radiogroup" aria-label="Hoe wil je dit afspreken?">
+        <label><input type="radio" name="mode" value="now" ${!proposing?'checked':''}>Direct opslaan</label>
+        <label><input type="radio" name="mode" value="later" ${proposing?'checked':''}>Voorstellen</label>
+      </div>
+      <div class="srDue" hidden><label class="dlgf">Bezwaar mogelijk tot<input type="datetime-local" name="deadline" value="${local}" disabled required></label>
+        <span class="small">Alleen leden zien het voorstel. Zonder bezwaar verandert de bezetting na dit tijdstip, ook als niet iedereen reageert.</span></div>`}
+      <div role="alert" hidden></div>
       <div class="dlga"><button type="button" data-role="cancel">Annuleren</button><button type="submit" class="pri">Opslaan</button></div>
     </form>`;
     const form=body.querySelector('form')!;
     const players=()=>[...form.querySelectorAll<HTMLInputElement>('[data-member]:checked')].filter(s=>s.value).map(s=>({id:Number(s.dataset.member),offer:s.value==='offer'}));
-    const sync=()=>form.querySelector<HTMLElement>('[data-empty]')!.hidden=!!players().length;
+    const deadline=form.querySelector<HTMLInputElement>('[name=deadline]');
+    const submit=form.querySelector<HTMLButtonElement>('[type=submit]')!;
+    const sync=()=>{
+      form.querySelector<HTMLElement>('[data-empty]')!.hidden=!!players().length;
+      if(!deadline)return;
+      const later=!!form.querySelector('[name=mode][value=later]:checked');
+      form.querySelector<HTMLElement>('.srDue')!.hidden=deadline.disabled=!later;
+      submit.textContent=later?'Voorstel plaatsen':'Opslaan';
+    };
     form.onchange=sync;sync();
-    form.onsubmit=e=>{
+    form.onsubmit=async e=>{
       e.preventDefault();
       const f=new FormData(form), selected=players();
-      void save({key,base:r.base,part:{key,label:String(f.get('label')),instrument:String(f.get('instrument')),cue:String(f.get('cue')),players:selected,state:selected.length?'assigned':f.get('empty')==='skip'?'skip':'open'}});
+      if(!active()||busy)return;
+      const change:Edit={key,base:r.base,part:{key,label:String(f.get('label')),instrument:String(f.get('instrument')),cue:String(f.get('cue')),players:selected,state:selected.length?'assigned':f.get('empty')==='skip'?'skip':'open'}};
+      if(!deadline||deadline.disabled)return void save(change);
+      const error=form.querySelector<HTMLElement>('[role=alert]')!;
+      const warn=(text:string)=>{error.textContent=text;error.hidden=false;error.scrollIntoView({block:'nearest'})};
+      const due=new Date(deadline.value).getTime();
+      if(!(due>Date.now()))return warn('Kies een tijdstip in de toekomst.');
+      const {song,version,set,event}=r;
+      busy=submit.disabled=true;
+      const res=await api<{id:number;error?:string}>('POST','/api/threads/part',{target:{song,version,set,event},edit:change,deadline:due});
+      busy=submit.disabled=false;
+      if(!active())return;
+      if(!res.ok)return warn(res.status===409?(res.j?.error==='stale'?'De bezetting is gewijzigd. Open die opnieuw en controleer je keuze.':'Er loopt al een voorstel. Kijk in Overleg.'):!res.status?'Geen verbinding. Controleer Overleg voordat je het opnieuw probeert.':'Voorstel niet geplaatst. Controleer de partij en het tijdstip.');
+      d.close();
+      nav('/overleg/onderwerpen?onderwerp='+res.j.id);
     };
     const remove=form.querySelector<HTMLButtonElement>('[data-role=reset]');
     if(remove)remove.onclick=()=>void save({key,base:r.base,part:null});
@@ -385,6 +425,7 @@ export async function songRoles(target:Target, fallback?:SongRoles){
     const button=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-role]');
     if(!button||busy||!active())return;
     const action=button.dataset.role;
+    if(action==='discussion'){d.close();nav('/overleg/onderwerpen?onderwerp='+r.decision_id);return}
     if(action==='song')return void songRoles({song:r.song});
     if(action==='set')return void songRoles({song:r.song,version:r.version,set:r.set});
     if(action==='add')return edit();

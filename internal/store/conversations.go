@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -141,40 +142,41 @@ type ThreadVote struct {
 
 // Conv is a conversation as one member sees it.
 type Conv struct {
-	ID            int64   `json:"id"`
-	Scope         string  `json:"scope"`
-	Space         int64   `json:"space,omitempty"`
-	SpaceName     string  `json:"space_name,omitempty"`
-	Kind          string  `json:"kind"`
-	Title         string  `json:"title"`
-	Song          int64   `json:"song,omitempty"`
-	SongTitle     string  `json:"song_title,omitempty"`
-	SongStatus    string  `json:"song_status,omitempty"`
-	SongArchived  bool    `json:"song_archived,omitempty"`
-	Version       int64   `json:"version,omitempty"`      // the song version it is about (migration 0049)
-	VersionName   string  `json:"version_name,omitempty"` // its name
-	Section       string  `json:"section,omitempty"`
-	Setlist       int64   `json:"setlist,omitempty"`
-	SetlistName   string  `json:"setlist_name,omitempty"`
-	Event         int64   `json:"event,omitempty"`
-	EventDay      string  `json:"event_day,omitempty"`
-	EventKind     string  `json:"event_kind,omitempty"`
-	Item          string  `json:"item,omitempty"`
-	Recording     int64   `json:"recording,omitempty"`
-	RecordingName string  `json:"recording_name,omitempty"`
-	SpaceItem     int64   `json:"space_item,omitempty"`
-	Artist        string  `json:"artist,omitempty"`
-	Link          string  `json:"link,omitempty"`
-	CreatedBy     int64   `json:"created_by"`
-	Creator       string  `json:"creator"`
-	CreatedAt     int64   `json:"created_at"` // unix ms
-	LastAt        int64   `json:"last_at"`    // unix ms
-	LastBy        string  `json:"last_by,omitempty"`
-	LastBody      string  `json:"last_body,omitempty"`
-	Messages      int     `json:"messages"`
-	Unread        int     `json:"unread"` // messages by others I have not read (1 for a new thread without any)
-	Archived      int64   `json:"archived_at,omitempty"`
-	People        []int64 `json:"people,omitempty"` // scope private: who is in it
+	Decision      *Decision `json:"decision,omitempty"`
+	ID            int64     `json:"id"`
+	Scope         string    `json:"scope"`
+	Space         int64     `json:"space,omitempty"`
+	SpaceName     string    `json:"space_name,omitempty"`
+	Kind          string    `json:"kind"`
+	Title         string    `json:"title"`
+	Song          int64     `json:"song,omitempty"`
+	SongTitle     string    `json:"song_title,omitempty"`
+	SongStatus    string    `json:"song_status,omitempty"`
+	SongArchived  bool      `json:"song_archived,omitempty"`
+	Version       int64     `json:"version,omitempty"`      // the song version it is about (migration 0049)
+	VersionName   string    `json:"version_name,omitempty"` // its name
+	Section       string    `json:"section,omitempty"`
+	Setlist       int64     `json:"setlist,omitempty"`
+	SetlistName   string    `json:"setlist_name,omitempty"`
+	Event         int64     `json:"event,omitempty"`
+	EventDay      string    `json:"event_day,omitempty"`
+	EventKind     string    `json:"event_kind,omitempty"`
+	Item          string    `json:"item,omitempty"`
+	Recording     int64     `json:"recording,omitempty"`
+	RecordingName string    `json:"recording_name,omitempty"`
+	SpaceItem     int64     `json:"space_item,omitempty"`
+	Artist        string    `json:"artist,omitempty"`
+	Link          string    `json:"link,omitempty"`
+	CreatedBy     int64     `json:"created_by"`
+	Creator       string    `json:"creator"`
+	CreatedAt     int64     `json:"created_at"` // unix ms
+	LastAt        int64     `json:"last_at"`    // unix ms
+	LastBy        string    `json:"last_by,omitempty"`
+	LastBody      string    `json:"last_body,omitempty"`
+	Messages      int       `json:"messages"`
+	Unread        int       `json:"unread"` // messages by others I have not read (1 for a new thread without any)
+	Archived      int64     `json:"archived_at,omitempty"`
+	People        []int64   `json:"people,omitempty"` // scope private: who is in it
 	// Proposals only.
 	ClosedAt int64        `json:"closed_at,omitempty"`
 	Closer   string       `json:"closer,omitempty"`
@@ -358,7 +360,8 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 		c.section, coalesce(c.setlist_id, 0), coalesce(sl.name, ''), coalesce(c.event_id, 0), coalesce(e.day, ''), coalesce(e.kind, ''), c.item,
 		coalesce(c.recording_id, 0), coalesce(`+takeNameSQL("rc")+`, ''), coalesce(c.space_item_id, 0), c.artist, c.link,
 		coalesce(c.created_by, 0), coalesce(cm.display_name, ''), c.created_at, c.last_at, coalesce(c.closed_at, 0), coalesce(xm.display_name, ''), coalesce(c.outcome, ''),
-		coalesce(c.archived_at, 0), coalesce(pl.id, 0), coalesce(pl.audience, ''), coalesce(pl.state, ''), dp.space_id IS NOT NULL,
+		coalesce(c.decision_json,''),coalesce(c.decision_due,0),coalesce(c.decision_state,''),coalesce(r.muted,0),coalesce(c.decision_at,0)>`+seen+`,
+        coalesce(c.archived_at, 0), coalesce(pl.id, 0), coalesce(pl.audience, ''), coalesce(pl.state, ''), dp.space_id IS NOT NULL,
 		(SELECT count(*) FROM messages x WHERE x.conversation_id = c.id AND x.deleted = 0),
 		(SELECT count(*) FROM messages x WHERE x.conversation_id = c.id AND x.deleted = 0 AND coalesce(x.author_id, 0) != ?1 AND x.created_at > `+seen+`)
 			+ (c.kind != 'channel' AND coalesce(c.created_by, 0) != ?1 AND c.created_at > `+seen+`
@@ -381,13 +384,30 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 	for rows.Next() {
 		var c Conv
 		var last string
-		var direct bool
+		var direct, changed bool
+		var payload string
+		var d Decision
 		if err := rows.Scan(&c.ID, &c.Scope, &c.ws, &c.Space, &c.SpaceName, &c.Kind, &c.Title, &c.Song, &c.SongTitle, &c.SongStatus, &c.SongArchived, &c.Version, &c.VersionName,
 			&c.Section, &c.Setlist, &c.SetlistName, &c.Event, &c.EventDay, &c.EventKind, &c.Item, &c.Recording, &c.RecordingName, &c.SpaceItem, &c.Artist, &c.Link,
-			&c.CreatedBy, &c.Creator, &c.CreatedAt, &c.LastAt, &c.ClosedAt, &c.Closer, &c.Outcome, &c.Archived, &c.Plein, &c.plAudience, &c.plState, &direct,
+			&c.CreatedBy, &c.Creator, &c.CreatedAt, &c.LastAt, &c.ClosedAt, &c.Closer, &c.Outcome, &payload, &d.Deadline, &d.State, &d.Muted, &changed, &c.Archived, &c.Plein, &c.plAudience, &c.plState, &direct,
 			&c.Messages, &c.Unread, &last); err != nil {
 			rows.Close()
 			return nil, err
+		}
+		if payload != "" {
+			var record decisionRecord
+			if err := json.Unmarshal([]byte(payload), &record); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			d.Target, d.Before, d.After = record.Target, record.Before, record.After
+			c.Decision = &d
+			if changed && c.Unread == 0 {
+				c.Unread = 1
+			}
+			if d.Muted {
+				c.Unread = 0
+			}
 		}
 		if c.Song == 0 {
 			c.SongStatus, c.SongArchived = "", false
@@ -458,9 +478,10 @@ func (s *Store) convPeople(ctx context.Context, id int64) ([]int64, error) {
 
 func (s *Store) addVotes(ctx context.Context, m Member, cs []Conv) error {
 	n := -1
+	var names map[int64]string
 	for i := range cs {
 		c := &cs[i]
-		if c.Kind != KindAdd && c.Kind != KindDrop {
+		if c.Kind != KindAdd && c.Kind != KindDrop && c.Decision == nil {
 			continue
 		}
 		if n < 0 {
@@ -486,6 +507,29 @@ func (s *Store) addVotes(ctx context.Context, m Member, cs []Conv) error {
 			c.Votes = append(c.Votes, v)
 		}
 		vr.Close()
+		if d := c.Decision; d != nil {
+			if names == nil {
+				members, err := s.Members(ctx, m.Workspace.ID)
+				if err != nil {
+					return err
+				}
+				names = map[int64]string{}
+				for _, member := range members {
+					if Full(member.Tier) {
+						names[member.ID] = member.DisplayName
+					}
+				}
+			}
+			d.Names = map[int64]string{}
+			for _, part := range []*SongPart{d.Before, &d.After} {
+				if part != nil {
+					for _, player := range part.Players {
+						d.Names[player.ID] = names[player.ID]
+					}
+				}
+			}
+			continue
+		}
 		c.Result = ProposalResult(cnt["ja"], cnt["nee"], cnt["neutraal"], n)
 	}
 	return nil
@@ -576,7 +620,7 @@ func (s *Store) TalkCounts(ctx context.Context, m Member) (Counts, error) {
 			t.Threads++
 			t.Comments += c.Messages
 			t.Unread += c.Unread
-			if (c.Kind == KindAdd || c.Kind == KindDrop) && c.ClosedAt == 0 {
+			if (isProposal(c) || c.Decision != nil && !c.Decision.Muted) && c.ClosedAt == 0 {
 				t.Proposals++
 			}
 			mp[id] = t
@@ -853,7 +897,7 @@ func (s *Store) RecordingConv(ctx context.Context, m Member, rec int64) (Conv, e
 
 // RenameConv: anyone who can read a conversation may sharpen its title.
 func (s *Store) RenameConv(ctx context.Context, m Member, id int64, title string) (Conv, error) {
-	if c, err := s.Conv(ctx, m, id); err != nil || c.Scope == ScopePlein || c.Scope == ScopeDirect {
+	if c, err := s.Conv(ctx, m, id); err != nil || c.Scope == ScopePlein || c.Scope == ScopeDirect || c.Decision != nil {
 		return Conv{}, errors.Join(err, ErrForbidden) // a plein is renamed in /beheer; a 1-on-1 is named after the other
 	}
 	if _, err := s.DB.ExecContext(ctx, `UPDATE conversations SET title = ? WHERE id = ?`, title, id); err != nil {
@@ -895,7 +939,7 @@ func (s *Store) DeleteConv(ctx context.Context, m Member, id int64) error {
 	if err != nil {
 		return err
 	}
-	if c.CreatedBy != m.ID || c.Scope == ScopePlein || c.Scope == ScopeDirect {
+	if c.CreatedBy != m.ID || c.Scope == ScopePlein || c.Scope == ScopeDirect || c.Decision != nil {
 		return ErrForbidden
 	}
 	var others bool
@@ -1026,6 +1070,9 @@ func (s *Store) Vote(ctx context.Context, m Member, id int64, choice string) (Th
 	if err != nil {
 		return t, err
 	}
+	if t.Decision != nil {
+		return s.respondDecision(ctx, m, t, choice)
+	}
 	if !isProposal(t) {
 		return t, ErrBadChoice
 	}
@@ -1062,6 +1109,7 @@ func (s *Store) ApplyProposal(ctx context.Context, m Member, id int64) (Thread, 
 	if err != nil {
 		return t, err
 	}
+
 	if !isProposal(t) {
 		return t, ErrBadChoice
 	}

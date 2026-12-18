@@ -53,6 +53,7 @@ const JOBS = {
   sessies:        { est:  9,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   sessionpage:     { est:  9,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   rehearse:       { est:  6,  setup: c => [c.newBand('Repetitieband'), c.direct(1)] },
+  consent:        { est: 22, setup: c => [c.newBand('De Maten'), c.direct(1)] },
   songroles:      { est: 10,  setup: c => [c.newBand('Trio'), c.direct(1)] },
   overleg:        { est: 12,  setup: c => [c.newBand('Overlegband'), c.direct(1)] },
   import:         { est: 14,  setup: c => [c.newBand('Importband')] },

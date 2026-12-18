@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { byChoice, state, applyLabel, anchors, filterThreads, cleanLink, turnout, type Thread } from './threads.ts';
+import { byChoice, state, decisionLabel, applyLabel, anchors, filterThreads, cleanLink, turnout, type Thread } from './threads.ts';
 
 const th = (p: Partial<Thread>): Thread => ({ id: 1, kind: 'topic', title: 'x', created_by: 1, creator: 'A', created_at: 0, last_at: 0, messages: 0, unread: 0, ...p });
 
@@ -56,4 +56,15 @@ test('a performance discussion opens the exact gig, a rehearsal opens its agenda
   const event = {event:8,event_day:'2027-01-03'};
   assert.equal(anchors(th({...event,event_kind:'optreden'}))[0].href,'/planner/2027-01?event=8');
   assert.equal(anchors(th(event))[0].href,'/repetitie/8');
+});
+
+test('a consent proposal is not a majority vote and remains in the proposal filter',()=>{
+  const t=th({song:3,decision:{state:'pending',muted:false,target:{song:3},deadline:100,names:{},after:{key:'',label:'Zang',instrument:'zang',players:[],state:'open'}},votes:[{member:1,name:'Pim',choice:'nee'}]});
+  assert.equal(state(t),'open');
+  assert.equal(applyLabel(t),null);
+  assert.equal(decisionLabel(t,99),'Bezwaar · in overleg');
+  assert.equal(decisionLabel(t,100),'Wacht op de uitslag');
+  const done=th({...t,closed_at:100,decision:{...t.decision!,state:'blocked'}});
+  assert.equal(decisionLabel(done,101),'Gestopt na bezwaar');
+  assert.deepEqual(filterThreads([done,th({}),t],'voorstellen'),[t,done]);
 });

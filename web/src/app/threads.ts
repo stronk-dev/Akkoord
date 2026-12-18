@@ -1,3 +1,4 @@
+import type { SongPart, Target } from './songroles.ts';
 import { eventPath } from './destinations.ts';
 // Overleg logic without DOM: thread and proposal types as the server sends
 // them, votes grouped per choice, a proposal's state, anchors as links, and
@@ -7,7 +8,12 @@ export type Kind = 'topic' | 'add' | 'drop';
 export type Choice = 'ja' | 'nee' | 'neutraal';
 export type Result = 'open' | 'aangenomen' | 'verworpen';
 export interface Vote { member: number; name: string; choice: Choice }
+export interface Decision {
+  target:Target; deadline:number; state:'pending'|'applied'|'blocked'|'stale'|'withdrawn'|'undone';
+  before?:SongPart; after:SongPart; names:Record<number,string>; muted:boolean;
+}
 export interface Thread {
+  decision?:Decision;
   id: number; kind: Kind; title: string;
   song?: number; song_title?: string; song_status?: string; song_archived?: boolean; section?: string;
   version?: number; version_name?: string; // the song version it is about (DESIGN §4b)
@@ -34,6 +40,7 @@ export function byChoice(votes: Vote[] = []): Record<Choice, Vote[]> {
  *  yet), applied (someone carried it out) or closed (without action). */
 export type State = 'open' | 'accepted' | 'rejected' | 'applied' | 'closed';
 export function state(t: Thread): State | null {
+  if(t.decision)return t.decision.state==='pending'?'open':t.decision.state==='applied'?'applied':'closed';
   if (t.kind === 'topic') return null;
   if (t.closed_at) return t.outcome === 'applied' ? 'applied' : 'closed';
   return t.result === 'aangenomen' ? 'accepted' : t.result === 'verworpen' ? 'rejected' : 'open';
@@ -71,13 +78,21 @@ export function anchors(t: Thread, withSong = true): Anchor[] {
   return out;
 }
 
+export function decisionLabel(t:Thread,now=Date.now()) {
+  const d=t.decision;
+  if(!d)return '';
+  if(d.state!=='pending')return {applied:'Bezetting bijgewerkt',blocked:'Gestopt na bezwaar',withdrawn:'Ingetrokken',undone:'Teruggedraaid',stale:'Niet toegepast'}[d.state];
+  if(now>=d.deadline)return 'Wacht op de uitslag';
+  return t.votes?.some(v=>v.choice==='nee')?'Bezwaar · in overleg':'Bezwaar mogelijk';
+}
+
 export type Filter = '' | 'voorstellen' | 'ongelezen';
 /** Threads for a list: newest activity first (the server's order), open
  *  proposals first when filtering on proposals. */
 export function filterThreads(ts: Thread[], f: Filter): Thread[] {
   if (f === 'ongelezen') return ts.filter(t => t.unread > 0);
   if (f === 'voorstellen') {
-    const p = ts.filter(t => t.kind !== 'topic');
+    const p = ts.filter(t => t.decision || t.kind !== 'topic');
     return [...p.filter(t => !t.closed_at), ...p.filter(t => t.closed_at)];
   }
   return ts;

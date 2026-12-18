@@ -831,6 +831,16 @@ A lid or invaller can rehearse without making a setlist first. Each browser keep
 - **Readiness.** The setlist and event badges check actual stored keys, including pinned versions, views, ink and rehearsal agendas. Browser eviction and incomplete downloads show a partial result. Song and setlist drafts still carry their base revision and go through the normal conflict path when back online.
 
 ## 10. Conversations, spaces and notices
+
+### Part proposals
+
+Migration 0085 adds a structured decision to a `topic` with `internal` scope. The server validates the target, role base and proposed part using the ordinary Bezetting rules. The record keeps the original effective part for comparison and the original override for undo. Full members can propose for a song, version, set or event. A pending proposal reserves that base. A direct edit remains possible and invalidates pending changes to the old base.
+
+The shared conversation provides discussion, read state and votes. An explicit `nee` blocks, `ja` expresses support and `neutraal` removes the member’s response. Missing responses have no vote. Neither unanimity nor a majority causes early application. Only the author may withdraw the proposal before the deadline. The server refuses late responses even between timer ticks. Mute is per reader, suppresses unread indicators and future conversation notices and leaves votes intact.
+
+The app checks due decisions in batches at startup and every five seconds. After taking the write lock it rechecks the deadline, objections, author, access, scope and role base. It commits one role revision and the applied state together. Objections close the decision as blocked, a changed roster or vanished target as stale. A failure rolls back the transaction for retry. An applied decision can be undone by a full member against its exact resulting base. Undo is another revision, including when removing the override restores inheritance. The proposal and its discussion remain accessible. Existing add and drop proposals keep their majority rule.
+
+### Conversation model
 One model for every discussion: band channels, subject threads and repertoire
 proposals, a song's (or section's) threads, setlist and rehearsal agenda-item
 notes, a recording's comments, and channels shared with another band. Messages,

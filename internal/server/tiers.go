@@ -128,6 +128,7 @@ var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory"
 // lidOnly: band management (invites, approvals, tiers, removal, the band's
 // profile, links, the calendar feed, spaces and connections between bands).
 var lidOnly = []string{
+	"POST /api/threads/part", "POST /api/threads/{id}/decision",
 	"PATCH /api/band", "PUT /api/band/logo", "DELETE /api/band/logo", "POST /api/invites", "GET /api/links", "DELETE /api/links/{ref}",
 	"POST /api/requests/{id}", "DELETE /api/members/{id}", "POST /api/members/{id}/merge", "PUT /api/members/{id}/tier",
 	"POST /api/approvals/{id}", "POST /api/planner/feed", "DELETE /api/planner/feed",

@@ -54,6 +54,12 @@ type Notice struct {
 }
 
 func (s *Store) addNotice(ctx context.Context, member int64, kind string, by int64, refs map[string]int64) {
+	if id := refs["conversation_id"]; id != 0 {
+		var muted bool
+		if err := s.DB.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM conversation_reads WHERE conversation_id=? AND member_id=? AND muted=1)", id, member).Scan(&muted); err != nil || muted {
+			return
+		}
+	}
 	cols, ph, args := []string{"member_id", "kind", "by_member", "created_at"}, []string{"?", "?", "?", "?"}, []any{member, kind, nullable(by), nowMS()}
 	for _, k := range []string{"conversation_id", "message_id", "connection_id", "space_id", "batch_id", "recording_id"} {
 		if v := refs[k]; v != 0 {

@@ -51,7 +51,9 @@ func setup(t *testing.T) (*httptest.Server, *store.Store) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.Close() })
-	ts := httptest.NewServer(New(conn))
+	h := New(conn).(Handler)
+	t.Cleanup(h.Close)
+	ts := httptest.NewServer(h)
 	t.Cleanup(ts.Close)
 	return ts, &store.Store{DB: conn}
 }
