@@ -7,23 +7,25 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/json"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/vaultdisk"
-	"github.com/stronk-dev/akkoord/internal/vaulttest"
 )
 
 func processCheck(t *testing.T, err error) {
@@ -43,13 +45,53 @@ func processWait(t *testing.T, what string, ok func() bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
-func processClient(t *testing.T, dir string) *http.Client {
-	t.Helper()
-	tls, _, err := credentials(dir, false)
+const testTarget = "m_testmachine"
+
+// hubServer is the machine listener in miniature: one TLS server whose
+// hub can be replaced, as an app restart replaces it.
+type hubServer struct {
+	ts  *httptest.Server
+	hub atomic.Pointer[Hub]
+}
+
+func newHubServer(t *testing.T) *hubServer {
+	hs := &hubServer{}
+	hs.ts = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hs.hub.Load().ServeHTTP(w, r) }))
+	t.Cleanup(hs.ts.Close)
+	hs.restart(t)
+	return hs
+}
+
+func (hs *hubServer) restart(t *testing.T) *Hub {
+	if old := hs.hub.Load(); old != nil {
+		old.Close()
+	}
+	h := NewHub(testTarget)
+	hs.hub.Store(h)
+	t.Cleanup(h.Close)
+	return h
+}
+
+// link is the worker's view, for the in-process worker or a child that
+// trusts the server's certificate from a file.
+func (hs *hubServer) link() Link {
+	return Link{Base: hs.ts.URL, Target: testTarget, Client: func() *http.Client {
+		c := hs.ts.Client()
+		c.Timeout = 25 * time.Second
+		return c
+	}}
+}
+
+func childLink(t *testing.T, dir string) Link {
+	pemData, err := os.ReadFile(filepath.Join(dir, "server.pem"))
 	processCheck(t, err)
-	c := &http.Client{Transport: &http.Transport{TLSClientConfig: tls, ForceAttemptHTTP2: true}, Timeout: 10 * time.Second}
-	t.Cleanup(c.CloseIdleConnections)
-	return c
+	roots := x509.NewCertPool()
+	roots.AppendCertsFromPEM(pemData)
+	base, err := os.ReadFile(filepath.Join(dir, "base"))
+	processCheck(t, err)
+	return Link{Base: string(base), Target: testTarget, Client: func() *http.Client {
+		return &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}, ForceAttemptHTTP2: true}, Timeout: 25 * time.Second}
+	}}
 }
 
 // TestVaultChild runs only in the isolated worker process. The two fault modes
@@ -60,12 +102,8 @@ func TestVaultChild(t *testing.T) {
 	if dir == "" {
 		t.Skip("worker subprocess")
 	}
-	c, err := ReadWorker(dir)
-	processCheck(t, err)
-	if !strings.HasPrefix(c.Server, "127.0.0.1:") || c.Mount != "" || len(c.Backing) != 0 || c.Root != filepath.Join(dir, "fixture") {
-		t.Fatal("expected an isolated loopback fixture")
-	}
-	cfg := vaultdisk.Config{Root: c.Root, ID: c.ID, Budget: c.BudgetMiB << 20}
+	link := childLink(t, dir)
+	cfg := vaultdisk.Config{Root: filepath.Join(dir, "fixture"), ID: testVault, Budget: 8 << 20}
 	mode := os.Getenv("AKKOORD_TEST_VAULT_MODE")
 	if mode == "write" {
 		processCheck(t, vaultdisk.Init(cfg))
@@ -75,11 +113,11 @@ func TestVaultChild(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	if mode == "run" {
-		processCheck(t, Run(ctx, dir, c, disk, nil))
+		processCheck(t, Run(ctx, link, disk, nil))
 		return
 	}
-	w := &worker{cfg: c, boot: rand.Text(), disk: disk}
-	client := processClient(t, dir)
+	w := &worker{link: link, boot: rand.Text(), disk: disk}
+	client := link.Client()
 	free, used, err := disk.Status()
 	processCheck(t, err)
 	_, err = w.post(ctx, client, "status", "status", frame{Free: free, Used: used})
@@ -135,24 +173,15 @@ func TestVaultProcesses(t *testing.T) {
 	t.Setenv("AKKOORD_WORKER_VERSION", "v2026.01.01")
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Second)
 	defer cancel()
-	serverDir, workerDir, nextDir := vaulttest.Certificates(t)
-	l, err := net.Listen("tcp4", "127.0.0.1:0")
-	processCheck(t, err)
-	addr := l.Addr().String()
-	processCheck(t, l.Close())
-	cfg := Config{ID: "0123456789abcdef0123456789abcdef", Listen: addr, PeerIP: "127.0.0.1", Enabled: true}
-	wc := WorkerConfig{ID: cfg.ID, Root: filepath.Join(workerDir, "fixture"), Server: addr, BudgetMiB: 8}
-	processCheck(t, os.Mkdir(wc.Root, 0700))
-	b, err := json.Marshal(wc)
-	processCheck(t, err)
-	processCheck(t, os.WriteFile(filepath.Join(workerDir, "config.json"), b, 0600))
-	start := func() *Hub {
-		h, err := Start(serverDir, cfg)
-		processCheck(t, err)
-		t.Cleanup(h.Close)
-		return h
-	}
-	h := start()
+	hs := newHubServer(t)
+	workerDir := t.TempDir()
+	processCheck(t, os.WriteFile(filepath.Join(workerDir, "server.pem"), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: hs.ts.Certificate().Raw}), 0600))
+	processCheck(t, os.WriteFile(filepath.Join(workerDir, "base"), []byte(hs.ts.URL), 0600))
+	root := filepath.Join(workerDir, "fixture")
+	processCheck(t, os.Mkdir(root, 0700))
+	const budget = 8 << 20
+	start := func() *Hub { return hs.restart(t) }
+	h := hs.hub.Load()
 	healthy := func() bool { return h.Status().Healthy }
 	call := func(f frame) frame {
 		t.Helper()
@@ -228,14 +257,14 @@ func TestVaultProcesses(t *testing.T) {
 	if err := h.Put(ctx, key, bytes.NewReader(data), f.Size, strings.Repeat("0", 64)); !errors.Is(err, ErrIntegrity) {
 		t.Fatal("changed digest accepted", err)
 	}
-	expectOutage(h.Put(ctx, rand.Text(), bytes.NewReader(nil), wc.BudgetMiB<<20, f.Digest))
+	expectOutage(h.Put(ctx, rand.Text(), bytes.NewReader(nil), budget, f.Digest))
 	if _, err := h.Stat(ctx, "../"+key); !errors.Is(err, os.ErrInvalid) {
 		t.Fatal("accepted a path", err)
 	}
 
 	// Simulate a missing pool marker. The missing storage must not look like
 	// a missing object, even before the next periodic heartbeat.
-	marker := filepath.Join(wc.Root, ".akkoord-vault")
+	marker := filepath.Join(root, ".akkoord-vault")
 	processCheck(t, os.Rename(marker, marker+".away"))
 	_, err = h.Stat(ctx, key)
 	expectOutage(err)
@@ -296,32 +325,17 @@ func TestVaultProcesses(t *testing.T) {
 	processCheck(t, h.Put(ctx, rand.Text(), bytes.NewReader(large), int64(len(large)), fmt.Sprintf("%x", sha256.Sum256(large))))
 	stop()
 
-	// A second client under the same CA must be rejected until explicitly
-	// enrolled. After rotation the old worker cannot reconnect.
-	hello := func(dir string) error {
-		w := worker{cfg: wc, boot: rand.Text()}
-		_, err := w.post(ctx, processClient(t, dir), "status", "status", frame{})
-		return err
+	// Another machine's lanes are not this hub's: the target must match.
+	w := worker{link: Link{Base: hs.ts.URL, Target: "m_someoneelse", Client: hs.link().Client}, boot: rand.Text()}
+	if _, err := w.post(ctx, hs.ts.Client(), "status", "status", frame{}); err == nil {
+		t.Fatal("a status frame for another target was accepted")
 	}
-	if err := hello(nextDir); err == nil {
-		t.Fatal("unpaired worker accepted")
-	}
+	// A closed hub (the machine lost its duty or was revoked) refuses all.
 	h.Close()
-	pin := filepath.Join(serverDir, "peer.pem")
-	next, err := os.ReadFile(filepath.Join(nextDir, "cert.pem"))
-	processCheck(t, err)
-	processCheck(t, os.WriteFile(pin, next, 0600))
-	h = start()
-	if err := hello(workerDir); err == nil || h.Status().Connected {
-		t.Fatal("revoked worker accepted")
-	}
-	processCheck(t, hello(nextDir))
-	h.Close()
-	processCheck(t, os.Remove(pin))
-	if live, err := Start(serverDir, cfg); !errors.Is(err, errPeer) {
-		if live != nil {
-			live.Close()
-		}
-		t.Fatalf("missing enrollment: %v", err)
+	w.link.Target = testTarget
+	if _, err := w.post(ctx, hs.ts.Client(), "status", "status", frame{}); err == nil || h.Status().Connected {
+		t.Fatal("closed hub accepted a worker")
 	}
 }
+
+const testVault = "0123456789abcdef0123456789abcdef"

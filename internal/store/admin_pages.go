@@ -146,7 +146,7 @@ func (s *Store) AdminMembers(ctx context.Context, id int64) ([]AdminMember, erro
 	return out, rows.Err()
 }
 
-const accountPageSQL = `SELECT a.id,coalesce(a.username,''),a.admin_at IS NOT NULL,a.created_at,a.password_hash IS NOT NULL,
+const accountPageSQL = `SELECT a.id,coalesce(a.username,''),a.admin_at IS NOT NULL,a.created_at,a.password_hash IS NOT NULL,a.deleted_at IS NOT NULL,
  (SELECT count(*) FROM passkeys k WHERE k.account_id=a.id),coalesce((SELECT max(last_seen_at) FROM sessions x WHERE x.account_id=a.id),0) AS activity,
  coalesce((SELECT m.display_name FROM members m WHERE m.account_id=a.id AND m.removed_at IS NULL ORDER BY m.id LIMIT 1),'account '||a.id) AS name,
  (SELECT json_group_array(DISTINCT m.display_name ORDER BY m.id) FROM members m WHERE m.account_id=a.id AND m.removed_at IS NULL),
@@ -181,7 +181,7 @@ func (s *Store) AdminAccountsPage(ctx context.Context, q AdminQuery) (AdminPage[
 	}
 	page, err := readPage(ctx, s, q, accountPageSQL+filter, order, args, func(rows *sql.Rows, a *AccountInfo) error {
 		var names, bands string
-		if err := rows.Scan(&a.ID, &a.Username, &a.Admin, &a.Created, &a.HasPassword, &a.Passkeys, &a.LastActive, &a.Name, &names, &bands, &a.Email); err != nil {
+		if err := rows.Scan(&a.ID, &a.Username, &a.Admin, &a.Created, &a.HasPassword, &a.Deleted, &a.Passkeys, &a.LastActive, &a.Name, &names, &bands, &a.Email); err != nil {
 			return err
 		}
 		if err := json.Unmarshal([]byte(names), &a.Names); err != nil {
@@ -205,7 +205,7 @@ func (s *Store) AdminAccountsPage(ctx context.Context, q AdminQuery) (AdminPage[
 // them on actions that actually use those labels.
 const auditPageSQL = `SELECT id,at,actor_name,action,target,detail,category FROM (
  SELECT id,at,actor,actor_name,action,target,detail,0 AS subject,0 AS ws,
- CASE WHEN action IN ('admin_grant','admin_revoke','admin_claim_code','account_delete','pause','unpause','access') OR action GLOB 'request_*' THEN 'access'
+ CASE WHEN action IN ('admin_grant','admin_revoke','admin_claim_code','account_delete','account_delete_kin','pause','unpause','access') OR action GLOB 'request_*' THEN 'access'
  WHEN action GLOB 'band_*' OR action IN ('storage','parts_policy') AND target!='0' THEN 'bands'
  WHEN action IN ('plan','plan_delete') THEN 'plans'
  WHEN action GLOB 'problem_*' OR action GLOB 'plein-*' THEN 'moderation' ELSE 'server' END AS category FROM admin_log

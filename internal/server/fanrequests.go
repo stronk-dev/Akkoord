@@ -26,7 +26,7 @@ import (
 // unknown one, after the proof of work.
 //
 //	GET  /api/fan-requests/form?band=slug  {open, band, bits, challenge, min_seconds, name?, member?}
-//	POST /api/fan-requests {band, challenge, nonce, name, note, website}
+//	POST /api/fan-requests {band, challenge, nonce, name, note, website, age16}
 //	                                       200 the person as /api/me (waiting); 409 {member}; 429 {busy|rate}
 
 func (s *server) fanRoutes(mux *http.ServeMux, lim *rateLimit) {
@@ -104,9 +104,14 @@ func (s *server) postFanRequest(w http.ResponseWriter, r *http.Request) {
 		Name      string `json:"name"`
 		Note      string `json:"note"`
 		Website   string `json:"website"` // the honeypot
+		Age16     bool   `json:"age16"`   // "Ik ben 16 of ouder", needed for a new account
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
 	if !readJSON(w, r, &req) {
+		return
+	}
+	if !req.Age16 && s.signedInAccount(r) == 0 { // checked before the proof of work, as for Band aanvragen
+		age16Err(w)
 		return
 	}
 	if err := s.checkWork(req.Challenge, req.Nonce); err != nil {
@@ -140,10 +145,13 @@ func (s *server) postFanRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	acct := s.signedInAccount(r)
-	tok, id, err := s.st.RequestAanhang(r.Context(), ws, name, note, acct)
+	tok, id, err := s.st.RequestAanhang(r.Context(), ws, name, note, acct, req.Age16)
 	switch {
 	case errors.Is(err, store.ErrAlreadyMember):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "already a member", "member": true})
+		return
+	case errors.Is(err, store.ErrAge16):
+		age16Err(w)
 		return
 	case errors.Is(err, store.ErrFanQueueFull):
 		w.Header().Set("Retry-After", "3600")

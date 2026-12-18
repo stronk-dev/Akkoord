@@ -8,13 +8,16 @@ func TestCellLiveFanout(t *testing.T) {
 	h := newHub()
 	defer h.close()
 	var delivery liveFanout = h
-	join := func(band, member, acct int64) *liveConn {
+	// mine: all the person's members (one account, member 1 in band 1 and 3 in band 2).
+	join := func(band, member, acct int64, mine ...int64) *liveConn {
 		c := &liveConn{ws: band, acct: acct, tier: "lid", pres: livePresence{Member: member}, mine: map[int64]bool{member: true}, ch: make(chan []byte, 8), revoked: make(chan struct{})}
-		h.conns[c] = struct{}{}
+		for _, id := range mine {
+			c.mine[id] = true
+		}
+		h.add(c)
 		return c
 	}
-	a, b, c := join(1, 1, 10), join(1, 2, 20), join(2, 3, 10)
-	a.mine[3], c.mine[1] = true, true
+	a, b, c := join(1, 1, 10, 3), join(1, 2, 20), join(2, 3, 10, 1)
 	want := func(everyone ...*liveConn) {
 		t.Helper()
 		wanted := map[*liveConn]bool{}

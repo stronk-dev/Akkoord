@@ -22,7 +22,7 @@ export interface SetupFacts {
   about?: { operator_name:string; operator_contact:string };
   health?: { ffmpeg:boolean; backup:{ configured:boolean; stale?:boolean; missing?:boolean };
     stems_worker?:{ paused?:boolean; model?:string; stale?:boolean } };
-  storage?: { default:string; s3:boolean; worker?:{ healthy:boolean; revoked:boolean } };
+  storage?: { default:string; s3:boolean; worker?:{ healthy:boolean; revoked:boolean; machine?:string; name?:string } };
   parts:{ available:boolean; online:boolean };
   // The result of "Verbinding testen", once the admin ran it on this page.
   net?:{ host:string; group:string; use:string; cause:string; text:string }[];
@@ -148,9 +148,9 @@ export function journeys(f:SetupFacts):Journey[] {
       note:!h?.backup.configured ? 'Nodig: -backup-stamp, aangeraakt na elke geslaagde back-up.' : h.backup.missing ? 'Nog nooit gemeld.' : h.backup.stale ? 'Te oud.' : 'Recent.', to:TO.backup, action:'Back-up instellen'},
     // Local storage is complete on its own; a paired storage machine is an
     // extra, but once paired an unreachable or revoked one is a real problem.
-    worker
-      ? {label:'Opslagmachine', on:worker.healthy && !worker.revoked, need:'machine', note:worker.revoked ? 'Ingetrokken.' : worker.healthy ? 'Verbonden.' : 'Niet bereikbaar.', to:TO.mirror, action:'Opslagmachine controleren'}
-      : {label:'Opslag', on:!!s, note:!s ? 'Onbekend.' : s.s3 ? 'S3-opslag ingesteld.' : 'Op deze server. Een opslagmachine is een optionele extra kopie op een andere machine.', to:TO.storage, action:'Opslag bekijken'},
+    worker?.machine
+      ? {label:'Opslagmachine', on:worker.healthy, need:'machine', note:(worker.name ? worker.name+': ' : '')+(worker.healthy ? 'verbonden.' : 'niet bereikbaar.'), to:TO.mirror, action:'Opslagmachine controleren'}
+      : {label:'Opslag', on:!!s, note:!s ? 'Onbekend.' : s.s3 ? 'S3-opslag ingesteld.' : 'Op deze server. Een gekoppelde machine met de taak Opnames bewaren is een optionele extra kopie.', to:TO.storage, action:'Opslag bekijken'},
   ];
   const pub:SetupItem[] = [
     {label:'Naam en contact', on:!!(f.about?.operator_name && f.about.operator_contact), need:'instelling', note:f.about?.operator_name && f.about.operator_contact ? 'Staat op de publieke pagina’s.' : 'Nodig: wie de server beheert en hoe je die bereikt.', to:TO.about, action:'Contact invullen'},
@@ -168,11 +168,11 @@ export function journeys(f:SetupFacts):Journey[] {
     {label:'Herstellen per e-mail', on:!!m?.recovery, optional:true, need:'instelling', to:TO.mail, action:'Herstellen aanzetten', note:m?.recovery ? 'Een herstellink logt meteen in.' : 'Extra: weer inloggen met een link per mail.'},
   ];
   const w = h?.stems_worker;
-  const partsOn = f.parts.available && f.parts.online && !w?.paused && !w?.stale && w?.model !== 'missing' && w?.model !== 'failed';
+  const partsOn = f.parts.available && f.parts.online && !w?.stale && w?.model !== 'missing' && w?.model !== 'failed';
   const parts:SetupItem[] = [
     {label:'Machine voor Partijen', on:partsOn, need:'machine', to:TO.compute, action:f.parts.available ? 'Machine controleren' : 'Machine koppelen',
-      note:!f.parts.available ? 'Nodig: een gekoppelde bewerkingsmachine (make stems). Zonder werkt alles behalve Partijen.'
-        : w?.paused ? 'Gepauzeerd.' : w?.stale ? 'Contact verlopen.' : w?.model === 'missing' ? 'Model ontbreekt.' : w?.model === 'failed' ? 'Modelcontrole mislukt.'
+      note:!f.parts.available ? 'Nodig: een gekoppelde machine met de taak Partijen (Beheer → Machines). Zonder werkt alles behalve Partijen.'
+        : w?.stale ? 'Contact verlopen.' : w?.model === 'missing' ? 'Model ontbreekt.' : w?.model === 'failed' ? 'Modelcontrole mislukt.'
         : f.parts.online ? 'Verbonden. Splitst opnames in partijen.' : 'Offline.'},
   ];
   return [

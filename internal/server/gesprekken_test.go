@@ -235,7 +235,7 @@ func TestGesprekPrivacyAndLife(t *testing.T) {
 	}
 
 	// ---- deletion: Kees's words go, Anna keeps a closed conversation ----
-	if _, err := st.DeleteAccount(ctx, accountOf(t, k), "Kees", true); err != nil {
+	if _, err := st.DeleteAccount(ctx, accountOf(t, k), "Kees", store.DeleteOpts{OrphanOK: true}); err != nil {
 		t.Fatal(err)
 	}
 	g = gesprekken(t, a, "")

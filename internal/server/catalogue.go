@@ -47,7 +47,7 @@ func (s *server) catalogueRoutes(mux *http.ServeMux) {
 		s.jobs.wg.Add(1)
 		go func() { defer s.jobs.wg.Done(); f.svc.Run(s.jobs.ctx) }()
 	}
-	if s.vault != nil || s.catRemote != nil {
+	if s.vault != nil || s.catRemote != nil || len(s.machineAddrs) > 0 {
 		s.startCatalogueSync()
 	}
 	if s.catalogueDir == "" {

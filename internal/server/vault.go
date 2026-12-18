@@ -1,19 +1,27 @@
 package server
 
+// Recordings on a machine (DESIGN §9, "Machines"): the machine that holds
+// the data class "recordings" keeps opaque, by default encrypted objects for
+// this app. The app keeps its storage settings in a private folder
+// (config.json and keys/): the vault id every store of this app carries, the
+// local cache, the active key and whether recordings may live only on the
+// machine. The machine's objects lane arrives over the machine link
+// (machines.go); nothing here listens on its own.
+
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"math"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/vaultcodec"
 	"github.com/stronk-dev/akkoord/internal/vaultlink"
 )
@@ -21,57 +29,57 @@ import (
 type vaultService struct {
 	dir      string
 	cfg      vaultlink.Config
-	link     *vaultlink.Hub
 	storage  *vaultcodec.Storage
 	reserved atomic.Int64
-	revoked  atomic.Bool
 	session  string
 }
 type vaultReport struct {
-	Version    string           `json:"version,omitempty"`
-	Trust      *vaultlink.Trust `json:"trust,omitempty"`
-	Revoked    bool             `json:"revoked"`
-	Session    string           `json:"session,omitempty"`
-	Enabled    bool             `json:"enabled"`
-	Connected  bool             `json:"connected"`
-	Healthy    bool             `json:"healthy"`
-	Ready      bool             `json:"ready"`
-	Encrypted  bool             `json:"encrypted"`
-	RemoteOnly bool             `json:"remote_only"`
-	Free       int64            `json:"free"`
-	Used       int64            `json:"used"`
-	Cache      int64            `json:"cache"`
-	Limit      int64            `json:"limit"`
-	Seen       int64            `json:"seen"`
-	Expires    int64            `json:"expires"`
-	Missing    int              `json:"missing"`
-	Unknown    int              `json:"unknown"`
+	Version    string `json:"version,omitempty"`
+	Machine    string `json:"machine,omitempty"` // the machine holding recordings
+	Name       string `json:"name,omitempty"`
+	Revoked    bool   `json:"revoked"`
+	Session    string `json:"session,omitempty"`
+	Enabled    bool   `json:"enabled"`
+	Connected  bool   `json:"connected"`
+	Healthy    bool   `json:"healthy"`
+	Ready      bool   `json:"ready"`
+	Encrypted  bool   `json:"encrypted"`
+	RemoteOnly bool   `json:"remote_only"`
+	Free       int64  `json:"free"`
+	Used       int64  `json:"used"`
+	Cache      int64  `json:"cache"`
+	Limit      int64  `json:"limit"`
+	Seen       int64  `json:"seen"`
+	Missing    int    `json:"missing"`
+	Unknown    int    `json:"unknown"`
 }
 
 func (s *server) vaultReport() *vaultReport {
 	v := s.vault
-	if v == nil {
+	if v == nil || v.storage == nil {
 		return nil
 	}
-	r := &vaultReport{Enabled: v.cfg.Enabled, RemoteOnly: v.cfg.AllowRemoteOnly, Encrypted: v.cfg.ActiveKey != "", Limit: v.cfg.CacheMiB << 20}
-	r.Revoked = v.revoked.Load()
-	if v.link == nil {
+	r := &vaultReport{Enabled: v.cfg.Enabled, RemoteOnly: v.cfg.AllowRemoteOnly, Encrypted: v.cfg.ActiveKey != "", Limit: v.cfg.CacheMiB << 20, Session: v.session}
+	r.Cache = v.storage.CacheUsed()
+	id, h := s.objectsHub()
+	if id == "" {
 		return r
 	}
-	if !r.Revoked {
-		r.Session = v.session
+	r.Machine, r.Name = id, s.machineNames(context.Background())[id]
+	if h == nil {
+		return r
 	}
-	st := v.link.Status()
-	r.Trust = &st.Trust
+	st := h.Status()
 	r.Version = st.Version
 	r.Connected, r.Healthy, r.Ready = st.Connected, st.Healthy, st.Ready
-	r.Free, r.Used, r.Seen, r.Expires = st.Free, st.Used, st.Seen, st.Expires
-	r.Missing, r.Unknown, r.Cache = st.Missing, st.Unknown, v.storage.CacheUsed()
+	r.Free, r.Used, r.Seen = st.Free, st.Used, st.Seen
+	r.Missing, r.Unknown = st.Missing, st.Unknown
 	return r
 }
 
-// Fail closed for remote writes, while keeping the main app and local media
-// available even if a separate private address or credential is missing.
+// WithStorageWorker lets a machine hold recordings, with the app's storage
+// settings in dir (made on first use). Remote writes fail closed, while the
+// app and local media stay available when something is missing.
 func WithStorageWorker(dir string) Option {
 	return func(s *server) {
 		v := &vaultService{dir: dir}
@@ -79,23 +87,22 @@ func WithStorageWorker(dir string) Option {
 		s.st.MirrorOnly = true
 		s.remote, s.target = nil, ""
 		if err := s.configureVault(v); err != nil {
-			slog.Error("private recording worker disabled; check storage configuration, target and listener")
+			slog.Error("recordings on a machine are disabled; check the storage settings folder", "err", err)
 		}
 	}
 }
 
 func (s *server) configureVault(v *vaultService) error {
 	cfg, err := vaultlink.ReadConfig(v.dir)
+	if errors.Is(err, os.ErrNotExist) {
+		if err = os.MkdirAll(v.dir, 0o700); err == nil {
+			cfg, err = vaultlink.InitConfig(v.dir)
+		}
+	}
 	if err != nil {
 		return err
 	}
 	v.cfg = cfg
-	if _, e := os.Lstat(filepath.Join(v.dir, "runtime", "revoked")); e == nil {
-		v.revoked.Store(true)
-		return nil
-	} else if !errors.Is(e, os.ErrNotExist) {
-		return e
-	}
 	if !cfg.Enabled {
 		return nil
 	}
@@ -106,30 +113,93 @@ func (s *server) configureVault(v *vaultService) error {
 	if err = s.st.CheckTarget(context.Background(), target); err != nil {
 		return err
 	}
-	link, err := vaultlink.Start(v.dir, cfg)
-	if err != nil {
-		return err
-	}
 	c := vaultcodec.Config{Target: target, CacheDir: s.recDir + ".cache", KeyDir: filepath.Join(v.dir, "keys"), ActiveKey: cfg.ActiveKey, CacheBytes: cfg.CacheMiB << 20, ReserveBytes: int64(min(s.recReserve, uint64(math.MaxInt64-maxChunk))) + maxChunk, ExtraReserve: v.reserved.Load}
-	codec, err := vaultcodec.New(link, c)
+	codec, err := vaultcodec.New(machineStore{s}, c)
 	if err != nil {
-		link.Close()
 		return err
 	}
 	s.st.MirrorOnly = !cfg.AllowRemoteOnly
-	v.link, v.storage = link, codec
+	v.storage = codec
 	v.session = rand.Text()
 	s.remote, s.target = codec, target
 	return nil
 }
 
-func (s *server) startVault() {
-	v := s.vault
+// objectsHub is the machine that holds recordings and its open lanes (nil
+// while it has not connected).
+func (s *server) objectsHub() (string, *vaultlink.Hub) {
+	id := s.classHolder("recordings")
+	if id == "" || s.machines == nil {
+		return id, nil
+	}
+	return id, s.machines.hub(id)
+}
+
+// machineStore is the raw object store under the codec: the objects lane of
+// whichever machine holds recordings now. Without one, every operation is
+// temporarily unavailable, never "missing".
+type machineStore struct{ s *server }
+
+func (m machineStore) hub() (*vaultlink.Hub, error) {
+	_, h := m.s.objectsHub()
+	if h == nil {
+		return nil, recstore.ErrUnavailable
+	}
+	return h, nil
+}
+func (m machineStore) Put(ctx context.Context, key string, src io.Reader, size int64, sum string) error {
+	h, err := m.hub()
+	if err != nil {
+		return err
+	}
+	return h.Put(ctx, key, src, size, sum)
+}
+func (m machineStore) Get(ctx context.Context, key string) (io.ReadSeekCloser, error) {
+	h, err := m.hub()
+	if err != nil {
+		return nil, err
+	}
+	return h.Get(ctx, key)
+}
+func (m machineStore) Stat(ctx context.Context, key string) (int64, error) {
+	h, err := m.hub()
+	if err != nil {
+		return 0, err
+	}
+	return h.Stat(ctx, key)
+}
+func (m machineStore) Delete(ctx context.Context, key string) error {
+	h, err := m.hub()
+	if err != nil {
+		return err
+	}
+	return h.Delete(ctx, key)
+}
+func (m machineStore) List(ctx context.Context) ([]string, error) {
+	h, err := m.hub()
+	if err != nil {
+		return nil, err
+	}
+	return h.List(ctx)
+}
+
+var errNotHolder = errors.New("machine no longer holds recordings")
+
+// reconcile checks a machine's inventory while it holds recordings. A new
+// boot cannot inherit a previous receipt; an unknown object is never a
+// deletion request.
+func (s *server) reconcile(id string, h *vaultlink.Hub) {
+	if s.remote == nil || s.jobs == nil {
+		return
+	}
 	ctx := s.jobs.ctx
-	s.jobs.wg.Add(2)
+	s.jobs.wg.Add(1)
 	go func() {
 		defer s.jobs.wg.Done()
-		v.link.Reconcile(ctx, func(ctx context.Context, keys []string) (int, int, error) {
+		h.Reconcile(ctx, func(ctx context.Context, keys []string) (int, int, error) {
+			if s.classHolder("recordings") != id {
+				return 0, 0, errNotHolder
+			}
 			missing, unknown, err := s.st.ReconcileInventory(ctx, s.target, keys, s.remote.Stat)
 			if err == nil {
 				s.transfers.signal()
@@ -137,6 +207,13 @@ func (s *server) startVault() {
 			return missing, unknown, err
 		})
 	}()
+}
+
+// startVault keeps the codec's reserve in step with uploads in progress.
+func (s *server) startVault() {
+	v := s.vault
+	ctx := s.jobs.ctx
+	s.jobs.wg.Add(1)
 	go func() {
 		defer s.jobs.wg.Done()
 		tick := time.NewTicker(3 * time.Second)
@@ -144,10 +221,6 @@ func (s *server) startVault() {
 		for {
 			if space, err := s.recordingSpace(ctx); err == nil {
 				v.reserved.Store(int64(space.Pending))
-			}
-			status := v.link.Status()
-			if err := writeWorkerStatus(v.dir, status); err != nil {
-				slog.Warn("unable to publish local storage worker status")
 			}
 			select {
 			case <-tick.C:
@@ -158,65 +231,4 @@ func (s *server) startVault() {
 	}()
 }
 
-// Only the management CLI reads this local health receipt. Never write the
-// worker identity or its certificate into the browser's admin JSON.
-func writeWorkerStatus(dir string, status vaultlink.Status) error {
-	path := filepath.Join(dir, "runtime")
-	f, err := os.CreateTemp(path, ".status-")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	err = json.NewEncoder(f).Encode(status)
-	if e := f.Close(); err == nil {
-		err = e
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), filepath.Join(path, "status.json"))
-}
 func isVaultTarget(target string) bool { return strings.HasPrefix(target, "worker-") }
-
-// The marker blocks re-enrolment on reboot and routine upgrades. Only an
-// operator issuing fresh certificates can remove it. Never unlink audio.
-func (s *server) revokeStorageWorker(w http.ResponseWriter, r *http.Request) {
-	var q struct {
-		Session string `json:"session"`
-	}
-	if !readJSON(w, r, &q) {
-		return
-	}
-	v := s.vault
-	if v == nil || v.link == nil || v.session != q.Session || !v.revoked.CompareAndSwap(false, true) {
-		writeErr(w, 409, "storage session changed")
-		return
-	}
-	marker := filepath.Join(v.dir, "runtime", "revoked")
-	// Stop access even if the volume is unexpectedly full.
-	v.link.Close()
-	f, err := os.OpenFile(marker, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err == nil {
-		err = f.Sync()
-		f.Close()
-		if d, e := os.Open(filepath.Dir(marker)); e == nil {
-			if err == nil {
-				err = d.Sync()
-			}
-			d.Close()
-		} else {
-			err = e
-		}
-	}
-	if err != nil && !errors.Is(err, os.ErrExist) {
-		writeErr(w, 500, "listener stopped but revocation was not persisted")
-		return
-	}
-	if err = s.st.LogStorageRevocation(r.Context(), s.actor(r)); err != nil {
-		serverErr(w, err)
-		return
-	}
-	s.catalogueRevoked(r.Context())
-	s.adminChanged()
-	w.WriteHeader(204)
-}

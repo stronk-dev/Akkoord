@@ -62,6 +62,7 @@ export async function showFanJoin() {
     <form id="fjForm" autocomplete="on">
       <label for="fjName">Je naam</label><input id="fjName" name="name" maxlength="40" required autocomplete="name" value="${esc(form.name ?? '')}">
       <label for="fjNote">Hoe ken je de band? (niet verplicht)</label><textarea id="fjNote" name="note" maxlength="300" placeholder="Bijvoorbeeld: ik kom naar elk optreden, of ik ben de zus van de drummer."></textarea>
+      ${app.me ? '' : '<label class="check" id="fjAge"><input type="checkbox" id="fjAgeBox" name="age16" required> Ik ben 16 jaar of ouder <a href="/afspraken" target="_blank" rel="noopener">Onze afspraken</a></label>'}
       <div class="hp" aria-hidden="true"><label for="fjSite">Website</label><input id="fjSite" name="website" tabindex="-1" autocomplete="off"></div>
       <ul class="fjlist small">
         <li>Een lid van de band keurt je verzoek goed. Tot dan zie je nog niets van de band.</li>
@@ -83,7 +84,7 @@ async function send(root: HTMLElement, retry = true) {
     const nonce = await work!;
     const wait = form!.min_seconds * 1000 - (Date.now() - fetched);
     if (wait > 0) await new Promise(r => setTimeout(r, wait + 200));
-    const r = await api<Me & { waiting?: boolean }>('POST', '/api/fan-requests', { band: form!.slug, challenge: form!.challenge, nonce, name: v('name'), note: v('note'), website: v('website') });
+    const r = await api<Me & { waiting?: boolean }>('POST', '/api/fan-requests', { band: form!.slug, challenge: form!.challenge, nonce, name: v('name'), note: v('note'), website: v('website'), age16: !!(document.getElementById('fjAgeBox') as HTMLInputElement | null)?.checked });
     if (r.ok) {
       mascot('nod');
       if (!r.j.workspace) { root.innerHTML = '<section><p>Verstuurd.</p></section>'; return }
@@ -95,7 +96,7 @@ async function send(root: HTMLElement, retry = true) {
       const g = await api<Form>('GET', '/api/fan-requests/form?band=' + encodeURIComponent(form!.slug));
       if (g.ok) { form = g.j; fetched = Date.now(); work = solve(form.challenge, form.bits); await send(root, false); return }
     }
-    msg.textContent = r.j?.member ? 'Je zit al bij deze band.' : refusedText(r.j) ?? (r.status === 423 ? r.j?.message ?? 'Aanmelden kan nu niet.'
+    msg.textContent = r.j?.age16 ? 'Vink aan dat je 16 jaar of ouder bent.' : r.j?.member ? 'Je zit al bij deze band.' : refusedText(r.j) ?? (r.status === 423 ? r.j?.message ?? 'Aanmelden kan nu niet.'
       : r.status === 429 ? (r.j?.busy ? 'Er wachten bij deze band nu te veel verzoeken. Probeer het later opnieuw.' : 'Te veel verzoeken vanaf dit adres. Probeer het morgen opnieuw.')
       : r.j?.too_long ? 'Je naam of je bericht is te lang.' : !r.status || r.status >= 500 ? 'Geen verbinding. Probeer het zo opnieuw.' : 'Versturen lukte niet. Vul je naam in.');
     mascot('shake');

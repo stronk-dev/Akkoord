@@ -85,8 +85,8 @@ func (s *server) catalogueRemote() remoteCatalogue {
 	if s.catRemote != nil {
 		return s.catRemote
 	}
-	if v := s.vault; v != nil && v.link != nil && !v.revoked.Load() {
-		return v.link
+	if h := s.catalogueHub(); h != nil {
+		return h
 	}
 	return nil
 }

@@ -221,6 +221,23 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_invaller_until.sql") {
+		// Notices of an invaller's end date (store/invallerend.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"notices", `'reminder', 'plan')`, `'reminder', 'plan', 'invaller')`},
+		}); err != nil {
+			return err
+		}
+	}
+	if strings.HasSuffix(name, "_age16.sql") {
+		// Melden: "jonger dan 16" (U12), which Beheer may answer by removing
+		// the account.
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"reports", `'onwettig', 'anders')`, `'onwettig', 'anders', 'jonger16')`},
+		}); err != nil {
+			return err
+		}
+	}
 	body, err := migrationFS.ReadFile(path.Join("migrations", name))
 	if err != nil {
 		return err

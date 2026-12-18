@@ -81,6 +81,9 @@ type InviteInfo struct {
 	Approval  bool      `json:"approval"`
 	Device    bool      `json:"device"`
 	Tier      string    `json:"tier,omitempty"` // what a band invite makes you (lid, invaller, aanhang)
+	// An invaller invite with an end date (invallerend.go): the last day, and what follows.
+	Until string `json:"until,omitempty"`
+	After string `json:"after,omitempty"`
 }
 
 // inviteAlive: not expired, not used up, its device owner still in the band.
@@ -96,9 +99,13 @@ const validInvite = inviteAlive + ` AND i.held=0`
 func (s *Store) Invite(ctx context.Context, token string) (InviteInfo, error) {
 	token, _ = invite.Canon(token) // a pairing code as typed: k7qm 3xpa
 	var in InviteInfo
-	err := s.DB.QueryRowContext(ctx, `SELECT w.id,w.name,coalesce(m.display_name,''),i.approval,i.member_id IS NOT NULL,i.tier
+	err := s.DB.QueryRowContext(ctx, `SELECT w.id,w.name,coalesce(m.display_name,''),i.approval,i.member_id IS NOT NULL,i.tier,
+ CASE WHEN i.tier='invaller' THEN coalesce(i.invaller_until,'') ELSE '' END,i.invaller_after
  FROM invites i JOIN workspaces w ON w.id=i.workspace_id LEFT JOIN members m ON m.id=i.member_id
- WHERE i.token_hash=? AND `+validInvite, HashToken(token)).Scan(&in.Workspace.ID, &in.Workspace.Name, &in.Member, &in.Approval, &in.Device, &in.Tier)
+ WHERE i.token_hash=? AND `+validInvite, HashToken(token)).Scan(&in.Workspace.ID, &in.Workspace.Name, &in.Member, &in.Approval, &in.Device, &in.Tier, &in.Until, &in.After)
+	if in.Until == "" {
+		in.After = ""
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return in, ErrNotFound
 	}
@@ -125,8 +132,10 @@ var ErrBusy = errors.New("too many pending requests")
 //
 // acct is the signed-in account asking (0: signed out). A signed-in join adds a
 // member to that account and returns no new session (the device keeps its
-// login); a signed-out join makes a new account. The member id is returned.
-func (s *Store) Join(ctx context.Context, token, name string, acct int64) (string, int64, *Pending, error) {
+// login); a signed-out join makes a new account, which needs age16, the
+// "Ik ben 16 of ouder" declaration (ErrAge16 without). The member id is
+// returned.
+func (s *Store) Join(ctx context.Context, token, name string, acct int64, age16 bool) (string, int64, *Pending, error) {
 	token, _ = invite.Canon(token)
 	info, err := s.Invite(ctx, token)
 	if err != nil {
@@ -138,6 +147,8 @@ func (s *Store) Join(ctx context.Context, token, name string, acct int64) (strin
 	if info.Device {
 		name = ""
 		acct = 0 // pairing signs this device in as the link's owner
+	} else if acct == 0 && !age16 {
+		return "", 0, nil, ErrAge16
 	}
 	hash := HashToken(token)
 	if !info.Approval {
@@ -241,8 +252,10 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 	var ws int64
 	var bound, creator sql.NullInt64
 	var tier string
+	var until sql.NullString // an invaller invite's end date (invallerend.go)
+	var after string
 	err = tx.QueryRowContext(ctx, `UPDATE invites AS i SET uses=uses+1
- WHERE token_hash=? AND approval=? AND `+validInvite+` RETURNING workspace_id,member_id,tier,created_by`, hash, ticket != nil).Scan(&ws, &bound, &tier, &creator)
+ WHERE token_hash=? AND approval=? AND `+validInvite+` RETURNING workspace_id,member_id,tier,created_by,invaller_until,invaller_after`, hash, ticket != nil).Scan(&ws, &bound, &tier, &creator, &until, &after)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", 0, ErrNotFound
 	}
@@ -281,13 +294,18 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 		if err := placeTier(ctx, tx, ws, id, tier, creator.Int64, approver.Int64, ticket != nil); err != nil {
 			return "", 0, err
 		}
+		if err := setJoinEnd(ctx, tx, id, tier, until, after); err != nil {
+			return "", 0, err
+		}
 		if err := tx.Commit(); err != nil {
 			return "", 0, err
 		}
 		s.noticed(0, 0, ws) // a joining member waiting for approval
 		return "", id, nil
 	}
-	res, err := tx.ExecContext(ctx, "INSERT INTO accounts DEFAULT VALUES")
+	// A new account: Join refused it without the "16 of ouder" declaration,
+	// also when it asked for approval first.
+	res, err := tx.ExecContext(ctx, "INSERT INTO accounts(age16_at) VALUES (?)", s.clock())
 	if err != nil {
 		return "", 0, err
 	}
@@ -300,6 +318,9 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 	if err := placeTier(ctx, tx, ws, id, tier, creator.Int64, approver.Int64, ticket != nil); err != nil {
 		return "", 0, err
 	}
+	if err := setJoinEnd(ctx, tx, id, tier, until, after); err != nil {
+		return "", 0, err
+	}
 	tok, err := newSession(ctx, tx, newAcct, ws, true)
 	if err != nil {
 		return "", 0, err
@@ -309,6 +330,15 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 	}
 	s.noticed(0, 0, ws) // a joining member waiting for approval
 	return tok, id, nil
+}
+
+// setJoinEnd gives a member who joined with an invaller invite its end date.
+func setJoinEnd(ctx context.Context, tx *sql.Tx, id int64, tier string, until sql.NullString, after string) error {
+	if tier != TierInvaller || !until.Valid {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE members SET invaller_until=?, invaller_after=? WHERE id=?`, until.String, after, id)
+	return err
 }
 
 func (s *Store) Cancel(ctx context.Context, ticket string) error {

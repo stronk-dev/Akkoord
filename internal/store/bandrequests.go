@@ -58,6 +58,7 @@ type BandRequest struct {
 	Band    string `json:"band"`
 	Note    string `json:"note"`
 	Contact string `json:"contact"`
+	Age16   bool   `json:"age16"` // "Ik ben 16 of ouder" (required)
 	Client  string `json:"-"`
 }
 
@@ -65,7 +66,11 @@ type BandRequest struct {
 var ErrQueueFull = errors.New("request queue full")
 
 // AddBandRequest stores a request; returns the status code (shown once).
+// ErrAge16 without the "16 of ouder" declaration.
 func (s *Store) AddBandRequest(ctx context.Context, q BandRequest) (string, error) {
+	if !q.Age16 {
+		return "", ErrAge16
+	}
 	code := RequestCode()
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		s.expireRequests(ctx, tx)
@@ -75,8 +80,8 @@ func (s *Store) AddBandRequest(ctx context.Context, q BandRequest) (string, erro
 		if open >= maxOpenQueue || hour >= maxPerHour {
 			return ErrQueueFull
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO band_requests(status_hash, name, band_name, note, contact, client, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?)`,
-			HashToken("status:"+code), q.Name, q.Band, q.Note, q.Contact, q.Client, s.clock(), s.clock()+RequestTTL)
+		_, err := tx.ExecContext(ctx, `INSERT INTO band_requests(status_hash, name, band_name, note, contact, client, created_at, expires_at, age16_at) VALUES (?,?,?,?,?,?,?,?,?)`,
+			HashToken("status:"+code), q.Name, q.Band, q.Note, q.Contact, q.Client, s.clock(), s.clock()+RequestTTL, s.clock())
 		return err
 	})
 	return code, err
@@ -96,6 +101,7 @@ type RequestStatus struct {
 	Expires int64  `json:"expires"`
 	Created int64  `json:"created"`
 	Slug    string `json:"slug,omitempty"` // used: the band
+	Age16   bool   `json:"age16"`          // the request carries the "16 of ouder" declaration
 }
 
 // BandRequestStatus looks a request up by its status code. Approved: a new
@@ -110,8 +116,8 @@ func (s *Store) BandRequestStatus(ctx context.Context, typed string) (RequestSta
 		s.expireRequests(ctx, tx)
 		var id int64
 		var ws sql.NullInt64
-		err := tx.QueryRowContext(ctx, `SELECT id, state, name, band_name, decision_note, expires_at, created_at, workspace_id FROM band_requests WHERE status_hash = ?`,
-			HashToken("status:"+code)).Scan(&id, &st.State, &st.Name, &st.Band, &st.Note, &st.Expires, &st.Created, &ws)
+		err := tx.QueryRowContext(ctx, `SELECT id, state, name, band_name, decision_note, expires_at, created_at, workspace_id, age16_at IS NOT NULL FROM band_requests WHERE status_hash = ?`,
+			HashToken("status:"+code)).Scan(&id, &st.State, &st.Name, &st.Band, &st.Note, &st.Expires, &st.Created, &ws, &st.Age16)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -135,8 +141,10 @@ func (s *Store) BandRequestStatus(ctx context.Context, typed string) (RequestSta
 
 // StartRequestedBand uses a start code: the band is made, the requester is
 // its first lid. acct 0: a new account and a fresh session (returned);
-// signed in: a member of that account, no new session.
-func (s *Store) StartRequestedBand(ctx context.Context, typed string, acct int64) (token string, m Member, err error) {
+// signed in: a member of that account, no new session. The new account
+// keeps the request's "16 of ouder" declaration; a request made before
+// that rule needs age16 (else ErrAge16, and the start code stays valid).
+func (s *Store) StartRequestedBand(ctx context.Context, typed string, acct int64, age16 bool) (token string, m Member, err error) {
 	code, ok := CanonRequestCode(typed)
 	if !ok {
 		return "", m, ErrNotFound
@@ -145,8 +153,9 @@ func (s *Store) StartRequestedBand(ctx context.Context, typed string, acct int64
 		s.expireRequests(ctx, tx)
 		var id int64
 		var name, band string
+		var declared sql.NullInt64
 		err := tx.QueryRowContext(ctx, `UPDATE band_requests SET state = 'used', start_hash = NULL WHERE start_hash = ? AND state = 'approved'
-			RETURNING id, name, band_name`, HashToken("start:"+code)).Scan(&id, &name, &band)
+			RETURNING id, name, band_name, age16_at`, HashToken("start:"+code)).Scan(&id, &name, &band, &declared)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -164,13 +173,23 @@ func (s *Store) StartRequestedBand(ctx context.Context, typed string, acct int64
 				return err
 			}
 		}
+		if !declared.Valid && age16 {
+			declared = sql.NullInt64{Int64: s.clock(), Valid: true}
+		}
 		fresh := acct == 0
 		if fresh {
-			res, err := tx.ExecContext(ctx, "INSERT INTO accounts DEFAULT VALUES")
+			if !declared.Valid {
+				return ErrAge16 // rolls back: the start code stays valid
+			}
+			res, err := tx.ExecContext(ctx, "INSERT INTO accounts(age16_at) VALUES (?)", declared.Int64)
 			if err != nil {
 				return err
 			}
 			acct, _ = res.LastInsertId()
+		} else if declared.Valid {
+			if _, err := tx.ExecContext(ctx, `UPDATE accounts SET age16_at = coalesce(age16_at, ?) WHERE id = ?`, declared.Int64, acct); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET created_by_account = ? WHERE id = ?`, acct, ws); err != nil {
 			return err

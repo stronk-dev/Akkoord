@@ -11,7 +11,7 @@ import { revealRequest } from './core.ts';
 //   - The bell texts live in talkview.ts.
 //
 // The server decides whom to ask (only the list, only free people, never
-// bandmates or blocks, never under 16) and trims every answer: the band
+// bandmates or blocks) and trims every answer: the band
 // never learns who was busy, how many were asked, or which band anyone is
 // in (internal/server/invaller.go). This file only draws and sends.
 

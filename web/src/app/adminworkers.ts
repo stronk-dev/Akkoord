@@ -1,7 +1,8 @@
-// Beheer → Machines: one card per machine (this server, the processing
-// machine and the storage machine), read from the existing server snapshots.
-// The cards never hold job capabilities, never issue host commands and never
-// replace an open placement or storage preview: those keep their own boxes.
+// Beheer → Machines: one card per role (this server, processing on linked
+// machines, the linked machine that holds recordings), read from the
+// existing server snapshots. Duties are given per machine under "Gekoppelde
+// machines"; these cards only report, and never replace an open placement
+// or storage preview: those keep their own boxes.
 import { esc } from './core.ts';
 import { icon } from './icons.ts';
 import { path } from './adminlists.ts';
@@ -11,9 +12,8 @@ export interface PlacementBand { id:number; band:string; override:string; Total:
   OriginalBytes:number; RemoteBytes:number; LocalBytes:number;
   Sets:number; LocalSets:number; RemoteSets:number; PartBytes:number; LocalPartBytes:number; RemotePartBytes:number }
 export interface StorageWorker {
-  version?:string; enabled:boolean; connected:boolean; healthy:boolean; ready:boolean; revoked:boolean; session?:string;
-  encrypted:boolean; remote_only:boolean; seen:number; expires:number;
-  trust?:{app_expires:number;worker_expires:number;fingerprint:string};
+  version?:string; machine?:string; name?:string; enabled:boolean; connected:boolean; healthy:boolean; ready:boolean; revoked:boolean; session?:string;
+  encrypted:boolean; remote_only:boolean; seen:number;
   free:number; used:number; cache:number; limit:number; missing:number; unknown:number;
 }
 
@@ -24,7 +24,7 @@ export interface PlacementReport {
   default:string; s3:boolean; foreign:number; pending_delete:number; bands:PlacementBand[] }
 
 export interface Placement { kind:string; mode:'app'|'auto'|'worker'; fallback_s:number; rev:number; queued:number; leased:number; failed:number }
-export interface JobPlacement { kinds:Placement[]; worker:string[]; local?:string[]; supported:string[] }
+export interface JobPlacement { kinds:(Placement&{machines?:string[]})[]; worker:string[]; local?:string[]; supported:string[]; names?:Record<string,string> }
 interface Disk { total?:number; path?:string; bytes:number; free?:number }
 export interface ServerInfo extends StemInfo {
   version:string; go:string; started:number; uptime:number; ffmpeg:boolean; db:Disk; recordings:Disk; media:Disk;
@@ -100,12 +100,12 @@ export function machineState(machine:'server'|'processing'|'storage',f:MachineFa
     const h=f.health;
     if(!h)return ['Onbekend','Status laden lukte niet.',true];
     const {stems:s,stems_worker:w,stems_queue:q}=h;
-    if(!w&&!q)return ['Niet gekoppeld','Controleer de lokale installatie met <code>make stems</code>.'];
-    if(w?.paused)return ['Gepauzeerd','Gepauzeerd op de machine zelf. Controleer het bereik met <code>make stems</code>. Hervat met <code>make stems ACTION=resume</code>.'];
-    if(w?.stale)return ['Contact verlopen','Al 90 seconden geen bericht. Controleer de dienst en het lokale token met <code>make stems</code>.',true];
-    if(w?.model==='missing')return ['Model ontbreekt','Controleer de installatie en herstel de modelbestanden vóór je opnieuw start.',true];
-    if(w?.model==='failed')return ['Modelcontrole mislukt','Controleer modelbestanden en stuurprogramma met <code>make stems</code>.',true];
-    if(!s)return ['Geen contact','Controleer met <code>make stems</code> of de dienst draait en het token klopt.',true];
+    if(!w&&!q)return ['Geen machine','Geef een gekoppelde machine een taak bij Gekoppelde machines. Zonder machine maakt deze server wat hij kan.'];
+    if(!w)return ['Geen machine','Geen gekoppelde machine heeft de taak Partijen. Geef die bij Gekoppelde machines.'];
+    if(w.stale)return ['Contact verlopen','Al 90 seconden geen bericht. Controleer of <code>akkoord-machine</code> draait.',true];
+    if(w.model==='missing')return ['Model ontbreekt','Controleer de installatie en herstel de modelbestanden op de machine vóór je opnieuw start.',true];
+    if(w.model==='failed')return ['Modelcontrole mislukt','Controleer modelbestanden en stuurprogramma op de machine.',true];
+    if(!s)return ['Geen contact','Controleer of <code>akkoord-machine</code> draait.',true];
     if(s.model==='checking'||s.model==='pending'&&s.device)return ['Opstarten','De modelcontrole moet nog slagen.'];
     if(s.scratch_blocked)return ['Werkruimte','Controleer vrije ruimte en toegang tot de werkmap van deze machine.',true];
     if(f.placement?.space.paused)return ['Schijf vol','Maak ruimte vrij op de server. De wachtrij blijft bewaard.',true];
@@ -119,16 +119,14 @@ export function machineState(machine:'server'|'processing'|'storage',f:MachineFa
   if(!data)return ['Onbekend','Opslagstatus laden lukte niet.',true];
   const {worker:w,transfers:t}=data;
   const failed=t.access+t.checksum+t.target+t.generation+t.other;
-  if(!w)return ['Niet gekoppeld',data.s3?'De server gebruikt een rechtstreekse S3-koppeling.':'Controleer een geplande koppeling met <code>make storage ACTION=plan</code>.'];
-  if(w.revoked)return ['Ingetrokken','Toegang is ingetrokken. Laat de machinebeheerder de koppeling opnieuw instellen.',true];
-  if(!w.enabled)return ['Uitgeschakeld','Controleer de koppeling met <code>make storage</code>.'];
-  if(w.expires&&w.expires*1000<=Date.now())return ['Verlopen','Vernieuw beide certificaten met <code>make storage ACTION=renew</code>.',true];
-  if(!w.connected)return [w.seen?'Contact verlopen':'Geen contact','Controleer de verbinding en certificaten met <code>make storage</code>.',true];
+  if(!w)return ['Geen machine',data.s3?'De server gebruikt een rechtstreekse S3-koppeling.':'Opnames staan op deze server.'];
+  if(!w.machine)return ['Geen machine','Opnames staan op deze server. Wil je kopieën op een eigen machine, geef die machine de taak Opnames bewaren bij Gekoppelde machines.'];
+  if(!w.enabled)return ['Uitgeschakeld','Opslag op een machine staat uit in de opslaginstellingen van deze server.'];
+  if(!w.connected)return [w.seen?'Contact verlopen':'Geen contact',`Controleer of <code>akkoord-machine</code> op ${esc(w.name||'de machine')} draait.`,true];
   if(!w.healthy)return ['Opslag onbereikbaar','Lokale opnames blijven beschikbaar. Kopiëren gaat verder zodra de opslag terug is. Controleer de gekoppelde schijven en toegang tot de opslagmap.',true];
   if(w.missing)return ['Bestanden ontbreken',`${w.missing} ontbrekende kopieën. Controleer de schijven. Opruimen wacht op de controle.`,true];
   if(!w.ready)return ['Controle bezig','Wacht op de inventariscontrole.'];
   if(failed)return ['Kopiëren mislukt','Controleer de bestemming en probeer actuele taken opnieuw.',true];
-  if(w.expires&&w.expires*1000<Date.now()+30*86400000)return ['Verloopt binnenkort','Vernieuw de koppeling binnen 30 dagen met <code>make storage ACTION=renew</code> op de beheermachine.',true];
   return ['Verbonden',''];
 }
 
@@ -149,16 +147,16 @@ export function serverCard(f:MachineFacts,label:Label,size:(n:number)=>string,ag
 
 export function processingCard(f:MachineFacts,label:Label,band?:string) {
   const h=f.health;
-  if(!h)return heading('Bewerkingsmachine','wave',machineState('processing',f),'Maakt Partijen en, als je dat kiest, golfvormen en kopieën.');
+  if(!h)return heading('Bewerkingen op machines','wave',machineState('processing',f),'Gekoppelde machines met taken maken Partijen en, als je dat kiest, golfvormen en kopieën.');
   const {stems:s,stems_worker:w,stems_queue:q}=h;
   const models:Record<string,string>={pending:'Nog niet gestart',checking:'Controle loopt',missing:'Bestand ontbreekt',failed:'Controle mislukt',ready:'Gecontroleerd'};
   const scope=w?.workspace?(band||'Band '+w.workspace):w?'Alle bands volgens hun instellingen':'Niet vastgesteld';
-  const offers=[...(w||q?['Partijen maken']:[]),...(f.jobs?.worker||[]).map(label)];
-  const does=[...(q?['Partijen maken']:[]),...duties(f.jobs,label).remote];
-  return heading('Bewerkingsmachine','wave',machineState('processing',f),'Scheidt opnames in zang en instrumenten en kan golfvormen en kopieën overnemen.')
+  const offers=[...(w?['Partijen maken']:[]),...(f.jobs?.worker||[]).map(label)];
+  const does=[...(w?['Partijen maken']:[]),...duties(f.jobs,label).remote];
+  return heading('Bewerkingen op machines','wave',machineState('processing',f),'Scheiden opnames in zang en instrumenten en kunnen golfvormen en kopieën overnemen.')
     +`<dl>${fact('Biedt',list(offers,'Niets'))}${fact('Doet',list(does,'Niets'))}
-      ${fact('Bereik',esc(scope))}${contact(w)}
-      ${fact('Toegang',w?'Lokaal token zonder vervaldatum':'Geen lokale koppeling')}
+      ${fact('Bereik',esc(scope))}${w?.name?fact('Partijen op',esc(w.name)):''}${contact(w)}
+      ${fact('Toegang',w?'Machinekoppeling (wederzijdse TLS)':'Geen machine met de taak Partijen')}
       ${fact('Modellen',models[w?.model||'']||'Niet gemeld')}
       ${s?fact('Apparaten',s.devices?.map(d=>deviceName(d.id)+(d.reason==='disabled'?' (meting)':'')).join(', ')||'Niet gemeld'):''}
       ${q?backlog(q.queued,q.running,q.failed):''}</dl>
@@ -167,46 +165,36 @@ export function processingCard(f:MachineFacts,label:Label,band?:string) {
 
 export function storageCard(f:MachineFacts,size:(n:number)=>string) {
   const data=f.placement;
-  if(!data)return heading('Opslagmachine','archive',machineState('storage',f),'Bewaart kopieën van opnames en Partijen.');
+  if(!data)return heading('Opslag op een machine','archive',machineState('storage',f),'Bewaart kopieën van opnames en Partijen.');
   const {worker:w,transfers:t}=data;
   const failed=t.access+t.checksum+t.target+t.generation+t.other;
   const n=data.bands.filter(b=>(b.override||data.default).includes('s3')).length;
-  const offers=w?['Opnames en Partijen bewaren',...(f.catalogue?.offered?['Catalogus bijhouden']:[])]:[];
-  const does=w?[...(n?['Bewaart opnames']:[]),...(f.catalogue?.where==='worker'?['Houdt de catalogus bij']:[])]:[];
-  const expiring=!!w?.expires&&w.expires<Date.now()/1000+30*86400;
-  const expired=!!w?.expires&&w.expires<=Date.now()/1000;
-  const day=(t:number)=>new Date(t*1000).toLocaleString('nl-NL',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
-  const protection=w?.encrypted?'Akkoord versleutelt de bestanden vóór verzending.':'De opslagbeheerder kan de bestanden beluisteren, ook privéopnames.';
-  return heading('Opslagmachine','archive',machineState('storage',f),'Bewaart en controleert kopieën van originelen en Partijen. Akkoord bepaalt de toegang.')
-    +`<dl>${fact('Biedt',list(offers,'Niets'))}${fact('Doet',list(does,'Niets'))}
-      ${fact('Bereik',w?`${n} van ${data.bands.length} bands · ook privéopnames`:'Geen machine')}
-      ${contact(w)}${fact('Toegang',w?.revoked?'Ingetrokken':w?.trust?'Wederzijdse TLS · tot '+new Date(w.expires*1000).toLocaleDateString('nl-NL'):'Niet vastgesteld')}
+  const m=w?.machine?w:undefined;
+  const does=m?[...(n?['Bewaart opnames']:[]),...(f.catalogue?.where==='worker'?['Houdt de catalogus bij']:[])]:[];
+  const protection=w?.encrypted?'Akkoord versleutelt de bestanden vóór verzending.':'De beheerder van de machine kan de bestanden beluisteren, ook privéopnames.';
+  return heading('Opslag op een machine','archive',machineState('storage',f),'Bewaart en controleert kopieën van originelen en Partijen. Akkoord bepaalt de toegang.')
+    +`<dl>${fact('Machine',esc(m?.name||'Geen'))}${fact('Doet',list(does,'Niets'))}
+      ${fact('Bereik',m?`${n} van ${data.bands.length} bands · ook privéopnames`:'Geen machine')}
+      ${contact(m)}${fact('Toegang',m?'Machinekoppeling (wederzijdse TLS)':'Niet gekoppeld')}
       ${w?.healthy?fact('Schijf',`${size(w.free)} vrij · ${size(w.used)} in gebruik`)+fact('Lokale cache',size(w.cache)+' / '+size(w.limit)):''}
       ${w?fact('Bestanden',w.encrypted?'Versleuteld door Akkoord':'Onversleuteld op de machine'):''}
       ${backlog(t.queued+t.waiting,t.running,failed)}</dl>
     ${w?.unknown?`<p class="small">${w.unknown} onbekende bestanden blijven staan.</p>`:''}
     ${w?`<p class="small" data-protection>${protection}</p>`:''}
-    ${w?.trust?`<details data-trust ${expiring?'open':''}>
-      <summary>Vertrouwen en certificaten · ${expired?'verlopen':'geldig tot '+day(w.expires)}</summary>
-      <p class="small">${w.connected?'Verbonden met wederzijdse controle via TLS 1.3.':'Geen actieve verbinding.'} Akkoord accepteert alleen het gekoppelde certificaat vanaf het ingestelde adres.</p>
-      <dl>${fact('Akkoord tot',day(w.trust.app_expires))}${fact('Machine tot',day(w.trust.worker_expires))}</dl>
-      <p class="small">Vingerafdruk machine (SHA-256)<code class="admPin">${esc(w.trust.fingerprint)}</code>Vergelijk met <code>worker_sha256</code> in <code>make storage</code>.</p>
-      <p class="small">Bij een gekoppelde uitrol vernieuwt Akkoord beide certificaten zodra er minder dan 30 dagen over zijn. Zonder uitrol kun je <code>make storage ACTION=renew</code> inplannen op de beheermachine.</p>
-    </details>`:''}
-    <div class="admrow">${jump('admStorage',w?'Waar opnames staan':'Opslag instellen')}${go('server','admJobs','Opslagtaken',{kind:'storage'})}
-      ${w?.session?'<button type="button" class="sm" data-revoke>Toegang intrekken</button>':''}</div>`;
+    <div class="admrow">${jump('admStorage',m?'Waar opnames staan':'Opslag instellen')}${jump('admLinked','Gekoppelde machines')}${go('server','admJobs','Opslagtaken',{kind:'storage'})}</div>`;
 }
 
 // "Wat staat waar": one line per kind of data, with where it lives now.
 // The controls that change it are the storage and catalogue boxes below.
 export function whereRows(f:MachineFacts,size:(n:number)=>string,ago:(s:number)=>string) {
   const s=f.placement, h=f.health, c=f.catalogue;
-  const policy:Record<string,string>={local:'Op deze server','local+s3':s?.worker?'Hier + kopie op de opslagmachine':'Hier + kopie in S3',
-    s3:s?.worker?'Alleen op de opslagmachine':'Alleen in S3','s3+local':'S3 + kopie hier'};
+  const on=s?.worker?.name?'op '+s.worker.name:'op de opslagmachine';
+  const policy:Record<string,string>={local:'Op deze server','local+s3':s?.worker?'Hier + kopie '+on:'Hier + kopie in S3',
+    s3:s?.worker?'Alleen '+on:'Alleen in S3','s3+local':'S3 + kopie hier'};
   const recordings=s===undefined?'Laden…':!s?'Onbekend':policy[s.default]||s.default;
   const own=s?s.bands.filter(b=>b.override).length:0;
-  const catalogue=c===undefined?'Laden…':!c?'Onbekend':c.pending==='worker'?'Wordt gebouwd op de opslagmachine':c.pending==='local'?'Wordt weer op deze server gebouwd':
-    c.where==='worker'?'Op de opslagmachine':c.where==='off'?'Uit · kies een plek':'Op deze server';
+  const catalogue=c===undefined?'Laden…':!c?'Onbekend':c.pending==='worker'?'Wordt gebouwd op een gekoppelde machine':c.pending==='local'?'Wordt weer op deze server gebouwd':
+    c.where==='worker'?'Op een gekoppelde machine':c.where==='off'?'Uit · kies een plek':'Op deze server';
   const b=h?.backup;
   const backup=h===undefined?'Laden…':!b?'Onbekend':!b.configured?'Niet ingesteld':b.missing?'Nog nooit gemeld':`Laatste ${ago(b.age??0)} geleden${b.stale?' · te oud':''}`;
   const row=(id:string,title:string,help:string,value:string,action='')=>`<div class="admwhere" data-where="${id}">
@@ -221,10 +209,11 @@ export function whereRows(f:MachineFacts,size:(n:number)=>string,ago:(s:number)=
 
 export function machinesLayout() {
   return `<section id="admMachines" aria-labelledby="admMachinesH"><div class="admheading"><h3 id="admMachinesH">${icon('device')} Machines</h3>
-      <p class="small">Waar Akkoord draait, wat elke machine bewaart en wat ze maakt. Alles werkt ook met alleen deze server. Momentopname; opdrachten zijn voor de beheermachine.</p></div>
+      <p class="small">Waar Akkoord draait, wat elke machine bewaart en wat ze maakt. Alles werkt ook met alleen deze server. Momentopname.</p></div>
       <div class="admgrid"><article class="admcard" id="admThis">Deze server controleren…</article>
       <article class="admcard" id="admCompute"><div class="admmachine" data-summary>Bewerkingen controleren…</div><div id="admLoad" hidden></div></article>
       <article class="admcard" id="admMirror">Opslag controleren…</article></div>
+      <p class="small">Geef machines hun taken bij Gekoppelde machines hieronder. Wat geen machine doet, doet deze server.</p>
       <section class="admcard" id="admLinked" aria-live="polite"><p class="small">Gekoppelde machines laden…</p></section></section>
     <section id="admWhere" aria-labelledby="admWhereH"><h3 id="admWhereH">${icon('archive')} Wat staat waar</h3><div class="admcard" data-where-rows></div>
       <section class="admcard" id="admStorage"></section><section class="admcard" id="admCatWhere" aria-live="polite"></section></section>

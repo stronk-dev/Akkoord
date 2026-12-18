@@ -1,6 +1,6 @@
 //go:build linux || darwin
 
-package main
+package procworker
 
 import (
 	"bytes"
@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -24,9 +23,9 @@ import (
 )
 
 type client struct {
-	http        *http.Client
-	base, token string
-	workspace   *int64 // nil keeps the original unpinned worker protocol
+	http      *http.Client
+	base      string
+	workspace *int64 // nil: no pin (the app scopes Partijen itself)
 }
 
 type claim struct {
@@ -54,22 +53,17 @@ func (j claim) parts() bool { return j.Kind == "" || j.Kind == "parts" }
 
 var errLost = errors.New("lease expired")
 
-func newClient(addr, token string) (*client, error) {
-	ap, err := netip.ParseAddrPort(addr)
-	if err != nil || !ap.Addr().IsLoopback() || ap.Addr().Zone() != "" || ap.Port() == 0 || len(token) < 32 || len(token) > 512 || strings.ContainsAny(token, " \t\r\n") {
-		return nil, errors.New("expected numeric loopback address:port and private token of at least 32 characters")
+// newClient talks to the jobs lane at base with hc (the machine's mutual-TLS
+// client; tests pass a plain one).
+func newClient(base string, hc *http.Client) *client {
+	if hc == nil {
+		hc = &http.Client{Transport: &http.Transport{ResponseHeaderTimeout: 30 * time.Minute, IdleConnTimeout: time.Minute}}
 	}
-	return &client{
-		base: "http://" + ap.String(), token: token,
-		http: &http.Client{
-			Transport:     &http.Transport{ResponseHeaderTimeout: 30 * time.Minute, IdleConnTimeout: time.Minute},
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
-	}, nil
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &client{base: strings.TrimSuffix(base, "/"), http: hc}
 }
 
 func (c *client) send(req *http.Request, lease string) (*http.Response, error) {
-	req.Header.Set("Authorization", "Bearer "+c.token)
 	if c.workspace != nil && req.URL.Path != "/ready" {
 		req.Header.Set("X-Workspace", strconv.FormatInt(*c.workspace, 10))
 	}

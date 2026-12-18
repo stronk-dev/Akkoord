@@ -36,7 +36,7 @@ try {
   await S.join(NEW_W, 'Sanne');
   await S.go(NEW_K.replace(BASE, ''));
   await S.until(`return document.getElementById('inbT').textContent.includes('Meedoen als')`);
-  await S.click('#inbA .pri');
+  await S.age16(); await S.click('#inbA .pri');
   check(await S.until(`return location.pathname.startsWith('/b/${K}/')`), 'Sanne joins De Kraaien too (one account)');
   const L = await page();
   await visible(L);

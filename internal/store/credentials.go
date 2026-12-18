@@ -424,6 +424,8 @@ type Alert struct {
 	Seen    bool         `json:"seen"`
 	Mine    bool         `json:"mine,omitempty"` // this device caused it
 	Reclaim *ReclaimInfo `json:"reclaim,omitempty"`
+	// memoriam: two lids marked the person in memoriam (memoriam.go).
+	Memoriam *MemoriamAlert `json:"memoriam,omitempty"`
 }
 
 // Alert kinds:
@@ -434,6 +436,7 @@ type Alert struct {
 //   reclaim_wait     a reclaim in your band is in its wait (a lid; can stop)
 //   reclaim_done     the reclaim finished (old account: you lost that band; new: you got it)
 //   reclaim_stopped  a reclaim that concerned you was stopped
+//   memoriam         lids of a band marked you in memoriam (detail: the mark's id; can undo for 30 days)
 
 // AddAlert records a notice for acct; ref is the causing device's session ref.
 func (s *Store) AddAlert(ctx context.Context, q queryer, acct int64, kind, detail string, reclaim int64, ref string) error {
@@ -474,6 +477,10 @@ func (s *Store) Alerts(ctx context.Context, acct int64, token string) ([]Alert, 
 			if info, err := s.reclaimFor(ctx, acct, x.rc, x.a.Kind); err == nil {
 				x.a.Reclaim = &info
 			}
+		}
+		if x.a.Kind == "memoriam" {
+			x.a.Memoriam = s.memoriamAlert(ctx, acct, x.a.Detail)
+			x.a.Detail = ""
 		}
 		out = append(out, x.a)
 	}

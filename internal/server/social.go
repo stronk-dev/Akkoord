@@ -130,7 +130,7 @@ func sceneErr(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusConflict, "already there")
 	case errors.Is(err, store.ErrForbidden):
 		writeErr(w, http.StatusForbidden, "closed")
-	case errors.Is(err, errBlocked), errors.Is(err, errMinor):
+	case errors.Is(err, errBlocked):
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "Dat kan niet bij dit evenement.", "blocked": true})
 	case errors.Is(err, errFrozen), errors.Is(err, errProbation):
 		reachErr(w, err)

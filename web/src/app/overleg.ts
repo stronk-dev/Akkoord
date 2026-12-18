@@ -61,7 +61,7 @@ const statusLabel = (s: string) => STATUSES.find(x => x[0] === s)?.[1] ?? s;
 
 // ---------- counts: dots in the songs list and on Band, the "Overleg (n)" button ----------
 async function refreshCounts() {
-  if (!app.me) { counts = {}; unreadAll = 0; drawBadges(); return }
+  if (!app.me || app.me.tier === 'geen') { counts = {}; unreadAll = 0; drawBadges(); return } // geen: in no band
   const r = await api<Counts>('GET', '/api/convs/counts', undefined, true);
   if (!r.ok) return;
   all = r.j;

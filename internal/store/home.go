@@ -132,11 +132,15 @@ var ErrFanQueueFull = errors.New("too many waiting requests in this band")
 // every lid gets an approval notice. acct is the signed-in account (it gets
 // the member and no new session); 0 makes a new account and returns its
 // session token. ErrAlreadyMember: acct is already in the band.
-// ErrFanQueueFull: FanOpenMax requests already wait there.
-func (s *Store) RequestAanhang(ctx context.Context, ws int64, name, note string, acct int64) (token string, member int64, err error) {
+// ErrFanQueueFull: FanOpenMax requests already wait there. A new account
+// needs age16, the "Ik ben 16 of ouder" declaration (ErrAge16 without).
+func (s *Store) RequestAanhang(ctx context.Context, ws int64, name, note string, acct int64, age16 bool) (token string, member int64, err error) {
 	name, note = strings.TrimSpace(name), strings.TrimSpace(note)
 	if name == "" {
 		return "", 0, ErrNameRequired
+	}
+	if acct == 0 && !age16 {
+		return "", 0, ErrAge16
 	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -151,7 +155,7 @@ func (s *Store) RequestAanhang(ctx context.Context, ws int64, name, note string,
 	}
 	fresh := acct == 0
 	if fresh {
-		res, err := tx.ExecContext(ctx, "INSERT INTO accounts DEFAULT VALUES")
+		res, err := tx.ExecContext(ctx, "INSERT INTO accounts(age16_at) VALUES (?)", s.clock())
 		if err != nil {
 			return "", 0, err
 		}

@@ -36,7 +36,7 @@ try {
   await K.join(INV_K, 'Kees');
   await K.go(INV_U.replace(BASE, ''));
   await K.until(`return !!document.querySelector('#inbA .pri')`);
-  await K.ev(`document.querySelector('#inbA .pri').click()`);
+  await K.age16(); await K.ev(`document.querySelector('#inbA .pri').click()`);
   check(await K.until(`return location.pathname.startsWith('/b/uilen/')`), 'setup: Kees is in Kraaien and Uilen');
   for (const n of ['Anna', 'Bas', 'Kees']) cli('trust', '-account', acct(n), '-lift-probation');
   check((await call(A, 'PUT', '/api/directory/profile', { listed: true, city: 'Utrecht' })).status === 200, 'setup: Wolven is in the band directory');

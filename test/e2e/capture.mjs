@@ -108,7 +108,7 @@ try {
   await switchSession(original);
   check(await A.until(`return document.querySelector('#recRecoveries [data-a=recresume]')!=null`), 'owner can recover after reopening on the same device');
   await A.go(side.replace(base,''));
-  await A.click('#inbA .pri');
+  await A.age16(); await A.click('#inbA .pri');
   await A.until("return location.pathname.startsWith('/b/zijband/')");
   await A.go('/b/zijband/opnames');
   await A.click('#rNew');

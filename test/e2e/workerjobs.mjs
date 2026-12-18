@@ -1,13 +1,15 @@
-// The processing worker makes the waveform and listening copy, and renders
-// the condensed version, a chapter's download and published takes (DESIGN
-// §9, "Processing worker"). The app runs without its own ffmpeg;
-// akkoord-stems with -kinds peaks,proxy,short,chapter,publish and the real
-// ffmpeg claims the jobs over the loopback listener. A private round's
-// results reach only its uploader; published takes reach the band.
+// A linked processing machine makes the waveform and listening copy, and
+// renders the condensed version, a chapter's download and published takes
+// (DESIGN §9, "Processing on machines"). The app runs without its own
+// ffmpeg; a real `akkoord machine -kinds peaks,proxy,short,chapter,publish`
+// with the real ffmpeg enrolls with a CLI code, gets those duties from the
+// CLI (as make machine does) and claims the jobs over the machine link. A
+// private round's results reach only its uploader; published takes reach
+// the band.
 // usage: node test/e2e/workerjobs.mjs <base> <invite Anna> <invite Bas> <akkoord binary> <db>
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { page, check, finish, sleep } from './cdp.mjs';
 
@@ -18,12 +20,19 @@ let worker, state;
 try {
   const ff = (() => { try { return execFileSync('sh', ['-c', 'command -v ffmpeg'], { encoding: 'utf8' }).trim() } catch { return '' } })();
   check(!!ff, 'the runner has a real ffmpeg for the worker');
-  const stems = join(dirname(bin), 'akkoord-stems');
-  execFileSync('go', ['build', '-o', stems, './cmd/akkoord-stems'], { stdio: 'inherit' });
+  const cli = (...args) => execFileSync(bin, ['admin', 'machine', ...args, '-data', db], { encoding: 'utf8' });
   state = mkdtempSync(join(tmpdir(), 'akkoord-e2e-worker-'));
-  const listen = '127.0.0.1:' + (+new URL(base).port + 1);
-  worker = spawn(stems, ['-server', listen, '-token-file', db + '.token', '-state', state, '-devices', 'cpu',
-    '-kinds', 'peaks,proxy,short,chapter,publish', '-models', 'none', '-ffmpeg', ff], { stdio: ['ignore', 'inherit', 'inherit'] });
+  const { code } = JSON.parse(cli('code', '-name', 'verwerker', '-json'));
+  worker = spawn(bin, ['machine', '-state', join(state, 'state'), '-join', join(state, 'join'), '-devices', 'cpu',
+    '-kinds', 'peaks,proxy,short,chapter,publish', '-models', 'none', '-ffmpeg', ff],
+    { env: { ...process.env, AKKOORD_MACHINE_CODE: code }, stdio: ['ignore', 'inherit', 'inherit'] });
+  let fresh = false;
+  for (let i = 0; i < 80 && !fresh; i++) { fresh = JSON.parse(cli('list', '-json')).some(m => m.name === 'verwerker' && m.fresh); if (!fresh) await sleep(250) }
+  check(fresh, 'the processing machine enrolled and reports in');
+  // Nothing runs on it before the operator gives it duties.
+  check(sql(`SELECT count(*) FROM placement_machines`) === '0', 'a new machine has no duties');
+  cli('duty', '-name', 'verwerker', '-add', 'job:peaks,job:proxy,job:short,job:chapter,job:publish');
+  const mid = sql(`SELECT id FROM machines WHERE name='verwerker'`);
 
   const A = await page(base);
   await A.join(invA, 'Anna');
@@ -34,7 +43,7 @@ try {
   await B.ev(`window.__jobs=[];const es=new EventSource('/api/live?client=bas-e2e');es.onmessage=m=>{try{const e=JSON.parse(m.data);if(e.type==='job'||e.type==='changed'&&/recordings\\/1$/.test(e.path||''))window.__jobs.push(e)}catch{}}`);
 
   // The worker reports its capabilities after the ffmpeg self-check.
-  check(await A.until(`return (await (await fetch('/api/recordings/caps')).json()).ffmpeg===true`, 30000), 'server renders are offered through the worker');
+  check(await A.until(`return (await (await fetch('/api/recordings/caps')).json()).ffmpeg===true`, 30000), 'server renders are offered through the machine');
   const ok = await A.ev(`const n=8000,b=new Uint8Array(44+2*n),d=new DataView(b.buffer),tag=(i,s)=>[...s].forEach((c,j)=>b[i+j]=c.charCodeAt(0));
     tag(0,'RIFF');d.setUint32(4,b.length-8,true);tag(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);
     d.setUint32(24,8000,true);d.setUint32(28,16000,true);d.setUint16(32,2,true);d.setUint16(34,16,true);tag(36,'data');d.setUint32(40,2*n,true);
@@ -46,8 +55,8 @@ try {
   check(ok, 'a private round uploaded');
   check(await A.until(`const r=await (await fetch('/api/recordings/1')).json();return r.peak_rate===16000&&r.proxy==='webm'`, 60000),
     'the worker made the waveform and the listening copy', sql(`SELECT kind,state,runner_id,reason FROM jobs`));
-  check(sql(`SELECT group_concat(kind||':'||runner_id||':'||state,',') FROM (SELECT * FROM jobs WHERE kind IN ('peaks','proxy') ORDER BY kind)`) === 'peaks:worker:done,proxy:worker:done',
-    'both ran on the worker', sql(`SELECT kind,runner_id,state FROM jobs`));
+  check(sql(`SELECT group_concat(kind||':'||runner_id||':'||state,',') FROM (SELECT * FROM jobs WHERE kind IN ('peaks','proxy') ORDER BY kind)`) === `peaks:${mid}:done,proxy:${mid}:done`,
+    'both ran on the machine', sql(`SELECT kind,runner_id,state FROM jobs`));
   check(await A.ev(`const p=await (await fetch('/api/recordings/1/peaks')).json();return p.rate===16000&&p.levels.length===3&&p.levels[0].count>=62`), 'waveform levels are served');
   check(await A.ev(`const r=await fetch('/api/recordings/1/audio?v=proxy');return r.ok&&(r.headers.get('Content-Type')||'').includes('webm')`), 'the listening copy plays');
   await A.go('/opnames/1');
@@ -63,20 +72,22 @@ try {
   // The admin sees the runner and where each kind may run, without titles.
   execFileSync(bin, ['admin', 'grant', '-account', sql('SELECT min(id) FROM accounts'), '-data', db]);
   const jobs = await A.ev(`return (await fetch('/api/admin/jobs')).json()`);
-  check(Array.isArray(jobs) && jobs.filter(j => j.kind === 'peaks' || j.kind === 'proxy').every(j => j.runner === 'worker') && !JSON.stringify(jobs).includes('Prive'),
-    'admin rows name the worker and no title', jobs);
+  check(Array.isArray(jobs) && jobs.filter(j => j.kind === 'peaks' || j.kind === 'proxy').every(j => j.runner === 'machine:verwerker') && !JSON.stringify(jobs).includes('Prive') && !JSON.stringify(jobs).includes(mid),
+    'admin rows name the machine and no title', jobs);
   const pl = await A.ev(`return (await fetch('/api/admin/job-placement')).json()`);
-  check(pl.kinds.find(k => k.kind === 'peaks')?.mode === 'auto' && pl.worker.join() === 'peaks,proxy,short,chapter,publish', 'placement: waveform and renders on the worker, else here', pl);
+  check(pl.kinds.find(k => k.kind === 'peaks')?.mode === 'auto' && pl.kinds.find(k => k.kind === 'peaks')?.machines?.join() === mid &&
+    pl.names?.[mid] === 'verwerker' && pl.worker.join() === 'peaks,proxy,short,chapter,publish', 'placement: a duty makes the kind automatic on that machine, else here', pl);
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await A.size(w, h);
     await A.go('/beheer?tab=server');
     await A.ev(`document.getElementById('admJobs')?.scrollIntoView({block:'start',behavior:'instant'})`);
-    check(await A.until(`const j=document.getElementById('admJobs');return j&&[...j.querySelectorAll('.admjob [data-runner]')].some(e=>e.textContent==='Bewerkingsmachine')`, 10000), 'Beheer → Verwerking names the machine at ' + w);
+    check(await A.until(`const j=document.getElementById('admJobs');return j&&[...j.querySelectorAll('.admjob [data-runner]')].some(e=>e.textContent==='verwerker')`, 10000), 'Beheer → Verwerking names the machine at ' + w);
     check(await A.ev(`return [...document.querySelectorAll('#admJobs .admjob b')].every(b=>b.title.length>10)`), 'job rows carry an explanation as tooltip at ' + w);
     if (process.env.E2E_SHOTS) await A.shot(process.env.E2E_SHOTS + '/workerjobs-jobs-' + w + '.png');
     await A.go('/beheer?tab=machines&focus=admRuns');
     check(await A.until(`const j=document.getElementById('admRuns');return j&&j.querySelector('[data-worker-kinds]')?.textContent.includes('Golfvorm')&&
-      document.querySelector('#admCompute')?.textContent.includes('Golfvorm maken')`, 10000), 'Machines → Wat draait waar and the machine card name what it offers at ' + w);
+      document.querySelector('#admCompute')?.textContent.includes('Golfvorm maken')&&j.querySelector('[data-kind=peaks] [data-on]')?.textContent.includes('verwerker')&&
+      [...document.querySelectorAll('#admLinked [data-duties] [data-duty]')].filter(c=>c.checked).length===5`, 10000), 'Machines → Wat draait waar, the cards and the machine\'s duties at ' + w);
     check(await A.ev(`return [...document.querySelectorAll('#admPlacement .admplace select')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0})`), 'placement controls fit at ' + w);
     check(await A.ev(`const h=document.querySelector('#admPlacement [data-kind=peaks] [data-help]');const r=h?.getBoundingClientRect();return !!h&&h.textContent.includes('golfvorm')&&r.width>0&&r.right<=innerWidth+1`), 'each kind explains what it makes at ' + w);
     check(await A.ev(`const r=document.querySelector('#admPlacement [data-kind=probe]');return !r.querySelector('select')&&r.querySelector('[data-stay]')?.textContent.includes('waar het bestand binnenkomt')&&!!document.querySelector('#admPlacement [data-kind=peaks] select[data-mode]')&&['short','chapter','publish'].every(k=>!!document.querySelector('#admPlacement [data-kind='+k+'] select[data-mode]'))`), 'only kinds the worker can take offer a choice, renders included, at ' + w);
@@ -98,11 +109,11 @@ try {
   check(Array.isArray(ch), 'short, chapter and publish were queued for the server');
   check(await (async () => {
     for (let i = 0; i < 300; i++) {
-      if (sql(`SELECT count(*) FROM jobs WHERE kind IN ('short','chapter','publish') AND state='done' AND runner_id='worker'`) === '3') return true;
+      if (sql(`SELECT count(*) FROM jobs WHERE kind IN ('short','chapter','publish') AND state='done' AND runner_id='${mid}'`) === '3') return true;
       await sleep(200);
     }
     return false;
-  })(), 'the worker rendered the short, the chapter and the takes', sql(`SELECT kind,state,runner_id,reason FROM jobs`));
+  })(), 'the machine rendered the short, the chapter and the takes', sql(`SELECT kind,state,runner_id,reason FROM jobs`));
   check(sql(`SELECT result FROM jobs WHERE kind='publish'`) === '2', 'both takes were handed in one by one');
   const takes = sql(`SELECT group_concat(id) FROM recordings WHERE source_id=1`).split(',').filter(Boolean);
   check(takes.length === 2, 'two takes exist', takes);

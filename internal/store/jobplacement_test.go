@@ -17,7 +17,7 @@ func TestJobPlacementClaims(t *testing.T) {
 	set := func(mode string, fallback int64) {
 		t.Helper()
 		var rev int64
-		s.DB.QueryRow(`SELECT rev FROM job_placement WHERE kind='peaks'`).Scan(&rev)
+		s.DB.QueryRow(`SELECT rev FROM placement WHERE subject='job:peaks'`).Scan(&rev)
 		if _, err := s.SetJobPlacement(ctx, Actor{}, "peaks", mode, fallback, rev); err != nil {
 			t.Fatal(err)
 		}
@@ -88,7 +88,7 @@ func TestWarnMediaStaysLocal(t *testing.T) {
 	if _, err := s.DB.Exec(`INSERT INTO media(id,workspace_id,day,kind,state,size,warn,created_at,updated_at) VALUES(7,1,'2026-01-02','photo','processing',10,'meta',0,0)`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.DB.Exec(`UPDATE job_placement SET mode='worker' WHERE kind='mprep'`); err != nil {
+	if _, err := s.DB.Exec(`UPDATE placement SET mode='worker' WHERE subject='job:mprep'`); err != nil {
 		t.Fatal(err)
 	}
 	mustJob(t, s, JobSpec{Workspace: 1, Media: 7, Kind: "mprep"})
@@ -125,5 +125,74 @@ func TestJobRunData(t *testing.T) {
 	rows, _ := s.AdminJobs(ctx)
 	if len(rows) != 1 || rows[0].Reason != "decode" || rows[0].Runner != "local" {
 		t.Fatalf("admin %+v", rows)
+	}
+}
+
+// Duties: one machine per data class, rev fencing, a class in use stays,
+// a job duty turns "this server" into "automatic", revocation drops all.
+func TestMachineDuties(t *testing.T) {
+	ctx := context.Background()
+	s, _, _ := jobFixture(t)
+	for _, id := range []string{"m_kelder", "m_zolder"} {
+		if _, err := s.DB.Exec(`INSERT INTO machines(id,name,created_at) VALUES(?,?,1)`, id, id[2:]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rev := func(id string) (r int64) {
+		s.DB.QueryRow(`SELECT rev FROM machines WHERE id=?`, id).Scan(&r)
+		return
+	}
+	free := func(*sql.Tx) (bool, error) { return false, nil }
+	busy := func(*sql.Tx) (bool, error) { return true, nil }
+	if _, err := s.SetDuty(ctx, CLI, "m_kelder", "class:recordings", true, rev("m_kelder")+1, nil); !errors.Is(err, ErrStale) {
+		t.Fatal("stale rev accepted", err)
+	}
+	if _, err := s.SetDuty(ctx, CLI, "m_kelder", "class:media", true, -1, nil); !errors.Is(err, ErrDuty) {
+		t.Fatal("unknown class accepted", err)
+	}
+	if _, err := s.SetDuty(ctx, CLI, "m_kelder", "class:recordings", true, rev("m_kelder"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetDuty(ctx, CLI, "m_zolder", "class:recordings", true, -1, nil); !errors.Is(err, ErrDutyHeld) {
+		t.Fatal("second holder of a class", err)
+	}
+	if h, _ := s.ClassHolder(ctx, "recordings"); h != "m_kelder" {
+		t.Fatal("holder", h)
+	}
+	if _, err := s.SetDuty(ctx, CLI, "m_kelder", "class:recordings", false, -1, busy); !errors.Is(err, ErrDutyInUse) {
+		t.Fatal("removed a class in use", err)
+	}
+	if _, err := s.SetDuty(ctx, CLI, "m_kelder", "class:recordings", false, -1, free); err != nil {
+		t.Fatal(err)
+	}
+	var mode string
+	s.DB.QueryRow(`SELECT mode FROM placement WHERE subject='class:recordings'`).Scan(&mode)
+	if mode != "app" {
+		t.Fatal("class back on this server", mode)
+	}
+	for _, id := range []string{"m_kelder", "m_zolder"} {
+		if _, err := s.SetDuty(ctx, CLI, id, "job:peaks", true, -1, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.DB.QueryRow(`SELECT mode FROM placement WHERE subject='job:peaks'`).Scan(&mode)
+	if mode != "auto" {
+		t.Fatal("a job duty should make the kind automatic", mode)
+	}
+	ps, _ := s.JobPlacements(ctx)
+	for _, p := range ps {
+		if p.Kind == "peaks" && len(p.Machines) != 2 {
+			t.Fatal("both machines listed", p)
+		}
+	}
+	if _, err := s.RevokeMachine(ctx, CLI, "m_kelder", -1); err != nil {
+		t.Fatal(err)
+	}
+	d, _ := s.Duties(ctx)
+	if len(d["m_kelder"]) != 0 || len(d["m_zolder"]) != 1 {
+		t.Fatal("revocation keeps duties", d)
+	}
+	if _, err := s.SetDuty(ctx, CLI, "m_kelder", "job:peaks", true, -1, nil); err == nil {
+		t.Fatal("a revoked machine got a duty")
 	}
 }

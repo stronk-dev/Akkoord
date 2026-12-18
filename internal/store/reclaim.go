@@ -402,7 +402,9 @@ func bandLidAccounts(ctx context.Context, q queryer, ws, skip int64) []int64 {
 }
 
 // RedeemReclaim: the person types the code on their new device. acct is the
-// account signed in there (0: a new one is made). Returns the ticket that
+// account signed in there (0: a new one is made, carrying the old account's
+// "16 of ouder" declaration: it is the same person, vouched for by their
+// band). Returns the ticket that
 // device keeps to collect its session after the wait, and who to notify.
 func (s *Store) RedeemReclaim(ctx context.Context, typed string, acct int64) (string, ReclaimInfo, ReclaimNotice, error) {
 	code, ok := invite.CanonReclaim(typed)
@@ -436,7 +438,7 @@ func (s *Store) RedeemReclaim(ctx context.Context, typed string, acct int64) (st
 			return "", ReclaimInfo{}, ReclaimNotice{}, ErrAlreadyMember
 		}
 	} else {
-		res, err := tx.ExecContext(ctx, `INSERT INTO accounts DEFAULT VALUES`)
+		res, err := tx.ExecContext(ctx, `INSERT INTO accounts(age16_at) VALUES ((SELECT age16_at FROM accounts WHERE id = ?))`, r.oldAcct)
 		if err != nil {
 			return "", ReclaimInfo{}, ReclaimNotice{}, err
 		}

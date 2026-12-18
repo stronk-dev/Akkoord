@@ -130,6 +130,7 @@ try {
   await both(V, 'aanhangworden', '#fjForm');
   await V.type('#fjName', 'Lotte');
   await V.type('#fjNote', 'Ik kom naar elk optreden.');
+  await V.ev(`document.getElementById('fjAgeBox').checked=true`);
   await V.click('#fjSend');
   check(await V.until(`return !!document.getElementById('waitTitle')&&!!document.getElementById('waitWithdraw')`, 20000), 'Aanhang worden: sent, signed in and waiting', await V.ev(`return location.pathname`));
   check(await V.ev(`return document.getElementById('waitWrap').textContent.includes('aanhang')`), 'waiting: the screen says what was asked');
@@ -148,6 +149,7 @@ try {
   await W.go(`/aanhang/${pg.public.slug}`);
   await W.until(`return !!document.getElementById('fjForm')`, 9000);
   await W.type('#fjName', 'Femke');
+  await W.ev(`document.getElementById('fjAgeBox').checked=true`);
   await W.click('#fjSend');
   check(await W.until(`return !!document.getElementById('waitTitle')`, 20000), 'second visitor: waiting');
   await A.go('/band/leden');

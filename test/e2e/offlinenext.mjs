@@ -172,7 +172,7 @@ try {
   const G = await newPage(BASE);
   await G.go('/liedjes');
   const inv = (await A.ev(req('POST','/api/invites',{tier:'aanhang'}))).j;
-  const pending = (await G.ev(req('POST','/api/join',{token:inv.token,name:'Gast'}))).j;
+  const pending = (await G.ev(req('POST','/api/join',{token:inv.token,name:'Gast',age16:true}))).j;
   const requests = (await A.ev(req('GET','/api/requests'))).j;
   await A.ev(req('POST','/api/requests/'+requests.find(r=>r.name==='Gast').id,{approve:true}));
   await G.ev(req('POST','/api/claim',pending));

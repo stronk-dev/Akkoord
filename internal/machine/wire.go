@@ -57,12 +57,15 @@ type Check struct {
 	Reason string `json:"reason,omitempty"`
 }
 
-// ControlReply answers a heartbeat. Duties stay empty until placement on
-// machines exists; a machine never acts on its own idea of its duties.
+// ControlReply answers a heartbeat with the machine's duties (subjects
+// such as "class:recordings" or "job:peaks"); a machine never acts on its
+// own idea of its duties. Vault is the id its store must carry while it
+// holds recordings.
 type ControlReply struct {
 	ID        string   `json:"id"`
 	Name      string   `json:"name"`
 	Duties    []string `json:"duties"`
+	Vault     string   `json:"vault,omitempty"`
 	Renew     bool     `json:"renew"`
 	Heartbeat int      `json:"heartbeat_s"`
 }

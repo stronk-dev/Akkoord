@@ -217,7 +217,7 @@ func TestWorkerRenders(t *testing.T) {
 	var state, runner string
 	var result int64
 	s.st.DB.QueryRow(`SELECT state,runner_id,result FROM jobs WHERE kind='publish'`).Scan(&state, &runner, &result)
-	if state != "done" || runner != "worker" || result != 1 {
+	if state != "done" || runner != w.id || result != 1 {
 		t.Fatalf("publish job %s %s %d", state, runner, result)
 	}
 	if takes, _ = s.st.SourceTakes(ctx, ws, id); len(takes) != 2 {
@@ -263,25 +263,14 @@ func TestRealWorkerRenders(t *testing.T) {
 	data, _ := os.ReadFile(wav)
 	s, ts, w, recDir := workerApp(t)
 	s.recMax = 64 << 20
-	bin := filepath.Join(tmp, "akkoord-stems")
-	build := exec.Command("go", "build", "-o", bin, "./cmd/akkoord-stems")
-	build.Dir = "../.."
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v %s", err, out)
+	for _, k := range []string{"peaks", "proxy", "short", "chapter", "publish"} {
+		w.r.duty(w.id, "job:"+k, false, 200)
 	}
-	state := filepath.Join(tmp, "state")
-	os.Mkdir(state, 0700)
-	cmd := exec.Command(bin, "-server", w.endpoint[len("http://"):], "-token-file", w.token, "-state", state, "-devices", "cpu",
-		"-kinds", "peaks,proxy,short,chapter,publish", "-ffmpeg", ff, "-ffprobe", fp)
-	cmd.Stderr = os.Stderr
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cmd.Process.Signal(os.Interrupt); cmd.Wait() })
+	w.realMachine("zolder", ff, fp, "peaks", "proxy", "short", "chapter", "publish")
 	ctx := t.Context()
 	ws, _ := s.st.CreateWorkspace(ctx, "Band")
 	a := joined(t, ts, s.st, ws, "Anna")
-	waitFor(t, "worker caps", func() bool { return len(s.stems.remoteKinds()) == 5 })
+	waitFor(t, "worker caps", func() bool { return len(s.remoteKinds()) == 5 })
 	var caps struct{ FFmpeg bool }
 	if a.do("GET", "/api/recordings/caps", nil, &caps); !caps.FFmpeg {
 		t.Fatal("caps.ffmpeg should follow the worker")
@@ -372,8 +361,5 @@ func TestRealWorkerRenders(t *testing.T) {
 		r := mediaproc.RenderRecipe{Keeps: spans(p.spec.Keeps), Gains: chapterGains(chs), Duration: rec.Duration, RecGain: rec.Gain, Norm: rec.Norm,
 			Limiter: rec.Gain > 0 || rec.Gain+chs[i].Gain > 0, Bitrate: takeBitrate}
 		same("take "+chs[i].Title, local("take-"+tk.SourceChapter+".webm", r), filepath.Join(recDir, localKeyOf(t, s, ws, tk.ID)))
-	}
-	if left, _ := filepath.Glob(filepath.Join(state, "work-*")); len(left) != 0 {
-		t.Fatalf("scratch left %v", left)
 	}
 }

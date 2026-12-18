@@ -181,14 +181,11 @@ func (s *server) proposePlein(w http.ResponseWriter, r *http.Request) {
 
 // trustErr answers a refusal of the trust layer (mayReach) in Dutch: like
 // reachErr (trust.go), with the code also as a flag (probation, blocked,
-// minor, frozen) and the Dutch text as error, for the plein composer.
+// frozen) and the Dutch text as error, for the plein composer.
 func trustErr(w http.ResponseWriter, err error) {
-	for _, e := range []error{errBlocked, errProbation, errMinor, errFrozen} {
+	for _, e := range []error{errBlocked, errProbation, errFrozen} {
 		if errors.Is(err, e) {
 			msg := reachMessage(err)
-			if e == errMinor {
-				msg = "Dat kan niet voor accounts jonger dan 16."
-			}
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": msg, "reach": e.Error(), "message": msg, e.Error(): true})
 			return
 		}

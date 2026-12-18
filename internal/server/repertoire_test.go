@@ -209,17 +209,13 @@ func TestRepertoireThresholds(t *testing.T) {
 	if k := w.st.RepertoireEvent(ctx, w.larsM(), ev.ID).Knows(ctx, w.accts["Kees"]); k == nil || k.Known != 9 || k.Of != 14 {
 		t.Fatalf("active songs: %+v", k)
 	}
-	// Under 16: never compared, and no list of their own.
+	// An old "jonger dan 16" mark (before U12): compared as anyone else.
 	w.st.DB.Exec(`UPDATE members SET minor = 1 WHERE display_name = 'Kees'`)
-	if _, raw := w.page(w.lars, w.ev.ID); strings.Contains(raw, "knows") {
-		t.Fatalf("a minor was compared: %s", raw)
+	if k := w.st.RepertoireActive(ctx, w.larsM()).Knows(ctx, w.accts["Kees"]); k == nil {
+		t.Fatal("an old mark still stops the comparison")
 	}
-	if k := w.st.RepertoireActive(ctx, w.larsM()).Knows(ctx, w.accts["Kees"]); k != nil {
-		t.Fatal("a minor was compared (store)")
-	}
-	want(t, w.invalWorld.kees.do("POST", "/api/me/repertoire", map[string]any{"songs": []map[string]string{{"title": "Creep", "artist": "Radiohead"}}}, nil), 403)
-	// A young band gets no answers.
 	w.st.DB.Exec(`UPDATE members SET minor = 0`)
+	// A young band gets no answers.
 	w.st.DB.Exec(`UPDATE workspaces SET created_at = ? WHERE id = ?`, w.clock.Unix(), w.wsOf("De Wolven"))
 	if a := w.st.RepertoireActive(ctx, w.larsM()); a != nil {
 		t.Fatal("a band younger than 14 days got answers")
@@ -381,10 +377,7 @@ func TestJamRepertoire(t *testing.T) {
 	if _, err := w.st.DB.Exec(`UPDATE members SET minor=1 WHERE display_name='Kees'`); err != nil {
 		t.Fatal(err)
 	}
-	expect(w.kees, "")
-	if _, err := w.st.DB.Exec(`UPDATE members SET minor=0 WHERE display_name='Kees'`); err != nil {
-		t.Fatal(err)
-	}
+	expect(w.kees, `{"known":7,"of":8}`) // an old under-16 mark changes nothing (U12)
 
 	// Kees suggests a song from his own opted-in band. Pending until approved.
 	var song int64

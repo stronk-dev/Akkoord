@@ -1,8 +1,7 @@
 // Boekbaar and the band's side of a mediated evening (store/mediation.go).
 // Bandinstellingen → Boekbaar (lid, off by default): the kinds of evening,
 // region, for fun or paid, minimum fee per musician, own sound, set length
-// and a contact person. A band with a member jonger dan 16 cannot switch it
-// on. A mediator then asks the band only when it fits and is free; the calm
+// and a contact person. A mediator then asks the band only when it fits and is free; the calm
 // request shows what, where (the town), when, the band's own fee range and
 // why it was asked, never the organiser or the total budget. Interesse puts
 // the date in the planner as a voorstel at once; silence is no. Once picked
@@ -108,16 +107,15 @@ export async function bandCard(slot: HTMLElement, id: number) {
 /** Bandinstellingen → Boekbaar, with the band's mediated evenings below. */
 export async function boekbaarSettings(el: HTMLElement) {
   style();
-  const [r] = await Promise.all([api<{ boekbaar: Setting; kinds: [string, string][]; contacts: { id: number; name: string }[]; minor: boolean; may: boolean }>('GET', '/api/band/boekbaar', undefined, true), loadRegions()]);
+  const [r] = await Promise.all([api<{ boekbaar: Setting; kinds: [string, string][]; contacts: { id: number; name: string }[]; may: boolean }>('GET', '/api/band/boekbaar', undefined, true), loadRegions()]);
   if (!r.ok) { el.hidden = true; return }
   el.hidden = false;
-  const { boekbaar: b, kinds, contacts, minor, may } = r.j;
+  const { boekbaar: b, kinds, contacts, may } = r.j;
   const dis = !may ? ' disabled' : '';
   el.innerHTML = `<h3 id="boekbaar">${icon('calendar')} Boekbaar</h3>
     <p class="small">Een bemiddelaar kan jullie vragen voor een avond als jullie vrij zijn. Je ziet altijd eerst wat, waar en de gage. Standaard staat dit uit.</p>
-    ${minor ? '<p class="small" id="bkMinor"><b>Kan niet:</b> een band met leden jonger dan 16 kan niet boekbaar zijn.</p>' : ''}
     <form class="form" id="bkForm">
-      <label class="check"><input type="checkbox" name="on"${b.on ? ' checked' : ''}${minor && !b.on ? ' disabled' : dis}><span>Boekbaar via bemiddeling</span></label>
+      <label class="check"><input type="checkbox" name="on"${b.on ? ' checked' : ''}${dis}><span>Boekbaar via bemiddeling</span></label>
       <fieldset style="border:0;padding:0;margin:0"><legend class="small">Soorten avonden</legend><div class="bkkinds">${kinds.map(([k, l]) => `<label><input type="checkbox" name="kinds" value="${esc(k)}"${b.kinds.includes(k) ? ' checked' : ''}${dis}> ${esc(l)}</label>`).join('')}</div></fieldset>
       <div class="field-pair"><label class="field"><span>Regio</span><select name="region"${dis}>${regionOptions(b.region, 'Kies een regio')}</select></label>
         <label class="check"><input type="checkbox" name="wider"${b.wider ? ' checked' : ''}${dis}><span>Ook buiten de regio</span></label></div>

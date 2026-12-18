@@ -1,76 +1,47 @@
-// Package vaultlink provides the private, worker-initiated object transport.
-// Neither endpoint accepts application cookies or routes browser traffic.
+// Package vaultlink is the objects and catalogue lanes of the machine link
+// (DESIGN §9): the machine polls the app for commands over its mutual-TLS
+// connection and answers with opaque objects or catalogue rows. Neither end
+// accepts application cookies or routes browser traffic.
 package vaultlink
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"crypto/tls"
-	"crypto/x509"
+	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
-	"strings"
-	"time"
 )
 
 var validID = regexp.MustCompile("^[0-9a-f]{32}$")
 var validKey = regexp.MustCompile("^[a-zA-Z0-9_-]{16,96}$")
 var validSum = regexp.MustCompile("^[a-f0-9]{64}$")
 var errConfig = errors.New("invalid private storage configuration")
-var errPeer = errors.New("storage worker not enrolled")
 
+// Config is the app's own storage settings (config.json in the storage
+// folder): the vault id every machine store for this app carries, the local
+// cache, the active encryption key and whether recordings may live only on
+// the machine. Listen and PeerIP belonged to the retired storage listener;
+// they are read and ignored.
 type Config struct {
 	ID              string `json:"id"`
-	Listen          string `json:"listen"`
-	PeerIP          string `json:"peer_ip"`
+	Listen          string `json:"listen,omitempty"`
+	PeerIP          string `json:"peer_ip,omitempty"`
 	CacheMiB        int64  `json:"cache_mib"`
 	ActiveKey       string `json:"active_key"`
 	AllowRemoteOnly bool   `json:"allow_remote_only"`
 	Enabled         bool   `json:"enabled"`
 }
 
-type WorkerConfig struct {
-	ID        string   `json:"id"`
-	Server    string   `json:"server"`
-	Root      string   `json:"root"`
-	Mount     string   `json:"mount"`
-	Backing   []string `json:"backing"`
-	BudgetMiB int64    `json:"budget_mib"`
-	// The host's own opt-in to the catalogue. Empty refuses every
-	// catalogue operation, whatever the app asks.
-	CatalogueDir       string `json:"catalogue_dir,omitempty"`
-	CatalogueBudgetMiB int64  `json:"catalogue_budget_mib,omitempty"`
-}
-
 // DefaultCatalogueBudgetMiB is the catalogue's own budget when the host
-// opted in without one. It is never shared with the object pool.
+// offered a catalogue folder without one. It is never shared with the
+// object pool.
 const DefaultCatalogueBudgetMiB = 50 << 10
 
-func load(dir string, c any) error {
-	b, err := os.ReadFile(filepath.Join(dir, "config.json"))
-	if err != nil {
-		return err
-	}
-	d := json.NewDecoder(bytes.NewReader(b))
-	d.DisallowUnknownFields()
-	if !json.Valid(b) || d.Decode(c) != nil {
-		return errConfig
-	}
-	return nil
-}
-func private(a netip.Addr) bool {
-	return a.IsValid() && a.Zone() == "" && (a.IsLoopback() || a.IsPrivate())
-}
-func address(s string) bool {
-	a, err := netip.ParseAddrPort(s)
-	return err == nil && a.Port() != 0 && private(a.Addr())
-}
+// ValidID: a vault id (32 lower-case hex digits).
+func ValidID(id string) bool { return validID.MatchString(id) }
 
 func ReadConfig(dir string) (Config, error) {
 	// Old managed installations explicitly persisted an exclusion. Never
@@ -79,93 +50,61 @@ func ReadConfig(dir string) (Config, error) {
 		Config
 		LegacyScope json.RawMessage `json:"allow_private"`
 	}
-	if err := load(dir, &wire); err != nil {
+	b, err := os.ReadFile(filepath.Join(dir, "config.json"))
+	if err != nil {
 		return Config{}, err
+	}
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if !json.Valid(b) || d.Decode(&wire) != nil {
+		return Config{}, errConfig
 	}
 	if wire.LegacyScope != nil && string(wire.LegacyScope) != "true" {
 		return Config{}, errors.New("review legacy storage scope before upgrading")
 	}
 	c := wire.Config
-	peer, err := netip.ParseAddr(c.PeerIP)
-	if err != nil || !private(peer) || !address(c.Listen) || !validID.MatchString(c.ID) || c.CacheMiB < 0 || c.CacheMiB > 1<<40 {
+	if !validID.MatchString(c.ID) || c.CacheMiB < 0 || c.CacheMiB > 1<<40 {
 		return c, errConfig
 	}
 	return c, nil
 }
-func ReadWorker(dir string) (WorkerConfig, error) {
-	var w WorkerConfig
-	if err := load(dir, &w); err != nil {
-		return w, err
-	}
-	if !address(w.Server) || !validID.MatchString(w.ID) || !filepath.IsAbs(w.Root) || w.BudgetMiB <= 0 || w.BudgetMiB > 1<<40 {
-		return w, errConfig
-	}
-	if w.CatalogueDir != "" {
-		if w.CatalogueBudgetMiB == 0 {
-			w.CatalogueBudgetMiB = DefaultCatalogueBudgetMiB
-		}
-		if !filepath.IsAbs(w.CatalogueDir) || w.CatalogueBudgetMiB < 1<<10 || w.CatalogueBudgetMiB > 1<<40 ||
-			within(w.CatalogueDir, w.Root) || within(w.Root, w.CatalogueDir) {
-			return w, errConfig
-		}
-	} else if w.CatalogueBudgetMiB != 0 {
-		return w, errConfig
-	}
-	// The no-mount mode is for an isolated pair on the loopback interface.
-	addr, _ := netip.ParseAddrPort(w.Server)
-	if !addr.Addr().IsLoopback() && (w.Mount == "" || len(w.Backing) == 0) {
-		return w, errConfig
-	}
-	return w, nil
-}
 
-// The catalogue lives outside the object root and its inventory.
-func within(path, root string) bool {
-	rel, err := filepath.Rel(filepath.Clean(root), filepath.Clean(path))
-	return err == nil && (rel == "." || rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
-}
-func credentials(dir string, server bool) (*tls.Config, time.Time, error) {
-	return loadCredentials(dir, server, nil)
-}
-func loadCredentials(dir string, server bool, trust *Trust) (*tls.Config, time.Time, error) {
-	cert, err := tls.LoadX509KeyPair(filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem"))
-	if err != nil {
-		return nil, time.Time{}, errConfig
+// InitConfig makes the storage settings of an app that never had any: a
+// fresh vault id, a 2 GiB local cache, encryption on with fresh keys, and
+// recordings never only on a machine. It refuses a folder that already
+// holds keys, so lost settings are never papered over.
+func InitConfig(dir string) (Config, error) {
+	keys := filepath.Join(dir, "keys")
+	if names, _ := filepath.Glob(filepath.Join(keys, "*.key")); len(names) > 0 {
+		return Config{}, errors.New("storage keys exist without their settings: restore config.json")
 	}
-	roots := x509.NewCertPool()
-	ca, err := os.ReadFile(filepath.Join(dir, "ca.pem"))
-	if err != nil || !roots.AppendCertsFromPEM(ca) {
-		return nil, time.Time{}, errConfig
+	if err := os.MkdirAll(keys, 0o700); err != nil {
+		return Config{}, err
 	}
-	cfg := &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}, SessionTicketsDisabled: true}
-	if !server {
-		cfg.RootCAs = roots
-		return cfg, cert.Leaf.NotAfter, nil
-	}
-	b, err := os.ReadFile(filepath.Join(dir, "peer.pem"))
-	block, _ := pem.Decode(b)
-	if err != nil || block == nil {
-		return nil, time.Time{}, errPeer
-	}
-	peer, err := x509.ParseCertificate(block.Bytes)
-	if err != nil {
-		return nil, time.Time{}, errPeer
-	}
-	cfg.ClientCAs = roots
-	cfg.ClientAuth = tls.RequireAndVerifyClientCert
-	cfg.VerifyConnection = func(cs tls.ConnectionState) error {
-		if len(cs.PeerCertificates) == 0 || !peer.Equal(cs.PeerCertificates[0]) {
-			return errPeer
+	var id [16]byte
+	rand.Read(id[:])
+	var active [12]byte
+	rand.Read(active[:])
+	c := Config{ID: hex.EncodeToString(id[:]), CacheMiB: 2048, ActiveKey: hex.EncodeToString(active[:]), Enabled: true}
+	for _, name := range []string{"integrity", c.ActiveKey} {
+		var k [32]byte
+		rand.Read(k[:])
+		f, err := os.OpenFile(filepath.Join(keys, name+".key"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err != nil {
+			return Config{}, err
 		}
-		return nil
+		_, err = f.Write(k[:])
+		if e := f.Close(); err == nil {
+			err = e
+		}
+		if err != nil {
+			return Config{}, err
+		}
 	}
-	if trust != nil {
-		sum := sha256.Sum256(peer.Raw)
-		*trust = Trust{AppExpires: cert.Leaf.NotAfter.Unix(), WorkerExpires: peer.NotAfter.Unix(), Fingerprint: hex.EncodeToString(sum[:])}
+	b, _ := json.MarshalIndent(c, "", "  ")
+	tmp := filepath.Join(dir, ".config.json.tmp")
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
+		return Config{}, err
 	}
-	deadline := peer.NotAfter
-	if cert.Leaf.NotAfter.Before(deadline) {
-		deadline = cert.Leaf.NotAfter
-	}
-	return cfg, deadline, nil
+	return c, os.Rename(tmp, filepath.Join(dir, "config.json"))
 }

@@ -308,7 +308,7 @@ function setRecBadge(n: number) {
   if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n) }
 }
 async function refreshRecBadge() {
-  if (!app.me) { setRecBadge(0); return }
+  if (!app.me || app.me.tier === 'geen') { setRecBadge(0); return } // geen: in no band
   const r = await api<{ count: number }>('GET', '/api/recordings/unread', undefined, true);
   if (r.ok) setRecBadge(r.j.count);
 }

@@ -18,6 +18,7 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -34,6 +35,7 @@ import (
 
 	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/store"
+	"github.com/stronk-dev/akkoord/internal/vaultlink"
 )
 
 // WithMachines opens the machine listener on these private addresses.
@@ -55,6 +57,7 @@ type machineLink struct {
 	cert   *tls.Certificate
 	conns  map[net.Conn]string
 	byID   map[string]map[net.Conn]bool
+	hubs   map[string]*vaultlink.Hub // objects lanes by machine id
 	stop   chan struct{}
 	closed sync.Once
 }
@@ -105,7 +108,7 @@ var errMachinesOff = errors.New("the machine listener is off: set -machines-list
 
 func (s *server) startMachines() {
 	l := &machineLink{s: s, limits: &attempts{}, clientTTL: machine.ClientTTL, renewBefore: machine.RenewBefore,
-		conns: map[net.Conn]string{}, byID: map[string]map[net.Conn]bool{}, stop: make(chan struct{})}
+		conns: map[net.Conn]string{}, byID: map[string]map[net.Conn]bool{}, hubs: map[string]*vaultlink.Hub{}, stop: make(chan struct{})}
 	if s.machineTimes != nil {
 		l.clientTTL, l.renewBefore = s.machineTimes[0], s.machineTimes[1]
 	}
@@ -118,6 +121,9 @@ func (s *server) startMachines() {
 		return
 	}
 	l.ca = ca
+	// Checkpoint keys of processing machines: stable across restarts,
+	// unknown to the machines.
+	s.stems = newStemsBridge(sha256.Sum256(append([]byte("akkoord checkpoints\x00"), ca.Key.D.Bytes()...)))
 	var lns []net.Listener
 	for _, a := range s.machineAddrs {
 		ln, err := net.Listen("tcp", a.String())
@@ -160,9 +166,12 @@ func (s *server) startMachines() {
 	mux.HandleFunc(machine.PathEnroll, l.limits.limit(l.enroll))
 	mux.HandleFunc(machine.PathControl, l.authed(l.control))
 	mux.HandleFunc(machine.PathRenew, l.authed(l.renew))
+	mux.HandleFunc(machine.PathJobs, l.authed(l.jobs))
+	mux.HandleFunc(machine.PathObjects, l.authed(l.objects))
 	guard := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Machines only: POST, no browser Origin, never cookies.
-		if r.Method != http.MethodPost || r.Header.Get("Origin") != "" || r.Header.Get("Cookie") != "" {
+		// Machines only: POST (the jobs lane also GET and PUT), no browser
+		// Origin, never cookies.
+		if !laneMethod(r) || r.Header.Get("Origin") != "" || r.Header.Get("Cookie") != "" {
 			writeErr(w, http.StatusForbidden, "refused")
 			return
 		}
@@ -279,6 +288,7 @@ func (l *machineLink) sweep() {
 		}
 		for _, id := range l.s.st.MachineRevokedAmong(context.Background(), ids) {
 			l.kick(id)
+			l.s.release(id)
 		}
 	}
 }
@@ -292,6 +302,12 @@ func (l *machineLink) close() {
 		for _, srv := range l.servers {
 			srv.Close()
 		}
+		l.mu.Lock()
+		for id, h := range l.hubs {
+			h.Close()
+			delete(l.hubs, id)
+		}
+		l.mu.Unlock()
 	})
 }
 
@@ -371,7 +387,8 @@ func (l *machineLink) control(w http.ResponseWriter, r *http.Request, m store.Ma
 		l.s.adminChanged() // back in contact: open Beheer pages redraw
 	}
 	renew := time.Unix(m.CertNotAfter, 0).Sub(l.s.now()) < l.renewBefore
-	writeJSON(w, http.StatusOK, machine.ControlReply{ID: m.ID, Name: m.Name, Duties: []string{}, Renew: renew, Heartbeat: int(machine.Heartbeat / time.Second)})
+	duties, vault := l.s.controlDuties(m.ID)
+	writeJSON(w, http.StatusOK, machine.ControlReply{ID: m.ID, Name: m.Name, Duties: duties, Vault: vault, Renew: renew, Heartbeat: int(machine.Heartbeat / time.Second)})
 }
 
 func (l *machineLink) renew(w http.ResponseWriter, r *http.Request, m store.Machine) {
@@ -435,8 +452,9 @@ func cleanOffers(o machine.Offers) []byte {
 
 type machineView struct {
 	store.Machine
-	Status    string `json:"status"` // connected · unreachable · expiring · expired · revoked
-	Connected bool   `json:"connected"`
+	Status    string   `json:"status"` // connected · unreachable · expiring · expired · revoked
+	Connected bool     `json:"connected"`
+	Duties    []string `json:"duties"`
 }
 
 func (s *server) machineStatus(m store.Machine, open bool) string {
@@ -474,10 +492,18 @@ func (s *server) adminMachines(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out := make([]machineView, 0, len(ms))
+	duties := s.duties()
 	for _, m := range ms {
-		out = append(out, machineView{Machine: m, Status: s.machineStatus(m, open[m.ID]), Connected: open[m.ID]})
+		ds := duties[m.ID]
+		if ds == nil {
+			ds = []string{}
+		}
+		out = append(out, machineView{Machine: m, Status: s.machineStatus(m, open[m.ID]), Connected: open[m.ID], Duties: ds})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"listener": state, "listen": listen, "machines": out})
+	// What this server can take: whether recordings may live on a machine.
+	storage := s.vault != nil && s.vault.storage != nil
+	writeJSON(w, http.StatusOK, map[string]any{"listener": state, "listen": listen, "machines": out, "storage": storage,
+		"catalogue": s.catalogueWhere(r.Context())})
 }
 
 func (s *server) adminMachineCode(w http.ResponseWriter, r *http.Request) {
@@ -526,6 +552,7 @@ func (s *server) adminRevokeMachine(w http.ResponseWriter, r *http.Request) {
 	if s.machines != nil {
 		s.machines.kick(m.ID)
 	}
+	s.release(m.ID)
 	slog.Info("machine revoked", "machine", m.Name, "id", m.ID)
 	s.adminChanged()
 	w.WriteHeader(http.StatusNoContent)

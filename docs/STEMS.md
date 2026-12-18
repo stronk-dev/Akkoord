@@ -40,24 +40,27 @@ UX §4b (the Partijen mixer).
 
 ## 2. Architecture
 
-- **App side.** With `-stems-listen` and `-stems-token-file`, the app opens a
-  second listener on a **literal loopback address** with bearer-token auth
-  (`internal/server/stems.go`). Worker routes are never registered on the
+- **App side.** Partijen run on a linked machine with the duty `job:parts`
+  (DESIGN §9, deploy/machine/README.md). The machine dials the app's private
+  machine listener (`-machines-listen`) over mutual TLS; the jobs lane
+  `/m/v1/jobs/` identifies it by its certificate (`internal/server/stems.go`,
+  `internal/server/machinelanes.go`). Job routes are never registered on the
   public app port. Routes: `GET /ready`, `POST /status`, `POST /claim`,
   `GET /source`, `POST /heartbeat`, `POST /yield`, `POST /complete`,
   `POST /fail`. Requests with an `Origin` header are refused. An optional
-  `-stems-workspace` (or `AKKOORD_STEMS_WORKSPACE`) limits jobs to one band;
-  the worker also checks that scope on every claim (`X-Workspace`).
+  `-stems-workspace` (or `AKKOORD_STEMS_WORKSPACE`) limits Partijen jobs, on
+  any machine, to one band; the app applies it to every claim.
 - **Jobs.** `parts` is a job kind in the persisted job table
-  (`internal/store/jobs.go`, migration 0060), claimed only by the `stems`
-  runner (`Kinds` filter, limit 1). The in-process ffmpeg runner never claims
+  (`internal/store/jobs.go`, migration 0060), claimed only by machines
+  with the `job:parts` duty (runner `<machine id>:parts`, `Kinds` filter,
+  limit 1). The in-process ffmpeg runner never claims
   it, so proxies and peaks never wait behind a separation. Jobs have a
   `priority` column (migration 0066); within a band, fresh work comes before
   the backlog. At startup the app schedules every eligible original without
   a current generation.
-- **Worker side.** The worker needs no database, upload directory, storage
-  credentials or incoming connections. It fetches the original through the
-  listener, runs the engine as a child process with fixed arguments in a
+- **Machine side.** The machine (`internal/procworker` inside `akkoord
+  machine`) needs no database, upload directory, storage credentials or
+  incoming connections. It fetches the original over the jobs lane, runs the engine as a child process with fixed arguments in a
   private 0700 scratch directory, and uploads the result. A shutdown of the
   app yields the running attempt instead of consuming a retry.
 - **Models.** Two pinned ONNX exports, verified by size and SHA-256
@@ -141,9 +144,9 @@ UX §4b (the Partijen mixer).
 
 ## 6. Operations
 
-- Flags: `-stems-listen`, `-stems-token-file`, `-stems-workspace` (see
-  SELFHOST.md). Managed setup: `make stems-setup STEMS_DEVICES=cuda|cpu|0,2`,
-  status `make stems`, lifecycle actions in the deploy README.
+- Flags: `-machines-listen`, `-stems-workspace` (see SELFHOST.md). Runtime:
+  `make stems ACTION=install STEMS_DEVICES=cuda|cpu|0,2`, then
+  `make machine HOST=… ADOPT=stems`; status `make stems` and Beheer → Machines.
 - Capacity per job: the source plus about 4.5 GB scratch per audio hour, plus
   about 460 MB per hour of finished parts in recording storage. At least
   8 GiB RAM for CPU inference. Benchmark the actual GPU before enabling

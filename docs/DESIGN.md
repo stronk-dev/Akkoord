@@ -273,20 +273,23 @@ Band leader's decision, 16 Dec 2026: Akkoord stays a walled garden for signed-in
 
 Decided 16 Dec 2026 (docs/META.md): *everything stays, only the login goes*; policy pages from the real data flows; Probleem melden to the admin; server health in /beheer.
 
-**Mijn gegevens downloaden** (Ik → Account → *Je gegevens*; `GET /api/account/export`, any tier, `personalRoutes`). A zip streamed from the server (`archive/zip` straight to the response, revision texts a page of 200 at a time, files copied from disk with `Store`): `README.txt`, `account.json` (account dates, username, whether a recovery phrase is set, passkeys by name and dates only, devices by coarse label and dates, settings), `bands.json` (memberships, tier, instrument, roles, joined/left), `liedjes.json` + `liedjes/<band>/<titel>-<id>/<rev>.txt` (every revision the person saved), `berichten.json` (own messages, not deleted ones), `beschikbaarheid.json`, `collecties.json` (personal collecties), `opnames.json` + the originals of own recordings (private ones too; condensed children are left out), `fotos-en-videos.json` + own originals, `profiel/foto-<band>.*`. Only rows the person authored, uploaded or answered: never another member's recording, message or revision; never hashes, keys or tokens (`TestMyExportOwnDataOnly`).
+**Mijn gegevens downloaden** (Ik → Account → *Je gegevens*; `GET /api/account/export`, any tier, `personalRoutes`). A zip streamed from the server (`archive/zip` straight to the response, revision texts a page of 200 at a time, files copied from disk with `Store`): `README.txt`, `account.json` (account dates, username, whether a recovery phrase is set, passkeys by name and dates only, devices by coarse label and dates, settings), `bands.json` (memberships, tier, instrument, roles, joined/left), `liedjes.json` + `liedjes/<band>/<titel>-<id>/<rev>.txt` (every revision the person saved), `berichten.json` (own messages, not deleted ones), `beschikbaarheid.json`, `collecties.json` (personal collecties), `inkt.json` (own ink layers: band, title, artist, strokes; never song text), `opnames.json` + the originals of own recordings (private ones too; condensed children are left out), `fotos-en-videos.json` + own originals, `profiel/foto-<band>.*`. Only rows the person authored, uploaded or answered: never another member's recording, message or revision; never hashes, keys or tokens (`TestMyExportOwnDataOnly`).
 
-**Account verwijderen** (Ik → Account; `GET /api/account/delete` says which bands would lose their last lid, `POST /api/account/delete {confirm:"verwijderen", orphan_ok}`). Needs a fresh session (`Fresh`, as for credential changes; 403 `{reauth}`), the typed word, and the dialog offers *Download je gegevens eerst*. What it does (`store.DeleteAccount`, one transaction):
+**Account verwijderen** (Ik → Account; `GET /api/account/delete` says which bands would lose their last lid and lists `bands` (each membership but a waiting one: name, slug, tier, the person's name there, and for a lid or invaller the songs with their ink), `POST /api/account/delete {confirm:"verwijderen", orphan_ok, bands:{<band id>:{name, ink:{<song>:choice}}}}`). Needs a fresh session (`Fresh`, as for credential changes; 403 `{reauth}`), the typed word, and the dialog offers *Download je gegevens eerst* (the personal export holds `inkt.json`, the person's ink layers, which is what *Meenemen* keeps). What it does (`store.DeleteAccount`, one transaction):
+- **the farewell per band first** (U15, the same choices as the Overdracht, §10.2b): a lid or invaller gets a finished departure with their ink choice per song (`keep`, the default; `give`; `take`) and becomes `oud-lid`, so the Kroniek shows their joining and leaving and kept parts carry their name. Per band the person chooses whether their name in that band's history (songs, revisions, messages, recordings, kept parts, a space's "accepted by") stays or becomes `Oud-lid` (`name: keep | oud-lid`; `members.display_name`, `band_parts.label`, `space_bands.accepted_name`). A band left out of `bands` keeps everything. A choice about another band, a song without the person's ink or an unknown value is 400 `ErrBadFarewell` and nothing happens;
 - passkeys, password and username, recovery phrase, link code, WebAuthn handle and challenges, sessions (every device signed out), pairings, alerts, account settings and open join requests are deleted; the admin flag goes;
-- every membership ends (`members.removed_at`, like *Uit de band*): the person shows as a former member in history; their invite links and profile picture go, as when a lid removes someone;
+- every membership then ends (`members.removed_at`): a deleted account is in no band, so nothing that asks "is this person still around" (gesprekken, votes to wake, reclaims, the invallerlijst) sees them; their invite links and profile picture go, as when a lid removes someone;
 - open reclaims of or towards the account are cancelled;
 - `accounts.deleted_at` is set and `newSession` refuses a deleted account, so no flow (password, passkey, phrase, device code, reclaim, link) can sign it in again;
 - songs, revisions (with the member's name), messages, recordings, photos and personal collecties stay. Nothing of the band's work is touched.
 
-*Last lid.* A band where the person is the only lid answers 409 `{last_lid:[{name,slug,others}]}`. The dialog explains: make someone else lid first (Band → Leden), or tick that the band may become read-only (`orphan_ok`): it gets `status=readonly`, reason `admin`, note `store.OrphanNote` (*geen lid meer*), and an `band_orphaned` entry in the admin log, so the admin can reopen it. A band with two lids has no guard. If another branch adds an *oud-lid* tier, the membership end above is where it goes.
+*Last lid.* A band where the person is the only lid answers 409 `{last_lid:[{name,slug,others}]}`. The dialog explains: make someone else lid first (Band → Leden), or tick that the band may become read-only (`orphan_ok`): it gets `status=readonly`, reason `admin`, note `store.OrphanNote` (*geen lid meer*), and an `band_orphaned` entry in the admin log, so the admin can reopen it. A band with two lids has no guard. The membership still ends as oud-lid with a finished departure.
+
+**At the request of next of kin** (/beheer → Mensen → Accounts → *Verwijderen voor nabestaanden…*; `POST /api/admin/accounts/{id}/delete {confirm:"verwijderen", note}`, admin, fresh session). The same `DeleteAccount` with everything kept (name and ink) and `orphan_ok`. The note (who asked and how it was checked; no contact details, at most 300 characters) goes into the admin log as `account_delete_kin`. Not for the admin's own account (409). Go `TestAdminDeleteKin`.
 
 **Band → Exporteren** (Bandinstellingen; `GET /api/band/export`, `lidOnly`; a read, so it works in a read-only or resting band). This is the one band export: the old `GET /api/export` (Rusten's "Alles downloaden", once a thinner zip for lids and invallers) is an alias that answers with the same zip, under the same lid-only rule, since the zip holds everything (the planner and the played log included). One zip, streamed like the personal export (`server/export.go`, `bandExport`): `README.txt`, `index.json` (band, members by name/tier/roles/joined/left, songs, revisions with author and parent, setlists, planner events, the played log, recordings and media with each row's file), `liedjes/<titel>-<id>.txt` (the head) and `liedjes/<titel>-<id>/versies/<rev>.txt` (every revision), `opnames/` (originals of the recordings and published takes with `visibility='band'`; never a private round), `fotos-en-videos/` (shared, ready originals), `bandafspraken.txt` (the accepted version; `agreement` and `resting` in `index.json`). Files missing on disk are listed with `missing: true`. The same format is meant as the import for moving a band (SCALE §4.4).
 
-**Policy pages** (`/privacy`, `/huisregels`, `/cookies`; `server/policy.go`). Server-rendered, no script, no external request (system fonts), readable signed out, linked from the Inloggen card (`#loginLegal`), Ik → Account → Hulp and the signed-out Ik menu. The texts live in `server_settings` (`policy_<key>`, `policy_<key>_at`); until the admin edits one, the built-in template shows with a note that it is the template and `[[…]]` fill-ins marked. The templates follow the code: the privacy statement lists what is kept, why, on what basis and how long, a *Wat we niet verzamelen* list (no email, phone, location, analytics, ads, AI training), the only third parties (LRCLIB on a search, YouTube/Spotify on play, the host and proxy as processors), the rights with the in-app ways to use them, and the under-16 line (a parent's consent, AVG art. 8 / UAVG art. 5); the cookie statement names the one session cookie, localStorage and the service worker as functional and says why there is no banner (Telecommunicatiewet 11.7a); the house rules are short numbered items. /beheer → **Beleid** edits them (simple text: `##`, `-`, `1.`, `**vet**`), shows *laatst gewijzigd*, and an empty text goes back to the template. The service worker never stores these pages as the app shell.
+**Policy pages** (`/privacy`, `/huisregels`, `/cookies`; `server/policy.go`). Server-rendered, no script, no external request (system fonts), readable signed out, linked from the Inloggen card (`#loginLegal`), Ik → Account → Hulp and the signed-out Ik menu. The texts live in `server_settings` (`policy_<key>`, `policy_<key>_at`); until the admin edits one, the built-in template shows with a note that it is the template and `[[…]]` fill-ins marked. The templates follow the code: the privacy statement lists what is kept, why, on what basis and how long, a *Wat we niet verzamelen* list (no email, phone, location, analytics, ads, AI training), the only third parties (LRCLIB on a search, YouTube/Spotify on play, the host and proxy as processors), the rights with the in-app ways to use them, and that the date of the 16-or-older declaration is kept (§10.5a; the rule itself lives only in Onze afspraken); the cookie statement names the one session cookie, localStorage and the service worker as functional and says why there is no banner (Telecommunicatiewet 11.7a); the house rules are short numbered items. /beheer → **Beleid** edits them (simple text: `##`, `-`, `1.`, `**vet**`), shows *laatst gewijzigd*, and an empty text goes back to the template. The service worker never stores these pages as the app shell.
 
 **Probleem melden** (Ik → Account → Hulp, and the Ik menu; `POST /api/problems`, any tier, five a day per account). The person writes what went wrong. Always sent: the route with the band and every segment with a digit replaced by `…` and no query; the version; the coarse browser label (server side, `deviceLabel`). Opt-in, each with a checkbox and a preview: the screen size, and the page's last errors from an in-memory ring of 10 (`datarights.ts`; never stored). The client and the server both redact errors: quoted text of 12+ characters (could be lyrics or a message), band paths, queries and numbers go. Song text is never attached. /beheer → **Meldingen** lists them (open first), *Afgehandeld* / *Weer open*, and *Kopiëren als GitHub-issue* (Markdown on the clipboard; the admin pastes it in their own browser: nothing is sent from the server).
 
@@ -459,8 +462,7 @@ apply: no ratings, no counts, mutual only, in-app only.
 - **Who.** Players of a scene event of kind `jam` or `open` (an accepted *meespelen* answer),
   not cancelled. People shared a line-up when they sit in one row of the jam's suggested
   line-up (`SuggestLineup`); without rows (an open repetitie, a jam without songs) everyone who
-  played is one group (`SamenGroups`). Never bandmates (they already play together), never
-  anyone marked *jonger dan 16* (so a minor never takes part outside their own band), and a
+  played is one group (`SamenGroups`). Never bandmates (they already play together), and a
   block either way (person or band) hides the pair everywhere.
 - **The round** (`samen_rounds`, `samen_pairs`). Opens at 00:00 the day after the event and
   stays tickable for 14 days (`SamenWindow`, `SamenOpen`). It is made once, lazily, the first
@@ -484,7 +486,7 @@ apply: no ratings, no counts, mutual only, in-app only.
   (both said yes). Frozen accounts are refused; a link needs the account off probation.
 - **"Speelde al met je".** `PlayedWith(acct)`: the accounts with a mutual match, minus the ones
   acct hid (`a_hidden`/`b_hidden`: `PUT …/samen/{member}` `{hidden}`, per person, the other
-  never learns it), blocks and minors. Marked as `played_with` on people already listed: jam
+  never learns it) and blocks. Marked as `played_with` on people already listed: jam
   signups (*Wie komt er* and the host's list) and the Muzikantkaart directory; the invaller
   search adds it when it exists. A co-player counts as known for `KnowsMember`, so they can be
   blocked.
@@ -666,7 +668,7 @@ The live notification announces only a planner change.
 
 - **Partijen** (migration 0066). Completing or replacing an eligible original, including a private one, queues a `parts` job. Startup reconciles older originals. A dedicated lane claims only this kind. Without a worker jobs wait and ordinary playback continues. A runner can yield a lease without spending a failure. The optional [Partijen runner](../deploy/stems/README.md) uses a separate, authenticated loopback listener. The public handler exposes no runner routes. Only the worker fetches inputs by opaque lease, with a matching row, attempt and deadline. It reports progress every 15 seconds. The server verifies all eight AAC files together, including the bundle checksum, byte boundaries, container and duration, plus codec and channels when ffprobe is available. The final transaction fences the source revision, policy and lease. The runner retains private checkpoints on yield and sweeps abandoned ones after 24 hours. An absent worker leaves completed sets playable. The explicit test flag `-fake-parts` is for disposable databases only. It splits short synthetic PCM WAVs by frequency.
 - **Automatic selection** (migration 0067). The `part_sources` view selects complete originals, including published takes with their own audio. The default `all` preserves previous behavior. Under `takes`, published takes, home recordings, original songs and explicitly requested sources qualify. Backfill, upload completion, estimates and claims use this selection. Deferred jobs keep their attempts and delay. A policy edit preserves leases and installed sets. Admins read, preview and save via GET, POST and PUT on `/api/admin/parts-policy`. A stale policy revision returns 409. Each revision snapshots the default and overrides. Preview counts can change as work finishes.
-- **Managed worker.** The app authenticates worker traffic on a dedicated loopback socket. Private `GET /ready` returns the workspace and recent registration state. Managed workers pin either all workspaces or a single ID, checking before every claim. The scope also applies to the atomic claim, retries and completion. Changing it leaves previously published sets under the original recording permissions. Installation, updates, pause and removal are covered in the [operator guide](../deploy/stems/README.md).
+- **On a machine** (M08, band leader's decision, 18 Dec 2026). Partijen run only on linked machines with the duty `job:parts`, over the jobs lane `/m/v1/jobs/` of the machine link (below, *Machines*): the machine is identified by its certificate, runner id `<machine id>:parts`. `-stems-workspace` limits claims to one band on the app side. Changing it leaves previously published sets under the original recording permissions. The old loopback listener with its bearer token (`-stems-listen`, `-stems-token-file`) is gone. The runtime and models are in the [operator guide](../deploy/stems/README.md).
 - **Part set storage.** One verified object contains four individually playable tracks and four minus-one versions. A private manifest records byte ranges, content types, the source audio revision, generation and model provenance. A complete replacement changes the pointer atomically. Replacing audio invalidates the old set. Superseded, abandoned or deleted objects enter a retirement queue. Sets use the recording storage policy below and count towards storage. Back up the entire recordings directory and any configured bucket.
 - **Access.** `GET /api/recordings/{id}/parts` reports state to a lid or invaller who can read the original. Aanhang and oud-lid cannot request generated files or receive their job updates. Each stream and download at `GET …/audio?v=part:<name>` checks the same access before serving a bounded range. Names are `vocals`, `bass`, `drums`, `rest` and their `no-` variants. Append `&download=1` for an attachment. Only the uploader and helpers may use `POST …/parts` to queue a deferred recording or retry a failed job. An explicit request follows its audio revision across model changes. Replacing the audio clears it. Public links never authorize parts. Withdrawing access prevents new requests. A previously saved file stays on the listener's device.
 - **Edit history** (migration 0061). The same transaction as a recording save writes the chapter, skip, cut, gain, normalization and duration snapshot with its revision, time and member. The first edit of an older recording also captures the starting state. Snapshots include source-time skips. The cuts of a derived condensed file and transient pause split points are not independent edits on the source. A rendered take has its own history. Replacing its audio sets `audio_rev` to prevent playback or restoration against a different timeline.
@@ -674,8 +676,9 @@ The live notification announces only a planner change.
 - **Original storage** (`internal/recstore`, migration 0064). Existing files and uploads use `-recordings`. The optional operator backend implements path-style [SigV4](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-create-signed-request.html) and serves seekable reads through the normal permission-checked handlers, including exports and shared takes. It never sends object URLs, credentials or presigned links to a browser. Listening proxies, peak files, condensed versions and incomplete uploads remain local. The runner temporarily stages verified remote originals for ffmpeg.
   - **Setup.** Use a dedicated private bucket for this instance. Set `AKKOORD_S3_ENDPOINT` (HTTPS origin), `AKKOORD_S3_BUCKET` and `AKKOORD_S3_REGION` or their `-s3-endpoint`, `-s3-bucket` and `-s3-region` flags. Supply `AKKOORD_S3_ACCESS_KEY` and `AKKOORD_S3_SECRET_KEY` only through the service environment. Allow object GET, HEAD, PUT and DELETE under `akkoord/originals/` and listing this prefix. No credentials in SQLite or exports. The provider holds original audio bytes and any Partijen bundles, including private uploads. Inform band members before enabling it. Single PUT is limited to 5 GiB and the provider’s own limit. Larger originals stay local with a failed job. No multipart or automatic cold tier.
   - **Policy.** `GET /api/admin/storage` returns counts, targets and choices. `PUT` accepts `{band,policy}` where zero selects the default. Policies are `local` (initial), `local+s3`, `s3+local` or `s3`. For S3 the first target is preferred on reads. On the managed worker both mirror spellings use the local file first. The admin offers one mirror and accepts the legacy spelling for older clients. Empty policy clears a band override. Choosing S3 affects existing and new originals. A change fences old leases. The local job runner reconciles completed files, streams each required copy, and compares the SHA-256 of a complete read-back before retiring a local original. It can recover a missing local primary from a verified S3 copy. An unavailable or corrupt backup cannot replace an existing verified original. Failed tasks can be retried under *Verwerking*.
-  - **Private filesystem worker.** The [managed alternative](../deploy/storage/README.md) uses `AKKOORD_STORAGE_DIR` and the same remote policy slots. A database binding ties them to one worker identity. Switching between worker identities or to S3 requires returning to local storage and completing retirement. Managed setup disables remote-only placement. Akkoord applies server and band placement to recording originals, Partijen and session media originals regardless of audience (media originals follow once M01 lands; until then they stay in the local media folder). The worker sees one pool of opaque keys and cannot tell the classes apart. The app keeps class, owner and generation. Sharing or withdrawing access never moves bytes or cancels a placement job. Only the app makes playback decisions and selects the encryption key before sending objects. The worker has no visibility or encryption settings. A worker that also opted into the catalogue builds and serves the catalogue index (§9, *Catalogue on the worker*).
-  - **Transport and permissions.** The worker initiates TLS 1.3 connections to a separate private address. The app verifies the worker certificate against its CA and pin and checks the peer IP. Separate polls carry heartbeat, inventory, transfer and playback. The app issues opaque keys and one-use commands. The worker has no public route, band membership or database access. A worker policy change that can enable copies must include the current admin report's `session`. A fresh admin can revoke the connection with `POST /api/admin/storage/revoke` and that session. Protocol v2 adds a `catalogue` lane (configure, status, refresh, drop) and two `query` lanes (records, charts) with JSON bodies of at most 64 KiB, exempt from the key pattern by op allowlist. A worker advertises its capabilities in the status frame; a v1 worker advertises none and is treated as objects-only. The URL prefix stays `/storage/v1/`, so either side may be upgraded first.
+  - **Recordings on a machine** (M08). The [linked machine](../deploy/machine/README.md) holding the duty `class:recordings` (one at a time) is the alternative to S3 in the same remote policy slots; its store opens only while it holds the duty. The app keeps the store's keys and vault id in `AKKOORD_STORAGE_DIR` (default `storage/` next to the database when machines are enabled). Switching between machines with different stores or to S3 requires returning to local storage and completing retirement. Remote-only placement stays off. Akkoord applies server and band placement to recording originals, Partijen and session media originals regardless of audience (media originals follow once M01 lands; until then they stay in the local media folder). The machine sees one pool of opaque keys and cannot tell the classes apart. The app keeps class, owner and generation. Sharing or withdrawing access never moves bytes or cancels a placement job. Only the app makes playback decisions and selects the encryption key before sending objects. The machine has no visibility or encryption settings. A machine with the duty `class:catalogue` builds and serves the catalogue index (§9, *Catalogue on a machine*).
+  - **Transport and permissions.** The machine dials the app's private machine listener over mutual TLS 1.3 (*Machines*). The objects and catalogue lanes run under `/m/v1/objects/` with the store protocol (heartbeat, inventory, transfer, playback, `catalogue` and `query` ops); the app issues opaque keys and one-use commands. The machine has no public route, band membership or database access. A policy change that can enable copies must include the current admin report's `session`. The old storage listener, pairing and `POST /api/admin/storage/revoke` are gone: revoking or retiring the machine closes the lanes.
+  - **Machines** (M05, M07, M08; band leader's decisions, 18 Dec 2026). One binary in machine mode (`akkoord machine`) enrolls with a single-use `AKM1-…` join code and keeps a P-256 key and a 90-day client certificate from the app's machine CA. It offers what its host gave it (`-store`, `-catalogue`) and the processing kinds its self-check passed (ffmpeg encode, Partijen runtime and models; `-kinds` narrows), in the control heartbeat. One `placement` table (migration 0099) holds a mode per subject, `job:<kind>` and `class:recordings` / `class:catalogue`, and `placement_machines` assigns duties (`PUT /api/admin/machines/{id}/duties`, `akkoord admin machine duty`). A class has one holder; a job kind any number, and a job duty turns the kind's mode from this server to automatic (fallback to this server after the delay). A machine runs a lane only for duties it holds: the store opens with `class:recordings`, the catalogue with `class:catalogue`, the job runner for job duties it offers; duty changes reach it in the next heartbeat. `class:recordings` cannot be dropped while objects are on the machine, `class:catalogue` not while it serves. Uitfaseren (`GET`/`POST /api/admin/machines/{id}/retire`) lists what is left and revokes only when nothing is; revocation closes the lanes at once and returns the machine's duties to this server. No compatibility window: the old workers stop at the switch and are taken over in one operator step (deploy/machine/README.md).
   - **Verification and reads.** The worker checks disk identities, syncs staged bytes and confirms the immutable object after close. The app verifies the plaintext digest on a fresh read before accepting a copy. [AKVLT001](../internal/vaultcodec/FORMAT.md) authenticates chunks in both modes and optionally encrypts them. The bounded app cache pins active chunks and respects the recording reserve. A fresh open checks access and the remote header. Inventory pauses deletion on reconnect, reports unknown keys without deleting them and rechecks missing objects before repair.
   - **Transfer recovery.** One transfer runner works independently of encoding and separation. For either dual policy a new set becomes playable after local verification. The local set owns its pending target key until full read-back, a matching source, generation, lease and policy permit promotion. An interrupted migration keeps its staging key while the reservation is valid. A retry checks the remote digest before repeating a PUT. A changed target cannot inherit a key. Expired transfer leases and temporary outages consume no failure budget. SQLite stores the next retry, with backoff capped at five minutes. Transfers restart at object boundaries. Access, target, version and checksum failures are reported separately. A verified remote original can replace its local copy under S3-only placement once local jobs release the file.
   - **Take replacements** (migrations 0076–0077). The empty local token retains legacy filenames. A replacement reserves a random token in `take_file_cleanup` before linking the completed recording to a new name in the same directory. The old audio and browser upload still exist. The replacement transaction verifies the previous token, syncs the file and containing directory and commits the new pointer with SQLite synchronous FULL on its connection. It converts the reservation into retirement receipts for superseded files. A failed install leaves the unused token eligible for cleanup in one hour. A sweep rechecks live ownership under the database writer lock, skips reused live paths and retries failed unlinks. The recording filesystem must support hard links and directory sync. Back up the whole directory and database together. Migration 0077 preserves the owning band through deletion and disarms a reservation if its take disappears. Existing 0076 receipts lack that proof. They remain in `take_file_unattributed` for manual review on the source disk. See TOPOLOGY §6.3 for moves and restores. Older binaries cannot use the upgraded schema.
@@ -684,7 +687,7 @@ The live notification announces only a planner change.
   - **Restore diagnostics.** The on-host `admin check-recordings` command opens the backup read-only. Only `-details` correlates findings with owner IDs, job attempts, cleanup receipts and hashed object locations. Optional worker cache counts use the integrity key to match object identities without initializing the live cache. The HTTP inventory never includes these details.
   - **Inventory and scratch.** `GET /api/admin/storage?audit=local` permits one on-demand comparison at a time. Counts and bytes cover originals, sets, derivatives, temporary and retiring files, and unknown entries. This compares local file names and known sizes without hashing audio. Repeat after transfers settle. Startup and hourly sweeps look only for known disposable scratch patterns at least 24 hours old, excluding live job attempts. The worker's optional inventory extension distinguishes staged keys from readable objects. Unrecognized staged or installed keys are reported and preserved.
   - **Transfer framing.** A new worker advertises 4 MiB writes on Begin. The sender falls back to 1 MiB for older workers. The worker still syncs each acknowledged write. Uncached sequential verification buffers up to 1 MiB per network request, verifying every individual authenticated chunk. Interactive playback keeps its small range requests.
-  - **Catalogue on the worker** (M03). The catalogue is a service, not an object: the worker stores downloads, staging and indexes in its own directory and budget (`catalogue_dir`, `catalogue_budget_mib`, default 50 GiB), outside the object root and inventory. The worker host opts in with `make storage ACTION=catalogue-setup`; an admin then chooses "Naar de opslagmachine" in Beheer → Machines → Wat staat waar. Either side alone refuses. The app sends the configuration revision and pinned manifest. The worker fetches only from the compiled host list and runs the same admission and checksum rules. A search sends the typed artist, title or Spotify id. The worker answers only for datasets enabled at that revision (`stale` otherwise), and the app re-applies `Config.Enabled` and rebuilds URLs from validated ids. Timeout 800 ms; after three failures in a row the worker is skipped for a minute. On failure, search reports `catalogue: "unreachable"` ("Catalogus is nu niet bereikbaar") and lookup continues online. The read path switches only after the canary queries (taken from the serving index when the move starts) all hit on the target. The local index is removed only on a separate confirmation. Moving back rebuilds locally while the worker keeps serving, then asks the worker to drop its index. Revoking the worker (band leader's decision, 18 Dec 2026) switches a worker-served catalogue off at once (`location.where: "off"`, search reports `catalogue: "off"`): nothing rebuilds by itself, lookup continues online and Beheer asks an admin to choose Lokaal or the worker again. A local index that still serves keeps serving. Each step is in the admin log.
+  - **Catalogue on a machine** (M03, M08). The catalogue is a service, not an object: the machine stores downloads, staging and indexes in its own directory and budget (`-catalogue`, `-catalogue-budget-mib`, default 50 GiB), outside the object root and inventory. The machine host offers a catalogue folder, an admin gives the machine the duty `class:catalogue` and then chooses "Naar de opslagmachine" in Beheer → Machines → Wat staat waar. Either side alone refuses. The app sends the configuration revision and pinned manifest. The worker fetches only from the compiled host list and runs the same admission and checksum rules. A search sends the typed artist, title or Spotify id. The worker answers only for datasets enabled at that revision (`stale` otherwise), and the app re-applies `Config.Enabled` and rebuilds URLs from validated ids. Timeout 800 ms; after three failures in a row the worker is skipped for a minute. On failure, search reports `catalogue: "unreachable"` ("Catalogus is nu niet bereikbaar") and lookup continues online. The read path switches only after the canary queries (taken from the serving index when the move starts) all hit on the target. The local index is removed only on a separate confirmation. Moving back rebuilds locally while the worker keeps serving, then asks the worker to drop its index. Revoking the machine, or taking its catalogue duty away (band leader's decision, 18 Dec 2026), switches a worker-served catalogue off at once (`location.where: "off"`, search reports `catalogue: "off"`): nothing rebuilds by itself, lookup continues online and Beheer asks an admin to choose Lokaal or the worker again. A local index that still serves keeps serving. Each step is in the admin log.
   - **SQLite temp files on the data disk** (band leader's decision, 18 Dec 2026). The app process sends SQLite's temporary files to `<data dir>/tmp` (`SQLITE_TMPDIR`, created 0700 and emptied at start), the storage worker's catalogue service to `<catalogue_dir>/tmp`, and `admin refresh-index` uses the same folder as the server. A catalogue index sort can need many GB, and the system `/tmp` may be RAM-backed. SQLite unlinks each temp file when it opens it, so the folder normally looks empty; the catalogue watchdog counts the open temp files (Linux) and any change in the used space of that file system as progress (CATALOGUE.md).
   - **Local capacity.** See [recording space](../SELFHOST.md#local-recording-space). Account for the remaining bytes of accepted uploads across all bands before admitting another. Derived writes leave an extra upload chunk free. Admins see aggregate capacity and copy counts without recording details.
   - **Missing remote original.** A confirmed object 404 during a remote-first read with a working local fallback, or during verification before a move to S3-only, clears the remote flag for that generation. Placement checks size and SHA-256, uploads from the same open local file and reads the remote bytes back before marking the copy healthy. An outage leaves the flag intact. This is detection on access or migration. Keep independent backups for loss of the sole copy.
@@ -1021,7 +1024,7 @@ Not everyone around a band plays in it. A band member has one tier
 | tier | Dutch | sees | does |
 |---|---|---|---|
 | lid | Lid | everything | invites, approves, changes tiers, manages the band |
-| invaller | Invaller | songs with lyrics, setlists, planner, practice, recordings, Overleg except "Alleen leden" (internal) | plays along; cannot invite or manage |
+| invaller | Invaller | songs with lyrics, setlists, planner, practice, recordings, Overleg except "Alleen leden" (internal) | plays along; cannot invite or manage; optionally until a date (§10.2c) |
 | aanhang | Aanhang | the Aanhang channel (and private channels they are in), gigs (not rehearsals) with setlist **titles** only, takes marked "Voor aanhang" | listens, chats, answers nothing in the planner |
 | wacht | (waiting) | nothing of the band: Ik and a "Wacht op goedkeuring" page | waits for a second lid |
 | oud-lid | Oud-lid | nothing current: Ik and an *Afscheid* page with the afscheidsmap (own recordings and photos, only if the band left it open), the takeaway, the Bandafspraken and, of a resting band, the Kroniek | may vote to wake a resting band (§10.2b); history stays attributed |
@@ -1134,7 +1137,7 @@ client a day, plus at most 20 open page requests per band. A closed join
 out, the request makes an account and signs the browser in; signed in, the
 account gets a member in the band. Either way the member is `wacht` with a
 `tier_requests` row (`via = 'page'`, the person's note, no asker; migration
-0096). Any one lid approves or rejects it in Band → Leden; switching four
+0100). Any one lid approves or rejects it in Band → Leden; switching four
 eyes off does not auto-approve page requests. Unknown, off and refused pages
 answer the same 404; an existing member gets 409 only when signed in.
 
@@ -1222,16 +1225,16 @@ live sync, cards) is Overleg's, with the rules below on top.
 Go `TestPleinen`, `TestPleinEdit`, `TestPleinQuietHours`, `TestOneRegionList`; e2e
 `pleinen.mjs`.
 
-### 10.5 Trust: contact requests, person blocks, Melden, probation, minors
+### 10.5 Trust: contact requests, person blocks, Melden, probation
 
 The social layer (docs/SOCIAL.md) reaches people outside
 one's own bands, so every social write asks one hook first:
 `mayReach(ctx, from, to, action)` in `internal/server/trust.go` (accounts;
 `to` = 0 when there is no single target). Actions: `contact`, `post`,
 `jam-signup`, `rsvp`, `channel-create`, `link`. It answers nil or one of
-`errBlocked`, `errProbation`, `errMinor`, `errFrozen`; `reachErr` writes
-403 `{error, reach, message}` with a Dutch message. Blocked and minor read
-the same ("Dat lukt niet bij deze persoon"), so neither leaks.
+`errBlocked`, `errProbation`, `errFrozen`; `reachErr` writes
+403 `{error, reach, message}` with a Dutch message. Blocked reads
+neutrally ("Dat lukt niet bij deze persoon"), so it does not leak.
 Migration 0032.
 
 - **Contact requests.** A stranger (no shared band, no shared space) sends
@@ -1246,8 +1249,8 @@ Migration 0032.
   sees which (`conv` on an accepted request = the Gesprek, else `space`);
   *Negeren* closes it
   silently; *Blokkeren* blocks the person. The sender sees "verstuurd"
-  in all three cases. A request to someone who blocked the sender, or to a
-  minor, is stored as `dropped` and answered 201 like any other. Closed
+  in all three cases. A request to someone who blocked the sender is
+  stored as `dropped` and answered 201 like any other. Closed
   contact (the switch) is said honestly (403 `closed`).
 - **Person blocks** (`person_blocks`): account level, next to band blocks
   (§10). The blocker picks a member ("Naam · Band"); the block holds the
@@ -1282,9 +1285,44 @@ Migration 0032.
   channel names, connection notes), no contact requests, no channel
   creation, no jam signup without host approval. An admin lifts it
   (/beheer → Accounts, `admin trust -lift-probation`).
-- **Jonger dan 16.** A lid marks a member (Band → Leden; only leden see the
-  mark). The person is then not findable, gets no contact requests, and
-  cannot be reached by `post` outside a shared band.
+- **16 and older** (§10.5a). There is no age mark and no rule depends on
+  age.
+
+### 10.5a Minimum age 16
+
+Akkoord is for people of 16 and older (band leader, 18 Dec 2026). The rule
+is stated in one place, Onze afspraken (`/afspraken`); every tick links
+there, and the privacy text only lists that the declaration date is kept.
+Every way in that makes an account asks *Ik ben 16 jaar of ouder* and keeps
+the time of that declaration (`accounts.age16_at`, unix s; migration 0097).
+No date of birth is asked or kept.
+
+- **Invitation** (`POST /api/join {token, name, age16}`): a signed-out join
+  that would make an account needs `age16` (400 `{age16: true, message}`
+  without, before a join request is stored); the banner shows the tick under
+  the name. A device code or a signed-in join into another band asks nothing.
+- **Band aanvragen** (`POST /api/band-requests {…, age16}`): the form's
+  tick is required and checked before the proof of work is spent; the
+  request keeps its date (`band_requests.age16_at`) and the start code gives
+  it to the new account. A request from before the rule asks the tick at
+  *Band beginnen* (`age16` on `/start`; the start code stays valid).
+- **Terugkoppelen**: the new account carries the old account's declaration
+  (same person, vouched for by their band).
+- **Accounts from before the rule** keep `age16_at` NULL; nobody is asked
+  again (band leader's decision).
+- **Removal.** *Melden* has the category *Jonger dan 16* (`jonger16`). On
+  such a report Beheer offers *Account verwijderen…*
+  (`POST /api/admin/reports/{id} {action: "remove"}`), which runs the
+  person's own *Account verwijderen* (`DeleteAccount`, a band where they
+  were the last lid goes read-only) and logs `remove` in the moderation log.
+- **The old mark.** The *jonger dan 16* mark (0032, `members.minor`) and
+  every rule built on it (contact requests, findability, the invallerlijst,
+  the Prikbord, repertoire comparisons, *Nog eens samen spelen?*, moment
+  cards, crew candidates, Boekbaar and mediation candidates) are gone. The
+  column stays, unread by any rule, so an old mark still shows in the
+  person's export (`memberships.marked_under_16`).
+- Youth bands and music schools are a separate persona to work out later
+  (PERSONAS §2.9).
 ### Equipment loans
 
 Migration 0086 adds one item per physical object. GET and POST `/api/gear` require an active lid in its own band. A shared room, Prikbord post or accepted space grants no access. The only room data used is a calendar date in a link. The inventory stores no location. A live change invalidates the board for full members only. Today shows actionable requests and custody. These actions require a connection.
@@ -1675,7 +1713,7 @@ list, `store.PrikInstruments`), region (the one region list,
 |---|---|---|---|---|---|
 | tier | lid, invaller | lid | lid, invaller | lid, invaller | lid, invaller |
 | probation | yes | no | no | no | no |
-| frozen / under 16 | yes | no | no | no | search yes |
+| frozen | yes | no | no | no | search yes |
 | band ≥ 14 days | | needed | | | |
 | Muzikantkaart on | | | needed | | |
 
@@ -1687,8 +1725,7 @@ reactions and 10 Interesse a day.
 `federable`; the schema allows `peers`/`federable=1` only for band posts,
 so a person post can never travel to a peer server (DISCOVERY Decision 4).
 Person posts are shown without name, band or photo, and never to the
-author's own bandmates (05 §6.13). Under-16 members never appear outside
-their bands: they cannot post, react or show Interesse. Blocks hold both
+author's own bandmates (05 §6.13). Blocks hold both
 ways (person blocks and band blocks). A post someone reported is hidden
 from them. No ratings, view counts, "who viewed you", last seen, distance
 or maps.
@@ -1782,8 +1819,8 @@ verder".
 - **Blocks:** the blocker no longer sees it (list, 404); the other keeps it
   read-only (posting 403 `reach: blocked`, as everywhere). Band blocks
   refuse a new one. Unblocking brings it back.
-- **Melden** works as on any message. **Probation and under-16:** the same
-  contact rules as before (no new contact for minors, no links on probation).
+- **Melden** works as on any message. **Probation:** the same contact rules
+  as before (no links on probation).
 - **Data rights:** export holds `gesprekken.json` (the whole Gesprek, both
   sides: it is yours too). Deleting an account clears that person's messages
   in their Gesprekken and closes them for the other ("gebruikt Akkoord niet
@@ -1807,7 +1844,7 @@ instruments suggest rows, *Ander instrument toevoegen* adds one), the region
 from the one list (stored on the Muzikantkaart, which may stay off), *Ook
 last-minute (binnen 48 uur)*, and with more than one band "Je reageert als"
 (the hat member answers and is named). All off by default
-(`invaller_optin`, `invaller_instruments`). Under 16, probation and frozen
+(`invaller_optin`, `invaller_instruments`). Probation and frozen
 accounts cannot switch it on (403 with the reason, shown in the section) and
 are never asked, even if they were on the list before.
 
@@ -1822,8 +1859,7 @@ instrument**, shuffled (no ranking):
 
 - on the list for that instrument, in that region (last-minute: only those
   who ticked it);
-- not a member of the asking band (any tier), not under 16, on probation
-  or frozen;
+- not a member of the asking band (any tier), not on probation or frozen;
 - no band block either way, no person block with any account of the band;
 - **free that day part across all their bands** (`FreeOn`): the planner's
   automatic answer (an optie or bevestigd event in any band where they are
@@ -1923,7 +1959,7 @@ reads it).
   played with ("kent 9 van jullie 40").
 
 Only for an asking band that opted in, is at least 14 days old, seen by a
-lid or invaller who is not under 16. **Thresholds:** the comparison list has
+lid or invaller. **Thresholds:** the comparison list has
 at least 8 songs and the overlap is at least 3; otherwise nothing at all
 (never "0"). The denominator is the asking band's own list; the other side's
 size is never shown.
@@ -1931,8 +1967,8 @@ size is never shown.
 **Open jam.** The host band must meet the same age and opt-in rules.
 `GET /api/scene/events/{id}` returns an optional `pool_knows` with only
 `{known, of}` to the musician looking at their own pool. This requires
-existing pool access (host or confirmed player), lid or invaller status
-and age 16 or over. Their own bands can include the host. The denominator
+existing pool access (host or confirmed player) and lid or invaller
+status. Their own bands can include the host. The denominator
 is the approved pool, including accepted guest suggestions, at least
 eight entries. Only linked covers from opted-in, unblocked bands match.
 A bare title or an original contributes only to pool size. At least
@@ -1960,8 +1996,7 @@ own and watching the number):
    the start time. The next fresh comparison clears expired rows.
 
 **Privacy.** Computed on demand; no comparison result is stored. Another
-band's titles never reach a client. Under 16: never compared, and cannot
-keep a list (403). Export: `nummers-die-ik-ken.json` (title, artist, date).
+band's titles never reach a client. Export: `nummers-die-ik-ken.json` (title, artist, date).
 The personal export includes `jamvergelijkingen.json` with event ID and
 start time only. Deleting the account removes the list, snapshot and
 comparison limits.
@@ -2007,11 +2042,6 @@ it, instead of a search page nobody visits. Rules (the band leader's):
 | `be_found` | The band is 28 days (and a day) old, not in the bandgids and never shared an event on the scene agenda. Lids. Once per band. | *In de bandgids* (Bandinstellingen, scrolled to the listing); *Scene-agenda*. |
 | `sub_list` | You show a Muzikantkaart with a region and are not on the invallerlijst, and a band you are not in asked for an invaller in that region 1–60 days ago (real demand, never made up). Lid or invaller who may switch the list on. Once. | *Instrumenten kiezen*: Ik → Muzikantkaart at the invallerlijst. |
 
-**Under 16.** Nobody marked *jonger dan 16* gets member_left, gig_gap or
-sub_list (they lead to contact with strangers), nor be_found: a public
-listing is for the band's adults to decide (they still get the card).
-after_jam never reaches them anyway: samen spelen makes no pairs for minors.
-
 **Data** (migration 0058). Cards are derived on each `GET /api/momenten`
 and never stored as such. Stored per account: `moment_cards` (kind,
 subject such as `m12` / `e40` / `j7` / `b3` / `lijst`, `shown_at`,
@@ -2028,7 +2058,7 @@ client writes the Dutch words (`web/src/app/moments.ts`).
 
 Tests: Go `TestMomentMemberLeftDayAfter`, `TestMomentOnePerKindPerWeekAndMute`,
 `TestMomentGigGap`, `TestMomentBeFoundOnce`, `TestMomentSubListDemand`,
-`TestMomentMinorAndSwitch`, `TestMomentAfterJam`, `TestMomentExportAndDeletion`;
+`TestMomentSwitch`, `TestMomentAfterJam`, `TestMomentExportAndDeletion`;
 e2e `moments.mjs`.
 
 ### 10.14 The mediated evening (first slice, built Dec 2026)
@@ -2049,8 +2079,7 @@ composes it from bands that opted in. Migration 0092, `store/mediation.go`,
   public pages, never members, setlists, planners or other asked bands.
 - **Band**: *Boekbaar* in Bandinstellingen (lid, off by default; kinds,
   region, for fun, minimum fee per musician, own sound, set length, contact
-  person). A band with a member marked *jonger dan 16* cannot switch it on
-  and is never a candidate. The calm request shows in Vandaag → *Te
+  person). The calm request shows in Vandaag → *Te
   beantwoorden* with the town, the band's own fee range and why it was
   asked; never the organiser, the phone or the total budget. *Interesse* puts
   the date in the planner as a *voorstel* at once (marked Bemiddeling);
@@ -2247,6 +2276,96 @@ the Overdracht.
 Tests: `TestOverdrachtAndOudLid`, `TestOudLidGate`, `TestLeerlijst`,
 `TestRustendAndExport`, `TestWekken`, `TestBandafspraken`,
 `TestBandTransitionsWidenChecks`; e2e `lineup.mjs`.
+
+Account verwijderen runs the same Overdracht per band (§6.7,
+`TestDeleteAccountFarewell`, e2e `memoriam.mjs`).
+
+### 10.2c Invaller until a date (built Dec 2026)
+
+An invaller often plays for a season or a few gigs. A lid can give an
+invaller a **last day**. The default is no end date, so existing bands see
+no change. Migration 0096 adds `members.invaller_until` and
+`invaller_after` (`aanhang` | `oud-lid`), the same pair on `invites`, and
+the notice kind `invaller`. Store: `internal/store/invallerend.go`, server:
+`internal/server/invallerend.go`, client: `web/src/app/band.ts`.
+
+- **Setting it.** Band → Leden → *Iemand uitnodigen* → *Invaller* offers
+  *Speelt mee tot en met* (optional) and *Daarna* (aanhang or oud-lid):
+  `POST /api/invites {tier: "invaller", until, after}`. The link, the join
+  page and the member row say it ("t/m 14 mrt, daarna aanhang"). Later, a
+  lid sets, moves or removes it from the invaller's row:
+  `PUT /api/members/{id}/invaller {until, after}` (lid only, `until: ""`
+  removes). A date before today is 400 `date`. A member who is not an
+  invaller gets 409. Only the lids and the invaller see the date
+  (`GET /api/members`). Any tier change other than to invaller or wacht
+  drops it (trigger `invaller_until_clear`), so an old date never comes back.
+- **The end.** The date is the last day in server time. From midnight on,
+  the member is no longer an invaller. The server enforces it in two places.
+  `SessionMemberBand` ends an ended period before it serves a request, so the
+  first request after midnight already has the new tier. A sweep runs every
+  minute and on start (`runInvallerSweep`). *Aanhang* is a tier change.
+  *Oud-lid* runs the Overdracht with its defaults (every layer stays as
+  their part, §10.2b), so the afscheidsmap, the takeaway, the Leerlijst and
+  the pot lines follow the oud-lid rules. It also runs in a resting band.
+  There the rest snapshot gets the new tier too. Open streams take the new
+  tier at once (`TierChanged` → `hub.retier`).
+- **Notices.** Three days before (`InvallerNoticeDays`), the invaller and
+  every lid get one bell notice per member and date (`what` is
+  `<member>:<date>`, unique). It also goes to devices that opted into Web
+  Push, under *requests*. It carries only the name, the date and the next
+  tier. A moved date reminds again. A notice for a date that no longer
+  holds is not listed. When the period ends, every lid gets one more
+  notice, "Jesse is nu aanhang" (or oud-lid), with the same content rules
+  (`what` is `ended:<member>:<date>:<tier>`).
+
+Tests: `TestInvallerUntilADate` (fake clock: the last second still counts,
+midnight ends it, notice once, moved date, open stream, oud-lid),
+`TestInvallerEndDropsWithTheTier`; e2e `invallerend.mjs`.
+
+### 10.2d In memoriam (built Dec 2026)
+
+When a member dies, the band keeps their name and work and stops asking
+them anything. Migration 0098 (`memoriam`), store `memoriam.go`, server
+`memoriam.go`, client `lineup.ts` (Leden) and `security.ts` (the alert).
+
+**Two lids.** A lid picks *In memoriam…* on a member's row in Band → Leden
+(any tier but wacht, never themselves). The dialog says what happens, that
+a second lid confirms and that the person's own devices can undo it for 30
+days. `POST /api/memoriam {member}` records the ask; another lid confirms it
+with the same call from the ask in Leden (*Bevestigen*). In a band with no
+other lid than the asker, the ask is enough. A lid withdraws a waiting ask
+with `DELETE /api/memoriam/{member}`. All three are `lidOnly`.
+
+**What it does.** The member becomes oud-lid (`prev_tier` kept), their ink
+layers stay as read-only parts named after them (`band_parts`), open tier
+requests and an open departure go, and the admin log gets `band_memoriam`.
+Name, recordings, songs, revisions and messages stay. Band → Leden shows a
+quiet *in memoriam* by the name instead of the tier pill (`Member.memoriam`).
+Nothing asks them anything: as oud-lid they drop out of the planner,
+reminders and votes (`formerLids` skips them for waking), and scene-wide the
+invallerlijst (`invalTargets`) and the Muzikantkaart directory (`Cards`) skip
+an account in memoriam (`InMemoriam`).
+
+**The way back.** Against two lids "burying" a living member, the person's
+account gets an alert (`account_alerts` kind `memoriam`, detail the mark's
+id) on every device. It stays in the banner with *Klopt niet,
+terugdraaien* while it can be undone: `POST
+/api/account/memoriam/{id}/undo` (a personal route, so it works as oud-lid)
+by that account only, within 30 days of the mark (`MemoriamUndo`; 409
+`{late}` after). Undoing restores the tier, drops the parts it made and the
+mark, and logs `band_memoriam_undo`. Anyone else gets 404.
+
+**Next of kin** may ask the server's admin to delete the account (§6.7, *At
+the request of next of kin*).
+
+| who | may |
+|---|---|
+| a lid (not the member) | ask, confirm another lid's ask, withdraw a waiting ask |
+| invaller, aanhang, oud-lid | nothing (403) |
+| the member's own account | undo within 30 days |
+| the server admin | delete the account at the request of next of kin, with a note in the audit log |
+
+Tests: `TestMemoriam`, `TestAdminDeleteKin`; e2e `memoriam.mjs`.
 ## 13. Gig pack data (Dec 2026)
 
 UX in docs/UX.md §4k.
@@ -2287,7 +2406,7 @@ replace or revoke an unused link. Only a host sees the applicant roster.
 An assignment belongs to one event, with one confirmed person and pending
 reserves. Check the event revision on creation and the job revision on every
 change. A single transaction replaces a confirmed helper. No automatic
-promotion. Recheck the account and original membership, under-16 flags,
+promotion. Recheck the account and original membership,
 blocks and current assignment on each read. A move, cancellation, deletion,
 withdrawal or removal ends access. Otherwise it expires at local noon on the
 following calendar day. A restored event cannot reopen a cancelled task.

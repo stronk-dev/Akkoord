@@ -192,7 +192,7 @@ func TestAanhangWorden(t *testing.T) {
 		return code, f
 	}
 	send := func(c *client, band string, f fanForm, name, note string, out any) int {
-		return c.do("POST", "/api/fan-requests", map[string]string{"band": band, "challenge": f.Challenge, "nonce": solve(f.Challenge, f.Bits), "name": name, "note": note}, out)
+		return c.do("POST", "/api/fan-requests", map[string]any{"band": band, "challenge": f.Challenge, "nonce": solve(f.Challenge, f.Bits), "name": name, "note": note, "age16": true}, out)
 	}
 
 	// No enumeration: unknown and non-public bands answer the same 404.
@@ -271,11 +271,11 @@ func TestAanhangWorden(t *testing.T) {
 
 	// Per band: at most FanOpenMax wait at a time.
 	for i := 0; i < store.FanOpenMax; i++ {
-		if _, _, err := st.RequestAanhang(ctx, wolven, "Fan", "", 0); err != nil {
+		if _, _, err := st.RequestAanhang(ctx, wolven, "Fan", "", 0, true); err != nil {
 			t.Fatalf("request %d: %v", i, err)
 		}
 	}
-	if _, _, err := st.RequestAanhang(ctx, wolven, "Nog een", "", 0); err != store.ErrFanQueueFull {
+	if _, _, err := st.RequestAanhang(ctx, wolven, "Nog een", "", 0, true); err != store.ErrFanQueueFull {
 		t.Fatalf("over the cap = %v", err)
 	}
 }
@@ -373,7 +373,9 @@ func TestLeaveBand(t *testing.T) {
 	var f fanForm
 	want(t, w.do("GET", "/api/fan-requests/form?band="+slug, nil, &f), 200)
 	skip(5 * time.Second)
-	want(t, w.do("POST", "/api/fan-requests", map[string]string{"band": slug, "challenge": f.Challenge, "nonce": solve(f.Challenge, f.Bits), "name": "Lotte"}, nil), 200)
+	// Signed out, a new account needs "Ik ben 16 of ouder" (U12).
+	want(t, w.do("POST", "/api/fan-requests", map[string]any{"band": slug, "challenge": f.Challenge, "nonce": solve(f.Challenge, f.Bits), "name": "Lotte"}, nil), 400)
+	want(t, w.do("POST", "/api/fan-requests", map[string]any{"band": slug, "challenge": f.Challenge, "nonce": solve(f.Challenge, f.Bits), "name": "Lotte", "age16": true}, nil), 200)
 	var qs []store.TierRequest
 	want(t, a.do("GET", "/api/approvals", nil, &qs), 200)
 	if len(qs) != 1 {
