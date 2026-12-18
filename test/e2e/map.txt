@@ -538,6 +538,8 @@ internal/webpush/**             notify
 web/src/app/notify.ts           notify
 # E-mail (DESIGN §10.15): the relay, addresses, notice mails, recovery by link.
 internal/mail/**                mail mailrecover
+test/e2e/eml.mjs                mail mailrecover
+web/brand/akkoord-logo-mail.png mail mailrecover
 internal/server/mail*.go        mail mailrecover
 internal/store/mail.go          mail mailrecover
 web/src/app/mail.ts             mail mailrecover

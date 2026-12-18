@@ -43,7 +43,7 @@ import (
 //	GET/POST/PUT /api/admin/parts-policy      Partijen policy, preview and revision-checked save
 //	GET    /api/admin/health                   disk, database, version, uptime, backup age
 //	PUT    /api/admin/push           {on}      Web Push for the whole server (push.go)
-//	GET    /api/admin/mail, PUT /api/admin/mail, POST /api/admin/mail/test   the e-mail relay and its uses (mail.go); POST /api/admin/mail/domain (mail_domain.go)
+//	GET    /api/admin/mail, PUT /api/admin/mail, POST /api/admin/mail/test   the e-mail relay and its uses (mail.go); POST /api/admin/mail/domain (mail_domain.go); GET /api/admin/mail/preview
 //	PUT    /api/admin/public-agenda  {on}      the public agenda /uitagenda and its feeds (publicagenda.go)
 //
 // Becoming admin (signed in, any band):
@@ -83,6 +83,7 @@ var adminRoutes = []string{
 	// mail.go
 	"GET /api/admin/mail", "PUT /api/admin/mail", "POST /api/admin/mail/test",
 	"POST /api/admin/mail/domain", // mail_domain.go
+	"GET /api/admin/mail/preview",
 }
 
 func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
@@ -125,7 +126,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 	}
 	// E-mail: the relay and its uses (mail.go).
 	h["GET /api/admin/mail"], h["PUT /api/admin/mail"], h["POST /api/admin/mail/test"] = s.adminMail, s.adminMail, s.adminMailTest
-	h["POST /api/admin/mail/domain"] = s.adminMailDomain
+	h["POST /api/admin/mail/domain"], h["GET /api/admin/mail/preview"] = s.adminMailDomain, s.adminMailPreview
 	for p, f := range h {
 		mux.Handle(p, s.adminOnly(f))
 	}
