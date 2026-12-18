@@ -27,6 +27,7 @@ try {
   machine = fakeMachine(bin, db, 'kelder', ['parts', 'peaks']);
   await machine.ready();
   machine.duty('job:parts');
+  await sleep(2500); // the app reads duties given on the CLI within two seconds
   const send = (route, payload) => machine.jobs('POST', route, JSON.stringify(payload), { 'X-Model': 'mel-ht-v1', 'Content-Type': 'application/json' });
   const device = { id: 'cpu', reason: '', busy: 10, encode: 0, decode: 0, free: 8192, week: Array(168).fill(5) };
   check((await send('/status', { version: 'v2026.12.18.1', model: 'ready', device: 'cpu', slot: 3, active: false, short: false, progress: 0, devices: [device] })).status === 204,
