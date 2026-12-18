@@ -51,15 +51,6 @@ func (s *server) putBandRepertoire(w http.ResponseWriter, r *http.Request) {
 	s.getBandRepertoire(w, r)
 }
 
-// tuneMay: may m keep a list? Not for someone marked jonger dan 16: they
-// are never compared, so the list would only be data kept for nothing.
-func (s *server) tuneMay(r *http.Request) prikCan {
-	if s.st.MinorAccount(r.Context(), member(r).Account) {
-		return refuse("minor", "Dit kan niet vanuit dit account.")
-	}
-	return prikCan{OK: true}
-}
-
 func (s *server) getTunebook(w http.ResponseWriter, r *http.Request) {
 	ctx, m := r.Context(), member(r)
 	songs, err := s.st.Tunebook(ctx, m.Account)
@@ -69,7 +60,7 @@ func (s *server) getTunebook(w http.ResponseWriter, r *http.Request) {
 	}
 	pending, from := s.st.TunebookState(ctx, m.Account)
 	writeJSON(w, http.StatusOK, map[string]any{"songs": songs, "pending": pending, "from": from, "max": store.TunebookMax,
-		"can": s.tuneMay(r), "min_list": store.RepertoireMinList, "min_shown": store.RepertoireMinOverlap})
+		"can": prikCan{OK: true}, "min_list": store.RepertoireMinList, "min_shown": store.RepertoireMinOverlap})
 }
 
 func (s *server) addTunes(w http.ResponseWriter, r *http.Request) {
@@ -77,10 +68,6 @@ func (s *server) addTunes(w http.ResponseWriter, r *http.Request) {
 		Songs []store.TuneIn `json:"songs"`
 	}
 	if !readJSON(w, r, &req) {
-		return
-	}
-	if c := s.tuneMay(r); !c.OK {
-		prikRefused(w, c)
 		return
 	}
 	if len(req.Songs) == 0 || len(req.Songs) > store.TunebookMax {

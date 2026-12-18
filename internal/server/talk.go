@@ -622,7 +622,7 @@ func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 	if c.Scope == store.ScopeDirect {
 		// A 1-on-1 across bands: text only (cards carry band material, and
 		// lyrics never leave the band; a share link is text), and the trust
-		// layer as for reaching that person: a block, a freeze, a minor.
+		// layer as for reaching that person: a block, a freeze.
 		if req.Card != nil || req.At != nil || req.End != nil {
 			writeErr(w, http.StatusBadRequest, "a 1-on-1 takes text only")
 			return

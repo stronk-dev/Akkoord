@@ -270,13 +270,9 @@ func TestMomentBeFoundOnce(t *testing.T) {
 	if c := b.card(b.kees); c != nil {
 		t.Fatalf("be_found for a listed band: %+v", c)
 	}
-	// Not for minors.
+	// An old "jonger dan 16" mark (before U12) changes nothing.
 	b.lars.do("PUT", "/api/directory/profile", map[string]any{"listed": false}, nil)
 	b.st.DB.Exec(`UPDATE members SET minor = 1 WHERE id = ?`, b.ids["Jeroen"])
-	if c := b.card(b.jeroen); c != nil {
-		t.Fatalf("be_found for a minor: %+v", c)
-	}
-	b.st.DB.Exec(`UPDATE members SET minor = 0 WHERE id = ?`, b.ids["Jeroen"])
 	if c := b.card(b.jeroen); c == nil || c.Kind != "be_found" {
 		t.Fatalf("be_found for Jeroen = %+v", c)
 	}
@@ -308,12 +304,11 @@ func TestMomentSubListDemand(t *testing.T) {
 	if c == nil || c.Kind != "sub_list" || c.Region != "Utrecht e.o." && !strings.Contains(c.Region, "Utrecht") {
 		t.Fatalf("sub_list = %+v", c)
 	}
-	// Under 16: never.
+	// An old "jonger dan 16" mark (before U12) changes nothing.
 	b.st.DB.Exec(`UPDATE members SET minor = 1 WHERE id = ?`, b.ids["Kees"])
-	if c := b.card(b.kees); c != nil {
-		t.Fatalf("sub_list for a minor: %+v", c)
+	if c := b.card(b.kees); c == nil || c.Kind != "sub_list" {
+		t.Fatalf("sub_list with an old mark = %+v", c)
 	}
-	b.st.DB.Exec(`UPDATE members SET minor = 0 WHERE id = ?`, b.ids["Kees"])
 	// On the list: gone.
 	b.st.DB.Exec(`INSERT INTO invaller_instruments(account_id, instrument) VALUES (?, 'drums')`, acct)
 	if c := b.card(b.kees); c != nil {
@@ -321,15 +316,10 @@ func TestMomentSubListDemand(t *testing.T) {
 	}
 }
 
-func TestMomentMinorAndSwitch(t *testing.T) {
+func TestMomentSwitch(t *testing.T) {
 	b := newMomentBand(t)
 	b.leave()
 	b.later(25 * time.Hour)
-	// Under 16: no member_left (contact with strangers through the prikbord).
-	b.st.DB.Exec(`UPDATE members SET minor = 1 WHERE id = ?`, b.ids["Kees"])
-	if c := b.card(b.kees); c != nil {
-		t.Fatalf("member_left for a minor: %+v", c)
-	}
 	// The global switch.
 	var sw struct{ On bool }
 	if b.lars.do("GET", "/api/me/momenten", nil, &sw); !sw.On {
@@ -369,7 +359,7 @@ func TestMomentAfterJam(t *testing.T) {
 	if r.Card == nil || r.Card.Kind != "after_jam" || r.Card.Event != j.ev.ID || r.Card.Band != "De Wolven" {
 		t.Fatalf("after_jam = %+v", r.Card)
 	}
-	// Mia (jonger dan 16) has no round, so no card; Lars (host, did not play) neither.
+	// Mia (did not play) has no round, so no card; Lars (host, did not play) neither.
 	for _, c := range []*client{j.mia, j.lars} {
 		var x momentRes
 		c.do("GET", "/api/momenten", nil, &x)

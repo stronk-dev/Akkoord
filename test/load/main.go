@@ -276,7 +276,7 @@ func run() error {
 			if err != nil {
 				return err
 			}
-			sess, _, _, err := st.Join(ctx, tok, fmt.Sprintf("Lid %d-%d", b+1, i+1), 0)
+			sess, _, _, err := st.Join(ctx, tok, fmt.Sprintf("Lid %d-%d", b+1, i+1), 0, true)
 			if err != nil {
 				return err
 			}

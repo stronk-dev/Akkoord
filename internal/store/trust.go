@@ -12,7 +12,7 @@ import (
 )
 
 // The trust layer (DESIGN §10.5): person blocks, contact
-// requests, probation, the "jonger dan 16" mark, reports with a moderation
+// requests, probation, reports with a moderation
 // queue and log, and the invite chain. The rules that combine these live in
 // server/trust.go (mayReach); this file stores them. Account ids never leave
 // the server through any of it: a person is always shown as one member,
@@ -48,7 +48,7 @@ func (s *Store) MemberLabel(ctx context.Context, member int64) (label string, ac
 	return name + " · " + band, acct, ws, nil
 }
 
-// ---------- account state: probation, freeze, minors ----------
+// ---------- account state: probation, freeze ----------
 
 // ProbationUntil: when acct's probation ends (unix s), 0 when it has none
 // (lifted, older than ProbationDays, or an admin).
@@ -72,13 +72,6 @@ func (s *Store) FrozenUntil(ctx context.Context, acct int64) int64 {
 		return until.Int64
 	}
 	return 0
-}
-
-// MinorAccount: a lid marked one of acct's members "jonger dan 16".
-func (s *Store) MinorAccount(ctx context.Context, acct int64) bool {
-	var ok bool
-	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE account_id = ? AND removed_at IS NULL AND minor = 1)`, acct).Scan(&ok)
-	return ok
 }
 
 // SharesBand: accounts a and b are both (active) members of one band.
@@ -106,30 +99,13 @@ func (s *Store) ContactOpen(ctx context.Context, acct int64) bool {
 	return ok
 }
 
-// SetMinor: a lid of by's band marks (or unmarks) a member of that band.
-func (s *Store) SetMinor(ctx context.Context, by Member, member int64, on bool) error {
-	var setBy any
-	if on {
-		setBy = by.ID
-	}
-	res, err := s.DB.ExecContext(ctx, `UPDATE members SET minor = ?, minor_by = ? WHERE id = ? AND workspace_id = ? AND removed_at IS NULL`, on, setBy, member, by.Workspace.ID)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
-}
-
 // ---------- privacy settings (Ik → Privacy) ----------
 
 // Privacy is what the person sees and sets about being reached.
 type Privacy struct {
 	ContactOpen    bool  `json:"contact_open"`
 	Findable       bool  `json:"findable"`
-	ShowWhere      bool  `json:"show_where"`      // the band sees which page you have open (presence detail)
-	Minor          bool  `json:"minor,omitempty"` // a lid marked one of your members jonger dan 16
+	ShowWhere      bool  `json:"show_where"` // the band sees which page you have open (presence detail)
 	ProbationUntil int64 `json:"probation_until,omitempty"`
 	FrozenUntil    int64 `json:"frozen_until,omitempty"`
 }
@@ -137,7 +113,6 @@ type Privacy struct {
 func (s *Store) PrivacyOf(ctx context.Context, acct int64) Privacy {
 	var p Privacy
 	s.DB.QueryRowContext(ctx, `SELECT contact_open, findable, show_where FROM accounts WHERE id = ?`, acct).Scan(&p.ContactOpen, &p.Findable, &p.ShowWhere)
-	p.Minor = s.MinorAccount(ctx, acct)
 	p.ProbationUntil = s.ProbationUntil(ctx, acct)
 	p.FrozenUntil = s.FrozenUntil(ctx, acct)
 	return p
@@ -276,7 +251,7 @@ type ContactPerson struct {
 }
 
 // ContactPeople: the musicians of a listed band who chose to be findable
-// (Ik → Privacy), take requests and are not marked jonger dan 16. Never
+// (Ik → Privacy) and take requests. Never
 // the viewer's own bands, and never a band blocked either way.
 func (s *Store) ContactPeople(ctx context.Context, viewer Member, band int64) ([]ContactPerson, error) {
 	var ok bool
@@ -288,7 +263,6 @@ func (s *Store) ContactPeople(ctx context.Context, viewer Member, band int64) ([
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, m.instrument FROM members m JOIN accounts a ON a.id = m.account_id
 		WHERE m.workspace_id = ? AND m.removed_at IS NULL AND m.tier IN ('lid', 'invaller') AND a.findable = 1 AND a.contact_open = 1 AND a.id != ?
-			AND NOT EXISTS(SELECT 1 FROM members k WHERE k.account_id = a.id AND k.removed_at IS NULL AND k.minor = 1)
 		ORDER BY m.display_name COLLATE NOCASE`, band, viewer.Account)
 	if err != nil {
 		return nil, err
@@ -336,7 +310,7 @@ type Contact struct {
 }
 
 // CreateContact stores a request from member from to member to. deliver
-// false: stored as dropped (a block or a minor; the sender cannot tell).
+// false: stored as dropped (a block; the sender cannot tell).
 func (s *Store) CreateContact(ctx context.Context, from Member, to int64, body string, deliver bool) (Contact, error) {
 	label, toAcct, _, err := s.MemberLabel(ctx, to)
 	if err != nil || toAcct == 0 {
@@ -552,6 +526,7 @@ var ReportCategories = map[string]string{
 	"intimidatie": "geen intimidatie of ongewenste toenadering",
 	"onwettig":    "niets wat in strijd is met de wet (melding onder de DSA)",
 	"anders":      "de huisregels van deze server",
+	"jonger16":    "Akkoord is voor mensen van 16 jaar en ouder (Onze afspraken)",
 }
 
 // SnapItem is one piece of a report's snapshot: what the reporter chose to
@@ -580,7 +555,6 @@ type Report struct {
 	DecidedBy   string     `json:"decided_by,omitempty"`
 	DecidedAt   int64      `json:"decided_at,omitempty"`
 	At          int64      `json:"at"`
-	Minor       bool       `json:"minor,omitempty"`     // the reported person is marked jonger dan 16
 	Probation   bool       `json:"probation,omitempty"` // the reported account is new (for moderators only)
 	Hidden      bool       `json:"hidden,omitempty"`    // the item is hidden already
 	FrozenUntil int64      `json:"frozen_until,omitempty"`
@@ -625,7 +599,6 @@ func (s *Store) scanReport(ctx context.Context, row interface{ Scan(...any) erro
 		r.Snapshot = []SnapItem{}
 	}
 	if r.TargetAccount != 0 {
-		r.Minor = s.MinorAccount(ctx, r.TargetAccount)
 		r.Probation = s.ProbationUntil(ctx, r.TargetAccount) != 0
 		r.FrozenUntil = s.FrozenUntil(ctx, r.TargetAccount)
 	}
@@ -688,6 +661,9 @@ const (
 	ModFreeze   = "freeze"   // freeze the account's social posting (days; 0: until lifted)
 	ModReadonly = "readonly" // the band read-only (as in Bands → Status)
 	ModDismiss  = "dismiss"  // nothing to do
+	// ModRemove: remove the account (RemoveReportedAccount), only after a
+	// report that the person is younger than 16 (U12).
+	ModRemove = "remove"
 )
 
 // ModAction answers report id. Every action but a dismissal sends the
@@ -772,6 +748,32 @@ func (s *Store) ModAction(ctx context.Context, a Actor, id int64, action string,
 		return 0, err
 	}
 	return r.TargetAccount, s.checkInviteChain(ctx, a, r.TargetAccount)
+}
+
+// RemoveReportedAccount: the admin removes the account a "jonger dan 16"
+// report is about (U12: Akkoord is for people of 16 and older). It is the
+// person's own Account verwijderen (DeleteAccount): the login goes, what
+// they made stays with their bands under their name, and a band where they
+// were the last lid becomes read-only. ErrBadChoice for any other category.
+func (s *Store) RemoveReportedAccount(ctx context.Context, a Actor, id int64, reason string) (Deleted, error) {
+	r, err := s.ReportByID(ctx, id)
+	if err != nil {
+		return Deleted{}, err
+	}
+	if r.Category != "jonger16" {
+		return Deleted{}, ErrBadChoice
+	}
+	if r.TargetAccount == 0 {
+		return Deleted{}, ErrNotFound
+	}
+	d, err := s.DeleteAccount(ctx, r.TargetAccount, r.TargetLabel, true)
+	if err != nil {
+		return d, err
+	}
+	if _, err := s.DB.ExecContext(ctx, `UPDATE reports SET state = 'actioned', decided_by = ?, decided_at = ? WHERE id = ?`, a.Name, s.clock(), id); err != nil {
+		return d, err
+	}
+	return d, s.modLog(ctx, a, ModRemove, r.TargetAccount, r.TargetLabel, id, reason)
 }
 
 func (s *Store) modLog(ctx context.Context, a Actor, action string, target int64, label string, report int64, reason string) error {
@@ -951,13 +953,12 @@ func (s *Store) Unfreeze(ctx context.Context, a Actor, acct int64) error {
 type Trust struct {
 	ProbationUntil int64    `json:"probation_until,omitempty"`
 	FrozenUntil    int64    `json:"frozen_until,omitempty"`
-	Minor          bool     `json:"minor,omitempty"`
 	InvitedBy      []string `json:"invited_by,omitempty"` // "Bas · De Wolven" per band it came into by invite
 	Actions        int      `json:"actions,omitempty"`    // moderation actions against it
 }
 
 func (s *Store) TrustOf(ctx context.Context, acct int64) Trust {
-	t := Trust{ProbationUntil: s.ProbationUntil(ctx, acct), FrozenUntil: s.FrozenUntil(ctx, acct), Minor: s.MinorAccount(ctx, acct)}
+	t := Trust{ProbationUntil: s.ProbationUntil(ctx, acct), FrozenUntil: s.FrozenUntil(ctx, acct)}
 	rows, err := s.DB.QueryContext(ctx, `SELECT DISTINCT i.display_name || ' · ' || w.name FROM members m JOIN members i ON i.id = m.invited_by JOIN workspaces w ON w.id = i.workspace_id
 		WHERE m.account_id = ? ORDER BY m.id`, acct)
 	if err == nil {

@@ -2,7 +2,7 @@
 // requests waiting for you (accept, ignore or block), the ones you sent,
 // the people you blocked, and two switches: take contact requests, and be
 // findable on your bands' cards in the band directory. Also says it when
-// your account is new (probation), frozen, or marked jonger dan 16. A third
+// your account is new (probation) or frozen. A third
 // switch is for the band: whether it sees which page you have open and what
 // you do there (presence detail, live.ts; on by default). And the devices that
 // get browser notifications through a push service (notify.ts, push.go), each
@@ -13,7 +13,7 @@ import { onLive, whereChanged } from './live.ts';
 import { KIND_LABEL, forgetDevice } from './notify.ts';
 import { choosePair, goPair, type PairRes } from './gesprek.ts';
 
-interface Privacy { contact_open: boolean; findable: boolean; show_where: boolean; minor?: boolean; probation_until?: number; frozen_until?: number }
+interface Privacy { contact_open: boolean; findable: boolean; show_where: boolean; probation_until?: number; frozen_until?: number }
 interface Block { member: number; name: string; at: number }
 interface Contact { id: number; from?: string; to: string; text: string; state: string; space?: number; conv?: number; at: number; incoming: boolean }
 interface Data { privacy: Privacy; blocks: Block[]; incoming: Contact[]; outgoing: Contact[] }
@@ -32,14 +32,13 @@ export async function showPrivacy(el: HTMLElement) {
   const notes = [
     p.probation_until ? `<p class="pvnote" id="pvProbation">${icon('lock')} Je account is nieuw. Tot ${day(p.probation_until)} kun je in gedeelde plekken nog geen links plaatsen, geen contactverzoeken sturen, geen kanalen beginnen en je alleen met goedkeuring voor een jam aanmelden. Dat gaat vanzelf over; een beheerder kan het eerder opheffen.</p>` : '',
     p.frozen_until ? `<p class="pvnote warn" id="pvFrozen">${icon('warn')} Beheer heeft je berichten in gedeelde plekken bevroren${p.frozen_until < 253402300000 ? ' tot ' + day(p.frozen_until) : ''}. Waarom staat bij je meldingen onder Ik → Account.</p>` : '',
-    p.minor ? `<p class="pvnote" id="pvMinor">${icon('users')} Een lid van je band heeft aangegeven dat je jonger bent dan 16. Je bent daarom niet vindbaar, je krijgt geen contactverzoeken en niemand buiten je bands kan je een bericht sturen.</p>` : '',
   ].join('');
   el.innerHTML = `<h2>Privacy</h2>
     <p class="small">Wie jou kan bereiken. Mensen buiten je bands en gedeelde ruimtes kunnen je alleen een contactverzoek sturen: één bericht, dat jij accepteert, negeert of blokkeert. Negeren en blokkeren merkt de ander niet.</p>
     ${notes}
     <h3>Contact</h3>
     <label class="pvsw"><input type="checkbox" id="pvOpen"${p.contact_open ? ' checked' : ''}> <span><b>Contactverzoeken ontvangen</b><br><span class="small">Van muzikanten op deze server met wie je nog geen band of ruimte deelt.</span></span></label>
-    <label class="pvsw"><input type="checkbox" id="pvFind"${p.findable ? ' checked' : ''}${p.minor ? ' disabled' : ''}> <span><b>Vindbaar op de bandkaart</b><br><span class="small">Op de kaart van je bands in de bandgids (als je band daarin staat) met je naam en instrument, zodat andere muzikanten je een verzoek kunnen sturen. Nooit je andere bands.</span></span></label>
+    <label class="pvsw"><input type="checkbox" id="pvFind"${p.findable ? ' checked' : ''}> <span><b>Vindbaar op de bandkaart</b><br><span class="small">Op de kaart van je bands in de bandgids (als je band daarin staat) met je naam en instrument, zodat andere muzikanten je een verzoek kunnen sturen. Nooit je andere bands.</span></span></label>
     <h3>In je band</h3>
     <label class="pvsw"><input type="checkbox" id="pvWhere"${p.show_where ? ' checked' : ''}> <span><b>Laat mijn band zien waar ik ben in Akkoord</b><br><span class="small">Bovenin zien je bandgenoten welke pagina je open hebt (een liedje, setlijst, opname of kanaal, alleen als ze dat zelf ook kunnen openen) en of je bewerkt, meespeelt, opneemt of luistert. Staat dit uit, dan zien ze alleen dat je Akkoord open hebt. Aanhang ziet dit nooit.</span></span></label>
     <h3 id="pvRequests">Verzoeken voor jou (${incoming.length})</h3>

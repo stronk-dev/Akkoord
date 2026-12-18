@@ -158,7 +158,6 @@ var lidOnly = []string{
 	"POST /api/rooms", "POST /api/rooms/join", "PUT /api/rooms/{id}", "POST /api/rooms/{id}/code", "POST /api/rooms/{id}/leave", "POST /api/rooms/{id}/rent",
 	"PUT /api/wbw/threshold", // the band's red flag in Wie betaalde wat
 	"GET /api/reclaims", "POST /api/members/{id}/reclaim", "POST /api/reclaims/{id}/approve", "POST /api/reclaims/{id}/code",
-	"PUT /api/members/{id}/minor",    // "jonger dan 16" (trust.go)
 	"PUT /api/members/{id}/invaller", // an invaller's end date (invallerend.go)
 	// Band transitions (lineup.go): Leerlijsten, resting, the agreement.
 	"POST /api/leerlijsten", "DELETE /api/leerlijsten/{id}", "POST /api/rust/vote", "DELETE /api/rust/vote", "PUT /api/rust/directory",

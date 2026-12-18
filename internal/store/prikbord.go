@@ -18,9 +18,8 @@ import (
 //   - Contact: anyone may react to a band post with one short message (at
 //     most ReactionCap open at a time); a band reaches a person post with
 //     Interesse, and names show only when the person taps Interesse back.
-//     Ignoring is silent everywhere; blocks hide posts both ways; minors
-//     never appear; a person post is never shown to the person's own
-//     bandmates (a band cannot see its own members looking).
+//     Ignoring is silent everywhere; blocks hide posts both ways; a person
+//     post is never shown to the person's own bandmates (a band cannot see its own members looking).
 //   - Every post expires after PostDays; its owner renews or closes it.
 //   - Visibility is recorded: band posts are federable, person posts never.
 //   - Saved searches match posts placed after they were saved, nothing else.
@@ -216,7 +215,7 @@ func (s *Store) shownTo(ctx context.Context, p Post, acct, ws int64) bool {
 	if !p.Live(s.clock()) || s.ModHidden(ctx, "prikbord", p.ID) {
 		return false
 	}
-	if acct == p.acct || s.BlockedBy(ctx, acct, p.acct) || s.BlockedBy(ctx, p.acct, acct) || s.MinorAccount(ctx, p.acct) {
+	if acct == p.acct || s.BlockedBy(ctx, acct, p.acct) || s.BlockedBy(ctx, p.acct, acct) {
 		return false
 	}
 	var reported bool
@@ -324,8 +323,7 @@ func (s *Store) MyPosts(ctx context.Context, v Member) ([]Post, error) {
 
 func (s *Store) openReactions(ctx context.Context, post int64) int {
 	var n int
-	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM prikbord_reactions r WHERE r.post_id = ? AND r.state = 'open'
-		AND NOT EXISTS(SELECT 1 FROM members m WHERE m.account_id = r.account_id AND m.removed_at IS NULL AND m.minor = 1)`, post).Scan(&n)
+	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM prikbord_reactions r WHERE r.post_id = ? AND r.state = 'open'`, post).Scan(&n)
 	return n
 }
 
@@ -518,7 +516,7 @@ type PostReaction struct {
 }
 
 // ReactToPost: v reacts to band post id with text. deliver false: stored as
-// dropped (a block or a minor), answered as sent. ErrFull at the cap,
+// dropped (a block), answered as sent. ErrFull at the cap,
 // ErrConflict when v already reacted, ErrRate past ReactionsPerDay.
 func (s *Store) ReactToPost(ctx context.Context, v Member, id int64, text string, deliver bool) error {
 	p, err := s.PostFor(ctx, v, id)
@@ -559,7 +557,7 @@ func (s *Store) ReactToPost(ctx context.Context, v Member, id int64, text string
 
 // Reactions: the reactions to band post id, for a member of its band. Open
 // and accepted only (ignored ones are gone; dropped ones never showed), and
-// never from someone marked jonger dan 16 or from a person the viewer blocked.
+// never from a person the viewer blocked.
 func (s *Store) Reactions(ctx context.Context, v Member, id int64) ([]PostReaction, error) {
 	p, err := s.ownedPost(ctx, v, id)
 	if err != nil || p.Band == 0 {
@@ -591,7 +589,7 @@ func (s *Store) Reactions(ctx context.Context, v Member, id int64) ([]PostReacti
 		rep = s.RepertoireActive(ctx, v)
 	}
 	for _, x := range all {
-		if s.MinorAccount(ctx, x.acct) || s.BlockedBy(ctx, v.Account, x.acct) {
+		if s.BlockedBy(ctx, v.Account, x.acct) {
 			continue
 		}
 		x.Knows = rep.Knows(ctx, x.acct)

@@ -22,8 +22,6 @@ var policyTitles = map[string]string{
 	"cookies":    "Cookies en opslag",
 }
 
-// Under 16 in the Netherlands: a parent's consent (AVG art. 8, UAVG art. 5).
-const under16 = "Ben je jonger dan 16? Dan heb je toestemming nodig van een ouder of voogd om Akkoord te gebruiken (AVG artikel 8, UAVG artikel 5). Vraag die voordat je een uitnodiging aanneemt."
 
 func policyTemplate(key string) string {
 	switch key {
@@ -47,6 +45,7 @@ Akkoord is vrije software (publiek domein). Deze server is van de beheerder, nie
 - **Bewerkingen van opnames** (partijen, golfvorm, luisterkopie) kunnen op een tweede machine van de beheerder draaien, ook voor een privé-ronde. Die machine krijgt alleen het geluid, nooit namen, titels of wie het mag zien, en bewaart het niet langer dan de bewerking nodig heeft.
 - **Je beschikbaarheid in de planner**: om repetities en optredens te plannen. Grondslag: de overeenkomst.
 - **Inloggegevens**: een gebruikersnaam, een hash van je wachtwoord (argon2id, nooit het wachtwoord zelf), passkeys (alleen de publieke sleutel) en een hash van je herstelcode. Bewaard tot je ze weghaalt of je account verwijdert.
+- **Leeftijdsverklaring**: dat je hebt aangevinkt 16 jaar of ouder te zijn, met de datum. Geen geboortedatum. Grondslag: de overeenkomst. Bewaard zolang je account bestaat.
 - **Apparaten**: een sessiecookie en een grove omschrijving van je apparaat (zoals "Firefox · Macintosh"), voor *Mijn apparaten*. Bewaard tot je uitlogt, of 400 dagen na je laatste bezoek.
 - **Meldingen op je apparaat** (alleen als je ze aanzet): het adres dat je browser ons geeft om meldingen te bezorgen, met de sleutels om ze te versleutelen, en welke soorten je wilt. Per apparaat; weg als je het uitzet, uitlogt of je account verwijdert.
 - **E-mailadres** (alleen als je het zelf toevoegt): voor de meldingen per mail die je kiest, het weekoverzicht als je dat aanzet, beveiligingsmeldingen over je account en een herstellink als je je apparaat kwijt bent. De beheerder van deze server kan het zien, voor hulp bij inloggen; je bandleden niet. Een niet bevestigd adres is na een dag weg; een bevestigd adres tot je het verwijdert of je account verwijdert. [[haal deze regel weg als je e-mail niet gebruikt]]
@@ -82,10 +81,7 @@ Je mag zien wat we van je hebben, het meenemen, laten verbeteren of laten verwij
 - **Mijn gegevens downloaden** (Ik → Account) geeft je alles van jou in één zip.
 - **Account verwijderen** (Ik → Account) haalt je inloggegevens, apparaten en sessies weg. Wat je voor de band maakte blijft bij de band, onder je naam.
 - Een lid kan de hele band exporteren (Band → Bandinstellingen).
-Ben je het niet eens met hoe we met je gegevens omgaan? Laat het de beheerder weten. Je mag ook een klacht indienen bij de Autoriteit Persoonsgegevens.
-
-## Jonger dan 16
-` + under16
+Ben je het niet eens met hoe we met je gegevens omgaan? Laat het de beheerder weten. Je mag ook een klacht indienen bij de Autoriteit Persoonsgegevens.`
 
 const huisregelsTemplate = `## Afspraken op deze server
 1. Deel alleen muziek waarvan jullie de rechten hebben, of die je privé oefent. Songteksten blijven binnen de band.
@@ -101,9 +97,6 @@ const huisregelsTemplate = `## Afspraken op deze server
 
 ## Wat we niet beloven
 Dit is een hobbyserver. We doen ons best, maar beloven niets over beschikbaarheid. Maak zelf ook af en toe een export.
-
-## Jonger dan 16
-` + under16 + `
 
 ## Wijzigingen
 Veranderen deze afspraken, dan staat dat in de app voordat het ingaat.`

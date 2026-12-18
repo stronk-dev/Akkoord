@@ -6,7 +6,7 @@
 //     de 14"), prikbord reactions and samen spelen ("kent 9 van jullie 40").
 //
 // The server compares and decides when to answer (thresholds, opt-ins,
-// under-16, the probing limits: internal/store/repertoire.go); it only ever
+// the probing limits: internal/store/repertoire.go); it only ever
 // sends {known, of}. This file only draws and sends.
 
 import { esc, api, toast, arm } from './core.ts';
@@ -104,7 +104,7 @@ export async function bandRepertoire(el: HTMLElement) {
     </ul>
     ${i.on ? `<div class="rpstat" id="rpStat"><div><b>${i.songs}</b><span>actieve nummers</span></div><div><b>${i.songs - i.originals}</b><span>covers</span></div><div><b>${i.originals}</b><span>eigen nummers</span></div></div>
       ${i.taken_at ? `<p class="rpnote">${icon('calendar')}<span>Vergeleken wordt de lijst van ${esc(when(i.taken_at))}. Wat jullie daarna toevoegen of wijzigen, telt mee vanaf ${esc(when(i.next!))}.</span></p>` : ''}` : ''}
-    <p class="rpfine">Een getal verschijnt pas bij een lijst van minstens ${i.min_list} nummers en als iemand er minstens ${i.min_shown} van kent; anders staat er niets. Een lijst wordt hoogstens één keer per dag bijgewerkt, en per dag krijgen jullie getallen voor hoogstens ${i.per_day} verschillende lijsten. Zo kan niemand een lijst uitpluizen. De uitkomst wordt nergens bewaard. Muzikanten jonger dan 16 tellen nooit mee.</p>
+    <p class="rpfine">Een getal verschijnt pas bij een lijst van minstens ${i.min_list} nummers en als iemand er minstens ${i.min_shown} van kent; anders staat er niets. Een lijst wordt hoogstens één keer per dag bijgewerkt, en per dag krijgen jullie getallen voor hoogstens ${i.per_day} verschillende lijsten. Zo kan niemand een lijst uitpluizen. De uitkomst wordt nergens bewaard.</p>
   </section>`;
   const sw = el.querySelector<HTMLInputElement>('#rpOn')!;
   sw.onchange = async () => {

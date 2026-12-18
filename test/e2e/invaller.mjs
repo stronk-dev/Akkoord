@@ -6,7 +6,8 @@
 // he taps Kan, then "Kees · basgitaar" (never his band). Lars picks him: a
 // 1-on-1 opens, Kees hears it. Then Lars hosts an open jam without a
 // drummer and taps Oproep: drums; Dirk (Vossen) answers Ik speel mee and is
-// signed up. Mia (Vossen), marked jonger dan 16, cannot switch it on.
+// signed up. Mia (Vossen) carries an old "jonger dan 16" mark, which no
+// longer locks anything (minimum age 16, U12).
 // SHOTS=<dir>: screenshots at 1440 and 390 of the switches, the request
 // form, the question card, the band's results, the chooser and the jam call.
 // usage: node test/e2e/invaller.mjs <baseURL> <newWolven> <newKoperkapel> <newUilen> <newVossen> <directVossen> <bin> <db>
@@ -68,10 +69,10 @@ try {
   check(await K.ev(`const names=[...document.querySelectorAll('#ivList .ivinst')];return names.length>0 && names.every(x=>getComputedStyle(x).color===getComputedStyle(x.parentElement).color && x.closest('label').querySelector('[role=switch]'))`), 'instrument names inherit the switch label colour');
   await shots(K, 'switches', '#ivList');
 
-  // Mia (jonger dan 16): the switches are locked.
+  // Mia (an old "jonger dan 16" mark): nothing is locked any more.
   await M.go('/ik/muzikantkaart');
-  check(await M.until(`return !!document.getElementById('ivRefused')`), 'under 16: the list says it cannot', await M.ev(`return document.getElementById('ivOptIn')?.textContent.slice(0,200)`));
-  check((await call(M, 'PUT', '/api/me/invaller', { instruments: ['drums'], region: 'utrecht' })).status === 403, 'under 16: the API refuses too');
+  check(await M.until(`return !!document.getElementById('ivList')`) && await M.ev(`return !document.getElementById('ivRefused')`), 'old mark: the list is not locked', await M.ev(`return document.getElementById('ivOptIn')?.textContent.slice(0,200)`));
+  check((await call(M, 'GET', '/api/me/invaller')).j?.can?.ok === true, 'old mark: the API allows it too');
 
   // Sanne is on the list, but her band plays that night; Dirk plays drums.
   check((await call(S, 'PUT', '/api/me/invaller', { instruments: ['basgitaar'], region: 'utrecht', last_minute: true })).status === 200, 'Sanne: on the list (API)');

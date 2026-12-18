@@ -159,11 +159,9 @@ func TestCrewExpiryAndMembership(t *testing.T) {
 	}
 	add()
 	count(1)
-	for _, v := range []int{1, 0} {
-		exec(`UPDATE members SET minor=? WHERE workspace_id=? AND account_id=(SELECT account_id FROM members WHERE id=?)`, v, other, mid)
-		count(0)
-	}
-	add()
+	// An old "jonger dan 16" mark (before U12) keeps the helper.
+	exec(`UPDATE members SET minor=1 WHERE workspace_id=? AND account_id=(SELECT account_id FROM members WHERE id=?)`, other, mid)
+	count(1)
 	exec(`UPDATE members SET tier='wacht' WHERE id=?`, mid)
 	exec(`UPDATE members SET tier='lid' WHERE id=?`, mid)
 	count(0)

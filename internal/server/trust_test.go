@@ -276,7 +276,8 @@ func TestPersonBlocksBothWays(t *testing.T) {
 	}
 }
 
-// mayReach itself: probation, freeze, blocks, minors, closed contact.
+// mayReach itself: probation, freeze, blocks, closed contact; an old
+// "jonger dan 16" mark no longer counts (U12).
 func TestMayReach(t *testing.T) {
 	var srv *server
 	opt, skip := skipClock()
@@ -316,19 +317,13 @@ func TestMayReach(t *testing.T) {
 	is(srv.mayReach(ctx, K, A, "contact"), errBlocked, "blocked → blocker")
 	is(srv.mayReach(ctx, K, A, "post"), errBlocked, "blocked → blocker post")
 	is(srv.mayReach(ctx, A, K, "contact"), nil, "blocker → blocked account")
-	// Minors: no contact either way, no DMs outside a shared band.
-	want(t, a.do("PUT", "/api/members/"+itoa(meIn(t, m, "").ID)+"/minor", map[string]bool{"on": true}, nil), 200)
-	is(srv.mayReach(ctx, K, M, "contact"), errMinor, "contact → minor")
-	is(srv.mayReach(ctx, M, K, "contact"), errMinor, "minor → contact")
-	is(srv.mayReach(ctx, K, M, "post"), errMinor, "DM → minor outside a band")
-	is(srv.mayReach(ctx, A, M, "post"), nil, "DM → minor in a shared band")
+	// An old "jonger dan 16" mark (before U12) changes nothing.
+	srv.st.DB.Exec(`UPDATE members SET minor = 1 WHERE account_id = ?`, M)
+	is(srv.mayReach(ctx, K, M, "post"), nil, "DM to an old mark outside a band")
+	is(srv.mayReach(ctx, M, K, "post"), nil, "DM from an old mark outside a band")
 	// Contact closed.
 	want(t, k.do("PUT", "/api/me/privacy", map[string]bool{"contact_open": false}, nil), 200)
 	is(srv.mayReach(ctx, A, K, "contact"), errBlocked, "closed")
-	// Messages are neutral.
-	if reachMessage(errMinor) != reachMessage(errBlocked) {
-		t.Fatal("a minor must read like any refusal")
-	}
 }
 
 // Probation over HTTP: no contact requests, no link in a space; the admin
@@ -387,10 +382,10 @@ func TestProbation(t *testing.T) {
 	}
 }
 
-// "Jonger dan 16": a lid sets it, only lids see it; the member is not
-// findable, gets no contact requests (dropped, invisibly) and stays
-// reachable inside the band.
-func TestMinorMark(t *testing.T) {
+// Everyone is 16 or older (U12): the "jonger dan 16" mark is gone. A mark
+// left in an old database hides nobody from the band card and drops no
+// contact request, and nobody can set it any more.
+func TestOldMinorMarkIgnored(t *testing.T) {
 	ts, st := setup(t)
 	ctx := context.Background()
 	wolven, _ := st.CreateWorkspace(ctx, "Wolven")
@@ -399,58 +394,32 @@ func TestMinorMark(t *testing.T) {
 	m := joined(t, ts, st, wolven, "Mia")
 	k := joined(t, ts, st, kraaien, "Kees")
 	trusted(t, st, a, m, k)
-	inv := newClient(t, ts.URL)
-	if got := inviteAs(t, a, m, inv, "invaller", "Ivo"); got != store.TierInvaller {
-		t.Fatalf("Ivo = %q", got)
-	}
 	listBand(t, a, slugOf(t, st, wolven))
 	want(t, m.do("PUT", "/api/me/privacy", map[string]bool{"findable": true}, nil), 200)
 	mia := meIn(t, m, "").ID
-	want(t, inv.do("PUT", "/api/members/"+itoa(mia)+"/minor", map[string]bool{"on": true}, nil), 403) // an invaller: no
-	want(t, a.do("PUT", "/api/members/"+itoa(mia)+"/minor", map[string]bool{"on": true}, nil), 200)
-	minorIn := func(c *client) bool {
-		var ms []store.Member
-		want(t, c.do("GET", "/api/members", nil, &ms), 200)
-		for _, x := range ms {
-			if x.ID == mia {
-				return x.Minor
-			}
-		}
-		return false
+	if code := a.do("PUT", "/api/members/"+itoa(mia)+"/minor", map[string]bool{"on": true}, nil); code != 404 && code != 405 {
+		t.Fatalf("setting the mark = %d, want it gone", code)
 	}
-	if !minorIn(a) || minorIn(inv) {
-		t.Fatal("the mark is for lids only")
+	if _, err := st.DB.Exec(`UPDATE members SET minor = 1 WHERE id = ?`, mia); err != nil {
+		t.Fatal(err)
 	}
 	var people []store.ContactPerson
 	want(t, k.do("GET", "/api/directory/"+itoa(wolven)+"/people", nil, &people), 200)
+	found := false
 	for _, p := range people {
-		if p.Member == mia {
-			t.Fatal("a minor is findable")
-		}
+		found = found || p.Member == mia
 	}
-	var c store.Contact
-	want(t, k.do("POST", "/api/contact", map[string]any{"to": mia, "text": "Hoi Mia"}, &c), 201)
-	if c.State != "pending" {
-		t.Fatalf("the sender must not learn: %+v", c)
+	if !found {
+		t.Fatalf("an old mark still hides Mia from the band card: %+v", people)
 	}
-	if in := privacyOf(t, m).Incoming; len(in) != 0 {
-		t.Fatalf("a minor got a request: %+v", in)
+	want(t, k.do("POST", "/api/contact", map[string]any{"to": mia, "text": "Hoi Mia"}, nil), 201)
+	if in := privacyOf(t, m).Incoming; len(in) != 1 {
+		t.Fatalf("an old mark still drops a request: %+v", in)
 	}
-	if !privacyOf(t, m).Privacy.Minor {
-		t.Fatal("Ik → Privacy does not say the mark is set")
-	}
-	// The minor sends none either.
-	want(t, k.do("PUT", "/api/me/privacy", map[string]bool{"findable": true}, nil), 200)
-	listBand(t, k, slugOf(t, st, kraaien))
-	var out map[string]any
-	want(t, m.do("POST", "/api/contact", map[string]any{"to": meIn(t, k, "").ID, "text": "Hoi"}, &out), 201)
-	if in := privacyOf(t, k).Incoming; len(in) != 0 {
-		t.Fatalf("a minor's request arrived: %+v", in)
-	}
-	// Off again.
-	want(t, a.do("PUT", "/api/members/"+itoa(mia)+"/minor", map[string]bool{"on": false}, nil), 200)
-	if minorIn(a) {
-		t.Fatal("mark not cleared")
+	var raw map[string]any
+	want(t, m.do("GET", "/api/me/privacy", nil, &raw), 200)
+	if p, _ := raw["privacy"].(map[string]any); p == nil || p["minor"] != nil {
+		t.Fatalf("Ik → Privacy still speaks of the mark: %v", raw)
 	}
 }
 

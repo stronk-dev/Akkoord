@@ -35,7 +35,7 @@ try {
   await A.go(INV1.replace(BASE, ''));
   check(!(await A.ev(`return document.getElementById('inbox').hidden`)), 'invite: banner shown');
   check((await A.text('#inbT')).includes('Testband'), 'invite: names the band');
-  await A.type('#inbName', 'Anna'); await A.ev(`document.querySelector('#inbA .pri').click()`);
+  await A.type('#inbName', 'Anna'); await A.age16(); await A.ev(`document.querySelector('#inbA .pri').click()`);
   check(await A.until(`return document.getElementById('bandBtn')?.textContent.includes('Testband')`), 'joined: shell shows band');
   check(await A.ev(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`) === '/liedjes', 'joined: lands on Liedjes');
   check(await A.until(`const r=await (await fetch('/api/me/settings')).json();return r.rev===1&&r.settings.chordBold===false`), 'settings: old device settings seed the account',
@@ -100,7 +100,7 @@ try {
   await B.type('#linkCode', invite.replace(/[\/-]/g, ' '));
   await B.click('#codeForm button');
   check(await B.until(`return !document.querySelector('#inbName').hidden`), 'invite: spoken code accepted');
-  await B.type('#inbName', 'Bas'); await B.click('#inbA .pri');
+  await B.type('#inbName', 'Bas'); await B.age16(); await B.click('#inbA .pri');
   const pin = await B.until(`return document.querySelector('#inbT .plate')?.textContent`);
   check(/^\d{4}$/.test(pin) && await B.ev(`return (await fetch('/api/me')).status === 401`), 'approval: waiting without a session');
   await B.go('/band');
@@ -305,7 +305,7 @@ try {
   await A.go('/band/leden'); await A.click('[data-b=inv]');
   const inv2 = await A.until(`return document.querySelector('#bMsg .plate')?.textContent`);
   await C.go('/i/' + inv2);
-  await C.type('#inbName', 'anna'); await C.click('#inbA .pri');
+  await C.type('#inbName', 'anna'); await C.age16(); await C.click('#inbA .pri');
   check(await C.until(`return document.getElementById('inbT').textContent.includes('Ben jij anna?')`), 'join: same name warns', await C.text('#inbT'));
   await C.ev(`[...document.querySelectorAll('#inbA button')].find(b=>b.textContent==='Niet nu').click()`);
   check(await C.ev(`return (await fetch('/api/me')).status`) === 401, 'join: warning did not log in');
@@ -337,7 +337,7 @@ try {
   check(/\/s\/[a-z]+-\d\d-[a-z]+-\d\d-[a-z]+$/.test(link), 'share: short /s/ link', link);
   await C.go(link.replace(BASE, ''));
   check((await C.text('#inbT')).includes('collectie met je gedeeld'), 'share: anonymous visitor offered the collectie');
-  await C.ev(`document.querySelector('#inbA .pri').click()`); await sleep(400);
+  await C.age16(); await C.ev(`document.querySelector('#inbA .pri').click()`); await sleep(400);
   check(await C.ev(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`) === '/grepen' && (await C.setNames()).some(n => /^Versie [AB]$/.test(n)), 'share: imported for anonymous visitor', await C.setNames());
   check(await C.ev(`return (await fetch('/api/sheets')).status`) === 401, 'share: anonymous has no API access');
 
@@ -367,7 +367,7 @@ try {
   await D.go(dev);
   check((await D.text('#inbT')).includes('inloggen'), 'device link: offers to sign in', await D.text('#inbT'));
   check(await D.ev(`return document.getElementById('inbName').hidden`), 'device link: no name asked');
-  await D.click('#inbA .pri');
+  await D.age16(); await D.click('#inbA .pri');
   const dme = await D.until(`const r=await fetch('/api/me');return r.ok&&(await r.json())`);
   check(dme && dme.name === 'Anna', 'device link: second device is Anna');
   check((await A.ev(`return (await (await fetch('/api/members')).json()).length`)) === 2, 'device link: no new member');
