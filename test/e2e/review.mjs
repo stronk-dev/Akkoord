@@ -107,7 +107,7 @@ try {
     return n && n.offsetHeight<=parseFloat(getComputedStyle(n).fontSize)*2 && n.offsetWidth>=30`),'phone: member name stays on one line beside role controls');
   await a.go('/ik/account');
   check(await a.until(`const tabs=document.querySelector('#ikTabs'),on=tabs.querySelector('a.on'),r=on?.getBoundingClientRect();
-    return on?.dataset.tab==='account'&&r.left>=0&&r.right<=innerWidth&&(tabs.scrollWidth<=tabs.clientWidth+1||tabs.matches('.fade-l,.fade-r'))`),'phone: the personal tabs scroll (with a fade), Account in view');
+    return on?.dataset.tab==='instellingen'&&r.left>=0&&r.right<=innerWidth&&(tabs.scrollWidth<=tabs.clientWidth+1||tabs.matches('.fade-l,.fade-r'))`),'phone: the personal tabs scroll (with a fade), Instellingen (with Account) in view');
   await a.go(song);
   check(await a.until(`const b=document.querySelector('#sRecBtn'), title=document.querySelector('#sTitle');
     return b?.offsetWidth && b.getBoundingClientRect().top<=title.getBoundingClientRect().bottom &&

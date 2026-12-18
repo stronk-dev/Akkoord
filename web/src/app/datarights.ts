@@ -8,6 +8,7 @@ import { $, api, app, esc, toast, mascot } from './core.ts';
 import { icon } from './icons.ts';
 import { reauth } from './security.ts';
 import { clearOffline } from './offline.ts';
+import { row } from './settingsui.ts';
 
 // ---------- the error ring (memory only, never stored or sent unasked) ----------
 const ring: string[] = [];
@@ -32,34 +33,26 @@ const POLICIES: [string, string][] = [['/privacy', 'common.privacy'], ['/huisreg
 /** "Privacy · Huisregels · Cookies" (server pages, readable signed out). */
 export const policyLinks = (cls = 'small') => `<span class="${cls} policyLinks">${POLICIES.map(([h, l]) => `<a href="${h}" target="_blank" rel="noopener">${t(l)}</a>`).join(' · ')}</span>`;
 
-// ---------- Ik → Account ----------
-const html = () => `<h3 id="aDataH">Je gegevens</h3>
-  <div class="accountBox">
-    <b>${icon('download')} Mijn gegevens downloaden</b>
-    <span class="small">Eén zip met alles van jou: je account en apparaten (zonder geheimen), je bands en rollen, de versies van liedjes die jij opsloeg, je berichten, je beschikbaarheid, je eigen opnames en foto's (ook privé). Wat anderen maakten zit er niet in.</span>
-    <div class="row"><a class="btn" id="aExport" href="/api/account/export" download>${icon('download')} Downloaden</a></div>
-  </div>
-  <div class="accountBox">
-    <b>${icon('leave')} Account verwijderen</b>
-    <span class="small">Je kunt daarna niet meer inloggen: je passkeys, wachtwoord, herstelcode en apparaten gaan weg. Wat je voor je bands maakte blijft bij de band, onder je naam.</span>
-    <div class="row"><button id="aDelete">Account verwijderen…</button></div>
-  </div>
-  <h3>Hulp</h3>
-  <div class="accountBox">
-    <b>${icon('flag')} Probleem melden</b>
-    <span class="small">Gaat er iets mis? Je melding gaat naar de beheerder van deze server, niet naar internet. Songteksten gaan nooit mee.</span>
-    <div class="row"><button id="aProblem">Probleem melden…</button></div>
-    ${policyLinks()}
-  </div>`;
+// ---------- Ik → Instellingen → Je gegevens en hulp, Ingrijpend ----------
+/** The rows of "Je gegevens en hulp". */
+export const dataRowsHtml = () => `<div id="aData">
+  ${row({ id: 'export', label: 'Mijn gegevens downloaden', labelId: 'aDataH', words: 'download export zip gegevens avg',
+    hint: 'Eén zip met alles van jou: je account en apparaten (zonder geheimen), je bands en rollen, de versies van liedjes die jij opsloeg, je berichten, je beschikbaarheid, je eigen opnames en foto\'s (ook privé). Wat anderen maakten zit er niet in.',
+    action: `<a class="btn sm" id="aExport" href="/api/account/export" download>${icon('download')} Downloaden</a>` })}
+  ${row({ id: 'problem', label: 'Probleem melden', words: 'hulp fout bug melden beheerder',
+    hint: 'Je melding gaat naar de beheerder van deze server, niet naar internet. Songteksten gaan nooit mee.',
+    action: `<button class="sm" id="aProblem">${icon('flag')} Melden…</button>` })}
+  ${row({ id: 'rules', label: 'De regels', value: policyLinks(), words: 'privacy huisregels cookies regels' })}</div>`;
 
-/** Fill #aData (account.ts puts it on the page). */
-export function drawDataRights() {
-  const box = document.getElementById('aData');
-  if (!box || !app.me || box.dataset.drawn) return;
-  box.dataset.drawn = '1';
-  box.innerHTML = html();
-  $('aDelete').onclick = () => deleteAccount();
-  $('aProblem').onclick = () => reportProblem();
+/** The last row of Ingrijpend. */
+export const deleteRowHtml = () => row({ id: 'delete', label: 'Account verwijderen…', danger: true, value: 'Dit gaat over je hele account, niet over één band.', words: 'account verwijderen opzeggen weg',
+  action: `<button class="sm" id="aDelete">${icon('leave')} Verwijderen…</button>` });
+
+/** Clicks on these rows (ik.ts wires the Instellingen page). */
+export function dataRightsClick(el: HTMLElement): boolean {
+  if (el.closest('#aDelete')) { void deleteAccount(); return true }
+  if (el.closest('#aProblem')) { void reportProblem(); return true }
+  return false;
 }
 
 // ---------- Account verwijderen ----------

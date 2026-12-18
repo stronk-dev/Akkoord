@@ -73,8 +73,8 @@ try {
   check(await J.ev(`return document.getElementById('srchBtn')?.hidden!==false&&!document.getElementById('noticeBtn').hidden`), 'no band: no search, but the bell in the header');
   await both(J, 'geenband', '#waitIk');
   await J.click('#waitIk');
-  check(await J.until(`return location.pathname==='/ik/account'&&document.getElementById('vIk').classList.contains('active')&&!document.getElementById('ikAccount').hidden`), 'no band: Ik opens on Account', await J.ev(`return location.pathname`));
-  check(await J.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).sort().join(',')`) === 'account,instellingen', 'no band: Ik shows only Account and Instellingen');
+  check(await J.until(`return location.pathname==='/ik/instellingen'&&document.getElementById('vIk').classList.contains('active')&&!!document.querySelector('#ikAccount #personal')`), 'no band: Ik opens on Instellingen, with Account', await J.ev(`return location.pathname`));
+  check(await J.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join(',')`) === 'instellingen' && await J.ev(`const g=[...document.querySelectorAll('#ikGroups .sgroup')].map(g=>g.dataset.group);return !g.includes('jij')&&!g.includes('privacy')&&g.includes('account')&&g.includes('ingrijpend')`), 'no band: Ik shows only Instellingen, without Jij in de band or Privacy');
   await both(J, 'geenband-ik');
   // Herstelcode maken works on the account alone.
   await refused();

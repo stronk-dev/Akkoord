@@ -1039,3 +1039,14 @@ internal/server/talk.go         bandclose
 web/src/app/conv.ts             bandclose
 web/src/app/tiers.ts            bandclose
 web/src/app/overleg.ts          bandclose
+# ---- Ik → Instellingen with structure (U40a) ----
+web/src/app/settingsui.ts       ik notify i18n spotify signedout thuis search band
+web/src/app/settingsui.test.ts  NONE
+web/src/app/ik.ts               ik
+web/src/app/account.ts          ik
+web/src/app/privacy.ts          ik
+web/src/app/reminders.ts        ik
+web/src/app/datarights.ts       ik
+web/src/app/notify.ts           ik
+web/src/app/talkview.ts         ik
+web/src/app/lineup.ts           ik

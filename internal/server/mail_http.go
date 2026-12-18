@@ -207,7 +207,7 @@ func (s *server) adminMailPreview(w http.ResponseWriter, r *http.Request) {
 		{Title: "De Voorbeeldband", Line: "Sanne vraagt of je zaterdag kunt spelen", URL: o + "/vandaag"}}
 	p.Action = &mail.Link{Label: "Open Akkoord", URL: o + "/vandaag"}
 	p.Reason = mailChoseReason
-	p.Links = []mail.Link{{Label: "Kiezen wat je krijgt", URL: o + "/ik/instellingen"}, {Label: "Helemaal geen meldingen en overzichten meer per mail", URL: o + "/ik/instellingen"}}
+	p.Links = []mail.Link{{Label: "Kiezen wat je krijgt", URL: o + "/ik/instellingen#meldingen"}, {Label: "Helemaal geen meldingen en overzichten meer per mail", URL: o + "/ik/instellingen#meldingen"}}
 	html, err := mail.RenderHTML(p, "data:image/png;base64,"+base64.StdEncoding.EncodeToString(p.Logo))
 	if err != nil {
 		serverErr(w, err)
@@ -506,7 +506,7 @@ func (s *server) mailVerify(w http.ResponseWriter, r *http.Request) {
 	s.hub.publishAccount(acct, liveEvent{Type: "changed", Topic: "security"})
 	s.hub.publishAccount(acct, liveEvent{Type: "changed", Topic: "mail"})
 	renderMailPage(w, 200, mailPageData{Title: "Bevestigd", State: "verified",
-		Lines: []string{"Je e-mailadres is bevestigd. Kies in Akkoord welke meldingen je per mail wilt krijgen."}, Link: "/ik/instellingen", LinkText: "Naar Instellingen"})
+		Lines: []string{"Je e-mailadres is bevestigd. Kies in Akkoord welke meldingen je per mail wilt krijgen."}, Link: "/ik/instellingen#meldingen", LinkText: "Naar Instellingen"})
 }
 
 // unsubToken reads /m/u/{acct36}.{mac}: the account when the link still
@@ -587,7 +587,7 @@ func (s *server) mailUnsub(w http.ResponseWriter, r *http.Request) {
 	s.hub.publishAccount(a.Account, liveEvent{Type: "changed", Topic: "mail"})
 	renderMailPage(w, 200, mailPageData{Title: "Uitgezet", State: "off",
 		Lines: []string{"Je krijgt geen mail meer over " + unsubWhat(kind) + ". Weer aanzetten kan in Akkoord onder Ik → Instellingen → Meldingen per e-mail."},
-		Small: "Beveiligingsmeldingen blijven komen zolang je adres bij je account staat.", Link: "/ik/instellingen", LinkText: "Naar Instellingen"})
+		Small: "Beveiligingsmeldingen blijven komen zolang je adres bij je account staat.", Link: "/ik/instellingen#meldingen", LinkText: "Naar Instellingen"})
 }
 
 func (s *server) mailRecoverPage(w http.ResponseWriter, r *http.Request) {

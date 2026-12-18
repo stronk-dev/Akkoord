@@ -99,7 +99,7 @@ try {
   // The highlight lasts about two seconds and the scroll is smooth: check that
   // the field lights up, then that it rests inside the screen once the scroll
   // has settled (the page may redraw in between; the field must stay put).
-  check(await A.until(`const f=document.querySelector('[data-ik=pedal]')?.closest('.field');return location.pathname.endsWith('/ik/instellingen')&&f?.classList.contains('plflash')`, 8000), 'Enter opens Instellingen with Pedaal highlighted');
+  check(await A.until(`const f=document.querySelector('[data-ik=pedal]')?.closest('.srow');return location.pathname.endsWith('/ik/instellingen')&&f?.classList.contains('plflash')`, 8000), 'Enter opens Instellingen with Pedaal highlighted');
   check(await A.until(`const at=()=>{const r=document.querySelector('[data-ik=pedal]')?.getBoundingClientRect();return r&&r.top>=0&&r.bottom<=innerHeight&&Math.round(r.top)};const a=at();if(a===false||a===undefined)return false;await new Promise(ok=>setTimeout(ok,300));return at()===a`, 8000), 'Enter scrolls Instellingen to Pedaal');
   await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}))`);
   await A.until(`return !document.getElementById('srch').hidden`);

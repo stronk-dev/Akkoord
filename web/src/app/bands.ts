@@ -234,8 +234,7 @@ function feedPanel(d: HTMLDetailsElement) {
 }
 
 // ---------- Ik → Account: link two accounts ----------
-export const linkHtml = () => `<h3 id="linkHead">Accounts koppelen</h3>
-  <p class="small">Twee accounts die allebei van jou zijn (bijvoorbeeld omdat je met een ander apparaat bij een tweede band kwam)? Koppel ze: daarna log je één keer in en zie je al je bands. In een band waar je twee keer lid bent, worden de twee leden één.</p>
+export const linkHtml = () => `<p class="small" id="linkHead">Twee accounts die allebei van jou zijn (bijvoorbeeld omdat je met een ander apparaat bij een tweede band kwam)? Koppel ze: daarna log je één keer in en zie je al je bands. In een band waar je twee keer lid bent, worden de twee leden één.</p>
   <div class="row"><button data-b="linkMake">${icon('key')} Koppelcode maken</button><button data-b="linkUse" data-tip="Een koppelcode, of de 12 woorden van het andere account">${icon('link')} Code invullen</button></div>
   <div id="linkMsg" class="msgbox" role="status" hidden></div>`;
 
@@ -245,7 +244,7 @@ export async function linkClick(a: string) {
     const r = await api<{ code: string }>('POST', '/api/account/link-code');
     if (!r.ok) { toast('Koppelcode maken lukte niet.'); return }
     msg.hidden = false;
-    msg.innerHTML = `<p>Vul deze code binnen 5 minuten in op een apparaat dat met je <b>andere</b> account is ingelogd (Ik → Account → Accounts koppelen). Dit account gaat daarin op.</p><p><code class="plate">${esc(r.j.code)}</code></p>`;
+    msg.innerHTML = `<p>Vul deze code binnen 5 minuten in op een apparaat dat met je <b>andere</b> account is ingelogd (Ik → Instellingen → Account → Accounts koppelen). Dit account gaat daarin op.</p><p><code class="plate">${esc(r.j.code)}</code></p>`;
     return;
   }
   const v = await askDialog('Accounts koppelen', 'Koppelcode, of de 12 woorden van het andere account', { ic: 'link', ok: 'Koppelen',

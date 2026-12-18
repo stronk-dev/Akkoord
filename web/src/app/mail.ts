@@ -11,6 +11,7 @@ import { api, app, esc, toast, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { reauth } from './security.ts';
+import { row, reveal } from './settingsui.ts';
 
 export interface MailInfo {
   available: boolean; off: boolean; notices: boolean; digest: boolean; recovery: boolean;
@@ -65,8 +66,14 @@ function formHtml(i: MailInfo) {
     <button class="pri">Link sturen</button>${i.address ? '<button type="button" data-mail="cancel">Annuleren</button>' : ''}</form>`;
 }
 
+/** The value of the E-mailadres row in Account. */
+function accountValue(i: MailInfo): string {
+  if (!i.available && !i.address) return i.off ? 'Uitgezet door de beheerder' : '';
+  return !i.address ? 'Geen' : `${esc(i.address)} · ${i.verified ? 'bevestigd' : 'wacht op bevestiging'}`;
+}
+
 function accountHtml(i: MailInfo): string {
-  if (!i.available && !i.address) return i.off ? `<h3 id="mailH">${t('set.mailH')}</h3><p class="small">${icon('lock')} E-mail is uitgezet door de beheerder van deze server.</p>` : '';
+  if (!i.available && !i.address) return i.off ? `<p class="small">${icon('lock')} E-mail is uitgezet door de beheerder van deze server.</p>` : '';
   const uses = [i.notices || i.digest ? 'meldingen per mail (je kiest zelf welke)' : '', i.recovery ? 'weer inloggen als je je apparaat kwijt bent' : ''].filter(Boolean).join(' en ');
   const intro = `<p class="small">${uses ? 'Voor ' + uses + '. ' : ''}Je bandleden zien dit adres niet; de beheerder van deze server wel, voor hulp bij inloggen.</p>`;
   let body: string;
@@ -78,7 +85,7 @@ function accountHtml(i: MailInfo): string {
     ${i.failing ? `<p class="small">${icon('warn')} Mail naar dit adres komt niet aan. Klopt het adres? Stuur een nieuwe link om het opnieuw te proberen.</p>` : ''}
     ${i.recovery ? '<p class="small">Telefoon kwijt? Kies bij Inloggen → Account herstellen → Via e-mail: je krijgt een link die je meteen inlogt. Je andere apparaten krijgen een melding.</p>' : ''}
     <div class="mailrow"><button data-mail="edit">Wijzigen</button><button data-mail="remove">Verwijderen</button></div>`;
-  return `<h3 id="mailH">${t('set.mailH')}</h3>${intro}<div class="accountBox" id="mailBox">${body}<span role="alert" class="small" id="mailMsg"></span></div>`;
+  return `${intro}<div class="accountBox" id="mailBox">${body}<span role="alert" class="small" id="mailMsg"></span></div>`;
 }
 
 /** account.ts calls this when Ik → Account is shown. */
@@ -89,6 +96,15 @@ export async function drawMailAccount() {
   if (!box || !i) return;
   const html = accountHtml(i);
   if (box.dataset.html !== html && !box.querySelector('input:focus')) { box.dataset.html = html; box.innerHTML = html }
+  accountRow(i);
+}
+/** Show the row only where mail exists; its value says the address. */
+function accountRow(i: MailInfo) {
+  const v = document.getElementById('aMailVal'), r = v?.closest<HTMLElement>('.srow');
+  if (!v || !r) return;
+  v.innerHTML = accountValue(i);
+  r.hidden = !accountHtml(i);
+  if (location.hash === '#aMail' && !r.hidden) { reveal(document.getElementById('aMail')); r.scrollIntoView({ block: 'start' }) }
 }
 
 async function saveAddress(f: HTMLFormElement) {
@@ -130,11 +146,11 @@ async function click(b: HTMLButtonElement) {
 
 function settingsHtml(i: MailInfo): string {
   if (!i.available || !i.notices && !i.digest) return '';
-  const head = `<h3 id="mailSetH">${t('set.mailNotifyH')}</h3>`;
+  const head = '';
   if (!i.verified) return head + `<p class="small">Nog geen bevestigd e-mailadres. <a href="/ik/account#aMail">E-mailadres toevoegen</a></p>`;
   const kinds = i.notices ? `<div class="mailkinds">${KINDS.map(([k, l, h]) => `<label class="ntsw"><input type="checkbox" data-mailkind="${k}"${i.kinds.includes(k) ? ' checked' : ''}> <span>${esc(l)}${h ? `<br><span class="small">${esc(h)}</span>` : ''}</span></label>`).join('')}</div>` : '';
   const digest = i.digest ? `<label class="ntsw"><input type="checkbox" id="mailDigest"${i.digest_on ? ' checked' : ''}> <span>Weekoverzicht<br><span class="small">Maandagochtend: je week per band en wat op je wacht. Alleen als er iets in staat.</span></span></label>` : '';
-  return head + `<p class="small" id="mailSetNote">Naar <b>${esc(i.address ?? '')}</b>. ${i.notices ? `Per account, niet per apparaat. Alleen als je het na 15 minuten nog niet in Akkoord zag; nooit tussen 23 en 8 uur. <span class="small" data-tip="Een open tabblad en meldingen op je apparaat komen eerst. Wat je binnen een kwartier leest, komt niet meer per mail. Meerdere meldingen gaan samen in één mail.">${icon('info')}</span>` : ''}</p>
+  return head + `<p class="small" id="mailSetNote">Naar <b>${esc(i.address ?? '')}</b> (<a href="/ik/account#aMail">wijzigen</a>). ${i.notices ? `Per account, niet per apparaat. Alleen als je het na 15 minuten nog niet in Akkoord zag; nooit tussen 23 en 8 uur. <span class="small" data-tip="Een open tabblad en meldingen op je apparaat komen eerst. Wat je binnen een kwartier leest, komt niet meer per mail. Meerdere meldingen gaan samen in één mail.">${icon('info')}</span>` : ''}</p>
     ${kinds}${digest}<p class="small">Nooit songteksten of de tekst van berichten. Beveiligingsmeldingen sturen we altijd.</p>`;
 }
 
@@ -142,10 +158,18 @@ function settingsHtml(i: MailInfo): string {
 export async function drawMailSettings() {
   style();
   const i = await load();
-  const box = document.getElementById('ikMail');
+  const box = document.getElementById('ikMailRow');
   if (!box || !i) return;
-  const html = settingsHtml(i);
+  const html = settingsRow(i);
   if (box.dataset.html !== html) { box.dataset.html = html; box.innerHTML = html }
+}
+/** Meldingen → Per e-mail: a row while the server sends mail. */
+function settingsRow(i: MailInfo): string {
+  const body = settingsHtml(i);
+  if (!body) return '';
+  const n = i.notices ? i.kinds.length : 0;
+  const value = !i.verified ? 'Geen bevestigd adres' : [n ? `${n} soort${n === 1 ? '' : 'en'}` : '', i.digest_on ? 'weekoverzicht' : ''].filter(Boolean).join(' · ') || t('common.off');
+  return row({ id: 'mail', label: t('set.mailRow'), labelId: 'mailSetH', value, words: 'mail email e-mail weekoverzicht afmelden uitschrijven', editor: `<div id="ikMail">${body}</div>` });
 }
 
 async function savePrefs() {
@@ -186,9 +210,9 @@ async function recover(f: HTMLFormElement) {
 
 function redraw() {
   const a = document.getElementById('aMail'); if (a) delete a.dataset.html;
-  const s = document.getElementById('ikMail'); if (s) delete s.dataset.html;
-  if (a?.isConnected && info) { a.dataset.html = accountHtml(info); a.innerHTML = a.dataset.html }
-  if (s?.isConnected && info) { s.dataset.html = settingsHtml(info); s.innerHTML = s.dataset.html }
+  const s = document.getElementById('ikMailRow'); if (s) delete s.dataset.html;
+  if (a?.isConnected && info) { a.dataset.html = accountHtml(info); a.innerHTML = a.dataset.html; accountRow(info) }
+  if (s?.isConnected && info) { s.dataset.html = settingsRow(info); s.innerHTML = s.dataset.html }
 }
 
 export function initMail() {
@@ -208,7 +232,7 @@ export function initMail() {
   // Confirmed on another device, a setting changed elsewhere, the admin's switch.
   onLive(async ev => {
     if (ev.type !== 'changed' || ev.topic !== 'mail') return;
-    if (!document.getElementById('aMail')?.isConnected && !document.getElementById('ikMail')?.isConnected) return;
+    if (!document.getElementById('aMail')?.isConnected && !document.getElementById('ikMailRow')?.isConnected) return;
     if (await load()) { if (!document.querySelector('#aMail input:focus')) redraw() }
   });
 }

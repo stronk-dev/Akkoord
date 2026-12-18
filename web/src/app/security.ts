@@ -104,8 +104,7 @@ export async function drawSignin(a: Acc) {
   const keys = a.passkeys.map(p => `<div class="grant" data-pk="${p.id}"><div><b>${icon('key')} ${esc(p.name || 'Passkey')}</b>
       <span class="small">Toegevoegd ${day(p.created)}${p.synced ? ' · gesynchroniseerd' : ''} · ${p.last_used ? 'laatst gebruikt ' + esc(when(p.last_used)) : 'nog niet gebruikt'}</span></div>
       <button class="sm" data-pkrm="${p.id}" aria-label="Passkey ${esc(p.name)} verwijderen">Verwijderen</button></div>`).join('');
-  const html = `<h3 id="signinH">Inloggen zonder dit apparaat</h3>
-    <p class="small">Telefoon kwijt of een nieuwe computer? Dan kom je terug in je account, met al je bands, met een passkey, je gebruikersnaam en wachtwoord, je herstelcode of een ander ingelogd apparaat. Lukt geen van die, dan kunnen de leden van een band alleen je plek in die band terugkoppelen.</p>
+  const html = `<p class="small">Telefoon kwijt of een nieuwe computer? Dan kom je terug in je account, met al je bands, met een passkey, je gebruikersnaam en wachtwoord, je herstelcode of een ander ingelogd apparaat. Lukt geen van die, dan kunnen de leden van een band alleen je plek in die band terugkoppelen.</p>
     <div class="accountBox" id="pkBox"><b>Passkeys</b>
       <span class="small">${pk ? 'Een passkey bewaart je apparaat of wachtwoordmanager; inloggen gaat met je vingerafdruk, gezicht of pincode. Voeg er alleen een toe op een apparaat dat van jou is.' : 'Deze browser of server kan (nog) geen passkeys.'}</span>
       <div id="pkList">${keys || '<span class="small">Nog geen passkey.</span>'}</div>
@@ -207,7 +206,7 @@ const hidden = new Set<number>();
 function alertText(a: Alert): string {
   const r = a.reclaim, who = esc(r?.member_name ?? ''), band = esc(r?.band ?? 'de band'), due = r?.due ? esc(when(r.due)) : '';
   switch (a.kind) {
-    case 'passkey_added': return `Er is een passkey toegevoegd aan je account: “${esc(a.detail)}”. Was jij dit niet? Verwijder hem onder Ik → Account en log onbekende apparaten uit.`;
+    case 'passkey_added': return `Er is een passkey toegevoegd aan je account: “${esc(a.detail)}”. Was jij dit niet? Verwijder hem onder Ik → Instellingen → Account en log onbekende apparaten uit.`;
     case 'passkey_removed': return `Er is een passkey van je account verwijderd: “${esc(a.detail)}”.`;
     case 'password_set': return `Er is een gebruikersnaam en wachtwoord ingesteld voor je account (${esc(a.detail)}).`;
     case 'password_changed': return 'Het wachtwoord van je account is gewijzigd.';
@@ -226,13 +225,13 @@ function alertText(a: Alert): string {
     case 'admin_granted': return `Je account is nu <b>beheerder van deze server</b> (door ${esc(a.detail)}). Was jij dit niet? Vraag een andere beheerder het in te trekken en log onbekende apparaten uit.`;
     case 'admin_revoked': return `Je account is geen beheerder van deze server meer (door ${esc(a.detail)}).`;
     case 'admin_changed': return `Beheer van deze server: ${esc(a.detail)}.`;
-    case 'contact_request': return `Nieuw contactverzoek van <b>${esc(a.detail)}</b>. Accepteren, negeren of blokkeren doe je onder Ik → Privacy.`;
+    case 'contact_request': return `Nieuw contactverzoek van <b>${esc(a.detail)}</b>. Accepteren, negeren of blokkeren doe je onder Ik → Instellingen → Privacy.`;
     case 'mod_action': return esc(a.detail);
     case 'server_shutdown': return esc(a.detail); // the server stops: the reminders to download (shutdown.go)
     case 'mail_added': return `Er is een e-mailadres bevestigd voor je account (${esc(a.detail)}).`;
-    case 'mail_changed': return `Het e-mailadres van je account is gewijzigd (nu ${esc(a.detail)}). Was jij dit niet? Verwijder het onder Ik → Account.`;
+    case 'mail_changed': return `Het e-mailadres van je account is gewijzigd (nu ${esc(a.detail)}). Was jij dit niet? Verwijder het onder Ik → Instellingen → Account.`;
     case 'mail_removed': return `Het e-mailadres van je account is verwijderd (${esc(a.detail)}).`;
-    case 'mail_recovered': return `Iemand is ingelogd op je account met een herstellink uit je e-mail (${esc(a.detail || 'onbekend apparaat')}). Was jij dit niet? Log dat apparaat uit onder Ik → Account → Mijn apparaten en verwijder of wijzig je e-mailadres.`;
+    case 'mail_recovered': return `Iemand is ingelogd op je account met een herstellink uit je e-mail (${esc(a.detail || 'onbekend apparaat')}). Was jij dit niet? Log dat apparaat uit onder Ik → Instellingen → Apparaten en verwijder of wijzig je e-mailadres.`;
     case 'invite_review': return `Nieuwe uitnodigingen van <b>${esc(a.detail)}</b> gaan voorlopig eerst langs beheer. Dat gebeurt automatisch na een paar meldingen over mensen die via jouw link binnenkwamen; je hoeft niets te doen.`;
     case 'memoriam': return a.memoriam?.active
       ? `Leden van <b>${esc(a.memoriam.band)}</b> hebben je op <b>In memoriam</b> gezet: ze denken dat je bent overleden. Je naam en opnames blijven, maar de band vraagt je niets meer. Klopt dat niet? Tot ${esc(day(a.memoriam.until))} kun je het hier terugdraaien.`
