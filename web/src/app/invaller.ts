@@ -484,5 +484,5 @@ export async function jamCall(ev: number, inst: string): Promise<boolean> {
 
 /** May a planner event get the Invaller slot? (bevestigd, a gig or rehearsal, today or later; lid or invaller). */
 export function invalFor(e: { state: string; kind: string; day: string }, today: string) {
-  return e.state === 'bevestigd' && (e.kind === 'optreden' || e.kind === 'repetitie') && e.day >= today && (tier() === 'lid' || tier() === 'invaller');
+  return e.state === 'bevestigd' && (e.kind === 'optreden' || e.kind === 'repetitie') && e.day >= today && tier() === 'lid'; // asking is a lid's (invalMay)
 }

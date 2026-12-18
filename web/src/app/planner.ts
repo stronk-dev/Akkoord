@@ -44,7 +44,9 @@ interface Plan {
   availability: Avail[];
   last_seen: number; changes: Change[]; stale_days: number; now: number; my_stale: number; my_confirmed: number;
 }
-interface SetInfo { id: number; name: string; date: string }
+interface SetInfo { id: number; name: string; date: string; items?: { song?: number }[] }
+/** My own leerlijst (GET /api/leerlijst): what the gig sheet counts for a gig. */
+interface Learn { event?: number; items: { song: number; done: boolean }[] }
 
 let month = isoLocal(new Date()).slice(0, 7);
 const empty = (): Plan => ({ members: [], required: [], availability: [], events: [], feed: false, last_seen: 0, changes: [], stale_days: 42, now: Date.now(), my_stale: 0, my_confirmed: 0 });
@@ -58,6 +60,7 @@ let skew = 0; // server clock - our clock (ms)
 let openDay: string | null = null;
 let editing: { ev: Partial<Ev>; } | null = null;
 let setlists: SetInfo[] = [];
+let learn: Learn | null = null;
 let feedUrl = '';
 let loadSeq = 0;
 
@@ -247,7 +250,20 @@ function autoNote(id: number, day: string, part: Part) {
 function names(ms: QMember[], day: string, part: Part) {
   return ms.length ? ms.map(m => `<span class="pname${autos.get(key(m.id, day, part))?.auto ? ' isauto' : ''}">${avatar(m, 20)} ${esc(m.name)}${m.id === me() ? ' (jij)' : ''}${m.roles.length ? ` <span class="small">${esc(m.roles.join(', '))}</span>` : ''}${staleNote(m.id, day, part)}${autoNote(m.id, day, part)}</span>`).join('') : '<span class="small">niemand</span>';
 }
+/** "Leren voor dit optreden · 2 te gaan": my leerlijst's songs for this
+ *  event (the list was made for it) or in its setlist, to Mijn leerlijst. */
+function learnLine(e: Ev) {
+  if (!learn?.items.length || e.state === 'geschrapt') return '';
+  const set = new Set((setlists.find(s => s.id === e.setlist)?.items ?? []).map(i => i.song).filter(Boolean));
+  const mine = learn.event === e.id ? learn.items : learn.items.filter(i => set.has(i.song));
+  if (!mine.length) return '';
+  const todo = mine.filter(i => !i.done).length;
+  return `<a class="small pllearn" href="/oefenen" data-tip="Mijn leerlijst op Oefenen">${icon('flag')} Leren voor ${e.kind === 'optreden' ? 'dit optreden' : 'deze repetitie'} · ${todo ? `${todo} te gaan` : 'alles geleerd'}</a>`;
+}
 function partHtml(day: string, part: Part) {
+  // Only a lid manages the event (edit, state moves, delete, Invaller zoeken;
+  // tiers.go lidOnly); an invaller reads the gig pack and plays.
+  const lid = tier() === 'lid';
   const c = cov(day, part), mine = answers.get(key(me(), day, part));
   const status = c.green
     ? `<p class="plok">${icon('check')} ${plan.required.length ? 'Compleet: alle vereiste rollen gedekt.' : 'Compleet: iedereen kan.'}</p>`
@@ -262,14 +278,15 @@ function partHtml(day: string, part: Part) {
     <button class="pri" data-a="undoDel">${icon('undo')} Ongedaan maken</button></div>` : editing?.ev.id === e.id ? formHtml() : `
     <div class="plev ev-${e.kind} st-${e.state}" data-ev="${e.id}">
       <div><span class="plst st-${e.state}" data-tip="${esc(STATE_TIP[e.state])}">${icon(STATE_IC[e.state])} ${STATE_NL[e.state]}</span> <a class="plpermalink" href="${eventPath(e.day,e.id)}" data-tip="Link naar deze afspraak"><b>${icon('calendar')} ${KIND_NL[e.kind]}</b></a>${e.start ? ` <span>${esc(e.start)}</span>` : ''}${e.place ? ` · ${esc(e.place)}` : ''} ${offBadge('ev', e.id)}</div>
-      <div class="row plmoves" role="group" aria-label="Status">${MOVES[e.state].map(([to, l, tip]) => `<button class="sm${to === 'bevestigd' ? ' pri' : ''}" data-a="state" data-to="${to}" data-id="${e.id}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>
-      ${e.setlist ? `<div class="small">Setlijst: <a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${esc(e.setlist_name || 'setlijst')}</a></div>` : ''}
+      ${lid ? `<div class="row plmoves" role="group" aria-label="Status">${MOVES[e.state].map(([to, l, tip]) => `<button class="sm${to === 'bevestigd' ? ' pri' : ''}" data-a="state" data-to="${to}" data-id="${e.id}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>` : ''}
       ${e.details ? `<div class="small pltimes">${esc(timesLine(e.details))}</div>` : ''}
-      ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
+      ${e.setlist ? `<div class="small">Setlijst: <a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${esc(e.setlist_name || 'setlijst')}</a></div>` : ''}
+      ${learnLine(e)}
       ${e.kind === 'repetitie' && e.state !== 'geschrapt' ? `<a class="small plneeds" data-needs="${e.id}" href="${needsHref(e.day, e.part, e.id)}" hidden></a>` : ''}
+      ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
       ${e.mediated ? `<div class="small plmed" data-mediated="${e.mediated}">${icon('calendar')} <b>Bemiddeling</b> · <a href="/band/instellingen#boekbaar">Afspraken van de avond</a></div>` : ''}
       ${e.kind === 'repetitie' && tier()==='lid' ? `<a class="small" href="/band/pot?dag=${e.day}&amp;start=${encodeURIComponent(e.start || '')}&amp;event=${e.id}#potRooms">Oefenruimte boeken</a>` : ''}
-      <div class="plactions"><a class="btn sm pri" data-session="${e.id}" href="/opnames/sessie/${nightKey(e.day,e.part,e.id)}?deel=plan">${icon('list')} Sessie openen</a><button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button>${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="Het draaiboek van de dag: tijden uit de setlijst, adres, contact; af te drukken">${icon('list')} Draaiboek</button>` : ''}${e.kind === 'optreden' ? crewButton(e) : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} Overleg</button><a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="Delen met de aanhang of de scene, aanmeldingen, open jam">${icon('globe')} Zichtbaarheid</a><button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button></div><div>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
+      <div class="plactions"><a class="btn sm pri" data-session="${e.id}" href="/opnames/sessie/${nightKey(e.day,e.part,e.id)}?deel=plan">${icon('list')} Sessie openen</a>${lid ? `<button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button>` : ''}${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="Het draaiboek van de dag: tijden uit de setlijst, adres, contact; af te drukken">${icon('list')} Draaiboek</button>` : ''}${e.kind === 'optreden' ? crewButton(e) : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} Overleg</button><a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="Delen met de aanhang of de scene, aanmeldingen, open jam">${icon('globe')} Zichtbaarheid</a>${lid ? `<button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button>` : ''}</div><div>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
       ${invalFor(e, today()) ? invalSlot(e.id, c.missing) : ''}
     </div>`).join('');
   return `<section class="plpart" data-part="${part}">
@@ -373,6 +390,12 @@ async function loadSetlists() {
   const r = await api<SetInfo[]>('GET', '/api/setlists');
   if (r.ok) setlists = r.j;
 }
+async function loadLearn() {
+  learn = null;
+  if (!app.me || (tier() !== 'lid' && tier() !== 'invaller')) return;
+  const r = await api<Learn>('GET', '/api/leerlijst', undefined, true); // 404: no list
+  if (r.ok) learn = r.j;
+}
 
 async function saveEvent(f: HTMLFormElement) {
   const e = editing!.ev, fd = new FormData(f);
@@ -462,7 +485,7 @@ export async function showPlanner(m: string | null, following?:()=>boolean) {
   if (!following) setBadge(0);
   const url = location.href, q = new URLSearchParams(location.search);
   const target = Number(q.get('event'));
-  await Promise.all([load(!following), loadSetlists()]);
+  await Promise.all([load(!following), loadSetlists(), loadLearn()]);
   if ((following && !following()) || location.href !== url) return;
   drawAll();
   // A link from a moment card (moments.ts): ?dag=YYYY-MM-DD opens that day;
@@ -507,6 +530,7 @@ function go(m: string) {
 }
 
 export function initPlanner() {
+  const style = document.createElement('style'); style.textContent = '.plev a.pllearn{display:inline-flex;align-items:center;gap:4px;color:var(--accent-text);font-weight:600}'; document.head.append(style);
   $('plLegend').innerHTML = `<span class="pp ok"><span class="cnt">3/3</span></span> compleet · <span class="pp" style="--lv:50%"><span class="cnt">2/4</span></span> hoe voller, hoe meer kunnen (misschien telt half) ·
     <span class="a-kan">${icon('check')}</span> kan · <span class="a-misschien">${icon('maybe')}</span> misschien · <span class="a-niet">${icon('x')}</span> kan niet · <span class="a-geen">${icon('open')}</span> nog geen antwoord. · <span class="pp new" style="--lv:0%"><span class="cnt">1/4</span></span> gewijzigd sinds je vorige bezoek (stip: door een ander in de laatste 3 dagen) · <span class="pp stale" style="--lv:0%"><span class="cnt">1/4</span></span> jouw antwoord is lang niet bevestigd · <span class="me a-misschien auto">${icon('maybe')}</span> automatisch, uit je andere band (bezet) ·
     <span class="evb lg st-voorstel"><i>Voorstel</i></span> <span class="evb lg st-optie"><i>Optie</i></span> <span class="evb lg">Bevestigd</span> <span class="evb lg st-geschrapt"><i>Geschrapt</i></span> afspraken. Tik een dagdeel om je antwoord te wisselen (rechtsklik: terug naar het vorige); tik de datum voor details en plannen. Rechtsklik op de geselecteerde dag of Esc sluit hem.`;

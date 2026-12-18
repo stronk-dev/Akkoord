@@ -1363,7 +1363,7 @@ Not everyone around a band plays in it. A band member has one tier
 | tier | Dutch | sees | does |
 |---|---|---|---|
 | lid | Lid | everything | invites, approves, changes tiers, manages the band |
-| invaller | Invaller | songs with lyrics, setlists, planner, practice, recordings, Overleg except "Alleen leden" (internal) | plays along; cannot invite or manage; optionally until a date (§10.2c) |
+| invaller | Invaller | songs with lyrics, setlists, planner, practice, recordings, Overleg except "Alleen leden" (internal) | plays along; cannot invite or manage (no editing, moving or deleting planner events, no Invaller zoeken); optionally until a date (§10.2c) |
 | aanhang | Aanhang | the Aanhang channel (and private channels they are in), gigs (not rehearsals) with setlist **titles** only, takes marked "Voor aanhang" | listens, chats, answers nothing in the planner |
 | wacht | (waiting) | nothing of the band: Ik and a "Wacht op goedkeuring" page | waits for a second lid |
 | oud-lid | Oud-lid | nothing current: Ik and an *Afscheid* page with the afscheidsmap (own recordings and photos, only if the band left it open), the takeaway, the Bandafspraken and, of a resting band, the Kroniek | may vote to wake a resting band (§10.2b); history stays attributed |
@@ -2242,8 +2242,9 @@ accounts cannot switch it on (403 with the reason, shown in the section) and
 are never asked, even if they were on the list before.
 
 **Asking (planner).** On a *bevestigd* optreden or repetitie, today or later,
-a lid or invaller of a band at least 14 days old (and off probation) taps
-*Invaller zoeken* under the event card: instrument pills (the roles the day
+a lid of a band at least 14 days old (and off probation) taps
+*Invaller zoeken* under the event card (an invaller does not ask or pick on
+the band's behalf: `invalMay` refuses "ask" and "pick" for them, U49): instrument pills (the roles the day
 misses are picked already), the region (the band page's, else the asker's
 card), an optional note (200, no links). One request per instrument
 (`invaller_requests`); a second open one for the same instrument is 409
@@ -2430,7 +2431,7 @@ it, instead of a search page nobody visits. Rules (the band leader's):
 | Kind | Trigger (and who) | Action |
 |---|---|---|
 | `member_left` | A lid left the band 1–14 days ago (removed or deleted their account; not a move within the band). Lids of that band who were there before. | *Nieuw bandlid zoeken*: a prikbord draft (`/scene/prikbord/nieuw?soort=gezocht&vorm=vast&inst=…`), kind Gezocht, *Vast bandlid*, the instruments of their planner roles (or profile instrument) ticked. Nothing is posted until *Plaatsen*. Second, when the band may ask invallers and has a bevestigd event within 60 days: *Invaller voor …* on the next one. |
-| `gig_gap` | A bevestigd optreden or repetitie within 10 days with a required role (planner *Vereist*) that is missing (*Mist*: nobody who plays it said kan) and settled: nobody who plays it is still open or misschien (no member plays it, or all said kan niet, by hand or booked elsewhere). Roles already asked for on the event do not count. The trigger is the latest of the event's confirmation and those answers. Lid or invaller who may ask (`invalMay`). | *Invaller zoeken* on that event: `/planner/YYYY-MM?dag=…&inval=…&inst=…` opens the day and the form with those instruments on. |
+| `gig_gap` | A bevestigd optreden or repetitie within 10 days with a required role (planner *Vereist*) that is missing (*Mist*: nobody who plays it said kan) and settled: nobody who plays it is still open or misschien (no member plays it, or all said kan niet, by hand or booked elsewhere). Roles already asked for on the event do not count. The trigger is the latest of the event's confirmation and those answers. A lid who may ask (`invalMay`; an invaller does not ask for the band). | *Invaller zoeken* on that event: `/planner/YYYY-MM?dag=…&inval=…&inst=…` opens the day and the form with those instruments on. |
 | `after_jam` | A jam or open rehearsal you played at, 1–3 days ago, whose *Nog eens samen spelen?* round is open and has people for you (§7.0.3). | *Naar de jam*. |
 | `be_found` | The band is 28 days (and a day) old, not in the bandgids and never shared an event on the scene agenda. Lids. Once per band. | *In de bandgids* (Bandinstellingen, scrolled to the listing); *Scene-agenda*. |
 | `sub_list` | You show a Muzikantkaart with a region and are not on the invallerlijst, and a band you are not in asked for an invaller in that region 1–60 days ago (real demand, never made up). Lid or invaller who may switch the list on. Once. | *Instrumenten kiezen*: Ik → Muzikantkaart at the invallerlijst. |

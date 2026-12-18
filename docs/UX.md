@@ -521,6 +521,16 @@ link to the shared space.
   agenda: voorstel dashed and open, optie hatched, bevestigd solid, geschrapt
   grey and struck through (it stays visible). The calendar feed leaves out
   proposals and marks an optie *TENTATIVE* and a cancelled event *CANCELLED*.
+- **The gig sheet per tier** (U49). The event card puts the gig pack first:
+  the state and kind with start and place, the draaiboek times and address,
+  the setlist, *Leren voor dit optreden · 2 te gaan* (or *deze repetitie*;
+  *alles geleerd* once ticked) when the person's own leerlijst was made for
+  this event or holds songs of its setlist, linking to *Mijn leerlijst* on
+  Oefenen, *Spullen* for a rehearsal, then the note. Only a lid sees the state
+  moves, *Bewerken*, *Verwijderen* and *Invaller zoeken*; the server refuses
+  them to an invaller too (`tiers.go` lidOnly, `invalMay`). An invaller keeps
+  *Sessie openen*, *Draaiboek*, *Taken*, *Overleg*, *Zichtbaarheid* and their
+  own answer.
 - **Automatic answers from your other bands** (docs/BANDS.md §13). An optie or a
   rehearsal in another band of yours makes you *misschien* here; a confirmed gig
   makes you *kan niet*. Your cell's icon gets a dashed ring; in *Wie kan er?*

@@ -191,6 +191,10 @@ var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory"
 // profile, links, the calendar feed, spaces and connections between bands).
 var lidOnly = []string{
 	"GET /api/gear", "POST /api/gear",
+	// Planner events: editing, moving (optie, bevestigen, schrappen,
+	// terug naar optie) and deleting a rehearsal or gig is a lid's call. An
+	// invaller reads the event, answers and plays (UX §4s, the gig sheet).
+	"PUT /api/planner/events/{id}", "DELETE /api/planner/events/{id}", "PUT /api/planner/events/{id}/state",
 	// Event brief links (brief.go): what leaves the band about a gig is a lid's call.
 	"GET /api/planner/events/{id}/briefs", "POST /api/planner/events/{id}/briefs", "DELETE /api/planner/events/{id}/briefs/{ref}",
 	// Lesbrief links (lesbrief.go): a teacher shares a setlist with pupils and parents.

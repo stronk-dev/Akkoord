@@ -327,6 +327,50 @@ func TestTierInvaller(t *testing.T) {
 	want(t, v.do("PATCH", "/api/band", map[string]string{"name": "Overgenomen"}, nil), 403)
 }
 
+// The invaller's gig sheet (UX §4s): an invaller reads the gig, answers and
+// opens the session, but editing, moving (Schrappen, Terug naar optie),
+// deleting and Invaller zoeken are a lid's, so the hidden buttons are refused
+// here too.
+func TestTierInvallerGigSheet(t *testing.T) {
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(context.Background(), "Een")
+	a := joined(t, ts, st, ws, "Anna")
+	v := newClient(t, ts.URL)
+	inviteAs(t, a, a, v, "invaller", "Vera")
+	st.DB.Exec(`UPDATE accounts SET probation_off = unixepoch()`) // both may ask, trust-wise
+	aged(t, st, ws)
+	gig := mkEvent(t, a, "2099-06-20", "avond", "optreden")
+	ev := "/api/planner/events/" + itoa(gig.ID)
+
+	var p store.Planner
+	want(t, v.do("GET", "/api/planner?from=2099-06-01&to=2099-06-30", nil, &p), 200)
+	if len(p.Events) != 1 || p.Events[0].ID != gig.ID {
+		t.Fatalf("invaller's planner = %+v", p.Events)
+	}
+	want(t, v.do("PUT", "/api/planner/availability", map[string]any{"day": "2099-06-20", "part": "avond", "answer": "kan"}, nil), 204)
+	want(t, v.do("PUT", ev, map[string]any{"day": "2099-06-20", "part": "avond", "kind": "optreden", "place": "Elders", "rev": gig.Rev}, nil), 403)
+	want(t, v.do("PUT", ev+"/state", map[string]any{"state": "geschrapt", "rev": gig.Rev}, nil), 403)
+	want(t, v.do("PUT", ev+"/state", map[string]any{"state": "optie", "rev": gig.Rev}, nil), 403)
+	want(t, v.do("DELETE", ev, nil, nil), 403)
+	var inval struct {
+		Can struct{ OK bool } `json:"can"`
+	}
+	want(t, v.do("GET", ev+"/invaller", nil, &inval), 200)
+	if inval.Can.OK {
+		t.Fatal("an invaller may ask for an invaller")
+	}
+	want(t, v.do("POST", ev+"/invaller", map[string]any{"instruments": []string{"basgitaar"}, "region": "utrecht"}, nil), 403)
+
+	// The lid still does all of it.
+	want(t, a.do("GET", ev+"/invaller", nil, &inval), 200)
+	if !inval.Can.OK {
+		t.Fatal("the lid may not ask for an invaller")
+	}
+	var cur store.Event
+	want(t, a.do("PUT", ev+"/state", map[string]any{"state": "optie", "rev": gig.Rev}, &cur), 200)
+	want(t, a.do("DELETE", ev+"?rev="+itoa(cur.Rev), nil, nil), 204)
+}
+
 // Aanhang in the planner: gigs only, with setlist titles, no notes; the grid
 // (for everyone) holds only lid and invaller.
 func TestTierPlanner(t *testing.T) {
