@@ -1,0 +1,100 @@
+package machine
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/mediaproc"
+)
+
+// AudioKinds are the derivation kinds a machine with a working ffmpeg can
+// make (peaks, listening copies, renders, takes). VideoKinds need an H.264
+// encoder as well. Probe (reads the upload's header) and photo/video
+// preparation (removes location data) stay on the app and are never offered.
+var (
+	AudioKinds = []string{"peaks", "proxy", "short", "chapter", "publish"}
+	VideoKinds = []string{"mstream"}
+)
+
+// Probe is the self-check: which tools work on this host. ffmpeg "" looks
+// on PATH, "none" skips it.
+type Probe struct {
+	FFmpeg string
+	// Restrict, when set, limits the offered kinds (-kinds on the host).
+	Restrict []string
+}
+
+// Run makes the processing part of the offers.
+func (p Probe) Run(ctx context.Context) Processing {
+	var out Processing
+	ff := ""
+	if p.FFmpeg != "none" {
+		name := p.FFmpeg
+		if name == "" {
+			name = "ffmpeg"
+		}
+		ff, _ = exec.LookPath(name)
+	}
+	if ff == "" {
+		out.Checks = append(out.Checks, Check{Name: "ffmpeg", Reason: "missing"})
+	} else if err := (mediaproc.Tools{FFmpeg: ff}).SelfCheck(ctx); err != nil {
+		out.Checks = append(out.Checks, Check{Name: "ffmpeg", Reason: "selfcheck"})
+	} else {
+		out.Checks = append(out.Checks, Check{Name: "ffmpeg", OK: true})
+		out.Kinds = append(out.Kinds, AudioKinds...)
+		if h264(ctx, ff) {
+			out.Checks = append(out.Checks, Check{Name: "h264", OK: true})
+			out.Kinds = append(out.Kinds, VideoKinds...)
+		} else {
+			out.Checks = append(out.Checks, Check{Name: "h264", Reason: "missing"})
+		}
+	}
+	if p.Restrict != nil {
+		out.Restricted = true
+		out.Kinds = slices.DeleteFunc(out.Kinds, func(k string) bool { return !slices.Contains(p.Restrict, k) })
+	}
+	if out.Kinds == nil {
+		out.Kinds = []string{}
+	}
+	return out
+}
+
+func h264(ctx context.Context, ff string) bool {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	cmd, _ := mediaproc.Tools{FFmpeg: ff}.Command(ctx, ff, "-hide_banner", "-encoders")
+	b, err := cmd.Output()
+	return err == nil && (strings.Contains(string(b), " libx264 ") || strings.Contains(string(b), " h264_nvenc "))
+}
+
+// pool reports a host folder: free and total bytes and whether the machine
+// can write there. A folder that does not exist yet is made (0700).
+func pool(id string, classes []string, dir string) Pool {
+	p := Pool{ID: id, Classes: classes, Path: dir}
+	if !filepath.IsAbs(dir) {
+		p.Reason = "path"
+		return p
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		p.Reason = "missing"
+		return p
+	}
+	f, err := os.CreateTemp(dir, ".akkoord-check-*")
+	if err != nil {
+		p.Reason = "readonly"
+	} else {
+		f.Close()
+		os.Remove(f.Name())
+		p.OK = true
+	}
+	p.Free, p.Total = diskSpace(dir)
+	return p
+}
+
+func host() (string, string, int) { return runtime.GOOS, runtime.GOARCH, runtime.NumCPU() }

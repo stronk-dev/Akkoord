@@ -1,0 +1,34 @@
+# Rendered by deploy/machine.sh: @FLAGS@ (the host's own folders and limits)
+# and @RW@ (ReadWritePaths for those folders) are substituted.
+[Unit]
+Description=Akkoord machine (linked to the Akkoord app over mutual TLS)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/opt/akkoord-machine/akkoord machine -state /var/lib/akkoord-machine -join /etc/akkoord-machine/join @FLAGS@
+Restart=always
+RestartSec=5
+User=akkoord-machine
+Group=akkoord-machine
+StateDirectory=akkoord-machine
+StateDirectoryMode=0700
+ConfigurationDirectory=akkoord-machine
+ConfigurationDirectoryMode=0700
+@RW@
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

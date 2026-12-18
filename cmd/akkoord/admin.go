@@ -39,6 +39,11 @@ Optional local music catalogue:
   refresh-index [-musicbrainz=true|false] [-scope links|all]
                 [-chordonomicon=true|false] [-choco=true|false]
                 [-cadence weekly|monthly] [-configure-only]
+Machines (Beheer → Machines; the app needs -machines-listen):
+  machine code -name NAME [-ttl 30m] [-json]   a single-use join code (at most 24h); shown once
+  machine list [-json]          enrolled machines: state, version, last contact, offers
+  machine revoke -name NAME|ID  takes its access away at once; a new code is the only way back
+  machine source -name NAME|ID -from ADDR|PREFIX|any   where it may dial from
 Storage:
   check-recordings -data PATH -recordings DIR
                                 compare local files and known checksums, read only
@@ -77,6 +82,9 @@ func admin(args []string) error {
 	cmd := args[0]
 	if cmd == "check-recordings" {
 		return checkRecordings(args[1:])
+	}
+	if cmd == "machine" {
+		return adminMachine(args[1:])
 	}
 	if cmd == "refresh-index" {
 		return refreshIndex(args[1:])

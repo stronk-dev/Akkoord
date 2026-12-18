@@ -8,6 +8,7 @@ import { reauth } from './security.ts';
 import { onLive } from './live.ts';
 import { badgePills, bandStateText, type Badge } from './badges.ts';
 import { workerCSS, machinesLayout, serverCard, processingCard, storageCard, whereRows, type StorageWorker, type PlacementBand, type PlacementReport, type Placement, type JobPlacement, type MachineFacts } from './adminworkers.ts';
+import { drawLinked, linkedCSS } from './adminmachines.ts';
 import { drawStemLoad, stemLoadCSS, type StemInfo } from './stemload.ts';
 import { drawPartPolicy, partPolicyCSS } from './partpolicy.ts';
 import { catalogueAdmin, catalogueWhere } from './catalogueadmin.ts';
@@ -65,6 +66,7 @@ ${listStyle}
 ${dashboardStyle}
 ${stemLoadCSS}
 ${workerCSS}
+${linkedCSS}
 ${partPolicyCSS}
 #vAdmin{overflow:auto;width:100%;container:admin / inline-size}
 #vAdmin.active{display:block}
@@ -1100,7 +1102,7 @@ async function drawMachines(panel:HTMLElement) {
     box.hidden=false;
     drawStemLoad(box,h,health);
   };
-  await Promise.all([load(),drawStorage($('admStorage')),drawPlacement($('admPlacement')),
+  await Promise.all([load(),drawLinked($('admLinked'),adm),drawStorage($('admStorage')),drawPlacement($('admPlacement')),
     catalogueWhere($('admCatWhere'),adm,saved,where=>observe(panel,{catalogue:where}))]);
 }
 async function drawStorage(box:HTMLElement, band=0, fixed=false) {
@@ -1558,7 +1560,7 @@ let admBtn: HTMLButtonElement | null = null;
 // The admin channel includes our own saves. Do not replace a panel with
 // unsaved fields, a search in progress or an open editing dialog.
 function editingPanel(panel: HTMLElement) {
-  if (document.querySelector('#admStateDlg[open],#admBadgeDlg[open]') ||
+  if (document.querySelector('#admStateDlg[open],#admBadgeDlg[open],#admMachineDlg[open]') ||
       panel.querySelector('input:focus,select:focus,textarea:focus')) return true;
   return [...panel.querySelectorAll('input,textarea,select')].some(el => {
     if (el instanceof HTMLSelectElement) {
