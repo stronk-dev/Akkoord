@@ -57,8 +57,9 @@ var adminRoutes = []string{
 	"PUT /api/admin/plans/{key}", "DELETE /api/admin/plans/{key}", "GET /api/admin/accounts",
 	"GET /api/admin/plan-requests", "POST /api/admin/plan-requests/{id}", "PUT /api/admin/plan-defaults", // plans.go "PUT /api/admin/accounts/{id}/admin",
 	"GET /api/admin/storage", "PUT /api/admin/storage", "POST /api/admin/storage/revoke",
+	"GET /api/admin/storage/derived", "POST /api/admin/storage/derived", // recfiles.go
 	"GET /api/admin/parts-policy", "POST /api/admin/parts-policy", "PUT /api/admin/parts-policy",
-	"GET /api/admin/jobs", "POST /api/admin/jobs/{id}/retry", "GET /api/admin/job-placement", "PUT /api/admin/job-placement/{kind}",
+	"GET /api/admin/jobs", "POST /api/admin/jobs/{id}/retry", "POST /api/admin/jobs/{id}/cancel", "GET /api/admin/job-placement", "PUT /api/admin/job-placement/{kind}",
 	"GET /api/admin/log", "POST /api/account/admin-claim", "POST /api/account/admin-offer",
 	"GET /api/admin/about", "PUT /api/admin/about", "PUT /api/admin/notice", // about.go
 	"GET /api/admin/reports", "POST /api/admin/reports/{id}", "GET /api/admin/modlog", "GET /api/admin/invites", "POST /api/admin/invites/{ref}",
@@ -80,7 +81,8 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"POST /api/admin/catalogue/location": s.adminCatalogueLocation, "POST /api/admin/catalogue/check": s.adminCatalogueCheck, "POST /api/admin/catalogue/remove-local": s.adminCatalogueRemoveLocal, "POST /api/admin/network-check": s.adminNetworkCheck,
 		"GET /api/admin/parts-policy": s.adminPartsPolicy, "POST /api/admin/parts-policy": s.adminPartsPolicy, "PUT /api/admin/parts-policy": s.adminPartsPolicy,
 		"GET /api/admin/storage": s.adminStorage, "PUT /api/admin/storage": s.adminStorage, "POST /api/admin/storage/revoke": s.revokeStorageWorker,
-		"GET /api/admin/jobs": s.adminJobs, "POST /api/admin/jobs/{id}/retry": s.adminRetryJob,
+		"GET /api/admin/storage/derived": s.adminDerived, "POST /api/admin/storage/derived": s.adminDerived,
+		"GET /api/admin/jobs": s.adminJobs, "POST /api/admin/jobs/{id}/retry": s.adminRetryJob, "POST /api/admin/jobs/{id}/cancel": s.adminCancelJob,
 		"GET /api/admin/job-placement": s.adminJobPlacement, "PUT /api/admin/job-placement/{kind}": s.adminJobPlacement,
 		"GET /api/admin/bands/{id}": s.adminBandDetail, "GET /api/admin/moderation": s.adminModeration,
 		"GET /api/admin": s.adminOverview, "PUT /api/admin/pauses/{what}": s.adminPause, "PUT /api/admin/access": s.adminAccess,

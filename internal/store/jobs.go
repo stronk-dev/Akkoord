@@ -323,23 +323,44 @@ type AdminJob struct {
 	Since   int64  `json:"since"`
 	Attempt int64  `json:"attempt"`
 	Retry   bool   `json:"retry"`
-	Runner  string `json:"runner,omitempty"` // local | worker | stems | storage | fake-parts
+	Runner  string `json:"runner,omitempty"` // the machine that ran the last attempt: local | worker | stems | storage | fake-parts
 	RanMS   int64  `json:"ran_ms,omitempty"`
 	Reason  string `json:"reason,omitempty"`
+	Cancel  bool   `json:"cancel,omitempty"` // waiting or running, and not a storage transfer
 }
 
 func (s *Store) AdminJobs(ctx context.Context) ([]AdminJob, error) {
 	return s.AdminJobsByKind(ctx, "")
 }
 
-// Filter before the shared limit so a busy queue cannot hide another role.
 func (s *Store) AdminJobsByKind(ctx context.Context, kind string) ([]AdminJob, error) {
+	return s.AdminJobList(ctx, JobFilter{Kind: kind})
+}
+
+// JobFilter narrows the admin job list: one kind, one machine (the runner
+// of the last attempt; jobs no machine took yet have none), only failures.
+type JobFilter struct {
+	Kind    string
+	Runners []string
+	Failed  bool
+}
+
+// AdminJobList filters before the shared limit so a busy queue cannot hide
+// another role.
+func (s *Store) AdminJobList(ctx context.Context, f JobFilter) ([]AdminJob, error) {
+	runners, _ := json.Marshal(f.Runners)
+	if f.Runners == nil {
+		runners = []byte("[]")
+	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT j.id,w.name,j.kind,j.state,j.created_at,j.attempt,j.runner_id,j.ran_ms,j.reason,
  j.state='failed' AND (coalesce(json_extract(j.spec_json,'$.rev'),0)=0 OR
- EXISTS(SELECT 1 FROM recordings WHERE id=j.recording_id AND rev=json_extract(j.spec_json,'$.rev')))
+ EXISTS(SELECT 1 FROM recordings WHERE id=j.recording_id AND rev=json_extract(j.spec_json,'$.rev'))),
+ j.state IN ('queued','leased') AND j.kind!='storage'
  FROM jobs j JOIN workspaces w ON w.id=j.workspace_id
- WHERE (?2='' OR j.kind=?2) AND (j.kind!='parts' OR ?1=0 OR j.workspace_id=?1) AND (j.state IN ('leased','done') OR `+jobPermitted("j")+`)
- ORDER BY CASE j.state WHEN 'failed' THEN 0 WHEN 'leased' THEN 1 WHEN 'queued' THEN 2 ELSE 3 END,j.updated_at DESC,j.id DESC LIMIT 50`, s.PartsWorkspace, kind)
+ WHERE (?2='' OR j.kind=?2) AND (?3='[]' OR j.runner_id IN (SELECT value FROM json_each(?3))) AND (?4=0 OR j.state='failed')
+ AND (j.kind!='parts' OR ?1=0 OR j.workspace_id=?1) AND (j.state IN ('leased','done') OR `+jobPermitted("j")+`)
+ ORDER BY CASE j.state WHEN 'failed' THEN 0 WHEN 'leased' THEN 1 WHEN 'queued' THEN 2 ELSE 3 END,j.updated_at DESC,j.id DESC LIMIT 50`,
+		s.PartsWorkspace, f.Kind, string(runners), f.Failed)
 	if err != nil {
 		return nil, err
 	}
@@ -347,7 +368,7 @@ func (s *Store) AdminJobsByKind(ctx context.Context, kind string) ([]AdminJob, e
 	js := []AdminJob{}
 	for rows.Next() {
 		var j AdminJob
-		if err := rows.Scan(&j.ID, &j.Band, &j.Kind, &j.State, &j.Since, &j.Attempt, &j.Runner, &j.RanMS, &j.Reason, &j.Retry); err != nil {
+		if err := rows.Scan(&j.ID, &j.Band, &j.Kind, &j.State, &j.Since, &j.Attempt, &j.Runner, &j.RanMS, &j.Reason, &j.Retry, &j.Cancel); err != nil {
 			return nil, err
 		}
 		js = append(js, j)
@@ -355,10 +376,34 @@ func (s *Store) AdminJobsByKind(ctx context.Context, kind string) ([]AdminJob, e
 	return js, rows.Err()
 }
 
+// CancelJob stops one waiting or running job for the admin: it fails with
+// reason "cancelled" (no retry is charged or scheduled) and an audit
+// entry. A running attempt loses its lease at once, so a late completion
+// installs nothing. Storage transfers keep their own lane and cannot be
+// cancelled here. ErrStale when the job is not waiting or running.
+func (s *Store) CancelJob(ctx context.Context, id int64, a Actor) (Job, error) {
+	var j Job
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		j, err = scanJob(tx.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM jobs WHERE id=? AND state IN ('queued','leased') AND kind!='storage'`, id))
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrStale
+		}
+		if err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE jobs SET state='failed',error='cancelled',reason='cancelled',lease_until=0,not_before=0,updated_at=? WHERE id=?`, nowMS(), id); err != nil {
+			return err
+		}
+		return s.logTx(ctx, tx, a, "job_cancel", strconv.FormatInt(id, 10), j.Kind)
+	})
+	return j, err
+}
+
 func (s *Store) RetryJob(ctx context.Context, id int64, a Actor, kinds []string) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var kind string
-		err := tx.QueryRowContext(ctx, `UPDATE jobs AS j SET state='queued',failures=0,error='',runner_id='',not_before=0,updated_at=?
+		err := tx.QueryRowContext(ctx, `UPDATE jobs AS j SET state='queued',failures=0,error='',reason='',runner_id='',not_before=0,updated_at=?
  WHERE id=? AND state='failed' AND (kind!='parts' OR ?3=0 OR workspace_id=?3) AND `+jobPermitted("j")+` AND (coalesce(json_extract(spec_json,'$.rev'),0)=0 OR
  EXISTS(SELECT 1 FROM recordings WHERE id=j.recording_id AND rev=json_extract(j.spec_json,'$.rev')))
  RETURNING kind`, nowMS(), id, s.PartsWorkspace).Scan(&kind)
