@@ -3554,6 +3554,40 @@ may see. All three are `no-store` and mark nothing read.
 - The pedal and tuner buttons as loose rows. They become one *Testen*
   row.
 
+## 4ae. Tap budgets: how far a journey may be (U46, 18 Dec 2026)
+
+How often a person needs something sets how far away it may be. Count
+taps from opening Akkoord (`/`), signed in as that person, on the
+shortest real path. A typed field counts as one tap. When the last tap
+is the action itself (answer, play, save), it counts too.
+
+| How often | Budget | Entry point |
+|---|---|---|
+| Daily | ≤ 2 | Visible without scrolling and outside any menu, at 390 and at 1440 |
+| Weekly | ≤ 3 | Visible without scrolling and outside any menu |
+| Once, on the first visit | ≤ 3 | On the start page until done |
+| Monthly | ≤ 4 | May sit one level down (a tab, a section), not only in a menu |
+| Rare | ≤ 6 | May sit in a menu or under *Ingrijpend* |
+
+Three more checks go with the count:
+- **Where it starts.** Measure from the trigger a person really has (a
+  notice, the bell, a shared link, the page they are on), not only from
+  `/`. A notice opens the answer, not the page above it.
+- **Where it lives.** The destination is the home of §4ad's table *Questions
+  and where people look*. A journey filed under another persona's page
+  is wrong even when it is short.
+- **How it arrives.** The answer is above the fold at both widths, in the
+  person's own words ("Wat moet ik leren voor zaterdag?", not a list
+  name), with one obvious next action and a clear state (empty, done,
+  waiting, error). No sideways scroll.
+
+`test/e2e/reach.mjs` walks the journeys in `reach-journeys.mjs` (one per
+persona and question) at 390×844 and 1440×900 and records, per step,
+what was tapped, whether it was on screen and whether it sat behind a
+menu, plus the arrival's screenshot. It records; it does not judge. It
+fails only when a path that exists breaks. A journey with no path today
+says why.
+
 ## 4k. Over Akkoord, Onze afspraken, Wat is nieuw and the bars (built Dec 2026)
 
 Rules in DESIGN §6.5. One page with tabs, like Ik, readable signed out (the
