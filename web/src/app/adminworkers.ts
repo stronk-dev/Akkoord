@@ -29,7 +29,7 @@ export interface JobPlacement { kinds:(Placement&{machines?:string[]})[]; worker
 interface Disk { total?:number; path?:string; bytes:number; free?:number }
 export interface ServerInfo extends StemInfo {
   version:string; go:string; started:number; uptime:number; ffmpeg:boolean; db:Disk; recordings:Disk; media:Disk;
-  backup:{ configured:boolean; at?:number; age?:number; stale?:boolean; missing?:boolean; stale_after:number };
+  backup:{ configured:boolean; machine?:string; at?:number; age?:number; stale?:boolean; missing?:boolean; stale_after:number };
   bands?:{ id:number; name:string }[];
 }
 export interface CatalogueWhere { where:'local'|'worker'|'off'; pending?:'local'|'worker'; offered:boolean; paired:boolean }
@@ -197,7 +197,8 @@ export function whereRows(f:MachineFacts,size:(n:number)=>string,ago:(s:number)=
   const catalogue=c===undefined?'Laden…':!c?'Onbekend':c.pending==='worker'?'Wordt gebouwd op een gekoppelde machine':c.pending==='local'?'Wordt weer op deze server gebouwd':
     c.where==='worker'?'Op een gekoppelde machine':c.where==='off'?'Uit · kies een plek':'Op deze server';
   const b=h?.backup;
-  const backup=h===undefined?'Laden…':!b?'Onbekend':!b.configured?'Niet ingesteld':b.missing?'Nog nooit gemeld':`Laatste ${ago(b.age??0)} geleden${b.stale?' · te oud':''}`;
+  const where=b?.machine!==undefined?'Op '+(b.machine||'een gekoppelde machine')+' · ':'';
+  const backup=h===undefined?'Laden…':!b?'Onbekend':!b.configured?'Niet ingesteld':where+(b.missing?'Nog geen back-up':`Laatste ${ago(b.age??0)} geleden${b.stale?' · te oud':''}`);
   const row=(id:string,title:string,help:string,value:string,action='')=>`<div class="admwhere" data-where="${id}">
     <div><b>${title}</b><span class="small">${help}</span></div><div><span data-value>${esc(value)}</span>${action}</div></div>`;
   return row('recordings','Opnames en Partijen','Originelen en Partijen. Luisterkopieën blijven op deze server.',
@@ -205,7 +206,7 @@ export function whereRows(f:MachineFacts,size:(n:number)=>string,ago:(s:number)=
     +row('media','Foto’s en video’s','Originelen volgen de keuze voor opnames. Weergaven, miniaturen en videokopieën blijven op deze server.',
       (s?policy[s.default]||s.default:'Op deze server')+(h?` · ${size(h.media.bytes)}`:'')+(kept?` · ${kept} met locatie ${kept===1?'blijft':'blijven'} hier`:''),jump('admStorage','Wijzigen'))
     +row('catalogue','Catalogus','De zoekindex voor liedjes en akkoorden.',catalogue,jump('admCatWhere','Wijzigen'))
-    +row('backups','Back-ups','Van de database, opnames en media, buiten Akkoord.',backup,go('server','admBackup','Back-up bekijken'))
+    +row('backups','Back-ups',b?.machine!==undefined?'Van de database en de sleutels, versleuteld. Opnames en media staan hierboven.':'Van de database, opnames en media, buiten Akkoord. Of geef een machine de taak Back-ups.',backup,go('server','admBackup','Back-up bekijken'))
     +row('server','Database, sleutels, uploads en afgeleide bestanden','Blijven altijd hier.','Op deze server');
 }
 

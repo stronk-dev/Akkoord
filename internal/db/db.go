@@ -66,6 +66,13 @@ func ping(ctx context.Context, db *sql.DB) error {
 	}
 }
 
+// Latest is the schema version (PRAGMA user_version) this binary migrates
+// to. A restored database may be at most this version.
+func Latest() int {
+	ms, _ := migrations()
+	return len(ms)
+}
+
 type migration struct {
 	version int
 	name    string

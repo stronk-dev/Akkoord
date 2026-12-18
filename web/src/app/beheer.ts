@@ -16,6 +16,7 @@ import { catalogueAdmin, catalogueWhere } from './catalogueadmin.ts';
 import { drawServerTab } from './about.ts';
 import { drawMailAdmin } from './adminmail.ts';
 import { drawLifecycle, lifecycleCards, lifecycleCSS, type Shutdown } from './adminlifecycle.ts';
+import { drawBackup } from './adminbackup.ts';
 
 interface Pause { on: boolean; message: string }
 interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number; push: boolean; public_agenda: boolean; release_covers: boolean; default_plan: string; plan_grace_days: number; inactive_months: number }
@@ -42,7 +43,7 @@ interface Problem { id: number; name: string; note: string; route: string; versi
 interface Policy { key: string; title: string; text: string; updated: number; template: string }
 interface Disk { total?:number; path?: string; bytes: number; free?: number }
 interface Health extends StemInfo { version: string; go: string; started: number; uptime: number; db: Disk; recordings: Disk; media: Disk; ffmpeg: boolean; open_problems: number;
-  bands: { id: number; name: string; recordings: number; media: number }[]; backup: { configured: boolean; at?: number; age?: number; stale?: boolean; missing?: boolean; stale_after: number } }
+  bands: { id: number; name: string; recordings: number; media: number }[]; backup: { configured: boolean; machine?: string; at?: number; age?: number; stale?: boolean; missing?: boolean; stale_after: number } }
 
 const PAUSES: [string, string, string][] = [
   ['invites', 'Nieuwe uitnodigingen', 'Geen band kan nog iemand uitnodigen (Band → Leden).'],
@@ -1295,7 +1296,8 @@ async function drawHealth(body: HTMLElement) {
   const h = r.j, b = h.backup;
   const disk = (label: string, d: Disk, hint: string) => `<div class="admcard" id="admDisk-${d===h.db?'db':d===h.media?'media':'recordings'}"><h3>${esc(label)}</h3><p><b>${size(d.bytes)}</b>${d.path ? ` <span class="small">(${esc(d.path)})</span>` : ''}</p>
     <p class="small">${d.free!=null ? `${size(d.free)} vrij op die schijf. ${d.total?Math.round((1-d.free/d.total)*100)+'% bezet. ':''}` : ''}${hint}</p></div>`;
-  const backup = !b.configured ? `<p>Niet ingesteld.</p><p class="small">Start de server met <code>-backup-stamp /pad/naar/laatste-backup</code> en laat je back-up (Litestream, rsync van opnames en media) dat bestand aanraken na elke geslaagde run (<code>touch</code>). Dan zie je hier hoe oud de laatste is.</p>`
+  const backup = b.machine !== undefined ? `<div data-machine-backup><p class="small">Back-ups laden…</p></div>`
+    : !b.configured ? `<p>Niet ingesteld.</p><p class="small">Geef een gekoppelde machine de taak <b>Back-ups van de database bewaren</b> bij ${link('Machines','machines')}: dan maakt Akkoord zelf elke 15 minuten een versleutelde back-up. Of start de server met <code>-backup-stamp /pad/naar/laatste-backup</code> en laat je eigen back-up (Litestream, rsync van opnames en media) dat bestand aanraken na elke geslaagde run (<code>touch</code>).</p>`
     : b.missing ? `<p><b>${icon('warn')} Nog nooit</b></p><p class="small">Het stempelbestand bestaat (nog) niet. Draait de back-up wel?</p>`
     : `<p><b>${b.stale ? icon('warn') + ' ' : ''}${ago(b.age ?? 0)} geleden</b> <span class="small">(${day(b.at)})</span></p>${b.stale ? `<p class="small">Ouder dan ${Math.round(b.stale_after / 3600)} uur: kijk of de back-up nog draait.</p>` : '<p class="small">In orde.</p>'}`;
   body.innerHTML = `<section><h3>${icon('device')} Server</h3><p class="small">Een momentopname; herlaad dit tabblad voor nieuwe cijfers. Er gaat niets naar buiten. Wat elke machine bewaart en maakt staat bij ${link('Machines','machines')}.</p></section>
@@ -1307,6 +1309,8 @@ async function drawHealth(body: HTMLElement) {
       ${disk("Foto's en video's", h.media, 'Originelen en afgeleide bestanden.')}
     </div>
     <div id="admUsage" class="admrow"><span class="small grow">Verbruik van opnames en media per band, met de limieten van het plan.</span>${link('Bekijk per band','bands',{sort:'size'},'admjump')}</div>`;
+  const mb = body.querySelector<HTMLElement>('[data-machine-backup]');
+  if (mb) void drawBackup(mb, adm, { size, day, ago });
   function syncWorker(status: Health) {
     if (ov && body.isConnected && status.stems_queue) {
       ov.ceilings.parts_online=!!status.stems;

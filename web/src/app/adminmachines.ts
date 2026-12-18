@@ -65,6 +65,7 @@ function dutyChoices(m:LinkedMachine) {
   const pool=(c:string)=>(o.pools||[]).some(p=>p.ok&&p.classes.includes(c));
   if(pool('recordings'))out.push({subject:'class:recordings',label:'Opnames bewaren'});
   if(pool('catalogue'))out.push({subject:'class:catalogue',label:'Catalogus bouwen en doorzoeken'});
+  if(pool('backups'))out.push({subject:'class:backups',label:'Back-ups van de database bewaren'});
   for(const k of o.processing?.kinds||[])out.push({subject:'job:'+k,label:(kindLabels[k]||k).replace(/^./,c=>c.toUpperCase())+' maken'});
   // A duty it no longer offers stays visible, so it can be switched off.
   for(const d of m.duties||[])if(!out.some(c=>c.subject===d))out.push({subject:d,label:d.startsWith('class:')?(classLabels[d.slice(6)]||d)+' (niet meer aangeboden)':(kindLabels[d.slice(4)]||d)+' (niet meer aangeboden)'});
@@ -83,6 +84,7 @@ export function pauseText(m:Pick<LinkedMachine,'duties'>) {
   if(d.some(x=>x.startsWith('job:')))out.push('Deze server neemt zijn taken over na de terugvaltijd.');
   if(d.includes('class:recordings'))out.push('Opnames die erop staan blijven leesbaar; nieuwe kopieën wachten op deze server.');
   if(d.includes('class:catalogue'))out.push('Liedjes zoeken gebeurt zolang online.');
+  if(d.includes('class:backups'))out.push('Er worden geen nieuwe back-ups gemaakt; Beheer waarschuwt als de laatste te oud wordt.');
   return out.join(' ');
 }
 

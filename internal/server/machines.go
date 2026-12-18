@@ -387,8 +387,8 @@ func (l *machineLink) control(w http.ResponseWriter, r *http.Request, m store.Ma
 		l.s.adminChanged() // back in contact: open Beheer pages redraw
 	}
 	renew := time.Unix(m.CertNotAfter, 0).Sub(l.s.now()) < l.renewBefore
-	duties, vault := l.s.controlDuties(m.ID)
-	writeJSON(w, http.StatusOK, machine.ControlReply{ID: m.ID, Name: m.Name, Duties: duties, Vault: vault, Renew: renew, Heartbeat: int(machine.Heartbeat / time.Second)})
+	duties, vault, backups := l.s.controlDuties(m.ID)
+	writeJSON(w, http.StatusOK, machine.ControlReply{ID: m.ID, Name: m.Name, Duties: duties, Vault: vault, Backups: backups, Renew: renew, Heartbeat: int(machine.Heartbeat / time.Second)})
 }
 
 func (l *machineLink) renew(w http.ResponseWriter, r *http.Request, m store.Machine) {

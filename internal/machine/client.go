@@ -195,7 +195,7 @@ func (c *Config) offers(p Processing) Offers {
 	o := Offers{Version: c.Version, Protocols: map[string]int{"link": LinkProtocol}, Pools: []Pool{}, Processing: p}
 	o.OS, o.Arch, o.CPUs = host()
 	if c.Store != "" {
-		o.Pools = append(o.Pools, pool("main", []string{"recordings", "media"}, c.Store))
+		o.Pools = append(o.Pools, pool("main", []string{"recordings", "media", "backups"}, c.Store))
 	}
 	if c.Catalogue != "" {
 		o.Pools = append(o.Pools, pool("catalogue", []string{"catalogue"}, c.Catalogue))
@@ -336,7 +336,7 @@ func (c *Config) link(ctx context.Context, st *state, proc *Processing, lanes *l
 		st.mu.Lock()
 		base := "https://" + st.live.String()
 		st.mu.Unlock()
-		lanes.set(ctx, Assignment{ID: st.ID, Duties: rep.Duties, Vault: rep.Vault, Base: base, Client: st.laneClient})
+		lanes.set(ctx, Assignment{ID: st.ID, Duties: rep.Duties, Vault: rep.Vault, Backups: rep.Backups, Base: base, Client: st.laneClient})
 		st.mu.Lock()
 		left := st.cert.Leaf.NotAfter.Sub(c.now())
 		st.mu.Unlock()

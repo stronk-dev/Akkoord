@@ -33,7 +33,7 @@ type JobPlacement struct {
 
 // Data classes a machine can hold, and the job kinds placement knows.
 var (
-	DataClasses = []string{"recordings", "catalogue"}
+	DataClasses = []string{"recordings", "catalogue", "backups"}
 	jobOrder    = []string{"probe", "peaks", "proxy", "short", "chapter", "publish", "align", "align-vocal", "mprep", "mstream", "parts"}
 )
 

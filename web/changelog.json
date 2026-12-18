@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-18-backups-op-machine",
+    "date": "2026-12-18",
+    "title": "Back-ups van de database op een gekoppelde machine",
+    "items": [
+      "Beheerders kunnen een gekoppelde machine de taak Back-ups van de database bewaren geven. Akkoord maakt dan zelf elke 15 minuten een back-up van de database, versleuteld voordat hij de server verlaat.",
+      "Onder Beheer → Server zie je hoe oud en hoe groot de laatste back-up is en of de machine bereikbaar is. Met Nu back-up maken maak je er meteen een, met Hersteltest controleer je dat een back-up echt terug te zetten is. Is de laatste te oud, dan waarschuwt Beheer.",
+      "Akkoord bewaart de laatste paar, één per dag en één per week, binnen een vaste ruimte. Bewaar een kopie van de sleutel buiten de server: zonder die sleutel opent geen back-up."
+    ]
+  },
+  {
     "id": "2026-12-18-fotos-opslag",
     "date": "2026-12-18",
     "title": "Foto’s en video’s ook op de opslagmachine",
