@@ -67,6 +67,8 @@ func gateMux(patterns ...[]string) *http.ServeMux {
 // band's name and logo (the waiting screen).
 var personalRoutes = []string{
 	"GET /api/me", "PATCH /api/me", "GET /api/me/settings", "PUT /api/me/settings", "GET /api/me/agenda",
+	// The personal agenda feed (agendafeed.go): the account's own link; each band filters by its tier.
+	"GET /api/me/agenda/feed", "POST /api/me/agenda/feed", "DELETE /api/me/agenda/feed",
 	"GET /api/account", "DELETE /api/devices/{ref}", "POST /api/devices", "POST /api/account/preview", "POST /api/account/activate",
 	"POST /api/account/link-code", "POST /api/account/link", "POST /api/pair/approve", "POST /api/logout",
 	"GET /api/bands", "POST /api/bands", "GET /api/live", "POST /api/live", "GET /api/band", "GET /api/band/logo",
@@ -532,10 +534,12 @@ func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
 	p.Members, p.Availability, p.Required, p.Feed = []store.PlanMember{}, []store.Availability{}, []string{}, false
 	p.StaleDays, p.MyStale, p.MyConfirmed = 0, 0, 0
 	evs := []store.Event{}
+	gig := map[string]bool{} // day+part of a confirmed gig: the only changes aanhang see
 	for _, e := range p.Events {
-		if e.Kind != "optreden" {
-			continue
+		if e.Kind != "optreden" || e.State != "bevestigd" {
+			continue // aanhang see confirmed gigs only, never an optie or voorstel
 		}
+		gig[e.Day+" "+e.Part] = true
 		e.Note, e.CreatedBy = "", ""
 		if e.Details != nil { // times and place, not the contact person (gig.go)
 			if d := e.Details.Public(); !d.Empty() {
@@ -556,7 +560,7 @@ func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
 	p.Events = evs
 	ch := []store.Change{}
 	for _, c := range p.Changes {
-		if c.EventKind == "optreden" {
+		if c.EventKind == "optreden" && gig[c.Day+" "+c.Part] {
 			ch = append(ch, c)
 		}
 	}

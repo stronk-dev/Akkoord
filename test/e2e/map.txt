@@ -916,3 +916,8 @@ internal/store/admin_pages.go   inactive
 internal/store/datarights.go    inactive
 web/src/app/beheer.ts           inactive
 test/e2e/inactive.mjs           SELF
+# ---- the personal agenda feed (Ik → Agenda → Abonneren) ----------------------
+internal/server/agendafeed.go    mijnagenda
+internal/store/agendafeed.go     mijnagenda
+internal/server/planner.go       mijnagenda
+web/src/app/bands.ts             mijnagenda
