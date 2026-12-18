@@ -14,6 +14,7 @@ import { drawStemLoad, stemLoadCSS, type StemInfo } from './stemload.ts';
 import { drawPartPolicy, partPolicyCSS } from './partpolicy.ts';
 import { catalogueAdmin, catalogueWhere } from './catalogueadmin.ts';
 import { drawServerTab } from './about.ts';
+import { drawMailAdmin } from './adminmail.ts';
 
 interface Pause { on: boolean; message: string }
 interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number; push: boolean; public_agenda: boolean; default_plan: string; plan_grace_days: number }
@@ -31,7 +32,7 @@ interface PlanReq { id: number; band: number; band_name: string; current_plan: s
 interface Req { id: number; state: string; name: string; band: string; note: string; contact?: string; created: number; expires: number; decided_by?: string; decided_at?: number; decision_note?: string; same_client: number; band_id?: number }
 interface BandState { state: 'active' | 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend'; note?: string; since?: number }
 interface ABand { rev:number; effective:Features; overrides:Partial<Features>; recordings:number; media:number; id: number; name: string; slug: string; members: number; storage: number; parts_bytes?: number; plan: string; allowed: boolean; status: BandState; created: number; last_active?: number; badges: Badge[]; invite_review?: boolean; plan_until?: number }
-interface Acct { has_password:boolean; passkeys:number; last_active?:number; id: number; name: string; names: string[]; bands: string[]; username?: string; admin: boolean; created: number; trust?: Trust; mediator?: boolean }
+interface Acct { email?:string; has_password:boolean; passkeys:number; last_active?:number; id: number; name: string; names: string[]; bands: string[]; username?: string; admin: boolean; created: number; trust?: Trust; mediator?: boolean }
 interface Entry { category:string; id: number; at: number; actor: string; action: string; target: string; detail?: string }
 interface Plein { id: number; title: string; kind: string; about?: string; audience: string; state: string; owner: string; slow: number; moderators: { name: string; band: string }[] }
 interface History extends ModEntry { category:string; plein?:number; snapshot?:string }
@@ -56,7 +57,7 @@ const ACTION: Record<string, string> = {
   band_plan: 'plan van band', band_allow: 'band toegestaan', band_disallow: 'band niet meer toegestaan', band_status: 'status van band',
   band_badges: 'badges', admin_grant: 'beheerder gemaakt', admin_revoke: 'beheerder ingetrokken', admin_claim_code: 'beheerderscode gemaakt',
   request_approve: 'aanvraag goedgekeurd', request_reject: 'aanvraag afgewezen',
-  catalogue:'muziekcatalogus',song_lookup:'zoekdiensten',about: 'over deze server', notice: 'mededeling', notice_clear: 'mededeling weg',
+  catalogue:'muziekcatalogus',song_lookup:'zoekdiensten',spotify_link:'spotify koppelen per lid',about: 'over deze server', notice: 'mededeling', notice_clear: 'mededeling weg',
   'plein-create': 'plein gemaakt', 'plein-open': 'plein goedgekeurd', 'plein-afgewezen': 'plein afgewezen', 'plein-update': 'plein bijgewerkt',
   account_delete: 'account verwijderd (door zichzelf)', band_orphaned: 'band zonder lid, alleen-lezen', policy: 'beleid gewijzigd', policy_reset: 'beleid terug naar sjabloon',
   problem_done: 'melding afgehandeld', problem_open: 'melding weer open',
@@ -377,10 +378,10 @@ async function drawTab() {
     case 'logboek': await drawLog(panel);break;
     case 'machines': await drawMachines(panel);break;
     case 'server': {
-      const shortcuts=[['admHealth','Status'],['admPartPolicy','Partijen'],['admJobs','Verwerking'],['admCatalogue','Liedjes'],['admAccess','Toegang'],['admPushBox','Meldingen'],['admAgendaBox','Agenda']];
+      const shortcuts=[['admHealth','Status'],['admPartPolicy','Partijen'],['admJobs','Verwerking'],['admCatalogue','Liedjes'],['admAccess','Toegang'],['admPushBox','Meldingen'],['admMailBox','E-mail'],['admAgendaBox','Agenda']];
       panel.innerHTML=`<div class="admrow">${shortcuts.map(([id,label])=>`<button class="sm" data-jump="${id}">${label}</button>`).join('')}${link('Machines','machines',{},'admjump')}</div>
         <div id="admHealthBox"></div><section class="admcard" id="admPartPolicy"></section>
-        <section class="admcard" id="admJobs"></section><div id="admCatalogue"></div><div id="admAccess"></div><div class="admgrid"><div id="admPushBox"></div><div id="admAgendaBox"></div></div>`;
+        <section class="admcard" id="admJobs"></section><div id="admCatalogue"></div><div id="admAccess"></div><div class="admgrid"><div id="admPushBox"></div><div id="admAgendaBox"></div></div><div id="admMailBox"></div>`;
       panel.addEventListener('click',e=>{
         const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-jump]');
         if(button?.dataset.jump)jump(panel,button.dataset.jump);
@@ -389,6 +390,7 @@ async function drawTab() {
       drawAccess($('admAccess'));
       drawPush($('admPushBox'));
       drawPublicAgenda($('admAgendaBox'));
+      void drawMailAdmin($('admMailBox'),adm,saved);
       panel.addEventListener('click',async e=>{
         if (!(e.target as HTMLElement).closest('#admPartPolicy [data-refresh],#admJobs [data-refresh]')) return;
         const latest=await adm<Overview>('GET','/api/admin');
@@ -850,7 +852,7 @@ async function drawAdmins(body: HTMLElement) {
   body.innerHTML = `${ui.controls(r.j)}<p class="small">Beheerders kunnen elkaar toevoegen en intrekken. De laatste beheerder blijft. Iedereen die dit aangaat krijgt een melding.</p>
     <div class="admgrid" id="admAccts">${r.j.items.map(a => `<div class="admcard" data-acct="${a.id}"><h3>${esc(a.name)}${a.admin ? ' <span class="admpill warn">Beheerder</span>' : ''}${a.mediator ? ' <span class="admpill" data-mediator-pill>Bemiddelaar</span>' : ''}${a.id === ov!.me ? ' <span class="admpill">jij</span>' : ''}</h3>
       <p class="small">${esc(a.bands.join(', ') || 'geen band')}${a.names.length > 1 ? ' · ook bekend als ' + esc(a.names.slice(1).join(', ')) : ''}${a.username ? ' · gebruikersnaam ' + esc(a.username) : ''} · account ${a.id}</p>
-      <p class="small">${a.passkeys||0} passkeys · ${a.has_password?'wachtwoord ingesteld':'geen wachtwoord'}${a.last_active?' · actief '+day(a.last_active):''} · ${link('Logboek','logboek',{account:a.id})}</p>
+      <p class="small">${a.passkeys||0} passkeys · ${a.has_password?'wachtwoord ingesteld':'geen wachtwoord'}${a.email?` · e-mail <span data-email>${esc(a.email)}</span>`:''}${a.last_active?' · actief '+day(a.last_active):''} · ${link('Logboek','logboek',{account:a.id})}</p>
       ${trustLine(a)}
       <label class="check small admmed" data-tip="Bemiddelaar: ziet aanvragen van organisatoren via /avond, vraagt boekbare bands en stelt de afspraken van de avond op. Los van beheerder."><input type="checkbox" data-mediator="${a.id}"${a.mediator ? ' checked' : ''}> Bemiddelaar</label>
       <div class="admrow">${a.admin ? `<button class="sm" data-revoke="${a.id}">Intrekken</button>` : `<button class="sm pri" data-grant="${a.id}">Beheerder maken</button>`}${a.trust?.probation_until ? `<button class="sm" data-lift="${a.id}">Proeftijd opheffen</button>` : ''}${a.trust?.frozen_until ? `<button class="sm" data-unfreeze="${a.id}">Bevriezing opheffen</button>` : ''}</div></div>`).join('')}</div>${ui.paging(r.j)}`;

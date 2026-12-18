@@ -113,7 +113,7 @@ web/src/app/links.ts            band bands signin trust tiers prikbord
 web/src/app/bands.ts            bands band signin availability admin widescreen
 web/src/app/badges.ts           bands admin social signin tiers lineup plans
 web/src/app/band.ts             band bands tiers social played admin signin trust profile pot lineup datarights gig prikbord repertoire widescreen plans
-web/src/app/ik.ts               i18n band bands offline embed signin admin signedout about trust profile datarights gig wbw notify widescreen offlinenext
+web/src/app/ik.ts               spotify i18n band bands offline embed signin admin signedout about trust profile datarights gig wbw notify widescreen offlinenext
 web/src/app/profile.ts          band bands social review
 web/src/app/camera.ts           band
 web/src/app/prefs.ts            band offline embed bands
@@ -127,7 +127,7 @@ test/e2e/install.mjs            SELF
 web/src/app/beheer.ts           machines machinelink jobs workerjobs catworker admin about trust profile pleinen lineup datarights notify agenda partijen journeys plans bestanden
 web/src/app/adminlists.ts       machines admin about trust pleinen datarights journeys
 web/src/app/admindashboard.ts   machines admin jobs datarights journeys plans
-web/src/app/serversetup.ts      machines admin
+web/src/app/serversetup.ts      machines admin spotify
 web/src/app/adminworkers.ts     machines machinelink jobs workerjobs catworker admin bestanden
 web/src/app/adminruns.ts        machines jobs workerjobs bestanden
 web/src/app/filespanel.ts       bestanden
@@ -160,13 +160,13 @@ internal/store/bandprofile.go   social bands admin band
 internal/server/bandrequests.go admin bands
 internal/store/bandrequests.go  admin bands
 internal/server/bands.go        bands band signin availability admin tracks
-internal/server/members.go      band bands tiers signin social admin trust
+internal/server/members.go      spotify band bands tiers signin social admin trust
 internal/server/links.go        band bands signin
 internal/store/links.go         band bands signin trust
 internal/store/invites.go       band bands signin admin trust
 internal/server/reclaim.go      signin band
 internal/store/reclaim.go       signin band
-internal/server/tiers.go        tiers social band nightpage trust profile jam pleinen pot lineup datarights gig samples wbw partijen
+internal/server/tiers.go        spotify tiers social band nightpage trust profile jam pleinen pot lineup datarights gig samples wbw partijen
 internal/store/tiers.go         tiers social band nightpage lineup notify
 internal/store/profile.go       band bands social review
 internal/invite/**              band bands signin admin i18n
@@ -196,12 +196,17 @@ web/src/app/lookup.ts           import align chords embed samples catworker sour
 web/src/app/songfind.ts         import align chords embed samples catworker sources
 web/src/app/bronnen.ts          sources import bulksources
 web/src/app/bulkbronnen.ts      bulksources
-web/src/app/catalogueadmin.ts   machines admin catworker
+web/src/app/catalogueadmin.ts   machines admin catworker spotify
 web/src/app/catstatus.ts        machines admin catworker
 web/src/app/netcheckview.ts     admin
 internal/server/netcheck.go     admin
 internal/netcheck/**            admin
-internal/server/songlookup*.go  admin import embed sources bulksources
+internal/server/songlookup*.go  admin import embed sources bulksources spotify
+internal/server/spotify*.go     spotify
+internal/server/fakespotify.go  spotify
+internal/sealed/**              spotify
+web/src/app/spotify*.ts         spotify
+web/src/song/playlist.ts        spotify
 internal/server/catalogue.go    admin import chords catworker
 internal/server/cataloguework.go catworker admin
 internal/server/fakecatalogue.go catworker
@@ -222,9 +227,9 @@ web/src/music/volume.ts         tracksplay player recordings embed
 web/src/app/listen.ts           tracksplay player recordings embed play jam songrecs played partijen
 web/src/app/player.ts           play embed tracksplay partijen
 web/src/app/metronome.ts        play practice
-web/src/app/setlists.ts         songs practice review played recordings songrecs editview versions widescreen offlinenext judge bulksources
+web/src/app/setlists.ts         spotify songs practice review played recordings songrecs editview versions widescreen offlinenext judge bulksources
 web/src/app/sethints.ts         songs played gig
-web/src/app/practice.ts         practice reeks widescreen walkthrough
+web/src/app/practice.ts         spotify practice reeks widescreen walkthrough
 web/src/app/reeks.ts            reeks practice
 web/src/app/batch.ts            reeks practice social review gig
 web/src/app/search.ts           search
@@ -527,6 +532,20 @@ internal/server/push*.go        notify invaller
 internal/store/push.go          notify
 internal/webpush/**             notify
 web/src/app/notify.ts           notify
+# E-mail (DESIGN §10.15): the relay, addresses, notice mails, recovery by link.
+internal/mail/**                mail mailrecover
+internal/server/mail*.go        mail mailrecover
+internal/store/mail.go          mail mailrecover
+web/src/app/mail.ts             mail mailrecover
+web/src/app/adminmail.ts        mail
+web/src/app/serversetup.ts      mail
+web/src/app/admindashboard.ts   mail
+web/src/app/beheer.ts           mail
+web/src/app/account.ts          mail mailrecover
+web/src/app/ik.ts               mail
+web/src/app/security.ts         mailrecover
+web/src/app/login.ts            mailrecover
+internal/server/credentials.go  mailrecover
 test/e2e/notify.mjs             SELF
 # ---- presence states (tab switch, net nog hier) ----
 test/e2e/presence.mjs           presence
@@ -736,6 +755,27 @@ internal/server/push.go         plans notify
 web/src/app/talkview.ts         plans
 web/src/app/destinations.ts     plans
 web/src/app/notify.ts           plans
+
+# ---- what the band needs from a rehearsal room (G15, DESIGN §10.6b) ----------
+internal/store/needs.go         needs
+internal/store/needs_store.go   needs pot gear
+internal/store/needs_test.go    NONE
+internal/server/needs.go        needs pot
+internal/server/needs_test.go   NONE
+web/src/app/needs.ts            needs pot gear sessionpage profile
+web/src/app/needstext.ts        needs
+web/src/app/needstext.test.ts   NONE
+web/src/app/sessionpage.ts      needs
+web/src/app/profile.ts          needs profile
+web/src/app/band.ts             needs
+web/src/app/potrooms.ts         needs
+web/src/app/planner.ts          needs
+web/src/app/today.ts            needs
+internal/store/rooms.go         needs
+internal/store/datarights.go    needs datarights
+internal/server/tiers.go        needs
+internal/server/live.go         needs
+test/e2e/needs.mjs              SELF
 
 # ---- the mediated evening: /avond, Bemiddeling, Boekbaar, the agreement card --
 web/src/app/avond.ts            bemiddeling

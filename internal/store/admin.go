@@ -377,6 +377,9 @@ type AccountInfo struct {
 	Created     int64    `json:"created"`
 	Trust       *Trust   `json:"trust,omitempty"` // filled for /beheer (trust.go)
 	Mediator    bool     `json:"mediator,omitempty"` // the Bemiddelaar role (mediation.go), filled for /beheer
+	// The confirmed e-mail address, for sign-in support (band leader's
+	// decision, 18 Dec 2026); only in the paged Beheer list.
+	Email string `json:"email,omitempty"`
 }
 
 // Accounts finds accounts by a member name, band name or username (all
