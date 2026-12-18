@@ -760,9 +760,10 @@ The rules are in DESIGN §6.5. In the app:
 
 Rules in DESIGN §10.2b. In the app:
 
-- **Band tabs (five, Dec 2026).** Profiel, Leden, Pot, Podium and
-  Bandinstellingen ("Instellingen" on a phone); Pot and Podium for lid and
-  invaller. The line-up pages are sections, each with a heading and an
+- **Band tabs.** Profiel, Leden, Pot, Podiumplan, Spullen and
+  Bandinstellingen ("Instellingen" on a phone). Pot and Podiumplan are for
+  lid and invaller. Spullen is for lid only.
+  The line-up pages are sections, each with a heading and an
   anchor: **Kroniek** at the bottom of Profiel (`/band#kroniek`; the latest
   eight entries, *Alles tonen* for the rest), **Bandafspraken** and
   **Leerlijst** on Leden (`/band/leden#afspraken`, `/band/leden#leerlijst`;

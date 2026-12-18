@@ -60,6 +60,7 @@ someone can offer occasionally are separate choices for each band.
 |---|---|---|
 | Band, members, departing and handover · band, lineup, tiers | Who is in the band and who has access? | Reuse authorized portraits with usual and occasional labels. Give permissions a separate control from instruments. Preserve confirmation for removal. |
 | Stage layout, equipment and inputs · plot, band | Where do we stand and plug in? | Reuse instrument symbols on the existing stage plan. Match numbered channels to the input list. Keep the printable list. |
+| Spullen · gear | Can I take this amp to rehearsal and who has it now? | Start with the booking day. Show open requests and current custody together. Separate reservation, pickup and confirmed return. |
 | Rooms, pot, expenses and payments · potrooms, pot, wbw | What is booked and who owes what? | Pair room and time. Show split totals beside names as weights change. Distinguish a running balance from a paid invoice. Keep precise entry forms. |
 | Overleg, direct messages, spaces and threads · talkview, conv, threads, gesprek | Which conversation and audience am I in? | Keep channel or person and audience in view. Use small context previews for songs, nights and takes. Never expose a private title through a preview. |
 | Proposals and agreements · overleg, convcards, lineup | Is this settled? | Put decision, deadline and objection state in a single readable card. Keep votes and edits explicit. |

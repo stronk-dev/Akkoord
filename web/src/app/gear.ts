@@ -44,7 +44,7 @@ export function gearTasks(b:GearBoard) {
 function entry(g:Item,l:Loan) {
   const overlap = l.actions?.includes('reserve') && g.loans?.some(o=>o.id!==l.id && o.state==='asked' && o.from<=l.until && o.until>=l.from);
   const blocked = l.state==='reserved' && g.loans?.some(o=>o.state==='out');
-  return `<div class="gearLoan" data-loan="${l.id}" data-state="${l.state}">
+  return `<div class="gearLoan" data-loan="${l.id}" data-state="${l.state}" data-from="${l.from}" data-until="${l.until}" data-mine="${l.borrower===app.me?.id}">
     <div><b>${esc(l.who)}${l.borrower===app.me?.id?' (jij)':''}</b> · ${dates(l)}
       <div class="small">${l.overdue?'<strong>Te laat terug</strong>':names[l.state]}${l.state==='out'&&l.borrower===app.me?.id?' · Laat een ander bandlid de teruggave bevestigen.':''}
         ${overlap?' · Reserveren wijst overlappende aanvragen af.':''}${blocked?' · Eerst het uitgeleende exemplaar terugnemen.':''}</div>
@@ -56,12 +56,12 @@ function card(g:Item,b:GearBoard,date:string) {
   const active=(g.loans||[]).filter(current), past=(g.loans||[]).filter(l=>!current(l)).reverse();
   const out=active.find(l=>l.state==='out');
   const held=active.find(l=>l.state==='reserved'&&l.from<=date&&l.until>=date);
-  const status=out?.overdue?'Te laat':out?'Uitgeleend':held?'Gereserveerd':'Beschikbaar';
+  const status=out?.overdue?'Te laat':held?'Gereserveerd':out&&out.until>=date?'Uitgeleend':'Beschikbaar';
   const label=g.retired?'Eigenaar vertrokken':g.band?'Van de band'+(g.owner?' · '+g.owner+' beheert dit':' · Geen beheerder'):g.keeper===app.me?.id?'Van jou':'Van '+g.owner;
   return `<article class="gearCard" id="spul-${g.id}" data-item="${g.id}" data-base="${g.base}" tabindex="-1">
     <div class="gearHead"><span class="gearCase">${icon('equipment')}</span>
       <div><h4>${esc(g.name)}</h4><span class="small">${esc(label)}</span></div>
-      <span class="gearStatus" data-free="${!out&&!held}">${status}</span>
+      <span class="gearStatus" data-free="${status==='Beschikbaar'}">${status}</span>
     </div>
     ${active.map(l=>entry(g,l)).join('')}
     ${g.actions?.includes('ask')?`<details class="gearAsk">
@@ -76,14 +76,26 @@ function card(g:Item,b:GearBoard,date:string) {
   </article>`;
 }
 
+function availability(f:HTMLFormElement){
+  const from=f.querySelector<HTMLInputElement>('[name=from]')!.value;
+  const until=f.querySelector<HTMLInputElement>('[name=until]')!.value;
+  const rows=f.closest('.gearCard')!.querySelectorAll<HTMLElement>('.gearLoan');
+  const overlap=Array.from(rows).find(({dataset:d})=>
+    (d.state!=='asked'||d.mine==='true') && d.from! <= until && d.until! >= from);
+  f.querySelector('button')!.disabled=!!overlap;
+  f.querySelector('[role=status]')!.textContent=overlap?
+    (overlap.dataset.state==='asked'?'Je hebt deze periode al aangevraagd.':'Deze periode is al bezet. Kies andere datums.'):'';
+}
+
 function markup(b:GearBoard){
   const asked=new URLSearchParams(location.search).get('dag')||'';
   const date=/^\d{4}-\d\d-\d\d$/.test(asked)&&asked>=b.today?asked:b.today;
   const priority=new Set(gearTasks(b).map(x=>x.item));
+  const readonly=app.me?.band_status?.state==='readonly';
   const items=b.items.slice().sort((x,y)=>Number(priority.has(y.id))-Number(priority.has(x.id)));
   return `<div class="gearTitle"><div><h3>Spullen</h3><p class="small">Alleen voor vaste bandleden · ${date===b.today?'vandaag':day(date)}</p></div>
-      <button type="button" data-new-gear aria-controls="gearNew" aria-expanded="${!items.length}">${icon('plus')} Toevoegen</button></div>
-    <form id="gearNew" data-form="add" ${items.length?'hidden':''}>
+      <button type="button" ${readonly?'hidden':''} data-new-gear aria-controls="gearNew" aria-expanded="${!items.length}">${icon('plus')} Toevoegen</button></div>
+    <form id="gearNew" data-form="add" ${items.length||readonly?'hidden':''}>
       <label>Wat leen je uit?<input name="name" maxlength="80" placeholder="Bijv. basversterker" required></label>
       <label>Van wie?<select name="ownership"><option value="me">Van mij</option><option value="band">Van de band</option></select></label>
       <button class="pri">Opslaan</button><span class="small" role="status"></span>
@@ -108,19 +120,22 @@ export async function showGear(box:HTMLElement,focus=0,live=false){
     if(!live || res.status===403) box.innerHTML='<p>Spullen zijn nu niet bereikbaar. Controleer je verbinding.</p><button data-gear-refresh>Opnieuw proberen</button>';
     return;
   }
-  if(live && box.querySelector('details[open], #gearNew:not([hidden]), [data-armed]')){
+  const adding=box.querySelector<HTMLInputElement>('#gearNew:not([hidden]) input');
+  if(live && (box.querySelector('details[open], [data-armed]') || adding && (adding.value || adding.form?.matches(':focus-within')))){
     const msg=box.querySelector<HTMLElement>('.gearMsg')!;
     msg.hidden=false;
     msg.innerHTML='De lijst is gewijzigd. <button class="sm" data-gear-refresh>Vernieuwen</button>';
     return;
   }
   box.innerHTML=markup(res.j);
+  box.querySelectorAll<HTMLFormElement>('.gearAsk form').forEach(availability);
+  if(app.me?.band_status?.state==='readonly') box.querySelectorAll('.gearMoves,.gearAsk').forEach(el=>el.remove());
   const id=focus || (!live && Number(location.hash.match(/^#spul-(\d+)$/)?.[1]));
   if(id)box.querySelector<HTMLElement>('#spul-'+id)?.focus();
 }
 
 async function submit(box:HTMLElement,el:HTMLElement,action:string,extra:object={}){
-  if(box.dataset.saving||!present(box))return;
+  if(box.dataset.saving||!present(box)||app.me?.band_status?.state==='readonly')return;
   const g=el.closest<HTMLElement>('[data-item]')?.dataset, loan=el.closest<HTMLElement>('[data-loan]')?.dataset.loan;
   const who=owner(), item=Number(g?.item||0);
   box.dataset.saving='1';
@@ -155,12 +170,16 @@ export function initGear(){
     const run=()=>void submit(box,btn,a);
     if(confirm[a])arm(btn,confirm[a],run);else run();
   });
+  // Keep the request inline. Flag an occupied range before submitting it.
   root.addEventListener('change',e=>{
-    const input=(e.target as Element).closest<HTMLInputElement>('#bGear [name=from]');
+    const input=(e.target as Element).closest<HTMLInputElement>('#bGear [type=date]');
     if(!input?.value)return;
     const until=input.form!.querySelector<HTMLInputElement>('[name=until]')!;
-    until.min=input.value;
-    if(until.value<input.value)until.value=input.value;
+    if(input.name==='from'){
+      until.min=input.value;
+      if(until.value<input.value)until.value=input.value;
+    }
+    availability(input.form!);
   });
   root.addEventListener('submit',e=>{
     const f=e.target as HTMLFormElement;

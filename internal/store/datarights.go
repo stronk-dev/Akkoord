@@ -123,12 +123,18 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("invaller_optin", `SELECT o.last_minute, coalesce(m.display_name || ' · ' || w.name, '') AS as_profile,
 		coalesce((SELECT group_concat(instrument, ', ') FROM invaller_instruments i WHERE i.account_id = o.account_id), '') AS instruments, o.updated_at
 		FROM invaller_optin o LEFT JOIN members m ON m.id = o.member_id LEFT JOIN workspaces w ON w.id = m.workspace_id WHERE o.account_id = ?`, acct)
-	// Nummers die ik ken (repertoire.go): my own list. Never a comparison
-	// result: none is stored.
-	// A temporary rate limit, exported without the pool fingerprint.
+	// Only the member's own inventory and borrowing data, never another borrower's dates.
+	q("gear", `SELECT w.name AS band,i.name,i.band_owned,i.archived FROM gear_items i
+  JOIN members m ON m.id=i.keeper JOIN workspaces w ON w.id=i.workspace_id
+  WHERE m.account_id=? AND m.removed_at IS NULL AND m.tier='lid' ORDER BY i.id`, acct)
+	q("gear_loans", `SELECT w.name AS band,i.name,l.first_day,l.last_day,l.state,l.changed_at FROM gear_loans l
+  JOIN gear_items i ON i.id=l.item_id JOIN members m ON m.id=l.borrower JOIN workspaces w ON w.id=i.workspace_id
+  WHERE m.account_id=? AND m.removed_at IS NULL AND m.tier='lid' ORDER BY l.id`, acct)
 	q("crew", `SELECT j.role,e.day,h.state FROM crew_helpers h JOIN crew_jobs j ON j.id=h.job_id
         JOIN events e ON e.id=j.event_id WHERE h.account_id=? ORDER BY e.day`, acct)
+	// A temporary rate limit, exported without the pool fingerprint.
 	q("jam_comparisons", `SELECT event_id, at FROM jam_comparisons WHERE account_id = ? ORDER BY at`, acct)
+	// Only the member’s own list. No comparison results are stored.
 	q("tunebook", `SELECT title, artist, created_at FROM tunebook WHERE account_id = ? ORDER BY id`, acct)
 	q("invaller_answers", `SELECT w.name AS band, q.kind, q.instrument, q.day, q.part, k.answer, k.answered_at, k.picked
 		FROM invaller_asks k JOIN invaller_requests q ON q.id = k.request_id JOIN workspaces w ON w.id = q.workspace_id WHERE k.account_id = ? ORDER BY k.id`, acct)
@@ -270,6 +276,11 @@ func (s *Store) BandData(ctx context.Context, ws int64) (BandExport, error) {
 		v, err = s.Rows(ctx, query, ws)
 		x.Docs[name] = v
 	}
+	q("gear", `SELECT i.id,i.name,i.band_owned,i.archived,m.display_name AS keeper FROM gear_items i
+  LEFT JOIN members m ON m.id=i.keeper WHERE i.workspace_id=? ORDER BY i.id`)
+	q("gear_loans", `SELECT l.id,l.item_id,b.display_name AS borrower,l.first_day,l.last_day,l.state,a.display_name AS changed_by,l.changed_at
+  FROM gear_loans l JOIN gear_items i ON i.id=l.item_id LEFT JOIN members b ON b.id=l.borrower
+  LEFT JOIN members a ON a.id=l.actor WHERE i.workspace_id=? ORDER BY l.id`)
 	q("band", `SELECT name, coalesce(slug, '') AS slug, bio, created_at FROM workspaces WHERE id = ?`)
 	q("members", `SELECT m.display_name AS name, m.tier, m.instrument, coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id), '') AS roles,
 		coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id AND r.usual = 1), '') AS usual,

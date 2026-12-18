@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"testing"
 	"time"
 
@@ -138,6 +139,25 @@ func TestGear(t *testing.T) {
 		t.Fatal(l)
 	}
 	change(c, q("archive", 0), 200)
+	// Band exports include receipts. A personal download is limited to the
+	// member's own items and requests, including when a borrower lost access.
+	for _, check := range []struct {
+		p          *client
+		path, file string
+		amp, pa    bool
+	}{
+		{c, "/api/band/export", "index.json", true, true},
+		{x, "/api/band/export", "index.json", false, false},
+		{b, "/api/account/export", "spullen.json", false, false},
+		{c, "/api/account/export", "spullen.json", true, true},
+	} {
+		code, body, _ := check.p.raw("GET", check.path, nil, nil)
+		want(t, code, 200)
+		data := unzip(t, body)[check.file]
+		if len(data) == 0 || bytes.Contains(data, []byte("Bass amp")) != check.amp || bytes.Contains(data, []byte(`"PA"`)) != check.pa {
+			t.Fatalf("gear export %s", check.path)
+		}
+	}
 	if len(board(c).Items) > 0 {
 		t.Fatal("archive")
 	}
