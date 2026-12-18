@@ -447,20 +447,22 @@ func (s *server) spotifyCallback(w http.ResponseWriter, r *http.Request) {
 		back("fout")
 		return
 	}
-	// Prove the account is on the app's user list with one cheap call: a
-	// Personal-tier app answers 403 for anyone the operator did not add.
-	req, _ := http.NewRequestWithContext(ctx, "GET", spotifyAPI+"/v1/me/playlists?limit=1", nil)
+	// Prove the account is on the app's user list with one cheap call that
+	// needs no scope (the market list; nothing about the person): an app in
+	// development mode answers 403 for anyone the operator did not add.
+	req, _ := http.NewRequestWithContext(ctx, "GET", spotifyAPI+"/v1/markets", nil)
 	req.Header.Set("Authorization", "Bearer "+t.Access)
 	code, body, err := l.http.send(req)
-	if code == 403 {
+	if code == 403 && strings.Contains(strings.ToLower(spotifyErrorText(body)), "regist") {
 		slog.Info("spotify link refused", "account", p.account, "reason", "not registered", "spotify", spotifyErrorText(body))
 		back("plek")
 		return
 	}
 	if err != nil || code != 200 {
-		slog.Info("spotify link failed", "account", p.account, "step", "probe", "status", code, "spotify", spotifyErrorText(body))
-		back("fout")
-		return
+		// Spotify answers some development-mode apps a bare 403 here. Only
+		// its own "not registered" stops the link; anything else is logged
+		// and the first real action reports what Spotify says then.
+		slog.Info("spotify link probe refused, linking anyway", "account", p.account, "status", code, "spotify", spotifyErrorText(body))
 	}
 	if !s.spotifyRow(ctx, p.account).linked && s.spotifySeatsUsed(ctx) >= cfg.Seats {
 		back("vol")
