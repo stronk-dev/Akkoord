@@ -2126,8 +2126,11 @@ landing page:
   *Annuleren* discards the preview. *Toepassen* checks its revision and
   reloads the choices on a concurrent edit.
   *Verwerking* shows up to 50 jobs, failures first. Each row gives the operation,
-  band, age, state and attempt. *Vernieuwen* refreshes just the list. *Opnieuw
-  proberen* queues a failed task again if the encoder is available. The list
+  band, age, state, attempt, the machine that ran it and how long a finished run
+  took. Filters narrow it to one task, one machine or only failures. *Vernieuwen*
+  refreshes just the list. *Opnieuw proberen* queues a failed task again if the
+  encoder is available; *Annuleren* (after a confirm) stops a waiting or running
+  task. The same list sits under Machines → *Wat draait waar*. The list
   leaves out recording titles, media links and diagnostics. On phones the state
   stays next to the operation, with retry beside the timing below.
 

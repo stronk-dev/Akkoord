@@ -7,7 +7,8 @@ import { icon } from './icons.ts';
 import { reauth } from './security.ts';
 import { onLive } from './live.ts';
 import { badgePills, bandStateText, type Badge } from './badges.ts';
-import { workerCSS, machinesLayout, serverCard, processingCard, storageCard, whereRows, type StorageWorker, type PlacementBand, type PlacementReport, type Placement, type JobPlacement, type MachineFacts } from './adminworkers.ts';
+import { workerCSS, machinesLayout, serverCard, processingCard, storageCard, whereRows, type StorageWorker, type PlacementBand, type PlacementReport, type MachineFacts } from './adminworkers.ts';
+import { drawPlacement, drawRuns, runsCSS, jobLabels } from './adminruns.ts';
 import { drawLinked, linkedCSS } from './adminmachines.ts';
 import { drawStemLoad, stemLoadCSS, type StemInfo } from './stemload.ts';
 import { drawPartPolicy, partPolicyCSS } from './partpolicy.ts';
@@ -67,6 +68,7 @@ ${dashboardStyle}
 ${stemLoadCSS}
 ${workerCSS}
 ${linkedCSS}
+${runsCSS}
 ${partPolicyCSS}
 #vAdmin{overflow:auto;width:100%;container:admin / inline-size}
 #vAdmin.active{display:block}
@@ -163,6 +165,8 @@ ${partPolicyCSS}
 .admWorker code{user-select:all;font-size:.86em}
 .admWorker .admPin{display:block;max-width:100%;margin-block:4px}
 #admStorage h4{margin:4px 0 0}
+.admderived{display:grid;gap:4px}
+.admderived:empty{display:none}
 #admStorage [data-audit-results]{display:grid;gap:6px;overflow-wrap:anywhere}
 #admStorage [data-audit-results]:empty{display:none}
 .admStorageUsage{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:10px}
@@ -177,26 +181,6 @@ ${partPolicyCSS}
  .admpl{grid-template-columns:minmax(0,1fr) auto;gap:10px}
  .admpl>:first-child{grid-column:1/-1}
  .admpl select,.admpl button{min-height:44px}
-}
-.admplacement{margin-block:12px}
-.admplace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:8px 16px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
-.admplace select{min-height:40px;max-width:100%}
-.admplacename,.admstay{display:flex;flex-direction:column;gap:2px;min-width:0}
-.admfb{display:block;min-width:0}
-@container admin (max-width:740px){
- .admplace{grid-template-columns:minmax(0,1fr)}
- .admplace select{min-height:44px;width:100%}
- .admfb:has(>[hidden]){display:none}
-}
-.admjob{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 9em 10em;gap:8px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
-.admjob .admpill{justify-self:start}
-.admjob button{justify-self:end}
-.admjob b,.admjob .small{display:block}
-.admjob b{line-height:1.35}
-@container admin (max-width:740px){
- .admjob{grid-template-columns:minmax(0,1fr) auto}
- .admjob .admpill{grid-row:1;grid-column:2;justify-self:end}
- .admjob button{min-height:40px}
 }
 .admcard .admreason{margin-block:4px}
 #admPlein .checks,#admAbout .checks{gap:4px}
@@ -1110,11 +1094,25 @@ async function drawMachines(panel:HTMLElement) {
     box.hidden=false;
     drawStemLoad(box,h,health);
   };
-  await Promise.all([load(),drawLinked($('admLinked'),adm),drawStorage($('admStorage')),drawPlacement($('admPlacement')),
+  await Promise.all([load(),drawLinked($('admLinked'),adm),drawStorage($('admStorage')),drawPlacement($('admPlacement'),adm,j=>observe($('admPlacement'),{jobs:j})),
+    drawRuns($('admRunList'),{...runs(),title:'Taken'}),
     catalogueWhere($('admCatWhere'),adm,saved,where=>observe(panel,{catalogue:where}))]);
 }
+interface DerivedBand { id:number; band:string; proxy:number; peaks:number; short:number; chapter:number; video:number; images:number }
+// What one band's derived files take, by kind: no titles, no per-recording list.
+function derivedLine(d:DerivedBand|undefined) {
+  if(!d)return '';
+  const parts:[string,number][]=[['Luisterkopieën',d.proxy],['Golfvormen',d.peaks],['Ingekorte versies',d.short],['Hoofdstuk-downloads',d.chapter],['Videokopieën',d.video],['Weergaven, miniaturen en posters',d.images]];
+  const total=parts.reduce((n,[,b])=>n+b,0);
+  return `<b>Afgeleide bestanden van deze band · ${storageSize(total)}</b>
+    <span>${parts.map(([l,b])=>`${l} ${storageSize(b)}`).join(' · ')}</span>
+    <span>Blijven op deze server. Akkoord maakt ze opnieuw uit de originelen.</span>
+    <span><button type="button" class="sm" data-derive>Opnieuw maken wat ontbreekt</button></span>`;
+}
 async function drawStorage(box:HTMLElement, band=0, fixed=false) {
+  const derivedReq=fixed?null:adm<{bands:DerivedBand[]}>('GET','/api/admin/storage/derived');
   const r=await adm<PlacementReport>('GET','/api/admin/storage');
+  const derived=derivedReq?(await derivedReq):null;
   if(!fixed)observe(box,{placement:r.ok?r.j:null});
   if(!r.ok){box.textContent='Opnameopslag laden lukte niet.';return}
   const data=r.j;
@@ -1159,7 +1157,7 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
     ${!fixed?`<div class="admrow"><button class="sm" type="button" data-audit>Lokale bestanden controleren</button></div><div class="small" aria-live="polite" data-audit-results></div>`:''}
     <form class="admpl"><div><b>Hele server</b><span class="small">Voor bands zonder eigen keuze</span></div>${pick(data.default)}${save}</form>
     ${data.bands.length?`<form class="admpl"><label class="small"><span>Band</span><select name="band">${data.bands.map(b=>`<option value="${b.id}" ${b.id===band?'selected':''}>${esc(b.band)}</option>`).join('')}</select></label>
-    <div></div>${save}</form><p class="small" role="status"></p>`:''}`;
+    <div></div>${save}</form><p class="small" role="status"></p><p class="small admderived" data-derived></p>`:''}`;
   bindStorageAudit(box);
   const [global,one]=box.querySelectorAll<HTMLFormElement>('form');
   if(fixed) {
@@ -1195,45 +1193,20 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
     one.querySelector('div')!.innerHTML=pick(b.override,true);
     bind(one,b.id,b.override);
     box.querySelector('[role=status]')!.textContent=`${b.Total} ${b.Total===1?'opname':'opnames'} · ${b.Local} lokaal · ${b.Remote} gecontroleerd ${worker?'op de opslagmachine':'in S3'}`+(b.Failed?` · ${b.Failed} mislukt, zie Verwerking`:'');
+    const extra=box.querySelector<HTMLElement>('[data-derived]');
+    if(extra&&derived?.ok){
+      extra.innerHTML=derivedLine(derived.j.bands.find(d=>d.id===b.id));
+      const again=extra.querySelector<HTMLButtonElement>('[data-derive]');
+      if(again)again.onclick=async()=>{
+        again.disabled=true;
+        const res=await adm('POST','/api/admin/storage/derived',{});
+        toast(res.ok?'Ontbrekende bestanden worden gemaakt. Bekijk de voortgang bij Wat draait waar.':'Dat lukte niet. Probeer het later opnieuw.');
+      };
+    }
   };
   one.querySelector<HTMLSelectElement>('[name=band]')!.onchange=show;
   show();
 }
-
-interface Job { id:number; kind:string; state:string; band:string; since:number; attempt:number; retry:boolean; runner?:string; reason?:string }
-const runnerLabels:Record<string,string> = { local:'Deze server', worker:'Bewerkingsmachine', stems:'Bewerkingsmachine', storage:'Deze server', 'fake-parts':'Deze server' };
-const reasonLabels:Record<string,string> = { decode:'bestand kon niet gelezen worden', input:'bestand kon niet gelezen worden', encode:'kopie maken mislukte', gpu:'videokaart', disk:'schijf vol', timeout:'duurde te lang', cancelled:'geannuleerd' };
-const modeLabels:Record<Placement['mode'],string> = { app:'Deze server', auto:'Machine, anders deze server', worker:'Alleen op een machine' };
-const fallbacks=[30,60,120,300,600,1800];
-const secs=(n:number)=>n<60?`${n} s`:`${Math.round(n/60)} min`;
-const jobLabels:Record<string,string> = {
-  align: 'Timing schatten', 'align-vocal':'Zang uitlijnen', probe: 'Duur en formaat lezen', peaks: 'Golfvorm maken', proxy: 'Luisterkopie maken', short: 'Ingekorte versie maken',
-  chapter: 'Hoofdstuk exporteren', publish: 'Takes publiceren', parts: 'Partijen maken', storage: 'Opname kopiëren en controleren', mprep: 'Foto of video verwerken', mstream: 'Videokopie maken'
-};
-// One line per kind: what it makes and why a member would notice it.
-const jobHelp:Record<string,string> = {
-  probe: 'Leest na een upload de precieze duur en het formaat van het bestand.',
-  peaks: 'Maakt de golfvorm die je boven een opname ziet en waarmee je zoekt.',
-  proxy: 'Maakt een lichte, gelijkmatig luide kopie om te beluisteren; het origineel blijft bewaard.',
-  short: 'Maakt een ingekorte versie zonder de stiltes en het gepraat tussen nummers.',
-  chapter: 'Zet één hoofdstuk (een nummer uit een sessie) om naar een los bestand om te downloaden.',
-  publish: 'Maakt van gekozen hoofdstukken losse takes die de band kan beluisteren.',
-  align: 'Schat waar de secties en regels van het liedje in de opname vallen, als voorstel voor Uitlijnen.',
-  'align-vocal': 'Gebruikt de zangpartij om de regels van het liedje preciezer op de opname te leggen.',
-  parts: 'Splitst een opname in partijen (zang, drums, bas, rest) met het AI-model op de bewerkingsmachine.',
-  storage: 'Kopieert een opname naar de tweede opslag en controleert of de kopie klopt.',
-  mprep: 'Draait een foto of video recht, verkleint hem en haalt locatiegegevens weg.',
-  mstream: 'Maakt een videokopie die op elke telefoon en browser afspeelt.',
-};
-// Why a kind cannot move to the processing machine (yet).
-const stayReason:Record<string,string> = {
-  probe: 'Draait waar het bestand binnenkomt: leest alleen het begin van het bestand.',
-  align: 'Blijft voorlopig op deze server.',
-  'align-vocal': 'Blijft voorlopig op deze server.',
-  mprep: 'Blijft op deze server: foto’s en video’s met locatiegegevens gaan niet naar een andere machine.',
-  mstream: 'Kan later naar een machine met videokaart.',
-};
-const states:Record<string,string> = { failed: 'Mislukt', queued: 'Wacht', leased: 'Bezig', done: 'Klaar' };
 
 // The queue survives a disabled processor and an offline worker. Update both
 // cards in place so a new heartbeat never discards an open policy preview.
@@ -1252,71 +1225,8 @@ function updateQueue(panel: HTMLElement) {
   }
 }
 
-// Where each kind may run: one select per kind, saved on change with its revision.
-async function drawPlacement(box: HTMLElement) {
-  const r = await adm<JobPlacement>('GET', '/api/admin/job-placement');
-  observe(box,{jobs:r.ok?r.j:null});
-  if (!box.isConnected) return;
-  if (!r.ok) { box.innerHTML='<p class="small">Plaatsing laden lukte niet.</p>'; return }
-  const {kinds, worker, supported} = r.j;
-  const can = worker.map(k=>jobLabels[k]||k);
-  box.innerHTML = `<p class="small" data-worker-kinds>${can.length?`Bewerkingsmachine kan nu: ${esc(can.join(' · '))}.`:'Geen machine die bewerkingen aanbiedt. Alles draait op deze server.'}</p>
-    ${kinds.map(p=>`<div class="admplace" data-kind="${esc(p.kind)}">
-      <span class="admplacename"><b>${esc(jobLabels[p.kind]||p.kind)}</b>${jobHelp[p.kind]?`<span class="small" data-help>${esc(jobHelp[p.kind])}</span>`:''}</span>
-      ${supported.includes(p.kind)?`<select aria-label="Plaats voor ${esc(jobLabels[p.kind]||p.kind)}" data-mode>${(Object.keys(modeLabels) as Placement['mode'][]).map(m=>`<option value="${m}"${m===p.mode?' selected':''}>${esc(modeLabels[m])}</option>`).join('')}</select>
-      <span class="admfb"><select aria-label="Terugvallen na" data-fallback${p.mode==='auto'?'':' hidden'}>${[...new Set([...fallbacks,p.fallback_s])].sort((a,b)=>a-b).map(n=>`<option value="${n}"${n===p.fallback_s?' selected':''}>Terugvallen na ${secs(n)}</option>`).join('')}</select></span>`
-      :`<span class="admstay" data-stay><b>Deze server</b><span class="small">${esc(stayReason[p.kind]||'Kan niet naar een machine.')}</span></span><span></span>`}
-      <span class="small">${p.queued} wacht · ${p.leased} bezig · ${p.failed} mislukt</span>
-    </div>`).join('')}
-    <p class="small">Wijzigen raakt lopende taken niet. Partijen draaien altijd op de bewerkingsmachine.</p>`;
-  for (const row of box.querySelectorAll<HTMLElement>('.admplace')) {
-    if (row.querySelector('[data-stay]')) continue;
-    const p = kinds.find(k=>k.kind===row.dataset.kind)!;
-    const mode = row.querySelector<HTMLSelectElement>('[data-mode]')!, fb = row.querySelector<HTMLSelectElement>('[data-fallback]')!;
-    const save = async () => {
-      let body:any = {mode:mode.value, fallback_s:Number(fb.value), rev:p.rev};
-      let res = await adm<any>('PUT', '/api/admin/job-placement/'+encodeURIComponent(p.kind), body);
-      if (res.status===409 && res.j?.confirm) {
-        const ok = await modal({title:'Alleen op een machine?', icon:'warn', note:'Deze taken wachten tot een machine ze kan doen. Musici zien dat het wacht.', ok:'Toch instellen'});
-        if (ok!=='ok' && ok!==true) { void drawPlacement(box); return }
-        res = await adm<any>('PUT', '/api/admin/job-placement/'+encodeURIComponent(p.kind), {...body, confirm:true});
-      }
-      toast(res.ok?'Plaats opgeslagen.':res.status===409?'Iemand anders wijzigde dit. Opnieuw geladen.':'Opslaan lukte niet.');
-      void drawPlacement(box);
-    };
-    mode.onchange = save; fb.onchange = save;
-  }
-}
-
-async function drawJobs(body: HTMLElement, kind=body.dataset.kind||'') {
-  body.dataset.kind=kind;
-  const r = await adm<Job[]>('GET', '/api/admin/jobs'+(kind?'?kind='+encodeURIComponent(kind):''));
-  if (!body.isConnected||body.dataset.kind!==kind) return;
-  const rows = r.ok ? r.j.map(j => `<div class="admjob" data-job="${j.id}">
-    <div><b${jobHelp[j.kind]?` title="${esc(jobHelp[j.kind])}"`:''}>${esc(jobLabels[j.kind] || j.kind)}</b><span class="small">${esc(j.band)}</span></div>
-    <div class="small">${ago(Math.max(0, Math.floor((Date.now() - j.since)/1000)))} geleden${j.attempt ? `<span class="small">Poging ${j.attempt}${j.runner&&runnerLabels[j.runner]?` · <span data-runner>${esc(runnerLabels[j.runner])}</span>`:''}</span>` : ''}</div>
-    <span${j.state==='queued' && j.kind==='parts'?' data-parts-wait':''} class="admpill${j.state === 'failed' ? ' warn' : ''}">${esc(states[j.state] || j.state)}${j.state==='failed'&&j.reason&&reasonLabels[j.reason]?` · ${esc(reasonLabels[j.reason])}`:''}</span>
-    ${j.retry ? `<button type="button" class="sm" data-retry="${j.id}">Opnieuw proberen</button>` : ''}
-  </div>`).join('') : '';
-  body.innerHTML = `<div class="admrow"><h3 class="grow">${icon('list')} Verwerking</h3>
-      <select aria-label="Taken tonen"><option value="">Alle taken</option><option value="parts">Partijen</option><option value="storage">Opslag</option></select><button class="sm" data-refresh>Vernieuwen</button></div>
-    <div aria-live="polite">${rows || `<p class="small">${r.ok ? 'Nog geen taken.' : 'Laden lukte niet.'}</p>`}</div>
-    ${r.ok && r.j.length === 50 ? '<p class="small">Maximaal 50 taken. Mislukte taken staan bovenaan.</p>' : ''}`;
-  updateQueue(body);
-  const selector=body.querySelector('select')!;
-  selector.value=kind;
-  selector.onchange=()=>void drawJobs(body,selector.value);
-  body.querySelectorAll<HTMLButtonElement>('button[data-retry],button[data-refresh]').forEach(btn => {
-    btn.onclick = async () => {
-      body.querySelectorAll<HTMLButtonElement>('button[data-retry],button[data-refresh]').forEach(b => b.disabled = true);
-      if (btn.dataset.retry) {
-        const res = await adm('POST', '/api/admin/jobs/'+btn.dataset.retry+'/retry', {});
-        toast(res.ok ? 'Taak opnieuw ingepland.' : 'Opnieuw starten lukte niet. Controleer of de taak nog actueel is.');
-      }
-      await drawJobs(body);
-    };
-  });
-}
+const runs=()=>({adm, ago, title:'Verwerking', after:updateQueue});
+function drawJobs(body:HTMLElement, kind?:string) { return drawRuns(body, runs(), kind) }
 
 async function drawHealth(body: HTMLElement) {
   const r = await adm<Health>('GET', '/api/admin/health');

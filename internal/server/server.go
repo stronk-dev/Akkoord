@@ -69,8 +69,9 @@ type server struct {
 	// optional ffmpeg (ffmpeg.go, recjobs.go): "" disables the server derivations
 	ff        tools
 	jobs      *jobRunner
-	rates     rateCache  // measured job rates for members' estimates (procview.go)
-	retries   retryLimit // members' retries of failed derivations
+	rates     rateCache   // measured job rates for members' estimates (procview.go)
+	retries   retryLimit  // members' retries of failed derivations
+	remakes   remakeLimit // members' "make again" of derived files (recfiles.go)
 	transfers *jobRunner
 	parts     *jobRunner
 	stems     *stemsBridge
@@ -361,6 +362,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("PATCH /api/practice/work/{id}", s.auth(s.patchWork))
 	mux.Handle("DELETE /api/practice/work/{id}", s.auth(s.deleteWork))
 	s.recordingRoutes(mux)
+	s.recFileRoutes(mux)
 	s.sessionRoutes(mux)
 	s.libraryRoutes(mux)
 	s.overlegRoutes(mux)
