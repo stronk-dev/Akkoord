@@ -26,7 +26,6 @@ type songLookupStatus struct {
 	YouTubeRemaining int   `json:"youtube_remaining"`
 	YouTubeLimit     int   `json:"youtube_limit"`
 	Deezer           bool  `json:"deezer"`
-	NonCommercial    bool  `json:"noncommercial"`
 }
 
 const youtubeSearchLimit = 100
@@ -74,7 +73,7 @@ func (s *server) lookupKeys(ctx context.Context) (songLookupKeys, string, error)
 
 func (s *server) lookupStatus(ctx context.Context, k songLookupKeys) songLookupStatus {
 	v := songLookupStatus{Rev: k.Rev, Spotify: k.SpotifyID != "" && k.SpotifySecret != "", YouTube: k.YouTubeKey != "",
-		YouTubeLimit: youtubeSearchLimit, Deezer: k.Deezer, NonCommercial: s.st.CatalogueNonCommercial(ctx)}
+		YouTubeLimit: youtubeSearchLimit, Deezer: k.Deezer}
 	var d struct {
 		Day  string
 		Used int

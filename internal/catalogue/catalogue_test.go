@@ -88,10 +88,6 @@ func TestCatalogueChords(t *testing.T) {
 		t.Fatal(rows, err)
 	}
 	c := Config{Chordonomicon: true}
-	if got := Charts(ctx, dir, c, "a", "b", track); len(got) != 0 {
-		t.Fatal("noncommercial required")
-	}
-	c.NonCommercial = true
 	for _, bad := range []string{"", track[:21], "https://example.net/track/" + track, "https://open.spotify.com/album/" + track} {
 		if got := Charts(ctx, dir, c, "a", "b", bad); len(got) != 0 {
 			t.Fatal("unexpected id match", bad)

@@ -151,11 +151,12 @@ MusicBrainz core data, MetaBrainz Foundation and contributors. CC0 1.0.
 https://musicbrainz.org/doc/About/Data_License
 https://creativecommons.org/publicdomain/zero/1.0/
 
-Chordonomicon, Kantarelis et al. CC BY-NC 4.0 (non-commercial use only).
+Chordonomicon, Kantarelis et al. CC BY-NC 4.0.
 https://huggingface.co/datasets/ailsntua/Chordonomicon
 https://creativecommons.org/licenses/by-nc/4.0/
 Spotify track ID matching. Chord notation converted, section tags and
-unsupported symbols omitted. No timing data.
+unsupported symbols omitted. No timing data. Used only for chord search,
+which is free in every plan and never part of a paid feature.
 
 ChoCo v1.0.0, de Berardinis et al. CC BY 4.0 collections only.
 https://doi.org/10.5281/zenodo.7706751

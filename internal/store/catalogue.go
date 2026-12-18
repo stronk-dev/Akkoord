@@ -28,10 +28,6 @@ func loadCatalogue(ctx context.Context, q queryer) (catalogue.Config, error) {
 func (s *Store) Catalogue(ctx context.Context) (catalogue.Config, error) {
 	return loadCatalogue(ctx, s.DB)
 }
-func (s *Store) CatalogueNonCommercial(ctx context.Context) bool {
-	c, err := s.Catalogue(ctx)
-	return err == nil && c.NonCommercial
-}
 func (s *Store) SetCatalogue(ctx context.Context, a Actor, c catalogue.Config) error {
 	if !c.Valid() {
 		return ErrConflict

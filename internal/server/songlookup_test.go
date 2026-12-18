@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -47,7 +48,7 @@ func TestSongLookupAdmin(t *testing.T) {
 	makeAdmin(t, st, a)
 	var status songLookupStatus
 	want(t, a.do("GET", admin, nil, &status), 200)
-	if status.Rev != 0 || status.Spotify || status.YouTube || status.Deezer || status.NonCommercial || status.YouTubeRemaining != 100 {
+	if status.Rev != 0 || status.Spotify || status.YouTube || status.Deezer || status.YouTubeRemaining != 100 {
 		t.Fatal(status)
 	}
 	want(t, a.do("PUT", admin, map[string]any{"rev": 0, "spotify_id": "testkey12345"}, nil), 400)
@@ -59,7 +60,7 @@ func TestSongLookupAdmin(t *testing.T) {
 	}
 	want(t, a.do("PUT", admin, cfg, nil), 409)
 	want(t, a.do("GET", admin, nil, &status), 200)
-	if status.Rev != 1 || !status.Spotify || !status.YouTube || !status.Deezer || status.NonCommercial {
+	if status.Rev != 1 || !status.Spotify || !status.YouTube || !status.Deezer {
 		t.Fatal(status)
 	}
 	s := &server{st: st}
@@ -82,20 +83,28 @@ func TestSongLookupAdmin(t *testing.T) {
 	if youtubeDay(time.Date(2026, 1, 1, 7, 30, 0, 0, time.UTC)) != "2025-12-31" || youtubeDay(time.Date(2026, 7, 1, 7, 30, 0, 0, time.UTC)) != "2026-07-01" {
 		t.Fatal("Pacific quota day")
 	}
+	// Song lookup is free in every plan: configured Deezer and Spotify are
+	// consulted without any server declaration.
+	var hosts sync.Map
 	c := lookupClient{transport: lookupFixture(func(req *http.Request) (int, string, http.Header) {
+		hosts.Store(req.URL.Host, true)
 		switch req.URL.Host {
 		case "itunes.apple.com":
 			return 200, `{"results":[{"trackName":"Zand","artistName":"Zout","trackTimeMillis":101530,"releaseDate":"2013-01-01"}]}`, nil
-		case "musicbrainz.org":
-			return 503, "", nil
+		case "api.deezer.com":
+			return 200, `{"data":[]}`, nil
 		default:
-			t.Error("commercially restricted provider called")
-			return 400, "", nil
+			return 503, "", nil
 		}
 	})}
 	items := s.findSong(ctx, &c, lookupQuery{Title: "Zand", Artist: "Zout"})
-	if len(items.Results) != 1 || items.Results[0].Duration != 102 || items.Results[0].Year != 2013 || len(items.Warnings) != 1 {
+	if len(items.Results) != 1 || items.Results[0].Duration != 102 || items.Results[0].Year != 2013 {
 		t.Fatal(items)
+	}
+	for _, host := range []string{"api.deezer.com", "accounts.spotify.com"} {
+		if _, ok := hosts.Load(host); !ok {
+			t.Fatal("provider not consulted", host)
+		}
 	}
 	want(t, a.do("PUT", admin, map[string]any{"rev": 1, "spotify_id": "", "spotify_secret": "", "youtube_key": "", "deezer": false}, &status), 200)
 	if status.Spotify || status.YouTube || status.Deezer || status.YouTubeRemaining != 99 {

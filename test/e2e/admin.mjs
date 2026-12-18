@@ -174,10 +174,8 @@ try {
   await A.send('Page.bringToFront');
   await A.go('/beheer');
   await tab(A,'server');
-  check(await A.until(`return !!document.querySelector('#admDiscovery [name=youtube_key]') && !!document.querySelector('#admIndex [name=chordonomicon]:disabled') && !document.querySelector('#admIndex :checked[type=checkbox]')`),'search keys are write-only and datasets default off');
-  await A.ev(`document.querySelector('#admIndex [name=noncommercial]').click()`);
-  check(await A.ev(`return !document.querySelector('#admIndex [name=chordonomicon]').disabled && document.querySelector('#admDiscovery [name=deezer]').matches(':disabled')`),'unsaved operator settings do not enable providers');
-  await A.ev(`document.querySelector('#admIndex [name=noncommercial]').click()`);
+  check(await A.until(`return !!document.querySelector('#admDiscovery [name=youtube_key]') && !!document.querySelector('#admIndex [name=chordonomicon]') && !document.querySelector('#admIndex :checked[type=checkbox]')`),'search keys are write-only and datasets default off');
+  check(await A.ev(`return !document.querySelector('#admCatalogue [name=noncommercial]') && !document.querySelector('#admCatalogue input:disabled') && /gratis voor elke band/i.test(document.querySelector('#admCatalogue').textContent)`),'chord search, Chordonomicon, Deezer and Spotify need no server declaration and are free in every plan');
   for(const [w,h] of [[1440,900],[390,844]]){
     await A.size(w,h);
     await A.ev(`document.querySelector('#admCatalogue').scrollIntoView();await new Promise(r=>setTimeout(r,180))`);

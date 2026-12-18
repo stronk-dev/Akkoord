@@ -37,8 +37,8 @@ The bar on every page (deploy.sh sets one during a deploy):
   notice -clear                 take it away
 Optional local music catalogue:
   refresh-index [-musicbrainz=true|false] [-scope links|all]
-                [-chordonomicon=true|false] [-noncommercial=true|false]
-                [-choco=true|false] [-cadence weekly|monthly] [-configure-only]
+                [-chordonomicon=true|false] [-choco=true|false]
+                [-cadence weekly|monthly] [-configure-only]
 Storage:
   check-recordings -data PATH -recordings DIR
                                 compare local files and known checksums, read only
