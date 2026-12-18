@@ -860,3 +860,15 @@ internal/store/invaller.go       thuis
 internal/store/gesprekken.go     thuis
 internal/store/trust.go          thuis
 internal/store/conversations.go  thuis
+
+# ---- Long-unused accounts in Beheer (U17) ----
+internal/store/inactive.go      inactive admin
+internal/server/inactive_test.go NONE
+internal/server/memoriam.go     inactive
+internal/server/policy.go       inactive
+internal/server/admin.go        inactive
+internal/store/admin.go         inactive
+internal/store/admin_pages.go   inactive
+internal/store/datarights.go    inactive
+web/src/app/beheer.ts           inactive
+test/e2e/inactive.mjs           SELF

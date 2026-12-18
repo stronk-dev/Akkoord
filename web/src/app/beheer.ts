@@ -17,7 +17,7 @@ import { drawServerTab } from './about.ts';
 import { drawMailAdmin } from './adminmail.ts';
 
 interface Pause { on: boolean; message: string }
-interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number; push: boolean; public_agenda: boolean; default_plan: string; plan_grace_days: number }
+interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number; push: boolean; public_agenda: boolean; default_plan: string; plan_grace_days: number; inactive_months: number }
 type Parts = 'auto'|'request'|'off';
 interface Features { parts: Parts; video:boolean; alignment:boolean; live:boolean }
 interface Ceilings extends Omit<Features,'parts'> { parts_workspace?:number; parts:boolean; parts_online:boolean; media:boolean; max_recording_mb:number; max_media_mb:number; media_quota_mb:number }
@@ -32,7 +32,7 @@ interface PlanReq { id: number; band: number; band_name: string; current_plan: s
 interface Req { id: number; state: string; name: string; band: string; note: string; contact?: string; created: number; expires: number; decided_by?: string; decided_at?: number; decision_note?: string; same_client: number; band_id?: number }
 interface BandState { state: 'active' | 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend'; note?: string; since?: number }
 interface ABand { rev:number; effective:Features; overrides:Partial<Features>; recordings:number; media:number; id: number; name: string; slug: string; members: number; storage: number; parts_bytes?: number; plan: string; allowed: boolean; status: BandState; created: number; last_active?: number; badges: Badge[]; invite_review?: boolean; plan_until?: number }
-interface Acct { email?:string; has_password:boolean; passkeys:number; last_active?:number; id: number; name: string; names: string[]; bands: string[]; username?: string; admin: boolean; created: number; trust?: Trust; mediator?: boolean; deleted?: boolean }
+interface Acct { email?:string; has_password:boolean; passkeys:number; last_active?:number; id: number; name: string; names: string[]; bands: string[]; username?: string; admin: boolean; created: number; trust?: Trust; mediator?: boolean; deleted?: boolean; last_lid?: string[] }
 interface Entry { category:string; id: number; at: number; actor: string; action: string; target: string; detail?: string }
 interface Plein { id: number; title: string; kind: string; about?: string; audience: string; state: string; owner: string; slow: number; moderators: { name: string; band: string }[] }
 interface History extends ModEntry { category:string; plein?:number; snapshot?:string }
@@ -59,7 +59,7 @@ const ACTION: Record<string, string> = {
   request_approve: 'aanvraag goedgekeurd', request_reject: 'aanvraag afgewezen',
   catalogue:'muziekcatalogus',song_lookup:'zoekdiensten',spotify_link:'spotify koppelen per lid',about: 'over deze server', notice: 'mededeling', notice_clear: 'mededeling weg',
   'plein-create': 'plein gemaakt', 'plein-open': 'plein goedgekeurd', 'plein-afgewezen': 'plein afgewezen', 'plein-update': 'plein bijgewerkt',
-  account_delete: 'account verwijderd (door zichzelf)', account_delete_kin: 'account verwijderd (voor nabestaanden)', band_memoriam: 'in memoriam gezet', band_memoriam_undo: 'in memoriam teruggedraaid', band_orphaned: 'band zonder lid, alleen-lezen', policy: 'beleid gewijzigd', policy_reset: 'beleid terug naar sjabloon',
+  account_delete: 'account verwijderd (door zichzelf)', account_delete_kin: 'account verwijderd (voor nabestaanden)', account_delete_inactive: 'account verwijderd (lang niet gebruikt)', band_memoriam: 'in memoriam gezet', band_memoriam_undo: 'in memoriam teruggedraaid', band_orphaned: 'band zonder lid, alleen-lezen', policy: 'beleid gewijzigd', policy_reset: 'beleid terug naar sjabloon',
   problem_done: 'melding afgehandeld', problem_open: 'melding weer open',
 };
 
@@ -845,17 +845,22 @@ function badgeDialog(b: ABand, done: () => void) {
 // ---------- admins ----------
 async function drawAdmins(body: HTMLElement) {
   const ui=list({title:'Accounts',form:'admAcctQ',placeholder:'Naam, gebruikersnaam of band',band:true,account:true,
-    categories:{'':'Alle',admin:'Beheerders',probation:'Proeftijd',frozen:'Bevroren',mediator:'Bemiddelaars',member:'Geen beheerder'},sorts:{name:'Naam',activity:'Laatst actief',newest:'Nieuwste eerst'}});
+    categories:{'':'Alle',admin:'Beheerders',probation:'Proeftijd',frozen:'Bevroren',mediator:'Bemiddelaars',member:'Geen beheerder',inactive:'Lang niet gebruikt'},sorts:{name:'Naam',activity:'Laatst actief',newest:'Nieuwste eerst'}});
   const r=await adm<Page<Acct>>('GET','/api/admin/accounts?'+ui.query);
   if (!body.isConnected) return;
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
-  body.innerHTML = `${ui.controls(r.j)}<p class="small">Beheerders kunnen elkaar toevoegen en intrekken. De laatste beheerder blijft. Iedereen die dit aangaat krijgt een melding.</p>
+  const idle = ui.fields.category === 'inactive', months = ov!.config.inactive_months;
+  // Lang niet gebruikt (U17): nothing goes on its own; the admin decides per account.
+  const idleNote = `<div class="admcard" id="admIdle"><p class="small">Accounts waarop ${months} maanden niemand is ingelogd of iets heeft geopend. Er verdwijnt niets vanzelf: jij beslist per account. Verwijderen werkt als Account verwijderen: wat iemand voor een band maakte, blijft bij die band onder diens naam. Dit getal staat ook in je privacytekst (${link('Publiek → Beleid','publiek',{view:'beleid'})}).</p>
+      <form class="admrow" id="admIdleForm"><label class="field"><span>Na hoeveel maanden</span><input type="number" name="months" min="3" max="120" required value="${months}"></label><button class="sm">Opslaan</button></form></div>`;
+  body.innerHTML = `${ui.controls(r.j)}${idle ? idleNote : '<p class="small">Beheerders kunnen elkaar toevoegen en intrekken. De laatste beheerder blijft. Iedereen die dit aangaat krijgt een melding.</p>'}
     <div class="admgrid" id="admAccts">${r.j.items.map(a => `<div class="admcard" data-acct="${a.id}"><h3>${esc(a.name)}${a.admin ? ' <span class="admpill warn">Beheerder</span>' : ''}${a.mediator ? ' <span class="admpill" data-mediator-pill>Bemiddelaar</span>' : ''}${a.id === ov!.me ? ' <span class="admpill">jij</span>' : ''}${a.deleted ? ' <span class="admpill" data-deleted>verwijderd</span>' : ''}</h3>
       <p class="small">${esc(a.bands.join(', ') || 'geen band')}${a.names.length > 1 ? ' · ook bekend als ' + esc(a.names.slice(1).join(', ')) : ''}${a.username ? ' · gebruikersnaam ' + esc(a.username) : ''} · account ${a.id}</p>
-      <p class="small">${a.passkeys||0} passkeys · ${a.has_password?'wachtwoord ingesteld':'geen wachtwoord'}${a.email?` · e-mail <span data-email>${esc(a.email)}</span>`:''}${a.last_active?' · actief '+day(a.last_active):''} · ${link('Logboek','logboek',{account:a.id})}</p>
+      <p class="small">${a.passkeys||0} passkeys · ${a.has_password?'wachtwoord ingesteld':'geen wachtwoord'}${a.email?` · e-mail <span data-email>${esc(a.email)}</span>`:''}${a.last_active?` · <span data-last-active>${idle?'laatst gebruikt':'actief'} ${day(a.last_active)}</span>`:''} · ${link('Logboek','logboek',{account:a.id})}</p>
+      ${idle && a.last_lid?.length ? `<p class="small" data-last-lid>Laatste lid van ${esc(a.last_lid.join(', '))}: verwijderen zet die band op alleen-lezen.</p>` : ''}
       ${trustLine(a)}
       <label class="check small admmed" data-tip="Bemiddelaar: ziet aanvragen van organisatoren via /avond, vraagt boekbare bands en stelt de afspraken van de avond op. Los van beheerder."><input type="checkbox" data-mediator="${a.id}"${a.mediator ? ' checked' : ''}> Bemiddelaar</label>
-      <div class="admrow">${a.admin ? `<button class="sm" data-revoke="${a.id}">Intrekken</button>` : `<button class="sm pri" data-grant="${a.id}">Beheerder maken</button>`}${a.trust?.probation_until ? `<button class="sm" data-lift="${a.id}">Proeftijd opheffen</button>` : ''}${a.trust?.frozen_until ? `<button class="sm" data-unfreeze="${a.id}">Bevriezing opheffen</button>` : ''}${a.id !== ov!.me && !a.deleted ? `<button class="sm danger" data-kin="${a.id}" data-tip="Als iemand is overleden en nabestaanden erom vragen">Verwijderen voor nabestaanden…</button>` : ''}</div></div>`).join('')}</div>${ui.paging(r.j)}`;
+      <div class="admrow">${a.admin ? `<button class="sm" data-revoke="${a.id}">Intrekken</button>` : `<button class="sm pri" data-grant="${a.id}">Beheerder maken</button>`}${a.trust?.probation_until ? `<button class="sm" data-lift="${a.id}">Proeftijd opheffen</button>` : ''}${a.trust?.frozen_until ? `<button class="sm" data-unfreeze="${a.id}">Bevriezing opheffen</button>` : ''}${idle && a.id !== ov!.me && !a.deleted ? `<button class="sm danger" data-idle="${a.id}">Verwijderen…</button>` : ''}${a.id !== ov!.me && !a.deleted ? `<button class="sm danger" data-kin="${a.id}" data-tip="Als iemand is overleden en nabestaanden erom vragen">Verwijderen voor nabestaanden…</button>` : ''}</div></div>`).join('')}</div>${ui.paging(r.j)}`;
   ui.bind(body);
   // The Bemiddelaar role: a plain switch, separate from admin (mediation.go).
   body.querySelectorAll<HTMLInputElement>('[data-mediator]').forEach(c => c.onchange = async () => {
@@ -864,7 +869,23 @@ async function drawAdmins(body: HTMLElement) {
     if (saved(await adm('PUT', `/api/admin/accounts/${c.dataset.mediator}/mediator`, { on }), on ? 'Bemiddelaar gemaakt.' : 'Geen bemiddelaar meer.')) drawAdmins(body);
     else { c.checked = !on; c.disabled = false }
   });
+  const idleForm = body.querySelector<HTMLFormElement>('#admIdleForm');
+  if (idleForm) idleForm.onsubmit = async e => {
+    e.preventDefault();
+    const n = +(idleForm.elements.namedItem('months') as HTMLInputElement).value;
+    if (saved(await adm('PUT', '/api/admin/numbers', { inactive_months: n }), 'Opgeslagen.')) { ov!.config.inactive_months = n; drawAdmins(body) }
+  };
   body.onclick = async e => {
+    const gone = (e.target as HTMLElement).closest<HTMLElement>('[data-idle]');
+    if (gone) {
+      const a = r.j.items.find(x => x.id === +gone.dataset.idle!);
+      if (!a) return;
+      const v = await modal({ title: `${a.name} verwijderen?`, icon: 'warn', ok: 'Account verwijderen', field: { label: 'Typ verwijderen om te bevestigen' },
+        note: `${esc(a.name)} kan daarna niet meer inloggen. Naam, liedjes, opnames en berichten blijven bij de bands.${a.last_lid?.length ? ' ' + esc(a.last_lid.join(', ')) + ' heeft dan geen lid meer en wordt alleen-lezen.' : ''} Dit kan niet terug.` });
+      if (typeof v !== 'string') return;
+      if (saved(await adm('POST', `/api/admin/accounts/${a.id}/delete-inactive`, { confirm: v }), 'Account verwijderd. Het staat in het logboek.')) drawAdmins(body);
+      return;
+    }
     const kin = (e.target as HTMLElement).closest<HTMLElement>('[data-kin]');
     if (kin) { const a = r.j.items.find(x => x.id === +kin.dataset.kin!); if (a) kinDialog(a, () => drawAdmins(body)); return }
     const tr = (e.target as HTMLElement).closest<HTMLElement>('[data-lift],[data-unfreeze]');

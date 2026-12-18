@@ -18,7 +18,7 @@ import (
 //	GET    /api/admin                          config, plans, badge choices, counts
 //	PUT    /api/admin/pauses/{what}  {on, message}
 //	PUT    /api/admin/access         {mode}            open | allowlist
-//	PUT    /api/admin/numbers        {bands_per_week?, pow_bits?}
+//	PUT    /api/admin/numbers        {bands_per_week?, pow_bits?, inactive_months?}
 //	GET    /api/admin/requests                 the Band aanvragen queue
 //	POST   /api/admin/requests/{id}  {approve, note}
 //	GET    /api/admin/bands
@@ -29,6 +29,7 @@ import (
 //	PUT    /api/admin/accounts/{id}/admin {on}
 //	PUT    /api/admin/accounts/{id}/mediator {on}  the Bemiddelaar role (mediation.go)
 //	POST   /api/admin/accounts/{id}/delete {confirm, note}  at the request of next of kin (memoriam.go)
+//	POST   /api/admin/accounts/{id}/delete-inactive {confirm}  a long-unused account (store/inactive.go)
 //	GET    /api/admin/log
 //	GET    /api/admin/reports, POST /api/admin/reports/{id}, GET /api/admin/modlog,
 //	GET    /api/admin/invites, POST /api/admin/invites/{ref}, PUT /api/admin/accounts/{id}/trust  (trust.go)
@@ -70,8 +71,9 @@ var adminRoutes = []string{
 	"GET /api/admin/problems", "PUT /api/admin/problems/{id}", "GET /api/admin/policies", "PUT /api/admin/policies/{key}", "GET /api/admin/health",
 	"PUT /api/admin/accounts/{id}/mediator", // mediation.go
 	"POST /api/admin/accounts/{id}/delete",  // next of kin (memoriam.go)
-	"PUT /api/admin/push",                   // push.go
-	"PUT /api/admin/public-agenda",          // publicagenda.go
+	"POST /api/admin/accounts/{id}/delete-inactive",
+	"PUT /api/admin/push",          // push.go
+	"PUT /api/admin/public-agenda", // publicagenda.go
 	// machines.go
 	"GET /api/admin/machines", "POST /api/admin/machines/codes", "POST /api/admin/machines/{id}/revoke",
 	"PUT /api/admin/machines/{id}/duties", "GET /api/admin/machines/{id}/retire", "POST /api/admin/machines/{id}/retire",
@@ -100,8 +102,9 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"GET /api/admin/plan-requests": s.adminPlanRequests, "POST /api/admin/plan-requests/{id}": s.adminDecidePlanRequest,
 		"PUT /api/admin/plan-defaults":       s.adminPlanDefaults,
 		"PUT /api/admin/accounts/{id}/admin": s.adminSetAdmin, "GET /api/admin/log": s.adminLog,
-		"PUT /api/admin/accounts/{id}/mediator": s.adminSetMediator, // the Bemiddelaar role (mediation.go)
-		"POST /api/admin/accounts/{id}/delete":  s.adminDeleteKin,   // at the request of next of kin (memoriam.go)
+		"PUT /api/admin/accounts/{id}/mediator":         s.adminSetMediator, // the Bemiddelaar role (mediation.go)
+		"POST /api/admin/accounts/{id}/delete":          s.adminDeleteKin,   // at the request of next of kin (memoriam.go)
+		"POST /api/admin/accounts/{id}/delete-inactive": s.adminDeleteInactive,
 		// The moderation queue and the trust tools (trust.go).
 		"GET /api/admin/reports": s.adminReports, "POST /api/admin/reports/{id}": s.adminReport, "GET /api/admin/modlog": s.adminModLog,
 		"GET /api/admin/invites": s.adminHeldInvites, "POST /api/admin/invites/{ref}": s.adminDecideInvite, "PUT /api/admin/accounts/{id}/trust": s.adminTrust,
@@ -255,6 +258,7 @@ func (s *server) adminNumbers(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		BandsPerWeek *int `json:"bands_per_week"`
 		PowBits      *int `json:"pow_bits"`
+		Inactive     *int `json:"inactive_months"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -265,6 +269,9 @@ func (s *server) adminNumbers(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && req.PowBits != nil {
 		err = s.st.SetNumber(r.Context(), s.actor(r), "pow_bits", *req.PowBits)
+	}
+	if err == nil && req.Inactive != nil {
+		err = s.st.SetInactiveMonths(r.Context(), s.actor(r), *req.Inactive)
 	}
 	s.done(w, err)
 }

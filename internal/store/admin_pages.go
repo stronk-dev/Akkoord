@@ -147,7 +147,7 @@ func (s *Store) AdminMembers(ctx context.Context, id int64) ([]AdminMember, erro
 }
 
 const accountPageSQL = `SELECT a.id,coalesce(a.username,''),a.admin_at IS NOT NULL,a.created_at,a.password_hash IS NOT NULL,a.deleted_at IS NOT NULL,
- (SELECT count(*) FROM passkeys k WHERE k.account_id=a.id),coalesce((SELECT max(last_seen_at) FROM sessions x WHERE x.account_id=a.id),0) AS activity,
+ (SELECT count(*) FROM passkeys k WHERE k.account_id=a.id),` + lastActiveSQL + ` AS activity,
  coalesce((SELECT m.display_name FROM members m WHERE m.account_id=a.id AND m.removed_at IS NULL ORDER BY m.id LIMIT 1),'account '||a.id) AS name,
  (SELECT json_group_array(DISTINCT m.display_name ORDER BY m.id) FROM members m WHERE m.account_id=a.id AND m.removed_at IS NULL),
  (SELECT json_group_array(w.name ORDER BY m.id) FROM members m JOIN workspaces w ON w.id=m.workspace_id WHERE m.account_id=a.id AND m.removed_at IS NULL),
@@ -160,7 +160,8 @@ const accountPageSQL = `SELECT a.id,coalesce(a.username,''),a.admin_at IS NOT NU
 
 func (s *Store) AdminAccountsPage(ctx context.Context, q AdminQuery) (AdminPage[AccountInfo], error) {
 	order := map[string]string{"": "a.admin_at IS NULL,name COLLATE NOCASE,a.id", "name": "name COLLATE NOCASE,a.id", "newest": "a.created_at DESC,a.id DESC", "activity": "activity DESC,a.id"}[q.Sort]
-	filter := map[string]string{"": "1", "admin": "a.admin_at IS NOT NULL", "member": "a.admin_at IS NULL", "frozen": "a.frozen_until>?3", "mediator": "a.mediator_at IS NOT NULL", "probation": "a.admin_at IS NULL AND a.probation_off IS NULL AND a.created_at>?3"}[q.Category]
+	filter := map[string]string{"": "1", "admin": "a.admin_at IS NOT NULL", "member": "a.admin_at IS NULL", "frozen": "a.frozen_until>?3", "mediator": "a.mediator_at IS NOT NULL", "probation": "a.admin_at IS NULL AND a.probation_off IS NULL AND a.created_at>?3",
+		"inactive": "a.deleted_at IS NULL AND " + lastActiveSQL + "<?3"}[q.Category]
 	if filter == "" {
 		return AdminPage[AccountInfo]{}, ErrBadChoice
 	}
@@ -170,6 +171,9 @@ func (s *Store) AdminAccountsPage(ctx context.Context, q AdminQuery) (AdminPage[
 	}
 	if q.Category == "frozen" {
 		args = append(args, s.clock())
+	}
+	if q.Category == "inactive" { // long-unused accounts (inactive.go)
+		args = append(args, s.inactiveCutoff(ctx))
 	}
 	if q.Account != 0 {
 		filter += " AND a.id=?"
@@ -196,6 +200,15 @@ func (s *Store) AdminAccountsPage(ctx context.Context, q AdminQuery) (AdminPage[
 		t := s.TrustOf(ctx, item.ID)
 		page.Items[i].Trust = &t
 		page.Items[i].Mediator = s.IsMediator(ctx, item.ID)
+		if q.Category == "inactive" { // what deleting would make read-only
+			last, err := s.LastLidBands(ctx, item.ID)
+			if err != nil {
+				return page, err
+			}
+			for _, b := range last {
+				page.Items[i].LastLid = append(page.Items[i].LastLid, b.Name)
+			}
+		}
 	}
 	return page, nil
 }
@@ -205,7 +218,7 @@ func (s *Store) AdminAccountsPage(ctx context.Context, q AdminQuery) (AdminPage[
 // them on actions that actually use those labels.
 const auditPageSQL = `SELECT id,at,actor_name,action,target,detail,category FROM (
  SELECT id,at,actor,actor_name,action,target,detail,0 AS subject,0 AS ws,
- CASE WHEN action IN ('admin_grant','admin_revoke','admin_claim_code','account_delete','account_delete_kin','pause','unpause','access') OR action GLOB 'request_*' THEN 'access'
+ CASE WHEN action IN ('admin_grant','admin_revoke','admin_claim_code','account_delete','account_delete_kin','account_delete_inactive','pause','unpause','access') OR action GLOB 'request_*' THEN 'access'
  WHEN action GLOB 'band_*' OR action IN ('storage','parts_policy') AND target!='0' THEN 'bands'
  WHEN action IN ('plan','plan_delete') THEN 'plans'
  WHEN action GLOB 'problem_*' OR action GLOB 'plein-*' THEN 'moderation' ELSE 'server' END AS category FROM admin_log
@@ -215,12 +228,12 @@ const auditPageSQL = `SELECT id,at,actor_name,action,target,detail,category FROM
  AND (?2='' OR category=?2 OR ?2='cli' AND actor IS NULL AND actor_name='CLI')
  AND (?3=0 OR ws=?3 OR action GLOB 'band_*' AND target LIKE '% (band '||?3||')'
  OR action IN ('storage','parts_policy') AND target=CAST(?3 AS TEXT))
- AND (?4=0 OR actor=?4 OR subject=?4 OR action IN ('admin_grant','admin_revoke','account_delete') AND target LIKE '% (account '||?4||')')
+ AND (?4=0 OR actor=?4 OR subject=?4 OR action IN ('admin_grant','admin_revoke','account_delete','account_delete_kin','account_delete_inactive') AND target LIKE '% (account '||?4||')')
  AND (?5='' OR EXISTS (SELECT 1 FROM workspaces w WHERE instr(lower(w.name),lower(?5)) AND
  (ws=w.id OR action GLOB 'band_*' AND target LIKE '% (band '||w.id||')'
  OR action IN ('storage','parts_policy') AND target=CAST(w.id AS TEXT))))
  AND (?6='' OR instr(lower(actor_name),lower(?6)) OR EXISTS (
- SELECT 1 FROM accounts a WHERE (actor=a.id OR subject=a.id OR action IN ('admin_grant','admin_revoke','account_delete') AND target LIKE '% (account '||a.id||')')
+ SELECT 1 FROM accounts a WHERE (actor=a.id OR subject=a.id OR action IN ('admin_grant','admin_revoke','account_delete','account_delete_kin','account_delete_inactive') AND target LIKE '% (account '||a.id||')')
  AND (instr(lower(a.username),lower(?6)) OR EXISTS (
  SELECT 1 FROM members m WHERE m.account_id=a.id AND m.removed_at IS NULL AND instr(lower(m.display_name),lower(?6))))))`
 
