@@ -962,3 +962,23 @@ web/src/app/badges.ts            shutdown
 web/src/app/adminlists.ts        shutdown admin
 web/src/app/security.ts          shutdown
 test/e2e/shutdown.mjs            SELF
+
+# ---- a band's channel: posts and replies (DESIGN §7.0.5, P3) --------------------
+web/src/app/kanaal.ts            kanaal
+internal/server/posts.go         kanaal release
+internal/server/posts_test.go    NONE
+internal/store/posts.go          kanaal
+internal/server/releases.go      kanaal
+web/src/app/releases.ts          kanaal
+web/src/app/talkview.ts          kanaal
+web/src/app/sceneview.ts         kanaal
+web/src/app/destinations.ts      kanaal
+internal/server/talk.go          kanaal
+internal/server/trust.go         kanaal
+internal/store/trust.go          kanaal
+internal/store/conversations.go  kanaal
+internal/store/messages.go       kanaal
+internal/store/notices.go        kanaal
+internal/server/push.go          kanaal
+internal/server/tiers.go         kanaal
+test/e2e/kanaal.mjs              SELF

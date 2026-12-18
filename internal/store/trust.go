@@ -190,7 +190,8 @@ func (s *Store) PersonBlocks(ctx context.Context, acct int64) ([]PersonBlock, er
 // Its band is listed in the directory, shares a space with one of acct's
 // bands or is one of them, the two exchanged a contact request, or they
 // shared a line-up at a jam (samen.go: so a co-player can be blocked), or
-// they have a 1-on-1 (gesprekken.go). Anything
+// they have a 1-on-1 (gesprekken.go), or member replied on the channel of one
+// of acct's bands (posts.go: so the band can block a replier). Anything
 // else answers like a missing member (no probing of member ids).
 func (s *Store) KnowsMember(ctx context.Context, acct, member int64) bool {
 	var ok bool
@@ -200,7 +201,10 @@ func (s *Store) KnowsMember(ctx context.Context, acct, member int64) bool {
 				OR EXISTS(SELECT 1 FROM space_bands sx JOIN space_bands sy ON sy.space_id = sx.space_id WHERE sx.workspace_id = x.workspace_id AND sy.workspace_id = t.workspace_id)))
 			OR EXISTS(SELECT 1 FROM contact_requests c WHERE (c.from_account = ?1 AND c.to_member = t.id) OR (c.to_account = ?1 AND c.from_member = t.id))
 			OR EXISTS(SELECT 1 FROM samen_pairs p WHERE (p.a = ?1 AND p.b_member = t.id) OR (p.b = ?1 AND p.a_member = t.id))
-			OR EXISTS(SELECT 1 FROM direct_pairs d WHERE (d.a_account = ?1 AND d.b_member = t.id) OR (d.b_account = ?1 AND d.a_member = t.id))))`, acct, member).Scan(&ok)
+			OR EXISTS(SELECT 1 FROM direct_pairs d WHERE (d.a_account = ?1 AND d.b_member = t.id) OR (d.b_account = ?1 AND d.a_member = t.id))
+			-- replied on the channel of a band acct is in (posts.go)
+			OR EXISTS(SELECT 1 FROM messages rm JOIN conversations rc ON rc.id = rm.conversation_id AND rc.scope = 'kanaal'
+				JOIN members y ON y.workspace_id = rc.workspace_id AND y.account_id = ?1 AND y.removed_at IS NULL WHERE rm.author_id = t.id)))`, acct, member).Scan(&ok)
 	return ok
 }
 

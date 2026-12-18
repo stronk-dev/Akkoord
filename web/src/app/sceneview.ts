@@ -9,6 +9,7 @@
 //   /scene/bands                the band directory (talkview.ts)
 //   /scene/bands/{id}           another band's card (talkview.ts)
 //   /scene/bands/{id}/r/{rid}   a band's release (releases.ts)
+//   /scene/bands/{id}/bericht/{pid}  a post on a band's channel (kanaal.ts)
 //
 // Aanhang get the Agenda, the Prikbord and Muzikanten; a former member
 // (oud-lid) the Prikbord and Muzikanten: their home without a band (the
@@ -25,9 +26,10 @@ import { musicianList } from './muzikant.ts';
 import { convCss } from './convcss.ts';
 import { showDirectory, type DirRoute } from './talkview.ts';
 import { showRelease } from './releases.ts';
+import { showPost } from './kanaal.ts';
 
 type Tab = 'agenda' | 'prikbord' | 'muzikanten' | 'bands';
-type Route = { kind: 'scene' } | { kind: 'sceneEvent'; id: number } | PrikRoute | { kind: 'muzikanten' } | DirRoute | { kind: 'release'; band: number; id: number };
+type Route = { kind: 'scene' } | { kind: 'sceneEvent'; id: number } | PrikRoute | { kind: 'muzikanten' } | DirRoute | { kind: 'release'; band: number; id: number } | { kind: 'post'; band: number; id: number };
 
 const TABS: [Tab, string, string, string][] = [
   ['agenda', '/scene', 'calendar', 'Agenda'],
@@ -55,10 +57,11 @@ function parse(p: string): Route {
   if (/^\/scene\/bands\/?$/.test(p)) return { kind: 'bands' };
   if ((m = /^\/scene\/bands\/(\d+)\/?$/.exec(p))) return { kind: 'band', id: +m[1] };
   if ((m = /^\/scene\/bands\/(\d+)\/r\/(\d+)\/?$/.exec(p))) return { kind: 'release', band: +m[1], id: +m[2] };
+  if ((m = /^\/scene\/bands\/(\d+)\/bericht\/(\d+)\/?$/.exec(p))) return { kind: 'post', band: +m[1], id: +m[2] };
   return { kind: 'scene' };
 }
 
-const tabOf = (r: Route): Tab => r.kind === 'prikbord' || r.kind === 'prikPost' ? 'prikbord' : r.kind === 'muzikanten' ? 'muzikanten' : r.kind === 'bands' || r.kind === 'band' || r.kind === 'release' ? 'bands' : 'agenda';
+const tabOf = (r: Route): Tab => r.kind === 'prikbord' || r.kind === 'prikPost' ? 'prikbord' : r.kind === 'muzikanten' ? 'muzikanten' : r.kind === 'bands' || r.kind === 'band' || r.kind === 'release' || r.kind === 'post' ? 'bands' : 'agenda';
 
 const CSS = `
 #vScene{overflow:auto;width:100%}
@@ -92,7 +95,7 @@ export async function showSceneView() {
   if (!v.querySelector('#scMain')) v.innerHTML = `<div class="scpage"><nav class="tabs" id="scTabs" aria-label="Scene">${TABS.map(([k, href, ic, label]) => `<a href="${href}" data-tab="${k}">${icon(ic)} ${esc(label)}</a>`).join('')}<a href="/overleg/pleinen">${icon('globe')} Pleinen</a></nav><section class="tkmain" id="scMain"></section></div>`;
   let r = parse(here());
   // Aanhang: the agenda, the prikbord and the cards; a former member: the prikbord and the cards.
-  const oud = tier() === 'oud-lid', home = ['prikbord', 'prikPost', 'muzikanten', 'band', 'release'].includes(r.kind);
+  const oud = tier() === 'oud-lid', home = ['prikbord', 'prikPost', 'muzikanten', 'band', 'release', 'post'].includes(r.kind);
   if (oud && !home) { go('/scene/prikbord'); return }
   if (!full() && !oud && !home && r.kind !== 'scene' && r.kind !== 'sceneEvent') { go('/scene'); return }
   const tab = tabOf(r), bar = $('scTabs');
@@ -116,6 +119,7 @@ export async function showSceneView() {
     case 'muzikanten': return showMusicians(main);
     case 'bands': case 'band': return showDirectory(main, r);
     case 'release': return showRelease(main, r.band, r.id);
+    case 'post': return showPost(main, r.band, r.id);
   }
 }
 

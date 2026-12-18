@@ -99,6 +99,9 @@ func alertOf(n store.BandNotice) *Alert {
 	if n.Message > 0 {
 		conv += "#m" + strconv.FormatInt(n.Message, 10)
 	}
+	if strings.HasPrefix(n.Page, "/scene/bands/") && strings.Contains(n.Page, "/bericht/") {
+		conv = n.Page // a reply on the band's channel (posts.go)
+	}
 	scene := func() (string, string) {
 		label := n.Band
 		if n.Day != "" {

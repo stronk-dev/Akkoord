@@ -22,6 +22,7 @@ export interface Release {
   audience: 'aanhang' | 'scene' | 'public'; updated?: boolean; page: string; mine?: boolean;
   recording?: number; take_name?: string; chosen?: string; own_work?: boolean; allow_download?: boolean;
   replies?: string; state?: 'live' | 'withdrawn'; hidden?: boolean; take_gone?: boolean;
+  post?: string; // the announcing post's page, right after Uitbrengen
 }
 /** The take a release is made from. */
 export interface TakeRef { id: number; name: string; day: string; own_work?: boolean }
@@ -86,6 +87,7 @@ export function releaseDialog(take: TakeRef, rel?: Release, covers = true): Prom
       </fieldset>
       <label class="check"><input type="checkbox" name="own"${own ? ' checked' : ''}> <span>Eigen werk: de band maakte dit zelf<span class="small" id="relCoverNote"></span></span></label>
       <label class="check"><input type="checkbox" name="down"${rel?.allow_download ? ' checked' : ''}> <span>Downloaden toestaan<span class="small">Alleen voor eigen werk. Standaard uit.</span></span></label>
+      ${rel ? '' : `<label class="check"><input type="checkbox" name="announce" checked> <span>Aankondigen op het kanaal<span class="small">Een bericht van de band met een link naar de uitgave, voor hetzelfde publiek. Reageren kan, tenzij jullie dat uitzetten.</span></span></label>`}
       <div class="dlga"><button type="button" data-rel="no">Annuleren</button><button class="pri" id="relSave">${rel ? 'Bewaren' : 'Uitbrengen'}</button></div></form>`;
     document.body.append(d);
     const f = d.querySelector('form')!;
@@ -125,6 +127,7 @@ export function releaseDialog(take: TakeRef, rel?: Release, covers = true): Prom
       };
       if (coverPick !== 'image') body.cover = coverPick;
       if (!rel) body.recording = take.id;
+      if (!rel && el('announce').checked) body.post = '';
       save.disabled = true;
       const r = await api<Release & { lyrics?: boolean; covers?: boolean; own_work?: boolean; release?: number }>(rel ? 'PUT' : 'POST', rel ? `/api/band/releases/${rel.id}` : '/api/band/releases', body);
       save.disabled = false;

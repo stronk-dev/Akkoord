@@ -111,6 +111,9 @@ func (s *Store) notifyBands(ctx context.Context, space int64, m Member, kind str
 // who can read it, a reply to someone else's message, and in a space a shared
 // card for the other bands. Returns who got one (for live pings).
 func (s *Store) NotifyMessage(ctx context.Context, m Member, c Conv, msg Message, people []Person) []int64 {
+	if c.Scope == ScopeKanaal {
+		return s.notifyChannelReply(ctx, m, c, msg) // posts.go
+	}
 	refs := map[string]int64{"conversation_id": c.ID, "message_id": msg.ID}
 	if c.Space != 0 {
 		refs["space_id"] = c.Space
@@ -284,6 +287,9 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 				continue
 			}
 			n.ConvTitle = c.Title
+			if c.Scope == ScopeKanaal {
+				n.ConvTitle, n.Page = "het kanaal", PostPage(c.ws, c.ID)
+			}
 		}
 		if n.Space != 0 {
 			if ok, _ := s.InSpace(ctx, m.Workspace.ID, n.Space); !ok {
