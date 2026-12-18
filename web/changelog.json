@@ -1,5 +1,18 @@
 [
   {
+    "id": "2026-12-18-bronnen-kaart",
+    "date": "2026-12-18",
+    "title": "Bronnen: per dienst koppelen",
+    "items": [
+      "Onder Liedacties staat Bronnen: per dienst één regel, voor YouTube, Spotify, Deezer, MusicBrainz, de hoes en akkoorden uit de catalogus. Je ziet wat gekoppeld is, door wie en hoe.",
+      "Heeft een liedje al een link, dan stelt Akkoord de andere diensten voor via de codes van die opname, nooit via de titel. Zeker of waarschijnlijk staat erbij. Overnemen bewaart alleen die bron als nieuwe versie van het liedje; Niet deze verbergt het voorstel op dit apparaat.",
+      "Zoeken doet elke dienst apart, alleen als je erop tikt. Zoeken op YouTube zegt hoeveel zoekopdrachten er vandaag nog over zijn. Een link plakken kan altijd.",
+      "Wijzigen zet de nieuwe link op de plek van de oude. Ontkoppelen haalt hem weg; terugzetten kan via Geschiedenis.",
+      "Eigen nummer, niet opzoeken: Akkoord zoekt het liedje dan nergens op. Met Toch opzoeken zet je dat terug.",
+      "Liedje zoeken zoekt de opname in MusicBrainz en de tekst bij LRCLIB. In het voorbeeld staan daarna dezelfde bronnen; alleen zekere voorstellen zijn al aangevinkt."
+      ]
+    },
+    {
     "id": "2026-12-18-bronnen-codes",
     "date": "2026-12-18",
     "title": "Een liedje onthoudt bij welke opname het hoort",

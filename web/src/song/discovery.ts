@@ -10,7 +10,8 @@ export interface Hit {
 export interface Progression {
   id:string; source:string; artist:string; title:string; spotify?:string; chords:string[]; license:string;
 }
-export interface Selection {hit:Hit; progressions:Progression[]}
+/** A picked recording, the chord charts for it and the id lookup's suggestions. */
+export interface Selection {hit:Hit; progressions:Progression[]; found?:{results:Hit[];warnings?:string[]}}
 export const clean=(s:string)=>s.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]/gu,'');
 export const match=(a:string,b:string)=>!!clean(b) && clean(a)===clean(b);
 export function sameTrack(a:Hit,b:Hit) {

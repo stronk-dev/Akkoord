@@ -48,7 +48,8 @@ try {
       if(url.endsWith('/get/25')) return Response.json({...match,syncedLyrics:${JSON.stringify(lrc)}});
       return Response.json([match,{...match,id:26,instrumental:true}]);
     }`);
-  await a.click('#sInfo'); await a.click('[data-a=lookup]');
+  // Text lookup for an existing song: Tekst importeren → Zoeken (Bronnen is its own card).
+  await a.click('#sInfo'); await a.click('[data-a=lyrics]'); await a.click('#imTabs [data-tab=Lookup]');
   check(await a.ev(`return !document.querySelector('#imLookup').hidden && document.querySelector('#imLookup [name=title]').value==='Fietspad' && !calls.length`),'lookup: prefilled, no automatic requests');
   await a.click('#imFind');
   check(await a.until(`return document.querySelectorAll('#imHits button').length===2 && !document.querySelector('#imHits button:last-child').disabled && !document.querySelector('#imHits img')`),'lookup: safe results, instrumental available');
@@ -289,7 +290,8 @@ try {
       const song={artist:'Voorbeeld',title:'Fietspad',album:'Naar de kust',duration:20,source:'MusicBrainz',year:2025};
       if(url==='/api/song-lookup'){
         const data=JSON.parse(opt.body);findCalls.push(data);
-        if(data.selected)return Response.json({results:[{...song,spotify:'https://open.spotify.com/track/0123456789012345678901',youtube:'https://www.youtube.com/watch?v=abcdefghijk'}]});
+        // The pick's other sources come by id; a match on title stays unticked.
+        if(data.ids)return Response.json({results:[{...song,source:'Spotify',spotify:'https://open.spotify.com/track/0123456789012345678901',via:'isrc',match:'waarschijnlijk'},{...song,source:'YouTube',youtube:'https://www.youtube.com/watch?v=abcdefghijk',via:'musicbrainz',match:'waarschijnlijk'}]});
         return Response.json({results:[{...song,isrc:'NLAAA2500123'},{...song,title:'Fietspad (live)',duration:103}]});
       }
       if(url==='/api/catalogue/search')return Response.json({results:[],charts:[{source:'Chordonomicon',id:'review',license:'CC BY-NC 4.0',chords:['Am','D','G']}]});
@@ -311,11 +313,11 @@ try {
   await a.click('#sAddLink');
   check(await a.ev(`return !findCalls.length && document.getElementById('imTitle').textContent.includes('aanvullen')`),'Aanvullen never searches on open');
   await a.click('#imFind');
-  check(await a.until(`return document.querySelectorAll('#imHits button').length===2 && Object.keys(findCalls[0]).sort().join()==='artist,title'`),'recording cards send only the entered metadata');
+  check(await a.until(`return document.querySelectorAll('#imHits button').length===2 && Object.keys(findCalls[0]).sort().join()==='artist,service,title' && findCalls[0].service==='musicbrainz'`),'one recording search sends only the entered metadata, to MusicBrainz');
   await screens('find-song');
   await a.click('#imHits button');
-  check(await a.until(`return document.querySelectorAll('#imChoices input').length===2 && !document.querySelector('#imChoices :checked')&&document.querySelector('#imMode').value==='supplement'&&document.querySelector('#imSave').disabled`),'only chosen links can be added to the existing sheet');
-  await a.click('#imChoices input');
+  check(await a.until(`return document.querySelectorAll('#imChoices input[data-slot]').length===2 && !document.querySelector('#imChoices :checked')&&document.querySelector('#imMode').value==='supplement'&&document.querySelector('#imSave').disabled && Object.keys(findCalls[1]).join()==='ids'`),'only chosen links can be added to the existing sheet; the pick asks by id');
+  await a.click('#imChoices input[data-slot=spotify]');
   await screens('find-preview');
   check(await a.ev(`return document.querySelector('#src').value===beforeFind && !document.getElementById('imSave').disabled`),'a link preview does not edit the live sheet');
   await a.click('#imSave');

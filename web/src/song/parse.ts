@@ -138,6 +138,17 @@ function splitTitle(line: string): [string, string] {
   return [t, ''];
 }
 
+/** Index of the first line after the metadata block (before the first section header). */
+export function metaEnd(lines: string[]): number {
+  const bracketed = lines.some(l => HEADER.test(l));
+  let first = lines.findIndex(l => (bracketed ? HEADER : BARE_HEADER).test(l));
+  if (first < 0) {
+    first = 0;
+    while (first < lines.length && (lines[first].trim() === '' || KV.test(lines[first]))) first++;
+  }
+  return first;
+}
+
 export function parseSong(src: string): Song {
   const lines = src.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n').map(l => l.replace(/\s+$/, ''));
   const song: Song = { title: '', artist: '', meta: {}, grips: [], sections: [], order: [], chords: [], warnings: [] };
@@ -146,11 +157,7 @@ export function parseSong(src: string): Song {
   // leading "Key: value" lines are metadata and the rest is one section.
   const bracketed = lines.some(l => HEADER.test(l));
   const isHeader = (l: string) => (bracketed ? HEADER : BARE_HEADER).exec(l);
-  let first = lines.findIndex(l => isHeader(l));
-  if (first < 0) {
-    first = 0;
-    while (first < lines.length && (lines[first].trim() === '' || KV.test(lines[first]))) first++;
-  }
+  const first = metaEnd(lines);
   const free: string[] = [];
   // meta.link holds the URLs only; a label goes to linkLabels.
   const link = (raw: string) => {

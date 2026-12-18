@@ -170,8 +170,8 @@ internal/server/policy.go       datarights
 internal/store/datarights.go    datarights admin notify samenspelen gesprek invaller repertoire
 
 # ---- songs, sheets, chords ---------------------------------------------------
-web/src/song/**                 songs align anchor chords import play embed practice reeks tracksplay gig history samples
-web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player tracksplay gig history editview samples versions widescreen
+web/src/song/**                 songs align anchor chords import play embed practice reeks tracksplay gig history samples sources
+web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player tracksplay gig history editview samples versions widescreen sources
 web/src/app/editor.ts           songs align anchor chords player editview
 internal/samples/**             samples
 internal/server/samples.go      samples
@@ -179,14 +179,15 @@ internal/store/samples.go       samples
 web/src/app/sheetdrag.ts        songs align anchor
 web/src/app/uitlijnen.ts        align songs import
 web/src/app/chordpro.ts         songs import
-web/src/app/import.ts           import align gig
+web/src/app/import.ts           import align gig sources
 web/src/app/importreview.ts     import
 web/src/app/importsheet.ts      import align
 web/src/app/arrange.ts          import
-web/src/app/lookup.ts           import align chords embed samples catworker
-web/src/app/songfind.ts         import align chords embed samples catworker
+web/src/app/lookup.ts           import align chords embed samples catworker sources
+web/src/app/songfind.ts         import align chords embed samples catworker sources
+web/src/app/bronnen.ts          sources import
 web/src/app/catalogueadmin.ts   admin catworker
-internal/server/songlookup*.go  admin import embed
+internal/server/songlookup*.go  admin import embed sources
 internal/server/catalogue.go    admin import chords catworker
 internal/server/cataloguework.go catworker admin
 internal/server/fakecatalogue.go catworker
@@ -216,7 +217,7 @@ web/src/app/search.ts           search
 web/src/app/played.ts           played songs versions
 web/src/app/playlog.ts          played songs
 web/src/app/stats.ts            played songs
-internal/server/songs.go        songs align anchor chords import play embed practice reeks offline search tiers bands history editview samples
+internal/server/songs.go        songs align anchor chords import play embed practice reeks offline search tiers bands history editview samples sources
 internal/store/songs.go         songs align anchor chords import play embed practice reeks offline search tiers bands history editview samples versions
 internal/server/sheets.go       band chords reeks practice tiers history
 internal/store/sheets.go        band chords reeks practice tiers history

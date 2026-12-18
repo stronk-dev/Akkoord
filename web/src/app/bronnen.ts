@@ -1,0 +1,380 @@
+// The Bronnen card (docs/UX.md): one slot per music service for a song.
+// Each slot is Gekoppeld, Voorstel or Niet gekoppeld. A slot searches only
+// its own service, once, on a member's tap; YouTube only on an explicit tap
+// that names the daily budget. Linking a source suggests the others by id
+// (never by title). Every change is one source-only revision.
+import { api, esc, inspector, load, store } from './core.ts';
+import { icon } from './icons.ts';
+import { discover, progressionBody } from './songfind.ts';
+import { fmtClock, linkParts, parseSong, type Song } from '../song/parse.ts';
+import { mediaOf } from '../song/media.ts';
+import { coverURL, deezerID, deezerURL, isrcOf, mbidOf, noLookup, safeURL, trackURL, type Hit, type Progression } from '../song/discovery.ts';
+import {
+  SLOTS, applySource, cascadeIDs, dismissKey, isLinkSlot, linkSlot, linkedBy, pickedSuggestions, slotName, slotsOf, sourceLabel,
+  suggestionsOf, viaText, type Change, type RevLabel, type SlotId, type SlotView, type Suggestion,
+} from '../song/slots.ts';
+
+interface LookupStatus { spotify: boolean; youtube: boolean; deezer: boolean; youtube_remaining: number; youtube_limit: number }
+async function lookupStatus(): Promise<LookupStatus | null> {
+  const r = await api<LookupStatus>('GET', '/api/song-lookup', undefined, true);
+  return r.ok && r.j ? r.j : null;
+}
+
+const CSS = `.bron{border-top:1px solid var(--line,#ddd);padding:10px 0;display:grid;gap:6px}
+.bron:first-of-type{border-top:0}
+.bron-h{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.bron-h b{min-width:7.5em}
+.bron-st{font-size:.85em;opacity:.8}
+.bron[data-state=suggested] .bron-st{font-weight:600;opacity:1}
+.bron-l{display:flex;gap:6px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere}
+.bron .row,.bron-sheet .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.bron-sheet{display:grid;gap:8px}
+.bron-sheet label{display:grid;gap:2px;flex:1 1 9em}
+.bron-sheet input{min-width:0;width:100%}
+.bron-hits{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.bron-hits li{display:flex;gap:6px;align-items:center;flex-wrap:wrap;border:1px solid var(--line,#ddd);border-radius:8px;padding:6px 8px}
+.bron-hits li>div{flex:1 1 12em;min-width:0;overflow-wrap:anywhere}
+.bron-own{padding:8px;border-radius:8px;background:var(--card,#f4f1ea)}
+.bron-release{display:flex;gap:8px;align-items:center}
+.bron-release img{border-radius:6px}
+.bron-c{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;padding:4px 0}
+.bron-c>b{min-width:6.5em}
+.bron-c .bron-d{flex:1 1 100%;overflow-wrap:anywhere}
+.bron-c button{margin-left:auto}`;
+function style() {
+  if (!document.getElementById('bronCss')) document.head.insertAdjacentHTML('beforeend', `<style id="bronCss">${CSS}</style>`);
+}
+
+const SEARCH_TAB: Record<string, (q: string) => string> = {
+  youtube: q => 'https://www.youtube.com/results?search_query=' + q,
+  spotify: q => 'https://open.spotify.com/search/' + q,
+  deezer: q => 'https://www.deezer.com/search/' + q,
+  musicbrainz: q => 'https://musicbrainz.org/search?type=recording&query=' + q,
+};
+const mbLink = (id: string) => 'https://musicbrainz.org/recording/' + id;
+/** The value a search result gives a slot: a link, an MBID or nothing. */
+function hitValue(slot: SlotId, h: Hit) {
+  return slot === 'youtube' ? trackURL(h.youtube || '') : slot === 'spotify' ? trackURL(h.spotify || '') :
+    slot === 'deezer' ? deezerURL(h.deezer || 0) : slot === 'musicbrainz' ? mbidOf(h.mbid) : '';
+}
+/** A pasted value for a slot: a link of that service, a MusicBrainz recording or a cover URL. */
+function pasted(slot: SlotId, raw: string) {
+  const v = raw.trim();
+  if (isLinkSlot(slot)) { const url = trackURL(safeURL(v)); return url && linkSlot(url) === slot ? url : '' }
+  if (slot === 'musicbrainz') return mbidOf(v) || mbidOf(/^https:\/\/(?:beta\.)?musicbrainz\.org\/recording\/([0-9a-f-]{36})\/?$/i.exec(v)?.[1]);
+  if (slot === 'cover') return coverURL(v);
+  return '';
+}
+const hitText = (h?: Hit) => h ? [h.title, h.artist, h.album, h.year, h.duration ? fmtClock(h.duration) : ''].filter(Boolean).join(' · ') : '';
+function linkText(url: string) {
+  const m = mediaOf(url);
+  return (m?.kind === 'youtube' ? 'Video ' : 'Nummer ') + (m?.id || String(deezerID(url) || ''));
+}
+const viewURL = (s: Pick<Suggestion, 'slot' | 'value'>) => s.slot === 'musicbrainz' ? mbLink(s.value) : isLinkSlot(s.slot) || s.slot === 'cover' ? s.value : '';
+
+/** What a member picked in a slot's own search or by pasting. */
+export interface Picked { slot: SlotId; value: string; isrc?: string; chart?: Progression; how: 'zoeken' | 'handmatig'; hit?: Hit }
+interface SheetOptions {
+  slot: SlotId; artist: string; title: string; status: LookupStatus | null; replacing?: boolean; off?: boolean;
+  pick: (p: Picked) => void | Promise<void>; back: () => void; budget?: (left: number) => void;
+}
+/** One slot's own search: one service, once per tap, artist and title prefilled; pasting always works. */
+export function searchSheet(el: HTMLElement, o: SheetOptions) {
+  const name = slotName(o.slot), slot = SLOTS.find(s => s.id === o.slot)!;
+  const q = encodeURIComponent([o.artist, o.title].filter(Boolean).join(' '));
+  const st = o.status;
+  const left = st?.youtube_remaining ?? 0;
+  const why = !navigator.onLine ? 'Offline · plak een link.' :
+    o.slot === 'youtube' && !st?.youtube ? 'Zoeken op YouTube staat niet aan op deze server. Plak een link of zoek in een nieuw tabblad.' :
+    o.slot === 'youtube' && left <= 0 ? 'YouTube-zoeken is op voor vandaag. Plak een link of zoek in een nieuw tabblad.' :
+    o.slot === 'spotify' && !st?.spotify ? 'Zoeken via Spotify staat niet aan op deze server. Plak een link of zoek in een nieuw tabblad.' :
+    o.slot === 'deezer' && !st?.deezer ? 'Zoeken via Deezer staat uit op deze server. Plak een link of zoek in een nieuw tabblad.' : '';
+  const searchable = (!!slot.service || o.slot === 'chords') && !o.off;
+  const go = o.slot === 'youtube' ? `Zoeken op YouTube · nog ${left} vandaag` : o.slot === 'chords' ? 'Zoeken in de akkoordencatalogus' : 'Zoeken op ' + name;
+  const canPaste = o.slot !== 'chords';
+  el.innerHTML = `<div class="bron-sheet" data-sheet="${o.slot}">
+    <div class="row"><button type="button" class="sm" data-back>‹ Bronnen</button><b>${esc(name)} ${o.replacing ? 'wijzigen' : 'koppelen'}</b></div>
+    ${o.replacing ? '<p class="small">De nieuwe link komt op de plek van de oude. Heeft de oude link een eigen timing (Timing…), dan stel je die opnieuw in.</p>' : ''}
+    ${searchable ? `<form data-q class="row">
+      <label>Artiest<input name="artist" value="${esc(o.artist)}" maxlength="160" autocomplete="off"></label>
+      <label>Titel<input name="title" value="${esc(o.title)}" maxlength="160" required autocomplete="off"></label>
+      <button class="pri" data-go ${why ? 'disabled' : ''}>${esc(go)}</button></form>
+      ${why ? `<p class="small" data-why>${esc(why)}</p>` : `<p class="small">${o.slot === 'chords' ? 'Zoekt alleen op deze server.' : 'Stuurt alleen artiest en titel naar ' + esc(name) + '.'}</p>`}` :
+      o.slot === 'cover' ? '<p class="small">De hoes komt uit MusicBrainz: koppel eerst de opname, of plak een link uit het Cover Art Archive.</p>' : ''}
+    <ul class="bron-hits" data-hits></ul>
+    ${canPaste ? `<form data-paste class="row"><label>Plak een ${o.slot === 'musicbrainz' ? 'MusicBrainz-opname' : o.slot === 'cover' ? 'hoeslink' : name + '-link'}<input name="url" type="url" maxlength="2048" autocomplete="off"></label><button class="sm">Koppelen</button></form>` : ''}
+    ${SEARCH_TAB[o.slot] ? `<a target="_blank" rel="noopener noreferrer" href="${esc(SEARCH_TAB[o.slot](q))}">Zelf zoeken op ${esc(name)} in een nieuw tabblad ↗</a>` : ''}
+    <p class="small" role="status" data-msg></p></div>`;
+  const msg = el.querySelector<HTMLElement>('[data-msg]')!, list = el.querySelector<HTMLElement>('[data-hits]')!;
+  el.querySelector<HTMLElement>('[data-back]')!.onclick = () => o.back();
+  let hits: { value: string; hit?: Hit; chart?: Progression }[] = [];
+  const form = el.querySelector<HTMLFormElement>('[data-q]');
+  if (form) form.onsubmit = async e => {
+    e.preventDefault();
+    const go = form.querySelector<HTMLButtonElement>('[data-go]')!;
+    if (go.disabled) return;
+    const artist = form.querySelector<HTMLInputElement>('[name=artist]')!.value.trim(), title = form.querySelector<HTMLInputElement>('[name=title]')!.value.trim();
+    if (!title) { msg.textContent = 'Vul een titel in.'; return }
+    go.disabled = true; msg.textContent = 'Zoeken…'; list.replaceChildren();
+    try {
+      if (o.slot === 'chords') {
+        const r = await discover({ artist, title }, true);
+        hits = (r.charts || []).filter(c => progressionBody(c)).map(c => ({ value: c.id, chart: c }));
+        msg.textContent = hits.length ? '' : (r.warnings || []).join(' ') || 'Geen schema gevonden voor deze titel.';
+      } else {
+        const r = await api<{ results: Hit[]; warnings?: string[]; youtube_remaining?: number }>('POST', '/api/song-lookup', { service: slot.service, artist, title }, true);
+        const results = r.ok && r.j ? r.j.results || [] : [];
+        if (r.j?.youtube_remaining !== undefined) {
+          o.budget?.(r.j.youtube_remaining);
+          go.textContent = `Zoeken op YouTube · nog ${r.j.youtube_remaining} vandaag`;
+          if (r.j.youtube_remaining <= 0) { go.dataset.out = '1' }
+        }
+        hits = results.map(h => ({ value: hitValue(o.slot, h), hit: h })).filter(h => h.value);
+        msg.textContent = !r.ok ? 'Zoeken lukte niet. Controleer je verbinding.' : [...(r.j.warnings || []), hits.length ? '' : 'Niets gevonden bij ' + name + '. Probeer een kortere titel of plak een link.'].filter(Boolean).join(' ');
+      }
+      list.innerHTML = hits.map((h, i) => {
+        const text = h.chart ? `${esc(h.chart.source)} · ${esc(h.chart.artist)} · ${esc(h.chart.title)}` : esc(h.hit!.title);
+        const sub = h.chart ? `${h.chart.chords.length} akkoorden, zonder timing · ${esc(h.chart.license)}` :
+          esc([h.hit!.artist, h.hit!.album, h.hit!.year, h.hit!.duration ? fmtClock(h.hit!.duration) : '', o.slot === 'musicbrainz' && h.hit!.isrc ? 'ISRC ' + h.hit!.isrc : ''].filter(Boolean).join(' · '));
+        const view = viewURL({ slot: o.slot, value: h.value });
+        return `<li><div><strong>${text}</strong><div class="small">${sub}</div></div>
+          <button type="button" class="sm pri" data-pick="${i}">${o.slot === 'chords' ? 'Als Schema toevoegen' : 'Koppelen'}</button>
+          ${view ? `<a class="small" target="_blank" rel="noopener noreferrer" href="${esc(view)}">Bekijk ↗</a>` : ''}</li>`;
+      }).join('');
+    } finally { go.disabled = !!go.dataset.out }
+  };
+  list.onclick = e => {
+    const b = (e.target as Element).closest<HTMLElement>('[data-pick]');
+    if (!b) return;
+    const h = hits[+b.dataset.pick!];
+    if (h) void o.pick({ slot: o.slot, value: h.value, isrc: isrcOf(h.hit?.isrc) || undefined, chart: h.chart, how: 'zoeken', hit: h.hit });
+  };
+  const paste = el.querySelector<HTMLFormElement>('[data-paste]');
+  if (paste) paste.onsubmit = e => {
+    e.preventDefault();
+    const raw = paste.querySelector<HTMLInputElement>('input')!.value, value = pasted(o.slot, raw);
+    if (!value) { msg.textContent = o.slot === 'musicbrainz' ? 'Plak een link naar een opname op musicbrainz.org.' : o.slot === 'cover' ? 'Plak een link uit het Cover Art Archive.' : 'Plak een ' + name + '-link die begint met https://'; return }
+    void o.pick({ slot: o.slot, value, how: 'handmatig' });
+  };
+  (form?.querySelector<HTMLButtonElement>('[data-go]:not(:disabled)') ?? el.querySelector<HTMLInputElement>('[data-paste] input') ?? el.querySelector<HTMLElement>('[data-back]'))?.focus();
+}
+
+/** The text changes for taking a suggestion or a pick. The ISRC of a track comes along when the song has none. */
+function changesFor(p: { slot: SlotId; value: string; isrc?: string; chart?: Progression }, song: Song, replace?: string): Change[] {
+  const out: Change[] = [];
+  if (isLinkSlot(p.slot)) out.push({ slot: p.slot, url: p.value, ...(replace ? { replace } : {}) });
+  else if (p.slot === 'musicbrainz') out.push({ slot: 'musicbrainz', mbid: p.value, isrc: p.isrc });
+  else if (p.slot === 'cover') out.push({ slot: 'cover', url: p.value });
+  else if (p.slot === 'chords' && p.chart) out.push({ slot: 'chords', chart: progressionBody(p.chart) });
+  if (p.isrc && p.slot !== 'musicbrainz' && !isrcOf(song.meta.isrc)) out.push({ slot: 'musicbrainz', isrc: p.isrc });
+  return out;
+}
+const apply = (body: string, changes: Change[]) => changes.reduce(applySource, body);
+
+const stateText = (v: SlotView) => v.state === 'linked' ? 'Gekoppeld' : v.state === 'empty' ? 'Niet gekoppeld' :
+  ['Voorstel', v.suggestion!.match, viaText(v.suggestion!.via)].filter(Boolean).join(' · ');
+function suggestionText(s: Suggestion) {
+  if (s.chart) return `${esc(s.chart.source)} · ${s.chart.chords.slice(0, 8).map(esc).join(' ')}${s.chart.chords.length > 8 ? ' …' : ''} (${s.chart.chords.length} akkoorden, zonder timing) · ${esc(s.chart.license)}`;
+  if (s.slot === 'musicbrainz') return esc([hitText(s.hit), s.isrc ? 'ISRC ' + s.isrc : ''].filter(Boolean).join(' · '));
+  if (s.slot === 'cover') return esc(['Hoes', s.hit?.album].filter(Boolean).join(' · '));
+  return esc(hitText(s.hit) || linkText(s.value));
+}
+
+/** What the song view gives the card. */
+export interface SourcesHost {
+  /** Dismissals ("Niet deze") are kept per song and version on this device. */
+  key: string;
+  body(): string;
+  /** '' when the member may change the song now, else why not. */
+  readonly(): string;
+  /** Saves one revision with this change and label; '' when saved, else a message. */
+  commit(change: (body: string) => string, label: string): Promise<string>;
+  revisions(): Promise<RevLabel[]>;
+  play(url: string): void;
+}
+
+/** The Bronnen card for an open band song, in the inspector. */
+export function openSources(host: SourcesHost) {
+  style();
+  let closed = false, suggestions: Suggestion[] = [], warnings: string[] = [], status: LookupStatus | null = null, revs: RevLabel[] = [];
+  let note = '', working = false, sheet: { slot: SlotId; replace?: string } | null = null;
+  const b = inspector('Bronnen', () => { closed = true });
+  const dkey = 'akkoord.bronnen.niet.' + host.key;
+  const dismissed = () => new Set(load<string[]>(dkey, []));
+  const when = (t: number) => new Date(t * (t < 1e12 ? 1000 : 1)).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
+  function draw() {
+    // An open search keeps its results: a late lookup never redraws it.
+    if (closed || sheet) return;
+    const song = parseSong(host.body()), off = noLookup(song), ro = host.readonly();
+    const slots = slotsOf(song, off ? [] : suggestions, dismissed());
+    const sure = slots.filter(v => v.state === 'suggested' && v.suggestion!.match === 'zeker');
+    const dis = ro || working ? ' disabled' : '';
+    const who = (v: SlotView) => { const w = linkedBy(revs, v.id); return w ? `<div class="small">Door ${esc(w.author || '?')} · ${esc(when(w.at))}${w.how ? ' · ' + esc(w.how) : ''}</div>` : '' };
+    const slotHtml = (v: SlotView) => {
+      let body = '';
+      if (v.state === 'linked') {
+        if (isLinkSlot(v.id)) body = v.links.map(l => {
+          const { url, label } = linkParts(l);
+          return `<div class="bron-l"><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(linkText(url))}${label ? ' · ' + esc(label) : ''} ↗</a>
+            ${v.id !== 'deezer' ? `<button class="sm" data-act="play" data-url="${esc(url)}">${icon('metro')} Meespelen</button>` : ''}
+            <button class="sm" data-act="unlink" data-slot="${v.id}" data-url="${esc(url)}"${dis}>Ontkoppelen</button></div>`;
+        }).join('') + `<div class="row"><button class="sm" data-act="change" data-slot="${v.id}"${dis}>Wijzigen</button></div>`;
+        else if (v.id === 'musicbrainz') body = `<div class="bron-l"><a href="${esc(mbLink(v.value))}" target="_blank" rel="noopener noreferrer">Opname ${esc(v.value.slice(0, 8))}… ↗</a>${v.isrc ? `<span class="small">ISRC ${esc(v.isrc)}</span>` : ''}</div>
+          <div class="row"><button class="sm" data-act="change" data-slot="musicbrainz"${dis}>Wijzigen</button><button class="sm" data-act="unlink" data-slot="musicbrainz"${dis}>Ontkoppelen</button></div>`;
+        else if (v.id === 'cover') body = `<div class="bron-l"><a href="${esc(v.value)}" target="_blank" rel="noopener noreferrer">Hoes ↗</a><button class="sm" data-act="unlink" data-slot="cover"${dis}>Ontkoppelen</button></div>`;
+        else body = `<div class="small">${esc(v.value)} · pas het schema aan in de tekst.</div>`;
+        body += who(v);
+      } else if (v.state === 'suggested') {
+        const s = v.suggestion!, view = viewURL(s);
+        body = `<div class="small">${suggestionText(s)}${view ? ` · <a target="_blank" rel="noopener noreferrer" href="${esc(view)}">Bekijk ↗</a>` : ''}</div>
+          <div class="row"><button class="sm pri" data-act="take" data-slot="${v.id}"${dis}>${v.id === 'chords' ? 'Als Schema toevoegen' : 'Overnemen'}</button>
+          <button class="sm" data-act="dismiss" data-slot="${v.id}">Niet deze</button>
+          ${v.id !== 'cover' ? `<button class="sm" data-act="search" data-slot="${v.id}"${dis}>Zelf zoeken</button>` : ''}</div>`;
+      } else {
+        const can = !off || v.id !== 'chords';
+        body = v.id === 'musicbrainz' && v.isrc ? `<div class="small">ISRC ${esc(v.isrc)}</div>` : '';
+        body += can ? `<div class="row"><button class="sm" data-act="search" data-slot="${v.id}"${dis}>${off || v.id === 'cover' ? 'Link plakken' : 'Zoeken'}</button></div>` : '';
+      }
+      return `<section class="bron" data-slot="${v.id}" data-state="${v.state}"><div class="bron-h"><b>${esc(v.name)}</b><span class="bron-st">${esc(stateText(v))}</span></div>${body}</section>`;
+    };
+    const budget = status?.youtube ? ` YouTube-zoeken kost dagbudget: nog ${status.youtube_remaining} van ${status.youtube_limit}.` : '';
+    b.innerHTML = `<p class="small"><b>${esc(song.title || 'Naamloos')}</b>${song.artist ? ' · ' + esc(song.artist) : ''}</p>
+      ${ro ? `<p class="small" role="note">${esc(ro)}</p>` : ''}
+      ${off ? `<div class="bron-own" data-own><b>Eigen nummer, niet opzoeken</b><div class="small">Akkoord zoekt dit liedje bij geen enkele muziekdienst op. Links plakken kan wel.</div>
+        <div class="row"><button class="sm" data-act="own-off"${dis}>Toch opzoeken</button></div></div>` : ''}
+      ${slots.map(slotHtml).join('')}
+      ${sure.length > 1 && !ro ? `<button class="pri" data-act="take-all"${dis}>Alle ${sure.length} zekere voorstellen overnemen</button>` : ''}
+      <p class="small" role="status" data-msg>${esc([note, ...warnings].filter(Boolean).join(' '))}</p>
+      ${off ? '' : `<p class="small">Voorstellen komen alleen via codes (ISRC, Spotify, MusicBrainz), nooit via de titel. Zoeken doet elke dienst apart, alleen als je erop tikt.${esc(budget)}</p>
+      <div class="row"><button class="sm" data-act="own-on"${dis}>Eigen nummer, niet opzoeken</button></div>`}`;
+  }
+  function drawSheet() {
+    const s = sheet!, song = parseSong(host.body());
+    searchSheet(b, {
+      slot: s.slot, artist: song.artist, title: song.title, status, replacing: !!s.replace, off: noLookup(song),
+      back: () => { sheet = null; draw() },
+      budget: left => { if (status) status.youtube_remaining = left },
+      pick: async p => {
+        const err = await save(changesFor(p, song, s.replace), sourceLabel([p.slot], s.replace ? 'gewijzigd' : 'gekoppeld', p.how));
+        if (err) { const m = b.querySelector('[data-msg]'); if (m) m.textContent = err; return }
+        sheet = null; b.scrollTop = 0; void cascade();
+      },
+    });
+  }
+  async function save(changes: Change[], label: string) {
+    if (!changes.length) return '';
+    working = true; draw();
+    const err = await host.commit(body => apply(body, changes), label);
+    if (!err) revs = await host.revisions();
+    working = false;
+    note = err || label.replace(/^Bronnen: /, '') + '.';
+    draw();
+    return err;
+  }
+  async function cascade() {
+    const ids = cascadeIDs(parseSong(host.body()));
+    draw();
+    if (!ids || !navigator.onLine || closed) return;
+    const before = note;
+    note = 'Andere diensten opzoeken met de codes van dit liedje…'; draw();
+    const r = await discover({ ids });
+    if (closed) return;
+    suggestions = suggestionsOf(r.results, r.charts || []);
+    warnings = r.warnings || [];
+    note = before;
+    draw();
+  }
+  b.onclick = async e => {
+    const t = (e.target as Element).closest<HTMLButtonElement>('[data-act]');
+    if (!t || t.disabled) return;
+    const act = t.dataset.act!, slot = t.dataset.slot as SlotId, song = parseSong(host.body());
+    const v = slotsOf(song, suggestions, dismissed()).find(x => x.id === slot);
+    if (act === 'play') { host.play(t.dataset.url!); return }
+    if (act === 'dismiss' && v?.suggestion) { store(dkey, [...dismissed(), dismissKey(v.suggestion)].slice(-200)); draw(); return }
+    if (act === 'search' || act === 'change') { sheet = { slot, replace: act === 'change' ? (v?.links[0] || v?.value) : undefined }; drawSheet(); return }
+    if (act === 'take' && v?.suggestion) {
+      const s = v.suggestion;
+      if (!(await save(changesFor(s, song), sourceLabel([slot], 'gekoppeld', s.via)))) void cascade();
+      return;
+    }
+    if (act === 'take-all') {
+      const sure = slotsOf(song, suggestions, dismissed()).filter(x => x.state === 'suggested' && x.suggestion!.match === 'zeker').map(x => x.suggestion!);
+      const vias = new Set(sure.map(s => s.via));
+      if (!(await save(sure.flatMap(s => changesFor(s, song)), sourceLabel(sure.map(s => s.slot), 'gekoppeld', vias.size === 1 ? [...vias][0] : undefined)))) void cascade();
+      return;
+    }
+    if (act === 'unlink') {
+      const change: Change = isLinkSlot(slot) ? { slot, remove: t.dataset.url! } : slot === 'musicbrainz' ? { slot, remove: true } : { slot: 'cover', remove: true };
+      const err = await save([change], sourceLabel([slot], 'ontkoppeld'));
+      if (!err) { note = slotName(slot) + ' ontkoppeld. Terugzetten kan via Geschiedenis.'; draw() }
+      return;
+    }
+    if (act === 'own-on' || act === 'own-off') {
+      const on = act === 'own-on';
+      const err = await save([{ slot: 'none', on }], on ? 'Bronnen: eigen nummer, niet opzoeken' : 'Bronnen: weer opzoeken');
+      if (!err && !on) void cascade();
+    }
+  };
+  draw();
+  void Promise.all([lookupStatus(), host.revisions()]).then(([s, r]) => {
+    status = s; revs = r;
+    if (!closed) void cascade();
+  });
+}
+
+/**
+ * The Bronnen slots in an import preview (a new song, or new text for an
+ * existing one): the picked recording's own sources and the id lookup's
+ * suggestions, ticked only when zeker. Each slot can still search its own
+ * service. Returns the chosen changes for the save.
+ */
+export function draftSources(box: HTMLElement, o: { current?: Song; hit?: Hit; found?: { results: Hit[]; warnings?: string[] }; artist: string; title: string }) {
+  style();
+  box.replaceChildren(); box.hidden = true;
+  const base = o.current ?? parseSong('');
+  if (!o.hit) return () => [] as Change[];
+  const picks = new Map<SlotId, { s: Suggestion; on: boolean }>();
+  for (const s of [...pickedSuggestions(o.hit), ...suggestionsOf(o.found?.results || [])])
+    if (s.slot !== 'chords' && !picks.has(s.slot)) picks.set(s.slot, { s, on: s.match === 'zeker' });
+  let status: LookupStatus | null = null, statusAsked = false;
+  const art = o.hit.art && /^data:image\/jpeg;base64,[\w+/=]+$/.test(o.hit.art) ? o.hit.art : '';
+  function draw() {
+    const slots = slotsOf(base, [...picks.values()].map(p => p.s)).filter(v => v.id !== 'chords');
+    box.hidden = false;
+    box.innerHTML = `<div class="bron-release">${art ? `<img alt="" width="58" height="58" src="${esc(art)}">` : ''}
+      <div><strong>${esc(o.hit!.album || o.hit!.title)}</strong><div class="small">${esc([o.hit!.artist, o.hit!.year, o.hit!.source].filter(Boolean).join(' · '))}</div></div></div>
+      ${slots.map(v => {
+        // One compact row per slot: the preview's save button stays in view on a phone.
+        const p = picks.get(v.id), view = p && viewURL(p.s);
+        const what = v.state === 'linked' ? 'Gekoppeld' : p ? `<label><input type="checkbox" name="source" value="${esc(p.s.value)}" data-slot="${v.id}"${p.on ? ' checked' : ''}> ${esc(stateText(v).replace(/^Voorstel/, 'Overnemen'))}</label>` : 'Niet gekoppeld';
+        return `<section class="bron bron-c" data-slot="${v.id}" data-state="${v.state}"><b>${esc(v.name)}</b><span class="bron-st">${what}</span>
+          ${p ? `<span class="small bron-d">${suggestionText(p.s)}${view ? ` · <a target="_blank" rel="noopener noreferrer" href="${esc(view)}">Bekijk ↗</a>` : ''}</span>` : ''}
+          ${v.state !== 'linked' && v.id !== 'cover' ? `<button type="button" class="sm" data-find="${v.id}">${p ? 'Zelf zoeken' : 'Zoeken'}</button>` : ''}</section>`;
+      }).join('')}
+      ${o.found?.warnings?.length ? `<p class="small">${esc(o.found.warnings.join(' '))}</p>` : ''}
+      <p class="small">Aangevinkt = zeker via codes. Een voorstel op titel staat uit: controleer het eerst.</p>`;
+  }
+  box.oninput = e => {
+    const c = e.target as HTMLInputElement;
+    const p = c.dataset.slot && picks.get(c.dataset.slot as SlotId);
+    if (p) p.on = c.checked;
+  };
+  box.onclick = async e => {
+    const t = (e.target as Element).closest<HTMLElement>('[data-find]');
+    if (!t) return;
+    if (!statusAsked) { statusAsked = true; status = await lookupStatus() }
+    const slot = t.dataset.find as SlotId;
+    searchSheet(box, {
+      slot, artist: o.artist, title: o.title, status,
+      back: draw,
+      budget: left => { if (status) status.youtube_remaining = left },
+      pick: p => {
+        picks.set(slot, { s: { slot, value: p.value, isrc: p.isrc, match: 'zeker', via: p.how, hit: p.hit }, on: true });
+        draw();
+        box.dispatchEvent(new Event('change', { bubbles: true }));
+      },
+    });
+  };
+  draw();
+  return () => [...picks.values()].filter(p => p.on).flatMap(p => changesFor(p.s, base));
+}
