@@ -1,0 +1,178 @@
+package server
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// A Lesbrief link: one setlist for pupils and parents without an account.
+// The public page and its audio never carry lyrics (also not as scat that
+// could be undone), member or pupil names, the setlist's name or notes or a
+// recording's name. Only a lid makes one; the takes must be their own
+// uploads; a recording of the lesson needs the parents' consent, recorded
+// with who ticked it and when. Revoked or expired links give 404.
+func TestLessonBriefLink(t *testing.T) {
+	ts, st, _ := setupRec(t, 1<<20)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Bandklas")
+	a := joined(t, ts, st, ws, "Docentnaam")
+	b := joined(t, ts, st, ws, "Collegadocent")
+	inv := newClient(t, ts.URL)
+	inviteAs(t, a, a, inv, "invaller", "Invalster")
+	g := newClient(t, ts.URL)
+	inviteAs(t, a, a, g, "aanhang", "Ouderfiguur")
+
+	lyrics := "Title: Kadelicht\nArtist: De Voorbeelden\nKey: G\nTempo: 96\nNotes: geheime aantekening\n\n[Couplet]\nG        D\nvlinderkoorts in de stille straat\nEm   C\nmaanlicht over het plein\n\n[Refrein]\nC   G\nzilverspoor zingt mee\n"
+	song := newSong(t, a, lyrics)
+	ukeG := map[string]any{"n": "G", "b": 1, "f": []int{0, 2, 3, 2}, "g": []int{0, 1, 3, 2}, "i": "ukulele"}
+	want(t, a.do("POST", "/api/songs/"+itoa(song)+"/sheet", map[string]any{"chords": []any{grip("C"), ukeG}}, nil), 201)
+	other := newSong(t, a, "Title: Tweede Liedje\nKey: C\n\n[Couplet]\nC F\nnachtvlinder danst\n")
+	var sl struct{ ID int64 }
+	want(t, a.do("POST", "/api/setlists", map[string]any{"name": "Winterset", "date": "2027-01-12", "place": "Lokaal 3",
+		"items": []any{map[string]any{"song": song, "note": "Mila zingt het refrein"}, map[string]any{"song": other, "transpose": 2}}}, &sl), 201)
+	base := "/api/setlists/" + itoa(sl.ID) + "/lesbrief"
+
+	day := time.Now().AddDate(0, 0, 7).Format("2006-01-02")
+	want(t, a.do("POST", "/api/planner/events", map[string]any{"day": day, "part": "middag", "kind": "repetitie", "start": "15:00", "place": "Lokaal 3",
+		"note": "geheimpje: Daan komt later", "setlist": sl.ID}, nil), 201)
+	own := uploadRec(t, a, "Oefentake Kadelicht", false)
+	lesson := uploadRec(t, a, "Les met Mila en Daan", true)
+	theirs := uploadRec(t, b, "Take van de collega", true)
+
+	// Only a lid.
+	want(t, g.do("POST", base, map[string]any{}, nil), 403)
+	want(t, inv.do("POST", base, map[string]any{}, nil), 403)
+	want(t, inv.do("GET", base, nil, nil), 403)
+	want(t, a.do("POST", "/api/setlists/999999/lesbrief", map[string]any{}, nil), 404)
+
+	// Own complete uploads only; a lesson recording needs the consent tick.
+	want(t, a.do("POST", base, map[string]any{"takes": []any{map[string]any{"recording": theirs, "kind": "docent"}}}, nil), 400)
+	want(t, a.do("POST", base, map[string]any{"takes": []any{map[string]any{"recording": own, "kind": "leerling"}}}, nil), 400)
+	want(t, a.do("POST", base, map[string]any{"takes": []any{map[string]any{"recording": lesson, "kind": "les"}}}, nil), 409)
+	want(t, a.do("POST", base, map[string]any{"days": 400}, nil), 400)
+
+	type link struct {
+		Ref, Path, URL string
+		Expires        int64
+	}
+	var full, bare link
+	want(t, a.do("POST", base, map[string]any{"times": "Dinsdag 15:00-16:00", "place": "Muziekschool, lokaal 3", "days": 30,
+		"takes": []any{map[string]any{"recording": own, "kind": "docent"}, map[string]any{"recording": lesson, "kind": "les"}}, "consent": true}, &full), 201)
+	want(t, a.do("POST", base, map[string]any{"scat": true}, &bare), 201)
+	if !strings.HasPrefix(full.Path, "/lesbrief/") || !strings.HasSuffix(full.URL, full.Path) || full.Ref == "" || full.Expires < time.Now().AddDate(0, 0, 29).Unix() {
+		t.Fatalf("link = %+v", full)
+	}
+
+	var list struct {
+		Links []store.LessonBrief
+		Takes []lessonTakeOut
+	}
+	want(t, a.do("GET", base, nil, &list), 200)
+	if len(list.Links) != 2 || len(list.Takes) != 2 {
+		t.Fatalf("list = %+v", list)
+	}
+	f := list.Links[0]
+	if f.Ref != full.Ref {
+		f = list.Links[1]
+	}
+	if f.ConsentBy != "Docentnaam" || f.ConsentAt == 0 || len(f.Takes) != 2 || f.Takes[1].Kind != "les" || f.By != "Docentnaam" {
+		t.Fatalf("consent record = %+v", f)
+	}
+
+	get := func(p string) (int, string, http.Header) {
+		t.Helper()
+		res, err := http.Get(ts.URL + p) // no session: signed out
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(body), res.Header
+	}
+	// Never on the link: lyrics, member and pupil names, notes, the setlist's and recordings' names.
+	never := []string{"vlinderkoorts", "stille straat", "maanlicht", "plein", "zilverspoor", "nachtvlinder", "geheime", "geheimpje", "Mila", "Daan",
+		"Docentnaam", "Collegadocent", "Invalster", "Ouderfiguur", "Winterset", "Oefentake", "Les met", "<script", "<img"}
+	code, page, h := get(full.Path)
+	if code != 200 || h.Get("X-Robots-Tag") != "noindex" || !strings.Contains(h.Get("Content-Security-Policy"), "default-src 'none'") || h.Get("Cache-Control") != "no-store" {
+		t.Fatalf("page = %d %v", code, h)
+	}
+	for _, w := range []string{"Lesbrief · Bandklas", "Dinsdag 15:00-16:00", "Muziekschool, lokaal 3", "les of repetitie · 15:00 · Lokaal 3", "Kadelicht", "De Voorbeelden", "Toonsoort G", "Tempo 96 bpm",
+		"G  D", "Em  C", "[Refrein]", "Gitaar:", "C x32010", "Ukelele:", "G 0232",
+		"Tweede Liedje", "Toonsoort D", "D  G", "Getransponeerd", // transposed two up: C F → D G, grips left out
+		"Oefenopname van de docent", "Opname van de les", full.Path + "/opname/1", full.Path + "/opname/2", "toestemming"} {
+		if !strings.Contains(page, w) {
+			t.Fatalf("page lacks %q:\n%s", w, page)
+		}
+	}
+	for _, no := range never {
+		if strings.Contains(page, no) {
+			t.Fatalf("page leaks %q:\n%s", no, page)
+		}
+	}
+	// The scat link: syllables under the chords, still no lyrics.
+	code, page, _ = get(bare.Path)
+	if code != 200 || !strings.Contains(page, "Kadelicht") || strings.Contains(page, "Oefenopname") || strings.Contains(page, "toestemming") {
+		t.Fatalf("scat page = %d\n%s", code, page)
+	}
+	for _, no := range never {
+		if strings.Contains(page, no) {
+			t.Fatalf("scat page leaks %q:\n%s", no, page)
+		}
+	}
+	if !strings.ContainsAny(page, "-") || !(strings.Contains(page, "da") || strings.Contains(page, "doo") || strings.Contains(page, "ba")) {
+		t.Fatalf("scat page has no scat:\n%s", page)
+	}
+
+	// The audio: the n-th take, nothing past the list.
+	if code, body, h := get(full.Path + "/opname/1"); code != 200 || len(body) == 0 || h.Get("Content-Type") != "audio/mpeg" {
+		t.Fatalf("take 1 = %d %v", code, h)
+	}
+	if code, _, _ := get(full.Path + "/opname/3"); code != 404 {
+		t.Fatalf("take 3 = %d", code)
+	}
+	if code, _, _ := get(bare.Path + "/opname/1"); code != 404 {
+		t.Fatalf("bare take = %d", code)
+	}
+
+	// Revoke: 404 at once, also for its audio; another setlist's path does not find it.
+	want(t, a.do("DELETE", "/api/setlists/999999/lesbrief/"+full.Ref, nil, nil), 404)
+	want(t, inv.do("DELETE", base+"/"+full.Ref, nil, nil), 403)
+	want(t, a.do("DELETE", base+"/"+full.Ref, nil, nil), 204)
+	if code, page, _ := get(full.Path); code != 404 || !strings.Contains(page, "werkt niet meer") {
+		t.Fatalf("revoked = %d", code)
+	}
+	if code, _, _ := get(full.Path + "/opname/1"); code != 404 {
+		t.Fatalf("revoked take = %d", code)
+	}
+
+	// Expired: 404.
+	if _, err := st.DB.Exec(`UPDATE lesson_brief_links SET expires_at = ? WHERE ref = ?`, time.Now().Add(-time.Minute).Unix(), bare.Ref); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, _ := get(bare.Path); code != 404 {
+		t.Fatalf("expired = %d", code)
+	}
+}
+
+// Guessing Lesbrief tokens is rate limited like the other public links.
+func TestLessonBriefRateLimited(t *testing.T) {
+	ts, _ := setup(t)
+	last := 0
+	for range perIP + 1 {
+		res, err := http.Get(ts.URL + "/lesbrief/geraden")
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		last = res.StatusCode
+	}
+	if last != 429 {
+		t.Fatalf("after %d misses = %d, want 429", perIP+1, last)
+	}
+}

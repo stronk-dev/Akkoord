@@ -1,0 +1,92 @@
+// Browser test of the Lesbrief (U38): a teacher (a lid of a lesson band)
+// opens a setlist, Meer → Lesbrief…, fills in when and where, puts his own
+// practice take and a recording of the lesson on it. Without the parents'
+// consent tick the lesson recording blocks the link; with it the link is
+// made and the list shows who confirmed it. A signed-out browser at 390 px
+// (a pupil or parent) sees the times, place, chord charts and grips per
+// instrument and two players, and never lyrics, member or pupil names, the
+// setlist's name or notes, or recording names. Revoking stops the page.
+// usage: node test/e2e/lesbrief.mjs <baseURL> <invite> [screenshot dir]
+import { page as newPage, sleep, check, finish } from './cdp.mjs';
+const [BASE, INV] = process.argv.slice(2), SHOTS = process.argv[4] || process.env.E2E_SHOTS;
+const req = (method, path, body) => `return await (async()=>{const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body === undefined ? 'undefined' : `JSON.stringify(${JSON.stringify(body)})`}});const t=await r.text();let j=null;try{j=JSON.parse(t)}catch{};return {status:r.status,j,t}})()`;
+const wav = name => `const rate=8000,n=rate*3,b=new Uint8Array(44+n*2),v=new DataView(b.buffer),tag=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+  tag(0,'RIFF');v.setUint32(4,36+n*2,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.round(6000*Math.sin(2*Math.PI*220*i/rate)),true);
+  const H={'Content-Type':'application/json','X-Akkoord':'1'};
+  let r=await (await fetch('/api/recordings',{method:'POST',headers:H,body:JSON.stringify({name:${JSON.stringify(name)},day:'2026-11-03',part:'middag',size:b.length,type:'audio/wav'})})).json();
+  await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+  await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}});
+  return r.id`;
+
+try {
+  const A = await newPage(BASE);
+  await A.join(INV, 'Joost');
+  await A.size(1440, 900);
+  await A.go('/setlijsten');
+  const song = (await A.ev(req('POST', '/api/songs', { body: 'Title: Kadelicht\nArtist: De Voorbeelden\nKey: G\nTempo: 96\n\n[Couplet]\nG        D\nvlinderkoorts in de stille straat\nEm   C\nmaanlicht over het plein\n' }))).j.id;
+  await A.ev(req('POST', `/api/songs/${song}/sheet`, { chords: [{ n: 'G', b: 1, f: [3, 2, 0, 0, 0, 3], g: [2, 1, 0, 0, 0, 3] }, { n: 'G', b: 1, f: [0, 2, 3, 2], g: [0, 1, 3, 2], i: 'ukulele' }] }));
+  const set = (await A.ev(req('POST', '/api/setlists', { name: 'Winterset', place: 'Lokaal 3', items: [{ song, note: 'Mila zingt het refrein' }] }))).j;
+  const own = await A.ev(wav('Oefentake Kadelicht')), lesson = await A.ev(wav('Les met Mila en Daan'));
+  check(set?.id && own > 0 && lesson > 0, 'a song with grips, a setlist and two own recordings', [set, own, lesson]);
+
+  // ---------- the teacher makes the link from the setlist ----------
+  await A.go('/setlijsten/' + set.id);
+  await A.until(`return document.querySelector('[data-a=options]')`);
+  await A.click('[data-a=options]');
+  await A.until(`return document.querySelector('[data-a=lesbrief]')`);
+  await A.click('[data-a=lesbrief]');
+  check(await A.until(`return document.querySelector('#lbPanel [data-b=make]')`, 8000), 'Meer → Lesbrief… opens the panel');
+  const intro = await A.text('#lbPanel');
+  check(/Nooit songteksten, namen of foto/.test(intro) && /zonder account/.test(intro), 'it says what never goes along', intro);
+  check(await A.ev(`return document.querySelector('#lbPanel input[name=place]').value==='Lokaal 3'`), 'Waar is prefilled from the setlist');
+  check(await A.ev(`return document.getElementById('lbConsent').hidden`), 'no consent tick until a lesson recording is picked');
+  await A.ev(`const t=document.querySelector('#lbPanel input[name=times]');t.value='Dinsdag 15:00-16:00';
+    const pick=(id,v)=>{const s=document.querySelector('#lbPanel select[name="take-'+id+'"]');s.value=v;s.dispatchEvent(new Event('change',{bubbles:true}))};
+    pick(${own},'docent');pick(${lesson},'les')`);
+  check(!(await A.ev(`return document.getElementById('lbConsent').hidden`)), 'picking a lesson recording shows the consent tick');
+  await A.click('#lbPanel [data-b=make]'); await sleep(400);
+  check(!(await A.ev(`return !!document.getElementById('lbUrl')`)) && (await A.ev(req('GET', `/api/setlists/${set.id}/lesbrief`))).j.links.length === 0, 'without the tick no link is made');
+  await A.ev(`document.querySelector('#lbPanel input[name=consent]').click()`);
+  await A.click('#lbPanel [data-b=make]');
+  const url = await A.until(`return document.getElementById('lbUrl')?.value`);
+  check(/\/lesbrief\/[A-Za-z0-9_-]+$/.test(url || ''), 'a read-only link for pupils and parents', url);
+  const listed = await A.text('#lbLinks');
+  check(/1 oefenopname/.test(listed) && /1 opname van de les/.test(listed) && /toestemming bevestigd door Joost/.test(listed), 'the list says what it carries and who confirmed the consent', listed);
+  if (SHOTS) await A.shot(SHOTS + '/lesbrief-panel-1440.png');
+  await A.size(390, 844); await sleep(250);
+  if (SHOTS) await A.shot(SHOTS + '/lesbrief-panel-390.png');
+  check(await A.ev(`const p=document.getElementById('lbPanel');const b=p.querySelector('[data-b=make]').getBoundingClientRect();return b.right<=391&&p.scrollWidth<=p.clientWidth+1`), 'the panel fits a phone');
+  await A.size(1440, 900);
+
+  // ---------- signed out: what a pupil or parent sees ----------
+  const O = await newPage(BASE); // a fresh browser context: signed out
+  await O.size(390, 844);
+  await O.send('Page.navigate', { url }); await sleep(900);
+  const view = await O.ev(`return document.body.innerText`);
+  check(/Lesbrief · Bandklas/.test(view) && /Dinsdag 15:00-16:00/.test(view) && /Lokaal 3/.test(view), 'signed out: when and where', view);
+  check(/Kadelicht/.test(view) && /Toonsoort G/.test(view) && /Tempo 96 bpm/.test(view) && /G {2}D/.test(view) && /Em {2}C/.test(view), 'the song with key, tempo and its chord chart', view);
+  check(/Gitaar: G 320003/.test(view) && /Ukelele: G 0232/.test(view), 'grips per instrument', view);
+  check(/Oefenopname van de docent/.test(view) && /Opname van de les/.test(view) && /toestemming/.test(view) && await O.ev(`return document.querySelectorAll('audio').length===2`), 'two players, labelled by kind, with the consent line');
+  check(!/vlinderkoorts|stille straat|maanlicht|plein|Mila|Daan|Joost|Winterset|Oefentake|Les met/.test(view), 'no lyrics, member or pupil names, setlist, note or recording names', view);
+  check(!(await O.ev(`return !!document.querySelector('script')||!!document.querySelector('img')`)) && await O.ev(`return document.querySelector('meta[name=robots]')?.content==='noindex'`), 'no script, no images, noindex');
+  check(await O.ev(`return document.documentElement.scrollWidth<=390`), 'the Lesbrief fits a phone');
+  if (SHOTS) await O.shot(SHOTS + '/lesbrief-public-390.png');
+  const audio = new URL(url).pathname + '/opname/1';
+  check(await A.ev(`const r=await fetch(${JSON.stringify(audio)},{credentials:'omit'});return r.status===200&&(r.headers.get('content-type')||'').startsWith('audio/')`), 'the practice take plays without an account');
+
+  // ---------- revoke ----------
+  await A.go('/setlijsten/' + set.id);
+  await A.until(`return document.querySelector('[data-a=options]')`);
+  if (!(await A.ev(`return !!document.querySelector('[data-a=lesbrief]')&&!document.getElementById('lOptions').hidden`))) await A.click('[data-a=options]');
+  await A.click('[data-a=lesbrief]');
+  await A.until(`return document.querySelector('#lbLinks [data-b=revoke]')`, 8000);
+  await A.click('#lbLinks [data-b=revoke]'); await sleep(100);
+  await A.click('#lbLinks [data-b=revoke]');
+  check(await A.until(`const r=await (await fetch('/api/setlists/${set.id}/lesbrief')).json();return r.links.length===0`), 'Intrekken removes the link');
+  await O.send('Page.navigate', { url }); await sleep(800);
+  check(/werkt niet meer/.test(await O.ev(`return document.body.innerText`)), 'the revoked Lesbrief no longer works');
+  check(await A.ev(`return (await fetch(${JSON.stringify(audio)},{credentials:'omit'})).status===404`), 'nor does its audio');
+  finish();
+} catch (e) { finish(e) }

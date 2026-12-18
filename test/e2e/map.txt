@@ -260,7 +260,7 @@ internal/server/lineup.go       lineup tiers
 internal/store/lineup.go        lineup tiers
 web/src/app/lineup.ts           lineup
 internal/server/scat.go         songs review versions
-internal/scat/**                songs review
+internal/scat/**                songs review lesbrief
 internal/server/setlists.go     songs practice review played recordings tiers songrecs editview
 internal/store/setlists.go      songs practice review played recordings tiers songrecs
 internal/server/practice.go     practice reeks tiers
@@ -296,6 +296,12 @@ web/src/app/draaiboek.ts        gig availability brief
 web/src/app/brief.ts            brief
 internal/server/brief.go        brief
 internal/store/brief.go         brief
+web/src/app/lesbrief.ts         lesbrief
+web/src/app/setlists.ts         lesbrief
+internal/server/lesbrief.go     lesbrief
+internal/store/lesbrief.go      lesbrief
+internal/scat/chart.go          lesbrief
+internal/scat/chart_test.go     NONE
 web/src/app/settimes.ts         gig
 web/src/app/stagepack.ts        gig songs play
 web/src/app/tuner.ts            gig

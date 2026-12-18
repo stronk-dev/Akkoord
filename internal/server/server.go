@@ -249,6 +249,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.HandleFunc("GET /cal/{file}", limits.limit(s.calendar))
 	mux.HandleFunc("GET /podiumplan/{token}", limits.limit(s.publicPlot))
 	mux.HandleFunc("GET /optreden/{token}", limits.limit(s.publicBrief))
+	mux.HandleFunc("GET /lesbrief/{token}", limits.limit(s.publicLesson))
+	mux.HandleFunc("GET /lesbrief/{token}/opname/{n}", limits.limit(s.publicLessonTake))
 
 	mux.HandleFunc("POST /api/recover", limits.limit(s.recoverAccount))
 	mux.HandleFunc("GET /koppel/{code}", s.page(s.app)) // pairing: the URL in the QR on the waiting device
@@ -328,6 +330,9 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/planner/events/{id}/briefs", s.auth(s.briefLinks))
 	mux.Handle("POST /api/planner/events/{id}/briefs", s.auth(s.createBriefLink))
 	mux.Handle("DELETE /api/planner/events/{id}/briefs/{ref}", s.auth(s.revokeBriefLink))
+	mux.Handle("GET /api/setlists/{id}/lesbrief", s.auth(s.lessonBriefs))
+	mux.Handle("POST /api/setlists/{id}/lesbrief", s.auth(s.createLessonBrief))
+	mux.Handle("DELETE /api/setlists/{id}/lesbrief/{ref}", s.auth(s.revokeLessonBrief))
 	mux.Handle("GET /api/stageplot", s.auth(s.getStagePlot))
 	mux.Handle("PUT /api/stageplot", s.auth(s.putStagePlot))
 	mux.Handle("POST /api/stageplot/links", s.auth(s.createPlotLink))
