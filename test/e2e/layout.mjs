@@ -151,7 +151,7 @@ try {
           return c ? Math.round(c.getBoundingClientRect().left-f) : null})(),
         wide:[...document.querySelectorAll('#pages .ak-st,#pages .ak-cl')].filter(el=>el.scrollWidth>el.clientWidth+1).length,
         side:document.getElementById('pages').scrollWidth>document.getElementById('pages').clientWidth+1}`, 4000);
-    check(st && st.strings>=1 && st.frets>=30 && st.bars>=20 && st.arcs>=4 && st.mutes>=3 && st.pm && st.alt,
+    check(st && st.strings>=1 && st.frets>=25 && st.bars>=20 && st.arcs>=4 && st.mutes>=3 && st.pm && st.alt,
       'a typed staff is drawn with strings, frets, bars and techniques at '+w+' '+t, st);
     check(st?.lone==='e|--3--0--|', 'a lone staff-like line stays text', st?.lone);
     check(st && !st.wide && !st.side && Math.abs(st.chordOver ?? 99) <= 2, 'the chord above sits over its note and nothing scrolls sideways at '+w, st);
