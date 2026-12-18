@@ -36,7 +36,7 @@ import { initFollow, alignTake, playButton, playLink, embedsAllowed, stageSource
 import { openSources } from './bronnen.ts';
 import { openBulkSources, bareChip, bareList, bareBar, bareLoading } from './bulkbronnen.ts';
 import { shareCard } from './spaceshare.ts';
-import { recSong } from './recordings.ts';
+import { listenInto, recSong } from './recordings.ts';
 import { icon } from './icons.ts';
 import { tokenize, transposeKey, transposeChord, fmtSteps } from '../song/chord.ts';
 import { stageView, stageMoved, stageReflow, sheetRendered } from './bandsession.ts';
@@ -457,7 +457,8 @@ function drawHead() {
     ? `<a href="${esc(l)}" class="srcchip" data-link="${esc(l)}" data-inapp data-tip="${emb ? `Speelt ${esc(linkName(l))} hier in Meespelen; het blad volgt de speler.` : `Opent ${esc(linkName(l))} apart. Start de klok op het blad zelf.`} Rechtsklik: in nieuw tabblad, kopiëren, verwijderen">${icon('listen')} ${chip(l)}${emb ? ' ▸' : ' ↗'}</a>`
     : `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-link="${esc(l)}" data-tip="Opent ${esc(linkName(l))} in een nieuw tabblad. Rechtsklik: meer">${icon('listen')} ${chip(l)} ↗</a>`).join(' ') +
     (coverURL(song.meta.cover||'')?`<a href="${esc(song.meta.cover)}" target="_blank" rel="noopener noreferrer">Hoes ↗</a>`:'')+playButton();
-  $('sAddLink').hidden = !!viewing;
+  // A band song keeps Bronnen while an older version is shown (Luisteren; Koppelen says why it is read-only).
+  $('sRecBtn').hidden = !!viewing && !(cur?.kind === 'band' && app.me);
   $('sRoles').hidden = cur?.kind !== 'band' || !full();
   if ($('vSongs').classList.contains('active')) document.title = `${t} · Akkoord`;
   const st = $('sState');
@@ -1357,10 +1358,41 @@ function startImport(existing: boolean, file?: File, pasted?: string, search = f
   },file,pasted);
 }
 
-/** The Bronnen card for the open song (bronnen.ts); a song on this device only keeps the importer. */
-function sourcesCard() {
+export type BronPart = 'luisteren' | 'koppelen';
+/**
+ * The one Bronnen panel (docs/UX.md): Luisteren (recordings.ts: links,
+ * takes, tracks) above Koppelen (bronnen.ts: one slot per service). A song
+ * on this device only, or someone signed out, keeps the import field.
+ */
+export function bronnenPanel(part: BronPart = 'luisteren') {
   const c = cur;
-  if (c?.kind !== 'band' || !app.me) { startImport(true,undefined,undefined,true); return }
+  if (c?.kind !== 'band' || !app.me) { linkPop($('sRecBtn')); return }
+  const b = inspector(`Bronnen van ${song.title || 'dit liedje'}`);
+  b.innerHTML = `<nav class="bron-parts row" aria-label="Delen van Bronnen"><button class="sm" data-part="luisteren">${icon('wave')} Luisteren</button><button class="sm" data-part="koppelen">${icon('link')} Koppelen</button></nav>
+    <section class="bron-part" data-part="luisteren" aria-labelledby="bronPL"><h3 id="bronPL">Luisteren</h3><div id="sRecs"></div></section>
+    <section class="bron-part" data-part="koppelen" aria-labelledby="bronPK"><h3 id="bronPK">Koppelen</h3><div class="bron-card"></div></section>`;
+  const go = (p: BronPart) => b.querySelector(`section[data-part=${p}]`)?.scrollIntoView({ block: 'start' });
+  b.querySelector('nav')!.addEventListener('click', e => {
+    const t = (e.target as Element).closest<HTMLElement>('[data-part]');
+    if (t) go(t.dataset.part as BronPart);
+  });
+  const card = b.querySelector<HTMLElement>('.bron-card')!;
+  const listening = listenInto(b.querySelector<HTMLElement>('#sRecs')!);
+  sourcesCard(card);
+  if (part === 'koppelen') {
+    go(part);
+    // Takes arrive after opening and push Koppelen down: keep it in view, unless the member scrolled.
+    let moved = false;
+    const mark = () => { moved = true };
+    for (const ev of ['wheel', 'touchmove', 'keydown']) b.addEventListener(ev, mark, { once: true, passive: true });
+    void listening.then(() => { if (!moved && card.isConnected) go(part) });
+  }
+}
+
+/** Bronnen's Koppelen part for the open band song (bronnen.ts). */
+function sourcesCard(into: HTMLElement) {
+  const c = cur;
+  if (c?.kind !== 'band' || !app.me) return;
   const who = owner();
   openSources({
     key: who + '.' + docId(c),
@@ -1390,13 +1422,13 @@ function sourcesCard() {
     play(url) { closeInspector(); void playLink(url).then(ok => { if (!ok) toast('Open het liedje opnieuw om deze link te gebruiken.') }) },
     importText() { closeInspector(); startImport(true,undefined,undefined,true) },
     karaoke: () => karaokeLink(song.title, song.artist),
-  });
+  }, into);
 }
 
 function infoPanel() {
   const b = inspector('Liedacties');
   const isBand = cur?.kind === 'band';
-  b.innerHTML = `<div class="row" data-song-actions>${isBand ? '<button data-a="setlist">'+icon('list')+' Op setlijst…</button>' : ''}${app.me ? '<button data-a="sources" data-tip="Per dienst: YouTube, Spotify, Deezer, MusicBrainz, hoes en akkoorden. Koppelen, voorstellen nalopen, per dienst zoeken.">'+icon('link')+' Bronnen</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<div data-played></div>' : ''}
+  b.innerHTML = `<div class="row" data-song-actions>${isBand ? '<button data-a="setlist">'+icon('list')+' Op setlijst…</button>' : ''}${app.me ? '<button data-a="sources" data-tip="Bronnen · Koppelen: per dienst YouTube, Spotify, Deezer, MusicBrainz, hoes en akkoorden. Voorstellen nalopen, per dienst zoeken.">'+icon('link')+' Bronnen</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<div data-played></div>' : ''}
     ${isBand ? `<h3>Versies en geschiedenis</h3><div class="row"><button data-a="hist">Geschiedenis</button><button data-a="fork">${icon('branch')} Nieuwe versie</button><button data-a="versions">${icon('layers')} Alle versies</button><button data-a="merge">${icon('merge')} Samenvoegen met…</button></div>
     <p class="small">Een nieuwe versie is een kopie om mee te spelen; de bandversie blijft. Twee keer hetzelfde liedje in de lijst? Voeg ze samen als versies.</p>` : ''}<h3>Blad</h3>
     <div class="row"><label class="small">Max. pagina's <select data-v="maxPages">${[1, 2, 3, 4].map(v => `<option${settings.maxPages === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -1423,7 +1455,7 @@ function infoPanel() {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
     if (!t || !cur) return;
     if (t.dataset.a === 'setlist' && cur?.kind === 'band') { void addToSetMenu(cur.id); return }
-    if (t.dataset.a === 'sources') { sourcesCard(); return }
+    if (t.dataset.a === 'sources') { bronnenPanel('koppelen'); return }
     if (t.dataset.a === 'lyrics') { startImport(true); return }
     if (t.dataset.a === 'hist') { historyPanel(); return }
     if (t.dataset.a === 'fork') { closeInspector(); void forkVersion(); return }
@@ -2037,7 +2069,7 @@ function songCtx(id: number, at: { x: number; y: number }): CtxItem[] {
     { label: 'Afdrukken', icon: 'page', run: () => open().then(doPrint) },
     { label: 'Stemmen', icon: 'note', run: () => open().then(() => openTuner(song.meta.tuning || '', song.title)) },
     '-',
-    { label: 'Bronnen', icon: 'link', hint: 'YouTube, Spotify, Deezer, MusicBrainz, hoes en akkoorden', run: () => open().then(() => { if (cur?.kind === 'band' && cur.id === id) sourcesCard() }) },
+    { label: 'Bronnen', icon: 'wave', hint: 'Luisteren en koppelen: takes, YouTube, Spotify, hoes en akkoorden', run: () => open().then(() => { if (cur?.kind === 'band' && cur.id === id) { renderNow(); bronnenPanel() } }) },
     { label: 'Grepen oefenen', icon: 'repeat', run: () => nav('/oefenen?bron=song:' + id) },
     { label: 'Bezetting', icon: 'users', run: () => void songRoles({song:id}) },
     { label: 'Op mijn werklijst', icon: 'check', run: () => practiceLater(id) },
@@ -2230,8 +2262,8 @@ function bind() {
   };
   onCtx($('pages'), pagesCtx);
   onCtx($('gm'), matrixCtx);
-  // Bronnen: per service for a band song; a song on this device keeps the link field.
-  $('sAddLink').onclick = () => cur?.kind === 'band' && app.me ? sourcesCard() : linkPop($('sAddLink'));
+  // The one Bronnen button: Luisteren first, Koppelen below; a song on this device keeps the link field.
+  $('sRecBtn').onclick = () => bronnenPanel();
   $('sRoles').onclick = () => { if (cur?.kind === 'band') void songRoles({song:cur.id,version:shownVersion()?.id}) };
   $('sLinks').addEventListener('click', e => {
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-inapp]');
@@ -2506,12 +2538,13 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
   if (id && cur?.kind === 'band' && cur.id === id) practiceSong(id, () => song.sections.map(s => s.name));
   drawCoEdit();
   const route=new URL(location.href), align=/^(\d+):([a-z0-9]+)$/.exec(route.searchParams.get('uitlijnen')??'');
-  if (route.searchParams.get('bronnen') === '1' && id && cur?.kind === 'band' && cur.id === id) {
+  const part = route.searchParams.get('bronnen');
+  if (part && id && cur?.kind === 'band' && cur.id === id) {
     route.searchParams.delete('bronnen'); history.replaceState(null, '', route);
     // The usual render runs next frame. Bind Bronnen to this version
     // before opening, even when arriving directly from a different song.
     renderNow();
-    $('sRecBtn').click();
+    bronnenPanel(part === 'koppelen' ? 'koppelen' : 'luisteren');
   }
   if(align && id && cur?.kind==='band' && cur.id===id){
     route.searchParams.delete('uitlijnen');history.replaceState(null,'',route);

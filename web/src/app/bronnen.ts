@@ -20,7 +20,11 @@ export async function lookupStatus(): Promise<LookupStatus | null> {
   return r.ok && r.j ? r.j : null;
 }
 
-const CSS = `.bron{border-top:1px solid var(--line,#ddd);padding:10px 0;display:grid;gap:6px}
+const CSS = `.bron-parts{position:sticky;top:0;z-index:2;background:var(--bg,#fff);padding:4px 0 6px;margin:0;gap:6px}
+.bron-part{scroll-margin-top:48px}
+.bron-part>h3{margin:10px 0 6px}
+.bron-part+.bron-part{border-top:2px solid var(--line,#ddd);margin-top:14px}
+.bron{border-top:1px solid var(--line,#ddd);padding:10px 0;display:grid;gap:6px}
 .bron:first-of-type{border-top:0}
 .bron-h{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 .bron-h b{min-width:7.5em}
@@ -199,18 +203,19 @@ export interface SourcesHost {
   karaoke(): string;
 }
 
-/** The Bronnen card for an open band song, in the inspector. */
-export function openSources(host: SourcesHost) {
+/** The Bronnen card for an open band song: Koppelen inside the one Bronnen panel (into), or alone in the inspector. */
+export function openSources(host: SourcesHost, into?: HTMLElement) {
   style();
-  let closed = false, suggestions: Suggestion[] = [], warnings: string[] = [], status: LookupStatus | null = null, revs: RevLabel[] = [];
+  let shut = false, suggestions: Suggestion[] = [], warnings: string[] = [], status: LookupStatus | null = null, revs: RevLabel[] = [];
   let note = '', working = false, sheet: { slot: SlotId; replace?: string } | null = null;
-  const b = inspector('Bronnen', () => { closed = true });
+  const b = into ?? inspector('Bronnen', () => { shut = true });
+  const closed = () => shut || !b.isConnected;
   const dkey = 'akkoord.bronnen.niet.' + host.key;
   const dismissed = () => new Set(load<string[]>(dkey, []));
   const when = (t: number) => new Date(t * (t < 1e12 ? 1000 : 1)).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
   function draw() {
     // An open search keeps its results: a late lookup never redraws it.
-    if (closed || sheet) return;
+    if (closed() || sheet) return;
     const song = parseSong(host.body()), off = noLookup(song), ro = host.readonly();
     const slots = slotsOf(song, off ? [] : suggestions, dismissed());
     const sure = slots.filter(v => v.state === 'suggested' && v.suggestion!.match === 'zeker');
@@ -268,7 +273,7 @@ export function openSources(host: SourcesHost) {
       pick: async p => {
         const err = await save(changesFor(p, song, s.replace), sourceLabel([p.slot], s.replace ? 'gewijzigd' : 'gekoppeld', p.how));
         if (err) { const m = b.querySelector('[data-msg]'); if (m) m.textContent = err; return }
-        sheet = null; b.scrollTop = 0; void cascade();
+        sheet = null; if (into) into.scrollIntoView({ block: 'start' }); else b.scrollTop = 0; void cascade();
       },
     });
   }
@@ -285,9 +290,9 @@ export function openSources(host: SourcesHost) {
   /** On opening: only this server's own catalogue index, by the song's Spotify track. */
   async function local() {
     const ids = cascadeIDs(parseSong(host.body()));
-    if (!ids?.spotify || closed) return;
+    if (!ids?.spotify || closed()) return;
     const r = await discover({ spotify: 'https://open.spotify.com/track/' + ids.spotify }, true);
-    if (closed) return;
+    if (closed()) return;
     suggestions = localSuggestions(r.results, r.charts || [], ids.spotify);
     draw();
   }
@@ -295,11 +300,11 @@ export function openSources(host: SourcesHost) {
   async function cascade() {
     const ids = cascadeIDs(parseSong(host.body()));
     draw();
-    if (!ids || !navigator.onLine || closed) return;
+    if (!ids || !navigator.onLine || closed()) return;
     const before = note;
     note = 'Andere diensten opzoeken met de codes van dit liedje…'; draw();
     const r = await discover({ ids });
-    if (closed) return;
+    if (closed()) return;
     const found = suggestionsOf(r.results, r.charts || []);
     // Keep what the own index found for a service the lookup did not answer.
     suggestions = [...found, ...suggestions.filter(o => !found.some(f => f.slot === o.slot))];
@@ -343,7 +348,7 @@ export function openSources(host: SourcesHost) {
   draw();
   void Promise.all([lookupStatus(), host.revisions()]).then(([s, r]) => {
     status = s; revs = r;
-    if (!closed) void local();
+    if (!closed()) void local();
   });
 }
 

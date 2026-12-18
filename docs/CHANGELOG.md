@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- One Bronnen button per song (P27, docs/UX.md): `#sRecBtn` opens one inspector panel with Luisteren (recordings.ts `listenInto`: links, takes, tracks) above Koppelen (bronnen.ts `openSources(host, into)`: the per-service card). `#sAddLink` is gone. `?bronnen=koppelen` opens the panel at Koppelen (`?bronnen=1` at Luisteren); Liedacties → Bronnen and a setlist row without anything to play open Koppelen.
 - Spotify: when linking is refused or the check call fails, the log now carries Spotify's own error message (`spotify=`), so an operator can tell an unregistered user from other refusals. `deploy/machine.sh ADOPT=stems` no longer writes the runtime folder as the join code.
 
 ## v2026.12.18.4 (2026-12-18)

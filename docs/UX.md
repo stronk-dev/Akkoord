@@ -30,8 +30,36 @@ keeps shortcuts to the sheet, edit mode, transpose, Podium, Bronnen and chat.
 | Bezetting | Who plays each part, including substitutions for one set or evening. |
 | Partijen | Separated audio tracks. |
 
-Bronnen combines references, takes, loose tracks and links. The badge
-counts recordings. Meespelen counts playable chapters, including permitted
+**Bronnen: one button, one panel.** A song has one Bronnen button. Its
+badge counts recordings. It opens one panel with two parts, always in
+this order:
+
+1. **Luisteren**: what can be played. The source context (song key,
+   automatic timing), the linked YouTube and Spotify players with
+   Meespelen and Timing, then references, takes, chapters, A/B and
+   favourites, then the song's tracks (Sporen).
+2. **Koppelen**: where the song comes from. One slot per service
+   (YouTube, Spotify, Deezer, MusicBrainz, cover, chords), suggestions,
+   own song (never look up) and text import.
+
+Two buttons at the top jump to either part. The panel opens at
+Luisteren from the song bar, the compact phone header and the song menu.
+It opens at Koppelen from Liedacties (next to Tekst importeren) and from
+a setlist row that has no recording or playable link. A URL can open
+either part: `?bronnen=1` (Luisteren) and `?bronnen=koppelen`. A shared
+session cue opens the same panel. A member who may only read the song
+sees Koppelen read-only with the reason. A song on this device only, or
+someone signed out, gets the import field for a link (the only source
+such a song has). Anyone who cannot open band songs never sees the
+button.
+
+*Journey.* A member opens a song and wants to play along. They tap
+Bronnen: the reference and the YouTube link are on top, with Meespelen.
+Later they want to link the Spotify track. They tap Bronnen again and
+then Koppelen, or open Liedacties → Bronnen, which lands on Koppelen.
+One name, one place.
+
+Meespelen counts playable chapters, including permitted
 private ones. A session can have many chapters. The comparison list folds
 published copies into the take heard by the band, with an explicit reveal
 for low ratings. A shared reference is a choice, independent of a device's
