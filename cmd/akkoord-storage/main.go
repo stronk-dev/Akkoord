@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"github.com/stronk-dev/akkoord/internal/catalogue"
+	"github.com/stronk-dev/akkoord/internal/sqlitetmp"
 	"github.com/stronk-dev/akkoord/internal/vaultdisk"
 	"github.com/stronk-dev/akkoord/internal/vaultlink"
 )
@@ -57,6 +59,10 @@ func run(args []string) error {
 		// directory every catalogue operation is refused.
 		var cat vaultlink.CatalogueService
 		if c.CatalogueDir != "" {
+			// Index sorts use the catalogue disk, never a RAM-backed /tmp.
+			if err := sqlitetmp.UseTempDir(filepath.Join(c.CatalogueDir, "tmp")); err != nil {
+				return err
+			}
 			svc, err := catalogue.OpenService(c.CatalogueDir, c.CatalogueBudgetMiB<<20, diskFree)
 			if err != nil {
 				return err

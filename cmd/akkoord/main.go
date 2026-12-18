@@ -27,6 +27,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/db"
 	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/server"
+	"github.com/stronk-dev/akkoord/internal/sqlitetmp"
 	"github.com/stronk-dev/akkoord/internal/stemload"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/version"
@@ -168,6 +169,15 @@ func serve(addr, dataPath string, stemsWorkspace int64, opts ...server.Option) e
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// SQLite temp files (catalogue index sorts) go to the data disk, never
+	// a RAM-backed /tmp.
+	tmp, err := sqlitetmp.DataTempDir(dataPath)
+	if err == nil {
+		err = sqlitetmp.UseTempDir(tmp)
+	}
+	if err != nil {
+		return fmt.Errorf("temp directory: %w", err)
+	}
 	conn, err := db.Open(ctx, dataPath)
 	if err != nil {
 		return err

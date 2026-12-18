@@ -18,6 +18,7 @@
 go.mod                          ALL
 go.sum                          ALL
 cmd/akkoord/**                  ALL
+internal/sqlitetmp/**           ALL
 cmd/webbuild/**                 ALL
 internal/webbuild/**            ALL
 internal/db/**                  ALL
@@ -186,6 +187,10 @@ web/src/app/arrange.ts          import
 web/src/app/lookup.ts           import align chords embed samples catworker
 web/src/app/songfind.ts         import align chords embed samples catworker
 web/src/app/catalogueadmin.ts   machines admin catworker
+web/src/app/catstatus.ts        machines admin catworker
+web/src/app/netcheckview.ts     admin
+internal/server/netcheck.go     admin
+internal/netcheck/**            admin
 internal/server/songlookup*.go  admin import embed
 internal/server/catalogue.go    admin import chords catworker
 internal/server/cataloguework.go catworker admin

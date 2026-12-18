@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/stronk-dev/akkoord/internal/netcheck"
 )
 
 // URLs are release metadata owned by the application, never operator or
@@ -27,17 +29,35 @@ var hosts = map[string]bool{
 	"ftp.musicbrainz.org": true, "huggingface.co": true, "us.aws.cdn.hf.co": true,
 	"cas-bridge.xethub.hf.co": true, "zenodo.org": true,
 }
+
+// Hosts lists the dataset hosts, for the connection test.
+func Hosts() []string {
+	out := make([]string, 0, len(hosts))
+	for h := range hosts {
+		out = append(out, h)
+	}
+	slices.Sort(out)
+	return out
+}
+
 var dumpDate = regexp.MustCompile(`^[0-9]{8}-[0-9]{6}$`)
 var digestPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 func redirect(r *http.Request, prior []*http.Request) error {
 	if r.URL.Scheme != "https" || r.URL.User != nil || !hosts[r.URL.Host] || len(prior) > 3 {
-		return errors.New("catalogue redirect refused")
+		return &netcheck.HostError{Host: r.URL.Hostname(), Err: netcheck.ErrRedirect}
 	}
 	return nil
 }
+
+// client has no overall time limit: a large download may take hours on a
+// slow link. Connecting and the first answer are bounded; after that the
+// build's stall watchdog stops a transfer that no longer moves.
 func client() *http.Client {
-	return &http.Client{Timeout: 4 * time.Hour, CheckRedirect: redirect}
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.TLSHandshakeTimeout = 30 * time.Second
+	t.ResponseHeaderTimeout = time.Minute
+	return &http.Client{Transport: t, CheckRedirect: redirect}
 }
 func fetch(ctx context.Context, h *http.Client, raw string, offset int64) (*http.Response, error) {
 	r, err := http.NewRequestWithContext(ctx, "GET", raw, nil)
@@ -51,9 +71,20 @@ func fetch(ctx context.Context, h *http.Client, raw string, offset int64) (*http
 	}
 	res, err := h.Do(r)
 	if err != nil {
-		return nil, errors.New("catalogue server unavailable")
+		return nil, &netcheck.HostError{Host: r.URL.Hostname(), Err: fmt.Errorf("catalogue server unavailable: %w", err)}
 	}
 	return res, nil
+}
+
+// hostOf names the host that answered, after any redirect.
+func hostOf(res *http.Response, raw string) string {
+	if res.Request != nil && res.Request.URL != nil {
+		return res.Request.URL.Hostname()
+	}
+	if u, err := url.Parse(raw); err == nil {
+		return u.Hostname()
+	}
+	return ""
 }
 func manifest(ctx context.Context, h *http.Client, raw string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
@@ -64,7 +95,7 @@ func manifest(ctx context.Context, h *http.Client, raw string) (string, error) {
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
-		return "", fmt.Errorf("dataset manifest HTTP %d", res.StatusCode)
+		return "", &netcheck.StatusError{Host: hostOf(res, raw), Code: res.StatusCode}
 	}
 	b, err := io.ReadAll(io.LimitReader(res.Body, 65537))
 	if err != nil || len(b) > 65536 {
@@ -134,7 +165,7 @@ func (m Manager) resolve(ctx context.Context, h *http.Client, id string) (releas
 		return release{}, err
 	}
 	if !dumpDate.MatchString(stamp) {
-		return release{}, errors.New("invalid dump date")
+		return release{}, formatError("invalid dump date")
 	}
 	root := base + stamp + "/"
 	sums, err := manifest(ctx, h, root+"SHA256SUMS")
@@ -147,7 +178,7 @@ func (m Manager) resolve(ctx context.Context, h *http.Client, id string) (releas
 			return release{root + "mbdump.tar.bz2", f[0], 12 << 30}, nil
 		}
 	}
-	return release{}, errors.New("missing dataset checksum")
+	return release{}, formatError("missing dataset checksum")
 }
 
 func pinned(id string) (release, error) {
@@ -174,7 +205,7 @@ func (r boundedReader) Read(b []byte) (int, error) {
 	return r.r.Read(b)
 }
 
-func download(ctx context.Context, h *http.Client, r release, path string) error {
+func download(ctx context.Context, h *http.Client, r release, path string, t *tracker) error {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return err
@@ -187,7 +218,10 @@ func download(ctx context.Context, h *http.Client, r release, path string) error
 		return sha256.New()
 	}
 	dig := sum()
-	offset, err := io.Copy(dig, io.LimitReader(boundedReader{ctx, f}, r.max+1))
+	if info, err := f.Stat(); err == nil {
+		t.phase("verify", 0, min(info.Size(), r.max+1))
+	}
+	offset, err := io.Copy(dig, io.LimitReader(counting{boundedReader{ctx, f}, t}, r.max+1))
 	if err != nil {
 		return err
 	}
@@ -220,18 +254,23 @@ func download(ctx context.Context, h *http.Client, r release, path string) error
 		_ = f.Truncate(0)
 		return errors.New("obsolete partial download")
 	default:
-		return fmt.Errorf("dataset HTTP %d", res.StatusCode)
+		return &netcheck.StatusError{Host: hostOf(res, r.raw), Code: res.StatusCode}
 	}
 	if res.ContentLength > r.max-offset {
-		return errors.New("download exceeds size limit")
+		return formatError("download exceeds size limit")
 	}
-	n, err := io.Copy(io.MultiWriter(f, dig), io.LimitReader(res.Body, r.max-offset+1))
+	total := r.max
+	if res.ContentLength > 0 {
+		total = offset + res.ContentLength
+	}
+	t.phase("download", offset, total)
+	n, err := io.Copy(countingWriter{io.MultiWriter(f, dig), t}, io.LimitReader(res.Body, r.max-offset+1))
 	if err != nil {
-		return err
+		return &netcheck.HostError{Host: hostOf(res, r.raw), Err: err}
 	}
 	if n+offset > r.max || hex.EncodeToString(dig.Sum(nil)) != r.digest {
 		_ = f.Truncate(0)
-		return errors.New("catalogue checksum mismatch")
+		return errChecksum
 	}
 	return f.Sync()
 }

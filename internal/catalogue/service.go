@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -142,10 +141,15 @@ func (s *Service) manager() Manager {
 	return Manager{Dir: s.Dir, Config: s.config, Free: s.free, HTTP: s.HTTP, Pinned: pins}
 }
 
-// Run refreshes on the configured cadence and whenever the app asks.
+// Run refreshes on the configured cadence and whenever the app asks. Each
+// pass starts the datasets that are due and not already building, so a
+// long MusicBrainz build never holds back a newly enabled chord set.
+// Refresh logs each dataset's failure itself.
 func (s *Service) Run(ctx context.Context) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
+	var wg sync.WaitGroup
+	defer wg.Wait()
 	for {
 		var force bool
 		select {
@@ -157,9 +161,9 @@ func (s *Service) Run(ctx context.Context) {
 		if !s.current().Configured {
 			continue
 		}
-		if err := s.manager().Refresh(ctx, force); err != nil && ctx.Err() == nil {
-			slog.Warn("catalogue refresh failed", "err", err)
-		}
+		m := s.manager()
+		wg.Add(1)
+		go func() { defer wg.Done(); _ = m.Refresh(ctx, force) }()
 	}
 }
 func (s *Service) poke(force bool) {
@@ -291,7 +295,7 @@ func (s *Service) drop(ctx context.Context, id string) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	for {
-		unlock, err := m.lock(ctx)
+		unlock, err := m.lock(ctx, id)
 		if err == nil {
 			defer unlock()
 			break

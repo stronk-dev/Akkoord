@@ -1,12 +1,14 @@
 import {esc,toast, type ApiRes} from './core.ts';
 import {spotifyHint} from './serversetup.ts';
+import {line, type DatasetStatus} from './catstatus.ts';
+import {netCheck, netCheckStyle} from './netcheckview.ts';
 import {path} from './adminlists.ts';
 
 interface Config {
   rev:number; musicbrainz:boolean; scope:'links'|'all'; choco:boolean;
   chordonomicon:boolean; cadence:'weekly'|'monthly';
 }
-interface Dataset {id:string;download:number;disk:number;rows:number;last:number;error?:string;running:boolean;need?:number}
+type Dataset=DatasetStatus;
 interface WorkerStatus {configured:boolean;rev:number;datasets:Dataset[];used:number;free:number;budget:number}
 interface Location {
   where:'local'|'worker'|'off'; pending?:'local'|'worker'; offered:boolean; paired:boolean; local_bytes:number;
@@ -32,7 +34,26 @@ const css=`#admCatalogue{display:grid;grid-template-columns:repeat(auto-fit,minm
 #admCatalogue h3,#admCatalogue p{margin:0}
 #admCatalogue button{min-height:42px}
 #admCatalogue summary{cursor:pointer;padding:7px 0}
-#admCatalogue [role=alert]{color:var(--accent-text)}`;
+#admCatalogue [role=alert]{color:var(--accent-text)}
+#admCatalogue progress{width:100%;height:10px;accent-color:var(--accent-text)}
+#admCatalogue [data-ds] p{margin:2px 0 0}`+netCheckStyle;
+
+// The datasets that build: the worker's once the index lives (or is moving)
+// there, otherwise this server's. Same fields either way.
+function shown(st:Status):Dataset[]{
+  const l=st.location,w=l?.worker;
+  if(!w||!(l.where==='worker'||l.pending==='worker'))return st.datasets||[];
+  return (st.datasets||[]).map(d=>({...d,...w.datasets.find(x=>x.id===d.id),need:d.need}));
+}
+// One dataset's state: step, bar, measured facts, cause; the connection
+// test right there when the cause is the network.
+function dsStatus(d:Dataset,now=Date.now()/1000){
+  const l=line(d,now);
+  return `<p class="small" data-ds-head>${esc(l.head)}</p>
+    ${l.pct!=null?`<progress max="100" value="${l.pct}" aria-label="${esc(l.head)}">${l.pct} %</progress>`:''}
+    ${l.state==='failed'?l.detail.map(x=>`<p role="alert">${esc(x)}</p>`).join(''):l.detail.length?`<p class="small" data-ds-detail>${esc(l.detail.join(' · '))}</p>`:''}
+    ${l.network?'<div data-ds-net></div>':''}`;
+}
 
 export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,ok?:string)=>boolean){
   root.innerHTML=`<style>${css}</style><section class="admcard" id="admIndex">Catalogus laden…</section>
@@ -52,9 +73,12 @@ export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,
     const r=await adm<Status>('GET',index);
     if(!left.isConnected)return;
     if(!r.ok){left.textContent='Catalogus niet bereikbaar.';return}
-    const {config:c,datasets,free}=r.j;
+    const {config:c,free}=r.j;
+    const datasets=shown(r.j);
     const enabled=c.musicbrainz||c.choco||c.chordonomicon;
     const running=datasets?.some(d=>d.running);
+    // Each source builds on its own: Nu bijwerken starts the ones not running.
+    const idle=datasets?.some(d=>c[d.id as keyof typeof names]&&!d.running);
     const remote=r.j.location?.where==='worker';
     left.innerHTML=`<h3>Muziekcatalogus</h3>
       <p class="small">Optionele downloads ${remote?'op de opslagmachine':'op de server'}. Zoeken gebruikt eerst de catalogus. Geen songteksten of audio. Gratis voor elke band, in elk plan.</p>
@@ -63,18 +87,19 @@ export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,
         ${Object.entries(names).map(([id,name])=>{
           const d=datasets?.find(d=>d.id===id);
           return `<div class="catData"><label><input type="checkbox" name="${id}"${checked(c[id as keyof typeof names])}> ${name}</label>
-            <p class="small">${d?`Download ca. ${bytes(d.download)} · index ${bytes(d.disk)} · ${d.rows.toLocaleString('nl-NL')} items<br>
-              ${d.need?`<span data-disk="${id}">Vraagt ${bytes(d.need)} vrij · ${free==null?'vrije ruimte onbekend':bytes(free)+' vrij'+(free<d.need?' · te weinig ruimte':'')}</span><br>`:''}
-              ${d.running?'Bezig…':d.last?'Bijgewerkt '+new Date(d.last*1000).toLocaleString('nl-NL'):'Nog niet bijgewerkt'}`:'Geen meting beschikbaar'}</p>
-            ${d?.error?`<p role="alert">${esc(d.error)}</p>`:''}</div>`
+            <p class="small">${d?`Download ca. ${bytes(d.download)} · index ${bytes(d.disk)} · ${d.rows.toLocaleString('nl-NL')} items
+              ${d.need?`<br><span data-disk="${id}">Vraagt ${bytes(d.need)} vrij · ${free==null?'vrije ruimte onbekend':bytes(free)+' vrij'+(free<d.need?' · te weinig ruimte':'')}</span>`:''}`:'Geen meting beschikbaar'}</p>
+            ${d?`<div data-ds="${id}" data-running="${d.running?'1':''}">${dsStatus(d)}</div>`:''}</div>`
         }).join('')}
         <label class="catField">MusicBrainz<select name="scope"><option value="links">Alleen opnames met ISRC of links</option><option value="all" ${c.scope==='all'?'selected':''}>Alle opnames</option></select></label>
         <label class="catField">Bijwerken<select name="cadence"><option value="monthly">Maandelijks</option><option value="weekly" ${c.cadence==='weekly'?'selected':''}>Wekelijks</option></select></label>
         <div class="admrow"><button class="pri">Catalogus bewaren</button>
-        <button type="button" data-refresh-index ${enabled&&!running?'':'disabled'}>Nu bijwerken</button></div>
-        <p class="small">Inschakelen en bewaren start de eerste download. Die kan meerdere GB kosten. <a href="/licenties" target="_blank" rel="noopener">Licenties ↗</a></p>
+        <button type="button" data-refresh-index ${enabled&&idle?'':'disabled'}>Nu bijwerken</button></div>
+        <p class="small">Inschakelen en bewaren start de eerste download. Die kan meerdere GB kosten. Elke bron bouwt los van de andere, zonder tijdslimiet; alleen een download of import die 15 minuten niets meer binnenkrijgt stopt. <a href="/licenties" target="_blank" rel="noopener">Licenties ↗</a></p>
       </fieldset></form>
-      <button class="sm" data-index-status>Status vernieuwen</button>`;
+      <div class="admrow"><button class="sm" data-index-status>Status vernieuwen</button><span class="small" data-poll aria-live="off"></span></div>`;
+    wireNet();
+    follow(!!running);
     const f=left.querySelector('form')!;
     const input=(key:string)=>f.elements.namedItem(key) as HTMLInputElement;
     const refresh=left.querySelector<HTMLButtonElement>('[data-refresh-index]')!;
@@ -91,6 +116,42 @@ export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,
       for(const key of ['musicbrainz','choco','chordonomicon'] as const)config[key]=input(key).checked;
       return saved(await adm('PUT',index,config));
     },loadIndex);
+  }
+  // While a build runs and the page is visible, re-read the status every
+  // 10 s and redraw only the dataset lines, so the form keeps its edits.
+  // Idle or hidden: no requests.
+  let timer=0;
+  function wireNet(){
+    for(const box of left.querySelectorAll<HTMLElement>('[data-ds-net]'))
+      if(!box.dataset.netcheck)netCheck(box,adm,{groups:['catalogue']});
+  }
+  function follow(active:boolean){
+    clearTimeout(timer);
+    const note=left.querySelector<HTMLElement>('[data-poll]');
+    if(note)note.textContent=active?'Ververst elke 10 s zolang er een bron bezig is.':'';
+    if(active)timer=window.setTimeout(poll,10000);
+  }
+  async function poll(){
+    if(!left.isConnected)return;
+    if(document.visibilityState!=='visible'){
+      document.addEventListener('visibilitychange',()=>{if(left.isConnected)void poll()},{once:true});
+      return;
+    }
+    const r=await adm<Status>('GET',index);
+    if(!left.isConnected||!r.ok)return;
+    const ds=shown(r.j);
+    let changed=false;
+    for(const d of ds){
+      const box=left.querySelector<HTMLElement>(`[data-ds="${d.id}"]`);
+      if(!box)continue;
+      if(box.dataset.running==='1'&&!d.running)changed=true;
+      box.innerHTML=dsStatus(d);
+      box.dataset.running=d.running?'1':'';
+    }
+    // A build finished or failed: redraw the card once (rows, buttons).
+    if(changed){await loadIndex();return}
+    wireNet();
+    follow(ds.some(d=>d.running));
   }
   async function loadKeys(){
     const r=await adm<Keys>('GET',providers);
@@ -160,7 +221,12 @@ function drawWhere(box:HTMLElement,st:Status,adm:Admin,saved:(r:ApiRes,ok?:strin
   if(w&&(l.where==='worker'||l.pending))facts.push('index op de opslagmachine '+bytes(sum(w.datasets,d=>d.disk)));
   if(l.where==='worker'&&l.p50_ms)facts.push(`zoeken ${l.p50_ms} ms (p95 ${l.p95_ms} ms)`);
   const running=w?.datasets?.some(d=>d.running);
-  const errors=(w?.datasets||[]).filter(d=>d.error&&c[d.id as keyof typeof names]).map(d=>names[d.id as keyof typeof names]+': '+d.error);
+  // A build on the storage machine reports its step and share like a local one.
+  const progress=(w&&(l.where==='worker'||l.pending==='worker')?w.datasets:[]).filter(d=>d.running&&c[d.id as keyof typeof names]).map(d=>{
+    const x=line(d,Date.now()/1000);
+    return [d.id,names[d.id as keyof typeof names]+' · '+x.head+(x.pct!=null?' · '+x.pct+' %':'')];
+  });
+  const errors=(w?.datasets||[]).filter(d=>d.error&&!d.running&&c[d.id as keyof typeof names]).map(d=>names[d.id as keyof typeof names]+': '+d.error);
   let hint=l.where==='off'&&!l.pending?'De opslagmachine is ingetrokken. Zoeken gebruikt nu alleen de online diensten tot je hier een plek kiest. Lokaal bouwt de index opnieuw op deze server.':'';
   if(l.where==='local'&&!l.pending&&!l.offered)hint=l.paired?
     'De opslagmachine biedt nog geen catalogus. Zet hem aan op die machine met <code>make storage ACTION=catalogue-setup</code>.':
@@ -171,6 +237,7 @@ function drawWhere(box:HTMLElement,st:Status,adm:Admin,saved:(r:ApiRes,ok?:strin
     <p class="small" data-where-facts>${facts.join(' · ')||'Nog geen index.'}</p>
     ${l.pending==='worker'?`<p class="small">${running?'De opslagmachine downloadt en bouwt de index. ':''}${l.where==='off'?'Zoeken gebruikt de online diensten tot de opslagmachine klaar is.':'Zoeken gebruikt de lokale index tot de opslagmachine klaar is en de controlevragen goed beantwoordt.'}</p>`:''}
     ${l.pending==='local'?'<p class="small">Zoeken gebruikt de opslagmachine tot de lokale index klaar is. Daarna ruimt die machine haar index op.</p>':''}
+    ${progress.map(([id,t])=>`<p class="small" data-where-ds="${id}">${esc(t)}</p>`).join('')}
     ${errors.map(e=>`<p role="alert">${esc(e)}</p>`).join('')}
     ${hint?`<p class="small" data-where-hint>${hint}</p>`:''}
     <div class="admrow" data-where-actions>
@@ -229,6 +296,8 @@ function drawWhere(box:HTMLElement,st:Status,adm:Admin,saved:(r:ApiRes,ok?:strin
     };
   }
   clearTimeout(pollWhere);
-  // Only this card follows a running move; the settings form keeps its edits.
+  // Only this card follows a running move or build; the settings form keeps
+  // its edits. A build alone is re-read every 10 s while the page is visible.
   if(l.pending)pollWhere=window.setTimeout(()=>{if(box.isConnected)void poll()},3000);
+  else if(progress.length)pollWhere=window.setTimeout(()=>{if(box.isConnected&&document.visibilityState==='visible')void poll()},10000);
 }
