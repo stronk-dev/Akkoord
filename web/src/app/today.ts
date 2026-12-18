@@ -34,12 +34,16 @@ export interface Start {
   next: Commitment[];
   todo: Todo[];
   practice: { title: string; hint?: string; href: string }[];
+  learn?: Learn;
   gigs: Gig[];
   new_takes?: { slug: string; band: string; count: number; titles: string[] };
   channel?: { slug: string; band: string; count: number; href: string };
   home?: { card?: { visible: boolean; lines: string[] }; wanted?: number; prikbord?: boolean; afscheid?: { band: string; since: string } };
   missed: { slug: string; name: string; count: number }[];
 }
+
+/** The tab band's Leerlijst while songs on it are open (start.go startLearn). */
+export interface Learn { slug: string; day?: string; place?: string; total: number; done: number; items: { song: number; title: string; done: boolean; reference?: number }[] }
 
 let render = 0;
 const date = new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -68,6 +72,22 @@ function straks(next: Commitment[]): Tile {
     extra: (rest.length ? `<span class="tl">Daarna:</span>${rest.slice(0, 2).map(sub).join('')}` : '') +
       (rehearsal ? `<a class="btn sm" href="/repetitie/${first.id}">Repetitie voorbereiden</a>` : ''),
     more: { href: '/ik/agenda', label: 'Hele agenda' },
+  };
+}
+
+/** Leren voor {gig}: first for whoever has songs to learn (an invaller, a
+ * new member), with a tick box per open song (UX §4ae). Ticking is the same
+ * private tick as on Oefenen and Band → Leden. */
+export function learnTile(l: Learn, when: (day: string) => string = dayText): Tile {
+  const open = l.items.filter(i => !i.done), max = 4;
+  return {
+    id: 'tLeren', title: l.day ? `Leren voor ${when(l.day)}` : 'Mijn leerlijst', wide: true, accent: true,
+    value: open.length === 1 ? '1 liedje te gaan' : `${open.length} liedjes te gaan`,
+    lines: [[`${l.done} van ${l.total} afgevinkt`, l.place].filter(Boolean).join(' · ')],
+    href: '/oefenen?lijst=1',
+    extra: `<ul class="tlearn" data-slug="${esc(l.slug)}">${open.slice(0, max).map(it => `<li><label class="chk"><input type="checkbox" data-learn-tick="${it.song}"> <span>${esc(it.title)}</span></label>
+      <a class="btn sm" href="/oefenen?bron=song:${it.song}&oefening=reeks" aria-label="Oefenen: ${esc(it.title)}" data-tip="De grepen als reeks oefenen">${icon('repeat')}</a></li>`).join('')}</ul>`,
+    more: { href: '/oefenen?lijst=1', label: open.length > max ? `Nog ${open.length - max} · Oefenen` : 'Oefenen' },
   };
 }
 
@@ -100,7 +120,8 @@ export function todoGroups(todo: Todo[], tab: string): { name?: string; decide?:
 
 function tilesFor(s: Start): Tile[] {
   const out: Tile[] = [];
-  if (s.shape === 'full' || s.shape === 'mixed') out.push(straks(s.next));
+  if (s.learn) out.push(learnTile(s.learn));
+  if (s.shape === 'full' || s.shape === 'mixed') out.push({ ...straks(s.next), accent: !s.learn });
   if (s.shape === 'aanhang' || (s.shape === 'mixed' && s.gigs.length)) {
     const [g, ...more] = s.gigs;
     if (g) out.push({
@@ -212,6 +233,21 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
     switchTo(slug, a.getAttribute('href')!);
   });
   root.querySelector<HTMLButtonElement>('[data-code]')?.addEventListener('click', () => void joinWithCode());
+  // Leren voor {gig}: tick a song in place; the tile's counts follow.
+  root.querySelectorAll<HTMLInputElement>('#tLeren [data-learn-tick]').forEach(c => c.onchange = async () => {
+    const slug = c.closest<HTMLElement>('[data-slug]')?.dataset.slug ?? '';
+    c.disabled = true;
+    const res = await api<{ total: number; items?: { done: boolean }[] }>('PUT', `${slug && slug !== band() ? '/api/b/' + slug : '/api'}/leerlijst/items/${c.dataset.learnTick}`, { done: c.checked }, true);
+    if (!active()) return;
+    c.disabled = false;
+    if (!res.ok) { c.checked = !c.checked; toast('Afvinken lukte niet.', 6000, 'shake'); return }
+    c.closest('li')?.classList.toggle('done', c.checked);
+    const done = (res.j.items ?? []).filter(i => i.done).length, left = res.j.total - done;
+    const tv = root.querySelector('#tLeren .tv'), tl = root.querySelector('#tLeren .tl');
+    if (tv) tv.textContent = !left ? 'Alles geleerd' : left === 1 ? '1 liedje te gaan' : `${left} liedjes te gaan`;
+    if (tl) tl.textContent = tl.textContent!.replace(/^\d+ van \d+/, `${done} van ${res.j.total}`);
+    if (!left && c.checked) { mascot('nod'); toast('Alles afgevinkt. Klaar voor de gig!', 4000, 'nod') }
+  });
   // Votes: Ja / Nee in place, with the thread's own vote call.
   root.querySelectorAll<HTMLElement>('.trow[data-vote]').forEach(r => r.querySelectorAll<HTMLButtonElement>('[data-v]').forEach(b => b.onclick = async () => {
     b.disabled = true;

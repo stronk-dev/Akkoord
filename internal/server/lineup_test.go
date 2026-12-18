@@ -240,6 +240,24 @@ func TestLeerlijst(t *testing.T) {
 	want(t, a.do("PUT", "/api/members/"+itoa(nid)+"/tier", map[string]string{"tier": "invaller"}, nil), 200)
 	want(t, nw.do("POST", "/api/leerlijsten", map[string]any{"member": nid}, nil), 403) // lids make them
 	want(t, a.do("POST", "/api/leerlijsten", map[string]any{"member": nid, "predecessor": bid}, nil), 200)
+	// Nina hears of it: one notice in her bell, as a push or mail under
+	// requests, naming who, how many and the gig, never a title.
+	learnNotices := func() []alertNotice {
+		t.Helper()
+		var ns, out []alertNotice
+		want(t, nw.do("GET", "/api/notices", nil, &ns), 200)
+		for _, n := range ns {
+			if n.Kind == "leerlijst" {
+				out = append(out, n)
+			}
+		}
+		return out
+	}
+	if ns := learnNotices(); len(ns) != 1 || ns[0].Count != 2 || ns[0].By != "Anna" || ns[0].Day != day || ns[0].Alert == nil || ns[0].Alert.Kind != "requests" ||
+		ns[0].Alert.Body != "Anna zette 2 liedjes op je leerlijst voor het optreden van "+nlDay(day) || !strings.HasSuffix(ns[0].Alert.Path, "/oefenen") ||
+		strings.Contains(ns[0].Alert.Body, "Eerste") || strings.Contains(ns[0].Alert.Body, "Tweede") {
+		t.Fatalf("assignment notice = %+v", ns)
+	}
 	var l store.LearnList
 	want(t, nw.do("GET", "/api/leerlijst", nil, &l), 200)
 	if len(l.Items) != 2 || l.Items[0].Song != s2 || l.Items[1].Song != s1 || l.EventPlace != "Paradiso" {
@@ -266,6 +284,28 @@ func TestLeerlijst(t *testing.T) {
 	want(t, nw.do("GET", "/api/leerlijst", nil, &l), 200)
 	if len(l.Items) != 3 || l.Items[2].Song != s3 || !l.Items[0].Done || !l.Share {
 		t.Fatalf("assignment replaced prior progress: %+v", l)
+	}
+	// The single song (s3, twice) joined the unread notice: one ring per lid.
+	if ns := learnNotices(); len(ns) != 1 || ns[0].Count != 3 {
+		t.Fatalf("batched notice = %+v", ns)
+	}
+	want(t, nw.do("POST", "/api/notices/seen", map[string]any{}, nil), 204)
+	s4 := newSong(t, a, "Title: Vierde\n\n[Couplet]\nE\nla\n")
+	want(t, a.do("POST", "/api/leerlijsten", map[string]any{"member": nid, "song": s4}, nil), 204)
+	if ns := learnNotices(); len(ns) != 2 || ns[0].Count != 1 || ns[0].Read || !ns[1].Read || ns[0].Alert.Body != "Anna zette 1 liedje op je leerlijst voor het optreden van "+nlDay(day) {
+		t.Fatalf("a later assignment rings again = %+v", ns)
+	}
+	// Op leerlijst van…: lids see whose list a song is on; the invaller does not.
+	var owners map[string][]string
+	want(t, a.do("GET", "/api/leerlijsten/liedjes", nil, &owners), 200)
+	if strings.Join(owners[itoa(s4)], ",") != "Nina" || strings.Join(owners[itoa(s1)], ",") != "Nina" {
+		t.Fatalf("owners = %v", owners)
+	}
+	want(t, nw.do("GET", "/api/leerlijsten/liedjes", nil, nil), 403)
+	// Removing the list drops its notices from the bell.
+	want(t, a.do("DELETE", "/api/leerlijsten/"+itoa(nid), nil, nil), 204)
+	if ns := learnNotices(); len(ns) != 0 {
+		t.Fatalf("notice of a removed list = %+v", ns)
 	}
 	want(t, a.do("POST", "/api/leerlijsten", map[string]any{"member": nid, "song": 0}, nil), 404)
 	want(t, nw.do("POST", "/api/leerlijsten", map[string]any{"member": nid, "song": s1}, nil), 403)

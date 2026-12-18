@@ -229,6 +229,7 @@ export function initPractice() {
   });
   v.addEventListener('change', e => {
     const t = e.target as HTMLSelectElement;
+    if ((t as HTMLElement).dataset.learnTick) { void tickLearn(t as unknown as HTMLInputElement); return }
     if(t.id==='prFilter'){filter=t.value;drawList();$('prFilter')?.focus();return}
     if (t.id === 'prBron') { focusWork=undefined; gigItem=undefined; bronSel = t.value; bronSec = undefined; stopDrill(false); drawWissel() }
     if (t.id === 'prAddSong') fillTarget();
@@ -283,21 +284,47 @@ export async function showPractice() {
   }
   await flushPending();
   const who = owner();
-  const [,learn] = await Promise.all([fetchAll(), api<{items:{song:number; title:string;done:boolean;reference?:number}[]}>('GET','/api/leerlijst',undefined,true)]);
+  const [,learn] = await Promise.all([fetchAll(), api<Learn>('GET','/api/leerlijst',undefined,true)]);
   if (who !== owner()) return;
   session=readSession();inSession=false;gigItem=undefined;focusWork=undefined;docs.clear();
-  const todo = learn.ok ? (learn.j.items || []).filter(it => !it.done) : [];
-  $('prLearn').innerHTML = todo.length ? `<div class="jcard">
-    <div class="jhead"><h3>Mijn leerlijst · ${todo.length} te gaan</h3><a href="/band/leerlijst">Alles en afvinken</a></div>
-    ${todo.slice(0,3).map(it=>`<div class="jhead"><a href="/liedjes/${it.song}">${esc(it.title)}</a>
-      <span class="jlinks">${it.reference ? `<a href="/opnames/${it.reference}">Referentie</a>` : ''}
-      <a class="btn sm" href="/oefenen?bron=song:${it.song}&oefening=reeks">Oefenen</a></span></div>`).join('')}</div>` : '';
+  drawLearn(learn.ok ? learn.j : null);
   if(q.has('item')) {
     const item=data.work.find(x=>x.id===Number(q.get('item')));
     if(item&&linked(item)){trainerTarget(item); return}
     tab='lijst';toast('Deze oefening is niet meer beschikbaar.');
   }
   setTab(tab);
+}
+
+// ---------- Mijn leerlijst (top of Oefenen) ----------
+interface Learn { event_day?: string; total: number; items?: { song: number; title: string; done: boolean; reference?: number }[] }
+/** The songs still to learn, each with a tick box, where the person practises
+ *  (UX §4ae): ticking here is the same private tick as on Band → Leden. A
+ *  song ticked now stays in view (struck) until the next visit, so a slip can
+ *  be undone. */
+function drawLearn(l: Learn | null) {
+  const items = l?.items ?? [], todo = items.filter(it => !it.done);
+  if (!todo.length) { $('prLearn').replaceChildren(); return }
+  const day = l!.event_day && l!.event_day >= dayKey(now()) ? new Date(l!.event_day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
+  const max = 8, shown = todo.slice(0, max);
+  $('prLearn').innerHTML = `<div class="jcard prlearn">
+    <div class="jhead"><h3>${day ? `Leren voor ${esc(day)}` : 'Mijn leerlijst'} · <span id="prLearnLeft">${todo.length} te gaan</span></h3><a href="/band/leerlijst">Hele lijst</a></div>
+    <ul class="prlearnl">${shown.map(it => `<li data-song="${it.song}"><label class="chk"><input type="checkbox" data-learn-tick="${it.song}" aria-label="Geleerd: ${esc(it.title)}"></label>
+      <a class="prlt" href="/liedjes/${it.song}">${esc(it.title)}</a>
+      <span class="jlinks">${it.reference ? `<a href="/opnames/${it.reference}">Referentie</a>` : ''}
+      <a class="btn sm" href="/oefenen?bron=song:${it.song}&oefening=reeks">Oefenen</a></span></li>`).join('')}</ul>
+    ${todo.length > max ? `<p class="small"><a href="/band/leerlijst">Nog ${todo.length - max} op de hele lijst</a></p>` : ''}</div>`;
+}
+async function tickLearn(t: HTMLInputElement) {
+  t.disabled = true;
+  const r = await api<Learn>('PUT', `/api/leerlijst/items/${t.dataset.learnTick}`, { done: t.checked });
+  t.disabled = false;
+  if (!r.ok) { t.checked = !t.checked; toast('Afvinken lukte niet.', 4000, 'shake'); return }
+  t.closest('li')?.classList.toggle('done', t.checked);
+  const left = (r.j.items ?? []).filter(i => !i.done).length;
+  const el = document.getElementById('prLearnLeft');
+  if (el) el.textContent = left ? `${left} te gaan` : 'alles geleerd';
+  if (!left && t.checked) toast('Alles afgevinkt. Klaar voor de gig!', 4000, 'nod');
 }
 
 // ---------- Werklijst ----------
@@ -957,6 +984,12 @@ async function saveBar(done: boolean) {
 }
 
 const CSS = `
+.prlearnl{list-style:none;margin:0;padding:0;display:grid}
+.prlearnl li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line)}
+.prlearnl li:first-child{border-top:0}
+.prlearnl .chk input{width:22px;height:22px;margin:0}
+.prlearnl .prlt{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere}
+.prlearnl li.done .prlt{text-decoration:line-through;color:var(--mut)}
 .prSession{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:12px}
 .prSession span,.prSession label{margin-right:auto;overflow-wrap:anywhere}
 .prSession progress{width:100%;height:6px;accent-color:var(--acc)}

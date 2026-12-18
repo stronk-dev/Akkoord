@@ -2601,7 +2601,7 @@ line or a link to the home, never a second copy.
 |---|---|---|---|
 | everyone with a band | When and where do I have to be next? | **Vandaag** → *Straks* | Ik → Agenda (the full list); Band's gig tile shows the date as context |
 | lid, invaller | What waits for me, in any of my bands? | **Vandaag** → *Te doen* | bell (notices), band chip (unread) |
-| lid, invaller | What should I practise? | **Oefenen** (Mijn leerlijst at the top, then the werklijst; Leden keeps the band's overview: decided, C9) | Vandaag → *Oefenen* tile (names) |
+| lid, invaller | What should I practise? | **Oefenen** (*Leren voor {gig}* at the top with a tick box per song, then the werklijst; Leden keeps the band's overview: decided, C9) | Vandaag → *Leren voor {gig}* tile (ticks) and *Oefenen* tile (names); the bell when a lid puts songs on the list |
 | lid, invaller | What changed since I was last here? | **Vandaag** → *Wat heb ik gemist?* | — |
 | lid, invaller | We just played: what is left to wrap up? | **Vandaag** → *Afronden* | the session page |
 | lid, invaller | Is the band ready for the gig? | **Band** → Overzicht → *Klaar voor …?* | — |
@@ -2855,12 +2855,18 @@ gelezen markeren*.
 - **Kop.** A date block in place of a picture. The context line names
   your bands, at most three, then "+n".
 - **Tiles.**
-  - *Straks* (wide, accent): the next commitment across bands, then two
+  - *Leren voor {gig}* (wide, accent, first; U48): only while the tab
+    band's leerlijst has open songs, so in practice for an invaller or a
+    new member. "Leren voor do 24 dec", what is left, "1 van 2 afgevinkt
+    · De Kade", then up to four open songs with a tick box and a *Reeks*
+    button. Ticking here is the same private tick as on Oefenen and Leden;
+    the tile steps aside once all is ticked. It sits above the fold at 390,
+    before *Straks* and long before "Geen nieuwe bandafspraken".
+  - *Straks* (wide, accent unless *Leren voor* leads): the next commitment across bands, then two
     more on small lines, each opening its event. "Repetitie voorbereiden"
     stays as a button on a rehearsal of this tab's band. *Hele agenda ›*
     opens Ik → Agenda.
-  - *Oefenen*: the next three werklijst items, and leerlijst songs for a
-    newcomer, by name. It opens Oefenen.
+  - *Oefenen*: the next three werklijst items, by name. It opens Oefenen.
   - *Gemist*: the count for this band and one small line per other band.
     The arrow scrolls to the list.
 - **Te doen.** *Voor jou* comes first: account rows, money checks,

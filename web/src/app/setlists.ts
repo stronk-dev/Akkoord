@@ -16,6 +16,7 @@ import { icon } from './icons.ts';
 import { loadBandSongs, playSet, printSet, type SetEntry } from './songs.ts';
 import { playSetLink } from './follow.ts';
 import { linkSources } from './sources.ts';
+import { assignSong } from './prepare.ts';
 import { following, onPlayer, queueItems, queueState, type QItem } from './recplayer.ts';
 import { listenSongs } from './recordings.ts';
 import { transposeKey, fmtSteps } from '../song/chord.ts';
@@ -37,6 +38,17 @@ let songs: SongInfo[] = [];
 const docs = new Map<number, SongDoc>();
 // Versions of songs that have them (DESIGN §4b): an item may be pinned to one.
 const vers = new Map<number, VerName[]>();
+/** Lids only: whose Leerlijst each song is on (GET /api/leerlijsten/liedjes). */
+let learnOwners: Record<string, string[]> = {};
+async function loadLearnOwners() {
+  if (tier() !== 'lid') { learnOwners = {}; return }
+  const r = await api<Record<string, string[]>>('GET', '/api/leerlijsten/liedjes', undefined, true);
+  learnOwners = r.ok ? r.j : {};
+}
+const learnLine = (song?: number) => {
+  const who = song ? learnOwners[song] ?? [] : [];
+  return who.length ? ` · <span class="lrnof" data-tip="Staat op de leerlijst van ${esc(who.join(', '))}">${icon('list')} op leerlijst van ${esc(who.join(', '))}</span>` : '';
+};
 let saveT = 0, saving: Promise<void> | null = null, serial = 0, opening = 0, dirty = false, conflict: SetDoc | null = null;
 let optionsOpen = false;
 let listenRequest = 0;
@@ -104,7 +116,7 @@ const fmtDate = (d: string) => d ? new Date(d + 'T12:00').toLocaleDateString('nl
 // ---------- data ----------
 async function refresh() {
   if (!app.me) { sets = []; return }
-  const [r, s] = await Promise.all([api<SetDoc[]>('GET', '/api/setlists'), loadBandSongs()]);
+  const [r, s] = await Promise.all([api<SetDoc[]>('GET', '/api/setlists'), loadBandSongs(), loadLearnOwners()]);
   if (r.ok) sets = r.j;
   songs = s as any;
   vers.clear();
@@ -206,7 +218,7 @@ function rowHtml(it: Item, i: number, n: number) {
   const vs = vers.get(it.song!) ?? [];
   const ver = vs.length > 1 || it.version ? `<label class="cp ver" data-tip="Welke versie van het liedje op dit optreden. Bandversie: volgt wat de band als bandversie kiest.">versie <select data-a="ver"><option value="">bandversie${(n => n ? ` (${esc(n)})` : '')(vs.find(v => v.band)?.name)}</option>${vs.filter(v => !v.band && (!v.old || v.id === it.version)).map(v => `<option value="${v.id}"${it.version === v.id ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>` : '';
   return `<li draggable="true" data-i="${i}">${handle}<span class="n">${n}</span>
-    <a class="t" href="/liedjes/${it.song}" data-tip="Open het liedje">${s ? `<i class="dot st-${s.status}" title="${STATUS[s.status] ?? ''}"></i>` : ''}<b>${esc(s?.title || 'Verwijderd liedje')}</b><span class="small">${esc(s?.artist ?? '')}${it.version ? ` · <span class="vertag">${icon('branch')}${esc(vs.find(v => v.id === it.version)?.name ?? 'versie')}</span>` : ''}</span></a>
+    <a class="t" href="/liedjes/${it.song}" data-tip="Open het liedje">${s ? `<i class="dot st-${s.status}" title="${STATUS[s.status] ?? ''}"></i>` : ''}<b>${esc(s?.title || 'Verwijderd liedje')}</b><span class="small">${esc(s?.artist ?? '')}${it.version ? ` · <span class="vertag">${icon('branch')}${esc(vs.find(v => v.id === it.version)?.name ?? 'versie')}</span>` : ''}${learnLine(it.song)}</span></a>
     <span class="key slotKey"><span data-tip="Toonsoort bij dit optreden">${keyFor(it)}</span>${tempoButton(it)}</span>
     <span class="tr" data-tip="Voor dit optreden transponeren, voor de hele band; het liedje zelf blijft zoals het is. Op het podium komt jouw eigen weergave van het liedje erbovenop."><button data-a="dn" aria-label="Halve toon omlaag voor dit optreden">−½</button><b data-tip="${tr ? `${Math.abs(tr)} halve ${Math.abs(tr) === 1 ? 'toon' : 'tonen'} ${tr > 0 ? 'hoger' : 'lager'}` : 'Originele toonsoort'}">${tr ? fmtSteps(tr) : 'orig'}</b><button data-a="up" aria-label="Halve toon omhoog voor dit optreden">+½</button></span>
     ${ver}<label class="cp" data-tip="Capo voor dit optreden (de grepen schuiven mee)">capo <select data-a="capo"><option value="">liedje</option>${[0, 1, 2, 3, 4, 5, 6, 7].map(c => `<option value="${c}"${it.capo === c ? ' selected' : ''}>${c === 0 ? 'geen' : c}</option>`).join('')}</select></label>
@@ -574,6 +586,8 @@ function bind() {
     const items: CtxItem[] = [];
     if (it.song) items.push({ label: 'Speel vanaf hier', icon: 'play', run: () => act(i, 'play') },
       { label: 'Liedje openen', icon: 'open', run: () => { nav('/liedjes/' + it.song) } },
+      ...(tier() === 'lid' ? [{ label: 'Op leerlijst van…', icon: 'people', hint: learnOwners[it.song!]?.length ? 'Nu: ' + learnOwners[it.song!].join(', ') : undefined,
+        run: () => void assignSong(it.song!, titleOf(it)).then(async () => { await loadLearnOwners(); drawMain() }) }] : []),
       { label: 'Halve toon omhoog', icon: 'up', run: () => act(i, 'up') }, { label: 'Halve toon omlaag', icon: 'down', run: () => act(i, 'dn') }, '-');
     items.push({ label: 'Naar boven', icon: 'up', off: i === 0, run: () => move(0) },
       { label: 'Naar beneden', icon: 'down', off: i === n - 1, run: () => move(n - 1) },

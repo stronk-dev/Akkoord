@@ -475,6 +475,7 @@ function drawHead() {
     st.querySelector('.ic')!.classList.add('st');
   }
   showMyParts(info ? {song:info.id,version:shownVersion()?.id} : undefined);
+  void learnOf(info?.id);
   talkSong(info?.id ?? null);
   void recSong(info?.id ?? null, info ? {
     version: cur?.kind === 'band' ? cur.v : undefined,
@@ -1447,10 +1448,36 @@ function sourcesCard(into: HTMLElement) {
   }, into);
 }
 
+// ---------- Op leerlijst van… (lids only) ----------
+// Whose Leerlijst a song is on (GET /api/leerlijsten/liedjes, names only),
+// on the song page next to Bezetting and in Liedacties. Kept for 30 s.
+let learnOwners: Record<string, string[]> | null = null, learnAt = 0;
+async function learnOwnersOf(id: number): Promise<string[]> {
+  if (!learnOwners || Date.now() - learnAt > 30000) {
+    learnAt = Date.now();
+    const r = await api<Record<string, string[]>>('GET', '/api/leerlijsten/liedjes', undefined, true);
+    learnOwners = r.ok ? r.j : {};
+  }
+  return learnOwners[id] ?? [];
+}
+async function learnOf(id?: number) {
+  const b = $('sLearnOf');
+  if (!id || tier() !== 'lid') { b.hidden = true; return }
+  const who = await learnOwnersOf(id);
+  if (cur?.kind !== 'band' || cur.id !== id) return;
+  b.hidden = !who.length;
+  b.innerHTML = `${icon('list')} Leerlijst: ${esc(who.join(', '))}`;
+  b.setAttribute('aria-label', `Op leerlijst van ${who.join(', ')}`);
+}
+function assignHere(id: number) {
+  void assignSong(id, band.find(s => s.id === id)?.title || 'Liedje').then(() => { learnOwners = null; void learnOf(cur?.kind === 'band' ? cur.id : undefined) });
+}
+
 function infoPanel() {
   const b = inspector('Liedacties');
   const isBand = cur?.kind === 'band';
-  b.innerHTML = `<div class="row" data-song-actions>${isBand ? '<button data-a="setlist">'+icon('list')+' Op setlijst…</button>' : ''}${app.me ? '<button data-a="sources" data-tip="Bronnen · Koppelen: per dienst YouTube, Spotify, Deezer, MusicBrainz, hoes en akkoorden. Voorstellen nalopen, per dienst zoeken.">'+icon('link')+' Bronnen</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${isBand ? '<div data-played></div>' : ''}
+  const lid = isBand && tier() === 'lid';
+  b.innerHTML = `<div class="row" data-song-actions>${isBand ? '<button data-a="setlist">'+icon('list')+' Op setlijst…</button>' : ''}${lid ? '<button data-a="learn">'+icon('people')+' Op leerlijst van…</button>' : ''}${app.me ? '<button data-a="sources" data-tip="Bronnen · Koppelen: per dienst YouTube, Spotify, Deezer, MusicBrainz, hoes en akkoorden. Voorstellen nalopen, per dienst zoeken.">'+icon('link')+' Bronnen</button>' : ''}<button data-a="lyrics">${icon('upload')} Tekst importeren</button></div>${lid ? '<p class="small" data-learn-of hidden></p>' : ''}${isBand ? '<div data-played></div>' : ''}
     ${isBand ? `<h3>Versies en geschiedenis</h3><div class="row"><button data-a="hist">Geschiedenis</button><button data-a="fork">${icon('branch')} Nieuwe versie</button><button data-a="versions">${icon('layers')} Alle versies</button><button data-a="merge">${icon('merge')} Samenvoegen met…</button></div>
     <p class="small">Een nieuwe versie is een kopie om mee te spelen; de bandversie blijft. Twee keer hetzelfde liedje in de lijst? Voeg ze samen als versies.</p>` : ''}<h3>Blad</h3>
     <div class="row"><label class="small">Max. pagina's <select data-v="maxPages">${[1, 2, 3, 4].map(v => `<option${settings.maxPages === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -1468,6 +1495,10 @@ function infoPanel() {
     <p class="small">Een openbare link met akkoorden en opbouw; de tekst wordt scat (da, doo, bap…).</p><div id="scatOut" style="display:grid;gap:4px;overflow-wrap:anywhere" hidden></div>` : ''}
     <h3>Verwijderen</h3><button data-a="del">Liedje verwijderen</button>`;
   if (cur?.kind === 'band') { playedInto(b.querySelector<HTMLElement>('[data-played]')!, cur.id) }
+  if (lid && cur?.kind === 'band') {
+    const id = cur.id, line = b.querySelector<HTMLElement>('[data-learn-of]')!;
+    void learnOwnersOf(id).then(who => { if (who.length && line.isConnected) { line.textContent = `Staat op de leerlijst van ${who.join(', ')}.`; line.hidden = false } });
+  }
   b.onchange = e => {
     const t = e.target as HTMLInputElement;
     if (t.dataset.v === 'maxPages') setSetting('maxPages', +t.value);
@@ -1477,6 +1508,7 @@ function infoPanel() {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
     if (!t || !cur) return;
     if (t.dataset.a === 'setlist' && cur?.kind === 'band') { void addToSetMenu(cur.id); return }
+    if (t.dataset.a === 'learn' && cur?.kind === 'band') { closeInspector(); assignHere(cur.id); return }
     if (t.dataset.a === 'sources') { bronnenPanel('koppelen'); return }
     if (t.dataset.a === 'lyrics') { startImport(true); return }
     if (t.dataset.a === 'hist') { historyPanel(); return }
@@ -2095,7 +2127,7 @@ function songCtx(id: number, at: { x: number; y: number }): CtxItem[] {
     { label: 'Grepen oefenen', icon: 'repeat', run: () => nav('/oefenen?bron=song:' + id) },
     { label: 'Bezetting', icon: 'users', run: () => void songRoles({song:id}) },
     { label: 'Op mijn werklijst', icon: 'check', run: () => practiceLater(id) },
-    ...(tier() === 'lid' ? [{ label: 'Op leerlijst van…', icon: 'people', run: () => assignSong(id, band.find(s => s.id === id)?.title || 'Liedje') }] : []),
+    ...(tier() === 'lid' ? [{ label: 'Op leerlijst van…', icon: 'people', hint: learnOwners?.[id]?.length ? 'Nu: ' + learnOwners[id].join(', ') : undefined, run: () => assignHere(id) }] : []),
     { label: 'Op setlijst…', icon: 'plus', run: () => addToSetMenu(id) },
     { label: 'Link kopiëren', icon: 'link', run: () => navigator.clipboard?.writeText(location.origin + pagePath('/liedjes/' + id)).then(() => toast('Link gekopieerd.')) },
     { label: 'Samenvoegen met…', icon: 'merge', run: () => void pickMerge(id) },
@@ -2287,6 +2319,7 @@ function bind() {
   // The one Bronnen button: Luisteren first, Koppelen below; a song on this device keeps the link field.
   $('sRecBtn').onclick = () => bronnenPanel();
   $('sRoles').onclick = () => { if (cur?.kind === 'band') void songRoles({song:cur.id,version:shownVersion()?.id}) };
+  $('sLearnOf').onclick = () => { if (cur?.kind === 'band') assignHere(cur.id) };
   $('sLinks').addEventListener('click', e => {
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-inapp]');
     if (a && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); playLink(a.dataset.link!) }

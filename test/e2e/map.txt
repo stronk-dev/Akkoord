@@ -1071,3 +1071,19 @@ web/src/app/today.ts            reach
 web/src/app/ik.ts               reach
 web/src/app/band.ts             reach
 web/src/app/tiers.ts            reach
+
+# ---- The invaller learns (U48): leerlijst notice, ticks where you learn, Op leerlijst van… ----
+internal/store/transitions.go    leren lineup
+internal/store/notices.go        leren
+internal/server/lineup.go        leren lineup
+internal/server/push.go          leren notify
+internal/server/start.go         leren vandaag
+internal/db/migrations/0118_learn_notices.sql leren
+web/src/app/today.ts             leren vandaag
+web/src/app/tiles.ts             leren vandaag
+web/src/app/practice.ts          leren practice
+web/src/app/talkview.ts          leren
+web/src/app/setlists.ts          leren
+web/src/app/songs.ts             leren
+web/src/app/destinations.ts      leren
+test/e2e/leren.mjs               SELF
