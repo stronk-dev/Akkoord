@@ -50,6 +50,8 @@ const itemText = (it: Item, ks: Kind[]) => {
 // ---------- the block in the session ----------
 
 const views = new WeakMap<HTMLElement, NeedsView>();
+// A link to #needs (Vandaag, the planner chip) scrolls to the block once it loads.
+let pendingScroll = false;
 
 export function needsSlot(id: number) {
   return `<section class="ndBox" id="needs" data-event="${id}" aria-live="polite"><p class="small">Wat we nodig hebben laden…</p></section>`;
@@ -61,7 +63,7 @@ export async function showNeeds(box: HTMLElement) {
   if (!box.isConnected || who !== owner()) return;
   if (!r.ok) { box.innerHTML = '<h3>Wat we nodig hebben</h3><p class="small">Niet bereikbaar. Probeer het later opnieuw.</p>'; return }
   draw(box, r.j);
-  if (location.hash === '#needs' && !box.dataset.scrolled) { box.dataset.scrolled = '1'; box.scrollIntoView({ block: 'start' }) }
+  if ((location.hash === '#needs' || pendingScroll) && !box.dataset.scrolled) { pendingScroll = false; box.dataset.scrolled = '1'; box.scrollIntoView({ block: 'start' }) }
 }
 
 const ANSWER: Record<string, string> = { kan: 'kan', misschien: 'misschien', niet: 'kan niet', '': 'nog geen antwoord' };
@@ -418,7 +420,10 @@ export const taskHint = (t: NeedsTask) => `${t.open} nog te regelen voor de repe
 
 export function initNeeds() {
   const style = document.createElement('style'); style.textContent = styles; document.head.append(style);
-  document.addEventListener('click', e => { void onClick(e); onProfileClick(e) });
+  document.addEventListener('click', e => {
+    if ((e.target as Element).closest?.('a[href*="deel=plan#needs"]')) pendingScroll = true;
+    void onClick(e); onProfileClick(e);
+  });
   document.addEventListener('change', e => { void onBringChange(e); itemKind(e) });
   document.addEventListener('submit', e => {
     const f = (e.target as Element).closest<HTMLFormElement>('#bNeeds .ndItems');
