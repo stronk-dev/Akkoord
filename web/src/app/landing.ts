@@ -5,6 +5,8 @@
 // syllables), never real lyrics.
 import { $ } from './core.ts';
 import { icon } from './icons.ts';
+import { t } from './i18n.ts';
+import { languageSelect, chooseLanguage } from './language.ts';
 
 export const REPO = 'https://github.com/stronk-dev/Akkoord';
 
@@ -44,6 +46,7 @@ body.landing nav.rail{display:none}
 .lndFoot{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;border-top:1px solid var(--line);padding-top:16px;color:var(--mut);font-size:14px}
 .lndFoot a{color:var(--mut)}
 .lndFoot .sp{flex:1}
+.langSel{display:inline-flex;align-items:center;gap:6px;color:var(--mut)}.langSel .ic{width:16px;height:16px}.langSel select{min-height:36px;font-size:14px}
 @media(max-width:820px){.lndHero{grid-template-columns:minmax(0,1fr)}.lndSheet{transform:none}.lndFeat{grid-template-columns:minmax(0,1fr)}.lndPromise ul{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:700px){.lnd{padding:20px 14px;gap:24px}.lndDoors>*{flex:1 1 100%;justify-content:center}.lndLead{font-size:16px}}
 `;
@@ -51,12 +54,12 @@ let styled = false;
 function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
 
 // A made-up song in scat: syllables only, never words of a real text.
-const SHEET = `<div class="lndSheet" aria-label="Voorbeeld van een liedblad, met verzonnen klanken in plaats van tekst">
-  <b>Nachtbus naar huis</b><small>Toonsoort G · 96 bpm</small>
-  <div class="s">Couplet</div>
+const sheet = () => `<div class="lndSheet" aria-label="${t('landing.sheetLabel')}" translate="no">
+  <b>${t('landing.sheetTitle')}</b><small>${t('landing.sheetKey', { key: 'G', bpm: 96 })}</small>
+  <div class="s">${t('landing.verse')}</div>
   <div class="c">G          Em</div><div class="l">da da dum, ba da da</div>
   <div class="c">C          D</div><div class="l">na na na, du-wa dei</div>
-  <div class="s">Refrein</div>
+  <div class="s">${t('landing.chorus')}</div>
   <div class="c">C     G    D    Em</div><div class="l">oh oh, la la di da</div>
   <div class="c">C     D    G</div><div class="l">ba-da ba-da dum</div>
 </div>`;
@@ -65,29 +68,30 @@ const wave = [5, 9, 14, 8, 18, 22, 12, 7, 16, 24, 19, 10, 6, 13, 20, 15, 9, 5, 1
 export function landingHtml(): string {
   return `<div class="lnd">
   <div class="lndHero"><div>
-    <h2 id="lndH">Akkoord: waar je band het <em>eens</em> wordt</h2>
-    <p class="lndLead">Een akkoord is wat je speelt, en wat je samen afspreekt. Akkoord is de plek voor allebei: je liedjes met akkoorden en grepen, setlijsten, wie wanneer kan, en de opnames van de repetitie. Alleen voor je band.</p>
+    <h2 id="lndH">${t('landing.title')}</h2>
+    <p class="lndLead">${t('landing.lead')}</p>
     <div class="lndDoors">
-      <button class="pri" id="lndInvite">${icon('key')} Inloggen of code invullen</button>
-      <a href="/aanvragen" id="lndAanvraag">${icon('users')} Band aanvragen</a>
-      <a href="${REPO}" id="lndSelf" target="_blank" rel="noopener noreferrer">${icon('download')} Zelf draaien</a>
+      <button class="pri" id="lndInvite">${icon('key')} ${t('landing.login')}</button>
+      <a href="/aanvragen" id="lndAanvraag">${icon('users')} ${t('landing.request')}</a>
+      <a href="${REPO}" id="lndSelf" target="_blank" rel="noopener noreferrer">${icon('download')} ${t('landing.selfHost')}</a>
     </div>
-  </div>${SHEET}</div>
+  </div>${sheet()}</div>
   <div class="lndFeat">
-    <section><h3>${icon('page')} Liedjes en grepen</h3><p>Tekst met akkoorden erboven, de grepen voor jouw instrument, transponeren, afdrukken of van het podium lezen. Iedere versie bewaard.</p></section>
-    <section><h3>${icon('calendar')} Setlijsten en planner</h3><p>Wie kan wanneer, voorstellen voor repetities en optredens, en de setlijst voor de avond zelf.</p>
-      <div class="lndMini"><span>${icon('check')} Repetitie<i>do 20:00</i></span><span>${icon('star')} Optreden<i>za 21:30</i></span></div></section>
-    <section><h3>${icon('wave')} Opnames</h3><p>Zet de opname van de repetitie erin, knip hem in liedjes en hoor terug wat er beter kan.</p>
+    <section><h3>${icon('page')} ${t('landing.songsH')}</h3><p>${t('landing.songsP')}</p></section>
+    <section><h3>${icon('calendar')} ${t('landing.setsH')}</h3><p>${t('landing.setsP')}</p>
+      <div class="lndMini"><span>${icon('check')} ${t('landing.rehearsal')}<i>${t('landing.rehearsalWhen')}</i></span><span>${icon('star')} ${t('landing.gig')}<i>${t('landing.gigWhen')}</i></span></div></section>
+    <section><h3>${icon('wave')} ${t('landing.recH')}</h3><p>${t('landing.recP')}</p>
       <div class="lndMini"><span>${icon('play')}<span class="lndWave">${wave}</span><i>3:12</i></span></div></section>
   </div>
-  <section class="lndPromise" aria-labelledby="lndAfspraken"><h3 id="lndAfspraken">Onze afspraken</h3><ul>
-    <li>${icon('check')} Geen advertenties.</li>
-    <li>${icon('check')} Geen tracking: we volgen je niet, hier of elders.</li>
-    <li>${icon('check')} Geen AI-training op jullie liedjes.</li>
-    <li>${icon('check')} Songteksten zijn nooit openbaar: wat je deelt is zonder tekst.</li>
+  <section class="lndPromise" aria-labelledby="lndAfspraken"><h3 id="lndAfspraken">${t('landing.promiseH')}</h3><ul>
+    <li>${icon('check')} ${t('landing.promiseAds')}</li>
+    <li>${icon('check')} ${t('landing.promiseTracking')}</li>
+    <li>${icon('check')} ${t('landing.promiseAi')}</li>
+    <li>${icon('check')} ${t('landing.promiseLyrics')}</li>
   </ul></section>
-  <footer class="lndFoot"><span>Akkoord · vrij te gebruiken (public domain)</span><span class="sp"></span>
-    <a href="/afspraken">Afspraken</a><a href="/privacy">Privacy</a><a href="/over">Over Akkoord</a><a href="${REPO}" target="_blank" rel="noopener noreferrer">Broncode</a></footer>
+  <footer class="lndFoot"><span>${t('landing.foot')}</span><span class="sp"></span>
+    ${languageSelect('lndLang')}
+    <a href="/afspraken">${t('landing.footTerms')}</a><a href="/privacy">${t('common.privacy')}</a><a href="/over">${t('landing.footAbout')}</a><a href="${REPO}" target="_blank" rel="noopener noreferrer">${t('landing.footSource')}</a></footer>
 </div>`;
 }
 
@@ -98,10 +102,11 @@ export function showLanding(open: () => void) {
   if (!v.querySelector('.lnd')) {
     v.innerHTML = landingHtml();
     $('lndInvite').addEventListener('click', open);
+    $('lndLang').addEventListener('change', e => chooseLanguage((e.target as HTMLSelectElement).value));
   }
   v.classList.add('active');
   document.body.classList.add('landing');
-  document.title = 'Akkoord: waar je band het eens wordt';
+  document.title = t('landing.docTitle');
 }
 export function hideLanding() {
   document.getElementById('vLanding')?.classList.remove('active');

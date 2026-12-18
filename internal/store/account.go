@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
 
 	"github.com/stronk-dev/akkoord/internal/invite"
 )
@@ -76,15 +75,18 @@ func (s *Store) RevokeDevice(ctx context.Context, acct int64, token, ref string)
  AND EXISTS(SELECT 1 FROM sessions WHERE account_id=? AND token_hash=?)`, acct, ref, HashToken(token), acct, HashToken(token)))
 }
 
+// recoveryHash is over the phrase's words as invite.PhraseWords reads them.
+// For a phrase as issued (lower-case words, spaces or dashes) that is the
+// original lower/dash/space normalisation, so stored hashes stay valid.
 func recoveryHash(phrase string) []byte {
-	normal := strings.ToLower(strings.ReplaceAll(phrase, "-", " "))
-	return HashToken("recovery:" + strings.Join(strings.Fields(normal), " "))
+	return HashToken("recovery:" + invite.NormalPhrase(phrase))
 }
 
 // A preview is scoped to the generating session. Closing the preview or
 // losing the HTTP response never destroys the previous working credential.
-func (s *Store) DraftRecovery(ctx context.Context, acct int64, token string) (string, error) {
-	phrase := invite.Recovery()
+// lang picks the word list (invite.RecoveryIn).
+func (s *Store) DraftRecovery(ctx context.Context, acct int64, token, lang string) (string, error) {
+	phrase := invite.RecoveryIn(lang)
 	err := affected(s.DB.ExecContext(ctx, `UPDATE sessions SET draft_hash=?,draft_until=unixepoch()+900 WHERE account_id=? AND token_hash=?`, recoveryHash(phrase), acct, HashToken(token)))
 	return phrase, err
 }

@@ -12,45 +12,47 @@ import { approveDevice } from './login.ts';
 import { drawSignin, signinClick, signinSubmit, type Acc } from './security.ts';
 import { drawAdminBox } from './beheer.ts';
 import { drawDataRights } from './datarights.ts';
+import { t, lang, locale, fmtDate } from './i18n.ts';
+import { phraseWords } from './recoverywords.ts';
 
 interface Device { ref: string; label: string; created: number; seen: number; current: boolean }
 interface Account extends Acc { devices: Device[] }
 interface Member { id: number; name: string }
-const date = (n: number) => new Date(n * 1000).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' });
+const date = (n: number) => fmtDate(n, { dateStyle: 'medium', timeStyle: 'short' });
 const privateInput = 'type="password" autocomplete="off" autocapitalize="off" spellcheck="false" autocorrect="off"';
 const shown = () => $('vIk').classList.contains('active') && !$('ikAccount').hidden;
 
-export const restoreForm = `<details id="restore" open>
-  <summary>Account herstellen</summary>
+export const restoreForm = () => `<details id="restore" open>
+  <summary>${t('account.restoreH')}</summary>
   <form id="restoreForm" class="accountBox" autocomplete="off">
-    <label for="restoreWords">Je 12 woorden in de juiste volgorde</label>
-    <input id="restoreWords" ${privateInput} required maxlength="256" placeholder="Plak of typ je herstelcode">
-    <label class="small"><input type="checkbox" id="showWords"> Woorden tonen</label>
-    <p class="small">Je krijgt je eigen account terug. Alle andere apparaten worden uitgelogd. Je code werkt één keer.</p>
-    <button class="pri">Account herstellen</button>
+    <label for="restoreWords">${t('account.restoreLabel')}</label>
+    <input id="restoreWords" ${privateInput} required maxlength="400" placeholder="${t('account.restorePlaceholder')}">
+    <label class="small"><input type="checkbox" id="showWords"> ${t('account.showWords')}</label>
+    <p class="small">${t('account.restoreNote')}</p>
+    <button class="pri">${t('account.restoreH')}</button>
     <span role="alert"></span>
   </form></details>`;
 
-const accountHtml = `<h2>Account</h2>
-  <p class="small">Alleen voor jou: hoe je inlogt en weer binnenkomt. Niemand anders in de band ziet dit.</p>
-  <h3>Herstelcode</h3>
-  <div id="personal" class="accountBox"><span class="small">Verbinding nodig om je account te beheren.</span></div>
+const accountHtml = () => `<h2>${t('account.title')}</h2>
+  <p class="small">${t('account.intro')}</p>
+  <h3>${t('account.phraseH')}</h3>
+  <div id="personal" class="accountBox"><span class="small">${t('account.needNet')}</span></div>
   <div id="draft" class="accountBox" hidden></div>
   <div id="aSignin"></div>
   <div id="aAdmin"></div>
-  <h3 id="myDevices">Mijn apparaten</h3>
-  <p class="small">Uitloggen stopt de toegang tot de band. Opgeslagen kopieën kunnen offline nog leesbaar zijn.</p>
+  <h3 id="myDevices">${t('account.devicesH')}</h3>
+  <p class="small">${t('account.devicesNote')}</p>
   <div id="devices"></div>
   <div id="devRequests" aria-live="polite" hidden></div>
-  <div class="row"><button data-b="dev" data-tip="Een code van 5 minuten om op je telefoon, tablet of een andere computer als jezelf in te loggen">${icon('device')} Op ander apparaat inloggen</button>
-    <button data-b="approve" data-tip="Het andere apparaat toont een code (Koppel dit apparaat): typ die hier">${icon('link')} Apparaat koppelen</button></div>
+  <div class="row"><button data-b="dev" data-tip="${t('account.signInElsewhereTip')}">${icon('device')} ${t('account.signInElsewhere')}</button>
+    <button data-b="approve" data-tip="${t('account.approveTip')}">${icon('link')} ${t('account.approve')}</button></div>
   <div id="devMsg" class="msgbox" role="status" hidden></div>
   ${'' /* linking: bands.ts */}<div id="aLinkBox"></div>
   <div id="aMergeBox"></div>
   <div id="aData"></div>
-  <h3>Uitloggen</h3>
-  <p class="small">De bandcollecties gaan van dit apparaat; je eigen spullen en instellingen blijven.</p>
-  <div class="row"><button data-b="out">${icon('logout')} Uitloggen op dit apparaat</button></div>`;
+  <h3>${t('account.outH')}</h3>
+  <p class="small">${t('account.outNote')}</p>
+  <div class="row"><button data-b="out">${icon('logout')} ${t('account.outHere')}</button></div>`;
 
 let members: Member[] = [];
 
@@ -59,10 +61,10 @@ export async function showAccount() {
   const root = $('ikAccount'), me = app.me;
   if (!me) {
     delete root.dataset.member;
-    if (!root.querySelector('#restoreForm')) root.innerHTML = `<h2>Account</h2><p>Je bent niet aangemeld. Log in met een code van je andere apparaat of je uitnodigingscode in het vak <b>Inloggen</b> bovenaan. Ook met je passkey of je gebruikersnaam en wachtwoord log je daar in. Geen van die meer (telefoon kwijt)? Met je herstelcode kom je terug in je eigen account. Lukt ook dat niet, vraag dan de leden van je band om je plek terug te koppelen: je krijgt een code en na 72 uur ben je terug in die band (alleen die band).</p>${restoreForm}`;
+    if (!root.querySelector('#restoreForm')) root.innerHTML = `<h2>${t('account.title')}</h2><p>${t('account.signedOut')}</p>${restoreForm()}`;
     return;
   }
-  if (root.dataset.member !== String(me.id)) { root.innerHTML = accountHtml; $('aLinkBox').innerHTML = linkHtml(); root.dataset.member = String(me.id) }
+  if (root.dataset.member !== String(me.id)) { root.innerHTML = accountHtml(); $('aLinkBox').innerHTML = linkHtml(); root.dataset.member = String(me.id) }
   refreshAccount();
   refreshAccess();
   drawAdminBox();
@@ -105,15 +107,15 @@ export async function refreshAccount() {
   if (seq !== request || !r.ok || !panel.isConnected || me !== app.me) return;
   drawSignin(r.j);
   const active = r.j.recovery;
-  if (panel.dataset.active !== String(active)) panel.innerHTML = `<b>${active ? 'Herstelcode actief' : 'Nog geen herstelcode'}</b>
-    <span class="small">${active ? 'Je code werkt één keer. Ben je hem kwijt? Maak een nieuwe.' : 'Ook zonder ingelogd apparaat kun je met 12 geheime woorden terug naar dit account.'}</span>
-    <button id="generate" ${active ? '' : 'class="pri"'}>${active ? 'Herstelcode vervangen' : 'Herstelcode maken'}</button>`;
+  if (panel.dataset.active !== String(active)) panel.innerHTML = `<b>${t(active ? 'account.phraseActive' : 'account.phraseNone')}</b>
+    <span class="small">${t(active ? 'account.phraseActiveNote' : 'account.phraseNoneNote')}</span>
+    <button id="generate" ${active ? '' : 'class="pri"'}>${t(active ? 'account.phraseReplace' : 'account.phraseMake')}</button>`;
   panel.dataset.active = String(active);
   const html = r.j.devices.map(d => `<div class="grant">
-    <div><b>${esc(d.label || 'Onbekend apparaat')}</b>
-      <span class="small">Sinds ${date(d.created)} · ${esc(d.ref.slice(0, 4))}</span>
-      <span class="small">Laatst actief ${date(d.seen)}</span></div>
-    ${d.current ? '<b class="small">Dit apparaat</b>' : `<button class="sm" data-signout="${esc(d.ref)}">Uitloggen</button>`}
+    <div><b>${esc(d.label || t('account.unknownDevice'))}</b>
+      <span class="small">${t('account.since', { date: date(d.created) })} · ${esc(d.ref.slice(0, 4))}</span>
+      <span class="small">${t('account.lastSeen', { date: date(d.seen) })}</span></div>
+    ${d.current ? `<b class="small">${t('account.thisDevice')}</b>` : `<button class="sm" data-signout="${esc(d.ref)}">${t('account.signOut')}</button>`}
   </div>`).join('');
   const list = $('devices');
   if (list.dataset.rendered !== html && !list.querySelector('[data-armed]')) { list.innerHTML = html; list.dataset.rendered = html }
@@ -131,26 +133,27 @@ function discard() {
 
 async function generate(b: HTMLButtonElement) {
   b.disabled = true;
-  const r = await api<{ phrase: string }>('POST', '/api/account/preview');
+  // The words come in this page's language (Dutch for the pseudo-locale); every list stays valid forever.
+  const r = await api<{ phrase: string }>('POST', '/api/account/preview', { lang: lang() === 'xx' ? 'nl' : lang() });
   b.disabled = false;
   if (!b.isConnected || !shown()) return;
-  if (!r.ok) { toast('Herstelcode maken lukte niet. Controleer je verbinding.'); return }
+  if (!r.ok) { toast(t('account.makeFailed')); return }
   const box = $('draft'), phrase = r.j.phrase;
   $('personal').hidden = true;
   box.hidden = false;
-  box.innerHTML = `<b>Bewaar je herstelcode</b>
-    <p class="small">Iedereen met deze woorden kan je account overnemen. Bewaar ze in je wachtwoordmanager of op papier. Je ziet ze maar één keer.</p>
-    <div class="words">${phrase.split(' ').map((word,i) => `<span><small>${i+1}</small> ${esc(word)}</span>`).join('')}</div>
-    <div class="row"><button id="copyWords">Kopiëren</button><button id="saveWords">Downloaden</button><button id="printWords">Afdrukken</button></div>
-    <p class="small">Activeer binnen 15 minuten. Je vorige code vervalt pas bij activering.</p>
-    <button class="pri" id="activate">Ik heb de code bewaard · activeren</button>
-    <button id="discard">Annuleren</button><span role="alert"></span>`;
-  const text = `Akkoord · ${app.me!.workspace.name} · ${app.me!.name}\n\n${phrase}\n\nBewaar dit geheim. Eenmalig te gebruiken via ${location.origin}/ik/account → Account herstellen.`;
-  $('copyWords').onclick = async () => toast(await copy(phrase) ? 'Herstelcode gekopieerd.' : 'Kopiëren lukte niet. Download de code of schrijf hem op.');
+  box.innerHTML = `<b>${t('account.keepH')}</b>
+    <p class="small">${t('account.keepNote')}</p>
+    <div class="words" translate="no">${phrase.split(' ').map((word,i) => `<span><small>${i+1}</small> ${esc(word)}</span>`).join('')}</div>
+    <div class="row"><button id="copyWords">${t('account.copy')}</button><button id="saveWords">${t('account.download')}</button><button id="printWords">${t('account.print')}</button></div>
+    <p class="small">${t('account.activateWithin')}</p>
+    <button class="pri" id="activate">${t('account.activate')}</button>
+    <button id="discard">${t('common.cancel')}</button><span role="alert"></span>`;
+  const text = `Akkoord · ${app.me!.workspace.name} · ${app.me!.name}\n\n${phrase}\n\n${t('account.fileText', { url: location.origin + '/ik/account' })}`;
+  $('copyWords').onclick = async () => toast(t(await copy(phrase) ? 'account.copied' : 'account.copyFailed'));
   $('saveWords').onclick = () => {
     const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
     const a = document.createElement('a');
-    a.href = url; a.download = 'akkoord-herstelcode.txt'; a.click();
+    a.href = url; a.download = t('account.fileName'); a.click();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   };
   $('printWords').onclick = () => {
@@ -167,10 +170,10 @@ async function generate(b: HTMLButtonElement) {
     const saved = await api('POST', '/api/account/activate', { phrase });
     activate.disabled = false;
     if (!saved.ok) {
-      if (activate.isConnected) box.querySelector('[role=alert]')!.textContent = saved.status === 404 ? 'Deze code is verlopen of vervangen. Maak een nieuwe.' : 'Activering niet bevestigd. Controleer je verbinding en probeer opnieuw.';
+      if (activate.isConnected) box.querySelector('[role=alert]')!.textContent = t(saved.status === 404 ? 'account.expired' : 'account.unconfirmed');
       return;
     }
-    discard(); refreshAccount(); toast('Herstelcode actief. Bewaar hem goed.', 5000, 'nod');
+    discard(); refreshAccount(); toast(t('account.activated'), 5000, 'nod');
   };
   box.scrollIntoView({ block: 'nearest' });
   setTimeout(() => { if (activate.isConnected) discard() }, 900000);
@@ -180,11 +183,11 @@ async function signOut(b: HTMLButtonElement) {
   b.disabled = true;
   await flushCollections();
   const result = await api('POST', '/api/logout');
-  if (!result.ok && result.status !== 401) { b.disabled = false; toast('Uitloggen mislukt. Controleer je verbinding.', 6000, 'shake'); return }
+  if (!result.ok && result.status !== 401) { b.disabled = false; toast(t('account.outFailed'), 6000, 'shake'); return }
   clearOffline();
   forgetDevice(); // notify.ts: no notifications for a signed-out device
   app.me = null; emit('me');
-  toast('Uitgelogd. De bandcollecties staan niet meer op dit apparaat; je eigen spullen wel.');
+  toast(t('account.outDone'));
 }
 /** Sign out from anywhere (the header menu). */
 export const logout = () => signOut(document.createElement('button'));
@@ -201,15 +204,14 @@ export function initAccount() {
     if ((panel.id === 'restore' || panel.id === 'bMerge') && !panel.open) discard();
   }, true);
   root.addEventListener('click', async e => {
-    const t = e.target as HTMLElement;
-    const button = t.closest<HTMLButtonElement>('button');
+    const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!button) return;
     if (signinClick(button)) return;
     if (button.id === 'generate') generate(button);
     const ref = button.dataset.signout;
-    if (ref) arm(button, 'Echt uitloggen?', async () => {
+    if (ref) arm(button, t('account.reallyOut'), async () => {
       const r = await api('DELETE', '/api/devices/' + ref);
-      toast(r.ok ? 'Apparaat uitgelogd.' : 'Uitloggen lukte niet.');
+      toast(t(r.ok ? 'account.deviceOut' : 'account.deviceOutFailed'));
       refreshAccount();
     });
     const a = button.dataset.b;
@@ -253,16 +255,19 @@ export function initAccount() {
     e.preventDefault();
     const field = $<HTMLInputElement>('restoreWords'), submit = form.querySelector('button')!;
     const msg = form.querySelector('[role=alert]')!;
-    if (field.value.trim().split(/[\s-]+/).length !== 12) { msg.textContent = 'Vul alle 12 woorden in.'; return }
+    const words = phraseWords(field.value);
+    if (words.length !== 12) { msg.textContent = t('account.restoreAll'); return }
     submit.disabled = true;
-    const r = await api<Me>('POST', '/api/recover', { phrase: field.value });
+    const r = await api<Me>('POST', '/api/recover', { phrase: words.join(' ') });
     submit.disabled = false;
     if (!r.ok) {
-      msg.textContent = r.status === 429 ? 'Te veel pogingen. Wacht een minuut.' : !r.status || r.status >= 500 ? 'Geen verbinding. Probeer het opnieuw.' : 'Deze code is ongeldig of al gebruikt.';
+      const unknown: number[] = r.status === 404 && Array.isArray(r.j?.unknown) ? r.j.unknown : [];
+      msg.textContent = r.status === 429 ? t('common.tooMany') : !r.status || r.status >= 500 ? t('account.restoreOffline')
+        : unknown.length ? t('account.restoreUnknown', { list: new Intl.ListFormat(locale(), { type: 'conjunction' }).format(unknown.map(i => String(i + 1))) }) : t('account.restoreBad');
       return;
     }
     field.value = '';
     app.me = r.j; emit('me');
-    toast('Je bent weer ingelogd. Maak nu een nieuwe herstelcode.', 10000, 'nod');
+    toast(t('account.restored'), 10000, 'nod');
   });
 }

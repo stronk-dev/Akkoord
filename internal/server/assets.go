@@ -21,9 +21,12 @@ type assets struct {
 
 func loadAssets() *assets {
 	a := &assets{byName: map[string][]byte{}, hashed: map[string]string{}}
-	for _, dir := range []string{"dist", "fonts"} {
+	for _, dir := range []string{"dist", "fonts", "i18n"} {
 		entries, _ := fs.ReadDir(web.Files, dir)
 		for _, e := range entries {
+			if dir == "i18n" && e.Name() == "nl.json" {
+				continue // Dutch is compiled into app.js
+			}
 			b, err := fs.ReadFile(web.Files, dir+"/"+e.Name())
 			if err != nil || e.IsDir() {
 				continue
@@ -59,6 +62,8 @@ func (a *assets) serve(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	case ".css":
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	case ".json":
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	case ".woff2":
 		w.Header().Set("Content-Type", "font/woff2")
 	}
