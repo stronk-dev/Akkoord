@@ -57,8 +57,15 @@ try {
   await A.click('#rePub');
   await A.until(`return document.querySelectorAll('#rReview .rReviewList input').length===2`);
   await A.ev(`document.querySelectorAll('#rReview .rReviewList input')[1].click()`); // leave out "Twee"
+  // Lose one request before it reaches the app. Retry completion only.
+  await A.ev(`const send=window.fetch; window.completions=0;
+    window.fetch=async (input,opts)=>{
+      if(opts?.method==='POST'&&String(input).endsWith('/complete')&&++window.completions===1)return new Response('{}',{status:503});
+      return send(input,opts);
+    }`);
   await A.click('#rReview [data-pick=publish]');
   const ed = await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.published?.length===1&&r.published[0].state==='published'&&r.published[0].take&&r`, 60000);
+  check(await A.ev('return window.completions===2'), 'retry an interrupted completion without rendering again');
   const tid = ed?.published[0].take;
   check(ed && ed.published[0].chapter === ed.chapters[0].id, 'selection published from this browser: a take of the first chapter', ed?.published);
   const wavOf = id => A.ev(`const r=await (await fetch('/api/recordings/${id}')).json();const b=new DataView(await (await fetch('/api/recordings/${id}/audio')).arrayBuffer());
@@ -72,7 +79,17 @@ try {
   await A.go('/opnames/' + id + '/bewerken');
   check(await A.until(`return document.querySelector('#reSide .re-segs .re-chip.changed')?.textContent.startsWith('gewijzigd')&&document.querySelector('#rePub[data-e=pubupd]:not([disabled])')&&document.getElementById('rePubL').textContent==='Bijwerken'&&document.getElementById('rePubN').textContent.includes('1')`),
     'editor: the changed song\'s chip says "gewijzigd" and the toolbar offers "Bijwerken (1)"', await A.ev(`return [document.querySelector('#reSide .re-segs')?.innerHTML.slice(0,600),document.getElementById('rePub')?.outerHTML]`));
+  // This time the app consumes the replacement and only the reply is lost.
+  await A.ev(`const send=window.fetch; window.lostReply=false; document.getElementById('toast').hidden=true;
+    window.fetch=async (input,opts)=>{
+      const response=await send(input,opts);
+      if(!window.lostReply&&opts?.method==='POST'&&String(input).endsWith('/complete')&&response.ok){
+        window.lostReply=true; throw new TypeError('lost reply');
+      }
+      return response;
+    }`);
   await A.click('#rePub');
+  check(await A.until(`return window.lostReply && document.querySelector('#toast:not([hidden])')?.textContent.includes('Gepubliceerd')`,60000),'verify publication after losing the replacement reply');
   check(await A.until(`const r=await (await fetch('/api/recordings/${id}')).json();return r.published?.[0]?.state==='published'`, 60000), 'after Bijwerken the chapter is published again');
   const upd = await wavOf(tid);
   check(upd.id === tid && upd.rev > edr.rev && upd.chid === edr.chid && Math.abs(upd.seconds - 11) < 0.01 && (await A.ev(`return (await (await fetch('/api/recordings')).json()).filter(r=>r.take).length`)) === 1,

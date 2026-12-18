@@ -10,7 +10,7 @@
 // same spans of one chapter (music/edition.ts) to WAV and uploads that. Either
 // way a take holds only its chapter's audio: no skipped parts, nothing else.
 
-import { esc, api, clientId } from './core.ts';
+import { esc, api, clientId, owner } from './core.ts';
 import { icon } from './icons.ts';
 import { pcm, fileBytes, urlBytes } from './recdecode.ts';
 import { Condenser, toPCM16, wavHeader } from '../music/export.ts';
@@ -87,6 +87,10 @@ const RATE = 44100, CH = 2, CHUNK = 16 << 20;
  * existing take that got the new audio), or throws with a Dutch message.
  */
 export async function browserTake(r: EdRec, i: number, file: File | undefined, progress: (frac: number, msg: string) => void): Promise<number> {
+  const identity = owner(), rev = r.rev;
+  const checkOwner = () => {
+    if (!identity || owner() !== identity) throw new Error('Je bent van account of band gewisseld. Open de opname opnieuw.');
+  };
   const c = r.chapters[i];
   const keeps = selection([{ ...c, omit: false }], r.skips, r.duration).all;
   if (!keeps.length) throw new Error('Niets te horen in dit hoofdstuk.');
@@ -108,24 +112,39 @@ export async function browserTake(r: EdRec, i: number, file: File | undefined, p
   parts.push(new Blob(pend as BlobPart[]));
   const blob = new Blob([wavHeader(cond.emitted, RATE, CH) as BlobPart, ...parts], { type: 'audio/wav' });
 
-  const u = await api<{ id: number; take?: number }>('POST', '/api/recordings', { take_of: r.id, chapter: c.id, rev: r.rev, size: blob.size, type: 'audio/wav', peaks: peaks.pairs() });
+  checkOwner();
+  const u = await api<{ id: number; take?: number }>('POST', '/api/recordings', { take_of: r.id, chapter: c.id, rev, size: blob.size, type: 'audio/wav', peaks: peaks.pairs() });
   if (u.status === 409 && u.j?.take) return u.j.take; // unchanged meanwhile
   if (!u.ok) throw new Error(u.status === 409 ? 'De opname is intussen gewijzigd. Kijk de selectie na en probeer het opnieuw.' : u.status === 413 ? 'Te groot voor de server.' : u.status === 507 ? 'Niet genoeg ruimte op de server.' : 'Publiceren lukte niet.');
   let sent = 0, tries = 0;
   while (sent < blob.size) {
+    checkOwner();
     let res: Response | null = null, j: any = null;
     try {
-      res = await fetch(`/api/recordings/${u.j.id}/chunk?offset=${sent}`, { method: 'PUT', credentials: 'same-origin', body: blob.slice(sent, Math.min(blob.size, sent + CHUNK)), headers: { 'X-Akkoord': '1', 'X-Akkoord-Client': clientId, 'Content-Type': 'application/octet-stream' } });
+      res = await fetch(`/api/recordings/${u.j.id}/chunk?offset=${sent}`, { method: 'PUT', credentials: 'same-origin', body: blob.slice(sent, Math.min(blob.size, sent + CHUNK)), headers: { 'X-Akkoord': '1', 'X-Akkoord-Client': clientId, 'X-Akkoord-Owner': identity, 'Content-Type': 'application/octet-stream' } });
       j = await res.json().catch(() => null);
     } catch { res = null }
-    if (res && typeof j?.received === 'number' && (res.ok || res.status === 409)) { sent = j.received; tries = 0; progress(0.6 + 0.4 * sent / blob.size, 'uploaden'); continue }
+    if (res && typeof j?.received === 'number' && (res.ok || res.status === 409)) { sent = j.received; tries = 0; progress(0.6 + 0.38 * sent / blob.size, 'uploaden'); continue }
     if (++tries > 5 || (res && res.status >= 400 && res.status < 500 && res.status !== 409)) throw new Error('Uploaden lukte niet.');
     await new Promise(ok => setTimeout(ok, 2000 * tries));
   }
-  const done = await api<{ id: number }>('POST', `/api/recordings/${u.j.id}/complete`, undefined, true);
-  if (!done.ok) throw new Error('Afronden lukte niet.');
-  progress(1, 'klaar');
-  return done.j.id;
+  // A committed replacement consumes its upload ID. If the reply is lost,
+  // confirm the exact source revision and chapter before retrying.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    checkOwner();
+    const done = await api<{ id: number }>('POST', `/api/recordings/${u.j.id}/complete`, undefined, true);
+    if (done.ok && done.j?.id) { progress(1, 'klaar'); return done.j.id }
+    if (done.status === 409) throw new Error('De opname of take is gewijzigd. Open de opname opnieuw en controleer je selectie.');
+    if (done.status >= 400 && done.status < 500 && done.status !== 404) break;
+    checkOwner();
+    progress(0.99, 'publicatie controleren');
+    const current = await api<{ rev: number; published?: ChapterPub[] }>('GET', `/api/recordings/${r.id}`);
+    if (!current.ok || current.j?.rev !== rev) break;
+    const pub = current.j.published?.find(p => p.chapter === c.id);
+    if (pub?.state === 'published' && pub.take) { progress(1, 'klaar'); return pub.take }
+    if (done.status === 404 || pub?.state === 'withdrawn') break;
+  }
+  throw new Error('Publicatie niet bevestigd. Open de opname opnieuw en controleer welke takes zijn gedeeld.');
 }
 
 /**
