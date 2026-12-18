@@ -9,7 +9,9 @@
 // screen, and a screenshot of each width.
 //
 // The harness records; it never judges. Budgets live in the catalogue and in
-// the report (notes, private). A FAIL means a path that should exist broke.
+// the report (notes, private).
+// A journey may carry prep (run before each measurement, e.g. new chat) and
+// start (a path other than `/`, e.g. /uitagenda for a visitor). A FAIL means a path that should exist broke.
 // A journey that has no path today is listed with the reason and not run.
 //
 // The fixture is the demo band (demo-band.mjs) plus personas, all fictional:
@@ -187,6 +189,7 @@ async function arrive(p, j, vp, from, tag, all) {
   const out = { from, steps: [], taps: 0, ok: false };
   try {
     await p.size(vp[0], vp[1]);
+    if (j.prep) await j.prep();
     await open(p, from);
     const steps = all.filter(s => !s.vp || s.vp === vp[0]);
     for (const s of steps) {
@@ -260,6 +263,13 @@ async function fixture() {
   await must(S, 'POST', `/api/departures/${dep.id}/finish`, { afscheid: true });
   // Something new to answer: a proposed rehearsal nobody answered yet.
   const prop = await must(S, 'POST', '/api/planner/events', { day: day(4), part: 'avond', kind: 'repetitie', state: 'voorstel', start: '19:30', place: 'Studio aan de gracht', setlist: demo.set });
+  // Vera proposes a rehearsal of her own (an invaller may manage what she planned).
+  const veraDay = day(7);
+  const veraEv = await must(people.Vera, 'POST', '/api/planner/events', { day: veraDay, part: 'avond', kind: 'repetitie', state: 'voorstel', start: '20:00', place: 'Oefenhok' });
+  // Unread chat for the start page's Te doen row: Sanne writes in Algemeen (again before each measurement, as reading clears it).
+  const alg = ((await call(S, 'GET', '/api/convs?kind=channel')).j ?? []).find(c => c.title === 'Algemeen' || c.name === 'Algemeen')?.id;
+  let said = 0;
+  const unread = async () => { if (alg) await must(S, 'POST', `/api/convs/${alg}/messages`, { text: `Wie neemt de versterker mee? (${++said})` }) };
   // Noor runs the server; a regional plein owned by the band, Finn moderates it.
   admin('grant', '-account', acct('Noor'));
   const pl = await must(people.Noor, 'POST', '/api/admin/pleinen', { title: '', kind: 'regio', region: 'utrecht', audience: 'iedereen' });
@@ -298,7 +308,7 @@ async function fixture() {
   people.Leerling = await person('Leerling');
   // Ten seconds of quiet so notices and live pushes settle.
   await sleep(500);
-  return { demo, slug, lesbrief, code, ws, prop: prop.id };
+  return { demo, slug, lesbrief, code, ws, prop: prop.id, veraDay, veraEv: veraEv.id, unread };
 }
 
 // ---------------------------------------------------------------------------
