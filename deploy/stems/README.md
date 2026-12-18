@@ -241,6 +241,8 @@ Never map the worker port to a host interface.
 
 ## Operation
 
+Compute uses a private listener and its own token. Storage certificate renewal has no effect on it. Use `make stems ACTION=rotate` for a managed compute credential change. Confirm the previous pause and scope with `make stems` and check for a new registration in Beheer after an active restart or intentional resume. Old credentials cannot claim work and a superseded lease cannot submit results. After interrupted maintenance, check the service state on the app host and repeat rotation if the token copies disagree. Never paste the token into logs or status reports.
+
 Beheer → Server shows load, waiting reasons and progress. Allow a minute
 for the initial samples. A busy forecast permits short jobs only (known
 duration up to 10 minutes). Live activity can veto even short work. The

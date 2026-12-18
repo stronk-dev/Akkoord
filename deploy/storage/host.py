@@ -156,6 +156,13 @@ def pulse(identity):
     return {}
 
 
+def fingerprint(path):
+    if not path.is_file():
+        return ''
+    der = command('openssl', 'x509', '-in', path, '-outform', 'DER', check=False)
+    return hashlib.sha256(der.stdout).hexdigest() if der.returncode == 0 else ''
+
+
 class Host:
     def __init__(self):
         self.before = {}
@@ -204,14 +211,21 @@ class Host:
                         mode = 'on'
                     require(mode in ('on', 'off'), 'invalid app storage encryption mode')
                     self.encrypted = mode == 'on'
+            # A status query must never count as a successful maintenance run.
+            stamp = CONF / 'last-renew'
+            try:
+                checked = int(stamp.read_text())
+            except (OSError, ValueError):
+                checked = 0
+            age = int(time.time()) - checked
+            result.update(pinned_sha256=fingerprint(CONF / 'peer.pem'),
+                          last_renew_check=checked or None,
+                          weekly_check='unknown' if not checked else
+                          'current' if 0 <= age <= 8 * 86400 else 'overdue')
             result.update(enabled=enabled, revoked=(RUNTIME.parent / 'revoked').exists(), status=pulse(identity) if enabled else {},
                           encrypted=self.encrypted, remote_only=self.config.get('allow_remote_only', False))
         else:
-            cert = CONF / 'cert.pem'
-            if cert.is_file():
-                der = command('openssl', 'x509', '-in', cert, '-outform', 'DER', check=False)
-                if der.returncode == 0:
-                    result['worker_sha256'] = hashlib.sha256(der.stdout).hexdigest()
+            result['worker_sha256'] = fingerprint(CONF / 'cert.pem')
             if (BIN / NAME).is_file() and (BIN / 'template').is_file():
                 result['binary_sha256'] = hashlib.sha256((BIN / NAME).read_bytes()).hexdigest()
                 result['unit_sha256'] = hashlib.sha256((BIN / 'template').read_bytes()).hexdigest()
@@ -376,6 +390,11 @@ class Host:
                 self.change(BIN / (name + suffix), None)
         system('daemon-reload')
 
+    def renewal_checked(self):
+        require(self.app and self.action == 'renew' and self.config.get('enabled')
+                and not (RUNTIME.parent / 'revoked').exists(), 'invalid renewal check')
+        self.change(CONF / 'last-renew', str(int(time.time())))
+
     def wait(self):
         # Wait for a new heartbeat after restart. Never accept a still-fresh
         # status from the old process when checking a release.
@@ -420,7 +439,7 @@ class Host:
                     result = preflight(**message)
                 else:
                     require(verb in ('begin','configure','install','rollback','disable','csr','issue','pair',
-                                     'listen','init','pause','start','wait','uninstall'), 'invalid command')
+                                     'listen','init','pause','start','wait','renewal_checked','uninstall'), 'invalid command')
                     result = getattr(self, verb)(**message)
                 print(json.dumps({'ok': result}), flush=True)
         except Exception as error:

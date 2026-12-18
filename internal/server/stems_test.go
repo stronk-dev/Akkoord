@@ -238,6 +238,27 @@ func TestStemsLoopback(t *testing.T) {
 	if totals, e := s.st.PartsQueue(ctx); e != nil || totals["queued"] != 1 || totals["running"] != 0 {
 		t.Fatal("shutdown left a lease", totals, e)
 	}
+	// A token rotation restarts the private listener. The old token cannot
+	// authenticate and a new credential cannot reuse the previous lease.
+	const rotated = "rotated-only-123456789-123456789-123456789"
+	if err := os.WriteFile(token, []byte(rotated), 0600); err != nil {
+		t.Fatal(err)
+	}
+	replacement, err := StemsOption("127.0.0.1:0", token, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restarted := New(conn, WithRecordings(recDir, 1<<20), replacement).(Handler)
+	defer restarted.Close()
+	endpoint = "http://" + restarted.jobs.s.stems.listener.Addr().String()
+	call("/ready", nil, 403)
+	call("/source", nil, 403)
+	client := newClient(t, endpoint)
+	hdr := map[string]string{"Authorization": "Bearer " + rotated, "X-Lease": lease, "X-Model": stemsModel}
+	code, _, _ := client.raw("GET", "/ready", nil, hdr)
+	want(t, code, 200)
+	code, _, _ = client.raw("GET", "/source", nil, hdr)
+	want(t, code, 409)
 }
 
 func TestStemsWorkspace(t *testing.T) {
