@@ -24,6 +24,7 @@ func TestChatReactionsReadAtAndRichCards(t *testing.T) {
 			t.Fatalf("react %q = %d", k, code)
 		}
 	}
+	ownersComplete(t, st)
 	for _, k := range []string{"", "a", "duim", "👍a", "<img>", "1", "👍 ", "😀😀😀😀😀😀😀😀😀😀😀"} {
 		if code := b.do("POST", "/api/messages/"+itoa(m1.ID)+"/reactions", map[string]any{"key": k, "on": true}, nil); code != 400 {
 			t.Fatalf("react %q = %d, want 400", k, code)
