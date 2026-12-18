@@ -25,6 +25,11 @@ var (
 
 const marker = ".akkoord-vault"
 
+// BackupsDir is the subfolder of a machine's store that holds database
+// backups, a pool of its own with its own marker. It may exist before the
+// store itself is marked, and inventory skips it (it is no object name).
+const BackupsDir = "backups"
+
 type Config struct {
 	Root, Mount, ID string
 	Backing         []string
@@ -115,6 +120,7 @@ func (d *Disk) openRoot(init bool) (*os.Root, error) {
 	f, err := regular(r, marker, os.O_RDONLY)
 	if init && errors.Is(err, os.ErrNotExist) {
 		names, err := namesIn(r)
+		names = slices.DeleteFunc(names, func(n string) bool { return n == BackupsDir })
 		if err != nil || len(names) != 0 {
 			return nil, ErrUnavailable
 		}

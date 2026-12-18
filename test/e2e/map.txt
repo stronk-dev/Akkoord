@@ -75,12 +75,17 @@ tools/stems/**                  partijen jobs
 internal/procworker/**          partijen jobs workerjobs
 internal/stemload/**            jobs workerjobs
 internal/server/stems.go        partijen jobs workerjobs machines
-internal/machine/**             machinelink workerjobs
-internal/server/machinelanes.go machinelink machines workerjobs jobs catworker
+internal/machine/**             machinelink workerjobs backups
+internal/server/machinelanes.go machinelink machines workerjobs jobs catworker backups
+internal/server/backup.go       backups
+internal/server/backup_test.go  NONE
+internal/store/backups.go       backups
+internal/dbbackup/**            backups
+web/src/app/adminbackup.ts      backups
 test/e2e/fakemachine.mjs        jobs machines
-internal/server/machines.go     machinelink machines
+internal/server/machines.go     machinelink machines backups
 internal/store/machines.go      machinelink
-web/src/app/adminmachines.ts    machinelink machines
+web/src/app/adminmachines.ts    machinelink machines backups
 internal/server/stemoutput.go   partijen jobs
 web/src/app/stemload.ts         machines jobs
 test/e2e/map_test.go            NONE
@@ -126,16 +131,16 @@ web/src/app/offlineplan.ts      offline offlinenext
 web/src/app/install.ts          install
 web/src/app/ik.ts               install
 test/e2e/install.mjs            SELF
-web/src/app/beheer.ts           machines machinelink jobs workerjobs catworker admin about trust profile pleinen lineup datarights notify agenda partijen journeys plans bestanden
+web/src/app/beheer.ts           machines machinelink jobs workerjobs catworker admin about trust profile pleinen lineup datarights notify agenda partijen journeys plans bestanden backups
 web/src/app/adminlists.ts       machines admin about trust pleinen datarights journeys
 web/src/app/admindashboard.ts   machines admin jobs datarights journeys plans
 web/src/app/serversetup.ts      machines admin spotify
-web/src/app/adminworkers.ts     machines machinelink jobs workerjobs catworker admin bestanden
+web/src/app/adminworkers.ts     machines machinelink jobs workerjobs catworker admin bestanden backups
 web/src/app/adminruns.ts        machines jobs workerjobs bestanden machinelink
 web/src/app/filespanel.ts       bestanden
 internal/server/recfiles.go     bestanden
 internal/server/recfiles_test.go NONE
-internal/server/admin_pages.go  jobs admin datarights plans
+internal/server/admin_pages.go  jobs admin datarights plans backups
 internal/version/worker.go      jobs
 web/src/app/tiers.ts            tiers about lineup i18n
 internal/server/account.go      bands signin admin band i18n
@@ -175,7 +180,7 @@ internal/invite/**              band bands signin admin i18n
 internal/webauthn/**            signin
 # Data and operator pages: my export, account deletion, band export, policies, Probleem melden, health.
 web/src/app/datarights.ts       datarights admin signin bands band i18n
-internal/server/datarights.go   datarights admin samenspelen gesprek invaller repertoire
+internal/server/datarights.go   datarights admin samenspelen gesprek invaller repertoire backups
 internal/server/export.go       datarights lineup
 internal/server/policy.go       datarights
 internal/store/datarights.go    datarights admin notify samenspelen gesprek invaller repertoire
@@ -381,8 +386,8 @@ internal/server/vault.go        jobs recordings datarights partijen catworker
 internal/server/storageaudit.go jobs
 internal/server/recording_trace.go NONE
 internal/store/worker_storage.go jobs recordings datarights partijen
-internal/vaultlink/*.go         jobs recordings partijen catworker
-internal/vaultdisk/*.go         jobs recordings partijen
+internal/vaultlink/*.go         jobs recordings partijen catworker backups
+internal/vaultdisk/*.go         jobs recordings partijen backups
 internal/vaultcodec/*.go        jobs recordings partijen
 internal/store/placement.go     jobs recordings datarights partijen
 internal/server/mediaplace.go   machinelink photos datarights
@@ -407,7 +412,7 @@ internal/server/procview.go     procview recordings photos bestanden
 internal/server/procview_test.go NONE
 web/src/app/work.ts             procview recordings photos
 web/src/app/work.test.ts        NONE
-internal/store/jobplacement.go  workerjobs jobs machines bestanden machinelink procview
+internal/store/jobplacement.go  workerjobs jobs machines bestanden machinelink procview backups
 internal/store/jobplacement_test.go NONE
 internal/server/diskfree_*.go   recordings photos songrecs
 internal/server/media*.go       photos recordings songrecs

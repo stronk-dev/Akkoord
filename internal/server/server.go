@@ -105,6 +105,7 @@ type server struct {
 	publicOff bool
 	// data rights and health (datarights.go): the file the backup job touches
 	backupStamp string
+	backups     *backupService
 	// browser notifications (push.go): the Web Push dispatcher; pushAllow and
 	// pushRetry are for tests (which endpoints, how long between tries)
 	push      *pusher
@@ -173,6 +174,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	}
 	if len(s.machineAddrs) > 0 {
 		s.startMachines()
+		s.startBackups()
 	} else if err := s.st.SetMachinesListen(context.Background(), nil); err != nil {
 		slog.Error("machine listener: clearing its addresses failed", "err", err)
 	}

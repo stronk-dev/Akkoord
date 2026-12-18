@@ -147,12 +147,17 @@ func (l *machineLink) dropHub(id string) {
 	}
 }
 
+// holdsData: the duties include a data class served over the objects lane.
+func holdsData(ds []string) bool {
+	return slices.Contains(ds, "class:recordings") || slices.Contains(ds, "class:catalogue") || slices.Contains(ds, "class:backups")
+}
+
 // objects serves the objects and catalogue lanes of machine m, which must
-// hold recordings or the catalogue.
+// hold recordings, backups or the catalogue.
 func (l *machineLink) objects(w http.ResponseWriter, r *http.Request, m store.Machine) {
 	ds := l.s.duties()[m.ID]
 	holds := slices.Contains(ds, "class:recordings")
-	if !holds && !slices.Contains(ds, "class:catalogue") {
+	if !holdsData(ds) {
 		l.dropHub(m.ID)
 		writeErr(w, http.StatusForbidden, "no storage duty")
 		return
@@ -213,9 +218,10 @@ func (s *server) release(id string) {
 	}
 }
 
-// controlDuties is what the control reply carries: the duties, and the
-// vault id when the machine holds recordings.
-func (s *server) controlDuties(id string) ([]string, string) {
+// controlDuties is what the control reply carries: the duties, the vault
+// id when the machine holds recordings and the backup id when it holds
+// database backups.
+func (s *server) controlDuties(id string) ([]string, string, string) {
 	ds := slices.Clone(s.duties()[id])
 	if ds == nil {
 		ds = []string{}
@@ -224,7 +230,11 @@ func (s *server) controlDuties(id string) ([]string, string) {
 	if slices.Contains(ds, "class:recordings") && s.vault != nil && s.vault.storage != nil {
 		vault = s.vault.cfg.ID
 	}
-	return ds, vault
+	backups := ""
+	if slices.Contains(ds, "class:backups") {
+		backups = s.backupPoolID()
+	}
+	return ds, vault, backups
 }
 
 // ---------- Beheer ----------
@@ -303,7 +313,7 @@ func (s *server) adminMachineDuty(w http.ResponseWriter, r *http.Request) {
 	}
 	s.placementChanged()
 	if !in.On && strings.HasPrefix(in.Subject, "class:") {
-		if ds := s.duties()[m.ID]; !slices.Contains(ds, "class:recordings") && !slices.Contains(ds, "class:catalogue") {
+		if ds := s.duties()[m.ID]; !holdsData(ds) {
 			s.machines.dropHub(m.ID)
 		}
 	}
