@@ -1210,7 +1210,7 @@ const modeLabels:Record<Placement['mode'],string> = { app:'Deze server', auto:'V
 const fallbacks=[30,60,120,300,600,1800];
 const secs=(n:number)=>n<60?`${n} s`:`${Math.round(n/60)} min`;
 const jobLabels:Record<string,string> = {
-  align: 'Timing schatten', 'align-vocal':'Zang uitlijnen', probe: 'Bestand uitlezen', peaks: 'Golfvorm maken', proxy: 'Luisterkopie maken', short: 'Ingekorte versie maken',
+  align: 'Timing schatten', 'align-vocal':'Zang uitlijnen', probe: 'Duur en formaat lezen', peaks: 'Golfvorm maken', proxy: 'Luisterkopie maken', short: 'Ingekorte versie maken',
   chapter: 'Hoofdstuk exporteren', publish: 'Takes publiceren', parts: 'Partijen maken', storage: 'Opname kopiëren en controleren', mprep: 'Foto of video verwerken', mstream: 'Videokopie maken'
 };
 const states:Record<string,string> = { failed: 'Mislukt', queued: 'Wacht', leased: 'Bezig', done: 'Klaar' };
