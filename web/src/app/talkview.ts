@@ -714,6 +714,8 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
     return n.what === 'self' ? `<b>Je speelt mee als invaller tot en met ${d}</b>. Daarna ben je ${next}.`
       : `<b>${esc(n.subject)} is invaller tot en met ${d}</b>, daarna ${next}. Verlengen kan onder Leden.`;
   },
+  // Band opheffen (bandclose.ts): to each lid who has not answered yet.
+  opheffen: n => `<b>Opheffen van de band voorgesteld</b>${n.by ? ` door ${esc(n.by)}` : ''}: ga je akkoord? Elk lid moet akkoord zijn.`,
   approval: n => n.one_lid ? `<b>${esc(n.subject)}</b> wil dat één lid weer genoeg is voor nieuwe leden en invallers: keur je het goed?` : n.joining && n.tier === 'aanhang' ? `<b>${esc(n.subject)}</b> wil aanhang worden (via de bandpagina): keur je het goed?` : `<b>${esc(n.subject)}</b> ${n.joining ? 'wil erbij als' : 'wordt'} ${esc((n.tier === 'invaller' ? 'invaller' : 'lid'))}: keur je het goed?${n.by ? ` (gevraagd door ${esc(n.by)})` : ''}`,
 };
 // Scene notices (social events, scene.ts): your RSVP moved, an event you go to moved or was cancelled, a request to host, the weekly digest.
@@ -750,7 +752,7 @@ NOTICE_TEXT['scene-inval'] = n => ({
   found: `${esc(n.band)}: er is al iemand gevonden voor ${ivDay(n)}, dank je`,
   closed: `${esc(n.band)}: de invalvraag voor ${ivDay(n)} is niet meer nodig`,
 } as Record<string, string>)[n.what ?? ''] ?? `Invalvraag van ${esc(n.band)}`;
-const NOTICE_ICON: Record<string, string> = { reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users', plan: 'layers', invaller: 'calendar' };
+const NOTICE_ICON: Record<string, string> = { reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users', plan: 'layers', invaller: 'calendar', opheffen: 'leave' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');

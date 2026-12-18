@@ -784,7 +784,8 @@ func (s *Store) SetBandStatus(ctx context.Context, a Actor, ws int64, st BandSta
 		// The admin's state replaces a rest (lineup.go): Wekken has nothing left
 		// to lift. It also undoes a closure (bandclose.go): the operator's way back.
 		for _, q := range []string{`DELETE FROM band_rest WHERE workspace_id = ?`, `DELETE FROM rest_votes WHERE workspace_id = ?`,
-			`DELETE FROM band_closures WHERE workspace_id = ?`, `DELETE FROM band_closure_votes WHERE workspace_id = ?`} {
+			`DELETE FROM band_closures WHERE workspace_id = ?`, `DELETE FROM band_closure_votes WHERE workspace_id = ?`,
+			`DELETE FROM notices WHERE kind = 'opheffen' AND member_id IN (SELECT id FROM members WHERE workspace_id = ?)`} {
 			if _, err := tx.ExecContext(ctx, q, ws); err != nil {
 				return err
 			}

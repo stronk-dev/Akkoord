@@ -3,8 +3,9 @@
 -- undo it; after that everything of the band is deleted through the normal
 -- paths (the workspace cascade, recording and part cleanup, media removal).
 --
--- workspaces.status_reason gains 'opheffen' (read-only during the 30 days);
--- db.go widens that CHECK in place, as for 'rustend'.
+-- workspaces.status_reason gains 'opheffen' (read-only during the 30 days)
+-- and notices.kind gains 'opheffen' (a proposal in a lid's bell, what = the
+-- proposal's started_at); db.go widens both CHECKs in place.
 --
 -- band_closures      one open proposal or closure per band. agreed_at and
 --                    wipe_at stay NULL while lids are still agreeing.

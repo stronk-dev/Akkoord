@@ -59,7 +59,7 @@ export async function closePane(box: HTMLElement) {
           <div class="row"><button class="danger" id="closeGo"${c.fresh ? '' : ' disabled'}>${icon('leave')} Band opheffen voorstellen</button></div></li>
       </ol>`;
   }
-  box.innerHTML = `<h3 id="closeH">Band opheffen</h3>${body}`;
+  box.innerHTML = `<section id="opheffen"><h3 id="closeH">Band opheffen</h3>${body}</section>`;
   box.onclick = e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('button, a#closeExport');
     if (!t) return;

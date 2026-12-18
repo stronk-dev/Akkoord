@@ -64,12 +64,20 @@ try {
   await armClick(A, '#closeGo');
   check(await A.until(`return document.getElementById('toast')?.textContent.includes('Voorgesteld')`), 'proposed');
   check(await A.until(`const t=document.getElementById('closeState')?.textContent||'';return t.includes('Akkoord: Anna')&&t.includes('Nog niet: Bas')`), 'Anna sees who still has to agree');
-  await settings(B);
-  check(await B.until(`return document.getElementById('closeState')?.textContent.includes('Anna stelt voor')`), 'Bas sees the proposal');
+  // Bas has it in his bell (and as a push under requests); it leads to the section.
+  const note = await B.until(`return (await (await fetch('/api/notices')).json()).find(n=>n.kind==='opheffen')`, 9000);
+  check(note?.alert?.kind === 'requests' && note.alert.title === 'Wolven' && note.alert.path.endsWith('/band/instellingen#opheffen') && note.alert.body.includes('voorgesteld'), 'Bas: a bell notice and push under requests with the band, the fact and the path', note);
+  check(!(await call(A, 'GET', '/api/notices')).j.some(n => n.kind === 'opheffen') && !(await call(I, 'GET', '/api/notices')).j.some(n => n.kind === 'opheffen'), 'not for the proposer or the invaller');
+  await B.go('/liedjes');
+  await B.click('#noticeBtn');
+  check(await B.until(`return document.querySelector('.ntl [data-n="${note.id}"]')?.textContent.includes('Opheffen van de band voorgesteld')`), 'the bell says it');
+  await B.click(`.ntl [data-n="${note.id}"]`);
+  check(await B.until(`return location.pathname.endsWith('/band/instellingen')&&document.getElementById('closeState')?.textContent.includes('Anna stelt voor')`, 9000), 'Bas follows it to the proposal');
   check(await call(B, 'GET', '/api/convs?kind=channel').then(r => Promise.all(r.j.map(c => call(B, 'GET', `/api/convs/${c.id}/messages`)))).then(rs => rs.some(r => JSON.stringify(r.j).includes('stelt voor de band op te heffen'))), 'the lids read the proposal in a channel');
   await armClick(B, '#closeNo');
   check(await B.until(`return document.getElementById('toast')?.textContent.includes('van tafel')`), 'Bas says no: off the table');
   check((await call(A, 'GET', '/api/band/opheffen')).j.phase === '', 'no proposal left');
+  check(!(await call(B, 'GET', '/api/notices')).j.some(n => n.kind === 'opheffen'), 'the notice is gone once the proposal ended');
 
   // ---- again; Bas agrees: read-only, the bar on every tier ----
   await settings(A);
@@ -78,8 +86,10 @@ try {
   await A.until(`return document.getElementById('closeState')?.textContent.includes('Akkoord: Anna')`);
   await settings(B);
   await B.until(`return !!document.getElementById('closeAgree')`);
+  check((await call(B, 'GET', '/api/notices')).j.some(n => n.kind === 'opheffen'), 'the new proposal is in Bas\'s bell again');
   await armClick(B, '#closeAgree');
   check(await B.until(`return document.getElementById('closeState')?.textContent.includes('wordt op')`, 12000), 'every lid agreed: the date shows');
+  check(!(await call(B, 'GET', '/api/notices')).j.some(n => n.kind === 'opheffen'), 'answered: the notice is gone');
   check(await B.until(`return document.getElementById('bandPausedBar')?.textContent.includes('opgeheven')`), 'the lids\' bar says so');
   const ed = await call(A, 'PUT', `/api/songs/${song}`, { body: 'Title: x', base: 1 });
   check(ed.status === 403 && ed.j?.reason === 'opheffen', 'edits are refused', ed);

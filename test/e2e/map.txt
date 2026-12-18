@@ -876,3 +876,8 @@ internal/server/lineup.go       bandclose
 internal/server/export.go       bandclose
 internal/server/tiers.go        bandclose
 test/e2e/bandclose.mjs          SELF
+internal/store/notices.go       bandclose notify
+internal/server/push.go         bandclose notify
+web/src/app/talkview.ts         bandclose
+web/src/app/destinations.ts     bandclose
+internal/db/db.go               bandclose

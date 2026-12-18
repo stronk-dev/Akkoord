@@ -134,7 +134,30 @@ func TestBandClose(t *testing.T) {
 	if res.Started || res.State.Phase != "voorstel" || strings.Join(res.State.Agreed, ",") != "Anna" || strings.Join(res.State.Waiting, ",") != "Bas" || !res.State.Fresh {
 		t.Fatalf("proposed = %+v", res)
 	}
+	// Bas has it in his bell and as a push under requests: band, fact, path.
+	closeNotices := func(c *client) []alertNotice {
+		t.Helper()
+		var ns []alertNotice
+		want(t, c.do("GET", "/api/notices", nil, &ns), 200)
+		var out []alertNotice
+		for _, n := range ns {
+			if n.Kind == "opheffen" {
+				out = append(out, n)
+			}
+		}
+		return out
+	}
+	if ns := closeNotices(b); len(ns) != 1 || ns[0].Alert == nil || ns[0].Alert.Kind != "requests" || ns[0].Alert.Title != "Wolven" ||
+		ns[0].Alert.Path != "/b/"+wslug+"/band/instellingen#opheffen" || !strings.Contains(ns[0].Alert.Body, "voorgesteld") {
+		t.Fatalf("Bas's notice = %+v", ns)
+	}
+	if len(closeNotices(a)) != 0 || len(closeNotices(iv)) != 0 || len(closeNotices(fan)) != 0 {
+		t.Fatal("the proposer, the invaller or the aanhang got a notice")
+	}
 	want(t, b.do("DELETE", bw+"/band/opheffen", nil, &res), 200)
+	if len(closeNotices(b)) != 0 {
+		t.Fatal("the notice stayed after the proposal ended")
+	}
 	if res.Undone || res.State.Phase != "" {
 		t.Fatalf("no = %+v", res)
 	}
@@ -142,7 +165,13 @@ func TestBandClose(t *testing.T) {
 
 	// ---- both agree: read-only, the date on every tier ----
 	want(t, a.do("POST", "/api/band/opheffen", nil, &res), 200)
+	if len(closeNotices(b)) != 1 {
+		t.Fatal("no notice for the new proposal")
+	}
 	want(t, b.do("POST", bw+"/band/opheffen", nil, &res), 200)
+	if len(closeNotices(b)) != 0 {
+		t.Fatal("the notice stayed after Bas answered")
+	}
 	if !res.Started || res.State.Phase != "bedenktijd" || res.State.WipeAt == 0 {
 		t.Fatalf("agreed = %+v", res)
 	}

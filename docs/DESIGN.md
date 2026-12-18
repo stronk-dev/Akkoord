@@ -2661,7 +2661,7 @@ Band leader's decision, 18 Dec 2026: every lid agrees, the band export is
 downloaded first, then 30 days to change their mind, then everything of the
 band is wiped. Resting (§10.2b) stays the way to stop for now. Migration 0103
 (`band_closures`, `band_closure_votes`, `band_exports`; `workspaces.status_reason`
-gains `opheffen`, widened in place like `rustend`). Store
+and `notices.kind` gain `opheffen`, widened in place like `rustend`). Store
 `internal/store/bandclose.go`, server `internal/server/bandclose.go`, client
 `web/src/app/bandclose.ts` (Bandinstellingen, under Rusten).
 
@@ -2675,7 +2675,13 @@ stops for good.
    hours (`band_exports`, written when the zip finished), *Band opheffen
    voorstellen* stays disabled and `POST` answers 409 `{export}`.
 2. Anna proposes (armed). Her proposal is her agreement. The lids read a line
-   in their own channel (*Alleen leden*, else the band channel).
+   in their own channel (*Alleen leden*, else the band channel), and every
+   other lid gets a bell notice (`notices.kind = opheffen`, `what` = the
+   proposal's start), also as a Web Push under *requests* (band leader's
+   decision, 18 Dec 2026). It carries only the band (title), that closing was
+   proposed, and the path `/band/instellingen#opheffen`. It goes once the lid
+   answers or the proposal ends (agreed, refused, undone, or the admin's
+   state).
 3. Bas sees *Anna stelt voor…* with who agreed and who did not yet. *Niet
    opheffen* by any lid ends the proposal (the lids read that too). *Ik ga
    akkoord* by the last lid starts the 30 days.

@@ -116,7 +116,7 @@ const KRON_SHOWN = 8; // Profiel shows the latest entries of the Kroniek, Alles 
 async function lineupPane() {
   if (!app.me || !open()) return;
   if (tab === 'profiel') await kroniekPane($('bKron'), kronAll ? 0 : KRON_SHOWN);
-  if (tab === 'instellingen') await Promise.all([rustPane($('rustBox')), closePane($('closeBox'))]);
+  if (tab === 'instellingen') await Promise.all([rustPane($('rustBox')), closePane($('closeBox')).then(() => { if (location.hash === '#opheffen') $('closeBox').scrollIntoView({ block: 'start', behavior: 'smooth' }) })]);
   if (tab === 'leden') await Promise.all([ledenExtras($('lnExtras')), afsprakenPane($('bAgree')),
     leerlijstPane($('bLearn'), members, +(new URLSearchParams(location.search).get('voor') ?? 0))]);
 }

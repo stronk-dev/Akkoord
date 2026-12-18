@@ -242,6 +242,8 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 		// Band opheffen: read-only during the 30 days (store/bandclose.go).
 		if err := widenChecks(ctx, tx, [][3]string{
 			{"workspaces", `'admin', 'plan', 'rustend')`, `'admin', 'plan', 'rustend', 'opheffen')`},
+			// A proposal in each lid's bell and push (requests).
+			{"notices", `'plan', 'invaller')`, `'plan', 'invaller', 'opheffen')`},
 		}); err != nil {
 			return err
 		}

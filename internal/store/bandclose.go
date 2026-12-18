@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 )
 
@@ -161,6 +162,12 @@ func (s *Store) ClosureOf(ctx context.Context, m Member) (Closure, error) {
 func (s *Store) AgreeClose(ctx context.Context, m Member) (started bool, err error) {
 	ws := m.Workspace.ID
 	now := s.clock()
+	var told []int64
+	defer func() {
+		for _, id := range told {
+			s.noticed(0, id, 0)
+		}
+	}()
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		var tier, name string
 		if err := tx.QueryRowContext(ctx, `SELECT tier, display_name FROM members WHERE id = ? AND workspace_id = ? AND removed_at IS NULL`, m.ID, ws).Scan(&tier, &name); err != nil || tier != TierLid {
@@ -186,10 +193,30 @@ func (s *Store) AgreeClose(ctx context.Context, m Member) (started bool, err err
 			if _, err := tx.ExecContext(ctx, `INSERT INTO band_closures(workspace_id, started_by, started_name, started_at) VALUES (?,?,?,?)`, ws, m.ID, name, now); err != nil {
 				return err
 			}
+			// Every other lid gets it in the bell (and as a push under
+			// requests) until they answer or the proposal ends.
+			rows, err := tx.QueryContext(ctx, `INSERT INTO notices(member_id, kind, by_member, what, created_at)
+				SELECT id, 'opheffen', ?, ?, ? FROM members WHERE workspace_id = ? AND removed_at IS NULL AND tier = 'lid' AND id != ? RETURNING member_id`,
+				m.ID, strconv.FormatInt(now, 10), nowMS(), ws, m.ID)
+			if err != nil {
+				return err
+			}
+			for rows.Next() {
+				var id int64
+				if err := rows.Scan(&id); err != nil {
+					rows.Close()
+					return err
+				}
+				told = append(told, id)
+			}
+			rows.Close()
 		case err != nil:
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO band_closure_votes(workspace_id, member_id, at) VALUES (?,?,?)`, ws, m.ID, now); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM notices WHERE kind = 'opheffen' AND member_id = ?`, m.ID); err != nil { // answered
 			return err
 		}
 		lids, _, err := closeLids(ctx, tx, ws)
@@ -206,6 +233,9 @@ func (s *Store) AgreeClose(ctx context.Context, m Member) (started bool, err err
 			}
 		}
 		started = true
+		if err := dropCloseNotices(ctx, tx, ws); err != nil {
+			return err
+		}
 		wipeAt := now + int64(CloseWait/time.Second)
 		if _, err := tx.ExecContext(ctx, `UPDATE band_closures SET agreed_at = ?, wipe_at = ? WHERE workspace_id = ?`, now, wipeAt, ws); err != nil {
 			return err
@@ -256,6 +286,9 @@ func (s *Store) dropClosure(ctx context.Context, tx *sql.Tx, ws int64, restore b
 			return err
 		}
 	}
+	if err := dropCloseNotices(ctx, tx, ws); err != nil {
+		return err
+	}
 	if !restore {
 		return nil
 	}
@@ -265,6 +298,25 @@ func (s *Store) dropClosure(ctx context.Context, tx *sql.Tx, ws int64, restore b
 		status_note = '', status_at = CASE WHEN EXISTS (SELECT 1 FROM band_rest WHERE workspace_id = ?1) THEN status_at END
 		WHERE id = ?1 AND status_reason = 'opheffen'`, ws)
 	return err
+}
+
+// dropCloseNotices: the proposal ended (agreed, refused, undone): its bell
+// notices go.
+func dropCloseNotices(ctx context.Context, q queryer, ws int64) error {
+	_, err := q.ExecContext(ctx, `DELETE FROM notices WHERE kind = 'opheffen' AND member_id IN (SELECT id FROM members WHERE workspace_id = ?)`, ws)
+	return err
+}
+
+// currentCloseNotice: a proposal notice still stands for m: m is lid, the
+// proposal it names is open and m did not answer yet.
+func (s *Store) currentCloseNotice(ctx context.Context, m Member, tier string, n *Notice) bool {
+	if tier != TierLid {
+		return false
+	}
+	var open bool
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM band_closures c WHERE c.workspace_id = ? AND c.wipe_at IS NULL AND CAST(c.started_at AS TEXT) = ?
+		AND NOT EXISTS (SELECT 1 FROM band_closure_votes v WHERE v.workspace_id = c.workspace_id AND v.member_id = ?))`, m.Workspace.ID, n.What, m.ID).Scan(&open)
+	return open
 }
 
 // Closing: is band ws in its 30 days?
