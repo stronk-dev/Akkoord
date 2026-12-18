@@ -224,8 +224,12 @@ func TestDecisionResolution(t *testing.T) {
 	r := roles()
 	want(t, a.do("PUT", root, store.RoleEdit{Base: r.Base, Part: &store.SongPart{Label: "Bas", State: "open"}}, nil), 200)
 	p = act(b, "apply", p.Decision.Review, 200)
-	if p.Decision.State != "stale" || roles().Parts[0].Label != "Bas" {
-		t.Fatal("overrode a newer revision")
+	if r = roles(); p.Decision.State != "applied" || len(r.Parts) != 2 || r.Parts[0].Label != "Bas" || r.Parts[1].Label != "Solo" {
+		t.Fatal("independent addition blocked or lost")
+	}
+	act(a, "undo", 0, 200)
+	if r = roles(); len(r.Parts) != 1 || r.Parts[0].Label != "Bas" {
+		t.Fatal("undo removed a concurrent part")
 	}
 	p = create()
 	if _, err := st.DB.Exec("UPDATE conversations SET decision_due=1 WHERE id=?", p.ID); err != nil {
@@ -233,5 +237,90 @@ func TestDecisionResolution(t *testing.T) {
 	}
 	for _, action := range []string{"apply", "reject", "volunteer"} {
 		act(b, action, p.Decision.Review, 409)
+	}
+}
+
+// A version inherits the song's parts. While a new part is under discussion
+// the band can still assign the other players on that version.
+func TestDecisionVersionAssignments(t *testing.T) {
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(t.Context(), "Trio")
+	a, b := joined(t, ts, st, ws, "Anna"), joined(t, ts, st, ws, "Pim")
+	song, _ := mkSong(t, a, "Title: Avondlicht\n\n[Vers]\nC\n")
+	root := "/api/songroles/" + itoa(song)
+	get := func(path string) store.SongRoles {
+		t.Helper()
+		var r store.SongRoles
+		want(t, a.do("GET", path, nil, &r), 200)
+		return r
+	}
+	put := func(path, key string, part store.SongPart) {
+		t.Helper()
+		want(t, b.do("PUT", path, store.RoleEdit{Base: get(path).Base, Key: key, Part: &part}, nil), 200)
+	}
+	var v store.Version
+	want(t, a.do("POST", "/api/songs/"+itoa(song)+"/versions", map[string]any{"base": getVerSong(t, a, song).Rev, "name": "Trio"}, &v), 201)
+	ver := root + "?version=" + itoa(v.ID)
+	for _, label := range []string{"Drums", "Zang", "Gitaar"} {
+		put(root, "", store.SongPart{Label: label, State: "open"})
+	}
+	propose := func(key string, part store.SongPart) string {
+		t.Helper()
+		var p store.Conv
+		want(t, a.do("POST", "/api/threads/part", store.PartProposal{Target: store.SongRoleTarget{Song: song, Version: v.ID}, Edit: store.RoleEdit{Base: get(ver).Base, Key: key, Part: &part}, Deadline: time.Now().Add(time.Hour).UnixMilli()}, &p), 201)
+		return "/api/threads/" + itoa(p.ID)
+	}
+	solo := store.SongPart{Label: "Hoge gitaar", Instrument: "gitaar", State: "open"}
+	path := propose("", solo)
+	assigned := get(ver).Parts
+	for i, part := range assigned {
+		part.State = "assigned"
+		part.Players = []store.SongPlayer{{ID: meID(b)}}
+		put(ver, part.Key, part)
+		assigned[i] = part
+	}
+	latest := get(ver)
+	var out store.Conv
+	for _, who := range []*client{a, b} {
+		want(t, who.do("POST", path+"/vote", map[string]string{"choice": "ja"}, &out), 200)
+	}
+	r := get(ver)
+	if out.Decision.State != "applied" || len(r.Parts) != 4 || r.Parts[3].State != "open" || len(get(root).Parts) != 3 {
+		t.Fatalf("unrelated assignments blocked a version proposal: %+v", r)
+	}
+	var base string
+	if err := st.DB.QueryRow("SELECT base FROM song_role_revisions WHERE song_id=? ORDER BY id DESC LIMIT 1", song).Scan(&base); err != nil || base != latest.Base {
+		t.Fatal("merged revision must descend from the current snapshot", err)
+	}
+	for i, p := range assigned {
+		if r.Parts[i].Key != p.Key || len(r.Parts[i].Players) != 1 || r.Parts[i].Players[0].ID != meID(b) {
+			t.Fatalf("lost assignment %+v", p)
+		}
+	}
+	// Editing an existing part also tolerates unrelated assignments.
+	solo.Cue = "Refrein"
+	path = propose(r.Parts[3].Key, solo)
+	assigned[1].Cue = "Intro"
+	put(ver, assigned[1].Key, assigned[1])
+	apply := func(state string) {
+		t.Helper()
+		want(t, b.do("POST", path+"/decision", map[string]any{"action": "apply", "review": 1}, &out), 200)
+		if out.Decision.State != state {
+			t.Fatalf("want %s, got %+v", state, out.Decision)
+		}
+	}
+	apply("applied")
+	r = get(ver)
+	if r.Parts[3].Cue != "Refrein" || r.Parts[1].Cue != "Intro" {
+		t.Fatal("lost unrelated edits")
+	}
+	// A competing edit to that same part must still win.
+	solo.Cue = "Bridge"
+	path = propose(r.Parts[3].Key, solo)
+	solo.Cue = "Outro"
+	put(ver, r.Parts[3].Key, solo)
+	apply("stale")
+	if get(ver).Parts[3].Cue != "Outro" {
+		t.Fatal("overwrote a newer part")
 	}
 }

@@ -19,7 +19,8 @@ export function decisionHtml(t:Thread) {
   const d=t.decision!,g=byChoice(t.votes);
   const mine=t.votes?.find(v=>v.member===app.me?.id)?.choice;
   const open=d.state==='pending'&&Date.now()<d.deadline;
-  const canAct=open&&tier()==='lid'&&app.me?.band_status?.state!=='readonly';
+  const canEdit=tier()==='lid'&&app.me?.band_status?.state!=='readonly';
+  const canAct=open&&canEdit;
   const scope=d.target.event?'Alleen deze avond':d.target.set?'Alleen deze set':d.target.version?'Alleen deze versie':'Voor dit liedje';
   const volunteers=d.volunteers??[],offered=volunteers.includes(app.me!.id);
   const assignment=d.after.state==='open';
@@ -27,7 +28,7 @@ export function decisionHtml(t:Thread) {
   const method=d.method==='unanimous'?'Iedereen akkoord':actor?
     (d.method==='reject'?'Afgewezen door ':d.state==='stale'?'Poging door ':'Toegepast door ')+actor:
     d.method==='deadline'?'Deadline bereikt':'';
-  const notice=d.state==='stale'?'De bezetting of de toegang is gewijzigd. Het voorstel is niet toegepast.':
+  const notice=d.state==='stale'?'De eerdere afspraak of de toegang kon niet meer worden bevestigd. De bezetting is niet aangepast.':
     d.state==='blocked'?'De bezetting is niet veranderd.':
     d.state==='pending'?(open?(g.nee.length?'Bij dit bezwaar blijft de bezetting op de deadline ongewijzigd.':
       'Iedereen akkoord? Dan gaat dit meteen in. Anders geldt de deadline, tenzij iemand bezwaar maakt.'):'De server verwerkt de uitslag.'):
@@ -37,7 +38,7 @@ export function decisionHtml(t:Thread) {
     <div class="tkDecisionStatus"><strong>${change}</strong><span class="small">${scope}</span></div>
     ${d.before?`<div class="tkWas"><span class="small">Vooraf</span>${partLine(d.before,d.names)}</div><span class="small">Voorstel</span>`:''}
     ${partLine(d.after,d.names)}
-    ${d.state==='pending'||d.state==='applied'?`<details data-arrangement><summary>${d.state==='pending'?'Bekijk dit in de bezetting':'Huidige bezetting'}</summary><div></div></details>`:''}
+    ${d.state==='pending'||d.state==='applied'||d.state==='stale'?`<details data-arrangement><summary>${d.state==='pending'?'Bekijk dit in de bezetting':'Huidige bezetting'}</summary><div></div></details>`:''}
     ${volunteers.length?`<div><span class="small">Aangeboden om te spelen</span><div class="tkPlayers">${volunteers.map(id=>person(id,d.names[id]||'Oud-lid')).join('')}</div></div>`:''}
     ${canAct&&assignment?`<div class="tkOffer"><button class="sm" data-decision="${offered?'retract':'volunteer'}">${offered?'Aanbod intrekken':'Ik wil dit spelen'}</button><span class="small">Een aanbod is geen stem of toewijzing.</span></div>`:''}
     ${d.state==='applied'&&assignment?'<div data-current></div>':''}
@@ -52,6 +53,7 @@ export function decisionHtml(t:Thread) {
       <p>Je beslist namens de band, ook als iemand bezwaar heeft. De band ziet je naam bij het besluit.</p>
       <div class="tkReply"><button data-decision="apply">Nu toepassen</button><button data-decision="reject">Afwijzen</button></div></details>`:''}
     <div class="tkDecisionTools">
+      ${canEdit&&d.state==='stale'&&!d.before?'<button class="sm" data-decision="revisit">Partij opnieuw bekijken</button>':''}
       <button class="sm" data-decision="home">${icon('users')} Bezetting</button>
       <button class="sm" data-decision="${d.muted?'unmute':'mute'}">${d.muted?'Dempen uit':'Dempen'}</button>
       ${canAct&&t.created_by===app.me?.id?'<button class="sm" data-decision="withdraw">Voorstel intrekken</button>':''}

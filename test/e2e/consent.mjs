@@ -67,6 +67,7 @@ try{
  const decision=await a.ev(`const r=await fetch('/api/threads/part',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
  body:JSON.stringify({target:{song:${song}},deadline:Date.now()+6500,edit:{base:'${roles.base}',key:'',part:{label:'Tweede stem',instrument:'Zang',cue:'Vanaf het refrein',state:'assigned',players:[{id:${pim}}]}}})});if(!r.ok)throw Error('proposal '+r.status);return r.json()`);
  const link='/overleg/onderwerpen?onderwerp='+decision.id;
+ const bass=await call(b,'PUT',path,{base:roles.base,key:'',part:{label:'Bas',state:'open'}});
  await a.go(link);
  check(await seen(a,panel+'[data-state=pending]'),'pending on the original device');
  for(const p of [a,b]){
@@ -77,18 +78,21 @@ try{
  await sleep(11900);
  await a.send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
  const applied=await call(a,'GET',path);
- check(applied.parts[0]?.players[0]?.id===pim&&applied.history?.length===1,'deadline applied once while offline');
+ check(applied.parts[0]?.label==='Bas'&&applied.parts[1]?.players[0]?.id===pim&&applied.history?.length===2,'offline deadline keeps an independent part and applies once');
  await a.go(link);
  check(await seen(a,panel+'[data-state=applied]'),'reconnecting shows applied state');
  await a.click(panel+' [data-decision=home]');
  check(await a.until("return document.querySelector('.songRoles[open] .srRows')?.textContent.includes('Pim')"),'link opens the affected Bezetting');
  await a.click(root+'[data-close]');
  await twice(a,'undo');
- check(await seen(a,panel+'[data-state=undone]')&&!(await call(a,'GET',path)).parts.length,'undo from Overleg returns to inheritance');
+ await seen(a,panel+'[data-state=undone]');
+ const undone=await call(a,'GET',path);
+ check(undone.parts.length===1&&undone.parts[0].key===bass.parts[0].key,'undo from Overleg keeps the independent part');
+ await call(a,'PUT',path,{base:undone.base,key:bass.parts[0].key,part:null});
  await b.send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
- const proposeOpen=async()=>{
+ const proposeOpen=async(label='Sologitaar')=>{
    const q=await call(a,'GET',path);
-   const p=await call(a,'POST','/api/threads/part',{target:{song},deadline:Date.now()+3600000,edit:{base:q.base,key:'',part:{label:'Sologitaar',instrument:'gitaar',cue:'Losse noten',state:'open',players:[]}}});
+   const p=await call(a,'POST','/api/threads/part',{target:{song},deadline:Date.now()+3600000,edit:{base:q.base,key:'',part:{label,instrument:'gitaar',cue:'Losse noten',state:'open',players:[]}}});
    return '/overleg/onderwerpen?onderwerp='+p.id;
  };
  const next=await proposeOpen();
@@ -135,6 +139,26 @@ try{
  const rejected=await b.until(`return document.querySelector('.tkDecision[data-state=blocked]')?.textContent.includes('Afgewezen door Pim')`);
  if(!rejected)console.log('FAIL resolution result',await b.ev(`return [document.querySelector('.tkDecision')?.innerText,document.querySelector('#toast')?.innerText,document.querySelector('.tkConfirm')?.open]`));
  check(rejected,'another full member can reject early with attribution');
+
+ const conflict=await proposeOpen('Intro');
+ const same=await call(b,'PUT',path,{base:(await call(b,'GET',path)).base,key:'',part:{label:'INTRO',state:'open'}});
+ const id=new URLSearchParams(conflict.split('?')[1]).get('onderwerp');
+ const stale=await call(a,'POST','/api/threads/'+id+'/decision',{action:'apply',review:1});
+ check(stale.decision.state==='stale','a new namesake blocks a duplicate');
+ await a.go(conflict);
+ await seen(a,panel+' [data-decision=revisit]');
+ await a.click(panel+' [data-decision=revisit]');
+ check(await a.until(`return document.querySelector('.songRoles[open]')?.textContent.includes('staat al in de bezetting')`),'review detects an existing part');
+ await a.click(root+'[data-close]');
+ await call(b,'PUT',path,{base:same.base,key:same.parts.find(p=>p.label==='INTRO').key,part:null});
+ await a.click(panel+' [data-decision=revisit]');
+ check(await a.until(`return document.querySelector('.songRoles[open] [name=label]')?.value==='Intro'&&document.querySelector('.songRoles[open] [name=cue]').value==='Losse noten'&&document.querySelector('.songRoles[open] [value=later]').checked`),'stale addition opens as a fresh review with its cue');
+ await a.click(root+'[name=mode][value=now]');
+ await a.click(root+'[type=submit]');
+ await seen(a,root+' .srRows');
+ const recovered=await call(a,'GET',path);
+ check(recovered.parts.length===2&&recovered.parts[1].label==='Intro'&&recovered.parts[0].players[0].id===pim,'review saves once alongside the existing player');
+ await a.click(root+'[data-close]');
 
  await a.go('/overleg/onderwerpen');
  await seen(a,'#bTalk [data-new=part]');
