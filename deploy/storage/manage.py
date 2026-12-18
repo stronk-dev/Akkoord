@@ -118,6 +118,17 @@ def operate(action):
         require(app_host != worker_host, 'use a separate storage host')
         with session(worker_host, 'worker', action) as (worker, client):
             print('Worker:', json.dumps(client, sort_keys=True))
+            # The worker may have committed while the app session lost SSH.
+            # Never mistake two long-lived but unrelated leaves for a valid pair.
+            pin, peer = server.get('pinned_sha256'), client.get('worker_sha256')
+            if server['enabled'] and not server['revoked'] and (
+                    not pin or (peer and peer != pin)):
+                warning = ('Storage peer pin missing or mismatched. Verify both SSH hosts and target '
+                           'identity, then run make storage ACTION=rotate.')
+                if action in ('status', 'pause', 'uninstall', 'rotate'):
+                    print(warning)
+                else:
+                    raise ValueError(warning)
             if action == 'status':
                 return
             identity = server['id']
@@ -146,6 +157,7 @@ def operate(action):
             rotate = action in ('setup', 'rotate') or (
                 action in ('upgrade', 'follow', 'resume', 'renew') and (server['expiring'] or client['expiring']))
             if action == 'renew' and not rotate:
+                app('renewal_checked')
                 print('Neither certificate is due for renewal.')
                 return
             if action in ('setup', 'upgrade', 'follow'):
@@ -178,6 +190,8 @@ def operate(action):
                 print('Registration:', app('wait'))
             else:
                 print('Worker remains paused.')
+            if action == 'renew':
+                app('renewal_checked')
 
 
 if __name__ == '__main__':

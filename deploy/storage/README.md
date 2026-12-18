@@ -83,6 +83,10 @@ Run `make storage ACTION=…` from the checkout.
 17 4 * * 1 cd /path/to/akkoord && make storage ACTION=renew
 ```
 
+Check `make storage` after a scheduled run. The app host records `last_renew_check` as Unix seconds after a successful explicit `renew`, even when neither certificate is due. `weekly_check` is `unknown` until then and `overdue` after eight days or for a future timestamp. A manual run also counts. This is evidence of a check, not proof of a working scheduler. Status, deploy follow, failed renewals and disabled or revoked pairs do not advance it. Check the management host's scheduler logs if overdue, run `renew` and compare both fingerprints. Renewal preserves a pause.
+
+If SSH drops during pairing, compare `pinned_sha256` on the app with `worker_sha256` on the storage host and check the loaded pin in Beheer. A missing app pin or differing fingerprints block automatic maintenance. Verify both SSH identities and the disk marker before `make storage ACTION=rotate`. Recheck the fingerprints and a fresh heartbeat after rotation or the next intentional resume.
+
 **Checking files.** Use **Lokale bestanden controleren** for a read-only count and size comparison. Unknown files can belong to a newer backup or an unfinished operation. Repeat with transfers idle. Preserve unknowns and investigate the database and backup history before removing any files. Compare actual content digests during the separate recovery drill.
 
 For an emergency disconnect, a freshly signed-in admin can use **Toegang intrekken** in Beheer. This closes the private listener and writes a persistent block. Ordinary app deployments skip the blocked pair. Verify the host before using an explicit `make storage ACTION=rotate` to issue new credentials. If the browser cannot confirm persistence, run the CLI `revoke` from a trusted machine and verify status. Revocation cannot recall copies already made.

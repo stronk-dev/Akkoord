@@ -40,7 +40,19 @@ def fixture():
     status = root / 'app/etc/runtime/status.json'
     if status.exists():
         clock = max(clock, text(status)['seen'])
+    clock += int(os.getenv('ELAPSED', '0'))
     h.time.time = lambda: int(clock)
+    if os.getenv('DUE_ON') == target:
+        h.CHECK = 400 * 86400
+    if target == 'pool' and os.getenv('DISCONNECT_AFTER_PAIR'):
+        # Simulate hard SSH loss after writing credentials, before commit.
+        # Keep even temporary openssl material in the disposable fixture.
+        h.tempfile.tempdir = str(box)
+        pair = h.Host.pair
+        def disconnect(host, **kw):
+            pair(host, **kw)
+            os._exit(73)
+        h.Host.pair = disconnect
     original = h.command
 
     def fake(*args, check=True):
@@ -198,12 +210,49 @@ ACTION=uninstall
         self.assertIn('review legacy', self.run_action('plan', fail=True))
         self.assertEqual(text(path), cfg)
 
+    def test_scheduled_renewal(self):
+        self.run_action('setup')
+        stamp = self.app / 'last-renew'
+        self.assertIn('"weekly_check": "unknown"', self.run_action())
+        self.run_action('renew')
+        self.assertIn('"weekly_check": "current"', self.run_action())
+        checked = stamp.read_bytes()
+        self.assertIn('"weekly_check": "overdue"', self.run_action(ELAPSED=str(10 * 86400)))
+        self.assertEqual(stamp.read_bytes(), checked)
+        self.run_action('pause')
+        for side in ('app', 'pool'):
+            old = (self.pool / 'cert.pem').read_bytes()
+            self.run_action('renew', DUE_ON=side)
+            self.assertNotEqual((self.pool / 'cert.pem').read_bytes(), old)
+            self.assertEqual((self.pool / 'cert.pem').read_bytes(), (self.app / 'peer.pem').read_bytes())
+            self.assertFalse((self.root / 'pool/enabled').exists())
+        self.run_action('resume')
+
+    def test_interrupted_pair(self):
+        self.run_action('setup')
+        ident = text(self.app / 'config.json')['id']
+        keys = {p.name:p.read_bytes() for p in (self.app / 'keys').iterdir()}
+        self.run_action('renew', DUE_ON='app', DISCONNECT_AFTER_PAIR='1', fail=True)
+        self.assertFalse((self.app / 'last-renew').exists())
+        self.assertIn('pin missing or mismatched', self.run_action())
+        for action in ('renew', 'follow', 'resume'):
+            self.assertIn('ACTION=rotate', self.run_action(action, fail=True))
+        self.run_action('rotate')
+        self.assertEqual((self.pool / 'cert.pem').read_bytes(), (self.app / 'peer.pem').read_bytes())
+        self.assertEqual(text(self.app / 'config.json')['id'], ident)
+        self.assertEqual({p.name:p.read_bytes() for p in (self.app / 'keys').iterdir()}, keys)
+        self.run_action('renew')
+        self.assertTrue((self.app / 'last-renew').is_file())
+
     def test_revoked_from_app(self):
         self.run_action('setup')
         marker = self.app / 'runtime/revoked'
         marker.touch()
         cert = (self.app / 'peer.pem').read_bytes()
         self.run_action('follow')
+        self.run_action('renew', DUE_ON='app')
+        self.assertFalse((self.app / 'last-renew').exists())
+        self.assertEqual(cert, (self.app / 'peer.pem').read_bytes())
         self.run_action('upgrade', fail=True)
         self.assertTrue(marker.exists())
         self.run_action('rotate')
