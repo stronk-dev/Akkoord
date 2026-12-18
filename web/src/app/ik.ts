@@ -30,6 +30,8 @@ import { showCardEditor } from './muzikant.ts';
 import { showWbw } from './wbw.ts';
 import { reportProblem } from './datarights.ts';
 import { showReminderSettings } from './reminders.ts';
+import { languageHtml, wireLanguage } from './language.ts';
+import { t } from './i18n.ts';
 import { refreshTalk } from './overleg.ts';
 import { notifyHtml, wireNotify } from './notify.ts';
 import { hasNews } from './about.ts';
@@ -69,20 +71,20 @@ export function whoMenu(anchor: HTMLElement, at?: { x: number; y: number }) {
   const me = app.me, news = hasNews();
   const items: CtxItem[] = me ? [
     { label: `${me.name}${(me.bands?.length ?? 1) > 1 ? ` · ${me.bands!.length} bands` : ' · ' + me.workspace.name}` },
-    { label: 'Account', icon: 'key', hint: 'Inloggen, apparaten en herstel', run: () => nav('/ik/account') },
-    { label: 'Instellingen', icon: 'sliders', hint: 'Weergave, instrument, blad en podium', run: () => nav('/ik/instellingen') },
-    { label: 'Probleem melden', icon: 'flag', hint: 'Naar de beheerder van deze server', run: () => reportProblem() },
-    { label: 'Wat is nieuw', icon: 'star', hint: news ? 'Nieuw sinds je laatst keek' : 'Wat er veranderd is in Akkoord', dot: news, run: () => nav('/nieuw') },
+    { label: t('menu.account'), icon: 'key', hint: t('menu.accountHint'), run: () => nav('/ik/account') },
+    { label: t('menu.settings'), icon: 'sliders', hint: t('menu.settingsHint'), run: () => nav('/ik/instellingen') },
+    { label: t('menu.problem'), icon: 'flag', hint: t('menu.problemHint'), run: () => reportProblem() },
+    { label: t('menu.news'), icon: 'star', hint: t(news ? 'menu.newsHintNew' : 'menu.newsHint'), dot: news, run: () => nav('/nieuw') },
     '-',
-    { label: 'Uitloggen', icon: 'logout', run: () => { logout(); nav('/ik/account') } },
+    { label: t('account.signOut'), icon: 'logout', run: () => { logout(); nav('/ik/account') } },
   ] : [
-    { label: 'Niet aangemeld' },
-    { label: 'Inloggen', icon: 'key', hint: 'Met een code van je andere apparaat', run: () => { nav('/liedjes'); openLogin() } },
-    { label: 'Instellingen', icon: 'sliders', hint: 'Gelden op dit apparaat', run: () => nav('/ik/instellingen') },
-    { label: 'Herstelcode gebruiken', icon: 'key', run: () => nav('/ik/account') },
+    { label: t('menu.signedOut') },
+    { label: t('login.title'), icon: 'key', hint: t('menu.signInHint'), run: () => { nav('/liedjes'); openLogin() } },
+    { label: t('menu.settings'), icon: 'sliders', hint: t('menu.settingsHintDevice'), run: () => nav('/ik/instellingen') },
+    { label: t('login.restore'), icon: 'key', run: () => nav('/ik/account') },
     '-',
-    { label: 'Over Akkoord', icon: 'info', hint: 'Versie, onze afspraken, wat is nieuw', run: () => nav('/over') },
-    { label: 'Privacy en huisregels', icon: 'lock', hint: 'Wat deze server bewaart, en de afspraken', run: () => { location.href = '/privacy' } },
+    { label: t('landing.footAbout'), icon: 'info', hint: t('menu.aboutHint'), run: () => nav('/over') },
+    { label: t('menu.privacy'), icon: 'lock', hint: t('menu.privacyHint'), run: () => { location.href = '/privacy' } },
   ];
   if (at) ctxMenu(at.x, at.y, items); else menu(anchor, items, 'Ik', 'end');
 }
@@ -147,7 +149,7 @@ function drawSettings() {
   const screen = new Set<string>(SCREEN_KEYS);
   root.innerHTML = `<h2>Instellingen</h2>${installHtml()}
     <p class="small">Hoe jij liedjes, grepen en het podium ziet: op al je apparaten hetzelfde. Wat van het scherm afhangt kun je per apparaat anders zetten met <i>alleen op dit apparaat</i>.</p>
-    <p class="small ikSync" id="ikSync">${syncLine()}</p>` +
+    <p class="small ikSync" id="ikSync">${syncLine()}</p>${languageHtml()}` +
     SETTINGS.map(([title, fields]) => `<h3>${title}</h3>` + fields.map(([k, label, opts, hint]) => {
       const local = k in device;
       return `<div class="field${local ? ' local' : ''}" data-field="${k}"><span>${label}${local ? ` <b class="devtag">${icon('device')} dit apparaat</b>` : ''}</span>${typeof opts === 'string' ? rangeHtml(k, opts) : `<div class="seg">${opts.map(([v, l]) =>
@@ -184,6 +186,7 @@ export function initIk() {
   initPrivacy(() => active() && tab === 'privacy');
   const root = $('ikSettings');
   initInstall(root);
+  wireLanguage(root);
   wireNotify(root, () => { if (active() && tab === 'instellingen') drawSettings() });
   wireMomentSwitch(root, () => { if (active() && tab === 'instellingen') drawSettings() });
   root.addEventListener('input', e => {

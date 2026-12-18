@@ -1,3 +1,5 @@
+import { t, locale, fmtTime } from './i18n.ts';
+import { startLanguage } from './language.ts';
 import { initCrew, closeCrew, crewInvite } from './crew.ts';
 import { closeMicCheck } from './miccheck.ts';
 import { closePreview } from './recplayer.ts';
@@ -206,7 +208,7 @@ interface Pending { ticket: string; check: string; expires: number; device: bool
 const waitingKey = 'akkoord.pending';
 function welcome(me: Me) {
   // A fresh page in the band just joined (also when signed in to other bands).
-  sessionStorage.setItem('akkoord.hello', `Welkom bij ${me.workspace.name}, ${me.name}!`);
+  sessionStorage.setItem('akkoord.hello', t('invite.welcome', { band: me.workspace.name, name: me.name }));
   if (me.workspace.slug) { location.assign('/b/' + me.workspace.slug + '/liedjes'); return }
   app.me = me; emit('me'); leave(); hello();
 }
@@ -226,10 +228,9 @@ function waitForApproval(p: Pending) {
     await api('POST', '/api/claim', { ticket: p.ticket, cancel: true });
     leave();
   };
-  const time = new Date(p.expires * 1000).toLocaleTimeString('nl-NL', {hour:'2-digit', minute:'2-digit'});
-  const hint = p.device ? 'Bevestig op je ingelogde apparaat onder Account (je foto rechtsboven).' : 'Vraag een bandlid om dit nummer onder Band → Leden te bevestigen.';
-  banner(`<strong class="plate">${esc(p.check)}</strong> · ${hint} Laat deze pagina open tot de bevestiging. Geldig tot ${time}.`,
-    [['Annuleren', cancel]]);
+  const hint = t(p.device ? 'invite.waitDevice' : 'invite.waitMember');
+  banner(`<strong class="plate">${esc(p.check)}</strong> · ${hint} ${t('invite.waiting', { time: fmtTime(p.expires) })}`,
+    [[t('common.cancel'), cancel]]);
   async function poll() {
     if (stopped) return;
     const r = await api<Me>('POST', '/api/claim', { ticket: p.ticket }, true);
@@ -240,13 +241,12 @@ function waitForApproval(p: Pending) {
     }
     clear();
     if (r.ok) welcome(r.j);
-    else banner('De aanvraag is geweigerd, ingetrokken of verlopen.', [['Sluiten', leave]]);
+    else banner(t('invite.denied'), [[t('common.close'), leave]]);
   }
   poll();
 }
 
-const problem = (status: number) => status === 429 ? 'Te veel pogingen. Wacht een minuut en probeer opnieuw.'
-  : !status || status >= 500 ? 'Geen verbinding. Probeer het zo opnieuw.' : 'De link is verlopen, ingetrokken of ongeldig.';
+const problem = (status: number) => t(status === 429 ? 'common.tooManyRetry' : !status || status >= 500 ? 'common.offline' : 'invite.bad');
 
 async function links(): Promise<boolean> {
   const p = here();
@@ -259,7 +259,8 @@ async function links(): Promise<boolean> {
   }
   if ((m = /^\/(?:i\/((?:[\w-]+\/)?[\w-]+)|d\/([\w-]+))\/?$/.exec(p))) {
     const tok = m[1] || m[2], r = await api('GET', '/api/invites/' + tok);
-    const as = r.j?.tier === 'invaller' ? ' als <b>invaller</b>' : r.j?.tier === 'aanhang' ? ' als <b>aanhang</b>' : r.j?.tier === 'lid' ? ' als <b>lid</b>' : '';
+    const as = r.j?.tier === 'invaller' ? t('invite.asInvaller') : r.j?.tier === 'aanhang' ? t('invite.asAanhang') : r.j?.tier === 'lid' ? t('invite.asLid') : '';
+    const close: [string, () => void] = [t('common.close'), leave], notNow: [string, () => void] = [t('common.notNow'), leave];
     let sending = false;
     const join = async (name?: string, force = false) => {
       if (sending) return;
@@ -267,39 +268,36 @@ async function links(): Promise<boolean> {
       const j = await api('POST', '/api/join', { token: tok, name, force });
       sending = false;
       if (j.status === 409 && j.j?.name_taken) { // probably them, on a new device
-        banner(`Ben jij ${esc(name)}? Log dan in via je andere apparaat (Account → Op ander apparaat inloggen).`,
-          [['Toch als nieuw lid', () => join(name, true)], ['Niet nu', leave]]);
+        banner(t('invite.nameTaken', { name: esc(name) }), [[t('invite.joinAnyway'), () => join(name, true)], notNow]);
         return;
       }
-      if (!j.ok) { banner(refusedText(j.j) ?? problem(j.status), [['Sluiten', leave]]); return }
+      if (!j.ok) { banner(refusedText(j.j) ?? problem(j.status), [close]); return }
       if (j.status === 202) waitForApproval({ ...j.j, device: !!r.j.device });
       else welcome(j.j);
     };
-    if (!r.ok) banner(problem(r.status), [['Sluiten', leave]]);
+    if (!r.ok) banner(problem(r.status), [close]);
     else if (r.j.device && !r.j.approval) { // a pairing code: this device signs in as its owner (all bands)
-      banner(app.me ? 'Dit apparaat is al ingelogd. Met deze code log je in als degene die hem maakte.' : 'Dit apparaat inloggen met deze code?',
-        [['Inloggen', () => join()], ['Niet nu', leave]]);
+      banner(t(app.me ? 'invite.deviceSignedIn' : 'invite.deviceAsk'), [[t('invite.signIn'), () => join()], notNow]);
     } else if (r.j.device && r.j.approval) {
-      banner('Dit apparaat koppelen? Je bevestigt straks een nummer op je ingelogde apparaat.',
-        [['Koppelen', () => join()], ['Niet nu', leave]]);
+      banner(t('invite.linkAsk'), [[t('invite.link'), () => join()], notNow]);
     } else if (r.j.member) {
       const already = app.me && (app.me.bands ?? [app.me.workspace]).some(b => b.id === r.j.workspace.id) && app.me.name === r.j.member;
-      banner(already ? `Dit apparaat is al ingelogd als ${esc(r.j.member)}.` : `Log dit apparaat in als <b>${esc(r.j.member)}</b> (${esc(r.j.workspace.name)}).`,
-        already ? [['Sluiten', leave]] : [['Inloggen', () => join()], ['Niet nu', leave]]);
+      banner(already ? t('invite.alreadyAs', { name: esc(r.j.member) }) : t('invite.signInAs', { name: esc(r.j.member), band: esc(r.j.workspace.name) }),
+        already ? [close] : [[t('invite.signIn'), () => join()], notNow]);
     } else if (app.me && (app.me.bands ?? [app.me.workspace]).some(b => b.id === r.j.workspace.id)) {
       const b = app.me.bands?.find(x => x.id === r.j.workspace.id);
-      banner(`Je bent al lid van “${esc(r.j.workspace.name)}”.`, b?.slug ? [['Naar de band', () => switchTo(b.slug)], ['Sluiten', leave]] : [['Sluiten', leave]]);
+      banner(t('invite.alreadyMember', { band: esc(r.j.workspace.name) }), b?.slug ? [[t('invite.toBand'), () => switchTo(b.slug)], close] : [close]);
     } else if (app.me) { // signed in: join as yourself, keep your other bands
       const go = () => { const n = $<HTMLInputElement>('inbName').value.trim(); if (!n) { $('inbName').focus(); return } join(n) };
       $('inbName').onkeydown = e => { if (e.key === 'Enter') go() };
       const mine = (app.me.bands ?? []).map(b => b.name);
-      banner(`Je bent uitgenodigd voor <b>${esc(r.j.workspace.name)}</b>${as}. Meedoen als <b>${esc(app.me.name)}</b>? Je blijft ook lid van ${esc(mine.join(', ') || app.me.workspace.name)}. Je naam in deze band:`,
-        [[r.j.approval ? 'Toegang vragen' : 'Meedoen', go], ['Niet nu', leave]], true);
+      banner(t('invite.joinSignedIn', { band: esc(r.j.workspace.name), as, name: esc(app.me.name), bands: esc(mine.length ? new Intl.ListFormat(locale()).format(mine) : app.me.workspace.name) }),
+        [[t(r.j.approval ? 'invite.ask' : 'invite.go'), go], notNow], true);
       $<HTMLInputElement>('inbName').value = app.me.name;
     } else {
       const go = () => { const n = $<HTMLInputElement>('inbName').value.trim(); if (!n) { $('inbName').focus(); return } join(n) };
       $('inbName').onkeydown = e => { if (e.key === 'Enter') go() };
-      banner(`Je bent uitgenodigd voor <b>${esc(r.j.workspace.name)}</b>${as}. Hoe heet je?`, [[r.j.approval ? 'Toegang vragen' : 'Meedoen', go], ['Niet nu', leave]], true);
+      banner(t('invite.join', { band: esc(r.j.workspace.name), as }), [[t(r.j.approval ? 'invite.ask' : 'invite.go'), go], notNow], true);
     }
     return true;
   }
@@ -432,7 +430,9 @@ onBandLost(slug => bandGone(slug));
     }
     location.replace('/b/' + to + here().replace(/^\/songs/, '/liedjes') + location.search + location.hash); return;
   }
-  const r = await api<Me>('GET', '/api/me');
+  // The interface language: its catalogue loads next to /api/me, before anything is drawn.
+  const [r] = await Promise.all([api<Me>('GET', '/api/me'), startLanguage()]);
+  $<HTMLInputElement>('inbName').placeholder = $('inbName').ariaLabel = t('invite.namePlaceholder');
   if (r.status === 404 && r.j?.band === false && band()) { bandGone(band()); return }
   if (r.ok) app.me = r.j;
   if (app.me && !band() && !PUBLIC.test(here()) && !/^#(ak2|AK1)/.test(decodeURIComponent(location.hash))) {

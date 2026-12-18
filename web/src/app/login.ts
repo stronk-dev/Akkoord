@@ -15,9 +15,10 @@ import { codePath } from './links.ts';
 import { qrSvg } from './qr.ts';
 import { askDialog } from './bands.ts';
 import { getAssertion, autofillHere } from './passkey.ts';
-import { serverPasskeys, FORGOT, when, type Reclaim } from './security.ts';
+import { serverPasskeys, when, type Reclaim } from './security.ts';
 import { requestLink } from './aanvraag.ts';
 import { policyLinks } from './datarights.ts';
+import { t, tn, fmtTime } from './i18n.ts';
 
 const ALPHABET = '23456789ABCDEFGHJKMNPQRSTWXYZ'; // invite.PairAlphabet
 /** The canonical pairing code in what someone typed (K7QM3XPA), or ''. Same rules as the server. */
@@ -156,22 +157,22 @@ function drawForm() {
   stopAutofill();
   const ev = sceneEvent();
   el.innerHTML = `<div class="lc">
-    <div class="loginHead"><h2 id="loginH"><akkoord-mascot data-react aria-hidden="true"></akkoord-mascot> ${ev ? 'Inloggen om je aan te melden' : 'Inloggen'}</h2>${gated() ? '' : '<button type="button" data-l="close" id="loginClose">Terug</button>'}</div>
-    ${ev ? `<div id="loginScene">${icon('calendar')}<p>Log in, dan meld je je meteen aan voor dit evenement: als publiek, of om mee te spelen. Het adres zie je zodra je bent aangemeld.</p></div>` : ''}
-    ${crewInvite()?`<div id="loginScene">${icon('people')}<p>Log in met je eigen Akkoord-account om de taak te bekijken. Daarna kies je of je wilt helpen. Je wordt geen bandlid.</p></div>`:''}
-    <p class="small">${crewInvite()?'':'Vul je uitnodigingscode in. Een terugkoppelcode van je band (12 tekens) werkt ook. '}Al ingelogd op een ander apparaat? Haal daar een code via <b>Ik → Account → Op ander apparaat inloggen</b>.</p>
-    <form id="loginForm"><input id="loginCode" aria-label="Code" placeholder="Code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" autocorrect="off" maxlength="300" required>
-      <button class="pri">Inloggen</button></form>
+    <div class="loginHead"><h2 id="loginH"><akkoord-mascot data-react aria-hidden="true"></akkoord-mascot> ${t(ev ? 'login.titleEvent' : 'login.title')}</h2>${gated() ? '' : `<button type="button" data-l="close" id="loginClose">${t('login.back')}</button>`}</div>
+    ${ev ? `<div id="loginScene">${icon('calendar')}<p>${t('login.eventNote')}</p></div>` : ''}
+    ${crewInvite()?`<div id="loginScene">${icon('people')}<p>${t('login.crewNote')}</p></div>`:''}
+    <p class="small">${crewInvite()?'':t('login.codeHint') + ' '}${t('login.otherDevice')}</p>
+    <form id="loginForm"><input id="loginCode" aria-label="${t('login.code')}" placeholder="${t('login.code')}" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" autocorrect="off" maxlength="300" required>
+      <button class="pri">${t('login.submit')}</button></form>
     <div id="loginMsg" role="alert"></div>
-    <div class="ways"><button type="button" data-l="passkey" id="loginPasskey" hidden>${icon('key')} Inloggen met passkey</button>
-      <details id="loginPw"><summary>Met gebruikersnaam en wachtwoord ${icon('down')}</summary>
-        <form id="loginPwForm" autocomplete="on"><label for="loginUser" class="small">Gebruikersnaam</label>
+    <div class="ways"><button type="button" data-l="passkey" id="loginPasskey" hidden>${icon('key')} ${t('login.passkey')}</button>
+      <details id="loginPw"><summary>${t('login.withPassword')} ${icon('down')}</summary>
+        <form id="loginPwForm" autocomplete="on"><label for="loginUser" class="small">${t('login.username')}</label>
           <input id="loginUser" name="username" autocomplete="username webauthn" autocapitalize="off" spellcheck="false" maxlength="32" required>
-          <label for="loginPass" class="small">Wachtwoord</label><input id="loginPass" name="password" type="password" autocomplete="current-password" maxlength="256" required>
-          <button class="pri">Inloggen</button><div id="loginPwMsg" role="alert"></div>
-          <p class="small">Wachtwoord vergeten? ${FORGOT}</p></form></details></div>
-    <div class="alt"><button type="button" data-l="pair">${icon('device')} Koppel dit apparaat</button><button type="button" data-l="restore">${icon('key')} Herstelcode gebruiken</button></div>
-    ${ev ? `<p class="small" id="loginSceneNew">Nog geen account? Op Akkoord kom je binnen met een uitnodiging van een band of een muzikant die je kent. <a href="/uitagenda">Terug naar de uitagenda</a></p>` : ''}
+          <label for="loginPass" class="small">${t('login.password')}</label><input id="loginPass" name="password" type="password" autocomplete="current-password" maxlength="256" required>
+          <button class="pri">${t('login.submit')}</button><div id="loginPwMsg" role="alert"></div>
+          <p class="small">${t('login.forgotQ')} ${t('login.forgot')}</p></form></details></div>
+    <div class="alt"><button type="button" data-l="pair">${icon('device')} ${t('login.pair')}</button><button type="button" data-l="restore">${icon('key')} ${t('login.restore')}</button></div>
+    ${ev ? `<p class="small" id="loginSceneNew">${t('login.eventNew')} <a href="/uitagenda">${t('login.eventBack')}</a></p>` : ''}
     ${requestLink()}
     <p id="loginLegal">${policyLinks()}</p>
   </div>`;
@@ -198,14 +199,14 @@ async function passkeyWays() {
 async function passkeyLogin() {
   stopAutofill();
   const o = await api('POST', '/api/passkey/options');
-  if (!o.ok) { say(o.status === 429 ? 'Te veel pogingen. Wacht een minuut.' : 'Inloggen met een passkey lukt nu niet.'); return }
-  try { await finishPasskey(await getAssertion(o.j)) } catch { say('Geen passkey gebruikt. Probeer het opnieuw of kies een andere manier.') }
+  if (!o.ok) { say(t(o.status === 429 ? 'common.tooMany' : 'login.passkeyFail')); return }
+  try { await finishPasskey(await getAssertion(o.j)) } catch { say(t('login.passkeyNone')) }
 }
 
 async function finishPasskey(a: Awaited<ReturnType<typeof getAssertion>>) {
   const r = await api<Me>('POST', '/api/passkey/login', a);
   if (r.ok) { signedIn(r.j); return }
-  say(r.j?.no_band ? 'Dit account zit in geen enkele band meer.' : r.status === 429 ? 'Te veel pogingen. Wacht een minuut.' : 'Deze passkey wordt niet (meer) herkend.');
+  say(t(r.j?.no_band ? 'login.noBand' : r.status === 429 ? 'common.tooMany' : 'login.passkeyUnknown'));
   mascot('shake');
 }
 
@@ -214,8 +215,8 @@ async function passwordLogin() {
   const r = await api<Me>('POST', '/api/login', { username: $<HTMLInputElement>('loginUser').value, password: $<HTMLInputElement>('loginPass').value });
   if (r.ok) { signedIn(r.j); return }
   $<HTMLInputElement>('loginPass').value = '';
-  msg(r.status === 429 ? `Te veel mislukte pogingen. Wacht ${r.j?.wait > 90 ? Math.ceil(r.j.wait / 60) + ' minuten' : (r.j?.wait ?? 60) + ' seconden'}.`
-    : r.j?.no_band ? 'Dit account zit in geen enkele band meer.' : r.status === 401 ? 'Gebruikersnaam of wachtwoord klopt niet.' : 'Geen verbinding. Probeer het zo opnieuw.');
+  msg(r.status === 429 ? t('login.pwWait', { time: r.j?.wait > 90 ? tn('login.minutes', Math.ceil(r.j.wait / 60)) : tn('login.seconds', r.j?.wait ?? 60) })
+    : t(r.j?.no_band ? 'login.noBand' : r.status === 401 ? 'login.pwWrong' : 'common.offline'));
   mascot('shake');
 }
 
@@ -228,8 +229,7 @@ function forgetReclaim() { try { localStorage.removeItem(RK) } catch { /* storag
 async function redeem(code: string) {
   const r = await api<{ ticket: string; reclaim: Reclaim }>('POST', '/api/reclaim/redeem', { code });
   if (!r.ok) {
-    say(r.status === 429 ? 'Te veel pogingen. Wacht een minuut.' : r.j?.self ? 'Je bent nog ingelogd als dat account: dan heb je niets terug te koppelen.'
-      : r.j?.member ? 'Dit account zit al in die band.' : 'Deze terugkoppelcode klopt niet, is al gebruikt of verlopen. Vraag een lid van je band om een nieuwe.');
+    say(t(r.status === 429 ? 'common.tooMany' : r.j?.self ? 'login.reclaimSelf' : r.j?.member ? 'login.reclaimMember' : 'login.reclaimBad'));
     mascot('shake');
     return;
   }
@@ -243,17 +243,16 @@ let waitTimer = 0;
 function drawWait(w = waiting()) {
   if (!w) { drawForm(); return }
   stopAutofill();
-  const band = esc(w.band ?? 'je band'), who = esc(w.member ?? '');
+  const band = esc(w.band ?? t('login.yourBand')), who = esc(w.member ?? '');
   $('loginCard').innerHTML = `<div class="lc" id="reclaimWait">
-    <h2 id="loginH">${icon('users')} Terugkoppelen naar ${band}</h2>
-    <p>Je plek in <b>${band}</b>${who ? ` als <b>${who}</b>` : ''} komt naar dit apparaat. Om misbruik te voorkomen wacht dat 72 uur:</p>
-    <p class="due" id="reclaimDue">${w.due ? esc(when(w.due)) : 'over 72 uur'}</p>
-    <p class="small">In die tijd krijgen je oude apparaten en de leden van je andere bands een melding, en kunnen zij het stoppen. Was je dat zelf niet, dan is er niets aan de hand.</p>
-    <p class="small"><b>Wat je terugkrijgt:</b> alleen je lidmaatschap van ${band}: je naam, rollen, geschiedenis, opnames en beschikbaarheid daar.
-      <b>Niet:</b> je andere bands, persoonlijke collecties, instellingen, herstelcode, passkeys en wachtwoord. Die blijven bij je oude account.</p>
-    <p class="small">Laat deze pagina gerust dicht: open Akkoord op dit apparaat na die tijd en je bent ingelogd.</p>
+    <h2 id="loginH">${icon('users')} ${t('login.waitTitle', { band })}</h2>
+    <p>${who ? t('login.waitBodyAs', { band, name: who }) : t('login.waitBody', { band })}</p>
+    <p class="due" id="reclaimDue">${w.due ? esc(when(w.due)) : t('login.waitIn72')}</p>
+    <p class="small">${t('login.waitNotice')}</p>
+    <p class="small">${t('login.waitWhat', { band })}</p>
+    <p class="small">${t('login.waitLeave')}</p>
     <div id="loginMsg" role="alert"></div>
-    <div class="alt"><button type="button" data-l="form">Op een andere manier inloggen</button><button type="button" data-l="forget">Vergeten op dit apparaat</button></div>
+    <div class="alt"><button type="button" data-l="form">${t('login.otherWay')}</button><button type="button" data-l="forget">${t('login.forget')}</button></div>
   </div>`;
   pollWait();
 }
@@ -263,7 +262,7 @@ async function pollWait() {
   const w = waiting();
   if (!w || app.me || !document.getElementById('reclaimWait')) return;
   const r = await api<Reclaim>('POST', '/api/reclaim/status', { ticket: w.ticket }, true);
-  if (r.status === 404) { forgetReclaim(); drawForm(); say('Het terugkoppelen is gestopt of verlopen. Vraag je band om een nieuwe code als je je toegang echt kwijt bent.'); return }
+  if (r.status === 404) { forgetReclaim(); drawForm(); say(t('login.reclaimGone')); return }
   if (r.ok && r.j.state === 'done') {
     const c = await api<Me>('POST', '/api/reclaim/claim', { ticket: w.ticket });
     forgetReclaim();
@@ -271,7 +270,7 @@ async function pollWait() {
   }
   if (r.ok && (r.j.state === 'cancelled' || r.j.state === 'expired')) {
     forgetReclaim(); drawForm();
-    say(`Het terugkoppelen is gestopt${r.j.ended_by ? ' door ' + r.j.ended_by : ''}. Je hebt geen toegang gekregen.`);
+    say(r.j.ended_by ? t('login.reclaimStoppedBy', { name: r.j.ended_by }) : t('login.reclaimStopped'));
     return;
   }
   if (r.ok && r.j.due) { const d = document.getElementById('reclaimDue'); if (d) d.textContent = when(r.j.due) }
@@ -286,20 +285,19 @@ async function submit(form?: HTMLFormElement) {
   const v = $<HTMLInputElement>('loginCode').value;
   const rc = reclaimCode(v);
   if (rc) { say(''); redeem(rc); return }
-  if (v.trim().split(/[\s-]+/).length >= 12) { say('Dat lijkt je herstelcode. Gebruik daarvoor “Herstelcode gebruiken”.'); return }
+  if (v.trim().split(/[\s-]+/).length >= 12) { say(t('login.isPhrase')); return }
   const code = pairCode(v);
   if (code) {
     say('');
     const r = await api<Me>('POST', '/api/join', { token: code });
     if (r.ok) { signedIn(r.j); return }
-    say(r.status === 429 ? 'Te veel pogingen. Wacht een minuut en probeer opnieuw.' : !r.status || r.status >= 500 ? 'Geen verbinding. Probeer het zo opnieuw.'
-      : 'Deze code klopt niet of is verlopen. Maak op je andere apparaat een nieuwe.');
+    say(t(r.status === 429 ? 'common.tooManyRetry' : !r.status || r.status >= 500 ? 'common.offline' : 'login.codeBad'));
     mascot('shake');
     return;
   }
   const path = codePath(v);
   if (path) { location.assign(path); return }
-  say('Dat is geen geldige code. Een inlogcode heeft 8 tekens (zoals K7QM-3XPA), een terugkoppelcode 12; een uitnodiging begint met de bandnaam.');
+  say(t('login.invalid'));
   mascot('shake');
 }
 
@@ -308,7 +306,7 @@ async function submit(form?: HTMLFormElement) {
  *  a band in the URL that is not one of theirs falls back to their own band. */
 function signedIn(me: Me) {
   if (!me?.workspace) { location.reload(); return }
-  sessionStorage.setItem('akkoord.hello', `Ingelogd als ${me.name}.`);
+  sessionStorage.setItem('akkoord.hello', t('login.hello', { name: me.name }));
   // Assigning the same fragment may only scroll the document, skipping startup.
   if (crewInvite()) { location.reload(); return }
   const mine = (me.bands ?? [me.workspace]).some(b => b.slug === band());
@@ -320,24 +318,24 @@ function signedIn(me: Me) {
 // ---------- the other way round: this device shows a code ----------
 async function startPairing() {
   const r = await api<{ code: string; ticket: string; expires: number; path: string }>('POST', '/api/pair');
-  if (!r.ok) { say(r.status === 429 ? 'Te veel pogingen. Wacht een minuut.' : 'Geen verbinding. Probeer het zo opnieuw.'); return }
+  if (!r.ok) { say(t(r.status === 429 ? 'common.tooMany' : 'common.offline')); return }
   pairing = { ticket: r.j.ticket, stop: false };
   const p = pairing, url = location.origin + r.j.path;
-  const until = new Date(r.j.expires * 1000).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+  const until = fmtTime(r.j.expires);
   $('loginCard').innerHTML = `<div class="lc">
-    <h2 id="loginH">${icon('device')} Koppel dit apparaat</h2>
-    <p class="small">Typ deze code op een apparaat waar je al bent ingelogd: <b>Ik → Account → Apparaat koppelen</b>. Of scan de QR-code met je telefoon.</p>
-    <div class="pairCode" id="pairCode" aria-label="Code ${esc([...r.j.code].join(' '))}">${esc(r.j.code)}</div>
+    <h2 id="loginH">${icon('device')} ${t('login.pair')}</h2>
+    <p class="small">${t('login.pairHint')}</p>
+    <div class="pairCode" id="pairCode" aria-label="${t('login.pairCodeLabel', { code: esc([...r.j.code].join(' ')) })}">${esc(r.j.code)}</div>
     <div class="pairQr">${qrSvg(url, 200)}</div>
-    <p class="small">Geldig tot ${esc(until)}. Laat deze pagina open; je wordt vanzelf ingelogd.</p>
-    <div class="alt"><button type="button" data-l="unpair">Annuleren</button></div>
+    <p class="small">${t('login.pairUntil', { time: esc(until) })}</p>
+    <div class="alt"><button type="button" data-l="unpair">${t('common.cancel')}</button></div>
   </div>`;
   const poll = async () => {
     if (p.stop) return;
     const c = await api<Me>('POST', '/api/pair/claim', { ticket: p.ticket }, true);
     if (p.stop) return;
     if (c.status === 200) { pairing = null; signedIn(c.j); return }
-    if (c.status === 404) { pairing = null; drawForm(); say('De code is verlopen. Probeer het opnieuw.'); return }
+    if (c.status === 404) { pairing = null; drawForm(); say(t('login.pairExpired')); return }
     setTimeout(poll, c.status === 429 ? 30000 : 2000);
   };
   setTimeout(poll, 2000);
@@ -352,24 +350,23 @@ addEventListener('pagehide', () => { if (pairing) stopPairing() });
 
 /** Signed in: approve a device that shows a code (Ik → Account, or /koppel/<code>). */
 export async function approveDevice(prefill = '') {
-  const v = prefill || await askDialog('Apparaat koppelen', 'Code op het andere apparaat', { ic: 'device', ok: 'Koppelen',
-    note: 'Alleen doen als dat apparaat nu voor je ligt: het wordt ingelogd als jij, in al je bands.' });
+  const v = prefill || await askDialog(t('device.title'), t('device.field'), { ic: 'device', ok: t('device.ok'), note: t('device.note') });
   if (!v) return false;
   const r = await api<{ device: string }>('POST', '/api/pair/approve', { code: v });
-  if (!r.ok) { toast(r.status === 429 ? 'Te veel pogingen. Wacht een minuut.' : 'Die code klopt niet of is verlopen.', 6000, 'shake'); return false }
-  toast(`Gekoppeld${r.j.device ? ': ' + r.j.device : ''}. Het apparaat logt nu in.`, 6000, 'nod');
+  if (!r.ok) { toast(t(r.status === 429 ? 'common.tooMany' : 'device.bad'), 6000, 'shake'); return false }
+  toast(r.j.device ? t('device.doneNamed', { device: r.j.device }) : t('device.done'), 6000, 'nod');
   return true;
 }
 
 /** main.ts links(): /koppel/<code>, opened from the QR on the waiting device. */
 export function koppelLink(code: string, banner: (html: string, buttons: [string, () => void][]) => void, leave: () => void) {
   const c = pairCode(code);
-  if (!c) { banner('Deze koppelcode is ongeldig.', [['Sluiten', leave]]); return }
+  if (!c) { banner(t('device.linkBad'), [[t('common.close'), leave]]); return }
   if (!app.me) {
-    banner(`Open deze link op een apparaat waar je al bent ingelogd, of typ de code <b>${esc(grouped(c))}</b> daar onder Ik → Account → Apparaat koppelen.`, [['Sluiten', leave]]);
+    banner(t('device.linkSignedOut', { code: esc(grouped(c)) }), [[t('common.close'), leave]]);
     return;
   }
-  banner(`Het apparaat met code <b>${esc(grouped(c))}</b> inloggen als <b>${esc(app.me.name)}</b>? Alleen doen als het nu voor je ligt.`, [
-    ['Koppelen', async () => { if (await approveDevice(c)) leave() }],
-    ['Niet nu', leave]]);
+  banner(t('device.linkAsk', { code: esc(grouped(c)), name: esc(app.me.name) }), [
+    [t('device.ok'), async () => { if (await approveDevice(c)) leave() }],
+    [t('common.notNow'), leave]]);
 }

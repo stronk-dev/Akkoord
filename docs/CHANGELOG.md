@@ -6,6 +6,10 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Interface languages (onboarding first): the app shows the landing page, the Inloggen dialog, invitations, the waiting screen, Ik → Account and the Ik menu in Dutch, English, German or French. The language is the account setting `lang` ('' = from the browser's languages, else English; `xx` is a pseudo-locale for layout checks) and is chosen under Ik → Instellingen → Taal or on the landing page. Catalogues are plain JSON in `web/i18n/` (Dutch source compiled into `app.js`; `en`, `de`, `fr` served content-hashed under `/assets/` and precached by the service worker) with a glossary per language in `web/i18n/glossary/`; `make test-web` fails on missing keys, placeholders, plural forms or glossary terms. Machine translations, marked as such; "Vertaling verbeteren" files a `POST /api/problems` note. The rest of the app stays Dutch for now.
+- Recovery words per language: `POST /api/account/preview` takes an optional `{"lang"}` (else `Accept-Language`, else English) and draws 12 words from `internal/invite/words_<lang>.txt` (2048 words each, disjoint). The phrase hash is over the words as read loosely (case, accents, numbering, dashes, commas); every Dutch phrase issued before stays valid. `POST /api/recover` answers 404 with `unknown` (positions of words in no list) for a typo. No migration.
+- Browser tests launch Chromium with `--accept-lang=nl-NL,nl` so the suite keeps reading Dutch; `test/e2e/i18n.mjs` covers the other languages.
+
 ## v2026.12.18.3 (2026-12-18)
 
 - SQLite temp files (catalogue index sorts) now go to `<data dir>/tmp` for the whole app process (`SQLITE_TMPDIR`, created 0700 and emptied at start), and to `<catalogue_dir>/tmp` in the storage worker's catalogue service, instead of the system `/tmp`, which may be a RAM-backed tmpfs. `admin refresh-index` uses the same folder. Make sure the data disk has room; no other configuration.

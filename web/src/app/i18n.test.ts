@@ -1,0 +1,135 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { negotiate, format, pseudo, lookup, pluralKey, useLanguage, t, tn, loadLanguage, LANGS, type Dict, type Lang } from './i18n.ts';
+
+const root = new URL('../../i18n/', import.meta.url);
+const cat = (l: string): Dict => JSON.parse(readFileSync(new URL(l + '.json', root), 'utf8'));
+const nl = cat('nl');
+const shipped = LANGS.filter(l => l !== 'nl');
+const PLURAL = /_(zero|one|two|few|many|other)$/;
+const params = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
+const tags = (s: string) => [...s.matchAll(/<\/?([a-z]+)\b[^>]*>/g)].map(m => m[0].startsWith('</') ? '/' + m[1] : m[1]).sort();
+const LOCALE: Record<string, string> = { nl: 'nl-NL', en: 'en-GB', de: 'de-DE', fr: 'fr-FR' };
+
+test('every shipped catalogue has exactly the Dutch keys, plural forms per CLDR, no empty strings', () => {
+  const bases = new Set(Object.keys(nl).filter(k => PLURAL.test(k)).map(k => k.replace(PLURAL, '')));
+  for (const l of shipped) {
+    const c = cat(l);
+    const cats = new Intl.PluralRules(LOCALE[l]).resolvedOptions().pluralCategories;
+    const want = new Set([...Object.keys(nl).filter(k => !PLURAL.test(k)), ...[...bases].flatMap(b => cats.map(x => b + '_' + x))]);
+    assert.deepEqual(Object.keys(c).filter(k => !want.has(k)), [], `${l}: keys not in nl.json`);
+    assert.deepEqual([...want].filter(k => !(k in c)), [], `${l}: missing keys`);
+    for (const [k, v] of Object.entries(c)) assert.ok(typeof v === 'string' && v.trim() !== '', `${l}: ${k} is empty`);
+  }
+  // Dutch itself has every Dutch plural category too.
+  for (const b of bases) for (const x of new Intl.PluralRules('nl').resolvedOptions().pluralCategories) assert.ok(b + '_' + x in nl, b + '_' + x);
+});
+
+test('translations keep the placeholders and markup of the Dutch source', () => {
+  for (const l of shipped) {
+    const c = cat(l);
+    for (const [k, v] of Object.entries(c)) {
+      const src = nl[k] ?? nl[k.replace(PLURAL, '_other')];
+      assert.deepEqual(params(v), params(src), `${l}: placeholders of ${k}`);
+      assert.deepEqual(tags(v), tags(src), `${l}: markup of ${k}`);
+    }
+  }
+});
+
+test('every message key used in the app is in nl.json, and every Dutch key is used', () => {
+  const dir = new URL('./', import.meta.url);
+  const used = new Set<string>();
+  for (const f of readdirSync(dir).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))) {
+    const src = readFileSync(new URL(f, dir), 'utf8');
+    for (const m of src.matchAll(/\btn\(\s*'([\w.]+)'/g)) used.add(m[1] + '_other');
+    for (const m of src.matchAll(/'((?:common|landing|login|device|invite|wait|tier|account|menu|lang)\.\w+)'/g)) used.add(m[1]);
+  }
+  assert.deepEqual([...used].filter(k => !(k in nl) && !(k + '_other' in nl)), [], 'keys used but not in nl.json');
+  assert.deepEqual(Object.keys(nl).filter(k => !used.has(k) && !used.has(k.replace(PLURAL, '_other'))), [], 'keys in nl.json nobody uses');
+});
+
+test('product names follow the glossary of each language; Akkoord and chord names never translate', () => {
+  const strip = (s: string) => s.replace(/\{\w+\}|<[^>]*>/g, ' ');
+  for (const l of shipped) {
+    const g: Dict = JSON.parse(readFileSync(new URL('glossary/' + l + '.json', root), 'utf8'));
+    assert.equal(g.Akkoord, 'Akkoord');
+    const c = cat(l);
+    let checked = 0;
+    for (const [term, tr] of Object.entries(g)) {
+      // Capitalised terms are names (Vandaag, not "vandaag" = today); lower-case ones match any case.
+      const cased = term[0] !== term[0].toLowerCase();
+      const re = new RegExp('(?<![\\p{L}])' + term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}])', cased ? 'u' : 'iu');
+      for (const [k, v] of Object.entries(nl)) {
+        if (!re.test(strip(v)) || !(k in c)) continue;
+        checked++;
+        assert.ok(c[k].toLowerCase().replaceAll('-', ' ').includes(tr.toLowerCase().replaceAll('-', ' ')), `${l}: ${k} uses “${term}”, so it needs “${tr}”: ${c[k]}`);
+      }
+    }
+    assert.ok(checked > 40, `${l}: the glossary covers the onboarding texts (${checked} uses)`);
+  }
+  // Example chord names in messages stay as written.
+  for (const l of shipped) assert.ok(cat(l)['login.invalid'].includes('K7QM-3XPA'));
+});
+
+test('negotiate: a choice wins, then the browser by primary subtag, else English', () => {
+  assert.equal(negotiate('de', ['fr-FR']), 'de');
+  assert.equal(negotiate('', ['fr-BE', 'nl']), 'fr');
+  assert.equal(negotiate('', ['es-ES', 'pl', 'de-AT']), 'de');
+  assert.equal(negotiate('', ['es-ES', 'pl']), 'en');
+  assert.equal(negotiate(undefined, []), 'en');
+  assert.equal(negotiate('', ['NL']), 'nl');
+  assert.equal(negotiate('xx', ['nl']), 'xx');
+  assert.equal(negotiate('it', ['nl-BE']), 'nl');
+});
+
+test('format fills placeholders and leaves unknown ones visible', () => {
+  assert.equal(format('Welkom bij {band}, {name}!', { band: 'De Maten', name: 'Anna' }), 'Welkom bij De Maten, Anna!');
+  assert.equal(format('Hoi {name}', {}), 'Hoi {name}');
+});
+
+test('pseudo-locale: accented, padded and bracketed, placeholders and tags intact', () => {
+  const p = pseudo('Inloggen als <b>{name}</b>');
+  assert.match(p, /^\[.*~+\]$/);
+  assert.ok(p.includes('<b>{name}</b>'));
+  assert.ok(!/[a-z]{3}/.test(p.replace(/<[^>]*>|\{\w+\}/g, '')), p);
+  assert.ok(p.length >= 'Inloggen als '.length * 1.4);
+});
+
+test('plural keys follow CLDR: French 0 and 1 are one, the others two forms', () => {
+  assert.equal(pluralKey('fr', 'k', 0), 'k_one');
+  assert.equal(pluralKey('fr', 'k', 1), 'k_one');
+  assert.equal(pluralKey('fr', 'k', 2), 'k_other');
+  assert.equal(pluralKey('nl', 'k', 0), 'k_other');
+  assert.equal(pluralKey('de', 'k', 1), 'k_one');
+});
+
+test('t and tn: active language, then English, then Dutch; the pseudo-locale wraps Dutch', () => {
+  const de = cat('de'), en = cat('en');
+  useLanguage('de', { ...de, 'login.title': '' }, en);
+  assert.equal(t('login.submit'), 'Anmelden');
+  assert.equal(t('login.title'), 'Sign in'); // empty in German: English
+  assert.equal(tn('login.minutes', 1), '1 Minute');
+  assert.equal(tn('login.minutes', 5), '5 Minuten');
+  useLanguage('fr', cat('fr'), en);
+  assert.equal(tn('login.seconds', 0), '0 seconde');
+  assert.equal(t('invite.welcome', { band: 'Les Loups', name: 'Anna' }), 'Bienvenue dans Les Loups, Anna !');
+  useLanguage('xx', null);
+  assert.match(t('login.title'), /^\[Ïñlöggéñ ~+\]$/);
+  useLanguage('nl', null);
+  assert.equal(t('login.title'), 'Inloggen');
+  assert.equal(t('no.such.key'), 'no.such.key');
+  assert.equal(lookup([{}, { a: 'b' }], 'a'), 'b');
+});
+
+test('loadLanguage: fetches the catalogue (and English as fallback); failing, Dutch', async () => {
+  const urls = { en: '/assets/en.x.json', de: '/assets/de.x.json', fr: '/assets/fr.x.json' };
+  const asked: string[] = [];
+  const got = await loadLanguage('de', urls, async u => { asked.push(u); return cat(u.slice(8, 10)) });
+  assert.equal(got, 'de');
+  assert.deepEqual(asked.sort(), ['/assets/de.x.json', '/assets/en.x.json']);
+  assert.equal(t('lang.improve'), 'Übersetzung verbessern');
+  assert.equal(await loadLanguage('fr', urls, async () => null), 'nl');
+  assert.equal(t('lang.improve'), 'Vertaling verbeteren');
+  assert.equal(await loadLanguage('nl' as Lang, {}, async () => { throw new Error('no fetch for Dutch') }), 'nl');
+});
