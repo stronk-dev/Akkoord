@@ -229,6 +229,14 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_plein_handover.sql") {
+		// Prompts about a plein without a moderator (store/pleinhandover.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"notices", `'plan', 'invaller')`, `'plan', 'invaller', 'plein')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_age16.sql") {
 		// Melden: "jonger dan 16" (U12), which Beheer may answer by removing
 		// the account.

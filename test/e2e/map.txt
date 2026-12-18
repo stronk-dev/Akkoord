@@ -860,3 +860,13 @@ internal/store/invaller.go       thuis
 internal/store/gesprekken.go     thuis
 internal/store/trust.go          thuis
 internal/store/conversations.go  thuis
+
+# ---- a plein without a moderator, hand-over (U19) ------------------------------
+internal/store/pleinhandover.go  pleinen
+internal/store/transitions.go    pleinen
+internal/server/lineup.go        pleinen
+internal/server/members.go       pleinen
+internal/server/admin.go         pleinen
+web/src/app/lineup.ts            pleinen
+web/src/app/destinations.ts      pleinen
+web/src/app/talkview.ts          pleinen

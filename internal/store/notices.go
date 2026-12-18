@@ -52,6 +52,8 @@ type Notice struct {
 	EventKind  string   `json:"event_kind,omitempty"` // event: optreden | repetitie | …
 	Post       int64    `json:"post,omitempty"`       // scene notices of the prikbord: the post
 	PlanLabel  string   `json:"plan_label,omitempty"` // plan: the plan asked for (approved | rejected)
+	Plein      int64    `json:"plein,omitempty"`      // plein (pleinhandover.go): the plein; What orphan | admin | offer | assigned, State why it has no moderator, Subject who offers it
+	PleinTitle string   `json:"plein_title,omitempty"`
 }
 
 func (s *Store) addNotice(ctx context.Context, member int64, kind string, by int64, refs map[string]int64) {
@@ -255,6 +257,9 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 			if tier != TierLid || !s.currentPlanNotice(ctx, m.Workspace.ID, &n) {
 				continue
 			}
+		}
+		if n.Kind == "plein" && !s.pleinNotice(ctx, m, tier, &n) {
+			continue
 		}
 		if n.Kind == "approval" {
 			q, err := s.tierRequest(ctx, m.Workspace.ID, n.Request)

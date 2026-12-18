@@ -6,7 +6,10 @@
 // there; a lid of another band proposes a plein and the admin approves it;
 // the moderator hides a post and its author sees why; editing (16 Dec): Koperkapel edits its pending proposal, Sanne (a lid of the
 // owner band) renames Gear and Kees sees the new title live while he has no
-// Bewerken button, the admin edits a description in /beheer; the phone layout.
+// Bewerken button, the admin edits a description in /beheer; the phone layout;
+// without a moderator (U19): Rusten names the band's plein, Koperkapel rests,
+// everyone sees "Geen moderator", the admin and Kees are prompted, Kees hands
+// Drummers to Sanne who takes it on, and the admin assigns it back.
 // usage: node test/e2e/pleinen.mjs <baseURL> <Wolven setup> <Wolven direct> <Koperkapel setup> <akkoord binary> <db>   (see run.sh)
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
@@ -200,6 +203,63 @@ try {
   await S.go('/overleg/pleinen');
   const po = await S.until(`const c=document.querySelectorAll('#plAll .plcard');return c.length&&{wide:document.scrollingElement.scrollWidth<=innerWidth+1,cards:[...c].every(x=>x.getBoundingClientRect().right<=innerWidth+1)}`);
   check(po && po.wide && po.cards, 'phone: the overview fits', po);
+
+  // ---- without a moderator (U19): Koperkapel rests, Drummers is left without a moderator ----
+  await S.go(`/overleg/plein/${dr.id}`);
+  await post(S, 'Welke stokken gebruiken jullie?'); // Sanne wrote here: someone Drummers can be handed to
+  await K.send('Page.bringToFront');
+  await K.go('/band/instellingen');
+  check(await K.until(`return document.getElementById('rustPleinen')?.textContent.includes('Drummers')`, 12000), 'rusten: names the plein the band runs before it rests', await K.ev(`return document.getElementById('rustBox')?.textContent.slice(0,400)`));
+  const rv = await call(K, 'POST', '/api/rust/vote');
+  check(rv.status === 200 && rv.j?.changed, 'rusten: Koperkapel rests', rv);
+  // Everyone in the plein sees it, with the slow mode that holds until a moderator is named (Sanne on her phone).
+  await S.send('Page.bringToFront');
+  await S.go(`/overleg/plein/${dr.id}`);
+  const sv = await S.until(`const s=document.getElementById('plState');return s&&!s.hidden&&{state:s.textContent.replace(/\\s+/g,' '),info:document.getElementById('plInfo').textContent,fits:s.getBoundingClientRect().right<=innerWidth+1&&document.scrollingElement.scrollWidth<=innerWidth+1,hand:!!s.querySelector('[data-pa=handover]')}`);
+  check(sv && sv.state.includes('Geen moderator') && sv.state.includes('Koperkapel rust') && sv.state.includes('10 minuten') && sv.info.includes('Geen moderator') && !sv.hand && sv.fits, 'members: "Geen moderator", why, the slow mode; no hand-over for others; fits the phone', sv);
+  if (process.env.SHOT_DIR) await S.shot(`${process.env.SHOT_DIR}/plein-orphan-390.png`);
+  await S.size(1280, 900);
+  // The admin's bell: assign a band or close it.
+  await A.send('Page.bringToFront');
+  await A.go('/overleg/pleinen');
+  await A.until(`const b=document.getElementById('noticeBtn');return b&&!b.hidden&&!!b.querySelector('.nb')`, 15000);
+  await A.click('#noticeBtn');
+  check(await A.until(`return [...document.querySelectorAll('#inspB .ntl li')].some(l=>l.textContent.includes('Drummers')&&l.textContent.includes('geen moderator')&&l.textContent.includes('wijs een andere band toe'))`), 'admin: prompted in the bell');
+  // Kees (a lid of the resting band) is prompted too, and hands Drummers to Sanne.
+  await K.send('Page.bringToFront');
+  await K.go('/overleg/pleinen');
+  await K.click('#noticeBtn');
+  check(await K.until(`return [...document.querySelectorAll('#inspB .ntl li')].some(l=>l.textContent.includes('Drummers')&&l.textContent.includes('draag het plein over'))`), 'owner band: prompted in the bell');
+  await K.ev(`[...document.querySelectorAll('#inspB .ntl li button')].find(b=>b.textContent.includes('Drummers')).click()`);
+  check(await K.until(`return location.pathname.endsWith('/overleg/plein/${dr.id}')&&!!document.querySelector('#plState [data-pa=handover]')`), 'the notice opens the plein with Overdragen');
+  check(await K.ev(`return !document.getElementById('plEdit')&&!document.querySelector('#plActs [data-pa=mods]')`), 'a resting band: no Bewerken or Moderatoren, only the hand-over');
+  await K.click('#plState [data-pa=handover]');
+  const hv = await K.until(`const f=document.getElementById('plHandF');return f&&[...f.querySelectorAll('.check')].map(c=>c.textContent.trim())`);
+  check(hv && hv.length === 1 && hv[0] === 'Sanne · De Wolven', 'hand-over: who wrote here, from another band', hv);
+  await K.ev(`document.getElementById('plHandF').requestSubmit()`);
+  check(await K.until(`return document.getElementById('plState')?.textContent.includes('Overdracht aangeboden aan Sanne · De Wolven')`), 'hand-over: offered, waiting for an answer');
+  // Sanne gets the offer and takes it on.
+  await S.send('Page.bringToFront');
+  await S.go('/overleg/pleinen');
+  await S.until(`const b=document.getElementById('noticeBtn');return b&&!b.hidden&&!!b.querySelector('.nb')`, 15000);
+  await S.click('#noticeBtn');
+  check(await S.until(`return [...document.querySelectorAll('#inspB .ntl li')].some(l=>l.textContent.includes('Kees · Koperkapel')&&l.textContent.includes('Drummers')&&l.textContent.includes('Neem je het aan'))`), 'Sanne: the offer in the bell');
+  await S.ev(`[...document.querySelectorAll('#inspB .ntl li button')].find(b=>b.textContent.includes('Neem je het aan')).click()`);
+  check(await S.until(`return !!document.querySelector('#plState [data-pa=accept]')`), 'Sanne: the plein asks her to take it on');
+  if (process.env.SHOT_DIR) await S.shot(`${process.env.SHOT_DIR}/plein-offer.png`);
+  await S.click('#plState [data-pa=accept]');
+  const tk = await S.until(`const i=document.getElementById('plInfo')?.textContent||'';return i.includes('Van De Wolven')&&i.includes('moderatie: Sanne · De Wolven')&&document.getElementById('plState').hidden&&i`);
+  check(tk, 'accepted: De Wolven runs Drummers, Sanne moderates, the state is gone', await S.ev(`return [document.getElementById('plInfo')?.textContent, document.getElementById('plState')?.outerHTML.slice(0,300)]`));
+  check(await S.until(`return !!document.querySelector('#plActs select[data-pa=slow]')`), 'Sanne: moderator tools in the header');
+  // The admin assigns it back once Koperkapel is awake (Beheer → Pleinen → Toewijzen).
+  check((await call(K, 'POST', '/api/rust/wake')).j?.changed, 'wekken: Koperkapel is awake');
+  await A.send('Page.bringToFront');
+  await A.go('/beheer?tab=moderatie&view=pleinen');
+  await A.until(`return !!document.querySelector('#admPList [data-plein="${dr.id}"] [data-passign]')`, 15000);
+  await A.ev(`const f=document.querySelector('#admPList [data-plein="${dr.id}"] [data-passign]');const o=[...f.elements.band.options].find(o=>o.textContent==='Koperkapel');f.elements.band.value=o.value;f.requestSubmit()`);
+  check(await A.until(`return document.querySelector('#admPList [data-plein="${dr.id}"]')?.textContent.includes('Van Koperkapel')`), 'beheer: Toewijzen gives Drummers to Koperkapel');
+  const back = (await pleinen(K)).find(p => p.id === dr.id);
+  check(back && !back.orphan && back.moderator && back.moderators[0]?.name === 'Kees', 'assigned: Kees moderates again', back);
   await sleep(100);
 } catch (e) { finish(e) }
 finish();

@@ -37,7 +37,7 @@ interface Profile { band: number; name: string; listed: boolean; city: string; s
   gigs?: { event: number; day: string; part: string; start?: string; place?: string }[]; takes?: { id: number; name: string; day: string; audio: string; duration: number }[] }
 interface ContactPerson { member: number; name: string; instrument?: string; state?: string }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
-export interface Notice { night?: string; expense?: number; event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; request?: number; post?: number; instrument?: string; plan_label?: string }
+export interface Notice { night?: string; expense?: number; event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; request?: number; post?: number; instrument?: string; plan_label?: string; plein?: number; plein_title?: string }
 
 /** Scene → Bands (/scene/bands) and another band's card (/scene/bands/{id}). */
 export type DirRoute = { kind: 'bands' } | { kind: 'band'; id: number };
@@ -685,6 +685,7 @@ async function submit(e: SubmitEvent) {
 
 // ---------- notices (top bar) ----------
 let notices: Notice[] = [];
+const PLEIN_WHY: Record<string, string> = { rust: 'de band rust', pauze: 'de band is alleen-lezen', weg: 'de band bestaat niet meer', vertrokken: 'de moderatoren zijn uit de band' };
 const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   reminder: n => n.conv ? 'Wil je nog stemmen op het voorstel?' : `Wil je je beschikbaarheid voor ${esc(n.day)} (${esc(n.what)}) invullen?`,
   crew: n => ({
@@ -713,6 +714,14 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
     if (n.what === 'ended') return `<b>${esc(n.subject)} is nu ${next}</b>: de invalperiode liep tot en met ${d}.`;
     return n.what === 'self' ? `<b>Je speelt mee als invaller tot en met ${d}</b>. Daarna ben je ${next}.`
       : `<b>${esc(n.subject)} is invaller tot en met ${d}</b>, daarna ${next}. Verlengen kan onder Leden.`;
+  },
+  // A plein without a moderator, a hand-over (store/pleinhandover.go). n.state: why; n.subject: who offers it.
+  plein: n => {
+    const t = `<b>${esc(n.plein_title ?? 'Een plein')}</b>`, why = PLEIN_WHY[n.state ?? ''] ?? '';
+    if (n.what === 'orphan') return `${t} heeft geen moderator${why ? ` (${why})` : ''}: kies een nieuwe moderator of draag het plein over aan een andere band.`;
+    if (n.what === 'admin') return `${t}${n.band ? ` van ${esc(n.band)}` : ''} heeft geen moderator${why ? ` (${why})` : ''}: wijs een andere band toe of sluit het.`;
+    if (n.what === 'offer') return `<b>${esc(n.subject ?? '')}</b> wil ${t} aan jouw band overdragen, met jou als moderator. Neem je het aan?`;
+    return `Jullie band beheert nu ${t}. Kies gerust zelf de moderatoren.`;
   },
   approval: n => n.one_lid ? `<b>${esc(n.subject)}</b> wil dat één lid weer genoeg is voor nieuwe leden en invallers: keur je het goed?` : n.joining && n.tier === 'aanhang' ? `<b>${esc(n.subject)}</b> wil aanhang worden (via de bandpagina): keur je het goed?` : `<b>${esc(n.subject)}</b> ${n.joining ? 'wil erbij als' : 'wordt'} ${esc((n.tier === 'invaller' ? 'invaller' : 'lid'))}: keur je het goed?${n.by ? ` (gevraagd door ${esc(n.by)})` : ''}`,
 };
@@ -750,7 +759,7 @@ NOTICE_TEXT['scene-inval'] = n => ({
   found: `${esc(n.band)}: er is al iemand gevonden voor ${ivDay(n)}, dank je`,
   closed: `${esc(n.band)}: de invalvraag voor ${ivDay(n)} is niet meer nodig`,
 } as Record<string, string>)[n.what ?? ''] ?? `Invalvraag van ${esc(n.band)}`;
-const NOTICE_ICON: Record<string, string> = { reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users', plan: 'layers', invaller: 'calendar' };
+const NOTICE_ICON: Record<string, string> = { reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users', plan: 'layers', invaller: 'calendar', plein: 'globe' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');

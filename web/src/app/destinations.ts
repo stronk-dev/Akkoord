@@ -21,7 +21,7 @@ export const commitmentLabel = (e: Commitment) => e.source === 'scene'
 
 interface Destination {
   kind: string; night?: string; expense?: number; event?: number; day?: string; request?: number; what?: string; post?: number;
-  one_lid?: boolean; space?: number; batch?: number; recording?: number; t?: number; conv?: number; message?: number;
+  one_lid?: boolean; space?: number; plein?: number; batch?: number; recording?: number; t?: number; conv?: number; message?: number;
 }
 export function noticePath(n: Destination): string {
   const request = n.request ? '?vraag=' + n.request : '';
@@ -38,6 +38,7 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'event') return eventPath(n.day, n.event);
   if (n.kind === 'plan') return '/band/instellingen#plan';
   if (n.kind === 'invaller') return '/band/leden';
+  if (n.kind === 'plein') return n.what === 'admin' ? '/beheer?tab=moderatie&view=pleinen' : n.plein ? '/overleg/plein/' + n.plein : '/overleg/pleinen';
   if (n.kind === 'approval') return (n.one_lid ? '/band/instellingen' : '/band/leden') + request;
   if (n.kind === 'connect') return '/scene/bands';
   if (n.kind === 'space' && n.space) return '/overleg/ruimte/' + n.space;

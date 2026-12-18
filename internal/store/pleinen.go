@@ -68,8 +68,24 @@ type Plein struct {
 	Unread    bool `json:"unread,omitempty"`    // a dot, never a number; joined pleinen only
 	Moderator bool `json:"moderator,omitempty"` // may hide and set slow mode
 	Manager   bool `json:"manager,omitempty"`   // a lid of the owner band: may choose the moderators
+	// Without a moderator (pleinhandover.go): open, and the owner band is
+	// gone, resting or paused, or none of its moderators is still in it.
+	// Everyone who sees the plein sees why; slow mode is at least OrphanSlow.
+	Orphan     bool   `json:"orphan,omitempty"`
+	OrphanWhy  string `json:"orphan_why,omitempty"`  // rust | pauze | weg | vertrokken
+	OrphanSlow int    `json:"orphan_slow,omitempty"` // seconds, while Orphan
+	// A hand-over offered to someone of another band: shown to the
+	// moderators, the owner band's lids and the one it is offered to.
+	OfferTo   string `json:"offer_to,omitempty"` // "Naam · Band"
+	OfferBy   string `json:"offer_by,omitempty"`
+	OfferMine bool   `json:"offer_mine,omitempty"` // offered to the viewer
 
-	space int64
+	space       int64
+	offerMember int64
+	offerBy     string
+	orphanSince int64
+	ownerState  string
+	ownerReason string
 }
 
 // PleinIn is what an admin seeds or a band proposes.
@@ -156,7 +172,8 @@ func (s *Store) CreatePlein(ctx context.Context, a Actor, in PleinIn, owner int6
 }
 
 const pleinCols = `p.id, coalesce((SELECT c.id FROM conversations c WHERE c.space_id = p.space_id ORDER BY c.id LIMIT 1), 0), p.title, p.kind, p.region, p.about,
-	p.audience, p.state, coalesce(w.name, ''), coalesce(p.owner_ws, 0), p.slow_secs, p.note, p.created_at, p.space_id`
+	p.audience, p.state, coalesce(w.name, ''), coalesce(p.owner_ws, 0), p.slow_secs, p.note, p.created_at, p.space_id,
+	coalesce(p.offer_member, 0), p.offer_by, coalesce(p.orphan_since, 0), coalesce(w.status, ''), coalesce(w.status_reason, '')`
 
 func (s *Store) scanPleinen(ctx context.Context, where string, args ...any) ([]Plein, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+pleinCols+` FROM pleinen p LEFT JOIN workspaces w ON w.id = p.owner_ws WHERE `+where+` ORDER BY p.kind, p.title COLLATE NOCASE, p.id`, args...)
@@ -166,7 +183,8 @@ func (s *Store) scanPleinen(ctx context.Context, where string, args ...any) ([]P
 	out := []Plein{}
 	for rows.Next() {
 		var p Plein
-		if err := rows.Scan(&p.ID, &p.Conv, &p.Title, &p.Kind, &p.Region, &p.About, &p.Audience, &p.State, &p.Owner, &p.OwnerID, &p.Slow, &p.Note, &p.CreatedAt, &p.space); err != nil {
+		if err := rows.Scan(&p.ID, &p.Conv, &p.Title, &p.Kind, &p.Region, &p.About, &p.Audience, &p.State, &p.Owner, &p.OwnerID, &p.Slow, &p.Note, &p.CreatedAt, &p.space,
+			&p.offerMember, &p.offerBy, &p.orphanSince, &p.ownerState, &p.ownerReason); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -177,8 +195,10 @@ func (s *Store) scanPleinen(ctx context.Context, where string, args ...any) ([]P
 		return nil, err
 	}
 	for i := range out {
+		// Only moderators still lid or invaller of the owner band count.
 		mr, err := s.DB.QueryContext(ctx, `SELECT mm.id, mm.display_name, w.name FROM plein_moderators pm JOIN members mm ON mm.id = pm.member_id
-			JOIN workspaces w ON w.id = mm.workspace_id WHERE pm.plein_id = ? AND mm.removed_at IS NULL ORDER BY mm.id`, out[i].ID)
+			JOIN workspaces w ON w.id = mm.workspace_id WHERE pm.plein_id = ? AND mm.removed_at IS NULL AND mm.workspace_id = ?
+			AND mm.tier IN ('lid', 'invaller') ORDER BY mm.id`, out[i].ID, out[i].OwnerID)
 		if err != nil {
 			return nil, err
 		}
@@ -192,6 +212,7 @@ func (s *Store) scanPleinen(ctx context.Context, where string, args ...any) ([]P
 			out[i].Moderators = append(out[i].Moderators, x)
 		}
 		mr.Close()
+		orphanState(&out[i])
 	}
 	return out, nil
 }
@@ -222,8 +243,12 @@ func (s *Store) IsPleinModerator(ctx context.Context, acct, plein int64) bool {
 		return false
 	}
 	var ok bool
+	// A moderator of a band that rests or is paused no longer moderates
+	// (the plein is then without a moderator, pleinhandover.go).
 	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM plein_moderators pm JOIN members mm ON mm.id = pm.member_id
-		WHERE pm.plein_id = ? AND mm.account_id = ? AND mm.removed_at IS NULL AND mm.tier IN ('lid', 'invaller'))`, plein, acct).Scan(&ok)
+		JOIN pleinen p ON p.id = pm.plein_id JOIN workspaces w ON w.id = mm.workspace_id
+		WHERE pm.plein_id = ? AND mm.account_id = ? AND mm.removed_at IS NULL AND mm.tier IN ('lid', 'invaller')
+		AND mm.workspace_id = p.owner_ws AND w.status != 'readonly')`, plein, acct).Scan(&ok)
 	return ok || s.IsAdmin(ctx, acct)
 }
 
@@ -287,6 +312,7 @@ func (s *Store) viewerFlags(ctx context.Context, m Member, tier string, p *Plein
 	}
 	p.Moderator = Full(tier) && s.IsPleinModerator(ctx, m.Account, p.ID)
 	p.Manager = (tier == TierLid && m.Workspace.ID == p.OwnerID) || s.IsAdmin(ctx, m.Account)
+	s.offerFlags(ctx, m, p)
 }
 
 // MyProposals: the pleinen m's band proposed (any state), newest first.
@@ -294,9 +320,15 @@ func (s *Store) MyProposals(ctx context.Context, ws int64) ([]Plein, error) {
 	return s.scanPleinen(ctx, `p.owner_ws = ? AND p.proposed_by IS NOT NULL AND p.state IN ('voorgesteld', 'afgewezen')`, ws)
 }
 
-// AllPleinen: every plein, for /beheer.
+// AllPleinen: every plein, for /beheer (with a pending hand-over).
 func (s *Store) AllPleinen(ctx context.Context) ([]Plein, error) {
-	return s.scanPleinen(ctx, `1`)
+	ps, err := s.scanPleinen(ctx, `1`)
+	for i := range ps {
+		if ps[i].offerMember != 0 {
+			ps[i].OfferTo, ps[i].OfferBy = s.memberHat(ctx, ps[i].offerMember), ps[i].offerBy
+		}
+	}
+	return ps, err
 }
 
 // DecidePlein: an admin approves (open) or rejects a proposed plein.

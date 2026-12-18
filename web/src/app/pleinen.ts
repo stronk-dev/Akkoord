@@ -11,7 +11,12 @@
 //     moderators hide messages with a reason and set slow mode; the log;
 //     Bewerken (the owner band's lids: title and description; admins also
 //     kind, region, who it is for and open/gesloten);
-//   - a pending proposal: its band's lids change it until an admin decides.
+//   - a pending proposal: its band's lids change it until an admin decides;
+//   - without a moderator (the owner band rests or its moderators left):
+//     everyone sees "Geen moderator" and the slow mode that holds until one
+//     is named; a moderator or a lid of the owner band hands the plein to
+//     someone of another band who wrote in it (Overdragen…), who takes it
+//     on or not; an admin assigns a band in /beheer.
 //
 // The server decides everything (server/pleinen.go); this only draws it.
 
@@ -28,6 +33,7 @@ export interface Plein {
   id: number; conv: number; title: string; kind: string; region?: string; about?: string; audience: string; state: string; owner: string; owner_id: number;
   slow: number; moderators: { id: number; name: string; band: string }[]; note?: string; created_at: number;
   joined?: boolean; unread?: boolean; moderator?: boolean; manager?: boolean;
+  orphan?: boolean; orphan_why?: string; orphan_slow?: number; offer_to?: string; offer_by?: string; offer_mine?: boolean;
 }
 interface Prefs { quiet: boolean; from: number; to: number; tz: number; digest: boolean }
 interface Data { pleinen: Plein[]; proposals: Plein[]; regions: Region[]; prefs: Prefs; admin: boolean }
@@ -57,7 +63,26 @@ export function pleinSide(cur: { plein?: number; all?: boolean }): string {
 
 const audLabel = (p: Plein) => `<span class="small plaud" data-tip="${esc(AUDIENCE[p.audience]?.[1] ?? '')}">${icon(p.audience === 'iedereen' ? 'people' : 'users')} ${esc(AUDIENCE[p.audience]?.[0] ?? p.audience)}</span>`;
 const mods = (p: Plein) => p.moderators.map(m => hat(m.name, m.band)).join(', ');
-const infoLine = (p: Plein) => `${p.about ? `${esc(p.about)} · ` : ''}Van ${esc(p.owner)} · moderatie: ${esc(mods(p))}${p.slow ? ` · langzame modus: ${esc(slowLabel(p.slow))}` : ''}${p.state === 'gesloten' ? ' · gesloten (alleen-lezen)' : ''}`;
+/** Why a plein has no moderator (store.orphanState). */
+const ORPHAN_WHY: Record<string, string> = { rust: 'rust', pauze: 'is alleen-lezen', weg: 'bestaat niet meer', vertrokken: 'heeft geen moderator meer' };
+const orphanWhy = (p: Plein) => p.orphan_why === 'weg' ? 'de band die het beheerde bestaat niet meer' : `${p.owner} ${ORPHAN_WHY[p.orphan_why ?? ''] ?? 'heeft geen moderator meer'}`;
+const slowNow = (p: Plein) => p.orphan ? Math.max(p.slow, p.orphan_slow ?? 0) : p.slow;
+const infoLine = (p: Plein) => `${p.about ? `${esc(p.about)} · ` : ''}${p.owner ? `Van ${esc(p.owner)} · ` : ''}${p.orphan ? '<b>Geen moderator</b>' : `moderatie: ${esc(mods(p))}`}${slowNow(p) ? ` · langzame modus: ${esc(slowLabel(slowNow(p)))}` : ''}${p.state === 'gesloten' ? ' · gesloten (alleen-lezen)' : ''}`;
+/** The plein's state above the conversation: no moderator (for everyone), a
+ *  hand-over offered to you, or one you (or your band) offered. */
+function stateHtml(p: Plein): string {
+  const out: string[] = [];
+  const readonly = p.orphan_why === 'rust' || p.orphan_why === 'pauze';
+  if (p.orphan) out.push(`<p>${icon('warn')} <b>Geen moderator</b>: ${esc(orphanWhy(p))}. Tot er een nieuwe moderator is, wacht iedereen ${esc(slowLabel(slowNow(p)))} tussen twee berichten. ${p.manager && !data?.admin
+    ? (readonly ? 'Draag het plein over aan iemand van een andere band, anders kiest de beheerder.' : 'Kies een nieuwe moderator of draag het plein over.')
+    : 'De beheerder is op de hoogte.'}</p>
+    ${p.manager || p.moderator ? `<div class="row">${p.manager && !readonly && app.me?.workspace.id === p.owner_id ? `<button class="sm" data-pa="mods">${icon('users')} Moderator kiezen</button>` : ''}${p.offer_to ? '' : `<button class="sm" data-pa="handover" id="plOrphanHand">${icon('share')} Overdragen…</button>`}</div>` : ''}`);
+  if (p.offer_mine) out.push(`<p>${icon('share')} <b>${esc(p.offer_by ?? '')}</b> wil dit plein aan ${esc(app.me?.workspace.name ?? 'jouw band')} overdragen, met jou als moderator. Jullie band beheert het dan en jij kunt berichten verbergen en de langzame modus zetten.</p>
+    <div class="row"><button class="sm pri" data-pa="accept">${icon('check')} Aannemen</button><button class="sm" data-pa="decline">Afslaan</button></div>`);
+  else if (p.offer_to) out.push(`<p class="small">${icon('share')} Overdracht aangeboden aan <b>${esc(p.offer_to)}</b>; wacht op antwoord.</p>
+    <div class="row"><button class="sm" data-pa="withdraw">Intrekken</button></div>`);
+  return out.join('');
+}
 
 // ---------- the overview ----------
 
@@ -70,7 +95,7 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
   const digest = d.prefs.digest ? await api<{ on: boolean; pleinen: { id: number; title: string; lines: { by: string; text: string }[] }[] }>('GET', '/api/pleinen/digest', undefined, true) : null;
   const card = (p: Plein) => `<li class="plcard" data-plein="${p.id}">
       <div class="grow"><a href="/overleg/plein/${p.id}"><b>${esc(p.title)}</b></a> ${audLabel(p)}${p.state === 'gesloten' ? ' <span class="small">(gesloten)</span>' : ''}
-        ${p.about ? `<p class="small">${esc(p.about)}</p>` : ''}<span class="small">Van ${esc(p.owner)} · moderatie: ${esc(mods(p) || 'nog niemand')}</span></div>
+        ${p.about ? `<p class="small">${esc(p.about)}</p>` : ''}<span class="small">${p.owner ? `Van ${esc(p.owner)} · ` : ''}${p.orphan ? '<b>geen moderator</b>' : `moderatie: ${esc(mods(p) || 'nog niemand')}`}</span>${p.offer_mine ? ` <span class="small"><b>Aan jou overgedragen: neem je het aan?</b></span>` : ''}</div>
       <span class="acts">${p.joined ? `<button class="sm on" data-pa="join" data-id="${p.id}" data-on="0" aria-pressed="true" data-tip="Je doet mee: een stip bij nieuwe berichten. Klik om te verlaten.">${icon('check')} Meegedaan</button>`
         : `<button class="sm" data-pa="join" data-id="${p.id}" data-on="1" aria-pressed="false" data-tip="Meedoen: dit plein in je lijst, met een stip bij nieuwe berichten">${icon('plus')} Meedoen</button>`}</span></li>`;
   main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug">${icon('back')}</a>${icon('globe')}<h2>Pleinen</h2></header>
@@ -164,6 +189,8 @@ export async function showPlein(main: HTMLElement, id: number, onSide: () => voi
   const found = data?.pleinen.find(p => p.id === id);
   if (!found) { main.innerHTML = '<p>Dit plein bestaat niet (meer) of is niet voor jou.</p>'; return }
   const p = found, me = app.me!, lid = tier() === 'lid';
+  // A resting or paused owner band can only hand the plein over (restGate).
+  const frozen = !data?.admin && (p.orphan_why === 'rust' || p.orphan_why === 'pauze');
   openPlein = p.id;
   document.title = `${p.title} · Pleinen · Akkoord`;
   main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug">${icon('back')}</a>${icon('globe')}<h2 class="tkh">${esc(p.title)}</h2>
@@ -173,19 +200,31 @@ export async function showPlein(main: HTMLElement, id: number, onSide: () => voi
         ${p.moderator ? `<label class="sm plslow" data-tip="Langzame modus: zo lang wacht iedereen (behalve moderators) tussen twee berichten">${icon('repeat')}<span class="lbl"> Langzaam</span>
           <select data-pa="slow" aria-label="Langzame modus">${SLOW.map(([s, l]) => `<option value="${s}"${s === p.slow ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
           <button class="sm" data-pa="log">${icon('list')}<span class="lbl"> Logboek</span></button>` : ''}
-        ${p.manager ? `<button class="sm" data-pa="edit" id="plEdit" data-tip="Naam en omschrijving van dit plein">${icon('pencil')}<span class="lbl"> Bewerken</span></button>` : ''}
-        ${p.manager && me.workspace.id === p.owner_id ? `<button class="sm" data-pa="mods">${icon('users')}<span class="lbl"> Moderatoren</span></button>` : ''}
+        ${p.manager && !frozen ? `<button class="sm" data-pa="edit" id="plEdit" data-tip="Naam en omschrijving van dit plein">${icon('pencil')}<span class="lbl"> Bewerken</span></button>` : ''}
+        ${p.manager && !frozen && me.workspace.id === p.owner_id ? `<button class="sm" data-pa="mods">${icon('users')}<span class="lbl"> Moderatoren</span></button>` : ''}
+        ${(p.moderator || p.manager) && !p.orphan && p.state === 'open' ? `<button class="sm" data-pa="handover" id="plHandover" data-tip="Het plein aan een andere band geven">${icon('share')}<span class="lbl"> Overdragen</span></button>` : ''}
       </span></header>
     <p class="small plinfo" id="plInfo">${infoLine(p)}</p>
+    <div class="plstate" id="plState"${stateHtml(p) ? '' : ' hidden'}>${stateHtml(p)}</div>
     <div class="tkpanel" id="tConv"></div>`;
   const acts = $('plActs');
-  acts.onclick = async e => {
+  const again = () => showPlein(main, id, onSide);
+  acts.onclick = $('plState').onclick = async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pa]');
     if (!b || b.tagName === 'SELECT') return;
-    if (b.dataset.pa === 'join') await join(p.id, b.dataset.on === '1', () => showPlein(main, id, onSide));
+    if (b.dataset.pa === 'join') await join(p.id, b.dataset.on === '1', again);
     if (b.dataset.pa === 'log') showLog(p);
-    if (b.dataset.pa === 'mods') showMods(p, () => showPlein(main, id, onSide));
-    if (b.dataset.pa === 'edit') showEdit(p, () => showPlein(main, id, onSide));
+    if (b.dataset.pa === 'mods') showMods(p, again);
+    if (b.dataset.pa === 'edit') showEdit(p, again);
+    if (b.dataset.pa === 'handover') showHandover(p, again);
+    if (b.dataset.pa === 'withdraw') { if ((await api('POST', `/api/pleinen/${p.id}/handover`, { member: 0 })).ok) { toast('Overdracht ingetrokken.', 2500); again() } else toast('Dat lukte niet.') }
+    if (b.dataset.pa === 'accept' || b.dataset.pa === 'decline') {
+      const accept = b.dataset.pa === 'accept';
+      const r = await api('POST', `/api/pleinen/${p.id}/handover/answer`, { accept });
+      if (!r.ok) { toast(r.status === 409 ? 'Je band kan nu geen plein beheren.' : 'Dat lukte niet.', 4000, 'shake'); again(); return }
+      toast(accept ? `${me.workspace.name} beheert nu ${p.title}; jij bent de moderator.` : 'Afgeslagen.', 4000, accept ? 'nod' : undefined);
+      again();
+    }
   };
   acts.onchange = async e => {
     const s = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-pa=slow]');
@@ -295,6 +334,28 @@ function showEdit(p: Plein, then: () => void, proposal = false) {
   };
 }
 
+/** Overdragen: offer the plein to someone of another band who wrote in it;
+ *  if they take it on, their band runs it and they moderate it. */
+async function showHandover(p: Plein, then: () => void) {
+  const b = inspector(`Overdragen · ${p.title}`);
+  const r = await api<{ people: { id: number; name: string; band: string }[] }>('GET', `/api/pleinen/${p.id}/handover`);
+  const people = r.ok ? r.j.people : [];
+  b.innerHTML = `<form class="form" id="plHandF"><p class="small">Kies iemand van een andere band die hier schreef. Neemt die het aan, dan beheert die band het plein en is die de moderator${p.owner ? `; ${esc(p.owner)} dan niet meer` : ''}. Je ziet hier alleen wat het plein al laat zien.</p>
+    ${people.length ? `<div class="checks">${people.map((x, i) => `<label class="check"><input type="radio" name="to" value="${x.id}"${i ? '' : ' checked'}><span>${esc(hat(x.name, x.band))}</span></label>`).join('')}</div>
+    <div class="actions"><button class="pri">Aanbieden</button><button type="button" data-x>Annuleren</button></div>`
+    : `<p>Nog niemand van een andere band schreef hier. De beheerder kan het plein ook aan een band toewijzen.</p><div class="actions"><button type="button" data-x>Sluiten</button></div>`}</form>`;
+  const f = b.querySelector<HTMLFormElement>('#plHandF')!;
+  f.querySelector<HTMLButtonElement>('[data-x]')!.onclick = () => closeInspector();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const to = +((f.elements.namedItem('to') as RadioNodeList | null)?.value ?? 0);
+    if (!to) return;
+    const x = await api('POST', `/api/pleinen/${p.id}/handover`, { member: to });
+    if (!x.ok) { toast('Aanbieden lukte niet.', 4000, 'shake'); return }
+    closeInspector(); toast('Aangeboden. Je hoort het als die het aanneemt.', 4000, 'nod'); then();
+  };
+}
+
 async function showMods(p: Plein, then: () => void) {
   const b = inspector(`Moderatoren · ${p.title}`);
   const r = await api<{ id: number; name: string; tier?: string }[]>('GET', '/api/members');
@@ -324,6 +385,8 @@ function refreshOpen() {
   if (!p || !h || !info) return;
   h.textContent = p.title;
   info.innerHTML = infoLine(p);
+  const st = document.getElementById('plState');
+  if (st) { const html = stateHtml(p); st.innerHTML = html; st.hidden = !html }
   document.title = `${p.title} · Pleinen · Akkoord`;
 }
 /** Keep the dots and the list current: a plein changed, or a message came in a joined plein. */
