@@ -27,9 +27,7 @@ var (
 	reNote       = regexp.MustCompile(`(?i)^\s*(?:>\s?(.*)|\{(?:c|comment|ci|comment_italic|cb|comment_box)\s*:\s*(.*?)\s*\})\s*$`)
 	reRule       = regexp.MustCompile(`^[\s\-=_*~#.]+$`)
 	reLabel      = regexp.MustCompile(`(?i)^\s*(?:solo|intro|outro|riff|bridge|instrumental|interlude|break|coda|fill|tag|ending|refrein|couplet|tussenspel|herhaal|repeat)\b[^a-z]*$`)
-	reURL        = regexp.MustCompile(`^\s*https?://\S+(?:\s+·\s+\S.*)?\s*$`)
-	// reLinkLabel splits "https://… · live" into the link and its label.
-	reLinkLabel = regexp.MustCompile(`^(https?://\S+)\s+·\s+\S.*$`)
+	reURL        = regexp.MustCompile(`^\s*https?://\S+\s*$`)
 )
 
 func isChord(sym string) bool {
@@ -136,11 +134,7 @@ func init() {
 		"notes":    {"notes", "note", "notities", "notitie", "opmerking", "opmerkingen", "let op"},
 		"credits":  {"credits", "writer", "writers", "composer", "componist", "tekst", "muziek", "auteur", "schrijver"},
 		"status":   {"status", "stand"},
-		"link":     {"link", "links", "url", "youtube", "spotify", "deezer", "luister", "listen"},
-		// Provider ids and the lookup switch: band-only, never in scat.
-		"isrc":        {"isrc"},
-		"musicbrainz": {"musicbrainz", "mbid"},
-		"sources":     {"bronnen", "sources"},
+		"link":     {"link", "links", "url", "youtube", "spotify", "luister", "listen"},
 	} {
 		for _, n := range names {
 			alias[n] = k

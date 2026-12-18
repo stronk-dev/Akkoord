@@ -15,7 +15,6 @@ const ALIAS = new Map(FIELDS.flatMap(f => f.names.map(n => [n, f.key] as const))
 const OUT: [string, string][] = [
   ['title', 'Title'], ['artist', 'Artist'], ['key', 'Key'], ['capo', 'Capo'], ['tuning', 'Tuning'], ['tempo', 'Tempo'],
   ['time', 'Time'], ['duration', 'Duration'], ['order', 'Order'], ['credits', 'Credits'], ['status', 'Status'],
-  ['isrc', 'ISRC'], ['musicbrainz', 'MusicBrainz'], ['sources', 'Bronnen'],
 ];
 const MULTI: [string, string][] = [['notes', 'Notes'], ['link', 'Link']];
 // ChordPro directive -> field key.
@@ -226,10 +225,7 @@ export function toChordPro(text: string): string {
   if (song.meta.credits) out.push(`{composer: ${song.meta.credits}}`);
   const skip = new Set(['title', 'artist', 'key', 'capo', 'tempo', 'time', 'duration', 'credits']);
   for (const [k, v] of Object.entries(song.meta))
-    if (!skip.has(k) && ALIAS.has(k)) for (const one of v.split('\n')) if (one.trim()) {
-      const label = k === 'link' ? song.linkLabels?.[one.trim()] : '';
-      out.push(`{meta: ${k} ${one.trim()}${label ? ' · ' + label : ''}}`);
-    }
+    if (!skip.has(k) && ALIAS.has(k)) for (const one of v.split('\n')) if (one.trim()) out.push(`{meta: ${k} ${one.trim()}}`);
   for (const g of song.grips) {
     const fretted = g.frets.filter(f => f > 0), lo = fretted.length ? Math.min(...fretted) : 1, hi = Math.max(0, ...fretted);
     const base = hi > 5 ? lo : 1;
