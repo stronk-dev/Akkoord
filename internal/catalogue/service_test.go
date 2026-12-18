@@ -35,6 +35,12 @@ func serviceHTTP(t *testing.T) *http.Client {
 		case musicBase + "20261201-000000/mbdump.tar.bz2":
 			b = archive
 		default:
+			// The chord datasets are prebuilt below; the worker's own refresh
+			// loop may still try to fetch one while it is enabled. Refuse it
+			// quietly; any other request is a test failure.
+			if h := r.URL.Hostname(); h == "huggingface.co" || h == "zenodo.org" {
+				return nil, fmt.Errorf("refused")
+			}
 			t.Errorf("unexpected request %s", r.URL)
 			return nil, fmt.Errorf("refused")
 		}
