@@ -5,27 +5,37 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 )
 
 // Decision is the public part of an internal proposal. The inverse operation
 // and revision guards never come from the client.
 type Decision struct {
-	Target   SongRoleTarget   `json:"target"`
-	Deadline int64            `json:"deadline"`
-	State    string           `json:"state"`
-	Before   *SongPart        `json:"before,omitempty"`
-	After    SongPart         `json:"after"`
-	Names    map[int64]string `json:"names"`
-	Muted    bool             `json:"muted"`
+	Review     int64            `json:"review"`
+	Volunteers []int64          `json:"volunteers,omitempty"`
+	Method     string           `json:"method,omitempty"`
+	DecidedBy  int64            `json:"decided_by,omitempty"`
+	DecidedAt  int64            `json:"decided_at,omitempty"`
+	Target     SongRoleTarget   `json:"target"`
+	Deadline   int64            `json:"deadline"`
+	State      string           `json:"state"`
+	Before     *SongPart        `json:"before,omitempty"`
+	After      SongPart         `json:"after"`
+	Names      map[int64]string `json:"names"`
+	Muted      bool             `json:"muted"`
 }
 type decisionRecord struct {
-	Target  SongRoleTarget
-	Before  *SongPart // resolved for comparison
-	After   SongPart
-	EditKey string // empty creates a new part
-	Base    string
-	Undo    RoleEdit // restore just the explicit override, or remove it
+	Revision             int64 // Increment for every response, even within the same millisecond.
+	Volunteers           []int64
+	Method               string // deadline, unanimous, apply or reject
+	DecidedBy, DecidedAt int64
+	Target               SongRoleTarget
+	Before               *SongPart // resolved for comparison
+	After                SongPart
+	EditKey              string // empty creates a new part
+	Base                 string
+	Undo                 RoleEdit // restore just the explicit override, or remove it
 }
 type PartProposal struct {
 	Target   SongRoleTarget `json:"target"`
@@ -135,7 +145,8 @@ func (s *Store) respondDecision(ctx context.Context, m Member, c Conv, choice st
 			return err
 		}
 		at := nowMS()
-		res, err := tx.ExecContext(ctx, `UPDATE conversations SET last_at=?,decision_at=? WHERE id=? AND workspace_id=? AND decision_state='pending' AND decision_due>?`, at, at, c.ID, m.Workspace.ID, at)
+		res, err := tx.ExecContext(ctx, `UPDATE conversations SET last_at=?,decision_at=?,
+ decision_json=json_set(decision_json,'$.Revision',coalesce(json_extract(decision_json,'$.Revision'),0)+1) WHERE id=? AND workspace_id=? AND decision_state='pending' AND decision_due>?`, at, at, c.ID, m.Workspace.ID, at)
 		if err != nil {
 			return err
 		}
@@ -153,6 +164,18 @@ func (s *Store) respondDecision(ctx context.Context, m Member, c Conv, choice st
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO conversation_reads(member_id,conversation_id,seen_at) VALUES(?,?,?)
     ON CONFLICT(member_id,conversation_id) DO UPDATE SET seen_at=max(seen_at,excluded.seen_at)`, m.ID, c.ID, at)
+		if err != nil || choice != "ja" {
+			return err
+		}
+		// Only explicit votes from current full members count, including
+		// the author. Resolve in the final voter's transaction.
+		var unanimous bool
+		if err := tx.QueryRowContext(ctx, `SELECT NOT EXISTS(
+ SELECT 1 FROM members m WHERE m.workspace_id=? AND m.removed_at IS NULL AND m.tier='lid'
+ AND NOT EXISTS(SELECT 1 FROM conversation_votes v WHERE v.conversation_id=? AND v.member_id=m.id AND v.choice='ja'))`, m.Workspace.ID, c.ID).Scan(&unanimous); err != nil || !unanimous {
+			return err
+		}
+		_, err = resolveDecision(ctx, tx, c.ID, at, "unanimous", m, 0)
 		return err
 	})
 	if err != nil && !errors.Is(err, ErrConflict) {
@@ -165,7 +188,7 @@ func (s *Store) respondDecision(ctx context.Context, m Member, c Conv, choice st
 	return current, err
 }
 
-func (s *Store) DecisionAction(ctx context.Context, m Member, id int64, action string) (Conv, error) {
+func (s *Store) DecisionAction(ctx context.Context, m Member, id int64, action string, review int64) (Conv, error) {
 	c, err := s.Conv(ctx, m, id)
 	if err != nil {
 		return c, err
@@ -182,6 +205,39 @@ func (s *Store) DecisionAction(ctx context.Context, m Member, id int64, action s
 		}
 		at := nowMS()
 		switch action {
+		case "apply", "reject":
+			_, err := resolveDecision(ctx, tx, id, at, action, m, review)
+			return err
+		case "volunteer", "retract":
+			var raw string
+			err := tx.QueryRowContext(ctx, `SELECT decision_json FROM conversations WHERE id=? AND workspace_id=? AND decision_state='pending' AND decision_due>?`, id, m.Workspace.ID, at).Scan(&raw)
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrConflict
+			}
+			if err != nil {
+				return err
+			}
+			var d decisionRecord
+			if err := json.Unmarshal([]byte(raw), &d); err != nil {
+				return err
+			}
+			if d.After.State != "open" || review != d.Revision+1 {
+				return ErrConflict
+			}
+			if i := slices.Index(d.Volunteers, m.ID); i >= 0 && action == "retract" {
+				d.Volunteers = slices.Delete(d.Volunteers, i, i+1)
+			} else if i < 0 && action == "volunteer" {
+				d.Volunteers = append(d.Volunteers, m.ID)
+			} else {
+				return ErrConflict
+			}
+			d.Revision++
+			b, err := json.Marshal(d)
+			if err != nil {
+				return err
+			}
+			_, err = tx.ExecContext(ctx, `UPDATE conversations SET last_at=?1,decision_at=?1,decision_json=?2 WHERE id=?3`, at, string(b), id)
+			return err
 		case "mute", "unmute":
 			_, err := tx.ExecContext(ctx, `INSERT INTO conversation_reads(member_id,conversation_id,seen_at,muted) VALUES(?,?,?,?)
        ON CONFLICT(member_id,conversation_id) DO UPDATE SET muted=excluded.muted,seen_at=max(seen_at,excluded.seen_at)`, m.ID, id, at, action == "mute")
@@ -264,51 +320,8 @@ func (s *Store) ResolveDecisions(ctx context.Context) ([]DecisionUpdate, error) 
 			if err := decisionLock(ctx, tx); err != nil {
 				return err
 			}
-			at := nowMS()
-			var raw string
-			var m Member
-			var blocked bool
-			err := tx.QueryRowContext(ctx, `SELECT c.workspace_id,coalesce(c.created_by,0),c.decision_json,
-    EXISTS(SELECT 1 FROM conversation_votes v WHERE v.conversation_id=c.id AND v.choice='nee')
-    FROM conversations c WHERE c.id=? AND c.decision_state='pending' AND c.decision_due<=?`, id, at).Scan(&m.Workspace.ID, &m.ID, &raw, &blocked)
-			if errors.Is(err, sql.ErrNoRows) {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			var d decisionRecord
-			if err = json.Unmarshal([]byte(raw), &d); err != nil {
-				return err
-			}
-			state, outcome := "blocked", "closed"
-			if !blocked {
-				p, err := decisionPlan(ctx, tx, m, d.Target)
-				if err == nil {
-					err = p.change(ctx, tx, m, p.resolve(d.Target), RoleEdit{Base: d.Base, Key: d.EditKey, Part: &d.After})
-				}
-				switch {
-				case errors.Is(err, ErrNotFound), errors.Is(err, ErrStale), errors.Is(err, ErrBadChoice), errors.Is(err, ErrForbidden):
-					state = "stale"
-				case err != nil:
-					return err
-				default:
-					var next rolePlan
-					if err = next.load(ctx, tx, m, d.Target); err != nil {
-						return err
-					}
-					d.Undo.Base = next.resolve(d.Target).Base
-					d.Undo.Key = next.snapshots[d.Target].key
-					d.After.Key = d.Undo.Key
-					state, outcome = "applied", "applied"
-				}
-			}
-			b, err := json.Marshal(d)
-			if err != nil {
-				return err
-			}
-			_, err = tx.ExecContext(ctx, `UPDATE conversations SET last_at=?1,decision_at=?1,closed_at=?1,decision_state=?2,outcome=?3,decision_json=?4 WHERE id=?5`, at, state, outcome, string(b), id)
-			u = DecisionUpdate{id, m.Workspace.ID, state == "applied"}
+			var err error
+			u, err = resolveDecision(ctx, tx, id, nowMS(), "deadline", Member{}, 0)
 			return err
 		})
 		if err != nil {
@@ -318,4 +331,82 @@ func (s *Store) ResolveDecisions(ctx context.Context) ([]DecisionUpdate, error) 
 		}
 	}
 	return updates, failures
+}
+
+// All three paths share the same lock, roster validation, revision and undo.
+// A member's explicit resolution is recorded separately from the votes.
+func resolveDecision(ctx context.Context, tx *sql.Tx, id, at int64, method string, actor Member, review int64) (DecisionUpdate, error) {
+	var u DecisionUpdate
+	var raw string
+	var author Member
+	var due int64
+	var objection bool
+	err := tx.QueryRowContext(ctx, `SELECT c.workspace_id,coalesce(c.created_by,0),c.decision_json,c.decision_due,
+ EXISTS(SELECT 1 FROM conversation_votes v JOIN members m ON m.id=v.member_id
+ WHERE v.conversation_id=c.id AND v.choice='nee' AND m.workspace_id=c.workspace_id AND m.removed_at IS NULL AND m.tier='lid')
+ FROM conversations c WHERE c.id=? AND c.decision_state='pending'`, id).Scan(&author.Workspace.ID, &author.ID, &raw, &due, &objection)
+	if errors.Is(err, sql.ErrNoRows) {
+		if method == "deadline" {
+			return u, nil
+		}
+		return u, ErrConflict
+	}
+	if err != nil {
+		return u, err
+	}
+	if method == "deadline" && due > at {
+		return u, nil
+	}
+	if method != "deadline" && (due <= at || author.Workspace.ID != actor.Workspace.ID) {
+		return u, ErrConflict
+	}
+	var d decisionRecord
+	if err = json.Unmarshal([]byte(raw), &d); err != nil {
+		return u, err
+	}
+	d.Method, d.DecidedAt = method, at
+	writer := author
+	switch method {
+	case "apply", "reject":
+		if review != d.Revision+1 {
+			return u, ErrConflict
+		}
+		d.DecidedBy = actor.ID
+		writer = actor
+	case "unanimous":
+		if objection {
+			return u, ErrConflict
+		}
+	case "deadline":
+	default:
+		return u, ErrBadChoice
+	}
+	state, outcome := "blocked", "closed"
+	if method != "reject" && (!objection || method == "apply") {
+		p, err := decisionPlan(ctx, tx, author, d.Target)
+		if err == nil {
+			err = p.change(ctx, tx, writer, p.resolve(d.Target), RoleEdit{Base: d.Base, Key: d.EditKey, Part: &d.After})
+		}
+		switch {
+		case errors.Is(err, ErrNotFound), errors.Is(err, ErrStale), errors.Is(err, ErrBadChoice), errors.Is(err, ErrForbidden):
+			state = "stale"
+		case err != nil:
+			return u, err
+		default:
+			var next rolePlan
+			if err = next.load(ctx, tx, writer, d.Target); err != nil {
+				return u, err
+			}
+			d.Undo.Base = next.resolve(d.Target).Base
+			d.Undo.Key = next.snapshots[d.Target].key
+			d.After.Key = d.Undo.Key
+			state, outcome = "applied", "applied"
+		}
+	}
+	b, err := json.Marshal(d)
+	if err != nil {
+		return u, err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE conversations SET last_at=?1,decision_at=?1,closed_at=?1,decision_state=?2,outcome=?3,decision_json=?4,closed_by=nullif(?5,0) WHERE id=?6`, at, state, outcome, string(b), d.DecidedBy, id)
+	return DecisionUpdate{id, author.Workspace.ID, state == "applied"}, err
 }

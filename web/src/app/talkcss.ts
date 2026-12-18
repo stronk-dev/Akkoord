@@ -112,9 +112,20 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 .tkDecisionStatus,.tkDecisionTools,.tkReply{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .tkDecisionStatus{justify-content:space-between}
 .tkDecision time{color:var(--mut);font-variant-numeric:tabular-nums}
-.tkDecision dl{display:grid;grid-template-columns:auto minmax(0,1fr);margin:0;gap:6px 12px}
-.tkDecision dd{margin:0;font-weight:600}
-.tkDecision dt{color:var(--mut)}
+.tkPart{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;align-items:start}
+.tkPart>.ic{width:24px;height:24px;color:var(--accent-text)}
+.tkPart>div{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
+.tkPlayers,.tkPerson,.tkOffer{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tkPerson{flex-wrap:nowrap;min-width:0}
+.tkOffer{justify-content:space-between}
+.tkOffer .small{flex:1 1 124px}
+.tkDecision summary{cursor:pointer;min-height:38px;line-height:1.45;padding:8px 0;font-weight:600}
+.tkDecision details[open] .tkPart,.tkResolve .tkReply{margin-top:8px}
+.tkWas{color:var(--mut)}
+.tkResult{border-top:1px solid var(--line);padding-top:10px}
+.tkConfirm{overflow-wrap:anywhere}
+.tkConfirm .dlga{display:flex;flex-wrap:wrap;gap:8px}
+.tkConfirm button,.tkOffer button{min-height:44px}
 .tkDecision .tkObjection{font-weight:600;color:var(--accent-text)}
 .tkDecisionTools{border-top:1px solid var(--line);padding-top:8px}
 .tkDecisionTools button,.tkReply button{white-space:normal;height:auto;min-height:40px;padding:7px 10px;line-height:1.25}

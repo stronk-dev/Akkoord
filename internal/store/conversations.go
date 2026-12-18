@@ -401,6 +401,9 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 				return nil, err
 			}
 			d.Target, d.Before, d.After = record.Target, record.Before, record.After
+			d.Review = record.Revision + 1
+			d.Method, d.DecidedBy, d.DecidedAt = record.Method, record.DecidedBy, record.DecidedAt
+			d.Volunteers = record.Volunteers
 			c.Decision = &d
 			if changed && c.Unread == 0 {
 				c.Unread = 1
@@ -521,6 +524,12 @@ func (s *Store) addVotes(ctx context.Context, m Member, cs []Conv) error {
 				}
 			}
 			d.Names = map[int64]string{}
+			if d.DecidedBy != 0 {
+				d.Names[d.DecidedBy] = names[d.DecidedBy]
+			}
+			for _, id := range d.Volunteers {
+				d.Names[id] = names[id]
+			}
 			for _, part := range []*SongPart{d.Before, &d.After} {
 				if part != nil {
 					for _, player := range part.Players {

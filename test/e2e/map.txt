@@ -680,6 +680,7 @@ internal/store/decision.go       consent
 internal/store/songroles.go      consent
 internal/store/conversations.go  consent
 internal/store/notices.go        consent
+web/src/app/partdecision.ts      consent
 web/src/app/threads.ts           consent
 web/src/app/overleg.ts           consent
 web/src/app/talkcss.ts           consent

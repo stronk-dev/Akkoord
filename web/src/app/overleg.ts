@@ -11,6 +11,7 @@ import { $, esc, api, app, toast, arm, inspector, closeInspector, on, nav, tier 
 import { reminderButton, sendReminder } from './reminders.ts';
 import { icon } from './icons.ts';
 import { shownVersion, versionList } from './versions.ts';
+import { decisionHtml, showArrangement, confirmResolution } from './partdecision.ts';
 import { songRoles } from './songroles.ts';
 import { onLive, onLiveOpen } from './live.ts';
 import { ago, isoLocal } from './quorum.ts';
@@ -144,39 +145,8 @@ async function promoAction(a: string, c: Msg | undefined, btn: HTMLElement) {
 }
 
 function deadlineText(t:Thread) {
-  return esc(new Date(t.decision!.deadline).toLocaleString('nl-NL',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}));
+  return esc(new Date(t.closed_at||t.decision!.deadline).toLocaleString('nl-NL',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}));
 }
-function decisionHtml(t:Thread) {
-  const d=t.decision!,g=byChoice(t.votes);
-  const mine=t.votes?.find(v=>v.member===app.me?.id)?.choice;
-  const open=d.state==='pending'&&Date.now()<d.deadline;
-  const part=(p:typeof d.after|undefined)=>{
-    if(!p)return 'Geen eigen afspraak';
-    const players=p.players.map(a=>(d.names[a.id]||'Oud-lid')+(a.offer?' (aanbod)':'')).join(', ');
-    return esc([p.label,p.instrument.toLowerCase()!==p.label.toLowerCase()?p.instrument:'',players||(p.state==='skip'?'Niet nodig':'Open'),p.cue].filter(Boolean).join(' · '));
-  };
-  const scope=d.target.event?'Alleen deze avond':d.target.set?'Alleen deze set':d.target.version?'Alleen deze versie':'Voor dit liedje';
-  const notice=d.state==='stale'?'De bezetting, het liedje of de toegang is gewijzigd. Controleer de huidige afspraak.':
-    d.state==='blocked'?'Het bezwaar staat nog open. De bezetting blijft zoals die was.':
-    d.state==='pending'?(open?(g.nee.length?'Bespreek het bezwaar hieronder. Zolang het blijft staan, verandert er niets.':'Geen bezwaar voor de deadline? Dan verandert de bezetting automatisch, ook zonder reactie.'):'De deadline is voorbij. De uitslag verschijnt zodra je weer verbinding hebt.'):'';
-  return `<section class="tkp tkDecision" data-state="${d.state}">
-    <div class="tkDecisionStatus"><strong>${esc(decisionLabel(t))}</strong><time datetime="${new Date(d.deadline).toISOString()}">${deadlineText(t)}</time></div>
-    <div class="small">${scope}</div>
-    <dl><dt>Vooraf</dt><dd>${part(d.before)}</dd><dt>Voorstel</dt><dd>${part(d.after)}</dd></dl>
-    ${notice?`<p>${notice}</p>`:''}
-    ${g.nee.length?`<p class="tkObjection">Bezwaar van ${esc(g.nee.map(v=>v.name).join(', '))}</p>`:''}
-    ${g.ja.length?`<p class="small">Akkoord · ${esc(g.ja.map(v=>v.name).join(', '))}</p>`:''}
-    ${open?`<div class="tkReply"><button data-vote="${mine==='ja'?'neutraal':'ja'}" aria-pressed="${mine==='ja'}">${mine==='ja'?'Akkoord intrekken':'Akkoord'}</button>
-      <button data-vote="${mine==='nee'?'neutraal':'nee'}" aria-pressed="${mine==='nee'}">${mine==='nee'?'Bezwaar intrekken':'Bezwaar'}</button></div>`:''}
-    <div class="tkDecisionTools">
-      <button class="sm" data-decision="home">${icon('users')} Bezetting</button>
-      <button class="sm" data-decision="${d.muted?'unmute':'mute'}" title="Meldingen en ongelezen berichten voor dit voorstel">${d.muted?'Dempen uit':'Dempen'}</button>
-      ${open&&t.created_by===app.me?.id?'<button class="sm" data-decision="withdraw">Voorstel intrekken</button>':''}
-      ${d.state==='applied'?'<button class="sm" data-decision="undo">Terugdraaien</button>':''}
-    </div>
-  </section>`;
-}
-
 function proposalHtml(t: Thread) {
   const st = state(t)!, g = byChoice(t.votes), mine = t.votes?.find(v => v.member === app.me?.id)?.choice, closed = !!t.closed_at;
   const songLink = t.song ? `<a href="/liedjes/${t.song}">${esc(t.song_title || 'liedje')}</a>` : '';
@@ -271,6 +241,7 @@ function draw(force = false) {
   // The conversation keeps its own state (composer, scroll): move it, never rebuild it.
   const keep = pane.kind === 'thread' && view?.el.isConnected && view.conv()?.id === pane.thread.id ? view.el : null;
   b.innerHTML = pane.kind === 'song' ? songHtml(pane) : pane.kind === 'thread' ? threadHtml(pane) : newHtml(pane);
+  if(pane.kind==='thread'&&pane.thread.decision)showArrangement(b,pane.thread);
   const slot = b.querySelector<HTMLElement>('.tkconv');
   if (!slot || pane.kind !== 'thread') { view?.destroy(); view = null; return }
   if (keep) { slot.replaceWith(keep); return }
@@ -379,13 +350,24 @@ async function onClick(e: MouseEvent) {
     const action=control.dataset.decision!;
     const th=p.thread;
     if(action==='home')return songRoles(th.decision!.target);
+    const review=Number(control.closest<HTMLElement>('[data-review]')?.dataset.review);
+    const identity=app.me;
+    if(action==='assign')return songRoles(th.decision!.target,undefined,false,{key:th.decision!.after.key,volunteers:th.decision!.volunteers??[]});
+    if(action==='apply'||action==='reject'){
+      if(review!==th.decision!.review){draw(true);return}
+      if(!await confirmResolution(th,action==='apply')||app.me!==identity)return;
+    }
     const send=async()=>{
       if(pane?.kind!=='thread'||pane.thread.id!==th.id||control.disabled)return;
       control.disabled=true;
-      const res=await api<Thread & {error?:string}>('POST',`/api/threads/${th.id}/decision`,{action});
+      const res=await api<Thread & {error?:string}>('POST',`/api/threads/${th.id}/decision`,{action,review});
       control.disabled=false;
       if(pane?.kind!=='thread'||pane.thread.id!==th.id)return;
-      if(res.ok){pane.thread=res.j;draw(true);reloadBand();refreshCounts();return}
+      if(res.ok){
+        pane.thread=res.j;draw(true);reloadBand();refreshCounts();
+        if(res.j.decision?.state==='stale')toast('Niet toegepast. Controleer de huidige bezetting.');
+        return;
+      }
       toast(res.j?.error==='stale'?'De bezetting is intussen gewijzigd. De nieuwere afspraak blijft staan.':res.status===409?'Het voorstel is intussen veranderd.':'Dit lukte niet. Controleer je verbinding.',5000);
       if(res.status===409)await openThread(th.id,p.back);
     };
@@ -483,6 +465,8 @@ async function castVote(t: Thread, choice: Choice) {
   const nt: Thread = r.ok ? r.j : r.j.current;
   if (pane?.kind === 'thread' && pane.thread.id === t.id) pane.thread = nt;
   if (!r.ok) toast('Dit voorstel is al afgesloten.');
+  else if(nt.decision?.state==='applied')toast('Iedereen akkoord. Bezetting bijgewerkt.',3500,'nod');
+  else if(nt.decision?.state==='pending'&&choice==='ja')toast('Je stem telt mee. De bezetting is nog niet gewijzigd.');
   else if (state(nt) === 'accepted' && state(t) !== 'accepted') toast('Aangenomen. Iemand kan het nu uitvoeren.', 6000, 'nod');
   if(pane?.kind==='thread' && pane.thread.id===t.id){
     draw(true);
@@ -574,6 +558,10 @@ export function initOverleg() {
   $('sInfo').before(b);
   overlegCss();
   onLive(async e => {
+    if(e.type==='changed'&&e.topic==='songroles'&&inspectorMine()&&pane?.kind==='thread'&&pane.thread.decision){
+      const body=document.getElementById('inspB');
+      if(body)showArrangement(body,pane.thread);
+    }
     if (e.type !== 'changed' || !['talk', 'agenda', 'songs'].includes(e.topic ?? '')) return;
     if (e.topic === 'songs') picks = null;
     refreshCounts();
@@ -586,7 +574,7 @@ export function initOverleg() {
     const p=pane;
     if(p?.kind==='thread'&&p.thread.decision){
       const res=await api<{thread:Thread}>('GET','/api/threads/'+p.thread.id);
-      if(res.ok && p===pane){p.thread=res.j;draw()}
+      if(res.ok && p===pane){p.thread=res.j.thread;draw()}
     }
     if(bandEl?.isConnected)void reloadBand();
   });

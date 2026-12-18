@@ -21,7 +21,7 @@ export interface SongRoles extends Target {
 }
 interface Edit { key:string; base:string; part:SongPart|null }
 const label:Record<Source,string> = {lineup:'Volgens bezetting',song:'Voor dit liedje',version:'Alleen deze versie',set:'Alleen deze set',event:'Alleen deze avond'};
-const path = (t:Target) => {
+export const songRolesPath = (t:Target) => {
   const params = new URLSearchParams();
   if (t.version) params.set('version',String(t.version));
   if (t.set) params.set('set',String(t.set));
@@ -158,7 +158,7 @@ let activeSong='', songSeq=0;
 let refreshSong:(()=>void)|undefined;
 export function showMyParts(target?:Target) {
   const box=document.getElementById('sMineParts')!;
-  const id=target && full()?owner()+'/'+path(target):'';
+  const id=target && full()?owner()+'/'+songRolesPath(target):'';
   if(activeSong===id)return;
   activeSong=id;
   box.hidden=true;box.textContent='';
@@ -166,8 +166,8 @@ export function showMyParts(target?:Target) {
   if(!id||!target)return;
   refreshSong=async()=>{
     const seq=++songSeq;
-    const r=await api<SongRoles>('GET',path(target),undefined,true);
-    if(seq!==songSeq||id!==activeSong||!full()||id!==owner()+'/'+path(target))return;
+    const r=await api<SongRoles>('GET',songRolesPath(target),undefined,true);
+    if(seq!==songSeq||id!==activeSong||!full()||id!==owner()+'/'+songRolesPath(target))return;
     const parts=r.ok?myParts(r.j):[];
     const active=r.ok?r.j.parts.filter(p=>p.state!=='skip'):[];
     const open=active.filter(p=>p.state==='open').length;
@@ -233,12 +233,12 @@ export function roleSummary(box:HTMLElement,set:number,event?:number){
   void refresh();
 }
 
-export async function songRoles(target:Target, fallback?:SongRoles, proposing=false){
+export async function songRoles(target:Target, fallback?:SongRoles, proposing=false, assign?:{key:string;volunteers:number[]}){
   if(!app.me||!full())return;
   const ticket=++opening;
   const me=app.me.id, identity=owner();
   const canEdit=tier()==='lid', volunteer=canEdit||!!(target.event||target.set);
-  const url=path(target);
+  const url=songRolesPath(target);
   const draft='akkoord.role.draft.'+app.me.workspace.slug+'.'+identity+'.'+url;
   const same=()=>owner()===identity&&full()&&ticket===opening;
   const result=await api<SongRoles>('GET',url);
@@ -357,7 +357,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
         const selected=player?player.offer?'offer':'yes':'';
         const options=[['','Speelt niet'],['yes','Afgesproken'],['offer','Aangeboden']];
         return `<div class="srChoice">
-          <span>${avatar(m,34)}<span id="srPerson${m.id}">${esc(name(r,m.id))}<small>${esc((m.roles??[]).join(' · '))}</small></span></span>
+          <span>${avatar(m,34)}<span id="srPerson${m.id}">${esc(name(r,m.id))}${assign?.key===key&&assign.volunteers.includes(m.id)?'<small>Wil dit spelen</small>':''}<small>${esc((m.roles??[]).join(' · '))}</small></span></span>
           <div class="seg" role="radiogroup" aria-labelledby="srPerson${m.id}">
             ${options.map(([value,text])=>`<label><input type="radio" name="player-${m.id}" data-member="${m.id}" value="${value}" ${selected===value?'checked':''}>${text}</label>`).join('')}
           </div></div>`;
@@ -369,7 +369,8 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
         <label><input type="radio" name="mode" value="later" ${proposing?'checked':''}>Voorstellen</label>
       </div>
       <div class="srDue" hidden><label class="dlgf">Bezwaar mogelijk tot<input type="datetime-local" name="deadline" value="${local}" disabled required></label>
-        <span class="small">Alleen leden zien het voorstel. Zonder bezwaar verandert de bezetting na dit tijdstip, ook als niet iedereen reageert.</span></div>`}
+        <strong data-preview></strong>
+        <span class="small">Alleen leden zien dit. Zodra alle leden akkoord zijn, gaat de wijziging in. Anders gebeurt dat op de deadline als er geen bezwaar is. Elk lid kan eerder beslissen, ook bij bezwaar.</span></div>`}
       <div role="alert" hidden></div>
       <div class="dlga"><button type="button" data-role="cancel">Annuleren</button><button type="submit" class="pri">Opslaan</button></div>
     </form>`;
@@ -383,6 +384,12 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
       const later=!!form.querySelector('[name=mode][value=later]:checked');
       form.querySelector<HTMLElement>('.srDue')!.hidden=deadline.disabled=!later;
       submit.textContent=later?'Voorstel plaatsen':'Opslaan';
+      if(later){
+        const selected=players();
+        form.querySelector<HTMLElement>('[data-preview]')!.textContent=selected.length?
+          selected.map(a=>name(r,a.id)+(a.offer?' (aanbod)':'')).join(', '):
+          form.querySelector<HTMLSelectElement>('[name=empty]')!.value==='skip'?'Deze partij is niet nodig.':'Open partij · je stelt nog geen speler voor.';
+      }
     };
     form.onchange=sync;sync();
     form.onsubmit=async e=>{
@@ -458,4 +465,9 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
   };
   draw();
   d.showModal();
+  if(assign&&canEdit&&!pending){
+    const current=r.parts.find(part=>part.key===assign.key);
+    if(current?.state==='open'&&result.ok)edit(current);
+    else draw('Controleer de huidige bezetting voordat je iemand kiest.');
+  }
 }

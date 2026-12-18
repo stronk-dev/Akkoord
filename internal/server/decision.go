@@ -35,12 +35,13 @@ func (s *server) decisionAction(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Action string `json:"action"`
+		Review int64  `json:"review"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
 	m := member(r)
-	c, err := s.st.DecisionAction(r.Context(), m, id, req.Action)
+	c, err := s.st.DecisionAction(r.Context(), m, id, req.Action, req.Review)
 	if errors.Is(err, store.ErrStale) {
 		writeErr(w, 409, "stale")
 		return
@@ -49,10 +50,10 @@ func (s *server) decisionAction(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
-	if req.Action == "undo" {
+	if req.Action == "undo" || req.Action == "apply" && c.Decision.State == "applied" {
 		s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "songroles", Path: "/api/songroles/" + strconv.FormatInt(c.Song, 10)})
 	}
-	if req.Action == "withdraw" || req.Action == "undo" {
+	if req.Action != "mute" && req.Action != "unmute" {
 		s.pingConv(r, c)
 	}
 	writeJSON(w, 200, c)
