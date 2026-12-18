@@ -5,6 +5,7 @@
 // results, Enter opens one in the app, Esc closes.
 
 import { $, esc, api, app, on, tier } from './core.ts';
+import { t as tr } from './i18n.ts';
 import { icon } from './icons.ts';
 import { takePills, type TakeCtx } from './takepills.ts';
 import { placeHits, land, type Place } from './places.ts';
@@ -12,10 +13,10 @@ import { placeHits, land, type Place } from './places.ts';
 interface Hit { place?: Place; kind: string; id: number; title: string; sub?: string; hit?: string; href: string; t?: number; take?: boolean; kept?: boolean; subtitle?: string; ctx?: TakeCtx }
 interface Res { q: string; groups: { kind: string; hits: Hit[] }[] }
 
-const HEAD: Record<string, [string, string]> = {
-  song: ['Liedjes', 'note'], setlist: ['Setlijsten', 'list'], event: ['Afspraken', 'calendar'],
-  recording: ['Opnames', 'listen'], conv: ['Overleg', 'chat'], collectie: ['Collecties', 'chords'], place: ['Pagina\'s en instellingen', 'sliders'],
-};
+const head = (): Record<string, [string, string]> => ({
+  song: [tr('rail.liedjes'), 'note'], setlist: [tr('rail.setlijsten'), 'list'], event: [tr('search.events'), 'calendar'],
+  recording: [tr('rail.opnames'), 'listen'], conv: [tr('rail.overleg'), 'chat'], collectie: [tr('search.collections'), 'chords'], place: [tr('search.places'), 'sliders'],
+});
 
 const CSS = `
 #srchBtn{background:none;border:0;color:#f4ece4;min-height:0;padding:4px;margin-left:auto;margin-right:2px}
@@ -78,15 +79,16 @@ async function run() {
 
 function draw(res: Res | null, failed = false) {
   hits = []; sel = 0;
-  if (!res) { list.innerHTML = '<p class="srnote small">Zoek in liedjes (ook de tekst), setlijsten, afspraken, opnames (markeringen en opmerkingen), Overleg en collecties, en in pagina’s en instellingen (bv. <i>pedaal</i>).</p>'; return }
-  if (failed) { list.innerHTML = '<p class="srnote small">Zoeken lukte niet. Probeer het opnieuw.</p>'; return }
-  if (!res.groups.length) { list.innerHTML = `<p class="srnote small">Niets gevonden voor “${esc(res.q)}”.</p>`; return }
+  if (!res) { list.innerHTML = `<p class="srnote small">${tr('search.intro')}</p>`; return }
+  if (failed) { list.innerHTML = `<p class="srnote small">${tr('search.failed')}</p>`; return }
+  if (!res.groups.length) { list.innerHTML = `<p class="srnote small">${tr('search.none', { q: esc(res.q) })}</p>`; return }
+  const heads = head();
   list.innerHTML = res.groups.map(g => {
-    const [head, ic] = HEAD[g.kind] ?? [g.kind, 'search'];
-    return `<h3 id="srh-${g.kind}">${head}</h3><div role="group" aria-labelledby="srh-${g.kind}">${g.hits.map(h => {
+    const [title, ic] = heads[g.kind] ?? [g.kind, 'search'];
+    return `<h3 id="srh-${g.kind}">${title}</h3><div role="group" aria-labelledby="srh-${g.kind}">${g.hits.map(h => {
       const i = hits.push(h) - 1;
       return `<a class="sropt" role="option" id="sro${i}" data-i="${i}" href="${esc(h.href)}" aria-selected="${i === 0}">${icon(ic)}<span><b>${esc(h.title)}</b>${h.subtitle ? ` <span class="tsub">${esc(h.subtitle)}</span>` : ''}
-        ${h.sub || (h.kept && !h.ctx) ? `<span class="small">${esc([h.sub, h.kept && !h.ctx ? 'bewaard' : ''].filter(Boolean).join(' · '))}</span>` : ''}${h.hit ? `<span class="small">${esc(h.hit)}</span>` : ''}${h.ctx ? takePills(h.ctx) : ''}</span></a>`;
+        ${h.sub || (h.kept && !h.ctx) ? `<span class="small">${esc([h.sub, h.kept && !h.ctx ? tr('search.kept') : ''].filter(Boolean).join(' · '))}</span>` : ''}${h.hit ? `<span class="small">${esc(h.hit)}</span>` : ''}${h.ctx ? takePills(h.ctx) : ''}</span></a>`;
     }).join('')}</div>`;
   }).join('');
   inp.setAttribute('aria-activedescendant', 'sro0');
@@ -107,15 +109,16 @@ export function initSearch() {
   const btn = Object.assign(document.createElement('button'), { id: 'srchBtn', hidden: true, type: 'button' });
   btn.setAttribute('aria-label', 'Zoeken');
   btn.dataset.tip = 'Zoeken (Ctrl/⌘ K)';
+  btn.dataset.i18nLabel = 'search.label'; btn.dataset.i18nTip = 'search.tip'; // localize() after the catalogue loads
   btn.innerHTML = icon('search');
   $('noticeBtn').before(btn);
   btn.onclick = () => openSearch();
   on('me', () => { btn.hidden = !app.me || app.me.tier === 'geen' }); // geen: in no band, nothing to search
 
   el = Object.assign(document.createElement('div'), { id: 'srch', hidden: true });
-  el.innerHTML = `<div class="srbox" role="dialog" aria-modal="true" aria-label="Zoeken">
-    <div class="srin">${icon('search')}<input type="search" placeholder="Zoeken in de band…" aria-label="Zoeken" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="srList"><kbd>Esc</kbd></div>
-    <div class="srlist" id="srList" role="listbox" aria-label="Resultaten"></div></div>`;
+  el.innerHTML = `<div class="srbox" role="dialog" aria-modal="true" aria-label="Zoeken" data-i18n-label="search.label">
+    <div class="srin">${icon('search')}<input type="search" placeholder="Zoeken in de band…" aria-label="Zoeken" data-i18n-ph="search.ph" data-i18n-label="search.label" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="srList"><kbd>Esc</kbd></div>
+    <div class="srlist" id="srList" role="listbox" aria-label="Resultaten" data-i18n-label="search.results"></div></div>`;
   document.body.append(el);
   inp = el.querySelector('input')!; list = el.querySelector('.srlist')!;
   inp.oninput = () => { clearTimeout(timer); timer = window.setTimeout(run, 160) };

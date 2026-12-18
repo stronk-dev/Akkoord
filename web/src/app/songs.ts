@@ -2,6 +2,7 @@
 // grepenset (chord -> grip, optionally per section). Read mode shows the chord
 // strip and the sheet; tapping any chord opens the library for it in the inspector.
 
+import { t as tr, tn, locale } from './i18n.ts';
 import { parseSong, arranged, sameHead, type Song } from '../song/parse.ts';
 import { stageFit, paperFit, type StageFrame } from '../song/stage.ts';
 import { paper, headRows, PRINT, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
@@ -76,19 +77,23 @@ export function statusFromText(v = ''): string | null {
   return null;
 }
 const STATUS_IC: Record<string, string> = { uitzoeken: 'search', suggestie: 'bulb', oefenen: 'repeat', klaar: 'check' };
-const STATUS_HINT: Record<string, string> = {
-  suggestie: 'Idee: zullen we dit doen? Proberen we het op de volgende jam.',
-  uitzoeken: 'We doen hem, maar er moet nog veel gebeuren: vorm, akkoorden, wie speelt en zingt wat.',
-  oefenen: 'De vorm staat; nu samen oefenen tot het zit.',
-  klaar: 'Speelklaar: kan op de setlist.',
-};
+/** The statuses on screen, in the interface language (STATUSES stays Dutch: it is written into song text). */
+const statusNames = (): Record<string, string> => ({ suggestie: tr('songs.stSuggestie'), uitzoeken: tr('songs.stUitzoeken'), oefenen: tr('songs.stOefenen'), klaar: tr('songs.stKlaar') });
+const statusName = (s: string) => statusNames()[s] ?? s;
+const statusHints = (): Record<string, string> => ({
+  suggestie: tr('songs.stSuggestieHint'),
+  uitzoeken: tr('songs.stUitzoekenHint'),
+  oefenen: tr('songs.stOefenenHint'),
+  klaar: tr('songs.stKlaarHint'),
+});
 let setStatus: (v: string, undoable?: boolean) => void = () => {};
 function statusMenu() {
   const b = $('sState'), r = b.getBoundingClientRect();
   document.querySelector('.smenu')?.remove();
   const m = document.createElement('div');
   m.className = 'pop smenu'; m.setAttribute('role', 'menu');
-  m.innerHTML = `<div class="popDismiss"><b>Status</b><button type="button" role="menuitem" aria-label="Sluiten">${icon('x')}</button></div>` + STATUSES.map(([k, l]) => `<button role="menuitemradio" aria-checked="${b.dataset.v === k}" class="${b.dataset.v === k ? 'on' : ''}" data-status="${k}">${icon(STATUS_IC[k])}<b>${l}</b><span class="small">${STATUS_HINT[k]}</span></button>`).join('');
+  const hints = statusHints();
+  m.innerHTML = `<div class="popDismiss"><b>${tr('songs.status')}</b><button type="button" role="menuitem" aria-label="${tr('common.close')}">${icon('x')}</button></div>` + STATUSES.map(([k]) => `<button role="menuitemradio" aria-checked="${b.dataset.v === k}" class="${b.dataset.v === k ? 'on' : ''}" data-status="${k}">${icon(STATUS_IC[k])}<b>${statusName(k)}</b><span class="small">${hints[k]}</span></button>`).join('');
   document.body.append(m);
   placePopup(m, r.left, r.bottom + 6);
   const close = (e?: Event) => { if (e && m.contains(e.target as Node)) return; m.remove(); document.removeEventListener('mousedown', close) };
@@ -465,7 +470,7 @@ function drawHead() {
   st.hidden = !info;
   if (info && st.dataset.v !== info.status) {
     st.dataset.v = info.status;
-    st.innerHTML = `<span class="k">Status</span>${icon(STATUS_IC[info.status], '')}<span>${statusLabel(info.status)}</span>${icon('down')}`;
+    st.innerHTML = `<span class="k">${tr('songs.status')}</span>${icon(STATUS_IC[info.status], '')}<span>${statusName(info.status)}</span>${icon('down')}`;
     st.querySelector('.ic')!.classList.add('st');
   }
   showMyParts(info ? {song:info.id,version:shownVersion()?.id} : undefined);
@@ -504,12 +509,12 @@ function drawMine() {
   $('sMine').dataset.tip = `Je bekijkt dit liedje ${mine.semis ? `${fmtSemis(mine.semis)}${key ? ` (${key} → ${transposeKey(key, mine.semis)})` : ''}` : 'met een eigen capo'}. Alleen jij ziet dit, op al je apparaten; de band ziet het liedje zoals het is.`;
   const gig=sheetGig();
   $('sApply').hidden = !on || !mine.semis || !!viewing || !!gig;
-  $('sApply').textContent = cur?.kind === 'band' ? 'Toepassen voor de band…' : 'Toepassen op het liedje…';
+  $('sApply').textContent = tr(cur?.kind === 'band' ? 'songs.applyBand' : 'songs.applySong');
   $('tryBar').hidden = !trying;
   $('vSongs').classList.toggle('trying', !!trying);
   if (trying) {
     $('tryT').textContent = `Je probeert ${fmtSemis(trying.semis)}${key ? ` (${transposeKey(key, -trying.semis)} → ${key})` : ''}. Grepen schuiven mee. Nog niets opgeslagen.`;
-    $('tryApply').textContent = cur?.kind === 'band' ? 'Toepassen voor de band' : 'Toepassen op het liedje';
+    $('tryApply').textContent = tr(cur?.kind === 'band' ? 'songs.tryApplyBand' : 'songs.tryApplySong');
   }
   // The editor is paused while I look at another key: typing there would edit the band's key.
   const paused = (on || !!gig) && !viewing;
@@ -610,27 +615,27 @@ function drawList() {
   const q = $<HTMLInputElement>('sFind').value.trim().toLowerCase();
   const match = (t: string) => !q || t.toLowerCase().includes(q);
   const item = (key: string, title: string, sub: string, on: boolean, st = '', sample = false, versions = 0) =>
-    `<li><button data-k="${key}" class="${on ? 'cur' : ''}">${st ? `<i class="dot st-${st}" title="${statusLabel(st)}"></i>` : ''}<b>${esc(title || 'Naamloos')}${sample ? SAMPLE_PILL : ''}${versions > 1 ? `<span class="vercount" title="${versions} versies van dit liedje">${versions} versies</span>` : ''}</b><span class="small">${esc(sub)}</span></button>${key.startsWith('b') ? `<button class="songMenu" data-song-menu="${key.slice(1)}" aria-haspopup="menu" aria-label="Acties voor ${esc(title)}">${icon('dots')}</button>` : ''}</li>`;
+    `<li><button data-k="${key}" class="${on ? 'cur' : ''}">${st ? `<i class="dot st-${st}" title="${statusName(st)}"></i>` : ''}<b>${esc(title || tr('songs.untitled'))}${sample ? samplePill() : ''}${versions > 1 ? `<span class="vercount" title="${tn('songs.versionsOf', versions)}">${tn('songs.versions', versions)}</span>` : ''}</b><span class="small">${esc(sub)}</span></button>${key.startsWith('b') ? `<button class="songMenu" data-song-menu="${key.slice(1)}" aria-haspopup="menu" aria-label="${tr('songs.actionsFor', { title: esc(title) })}">${icon('dots')}</button>` : ''}</li>`;
   let h = '';
   if (app.me) {
-    $('sFilter').innerHTML = [['', 'Alle'], ...STATUSES].map(([k, l]) => `<button class="sm${view.filter === k ? ' on' : ''}" data-f="${k}">${l}${k ? ` <span class="small">${band.filter(b => b.status === k).length}</span>` : ''}</button>`).join('') + staleChip(view.filter) + bareChip(view.filter);
+    $('sFilter').innerHTML = [['', tr('songs.all')], ...STATUSES.map(([k]) => [k, statusName(k)])].map(([k, l]) => `<button class="sm${view.filter === k ? ' on' : ''}" data-f="${k}">${l}${k ? ` <span class="small">${band.filter(b => b.status === k).length}</span>` : ''}</button>`).join('') + staleChip(view.filter) + bareChip(view.filter);
     const stale = staleList(view.filter, band.filter(s => match(s.title + ' ' + s.artist)), drawList);
     const bare = bareList(view.filter, band.filter(s => match(s.title + ' ' + s.artist)), drawList);
     const bs = stale?.map(x => x.song) ?? bare ?? band.filter(s => match(s.title + ' ' + s.artist) && (!view.filter || s.status === view.filter))
-      .sort((a, b) => (a.title || '').localeCompare(b.title || '', 'nl'));
+      .sort((a, b) => (a.title || '').localeCompare(b.title || '', locale()));
     if (!q && !view.filter) h += dupeHint();
     if (bare && full()) h += bareBar(bs.length);
     h += `<ul>` + (bs.map((s, i) => item('b' + s.id, s.title, [s.artist, s.key, stale?.[i].sub].filter(Boolean).join(' · '), cur?.kind === 'band' && cur.id === s.id, s.status, s.sample, s.versions ?? 0)).join('') ||
-      (bare && bareLoading() ? '<li class="small pad">Liedjes nalopen…</li>' : band.length ? '<li class="small pad">Niets gevonden.</li>' : `<li class="emptyl"><akkoord-mascot follow></akkoord-mascot><span>Nog geen liedjes. Maak de eerste!</span>${tier() === 'lid' ? `<button class="sm" data-smp="add" data-tip="Een paar liedjes uit het publieke domein, met akkoorden, een gegenereerde begeleiding om mee te spelen en te zingen, en een voorbeeldsessie in Opnames. Weg te halen met één klik.">${icon('plus')} Voorbeeldliedjes toevoegen</button>` : ''}</li>`)) + '</ul>';
+      (bare && bareLoading() ? `<li class="small pad">${tr('songs.checking')}</li>` : band.length ? `<li class="small pad">${tr('songs.nothingFound')}</li>` : `<li class="emptyl"><akkoord-mascot follow></akkoord-mascot><span>${tr('songs.emptyFirst')}</span>${tier() === 'lid' ? `<button class="sm" data-smp="add" data-tip="${tr('songs.samplesAddTip')}">${icon('plus')} ${tr('songs.samplesAdd')}</button>` : ''}</li>`)) + '</ul>';
     // Samples: one click takes them all out again (lid only, like adding).
-    if (band.some(s => s.sample) && tier() === 'lid') h += `<p class="small smp-row">${SAMPLE_PILL} Voorbeeldliedjes uit het publieke domein. <button class="sm" data-smp="remove" data-tip="Haalt alle voorbeeldliedjes, hun begeleiding en de voorbeeldsessie weg">Voorbeelden verwijderen</button></p>`;
+    if (band.some(s => s.sample) && tier() === 'lid') h += `<p class="small smp-row">${samplePill()} ${tr('songs.samplesNote')} <button class="sm" data-smp="remove" data-tip="${tr('songs.samplesRemoveTip')}">${tr('songs.samplesRemove')}</button></p>`;
   } else $('sFilter').innerHTML = '';
   const ls = local.filter(s => match(s.body.slice(0, 200)));
   if (ls.length || !app.me) {
-    h += `<h3>Op dit apparaat</h3><ul>` + (ls.map(s => {
+    h += `<h3>${tr('songs.onDevice')}</h3><ul>` + (ls.map(s => {
       const p = parseSong(s.body);
       return item('l' + s.lid, p.title, p.artist, cur?.kind === 'local' && cur.lid === s.lid);
-    }).join('') || '<li class="small pad">Nog geen liedjes.</li>') + '</ul>';
+    }).join('') || `<li class="small pad">${tr('songs.none')}</li>`) + '</ul>';
   }
   $('sList').innerHTML = h;
   talkDots($('sList'));
@@ -2091,26 +2096,26 @@ function chordFromEvent(e: Event): { sym: string; sec: string | null } | null {
 function addItems(): CtxItem[] {
   const via = (id: string) => () => $(id).click();
   return [
-    ...($('sLookup').hidden ? [] : [{ label: 'Opzoeken', icon: 'search', hint: 'Artiest en titel; tekst en akkoorden ophalen, eerst een voorbeeld', run: via('sLookup') }]),
-    { label: 'Leeg liedblad', icon: 'pencil', hint: 'Zelf schrijven of overtikken', run: via('sNew') },
-    { label: 'Plakken of bestand', icon: 'page', hint: 'Tekst, ChordPro of audio van één liedje', run: via('sImport') },
-    ...($('sBulk').hidden ? [] : [{ label: 'Hele map of zip', icon: 'archive', hint: 'Al je liedjes in één keer naar de band (verhuizen)', run: via('sBulk') }]),
+    ...($('sLookup').hidden ? [] : [{ label: tr('songs.addLookup'), icon: 'search', hint: tr('songs.addLookupHint'), run: via('sLookup') }]),
+    { label: tr('songs.addBlank'), icon: 'pencil', hint: tr('songs.addBlankHint'), run: via('sNew') },
+    { label: tr('songs.addPaste'), icon: 'page', hint: tr('songs.addPasteHint'), run: via('sImport') },
+    ...($('sBulk').hidden ? [] : [{ label: tr('songs.addFolder'), icon: 'archive', hint: tr('songs.addFolderHint'), run: via('sBulk') }]),
   ];
 }
-const SAMPLE_PILL = '<span class="smp" data-tip="Voorbeeld: een liedje uit het publieke domein om Akkoord mee te leren kennen">Voorbeeld</span>';
+const samplePill = () => `<span class="smp" data-tip="${tr('songs.sampleTip')}">${tr('songs.sample')}</span>`;
 /** Voorbeeldliedjes: add the curated public-domain set (POST /api/songs/samples) or remove all of them. */
 function samples(what: 'add' | 'remove', btn: HTMLButtonElement) {
-  if (what === 'remove') arm(btn, 'Zeker? Alles van de voorbeelden gaat weg', () => void runSamples(what, btn));
+  if (what === 'remove') arm(btn, tr('songs.samplesSure'), () => void runSamples(what, btn));
   else void runSamples(what, btn);
 }
 async function runSamples(what: 'add' | 'remove', btn: HTMLButtonElement) {
   btn.disabled = true;
   const r = await api<{ added?: number; tracks?: number; session?: boolean; songs?: number; recordings?: number }>(what === 'add' ? 'POST' : 'DELETE', '/api/songs/samples');
   btn.disabled = false;
-  if (!r.ok) { toast(r.status === 403 ? 'Alleen leden van de band kunnen voorbeelden toevoegen of weghalen.' : 'Dat lukte niet. Probeer het zo nog eens.', 4000, 'shake'); return }
+  if (!r.ok) { toast(tr(r.status === 403 ? 'songs.samplesOnlyLid' : 'songs.failedRetry'), 4000, 'shake'); return }
   await refreshList();
-  if (what === 'add') toast(`${r.j.added} voorbeeldliedjes toegevoegd${r.j.tracks ? ', met begeleiding om mee te spelen en te zingen' : ''}${r.j.session ? '. In Opnames staat een voorbeeldsessie' : ''}.`, 5000, 'strum');
-  else toast('De voorbeelden zijn weg.', 3000, 'nod');
+  if (what === 'add') toast(`${tn('songs.samplesAdded', r.j.added ?? 0)}${r.j.tracks ? tr('songs.samplesTracks') : ''}${r.j.session ? tr('songs.samplesSession') : ''}.`, 5000, 'strum');
+  else toast(tr('songs.samplesGone'), 3000, 'nod');
 }
 
 function bind() {
@@ -2137,7 +2142,7 @@ function bind() {
   });
   $('sFind').addEventListener('input', drawList);
   $('sNew').onclick = () => create(NEW_SONG);
-  $('sAdd').onclick = () => menu($('sAdd'), addItems(), 'Liedje toevoegen');
+  $('sAdd').onclick = () => menu($('sAdd'), addItems(), tr('songs.addLabel'));
   $('sBack').onclick = () => { showSong(false); history.pushState(null, '', '/liedjes') };
   bindPanes(); drawPanes();
   bindMatrix();
@@ -2183,8 +2188,8 @@ function bind() {
     }
     if (r.ok) {
       const i = band.findIndex(b => b.id === id); if (i >= 0) band[i] = r.j; drawList(); drawHead();
-      if (undoable && prev && prev !== r.j.status) undoToast(`Status: ${statusLabel(r.j.status)}, voor de band.`, () => { if (cur?.kind === 'band' && cur.id === id) setStatus(prev, false) });
-      else toast(`Status: ${statusLabel(r.j.status)}.`, 4000, 'nod');
+      if (undoable && prev && prev !== r.j.status) undoToast(tr('songs.statusBand', { status: statusName(r.j.status) }), () => { if (cur?.kind === 'band' && cur.id === id) setStatus(prev, false) });
+      else toast(tr('songs.statusSet', { status: statusName(r.j.status) }), 4000, 'nod');
     }
     else toast('Status opslaan lukte niet.', 5000, 'shake');
   };

@@ -18,6 +18,7 @@
 // Bodies are plain text: convtext.ts escapes them. Who may read what is
 // decided on the server (Store.CanSeeConversation).
 
+import { t as tr } from './i18n.ts';
 import { esc, api, app, owner, toast, copy, onCtx, menu, nav, full, bp, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
@@ -89,6 +90,9 @@ const FMT: [key: string, label: string, html: string, keys: string][] = [
   ['code', 'Code', '<code>&lt;/&gt;</code>', 'Ctrl+E'], ['pre', 'Codeblok', '<code>{ }</code>', ''], ['quote', 'Citaat', '<span class="q">❝</span>', ''],
   ['ul', 'Lijst', icon('list'), ''], ['ol', 'Genummerde lijst', '<span class="ol">1.</span>', ''], ['link', 'Link', icon('link'), 'Ctrl+K'],
 ];
+/** The format buttons' names in the interface language (FMT keeps the Dutch for reference). */
+const fmtNames = (): Record<string, string> => ({ b: tr('talk.fmtBold'), i: tr('talk.fmtItalic'), s: tr('talk.fmtStrike'), code: tr('talk.fmtCode'), pre: tr('talk.fmtCodeBlock'),
+  quote: tr('talk.fmtQuote'), ul: tr('talk.fmtList'), ol: tr('talk.fmtNumbered'), link: tr('talk.fmtLink') });
 
 type Ac = { kind: 'mention'; start: number; q: string; list: Person[]; i: number } | { kind: 'emoji'; start: number; q: string; list: Emoji[]; i: number };
 
@@ -168,27 +172,27 @@ class View implements ConvView {
 
   shell() {
     const c = this.info!, closed = !!c.archived_at, cards = c.scope !== 'aanhang' && c.scope !== 'direct' && full(); // aanhang cards nothing; a 1-on-1 is text only (band material stays in the band)
-    const draft = (() => { try { return localStorage.getItem(this.draftKey) ?? '' } catch { return '' } })();
+    const draft = (() => { try { return localStorage.getItem(this.draftKey) ?? '' } catch { return '' } })(), names = fmtNames();
     this.el.innerHTML = `<div class="cv" data-conv="${c.id}">
       <div class="cvtop"></div>
-      <ol class="cvl" role="log" aria-label="Berichten" tabindex="0"></ol>
+      <ol class="cvl" role="log" aria-label="${tr('talk.messages')}" tabindex="0"></ol>
       <div class="cvdock">
-        <button type="button" class="cvjump" data-a="latest" hidden>${icon('down')} <span>Naar nieuwste</span></button>
-        ${closed ? `<p class="small cvclosed">${icon('archive')} ${c.gone ? 'Deze persoon gebruikt Akkoord niet meer: er kan niets meer bij.' : 'Gearchiveerd: er kan niets meer bij.'}</p>` : `<form class="cvf" aria-label="Bericht schrijven">
+        <button type="button" class="cvjump" data-a="latest" hidden>${icon('down')} <span>${tr('talk.latest')}</span></button>
+        ${closed ? `<p class="small cvclosed">${icon('archive')} ${tr(c.gone ? 'talk.closedGone' : 'talk.closedArchived')}</p>` : `<form class="cvf" aria-label="${tr('talk.write')}">
           ${this.o.composerTop?.() ?? ''}
           <div class="cvctx" hidden></div>
           <div class="cvbox">
-            <div class="cvtools" role="toolbar" aria-label="Opmaak">
-              <span class="cvfmt">${FMT.map(([k, l, h, keys]) => `<button type="button" class="cvtb" data-fmt="${k}" aria-label="${l}" data-tip="${l}${keys ? ` (${keys.replace('Ctrl', navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl')})` : ''}">${h}</button>`).join('')}</span>
-              <button type="button" class="cvtb cvaa" data-a="fmt" aria-label="Opmaak tonen" aria-expanded="false" data-tip="Opmaak">Aa</button>
-              <button type="button" class="cvtb" data-a="emoji" aria-label="Emoji" data-tip="Emoji (of typ :naam:)">${icon('smile')}</button>
-              ${cards ? `<button type="button" class="cvtb cvshare" data-a="share" data-tip="Een liedje, setlijst, afspraak of opname delen als kaart">${icon('share')}<span>Delen…</span></button>` : ''}
+            <div class="cvtools" role="toolbar" aria-label="${tr('talk.format')}">
+              <span class="cvfmt">${FMT.map(([k, , h, keys]) => `<button type="button" class="cvtb" data-fmt="${k}" aria-label="${names[k]}" data-tip="${names[k]}${keys ? ` (${keys.replace('Ctrl', navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl')})` : ''}">${h}</button>`).join('')}</span>
+              <button type="button" class="cvtb cvaa" data-a="fmt" aria-label="${tr('talk.formatShow')}" aria-expanded="false" data-tip="${tr('talk.format')}">Aa</button>
+              <button type="button" class="cvtb" data-a="emoji" aria-label="Emoji" data-tip="${tr('talk.emojiTip')}">${icon('smile')}</button>
+              ${cards ? `<button type="button" class="cvtb cvshare" data-a="share" data-tip="${tr('talk.shareTip')}">${icon('share')}<span>${tr('talk.share')}</span></button>` : ''}
             </div>
-            <div class="cvta"><textarea name="t" rows="1" maxlength="4000" enterkeyhint="${touch() ? 'enter' : 'send'}" placeholder="${esc(this.o.placeholder ?? `Bericht aan ${c.title || 'het gesprek'}`)}" aria-label="Bericht" aria-describedby="cvhint${c.id}">${esc(draft)}</textarea>
-              <button class="pri cvsend" aria-label="Versturen" data-tip="Versturen">${icon('send')}</button></div>
+            <div class="cvta"><textarea name="t" rows="1" maxlength="4000" enterkeyhint="${touch() ? 'enter' : 'send'}" placeholder="${esc(this.o.placeholder ?? tr('talk.messageTo', { name: c.title || tr('talk.theConversation') }))}" aria-label="${tr('talk.message')}" aria-describedby="cvhint${c.id}">${esc(draft)}</textarea>
+              <button class="pri cvsend" aria-label="${tr('talk.send')}" data-tip="${tr('talk.send')}">${icon('send')}</button></div>
             <div class="cvac pop" role="listbox" hidden></div>
           </div>
-          <p class="cvhint small" id="cvhint${c.id}">${touch() ? '' : '<b>Enter</b> verstuurt · <b>Shift+Enter</b> nieuwe regel · <b>**vet**</b> <i>*cursief*</i> <code>`code`</code> · @naam · :emoji:'}</p>
+          <p class="cvhint small" id="cvhint${c.id}">${touch() ? '' : tr('talk.hint')}</p>
         </form>`}
       </div>
     </div>`;
@@ -229,7 +233,7 @@ class View implements ConvView {
       const prev = this.list[i - 1];
       out += this.msgHtml(m, i !== nu && continues(prev, m));
     });
-    ul.innerHTML = out || `<li class="small cvempty">${esc(this.o.empty ?? 'Nog geen berichten.')}</li>`;
+    ul.innerHTML = out || `<li class="small cvempty">${esc(this.o.empty ?? tr('talk.noMessages'))}</li>`;
     if (focused) ul.querySelector<HTMLElement>(`li[data-c="${focused}"]`)?.focus({ preventScroll: true });
     this.io?.disconnect();
     const more = top.querySelector('.cvmore');

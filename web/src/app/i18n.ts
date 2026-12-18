@@ -76,10 +76,31 @@ export function t(key: string, params?: Record<string, string | number>): string
   const s = lookup(chain, key) ?? key;
   return format(active === 'xx' ? pseudo(s) : s, params);
 }
+/** Whether the catalogue has a message for key (else t() shows the key). */
+export const has = (key: string) => lookup(chain, key) !== undefined;
 /** A plural message: key_one / key_other (/ key_many) with {n}. */
 export function tn(key: string, n: number, params: Record<string, string | number> = {}): string {
   const k = pluralKey(active === 'xx' ? 'nl' : active, key, n);
   return t(lookup(chain, k) !== undefined ? k : key + '_other', { n, ...params });
+}
+
+/** The shell's static markup (web/app.html) in the active language: data-i18n="<key>"
+ *  replaces the element's own text (not its icons or badges), data-i18n-tip,
+ *  data-i18n-label, data-i18n-ph and data-i18n-title the attribute. The markup is the
+ *  Dutch source (a unit test keeps it equal to nl.json), so Dutch changes nothing. */
+export function localize(root: ParentNode) {
+  if (active === 'nl') return;
+  for (const el of root.querySelectorAll<HTMLElement>('[data-i18n],[data-i18n-tip],[data-i18n-label],[data-i18n-ph],[data-i18n-title]')) {
+    const d = el.dataset;
+    if (d.i18n) {
+      const n = [...el.childNodes].find(n => n.nodeType === 3 && n.textContent!.trim());
+      if (n) n.textContent = n.textContent!.replace(/\S(?:[\s\S]*\S)?/, () => t(d.i18n!));
+    }
+    if (d.i18nTip) d.tip = t(d.i18nTip);
+    if (d.i18nLabel) el.setAttribute('aria-label', t(d.i18nLabel));
+    if (d.i18nPh) el.setAttribute('placeholder', t(d.i18nPh));
+    if (d.i18nTitle) el.title = t(d.i18nTitle);
+  }
 }
 
 /** Time of day (14:05) in the active locale. */

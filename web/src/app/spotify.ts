@@ -5,6 +5,7 @@
 // The server keeps the tokens and talks to Spotify; the page only ever sees
 // dates, states and the playlist's public link.
 
+import { t } from './i18n.ts';
 import { api, app, esc, toast, uid, modal, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { reauth } from './security.ts';
@@ -78,7 +79,7 @@ export function spotifyHtml(): string {
       ${share}
       <div class="row"><button class="pri" data-sp="link"${full || !s.ready ? ' disabled' : ''}>${s.state === 'expired' ? 'Opnieuw koppelen' : 'Spotify koppelen'}</button><span class="small">${!s.ready ? 'Spotify is op deze server nu niet beschikbaar.' : full ? 'Alle plekken zijn bezet. Vraag de beheerder.' : 'Plekken: ' + seats}</span></div>`;
   }
-  return `<h3 id="diensten">Diensten</h3><div class="field spcard" data-field="spotify"><span>Spotify</span>${body}</div>`;
+  return `<h3 id="diensten">${t('set.services')}</h3><div class="field spcard" data-field="spotify"><span>Spotify</span>${body}</div>`;
 }
 
 /** Load the state, then redraw the settings page. */

@@ -12,6 +12,7 @@
 // The global switch, "Tips op het juiste moment", lives in Ik →
 // Instellingen (momentSwitchHtml / wireMomentSwitch below).
 
+import { t } from './i18n.ts';
 import { esc, api, toast, app, nav, owner, full } from './core.ts';
 import { onLive } from './live.ts';
 import { songRoles } from './songroles.ts';
@@ -204,7 +205,7 @@ let switchOn: boolean | null = null;
 export function momentSwitchHtml() {
   if (!app.me) return '';
   const on = switchOn ?? true;
-  return `<h3>Tips</h3><div class="field" data-field="moments"><span>Tips op het juiste moment</span>
+  return `<h3>${t('set.tips')}</h3><div class="field" data-field="moments"><span>Tips op het juiste moment</span>
     <div class="seg"><button class="${on ? 'on' : ''}" data-moments="1">Ja</button><button class="${on ? '' : 'on'}" data-moments="0">Nee</button></div>
     <span class="small">Een tip boven je liedjes over de scene of jullie voorbereiding. Ook bij de repetitie zie je wat nog openstaat. Nooit als melding of pushbericht. Geldt voor al je bands.</span></div>`;
 }

@@ -12,6 +12,7 @@
 //   browser maker's push service carries an encrypted message it cannot read.
 // - Never moment cards, digests or anything promotional: the server gives
 //   those no alert at all.
+import { t } from './i18n.ts';
 import { api, app, band, here, nav, load, store, on, esc, toast } from './core.ts';
 import { onLive, keepInBackground, reopenLive } from './live.ts';
 import { icon } from './icons.ts';
@@ -197,7 +198,7 @@ export function initNotify() {
 /** "Meldingen op dit apparaat" (ik.ts puts it under Dit apparaat). */
 export function notifyHtml(): string {
   const p = pref(), perm = permission();
-  const head = `<h3 id="ntHead">Meldingen op dit apparaat</h3>`;
+  const head = `<h3 id="ntHead">${t('set.notifyH')}</h3>`;
   if (!app.me) return head + `<p class="small" id="ntNote">Meld je aan om meldingen te krijgen.</p>`;
   if (!supported()) return head + `<p class="small" id="ntNote">Deze browser kan geen meldingen tonen.</p>`;
   const on = p.on && perm === 'granted';
