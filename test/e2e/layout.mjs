@@ -145,7 +145,7 @@ try {
       return {rows:rows.length, strings:rows[1].querySelectorAll('.ak-sl').length, frets:document.querySelectorAll('#pages .ak-sf').length,
         bars:document.querySelectorAll('#pages .ak-sb').length, arcs:document.querySelectorAll('#pages .ak-sc').length,
         mutes:document.querySelectorAll('#pages .ak-sx').length, pm:!!document.querySelector('#pages .ak-sa'),
-        alt:rows.filter(r=>r.dataset.r).map(r=>r.querySelector('.ak-sr').textContent).join('\n')===src.join('\n'),
+        alt:rows.filter(r=>r.dataset.r).map(r=>r.querySelector('.ak-sr').textContent).join('|')===src.join('|'),
         lone:[...document.querySelectorAll('#pages .ak-tb:not(.ak-st)')].map(r=>r.textContent).join(),
         chordOver:(()=>{const c=document.querySelector('#pages .ak-cl .ak-c'), f=Math.min(...[...document.querySelectorAll('#pages .ak-sf')].map(x=>x.getBoundingClientRect().left));
           return c ? Math.round(c.getBoundingClientRect().left-f) : null})(),
