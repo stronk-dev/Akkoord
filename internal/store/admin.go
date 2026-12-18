@@ -187,9 +187,8 @@ func (s *Store) SetNumber(ctx context.Context, a Actor, key string, n int) error
 	switch {
 	case key == keyBandsPerWeek && n >= 0 && n <= 100:
 	case key == keyPowBits && n >= 8 && n <= 28:
-	case key == keyReleaseMax && n >= 1 && n <= 10000:
 	default:
-		return fmt.Errorf("bands_per_week 0–100, pow_bits 8–28 or release_max 1–10000")
+		return fmt.Errorf("bands_per_week 0–100 or pow_bits 8–28")
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if err := s.setSetting(ctx, tx, key, strconv.Itoa(n)); err != nil {

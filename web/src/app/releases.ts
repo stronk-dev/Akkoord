@@ -126,14 +126,13 @@ export function releaseDialog(take: TakeRef, rel?: Release, covers = true): Prom
       if (coverPick !== 'image') body.cover = coverPick;
       if (!rel) body.recording = take.id;
       save.disabled = true;
-      const r = await api<Release & { lyrics?: boolean; covers?: boolean; own_work?: boolean; release?: number; limit?: number }>(rel ? 'PUT' : 'POST', rel ? `/api/band/releases/${rel.id}` : '/api/band/releases', body);
+      const r = await api<Release & { lyrics?: boolean; covers?: boolean; own_work?: boolean; release?: number }>(rel ? 'PUT' : 'POST', rel ? `/api/band/releases/${rel.id}` : '/api/band/releases', body);
       save.disabled = false;
       if (!r.ok) {
         const j = r.j;
         if (j?.lyrics) { toast('Geen songtekst in de toelichting: daar staat een regel uit het liedje in.', 7000, 'shake'); el<HTMLTextAreaElement>('note').focus(); return }
         toast(j?.covers ? 'Op deze server blijft een cover bij jullie aanhang.' : j?.own_work ? 'Downloaden kan alleen bij eigen werk.'
           : r.status === 409 && j?.release ? 'Deze take is al uitgebracht. Bewerk die uitgave onder Band, Profiel.'
-          : r.status === 409 && j?.limit ? `Jullie hebben al ${j.limit} uitgaven. Trek er eerst een in.`
           : r.status === 403 ? 'Alleen leden brengen iets uit.' : 'Dat lukte niet.', 6000, 'shake');
         return;
       }

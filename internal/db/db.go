@@ -239,9 +239,12 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 		}
 	}
 	if strings.HasSuffix(name, "_releases.sql") {
-		// Melden: "auteursrecht" (a release that is someone else's work).
+		// Melden: "auteursrecht" (a release that is someone else's work);
+		// notices "release": the operator's covers switch made a band's
+		// release aanhang-only (store/releases.go).
 		if err := widenChecks(ctx, tx, [][3]string{
 			{"reports", `'anders', 'jonger16')`, `'anders', 'jonger16', 'auteursrecht')`},
+			{"notices", `'plan', 'invaller')`, `'plan', 'invaller', 'release')`},
 		}); err != nil {
 			return err
 		}

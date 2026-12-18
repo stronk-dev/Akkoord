@@ -307,7 +307,7 @@ func (s *server) bandReleases(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, s.releaseOut(ctx, c, m.Workspace.Name))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"releases": out, "covers": s.st.ReleaseCoversOn(ctx), "max": s.st.ReleaseMax(ctx)})
+	writeJSON(w, http.StatusOK, map[string]any{"releases": out, "covers": s.st.ReleaseCoversOn(ctx)})
 }
 
 func (s *server) postRelease(w http.ResponseWriter, r *http.Request) {
@@ -339,9 +339,6 @@ func (s *server) postRelease(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, store.ErrConflict):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "this take already has a release", "release": s.st.LiveRelease(ctx, rec.ID)})
-		return
-	case errors.Is(err, store.ErrLimit):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "too many releases", "limit": s.st.ReleaseMax(ctx)})
 		return
 	case err != nil:
 		serverErr(w, err)

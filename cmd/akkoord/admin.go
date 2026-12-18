@@ -236,19 +236,8 @@ func admin(args []string) error {
 		return st.SetAccess(ctx, a, *mode)
 	case "set":
 		if rest := words; len(rest) > 0 {
-			if len(rest) == 2 && rest[0] == "release_max" {
-				n, err := strconv.Atoi(rest[1])
-				if err != nil {
-					return errors.New("set release_max <1–10000>")
-				}
-				if err := st.SetNumber(ctx, a, "release_max", n); err != nil {
-					return err
-				}
-				fmt.Println("release_max", n)
-				return nil
-			}
 			if len(rest) != 2 || rest[0] != "push" && rest[0] != "public_agenda" && rest[0] != "mail" && rest[0] != "release_covers" || rest[1] != "on" && rest[1] != "off" {
-				return errors.New("set push on|off, set public_agenda on|off, set mail on|off, set release_covers on|off or set release_max <n>")
+				return errors.New("set push on|off, set public_agenda on|off, set mail on|off, or set release_covers on|off")
 			}
 			if rest[0] == "release_covers" {
 				if _, err := st.SetReleaseCovers(ctx, a, rest[1] == "on"); err != nil {

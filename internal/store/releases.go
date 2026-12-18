@@ -7,6 +7,7 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // Releases (DESIGN §7.0.5, migration 0102): a band publishes one of its
@@ -22,9 +23,7 @@ const (
 
 // Server settings of releases.
 const (
-	keyReleaseCovers  = "release_covers" // "off": a cover reaches at most the band's own aanhang
-	keyReleaseMax     = "release_max"    // live releases per owner
-	DefaultReleaseMax = 100
+	keyReleaseCovers = "release_covers" // "off": a cover reaches at most the band's own aanhang
 )
 
 // Release is one release as stored.
@@ -147,18 +146,11 @@ func (s *Store) LiveRelease(ctx context.Context, rec int64) int64 {
 }
 
 // CreateRelease stores a new live release of a band's take. ErrConflict:
-// the take already has a live release; ErrLimit: the band reached
-// release_max live releases.
+// the take already has a live release. There is no maximum: the plan's
+// storage limit bounds what a band can release.
 func (s *Store) CreateRelease(ctx context.Context, m Member, x Release) (Release, error) {
 	var id int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		var n int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM releases WHERE workspace_id = ? AND state = 'live'`, m.Workspace.ID).Scan(&n); err != nil {
-			return err
-		}
-		if n >= s.ReleaseMax(ctx) {
-			return ErrLimit
-		}
 		var exists bool
 		tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM releases WHERE recording_id = ? AND state = 'live')`, x.Recording).Scan(&exists)
 		if exists {
@@ -253,40 +245,89 @@ func (s *Store) ReleaseCoversOn(ctx context.Context) bool {
 
 // SetReleaseCovers switches "Covers uitbrengen binnen de server" (audit log
 // "release_covers"). Off turns every live cover release beyond the aanhang
-// into an aanhang release; it returns the bands whose releases changed.
+// into an aanhang release and tells every lid of its band in the bell; it
+// returns the bands whose releases changed.
 func (s *Store) SetReleaseCovers(ctx context.Context, a Actor, on bool) ([]int64, error) {
 	v := map[bool]string{true: "on", false: "off"}[on]
-	var bands []int64
+	var bands, told []int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
+		bands, told = nil, nil
 		if err := s.setSetting(ctx, tx, keyReleaseCovers, v); err != nil {
 			return err
 		}
 		if !on {
 			rows, err := tx.QueryContext(ctx, `UPDATE releases AS x SET audience = 'aanhang', download = 0, updated_at = ?
 				WHERE x.state = 'live' AND x.workspace_id IS NOT NULL AND x.audience IN ('scene', 'public') AND NOT `+takeOwnSQL+`
-				RETURNING workspace_id`, nowMS())
+				RETURNING id, workspace_id`, nowMS())
 			if err != nil {
 				return err
 			}
 			seen := map[int64]bool{}
+			var moved [][2]int64
 			for rows.Next() {
-				var ws int64
-				rows.Scan(&ws)
+				var id, ws int64
+				if rows.Scan(&id, &ws) != nil {
+					continue
+				}
+				moved = append(moved, [2]int64{id, ws})
 				if !seen[ws] {
 					seen[ws] = true
 					bands = append(bands, ws)
 				}
 			}
 			rows.Close()
+			if err := rows.Err(); err != nil {
+				return err
+			}
+			// Every lid of the band hears it in the bell (kind "release",
+			// what "aanhang:<release>").
+			for _, x := range moved {
+				rows, err := tx.QueryContext(ctx, `INSERT INTO notices(member_id, kind, what, created_at)
+					SELECT id, 'release', ?, ? FROM members WHERE workspace_id = ? AND tier = 'lid' AND removed_at IS NULL
+					RETURNING member_id`, "aanhang:"+strconv.FormatInt(x[0], 10), nowMS(), x[1])
+				if err != nil {
+					return err
+				}
+				for rows.Next() {
+					var id int64
+					if rows.Scan(&id) == nil {
+						told = append(told, id)
+					}
+				}
+				rows.Close()
+				if err := rows.Err(); err != nil {
+					return err
+				}
+			}
 		}
 		return s.logTx(ctx, tx, a, "release_covers", v, "")
 	})
+	if err == nil {
+		for _, id := range told {
+			s.noticed(0, id, 0) // the bell and Web Push
+		}
+	}
 	return bands, err
 }
 
-// ReleaseMax: how many live releases one owner may have.
-func (s *Store) ReleaseMax(ctx context.Context) int {
-	return s.intSetting(ctx, keyReleaseMax, DefaultReleaseMax)
+// currentReleaseNotice fills in a release notice for lid m: Subject the
+// title, What "aanhang", Page the release page (Band is the band, which the
+// list blanks for the open band as for every notice). A release
+// withdrawn since, or one that went back to everyone, says nothing.
+func (s *Store) currentReleaseNotice(ctx context.Context, m Member, tier string, n *Notice) bool {
+	why, ref, _ := strings.Cut(n.What, ":")
+	id, err := strconv.ParseInt(ref, 10, 64)
+	if err != nil || why != "aanhang" || tier != TierLid {
+		return false
+	}
+	var aud string
+	if s.DB.QueryRowContext(ctx, `SELECT r.title, r.audience, w.name FROM releases r JOIN workspaces w ON w.id = r.workspace_id
+		WHERE r.id = ? AND r.workspace_id = ? AND r.state = 'live'`, id, m.Workspace.ID).Scan(&n.Subject, &aud, &n.Band) != nil || aud != AudAanhang {
+		return false
+	}
+	n.What = why
+	n.Page = "/scene/bands/" + strconv.FormatInt(m.Workspace.ID, 10) + "/r/" + ref
+	return true
 }
 
 // ReleaseBlocked: is account acct kept away from band ws's releases? The

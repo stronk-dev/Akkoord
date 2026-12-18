@@ -267,6 +267,27 @@ func TestReleaseCovers(t *testing.T) {
 	}
 	want(t, f.other.do("GET", "/api/releases/"+id, nil, nil), 404)
 	want(t, f.fan.do("GET", "/api/releases/"+id, nil, nil), 200)
+	// Every lid hears it in the bell, with the release page; the aanhang does not.
+	for _, c := range []*client{a, f.b} {
+		var ns []store.Notice
+		c.do("GET", "/api/notices", nil, &ns)
+		var got *store.Notice
+		for i := range ns {
+			if ns[i].Kind == "release" {
+				got = &ns[i]
+			}
+		}
+		if got == nil || got.Subject != "Cover" || got.What != "aanhang" || got.Page != "/scene/bands/"+itoa(f.ws)+"/r/"+id {
+			t.Fatalf("the lids' notice = %+v", got)
+		}
+	}
+	var fanNs []store.Notice
+	f.fan.do("GET", "/api/notices", nil, &fanNs)
+	for _, n := range fanNs {
+		if n.Kind == "release" {
+			t.Fatalf("the aanhang got %+v", n)
+		}
+	}
 	var list struct{ Releases []releaseView }
 	a.do("GET", "/api/band/releases", nil, &list)
 	if len(list.Releases) != 1 || list.Releases[0].Chosen != "aanhang" {
@@ -360,5 +381,48 @@ func TestReleaseVisibleTable(t *testing.T) {
 		if got := store.EffectiveAudience(c.aud, c.own, c.on); got != c.effective {
 			t.Errorf("EffectiveAudience(%q, %v, %v) = %q", c.aud, c.own, c.on, got)
 		}
+	}
+}
+
+// The cover upload of someone in two bands lands in the band of the tab
+// that sent it: the band in the path, the member in X-Akkoord-Owner.
+func TestReleaseCoverOwner(t *testing.T) {
+	f := newReleaseFixture(t)
+	ctx := context.Background()
+	ws2, _ := f.st.CreateWorkspace(ctx, "Tweede")
+	if code := joinWith(t, f.a, f.st, ws2, "Anna"); code != 200 {
+		t.Fatalf("join = %d", code)
+	}
+	s1, s2 := slugOf(t, f.st, f.ws), slugOf(t, f.st, ws2)
+	a1, a2 := meIDin(f.a, s1), meIDin(f.a, s2)
+	own := func(ws, m int64) map[string]string {
+		return map[string]string{"X-Akkoord-Owner": itoa(ws) + "." + itoa(m)}
+	}
+	var rel releaseView
+	if code := f.a.do("POST", "/api/b/"+s1+"/band/releases", map[string]any{"recording": f.take}, &rel); code != 201 {
+		t.Fatalf("release = %d", code)
+	}
+	img := image.NewRGBA(image.Rect(0, 0, 64, 64))
+	var pb bytes.Buffer
+	png.Encode(&pb, img)
+	cover := func(slug string, hdr map[string]string) int {
+		res := f.a.rawT("PUT", "/api/b/"+slug+"/band/releases/"+itoa(rel.ID)+"/cover", "image/png", pb.Bytes(), hdr)
+		res.Body.Close()
+		return res.StatusCode
+	}
+	// A tab of the other band naming this band's path: refused, nothing stored.
+	want(t, cover(s1, own(ws2, a2)), 401)
+	// The other band's own path: not its release.
+	want(t, cover(s2, own(ws2, a2)), 404)
+	var x releaseView
+	f.a.do("GET", "/api/b/"+s1+"/releases/"+itoa(rel.ID), nil, &x)
+	if x.Cover == "image" {
+		t.Fatalf("a refused upload stored a cover: %+v", x)
+	}
+	// The release's own band and member: stored there.
+	want(t, cover(s1, own(f.ws, a1)), 200)
+	f.a.do("GET", "/api/b/"+s1+"/releases/"+itoa(rel.ID), nil, &x)
+	if x.Cover != "image" {
+		t.Fatalf("cover = %+v", x)
 	}
 }
