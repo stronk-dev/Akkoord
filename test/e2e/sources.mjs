@@ -363,7 +363,8 @@ try {
   const FL = (fitted || '').split('\n');
   check(fitted.includes('Chord source: Chordonomicon · sh1 · CC BY-NC 4.0 · omgezet −5') && /^B5\s+G5\s+D5\s+A5\s*$/.test(FL[FL.indexOf('derde regel') - 1] || '') && fitted.includes('E5   F#5   B5'),
     'fit: the transposed power chords go into the empty section, the band\'s own chords stay, the credit names the shift', fitted);
-  await A.ev(`[...document.querySelectorAll('#toast button')].find(b=>b.textContent.includes('Ongedaan maken'))?.click()`);
+  await A.until(`return !document.getElementById('toast').hidden && [...document.querySelectorAll('#toast button')].some(b=>b.textContent.includes('Ongedaan maken'))`);
+  await A.ev(`[...document.querySelectorAll('#toast button')].find(b=>b.textContent.includes('Ongedaan maken')).click()`);
   check(await A.until(`return (await (await fetch('/api/songs/${fid}')).json()).body===${JSON.stringify(fitBody)}`), 'fit: Ongedaan maken restores the text');
   // Niet deze on the collapsed misfit turns it down for the whole band.
   await openFit();
