@@ -9,6 +9,7 @@ import { claimPlayback } from './playback.ts';
 import { api, app, bp, esc, toast, actToast, on, load, store, owner, clientId, nav, full, arm } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
+import { stepOf, stateNL, reasonNL, etaNL, type Work } from './work.ts';
 import { nightKey, parseNight, isTonight, jpegTaken, movTaken, clampView, zoomAt, swipeDir, swipeClose, type View } from './mediapure.ts';
 
 export { nightKey, isTonight };
@@ -19,6 +20,7 @@ export interface MItem {
   name: string; ext: string; size: number; received: number; taken_at: number; taken_src: string;
   width?: number; height?: number; duration?: number; thumb?: boolean; display?: boolean; poster?: boolean; stream?: string;
   warn?: string; error?: string; src: Record<string, string>; mine?: boolean; shared?: boolean; can_delete?: boolean;
+  work?: Work & { media: number }; // processing that waits, runs or (the uploader only) failed
 }
 interface Album {
   night: { key: string; day: string; part: string; event: number; aanhang: boolean; aanhang_by?: string; cover?: number; cover_by?: string };
@@ -87,14 +89,20 @@ function drawAlbums(key: string) {
 function tile(it: MItem, tray: boolean, key: string) {
   const t = srcOf(it.src.t || it.src.p);
   const label = `${it.kind === 'video' ? 'Video' : 'Foto'} van ${it.uploaded_by || 'iemand'}, ${when(it.taken_at)}`;
-  const busy = it.state === 'uploading' ? `Onderbroken (${Math.floor((it.received / Math.max(1, it.size)) * 100)}%): kies het bestand opnieuw` : it.state === 'processing' ? 'Wordt verwerkt…' : it.state === 'failed' ? 'Mislukt' : it.warn === 'meta' ? 'De locatie kon niet worden verwijderd: dit bestand kan niet gedeeld worden' : '';
+  const w = it.work, step = w ? stepOf(w.kind, it.kind) : null;
+  const busy = it.state === 'uploading' ? `Onderbroken (${Math.floor((it.received / Math.max(1, it.size)) * 100)}%): kies het bestand opnieuw`
+    : w && step && w.state === 'failed' ? `${step.name} mislukt: ${reasonNL(w.reason)}`
+    : w && step && (w.state === 'running' || w.state === 'queued') ? `${step.name} · ${w.state === 'running' ? `${Math.floor(w.progress * 100)} %` : 'wacht'}${etaNL(w.eta_s) ? ` · ${etaNL(w.eta_s)}` : ''}`
+    : it.state === 'processing' ? 'Wordt verwerkt…' : it.state === 'failed' ? 'Mislukt' : it.warn === 'meta' ? 'De locatie kon niet worden verwijderd: dit bestand kan niet gedeeld worden' : '';
+  const retry = w?.state === 'failed' && it.mine;
   const checked = tray && !unsel.has(it.id) && it.state === 'ready' && !it.warn;
-  return `<li class="mtile${it.kind === 'video' ? ' vid' : ''}${busy ? ' busy' : ''}" data-id="${it.id}">
+  return `<li class="mtile${it.kind === 'video' ? ' vid' : ''}${busy ? ' busy' : ''}${w?.state === 'failed' ? ' mfail' : ''}" data-id="${it.id}">
     <button class="mth" data-m="open" data-id="${it.id}" data-night="${esc(key)}" aria-label="${esc(label)}"${it.state === 'uploading' ? ' disabled' : ''}>
       ${t ? `<img src="${esc(t)}" alt="" loading="lazy" decoding="async">` : `<span class="mph">${icon(it.kind === 'video' ? 'video' : 'image')}</span>`}
       ${it.kind === 'video' ? `<span class="mdur">${icon('play')}${it.duration ? ' ' + clock(it.duration) : ''}</span>` : ''}
-      ${busy ? `<span class="mbusy small">${esc(busy)}</span>` : ''}
+      ${busy ? `<span class="mbusy small"${step ? ` data-tip="${esc(step.tip)}"` : ''}>${esc(busy)}</span>` : ''}
     </button>
+    ${retry ? `<button class="sm mretry" data-m="retry" data-id="${it.id}" data-tip="${esc(step!.name)} opnieuw laten maken. Het origineel blijft zoals het is.">${icon('auto')} Opnieuw proberen</button>` : ''}
     ${tray ? `<label class="msel" data-tip="Meenemen bij Delen met band"><input type="checkbox" data-m="pick" data-id="${it.id}"${checked ? ' checked' : ''}${it.state !== 'ready' || it.warn ? ' disabled' : ''} aria-label="Kiezen: ${esc(label)}"></label>` : ''}
   </li>`;
 }
@@ -407,6 +415,7 @@ export function openLightbox(items: MItem[], at: number, key = '') {
   drawLb();
   if (!lb.open) lb.showModal();
 }
+const footLine = (it: MItem) => `<b>${esc(it.uploaded_by || 'Oud lid')}</b> · ${esc(when(it.taken_at))}${it.taken_src === 'upload' ? ' (upload)' : ''} · ${lbAt + 1} van ${lbItems.length}${!it.shared_at ? ' · <span class="rbadge own">Alleen jij</span>' : ''}${workLine(it)}`;
 function step(d: number) { if (lbAt + d < 0 || lbAt + d >= lbItems.length) return; lbAt += d; drawLb() }
 function drawLb() {
   if (!lb) return;
@@ -421,6 +430,7 @@ function drawLb() {
     it.src.o ? `<a class="btn sm" href="${esc(srcOf(it.src.o) + (it.src.o.includes('?') ? '&' : '?') + 'dl=1')}" download>${icon('download')} Origineel downloaden</a>` : '',
     !it.shared_at && it.mine && it.state === 'ready' && !it.warn ? `<button class="sm pri" data-m="lbshare">${icon('users')} Delen met band</button>` : '',
     a?.can_manage && it.shared_at && a.night.cover !== it.id ? `<button class="sm" data-m="lbcover" data-tip="De omslag van deze avond in de bibliotheek">${icon('image')} Als omslag</button>` : '',
+    it.work?.state === 'failed' && it.mine ? `<button class="sm" data-m="lbretry">${icon('auto')} Opnieuw proberen</button>` : '',
     it.can_delete ? `<button class="sm" data-m="lbdel">${icon('x')} Verwijderen</button>` : '',
   ].filter(Boolean).join('');
   stopVideo();
@@ -428,7 +438,7 @@ function drawLb() {
     <button class="mlb-x" data-m="lbclose" aria-label="Sluiten (Esc)">${icon('x')}</button>
     ${lbAt > 0 ? `<button class="mlb-nav prev" data-m="lbprev" aria-label="Vorige (←)">${icon('left')}</button>` : ''}
     ${lbAt < lbItems.length - 1 ? `<button class="mlb-nav next" data-m="lbnext" aria-label="Volgende (→)">${icon('right')}</button>` : ''}
-    <footer class="mlb-f"><span class="small"><b>${esc(it.uploaded_by || 'Oud lid')}</b> · ${esc(when(it.taken_at))}${it.taken_src === 'upload' ? ' (upload)' : ''} · ${lbAt + 1} van ${lbItems.length}${!it.shared_at ? ' · <span class="rbadge own">Alleen jij</span>' : ''}${it.kind === 'video' && it.stream !== 'copy' && it.stream !== 'orig' ? ' · de afspeelversie wordt nog gemaakt' : ''}</span>
+    <footer class="mlb-f"><span class="small">${footLine(it)}</span>
       <span class="mlb-a">${acts}</span></footer>`;
   const video = lb.querySelector('video');
   if (video) {
@@ -440,6 +450,44 @@ function drawLb() {
   }
   const nx = lbItems[lbAt + 1];
   if (nx?.src.d) { const im = new Image(); im.src = srcOf(nx.src.d) }
+}
+/** The lightbox's processing line: the step, its state and what plays meanwhile. */
+function workLine(it: MItem) {
+  const w = it.work;
+  if (!w) return it.kind === 'video' && !it.stream && !it.error && it.state === 'ready' ? ' · de videokopie wordt nog gemaakt' : '';
+  const step = stepOf(w.kind, it.kind);
+  const line = w.state === 'failed' ? `${step.name} mislukt: ${reasonNL(w.reason)}` : `${step.name}: ${stateNL(w).toLowerCase()}`;
+  const plays = it.kind !== 'video' || w.kind !== 'mstream' ? '' : origPlays(it) ? ' · Het origineel speelt al' : ' · Afspelen kan zodra de videokopie klaar is';
+  return ` · <span class="mwork" data-state="${w.state}">${esc(line)}</span>${plays}`;
+}
+/** Can this browser play the uploaded original? */
+function origPlays(it: MItem) {
+  if (it.stream === 'orig') return true;
+  const mime = it.ext === 'mov' ? 'video/quicktime' : it.ext === 'mkv' ? 'video/x-matroska' : `video/${it.ext}`;
+  return !!document.createElement('video').canPlayType(mime);
+}
+async function retryItem(id: number, key: string) {
+  const r = await api<Work>('POST', `/api/media/${id}/retry`, undefined, true);
+  if (r.ok) { toast('Opnieuw gestart.', 3000, 'nod'); changed(key); return }
+  toast(r.status === 429 ? 'Dat probeerde je net al. Probeer het over een paar minuten nog eens.' : r.status === 409 ? 'Er is hier niets meer om opnieuw te proberen.' : 'Dat lukte niet.', 5000);
+  changed(key);
+}
+/** A live step of one item: patch its tile and, when open, the lightbox line. */
+function workChanged(w: Work & { media: number }) {
+  for (const [key, a] of albums) {
+    if (a === 'loading') continue;
+    const it = [...a.items, ...a.tray].find(x => x.id === w.media);
+    if (!it) continue;
+    it.work = w.state === 'done' ? undefined : w;
+    const inTray = a.tray.includes(it);
+    for (const li of document.querySelectorAll<HTMLElement>(`.malb[data-night="${CSS.escape(key)}"] .mtile[data-id="${it.id}"]`)) li.outerHTML = tile(it, inTray, key);
+  }
+  const cur = lbItems[lbAt];
+  if (lb?.open && cur?.id === w.media) {
+    cur.work = w.state === 'done' ? undefined : w;
+    const sp = lb.querySelector('.mlb-f > span.small');
+    if (sp) sp.innerHTML = footLine(cur);
+  }
 }
 function applyView() {
   const img = lb?.querySelector<HTMLElement>('.mlb-i');
@@ -577,6 +625,8 @@ function onClick(e: MouseEvent) {
     case 'lbnext': step(1); break;
     case 'lbshare': { const it = lbItems[lbAt]; void shareIds(lbKey, [it.id]).then(() => lb?.close()); break }
     case 'lbcover': { const it = lbItems[lbAt]; void api('PUT', `/api/media/night?night=${encodeURIComponent(lbKey)}`, { cover: it.id }).then(r => { if (r.ok) { albums.set(lbKey, r.j); drawAlbums(lbKey); drawLb(); void loadNights(true); toast('Omslag gekozen.', 3000, 'nod') } }); break }
+    case 'retry': e.preventDefault(); e.stopPropagation(); void retryItem(+b.dataset.id!, key); break;
+    case 'lbretry': { const it = lbItems[lbAt]; void retryItem(it.id, lbKey).then(() => lb?.close()); break }
     case 'lbdel': {
       const it = lbItems[lbAt];
       arm(b, it.mine ? 'Echt verwijderen?' : `Ook voor ${it.uploaded_by || 'de uploader'} en de band weg. Echt?`, () => void api('DELETE', `/api/media/${it.id}`).then(r => {
@@ -630,7 +680,8 @@ const MEDIA_CSS = `
 .mph{display:grid;place-items:center;width:100%;height:100%;color:var(--mut)}.mph .ic{width:34px;height:34px}
 .mdur{position:absolute;left:6px;bottom:6px;font-size:12px;font-weight:700;color:#fff;background:#000a;border-radius:12px;padding:1px 7px 1px 4px;display:flex;gap:3px;align-items:center}.mdur .ic{width:12px;height:12px}
 .mbusy{position:absolute;inset:auto 0 0 0;background:#000b;color:#fff;padding:4px 6px;line-height:1.25}
-.mtile.busy img{opacity:.6}
+.mtile.busy img{opacity:.6}.mtile.mfail .mbusy{background:#a51d1de6}
+.mretry{position:absolute;top:4px;left:4px;font-size:12px;padding:2px 8px;background:var(--card)}
 .msel{position:absolute;top:4px;right:4px;margin:0;background:#fffd;border-radius:6px;padding:2px 4px;display:flex}
 .msel input{width:20px;height:20px;margin:0}
 .mtray{border:1px dashed var(--line);border-radius:12px;padding:8px;margin:0 0 12px;background:color-mix(in srgb,var(--card) 50%,transparent)}
@@ -684,6 +735,7 @@ export function initMedia() {
   for (const t of ['dragover', 'dragleave', 'drop'] as const) document.addEventListener(t, onDrag);
   document.addEventListener('toggle', e => { const d = e.target as HTMLElement; if (d.id === 'mClock') store('akkoord.re.clock', (d as HTMLDetailsElement).open) }, true);
   onLive(e => {
+    if (e.type === 'job' && e.topic === 'media' && e.data) { workChanged(e.data as Work & { media: number }); return }
     if (e.type !== 'changed' || e.topic !== 'media') return;
     if (e.path === '/api/media/marks') { marks.clear(); for (const f of markSubs) f(); return }
     const k = /night=([\w-]+)/.exec(e.path ?? '')?.[1];

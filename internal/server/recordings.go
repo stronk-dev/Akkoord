@@ -114,6 +114,7 @@ func (s *server) recordingRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/recordings/caps", s.auth(s.recEnabled(s.recCaps)))
 	mux.Handle("GET /api/recordings/{id}/peaks", s.auth(s.recEnabled(s.recordingPeaks)))
 	mux.Handle("POST /api/recordings/{id}/render", s.auth(s.recEnabled(s.renderRecording)))
+	mux.Handle("POST /api/recordings/{id}/jobs/{kind}/retry", s.auth(s.recEnabled(s.retryRecordingJob)))
 	mux.Handle("GET /api/recordings/{id}/render/{chapter}", s.auth(s.recEnabled(s.renderedChapter)))
 	mux.Handle("POST /api/recordings/{id}/publish", s.auth(s.recEnabled(s.publishTakes)))
 	mux.Handle("PUT /api/recordings/{id}/keep", s.auth(s.recEnabled(s.keepRecording)))
@@ -543,6 +544,7 @@ func (s *server) fullView(r *http.Request, rec store.Recording) recView {
 		}
 	}
 	v.Disk = s.diskUse(rec)
+	s.annotate(r.Context(), v.Jobs)
 	if store.Full(m.Tier) {
 		if parts, err := s.st.Parts(r.Context(), m.Workspace.ID, rec.ID, m.ID); err == nil {
 			v.Disk += parts.Bytes

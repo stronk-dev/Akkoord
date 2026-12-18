@@ -281,19 +281,19 @@ web/src/app/recchanges.ts       recchanges
 web/src/music/recchanges.ts     recchanges
 internal/store/recchanges.go    recchanges datarights judge
 internal/server/recchanges.go   recchanges
-web/src/app/recordings.ts       recchanges judge partijen
+web/src/app/recordings.ts       recchanges judge partijen procview
 web/src/app/recstudio.ts        recchanges partijen
 web/src/app/recplayer.ts        recchanges judge partijen followset
 web/src/app/recpeaks.ts         recchanges
 web/src/music/timeline.ts       recchanges
-internal/server/recordings.go   recchanges judge partijen
+internal/server/recordings.go   recchanges judge partijen procview
 internal/store/recordings.go    recchanges partijen
 internal/store/takes.go         recchanges partijen
 internal/store/tracks.go        recchanges partijen
 internal/store/versions.go      recchanges judge
 internal/server/tracks.go       recchanges partijen
 web/src/app/recordings.ts       recordings recedit recformats recordingdates recnoff photos played search songrecs player nightpage tracks editview samples versions widescreen
-web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage tracks samples widescreen judge walkthrough
+web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage tracks samples widescreen judge walkthrough procview
 web/src/app/tracks.ts           tracks recordings songrecs nightpage versions partijen
 web/src/app/recstudio.ts        recordings recedit recformats recordingdates recnoff photos songrecs player nightpage
 web/src/app/nowplaying.ts       player playerfull recordings songrecs played partijen
@@ -331,7 +331,7 @@ web/src/app/recexport.ts        recordings recedit songrecs nightpage
 web/src/app/edition.ts          recordings recedit songrecs nightpage partijen recnoff
 web/src/app/reccomments.ts      recordings songrecs nightpage
 web/src/app/takepills.ts        recordings recedit search social songrecs nightpage
-web/src/app/media.ts            photos recordings songrecs nightpage
+web/src/app/media.ts            photos recordings songrecs nightpage procview
 web/src/app/mediapure.ts        photos nightpage
 web/src/music/recedit.ts        recedit recordings songrecs nightpage
 web/src/music/recmarks.ts       recordings recedit photos songrecs player nightpage judge
@@ -361,21 +361,26 @@ internal/vaultdisk/*.go         jobs recordings partijen
 internal/vaultcodec/*.go        jobs recordings partijen
 cmd/akkoord-storage/*.go        jobs recordings partijen catworker
 internal/store/placement.go     jobs recordings datarights partijen
-internal/server/jobrunner.go    jobs workerjobs recordings recnoff recedit recformats photos partijen
-internal/store/jobs.go           jobs workerjobs recordings recnoff recedit recformats photos partijen plans
-internal/server/recjobs.go      jobs workerjobs recordings recedit recformats songrecs nightpage partijen
+internal/server/jobrunner.go    jobs workerjobs recordings recnoff recedit recformats photos partijen procview
+internal/store/jobs.go           jobs workerjobs recordings recnoff recedit recformats photos partijen plans procview
+internal/server/recjobs.go      jobs workerjobs recordings recedit recformats songrecs nightpage partijen procview
 internal/server/recprivacy.go   recordings recedit recformats recordingdates recnoff photos songrecs nightpage judge
 internal/store/recderive.go     recordings recedit recformats songrecs nightpage
 internal/server/takes.go        recordings recedit search songrecs nightpage judge partijen workerjobs
 internal/store/takes.go         recordings recedit search songrecs nightpage
 internal/store/takename.go      recordings recedit songrecs
 internal/server/library.go      recordings recedit recformats recordingdates recnoff photos played songrecs tracks
-internal/store/library.go       recordings recedit recformats recordingdates recnoff photos played songrecs tracks samples judge
+internal/store/library.go       recordings recedit recformats recordingdates recnoff photos played songrecs tracks samples judge procview
 internal/server/ffmpeg.go       recordings recedit recformats recnoff photos songrecs workerjobs
 internal/mediaproc/*_test.go    NONE
 internal/mediaproc/**           recordings recedit recformats songrecs photos workerjobs
+internal/server/media.go        photos procview
 internal/server/workjobs.go     workerjobs jobs recordings recnoff
 internal/server/workjobs_test.go NONE
+internal/server/procview.go     procview recordings photos
+internal/server/procview_test.go NONE
+web/src/app/work.ts             procview recordings photos
+web/src/app/work.test.ts        NONE
 internal/store/jobplacement.go  workerjobs jobs
 internal/store/jobplacement_test.go NONE
 internal/server/diskfree_*.go   recordings photos songrecs
