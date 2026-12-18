@@ -117,6 +117,9 @@ func (t *tracker) row() {
 	}
 }
 
+// sqliteTemp measures the SQLite temp files this process has open.
+var sqliteTemp = openTempBytes
+
 // written sums the sizes of the build's database files.
 func (t *tracker) written() int64 {
 	if t == nil {
@@ -137,7 +140,10 @@ func (t *tracker) snapshot() Progress {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if database[t.p.Phase] {
-		if n := t.written(); n > t.done.Load() {
+		// A sort writes SQLite temp files that are unlinked at once, so no
+		// folder shows them: count this process's open ones as well. Any
+		// change is movement; a finished sort pass shrinks them again.
+		if n := t.written() + sqliteTemp(); n != t.done.Load() {
 			t.done.Store(n)
 			t.moved.Store(t.now().Unix())
 		}

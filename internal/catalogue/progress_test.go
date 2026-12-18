@@ -327,16 +327,23 @@ func TestCatalogueCauses(t *testing.T) {
 	_ = os.Remove(filepath.Join(dir, "choco.json"))
 }
 
-// The database steps are watched by file growth: a merge whose files keep
-// growing runs for more than 12 fake hours, one whose files stop growing is
-// stopped as stalled and keeps its progress.
+// The database steps are watched by file growth: a merge whose files, or
+// only its SQLite temp files (a long sort), keep growing runs for more than
+// 12 fake hours; one where nothing grows is stopped as stalled and keeps
+// its progress.
 func TestCatalogueDatabaseStall(t *testing.T) {
 	archive, err := base64.StdEncoding.DecodeString(lifecycleArchive)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { testMerge = nil }()
-	for _, grows := range []bool{true, false} {
+	defer func() { testMerge, sqliteTemp = nil, openTempBytes }()
+	var temp atomic.Int64
+	for _, mode := range []string{"files", "temp", "none"} {
+		grows := mode != "none"
+		sqliteTemp = openTempBytes
+		if mode == "temp" {
+			sqliteTemp = func() int64 { return temp.Load() }
+		}
 		clk := newClock()
 		start := clk.at.Load()
 		var seen atomic.Int64 // bytes the status showed during the merge
@@ -366,9 +373,13 @@ func TestCatalogueDatabaseStall(t *testing.T) {
 				step := time.Minute
 				if grows {
 					step = 14 * time.Minute
-					f, _ := os.OpenFile(wal, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
-					f.Write(make([]byte, 1024))
-					f.Close()
+					if mode == "temp" {
+						temp.Add(1024)
+					} else {
+						f, _ := os.OpenFile(wal, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+						f.Write(make([]byte, 1024))
+						f.Close()
+					}
 				}
 				clk.add(step)
 				select {
@@ -385,7 +396,7 @@ func TestCatalogueDatabaseStall(t *testing.T) {
 		d := m.Status(t.Context())[0]
 		if grows {
 			if err != nil || d.Rows != 1 || clk.since(start) < 12*time.Hour || seen.Load() < 50*1024 {
-				t.Fatalf("a growing merge was stopped after %s: %v %+v (seen %d)", clk.since(start), err, d, seen.Load())
+				t.Fatalf("%s: a growing merge was stopped after %s: %v %+v (seen %d)", mode, clk.since(start), err, d, seen.Load())
 			}
 			continue
 		}
