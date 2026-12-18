@@ -9,13 +9,10 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/stronk-dev/akkoord/internal/sealed"
 )
 
 // All providers use offline fixtures. No client credentials, recorded user
@@ -28,9 +25,7 @@ func (f lookupFixture) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func TestSongLookupAdmin(t *testing.T) {
-	// The client secret is sealed under the key file next to the database.
-	dataPath := filepath.Join(t.TempDir(), "t.db")
-	ts, st := setupWith(t, WithProviderKey(dataPath))
+	ts, st := setup(t)
 	ctx := context.Background()
 	ws, _ := st.CreateWorkspace(ctx, "Test")
 	anon := newClient(t, ts.URL)
@@ -69,7 +64,7 @@ func TestSongLookupAdmin(t *testing.T) {
 	if status.Rev != 1 || !status.Spotify || !status.YouTube || !status.Deezer {
 		t.Fatal(status)
 	}
-	s := &server{st: st, box: sealed.File(filepath.Join(filepath.Dir(dataPath), "provider.key"))}
+	s := &server{st: st}
 	if _, err := st.DB.Exec(`INSERT INTO server_settings VALUES('song_lookup_youtube',json_object('day',?,'used',99))`, youtubeDay(time.Now())); err != nil {
 		t.Fatal(err)
 	}

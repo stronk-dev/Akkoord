@@ -74,6 +74,66 @@ SESSION_PHOTOS.md §8. Decisions are in §7.
 Sharding one operator's bands (S2) and connecting independent servers (S3) both need
 cross-band features that work across nodes; TOPOLOGY §6 prepares the first.
 
+### 1.4 Live stream and API load
+
+`test/load` is a repeatable load test for one disposable server: synthetic bands, a live
+stream per member device, an API mix per member (song list and reads, song saves, chat,
+presence, small recording uploads, about one call per member every three seconds), a
+probe that times SQLite's write lock, a burst of relayed events and a restart. It runs the
+server as its own child process on a fresh database (`go run ./test/load`; `make
+load-remote LOAD=-bands,250` on the disposable test runner), or against a disposable
+server with `-url` and `-db`. Never against a server people use.
+
+Measured 18 Dec 2026 on the test runner: the server limited to two cores
+(`GOMAXPROCS=2`), the load generator beside it, three cores and 6 GiB for both. "Before"
+is the server as it was (one hub map under one lock, a fixed 400-stream cap, a fixed 3 s
+reconnect delay); "cap lifted" is the same code with the cap raised for comparison;
+"after" is the band-indexed hub with spread reconnects (CHANGELOG, live hub).
+
+| 100 bands × 6 members × 4 devices (2400 streams) | Before | Cap lifted | After |
+|---|---|---|---|
+| Streams connected | 400 (11 970 refusals) | 2400 in 10.0 s | 2400 in 9.8 s |
+| Server memory per stream | | 44.5 KiB, 2 goroutines | 45.6 KiB, 2 goroutines |
+| CPU per relayed event (POST and fan-out to a band of 24) | 191 µs (400 streams) | 277 µs | 263 µs |
+| Band hears the event, p95 | 0.2 ms | 0.3 ms | 0.3 ms |
+| SQLite writer wait p95 / max | 1.1 / 33 ms | 1.1 / 18 ms | 1.1 / 34 ms |
+| API p95: song list, save, chat post, upload | 6.6, 9.6, 15, 22 ms | 7.3, 8.9, 19, 25 ms | 7.7, 8.6, 17, 20 ms |
+| Restart: all streams back | 2000 never | 13.9 s | 9.9 s |
+| Restart: busiest second, other requests p95 | 237/s | 384/s, `/api/me` 338 ms | 325/s, `/api/me` 1.3 ms |
+
+| 250 bands × 6 members × 4 devices (6000 streams) | Cap lifted | After |
+|---|---|---|
+| Streams connected | 6000 in 36 s | 6000 in 32 s |
+| API p95: song list, save, chat post, upload | 1.3 s, 5.9 s, 8.1 s, 11 s | 1.1 s, 4.7 s, 7.2 s, 26 s |
+| Failed saves and posts (500, SQLite busy after 5 s) | 37 of 549, 32 of 424 | 32 of 1515, 49 of 1227 |
+| SQLite writer wait p95 / max | 2.7 / 2.7 s | 1.2 / 2.3 s |
+| Restart: all back, busiest second, `/api/me` p95 | killed for memory (below) | 25.9 s, 274/s, 1.1 ms |
+
+Where it bends:
+
+- **API work, not streams.** Between 600 members (about 200 calls a second; every p95
+  under 30 ms) and 1500 members (about 500 a second) the two cores are saturated (3 to
+  7 ms of CPU per call, mostly authentication and SQLite) and writes queue for the write
+  lock: p95 waits above a second, and some saves and chat posts fail with 500 when the
+  5-second busy timeout runs out (they fail; nothing is overwritten). That is the S1 limit
+  of §1.3 on a small machine; more cores, then sharding by band, move it.
+- **A stream costs about 45 KiB and two goroutines.** 5000 streams, the default
+  `-live-max`, are about 225 MB. Delivering an event to a band takes well under a
+  millisecond at 6000 streams; the old scan over every stream cost about 15 µs more per
+  event at 2400 streams, small next to the request that publishes it, but it held the
+  only lock while it ran. The index matters for larger servers and for lock contention.
+- **Reconnects are the storm.** A stream connect authenticates against SQLite, so two
+  cores take about 250 to 400 connects a second. With one fixed delay every page comes
+  back in the same second after a restart and other requests wait (`/api/me` p95 338 ms
+  at 2400 streams). Spread delays (2 to 10 s, and 4 ms per open stream above that,
+  renewed with every heartbeat) keep the busiest second near 250 and other requests at
+  about a millisecond.
+- **Open question.** Two of five 6000-stream runs (one per server version) and the
+  before-run's restart were killed by the runner's 6 GiB memory cap, while a watched run
+  showed both Go processes under 0.5 GiB each. The runner's memory also holds its
+  temporary disk (build cache, database), so this is not attributed to the server; a
+  run on a machine with separate memory for the server would settle it.
+
 ---
 
 ## 2. Storage at scale
