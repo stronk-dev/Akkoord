@@ -860,3 +860,19 @@ internal/store/invaller.go       thuis
 internal/store/gesprekken.go     thuis
 internal/store/trust.go          thuis
 internal/store/conversations.go  thuis
+
+# ---- Band opheffen (U16) ----
+internal/store/bandclose.go     bandclose lineup
+internal/server/bandclose.go    bandclose
+internal/server/bandclose_test.go NONE
+web/src/app/bandclose.ts        bandclose
+web/src/app/badges.ts           bandclose
+web/src/app/band.ts             bandclose
+web/src/app/beheer.ts           bandclose
+internal/store/admin.go         bandclose
+internal/store/admin_pages.go   bandclose
+internal/store/transitions.go   bandclose
+internal/server/lineup.go       bandclose
+internal/server/export.go       bandclose
+internal/server/tiers.go        bandclose
+test/e2e/bandclose.mjs          SELF

@@ -161,7 +161,10 @@ var oudLidRoutes = []string{
 // restGate: changes a resting or read-only band still takes: waking it,
 // whether it shows in the directory meanwhile, and asking the operator for
 // another plan (plans.go).
-var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory", "POST /api/band/plan/request", "DELETE /api/band/plan/request"})
+// Band opheffen (bandclose.go) too: a resting band can be closed, and a
+// closing band is read-only until a lid undoes it.
+var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory", "POST /api/band/plan/request", "DELETE /api/band/plan/request",
+	"POST /api/band/opheffen", "DELETE /api/band/opheffen"})
 
 // lidOnly: band management (invites, approvals, tiers, removal, the band's
 // profile, links, the calendar feed, spaces and connections between bands).
@@ -199,6 +202,8 @@ var lidOnly = []string{
 	"PUT /api/afspraken", "POST /api/afspraken/{id}/vote",
 	// In memoriam (memoriam.go): asking, confirming and withdrawing is a lid's call.
 	"GET /api/memoriam", "POST /api/memoriam", "DELETE /api/memoriam/{id}",
+	// Band opheffen (bandclose.go): every lid agrees; any lid says no or undoes it.
+	"GET /api/band/opheffen", "POST /api/band/opheffen", "DELETE /api/band/opheffen",
 	"GET /api/band/export", "GET /api/export", // the whole band in one zip (export.go; /api/export is the old path)
 	// Plan en gebruik (plans.go): the band's plan, use and a request for more.
 	"GET /api/band/plan", "POST /api/band/plan/request", "DELETE /api/band/plan/request",

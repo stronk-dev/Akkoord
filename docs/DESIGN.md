@@ -2655,6 +2655,76 @@ the request of next of kin*).
 | the server admin | delete the account at the request of next of kin, with a note in the audit log |
 
 Tests: `TestMemoriam`, `TestAdminDeleteKin`; e2e `memoriam.mjs`.
+### 10.2e Band opheffen: closing a band for good (built Dec 2026)
+
+Band leader's decision, 18 Dec 2026: every lid agrees, the band export is
+downloaded first, then 30 days to change their mind, then everything of the
+band is wiped. Resting (§10.2b) stays the way to stop for now. Migration 0103
+(`band_closures`, `band_closure_votes`, `band_exports`; `workspaces.status_reason`
+gains `opheffen`, widened in place like `rustend`). Store
+`internal/store/bandclose.go`, server `internal/server/bandclose.go`, client
+`web/src/app/bandclose.ts` (Bandinstellingen, under Rusten).
+
+**The journey.** Anna and Bas are the lids of Wolven, Ivo plays as invaller,
+Fien follows as aanhang, and Wolven shares a space with Vossen. The band
+stops for good.
+
+1. Anna opens Band → Bandinstellingen → *Band opheffen*. *Wat er gebeurt, en
+   voor wie* lists what is wiped and what each group keeps (below). Step 1 is
+   *Export downloaden*; until a lid downloaded the band export in the last 24
+   hours (`band_exports`, written when the zip finished), *Band opheffen
+   voorstellen* stays disabled and `POST` answers 409 `{export}`.
+2. Anna proposes (armed). Her proposal is her agreement. The lids read a line
+   in their own channel (*Alleen leden*, else the band channel).
+3. Bas sees *Anna stelt voor…* with who agreed and who did not yet. *Niet
+   opheffen* by any lid ends the proposal (the lids read that too). *Ik ga
+   akkoord* by the last lid starts the 30 days.
+4. The band is read-only (`status = readonly, reason = opheffen`). Every tier
+   sees the bar with the date (`band_status.closes`, unix ms): lids and
+   invallers that everything will be wiped and how to keep their own data,
+   aanhang that the band will disappear from their list. Lines go to the band
+   channel, the aanhang channel and every space shared with another band.
+   Reading, playing and the export keep working.
+5. Within the 30 days any lid can *Opheffen terugdraaien*, and the server
+   admin can set the band to any other state in Beheer (the bands list shows
+   *Wordt opgeheven op …*). Undoing returns the band to what it was: resting
+   if it rested, else active. Waking a resting band waits until the closure
+   is undone (409 `{closing}`).
+6. After the 30 days a sweep (every minute, and at start) deletes the band.
+
+**Who may.** Only a current lid proposes, agrees, says no or undoes (all
+`lidOnly`; `POST` and `DELETE` also pass the read-only gate, `restGate`).
+A band paused by the admin or by its plan cannot be closed this way (409
+`{readonly}`). A resting band can. A lid who joins during the proposal must
+agree too; one who leaves no longer counts.
+
+**What is deleted.** Everything with the band's `workspace_id`, through the
+normal deletion paths: the workspace row cascades through every band table
+(songs and revisions, setlists, planner, recordings and takes, private ones
+included, Partijen, song files, channels and their messages, the pot, the
+agreements, the band page and releases, invites, members). Photos and videos
+go first through the media path (rows, files and jobs). The recording
+triggers leave receipts that the server drains at once
+(`sweepDeletedRecordings`, the take and part sweeps); copies on operator
+storage follow through the placement sweep, as for any deleted recording.
+The admin log gets `band_closed` (name and id only). `TestBandClose` walks
+every foreign key to `workspaces` and `members` and every `workspace_id`
+column and fails on any row left, and on any recording or media file.
+
+**What stays, and for whom.**
+
+| who | after the wipe |
+|---|---|
+| lids and invallers | their account; the band is gone from their list. With no other band they stay signed in with an empty home (§10.2). Their own data (private recordings included) they download beforehand under Ik → Account |
+| aanhang | the band is gone from their list |
+| other bands in a shared space | the space stays; the closing band's lines and the items it shared go |
+| other bands' copies of a song | stay theirs |
+| Gesprekken and own plein posts | move to the author's other band; someone in no other band loses them |
+| shared costs, rooms | the other bands' lines and rooms stay; the band's own share goes |
+| crew helpers from other bands | get the generic "ended" notice |
+
+Tests: `TestBandClose`, `TestBandCloseFromRest`; e2e `bandclose.mjs`.
+
 ## 13. Gig pack data (Dec 2026)
 
 UX in docs/UX.md §4k.

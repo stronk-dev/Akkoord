@@ -1008,6 +1008,9 @@ func (s *Store) VoteWake(ctx context.Context, m Member) (woke bool, voters []str
 		if err := tx.QueryRowContext(ctx, `SELECT 1 FROM band_rest WHERE workspace_id = ?`, ws).Scan(&one); err != nil {
 			return ErrNotResting
 		}
+		if err := tx.QueryRowContext(ctx, `SELECT 1 FROM band_closures WHERE workspace_id = ? AND wipe_at IS NOT NULL`, ws).Scan(&one); err == nil {
+			return ErrClosing // undo the closure first (bandclose.go)
+		}
 		former, err := formerLids(ctx, tx, ws)
 		if err != nil {
 			return err
