@@ -109,9 +109,11 @@ try {
   check(await a.until(`const tabs=document.querySelector('#ikTabs'),on=tabs.querySelector('a.on'),r=on?.getBoundingClientRect();
     return on?.dataset.tab==='instellingen'&&r.left>=0&&r.right<=innerWidth&&(tabs.scrollWidth<=tabs.clientWidth+1||tabs.matches('.fade-l,.fade-r'))`),'phone: the personal tabs scroll (with a fade), Instellingen (with Account) in view');
   await a.go(song);
-  check(await a.until(`const b=document.querySelector('#sRecBtn'), title=document.querySelector('#sTitle');
+  // The third row, when there is one, is the band song's status with the play link beside it (U52), nothing below.
+  check(await a.until(`const b=document.querySelector('#sRecBtn'), title=document.querySelector('#sTitle'), bar=document.querySelector('.sbar'), st=document.querySelector('#sState');
+    const shown=[...bar.querySelectorAll(':scope > *')].filter(e=>e.offsetWidth&&e.offsetHeight), low=Math.max(...shown.map(e=>e.getBoundingClientRect().top));
     return b?.offsetWidth && b.getBoundingClientRect().top<=title.getBoundingClientRect().bottom &&
-      document.querySelector('.sbar').offsetHeight<105`),'phone: no stranded third row for recordings');
+      (bar.offsetHeight<105 || (st?.offsetWidth && low<=st.getBoundingClientRect().top+4 && bar.offsetHeight<150))`),'phone: no stranded third row for recordings', await a.ev(`const bar=document.querySelector('.sbar');return {h:bar.offsetHeight,rows:[...bar.querySelectorAll(':scope > *')].filter(e=>e.offsetWidth).map(e=>(e.id||e.className)+':'+Math.round(e.getBoundingClientRect().top))}`));
   await a.size(1366,800);
   const scope=await call('POST','/api/songs',{body:'Title: Proef\nKey: C\n\n[A]\nC    G\n\n[B]\nF    C\n'},201);
   await a.go('/liedjes/'+scope.id);
