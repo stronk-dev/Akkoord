@@ -403,6 +403,23 @@ try {
   check(await A.until(`return !document.querySelector('#gm .cell.src-section')`), 'grips matrix: × resets the override');
   await A.ev(`document.getElementById('vSongs').dataset.edit==='1' || document.getElementById('pEdit').click()`); await A.click('.ptabs [data-tab=text]');
 
+  // A chord with no grip never disappears: Cm7add4 gets a grip from the chord-name parser;
+  // Gsusadd reads as a chord but names no notes, so it shows as a placeholder that opens the fret editor.
+  const mText = await srcVal(A);
+  await setSrc(A, 'Title: M\nStatus: Klaar\n[V]\nCm7add4   Gsusadd  G\nla la la\n');
+  await A.ev(`document.getElementById('vSongs').dataset.strip==='1' || document.getElementById('pStrip').click()`);
+  check(await A.until(`const b=document.querySelector('#strip [data-sym="Cm7add4"]');return !!b?.querySelector('svg') && b.classList.contains('src-library')`), 'Cm7add4: the strip shows it with a grip',
+    await A.ev(`return [...document.querySelectorAll('#strip .sc')].map(b=>b.dataset.sym+':'+b.className)`));
+  check(await A.until(`return !!document.querySelector('#pages .ak-dg[data-sym="Cm7add4"] svg')`), 'Cm7add4: the sheet shows it with a grip');
+  check(await A.ev(`return [...document.querySelectorAll('#pages .ak-dg')].map(d=>d.dataset.sym).join(' ')`) === 'Cm7add4 Gsusadd G', 'sheet grips: every chord, none left out',
+    await A.ev(`return [...document.querySelectorAll('#pages .ak-dg')].map(d=>d.dataset.sym)`));
+  check(await A.ev(`const d=document.querySelector('#pages .ak-dg[data-sym="Gsusadd"]');return !d.querySelector('svg') && /Geen greep gevonden/.test(d.textContent)`), 'unknown chord: placeholder on the sheet');
+  check(await A.ev(`const b=document.querySelector('#strip [data-sym="Gsusadd"]');return /Geen greep gevonden/.test(b.textContent) && /Zelf een greep maken/.test(b.textContent)`), 'unknown chord: placeholder in the strip');
+  await A.click('#strip [data-sym="Gsusadd"]');
+  check(await A.until(`return !!document.querySelector('#inspB [data-a=savedraft]') && /Maak de greep hieronder zelf/.test(document.getElementById('inspB').textContent)`), 'Zelf een greep maken opens the fret editor');
+  await A.click('#inspX'); await sleep(200);
+  await setSrc(A, mText); await sleep(400);
+
   // Matrix: drag over cells to select; one grip for all selected columns; the chord panel covers the sheet pane.
   await A.size(1500, 950); await A.until(`return innerWidth===1500`); await sleep(300);
   await A.ev(`document.getElementById('vSongs').dataset.edit==='1' || document.getElementById('pEdit').click()`); await A.click('.ptabs [data-tab=grips]'); await sleep(400);
