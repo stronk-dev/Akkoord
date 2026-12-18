@@ -171,6 +171,10 @@ func alertOf(n store.BandNotice) *Alert {
 			return nil
 		}
 		a.Kind, a.Path = "requests", "/band/instellingen#plan"
+	case "release":
+		// The operator's covers switch made a cover release aanhang-only (releases.go).
+		a.Body = "Uitgave ‘" + n.Subject + "’ is nu alleen voor jullie aanhang: op deze server blijven covers bij de eigen aanhang van een band"
+		a.Kind, a.Path = "requests", n.Page
 	case "invaller":
 		// An invaller's end date (invallerend.go): never a note, only the date.
 		next := map[bool]string{true: "oud-lid", false: "aanhang"}[n.Tier == store.TierOudLid]

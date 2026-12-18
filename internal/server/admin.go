@@ -110,8 +110,9 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		// Data rights and operator pages (datarights.go).
 		"GET /api/admin/problems": s.adminProblems, "PUT /api/admin/problems/{id}": s.adminProblem,
 		"GET /api/admin/policies": s.adminPolicies, "PUT /api/admin/policies/{key}": s.adminPolicy, "GET /api/admin/health": s.adminHealth,
-		"PUT /api/admin/push":          s.adminPush,         // browser notifications (push.go)
-		"PUT /api/admin/public-agenda": s.adminPublicAgenda, // the public agenda (publicagenda.go)
+		"PUT /api/admin/push":           s.adminPush,          // browser notifications (push.go)
+		"PUT /api/admin/public-agenda":  s.adminPublicAgenda,  // the public agenda (publicagenda.go)
+		"PUT /api/admin/release-covers": s.adminReleaseCovers, // Covers uitbrengen binnen de server (releases.go)
 		// Enrolled machines (machines.go).
 		"GET /api/admin/machines": s.adminMachines, "POST /api/admin/machines/codes": s.adminMachineCode, "POST /api/admin/machines/{id}/revoke": s.adminRevokeMachine,
 		"PUT /api/admin/machines/{id}/duties": s.adminMachineDuty, "GET /api/admin/machines/{id}/retire": s.adminRetireMachine, "POST /api/admin/machines/{id}/retire": s.adminRetireMachine, "POST /api/admin/machines/{id}/pause": s.adminPauseMachine,

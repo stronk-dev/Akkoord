@@ -95,18 +95,19 @@ type Pause struct {
 
 // Config is the server's switches and numbers.
 type Config struct {
-	Pauses       map[string]Pause `json:"pauses"`
-	Access       string           `json:"access"`
-	BandsPerWeek int              `json:"bands_per_week"`
-	PowBits      int              `json:"pow_bits"`
-	Push         bool             `json:"push"`          // Web Push on (push.go); off: only notifications in an open tab
-	PublicAgenda bool             `json:"public_agenda"` // the public agenda /uitagenda and its feeds (publicagenda.go)
-	DefaultPlan  string           `json:"default_plan"`  // the plan new bands get (plans.go)
-	GraceDays    int              `json:"plan_grace_days"`
+	Pauses        map[string]Pause `json:"pauses"`
+	Access        string           `json:"access"`
+	BandsPerWeek  int              `json:"bands_per_week"`
+	PowBits       int              `json:"pow_bits"`
+	Push          bool             `json:"push"`           // Web Push on (push.go); off: only notifications in an open tab
+	PublicAgenda  bool             `json:"public_agenda"`  // the public agenda /uitagenda and its feeds (publicagenda.go)
+	ReleaseCovers bool             `json:"release_covers"` // covers may reach beyond the band's aanhang (releases.go)
+	DefaultPlan   string           `json:"default_plan"`   // the plan new bands get (plans.go)
+	GraceDays     int              `json:"plan_grace_days"`
 }
 
 func (s *Store) Config(ctx context.Context) Config {
-	c := Config{Pauses: map[string]Pause{}, Access: s.Access(ctx), BandsPerWeek: s.BandsPerWeek(ctx), PowBits: s.PowBits(ctx), Push: !s.PushOff(ctx), PublicAgenda: !s.PublicAgendaOff(ctx),
+	c := Config{Pauses: map[string]Pause{}, Access: s.Access(ctx), BandsPerWeek: s.BandsPerWeek(ctx), PowBits: s.PowBits(ctx), Push: !s.PushOff(ctx), PublicAgenda: !s.PublicAgendaOff(ctx), ReleaseCovers: s.ReleaseCoversOn(ctx),
 		DefaultPlan: s.DefaultPlan(ctx), GraceDays: s.PlanGraceDays(ctx)}
 	for _, p := range Pauses {
 		on, msg := s.Paused(ctx, p)
@@ -375,7 +376,7 @@ type AccountInfo struct {
 	Username    string   `json:"username,omitempty"`
 	Admin       bool     `json:"admin"`
 	Created     int64    `json:"created"`
-	Trust       *Trust   `json:"trust,omitempty"` // filled for /beheer (trust.go)
+	Trust       *Trust   `json:"trust,omitempty"`    // filled for /beheer (trust.go)
 	Mediator    bool     `json:"mediator,omitempty"` // the Bemiddelaar role (mediation.go), filled for /beheer
 	Deleted     bool     `json:"deleted,omitempty"`  // Account verwijderen ran (filled by AdminAccountsPage)
 	// The confirmed e-mail address, for sign-in support (band leader's
