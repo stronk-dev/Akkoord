@@ -125,9 +125,10 @@ try {
   check((await machine.jobs('POST', '/status', JSON.stringify({ version: 'v2026.12.18.1', model: 'ready', device: 'cpu', slot: 3, active: false, short: false, progress: 0, devices: [device] }),
     { 'X-Model': 'mel-ht-v1', 'Content-Type': 'application/json' })).status === 204, 'kelder reports its Partijen device');
   await p.go('/beheer?tab=machines');
-  await p.until(`return !!document.querySelector('${card(kid)} #admLoad')`, 10000);
-  await p.ev(`document.querySelector('${card(kid)} details[data-details]').open=true`);
-  await p.click('#admLoad button');
+  // The card draws #admLoad empty; the device load (and its button) fills it after.
+  await p.until(`return !!document.querySelector('${card(kid)} #admLoad button')`, 10000);
+  // Open and click in one step: a card redrawn in between would lose both.
+  await p.until(`const d=document.querySelector('${card(kid)} details[data-details]'),b=d?.querySelector('#admLoad button');if(!b)return false;d.open=true;b.click();return true`, 10000);
   check(await p.until(`return !!document.querySelector('${card(kid)} details[open] #admLoad #admStemList')&&!!document.querySelector('${row(kid, 'job:parts')} [data-parts-state]')`, 10000),
     'devices in the Details of kelder, its Partijen state in its row', await p.ev(`return document.querySelector('${card(kid)}')?.textContent`));
 
@@ -176,7 +177,7 @@ try {
   check(await p.until(`return (${summary.replace('return ', '')}).startsWith('Alles in orde.')`, 10000), 'Hervatten: all fine again');
 
   // ---- the Server tab keeps its own things ----
-  await p.ev(`document.querySelector('#admWrap [data-tab=server]').click()`);
+  await p.until(`const b=document.querySelector('#admWrap [data-tab=server]');b?.click();return !!b`, 10000);
   check(await p.until(`return !!document.querySelector('#admJobs [data-refresh]')&&!!document.querySelector('#admIndex')`, 10000), 'Server tab loaded');
   check(await p.ev(`return !document.querySelector('#admMachineCards,#admCatWhere,#admStorage,#admPlacement')&&!/werker/i.test(document.getElementById('admWrap').textContent)`),
     'no machine cards or placement on the Server tab');

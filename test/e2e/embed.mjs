@@ -365,7 +365,9 @@ try {
   check(await A.ev(`const f=document.querySelector('[data-field=ytHost]');return f.textContent.includes('YouTube-speler laden via')&&f.textContent.includes('Premium')&&document.querySelector('[data-set=ytHost][data-v=nocookie]').classList.contains('on')`), 'Instellingen: "YouTube-speler laden via", youtube-nocookie.com by default, Premium explained');
   check(await A.ev(`return /Spotify Premium/.test(document.querySelector('[data-field=embeds]').textContent)&&/computer/.test(document.querySelector('[data-field=embeds]').textContent)`), 'Instellingen: Spotify full tracks only on a desktop browser with Premium, said plainly');
   for (const [w, h] of [[390, 844], [1440, 900]]) {
-    await A.size(w, h); await sleep(300);
+    // Instellingen folds each row (UX §4ad); the row's own anchor opens its group and unfolds it.
+    await A.size(w, h); await A.go('/ik/instellingen#sre-f-ytHost');
+    await A.until(`return [...document.querySelectorAll('[data-set=ytHost]')].every(b=>b.offsetWidth>0)`);
     await A.ev(`document.querySelector('[data-field=ytHost]').scrollIntoView({block:'center'})`); await sleep(200);
     const fit = await A.ev(`const f=document.querySelector('[data-field=ytHost]'),r=f.getBoundingClientRect(),b=[...f.querySelectorAll('[data-set]')].map(x=>x.getBoundingClientRect());
       return {ok:r.left>=-1&&r.right<=innerWidth+1&&b.every(x=>x.width>0&&x.left>=-1&&x.right<=innerWidth+1)&&document.documentElement.scrollWidth<=innerWidth+1,r:[r.left,r.right],b:b.map(x=>[x.left,x.right]),sw:document.documentElement.scrollWidth}`);
