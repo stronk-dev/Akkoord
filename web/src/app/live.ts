@@ -189,7 +189,7 @@ export function presenceItems(): CtxItem[] {
   if (!list.length) return [];
   const items: CtxItem[] = [{ label: 'Nu in Akkoord' }, ...list.map(o => {
     const t = o.state ? null : titleFor(o.where), to = o.state ? '' : goTarget(o.where, t);
-    const it: CtxItem = { label: lineOf(o), lead: avatar(o, 20) };
+    const it: CtxItem = { label: lineOf(o), lead: o.state ? `<span class="hstate ${o.state}">${avatar(o, 20)}</span>` : avatar(o, 20) };
     if (to && to !== path()) Object.assign(it, { hint: 'Ga erheen', run: () => nav(to) });
     else if (o.same) it.hint = 'Op deze pagina';
     return it;

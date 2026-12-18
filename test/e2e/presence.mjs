@@ -14,9 +14,17 @@ const GRACE = 8000, AWAY = 14000; // the runner's -presence-grace and -presence-
 // Anna's tab can be hidden and shown like a real tab switch.
 const INIT = `let H=false;Object.defineProperty(Document.prototype,'hidden',{get:()=>H});Object.defineProperty(Document.prototype,'visibilityState',{get:()=>H?'hidden':'visible'});
 window.__hide=v=>{H=v;document.dispatchEvent(new Event('visibilitychange'))};`;
+// Anna as Bas sees her: the top bar's dot, or on a phone (where Samen takes
+// the dots' place) her line in the Samen menu, opened and closed again.
 const dot = `const d=[...document.querySelectorAll('#here .hdot')].find(d=>d.dataset.tip.startsWith('Anna'));`;
-const anna = p => p.ev(`${dot}return d?{tip:d.dataset.tip,cls:d.className,op:+getComputedStyle(d).opacity}:null`);
-const waitAnna = (p, ok, ms = 8000) => p.until(`${dot}const a=d?{tip:d.dataset.tip,cls:d.className,op:+getComputedStyle(d).opacity}:null;return (${ok})(a)&&(a||'gone')`, ms);
+const READ = `const annaNow=async()=>{
+  if(document.getElementById('here').offsetWidth>0){${dot}return d?{tip:d.dataset.tip,cls:d.className,op:+getComputedStyle(d).opacity,at:'top'}:null}
+  document.getElementById('samen').click();await new Promise(r=>setTimeout(r,80));
+  const m=document.querySelector('.pop.ctx'),row=m&&[...m.querySelectorAll('.ctxi,[data-ci]')].find(r=>r.textContent.startsWith('Anna')),st=row&&row.querySelector('.hstate');
+  const out=row?{tip:row.querySelector('.mi-l').childNodes[0].textContent,cls:st?st.className:'',op:st?+getComputedStyle(st).opacity:1,at:'samen',row:row.textContent}:null;
+  dispatchEvent(new Event('blur'));return out};`;
+const anna = p => p.ev(`${READ}return annaNow()`);
+const waitAnna = (p, ok, ms = 8000) => p.until(`${READ}const a=await annaNow();return (${ok})(a)&&(a||'gone')`, ms);
 
 try {
   const A = await newPage(BASE), B = await newPage(BASE);
@@ -35,13 +43,16 @@ try {
     await A.ev(`__hide(true)`);
     const away = await waitAnna(B, a => a && a.cls.includes('away'));
     check(away && away.tip === 'Anna · op de achtergrond' && away.op < 1, 'hidden tab: Anna stays, dimmed, "op de achtergrond"' + at, away || await anna(B));
-    const box = await B.ev(`${dot}const r=d.getBoundingClientRect(),h=document.getElementById('here').getBoundingClientRect();return {l:r.left,r:r.right,w:r.width,iw:innerWidth,dw:document.documentElement.clientWidth,hl:h.left,hr:h.right,disp:getComputedStyle(d).display}`);
-    check(box.w > 0 && box.l >= 0 && box.r <= box.dw + 1, 'hidden tab: the dot is on screen' + at, box);
-    await B.ev(`${dot}d.click()`);
+    check(away && away.at === (w > 600 ? 'top' : 'samen'), 'hidden tab: shown where presence lives at this width' + at, away);
+    if (w > 600) {
+      const box = await B.ev(`${dot}const r=d.getBoundingClientRect();return {l:r.left,r:r.right,w:r.width,dw:document.documentElement.clientWidth}`);
+      check(box.w > 0 && box.l >= 0 && box.r <= box.dw + 1, 'hidden tab: the dot is on screen' + at, box);
+      await B.ev(`${dot}d.click()`);
+    } else await B.click('#samen');
     const rows = await B.until(`const m=document.querySelector('.pop.ctx');return m&&[...m.querySelectorAll('[data-ci],.ctxi')].map(r=>r.textContent).join('|')`);
     check(rows && rows.includes('Anna · op de achtergrond') && !rows.includes('Ga erheen'), 'hidden tab: the list says so, without Ga erheen' + at, rows);
     if (SHOTS) await B.shot(`${SHOTS}/presence-away-${w}.png`);
-    await B.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+    await B.ev(`dispatchEvent(new Event('blur'))`);
     await sleep(GRACE / 2);
     check((await anna(B))?.cls.includes('away'), 'hidden tab: no "net nog hier" flicker from the switch' + at, await anna(B));
 
@@ -53,7 +64,7 @@ try {
     await A.send('Page.navigate', { url: 'about:blank' });
     const left = await waitAnna(B, a => a && a.cls.includes('left'));
     check(left && left.tip === 'Anna · net nog hier' && left.op < 1, 'dropped stream: "Anna · net nog hier", dimmed' + at, left || await anna(B));
-    if (SHOTS) await B.shot(`${SHOTS}/presence-left-${w}.png`);
+    if (SHOTS) { if (w <= 600) await B.click('#samen'); await sleep(150); await B.shot(`${SHOTS}/presence-left-${w}.png`); await B.ev(`dispatchEvent(new Event('blur'))`) }
     check(await waitAnna(B, a => !a, GRACE + 6000) === 'gone', 'after the grace: Anna is gone' + at, await anna(B));
     await A.go('/planner');
     check(await waitAnna(B, a => a && !a.cls.includes('left')), 'back: Anna listed again' + at, await anna(B));
