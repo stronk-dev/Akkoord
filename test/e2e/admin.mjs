@@ -360,7 +360,7 @@ try {
         attention:{failed_jobs:6,offline_workers:['parts','storage'],stale_backup:true,disks:['db','recordings','media']}});
     }`});
   await A.go('/beheer');
-  const expected=['view=aanvragen','view=uitnodigingen','view=meldingen','view=problemen','focus=admJobs','focus=admStems','focus=admStorage','focus=admBackup','focus=admDisk-db','focus=admDisk-recordings','focus=admDisk-media'];
+  const expected=['view=aanvragen','view=uitnodigingen','view=meldingen','view=problemen','focus=admJobs','focus=admCompute','focus=admMirror','focus=admBackup','focus=admDisk-db','focus=admDisk-recordings','focus=admDisk-media'];
   check(await A.until(`const links=[...document.querySelectorAll('.admattention a')];return ${JSON.stringify(expected)}.every(s=>links.some(a=>a.href.includes(s)))`),'all eleven attention links target their specific queue, worker, disk or backup');
   check(await A.until(`return document.querySelector('[data-checked=backup]')?.checked && document.querySelector('[data-checked=contact]')?.checked`),'healthy backup and contact complete automatically');
   check(await A.ev(`for(const key of ['storage','workers','access','plan','ffmpeg']) document.querySelector('[data-checked='+key+']:enabled')?.click();

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/recstore"
+	"github.com/stronk-dev/akkoord/internal/version"
 )
 
 // Derived from the TLS context actually serving this listener. Never expose
@@ -27,6 +28,7 @@ type Trust struct {
 }
 
 type Status struct {
+	Version   string `json:"version,omitempty"`
 	Trust     Trust  `json:"trust"`
 	ID        string `json:"id"`
 	Connected bool   `json:"connected"`
@@ -143,6 +145,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h.boot = boot
 			h.interruptPending()
 		}
+		h.status.Version = version.Reported(f.Version)
 		h.status.Healthy = healthy
 		h.status.Free, h.status.Used, h.status.Seen = f.Free, f.Used, time.Now().Unix()
 		h.mu.Unlock()

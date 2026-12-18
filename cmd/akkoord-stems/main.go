@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/stemload"
+	"github.com/stronk-dev/akkoord/internal/version"
 )
 
 func main() {
@@ -81,17 +82,39 @@ func main() {
 	}
 }
 
+// Serialize the final failure report with periodic snapshots. A failed
+// preflight exits before leasing a recording, so this is the last chance
+// to distinguish missing weights from a broken runtime.
+func (r *runner) reportOnce(ctx context.Context, failed string) {
+	r.reports.Lock()
+	defer r.reports.Unlock()
+	if r.terminalReport {
+		return
+	}
+	r.terminalReport = failed != ""
+	s := r.monitor.Status()
+	s.Version = version.Worker()
+	s.Model = "pending"
+	if model, ok := r.modelsChecked.Load(s.Device); ok {
+		s.Model = model.(string)
+	}
+	if failed != "" {
+		s.Model = failed
+	}
+	s.ScratchBlocked = r.scratchBlocked.Load()
+	if s.Active {
+		s.Progress = r.fraction()
+	}
+	if err := r.post(ctx, "/status", "", s, nil); err != nil && ctx.Err() == nil {
+		log.Print("cannot report worker status")
+	}
+}
+
 func (r *runner) report(ctx context.Context) {
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
 	for {
-		s := r.monitor.Status()
-		if s.Active {
-			s.Progress = r.fraction()
-		}
-		if err := r.post(ctx, "/status", "", s, nil); err != nil && ctx.Err() == nil {
-			log.Print("cannot report worker status")
-		}
+		r.reportOnce(ctx, "")
 		select {
 		case <-ctx.Done():
 			return
@@ -101,7 +124,6 @@ func (r *runner) report(ctx context.Context) {
 }
 
 func (r *runner) run(ctx context.Context) error {
-	ready := map[string]bool{}
 	for ctx.Err() == nil {
 		if err := sweep(r.state, time.Now()); err != nil {
 			return errors.New("cannot clean expired checkpoints")
@@ -109,14 +131,22 @@ func (r *runner) run(ctx context.Context) error {
 		s := r.monitor.Status()
 		if s.Device != "" && r.monitor.Allow(ctx, s.Device, !s.Short) {
 			// Check real provider sessions before leasing any recording.
-			if !ready[s.Device] {
+			if model, _ := r.modelsChecked.Load(s.Device); model != "ready" {
+				r.modelsChecked.Store(s.Device, "checking")
 				if err := r.check(ctx, s.Device); err != nil {
 					if ctx.Err() != nil {
 						return nil
 					}
+					result := "failed"
+					for _, name := range []string{"mel-roformer.fp16.onnx", "htdemucs_fp16weights.onnx"} {
+						if _, err := os.Stat(filepath.Join(r.models, name)); os.IsNotExist(err) {
+							result = "missing"
+						}
+					}
+					r.reportOnce(ctx, result)
 					return errors.New("separator preflight failed, run worker.py --check with the configured models and device")
 				}
-				ready[s.Device] = true
+				r.modelsChecked.Store(s.Device, "ready")
 			} else {
 				var j claim
 				err := r.post(ctx, "/claim", "", map[string]bool{"short": s.Short}, &j)

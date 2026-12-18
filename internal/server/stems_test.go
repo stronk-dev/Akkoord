@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/stemload"
 )
 
 func TestStemsLoopback(t *testing.T) {
@@ -121,6 +122,12 @@ func TestStemsLoopback(t *testing.T) {
 		t.Fatal("default worker scope must report all bands")
 	}
 	call("/status", []byte(`{"device":"unexpected"}`), 400)
+	call("/status", []byte(`{"version":"private path"}`), 400)
+	call("/status", []byte(`{"model":"private path"}`), 400)
+	call("/status", []byte(`{"model":"missing","version":"v2026.12.17.3"}`), 204)
+	if st, report := s.stems.observation(0); st != nil || report["model"] != "missing" || report["version"] != "v2026.12.17.3" || report["stale"] != false || s.partsAvailable() {
+		t.Fatalf("recent failed model preflight: %v", report)
+	}
 	call("/status", []byte(`{"device":"cpu","devices":[{"id":"cpu"}]}`), 204)
 	if totals, e := s.st.PartsQueue(ctx); e != nil || totals["queued"] != 1 {
 		t.Fatal(totals, e)
@@ -341,5 +348,19 @@ func TestStemsWorkspace(t *testing.T) {
 	want(t, code, 200)
 	if hdr.Get("X-Workspace") != itoa(ws) {
 		t.Fatal("claim omitted workspace confirmation")
+	}
+}
+
+func TestProcessingWorkerObservation(t *testing.T) {
+	b := &stemsBridge{last: time.Now().Add(-91 * time.Second), pauseFile: filepath.Join(t.TempDir(), "paused"), snapshot: &stemload.Status{Model: "ready"}}
+	if st, r := b.observation(42); st != nil || r["seen"] != b.last.Unix() || r["workspace"] != int64(42) || r["stale"] != true || r["paused"] != false {
+		t.Fatalf("stale worker: %v", r)
+	}
+	b.last = time.Now()
+	if err := os.WriteFile(b.pauseFile, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if st, r := b.observation(42); st != nil || r["paused"] != true || b.status() != nil {
+		t.Fatalf("paused worker: %v", r)
 	}
 }

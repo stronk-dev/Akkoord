@@ -7,6 +7,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/stronk-dev/akkoord/internal/version"
 )
 
 // WorkspaceID parses a positive decimal SQLite ID. A malformed setting
@@ -23,12 +25,15 @@ func WorkspaceID(raw string) (int64, error) {
 // Device is empty when nothing can start, and identifies the actual device
 // throughout a lease, even if a different device has since become quieter.
 type Status struct {
-	Device   string   `json:"device"`
-	Short    bool     `json:"short"`
-	Active   bool     `json:"active"`
-	Progress float64  `json:"progress"`
-	Slot     int      `json:"slot"` // 0 is Monday 00:00 in the worker's local time zone.
-	Devices  []Device `json:"devices"`
+	Version        string   `json:"version,omitempty"`
+	Model          string   `json:"model,omitempty"`
+	ScratchBlocked bool     `json:"scratch_blocked,omitempty"`
+	Device         string   `json:"device"`
+	Short          bool     `json:"short"`
+	Active         bool     `json:"active"`
+	Progress       float64  `json:"progress"`
+	Slot           int      `json:"slot"` // 0 is Monday 00:00 in the worker's local time zone.
+	Devices        []Device `json:"devices"`
 }
 
 type Device struct {
@@ -47,6 +52,14 @@ func validIndex(s string) bool {
 }
 
 func (s Status) Valid() bool {
+	switch s.Model {
+	case "", "checking", "ready", "missing", "failed", "pending":
+	default:
+		return false
+	}
+	if version.Reported(s.Version) != s.Version {
+		return false
+	}
 	if s.Slot < 0 || s.Slot >= 168 || len(s.Devices) > 33 || math.IsNaN(s.Progress) || s.Progress < 0 || s.Progress > 1 || s.Active && s.Device == "" {
 		return false
 	}
