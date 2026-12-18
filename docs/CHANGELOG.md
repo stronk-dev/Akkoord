@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Ownership step 2 (route C: the person owns what they make, the band is its context). Migration `0109_owner_columns` adds an account column next to each member column of person-made rows: `messages.author_account`, `message_reactions.account_id`, `conversations.owner_account`, `recordings.owner_account`, `media.owner_account`, `revisions.author_account`, `wbw_expenses.payer_account`/`created_account`, `wbw_parts.account_id`, `wbw_payments.from_account`/`to_account`/`created_account`, `wbw_log.by_account` (accounts, `ON DELETE SET NULL`). Additive only, no table rebuild; backfilled from `members.account_id`, then kept in step by triggers on insert, when a row moves to another member (member merge) and when a member moves to another account (reclaim, account merge). An account merge also hands over rows whose member row is already gone. Mijn gegevens downloaden now finds own song versions, messages, recordings and photos by account, so they stay in the export after the member row in that band is gone. `workspace_id` stays required.
 - Spotify: when linking is refused or the check call fails, the log now carries Spotify's own error message (`spotify=`), so an operator can tell an unregistered user from other refusals. `deploy/machine.sh ADOPT=stems` no longer writes the runtime folder as the join code.
 
 ## v2026.12.18.4 (2026-12-18)

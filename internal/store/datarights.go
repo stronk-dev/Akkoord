@@ -154,16 +154,18 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 		m.created_at AS joined, m.removed_at AS left_at, m.catchup_at AS catchup_read_at,
 		m.minor AS marked_under_16
 		FROM members m JOIN workspaces w ON w.id = m.workspace_id WHERE m.account_id = ? ORDER BY m.id`, acct)
+	// What I made is found by my account, not by my band members: it
+	// stays mine when a member row goes (route C ownership, 0109).
 	q("songs", `SELECT r.id AS revision, r.song_id AS song, r.parent_id AS parent, r.created_at, s.title, s.artist, w.name AS band, coalesce(w.slug, '') AS band_slug
 		FROM revisions r JOIN songs s ON s.id = r.song_id JOIN workspaces w ON w.id = s.workspace_id
-		WHERE r.author_id IN `+mine+` ORDER BY r.id`, acct)
+		WHERE r.author_account = ? ORDER BY r.id`, acct)
 	q("messages", `SELECT m.id, m.created_at, m.edited_at, m.body, coalesce(c.title, '') AS conversation, c.scope, coalesce(w.name, '') AS band
 		FROM messages m JOIN conversations c ON c.id = m.conversation_id LEFT JOIN workspaces w ON w.id = m.workspace_id
-		WHERE m.author_id IN `+mine+` AND m.deleted = 0 ORDER BY m.created_at`, acct)
+		WHERE m.author_account = ? AND m.deleted = 0 ORDER BY m.created_at`, acct)
 	// 1-on-1s across bands (gesprekken.go): each conversation is the
 	// person's own, so it comes whole: with whom, and every message in it.
 	q("gesprekken", `SELECT d.conversation_id AS gesprek, CASE WHEN d.a_account = ?1 THEN d.b_label ELSE d.a_label END AS met, d.created_at AS begonnen,
-		m.created_at, CASE WHEN am.account_id = ?1 THEN 'ik' ELSE coalesce(am.display_name, '') END AS van, m.body, m.edited_at
+		m.created_at, CASE WHEN m.author_account = ?1 THEN 'ik' ELSE coalesce(am.display_name, '') END AS van, m.body, m.edited_at
 		FROM direct_pairs d JOIN messages m ON m.conversation_id = d.conversation_id LEFT JOIN members am ON am.id = m.author_id
 		WHERE (d.a_account = ?1 OR d.b_account = ?1) AND m.deleted = 0 ORDER BY d.conversation_id, m.id`, acct)
 	q("availability", `SELECT w.name AS band, a.day, a.part, a.answer, a.updated_at FROM availability a JOIN workspaces w ON w.id = a.workspace_id
@@ -180,9 +182,9 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 		WHERE a.member_id IN `+mine+` ORDER BY a.created_at, a.rev`, acct)
 	q("recordings", `SELECT r.id, w.name AS band, coalesce(w.slug, '') AS band_slug, r.name, r.day, r.ext, r.mime, r.size, r.duration, r.visibility, r.state,
 		r.chapters_json, r.created_at FROM recordings r JOIN workspaces w ON w.id = r.workspace_id
-		WHERE r.uploaded_by IN `+mine+` AND r.state != 'uploading' AND r.parent_id IS NULL ORDER BY r.id`, acct)
+		WHERE r.owner_account = ? AND r.state != 'uploading' AND r.parent_id IS NULL ORDER BY r.id`, acct)
 	q("media", `SELECT m.id, w.name AS band, coalesce(w.slug, '') AS band_slug, m.name, m.kind, m.day, m.ext, m.mime, m.size, m.taken_at, m.shared_at IS NOT NULL AS shared, m.created_at
-		FROM media m JOIN workspaces w ON w.id = m.workspace_id WHERE m.uploader_id IN `+mine+` AND m.state = 'ready' ORDER BY m.id`, acct)
+		FROM media m JOIN workspaces w ON w.id = m.workspace_id WHERE m.owner_account = ? AND m.state = 'ready' ORDER BY m.id`, acct)
 	// "Nog eens samen spelen" (samen.go): the ticks this person made and the
 	// mutual ones. Never a tick someone else made that did not become mutual.
 	q("samen_spelen_ticks", `SELECT e.day, w.name AS host_band, m.display_name || ' · ' || mw.name AS person, t.created_at
@@ -246,7 +248,7 @@ type RevBody struct {
 func (s *Store) RevisionPage(ctx context.Context, ws, acct, after int64, n int) ([]RevBody, error) {
 	where, arg := `s.workspace_id = ? AND s.deleted_at IS NULL`, ws
 	if ws == 0 {
-		where, arg = `r.author_id IN `+mine, acct
+		where, arg = `r.author_account = ?`, acct
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, r.song_id, coalesce(w.slug, ''), r.body FROM revisions r JOIN songs s ON s.id = r.song_id
 		JOIN workspaces w ON w.id = s.workspace_id WHERE `+where+` AND r.id > ? ORDER BY r.id LIMIT ?`, arg, after, n)

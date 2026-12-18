@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/db"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -287,6 +288,9 @@ func TestDuplicateNameAndMerge(t *testing.T) {
 	a.do("PUT", "/api/ink/"+itoa(s1.ID)+"/"+itoa(aid), map[string]any{"base": 0, "strokes": []any{stroke("a1")}}, nil)
 	a2.do("PUT", "/api/ink/"+itoa(s1.ID)+"/"+itoa(a2id), map[string]any{"base": 0, "strokes": []any{stroke("b1"), stroke("b2")}}, nil)
 	a2.do("PUT", "/api/ink/"+itoa(s2.ID)+"/"+itoa(a2id), map[string]any{"base": 0, "strokes": []any{stroke("c1")}}, nil)
+	var s3 struct{ ID int64 }
+	a2.do("POST", "/api/songs", map[string]string{"body": "Title: S3\n"}, &s3)
+	a2.do("POST", "/api/convs", map[string]any{"kind": "topic", "title": "Onderwerp", "text": "Bericht van de tweede Anna"}, nil)
 
 	// Cross-band and self merges are refused.
 	if code := x.do("POST", "/api/members/"+itoa(a2id)+"/merge", map[string]any{"into": aid}, nil); code != 404 {
@@ -309,6 +313,18 @@ func TestDuplicateNameAndMerge(t *testing.T) {
 	want(t, b.do("POST", path, map[string]any{"into": bid, "proof": proof.Proof}, nil), 404)
 	want(t, a.do("POST", path, payload, nil), 204)
 	want(t, a2.do("GET", "/api/me", nil, nil), 401)
+	// What the second Anna made is the first Anna's account's now, also
+	// where the second account is gone.
+	if miss, err := db.MissingOwners(ctx, st.DB); err != nil || len(miss) > 0 {
+		t.Fatalf("after merge, rows without their author's account: %v %v", miss, err)
+	}
+	var moved int
+	st.DB.QueryRow(`SELECT (SELECT count(*) FROM revisions r JOIN songs s ON s.id = r.song_id WHERE s.id = ?1 AND r.author_account = a.account_id)
+		+ (SELECT count(*) FROM messages WHERE body = 'Bericht van de tweede Anna' AND author_account = a.account_id)
+		FROM members a WHERE a.id = ?2`, s3.ID, aid).Scan(&moved)
+	if moved != 2 {
+		t.Fatalf("after merge %d of 2 rows are the first Anna's", moved)
+	}
 	want(t, a.do("POST", path, payload, nil), 404)
 	var p plan
 	b.do("GET", dec, nil, &p)

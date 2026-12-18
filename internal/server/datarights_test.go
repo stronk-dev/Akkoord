@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/db"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -159,6 +160,63 @@ func TestMyExportOwnDataOnly(t *testing.T) {
 	// Signed out: nothing.
 	if code, _, _ := newClient(t, ts.URL).raw("GET", "/api/account/export", nil, nil); code != 401 {
 		t.Fatalf("signed out export = %d", code)
+	}
+}
+
+// Mijn gegevens downloaden finds what the person made by their account:
+// their song versions, messages, recordings and photos of a band stay in
+// it after their member row there is gone.
+func TestMyExportByAccount(t *testing.T) {
+	ts, st, _ := setupMedia(t, 64<<20, 0)
+	ctx := context.Background()
+	wolven, _ := st.CreateWorkspace(ctx, "Wolven")
+	raven, _ := st.CreateWorkspace(ctx, "Raven")
+	a := joined(t, ts, st, wolven, "Anna")
+	var song store.SongDoc
+	want(t, a.do("POST", "/api/songs", map[string]string{"body": "Title: Eigen lied\n\n[Couplet]\nC\nAnna's regel\n"}, &song), 201)
+	a.do("POST", "/api/convs", map[string]any{"kind": "topic", "title": "Onderwerp", "text": "Bericht van Anna"}, nil)
+	rec := recordWith(t, a, "Annas take", mp3('a', 3000), false)
+	photo := upload(t, a, "n2026-12-12__0", "foto1", photoJPEG(t, 40, 30, 1), nil)
+	acct := meAccount(t, a)
+	ownersComplete(t, st)
+	want(t, joinWith(t, a, st, raven, "Anna"), 200)
+	var member int64
+	if err := st.DB.QueryRow(`SELECT id FROM members WHERE account_id = ? AND workspace_id = ?`, acct, wolven).Scan(&member); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB.Exec(`DELETE FROM members WHERE id = ?`, member); err != nil {
+		t.Fatal(err)
+	}
+	code, body, _ := a.raw("GET", "/api/account/export", nil, nil)
+	if code != 200 {
+		t.Fatalf("export = %d", code)
+	}
+	files := unzip(t, body)
+	var songs, msgs, recs, media []map[string]any
+	json.Unmarshal(files["liedjes.json"], &songs)
+	json.Unmarshal(files["berichten.json"], &msgs)
+	json.Unmarshal(files["opnames.json"], &recs)
+	json.Unmarshal(files["fotos-en-videos.json"], &media)
+	if len(songs) != 1 || !strings.Contains(string(files[songs[0]["file"].(string)]), "Anna's regel") {
+		t.Fatalf("liedjes.json: %v (%s)", songs, zipNames(files))
+	}
+	if len(msgs) != 1 || msgs[0]["body"] != "Bericht van Anna" {
+		t.Fatalf("berichten.json: %v", msgs)
+	}
+	if len(recs) != 1 || int64(recs[0]["id"].(float64)) != rec || !bytes.Equal(files[recs[0]["file"].(string)], mp3('a', 3000)) {
+		t.Fatalf("opnames.json: %v", recs)
+	}
+	if len(media) != 1 || int64(media[0]["id"].(float64)) != photo.ID || files[media[0]["file"].(string)] == nil {
+		t.Fatalf("fotos-en-videos.json: %v", media)
+	}
+}
+
+// ownersComplete fails when a person-made row lacks its author's account
+// (migration 0109), whichever insert path wrote it.
+func ownersComplete(t *testing.T, st *store.Store) {
+	t.Helper()
+	if miss, err := db.MissingOwners(context.Background(), st.DB); err != nil || len(miss) > 0 {
+		t.Fatalf("rows without their author's account: %v %v", miss, err)
 	}
 }
 

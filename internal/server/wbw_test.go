@@ -283,6 +283,7 @@ func TestWieBetaaldeWat(t *testing.T) {
 		t.Fatalf("pot = %+v", p.Entries)
 	}
 	want(t, joris.do("POST", evURL+"/expenses", map[string]any{"description": "x", "amount": 100, "payer": J, "pot": true}, nil), 403) // aanhang: no pot
+	ownersComplete(t, st)
 }
 
 func itoaAll(ids []int64) string {

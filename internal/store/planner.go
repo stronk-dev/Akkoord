@@ -938,6 +938,9 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 			if _, err := tx.ExecContext(ctx, `UPDATE voicing_sheets SET owner_account = ? WHERE owner_account = ?`, intoAcct.Int64, fromAcct.Int64); err != nil {
 				return err
 			}
+			if err := moveOwnerTx(ctx, tx, fromAcct.Int64, intoAcct.Int64); err != nil {
+				return err
+			}
 			if _, err := tx.ExecContext(ctx, `DELETE FROM accounts WHERE id = ?`, fromAcct.Int64); err != nil {
 				return err
 			}
