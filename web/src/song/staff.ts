@@ -270,7 +270,7 @@ export function staffRowHtml(st: Staff, r: number, start = 0, end = st.width): s
   const barStart = row.marks.find(m => m.k === 'bar' && m.col === row.start);
   const barEnd = row.marks.find(m => m.k === 'bar' && m.col + m.len === row.end);
   let from = Math.max(start, barStart ? row.start + 0.5 : row.start);
-  const to = Math.min(end, barEnd ? row.end - 0.5 : row.end);
+  const to = Math.min(end < row.end ? end - 0.5 : end, barEnd ? row.end - 0.5 : row.end); // a wrapped piece ends at its bar
   if (start > row.start) from = Math.max(from, start + 0.5); // a wrapped piece starts at its bar
   const seg = (a: number, b: number) => { if (b - a > 0.05) h += `<span class="ak-sl" style="${at(x(a), b - a)}"></span>` };
   for (const [a, b] of holes) { if (b <= from) continue; if (a >= to) break; seg(from, Math.min(a, to)); from = Math.max(from, b) }
