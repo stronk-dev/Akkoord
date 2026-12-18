@@ -143,7 +143,15 @@ try {
     await resize(w,h);
     const state=await endOfStage('Set '+w+'×'+h,true);
     check(state?.w===w && state?.scroll===(w<h), 'Auto follows rotation at '+w+'×'+h,state);
+    check(await p.ev("return stageTools.scrollWidth<=stageTools.clientWidth+1 && stageTools.scrollHeight<=stageTools.clientHeight+1"),'set toolbar shows whole controls at '+w);
     await shot('set-'+w);
+    if(w<=1220) {
+      check(await p.ev("return !!stageMore.offsetWidth && !stageTune.offsetWidth"),'secondary controls use More at '+w);
+      await p.click('#stageMore');
+      check(await p.ev("return !!stageTune.offsetWidth && !!stageLay.offsetWidth && stageTools.scrollWidth<=stageTools.clientWidth+1 && stageTune.getBoundingClientRect().right<=stageX.getBoundingClientRect().left"),'More keeps tuning and layout reachable at '+w);
+      if(w===390) await shot('tools-390');
+      await p.click('#stageMore');
+    }
   }
   await p.click('#stageX');
   finish();
