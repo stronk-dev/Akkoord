@@ -177,8 +177,10 @@ func (j *jobRunner) work() {
 		if j == j.s.transfers && time.Now().After(nextSweep) {
 			nextSweep = time.Now().Add(time.Minute)
 			j.place(0)
+			j.placeMedia(0)
 			j.s.cleanRetired(j.ctx)
 			j.s.cleanRetiredParts(j.ctx, true)
+			j.s.cleanRetiredMedia(j.ctx)
 		}
 		if j == j.s.jobs {
 			j.s.refreshFeatures(j.ctx)
@@ -249,6 +251,8 @@ func (j *jobRunner) execute(c store.Job) {
 	var proposed bool
 	if alignment {
 		proposed, err = j.s.runAlignment(ctx, c)
+	} else if q.Kind == "storage" && q.media != 0 {
+		err = j.s.runMediaStorage(ctx, q)
 	} else if q.Kind == "storage" {
 		err = j.s.runStorage(ctx, q)
 	} else if q.Kind == "parts" {
@@ -335,7 +339,9 @@ func (j *jobRunner) execute(c store.Job) {
 	}
 	if q.Kind == "storage" {
 		// A part bundle can be published between the last check and Complete.
-		if err == nil {
+		if err == nil && q.media != 0 {
+			j.placeMedia(q.media)
+		} else if err == nil {
 			j.place(q.Recording)
 		}
 		return

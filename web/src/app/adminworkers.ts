@@ -10,7 +10,8 @@ import { deviceName, type StemInfo } from './stemload.ts';
 
 export interface PlacementBand { id:number; band:string; override:string; Total:number; Local:number; Remote:number; Failed:number;
   OriginalBytes:number; RemoteBytes:number; LocalBytes:number;
-  Sets:number; LocalSets:number; RemoteSets:number; PartBytes:number; LocalPartBytes:number; RemotePartBytes:number }
+  Sets:number; LocalSets:number; RemoteSets:number; PartBytes:number; LocalPartBytes:number; RemotePartBytes:number;
+  Media?:number; LocalMedia?:number; RemoteMedia?:number; KeptMedia?:number; MediaBytes?:number; LocalMediaBytes?:number; RemoteMediaBytes?:number }
 export interface StorageWorker {
   version?:string; machine?:string; name?:string; enabled:boolean; connected:boolean; healthy:boolean; ready:boolean; revoked:boolean; session?:string;
   encrypted:boolean; remote_only:boolean; seen:number;
@@ -164,14 +165,14 @@ export function processingCard(f:MachineFacts,label:Label) {
 
 export function storageCard(f:MachineFacts,size:(n:number)=>string) {
   const data=f.placement;
-  if(!data)return heading('Opslag op een machine','archive',machineState('storage',f),'Bewaart kopieën van opnames en Partijen.');
+  if(!data)return heading('Opslag op een machine','archive',machineState('storage',f),'Bewaart kopieën van opnames, Partijen, foto’s en video’s.');
   const {worker:w,transfers:t}=data;
   const failed=t.access+t.checksum+t.target+t.generation+t.other;
   const n=data.bands.filter(b=>(b.override||data.default).includes('s3')).length;
   const m=w?.machine?w:undefined;
   const does=m?[...(n?['Bewaart opnames']:[]),...(f.catalogue?.where==='worker'?['Houdt de catalogus bij']:[])]:[];
   const protection=w?.encrypted?'Akkoord versleutelt de bestanden vóór verzending.':'De beheerder van de machine kan de bestanden beluisteren, ook privéopnames.';
-  return heading('Opslag op een machine','archive',machineState('storage',f),'Bewaart en controleert kopieën van originelen en Partijen. Akkoord bepaalt de toegang.')
+  return heading('Opslag op een machine','archive',machineState('storage',f),'Bewaart en controleert kopieën van originelen, Partijen, foto’s en video’s. Akkoord bepaalt de toegang.')
     +`<dl>${fact('Machine',esc(m?.name||'Geen'))}${fact('Doet',list(does,'Niets'))}
       ${fact('Bereik',m?`${n} van ${data.bands.length} bands · ook privéopnames`:'Geen machine')}
       ${contact(m)}${fact('Toegang',m?'Machinekoppeling (wederzijdse TLS)':'Niet gekoppeld')}
@@ -192,6 +193,7 @@ export function whereRows(f:MachineFacts,size:(n:number)=>string,ago:(s:number)=
     s3:s?.worker?'Alleen '+on:'Alleen in S3','s3+local':'S3 + kopie hier'};
   const recordings=s===undefined?'Laden…':!s?'Onbekend':policy[s.default]||s.default;
   const own=s?s.bands.filter(b=>b.override).length:0;
+  const kept=s?s.bands.reduce((n,b)=>n+(b.KeptMedia||0),0):0;
   const catalogue=c===undefined?'Laden…':!c?'Onbekend':c.pending==='worker'?'Wordt gebouwd op een gekoppelde machine':c.pending==='local'?'Wordt weer op deze server gebouwd':
     c.where==='worker'?'Op een gekoppelde machine':c.where==='off'?'Uit · kies een plek':'Op deze server';
   const b=h?.backup;
@@ -200,7 +202,8 @@ export function whereRows(f:MachineFacts,size:(n:number)=>string,ago:(s:number)=
     <div><b>${title}</b><span class="small">${help}</span></div><div><span data-value>${esc(value)}</span>${action}</div></div>`;
   return row('recordings','Opnames en Partijen','Originelen en Partijen. Luisterkopieën blijven op deze server.',
       recordings+(own?` · ${own} ${own===1?'band':'bands'} met eigen keuze`:''),jump('admStorage','Wijzigen'))
-    +row('media','Foto’s en video’s','Originelen en afgeleide bestanden.',h?`Op deze server · ${size(h.media.bytes)}`:'Op deze server')
+    +row('media','Foto’s en video’s','Originelen volgen de keuze voor opnames. Weergaven, miniaturen en videokopieën blijven op deze server.',
+      (s?policy[s.default]||s.default:'Op deze server')+(h?` · ${size(h.media.bytes)}`:'')+(kept?` · ${kept} met locatie ${kept===1?'blijft':'blijven'} hier`:''),jump('admStorage','Wijzigen'))
     +row('catalogue','Catalogus','De zoekindex voor liedjes en akkoorden.',catalogue,jump('admCatWhere','Wijzigen'))
     +row('backups','Back-ups','Van de database, opnames en media, buiten Akkoord.',backup,go('server','admBackup','Back-up bekijken'))
     +row('server','Database, sleutels, uploads en afgeleide bestanden','Blijven altijd hier.','Op deze server');
