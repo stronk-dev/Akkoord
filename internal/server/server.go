@@ -44,15 +44,15 @@ type server struct {
 	probeBase   func(host string) string
 	probing     sync.Mutex
 
-	catRoute      catalogueRoute
-	leads         stageLeads
-	presenting    bandSessions
-	st            *store.Store
-	app           []byte
-	build         string // the bundle's identity (about.go buildID), in the page and /api/status
-	assets        *assets
-	hub           liveFanout
-	streams       *hub // local SSE connections and shutdown signal
+	catRoute   catalogueRoute
+	leads      stageLeads
+	presenting bandSessions
+	st         *store.Store
+	app        []byte
+	build      string // the bundle's identity (about.go buildID), in the page and /api/status
+	assets     *assets
+	hub        liveFanout
+	streams    *hub // local SSE connections and shutdown signal
 	// recordings (recordings.go): "" disables them
 	recDir   string
 	remote   recstore.Storage
@@ -300,7 +300,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("DELETE /api/songs/{id}/files/{fid}", s.auth(s.deleteSongFile))
 	mux.Handle("POST /api/planner/feed", s.auth(s.createFeed))
 	mux.Handle("DELETE /api/planner/feed", s.auth(s.deleteFeed))
-	s.potRoutes(mux) // pot.go: the band pot, shared costs, shared rooms
+	s.potRoutes(mux)   // pot.go: the band pot, shared costs, shared rooms
+	s.needsRoutes(mux) // needs.go: what the band needs from a rehearsal room
 	mux.Handle("POST /api/members/{id}/merge", s.auth(s.mergeMember))
 	mux.Handle("GET /api/played/rehearsal/{id}/review", s.auth(s.reviewRehearsal))
 	mux.Handle("POST /api/played/rehearsal/{id}/review", s.auth(s.reviewRehearsal))

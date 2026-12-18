@@ -130,6 +130,8 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("gear_loans", `SELECT w.name AS band,i.name,l.first_day,l.last_day,l.state,l.changed_at FROM gear_loans l
   JOIN gear_items i ON i.id=l.item_id JOIN members m ON m.id=l.borrower JOIN workspaces w ON w.id=i.workspace_id
   WHERE m.account_id=? AND m.removed_at IS NULL AND m.tier='lid' ORDER BY l.id`, acct)
+	q("brings", `SELECT w.name AS band, b.role, b.kind FROM member_brings b JOIN members m ON m.id=b.member_id
+  JOIN workspaces w ON w.id=m.workspace_id WHERE m.account_id=? ORDER BY w.name, b.role, b.kind`, acct)
 	q("crew", `SELECT j.role,e.day,h.state FROM crew_helpers h JOIN crew_jobs j ON j.id=h.job_id
         JOIN events e ON e.id=j.event_id WHERE h.account_id=? ORDER BY e.day`, acct)
 	// A temporary rate limit, exported without the pool fingerprint.
@@ -281,6 +283,9 @@ func (s *Store) BandData(ctx context.Context, ws int64) (BandExport, error) {
 	q("gear_loans", `SELECT l.id,l.item_id,b.display_name AS borrower,l.first_day,l.last_day,l.state,a.display_name AS changed_by,l.changed_at
   FROM gear_loans l JOIN gear_items i ON i.id=l.item_id LEFT JOIN members b ON b.id=l.borrower
   LEFT JOIN members a ON a.id=l.actor WHERE i.workspace_id=? ORDER BY l.id`)
+	q("room_needs_profile", `SELECT body_json AS profile, rev, updated_at FROM band_needs WHERE workspace_id=?`)
+	q("room_needs", `SELECT e.day, e.part, n.body_json AS changes, coalesce(json_extract(n.asked_json,'$.text'),'') AS asked, n.updated_at
+  FROM event_needs n JOIN events e ON e.id=n.event_id WHERE n.workspace_id=? ORDER BY e.day, e.id`)
 	q("band", `SELECT name, coalesce(slug, '') AS slug, bio, created_at FROM workspaces WHERE id = ?`)
 	q("members", `SELECT m.display_name AS name, m.tier, m.instrument, coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id), '') AS roles,
 		coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id AND r.usual = 1), '') AS usual,

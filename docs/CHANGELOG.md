@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- What the band needs from a rehearsal room (DESIGN §10.6b): migration `0091_room_needs.sql` adds `band_needs` (band profile), `member_brings` (what a member brings per role), `event_needs` (an evening's changes and what was asked, own rev) and `rooms.gear_json`/`gear_rev` (what stands in a shared room). New routes: `GET|PUT /api/planner/events/{id}/needs` (PUT lid, `{rev, op}`, 409 with `current`), `POST …/needs/asked`, `GET|PUT /api/needs/profile`, `GET|PUT /api/needs/brings`, `GET /api/needs/tasks` and `PUT /api/rooms/{id}/gear`; `GET /api/rooms/{id}` adds `gear` and `gear_rev`. Live topic `needs`; aanhang gets no `/needs` pings. Band and account exports include the new data. Rehearsals only.
 ## v2026.12.18.3 (2026-12-18)
 
 - SQLite temp files (catalogue index sorts) now go to `<data dir>/tmp` for the whole app process (`SQLITE_TMPDIR`, created 0700 and emptied at start), and to `<catalogue_dir>/tmp` in the storage worker's catalogue service, instead of the system `/tmp`, which may be a RAM-backed tmpfs. `admin refresh-index` uses the same folder. Make sure the data disk has room; no other configuration.

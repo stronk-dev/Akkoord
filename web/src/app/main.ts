@@ -43,6 +43,7 @@ import { showAfscheid } from './lineup.ts';
 import { initRehearsal } from './repetitie.ts';
 import { initSessies, showSessies } from './sessies.ts';
 import { eventSession, initSessionPage, sectionOf, type Appointment } from './sessionpage.ts';
+import { initNeeds } from './needs.ts';
 import { initOverleg } from './overleg.ts';
 import { showSceneView, scenePath } from './sceneview.ts';
 import { initTalk, showTalk, spaceInvite } from './talkview.ts';
@@ -346,6 +347,7 @@ initMedia();
 initRehearsal();
 initSessies();
 initSessionPage();
+initNeeds(); // what the band needs from a rehearsal room
 initOverleg();
 initTalk();
 initSearch();

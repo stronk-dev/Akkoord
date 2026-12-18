@@ -169,6 +169,23 @@ try {
   check(clash && clash.includes('Botst met De Wolven 19:00–22:00') && clash.includes('Botst met De Kraaien 21:00–23:00'), 'booking conflict: shown on both slots', clash);
   await openPot(S);
   check(await S.until(`return document.querySelectorAll('.potbook li.potclash').length===2`, 12000), 'De Wolven see the clash too');
+
+  // One list of what stands in the room, for every band in it (G15).
+  await S.until(`return !!document.querySelector('.ndRoomGear details summary')`);
+  await S.click('.ndRoomGear details summary');
+  await S.click('.ndRoomGear [data-np=add]');
+  await S.type('.ndRoomGear .ndItem select', 'drumstel');
+  await S.ev(`document.querySelector('.ndRoomGear form').requestSubmit()`);
+  check(await S.until(`return document.querySelector('.ndRoomGear p')?.textContent.includes('drumstel')`, 8000), 'room: Wat staat er saved');
+  await openPot(K);
+  check(await K.until(`return document.querySelector('.ndRoomGear p')?.textContent.includes('drumstel')`, 8000), 'room: the other band sees the same list');
+  await K.click('.ndRoomGear details summary');
+  await K.click('.ndRoomGear [data-np=add]');
+  await K.ev(`const rows=document.querySelectorAll('.ndRoomGear .ndItem');const s=rows[rows.length-1].querySelector('select');s.value='versterker:bas';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  await K.ev(`document.querySelector('.ndRoomGear form').requestSubmit()`);
+  check(await K.until(`return document.querySelector('.ndRoomGear p')?.textContent.includes('1 basversterker')`, 8000), 'room: the other band can add to it');
+  await openPot(S);
+  check(await S.until(`return document.querySelector('.ndRoomGear p')?.textContent.includes('drumstel, 1 basversterker')`, 8000), 'room: De Wolven see the addition');
   if (process.env.SHOTS) { await S.size(1280, 1600); await sleep(300); await S.shot(`${process.env.SHOTS}/pot.png`) }
   finish();
 } catch (e) { finish(e) }
