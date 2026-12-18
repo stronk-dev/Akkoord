@@ -95,7 +95,7 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 @media(max-width:700px){
   .tknewrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
   .tknewrow button{min-width:0;white-space:normal;line-height:1.25;padding:6px}
-  .tknewrow button:first-child,.tknewrow button:nth-child(2):last-child{grid-column:1/-1}
+  .tknewrow button:first-child:nth-last-child(odd),.tknewrow button:nth-child(2):last-child{grid-column:1/-1}
 }
 .tkl{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .tkrow{position:relative;width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:start;text-align:left;white-space:normal;padding:8px 24px 8px 10px;min-height:0;height:auto;font-weight:400}
@@ -107,6 +107,19 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 .tkp{border:1px solid var(--line);border-left:4px solid var(--sup);border-radius:10px;padding:8px 10px;display:grid;gap:8px;background:var(--card)}
 .tkp.st-accepted,.tkp.st-applied{border-left-color:#2f9e44}.tkp.st-rejected,.tkp.st-closed{border-left-color:var(--mut)}.tkp p{margin:0}
 .tkp a{color:var(--sup)}
+.tkDecision{grid-template-columns:minmax(0,1fr);padding:12px;gap:10px;font-size:14px;line-height:1.45}
+.tkDecision[data-state=applied]{border-left-color:#2f9e44}
+.tkDecisionStatus,.tkDecisionTools,.tkReply{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tkDecisionStatus{justify-content:space-between}
+.tkDecision time{color:var(--mut);font-variant-numeric:tabular-nums}
+.tkDecision dl{display:grid;grid-template-columns:auto minmax(0,1fr);margin:0;gap:6px 12px}
+.tkDecision dd{margin:0;font-weight:600}
+.tkDecision dt{color:var(--mut)}
+.tkDecision .tkObjection{font-weight:600;color:var(--accent-text)}
+.tkDecisionTools{border-top:1px solid var(--line);padding-top:8px}
+.tkDecisionTools button,.tkReply button{white-space:normal;height:auto;min-height:40px;padding:7px 10px;line-height:1.25}
+.tkReply button{flex:1;min-height:44px}
+.tkReply button[aria-pressed=true]{color:var(--bg);background:var(--ink)}
 .tkvotes{display:grid;gap:6px}.tkvote{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .tkvote button{display:inline-flex;gap:6px;align-items:center;min-width:140px;justify-content:space-between}.tkvote button:disabled{opacity:1}
 .tkvote .cnt{font-weight:700;font-variant-numeric:tabular-nums;background:var(--bg);border-radius:8px;padding:0 6px;color:var(--ink)}

@@ -1,6 +1,6 @@
 # Akkoord roadmap
 
-**18 December 2026 · through gig tasks and participation reminders.** The [changelog](CHANGELOG.md) covers release details and migrations. An open proposal needs a reason to start. A missing test calls for checking the existing path first.
+**18 December 2026 · through set performance and Bezetting proposals.** The [changelog](CHANGELOG.md) covers release details and migrations. An open proposal needs a reason to start. A missing test calls for checking the existing path first.
 
 ## Delivery order
 
@@ -31,7 +31,7 @@ Keep the music work independent of the storage destination. A field check can wa
 | Implemented | Move between sheet, stage and rehearsal | [Shared bottom controls](BOTTOM.md), scalable chord placement, song tools by job and explicit import of a linked set into an empty rehearsal. |
 | Implemented | Run the server | [Beheer](BEHEER.md) covers incident response, search, plan capabilities, moderation and history. [Server contract](BEHEER-API.md). |
 | Research | Personal streaming accounts | Verify provider terms, account and playback limits before deciding whether to extend rule 5. |
-| Design | Decide as a band | Define consent, deadlines and offline votes in Overleg. Check how a returning organiser finds outstanding decisions before changing navigation. |
+| Implemented | Decide a part together | [Overleg](DESIGN.md#part-proposals) takes a proposed Bezetting change through a deadline, objections, withdrawal and guarded undo. The first decision type is a part assignment. |
 | Research before building | Capture, charts and portability | Check browser input limits, measure where a real chart needs correction and inventory exported tables and files. Use the results to choose the smallest capture, editor and transfer work. |
 | Implemented and tested locally | Mirror recordings to a private filesystem | The [storage worker](../deploy/storage/README.md) pairs over mutual TLS. The app applies placement independently of playback access and encrypts new installations by default. The admin can monitor and revoke the connection. Automated recovery checks use synthetic data. |
 | Field check with operator approval | Validate the actual pool | Use a disposable directory. Interrupt transfers, check the backing disks and restart order, measure seeks and copy throughput in both modes and independently restore the matching database, files and keys. Keep the existing placement during the drill. |

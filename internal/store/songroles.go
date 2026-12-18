@@ -53,6 +53,7 @@ type RoleChange struct {
 	After  *SongPart `json:"after,omitempty"`
 }
 type SongRoles struct {
+	DecisionID int64 `json:"decision_id,omitempty"`
 	SongRoleTarget
 	Title   string       `json:"title"`
 	Scope   string       `json:"scope"`
@@ -359,7 +360,9 @@ func (p *rolePlan) history(ctx context.Context, tx *sql.Tx, r *SongRoles) error 
 	return nil
 }
 
-func (p *rolePlan) change(ctx context.Context, tx *sql.Tx, m Member, r SongRoles, edit RoleEdit) error {
+// prepare validates and normalizes the entire candidate without writing.
+// A proposal uses exactly the same rules as an immediate change.
+func (p *rolePlan) prepare(m Member, r SongRoles, edit RoleEdit, dst *roleSnapshot) error {
 	if edit.Base != r.Base {
 		return ErrStale
 	}
@@ -431,6 +434,16 @@ func (p *rolePlan) change(ctx context.Context, tx *sql.Tx, m Member, r SongRoles
 			parts = append(parts, v)
 		}
 	}
+	dst.parts, dst.key = parts, key
+	return nil
+}
+
+func (p *rolePlan) change(ctx context.Context, tx *sql.Tx, m Member, r SongRoles, edit RoleEdit) error {
+	var planned roleSnapshot
+	if err := p.prepare(m, r, edit, &planned); err != nil {
+		return err
+	}
+	t, parts, key := r.SongRoleTarget, planned.parts, planned.key
 	b, err := json.Marshal(parts)
 	if err != nil {
 		return err
@@ -472,6 +485,12 @@ func (s *Store) editRoles(ctx context.Context, m Member, t SongRoleTarget, q *Ro
 				return err
 			}
 			r = p.resolve(t)
+		}
+		if p.tier[m.ID] == TierLid {
+			err := tx.QueryRowContext(ctx, `SELECT id FROM conversations WHERE workspace_id=? AND song_id=? AND version_id IS nullif(?,0) AND setlist_id IS nullif(?,0) AND event_id IS nullif(?,0) AND decision_state='pending' ORDER BY id DESC LIMIT 1`, m.Workspace.ID, t.Song, t.Version, t.Set, t.Event).Scan(&r.DecisionID)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
 		}
 		return p.history(ctx, tx, &r)
 	})

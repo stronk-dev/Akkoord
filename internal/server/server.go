@@ -134,6 +134,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 		s.startParts()
 	}
 	s.push = newPusher(s)
+	s.startDecisions()
 	if s.transfers != nil {
 		s.transfers.wg.Add(1)
 		go s.transfers.work()

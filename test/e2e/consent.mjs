@@ -1,0 +1,94 @@
+// An internal part decision, including a deadline nobody is online to watch.
+import { page, check, finish, sleep } from './cdp.mjs';
+const [base,one,two]=process.argv.slice(2);
+const call=(p,method,path,body)=>p.ev(`const r=await fetch(${JSON.stringify(path)},{method:'${method}',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body?JSON.stringify(JSON.stringify(body)):'undefined'}});if(!r.ok)throw Error('fixture ${path} '+r.status);return r.json()`);
+const root='.songRoles[open] ', panel='#inspB .tkDecision';
+const seen=(p,sel)=>p.until(`return !!document.querySelector(${JSON.stringify(sel)})`);
+async function shot(p,sel,name){
+ for(const [w,h] of [[1440,900],[390,844]]){
+   await p.size(w,h);
+   await sleep(220);
+   check(await p.ev(`const el=document.querySelector('${sel}'),r=el.getBoundingClientRect();
+     return r.width>0&&r.left>=-1&&r.right<=innerWidth+1&&el.scrollWidth<=el.clientWidth+1`),name+' fits '+w);
+   if(process.env.E2E_SHOTS)await p.shot(process.env.E2E_SHOTS+'/consent-'+name+'-'+w+'.png');
+ }
+}
+async function twice(p,action){
+ const s=panel+' [data-decision='+action+']';
+ await p.click(s); await p.click(s);
+}
+try{
+ const a=await page(base),b=await page(base);
+ await a.join(one,'Anna');await b.join(two,'Pim');
+ const pim=(await call(b,'GET','/api/me')).id;
+ const song=(await call(a,'POST','/api/songs',{body:'Title: Wind op het water\n\n[Refrein]\nC G\n'})).id;
+ const path='/api/songroles/'+song;
+ await a.size(1440,900);
+ await a.go('/liedjes/'+song);
+ await a.click('#sRoles');
+ await seen(a,root+'[data-role=add]');
+ await a.click(root+'[data-role=add]');
+ await a.type(root+'[name=label]','Tweede stem');
+ await a.type(root+'[name=instrument]','Zang');
+ await a.type(root+'[name=cue]','Vanaf het refrein');
+ await a.click(root+'[data-member="'+pim+'"][value=yes]');
+ await a.click(root+'[name=mode][value=later]');
+ check(await a.ev("return !!document.querySelector('.srDue input:enabled')"),'deadline only in proposal mode');
+ await a.ev("document.querySelector('.srDue').scrollIntoView({block:'center'})");
+ await shot(a,'.songRoles[open]','create');
+ await a.click(root+'[type=submit]');
+ check(await seen(a,panel+' [data-vote=nee]'),'proposal opens in Overleg');
+ const first=await a.ev("return Number(new URLSearchParams(location.search).get('onderwerp'))");
+ check(first>0&&!(await call(a,'GET',path)).parts.length,'no direct save or automatic vote');
+ await b.go('/overleg/onderwerpen');
+ await seen(b,'#bTalk [data-filter=voorstellen]');
+ await b.click('#bTalk [data-filter=voorstellen]');
+ check(await seen(b,'#bTalk [data-open="'+first+'"]'),'another member finds the proposal');
+ await b.click('#bTalk [data-open="'+first+'"]');
+ await seen(b,panel+' [data-vote=nee]');
+ await b.click(panel+' [data-vote=nee]');
+ check(await seen(b,panel+' .tkObjection'),'objection brings up the discussion');
+ check(await b.ev("return document.querySelector('.tkObjection').textContent.includes('Pim')&&!!document.querySelector('.cvf textarea')"),'names objector and retains composer');
+ await shot(b,panel,'objection');
+ await b.click(panel+' [data-decision=mute]');
+ check(await seen(b,panel+' [data-decision=unmute]')&&await seen(b,panel+' .tkObjection'),'muting leaves the objection intact');
+ await b.click(panel+' [data-vote=neutraal]');
+ check(await seen(b,panel+' [data-vote=nee]'),'member can retract their objection');
+ await a.go('/overleg/onderwerpen?onderwerp='+first);
+ await seen(a,panel+' [data-decision=withdraw]');
+ await twice(a,'withdraw');
+ check(await seen(a,panel+'[data-state=withdrawn]'),'author can withdraw before the deadline');
+
+ const roles=await call(a,'GET',path);
+ const decision=await a.ev(`const r=await fetch('/api/threads/part',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
+ body:JSON.stringify({target:{song:${song}},deadline:Date.now()+6500,edit:{base:'${roles.base}',key:'',part:{label:'Tweede stem',instrument:'Zang',cue:'Vanaf het refrein',state:'assigned',players:[{id:${pim}}]}}})});if(!r.ok)throw Error('proposal '+r.status);return r.json()`);
+ const link='/overleg/onderwerpen?onderwerp='+decision.id;
+ await a.go(link);
+ check(await seen(a,panel+'[data-state=pending]'),'pending on the original device');
+ for(const p of [a,b]){
+   await p.send('Network.enable');
+   await p.send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+ }
+ check(await a.ev("try{await fetch('/healthz',{cache:'no-store'});return false}catch{return true}"),'device offline');
+ await sleep(11900);
+ await a.send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+ const applied=await call(a,'GET',path);
+ check(applied.parts[0]?.players[0]?.id===pim&&applied.history?.length===1,'deadline applied once while offline');
+ await a.go(link);
+ check(await seen(a,panel+'[data-state=applied]'),'reconnecting shows applied state');
+ await a.click(panel+' [data-decision=home]');
+ check(await a.until("return document.querySelector('.songRoles[open] .srRows')?.textContent.includes('Pim')"),'link opens the affected Bezetting');
+ await a.click(root+'[data-close]');
+ await twice(a,'undo');
+ check(await seen(a,panel+'[data-state=undone]')&&!(await call(a,'GET',path)).parts.length,'undo from Overleg returns to inheritance');
+ await a.go('/overleg/onderwerpen');
+ await seen(a,'#bTalk [data-new=part]');
+ await a.click('#bTalk [data-new=part]');
+ await seen(a,'.tknew [name=song]');
+ await a.type('.tknew [name=song]',String(song));
+ await a.click('.tknew .pri');
+ await seen(a,root+'[data-role=add]');
+ await a.click(root+'[data-role=add]');
+ check(await seen(a,root+'[name=mode][value=later]:checked'),'starting in Overleg defaults to proposing');
+ finish();
+}catch(e){finish(e)}

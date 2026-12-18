@@ -7,11 +7,12 @@
 // from its "Overleg" button. Details, forms and replies live in the inspector.
 // Pure logic lives in threads.ts.
 
-import { $, esc, api, app, toast, arm, inspector, closeInspector, on, nav } from './core.ts';
+import { $, esc, api, app, toast, arm, inspector, closeInspector, on, nav, tier } from './core.ts';
 import { reminderButton, sendReminder } from './reminders.ts';
 import { icon } from './icons.ts';
 import { shownVersion, versionList } from './versions.ts';
-import { onLive } from './live.ts';
+import { songRoles } from './songroles.ts';
+import { onLive, onLiveOpen } from './live.ts';
 import { ago, isoLocal } from './quorum.ts';
 import { avatar } from './avatar.ts';
 import { STATUSES, statusFromText } from './songs.ts';
@@ -20,7 +21,7 @@ import { promote, type Note } from './repetitie.ts';
 import { mountConv, type ConvView, type Msg } from './conv.ts';
 import { sectionNames } from './agenda.ts';
 import {
-  type Thread, type Kind, type Choice, type Filter, CHOICES, KIND_LABEL, STATE_LABEL, byChoice, state, applyLabel, anchors, filterThreads, cleanLink, turnout,
+  decisionLabel, type Thread, type Kind, type Choice, type Filter, CHOICES, KIND_LABEL, STATE_LABEL, byChoice, state, applyLabel, anchors, filterThreads, cleanLink, turnout,
 } from './threads.ts';
 
 interface Talk { threads: number; comments: number; unread: number; proposals: number }
@@ -32,7 +33,7 @@ interface Ev { id: number; day: string; kind: string }
 type Pane =
   | { kind: 'song'; song: SongDoc; threads: Thread[] }
   | { kind: 'thread'; thread: Thread; song: SongDoc | null; back: number | null }
-  | { kind: 'new'; type: Kind; song: SongDoc | null; back: number | null; target?: {value:string; label:string} };
+  | { kind: 'new'; type: Kind|'part'; song: SongDoc | null; back: number | null; target?: {value:string; label:string} };
 
 let counts: Record<string, Talk> = {};
 let unreadAll = 0; // threads with something unread, band-wide
@@ -101,10 +102,10 @@ function drawButton() {
 function rowHtml(t: Thread, withSong: boolean) {
   const st = state(t), g = byChoice(t.votes);
   const where = anchors(t, withSong).map(a => esc(a.label));
-  const tally = st ? `<span class="tkst st-${st}">${STATE_LABEL[st]}</span> ${g.ja.length} ja · ${g.nee.length} nee · ${g.neutraal.length} maakt niet uit` : '';
+  const tally = t.decision?`${esc(decisionLabel(t))} · ${deadlineText(t)}${t.decision.muted?' · Gedempt':''}`:st ? `<span class="tkst st-${st}">${STATE_LABEL[st]}</span> ${g.ja.length} ja · ${g.nee.length} nee · ${g.neutraal.length} maakt niet uit` : '';
   return `<li><button class="tkrow${t.unread ? ' unread' : ''}" data-open="${t.id}">
-    <span class="tki">${icon(kindIcon(t.kind, !!t.recording))}</span>
-    <span class="tkm"><b>${t.kind !== 'topic' ? `<span class="small">${t.kind === 'add' ? 'Erbij' : 'Eruit'}:</span> ` : ''}${esc(t.title)}</b>${t.version_name ? ` <span class="vertag" title="Over de versie ${esc(t.version_name)}">${icon('branch')}${esc(t.version_name)}</span>` : ''}
+    <span class="tki">${icon(t.decision?'users':kindIcon(t.kind, !!t.recording))}</span>
+    <span class="tkm"><b>${t.decision?'Bezetting · ':t.kind !== 'topic' ? `<span class="small">${t.kind === 'add' ? 'Erbij' : 'Eruit'}:</span> ` : ''}${esc(t.title)}</b>${t.version_name ? ` <span class="vertag" title="Over de versie ${esc(t.version_name)}">${icon('branch')}${esc(t.version_name)}</span>` : ''}
       ${tally || where.length ? `<span class="small">${[tally, ...where].filter(Boolean).join(' · ')}</span>` : ''}
       ${t.last_body ? `<span class="small tklast">${esc(t.last_by || '?')}: ${esc(t.last_body)}</span>` : ''}</span>
     <span class="small tkago">${esc(ago(Date.now() - t.last_at))}${t.messages ? ` · ${t.messages}` : ''}</span>
@@ -116,6 +117,7 @@ function newButtons(song: SongDoc | null) {
   const b = [`<button class="sm pri" data-new="topic">${icon('plus')} Nieuw onderwerp</button>`];
   if (!song || song.status === 'suggestie' || song.archived_at) b.push(`<button class="sm" data-new="add" data-tip="De band stemt of dit nummer erbij komt">${song ? 'Voorstel: liedje erbij' : 'Liedje voorstellen'}</button>`);
   if (!song || !song.archived_at) b.push(`<button class="sm" data-new="drop" data-tip="De band stemt of dit nummer uit het repertoire gaat">Voorstel: liedje eruit</button>`);
+  if(tier()==='lid'&&!song?.archived_at)b.push(`<button class="sm" data-new="part">${icon('users')} Bezetting voorstellen</button>`);
   return `<div class="row tknewrow">${b.join('')}</div>`;
 }
 
@@ -141,6 +143,40 @@ async function promoAction(a: string, c: Msg | undefined, btn: HTMLElement) {
   return true;
 }
 
+function deadlineText(t:Thread) {
+  return esc(new Date(t.decision!.deadline).toLocaleString('nl-NL',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}));
+}
+function decisionHtml(t:Thread) {
+  const d=t.decision!,g=byChoice(t.votes);
+  const mine=t.votes?.find(v=>v.member===app.me?.id)?.choice;
+  const open=d.state==='pending'&&Date.now()<d.deadline;
+  const part=(p:typeof d.after|undefined)=>{
+    if(!p)return 'Geen eigen afspraak';
+    const players=p.players.map(a=>(d.names[a.id]||'Oud-lid')+(a.offer?' (aanbod)':'')).join(', ');
+    return esc([p.label,p.instrument.toLowerCase()!==p.label.toLowerCase()?p.instrument:'',players||(p.state==='skip'?'Niet nodig':'Open'),p.cue].filter(Boolean).join(' · '));
+  };
+  const scope=d.target.event?'Alleen deze avond':d.target.set?'Alleen deze set':d.target.version?'Alleen deze versie':'Voor dit liedje';
+  const notice=d.state==='stale'?'De bezetting, het liedje of de toegang is gewijzigd. Controleer de huidige afspraak.':
+    d.state==='blocked'?'Het bezwaar staat nog open. De bezetting blijft zoals die was.':
+    d.state==='pending'?(open?(g.nee.length?'Bespreek het bezwaar hieronder. Zolang het blijft staan, verandert er niets.':'Geen bezwaar voor de deadline? Dan verandert de bezetting automatisch, ook zonder reactie.'):'De deadline is voorbij. De uitslag verschijnt zodra je weer verbinding hebt.'):'';
+  return `<section class="tkp tkDecision" data-state="${d.state}">
+    <div class="tkDecisionStatus"><strong>${esc(decisionLabel(t))}</strong><time datetime="${new Date(d.deadline).toISOString()}">${deadlineText(t)}</time></div>
+    <div class="small">${scope}</div>
+    <dl><dt>Vooraf</dt><dd>${part(d.before)}</dd><dt>Voorstel</dt><dd>${part(d.after)}</dd></dl>
+    ${notice?`<p>${notice}</p>`:''}
+    ${g.nee.length?`<p class="tkObjection">Bezwaar van ${esc(g.nee.map(v=>v.name).join(', '))}</p>`:''}
+    ${g.ja.length?`<p class="small">Akkoord · ${esc(g.ja.map(v=>v.name).join(', '))}</p>`:''}
+    ${open?`<div class="tkReply"><button data-vote="${mine==='ja'?'neutraal':'ja'}" aria-pressed="${mine==='ja'}">${mine==='ja'?'Akkoord intrekken':'Akkoord'}</button>
+      <button data-vote="${mine==='nee'?'neutraal':'nee'}" aria-pressed="${mine==='nee'}">${mine==='nee'?'Bezwaar intrekken':'Bezwaar'}</button></div>`:''}
+    <div class="tkDecisionTools">
+      <button class="sm" data-decision="home">${icon('users')} Bezetting</button>
+      <button class="sm" data-decision="${d.muted?'unmute':'mute'}" title="Meldingen en ongelezen berichten voor dit voorstel">${d.muted?'Dempen uit':'Dempen'}</button>
+      ${open&&t.created_by===app.me?.id?'<button class="sm" data-decision="withdraw">Voorstel intrekken</button>':''}
+      ${d.state==='applied'?'<button class="sm" data-decision="undo">Terugdraaien</button>':''}
+    </div>
+  </section>`;
+}
+
 function proposalHtml(t: Thread) {
   const st = state(t)!, g = byChoice(t.votes), mine = t.votes?.find(v => v.member === app.me?.id)?.choice, closed = !!t.closed_at;
   const songLink = t.song ? `<a href="/liedjes/${t.song}">${esc(t.song_title || 'liedje')}</a>` : '';
@@ -162,16 +198,16 @@ function proposalHtml(t: Thread) {
 }
 
 function threadHtml(p: Extract<Pane, { kind: 'thread' }>) {
-  const t = p.thread, me = app.me?.id, mineOnly = t.created_by === me && (view?.messages() ?? []).every(m => m.author === me);
+  const t = p.thread, me = app.me?.id, mineOnly = !t.decision && t.created_by === me && (view?.messages() ?? []).every(m => m.author === me);
   const an = anchors(t);
   return `<div class="tk tkthread">
     ${p.back ? `<button class="sm tkback" data-a="back">${icon('back')} ${esc(p.song?.title || 'Terug')}</button>` : ''}
-    <div class="small tkkind">${icon(kindIcon(t.kind))} ${KIND_LABEL[t.kind]}</div>
-    ${renaming ? `<form class="tkren row"><input name="title" maxlength="120" required value="${esc(t.title)}" aria-label="Onderwerp"><button class="sm pri">Opslaan</button><button type="button" class="sm" data-a="noren">Annuleren</button></form>`
+    <div class="small tkkind">${t.decision?icon('users')+' Bezetting · alleen leden':icon(kindIcon(t.kind))+' '+KIND_LABEL[t.kind]}</div>
+    ${t.decision?`<h3 class="tkh">${esc(t.title)}</h3>`:renaming ? `<form class="tkren row"><input name="title" maxlength="120" required value="${esc(t.title)}" aria-label="Onderwerp"><button class="sm pri">Opslaan</button><button type="button" class="sm" data-a="noren">Annuleren</button></form>`
       : `<h3 class="tkh">${esc(t.title)} <button class="sm" data-a="rename" aria-label="Onderwerp wijzigen" data-tip="Onderwerp wijzigen (mag iedereen)">${icon('pencil')}</button></h3>`}
     ${an.length ? `<div class="chips">${an.map(a => a.href ? `<a class="rsec" href="${esc(a.href)}">${esc(a.label)}</a>` : `<span class="rsec">${esc(a.label)}</span>`).join('')}</div>` : ''}
     <p class="small">Gestart door ${esc(t.creator || '?')}, ${esc(ago(Date.now() - t.created_at))}</p>
-    ${t.kind !== 'topic' ? proposalHtml(t) : ''}
+    ${t.decision?decisionHtml(t):t.kind !== 'topic' ? proposalHtml(t) : ''}
     <div class="tkconv"></div>
     ${mineOnly ? `<div class="row"><span class="sp"></span><button class="sm" data-a="tdel">Onderwerp verwijderen</button></div>` : ''}
   </div>`;
@@ -183,6 +219,9 @@ function newHtml(p: Extract<Pane, { kind: 'new' }>) {
   const back = p.back ? `<button type="button" class="sm tkback" data-a="back">${icon('back')} ${esc(song?.title || 'Terug')}</button>` : '';
   const actions = `<div class="row"><button class="pri">${p.type === 'topic' ? 'Starten' : 'Voorstel doen'}</button><button type="button" data-a="cancel">Annuleren</button></div>`;
   const opts = (xs: { v: string; l: string }[], label: string) => xs.length ? `<optgroup label="${label}">${xs.map(x => `<option value="${x.v}">${esc(x.l)}</option>`).join('')}</optgroup>` : '';
+  if(p.type==='part')return `<form class="tkform tknew" data-type="part"><h3>Bezetting voorstellen</h3>
+    <label>Liedje<select name="song" required><option value="">Kies een liedje…</option>${pk.songs.map(s=>`<option value="${s.id}">${esc([s.title||'Naamloos',s.artist].filter(Boolean).join(' · '))}</option>`).join('')}</select></label>
+    <div class="row"><button class="pri">Naar Bezetting</button><button type="button" data-a="cancel">Annuleren</button></div></form>`;
   if (p.type === 'topic') {
     const over = p.target
       ? `<p class="small">Over ${esc(p.target.label)}</p><input type="hidden" name="anchor" value="${esc(p.target.value)}">`
@@ -314,7 +353,11 @@ export async function discuss(kind: 'event' | 'setlist', id: number, label: stri
     if (b.hasAttribute('data-topic')) void openNew('topic', null, null, {value:(kind === 'event' ? 'e' : 'l') + id, label});
   };
 }
-async function openNew(type: Kind, song: SongDoc | null, back: number | null, target?: {value:string; label:string}) {
+async function openNew(type: Kind|'part', song: SongDoc | null, back: number | null, target?: {value:string; label:string}) {
+  if(type==='part' && song){
+    const version=versionList()?.song===song.id?shownVersion()?.id:undefined;
+    return songRoles({song:song.id,version},undefined,true);
+  }
   if (!inspectorMine()) openInspector();
   if (!target) await loadPicks();
   pane = { kind: 'new', type, song, back, target };
@@ -331,6 +374,25 @@ async function onClick(e: MouseEvent) {
   if (nw && p.kind === 'song') { openNew(nw.dataset.new as Kind, p.song, p.song.id); return }
   const rs = t.closest<HTMLElement>('[data-restore]');
   if (rs) { await restore(+rs.dataset.restore!); if (p.kind === 'song' && await loadSongPane(p.song.id)) draw(true); return }
+  const control=t.closest<HTMLButtonElement>('[data-decision]');
+  if(control && p.kind==='thread' && p.thread.decision){
+    const action=control.dataset.decision!;
+    const th=p.thread;
+    if(action==='home')return songRoles(th.decision!.target);
+    const send=async()=>{
+      if(pane?.kind!=='thread'||pane.thread.id!==th.id||control.disabled)return;
+      control.disabled=true;
+      const res=await api<Thread & {error?:string}>('POST',`/api/threads/${th.id}/decision`,{action});
+      control.disabled=false;
+      if(pane?.kind!=='thread'||pane.thread.id!==th.id)return;
+      if(res.ok){pane.thread=res.j;draw(true);reloadBand();refreshCounts();return}
+      toast(res.j?.error==='stale'?'De bezetting is intussen gewijzigd. De nieuwere afspraak blijft staan.':res.status===409?'Het voorstel is intussen veranderd.':'Dit lukte niet. Controleer je verbinding.',5000);
+      if(res.status===409)await openThread(th.id,p.back);
+    };
+    if(action==='undo'||action==='withdraw')arm(control,action==='undo'?'Echt terugdraaien?':'Echt intrekken?',send);
+    else await send();
+    return;
+  }
   const v = t.closest<HTMLElement>('[data-vote]');
   if (v && p.kind === 'thread') { await castVote(p.thread, v.dataset.vote as Choice); return }
   const btn = t.closest<HTMLElement>('[data-a]');
@@ -375,6 +437,7 @@ async function onSubmit(e: SubmitEvent) {
   if (!p) return;
   const val = (n: string) => ((f.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '').trim();
   if (f.classList.contains('tknew') && p.kind === 'new') {
+    if(p.type==='part')return songRoles({song:+val('song')},undefined,true);
     const body: Record<string, unknown> = { kind: p.type, title: val('title'), text: val('text') };
     if (p.type === 'topic') {
       if (p.song) {
@@ -416,12 +479,17 @@ async function onSubmit(e: SubmitEvent) {
 // ---------- votes, and acting on them ----------
 async function castVote(t: Thread, choice: Choice) {
   const r = await api<any>('POST', `/api/threads/${t.id}/vote`, { choice });
-  if (!r.ok && r.status !== 409) { toast('Stemmen lukte niet.', 5000, 'shake'); return }
+  if (!r.ok && (r.status !== 409 || !r.j?.current)) { toast(t.decision?'Je reactie is niet verstuurd. Controleer je verbinding en de deadline.':'Stemmen lukte niet.', 5000, 'shake'); return }
   const nt: Thread = r.ok ? r.j : r.j.current;
   if (pane?.kind === 'thread' && pane.thread.id === t.id) pane.thread = nt;
   if (!r.ok) toast('Dit voorstel is al afgesloten.');
+  else if(t.decision && choice==='nee')toast('Bezwaar geplaatst. Licht het toe in het gesprek.');
   else if (state(nt) === 'accepted' && state(t) !== 'accepted') toast('Aangenomen. Iemand kan het nu uitvoeren.', 6000, 'nod');
-  draw(true); reloadBand(); refreshCounts();
+  if(pane?.kind==='thread' && pane.thread.id===t.id){
+    draw(true);
+    if(t.decision&&r.ok&&choice==='nee')document.querySelector<HTMLTextAreaElement>('#inspB .cvf textarea')?.focus();
+  }
+  reloadBand(); refreshCounts();
 }
 
 async function apply(t: Thread) {
@@ -490,9 +558,9 @@ async function reloadBand() {
 function drawBand() {
   const el = bandEl;
   if (!el?.isConnected) return;
-  const shown = filterThreads(bandThreads, bandFilter), unread = bandThreads.filter(t => t.unread).length, open = bandThreads.filter(t => t.kind !== 'topic' && !t.closed_at).length;
+  const shown = filterThreads(bandThreads, bandFilter), unread = bandThreads.filter(t => t.unread).length, open = bandThreads.filter(t => (t.decision || t.kind !== 'topic') && !t.closed_at).length;
   const chips: [Filter, string][] = [['', 'Alles'], ['voorstellen', `Voorstellen${open ? ` (${open} open)` : ''}`], ['ongelezen', `Ongelezen${unread ? ` (${unread})` : ''}`]];
-  el.innerHTML = `<p class="small">Begin een gesprek of laat de band stemmen over een wijziging in het repertoire.</p>
+  el.innerHTML = `<p class="small">Bespreek een onderwerp, stel een bezetting voor of stem over het repertoire.</p>
     ${newButtons(null)}
     <div class="chips">${chips.map(([k, l]) => `<button class="sm${bandFilter === k ? ' on' : ''}" data-filter="${k}">${l}</button>`).join('')}</div>
     <ul class="tkl">${shown.map(t => rowHtml(t, true)).join('') || `<li class="small">${bandFilter ? 'Niets hier.' : 'Nog geen onderwerpen. Begin er een.'}</li>`}</ul>
@@ -514,6 +582,14 @@ export function initOverleg() {
     if (!inspectorMine() || !pane) return;
     if (pane.kind === 'song') { if (await loadSongPane(pane.song.id)) draw() }
     else if (pane.kind === 'thread' && e.topic === 'talk' && e.path === `/api/convs/${pane.thread.id}`) { if (await loadThreadPane(pane.thread.id, pane.back) === 200) draw() }
+  });
+  onLiveOpen(async()=>{
+    const p=pane;
+    if(p?.kind==='thread'&&p.thread.decision){
+      const res=await api<{thread:Thread}>('GET','/api/threads/'+p.thread.id);
+      if(res.ok && p===pane){p.thread=res.j;draw()}
+    }
+    if(bandEl?.isConnected)void reloadBand();
   });
   on('me', () => { counts = {}; pane = null; picks = null; refreshCounts() });
   setInterval(() => { if (!document.hidden) refreshCounts() }, 60000);

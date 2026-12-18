@@ -2401,3 +2401,9 @@ A full member uses **Herinner** in a Planner slot or open proposal. The
 recipient lands on that day part or proposal and can answer there.
 **Ik → Instellingen** separates the band's bell preference from reminder
 notifications on this device.
+
+### Propose a part
+
+From Bezetting, add or edit a part and choose *Voorstellen* instead of the default direct save. From *Overleg → Onderwerpen en voorstellen → Bezetting voorstellen*, select a song, then the part. The latter path starts in proposal mode. The proposed deadline defaults to two days ahead and uses the device’s local time.
+
+Use *Voorstellen* to find an active or completed decision. Compare the current and proposed assignments, respond, retract a response or mute the thread. After *Bezwaar* the composer receives focus. A member can open the same Bezetting from the proposal and undo an applied change if its base is current. The deadline runs on the server. Offline replies are never queued as consent.
