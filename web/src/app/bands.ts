@@ -81,7 +81,7 @@ export function bandMenu(anchor: HTMLElement) {
   }));
   items.push('-',
     { label: 'Agenda van al je bands', icon: 'calendar', run: () => { history.pushState(null, '', '/ik/agenda'); dispatchEvent(new PopStateEvent('popstate')) } },
-    { label: 'Bij een andere band aansluiten', icon: 'link', hint: 'Met een uitnodigingscode', run: joinOther },
+    { label: 'Bij een andere band aansluiten', icon: 'link', hint: 'Met een uitnodigingscode', run: joinWithCode },
     { label: 'Nieuwe band beginnen', icon: 'plus', run: newBand });
   // Aanhang stop following; someone waiting withdraws (lid and invaller leave through Overdracht).
   if (tier() === 'aanhang') items.push('-', { label: `${app.me?.workspace.name ?? 'Deze band'} niet meer volgen…`, icon: 'leave', danger: true, run: leaveCurrent });
@@ -95,7 +95,8 @@ export async function askDialog(title: string, label: string, opts: { value?: st
   return typeof v === 'string' ? v : null;
 }
 
-async function joinOther() {
+/** Bij een andere band aansluiten: a code or link (the chip's menu, and Vandaag without a band). */
+export async function joinWithCode() {
   const v = await askDialog('Bij een andere band aansluiten', 'Uitnodigingscode of -link', { ic: 'link', ok: 'Verder',
     note: 'Je blijft lid van je huidige band(s). Vraag een bandlid van de andere band om een uitnodiging (Band → Leden).' });
   if (!v) return;

@@ -16,7 +16,7 @@ automated coverage from design decisions.
 
 | Intent | Path and design decision |
 | --- | --- |
-| Catch up | Vandaag groups upcoming commitments, unanswered items, practice and recent activity. Its startup preference belongs to this member, band and device. Direct URLs and the offline library keep priority. |
+| Catch up | Vandaag is the start page at `/` for everyone signed in, across bands and per role (UX §4ad): Straks, Te doen, Oefenen, Afronden and Gemist; aanhang see Optredens and new takes, an account in no band the ways back in. Direct URLs keep priority; offline it opens from the offline planner copy. |
 | Find something | Search opens the event, collection or other resource in context. Notifications can target a request, message, timestamp or expense. Preserve browser history and restore scroll per entry while the shell lives. Older notifications with no detail ID open the parent view. |
 | Make a sheet | Liedjes → song → visible action menu. Keep the text editor, import preview, arrangement, history and grip diagrams close. Let notation, page and stage views use their space. |
 | Prepare a set | Choose or create a setlist from the song. A duration strip shows the sequence where timing is known. Open the related discussion, performance or play history in context. |

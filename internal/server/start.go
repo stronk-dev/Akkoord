@@ -1,0 +1,1082 @@
+package server
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// The start page (UX §4ad, Vandaag): `/` for everyone signed in, now and next
+// for the person across all their bands.
+//
+//	GET /api/me/start → {shape, context, summary, bands, roles, next, todo,
+//	                     practice, gigs, new_takes, channel, home, missed}
+//
+// The existing endpoints stay the source of every list and every action: this
+// handler asks them, per band, as the signed-in person (sub), through the same
+// gates as a browser call. Each band's own tier rules therefore apply to its
+// rows, and a route a tier may not call simply adds nothing. Read-only: it
+// marks nothing seen. The tab's band (the /api/b/{slug} prefix, else the
+// session's band) is the band of Oefenen, Afronden and Gemist.
+
+func (s *server) startRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /api/me/start", s.auth(s.start))
+}
+
+// sub: GET path as the person in band slug ("" = no band in the URL),
+// through the API's own gates. Returns the status; v is filled on 200.
+func (s *server) sub(r *http.Request, slug, path string, v any) int {
+	u := path
+	if slug != "" {
+		u = "/api/b/" + slug + "/" + strings.TrimPrefix(path, "/api/")
+	}
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, u, nil)
+	if err != nil {
+		return 0
+	}
+	for _, c := range r.Cookies() {
+		req.AddCookie(c)
+	}
+	req.Header.Set("User-Agent", r.UserAgent())
+	w := &subWriter{h: http.Header{}}
+	s.api.ServeHTTP(w, req)
+	if w.code == 0 {
+		w.code = http.StatusOK
+	}
+	if w.code == http.StatusOK && v != nil && json.Unmarshal(w.b.Bytes(), v) != nil {
+		return 0
+	}
+	return w.code
+}
+
+type subWriter struct {
+	h    http.Header
+	b    bytes.Buffer
+	code int
+}
+
+func (w *subWriter) Header() http.Header { return w.h }
+func (w *subWriter) Write(p []byte) (int, error) {
+	if w.code == 0 {
+		w.code = http.StatusOK
+	}
+	return w.b.Write(p)
+}
+func (w *subWriter) WriteHeader(c int) {
+	if w.code == 0 {
+		w.code = c
+	}
+}
+
+type startTodo struct {
+	Kind   string `json:"kind"`
+	Group  string `json:"group"` // "" = Voor jou, else the band's slug
+	Band   string `json:"band,omitempty"`
+	Decide bool   `json:"decide,omitempty"`
+	Icon   string `json:"icon"`
+	Title  string `json:"title"`
+	Hint   string `json:"hint,omitempty"`
+	Href   string `json:"href"`
+	Vote   *struct {
+		Thread int64 `json:"thread"`
+	} `json:"vote,omitempty"`
+	Ask  *startAsk  `json:"ask,omitempty"`
+	RSVP *startRSVP `json:"rsvp,omitempty"`
+}
+type startAsk struct {
+	Ask json.RawMessage `json:"ask"`
+	May bool            `json:"may"`
+}
+type startRSVP struct {
+	Event int64 `json:"event"`
+}
+type startRole struct {
+	Role string `json:"role"`
+	Text string `json:"text"`
+	Href string `json:"href"`
+}
+type startGig struct {
+	Slug  string `json:"slug"`
+	Band  string `json:"band"`
+	ID    int64  `json:"id"`
+	Day   string `json:"day"`
+	Start string `json:"start,omitempty"`
+	Place string `json:"place,omitempty"`
+	Songs int    `json:"songs,omitempty"`
+}
+type startPractice struct {
+	Title string `json:"title"`
+	Hint  string `json:"hint,omitempty"`
+	Href  string `json:"href"`
+}
+type startBand struct {
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+	Tier string `json:"tier"`
+}
+type startMissed struct {
+	Slug  string `json:"slug"`
+	Name  string `json:"name"`
+	Count int    `json:"count"`
+}
+type startOut struct {
+	Shape    string            `json:"shape"`
+	Context  string            `json:"context"`
+	Summary  map[string]string `json:"summary"`
+	Bands    []startBand       `json:"bands"`
+	Roles    []startRole       `json:"roles"`
+	Next     []store.MyEvent   `json:"next"`
+	Todo     []startTodo       `json:"todo"`
+	Practice []startPractice   `json:"practice"`
+	Gigs     []startGig        `json:"gigs"`
+	NewTakes *struct {
+		Slug   string   `json:"slug"`
+		Band   string   `json:"band"`
+		Count  int      `json:"count"`
+		Titles []string `json:"titles"`
+	} `json:"new_takes,omitempty"`
+	Channel *struct {
+		Slug  string `json:"slug"`
+		Band  string `json:"band"`
+		Count int    `json:"count"`
+		Href  string `json:"href"`
+	} `json:"channel,omitempty"`
+	Home   *startHome    `json:"home,omitempty"`
+	Missed []startMissed `json:"missed"`
+}
+type startHome struct {
+	Card *struct {
+		Visible bool     `json:"visible"`
+		Lines   []string `json:"lines"`
+	} `json:"card,omitempty"`
+	Prikbord bool `json:"prikbord,omitempty"`
+	Wanted   int  `json:"wanted,omitempty"`
+	Afscheid *struct {
+		Band  string `json:"band"`
+		Since string `json:"since"`
+	} `json:"afscheid,omitempty"`
+}
+
+var startDate = map[time.Weekday]string{0: "zo", 1: "ma", 2: "di", 3: "wo", 4: "do", 5: "vr", 6: "za"}
+var startMonth = []string{"jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"}
+
+// dayNL: "vandaag", "morgen" or "vr 20 dec" (UX §4ad, Copy).
+func dayNL(day string, now time.Time) string {
+	d, err := time.ParseInLocation("2006-01-02", day, now.Location())
+	if err != nil {
+		return day
+	}
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	switch int(d.Sub(today).Hours() / 24) {
+	case 0:
+		return "vandaag"
+	case 1:
+		return "morgen"
+	}
+	return fmt.Sprintf("%s %d %s", startDate[d.Weekday()], d.Day(), startMonth[d.Month()-1])
+}
+
+var countNL = []string{"Niets", "Eén ding", "Twee dingen", "Drie dingen", "Vier dingen", "Vijf dingen", "Zes dingen", "Zeven dingen", "Acht dingen", "Negen dingen", "Tien dingen"}
+
+func thingsNL(n int) string {
+	if n < len(countNL) {
+		return countNL[n]
+	}
+	return fmt.Sprintf("%d dingen", n)
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
+func (s *server) start(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	me := member(r)
+	now := time.Now()
+	today := now.Format("2006-01-02")
+	out := startOut{Bands: []startBand{}, Roles: []startRole{}, Next: []store.MyEvent{}, Todo: []startTodo{},
+		Practice: []startPractice{}, Gigs: []startGig{}, Missed: []startMissed{}}
+
+	bands, _ := s.st.Bands(ctx, me.Account)
+	tab := bandOf(r)
+	if tab == "" {
+		tab = me.Workspace.Slug
+	}
+	var full, fans, waiting []store.MyBand
+	oudLid := false
+	slugOf := map[string]string{} // band name → slug (the crew board names bands)
+	for _, b := range bands {
+		slugOf[b.Name] = b.Slug
+		switch b.Tier {
+		case store.TierLid, store.TierInvaller:
+			full = append(full, b)
+		case store.TierAanhang:
+			fans = append(fans, b)
+		case store.TierWacht:
+			waiting = append(waiting, b)
+		case store.TierOudLid:
+			oudLid = true
+		}
+		if b.Tier != store.TierOudLid {
+			out.Bands = append(out.Bands, startBand{b.Slug, b.Name, b.Tier})
+		}
+	}
+	switch {
+	case len(full) > 0 && len(fans) > 0:
+		out.Shape = "mixed"
+	case len(full) > 0:
+		out.Shape = "full"
+	case len(fans) > 0:
+		out.Shape = "aanhang"
+	case len(waiting) > 0 && !oudLid:
+		out.Shape = "wacht"
+	default:
+		out.Shape = "home"
+	}
+	// The account's own rows go through a band where the person plays, if any
+	// (some personal routes are only a player's), else the tab's band.
+	acct := tab
+	if len(full) > 0 && !isFull(bands, tab) {
+		acct = full[0].Slug
+	}
+	todo := func(t startTodo) { out.Todo = append(out.Todo, t) }
+	nameOf := func(slug string) string {
+		for _, b := range bands {
+			if b.Slug == slug {
+				return b.Name
+			}
+		}
+		return slug
+	}
+
+	// ---- role lines (admin, bemiddelaar): only when something needs attention ----
+	if s.st.IsAdmin(ctx, me.Account) {
+		var a struct {
+			Requests  int `json:"open_requests"`
+			Reports   int `json:"open_reports"`
+			Held      int `json:"held_invites"`
+			Problems  int `json:"open_problems"`
+			Plans     int `json:"open_plan_requests"`
+			Attention struct {
+				Failed  int               `json:"failed_jobs"`
+				Workers []json.RawMessage `json:"offline_workers"`
+				Backup  bool              `json:"stale_backup"`
+				Disks   []json.RawMessage `json:"disks"`
+			} `json:"attention"`
+		}
+		if s.sub(r, acct, "/api/admin", &a) == http.StatusOK {
+			var parts []string
+			add := func(n int, one, many string) {
+				if n > 0 {
+					parts = append(parts, plural(n, one, many))
+				}
+			}
+			add(a.Requests, "bandaanvraag", "bandaanvragen")
+			add(a.Plans, "planaanvraag", "planaanvragen")
+			add(a.Held, "uitnodiging", "uitnodigingen")
+			add(a.Reports, "melding", "meldingen")
+			add(a.Problems, "probleem", "problemen")
+			server := a.Attention.Failed + len(a.Attention.Workers) + len(a.Attention.Disks)
+			if a.Attention.Backup {
+				server++
+			}
+			add(server, "serverpunt", "serverpunten")
+			if len(parts) > 0 {
+				out.Roles = append(out.Roles, startRole{"admin", "Beheer · " + strings.Join(parts, " · "), "/beheer"})
+			}
+		}
+	}
+	if s.st.IsMediator(ctx, me.Account) {
+		var q struct {
+			Requests []struct {
+				State    string `json:"state"`
+				Interest int    `json:"interest"`
+				Replace  bool   `json:"replace_needed"`
+			} `json:"requests"`
+		}
+		if s.sub(r, acct, "/api/bemiddeling", &q) == http.StatusOK {
+			fresh, answers := 0, 0
+			for _, x := range q.Requests {
+				if x.State == "nieuw" || x.Replace {
+					fresh++
+				}
+				if x.State == "gebeld" && x.Interest > 0 {
+					answers++
+				}
+			}
+			if fresh+answers > 0 {
+				var parts []string
+				if fresh > 0 {
+					parts = append(parts, plural(fresh, "aanvraag", "aanvragen"))
+				}
+				if answers > 0 {
+					parts = append(parts, plural(answers, "antwoord binnen", "antwoorden binnen"))
+				}
+				out.Roles = append(out.Roles, startRole{"mediator", "Bemiddeling · " + strings.Join(parts, " · "), "/bemiddeling"})
+			}
+		}
+	}
+
+	// ---- Voor jou: the account's own rows ----
+	var account struct {
+		Recovery bool              `json:"recovery"`
+		Password int64             `json:"password"`
+		Passkeys []json.RawMessage `json:"passkeys"`
+	}
+	if s.sub(r, acct, "/api/account", &account) == http.StatusOK {
+		if !account.Recovery {
+			todo(startTodo{Kind: "recovery", Icon: "key", Title: "Bewaar je herstelcode", Hint: "Zonder herstelcode kom je er op een nieuw apparaat niet meer in.", Href: "/ik/account"})
+		}
+		if account.Password == 0 && len(account.Passkeys) == 0 {
+			todo(startTodo{Kind: "signin", Icon: "lock", Title: "Inloggen zonder dit apparaat", Hint: "Een passkey of wachtwoord, voor als je telefoon kwijt is.", Href: "/ik/account"})
+		}
+	}
+	var mail struct {
+		Available bool   `json:"available"`
+		Address   string `json:"address"`
+		Verified  bool   `json:"verified"`
+	}
+	if s.sub(r, acct, "/api/mail", &mail) == http.StatusOK && mail.Available && mail.Address != "" && !mail.Verified {
+		todo(startTodo{Kind: "mail", Icon: "send", Title: "Bevestig je e-mailadres", Hint: "We stuurden een link naar " + mail.Address + ".", Href: "/ik/account"})
+	}
+	var sp struct {
+		Enabled bool   `json:"enabled"`
+		State   string `json:"state"`
+		Expires int64  `json:"expires_at"`
+	}
+	if s.sub(r, acct, "/api/spotify", &sp) == http.StatusOK && sp.Enabled {
+		exp := time.Unix(sp.Expires, 0)
+		if sp.Expires > 1e12 {
+			exp = time.UnixMilli(sp.Expires)
+		}
+		if sp.State == "expired" {
+			todo(startTodo{Kind: "spotify", Icon: "link", Title: "Spotify opnieuw koppelen", Hint: "Je koppeling is verlopen.", Href: "/ik/instellingen#diensten"})
+		} else if sp.State == "linked" && sp.Expires > 0 && exp.Sub(now) < 14*24*time.Hour {
+			todo(startTodo{Kind: "spotify", Icon: "link", Title: "Spotify opnieuw koppelen", Hint: "Je koppeling loopt af op " + dayNL(exp.Format("2006-01-02"), now) + ".", Href: "/ik/instellingen#diensten"})
+		}
+	}
+	if s.st.AdminOffer(ctx, me.Account) {
+		todo(startTodo{Kind: "admin_offer", Icon: "lock", Title: "Beheerder worden van deze server", Hint: "Eenmalig aanbod · Ik → Account", Href: "/ik/account#aAdmin"})
+	}
+	var priv struct {
+		Incoming []json.RawMessage `json:"incoming"`
+	}
+	if s.sub(r, acct, "/api/me/privacy", &priv) == http.StatusOK && len(priv.Incoming) > 0 {
+		todo(startTodo{Kind: "contact", Icon: "user", Title: plural(len(priv.Incoming), "contactverzoek", "contactverzoeken"), Hint: "Beantwoorden in Privacy", Href: "/ik/privacy#pvIn"})
+	}
+	var asks []struct {
+		ID         int64  `json:"id"`
+		Band       string `json:"band"`
+		Instrument string `json:"instrument"`
+		Day        string `json:"day"`
+		Answer     string `json:"answer"`
+		Picked     bool   `json:"picked"`
+	}
+	if s.sub(r, acct, "/api/invaller/vragen", &asks) == http.StatusOK {
+		for _, q := range asks {
+			if q.Answer == "" && !q.Picked {
+				todo(startTodo{Kind: "invaller", Icon: "chat", Title: q.Band + " vraagt: kun je op " + dayNL(q.Day, now) + " invallen (" + q.Instrument + ")?", Hint: "Muzikantkaart", Href: fmt.Sprintf("/ik/muzikantkaart?vraag=%d", q.ID)})
+			}
+		}
+	}
+	var wbw struct {
+		Overview struct {
+			Payments []struct {
+				ID      int64  `json:"id"`
+				Amount  int64  `json:"amount"`
+				Note    string `json:"note"`
+				State   string `json:"state"`
+				Confirm bool   `json:"can_confirm"`
+				From    struct {
+					Name string `json:"name"`
+				} `json:"from"`
+			} `json:"payments"`
+		} `json:"overview"`
+	}
+	if s.sub(r, acct, "/api/wbw", &wbw) == http.StatusOK {
+		for _, p := range wbw.Overview.Payments {
+			if p.Confirm && p.State == "open" {
+				what := p.Note
+				if what == "" {
+					what = "Betaling van " + p.From.Name
+				}
+				todo(startTodo{Kind: "wbw", Icon: "euro", Title: "Klopt dit? " + what, Hint: fmt.Sprintf("€ %d,%02d · Wie betaalde wat", p.Amount/100, p.Amount%100), Href: "/ik/wiebetaaldwat#wbwConfirm"})
+			}
+		}
+	}
+	for _, b := range waiting {
+		if len(bands) > 1 {
+			todo(startTodo{Kind: "wacht", Icon: "users", Title: "Wacht op goedkeuring van " + b.Name, Hint: "Een tweede lid keurt het goed.", Href: "/b/" + b.Slug + "/band"})
+		}
+	}
+	// Crew tasks: the board is the account's, across bands.
+	if crewSlug := firstOf(append(append([]store.MyBand{}, full...), fans...)); crewSlug != "" {
+		var crew struct {
+			Jobs []struct {
+				ID   int64  `json:"id"`
+				Role string `json:"role"`
+				Day  string `json:"day"`
+				Band string `json:"band"`
+				Mine string `json:"mine"`
+			} `json:"jobs"`
+		}
+		if s.sub(r, crewSlug, "/api/crew", &crew) == http.StatusOK {
+			for _, j := range crew.Jobs {
+				if j.Mine == "confirmed" && j.Day >= today {
+					g := slugOf[j.Band]
+					todo(startTodo{Kind: "crew", Group: g, Band: j.Band, Icon: "flag", Title: "Taak bij het optreden: " + j.Role + " · " + dayNL(j.Day, now), Hint: "Ik → Taken", Href: fmt.Sprintf("/ik?crew=%d", j.ID)})
+				}
+			}
+		}
+	}
+
+	// ---- the next commitments, across bands ----
+	if ev, err := s.st.MyAgenda(ctx, me.Account, today, now.AddDate(0, 0, 90).Format("2006-01-02")); err == nil {
+		for _, e := range ev {
+			if e.State == "geschrapt" {
+				continue
+			}
+			if len(out.Next) < 3 {
+				out.Next = append(out.Next, e)
+			}
+		}
+	}
+
+	// ---- per band, with that band's own tier rules; the tab's band last ----
+	order := append([]store.MyBand{}, full...)
+	order = append(order, fans...)
+	sort.SliceStable(order, func(i, j int) bool { return order[j].Slug == tab && order[i].Slug != tab })
+	for _, b := range order {
+		if b.Tier == store.TierAanhang {
+			s.startFan(r, b, &out, now)
+			continue
+		}
+		s.startBand(r, b, &out, now)
+		if b.Slug == tab {
+			s.startPractice(r, b, &out)
+		} else {
+			var c struct {
+				Items []json.RawMessage `json:"items"`
+			}
+			if s.sub(r, b.Slug, "/api/catchup", &c) == http.StatusOK {
+				out.Missed = append(out.Missed, startMissed{b.Slug, b.Name, len(c.Items)})
+			}
+		}
+	}
+
+	// ---- no band: the ways in, the card, the farewell ----
+	if out.Shape == "home" {
+		h := &startHome{}
+		var card struct {
+			Card struct {
+				On          bool     `json:"on"`
+				Instruments []string `json:"instruments"`
+				Region      string   `json:"region"`
+			} `json:"card"`
+		}
+		if s.sub(r, tab, "/api/me/muzikantkaart", &card) == http.StatusOK {
+			h.Prikbord = true
+			c := card.Card
+			h.Card = &struct {
+				Visible bool     `json:"visible"`
+				Lines   []string `json:"lines"`
+			}{Visible: c.On, Lines: []string{}}
+			if len(c.Instruments) > 0 {
+				h.Card.Lines = append(h.Card.Lines, strings.Join(c.Instruments, ", "))
+			}
+			var opt struct {
+				Optin struct {
+					Instruments []string `json:"instruments"`
+				} `json:"optin"`
+			}
+			if s.sub(r, tab, "/api/me/invaller", &opt) == http.StatusOK && len(opt.Optin.Instruments) > 0 {
+				h.Card.Lines = append(h.Card.Lines, "op de invallerlijst")
+			}
+			seen := map[int64]bool{}
+			for _, inst := range c.Instruments {
+				var board struct {
+					Posts []struct {
+						ID   int64 `json:"id"`
+						Mine bool  `json:"mine"`
+					} `json:"posts"`
+				}
+				if s.sub(r, tab, "/api/prikbord?kind=gezocht&instrument="+inst, &board) == http.StatusOK {
+					for _, p := range board.Posts {
+						if !p.Mine && !seen[p.ID] {
+							seen[p.ID] = true
+							h.Wanted++
+						}
+					}
+				}
+			}
+			var mine []struct {
+				ID    int64  `json:"id"`
+				Title string `json:"title"`
+				Open  int    `json:"open"`
+			}
+			if s.sub(r, tab, "/api/prikbord/mine", &mine) == http.StatusOK {
+				for _, p := range mine {
+					if p.Open > 0 {
+						todo(startTodo{Kind: "prikbord", Icon: "list", Title: plural(p.Open, "reactie", "reacties") + " op je bericht op het prikbord", Hint: p.Title, Href: fmt.Sprintf("/scene/prikbord/%d", p.ID)})
+					}
+				}
+			}
+		}
+		var talks []struct {
+			ID     int64  `json:"id"`
+			Unread int    `json:"unread"`
+			Other  string `json:"other"`
+		}
+		if s.sub(r, tab, "/api/gesprekken", &talks) == http.StatusOK {
+			for _, c := range talks {
+				if c.Unread > 0 {
+					todo(startTodo{Kind: "gesprek", Icon: "chat", Title: "Gesprek met " + c.Other + " · " + fmt.Sprint(c.Unread) + " nieuw", Href: fmt.Sprintf("/overleg/%d", c.ID)})
+				}
+			}
+		}
+		var bye struct {
+			Band string `json:"band"`
+			Left int64  `json:"left"`
+		}
+		if oudLid && s.sub(r, tab, "/api/afscheid", &bye) == http.StatusOK && bye.Band != "" {
+			h.Afscheid = &struct {
+				Band  string `json:"band"`
+				Since string `json:"since"`
+			}{bye.Band, time.UnixMilli(bye.Left).Format("2006-01-02")}
+		}
+		out.Home = h
+	}
+	// Sub-requests remember their band as this device's: put the tab's back.
+	if tab != "" {
+		s.sub(r, tab, "/api/bands", nil)
+	}
+
+	// ---- the Kop's context line and the summary ----
+	switch out.Shape {
+	case "home":
+		out.Context = "Je zit nu in geen band"
+	case "aanhang":
+		out.Context = "Aanhang van " + bandNames(fans)
+	default:
+		if len(full) == 1 && full[0].Tier == store.TierInvaller && len(fans) == 0 {
+			out.Context = "Invaller in " + full[0].Name
+			if until := s.invallerUntil(r, full[0].Slug, full[0].Member); until != "" {
+				out.Context += " t/m " + dayNL(until, now)
+			}
+		} else {
+			out.Context = bandNames(append(append([]store.MyBand{}, full...), fans...))
+		}
+	}
+	if out.Shape != "home" {
+		out.Context = fmt.Sprintf("%s %d %s", startDate[now.Weekday()], now.Day(), startMonth[now.Month()-1]) + " · " + out.Context
+	}
+	out.Summary = s.startSummary(&out, now, nameOf)
+	writeJSON(w, http.StatusOK, out)
+}
+
+func isFull(bands []store.MyBand, slug string) bool {
+	for _, b := range bands {
+		if b.Slug == slug {
+			return store.Full(b.Tier)
+		}
+	}
+	return false
+}
+
+func firstOf(bs []store.MyBand) string {
+	if len(bs) == 0 {
+		return ""
+	}
+	return bs[0].Slug
+}
+
+// names: at most three band names, then "+n".
+func bandNames(bs []store.MyBand) string {
+	var n []string
+	for i, b := range bs {
+		if i == 3 {
+			n = append(n, fmt.Sprintf("+%d", len(bs)-3))
+			break
+		}
+		n = append(n, b.Name)
+	}
+	if len(n) == 2 {
+		return n[0] + " en " + n[1]
+	}
+	return strings.Join(n, ", ")
+}
+
+func (s *server) invallerUntil(r *http.Request, slug string, me int64) string {
+	var ms []struct {
+		ID    int64  `json:"id"`
+		Until string `json:"invaller_until"`
+	}
+	if s.sub(r, slug, "/api/members", &ms) != http.StatusOK {
+		return ""
+	}
+	for _, m := range ms {
+		if m.ID == me {
+			return m.Until
+		}
+	}
+	return ""
+}
+
+// startBand: the rows of a band where the person plays (lid or invaller).
+// Lid-only routes answer 403 to an invaller and so add nothing.
+func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now time.Time) {
+	add := func(t startTodo) {
+		t.Group, t.Band = b.Slug, b.Name
+		out.Todo = append(out.Todo, t)
+	}
+	// Beslissen (lids): who wants in, who waits for a second lid, reclaims, departures, In memoriam.
+	var reqs []struct {
+		ID     int64  `json:"id"`
+		Name   string `json:"name"`
+		Device bool   `json:"device"`
+	}
+	if s.sub(r, b.Slug, "/api/requests", &reqs) == http.StatusOK {
+		for _, q := range reqs {
+			if !q.Device {
+				add(startTodo{Kind: "request", Decide: true, Icon: "users", Title: q.Name + " wil erbij", Hint: "Beslissen bij Leden", Href: "/band/leden"})
+			}
+		}
+	}
+	var apps []struct {
+		ID     int64  `json:"id"`
+		Name   string `json:"name"`
+		Tier   string `json:"tier"`
+		Kind   string `json:"kind"`
+		Via    string `json:"via"`
+		Note   string `json:"note"`
+		Decide bool   `json:"can_decide"`
+		Mine   bool   `json:"mine"`
+	}
+	if b.Tier == store.TierLid && s.sub(r, b.Slug, "/api/approvals", &apps) == http.StatusOK {
+		for _, a := range apps {
+			if !a.Decide {
+				continue
+			}
+			title, href := a.Name+" wacht op een tweede lid", fmt.Sprintf("/band/leden?vraag=%d", a.ID)
+			switch {
+			case a.Kind == "one_lid":
+				title, href = "Verzoek: beslissen met één lid", "/band/instellingen"
+			case a.Via == "page" && a.Tier == store.TierAanhang:
+				title = a.Name + " wil aanhang worden"
+			case a.Via == "page":
+				title = a.Name + " wil erbij"
+			}
+			hint := "Beslissen bij Leden"
+			if a.Note != "" {
+				hint = "“" + a.Note + "” · " + hint
+			}
+			add(startTodo{Kind: "approval", Decide: true, Icon: "users", Title: title, Hint: hint, Href: href})
+		}
+	}
+	var recl []struct {
+		ID      int64  `json:"id"`
+		State   string `json:"state"`
+		Name    string `json:"member_name"`
+		Approve bool   `json:"can_approve"`
+	}
+	if s.sub(r, b.Slug, "/api/reclaims", &recl) == http.StatusOK {
+		for _, x := range recl {
+			if x.Approve {
+				add(startTodo{Kind: "reclaim", Decide: true, Icon: "key", Title: x.Name + " wil terug in het account", Hint: "Terugkoppelen bij Leden", Href: "/band/leden#reclaims"})
+			}
+		}
+	}
+	var deps []struct {
+		ID     int64  `json:"id"`
+		Member int64  `json:"member"`
+		Name   string `json:"name"`
+		Done   int64  `json:"done_at"`
+	}
+	if s.sub(r, b.Slug, "/api/departures", &deps) == http.StatusOK {
+		for _, d := range deps {
+			if d.Done != 0 {
+				continue
+			}
+			if d.Member == b.Member {
+				add(startTodo{Kind: "departure", Icon: "leave", Title: "Je vertrek: kies wat je meeneemt", Hint: "Overdracht bij Leden", Href: "/band/leden"})
+			} else {
+				add(startTodo{Kind: "departure", Decide: true, Icon: "leave", Title: d.Name + " vertrekt", Hint: "Overdracht bij Leden", Href: "/band/leden"})
+			}
+		}
+	}
+	var mem []struct {
+		Member int64  `json:"member"`
+		Name   string `json:"name"`
+		Asked  int64  `json:"asked_by"`
+		Set    int64  `json:"set_at"`
+	}
+	if s.sub(r, b.Slug, "/api/memoriam", &mem) == http.StatusOK {
+		for _, x := range mem {
+			if x.Set == 0 && x.Asked != b.Member {
+				add(startTodo{Kind: "memoriam", Decide: true, Icon: "heart", Title: "In memoriam: " + x.Name, Hint: "Een tweede lid bevestigt, bij Leden", Href: "/band/leden"})
+			}
+		}
+	}
+	var links []struct {
+		Kind    string `json:"kind"`
+		Name    string `json:"name"`
+		Expires int64  `json:"expires"`
+	}
+	if s.sub(r, b.Slug, "/api/links", &links) == http.StatusOK {
+		for _, l := range links {
+			if l.Expires > 0 && l.Kind != "device" && time.Unix(l.Expires, 0).Sub(now) < 3*24*time.Hour && time.Unix(l.Expires, 0).After(now) {
+				name := l.Name
+				if name == "" {
+					name = "Uitnodiging"
+				}
+				add(startTodo{Kind: "link", Decide: true, Icon: "link", Title: name + " loopt af op " + dayNL(time.Unix(l.Expires, 0).Format("2006-01-02"), now), Hint: "Actieve links", Href: "/band/instellingen#activeLinks"})
+			}
+		}
+	}
+	// Bemiddeling asks: answered in place (a lid may answer; an invaller reads).
+	var med struct {
+		Asks []json.RawMessage `json:"asks"`
+		May  bool              `json:"may"`
+	}
+	if s.sub(r, b.Slug, "/api/band/bemiddeling", &med) == http.StatusOK {
+		for _, raw := range med.Asks {
+			var a struct {
+				State string `json:"state"`
+				Again bool   `json:"again"`
+			}
+			if json.Unmarshal(raw, &a) == nil && (a.State == "open" || a.Again) {
+				add(startTodo{Kind: "ask", Decide: med.May, Icon: "calendar", Title: "Bemiddeling: een avond", Href: "/vandaag", Ask: &startAsk{raw, med.May}})
+			}
+		}
+	}
+	// The rest: room needs, gear, open votes.
+	var needs []struct {
+		Event int64  `json:"event"`
+		Day   string `json:"day"`
+		Part  string `json:"part"`
+		Open  int    `json:"open"`
+	}
+	if s.sub(r, b.Slug, "/api/needs/tasks", &needs) == http.StatusOK {
+		for _, n := range needs {
+			add(startTodo{Kind: "needs", Icon: "equipment", Title: "Spullen regelen · " + dayNL(n.Day, now), Hint: fmt.Sprintf("%d nog te regelen voor de repetitie", n.Open),
+				Href: fmt.Sprintf("/opnames/sessie/n%s_%s_%d?deel=plan#needs", n.Day, n.Part, n.Event)})
+		}
+	}
+	var gear store.GearBoard
+	if s.sub(r, b.Slug, "/api/gear", &gear) == http.StatusOK {
+		for _, t := range gearTasks(gear, b.Member) {
+			add(t)
+		}
+	}
+	var threads []struct {
+		ID       int64  `json:"id"`
+		Kind     string `json:"kind"`
+		Title    string `json:"title"`
+		Closed   int64  `json:"closed_at"`
+		Outcome  string `json:"outcome"`
+		Result   string `json:"result"`
+		Decision *struct {
+			State string `json:"state"`
+		} `json:"decision"`
+		Votes []struct {
+			Member int64 `json:"member"`
+		} `json:"votes"`
+	}
+	if s.sub(r, b.Slug, "/api/threads", &threads) == http.StatusOK {
+		for _, t := range threads {
+			open := false
+			switch {
+			case t.Decision != nil:
+				open = t.Decision.State == "pending"
+			case t.Kind == "topic", t.Closed != 0:
+			default:
+				open = t.Result != "aangenomen" && t.Result != "verworpen"
+			}
+			voted := false
+			for _, v := range t.Votes {
+				voted = voted || v.Member == b.Member
+			}
+			if open && !voted {
+				row := startTodo{Kind: "vote", Icon: "check", Title: "Stem: " + t.Title, Hint: "Overleg", Href: fmt.Sprintf("/overleg/%d", t.ID)}
+				if t.Decision == nil {
+					row.Vote = &struct {
+						Thread int64 `json:"thread"`
+					}{t.ID}
+				}
+				add(row)
+			}
+		}
+	}
+}
+
+// gearTasks: the lending tasks of a lid (gear.ts gearTasks, the same rule).
+func gearTasks(b store.GearBoard, me int64) []startTodo {
+	var out []startTodo
+	for _, g := range b.Items {
+		for _, l := range g.Loans {
+			has := func(a string) bool {
+				for _, x := range l.Actions {
+					if x == a {
+						return true
+					}
+				}
+				return false
+			}
+			action := ""
+			switch {
+			case l.Overdue:
+				action = "Te laat"
+			case has("reserve"):
+				action = "Leenverzoek"
+			case has("handover"):
+				action = "Meegeven"
+			case l.Borrower == me && l.State == "reserved" && l.From <= b.Today:
+				action = "Ophalen"
+			case l.State == "out" && l.Borrower == me && l.Until == b.Today:
+				action = "Vandaag terugbrengen"
+			}
+			if action != "" {
+				out = append(out, startTodo{Kind: "gear", Icon: "equipment", Title: action + " · " + g.Name, Hint: l.Who + " · " + l.From + " – " + l.Until, Href: fmt.Sprintf("/band/spullen#spul-%d", g.ID)})
+			}
+		}
+	}
+	return out
+}
+
+// startPractice: up to three items of the tab's band, Mijn leerlijst first (by name only).
+func (s *server) startPractice(r *http.Request, b store.MyBand, out *startOut) {
+	var learn struct {
+		Items []struct {
+			Song  int64  `json:"song"`
+			Title string `json:"title"`
+			Done  bool   `json:"done"`
+		} `json:"items"`
+	}
+	if s.sub(r, b.Slug, "/api/leerlijst", &learn) == http.StatusOK {
+		for _, it := range learn.Items {
+			if !it.Done && len(out.Practice) < 3 {
+				out.Practice = append(out.Practice, startPractice{it.Title, "Mijn leerlijst", fmt.Sprintf("/liedjes/%d", it.Song)})
+			}
+		}
+	}
+	var p struct {
+		Work []struct {
+			ID         int64   `json:"id"`
+			Song       int64   `json:"song"`
+			Section    string  `json:"section"`
+			Change     *string `json:"change"`
+			PartLabel  string  `json:"part_label"`
+			Collection string  `json:"collection"`
+			Done       int64   `json:"done"`
+		} `json:"work"`
+	}
+	if len(out.Practice) >= 3 || s.sub(r, b.Slug, "/api/practice?today="+time.Now().Format("2006-01-02"), &p) != http.StatusOK {
+		return
+	}
+	for _, it := range p.Work {
+		if it.Done != 0 || len(out.Practice) >= 3 {
+			continue
+		}
+		title := it.Collection
+		if it.Song != 0 {
+			title = s.songTitle(r, b.ID, it.Song)
+		}
+		if title == "" {
+			title = "Werklijst"
+		}
+		var hint []string
+		for _, h := range []string{it.PartLabel, it.Section} {
+			if h != "" {
+				hint = append(hint, h)
+			}
+		}
+		href := fmt.Sprintf("/oefenen?item=%d", it.ID)
+		if it.Change != nil && *it.Change != "" {
+			hint = append(hint, strings.ReplaceAll(*it.Change, ">", " → "))
+		} else if it.Song != 0 {
+			href = fmt.Sprintf("/liedjes/%d", it.Song)
+			if it.Section != "" {
+				href += "?oefen=" + urlQuery(it.Section)
+			}
+		}
+		out.Practice = append(out.Practice, startPractice{title, strings.Join(hint, " · "), href})
+	}
+}
+
+func urlQuery(s string) string {
+	return strings.NewReplacer("%", "%25", "&", "%26", "#", "%23", "+", "%2B", " ", "%20", "?", "%3F").Replace(s)
+}
+
+// songTitle: a song's title, only for a band the person plays in (the caller checked).
+func (s *server) songTitle(r *http.Request, ws, id int64) string {
+	var t string
+	s.st.DB.QueryRowContext(r.Context(), `SELECT title FROM songs WHERE id = ? AND workspace_id = ?`, id, ws).Scan(&t)
+	return t
+}
+
+// startFan: a band the person follows as aanhang: the next gigs (titles
+// count only, never text), new takes for aanhang, the Aanhang channel, and
+// an RSVP for a gig the band shared with aanhang.
+func (s *server) startFan(r *http.Request, b store.MyBand, out *startOut, now time.Time) {
+	today := now.Format("2006-01-02")
+	var plan struct {
+		Events []struct {
+			ID     int64    `json:"id"`
+			Day    string   `json:"day"`
+			Kind   string   `json:"kind"`
+			State  string   `json:"state"`
+			Start  string   `json:"start"`
+			Place  string   `json:"place"`
+			Titles []string `json:"setlist_titles"`
+		} `json:"events"`
+	}
+	if s.sub(r, b.Slug, "/api/planner?from="+today+"&to="+now.AddDate(0, 0, 365).Format("2006-01-02"), &plan) == http.StatusOK {
+		sort.SliceStable(plan.Events, func(i, j int) bool { return plan.Events[i].Day < plan.Events[j].Day })
+		n := 0
+		for _, e := range plan.Events {
+			if e.Kind != "optreden" || e.State != "bevestigd" || e.Day < today {
+				continue
+			}
+			if n < 3 {
+				out.Gigs = append(out.Gigs, startGig{b.Slug, b.Name, e.ID, e.Day, e.Start, e.Place, len(e.Titles)})
+			}
+			n++
+			// Kom je? Only for a gig the band shared with aanhang (a scene event), and only once.
+			var vis string
+			s.st.DB.QueryRowContext(r.Context(), `SELECT visibility FROM social_events WHERE event_id = ?`, e.ID).Scan(&vis)
+			if vis == "aanhang" || vis == "hub" {
+				if _, ok := s.st.MyRSVP(r.Context(), e.ID, member(r).Account); !ok {
+					place := e.Place
+					if place == "" {
+						place = b.Name
+					}
+					out.Todo = append(out.Todo, startTodo{Kind: "rsvp", Group: b.Slug, Band: b.Name, Icon: "calendar", Title: "Kom je " + dayNL(e.Day, now) + "?", Hint: place,
+						Href: fmt.Sprintf("/scene/%d", e.ID), RSVP: &startRSVP{e.ID}})
+				}
+			}
+		}
+	}
+	var unread struct {
+		Count int `json:"count"`
+	}
+	if s.sub(r, b.Slug, "/api/recordings/unread", &unread) == http.StatusOK && unread.Count > 0 {
+		if out.NewTakes == nil {
+			out.NewTakes = &struct {
+				Slug   string   `json:"slug"`
+				Band   string   `json:"band"`
+				Count  int      `json:"count"`
+				Titles []string `json:"titles"`
+			}{b.Slug, b.Name, 0, []string{}}
+		}
+		out.NewTakes.Count += unread.Count
+	}
+	var convs []struct {
+		ID    int64  `json:"id"`
+		Kind  string `json:"kind"`
+		Scope string `json:"scope"`
+	}
+	var counts struct {
+		Channels map[string]int `json:"channels"`
+	}
+	if out.Channel == nil && s.sub(r, b.Slug, "/api/convs?kind=channel", &convs) == http.StatusOK && s.sub(r, b.Slug, "/api/convs/counts", &counts) == http.StatusOK {
+		for _, c := range convs {
+			if c.Kind == "channel" && c.Scope == "aanhang" && counts.Channels[fmt.Sprint(c.ID)] > 0 {
+				out.Channel = &struct {
+					Slug  string `json:"slug"`
+					Band  string `json:"band"`
+					Count int    `json:"count"`
+					Href  string `json:"href"`
+				}{b.Slug, b.Name, counts.Channels[fmt.Sprint(c.ID)], fmt.Sprintf("/b/%s/overleg/%d", b.Slug, c.ID)}
+				break
+			}
+		}
+	}
+}
+
+// startSummary: one sentence, the most important thing first (UX §4ad, Copy).
+func (s *server) startSummary(out *startOut, now time.Time, nameOf func(string) string) map[string]string {
+	n := len(out.Todo)
+	waits := ""
+	if n > 0 {
+		waits = thingsNL(n) + " wacht"
+		if n != 1 {
+			waits = thingsNL(n) + " wachten"
+		}
+		waits += " op je."
+	}
+	kind := "calm"
+	if n > 0 {
+		kind = "waiting"
+	}
+	switch out.Shape {
+	case "home":
+		text := "Met een code kom je erbij, of vraag een band aan."
+		if n > 0 {
+			text += " " + waits
+		}
+		return map[string]string{"text": text, "kind": kind}
+	case "aanhang":
+		if len(out.Gigs) > 0 {
+			g := out.Gigs[0]
+			text := "Volgende optreden van " + g.Band + ": " + dayNL(g.Day, now) + "."
+			if d := dayNL(g.Day, now); d == "vandaag" || d == "morgen" {
+				text = strings.ToUpper(d[:1]) + d[1:] + " speelt " + g.Band
+				if g.Place != "" {
+					text += " in " + g.Place
+				}
+				text += ". Kom je?"
+			}
+			return map[string]string{"text": text, "kind": kind}
+		}
+		if n > 0 {
+			return map[string]string{"text": waits, "kind": kind}
+		}
+		return map[string]string{"text": "Er staat nog geen optreden gepland.", "kind": kind}
+	}
+	lead := ""
+	if len(out.Next) > 0 {
+		e := out.Next[0]
+		d := dayNL(e.Day, now)
+		if d == "vandaag" || d == "morgen" {
+			lead = strings.ToUpper(d[:1]) + d[1:]
+			if e.Start != "" {
+				lead += " " + e.Start
+			}
+			switch e.Kind {
+			case "optreden":
+				lead += " speel je met " + e.Band
+				if e.Place != "" {
+					lead += " in " + e.Place
+				}
+			case "repetitie":
+				lead += " repeteer je met " + e.Band
+			default:
+				lead += ": " + e.Kind + " met " + e.Band
+			}
+			lead += "."
+		}
+	}
+	if n == 0 {
+		text := "Niets dat op je wacht."
+		if lead != "" {
+			text = lead + " " + text
+		} else if len(out.Next) > 0 {
+			e := out.Next[0]
+			text += " Volgende keer: " + dayNL(e.Day, now) + ", " + e.Kind + " met " + e.Band + "."
+		}
+		return map[string]string{"text": text, "kind": kind}
+	}
+	if lead != "" {
+		return map[string]string{"text": lead + " " + waits, "kind": kind}
+	}
+	return map[string]string{"text": waits, "kind": kind}
+}

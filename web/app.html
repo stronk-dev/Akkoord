@@ -1418,6 +1418,7 @@ body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) nav.rail a{displ
 body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) nav.rail a[data-nav=ik]{display:flex}
 body[data-tier=oud-lid] nav.rail a:is([data-nav=overleg],[data-nav=scene]){display:flex}
 body[data-tier=geen] nav.rail a[data-nav=overleg]{display:flex}
+body:is([data-tier=aanhang],[data-tier=oud-lid],[data-tier=geen]) nav.rail a[data-nav=vandaag]{display:flex}
 body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) #railMore{display:none!important}
 body[data-tier]:not([data-tier=lid]) .lidonly{display:none!important}
 body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) .fullonly{display:none!important}
@@ -1583,7 +1584,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 
 .jdwrap .jhead a,.jlinks a:not(.btn),.jcard a:not(.jdrow,.btn),#inspB .plev .plpermalink{color:var(--accent-text);text-underline-offset:3px}
 #vToday .jdrow{color:var(--ink)}.jdwrap .jhead a{font-size:14px;min-height:36px;display:flex;align-items:center}
-.jdwrap .jlinks{margin:0}.jdwrap .jdstart{padding:10px 0}
+.jdwrap .jlinks{margin:0}
 #inspB .plday>.plev{margin-block:0 12px}
 #inspB .plactions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:6px;margin-top:6px}
 #inspB .plactions :is(button,.btn){width:100%;min-height:40px;white-space:normal;justify-content:center}
@@ -1602,13 +1603,13 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 #vBand .members button.mem:hover{background:var(--card)}
 
 .jdwrap{display:grid;gap:18px;padding:24px;max-width:1080px;margin:auto;width:100%;align-content:start}
-.jdgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+
 .jdrow,button.jdrow{display:flex;align-items:center;justify-content:space-between;width:100%;gap:12px;padding:12px 0;text-align:left;white-space:normal;text-decoration:none;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;color:var(--ink);font-size:15px}
 .jdrow>span{min-width:0;overflow-wrap:anywhere}.jdrow small{display:block;color:var(--mut);margin-top:4px}
-.jdrow:hover,.jdrow:focus-visible{color:var(--accent-text)}.jdstart{display:flex;align-items:center;gap:10px;font-size:14px}
-@media(max-width:820px){.jdwrap{padding:14px;gap:12px}.jdgrid{grid-template-columns:1fr;gap:12px}}
-body:not([data-tier=lid],[data-tier=invaller]) nav.rail [data-nav=sessies],body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) nav.rail [data-nav=vandaag],body:not([data-tier]) nav.rail [data-nav=vandaag],body[data-tier=""] nav.rail :is([data-nav=vandaag],[data-nav=sessies]){display:none}
-@media(max-width:700px){nav.rail a[data-nav=vandaag]{display:none}}
+.jdrow:hover,.jdrow:focus-visible{color:var(--accent-text)}
+@media(max-width:820px){.jdwrap{padding:14px;gap:12px}}
+/* Vandaag, the start page (UX §4ad): in every signed-in rail but the waiting one; on phones the first bottom tab. */
+body:not([data-tier=lid],[data-tier=invaller]) nav.rail [data-nav=sessies],body[data-tier=wacht] nav.rail [data-nav=vandaag],body:not([data-tier]) nav.rail [data-nav=vandaag],body[data-tier=""] nav.rail :is([data-nav=vandaag],[data-nav=sessies]){display:none}
 @media(min-width:701px){
  nav.rail a:is([data-nav=planner],[data-nav=overleg],[data-nav=band]){border-top:1px solid var(--line);border-radius:3px 3px 12px 12px}
 }
