@@ -438,6 +438,13 @@ func build(ctx context.Context, id, scope, part, next string, t *tracker) (int64
 		}
 	}
 	defer os.Remove(next + ".stage")
+	if t != nil {
+		t.mu.Lock()
+		for _, f := range []string{next, next + ".stage"} {
+			t.files = append(t.files, f, f+"-journal", f+"-wal")
+		}
+		t.mu.Unlock()
+	}
 	db, err := open(next, "mode=rwc")
 	if err != nil {
 		return 0, err

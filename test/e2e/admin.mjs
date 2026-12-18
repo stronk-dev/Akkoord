@@ -153,9 +153,9 @@ try {
       return Promise.resolve(new Response(JSON.stringify(window.__cat),{status:200,headers:{'Content-Type':'application/json'}}))}return o(u,opt)}`);
   await tab(A,'server');
   const prog = await A.until(`const b=document.querySelector('#admIndex [data-ds=musicbrainz]');return b&&b.dataset.running==='1'&&{head:b.querySelector('[data-ds-head]')?.textContent,
-    pct:b.querySelector('progress')?.value,pctText:b.querySelector('[data-ds-pct]')?.textContent,detail:b.querySelector('[data-ds-detail]')?.textContent,
+    pct:b.querySelector('progress')?.value,pctText:b.querySelector('progress')?.textContent,dup:b.querySelectorAll('[data-ds-pct]').length,detail:b.querySelector('[data-ds-detail]')?.textContent,
     poll:document.querySelector('#admIndex [data-poll]')?.textContent,refresh:document.querySelector('#admIndex [data-refresh-index]').disabled}`);
-  check(prog?.head==='Bezig · stap 4 van 7 · importeren (tabel recording)' && prog.pct===38 && prog.pctText==='38 %'
+  check(prog?.head==='Bezig · stap 4 van 7 · importeren (tabel recording)' && prog.pct===38 && prog.pctText==='38 %' && prog.dup===0
     && /38 % van het archief gelezen · 12,4 mln\. regels · nog ca\. 1 min · gestart \d\d:\d\d · bezig sinds 1 u \d+ min/.test(prog.detail)
     && /Ververst elke 10 s/.test(prog.poll) && prog.refresh===false,'a running build shows its step, table, bar, rows, estimate and start, refreshed every 10 s; the others can still start', prog);
   const fail = await A.ev(`const b=document.querySelector('#admIndex [data-ds=chordonomicon]');return {head:b.querySelector('[data-ds-head]').textContent,alert:b.querySelector('[role=alert]')?.textContent,btn:!!b.querySelector('[data-ds-net] [data-netcheck-run]')}`);

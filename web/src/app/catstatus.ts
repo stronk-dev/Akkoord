@@ -58,9 +58,10 @@ export function line(d:DatasetStatus, now:number):Line {
     // Estimate only for streaming steps, after two minutes of measurement.
     if (['download', 'import', 'verify'].includes(p.phase) && p.rate && total > done && now - p.phase_started >= 120)
       detail.push('nog ca. ' + span((total - done)/p.rate));
-    if (p.phase === 'merge' || p.phase === 'index') detail.push('laatste stappen in de database · duurt bij Alle opnames lang');
+    // Database steps: the size of the files they write is the progress.
+    if (p.phase === 'merge' || p.phase === 'index') detail.push(`laatste stappen in de database · ${size(done)} geschreven · sinds ${clock(p.phase_started)}`);
     const quiet = now - p.moved;
-    if (!['merge', 'index', 'install'].includes(p.phase) && quiet >= 120) detail.push(`geen nieuwe bytes sinds ${span(quiet)}`);
+    if (p.phase !== 'install' && quiet >= 120) detail.push(`geen nieuwe bytes sinds ${span(quiet)}`);
     detail.push(`gestart ${clock(p.started)} · bezig sinds ${span(now - p.started)}`);
     return {state:'running', head, pct, detail};
   }

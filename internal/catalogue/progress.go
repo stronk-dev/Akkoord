@@ -2,6 +2,7 @@ package catalogue
 
 import (
 	"io"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -23,9 +24,12 @@ type Progress struct {
 	Moved        int64  `json:"moved"` // last time bytes or rows grew
 }
 
-// Local SQL steps cannot be observed from outside a statement and cannot
-// hang on the network: they are never stopped for lack of progress.
-var quiet = map[string]bool{"merge": true, "index": true, "install": true}
+// Database steps are single SQL statements: their progress is the growth of
+// the files they write. Installing is a rename and is never stopped.
+var (
+	quiet    = map[string]bool{"install": true}
+	database = map[string]bool{"merge": true, "index": true}
+)
 
 func steps(id string) []string {
 	if id == "musicbrainz" {
@@ -42,9 +46,12 @@ type tracker struct {
 	moved atomic.Int64 // clock of the last byte
 	// onPhase writes the status at once when a step starts.
 	onPhase func()
-	mu      sync.Mutex
-	p       Progress
-	marks   []mark // for the rate over the last minute
+	// files are the database files a build writes (main, journal, WAL);
+	// their growth is the progress of the database steps.
+	files []string
+	mu    sync.Mutex
+	p     Progress
+	marks []mark // for the rate over the last minute
 }
 type mark struct {
 	at   int64
@@ -110,10 +117,31 @@ func (t *tracker) row() {
 	}
 }
 
+// written sums the sizes of the build's database files.
+func (t *tracker) written() int64 {
+	if t == nil {
+		return 0
+	}
+	var n int64
+	for _, f := range t.files {
+		if info, err := os.Stat(f); err == nil {
+			n += info.Size()
+		}
+	}
+	return n
+}
+
 // snapshot reads the counters and measures the rate over the last minute.
+// In a database step it first measures the files: growth counts as bytes.
 func (t *tracker) snapshot() Progress {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if database[t.p.Phase] {
+		if n := t.written(); n > t.done.Load() {
+			t.done.Store(n)
+			t.moved.Store(t.now().Unix())
+		}
+	}
 	at := t.now().Unix()
 	done, rows := t.done.Load(), t.rows.Load()
 	t.p.Moved = t.moved.Load()
@@ -128,12 +156,10 @@ func (t *tracker) snapshot() Progress {
 	return t.p
 }
 
-// idle is how long no byte moved in a phase that streams data. Bytes are
-// read or written in every streaming phase, also while rows are parsed.
+// idle is how long no byte moved: read or written in a streaming step,
+// or grown on disk in a database step.
 func (t *tracker) idle() time.Duration {
-	t.mu.Lock()
-	phase := t.p.Phase
-	t.mu.Unlock()
+	phase := t.snapshot().Phase
 	if quiet[phase] || phase == "" {
 		return 0
 	}

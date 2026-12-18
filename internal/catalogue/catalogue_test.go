@@ -182,11 +182,13 @@ func TestCatalogueRefresh(t *testing.T) {
 	}
 }
 
+const lifecycleArchive = "QlpoOTFBWSZTWThPZLgAAQLfgcqwQAL/oDgXQwD/r95QAARYCDAA2bMMqnlPajU8oAANBmjUDQDINFNTTNAJgTTAmj0JpiAMJKTUzKZGg000AADQaAyc6uW9t1FiYiQgATHCEhsxhmqQxFwRLNDE0TkPQkMBFM7ujHj+7nogKakUIhQ9ghRIYiAJjmpV/VggQfNJkaUU/0AbjFq3CtdCxko+LK6QgEk7SG3kbJQt5EqOxwpQRYVGE8FkR61oR08A1UDtSsLrIUAyTvEIn2rmHyq8veGW0Cy3U6wjDncbnwZiFEV1jpaHNInkCGOFjwWYkTxyWIzxyaEgP4u5IpwoSBwnslwA"
+
 // A synthetic five-table tar.bz2 with a single recording. Go has a bzip2
 // reader but no writer. No network connection or codec tools are needed.
 func TestCatalogueLifecycle(t *testing.T) {
 	ctx := t.Context()
-	archive, err := base64.StdEncoding.DecodeString("QlpoOTFBWSZTWThPZLgAAQLfgcqwQAL/oDgXQwD/r95QAARYCDAA2bMMqnlPajU8oAANBmjUDQDINFNTTNAJgTTAmj0JpiAMJKTUzKZGg000AADQaAyc6uW9t1FiYiQgATHCEhsxhmqQxFwRLNDE0TkPQkMBFM7ujHj+7nogKakUIhQ9ghRIYiAJjmpV/VggQfNJkaUU/0AbjFq3CtdCxko+LK6QgEk7SG3kbJQt5EqOxwpQRYVGE8FkR61oR08A1UDtSsLrIUAyTvEIn2rmHyq8veGW0Cy3U6wjDncbnwZiFEV1jpaHNInkCGOFjwWYkTxyWIzxyaEgP4u5IpwoSBwnslwA")
+	archive, err := base64.StdEncoding.DecodeString(lifecycleArchive)
 	if err != nil {
 		t.Fatal(err)
 	}
