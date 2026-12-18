@@ -72,6 +72,8 @@ try {
     check(await A.until(`const j=document.getElementById('admJobs');return j&&j.querySelector('[data-worker-kinds]')?.textContent.includes('Golfvorm')&&
       [...j.querySelectorAll('.admjob [data-runner]')].some(e=>e.textContent==='Verwerker')`, 10000), 'Beheer → Verwerking names the worker at ' + w);
     check(await A.ev(`return [...document.querySelectorAll('#admPlacement .admplace select')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0})`), 'placement controls fit at ' + w);
+    check(await A.ev(`const h=document.querySelector('#admPlacement [data-kind=peaks] [data-help]');const r=h?.getBoundingClientRect();return !!h&&h.textContent.includes('golfvorm')&&r.width>0&&r.right<=innerWidth+1`), 'each kind explains what it makes at ' + w);
+    check(await A.ev(`return [...document.querySelectorAll('#admJobs .admjob b')].every(b=>b.title.length>10)`), 'job rows carry an explanation as tooltip at ' + w);
     if (process.env.E2E_SHOTS) await A.shot(process.env.E2E_SHOTS + '/workerjobs-beheer-' + w + '.png');
   }
   // Changing a kind saves with its revision.
