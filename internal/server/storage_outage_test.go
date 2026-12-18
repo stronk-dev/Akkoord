@@ -134,6 +134,19 @@ func TestStorageOutage(t *testing.T) {
 		t.Fatal("delayed retry missing", report.Transfers, err)
 	}
 	want(t, a.do("GET", url+"/audio?v=part:bass", nil, nil), 200)
+	// While the pool is unreachable, exercise both playback paths and
+	// downloads before and after a real audience change.
+	share(t, a, id)
+	for _, tail := range []string{"/audio", "/audio?v=proxy", "/audio?v=part:bass&download=1"} {
+		code, body, h := b.raw("GET", url+tail, nil, nil)
+		if code != 200 || len(body) == 0 || tail == "/audio?v=part:bass&download=1" && h.Get("Content-Disposition") == "" {
+			t.Fatalf("outage playback %s: %d bytes=%d", tail, code, len(body))
+		}
+	}
+	want(t, a.do("POST", url+"/share", map[string]any{"band": false}, nil), 200)
+	for _, tail := range []string{"/audio", "/audio?v=proxy", "/audio?v=part:bass&download=1", "/parts"} {
+		want(t, b.do("GET", url+tail, nil, nil), 404)
+	}
 	stop()
 	bucket = httptest.NewUnstartedServer(bucketHandler)
 	bucket.Listener.Close()

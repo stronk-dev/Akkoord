@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
+
 	"strconv"
 
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -448,18 +448,9 @@ func (s *server) takesJob(ctx context.Context, q *job, src store.Recording, file
 // new audio for old in place. file is moved to the take's audio path inside
 // the store's transaction. drop: the upload row file came from (browser).
 func (s *server) installTake(ctx context.Context, ws int64, src store.Recording, t store.Recording, old *store.Recording, file string, drop, by int64, name string, checkRev bool) error {
-	installed := ""
 	var err error
 	if old == nil {
-		_, err = s.st.CreateTake(ctx, ws, src.ID, t.SourceRev, by, t, func(id int64) error {
-			dest := s.audioPath(id, t.Ext)
-			if err := installSynced(file, dest); err != nil {
-				return err
-			}
-			installed = dest
-			t.ID = id
-			return nil
-		})
+		t.ID, err = s.st.CreateTake(ctx, ws, src.ID, t.SourceRev, by, t, s.linkRender(file, t.Ext))
 	} else {
 		unlock := s.recLocks.lock(old.ID)
 		defer unlock()
@@ -467,21 +458,16 @@ func (s *server) installTake(ctx context.Context, ws int64, src store.Recording,
 		if err = s.st.ReserveTakeFile(ctx, ws, old.ID, t.LocalToken, t.Ext); err != nil {
 			return err
 		}
-		s.jobs.forget(old.ID)
 		shift := parseSpec(t.SourceSpec).start() - parseSpec(old.SourceSpec).start()
-		dest := filepath.Join(s.recDir, localKey(old.ID, t.Ext, t.LocalToken))
+		t.Visibility = old.Visibility
 		err = s.st.ReplaceTake(ctx, ws, old.ID, checkRev, t, old.LocalToken, shift, drop, func() error {
-			// Preserve the input too: a browser upload still owns its path on rollback.
-			if err := os.Link(file, dest); err != nil {
-				return err
-			}
-			return syncInstalled(dest)
+			return s.linkRender(file, t.Ext)(old.ID, t.LocalToken)
 		})
 		t.ID = old.ID
 	}
 	if err != nil {
-		if installed != "" && old == nil {
-			os.Remove(installed)
+		if drop != 0 {
+			return err
 		}
 		if errors.Is(err, store.ErrNotFound) {
 			return errGone
@@ -495,18 +481,19 @@ func (s *server) installTake(ctx context.Context, ws int64, src store.Recording,
 		s.takeShared(ws, t.ID, by, name, true)
 		return nil
 	}
+	s.jobs.forget(old.ID)
 	// New audio in place: what was derived from the old file goes, and is made again.
 	for _, f := range s.recordingFiles(*old, true) {
 		os.Remove(f)
+	}
+	if drop != 0 {
+		s.cleanupRecordings(ctx, []int64{drop})
 	}
 	s.sweepTakeFiles(ctx)
 	s.cleanRetiredParts(ctx, false)
 	s.dropShorts(ctx, ws, old.ID, 0)
 	s.derive(ws, old.ID)
 	if old.Visibility == "private" { // withdrawn: publishing brings it back
-		if err := s.st.ShareRecording(ctx, ws, old.ID, true); err != nil {
-			return err
-		}
 		s.takeShared(ws, old.ID, by, name, false)
 	} else {
 		s.publishChanged(ws, old.ID)
@@ -582,6 +569,9 @@ func (s *server) takeUpload(w http.ResponseWriter, r *http.Request, q *recReq) s
 // completeTake finishes a browser-rendered take: new audio for the chapter's
 // existing take, or a new take shared with the band. Returns the take's id.
 func (s *server) completeTake(ctx context.Context, m store.Member, up store.Recording) (int64, error) {
+	if up.Source == 0 {
+		return 0, store.ErrStale
+	}
 	takes, err := s.st.SourceTakes(ctx, m.Workspace.ID, up.Source)
 	if err != nil {
 		return 0, err
@@ -589,7 +579,7 @@ func (s *server) completeTake(ctx context.Context, m store.Member, up store.Reco
 	for k := range takes {
 		if t := takes[k]; t.SourceChapter == up.SourceChapter && t.ID != up.ID {
 			src := store.Recording{ID: up.Source}
-			err := s.installTake(ctx, m.Workspace.ID, src, up, &t, s.audioPath(up.ID, up.Ext), up.ID, m.ID, m.DisplayName, false)
+			err := s.installTake(ctx, m.Workspace.ID, src, up, &t, s.audioPath(up.ID, up.Ext), up.ID, m.ID, m.DisplayName, true)
 			return t.ID, err
 		}
 	}

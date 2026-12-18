@@ -194,18 +194,7 @@ func chapterFile(chapter string) string { return "chapter-" + chapter + ".webm" 
 // removeFiles removes a recording's audio and everything derived from it,
 // and stops its jobs.
 func (s *server) removeFiles(rec store.Recording) {
-	paths := s.recordingFiles(rec, false)
-	err := s.st.WithDeletedRecording(s.jobs.ctx, rec.ID, func() {
-		s.jobs.forget(rec.ID)
-		for _, path := range paths {
-			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-				slog.Warn("recording file removal incomplete", "recording", rec.ID)
-			}
-		}
-	})
-	if err != nil {
-		slog.Warn("recording cleanup skipped", "recording", rec.ID, "err", err)
-	}
+	s.cleanupRecordings(s.jobs.ctx, []int64{rec.ID})
 	s.cleanRetiredParts(s.jobs.ctx, false)
 }
 
@@ -400,7 +389,7 @@ func (s *server) renderJob(ctx context.Context, q *job, rec store.Recording, fil
 	}
 	short := store.Recording{Ext: "webm", Mime: "audio/webm", Size: st.Size(), Duration: roundMS(float64(c.total) / renderRate)}
 	short.Cuts, _ = json.Marshal(cutsOfKeeps(keeps, rec.Duration))
-	id, err := s.st.CompleteShort(ctx, q.ws, rec.ID, q.by, short, func(id int64) error { return os.Rename(tmp, s.audioPath(id, "webm")) })
+	id, err := s.st.CompleteShort(ctx, q.ws, rec.ID, q.by, short, s.linkRender(tmp, short.Ext))
 	if err != nil {
 		os.Remove(tmp)
 		if errors.Is(err, store.ErrNotFound) {

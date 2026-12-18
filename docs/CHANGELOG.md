@@ -6,6 +6,9 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0087 reserves recording numbers across deletes and retains local cleanup work through crashes and band purges. An idle sweep expires abandoned uploads after a week. First renders use the same durable file reservation as replacement audio. Browser-rendered takes publish atomically and reject stale edits.
+- `akkoord admin check-recordings -data PATH -recordings DIR` checks restored local originals and Partijen against available SHA-256 digests without migrating the database. See [Backups](../SELFHOST.md#backups).
+
 - Migration 0086 adds band equipment, dated loans and revision history. Only full members may read or update `/api/gear`. Dates use the server's local calendar. The band zip includes inventory and loans, and the account zip includes the member’s own entries. No configuration or worker required.
 
 ## v2026.12.18.2 (2026-12-18)

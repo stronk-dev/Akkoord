@@ -2,15 +2,20 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-// Local recording inventory is explicit and admin-only. No audio reads,
+// The admin HTTP inventory compares metadata only. No audio reads,
 // filename disclosure or deletions. A concurrent transfer can change the
 // directory between the database snapshot and stat, so findings are advisory.
 type auditGroup struct {
@@ -18,14 +23,32 @@ type auditGroup struct {
 	Bytes int64 `json:"bytes"`
 }
 type storageAudit struct {
-	Originals    auditGroup `json:"originals"`
-	Parts        auditGroup `json:"parts"`
-	Derived      auditGroup `json:"derived"`
-	Temporary    auditGroup `json:"temporary"`
-	Retiring     auditGroup `json:"retiring"`
-	Unknown      auditGroup `json:"unknown"`
-	Missing      int        `json:"missing"`
-	SizeMismatch int        `json:"size_mismatch"`
+	Checks       *IntegrityCounts `json:"checks,omitempty"`
+	Originals    auditGroup       `json:"originals"`
+	Parts        auditGroup       `json:"parts"`
+	Derived      auditGroup       `json:"derived"`
+	Temporary    auditGroup       `json:"temporary"`
+	Retiring     auditGroup       `json:"retiring"`
+	Unknown      auditGroup       `json:"unknown"`
+	Missing      int              `json:"missing"`
+	SizeMismatch int              `json:"size_mismatch"`
+}
+
+// IntegrityCounts are produced only by the explicit on-host restore check.
+// A size check alone is never reported as a successful hash verification.
+type IntegrityCounts struct {
+	Verified    int `json:"verified"`
+	NoDigest    int `json:"no_digest"`
+	Corrupt     int `json:"digest_mismatch"`
+	Unavailable int `json:"unavailable"`
+}
+
+// CheckRecordingFiles performs a sequential, local-only check without
+// starting a server, transferring objects or running maintenance.
+func CheckRecordingFiles(ctx context.Context, conn *sql.DB, dir string) (storageAudit, error) {
+	a := storageAudit{Checks: &IntegrityCounts{}}
+	err := a.scan(ctx, &server{st: &store.Store{DB: conn}, recDir: dir})
+	return a, err
 }
 
 func (s *server) auditStorage(w http.ResponseWriter, r *http.Request) {
@@ -51,31 +74,59 @@ func (a *storageAudit) scan(ctx context.Context, s *server) error {
 		required bool
 	}
 	expect := map[string]item{}
+	digests := map[string]string{}
+	retiring := map[string]bool{}
 	// Keep the snapshot only while collecting metadata, never during disk IO.
-	rows, err := s.st.DB.QueryContext(ctx, `
- SELECT 'rec',r.id,r.local_token,r.ext,r.size,r.state,r.proxy_ext,r.peak_rate,r.parent_id IS NOT NULL,coalesce(c.local_ok,1)
+	query := `
+ SELECT 'rec',r.id,r.local_token,r.ext,r.size,r.state,r.proxy_ext,r.peak_rate,r.parent_id IS NOT NULL,coalesce(c.local_ok,1),coalesce(c.digest,'')
  FROM recordings r LEFT JOIN recording_copies c ON c.recording_id=r.id
- UNION ALL SELECT 'bundle',0,object_key,'',bytes,'','',0,0,1 FROM recording_parts WHERE policy!='s3'
- UNION ALL SELECT 'retired',0,object_key,'',0,'','',0,0,0 FROM part_retirements
- UNION ALL SELECT 'retired',recording_id,token,ext,0,'','',0,0,0 FROM take_file_cleanup`)
+ UNION ALL SELECT 'bundle',0,object_key,'',bytes,'','',0,0,1,digest FROM recording_parts WHERE policy!='s3'
+ UNION ALL SELECT 'retired',0,object_key,'',0,'','',0,0,0,'' FROM part_retirements
+ UNION ALL SELECT 'retired',recording_id,token,ext,0,'','',0,0,0,'' FROM take_file_cleanup`
+	// Restored snapshots from before 0087 have no deletion receipts.
+	hasCleanup := true
+	if a.Checks != nil {
+		if err := s.st.DB.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='recording_cleanup')").Scan(&hasCleanup); err != nil {
+			return err
+		}
+	}
+	if hasCleanup {
+		query += ` UNION ALL SELECT 'deleted',recording_id,token,ext,0,'','',0,uploading,0,'' FROM recording_cleanup`
+	}
+	rows, err := s.st.DB.QueryContext(ctx, query)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var kind, token, ext, state, proxy string
+		var kind, token, ext, state, proxy, sum string
 		var id, size, rate int64
 		var derived, local bool
-		if err := rows.Scan(&kind, &id, &token, &ext, &size, &state, &proxy, &rate, &derived, &local); err != nil {
+		if err := rows.Scan(&kind, &id, &token, &ext, &size, &state, &proxy, &rate, &derived, &local, &sum); err != nil {
 			return err
 		}
 		name := token
 		if id != 0 {
 			name = localKey(id, ext, token)
 		}
+		if a.Checks != nil && local {
+			digests[name] = sum
+		}
 		switch kind {
 		case "bundle":
 			expect[name] = item{&a.Parts, size, true}
+		case "deleted":
+			prefix := strconv.FormatInt(id, 10)
+			retiring[prefix] = true
+			if derived {
+				if _, ok := expect[prefix+".part"]; !ok {
+					expect[prefix+".part"] = item{group: &a.Retiring}
+				}
+			}
+			if ext == "" {
+				continue
+			}
+			fallthrough
 		case "retired":
 			if _, exists := expect[name]; !exists {
 				expect[name] = item{group: &a.Retiring}
@@ -110,7 +161,7 @@ func (a *storageAudit) scan(ctx context.Context, s *server) error {
 		return err
 	}
 	dir, err := os.Open(s.recDir)
-	if errors.Is(err, os.ErrNotExist) && len(expect) == 0 {
+	if errors.Is(err, os.ErrNotExist) && len(expect) == 0 && a.Checks == nil {
 		return nil
 	}
 	if err != nil {
@@ -131,17 +182,26 @@ func (a *storageAudit) scan(ctx context.Context, s *server) error {
 				return statErr
 			}
 			if !info.Mode().IsRegular() {
+				if x, ok := expect[e.Name()]; ok && x.required && a.Checks != nil {
+					a.Checks.Unavailable++
+					delete(expect, e.Name())
+				}
 				a.Unknown.Files++
 				continue
 			}
 			n := e.Name()
+			prefix, _, _ := strings.Cut(n, ".")
 			group := &a.Unknown
 			if x, ok := expect[n]; ok {
 				delete(expect, n)
 				group = x.group
 				if x.required && x.size >= 0 && x.size != info.Size() {
 					a.SizeMismatch++
+				} else if x.required && a.Checks != nil && (group == &a.Originals || group == &a.Parts || group == &a.Derived && takeNamePattern.MatchString(n)) {
+					a.Checks.verify(filepath.Join(s.recDir, n), x.size, digests[n])
 				}
+			} else if retiring[prefix] && (chapterRender.MatchString(n) || derivedAudio.MatchString(n)) {
+				group = &a.Retiring
 			} else if scratchName.MatchString(n) || chapterRender.MatchString(n) {
 				group = &a.Temporary
 			}
@@ -161,4 +221,26 @@ func (a *storageAudit) scan(ctx context.Context, s *server) error {
 		}
 	}
 	return nil
+}
+
+func (a *IntegrityCounts) verify(path string, size int64, want string) {
+	if want == "" {
+		a.NoDigest++
+		return
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		a.Unavailable++
+		return
+	}
+	defer f.Close()
+	got, err := digest(f, size)
+	switch {
+	case err != nil:
+		a.Unavailable++
+	case got != want:
+		a.Corrupt++
+	default:
+		a.Verified++
+	}
 }

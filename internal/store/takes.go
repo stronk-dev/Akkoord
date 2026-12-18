@@ -53,42 +53,26 @@ func sourceAt(ctx context.Context, tx *sql.Tx, ws, source, rev int64) error {
 // CreateTake inserts a rendered take of a chapter of source (at revision rev,
 // by its uploader by) shared with the band, and lets install move the file
 // into place inside the same transaction: the row exists only with its file.
-func (s *Store) CreateTake(ctx context.Context, ws, source, rev, by int64, t Recording, install func(id int64) error) (int64, error) {
-	tx, err := s.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return 0, err
-	}
-	defer tx.Rollback()
-	if err := checkLease(ctx, tx); err != nil {
-		return 0, err
-	}
-	if err := sourceAt(ctx, tx, ws, source, rev); err != nil {
-		return 0, err
-	}
-	n := now()
-	res, err := tx.ExecContext(ctx, `INSERT INTO recordings(workspace_id, name, day, part, event_id, setlist_id, uploaded_by, ext, mime, size, received,
+func (s *Store) CreateTake(ctx context.Context, ws, source, rev, by int64, t Recording, install func(int64, string) error) (int64, error) {
+	return s.createRender(ctx, ws, t.Ext, func(tx *sql.Tx, id int64, token string) error {
+		if err := sourceAt(ctx, tx, ws, source, rev); err != nil {
+			return err
+		}
+		n := now()
+		res, err := tx.ExecContext(ctx, `INSERT INTO recordings(id, local_token, workspace_id, name, day, part, event_id, setlist_id, uploaded_by, ext, mime, size, received,
 		state, duration, chapters_json, skips_json, visibility, shared_at, source_id, source_chapter, source_rev, source_spec, gain, norm, created_at, updated_at, batch_id)
-		SELECT workspace_id, ?, day, part, event_id, setlist_id, uploaded_by, ?, ?, ?, ?, 'published', ?, ?, '[]', 'band', ?, id, ?, rev, ?, ?, ?, ?, ?,
+		SELECT ?, ?, workspace_id, ?, day, part, event_id, setlist_id, uploaded_by, ?, ?, ?, ?, 'published', ?, ?, '[]', 'band', ?, id, ?, rev, ?, ?, ?, ?, ?,
 		  (SELECT b.id FROM publish_batches b WHERE b.source_id = recordings.id)
-		FROM recordings WHERE workspace_id = ? AND id = ? AND uploaded_by = ? AND parent_id IS NULL AND state != 'uploading'`,
-		t.Name, t.Ext, t.Mime, t.Size, t.Size, t.Duration, string(t.Chapters), n, t.SourceChapter, t.SourceSpec, t.Gain, t.Norm, n, n, ws, source, by)
-	if err != nil {
-		return 0, err
-	}
-	if k, _ := res.RowsAffected(); k != 1 {
-		return 0, ErrNotFound
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return 0, err
-	}
-	if err := snapshotEdit(ctx, tx, ws, id, by, false); err != nil {
-		return 0, err
-	}
-	if err := install(id); err != nil {
-		return 0, err
-	}
-	return id, tx.Commit()
+		FROM recordings WHERE workspace_id = ? AND id = ? AND uploaded_by = ? AND parent_id IS NULL AND state != 'uploading' AND NOT EXISTS (SELECT 1 FROM recordings other WHERE other.source_id=recordings.id AND other.source_chapter=? AND other.state!='uploading')`,
+			id, token, t.Name, t.Ext, t.Mime, t.Size, t.Size, t.Duration, string(t.Chapters), n, t.SourceChapter, t.SourceSpec, t.Gain, t.Norm, n, n, ws, source, by, t.SourceChapter)
+		if err != nil {
+			return err
+		}
+		if k, _ := res.RowsAffected(); k != 1 {
+			return ErrNotFound
+		}
+		return snapshotEdit(ctx, tx, ws, id, by, false)
+	}, install)
 }
 
 // ReplaceTake gives take new audio in place: same id, new file and chapter,
@@ -132,18 +116,29 @@ func (s *Store) ReplaceTake(ctx context.Context, ws, take int64, checkRev bool, 
 		return ErrStale
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO take_file_cleanup(workspace_id,recording_id,token,ext,due)
- SELECT workspace_id,id,local_token,ext,0 FROM recordings WHERE workspace_id=? AND (id=? OR (id=? AND state!='published' AND source_rev>0))`, ws, take, drop); err != nil {
+ SELECT workspace_id,id,local_token,ext,0 FROM recordings WHERE workspace_id=? AND id=?`, ws, take); err != nil {
 		return err
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE recordings SET local_token=?, name = ?, ext = ?, mime = ?, size = ?, received = ?, duration = ?, chapters_json = ?, skips_json = '[]',
 		peaks_json = ?, audio_rev = rev + 1, probed = 0, meta_json = '{}', proxy_ext = '', peak_rate = 0, source_rev = ?, source_spec = ?, gain = ?, norm = ?, peak_ref = NULL, rev = rev + 1, updated_at = ?
-		WHERE workspace_id = ? AND id = ? AND source_rev > 0 AND state != 'uploading' AND local_token=?`,
-		t.LocalToken, t.Name, t.Ext, t.Mime, t.Size, t.Size, t.Duration, string(t.Chapters), peaksOr(t), t.SourceRev, t.SourceSpec, t.Gain, t.Norm, now(), ws, take, previous)
+		WHERE workspace_id = ? AND id = ? AND source_rev > 0 AND state != 'uploading' AND local_token=? AND (?='' OR visibility=?)`,
+		t.LocalToken, t.Name, t.Ext, t.Mime, t.Size, t.Size, t.Duration, string(t.Chapters), peaksOr(t), t.SourceRev, t.SourceSpec, t.Gain, t.Norm, now(), ws, take, previous, t.Visibility, t.Visibility)
 	if err != nil {
 		return err
 	}
 	if k, _ := res.RowsAffected(); k != 1 {
 		return ErrStale
+	}
+	if t.Visibility == "private" {
+		if _, err := tx.ExecContext(ctx, "UPDATE recordings SET visibility='band',shared_at=? WHERE id=?", now(), take); err != nil {
+			return err
+		}
+		if err := inviteJudge(ctx, tx, ws, take); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM recording_seen WHERE recording_id=?", take); err != nil {
+			return err
+		}
 	}
 	// A republished take has new bytes under the same id. Retire only the
 	// previous generation's opaque key, inside the replacement transaction.
@@ -163,8 +158,12 @@ func (s *Store) ReplaceTake(ctx context.Context, ws, take int64, checkRev bool, 
 		return err
 	}
 	if drop != 0 {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM recordings WHERE workspace_id = ? AND id = ? AND source_rev > 0 AND state != 'published'`, ws, drop); err != nil {
+		res, err := tx.ExecContext(ctx, `DELETE FROM recordings WHERE workspace_id=? AND id=? AND source_id=? AND source_rev=? AND source_chapter=? AND state='uploading' AND received=size`, ws, drop, t.Source, t.SourceRev, t.SourceChapter)
+		if err != nil {
 			return err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return ErrStale
 		}
 	}
 	if err := install(); err != nil {
@@ -229,9 +228,11 @@ func (s *Store) PublishTake(ctx context.Context, ws, id int64) error {
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE recordings SET state = 'published', visibility = 'band', shared_at = ?, updated_at = ?,
+	res, err := tx.ExecContext(ctx, `UPDATE recordings SET state = 'published', rev=rev+1, visibility = 'band', shared_at = ?, updated_at = ?,
 		batch_id = coalesce(batch_id, (SELECT b.id FROM publish_batches b WHERE b.source_id = recordings.source_id))
-		WHERE workspace_id = ? AND id = ? AND source_rev > 0 AND state = 'draft'`, t, t, ws, id)
+		WHERE workspace_id = ? AND id = ? AND source_rev > 0 AND state='uploading' AND received=size
+ AND EXISTS (SELECT 1 FROM recordings src WHERE src.workspace_id=recordings.workspace_id AND src.id=recordings.source_id AND src.rev=recordings.source_rev)
+ AND NOT EXISTS (SELECT 1 FROM recordings other WHERE other.source_id=recordings.source_id AND other.source_chapter=recordings.source_chapter AND other.state!='uploading')`, t, t, ws, id)
 	if err != nil {
 		return err
 	}
