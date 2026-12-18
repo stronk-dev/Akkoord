@@ -1456,10 +1456,7 @@ func (s *server) runMediaJob(ctx context.Context, q *job) error {
 			}
 		}
 	case "mstream":
-		// A video that plays as it is needs no copy. An existing copy is
-		// made again only on request (q.by, recfiles.go); it keeps playing
-		// until the new one replaces it.
-		if it.Kind != "video" || it.Stream == "orig" || it.Stream == "copy" && q.by == 0 {
+		if it.Kind != "video" || it.Stream != "" {
 			return nil
 		}
 		vm, err := s.ff.probeVideo(ctx, orig)
