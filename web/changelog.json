@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-18-bronnen-aanvullen",
+    "date": "2026-12-18",
+    "title": "Bronnen aanvullen voor een hele setlijst",
+    "items": [
+      "Op een setlijst staat onder Meer: Bronnen aanvullen. Bij Liedjes laat het filter ‘Zonder bronnen’ de liedjes zien die nog geen YouTube, Spotify, Deezer of MusicBrainz hebben, met dezelfde knop erboven.",
+      "Er wordt pas iets opgezocht als je op Start tikt: liedje voor liedje, één vraag tegelijk, eerst met de codes die een liedje al heeft en daarna per ontbrekende dienst één keer op artiest en titel. Je ziet hoe ver het is en kunt stoppen. YouTube zoek je per liedje op de Bronnen-kaart, omdat dat dagbudget kost.",
+      "Daarna zie je per liedje en per dienst wat er gevonden is. Met één knop neem je alle zekere voorstellen over, één wijziging per liedje. Waarschijnlijke vink je zelf aan en neem je per liedje over.",
+      "Liedjes met ‘Bronnen: geen’ worden overgeslagen. Heeft iemand een liedje intussen gewijzigd, dan wordt er niets overschreven: het liedje staat dan als gewijzigd in de lijst."
+    ]
+  },
+  {
     "id": "2026-12-18-catalogus-voortgang",
     "date": "2026-12-18",
     "title": "Muziekcatalogus: zien hoe ver hij is, en waarom iets niet lukt",

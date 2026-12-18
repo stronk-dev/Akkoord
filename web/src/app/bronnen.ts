@@ -14,8 +14,8 @@ import {
   suggestionsOf, viaText, type Change, type RevLabel, type SlotId, type SlotView, type Suggestion,
 } from '../song/slots.ts';
 
-interface LookupStatus { spotify: boolean; youtube: boolean; deezer: boolean; youtube_remaining: number; youtube_limit: number }
-async function lookupStatus(): Promise<LookupStatus | null> {
+export interface LookupStatus { spotify: boolean; youtube: boolean; deezer: boolean; youtube_remaining: number; youtube_limit: number }
+export async function lookupStatus(): Promise<LookupStatus | null> {
   const r = await api<LookupStatus>('GET', '/api/song-lookup', undefined, true);
   return r.ok && r.j ? r.j : null;
 }
