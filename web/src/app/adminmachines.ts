@@ -74,7 +74,7 @@ export async function drawLinked(box:HTMLElement, adm:Admin) {
   const r=await adm<MachineRegistry>('GET','/api/admin/machines');
   if(!box.isConnected)return;
   if(!r.ok){box.innerHTML='<p class="small">Gekoppelde machines laden lukte niet.</p>';return}
-  const {listener,listen,machines}=r.j;
+  const {listener}=r.j, listen=r.j.listen||[], machines=r.j.machines||[];
   const live=machines.filter(m=>m.state!=='revoked'), gone=machines.filter(m=>m.state==='revoked');
   const off=listener!=='on';
   box.innerHTML=`<div class="admrow"><h3 class="grow">${icon('link')} Gekoppelde machines</h3>

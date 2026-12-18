@@ -376,6 +376,11 @@ func TestMachinesOff(t *testing.T) {
 	if l.Listener != "off" || len(l.Machines) != 0 {
 		t.Fatalf("%+v", l)
 	}
+	var raw map[string]json.RawMessage
+	want(t, a.do("GET", "/api/admin/machines", nil, &raw), 200)
+	if string(raw["listen"]) != "[]" || string(raw["machines"]) != "[]" {
+		t.Fatalf("lists must be arrays: %s %s", raw["listen"], raw["machines"])
+	}
 	var out map[string]any
 	want(t, a.do("POST", "/api/admin/machines/codes", map[string]any{"name": "kelder"}, &out), 409)
 	if out["off"] != true {

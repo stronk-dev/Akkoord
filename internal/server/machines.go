@@ -461,7 +461,7 @@ func (s *server) adminMachines(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	open := map[string]bool{}
-	var listen []string
+	listen := []string{}
 	state := "off"
 	if l := s.machines; l != nil {
 		open = l.connected()
