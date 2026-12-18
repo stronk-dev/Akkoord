@@ -36,7 +36,7 @@ async function invite(A, approver, P, tier, name) {
   await P.send('Page.bringToFront');
   await P.go(link);
   await P.until(`return !document.querySelector('#inbName').hidden`);
-  await P.type('#inbName', name); await P.click('#inbA .pri');
+  await P.type('#inbName', name); await P.age16(); await P.click('#inbA .pri');
   const pin = await P.until(`return document.querySelector('#inbT .plate')?.textContent`);
   await approver.send('Page.bringToFront');
   await approver.go('/band/leden');

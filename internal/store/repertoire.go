@@ -34,7 +34,7 @@ import (
 //     least RepertoireMinList songs and the overlap must be at least
 //     RepertoireMinOverlap; otherwise there is no answer at all (not "0").
 //   - Only the number. The denominator is the asking band's own list.
-//   - Computed on demand; no result is stored. Under-16s are never compared.
+//   - Computed on demand; no result is stored.
 //   - Probing limits: every list (a band's songs, a person's own list) is
 //     compared as a snapshot retaken at most once per RepertoireRefresh, so
 //     a change counts only from the next day; and a band is answered for at
@@ -373,11 +373,11 @@ type RepAsk struct {
 }
 
 // repertoireAsk: band v.Workspace asks about list ids. nil when the band
-// did not opt in, is younger than BandAgeDays, v is not a lid or invaller
-// (or is under 16), or the list is shorter than RepertoireMinList.
+// did not opt in, is younger than BandAgeDays, v is not a lid or invaller,
+// or the list is shorter than RepertoireMinList.
 func (s *Store) repertoireAsk(ctx context.Context, v Member, ids []int64) *RepAsk {
 	ws := v.Workspace.ID
-	if len(ids) < RepertoireMinList || !s.RepertoireOn(ctx, ws) || s.MinorAccount(ctx, v.Account) {
+	if len(ids) < RepertoireMinList || !s.RepertoireOn(ctx, ws) {
 		return nil
 	}
 	if ok, _ := s.BandAgeOK(ctx, ws); !ok {
@@ -462,10 +462,10 @@ func (a *RepAsk) listOK(ctx context.Context) bool {
 	return true
 }
 
-// Knows: how many songs of the list acct knows (nil below the thresholds,
-// for someone under 16, or past the probing limit).
+// Knows: how many songs of the list acct knows (nil below the thresholds
+// or past the probing limit).
 func (a *RepAsk) Knows(ctx context.Context, acct int64) *Knows {
-	if a == nil || acct == 0 || a.s.MinorAccount(ctx, acct) {
+	if a == nil || acct == 0 {
 		return nil
 	}
 	known := a.s.knownKeys(ctx, acct, a.ws, a.s.comparisonBands(ctx, a.ws))
@@ -622,7 +622,7 @@ func (s *Store) DeleteTune(ctx context.Context, acct, id int64) error {
 func (s *Store) JamKnows(ctx context.Context, e SceneEvent, viewer Member, pool []PoolItem) *Knows {
 	acct := viewer.Account
 	if e.Kind != "jam" || acct == 0 || !Full(viewer.Tier) || len(pool) < RepertoireMinList ||
-		s.MinorAccount(ctx, acct) || !s.RepertoireOn(ctx, e.Band) {
+		!s.RepertoireOn(ctx, e.Band) {
 		return nil
 	}
 	if ok, _ := s.BandAgeOK(ctx, e.Band); !ok {

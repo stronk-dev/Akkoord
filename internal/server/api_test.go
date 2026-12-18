@@ -70,7 +70,7 @@ func joined(t *testing.T, ts *httptest.Server, st *store.Store, wsID int64, name
 		t.Fatal(err)
 	}
 	c := newClient(t, ts.URL)
-	if code := c.do("POST", "/api/join", map[string]string{"token": tok, "name": name}, nil); code != 200 {
+	if code := c.do("POST", "/api/join", map[string]any{"token": tok, "name": name, "age16": true}, nil); code != 200 {
 		t.Fatalf("join = %d", code)
 	}
 	return c
@@ -89,7 +89,7 @@ func TestAuthAndInvites(t *testing.T) {
 	if code := anon.do("GET", "/api/me", nil, nil); code != 401 {
 		t.Fatalf("anon /api/me = %d", code)
 	}
-	if code := anon.do("POST", "/api/join", map[string]string{"token": "bogus", "name": "x"}, nil); code != 404 {
+	if code := anon.do("POST", "/api/join", map[string]any{"token": "bogus", "name": "x", "age16": true}, nil); code != 404 {
 		t.Fatalf("bogus join = %d", code)
 	}
 
@@ -122,7 +122,7 @@ func TestAuthAndInvites(t *testing.T) {
 	// Expired invites are refused.
 	exp, _ := st.CreateSetup(ctx, ws, time.Hour)
 	st.DB.Exec(`UPDATE invites SET expires_at = 1 WHERE token_hash = ?`, store.HashToken(exp))
-	if code := anon.do("POST", "/api/join", map[string]string{"token": exp, "name": "x"}, nil); code != 404 {
+	if code := anon.do("POST", "/api/join", map[string]any{"token": exp, "name": "x", "age16": true}, nil); code != 404 {
 		t.Fatalf("expired join = %d", code)
 	}
 
@@ -232,7 +232,7 @@ func TestSessionCookieSlidesAndSecureBehindCloudflare(t *testing.T) {
 	ws, _ := st.CreateWorkspace(ctx, "Band")
 	tok, _ := st.CreateSetup(ctx, ws, time.Hour)
 
-	req, _ := http.NewRequest("POST", ts.URL+"/api/join", strings.NewReader(`{"token":"`+tok+`","name":"A"}`))
+	req, _ := http.NewRequest("POST", ts.URL+"/api/join", strings.NewReader(`{"token":"`+tok+`","name":"A","age16":true}`))
 	req.Header.Set("X-Akkoord", "1")
 	req.Header.Set("CF-Visitor", `{"scheme":"https"}`)
 	res, err := http.DefaultClient.Do(req)

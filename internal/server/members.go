@@ -46,6 +46,7 @@ func (s *server) join(w http.ResponseWriter, r *http.Request) {
 		Token string `json:"token"`
 		Name  string `json:"name"`
 		Force bool   `json:"force"` // join as a new member even if the name exists
+		Age16 bool   `json:"age16"` // "Ik ben 16 of ouder": needed for a new account (U12)
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -68,7 +69,11 @@ func (s *server) join(w http.ResponseWriter, r *http.Request) {
 	if !s.joinOpen(w, r, req.Token) {
 		return
 	}
-	tok, id, pending, err := s.st.Join(r.Context(), req.Token, name, acct)
+	tok, id, pending, err := s.st.Join(r.Context(), req.Token, name, acct, req.Age16)
+	if errors.Is(err, store.ErrAge16) {
+		age16Err(w)
+		return
+	}
 	if errors.Is(err, store.ErrNameRequired) {
 		writeErr(w, http.StatusBadRequest, "name required")
 		return
@@ -94,6 +99,12 @@ func (s *server) join(w http.ResponseWriter, r *http.Request) {
 		s.st.NoteSetupJoin(r.Context(), req.Token, m.Account) // the first lid of a fresh server may become admin
 	}
 	s.signedIn(w, r, tok)
+}
+
+// age16Err: a new account without the "Ik ben 16 of ouder" declaration
+// (U12; Onze afspraken and the privacy text say why).
+func age16Err(w http.ResponseWriter) {
+	writeJSON(w, http.StatusBadRequest, map[string]any{"error": "16 or older required", "age16": true, "message": "Akkoord is voor mensen van 16 jaar en ouder. Vink aan dat je 16 of ouder bent."})
 }
 
 // joinOpen: may someone come in with this band invite now? Device codes
@@ -280,12 +291,6 @@ func (s *server) listMembers(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		serverErr(w, err)
 		return
-	}
-	// "Jonger dan 16" is for the band's lids only (trust.go).
-	if member(r).Tier != store.TierLid {
-		for i := range ms {
-			ms[i].Minor = false
-		}
 	}
 	writeJSON(w, http.StatusOK, ms)
 }

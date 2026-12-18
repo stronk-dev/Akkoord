@@ -486,7 +486,6 @@ func admin(args []string) error {
 		fmt.Fprintf(tw, "account\t%d (%s)\n", *acct, st.AccountName(ctx, *acct))
 		fmt.Fprintf(tw, "probation until\t%s\n", day(t.ProbationUntil))
 		fmt.Fprintf(tw, "frozen until\t%s\n", day(t.FrozenUntil))
-		fmt.Fprintf(tw, "jonger dan 16\t%v\n", t.Minor)
 		fmt.Fprintf(tw, "invited by\t%s\n", strings.Join(t.InvitedBy, ", "))
 		fmt.Fprintf(tw, "actions against\t%d\n", t.Actions)
 	case "invites":

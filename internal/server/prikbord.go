@@ -39,8 +39,8 @@ import (
 // Who may (06 §3): reading: lid or invaller. A band post: a lid, off
 // probation, of a band at least 14 days old (and not read-only: the auth
 // middleware). A person post: off probation, with the Muzikantkaart on.
-// Reacting, Interesse and saved searches: off probation. Nobody frozen, and
-// nobody marked jonger dan 16 places, reacts or shows interest.
+// Reacting, Interesse and saved searches: off probation. Nobody frozen
+// places, reacts or shows interest.
 
 func (s *server) prikbordRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/prikbord", s.auth(s.prikBoard))
@@ -65,7 +65,7 @@ func (s *server) prikbordRoutes(mux *http.ServeMux) {
 // prikCan is one answer of "may I?": ok, or a code and a Dutch reason.
 type prikCan struct {
 	OK      bool   `json:"ok"`
-	Code    string `json:"code,omitempty"` // frozen | probation | minor | lid | young | card
+	Code    string `json:"code,omitempty"` // frozen | probation | lid | young | card
 	Message string `json:"message,omitempty"`
 }
 
@@ -87,9 +87,6 @@ func (s *server) prikMay(ctx context.Context, m store.Member, what string) prikC
 	}
 	if until := s.st.ProbationUntil(ctx, m.Account); until != 0 {
 		return refuse("probation", "Je account is nog nieuw (proeftijd tot "+prikDate(until)+"). Lezen kan al; plaatsen, reageren, interesse tonen en zoekopdrachten bewaren kan daarna.")
-	}
-	if what != "search" && s.st.MinorAccount(ctx, m.Account) {
-		return refuse("minor", "Plaatsen, reageren en interesse tonen kan niet vanuit dit account.")
 	}
 	switch what {
 	case "band":
@@ -369,7 +366,7 @@ func (s *server) prikUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if c := s.prikMay(r.Context(), member(r), map[bool]string{true: "react", false: "person"}[p.Band != 0]); !c.OK {
-		prikRefused(w, c) // frozen, probation, minor; a person post also needs the card
+		prikRefused(w, c) // frozen, probation; a person post also needs the card
 		return
 	}
 	in, bad := prikPostIn(req, p.Kind, p.Band != 0)

@@ -24,7 +24,7 @@ func want(t *testing.T, got, want int) {
 func requestJoin(t *testing.T, owner, b *client, tok, name string) (store.Pending, string) {
 	t.Helper()
 	var pending store.Pending
-	want(t, b.do("POST", "/api/join", map[string]string{"token": tok, "name": name}, &pending), 202)
+	want(t, b.do("POST", "/api/join", map[string]any{"token": tok, "name": name, "age16": true}, &pending), 202)
 	if pending.Ticket == "" || len(pending.Check) != 4 {
 		t.Fatal("missing ticket or check number")
 	}
@@ -128,7 +128,7 @@ func TestLegacyToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := newClient(t, ts.URL)
-	want(t, b.do("POST", "/api/join", map[string]string{"token": token, "name": "B"}, nil), 200)
+	want(t, b.do("POST", "/api/join", map[string]any{"token": token, "name": "B", "age16": true}, nil), 200)
 }
 
 func TestAttempts(t *testing.T) {

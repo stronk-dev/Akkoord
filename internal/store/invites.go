@@ -125,8 +125,10 @@ var ErrBusy = errors.New("too many pending requests")
 //
 // acct is the signed-in account asking (0: signed out). A signed-in join adds a
 // member to that account and returns no new session (the device keeps its
-// login); a signed-out join makes a new account. The member id is returned.
-func (s *Store) Join(ctx context.Context, token, name string, acct int64) (string, int64, *Pending, error) {
+// login); a signed-out join makes a new account, which needs age16, the
+// "Ik ben 16 of ouder" declaration (ErrAge16 without). The member id is
+// returned.
+func (s *Store) Join(ctx context.Context, token, name string, acct int64, age16 bool) (string, int64, *Pending, error) {
 	token, _ = invite.Canon(token)
 	info, err := s.Invite(ctx, token)
 	if err != nil {
@@ -138,6 +140,8 @@ func (s *Store) Join(ctx context.Context, token, name string, acct int64) (strin
 	if info.Device {
 		name = ""
 		acct = 0 // pairing signs this device in as the link's owner
+	} else if acct == 0 && !age16 {
+		return "", 0, nil, ErrAge16
 	}
 	hash := HashToken(token)
 	if !info.Approval {
@@ -287,7 +291,9 @@ func (s *Store) redeem(ctx context.Context, hash []byte, name string, ticket []b
 		s.noticed(0, 0, ws) // a joining member waiting for approval
 		return "", id, nil
 	}
-	res, err := tx.ExecContext(ctx, "INSERT INTO accounts DEFAULT VALUES")
+	// A new account: Join refused it without the "16 of ouder" declaration,
+	// also when it asked for approval first.
+	res, err := tx.ExecContext(ctx, "INSERT INTO accounts(age16_at) VALUES (?)", s.clock())
 	if err != nil {
 		return "", 0, err
 	}

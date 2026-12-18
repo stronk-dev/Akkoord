@@ -192,7 +192,14 @@ func (s *server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	clearSession(w, r)
-	s.hub.disconnectAccount(m.Account)
+	bands := s.accountGone(m.Account, d)
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "bands": bands})
+}
+
+// accountGone: after DeleteAccount, the account's live connections close
+// and its bands refetch their members. Returns how many bands it was in.
+func (s *server) accountGone(acct int64, d store.Deleted) int {
+	s.hub.disconnectAccount(acct)
 	bands := map[int64]bool{}
 	for id, ws := range d.Members {
 		s.hub.disconnect(id)
@@ -203,7 +210,7 @@ func (s *server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 		s.hub.publish(ws, liveEvent{Type: "changed", Topic: "band"})
 	}
 	s.adminChanged()
-	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "bands": len(bands)})
+	return len(bands)
 }
 
 // ---------- Probleem melden ----------

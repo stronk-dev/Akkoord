@@ -108,6 +108,8 @@
   "device.linkSignedOut": "Open deze link op een apparaat waar je al bent ingelogd, of typ de code <b>{code}</b> daar onder Ik → Account → Apparaat koppelen.",
   "device.linkAsk": "Het apparaat met code <b>{code}</b> inloggen als <b>{name}</b>? Alleen doen als het nu voor je ligt.",
 
+  "invite.age16": "Ik ben 16 jaar of ouder",
+  "invite.age16Need": "Akkoord is voor mensen van 16 jaar en ouder. Vink het vakje aan als dat klopt.",
   "invite.namePlaceholder": "Je naam",
   "invite.nameTaken": "Ben jij {name}? Log dan in via je andere apparaat (Account → Op ander apparaat inloggen).",
   "invite.joinAnyway": "Toch als nieuw lid",

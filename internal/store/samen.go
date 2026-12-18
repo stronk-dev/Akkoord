@@ -14,9 +14,8 @@ import (
 // eens samen spelen") and may get in touch without a request step. A mutual
 // pair later sees "Speelde al met je" next to each other in lists of people.
 //
-// Never between bandmates (they already play together), never for anyone
-// marked jonger dan 16, and a block either way (person or band) removes it
-// all.
+// Never between bandmates (they already play together), and a block
+// either way (person or band) removes it all.
 
 // SamenDays: how long a round stays tickable, from the day after the event.
 const SamenDays = 14
@@ -103,15 +102,6 @@ func (s *Store) PrepareSamen(ctx context.Context, e SceneEvent) ([]int64, error)
 	}
 	type pair struct{ a, am, b, bm int64 }
 	pairs := map[[2]int64]pair{}
-	minor := map[int64]bool{}
-	isMinor := func(acct int64) bool {
-		v, ok := minor[acct]
-		if !ok {
-			v = s.MinorAccount(ctx, acct)
-			minor[acct] = v
-		}
-		return v
-	}
 	for _, g := range SamenGroups(rows, players) {
 		for i, x := range g {
 			for _, y := range g[i+1:] {
@@ -126,7 +116,7 @@ func (s *Store) PrepareSamen(ctx context.Context, e SceneEvent) ([]int64, error)
 				if _, ok := pairs[k]; ok {
 					continue
 				}
-				if isMinor(p.Account) || isMinor(q.Account) || s.SharesBand(ctx, p.Account, q.Account) {
+				if s.SharesBand(ctx, p.Account, q.Account) {
 					continue
 				}
 				pairs[k] = pair{p.Account, p.Member, q.Account, q.Member}
@@ -235,9 +225,9 @@ type SamenPerson struct {
 }
 
 // samenHidden: a pair that must not exist for these two right now: a block
-// either way (person or band), or someone marked jonger dan 16.
+// either way (person or band).
 func (s *Store) samenHidden(ctx context.Context, acct, other, myMember, otherMember int64) bool {
-	if s.blockedEither(ctx, acct, other) || s.MinorAccount(ctx, acct) || s.MinorAccount(ctx, other) {
+	if s.blockedEither(ctx, acct, other) {
 		return true
 	}
 	var a, b int64
@@ -468,13 +458,9 @@ func (s *Store) SamenContact(ctx context.Context, e SceneEvent, acct, member int
 
 // PlayedWith: the accounts acct has a mutual "nog eens samen spelen" with,
 // for the "Speelde al met je" hint, minus the ones acct hid, blocks either
-// way and anyone marked jonger dan 16. Never sent as such: callers mark the
-// people they already list.
+// way. Never sent as such: callers mark the people they already list.
 func (s *Store) PlayedWith(ctx context.Context, acct int64) map[int64]bool {
 	out := map[int64]bool{}
-	if s.MinorAccount(ctx, acct) {
-		return out
-	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT CASE WHEN a = ?1 THEN b ELSE a END FROM samen_matches
 		WHERE (a = ?1 AND a_hidden = 0) OR (b = ?1 AND b_hidden = 0)`, acct)
 	if err != nil {
@@ -488,7 +474,7 @@ func (s *Store) PlayedWith(ctx context.Context, acct int64) map[int64]bool {
 	}
 	rows.Close()
 	for _, id := range ids {
-		if !s.blockedEither(ctx, acct, id) && !s.MinorAccount(ctx, id) {
+		if !s.blockedEither(ctx, acct, id) {
 			out[id] = true
 		}
 	}

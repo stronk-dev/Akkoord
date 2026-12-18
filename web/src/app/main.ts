@@ -196,9 +196,11 @@ function drawNewsDot() {
 onNews(drawNewsDot);
 
 // ---------- links: /i/<token> (invite / device), /s/<token> (shared collectie), #ak2… (code) ----------
-function banner(textHtml: string, buttons: [string, () => void][], input = false) {
+// age: the "Ik ben 16 jaar of ouder" tick, for a join that makes a new account (U12).
+function banner(textHtml: string, buttons: [string, () => void][], input = false, age = false) {
   $('inbT').innerHTML = textHtml;
   $('inbName').hidden = !input;
+  $('inbAge').hidden = !age;
   $('inbA').replaceChildren(...buttons.map(([l, f], i) => { const b = document.createElement('button'); b.textContent = l; if (i === 0) b.className = 'pri'; b.onclick = f; return b }));
   $('inbox').hidden = false;
   drawLogin();
@@ -272,7 +274,7 @@ async function links(): Promise<boolean> {
     const join = async (name?: string, force = false) => {
       if (sending) return;
       sending = true;
-      const j = await api('POST', '/api/join', { token: tok, name, force });
+      const j = await api('POST', '/api/join', { token: tok, name, force, age16: $<HTMLInputElement>('inbAgeBox').checked });
       sending = false;
       if (j.status === 409 && j.j?.name_taken) { // probably them, on a new device
         banner(t('invite.nameTaken', { name: esc(name) }), [[t('invite.joinAnyway'), () => join(name, true)], notNow]);
@@ -301,10 +303,15 @@ async function links(): Promise<boolean> {
       banner(t('invite.joinSignedIn', { band: esc(r.j.workspace.name), as, name: esc(app.me.name), bands: esc(mine.length ? new Intl.ListFormat(locale()).format(mine) : app.me.workspace.name) }),
         [[t(r.j.approval ? 'invite.ask' : 'invite.go'), go], notNow], true);
       $<HTMLInputElement>('inbName').value = app.me.name;
-    } else {
-      const go = () => { const n = $<HTMLInputElement>('inbName').value.trim(); if (!n) { $('inbName').focus(); return } join(n) };
+    } else { // a new account: name and the 16+ tick
+      const go = () => {
+        const n = $<HTMLInputElement>('inbName').value.trim();
+        if (!n) { $('inbName').focus(); return }
+        if (!$<HTMLInputElement>('inbAgeBox').checked) { $('inbAgeBox').focus(); toast(t('invite.age16Need'), 6000, 'shake'); return }
+        join(n);
+      };
       $('inbName').onkeydown = e => { if (e.key === 'Enter') go() };
-      banner(t('invite.join', { band: esc(r.j.workspace.name), as }), [[t(r.j.approval ? 'invite.ask' : 'invite.go'), go], notNow], true);
+      banner(t('invite.join', { band: esc(r.j.workspace.name), as }), [[t(r.j.approval ? 'invite.ask' : 'invite.go'), go], notNow], true, true);
     }
     return true;
   }
@@ -440,6 +447,7 @@ onBandLost(slug => bandGone(slug));
   // The interface language: its catalogue loads next to /api/me, before anything is drawn.
   const [r] = await Promise.all([api<Me>('GET', '/api/me'), startLanguage()]);
   $<HTMLInputElement>('inbName').placeholder = $('inbName').ariaLabel = t('invite.namePlaceholder');
+  $('inbAgeT').textContent = t('invite.age16');
   if (r.status === 404 && r.j?.band === false && band()) { bandGone(band()); return }
   if (r.ok) app.me = r.j;
   if (app.me && !band() && !PUBLIC.test(here()) && !/^#(ak2|AK1)/.test(decodeURIComponent(location.hash))) {

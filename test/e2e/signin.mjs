@@ -9,6 +9,8 @@
 //   on a new device, the old device shows "Dit ben ik niet, stoppen" and stops
 //   it; a second run completes after a clock skip (due_at moved in the
 //   database), and only that band's member moves;
+// - minimum age 16: a new account needs "Ik ben 16 jaar of ouder", a
+//   signed-in join into another band does not ask it again;
 // - phone layout of the login card and the notice;
 // - fonts: signed out, no request to a Google domain; Inter and Archivo self-hosted.
 // usage: node test/e2e/signin.mjs <baseURL> <setupBand1> <directBand1> <directBand1> <setupBand2> <directBand2> <db>   (see run.sh)
@@ -138,13 +140,22 @@ try {
 
   // ================= Lid terugkoppelen =================
   const B = await page(), T = await page(), P = await page();
-  await B.join(W1B, 'Bas');
+  // Minimum age 16 (U12): without the tick no account is made.
+  await B.go(W1B.replace(BASE, ''));
+  await B.until(`return !document.getElementById('inbName').hidden`);
+  check(await B.ev(`return !document.getElementById('inbAge').hidden&&!document.getElementById('inbAgeBox').checked`), 'invitation: "Ik ben 16 jaar of ouder" shown, not ticked');
+  await B.type('#inbName', 'Bas'); await B.click('#inbA .pri');
+  check(await toastHas(B, 'voor mensen van 16 jaar') && !(await B.ev(`return (await fetch('/api/me')).ok`)), 'invitation: no account without the tick');
+  await B.age16(); await B.click('#inbA .pri');
+  check(await B.until(`return (await fetch('/api/me')).ok`), 'invitation: ticked, joined');
+  check(sql(`SELECT a.age16_at IS NOT NULL FROM accounts a JOIN members m ON m.account_id = a.id WHERE m.display_name = 'Bas'`) === '1', 'invitation: the declaration is kept with its date');
   await T.join(W1T, 'Tessa');
   await P.join(K1, 'Piet');
   // Tessa is also in Koperkapel (joined while signed in: the same account).
   await T.go(K1T.replace(BASE, ''));
   await T.until(`return !document.getElementById('inbName').hidden||document.getElementById('inbName').value`);
   await T.type('#inbName', 'Tessa (gitaar)');
+  check(await T.ev(`return document.getElementById('inbAge').hidden`), 'signed in: joining another band asks no new tick');
   await T.click('#inbA .pri');
   await T.until(`return location.pathname.startsWith('/b/koperkapel/')`, 8000);
   const slug1 = meA.workspace.slug;

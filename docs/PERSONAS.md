@@ -298,28 +298,25 @@ journeys per persona (§4), each ending with its exit.
 10. **Exit.** Already out. Full deletion through Account verwijderen. History stays attributed by name. A band itself is never deleted: there is no band deletion, split or merge (only rest, or read-only by the operator, `admin.go:292`).
 11. **Open questions.** Should an ex-member be able to ask for their name to be replaced by "oud-lid" in history (pseudonymisation)?
 
-### 2.9 Minor (under 16)
+### 2.9 Minor (under 16): not on Akkoord
 
-1. **Who.** Mila, 15, plays keys in a school band whose teacher is the lid.
+Decided 18 Dec 2026: Akkoord is for people of 16 and older (DESIGN §10.5a). There are no rules for minors because there are no minor accounts.
+
+1. **Who.** Mila, 15, plays keys in a school band whose teacher would like to use Akkoord.
 2. **Goals.** Practise with her band. Not be contacted by strangers.
-3. **Pain points.** Parents worry about contact with adults. The school wants control. On the platform, nobody may mark her except a lid. She cannot say it herself, and no parental consent step exists.
+3. **Pain points.** Parents worry about contact with adults. A per-member age mark with exceptions everywhere (contact, invallerlijst, Prikbord, repertoire, samen spelen, crew, mediation) was friction for every band and still left consent open.
 4. **Current solutions outside Akkoord.** The school's own platform, a WhatsApp group run by the teacher, parents in the loop by phone.
 5. **What Akkoord offers today.**
-   - *Jonger dan 16*, set by a lid (`trust.go:173`, `:422`). Built.
-   - The mark makes her unfindable, stops contact requests and stops posts outside a shared band (`mayReach`, `trust.go:95-103`). Blocked and minor read the same.
-   - The mark also keeps her off the invallerlijst (`invaller.go:51`), Prikbord posting (`prikbord.go:91`), repertoire answers (`repertoire.go:57`), "Nog eens samen spelen?" (`store/samen.go:106`) and outside crew jobs (`0083_crew.sql:48`).
-   - There is no age or birth date, only the flag (`0032_trust.sql:23`).
-   - The privacy template carries the under-16 line (parental consent, DESIGN §6.7).
-   - The `beschermd` bit crossing servers is designed for federation (docs/FEDERATION.md).
-6. **How we can improve.**
-   1. Ask the age band at join ("ik ben jonger dan 16"). It cannot be undone by the person, only by a lid.
-   2. A parental consent record on the invite (who gave consent, when), without collecting contact data.
-   3. Default-off for public name, Muzikantkaart and Prikbord for minors.
-7. **Entry points.** An invite from a lid, usually the teacher or a parent.
-8. **Rights and limits.** Normal tier rights inside the band. No social reach outside shared bands. Only lids see the mark (`members.go:281`).
-9. **Interactions.** Bandmates. Jam hosts only through her band.
-10. **Exit.** As any member. A parent has no account-level role and cannot delete on her behalf (missing).
-11. **Open questions.** Is 16 the right line (Dutch AVG consent age), and should under-13s be refused?
+   - Every way in that makes an account asks *Ik ben 16 jaar of ouder* and keeps the date (invitation, Band aanvragen; `accounts.age16_at`). No date of birth.
+   - Onze afspraken, the privacy statement and the house rules say so.
+   - *Melden* → *Jonger dan 16*; Beheer can then remove the account with the same removal as Account verwijderen.
+   - The old *jonger dan 16* mark and all its exceptions are gone; an old mark only shows in the person's export.
+6. **How we can improve.** Youth bands and music schools (teachers, schools, parents, under-16 players) are a separate persona to work out properly (U22): whether and how Akkoord could serve them without bringing back the friction removed here.
+7. **Entry points.** None: the tick is required.
+8. **Rights and limits.** Not applicable.
+9. **Interactions.** Not applicable.
+10. **Exit.** A report *Jonger dan 16* and removal by the admin. What she made stays with the band under her name.
+11. **Open questions.** See U22.
 
 ### 2.10 Crew helper at a gig
 
@@ -687,7 +684,6 @@ symmetric, so each pair is listed once. Missing and designed paths are marked.
 | Lid | Aanhang | Aanhang invite, Aanhang channel, gigs, *Voor aanhang* takes and nights (built) |
 | Lid | Waiting member | Approval in Band → Leden (built); reminders and withdraw (missing) |
 | Lid | Ex-member | Overdracht, afscheidsmap, Kroniek, waking (built) |
-| Lid | Minor | *Jonger dan 16* mark (built); parental consent record (missing) |
 | Lid | Crew helper | Taken with one-use invitations (built) |
 | Lid | Sound engineer | Podiumplan link (built) |
 | Lid | Organiser | Boekbaar, agreement card, run sheet (designed); public page and agenda one way (built) |
@@ -761,10 +757,7 @@ Short numbered flows. Each ends with how the person leaves.
 3. Returns: a new invite, or two former lids wake the resting band with her old tier.
 4. Exit: account deletion. History stays under her name.
 
-**Minor.**
-1. Invited by the teacher (lid), who ticks *Jonger dan 16*.
-2. Plays and practises in the band. Unfindable and unreachable outside it.
-3. Exit: as any member. No parent role.
+**Minor.** Not on Akkoord: every new account declares 16 or older; a report *Jonger dan 16* lets the admin remove the account (§2.9).
 
 **Crew helper.**
 1. Gets a one-use crew invitation or applies as aanhang. The host confirms.

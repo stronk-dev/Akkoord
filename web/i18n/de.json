@@ -108,6 +108,8 @@
   "device.linkSignedOut": "Öffne diesen Link auf einem Gerät, auf dem du schon angemeldet bist, oder tipp dort den Code <b>{code}</b> unter Ich → Konto → Gerät verbinden ein.",
   "device.linkAsk": "Das Gerät mit dem Code <b>{code}</b> als <b>{name}</b> anmelden? Mach das nur, wenn es gerade vor dir liegt.",
 
+  "invite.age16": "Ich bin 16 Jahre oder älter",
+  "invite.age16Need": "Akkoord ist für Menschen ab 16 Jahren. Setz das Häkchen, wenn das für dich stimmt.",
   "invite.namePlaceholder": "Dein Name",
   "invite.nameTaken": "Bist du {name}? Dann melde dich über dein anderes Gerät an (Konto → Auf anderem Gerät anmelden).",
   "invite.joinAnyway": "Trotzdem als neues Mitglied",

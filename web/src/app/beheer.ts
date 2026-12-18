@@ -23,10 +23,10 @@ interface Ceilings extends Omit<Features,'parts'> { parts_workspace?:number; par
 interface Plan extends Features { max_file_mb:number; rev:number; key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number; description?: string; offered?: boolean }
 interface Overview extends Attention { ceilings: Ceilings; config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number }
 interface Snap { id?: number; who?: string; text: string; at?: number; reported?: boolean }
-interface Report { id: number; kind: string; target: number; target_label: string; target_band?: string; reporter: string; category: string; note?: string; snapshot: Snap[]; state: 'open' | 'actioned' | 'dismissed'; decided_by?: string; decided_at?: number; at: number; minor?: boolean; probation?: boolean; hidden?: boolean; frozen_until?: number; band_state?: string }
+interface Report { id: number; kind: string; target: number; target_label: string; target_band?: string; reporter: string; category: string; note?: string; snapshot: Snap[]; state: 'open' | 'actioned' | 'dismissed'; decided_by?: string; decided_at?: number; at: number; probation?: boolean; hidden?: boolean; frozen_until?: number; band_state?: string }
 interface ModEntry { id: number; at: number; actor: string; action: string; target: string; report?: number; reason?: string }
 interface Held { ref: string; band: string; band_id: number; by: string; tier: string; created: number }
-interface Trust { probation_until?: number; frozen_until?: number; minor?: boolean; invited_by?: string[]; actions?: number }
+interface Trust { probation_until?: number; frozen_until?: number; invited_by?: string[]; actions?: number }
 interface PlanReq { id: number; band: number; band_name: string; current_plan: string; by: string; plan: string; plan_label: string; note: string; state: string; created: number; decided_by?: string; decision_note?: string; decided_at?: number }
 interface Req { id: number; state: string; name: string; band: string; note: string; contact?: string; created: number; expires: number; decided_by?: string; decided_at?: number; decision_note?: string; same_client: number; band_id?: number }
 interface BandState { state: 'active' | 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend'; note?: string; since?: number }
@@ -888,16 +888,15 @@ function trustLine(a: Acct) {
     t.invited_by?.length ? 'uitgenodigd door ' + esc(t.invited_by.join(', ')) : '',
     t.probation_until ? `<span class="admpill" data-probation>proeftijd tot ${day(t.probation_until)}</span>` : '',
     t.frozen_until ? `<span class="admpill warn" data-frozen>bevroren${t.frozen_until < 253402300000 ? ' tot ' + day(t.frozen_until) : ''}</span>` : '',
-    t.minor ? '<span class="admpill">jonger dan 16</span>' : '',
     t.actions ? `${t.actions} maatregel${t.actions === 1 ? '' : 'en'}` : '',
   ].filter(Boolean);
   return bits.length ? `<p class="small" data-trust>${bits.join(' · ')}</p>` : '';
 }
 
 // ---------- reports (Melden), held invites, the moderation log ----------
-const CAT: Record<string, string> = { spam: 'Spam of reclame', oplichting: 'Oplichting', intimidatie: 'Intimidatie', onwettig: 'Onwettig (DSA)', anders: 'Anders' };
+const CAT: Record<string, string> = { spam: 'Spam of reclame', oplichting: 'Oplichting', intimidatie: 'Intimidatie', onwettig: 'Onwettig (DSA)', anders: 'Anders', jonger16: 'Jonger dan 16' };
 const MOD: Record<string, string> = { hide: 'verborgen', freeze: 'bevroren', readonly: 'band alleen-lezen', dismiss: 'afgewezen', unfreeze: 'bevriezing opgeheven', lift_probation: 'proeftijd opgeheven',
-  invite_review: 'uitnodigingen ter controle', invite_review_off: 'uitnodigingen weer vrij', invite_approve: 'uitnodiging goedgekeurd', invite_reject: 'uitnodiging geweigerd' };
+  invite_review: 'uitnodigingen ter controle', invite_review_off: 'uitnodigingen weer vrij', invite_approve: 'uitnodiging goedgekeurd', invite_reject: 'uitnodiging geweigerd', remove: 'account verwijderd' };
 
 async function drawReports(body: HTMLElement) {
   const r = await adm<Report[]>('GET','/api/admin/reports');
@@ -906,7 +905,7 @@ async function drawReports(body: HTMLElement) {
   const ui=list({title:'Meldingen',placeholder:'Naam, band of categorie',category:'open',categories:{open:'Open',actioned:'Maatregel',dismissed:'Afgewezen',all:'Alle'}});
   const rows=ui.local(r.j,x=>({at:x.at,category:x.state,terms:[x.id,x.target_label,x.target_band,x.reporter,x.category,CAT[x.category],x.note]}));
   const card = (x: Report) => `<div class="admcard${x.state === 'open' ? ' on' : ''}" data-report-card="${x.id}"><h3>${esc(x.target_label || x.kind)} <span class="admpill">${esc(CAT[x.category] ?? x.category)}</span>
-      ${x.minor ? '<span class="admpill warn">minderjarig</span>' : ''}${x.probation ? '<span class="admpill">nieuw account</span>' : ''}${x.hidden ? '<span class="admpill">verborgen</span>' : ''}${x.frozen_until ? '<span class="admpill">bevroren</span>' : ''}${x.state !== 'open' ? ` <span class="admpill">${x.state === 'dismissed' ? 'afgewezen' : 'afgehandeld'}</span>` : ''}</h3>
+      ${x.probation ? '<span class="admpill">nieuw account</span>' : ''}${x.hidden ? '<span class="admpill">verborgen</span>' : ''}${x.frozen_until ? '<span class="admpill">bevroren</span>' : ''}${x.state !== 'open' ? ` <span class="admpill">${x.state === 'dismissed' ? 'afgewezen' : 'afgehandeld'}</span>` : ''}</h3>
     <p class="small">Gemeld door ${esc(x.reporter)} · ${day(x.at)} · ${esc(({ message: 'bericht', member: 'persoon', band: 'band' } as Record<string, string>)[x.kind] ?? x.kind)}${x.target_band ? ' · band ' + esc(x.target_band) : ''}</p>
     ${x.note ? `<p>“${esc(x.note)}”</p>` : ''}
     <ol class="admsnap">${x.snapshot.map(s => `<li${s.reported ? ' class="rep"' : ''}><b>${esc(s.who ?? '')}</b> ${esc(s.text)}</li>`).join('')}</ol>
@@ -916,6 +915,7 @@ async function drawReports(body: HTMLElement) {
       ${!x.hidden && x.kind !== 'band' ? `<button class="sm pri" data-act="hide">Verbergen</button>` : ''}
       ${x.kind !== 'band' && !x.frozen_until ? `<button class="sm" data-act="freeze">Bevriezen…</button>` : ''}
       ${x.target_band && x.band_state !== 'readonly' ? `<button class="sm" data-act="readonly">Band alleen-lezen</button>` : ''}
+      ${x.category === 'jonger16' && x.kind !== 'band' && x.state === 'open' ? `<button class="sm" data-act="remove">Account verwijderen…</button>` : ''}
       ${x.state === 'open' ? `<button class="sm" data-act="dismiss">Afwijzen</button>` : ''}</div></div>`;
   body.innerHTML=`${ui.controls(rows)}<p class="small">Je ziet alleen het meegestuurde fragment. Een maatregel gaat met uitleg en een bezwaarroute naar de betrokkene. De melder blijft voor die persoon geheim.</p>
     <div class="admgrid" id="admReports">${rows.items.map(card).join('')}</div>${ui.paging(rows)}`;
@@ -931,7 +931,12 @@ async function drawReports(body: HTMLElement) {
       if (v === null) return;
       days = Math.max(0, Math.floor(+v || 0));
     }
-    const msg: Record<string, string> = { hide: 'Verborgen. De persoon krijgt uitleg.', freeze: 'Bevroren. De persoon krijgt uitleg.', readonly: 'De band staat op alleen-lezen.', dismiss: 'Afgewezen.' };
+    if (action === 'remove') { // reported as younger than 16 (U12): the same removal as Account verwijderen
+      const ok = await modal({ title: 'Account verwijderen?', icon: 'warn', ok: 'Verwijderen',
+        note: 'Akkoord is voor mensen van 16 jaar en ouder. Verwijderen haalt de inloggegevens, apparaten en sessies weg en beëindigt elk lidmaatschap, net als Account verwijderen. Wat de persoon voor een band maakte blijft bij die band. Was dit het laatste lid, dan gaat die band op alleen-lezen. Dit kan niet terug.' });
+      if (ok !== true) return;
+    }
+    const msg: Record<string, string> = { hide: 'Verborgen. De persoon krijgt uitleg.', freeze: 'Bevroren. De persoon krijgt uitleg.', readonly: 'De band staat op alleen-lezen.', dismiss: 'Afgewezen.', remove: 'Het account is verwijderd.' };
     if (saved(await adm('POST', `/api/admin/reports/${c.dataset.reportCard}`, { action, days, reason }), msg[action])) reload();
   };
 }

@@ -2039,7 +2039,9 @@ For bands that play out. The set, clock and page controls work locally. Live fol
 Rules in DESIGN §6.4. In the app:
 
 - **Band aanvragen** (`/aanvragen`, a link in the Inloggen dialog): name,
-  band name, *Wie ben je en wat speel je?*, optional contact. The browser
+  band name, *Wie ben je en wat speel je?*, optional contact, and the
+  required tick *Ik ben 16 jaar of ouder* (an invitation that makes a new
+  account shows the same tick under the name; DESIGN §10.5a). The browser
   starts its proof of work as the page opens ("Even rekenen…"); *Versturen*
   waits for it. After sending, the status code is shown once with *Kopiëren*;
   the browser keeps it, so coming back shows the status (*Wacht op de
@@ -2146,7 +2148,7 @@ landing page:
   (*Contactverzoeken ontvangen*, on; *Vindbaar op de bandkaart*, off; under
   *In je band*, *Laat mijn band zien waar ik ben in Akkoord*, on, see §4c
   Live channel), a
-  note when the account is new (probation), frozen or marked jonger dan 16,
+  note when the account is new (probation) or frozen,
   the requests waiting for you (*Accepteren* opens the chooser of §4w /
   *Negeren* / *Blokkeren*), the ones you sent (*Intrekken*, or once
   accepted *Naar het gesprek* or *Naar de ruimte*, whichever they chose) and the
@@ -2161,14 +2163,15 @@ landing page:
   *Melden…* everywhere; *Blokkeren…* in shared spaces. The Melden dialog:
   category, earlier messages to tick, a note. Hidden and blocked messages
   show as a grey one-liner.
-- **Band → Leden**: a lid sees *Jonger dan 16* per member.
 - **/beheer → Meldingen** (count on the tab): open reports as cards with the
   snapshot (the reported message bold), the category and reporter, flags
-  (minderjarig, nieuw account); a note field and *Verbergen*,
-  *Bevriezen…* (days), *Band alleen-lezen*, *Afwijzen*. Below: invites
+  (nieuw account); a note field and *Verbergen*,
+  *Bevriezen…* (days), *Band alleen-lezen*, *Afwijzen*, and for a report
+  *Jonger dan 16* also *Account verwijderen…* (a confirmation, then the same
+  removal as Account verwijderen; DESIGN §10.5a). Below: invites
   held for review (*Goedkeuren* / *Weigeren*) and the moderation log.
   The *Accounts* tab (was Beheerders) shows per account who invited them,
-  probation, frozen and minor, with *Proeftijd opheffen* and *Bevriezing
+  probation and frozen, with *Proeftijd opheffen* and *Bevriezing
   opheffen*.
 - The affected person sees a statement of reasons as a banner (what, rule,
   note, how to object via Contact met beheer).
@@ -2271,7 +2274,7 @@ landing page:
   card's instruments, *Ander instrument toevoegen…* adds one), then *Ook
   last-minute (binnen 48 uur)* (disabled until an instrument is on), and
   the fine print (8 per question, 3 dates per band per week, nothing kept).
-  Each switch saves at once with a toast. Under 16 / probation: the
+  Each switch saves at once with a toast. Probation: the
   switches are locked with the reason on top.
 - **The question.** On top of Ik → Muzikantkaart, one card per open
   question: a date block, the kicker (*Invalvraag*, *Invallerlijn ·
@@ -2316,7 +2319,7 @@ landing page:
   other band can see), and when on three tiles (actieve
   nummers, covers, eigen nummers) and a note "Vergeleken wordt de lijst van
   vandaag 17:37 … telt mee vanaf morgen 17:37". Fine print: the thresholds,
-  the daily limits, nothing kept, under 16 never.
+  the daily limits, nothing kept.
 - **Ik → Muzikantkaart → Nummers die ik ken.** A card under the
   Invallerlijst, in its style: what it is ("Alleen jij ziet deze lijst",
   bands see only a number, your bands' songs count already), Titel +
@@ -2325,8 +2328,7 @@ landing page:
   artiest", *Alles toevoegen*), then "6 nummers" with *Alles weghalen*
   (armed) and the list newest first (title bold, artist under it, a quiet ×),
   scrolling after ~8 rows. A note when changes wait for the next day; fine
-  print (500 max, thresholds, export). Under 16: inputs disabled, the reason
-  on top.
+  print (500 max, thresholds, export).
 - **The fraction.** One quiet pill with a list icon, "kent 9 van de 14"
   (setlist) or "kent 9 van jullie 40" (the band's songs), with a tooltip
   that it never says which songs. Invaller results: under "Kees ·

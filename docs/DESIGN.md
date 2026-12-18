@@ -286,7 +286,7 @@ Decided 16 Dec 2026 (docs/META.md): *everything stays, only the login goes*; pol
 
 **Band → Exporteren** (Bandinstellingen; `GET /api/band/export`, `lidOnly`; a read, so it works in a read-only or resting band). This is the one band export: the old `GET /api/export` (Rusten's "Alles downloaden", once a thinner zip for lids and invallers) is an alias that answers with the same zip, under the same lid-only rule, since the zip holds everything (the planner and the played log included). One zip, streamed like the personal export (`server/export.go`, `bandExport`): `README.txt`, `index.json` (band, members by name/tier/roles/joined/left, songs, revisions with author and parent, setlists, planner events, the played log, recordings and media with each row's file), `liedjes/<titel>-<id>.txt` (the head) and `liedjes/<titel>-<id>/versies/<rev>.txt` (every revision), `opnames/` (originals of the recordings and published takes with `visibility='band'`; never a private round), `fotos-en-videos/` (shared, ready originals), `bandafspraken.txt` (the accepted version; `agreement` and `resting` in `index.json`). Files missing on disk are listed with `missing: true`. The same format is meant as the import for moving a band (SCALE §4.4).
 
-**Policy pages** (`/privacy`, `/huisregels`, `/cookies`; `server/policy.go`). Server-rendered, no script, no external request (system fonts), readable signed out, linked from the Inloggen card (`#loginLegal`), Ik → Account → Hulp and the signed-out Ik menu. The texts live in `server_settings` (`policy_<key>`, `policy_<key>_at`); until the admin edits one, the built-in template shows with a note that it is the template and `[[…]]` fill-ins marked. The templates follow the code: the privacy statement lists what is kept, why, on what basis and how long, a *Wat we niet verzamelen* list (no email, phone, location, analytics, ads, AI training), the only third parties (LRCLIB on a search, YouTube/Spotify on play, the host and proxy as processors), the rights with the in-app ways to use them, and the under-16 line (a parent's consent, AVG art. 8 / UAVG art. 5); the cookie statement names the one session cookie, localStorage and the service worker as functional and says why there is no banner (Telecommunicatiewet 11.7a); the house rules are short numbered items. /beheer → **Beleid** edits them (simple text: `##`, `-`, `1.`, `**vet**`), shows *laatst gewijzigd*, and an empty text goes back to the template. The service worker never stores these pages as the app shell.
+**Policy pages** (`/privacy`, `/huisregels`, `/cookies`; `server/policy.go`). Server-rendered, no script, no external request (system fonts), readable signed out, linked from the Inloggen card (`#loginLegal`), Ik → Account → Hulp and the signed-out Ik menu. The texts live in `server_settings` (`policy_<key>`, `policy_<key>_at`); until the admin edits one, the built-in template shows with a note that it is the template and `[[…]]` fill-ins marked. The templates follow the code: the privacy statement lists what is kept, why, on what basis and how long, a *Wat we niet verzamelen* list (no email, phone, location, analytics, ads, AI training), the only third parties (LRCLIB on a search, YouTube/Spotify on play, the host and proxy as processors), the rights with the in-app ways to use them, and the 16-and-older line (§10.5a: the dated declaration, removal by the admin); the cookie statement names the one session cookie, localStorage and the service worker as functional and says why there is no banner (Telecommunicatiewet 11.7a); the house rules are short numbered items. /beheer → **Beleid** edits them (simple text: `##`, `-`, `1.`, `**vet**`), shows *laatst gewijzigd*, and an empty text goes back to the template. The service worker never stores these pages as the app shell.
 
 **Probleem melden** (Ik → Account → Hulp, and the Ik menu; `POST /api/problems`, any tier, five a day per account). The person writes what went wrong. Always sent: the route with the band and every segment with a digit replaced by `…` and no query; the version; the coarse browser label (server side, `deviceLabel`). Opt-in, each with a checkbox and a preview: the screen size, and the page's last errors from an in-memory ring of 10 (`datarights.ts`; never stored). The client and the server both redact errors: quoted text of 12+ characters (could be lyrics or a message), band paths, queries and numbers go. Song text is never attached. /beheer → **Meldingen** lists them (open first), *Afgehandeld* / *Weer open*, and *Kopiëren als GitHub-issue* (Markdown on the clipboard; the admin pastes it in their own browser: nothing is sent from the server).
 
@@ -448,8 +448,7 @@ apply: no ratings, no counts, mutual only, in-app only.
 - **Who.** Players of a scene event of kind `jam` or `open` (an accepted *meespelen* answer),
   not cancelled. People shared a line-up when they sit in one row of the jam's suggested
   line-up (`SuggestLineup`); without rows (an open repetitie, a jam without songs) everyone who
-  played is one group (`SamenGroups`). Never bandmates (they already play together), never
-  anyone marked *jonger dan 16* (so a minor never takes part outside their own band), and a
+  played is one group (`SamenGroups`). Never bandmates (they already play together), and a
   block either way (person or band) hides the pair everywhere.
 - **The round** (`samen_rounds`, `samen_pairs`). Opens at 00:00 the day after the event and
   stays tickable for 14 days (`SamenWindow`, `SamenOpen`). It is made once, lazily, the first
@@ -473,7 +472,7 @@ apply: no ratings, no counts, mutual only, in-app only.
   (both said yes). Frozen accounts are refused; a link needs the account off probation.
 - **"Speelde al met je".** `PlayedWith(acct)`: the accounts with a mutual match, minus the ones
   acct hid (`a_hidden`/`b_hidden`: `PUT …/samen/{member}` `{hidden}`, per person, the other
-  never learns it), blocks and minors. Marked as `played_with` on people already listed: jam
+  never learns it) and blocks. Marked as `played_with` on people already listed: jam
   signups (*Wie komt er* and the host's list) and the Muzikantkaart directory; the invaller
   search adds it when it exists. A co-player counts as known for `KnowsMember`, so they can be
   blocked.
@@ -1163,16 +1162,16 @@ live sync, cards) is Overleg's, with the rules below on top.
 Go `TestPleinen`, `TestPleinEdit`, `TestPleinQuietHours`, `TestOneRegionList`; e2e
 `pleinen.mjs`.
 
-### 10.5 Trust: contact requests, person blocks, Melden, probation, minors
+### 10.5 Trust: contact requests, person blocks, Melden, probation
 
 The social layer (docs/SOCIAL.md) reaches people outside
 one's own bands, so every social write asks one hook first:
 `mayReach(ctx, from, to, action)` in `internal/server/trust.go` (accounts;
 `to` = 0 when there is no single target). Actions: `contact`, `post`,
 `jam-signup`, `rsvp`, `channel-create`, `link`. It answers nil or one of
-`errBlocked`, `errProbation`, `errMinor`, `errFrozen`; `reachErr` writes
-403 `{error, reach, message}` with a Dutch message. Blocked and minor read
-the same ("Dat lukt niet bij deze persoon"), so neither leaks.
+`errBlocked`, `errProbation`, `errFrozen`; `reachErr` writes
+403 `{error, reach, message}` with a Dutch message. Blocked reads
+neutrally ("Dat lukt niet bij deze persoon"), so it does not leak.
 Migration 0032.
 
 - **Contact requests.** A stranger (no shared band, no shared space) sends
@@ -1187,8 +1186,8 @@ Migration 0032.
   sees which (`conv` on an accepted request = the Gesprek, else `space`);
   *Negeren* closes it
   silently; *Blokkeren* blocks the person. The sender sees "verstuurd"
-  in all three cases. A request to someone who blocked the sender, or to a
-  minor, is stored as `dropped` and answered 201 like any other. Closed
+  in all three cases. A request to someone who blocked the sender is
+  stored as `dropped` and answered 201 like any other. Closed
   contact (the switch) is said honestly (403 `closed`).
 - **Person blocks** (`person_blocks`): account level, next to band blocks
   (§10). The blocker picks a member ("Naam · Band"); the block holds the
@@ -1223,9 +1222,42 @@ Migration 0032.
   channel names, connection notes), no contact requests, no channel
   creation, no jam signup without host approval. An admin lifts it
   (/beheer → Accounts, `admin trust -lift-probation`).
-- **Jonger dan 16.** A lid marks a member (Band → Leden; only leden see the
-  mark). The person is then not findable, gets no contact requests, and
-  cannot be reached by `post` outside a shared band.
+- **16 and older** (§10.5a). There is no age mark and no rule depends on
+  age.
+
+### 10.5a Minimum age 16
+
+Akkoord is for people of 16 and older (band leader, 18 Dec 2026). Every
+way in that makes an account asks *Ik ben 16 jaar of ouder* and keeps the
+time of that declaration (`accounts.age16_at`, unix s; migration 0098). No
+date of birth is asked or kept.
+
+- **Invitation** (`POST /api/join {token, name, age16}`): a signed-out join
+  that would make an account needs `age16` (400 `{age16: true, message}`
+  without, before a join request is stored); the banner shows the tick under
+  the name. A device code or a signed-in join into another band asks nothing.
+- **Band aanvragen** (`POST /api/band-requests {…, age16}`): the form's
+  tick is required and checked before the proof of work is spent; the
+  request keeps its date (`band_requests.age16_at`) and the start code gives
+  it to the new account. A request from before the rule asks the tick at
+  *Band beginnen* (`age16` on `/start`; the start code stays valid).
+- **Terugkoppelen**: the new account carries the old account's declaration
+  (same person, vouched for by their band).
+- **Accounts from before the rule** keep `age16_at` NULL; nobody is asked
+  again.
+- **Removal.** *Melden* has the category *Jonger dan 16* (`jonger16`). On
+  such a report Beheer offers *Account verwijderen…*
+  (`POST /api/admin/reports/{id} {action: "remove"}`), which runs the
+  person's own *Account verwijderen* (`DeleteAccount`, a band where they
+  were the last lid goes read-only) and logs `remove` in the moderation log.
+- **The old mark.** The *jonger dan 16* mark (0032, `members.minor`) and
+  every rule built on it (contact requests, findability, the invallerlijst,
+  the Prikbord, repertoire comparisons, *Nog eens samen spelen?*, moment
+  cards, crew candidates, Boekbaar and mediation candidates) are gone. The
+  column stays, unread by any rule, so an old mark still shows in the
+  person's export (`memberships.marked_under_16`).
+- Youth bands and music schools are a separate persona to work out later
+  (PERSONAS §2.9).
 ### Equipment loans
 
 Migration 0086 adds one item per physical object. GET and POST `/api/gear` require an active lid in its own band. A shared room, Prikbord post or accepted space grants no access. The only room data used is a calendar date in a link. The inventory stores no location. A live change invalidates the board for full members only. Today shows actionable requests and custody. These actions require a connection.
@@ -1554,7 +1586,7 @@ list, `store.PrikInstruments`), region (the one region list,
 |---|---|---|---|---|---|
 | tier | lid, invaller | lid | lid, invaller | lid, invaller | lid, invaller |
 | probation | yes | no | no | no | no |
-| frozen / under 16 | yes | no | no | no | search yes |
+| frozen | yes | no | no | no | search yes |
 | band ≥ 14 days | | needed | | | |
 | Muzikantkaart on | | | needed | | |
 
@@ -1566,8 +1598,7 @@ reactions and 10 Interesse a day.
 `federable`; the schema allows `peers`/`federable=1` only for band posts,
 so a person post can never travel to a peer server (DISCOVERY Decision 4).
 Person posts are shown without name, band or photo, and never to the
-author's own bandmates (05 §6.13). Under-16 members never appear outside
-their bands: they cannot post, react or show Interesse. Blocks hold both
+author's own bandmates (05 §6.13). Blocks hold both
 ways (person blocks and band blocks). A post someone reported is hidden
 from them. No ratings, view counts, "who viewed you", last seen, distance
 or maps.
@@ -1661,8 +1692,8 @@ verder".
 - **Blocks:** the blocker no longer sees it (list, 404); the other keeps it
   read-only (posting 403 `reach: blocked`, as everywhere). Band blocks
   refuse a new one. Unblocking brings it back.
-- **Melden** works as on any message. **Probation and under-16:** the same
-  contact rules as before (no new contact for minors, no links on probation).
+- **Melden** works as on any message. **Probation:** the same contact rules
+  as before (no links on probation).
 - **Data rights:** export holds `gesprekken.json` (the whole Gesprek, both
   sides: it is yours too). Deleting an account clears that person's messages
   in their Gesprekken and closes them for the other ("gebruikt Akkoord niet
@@ -1686,7 +1717,7 @@ instruments suggest rows, *Ander instrument toevoegen* adds one), the region
 from the one list (stored on the Muzikantkaart, which may stay off), *Ook
 last-minute (binnen 48 uur)*, and with more than one band "Je reageert als"
 (the hat member answers and is named). All off by default
-(`invaller_optin`, `invaller_instruments`). Under 16, probation and frozen
+(`invaller_optin`, `invaller_instruments`). Probation and frozen
 accounts cannot switch it on (403 with the reason, shown in the section) and
 are never asked, even if they were on the list before.
 
@@ -1701,8 +1732,7 @@ instrument**, shuffled (no ranking):
 
 - on the list for that instrument, in that region (last-minute: only those
   who ticked it);
-- not a member of the asking band (any tier), not under 16, on probation
-  or frozen;
+- not a member of the asking band (any tier), not on probation or frozen;
 - no band block either way, no person block with any account of the band;
 - **free that day part across all their bands** (`FreeOn`): the planner's
   automatic answer (an optie or bevestigd event in any band where they are
@@ -1802,7 +1832,7 @@ reads it).
   played with ("kent 9 van jullie 40").
 
 Only for an asking band that opted in, is at least 14 days old, seen by a
-lid or invaller who is not under 16. **Thresholds:** the comparison list has
+lid or invaller. **Thresholds:** the comparison list has
 at least 8 songs and the overlap is at least 3; otherwise nothing at all
 (never "0"). The denominator is the asking band's own list; the other side's
 size is never shown.
@@ -1810,8 +1840,8 @@ size is never shown.
 **Open jam.** The host band must meet the same age and opt-in rules.
 `GET /api/scene/events/{id}` returns an optional `pool_knows` with only
 `{known, of}` to the musician looking at their own pool. This requires
-existing pool access (host or confirmed player), lid or invaller status
-and age 16 or over. Their own bands can include the host. The denominator
+existing pool access (host or confirmed player) and lid or invaller
+status. Their own bands can include the host. The denominator
 is the approved pool, including accepted guest suggestions, at least
 eight entries. Only linked covers from opted-in, unblocked bands match.
 A bare title or an original contributes only to pool size. At least
@@ -1839,8 +1869,7 @@ own and watching the number):
    the start time. The next fresh comparison clears expired rows.
 
 **Privacy.** Computed on demand; no comparison result is stored. Another
-band's titles never reach a client. Under 16: never compared, and cannot
-keep a list (403). Export: `nummers-die-ik-ken.json` (title, artist, date).
+band's titles never reach a client. Export: `nummers-die-ik-ken.json` (title, artist, date).
 The personal export includes `jamvergelijkingen.json` with event ID and
 start time only. Deleting the account removes the list, snapshot and
 comparison limits.
@@ -1886,11 +1915,6 @@ it, instead of a search page nobody visits. Rules (the band leader's):
 | `be_found` | The band is 28 days (and a day) old, not in the bandgids and never shared an event on the scene agenda. Lids. Once per band. | *In de bandgids* (Bandinstellingen, scrolled to the listing); *Scene-agenda*. |
 | `sub_list` | You show a Muzikantkaart with a region and are not on the invallerlijst, and a band you are not in asked for an invaller in that region 1–60 days ago (real demand, never made up). Lid or invaller who may switch the list on. Once. | *Instrumenten kiezen*: Ik → Muzikantkaart at the invallerlijst. |
 
-**Under 16.** Nobody marked *jonger dan 16* gets member_left, gig_gap or
-sub_list (they lead to contact with strangers), nor be_found: a public
-listing is for the band's adults to decide (they still get the card).
-after_jam never reaches them anyway: samen spelen makes no pairs for minors.
-
 **Data** (migration 0058). Cards are derived on each `GET /api/momenten`
 and never stored as such. Stored per account: `moment_cards` (kind,
 subject such as `m12` / `e40` / `j7` / `b3` / `lijst`, `shown_at`,
@@ -1907,7 +1931,7 @@ client writes the Dutch words (`web/src/app/moments.ts`).
 
 Tests: Go `TestMomentMemberLeftDayAfter`, `TestMomentOnePerKindPerWeekAndMute`,
 `TestMomentGigGap`, `TestMomentBeFoundOnce`, `TestMomentSubListDemand`,
-`TestMomentMinorAndSwitch`, `TestMomentAfterJam`, `TestMomentExportAndDeletion`;
+`TestMomentSwitch`, `TestMomentAfterJam`, `TestMomentExportAndDeletion`;
 e2e `moments.mjs`.
 
 ### 10.14 The mediated evening (first slice, built Dec 2026)
@@ -1928,8 +1952,7 @@ composes it from bands that opted in. Migration 0092, `store/mediation.go`,
   public pages, never members, setlists, planners or other asked bands.
 - **Band**: *Boekbaar* in Bandinstellingen (lid, off by default; kinds,
   region, for fun, minimum fee per musician, own sound, set length, contact
-  person). A band with a member marked *jonger dan 16* cannot switch it on
-  and is never a candidate. The calm request shows in Vandaag → *Te
+  person). The calm request shows in Vandaag → *Te
   beantwoorden* with the town, the band's own fee range and why it was
   asked; never the organiser, the phone or the total budget. *Interesse* puts
   the date in the planner as a *voorstel* at once (marked Bemiddeling);
@@ -2082,7 +2105,7 @@ replace or revoke an unused link. Only a host sees the applicant roster.
 An assignment belongs to one event, with one confirmed person and pending
 reserves. Check the event revision on creation and the job revision on every
 change. A single transaction replaces a confirmed helper. No automatic
-promotion. Recheck the account and original membership, under-16 flags,
+promotion. Recheck the account and original membership,
 blocks and current assignment on each read. A move, cancellation, deletion,
 withdrawal or removal ends access. Otherwise it expires at local noon on the
 following calendar day. A restored event cannot reopen a cancelled task.

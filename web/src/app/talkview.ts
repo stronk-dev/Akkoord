@@ -481,7 +481,7 @@ async function showBandCard(main: HTMLElement, id: number) {
 }
 
 /** The band card's musicians who chose to be findable (Ik → Privacy): one
- *  contact request each, or block. Not for your own bands or minors. */
+ *  contact request each, or block. Not for your own bands. */
 async function drawPeople(band: number, bandName: string) {
   const r = await api<ContactPerson[]>('GET', `/api/directory/${band}/people`);
   const box = document.getElementById('tCardPeople');

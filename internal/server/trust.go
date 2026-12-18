@@ -17,7 +17,7 @@ import (
 // stay invisible to them; contact requests are the only way to reach a
 // stranger; reports (Melden) carry a snapshot the reporter chose and go to
 // the moderation queue in /beheer; new accounts are on probation for 14
-// days; a lid can mark a member "jonger dan 16".
+// days.
 //
 //	GET    /api/me/privacy                       {privacy, blocks, incoming, outgoing}
 //	PUT    /api/me/privacy      {contact_open, findable, show_where}
@@ -30,24 +30,21 @@ import (
 //	POST   /api/contact/{id}    {action}          accept | ignore | block (the recipient)
 //	DELETE /api/contact/{id}                      the sender withdraws
 //	POST   /api/reports         {kind, id, category, note, context}
-//	PUT    /api/members/{id}/minor {on}           a lid: "jonger dan 16"
 //
 // Admin (admin.go's gate: 404 for anyone else):
 //
 //	GET    /api/admin/reports
-//	POST   /api/admin/reports/{id} {action, days, reason}   hide | freeze | readonly | dismiss
+//	POST   /api/admin/reports/{id} {action, days, reason}   hide | freeze | readonly | dismiss | remove (jonger16)
 //	GET    /api/admin/modlog
 //	GET    /api/admin/invites                     invite links held for review
 //	POST   /api/admin/invites/{ref} {approve}
 //	PUT    /api/admin/accounts/{id}/trust {lift_probation, unfreeze}
 
 // The answers of mayReach. Each maps to a Dutch message (reachMessage).
-// errBlocked and errMinor read the same, so neither tells a stranger that
-// they were blocked or that someone is a minor.
+// errBlocked never tells a stranger that they were blocked.
 var (
 	errBlocked   = errors.New("blocked")
 	errProbation = errors.New("probation")
-	errMinor     = errors.New("minor")
 	errFrozen    = errors.New("frozen")
 )
 
@@ -55,7 +52,7 @@ var reachActions = map[string]bool{"contact": true, "post": true, "jam-signup": 
 
 // mayReach: may account `from` do `action` toward account `to` (0 = no specific target)?
 // Actions: "contact", "post", "jam-signup", "rsvp", "channel-create", "link".
-// nil = allowed; errBlocked / errProbation / errMinor otherwise (each maps to a Dutch message).
+// nil = allowed; errBlocked / errProbation otherwise (each maps to a Dutch message).
 // errFrozen: a moderator froze from's social posting (statement of reasons sent).
 //
 //   - frozen: nothing social.
@@ -67,10 +64,10 @@ var reachActions = map[string]bool{"contact": true, "post": true, "jam-signup": 
 //     other way (from blocked a member of to) is not checked here: from
 //     blocked one hat, and refusing the others would tell from that they are
 //     the same person. Callers that know the member check BlockedMembers.
-//   - contact: either side marked jonger dan 16 → errMinor; to closed for
-//     requests → errBlocked.
-//   - post to a specific person: a minor on either side outside a shared
-//     band → errMinor.
+//   - contact: to closed for requests → errBlocked.
+//
+// Everyone is 16 or older (U12, Onze afspraken), so nothing here depends on
+// age.
 func (s *server) mayReach(ctx context.Context, from, to int64, action string) error {
 	if !reachActions[action] {
 		return fmt.Errorf("mayReach: unknown action %q", action)
@@ -90,18 +87,8 @@ func (s *server) mayReach(ctx context.Context, from, to int64, action string) er
 	if s.st.BlockedBy(ctx, to, from) {
 		return errBlocked
 	}
-	switch action {
-	case "contact":
-		if s.st.MinorAccount(ctx, to) || s.st.MinorAccount(ctx, from) {
-			return errMinor
-		}
-		if !s.st.ContactOpen(ctx, to) {
-			return errBlocked
-		}
-	case "post":
-		if (s.st.MinorAccount(ctx, to) || s.st.MinorAccount(ctx, from)) && !s.st.SharesBand(ctx, from, to) {
-			return errMinor
-		}
+	if action == "contact" && !s.st.ContactOpen(ctx, to) {
+		return errBlocked
 	}
 	return nil
 }
@@ -113,7 +100,7 @@ func reachMessage(err error) string {
 		return "Je account is nog nieuw (proeftijd van 14 dagen). Links, contactverzoeken, nieuwe kanalen en je zonder goedkeuring aanmelden voor een jam kunnen nog niet."
 	case errors.Is(err, errFrozen):
 		return "Beheer heeft je berichten in gedeelde plekken bevroren. Waarom staat bij je meldingen onder Ik → Account."
-	case errors.Is(err, errBlocked), errors.Is(err, errMinor):
+	case errors.Is(err, errBlocked):
 		return "Dat lukt niet bij deze persoon."
 	}
 	return "Dat lukt nu niet."
@@ -122,7 +109,7 @@ func reachMessage(err error) string {
 // reachErr answers a refused mayReach: 403 {error, reach, message}.
 func reachErr(w http.ResponseWriter, err error) {
 	code := "other"
-	for _, e := range []error{errBlocked, errProbation, errMinor, errFrozen} {
+	for _, e := range []error{errBlocked, errProbation, errFrozen} {
 		if errors.Is(err, e) {
 			code = e.Error()
 		}
@@ -170,7 +157,6 @@ func (s *server) trustRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/contact/{id}", s.auth(s.decideContact))
 	mux.Handle("DELETE /api/contact/{id}", s.auth(s.withdrawContact))
 	mux.Handle("POST /api/reports", s.auth(s.report))
-	mux.Handle("PUT /api/members/{id}/minor", s.auth(s.setMinor))
 }
 
 // ---------- Ik → Privacy ----------
@@ -296,7 +282,7 @@ func (s *server) listContacts(w http.ResponseWriter, r *http.Request) {
 }
 
 // sendContact {to, text}: one message to a member of another band. A block
-// or a minor on the other side drops it silently: the sender sees "sent"
+// on the other side drops it silently: the sender sees "sent"
 // either way. People who already share a band or a space answer 409.
 func (s *server) sendContact(w http.ResponseWriter, r *http.Request) {
 	var req struct {
@@ -345,7 +331,7 @@ func (s *server) sendContact(w http.ResponseWriter, r *http.Request) {
 	deliver := true
 	switch err := s.mayReach(ctx, m.Account, to, "contact"); {
 	case err == nil:
-	case errors.Is(err, errBlocked), errors.Is(err, errMinor):
+	case errors.Is(err, errBlocked):
 		deliver = false // invisible: stored as dropped, answered as sent
 	default:
 		reachErr(w, err)
@@ -415,31 +401,6 @@ func (s *server) withdrawContact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// ---------- "jonger dan 16" ----------
-
-func (s *server) setMinor(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
-	if !ok {
-		return
-	}
-	var req struct {
-		On *bool `json:"on"`
-	}
-	if !readJSON(w, r, &req) || req.On == nil {
-		if req.On == nil {
-			writeErr(w, http.StatusBadRequest, "missing on")
-		}
-		return
-	}
-	if err := s.st.SetMinor(r.Context(), member(r), id, *req.On); err != nil {
-		storeErr(w, err)
-		return
-	}
-	s.pingLids(r)
-	s.hub.publish(member(r).Workspace.ID, liveEvent{Type: "changed", Topic: "members", Client: clientID(r)})
-	writeJSON(w, http.StatusOK, map[string]any{"minor": *req.On})
 }
 
 // ---------- Melden ----------
@@ -523,7 +484,7 @@ func (s *server) report(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, ok := store.ReportCategories[req.Category]; !ok || req.ID <= 0 || len(req.Context) > 50 {
-		writeErr(w, http.StatusBadRequest, "category must be spam, oplichting, intimidatie, onwettig or anders")
+		writeErr(w, http.StatusBadRequest, "category must be spam, oplichting, intimidatie, onwettig, jonger16 or anders")
 		return
 	}
 	note, _ := cleanText(req.Note, 1000)
@@ -584,9 +545,23 @@ func (s *server) adminReport(w http.ResponseWriter, r *http.Request) {
 		adminErr(w, err)
 		return
 	}
+	if req.Action == store.ModRemove { // reported as younger than 16 (U12)
+		d, err := s.st.RemoveReportedAccount(r.Context(), s.actor(r), id, reason)
+		if errors.Is(err, store.ErrBadChoice) {
+			writeErr(w, http.StatusBadRequest, "remove is only for a report of someone younger than 16")
+			return
+		}
+		if err != nil {
+			adminErr(w, err)
+			return
+		}
+		s.accountGone(rep.TargetAccount, d)
+		s.done(w, nil)
+		return
+	}
 	acct, err := s.st.ModAction(r.Context(), s.actor(r), id, req.Action, req.Days, reason)
 	if errors.Is(err, store.ErrBadChoice) {
-		writeErr(w, http.StatusBadRequest, "action must be hide, freeze, readonly or dismiss")
+		writeErr(w, http.StatusBadRequest, "action must be hide, freeze, readonly, dismiss or remove")
 		return
 	}
 	if err != nil {

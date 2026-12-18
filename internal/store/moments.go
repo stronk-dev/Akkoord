@@ -24,10 +24,8 @@ import (
 //
 // Cards are derived on every call from what the person may already see;
 // only the shown/done state per kind and subject, the mutes and the switch
-// are stored (0058_moments.sql). Nobody marked jonger dan 16 gets a kind
-// that leads to contact with strangers (member_left, gig_gap, sub_list), nor
-// be_found (a public listing is for the adults of the band to decide);
-// after_jam never reaches them anyway (samen.go makes no pairs for minors).
+// are stored (0058_moments.sql). Everyone is 16 or older (U12), so every
+// kind may reach every account.
 
 const (
 	MomentDelay     = 24 * time.Hour      // shown a day after the trigger
@@ -46,9 +44,6 @@ var MomentKinds = []string{"gig_gap", "member_left", "after_jam", "be_found", "s
 
 // momentOnce: kinds offered once per subject forever (no row pruning).
 func momentOnce(kind string) bool { return kind == "be_found" || kind == "sub_list" }
-
-// momentAdultOnly: kinds never shown to someone marked jonger dan 16.
-func momentAdultOnly(kind string) bool { return kind != "after_jam" && kind != "prep" }
 
 // MomentCard is one card, as its person sees it. The client writes the
 // words; the server only says what the moment is.
@@ -154,10 +149,9 @@ func (s *Store) Moment(ctx context.Context, v Member, may MomentMay) (*MomentCar
 			muted[k] = true
 		}
 	}
-	minor := s.MinorAccount(ctx, v.Account)
 	var fresh *MomentCard
 	for _, kind := range MomentKinds {
-		if muted[kind] || (minor && momentAdultOnly(kind)) {
+		if muted[kind] {
 			continue
 		}
 		for _, c := range s.momentsOf(ctx, kind, v, may, now) {
@@ -352,7 +346,7 @@ func (s *Store) momentGap(ctx context.Context, v Member, may MomentMay, now time
 
 // momentJam: a jam or open rehearsal v played at yesterday (up to
 // MomentJamDays ago) whose "Nog eens samen spelen?" round is open for v:
-// it has people for v (samen.go; never for minors or bandmates).
+// it has people for v (samen.go; never for bandmates).
 func (s *Store) momentJam(ctx context.Context, v Member, now time.Time) []MomentCard {
 	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, w.name FROM events e JOIN samen_rounds r ON r.event_id = e.id JOIN workspaces w ON w.id = e.workspace_id
 		WHERE e.day < ?1 AND e.day >= ?2 AND EXISTS(SELECT 1 FROM samen_pairs p WHERE p.event_id = e.id AND (p.a = ?3 OR p.b = ?3))

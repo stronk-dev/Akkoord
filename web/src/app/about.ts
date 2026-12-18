@@ -135,6 +135,7 @@ function drawAfspraken(body: HTMLElement, a: About) {
         ${promise('Geen tracking.', 'We volgen niet wat je doet en houden geen statistieken over je bij. Het enige cookie houdt je ingelogd.')}
         ${promise('Geen AI-training.', 'We trainen geen AI op jullie liedjes, teksten, opnames of foto\'s, en we verkopen niets door.')}
         ${promise('Teksten zijn nooit openbaar.', 'Alleen je band ziet ze. Een gedeelde link toont de scat-versie: de vorm van het liedje, zonder de woorden.')}
+        ${promise('Vanaf 16 jaar.', 'Akkoord is voor mensen van 16 jaar en ouder. Wie een account maakt, bevestigt dat. Is iemand jonger, dan kan de beheerder dat account verwijderen.')}
         ${promise('Jullie data is van jullie.', 'Elk liedje is gewoon tekst, ook over twintig jaar nog leesbaar. Wat je uploadt, kun je weer downloaden.')}
       </ul></section>
     <section id="ovShutdown"><h2>${icon('archive')} Als het stopt</h2>${textBlock(a.shutdown)}

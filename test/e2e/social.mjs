@@ -332,7 +332,7 @@ try {
   check(/\/ruimte\/[\w-]+$/.test(url || ''), 'invite: a link', url);
   await X.go(new URL(url).pathname);
   check(await X.until(`return !document.getElementById('inbox').hidden&&document.getElementById('inbT').textContent.includes('Samen spelen')`), 'invite: Xena sees the invitation');
-  await X.click('#inbA .pri');
+  await X.age16(); await X.click('#inbA .pri');
   check(await X.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/overleg/ruimte/${sp}'&&document.querySelector('#vTalk .tkcards')?.textContent.includes('geaccepteerd door Xena')`), 'invite: accepted, who accepted is recorded');
 
   // Forms: every Overleg settings screen fits a phone and its fields share one left edge.

@@ -69,7 +69,7 @@ func prikNotices(t *testing.T, c *client) []store.Notice {
 
 // Who may do what (docs/DISCOVERY.md): aanhang and wacht read nothing;
 // probation reads only; a band post needs a lid of a band ≥ 14 days old; a
-// person post needs the Muzikantkaart; minors place and react nothing; the
+// person post needs the Muzikantkaart; an old under-16 mark changes nothing; the
 // kinds, commitments and expectations are checked; visibility is recorded.
 func TestPrikbordTrustLevels(t *testing.T) {
 	ts, st := setup(t)
@@ -186,21 +186,17 @@ func TestPrikbordTrustLevels(t *testing.T) {
 		t.Fatal("filters should not match")
 	}
 
-	// Under 16: a minor places, reacts and shows interest nothing; their
-	// posts disappear from everyone's board.
-	want(t, anna.do("PUT", "/api/members/"+itoa(memberID(t, inge))+"/minor", map[string]bool{"on": true}, nil), 200)
-	want(t, inge.do("POST", "/api/prikbord/"+itoa(k.ID)+"/interest", map[string]any{}, &refused), 403)
-	if refused["code"] != "minor" || strings.Contains(refused["message"].(string), "16") {
-		t.Fatalf("minor interest = %v", refused)
+	// An old "jonger dan 16" mark (before U12): the post stays listed and
+	// the person may still react.
+	if _, err := st.DB.Exec(`UPDATE members SET minor = 1 WHERE account_id IN (SELECT account_id FROM members WHERE id IN (?, ?))`, memberID(t, inge), memberID(t, kees)); err != nil {
+		t.Fatal(err)
 	}
-	want(t, kees.do("PUT", "/api/members/"+itoa(memberID(t, kees))+"/minor", map[string]bool{"on": true}, nil), 200)
-	if onBoard(board(t, anna, ""), k.ID) {
-		t.Fatal("a minor's post must not be listed")
+	if !onBoard(board(t, anna, ""), k.ID) {
+		t.Fatal("an old mark still hides a post")
 	}
-	want(t, anna.do("GET", "/api/prikbord/"+itoa(k.ID), nil, nil), 404)
-	want(t, kees.do("POST", "/api/prikbord/"+itoa(g.ID)+"/react", map[string]string{"text": "Hoi"}, &refused), 403)
-	if refused["code"] != "minor" {
-		t.Fatalf("minor react = %v", refused)
+	want(t, anna.do("GET", "/api/prikbord/"+itoa(k.ID), nil, nil), 200)
+	if code := kees.do("POST", "/api/prikbord/"+itoa(g.ID)+"/react", map[string]string{"text": "Hoi"}, &refused); code == 403 {
+		t.Fatalf("an old mark still refuses a reaction: %v", refused)
 	}
 }
 

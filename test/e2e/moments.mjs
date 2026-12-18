@@ -52,7 +52,7 @@ try {
     check(!!inv?.path, `setup: an invite for ${n}`, inv);
     await p.go(inv.path);
     await p.until(`return !document.querySelector('#inbName').hidden`);
-    await p.type('#inbName', n); await p.click('#inbA .pri');
+    await p.type('#inbName', n); await p.age16(); await p.click('#inbA .pri');
     const req = await L.until(`const r=await (await fetch('/api/requests')).json();return r.find(x=>x.name===${JSON.stringify(n)})`, 15000);
     await call(L, 'POST', `/api/requests/${req?.id}`, { approve: true });
     check(await p.until(`return (await fetch('/api/me')).ok`, 20000), `setup: ${n} joined De Wolven`);

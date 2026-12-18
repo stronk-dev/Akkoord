@@ -22,8 +22,9 @@ var policyTitles = map[string]string{
 	"cookies":    "Cookies en opslag",
 }
 
-// Under 16 in the Netherlands: a parent's consent (AVG art. 8, UAVG art. 5).
-const under16 = "Ben je jonger dan 16? Dan heb je toestemming nodig van een ouder of voogd om Akkoord te gebruiken (AVG artikel 8, UAVG artikel 5). Vraag die voordat je een uitnodiging aanneemt."
+// Minimum age 16 (U12): no accounts for children, so no parental consent
+// (AVG art. 8, UAVG art. 5) and no separate rules for minors.
+const age16 = "Akkoord is voor mensen van 16 jaar en ouder. Wie een account maakt (met een uitnodiging of een bandaanvraag), bevestigt dat en we bewaren wanneer. Blijkt iemand jonger te zijn, dan kan de beheerder dat account verwijderen; meld het via *Melden* (Jonger dan 16) of bij de beheerder."
 
 func policyTemplate(key string) string {
 	switch key {
@@ -47,6 +48,7 @@ Akkoord is vrije software (publiek domein). Deze server is van de beheerder, nie
 - **Bewerkingen van opnames** (partijen, golfvorm, luisterkopie) kunnen op een tweede machine van de beheerder draaien, ook voor een privé-ronde. Die machine krijgt alleen het geluid, nooit namen, titels of wie het mag zien, en bewaart het niet langer dan de bewerking nodig heeft.
 - **Je beschikbaarheid in de planner**: om repetities en optredens te plannen. Grondslag: de overeenkomst.
 - **Inloggegevens**: een gebruikersnaam, een hash van je wachtwoord (argon2id, nooit het wachtwoord zelf), passkeys (alleen de publieke sleutel) en een hash van je herstelcode. Bewaard tot je ze weghaalt of je account verwijdert.
+- **Leeftijdsverklaring**: dat je hebt aangevinkt 16 jaar of ouder te zijn, met de datum. Geen geboortedatum. Grondslag: de overeenkomst. Bewaard zolang je account bestaat.
 - **Apparaten**: een sessiecookie en een grove omschrijving van je apparaat (zoals "Firefox · Macintosh"), voor *Mijn apparaten*. Bewaard tot je uitlogt, of 400 dagen na je laatste bezoek.
 - **Meldingen op je apparaat** (alleen als je ze aanzet): het adres dat je browser ons geeft om meldingen te bezorgen, met de sleutels om ze te versleutelen, en welke soorten je wilt. Per apparaat; weg als je het uitzet, uitlogt of je account verwijdert.
 - **IP-adressen**: alleen in het geheugen, tegen misbruik (te veel pogingen). Bij een openbare *Band aanvragen* bewaren we een grof deel (de eerste drie getallen) 30 dagen.
@@ -81,8 +83,8 @@ Je mag zien wat we van je hebben, het meenemen, laten verbeteren of laten verwij
 - Een lid kan de hele band exporteren (Band → Bandinstellingen).
 Ben je het niet eens met hoe we met je gegevens omgaan? Laat het de beheerder weten. Je mag ook een klacht indienen bij de Autoriteit Persoonsgegevens.
 
-## Jonger dan 16
-` + under16
+## 16 jaar en ouder
+` + age16
 
 const huisregelsTemplate = `## Afspraken op deze server
 1. Deel alleen muziek waarvan jullie de rechten hebben, of die je privé oefent. Songteksten blijven binnen de band.
@@ -99,8 +101,8 @@ const huisregelsTemplate = `## Afspraken op deze server
 ## Wat we niet beloven
 Dit is een hobbyserver. We doen ons best, maar beloven niets over beschikbaarheid. Maak zelf ook af en toe een export.
 
-## Jonger dan 16
-` + under16 + `
+## 16 jaar en ouder
+` + age16 + `
 
 ## Wijzigingen
 Veranderen deze afspraken, dan staat dat in de app voordat het ingaat.`

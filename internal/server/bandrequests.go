@@ -154,6 +154,7 @@ func (s *server) postBandRequest(w http.ResponseWriter, r *http.Request) {
 		Note      string `json:"note"`
 		Contact   string `json:"contact"`
 		Website   string `json:"website"` // the honeypot: people never see it
+		Age16     bool   `json:"age16"`   // "Ik ben 16 of ouder" (required, U12)
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
 	if !readJSON(w, r, &req) {
@@ -161,6 +162,10 @@ func (s *server) postBandRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	if on, msg := s.st.Paused(r.Context(), store.PauseRequests); on {
 		writeJSON(w, http.StatusLocked, map[string]any{"error": "requests paused", "paused": store.PauseRequests, "message": msg})
+		return
+	}
+	if !req.Age16 { // before the proof of work is spent
+		age16Err(w)
 		return
 	}
 	if err := s.checkWork(req.Challenge, req.Nonce); err != nil {
@@ -175,7 +180,7 @@ func (s *server) postBandRequest(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusCreated, map[string]string{"code": store.GroupRequestCode(store.RequestCode())})
 		return
 	}
-	q := store.BandRequest{Name: cleanName(req.Name, 1000), Band: cleanName(req.Band, 1000), Contact: cleanName(req.Contact, 1000), Client: coarse(ip)}
+	q := store.BandRequest{Name: cleanName(req.Name, 1000), Band: cleanName(req.Band, 1000), Contact: cleanName(req.Contact, 1000), Age16: req.Age16, Client: coarse(ip)}
 	q.Note, _ = cleanText(req.Note, 10000)
 	if q.Name == "" || q.Band == "" || strings.TrimSpace(q.Note) == "" {
 		writeErr(w, http.StatusBadRequest, "name, band and note required")
@@ -255,18 +260,24 @@ func (s *server) bandRequestStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, st)
 }
 
-// startRequestedBand {code}: the start code of an approved request makes
-// the band with the requester as its first lid and signs them in (or adds
-// it to the account signed in here).
+// startRequestedBand {code, age16}: the start code of an approved request
+// makes the band with the requester as its first lid and signs them in (or
+// adds it to the account signed in here). age16 is only needed for a
+// request made before the declaration was asked (U12).
 func (s *server) startRequestedBand(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Code string `json:"code"`
+		Code  string `json:"code"`
+		Age16 bool   `json:"age16"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
 	acct := s.signedInAccount(r)
-	tok, m, err := s.st.StartRequestedBand(r.Context(), req.Code, acct)
+	tok, m, err := s.st.StartRequestedBand(r.Context(), req.Code, acct, req.Age16)
+	if errors.Is(err, store.ErrAge16) {
+		age16Err(w)
+		return
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "unknown, used or replaced code")
 		return

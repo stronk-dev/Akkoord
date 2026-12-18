@@ -26,9 +26,9 @@ import (
 //	POST /api/invaller/verzoeken/{id}/close                 no longer needed
 //	POST /api/scene/events/{id}/oproep {instrument}  the host of an open jam calls for an instrument
 //
-// Who may (06 §3): the list: lid or invaller, not jonger dan 16, off
-// probation to switch on. Asking: T2, a lid or invaller off probation, not
-// frozen, not jonger dan 16, of a band at least 14 days old. The jam-oproep:
+// Who may (06 §3): the list: lid or invaller, off probation to switch on.
+// Asking: T2, a lid or invaller off probation, not frozen, of a band at
+// least 14 days old. The jam-oproep:
 // the same, acting for the host band of a hub-visible open jam.
 
 func (s *server) invallerRoutes(mux *http.ServeMux) {
@@ -47,9 +47,6 @@ func (s *server) invallerRoutes(mux *http.ServeMux) {
 func (s *server) invalMay(ctx context.Context, m store.Member, what string) prikCan {
 	if !store.Full(m.Tier) {
 		return refuse("tier", "Invallers zoeken en de invallerlijst zijn er voor leden en invallers.")
-	}
-	if s.st.MinorAccount(ctx, m.Account) {
-		return refuse("minor", "Dat kan niet vanuit dit account.")
 	}
 	if s.st.FrozenUntil(ctx, m.Account) != 0 {
 		return refuse("frozen", reachMessage(errFrozen))
@@ -90,7 +87,7 @@ func invalErr(w http.ResponseWriter, err error) {
 	case errors.Is(err, store.ErrConflict):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "closed", "closed": true, "message": "Deze vraag is al gesloten."})
 	case errors.Is(err, store.ErrForbidden):
-		writeJSON(w, http.StatusForbidden, map[string]any{"error": "not allowed", "code": "minor", "message": "Dat kan niet vanuit dit account."})
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "not allowed", "code": "forbidden", "message": "Dat kan niet vanuit dit account."})
 	default:
 		sceneErr(w, err)
 	}

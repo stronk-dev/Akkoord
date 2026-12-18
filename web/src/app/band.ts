@@ -36,7 +36,7 @@ import { boekbaarSettings } from './boekbaar.ts';
 import { ledenPrikbord } from './prikbord.ts';
 import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, memberLineupItems } from './lineup.ts';
 
-export interface Member { id: number; name: string; avatar?: number; roles?: string[]; usual?:string[]; joined?: number; tier?: Tier; minor?: boolean }
+export interface Member { id: number; name: string; avatar?: number; roles?: string[]; usual?:string[]; joined?: number; tier?: Tier }
 interface Band { id: number; name: string; bio: string; logo?: number; second_lid?: boolean }
 export type BandTab = 'profiel' | 'leden' | 'instellingen' | 'pot' | 'podium' | 'spullen';
 const TAB_TITLE: Record<BandTab, string> = { profiel: 'Band', leden: 'Leden', instellingen: 'Bandinstellingen', pot: 'Pot', podium: 'Podiumplan', spullen: 'Spullen' };
@@ -159,7 +159,7 @@ function memberRows(id: number) {
   const on = online();
   return members.map(m => `<li data-mid="${m.id}"><button type="button" class="mem" data-person="${m.id}" aria-label="Profiel van ${esc(m.name)}">${avatar(m, 32)}<span><span class="mname"><b>${esc(m.name)}</b>${m.id === id ? '<span class="small">(jij)</span>' : ''}${isNew(m) ? '<span class="badge">nieuw</span>' : ''}</span>
       <span class="small mroles">${roleText(m)}${on.has(m.id) ? ' · online' : ''}</span></span></button>
-    <span class="mtier" data-slot="tier">${tierControl(m)}${tier() === 'lid' && m.tier !== 'wacht' ? `<label class="small mminor" data-tip="Niet vindbaar, geen contactverzoeken, geen berichten van buiten jullie bands. Alleen leden zien dit."><input type="checkbox" data-minor-of="${m.id}"${m.minor ? ' checked' : ''}> Jonger dan 16</label>` : ''}</span>
+    <span class="mtier" data-slot="tier">${tierControl(m)}</span>
     ${m.id === id ? `<a class="btn sm" href="/ik" data-tip="Naam, foto en rollen">Mijn profiel</a>` : `<button class="sm lidonly" data-rm="${m.id}" aria-label="${esc(m.name)} uit de band halen" data-tip="Uit de band halen">×</button>`}</li>`).join('');
 }
 
@@ -476,13 +476,6 @@ export function initBand() {
   root.addEventListener('change', async e => {
     const t = e.target as HTMLInputElement;
     if (t.matches('[data-tier-of]')) { setTier(t as unknown as HTMLSelectElement); return }
-    if (t.matches('[data-minor-of]')) {
-      const id = +t.dataset.minorOf!, m = members.find(x => x.id === id);
-      const r = await api('PUT', `/api/members/${id}/minor`, { on: t.checked });
-      if (!r.ok) { t.checked = !t.checked; toast('Wijzigen lukte niet.', 4000, 'shake'); return }
-      if (m) { m.minor = t.checked; toast(t.checked ? `${m.name} staat nu als jonger dan 16: niet vindbaar en geen contact van buiten jullie bands.` : `${m.name} staat niet meer als jonger dan 16.`, 5000, 'nod') }
-      return;
-    }
     if (t.name === 'secondLid') { saveSecondLid(t.value === '1'); return }
     if (t.id === 'bNameIn') { if (await saveBand({ name: t.value })) { toast('Bandnaam opgeslagen.'); draw() } return }
     if (t.id === 'bLogoFile' || t.id === 'bLogoCam') {

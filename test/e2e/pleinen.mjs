@@ -95,7 +95,7 @@ try {
   await L.send('Page.bringToFront');
   await L.go(inv.j.path);
   await L.until(`return !document.querySelector('#inbName').hidden`);
-  await L.type('#inbName', 'Lotte'); await L.click('#inbA .pri');
+  await L.type('#inbName', 'Lotte'); await L.age16(); await L.click('#inbA .pri');
   const pin = await L.until(`return document.querySelector('#inbT .plate')?.textContent`, 15000);
   await A.send('Page.bringToFront');
   await A.go('/band/leden');
