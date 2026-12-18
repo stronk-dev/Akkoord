@@ -29,7 +29,7 @@ File import, paste and local audio analysis work without an external service. Si
 | --- | --- | --- |
 | Liedje zoeken → Opnames zoeken | Recording metadata, local chord index and explicit LRCLIB search | An editable draft with matching chords and lyrics, with the original text still selectable |
 | Alleen lokaal | Server indexes and bundled charts | A recording, chord chart or separately credited untimed progression |
-| Aanvullen | Missing recording links, timing and chart suggestions | Preview a new revision or start a separate song. Tick the links to include. |
+| Aanvullen (on a song) | Missing recording links, timing and chart suggestions | Preview a new revision or start a separate song. Tick the links to include. [AANVULLEN.md](AANVULLEN.md) (P30, designed) turns this into one action per part of the sheet: scope, piece, source, preview per section. |
 | Zelf een akkoordschema herhalen | One progression and an optional chorus | One, two or four changes per lyric line |
 | Zelf een schema maken | Typed title and optional artist, no request | An editable instrumental sheet |
 | Audio → akkoorden or a recording attached in the preview | Local audio analysis in the browser | Chord changes, repeated patterns, tempo and key estimates |
