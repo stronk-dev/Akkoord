@@ -26,8 +26,9 @@ export const workerCSS=`
 #admWorkers dd{margin:0;font-variant-numeric:tabular-nums}
 #admWorkers .admrow:last-child{padding-top:6px}
 #admWorkers :is(button,h3){min-height:40px}
-#admWorkers .admnote{border-left:3px solid var(--accent-text);padding-left:10px}
-#admWorkers code{white-space:normal}
+#admWorkers .admworkerhint{display:block;line-height:1.5;text-wrap:pretty}
+#admWorkers .admworkerhint.warn{border-left:3px solid var(--accent-text);padding-left:10px}
+#admWorkers code{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere;font-size:.92em}
 @container admin (max-width:560px){
  #admWorkers button,#admJobs select{min-height:44px}
 }
@@ -39,21 +40,21 @@ const contact=(s?:{seen?:number;version?:string})=>fact('Contact',s?.seen
   : 'Niet waargenomen')+fact('Versie',s?.version||'Niet gemeld');
 const jump=(id:string,label:string)=>`<button type="button" class="sm" data-jump="${id}">${label}</button>`;
 const jobs=(kind:string,label:string)=>`<button type="button" class="sm" data-work="${kind}">${label}</button>`;
-const backlog=(waiting:number,running:number,failed:number)=>fact('Taken',`${waiting} wachten · ${running} bezig · ${failed} mislukt`);
+const backlog=(waiting:number,running:number,failed:number)=>fact('Taken',`${waiting} in de wacht · ${running} bezig · ${failed} mislukt`);
 type State=[label:string,action:string,warning?:boolean];
 
 function heading(role:string,[label,action,warn]:State,capability:string) {
-  return `<div class="admrow"><h3 class="grow">${icon(role==='Partijen'?'device':'archive')} ${role}</h3>
+  return `<div class="admrow"><h3 class="grow">${icon(role==='Partijen'?'wave':'archive')} ${role}</h3>
     <span class="admpill${warn?' warn':''}">${esc(label)}</span></div>
-    <p class="small">${capability}</p>${action?`<p class="admnote">${action}</p>`:''}`;
+    <p class="small">${capability}</p>${action?`<p class="admworkerhint${warn?' warn':''}">${action}</p>`:''}`;
 }
 
 export function processingCard(h:StemInfo, band?:string, low=false) {
   const {stems:s,stems_worker:w,stems_queue:q}=h;
   const state=():State=>{
     if(!w&&!q)return ['Niet gekoppeld','Controleer de lokale installatie met <code>make stems</code>.'];
-    if(w?.paused)return ['Gepauzeerd','Controleer het bereik met <code>make stems</code>. Hervat desgewenst via <code>make stems ACTION=resume</code>.'];
-    if(w?.stale)return ['Contact verlopen','Ruim 90 seconden zonder bericht. Controleer dienst, lokale toegang en token met <code>make stems</code>.',true];
+    if(w?.paused)return ['Gepauzeerd','Controleer het bereik met <code>make stems</code>. Hervat met <code>make stems ACTION=resume</code>.'];
+    if(w?.stale)return ['Contact verlopen','Al 90 seconden geen bericht. Controleer de dienst en het lokale token met <code>make stems</code>.',true];
     if(w?.model==='missing')return ['Model ontbreekt','Controleer de installatie en herstel de modelbestanden vóór je opnieuw start.',true];
     if(w?.model==='failed')return ['Modelcontrole mislukt','Controleer modelbestanden en stuurprogramma met <code>make stems</code>.',true];
     if(!s)return ['Geen contact','Controleer met <code>make stems</code> of de dienst draait en het token klopt.',true];
