@@ -213,7 +213,22 @@ var (
 	lidGate     = gateMux(lidOnly)
 	oudLidGate  = gateMux(personalRoutes, adminRoutes, mediatorRoutes, oudLidRoutes)
 	homeGate    = gateMux(homeRoutes)
+	// An account in no band at all (store.TierNone): only Ik.
+	bandlessGate = gateMux(bandlessRoutes)
 )
+
+// bandlessRoutes: what an account in no band may call (it stopped
+// following its last band, or withdrew its only request, and stays signed
+// in). Every handler here works on the account alone, never on a member or
+// a band: who am I, sign-in and devices, settings, export and deleting.
+var bandlessRoutes = []string{
+	"GET /api/me", "GET /api/bands", "GET /api/me/settings", "PUT /api/me/settings", "POST /api/logout",
+	"GET /api/account", "DELETE /api/devices/{ref}",
+	"POST /api/account/reauth", "POST /api/account/reauth/options", "POST /api/account/reauth/passkey",
+	"POST /api/passkeys/options", "POST /api/passkeys", "DELETE /api/passkeys/{id}", "PUT /api/account/password", "DELETE /api/account/password",
+	"GET /api/account/alerts", "POST /api/account/alerts/seen",
+	"GET /api/account/export", "GET /api/account/delete", "POST /api/account/delete",
+}
 
 // homeMember: m's tier refused r; when r is a home route and m's account
 // has a home, the request goes on as the person (TierHome, no band). A
@@ -307,7 +322,7 @@ func (s *server) leaveBand(w http.ResponseWriter, r *http.Request) {
 	}
 	s.retier(r, m.ID, true) // their streams close, their other pages refresh their bands, the lids' bells drop the request
 	s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "members"})
-	writeJSON(w, http.StatusOK, map[string]any{"signed_out": out})
+	writeJSON(w, http.StatusOK, map[string]any{"bandless": out})
 }
 
 func (s *server) listApprovals(w http.ResponseWriter, r *http.Request) {

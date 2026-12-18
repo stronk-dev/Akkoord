@@ -560,6 +560,16 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 			return
 		}
 		m, refreshed, err := s.st.SessionMemberBand(r.Context(), c.Value, deviceLabel(r.UserAgent()), bandOf(r))
+		// Signed in, but in no band at all (tiers.go bandlessRoutes): Ik only.
+		bandless := errors.Is(err, store.ErrNoMembership)
+		if bandless {
+			if !gateHas(bandlessGate, r) {
+				writeJSON(w, http.StatusForbidden, map[string]any{"error": "not in a band", "tier": store.TierNone})
+				return
+			}
+			h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, m)))
+			return
+		}
 		if errors.Is(err, store.ErrNoBand) { // signed in, but not in that band: like a missing page
 			w.Header().Set("X-Akkoord-Band", "gone") // the service worker drops this band's cache
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "not a member of this band", "band": false})

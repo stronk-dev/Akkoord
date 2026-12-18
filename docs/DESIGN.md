@@ -1110,9 +1110,18 @@ Overleg and Scene.
 Aanhang stop following (*Niet meer volgen*, band menu) and someone waiting
 withdraws (*Verzoek intrekken*, waiting screen and band menu): the member
 row is removed like any non-player (no oud-lid, no afscheid), open tier
-requests go with it, and when the account has no live membership left its
-sessions end. Lids and invallers get 409 and leave through the Overdracht
-(§10.2b).
+requests go with it. Lids and invallers get 409 and leave through the
+Overdracht (§10.2b).
+
+**In no band at all** (band leader's decision, 18 Dec 2026). When that was
+the account's last membership, its devices stay signed in with an empty
+home: `SessionMemberBand` answers `ErrNoMembership` (a member with only the
+account and tier `geen`), `auth` lets only `bandlessRoutes` through (who am
+I, sign-in and devices, settings, export, deleting the account; 403 for the
+rest) and `/api/me` carries no band. The app shows Ik and a page that says
+how to get back: an invite link from a lid, or *Aanhang worden* on a band's
+public page. An invite or a page request joins the same account. A lid
+removing someone's last membership still signs them out.
 
 **Aanhang worden** (the public band page, §6.6). The public page's fans
 section has a button to `/aanhang/{slug}` (`web/src/app/fanjoin.ts`); `GET

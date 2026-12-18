@@ -1,7 +1,8 @@
 // Browser test of a home without a band and the ways in and out of one
 // (docs/PERSONAS.md §2.4–2.6; tiers.go homeRoutes, fanrequests.go):
 //   - aanhang stops following their only band from the band menu (Niet meer
-//     volgen): out of the band and signed out;
+//     volgen): out of the band, still signed in with an empty home (Ik and
+//     how to get back into a band);
 //   - a lid leaves through the Overdracht: as oud-lid the Afscheid page offers
 //     her home; she edits her Muzikantkaart, opens the Prikbord and Gesprekken,
 //     and nothing of the band;
@@ -58,10 +59,17 @@ try {
   check((await call(A, 'POST', '/api/band/leave')).status === 409, 'leave: a lid gets 409 (Overdracht)');
   await J.click('#bandBtn');
   check(await menuItem(J, 'niet meer volgen'), 'aanhang: the band menu offers Niet meer volgen');
-  check(await J.until(`return document.querySelector('dialog[open]')?.textContent.includes('uitgelogd')`), 'aanhang: the confirmation says it is the last band (signed out)');
+  check(await J.until(`return document.querySelector('dialog[open]')?.textContent.includes('Je blijft ingelogd')`), 'aanhang: the confirmation says it is the last band and they stay signed in');
   await shot(J, 'nietmeervolgen-390');
   await confirm(J);
-  check(await J.until(`return (await fetch('/api/me')).status===401`, 9000), 'aanhang: left the only band and signed out');
+  check(await J.until(`return !!document.querySelector('#waitTitle[data-none]')&&!!document.getElementById('waitBack')`, 9000), 'aanhang: left the only band, the empty home explains the way back', await J.ev(`return location.pathname`));
+  check(await tierOf(J) === 'geen', 'aanhang: still signed in, in no band');
+  check((await call(J, 'GET', '/api/account')).status === 200 && (await call(J, 'GET', '/api/songs')).status === 403 && (await call(J, 'GET', '/api/prikbord')).status === 403, 'no band: the account answers, nothing else');
+  check(JSON.stringify(await railShown(J)) === '["ik"]', 'no band: only Ik in the rail', await railShown(J));
+  await both(J, 'geenband', '#waitIk');
+  await J.click('#waitIk');
+  check(await J.until(`return location.pathname==='/ik'&&document.getElementById('vIk').classList.contains('active')`), 'no band: Ik opens');
+  await both(J, 'geenband-ik');
   const ms = (await call(A, 'GET', '/api/members')).j;
   check(!ms.some(m => m.id === joris), 'the lid no longer sees Joris in the band', ms.map(m => m.name));
 
@@ -114,7 +122,7 @@ try {
     await A.ev(`return [location.pathname, document.getElementById('approvals')?.hidden, document.getElementById('approvals')?.textContent.slice(0,300)]`));
   await V.click('#waitWithdraw');
   await confirm(V);
-  check(await V.until(`return (await fetch('/api/me')).status===401`, 9000), 'waiting: withdrawn, signed out (no other band)');
+  check(await V.until(`return !!document.querySelector('#waitTitle[data-none]')`, 9000), 'waiting: withdrawn, still signed in with the empty home');
   check(await A.until(`return !document.querySelector('#approvals [data-page]')`, 9000), 'lid: the withdrawn request is gone (live)', await A.ev(`return document.getElementById('approvals')?.textContent.slice(0,300)`));
 
   const W = await page();

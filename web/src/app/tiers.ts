@@ -26,7 +26,7 @@ const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString('nl-NL'
 export function tierView<V extends string>(v: V): V | 'overleg' | 'agenda' | 'wacht' | 'afscheid' {
   if (!app.me || v === 'beheer' || v === 'aanvragen' || v === 'aanhang' || v === 'over' || v === 'avond' || v === 'bemiddeling') return v; // the account's, not the band's (the server checks)
   const t = tier();
-  if (t === 'wacht') return v === 'ik' ? v : 'wacht';
+  if (t === 'wacht' || t === 'geen') return v === 'ik' ? v : 'wacht'; // geen: the empty home (showWait)
   if (t === 'oud-lid') return v === 'ik' || v === 'scene' || v === 'overleg' ? v : 'afscheid';
   if (t === 'aanhang') {
     if (v === 'planner' || v === 'repetitie') return 'agenda';
@@ -76,6 +76,14 @@ export async function showAgenda() {
 /** The waiting screen: in the band, but a second lid has not approved yet. */
 export async function showWait() {
   document.title = t('wait.docTitle');
+  if (tier() === 'geen') { // signed in, in no band: Ik, and how to get back
+    $('waitWrap').innerHTML = `<akkoord-mascot follow></akkoord-mascot>
+      <h2 id="waitTitle" data-none>${t('wait.noneTitle')}</h2>
+      <p>${t('wait.noneBody')}</p>
+      <p class="small" id="waitBack">${t('wait.noneBack')}</p>
+      <p><a class="btn pri" href="/ik" id="waitIk">Ik</a></p>`;
+    return;
+  }
   const r = await api<{ tier: Tier; asker?: string; via?: string }[]>('GET', '/api/approvals');
   const q = r.ok ? r.j[0] : undefined;
   const band = esc(app.me?.workspace.name ?? t('wait.theBand'));
