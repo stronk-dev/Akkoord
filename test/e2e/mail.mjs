@@ -145,7 +145,7 @@ try {
   const notice = await mailTo('lars@voorbeeld.nl', m => linkIn(m, '/m/u/') && /soort=talk/.test(m.text), 30000);
   check(!!notice, 'the mention comes by mail while it is unread', mails().map(m => m.subject));
   check(!!notice && !/zilvervis/i.test(notice.text + notice.head), 'the mail never holds the message text', notice?.text);
-  check(!!notice && /Joris/.test(notice.text) && notice.text.includes(BASE + '/overleg/'), 'it says who and links into the app', notice?.text);
+  check(!!notice && /Joris/.test(notice.text) && notice.text.includes(BASE + '/b/de-wolven/overleg/'), 'it says who and links into the app', notice?.text);
   check(!!notice && /^<https?:\/\/.*\/m\/u\/.*>$/.test(notice.hdr('List-Unsubscribe')) && notice.hdr('List-Unsubscribe-Post') === 'List-Unsubscribe=One-Click', 'RFC 8058 one-click unsubscribe headers', notice?.head);
   const ulink = (notice?.text.match(/https?:\/\/\S*\/m\/u\/\S*soort=talk/) || [])[0];
   check(await open(T, ulink) === 'ask', 'the footer link for Gesprekken asks first');
