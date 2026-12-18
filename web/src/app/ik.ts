@@ -41,7 +41,7 @@ import { spotifyHtml, loadSpotify, wireSpotify, spotifyReturn } from './spotify.
 
 export type IkTab = 'profiel' | 'instellingen' | 'account' | 'agenda' | 'privacy' | 'muzikantkaart' | 'wiebetaaldwat';
 const PANES: Record<IkTab, string> = { profiel: 'ikProfile', instellingen: 'ikSettings', account: 'ikAccount', agenda: 'ikAgenda', privacy: 'ikPrivacy', muzikantkaart: 'ikCard', wiebetaaldwat: 'ikWbw' };
-const TITLES: Record<IkTab, string> = { profiel: 'Mijn profiel', instellingen: 'Instellingen', account: 'Account', agenda: 'Mijn agenda', privacy: 'Privacy', muzikantkaart: 'Muzikantkaart', wiebetaaldwat: 'Wie betaalde wat' };
+const TITLES: Record<IkTab, () => string> = { profiel: () => t('ik.myProfile'), instellingen: () => t('menu.settings'), account: () => t('menu.account'), agenda: () => t('agenda.mine'), privacy: () => t('ik.tabPrivacy'), muzikantkaart: () => t('ik.tabCard'), wiebetaaldwat: () => t('ik.tabWbw') };
 const SIGNED_OUT: IkTab[] = ['account', 'instellingen'];
 let tab: IkTab = 'profiel';
 
@@ -57,7 +57,7 @@ export function showIk(t: IkTab) {
     a.hidden = (!app.me || none) && !SIGNED_OUT.includes(a.dataset.tab as IkTab);
   }
   fitTabs($('ikTabs'));
-  document.title = TITLES[t] + ' · Akkoord';
+  document.title = TITLES[t]() + ' · Akkoord';
   $('ikCrew').hidden = !app.me || none || !['profiel', 'agenda'].includes(t);
   if (t === 'profiel') { showProfile(); if (app.me) crewInbox() }
   if (t === 'instellingen') {
@@ -95,58 +95,56 @@ export function whoMenu(anchor: HTMLElement, at?: { x: number; y: number }) {
     { label: t('landing.footAbout'), icon: 'info', hint: t('menu.aboutHint'), run: () => nav('/over') },
     { label: t('menu.privacy'), icon: 'lock', hint: t('menu.privacyHint'), run: () => { location.href = '/privacy' } },
   ];
-  if (at) ctxMenu(at.x, at.y, items); else menu(anchor, items, 'Ik', 'end');
+  if (at) ctxMenu(at.x, at.y, items); else menu(anchor, items, t('rail.ik'), 'end');
 }
 
 // ---------- Instellingen ----------
 type Field = [keyof Settings, string, [string | number | boolean, string][] | string, string?];
-const YN: [boolean, string][] = [[true, 'Ja'], [false, 'Nee']];
-const SETTINGS: [string, Field[]][] = [
-  ['Grepen', [
-    ['instrument', 'Instrument', INSTRUMENTS.map(x => [x.id, x.name] as [string, string]),
-      'Per band: in elke band kies je je eigen instrument. Bibliotheek, bladen en podium tonen grepen voor dit instrument. Bas: grondtoon en grondtoon–kwint–octaaf in plaats van akkoorden.'],
-    ['lefty', 'Hand', [[false, 'Rechtshandig'], [true, 'Linkshandig']]],
-    ['lab', 'In de stippen', [['g', 'Vingers'], ['i', 'Intervallen'], ['n', 'Noten'], ['-', 'Niets']]],
-    ['diaSize', 'Grootte van de diagrammen', 'range:0.5:3:0.05', 'Geldt overal: blad, podium, lijsten. Ook te schuiven boven het blad.'],
-  ]],
-  ['Blad', [
-    ['grips', 'Grepen op het blad', [['top', 'Bovenaan'], ['sections', 'Per sectie'], ['off', 'Uit']],
-      'Per sectie: elke greep waar het akkoord voor het eerst klinkt, en opnieuw waar een sectie een andere greep gebruikt.'],
-    ['textSize', 'Lettergrootte', [['compact', 'Compact'], ['normal', 'Normaal'], ['large', 'Groot'], ['xl', 'Extra groot']],
-      "Groter kost ruimte: verhoog dan ook het aantal pagina's, anders wordt het weer kleiner om te passen."],
-    ['maxPages', "Max. pagina's", [[1, '1'], [2, '2'], [3, '3'], [4, '4']]],
-    ['columns', 'Kolommen', [['auto', 'Automatisch'], ['1', '1'], ['2', '2']]],
-    ['hideTabs', 'Tabregels (e|--3--) verbergen', YN],
-    ['paper', 'Papier', [['a4', 'A4'], ['letter', 'Letter']]],
-    ['margin', 'Marges', [['narrow', 'Smal'], ['normal', 'Normaal'], ['wide', 'Breed']]],
-  ]],
-  ['Akkoorden', [
-    ['accidentals', '♯ of ♭', [['auto', 'Zoals geschreven'], ['sharp', 'Altijd ♯'], ['flat', 'Altijd ♭']]],
-    ['capoView', 'Met capo', [['shapes', 'Grepen zoals je speelt'], ['sounding', 'Klinkende akkoorden']],
-      'Klinkend is handig voor bas en toetsen; de gitaargrepen verdwijnen dan van het blad.'],
-    ['hNotation', 'H in plaats van B', YN, 'Alleen weergave: de tekst blijft zoals hij is.'],
-    ['chordColor', 'Kleur', [['red', 'Rood'], ['blue', 'Blauw'], ['ink', 'Zwart']]],
-    ['chordBold', 'Vet', YN],
-  ]],
-  ['Podium en app', [
-    ['stageLayout', 'Podium', [['auto', 'Automatisch'], ['pages', 'Pagina’s'], ['scroll', 'Scrollen']], 'Automatisch: staand scherm scrolt, liggend bladert.'],
-    ['stageScale', 'Letters op het podium', [[0.8, 'Klein'], [1, 'Normaal'], [1.25, 'Groot'], [1.5, 'Extra groot']]],
-    ['stageLight', 'Podiumlicht', [['normal', 'Normaal'], ['amber', 'Amber op zwart'], ['red', 'Rood op zwart']], 'Op een donker podium: het blad licht niet op. Ook met de knop Licht op het podium.'],
-    ['theme', 'Thema', [['auto', 'Automatisch'], ['light', 'Licht'], ['dark', 'Donker']]],
-  ]],
-  ['Luisteren', [
-    ['embeds', 'Spelers van YouTube/Spotify insluiten', YN,
-      'Ja: een liedje met een YouTube- of Spotify-link speelt in Meespelen, en het blad volgt de speler. YouTube of Spotify krijgt dan alleen het nummer van de video of het nummer te zien (en dat het van Akkoord komt). Spotify speelt hele nummers alleen in een browser op de computer waarin je bent aangemeld bij Spotify Premium; anders, en op telefoon en tablet, speelt het een fragment van 30 seconden. Open dan de link in Spotify. Bij Nee openen links in een nieuw tabblad en start je de klok zelf.'],
-    ['ytHost', 'YouTube-speler laden via', [['nocookie', 'youtube-nocookie.com'], ['youtube', 'youtube.com']],
-      'youtube-nocookie.com is privacyvriendelijker, maar herkent je YouTube-account niet: met YouTube Premium zie je daar toch reclame. youtube.com gebruikt je aanmelding bij YouTube in deze browser, zodat Premium werkt. In beide gevallen krijgt YouTube alleen het nummer van de video (en dat het van Akkoord komt).'],
-  ]],
-];
+/** The settings list in the interface language (a function: the catalogue loads after the modules). */
+function settingsList(): [string, Field[]][] {
+  const YN: [boolean, string][] = [[true, t('common.yes')], [false, t('common.no')]];
+  const auto = t('set.auto'), normal = t('set.normal'), large = t('set.large'), xl = t('set.xl');
+  return [
+    [t('rail.grepen'), [
+      ['instrument', t('set.instrument'), INSTRUMENTS.map(x => [x.id, x.name] as [string, string]), t('set.instrumentHint')],
+      ['lefty', t('set.hand'), [[false, t('set.rightHanded')], [true, t('set.leftHanded')]]],
+      ['lab', t('set.dots'), [['g', t('set.dotsFingers')], ['i', t('set.dotsIntervals')], ['n', t('set.dotsNotes')], ['-', t('set.dotsNone')]]],
+      ['diaSize', t('set.diaSize'), 'range:0.5:3:0.05', t('set.diaSizeHint')],
+    ]],
+    [t('songs.sheetLabel'), [
+      ['grips', t('set.grips'), [['top', t('set.gripsTop')], ['sections', t('set.gripsSections')], ['off', t('common.off')]], t('set.gripsHint')],
+      ['textSize', t('set.textSize'), [['compact', t('set.compact')], ['normal', normal], ['large', large], ['xl', xl]], t('set.textSizeHint')],
+      ['maxPages', t('set.maxPages'), [[1, '1'], [2, '2'], [3, '3'], [4, '4']]],
+      ['columns', t('set.columns'), [['auto', auto], ['1', '1'], ['2', '2']]],
+      ['hideTabs', t('set.hideTabs'), YN],
+      ['paper', t('set.paper'), [['a4', 'A4'], ['letter', 'Letter']]],
+      ['margin', t('set.margin'), [['narrow', t('set.narrow')], ['normal', normal], ['wide', t('set.wide')]]],
+    ]],
+    [t('set.chords'), [
+      ['accidentals', t('set.accidentals'), [['auto', t('set.asWritten')], ['sharp', t('set.alwaysSharp')], ['flat', t('set.alwaysFlat')]]],
+      ['capoView', t('set.capo'), [['shapes', t('set.capoShapes')], ['sounding', t('set.capoSounding')]], t('set.capoHint')],
+      ['hNotation', t('set.hNotation'), YN, t('set.hNotationHint')],
+      ['chordColor', t('set.color'), [['red', t('set.red')], ['blue', t('set.blue')], ['ink', t('set.black')]]],
+      ['chordBold', t('set.bold'), YN],
+    ]],
+    [t('set.stageApp'), [
+      ['stageLayout', t('songs.stage'), [['auto', auto], ['pages', t('set.pages')], ['scroll', t('set.scroll')]], t('set.stageLayoutHint')],
+      ['stageScale', t('set.stageScale'), [[0.8, t('set.small')], [1, normal], [1.25, large], [1.5, xl]]],
+      ['stageLight', t('set.stageLight'), [['normal', normal], ['amber', t('set.amber')], ['red', t('set.redOnBlack')]], t('set.stageLightHint')],
+      ['theme', t('set.theme'), [['auto', auto], ['light', t('set.light')], ['dark', t('set.dark')]]],
+    ]],
+    [t('set.listen'), [
+      ['embeds', t('set.embeds'), YN, t('set.embedsHint')],
+      ['ytHost', t('set.ytHost'), [['nocookie', 'youtube-nocookie.com'], ['youtube', 'youtube.com']], t('set.ytHostHint')],
+    ]],
+  ];
+}
 
 function syncLine() {
   const s = syncStatus();
-  return s === 'local' ? `${icon('device')} Je bent niet aangemeld: deze instellingen gelden alleen op dit apparaat.`
-    : s === 'pending' ? `${icon('upload')} Nog niet in je account bewaard. Gaat vanzelf zodra er verbinding is.`
-    : `${icon('check')} Bewaard in je account: ook op je andere apparaten.`;
+  return s === 'local' ? `${icon('device')} ${t('set.syncLocal')}`
+    : s === 'pending' ? `${icon('upload')} ${t('set.syncPending')}`
+    : `${icon('check')} ${t('set.syncSaved')}`;
 }
 
 function rangeHtml(k: string, spec: string) {
@@ -158,20 +156,20 @@ function drawSettings() {
   const root = $('ikSettings');
   if ((document.activeElement as HTMLInputElement | null)?.matches?.('#ikSettings [data-range]')) return; // don't break a drag
   const screen = new Set<string>(SCREEN_KEYS);
-  root.innerHTML = `<h2>Instellingen</h2>${installHtml()}
-    <p class="small">Hoe jij liedjes, grepen en het podium ziet: op al je apparaten hetzelfde. Wat van het scherm afhangt kun je per apparaat anders zetten met <i>alleen op dit apparaat</i>.</p>
+  root.innerHTML = `<h2>${t('menu.settings')}</h2>${installHtml()}
+    <p class="small">${t('set.intro')}</p>
     <p class="small ikSync" id="ikSync">${syncLine()}</p>${languageHtml()}` +
-    SETTINGS.map(([title, fields]) => `<h3>${title}</h3>` + fields.map(([k, label, opts, hint]) => {
+    settingsList().map(([title, fields]) => `<h3>${title}</h3>` + fields.map(([k, label, opts, hint]) => {
       const local = k in device;
-      return `<div class="field${local ? ' local' : ''}" data-field="${k}"><span>${label}${local ? ` <b class="devtag">${icon('device')} dit apparaat</b>` : ''}</span>${typeof opts === 'string' ? rangeHtml(k, opts) : `<div class="seg">${opts.map(([v, l]) =>
+      return `<div class="field${local ? ' local' : ''}" data-field="${k}"><span>${label}${local ? ` <b class="devtag">${icon('device')} ${t('set.deviceTag')}</b>` : ''}</span>${typeof opts === 'string' ? rangeHtml(k, opts) : `<div class="seg">${opts.map(([v, l]) =>
         `<button class="${String(settings[k]) === String(v) ? 'on' : ''}" data-set="${k}" data-v="${v}">${l}</button>`).join('')}</div>`}${hint ? `<span class="small">${hint}</span>` : ''}${screen.has(k)
-        ? `<label class="small devonly"><input type="checkbox" data-devonly="${k}"${local ? ' checked' : ''}> Alleen op dit apparaat</label>` : ''}</div>`;
+        ? `<label class="small devonly"><input type="checkbox" data-devonly="${k}"${local ? ' checked' : ''}> ${t('set.deviceOnly')}</label>` : ''}</div>`;
     }).join('')).join('') +
     `${spotifyHtml()}${momentSwitchHtml()}<div id="ikReminders"></div><div id="ikNotify">${notifyHtml()}</div><div id="ikMail"></div>
-    <h3>Dit apparaat</h3>
+    <h3>${t('set.device')}</h3>
     ${offlineHtml()}
-    <div class="field"><span>Pedaal</span><p class="small">Welke toets je bluetooth-pedaal stuurt en wat die op het podium doet (volgende pagina of liedje).</p><div class="row"><button data-ik="pedal">${icon('key')} Pedaal testen en instellen</button><button data-ik="tuner">${icon('note')} Stemmen</button></div></div>
-    <div class="field"><span>Paneelbreedtes</span><div class="row"><button data-ik="widths">Standaardbreedtes</button></div><span class="small">De breedte van lijsten en het zijpaneel geldt altijd alleen op dit apparaat. Sleep de rand om te wijzigen.</span></div>`;
+    <div class="field"><span>${t('set.pedal')}</span><p class="small">${t('set.pedalHint')}</p><div class="row"><button data-ik="pedal">${icon('key')} ${t('set.pedalTest')}</button><button data-ik="tuner">${icon('note')} ${t('set.tune')}</button></div></div>
+    <div class="field"><span>${t('set.widths')}</span><div class="row"><button data-ik="widths">${t('set.widthsReset')}</button></div><span class="small">${t('set.widthsHint')}</span></div>`;
   void showReminderSettings(root, refreshTalk);
   void drawMailSettings();
 }
@@ -179,18 +177,19 @@ function drawSettings() {
 /** Ik → Instellingen → Dit apparaat: one switch for all full memberships. */
 function offlineHtml() {
   const auto = autoOn();
-  const seg = (on: boolean, yes: string, no: string, label: string) => `<div class="seg" role="group" aria-label="${label}"><button class="${on ? 'on' : ''}" data-ik="${yes}" aria-pressed="${on}">Aan</button><button class="${on ? '' : 'on'}" data-ik="${no}" aria-pressed="${!on}">Uit</button></div>`;
-  return `<div class="field fullonly ikoff"><span>Wat er komt offline</span>
-      ${seg(auto, 'autoOn', 'autoOff', 'Wat er komt offline houden')}
-      <span class="small">Van alle bands waar je lid of invaller bent, bewaren we liedjes, versies, grepen, aantekeningen, setlijsten en de planner op dit apparaat. Opnames, foto's en gesprekken blijven online. Uitloggen wist de kopieën.</span>
+  const seg = (on: boolean, yes: string, no: string, label: string) => `<div class="seg" role="group" aria-label="${label}"><button class="${on ? 'on' : ''}" data-ik="${yes}" aria-pressed="${on}">${t('common.on')}</button><button class="${on ? '' : 'on'}" data-ik="${no}" aria-pressed="${!on}">${t('common.off')}</button></div>`;
+  return `<div class="field fullonly ikoff"><span>${t('set.offline')}</span>
+      ${seg(auto, 'autoOn', 'autoOff', t('set.offlineLabel'))}
+      <span class="small">${t('set.offlineHint')}</span>
       <p class="small ikoffst" id="ikOff" role="status">${offlineSummary()}</p>
       ${auto ? safariAdvice() : ''}
-      <div class="row">${auto ? '<button data-ik="offline">Nu bijwerken</button>' : ''}<button data-ik="clearOffline" data-tip="Wist alle offline bandgegevens op dit apparaat. Je eigen concepten blijven.">Offline kopieën wissen</button></div></div>`;
+      <div class="row">${auto ? `<button data-ik="offline">${t('set.offlineNow')}</button>` : ''}<button data-ik="clearOffline" data-tip="${t('set.offlineClearTip')}">${t('set.offlineClear')}</button></div></div>`;
 }
 
 export function initIk() {
-  registerPlaces(SETTINGS.flatMap(([section, fields]) => fields.map(([k, label, opts, hint]) => ({
-    title: label, where: `Ik → Instellingen → ${section}`, href: '/ik/instellingen', at: `#ikSettings [data-field="${k}"]`,
+  // Ik → Instellingen → <section> in the search, in the language on screen.
+  registerPlaces(() => settingsList().flatMap(([section, fields]) => fields.map(([k, label, opts, hint]) => ({
+    title: label, where: [t('rail.ik'), t('menu.settings'), section].join(' → '), href: '/ik/instellingen', at: `#ikSettings [data-field="${k}"]`,
     words: [Array.isArray(opts) ? opts.map(o => o[1]).join(' ') : '', hint ?? '', k].join(' '),
   }))));
   initProfile();
@@ -210,44 +209,44 @@ export function initIk() {
   });
   root.addEventListener('change', e => {
     const c = (e.target as HTMLElement).closest<HTMLInputElement>('[data-devonly]');
-    if (c) { setDeviceOnly(c.dataset.devonly as keyof Settings, c.checked); toast(c.checked ? 'Geldt nu alleen op dit apparaat.' : 'Volgt weer je account.', 3000) }
+    if (c) { setDeviceOnly(c.dataset.devonly as keyof Settings, c.checked); toast(t(c.checked ? 'set.nowDeviceOnly' : 'set.followsAccount'), 3000) }
     if ((e.target as HTMLElement).matches('[data-range]')) (e.target as HTMLElement).blur();
   });
   root.addEventListener('click', async e => {
-    const t = e.target as HTMLElement;
-    const b = t.closest<HTMLElement>('[data-set]');
+    const el = e.target as HTMLElement;
+    const b = el.closest<HTMLElement>('[data-set]');
     if (b) {
       const k = b.dataset.set as keyof Settings, v = b.dataset.v!;
       const cur = settings[k];
       setSetting(k, (typeof cur === 'boolean' ? v === 'true' : typeof cur === 'number' ? +v : v) as never);
       return;
     }
-    const a = t.closest<HTMLButtonElement>('[data-ik]');
+    const a = el.closest<HTMLButtonElement>('[data-ik]');
     if (a?.dataset.ik === 'pedal') openPedal();
     if (a?.dataset.ik === 'tuner') openTuner();
     if (a?.dataset.ik === 'clearOffline') {
-      clearOffline(undefined, true); drawSettings(); toast(autoOn() ? 'Offline kopieën gewist; je eigen concepten blijven. Bij het volgende openen bewaren we de liedjes opnieuw.' : 'Offline kopieën worden gewist. Je eigen concepten blijven bewaard.', 6000);
+      clearOffline(undefined, true); drawSettings(); toast(t(autoOn() ? 'set.offlineClearedAuto' : 'set.offlineCleared'), 6000);
     }
     if (a?.dataset.ik === 'autoOn' || a?.dataset.ik === 'autoOff') {
       const v = a.dataset.ik === 'autoOn';
       if (v === autoOn()) return;
       setAuto(v); drawSettings();
-      toast(v ? 'We bewaren de liedjes van je bands op dit apparaat.' : 'Uit. De offline kopieën van al je bands zijn gewist.', 5000);
+      toast(t(v ? 'set.offlineOn' : 'set.offlineOff'), 5000);
       return;
     }
     if (a?.dataset.ik === 'offline') {
-      if (!navigator.serviceWorker?.controller) { toast('Offline werken kan hier niet (alleen via https, na één keer herladen).', 6000); return }
+      if (!navigator.serviceWorker?.controller) { toast(t('set.offlineUnavailable'), 6000); return }
       a.disabled = true;
       await refreshNext();
       a.disabled = false;
-      if (autoOn() && offlineSummary().includes('Klaar voor offline')) toast('De liedjes van deze band staan klaar voor offline gebruik.', 5000, 'nod');
+      if (autoOn() && offlineSummary().includes('Klaar voor offline')) toast(t('set.offlineReady'), 5000, 'nod');
     }
     if (a?.dataset.ik === 'widths') {
       const w = load<Record<string, number>>('akkoord.widths', {});
       for (const k of Object.keys(w)) document.documentElement.style.removeProperty(k);
       store('akkoord.widths', {});
       dispatchEvent(new Event('resize'));
-      toast('Standaardbreedtes terug.', 3000);
+      toast(t('set.widthsBack'), 3000);
     }
   });
   on('settings', () => { if (active() && tab === 'instellingen') drawSettings() });

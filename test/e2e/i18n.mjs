@@ -11,6 +11,10 @@
 // - the band's song keeps its text and revisions throughout;
 // - the catalogues are precached for offline use;
 // - nothing overflows at 390 and 1440, in German and in the pseudo-locale.
+// The shell (I07): the rail, the Ik tabs, the Instellingen headings and
+// fields, and the paths the search shows (Ich → Einstellungen → …) follow the
+// language; so do the song list and song bar, Ik → Agenda and Overleg (side,
+// headers, composer). A Dutch member keeps the Dutch shell, word for word.
 // usage: node test/e2e/i18n.mjs <baseURL> <setupInvite> <direct> <direct> <direct>   (see runner.mjs)
 import { readFileSync, mkdirSync } from 'node:fs';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
@@ -39,6 +43,10 @@ const fits = (p, sel) => p.ev(`const box=document.querySelector(${JSON.stringify
   const bad=[...box.querySelectorAll('button,label,summary,h2,h3')].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1).map(e=>e.textContent.trim().slice(0,30));
   return bad.length?bad:true`);
 
+/** The element's own text (not its icons or badges), as the shell translates it. */
+const own = sel => `[...(document.querySelector(${JSON.stringify(sel)})?.childNodes??[])].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim()`;
+const typeQ = q => `const i=document.querySelector('#srch input');i.value=${JSON.stringify(q)};i.dispatchEvent(new Event('input',{bubbles:true}))`;
+
 try {
   // ---------- the first member: a Dutch browser, Dutch as before ----------
   let A = await page();
@@ -52,6 +60,12 @@ try {
   await A.go('/ik/instellingen');
   check(await A.until(`return document.getElementById('langH')?.textContent==='Taal'&&document.querySelector('[data-lang=""].on')?.textContent.includes('Nederlands')`), 'Dutch member: Instellingen → Taal, automatic (Nederlands)');
   check(!(await A.ev(`return !!document.getElementById('langMachine')`)), 'Dutch: no machine-translation note');
+  {
+    const nl = cat('nl');
+    check(await A.ev(`return ${own('[data-nav=liedjes]')}==='Liedjes'&&${own('[data-nav=ik]')}==='Ik'&&${own('#ikTabs [data-tab=instellingen]')}==='Instellingen'&&document.getElementById('railIk').dataset.tip===${JSON.stringify(nl['rail.ikTip'])}`), 'Dutch member: rail and Ik tabs unchanged');
+    check(await A.ev(`const h=[...document.querySelectorAll('#ikSettings h3')].map(e=>e.textContent);return ['Grepen','Blad','Akkoorden','Podium en app','Luisteren','Dit apparaat'].every(x=>h.includes(x))`), 'Dutch member: Instellingen headings unchanged',
+      await A.ev(`return [...document.querySelectorAll('#ikSettings h3')].map(e=>e.textContent)`));
+  }
   // Anna's Dutch recovery words, used later from an English page.
   await A.go('/ik/account');
   await A.until(`return !!document.getElementById('generate')`);
@@ -167,6 +181,47 @@ try {
     check(await B.until(`return document.documentElement.lang==='en'&&document.getElementById('langH')?.textContent==='Language'`, 12000), 'back to automatic: English from the browser');
   }
 
+  // ---------- the shell in the member's language (I07) ----------
+  for (const lang of ['de', 'en', 'fr']) {
+    const P = members[lang], c = cat(lang);
+    await P.size(1440, 900);
+    await P.go(`/liedjes/${song.id}`);
+    check(await P.until(`return ${own('[data-nav=liedjes]')}===${JSON.stringify(c['rail.liedjes'])}&&${own('[data-nav=planner]')}===${JSON.stringify(c['rail.planner'])}&&${own('[data-nav=overleg]')}===${JSON.stringify(c['rail.overleg'])}&&${own('[data-nav=ik]')}===${JSON.stringify(c['rail.ik'])}`), `${lang}: the rail`,
+      await P.ev(`return [...document.querySelectorAll('nav.rail [data-nav]')].map(a=>a.textContent.trim())`));
+    check(await P.ev(`return document.querySelector('nav.rail').ariaLabel===${JSON.stringify(c['rail.main'])}&&document.getElementById('railIk').dataset.tip===${JSON.stringify(c['rail.ikTip'])}&&${own('#railMore')}===${JSON.stringify(c['rail.more'])}`), `${lang}: rail label, tips and ${c['rail.more']}`);
+    check(await P.until(`return document.getElementById('sFind').placeholder===${JSON.stringify(c['songs.findPh'])}&&document.querySelector('#sFilter [data-f=""]')?.textContent===${JSON.stringify(c['songs.all'])}&&document.querySelector('#sFilter [data-f=oefenen]')?.textContent.startsWith(${JSON.stringify(c['songs.stOefenen'])})`), `${lang}: the song list and its status filters`,
+      await P.ev(`return [document.getElementById('sFind').placeholder,document.getElementById('sFilter').textContent]`));
+    check(await P.until(`return document.querySelector('#sState .k')?.textContent===${JSON.stringify(c['songs.status'])}&&${own('#sStage')}===${JSON.stringify(c['songs.stage'])}&&document.getElementById('sStage').dataset.tip===${JSON.stringify(c['songs.stageTip'])}&&${own('#sPrint')}===${JSON.stringify(c['songs.print'])}`), `${lang}: the song bar (Status, ${c['songs.stage']}, ${c['songs.print']})`);
+    check(await P.ev(`return document.getElementById('sAdd').ariaLabel===${JSON.stringify(c['songs.addLabel'])}&&${own('#sAdd')}===${JSON.stringify(c['songs.add'])}`), `${lang}: "+ ${c['songs.add']}"`);
+    // Ik: tabs, Instellingen headings and fields.
+    await P.go('/ik/instellingen');
+    check(await P.until(`return ${own('#ikTabs [data-tab=instellingen]')}===${JSON.stringify(c['menu.settings'])}&&${own('#ikTabs [data-tab=agenda]')}===${JSON.stringify(c['rail.agenda'])}&&${own('#ikTabs [data-tab=profiel]')}===${JSON.stringify(c['ik.tabProfiel'])}&&document.querySelector('#ikSettings h2')?.textContent===${JSON.stringify(c['menu.settings'])}`), `${lang}: Ik tabs and the Instellingen title`);
+    const heads = [c['rail.grepen'], c['songs.sheetLabel'], c['set.chords'], c['set.stageApp'], c['set.listen'], c['set.device'], c['set.notifyH']];
+    check(await P.until(`const h=[...document.querySelectorAll('#ikSettings h3')].map(e=>e.textContent);return ${JSON.stringify(heads)}.every(x=>h.includes(x))`), `${lang}: Instellingen headings`,
+      await P.ev(`return [...document.querySelectorAll('#ikSettings h3')].map(e=>e.textContent)`));
+    check(await P.ev(`return document.title.startsWith(${JSON.stringify(c['menu.settings'])})&&document.querySelector('[data-field=stageLight]>span')?.textContent.startsWith(${JSON.stringify(c['set.stageLight'])})&&document.querySelector('[data-set=theme][data-v=dark]')?.textContent===${JSON.stringify(c['set.dark'])}`), `${lang}: fields and options (${c['set.stageLight']}, ${c['set.dark']})`);
+    if (lang === 'de') for (const [w, h] of [[390, 844], [1440, 900]]) { await P.size(w, h); check(await fits(P, '#ikSettings') === true, `de: Einstellungen fit at ${w}`, await fits(P, '#ikSettings')); await shot(P, `de-instellingen-${w}`) }
+    await P.size(1440, 900);
+    // The search shows the path as it reads on screen.
+    await P.click('#srchBtn');
+    await P.until(`return !document.getElementById('srch').hidden`);
+    await P.ev(typeQ(c['set.stageLight']));
+    const path = [c['rail.ik'], c['menu.settings'], c['set.stageApp']].join(' → ');
+    check(await P.until(`const o=[...document.querySelectorAll('#srch .sropt')].find(o=>o.querySelector('b')?.textContent===${JSON.stringify(c['set.stageLight'])});return document.querySelector('#srch h3')?.textContent===${JSON.stringify(c['search.places'])}&&o?.querySelector('.small')?.textContent===${JSON.stringify(path)}`), `${lang}: the search finds "${c['set.stageLight']}" at ${path}`,
+      await P.ev(`return document.getElementById('srList')?.textContent`));
+    await P.ev(`document.querySelector('#srch input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+    // Ik → Agenda.
+    await P.go('/ik/agenda');
+    check(await P.until(`return document.querySelector('#ikAgenda h2')?.textContent===${JSON.stringify(c['agenda.mine'])}&&(!!document.querySelector('#ikAgenda .agList')||document.getElementById('agBody')?.textContent===${JSON.stringify(c['agenda.nothing'])})`), `${lang}: ${c['agenda.mine']}`,
+      await P.ev(`return document.getElementById('ikAgenda')?.textContent.slice(0,200)`));
+    // Overleg: the side, a channel's header and the composer.
+    await P.go('/overleg');
+    check(await P.until(`const h=[...document.querySelectorAll('#vTalk .tkside h4')].map(e=>e.textContent.trim());return h.includes(${JSON.stringify(c['talk.channels'])})&&h.includes(${JSON.stringify(c['talk.topics'])})&&document.getElementById('tTopics')?.textContent.includes(${JSON.stringify(c['talk.topicsAndProposals'])})`), `${lang}: Overleg side`,
+      await P.ev(`return [...document.querySelectorAll('#vTalk .tkside h4')].map(e=>e.textContent.trim())`));
+    check(await P.until(`const ta=document.querySelector('#vTalk .cvf textarea');return !!ta&&ta.placeholder.startsWith(${JSON.stringify(c['talk.messageTo'].split('{name}')[0])})&&document.querySelector('#vTalk .cvsend')?.ariaLabel===${JSON.stringify(c['talk.send'])}&&document.querySelector('#vTalk [data-a=people] .lbl')?.textContent.trim()===${JSON.stringify(c['talk.readers'])}`), `${lang}: a channel's header and composer`);
+    await shot(P, `${lang}-overleg-1440`);
+  }
+
   // ---------- the band's song is untouched ----------
   check(await revs() === before.revs && (await call(A, 'GET', `/api/songs/${song.id}`)).j?.body === before.body, 'the song: same text, no new revision', { revs: await revs() });
 
@@ -194,6 +249,9 @@ try {
       await X.go('/ik/account');
       check(await X.until(`return /^\\[/.test(document.querySelector('#restore summary')?.textContent||'')`) && await fits(X, '#ikAccount') === true, `xx: Account herstellen fits at ${w}`, await fits(X, '#ikAccount'));
       await shot(X, `xx-account-${w}`);
+      await X.go('/ik/instellingen');
+      check(await X.until(`return /^\\[/.test(document.querySelector('#ikSettings h3')?.textContent||'')&&/^\\[/.test(${own('#ikTabs [data-tab=instellingen]')})`) && await fits(X, '#ikSettings') === true, `xx: Instellingen fits at ${w}`, await fits(X, '#ikSettings'));
+      await shot(X, `xx-instellingen-${w}`);
       await X.go('/');
     }
   }
