@@ -38,12 +38,6 @@ type server struct {
 	catalogueHTTP *http.Client
 	catalogueFree func(string) (uint64, bool)
 	catRemote     remoteCatalogue
-
-	// The admin connection test (netcheck.go); tests point it elsewhere.
-	probeClient *http.Client
-	probeBase   func(host string) string
-	probing     sync.Mutex
-
 	catRoute      catalogueRoute
 	leads         stageLeads
 	presenting    bandSessions
@@ -69,6 +63,8 @@ type server struct {
 	// optional ffmpeg (ffmpeg.go, recjobs.go): "" disables the server derivations
 	ff        tools
 	jobs      *jobRunner
+	rates     rateCache  // measured job rates for members' estimates (procview.go)
+	retries   retryLimit // members' retries of failed derivations
 	transfers *jobRunner
 	parts     *jobRunner
 	stems     *stemsBridge

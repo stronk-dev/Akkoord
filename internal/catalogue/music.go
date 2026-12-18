@@ -88,7 +88,7 @@ var copies = map[string]copyTable{
 	}},
 }
 
-func ingest(ctx context.Context, tx *sql.Tx, t copyTable, r io.Reader, tr *tracker) error {
+func ingest(ctx context.Context, tx *sql.Tx, t copyTable, r io.Reader) error {
 	stmt, err := tx.PrepareContext(ctx, t.insert)
 	if err != nil {
 		return err
@@ -99,9 +99,8 @@ func ingest(ctx context.Context, tx *sql.Tx, t copyTable, r io.Reader, tr *track
 	for scanner.Scan() {
 		f := strings.SplitN(scanner.Text(), "\t", t.count+1)
 		if len(f) < t.count {
-			return formatError("incomplete MusicBrainz row")
+			return errors.New("incomplete MusicBrainz row")
 		}
-		tr.row()
 		if args := t.args(f); args != nil {
 			if _, err = stmt.ExecContext(ctx, args...); err != nil {
 				return err
@@ -111,7 +110,7 @@ func ingest(ctx context.Context, tx *sql.Tx, t copyTable, r io.Reader, tr *track
 	return scanner.Err()
 }
 
-func music(ctx context.Context, tx *sql.Tx, archive io.Reader, scope string, t *tracker) error {
+func music(ctx context.Context, tx *sql.Tx, archive io.Reader, scope string) error {
 	if _, err := tx.ExecContext(ctx, scratchSchema); err != nil {
 		return err
 	}
@@ -134,20 +133,15 @@ func music(ctx context.Context, tx *sql.Tx, archive io.Reader, scope string, t *
 			continue
 		}
 		if seen[name] {
-			return formatError("duplicate MusicBrainz table")
+			return errors.New("duplicate MusicBrainz table")
 		}
-		t.table(name)
-		if err := ingest(ctx, tx, spec, tr, t); err != nil {
+		if err := ingest(ctx, tx, spec, tr); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 		seen[name] = true
 	}
 	if len(seen) != len(copies) {
-		return formatError("missing MusicBrainz core tables")
-	}
-	t.phase("merge", t.written(), 0)
-	if testMerge != nil {
-		testMerge(ctx, t.files)
+		return errors.New("missing MusicBrainz core tables")
 	}
 	merge := mergeSchema
 	if scope == "links" {
@@ -156,24 +150,14 @@ func music(ctx context.Context, tx *sql.Tx, archive io.Reader, scope string, t *
 	if _, err := tx.ExecContext(ctx, merge); err != nil {
 		return err
 	}
-	t.phase("index", t.written(), 0)
 	_, err := tx.ExecContext(ctx, indexSchema)
 	return err
 }
-
-// The archive's uncompressed size is unknown; progress counts the
-// compressed bytes read, which is honest and ends at 100 %.
-// testMerge stands in for a long merge in tests. Nil in production.
-var testMerge func(ctx context.Context, files []string)
-
-func importMusic(ctx context.Context, tx *sql.Tx, path, scope string, t *tracker) error {
+func importMusic(ctx context.Context, tx *sql.Tx, path, scope string) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	if info, err := f.Stat(); err == nil {
-		t.phase("import", 0, info.Size())
-	}
-	return music(ctx, tx, bzip2.NewReader(bufio.NewReaderSize(counting{f, t}, 1<<20)), scope, t)
+	return music(ctx, tx, bzip2.NewReader(f), scope)
 }

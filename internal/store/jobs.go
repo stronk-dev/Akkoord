@@ -31,6 +31,7 @@ type Job struct {
 	JobSpec
 	ID, Attempt, Failures, Result int64
 	State, RunnerID, Error        string
+	Reason                        string // the last failure's code (FailReasons)
 }
 
 var ErrLease = errors.New("job lease lost")
@@ -62,12 +63,12 @@ type LocalRunner struct {
 	Worker bool
 }
 
-const jobColumns = `id, workspace_id, coalesce(recording_id,0), coalesce(media_id,0), kind, chapter, spec_json, state, runner_id, attempt, failures, result, error`
+const jobColumns = `id, workspace_id, coalesce(recording_id,0), coalesce(media_id,0), kind, chapter, spec_json, state, runner_id, attempt, failures, result, error, reason`
 
 func scanJob(row interface{ Scan(...any) error }) (Job, error) {
 	var j Job
 	var spec string
-	if err := row.Scan(&j.ID, &j.Workspace, &j.Recording, &j.Media, &j.Kind, &j.Chapter, &spec, &j.State, &j.RunnerID, &j.Attempt, &j.Failures, &j.Result, &j.Error); err != nil {
+	if err := row.Scan(&j.ID, &j.Workspace, &j.Recording, &j.Media, &j.Kind, &j.Chapter, &spec, &j.State, &j.RunnerID, &j.Attempt, &j.Failures, &j.Result, &j.Error, &j.Reason); err != nil {
 		return j, err
 	}
 	return j, json.Unmarshal([]byte(spec), &j.Input)
@@ -233,6 +234,8 @@ func ReasonOf(msg string) string {
 		return msg
 	case "disk full":
 		return "disk"
+	case "unreadable input":
+		return "decode"
 	}
 	return "other"
 }
@@ -370,4 +373,125 @@ func (s *Store) RetryJob(ctx context.Context, id int64, a Actor, kinds []string)
 		}
 		return s.logTx(ctx, tx, a, "job_retry", strconv.FormatInt(id, 10), kind)
 	})
+}
+
+// ActiveJob is a queued or running derivation with what an estimate needs.
+// Units are seconds of media: measured at the claim, else the subject's
+// current duration.
+type ActiveJob struct {
+	Job
+	Units     float64
+	StartedAt int64
+	Mode      string // job_placement mode, "" for a kind without a row
+}
+
+// ActiveJobs lists the derivations that wait or run on any lane, running
+// first, then in arrival order. Partijen and storage transfers have their
+// own lanes and are left out.
+func (s *Store) ActiveJobs(ctx context.Context) ([]ActiveJob, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+jobColumns+`,
+ CASE WHEN state='leased' AND units>0 THEN units ELSE coalesce((SELECT duration FROM recordings WHERE id=jobs.recording_id),(SELECT duration FROM media WHERE id=jobs.media_id),0) END,
+ started_at, coalesce((SELECT mode FROM job_placement p WHERE p.kind=jobs.kind),'')
+ FROM jobs WHERE state IN ('queued','leased') AND kind NOT IN ('parts','storage')
+ ORDER BY state='leased' DESC, created_at, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ActiveJob
+	for rows.Next() {
+		var a ActiveJob
+		var spec string
+		if err := rows.Scan(&a.ID, &a.Workspace, &a.Recording, &a.Media, &a.Kind, &a.Chapter, &spec, &a.State, &a.RunnerID, &a.Attempt, &a.Failures, &a.Result, &a.Error, &a.Reason,
+			&a.Units, &a.StartedAt, &a.Mode); err != nil {
+			return nil, err
+		}
+		json.Unmarshal([]byte(spec), &a.Input)
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// JobSample is one finished run: how long it took and how many seconds of
+// media it covered.
+type JobSample struct {
+	RanMS int64
+	Units float64
+}
+
+// JobSamples returns the last 50 successful runs of each derivation kind.
+func (s *Store) JobSamples(ctx context.Context) (map[string][]JobSample, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT kind,ran_ms,units FROM (SELECT kind,ran_ms,units,
+ row_number() OVER (PARTITION BY kind ORDER BY updated_at DESC,id DESC) AS n
+ FROM jobs WHERE state='done' AND ran_ms>0 AND kind NOT IN ('parts','storage')) WHERE n<=50`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]JobSample{}
+	for rows.Next() {
+		var k string
+		var x JobSample
+		if err := rows.Scan(&k, &x.RanMS, &x.Units); err != nil {
+			return nil, err
+		}
+		out[k] = append(out[k], x)
+	}
+	return out, rows.Err()
+}
+
+// MediaJobs lists the derivations of media items that wait, run or
+// failed, for the album's per-item state.
+func (s *Store) MediaJobs(ctx context.Context, ids []int64) ([]Job, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	b, _ := json.Marshal(ids)
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+jobColumns+` FROM jobs WHERE media_id IN (SELECT value FROM json_each(?))
+ AND kind IN ('mprep','mstream') AND state IN ('queued','leased','failed') ORDER BY id`, string(b))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var js []Job
+	for rows.Next() {
+		j, err := scanJob(rows)
+		if err != nil {
+			return nil, err
+		}
+		js = append(js, j)
+	}
+	return js, rows.Err()
+}
+
+// MemberRetryKinds are the automatic derivations a recording's uploader and
+// helpers may start again. Exports and publishing have their own buttons.
+var MemberRetryKinds = []string{"probe", "peaks", "proxy", "short", "mprep", "mstream"}
+
+// RetrySubjectJob queues one failed derivation of a recording or a media
+// item again, for the subject's current revision only. ErrStale when there
+// is no such failed job (already queued, finished, or made for an older
+// revision). A media item loses its failure mark so it can be processed.
+func (s *Store) RetrySubjectJob(ctx context.Context, ws, rec, media int64, kind string, kinds []string) (int64, error) {
+	if !slices.Contains(MemberRetryKinds, kind) || !slices.Contains(kinds, kind) {
+		return 0, ErrStale
+	}
+	var id int64
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, `UPDATE jobs AS j SET state='queued',failures=0,error='',reason='',runner_id='',lease_until=0,not_before=0,updated_at=?
+ WHERE workspace_id=? AND recording_id IS ? AND media_id IS ? AND kind=? AND chapter='' AND state='failed' AND `+jobPermitted("j")+`
+ AND (coalesce(json_extract(spec_json,'$.rev'),0)=0 OR EXISTS(SELECT 1 FROM recordings WHERE id=j.recording_id AND rev=json_extract(j.spec_json,'$.rev')))
+ RETURNING id`, nowMS(), ws, nullable(rec), nullable(media), kind).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrStale
+		}
+		if err != nil {
+			return err
+		}
+		if media != 0 {
+			_, err = tx.ExecContext(ctx, `UPDATE media SET error='',state=CASE WHEN state='failed' THEN 'processing' ELSE state END WHERE id=? AND workspace_id=?`, media, ws)
+		}
+		return err
+	})
+	return id, err
 }

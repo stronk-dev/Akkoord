@@ -74,11 +74,7 @@ func TestServiceLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.HTTP = serviceHTTP(t)
-	// Run starts each pass's builds in their own goroutines and waits for
-	// them on exit: wait for it before the directory goes.
-	ran := make(chan struct{})
-	go func() { s.Run(ctx); close(ran) }()
-	defer func() { cancel(); <-ran }()
+	go s.Run(ctx)
 	q := Query{Rev: 3, Artist: "De Proefband", Title: "Maan in mei"}
 	if _, code := call(t, s, "records", q); code != "unavailable" {
 		t.Fatal("answered before configure", code)
@@ -209,17 +205,6 @@ func TestServiceBudget(t *testing.T) {
 	m := s.manager()
 	if err := m.Refresh(t.Context(), true); err == nil || !strings.Contains(err.Error(), "insufficient") {
 		t.Fatal("build beyond the catalogue budget", err)
-	}
-	// The worker's status lane carries the cause and the progress, so the
-	// app shows a worker-built index like a local one.
-	b, code := s.Handle(t.Context(), "status", []byte("{}"))
-	var st Status
-	if code != "" || json.Unmarshal(b, &st) != nil {
-		t.Fatal(code, string(b))
-	}
-	d := st.Datasets[0]
-	if d.Cause != "space" || !strings.Contains(d.Error, "Onvoldoende vrije ruimte") || d.Progress == nil || d.Progress.Phase != "resolve" || d.Progress.Steps != 7 {
-		t.Fatalf("%+v %+v", d, d.Progress)
 	}
 }
 

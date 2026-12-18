@@ -38,6 +38,7 @@ import (
 //	GET    /api/media/{id}                 one item
 //	GET    /api/media/{id}/file?v=t|d|o|p|s[&dl=1]   thumb, display, original, poster, playback
 //	DELETE /api/media/{id}
+//	POST   /api/media/{id}/retry           the uploader: a failed step again (procview.go)
 //	POST   /api/media/share                {ids} my tray items to the band
 //	PUT    /api/media/night?night=KEY      {aanhang?, cover?}  lids
 //	GET    /api/media/marks?recording=ID   photos on a recording's or take's timeline
@@ -63,6 +64,7 @@ func (s *server) mediaRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/media/{id}/complete", h(s.completeMedia))
 	mux.Handle("PUT /api/media/{id}/poster", h(s.putPoster))
 	mux.Handle("GET /api/media/{id}/file", h(s.mediaFile))
+	mux.Handle("POST /api/media/{id}/retry", h(s.retryMedia))
 	mux.HandleFunc("GET /m/{ws}/{id}/{v}", s.signedMedia)
 }
 
@@ -195,6 +197,7 @@ type mediaView struct {
 	Mine      bool              `json:"mine,omitempty"`
 	Shared    bool              `json:"shared,omitempty"`
 	CanDelete bool              `json:"can_delete,omitempty"`
+	Work      *jobView          `json:"work,omitempty"` // processing that waits, runs or (uploader only) failed (procview.go)
 }
 
 func (s *server) mview(v *viewer, it store.Media) mediaView {
@@ -302,6 +305,8 @@ func (s *server) listMedia(w http.ResponseWriter, r *http.Request) {
 		seen = append(seen, it)
 		items = append(items, s.mview(v, it))
 	}
+	s.mediaWork(ctx, v, tray)
+	s.mediaWork(ctx, v, items)
 	night := map[string]any{"key": n.Key(), "day": n.Day, "part": n.Part, "event": n.Event, "aanhang": ni.Aanhang}
 	if c := coverOf(seen, ni.Cover); c != nil {
 		night["cover"] = c.ID
@@ -445,7 +450,9 @@ func (s *server) item(w http.ResponseWriter, r *http.Request) (store.Media, *vie
 
 func (s *server) getMedia(w http.ResponseWriter, r *http.Request) {
 	if it, v, ok := s.item(w, r); ok {
-		writeJSON(w, http.StatusOK, s.mview(v, it))
+		out := []mediaView{s.mview(v, it)}
+		s.mediaWork(r.Context(), v, out)
+		writeJSON(w, http.StatusOK, out[0])
 	}
 }
 
@@ -1461,11 +1468,7 @@ func (s *server) runMediaJob(ctx context.Context, q *job) error {
 		}
 		out := staged(mStream(it.ID))
 		total := max(it.Duration, 1)
-		err = s.ff.streamCopy(ctx, orig, out+".part", vm, func(sec float64) {
-			s.jobs.mu.Lock()
-			q.Progress = math.Round(min(sec/total, 1)*1000) / 1000
-			s.jobs.mu.Unlock()
-		})
+		err = s.ff.streamCopy(ctx, orig, out+".part", vm, func(sec float64) { s.progress(q, sec/total) })
 		if err != nil {
 			os.Remove(out + ".part")
 			if ctx.Err() != nil {

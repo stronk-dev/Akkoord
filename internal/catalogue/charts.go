@@ -43,7 +43,7 @@ func progression(tokens []string) string {
 	}
 	return strings.Join(out, " ")
 }
-func chordonomicon(ctx context.Context, tx *sql.Tx, r io.Reader, t *tracker) error {
+func chordonomicon(ctx context.Context, tx *sql.Tx, r io.Reader) error {
 	if _, err := tx.ExecContext(ctx, "CREATE TABLE charts(spotify TEXT PRIMARY KEY,id TEXT,chords TEXT) WITHOUT ROWID"); err != nil {
 		return err
 	}
@@ -66,7 +66,7 @@ func chordonomicon(ctx context.Context, tx *sql.Tx, r io.Reader, t *tracker) err
 		begin := reader.InputOffset()
 		row, err := reader.Read()
 		if limit.N == 0 && reader.InputOffset()-begin >= maxRow {
-			return formatError("oversized Chordonomicon row")
+			return errors.New("oversized Chordonomicon row")
 		}
 		if errors.Is(err, io.EOF) {
 			return nil
@@ -81,16 +81,15 @@ func chordonomicon(ctx context.Context, tx *sql.Tx, r io.Reader, t *tracker) err
 			}
 			for _, col := range []string{"spotify_song_id", "id", "chords"} {
 				if _, ok := cols[col]; !ok {
-					return formatError("unknown Chordonomicon schema")
+					return errors.New("unknown Chordonomicon schema")
 				}
 			}
 			header = true
 			continue
 		}
 		if len(row) != len(cols) {
-			return formatError("invalid Chordonomicon row")
+			return errors.New("invalid Chordonomicon row")
 		}
-		t.row()
 		sp := row[cols["spotify_song_id"]]
 		if !spotifyID.MatchString(sp) {
 			continue
@@ -117,7 +116,7 @@ func jam(file *zip.File) (artist, title, sequence string, err error) {
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, 2<<20+1))
 	if err != nil || len(b) > 2<<20 {
-		return "", "", "", formatError("invalid JAMS file")
+		return "", "", "", errors.New("invalid JAMS file")
 	}
 	var data struct {
 		Meta        struct{ Artist, Title string } `json:"file_metadata"`
@@ -158,7 +157,7 @@ func jam(file *zip.File) (artist, title, sequence string, err error) {
 	}
 	return "", "", "", nil
 }
-func choco(ctx context.Context, tx *sql.Tx, path string, t *tracker) error {
+func choco(ctx context.Context, tx *sql.Tx, path string) error {
 	archive, err := zip.OpenReader(path)
 	if err != nil {
 		return err
@@ -168,13 +167,7 @@ func choco(ctx context.Context, tx *sql.Tx, path string, t *tracker) error {
 		return err
 	}
 	var size uint64
-	var total int64
 	for _, f := range archive.File {
-		total += int64(f.CompressedSize64)
-	}
-	t.phase("import", 0, total)
-	for _, f := range archive.File {
-		t.add(int64(f.CompressedSize64))
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -184,7 +177,7 @@ func choco(ctx context.Context, tx *sql.Tx, path string, t *tracker) error {
 		}
 		size += f.UncompressedSize64
 		if size > 6<<30 {
-			return formatError("JAMS extraction limit reached")
+			return errors.New("JAMS extraction limit reached")
 		}
 		artist, title, seq, err := jam(f)
 		if err != nil {
@@ -193,24 +186,20 @@ func choco(ctx context.Context, tx *sql.Tx, path string, t *tracker) error {
 		if seq == "" {
 			continue
 		}
-		t.row()
 		if _, err = tx.ExecContext(ctx, "INSERT INTO charts VALUES(?,?,?,?)", m[1]+"/"+m[2], artist, title, seq); err != nil {
 			return err
 		}
 	}
 	return nil
 }
-func importCharts(ctx context.Context, tx *sql.Tx, id, path string, t *tracker) error {
+func importCharts(ctx context.Context, tx *sql.Tx, id, path string) error {
 	if id == "choco" {
-		return choco(ctx, tx, path, t)
+		return choco(ctx, tx, path)
 	}
 	f, err := os.Open(path)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	if info, err := f.Stat(); err == nil {
-		t.phase("import", 0, info.Size())
-	}
-	return chordonomicon(ctx, tx, counting{f, t}, t)
+	return chordonomicon(ctx, tx, f)
 }

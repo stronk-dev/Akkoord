@@ -7,20 +7,20 @@
       "Beheerders: de verwerker kan nu ook de ingekorte versie, de download van één hoofdstuk en de takes van Selectie publiceren maken. Onder Beheer → Verwerking kies je ook voor deze taken waar ze draaien.",
       "Bij publiceren komt elke take binnen zodra hij klaar is. Valt de verwerker halverwege weg, dan maakt hij daarna alleen de takes die nog ontbreken.",
       "Heeft de server zelf geen ffmpeg maar de verwerker wel, dan maakt de server gewoon de ingekorte versie en de takes; je browser hoeft dat niet meer te doen."
-    ]
-  },
-  {
-    "id": "2026-12-18-catalogus-voortgang",
+      ]
+    },
+    {
+    "id": "2026-12-18-verwerking",
     "date": "2026-12-18",
-    "title": "Muziekcatalogus: zien hoe ver hij is, en waarom iets niet lukt",
+    "title": "Zien wat er met je opname, foto of video gebeurt",
     "items": [
-      "Beheer toont per bron in welke stap het bijwerken zit, met een balk, de gelezen bytes en regels, sinds wanneer, en alleen bij downloaden en importeren een schatting van de resterende tijd. Zolang er iets bezig is ververst de kaart elke 10 seconden.",
-      "De bronnen worden los van elkaar en tegelijk bijgewerkt: de akkoorden hoeven niet meer op MusicBrainz te wachten. Er is geen tijdslimiet meer; alleen een download die een kwartier niets binnenkrijgt stopt en gaat de volgende keer verder.",
-      "Lukt het niet, dan staat er waarom: de server vindt of bereikt een bron niet, de beveiligde verbinding faalt, de download is beschadigd of er is te weinig ruimte.",
-      "Nieuw in Server inrichten: Verbinding testen. Op jouw verzoek probeert de server één keer elke vaste bron die hij mag bereiken, en meldt per bron of hij bereikbaar is of waarom niet."
-    ]
-  },
-  {
+      "Op de pagina van een opname staat onder de speler ‘Verwerking’: per stap (golfvorm, luisterkopie, ingekorte versie) of hij wacht, bezig is, klaar is of mislukte. Beweeg over een stap voor wat hij maakt.",
+      "Waar de server genoeg ervaring mee heeft, zie je ongeveer hoe lang het nog duurt. Zonder die ervaring staat er geen tijd.",
+      "Lukte een stap niet, dan staat er waarom in gewone woorden, en kunnen jij en wie meekijkt het opnieuw proberen. Bandleden zien wie dat kan. In de bibliotheek staat dan ‘Mislukt’ bij jouw opname, en ‘Verwerken’ zolang de server nog bezig is.",
+      "Bij foto's en video's zie je in je eigen uploads en in de grote weergave hoe het met de videokopie gaat. Een mislukte videokopie zie je nu ook, met Opnieuw proberen; delen kan gewoon, het origineel speelt al."
+      ]
+    },
+    {
     "id": "2026-12-18-plan-meldingen",
     "date": "2026-12-18",
     "title": "Meldingen over het plan van je band",
