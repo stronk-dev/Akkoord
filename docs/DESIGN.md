@@ -2406,8 +2406,8 @@ Tests: Go `TestMediatedEvening`, `TestMediationLimits`; e2e `bemiddeling.mjs`.
 
 Band leader's decision, 18 Dec 2026: e-mail is an optional module and a
 server-side exception to AGENTS.md rule 5, like Web Push. Code:
-`internal/mail` (relay client, message builder, the `.eml` sink for test
-instances), `internal/mail/mailtest` (an in-process SMTP relay for tests),
+`internal/mail` (relay client, message builder, the HTML template, the
+`.eml` sink for test instances), `internal/mail/mailtest` (an in-process SMTP relay for tests),
 `internal/server/mail.go` and `mail_http.go`, `internal/store/mail.go`,
 `web/src/app/mail.ts` and `adminmail.ts`. Migration `0093_mail.sql`.
 
@@ -2476,6 +2476,27 @@ approvals. Credentials are untouched; old sessions stay signed in and get a
 security notice (*Mijn apparaten* signs them out) and the address gets a
 security mail.
 
+**Branded mail** (band leader's decision, 18 Dec 2026; replaces "plain text
+only for now"). Every mail is `multipart/alternative`: the `text/plain` part
+first, unchanged, then a `text/html` part rendered from the same fixed,
+catalogue-driven Dutch template data (`internal/mail/html.go`, `mail.Page`:
+preheader, header with the logo and the server's host, heading, paragraphs
+or notices, one button with a plain-link fallback, notes, and a footer with
+the reason, *Kiezen wat je krijgt* and the unsubscribe links). The HTML is
+table-based with inline CSS, at most 600 px wide (a fixed 600 px table for
+Outlook only), with `prefers-color-scheme: dark` overrides, and reads with
+images blocked (alt text on the ink header block). Branding comes from
+`web/brand`: the logo as a 96 px PNG (`akkoord-logo-mail.png`) inside
+`multipart/related` as an inline `cid:` image, the palette, and the fonts'
+fallback stack; no remote fonts, images, styles or tracking pixels, and the
+only links are the server's own. `html/template` escapes every value.
+Security mail (account changes, address confirmation, recovery) keeps its
+own tone (*Beveiliging*) and has no unsubscribe or preferences link.
+Beheer → Server → E-mail → *Voorbeeld van een mail* shows a sample with
+fictional notices (`GET /api/admin/mail/preview`, the logo as a `data:` URL)
+in an `<iframe sandbox srcdoc>` without scripts; *Testmail sturen* sends the
+branded version.
+
 **Logs.** `slog` lines carry the kind, the account id and the outcome class;
 `mail_sent` keeps kind and outcome for 30 days. Never an address, subject,
 token or the relay's answer. The audit log records `mail_relay` (what
@@ -2484,7 +2505,8 @@ switch).
 
 **Test instances.** `-fake-smtp-dir DIR` writes every mail as an `.eml`
 file instead of sending it, with waits of seconds and no quiet hours
-(`test/e2e/mail.mjs`, `mailrecover.mjs`).
+(`test/e2e/mail.mjs`, `mailrecover.mjs`; `eml.mjs` reads the MIME parts and
+renders the HTML part in a page).
 
 ### 10.2b Band transitions (built Dec 2026)
 

@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Branded e-mail (DESIGN §10.15): every mail is now `multipart/alternative`, the unchanged `text/plain` part first, then `text/html` from the same fixed templates (`mail.Page`, `internal/mail/html.go`) in `multipart/related` with the logo as an inline `cid:` PNG (new `web/brand/akkoord-logo-mail.png`, 96 px). No remote fonts, images or tracking; links only to the server. Security mail has no unsubscribe link. New admin route `GET /api/admin/mail/preview` (a sample HTML mail for Beheer's sandboxed preview). No migration.
 - Spotify: when linking is refused or the check call fails, the log now carries Spotify's own error message (`spotify=`), so an operator can tell an unregistered user from other refusals. `deploy/machine.sh ADOPT=stems` no longer writes the runtime folder as the join code.
 
 ## v2026.12.18.4 (2026-12-18)

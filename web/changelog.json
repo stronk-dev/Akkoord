@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-18-mail-huisstijl",
+    "date": "2026-12-18",
+    "title": "Mail van Akkoord in de huisstijl",
+    "items": [
+      "Mail van Akkoord ziet er nu uit als Akkoord: met het logo, de kleuren en één duidelijke knop. Werkt de knop niet, dan staat de link er gewoon onder. De gewone tekstversie zit er nog steeds in.",
+      "Afbeeldingen en lettertypes komen nooit van een andere server en er zitten geen meetpixels in. Ook met afbeeldingen uit of in donkere modus blijft de mail goed leesbaar.",
+      "Onderaan staat waarom je de mail krijgt, waar je kiest wat je krijgt en hoe je je afmeldt. Mail over de beveiliging van je account heeft geen afmeldlink.",
+      "Beheerders: onder Beheer → Server → E-mail zie je bij ‘Voorbeeld van een mail’ hoe een melding eruitziet, en de testmail komt in de nieuwe vorm."
+    ]
+  },
+  {
     "id": "2026-12-18-thuis",
     "date": "2026-12-18",
     "title": "Een thuis zonder band, stoppen met volgen en aanhang worden",

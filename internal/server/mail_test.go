@@ -585,7 +585,7 @@ func TestMailNoticeKinds(t *testing.T) {
 		t.Fatalf("mention mail: %+v", m)
 	}
 	for _, x := range ms[base:] {
-		all := x.msg.Subject + x.msg.Body
+		all := x.msg.Subject + x.msg.Body + htmlOf(t, x)
 		for _, marker := range []string{"ZWEMBAD", "KROKODIL", "PAPEGAAI", "OLIFANT", "GIRAF", "geheim"} {
 			if strings.Contains(all, marker) {
 				t.Fatalf("%s in a mail: %s", marker, all)
@@ -805,4 +805,95 @@ func TestMailAdminSeesAddress(t *testing.T) {
 		t.Fatalf("accounts: %s", mustJSON(page))
 	}
 	_ = e
+}
+
+// htmlOf renders a sent mail's HTML part ("" when it has none).
+func htmlOf(t *testing.T, m sentMail) string {
+	t.Helper()
+	if m.msg.Page == nil {
+		return ""
+	}
+	h, err := mail.RenderHTML(m.msg.Page, "cid:logo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+// Every mail has the branded HTML alternative from the same data: the same
+// links as the text, the logo inline, no remote URLs, an unsubscribe link
+// only in mail someone chose, every value escaped.
+func TestMailHTML(t *testing.T) {
+	e, anna, bas, _ := noticeEnv(t)
+	ctx := context.Background()
+	n := len(e.box.all())
+	want(t, newClient(t, e.ts.URL).do("POST", "/api/mail/recover", map[string]string{"address": "bas@example.org"}, nil), 202)
+	e.box.wait(t, n+1)
+	day := time.Now().AddDate(0, 0, 5).Format(time.DateOnly)
+	var ev store.Event
+	anna.do("POST", "/api/planner/events", map[string]any{"day": day, "part": "avond", "kind": "repetitie", "start": "20:00"}, &ev)
+	anna.do("PUT", "/api/planner/events/"+itoa(ev.ID), map[string]any{"day": day, "part": "avond", "kind": "repetitie", "start": "21:00", "rev": ev.Rev}, nil)
+	e.later(t, time.Now().Add(time.Minute))
+	e.m.round(ctx)
+	all := e.box.wait(t, n+2)
+	hrefRe := regexp.MustCompile(`href="([^"]+)"`)
+	kinds := map[string]bool{}
+	for _, m := range all {
+		p := m.msg.Page
+		if p == nil {
+			t.Fatalf("no HTML alternative: %q", m.msg.Subject)
+		}
+		h := htmlOf(t, m)
+		if len(p.Logo) == 0 || !strings.Contains(h, `src="cid:logo"`) || !strings.Contains(h, "akkoord.example") {
+			t.Fatalf("%q: no logo or server name", m.msg.Subject)
+		}
+		for _, x := range hrefRe.FindAllStringSubmatch(h, -1) {
+			u := strings.ReplaceAll(x[1], "&amp;", "&")
+			if !strings.HasPrefix(u, "https://akkoord.example/") {
+				t.Fatalf("%q: a link to another host: %s", m.msg.Subject, u)
+			}
+			if strings.Contains(u, "/m/") && !strings.Contains(m.msg.Body, u) {
+				t.Fatalf("%q: an HTML link the text lacks: %s", m.msg.Subject, u)
+			}
+		}
+		chosen := m.msg.Unsubscribe != ""
+		test := m.msg.Subject == "Testmail van Akkoord"
+		if strings.Contains(h, "/m/u/") != chosen || p.Security != (!chosen && !test) {
+			t.Fatalf("%q: unsubscribe link in HTML %v, chosen %v", m.msg.Subject, strings.Contains(h, "/m/u/"), chosen)
+		}
+		if p.Action != nil && !strings.Contains(m.msg.Body, p.Action.URL) && !strings.HasSuffix(p.Action.URL, "/beheer") {
+			t.Fatalf("%q: the button's link is not in the text: %s", m.msg.Subject, p.Action.URL)
+		}
+		if strings.Contains(m.msg.Subject, "Inloggen") {
+			kinds["recover"] = p.Action != nil && strings.Contains(p.Action.URL, "/m/h/")
+		}
+		if strings.Contains(m.msg.Subject, "Bevestig") {
+			kinds["verify"] = p.Action != nil && strings.Contains(p.Action.URL, "/m/v/")
+		}
+		if m.msg.Subject == "Testmail van Akkoord" {
+			kinds["test"] = true
+		}
+		if chosen {
+			kinds["notice"] = strings.Contains(h, "Kiezen wat je krijgt") && strings.Contains(h, "De Wolven")
+		}
+	}
+	if !kinds["recover"] || !kinds["verify"] || !kinds["test"] || !kinds["notice"] {
+		t.Fatalf("mails seen: %v", kinds)
+	}
+	// A band name with markup is escaped in the HTML.
+	a, _ := e.st.MailAddress(ctx, accountOf(t, bas))
+	msg := e.m.noticeMail(ctx, e.m.settings(ctx), a, []*Alert{{Kind: "events", Title: `<script>alert("x")</script> 'Wolven'`, Body: "De repetitie is verplaatst", Path: "/vandaag"}})
+	h := htmlOf(t, sentMail{msg: msg})
+	if strings.Contains(h, "<script") || strings.Contains(h, `"x"`) || !strings.Contains(h, "&lt;script&gt;alert(&#34;x&#34;)&lt;/script&gt; &#39;Wolven&#39;") {
+		t.Fatalf("not escaped:\n%s", h)
+	}
+	// Beheer's preview: a sample with the logo as a data: URL, for admins only.
+	var pv struct{ HTML string }
+	want(t, anna.do("GET", "/api/admin/mail/preview", nil, &pv), 200)
+	if !strings.Contains(pv.HTML, `src="data:image/png;base64,`) || !strings.Contains(pv.HTML, "De Voorbeeldband") || strings.Contains(pv.HTML, "<script") {
+		t.Fatalf("preview: %.300s", pv.HTML)
+	}
+	if code := bas.do("GET", "/api/admin/mail/preview", nil, nil); code < 400 {
+		t.Fatalf("a member sees the preview: %d", code)
+	}
 }
