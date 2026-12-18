@@ -75,7 +75,7 @@ a{color:#9e2d21}
 .ak-text,.ak-text td,.ak-text p,.ak-h{color:#f1ede8!important}
 .ak-muted,.ak-muted p,.ak-muted td{color:#b8b0a6!important}
 .ak-link{color:#f0943d!important}
-.ak-item{border-color:#3a3632!important}
+.ak-rule{border-color:#3a3632!important}
 }
 [data-ogsc] .ak-bg{background:#121110!important}
 [data-ogsc] .ak-card{background:#1c1a18!important}
@@ -92,7 +92,7 @@ a{color:#9e2d21}
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" class="ak-card" style="width:100%;max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden">
 <tr><td bgcolor="#0b1117" class="ak-pad" style="background:#0b1117;padding:18px 32px">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-{{if .LogoSrc}}<td width="48" style="width:48px;padding-right:14px;vertical-align:middle"><img src="{{.LogoSrc}}" width="48" height="48" alt="Akkoord" style="display:block;width:48px;height:48px;color:#fad68c;font-family:Archivo,Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;font-weight:700"></td>{{end}}
+{{if .LogoSrc}}<td width="48" style="width:48px;padding-right:14px;vertical-align:middle"><img src="{{.LogoSrc}}" width="48" height="48" alt="Akkoord" style="display:block;width:48px;height:48px;color:#fad68c;font-family:Archivo,Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:11px;line-height:48px;font-weight:700"></td>{{end}}
 <td style="vertical-align:middle;font-family:Archivo,Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
 <div style="color:#fff7ec;font-size:20px;line-height:24px;font-weight:800;letter-spacing:.2px">Akkoord</div>
 {{if .Server}}<div style="color:#fad68c;font-size:13px;line-height:18px">{{.Server}}</div>{{end}}
@@ -102,7 +102,7 @@ a{color:#9e2d21}
 {{if .Security}}<p class="ak-muted" style="margin:0 0 6px;font-size:13px;line-height:18px;color:#5b5650;text-transform:uppercase;letter-spacing:.6px;font-weight:600">Beveiliging</p>{{end}}
 <h1 class="ak-h" style="margin:0 0 16px;font-family:Archivo,Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:22px;line-height:28px;font-weight:800;color:#141210">{{.Heading}}</h1>
 {{range .Paras}}<p style="margin:0 0 14px">{{.}}</p>
-{{end}}{{range .Items}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px"><tr><td class="ak-item" style="border-left:4px solid #e2662c;padding:4px 0 4px 14px">
+{{end}}{{range .Items}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px"><tr><td style="border-left:4px solid #e2662c;padding:4px 0 4px 14px">
 <div style="font-weight:700">{{.Title}}</div><div>{{.Line}}</div>{{if .URL}}<div style="font-size:14px;line-height:20px"><a class="ak-link" href="{{.URL}}" style="color:#9e2d21;text-decoration:underline">Bekijken</a></div>{{end}}
 </td></tr></table>
 {{end}}{{range .Sections}}<p style="margin:14px 0 4px;font-weight:700">{{.Title}}</p>
@@ -119,7 +119,7 @@ Werkt de knop niet? Open deze link:<br><a class="ak-link" href="{{.URL}}" style=
 {{if .Notes}}<tr><td class="ak-pad ak-text" style="padding:18px 32px 0;font-family:Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:22px;color:#141210">
 {{range .Notes}}<p style="margin:0 0 10px">{{.}}</p>
 {{end}}</td></tr>{{end}}
-<tr><td class="ak-pad" style="padding:24px 32px 0"><div style="border-top:1px solid #eadfce;height:1px;line-height:1px;font-size:1px">&nbsp;</div></td></tr>
+<tr><td class="ak-pad" style="padding:24px 32px 0"><div class="ak-rule" style="border-top:1px solid #eadfce;height:1px;line-height:1px;font-size:1px">&nbsp;</div></td></tr>
 <tr><td class="ak-pad ak-muted" style="padding:14px 32px 26px;font-family:Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:18px;color:#6b645c">
 {{if .Reason}}<p style="margin:0 0 8px">{{.Reason}}</p>
 {{end}}{{range .Links}}<p style="margin:0 0 4px"><a class="ak-link" href="{{.URL}}" style="color:#9e2d21;text-decoration:underline">{{.Label}}</a></p>
