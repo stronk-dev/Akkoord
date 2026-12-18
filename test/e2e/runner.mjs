@@ -125,6 +125,8 @@ const JOBS = {
   versions:       { est: 40,  setup: c => [c.newBand('Versieband')] },
   // A home without a band: Niet meer volgen, oud-lid home, Aanhang worden (PERSONAS §2.4–2.6).
   thuis:          { est: 60,  setup: c => [c.newBand('Thuisband'), c.direct(1), c.direct(1), c.newBand('Buurband')] },
+  // The start page per role (Kees becomes admin and Vera bemiddelaar by the CLI).
+  vandaag:        { est: 60,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(1), c.direct(2), c.direct(2), c.bin, c.db] } },
   lineup:         { est: 90,  setup: c => [c.newBand('Lijnband'), c.direct(1), c.direct(1), c.direct(1)] },
   // Band opheffen: lids agree, the 30 days, the wipe (sqlite3 moves the date); a second band shares a space;
   // a 1-on-1 (probation lifted by the CLI) that Anna keeps in no band.

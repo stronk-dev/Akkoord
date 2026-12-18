@@ -15,6 +15,9 @@ try {
   await A.join(INV, 'Olga');
   const body = 'Title: Offline proef\n\n[Verse]\nC       G\nla la la\n';
   const id = await A.ev(`return (await (await fetch('/api/songs',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({body:${JSON.stringify(body)}})})).json()).id`);
+  // A rehearsal in three days: the offline planner copy carries it to the start page.
+  const day = new Date(Date.now() + 3 * 864e5), DAY = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+  check(await A.ev(`return (await fetch('/api/planner/events',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({day:'${DAY}',part:'avond',kind:'repetitie',state:'bevestigd',place:'Oefenhok Noord'})})).status`) === 201, 'offline: a rehearsal planned');
   await A.go('/ik/instellingen');
   check(await A.until(`return !!navigator.serviceWorker.controller`, 8000), 'offline: service worker controls the page');
   await A.click('[data-ik=offline]');
@@ -31,6 +34,13 @@ try {
   await A.go(`/liedjes/${id}`);
   check(await A.until(`return document.getElementById('src').value.includes('Offline proef')`), 'offline: song opens with the server down');
   check(!(await A.ev(`return document.getElementById('net').hidden`)), 'offline: badge shown');
+  // `/` still opens the start page offline, with Straks from the offline planner copy (UX §4ad, C13).
+  await A.go('/');
+  check(await A.until(`return location.pathname.endsWith('/vandaag')&&!!document.getElementById('jdOffline')`, 9000), 'offline: / opens the start page with the offline line', await A.ev(`return [location.pathname, document.getElementById('vToday')?.textContent.slice(0,200)]`));
+  check(await A.until(`return !!document.querySelector('#tStraks a.tmain')&&document.querySelector('#tStraks').textContent.includes('Oefenhok Noord')`), 'offline: Straks from the offline planner copy');
+  check(await A.ev(`return !!document.querySelector('#jdOffline a[href="/liedjes"]')`), 'offline: Je liedjes staan klaar links to the songs');
+  await A.go(`/liedjes/${id}`);
+  await A.until(`return document.getElementById('src').value.includes('Offline proef')`);
   await A.ev(`const t=document.getElementById('src');t.value+='la la laatste\\n';t.dispatchEvent(new Event('input'))`);
   check(await A.until(`return document.getElementById('sStatus').textContent.includes('veilig')`, 5000), 'offline: edit kept on the device');
 

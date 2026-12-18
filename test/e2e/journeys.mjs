@@ -41,9 +41,9 @@ try {
   await p.click('.setTimes [data-pos="1"]');
   check(await p.ev("return document.activeElement?.closest('li')?.dataset.i==='1'"),'jump to a song by duration');
   await p.go('/vandaag');
-  await see('#jdNext .jdrow');
+  await see('#tStraks a.tmain');
   await shot('today-phone');
-  await p.click(`#jdNext a[href*="event=${ev.id}"]`);
+  await p.click(`#tStraks a[href*="event=${ev.id}"]`);
   await see(`.plev[data-ev="${ev.id}"]`);
   await shot('planner-phone');
   await p.click(`#inspB [data-session="${ev.id}"]`);
@@ -189,11 +189,10 @@ try {
   await p.click('#scViews .rmpin span');
   check(await p.ev("return !!document.querySelector('#scList [data-ev]') && location.search.includes('gebied=utrecht')"),'scene pin links to listed event');
   await p.go('/vandaag');
-  await see('#jdNext .jdrow');
+  await see('#tStraks a.tmain');
   await shot('today-desktop');
-  await p.click('#jdStart');
   await p.go('/');
-  check(await p.ev('return location.pathname.endsWith("/vandaag")'),'optional landing page');
+  check(await p.ev('return location.pathname.endsWith("/vandaag")'),'/ is the start page');
   await p.go('/liedjes');
   check(await p.ev('return location.pathname.endsWith("/liedjes")'),'explicit routes still win');
   finish();

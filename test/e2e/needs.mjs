@@ -182,8 +182,8 @@ try {
   await A.go(`/planner/${DAY.slice(0, 7)}?event=${ev.id}`);
   check(await A.until(`return document.querySelector('[data-needs="${ev.id}"]:not([hidden])')?.textContent.includes('Spullen:')`, 10000), 'planner card: Spullen chip', await A.ev(`return document.querySelector('[data-needs]')?.outerHTML`));
   await A.go('/vandaag');
-  check(await A.until(`return [...document.querySelectorAll('#jdRequests a')].some(a=>a.textContent.includes('Spullen regelen'))`, 10000), 'Vandaag: Spullen regelen for the one who asked');
-  await A.ev(`[...document.querySelectorAll('#jdRequests a')].find(a=>a.textContent.includes('Spullen regelen')).click()`);
+  check(await A.until(`return [...document.querySelectorAll('#jdTodo a')].some(a=>a.textContent.includes('Spullen regelen'))`, 10000), 'Vandaag: Spullen regelen for the one who asked');
+  await A.ev(`[...document.querySelectorAll('#jdTodo a')].find(a=>a.textContent.includes('Spullen regelen')).click()`);
   check(await A.until(`const b=document.querySelector('.ndBox');if(!b?.querySelector('[data-key]'))return false;const r=b.getBoundingClientRect();return r.top<innerHeight&&r.bottom>0`, 10000), 'the task opens the block in view');
 
   // ---------- a stand-in reads, sets only what they bring ----------

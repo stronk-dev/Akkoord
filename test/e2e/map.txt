@@ -1039,3 +1039,11 @@ internal/server/talk.go         bandclose
 web/src/app/conv.ts             bandclose
 web/src/app/tiers.ts            bandclose
 web/src/app/overleg.ts          bandclose
+
+# ---- the start page, Vandaag (UX §4ad, start.go, tiles.ts) ----
+internal/server/start.go         vandaag thuis tiers offline install journeys catchup gear needs bemiddeling
+internal/server/start_test.go    NONE
+web/src/app/today.ts             vandaag thuis offline wbw crew invaller practice trust admin
+web/src/app/tiles.ts             vandaag thuis
+web/src/app/tiles.test.ts        NONE
+test/e2e/vandaag.mjs             SELF
