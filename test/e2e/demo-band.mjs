@@ -86,7 +86,8 @@ async function record(meta, chapters, publish) {
   return id;
 }
 
-export async function seedDemo(A, base, invite, bin, db) {
+// opts.keep: keep each member's page open and return them as pages (by name).
+export async function seedDemo(A, base, invite, bin, db, opts = {}) {
   assert.equal(new URL(base).hostname, '127.0.0.1');
   const sql = query => execFileSync('sqlite3',['-cmd','.timeout 3000',db,query],{encoding:'utf8'}).trim();
   assert.equal(sql('SELECT count(*) FROM members'), '0', 'demo requires a fresh test database');
@@ -160,6 +161,7 @@ export async function seedDemo(A, base, invite, bin, db) {
   const { id:conv } = await api('/api/recordings/'+recording+'/conv',{});
   const channel = (await api('/api/convs')).find(c=>c.title==='Algemeen').id;
   const say = (p,text) => call(p,`/api/convs/${channel}/messages`,{text});
+  const pages = {};
   await say(A,'Ik heb de opnames van de repetitie gedeeld. Zullen we met Zomerregen openen?');
   for (const [i,[name,roles]] of people.entries()) {
     // At most two tabs at a time, even in a full gallery run.
@@ -184,11 +186,12 @@ export async function seedDemo(A, base, invite, bin, db) {
       await call(p,`/api/convs/${conv}/messages`,{text:'Hier kan de piano zachter.',at:26});
     }
     if (i===3) await say(p,'Ik neem de brushes mee. Zullen we Nachtbus ook nog een keer zonder drums proberen?');
-    if (i) await p.closeTab();
+    if (opts.keep) pages[name] = p;
+    else if (i) await p.closeTab();
   }
   await say(A,'Goed plan! Dan doen we die direct na Lantaarn.');
   assert.equal((await api('/api/members')).length,4);
   const { path:share } = await api(`/api/songs/${song}/share`,{});
   assert.match(share,/^\/s\//);
-  return { ids,song,set,month:day(6).slice(0,7),night,recording,channel,jam,share,rehearsal,gig };
+  return { ids,song,set,month:day(6).slice(0,7),night,recording,channel,jam,share,rehearsal,gig,pages };
 }

@@ -27,7 +27,8 @@ process.chdir(ROOT);
 // another's state; setup() makes the bands and invites it needs (workspace
 // ids count from 1 in a fresh database). est = seconds in a 4-lane run, used
 // to start the longest first (bin/e2e/times.json, from earlier runs, wins).
-// server: extra server flags; host: the host in the base URL.
+// server: extra server flags; host: the host in the base URL; timeout: seconds
+// for a script that needs longer than E2E_TIMEOUT.
 // ---------------------------------------------------------------------------
 const JOBS = {
   identity:       { est: 2, env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.bin, c.db, c.addr] },
@@ -174,6 +175,8 @@ const JOBS = {
   install:        { est: 9,   setup: c => [c.newBand('Mobiel'), c.direct(1)] },
   offline:        { est: 17,  env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Offband'), c.bin, c.db, c.addr] },
   offlinenext:    { est: 45,  setup: c => [c.newBand('Gigband')] },
+  // Journey reachability (U46): the demo band plus personas; records taps, never judges budgets.
+  reach:          { est: 240, timeout: 1500, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db, c.newBand('Koperkapel'), c.newBand('Bemiddelband')] },
 };
 export const SCRIPTS = Object.keys(JOBS);
 
@@ -278,7 +281,8 @@ async function runOne(name, lane, slot, tag = '') {
     script.stdout.on('end', () => count(rest));
     script.stderr.on('data', d => log.write(d));
     let timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; log.write(`\nFAIL watchdog: killed after ${TIMEOUT / 1000}s\n`); killGroup(script.pid) }, TIMEOUT);
+    const limit = Math.max(TIMEOUT, (job.timeout || 0) * 1000); // a job may ask for more (reach)
+    const timer = setTimeout(() => { timedOut = true; log.write(`\nFAIL watchdog: killed after ${limit / 1000}s\n`); killGroup(script.pid) }, limit);
     const code = await new Promise(r => script.on('close', (code, sig) => r(code ?? sig)));
     clearTimeout(timer);
     if (timedOut) { res.fail++; res.note = 'timeout' }
