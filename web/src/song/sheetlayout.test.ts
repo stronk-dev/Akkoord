@@ -79,7 +79,7 @@ test('golden: a long song set to 2 pages fills them with larger text than the fe
   // fit: pages, columns, font | paperFit (what print uses): pages, columns, font
   assert.deepEqual(at(), [1, 2, 10.25, 1, 2, 10.25]);
   assert.deepEqual(at(2), [2, 1, 11, 2, 1, 11]);
-  assert.deepEqual(at(3), [3, 1, 15.5, 2, 2, 16]);
+  assert.deepEqual(at(3), [3, 1, 15.5, 3, 1, 15.5]);
 });
 
 test('golden: a short song keeps one page; text 80% lowers the largest size', () => {

@@ -468,8 +468,8 @@ export function paperFit(
       if (!placed || (placed[0]?.page ?? 0) > 0) continue;
       const pages = (placed.at(-1)?.page ?? 0) + 1;
       if (pages > normal.pages) continue;
-      // A song's own page count: wrapping lines is only worth it for larger text.
-      if (o.fill && font <= normal.font + 1e-9) continue;
+      // A song's own page count fills its pages with whole lines; wrap only to rescue a failed fit.
+      if (o.fill && !normal.over) continue;
       if (pages === normal.pages && !(normal.over && normal.split) && (font <= normal.font || normal.font >= o.readable)) continue;
       const later = (frame.height - 2 * frame.margin) / row,
         first = later - stageHeader(frame, row) / row;
