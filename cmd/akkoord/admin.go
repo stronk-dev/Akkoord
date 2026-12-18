@@ -238,8 +238,15 @@ func admin(args []string) error {
 		return st.SetAccess(ctx, a, *mode)
 	case "set":
 		if rest := words; len(rest) > 0 {
-			if len(rest) != 2 || rest[0] != "push" && rest[0] != "public_agenda" && rest[0] != "mail" || rest[1] != "on" && rest[1] != "off" {
-				return errors.New("set push on|off, set public_agenda on|off, or set mail on|off")
+			if len(rest) != 2 || rest[0] != "push" && rest[0] != "public_agenda" && rest[0] != "mail" && rest[0] != "release_covers" || rest[1] != "on" && rest[1] != "off" {
+				return errors.New("set push on|off, set public_agenda on|off, set mail on|off, or set release_covers on|off")
+			}
+			if rest[0] == "release_covers" {
+				if _, err := st.SetReleaseCovers(ctx, a, rest[1] == "on"); err != nil {
+					return err
+				}
+				fmt.Println(rest[0], rest[1])
+				return nil
 			}
 			set := st.SetPush
 			if rest[0] == "public_agenda" {

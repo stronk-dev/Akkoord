@@ -1,0 +1,236 @@
+// Releases (DESIGN §7.0.5): a lid turns a published take into a release
+// with its own page: a title, a cover, a note, a day and who hears it.
+//
+//   releaseDialog(take, rel?)   Uitbrengen… from a take's menu in Opnames, and Bewerken in Band → Profiel
+//   showRelease(main, band, id) the release page /scene/bands/{band}/r/{id}
+//   bandReleases(el, band)      Uitgaven on a band's page (what the viewer may see)
+//   showOwnReleases(el)         Band → Profiel → Uitgaven: the band's own list (lids)
+//
+// The server decides who sees a release (store.ReleaseVisible) and refuses a
+// note with a line of the song's text; nothing of the song, the session or
+// the members is ever on a release, and nothing is counted.
+
+import { $, api, esc, toast, arm, bp, tier } from './core.ts';
+import { icon } from './icons.ts';
+import { previewHtml } from './preview.ts';
+import { reportButton } from './report.ts';
+import { uploadPicture } from './profile.ts';
+
+export interface Release {
+  id: number; band: number; band_name: string; title: string; note?: string; day: string;
+  cover: 'none' | 'logo' | 'image'; cover_url?: string; audio?: string; download?: string; duration?: number;
+  audience: 'aanhang' | 'scene' | 'public'; updated?: boolean; page: string; mine?: boolean;
+  recording?: number; take_name?: string; chosen?: string; own_work?: boolean; allow_download?: boolean;
+  replies?: string; state?: 'live' | 'withdrawn'; hidden?: boolean; take_gone?: boolean;
+}
+/** The take a release is made from. */
+export interface TakeRef { id: number; name: string; day: string; own_work?: boolean }
+
+const AUD: Record<string, string> = { aanhang: 'Band en aanhang', scene: 'Iedereen die is ingelogd', public: 'Iedereen die is ingelogd' };
+
+const CSS = `
+.relcov{width:var(--s,56px);height:var(--s,56px);flex:none;border-radius:10px;object-fit:cover;background:var(--accent-soft,#e8e2d6);display:inline-grid;place-items:center;font:700 calc(var(--s,56px)*.36)/1 var(--display,inherit);color:var(--ink);letter-spacing:.02em;overflow:hidden}
+.relpage{display:grid;gap:14px;grid-template-columns:minmax(0,220px) minmax(0,1fr);align-items:start}
+.relpage .relcov{--s:220px;width:100%;height:auto;aspect-ratio:1}
+.relmeta{display:grid;gap:8px;min-width:0}.relmeta h2{margin:0;overflow-wrap:anywhere}
+.relmeta p a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.relpick{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 0 26px;min-width:0}.relpick .small{overflow-wrap:anywhere}
+.relnote{white-space:pre-wrap;margin:0;overflow-wrap:anywhere}
+.rellist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.rellist li{display:flex;gap:12px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-width:0}
+.rellist .grow{flex:1 1 auto;min-width:0}.rellist a.relt{font-weight:700;overflow-wrap:anywhere;color:inherit;text-underline-offset:2px}
+.rellist .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.rellist li.gone{opacity:.65}
+#relDlg form{display:grid;gap:12px}#relDlg textarea{width:100%;font:inherit;min-height:88px}
+#relDlg fieldset{border:0;padding:0;margin:0;display:grid;gap:4px}#relDlg legend{font-size:13px;font-weight:600;color:var(--mut);margin-bottom:4px}
+@media (max-width:700px){.relpage{grid-template-columns:1fr}.relpage .relcov{max-width:260px}.rellist li{flex-wrap:wrap}}
+`;
+function css() {
+  if (document.getElementById('releaseCss')) return;
+  document.head.append(Object.assign(document.createElement('style'), { id: 'releaseCss', textContent: CSS }));
+}
+
+const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
+const initials = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2).map(w => [...w][0]).join('').toUpperCase() || '♪';
+
+/** The cover: the picture, or the band's initials. */
+export function coverHtml(r: Release, size = 56) {
+  return r.cover_url ? `<img class="relcov" src="${esc(bp(r.cover_url))}" alt="" width="${size}" height="${size}" style="--s:${size}px" decoding="async">`
+    : `<span class="relcov" style="--s:${size}px" aria-hidden="true">${esc(initials(r.band_name))}</span>`;
+}
+
+/** Uitbrengen… (or Bewerken when rel is given). Resolves the saved release, or null. */
+export function releaseDialog(take: TakeRef, rel?: Release, covers = true): Promise<Release | null> {
+  css();
+  const back = document.activeElement as HTMLElement | null;
+  const own = rel ? !!rel.own_work : !!take.own_work;
+  return new Promise(resolve => {
+    const d = document.createElement('dialog');
+    d.className = 'dlg'; d.id = 'relDlg'; d.setAttribute('aria-labelledby', 'relDlgT');
+    const aud = rel?.chosen ?? 'aanhang', cover = rel?.cover ?? 'none';
+    d.innerHTML = `<form method="dialog" novalidate><h2 id="relDlgT">${icon('send')}<span>${rel ? 'Uitgave bewerken' : `${esc(take.name)} uitbrengen`}</span></h2>
+      <p class="small">Een uitgave krijgt een eigen pagina met hoes, titel en toelichting. Nooit songtekst, akkoorden, de setlijst, andere takes of namen van leden.</p>
+      <label class="dlgf"><span>Titel</span><input name="title" maxlength="80" value="${esc(rel?.title ?? take.name)}" required></label>
+      <label class="dlgf"><span>Toelichting (niet verplicht)</span><textarea name="note" maxlength="1000" rows="3" placeholder="Waar en wanneer opgenomen, wie er meespeelde…">${esc(rel?.note ?? '')}</textarea>
+        <span class="small">Geen songtekst: een regel uit het liedje kan hier niet in.</span></label>
+      <label class="dlgf"><span>Datum</span><input name="day" type="date" value="${esc(rel?.day ?? take.day)}"></label>
+      <fieldset><legend>Hoes</legend>
+        <label class="check"><input type="radio" name="cover" value="none"${cover === 'none' ? ' checked' : ''}> Initialen van de band</label>
+        <label class="check"><input type="radio" name="cover" value="logo"${cover === 'logo' ? ' checked' : ''}> Logo van de band</label>
+        <label class="check"><input type="radio" name="cover" value="image"${cover === 'image' ? ' checked' : ''}> Eigen afbeelding</label>
+        <span class="relpick"><button type="button" class="sm" data-rel="pick">${icon('upload')} Afbeelding kiezen…</button> <span class="small mut" id="relFileName">${cover === 'image' ? 'De huidige hoes blijft tot je een andere kiest.' : ''}</span><input type="file" name="file" accept="image/png,image/jpeg,image/webp" hidden></span>
+      </fieldset>
+      <fieldset><legend>Wie hoort hem</legend>
+        <label class="check"><input type="radio" name="aud" value="aanhang"${aud === 'aanhang' ? ' checked' : ''}> <span>${AUD.aanhang}<span class="small">Jullie band en wie jullie als aanhang volgt.</span></span></label>
+        <label class="check"><input type="radio" name="aud" value="scene"${aud !== 'aanhang' ? ' checked' : ''}> <span>${AUD.scene}<span class="small">Iedereen met een account op deze server, ook andere bands.</span></span></label>
+      </fieldset>
+      <label class="check"><input type="checkbox" name="own"${own ? ' checked' : ''}> <span>Eigen werk: de band maakte dit zelf<span class="small" id="relCoverNote"></span></span></label>
+      <label class="check"><input type="checkbox" name="down"${rel?.allow_download ? ' checked' : ''}> <span>Downloaden toestaan<span class="small">Alleen voor eigen werk. Standaard uit.</span></span></label>
+      <div class="dlga"><button type="button" data-rel="no">Annuleren</button><button class="pri" id="relSave">${rel ? 'Bewaren' : 'Uitbrengen'}</button></div></form>`;
+    document.body.append(d);
+    const f = d.querySelector('form')!;
+    const el = <T extends Element = HTMLInputElement>(n: string) => f.elements.namedItem(n) as unknown as T;
+    const sync = () => {
+      const isOwn = el('own').checked;
+      const down = el('down');
+      down.disabled = !isOwn; if (!isOwn) down.checked = false;
+      const sceneRadio = f.querySelector<HTMLInputElement>('[name=aud][value=scene]')!;
+      sceneRadio.disabled = !isOwn && !covers;
+      if (sceneRadio.disabled && sceneRadio.checked) f.querySelector<HTMLInputElement>('[name=aud][value=aanhang]')!.checked = true;
+      $('relCoverNote').textContent = isOwn ? 'Muziek en opname van jullie zelf.'
+        : covers ? 'Een cover kan naar de aanhang of naar iedereen die is ingelogd, nooit openbaar en nooit om te downloaden (zie de huisregels).'
+        : 'Een cover blijft op deze server bij jullie aanhang (de beheerder koos dat).';
+    };
+    f.addEventListener('change', e => {
+      const t = e.target as HTMLInputElement;
+      if (t.name === 'file' && t.files?.length) { f.querySelector<HTMLInputElement>('[name=cover][value=image]')!.checked = true; $('relFileName').textContent = t.files[0].name }
+      sync();
+    });
+    sync();
+    let done = false;
+    const end = (v: Release | null) => { if (done) return; done = true; if (d.open) d.close(); d.remove(); back?.focus?.({ preventScroll: true }); resolve(v) };
+    d.querySelector<HTMLButtonElement>('[data-rel=no]')!.onclick = () => end(null);
+    d.querySelector<HTMLButtonElement>('[data-rel=pick]')!.onclick = () => f.querySelector<HTMLInputElement>('[name=file]')!.click();
+    d.onclose = () => end(null);
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const save = $('relSave') as HTMLButtonElement;
+      const coverPick = (f.querySelector<HTMLInputElement>('[name=cover]:checked')?.value ?? 'none') as Release['cover'];
+      const file = el('file').files?.[0];
+      if (coverPick === 'image' && !file && rel?.cover !== 'image') { toast('Kies eerst een afbeelding voor de hoes.', 5000, 'shake'); return }
+      const body: Record<string, unknown> = {
+        title: el('title').value.trim(), note: el<HTMLTextAreaElement>('note').value, day: el('day').value,
+        audience: f.querySelector<HTMLInputElement>('[name=aud]:checked')?.value ?? 'aanhang',
+        own_work: el('own').checked, download: el('down').checked,
+      };
+      if (coverPick !== 'image') body.cover = coverPick;
+      if (!rel) body.recording = take.id;
+      save.disabled = true;
+      const r = await api<Release & { lyrics?: boolean; covers?: boolean; own_work?: boolean; release?: number }>(rel ? 'PUT' : 'POST', rel ? `/api/band/releases/${rel.id}` : '/api/band/releases', body);
+      save.disabled = false;
+      if (!r.ok) {
+        const j = r.j;
+        if (j?.lyrics) { toast('Geen songtekst in de toelichting: daar staat een regel uit het liedje in.', 7000, 'shake'); el<HTMLTextAreaElement>('note').focus(); return }
+        toast(j?.covers ? 'Op deze server blijft een cover bij jullie aanhang.' : j?.own_work ? 'Downloaden kan alleen bij eigen werk.'
+          : r.status === 409 && j?.release ? 'Deze take is al uitgebracht. Bewerk die uitgave onder Band, Profiel.'
+          : r.status === 403 ? 'Alleen leden brengen iets uit.' : 'Dat lukte niet.', 6000, 'shake');
+        return;
+      }
+      let saved = r.j;
+      if (coverPick === 'image' && file) {
+        const up = await uploadPicture(file, `/api/band/releases/${saved.id}/cover`);
+        if (up) { const again = await api<Release>('GET', `/api/releases/${saved.id}`, undefined, true); if (again.ok) saved = { ...saved, ...again.j } }
+      }
+      toast(rel ? 'Uitgave bewaard.' : `Uitgebracht voor ${AUD[saved.audience].toLowerCase()}.`, 4000, 'nod');
+      end(saved);
+    };
+    d.showModal();
+    el('title').focus();
+  });
+}
+
+/** The release page: /scene/bands/{band}/r/{id}. */
+export async function showRelease(main: HTMLElement, band: number, id: number) {
+  css();
+  const r = await api<Release>('GET', `/api/releases/${id}`);
+  const backTo = `/scene/bands/${band}`;
+  if (!r.ok || r.j.band !== band) {
+    main.innerHTML = `<header><a class="sm btn tkback" href="${backTo}" aria-label="Terug naar de band">${icon('back')}</a><h2>Uitgave</h2></header>
+      <p class="tkpanel" id="relGone">Deze uitgave bestaat niet (meer) of is niet voor jou zichtbaar.</p>`;
+    document.title = 'Uitgave · Akkoord';
+    return;
+  }
+  const x = r.j;
+  document.title = `${x.title} · ${x.band_name} · Akkoord`;
+  main.innerHTML = `<header><a class="sm btn tkback" href="${backTo}" aria-label="Terug naar ${esc(x.band_name)}">${icon('back')}</a><h2>${esc(x.band_name)}</h2></header>
+    <div class="tkpanel relpage" id="relPage">
+      ${coverHtml(x, 220)}
+      <div class="relmeta">
+        <h2 id="relTitle">${esc(x.title)}</h2>
+        <p class="small"><a href="${backTo}">${esc(x.band_name)}</a> · ${esc(longDay(x.day))} · ${icon('eye')} ${esc(AUD[x.audience])}${x.updated ? ' · <span class="rbadge" id="relUpdated" data-tip="De band heeft de take sindsdien opnieuw geknipt">Bijgewerkt</span>' : ''}</p>
+        ${x.audio ? previewHtml(bp(x.audio), x.title, x.band_name, x.duration ?? 0, true) : ''}
+        ${x.note ? `<p class="relnote" id="relNote">${esc(x.note)}</p>` : ''}
+        <p class="row">${x.download ? `<a class="btn sm" href="${esc(bp(x.download))}" download>${icon('download')} Downloaden</a>` : ''}
+          ${x.mine ? `<a class="btn sm" href="/band#uitgaven">${icon('pencil')} Bewerken of intrekken</a>` : reportButton('release', x.id).replace('class="ctxi"', 'class="sm"')}</p>
+      </div>
+    </div>`;
+}
+
+/** Uitgaven on a band's page: what this viewer may see. Empty: nothing shown. */
+export async function bandReleases(el: HTMLElement, band: number): Promise<{ name: string } | null> {
+  css();
+  const r = await api<{ name: string; releases: Release[] }>('GET', `/api/directory/${band}/channel`, undefined, true);
+  if (!r.ok) { el.innerHTML = ''; return null }
+  el.innerHTML = r.j.releases.length ? `<h3>${icon('send')} Uitgaven</h3><ul class="rellist" id="tCardReleases">${r.j.releases.map(x => `<li data-release="${x.id}">${coverHtml(x, 48)}
+      <span class="grow"><a class="relt" href="${esc(x.page)}">${esc(x.title)}</a><br><span class="small">${esc(longDay(x.day))}${x.updated ? ' · Bijgewerkt' : ''}</span></span></li>`).join('')}</ul>` : '';
+  return { name: r.j.name };
+}
+
+// ---------- Band → Profiel → Uitgaven ----------
+
+let ownList: Release[] = [];
+let ownCovers = true;
+
+/** The band's own releases (lids): edit, cover and withdraw. */
+export async function showOwnReleases(el: HTMLElement) {
+  css();
+  if (tier() !== 'lid') { el.innerHTML = ''; return }
+  const r = await api<{ releases: Release[]; covers: boolean }>('GET', '/api/band/releases', undefined, true);
+  if (!r.ok) { el.innerHTML = ''; return }
+  ownList = r.j.releases; ownCovers = r.j.covers;
+  const row = (x: Release) => {
+    const gone = x.state === 'withdrawn';
+    const why = x.hidden ? 'Verborgen door beheer' : gone ? (x.take_gone ? 'Ingetrokken: de take is niet meer van de band' : 'Ingetrokken') : AUD[x.audience] + (x.chosen && x.chosen !== x.audience ? ' (een cover blijft op deze server bij de aanhang)' : '');
+    return `<li data-release="${x.id}" class="${gone ? 'gone' : ''}">${coverHtml(x, 48)}<span class="grow">${gone ? `<b>${esc(x.title)}</b>` : `<a class="relt" href="${esc(x.page)}">${esc(x.title)}</a>`}
+      <br><span class="small">${esc(longDay(x.day))} · ${esc(why)}${x.own_work ? ' · Eigen werk' : ' · Cover'}${x.updated && !gone ? ' · Bijgewerkt' : ''}</span></span>
+      ${gone ? '' : `<span class="acts"><button type="button" class="sm" data-rel="edit">${icon('pencil')} Bewerken</button><button type="button" class="sm" data-rel="withdraw">${icon('x')} Intrekken</button></span>`}</li>`;
+  };
+  el.innerHTML = `<h3 id="uitgavenH">${icon('send')} Uitgaven</h3>
+    <p class="small">Takes die jullie uitbrachten, elk met een eigen pagina. Uitbrengen doe je in Opnames, in het menu van een gepubliceerde take. Nooit tellers: niemand ziet hoe vaak iets beluisterd is.</p>
+    ${ownList.length ? `<ul class="rellist" id="bRelList">${ownList.map(row).join('')}</ul>` : '<p class="small" id="bRelNone">Nog niets uitgebracht.</p>'}`;
+}
+
+export function initOwnReleases(el: HTMLElement) {
+  el.addEventListener('click', async e => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-rel]');
+    if (!b) return;
+    const id = +b.closest<HTMLElement>('[data-release]')!.dataset.release!, x = ownList.find(r => r.id === id);
+    if (!x) return;
+    if (b.dataset.rel === 'edit') {
+      if (await releaseDialog({ id: x.recording ?? 0, name: x.take_name ?? x.title, day: x.day }, x, ownCovers)) showOwnReleases(el);
+      return;
+    }
+    if (b.dataset.rel === 'withdraw') arm(b, 'Echt intrekken?', async () => {
+      const r = await api('PUT', `/api/band/releases/${id}`, { state: 'withdrawn' });
+      if (!r.ok) { toast('Intrekken lukte niet.', 4000, 'shake'); return }
+      toast('Ingetrokken: de pagina is weg. De take blijft in Opnames.', 4000);
+      showOwnReleases(el);
+    });
+  });
+}
+
+/** For a take's menu: whether this server lets covers go beyond the aanhang. */
+export async function coversAllowed(): Promise<boolean> {
+  const r = await api<{ covers: boolean }>('GET', '/api/band/releases', undefined, true);
+  return !r.ok || r.j.covers !== false;
+}

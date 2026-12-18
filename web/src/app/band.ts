@@ -32,6 +32,7 @@ import { onLive, onPresence, presence } from './live.ts';
 import { uploadPicture, TYPES } from './profile.ts';
 import { takePhoto, captureInput, takeButton } from './camera.ts';
 import { showBandPage, initBandPage, fillFacts } from './bandpage.ts';
+import { showOwnReleases, initOwnReleases } from './releases.ts';
 import { showPot } from './pot.ts';
 import { boekbaarSettings } from './boekbaar.ts';
 import { ledenPrikbord } from './prikbord.ts';
@@ -44,7 +45,7 @@ interface Band { id: number; name: string; bio: string; logo?: number; second_li
 export type BandTab = 'profiel' | 'leden' | 'instellingen' | 'pot' | 'podium' | 'spullen';
 const TAB_TITLE: Record<BandTab, string> = { profiel: 'Band', leden: 'Leden', instellingen: 'Bandinstellingen', pot: 'Pot', podium: 'Podiumplan', spullen: 'Spullen' };
 /** The sections that were tabs once: their parent tab (old URLs and #anchors land there). */
-const SECTION_TAB: Record<string, BandTab> = { bPageBox:'profiel', bGids:'instellingen', uitnodigen: 'leden', kroniek: 'profiel', afspraken: 'leden', leerlijst: 'leden' };
+const SECTION_TAB: Record<string, BandTab> = { bPageBox:'profiel', uitgaven:'profiel', bGids:'instellingen', uitnodigen: 'leden', kroniek: 'profiel', afspraken: 'leden', leerlijst: 'leden' };
 const OLD_ROUTE = /\/band\/(kroniek|afspraken|leerlijst|podiumplan)\/?$/;
 
 let members: Member[] = [];
@@ -82,6 +83,7 @@ export async function showBand(t: BandTab | 'statistiek' | 'podiumplan' | 'kroni
   if (tt === 'podium' && podium()) { await showPlot(podium()!); document.title = 'Podiumplan · Akkoord' }
   await load();
   if (tt === 'profiel' && document.getElementById('bPageBox')) showBandPage($('bPageBox'));
+  if (tt === 'profiel' && document.getElementById('uitgaven')) await showOwnReleases($('uitgaven'));
   await lineupPane();
   if (section && open()) { toSection(section); section = '' }
 }
@@ -366,12 +368,14 @@ function draw() {
   if (root.dataset.member !== String(me.id)) {
     root.dataset.member = String(me.id);
     root.innerHTML = `<div id="bHeadBox"></div><div id="bProf" class="bpane"></div><div id="bPageBox" class="bpane"></div>
+      <section id="uitgaven" class="bpane bsec" hidden></section>
       <section id="kroniek" class="bpane bsec" aria-labelledby="kroniekH"><h3 id="kroniekH">${icon('calendar')} Kroniek</h3><div id="bKron" class="bpane"></div></section>
       <div id="bLeden" class="bpane"></div>
       <section id="afspraken" class="bpane bsec" aria-labelledby="afsprakenH"><h3 id="afsprakenH">${icon('check')} Bandafspraken</h3><div id="bAgree" class="bpane"></div></section>
       <section id="leerlijst" class="bpane bsec" aria-labelledby="leerlijstH" data-empty><h3 id="leerlijstH">${icon('list')} Leerlijst</h3><div id="bLearn" class="bpane"></div></section>
       <div id="bConf" class="bpane"></div><div id="bPot" class="bpane"></div><div id="bNeeds" class="bpane"></div><div id="bGear" class="bpane"></div><div id="bPodium" class="bpane"></div>`;
     initBandPage($('bPageBox'));
+    initOwnReleases($('uitgaven'));
   }
   const ta = document.getElementById('bBio') as HTMLTextAreaElement | null;
   draftBio = editing && ta ? ta.value : editing ? draftBio : null;
@@ -382,6 +386,7 @@ function draw() {
   redrawReclaims();
   if (!document.activeElement?.matches('#bNameIn')) put($('bConf'), confPane());
   for (const [k, id] of [['profiel', 'bProf'], ['profiel', 'bPageBox'], ['profiel', 'kroniek'], ['leden', 'bLeden'], ['leden', 'afspraken'], ['leden', 'leerlijst'], ['instellingen', 'bConf'], ['pot', 'bPot'], ['spullen', 'bNeeds'], ['spullen', 'bGear'], ['podium', 'bPodium']]) $(id).hidden = k !== tab;
+  $('uitgaven').hidden = tab !== 'profiel' || tier() !== 'lid'; // the band's releases (releases.ts)
   if (tab === 'pot' && !$('bPot').dataset.bound) showPot($('bPot'));
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#bTabs a')) { const on = a.dataset.tab === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') }
   fitTabs($('bTabs'));

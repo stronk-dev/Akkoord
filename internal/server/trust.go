@@ -484,7 +484,7 @@ func (s *server) report(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, ok := store.ReportCategories[req.Category]; !ok || req.ID <= 0 || len(req.Context) > 50 {
-		writeErr(w, http.StatusBadRequest, "category must be spam, oplichting, intimidatie, onwettig, jonger16 or anders")
+		writeErr(w, http.StatusBadRequest, "category must be spam, oplichting, intimidatie, onwettig, jonger16, auteursrecht or anders")
 		return
 	}
 	note, _ := cleanText(req.Note, 1000)

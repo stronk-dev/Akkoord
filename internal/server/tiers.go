@@ -110,6 +110,11 @@ var homeRoutes = []string{
 	"GET /api/gesprekken",
 	"GET /api/convs/{id}", "GET /api/convs/{id}/messages", "GET /api/convs/{id}/people", "POST /api/convs/{id}/seen", "POST /api/convs/{id}/messages",
 	"GET /api/messages/{id}", "PUT /api/messages/{id}", "DELETE /api/messages/{id}", "POST /api/messages/{id}/reactions",
+	// Releases (releases.go): a band's releases and a release page, as the
+	// person (store.ReleaseVisible decides per account: aanhang of the band
+	// see its aanhang releases, everyone else signed in its scene releases).
+	"GET /api/directory/{id}/channel", "GET /api/releases/{id}", "GET /api/releases/{id}/audio", "GET /api/releases/{id}/cover",
+	"GET /api/releases/{id}/download",
 }
 
 // aanhangRoutes: what aanhang may call besides personalRoutes. Every one of
@@ -183,6 +188,8 @@ var lidOnly = []string{
 	// The band page and its public version (bandpage.go). My own name on it
 	// (PUT /api/band/page/name), reading it and the Muzikantkaart are lid and invaller.
 	"PUT /api/band/page", "PUT /api/band/page/gigs/{id}", "PUT /api/band/page/takes/{id}", "GET /api/band/page/takes",
+	// Releases (releases.go): only lids release, edit and withdraw for the band.
+	"GET /api/band/releases", "POST /api/band/releases", "PUT /api/band/releases/{id}", "PUT /api/band/releases/{id}/cover",
 	"PUT /api/recordings/archive", // archiving a session is a lid's call (16 Dec)
 	"POST /api/pleinen/propose",   // a plein is proposed on behalf of the band
 	// The pot (pot.go): an invaller only reads their own lines (store.PotView)

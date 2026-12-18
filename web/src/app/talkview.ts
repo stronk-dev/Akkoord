@@ -17,6 +17,7 @@ import { switchTo, rightsOnce } from './bands.ts';
 import { icon } from './icons.ts';
 import { volHtml } from './listen.ts';
 import { LINKS } from './bandpage.ts';
+import { bandReleases } from './releases.ts';
 import { onLive } from './live.ts';
 import { ago } from './quorum.ts';
 import { mountConv, cardHtml, type ConvInfo, type Card, type Person } from './conv.ts';
@@ -37,7 +38,7 @@ interface Profile { band: number; name: string; listed: boolean; city: string; s
   gigs?: { event: number; day: string; part: string; start?: string; place?: string }[]; takes?: { id: number; name: string; day: string; audio: string; duration: number }[] }
 interface ContactPerson { member: number; name: string; instrument?: string; state?: string }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
-export interface Notice { night?: string; expense?: number; event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; request?: number; post?: number; instrument?: string; plan_label?: string }
+export interface Notice { night?: string; expense?: number; event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; request?: number; post?: number; instrument?: string; plan_label?: string; page?: string }
 
 /** Scene → Bands (/scene/bands) and another band's card (/scene/bands/{id}). */
 export type DirRoute = { kind: 'bands' } | { kind: 'band'; id: number };
@@ -444,8 +445,20 @@ async function showBands(main: HTMLElement) {
 /** Another band's page: reached from "Bezet bij …" in the planner (a person
  *  plays in both bands) or the directory. One click asks for a channel. */
 async function showBandCard(main: HTMLElement, id: number) {
-  const r = await api<Profile>('GET', `/api/directory/${id}`);
-  if (!r.ok) { main.innerHTML = `<header><a class="sm btn tkback" href="/scene/bands" aria-label="Terug naar de bands">${icon('back')}</a><h2>Band</h2></header><p class="tkpanel">Deze band bestaat niet (meer) of is niet voor jullie zichtbaar.</p>`; return }
+  const r = await api<Profile>('GET', `/api/directory/${id}`, undefined, !full());
+  if (!r.ok) {
+    // Aanhang and a former member have no band directory, but may see a
+    // band's releases (releases.ts): its name and Uitgaven only.
+    const box = document.createElement('div');
+    const ch = await bandReleases(box, id);
+    if (ch && box.innerHTML) {
+      document.title = `${ch.name} · Akkoord`;
+      main.innerHTML = `<header>${full() ? `<a class="sm btn tkback" href="/scene/bands" aria-label="Terug naar de bands">${icon('back')}</a>` : ''}${icon('people')}<h2 id="tCardName">${esc(ch.name)}</h2></header><div class="tkpanel tkcard" id="tCardReleasesBox"></div>`;
+      $('tCardReleasesBox').append(...box.childNodes);
+      return;
+    }
+    main.innerHTML = `<header><a class="sm btn tkback" href="/scene/bands" aria-label="Terug naar de bands">${icon('back')}</a><h2>Band</h2></header><p class="tkpanel">Deze band bestaat niet (meer) of is niet voor jullie zichtbaar.</p>`; return
+  }
   const p = r.j;
   document.title = `${p.name} · Akkoord`;
   const own = p.state === 'own';
@@ -473,11 +486,13 @@ async function showBandCard(main: HTMLElement, id: number) {
       ${p.links && LINKS.some(([k]) => p.links![k]) ? `<p class="small" id="tCardLinks">${LINKS.filter(([k]) => p.links![k]).map(([k, l]) => `<a href="${esc(p.links![k])}" target="_blank" rel="noopener nofollow">${esc(l)}</a>`).join(' · ')}</p>` : ''}
       ${p.gigs?.length ? `<h3>Optredens</h3><ul class="bplist" id="tCardGigs">${p.gigs.map(g => `<li><span class="grow"><b>${esc(new Date(g.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long' }))}</b> · ${esc(g.start || g.part)}${g.place ? `<br><span class="small">${esc(g.place)}</span>` : ''}</span></li>`).join('')}</ul>` : ''}
       ${p.takes?.length ? `<div class="vcrow" data-lv-scope><h3>Vastgepinde takes</h3>${volHtml()}</div><ul class="bplist" id="tCardTakes">${p.takes.map(t => `<li><span class="grow"><b>${esc(t.name)}</b> <span class="small">${esc(t.day)}</span></span>${previewHtml(bp(t.audio), t.name, p.name, t.duration)}</li>`).join('')}</ul>` : ''}
+      <div id="tCardReleasesBox"></div>
       ${p.shared ? `<p class="small">${icon('users')} Iemand van jullie speelt ook in ${esc(p.name)}. Daarom zien jullie in de planner soms <i>Bezet bij ${esc(p.name)}</i>: alleen de bandnaam en of het een optie is, nooit wat, waar of hoe laat.</p>` : ''}
       ${act}
       <div id="tCardPeople"></div>
       ${own ? '' : `<p class="small tkcardrep">${reportButton('band', p.band).replace('class="ctxi"', 'class="sm"')}</p>`}
     </div>`;
+  void bandReleases($('tCardReleasesBox'), id);
   if (!own) drawPeople(id, p.name);
 }
 
@@ -707,6 +722,8 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   plan: n => n.what === 'ending'
     ? `<b>Jullie plan loopt nog tot en met ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }) : '')}</b>. Daarna werkt alles nog even; verlengen kan de beheerder.`
     : `<b>De beheerder ${n.what === 'approved' ? 'keurde' : 'wees'} jullie aanvraag ${n.what === 'approved' ? 'goed' : 'af'}</b>${n.plan_label ? `: ${esc(n.plan_label)}` : ''}`,
+  // The operator's covers switch made a cover release aanhang-only (store/releases.go): to the lids.
+  release: n => `<b>‘${esc(n.subject)}’ is nu alleen voor jullie aanhang</b>. De beheerder van deze server houdt covers bij de eigen aanhang van een band.`,
   // An invaller's end date (store/invallerend.go): to the invaller (self) and the lids.
   invaller: n => {
     const d = esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }) : ''), next = n.tier === 'oud-lid' ? 'oud-lid' : 'aanhang';
@@ -750,7 +767,7 @@ NOTICE_TEXT['scene-inval'] = n => ({
   found: `${esc(n.band)}: er is al iemand gevonden voor ${ivDay(n)}, dank je`,
   closed: `${esc(n.band)}: de invalvraag voor ${ivDay(n)} is niet meer nodig`,
 } as Record<string, string>)[n.what ?? ''] ?? `Invalvraag van ${esc(n.band)}`;
-const NOTICE_ICON: Record<string, string> = { reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users', plan: 'layers', invaller: 'calendar' };
+const NOTICE_ICON: Record<string, string> = { reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', mention: 'chat', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users', plan: 'layers', invaller: 'calendar', release: 'send' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');

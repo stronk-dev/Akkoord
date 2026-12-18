@@ -524,12 +524,13 @@ func cut(s string, n int) string {
 
 // Report categories.
 var ReportCategories = map[string]string{
-	"spam":        "geen spam of reclame",
-	"oplichting":  "geen oplichting of betaalverzoeken onder valse voorwendselen",
-	"intimidatie": "geen intimidatie of ongewenste toenadering",
-	"onwettig":    "niets wat in strijd is met de wet (melding onder de DSA)",
-	"anders":      "de huisregels van deze server",
-	"jonger16":    "Akkoord is voor mensen van 16 jaar en ouder (Onze afspraken)",
+	"spam":         "geen spam of reclame",
+	"oplichting":   "geen oplichting of betaalverzoeken onder valse voorwendselen",
+	"intimidatie":  "geen intimidatie of ongewenste toenadering",
+	"onwettig":     "niets wat in strijd is met de wet (melding onder de DSA)",
+	"anders":       "de huisregels van deze server",
+	"jonger16":     "Akkoord is voor mensen van 16 jaar en ouder (Onze afspraken)",
+	"auteursrecht": "alleen eigen werk of werk dat de band mag delen (auteursrecht)",
 }
 
 // SnapItem is one piece of a report's snapshot: what the reporter chose to
@@ -689,6 +690,11 @@ func (s *Store) ModAction(ctx context.Context, a Actor, id int64, action string,
 			if _, err := tx.ExecContext(ctx, `INSERT INTO mod_hidden(kind, target_id, report_id, reason, at) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING`, r.Kind, r.Target, id, reason, now); err != nil {
 				return err
 			}
+			if r.Kind == "release" {
+				if _, err := tx.ExecContext(ctx, `UPDATE releases SET mod_hidden = 1, updated_at = ? WHERE id = ?`, nowMS(), r.Target); err != nil {
+					return err
+				}
+			}
 			if r.Kind == "message" {
 				if _, err := tx.ExecContext(ctx, `UPDATE messages SET mod_hidden = 1, updated_at = ? WHERE id = ?`, nowMS(), r.Target); err != nil {
 					return err
@@ -698,7 +704,7 @@ func (s *Store) ModAction(ctx context.Context, a Actor, id int64, action string,
 		}); err != nil {
 			return 0, err
 		}
-		what = map[string]string{"message": "een bericht van je verborgen", "member": "je profiel verborgen", "band": "de bandkaart verborgen"}[r.Kind]
+		what = map[string]string{"message": "een bericht van je verborgen", "member": "je profiel verborgen", "band": "de bandkaart verborgen", "release": "een uitgave van je band verborgen"}[r.Kind]
 		if what == "" {
 			what = "iets van je verborgen (" + r.Kind + ")"
 		}

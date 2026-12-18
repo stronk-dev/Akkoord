@@ -328,7 +328,8 @@ func (s *Store) TakeMarks(ctx context.Context, ws, id int64) (pinned, public, ow
 }
 
 // MarkTake pins a published take and/or makes it public (public needs
-// ownWork). Both off removes the mark: revoked at once.
+// ownWork). Both off removes the mark: revoked at once (the eigen werk tick
+// stays when set: a release reads it, releases.go).
 func (s *Store) MarkTake(ctx context.Context, m Member, id int64, pinned, public, ownWork bool) error {
 	ws := m.Workspace.ID
 	r, err := s.Recording(ctx, ws, id)
@@ -338,7 +339,7 @@ func (s *Store) MarkTake(ctx context.Context, m Member, id int64, pinned, public
 	if public && !ownWork {
 		return ErrConflict
 	}
-	if !pinned && !public {
+	if !pinned && !public && !ownWork {
 		_, err := s.DB.ExecContext(ctx, `DELETE FROM band_page_takes WHERE recording_id = ? AND workspace_id = ?`, id, ws)
 		return err
 	}

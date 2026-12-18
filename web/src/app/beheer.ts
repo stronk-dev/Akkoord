@@ -17,7 +17,7 @@ import { drawServerTab } from './about.ts';
 import { drawMailAdmin } from './adminmail.ts';
 
 interface Pause { on: boolean; message: string }
-interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number; push: boolean; public_agenda: boolean; default_plan: string; plan_grace_days: number }
+interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number; push: boolean; public_agenda: boolean; release_covers: boolean; default_plan: string; plan_grace_days: number }
 type Parts = 'auto'|'request'|'off';
 interface Features { parts: Parts; video:boolean; alignment:boolean; live:boolean }
 interface Ceilings extends Omit<Features,'parts'> { parts_workspace?:number; parts:boolean; parts_online:boolean; media:boolean; max_recording_mb:number; max_media_mb:number; media_quota_mb:number }
@@ -50,7 +50,7 @@ const PAUSES: [string, string, string][] = [
   ['requests', 'Band aanvragen', 'Het openbare formulier zegt “Aanmelden is even gesloten”.'],
 ];
 const ACTION: Record<string, string> = {
-  band_capabilities:'uitzonderingen van band', public_agenda:'openbare agenda', push:'webpush',
+  band_capabilities:'uitzonderingen van band', public_agenda:'openbare agenda', release_covers:'covers uitbrengen', push:'webpush',
   storage_revoke: 'toegang van opslagmachine ingetrokken', storage: 'opslagkeuze gewijzigd',
   job_retry: 'verwerking opnieuw gestart', parts_policy: 'automatische verwerking van partijen gewijzigd',
   pause: 'pauze aan', unpause: 'pauze uit', access: 'toegang', set: 'instelling', plan: 'plan', plan_delete: 'plan verwijderd',
@@ -254,7 +254,7 @@ ${partPolicyCSS}
 .admwrap [id]{scroll-margin-top:16px}
 .admwrap [hidden]{display:none!important}
 .admwrap .admpanel section:not(.admcard){display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
-.admwrap :is(#admPushBox,#admAgendaBox,#admAccess)>section{height:100%;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.admwrap :is(#admPushBox,#admAgendaBox,#admCoversBox,#admAccess)>section{height:100%;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:14px}
 #bandPausedBar{grid-column:1/-1;grid-row:2;display:flex;gap:10px;align-items:center;justify-content:center;padding:8px 12px;background:var(--acc);color:#fff;font-weight:600}
 #bandPausedBar[hidden]{display:none}
 #bandPausedBar[data-state=grace]{background:var(--card);color:var(--ink);border-bottom:2px solid var(--acc)}
@@ -381,7 +381,7 @@ async function drawTab() {
       const shortcuts=[['admHealth','Status'],['admPartPolicy','Partijen'],['admJobs','Verwerking'],['admCatalogue','Liedjes'],['admAccess','Toegang'],['admPushBox','Meldingen'],['admMailBox','E-mail'],['admAgendaBox','Agenda']];
       panel.innerHTML=`<div class="admrow">${shortcuts.map(([id,label])=>`<button class="sm" data-jump="${id}">${label}</button>`).join('')}${link('Machines','machines',{},'admjump')}</div>
         <div id="admHealthBox"></div><section class="admcard" id="admPartPolicy"></section>
-        <section class="admcard" id="admJobs"></section><div id="admCatalogue"></div><div id="admAccess"></div><div class="admgrid"><div id="admPushBox"></div><div id="admAgendaBox"></div></div><div id="admMailBox"></div>`;
+        <section class="admcard" id="admJobs"></section><div id="admCatalogue"></div><div id="admAccess"></div><div class="admgrid"><div id="admPushBox"></div><div id="admAgendaBox"></div><div id="admCoversBox"></div></div><div id="admMailBox"></div>`;
       panel.addEventListener('click',e=>{
         const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-jump]');
         if(button?.dataset.jump)jump(panel,button.dataset.jump);
@@ -390,6 +390,7 @@ async function drawTab() {
       drawAccess($('admAccess'));
       drawPush($('admPushBox'));
       drawPublicAgenda($('admAgendaBox'));
+      drawReleaseCovers($('admCoversBox'));
       void drawMailAdmin($('admMailBox'),adm,saved);
       panel.addEventListener('click',async e=>{
         if (!(e.target as HTMLElement).closest('#admPartPolicy [data-refresh],#admJobs [data-refresh]')) return;
@@ -926,7 +927,7 @@ function trustLine(a: Acct) {
 }
 
 // ---------- reports (Melden), held invites, the moderation log ----------
-const CAT: Record<string, string> = { spam: 'Spam of reclame', oplichting: 'Oplichting', intimidatie: 'Intimidatie', onwettig: 'Onwettig (DSA)', anders: 'Anders', jonger16: 'Jonger dan 16' };
+const CAT: Record<string, string> = { spam: 'Spam of reclame', oplichting: 'Oplichting', intimidatie: 'Intimidatie', onwettig: 'Onwettig (DSA)', anders: 'Anders', jonger16: 'Jonger dan 16', auteursrecht: 'Auteursrecht' };
 const MOD: Record<string, string> = { hide: 'verborgen', freeze: 'bevroren', readonly: 'band alleen-lezen', dismiss: 'afgewezen', unfreeze: 'bevriezing opgeheven', lift_probation: 'proeftijd opgeheven',
   invite_review: 'uitnodigingen ter controle', invite_review_off: 'uitnodigingen weer vrij', invite_approve: 'uitnodiging goedgekeurd', invite_reject: 'uitnodiging geweigerd', remove: 'account verwijderd' };
 
@@ -1312,6 +1313,22 @@ function drawPublicAgenda(box: HTMLElement) {
     try {
       if (saved(await adm('PUT', '/api/admin/public-agenda', { on: t.checked }), t.checked ? 'De openbare agenda staat aan.' : 'De openbare agenda staat uit.')) { c.public_agenda = t.checked; t.closest('form')!.classList.toggle('on', !c.public_agenda) }
       else t.checked = c.public_agenda;
+    } finally { t.disabled = false }
+  };
+}
+
+// ---------- covers in releases (releases.go) ----------
+function drawReleaseCovers(box: HTMLElement) {
+  const c = ov!.config;
+  box.innerHTML = `<section><h3>${icon('send')} Covers uitbrengen</h3>
+    <form class="admcard form${c.release_covers ? '' : ' on'}" id="admCovers"><label class="admswitch"><input type="checkbox" name="covers"${c.release_covers ? ' checked' : ''}> Covers uitbrengen binnen de server</label>
+    <p class="small">Aan: een band kan een cover (een take zonder het vinkje <i>Eigen werk</i>) uitbrengen voor iedereen die op deze server is ingelogd. Uit: een cover bereikt hooguit de eigen aanhang van de band, en uitgaven die verder gingen gaan terug naar de aanhang. Openbaar en downloaden kan alleen met eigen werk, wat je hier ook kiest. Ook met <code>akkoord admin set release_covers off</code>.</p></form></section>`;
+  const t = box.querySelector<HTMLInputElement>('[name=covers]')!;
+  t.onchange = async () => {
+    t.disabled = true;
+    try {
+      if (saved(await adm('PUT', '/api/admin/release-covers', { on: t.checked }), t.checked ? 'Covers mogen de hele server bereiken.' : 'Covers blijven bij de eigen aanhang van de band.')) { c.release_covers = t.checked; t.closest('form')!.classList.toggle('on', !c.release_covers) }
+      else t.checked = c.release_covers;
     } finally { t.disabled = false }
   };
 }

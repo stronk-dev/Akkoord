@@ -3,7 +3,7 @@ import { roleIcon } from './roleicon.ts';
 // from the menu behind your picture in the header. Only your own profile can
 // be changed. The picture pipeline (shrink + upload) is shared with the band logo.
 
-import { $, esc, api, app, emit, toast, clientId, mascot, nav } from './core.ts';
+import { $, esc, api, app, emit, toast, clientId, mascot, nav, owner } from './core.ts';
 import { icon } from './icons.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
 import { SUGGESTED_ROLES } from './quorum.ts';
@@ -139,10 +139,14 @@ export async function uploadPicture(f: File, path: string): Promise<any | null> 
   if (f.size > 25 << 20) { toast('Die foto is te groot (max. 25 MB).', 5000, 'shake'); return null }
   let img: Blob;
   try { img = await shrink(f) } catch { toast('Deze afbeelding kan de browser niet lezen. Probeer PNG of JPEG.', 6000, 'shake'); return null }
+  // X-Akkoord-Owner names this tab's member, like api(): the band comes from
+  // the tab's path, and a tab whose account changed meanwhile is refused.
+  const who = owner();
   const r = await fetch(path, {
     method: 'PUT', credentials: 'same-origin', body: img,
-    headers: { 'Content-Type': img.type, 'X-Akkoord': '1', 'X-Akkoord-Client': clientId },
+    headers: { 'Content-Type': img.type, 'X-Akkoord': '1', 'X-Akkoord-Client': clientId, ...(who ? { 'X-Akkoord-Owner': who } : {}) },
   }).catch(() => null);
+  if (r?.status === 401 || who !== owner()) { toast('Je bent in dit tabblad niet meer als dezelfde persoon ingelogd. Laad de pagina opnieuw.', 6000, 'shake'); return null }
   if (!r?.ok) { toast(r?.status === 413 ? 'Die foto is te groot.' : 'Foto opslaan lukte niet. Ben je online?', 5000, 'shake'); return null }
   return r.json();
 }
