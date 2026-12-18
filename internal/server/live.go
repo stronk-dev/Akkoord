@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -24,10 +25,21 @@ const (
 	liveMaxAge    = 15 * time.Minute // streams end now and then; EventSource reconnects
 	liveMaxConns  = 400
 	liveMaxBody   = 16 << 10
+
+	// Presence has three states (docs/UX.md, presence): a visible page,
+	// a hidden page that is still connected ("away"), and a member whose
+	// last shown page dropped ("left", "net nog hier"). liveGrace is how long
+	// "left" lasts; liveAwayMax how long a hidden page counts as reachable
+	// after it was last visible, so a forgotten tab does not show someone all
+	// day; liveRejoin how long a dropped stream may take to come back (a
+	// tab switch, a reload, the 15-minute recycle) before the band sees it.
+	liveGrace   = 10 * time.Minute
+	liveAwayMax = time.Hour
+	liveRejoin  = 3 * time.Second
 )
 
 type liveEvent struct {
-	Type   string          `json:"type"`             // changed | presence | relay | job | stage
+	Type   string          `json:"type"`             // changed | presence | relay | job | stage | away (to one page: it no longer counts as here)
 	Topic  string          `json:"topic,omitempty"`  // songs | setlists | sheets | planner | played | ...
 	Path   string          `json:"path,omitempty"`   // the API path that changed
 	By     string          `json:"by,omitempty"`     // display name
@@ -43,6 +55,7 @@ type livePresence struct {
 	Name   string `json:"name"`
 	Where  string `json:"where,omitempty"` // the page's app path, e.g. "/liedjes/12"; the viewer's client names it
 	Doing  string `json:"doing,omitempty"` // edit | play | record | listen (liveDoing)
+	State  string `json:"state,omitempty"` // "": a visible page; away: hidden but connected; left: just dropped
 }
 
 // liveDoing: the activities a page may announce beside where it is. The
@@ -73,7 +86,10 @@ type liveConn struct {
 	acct    int64          // the person (docs/BANDS.md)
 	mine    map[int64]bool // all the person's members, for their notices in any band
 	sess    string         // the session's token hash: this device has Akkoord open (push.go)
-	bg      bool           // a page in the background kept open for its notifications: not in presence
+	bg      bool           // a page in the background kept open for its notifications only: not in presence
+	awayAt  time.Time      // a hidden page: when it was last visible (zero: visible)
+	expire  *time.Timer    // ends awayAt's turn in presence
+	gone    bool           // ended by sign-out or removal: no "net nog hier"
 	pres    livePresence
 	hide    bool // the person switched off "Laat mijn band zien waar ik ben": where and doing stay empty
 	ch      chan []byte
@@ -99,11 +115,94 @@ type liveFanout interface {
 type hub struct {
 	mu      sync.Mutex
 	conns   map[*liveConn]struct{}
+	left    map[int64]map[int64]leftMark // band → member whose last shown page dropped
+	grace   time.Duration                // liveGrace
+	awayMax time.Duration                // liveAwayMax
+	rejoin  time.Duration                // liveRejoin
 	closing chan struct{}
 	once    sync.Once
 }
 
-func newHub() *hub { return &hub{conns: map[*liveConn]struct{}{}, closing: make(chan struct{})} }
+// leftMark: a member who just left, shown as "net nog hier" until grace ends.
+type leftMark struct {
+	name string
+	at   time.Time
+}
+
+func newHub() *hub {
+	return &hub{conns: map[*liveConn]struct{}{}, left: map[int64]map[int64]leftMark{}, grace: liveGrace, awayMax: liveAwayMax, rejoin: liveRejoin, closing: make(chan struct{})}
+}
+
+// WithPresence sets how long "net nog hier" lasts and how long a hidden page
+// counts as here (test servers shorten both; zero keeps the default).
+func WithPresence(grace, away time.Duration) Option {
+	return func(s *server) {
+		if grace > 0 {
+			s.streams.grace = grace
+			s.streams.rejoin = min(liveRejoin, grace/3)
+		}
+		if away > 0 {
+			s.streams.awayMax = away
+		}
+	}
+}
+
+// shown: this page puts its member in the band's presence list.
+func (c *liveConn) shown(now time.Time, awayMax time.Duration) bool {
+	return !c.bg && !c.gone && (c.awayAt.IsZero() || now.Sub(c.awayAt) < awayMax)
+}
+
+// leave unregisters a page. When it was the member's last shown page in the
+// band (and not ended on purpose), the band sees "net nog hier" until the
+// grace ends, but only once the page had time to come back: a tab switch or
+// a reload reconnects within a moment and shows nothing.
+func (h *hub) leave(c *liveConn) {
+	now := time.Now()
+	h.mu.Lock()
+	_, was := h.conns[c]
+	delete(h.conns, c)
+	if c.expire != nil {
+		c.expire.Stop()
+	}
+	mark := was && c.shown(now, h.awayMax)
+	for o := range h.conns {
+		if mark && o.ws == c.ws && o.pres.Member == c.pres.Member && o.shown(now, h.awayMax) {
+			mark = false
+		}
+	}
+	if mark {
+		if h.left[c.ws] == nil {
+			h.left[c.ws] = map[int64]leftMark{}
+		}
+		h.left[c.ws][c.pres.Member] = leftMark{name: c.pres.Name, at: now}
+	}
+	grace, rejoin := h.grace, h.rejoin
+	h.mu.Unlock()
+	if !mark {
+		h.presence(c.ws)
+		return
+	}
+	time.AfterFunc(rejoin, func() { h.presence(c.ws) })
+	time.AfterFunc(grace+50*time.Millisecond, func() { h.presence(c.ws) }) // presence drops the mark
+}
+
+// endAway: a hidden page's time as "here" is up. The band stops seeing it,
+// and the page is told, so it stays connected only for notifications.
+func (h *hub) endAway(c *liveConn) {
+	h.mu.Lock()
+	_, ok := h.conns[c]
+	if ok {
+		c.bg = true
+		select {
+		case c.ch <- []byte("data: {\"type\":\"away\"}\n\n"):
+		default:
+		}
+	}
+	h.mu.Unlock()
+	if ok {
+		h.presence(c.ws)
+	}
+}
 
 func (h *hub) close() { h.once.Do(func() { close(h.closing) }) }
 
@@ -218,6 +317,7 @@ func (h *hub) disconnectAccount(acct int64) {
 	defer h.mu.Unlock()
 	for c := range h.conns {
 		if c.acct == acct && c.revoked != nil {
+			c.gone = true
 			close(c.revoked)
 			delete(h.conns, c)
 		}
@@ -231,6 +331,7 @@ func (h *hub) disconnect(id int64) {
 	defer h.mu.Unlock()
 	for c := range h.conns {
 		if c.pres.Member == id && c.revoked != nil {
+			c.gone = true
 			close(c.revoked)
 			delete(h.conns, c)
 		}
@@ -249,20 +350,37 @@ func (h *hub) retier(id int64, tier string) {
 
 // presence sends band ws who has a page open. Full members (lid, invaller)
 // get where each page is and what it is doing; aanhang only who is there,
-// as before presence detail (liveFor keeps wacht out altogether).
+// as before presence detail (liveFor keeps wacht out altogether). A hidden
+// page and a member who just left carry their state and never where or doing.
 func (h *hub) presence(ws int64) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	here, bare := []livePresence{}, []livePresence{}
+	now := time.Now()
+	here, bare, shown := []livePresence{}, []livePresence{}, map[int64]bool{}
 	for c := range h.conns {
-		if c.ws == ws && !c.bg {
+		if c.ws == ws && c.shown(now, h.awayMax) {
 			p := c.pres
-			if c.hide {
+			if c.hide || !c.awayAt.IsZero() {
 				p.Where, p.Doing = "", ""
 			}
+			if !c.awayAt.IsZero() {
+				p.State = "away"
+			}
 			here = append(here, p)
-			bare = append(bare, livePresence{Client: p.Client, Member: p.Member, Name: p.Name})
+			bare = append(bare, livePresence{Client: p.Client, Member: p.Member, Name: p.Name, State: p.State})
+			shown[p.Member] = true
 		}
+	}
+	for id, l := range h.left[ws] {
+		if shown[id] || now.Sub(l.at) >= h.grace {
+			delete(h.left[ws], id)
+			continue
+		}
+		p := livePresence{Member: id, Name: l.name, State: "left"}
+		here, bare = append(here, p), append(bare, p)
+	}
+	if len(h.left[ws]) == 0 {
+		delete(h.left, ws)
 	}
 	full, _ := json.Marshal(liveEvent{Type: "presence", Here: here})
 	thin, _ := json.Marshal(liveEvent{Type: "presence", Here: bare})
@@ -357,7 +475,16 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 	// bg=1: a hidden page that stays connected only for this device's
 	// notifications (notify.ts). Not "here" for the band.
 	bg := r.URL.Query().Get("bg") == "1"
-	if hide || bg {
+	// away=<ms since 1970>: a hidden page, connected so the band can see the
+	// member is reachable, since the moment it was last visible.
+	var awayAt time.Time
+	if ms, err := strconv.ParseInt(r.URL.Query().Get("away"), 10, 64); err == nil && ms > 0 && !bg {
+		awayAt = time.UnixMilli(ms)
+		if now := time.Now(); awayAt.After(now) {
+			awayAt = now
+		}
+	}
+	if hide || bg || !awayAt.IsZero() {
 		where = ""
 	}
 	mine := map[int64]bool{m.ID: true}
@@ -366,7 +493,7 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 			mine[o.ID] = true
 		}
 	}
-	c := &liveConn{ws: m.Workspace.ID, tier: m.Tier, acct: m.Account, mine: mine, hide: hide, sess: string(store.HashToken(sessionToken(r))), bg: bg, ch: make(chan []byte, 64), revoked: make(chan struct{}),
+	c := &liveConn{ws: m.Workspace.ID, tier: m.Tier, acct: m.Account, mine: mine, hide: hide, sess: string(store.HashToken(sessionToken(r))), bg: bg, awayAt: awayAt, ch: make(chan []byte, 64), revoked: make(chan struct{}),
 		pres: livePresence{Client: clientID(r), Member: m.ID, Name: m.DisplayName, Where: where}}
 	s.streams.mu.Lock()
 	if len(s.streams.conns) >= liveMaxConns {
@@ -375,13 +502,11 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.streams.conns[c] = struct{}{}
+	if !awayAt.IsZero() {
+		c.expire = time.AfterFunc(max(0, s.streams.awayMax-time.Since(awayAt)), func() { s.streams.endAway(c) })
+	}
 	s.streams.mu.Unlock()
-	defer func() {
-		s.streams.mu.Lock()
-		delete(s.streams.conns, c)
-		s.streams.mu.Unlock()
-		s.streams.presence(c.ws)
-	}()
+	defer s.streams.leave(c)
 
 	// Revocation could have raced initial authentication and registration.
 	if _, err := s.st.SessionMember(r.Context(), sessionToken(r)); err != nil {
