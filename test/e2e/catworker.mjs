@@ -50,15 +50,15 @@ try {
 
   // ---- Beheer: local → worker ----
   await A.go('/beheer');
-  await A.until(`return !!document.querySelector('#admWrap [data-tab=server]')`);
-  await A.ev(`document.querySelector('#admWrap [data-tab=server]').click()`);
+  await A.until(`return !!document.querySelector('#admWrap [data-tab=machines]')`);
+  await A.ev(`document.querySelector('#admWrap [data-tab=machines]').click()`);
   check(await A.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('Lokaal')&&t.includes('lokale index')&&!document.querySelector('${card} [data-where-go]').disabled`, 10000), 'Beheer: the catalogue row says Lokaal with the move available', await text(A));
   await fits(A, 'local');
   await A.click(`${card} [data-where-go]`);
-  check(await A.until(`const p=document.querySelector('${card} [data-where-preview]');return !p.hidden&&p.textContent.includes('downloadt')&&p.textContent.includes('lokale index tot de werker klaar is')`), 'move: the preview names the download, the budget and the local fallback', await text(A));
+  check(await A.until(`const p=document.querySelector('${card} [data-where-preview]');return !p.hidden&&p.textContent.includes('downloadt')&&p.textContent.includes('lokale index tot de opslagmachine klaar is')`), 'move: the preview names the download, the budget and the local fallback', await text(A));
   await A.click(`${card} [data-where-confirm]`);
   await answers(A, 'while the worker builds');
-  check(await A.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('Bij de opslagwerker')&&!t.includes('Wordt gebouwd')`, 25000), 'move: switched after the canary queries', await text(A));
+  check(await A.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('Op de opslagmachine')&&!t.includes('Wordt gebouwd')`, 25000), 'move: switched after the canary queries', await text(A));
   await answers(A, 'on the worker');
   check((await call(A, 'GET', '/api/admin/catalogue')).j.location.local_bytes > 0, 'move: the local index stays after the switch');
 
@@ -71,7 +71,7 @@ try {
   check((await call(A, 'GET', '/api/admin/catalogue')).j.location.local_bytes > 0, 'remove: nothing removed after one click');
   await fits(A, 'worker');
   await A.click(`${card} [data-where-remove]`);
-  check(await A.until(`return !document.querySelector('${card} [data-where-remove]')&&(document.querySelector('${card}')?.textContent||'').includes('Bij de opslagwerker')`), 'remove: done after the second click', await text(A));
+  check(await A.until(`return !document.querySelector('${card} [data-where-remove]')&&(document.querySelector('${card}')?.textContent||'').includes('Op de opslagmachine')`), 'remove: done after the second click', await text(A));
   check((await call(A, 'GET', '/api/admin/catalogue')).j.location.local_bytes === 0, 'remove: the local index is gone');
   await answers(A, 'after removing the local index');
 
@@ -98,7 +98,7 @@ try {
 
   // ---- back to local: the worker serves until the local canary passes ----
   await A.go('/beheer');
-  await A.ev(`document.querySelector('#admWrap [data-tab=server]').click()`);
+  await A.ev(`document.querySelector('#admWrap [data-tab=machines]').click()`);
   await A.until(`return !!document.querySelector('${card} [data-where-back]')`, 10000);
   await A.click(`${card} [data-where-back]`);
   check(await A.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('Lokaal')&&!t.includes('Wordt weer lokaal')`, 25000), 'back: switched to the rebuilt local index', await text(A));
@@ -107,7 +107,7 @@ try {
   // ---- revocation: off until an admin chooses, no automatic rebuild ----
   await A.click(`${card} [data-where-go]`);
   await A.click(`${card} [data-where-confirm]`);
-  check(await A.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('Bij de opslagwerker')&&!t.includes('Wordt gebouwd')`, 25000), 'again on the worker', await text(A));
+  check(await A.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('Op de opslagmachine')&&!t.includes('Wordt gebouwd')`, 25000), 'again on the worker', await text(A));
   check((await call(A, 'POST', '/api/admin/catalogue/fake-revoke', {})).status === 204, 'revoke: the stand-in worker is revoked');
   await sleep(2500);
   const off = await call(A, 'GET', '/api/admin/catalogue');
@@ -115,7 +115,7 @@ try {
   const none = await search(A);
   check(none.j?.catalogue === 'off' && none.j.results.length === 0 && none.j.warnings?.[0]?.includes('beheerder'), 'revoke: search says the catalogue is off', none.j);
   await A.go('/beheer');
-  await A.ev(`document.querySelector('#admWrap [data-tab=server]').click()`);
+  await A.ev(`document.querySelector('#admWrap [data-tab=machines]').click()`);
   check(await A.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('kies waar de catalogus staat')&&t.includes('online diensten')&&!!document.querySelector('${card} [data-where-local]')&&document.querySelector('${card} [data-where-go]').disabled`, 10000), 'Beheer: the card asks for a location; the revoked worker is not offered', await text(A));
   await fits(A, 'off');
   await A.click(`${card} [data-where-local]`);

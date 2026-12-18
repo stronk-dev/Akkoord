@@ -9,8 +9,8 @@ export interface SetupFacts {
     available?:boolean; free?:number;
     config:{ musicbrainz:boolean; chordonomicon:boolean; choco:boolean };
     datasets:{ id:string; download:number; need?:number; rows:number; running:boolean; error?:string }[];
-    // Where the index lives (M03): on this server, on the storage worker, or
-    // off after the worker's access was revoked.
+    // Where the index lives (M03): on this server, on the storage machine,
+    // or off after that machine's access was revoked.
     location?:{ where:'local'|'worker'|'off'; worker?:{ free:number; datasets:{ id:string; rows:number; running:boolean; error?:string }[] } };
   };
   push:boolean; agenda:boolean;
@@ -21,7 +21,7 @@ export interface SetupFacts {
   storage?: { default:string; s3:boolean; worker?:{ healthy:boolean; revoked:boolean } };
   parts:{ available:boolean; online:boolean };
 }
-export type Need = 'sleutel'|'schijfruimte'|'werker'|'instelling'|'serverprogramma';
+export type Need = 'sleutel'|'schijfruimte'|'machine'|'instelling'|'serverprogramma';
 export interface SetupItem { label:string; on:boolean; note?:string; need?:Need; optional?:boolean; to:string; action:string }
 export type SetupState = 'aan'|'deels'|'uit'|'onbekend';
 export interface Journey { id:string; title:string; state:SetupState; items:SetupItem[]; action:{ label:string; to:string } }
@@ -30,8 +30,8 @@ const url = (tab:string, focus:string) => '/beheer?' + new URLSearchParams({tab,
 const TO = {
   lookup:url('server','admDiscovery'), index:url('server','admIndex'), push:url('server','admPushBox'),
   agenda:url('server','admAgendaBox'), about:url('publiek','admAbout'), health:url('server','admHealth'),
-  backup:url('server','admBackup'), storage:url('server','admStorage'), mirror:url('server','admMirror'),
-  compute:url('server','admCompute'),
+  backup:url('server','admBackup'), storage:url('machines','admStorage'), mirror:url('machines','admMirror'),
+  compute:url('machines','admCompute'), where:url('machines','admCatWhere'), runs:url('machines','admRuns'),
 };
 export function bytes(n:number) {
   const k = n >= 1e9 ? 1e9 : 1e6;
@@ -54,12 +54,11 @@ function dataset(c:NonNullable<SetupFacts['catalogue']>, id:string):SetupItem {
   const free = remote ? remote.free : c.free;
   const enabled = !!c.config[id as keyof typeof c.config];
   const base = {label:names[id], optional:true, need:'schijfruimte' as Need, to:TO.index, action:'Catalogus bekijken'};
-  if (where === 'off' && enabled) return {...base, on:false, action:'Plek kiezen',
-    note:'Uit: de opslagwerker is ingetrokken. Kies waar de catalogus staat; zoeken gebruikt intussen de online bronnen.'};
+  if (where === 'off' && enabled) return {...base, on:false, to:TO.where, action:'Plek kiezen',
+    note:'Uit: de opslagmachine is ingetrokken. Kies waar de catalogus staat; zoeken gebruikt intussen de online bronnen.'};
   if (!remote && c.available === false) return {...base, on:false, note:'Niet beschikbaar: de server draait zonder datamap.'};
-  const at = remote ? ' · bij de opslagwerker' : '';
+  const at = remote ? ' · op de opslagmachine' : '';
   if (enabled && d?.rows) return {...base, on:true, note:d.rows.toLocaleString('nl-NL') + ' items' + at};
-  if (enabled && d?.rows) return {...base, on:true, note:d.rows.toLocaleString('nl-NL') + ' items'};
   if (enabled) return {...base, on:false,
     note: d?.running ? 'Aangezet · eerste download bezig.' : d?.error ? 'Aangezet · nog niet gelukt: ' + d.error : 'Aangezet · wacht op de eerste download.'};
   const need = d?.need ?? 0;
@@ -115,11 +114,11 @@ export function journeys(f:SetupFacts):Journey[] {
     {label:'ffmpeg', on:!!h?.ffmpeg, need:'serverprogramma', note:h?.ffmpeg ? 'Afspeelkopieën, golfvormen en renders.' : 'Nodig voor afspeelkopieën en golfvormen. Installeer ffmpeg op de server.', to:TO.health, action:'ffmpeg controleren'},
     {label:'Back-up', on:!!h && h.backup.configured && !h.backup.stale && !h.backup.missing, need:'instelling',
       note:!h?.backup.configured ? 'Nodig: -backup-stamp, aangeraakt na elke geslaagde back-up.' : h.backup.missing ? 'Nog nooit gemeld.' : h.backup.stale ? 'Te oud.' : 'Recent.', to:TO.backup, action:'Back-up instellen'},
-    // Local storage is complete on its own; a paired worker is an extra, but
-    // once paired an unreachable or revoked worker is a real problem.
+    // Local storage is complete on its own; a paired storage machine is an
+    // extra, but once paired an unreachable or revoked one is a real problem.
     worker
-      ? {label:'Opslagwerker', on:worker.healthy && !worker.revoked, need:'werker', note:worker.revoked ? 'Ingetrokken.' : worker.healthy ? 'Verbonden.' : 'Niet bereikbaar.', to:TO.mirror, action:'Opslagwerker controleren'}
-      : {label:'Opslag', on:!!s, note:!s ? 'Onbekend.' : s.s3 ? 'S3-opslag ingesteld.' : 'Op deze server. Een opslagwerker is een optionele extra kopie op een andere machine.', to:TO.storage, action:'Opslag bekijken'},
+      ? {label:'Opslagmachine', on:worker.healthy && !worker.revoked, need:'machine', note:worker.revoked ? 'Ingetrokken.' : worker.healthy ? 'Verbonden.' : 'Niet bereikbaar.', to:TO.mirror, action:'Opslagmachine controleren'}
+      : {label:'Opslag', on:!!s, note:!s ? 'Onbekend.' : s.s3 ? 'S3-opslag ingesteld.' : 'Op deze server. Een opslagmachine is een optionele extra kopie op een andere machine.', to:TO.storage, action:'Opslag bekijken'},
   ];
   const pub:SetupItem[] = [
     {label:'Naam en contact', on:!!(f.about?.operator_name && f.about.operator_contact), need:'instelling', note:f.about?.operator_name && f.about.operator_contact ? 'Staat op de publieke pagina’s.' : 'Nodig: wie de server beheert en hoe je die bereikt.', to:TO.about, action:'Contact invullen'},
@@ -128,8 +127,8 @@ export function journeys(f:SetupFacts):Journey[] {
   const w = h?.stems_worker;
   const partsOn = f.parts.available && f.parts.online && !w?.paused && !w?.stale && w?.model !== 'missing' && w?.model !== 'failed';
   const parts:SetupItem[] = [
-    {label:'Verwerker', on:partsOn, need:'werker', to:TO.compute, action:f.parts.available ? 'Verwerker controleren' : 'Verwerker koppelen',
-      note:!f.parts.available ? 'Nodig: een gekoppelde verwerker (make stems). Zonder werkt alles behalve Partijen.'
+    {label:'Machine voor Partijen', on:partsOn, need:'machine', to:TO.compute, action:f.parts.available ? 'Machine controleren' : 'Machine koppelen',
+      note:!f.parts.available ? 'Nodig: een gekoppelde bewerkingsmachine (make stems). Zonder werkt alles behalve Partijen.'
         : w?.paused ? 'Gepauzeerd.' : w?.stale ? 'Contact verlopen.' : w?.model === 'missing' ? 'Model ontbreekt.' : w?.model === 'failed' ? 'Modelcontrole mislukt.'
         : f.parts.online ? 'Verbonden. Splitst opnames in partijen.' : 'Offline.'},
   ];
@@ -139,6 +138,6 @@ export function journeys(f:SetupFacts):Journey[] {
     journey('meldingen', 'Meldingen', push, {label:'Meldingen bekijken', to:TO.push}),
     journey('opnames', 'Opnames en opslag', recordings, {label:'Opslag bekijken', to:TO.storage}, !!h && !!s),
     journey('publiek', 'Publieke pagina’s', pub, {label:'Publiek bekijken', to:TO.about}, !!f.about),
-    journey('partijen', 'Verwerker en Partijen', parts, {label:'Verwerker bekijken', to:TO.compute}),
+    journey('partijen', 'Bewerkingen en Partijen', parts, {label:'Machines bekijken', to:TO.runs}),
   ];
 }

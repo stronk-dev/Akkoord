@@ -71,8 +71,12 @@ try {
     await A.size(w, h);
     await A.go('/beheer?tab=server');
     await A.ev(`document.getElementById('admJobs')?.scrollIntoView({block:'start',behavior:'instant'})`);
-    check(await A.until(`const j=document.getElementById('admJobs');return j&&j.querySelector('[data-worker-kinds]')?.textContent.includes('Golfvorm')&&
-      [...j.querySelectorAll('.admjob [data-runner]')].some(e=>e.textContent==='Verwerker')`, 10000), 'Beheer → Verwerking names the worker at ' + w);
+    check(await A.until(`const j=document.getElementById('admJobs');return j&&[...j.querySelectorAll('.admjob [data-runner]')].some(e=>e.textContent==='Bewerkingsmachine')`, 10000), 'Beheer → Verwerking names the machine at ' + w);
+    check(await A.ev(`return [...document.querySelectorAll('#admJobs .admjob b')].every(b=>b.title.length>10)`), 'job rows carry an explanation as tooltip at ' + w);
+    if (process.env.E2E_SHOTS) await A.shot(process.env.E2E_SHOTS + '/workerjobs-jobs-' + w + '.png');
+    await A.go('/beheer?tab=machines&focus=admRuns');
+    check(await A.until(`const j=document.getElementById('admRuns');return j&&j.querySelector('[data-worker-kinds]')?.textContent.includes('Golfvorm')&&
+      document.querySelector('#admCompute')?.textContent.includes('Golfvorm maken')`, 10000), 'Machines → Wat draait waar and the machine card name what it offers at ' + w);
     check(await A.ev(`return [...document.querySelectorAll('#admPlacement .admplace select')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0})`), 'placement controls fit at ' + w);
     check(await A.ev(`const h=document.querySelector('#admPlacement [data-kind=peaks] [data-help]');const r=h?.getBoundingClientRect();return !!h&&h.textContent.includes('golfvorm')&&r.width>0&&r.right<=innerWidth+1`), 'each kind explains what it makes at ' + w);
     check(await A.ev(`const r=document.querySelector('#admPlacement [data-kind=probe]');return !r.querySelector('select')&&r.querySelector('[data-stay]')?.textContent.includes('waar het bestand binnenkomt')&&!!document.querySelector('#admPlacement [data-kind=peaks] select[data-mode]')&&['short','chapter','publish'].every(k=>!!document.querySelector('#admPlacement [data-kind='+k+'] select[data-mode]'))`), 'only kinds the worker can take offer a choice, renders included, at ' + w);
