@@ -2077,7 +2077,9 @@ the notice kind `invaller`. Store: `internal/store/invallerend.go`, server:
   `<member>:<date>`, unique). It also goes to devices that opted into Web
   Push, under *requests*. It carries only the name, the date and the next
   tier. A moved date reminds again. A notice for a date that no longer
-  holds is not listed.
+  holds is not listed. When the period ends, every lid gets one more
+  notice, "Jesse is nu aanhang" (or oud-lid), with the same content rules
+  (`what` is `ended:<member>:<date>:<tier>`).
 
 Tests: `TestInvallerUntilADate` (fake clock: the last second still counts,
 midnight ends it, notice once, moved date, open stream, oud-lid),

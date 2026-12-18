@@ -71,7 +71,7 @@ func (s *server) tierChangedBG(id, ws int64) {
 	if acct := s.st.MemberAccount(ctx, id); acct != 0 {
 		s.hub.publishAccount(acct, liveEvent{Type: "changed", Topic: "bands"})
 	}
-	for _, t := range []string{"members", "band"} {
+	for _, t := range []string{"members", "band", "notices"} { // notices: the lids' "is nu aanhang"
 		s.hub.publish(ws, liveEvent{Type: "changed", Topic: t})
 	}
 }

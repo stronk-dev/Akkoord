@@ -172,7 +172,9 @@ func alertOf(n store.BandNotice) *Alert {
 	case "invaller":
 		// An invaller's end date (invallerend.go): never a note, only the date.
 		next := map[bool]string{true: "oud-lid", false: "aanhang"}[n.Tier == store.TierOudLid]
-		if n.What == "self" {
+		if n.What == "ended" {
+			a.Body = n.Subject + " is nu " + next
+		} else if n.What == "self" {
 			a.Body = "Je speelt mee als invaller tot en met " + nlDay(n.Day) + "; daarna ben je " + next
 		} else {
 			a.Body = n.Subject + " is invaller tot en met " + nlDay(n.Day) + "; daarna " + next + ". Verlengen kan onder Leden"

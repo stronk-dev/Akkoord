@@ -190,8 +190,32 @@ func (s *Store) expireInvaller(ctx context.Context, id int64) (Ended, bool, erro
 			return e, false, err
 		}
 	}
+	s.tellLidsEnded(ctx, e.Workspace, id, until, after)
 	s.tierChanged(id, e.Workspace)
 	return e, true, nil
+}
+
+// tellLidsEnded gives every lid of band ws one notice that member id's
+// invaller period ended (what "ended:<member>:<date>:<tier>").
+func (s *Store) tellLidsEnded(ctx context.Context, ws, id int64, until, tier string) {
+	what := "ended:" + strconv.FormatInt(id, 10) + ":" + until + ":" + tier
+	rows, err := s.DB.QueryContext(ctx, `INSERT OR IGNORE INTO notices(member_id,kind,day,what,created_at)
+ SELECT id,'invaller',?,?,? FROM members WHERE workspace_id=? AND removed_at IS NULL AND tier='lid' AND id!=? RETURNING member_id`,
+		until, what, nowMS(), ws, id)
+	if err != nil {
+		return
+	}
+	var ids []int64
+	for rows.Next() {
+		var x int64
+		if rows.Scan(&x) == nil {
+			ids = append(ids, x)
+		}
+	}
+	rows.Close()
+	for _, x := range ids {
+		s.noticed(0, x, 0)
+	}
 }
 
 // invallerLeaves runs the Overdracht for an invaller whose period ended:
@@ -276,8 +300,22 @@ func (s *Store) RemindInvallerEnds(ctx context.Context) ([]int64, error) {
 // currentInvallerNotice fills in an end-date notice for viewer m: only while
 // the member is still an invaller with that date, and for the invaller
 // themselves or a lid. What becomes "self" or "member"; Subject the name,
-// Tier what they become, Day the last day.
+// Tier what they become, Day the last day. After the end the lids keep an
+// "ended" notice (Tier: what they became).
 func (s *Store) currentInvallerNotice(ctx context.Context, m Member, tier string, n *Notice) bool {
+	if rest, ok := strings.CutPrefix(n.What, "ended:"); ok {
+		// The period ended: for the lids, while the member is in the band.
+		parts := strings.Split(rest, ":")
+		id, err := strconv.ParseInt(parts[0], 10, 64)
+		if err != nil || len(parts) != 3 || tier != TierLid {
+			return false
+		}
+		if s.DB.QueryRowContext(ctx, `SELECT display_name FROM members WHERE id=? AND workspace_id=? AND removed_at IS NULL`, id, m.Workspace.ID).Scan(&n.Subject) != nil {
+			return false
+		}
+		n.What, n.Day, n.Tier = "ended", parts[1], parts[2]
+		return true
+	}
 	ref, until, _ := strings.Cut(n.What, ":")
 	id, err := strconv.ParseInt(ref, 10, 64)
 	if err != nil {

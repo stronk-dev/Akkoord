@@ -5,7 +5,8 @@
 // names only the date); the lid moves the date from the member's row
 // (1440 and 390), the old notice goes; the day after the end the invaller's
 // next page load is aanhang (no songs, no lyric anywhere) and the lid's
-// list shows them as aanhang without a date. A second invaller gets a date
+// list shows them as aanhang without a date, and the lid gets one "Jesse is
+// nu aanhang" notice. A second invaller gets a date
 // later, on the member, with "oud-lid": after it they are oud-lid.
 // usage: node test/e2e/invallerend.mjs <baseURL> <setup invite> <db>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
@@ -117,6 +118,14 @@ try {
   await A.send('Page.bringToFront');
   await A.go('/band/leden');
   check(await A.until(`const r=${row('Jesse')};return !!r&&r.querySelector('[data-tier-of]')?.value==='aanhang'&&!r.querySelector('[data-until-of]')`), 'leden: Jesse is aanhang, without a date');
+  const ended = (await invallerNotices(A)).filter(n => n.what === 'ended');
+  check(ended.length === 1 && ended[0].subject === 'Jesse' && ended[0].tier === 'aanhang' && ended[0].alert?.body === 'Jesse is nu aanhang'
+    && ended[0].alert.kind === 'requests', 'notice: the lid hears once that Jesse is now aanhang', ended);
+  check((await invallerNotices(J)).length === 0, 'notice: the ex-invaller has none left');
+  await A.go('/');
+  await A.ev(`document.getElementById('noticeBtn').click()`);
+  check(await A.until(`return !!${bellItem('Jesse is nu aanhang')}`), 'bell: the lid sees "Jesse is nu aanhang"');
+  await shot(A, 'invallerend-ended-bell');
 
   // ---- a date later on the member, then oud-lid ----
   await A.go('/band/leden');
@@ -137,5 +146,7 @@ try {
   check(await tierOf(K) === 'oud-lid', 'after the end date: oud-lid', await tierOf(K));
   check((await call(K, 'GET', '/api/afscheid')).status === 200, 'oud-lid: the afscheid opens');
   check((await call(K, 'GET', `/api/songs/${song.id}`)).status === 403, 'oud-lid: no songs');
+  const kees = (await invallerNotices(A)).filter(n => n.what === 'ended' && n.subject === 'Kees');
+  check(kees.length === 1 && kees[0].alert?.body === 'Kees is nu oud-lid', 'notice: the lid hears once that Kees is now oud-lid', kees);
   finish();
 } catch (e) { finish(e) }

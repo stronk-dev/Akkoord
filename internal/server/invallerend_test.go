@@ -199,8 +199,14 @@ func TestInvallerUntilADate(t *testing.T) {
 	if m := membersOf(t, a)[jesse]; m.InvallerUntil != "" || m.Tier != store.TierAanhang {
 		t.Fatalf("after the end the lid sees %+v", m)
 	}
-	if ns := invallerNotices(t, a); len(ns) != 0 {
-		t.Fatalf("notice after the end: %+v", ns)
+	// The reminder is gone; the lids get one "is nu aanhang", the ex-invaller none.
+	srv.runInvallerSweep(ctx)
+	ns = invallerNotices(t, a)
+	if len(ns) != 1 || ns[0].What != "ended" || ns[0].Subject != "Jesse" || ns[0].Tier != store.TierAanhang || ns[0].Day != "2027-03-25" {
+		t.Fatalf("lid's notices after the end: %+v", ns)
+	}
+	if ns := invallerNotices(t, j); len(ns) != 0 {
+		t.Fatalf("ex-invaller's notices after the end: %+v", ns)
 	}
 
 	// Kees gets a date later, on the member, and becomes oud-lid: through the
@@ -228,6 +234,11 @@ func TestInvallerUntilADate(t *testing.T) {
 	// Nothing changes on another sweep.
 	if ended, err := st.ExpireInvallers(ctx); err != nil || len(ended) != 0 {
 		t.Fatalf("second sweep = %v %v", ended, err)
+	}
+	// The lid now has both ends, once each.
+	ns = invallerNotices(t, a)
+	if len(ns) != 2 || ns[0].Subject != "Kees" || ns[0].Tier != store.TierOudLid || ns[0].What != "ended" || ns[1].Subject != "Jesse" {
+		t.Fatalf("lid's end notices = %+v", ns)
 	}
 }
 

@@ -709,6 +709,7 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   // An invaller's end date (store/invallerend.go): to the invaller (self) and the lids.
   invaller: n => {
     const d = esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }) : ''), next = n.tier === 'oud-lid' ? 'oud-lid' : 'aanhang';
+    if (n.what === 'ended') return `<b>${esc(n.subject)} is nu ${next}</b>: de invalperiode liep tot en met ${d}.`;
     return n.what === 'self' ? `<b>Je speelt mee als invaller tot en met ${d}</b>. Daarna ben je ${next}.`
       : `<b>${esc(n.subject)} is invaller tot en met ${d}</b>, daarna ${next}. Verlengen kan onder Leden.`;
   },
