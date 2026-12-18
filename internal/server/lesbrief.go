@@ -1,0 +1,550 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/scat"
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// Lesbrief links (docs/DESIGN.md §13a, docs/UX.md Lesbrief): a teacher who
+// runs a lesson band shares one setlist with pupils and parents who have no
+// account. Akkoord stays 16+; the pupils never get an account.
+//
+//	GET    /api/setlists/{id}/lesbrief        the setlist's links and the teacher's own recordings (lid)
+//	POST   /api/setlists/{id}/lesbrief        {times, place, scat, days, takes:[{recording, kind}], consent} → {ref, path, url, expires}
+//	PUT    /api/setlists/{id}/lesbrief/{ref}  {grips} Lesbrief bijwerken: lesson-key grips
+//	DELETE /api/setlists/{id}/lesbrief/{ref}  revoke
+//	GET    /lesbrief/{token}                  public page, rate limited
+//	GET    /lesbrief/{token}/opname/{n}       the n-th recording on it
+//
+// The page is built from a fixed list: the band name, the teacher's "when"
+// and "where", the confirmed planner dates of this setlist, and per song the
+// title, artist, key, capo, tempo, the chord chart (no sung line; the scat
+// sheet when ticked) and the grips per instrument. Then the recordings the
+// teacher uploaded, labelled by kind and day only. Never lyrics, member or
+// pupil names, the setlist's name or notes, recording names or photos.
+// Recordings of the lesson need the teacher's confirmation of the parents'
+// consent, kept with who ticked it and when.
+
+const (
+	lessonDaysDefault = 90
+	lessonDaysMax     = 366
+)
+
+type lessonReq struct {
+	Times   string             `json:"times"`
+	Place   string             `json:"place"`
+	Scat    bool               `json:"scat"`
+	Days    int                `json:"days"`
+	Takes   []store.LessonTake `json:"takes"`
+	Consent bool               `json:"consent"`
+	Grips   []lessonGripSet    `json:"grips"` // lesson-key grips of transposed songs
+}
+
+// lessonTakeOut: a recording the teacher may put on a Lesbrief (own, complete).
+type lessonTakeOut struct {
+	ID       int64   `json:"id"`
+	Name     string  `json:"name"`
+	Day      string  `json:"day"`
+	Duration float64 `json:"duration"`
+}
+
+func (s *server) lessonBriefs(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	if _, err := s.st.Setlist(r.Context(), m.Workspace.ID, id); err != nil {
+		setlistErr(w, err)
+		return
+	}
+	ls, err := s.st.LessonBriefs(r.Context(), m.Workspace.ID, id)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	takes := []lessonTakeOut{}
+	if s.recDir != "" {
+		recs, err := s.st.Recordings(r.Context(), m.Workspace.ID, m.ID)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		for _, x := range recs {
+			if x.Uploader == m.ID && x.State != "uploading" {
+				takes = append(takes, lessonTakeOut{x.ID, x.Name, x.Day, x.Duration})
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"links": ls, "takes": takes, "now": time.Now().Unix()})
+}
+
+func setlistErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	serverErr(w, err)
+}
+
+func (s *server) createLessonBrief(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req lessonReq
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Days == 0 {
+		req.Days = lessonDaysDefault
+	}
+	if req.Days < 1 || req.Days > lessonDaysMax {
+		writeErr(w, http.StatusBadRequest, "days out of range (1-366)")
+		return
+	}
+	if len(req.Takes) > 20 || len(req.Takes) > 0 && s.recDir == "" {
+		writeErr(w, http.StatusBadRequest, "too many recordings (max 20)")
+		return
+	}
+	grips, msg := lessonGripsJSON(req.Grips)
+	if msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
+	m := member(r)
+	exp := lessonExpiry(time.Now(), req.Days)
+	b := store.LessonBrief{Setlist: id, Times: cleanName(req.Times, 120), Place: cleanName(req.Place, 120), Scat: req.Scat, Expires: exp.Unix(), Takes: req.Takes, Grips: grips}
+	tok, ref, err := s.st.NewLessonBrief(r.Context(), m, b, req.Consent)
+	switch {
+	case errors.Is(err, store.ErrNotOwnTake):
+		writeErr(w, http.StatusBadRequest, "only your own complete recordings")
+		return
+	case errors.Is(err, store.ErrNoConsent):
+		writeErr(w, http.StatusConflict, "lesson recordings need the parents' consent")
+		return
+	case err != nil:
+		setlistErr(w, err)
+		return
+	}
+	scheme := "http"
+	if secure(r) {
+		scheme = "https"
+	}
+	path := "/lesbrief/" + tok
+	writeJSON(w, http.StatusCreated, map[string]any{"ref": ref, "path": path, "url": scheme + "://" + r.Host + path, "expires": b.Expires})
+}
+
+// lessonExpiry: the end of the last day the link works, days from now.
+func lessonExpiry(now time.Time, days int) time.Time {
+	d := now.AddDate(0, 0, days)
+	return time.Date(d.Year(), d.Month(), d.Day(), 23, 59, 59, 0, d.Location())
+}
+
+func (s *server) revokeLessonBrief(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.st.RevokeLessonBrief(r.Context(), member(r).Workspace.ID, id, r.PathValue("ref")); err != nil {
+		setlistErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+const lessonGone = `<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Lesbrief</title><body style="font:16px system-ui;margin:2em"><h1>Deze link werkt niet meer</h1><p>De docent heeft deze lesbrief ingetrokken of hij is verlopen. Vraag je docent om een nieuwe link.</p></body></html>`
+
+func lessonHeaders(w http.ResponseWriter) {
+	h := w.Header()
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Robots-Tag", "noindex")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; media-src 'self'; base-uri 'none'; form-action 'none'")
+}
+
+func lessonGonePage(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusNotFound)
+	io.WriteString(w, lessonGone)
+}
+
+// lessonByToken resolves the path's token; false after answering 404.
+func (s *server) lessonByToken(w http.ResponseWriter, r *http.Request) (store.Workspace, store.LessonBrief, string, bool) {
+	tok := r.PathValue("token")
+	if tok == "" || len(tok) > 64 {
+		lessonGonePage(w)
+		return store.Workspace{}, store.LessonBrief{}, "", false
+	}
+	ws, b, err := s.st.LessonBriefByToken(r.Context(), tok, time.Now())
+	if errors.Is(err, store.ErrNotFound) {
+		lessonGonePage(w)
+		return ws, b, "", false
+	}
+	if err != nil {
+		serverErr(w, err)
+		return ws, b, "", false
+	}
+	return ws, b, tok, true
+}
+
+// publicLesson serves a Lesbrief as a self-contained page without script.
+func (s *server) publicLesson(w http.ResponseWriter, r *http.Request) {
+	lessonHeaders(w)
+	ws, b, tok, ok := s.lessonByToken(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	sl, err := s.st.Setlist(ctx, ws.ID, b.Setlist)
+	if err != nil {
+		setlistErr(w, err)
+		return
+	}
+	v := lessonView{Band: ws.Name, Until: nlDate(time.Unix(b.Expires, 0).Format("2006-01-02")), Times: b.Times, Place: b.Place}
+	today := time.Now().Format("2006-01-02")
+	until := time.Unix(b.Expires, 0).Format("2006-01-02")
+	if evs, err := s.st.AllEvents(ctx, ws.ID, today); err == nil {
+		for _, e := range evs {
+			if e.Setlist == sl.ID && e.State == "bevestigd" && e.Day >= today && e.Day <= until && len(v.Dates) < 12 {
+				v.Dates = append(v.Dates, lessonDate{Day: nlDate(e.Day), Kind: e.Kind, Start: e.Start, Place: e.Place})
+			}
+		}
+	}
+	var body setBody
+	json.Unmarshal(sl.Body, &body)
+	for _, it := range body.Items {
+		if it.Song == 0 {
+			continue
+		}
+		d, err := s.st.Song(ctx, ws.ID, it.Song)
+		if err != nil || d.VersionOf != 0 {
+			continue
+		}
+		if it.Version != 0 {
+			if x, err := s.st.Song(ctx, ws.ID, it.Version); err == nil && x.VersionOf == it.Song {
+				d = x
+			}
+		}
+		v.Songs = append(v.Songs, s.lessonSong(d, it, b))
+	}
+	for i, t := range b.Takes {
+		rec, err := s.st.Recording(ctx, ws.ID, t.Recording)
+		if err != nil || rec.State == "uploading" || s.recDir == "" {
+			continue
+		}
+		v.Takes = append(v.Takes, lessonTakeView{N: i + 1, Kind: t.Kind, Day: nlDate(rec.Day), Duration: rec.Duration})
+	}
+	if s.reportForm {
+		v.Report = "/melden?lesbrief=" + b.ReportID
+	}
+	if b.ConsentAt != 0 {
+		v.Consent = nlDate(time.Unix(b.ConsentAt, 0).Format("2006-01-02"))
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	io.WriteString(w, lessonPage(v, "/lesbrief/"+tok))
+}
+
+// lessonSong: one song of the setlist as it may leave the band.
+func (s *server) lessonSong(d store.SongDoc, it SetItem, b store.LessonBrief) lessonSongView {
+	key := scat.TransposeKey(d.Key, it.Transpose)
+	flat := scat.FlatKey(key)
+	var sheet string
+	if b.Scat {
+		sheet = scat.Sheet(d.Body, scatSeed(b.Ref+":"+strconv.FormatInt(d.ID, 10)))
+	} else {
+		sheet = scat.Chart(d.Body)
+	}
+	sv := lessonSongView{Title: d.Title, Artist: d.Artist, Key: key, Capo: d.Capo, Tempo: songTempo(d.Body), Sheet: scat.TransposeChart(strings.TrimRight(sheet, "\n"), it.Transpose, flat)}
+	if it.Capo != nil {
+		sv.Capo = *it.Capo
+	}
+	if it.BPM != nil {
+		sv.Tempo = *it.BPM
+	}
+	sv.Transposed = it.Transpose != 0
+	var c []Grip
+	switch {
+	case !sv.Transposed && d.Sheet != nil:
+		c, _ = sheetOut(*d.Sheet)["chords"].([]Grip)
+	case sv.Transposed:
+		// Lesson-key grips, computed in the teacher's browser (lessonGripSet).
+		var sets []lessonGripSet
+		json.Unmarshal(b.Grips, &sets)
+		for _, x := range sets {
+			if x.Song == d.ID && x.Transpose == it.Transpose {
+				c, sv.Moved = x.Chords, true
+			}
+		}
+	}
+	by := map[string][]string{}
+	for _, g := range c {
+		if !scat.IsChord(g.N) {
+			continue
+		}
+		x := g.N + " " + fretText(g.F)
+		if g.S != "" && strings.Contains(sheet, "["+g.S+"]") { // only a section the chart shows
+			x += " (" + g.S + ")"
+		}
+		by[g.I] = append(by[g.I], x)
+	}
+	for _, inst := range instrumentOrder {
+		if gs := by[inst]; len(gs) > 0 {
+			sv.Grips = append(sv.Grips, lessonGrips{Instrument: instrumentNames[inst], Grips: gs})
+		}
+	}
+	return sv
+}
+
+// lessonGripSet: the grips of one transposed song in the lesson key, as the
+// teacher's browser computed them with the music modules.
+type lessonGripSet struct {
+	Song      int64  `json:"song"`
+	Transpose int    `json:"transpose"`
+	Chords    []Grip `json:"chords"`
+}
+
+// lessonGripsJSON checks the shape and size of lesson-key grips: chord
+// symbols, frets and fingers in range, at most 200 songs of 200 grips.
+func lessonGripsJSON(sets []lessonGripSet) ([]byte, string) {
+	if len(sets) > 200 {
+		return nil, "too many songs (max 200)"
+	}
+	out := make([]lessonGripSet, 0, len(sets))
+	for _, x := range sets {
+		if x.Song <= 0 || x.Transpose == 0 || x.Transpose < -11 || x.Transpose > 11 {
+			return nil, "bad song or transpose"
+		}
+		q := sheetReq{Chords: x.Chords}
+		_, body, msg := q.validate()
+		if msg != "" {
+			return nil, msg
+		}
+		var sb sheetBody
+		json.Unmarshal(body, &sb)
+		for _, g := range sb.Chords {
+			if !scat.IsChord(g.N) {
+				return nil, "grip name is not a chord"
+			}
+		}
+		x.Chords = sb.Chords
+		out = append(out, x)
+	}
+	b, _ := json.Marshal(out)
+	return b, ""
+}
+
+// putLessonGrips replaces a link's lesson-key grips (Lesbrief bijwerken).
+func (s *server) putLessonGrips(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Grips []lessonGripSet `json:"grips"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	grips, msg := lessonGripsJSON(req.Grips)
+	if msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
+	if err := s.st.SetLessonGrips(r.Context(), member(r).Workspace.ID, id, r.PathValue("ref"), grips); err != nil {
+		setlistErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// Instruments as in web/src/music/instrument.ts ("" is the guitar).
+var (
+	instrumentOrder = []string{"", "guitar7", "bass", "bass5", "ukulele", "bariuke"}
+	instrumentNames = map[string]string{"": "Gitaar", "guitar7": "7-snarige gitaar", "bass": "Basgitaar", "bass5": "5-snarige bas", "ukulele": "Ukelele", "bariuke": "Baritonukelele"}
+)
+
+// fretText: "x32010", or "x 10 12 12 10 x" when a fret has two digits.
+func fretText(f []int) string {
+	wide := false
+	for _, x := range f {
+		wide = wide || x > 9
+	}
+	parts := make([]string, len(f))
+	for i, x := range f {
+		if x < 0 {
+			parts[i] = "x"
+		} else {
+			parts[i] = strconv.Itoa(x)
+		}
+	}
+	if wide {
+		return strings.Join(parts, " ")
+	}
+	return strings.Join(parts, "")
+}
+
+// publicLessonTake plays the n-th recording of a Lesbrief.
+func (s *server) publicLessonTake(w http.ResponseWriter, r *http.Request) {
+	lessonHeaders(w)
+	ws, b, _, ok := s.lessonByToken(w, r)
+	if !ok {
+		return
+	}
+	n, err := strconv.Atoi(r.PathValue("n"))
+	if err != nil || n < 1 || n > len(b.Takes) || s.recDir == "" {
+		lessonGonePage(w)
+		return
+	}
+	rec, err := s.st.Recording(r.Context(), ws.ID, b.Takes[n-1].Recording)
+	if err != nil || rec.State == "uploading" {
+		lessonGonePage(w)
+		return
+	}
+	s.serveTakeFile(w, r, rec)
+}
+
+// lessonView is everything the page may show: the allowlist.
+type lessonView struct {
+	Band, Until, Times, Place string
+	Dates                     []lessonDate
+	Songs                     []lessonSongView
+	Takes                     []lessonTakeView
+	Consent                   string // the day the teacher confirmed the parents' consent
+	Report                    string // Probleem melden: the signed-out report form, when this server has one
+}
+
+type lessonDate struct{ Day, Kind, Start, Place string }
+
+type lessonSongView struct {
+	Title, Artist, Key string
+	Capo, Tempo        int
+	Transposed         bool
+	Moved              bool   // grips in the lesson key, from the teacher's browser
+	Sheet              string // chord chart or scat sheet: never lyrics
+	Grips              []lessonGrips
+}
+
+type lessonGrips struct {
+	Instrument string
+	Grips      []string
+}
+
+type lessonTakeView struct {
+	N        int
+	Kind     string
+	Day      string
+	Duration float64
+}
+
+func lessonPage(v lessonView, base string) string {
+	e := html.EscapeString
+	var sb strings.Builder
+	sb.WriteString(`<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">`)
+	sb.WriteString(`<title>Lesbrief · ` + e(v.Band) + `</title><style>` + plotCSS + `
+dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 0 14px}dt{color:#6b645c}dd{margin:0}
+h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 0 6px}h3{font:700 16px Archivo,Inter,system-ui,sans-serif;margin:0}
+.song{border-top:1px solid #d8d2ca;padding:10px 0}.meta{color:#6b645c;margin:2px 0 6px}
+pre{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;background:#f6f3ef;border-radius:6px;padding:8px 10px;margin:6px 0;overflow-x:auto;white-space:pre}
+.grips{margin:4px 0 0;padding-left:0;list-style:none}.grips li{margin:2px 0}.grips b{font-weight:600}
+.take{margin:8px 0}.take audio{display:block;width:100%;margin-top:4px}ul.dates{padding-left:1.2em;margin:0 0 10px}
+</style></head><body>`)
+	sb.WriteString(`<h1>Lesbrief · ` + e(v.Band) + `</h1><p class="sub">Voor leerlingen en ouders. Werkt tot en met ` + e(v.Until) + `.</p>`)
+	var facts []string
+	for _, x := range [][2]string{{"Wanneer", v.Times}, {"Waar", v.Place}} {
+		if x[1] != "" {
+			facts = append(facts, `<dt>`+x[0]+`</dt><dd>`+e(x[1])+`</dd>`)
+		}
+	}
+	if len(facts) > 0 || len(v.Dates) > 0 {
+		sb.WriteString(`<h2>Tijden en plaats</h2>`)
+		if len(facts) > 0 {
+			sb.WriteString(`<dl class="facts">` + strings.Join(facts, "") + `</dl>`)
+		}
+		if len(v.Dates) > 0 {
+			sb.WriteString(`<ul class="dates">`)
+			for _, d := range v.Dates {
+				x := d.Day
+				if k := map[string]string{"repetitie": "les of repetitie", "optreden": "optreden"}[d.Kind]; k != "" {
+					x += " · " + k
+				}
+				for _, y := range []string{d.Start, d.Place} {
+					if y != "" {
+						x += " · " + y
+					}
+				}
+				sb.WriteString(`<li>` + e(x) + `</li>`)
+			}
+			sb.WriteString(`</ul>`)
+		}
+	}
+	if len(v.Songs) > 0 {
+		sb.WriteString(`<h2>Setlijst</h2><p class="meta">Akkoorden per liedje; de songteksten krijg je van je docent op papier.</p>`)
+		for i, x := range v.Songs {
+			sb.WriteString(`<section class="song"><h3>` + strconv.Itoa(i+1) + `. ` + e(x.Title) + `</h3>`)
+			var meta []string
+			if x.Artist != "" {
+				meta = append(meta, e(x.Artist))
+			}
+			if x.Key != "" {
+				meta = append(meta, "Toonsoort "+e(x.Key))
+			}
+			if x.Capo > 0 {
+				meta = append(meta, "Capo "+strconv.Itoa(x.Capo))
+			}
+			if x.Tempo > 0 {
+				meta = append(meta, "Tempo "+strconv.Itoa(x.Tempo)+" bpm")
+			}
+			if len(meta) > 0 {
+				sb.WriteString(`<p class="meta">` + strings.Join(meta, " · ") + `</p>`)
+			}
+			if strings.TrimSpace(x.Sheet) != "" {
+				sb.WriteString(`<pre class="chart">` + e(x.Sheet) + `</pre>`)
+			}
+			if len(x.Grips) > 0 {
+				sb.WriteString(`<ul class="grips">`)
+				for _, g := range x.Grips {
+					sb.WriteString(`<li><b>` + e(g.Instrument) + `:</b> ` + e(strings.Join(g.Grips, " · ")) + `</li>`)
+				}
+				sb.WriteString(`</ul>`)
+			} else if x.Transposed && !x.Moved {
+				sb.WriteString(`<p class="meta">Getransponeerd: de grepen in deze toonsoort staan er nog niet op. De docent kan de lesbrief bijwerken.</p>`)
+			}
+			sb.WriteString(`</section>`)
+		}
+	}
+	if len(v.Takes) > 0 {
+		sb.WriteString(`<h2>Oefenopnames</h2>`)
+		for _, t := range v.Takes {
+			label := "Oefenopname van de docent"
+			if t.Kind == "les" {
+				label = "Opname van de les"
+			}
+			sb.WriteString(`<div class="take"><b>` + label + `</b> · ` + e(t.Day))
+			if t.Duration > 0 {
+				sec := int(t.Duration + 0.5)
+				sb.WriteString(fmt.Sprintf(" · %d:%02d", sec/60, sec%60))
+			}
+			sb.WriteString(`<audio controls preload="none" src="` + e(base+"/opname/"+strconv.Itoa(t.N)) + `"></audio></div>`)
+		}
+		if v.Consent != "" {
+			sb.WriteString(`<p class="meta">De docent bevestigde op ` + e(v.Consent) + ` dat de ouders toestemming gaven voor de opnames van de les.</p>`)
+		}
+	}
+	sb.WriteString(`<p class="foot">Gedeeld met Akkoord door de docent van ` + e(v.Band) + `. Alleen lezen: geen namen, geen foto's en geen songteksten. Deze link werkt tot en met ` + e(v.Until) + ` en de docent kan hem eerder intrekken.</p>`)
+	if v.Report != "" {
+		sb.WriteString(`<p class="foot"><a href="` + e(v.Report) + `">Probleem melden</a> bij de beheerder van deze server, zonder account.</p>`)
+	}
+	sb.WriteString(`</body></html>`)
+	return sb.String()
+}
