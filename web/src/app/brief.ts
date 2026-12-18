@@ -1,17 +1,17 @@
 // Event brief links (docs/DESIGN.md §13, docs/UX.md Draaiboek): on the day
 // sheet of a confirmed gig a lid makes a read-only link for crew or an
 // organiser without an account. Times, place, address and parking always; the
-// contact, the Podiumplan and the setlist titles only when ticked. The server
+// contact, the catering, the Podiumplan and the setlist titles only when ticked. The server
 // builds the page from that list; it stops the day after the gig.
 
 import { esc, api, app, arm, copy, toast, tier } from './core.ts';
 import { icon } from './icons.ts';
 import { fmtDay } from './played.ts';
 
-interface Brief { ref: string; by: string; created_at: number; contact: boolean; plot: boolean; setlist: boolean }
+interface Brief { ref: string; by: string; created_at: number; contact: boolean; catering: boolean; plot: boolean; setlist: boolean }
 interface Ev { id: number; kind: string; state?: string; setlist?: number }
 
-const parts = (l: Brief) => [l.contact && 'contact', l.plot && 'podiumplan', l.setlist && 'setlijst'].filter(Boolean).join(', ') || 'alleen tijden en plaats';
+const parts = (l: Brief) => [l.contact && 'contact', l.catering && 'catering', l.plot && 'podiumplan', l.setlist && 'setlijst'].filter(Boolean).join(', ') || 'alleen tijden en plaats';
 const until = (d: string) => d ? fmtDay(d, { weekday: 'long', day: 'numeric', month: 'long' }) : '';
 
 /** Fills host with the brief links of a gig (a lid, a confirmed gig only). */
@@ -30,6 +30,7 @@ export async function briefSection(host: HTMLElement, ev: Ev) {
       <p class="small">Voor crew of de organisator die geen account wil: een link met de tijden, de plaats, het adres en parkeren. Nooit liedteksten, notities of namen van leden. Werkt tot en met ${esc(until(r.j.until))}; intrekken kan altijd.</p>
       <fieldset class="gbpick"><legend class="small">Ook tonen</legend>
         <label><input type="checkbox" name="contact"> Contactpersoon en telefoon</label>
+        <label><input type="checkbox" name="catering"> Catering</label>
         <label><input type="checkbox" name="plot"> Podiumplan en inputlijst</label>
         ${ev.setlist ? '<label><input type="checkbox" name="setlist"> Titels van de setlijst</label>' : ''}
       </fieldset>
@@ -43,7 +44,7 @@ export async function briefSection(host: HTMLElement, ev: Ev) {
     if (!b) return;
     if (b.dataset.b === 'make') {
       const on = (n: string) => !!host.querySelector<HTMLInputElement>(`input[name=${n}]`)?.checked;
-      const show = { contact: on('contact'), plot: on('plot'), setlist: on('setlist') };
+      const show = { contact: on('contact'), catering: on('catering'), plot: on('plot'), setlist: on('setlist') };
       const m = await api<{ url: string; ref: string }>('POST', base, show);
       if (!m.ok) { toast(m.status === 409 ? 'Alleen een bevestigd optreden krijgt een link.' : 'Link maken lukte niet.'); return }
       fresh = m.j.url;

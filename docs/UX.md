@@ -1952,8 +1952,8 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   podium* opens the set on stage with the set clock.
   For a lid and a confirmed gig, *Briefing zonder account* below it makes a
   read-only link for crew or the organiser: times, place, address and
-  parking, plus what is ticked (contact and phone, Podiumplan, setlist
-  titles). It works through the day after the gig; Intrekken stops it. An
+  parking, plus what is ticked (contact and phone, catering, Podiumplan,
+  setlist titles). It works through the day after the gig; Intrekken stops it. An
   optie says a link comes once the gig is confirmed.
 - **Samen.** Open Planner and choose *Samen → Sessie starten*. Even
   without songs, a set or a second member online, *Jij leidt* identifies

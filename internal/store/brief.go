@@ -15,9 +15,10 @@ import (
 
 // BriefShow: the optional parts a link shows.
 type BriefShow struct {
-	Contact bool `json:"contact"` // the draaiboek's contact person and phone
-	Plot    bool `json:"plot"`    // the band's stage plot and input list
-	Setlist bool `json:"setlist"` // the linked setlist's song titles
+	Contact  bool `json:"contact"`  // the draaiboek's contact person and phone
+	Plot     bool `json:"plot"`     // the band's stage plot and input list
+	Setlist  bool `json:"setlist"`  // the linked setlist's song titles
+	Catering bool `json:"catering"` // the draaiboek's catering
 }
 
 type BriefLink struct {
@@ -59,14 +60,14 @@ func (s *Store) NewBriefLink(ctx context.Context, m Member, event int64, show Br
 	b := make([]byte, 12)
 	rand.Read(b)
 	ref = hex.EncodeToString(b)
-	_, err = s.DB.ExecContext(ctx, `INSERT INTO event_brief_links(token_hash, ref, workspace_id, event_id, show_contact, show_plot, show_setlist, created_by)
-		VALUES (?,?,?,?,?,?,?,?)`, h, ref, m.Workspace.ID, event, show.Contact, show.Plot, show.Setlist, m.ID)
+	_, err = s.DB.ExecContext(ctx, `INSERT INTO event_brief_links(token_hash, ref, workspace_id, event_id, show_contact, show_plot, show_setlist, show_catering, created_by)
+		VALUES (?,?,?,?,?,?,?,?,?)`, h, ref, m.Workspace.ID, event, show.Contact, show.Plot, show.Setlist, show.Catering, m.ID)
 	return tok, ref, err
 }
 
 // BriefLinks lists the brief links of one event.
 func (s *Store) BriefLinks(ctx context.Context, ws, event int64) ([]BriefLink, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT l.ref, coalesce(c.display_name, ''), l.created_at, l.show_contact, l.show_plot, l.show_setlist
+	rows, err := s.DB.QueryContext(ctx, `SELECT l.ref, coalesce(c.display_name, ''), l.created_at, l.show_contact, l.show_plot, l.show_setlist, l.show_catering
 		FROM event_brief_links l LEFT JOIN members c ON c.id = l.created_by
 		WHERE l.workspace_id = ? AND l.event_id = ? ORDER BY l.created_at, l.ref`, ws, event)
 	if err != nil {
@@ -76,7 +77,7 @@ func (s *Store) BriefLinks(ctx context.Context, ws, event int64) ([]BriefLink, e
 	out := []BriefLink{}
 	for rows.Next() {
 		var l BriefLink
-		if err := rows.Scan(&l.Ref, &l.By, &l.CreatedAt, &l.Contact, &l.Plot, &l.Setlist); err != nil {
+		if err := rows.Scan(&l.Ref, &l.By, &l.CreatedAt, &l.Contact, &l.Plot, &l.Setlist, &l.Catering); err != nil {
 			return nil, err
 		}
 		out = append(out, l)
@@ -102,9 +103,9 @@ func (s *Store) BriefByToken(ctx context.Context, token string) (Workspace, Even
 	var w Workspace
 	var ev int64
 	var show BriefShow
-	err := s.DB.QueryRowContext(ctx, `SELECT w.id, w.name, l.event_id, l.show_contact, l.show_plot, l.show_setlist
+	err := s.DB.QueryRowContext(ctx, `SELECT w.id, w.name, l.event_id, l.show_contact, l.show_plot, l.show_setlist, l.show_catering
 		FROM event_brief_links l JOIN workspaces w ON w.id = l.workspace_id WHERE l.token_hash = ?`,
-		HashToken(token)).Scan(&w.ID, &w.Name, &ev, &show.Contact, &show.Plot, &show.Setlist)
+		HashToken(token)).Scan(&w.ID, &w.Name, &ev, &show.Contact, &show.Plot, &show.Setlist, &show.Catering)
 	if errors.Is(err, sql.ErrNoRows) {
 		return w, Event{}, show, ErrNotFound
 	}

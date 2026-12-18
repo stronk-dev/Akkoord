@@ -16,14 +16,14 @@ import (
 // account gets one confirmed gig as a read-only page.
 //
 //	GET    /api/planner/events/{id}/briefs        the gig's links (lid)
-//	POST   /api/planner/events/{id}/briefs        {contact, plot, setlist} → {ref, path, url, until}
+//	POST   /api/planner/events/{id}/briefs        {contact, catering, plot, setlist} → {ref, path, url, until}
 //	DELETE /api/planner/events/{id}/briefs/{ref}  revoke
 //	GET    /optreden/{token}                      public page, rate limited
 //
 // The page is built from a fixed list of fields: the band name, the day, the
 // times, the place, address and parking. The contact person and phone, the
-// stage plot and the setlist's song titles only when ticked. Never song text,
-// member names, the event note, catering or the draaiboek notes. A link works
+// catering, the stage plot and the setlist's song titles only when ticked.
+// Never song text, member names, the event note or the draaiboek notes. A link works
 // while the gig is confirmed, until the end of the day after it.
 
 func (s *server) briefLinks(w http.ResponseWriter, r *http.Request) {
@@ -128,6 +128,9 @@ func (s *server) publicBrief(w http.ResponseWriter, r *http.Request) {
 		if show.Contact {
 			v.Contact, v.Phone = ev.Details.Contact, ev.Details.Phone
 		}
+		if show.Catering {
+			v.Catering = ev.Details.Catering
+		}
 	}
 	if show.Plot {
 		p, err := s.st.StagePlot(ctx, ws.ID)
@@ -157,6 +160,7 @@ type briefView struct {
 	Band, Day, Until, Place, Start string
 	Details                        store.GigDetails // Public() only
 	Contact, Phone                 string           // when ticked
+	Catering                       string           // when ticked
 	Plot                           *plotBody        // when ticked
 	Titles                         []string         // when ticked
 }
@@ -205,6 +209,9 @@ ol{padding-left:1.4em}a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,s
 			c = strings.TrimSpace(c + ` <a href="tel:` + e(tel) + `">` + e(v.Phone) + `</a>`)
 		}
 		facts = append(facts, `<dt>Contact</dt><dd class="contact">`+c+`</dd>`)
+	}
+	if v.Catering != "" {
+		facts = append(facts, `<dt>Catering</dt><dd class="catering">`+e(v.Catering)+`</dd>`)
 	}
 	if len(facts) > 0 {
 		sb.WriteString(`<h2>Waar</h2><dl class="facts">` + strings.Join(facts, "") + `</dl>`)

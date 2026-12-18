@@ -12,9 +12,9 @@ import (
 )
 
 // An event brief link: a page for one confirmed gig built from an allowlist.
-// Marker words in the lyrics, the event note, the draaiboek's catering and
-// notes and the member names never appear; contact, stage plot and setlist
-// titles only when ticked. Only a lid makes one; a gig that is no longer
+// Marker words in the lyrics, the event note, the draaiboek's notes and the
+// member names never appear; contact, catering, stage plot and setlist titles
+// only when ticked. Only a lid makes one; a gig that is no longer
 // confirmed, is over or whose link was revoked gives 404.
 func TestEventBriefLink(t *testing.T) {
 	ts, st := setup(t)
@@ -56,7 +56,7 @@ func TestEventBriefLink(t *testing.T) {
 
 	type link struct{ Ref, Path, URL, Until string }
 	var full, bare link
-	want(t, a.do("POST", base, map[string]bool{"contact": true, "plot": true, "setlist": true}, &full), 201)
+	want(t, a.do("POST", base, map[string]bool{"contact": true, "catering": true, "plot": true, "setlist": true}, &full), 201)
 	want(t, a.do("POST", base, map[string]bool{}, &bare), 201)
 	if !strings.HasPrefix(full.Path, "/optreden/") || !strings.HasSuffix(full.URL, full.Path) || full.Ref == "" || full.Until == "" {
 		t.Fatalf("link = %+v", full)
@@ -66,7 +66,12 @@ func TestEventBriefLink(t *testing.T) {
 		Until string
 	}
 	want(t, a.do("GET", base, nil, &list), 200)
-	if len(list.Links) != 2 || !list.Links[0].Contact || !list.Links[0].Plot || list.Links[1].Plot || list.Links[0].By != "Anneloes" {
+	byRef := map[string]store.BriefLink{}
+	for _, l := range list.Links {
+		byRef[l.Ref] = l
+	}
+	f, b := byRef[full.Ref], byRef[bare.Ref]
+	if len(list.Links) != 2 || !f.Contact || !f.Catering || !f.Plot || !f.Setlist || b.Contact || b.Catering || b.Plot || b.Setlist || f.By != "Anneloes" {
 		t.Fatalf("links = %+v", list)
 	}
 
@@ -80,13 +85,13 @@ func TestEventBriefLink(t *testing.T) {
 		b, _ := io.ReadAll(res.Body)
 		return res.StatusCode, string(b), res.Header
 	}
-	never := []string{"vlinderkoorts", "stille straat", "maanlicht", "geheimpje", "Zilverspoor", "Gage", "Anneloes", "Invalster", "Groupie", "Winterset", "<script"}
+	never := []string{"vlinderkoorts", "stille straat", "maanlicht", "geheimpje", "Gage", "Anneloes", "Invalster", "Groupie", "Winterset", "<script"}
 	code, page, h := get(full.Path)
 	if code != 200 || h.Get("X-Robots-Tag") != "noindex" || !strings.Contains(h.Get("Content-Security-Policy"), "default-src 'none'") || h.Get("Cache-Control") != "no-store" {
 		t.Fatalf("full page = %d %v", code, h)
 	}
 	for _, w := range []string{"Optreden · De Band", "De Zaal", "17:30", "20:00", "20:30", "Grote Markt 1, Utrecht", "Achter de zaal",
-		"Joost (zaal)", `href="tel:0612345678"`, "Nachtbus", "Beta 52", "Drums", `name="robots" content="noindex"`} {
+		"Joost (zaal)", `href="tel:0612345678"`, "Zilverspoorsoep", "Nachtbus", "Beta 52", "Drums", `name="robots" content="noindex"`} {
 		if !strings.Contains(page, w) {
 			t.Fatalf("full page lacks %q:\n%s", w, page)
 		}
@@ -100,7 +105,7 @@ func TestEventBriefLink(t *testing.T) {
 	if code != 200 || !strings.Contains(page, "17:30") || !strings.Contains(page, "Grote Markt 1") {
 		t.Fatalf("bare page = %d\n%s", code, page)
 	}
-	for _, no := range append(never, "Joost", "06-12345678", "Nachtbus", "Beta 52", "Podiumplan") {
+	for _, no := range append(never, "Joost", "06-12345678", "Zilverspoor", "Catering", "Nachtbus", "Beta 52", "Podiumplan") {
 		if strings.Contains(page, no) {
 			t.Fatalf("bare page shows unticked %q:\n%s", no, page)
 		}

@@ -2681,9 +2681,9 @@ UX in docs/UX.md §4k.
   is server-rendered like the Podiumplan (no script, no-store, noindex, the
   failed-lookup limiter) and built from a fixed list: band name, day, the
   public draaiboek part (times, address, parking) and the place; the contact
-  and phone, the stage plot and the setlist's song titles only when ticked.
-  Never song text, the event note, catering, draaiboek notes or member
-  names. It answers 404 once revoked, when the gig is no longer confirmed or
+  and phone, the catering, the stage plot and the setlist's song titles only
+  when ticked (each off by default). Never song text, the event note,
+  draaiboek notes or member names. It answers 404 once revoked, when the gig is no longer confirmed or
   deleted, and after the day following the gig (server time).
 - Set times, the set clock and pitch detection (McLeod NSDF) are pure TS
   (`web/src/app/settimes.ts`, `web/src/music/pitch.ts`); the zip reader is

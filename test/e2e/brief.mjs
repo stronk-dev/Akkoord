@@ -1,8 +1,9 @@
 // Browser test of the event brief link (U14): a lid opens the day sheet of a
 // confirmed gig, ticks the contact and the setlist titles, makes a link, and
 // a signed-out browser (crew without an account) sees the times, place,
-// contact and titles, never lyrics, notes, catering, member names or the
-// unticked stage plot. Revoking the link makes it stop. A gig that is only an
+// contact and titles, never lyrics, notes, member names or the unticked
+// catering and stage plot; a second link with Catering ticked shows it.
+// Revoking the first link makes it stop. A gig that is only an
 // optie offers no link.
 // usage: node test/e2e/brief.mjs <baseURL> <invite> [screenshot dir]
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
@@ -49,10 +50,19 @@ try {
   const view = await O.ev(`return document.body.innerText`);
   check(/Optreden · Gigband/.test(view) && /De Kroeg/.test(view) && /17:30/.test(view) && /20:30/.test(view) && /Markt 1, Utrecht/.test(view) && /Achterom/.test(view), 'signed out: times, place, address, parking', view);
   check(/Joost/.test(view) && await O.ev(`return !!document.querySelector('a[href="tel:0612345678"]')`) && /Kadelicht/.test(view), 'the ticked contact (tel: link) and setlist titles', view);
-  check(!/vlinderkoorts|stille straat|maanlicht|geheimpje|Zilverspoor|Gage|Anna|Winterset|Beta 52|Inputlijst/.test(view), 'no lyrics, notes, catering, member names or the unticked stage plot', view);
+  check(!/vlinderkoorts|stille straat|maanlicht|geheimpje|Zilverspoor|Gage|Anna|Winterset|Beta 52|Inputlijst/.test(view), 'no lyrics, notes, member names or the unticked catering and stage plot', view);
   check(!(await O.ev(`return !!document.querySelector('script')`)) && await O.ev(`return document.querySelector('meta[name=robots]')?.content==='noindex'`), 'no script, noindex');
   check(await O.ev(`return document.documentElement.scrollWidth<=390`), 'the brief fits a phone');
   if (SHOTS) await O.shot(SHOTS + '/brief-public-390.png');
+
+  // ---------- a second link with the catering ticked ----------
+  await A.ev(`document.querySelector('#gsBrief input[name=catering]').click()`);
+  await A.click('#gsBrief [data-b=make]');
+  const url2 = await A.until(`const v=document.getElementById('gbUrl')?.value;return v&&v!==${JSON.stringify(url)}&&v`);
+  check(/catering/.test(await A.text('#gbLinks')), 'the list says the second link shows the catering', await A.text('#gbLinks'));
+  await O.send('Page.navigate', { url: url2 }); await sleep(800);
+  const view2 = await O.ev(`return document.body.innerText`);
+  check(/Catering/.test(view2) && /Zilverspoorsoep/.test(view2) && !/Joost|Kadelicht|Gage/.test(view2), 'ticked catering shows; the unticked contact and titles do not', view2);
 
   // ---------- revoke ----------
   await A.go('/planner/' + DAY.slice(0, 7));
@@ -62,7 +72,7 @@ try {
   await A.until(`return document.querySelector('#gbLinks [data-b=revoke]')`, 8000);
   await A.click('#gbLinks [data-b=revoke]'); await sleep(100);
   await A.click('#gbLinks [data-b=revoke]');
-  check(await A.until(`const r=await (await fetch('/api/planner/events/${ev.id}/briefs')).json();return r.links.length===0`), 'Intrekken removes the link');
+  check(await A.until(`const r=await (await fetch('/api/planner/events/${ev.id}/briefs')).json();return r.links.length===1&&r.links[0].catering`), 'Intrekken removes the first link');
   await O.send('Page.navigate', { url }); await sleep(800);
   check(/werkt niet meer/.test(await O.ev(`return document.body.innerText`)), 'the revoked link no longer works');
   await A.ev(`document.getElementById('gigSheet')?.close()`);
