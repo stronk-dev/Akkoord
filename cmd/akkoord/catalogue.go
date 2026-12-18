@@ -18,9 +18,8 @@ func refreshIndex(args []string) error {
 	fs := flag.NewFlagSet("refresh-index", flag.ContinueOnError)
 	data := fs.String("data", "akkoord.db", "path to SQLite database")
 	mb := fs.Bool("musicbrainz", false, "index MusicBrainz core")
-	ch := fs.Bool("chordonomicon", false, "index Chordonomicon (noncommercial only)")
+	ch := fs.Bool("chordonomicon", false, "index Chordonomicon")
 	cc := fs.Bool("choco", false, "index ChoCo CC BY collections")
-	nc := fs.Bool("noncommercial", false, "confirm noncommercial use and no charges to bands")
 	scope := fs.String("scope", "links", "MusicBrainz scope: links or all")
 	cadence := fs.String("cadence", "monthly", "monthly or weekly")
 	only := fs.Bool("configure-only", false, "save settings without running a foreground refresh")
@@ -51,8 +50,6 @@ func refreshIndex(args []string) error {
 			c.Chordonomicon = *ch
 		case "choco":
 			c.ChoCo = *cc
-		case "noncommercial":
-			c.NonCommercial = *nc
 		case "scope":
 			c.Scope = *scope
 		case "cadence":
@@ -60,7 +57,7 @@ func refreshIndex(args []string) error {
 		}
 	})
 	if !c.Valid() {
-		return errors.New("invalid scope, cadence or missing noncommercial declaration")
+		return errors.New("invalid scope or cadence")
 	}
 	if c != prior {
 		if err := st.SetCatalogue(ctx, store.CLI, c); err != nil {

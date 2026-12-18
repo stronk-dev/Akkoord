@@ -2,11 +2,11 @@ import {esc,toast, type ApiRes} from './core.ts';
 
 interface Config {
   rev:number; musicbrainz:boolean; scope:'links'|'all'; choco:boolean;
-  chordonomicon:boolean; noncommercial:boolean; cadence:'weekly'|'monthly';
+  chordonomicon:boolean; cadence:'weekly'|'monthly';
 }
 interface Dataset {id:string;download:number;disk:number;rows:number;last:number;error?:string;running:boolean}
 interface Status { config:Config;datasets:Dataset[] }
-interface Keys {rev:number;spotify:boolean;youtube:boolean;youtube_remaining:number;youtube_limit:number;deezer:boolean;noncommercial:boolean}
+interface Keys {rev:number;spotify:boolean;youtube:boolean;youtube_remaining:number;youtube_limit:number;deezer:boolean}
 type Admin=<T=any>(method:string,path:string,body?:unknown)=>Promise<ApiRes<T>>;
 const index='/api/admin/catalogue',providers='/api/admin/song-lookup';
 const names={musicbrainz:'MusicBrainz · CC0',choco:'ChoCo · CC BY',chordonomicon:'Chordonomicon · CC BY-NC'};
@@ -49,9 +49,8 @@ export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,
     const enabled=c.musicbrainz||c.choco||c.chordonomicon;
     const running=datasets?.some(d=>d.running);
     left.innerHTML=`<h3>Lokale muziekcatalogus</h3>
-      <p class="small">Optionele downloads op de server. Zoeken gebruikt eerst de lokale index. Geen songteksten of audio.</p>
+      <p class="small">Optionele downloads op de server. Zoeken gebruikt eerst de lokale index. Geen songteksten of audio. Gratis voor elke band, in elk plan.</p>
       <form><fieldset>
-        <label><input type="checkbox" name="noncommercial"${checked(c.noncommercial)}> Deze server is niet-commercieel en brengt bands niets in rekening</label>
         ${Object.entries(names).map(([id,name])=>{
           const d=datasets?.find(d=>d.id===id);
           return `<div class="catData"><label><input type="checkbox" name="${id}"${checked(c[id as keyof typeof names])}> ${name}</label>
@@ -70,13 +69,7 @@ export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,
     const input=(key:string)=>f.elements.namedItem(key) as HTMLInputElement;
     const refresh=left.querySelector<HTMLButtonElement>('[data-refresh-index]')!;
     const status=left.querySelector<HTMLButtonElement>('[data-index-status]')!;
-    function permissions(){
-      const nc=input('noncommercial').checked;
-      input('chordonomicon').disabled=!nc;
-      if(!nc)input('chordonomicon').checked=false;
-    }
-    permissions();
-    f.onchange=()=>{permissions();refresh.disabled=status.disabled=true};
+    f.onchange=()=>{refresh.disabled=status.disabled=true};
     status.onclick=loadIndex;
     refresh.onclick=async()=>{
       refresh.disabled=true;
@@ -85,17 +78,9 @@ export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,
     };
     bind(left,async()=>{
       const config={...c,scope:input('scope').value,cadence:input('cadence').value};
-      for(const key of ['musicbrainz','choco','chordonomicon','noncommercial'] as const)config[key]=input(key).checked;
-      const ok=saved(await adm('PUT',index,config));
-      if(ok)gate(config.noncommercial);
-      return ok;
+      for(const key of ['musicbrainz','choco','chordonomicon'] as const)config[key]=input(key).checked;
+      return saved(await adm('PUT',index,config));
     },loadIndex);
-  }
-  function gate(allowed:boolean){
-    const field=right.querySelector<HTMLFieldSetElement>('[data-commercial]');
-    if(field)field.disabled=!allowed;
-    const note=right.querySelector<HTMLElement>('[data-nc-note]');
-    if(note)note.hidden=allowed;
   }
   async function loadKeys(){
     const r=await adm<Keys>('GET',providers);
@@ -104,28 +89,24 @@ export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,
     const k=r.j;
     const secret=(name:string,label:string)=>`<label class="catField">${label}<input type="password" maxlength="256" name="${name}" autocomplete="new-password"></label>`;
     right.innerHTML=`<h3>Zoekdiensten voor liedjes</h3>
-      <p class="small">Een lid start de zoekopdracht. iTunes en MusicBrainz werken zonder sleutel. Sleutels blijven op de server. Laat velden leeg om ze te behouden.</p>
+      <p class="small">Een lid start de zoekopdracht. iTunes en MusicBrainz werken zonder sleutel. Sleutels blijven op de server. Laat velden leeg om ze te behouden. Zoeken is gratis voor elke band, in elk plan.</p>
       <form autocomplete="off"><fieldset>
       <div class="catData"><strong>YouTube · ${k.youtube?'ingesteld':'geen sleutel'}</strong>
       <p class="small">Lokale daglimiet · ${k.youtube_remaining} van ${k.youtube_limit} zoekopdrachten over</p></div>
       ${secret('youtube_key','YouTube Data API-sleutel')}
       ${k.youtube?'<label><input type="checkbox" name="dropY"> Sleutel verwijderen</label>':''}
-      <p class="small" data-nc-note>Deezer en Spotify vereisen een opgeslagen verklaring van niet-commercieel gebruik.</p>
-      <fieldset data-commercial>
-        <label class="catData"><input type="checkbox" name="deezer"${checked(k.deezer)}> Deezer gebruiken</label>
-        <strong>Spotify · ${k.spotify?'ingesteld':'geen sleutels'}</strong>
-        ${secret('spotify_id','Spotify Client ID')}${secret('spotify_secret','Spotify Client Secret')}
-      </fieldset>
+      <label class="catData"><input type="checkbox" name="deezer"${checked(k.deezer)}> Deezer gebruiken</label>
+      <strong>Spotify · ${k.spotify?'ingesteld':'geen sleutels'}</strong>
+      ${secret('spotify_id','Spotify Client ID')}${secret('spotify_secret','Spotify Client Secret')}
       ${k.spotify?'<label><input type="checkbox" name="dropS"> Spotify-sleutels verwijderen</label>':''}
       <button class="pri">Zoekdiensten bewaren</button></fieldset></form>`;
-    gate(k.noncommercial);
     bind(right,async f=>{
       const val=(name:string)=>f.querySelector<HTMLInputElement>('[name='+name+']')!;
       const body:Record<string,string|boolean|number>={rev:k.rev,deezer:val('deezer').checked};
       if(val('dropY')?.checked)body.youtube_key='';
       else if(val('youtube_key').value)body.youtube_key=val('youtube_key').value;
       if(val('dropS')?.checked)body.spotify_id=body.spotify_secret='';
-      else if(!f.querySelector<HTMLFieldSetElement>('[data-commercial]')!.disabled && (val('spotify_id').value||val('spotify_secret').value)){
+      else if(val('spotify_id').value||val('spotify_secret').value){
         if(!val('spotify_id').value||!val('spotify_secret').value){toast('Vul beide Spotify-velden in.');return false}
         body.spotify_id=val('spotify_id').value;body.spotify_secret=val('spotify_secret').value;
       }

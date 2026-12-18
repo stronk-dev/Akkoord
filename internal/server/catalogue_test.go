@@ -28,24 +28,26 @@ func TestCatalogueAccess(t *testing.T) {
 	}
 	want(t, a.do("GET", route, nil, &status), 200)
 	q := status.Config
-	if !q.Valid() || q.NonCommercial || q.MusicBrainz || q.ChoCo || q.Chordonomicon || len(status.Datasets) != 3 {
+	if !q.Valid() || q.MusicBrainz || q.ChoCo || q.Chordonomicon || len(status.Datasets) != 3 {
 		t.Fatal(status)
 	}
 	want(t, a.do("POST", route+"/refresh", map[string]any{}, nil), 400)
+	// Chord search is free in every plan: Chordonomicon needs no server declaration.
 	q.Chordonomicon = true
-	want(t, a.do("PUT", route, q, nil), 400)
-	q.NonCommercial = true
 	want(t, a.do("PUT", route, q, &status), 200)
-	if status.Config.Rev != 1 || !st.CatalogueNonCommercial(ctx) {
+	if status.Config.Rev != 1 || !status.Config.Enabled("chordonomicon") {
 		t.Fatal(status)
 	}
 	want(t, a.do("PUT", route, q, nil), 409)
 	q = status.Config
 	q.Chordonomicon = false
-	q.NonCommercial = false
 	want(t, a.do("PUT", route, q, nil), 200)
-	if st.CatalogueNonCommercial(ctx) {
-		t.Fatal("noncommercial flag retained")
+	// A setting saved by an older version still loads.
+	if _, err := st.DB.Exec(`UPDATE server_settings SET value=json_set(value,'$.noncommercial',json('false'),'$.chordonomicon',json('true')) WHERE key='catalogue_config'`); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := st.Catalogue(ctx); err != nil || !c.Enabled("chordonomicon") {
+		t.Fatal(c, err)
 	}
 	req := map[string]any{"artist": "Band", "title": "Licht"}
 	want(t, out.do("POST", search, req, nil), 401)

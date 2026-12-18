@@ -21,20 +21,19 @@ type Config struct {
 	Scope         string `json:"scope"`
 	Chordonomicon bool   `json:"chordonomicon"`
 	ChoCo         bool   `json:"choco"`
-	NonCommercial bool   `json:"noncommercial"`
 	Cadence       string `json:"cadence"`
 }
 
 func (c Config) Valid() bool {
 	return c.Rev >= 0 && (c.Scope == "links" || c.Scope == "all") &&
-		(c.Cadence == "weekly" || c.Cadence == "monthly") && (!c.Chordonomicon || c.NonCommercial)
+		(c.Cadence == "weekly" || c.Cadence == "monthly")
 }
 func (c Config) Enabled(id string) bool {
 	switch id {
 	case "musicbrainz":
 		return c.MusicBrainz
 	case "chordonomicon":
-		return c.Chordonomicon && c.NonCommercial
+		return c.Chordonomicon
 	case "choco":
 		return c.ChoCo
 	}
