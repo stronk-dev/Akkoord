@@ -134,7 +134,7 @@ export async function drawMailAdmin(box: HTMLElement, adm: Fetch, saved: (r: Api
       b.disabled = true; out.textContent = 'Versturen…';
       const res = await adm<{ ok: boolean; class: string; status: MailStatus; invalid?: boolean }>('POST', '/api/admin/mail/test', { to: (f.elements.namedItem('to') as HTMLInputElement).value });
       b.disabled = false;
-      if (!res.ok) { out.textContent = res.j?.invalid ? 'Vul een e-mailadres in (of bevestig eerst je eigen adres onder Ik → Account).' : 'Testen lukte niet.'; return }
+      if (!res.ok) { out.textContent = res.j?.invalid ? 'Vul een e-mailadres in (of bevestig eerst je eigen adres onder Ik → Instellingen → Account).' : 'Testen lukte niet.'; return }
       s = res.j.status;
       last = { at: s.test_at, html: res.j.ok ? icon('check') + ' Verzonden. Kijk ook in je spam.' : icon('warn') + ' ' + esc(MAIL_CLASS[res.j.class] ?? res.j.class) };
       draw(last.html);

@@ -6,6 +6,7 @@ import { $, api, app, esc, settings, setSetting, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { t, lang, negotiate, loadLanguage, LANGS, LANG_NAME, MACHINE, type Dict, type Lang } from './i18n.ts';
 import { redactedRoute } from './datarights.ts';
+import { row } from './settingsui.ts';
 
 const browser = () => typeof navigator === 'undefined' ? [] : navigator.languages?.length ? navigator.languages : [navigator.language ?? ''];
 /** The language the settings and the browser ask for. */
@@ -30,19 +31,19 @@ export function chooseLanguage(v: string) {
   setTimeout(() => location.reload(), 900);
 }
 
-/** Ik → Instellingen → Taal. */
+/** Ik → Instellingen → Weergave en muziek → Taal: the first row (settingsui.ts). */
 export function languageHtml(): string {
   const auto = negotiate('', browser());
   const opts: [string, string][] = [['', t('lang.auto', { name: LANG_NAME[auto] })], ...LANGS.map(l => [l, LANG_NAME[l]] as [string, string])];
   if (settings.lang === 'xx') opts.push(['xx', LANG_NAME.xx]);
-  return `<h3 id="langH">${esc(t('lang.h'))}</h3>
-    <div class="field" data-field="lang" id="langField"><span>${esc(t('lang.label'))}</span>
-      <div class="seg" role="group" aria-labelledby="langH">${opts.map(([v, l]) =>
+  const now = opts.find(([v]) => v === settings.lang)?.[1] ?? opts[0][1];
+  return row({ id: 'lang', label: esc(t('lang.h')), labelId: 'langH', value: esc(now), attrs: 'id="langField" data-field="lang"', words: 'taal language sprache langue vertaling',
+    editor: `<div class="seg" role="group" aria-labelledby="langH">${opts.map(([v, l]) =>
         `<button class="${settings.lang === v ? 'on' : ''}" data-lang="${v}" aria-pressed="${settings.lang === v}"${v ? ` lang="${v === 'xx' ? 'en' : v}"` : ''}>${esc(l)}</button>`).join('')}</div>
       <span class="small">${esc(t('lang.hint'))}</span>
       ${MACHINE.has(lang()) ? `<p class="small" id="langMachine">${icon('info')} ${esc(t('lang.machine'))}</p>
-      <div class="row"><button data-lang-improve id="langImprove">${icon('pencil')} ${esc(t('lang.improve'))}</button></div>` : ''}
-    </div>`;
+      <div class="row"><button data-lang-improve id="langImprove">${icon('pencil')} ${esc(t('lang.improve'))}</button></div>` : ''}`,
+  });
 }
 
 /** A compact picker (the landing page footer). */

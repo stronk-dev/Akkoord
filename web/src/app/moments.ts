@@ -18,6 +18,7 @@ import { onLive } from './live.ts';
 import { songRoles } from './songroles.ts';
 import { eventPath } from './destinations.ts';
 import { icon } from './icons.ts';
+import { row } from './settingsui.ts';
 
 export interface MomentCard {
   kind: 'member_left' | 'gig_gap' | 'after_jam' | 'be_found' | 'sub_list' | 'prep';
@@ -205,9 +206,9 @@ let switchOn: boolean | null = null;
 export function momentSwitchHtml() {
   if (!app.me) return '';
   const on = switchOn ?? true;
-  return `<h3>${t('set.tips')}</h3><div class="field" data-field="moments"><span>Tips op het juiste moment</span>
-    <div class="seg"><button class="${on ? 'on' : ''}" data-moments="1">Ja</button><button class="${on ? '' : 'on'}" data-moments="0">Nee</button></div>
-    <span class="small">Een tip boven je liedjes over de scene of jullie voorbereiding. Ook bij de repetitie zie je wat nog openstaat. Nooit als melding of pushbericht. Geldt voor al je bands.</span></div>`;
+  return row({ id: 'moments', label: t('set.tipsRow'), attrs: 'data-field="moments"', words: 'tips momentkaarten',
+    hint: 'Een tip boven je liedjes over de scene of jullie voorbereiding. Nooit als melding. Geldt voor al je bands.',
+    action: `<div class="seg"><button class="${on ? 'on' : ''}" data-moments="1">Ja</button><button class="${on ? '' : 'on'}" data-moments="0">Nee</button></div>` });
 }
 
 /** Load the switch once and redraw; clicks on [data-moments] save it. */

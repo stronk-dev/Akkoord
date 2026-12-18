@@ -180,6 +180,7 @@ button.cvctitle{color:inherit;font-size:15px}
 #noticeBtn .ic{width:22px;height:22px}
 #noticeBtn .nb{position:absolute;top:-2px;right:-4px;border-radius:10px;min-width:17px;line-height:17px;font-size:11px;background:var(--acc);color:#fff;text-align:center;padding:0 3px}
 .ntband{font-weight:600;color:var(--ink)}
+.ntfoot{margin:12px 0 0;padding-top:8px;border-top:1px solid var(--line);font-size:13px}.ntfoot a{display:inline-flex;gap:6px;align-items:center;color:var(--mut);min-height:36px}.ntfoot .ic{width:16px;height:16px}
 .ntl{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .ntl button{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;text-align:left;width:100%;min-height:0;padding:7px 9px;background:none;border:1px solid transparent;border-radius:10px;align-items:center;white-space:normal}
 .ntl button.unread{background:var(--card);border-color:var(--line)}

@@ -35,7 +35,7 @@ try {
   check(await A.ev(`const r=[...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>a.offsetWidth);return r[r.length-1]?.dataset.nav==='ik'&&r[r.length-1].getBoundingClientRect().top-r[r.length-2].getBoundingClientRect().bottom>40`), 'rail: Ik sits at the bottom, apart from the band\'s items');
   await A.click('nav.rail a[data-nav=ik]');
   check(await A.until(`return document.getElementById('vIk').classList.contains('active')&&document.querySelector('nav.rail a[data-nav=ik]').classList.contains('on')`), 'rail: Ik opens /ik and is lit', await A.ev(path));
-  check(JSON.stringify(await A.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.textContent.trim())`)) === JSON.stringify(['Profiel', 'Agenda', 'Wie betaalde wat', 'Muzikantkaart', 'Privacy', 'Account', 'Instellingen']), 'Ik: the tabs in the decided order', await A.ev(`return [...document.querySelectorAll('#ikTabs a')].map(a=>a.textContent.trim())`));
+  check(JSON.stringify(await A.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.textContent.trim())`)) === JSON.stringify(['Profiel', 'Agenda', 'Wie betaalde wat', 'Muzikantkaart', 'Instellingen']), 'Ik: the tabs in the decided order', await A.ev(`return [...document.querySelectorAll('#ikTabs a')].map(a=>a.textContent.trim())`));
   await A.go('/ik/agenda');
   check(await A.until(`return document.querySelector('nav.rail a[data-nav=ik]').classList.contains('on')&&document.querySelector('nav.rail a.on')?.dataset.nav==='ik'&&document.querySelector('#ikTabs a.on')?.dataset.tab==='agenda'`), 'rail: Ik is lit on /ik/agenda');
   await A.ev(`document.getElementById('whoBtn').click()`);
@@ -49,10 +49,10 @@ try {
   check(await A.ev(`const f=document.getElementById('ikFoot');return !!f&&f.offsetHeight>0&&[...f.querySelectorAll('a')].some(a=>a.getAttribute('href')==='/over')`), 'Ik page: Over Akkoord at the bottom');
   await shot(A, 'ik-agenda-1440');
   const tabsFit = `const t=document.getElementById('ikTabs');return t.scrollWidth<=t.clientWidth+1`;
-  check(await A.ev(tabsFit), 'Ik: the seven tabs fit in one line at 1440');
+  check(await A.ev(tabsFit), 'Ik: the five tabs fit in one line at 1440');
   for (const [w, h] of [[1280, 800], [820, 1180]]) {
     await A.size(w, h); await A.go('/ik/agenda'); await A.until(`return document.querySelector('nav.rail a[data-nav=ik].on')`); await sleep(200);
-    if (w === 1280) check(await A.ev(tabsFit), 'Ik: the seven tabs fit in one line at 1280');
+    if (w === 1280) check(await A.ev(tabsFit), 'Ik: the five tabs fit in one line at 1280');
     await shot(A, `ik-agenda-${w}`);
   }
   await A.size(1440, 900);

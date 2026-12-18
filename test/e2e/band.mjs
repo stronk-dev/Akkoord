@@ -56,9 +56,10 @@ try {
   await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Account')).click()`);
   check(await A.until(`return location.pathname.endsWith('/ik/account')&&!!document.querySelector('#ikAccount #personal')&&!document.getElementById('ikAccount').hidden`), 'ik-menu: Account goes directly to recovery and devices');
   await A.click('nav.rail a[data-nav=ik]');
-  await A.until(`return !!document.querySelector('#ikTabs a[data-tab=account]')&&document.getElementById('vIk').classList.contains('active')`);
-  await A.click('#ikTabs a[data-tab=account]');
-  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik/account'&&!!document.querySelector('#ikAccount #personal')&&!document.getElementById('ikAccount').hidden`), 'ik-menu: Account page (recovery, devices)');
+  await A.until(`return !!document.querySelector('#ikTabs a[data-tab=instellingen]')&&document.getElementById('vIk').classList.contains('active')`);
+  check(await A.ev(`return !document.querySelector('#ikTabs a[data-tab=account],#ikTabs a[data-tab=privacy]')`), 'ik: no Account or Privacy tab (groups of Instellingen)');
+  await A.click('#ikTabs a[data-tab=instellingen]');
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik/instellingen'&&!!document.querySelector('#ikAccount #personal')&&!!document.querySelector('[data-group=apparaten] #devices')`), 'ik: Instellingen holds Account (recovery) and Apparaten (devices)');
   await A.go('/ik');
   check(await A.until(`return !!document.querySelector('#ikProfile #prName')&&document.querySelector('#ikTabs a.on')?.dataset.tab==='profiel'`), 'ik: /ik is Mijn profiel');
   await A.go('/grepen');

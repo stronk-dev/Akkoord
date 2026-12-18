@@ -869,7 +869,7 @@ textarea#src:focus-visible{outline:none}
 .tabs a{flex:none;display:inline-flex;align-items:center;gap:6px;padding:9px 12px;color:var(--mut);text-decoration:none;font-weight:600;white-space:nowrap;border-bottom:2px solid transparent;margin-bottom:-1px}
 .tabs a:hover{color:var(--ink)}.tabs a.on{color:var(--accent-text);border-bottom-color:var(--accent-text)}
 .tabs .ic{width:17px;height:17px}
-#ikTabs{gap:0}#ikTabs a{padding-inline:8px;gap:5px} /* seven tabs: in one line from a laptop up */
+#ikTabs{gap:0}#ikTabs a{padding-inline:8px;gap:5px} /* five tabs: in one line from a laptop up */
 .tabs.fade-r{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent)}
 .tabs.fade-l{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 32px),transparent)}
 .tabs.fade-l.fade-r{-webkit-mask-image:linear-gradient(to right,transparent,#000 32px,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to right,transparent,#000 32px,#000 calc(100% - 32px),transparent)}
@@ -945,6 +945,7 @@ a.btn.sm{min-height:32px;padding:0 9px;font-size:13px}a.btn:hover{border-color:v
 #draft .words span{padding:7px;background:var(--card);border-radius:7px;font:600 15px monospace}
 #draft .words small{color:var(--mut);font-weight:400}
 #ikAccount summary{cursor:pointer;padding:7px 0}
+#ikSettings .sdiv{border:0;border-top:1px solid var(--line);margin:10px 0 0}
 #bBand,#bMerge,.accountBox,.grant{min-width:0}
 #bMerge select{max-width:100%}
 .members li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;background:var(--bg);border-radius:10px;padding:5px 5px 5px 7px;min-height:44px}
@@ -1804,16 +1805,12 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
       <a href="/ik/agenda" data-tab="agenda" data-i18n="rail.agenda"><span data-ic="calendar"></span> Agenda</a>
       <a href="/ik/wiebetaaldwat" data-tab="wiebetaaldwat" data-i18n="ik.tabWbw"><span data-ic="euro"></span> Wie betaalde wat</a>
       <a href="/ik/muzikantkaart" data-tab="muzikantkaart" data-i18n="ik.tabCard"><span data-ic="note"></span> Muzikantkaart</a>
-      <a href="/ik/privacy" data-tab="privacy" data-i18n="ik.tabPrivacy"><span data-ic="lock"></span> Privacy</a>
-      <a href="/ik/account" data-tab="account" data-i18n="menu.account"><span data-ic="key"></span> Account</a>
       <a href="/ik/instellingen" data-tab="instellingen" data-i18n="menu.settings"><span data-ic="sliders"></span> Instellingen</a>
     </nav>
     <button class="sm" id="ikCrew" hidden data-i18n="ik.crew"><span data-ic="people"></span> Mijn taken bij optredens</button>
     <section id="ikProfile" class="ikpane"></section>
     <section id="ikSettings" class="ikpane" hidden></section>
-    <section id="ikAccount" class="ikpane" hidden></section>
     <section id="ikAgenda" class="ikpane" hidden></section>
-    <section id="ikPrivacy" class="ikpane" hidden></section>
     <section id="ikCard" class="ikpane" hidden></section>
     <section id="ikWbw" class="ikpane" hidden></section>
     <footer class="ikfoot small" id="ikFoot"><a href="/over">Over Akkoord</a><a href="/afspraken">Onze afspraken</a><a href="/nieuw">Wat is nieuw</a></footer>

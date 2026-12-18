@@ -1,6 +1,8 @@
-// Ik → Account (/ik/account): recovery phrase, my devices (and linking a new
-// one), merging a duplicate account, signing out. Signed out: Account herstellen.
-// Personal credentials stay on this page until dismissed. No URL or browser storage.
+// Ik → Instellingen → Account and Apparaten (/ik/account opens the Account
+// group): recovery phrase, e-mail, sign-in ways, linking and merging
+// accounts; my devices (and linking a new one) and signing out. Signed out:
+// Account herstellen. Personal credentials stay on this page until
+// dismissed. No URL or browser storage.
 import { $, api, app, arm, copy, emit, esc, toast, type Me } from './core.ts';
 import { icon } from './icons.ts';
 import { flushCollections } from './grepen.ts';
@@ -11,7 +13,7 @@ import { linkHtml, linkClick } from './bands.ts';
 import { approveDevice } from './login.ts';
 import { drawSignin, signinClick, signinSubmit, type Acc } from './security.ts';
 import { drawAdminBox } from './beheer.ts';
-import { drawDataRights } from './datarights.ts';
+import { row } from './settingsui.ts';
 import { t, lang, locale, fmtDate } from './i18n.ts';
 import { phraseWords } from './recoverywords.ts';
 import { drawMailAccount, drawMailRecover } from './mail.ts';
@@ -21,7 +23,7 @@ interface Account extends Acc { devices: Device[] }
 interface Member { id: number; name: string }
 const date = (n: number) => fmtDate(n, { dateStyle: 'medium', timeStyle: 'short' });
 const privateInput = 'type="password" autocomplete="off" autocapitalize="off" spellcheck="false" autocorrect="off"';
-const shown = () => $('vIk').classList.contains('active') && !$('ikAccount').hidden;
+const shown = () => $('vIk').classList.contains('active') && !$('ikSettings').hidden && !!document.getElementById('ikAccount');
 
 export const restoreForm = () => `<details id="restore" open>
   <summary>${t('account.restoreH')}</summary>
@@ -34,40 +36,38 @@ export const restoreForm = () => `<details id="restore" open>
     <span role="alert"></span>
   </form></details>`;
 
-const accountHtml = () => `<h2>${t('account.title')}</h2>
-  <p class="small">${t('account.intro')}</p>
-  <h3>${t('account.phraseH')}</h3>
-  <div id="personal" class="accountBox"><span class="small">${t('account.needNet')}</span></div>
-  <div id="draft" class="accountBox" hidden></div>
-  <div id="aMail"></div>
-  <div id="aSignin"></div>
-  <div id="aAdmin"></div>
-  <h3 id="myDevices">${t('account.devicesH')}</h3>
-  <p class="small">${t('account.devicesNote')}</p>
-  <div id="devices"></div>
-  <div id="devRequests" aria-live="polite" hidden></div>
-  <div class="row"><button data-b="dev" data-tip="${t('account.signInElsewhereTip')}">${icon('device')} ${t('account.signInElsewhere')}</button>
-    <button data-b="approve" data-tip="${t('account.approveTip')}">${icon('link')} ${t('account.approve')}</button></div>
-  <div id="devMsg" class="msgbox" role="status" hidden></div>
-  ${'' /* linking: bands.ts */}<div id="aLinkBox"></div>
-  <div id="aMergeBox"></div>
-  <div id="aData"></div>
-  <h3>${t('account.outH')}</h3>
-  <p class="small">${t('account.outNote')}</p>
-  <div class="row"><button data-b="out">${icon('logout')} ${t('account.outHere')}</button></div>`;
+/** The rows of the Account group (ik.ts builds the page once per person). */
+export function accountRowsHtml(): string {
+  if (!app.me) return `<p class="small">${t('account.signedOut')}</p>${restoreForm()}<div id="mailRecover"></div>`;
+  return row({ id: 'phrase', label: t('account.phraseH'), valueId: 'phraseVal', words: 'herstelcode herstel recovery code kwijt woorden',
+      editor: `<div id="personal" class="accountBox"><span class="small">${t('account.needNet')}</span></div><div id="draft" class="accountBox" hidden></div>` })
+    + row({ id: 'mail', label: t('set.mailH'), valueId: 'aMailVal', words: 'e-mailadres mail email adres herstellen', editor: '<div id="aMail"></div>', attrs: 'hidden' })
+    + row({ id: 'signin', label: t('set.signinRow'), labelId: 'signinH', valueId: 'signinVal', words: 'passkey wachtwoord gebruikersnaam inloggen beveiliging meldingen over je account', editor: '<div id="aSignin"></div>' })
+    + '<div id="aAdmin"></div>'
+    + row({ id: 'link', label: t('set.linkRow'), more: t('set.open'), words: 'koppelen koppelcode twee accounts andere account', editor: `<div id="aLinkBox">${linkHtml()}</div>` })
+    + '<div id="aMergeBox"></div>';
+}
+
+/** The rows of the Apparaten group. */
+export function devicesRowsHtml(): string {
+  if (!app.me) return '';
+  return row({ id: 'devices', label: t('account.devicesH'), labelId: 'myDevices', valueId: 'devVal', more: t('set.view'), words: 'apparaten devices sessies afmelden uitloggen',
+      editor: `<p class="small">${t('account.devicesNote')}</p><div id="devices"></div>` })
+    + row({ id: 'pair', label: t('set.pairRow'), hint: t('account.signInElsewhereTip'), words: 'ander apparaat inloggen koppelen goedkeuren',
+      action: `<button class="sm" data-b="dev" data-tip="${t('account.signInElsewhereTip')}">${icon('device')} ${t('account.signInElsewhere')}</button>
+    <button class="sm" data-b="approve" data-tip="${t('account.approveTip')}">${icon('link')} ${t('account.approve')}</button>` })
+    + `<div id="devRequests" aria-live="polite" hidden></div><div id="devMsg" class="msgbox" role="status" hidden></div>`
+    + row({ id: 'out', label: t('account.outHere'), hint: t('account.outNote'), words: 'uitloggen afmelden logout',
+      action: `<button class="sm" data-b="out">${icon('logout')} ${t('account.outH')}</button>` });
+}
 
 let members: Member[] = [];
 
-/** Called by ik.ts when /ik/account is shown (and on login changes). */
+/** Called by ik.ts when Instellingen is shown (and on login changes). */
 export async function showAccount() {
-  const root = $('ikAccount'), me = app.me;
-  if (!me) {
-    delete root.dataset.member;
-    if (!root.querySelector('#restoreForm')) root.innerHTML = `<h2>${t('account.title')}</h2><p>${t('account.signedOut')}</p>${restoreForm()}<div id="mailRecover"></div>`;
-    void drawMailRecover();
-    return;
-  }
-  if (root.dataset.member !== String(me.id)) { root.innerHTML = accountHtml(); $('aLinkBox').innerHTML = linkHtml(); root.dataset.member = String(me.id) }
+  const me = app.me;
+  if (!me) { void drawMailRecover(); return }
+  if (!document.getElementById('personal')) return;
   refreshAccount();
   const none = me.tier === 'geen'; // in no band: the account only (no requests, no members to merge)
   if (!none) refreshAccess();
@@ -77,7 +77,6 @@ export async function showAccount() {
     toast('Je bent weer ingelogd via je e-mail. Je andere apparaten kregen een melding. Voeg een passkey toe of maak een herstelcode, dan kom je ook zonder mail terug.', 10000, 'nod');
   }
   drawAdminBox();
-  drawDataRights();
   if (none) return;
   const r = await api<Member[]>('GET', '/api/members');
   if (r.ok && app.me?.id === me.id) { members = r.j; if (!document.querySelector('#bMerge select:focus, #bMerge input:focus') && !$('mergeResult')?.childElementCount) $('aMergeBox').innerHTML = mergeHtml(me.id) }
@@ -94,8 +93,8 @@ function mergeHtml(id: number) {
   if (members.length < 2) return '';
   const dups = duplicates().filter(g => g.some(m => m.id === id));
   const options = members.filter(m => m.id !== id).map(m => `<option value="${m.id}"${dups[0]?.includes(m) ? ' selected' : ''}>${esc(m.name)} · #${m.id}</option>`).join('');
-  return `<h3>Twee accounts?</h3>${dups.length ? `<p class="dupl">${icon('warn')} Je naam staat er meer dan eens in. Heb je twee accounts?</p>` : ''}
-    <details id="bMerge"${dups.length ? ' open' : ''}><summary>Mijn accounts samenvoegen</summary>
+  return row({ id: 'merge', label: 'Twee accounts?', value: dups.length ? `${icon('warn')} Je naam staat er meer dan eens in` : '', more: 'Samenvoegen', open: dups.length > 0, words: 'samenvoegen dubbel account merge',
+    editor: `<div id="bMerge"><b>Mijn accounts samenvoegen</b>
       <div class="accountBox">
         <p class="small">Je bent ingelogd op account #${id}. Je hebt beide accounts nodig. Het dubbele account verdwijnt en de apparaten daarvan worden uitgelogd. Rollen en bijdragen gaan mee. Bij dubbele antwoorden telt de beschikbaarheid van het account dat je houdt.</p>
         <label for="mergeOther">Mijn andere account</label><select id="mergeOther">${options}</select>
@@ -105,8 +104,10 @@ function mergeHtml(id: number) {
         <label for="mergeCode">Selecteer hierboven het dubbele account en plak de overdrachtscode.</label>
         <input id="mergeCode" type="password" autocomplete="off" spellcheck="false">
         <button data-b="merge">Dit account houden en samenvoegen</button>
-      </div></details>`;
+      </div></div>` });
 }
+
+const setText = (id: string, v: string) => { const el = document.getElementById(id); if (el && el.textContent !== v) el.textContent = v };
 
 let request = 0;
 export async function refreshAccount() {
@@ -117,6 +118,10 @@ export async function refreshAccount() {
   if (seq !== request || !r.ok || !panel.isConnected || me !== app.me) return;
   drawSignin(r.j);
   const active = r.j.recovery;
+  const pk = r.j.passkeys.length;
+  setText('phraseVal', t(active ? 'set.phraseOn' : 'set.phraseOff'));
+  setText('signinVal', [pk ? (pk === 1 ? t('set.onePasskey') : t('set.passkeys', { n: pk })) : '', r.j.password ? t('set.password') : ''].filter(Boolean).join(' · ') || t('set.signinNone'));
+  setText('devVal', String(r.j.devices.length));
   if (panel.dataset.active !== String(active)) panel.innerHTML = `<b>${t(active ? 'account.phraseActive' : 'account.phraseNone')}</b>
     <span class="small">${t(active ? 'account.phraseActiveNote' : 'account.phraseNoneNote')}</span>
     <button id="generate" ${active ? '' : 'class="pri"'}>${t(active ? 'account.phraseReplace' : 'account.phraseMake')}</button>`;
@@ -203,7 +208,7 @@ async function signOut(b: HTMLButtonElement) {
 export const logout = () => signOut(document.createElement('button'));
 
 export function initAccount() {
-  const root = $('ikAccount');
+  const root = $('ikSettings');
   addEventListener('pagehide', discard);
   // Leaving the page (another view or another Ik tab) drops any phrase on screen.
   const leave = () => { if (!shown()) discard() };
@@ -211,7 +216,7 @@ export function initAccount() {
   new MutationObserver(leave).observe(root, { attributes: true, attributeFilter: ['hidden'] });
   root.addEventListener('toggle', e => {
     const panel = e.target as HTMLDetailsElement;
-    if ((panel.id === 'restore' || panel.id === 'bMerge') && !panel.open) discard();
+    if (panel.id === 'restore' && !panel.open) discard();
   }, true);
   root.addEventListener('click', async e => {
     const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button');

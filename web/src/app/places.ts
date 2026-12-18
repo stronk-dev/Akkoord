@@ -7,6 +7,7 @@
 // the app scrolls to it and highlights it briefly (land()).
 
 import { t } from './i18n.ts';
+import { reveal } from './settingsui.ts';
 
 export interface Place { title: string; where: string; href: string; words?: string; at?: string }
 
@@ -14,7 +15,7 @@ const P = (...parts: string[]) => parts.join(' → ');
 /** The fixed places, in the interface language where the screen is translated
  *  (titles and paths as the member sees them; the Dutch title stays a keyword). */
 function base(): Place[] {
-  const page = t('places.page'), ik = t('rail.ik'), acc = P(ik, t('menu.account')), set = P(ik, t('menu.settings')), dev = P(set, t('set.device'));
+  const page = t('places.page'), ik = t('rail.ik'), set = P(ik, t('menu.settings')), acc = P(set, t('menu.account')), dev = P(set, t('set.device')), meld = P(set, t('set.gMeldingen'));
   return [
     // Pages and tabs
     { title: t('rail.liedjes'), where: page, href: '/liedjes', words: 'liedjes songs nummers repertoire' },
@@ -49,21 +50,21 @@ function base(): Place[] {
     { title: 'Invallerlijst', where: P(ik, t('ik.tabCard')), href: '/ik/muzikantkaart#invallerlijst', words: 'invaller beschikbaar last-minute' },
     { title: 'Nummers die ik ken', where: P(ik, t('ik.tabCard')), href: '/ik/muzikantkaart', words: 'repertoire lijst covers' },
     { title: t('ik.tabWbw'), where: ik, href: '/ik/wiebetaaldwat', words: 'wie betaalde wat wbw kosten delen schulden betalen' },
-    { title: t('ik.tabPrivacy'), where: ik, href: '/ik/privacy', words: 'privacy contactverzoeken blokkeren geblokkeerd vindbaar' },
-    { title: t('menu.account'), where: ik, href: '/ik/account', words: 'account inloggen wachtwoord passkey sleutel' },
+    { title: t('ik.tabPrivacy'), where: set, href: '/ik/privacy', words: 'privacy contactverzoeken blokkeren geblokkeerd vindbaar' },
+    { title: t('menu.account'), where: set, href: '/ik/account', words: 'account inloggen wachtwoord passkey sleutel' },
     { title: t('account.phraseH'), where: acc, href: '/ik/account', words: 'herstelcode herstel recovery code kwijt' },
-    { title: t('account.devicesH'), where: acc, href: '/ik/account', words: 'mijn apparaten devices sessies afmelden' },
-    { title: t('account.signOut'), where: acc, href: '/ik/account', words: 'uitloggen afmelden logout' },
+    { title: t('account.devicesH'), where: P(set, t('set.gApparaten')), href: '/ik/instellingen#apparaten', at: '#myDevices', words: 'mijn apparaten devices sessies afmelden' },
+    { title: t('account.signOut'), where: P(set, t('set.gApparaten')), href: '/ik/instellingen#apparaten', at: '[data-row=out]', words: 'uitloggen afmelden logout' },
     { title: t('menu.settings'), where: ik, href: '/ik/instellingen', words: 'instellingen settings voorkeuren' },
     // Ik → Instellingen, outside the settings list
     { title: t('set.pedal'), where: dev, href: '/ik/instellingen', at: '[data-ik=pedal]', words: 'pedaal pedal bluetooth voetpedaal voetschakelaar bladomslaan pagina omslaan podium toets' },
     { title: t('set.widths'), where: dev, href: '/ik/instellingen', at: '[data-ik=widths]', words: 'paneelbreedtes breedte zijpaneel lijst' },
     { title: 'Offline', where: dev, href: '/ik/instellingen', at: '.ikoff', words: 'zonder internet offline bewaren cache opslag' },
-    { title: t('set.notifyH'), where: set, href: '/ik/instellingen', at: '#ikNotify', words: 'meldingen op dit apparaat notificaties push meldingen browser' },
-    { title: t('set.mailNotifyH'), where: set, href: '/ik/instellingen', at: '#ikMail', words: 'meldingen per e-mail mail email e-mail weekoverzicht afmelden uitschrijven' },
+    { title: t('set.notifyH'), where: meld, href: '/ik/instellingen#meldingen', at: '#ikNotify', words: 'meldingen op dit apparaat notificaties push meldingen browser' },
+    { title: t('set.mailNotifyH'), where: meld, href: '/ik/instellingen#meldingen', at: '#ikMail', words: 'meldingen per e-mail mail email e-mail weekoverzicht afmelden uitschrijven' },
     { title: t('set.mailH'), where: acc, href: '/ik/account', at: '#aMail', words: 'e-mailadres mail email e-mail adres herstellen inloggen' },
-    { title: 'Tips op het juiste moment', where: set, href: '/ik/instellingen', words: 'tips momentkaarten' },
-    { title: 'Installeren als app', where: set, href: '/ik/instellingen', words: 'app beginscherm installeren homescreen ipad iphone android' },
+    { title: 'Tips op het juiste moment', where: meld, href: '/ik/instellingen#meldingen', at: '[data-field=moments]', words: 'tips momentkaarten' },
+    { title: 'Installeren als app', where: dev, href: '/ik/instellingen#dit-apparaat', words: 'app beginscherm installeren homescreen ipad iphone android' },
     { title: t('set.tune'), where: dev, href: '/ik/instellingen', words: 'stemmen stemapparaat tuner stemmen' },
   ];
 }
@@ -98,7 +99,8 @@ export function land(p: Place) {
   if (!sel) return;
   const t0 = Date.now();
   let box: HTMLElement | null = null, until = 0;
-  const find = () => { const el = document.querySelector<HTMLElement>(sel); return el?.closest<HTMLElement>('.field') ?? el };
+  // A row of Instellingen lights up as a whole; a folded one unfolds first.
+  const find = () => { const el = document.querySelector<HTMLElement>(sel); if (el) reveal(el); return el?.closest<HTMLElement>('.srow') ?? el?.closest<HTMLElement>('.field') ?? el };
   const tick = () => {
     const now = Date.now();
     if (box?.isConnected) { if (now >= until) { box.classList.remove('plflash'); return } }

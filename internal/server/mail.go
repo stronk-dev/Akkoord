@@ -398,7 +398,7 @@ const mailChoseReason = "Je krijgt deze mail omdat je in Akkoord koos voor mail 
 // text and as the HTML footer (the same links).
 func (m *mailer) footer(ctx context.Context, st mailSettings, a store.MailAddr, kinds []string, p *mail.Page) string {
 	var b strings.Builder
-	prefs := m.origin(st) + "/ik/instellingen"
+	prefs := m.origin(st) + "/ik/instellingen#meldingen"
 	b.WriteString("\n-- \n" + mailChoseReason + " Kiezen wat je krijgt: " + prefs + "\n")
 	p.Reason = mailChoseReason
 	p.Links = append(p.Links, mail.Link{Label: "Kiezen wat je krijgt", URL: prefs})

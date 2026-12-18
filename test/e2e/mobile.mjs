@@ -49,8 +49,9 @@ let routes={songs:'/liedjes',song,editor:[song,'#pEdit'],paper:[song,'[data-sv=p
 const listen=routes.listen, studio=routes.studio, set=routes.set;
 Object.assign(routes,{
   profileMenu:['/ik','#whoBtn'], navigation:['/liedjes','#railMore'],
-  settingsOffline:['/ik/instellingen','@[data-ik=offline]'],
-  accountDevices:['/ik/account','@#ikAccount h3:last-of-type'],
+  settingsGroups:['/ik/instellingen','@#ikJump'],
+  settingsOffline:['/ik/instellingen#dit-apparaat','[data-unfold=offline]','@[data-ik=offline]'],
+  accountDevices:['/ik/instellingen#apparaten','[data-unfold=devices]','@#devices'],
   setOptions:[set,'.lhead [data-a=options]'], played:[set,'.lhead [data-a=options]','.lhead [data-a=played]'],
   setSearch:[set,'@#lAdd','!#lAdd'],
   practiceSong:[song,'#sPractice'], drill:[routes.trainer,'#prChanges [data-drill="0"]'],
