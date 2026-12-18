@@ -8,7 +8,8 @@
 // shifted an octave, with a warning. Columns are re-padded on every string
 // together, so vertical stacks stay aligned when "9" becomes "10".
 
-import { isTabLine } from './parse.ts';
+import { tabPrefix, tabRows } from './parse.ts';
+import { splitSystems, staffNames } from './staff.ts';
 import type { Tuning } from '../music/tuning.ts';
 
 export interface TabOptions {
@@ -19,7 +20,6 @@ export interface TabOptions {
 }
 export interface TabResult { lines: string[]; warnings: string[] }
 
-const PREFIX = /^\s*([a-gA-G][#b]?)\s*\|/;
 const PC: Record<string, number> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 const FILL = new Set(['-', '=', ' ']);
 // Characters that tie two notes on one string into one gesture (hammer-on,
@@ -84,18 +84,6 @@ function tokens(line: string, li: number, from: number): Tok[] {
   return out;
 }
 
-/** Split a run of staff lines into systems when the string names repeat (two staves without a blank line). */
-function systems(lines: string[]): string[][] {
-  const names = lines.map(l => PREFIX.exec(l)![1]);
-  for (let p = 3; p < names.length; p++)
-    if (names.length % p === 0 && names.every((n, i) => n === names[i % p])) {
-      const out: string[][] = [];
-      for (let i = 0; i < lines.length; i += p) out.push(lines.slice(i, i + p));
-      return out;
-    }
-  return [lines];
-}
-
 /** Merge token column ranges that overlap (across all strings) into clusters [c0, c1). */
 function clusters(toks: Tok[]): [number, number][] {
   const iv = toks.map(t => [t.col, t.col + t.len] as [number, number]).sort((a, b) => a[0] - b[0]);
@@ -112,14 +100,14 @@ function clusters(toks: Tok[]): [number, number][] {
 function transposeSystem(lines: string[], semis: number, opts: TabOptions, warnings: string[]): string[] {
   const maxFret = opts.maxFret ?? 22;
   const L = lines.length;
-  const pre = lines.map(l => PREFIX.exec(l)!);
-  const open = stringPitches(pre.map(m => m[1]), opts.tuning);
+  const pre = lines.map(l => tabPrefix(l).body + (/^[|:]/.test(l.slice(tabPrefix(l).body)) ? 1 : 0));
+  const open = stringPitches(staffNames(lines), opts.tuning);
   const lo = Math.min(...open), hi = Math.max(...open) + maxFret;
-  const toks = lines.flatMap((l, i) => tokens(l, i, pre[i][0].length));
+  const toks = lines.flatMap((l, i) => tokens(l, i, pre[i]));
   if (!toks.length || !semis) return lines;
 
   // Bar lines: columns where most strings have "|".
-  const bodyFrom = Math.max(...pre.map(m => m[0].length));
+  const bodyFrom = Math.max(...pre);
   const width = Math.max(...lines.map(l => l.length));
   const bars: number[] = [];
   for (let c = bodyFrom; c < width; c++) if (lines.filter(l => l[c] === '|').length * 2 > L) bars.push(c);
@@ -294,7 +282,7 @@ function transposeSystem(lines: string[], semis: number, opts: TabOptions, warni
 /** Transpose one block of staff lines (one or more systems). */
 export function transposeTab(lines: string[], semis: number, opts: TabOptions = {}): TabResult {
   const warnings: string[] = [];
-  const out = systems(lines).flatMap(sys => transposeSystem(sys, semis, opts, warnings));
+  const out = splitSystems(lines).flatMap(sys => transposeSystem(sys, semis, opts, warnings));
   return { lines: out, warnings };
 }
 
@@ -304,10 +292,11 @@ export function transposeTab(lines: string[], semis: number, opts: TabOptions = 
  */
 export function transposeTabLines(lines: string[], semis: number, opts: TabOptions = {}): TabResult {
   const out = lines.slice(), warnings: string[] = [];
+  const kinds = tabRows(out);
   for (let i = 0; i < out.length;) {
-    if (!isTabLine(out[i])) { i++; continue }
+    if (kinds[i] !== 1) { i++; continue }
     let j = i;
-    while (j < out.length && isTabLine(out[j])) j++;
+    while (j < out.length && kinds[j] === 1) j++;
     const r = transposeTab(out.slice(i, j), semis, opts);
     out.splice(i, j - i, ...r.lines);
     for (const w of r.warnings) if (!warnings.includes(w)) warnings.push(w);

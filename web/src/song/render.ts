@@ -7,6 +7,7 @@ import { spread, fillRuns, retext, sourceCol } from './anchor.ts';
 import { ROWS, noteRows, type Fit, type FitOptions, type Block } from './layout.ts';
 import { stageHeader, stageNoteRows, type StageFrame, type Flow, type Slice } from './stage.ts';
 import { showChord, PLAIN, type Notation } from './display.ts';
+import { staffGroups, staffRowHtml, STAFF_CSS, type StaffGroup } from './staff.ts';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
@@ -24,6 +25,26 @@ export function chordLineHtml(line: string, n: Notation = PLAIN): string {
       out += `<b class="ak-c" data-c="${esc(bare.replace(/^\((.*)\)$/, '$1'))}" data-t="${k}">${esc(shown)}</b>`;
     } else out += markHtml(t.text, k);
     pos = t.col + t.text.length;
+  }
+  return out;
+}
+
+/** A chord line above a wrapped staff: the chords of columns [start, end), after the staff's names. */
+function chordSliceHtml(line: string, n: Notation, slice: Slice | undefined, head: number): string {
+  if (!slice || (!slice.start && slice.end >= line.length)) return chordLineHtml(line, n);
+  const lead = slice.start ? head : 0;
+  let out = '', w = 0;
+  for (const [k, t] of tokenize(line).entries()) {
+    if (t.col < slice.start || t.col >= slice.end || (slice.start && t.col === slice.start && !t.chord)) continue;
+    const col = t.col - slice.start + lead;
+    out += ' '.repeat(Math.max(0, col - w));
+    let shown = t.text;
+    if (t.chord) {
+      const bare = bareToken(t.text), i = t.text.indexOf(bare);
+      shown = t.text.slice(0, i) + showChord(bare, n) + t.text.slice(i + bare.length);
+      out += `<b class="ak-c" data-c="${esc(bare.replace(/^\((.*)\)$/, '$1'))}" data-t="${k}">${esc(shown)}</b>`;
+    } else out += markHtml(t.text, k);
+    w = col + shown.length;
   }
   return out;
 }
@@ -65,14 +86,24 @@ function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (
   const hr = headRow.get(s);
   let h = s.name ? `<div class="ak-sh"${hr !== undefined ? ` data-hr="${hr}"` : ''} style="height:${r(ROWS.header)};line-height:${r(ROWS.header)}">${esc(s.name)}${badge}</div>` : '';
   if (strip?.height) h += `<div class="ak-sg" style="height:${strip.height.toFixed(2)}${unit}">${strip.html}</div>`;
-  s.lines.forEach((l, i) => {
-    const slices=flow?.get(l);
-    for (const slice of slices??[undefined]) {
+  // Drawn staves render system by system: with a wrapped staff, every piece
+  // shows all its strings (and the chord line above) before the next piece.
+  const groups = new Map<number, StaffGroup>();
+  for (const g of staffGroups(s.lines)) if (g.staff) groups.set(g.from, g);
+  const one = (l: Section['lines'][number], i: number, slice: Slice | undefined, g?: StaffGroup) => {
       const k = keys[i] && !slice?.start ? ` data-k="${esc(keys[i])}"` : '';
       const scale=slice && slice.scale<1?'font-size:'+(slice.scale*100).toFixed(3)+'%;':'';
       // Every source line carries its row (data-r; a chord line over a lyric: data-ln) so the sheet can edit the text.
       const sr = l.kind !== 'pair' && l.kind !== 'blank' ? rowOf.get(l) : undefined, r0 = sr !== undefined && !slice?.start ? ` data-r="${sr}"` : '';
       const ln = (cls: string, html: string) => `<div class="${cls}"${k}${r0} style="${scale}height:${r(1)};line-height:${r(1)}">${html}</div>`;
+      if (g?.staff) {
+        if (l.kind === 'chords') { h += ln('ak-cl', chordSliceHtml(l.chords, n, slice, g.staff.head)); return }
+        if (l.kind === 'tab') {
+          const ri = i - g.from - (g.chord !== undefined ? 1 : 0);
+          h += ln(g.staff.rows[ri].annot ? 'ak-tb ak-st ak-pm' : 'ak-tb ak-st', staffRowHtml(g.staff, ri, slice?.start ?? 0, slice?.end));
+          return;
+        }
+      }
       switch (l.kind) {
         // Ink anchors on the words: the lyric row carries the key, its chord row data-k2.
         case 'pair': {
@@ -89,8 +120,18 @@ function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (
         case 'tab': h += ln('ak-tb', esc(l.text)); break;
         case 'blank': h += `<div style="height:${r(ROWS.blank)}"></div>`; break;
       }
+  };
+  for (let i = 0; i < s.lines.length; i++) {
+    const g = groups.get(i);
+    if (g) {
+      for (const slice of flow?.get(s.lines[g.to - 1]) ?? [undefined])
+        for (let j = g.from; j < g.to; j++) one(s.lines[j], j, slice, g);
+      i = g.to - 1;
+      continue;
     }
-  });
+    const l = s.lines[i];
+    for (const slice of flow?.get(l) ?? [undefined]) one(l, i, slice);
+  }
   return h;
 }
 
@@ -169,7 +210,7 @@ export const PAGE_CSS = `
 .ak-dg{display:inline-block;cursor:pointer}
 .ak-page .ak-b .ak-nt,.ak-page .ak-b .ak-nt span{white-space:normal;overflow-wrap:anywhere}.ak-nt{overflow:hidden}.ak-nt span{display:block;width:fit-content;max-width:100%;line-height:inherit;font-family:"Segoe Print","Bradley Hand","Comic Sans MS",cursive,sans-serif;font-size:.92em;color:#2f5fa7;background:#2f5fa714;border-radius:.3em;padding:0 .35em}
 .ak-tb{color:#6b645c}
-.ak-f{color:#a29a90}
+${STAFF_CSS}.ak-f{color:#a29a90}
 .ak-cl .ak-c[data-t]{touch-action:pan-y}
 .ak-c.ak-drag{position:relative;z-index:2;background:var(--ak-now-bg,#e2462c1a);border-radius:.15em;cursor:grabbing}
 .ak-grips{position:absolute;display:flex;flex-wrap:wrap;align-content:flex-start;overflow:hidden}
