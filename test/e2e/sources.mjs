@@ -191,11 +191,15 @@ try {
     await A.click('#sAddLink');
     await A.until(`return document.getElementById('inspT').textContent==='Bronnen' && !!document.querySelector('#inspB .bron[data-slot=chords]')`);
   };
+  const openChordSearch = async name => {
+    await A.until(`return !!document.querySelector('#inspB .bron[data-slot=chords] [data-act=search]:not([disabled])')`);
+    await A.click('#inspB .bron[data-slot=chords] [data-act=search]');
+    check(await A.until(`return !!document.querySelector('#inspB [data-sheet=chords] [data-q]')`), 'chords: ' + name, await A.ev(`return document.getElementById('inspB').innerText.slice(0,500)`));
+    await A.ev(`document.querySelector('#inspB [data-sheet=chords] [data-q]')?.requestSubmit()`);
+  };
   await openCard();
   check(await A.ev(`return ${slot('chords')}==='empty'`), 'chords: a song without chords shows Niet gekoppeld');
-  await A.click('#inspB .bron[data-slot=chords] [data-act=search]');
-  await A.until(`return !!document.querySelector('#inspB [data-sheet=chords] [data-q]')`);
-  await A.ev(`document.querySelector('#inspB [data-sheet=chords] [data-q]').requestSubmit()`);
+  await openChordSearch('the search sheet opens');
   check(await A.until(`return document.querySelectorAll('#inspB [data-sheet=chords] [data-pick]').length===2`), 'chords: the search lists the charts found by title and artist');
   check(await A.ev(`const q=chordAsks.at(-1);return q.wide===true && q.title==='Dijkweg' && q.artist==='Voorbeeld' && q.spotify==='${SPOTIFY}'`), 'chords: the search sends artist, title and the own link to the own catalogue', await A.ev('return chordAsks'));
   check(await A.ev(`const t=document.querySelector('#inspB [data-sheet=chords] [data-hits]').textContent;return t.includes('Waarschijnlijk · via MusicBrainz')&&t.includes('Twijfel · alleen dezelfde titel')&&t.includes('Couplet 1, Refrein 1')`), 'chords: every result says how it was matched and how sure', await A.ev(`return document.querySelector('#inspB [data-hits]').innerText`));
@@ -218,8 +222,7 @@ try {
   check(await A.until(`return (await (await fetch('/api/songs/${cid}')).json()).body===${JSON.stringify(chordBody)}`), 'chords: Ongedaan maken restores the text as a new revision');
   // Again, then the member deletes the chords by hand: the slot says so.
   await openCard();
-  await A.click('#inspB .bron[data-slot=chords] [data-act=search]');
-  await A.ev(`document.querySelector('#inspB [data-sheet=chords] [data-q]').requestSubmit()`);
+  await openChordSearch('the search opens again after Ongedaan maken');
   await A.until(`return !!document.querySelector('#inspB [data-sheet=chords] [data-pick]')`);
   await A.click('#inspB [data-sheet=chords] [data-pick="0"]');
   await A.until(`return !!document.querySelector('#inspB [data-pv=apply]')`);
@@ -233,8 +236,7 @@ try {
   if (SHOTS) await A.shot(`${SHOTS}/sources-chords-removed-1440.png`);
   await A.click('#inspB .bron[data-slot=chords] [data-act=chart-wrong]');
   check(await A.until(`return !(await (await fetch('/api/songs/${cid}')).json()).body.includes('Chord source:') && ${slot('chords')}==='empty'`), 'chords: Klopt niet unlinks the source');
-  await A.click('#inspB .bron[data-slot=chords] [data-act=search]');
-  await A.ev(`document.querySelector('#inspB [data-sheet=chords] [data-q]').requestSubmit()`);
+  await openChordSearch('the search opens after Klopt niet');
   check(await A.until(`const li=[...document.querySelectorAll('#inspB [data-sheet=chords] [data-hits] li')];return li.length===2&&li[1].textContent.includes('Eerder afgewezen')&&li[1].textContent.includes('Chordonomicon')`), 'chords: a rejected chart is marked and ranked last, never shown as fine again');
   finish();
 } catch (e) { finish(e) }
