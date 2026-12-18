@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/mediaproc"
 	"github.com/stronk-dev/akkoord/internal/version"
 )
 
@@ -38,9 +39,15 @@ type claim struct {
 	DeadlineS int `json:"deadline_s"`
 }
 
-// recipe carries numbers only, never names or titles.
+// recipe carries numbers only, never names or titles. Chapter ids are
+// opaque timeline ids.
 type recipe struct {
 	Channels int
+	Render   *mediaproc.RenderRecipe // short, chapter
+	Takes    []struct {              // publish
+		Chapter string
+		Render  mediaproc.RenderRecipe
+	}
 }
 
 func (j claim) parts() bool { return j.Kind == "" || j.Kind == "parts" }
@@ -74,7 +81,7 @@ func (c *client) send(req *http.Request, lease string) (*http.Response, error) {
 		return nil, err
 	}
 	switch resp.StatusCode {
-	case 200, 204:
+	case 200, 204, 206:
 		return resp, nil
 	case 507:
 		resp.Body.Close()
@@ -153,7 +160,8 @@ func (c *client) post(ctx context.Context, path, lease string, data any, out *cl
 	if out == nil {
 		return errors.New("unexpected body")
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(out); err != nil {
+	// A publish recipe lists every take's spans; still far below this.
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(out); err != nil {
 		return err
 	}
 	key, err := hex.DecodeString(out.Key)
@@ -163,28 +171,35 @@ func (c *client) post(ctx context.Context, path, lease string, data any, out *cl
 	return nil
 }
 
+// source downloads the original. A derivation's transfer that breaks off
+// resumes with a Range request from the bytes already written, a few
+// times; the Partijen lane keeps the plain single request.
 func (c *client) source(ctx context.Context, j claim, path string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Hour)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, "GET", c.base+"/source", nil)
-	if err != nil {
-		return "", err
-	}
-	resp, err := c.send(req, j.Lease)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 || resp.ContentLength >= 0 && resp.ContentLength != j.Size {
-		return "", errors.New("source size mismatch")
-	}
 	f, err := os.OpenFile(path, os.O_EXCL|os.O_CREATE|os.O_WRONLY, 0600)
 	if err != nil {
 		return "", err
 	}
 	h := sha256.New()
 	io.WriteString(h, j.Key)
-	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, j.Size+1))
+	var n int64
+	tries := 1
+	if !j.parts() {
+		tries = 4
+	}
+	for try := 0; ; try++ {
+		var got int64
+		got, err = c.sourceFrom(ctx, j, n, io.MultiWriter(f, h))
+		n += got
+		if err == nil || errors.Is(err, errLost) || errors.Is(err, errYield) || ctx.Err() != nil || try+1 >= tries || n >= j.Size {
+			break
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Duration(try+1) * time.Second):
+		}
+	}
 	closeErr := f.Close()
 	if err != nil {
 		return "", err
@@ -196,6 +211,37 @@ func (c *client) source(ctx context.Context, j claim, path string) (string, erro
 		return "", errors.New("incomplete source")
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// sourceFrom writes the original from byte from on into w.
+func (c *client) sourceFrom(ctx context.Context, j claim, from int64, w io.Writer) (int64, error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", c.base+"/source", nil)
+	if err != nil {
+		return 0, err
+	}
+	if from > 0 {
+		req.Header.Set("Range", "bytes="+strconv.FormatInt(from, 10)+"-")
+	}
+	resp, err := c.send(req, j.Lease)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	want := j.Size - from
+	switch {
+	case from == 0 && resp.StatusCode != 200,
+		from > 0 && (resp.StatusCode != 206 || resp.Header.Get("Content-Range") != fmt.Sprintf("bytes %d-%d/%d", from, j.Size-1, j.Size)),
+		resp.ContentLength >= 0 && resp.ContentLength != want:
+		return 0, errors.New("source size mismatch")
+	}
+	n, err := io.Copy(w, io.LimitReader(resp.Body, want+1))
+	if err == nil && n > want {
+		err = errors.New("source too long")
+	}
+	if err == nil && n < want {
+		err = io.ErrUnexpectedEOF
+	}
+	return n, err
 }
 
 var parts = []string{"vocals", "drums", "bass", "rest", "no-vocals", "no-drums", "no-bass", "no-rest"}

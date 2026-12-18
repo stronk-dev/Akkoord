@@ -1,7 +1,9 @@
-// The processing worker makes the waveform and listening copy (DESIGN §9,
-// "Processing worker"). The app runs without its own ffmpeg; akkoord-stems
-// with -kinds peaks,proxy and the real ffmpeg claims both jobs over the
-// loopback listener. A private round's results reach only its uploader.
+// The processing worker makes the waveform and listening copy, and renders
+// the condensed version, a chapter's download and published takes (DESIGN
+// §9, "Processing worker"). The app runs without its own ffmpeg;
+// akkoord-stems with -kinds peaks,proxy,short,chapter,publish and the real
+// ffmpeg claims the jobs over the loopback listener. A private round's
+// results reach only its uploader; published takes reach the band.
 // usage: node test/e2e/workerjobs.mjs <base> <invite Anna> <invite Bas> <akkoord binary> <db>
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -21,7 +23,7 @@ try {
   state = mkdtempSync(join(tmpdir(), 'akkoord-e2e-worker-'));
   const listen = '127.0.0.1:' + (+new URL(base).port + 1);
   worker = spawn(stems, ['-server', listen, '-token-file', db + '.token', '-state', state, '-devices', 'cpu',
-    '-kinds', 'peaks,proxy', '-models', 'none', '-ffmpeg', ff], { stdio: ['ignore', 'inherit', 'inherit'] });
+    '-kinds', 'peaks,proxy,short,chapter,publish', '-models', 'none', '-ffmpeg', ff], { stdio: ['ignore', 'inherit', 'inherit'] });
 
   const A = await page(base);
   await A.join(invA, 'Anna');
@@ -32,7 +34,7 @@ try {
   await B.ev(`window.__jobs=[];const es=new EventSource('/api/live?client=bas-e2e');es.onmessage=m=>{try{const e=JSON.parse(m.data);if(e.type==='job'||e.type==='changed'&&/recordings\\/1$/.test(e.path||''))window.__jobs.push(e)}catch{}}`);
 
   // The worker reports its capabilities after the ffmpeg self-check.
-  check(await A.until(`return (await (await fetch('/api/recordings/caps')).json()).ffmpeg===false`), 'the app itself has no ffmpeg');
+  check(await A.until(`return (await (await fetch('/api/recordings/caps')).json()).ffmpeg===true`, 30000), 'server renders are offered through the worker');
   const ok = await A.ev(`const n=8000,b=new Uint8Array(44+2*n),d=new DataView(b.buffer),tag=(i,s)=>[...s].forEach((c,j)=>b[i+j]=c.charCodeAt(0));
     tag(0,'RIFF');d.setUint32(4,b.length-8,true);tag(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);
     d.setUint32(24,8000,true);d.setUint32(28,16000,true);d.setUint16(32,2,true);d.setUint16(34,16,true);tag(36,'data');d.setUint32(40,2*n,true);
@@ -64,7 +66,7 @@ try {
   check(Array.isArray(jobs) && jobs.filter(j => j.kind === 'peaks' || j.kind === 'proxy').every(j => j.runner === 'worker') && !JSON.stringify(jobs).includes('Prive'),
     'admin rows name the worker and no title', jobs);
   const pl = await A.ev(`return (await fetch('/api/admin/job-placement')).json()`);
-  check(pl.kinds.find(k => k.kind === 'peaks')?.mode === 'auto' && pl.worker.join() === 'peaks,proxy', 'placement: waveform on the worker, else here', pl);
+  check(pl.kinds.find(k => k.kind === 'peaks')?.mode === 'auto' && pl.worker.join() === 'peaks,proxy,short,chapter,publish', 'placement: waveform and renders on the worker, else here', pl);
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await A.size(w, h);
     await A.go('/beheer?tab=server');
@@ -73,10 +75,40 @@ try {
       [...j.querySelectorAll('.admjob [data-runner]')].some(e=>e.textContent==='Verwerker')`, 10000), 'Beheer → Verwerking names the worker at ' + w);
     check(await A.ev(`return [...document.querySelectorAll('#admPlacement .admplace select')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0})`), 'placement controls fit at ' + w);
     check(await A.ev(`const h=document.querySelector('#admPlacement [data-kind=peaks] [data-help]');const r=h?.getBoundingClientRect();return !!h&&h.textContent.includes('golfvorm')&&r.width>0&&r.right<=innerWidth+1`), 'each kind explains what it makes at ' + w);
-    check(await A.ev(`const r=document.querySelector('#admPlacement [data-kind=probe]');return !r.querySelector('select')&&r.querySelector('[data-stay]')?.textContent.includes('waar het bestand binnenkomt')&&!!document.querySelector('#admPlacement [data-kind=peaks] select[data-mode]')`), 'only kinds the worker can take offer a choice at ' + w);
+    check(await A.ev(`const r=document.querySelector('#admPlacement [data-kind=probe]');return !r.querySelector('select')&&r.querySelector('[data-stay]')?.textContent.includes('waar het bestand binnenkomt')&&!!document.querySelector('#admPlacement [data-kind=peaks] select[data-mode]')&&['short','chapter','publish'].every(k=>!!document.querySelector('#admPlacement [data-kind='+k+'] select[data-mode]'))`), 'only kinds the worker can take offer a choice, renders included, at ' + w);
     check(await A.ev(`return [...document.querySelectorAll('#admJobs .admjob b')].every(b=>b.title.length>10)`), 'job rows carry an explanation as tooltip at ' + w);
     if (process.env.E2E_SHOTS) await A.shot(process.env.E2E_SHOTS + '/workerjobs-beheer-' + w + '.png');
   }
+  // Renders on the worker: Anna cuts her private round into two chapters with
+  // a skip, then asks for the short, a chapter's download and publishes.
+  await B.ev(`window.__jobs=[]`);
+  const ch = await A.ev(`const headers={'X-Akkoord':'1','Content-Type':'application/json'};
+    const r=await (await fetch('/api/recordings/1')).json();
+    const s=await fetch('/api/recordings/1',{method:'PUT',headers,body:JSON.stringify({name:r.name,day:r.day,state:r.state,rev:r.rev,
+      chapters:[{start:0.05,end:0.45,title:'Eerste'},{start:0.5,end:0.95,title:'Tweede'}],skips:[{start:0.2,end:0.25}]})});
+    const n=await s.json();if(!s.ok)return null;
+    const ok=(await fetch('/api/recordings/1/render',{method:'POST',headers,body:JSON.stringify({kind:'short'})})).status===202&&
+      (await fetch('/api/recordings/1/render',{method:'POST',headers,body:JSON.stringify({kind:'chapter',chapter:n.chapters[0].id})})).status===202;
+    const p=await (await fetch('/api/recordings/1/publish',{method:'POST',headers,body:JSON.stringify({rev:n.rev,post:false})})).json();
+    return ok&&p.state==='queued'?n.chapters.map(c=>c.id):null`);
+  check(Array.isArray(ch), 'short, chapter and publish were queued for the server');
+  check(await (async () => {
+    for (let i = 0; i < 300; i++) {
+      if (sql(`SELECT count(*) FROM jobs WHERE kind IN ('short','chapter','publish') AND state='done' AND runner_id='worker'`) === '3') return true;
+      await sleep(200);
+    }
+    return false;
+  })(), 'the worker rendered the short, the chapter and the takes', sql(`SELECT kind,state,runner_id,reason FROM jobs`));
+  check(sql(`SELECT result FROM jobs WHERE kind='publish'`) === '2', 'both takes were handed in one by one');
+  const takes = sql(`SELECT group_concat(id) FROM recordings WHERE source_id=1`).split(',').filter(Boolean);
+  check(takes.length === 2, 'two takes exist', takes);
+  check(await A.ev(`const r=await (await fetch('/api/recordings/1')).json();const c=await fetch('/api/recordings/1/render/${ch?.[0]}');
+    return !!r.short&&c.ok&&(c.headers.get('Content-Type')||'').includes('webm')`), 'Anna has the short and the chapter download', await A.ev(`return (await fetch('/api/recordings/1')).json()`));
+  check(await B.ev(`return (await fetch('/api/recordings/1/render/${ch?.[0]}')).status===404&&(await Promise.all(${JSON.stringify(takes)}.map(id=>fetch('/api/recordings/'+id)))).every(r=>r.ok)`),
+    'Bas hears the published takes but not the private source or its chapter');
+  check(await B.ev(`return window.__jobs.every(e=>!/recordings\/1(\/|$)/.test(e.path||''))`), 'Bas got no job events of the private round', await B.ev(`return window.__jobs`));
+  if (process.env.E2E_SHOTS) { await A.size(1440, 900); await A.go('/opnames/1'); await sleep(800); await A.shot(process.env.E2E_SHOTS + '/workerjobs-renders-1440.png'); await A.size(390, 844); await A.shot(process.env.E2E_SHOTS + '/workerjobs-renders-390.png') }
+
   // Changing a kind saves with its revision.
   await A.ev(`const s=document.querySelector('#admPlacement [data-kind=proxy] [data-mode]');s.value='app';s.dispatchEvent(new Event('change'))`);
   check(await A.until(`return (await (await fetch('/api/admin/job-placement')).json()).kinds.find(k=>k.kind==='proxy').mode==='app'`), 'listening copy moved to this server');

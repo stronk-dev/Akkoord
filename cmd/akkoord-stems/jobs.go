@@ -25,13 +25,13 @@ import (
 	"github.com/stronk-dev/akkoord/internal/version"
 )
 
-// Derivation jobs (peaks, proxy) next to Partijen. The operator lists the
+// Derivation jobs (peaks, proxy, short, chapter, publish) next to Partijen. The operator lists the
 // kinds with -kinds; a kind is advertised only after the ffmpeg self-check
 // and claimed only from an app that reports the same jobs protocol. The
 // recipes are internal/mediaproc, the same package the app runs locally.
 
 // audioKinds are the derivation kinds this worker can run.
-var audioKinds = []string{"peaks", "proxy"}
+var audioKinds = []string{"peaks", "proxy", "short", "chapter", "publish"}
 
 type jobs struct {
 	tools   mediaproc.Tools
@@ -188,7 +188,9 @@ func failReason(kind string, err error) string {
 		return ""
 	case errors.Is(err, errSource):
 		return "other"
-	case kind == "proxy":
+	case errors.Is(err, errInput):
+		return "input"
+	case kind != "peaks":
 		return "encode"
 	}
 	return "decode"
@@ -286,6 +288,17 @@ func (r *runner) deriveIn(ctx context.Context, j claim, dir string, progress fun
 				meta["duration"] = d
 			}
 		}
+	case "short", "chapter":
+		if j.Recipe.Render == nil || j.Recipe.Render.Valid(j.Duration) != nil {
+			return errInput
+		}
+		path := filepath.Join(dir, "render.webm")
+		if err := r.jobs.tools.RenderRecipe(ctx, input, path, *j.Recipe.Render, progress); err != nil {
+			return err
+		}
+		out["render.webm"] = path
+	case "publish":
+		return r.publish(ctx, j, input, dir, progress)
 	default:
 		return errors.New("unsupported kind")
 	}
@@ -309,6 +322,55 @@ func (r *runner) deriveIn(ctx context.Context, j claim, dir string, progress fun
 		manifest = append(manifest, entry{name, size, sum})
 	}
 	return r.post(ctx, "/complete", j.Lease, map[string]any{"outputs": manifest, "meta": meta}, nil)
+}
+
+// errInput: the recipe is not one this worker will run.
+var errInput = errors.New("invalid recipe")
+
+// publish renders every take of the recipe in turn. Each take is uploaded
+// and installed on its own (POST /complete?part=<chapter>), so a retry after
+// an interruption starts at the first take the app does not have yet.
+func (r *runner) publish(ctx context.Context, j claim, input, dir string, progress func(float64)) error {
+	takes := j.Recipe.Takes
+	if len(takes) == 0 || len(takes) > 1000 {
+		return errInput
+	}
+	for _, t := range takes {
+		if !chapterID(t.Chapter) || t.Render.Valid(j.Duration) != nil {
+			return errInput
+		}
+	}
+	for k, t := range takes {
+		name := "take-" + t.Chapter + ".webm"
+		path := filepath.Join(dir, name)
+		f := func(p float64) { progress((float64(k) + p*0.99) / float64(len(takes))) }
+		if err := r.jobs.tools.RenderRecipe(ctx, input, path, t.Render, f); err != nil {
+			return err
+		}
+		size, sum, err := r.putOutput(ctx, j.Lease, name, path)
+		if err != nil {
+			return err
+		}
+		entry := map[string]any{"name": name, "size": size, "sha256": sum}
+		if err := r.post(ctx, "/complete?part="+t.Chapter, j.Lease, map[string]any{"outputs": []any{entry}}, nil); err != nil {
+			return err
+		}
+		os.Remove(path)
+	}
+	return r.post(ctx, "/complete", j.Lease, map[string]any{"outputs": []any{}}, nil)
+}
+
+// chapterID: an opaque timeline id, safe in a file name and a query.
+func chapterID(id string) bool {
+	if id == "" || len(id) > 16 {
+		return false
+	}
+	for _, c := range id {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9') {
+			return false
+		}
+	}
+	return true
 }
 
 // putOutput uploads one file and returns its size and SHA-256.

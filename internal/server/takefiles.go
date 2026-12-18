@@ -91,7 +91,7 @@ func (s *server) sweepTakeFiles(ctx context.Context) {
 
 // Strictly disposable workspace names. Never match a resumable upload,
 // original, installed bundle or unknown file. Preserve live job attempts.
-var scratchName = regexp.MustCompile(`^(?:\.(?:copy|parts)-[0-9]+|restore-[0-9a-f]{52}|[1-9][0-9]*\.(?:peaks\.[0-9]+|proxy\.webm|take\.webm|short\.webm|(?:rev-[1-9][0-9]*\.)?chapter-[a-zA-Z0-9_-]+\.webm)\.job-([0-9]+)-([0-9]+)(?:\.part)?)$`)
+var scratchName = regexp.MustCompile(`^(?:\.(?:copy|parts)-[0-9]+|restore-[0-9a-f]{52}|[1-9][0-9]*\.(?:peaks\.[0-9]+|proxy\.webm|take\.webm|short\.webm|render\.webm|take-[a-zA-Z0-9_-]+\.webm|(?:rev-[1-9][0-9]*\.)?chapter-[a-zA-Z0-9_-]+\.webm)\.job-([0-9]+)-([0-9]+)(?:\.part)?)$`)
 
 func (s *server) sweepScratch(ctx context.Context, now time.Time) {
 	dir, err := os.Open(s.recDir)

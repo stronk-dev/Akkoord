@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-18-verwerker-renders",
+    "date": "2026-12-18",
+    "title": "Ingekorte versie, hoofdstukken en takes kunnen op de verwerker",
+    "items": [
+      "Beheerders: de verwerker kan nu ook de ingekorte versie, de download van één hoofdstuk en de takes van Selectie publiceren maken. Onder Beheer → Verwerking kies je ook voor deze taken waar ze draaien.",
+      "Bij publiceren komt elke take binnen zodra hij klaar is. Valt de verwerker halverwege weg, dan maakt hij daarna alleen de takes die nog ontbreken.",
+      "Heeft de server zelf geen ffmpeg maar de verwerker wel, dan maakt de server gewoon de ingekorte versie en de takes; je browser hoeft dat niet meer te doen."
+      ]
+    },
+    {
     "id": "2026-12-18-plan-meldingen",
     "date": "2026-12-18",
     "title": "Meldingen over het plan van je band",
