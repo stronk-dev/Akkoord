@@ -93,6 +93,8 @@ type server struct {
 	pwFails backoff
 	// Band aanvragen (bandrequests.go): used challenges, requests per client
 	reqGuard requestGuard
+	// Avond aanvragen (mediation.go): the same guard for the organiser form
+	eveGuard requestGuard
 	// public band pages (publicpage.go): -public-pages=false switches them off
 	publicOff bool
 	// data rights and health (datarights.go): the file the backup job touches
@@ -184,7 +186,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/vandaag", "/sessies", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/ik/wiebetaaldwat", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/band/podiumplan", "/band/podium", "/band/pot", "/band/spullen", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/overleg/band/{id}", "/overleg/plein/{id}", "/overleg/prikbord/{sub}", "/overleg/prikbord/{id}/bewerken", "/overleg/scene/{id}", "/scene", "/scene/{sub}", "/scene/{sub}/{id}", "/scene/prikbord/{id}/bewerken", "/aanvragen"} {
+	for _, p := range []string{"/{$}", "/vandaag", "/sessies", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/ik/wiebetaaldwat", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/band/podiumplan", "/band/podium", "/band/pot", "/band/spullen", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/overleg/band/{id}", "/overleg/plein/{id}", "/overleg/prikbord/{sub}", "/overleg/prikbord/{id}/bewerken", "/overleg/scene/{id}", "/scene", "/scene/{sub}", "/scene/{sub}/{id}", "/scene/prikbord/{id}/bewerken", "/aanvragen", "/avond", "/avond/{code}"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Every app page also lives under its band: /b/{slug}/liedjes/12 (docs/BANDS.md).
@@ -365,6 +367,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.aboutRoutes(mux)
 	s.trustRoutes(mux)
 	s.requestRoutes(mux, limits)
+	s.mediationRoutes(mux, limits) // the mediated evening: /avond, Bemiddeling, Boekbaar (mediation.go)
 	s.sceneRoutes(mux)                               // social events and open jams (social.go)
 	mux.HandleFunc("GET /api/regions", s.getRegions) // the one region list (regions.go)
 	s.wbwRoutes(mux)                                 // Wie betaalde wat (wbw.go)

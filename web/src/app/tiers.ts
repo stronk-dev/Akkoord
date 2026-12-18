@@ -17,7 +17,7 @@ const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString('nl-NL'
 
 /** Views aanhang may open; anything else goes to Overleg (a planner link to Agenda). */
 export function tierView<V extends string>(v: V): V | 'overleg' | 'agenda' | 'wacht' | 'afscheid' {
-  if (!app.me || v === 'beheer' || v === 'aanvragen' || v === 'over') return v; // the account's, not the band's (the server checks)
+  if (!app.me || v === 'beheer' || v === 'aanvragen' || v === 'over' || v === 'avond' || v === 'bemiddeling') return v; // the account's, not the band's (the server checks)
   const t = tier();
   if (t === 'wacht') return v === 'ik' ? v : 'wacht';
   if (t === 'oud-lid') return v === 'ik' ? v : 'afscheid';

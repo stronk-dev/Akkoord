@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- The mediated evening, first slice. Migration `0091_mediation.sql`: `accounts.mediator_at` (the Bemiddelaar role, separate from admin), `boekbaar` (band, off by default), `evening_requests`, `evening_asks`, `evening_lines` (the agreement card). Grant the role with `akkoord admin mediator -account N [-off]` or `PUT /api/admin/accounts/{id}/mediator {on}`. Public routes `GET /api/avond/form`, `POST /api/avond` (proof of work, honeypot, 3 per client a day, 30 a day and 200 open server-wide), `POST /api/avond/status|answer|confirm` by request code (public limiter); the page `/avond`. Mediator routes `/api/bemiddeling…` and the page `/bemiddeling` answer 404 to anyone without the role. Band routes `GET|PUT /api/band/boekbaar`, `/api/band/bemiddeling…`, `GET /api/pot/gage`, `POST /api/pot/gage/{id}`. Limits: 8 bands per request, 3 requests per band per 7 days (429). Planner events carry `mediated` (the request id). No e-mail, payments or listings; the mediation line is shown at €0.
+
 ## v2026.12.18.3 (2026-12-18)
 
 - SQLite temp files (catalogue index sorts) now go to `<data dir>/tmp` for the whole app process (`SQLITE_TMPDIR`, created 0700 and emptied at start), and to `<catalogue_dir>/tmp` in the storage worker's catalogue service, instead of the system `/tmp`, which may be a RAM-backed tmpfs. `admin refresh-index` uses the same folder. Make sure the data disk has room; no other configuration.

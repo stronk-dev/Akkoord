@@ -726,3 +726,17 @@ internal/server/push.go         plans notify
 web/src/app/talkview.ts         plans
 web/src/app/destinations.ts     plans
 web/src/app/notify.ts           plans
+
+# ---- the mediated evening: /avond, Bemiddeling, Boekbaar, the agreement card --
+web/src/app/avond.ts            bemiddeling
+web/src/app/bemiddeling.ts      bemiddeling
+web/src/app/boekbaar.ts         bemiddeling
+web/src/app/afspraken.ts        bemiddeling
+internal/server/mediation*.go   bemiddeling
+internal/store/mediation*.go    bemiddeling
+test/e2e/bemiddeling.mjs        SELF
+web/src/app/today.ts            bemiddeling
+web/src/app/pot.ts              bemiddeling
+web/src/app/planner.ts          bemiddeling
+web/src/app/band.ts             bemiddeling
+internal/store/planner.go       bemiddeling
