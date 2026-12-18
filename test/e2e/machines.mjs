@@ -71,7 +71,7 @@ try {
     'the storage card names the machine, version and protection; access is handled on the machine itself');
   // The linked machine shows its duties, and what it offers as choices.
   check(await p.until(`const f=document.querySelector('#admLinked [data-duties]');return !!f&&f.querySelector('[data-duty="job:parts"]')?.checked&&!f.querySelector('[data-duty="job:peaks"]').checked&&!f.querySelector('[data-duty^="class:"]')`, 10000),
-    'Gekoppelde machines: kelder does Partijen, offers waveforms, offers no folders', await p.ev(`return document.querySelector('#admLinked')?.innerHTML.slice(0,1500)`));
+    'Gekoppelde machines: kelder does Partijen, offers waveforms, offers no folders', await p.ev(`return JSON.stringify([...document.querySelectorAll('#admLinked [data-duty]')].map(c=>[c.dataset.duty,c.checked]))+(await (await fetch('/api/admin/machines')).text()).slice(0,200)`));
   check(await p.ev(`return document.querySelector('#admRuns [data-kind=parts] [data-on]')?.textContent.includes('kelder')`), 'Wat draait waar names the machine for Partijen');
   check(await p.until(`return !!document.querySelector('#admLoad:not([hidden]) #admStemList')`), 'device load sits in the processing machine card');
   check(await p.until(`const v=k=>document.querySelector('[data-where='+k+'] [data-value]')?.textContent||'';
@@ -118,7 +118,7 @@ try {
     await sleep(200);
     check(await p.ev(`return vAdmin.scrollWidth<=vAdmin.clientWidth+1 && [...document.querySelectorAll('#admMachines .admcard,#admMachines button,#admMachines a,.admwhere,#admWhere button,#admWhere select,#admRuns select,#admRuns .admjump')]
       .every(e=>{const r=e.getBoundingClientRect();return !r.width||(r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1)})`), 'Machines fits at ' + w);
-    if (w === 1440) check(await p.ev(`const t=[...document.querySelectorAll('#admMachines .admgrid>.admcard')].map(c=>c.getBoundingClientRect().top);return t.length===3&&t.every(v=>Math.abs(v-t[0])<2)`), 'three cards side by side at 1440');
+    if (w === 1440) check(await p.ev(`const t=[...document.querySelectorAll('#admMachines>.admgrid>.admcard')].map(c=>c.getBoundingClientRect().top);return t.length===3&&t.every(v=>Math.abs(v-t[0])<2)`), 'three cards side by side at 1440');
     else check(await p.ev(`const r=document.querySelector('.admSelect select');return !!r&&r.value==='machines'&&r.getBoundingClientRect().width>0`), 'the mobile selector shows Machines at 390');
     if (shots) for (const id of ['admMachines', 'admWhere', 'admRuns']) {
       await p.ev(`document.getElementById('${id}').scrollIntoView({block:'start',behavior:'instant'})`);
