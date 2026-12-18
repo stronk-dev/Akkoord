@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-18-youtube-premium",
+    "date": "2026-12-18",
+    "title": "YouTube Premium in de ingesloten speler",
+    "items": [
+      "Ik → Instellingen → Luisteren: kies of de YouTube-speler laadt via youtube-nocookie.com (standaard, privacyvriendelijker) of via youtube.com. youtube.com herkent je aanmelding bij YouTube in die browser, zodat je met YouTube Premium geen reclame krijgt. YouTube krijgt in beide gevallen alleen het nummer van de video.",
+      "Spotify speelt hele nummers alleen in een browser op de computer waarin je bent aangemeld bij Spotify Premium; anders een fragment van 30 seconden. Dat staat nu ook zo bij de instelling en in de speler."
+    ]
+  },
+  {
     "id": "2026-12-18-catalogus-voortgang",
     "date": "2026-12-18",
     "title": "Muziekcatalogus: zien hoe ver hij is, en waarom iets niet lukt",

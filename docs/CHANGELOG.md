@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- New account setting `ytHost` (`nocookie`, default, or `youtube`; may be device-only): the YouTube embed loads from `www.youtube-nocookie.com` or `www.youtube.com/embed/<id>`. The request still carries only the video id, start and page origin; AGENTS rule 5 and DESIGN updated. No migration.
+
 ## v2026.12.18.3 (2026-12-18)
 
 - SQLite temp files (catalogue index sorts) now go to `<data dir>/tmp` for the whole app process (`SQLITE_TMPDIR`, created 0700 and emptied at start), and to `<catalogue_dir>/tmp` in the storage worker's catalogue service, instead of the system `/tmp`, which may be a RAM-backed tmpfs. `admin refresh-index` uses the same folder. Make sure the data disk has room; no other configuration.

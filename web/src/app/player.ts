@@ -4,7 +4,7 @@
 // members, loaded when a song with such a link is played along, unless
 // switched off in Instellingen; follow.ts decides, this file only plays).
 
-import { youtubeEmbed, spotifyUri, type Media } from '../song/media.ts';
+import { youtubeEmbed, spotifyUri, type Media, type YoutubeHost } from '../song/media.ts';
 import { correct, stemGains, type StemState } from '../music/stems.ts';
 import { takeLine, type PracticeTake } from '../music/practicetake.ts';
 import { toR, toV } from '../music/playline.ts';
@@ -263,15 +263,16 @@ export function youtubeProblem(code: number): string {
 }
 
 /**
- * YouTube via the privacy-enhanced embed (youtube-nocookie.com) and the IFrame
- * API on that iframe. The request carries the video id, the start time and
- * this page's origin (the API's `origin` parameter; the referrer is the origin
- * only). Rejects when the API or player does not load.
+ * YouTube via its embed and the IFrame API on that iframe. The embed loads from
+ * youtube-nocookie.com, or youtube.com when the member chose it (host). The
+ * request carries the video id, the start time and this page's origin (the
+ * API's `origin` parameter; the referrer is the origin only). Rejects when the
+ * API or player does not load.
  */
-export async function youtubeSource(m: Extract<Media, { kind: 'youtube' }>, label: string, box: HTMLElement, problem: (p: EmbedProblem) => void): Promise<Source> {
+export async function youtubeSource(m: Extract<Media, { kind: 'youtube' }>, label: string, box: HTMLElement, problem: (p: EmbedProblem) => void, host: YoutubeHost = 'nocookie'): Promise<Source> {
   const w = window as any;
   const f = document.createElement('iframe');
-  f.src = youtubeEmbed(m.id, location.origin, m.start);
+  f.src = youtubeEmbed(m.id, location.origin, m.start, host);
   f.allow = 'autoplay; encrypted-media; picture-in-picture';
   // The app sends no referrer (Referrer-Policy: no-referrer); YouTube refuses an embed without one (error 153).
   f.referrerPolicy = 'strict-origin-when-cross-origin';
@@ -345,7 +346,7 @@ export async function spotifySource(m: Extract<Media, { kind: 'spotify' }>, labe
         // A logged-out embed plays 30 s previews (a track's real length is longer).
         if (!warned && m.type === 'track' && dur && dur > 28 && dur <= 31) {
           warned = true;
-          problem({ fatal: false, msg: 'Spotify speelt alleen een fragment van 30 seconden: je bent in deze browser niet aangemeld bij Spotify. Meld je aan in de speler, of open het nummer in een nieuw tabblad.' });
+          problem({ fatal: false, msg: 'Spotify speelt hier alleen een fragment van 30 seconden. Hele nummers spelen alleen in een browser op de computer waarin je bent aangemeld bij Spotify Premium. Meld je aan in de speler, of open het nummer in een nieuw tabblad.' });
         }
       });
     })), 12000);
