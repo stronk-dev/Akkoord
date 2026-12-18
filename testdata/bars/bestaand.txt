@@ -1,0 +1,16 @@
+Title: Al Ingedeeld
+Artist: De Testband
+Tempo: 120
+Time: 4/4
+
+[Intro @0:00]
+| C | G | Am | F |
+
+[Brug @0:08]
+| C | G | Am |
+
+[Tussenspel @0:16]
+C (stop) G
+
+[Slot @0:20]
+C G

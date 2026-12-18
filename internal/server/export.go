@@ -19,7 +19,7 @@ import (
 // at most one page of revision texts in memory (SCALE §4.4, §11).
 //
 //	GET /api/band/export     Band → Bandinstellingen → Exporteren (lid only; GET /api/export is the same)
-//	GET /api/account/export  Ik → Account → Mijn gegevens downloaden (datarights.go)
+//	GET /api/account/export  Ik → Instellingen → Je gegevens en hulp (datarights.go)
 //
 // Both are reads, so they keep working in a read-only band.
 

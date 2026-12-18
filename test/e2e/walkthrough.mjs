@@ -60,7 +60,7 @@ async function run() {
   }
   for (const [width,height] of [[1440,900],[390,844]]) {
     await p.size(width,height);
-    for (const [path,sel,n] of [['/band','#bGallery .mcard span.av',4],['/ik','#ikProfile span.prav',1]]) {
+    for (const [path,sel,n] of [['/band','#bGallery .mcard span.av',4],['/ik/profiel','#ikProfile span.prav',1]]) {
       await p.go(path);
       await visible(sel);
       const sizes=await p.ev(`await document.fonts.ready;return [...document.querySelectorAll('${sel}')].map(e=>{const r=e.getBoundingClientRect();return [r.width,r.height,getComputedStyle(e).borderRadius]})`);

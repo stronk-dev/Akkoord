@@ -27,7 +27,8 @@ process.chdir(ROOT);
 // another's state; setup() makes the bands and invites it needs (workspace
 // ids count from 1 in a fresh database). est = seconds in a 4-lane run, used
 // to start the longest first (bin/e2e/times.json, from earlier runs, wins).
-// server: extra server flags; host: the host in the base URL.
+// server: extra server flags; host: the host in the base URL; timeout: seconds
+// for a script that needs longer than E2E_TIMEOUT.
 // ---------------------------------------------------------------------------
 const JOBS = {
   identity:       { est: 2, env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.bin, c.db, c.addr] },
@@ -75,6 +76,7 @@ const JOBS = {
   align:          { est: 60, setup: c => [c.newBand('Uitlijnband')] },
   tempo:          { est: 12, setup: c => [c.newBand('De Maten')] },
   layout:         { est: 16, setup: c => [c.newBand('De Maten')] },
+  tabedit:        { est: 15, setup: c => [c.newBand('Tabband')] },
   followset:      { est: 16, setup: c => [c.newBand('Volgers'), c.direct(1)] },
   recedit:        { est: 29, setup: c => [c.newBand('Montageband')] },
   reeks:          { est: 10,  setup: c => [c.newBand('Reeksband')] },
@@ -125,10 +127,14 @@ const JOBS = {
   pot:            { est: 20,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('De Kraaien'); return [w, k, c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] } },
   versions:       { est: 40,  setup: c => [c.newBand('Versieband')] },
   // A home without a band: Niet meer volgen, oud-lid home, Aanhang worden (PERSONAS §2.4–2.6).
+  // The phone bar per tier and the chat landing (U50); the db sets the tiers.
+  phonebar:       { est: 40,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.db] },
   thuis:          { est: 60,  setup: c => [c.newBand('Thuisband'), c.direct(1), c.direct(1), c.newBand('Buurband')] },
   // The start page per role (Kees becomes admin and Vera bemiddelaar by the CLI).
   vandaag:        { est: 60,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(1), c.direct(2), c.direct(2), c.bin, c.db] } },
   lineup:         { est: 90,  setup: c => [c.newBand('Lijnband'), c.direct(1), c.direct(1), c.direct(1)] },
+  // The invaller learns (U48): a notice on assignment, ticks on Oefenen and the start page, Op leerlijst van… (Vera becomes invaller by sqlite3).
+  leren:          { est: 30,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.db] },
   // Band opheffen: lids agree, the 30 days, the wipe (sqlite3 moves the date); a second band shares a space;
   // a 1-on-1 (probation lifted by the CLI) that Anna keeps in no band.
   bandclose:      { est: 120, setup: c => [c.newBand('Wolven'), c.direct(1), c.direct(1), c.direct(1), c.newBand('Vossen'), c.bin, c.db] },
@@ -174,6 +180,8 @@ const JOBS = {
   install:        { est: 9,   setup: c => [c.newBand('Mobiel'), c.direct(1)] },
   offline:        { est: 17,  env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Offband'), c.bin, c.db, c.addr] },
   offlinenext:    { est: 45,  setup: c => [c.newBand('Gigband')] },
+  // Journey reachability (U46): the demo band plus personas; records taps, never judges budgets.
+  reach:          { est: 240, timeout: 1500, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db, c.newBand('Koperkapel'), c.newBand('Bemiddelband')] },
 };
 export const SCRIPTS = Object.keys(JOBS);
 
@@ -278,7 +286,8 @@ async function runOne(name, lane, slot, tag = '') {
     script.stdout.on('end', () => count(rest));
     script.stderr.on('data', d => log.write(d));
     let timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; log.write(`\nFAIL watchdog: killed after ${TIMEOUT / 1000}s\n`); killGroup(script.pid) }, TIMEOUT);
+    const limit = Math.max(TIMEOUT, (job.timeout || 0) * 1000); // a job may ask for more (reach)
+    const timer = setTimeout(() => { timedOut = true; log.write(`\nFAIL watchdog: killed after ${limit / 1000}s\n`); killGroup(script.pid) }, limit);
     const code = await new Promise(r => script.on('close', (code, sig) => r(code ?? sig)));
     clearTimeout(timer);
     if (timedOut) { res.fail++; res.note = 'timeout' }

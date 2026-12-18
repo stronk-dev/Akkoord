@@ -86,6 +86,6 @@ export async function shareScat(songId: number, button: HTMLButtonElement, out: 
   const copied = await copy(url);
   out.hidden = false;
   out.innerHTML = `<a class="small" id="scatLink" href="${esc(r.j.path)}" target="_blank" rel="noopener">${esc(url)}</a>
-    <span class="small">${days ? `${days} dagen geldig` : 'Geldig tot je hem intrekt'} · ${version ? 'volgt deze versie' : 'volgt de bandversie'} · kenmerk ${esc(r.j.ref.slice(0, 4))} · intrekken onder Band → Bandinstellingen → Actieve links</span>`;
+    <span class="small">${days ? `${days} dagen geldig` : 'Geldig tot je hem intrekt'} · ${version ? 'volgt deze versie' : 'volgt de bandversie'} · kenmerk ${esc(r.j.ref.slice(0, 4))} · intrekken onder Band → Leden → Actieve links</span>`;
   toast(copied ? 'Link gekopieerd. Wie hem opent ziet akkoorden, geen songtekst.' : 'Kopieer de link hieronder.', 5000, 'nod');
 }

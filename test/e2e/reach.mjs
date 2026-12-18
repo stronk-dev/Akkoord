@@ -1,0 +1,374 @@
+// Journey reachability (U46, UX "Tap budgets"): for each journey in
+// reach-journeys.mjs, sign in as its persona, start where that person would
+// start (`/`, and the journey's natural trigger such as a notice link), take
+// the shortest real path through the UI and record per step what was tapped,
+// whether the target was on screen without scrolling at 390×844 and
+// 1440×900, and whether it sat behind a menu (Meer, a context menu, a
+// details element, a dialog or the inspector). On arrival it records how the
+// answer is presented: above the fold or not, horizontal scroll, the words on
+// screen, and a screenshot of each width.
+//
+// The harness records; it never judges. Budgets live in the catalogue and in
+// the report (notes, private).
+// A journey may carry prep (run before each measurement, e.g. new chat) and
+// start (a path other than `/`, e.g. /uitagenda for a visitor). A FAIL means a path that should exist broke.
+// A journey that has no path today is listed with the reason and not run.
+//
+// The fixture is the demo band (demo-band.mjs) plus personas, all fictional:
+// Sanne (founder lid, leads), Jules (lid), Kees (a lid who just joined),
+// Vera (invaller until a date, with a leerlijst), Joris (aanhang), Femke
+// (oud-lid only: a musician without a band), Anna (lid of Koperkapel and
+// invaller in the demo band), Noor (lid and server admin), Finn (lid and
+// plein moderator), Marit (bemiddelaar, in Bemiddelband), and three people
+// without an account: a visitor, an organiser with a request code and a
+// pupil with a Lesbrief link.
+//
+// Output: reach.json (and PNGs) in REACH_OUT, else E2E_SHOTS (the remote
+// runner returns that folder with REMOTE_SHOTS=1), else bin/e2e/reach.
+// REACH_ONLY=id,id runs a selection; REACH_EXPLORE=1 also dumps what each
+// persona can tap on each page (explore.json), for writing paths.
+// usage: node test/e2e/reach.mjs <baseURL> <newDemoband> <bin> <db> <newKoperkapel> <newBemiddelband>
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { page as newPage, check, finish, sleep, errors } from './cdp.mjs';
+import { seedDemo } from './demo-band.mjs';
+import { JOURNEYS, EXPLORE_PATHS } from './reach-journeys.mjs';
+
+const [BASE, NEW_DEMO, BIN, DB, NEW_KOPER, NEW_MED] = process.argv.slice(2);
+const OUT = process.env.REACH_OUT || process.env.E2E_SHOTS || 'bin/e2e/reach';
+const SHOTS = !!(process.env.REACH_OUT || process.env.E2E_SHOTS);
+const ONLY = (process.env.REACH_ONLY || '').split(',').filter(Boolean);
+const EXPLORE = process.env.REACH_EXPLORE === '1';
+const LENIENT = !!process.env.REACH_LENIENT;
+mkdirSync(OUT, { recursive: true });
+const VPS = [[390, 844], [1440, 900]];
+
+const cli = (...a) => execFileSync(BIN, a, { encoding: 'utf8' }).trim();
+const admin = (...a) => cli('admin', ...a, '-data', DB);
+const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', DB, q], { encoding: 'utf8' }).trim();
+const acct = name => sql(`SELECT account_id FROM members WHERE display_name='${name}' LIMIT 1`);
+const memberId = (name, ws) => sql(`SELECT id FROM members WHERE display_name='${name}' AND workspace_id=${ws}`);
+const direct = ws => cli('invite', '-direct', '-workspace-id', String(ws), '-base-url', BASE, '-data', DB);
+const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body === undefined ? 'undefined' : JSON.stringify(JSON.stringify(body))}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+const must = async (p, method, path, body) => { const r = await call(p, method, path, body); if (r.status >= 300) throw Error(`fixture ${method} ${path}: ${r.status} ${JSON.stringify(r.j)}`); return r.j };
+const day = n => { const d = new Date(); d.setDate(d.getDate() + n); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-') };
+const visible = p => p.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Document.prototype,'hidden',{get:()=>false});Object.defineProperty(Document.prototype,'visibilityState',{get:()=>'visible'})` });
+
+// ---------------------------------------------------------------------------
+// In-page helpers: find a target, describe it, sample what is on screen.
+// ---------------------------------------------------------------------------
+const HELP = String.raw`
+const CLICKABLE='a[href],button,summary,[role=tab],[role=menuitem],[role=button],[role=switch],[role=option],label,input,select,textarea,[data-nav],[tabindex]:not([tabindex="-1"])';
+const shown=e=>{if(!e||!e.isConnected)return false;const r=e.getClientRects();if(!r.length)return false;const s=getComputedStyle(e);return s.visibility!=='hidden'&&s.display!=='none'&&+s.opacity!==0&&!e.closest('[hidden],[inert]')};
+const txt=e=>[e.getAttribute('aria-label'),e.innerText||e.value,e.title,e.dataset?.tip].filter(Boolean).join(' ').replace(/\s+/g,' ').trim();
+const inView=e=>{const r=e.getBoundingClientRect();if(r.bottom<=0||r.right<=0||r.top>=innerHeight||r.left>=innerWidth)return false;
+  // also clipped by a scrolling ancestor?
+  for(let a=e.parentElement;a&&a!==document.body;a=a.parentElement){const s=getComputedStyle(a);if(/(auto|scroll|hidden)/.test(s.overflow+s.overflowY+s.overflowX)){const q=a.getBoundingClientRect();if(r.top>=q.bottom-2||r.bottom<=q.top+2||r.left>=q.right-2||r.right<=q.left+2)return false}}
+  const cx=Math.min(Math.max(r.left+r.width/2,0),innerWidth-1),cy=Math.min(Math.max(r.top+Math.min(r.height/2,12),0),innerHeight-1);const t=document.elementFromPoint(cx,cy);return !!t&&(t===e||e.contains(t)||t.contains(e)||!!t.closest('.pop,[role=menu],dialog')===!!e.closest('.pop,[role=menu],dialog'))};
+const where=e=>e.closest('.pop,[role=menu]')?'menu':e.closest('details')?'details':e.closest('dialog')?'dialog':e.closest('#insp')?'panel':e.closest('nav.rail')?'nav':e.closest('header.top')?'top':'page';
+const find=spec=>{
+  if(typeof spec==='string'){const all=[...document.querySelectorAll(spec)].filter(shown);return all.find(inView)||all[0]||null}
+  const root=spec.in?[...document.querySelectorAll(spec.in)].filter(shown):[document];
+  const re=spec.t?new RegExp(spec.t,spec.f??'i'):null;
+  let all=root.flatMap(r=>[...r.querySelectorAll(spec.sel||CLICKABLE)]).filter(shown);
+  if(re)all=all.filter(e=>re.test(txt(e).replace(/\s+/g,' ')));
+  if(spec.not)all=all.filter(e=>!e.closest(spec.not));
+  // the innermost match: a label inside a button counts as the button
+  all=all.filter(e=>!all.some(o=>o!==e&&e.contains(o)));
+  if(spec.last)all.reverse();
+  return all.find(inView)||all[0]||null};
+const sample=()=>{const out=[];const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n,len=0;
+  while((n=w.nextNode())&&len<1800){const s=n.textContent.replace(/\s+/g,' ').trim();if(!s)continue;const e=n.parentElement;if(!e||!shown(e)||e.closest('nav.rail,script,style,#toast'))continue;
+    const r=document.createRange();r.selectNodeContents(n);const q=r.getBoundingClientRect();if(q.bottom<=0||q.top>=innerHeight||q.right<=0||q.left>=innerWidth||!q.width)continue;out.push(s);len+=s.length+1}
+  return out.join(' ')};
+const hscroll=()=>{const v=document.querySelector('.view.active');return document.scrollingElement.scrollWidth>innerWidth+1||!!(v&&v.scrollWidth>v.clientWidth+2)};
+const desc=e=>({tag:e.tagName.toLowerCase(),text:txt(e).replace(/\s+/g,' ').trim().slice(0,70),id:e.id||undefined,href:e.getAttribute('href')||undefined,
+  data:Object.entries(e.dataset||{}).slice(0,3).map(([k,v])=>k+'='+String(v).slice(0,24)).join(' ')||undefined,inView:inView(e),where:where(e),
+  r:(r=>[Math.round(r.left),Math.round(r.top),Math.round(r.width),Math.round(r.height)])(e.getBoundingClientRect())});
+`;
+const inPage = (p, body) => p.ev(HELP + body);
+
+// Navigation that does not wait on the app for pages outside it (/p/, /lesbrief/, /podiumplan/).
+async function open(p, path) {
+  await p.send('Page.bringToFront');
+  await p.send('Page.navigate', { url: BASE + path });
+  await sleep(150);
+  await p.until(`return document.readyState==='complete'`, 8000);
+  await p.until(`return document.body.dataset.ready==='1'||!document.querySelector('nav.rail')`, 8000);
+  await sleep(250);
+}
+// Wait until the page stops changing for a moment (after a tap).
+const settle = p => p.until(`const n=document.body.innerHTML.length;await new Promise(r=>setTimeout(r,160));return document.body.innerHTML.length===n&&document.readyState==='complete'`, 4000);
+
+// ---------------------------------------------------------------------------
+// Steps. Each counts its interactions; typing counts as one.
+//   nav(name)        the rail item, or Meer → the item on a phone
+//   tap(spec)        a click; spec is CSS or {t: regex, in: css, sel: css}
+//   ctx(spec)        a context menu (long press / right click)
+//   type(spec, text) one field, one interaction
+// Options on any step: vp: 390|1440 (only at that width), why: a label.
+// ---------------------------------------------------------------------------
+async function locate(p, spec, ms = 4000) {
+  const end = Date.now() + ms; let d = null;
+  while (Date.now() < end) {
+    d = await inPage(p, `const e=find(${JSON.stringify(spec)});return e?desc(e):null`).catch(() => null);
+    if (d) return d;
+    await sleep(120);
+  }
+  return null;
+}
+async function act(p, spec, how, value) {
+  return inPage(p, `const e=find(${JSON.stringify(spec)});if(!e)return false;let scrolled=false;
+    if(!inView(e)){e.scrollIntoView({block:'center',inline:'nearest'});scrolled=true}
+    ${how === 'type' ? `e.focus();e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));`
+    : how === 'ctx' ? `const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));`
+    : `e.click();`}
+    return {scrolled}`);
+}
+async function runStep(p, s, vp) {
+  const rec = { step: s.op + (s.why ? ': ' + s.why : ''), target: null, inView: null, where: null, taps: 1, ok: false };
+  if (s.op === 'nav') {
+    const rail = await inPage(p, `const a=document.querySelector('nav.rail [data-nav=${s.name}]');return a&&a.offsetWidth&&shown(a)?desc(a):null`);
+    if (rail) {
+      Object.assign(rec, { target: rail.text, inView: rail.inView, where: 'nav' });
+      await inPage(p, `document.querySelector('nav.rail [data-nav=${s.name}]').click()`);
+      rec.ok = true;
+    } else {
+      const label = await inPage(p, `const a=document.querySelector('nav.rail [data-nav=${s.name}]');return a&&!a.hidden?[...a.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim():null`);
+      const more = await inPage(p, `const b=document.getElementById('railMore');return b&&shown(b)?desc(b):null`);
+      if (!label || !more) { rec.error = `no ${s.name} in the navigation`; return rec }
+      await inPage(p, `document.getElementById('railMore').click()`);
+      const spec = { t: '(^|\\s)' + label + '(\\s|$)', in: '.pop', sel: '[role=menuitem],button' };
+      const item = await locate(p, spec, 2500);
+      if (!item) { rec.error = `${label} not in Meer`; return rec }
+      await act(p, spec, 'click');
+      Object.assign(rec, { target: 'Meer → ' + label, inView: more.inView && item.inView, where: 'menu', taps: 2, ok: true });
+    }
+    await settle(p);
+    return rec;
+  }
+  const d = await locate(p, s.spec, s.wait ?? 4000);
+  if (!d) {
+    rec.error = 'not found: ' + JSON.stringify(s.spec);
+    rec.seen = await inPage(p, `return [...document.querySelectorAll(CLICKABLE)].filter(e=>shown(e)&&inView(e)&&!e.closest('header.top,nav.rail')).slice(0,60).map(e=>txt(e).slice(0,40)).filter(Boolean)`).catch(() => []);
+    rec.url = await p.ev('return location.pathname+location.search').catch(() => '');
+    return rec;
+  }
+  Object.assign(rec, { target: d.text || d.id || d.tag, inView: d.inView, where: s.opener ? 'menu' : d.where });
+  if (s.opt && await inPage(p, `const e=find(${JSON.stringify(s.spec)});return e.getAttribute('aria-pressed')==='true'||e.getAttribute('aria-selected')==='true'||e.hasAttribute('aria-current')||e.classList.contains('on')||e.classList.contains('sel')`)) {
+    Object.assign(rec, { taps: 0, ok: true, skipped: 'already selected' });
+    return rec;
+  }
+  if (s.op === 'pick') {
+    await inPage(p, `const e=find(${JSON.stringify(s.spec)});e.value=${JSON.stringify(s.value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))`);
+    Object.assign(rec, { taps: 2, ok: true, where: 'select' });
+    await settle(p);
+    return rec;
+  }
+  const r = await act(p, s.spec, s.op === 'type' ? 'type' : s.op === 'ctx' ? 'ctx' : 'click', s.text);
+  rec.scrolled = !!r?.scrolled;
+  rec.ok = true;
+  await settle(p);
+  return rec;
+}
+
+// The shortest of the journey's paths (steps, then any alts) from `from`.
+async function best(p, j, vp, from, tag) {
+  const paths = tag === 'start' ? [j.steps, ...(j.alts || [])] : [j.trigger?.steps || []];
+  let win = null;
+  for (const [i, steps] of paths.entries()) {
+    const r = await arrive(p, j, vp, from, tag + (i ? '-alt' + i : ''), steps);
+    if (paths.length > 1) r.path = i;
+    if (!win || (r.ok && (!win.ok || r.taps < win.taps || (r.taps === win.taps && win.hidden && !r.hidden)))) win = r;
+  }
+  if (paths.length > 1) win.tried = paths.length;
+  return win;
+}
+
+async function arrive(p, j, vp, from, tag, all) {
+  const out = { from, steps: [], taps: 0, ok: false };
+  try {
+    await p.size(vp[0], vp[1]);
+    if (j.prep) await j.prep();
+    await open(p, from);
+    const steps = all.filter(s => !s.vp || s.vp === vp[0]);
+    for (const s of steps) {
+      const r = await runStep(p, s, vp);
+      out.steps.push(r);
+      if (!r.ok) { out.error = `step ${out.steps.length}: ${r.error}`; break }
+      out.taps += r.taps;
+    }
+    if (!out.error) {
+      const g = await locate(p, j.goal, 6000);
+      if (!g) {
+        out.error = 'goal not found: ' + JSON.stringify(j.goal);
+        out.seen = await inPage(p, `return [...document.querySelectorAll(CLICKABLE)].filter(e=>shown(e)&&inView(e)&&!e.closest('header.top,nav.rail')).slice(0,60).map(e=>txt(e).slice(0,40)).filter(Boolean)`).catch(() => []);
+      } else {
+        out.ok = true;
+        out.goal = g;
+        out.taps += (j.act ? 1 : 0);
+      }
+    }
+    out.url = await p.ev('return location.pathname+location.search');
+    const pres = await inPage(p, `return {h:hscroll(),text:sample(),title:document.title,h1:(document.querySelector('.view.active h1,.view.active h2,main h1,h1')?.textContent||'').trim().slice(0,80),inViewTaps:[...document.querySelectorAll(CLICKABLE)].filter(e=>shown(e)&&inView(e)).length}`).catch(() => ({}));
+    out.hscroll = pres.h; out.title = pres.title; out.heading = pres.h1; out.onScreen = pres.text; out.words = (pres.text || '').split(/\s+/).filter(Boolean).length; out.tappable = pres.inViewTaps;
+    out.hidden = out.steps.some(s => ['menu', 'details', 'select'].includes(s.where) && s.taps);
+    out.scrolled = out.steps.some(s => s.scrolled || s.inView === false) || (out.goal && !out.goal.inView);
+    if (SHOTS) {
+      const r = await p.send('Page.captureScreenshot', { format: 'jpeg', quality: 55 });
+      out.shot = `${j.id}-${tag}-${vp[0]}.jpg`;
+      writeFileSync(`${OUT}/${out.shot}`, Buffer.from(r.data, 'base64'));
+    }
+  } catch (e) { out.error = 'exception: ' + e.message }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// The fixture.
+// ---------------------------------------------------------------------------
+const people = {};
+async function person(name, link, opts = {}) {
+  const p = await newPage(BASE);
+  await visible(p);
+  await p.size(1440, 900);
+  if (link) await p.join(link, name);
+  people[name] = p;
+  return p;
+}
+async function fixture() {
+  admin('set', '-pow-bits', '8');
+  const S = await newPage(BASE); await visible(S); await S.size(1440, 900);
+  const demo = await seedDemo(S, BASE, NEW_DEMO, BIN, DB, { keep: true });
+  for (const [n, p] of Object.entries(demo.pages)) { people[n] = p; await visible(p) }
+  people.Sanne = S;
+  const ws = 1;
+  // People who join the demo band through a direct link (lid), then get their tier.
+  for (const n of ['Vera', 'Joris', 'Kees', 'Femke']) await person(n, direct(ws));
+  const A = await person('Anna', NEW_KOPER); // founder lid of Koperkapel (2)
+  await A.join(direct(ws), 'Anna');           // and joins the demo band
+  const M = await person('Marit', NEW_MED);   // Bemiddelband (3)
+  for (const n of ['Sanne', 'Jules', 'Noor', 'Finn', 'Vera', 'Joris', 'Kees', 'Femke', 'Anna', 'Marit']) admin('trust', '-account', acct(n), '-lift-probation');
+  sql(`UPDATE workspaces SET created_at=created_at-30*86400`);
+  const id = n => memberId(n, ws);
+  await must(S, 'PUT', `/api/members/${id('Vera')}/tier`, { tier: 'invaller' });
+  await must(S, 'PUT', `/api/members/${id('Vera')}/invaller`, { until: day(12), after: 'aanhang' });
+  await must(S, 'PUT', `/api/members/${id('Anna')}/tier`, { tier: 'invaller' });
+  await must(S, 'PUT', `/api/members/${id('Joris')}/tier`, { tier: 'aanhang' });
+  // Vera's leerlijst: two songs of the gig's set.
+  for (const k of ['zomerregen', 'nachtbus']) await must(S, 'POST', '/api/leerlijsten', { member: +id('Vera'), song: demo.ids[k] });
+  await call(people.Vera, 'PUT', '/api/planner/roles', { roles: ['drums'] });
+  // Femke: a Muzikantkaart, then she leaves; the demo band was her only band.
+  await call(people.Femke, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Femke', instruments: ['gitaar'], region: 'utrecht', genres: ['folk'] });
+  const dep = await must(people.Femke, 'POST', '/api/departures', {});
+  await must(S, 'POST', `/api/departures/${dep.id}/finish`, { afscheid: true });
+  // Something new to answer: a proposed rehearsal nobody answered yet.
+  const prop = await must(S, 'POST', '/api/planner/events', { day: day(4), part: 'avond', kind: 'repetitie', state: 'voorstel', start: '19:30', place: 'Studio aan de gracht', setlist: demo.set });
+  // Vera proposes a rehearsal of her own (an invaller may manage what she planned).
+  const veraDay = day(7);
+  const veraEv = await must(people.Vera, 'POST', '/api/planner/events', { day: veraDay, part: 'avond', kind: 'repetitie', state: 'voorstel', start: '20:00', place: 'Oefenhok' });
+  // Unread chat for the start page's Te doen row: Sanne writes in Algemeen (again before each measurement, as reading clears it).
+  const alg = ((await call(S, 'GET', '/api/convs?kind=channel')).j ?? []).find(c => c.title === 'Algemeen' || c.name === 'Algemeen')?.id;
+  let said = 0;
+  const unread = async () => { if (alg) await must(S, 'POST', `/api/convs/${alg}/messages`, { text: `Wie neemt de versterker mee? (${++said})` }) };
+  // Noor runs the server; a regional plein owned by the band, Finn moderates it.
+  admin('grant', '-account', acct('Noor'));
+  const pl = await must(people.Noor, 'POST', '/api/admin/pleinen', { title: '', kind: 'regio', region: 'utrecht', audience: 'iedereen' });
+  await call(S, 'PUT', `/api/pleinen/${pl.id}/moderators`, { members: [+id('Finn')] });
+  // Marit mediates (the admin's switch in Beheer → Mensen).
+  sql(`UPDATE accounts SET mediator_at=unixepoch() WHERE id=${acct('Marit')}`);
+  // The public band page.
+  await call(S, 'PUT', '/api/band/page', { public: { on: true, bio: true, takes: true } });
+  const slug = (await call(S, 'GET', '/api/band/page')).j?.page?.public?.slug || '';
+  // A Lesbrief from the setlist (the teacher's path, as lesbrief.mjs).
+  let lesbrief = '';
+  try {
+    await S.go('/setlijsten/' + demo.set);
+    await S.until(`return document.querySelector('[data-a=options]')`);
+    await S.click('[data-a=options]');
+    await S.until(`return document.querySelector('[data-a=lesbrief]')`);
+    await S.click('[data-a=lesbrief]');
+    await S.until(`return document.querySelector('#lbPanel [data-b=make]')`, 8000);
+    await S.ev(`const t=document.querySelector('#lbPanel input[name=times]');t.value='Dinsdag 15:00-16:00';t.dispatchEvent(new Event('input',{bubbles:true}))`);
+    await S.click('#lbPanel [data-b=make]');
+    lesbrief = new URL(await S.until(`return document.getElementById('lbUrl')?.value`, 8000)).pathname;
+  } catch (e) { console.log('note: no Lesbrief link', e.message) }
+  // An organiser's request through /avond, with its private code.
+  const O = await newPage(BASE); await visible(O); await O.size(1440, 900);
+  let code = '';
+  try {
+    await open(O, '/avond');
+    await O.until(`return !!document.getElementById('avForm')`, 8000);
+    await O.ev(`const f=document.getElementById('avForm');f.elements.day.value=${JSON.stringify(day(40))};f.elements.place.value='Feestzaal De Linde';f.elements.town.value='Houten';
+      f.elements.region.value='utrecht';f.elements.guests.value='120';f.querySelector('[name=present][value=stroom]').checked=true;f.elements.style.value='Folk';
+      f.elements.budget.value='900';f.elements.name.value='Olga';f.elements.phone.value='06 1234 5678';document.getElementById('avAdult').checked=true;f.requestSubmit()`);
+    code = await O.until(`return document.getElementById('avCode')?.textContent`, 15000) || '';
+  } catch (e) { console.log('note: no evening request', e.message) }
+  people.Olga = O;
+  people.Bezoeker = await person('Bezoeker');
+  people.Leerling = await person('Leerling');
+  // Ten seconds of quiet so notices and live pushes settle.
+  await sleep(500);
+  return { demo, slug, lesbrief, code, ws, prop: prop.id, veraDay, veraEv: veraEv.id, unread };
+}
+
+// ---------------------------------------------------------------------------
+try {
+  const fx = await fixture();
+  check(!!fx.demo.set && !!fx.slug, 'fixture: the demo band, personas, a public page', { slug: fx.slug, lesbrief: fx.lesbrief, code: fx.code });
+  const ctx = { ...fx, day, ids: fx.demo.ids };
+  const journeys = JOURNEYS(ctx).filter(j => !ONLY.length || ONLY.includes(j.id));
+  const PERSONA = { leider: 'Sanne', lid: 'Jules', nieuw: 'Kees', invaller: 'Vera', aanhang: 'Joris', zonderband: 'Femke', tweebands: 'Anna', admin: 'Noor', moderator: 'Finn', bemiddelaar: 'Marit', organisator: 'Olga', bezoeker: 'Bezoeker', leerling: 'Leerling' };
+
+  if (EXPLORE) {
+    const dump = {};
+    for (const [who, paths] of Object.entries(EXPLORE_PATHS(ctx))) {
+      const p = people[PERSONA[who]];
+      for (const [i, path] of paths.entries()) {
+        for (const vp of (i === 0 ? VPS : [[1440, 900]])) {
+          await p.size(vp[0], vp[1]);
+          await open(p, path);
+          const key = `${who} ${path} ${vp[0]}`;
+          dump[key] = await inPage(p, `return {url:location.pathname+location.search,text:sample().slice(0,600),items:[...document.querySelectorAll(CLICKABLE)].filter(shown).slice(0,220).map(desc)}`).catch(e => ({ error: e.message }));
+          if (i === 0) for (const opener of ['#railMore', '#whoBtn', '#noticeBtn']) {
+            const ok = await inPage(p, `const b=document.querySelector('${opener}');if(!b||!shown(b))return false;b.click();return true`).catch(() => false);
+            if (!ok) continue;
+            await sleep(300);
+            dump[`${key} ${opener}`] = await inPage(p, `return [...document.querySelectorAll('.pop button,.pop a,.pop [role=menuitem],#insp button,#insp a')].filter(shown).map(desc)`).catch(() => []);
+            await inPage(p, `document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));document.body.click()`).catch(() => {});
+            await sleep(150);
+            await open(p, path);
+          }
+        }
+      }
+    }
+    writeFileSync(`${OUT}/explore.json`, JSON.stringify(dump));
+  }
+
+  // Each persona walks its own journeys in its own browser; personas run side by side.
+  const report = { base: 'master', when: new Date().toISOString(), viewports: VPS, journeys: [] };
+  const byPersona = Map.groupBy(journeys, j => j.persona);
+  const lanes = [...byPersona.entries()];
+  const work = async ([who, list]) => {
+    const p = people[PERSONA[who]];
+    for (const j of list) {
+      const row = { id: j.id, persona: who, title: j.title, freq: j.freq, device: j.device, budget: j.budget, fold: j.fold, home: j.home, homeOk: j.homeOk, trigger: j.trigger?.kind || '/', triggerNone: j.trigger?.none, now: j.now, none: j.none, results: {} };
+      for (const vp of VPS) {
+        if (!j.none) row.results['start-' + vp[0]] = await best(p, j, vp, j.start || '/', 'start');
+        if (j.trigger?.path && !j.trigger.none) row.results['trigger-' + vp[0]] = await best(p, j, vp, j.trigger.path, 'trigger');
+      }
+      report.journeys.push(row);
+      const r = row.results;
+      const brk = Object.entries(r).filter(([, v]) => !v.ok);
+      if (j.none) console.log(`ok   ${j.id} (${who}): no path: ${j.none}`);
+      else (LENIENT ? (ok, m, x) => console.log(`${ok ? 'ok  ' : 'BRK '} ${m}${ok ? '' : ' :: ' + x}`) : check)(!brk.length, `${j.id} (${who}): ${['start-390', 'start-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/')} taps${r['trigger-390'] ? ', from ' + j.trigger.kind + ' ' + ['trigger-390', 'trigger-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/') : ''}`, brk.map(([k, v]) => k + ': ' + v.error + (v.seen ? ' | seen: ' + v.seen.slice(0, 25).join(' · ') : '')).join(' || '));
+    }
+  };
+  const queue = [...lanes];
+  await Promise.all([0, 1, 2].map(async () => { while (queue.length) await work(queue.shift()) }));
+  report.journeys.sort((a, b) => journeys.findIndex(j => j.id === a.id) - journeys.findIndex(j => j.id === b.id));
+  report.pageErrors = errors.splice(0);
+  writeFileSync(`${OUT}/reach.json`, JSON.stringify(report, null, 1));
+  console.log(`reach: ${report.journeys.length} journeys, report in ${OUT}/reach.json`);
+} catch (e) { finish(e); process.exit() }
+errors.length = 0; // recorded in the report; page errors are not this script's verdict
+finish();

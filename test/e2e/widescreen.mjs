@@ -7,7 +7,7 @@ import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV] = process.argv.slice(2);
 
 const SIZES = [[1366, 768], [1536, 864], [1920, 1080]];
-const PAGES = ['/liedjes', '/setlijsten', '/planner', '/oefenen', '/opnames', '/overleg', '/scene', '/scene/prikbord', '/scene/muzikanten', '/scene/bands', '/grepen', '/band', '/band/leden', '/band/instellingen', '/ik', '/ik/instellingen'];
+const PAGES = ['/liedjes', '/setlijsten', '/planner', '/oefenen', '/opnames', '/overleg', '/scene', '/scene/prikbord', '/scene/muzikanten', '/scene/bands', '/grepen', '/band', '/band/leden', '/band/bandpagina', '/band/instellingen', '/ik', '/ik/instellingen'];
 // Where the content sits inside the active view: the outermost left and right
 // edges of anything visible that is narrower than the view itself.
 const MEASURE = `const v=[...document.querySelectorAll('[id^=v].active')].find(e=>e.getBoundingClientRect().width>500)||document.body;

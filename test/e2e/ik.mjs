@@ -5,7 +5,9 @@
 // bell ends with "Meldingen instellen"; Meldingen holds one reminders switch
 // per band. Ingrijpend lists a leave row per band (another band's switches
 // there first) and Account verwijderen last. On a phone each group is a page
-// of its own.
+// of its own. Ik → Overzicht (U40c, /ik) is Bram as a person: his bands
+// with his roles and an invaller's end date, the account state and one line
+// to Vandaag, no task list; Jij in {band} (/ik/profiel) holds the profile.
 // usage: node test/e2e/ik.mjs <baseURL> <newWolven> <newKoperkapel> <directKoperkapel> <db>   (see runner.mjs)
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, NEW_W, NEW_K, DIRECT_K] = process.argv.slice(2);
@@ -30,7 +32,7 @@ try {
   await A.go('/b/de-wolven/ik/instellingen');
   check(await A.until(`return document.querySelectorAll('#ikJump a').length===10`), 'Instellingen: a jump list of ten groups');
   const tabs = await A.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join(',')`);
-  check(tabs === 'profiel,agenda,wiebetaaldwat,muzikantkaart,instellingen', 'Ik: five tabs, no Privacy or Account tab', tabs);
+  check(tabs === 'overzicht,agenda,wiebetaaldwat,muzikantkaart,instellingen', 'Ik: five tabs, Overzicht first, no Profiel, Privacy or Account tab', tabs);
   const groups = await A.ev(`return [...document.querySelectorAll('#ikJump a')].map(a=>a.querySelector('.jt').textContent).join(' | ')`);
   check(groups === 'Jij in De Wolven | Weergave en muziek | Luisteren en diensten | Meldingen | Privacy | Account | Apparaten | Dit apparaat | Je gegevens en hulp | Ingrijpend', 'the groups in the designed order', groups);
   check(await A.ev(`const r=document.querySelector('[data-row="f-theme"]');return r.querySelector('.srlab').textContent==='Thema'&&r.querySelector('.srv').textContent.length>0&&r.querySelector('[data-unfold]').textContent==='Wijzigen'&&r.querySelector('.sred').hidden`), 'a row: label, value in words, Wijzigen; the editor folded');
@@ -38,7 +40,7 @@ try {
   check(await A.until(`return !document.querySelector('[data-row="f-theme"] .sred').hidden&&!!document.querySelector('[data-set=theme][data-v=dark]').offsetWidth`), 'Wijzigen unfolds the control under the row');
   await A.click('[data-set=theme][data-v=dark]');
   check(await A.until(`const r=document.querySelector('[data-row="f-theme"]');return r.querySelector('.srv').textContent==='Donker'&&!r.querySelector('.sred').hidden`), 'a change shows in the value; the row stays open');
-  check(await A.ev(`const p=document.querySelector('#ikJij .small');return p?.textContent.includes('In Koperkapel heb je een eigen naam, foto en rollen')&&!!p.querySelector('a[href="/b/koperkapel/ik/instellingen#jij"]')`), 'Jij in De Wolven: points to the own profile in Koperkapel');
+  check(await A.ev(`const p=document.querySelector('#ikProfile > .small');return p?.textContent.includes('In Koperkapel heb je een eigen naam, foto en rollen')&&!!p.querySelector('a[href="/b/koperkapel/ik/instellingen#jij"]')`), 'Jij in De Wolven: points to the own profile in Koperkapel');
   check(await A.ev(`return document.querySelector('[data-group=jij]').getBoundingClientRect().top<document.querySelector('[data-group=weergave]').getBoundingClientRect().top`), 'Jij in De Wolven comes first');
   check(await fits(A), '1440: no sideways scroll');
   await shot(A, 'instellingen-1440');
@@ -116,5 +118,51 @@ try {
   await A.ev(typeFilter(''));
   await A.go('/b/de-wolven/ik/account');
   check(await A.until(`return document.getElementById('ikAccount').offsetWidth>0&&document.getElementById('ikJump').offsetWidth===0`), '390: /ik/account opens the Account group');
+
+  // ---------- Ik → Overzicht: Bram as a person ----------
+  // Karel makes Bram an invaller in Koperkapel until twelve days from now, then aanhang.
+  const until = new Date(Date.now() + 12 * 864e5).toISOString().slice(0, 10);
+  const bramK = (await call(K, 'GET', '/api/b/koperkapel/members')).j.find(m => m.name === 'Bram')?.id;
+  check((await call(K, 'PUT', `/api/b/koperkapel/members/${bramK}/tier`, { tier: 'invaller' })).status === 200, 'setup: Bram is an invaller in Koperkapel');
+  check((await call(K, 'PUT', `/api/b/koperkapel/members/${bramK}/invaller`, { until, after: 'aanhang' })).status === 200, 'setup: until day+12, then aanhang');
+  await A.size(1440, 900);
+  await A.go('/b/de-wolven/liedjes');
+  await A.click('nav.rail a[data-nav=ik]');
+  check(await A.until(`return location.pathname==='/b/de-wolven/ik'&&document.querySelector('#ikTabs a.on')?.dataset.tab==='overzicht'&&!!document.querySelector('#ovBands .ovband')`, 10000), '1440: one tap on Ik opens Overzicht');
+  check(await A.ev(`return document.querySelector('#ikOverview .tkop h2').textContent==='Bram'`), 'the Kop: your name');
+  const ctx = await A.ev(`return document.querySelector('#ikOverview .tkctx').textContent`);
+  check(/Lid van De Wolven/.test(ctx) && /Invaller in Koperkapel t\/m \d+ \S+, daarna aanhang/.test(ctx), 'the Kop: who you are in each band, with the invaller\'s end date', ctx);
+  const bands = await A.ev(`return [...document.querySelectorAll('#ovBands .ovband')].map(a=>a.textContent.replace(/\\s+/g,' ').trim())`);
+  check(bands.length === 2 && bands[0].startsWith('De Wolven') && /Koperkapel invaller · t\/m .*, daarna aanhang/.test(bands[1]), 'Mijn bands: one row per band; the invaller row says until when', bands);
+  check(await A.ev(`return !!document.querySelector('#ovBands [data-code]')`), 'Mijn bands: + Aansluiten met een code');
+  check(await A.ev(`const a=document.getElementById('ovAccount');return a.querySelector('.tv').textContent==='Nog 2 dingen'&&a.querySelector('a.tmain').getAttribute('href').endsWith('/ik/instellingen#personal')&&/Herstelcode/.test(a.textContent)`), 'Je account: two things missing; it opens the first one');
+  check(await A.ev(`return document.querySelector('#ikOverview .tksum').textContent.startsWith('Nog 2 dingen te regelen voor je account.')`), 'the summary is about you: the account first');
+  check(await A.ev(`const a=document.querySelector('#ovWait a');return /^(\\d+ dingen wachten op je|1 ding wacht op je|Niets dat op je wacht) · Vandaag ›$/.test(a.textContent.trim())&&a.getAttribute('href').endsWith('/vandaag')`), 'one line to Vandaag with its count', await A.ev(`return document.querySelector('#ovWait')?.textContent`));
+  check(await A.ev(`return !document.querySelector('#ikOverview .tlist,#ikOverview .trow,#ikOverview #ikCrew')&&!document.getElementById('ikCrew')`), 'no task list on Ik, and no Mijn taken button');
+  check(await A.ev(`return document.getElementById('ovBands').getBoundingClientRect().bottom<=innerHeight&&document.getElementById('ovAccount').getBoundingClientRect().bottom<=innerHeight`), '1440: the bands and the account above the fold');
+  check(await fits(A), '1440: Overzicht fits');
+  await shot(A, 'overzicht-1440');
+  // The picture opens Jij in De Wolven, unfolded to edit.
+  await A.click('#ikOverview .ovpic');
+  check(await A.until(`return location.pathname==='/b/de-wolven/ik/profiel'&&document.querySelector('#ikJump a.on')?.dataset.jump==='jij'&&document.getElementById('prName')?.offsetWidth>0&&!!document.querySelector('#ikProfile [data-p=pick]')?.offsetWidth`), 'the picture opens Jij in De Wolven with the name and photo editors open');
+  await shot(A, 'profiel-1440');
+  // The old profile anchor lands on the roles row.
+  await A.go('/b/de-wolven/ik#prRoles');
+  check(await A.until(`return location.pathname==='/b/de-wolven/ik/profiel'&&location.hash==='#prRoles'&&document.getElementById('prRoles')?.offsetWidth>0`), '/ik#prRoles → Jij in De Wolven, the roles open');
+  await A.go('/b/de-wolven/ik');
+  await A.until(`return !!document.querySelector('#ovAccount a.tmain')`);
+  await A.click('#ovAccount a.tmain');
+  check(await A.until(`return location.pathname==='/b/de-wolven/ik/instellingen'&&document.querySelector('#ikJump a.on')?.dataset.jump==='account'`), 'Je account → Instellingen → Account');
+  // A band row switches to that band.
+  await A.go('/b/de-wolven/ik');
+  await A.until(`return document.querySelectorAll('#ovBands .ovband').length===2`);
+  await A.ev(`document.querySelectorAll('#ovBands .ovband')[1].click()`);
+  check(await A.until(`return location.pathname==='/b/koperkapel/band'`, 10000), 'a band row switches to that band');
+
+  await A.size(390, 844);
+  await A.go('/b/de-wolven/ik');
+  check(await A.until(`return !!document.querySelector('#ovBands .ovband')&&document.getElementById('ovBands').getBoundingClientRect().bottom<=innerHeight`), '390: Mijn bands above the fold');
+  check(await fits(A), '390: Overzicht fits');
+  await shot(A, 'overzicht-390');
 } catch (e) { check(false, 'script error: ' + (e?.stack || e)) }
 finish();

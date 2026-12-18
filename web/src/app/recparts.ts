@@ -200,7 +200,7 @@ export function initParts(ensure: (id: number) => boolean) {
       const r = await api('POST', path(id));
       b.disabled = false;
       if (who !== owner()) return;
-      if (!r.ok) toast(r.status === 507 ? 'De bandopslag is vol: partijen wachten tot er ruimte is. Meer nodig? Band → Bandinstellingen → Plan en gebruik.' : request ? 'Partijen aanvragen lukte niet.' : 'Opnieuw proberen lukte niet.', r.status === 507 ? 7000 : undefined);
+      if (!r.ok) toast(r.status === 507 ? 'De bandopslag is vol: partijen wachten tot er ruimte is. Meer nodig? Band → Instellingen → Plan en gebruik.' : request ? 'Partijen aanvragen lukte niet.' : 'Opnieuw proberen lukte niet.', r.status === 507 ? 7000 : undefined);
       void refresh(id);
     } else if (P.playing()?.id === id || (slot.id === 'rParts' && ensure(id))) open(id, slot.id);
   });

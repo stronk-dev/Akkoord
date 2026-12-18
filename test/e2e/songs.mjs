@@ -66,7 +66,9 @@ try {
   check(await B.until(`return document.querySelector('#strip [data-sym="C"]')?.classList.contains('src-song')`), 'member B sees the chosen grips');
 
   // Status.
-  await A.click('#sState'); await A.click('.smenu [data-status=oefenen]');
+  await A.click('#sState');
+  check(await A.until(`const m=document.querySelector('.smenu'),x=m?.querySelector('.popDismiss button')?.getBoundingClientRect(),t=m?.querySelector('.popDismiss b')?.getBoundingClientRect();return !!x&&!!t&&x.width<60&&x.left>=t.right`), 'status menu: the close button sits beside its title');
+  await A.click('.smenu [data-status=oefenen]');
   check(await A.until(`return (await (await fetch('/api/songs')).json())[0].status==='oefenen'`), 'status saved');
 
   // Transpose for the band (−½/+½ is a personal view; Toepassen voor de band applies it):
@@ -195,10 +197,19 @@ try {
   check(await A.until(`return document.querySelector('#strip svg')`) && (await A.ev(`return document.querySelector('#strip svg').outerHTML`)) !== before, 'left-handed applies to song grips');
 
   // Long song: columns/pages, never a split section.
+  // A mark on the last of ten equal sections is drawn once, on its own page:
+  // never a phantom copy on an earlier page that holds the same section name.
+  await A.ev(`const l=await (await fetch('/api/ink/${id}')).json(),me=l.find(x=>x.name==='Anna');
+    const st={id:'phantom1',tool:'pen',w:2,s:'Extra',o:9,k:'',p:[[0,0],[4,0]]},st2={id:'phantom2',tool:'pen',w:2,s:'Refrein',o:1,k:'',p:[[0,0],[4,0]]};
+    const r=await fetch('/api/ink/${id}/'+me.layer,{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({base:me.rev,strokes:[...me.strokes,st,st2]})});
+    if(!r.ok)throw Error('ink put '+r.status)`);
+  await A.go(`/liedjes/${id}`); await sleep(600);
   await A.ev(`document.getElementById('vSongs').dataset.edit==='1' || document.getElementById('pEdit').click()`); await A.click('.ptabs [data-tab=text]');
-  const long = song.replace(/^Order:.*\r?\n/m, '').replace(/\[Outro\][^]*$/, '') + Array.from({ length: 10 }, (_, i) => `[Extra ${i}]\nAm7    Dmaj7\nla la la la la\nC   G\nla la la\n`).join('\n');
+  const long = song.replace(/^Order:.*\r?\n/m, '').replace(/\[Outro\][^]*$/, '') + Array.from({ length: 10 }, (_, i) => `[Extra]\nAm7    Dmaj7\nla la la la la ${i}\nC   G\nla la la\n`).join('\n');
   await setSrc(A, long); await sleep(400);
   check(/2 kolommen|2 pagina/.test(await A.text('#pInfo')), 'long song uses columns/pages', await A.text('#pInfo'));
+  const ph = await A.until(`const pg=[...document.querySelectorAll('#pages .ak-page')];const on=pg.filter(p=>p.querySelector('svg.ak-ink path[data-id=phantom1]'));const own=pg.filter(p=>[...p.querySelectorAll('.ak-b')].some(b=>b.dataset.s==='Extra'&&b.dataset.o==='9'));const ex=pg.filter(p=>[...p.querySelectorAll('.ak-b')].some(b=>b.dataset.s==='Extra'));return on.length&&{pages:pg.length,on:on.map(p=>pg.indexOf(p)),own:own.map(p=>pg.indexOf(p)),extra:ex.map(p=>pg.indexOf(p))}`, 5000);
+  check(ph && ph.on.length === 1 && ph.own.includes(ph.on[0]), 'ink: a mark on a repeated section is drawn once, on its own page', ph);
   // Stage: swipe the page to turn it; a tap in the middle does nothing.
   await A.click('#sStage'); await sleep(500);
   await A.size(900, 420); await sleep(400); // a small landscape stage: the song needs several pages
@@ -206,6 +217,8 @@ try {
   for (let i = 0; i < 3 && (await A.text('#stageLay')) !== 'Pagina’s'; i++) { await A.click('#stageLay'); await sleep(300) }
   await A.ev(`document.getElementById('toast').hidden=true`);
   check(/^1\/\d/.test(await A.text('#stageP')), 'stage: the test song has several pages', [await A.text('#stageP'), await A.text('#stageLay')]);
+  const ph2 = await A.ev(`return [...document.querySelectorAll('#stage .ak-page')].map(p=>({own:[...p.querySelectorAll('.ak-b')].some(b=>b.dataset.s==='Refrein'&&b.dataset.o==='1'),first:[...p.querySelectorAll('.ak-b')].some(b=>b.dataset.s==='Refrein'&&b.dataset.o==='0'),n:p.querySelectorAll('svg.ak-ink path[data-id=phantom2]').length}))`);
+  check(ph2.some(p => p.first && !p.own) && ph2.every(p => p.n === (p.own ? 1 : 0)) && !ph2.some(p => p.first && !p.own && p.n), 'ink: a mark on the second chorus never shows on the page of the first', ph2);
   if (/^1\/\d/.test(await A.text('#stageP'))) {
     const sm = (type, x, y) => A.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
     const W = await A.ev(`return innerWidth`), H = await A.ev(`return innerHeight`);
@@ -373,6 +386,14 @@ try {
       return intro.dataset.s==='Intro' && a.dataset.s==='Couplet' && b.dataset.s==='Couplet' &&
         a.style.left===intro.style.left && a.style.left!==b.style.left &&
         [a,b].every(v=>v.querySelectorAll('.ak-c').length===8)`),'Scherm balances two cycles under the intro and two in the next column');
+    if(w===390){
+      // The band song's status sits in the phone header; one tap opens the choice.
+      check(await A.ev(`const b=document.getElementById('sState'),r=b.getBoundingClientRect(),bar=document.querySelector('.sbar').getBoundingClientRect();
+        return document.getElementById('sActions').getAttribute('aria-expanded')==='false'&&r.width>0&&r.top>=bar.top&&r.bottom<=bar.bottom&&/Oefenen/.test(b.textContent)`), 'status chip in the song header at 390');
+      await A.click('#sState');
+      check(await A.until(`return !!document.querySelector('.smenu [data-status=klaar]')`), 'one tap on the status chip opens the choice at 390');
+      await A.ev(`document.querySelector('.smenu .popDismiss button').click()`);
+    }
     if(process.env.E2E_SHOTS) await A.shot(`${process.env.E2E_SHOTS}/verse-${w}.png`);
   }
   await A.size(1300,900);
@@ -402,6 +423,23 @@ try {
   await A.click('#gm .cell.src-section [data-reset]');
   check(await A.until(`return !document.querySelector('#gm .cell.src-section')`), 'grips matrix: × resets the override');
   await A.ev(`document.getElementById('vSongs').dataset.edit==='1' || document.getElementById('pEdit').click()`); await A.click('.ptabs [data-tab=text]');
+
+  // A chord with no grip never disappears: Cm7add4 gets a grip from the chord-name parser;
+  // Gsusadd reads as a chord but names no notes, so it shows as a placeholder that opens the fret editor.
+  const mText = await srcVal(A);
+  await setSrc(A, 'Title: M\nStatus: Klaar\n[V]\nCm7add4   Gsusadd  G\nla la la\n');
+  await A.ev(`document.getElementById('vSongs').dataset.strip==='1' || document.getElementById('pStrip').click()`);
+  check(await A.until(`const b=document.querySelector('#strip [data-sym="Cm7add4"]');return !!b?.querySelector('svg') && b.classList.contains('src-library')`), 'Cm7add4: the strip shows it with a grip',
+    await A.ev(`return [...document.querySelectorAll('#strip .sc')].map(b=>b.dataset.sym+':'+b.className)`));
+  check(await A.until(`return !!document.querySelector('#pages .ak-dg[data-sym="Cm7add4"] svg')`), 'Cm7add4: the sheet shows it with a grip');
+  check(await A.ev(`return [...document.querySelectorAll('#pages .ak-dg')].map(d=>d.dataset.sym).join(' ')`) === 'Cm7add4 Gsusadd G', 'sheet grips: every chord, none left out',
+    await A.ev(`return [...document.querySelectorAll('#pages .ak-dg')].map(d=>d.dataset.sym)`));
+  check(await A.ev(`const d=document.querySelector('#pages .ak-dg[data-sym="Gsusadd"]');return !d.querySelector('svg') && /Geen greep gevonden/.test(d.textContent)`), 'unknown chord: placeholder on the sheet');
+  check(await A.ev(`const b=document.querySelector('#strip [data-sym="Gsusadd"]');return /Geen greep gevonden/.test(b.textContent) && /Zelf een greep maken/.test(b.textContent)`), 'unknown chord: placeholder in the strip');
+  await A.click('#strip [data-sym="Gsusadd"]');
+  check(await A.until(`return !!document.querySelector('#inspB [data-a=savedraft]') && /Maak de greep hieronder zelf/.test(document.getElementById('inspB').textContent)`), 'Zelf een greep maken opens the fret editor');
+  await A.click('#inspX'); await sleep(200);
+  await setSrc(A, mText); await sleep(400);
 
   // Matrix: drag over cells to select; one grip for all selected columns; the chord panel covers the sheet pane.
   await A.size(1500, 950); await A.until(`return innerWidth===1500`); await sleep(300);
@@ -625,7 +663,7 @@ try {
   check(await D.ev(`return [...document.querySelectorAll('#scatView .ak-c')].map(c=>c.textContent).join(' ')`) === 'Am F C G', 'scat: chords on the sheet',
     await D.ev(`return [...document.querySelectorAll('#scatView .ak-c')].map(c=>c.textContent)`));
   check((await D.text('#scatView .bar')).includes('Gedeelde versie zonder songtekst') && await D.ev(`return !document.getElementById('src').value.includes('Zonnebloemen')`), 'scat: banner, no editor content');
-  await A.go('/band/instellingen');
+  await A.go('/band/leden#uitnodigen');
   const revoke = await A.until(`return [...document.querySelectorAll('#activeLinks .grant')].find(g=>g.textContent.includes('Zonder tekst'))?.querySelector('[data-revoke]')?.dataset.revoke`);
   check(!!revoke, 'scat: listed under Actieve links');
   await A.click(`[data-revoke="${revoke}"]`); await A.click(`[data-revoke="${revoke}"]`);

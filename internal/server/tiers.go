@@ -71,6 +71,8 @@ var personalRoutes = []string{
 	"GET /api/me", "PATCH /api/me", "GET /api/me/settings", "PUT /api/me/settings", "GET /api/me/agenda",
 	// The start page (start.go): every row comes from a sub-request through these same gates.
 	"GET /api/me/start",
+	// Ik → Overzicht (overzicht.go): the account's own figures; lists come from sub-requests through these gates.
+	"GET /api/me/overzicht",
 	// The personal agenda feed (agendafeed.go): the account's own link; each band filters by its tier.
 	"GET /api/me/agenda/feed", "POST /api/me/agenda/feed", "DELETE /api/me/agenda/feed",
 	"GET /api/account", "DELETE /api/devices/{ref}", "POST /api/devices", "POST /api/account/preview", "POST /api/account/activate",
@@ -191,6 +193,11 @@ var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory"
 // profile, links, the calendar feed, spaces and connections between bands).
 var lidOnly = []string{
 	"GET /api/gear", "POST /api/gear",
+	// Zichtbaarheid of a band event (social.go putScene: who sees it, the
+	// scene settings) is a lid's call. Editing, moving and deleting the
+	// planner event is a lid's, or the invaller's who planned it
+	// (store.MayManageEvent in planner.go).
+	"PUT /api/scene/events/{id}",
 	// Event brief links (brief.go): what leaves the band about a gig is a lid's call.
 	"GET /api/planner/events/{id}/briefs", "POST /api/planner/events/{id}/briefs", "DELETE /api/planner/events/{id}/briefs/{ref}",
 	// Lesbrief links (lesbrief.go): a teacher shares a setlist with pupils and parents.
@@ -228,7 +235,7 @@ var lidOnly = []string{
 	"GET /api/reclaims", "POST /api/members/{id}/reclaim", "POST /api/reclaims/{id}/approve", "POST /api/reclaims/{id}/code",
 	"PUT /api/members/{id}/invaller", // an invaller's end date (invallerend.go)
 	// Band transitions (lineup.go): Leerlijsten, resting, the agreement.
-	"POST /api/leerlijsten", "DELETE /api/leerlijsten/{id}", "POST /api/rust/vote", "DELETE /api/rust/vote", "PUT /api/rust/directory",
+	"POST /api/leerlijsten", "DELETE /api/leerlijsten/{id}", "GET /api/leerlijsten/liedjes", "POST /api/rust/vote", "DELETE /api/rust/vote", "PUT /api/rust/directory",
 	"PUT /api/afspraken", "POST /api/afspraken/{id}/vote",
 	// In memoriam (memoriam.go): asking, confirming and withdrawing is a lid's call.
 	"GET /api/memoriam", "POST /api/memoriam", "DELETE /api/memoriam/{id}",
@@ -294,7 +301,7 @@ func (s *server) ownGesprek(r *http.Request, pat string, acct int64) bool {
 // in). Every handler here works on the account alone, never on a member or
 // a band: who am I, sign-in and devices, settings, export and deleting.
 var bandlessRoutes = []string{
-	"GET /api/me", "GET /api/bands", "GET /api/me/settings", "PUT /api/me/settings", "POST /api/logout", "GET /api/me/start",
+	"GET /api/me", "GET /api/bands", "GET /api/me/settings", "PUT /api/me/settings", "POST /api/logout", "GET /api/me/start", "GET /api/me/overzicht",
 	"GET /api/account", "DELETE /api/devices/{ref}",
 	"POST /api/account/reauth", "POST /api/account/reauth/options", "POST /api/account/reauth/passkey",
 	"POST /api/passkeys/options", "POST /api/passkeys", "DELETE /api/passkeys/{id}", "PUT /api/account/password", "DELETE /api/account/password",
@@ -584,7 +591,7 @@ func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
 			continue // aanhang see confirmed gigs only, never an optie or voorstel
 		}
 		gig[e.Day+" "+e.Part] = true
-		e.Note, e.CreatedBy = "", ""
+		e.Note, e.CreatedBy, e.Creator = "", "", 0
 		if e.Details != nil { // times and place, not the contact person (gig.go)
 			if d := e.Details.Public(); !d.Empty() {
 				e.Details = &d

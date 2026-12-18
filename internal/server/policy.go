@@ -86,8 +86,8 @@ Het adres van een evenement zie je pas als je bent ingelogd en je hebt aangemeld
 
 ## Jouw rechten
 Je mag zien wat we van je hebben, het meenemen, laten verbeteren of laten verwijderen.
-- **Mijn gegevens downloaden** (Ik → Account) geeft je alles van jou in één zip.
-- **Account verwijderen** (Ik → Account) haalt je inloggegevens, apparaten en sessies weg. Wat je voor de band maakte blijft bij de band, onder je naam.
+- **Mijn gegevens downloaden** (Ik → Instellingen → Je gegevens en hulp) geeft je alles van jou in één zip.
+- **Account verwijderen** (Ik → Instellingen → Ingrijpend) haalt je inloggegevens, apparaten en sessies weg. Wat je voor de band maakte blijft bij de band, onder je naam.
 - Een lid kan de hele band exporteren (Band → Bandinstellingen).
 Ben je het niet eens met hoe we met je gegevens omgaan? Laat het de beheerder weten. Je mag ook een klacht indienen bij de Autoriteit Persoonsgegevens.`
 

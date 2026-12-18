@@ -44,10 +44,10 @@ export function bandStateText(s: { state: string; reason?: string; closes?: numb
     const when = s.closes ? `op ${new Date(s.closes).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' })}` : 'over 30 dagen';
     const t = tier();
     if (t === 'aanhang') return `Deze band wordt ${when} opgeheven. Tot dan kun je alles nog lezen en beluisteren; daarna verdwijnt de band, ook uit je lijst met bands.`;
-    return `Deze band wordt ${when} opgeheven: alles is alleen-lezen. Daarna wordt alles van de band gewist: liedjes, opnames, foto's en video's, en alle kanalen. Bewaar wat je wilt houden: je eigen gegevens onder Ik → Account${t === 'lid' ? ', alles van de band met Exporteren' : ''}. ${t === 'lid' ? 'Terugdraaien kan tot die dag onder Band → Bandinstellingen.' : 'Een lid kan het tot die dag terugdraaien.'}`;
+    return `Deze band wordt ${when} opgeheven: alles is alleen-lezen. Daarna wordt alles van de band gewist: liedjes, opnames, foto's en video's, en alle kanalen. Bewaar wat je wilt houden: je eigen gegevens onder Ik → Instellingen → Je gegevens en hulp${t === 'lid' ? ', alles van de band met Exporteren' : ''}. ${t === 'lid' ? 'Terugdraaien kan tot die dag onder Band → Instellingen.' : 'Een lid kan het tot die dag terugdraaien.'}`;
   }
-  if (s.state === 'grace') return 'Het plan van deze band is afgelopen. Alles werkt nog; na de respijttijd gaat de band terug naar Basis. Er gaat niets verloren. Zie Band → Bandinstellingen → Plan en gebruik.';
-  if (s.reason === 'rustend') return 'Deze band rust: alles is alleen-lezen. Lezen, afspelen, de Bandkroniek en alles downloaden werkt; twee leden van toen (of het enige lid) kunnen de band wekken onder Band → Bandinstellingen.';
+  if (s.state === 'grace') return 'Het plan van deze band is afgelopen. Alles werkt nog; na de respijttijd gaat de band terug naar Basis. Er gaat niets verloren. Zie Band → Instellingen → Plan en gebruik.';
+  if (s.reason === 'rustend') return 'Deze band rust: alles is alleen-lezen. Lezen, afspelen, de Bandkroniek en alles downloaden werkt; twee leden van toen (of het enige lid) kunnen de band wekken onder Band → Instellingen → Ingrijpend.';
   if (s.reason === 'shutdown') return 'Deze server stopt: alle bands zijn alleen-lezen. Lezen, afspelen en downloaden werkt nog tot en met de laatste dag.';
   if (s.reason === 'plan') return 'Het plan van deze band is verlopen: de band is alleen-lezen. Lezen, afspelen en downloaden werkt nog, er gaat niets verloren; wijzigen, uploaden en uitnodigen kan pas weer als de beheerder de band weer aanzet.';
   return 'De beheerder van deze server heeft deze band op pauze gezet: de band is alleen-lezen. Lezen, afspelen en downloaden werkt nog, er gaat niets verloren; wijzigen, uploaden en uitnodigen kan even niet.';
@@ -60,10 +60,10 @@ export function refusedText(j: any): string | null {
   if (j.paused && PAUSE[j.paused]) return PAUSE[j.paused] + msg;
   if (j.readonly || j.refused === 'readonly') return bandStateText({ state: 'readonly', reason: j.reason }) + msg;
   if (j.refused === 'allowlist') return 'Deze server laat alleen toegestane bands groeien. Deze band staat (nog) niet op die lijst: vraag de beheerder van de server.';
-  if (j.refused === 'plan') return 'Het plan van deze band staat geen nieuwe mensen toe. Meer nodig? Band → Bandinstellingen → Plan en gebruik.';
-  if (j.refused === 'members') return 'Deze band heeft het maximum aantal leden van zijn plan bereikt. Meer nodig? Band → Bandinstellingen → Plan en gebruik.';
+  if (j.refused === 'plan') return 'Het plan van deze band staat geen nieuwe mensen toe. Meer nodig? Band → Instellingen → Plan en gebruik.';
+  if (j.refused === 'members') return 'Deze band heeft het maximum aantal leden van zijn plan bereikt. Meer nodig? Band → Instellingen → Plan en gebruik.';
   if (j.waiting) return 'Je wacht nog op goedkeuring in je band. Daarna kun je zelf een band beginnen.';
   if (j.limit) return `Je kunt ${j.per_week ?? 3} nieuwe bands per week beginnen. Probeer het later opnieuw.`;
-  if (j.quota) return 'De opslag van deze band is vol (het plan van de band). Ruim oude opnames op of vraag meer ruimte onder Band → Bandinstellingen → Plan en gebruik.';
+  if (j.quota) return 'De opslag van deze band is vol (het plan van de band). Ruim oude opnames op of vraag meer ruimte onder Band → Instellingen → Plan en gebruik.';
   return null;
 }

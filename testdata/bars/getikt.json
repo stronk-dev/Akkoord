@@ -1,0 +1,8 @@
+{
+ "note": "Taps on first beats, 3/4 at 120 BPM (a bar is 1.5 s): one tap missed in the intro, one extra tap in the couplet, the last bars slowing down.",
+ "inputs": {
+  "taps": [2.0, 3.5, 6.5, 8.0, 9.5, 10.25, 11.0, 12.5, 14.0, 15.5, 17.1, 18.8, 20.6],
+  "sections": [{ "seq": 0, "start": 2.0 }, { "seq": 1, "start": 8.0 }, { "seq": 2, "start": 14.0, "end": 20.6 }],
+  "meter": { "beats": 3, "unit": 4 }
+ }
+}

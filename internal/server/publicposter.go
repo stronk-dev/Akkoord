@@ -106,9 +106,10 @@ audio{display:block;width:100%;min-width:0;height:44px}
 {{if or .Region .Genres}}<p class="kicker">{{.Region}}{{if and .Region .Genres}} · {{end}}{{range $i, $g := .Genres}}{{if $i}}, {{end}}{{$g}}{{end}}</p>{{end}}
 <h1>{{.Name}}</h1>
 {{if .Bio}}<p class="bio" id="bio">{{.Bio}}</p>{{end}}
-{{if or .Takes .Gigs}}<nav class="actions" aria-label="Op deze pagina">
+{{if or .Takes .Gigs .Boekbaar}}<nav class="actions" aria-label="Op deze pagina">
 {{if .Takes}}<a class="btn" href="#takes"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4v16l13-8z"/></svg>Luisteren</a>{{end}}
 {{if .Gigs}}<a class="btn" href="#gigs"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>Optredens</a>{{end}}
+{{if .Boekbaar}}<a class="btn" id="avond" href="/avond?via={{.Name}}" title="Een bemiddelaar belt je en vraagt deze band en andere bands die passen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Avond aanvragen</a>{{end}}
 </nav>{{end}}</div>
 <div class="art" aria-hidden="true"><div class="vinyl"></div><div class="sleeve">{{if .Logo}}<img src="/p/{{.Slug}}/logo" alt="">{{else}}<span class="label">{{.Initials}}</span>{{end}}</div></div>
 </div></header>

@@ -44,7 +44,7 @@ export function blockItem(member: number, name: string, done?: () => void): CtxI
 
 export async function blockPerson(member: number, name: string): Promise<boolean> {
   const ok = await modal({ title: `${name} blokkeren?`, icon: 'x', ok: 'Blokkeren',
-    note: 'Je ziet de berichten van deze persoon niet meer, en deze persoon kan je geen contactverzoeken meer sturen of je bereiken, ook niet vanuit een andere band. Hij of zij krijgt hier niets van te horen. Opheffen kan onder Ik → Privacy.' });
+    note: 'Je ziet de berichten van deze persoon niet meer, en deze persoon kan je geen contactverzoeken meer sturen of je bereiken, ook niet vanuit een andere band. Hij of zij krijgt hier niets van te horen. Opheffen kan onder Ik → Instellingen → Privacy.' });
   if (ok !== true) return false;
   const r = await api('POST', '/api/person-blocks', { member });
   if (!r.ok) { toast(r.status === 400 ? 'Jezelf blokkeren kan niet.' : 'Blokkeren lukte niet.', 5000, 'shake'); return false }

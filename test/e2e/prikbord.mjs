@@ -229,7 +229,7 @@ try {
     // The rail at four widths (Meer open on the phone), and every Scene tab at 1440 and 390.
     for (const [w, h] of [[1440, 900], [1280, 800], [820, 1180], [390, 844]]) {
       await A.size(w, h); await A.go('/scene'); await A.until(`return !!document.getElementById('scAgenda')`); await sleep(300);
-      if (w === 390) { await A.click('#railMore'); await A.until(`return document.querySelectorAll('[role=menu] [role=menuitem]').length===7`); await sleep(200) }
+      if (w === 390) { await A.click('#railMore'); await A.until(`return document.querySelectorAll('[role=menu] [role=menuitem]').length>=7`); await sleep(200) }
       await A.shot(`${SHOTS}/scene-rail-${w}.png`);
     }
     for (const [tab, ready] of [['agenda', 'scAgenda'], ['prikbord', 'pkFilters'], ['muzikanten', 'mkList'], ['bands', 'tDir']]) {

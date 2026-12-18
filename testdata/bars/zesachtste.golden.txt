@@ -1,0 +1,15 @@
+source analysis · meter 6/8 (Time:)
+--- text
+Title: Zes Achtste
+Artist: De Testband
+Time: 6/8
+
+[Intro]
+| Am | F C | G . . . . Am |
+
+--- edits
+rows 5-5 chords Nakijken (niet aangevinkt) · weinig houvast voor tel 1
+  0:0 @0.50 Nakijken 0.46 weinig houvast voor tel 1
+  0:5 @2.50 Nakijken 0.46 weinig houvast voor tel 1
+  0:11 @4.50 Nakijken 0.46 weinig houvast voor tel 1
+--- notes

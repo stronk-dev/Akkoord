@@ -25,6 +25,8 @@ const fits = `return vAdmin.scrollWidth<=vAdmin.clientWidth+1&&[...document.quer
   .every(e=>{const r=e.getBoundingClientRect();return !r.width||(r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1)})`;
 
 let machine;
+// The cards redraw while a placement settles: tap a row's box once it is there.
+const tapWhenThere = (p, sel) => p.until(`const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;e.click();return true`, 10000);
 try {
   const p = await page(base);
   await p.join(invite, 'Anna');
@@ -58,7 +60,7 @@ try {
   // The last holder of a kind cannot be unticked.
   check(await p.ev(`return (await (await fetch('/api/admin/machines/app/duties',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({subject:'job:peaks',on:false})})).json()).reason==='last'`),
     'the API refuses to take the last holder away');
-  await p.click(`${row('app', 'job:peaks')} input`);
+  await tapWhenThere(p, `${row('app', 'job:peaks')} input`);
   check(await p.until(`return (document.getElementById('toast')?.textContent||'').includes('Niemand anders doet dit')&&document.querySelector('${row('app', 'job:peaks')} input')?.checked`, 8000),
     'unticking the last holder: refused in words, still ticked');
   check(await p.ev(`return (await fetch('/api/admin/machines/app/duties',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({subject:'job:probe',on:false})})).status===409`),
@@ -89,7 +91,7 @@ try {
     !document.querySelector('${row('app', 'class:backups')} [data-duty]').checked`),
     'Bewaren has photos and videos (with the recordings) and back-ups, on the cards and in the overview');
   check(await p.ev(`const fs=[...document.querySelectorAll('${card(kid)} fieldset')];return fs.length===2&&fs[1].getBoundingClientRect().top-fs[0].getBoundingClientRect().bottom>=10`), 'Maken sits apart from the last Bewaren row');
-  await p.click(`${row(kid, 'job:peaks')} input`);
+  await tapWhenThere(p, `${row(kid, 'job:peaks')} input`);
   check(await p.until(`return (document.getElementById('toast')?.textContent||'').includes('kelder maakt nu golfvormen. Deze server springt in na 1 min')`, 8000),
     'ticking a kind on kelder keeps Deze server as reserve, and says so', await p.ev(`return document.getElementById('toast')?.textContent`));
   check(await p.until(`return document.querySelector('${row(kid, 'job:peaks')} input')?.checked&&document.querySelector('${row('app', 'job:peaks')} input')?.checked&&
@@ -106,18 +108,18 @@ try {
   check(await p.until(`return (await (await fetch('/api/admin/job-placement')).json()).kinds.find(k=>k.kind==='peaks').fallback_s===300`, 8000), 'the reserve delay is saved');
   // Unticking Deze server: no machine can take waveforms now, so it asks.
   await p.until(`return !!document.querySelector('${row('app', 'job:peaks')} input:not([disabled])')`, 8000);
-  await p.click(`${row('app', 'job:peaks')} input`);
+  await tapWhenThere(p, `${row('app', 'job:peaks')} input`);
   check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('Alleen op machines?')`, 8000), 'unticking Deze server while no machine can take it asks first');
   await p.click('.dlg[open] .pri');
   check(await p.until(`return document.querySelector('${row('app', 'job:peaks')} input')?.checked===false`, 8000) && sql(`SELECT mode FROM placement WHERE subject='job:peaks'`) === 'worker',
     'waveforms on machines only', sql(`SELECT mode FROM placement WHERE subject='job:peaks'`));
-  await p.click(`${row(kid, 'job:peaks')} input`);
+  await tapWhenThere(p, `${row(kid, 'job:peaks')} input`);
   check(await p.until(`return (document.getElementById('toast')?.textContent||'').includes('Niemand anders doet dit')&&document.querySelector('${row(kid, 'job:peaks')} input')?.checked`, 8000),
     'kelder is now the last holder: refused');
-  await p.click(`${row('app', 'job:peaks')} input`);
+  await tapWhenThere(p, `${row('app', 'job:peaks')} input`);
   check(await p.until(`return document.querySelector('${row('app', 'job:peaks')} input')?.checked`, 8000) && sql(`SELECT mode FROM placement WHERE subject='job:peaks'`) === 'auto', 'Deze server back as reserve');
   // Partijen: no holder, then kelder.
-  await p.click(`${row(kid, 'job:parts')} input`);
+  await tapWhenThere(p, `${row(kid, 'job:parts')} input`);
   check(await p.until(`return document.querySelector('#admOverview tr[data-subject=parts] [data-cell="${kid}"]')?.dataset.mark==='does'&&document.querySelector('#admOverview tr[data-subject=parts] [data-cell=app]')?.textContent.includes('geen model')`, 8000),
     'Partijen: kelder does them, Deze server has no model');
   // The device load sits in the Details of the machine that makes Partijen.

@@ -73,8 +73,12 @@ try {
   check(await J.ev(`return document.getElementById('srchBtn')?.hidden!==false&&!document.getElementById('noticeBtn').hidden`), 'no band: no search, but the bell in the header');
   await both(J, 'geenband', '#tErbij');
   await J.click('nav.rail a[data-nav=ik]');
-  check(await J.until(`return location.pathname==='/ik/instellingen'&&document.getElementById('vIk').classList.contains('active')&&!!document.querySelector('#ikAccount #personal')`), 'no band: Ik opens on Instellingen, with Account', await J.ev(`return location.pathname`));
-  check(await J.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join(',')`) === 'instellingen' && await J.ev(`const g=[...document.querySelectorAll('#ikGroups .sgroup')].map(g=>g.dataset.group);return !g.includes('jij')&&!g.includes('privacy')&&g.includes('account')&&g.includes('ingrijpend')`), 'no band: Ik shows only Instellingen, without Jij in de band or Privacy');
+  // The same Ik as anyone's (UX §4ad): Overzicht, without a band; the ways back in stay on the start page.
+  check(await J.until(`return location.pathname==='/ik'&&document.querySelector('#ikTabs a.on')?.dataset.tab==='overzicht'&&/geen band/.test(document.querySelector('#ikOverview .tkctx')?.textContent||'')&&!!document.getElementById('ovAccount')`), 'no band: Ik opens on Overzicht, who you are and your account', await J.ev(`return location.pathname`));
+  check(await J.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join(',')`) === 'overzicht,instellingen', 'no band: Ik has Overzicht and Instellingen');
+  await J.click('#ikTabs a[data-tab=instellingen]');
+  check(await J.until(`return location.pathname==='/ik/instellingen'&&!!document.querySelector('#ikAccount #personal')`), 'no band: Instellingen, with Account');
+  check(await J.ev(`const g=[...document.querySelectorAll('#ikGroups .sgroup')].map(g=>g.dataset.group);return !g.includes('jij')&&!g.includes('privacy')&&g.includes('account')&&g.includes('ingrijpend')`), 'no band: Instellingen without Jij in de band or Privacy');
   await both(J, 'geenband-ik');
   // Herstelcode maken works on the account alone.
   await refused();

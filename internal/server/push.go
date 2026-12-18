@@ -132,7 +132,7 @@ func alertOf(n store.BandNotice) *Alert {
 		tier := map[bool]string{true: "invaller", false: "lid"}[n.Tier == store.TierInvaller]
 		if n.OneLid {
 			a.Body = n.Subject + " wil dat één lid weer genoeg is voor nieuwe leden en invallers: keur je het goed?"
-			a.Kind, a.Path = "requests", "/band/instellingen"
+			a.Kind, a.Path = "requests", "/band/instellingen#toegang"
 			break
 		}
 		if n.Joining && n.Tier == store.TierAanhang { // asked on the public band page (fanrequests.go)
@@ -189,6 +189,17 @@ func alertOf(n store.BandNotice) *Alert {
 			a.Body = n.Subject + " is invaller tot en met " + nlDay(n.Day) + "; daarna " + next + ". Verlengen kan onder Leden"
 		}
 		a.Kind, a.Path = "requests", "/band/leden"
+	case "leerlijst":
+		// Songs on your Leerlijst (store/transitions.go): who, how many and
+		// the gig's day; never a title or anything of a song's text.
+		a.Body = n.By + " zette " + map[bool]string{true: "1 liedje", false: strconv.Itoa(n.Count) + " liedjes"}[n.Count == 1] + " op je leerlijst"
+		if n.By == "" {
+			a.Body = "Er " + map[bool]string{true: "staat 1 liedje", false: "staan " + strconv.Itoa(n.Count) + " liedjes"}[n.Count == 1] + " op je leerlijst"
+		}
+		if n.Day != "" {
+			a.Body += " voor het optreden van " + nlDay(n.Day)
+		}
+		a.Kind, a.Path = "requests", "/oefenen"
 	case "opheffen":
 		// Band opheffen (bandclose.go): only that it was proposed; the title
 		// is the band. Gone once this lid answered or the proposal ended.

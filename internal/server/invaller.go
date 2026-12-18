@@ -44,10 +44,14 @@ func (s *server) invallerRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/scene/events/{id}/oproep", s.auth(s.jamCall))
 }
 
-// invalMay: may m ask (what "ask") or switch on the list (what "list")?
+// invalMay: may m ask (what "ask"), pick who said Kan (what "pick", both
+// a lid's) or switch on the list (what "list")?
 func (s *server) invalMay(ctx context.Context, m store.Member, what string) prikCan {
 	if !store.Full(m.Tier) && !(m.Tier == store.TierHome && what == "list") { // the list is the person's (store/home.go)
 		return refuse("tier", "Invallers zoeken en de invallerlijst zijn er voor leden en invallers.")
+	}
+	if (what == "ask" || what == "pick") && m.Tier != store.TierLid { // asking or picking for the band is band management (tiers.go lidOnly)
+		return refuse("tier", "Een invaller zoeken doet een lid van de band.")
 	}
 	if s.st.FrozenUntil(ctx, m.Account) != 0 {
 		return refuse("frozen", reachMessage(errFrozen))

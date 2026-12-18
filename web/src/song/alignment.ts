@@ -1,6 +1,7 @@
 // Pure alignment. Times are seconds, line and character indices are zero-based.
 import { layoutPair, type Mark } from './anchor.ts';
 import { isChordLine, tokenize } from './chord.ts';
+import { isBeatDot, isHeld } from './gridline.ts';
 import { placeColumn } from './place.ts';
 
 export interface Cue {
@@ -105,11 +106,18 @@ export function boundaries(parts:Part[], cues:Cue[], useTimes=true):Boundary[] {
   return parts.map((_,i)=>points.get(i)!);
 }
 
-function grid(line:string):string[] | null {
+// One bar of a grid: chords, optionally with beat dots between them
+// ("Am . . F"), or "%" for a held bar (gridline.ts).
+const measure=(s:string)=>{
+  const t=tokenize(s);
+  return t.length===1 && isHeld(t[0].text) || t.some(x=>x.chord) && t.every(x=>x.chord || isBeatDot(x.text));
+};
+/** A grid line ("| Am7 | % | Am . . F |", "x2" after it): its bars as written, repeats expanded; null for any other line. */
+export function grid(line:string):string[] | null {
   const m=/^\s*\|(.+)\|\s*(?:[x×]([1-9]\d?))?\s*$/i.exec(line);
   if (!m || Number(m[2])>16) return null;
   const bars=m[1].split('|').map(s=>s.trim());
-  if (!bars.every(s=>s && tokenize(s).every(t=>t.chord))) return null;
+  if (!bars.every(s=>s && measure(s))) return null;
   return Array(Number(m[2] || 1)).fill(bars).flat();
 }
 export const weight = (lines:string[])=>Math.max(1,lines.reduce((n,l)=>n+(isChordLine(l)?grid(l)?.length??1:0),0));
@@ -133,14 +141,17 @@ function paired(line:string,c:Cue,span:number,en?:boolean,bar?:number|null) {
   const bars=grid(line), groups=bars || [line];
   const marks:Mark[]=[];
   const prefix=bars?'  ':'';
-  const count=groups.reduce((n,g)=>n+tokenize(g).length,0);
+  // Beat dots only give the next chord its share of the bar; they are not written over words.
+  const count=groups.reduce((n,g)=>n+tokenize(g).filter(t=>!isBeatDot(t.text)).length,0);
   for (const [i,g] of groups.entries()) {
     const tokens=tokenize(g);
-    if (!tokens.every(t=>t.chord)) return [line,c.text];
+    if (!tokens.every(t=>t.chord || bars && (isHeld(t.text) || isBeatDot(t.text)))) return [line,c.text];
+    const lastTok=tokens.findLastIndex(t=>!isBeatDot(t.text));
     for (const [j,t] of tokens.entries()) {
+      if (isBeatDot(t.text)) continue;
       // Three or more chords on a line: the last one comes on its last beat.
       const col=placeColumn(c,(i+j/tokens.length)/groups.length,span,{last:count>=3 && marks.length===count-1,en,bar:bar??undefined,bars:bars?groups.length:count});
-      marks.push({at:prefix.length+col,text:t.text+(bars && j===tokens.length-1?' |':'')});
+      marks.push({at:prefix.length+col,text:t.text+(bars && j===lastTok?' |':'')});
     }
   }
   const pair=layoutPair(prefix+c.text,marks);

@@ -130,7 +130,7 @@ type publicView struct {
 	Name, Slug, Bio, Initials, Region, Desc, URL, Image string
 	Genres                                              []string
 	Links                                               [][2]string
-	Logo, Indexable, Agenda                             bool
+	Logo, Indexable, Agenda, Boekbaar                   bool
 	Gigs                                                []publicGig
 	Takes                                               []publicTake
 	Releases                                            []publicRel
@@ -222,6 +222,7 @@ func (s *server) publicPage(w http.ResponseWriter, r *http.Request) {
 		v.Image = v.URL + "/logo?v=" + strconv.FormatInt(b.Logo, 10)
 	}
 	v.Agenda = s.publicAgendaOn(r)
+	v.Boekbaar = s.st.BoekbaarOf(ctx, ws).On // an organiser can ask for an evening (/avond)
 	if v.Image == "" {
 		v.Image = base + "/brand/icon-512.png"
 	}
@@ -275,7 +276,7 @@ func (s *server) publicICS(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				continue
 			}
-			e.Note, e.SetlistName, e.Setlist, e.CreatedBy = "", "", 0, "" // never notes or setlists
+			e.Note, e.SetlistName, e.Setlist, e.CreatedBy, e.Creator = "", "", 0, "", 0 // never notes, setlists or who planned it
 			evs = append(evs, e)
 		}
 	}

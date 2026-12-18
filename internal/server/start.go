@@ -16,7 +16,7 @@ import (
 // for the person across all their bands.
 //
 //	GET /api/me/start → {shape, context, summary, bands, roles, next, todo,
-//	                     practice, gigs, new_takes, channel, home, missed}
+//	                     practice, learn, gigs, new_takes, channel, home, missed}
 //
 // The existing endpoints stay the source of every list and every action: this
 // handler asks them, per band, as the signed-in person (sub), through the same
@@ -115,6 +115,22 @@ type startPractice struct {
 	Hint  string `json:"hint,omitempty"`
 	Href  string `json:"href"`
 }
+// startLearn: the tab band's Leerlijst while songs on it are open, for the
+// Leren voor {gig} tile with a tick box per song (UX §4ae, the invaller).
+type startLearn struct {
+	Slug  string           `json:"slug"`
+	Day   string           `json:"day,omitempty"` // the gig it is for (from today on)
+	Place string           `json:"place,omitempty"`
+	Total int              `json:"total"`
+	Done  int              `json:"done"`
+	Items []startLearnItem `json:"items"`
+}
+type startLearnItem struct {
+	Song      int64  `json:"song"`
+	Title     string `json:"title"`
+	Done      bool   `json:"done"`
+	Reference int64  `json:"reference,omitempty"`
+}
 type startBand struct {
 	Slug string `json:"slug"`
 	Name string `json:"name"`
@@ -134,6 +150,7 @@ type startOut struct {
 	Next     []store.MyEvent   `json:"next"`
 	Todo     []startTodo       `json:"todo"`
 	Practice []startPractice   `json:"practice"`
+	Learn    *startLearn       `json:"learn,omitempty"`
 	Gigs     []startGig        `json:"gigs"`
 	NewTakes *struct {
 		Slug   string   `json:"slug"`
@@ -569,8 +586,8 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 	default:
 		if len(full) == 1 && full[0].Tier == store.TierInvaller && len(fans) == 0 {
 			out.Context = "Invaller in " + full[0].Name
-			if until := s.invallerUntil(r, full[0].Slug, full[0].Member); until != "" {
-				out.Context += " t/m " + dayNL(until, now)
+			if until, after := s.invallerUntil(r, full[0].Slug, full[0].Member); until != "" {
+				out.Context += " t/m " + dayNL(until, now) + ", daarna " + after
 			}
 		} else {
 			out.Context = bandNames(append(append([]store.MyBand{}, full...), fans...))
@@ -615,20 +632,26 @@ func bandNames(bs []store.MyBand) string {
 	return strings.Join(n, ", ")
 }
 
-func (s *server) invallerUntil(r *http.Request, slug string, me int64) string {
+// invallerUntil: an invaller's last day in band slug and what they are then
+// (aanhang or oud-lid), from their own row of the member list.
+func (s *server) invallerUntil(r *http.Request, slug string, me int64) (until, after string) {
 	var ms []struct {
 		ID    int64  `json:"id"`
 		Until string `json:"invaller_until"`
+		After string `json:"invaller_after"`
 	}
 	if s.sub(r, slug, "/api/members", &ms) != http.StatusOK {
-		return ""
+		return "", ""
 	}
 	for _, m := range ms {
-		if m.ID == me {
-			return m.Until
+		if m.ID == me && m.Until != "" {
+			if m.After != store.TierOudLid {
+				m.After = store.TierAanhang
+			}
+			return m.Until, m.After
 		}
 	}
-	return ""
+	return "", ""
 }
 
 // startBand: the rows of a band where the person plays (lid or invaller).
@@ -758,7 +781,13 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 			}
 		}
 	}
-	// The rest: room needs, gear, open votes.
+	// The rest: unread chat, room needs, gear, open votes.
+	var chans []startChan
+	if s.sub(r, b.Slug, "/api/convs?kind=channel", &chans) == http.StatusOK {
+		for _, t := range chatTodos(chans) {
+			add(t)
+		}
+	}
 	var needs []struct {
 		Event int64  `json:"event"`
 		Day   string `json:"day"`
@@ -818,6 +847,39 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 	}
 }
 
+// startChan: a band channel as GET /api/convs?kind=channel gives it.
+type startChan struct {
+	ID       int64  `json:"id"`
+	Kind     string `json:"kind"`
+	Title    string `json:"title"`
+	Unread   int    `json:"unread"`
+	Archived int64  `json:"archived_at"`
+	LastAt   int64  `json:"last_at"`
+}
+
+// chatTodos: one Te doen row per channel with unread messages, the latest
+// activity first, at most three (UX §4ad, U50: "3 nieuwe berichten in
+// Algemeen"). More channels than that fold into one row to the unread inbox.
+// A row opens the channel, which scrolls to its first unread message.
+func chatTodos(cs []startChan) []startTodo {
+	var un []startChan
+	for _, c := range cs {
+		if c.Kind == "channel" && c.Archived == 0 && c.Unread > 0 {
+			un = append(un, c)
+		}
+	}
+	sort.SliceStable(un, func(i, j int) bool { return un[i].LastAt > un[j].LastAt })
+	var out []startTodo
+	for i, c := range un {
+		if i == 2 && len(un) > 3 {
+			out = append(out, startTodo{Kind: "chat", Icon: "chat", Title: plural(len(un)-2, "ander kanaal", "andere kanalen") + " met nieuwe berichten", Hint: "Overleg", Href: "/overleg/inbox?groep=Ongelezen"})
+			break
+		}
+		out = append(out, startTodo{Kind: "chat", Icon: "chat", Title: plural(c.Unread, "nieuw bericht", "nieuwe berichten") + " in " + c.Title, Hint: "Overleg", Href: fmt.Sprintf("/overleg/%d", c.ID)})
+	}
+	return out
+}
+
 // gearTasks: the lending tasks of a lid (gear.ts gearTasks, the same rule).
 func gearTasks(b store.GearBoard, me int64) []startTodo {
 	var out []startTodo
@@ -852,20 +914,27 @@ func gearTasks(b store.GearBoard, me int64) []startTodo {
 	return out
 }
 
-// startPractice: up to three items of the tab's band, Mijn leerlijst first (by name only).
+// startPractice: the tab band's Leerlijst while it has open songs (its own
+// tile, by title only), and up to three items of the werklijst.
 func (s *server) startPractice(r *http.Request, b store.MyBand, out *startOut) {
 	var learn struct {
-		Items []struct {
-			Song  int64  `json:"song"`
-			Title string `json:"title"`
-			Done  bool   `json:"done"`
-		} `json:"items"`
+		EventDay   string           `json:"event_day"`
+		EventPlace string           `json:"event_place"`
+		Total      int              `json:"total"`
+		Items      []startLearnItem `json:"items"`
 	}
-	if s.sub(r, b.Slug, "/api/leerlijst", &learn) == http.StatusOK {
+	if s.sub(r, b.Slug, "/api/leerlijst", &learn) == http.StatusOK && len(learn.Items) > 0 {
+		l := &startLearn{Slug: b.Slug, Total: len(learn.Items), Items: learn.Items}
+		if learn.EventDay >= time.Now().Format("2006-01-02") {
+			l.Day, l.Place = learn.EventDay, learn.EventPlace
+		}
 		for _, it := range learn.Items {
-			if !it.Done && len(out.Practice) < 3 {
-				out.Practice = append(out.Practice, startPractice{it.Title, "Mijn leerlijst", fmt.Sprintf("/liedjes/%d", it.Song)})
+			if it.Done {
+				l.Done++
 			}
+		}
+		if l.Done < l.Total {
+			out.Learn = l
 		}
 	}
 	var p struct {

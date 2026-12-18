@@ -464,6 +464,7 @@ a{color:var(--acct)}
 .top p{grid-area:text;margin:0;color:#cbbdb0;font-size:15px;max-width:60ch}
 .top .login{grid-area:login;color:#f4ece4;text-decoration:none;font-weight:600;font-size:14px;border:1px solid #5a4638;border-radius:999px;padding:7px 14px;white-space:nowrap}
 .top .login:hover{border-color:var(--acc)}
+.top p a{color:#f4ece4;font-weight:600;text-underline-offset:3px;text-decoration-color:var(--acc)}
 main.wrap{display:grid;gap:22px;padding-top:22px;padding-bottom:40px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .chips .lbl{color:var(--mut);font-size:14px;margin-right:2px}
@@ -525,7 +526,7 @@ footer a{font-weight:600}
 <body>
 <header class="top"><div class="wrap"><img src="/brand/akkoord-logo.svg" alt="Akkoord"><h1>{{.Title}}</h1>
 <a class="login" href="/" id="login">Muzikant? Log in</a>
-<p>Optredens, open jams en open repetities van bands op deze server. Kom kijken, luisteren of meespelen.</p></div></header>
+<p>Optredens, open jams en open repetities van bands op deze server. Kom kijken, luisteren of meespelen. <a href="/avond?via=uitagenda" id="avond">Live muziek op je eigen avond? Vraag een avond aan</a></p></div></header>
 <main class="wrap">
 {{if gt (len .Chips) 1}}<nav class="chips" id="regions" aria-label="Regio"><span class="lbl">Regio</span>{{range .Chips}}<a href="/uitagenda{{if .ID}}?regio={{.ID}}{{end}}"{{if .On}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}
 {{range .Months}}<section class="month"><h2>{{.Label}}</h2>

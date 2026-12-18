@@ -10,7 +10,7 @@ test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'plan', what:'ending', day:'2027-01-02'}), '/band/instellingen#plan');
   assert.equal(noticePath({kind:'invaller', what:'self', day:'2027-01-02'}), '/band/leden');
   assert.equal(noticePath({kind:'release', what:'aanhang', page:'/scene/bands/2/r/9'}), '/scene/bands/2/r/9');
-  assert.equal(noticePath({kind:'release', what:'aanhang'}), '/band#uitgaven');
+  assert.equal(noticePath({kind:'release', what:'aanhang'}), '/band/bandpagina#uitgaven');
   assert.equal(noticePath({kind:'reply', conv:7, message:3, page:'/scene/bands/2/bericht/7'}), '/scene/bands/2/bericht/7');
   assert.equal(noticePath({kind:'scene-inval',what:'kan',day:'2027-01-03',event:4,request:7}), '/planner/2027-01?event=4&vraag=7');
   assert.equal(noticePath({kind:'scene-inval',what:'ask',request:2}), '/ik/muzikantkaart?vraag=2');
@@ -20,6 +20,7 @@ test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'plein',what:'orphan',plein:5}), '/overleg/plein/5');
   assert.equal(noticePath({kind:'plein',what:'offer',plein:5}), '/overleg/plein/5');
   assert.equal(noticePath({kind:'plein',what:'admin',plein:5}), '/beheer?tab=moderatie&view=pleinen');
+  assert.equal(noticePath({kind:'leerlijst',day:'2027-01-02'}), '/oefenen');
 });
 test('personal commitments do not take a guest to a private planner', () => {
   const e = {id:42,day:'2027-12-01',part:'avond',kind:'jam',band:'Jazz',slug:'jazz'};
