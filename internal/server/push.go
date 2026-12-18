@@ -190,6 +190,21 @@ func alertOf(n store.BandNotice) *Alert {
 		// Band opheffen (bandclose.go): only that it was proposed; the title
 		// is the band. Gone once this lid answered or the proposal ended.
 		a.Kind, a.Body, a.Path = "requests", "Opheffen van de band is voorgesteld: ga je akkoord?", "/band/instellingen#opheffen"
+	case "plein":
+		// A plein without a moderator, or offered to you (store/pleinhandover.go):
+		// only a name, the plein's name and the path. "assigned" stays in the bell.
+		title, plein := clip(n.PleinTitle, 60), "/overleg/plein/"+strconv.FormatInt(n.Plein, 10)
+		switch n.What {
+		case "orphan":
+			a.Body, a.Path = title+" heeft geen moderator: kies er een of draag het plein over", plein
+		case "admin":
+			a.Body, a.Path = title+" heeft geen moderator: wijs een band toe of sluit het", "/beheer?tab=moderatie&view=pleinen"
+		case "offer":
+			a.Body, a.Path = clip(n.Subject, 60)+" wil "+title+" aan jouw band overdragen: neem je het aan?", plein
+		default:
+			return nil
+		}
+		a.Kind = "requests"
 	case "scene-wbw":
 		what := map[string]string{"expense": "zette een uitgave met jou erin", "payment": "noteerde een Betaling met jou: klopt die?",
 			"klopt": "zegt dat je Betaling klopt", "klopt_niet": "zegt dat je Betaling niet klopt"}[n.What]

@@ -1,5 +1,17 @@
 [
   {
+    "id": "2026-12-18-plein-overdragen",
+    "date": "2026-12-18",
+    "title": "Pleinen: een plein zonder moderator, en overdragen",
+    "items": [
+      "Rust de band die een plein beheert, of zijn de moderatoren uit de band, dan ziet iedereen in dat plein ‘Geen moderator’ en waarom. Schrijven gaat gewoon door.",
+      "De leden van die band en de beheerder krijgen er meteen een melding van, ook als browsermelding als je meldingen over verzoeken aan hebt. De leden kiezen een nieuwe moderator, of dragen het plein over.",
+      "Overdragen: een moderator of een lid van de band kiest bij ‘Overdragen’ iemand van een andere band die in het plein schreef. Neemt die het aan, dan beheert die band het plein en is die de moderator. Dat kan ook nog als je band rust.",
+      "Bij Rusten zie je welke pleinen je band beheert, zodat je ze eerst kunt overdragen.",
+      "Beheerders: bij elk plein in Beheer → Moderatie → Pleinen staat ‘Toewijzen’ om een andere band het te laten beheren. Sluiten kan daar ook."
+    ]
+  },
+  {
     "id": "2026-12-18-mijn-agenda-abonneren",
     "date": "2026-12-18",
     "title": "Al je bands in één agenda-app",

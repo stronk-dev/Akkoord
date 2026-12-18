@@ -166,6 +166,7 @@ button.cvctitle{color:inherit;font-size:15px}
 /* Pleinen (pleinen.ts) */
 .plaud{display:inline-flex;gap:4px;align-items:center}.plaud .ic{width:14px;height:14px}
 .plinfo{margin:0}.plcard p{margin:2px 0}
+.plstate{border:1px solid var(--acc);border-radius:12px;background:var(--card);padding:8px 12px;margin:6px 0;display:grid;gap:6px}.plstate p{margin:0}.plstate .ic{width:16px;height:16px;vertical-align:-3px}.plstate .row{gap:6px;flex-wrap:wrap}
 .tkacts .on{border-color:var(--acc)}
 .plslow{display:inline-flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:0 6px}.plslow select{min-height:30px}
 .plhat{gap:6px;align-items:center;padding:0 2px 4px}.plhat select{min-height:30px;max-width:100%}

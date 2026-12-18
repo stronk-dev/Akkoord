@@ -79,6 +79,7 @@ func (s *server) lineupChanged(r *http.Request, ids ...int64) {
 	for _, t := range []string{"members", "band"} {
 		s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: t, Path: r.URL.Path, By: m.DisplayName, Member: m.ID, Client: clientID(r)})
 	}
+	s.sweepPleinen(clientID(r)) // a departure or a rest can leave a plein without a moderator
 }
 
 // ---------- Overdracht ----------

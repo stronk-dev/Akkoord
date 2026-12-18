@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"slices"
@@ -27,6 +28,9 @@ import (
 //	POST /api/pleinen/{id}/join {on}           join or leave (per person)
 //	PUT  /api/pleinen/{id}/slow {secs}         moderators
 //	PUT  /api/pleinen/{id}/moderators {members}  a lid of the owner band, or an admin
+//	GET  /api/pleinen/{id}/handover            who it can be handed to (moderators, the owner band's lids)
+//	POST /api/pleinen/{id}/handover {member}   offer it to one of them (0: withdraw); also while the band rests
+//	POST /api/pleinen/{id}/handover/answer {accept}  the one it is offered to
 //	POST /api/pleinen/{id}/messages/{msg}/hide {hide, reason}  moderators
 //	GET  /api/pleinen/{id}/log                 moderators
 //	GET  /api/pleinen/{id}/messages/{msg}/scat a song card: scat only
@@ -39,7 +43,7 @@ import (
 //
 // Admin (/beheer, admin.go's gate): GET/POST /api/admin/pleinen,
 // POST /api/admin/pleinen/{id} {approve, note}, PUT /api/admin/pleinen/{id},
-// GET /api/admin/pleinen/log.
+// PUT /api/admin/pleinen/{id}/owner {band}, GET /api/admin/pleinen/log.
 
 // pleinRegionIDs: a regional plein's region as the app reads it, the id of
 // the one list (regions.go); pleinen made before it stored the city name.
@@ -68,12 +72,16 @@ func (s *server) pleinRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/pleinen/{id}/join", s.auth(s.joinPlein))
 	mux.Handle("PUT /api/pleinen/{id}/slow", s.auth(s.slowPlein))
 	mux.Handle("PUT /api/pleinen/{id}/moderators", s.auth(s.pleinModerators))
+	mux.Handle("GET /api/pleinen/{id}/handover", s.auth(s.pleinCandidates))
+	mux.Handle("POST /api/pleinen/{id}/handover", s.auth(s.offerPlein))
+	mux.Handle("POST /api/pleinen/{id}/handover/answer", s.auth(s.answerPleinOffer))
 	mux.Handle("GET /api/pleinen/{id}/log", s.auth(s.pleinLog))
 	mux.Handle("POST /api/pleinen/{id}/messages/{msg}/hide", s.auth(s.hidePleinMessage))
 	mux.Handle("GET /api/pleinen/{id}/messages/{msg}/scat", s.auth(s.pleinScat))
 	mux.Handle("GET /api/pleinen/{id}/messages/{msg}/audio", s.auth(s.pleinAudio))
 	mux.Handle("GET /api/pleinen/{id}/messages/{msg}/avatar", s.auth(s.pleinAvatar))
 	mux.Handle("PUT /api/recordings/{id}/hub", s.auth(s.setHubTake))
+	go s.sweepPleinOrphans()
 }
 
 // ---------- listing, joining, proposing ----------
@@ -260,6 +268,7 @@ func (s *server) pleinModerators(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
+	s.sweepPleinen(clientID(r))
 	s.pingPleinList(r, p)
 	out, err := s.st.Plein(r.Context(), member(r), p.ID)
 	if err != nil {
@@ -456,13 +465,13 @@ func (s *server) postPlein(w http.ResponseWriter, r *http.Request, c store.Conv,
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "Alleen leden posten als band.", "as_band": true})
 		return
 	}
-	if p.Slow > 0 && !p.Moderator {
+	if slow := p.Slow; slow > 0 && !p.Moderator {
 		if last := s.st.LastPleinPost(ctx, c.ID, m.Account); last > 0 {
-			wait := time.Duration(p.Slow)*time.Second - s.now().Sub(time.UnixMilli(last))
+			wait := time.Duration(slow)*time.Second - s.now().Sub(time.UnixMilli(last))
 			if wait > 0 {
 				secs := int(wait.Seconds() + 0.999)
 				w.Header().Set("Retry-After", strconv.Itoa(secs))
-				writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "Langzame modus: even wachten.", "slow": p.Slow, "wait": secs})
+				writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "Langzame modus: even wachten.", "slow": slow, "wait": secs})
 				return
 			}
 		}
@@ -977,4 +986,163 @@ func (s *server) adminPleinLog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, l)
+}
+
+// ---------- without a moderator, and handing over (store/pleinhandover.go) ----------
+
+// sweepPleinen prompts about pleinen that just lost their moderator and
+// tells their audience the state changed. client: the tab that caused it.
+func (s *server) sweepPleinen(client string) {
+	ctx := contextBG()
+	told, changed, err := s.st.SweepPleinOrphans(ctx)
+	if err != nil {
+		slog.Error("plein sweep", "err", err)
+	}
+	if len(told) > 0 {
+		s.hub.publishMembers(told, liveEvent{Type: "changed", Topic: "notices"})
+		s.adminChanged()
+	}
+	for _, p := range changed {
+		s.hub.publishMembers(s.st.PleinAudience(ctx, p.Audience), liveEvent{Type: "changed", Topic: "talk", Path: "/api/pleinen", Client: client})
+	}
+}
+
+// sweepPleinOrphans: at start, then every minute (an account deleted or a
+// band changed elsewhere; the lineup routes sweep at once).
+func (s *server) sweepPleinOrphans() {
+	s.sweepPleinen("")
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-s.streams.closing:
+			return
+		case <-t.C:
+			s.sweepPleinen("")
+		}
+	}
+}
+
+// mayHandOver: a moderator, or a lid of the owner band (also while it rests).
+func mayHandOver(p store.Plein) bool { return p.Moderator || p.Manager }
+
+// pleinCandidates: who the plein can be handed to.
+func (s *server) pleinCandidates(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.pleinFor(w, r)
+	if !ok {
+		return
+	}
+	if !mayHandOver(p) {
+		writeErr(w, http.StatusForbidden, "moderators or a lid of the owner band")
+		return
+	}
+	cs, err := s.st.PleinCandidates(r.Context(), p, member(r).Account)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"people": cs, "offer_to": p.OfferTo})
+}
+
+// offerPlein: {member}. Offer the plein to someone of another band who wrote
+// in it; member 0 withdraws the offer. They get a notice and accept or not.
+func (s *server) offerPlein(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.pleinFor(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Member int64 `json:"member"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if !mayHandOver(p) {
+		writeErr(w, http.StatusForbidden, "moderators or a lid of the owner band")
+		return
+	}
+	m := member(r)
+	who := m.DisplayName + " · " + m.Workspace.Name
+	if err := s.st.OfferPlein(r.Context(), store.Actor{Account: m.Account, Name: who}, p, req.Member, who); err != nil {
+		if errors.Is(err, store.ErrPlein) {
+			writeErr(w, http.StatusBadRequest, "someone of another band who wrote here")
+			return
+		}
+		storeErr(w, err)
+		return
+	}
+	if req.Member != 0 {
+		s.pingNotices(r, []int64{req.Member})
+	}
+	s.pingPleinList(r, p)
+	out, err := s.st.Plein(r.Context(), m, p.ID)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// answerPleinOffer: {accept}. The one it was offered to takes the plein for
+// their band (and moderates it), or declines.
+func (s *server) answerPleinOffer(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Accept bool `json:"accept"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	m := member(r)
+	if _, err := s.st.AnswerPleinOffer(r.Context(), m, id, req.Accept); err != nil {
+		switch {
+		case errors.Is(err, store.ErrPleinOffer):
+			writeErr(w, http.StatusNotFound, "no hand-over for you")
+		case errors.Is(err, store.ErrPlein):
+			writeErr(w, http.StatusConflict, "your band cannot take a plein now")
+		default:
+			storeErr(w, err)
+		}
+		return
+	}
+	s.sweepPleinen(clientID(r))
+	out, err := s.st.Plein(r.Context(), m, id)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	s.pingPleinList(r, out)
+	writeJSON(w, http.StatusOK, out)
+}
+
+// adminAssignPlein: {band}. An admin gives a plein to another band; its
+// longest-standing lid moderates it and its lids get a notice.
+func (s *server) adminAssignPlein(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Band int64 `json:"band"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	p, told, err := s.st.AssignPlein(r.Context(), s.actor(r), id, req.Band)
+	if errors.Is(err, store.ErrPlein) {
+		writeErr(w, http.StatusBadRequest, "an open plein, and a band that is not read-only and has a lid")
+		return
+	}
+	if err != nil {
+		adminErr(w, err)
+		return
+	}
+	s.pingNotices(r, told)
+	s.sweepPleinen(clientID(r))
+	s.adminChanged()
+	s.pingPleinList(r, p)
+	writeJSON(w, http.StatusOK, p)
 }

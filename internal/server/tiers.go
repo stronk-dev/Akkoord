@@ -169,9 +169,10 @@ var oudLidRoutes = []string{
 // whether it shows in the directory meanwhile, and asking the operator for
 // another plan (plans.go).
 // Band opheffen (bandclose.go) too: a resting band can be closed, and a
-// closing band is read-only until a lid undoes it.
+// closing band is read-only until a lid undoes it. A resting band may still
+// hand its pleinen to another band (pleinen.go).
 var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory", "POST /api/band/plan/request", "DELETE /api/band/plan/request",
-	"POST /api/band/opheffen", "DELETE /api/band/opheffen"})
+	"POST /api/band/opheffen", "DELETE /api/band/opheffen", "POST /api/pleinen/{id}/handover"})
 
 // lidOnly: band management (invites, approvals, tiers, removal, the band's
 // profile, links, the calendar feed, spaces and connections between bands).
@@ -435,6 +436,7 @@ func (s *server) setMemberTier(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.retier(r, id, false)
+	s.sweepPleinen(clientID(r)) // an aanhang no longer moderates a plein
 	writeJSON(w, http.StatusOK, map[string]any{"tier": req.Tier})
 }
 
