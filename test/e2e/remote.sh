@@ -77,7 +77,14 @@ if [[ ${1-} == --job ]]; then
 fi
 
 cd "$(dirname "$0")/../.."
-pool=${REMOTE:?Set REMOTE to a trusted SSH host, or a list such as hostA,hostB:6}
+# REMOTE, else E2E_REMOTE from the gitignored deploy/deploy.env of the main
+# checkout (so worktrees share it).
+pool=${REMOTE-}
+if [[ -z "$pool" ]]; then
+  envf="$(git rev-parse --path-format=absolute --git-common-dir)/../deploy/deploy.env"
+  [[ -f "$envf" ]] && pool=$(sed -n 's/^E2E_REMOTE=//p' "$envf" | tail -1 | tr -d "\"' ")
+fi
+[[ -n "$pool" ]] || { echo 'Set REMOTE (or E2E_REMOTE in deploy/deploy.env) to a host or a list such as hostA:8,hostB:1' >&2; exit 2; }
 only=${ONLY-}
 shots=${REMOTE_SHOTS:-0}
 mode=${1:-browser}
