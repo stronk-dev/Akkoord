@@ -7,10 +7,10 @@ import { icon } from './icons.ts';
 import { reauth } from './security.ts';
 import { onLive } from './live.ts';
 import { badgePills, bandStateText, type Badge } from './badges.ts';
-import { workerCSS, processingCard, storageCard, type StorageWorker, type PlacementBand, type PlacementReport } from './adminworkers.ts';
+import { workerCSS, machinesLayout, serverCard, processingCard, storageCard, whereRows, type StorageWorker, type PlacementBand, type PlacementReport, type Placement, type JobPlacement, type MachineFacts } from './adminworkers.ts';
 import { drawStemLoad, stemLoadCSS, type StemInfo } from './stemload.ts';
 import { drawPartPolicy, partPolicyCSS } from './partpolicy.ts';
-import { catalogueAdmin } from './catalogueadmin.ts';
+import { catalogueAdmin, catalogueWhere } from './catalogueadmin.ts';
 import { drawServerTab } from './about.ts';
 
 interface Pause { on: boolean; message: string }
@@ -48,7 +48,7 @@ const PAUSES: [string, string, string][] = [
 ];
 const ACTION: Record<string, string> = {
   band_capabilities:'uitzonderingen van band', public_agenda:'openbare agenda', push:'webpush',
-  storage_revoke: 'toegang van opslagwerker ingetrokken', storage: 'opslagkeuze gewijzigd',
+  storage_revoke: 'toegang van opslagmachine ingetrokken', storage: 'opslagkeuze gewijzigd',
   job_retry: 'verwerking opnieuw gestart', parts_policy: 'automatische verwerking van partijen gewijzigd',
   pause: 'pauze aan', unpause: 'pauze uit', access: 'toegang', set: 'instelling', plan: 'plan', plan_delete: 'plan verwijderd',
   band_plan: 'plan van band', band_allow: 'band toegestaan', band_disallow: 'band niet meer toegestaan', band_status: 'status van band',
@@ -79,7 +79,7 @@ ${partPolicyCSS}
 .admwrap button{white-space:normal;min-width:0;max-width:100%;padding-block:6px;line-height:1.25}
 .admwrap button.sm{min-height:38px;padding-inline:12px}
 .admSelect{display:none}
-.admtabs{display:grid;grid-auto-rows:1fr;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
+.admtabs{display:grid;grid-auto-rows:1fr;grid-template-columns:repeat(9,minmax(0,1fr));gap:5px}
 .admtabs button{font-size:14px;padding-inline:4px;min-height:40px}
 .admtabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .admpanel,#admBody,.admabout,.admtable{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-content:start}
@@ -220,7 +220,7 @@ ${partPolicyCSS}
 .admsnap{margin:0;padding-left:20px;display:grid;gap:4px;font-size:14px}
 .admsnap li{overflow-wrap:anywhere}.admsnap li.rep{font-weight:600}
 @container admin (max-width:940px){
-  .admtabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .admtabs{grid-template-columns:repeat(5,minmax(0,1fr))}
 }
 @container admin (max-width:790px){
   .admwrap{padding:14px}
@@ -389,21 +389,15 @@ async function drawTab() {
     case 'moderatie': await (view==='problemen'?drawProblems:view==='pleinen'?drawPleinen:view==='geschiedenis'?drawHistory:drawReports)(panel);break;
     case 'publiek': await (view==='beleid'?drawPolicies(panel):drawServerTab(panel,adm,saved));break;
     case 'logboek': await drawLog(panel);break;
+    case 'machines': await drawMachines(panel);break;
     case 'server': {
-      const shortcuts=[['admWorkers','Werkers'],['admHealth','Status'],['admStorage','Opslag'],['admPartPolicy','Partijen'],['admJobs','Verwerking'],['admCatalogue','Liedjes'],['admAccess','Toegang'],['admPushBox','Meldingen'],['admAgendaBox','Agenda']];
-      panel.innerHTML=`<div class="admrow">${shortcuts.map(([id,label])=>`<button class="sm" data-jump="${id}">${label}</button>`).join('')}</div>
-        <section id="admWorkers"><div class="admrow"><h3 class="grow">Werkers</h3><span class="small">Momentopname · opdrachten voor de beheermachine</span></div>
-          <div class="admgrid"><article class="admcard" id="admCompute">Partijen controleren…</article>
-          <article class="admcard" id="admMirror">Opslag controleren…</article></div></section>
-        <div id="admHealthBox"></div><section class="admcard" id="admStorage"></section><section class="admcard" id="admPartPolicy"></section>
+      const shortcuts=[['admHealth','Status'],['admPartPolicy','Partijen'],['admJobs','Verwerking'],['admCatalogue','Liedjes'],['admAccess','Toegang'],['admPushBox','Meldingen'],['admAgendaBox','Agenda']];
+      panel.innerHTML=`<div class="admrow">${shortcuts.map(([id,label])=>`<button class="sm" data-jump="${id}">${label}</button>`).join('')}${link('Machines','machines',{},'admjump')}</div>
+        <div id="admHealthBox"></div><section class="admcard" id="admPartPolicy"></section>
         <section class="admcard" id="admJobs"></section><div id="admCatalogue"></div><div id="admAccess"></div><div class="admgrid"><div id="admPushBox"></div><div id="admAgendaBox"></div></div>`;
-      panel.addEventListener('click',async e=>{
-        const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-jump],button[data-work]');
+      panel.addEventListener('click',e=>{
+        const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-jump]');
         if(button?.dataset.jump)jump(panel,button.dataset.jump);
-        if(button?.dataset.work){
-          await drawJobs($('admJobs'),button.dataset.work);
-          if(panel.isConnected)jump(panel,'admJobs');
-        }
       });
       const catalogue=catalogueAdmin($('admCatalogue'),adm,saved);
       drawAccess($('admAccess'));
@@ -417,11 +411,9 @@ async function drawTab() {
           updateQueue(panel);
         }
       });
-      await Promise.all([catalogue,drawHealth($('admHealthBox')), drawJobs($('admJobs')), drawStorage($('admStorage')),
+      await Promise.all([catalogue,drawHealth($('admHealthBox')), drawJobs($('admJobs'),params.get('kind')||''),
         drawPartPolicy($('admPartPolicy'),adm,size,()=>{
-          if (!panel.isConnected)return;
-          void drawJobs($('admJobs'));
-          panel.querySelector<HTMLButtonElement>('#admStems button')?.click();
+          if (panel.isConnected) void drawJobs($('admJobs'));
         },band)]);
       if (panel.isConnected) updateQueue(panel);
       break;
@@ -619,7 +611,7 @@ const numeric=(n:number)=>n?n+' MB':'geen limiet';
 const smaller=(a:number,b:number)=>a&&b?Math.min(a,b):a||b||0;
 function ceiling(k:keyof Features) {
   const c=ov!.ceilings;
-  if (k==='parts' && c.parts && !c.parts_online) return 'Werker offline';
+  if (k==='parts' && c.parts && !c.parts_online) return 'Machine offline';
   if (k==='video' && c.media && !c.video) return 'Uit op de server · ffmpeg of ffprobe ontbreekt';
   return c[k]?'':k==='live'?'Nog niet beschikbaar':'Uit op de server';
 }
@@ -721,7 +713,7 @@ async function drawBand(body:HTMLElement,id:number) {
     const choice=b.overrides?.[k];
     const value=b.effective[k];
     const workspace=ov!.ceilings.parts_workspace;
-    const unavailable=k==='parts' && workspace && workspace!==id?'Geen werker voor deze band':ceiling(k);
+    const unavailable=k==='parts' && workspace && workspace!==id?'Geen machine voor deze band':ceiling(k);
     const inherited=capText(plan[k]);
     return `<label class="field"><span>${features[k]}</span><select name="${k}">
       <option value=""${choice==null?' selected':''}>Plan · ${inherited}</option>
@@ -1059,55 +1051,61 @@ function bindStorageAudit(box:HTMLElement) {
       <span>Momentopname van de lokale opnamemap. De controle vergelijkt namen en groottes met het register en verwijdert niets.${issues?' Controleer opnieuw als het kopiëren klaar is.':''}</span>`;
   };
 }
-function storageWorkerCard(w:StorageWorker) {
-  const bytes=(n:number)=>n>=2**40?(n/2**40).toLocaleString('nl-NL',{maximumFractionDigits:2})+' TiB':
-    n>=2**30?(n/2**30).toLocaleString('nl-NL',{maximumFractionDigits:1})+' GiB':Math.ceil(n/2**20)+' MiB';
-  const state=w.revoked?'Toegang ingetrokken':!w.enabled?'Uitgeschakeld':!w.connected?'Geen verbinding':
-    !w.healthy?'Opslag niet beschikbaar':w.missing?'Kopieën ontbreken':w.ready?'Verbonden':'Bestanden controleren';
-  const warning=w.revoked?'Laat de beheerder van de machines de koppeling controleren en nieuwe certificaten uitgeven.':
-    !w.enabled?'Controleer de instellingen op de server.':
-    !w.healthy?'Lokale opnames blijven beschikbaar. Kopiëren gaat verder zodra de opslag terug is.':
-    w.missing?`${w.missing} ontbrekende kopieën. Controleer de schijven. Opruimen wacht op de controle.`:'';
-  const expiring=w.expires && w.expires<Date.now()/1000+30*86400;
-  const expired=w.expires && w.expires<=Date.now()/1000;
-  const trust=w.trust;
-  const renewal=expired?'De certificaten zijn verlopen.':expiring?'Vernieuw de koppeling binnen 30 dagen.':'';
-  const stat=(label:string,value:string)=>`<div><dt class="small">${label}</dt><dd>${value}</dd></div>`;
-  return `<div class="admWorker">
-    <div class="admrow"><b>Opslagwerker</b><span class="admpill ${w.ready?'':'warn'}">${state}</span></div>
-    ${warning?`<p class="small" role="alert">${warning}</p>`:''}
-    ${w.healthy?`<dl>${stat('Beschikbaar',bytes(w.free))}${stat('In gebruik',bytes(w.used))}${stat('Lokale cache',bytes(w.cache)+' / '+bytes(w.limit))}</dl>`:''}
-    ${w.unknown?`<p class="small">${w.unknown} onbekende bestanden blijven staan.</p>`:''}
-    <p class="small">${storageProtection(w)}</p>
-    ${renewal?`<p class="small" role="alert">${renewal} Voer <code>make storage ACTION=renew</code> uit op de beheermachine.</p>`:''}
-    ${trust?`<details data-trust ${expiring?'open':''}>
-      <summary>Vertrouwen en certificaten · ${expired?'verlopen':'geldig tot '+day(w.expires)}</summary>
-      <p class="small">${w.connected?'Verbonden met wederzijdse controle via TLS 1.3.':'Geen actieve verbinding.'} Akkoord accepteert alleen het gekoppelde certificaat vanaf het ingestelde adres.</p>
-      <dl>${stat('Akkoord tot',day(trust.app_expires))}${stat('Werker tot',day(trust.worker_expires))}</dl>
-      <p class="small">Vingerafdruk werker (SHA-256)<code class="admPin">${esc(trust.fingerprint)}</code>Vergelijk met <code>worker_sha256</code> in <code>make storage</code>.</p>
-      <p class="small">Bij een gekoppelde uitrol vernieuwt Akkoord beide certificaten zodra er minder dan 30 dagen over zijn. Zonder uitrol kun je <code>make storage ACTION=renew</code> inplannen op de beheermachine.</p>
-    </details>`:w.expires?`<p class="small">Certificaat geldig tot ${day(w.expires)}.</p>`:''}
-    <div class="admrow"><span class="small">${w.seen?'Laatste contact · '+day(w.seen):'Nog geen contact'}</span>
-      ${w.session?'<button type="button" class="sm" data-revoke>Toegang intrekken</button>':''}</div>
-  </div>`;
+// The Machines page reads the same snapshots as the detailed boxes, also
+// after a retry or revocation. Each box reports what it loaded; the machine
+// cards and "Wat staat waar" redraw from that, so an open storage or catalogue
+// preview, a pending placement choice and an open device profile stay intact.
+const snapshots=new WeakMap<HTMLElement,MachineFacts>();
+function observe(from:HTMLElement|null, value:MachineFacts) {
+  const panel=from?.closest<HTMLElement>('.admpanel');
+  if(!panel?.isConnected)return;
+  const facts={...snapshots.get(panel),...value};
+  snapshots.set(panel,facts);
+  if(!panel.querySelector('#admMachines'))return;
+  const label=(k:string)=>jobLabels[k]||k;
+  const band=facts.health?.bands?.find(b=>b.id===facts.health?.stems_worker?.workspace)?.name;
+  panel.querySelector('#admThis')!.innerHTML=serverCard(facts,label,size,ago);
+  panel.querySelector('#admCompute [data-summary]')!.innerHTML=processingCard(facts,label,band);
+  panel.querySelector('#admMirror')!.innerHTML=storageCard(facts,storageSize);
+  panel.querySelector('[data-where-rows]')!.innerHTML=whereRows(facts,size,ago);
 }
-// Read the same snapshots as the detailed views, including after a retry
-// or revocation. Keep pending choices and open profiles intact.
-const snapshots=new WeakMap<HTMLElement,{health?:Health|null;placement?:PlacementReport|null}>();
-function observe(panel:HTMLElement|null, value:{health?:Health|null;placement?:PlacementReport|null}) {
-  if(!panel?.isConnected || !panel.querySelector('#admWorkers'))return;
-  const snapshot={...snapshots.get(panel),...value};
-  snapshots.set(panel,snapshot);
-  const {health:h,placement:s}=snapshot;
-  if(h!==undefined) {
-    const name=h?.bands?.find(b=>b.id===h.stems_worker?.workspace)?.name;
-    panel.querySelector('#admCompute')!.innerHTML=h?processingCard(h,name,s?.space.paused):'Verwerkingsstatus laden lukte niet.';
-  }
-  if(s!==undefined)panel.querySelector('#admMirror')!.innerHTML=s?storageCard(s,storageSize):'Opslagstatus laden lukte niet.';
+
+// ---------- Beheer → Machines ----------
+async function drawMachines(panel:HTMLElement) {
+  panel.innerHTML=machinesLayout();
+  panel.addEventListener('click',async e=>{
+    const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-jump],button[data-revoke]');
+    if(button?.dataset.jump)jump(panel,button.dataset.jump);
+    if(!button?.hasAttribute('data-revoke'))return;
+    const worker=snapshots.get(panel)?.placement?.worker;
+    if(!worker?.session)return;
+    if(!await modal({title:'Toegang intrekken?',note:'De opslagmachine wordt direct losgekoppeld. Bestanden blijven bewaard. Alleen de beheerder van de machines kan de verbinding herstellen.',ok:'Toegang intrekken'})) return;
+    if(!button.isConnected)return;
+    button.disabled=true;
+    const r=await adm('POST','/api/admin/storage/revoke',{session:worker.session});
+    if(!r.ok) toast('Controleer de koppeling op de server. Intrekken kon niet worden bevestigd.',7000,'shake');
+    else toast('Toegang ingetrokken.');
+    const box=$('admStorage');
+    if(box&&panel.contains(box))await drawStorage(box,Number(box.querySelector<HTMLSelectElement>('[name=band]')?.value)||0);
+  });
+  const health=async()=>{
+    const r=await adm<Health>('GET','/api/admin/health');
+    observe(panel,{health:r.ok?r.j:null});
+    return r.ok?r.j:null;
+  };
+  const load=async()=>{
+    const h=await health();
+    const box=panel.querySelector<HTMLElement>('#admLoad');
+    if(!h||!box||!(h.stems||h.stems_queue))return;
+    box.hidden=false;
+    drawStemLoad(box,h,health);
+  };
+  await Promise.all([load(),drawStorage($('admStorage')),drawPlacement($('admPlacement')),
+    catalogueWhere($('admCatWhere'),adm,saved,where=>observe(panel,{catalogue:where}))]);
 }
 async function drawStorage(box:HTMLElement, band=0, fixed=false) {
   const r=await adm<PlacementReport>('GET','/api/admin/storage');
-  if(!fixed)observe(box.parentElement,{placement:r.ok?r.j:null});
+  if(!fixed)observe(box,{placement:r.ok?r.j:null});
   if(!r.ok){box.textContent='Opnameopslag laden lukte niet.';return}
   const data=r.j;
   const {space, transfers:t,worker}=data;
@@ -1128,7 +1126,7 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
     <progress aria-label="${label} gecontroleerd" max="${Math.max(bytes,1)}" value="${verifiedBytes}"></progress>
     <span class="small">${verified} van ${total} gecontroleerd · ${storageSize(verifiedBytes)}</span></div>`;
   const labels:Record<string,string>=worker?
-    {local:'Alleen lokaal','local+s3':'Lokaal + kopie bij werker',s3:'Alleen bij werker'}:
+    {local:'Alleen lokaal','local+s3':'Lokaal + kopie op de opslagmachine',s3:'Alleen op de opslagmachine'}:
     {local:'Alleen lokaal','local+s3':'Lokaal + kopie in S3',s3:'Alleen S3','s3+local':'S3 + lokale kopie'};
   const pick=(key:string,inherit=false)=>`<label class="small"><span>${inherit?'Opslag voor deze band':'Standaardopslag'}</span><select name="policy">
     ${inherit?`<option value="" ${worker&&!worker.session?"disabled":""}>Standaard · ${labels[data.default]}</option>`:''}
@@ -1137,13 +1135,12 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
   box.innerHTML=`<div class="admrow"><h3>${icon('wave')} Opslag van opnames</h3><button class="sm" data-refresh>Vernieuwen</button></div>
     <p class="small" data-space>${space.known?size(space.free)+' vrij':'Vrije ruimte onbekend'} · ${size(space.reserve)} reserve · ${size(space.pending)} voor lopende uploads</p>
     ${space.paused?'<p role="alert">Weinig schijfruimte. Verwerking wacht tot er weer ruimte is. Maak ruimte vrij voor nieuwe uploads.</p>':''}
-    ${worker?storageWorkerCard(worker):''}
-    ${(worker||data.s3)&&totals('Total')?`<h4>${worker?'Bij de werker':'In S3'} · ${fixed?'deze band':'alle bands'}</h4>
+    ${(worker||data.s3)&&totals('Total')?`<h4>${worker?'Op de opslagmachine':'In S3'} · ${fixed?'deze band':'alle bands'}</h4>
     <div class="admStorageUsage">
     ${copies('Originelen',totals('Total'),totals('Remote'),totals('OriginalBytes'),totals('RemoteBytes'))}
     ${copies('Partijen',totals('Sets'),totals('RemoteSets'),totals('PartBytes'),totals('RemotePartBytes'))}
     </div><p class="small">Lokale bestanden · ${storageSize(totals('LocalBytes','LocalPartBytes'))} aan originelen en partijen. De telling omvat ook opnames die alleen lokaal blijven.</p>`:''}
-    ${worker?`<p class="small">Bij een dubbele kopie speelt Akkoord eerst het lokale bestand af. De cache is tijdelijke ruimte voor afspelen via de werker.${!worker.remote_only?' Alleen bij de werker opslaan is uitgeschakeld op de Akkoord-server.':''}</p>`:''}
+    ${worker?`<p class="small">Bij een dubbele kopie speelt Akkoord eerst het lokale bestand af. De cache is tijdelijke ruimte voor afspelen via de opslagmachine.${!worker.remote_only?' Alleen op de opslagmachine opslaan is uitgeschakeld op de Akkoord-server.':''}</p>`:''}
     ${worker||data.s3||t.queued+t.waiting+t.running?`<p class="small">Kopieën · ${t.running} bezig · ${t.queued} in de wachtrij · ${t.waiting} wachten op een nieuwe poging</p>`:''}
     ${problems.length?`<p class="small" role="alert">Kopiëren mislukt · ${problems.join(' · ')}. Controleer de opslag en probeer het opnieuw bij Verwerking.</p>`:''}
     <p class="small">${worker||data.s3?'De keuze geldt voor originelen en partijen van alle opnames. Wie ze kan beluisteren in Akkoord blijft gelijk. Luisterkopieën blijven lokaal. Akkoord controleert de nieuwe kopie voordat de vorige verdwijnt.':'S3 is niet ingesteld op deze server. De luisterkopieën blijven altijd lokaal.'}</p>
@@ -1161,16 +1158,6 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
   }
   const current=()=>Number(one?.querySelector<HTMLSelectElement>('[name=band]')?.value)||0;
   box.querySelector<HTMLButtonElement>('[data-refresh]')!.onclick=()=>void drawStorage(box,current(),fixed);
-  const revoke=box.querySelector<HTMLButtonElement>('[data-revoke]');
-  if(revoke&&worker) revoke.onclick=async()=>{
-    if(!await modal({title:'Toegang intrekken?',note:'De opslagwerker wordt direct losgekoppeld. Bestanden blijven bewaard. Alleen de beheerder van de machines kan de verbinding herstellen.',ok:'Toegang intrekken'})) return;
-    if(!revoke.isConnected)return;
-    revoke.disabled=true;
-    const r=await adm('POST','/api/admin/storage/revoke',{session:worker.session});
-    if(!r.ok) toast('Controleer de koppeling op de server. Intrekken kon niet worden bevestigd.',7000,'shake');
-    else toast('Toegang ingetrokken.');
-    await drawStorage(box,current(),fixed);
-  };
   const bind=(form:HTMLFormElement,id:number,initial:string)=>{
     const choice=form.querySelector<HTMLSelectElement>('[name=policy]')!, button=form.querySelector('button')!;
     choice.onchange=()=>{button.disabled=choice.value===initial};
@@ -1197,17 +1184,16 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
     const b=data.bands.find(b=>b.id===current())!;
     one.querySelector('div')!.innerHTML=pick(b.override,true);
     bind(one,b.id,b.override);
-    box.querySelector('[role=status]')!.textContent=`${b.Total} ${b.Total===1?'opname':'opnames'} · ${b.Local} lokaal · ${b.Remote} gecontroleerd ${worker?'bij de werker':'in S3'}`+(b.Failed?` · ${b.Failed} mislukt, zie Verwerking`:'');
+    box.querySelector('[role=status]')!.textContent=`${b.Total} ${b.Total===1?'opname':'opnames'} · ${b.Local} lokaal · ${b.Remote} gecontroleerd ${worker?'op de opslagmachine':'in S3'}`+(b.Failed?` · ${b.Failed} mislukt, zie Verwerking`:'');
   };
   one.querySelector<HTMLSelectElement>('[name=band]')!.onchange=show;
   show();
 }
 
 interface Job { id:number; kind:string; state:string; band:string; since:number; attempt:number; retry:boolean; runner?:string; reason?:string }
-interface Placement { kind:string; mode:'app'|'auto'|'worker'; fallback_s:number; rev:number; queued:number; leased:number; failed:number }
-const runnerLabels:Record<string,string> = { local:'Deze server', worker:'Verwerker', stems:'Verwerker', storage:'Deze server', 'fake-parts':'Deze server' };
+const runnerLabels:Record<string,string> = { local:'Deze server', worker:'Bewerkingsmachine', stems:'Bewerkingsmachine', storage:'Deze server', 'fake-parts':'Deze server' };
 const reasonLabels:Record<string,string> = { decode:'bestand kon niet gelezen worden', input:'bestand kon niet gelezen worden', encode:'kopie maken mislukte', gpu:'videokaart', disk:'schijf vol', timeout:'duurde te lang', cancelled:'geannuleerd' };
-const modeLabels:Record<Placement['mode'],string> = { app:'Deze server', auto:'Verwerker, anders deze server', worker:'Alleen verwerker' };
+const modeLabels:Record<Placement['mode'],string> = { app:'Deze server', auto:'Machine, anders deze server', worker:'Alleen op een machine' };
 const fallbacks=[30,60,120,300,600,1800];
 const secs=(n:number)=>n<60?`${n} s`:`${Math.round(n/60)} min`;
 const jobLabels:Record<string,string> = {
@@ -1224,21 +1210,21 @@ const jobHelp:Record<string,string> = {
   publish: 'Maakt van gekozen hoofdstukken losse takes die de band kan beluisteren.',
   align: 'Schat waar de secties en regels van het liedje in de opname vallen, als voorstel voor Uitlijnen.',
   'align-vocal': 'Gebruikt de zangpartij om de regels van het liedje preciezer op de opname te leggen.',
-  parts: 'Splitst een opname in partijen (zang, drums, bas, rest) met het AI-model op de verwerker.',
+  parts: 'Splitst een opname in partijen (zang, drums, bas, rest) met het AI-model op de bewerkingsmachine.',
   storage: 'Kopieert een opname naar de tweede opslag en controleert of de kopie klopt.',
   mprep: 'Draait een foto of video recht, verkleint hem en haalt locatiegegevens weg.',
   mstream: 'Maakt een videokopie die op elke telefoon en browser afspeelt.',
 };
-// Why a kind cannot move to the processing worker (yet).
+// Why a kind cannot move to the processing machine (yet).
 const stayReason:Record<string,string> = {
   probe: 'Draait waar het bestand binnenkomt: leest alleen het begin van het bestand.',
-  short: 'Kan nog niet naar de verwerker; volgt later.',
-  chapter: 'Kan nog niet naar de verwerker; volgt later.',
-  publish: 'Kan nog niet naar de verwerker; volgt later.',
+  short: 'Kan nog niet naar een machine; volgt later.',
+  chapter: 'Kan nog niet naar een machine; volgt later.',
+  publish: 'Kan nog niet naar een machine; volgt later.',
   align: 'Blijft voorlopig op deze server.',
   'align-vocal': 'Blijft voorlopig op deze server.',
   mprep: 'Blijft op deze server: foto’s en video’s met locatiegegevens gaan niet naar een andere machine.',
-  mstream: 'Kan later naar een verwerker met videokaart.',
+  mstream: 'Kan later naar een machine met videokaart.',
 };
 const states:Record<string,string> = { failed: 'Mislukt', queued: 'Wacht', leased: 'Bezig', done: 'Klaar' };
 
@@ -1248,7 +1234,7 @@ function updateQueue(panel: HTMLElement) {
   if (!ov) return;
   const c=ov.ceilings;
   const w=snapshots.get(panel.closest<HTMLElement>('.admpanel')!)?.health?.stems_worker;
-  const detail=w?.paused?'werker gepauzeerd':w?.stale?'contact verlopen':w?.model==='missing'?'model ontbreekt':w?.model==='failed'?'modelcontrole mislukt':'werker offline';
+  const detail=w?.paused?'machine gepauzeerd':w?.stale?'contact verlopen':w?.model==='missing'?'model ontbreekt':w?.model==='failed'?'modelcontrole mislukt':'machine offline';
   const reason=!c.parts?'Partijen staan uit op de server':!c.parts_online?'Partijen wachten · '+detail:'';
   for (const note of panel.querySelectorAll<HTMLElement>('[data-parts-queue]')) {
     note.hidden=!reason;
@@ -1261,21 +1247,21 @@ function updateQueue(panel: HTMLElement) {
 
 // Where each kind may run: one select per kind, saved on change with its revision.
 async function drawPlacement(box: HTMLElement) {
-  const r = await adm<{kinds:Placement[]; worker:string[]; supported:string[]}>('GET', '/api/admin/job-placement');
+  const r = await adm<JobPlacement>('GET', '/api/admin/job-placement');
+  observe(box,{jobs:r.ok?r.j:null});
   if (!box.isConnected) return;
   if (!r.ok) { box.innerHTML='<p class="small">Plaatsing laden lukte niet.</p>'; return }
   const {kinds, worker, supported} = r.j;
   const can = worker.map(k=>jobLabels[k]||k);
-  box.innerHTML = `<h4>Waar draait wat</h4>
-    <p class="small" data-worker-kinds>${can.length?`Verwerker kan nu: ${esc(can.join(' · '))}.`:'Geen verwerker die bewerkingen aanbiedt. Alles draait op deze server.'}</p>
+  box.innerHTML = `<p class="small" data-worker-kinds>${can.length?`Bewerkingsmachine kan nu: ${esc(can.join(' · '))}.`:'Geen machine die bewerkingen aanbiedt. Alles draait op deze server.'}</p>
     ${kinds.map(p=>`<div class="admplace" data-kind="${esc(p.kind)}">
       <span class="admplacename"><b>${esc(jobLabels[p.kind]||p.kind)}</b>${jobHelp[p.kind]?`<span class="small" data-help>${esc(jobHelp[p.kind])}</span>`:''}</span>
       ${supported.includes(p.kind)?`<select aria-label="Plaats voor ${esc(jobLabels[p.kind]||p.kind)}" data-mode>${(Object.keys(modeLabels) as Placement['mode'][]).map(m=>`<option value="${m}"${m===p.mode?' selected':''}>${esc(modeLabels[m])}</option>`).join('')}</select>
       <span class="admfb"><select aria-label="Terugvallen na" data-fallback${p.mode==='auto'?'':' hidden'}>${[...new Set([...fallbacks,p.fallback_s])].sort((a,b)=>a-b).map(n=>`<option value="${n}"${n===p.fallback_s?' selected':''}>Terugvallen na ${secs(n)}</option>`).join('')}</select></span>`
-      :`<span class="admstay" data-stay><b>Deze server</b><span class="small">${esc(stayReason[p.kind]||'Kan niet naar de verwerker.')}</span></span><span></span>`}
+      :`<span class="admstay" data-stay><b>Deze server</b><span class="small">${esc(stayReason[p.kind]||'Kan niet naar een machine.')}</span></span><span></span>`}
       <span class="small">${p.queued} wacht · ${p.leased} bezig · ${p.failed} mislukt</span>
     </div>`).join('')}
-    <p class="small">Wijzigen raakt lopende taken niet. Partijen draaien altijd op de verwerker.</p>`;
+    <p class="small">Wijzigen raakt lopende taken niet. Partijen draaien altijd op de bewerkingsmachine.</p>`;
   for (const row of box.querySelectorAll<HTMLElement>('.admplace')) {
     if (row.querySelector('[data-stay]')) continue;
     const p = kinds.find(k=>k.kind===row.dataset.kind)!;
@@ -1284,7 +1270,7 @@ async function drawPlacement(box: HTMLElement) {
       let body:any = {mode:mode.value, fallback_s:Number(fb.value), rev:p.rev};
       let res = await adm<any>('PUT', '/api/admin/job-placement/'+encodeURIComponent(p.kind), body);
       if (res.status===409 && res.j?.confirm) {
-        const ok = await modal({title:'Alleen de verwerker?', icon:'warn', note:'Deze taken wachten tot de verwerker ze kan doen. Musici zien dat het wacht.', ok:'Toch instellen'});
+        const ok = await modal({title:'Alleen op een machine?', icon:'warn', note:'Deze taken wachten tot een machine ze kan doen. Musici zien dat het wacht.', ok:'Toch instellen'});
         if (ok!=='ok' && ok!==true) { void drawPlacement(box); return }
         res = await adm<any>('PUT', '/api/admin/job-placement/'+encodeURIComponent(p.kind), {...body, confirm:true});
       }
@@ -1307,11 +1293,9 @@ async function drawJobs(body: HTMLElement, kind=body.dataset.kind||'') {
   </div>`).join('') : '';
   body.innerHTML = `<div class="admrow"><h3 class="grow">${icon('list')} Verwerking</h3>
       <select aria-label="Taken tonen"><option value="">Alle taken</option><option value="parts">Partijen</option><option value="storage">Opslag</option></select><button class="sm" data-refresh>Vernieuwen</button></div>
-    <div id="admPlacement" class="admplacement"></div>
     <div aria-live="polite">${rows || `<p class="small">${r.ok ? 'Nog geen taken.' : 'Laden lukte niet.'}</p>`}</div>
     ${r.ok && r.j.length === 50 ? '<p class="small">Maximaal 50 taken. Mislukte taken staan bovenaan.</p>' : ''}`;
   updateQueue(body);
-  void drawPlacement(body.querySelector<HTMLElement>('#admPlacement')!);
   const selector=body.querySelector('select')!;
   selector.value=kind;
   selector.onchange=()=>void drawJobs(body,selector.value);
@@ -1329,7 +1313,7 @@ async function drawJobs(body: HTMLElement, kind=body.dataset.kind||'') {
 
 async function drawHealth(body: HTMLElement) {
   const r = await adm<Health>('GET', '/api/admin/health');
-  observe(body.parentElement,{health:r.ok?r.j:null});
+  observe(body,{health:r.ok?r.j:null});
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
   const h = r.j, b = h.backup;
   const disk = (label: string, d: Disk, hint: string) => `<div class="admcard" id="admDisk-${d===h.db?'db':d===h.media?'media':'recordings'}"><h3>${esc(label)}</h3><p><b>${size(d.bytes)}</b>${d.path ? ` <span class="small">(${esc(d.path)})</span>` : ''}</p>
@@ -1337,7 +1321,7 @@ async function drawHealth(body: HTMLElement) {
   const backup = !b.configured ? `<p>Niet ingesteld.</p><p class="small">Start de server met <code>-backup-stamp /pad/naar/laatste-backup</code> en laat je back-up (Litestream, rsync van opnames en media) dat bestand aanraken na elke geslaagde run (<code>touch</code>). Dan zie je hier hoe oud de laatste is.</p>`
     : b.missing ? `<p><b>${icon('warn')} Nog nooit</b></p><p class="small">Het stempelbestand bestaat (nog) niet. Draait de back-up wel?</p>`
     : `<p><b>${b.stale ? icon('warn') + ' ' : ''}${ago(b.age ?? 0)} geleden</b> <span class="small">(${day(b.at)})</span></p>${b.stale ? `<p class="small">Ouder dan ${Math.round(b.stale_after / 3600)} uur: kijk of de back-up nog draait.</p>` : '<p class="small">In orde.</p>'}`;
-  body.innerHTML = `${h.stems || h.stems_queue ? '<section class="admcard" id="admStems"></section>' : ''}<section><h3>${icon('device')} Server</h3><p class="small">Een momentopname; herlaad dit tabblad voor nieuwe cijfers. Er gaat niets naar buiten.</p></section>
+  body.innerHTML = `<section><h3>${icon('device')} Server</h3><p class="small">Een momentopname; herlaad dit tabblad voor nieuwe cijfers. Er gaat niets naar buiten. Wat elke machine bewaart en maakt staat bij ${link('Machines','machines')}.</p></section>
     <div class="admgrid" id="admHealth">
       <div class="admcard"><h3>Akkoord</h3><p>Versie <b id="admVersion">${esc(h.version)}</b></p><p class="small">Draait sinds ${day(h.started)} (${ago(h.uptime)}) · Go ${esc(h.go)} · ffmpeg ${h.ffmpeg ? 'aan' : 'uit'}</p></div>
       <div class="admcard${b.configured && !b.stale ? '' : ' on'}" id="admBackup" data-stale="${!!b.stale}"><h3>${icon('archive')} Laatste back-up</h3>${backup}</div>
@@ -1353,12 +1337,6 @@ async function drawHealth(body: HTMLElement) {
     }
   }
   syncWorker(h);
-  if (h.stems || h.stems_queue) drawStemLoad(body.querySelector<HTMLElement>('#admStems')!, h, async () => {
-    const status = await adm<Health>('GET', '/api/admin/health');
-    observe(body.parentElement,{health:status.ok?status.j:null});
-    if (status.ok) syncWorker(status.j);
-    return status.ok ? status.j : null;
-  });
 }
 
 // ---------- browser notifications (push.go) ----------

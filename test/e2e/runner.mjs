@@ -116,6 +116,11 @@ const JOBS = {
   gig:            { est: 45,  setup: c => [c.newBand('Gigband')] },
   // Passkeys need a domain: localhost and -public-url.
   signin:         { est: 28,  host: 'localhost', server: c => ['-public-url', c.base], setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, c.direct(1), c.direct(1), k, c.direct(2), c.db] } },
+  // Beheer → Machines: the loopback stems listener plus the stand-in catalogue worker.
+  machines:       { est: 15, server: c => {
+    writeFileSync(c.db+'.token', randomBytes(32).toString('hex'), {mode:0o600});
+    return ['-stems-listen','127.0.0.1:'+(+new URL(c.base).port+1),'-stems-token-file',c.db+'.token','-fake-catalogue-worker'];
+  }, setup: c => [c.newBand('Machineband'), c.bin, c.db] },
   // A stand-in storage worker that offers the catalogue, synthetic downloads.
   catworker:      { est: 30, server: ['-fake-catalogue-worker'], setup: c => [c.newBand('Zoekband'), c.bin, c.db] },
   // A fresh server: no admin yet; pauses and the access mode stay here.

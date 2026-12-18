@@ -42,7 +42,8 @@ test('a fresh server: keyless sources make song lookup Aan; extras are listed wi
   assert.equal(j.publiek.state, 'uit');
   assert.equal(j.publiek.action.label, 'Contact invullen');
   assert.equal(j.partijen.state, 'uit');
-  assert.equal(j.partijen.items[0].need, 'werker');
+  assert.equal(j.partijen.items[0].need, 'machine');
+  assert.match(j.partijen.action.to, /tab=machines&focus=admCompute/);
   for (const x of Object.values(j)) assert.match(x.action.to, /^\/beheer\?tab=\w+&focus=adm/);
 });
 
@@ -82,7 +83,7 @@ test('a dataset that does not fit opens the disk status and says what to free', 
   assert.match(item(byId(f).akkoorden, 'ChoCo').note, /vrije ruimte onbekend/);
 });
 
-test('enabled datasets, a paired worker and a paused processor are reported honestly', () => {
+test('enabled datasets, a paired storage machine and a paused processing machine are reported honestly', () => {
   const f = fresh();
   f.catalogue!.config.chordonomicon = true;
   f.catalogue!.config.choco = true;
@@ -93,7 +94,8 @@ test('enabled datasets, a paired worker and a paused processor are reported hone
   const j = byId(f);
   assert.ok(item(j.akkoorden, 'ChoCo').on);
   assert.match(item(j.akkoorden, 'Chordonomicon').note, /wacht op de eerste download/);
-  assert.equal(item(j.opnames, 'Opslagwerker').on, false);
+  assert.equal(item(j.opnames, 'Opslagmachine').on, false);
+  assert.match(item(j.opnames, 'Opslagmachine').to, /tab=machines&focus=admMirror/);
   assert.equal(j.partijen.state, 'uit');
   assert.match(j.partijen.items[0].note!, /Gepauzeerd/);
 });
@@ -113,10 +115,20 @@ test('datasets follow where the catalogue lives', () => {
   f.catalogue!.location = {where: 'worker', worker: {free: 100*GB, datasets: [{id: 'choco', rows: 1200, running: false}]}};
   const choco = item(byId(f).akkoorden, 'Akkoorden uit ChoCo');
   assert.equal(choco.on, true);
-  assert.match(choco.note!, /bij de opslagwerker/);
-  assert.match(item(byId(f).liedjes, 'Lokale MusicBrainz-index').note!, /vrij · bij de opslagwerker · past/);
+  assert.match(choco.note!, /op de opslagmachine/);
+  assert.match(item(byId(f).liedjes, 'Lokale MusicBrainz-index').note!, /vrij · op de opslagmachine · past/);
   f.catalogue!.location = {where: 'off'};
   const off = item(byId(f).akkoorden, 'Akkoorden uit ChoCo');
   assert.equal(off.on, false);
   assert.equal(off.action, 'Plek kiezen');
+  assert.match(off.to, /tab=machines&focus=admCatWhere/);
+});
+
+test('Beheer speaks of machines, never of workers', async () => {
+  const {readFileSync} = await import('node:fs');
+  for (const name of ['beheer', 'adminworkers', 'admindashboard', 'serversetup', 'catalogueadmin', 'stemload', 'partpolicy']) {
+    const src = readFileSync(new URL(`./${name}.ts`, import.meta.url), 'utf8');
+    // Only Dutch strings count: identifiers such as stems_worker stay.
+    assert.doesNotMatch(src, /werker/i, name);
+  }
 });

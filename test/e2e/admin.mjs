@@ -433,7 +433,7 @@ try {
       ['mensen','mensen','#admAcctQ'],['aanvragen','mensen&view=aanvragen&category=all','#admReqs'],
       ['uitnodigingen','mensen&view=uitnodigingen','#admHeld'],['moderatie','moderatie','#admReports'],
       ['problemen','moderatie&view=problemen','#admProbs'],['pleinen','moderatie&view=pleinen','#admPlein'],
-      ['geschiedenis','moderatie&view=geschiedenis','#admModLog'],['server','server','#admHealth'],
+      ['geschiedenis','moderatie&view=geschiedenis','#admModLog'],['machines','machines','#admThis dl'],['server','server','#admHealth'],
       ['publiek','publiek','#admAbout'],['beleid','publiek&view=beleid','[data-policy=privacy]'],
       ['logboek','logboek','#admLog']]) {
       await A.go('/beheer?tab='+query);
