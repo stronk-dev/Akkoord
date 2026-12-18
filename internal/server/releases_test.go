@@ -91,6 +91,11 @@ func TestReleaseVisibility(t *testing.T) {
 	}
 	id := relID(rel)
 	page := "/api/releases/" + id
+	var tv struct{ Release int64 }
+	a.do("GET", "/api/recordings/"+itoa(f.take), nil, &tv)
+	if itoa(tv.Release) != id {
+		t.Fatalf("the take's view names release %d, want %s", tv.Release, id)
+	}
 	code, again := f.release(map[string]any{"recording": f.take, "audience": "scene"})
 	if code != 409 || again["release"] == nil {
 		t.Fatalf("a second live release of one take = %d %v", code, again)

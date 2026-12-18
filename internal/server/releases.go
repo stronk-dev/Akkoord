@@ -502,13 +502,10 @@ func squareJPEG(b []byte, px int) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// releaseChanged: the band's lists and the take's menu refresh.
-func (s *server) releaseChanged(r *http.Request, rec int64) {
-	ws := member(r).Workspace.ID
-	s.hub.publish(ws, liveEvent{Type: "changed", Topic: "releases", Client: clientID(r)})
-	if rec != 0 {
-		s.hub.publish(ws, liveEvent{Type: "changed", Topic: "recordings", Client: clientID(r)})
-	}
+// releaseChanged: the band's release lists may refresh (the take's menu
+// reads its release when it is opened).
+func (s *server) releaseChanged(r *http.Request, _ int64) {
+	s.hub.publish(member(r).Workspace.ID, liveEvent{Type: "changed", Topic: "releases", Client: clientID(r)})
 }
 
 // visibleRelease: release {id} when the caller may see it (else 404).

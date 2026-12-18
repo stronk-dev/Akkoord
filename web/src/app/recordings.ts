@@ -1989,6 +1989,7 @@ async function action(b: HTMLElement, a: string, i: number) {
       const rel = await releaseDialog({ id: c.id, name: takeLine(nameOf(c)), day: c.day, own_work: !!c.own_work || c.band_page === 'public' }, undefined, await coversAllowed());
       if (!rel) return;
       c.release = rel.id;
+      if (cur && cur.id === c.id) cur.release = rel.id; // the library may have reloaded meanwhile
       drawMain(); break;
     }
     case 'bpadd': case 'bppub': case 'bpdel': {
