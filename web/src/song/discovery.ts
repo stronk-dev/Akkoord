@@ -1,10 +1,11 @@
 // Candidate matching is deliberately conservative. A title alone does not
 // identify a performance, and durations on compilations can be misleading.
 import { mediaOf } from './media.ts';
-import { parseSong } from './parse.ts';
+import { parseSong, linkParts, type Song } from './parse.ts';
 export interface Hit {
   title:string; artist:string; source:string; album?:string; year?:number; duration?:number;
   isrc?:string; deezer?:number; spotify?:string; youtube?:string; cover?:string; art?:string;
+  mbid?:string; via?:string; match?:'zeker'|'waarschijnlijk';
 }
 export interface Progression {
   id:string; source:string; artist:string; title:string; spotify?:string; chords:string[]; license:string;
@@ -26,15 +27,53 @@ export function safeURL(raw:string) {
   if(!/^https?:\/\/\S+$/i.test(raw)||raw.length>2048)return '';
   try{const u=new URL(raw);return !u.username&&!u.password?raw:''}catch{return ''}
 }
+/** A Deezer track link (any language path) -> its numeric id, or 0. */
+export function deezerID(raw:string){
+  try{
+    const u=new URL(safeURL(raw.trim()));
+    const m=/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?track\/(\d{1,16})\/?$/.exec(u.pathname);
+    const id=m&&u.protocol==='https:'&&/^(www\.)?deezer\.com$/.test(u.hostname)?Number(m[1]):0;
+    return Number.isSafeInteger(id)&&id>0?id:0;
+  }catch{return 0}
+}
+export const deezerURL=(id:number)=>Number.isSafeInteger(id)&&id>0?'https://www.deezer.com/track/'+id:'';
 // Never forward a share token, playlist, timestamp or tracking parameters.
 export function trackURL(raw:string) {
   const m=mediaOf(safeURL(raw));
   return m?.kind==='youtube' ? 'https://www.youtube.com/watch?v='+m.id :
-    m?.kind==='spotify'&&m.type==='track' ? 'https://open.spotify.com/track/'+m.id : '';
+    m?.kind==='spotify'&&m.type==='track' ? 'https://open.spotify.com/track/'+m.id : deezerURL(deezerID(raw));
 }
 export function linksFor(hit:Hit, existing=''){
-  const seen=new Set(existing.split('\n').map(trackURL));
-  return [hit.spotify,hit.youtube].map(u=>trackURL(u||'')).filter(u=>!!u&&!seen.has(u));
+  const seen=new Set(existing.split('\n').map(l=>trackURL(linkParts(l).url)));
+  return [hit.spotify,hit.youtube,deezerURL(hit.deezer||0)].map(u=>trackURL(u||'')).filter(u=>!!u&&!seen.has(u));
+}
+/** "NL-A1X-26-00001" / "nla1x2600001" -> "NLA1X2600001", or '' when not an ISRC. */
+export function isrcOf(raw=''){
+  const v=raw.replace(/[\s-]/g,'').toUpperCase();
+  return /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(v)?v:'';
+}
+export function mbidOf(raw=''){
+  const v=raw.trim().toLowerCase();
+  return /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v)?v:'';
+}
+/** "Bronnen: geen": the band never wants this song looked up at a music service. */
+export const noLookup=(song:Song)=>/^(geen|nee|none|no)$/i.test((song.meta.sources||'').trim());
+/**
+ * The provider ids a song's text carries, for an id lookup (never a title
+ * search). Only the first link of each service counts: it is the main one.
+ */
+export function songIDs(song:Song){
+  const ids:{isrc?:string;mbid?:string;spotify?:string;youtube?:string;deezer?:number}={};
+  const isrc=isrcOf(song.meta.isrc), mbid=mbidOf(song.meta.musicbrainz);
+  if(isrc)ids.isrc=isrc;
+  if(mbid)ids.mbid=mbid;
+  for(const line of (song.meta.link||'').split('\n')){
+    const url=linkParts(line).url, m=mediaOf(safeURL(url));
+    if(m?.kind==='youtube')ids.youtube??=m.id;
+    else if(m?.kind==='spotify'&&m.type==='track'&&/^[A-Za-z0-9]{22}$/.test(m.id))ids.spotify??=m.id;
+    else if(deezerID(url))ids.deezer??=deezerID(url);
+  }
+  return ids;
 }
 export function coverURL(url:string){
   return /^https:\/\/coverartarchive\.org\/(?:release|release-group)\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/front$/i.test(url)?url:'';

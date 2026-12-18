@@ -336,5 +336,27 @@ try {
     findCalls[0].url==='https://open.spotify.com/track/0123456789012345678901' &&
     !!document.querySelector('#imHits button')`),'pasted track lookup sends no playlist or share parameters');
   await a.click('#imClose');
+  // Song sources (P21 S4–S5). The lookup contract: one service by title, or
+  // ids only; never a mix. Rejected requests reach no provider.
+  await a.go('/liedjes/'+id);
+  const post = body => a.ev(`return (await fetch('/api/song-lookup',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify(${JSON.stringify(body)})})).status`);
+  const mixes = [{service:'youtube',title:'Fietspad',isrc:'NLAAA2500123'},{ids:{isrc:'NLAAA2500123'},title:'Fietspad'},{ids:{spotify:'kort'}},{ids:{}},{service:'soundcloud',title:'Fietspad'}];
+  const codes = []; for (const m of mixes) codes.push(await post(m));
+  check(codes.every(c=>c===400),'lookup: a service search or an id lookup never mixes in other fields',codes);
+  const status = await a.ev(`return (await fetch('/api/song-lookup')).json()`);
+  check(status && 'youtube_remaining' in status && !Object.keys(status).some(k=>/secret|key/.test(k)),'lookup: members see which services are on, never a key',status);
+  // Source keys live in the song text, play no part on paper and never leave the band.
+  const keys = 'ISRC: NLAAA2500123\nMusicBrainz: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\nLink: https://www.deezer.com/track/3135556 · studio\nLink: https://www.youtube.com/watch?v=abcdefghijk · live\n';
+  check(await a.ev(`const s=await (await fetch('/api/songs/${id}')).json();
+    return (await fetch('/api/songs/${id}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:${JSON.stringify(keys)}+s.body,base:s.rev})})).status`)===200,'sources: keys saved as a normal revision');
+  await a.go('/liedjes/'+id);
+  const chips = await a.until(`const c=[...document.querySelectorAll('#sLinks a[data-link]')].map(x=>x.textContent.trim()+'|'+(x.target||'')+'|'+x.hasAttribute('data-inapp'));return c.length>=3&&c`);
+  check(chips && chips.includes('Deezer · studio ↗|_blank|false') && chips.some(c=>c.startsWith('YouTube · live')&&c.endsWith('|true')),'sources: a Deezer link is an outbound chip; a label follows the service name',chips);
+  check(await a.ev(`const t=document.getElementById('pages').textContent;return !!t.trim() && !/NLAAA|aaaaaaaa|studio|deezer/i.test(t)`),'sources: ISRC, MusicBrainz and labels stay off the sheet');
+  if(process.env.E2E_SHOTS){for(const [w,h] of [[1440,900],[390,844]]){await a.size(w,h);await a.shot(process.env.E2E_SHOTS+'/sources-chips-'+w+'.png')}}
+  await a.click('#sInfo'); await a.click('#inspB [data-a=scat]');
+  const scatPath = await a.until(`return document.getElementById('scatLink')?.getAttribute('href')`);
+  const shared = await a.ev(`return (await (await fetch('/api/s/${(scatPath||'').slice(3)}')).json()).body||''`);
+  check(/^\/s\//.test(scatPath||'') && shared.includes('Fietspad') && !/NLAAA|aaaaaaaa|deezer|youtube|studio|· live|ISRC|MusicBrainz/i.test(shared),'sources: a share without lyrics carries no ids, links or labels',shared.slice(0,400));
   finish();
 } catch(e) {finish(e)}

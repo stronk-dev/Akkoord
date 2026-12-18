@@ -449,9 +449,11 @@ function drawHead() {
   $('sSub').textContent = [gig?`Set · ${gig.index+1}`:'',gig?.transpose?fmtSemis(gig.transpose):'',gig?.capo!=null&&mine.capo===null?'capo '+gig.capo:'',headInfo(gig?.bpm ? {...song,meta:{...song.meta,tempo:String(gig.bpm)}} : song).sub].filter(Boolean).join(' · ');
   const links = (song.meta.link || '').split('\n').map(s => s.trim()).filter(l => /^https?:\/\//.test(l));
   const emb = embedsAllowed();
+  // "Link: … · live": the label follows the service name on the chip.
+  const chip = (l: string) => esc(linkName(l) + (song.linkLabels?.[l] ? ' · ' + song.linkLabels[l] : ''));
   $('sLinks').innerHTML = links.map(l => mediaOf(l)
-    ? `<a href="${esc(l)}" class="srcchip" data-link="${esc(l)}" data-inapp data-tip="${emb ? `Speelt ${esc(linkName(l))} hier in Meespelen; het blad volgt de speler.` : `Opent ${esc(linkName(l))} apart. Start de klok op het blad zelf.`} Rechtsklik: in nieuw tabblad, kopiëren, verwijderen">${icon('listen')} ${esc(linkName(l))}${emb ? ' ▸' : ' ↗'}</a>`
-    : `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-link="${esc(l)}" data-tip="Opent ${esc(linkName(l))} in een nieuw tabblad. Rechtsklik: meer">${icon('listen')} ${esc(linkName(l))}</a>`).join(' ') +
+    ? `<a href="${esc(l)}" class="srcchip" data-link="${esc(l)}" data-inapp data-tip="${emb ? `Speelt ${esc(linkName(l))} hier in Meespelen; het blad volgt de speler.` : `Opent ${esc(linkName(l))} apart. Start de klok op het blad zelf.`} Rechtsklik: in nieuw tabblad, kopiëren, verwijderen">${icon('listen')} ${chip(l)}${emb ? ' ▸' : ' ↗'}</a>`
+    : `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-link="${esc(l)}" data-tip="Opent ${esc(linkName(l))} in een nieuw tabblad. Rechtsklik: meer">${icon('listen')} ${chip(l)} ↗</a>`).join(' ') +
     (coverURL(song.meta.cover||'')?`<a href="${esc(song.meta.cover)}" target="_blank" rel="noopener noreferrer">Hoes ↗</a>`:'')+playButton();
   $('sAddLink').hidden = !!viewing;
   $('sRoles').hidden = cur?.kind !== 'band' || !full();
@@ -479,7 +481,7 @@ function linkPop(anchor: HTMLElement) {
 }
 function linkName(u: string) {
   const h = (() => { try { return new URL(u).hostname } catch { return '' } })();
-  return /spotify/.test(h) ? 'Spotify' : /music\.youtube/.test(h) ? 'YouTube Music' : /youtu/.test(h) ? 'YouTube' : /soundcloud/.test(h) ? 'SoundCloud' : /apple/.test(h) ? 'Apple Music' : h.replace(/^www\./, '') || 'Link';
+  return /spotify/.test(h) ? 'Spotify' : /(^|\.)deezer\.com$/.test(h) ? 'Deezer' : /music\.youtube/.test(h) ? 'YouTube Music' : /youtu/.test(h) ? 'YouTube' : /soundcloud/.test(h) ? 'SoundCloud' : /apple/.test(h) ? 'Apple Music' : h.replace(/^www\./, '') || 'Link';
 }
 const SRC_LABEL: Record<string, string> = { section: 'gekozen voor sectie', song: 'gekozen', text: 'uit de tekst', library: 'voorstel', none: 'onbekend' };
 function drawStrip(v?: View) {

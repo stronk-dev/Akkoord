@@ -1,5 +1,5 @@
 import {api,esc} from './core.ts';
-import {trackURL,linksFor,safeURL,coverURL,type Hit,type Progression,type Selection} from '../song/discovery.ts';
+import {trackURL,linksFor,safeURL,coverURL,deezerID,type Hit,type Progression,type Selection} from '../song/discovery.ts';
 import {mediaOf} from '../song/media.ts';
 import {parseChord} from '../song/chord.ts';
 import type {Song} from '../song/parse.ts';
@@ -56,7 +56,8 @@ export function bindLinks(panel:HTMLElement,ctx:FindContext,search:(url:string)=
     try{ctx.attach(url);panel.closest('dialog')?.close()}catch(e){hint.textContent=(e as Error).message}
   };
   return (hit:Hit)=>{
-    const urls=linksFor(hit,ctx.current?.meta.link);
+    // Meespelen plays YouTube and Spotify; a Deezer link only opens Deezer.
+    const urls=linksFor(hit,ctx.current?.meta.link).filter(u=>mediaOf(u));
     inp.value=urls[0]||'';
     hint.textContent=urls.length?hit.artist+' · '+hit.title:'Geen nieuwe afspeellink gevonden. Zoek zelf of plak een link.';
     for(const url of urls){
@@ -87,7 +88,7 @@ export function choices(box:HTMLElement,sel:Selection|undefined,current?:Song){
         const provider=mediaOf(value)?.kind;
         const label=document.createElement('label'),check=document.createElement('input');
         check.type='checkbox';check.name='source';check.value=value;
-        label.append(check,provider==='youtube'?'YouTube':provider==='spotify'?'Spotify':'Hoeslink · Cover Art Archive');
+        label.append(check,provider==='youtube'?'YouTube':provider==='spotify'?'Spotify':deezerID(value)?'Deezer':'Hoeslink · Cover Art Archive');
         const view=document.createElement('a');view.href=value;view.target='_blank';view.rel='noreferrer noopener';view.textContent='Bekijk ↗';
         const row=document.createElement('div');row.append(label,view);
         box.querySelector('.imExtras')!.append(row);

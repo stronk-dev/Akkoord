@@ -42,6 +42,8 @@ export interface Song {
   order: string[]; // from "Order:", section names in play order
   chords: string[]; // distinct chord symbols in order of first use
   warnings: string[];
+  /** Labels after a link ("Link: https://… · live"), by URL; only when a link has one. */
+  linkLabels?: Record<string, string>;
 }
 
 /**
@@ -69,8 +71,18 @@ export const FIELDS: Field[] = [
   { key: 'credits', names: ['credits', 'writer', 'writers', 'composer', 'componist', 'tekst', 'muziek', 'auteur', 'schrijver'], label: 'Credits', hint: 'Tekst/muziek; klein onder de titel.', example: 'Anna & Bas' },
   { key: 'status', names: ['status', 'stand'], label: 'Status', hint: 'Uitzoeken, Suggestie, Oefenen of Klaar; gelijk aan de status bovenaan (niet op het blad).', example: 'Oefenen' },
   { key: 'cover', names: ['cover','hoes'], label: 'Hoes', hint: 'Link naar de hoes in het Cover Art Archive.', example:'https://coverartarchive.org/release/…/front' },
-  { key: 'link', names: ['link', 'links', 'url', 'youtube', 'spotify', 'luister', 'listen'], label: 'Link', hint: 'Opname om mee te spelen (alleen in de app, niet op papier).', example: 'https://music.youtube.com/watch?v=…', multi: true },
+  { key: 'link', names: ['link', 'links', 'url', 'youtube', 'spotify', 'deezer', 'luister', 'listen'], label: 'Link', hint: 'Opname om mee te spelen of te openen (alleen in de app, niet op papier). Een korte naam mag erachter: “· live”.', example: 'https://music.youtube.com/watch?v=… · live', multi: true },
+  { key: 'isrc', names: ['isrc'], label: 'ISRC', hint: 'Code van de opname; zoekt andere diensten zonder op titel te zoeken (niet op papier).', example: 'NLA1X2600001' },
+  { key: 'musicbrainz', names: ['musicbrainz', 'mbid'], label: 'MusicBrainz', hint: 'Code van de opname in MusicBrainz (niet op papier).', example: '0f0e…-…' },
+  { key: 'sources', names: ['bronnen', 'sources'], label: 'Bronnen', hint: '“geen”: nooit opzoeken bij muziekdiensten, bijvoorbeeld voor een eigen nummer.', example: 'geen' },
 ];
+// "https://… · live": a link with a short name after it.
+const LABELLED = /^(https?:\/\/\S+)\s+·\s+(\S.{0,39})$/;
+/** A Link: value -> URL and optional label. */
+export function linkParts(value: string): { url: string; label: string } {
+  const v = value.trim(), m = LABELLED.exec(v);
+  return m ? { url: m[1], label: m[2].trim() } : { url: v, label: '' };
+}
 const ALIAS = new Map(FIELDS.flatMap(f => f.names.map(n => [n, f] as const)));
 
 const HEADER = /^\s*\[([^\]]{1,60})\]\s*$/;
@@ -140,6 +152,12 @@ export function parseSong(src: string): Song {
     while (first < lines.length && (lines[first].trim() === '' || KV.test(lines[first]))) first++;
   }
   const free: string[] = [];
+  // meta.link holds the URLs only; a label goes to linkLabels.
+  const link = (raw: string) => {
+    const { url, label } = linkParts(raw);
+    if (label) (song.linkLabels ??= {})[url] = label;
+    return url;
+  };
   for (const l of lines.slice(0, first)) {
     if (!l.trim() || RULE.test(l)) continue;
     const g = GRIP.exec(l);
@@ -151,10 +169,11 @@ export function parseSong(src: string): Song {
     if (kv && !/^https?$/i.test(kv[1])) {
       const name = kv[1].trim().toLowerCase().replace(/\s+/g, ' '), f = ALIAS.get(name), k = f?.key ?? name;
       if (!f) song.warnings.push(`Onbekend veld “${kv[1].trim()}” (staat niet op het blad)`);
-      song.meta[k] = f?.multi && song.meta[k] ? song.meta[k] + '\n' + kv[2] : kv[2];
+      const v = k === 'link' ? link(kv[2]) : kv[2];
+      song.meta[k] = f?.multi && song.meta[k] ? song.meta[k] + '\n' + v : v;
       continue;
     }
-    if (/^\s*https?:\/\/\S+\s*$/.test(l)) { song.meta.link = song.meta.link ? song.meta.link + '\n' + l.trim() : l.trim(); continue }
+    if (/^\s*https?:\/\/\S+\s*$/.test(l) || LABELLED.test(l.trim())) { const v = link(l); song.meta.link = song.meta.link ? song.meta.link + '\n' + v : v; continue }
     free.push(l.trim());
   }
   const [t, a] = free.length ? splitTitle(free[0]) : ['', ''];
@@ -248,7 +267,7 @@ export function lineKinds(src: string): LineKind[] {
     if (i < first) {
       const g = GRIP.exec(l);
       if (g && parseChord(g[1]) && gripFrets(g[2])) return { kind: 'grip' };
-      if (/^\s*https?:\/\/\S+\s*$/.test(l)) return { kind: 'link' };
+      if (/^\s*https?:\/\/\S+\s*$/.test(l) || LABELLED.test(l.trim())) return { kind: 'link' };
       const kv = KV.exec(l);
       if (kv && !/^https?$/i.test(kv[1])) { const k = kv[1].trim().toLowerCase().replace(/\s+/g, ' '); return { kind: 'kv', key: kv[1], known: ALIAS.has(k) } }
       return { kind: 'text' };
