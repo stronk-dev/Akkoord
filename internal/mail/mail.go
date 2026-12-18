@@ -18,10 +18,12 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"mime"
+	"mime/multipart"
 	"mime/quotedprintable"
 	"net"
 	"net/mail"
@@ -63,6 +65,9 @@ type Message struct {
 	// Unsubscribe: a one-click URL (RFC 8058) for a mail someone chose to
 	// get; "" for security mail and links someone asked for.
 	Unsubscribe string
+	// Page: the HTML alternative from the same fixed template data (nil:
+	// text/plain only).
+	Page *Page
 }
 
 // Outcome classes.
@@ -198,7 +203,11 @@ func clean(s string) string {
 
 var msgSeq atomic.Uint64
 
-// Build renders the message (RFC 5322, text/plain, quoted-printable).
+// Build renders the message (RFC 5322). With a Page it is
+// multipart/alternative: the text/plain part first, then the HTML part,
+// wrapped in multipart/related with the logo when there is one. Text parts
+// are quoted-printable, the logo base64; every line ends in CRLF and stays
+// within 76 characters.
 func Build(c Config, m Message, now time.Time) ([]byte, error) {
 	to, err := Address(m.To)
 	if err != nil {
@@ -210,16 +219,19 @@ func Build(c Config, m Message, now time.Time) ([]byte, error) {
 	}
 	var id [12]byte
 	rand.Read(id[:])
+	msgID := hex.EncodeToString(id[:]) + "." + strconv.FormatUint(msgSeq.Add(1), 36)
 	var b strings.Builder
 	h := func(k, v string) { b.WriteString(k + ": " + clean(v) + "\r\n") }
 	h("From", (&mail.Address{Name: strings.TrimSpace(clean(c.FromName)), Address: from}).String())
 	h("To", "<"+to+">")
 	h("Subject", mime.QEncoding.Encode("utf-8", strings.TrimSpace(clean(m.Subject))))
 	h("Date", now.Format(time.RFC1123Z))
-	h("Message-ID", "<"+hex.EncodeToString(id[:])+"."+strconv.FormatUint(msgSeq.Add(1), 36)+"@"+Domain(from)+">")
+	h("Message-ID", "<"+msgID+"@"+Domain(from)+">")
 	h("MIME-Version", "1.0")
-	h("Content-Type", "text/plain; charset=utf-8")
-	h("Content-Transfer-Encoding", "quoted-printable")
+	if m.Page == nil {
+		h("Content-Type", "text/plain; charset=utf-8")
+		h("Content-Transfer-Encoding", "quoted-printable")
+	}
 	h("Auto-Submitted", "auto-generated")
 	h("X-Auto-Response-Suppress", "All")
 	if u := m.Unsubscribe; u != "" {
@@ -229,14 +241,81 @@ func Build(c Config, m Message, now time.Time) ([]byte, error) {
 		h("List-Unsubscribe", "<"+u+">")
 		h("List-Unsubscribe-Post", "List-Unsubscribe=One-Click")
 	}
+	if m.Page == nil {
+		b.WriteString("\r\n")
+		writeQP(&b, m.Body)
+		return []byte(b.String()), nil
+	}
+	cid := ""
+	if len(m.Page.Logo) > 0 {
+		cid = "logo." + msgID + "@" + Domain(from)
+	}
+	html, err := RenderHTML(m.Page, map[bool]string{true: "cid:" + cid}[cid != ""])
+	if err != nil {
+		return nil, fail(Invalid, err)
+	}
+	alt := multipart.NewWriter(&b)
+	alt.SetBoundary("alt-" + boundary())
+	h("Content-Type", "multipart/alternative; boundary=\""+alt.Boundary()+"\"")
 	b.WriteString("\r\n")
-	w := quotedprintable.NewWriter(&lineWriter{&b})
-	w.Write([]byte(strings.ReplaceAll(m.Body, "\r\n", "\n")))
+	// text/plain
+	pw, _ := alt.CreatePart(textproto.MIMEHeader{"Content-Type": {"text/plain; charset=utf-8"}, "Content-Transfer-Encoding": {"quoted-printable"}})
+	var tb strings.Builder
+	writeQP(&tb, m.Body)
+	pw.Write([]byte(tb.String()))
+	if cid == "" {
+		pw, _ = alt.CreatePart(textproto.MIMEHeader{"Content-Type": {"text/html; charset=utf-8"}, "Content-Transfer-Encoding": {"quoted-printable"}})
+		var hb strings.Builder
+		writeQP(&hb, html)
+		pw.Write([]byte(hb.String()))
+	} else {
+		var rb strings.Builder
+		rel := multipart.NewWriter(&rb)
+		rel.SetBoundary("rel-" + boundary())
+		pw, _ = alt.CreatePart(textproto.MIMEHeader{"Content-Type": {"multipart/related;\r\n boundary=\"" + rel.Boundary() + "\"; type=\"text/html\""}})
+		hp, _ := rel.CreatePart(textproto.MIMEHeader{"Content-Type": {"text/html; charset=utf-8"}, "Content-Transfer-Encoding": {"quoted-printable"}})
+		var hb strings.Builder
+		writeQP(&hb, html)
+		hp.Write([]byte(hb.String()))
+		ip, _ := rel.CreatePart(textproto.MIMEHeader{"Content-Type": {"image/png"}, "Content-Transfer-Encoding": {"base64"},
+			"Content-Id": {"<" + cid + ">"}, "Content-Disposition": {"inline; filename=\"akkoord.png\""}})
+		ip.Write([]byte(base64Lines(m.Page.Logo)))
+		rel.Close()
+		pw.Write([]byte(rb.String()))
+	}
+	alt.Close()
+	return []byte(b.String()), nil
+}
+
+// boundary: 24 random hex digits (short enough to keep header lines short).
+func boundary() string {
+	var r [12]byte
+	rand.Read(r[:])
+	return hex.EncodeToString(r[:])
+}
+
+// writeQP writes s quoted-printable with CRLF line ends and a final CRLF.
+func writeQP(b *strings.Builder, s string) {
+	var q strings.Builder
+	w := quotedprintable.NewWriter(&lineWriter{&q})
+	w.Write([]byte(strings.ReplaceAll(s, "\r\n", "\n")))
 	w.Close()
-	if !strings.HasSuffix(b.String(), "\r\n") {
+	b.WriteString(q.String())
+	if !strings.HasSuffix(q.String(), "\r\n") {
 		b.WriteString("\r\n")
 	}
-	return []byte(b.String()), nil
+}
+
+// base64Lines: base64 in lines of 76 characters, CRLF line ends.
+func base64Lines(p []byte) string {
+	s := base64.StdEncoding.EncodeToString(p)
+	var b strings.Builder
+	for len(s) > 76 {
+		b.WriteString(s[:76] + "\r\n")
+		s = s[76:]
+	}
+	b.WriteString(s + "\r\n")
+	return b.String()
 }
 
 // lineWriter turns the body's LF into CRLF.

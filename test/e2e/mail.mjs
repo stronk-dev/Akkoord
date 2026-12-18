@@ -7,28 +7,25 @@
 // confirmed) and his open tab shows "Bevestigd" live. He chooses Gesprekken
 // under Ik → Instellingen → Meldingen per e-mail; Joris mentions him and the
 // mail comes (the notice line, never the message text, with RFC 8058
-// headers); the link in its footer switches that kind off. 1440 and 390 px.
+// headers); the link in its footer switches that kind off. Every mail is
+// also branded HTML (test/e2e/eml.mjs), rendered at 600 and 390 px, dark and
+// with images blocked; Beheer shows a sample in a sandboxed iframe. 1440 and 390 px.
 // usage: node test/e2e/mail.mjs <baseURL> <newWolven> <directWolven> <directWolven> <bin> <db> <mail dir>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { parseEml, brandProblems, renderMail } from './eml.mjs';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, NEW_W, DIR_L, DIR_J, BIN, DB, MAILDIR] = process.argv.slice(2);
 const SHOTS = process.env.MAIL_SHOTS || process.env.E2E_SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
 
-// The mails so far: headers, and the quoted-printable body decoded.
+// The mails so far: headers, the text part, the HTML part and its inline images.
 function mails() {
   let names = [];
   try { names = readdirSync(MAILDIR).filter(n => n.endsWith('.eml') && !n.startsWith('.')).sort() } catch { }
-  return names.map(n => {
-    const raw = readFileSync(join(MAILDIR, n), 'utf8'), at = raw.indexOf('\r\n\r\n');
-    const head = raw.slice(0, at).replace(/\r\n[ \t]+/g, ' '), body = raw.slice(at + 4);
-    const hdr = k => (head.match(new RegExp('^' + k + ': (.*)$', 'mi')) || [])[1] || '';
-    const text = Buffer.from(body.replace(/=\r\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))), 'latin1').toString('utf8');
-    return { name: n, head, to: hdr('To'), subject: hdr('Subject'), hdr, text };
-  });
+  return names.map(n => ({ name: n, ...parseEml(readFileSync(join(MAILDIR, n), 'utf8')) }));
 }
 async function mailTo(addr, has, ms = 20000) {
   const end = Date.now() + ms;
@@ -83,7 +80,17 @@ try {
   check(await A.until(`return /Verzonden/.test(document.getElementById('admMailResult')?.textContent||'')`, 8000), 'Testmail sturen: Verzonden (also after a live redraw of the tab)');
   const test = await mailTo('beheer@voorbeeld.nl', () => true, 5000);
   check(!!test && /Akkoord Wolven/.test(test.hdr('From')) && /akkoord@voorbeeld\.nl/.test(test.hdr('From')), 'the test mail is written, from the configured sender', test?.head);
-  check(!!test && !test.head.includes('geheim') && !test.text.includes('geheim'), 'the password is not in the mail');
+  check(!!test && !test.head.includes('geheim') && !test.text.includes('geheim') && !test.html.includes('geheim'), 'the password is not in the mail');
+  // The branded version: text first, then HTML with the inline logo, nothing remote.
+  const testProblems = test ? brandProblems(test, BASE) : ['no mail'];
+  check(testProblems.length === 0, 'the test mail is branded: text/plain first, HTML with the inline logo, only this server\'s links', testProblems);
+  check(!!test && /De mailserver werkt/.test(test.text) && /De mailserver werkt/.test(test.html) && /Testmail/.test(test.html) && !/\/m\/u\//.test(test.html), 'both parts say the same; no unsubscribe link in a test mail');
+  // Voorbeeld van een mail: a sample in a sandboxed iframe, no scripts.
+  await A.until(`const d=document.getElementById('admMailPreview');if(!d)return false;if(!d.open)d.open=true;return true`);
+  const pv = await A.until(`const f=document.querySelector('#admMailPreviewFrame iframe');return f&&f.srcdoc.length>1000&&{sandbox:f.getAttribute('sandbox'),srcdoc:f.srcdoc}`, 8000);
+  check(pv?.sandbox === '' && /De Voorbeeldband/.test(pv.srcdoc) && /Werkt de knop niet/.test(pv.srcdoc) && !/<script/i.test(pv.srcdoc), 'Voorbeeld van een mail: a sample in an iframe with sandbox="" (no scripts)', pv?.sandbox);
+  check(await A.until(`const f=document.querySelector('#admMailPreviewFrame iframe');return f&&f.getBoundingClientRect().height>300`), 'the preview is visible');
+  if (SHOTS) { await A.ev(`document.getElementById('admMailPreview').scrollIntoView()`); await A.shot(join(SHOTS, 'mail-admin-preview-1440.png')) }
   // Domein controleren: only on the tap (test instances answer from a fixed table, no network).
   check(await A.until(`return !!document.getElementById('admMailDomain')&&document.getElementById('admMailDomainOut').textContent===''`), 'Domein controleren waits for a tap');
   await A.until(`const f=document.getElementById('admMailDomain');if(!f)return false;f.elements.selector.value='akkoord';f.requestSubmit();return true`);
@@ -154,6 +161,19 @@ try {
   check(!!notice && !/zilvervis/i.test(notice.text + notice.head), 'the mail never holds the message text', notice?.text);
   check(!!notice && /Joris/.test(notice.text) && notice.text.includes(BASE + '/b/de-wolven/overleg/'), 'it says who and links into the app', notice?.text);
   check(!!notice && /^<https?:\/\/.*\/m\/u\/.*>$/.test(notice.hdr('List-Unsubscribe')) && notice.hdr('List-Unsubscribe-Post') === 'List-Unsubscribe=One-Click', 'RFC 8058 one-click unsubscribe headers', notice?.head);
+  // The branded notice: the same line and links, a button, the unsubscribe and preferences links in the footer.
+  const nProblems = notice ? brandProblems(notice, BASE) : ['no mail'];
+  check(nProblems.length === 0, 'the notice mail is branded and has only this server\'s links', nProblems);
+  check(!!notice && /Joris/.test(notice.html) && !/zilvervis/i.test(notice.html) && /Kiezen wat je krijgt/.test(notice.html) && /\/m\/u\/[^"]*soort=talk/.test(notice.html) && /Werkt de knop niet/.test(notice.html), 'the HTML has the notice line, never the text, a plain-link fallback and the unsubscribe links', notice?.html.length);
+  const V = await A.newTab();
+  for (const [width, dark, blocked, name] of [[600, false, false, 'mail-html-600'], [390, false, false, 'mail-html-390'], [600, true, false, 'mail-html-dark-600'], [390, false, true, 'mail-html-noimages-390']]) {
+    const r = await renderMail(V, notice, { width, dark, blocked });
+    check(!r.overflow && r.buttonVisible && /Akkoord/.test(r.button) && r.requests === 0 && r.card <= 600, `the HTML mail renders at ${width} px${dark ? ', dark' : ''}${blocked ? ', images blocked' : ''}: no overflow, a visible button, no requests`, r);
+    if (dark) check(r.bg !== 'rgb(255, 255, 255)', 'dark mode: the card turns dark', r.bg);
+    if (blocked) check(await V.ev(`const i=document.querySelector('img[alt=Akkoord]');return !!i&&getComputedStyle(document.querySelector('td[bgcolor="#0b1117"]')).backgroundColor==='rgb(11, 17, 23)'`), 'images blocked: the logo\'s alt text on the ink header block');
+    if (SHOTS) await V.shot(join(SHOTS, name + '.png'));
+  }
+  await V.closeTab();
   const ulink = (notice?.text.match(/https?:\/\/\S*\/m\/u\/\S*soort=talk/) || [])[0];
   check(await open(T, ulink) === 'ask', 'the footer link for Gesprekken asks first');
   await T.ev(`document.querySelector('#mailPage button[value=talk]').click()`);

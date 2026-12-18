@@ -36,6 +36,9 @@ const mailStyle = `
 #admMail fieldset[disabled]{opacity:.55}
 #admMail .maildomain{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 #admMail .maildomain code{overflow-wrap:anywhere}
+#admMail details summary{cursor:pointer;min-height:32px;display:flex;align-items:center;gap:6px}
+#admMail .mailprev{display:grid;gap:6px;margin-top:6px}
+#admMail .mailprev iframe{width:100%;max-width:640px;height:760px;border:1px solid var(--line);border-radius:8px;background:#fff7ec}
 `;
 
 function state(s: MailStatus) {
@@ -44,7 +47,7 @@ function state(s: MailStatus) {
   return s.test_ok ? 'Aan' : 'Nog niet getest';
 }
 
-let styled = false, last: { at: number; html: string } | null = null, domainOut = '', domainSel = '';
+let styled = false, previewOpen = false, last: { at: number; html: string } | null = null, domainOut = '', domainSel = '';
 const DOMAIN_KIND: Record<string, string> = { spf: 'SPF', dmarc: 'DMARC', dkim: 'DKIM' };
 const DOMAIN_STATE: Record<string, [string, string]> = { ok: ['check', 'In orde'], warn: ['warn', 'Kan beter'], missing: ['warn', 'Ontbreekt'], error: ['warn', 'Niet gelukt'] };
 interface DomainCheck { kind: string; state: string; record?: string; note: string }
@@ -72,6 +75,8 @@ export async function drawMailAdmin(box: HTMLElement, adm: Fetch, saved: (r: Api
     box.innerHTML = `<section class="admcard" id="admMail" data-state="${esc(state(s))}"><div class="admrow"><h3 class="grow">${icon('send')} E-mail</h3><span class="admpill${s.configured && s.on && s.test_ok ? '' : ' warn'}">${state(s)}</span></div>
       <p class="small">Akkoord stuurt mail alleen via jouw eigen mailserver, en alleen naar wie daar zelf om vraagt: meldingen per soort, een weekoverzicht en een herstellink. Nooit songteksten of de tekst van berichten.</p>
       ${relay}
+      <details id="admMailPreview"${previewOpen ? ' open' : ''}><summary>${icon('eye')} Voorbeeld van een mail</summary>
+        <div class="mailprev"><p class="small">Zo ziet een melding eruit, met verzonnen voorbeelden. Elke mail heeft ook een gewone tekstversie; afbeeldingen en lettertypes komen nooit van een andere server.</p><div id="admMailPreviewFrame"></div></div></details>
       ${s.configured ? `<hr><form id="admMailTest"><div class="admrow"><label class="grow"><span>Testmail naar</span><input name="to" type="email" placeholder="jij@voorbeeld.nl"></label><button>Testmail sturen</button></div>
         <p class="small" role="status" id="admMailResult">${result || (s.test_at ? (s.test_ok ? icon('check') + ' Laatste test geslaagd, ' + esc(day) + '. Kijk ook in je spam.' : icon('warn') + ' Laatste test: ' + esc(MAIL_CLASS[s.test_class] ?? s.test_class)) : 'Stuur een testmail om de mailserver te controleren.')}</p></form>
       ${s.links ? '' : `<p class="small">${icon('warn')} Links in mail hebben het adres van deze server nodig: sla op of test vanaf het adres dat leden gebruiken.</p>`}
@@ -95,7 +100,23 @@ export async function drawMailAdmin(box: HTMLElement, adm: Fetch, saved: (r: Api
     if (saved(res, ok)) s = res.j;
     draw();
   };
+  const preview = async () => {
+    const slot = box.querySelector<HTMLElement>('#admMailPreviewFrame');
+    if (!slot || slot.firstChild) return;
+    const res = await adm<{ html: string }>('GET', '/api/admin/mail/preview');
+    if (!res.ok || !slot.isConnected) { slot.innerHTML = '<p class="small">Voorbeeld laden lukte niet.</p>'; return }
+    // Sandboxed, no scripts, no same-origin: the mail renders as a mail client would.
+    const f = document.createElement('iframe');
+    f.setAttribute('sandbox', '');
+    f.setAttribute('referrerpolicy', 'no-referrer');
+    f.title = 'Voorbeeld van een mail';
+    f.srcdoc = res.j.html;
+    slot.replaceChildren(f);
+  };
   const wire = () => {
+    const det = box.querySelector<HTMLDetailsElement>('#admMailPreview');
+    det?.addEventListener('toggle', () => { previewOpen = det.open; if (det.open) preview() });
+    if (det?.open) preview();
     box.querySelector<HTMLFormElement>('#admMailRelay')?.addEventListener('submit', e => {
       e.preventDefault();
       const f = e.target as HTMLFormElement, v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value;
