@@ -148,6 +148,11 @@ func (m machineStore) hub() (*vaultlink.Hub, error) {
 	return h, nil
 }
 func (m machineStore) Put(ctx context.Context, key string, src io.Reader, size int64, sum string) error {
+	// A paused holder takes no new copies: they wait here, as for an
+	// unreachable machine, and go on after Hervatten.
+	if id, _ := m.s.objectsHub(); m.s.paused(id) {
+		return recstore.ErrUnavailable
+	}
 	h, err := m.hub()
 	if err != nil {
 		return err

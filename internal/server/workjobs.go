@@ -239,7 +239,9 @@ func (s *server) claimWork(w http.ResponseWriter, r *http.Request, m store.Machi
 		}
 	}
 	slots := b.audioSlots(m.ID)
-	if len(kinds) == 0 || slots < 1 || s.recDir == "" {
+	// A paused machine gets no new work; this server takes its kinds over
+	// after their fallback delay.
+	if len(kinds) == 0 || slots < 1 || s.recDir == "" || s.paused(m.ID) {
 		w.WriteHeader(204)
 		return
 	}
@@ -849,7 +851,7 @@ func medianRun(xs []store.JobSample) (p50, perHour int64) {
 
 // adminJobPlacement shows and changes where each kind may run.
 //
-//	GET /api/admin/job-placement          {kinds:[{kind,mode,fallback_s,rev,queued,leased,failed,running,p50_ms,p50_hour_ms}], worker:[kinds]}
+//	GET /api/admin/job-placement          {kinds:[{kind,mode,fallback_s,rev,queued,leased,failed,running,p50_ms,p50_hour_ms}], worker:[kinds], names:{id:name}, paused:[ids]}
 //	PUT /api/admin/job-placement/{kind}   {mode, fallback_s, rev, confirm} -> 200 {rev} | 409 stale | 409 {confirm:true}
 func (s *server) adminJobPlacement(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "GET" {
@@ -871,7 +873,14 @@ func (s *server) adminJobPlacement(w http.ResponseWriter, r *http.Request) {
 		if local == nil {
 			local = []string{}
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"kinds": ps, "worker": worker, "local": local, "supported": workKinds, "names": s.machineNames(r.Context())})
+		paused := []string{}
+		if p, err := s.st.PausedMachines(r.Context()); err == nil {
+			for id := range p {
+				paused = append(paused, id)
+			}
+			slices.Sort(paused)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"kinds": ps, "worker": worker, "local": local, "supported": workKinds, "names": s.machineNames(r.Context()), "paused": paused})
 		return
 	}
 	var q struct {

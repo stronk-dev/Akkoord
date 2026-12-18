@@ -11,21 +11,24 @@ type Adm = <T = any>(method: string, path: string, body?: unknown) => Promise<Ap
 
 /** A kind's placement with where it runs now and its median run. */
 export interface Placement extends BasePlacement { running?:string[]; machines?:string[]; p50_ms?:number; p50_hour_ms?:number }
-export interface JobPlacement extends Omit<BaseJobPlacement,'kinds'> { kinds:Placement[] }
+export interface JobPlacement extends Omit<BaseJobPlacement,'kinds'> { kinds:Placement[]; paused?:string[] }
 export interface AdminJob { id:number; kind:string; state:string; band:string; since:number; attempt:number; retry:boolean; cancel?:boolean; runner?:string; ran_ms?:number; reason?:string }
 
-// The machines today, by the runner ids the queue records. A machine
-// registry (one id per machine) replaces this table, not its callers.
-const machines:Record<string,{name:string;runners:string[]}> = {
-  app: { name:'Deze server', runners:['local','storage','fake-parts'] },
-  processing: { name:'Bewerkingsmachine', runners:['worker','stems'] },
-};
+// Runner ids the queue records for this server, and for a processing
+// worker from before the machine link. The job list shows a linked machine's
+// runs as "machine:<name>" (its lanes "<id>" and "<id>:parts").
+const runnerNames:Record<string,string> = { local:'Deze server', storage:'Deze server', 'fake-parts':'Deze server', worker:'Bewerkingsmachine', stems:'Bewerkingsmachine' };
 /** The Dutch name of the machine behind a runner id ('' when none ran it). */
 export function machineName(runner?:string) {
   if(!runner)return '';
   if(runner.startsWith('machine:'))return runner.slice(8); // a linked machine, by its name
-  for(const m of Object.values(machines))if(m.runners.includes(runner))return m.name;
-  return runner;
+  return runnerNames[runner]||runner;
+}
+/** The Plaats filter: this server, then each linked machine by its id
+ *  (the server expands it to the machine's lanes, ?place=). */
+export function placeOptions(ms:{id:string;name:string;state:string}[]) {
+  const live=ms.filter(m=>m.state!=='revoked'), gone=ms.filter(m=>m.state==='revoked');
+  return [{value:'app',label:'Deze server'},...live.map(m=>({value:m.id,label:m.name})),...gone.map(m=>({value:m.id,label:m.name+' (ingetrokken)'}))];
 }
 
 export const jobLabels:Record<string,string> = {
@@ -109,15 +112,17 @@ export async function drawPlacement(box:HTMLElement, adm:Adm, loaded:(j:JobPlace
   loaded(r.ok?r.j:null);
   if (!box.isConnected) return;
   if (!r.ok) { box.innerHTML='<p class="small">Plaatsing laden lukte niet.</p>'; return }
-  const {kinds, worker, supported} = r.j, names = r.j.names||{};
+  const {kinds, worker, supported} = r.j, names = r.j.names||{}, paused = new Set(r.j.paused||[]);
   const can = worker.map(k=>jobLabels[k]||k);
   // A linked machine's duty and its runs carry its id ("<id>" or "<id>:parts").
-  const on = (p:Placement)=>(p.machines||[]).map(id=>names[id]||id);
+  const on = (p:Placement)=>(p.machines||[]).map(id=>(names[id]||id)+(paused.has(id)?' (gepauzeerd)':''));
+  const pausedNames = [...paused].map(id=>names[id]||id);
   const now = (p:Placement)=>{
     const where=[...new Set((p.running||[]).map(id=>names[id.split(':')[0]]||machineName(id)))];
     return where.length?`Nu op ${where.join(' en ')}`:'';
   };
   box.innerHTML = `<p class="small" data-worker-kinds>${can.length?`Machines kunnen nu: ${esc(can.join(' · '))}.`:'Geen machine die bewerkingen aanbiedt. Alles draait op deze server.'}</p>
+    ${pausedNames.length?`<p class="small admworkerhint" data-paused>${icon('pause')} Gepauzeerd: ${esc(pausedNames.join(', '))}. Krijgt geen nieuw werk; deze server neemt het over na de terugvaltijd.</p>`:''}
     ${kinds.map(p=>`<div class="admplace" data-kind="${esc(p.kind)}">
       <span class="admplacename"><b>${esc(jobLabels[p.kind]||p.kind)}</b>${jobHelp[p.kind]?`<span class="small" data-help>${esc(jobHelp[p.kind])}</span>`:''}${on(p).length?`<span class="small" data-on>Taak van ${esc(on(p).join(', '))}</span>`:''}</span>
       ${p.kind==='parts'?`<span class="admstay" data-stay><b>Alleen op machines</b><span class="small">${on(p).length?'Met de modellen op de machine.':'Geef een machine de taak Partijen bij Gekoppelde machines.'}</span></span><span></span>`
@@ -161,9 +166,11 @@ export async function drawRuns(box:HTMLElement, o:RunsOptions, kind=box.dataset.
   const machine=box.dataset.machine||'', failed=box.dataset.failed==='1';
   const q=new URLSearchParams();
   if(kind)q.set('kind',kind);
-  if(machine&&machines[machine])q.set('runner',machines[machine].runners.join(','));
+  if(machine)q.set('place',machine);
   if(failed)q.set('failed','1');
-  const r = await o.adm<AdminJob[]>('GET', '/api/admin/jobs'+(q.toString()?'?'+q:''));
+  const [r, reg] = await Promise.all([o.adm<AdminJob[]>('GET', '/api/admin/jobs'+(q.toString()?'?'+q:'')),
+    o.adm<{machines:{id:string;name:string;state:string}[]}>('GET', '/api/admin/machines')]);
+  const places = placeOptions(reg.ok?reg.j.machines||[]:[]);
   if (!box.isConnected||box.dataset.kind!==kind||(box.dataset.machine||'')!==machine||(box.dataset.failed==='1')!==failed) return;
   const rows = r.ok ? r.j.map(j => {
     const where=machineName(j.runner);
@@ -178,7 +185,7 @@ export async function drawRuns(box:HTMLElement, o:RunsOptions, kind=box.dataset.
   box.innerHTML = `<div class="admrow"><h3 class="grow">${icon('list')} ${esc(o.title)}</h3><button class="sm" data-refresh>Vernieuwen</button></div>
     <div class="admrunfilters">
       <select aria-label="Taken tonen" data-filter="kind"><option value="">Alle taken</option>${kinds.map(k=>`<option value="${k}">${esc(jobLabels[k])}</option>`).join('')}</select>
-      <select aria-label="Plaats" data-filter="machine"><option value="">Alle plaatsen</option>${Object.entries(machines).map(([id,m])=>`<option value="${id}">${esc(m.name)}</option>`).join('')}</select>
+      <select aria-label="Plaats" data-filter="machine"><option value="">Alle plaatsen</option>${places.map(p=>`<option value="${esc(p.value)}">${esc(p.label)}</option>`).join('')}</select>
       <label class="small"><input type="checkbox" data-filter="failed"${failed?' checked':''}> Alleen mislukt</label>
     </div>
     <div aria-live="polite" class="admruns">${rows || `<p class="small">${r.ok ? (kind||machine||failed?'Geen taken met deze keuze.':'Nog geen taken.') : 'Laden lukte niet.'}</p>`}</div>
