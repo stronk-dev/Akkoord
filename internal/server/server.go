@@ -34,6 +34,8 @@ const sessionCookie = "ak_s"
 
 type server struct {
 	catalogueDir  string
+	// lookupHTTP paces the song lookup hosts for every caller.
+	lookupHTTP *lookupClient
 	catalogueWake chan bool
 	// The catalogue on the storage worker (cataloguework.go).
 	catalogueSync chan struct{}

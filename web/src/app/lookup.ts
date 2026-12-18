@@ -2,9 +2,10 @@
 // Explicit browser requests to LRCLIB must never carry application headers.
 import { api, app, type Me } from './core.ts';
 import type { Chart } from '../song/schemes.ts';
-import {bindLinks,discover,type FindContext} from './songfind.ts';
+import {bindLinks,discover,progressionBody,type FindContext} from './songfind.ts';
 import {match,identify,trackURL,linksFor,type Hit,type Selection} from '../song/discovery.ts';
 import {hitIDs} from '../song/slots.ts';
+import {chartParts,estimateKey,matchText,partLabel} from '../song/progression.ts';
 import { fmtClock, parseClock } from '../song/parse.ts';
 
 interface Recording {
@@ -87,20 +88,24 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
     const token=generation;
     const requested=artist.value.trim();
     panel.textContent='Akkoorden zoeken…';
-    const result=await lookup(requested,title.value.trim());
+    // The server's chord catalogue by every proven path, next to the timed charts.
+    const [result,cat]=await Promise.all([lookup(requested,title.value.trim()),
+      discover({artist:requested,title:title.value.trim(),...(existing?{spotify:existing}:{}),wide:true},true) as Promise<Awaited<ReturnType<typeof discover>>&{chart_note?:string}>]);
     if (token!==generation || !form.isConnected) return [];
     const list=result?.charts??[];
+    const catalogue=(cat.charts||[]).filter(c=>progressionBody(c));
     const exact=list.filter(c=>c.match), others=list.filter(c=>!c.match);
     const label=document.createElement('span');
     label.className='small';
-    label.textContent=!result ? 'Zoeken naar akkoorden mislukt. Controleer je verbinding en probeer opnieuw.' :
-      !result.available ? 'Deze server heeft geen akkoordencatalogus. Je kunt ook tekst plakken of een bestand kiezen via Tekst.' :
-      !list.length ? 'Geen schema gevonden voor deze titel. Probeer een kortere titel.' :
+    label.textContent=catalogue.length && !list.length ? 'Gevonden in de akkoordencatalogus. Kies een schema voor het voorbeeld.' :
+      !result ? 'Zoeken naar akkoorden mislukt. Controleer je verbinding en probeer opnieuw.' :
+      !list.length ? (result.available ? 'Geen schema gevonden voor deze titel. ' : '')+(cat.chart_note || (cat.warnings||[]).join(' ') ||
+        (result.available ? 'Probeer een kortere titel.' : 'Deze server heeft geen akkoordencatalogus. Je kunt ook tekst plakken of een bestand kiezen via Tekst.')) :
       exact.length ? 'Artiest en titel komen overeen. '+(only?'Controleer de uitvoering.':'Kies een tekst om de akkoorden te combineren.') :
       requested ? 'Geen schema van deze artiest. Controleer of dit hetzelfde liedje is.' :
       'Kies de juiste artiest en uitvoering.';
     panel.replaceChildren(label);
-    if (!exact.length) manual.textContent='Zelf schema invullen';
+    if (!exact.length && !catalogue.length) manual.textContent='Zelf schema invullen';
     function group(charts:Chart[], heading:string, collapsed:boolean) {
       if (!charts.length) return;
       const rows=document.createElement('div');
@@ -124,6 +129,24 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
     }
     group(exact,'Alleen akkoorden bekijken',!only);
     group(others,'Andere artiesten',!!exact.length);
+    if(catalogue.length){
+      const rows=document.createElement('div');
+      rows.dataset.catalogue='';
+      for(const chart of catalogue){
+        const button=document.createElement('button');
+        button.type='button';
+        const name=document.createElement('strong'),sub=document.createElement('span');
+        const m=matchText(chart),key=estimateKey(chart.chords);
+        name.textContent=chart.source+' · '+chart.artist+' · '+chart.title;
+        sub.className='small';
+        sub.textContent=[m.label+', '+m.how,chartParts(chart).map(partLabel).join(', '),key?'in '+key+' (geschat)':'',chart.license].filter(Boolean).join(' · ');
+        button.append(name,sub);
+        button.onclick=()=>preview(JSON.stringify({trackName:chart.title,artistName:chart.artist,plainLyrics:null}),[],undefined,
+          {hit:{source:chart.source,title:chart.title,artist:chart.artist},progressions:[chart,...catalogue.filter(c=>c!==chart)]});
+        rows.append(button);
+      }
+      panel.append(rows);
+    }
     return exact;
   }
   form.querySelector<HTMLButtonElement>('#imChordFind')!.onclick=()=>{
@@ -162,7 +185,7 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
       offer(hit);return;
     }
     const spotify=trackURL(hit.spotify||'')||trackURL(more?.results.find(r=>r.source==='Spotify'&&r.match==='zeker')?.spotify||'')||(same?existing:undefined);
-    const local=await discover({...song,spotify},true);
+    const local=await discover({...song,spotify,wide:true},true);
     if(!current(token)||pick!==selection)return;
     preview(source,charts,undefined,{hit,progressions:local.charts||[],found:more});
   }

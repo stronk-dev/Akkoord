@@ -43,6 +43,46 @@ func progression(tokens []string) string {
 	}
 	return strings.Join(out, " ")
 }
+
+// Chordonomicon marks its parts with tags such as <verse_1> or <chorus_2>.
+// Only the known part names survive, normalised; any other tag is dropped.
+var partTag = regexp.MustCompile(`^<(intro|verse|chorus|bridge|outro|solo|instrumental|interlude)(?:_([0-9]{1,2}))?>$`)
+
+// tagged keeps the part tags in front of their chords. A tag without
+// chords is dropped; a chart without chords is empty.
+func tagged(tokens []string) string {
+	var out []string
+	chords, tags := 0, 0
+	pending := ""
+	for _, s := range tokens {
+		if m := partTag.FindStringSubmatch(s); m != nil {
+			n := m[2]
+			if n == "" || n == "0" {
+				n = "1"
+			}
+			pending = "<" + m[1] + "_" + strings.TrimLeft(n, "0") + ">"
+			continue
+		}
+		raw := chord(s)
+		if raw == "" {
+			continue
+		}
+		if chords == 1024 {
+			return ""
+		}
+		if pending != "" && tags < 64 {
+			out = append(out, pending)
+			tags++
+		}
+		pending = ""
+		out = append(out, raw)
+		chords++
+	}
+	if chords == 0 {
+		return ""
+	}
+	return strings.Join(out, " ")
+}
 func chordonomicon(ctx context.Context, tx *sql.Tx, r io.Reader, t *tracker) error {
 	if _, err := tx.ExecContext(ctx, "CREATE TABLE charts(spotify TEXT PRIMARY KEY,id TEXT,chords TEXT) WITHOUT ROWID"); err != nil {
 		return err
@@ -95,7 +135,7 @@ func chordonomicon(ctx context.Context, tx *sql.Tx, r io.Reader, t *tracker) err
 		if !spotifyID.MatchString(sp) {
 			continue
 		}
-		seq := progression(strings.Fields(row[cols["chords"]]))
+		seq := tagged(strings.Fields(row[cols["chords"]]))
 		if seq == "" {
 			continue
 		}

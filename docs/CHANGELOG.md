@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Chord search by title and artist (P28). `POST /api/catalogue/search` takes `wide` (only on a member's chord search): with the operator's Spotify key it asks Spotify (`track:"…" artist:"…"`, 10 rows, artist and title only) for every release of the song. Chordonomicon is then tried for the song's own Spotify track, for each Spotify track a MusicBrainz recording with the same folded title and artist links, and for the Spotify candidates; ChoCo matches on the folded title. Charts carry `parts` (`kind`, `n`, `chords`), `via` (`spotify`, `musicbrainz`, `spotify-search`, `title`) and `match` (`zeker` only for the own link); up to 5 Chordonomicon charts. An empty answer carries `chart_note`, the plain reason. The Chordonomicon index now keeps part tags: an existing index rebuilds once on the next refresh (re-downloads 264 MB). New worker operation `chart-search` (machines must run this release). No migration.
 - Spotify: when linking is refused or the check call fails, the log now carries Spotify's own error message (`spotify=`), so an operator can tell an unregistered user from other refusals. `deploy/machine.sh ADOPT=stems` no longer writes the runtime folder as the join code.
 
 ## v2026.12.18.4 (2026-12-18)

@@ -49,7 +49,8 @@ export interface Suggestion {
 }
 export interface SlotView {
   id: SlotId; name: string;
-  state: 'linked' | 'suggested' | 'empty';
+  /** removed: the song still names a chord source, but its text has no chords any more. */
+  state: 'linked' | 'suggested' | 'empty' | 'removed';
   /** Linked links of this service, in text order (the first is the main one). */
   links: string[];
   /** Linked value for the other slots: MBID, cover URL or chord source. */
@@ -101,9 +102,11 @@ export function slotsOf(song: Song, suggestions: Suggestion[] = [], dismissed: S
     const own = isLinkSlot(id) ? links.filter(l => linkSlot(l) === id) : [];
     const value = id === 'musicbrainz' ? mbid : id === 'cover' ? (song.meta.cover || '').trim() : id === 'chords' ? (song.meta['chord source'] || '').trim() : '';
     const linked = isLinkSlot(id) ? own.length > 0 : !!value;
+    // A chord source counts only while the text still has chords.
+    const removed = id === 'chords' && linked && !song.chords.length;
     const known = new Set(own.map(canon));
-    const suggestion = linked ? undefined : suggestions.find(s => s.slot === id && !dismissed.has(dismissKey(s)) && !known.has(canon(s.value)));
-    return { id, name, state: linked ? 'linked' : suggestion ? 'suggested' : 'empty', links: own, value, isrc: id === 'musicbrainz' ? isrc : '', suggestion };
+    const suggestion = linked && !removed ? undefined : suggestions.find(s => s.slot === id && !dismissed.has(dismissKey(s)) && !known.has(canon(s.value)));
+    return { id, name, state: removed ? 'removed' : linked ? 'linked' : suggestion ? 'suggested' : 'empty', links: own, value, isrc: id === 'musicbrainz' ? isrc : '', suggestion };
   });
 }
 
@@ -129,6 +132,9 @@ export type Change =
   | { slot: 'cover'; remove: true }
   /** chart: progressionBody() text, "Chord source: …\n[Schema]\n…". */
   | { slot: 'chords'; chart: string }
+  /** Only the credit line: the chords themselves are placed in the text (progression.ts). */
+  | { slot: 'chords'; source: string }
+  | { slot: 'chords'; remove: true }
   | { slot: 'none'; on: boolean };
 
 const ALIAS = new Map(FIELDS.flatMap(f => f.names.map(n => [n, f.key] as const)));
@@ -182,7 +188,9 @@ export function applySource(body: string, c: Change): string {
       if (mbidOf(c.mbid)) single('musicbrainz', 'MusicBrainz', mbidOf(c.mbid));
       if (isrcOf(c.isrc)) single('isrc', 'ISRC', isrcOf(c.isrc));
     }
-  } else if (c.slot === 'chords') {
+  } else if (c.slot === 'chords' && 'source' in c) single('chord source', 'Chord source', c.source.replace(/\s+/g, ' ').trim());
+  else if (c.slot === 'chords' && 'remove' in c) single('chord source', 'Chord source', null);
+  else if (c.slot === 'chords') {
     const m = /^Chord source: (.+)\n(\[Schema\]\n[\s\S]*)$/.exec(c.chart);
     if (!m || find(f => f.key === 'chord source') >= 0) return body;
     single('chord source', 'Chord source', m[1].trim());
@@ -205,6 +213,7 @@ export function applySource(body: string, c: Change): string {
 const HOW: Record<string, string> = {
   zoeken: 'via zoeken', handmatig: 'handmatig', spotify: 'via Spotify-link', deezer: 'via Deezer-link',
   youtube: 'via YouTube-link', musicbrainz: 'via MusicBrainz', isrc: 'via ISRC',
+  'spotify-search': 'via Spotify-zoeken', title: 'via titel',
 };
 /** Why a suggestion is offered, in words: "zelfde ISRC als je Spotify-link". */
 export function viaText(via?: string) {

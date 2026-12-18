@@ -6,6 +6,7 @@ import { instOf, instrument } from '../music/instrument.ts';
 import { parseChord } from '../song/chord.ts';
 import { renamedPicks, sectionChords, resolve, type Grip } from '../song/resolve.ts';
 import {linkFields,progressionBody} from './songfind.ts';
+import {keyCheck,matchText,partLabel,placeProgression} from '../song/progression.ts';
 import {type Selection} from '../song/discovery.ts';
 import {draftSources} from './bronnen.ts';
 import {applySource,type Change} from '../song/slots.ts';
@@ -333,17 +334,22 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         schemeOption('Alleen de gekozen links toevoegen','supplement');
       }
       const progression=selection?.progressions.find(p=>progressionBody(p));
-      if(progression){
-        const body=progressionBody(progression);
-        const first=body.indexOf('\n');
-        const append=(original:string)=>body.slice(0,first+1)+original.trimEnd()+body.slice(first);
-        drafts.catalogue=append(data.metadataOnly?data.body.replace(/\[Spel\]\s*$/,''):data.body);
-        schemeOption('Nieuw met schema · '+progression.source,'catalogue');
-        if(opts.current && current && !current.chords.length && !current.order.length){
-          drafts.extend=append(opts.current.body);
-          schemeOption('Schema toevoegen · '+progression.source,'extend');
+      let placement='';
+      if(progression)try{
+        // Chords over the matching sections' lines, never a block at the end (progression.ts).
+        const place=(original:string)=>placeProgression(original,progression);
+        const fresh=place(data.metadataOnly?data.body.replace(/\[Spel\]\s*$/,''):data.body);
+        drafts.catalogue=fresh.body;
+        schemeOption('Nieuw met akkoorden · '+progression.source,'catalogue');
+        const m=matchText(progression),k=keyCheck(progression,opts.current?.body||'',selection!.progressions);
+        placement=[m.label+', '+m.how+'.',k.warn||(k.key?'Schema in '+k.key+' (geschat).':'')].filter(Boolean).join(' ');
+        if(opts.current && current && !current.chords.length){
+          const into=place(opts.current.body);
+          drafts.extend=into.body;
+          schemeOption('Akkoorden in '+(current.title||'dit liedje')+' zetten · '+progression.source,'extend');
+          placement+=' '+into.plan.map(r=>r.section+(r.part?' ← '+partLabel(r.part):'')+(r.action==='over'?' ('+r.lines+' regels)':r.action==='none'?' (geen deel)':'')).join(', ')+'.';
         }
-      }
+      }catch{ /* A bad catalogue chart must never block the import. */ }
       const proposals=new Map<string,{chart:Chart; mismatch:boolean; timed:boolean; shift:number; clean:boolean}>();
       const best=chosen?charts[0]:closestChart(charts,data.duration);
       for (const [i,chart] of charts.entries()) {
@@ -406,7 +412,9 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         for (const [key,p] of proposals) if (p.chart===best && !p.mismatch) mode.value=key;
       }
       if(supplement&&mode.value==='new')mode.value=timing&&!current?.meta['line times']?'timing':'supplement';
-      if(progression&&!opts.current&&mode.value==='new')mode.value='catalogue';
+      if(drafts.catalogue&&!opts.current&&mode.value==='new')mode.value='catalogue';
+      // A chart picked for the open song goes into its own sections by default.
+      if(drafts.extend&&data.metadataOnly&&mode.value==='new')mode.value='extend';
       let previous = mode.value as keyof typeof drafts;
       const paint = () => {
         clearUndo();
@@ -452,7 +460,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
           output.readOnly=true;el('Tools').hidden=true;
         }
         if(['catalogue','extend'].includes(mode.value))
-          el('Hint').textContent='Los schema zonder tijdcodes · '+progression!.source+' · '+progression!.license+'. Controleer de volgorde en wissels. Niet-herkende akkoorden kunnen ontbreken.';
+          el('Hint').textContent='Schema zonder tijdcodes · '+progression!.source+' · '+progression!.license+'. '+placement+' De akkoorden staan aan het begin van de woorden: controleer ze en schuif ze op hun plek.';
         const estimated = audio || mode.value==='audio';
         el('Listen').hidden=!estimated || !audioURL;
         if (!estimated) stopPreview(player);

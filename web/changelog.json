@@ -1,5 +1,17 @@
 [
   {
+    "id": "2026-12-18-akkoorden-zoeken",
+    "date": "2026-12-18",
+    "title": "Akkoorden vinden, eerst bekijken, dan in je tekst",
+    "items": [
+      "Akkoorden zoeken kijkt nu op titel en artiest, niet alleen naar je eigen Spotify-link. Elk resultaat zegt hoe het gevonden is (via je Spotify-link, via MusicBrainz, via Spotify of alleen op titel) en hoe zeker dat is.",
+      "Je ziet eerst een voorbeeld: per deel van je liedje welke akkoorden erbij komen. Pas als je ‘In de tekst zetten’ kiest, komen ze in het liedje, boven de regels van het juiste couplet of refrein, nooit als blok onderaan. Met Ongedaan maken haal je ze meteen weer weg.",
+      "Staat een schema in een andere toonsoort dan je liedje, dan zegt Akkoord dat erbij: misschien een capo of een andere versie.",
+      "Heb je de akkoorden weggehaald, dan zegt de Akkoorden-regel bij Bronnen dat ook. Je kiest dan opnieuw voorstellen, een ander resultaat of ontkoppelen. Met ‘Klopt niet’ komt dat schema niet meer als voorstel voor dit liedje.",
+      "Niets gevonden? Dan staat erbij waarom: geen Spotify-link, niet in de catalogus, of de catalogus wordt nog gebouwd."
+    ]
+  },
+  {
     "id": "2026-12-18-thuis",
     "date": "2026-12-18",
     "title": "Een thuis zonder band, stoppen met volgen en aanhang worden",

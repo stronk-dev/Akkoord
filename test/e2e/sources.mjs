@@ -172,5 +172,69 @@ try {
   const firstRevs = await A.ev(`return (await (await fetch('/api/songs/${nid}/revisions')).json()).length`);
   check(firstRevs === 1 && first.body.includes(`MusicBrainz: ${MBID}`) && first.body.includes(`ISRC: ${ISRC}`) && first.body.includes(`Link: ${DEEZER}`) && !first.body.includes(SPOTIFY),
     'the first revision has the text and the chosen sources only', first.body);
+  // Akkoorden (P28): search by title and artist, preview per section, one
+  // explicit tap, undo, and a slot that follows the text.
+  const chordBody = `Title: Dijkweg\nArtist: Voorbeeld\nLink: ${SPOTIFY}\n\n[Couplet 1]\nOp de dijk staat de wind\nen de lucht is grijs\n\n[Refrein]\nWe gaan naar huis\n`;
+  const cid = +(await A.ev(`return (await (await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:${JSON.stringify(chordBody)}})})).json()).id`));
+  const CHART = `{source:'Chordonomicon',id:'ck1',license:'CC BY-NC 4.0',artist:'Voorbeeld',title:'Dijkweg',spotify:'https://open.spotify.com/track/1111111111111111111111',via:'musicbrainz',match:'waarschijnlijk',
+    chords:['G','D','Em','C','C','D','G'],parts:[{kind:'verse',n:1,chords:['G','D','Em','C']},{kind:'chorus',n:1,chords:['C','D','G']}]}`;
+  const OTHER = `{source:'ChoCo',id:'x/9',license:'CC BY 4.0',artist:'',title:'Dijkweg',via:'title',match:'twijfel',chords:['Am','E7','Am','E7','F','C']}`;
+  const CHORDSTUB = `window.chordAsks=[];const o2=window.fetch;window.fetch=async (url,opt)=>{
+    if(url==='/api/catalogue/search'){const q=JSON.parse(opt.body);chordAsks.push(q);return Response.json({results:[],charts:q.wide?[${CHART},${OTHER}]:[]})}
+    if(url==='/api/song-lookup'&&(!opt||!opt.method||opt.method==='GET'))return Response.json({rev:0,spotify:true,youtube:false,deezer:true,youtube_remaining:0,youtube_limit:100});
+    return o2(url,opt)}`;
+  const chordsOf = () => A.ev(`return (await (await fetch('/api/songs/${cid}')).json()).body`);
+  const openCard = async () => {
+    await A.go('/liedjes/' + cid);
+    await A.until(`return document.querySelector('#src')?.value.includes('Dijkweg')`);
+    await A.ev(CHORDSTUB);
+    await A.click('#sAddLink');
+    await A.until(`return document.getElementById('inspT').textContent==='Bronnen' && !!document.querySelector('#inspB .bron[data-slot=chords]')`);
+  };
+  await openCard();
+  check(await A.ev(`return ${slot('chords')}==='empty'`), 'chords: a song without chords shows Niet gekoppeld');
+  await A.click('#inspB .bron[data-slot=chords] [data-act=search]');
+  await A.until(`return !!document.querySelector('#inspB [data-sheet=chords] [data-q]')`);
+  await A.ev(`document.querySelector('#inspB [data-sheet=chords] [data-q]').requestSubmit()`);
+  check(await A.until(`return document.querySelectorAll('#inspB [data-sheet=chords] [data-pick]').length===2`), 'chords: the search lists the charts found by title and artist');
+  check(await A.ev(`const q=chordAsks.at(-1);return q.wide===true && q.title==='Dijkweg' && q.artist==='Voorbeeld' && q.spotify==='${SPOTIFY}'`), 'chords: the search sends artist, title and the own link to the own catalogue', await A.ev('return chordAsks'));
+  check(await A.ev(`const t=document.querySelector('#inspB [data-sheet=chords] [data-hits]').textContent;return t.includes('Waarschijnlijk · via MusicBrainz')&&t.includes('Twijfel · alleen dezelfde titel')&&t.includes('Couplet 1, Refrein 1')`), 'chords: every result says how it was matched and how sure', await A.ev(`return document.querySelector('#inspB [data-hits]').innerText`));
+  const n0 = await A.ev(`return (await (await fetch('/api/songs/${cid}/revisions')).json()).length`);
+  await A.click('#inspB [data-sheet=chords] [data-pick="0"]');
+  check(await A.until(`return !!document.querySelector('#inspB [data-preview=ck1]')`), 'chords: picking opens a preview, not a save');
+  check(await A.ev(`const r=[...document.querySelectorAll('#inspB .bron-plan li')].map(l=>l.textContent);return r.length===2&&r[0].includes('Couplet 1')&&r[0].includes('← Couplet 1')&&r[0].includes('over 2 regels')&&r[1].includes('← Refrein 1')`), 'chords: the preview shows each section with its part',
+    await A.ev(`return document.querySelector('#inspB .bron-plan')?.innerText`));
+  check((await A.ev(`return (await (await fetch('/api/songs/${cid}/revisions')).json()).length`)) === n0 && (await chordsOf()) === chordBody, 'chords: nothing is saved before the explicit tap');
+  if (SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await A.size(w, h); await sleep(150); await A.shot(`${SHOTS}/sources-chords-preview-${w}.png`) }
+  await A.size(1440, 900);
+  await A.click('#inspB [data-pv=apply]');
+  const placed = await A.until(`const b=(await (await fetch('/api/songs/${cid}')).json()).body;return b.includes('Chord source:')&&b`);
+  const L = placed.split('\n');
+  check(placed.includes('Chord source: Chordonomicon · ck1 · CC BY-NC 4.0') && /^G\s+D\s*$/.test(L[L.indexOf('Op de dijk staat de wind') - 1]) && /^C\s+D\s+G\s*$/.test(L[L.indexOf('We gaan naar huis') - 1]) &&
+    L.filter(l => l.trim()).at(-1) === 'We gaan naar huis' && !placed.includes('[Schema]'), 'chords: placed over the lines of the matching sections, never a block at the end', placed);
+  check((await A.ev(`return (await (await fetch('/api/songs/${cid}/revisions')).json())[0].label`)) === 'Bronnen: Akkoorden gekoppeld · via MusicBrainz', 'chords: one labelled revision');
+  check(await A.until(`return !document.getElementById('toast').hidden && [...document.querySelectorAll('#toast button')].some(b=>b.textContent.includes('Ongedaan maken'))`), 'chords: the toast offers Ongedaan maken');
+  await A.ev(`[...document.querySelectorAll('#toast button')].find(b=>b.textContent.includes('Ongedaan maken')).click()`);
+  check(await A.until(`return (await (await fetch('/api/songs/${cid}')).json()).body===${JSON.stringify(chordBody)}`), 'chords: Ongedaan maken restores the text as a new revision');
+  // Again, then the member deletes the chords by hand: the slot says so.
+  await openCard();
+  await A.click('#inspB .bron[data-slot=chords] [data-act=search]');
+  await A.ev(`document.querySelector('#inspB [data-sheet=chords] [data-q]').requestSubmit()`);
+  await A.until(`return !!document.querySelector('#inspB [data-sheet=chords] [data-pick]')`);
+  await A.click('#inspB [data-sheet=chords] [data-pick="0"]');
+  await A.until(`return !!document.querySelector('#inspB [data-pv=apply]')`);
+  await A.click('#inspB [data-pv=apply]');
+  const again = await A.until(`const b=(await (await fetch('/api/songs/${cid}')).json());return b.body.includes('Chord source:')&&b`);
+  const stripped = again.body.split('\n').filter(l => !/^\s*(?:[A-G][#b]?m?\s*)+$/.test(l)).join('\n');
+  check((await A.ev(`return (await fetch('/api/songs/${cid}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:${JSON.stringify(stripped)},base:${again.rev}})})).status`)) === 200, 'chords: the member removes the chords from the text');
+  await openCard();
+  check(await A.until(`return ${slot('chords')}==='removed' && ${slot('chords', 'text')}.includes('Akkoorden van Chordonomicon weggehaald')`), 'chords: a source line without chords says the chords were removed, not linked', await A.ev(`return ${slot('chords', 'text')}`));
+  check(await A.ev(`return ['chart-again','chart-other','chart-unlink'].every(a=>!!document.querySelector('#inspB .bron[data-slot=chords] [data-act='+a+']'))`), 'chords: Opnieuw voorstellen, Ander resultaat zoeken and Ontkoppelen are offered');
+  if (SHOTS) await A.shot(`${SHOTS}/sources-chords-removed-1440.png`);
+  await A.click('#inspB .bron[data-slot=chords] [data-act=chart-wrong]');
+  check(await A.until(`return !(await (await fetch('/api/songs/${cid}')).json()).body.includes('Chord source:') && ${slot('chords')}==='empty'`), 'chords: Klopt niet unlinks the source');
+  await A.click('#inspB .bron[data-slot=chords] [data-act=search]');
+  await A.ev(`document.querySelector('#inspB [data-sheet=chords] [data-q]').requestSubmit()`);
+  check(await A.until(`const li=[...document.querySelectorAll('#inspB [data-sheet=chords] [data-hits] li')];return li.length===2&&li[1].textContent.includes('Eerder afgewezen')&&li[1].textContent.includes('Chordonomicon')`), 'chords: a rejected chart is marked and ranked last, never shown as fine again');
   finish();
 } catch (e) { finish(e) }

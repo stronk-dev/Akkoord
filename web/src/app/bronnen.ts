@@ -3,9 +3,10 @@
 // its own service, once, on a member's tap; YouTube only on an explicit tap
 // that names the daily budget. Linking a source suggests the others by id
 // (never by title). Every change is one source-only revision.
-import { api, esc, inspector, load, store } from './core.ts';
+import { api, esc, inspector, load, store, undoToast } from './core.ts';
 import { icon } from './icons.ts';
 import { discover, progressionBody } from './songfind.ts';
+import { chartParts, creditParts, keyCheck, matchText, partLabel, placeProgression } from '../song/progression.ts';
 import { fmtClock, linkParts, parseSong, type Song } from '../song/parse.ts';
 import { mediaOf } from '../song/media.ts';
 import { coverURL, deezerID, deezerURL, isrcOf, mbidOf, noLookup, safeURL, trackURL, type Hit, type Progression } from '../song/discovery.ts';
@@ -40,7 +41,12 @@ const CSS = `.bron{border-top:1px solid var(--line,#ddd);padding:10px 0;display:
 .bron-c{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;padding:4px 0}
 .bron-c>b{min-width:6.5em}
 .bron-c .bron-d{flex:1 1 100%;overflow-wrap:anywhere}
-.bron-c>.sm:last-child{margin-left:auto}`;
+.bron-c>.sm:last-child{margin-left:auto}
+.bron-plan{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.bron-plan li{display:grid;grid-template-columns:minmax(6em,auto) 1fr;gap:2px 8px}
+.bron-plan .bron-ch{font-family:var(--mono,monospace);overflow-wrap:anywhere}
+.bron-warn{padding:6px 8px;border-radius:8px;background:var(--warn-bg,#fdf1d8)}
+.bron-text{max-height:16em;overflow:auto;margin:0;padding:6px 8px;border:1px solid var(--line,#ddd);border-radius:8px;font-size:.85em;white-space:pre}`;
 function style() {
   if (!document.getElementById('bronCss')) document.head.insertAdjacentHTML('beforeend', `<style id="bronCss">${CSS}</style>`);
 }
@@ -73,12 +79,14 @@ function linkText(url: string) {
 const viewURL = (s: Pick<Suggestion, 'slot' | 'value'>) => s.slot === 'musicbrainz' ? mbLink(s.value) : isLinkSlot(s.slot) || s.slot === 'cover' ? s.value : '';
 
 /** What a member picked in a slot's own search or by pasting. */
-export interface Picked { slot: SlotId; value: string; isrc?: string; chart?: Progression; how: 'zoeken' | 'handmatig'; hit?: Hit }
+export interface Picked { slot: SlotId; value: string; isrc?: string; chart?: Progression; how: 'zoeken' | 'handmatig'; hit?: Hit; charts?: Progression[] }
 interface SheetOptions {
   slot: SlotId; artist: string; title: string; status: LookupStatus | null; replacing?: boolean; off?: boolean;
   /** Extra links under the search, e.g. "Zoek karaoke op YouTube". */
   extra?: string;
   pick: (p: Picked) => void | Promise<void>; back: () => void; budget?: (left: number) => void;
+  /** The chords search: the song's own Spotify link and chart ids rejected for this song. */
+  spotify?: string; rejected?: Set<string>; auto?: boolean;
 }
 /** One slot's own search: one service, once per tap, artist and title prefilled; pasting always works. */
 export function searchSheet(el: HTMLElement, o: SheetOptions) {
@@ -110,6 +118,7 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
   const msg = el.querySelector<HTMLElement>('[data-msg]')!, list = el.querySelector<HTMLElement>('[data-hits]')!;
   el.querySelector<HTMLElement>('[data-back]')!.onclick = () => o.back();
   let hits: { value: string; hit?: Hit; chart?: Progression }[] = [];
+  let lastCharts: Progression[] = [];
   const form = el.querySelector<HTMLFormElement>('[data-q]');
   if (form) form.onsubmit = async e => {
     e.preventDefault();
@@ -120,9 +129,12 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
     go.disabled = true; msg.textContent = 'Zoeken…'; list.replaceChildren();
     try {
       if (o.slot === 'chords') {
-        const r = await discover({ artist, title }, true);
-        hits = (r.charts || []).filter(c => progressionBody(c)).map(c => ({ value: c.id, chart: c }));
-        msg.textContent = hits.length ? '' : (r.warnings || []).join(' ') || 'Geen schema gevonden voor deze titel.';
+        // Every proven path: the own link, MusicBrainz and Spotify by title and artist, ChoCo by title.
+        const r = await discover({ artist, title, ...(o.spotify ? { spotify: o.spotify } : {}), wide: true }, true) as Awaited<ReturnType<typeof discover>> & { chart_note?: string };
+        const no = (c: Progression) => o.rejected?.has(c.id) ? 1 : 0;
+        hits = (r.charts || []).filter(c => progressionBody(c)).sort((a, b) => no(a) - no(b)).map(c => ({ value: c.id, chart: c }));
+        lastCharts = hits.map(h => h.chart!);
+        msg.textContent = hits.length ? '' : [...(r.warnings || []), r.chart_note || 'Geen schema gevonden voor deze titel.'].join(' ');
       } else {
         const r = await api<{ results: Hit[]; warnings?: string[]; youtube_remaining?: number }>('POST', '/api/song-lookup', { service: slot.service, artist, title }, true);
         const results = r.ok && r.j ? r.j.results || [] : [];
@@ -135,12 +147,13 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
         msg.textContent = !r.ok ? 'Zoeken lukte niet. Controleer je verbinding.' : [...(r.j.warnings || []), hits.length ? '' : 'Niets gevonden bij ' + name + '. Probeer een kortere titel of plak een link.'].filter(Boolean).join(' ');
       }
       list.innerHTML = hits.map((h, i) => {
+        const m = h.chart && matchText(h.chart), key = h.chart && keyCheck(h.chart, '', lastCharts).key;
         const text = h.chart ? `${esc(h.chart.source)} · ${esc(h.chart.artist)} · ${esc(h.chart.title)}` : esc(h.hit!.title);
-        const sub = h.chart ? `${h.chart.chords.length} akkoorden, zonder timing · ${esc(h.chart.license)}` :
+        const sub = h.chart ? `${o.rejected?.has(h.chart.id) ? '<b>Eerder afgewezen voor dit liedje</b> · ' : ''}${esc(m!.label)} · ${esc(m!.how)} · ${chartParts(h.chart).map(p => esc(partLabel(p))).join(', ')}${key ? ' · in ' + esc(key) + ' (geschat)' : ''} · ${esc(h.chart.license)}` :
           esc([h.hit!.artist, h.hit!.album, h.hit!.year, h.hit!.duration ? fmtClock(h.hit!.duration) : '', o.slot === 'musicbrainz' && h.hit!.isrc ? 'ISRC ' + h.hit!.isrc : ''].filter(Boolean).join(' · '));
         const view = viewURL({ slot: o.slot, value: h.value });
         return `<li><div><strong>${text}</strong><div class="small">${sub}</div></div>
-          <button type="button" class="sm pri" data-pick="${i}">${o.slot === 'chords' ? 'Als Schema toevoegen' : 'Koppelen'}</button>
+          <button type="button" class="sm pri" data-pick="${i}">${o.slot === 'chords' ? 'Voorbeeld bekijken' : 'Koppelen'}</button>
           ${view ? `<a class="small" target="_blank" rel="noopener noreferrer" href="${esc(view)}">Bekijk ↗</a>` : ''}</li>`;
       }).join('');
     } finally { go.disabled = !!go.dataset.out }
@@ -149,7 +162,7 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
     const b = (e.target as Element).closest<HTMLElement>('[data-pick]');
     if (!b) return;
     const h = hits[+b.dataset.pick!];
-    if (h) void o.pick({ slot: o.slot, value: h.value, isrc: isrcOf(h.hit?.isrc) || undefined, chart: h.chart, how: 'zoeken', hit: h.hit });
+    if (h) void o.pick({ slot: o.slot, value: h.value, isrc: isrcOf(h.hit?.isrc) || undefined, chart: h.chart, how: 'zoeken', hit: h.hit, charts: lastCharts });
   };
   const paste = el.querySelector<HTMLFormElement>('[data-paste]');
   if (paste) paste.onsubmit = e => {
@@ -159,6 +172,7 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
     void o.pick({ slot: o.slot, value, how: 'handmatig' });
   };
   (form?.querySelector<HTMLButtonElement>('[data-go]:not(:disabled)') ?? el.querySelector<HTMLInputElement>('[data-paste] input') ?? el.querySelector<HTMLElement>('[data-back]'))?.focus();
+  if (o.auto && form) form.requestSubmit();
 }
 
 /** The text changes for taking a suggestion or a pick. The ISRC of a track comes along when the song has none. */
@@ -173,10 +187,10 @@ function changesFor(p: { slot: SlotId; value: string; isrc?: string; chart?: Pro
 }
 const apply = (body: string, changes: Change[]) => changes.reduce(applySource, body);
 
-const stateText = (v: SlotView) => v.state === 'linked' ? 'Gekoppeld' : v.state === 'empty' ? 'Niet gekoppeld' :
+const stateText = (v: SlotView) => v.state === 'linked' ? 'Gekoppeld' : v.state === 'empty' ? 'Niet gekoppeld' : v.state === 'removed' ? 'Weggehaald' :
   ['Voorstel', v.suggestion!.match, viaText(v.suggestion!.via)].filter(Boolean).join(' · ');
 function suggestionText(s: Suggestion) {
-  if (s.chart) return `${esc(s.chart.source)} · ${s.chart.chords.slice(0, 8).map(esc).join(' ')}${s.chart.chords.length > 8 ? ' …' : ''} (${s.chart.chords.length} akkoorden, zonder timing) · ${esc(s.chart.license)}`;
+  if (s.chart) return `${esc(s.chart.source)} · ${esc(matchText(s.chart).how)} · ${s.chart.chords.slice(0, 8).map(esc).join(' ')}${s.chart.chords.length > 8 ? ' …' : ''} · ${esc(s.chart.license)}`;
   if (s.slot === 'musicbrainz') return esc([hitText(s.hit), s.isrc ? 'ISRC ' + s.isrc : ''].filter(Boolean).join(' · '));
   if (s.slot === 'cover') return esc(['Hoes', s.hit?.album].filter(Boolean).join(' · '));
   return esc(hitText(s.hit) || linkText(s.value));
@@ -203,17 +217,19 @@ export interface SourcesHost {
 export function openSources(host: SourcesHost) {
   style();
   let closed = false, suggestions: Suggestion[] = [], warnings: string[] = [], status: LookupStatus | null = null, revs: RevLabel[] = [];
-  let note = '', working = false, sheet: { slot: SlotId; replace?: string } | null = null;
+  let note = '', working = false, sheet: { slot: SlotId; replace?: string; auto?: boolean } | null = null;
+  let preview: { chart: Progression; others: Progression[] } | null = null;
   const b = inspector('Bronnen', () => { closed = true });
   const dkey = 'akkoord.bronnen.niet.' + host.key;
   const dismissed = () => new Set(load<string[]>(dkey, []));
   const when = (t: number) => new Date(t * (t < 1e12 ? 1000 : 1)).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
   function draw() {
     // An open search keeps its results: a late lookup never redraws it.
-    if (closed || sheet) return;
+    if (closed || sheet || preview) return;
     const song = parseSong(host.body()), off = noLookup(song), ro = host.readonly();
     const slots = slotsOf(song, off ? [] : suggestions, dismissed());
-    const sure = slots.filter(v => v.state === 'suggested' && v.suggestion!.match === 'zeker');
+    // Chords always go through their preview, never with the other sources at once.
+    const sure = slots.filter(v => v.state === 'suggested' && v.suggestion!.match === 'zeker' && v.id !== 'chords');
     const ids = cascadeIDs(song) && navigator.onLine;
     const dis = ro || working ? ' disabled' : '';
     const who = (v: SlotView) => { const w = linkedBy(revs, v.id); return w ? `<div class="small">Door ${esc(w.author || '?')} · ${esc(when(w.at))}${w.how ? ' · ' + esc(w.how) : ''}</div>` : '' };
@@ -229,12 +245,17 @@ export function openSources(host: SourcesHost) {
         else if (v.id === 'musicbrainz') body = `<div class="bron-l"><a href="${esc(mbLink(v.value))}" target="_blank" rel="noopener noreferrer">Opname ${esc(v.value.slice(0, 8))}… ↗</a>${v.isrc ? `<span class="small">ISRC ${esc(v.isrc)}</span>` : ''}</div>
           <div class="row"><button class="sm" data-act="change" data-slot="musicbrainz"${dis}>Wijzigen</button><button class="sm" data-act="unlink" data-slot="musicbrainz"${dis}>Ontkoppelen</button></div>`;
         else if (v.id === 'cover') body = `<div class="bron-l"><a href="${esc(v.value)}" target="_blank" rel="noopener noreferrer">Hoes ↗</a><button class="sm" data-act="unlink" data-slot="cover"${dis}>Ontkoppelen</button></div>`;
-        else body = `<div class="small">${esc(v.value)} · pas het schema aan in de tekst.</div>`;
+        else body = `<div class="small">${esc(v.value)} · pas de akkoorden aan in de tekst.</div>
+          <div class="row"><button class="sm" data-act="chart-other"${dis}>Ander resultaat zoeken</button><button class="sm" data-act="chart-wrong"${dis}>Klopt niet</button><button class="sm" data-act="chart-unlink"${dis}>Ontkoppelen</button></div>`;
         body += who(v);
+      } else if (v.state === 'removed') {
+        const { source } = creditParts(v.value);
+        body = `<div class="small" data-removed><b>Akkoorden van ${esc(source || 'de catalogus')} weggehaald.</b> De tekst heeft geen akkoorden meer; alleen de bronregel staat er nog (${esc(v.value)}).</div>
+          <div class="row"><button class="sm pri" data-act="chart-again"${dis}>Opnieuw voorstellen</button><button class="sm" data-act="chart-other"${dis}>Ander resultaat zoeken</button><button class="sm" data-act="chart-wrong"${dis}>Klopt niet</button><button class="sm" data-act="chart-unlink"${dis}>Ontkoppelen</button></div>`;
       } else if (v.state === 'suggested') {
         const s = v.suggestion!, view = viewURL(s);
         body = `<div class="small">${suggestionText(s)}${view ? ` · <a target="_blank" rel="noopener noreferrer" href="${esc(view)}">Bekijk ↗</a>` : ''}</div>
-          <div class="row"><button class="sm pri" data-act="take" data-slot="${v.id}"${dis}>${v.id === 'chords' ? 'Als Schema toevoegen' : 'Overnemen'}</button>
+          <div class="row"><button class="sm pri" data-act="take" data-slot="${v.id}"${dis}>${v.id === 'chords' ? 'Voorbeeld bekijken' : 'Overnemen'}</button>
           <button class="sm" data-act="dismiss" data-slot="${v.id}">Niet deze</button>
           ${v.id !== 'cover' ? `<button class="sm" data-act="search" data-slot="${v.id}"${dis}>Zelf zoeken</button>` : ''}</div>`;
       } else {
@@ -262,16 +283,68 @@ export function openSources(host: SourcesHost) {
     const s = sheet!, song = parseSong(host.body());
     searchSheet(b, {
       slot: s.slot, artist: song.artist, title: song.title, status, replacing: !!s.replace, off: noLookup(song),
+      spotify: cascadeIDs(song)?.spotify ? 'https://open.spotify.com/track/' + cascadeIDs(song)!.spotify : undefined,
+      rejected: rejected(), auto: s.auto,
       extra: s.slot === 'youtube' ? host.karaoke() : '',
       back: () => { sheet = null; draw() },
       budget: left => { if (status) status.youtube_remaining = left },
       pick: async p => {
+        if (p.slot === 'chords' && p.chart) { sheet = null; preview = { chart: p.chart, others: p.charts || [] }; drawPreview(); return }
         const err = await save(changesFor(p, song, s.replace), sourceLabel([p.slot], s.replace ? 'gewijzigd' : 'gekoppeld', p.how));
         if (err) { const m = b.querySelector('[data-msg]'); if (m) m.textContent = err; return }
         sheet = null; b.scrollTop = 0; void cascade();
       },
     });
   }
+  /** Chart ids rejected for this song on this device ("Niet deze", "Klopt niet"). */
+  const rejected = () => new Set([...dismissed()].filter(k => k.startsWith('chords|')).map(k => k.slice(7)));
+  const reject = (id: string) => { if (id) store(dkey, [...dismissed(), 'chords|' + id].slice(-200)) };
+  /** The chart's preview: where each part goes, how sure the match is, the key check, then one explicit tap. */
+  function drawPreview() {
+    const { chart, others } = preview!, before = host.body();
+    let placed: ReturnType<typeof placeProgression>;
+    try { placed = placeProgression(before, chart) } catch (e) { preview = null; note = (e as Error).message; draw(); return }
+    const m = matchText(chart), k = keyCheck(chart, before, others), ro = host.readonly();
+    const what = (r: (typeof placed.plan)[number]) => r.action === 'over' ? `over ${r.lines} ${r.lines === 1 ? 'regel' : 'regels'}` :
+      r.action === 'inserted' ? 'als akkoordregels' : r.action === 'kept' ? 'heeft al akkoorden, blijft staan' : 'geen deel in dit schema';
+    b.innerHTML = `<div class="bron-sheet" data-preview="${esc(chart.id)}">
+      <div class="row"><button type="button" class="sm" data-pv="back">‹ Bronnen</button><b>Akkoorden · voorbeeld</b></div>
+      <p class="small"><b>${esc(chart.source)}</b> · ${esc(chart.artist)} · ${esc(chart.title)} · ${esc(chart.license)}</p>
+      <p class="small" data-match="${esc(chart.match || '')}"><b>${esc(m.label)}</b> ${esc(m.how)}. ${chart.source === 'Chordonomicon' ? 'Een schema dat gebruikers maakten: controleer het.' : ''}</p>
+      ${k.warn ? `<p class="small bron-warn" data-keywarn>${esc(k.warn)}</p>` : k.key ? `<p class="small">Toonsoort van het schema: ${esc(k.key)} (geschat)${k.own ? ', past bij ' + esc(k.own) : ''}.</p>` : ''}
+      <ul class="bron-plan">${placed.plan.map(r => `<li data-row="${esc(r.section)}"><b>${esc(r.section)}</b><span>${r.part ? `← ${esc(partLabel(r.part))} · <span class="bron-ch">${r.part.chords.map(esc).join(' ')}</span> · ` : ''}${esc(what(r))}</span></li>`).join('')}</ul>
+      ${placed.unused.length ? `<p class="small">Niet geplaatst: ${placed.unused.map(p => esc(partLabel(p)) + ' (' + p.chords.map(esc).join(' ') + ')').join(', ')}.</p>` : ''}
+      <p class="small">De akkoorden staan als voorstel aan het begin van de woorden. Schuif ze daarna in de editor op hun plek.</p>
+      <details><summary>Tekst na toevoegen</summary><pre class="bron-text">${esc(placed.body)}</pre></details>
+      ${ro ? `<p class="small" role="note">${esc(ro)}</p>` : ''}
+      <div class="row"><button type="button" class="pri" data-pv="apply"${ro || working ? ' disabled' : ''}>In de tekst zetten</button>
+        <button type="button" class="sm" data-pv="other">Ander resultaat zoeken</button><button type="button" class="sm" data-pv="no">Niet dit schema</button></div>
+      <p class="small" role="status" data-msg></p></div>`;
+    b.querySelector<HTMLElement>('[data-pv=apply]')?.focus();
+    b.onclick = async e => {
+      const t = (e.target as Element).closest<HTMLButtonElement>('[data-pv]');
+      if (!t || t.disabled) return;
+      const act = t.dataset.pv;
+      if (act === 'back') { preview = null; restore(); draw(); return }
+      if (act === 'other') { preview = null; restore(); sheet = { slot: 'chords' }; drawSheet(); return }
+      if (act === 'no') { reject(chart.id); preview = null; restore(); note = 'Dit schema komt niet meer als voorstel voor dit liedje.'; draw(); return }
+      t.disabled = true;
+      const label = sourceLabel(['chords'], 'gekoppeld', chart.via);
+      let after = '';
+      const err = await host.commit(body => (after = placeProgression(body, chart).body), label);
+      if (err) { t.disabled = false; const msg = b.querySelector('[data-msg]'); if (msg) msg.textContent = err; return }
+      revs = await host.revisions();
+      preview = null; restore();
+      note = 'Akkoorden in de tekst gezet. Controleer ze in de editor.';
+      draw();
+      undoToast('Akkoorden in de tekst gezet', async () => {
+        const back = await host.commit(body => body === after ? before : body, 'Bronnen: Akkoorden ongedaan gemaakt');
+        if (back || host.body() !== before) throw new Error(back || 'changed');
+        revs = await host.revisions(); note = 'Akkoorden weer weggehaald.'; draw();
+      });
+    };
+  }
+  let restore = () => {};
   async function save(changes: Change[], label: string) {
     if (!changes.length) return '';
     working = true; draw();
@@ -317,6 +390,25 @@ export function openSources(host: SourcesHost) {
     if (act === 'ids') { void cascade(); return }
     if (act === 'dismiss' && v?.suggestion) { store(dkey, [...dismissed(), dismissKey(v.suggestion)].slice(-200)); draw(); return }
     if (act === 'search' || act === 'change') { sheet = { slot, replace: act === 'change' ? (v?.links[0] || v?.value) : undefined }; drawSheet(); return }
+    if (act === 'take' && v?.suggestion?.chart) { preview = { chart: v.suggestion.chart, others: [] }; drawPreview(); return }
+    if (act === 'chart-other') { sheet = { slot: 'chords', auto: true }; drawSheet(); return }
+    if (act === 'chart-again') {
+      const id = creditParts(slotsOf(song, []).find(x => x.id === 'chords')!.value).id;
+      const same = suggestions.find(x => x.slot === 'chords' && x.value === id)?.chart;
+      if (same && !rejected().has(id)) { preview = { chart: same, others: [] }; drawPreview() } else { sheet = { slot: 'chords', auto: true }; drawSheet() }
+      return;
+    }
+    if (act === 'chart-unlink' || act === 'chart-wrong') {
+      const view = slotsOf(song, []).find(x => x.id === 'chords')!;
+      if (act === 'chart-wrong') reject(creditParts(view.value).id);
+      const err = await save([{ slot: 'chords', remove: true }], sourceLabel(['chords'], 'ontkoppeld'));
+      if (!err) {
+        note = (act === 'chart-wrong' ? 'Dit schema komt niet meer als voorstel voor dit liedje. ' : 'Akkoorden ontkoppeld. ') +
+          (song.chords.length ? 'De akkoorden zelf staan nog in de tekst: haal ze weg in de editor of zet een eerdere versie terug via Geschiedenis.' : '');
+        draw();
+      }
+      return;
+    }
     if (act === 'take' && v?.suggestion) {
       const s = v.suggestion;
       if (!(await save(changesFor(s, song), sourceLabel([slot], 'gekoppeld', s.via)))) void cascade();
@@ -340,6 +432,8 @@ export function openSources(host: SourcesHost) {
       if (!err && !on) void local();
     }
   };
+  const main = b.onclick;
+  restore = () => { b.onclick = main };
   draw();
   void Promise.all([lookupStatus(), host.revisions()]).then(([s, r]) => {
     status = s; revs = r;

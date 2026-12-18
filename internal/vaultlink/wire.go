@@ -34,7 +34,7 @@ const maxBody = 64 << 10
 // other operation keeps the strict key pattern.
 var catalogueOps = map[string]string{
 	"configure": catalog, "status": catalog, "refresh": catalog, "drop": catalog,
-	"records": query, "charts": query,
+	"records": query, "charts": query, "chart-search": query,
 }
 
 // One bounded metadata line and a raw payload. The worker has no route

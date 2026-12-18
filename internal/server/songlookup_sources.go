@@ -144,7 +144,12 @@ func (c *lookupClient) spotify(ctx context.Context, k songLookupKeys, q lookupQu
 		if utf8.RuneCountInString(term) > 250 {
 			return nil, errProvider
 		}
-		if c.json(ctx, "https://api.spotify.com/v1/search", url.Values{"q": {term}, "limit": {"5"}, "type": {"track"}}, headers, &resp) != nil {
+		limit := "5"
+		if q.chartSearch {
+			// Every release of the same song: album, single, remaster.
+			term, limit = `track:"`+strings.ReplaceAll(q.Title, `"`, "")+`" artist:"`+strings.ReplaceAll(q.Artist, `"`, "")+`"`, "10"
+		}
+		if c.json(ctx, "https://api.spotify.com/v1/search", url.Values{"q": {term}, "limit": {limit}, "type": {"track"}}, headers, &resp) != nil {
 			return nil, errProvider
 		}
 		tracks = resp.Tracks.Items
