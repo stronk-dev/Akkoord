@@ -56,7 +56,7 @@ function changed(el: HTMLElement, html: string) {
 
 export async function refreshAccess() {
   const who = app.me;
-  if (!who) return;
+  if (!who || who.tier === 'geen') return; // in no band: no requests or approvals
   const seq = ++current;
   const [r, ap] = await Promise.all([api<Request[]>('GET', '/api/requests'), api<Approval[]>('GET', '/api/approvals')]);
   if (seq !== current || app.me?.id !== who.id || !r.ok) return;
