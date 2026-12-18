@@ -71,6 +71,7 @@ func (s *server) adminStorage(w http.ResponseWriter, r *http.Request) {
 		}
 		if s.remote != nil {
 			s.jobs.place(0)
+			s.jobs.placeMedia(0)
 		}
 	}
 	report, err := s.st.PlacementReport(r.Context(), s.target)

@@ -29,6 +29,7 @@ func (s *Store) CheckTarget(ctx context.Context, target string) error {
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM server_settings WHERE key=? AND value!='local')
  OR EXISTS(SELECT 1 FROM recording_policies WHERE policy!='local')
  OR EXISTS(SELECT 1 FROM recording_copies)
+ OR EXISTS(SELECT 1 FROM media_copies)
  OR EXISTS(SELECT 1 FROM recording_parts WHERE target!='')
  OR EXISTS(SELECT 1 FROM part_retirements WHERE target!='')`, storageSetting).Scan(&inUse); err != nil {
 			return err
@@ -61,7 +62,8 @@ func (s *Store) ReconcileInventory(ctx context.Context, target string, keys []st
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT object_key,coalesce(recording_id,0),s3_ok AND recording_id IS NOT NULL,0 FROM recording_copies WHERE target=?1
  UNION ALL SELECT object_key,recording_id,policy!='local',1 FROM recording_parts WHERE target=?1
- UNION ALL SELECT object_key,0,0,0 FROM part_retirements WHERE target=?1`, target)
+ UNION ALL SELECT object_key,0,0,0 FROM part_retirements WHERE target=?1
+ UNION ALL SELECT object_key,coalesce(media_id,0),s3_ok AND media_id IS NOT NULL,2 FROM media_copies WHERE target=?1`, target)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -69,13 +71,13 @@ func (s *Store) ReconcileInventory(ctx context.Context, target string, keys []st
 	type object struct {
 		key  string
 		id   int64
-		part bool
+		kind int // 0 recording original, 1 Partijen, 2 media original
 	}
 	var absent []object
 	for rows.Next() {
 		var o object
 		var required bool
-		if err = rows.Scan(&o.key, &o.id, &required, &o.part); err != nil {
+		if err = rows.Scan(&o.key, &o.id, &required, &o.kind); err != nil {
 			return 0, 0, err
 		}
 		if !present[o.key] && required {
@@ -95,9 +97,18 @@ func (s *Store) ReconcileInventory(ctx context.Context, target string, keys []st
 			return 0, 0, e
 		}
 		missing++
-		if o.part {
+		switch o.kind {
+		case 1:
 			_, err = s.DB.ExecContext(ctx, `UPDATE recording_parts SET policy='local' WHERE recording_id=? AND object_key=? AND target=? AND policy IN ('local+s3','s3+local')`, o.id, o.key, target)
-		} else {
+		case 2:
+			if err = s.MissingRemoteMedia(ctx, o.id, o.key); err == nil {
+				err = s.ScheduleMediaStorage(ctx, o.id)
+			}
+			if err != nil {
+				return 0, 0, err
+			}
+			continue
+		default:
 			err = s.MissingRemote(ctx, o.id, o.key)
 		}
 		if err != nil {

@@ -118,7 +118,7 @@ func TestTableScopes(t *testing.T) {
 			}
 		case table == "workspaces":
 			checkBandKey(t, conn, table, bandKey{column: "id"})
-		case table == "recording_copies" || table == "part_retirements" || table == "take_file_cleanup" || table == "recording_cleanup":
+		case table == "recording_copies" || table == "media_copies" || table == "part_retirements" || table == "take_file_cleanup" || table == "recording_cleanup":
 			// Pending storage cleanup must retain its band id after
 			// deleting that band. This tombstone cannot use a cascading FK.
 			checkBandKey(t, conn, table, bandKey{column: "workspace_id"})
