@@ -59,7 +59,7 @@ try {
   check(await B.ev(`return window.__jobs.length===0`), 'Bas got no job events', await B.ev(`return window.__jobs`));
 
   // The admin sees the runner and where each kind may run, without titles.
-  execFileSync(bin, ['admin', 'grant', '-account', sql(`SELECT account_id FROM members WHERE name='Anna' LIMIT 1`), '-data', db]);
+  execFileSync(bin, ['admin', 'grant', '-account', sql('SELECT min(id) FROM accounts'), '-data', db]);
   const jobs = await A.ev(`return (await fetch('/api/admin/jobs')).json()`);
   check(Array.isArray(jobs) && jobs.filter(j => j.kind === 'peaks' || j.kind === 'proxy').every(j => j.runner === 'worker') && !JSON.stringify(jobs).includes('Prive'),
     'admin rows name the worker and no title', jobs);

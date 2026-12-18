@@ -315,6 +315,18 @@ func TestWorkerDerivations(t *testing.T) {
 	if s.derives("peaks") || len(s.stems.remoteKinds()) != 0 {
 		t.Fatal("a stale worker still counts")
 	}
+	// An upload meanwhile waits; when the worker returns it is queued.
+	_, id3 := partUpload(t, a, partFixture())
+	var n3 int
+	s.st.DB.QueryRow(`SELECT count(*) FROM jobs WHERE recording_id=? AND kind='peaks'`, id3).Scan(&n3)
+	if n3 != 0 {
+		t.Fatal("queued for a stale worker on an app without ffmpeg")
+	}
+	w.status(`,"caps":{"jobs":"` + version.JobsProtocol + `","kinds":["peaks","proxy"],"slots":{"audio":2}}`)
+	waitFor(t, "derivations after the worker returned", func() bool {
+		s.st.DB.QueryRow(`SELECT count(*) FROM jobs WHERE recording_id=? AND kind IN ('peaks','proxy') AND state='queued'`, id3).Scan(&n3)
+		return n3 == 2
+	})
 }
 
 func mustCode(code int, _ []byte) int { return code }

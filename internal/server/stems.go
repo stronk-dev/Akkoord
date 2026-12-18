@@ -239,9 +239,11 @@ func (s *server) stemRequest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		b.mu.Lock()
+		// A worker that went stale and returns counts as new: uploads in
+		// between were not queued on an app without its own ffmpeg.
+		was := b.jobsFresh && time.Since(b.last) <= 90*time.Second
 		b.snapshot = &st
 		b.last = time.Now()
-		was := b.jobsFresh
 		b.jobsFresh = len(b.remoteLocked()) > 0
 		now := b.jobsFresh && !was
 		b.mu.Unlock()
