@@ -483,7 +483,6 @@ async function castVote(t: Thread, choice: Choice) {
   const nt: Thread = r.ok ? r.j : r.j.current;
   if (pane?.kind === 'thread' && pane.thread.id === t.id) pane.thread = nt;
   if (!r.ok) toast('Dit voorstel is al afgesloten.');
-  else if(t.decision && choice==='nee')toast('Bezwaar geplaatst. Licht het toe in het gesprek.');
   else if (state(nt) === 'accepted' && state(t) !== 'accepted') toast('Aangenomen. Iemand kan het nu uitvoeren.', 6000, 'nod');
   if(pane?.kind==='thread' && pane.thread.id===t.id){
     draw(true);

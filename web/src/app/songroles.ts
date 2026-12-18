@@ -124,7 +124,7 @@ dialog.dlg.songRoles{width:min(580px,var(--safe-w));padding:0;overflow-wrap:anyw
 .srBody details>div{margin-top:10px}
 .srDecide{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-radius:12px;padding:3px;gap:4px;background:var(--line)}
 .srDecide label{position:relative;text-align:center;padding:11px 3px;cursor:pointer;font-size:14px;font-weight:600}
-.srDecide label:has(:checked){background:var(--card);border-radius:9px}
+.srDecide label:has(:checked){background:var(--ink);color:var(--bg);border-radius:9px}
 .srDecide input{position:absolute;opacity:0;inset:0;width:100%;margin:0;cursor:pointer}
 .srDecide label:focus-within{outline:2px solid var(--accent-text);border-radius:9px}
 .srBody .srDue{min-width:0;gap:6px;display:grid;grid-template-columns:minmax(0,1fr)}
