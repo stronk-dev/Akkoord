@@ -42,13 +42,8 @@ try {
   check((await call(A, 'PUT', `/api/members/${iid}/tier`, { tier: 'invaller' })).status < 300, 'Ivo is invaller');
   check((await call(A, 'PUT', `/api/members/${fid}/tier`, { tier: 'aanhang' })).status < 300, 'Fien is aanhang');
   const song = (await call(A, 'POST', '/api/songs', { body: 'Title: Havenlicht\nKey: C\n\n[Couplet]\nC        G\nla la la la\n' })).j.id;
-  const sp = (await call(A, 'POST', '/api/spaces', { name: 'Wolven en Vossen' })).j;
-  const inv = (await call(A, 'POST', `/api/spaces/${sp.id}/invites`)).j;
-  check((await call(C, 'POST', `/api/space-invites/${inv.token}`)).status === 200, 'Vossen join the shared space');
-  const sc = (await call(C, 'GET', `/api/convs?space=${sp.id}`)).j[0].id;
-  await call(C, 'POST', `/api/convs/${sc}/messages`, { text: 'Hallo van de vossen' });
-  await call(A, 'POST', `/api/convs/${sc}/messages`, { text: 'Hallo van de wolven' });
-  // A 1-on-1 between Anna and Carla (a contact request, Alleen wij tweeën).
+  // A 1-on-1 between Anna and Carla (a contact request, Alleen wij tweeën), before
+  // their bands share a space (then they are already in touch).
   for (const n of ['Anna', 'Carla']) cli('trust', '-account', acct(n), '-lift-probation');
   check((await call(A, 'PUT', '/api/directory/profile', { listed: true, city: 'Utrecht' })).status === 200, 'setup: Wolven is in the band directory');
   await call(A, 'PUT', '/api/me/privacy', { findable: true });
@@ -58,6 +53,12 @@ try {
   check(pair.status === 200 && pair.j.mode === 'pair' && pair.j.conv > 0, 'setup: a Gesprek between Anna and Carla', pair);
   const dm = pair.j.conv;
   check((await call(A, 'POST', `/api/convs/${dm}/messages`, { text: 'Graag, Carla' })).status === 201, 'setup: Anna answers');
+  const sp = (await call(A, 'POST', '/api/spaces', { name: 'Wolven en Vossen' })).j;
+  const inv = (await call(A, 'POST', `/api/spaces/${sp.id}/invites`)).j;
+  check((await call(C, 'POST', `/api/space-invites/${inv.token}`)).status === 200, 'Vossen join the shared space');
+  const sc = (await call(C, 'GET', `/api/convs?space=${sp.id}`)).j[0].id;
+  await call(C, 'POST', `/api/convs/${sc}/messages`, { text: 'Hallo van de vossen' });
+  await call(A, 'POST', `/api/convs/${sc}/messages`, { text: 'Hallo van de wolven' });
 
   // ---- what it means, and the export first ----
   for (const w of [1440, 390]) {
@@ -124,7 +125,7 @@ try {
   await sleep(600);
   check(!(await I.ev(`return !!document.getElementById('closeH')`)), 'the invaller has no Band opheffen section');
   await C.go(`/overleg/${sc}`);
-  check(await C.until(`return document.getElementById('tConv')?.textContent.includes('wordt op')&&document.getElementById('tConv').textContent.includes('deze ruimte blijft')`, 9000), 'the shared space reads it');
+  check(await C.until(`return document.getElementById('tConv')?.textContent.includes('wordt op')&&document.getElementById('tConv').textContent.includes('Deze ruimte blijft')`, 9000), 'the shared space reads it');
   await A.size(390, 844);
   await settings(A);
   await A.until(`return !!document.getElementById('closeUndo')`);
