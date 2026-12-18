@@ -110,7 +110,7 @@ export function initSearch() {
   btn.innerHTML = icon('search');
   $('noticeBtn').before(btn);
   btn.onclick = () => openSearch();
-  on('me', () => { btn.hidden = !app.me });
+  on('me', () => { btn.hidden = !app.me || app.me.tier === 'geen' }); // geen: in no band, nothing to search
 
   el = Object.assign(document.createElement('div'), { id: 'srch', hidden: true });
   el.innerHTML = `<div class="srbox" role="dialog" aria-modal="true" aria-label="Zoeken">

@@ -749,7 +749,7 @@ function drawBell() {
   const b = document.getElementById('noticeBtn');
   if (!b) return;
   const n = counts?.notices ?? 0;
-  b.hidden = !app.me;
+  b.hidden = !app.me || app.me.tier === 'geen'; // geen: in no band, no notices
   b.innerHTML = `${icon('bell')}${n ? `<span class="nb">${n > 99 ? '99+' : n}</span>` : ''}`;
   b.setAttribute('aria-label', n ? `Meldingen (${n} nieuw)` : 'Meldingen');
 }

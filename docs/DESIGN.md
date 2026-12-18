@@ -1117,8 +1117,9 @@ Overdracht (§10.2b).
 the account's last membership, its devices stay signed in with an empty
 home: `SessionMemberBand` answers `ErrNoMembership` (a member with only the
 account and tier `geen`), `auth` lets only `bandlessRoutes` through (who am
-I, sign-in and devices, settings, export, deleting the account; 403 for the
-rest) and `/api/me` carries no band. The app shows Ik and a page that says
+I, sign-in and devices, the recovery code, linking accounts, settings with
+e-mail, notifications and Spotify, Probleem melden, export, deleting the
+account; 403 for the rest; the header has no search or bell) and `/api/me` carries no band. The app shows Ik and a page that says
 how to get back: an invite link from a lid, or *Aanhang worden* on a band's
 public page. An invite or a page request joins the same account. A lid
 removing someone's last membership still signs them out.

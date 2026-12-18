@@ -335,6 +335,21 @@ func TestLeaveBand(t *testing.T) {
 		want(t, only.do("GET", p, nil, nil), 403)
 	}
 	want(t, only.do("POST", "/api/band/leave", nil, nil), 403)
+	// Herstelcode maken and the Instellingen switches work on the account alone.
+	var draft struct{ Phrase string }
+	want(t, only.do("POST", "/api/account/preview", map[string]string{"lang": "nl"}, &draft), 200)
+	want(t, only.do("POST", "/api/account/activate", map[string]string{"phrase": draft.Phrase}, nil), 204)
+	var acc store.Account
+	want(t, only.do("GET", "/api/account", nil, &acc), 200)
+	if !acc.Recovery {
+		t.Fatal("no recovery code after activating it in no band")
+	}
+	for _, p := range []string{"/api/mail", "/api/push", "/api/spotify", "/api/me/momenten"} {
+		if code := only.do("GET", p, nil, nil); code == 403 {
+			t.Fatalf("%s refused in no band", p)
+		}
+	}
+	want(t, only.do("POST", "/api/account/link-code", nil, nil), 200)
 	// An invite brings the same account back into a band.
 	want(t, joinWith(t, only, st, kraaien, "Joris"), 200)
 	var back struct {

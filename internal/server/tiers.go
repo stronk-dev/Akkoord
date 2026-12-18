@@ -228,6 +228,16 @@ var bandlessRoutes = []string{
 	"POST /api/passkeys/options", "POST /api/passkeys", "DELETE /api/passkeys/{id}", "PUT /api/account/password", "DELETE /api/account/password",
 	"GET /api/account/alerts", "POST /api/account/alerts/seen",
 	"GET /api/account/export", "GET /api/account/delete", "POST /api/account/delete",
+	// The recovery code (Herstelcode maken), linking accounts and approving a
+	// device: all on the account.
+	"POST /api/account/preview", "POST /api/account/activate",
+	"POST /api/account/link-code", "POST /api/account/link", "POST /api/pair/approve",
+	// Ik → Instellingen: e-mail, notifications on this device, Spotify, the
+	// moment cards switch, and Probleem melden / Vertaling verbeteren.
+	"GET /api/mail", "PUT /api/mail/address", "DELETE /api/mail/address", "POST /api/mail/resend", "PUT /api/mail/prefs",
+	"GET /api/push", "PUT /api/push", "DELETE /api/push", "GET /api/push/devices", "DELETE /api/push/devices/{id}",
+	"GET /api/spotify", "POST /api/spotify/link", "DELETE /api/spotify/link",
+	"GET /api/me/momenten", "PUT /api/me/momenten", "POST /api/problems",
 }
 
 // homeMember: m's tier refused r; when r is a home route and m's account
