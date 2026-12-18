@@ -76,11 +76,11 @@ See [Partijen selection](deploy/stems/README.md#choose-the-work-before-enabling)
 
 An operator managing a second Linux machine can [pair a storage worker](deploy/storage/README.md) for recording originals and Partijen. The storage machine calls a dedicated private address on the app machine. Keep this listener off the public proxy. S3 and the worker are alternative destinations. Deploying Akkoord alone never pairs a worker or moves existing local recordings.
 
-Choose whether private rounds are eligible and whether the app encrypts stored objects. Pairing leaves the default local. Start with disposable recordings. Test recovery of the database, target identity, keys and objects together before selecting a mirror for any band. A mirror uses additional disk space and follows deletions. Keep independent backups.
+The app selects placement for all recordings in scope, including private rounds, and controls encryption at rest. The worker has no visibility into playback permissions. Pairing leaves the default local. Start with disposable recordings. Test recovery of the database, target identity, keys and objects together before selecting a mirror for any band. A mirror uses additional disk space and follows deletions. Keep independent backups.
 
 ### As a systemd service
 
-[deploy/deploy.sh](deploy/deploy.sh) is what the project's own server uses: it builds for Linux, copies the binary over SSH, creates a system user `akkoord`, installs the hardened unit [deploy/akkoord.service.in](deploy/akkoord.service.in) (data in `/var/lib/akkoord`), rehearses the migrations and restarts. Put your host in the gitignored `deploy/deploy.env` (copy [deploy/deploy.env.example](deploy/deploy.env.example)), then `make deploy`. `make invite` and `make admin ARGS=…` run the CLI on that host.
+[deploy/deploy.sh](deploy/deploy.sh) is what the project's own server uses: it builds for Linux, copies the binary over SSH, creates a system user `akkoord`, installs the hardened unit [deploy/akkoord.service.in](deploy/akkoord.service.in) (data in `/var/lib/akkoord`), rehearses the migrations and restarts. Put your host in the gitignored `deploy/deploy.env` (copy [deploy/deploy.env.example](deploy/deploy.env.example)), then preview with `make deploy-plan` and apply with `make deploy`. A healthy unchanged app stays running. Each selected role reports its own outcome. For [partial updates and retries](deploy/ROLES.md#deploy-and-retry), check which services actually changed before retrying. `make invite` and `make admin ARGS=…` run the CLI on that host.
 
 ### With Docker
 

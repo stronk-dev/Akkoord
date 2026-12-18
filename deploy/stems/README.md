@@ -110,8 +110,8 @@ Installations made by hand are left alone. Avoid mixing methods.
 A failed staging step leaves the old worker running. A failed service switch
 attempts to restore the previous files and running state. If deploy reports a
 worker failure, the app may already be updated. Check `make stems` and
-`journalctl -u akkoord-stems -n 25`, correct the reported cause and rerun
-update. A rollback of worker code requires an app that speaks the same
+`journalctl -u akkoord-stems -n 25`, correct the reported cause and retry
+with `make deploy DEPLOY_ROLES=compute`. A rollback of worker code requires an app that speaks the same
 protocol. Registration confirms the connection. For inference failures check
 the worker log and *Beheer → Server* after an idle period.
 
