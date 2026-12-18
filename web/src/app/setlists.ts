@@ -7,7 +7,8 @@ import { batch } from './batch.ts';
 // be transposed or capo'd for this gig only; the song itself never changes.
 // Play goes through the whole set on stage; print makes one bundle.
 
-import { $, modal, esc, api, emit, app, load, store, owner, removeStored, toast, undoToast, arm, on, onCtx, nav, type CtxItem } from './core.ts';
+import { $, modal, esc, api, emit, app, full, load, store, owner, removeStored, toast, undoToast, arm, on, onCtx, nav, type CtxItem } from './core.ts';
+import { openBulkSources } from './bulkbronnen.ts';
 import { onLive } from './live.ts';
 import { offBadge } from './offline.ts';
 import { icon } from './icons.ts';
@@ -249,6 +250,7 @@ function drawMain() {
       <div id="lOptions" ${optionsOpen ? '' : 'hidden'}>
         ${app.me ? `<button data-a="discuss">${icon('chat')} Overleg</button><button data-a="space">${icon('space')} Met andere band delen…</button>` : ''}
         ${logNow ? '' : logButton}
+        ${app.me && full() && count ? `<button data-a="sources" data-tip="Zoekt voor alle liedjes op deze setlijst de ontbrekende Spotify, Deezer en MusicBrainz, liedje voor liedje. Je kijkt alles na voor er iets bewaard wordt.">${icon('link')} Bronnen aanvullen</button>` : ''}
         <button data-a="train" data-tip="De grepen van deze setlijst oefenen, met de transpose en capo van het optreden: wissels, reeksen of door elkaar">${icon('repeat')} Oefenen</button>
         <button data-a="print" data-tip="Overzicht en alle liedjes in één keer afdrukken (met de transpose en capo van deze setlijst)">Afdrukken</button>
         ${app.me?.spotify && c.id ? `<button data-a="spotify" data-tip="Deze setlijst als privé-afspeellijst in je eigen Spotify, in deze volgorde. Nog een keer werkt dezelfde lijst bij.">${icon('listen')} Naar Spotify</button>` : ''}
@@ -489,6 +491,7 @@ function bind() {
         break;
       }
       case 'train': nav(`/oefenen?bron=setlist:${c.id}`); break;
+      case 'sources': void openBulkSources({ title: c.name ? 'Setlijst ' + c.name : 'Setlijst', ids: c.items.flatMap(x => x.song ? [x.version || x.song] : []) }); break;
       case 'fill': {
         const onSet = c.items.flatMap(x => x.song ? [x.song] : []);
         b.setAttribute('disabled', '');

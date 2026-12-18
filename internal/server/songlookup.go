@@ -10,6 +10,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/stronk-dev/akkoord/internal/catalogue"
 )
 
 type lookupQuery struct {
@@ -17,7 +19,32 @@ type lookupQuery struct {
 	Selected                 bool
 	Duration                 float64
 	Deezer                   int64
+	// Service searches one provider by artist and title. IDs asks the
+	// providers only by identifiers already known for the song.
+	Service string     `json:"service"`
+	IDs     *sourceIDs `json:"ids"`
 }
+
+// sourceIDs are the provider identifiers a song can carry in its text.
+// An id lookup sends nothing else: no artist, title, member or band data.
+type sourceIDs struct {
+	ISRC    string `json:"isrc"`
+	Spotify string `json:"spotify"`
+	Deezer  int64  `json:"deezer"`
+	MBID    string `json:"mbid"`
+	YouTube string `json:"youtube"`
+}
+
+func (i sourceIDs) valid() bool {
+	return (i.ISRC != "" || i.Spotify != "" || i.Deezer != 0 || i.MBID != "" || i.YouTube != "") &&
+		(i.ISRC == "" || validISRC.MatchString(i.ISRC)) && (i.Spotify == "" || trackCode.MatchString(i.Spotify)) &&
+		i.Deezer >= 0 && i.Deezer < 1<<53 && (i.MBID == "" || mbID.MatchString(i.MBID)) && (i.YouTube == "" || videoCode.MatchString(i.YouTube))
+}
+
+// The services a member can search one at a time. YouTube spends the daily
+// search budget, so it is only ever searched on this explicit request.
+var lookupServices = map[string]bool{"youtube": true, "spotify": true, "deezer": true, "musicbrainz": true}
+
 type lookupResult struct {
 	Title    string `json:"title"`
 	Artist   string `json:"artist"`
@@ -31,10 +58,17 @@ type lookupResult struct {
 	YouTube  string `json:"youtube,omitempty"`
 	Cover    string `json:"cover,omitempty"`
 	Art      string `json:"art,omitempty"`
+	MBID     string `json:"mbid,omitempty"`
+	// Via names the known id a suggestion came from; Match is "zeker" for
+	// an id chain and "waarschijnlijk" when one id gave several recordings.
+	Via   string `json:"via,omitempty"`
+	Match string `json:"match,omitempty"`
 }
 type lookupResponse struct {
-	Results  []lookupResult `json:"results"`
-	Warnings []string       `json:"warnings,omitempty"`
+	Results          []lookupResult    `json:"results"`
+	Charts           []catalogue.Chart `json:"charts,omitempty"`
+	Warnings         []string          `json:"warnings,omitempty"`
+	YouTubeRemaining *int              `json:"youtube_remaining,omitempty"`
 }
 
 var validISRC = regexp.MustCompile(`^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$`)
@@ -93,6 +127,12 @@ func lookupMatch(a, b string) bool {
 	return left != "" && left == norm(b)
 }
 func (q lookupQuery) valid() bool {
+	if q.IDs != nil {
+		return q.IDs.valid() && q.Service == "" && q.URL == "" && q.Title == "" && q.Artist == "" && !q.Selected && q.ISRC == "" && q.Deezer == 0 && q.Duration == 0
+	}
+	if q.Service != "" && (!lookupServices[q.Service] || q.URL != "" || q.Selected || q.ISRC != "" || q.Deezer != 0 || q.Duration != 0) {
+		return false
+	}
 	if q.URL != "" {
 		a, b := lookupIDs(q.URL)
 		return len(q.URL) <= 2048 && (a != "" || b != "") && q.Title == "" && q.Artist == "" && !q.Selected && q.ISRC == "" && q.Deezer == 0
@@ -113,6 +153,18 @@ func (s *server) songLookupRoutes(mux *http.ServeMux) {
 	var requests postLimit
 	slots := make(chan struct{}, 6)
 	providers := &lookupClient{}
+	// Members see which services this server can search and the YouTube
+	// budget left today, never a credential.
+	mux.Handle("GET /api/song-lookup", s.auth(func(w http.ResponseWriter, r *http.Request) {
+		keys, _, err := s.lookupKeys(r.Context())
+		if err != nil {
+			writeErr(w, 500, "lookup configuration unavailable")
+			return
+		}
+		v := s.lookupStatus(r.Context(), keys)
+		v.Rev = 0
+		writeJSON(w, 200, v)
+	}))
 	mux.Handle("POST /api/song-lookup", s.auth(func(w http.ResponseWriter, r *http.Request) {
 		var q lookupQuery
 		if !decodeLookup(w, r, &q) {
@@ -142,6 +194,17 @@ func (s *server) songLookupRoutes(mux *http.ServeMux) {
 
 func (s *server) findSong(ctx context.Context, c *lookupClient, q lookupQuery) lookupResponse {
 	out := lookupResponse{Results: []lookupResult{}}
+	if q.IDs != nil || q.Service != "" {
+		keys, _, err := s.lookupKeys(ctx)
+		if err != nil {
+			out.Warnings = append(out.Warnings, "Zoekinstellingen niet beschikbaar.")
+			return out
+		}
+		if q.IDs != nil {
+			return s.byIDs(ctx, c, *q.IDs, keys)
+		}
+		return s.byService(ctx, c, q, keys)
+	}
 	track, video := lookupIDs(q.URL)
 	// Exact catalogue hits short-circuit external discovery. A selected
 	// recording can still request missing links and art explicitly.
@@ -181,7 +244,7 @@ func (s *server) findSong(ctx context.Context, c *lookupClient, q lookupQuery) l
 			}
 		}
 	} else if q.Selected {
-		out = c.selected(ctx, q, keys, s.spendYouTube)
+		out = c.selected(ctx, q, keys)
 	} else {
 		out = c.search(ctx, q, keys)
 	}
@@ -251,30 +314,40 @@ func (c *lookupClient) search(ctx context.Context, q lookupQuery, k songLookupKe
 			out.Warnings = append(out.Warnings, p.name+" tijdelijk niet beschikbaar.")
 			continue
 		}
-		for _, r := range p.rows {
-			r.Title, r.Artist, r.Album = lookupText(r.Title), lookupText(r.Artist), lookupText(r.Album)
-			if r.Title == "" || r.Artist == "" || utf8.RuneCountInString(r.Title) > 160 || utf8.RuneCountInString(r.Artist) > 160 || len(r.Album) > 800 {
-				continue
-			}
-			if !validISRC.MatchString(r.ISRC) {
-				r.ISRC = ""
-			}
-			if r.Duration < 0 || r.Duration > 86400 {
-				r.Duration = 0
-			}
-			rows = append(rows, r)
+		rows = append(rows, p.rows...)
+	}
+	out.Results = q.ranked(rows)
+	return out
+}
+
+// ranked cleans provider rows, orders them by match and keeps at most five
+// distinct recordings.
+func (q lookupQuery) ranked(in []lookupResult) []lookupResult {
+	var rows []lookupResult
+	for _, r := range in {
+		r.Title, r.Artist, r.Album = lookupText(r.Title), lookupText(r.Artist), lookupText(r.Album)
+		if r.Title == "" || r.Artist == "" || utf8.RuneCountInString(r.Title) > 160 || utf8.RuneCountInString(r.Artist) > 160 || len(r.Album) > 800 {
+			continue
 		}
+		if !validISRC.MatchString(r.ISRC) {
+			r.ISRC = ""
+		}
+		if r.Duration < 0 || r.Duration > 86400 {
+			r.Duration = 0
+		}
+		rows = append(rows, r)
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return q.score(rows[i]) > q.score(rows[j]) })
+	out := []lookupResult{}
 next:
 	for _, r := range rows {
-		for _, prev := range out.Results {
+		for _, prev := range out {
 			if sameLookup(prev, r) {
 				continue next
 			}
 		}
-		out.Results = append(out.Results, r)
-		if len(out.Results) == 5 {
+		out = append(out, r)
+		if len(out) == 5 {
 			break
 		}
 	}

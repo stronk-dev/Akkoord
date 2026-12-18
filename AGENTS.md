@@ -28,7 +28,7 @@ Read `docs/DESIGN.md` before changing anything structural. `docs/RESEARCH.md` ex
 
 ## Conventions
 - Keep public documentation, code comments, test names and commit messages focused on product decisions, user journeys, architecture and contracts. Use fictional names for examples and fixtures. Keep chat quotations, real member names, profanity, production details, deployment hostnames, research, finances and strategy out of public files and commit history. Keep project context in private notes.
-- Credit people only in commit trailers. Do not add tool names as co-authors or append generated-by or “Generated with” messages.
+- Credit people only in commit trailers. Do not add tool names as co-authors or append generated-by or “Generated with” messages. `make hooks` installs `.githooks` (commit-msg and pre-push) that refuse such lines in every worktree.
 - UI language: Dutch. Code, comments, commits, docs: English.
 - Music logic (voicing generation, fingering, embellishments, parsing, transpose, scat) lives in pure, framework-free TS modules with unit tests and golden files under `testdata/`.
 - Test songs in `testdata/` must be original or public domain. Never commit copyrighted lyrics. For real band files use `make corpus DIR=…` (prints structure only).

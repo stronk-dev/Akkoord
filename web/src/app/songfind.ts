@@ -1,5 +1,5 @@
 import {api,esc} from './core.ts';
-import {trackURL,linksFor,safeURL,coverURL,type Hit,type Progression,type Selection} from '../song/discovery.ts';
+import {trackURL,linksFor,safeURL,type Hit,type Progression} from '../song/discovery.ts';
 import {mediaOf} from '../song/media.ts';
 import {parseChord} from '../song/chord.ts';
 import type {Song} from '../song/parse.ts';
@@ -56,7 +56,8 @@ export function bindLinks(panel:HTMLElement,ctx:FindContext,search:(url:string)=
     try{ctx.attach(url);panel.closest('dialog')?.close()}catch(e){hint.textContent=(e as Error).message}
   };
   return (hit:Hit)=>{
-    const urls=linksFor(hit,ctx.current?.meta.link);
+    // Meespelen plays YouTube and Spotify; a Deezer link only opens Deezer.
+    const urls=linksFor(hit,ctx.current?.meta.link).filter(u=>mediaOf(u));
     inp.value=urls[0]||'';
     hint.textContent=urls.length?hit.artist+' · '+hit.title:'Geen nieuwe afspeellink gevonden. Zoek zelf of plak een link.';
     for(const url of urls){
@@ -66,40 +67,6 @@ export function bindLinks(panel:HTMLElement,ctx:FindContext,search:(url:string)=
       hint.append(' ',b);
     }
     inp.focus();
-  };
-}
-
-export function choices(box:HTMLElement,sel:Selection|undefined,current?:Song){
-  box.replaceChildren();box.hidden=true;
-  const links:string[]=[];let cover='';
-  if(sel){
-    const {hit}=sel;
-    const art=hit.art&&/^data:image\/jpeg;base64,[\w+/=]+$/.test(hit.art)?hit.art:'';
-    const url=coverURL(hit.cover||'');
-    const options=linksFor(hit,current?.meta.link);
-    if(url&&!current?.meta.cover)options.push(url);
-    if(options.length||art||hit.album){
-      box.hidden=false;
-      box.innerHTML=`<div class="imRelease">${art?`<img alt="" width="58" height="58" src="${esc(art)}">`:''}
-        <div><strong>${esc(hit.album||hit.title)}</strong><div class="small">${esc([hit.artist,hit.year,hit.source].filter(Boolean).join(' · '))}</div></div></div>
-        ${options.length?'<div class="imExtras"></div>':''}`;
-      for(const value of options){
-        const provider=mediaOf(value)?.kind;
-        const label=document.createElement('label'),check=document.createElement('input');
-        check.type='checkbox';check.name='source';check.value=value;
-        label.append(check,provider==='youtube'?'YouTube':provider==='spotify'?'Spotify':'Hoeslink · Cover Art Archive');
-        const view=document.createElement('a');view.href=value;view.target='_blank';view.rel='noreferrer noopener';view.textContent='Bekijk ↗';
-        const row=document.createElement('div');row.append(label,view);
-        box.querySelector('.imExtras')!.append(row);
-      }
-    }
-  }
-  return ()=>{
-    links.length=0;cover='';
-    for(const el of box.querySelectorAll<HTMLInputElement>('input:checked')){
-      if(coverURL(el.value))cover=el.value;else links.push(el.value);
-    }
-    return {links,cover};
   };
 }
 
