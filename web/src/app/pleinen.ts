@@ -13,8 +13,7 @@
 //     kind, region, who it is for and open/gesloten);
 //   - a pending proposal: its band's lids change it until an admin decides;
 //   - without a moderator (the owner band rests or its moderators left):
-//     everyone sees "Geen moderator" and the slow mode that holds until one
-//     is named; a moderator or a lid of the owner band hands the plein to
+//     everyone sees "Geen moderator" and why, and posting goes on; a moderator or a lid of the owner band hands the plein to
 //     someone of another band who wrote in it (Overdragen…), who takes it
 //     on or not; an admin assigns a band in /beheer.
 //
@@ -33,7 +32,7 @@ export interface Plein {
   id: number; conv: number; title: string; kind: string; region?: string; about?: string; audience: string; state: string; owner: string; owner_id: number;
   slow: number; moderators: { id: number; name: string; band: string }[]; note?: string; created_at: number;
   joined?: boolean; unread?: boolean; moderator?: boolean; manager?: boolean;
-  orphan?: boolean; orphan_why?: string; orphan_slow?: number; offer_to?: string; offer_by?: string; offer_mine?: boolean;
+  orphan?: boolean; orphan_why?: string; offer_to?: string; offer_by?: string; offer_mine?: boolean;
 }
 interface Prefs { quiet: boolean; from: number; to: number; tz: number; digest: boolean }
 interface Data { pleinen: Plein[]; proposals: Plein[]; regions: Region[]; prefs: Prefs; admin: boolean }
@@ -66,14 +65,13 @@ const mods = (p: Plein) => p.moderators.map(m => hat(m.name, m.band)).join(', ')
 /** Why a plein has no moderator (store.orphanState). */
 const ORPHAN_WHY: Record<string, string> = { rust: 'rust', pauze: 'is alleen-lezen', weg: 'bestaat niet meer', vertrokken: 'heeft geen moderator meer' };
 const orphanWhy = (p: Plein) => p.orphan_why === 'weg' ? 'de band die het beheerde bestaat niet meer' : `${p.owner} ${ORPHAN_WHY[p.orphan_why ?? ''] ?? 'heeft geen moderator meer'}`;
-const slowNow = (p: Plein) => p.orphan ? Math.max(p.slow, p.orphan_slow ?? 0) : p.slow;
-const infoLine = (p: Plein) => `${p.about ? `${esc(p.about)} · ` : ''}${p.owner ? `Van ${esc(p.owner)} · ` : ''}${p.orphan ? '<b>Geen moderator</b>' : `moderatie: ${esc(mods(p))}`}${slowNow(p) ? ` · langzame modus: ${esc(slowLabel(slowNow(p)))}` : ''}${p.state === 'gesloten' ? ' · gesloten (alleen-lezen)' : ''}`;
+const infoLine = (p: Plein) => `${p.about ? `${esc(p.about)} · ` : ''}${p.owner ? `Van ${esc(p.owner)} · ` : ''}${p.orphan ? '<b>Geen moderator</b>' : `moderatie: ${esc(mods(p))}`}${p.slow ? ` · langzame modus: ${esc(slowLabel(p.slow))}` : ''}${p.state === 'gesloten' ? ' · gesloten (alleen-lezen)' : ''}`;
 /** The plein's state above the conversation: no moderator (for everyone), a
  *  hand-over offered to you, or one you (or your band) offered. */
 function stateHtml(p: Plein): string {
   const out: string[] = [];
   const readonly = p.orphan_why === 'rust' || p.orphan_why === 'pauze';
-  if (p.orphan) out.push(`<p>${icon('warn')} <b>Geen moderator</b>: ${esc(orphanWhy(p))}. Tot er een nieuwe moderator is, wacht iedereen ${esc(slowLabel(slowNow(p)))} tussen twee berichten. ${p.manager && !data?.admin
+  if (p.orphan) out.push(`<p>${icon('warn')} <b>Geen moderator</b>: ${esc(orphanWhy(p))}. Schrijven gaat gewoon door. ${p.manager && !data?.admin
     ? (readonly ? 'Draag het plein over aan iemand van een andere band, anders kiest de beheerder.' : 'Kies een nieuwe moderator of draag het plein over.')
     : 'De beheerder is op de hoogte.'}</p>
     ${p.manager || p.moderator ? `<div class="row">${p.manager && !readonly && app.me?.workspace.id === p.owner_id ? `<button class="sm" data-pa="mods">${icon('users')} Moderator kiezen</button>` : ''}${p.offer_to ? '' : `<button class="sm" data-pa="handover" id="plOrphanHand">${icon('share')} Overdragen…</button>`}</div>` : ''}`);

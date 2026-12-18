@@ -1518,14 +1518,16 @@ live sync, cards) is Overleg's, with the rules below on top.
   still in the owner band are listed, and a member of a read-only band no
   longer moderates. The state is derived on every read (`orphan`,
   `orphan_why`), so everyone who sees the plein sees *Geen moderator* and
-  why, above the conversation and on its card; slow mode is then at least
-  10 minutes (`OrphanSlow`) until a moderator is named. A sweep (right after
+  why, above the conversation and on its card. Posting goes on as usual
+  (band leader, 18 Dec 2026); the plein's own slow mode still applies. A sweep (right after
   lineup changes, a removal, a tier or band status change, and every minute)
   marks the start of a spell (`orphan_since`) and prompts once: the owner
   band's lids (`plein` notice `orphan`: choose a moderator or hand it over)
   and each admin through their oldest membership (`admin`: assign a band or
   close it). These notices are listed only while the plein is still without
-  a moderator; they are bell-only, no Web Push. Ways out:
+  a moderator. They and the offer below also go out as Web Push under
+  "requests" (§10.8), carrying only a name, the plein's name and the path;
+  `assigned` stays in the bell. Ways out:
   - the owner band's lids name a moderator (Moderatoren);
   - **Overdragen**: a moderator or a lid of the owner band, also while the
     band rests (`restGate`), offers the plein to someone who wrote in it as

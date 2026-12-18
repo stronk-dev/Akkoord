@@ -17,8 +17,8 @@ import (
 //     (vertrokken: an Overdracht, removal, another tier, a deleted account).
 //
 // The state is derived on every read (orphanState), so everyone who sees the
-// plein sees it at once: "Geen moderator", and slow mode of at least
-// OrphanSlow until a moderator is named. SweepPleinOrphans prompts once per
+// plein sees it at once: "Geen moderator" and why; posting goes on as usual
+// (the plein's own slow mode still applies). SweepPleinOrphans prompts once per
 // spell: the owner band's lids (choose a moderator, or hand it over) and the
 // server admins (assign another band, or close it). Ways out:
 //
@@ -28,10 +28,6 @@ import (
 //     (OfferPlein); when they accept, their band owns it and they moderate;
 //   - an admin assigns another band (AssignPlein) or closes the plein;
 //   - the band wakes (its moderators count again).
-
-// OrphanSlow: the slow mode of a plein without a moderator (seconds), unless
-// its own is slower.
-const OrphanSlow = 600
 
 // ErrPleinOffer: no such hand-over, or not for this person.
 var ErrPleinOffer = errors.New("plein: no hand-over for you")
@@ -51,17 +47,6 @@ func orphanState(p *Plein) {
 		why = "vertrokken"
 	}
 	p.Orphan, p.OrphanWhy = why != "", why
-	if p.Orphan {
-		p.OrphanSlow = OrphanSlow
-	}
-}
-
-// SlowNow: the slow mode that applies now (seconds between two posts).
-func (p Plein) SlowNow() int {
-	if p.Orphan && p.Slow < OrphanSlow {
-		return OrphanSlow
-	}
-	return p.Slow
 }
 
 // memberHat: "Naam · Band" of a member.

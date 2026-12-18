@@ -465,14 +465,13 @@ func (s *server) postPlein(w http.ResponseWriter, r *http.Request, c store.Conv,
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "Alleen leden posten als band.", "as_band": true})
 		return
 	}
-	// Without a moderator the plein is slow too (OrphanSlow), until one is named.
-	if slow := p.SlowNow(); slow > 0 && !p.Moderator {
+	if slow := p.Slow; slow > 0 && !p.Moderator {
 		if last := s.st.LastPleinPost(ctx, c.ID, m.Account); last > 0 {
 			wait := time.Duration(slow)*time.Second - s.now().Sub(time.UnixMilli(last))
 			if wait > 0 {
 				secs := int(wait.Seconds() + 0.999)
 				w.Header().Set("Retry-After", strconv.Itoa(secs))
-				writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "Langzame modus: even wachten.", "slow": slow, "wait": secs, "orphan": p.Orphan})
+				writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "Langzame modus: even wachten.", "slow": slow, "wait": secs})
 				return
 			}
 		}

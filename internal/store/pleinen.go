@@ -70,10 +70,9 @@ type Plein struct {
 	Manager   bool `json:"manager,omitempty"`   // a lid of the owner band: may choose the moderators
 	// Without a moderator (pleinhandover.go): open, and the owner band is
 	// gone, resting or paused, or none of its moderators is still in it.
-	// Everyone who sees the plein sees why; slow mode is at least OrphanSlow.
-	Orphan     bool   `json:"orphan,omitempty"`
-	OrphanWhy  string `json:"orphan_why,omitempty"`  // rust | pauze | weg | vertrokken
-	OrphanSlow int    `json:"orphan_slow,omitempty"` // seconds, while Orphan
+	// Everyone who sees the plein sees why; posting goes on as usual.
+	Orphan    bool   `json:"orphan,omitempty"`
+	OrphanWhy string `json:"orphan_why,omitempty"` // rust | pauze | weg | vertrokken
 	// A hand-over offered to someone of another band: shown to the
 	// moderators, the owner band's lids and the one it is offered to.
 	OfferTo   string `json:"offer_to,omitempty"` // "Naam · Band"

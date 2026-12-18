@@ -8,13 +8,14 @@
 // owner band) renames Gear and Kees sees the new title live while he has no
 // Bewerken button, the admin edits a description in /beheer; the phone layout;
 // without a moderator (U19): Rusten names the band's plein, Koperkapel rests,
-// everyone sees "Geen moderator", the admin and Kees are prompted, Kees hands
+// everyone sees "Geen moderator" and keeps posting, the admin and Kees are prompted, Kees hands
 // Drummers to Sanne who takes it on, and the admin assigns it back.
 // usage: node test/e2e/pleinen.mjs <baseURL> <Wolven setup> <Wolven direct> <Koperkapel setup> <akkoord binary> <db>   (see run.sh)
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, INV, INV2, INVK, BIN, DB] = process.argv.slice(2);
 const page = () => newPage(BASE);
+const SHOTS = process.env.E2E_SHOTS || process.env.SHOT_DIR; // REMOTE_SHOTS=1 on the runner
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
 const pleinen = async p => (await call(p, 'GET', '/api/pleinen')).j?.pleinen ?? [];
@@ -216,8 +217,9 @@ try {
   await S.send('Page.bringToFront');
   await S.go(`/overleg/plein/${dr.id}`);
   const sv = await S.until(`const s=document.getElementById('plState');return s&&!s.hidden&&{state:s.textContent.replace(/\\s+/g,' '),info:document.getElementById('plInfo').textContent,fits:s.getBoundingClientRect().right<=innerWidth+1&&document.scrollingElement.scrollWidth<=innerWidth+1,hand:!!s.querySelector('[data-pa=handover]')}`);
-  check(sv && sv.state.includes('Geen moderator') && sv.state.includes('Koperkapel rust') && sv.state.includes('10 minuten') && sv.info.includes('Geen moderator') && !sv.hand && sv.fits, 'members: "Geen moderator", why, the slow mode; no hand-over for others; fits the phone', sv);
-  if (process.env.SHOT_DIR) await S.shot(`${process.env.SHOT_DIR}/plein-orphan-390.png`);
+  check(sv && sv.state.includes('Geen moderator') && sv.state.includes('Koperkapel rust') && sv.state.includes('Schrijven gaat gewoon door') && sv.info.includes('Geen moderator') && !sv.info.includes('langzame modus') && !sv.hand && sv.fits, 'members: "Geen moderator" and why, posting goes on; no hand-over for others; fits the phone', sv);
+  check(await post(S, 'Nog iemand met een oefenpad?'), 'members: posting goes on right away, no forced slow mode');
+  if (SHOTS) await S.shot(`${SHOTS}/plein-orphan-390.png`);
   await S.size(1280, 900);
   // The admin's bell: assign a band or close it.
   await A.send('Page.bringToFront');
@@ -246,7 +248,8 @@ try {
   check(await S.until(`return [...document.querySelectorAll('#inspB .ntl li')].some(l=>l.textContent.includes('Kees · Koperkapel')&&l.textContent.includes('Drummers')&&l.textContent.includes('Neem je het aan'))`), 'Sanne: the offer in the bell');
   await S.ev(`[...document.querySelectorAll('#inspB .ntl li button')].find(b=>b.textContent.includes('Neem je het aan')).click()`);
   check(await S.until(`return !!document.querySelector('#plState [data-pa=accept]')`), 'Sanne: the plein asks her to take it on');
-  if (process.env.SHOT_DIR) await S.shot(`${process.env.SHOT_DIR}/plein-offer.png`);
+  if (SHOTS) { await S.size(390, 800); await S.shot(`${SHOTS}/plein-offer-390.png`); await S.size(1280, 900) }
+  check(await S.ev(`const s=document.getElementById('plState');return s.getBoundingClientRect().right<=innerWidth+1&&document.scrollingElement.scrollWidth<=innerWidth+1`), 'the offer box fits');
   await S.click('#plState [data-pa=accept]');
   const tk = await S.until(`const i=document.getElementById('plInfo')?.textContent||'';return i.includes('Van De Wolven')&&i.includes('moderatie: Sanne · De Wolven')&&document.getElementById('plState').hidden&&i`);
   check(tk, 'accepted: De Wolven runs Drummers, Sanne moderates, the state is gone', await S.ev(`return [document.getElementById('plInfo')?.textContent, document.getElementById('plState')?.outerHTML.slice(0,300)]`));

@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -15,7 +17,6 @@ type orphanRes struct {
 	Slow       int
 	Orphan     bool
 	OrphanWhy  string `json:"orphan_why"`
-	OrphanSlow int    `json:"orphan_slow"`
 	OfferTo    string `json:"offer_to"`
 	OfferBy    string `json:"offer_by"`
 	OfferMine  bool   `json:"offer_mine"`
@@ -93,7 +94,7 @@ func TestPleinHandover(t *testing.T) {
 	want(t, bas.do("POST", "/api/departures", map[string]any{"member": sanneID}, &d), 200)
 	want(t, bas.do("POST", "/api/departures/"+itoa(d.ID)+"/finish", map[string]any{"afscheid": false}, nil), 200)
 	p := orphanPlein(t, kees, gear.ID)
-	if !p.Orphan || p.OrphanWhy != "vertrokken" || p.OrphanSlow != store.OrphanSlow || len(p.Moderators) != 0 || p.Moderator {
+	if !p.Orphan || p.OrphanWhy != "vertrokken" || len(p.Moderators) != 0 || p.Moderator {
 		t.Fatalf("after the departure, everyone sees no moderator: %+v", p)
 	}
 	// The finish swept at once: Bas (the owner band's lid) and the admin are
@@ -115,12 +116,11 @@ func TestPleinHandover(t *testing.T) {
 	if len(log) == 0 || log[0].Action != "geen moderator" {
 		t.Fatalf("log = %+v", log)
 	}
-	// Slow mode while without a moderator: a second post within 10 minutes is refused.
-	if code, _, _ := pleinPost(t, kees, gear.Conv, map[string]any{"text": "Wie heeft een DI-box?"}); code != 201 {
-		t.Fatalf("first post = %d", code)
-	}
-	if code, _, j := pleinPost(t, kees, gear.Conv, map[string]any{"text": "Iemand?"}); code != 429 || j["orphan"] != true || int(j["slow"].(float64)) != store.OrphanSlow {
-		t.Fatalf("second post without a moderator = %d %v", code, j)
+	// Without a moderator, posting goes on as usual (no forced slow mode).
+	for _, text := range []string{"Wie heeft een DI-box?", "Iemand?"} {
+		if code, _, j := pleinPost(t, kees, gear.Conv, map[string]any{"text": text}); code != 201 {
+			t.Fatalf("post without a moderator = %d %v", code, j)
+		}
 	}
 	// Bas names himself: the plein has a moderator again, the prompts go.
 	want(t, bas.do("PUT", "/api/pleinen/"+itoa(gear.ID)+"/moderators", map[string]any{"members": []int64{basID}}, nil), 200)
@@ -207,4 +207,51 @@ func TestPleinHandover(t *testing.T) {
 		t.Fatal("the assigned band's lid got no notice")
 	}
 	want(t, sanne.do("PUT", "/api/admin/pleinen/"+itoa(gear.ID)+"/owner", map[string]any{"band": koper}, nil), 404) // admins only
+}
+
+// The prompts about a plein without a moderator and a hand-over offer go out
+// as Web Push under "requests": a name, the plein's name and the path, never
+// what was written in the plein.
+func TestPleinHandoverPush(t *testing.T) {
+	ts, st, _ := setupPush(t)
+	ctx := context.Background()
+	fp := newFakePush(t)
+	wolven, _ := st.CreateWorkspace(ctx, "De Wolven")
+	koper, _ := st.CreateWorkspace(ctx, "Koperkapel")
+	beheer, _ := st.CreateWorkspace(ctx, "Beheerband")
+	sanne, bas := joined(t, ts, st, wolven, "Sanne"), joined(t, ts, st, wolven, "Bas")
+	kees, ad := joined(t, ts, st, koper, "Kees"), joined(t, ts, st, beheer, "Ad")
+	makeAdmin(t, st, ad)
+	st.DB.Exec(`UPDATE accounts SET probation_off = unixepoch()`)
+	sanneID, keesID := memberID(t, sanne), memberID(t, kees)
+	want(t, fp.subscribe(bas, "/bas", "requests"), 200)
+	want(t, fp.subscribe(ad, "/ad", "requests"), 200)
+	want(t, fp.subscribe(kees, "/kees", "requests"), 200)
+	var gear orphanRes
+	want(t, ad.do("POST", "/api/admin/pleinen", map[string]any{"title": "Gear", "kind": "onderwerp", "audience": "muzikanten", "owner": wolven}, &gear), 201)
+	if code, _, _ := pleinPost(t, kees, gear.Conv, map[string]any{"text": "Geheime pedaaltip"}); code != 201 {
+		t.Fatalf("post = %d", code)
+	}
+	var d struct{ ID int64 }
+	want(t, bas.do("POST", "/api/departures", map[string]any{"member": sanneID}, &d), 200)
+	want(t, bas.do("POST", "/api/departures/"+itoa(d.ID)+"/finish", map[string]any{"afscheid": false}, nil), 200)
+	path := "/overleg/plein/" + itoa(gear.ID)
+	if a := fp.waitFor(t, "/bas", 1)[0]; a.Kind != "requests" || a.Body != "Gear heeft geen moderator: kies er een of draag het plein over" || !strings.HasSuffix(a.Path, path) {
+		t.Fatalf("owner band lid's push = %+v", a)
+	}
+	if a := fp.waitFor(t, "/ad", 1)[0]; a.Body != "Gear heeft geen moderator: wijs een band toe of sluit het" || !strings.HasSuffix(a.Path, "/beheer?tab=moderatie&view=pleinen") {
+		t.Fatalf("admin's push = %+v", a)
+	}
+	want(t, bas.do("POST", "/api/pleinen/"+itoa(gear.ID)+"/handover", map[string]any{"member": keesID}, nil), 200)
+	if a := fp.waitFor(t, "/kees", 1)[0]; a.Body != "Bas · De Wolven wil Gear aan jouw band overdragen: neem je het aan?" || !strings.HasSuffix(a.Path, path) {
+		t.Fatalf("offer push = %+v", a)
+	}
+	time.Sleep(100 * time.Millisecond)
+	for _, who := range []string{"/bas", "/ad", "/kees"} {
+		for _, m := range fp.messages(who) {
+			if strings.Contains(m.Body, "pedaal") {
+				t.Fatalf("plein text pushed to %s: %+v", who, m)
+			}
+		}
+	}
 }
