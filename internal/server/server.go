@@ -358,6 +358,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.invallerRoutes(mux)   // Invaller zoeken, the invallerlijst, the jam-oproep (invaller.go)
 	s.repertoireRoutes(mux) // repertoire answers: the band's opt-in, Nummers die ik ken (repertoire.go)
 	s.momentRoutes(mux)     // moment cards (moments.go)
+	s.planRoutes(mux)       // the band's plan and use, asking for another plan (plans.go)
 	go s.sweepReclaims()
 
 	return Handler{Handler: securityHeaders(bandPrefix(csrf(mux))), hub: s.streams, jobs: s.jobs, push: s.push}

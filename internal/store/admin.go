@@ -101,10 +101,13 @@ type Config struct {
 	PowBits      int              `json:"pow_bits"`
 	Push         bool             `json:"push"`          // Web Push on (push.go); off: only notifications in an open tab
 	PublicAgenda bool             `json:"public_agenda"` // the public agenda /uitagenda and its feeds (publicagenda.go)
+	DefaultPlan  string           `json:"default_plan"`  // the plan new bands get (plans.go)
+	GraceDays    int              `json:"plan_grace_days"`
 }
 
 func (s *Store) Config(ctx context.Context) Config {
-	c := Config{Pauses: map[string]Pause{}, Access: s.Access(ctx), BandsPerWeek: s.BandsPerWeek(ctx), PowBits: s.PowBits(ctx), Push: !s.PushOff(ctx), PublicAgenda: !s.PublicAgendaOff(ctx)}
+	c := Config{Pauses: map[string]Pause{}, Access: s.Access(ctx), BandsPerWeek: s.BandsPerWeek(ctx), PowBits: s.PowBits(ctx), Push: !s.PushOff(ctx), PublicAgenda: !s.PublicAgendaOff(ctx),
+		DefaultPlan: s.DefaultPlan(ctx), GraceDays: s.PlanGraceDays(ctx)}
 	for _, p := range Pauses {
 		on, msg := s.Paused(ctx, p)
 		c.Pauses[p] = Pause{On: on, Message: msg}
@@ -516,11 +519,15 @@ type Plan struct {
 	MediaMB    int64  `json:"media_mb"`
 	MayInvite  bool   `json:"may_invite"`
 	MayPublic  bool   `json:"may_public"` // a public band page (migration 0033)
-	Bands      int    `json:"bands"`
+	// Band-facing text (≤600 characters). The operator may name terms or a
+	// price here; Akkoord itself stores no price.
+	Description string `json:"description"`
+	Offered     bool   `json:"offered"` // bands may ask for this plan
+	Bands       int    `json:"bands"`
 }
 
 func (s *Store) Plans(ctx context.Context) ([]Plan, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT p.key, p.label, p.max_members, p.storage_mb, p.media_mb, p.may_invite, p.may_public,p.max_file_mb,p.parts,p.video,p.alignment,p.live,p.rev, (SELECT count(*) FROM workspaces w WHERE w.plan = p.key)
+	rows, err := s.DB.QueryContext(ctx, `SELECT p.key, p.label, p.max_members, p.storage_mb, p.media_mb, p.may_invite, p.may_public,p.max_file_mb,p.parts,p.video,p.alignment,p.live,p.rev,p.description,p.offered, (SELECT count(*) FROM workspaces w WHERE w.plan = p.key)
 		FROM plans p ORDER BY p.key = 'basis' DESC, p.key`)
 	if err != nil {
 		return nil, err
@@ -529,7 +536,7 @@ func (s *Store) Plans(ctx context.Context) ([]Plan, error) {
 	out := []Plan{}
 	for rows.Next() {
 		var p Plan
-		if err := rows.Scan(&p.Key, &p.Label, &p.MaxMembers, &p.StorageMB, &p.MediaMB, &p.MayInvite, &p.MayPublic, &p.MaxFileMB, &p.Parts, &p.Video, &p.Alignment, &p.Live, &p.Rev, &p.Bands); err != nil {
+		if err := rows.Scan(&p.Key, &p.Label, &p.MaxMembers, &p.StorageMB, &p.MediaMB, &p.MayInvite, &p.MayPublic, &p.MaxFileMB, &p.Parts, &p.Video, &p.Alignment, &p.Live, &p.Rev, &p.Description, &p.Offered, &p.Bands); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -543,7 +550,7 @@ func (s *Store) DeletePlan(ctx context.Context, a Actor, key string) error {
 }
 
 func (s *Store) DeletePlanAt(ctx context.Context, a Actor, key string, base *int64) error {
-	if key == "basis" {
+	if key == "basis" || key == s.DefaultPlan(ctx) {
 		return ErrPlanInUse
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
@@ -585,10 +592,10 @@ type Limits struct {
 func (s *Store) BandLimits(ctx context.Context, ws int64) (Limits, error) {
 	var l Limits
 	var since sql.NullInt64
-	err := s.DB.QueryRowContext(ctx, `SELECT w.plan, coalesce(p.label, w.plan), coalesce(p.max_members, 0), coalesce(p.storage_mb, 0), coalesce(p.media_mb, 0), p.may_invite,p.may_public,p.max_file_mb,p.parts,p.video,p.alignment,p.live,p.rev,
+	err := s.DB.QueryRowContext(ctx, `SELECT w.plan, coalesce(p.label, w.plan), coalesce(p.max_members, 0), coalesce(p.storage_mb, 0), coalesce(p.media_mb, 0), p.may_invite,p.may_public,p.max_file_mb,p.parts,p.video,p.alignment,p.live,p.rev,coalesce(p.description,''),
 			w.allowed, w.status, w.status_reason, w.status_note, w.status_at, (SELECT count(*) FROM members m WHERE m.workspace_id = w.id AND m.removed_at IS NULL)
 		FROM workspaces w LEFT JOIN plans p ON p.key = w.plan WHERE w.id = ?`, ws).Scan(
-		&l.Plan.Key, &l.Plan.Label, &l.Plan.MaxMembers, &l.Plan.StorageMB, &l.Plan.MediaMB, &l.Plan.MayInvite, &l.Plan.MayPublic, &l.Plan.MaxFileMB, &l.Plan.Parts, &l.Plan.Video, &l.Plan.Alignment, &l.Plan.Live, &l.Plan.Rev, &l.Allowed, &l.Status.State, &l.Status.Reason, &l.Status.Note, &since, &l.Members)
+		&l.Plan.Key, &l.Plan.Label, &l.Plan.MaxMembers, &l.Plan.StorageMB, &l.Plan.MediaMB, &l.Plan.MayInvite, &l.Plan.MayPublic, &l.Plan.MaxFileMB, &l.Plan.Parts, &l.Plan.Video, &l.Plan.Alignment, &l.Plan.Live, &l.Plan.Rev, &l.Plan.Description, &l.Allowed, &l.Status.State, &l.Status.Reason, &l.Status.Note, &since, &l.Members)
 	if errors.Is(err, sql.ErrNoRows) {
 		return l, ErrNotFound
 	}
@@ -671,6 +678,7 @@ type AdminBand struct {
 	Created    int64        `json:"created"`
 	LastActive int64        `json:"last_active,omitempty"`
 	Badges     []Badge      `json:"badges"`
+	PlanUntil  int64        `json:"plan_until,omitempty"`    // end of the plan period (unix s), 0: none
 	Review     bool         `json:"invite_review,omitempty"` // new invites wait for an admin (trust.go)
 }
 

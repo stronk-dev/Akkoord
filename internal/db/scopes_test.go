@@ -21,7 +21,7 @@ conversations direct_pairs event_rsvps event_takes fed_keys invaller_asks
 invaller_instruments invaller_optin invaller_requests jam_comparisons
 jam_instruments jam_pool jam_votes message_reactions messages mod_hidden mod_log
 moment_cards moment_mutes moment_off musician_cards pairings part_policy_revisions passkeys person_blocks
-plans plein_held plein_joins plein_log plein_moderators plein_prefs pleinen
+plan_requests plans plein_held plein_joins plein_log plein_moderators plein_prefs pleinen
 prikbord_interest prikbord_posts prikbord_reactions prikbord_searches
 problem_reports push_marks push_subscriptions reclaim_approvals reclaims reports
 room_bands room_bookings room_codes rooms samen_matches samen_pairs samen_rounds

@@ -153,7 +153,7 @@ func (s *Store) StartRequestedBand(ctx context.Context, typed string, acct int64
 		if err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, `INSERT INTO workspaces(name, slug, allowed) VALUES (?, ?, 1)`, band, s.freeSlug(ctx, band))
+		res, err := tx.ExecContext(ctx, `INSERT INTO workspaces(name, slug, allowed, plan) VALUES (?, ?, 1, `+defaultPlanSQL+`)`, band, s.freeSlug(ctx, band))
 		if err != nil {
 			return err
 		}

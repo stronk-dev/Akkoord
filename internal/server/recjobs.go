@@ -414,7 +414,7 @@ func (s *server) recCaps(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	f.Live = false
+	f.Live = f.Live && s.liveReady() // the plan's flag within what this server can run
 	maxFile, err := s.st.MaxFile(r.Context(), ws, s.recMax)
 	if err != nil {
 		serverErr(w, err)

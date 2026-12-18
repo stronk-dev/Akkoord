@@ -121,9 +121,10 @@ var oudLidRoutes = []string{
 	"GET /api/afspraken", "GET /api/rust", "POST /api/rust/wake", "GET /api/kroniek",
 }
 
-// restGate: changes a resting (read-only) band still takes: waking it, and
-// whether it shows in the directory meanwhile.
-var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory"})
+// restGate: changes a resting or read-only band still takes: waking it,
+// whether it shows in the directory meanwhile, and asking the operator for
+// another plan (plans.go).
+var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory", "POST /api/band/plan/request", "DELETE /api/band/plan/request"})
 
 // lidOnly: band management (invites, approvals, tiers, removal, the band's
 // profile, links, the calendar feed, spaces and connections between bands).
@@ -156,6 +157,8 @@ var lidOnly = []string{
 	"POST /api/leerlijsten", "DELETE /api/leerlijsten/{id}", "POST /api/rust/vote", "DELETE /api/rust/vote", "PUT /api/rust/directory",
 	"PUT /api/afspraken", "POST /api/afspraken/{id}/vote",
 	"GET /api/band/export", "GET /api/export", // the whole band in one zip (export.go; /api/export is the old path)
+	// Plan en gebruik (plans.go): the band's plan, use and a request for more.
+	"GET /api/band/plan", "POST /api/band/plan/request", "DELETE /api/band/plan/request",
 	// Sample songs (samples.go): what goes into the band's library is a lid's call.
 	"POST /api/songs/samples", "DELETE /api/songs/samples",
 }

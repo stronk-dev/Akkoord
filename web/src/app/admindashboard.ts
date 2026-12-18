@@ -3,7 +3,7 @@ import { icon } from './icons.ts';
 import { link, path, type Tab } from './adminlists.ts';
 
 export interface Attention {
-  open_requests:number; open_reports:number; open_problems:number; held_invites:number;
+  open_requests:number; open_reports:number; open_problems:number; held_invites:number; open_plan_requests?:number;
   attention: { failed_jobs:number; offline_workers?:string[]; stale_backup:boolean; disks?:string[] };
 }
 interface Check {
@@ -18,6 +18,7 @@ function tasks(o: Attention) {
   const disks:Record<string,string> = {db:'Database',recordings:'Opnames',media:'Foto’s en video’s'};
   return [
     {n:o.open_requests,title:'Bandaanvragen',url:path('mensen',{view:'aanvragen',category:'open'})},
+    {n:o.open_plan_requests||0,title:'Planaanvragen',url:path('plannen',{focus:'admPlanReqs'})},
     {n:o.held_invites,title:'Uitnodigingen controleren',url:path('mensen',{view:'uitnodigingen'})},
     {n:o.open_reports,title:'Meldingen beoordelen',url:path('moderatie',{view:'meldingen',category:'open'})},
     {n:o.open_problems,title:'Problemen uitzoeken',url:path('moderatie',{view:'problemen',category:'open'})},
@@ -31,7 +32,8 @@ export const attentionCount = (o:Attention) => tasks(o).reduce((n,t)=>n+t.n,0);
 export function count(o:Attention,tab:Tab):number {
   if (tab==='mensen') return o.open_requests + o.held_invites;
   if (tab==='moderatie') return o.open_reports + o.open_problems;
-  if (tab==='server') return attentionCount(o)-count(o,'mensen')-count(o,'moderatie');
+  if (tab==='plannen') return o.open_plan_requests||0;
+  if (tab==='server') return attentionCount(o)-count(o,'mensen')-count(o,'moderatie')-count(o,'plannen');
   return 0;
 }
 export async function dashboard(el:HTMLElement,o:Attention & {me:number;ceilings:{parts:boolean;parts_online:boolean}},adm:Fetch,ago:(s:number)=>string) {
