@@ -12,7 +12,7 @@ import sys
 import tempfile
 
 HERE = Path(__file__).parent
-ACTIONS = ('status', 'plan', 'setup', 'pause', 'resume', 'upgrade', 'follow',
+ACTIONS = ('status', 'plan', 'setup', 'pause', 'resume', 'upgrade', 'follow', 'preview',
            'rotate', 'renew', 'rollback', 'revoke', 'uninstall')
 
 
@@ -103,7 +103,7 @@ def operate(action):
         print('App:', json.dumps(server, sort_keys=True))
         if server['id'] or action in ('plan', 'setup'):
             print('Akkoord copies:', 'encrypted' if server['encrypted'] else 'readable by the storage operator')
-        if action in ('follow','renew') and (not server['enabled'] or server['revoked']):
+        if action in ('follow', 'preview', 'renew') and (not server['enabled'] or server['revoked']):
             print('Storage disabled or revoked. Skipping maintenance.')
             return
         if action == 'revoke':
@@ -155,18 +155,26 @@ def operate(action):
                 worker('pause')
                 return
             rotate = action in ('setup', 'rotate') or (
-                action in ('upgrade', 'follow', 'resume', 'renew') and (server['expiring'] or client['expiring']))
+                action in ('upgrade', 'follow', 'preview', 'resume', 'renew') and (server['expiring'] or client['expiring']))
             if action == 'renew' and not rotate:
                 app('renewal_checked')
                 print('Neither certificate is due for renewal.')
                 return
-            if action in ('setup', 'upgrade', 'follow'):
+            if action in ('setup', 'upgrade', 'follow', 'preview'):
                 build = release()
                 unchanged = (
                     client.get('binary_sha256') == hashlib.sha256(base64.b64decode(build['binary'])).hexdigest()
                     and client.get('unit_sha256') == hashlib.sha256(build['unit'].encode()).hexdigest())
-                if action == 'follow' and unchanged:
+                if action == 'preview':
+                    print('Storage:', 'unchanged' if unchanged else 'update',
+                          'rotate certificates and restart app,' if rotate else 'keep certificates,',
+                          'keep paused' if client['paused'] else
+                          'restart worker' if rotate or not unchanged or not client['active'] else 'no restart')
+                    return
+                if unchanged and action != 'setup':
                     if not rotate and (client['paused'] or client['active']):
+                        if not client['paused']:
+                            print('Registration:', app('wait'))
                         print('Storage worker unchanged. No restart.')
                         return
                 else:

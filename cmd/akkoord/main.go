@@ -44,6 +44,7 @@ func main() {
 		err = healthcheck(os.Args[2:])
 	} else {
 		check := flag.Bool("check-migrations", false, "test the upgrade on a private temporary copy and exit")
+		protocols := flag.Bool("worker-protocols", false, "print supported worker contracts and exit")
 		showVersion := flag.Bool("version", false, "print the version and exit")
 		addr := flag.String("addr", "127.0.0.1:8080", "listen address")
 		dataPath := flag.String("data", "akkoord.db", "path to the SQLite database")
@@ -78,6 +79,10 @@ func main() {
 		publicURL := flag.String("public-url", os.Getenv("AKKOORD_PUBLIC_URL"), "the address people use, e.g. https://akkoord.example (passkeys need it)")
 		publicPages := flag.Bool("public-pages", true, "allow bands to switch on a public band page at /p/{slug} (false: every such page answers 404)")
 		flag.Parse()
+		if *protocols {
+			fmt.Printf("compute=%s\nstorage=%s\n", version.ComputeProtocol, version.StorageProtocol)
+			return
+		}
 		if *showVersion {
 			fmt.Println(version.Version)
 			return
