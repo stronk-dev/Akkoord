@@ -131,8 +131,9 @@ try {
   // Filters: one kind, one place, only failures.
   await A.ev(`const s=document.querySelector('#admRunList [data-filter=kind]');s.value='chapter';s.dispatchEvent(new Event('change'))`);
   check(await A.until(`const rows=[...document.querySelectorAll('#admRunList .admjob')];return rows.length>0&&rows.every(r=>r.querySelector('b').textContent==='Hoofdstuk exporteren')&&!!document.querySelector('#admRunList .admjob[data-job="${waiting}"] [data-cancel]')`), 'filter by kind: the waiting chapter job, with Annuleren');
-  await A.ev(`const s=document.querySelector('#admRunList [data-filter=machine]');s.value='processing';s.dispatchEvent(new Event('change'))`);
-  check(await A.until(`return document.querySelector('#admRunList .admruns')?.textContent.includes('Geen taken met deze keuze')`), 'filter by place: nothing ran on the processing machine');
+  check(await A.ev(`return [...document.querySelectorAll('#admRunList [data-filter=machine] option')].map(o=>o.value).join()===',app'`), 'Plaats: this server only, no linked machine');
+  await A.ev(`const s=document.querySelector('#admRunList [data-filter=machine]');s.value='app';s.dispatchEvent(new Event('change'))`);
+  check(await A.until(`const rows=[...document.querySelectorAll('#admRunList .admjob')];return !document.querySelector('#admRunList .admjob[data-job="${waiting}"]')&&(rows.length?rows.every(r=>r.querySelector('[data-runner]')?.textContent==='Deze server'):document.querySelector('#admRunList .admruns')?.textContent.includes('Geen taken met deze keuze'))`), 'filter by place: only what ran on this server');
   await A.ev(`const s=document.querySelector('#admRunList [data-filter=machine]');s.value='';s.dispatchEvent(new Event('change'))`);
   await A.until(`return !!document.querySelector('#admRunList .admjob[data-job="${waiting}"] [data-cancel]')`);
   await A.size(390, 844); await sleep(300);

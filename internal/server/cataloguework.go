@@ -90,6 +90,12 @@ func (s *server) catalogueRemote() remoteCatalogue {
 	}
 	return nil
 }
+// cataloguePaused: the machine holding the catalogue is paused. Searches
+// use the online lookup and it gets no configuration or builds meanwhile.
+func (s *server) cataloguePaused() bool {
+	return s.catRemote == nil && s.paused(s.classHolder("catalogue"))
+}
+
 func (s *server) catalogueOffered() bool {
 	r := s.catalogueRemote()
 	return r != nil && r.HasCatalogue()
@@ -136,7 +142,7 @@ func remoteCall[T any](ctx context.Context, r remoteCatalogue, op string, in any
 // askWorker runs one search on the worker within the 800 ms budget.
 func (s *server) askWorker(ctx context.Context, c catalogue.Config, q catalogue.Query, charts bool) ([]catalogue.Recording, []catalogue.Chart, error) {
 	r := s.catalogueRemote()
-	if r == nil || !s.catRoute.open() {
+	if r == nil || s.cataloguePaused() || !s.catRoute.open() {
 		return nil, nil, errUnreachable
 	}
 	if !r.HasCatalogue() {
@@ -326,7 +332,7 @@ func (s *server) catalogueStep(ctx context.Context) error {
 		return err
 	}
 	usesWorker := l.Where == "worker" || l.Pending == "worker"
-	if !usesWorker {
+	if !usesWorker || s.cataloguePaused() {
 		return nil
 	}
 	ws, err := s.workerStatus(ctx)
