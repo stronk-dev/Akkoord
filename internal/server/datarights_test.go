@@ -224,8 +224,20 @@ func TestDeleteAccountKeepsContent(t *testing.T) {
 	if len(ms) != 1 || ms[0].DisplayName != "Bas" {
 		t.Fatalf("members: %+v", ms)
 	}
+	// She left like any leaver (U15): a finished departure as lid, so the
+	// Kroniek shows her joining and leaving under her name.
+	var kron struct{ Entries []struct{ Kind, Text string } }
+	want(t, b.do("GET", "/api/kroniek", nil, &kron), 200)
+	var joinedK, leftK bool
+	for _, k := range kron.Entries {
+		joinedK = joinedK || k.Kind == "join" && strings.Contains(k.Text, "Anna")
+		leftK = leftK || k.Kind == "leave" && strings.Contains(k.Text, "Anna")
+	}
+	if !joinedK || !leftK {
+		t.Fatalf("kroniek: %+v", kron)
+	}
 	// Twice is a no-op error, not a crash.
-	if _, err := st.DeleteAccount(ctx, acct, "Anna", true); err == nil {
+	if _, err := st.DeleteAccount(ctx, acct, "Anna", store.DeleteOpts{OrphanOK: true}); err == nil {
 		t.Fatal("deleted twice")
 	}
 }

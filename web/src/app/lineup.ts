@@ -11,6 +11,9 @@ import { previewHtml } from './preview.ts';
 //   - Bandkroniek (Band → Profiel #kroniek): a timeline of what exists.
 //   (The old URLs /band/leerlijst, /band/afspraken and /band/kroniek land there.)
 //   - Rusten and Wekken (Bandinstellingen), the band export (zip).
+//   - In memoriam (DESIGN §10.2d): a lid asks from a member's row in Leden,
+//     another lid confirms under Leden (one is enough in a band with no
+//     other lid); the person's own devices can undo it for 30 days.
 //   - The oud-lid's page (/afscheid): the afscheidsmap, the afspraken and, of
 //     a resting band, the Kroniek and Wekken.
 import { practiceParts, filterHtml } from './workparts.ts';
@@ -123,16 +126,69 @@ export async function openDeparture(id: number) {
   b.oninput = null; b.onsubmit = null;
 }
 
-/** Leden: open departures (the Leerlijsten have their own section below). */
+/** Leden: open departures and, for a lid, In memoriam asks waiting for a
+ *  second lid (the Leerlijsten have their own section below). */
 export async function ledenExtras(box: HTMLElement) {
-  const dr = await api<Departure[]>('GET', '/api/departures', undefined, true);
-  const deps = dr.ok ? dr.j : [];
-  const html = deps.length ? `<h3>Vertrek</h3><ul class="lnlist" id="depList">${deps.map(d => `<li><span><b>${esc(d.member === app.me?.id ? 'Jij' : d.name)}</b>
+  const lid = tier() === 'lid';
+  const [dr, mr] = await Promise.all([api<Departure[]>('GET', '/api/departures', undefined, true), lid ? api<MemoriamAsk[]>('GET', '/api/memoriam', undefined, true) : null]);
+  const deps = dr.ok ? dr.j : [], asks = mr?.ok ? mr.j.filter(x => !x.set_at) : [];
+  const html = (deps.length ? `<h3>Vertrek</h3><ul class="lnlist" id="depList">${deps.map(d => `<li><span><b>${esc(d.member === app.me?.id ? 'Jij' : d.name)}</b>
       <span class="small">${d.member === app.me?.id ? 'vertrekt: kies wat je achterlaat of meeneemt' : 'vertrekt'}${d.starter ? ' · gestart door ' + esc(d.starter) : ''}</span></span>
-      <button class="sm" data-open-dep="${d.id}">${d.member === app.me?.id ? 'Kiezen' : 'Openen'}</button></li>`).join('')}</ul>` : '';
+      <button class="sm" data-open-dep="${d.id}">${d.member === app.me?.id ? 'Kiezen' : 'Openen'}</button></li>`).join('')}</ul>` : '')
+    + (asks.length ? `<h3>In memoriam</h3><ul class="lnlist" id="memList">${asks.map(x => { const mine = x.asked_by === app.me?.id; return `<li data-mem="${x.member}"><span><b>${esc(x.name)}</b>
+      <span class="small">${mine ? 'je vroeg het; wacht op een tweede lid' : `${esc(x.asker || 'Een lid')} vraagt het; een tweede lid bevestigt`}</span></span>
+      <span class="row">${mine ? '' : `<button class="sm pri" data-mem-ok="${x.member}">Bevestigen</button>`}<button class="sm" data-mem-no="${x.member}">Intrekken</button></span></li>` }).join('')}</ul>` : '');
   if (box.dataset.html !== html) { box.dataset.html = html; box.innerHTML = html }
   box.hidden = !html;
-  box.onclick = e => { const o = (e.target as HTMLElement).closest<HTMLElement>('[data-open-dep]'); if (o) openDeparture(+o.dataset.openDep!) };
+  box.onclick = e => {
+    const t = e.target as HTMLElement;
+    const o = t.closest<HTMLElement>('[data-open-dep]'); if (o) { openDeparture(+o.dataset.openDep!); return }
+    const ok = t.closest<HTMLButtonElement>('[data-mem-ok]');
+    if (ok) { const x = asks.find(a => a.member === +ok.dataset.memOk!); if (x) arm(ok, 'Echt bevestigen?', () => askMemoriam(x.member, x.name)); return }
+    const no = t.closest<HTMLButtonElement>('[data-mem-no]');
+    if (no) arm(no, 'Echt intrekken?', async () => {
+      const r = await api('DELETE', `/api/memoriam/${no.dataset.memNo}`);
+      toast(r.ok ? 'Ingetrokken.' : 'Intrekken lukte niet.', 4000, r.ok ? 'nod' : 'shake');
+      delete box.dataset.html; ledenExtras(box);
+    });
+  };
+}
+
+// ---------- In memoriam ----------
+
+interface MemoriamAsk { id: number; member: number; name: string; asked_by?: number; asker?: string; asked_at: number; set_at?: number; need: number }
+
+/** Ask (or, as a second lid, confirm) In memoriam for member. */
+async function askMemoriam(member: number, name: string) {
+  const r = await api<{ set: boolean }>('POST', '/api/memoriam', { member });
+  if (!r.ok) { toast(r.status === 409 ? `${name} staat al op In memoriam.` : 'Dat lukte niet.', 5000, 'shake'); return }
+  toast(r.j.set ? `${name} staat nu op In memoriam.` : 'Gevraagd. Een tweede lid bevestigt het onder Band → Leden.', 6000, 'nod');
+  emit('band');
+  const box = document.getElementById('lnExtras');
+  if (box) { delete box.dataset.html; ledenExtras(box) }
+}
+
+/** The dialog before asking: what In memoriam does, and the way back. */
+export function memoriamDialog(m: { id: number; name: string }) {
+  const d = document.createElement('dialog');
+  d.className = 'dlg'; d.id = 'memDlg'; d.setAttribute('aria-labelledby', 'memH');
+  d.innerHTML = `<form method="dialog"><h2 id="memH">${icon('heart')}<span>${esc(m.name)} in memoriam</span></h2>
+    <p>Voor als ${esc(m.name)} is overleden.</p>
+    <ul class="small" style="margin:0;padding-left:18px">
+      <li>De naam, opnames, liedjes, berichten en partijen blijven, met een stil teken bij de naam.</li>
+      <li>De band vraagt ${esc(m.name)} niets meer: geen planner, herinneringen of meldingen. ${esc(m.name)} wordt oud-lid.</li>
+      <li>Een tweede lid bevestigt het (in een band met één lid is dat niet nodig).</li>
+      <li>Was het een vergissing? Op de eigen apparaten van ${esc(m.name)} verschijnt een melding, en daar kan het 30 dagen lang worden teruggedraaid.</li>
+    </ul>
+    <p class="small">Willen nabestaanden het account laten verwijderen? Dat kan via de beheerder van deze server.</p>
+    <div class="dlga"><button type="button" value="">Annuleren</button><button class="pri" id="memGo">In memoriam zetten</button></div></form>`;
+  document.body.append(d);
+  const f = d.querySelector('form')!;
+  const end = () => { if (d.open) d.close(); d.remove() };
+  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
+  d.onclose = () => d.remove();
+  f.onsubmit = e => { e.preventDefault(); end(); askMemoriam(m.id, m.name) };
+  d.showModal();
 }
 
 // ---------- Leerlijst ----------
@@ -332,10 +388,11 @@ export async function showAfscheid() {
 }
 
 /** Band → Leden context menu items for member m. */
-export function memberLineupItems(m: { id: number; name: string; tier?: string }) {
+export function memberLineupItems(m: { id: number; name: string; tier?: string; memoriam?: boolean }) {
   const mine = m.id === app.me?.id, lid = tier() === 'lid', playing = !m.tier || m.tier === 'lid' || m.tier === 'invaller';
   const out = [];
   if (playing && (mine || lid)) out.push({ label: mine ? 'Ik vertrek…' : `${m.name} vertrekt…`, icon: 'leave', hint: 'Overdracht: partijen achterlaten of meenemen, daarna oud-lid', run: () => startDeparture(m.id, m.name) });
   if (playing && lid) out.push({ label: 'Leerlijst maken…', icon: 'list', hint: 'De liedjes van het volgende optreden om te leren', run: () => nav(`/band/leden?voor=${m.id}#leerlijst`) });
+  if (lid && !mine && m.tier !== 'wacht' && !m.memoriam) out.push({ label: 'In memoriam…', icon: 'heart', hint: 'Als iemand is overleden: twee leden zetten het', run: () => memoriamDialog(m) });
   return out;
 }

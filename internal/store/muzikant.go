@@ -122,7 +122,7 @@ func (s *Store) Cards(ctx context.Context, acct int64) ([]PublicCard, error) {
 	out := []PublicCard{}
 	for _, a := range accts {
 		c, err := s.Card(ctx, a)
-		if err != nil || !c.On {
+		if err != nil || !c.On || a != acct && s.InMemoriam(ctx, a) { // nobody asks someone in memoriam
 			continue
 		}
 		out = append(out, s.publicCard(ctx, a, c, a == acct))

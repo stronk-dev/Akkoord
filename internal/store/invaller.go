@@ -241,7 +241,7 @@ func (s *Store) invalTargets(ctx context.Context, ws int64, insts []string, regi
 	band := s.BandAccounts(ctx, ws)
 	var out []int64
 	for _, a := range cands {
-		if skip[a] || s.memberOf(ctx, a, ws) || s.ProbationUntil(ctx, a) != 0 || s.FrozenUntil(ctx, a) != 0 {
+		if skip[a] || s.memberOf(ctx, a, ws) || s.InMemoriam(ctx, a) || s.ProbationUntil(ctx, a) != 0 || s.FrozenUntil(ctx, a) != 0 {
 			continue
 		}
 		if _, ok := s.invalHat(ctx, a, 0); !ok {

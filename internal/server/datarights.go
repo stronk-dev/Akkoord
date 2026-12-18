@@ -18,8 +18,9 @@ import (
 // Data rights and operator pages (docs/META.md decisions, DESIGN §6.7).
 //
 //	GET  /api/account/export   Mijn gegevens downloaden: a zip of the person's own data
-//	GET  /api/account/delete   what Account verwijderen would do (bands where you are the last lid)
-//	POST /api/account/delete   {confirm: "verwijderen", orphan_ok}: everything stays, only the login goes
+//	GET  /api/account/delete   what Account verwijderen would do (bands where you are the last lid; per band the farewell choices)
+//	POST /api/account/delete   {confirm: "verwijderen", orphan_ok, bands: {band id: {name, ink: {song: choice}}}}:
+//	                           the farewell per band, then everything stays, only the login goes
 //	POST /api/problems         Probleem melden {note, route, screen?, errors?}
 //	GET  /privacy, /huisregels, /cookies   the operator's pages, signed out (policy.go)
 //
@@ -89,6 +90,7 @@ func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
 	o.json("gesprekken.json", x.Docs["gesprekken"])
 	o.json("beschikbaarheid.json", x.Docs["availability"])
 	o.json("collecties.json", x.Docs["collecties"])
+	o.json("inkt.json", x.Docs["ink"])
 	o.json("opnames.json", x.Docs["recordings"])
 	o.json("spullen.json", map[string]any{"beheer": x.Docs["gear"], "geleend": x.Docs["gear_loans"]})
 	o.json("beoordelingen.json", x.Docs["take_ratings"])
@@ -123,6 +125,9 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
                        van jullie allebei (het gesprek is van jullie twee).
   beschikbaarheid.json je antwoorden in de planner (kan, misschien, niet).
   collecties.json      je eigen grepencollecties.
+  inkt.json            wat je zelf in liedjes tekende (je inktlaag), per
+                       band en titel: streken bij de namen van de delen,
+                       nooit de tekst van het liedje.
   spullen.json         wat je beheert en je eigen leenaanvragen als vast lid.
   beoordelingen.json   je beoordelingen en notities per take, met elke
                        wijziging. 1 = Goed, 2 = Matig, 3 = Weg ermee,
@@ -157,20 +162,28 @@ adressen, wachtwoorden (alleen een hash, die niet meegaat) en sleutels.
 // ---------- Account verwijderen ----------
 
 func (s *server) deleteCheck(w http.ResponseWriter, r *http.Request) {
-	last, err := s.st.LastLidBands(r.Context(), member(r).Account)
+	acct := member(r).Account
+	last, err := s.st.LastLidBands(r.Context(), acct)
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"last_lid": last, "fresh": s.st.Fresh(r.Context(), member(r).Account, sessionToken(r))})
+	bands, err := s.st.DeleteFarewell(r.Context(), acct)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"last_lid": last, "bands": bands, "fresh": s.st.Fresh(r.Context(), acct, sessionToken(r))})
 }
 
 // deleteAccount: a fresh sign-in, the typed word, and for a band where this
-// is the last lid an explicit orphan_ok (the band becomes read-only).
+// is the last lid an explicit orphan_ok (the band becomes read-only). bands:
+// the farewell per band (store.BandFarewell); a band left out keeps all.
 func (s *server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Confirm  string `json:"confirm"`
-		OrphanOK bool   `json:"orphan_ok"`
+		Confirm  string                       `json:"confirm"`
+		OrphanOK bool                         `json:"orphan_ok"`
+		Bands    map[int64]store.BandFarewell `json:"bands"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -183,19 +196,31 @@ func (s *server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	d, err := s.st.DeleteAccount(r.Context(), m.Account, m.DisplayName, req.OrphanOK)
-	if errors.Is(err, store.ErrLastLidBands) {
-		last, _ := s.st.LastLidBands(r.Context(), m.Account)
-		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "last_lid": last})
-		return
-	}
-	if err != nil {
-		serverErr(w, err)
+	d, err := s.st.DeleteAccount(r.Context(), m.Account, m.DisplayName, store.DeleteOpts{OrphanOK: req.OrphanOK, Bands: req.Bands})
+	if !s.deleteErr(w, m.Account, err) {
 		return
 	}
 	clearSession(w, r)
 	bands := s.accountGone(m.Account, d)
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "bands": bands})
+}
+
+// deleteErr answers a failed DeleteAccount (false) or nothing (true).
+func (s *server) deleteErr(w http.ResponseWriter, acct int64, err error) bool {
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, store.ErrLastLidBands):
+		last, _ := s.st.LastLidBands(contextBG(), acct)
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "last_lid": last})
+	case errors.Is(err, store.ErrBadFarewell):
+		writeErr(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, store.ErrNotFound):
+		writeErr(w, http.StatusNotFound, "not found")
+	default:
+		serverErr(w, err)
+	}
+	return false
 }
 
 // accountGone: after DeleteAccount, the account's live connections close

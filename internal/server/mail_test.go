@@ -782,7 +782,7 @@ func TestMailExportAndDelete(t *testing.T) {
 	if !strings.Contains(b, "bas@example.org") || strings.Contains(mustJSON(x.Docs), "relay-secret-pw") {
 		t.Fatalf("export: %s", b)
 	}
-	if _, err := e.st.DeleteAccount(ctx, acct, "Bas", true); err != nil {
+	if _, err := e.st.DeleteAccount(ctx, acct, "Bas", store.DeleteOpts{OrphanOK: true}); err != nil {
 		t.Fatal(err)
 	}
 	for _, table := range []string{"mail_addresses", "mail_tokens", "mail_marks", "mail_sent"} {

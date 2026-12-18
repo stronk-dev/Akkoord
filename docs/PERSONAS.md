@@ -295,8 +295,8 @@ journeys per persona (§4), each ending with its exit.
 7. **Entry points.** Becomes oud-lid through Overdracht. Returns through a new invite or by waking the band.
 8. **Rights and limits.** Nothing current of the band (`oudLidGate`). Counted for waking, not for other votes.
 9. **Interactions.** Former bandmates: wake vote, Kroniek. Nobody else through that band.
-10. **Exit.** Already out. Full deletion through Account verwijderen. History stays attributed by name. A band itself is never deleted: there is no band deletion, split or merge (only rest, or read-only by the operator, `admin.go:292`).
-11. **Open questions.** Should an ex-member be able to ask for their name to be replaced by "oud-lid" in history (pseudonymisation)?
+10. **Exit.** Already out. Full deletion through Account verwijderen, which runs the same farewell per band as the Overdracht (ink choices) and lets her choose per band whether her name stays in that band's history or becomes "Oud-lid" (DESIGN §6.7). A band itself is never deleted: there is no band deletion, split or merge (only rest, or read-only by the operator, `admin.go:292`).
+11. **Open questions.** None on the name: the person chooses it at deletion (band leader, 18 Dec 2026).
 
 ### 2.9 Minor (under 16): not on Akkoord
 
@@ -657,18 +657,19 @@ Decided 18 Dec 2026: Akkoord is for people of 16 and older (DESIGN §10.5a). The
 3. **Pain points.** Nobody can sign in as them. Their name keeps showing in planner prompts. If they were the only lid, the band is stuck.
 4. **Current solutions outside Akkoord.** Not applicable.
 5. **What Akkoord offers today.**
-   - A lid can remove a member (`members.go:338`) or start an Overdracht on their behalf (`lineup.go:107`).
+   - *In memoriam* (DESIGN §10.2d): a lid asks from the member's row in Band → Leden, a second lid confirms (one is enough in a band without another lid). The member becomes oud-lid with name, recordings, songs, messages and parts kept, a quiet *in memoriam* by the name, and nothing asks them anything any more (planner, reminders, votes, the invallerlijst, the Muzikantkaart directory).
+   - Against a mistake or abuse, the person's own devices get an alert and can undo it for 30 days.
+   - Next of kin ask the server's admin, who deletes the account in Beheer with a note in the audit log. Everything stays with the bands.
+   - A lid can still remove a member (`members.go:338`) or start an Overdracht on their behalf (`lineup.go:107`).
    - If the person was the only lid, the operator can give lid again with an invite printed by `akkoord invite` (`cmd/akkoord/main.go:245`), which grants lid whatever the band's setting (DESIGN §10.2).
-   - There is no memorial state and no inactive-account rule. Missing.
 6. **How we can improve.**
-   1. *In memoriam* for a member: oud-lid with a kept name and no prompts, set by two lids.
-   2. A documented path for the operator when a band's only lid is gone.
-   3. A retention rule for accounts unused for years, written into the privacy text by the operator.
-7. **Entry points.** Not applicable.
-8. **Rights and limits.** Not applicable.
-9. **Interactions.** Lids, the operator.
-10. **Exit.** Not applicable.
-11. **Open questions.** Who may ask for an account's deletion on behalf of someone who died?
+   1. A documented path for the operator when a band's only lid is gone (*Lid aanwijzen* in Beheer).
+   2. A retention rule for accounts unused for years, written into the privacy text by the operator.
+7. **Entry points.** Two lids, or next of kin through the admin.
+8. **Rights and limits.** Only lids ask and confirm; only the person's own account undoes, within 30 days; only an admin deletes for next of kin.
+9. **Interactions.** Lids, the person's own devices, next of kin, the operator.
+10. **Exit.** In memoriam is itself the exit from the band. The account ends when next of kin ask the admin.
+11. **Open questions.** None on who may ask for deletion: next of kin, through the admin (band leader, 18 Dec 2026).
 
 ---
 
@@ -721,7 +722,7 @@ Short numbered flows. Each ends with how the person leaves.
 2. Daily use: Vandaag, songs, planner answers, recordings, Overleg, pot.
 3. Conflict: proposals with a deadline, Bandafspraken, Melden for abuse.
 4. Pause: votes to rest. The band becomes read-only, the export still works.
-5. Exit: Overdracht (keep, give or take ink), the personal export, oud-lid. Or deletes the account.
+5. Exit: Overdracht (keep, give or take ink), the personal export, oud-lid. Or deletes the account, which runs the same choices per band plus whether her name stays or becomes "Oud-lid".
 
 **Invaller.**
 1. Found through the invallerlijst, a Prikbord post or a jam. A lid sends an invaller link.
@@ -755,7 +756,7 @@ Short numbered flows. Each ends with how the person leaves.
 1. Starts Overdracht or a lid starts it, and chooses per song what happens to her ink.
 2. Becomes oud-lid: the Afscheid page with the takeaway and the afscheidsmap while open.
 3. Returns: a new invite, or two former lids wake the resting band with her old tier.
-4. Exit: account deletion. History stays under her name.
+4. Exit: account deletion. History stays under her name, or under "Oud-lid" in the bands where she chose that.
 
 **Minor.** Not on Akkoord: every new account declares 16 or older; a report *Jonger dan 16* lets the admin remove the account (§2.9).
 
