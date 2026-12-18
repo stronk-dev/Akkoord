@@ -71,7 +71,7 @@ try {
     'the storage card names the machine, version and protection; access is handled on the machine itself');
   // The linked machine shows its duties, and what it offers as choices.
   check(await p.until(`const f=document.querySelector('#admLinked [data-duties]');return !!f&&f.querySelector('[data-duty="job:parts"]')?.checked&&!f.querySelector('[data-duty="job:peaks"]').checked&&!f.querySelector('[data-duty^="class:"]')`, 10000),
-    'Gekoppelde machines: kelder does Partijen, offers waveforms, offers no folders', await p.ev(`return JSON.stringify([...document.querySelectorAll('#admLinked [data-duty]')].map(c=>[c.dataset.duty,c.checked]))+(await (await fetch('/api/admin/machines')).text()).slice(0,200)`));
+    'Gekoppelde machines: kelder does Partijen, offers waveforms, offers no folders', await p.ev(`return JSON.stringify([...document.querySelectorAll('#admLinked [data-duty]')].map(c=>[c.dataset.duty,c.checked]))+JSON.stringify((await (await fetch('/api/admin/machines')).json()).machines.map(m=>[m.name,m.status,m.duties,m.offers?.processing]))`), sql(`SELECT * FROM placement_machines`));
   check(await p.ev(`return document.querySelector('#admRuns [data-kind=parts] [data-on]')?.textContent.includes('kelder')`), 'Wat draait waar names the machine for Partijen');
   check(await p.until(`return !!document.querySelector('#admLoad:not([hidden]) #admStemList')`), 'device load sits in the processing machine card');
   check(await p.until(`const v=k=>document.querySelector('[data-where='+k+'] [data-value]')?.textContent||'';
