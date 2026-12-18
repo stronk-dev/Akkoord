@@ -432,10 +432,10 @@ func (s *server) takesJob(ctx context.Context, q *job, src store.Recording, file
 		}
 		c := chs[wk.i]
 		cond := newCondenser(wk.p.spec.Keeps, chs, src.Duration, renderRate, 2)
-		cond.setRecGain(src.Gain)
+		cond.SetRecGain(src.Gain)
 		tmp := q.temp(s.derivedPath(src.ID, "take.webm"))
 		progress := func(f float64) { s.progress(q, (float64(k)+f*0.99)/float64(len(todo))) }
-		if err := s.ff.render(ctx, file, tmp, cond, renderOpts{norm: src.Norm, limiter: src.Gain > 0 || src.Gain+c.Gain > 0, bitrate: takeBitrate}, progress); err != nil {
+		if err := s.ff.render(ctx, file, tmp, cond, renderOpts{Norm: src.Norm, Limiter: src.Gain > 0 || src.Gain+c.Gain > 0, Bitrate: takeBitrate}, progress); err != nil {
 			return err
 		}
 		st, err := os.Stat(tmp)

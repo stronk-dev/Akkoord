@@ -170,17 +170,16 @@ func (s *server) derive(ws, id int64) {
 	s.scheduleParts(id)
 }
 
+// The waveform and listening copy are queued when this server's ffmpeg or
+// a fresh processing worker can make them; probe needs the local ffprobe.
 func (s *server) deriveMissing(u store.Underived) {
-	if !s.ffEnabled() {
-		return
-	}
-	if !u.Probed && s.ff.ffprobe != "" {
+	if !u.Probed && s.ffEnabled() && s.ff.ffprobe != "" {
 		s.jobs.derive(store.JobSpec{Workspace: u.Workspace, Recording: u.ID, Kind: "probe"})
 	}
-	if !u.Peaks || !u.Probed {
+	if (!u.Peaks || !u.Probed) && s.derives("peaks") {
 		s.jobs.derive(store.JobSpec{Workspace: u.Workspace, Recording: u.ID, Kind: "peaks"}) // also measures the exact duration
 	}
-	if !u.Proxy {
+	if !u.Proxy && s.derives("proxy") {
 		s.jobs.derive(store.JobSpec{Workspace: u.Workspace, Recording: u.ID, Kind: "proxy"})
 	}
 }
@@ -370,28 +369,28 @@ func (s *server) renderJob(ctx context.Context, q *job, rec store.Recording, fil
 		return errors.New("nothing left to render")
 	}
 	c := newCondenser(keeps, chs, rec.Duration, renderRate, 2)
-	c.setRecGain(rec.Gain)
+	c.SetRecGain(rec.Gain)
 	// Boosted somewhere (the recording, or a chapter on top of it): a limiter keeps the peaks in.
 	limiter := rec.Gain > 0 || slices.ContainsFunc(chs, func(c recChapter) bool { return rec.Gain+c.Gain > 0 })
 	progress := func(f float64) { s.progress(q, f) }
 	if q.Kind == "chapter" {
 		out := s.derivedPath(rec.ID, chapterFile(rec.Rev, q.Chapter))
 		defer os.Remove(q.temp(out))
-		if err := s.ff.render(ctx, file, q.temp(out), c, renderOpts{norm: rec.Norm, limiter: limiter}, progress); err != nil {
+		if err := s.ff.render(ctx, file, q.temp(out), c, renderOpts{Norm: rec.Norm, Limiter: limiter}, progress); err != nil {
 			return err
 		}
 		return store.CommitJobOutput(ctx, s.st.DB, func(*sql.Tx) error { return os.Rename(q.temp(out), out) })
 	}
 	tmp := q.temp(s.derivedPath(rec.ID, "short.webm"))
 	defer os.Remove(tmp)
-	if err := s.ff.render(ctx, file, tmp, c, renderOpts{norm: rec.Norm, limiter: limiter}, progress); err != nil {
+	if err := s.ff.render(ctx, file, tmp, c, renderOpts{Norm: rec.Norm, Limiter: limiter}, progress); err != nil {
 		return err
 	}
 	st, err := os.Stat(tmp)
 	if err != nil {
 		return err
 	}
-	short := store.Recording{Ext: "webm", Mime: "audio/webm", Size: st.Size(), Duration: roundMS(float64(c.total) / renderRate)}
+	short := store.Recording{Ext: "webm", Mime: "audio/webm", Size: st.Size(), Duration: roundMS(float64(c.Total()) / renderRate)}
 	short.Cuts, _ = json.Marshal(cutsOfKeeps(keeps, rec.Duration))
 	id, err := s.st.CompleteShort(ctx, q.ws, rec.ID, q.by, short, s.linkRender(tmp, short.Ext))
 	if err != nil {
@@ -420,7 +419,7 @@ func (s *server) recCaps(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"capabilities": f, "max_file": maxFile, "ffmpeg": s.ffEnabled(), "ffprobe": s.ffEnabled() && s.ff.ffprobe != ""})
+	writeJSON(w, http.StatusOK, map[string]any{"capabilities": f, "max_file": maxFile, "ffmpeg": s.serverRenders(), "ffprobe": s.ffEnabled() && s.ff.ffprobe != ""})
 }
 
 func (s *server) recordingPeaks(w http.ResponseWriter, r *http.Request) {

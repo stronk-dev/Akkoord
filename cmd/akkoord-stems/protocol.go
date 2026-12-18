@@ -32,7 +32,18 @@ type claim struct {
 	Lease, Key string
 	Size       int64
 	Duration   float64
+	// Kind is empty from an app that predates derivation jobs: Partijen.
+	Kind      string
+	Recipe    recipe
+	DeadlineS int `json:"deadline_s"`
 }
+
+// recipe carries numbers only, never names or titles.
+type recipe struct {
+	Channels int
+}
+
+func (j claim) parts() bool { return j.Kind == "" || j.Kind == "parts" }
 
 var errLost = errors.New("lease expired")
 
@@ -68,7 +79,8 @@ func (c *client) send(req *http.Request, lease string) (*http.Response, error) {
 	case 507:
 		resp.Body.Close()
 		return nil, errYield
-	case 409:
+	case 409, 410:
+		// 410: the subject was deleted or replaced. Stop and wipe scratch.
 		resp.Body.Close()
 		return nil, errLost
 	default:
@@ -121,7 +133,11 @@ func (c *client) post(ctx context.Context, path, lease string, data any, out *cl
 				return err
 			}
 		}
-		req.Header.Set("X-Model", version.ComputeProtocol)
+		if m, ok := data.(map[string]any); ok && m["kinds"] != nil {
+			req.Header.Set("X-Jobs", version.JobsProtocol)
+		} else {
+			req.Header.Set("X-Model", version.ComputeProtocol)
+		}
 	}
 	resp, err := c.send(req, lease)
 	if err != nil {

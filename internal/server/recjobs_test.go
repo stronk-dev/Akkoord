@@ -377,8 +377,8 @@ func TestCondenser(t *testing.T) {
 	}
 	chs := []recChapter{{Start: 1, End: 3, Gain: 6.0206}} // x2
 	c := newCondenser(keeps, chs, 6, rate, 1)
-	if c.total != 1000+970+1480 {
-		t.Fatalf("total = %d", c.total)
+	if c.Total() != 1000+970+1480 {
+		t.Fatalf("total = %d", c.Total())
 	}
 	in := make([]float32, 6*rate)
 	for i := range in {
@@ -386,10 +386,10 @@ func TestCondenser(t *testing.T) {
 	}
 	var out []float32
 	for i := 0; i < len(in); i += 333 { // odd block sizes
-		out = c.push(in[i:min(i+333, len(in))], out)
+		out = c.Push(in[i:min(i+333, len(in))], out)
 	}
-	if !c.done() || len(out) != int(c.total) || c.finish() != nil {
-		t.Fatalf("out %d of %d", len(out), c.total)
+	if !c.Done() || len(out) != int(c.Total()) || c.Finish() != nil {
+		t.Fatalf("out %d of %d", len(out), c.Total())
 	}
 	at := func(i int) float64 { return float64(out[i]) }
 	switch {
@@ -404,19 +404,19 @@ func TestCondenser(t *testing.T) {
 	}
 	// The whole recording's volume multiplies on top of the chapter gain.
 	c3 := newCondenser([]recSpan{{0, 2}}, []recChapter{{Start: 1, End: 2, Gain: 6.0206}}, 2, rate, 1)
-	c3.setRecGain(-6.0206) // x0.5
+	c3.SetRecGain(-6.0206) // x0.5
 	flat := make([]float32, 2*rate)
 	for i := range flat {
 		flat[i] = 0.5
 	}
-	out3 := c3.push(flat, nil)
+	out3 := c3.Push(flat, nil)
 	if math.Abs(float64(out3[400])-0.25) > 0.01 || math.Abs(float64(out3[1500])-0.5) > 0.01 {
 		t.Fatalf("recording gain: %v before the chapter, %v in it", out3[400], out3[1500])
 	}
 	// A stream that ends early is padded, up to a second.
 	c2 := newCondenser([]recSpan{{0, 2}}, nil, 2, rate, 2)
-	out2 := c2.push(make([]float32, 2*1900), nil)
-	if pad := c2.finish(); len(out2)+len(pad) != 2*2000 {
+	out2 := c2.Push(make([]float32, 2*1900), nil)
+	if pad := c2.Finish(); len(out2)+len(pad) != 2*2000 {
 		t.Fatalf("padded %d + %d", len(out2), len(pad))
 	}
 }

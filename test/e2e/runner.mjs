@@ -43,6 +43,11 @@ const JOBS = {
     writeFileSync(c.db+'.token', randomBytes(32).toString('hex'), {mode:0o600});
     return ['-stems-listen','127.0.0.1:'+(+new URL(c.base).port+1),'-stems-token-file',c.db+'.token'];
   }, env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Testband'), c.bin, c.db, c.addr, c.newBand('Tweede band')] },
+  // The app without ffmpeg; the script starts akkoord-stems with -kinds peaks,proxy.
+  workerjobs:     { est: 30, server: c => {
+    writeFileSync(c.db+'.token', randomBytes(32).toString('hex'), {mode:0o600});
+    return ['-stems-listen','127.0.0.1:'+(+new URL(c.base).port+1),'-stems-token-file',c.db+'.token','-ffmpeg','none','-ffprobe','none'];
+  }, setup: c => [c.newBand('Verwerkband'), c.direct(1), c.bin, c.db] },
   recordings:     { est: 104, setup: c => [c.newBand('Opnameband'), c.direct(1)] },
   capture:        { est: 14, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Testband'), c.direct(1), c.newBand('Zijband')] },
   judge:          { est: 16, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Testband'), c.direct(1)] },

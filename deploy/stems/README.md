@@ -241,6 +241,22 @@ Never map the worker port to a host interface.
 
 ## Operation
 
+### Waveform and listening copy
+
+The same worker can also make the waveform and the listening copy, next to
+Partijen or instead of them. Add the kinds with `-kinds parts,peaks,proxy`
+(the default is `parts`, so an update changes nothing). The worker needs
+ffmpeg with libopus (`-ffmpeg`, default from PATH; `none` turns it off) and
+checks it with a one-second encode before it offers anything; ffprobe
+(`-ffprobe`) is optional. `-slots audio=1` sets how many such jobs run at
+once (at most 8). Beheer → Verwerking then decides per kind where it may run;
+the app keeps doing a job itself when no worker offers it, or after the
+fallback delay. Without `parts` in `-kinds` the worker skips the model check.
+Derivation jobs wait while the CPU is busy. Their scratch lives in
+`work-*` under the state directory and is removed after every job and at
+start. `akkoord -worker-protocols` prints `jobs=` next to `compute=`; a worker
+on another value gets Partijen only.
+
 Compute uses a private listener and its own token. Storage certificate renewal has no effect on it. Use `make stems ACTION=rotate` for a managed compute credential change. Confirm the previous pause and scope with `make stems` and check for a new registration in Beheer after an active restart or intentional resume. Old credentials cannot claim work and a superseded lease cannot submit results. After interrupted maintenance, check the service state on the app host and repeat rotation if the token copies disagree. Never paste the token into logs or status reports.
 
 Beheer → Server shows load, waiting reasons and progress. Allow a minute
