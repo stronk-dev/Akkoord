@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-18-catalogus-voortgang",
+    "date": "2026-12-18",
+    "title": "Muziekcatalogus: zien hoe ver hij is, en waarom iets niet lukt",
+    "items": [
+      "Beheer toont per bron in welke stap het bijwerken zit, met een balk, de gelezen bytes en regels, sinds wanneer, en alleen bij downloaden en importeren een schatting van de resterende tijd. Zolang er iets bezig is ververst de kaart elke 10 seconden.",
+      "De bronnen worden los van elkaar en tegelijk bijgewerkt: de akkoorden hoeven niet meer op MusicBrainz te wachten. Er is geen tijdslimiet meer; alleen een download die een kwartier niets binnenkrijgt stopt en gaat de volgende keer verder.",
+      "Lukt het niet, dan staat er waarom: de server vindt of bereikt een bron niet, de beveiligde verbinding faalt, de download is beschadigd of er is te weinig ruimte.",
+      "Nieuw in Server inrichten: Verbinding testen. Op jouw verzoek probeert de server één keer elke vaste bron die hij mag bereiken, en meldt per bron of hij bereikbaar is of waarom niet."
+    ]
+  },
+  {
     "id": "2026-12-18-plan-meldingen",
     "date": "2026-12-18",
     "title": "Meldingen over het plan van je band",

@@ -88,7 +88,7 @@ var copies = map[string]copyTable{
 	}},
 }
 
-func ingest(ctx context.Context, tx *sql.Tx, t copyTable, r io.Reader) error {
+func ingest(ctx context.Context, tx *sql.Tx, t copyTable, r io.Reader, tr *tracker) error {
 	stmt, err := tx.PrepareContext(ctx, t.insert)
 	if err != nil {
 		return err
@@ -99,8 +99,9 @@ func ingest(ctx context.Context, tx *sql.Tx, t copyTable, r io.Reader) error {
 	for scanner.Scan() {
 		f := strings.SplitN(scanner.Text(), "\t", t.count+1)
 		if len(f) < t.count {
-			return errors.New("incomplete MusicBrainz row")
+			return formatError("incomplete MusicBrainz row")
 		}
+		tr.row()
 		if args := t.args(f); args != nil {
 			if _, err = stmt.ExecContext(ctx, args...); err != nil {
 				return err
@@ -110,7 +111,7 @@ func ingest(ctx context.Context, tx *sql.Tx, t copyTable, r io.Reader) error {
 	return scanner.Err()
 }
 
-func music(ctx context.Context, tx *sql.Tx, archive io.Reader, scope string) error {
+func music(ctx context.Context, tx *sql.Tx, archive io.Reader, scope string, t *tracker) error {
 	if _, err := tx.ExecContext(ctx, scratchSchema); err != nil {
 		return err
 	}
@@ -133,16 +134,18 @@ func music(ctx context.Context, tx *sql.Tx, archive io.Reader, scope string) err
 			continue
 		}
 		if seen[name] {
-			return errors.New("duplicate MusicBrainz table")
+			return formatError("duplicate MusicBrainz table")
 		}
-		if err := ingest(ctx, tx, spec, tr); err != nil {
+		t.table(name)
+		if err := ingest(ctx, tx, spec, tr, t); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 		seen[name] = true
 	}
 	if len(seen) != len(copies) {
-		return errors.New("missing MusicBrainz core tables")
+		return formatError("missing MusicBrainz core tables")
 	}
+	t.phase("merge", 0, 0)
 	merge := mergeSchema
 	if scope == "links" {
 		merge += " WHERE c.id IS NOT NULL OR s.rec IS NOT NULL"
@@ -150,14 +153,21 @@ func music(ctx context.Context, tx *sql.Tx, archive io.Reader, scope string) err
 	if _, err := tx.ExecContext(ctx, merge); err != nil {
 		return err
 	}
+	t.phase("index", 0, 0)
 	_, err := tx.ExecContext(ctx, indexSchema)
 	return err
 }
-func importMusic(ctx context.Context, tx *sql.Tx, path, scope string) error {
+
+// The archive's uncompressed size is unknown; progress counts the
+// compressed bytes read, which is honest and ends at 100 %.
+func importMusic(ctx context.Context, tx *sql.Tx, path, scope string, t *tracker) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	return music(ctx, tx, bzip2.NewReader(f), scope)
+	if info, err := f.Stat(); err == nil {
+		t.phase("import", 0, info.Size())
+	}
+	return music(ctx, tx, bzip2.NewReader(bufio.NewReaderSize(counting{f, t}, 1<<20)), scope, t)
 }

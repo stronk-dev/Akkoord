@@ -53,7 +53,7 @@ func TestCatalogueMusic(t *testing.T) {
 		if err = tw.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if err = music(ctx, tx, &buf, scope); err != nil {
+		if err = music(ctx, tx, &buf, scope, nil); err != nil {
 			t.Fatal(err)
 		}
 		if err = tx.Commit(); err != nil {
@@ -84,7 +84,7 @@ func TestCatalogueChords(t *testing.T) {
 	if err := os.WriteFile(csv, []byte("id,chords,spotify_song_id\n1,\"<verse> Cs\nAmin E/Gs\","+track+"\n2,C D,null\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if rows, err := build(ctx, "chordonomicon", "", csv, filepath.Join(dir, "chordonomicon.db")); err != nil || rows != 1 {
+	if rows, err := build(ctx, "chordonomicon", "", csv, filepath.Join(dir, "chordonomicon.db"), nil); err != nil || rows != 1 {
 		t.Fatal(rows, err)
 	}
 	c := Config{Chordonomicon: true}
@@ -116,7 +116,7 @@ func TestCatalogueChords(t *testing.T) {
 		t.Fatal(err)
 	}
 	file.Close()
-	if n, err := build(ctx, "choco", "", chocoPath, filepath.Join(dir, "choco.db")); err != nil || n != 1 {
+	if n, err := build(ctx, "choco", "", chocoPath, filepath.Join(dir, "choco.db"), nil); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
 	c.ChoCo = true
@@ -152,7 +152,7 @@ func TestCatalogueRefresh(t *testing.T) {
 	if m.Status(ctx)[2].Error == "" {
 		t.Fatal("failed status absent")
 	}
-	unlock, err := m.lock(ctx)
+	unlock, err := m.lock(ctx, "choco")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,16 +165,16 @@ func TestCatalogueRefresh(t *testing.T) {
 	if err = os.WriteFile(path, []byte("ab"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err = download(ctx, h, r, path); err != nil {
+	if err = download(ctx, h, r, path, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err = download(ctx, h, r, path); err != nil || calls != 1 {
+	if err = download(ctx, h, r, path, nil); err != nil || calls != 1 {
 		t.Fatal("repeat download", err)
 	}
 	if err = os.WriteFile(path, []byte("XY"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err = download(ctx, h, r, path); err == nil {
+	if err = download(ctx, h, r, path, nil); err == nil {
 		t.Fatal("checksum mismatch accepted")
 	}
 	if _, err = fetch(ctx, h, "https://example.invalid/", 0); err == nil {

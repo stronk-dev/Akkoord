@@ -2,6 +2,7 @@ import { esc, type ApiRes } from './core.ts';
 import { journeys, type Journey, type SetupFacts, type SetupState } from './serversetup.ts';
 import { icon } from './icons.ts';
 import { link, path, type Tab } from './adminlists.ts';
+import { netCheck, netCheckStyle } from './netcheckview.ts';
 
 export interface Attention {
   open_requests:number; open_reports:number; open_problems:number; held_invites:number; open_plan_requests?:number;
@@ -12,7 +13,7 @@ interface Check {
 }
 interface About { about: { operator_name:string; operator_contact:string } }
 interface Placement { default:string; s3:boolean; worker?:{healthy:boolean;revoked:boolean} }
-type Fetch = <T>(method:string,path:string)=>Promise<ApiRes<T>>;
+type Fetch = <T>(method:string,path:string,body?:unknown)=>Promise<ApiRes<T>>;
 
 function tasks(o: Attention) {
   const a = o.attention;
@@ -38,10 +39,10 @@ export function count(o:Attention,tab:Tab):number {
   return 0;
 }
 const STATE:Record<SetupState,string>={aan:'Aan',deels:'Deels',uit:'Uit',onbekend:'Onbekend'};
-const NEED:Record<string,string>={sleutel:'sleutel',schijfruimte:'schijfruimte',werker:'werker',instelling:'instelling',serverprogramma:'serverprogramma'};
-function setup(list:HTMLElement, all:Journey[]) {
+const NEED:Record<string,string>={sleutel:'sleutel',schijfruimte:'schijfruimte',werker:'werker',instelling:'instelling',serverprogramma:'serverprogramma',netwerk:'netwerk'};
+function setup(list:HTMLElement, all:Journey[], open?:boolean) {
   const done=all.filter(j=>j.state==='aan').length;
-  list.innerHTML=`<details${done<all.length?' open':''}><summary><h3>Server inrichten <span class="small">· ${done} van ${all.length} aan</span></h3></summary>
+  list.innerHTML=`<details${(open??done<all.length)?' open':''}><summary><h3>Server inrichten <span class="small">· ${done} van ${all.length} aan</span></h3></summary>
     <p class="small">Per onderdeel wat aan staat, wat ontbreekt en wat daarvoor nodig is. Extra’s zijn optioneel. Afgeleid van de echte instellingen; niets start vanzelf.</p>
     <div class="admsetup">${all.map(j=>`<article class="admcard" data-journey="${j.id}" data-state="${j.state}">
       <div class="admrow"><h4 class="grow">${esc(j.title)}</h4><span class="admpill${j.state==='aan'?'':' warn'}">${STATE[j.state]}</span></div>
@@ -52,6 +53,9 @@ function setup(list:HTMLElement, all:Journey[]) {
 export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{push:boolean;public_agenda:boolean};ceilings:{parts:boolean;parts_online:boolean}},adm:Fetch,ago:(s:number)=>string) {
   const items=tasks(o);
   el.innerHTML=`<section id="admSetup" aria-busy="true"><p class="small">Server inrichten laden…</p></section>
+    <section class="admcard" id="admNetCheck"><h4>Verbinding testen</h4>
+      <p class="small">Probeert één keer elke vaste host die deze server mag bereiken: catalogusbronnen, zoekdiensten en pushdiensten. Er gaat niets over leden of bands mee. Handig als de catalogus of het zoeken niet lukt achter een firewall.</p>
+      <div data-netcheck-box></div></section>
     <div class="admrow"><h3 class="grow">${items.length?'Vraagt aandacht':'Alles bijgewerkt'}</h3><button type="button" class="sm" data-refresh>Vernieuwen</button></div>
     <div class="admattention">${items.map(t=>`<a href="${esc(t.url)}"><b>${t.n}</b> ${esc(t.title)} ${icon('right')}</a>`).join('')}</div>
     <p class="small" id="admSummary" role="status">Server controleren…</p>`;
@@ -61,12 +65,18 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{
   const summary=el.querySelector('#admSummary')!;
   const list=el.querySelector<HTMLElement>('#admSetup')!;
   list.removeAttribute('aria-busy');
-  setup(list,journeys({
+  const facts:SetupFacts={
     lookup:lookup.ok?lookup.j:undefined, catalogue:catalogue.ok?catalogue.j:undefined,
     push:o.config.push, agenda:o.config.public_agenda, about:info.ok?info.j.about:undefined,
     health:health.ok?health.j:undefined, storage:storage.ok?storage.j:undefined,
     parts:{available:o.ceilings.parts,online:o.ceilings.parts_online}, origin:location.origin,
-  }));
+  };
+  setup(list,journeys(facts));
+  // A finished test marks the journeys whose hosts in use are out of reach.
+  netCheck(el.querySelector<HTMLElement>('#admNetCheck [data-netcheck-box]')!,adm,{done:results=>{
+    if(!list.isConnected)return;
+    setup(list,journeys({...facts,net:results}),list.querySelector('details')?.open);
+  }});
   if(!health.ok){summary.textContent='Serverstatus laden lukte niet.';return}
   const h=health.j, s=storage.ok?storage.j:null;
   const w=h.stems_worker;
@@ -74,7 +84,10 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{
   const storageState=s?.worker?s.worker.revoked?'ingetrokken':s.worker.healthy?'verbonden':'niet beschikbaar':s?'niet gekoppeld':'onbekend';
   summary.innerHTML=`Akkoord ${esc(h.version)} · draait ${ago(h.uptime)} · ffmpeg ${h.ffmpeg?'aan':'uit'} · ${link('Partijen · '+processing,'server',{focus:'admCompute'})} · ${link('Opslagwerker · '+storageState,'server',{focus:'admMirror'})} · ${link('Server bekijken','server')}`;
 }
-export const dashboardStyle=`
+export const dashboardStyle=netCheckStyle+`
+#admNetCheck{display:grid;gap:6px}
+#admNetCheck h4{margin:0;font-size:15px}
+#admNetCheck p{margin:0}
 #admDashboard{display:grid;gap:12px}
 #admIncident{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:light-dark(#a51f21,#802022);color:white;padding:10px 14px;border-radius:12px}
 #admIncident a{color:inherit;font-weight:600;min-height:32px;display:inline-flex;align-items:center}

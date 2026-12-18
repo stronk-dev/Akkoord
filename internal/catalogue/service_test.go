@@ -206,6 +206,17 @@ func TestServiceBudget(t *testing.T) {
 	if err := m.Refresh(t.Context(), true); err == nil || !strings.Contains(err.Error(), "insufficient") {
 		t.Fatal("build beyond the catalogue budget", err)
 	}
+	// The worker's status lane carries the cause and the progress, so the
+	// app shows a worker-built index like a local one.
+	b, code := s.Handle(t.Context(), "status", []byte("{}"))
+	var st Status
+	if code != "" || json.Unmarshal(b, &st) != nil {
+		t.Fatal(code, string(b))
+	}
+	d := st.Datasets[0]
+	if d.Cause != "space" || !strings.Contains(d.Error, "Onvoldoende vrije ruimte") || d.Progress == nil || d.Progress.Phase != "resolve" || d.Progress.Steps != 7 {
+		t.Fatalf("%+v %+v", d, d.Progress)
+	}
 }
 
 func TestCleanRemoteRows(t *testing.T) {

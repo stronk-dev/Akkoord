@@ -120,3 +120,50 @@ test('datasets follow where the catalogue lives', () => {
   assert.equal(off.on, false);
   assert.equal(off.action, 'Plek kiezen');
 });
+
+test('a running, a failed and a blocked dataset say where they are and what to do', () => {
+  const f = fresh();
+  f.catalogue!.config.musicbrainz = true;
+  f.catalogue!.config.chordonomicon = true;
+  f.catalogue!.config.choco = true;
+  const T = 1_800_000_000;
+  f.catalogue!.datasets[0] = {...f.catalogue!.datasets[0], running: true,
+    progress: {phase: 'import', step: 4, steps: 7, done: 38, total: 100, started: T, phase_started: T, moved: T}};
+  f.catalogue!.datasets[1] = {...f.catalogue!.datasets[1], error: 'Deze server kan huggingface.co niet bereiken (uitgaand verkeer geblokkeerd?).', cause: 'blocked'};
+  f.catalogue!.datasets[2] = {...f.catalogue!.datasets[2], error: 'Download beschadigd (controlesom klopt niet). De volgende poging begint opnieuw.', cause: 'checksum'};
+  const j = byId(f);
+  assert.match(item(j.liedjes, 'MusicBrainz-index').note, /Aangezet · importeren \(stap 4 van 7\) · 38 %/);
+  const blocked = item(j.akkoorden, 'Chordonomicon');
+  assert.match(blocked.note, /nog niet gelukt: Deze server kan huggingface\.co niet bereiken/);
+  assert.equal(blocked.action, 'Verbinding testen');
+  assert.match(blocked.to, /tab=overzicht&focus=admNetCheck/);
+  assert.equal(item(j.akkoorden, 'ChoCo').action, 'Catalogus bekijken');
+  // An installed index that is being refreshed stays on and says so.
+  f.catalogue!.datasets[0].rows = 5;
+  assert.match(item(byId(f).liedjes, 'MusicBrainz-index').note, /5 items · wordt bijgewerkt: importeren/);
+});
+
+test('after a connection test, unreachable hosts in use mark their journey', () => {
+  const f = fresh();
+  f.catalogue!.config.choco = true;
+  f.net = [
+    {host: 'musicbrainz.org', group: 'lookup', use: 'always', cause: 'ok', text: 'Bereikbaar.'},
+    {host: 'api.deezer.com', group: 'lookup', use: 'deezer', cause: 'blocked', text: 'Deze server kan api.deezer.com niet bereiken (uitgaand verkeer geblokkeerd?).'},
+    {host: 'api.spotify.com', group: 'lookup', use: 'spotify', cause: 'dns', text: 'Kan api.spotify.com niet vinden (DNS).'}, // no Spotify keys: not in use
+    {host: 'zenodo.org', group: 'catalogue', use: 'choco', cause: 'tls', text: 'Beveiligde verbinding met zenodo.org mislukt.'},
+    {host: 'huggingface.co', group: 'catalogue', use: 'chordonomicon', cause: 'blocked', text: 'x'}, // Chordonomicon is off
+    {host: 'push.example', group: 'push', use: 'push', cause: 'ok', text: 'Bereikbaar.'},
+  ];
+  const j = byId(f);
+  const songs = item(j.liedjes, 'Verbinding');
+  assert.equal(songs.on, false);
+  assert.match(songs.note, /^Deze server kan api\.deezer\.com niet bereiken \(uitgaand verkeer geblokkeerd\?\)\.$/);
+  assert.equal(j.liedjes.state, 'deels');
+  assert.equal(j.liedjes.action.label, 'Verbinding testen');
+  assert.match(item(j.akkoorden, 'Verbinding').note, /zenodo\.org/);
+  assert.doesNotMatch(item(j.akkoorden, 'Verbinding').note, /huggingface/);
+  assert.equal(item(j.meldingen, 'Verbinding'), undefined);
+  // A catalogue on the worker does not depend on this server's reach.
+  f.catalogue!.location = {where: 'worker', worker: {free: 100*GB, datasets: []}};
+  assert.equal(item(byId(f).akkoorden, 'Verbinding'), undefined);
+});

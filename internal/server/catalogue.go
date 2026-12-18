@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -62,6 +61,8 @@ func (s *server) catalogueRoutes(mux *http.ServeMux) {
 		ctx := s.jobs.ctx
 		t := time.NewTicker(time.Hour)
 		defer t.Stop()
+		// Every wake starts the datasets that are due and not already
+		// building; each dataset is its own job. Refresh logs failures.
 		for {
 			var force bool
 			select {
@@ -70,9 +71,8 @@ func (s *server) catalogueRoutes(mux *http.ServeMux) {
 			case force = <-s.catalogueWake:
 			case <-t.C:
 			}
-			if err := m.Refresh(ctx, force); err != nil && ctx.Err() == nil {
-				slog.Warn("catalogue refresh failed", "err", err)
-			}
+			s.jobs.wg.Add(1)
+			go func() { defer s.jobs.wg.Done(); _ = m.Refresh(ctx, force) }()
 		}
 	}()
 	s.catalogueWake <- false
