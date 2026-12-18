@@ -8,7 +8,7 @@ The catalogue is disabled on a fresh install. A signed-in musician can search an
 
 **Opnames zoeken** asks the server for recording candidates. It uses exact local matches first, then iTunes and MusicBrainz when needed. The browser independently searches LRCLIB by artist and title for lyrics. Selecting a result can request further metadata, links and a small Cover Art Archive preview. An accepted cover is stored as a URL. An untimed chord sequence becomes an editable Schema section with source credit. Inspect it alongside a timed proposal when available. It does not infer a vocal alignment. No implicit downloads or automatic song changes follow a search.
 
-The admin can configure a Spotify client ID and secret, enable Deezer or configure a YouTube Data API key. Spotify and Deezer require the non-commercial declaration. A pasted YouTube video can use oEmbed without a key. The server returns only the presence of credentials. Keys are stored in the application database, so protect that file and its backups. The YouTube search counter is a local limit of 100 attempts per Pacific day. Other clients on the same project can reduce actual availability. Logs and audit entries exclude keys and query text.
+The admin can configure a Spotify client ID and secret, enable Deezer or configure a YouTube Data API key. A pasted YouTube video can use oEmbed without a key. The server returns only the presence of credentials. Keys are stored in the application database, so protect that file and its backups. The YouTube search counter is a local limit of 100 attempts per Pacific day. Other clients on the same project can reduce actual availability. Logs and audit entries exclude keys and query text.
 
 ## Operator controls
 
@@ -20,9 +20,9 @@ The same persistent settings are available from the CLI. This example enables on
 akkoord admin refresh-index -data /path/to/akkoord.db -musicbrainz=true -scope links -cadence monthly
 ```
 
-- Unspecified switches keep their current values. Use `-musicbrainz=true|false`, `-chordonomicon=true|false`, `-choco=true|false`, `-scope links|all`, `-cadence weekly|monthly` and `-noncommercial=true|false`. Without settings flags the command refreshes enabled sources only.
+- Unspecified switches keep their current values. Use `-musicbrainz=true|false`, `-chordonomicon=true|false`, `-choco=true|false`, `-scope links|all` and `-cadence weekly|monthly`. Without settings flags the command refreshes enabled sources only.
 - `-configure-only` saves changes and exits without the foreground check. An active server still checks its saved settings hourly and at startup. Monthly is 30 days, weekly is 7. A failed refresh normally retries after 12 hours. The CLI and scheduler share one SQLite writer lock outside the app database.
-- Plans currently describe capability limits and have no billing field. The operator must explicitly declare non-commercial use and no charges to bands before enabling Chordonomicon. The same declaration gates optional services in song lookup. Revoke the declaration and switch off Chordonomicon together before charging bands. Earlier saved song revisions remain band data.
+- The catalogue index and song lookup are free in every plan. Plans never switch them off or limit them, also on a server that charges bands for other features. Chordonomicon and the optional Deezer and Spotify lookups need no separate server declaration. Earlier saved song revisions remain band data.
 - Run the CLI as the Akkoord service user. The directory next to the database (`/path/to/akkoord.db.catalogue/` in this example) must be writable and private to this installation. The existing app database holds only configuration and audit entries. The sidecar indices can be rebuilt and need no Litestream backup. To reclaim all disk space, disable the datasets, stop the server and any CLI refresh and remove only that catalogue directory.
 
 ## Sources and evidence

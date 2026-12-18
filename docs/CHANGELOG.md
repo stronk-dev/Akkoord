@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- The catalogue index and song lookup are free in every plan. The non-commercial declaration is removed from Beheer, the catalogue API (`noncommercial`) and `admin refresh-index` (`-noncommercial`; passing it is now an error). Chordonomicon and configured Deezer and Spotify lookups no longer depend on it. Saved settings load unchanged; no migration.
 - Beheer brings compute and storage diagnostics together, with registration, trust, work queues and recovery actions. Older workers can omit version or model information.
 - Preview a managed deployment with `make deploy-plan`. App, compute and storage now report separate results. A failed role returns a nonzero status even after another role succeeds. See [retry and compatibility](../deploy/ROLES.md#deploy-and-retry).
 - Storage maintenance checks the app pin against the worker certificate and reports the last successful explicit renewal check. [Scheduling](../deploy/storage/README.md) remains an operator task.

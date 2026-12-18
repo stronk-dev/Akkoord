@@ -163,10 +163,6 @@ func (s *server) findSong(ctx context.Context, c *lookupClient, q lookupQuery) l
 		out.Warnings = append(out.Warnings, "Zoekinstellingen niet beschikbaar.")
 		keys = songLookupKeys{}
 	}
-	if !s.st.CatalogueNonCommercial(ctx) {
-		keys.SpotifyID = ""
-		keys.Deezer = false
-	}
 	if video != "" {
 		if item, ok := c.oEmbed(ctx, video); ok {
 			out.Results = append(out.Results, item)
