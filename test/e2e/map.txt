@@ -103,7 +103,8 @@ test/e2e/screenshots.mjs        NONE
 test/e2e/gallery.mjs            NONE
 
 # ---- the scripts and their helpers -------------------------------------------
-test/e2e/demo-band.mjs          walkthrough
+test/e2e/demo-band.mjs          walkthrough reach
+test/e2e/reach-journeys.mjs     reach
 test/e2e/*.mjs                  SELF
 test/e2e/menus.mjs              bands walkthrough
 test/e2e/mobile-overlays.mjs    review
@@ -1039,3 +1040,9 @@ internal/server/talk.go         bandclose
 web/src/app/conv.ts             bandclose
 web/src/app/tiers.ts            bandclose
 web/src/app/overleg.ts          bandclose
+
+# ---- journey reachability (U46): the shell and the start, Ik and Band pages it walks
+web/src/app/today.ts            reach
+web/src/app/ik.ts               reach
+web/src/app/band.ts             reach
+web/src/app/tiers.ts            reach
