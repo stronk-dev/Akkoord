@@ -41,7 +41,7 @@ const fits = (p, sel) => p.ev(`const box=document.querySelector(${JSON.stringify
 
 try {
   // ---------- the first member: a Dutch browser, Dutch as before ----------
-  const A = await page();
+  let A = await page();
   check((await A.ev('return navigator.languages.join()')).startsWith('nl'), 'test browser asks for Dutch (--accept-lang)', await A.ev('return navigator.languages'));
   await A.join(INV, 'Anna');
   check(await A.ev(`return document.documentElement.lang`) === 'nl', 'Dutch browser: <html lang="nl">');
@@ -150,7 +150,8 @@ try {
     await E.ev(`document.getElementById('restoreForm').requestSubmit()`);
     check(await toastHas(E, cat('en')['account.restored']), 'Dutch recovery words still restore (from an English page)');
     check((await call(E, 'GET', '/api/me')).j?.name === 'Anna', 'Dutch phrase: Anna is back');
-    await E.closeTab();
+    await A.closeTab();
+    A = E; // recovery signed her other device out
   }
 
   // ---------- an explicit choice follows the account ----------
