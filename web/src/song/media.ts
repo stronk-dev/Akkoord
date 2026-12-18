@@ -44,11 +44,19 @@ function ytTime(t: string): number {
   return m && t ? (+(m[1] ?? 0)) * 3600 + (+(m[2] ?? 0)) * 60 + +(m[3] ?? 0) : 0;
 }
 
-/** The privacy-enhanced embed URL (youtube-nocookie.com) with the JS API on. */
-export function youtubeEmbed(id: string, origin: string, start = 0): string {
+/**
+ * Where the YouTube player loads from, chosen per member in Ik → Instellingen:
+ * the privacy-enhanced youtube-nocookie.com (default), or youtube.com, which
+ * recognises the browser's YouTube sign-in (Premium: no ads).
+ */
+export type YoutubeHost = 'nocookie' | 'youtube';
+export const YOUTUBE_HOSTS: Readonly<Record<YoutubeHost, string>> = { nocookie: 'www.youtube-nocookie.com', youtube: 'www.youtube.com' };
+
+/** The embed URL with the JS API on; only the video id, start and page origin go along. */
+export function youtubeEmbed(id: string, origin: string, start = 0, host: YoutubeHost = 'nocookie'): string {
   const q = new URLSearchParams({ enablejsapi: '1', playsinline: '1', rel: '0', origin });
   if (start) q.set('start', String(Math.floor(start)));
-  return `https://www.youtube-nocookie.com/embed/${id}?${q}`;
+  return `https://${YOUTUBE_HOSTS[host] ?? YOUTUBE_HOSTS.nocookie}/embed/${id}?${q}`;
 }
 
 export const spotifyUri = (m: Extract<Media, { kind: 'spotify' }>) => `spotify:${m.type}:${m.id}`;

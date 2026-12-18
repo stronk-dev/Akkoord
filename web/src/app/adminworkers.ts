@@ -224,9 +224,10 @@ export function machinesLayout() {
       <p class="small">Waar Akkoord draait, wat elke machine bewaart en wat ze maakt. Alles werkt ook met alleen deze server. Momentopname; opdrachten zijn voor de beheermachine.</p></div>
       <div class="admgrid"><article class="admcard" id="admThis">Deze server controleren…</article>
       <article class="admcard" id="admCompute"><div class="admmachine" data-summary>Bewerkingen controleren…</div><div id="admLoad" hidden></div></article>
-      <article class="admcard" id="admMirror">Opslag controleren…</article></div></section>
+      <article class="admcard" id="admMirror">Opslag controleren…</article></div>
+      <section class="admcard" id="admLinked" aria-live="polite"><p class="small">Gekoppelde machines laden…</p></section></section>
     <section id="admWhere" aria-labelledby="admWhereH"><h3 id="admWhereH">${icon('archive')} Wat staat waar</h3><div class="admcard" data-where-rows></div>
       <section class="admcard" id="admStorage"></section><section class="admcard" id="admCatWhere" aria-live="polite"></section></section>
-    <section class="admcard" id="admRuns"><div class="admrow"><h3 class="grow">${icon('list')} Wat draait waar</h3>${go('server','admJobs','Alle taken in Verwerking')}</div>
-      <div id="admPlacement" class="admplacement"></div></section>`;
+    <section class="admcard" id="admRuns"><div class="admrow"><h3 class="grow">${icon('list')} Wat draait waar</h3></div>
+      <div id="admPlacement" class="admplacement"></div><section id="admRunList"></section></section>`;
 }

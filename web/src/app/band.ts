@@ -16,6 +16,7 @@
 // second lid, links.ts shows the approvals), invites pick a tier.
 
 import { showGear, initGear } from './gear.ts';
+import { showNeedsProfile } from './needs.ts';
 import { refreshReclaims, redrawReclaims, startReclaim } from './reclaim.ts';
 import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, TIER_NAME, TIER_HINT, full, fitTabs, type Tier } from './core.ts';
 import { initAccess, enterCode, refreshAccess, openApprovals, setSecondLid } from './links.ts';
@@ -32,6 +33,7 @@ import { uploadPicture, TYPES } from './profile.ts';
 import { takePhoto, captureInput, takeButton } from './camera.ts';
 import { showBandPage, initBandPage, fillFacts } from './bandpage.ts';
 import { showPot } from './pot.ts';
+import { boekbaarSettings } from './boekbaar.ts';
 import { ledenPrikbord } from './prikbord.ts';
 import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, memberLineupItems } from './lineup.ts';
 
@@ -72,7 +74,7 @@ export async function showBand(t: BandTab | 'statistiek' | 'podiumplan' | 'kroni
   tab = tt;
   document.title = TAB_TITLE[tt] + ' · Akkoord';
   draw();
-  if (tt === 'spullen' && document.getElementById('bGear')) showGear($('bGear'));
+  if (tt === 'spullen' && document.getElementById('bGear')) { void showNeedsProfile($('bNeeds')); showGear($('bGear')) }
   if (tt !== 'podium' && pod) hidePlot(pod);
   if (tt === 'pot' && document.getElementById('bPot')?.dataset.bound) showPot($('bPot')); // a fresh pane is started by draw()
   if (tt === 'podium' && podium()) { await showPlot(podium()!); document.title = 'Podiumplan · Akkoord' }
@@ -277,6 +279,7 @@ function confPane() {
     <div id="bGids" class="bslot" data-slot="directory-settings" hidden></div><!-- directory branch: "vindbaar in de bandgids" -->
     <div class="bslot" data-slot="repertoire-settings" hidden></div><!-- repertoire.ts: Repertoire-overlap -->
     ${tier() === 'lid' ? '<div class="bslot" data-slot="plan-settings" hidden></div><!-- bandplan.ts: Plan en gebruik -->' : ''}
+    <div class="bslot bsec" data-slot="boekbaar-settings" hidden></div><!-- boekbaar.ts: Boekbaar and the band's mediated evenings -->
     ${tier() === 'lid' ? secondLidPane() : ''}
     <h3>Uitnodigingen en goedkeuring</h3>
     <p class="small">Nieuwe leden komen binnen met een uitnodigingslink${band?.second_lid ? ' en wachten tot een tweede bandlid ze toelaat (onder <a href="/band/leden">Leden</a>)' : ''}. Je eigen apparaten koppel je onder <a href="/ik/account">Account</a>.</p>
@@ -313,7 +316,7 @@ function draw() {
       <div id="bLeden" class="bpane"></div>
       <section id="afspraken" class="bpane bsec" aria-labelledby="afsprakenH"><h3 id="afsprakenH">${icon('check')} Bandafspraken</h3><div id="bAgree" class="bpane"></div></section>
       <section id="leerlijst" class="bpane bsec" aria-labelledby="leerlijstH" data-empty><h3 id="leerlijstH">${icon('list')} Leerlijst</h3><div id="bLearn" class="bpane"></div></section>
-      <div id="bConf" class="bpane"></div><div id="bPot" class="bpane"></div><div id="bGear" class="bpane"></div><div id="bPodium" class="bpane"></div>`;
+      <div id="bConf" class="bpane"></div><div id="bPot" class="bpane"></div><div id="bNeeds" class="bpane"></div><div id="bGear" class="bpane"></div><div id="bPodium" class="bpane"></div>`;
     initBandPage($('bPageBox'));
   }
   const ta = document.getElementById('bBio') as HTMLTextAreaElement | null;
@@ -324,7 +327,7 @@ function draw() {
   put($('bLeden'), ledenPane(me));
   redrawReclaims();
   if (!document.activeElement?.matches('#bNameIn')) put($('bConf'), confPane());
-  for (const [k, id] of [['profiel', 'bProf'], ['profiel', 'bPageBox'], ['profiel', 'kroniek'], ['leden', 'bLeden'], ['leden', 'afspraken'], ['leden', 'leerlijst'], ['instellingen', 'bConf'], ['pot', 'bPot'], ['spullen', 'bGear'], ['podium', 'bPodium']]) $(id).hidden = k !== tab;
+  for (const [k, id] of [['profiel', 'bProf'], ['profiel', 'bPageBox'], ['profiel', 'kroniek'], ['leden', 'bLeden'], ['leden', 'afspraken'], ['leden', 'leerlijst'], ['instellingen', 'bConf'], ['pot', 'bPot'], ['spullen', 'bNeeds'], ['spullen', 'bGear'], ['podium', 'bPodium']]) $(id).hidden = k !== tab;
   if (tab === 'pot' && !$('bPot').dataset.bound) showPot($('bPot'));
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#bTabs a')) { const on = a.dataset.tab === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') }
   fitTabs($('bTabs'));
@@ -339,6 +342,12 @@ function draw() {
     }
     const rep = $('bConf').querySelector<HTMLElement>('[data-slot="repertoire-settings"]');
     if (rep && rep.hidden && !rep.dataset.bound && tab === 'instellingen') { rep.dataset.bound = '1'; bandRepertoire(rep) }
+    const boek = $('bConf').querySelector<HTMLElement>('[data-slot="boekbaar-settings"]');
+    if (boek && !boek.dataset.bound && tab === 'instellingen') {
+      boek.dataset.bound = '1';
+      // From the planner's Bemiddeling link: /band/instellingen#boekbaar lands on it.
+      boekbaarSettings(boek).then(() => { if (location.hash === '#boekbaar') boek.scrollIntoView({ block: 'start', behavior: 'smooth' }) });
+    }
     const plan = $('bConf').querySelector<HTMLElement>('[data-slot="plan-settings"]');
     if (plan && !plan.dataset.bound && tab === 'instellingen') {
       plan.dataset.bound = '1';

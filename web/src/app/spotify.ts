@@ -176,6 +176,10 @@ export async function openSpotifyPlaylist(kind: 'setlist' | 'werklijst', id = 0)
     if (res.ok) {
       out.innerHTML = `${res.j.created ? 'Afspeellijst opgeslagen in Spotify' : 'Afspeellijst bijgewerkt in Spotify'} (${res.j.count} nummer${res.j.count === 1 ? '' : 's'}). <a data-sp-open href="${esc(res.j.url)}" target="_blank" rel="noopener noreferrer">Openen in Spotify ${icon('open')}</a>`;
       toast(res.j.created ? 'Afspeellijst opgeslagen in Spotify.' : 'Afspeellijst bijgewerkt in Spotify.', 4000, 'sing');
+      // Done: what is left is opening it in Spotify or closing the sheet.
+      d.querySelector('[data-sp-save]')?.remove();
+      d.querySelector('label.dlgf')?.remove();
+      d.querySelector<HTMLElement>('[data-sp-open]')?.focus();
       return;
     }
     const j = res.j as Record<string, unknown> | null;

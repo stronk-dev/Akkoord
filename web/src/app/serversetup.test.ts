@@ -21,7 +21,7 @@ const item = (j: {items: {label: string}[]}, label: string) => j.items.find(i =>
 
 test('a fresh server: keyless sources make song lookup Aan; extras are listed with what they add', () => {
   const j = byId(fresh());
-  assert.deepEqual(Object.keys(j), ['liedjes', 'akkoorden', 'meldingen', 'opnames', 'publiek', 'partijen']);
+  assert.deepEqual(Object.keys(j), ['liedjes', 'akkoorden', 'meldingen', 'email', 'opnames', 'publiek', 'partijen']);
   assert.equal(j.liedjes.state, 'aan');
   assert.ok(item(j.liedjes, 'Deezer').on);
   for (const x of ['Spotify', 'YouTube', 'MusicBrainz-index']) {
@@ -178,4 +178,23 @@ test('after a connection test, unreachable hosts in use mark their journey', () 
   // A catalogue on the worker does not depend on this server's reach.
   f.catalogue!.location = {where: 'worker', worker: {free: 100*GB, datasets: []}};
   assert.equal(item(byId(f).akkoorden, 'Verbinding'), undefined);
+});
+
+test('e-mail: uit without a mail server, deels until a test mail arrives, aan after; the uses are extras', () => {
+  const mail = (m: Partial<NonNullable<SetupFacts['mail']>>) => byId({...fresh(), mail: {configured: false, on: true, test_ok: false, env: false, notices: false, digest: false, recovery: false, ...m}}).email;
+  let j = mail({});
+  assert.equal(j.state, 'uit');
+  assert.equal(j.action.label, 'E-mail instellen');
+  assert.match(j.action.to, /tab=server&focus=admMailBox/);
+  j = mail({configured: true});
+  assert.equal(j.state, 'deels');
+  assert.equal(j.action.label, 'Testmail sturen');
+  j = mail({configured: true, test_ok: true});
+  assert.equal(j.state, 'aan');
+  assert.ok(item(j, 'Herstellen').optional && !item(j, 'Herstellen').on);
+  assert.equal(j.action.label, 'Meldingen aanzetten');
+  j = mail({configured: true, test_ok: true, on: false});
+  assert.equal(j.state, 'deels');
+  assert.equal(j.action.label, 'E-mail aanzetten');
+  assert.equal(byId(fresh()).email.state, 'onbekend');
 });

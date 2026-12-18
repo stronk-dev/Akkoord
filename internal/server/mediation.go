@@ -1,0 +1,921 @@
+package server
+
+import (
+	"errors"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// The mediated evening (store/mediation.go has the model and the access
+// rules). Three audiences, three sets of routes:
+//
+// The organiser (no account): the public form /avond with the same
+// anti-bot measures as Band aanvragen (proof of work, honeypot, minimum
+// time, 3 per client a day; store: 30 a day and 200 open server-wide). A
+// private request code, shown once, opens the status page; the code routes
+// go through the public limiter.
+//
+//	GET  /api/avond/form                    {bits, challenge, min_seconds, kinds, present, regions}
+//	POST /api/avond  {challenge, nonce, website, …the request}   201 {code}
+//	POST /api/avond/status  {code}          the organiser's view: state, proposal, card
+//	POST /api/avond/answer  {code, answer, note}   goed | anders | niet
+//	POST /api/avond/confirm {code, line, rev}       the organiser's own line
+//
+// The mediator (an account with the Bemiddelaar role; everyone else a 404):
+//
+//	GET  /api/bemiddeling                   the queue
+//	GET  /api/bemiddeling/{id}              request, fitting free bands, asks, card
+//	POST /api/bemiddeling/{id}/gebeld {note}        spoken to by phone: only then Vragen
+//	POST /api/bemiddeling/{id}/afwijzen {note}      the organiser sees the reason
+//	POST /api/bemiddeling/{id}/vragen {bands}       the calm request (429 over the limits)
+//	POST /api/bemiddeling/{id}/voorstel {bands, production, note}
+//	POST /api/bemiddeling/{id}/bands {band, …}      add a band (backfill) to the card
+//	PUT  /api/bemiddeling/{id}/lines/{line} {rev, …} change a line (409 on a stale rev)
+//	POST /api/bemiddeling/{id}/lines/{line}/confirm {rev}   a production line
+//	POST /api/bemiddeling/{id}/reserve              Nog steeds vrij? to the reservelijst
+//	POST /api/bemiddeling/{id}/afzeggen             cancel after a call with the organiser
+//
+// A band (lid; an invaller may read):
+//
+//	GET  /api/band/boekbaar, PUT /api/band/boekbaar   the setting (lid; refused with a minor)
+//	GET  /api/band/bemiddeling                        the band's requests
+//	POST /api/band/bemiddeling/{id} {answer, note}    interesse | nietnu
+//	GET  /api/band/bemiddeling/{id}/card              the card (a band with a line)
+//	POST /api/band/bemiddeling/{id}/confirm {line, rev}   its own line
+//	POST /api/band/bemiddeling/{id}/afzeggen {reason}     its line, late
+//	GET  /api/pot/gage, POST /api/pot/gage/{id} {accept}  the gage proposal in Pot
+//
+// Organiser e-mail is not part of this slice: notifyOrganiser is the hook.
+
+func (s *server) mediationRoutes(mux *http.ServeMux, limits *attempts) {
+	mux.HandleFunc("GET /bemiddeling", s.mediatorPage)
+	mux.HandleFunc("GET /b/{slug}/bemiddeling", s.mediatorPage)
+	mux.HandleFunc("GET /api/avond/form", s.eveningForm)
+	mux.HandleFunc("POST /api/avond", s.postEvening)
+	mux.HandleFunc("POST /api/avond/status", limits.limit(s.eveningStatus))
+	mux.HandleFunc("POST /api/avond/answer", limits.limit(s.eveningAnswer))
+	mux.HandleFunc("POST /api/avond/confirm", limits.limit(s.eveningConfirm))
+
+	for p, h := range map[string]http.HandlerFunc{
+		"GET /api/bemiddeling":                            s.medQueue,
+		"GET /api/bemiddeling/{id}":                       s.medEvening,
+		"POST /api/bemiddeling/{id}/gebeld":               s.medCalled,
+		"POST /api/bemiddeling/{id}/afwijzen":             s.medReject,
+		"POST /api/bemiddeling/{id}/vragen":               s.medAsk,
+		"POST /api/bemiddeling/{id}/voorstel":             s.medPropose,
+		"POST /api/bemiddeling/{id}/bands":                s.medAddBand,
+		"PUT /api/bemiddeling/{id}/lines/{line}":          s.medLine,
+		"POST /api/bemiddeling/{id}/lines/{line}/confirm": s.medConfirm,
+		"POST /api/bemiddeling/{id}/reserve":              s.medReserve,
+		"POST /api/bemiddeling/{id}/afzeggen":             s.medCancel,
+	} {
+		mux.Handle(p, s.mediatorOnly(h))
+	}
+
+	mux.Handle("GET /api/band/boekbaar", s.auth(s.getBoekbaar))
+	mux.Handle("PUT /api/band/boekbaar", s.auth(s.putBoekbaar))
+	mux.Handle("GET /api/band/bemiddeling", s.auth(s.bandEvenings))
+	mux.Handle("POST /api/band/bemiddeling/{id}", s.auth(s.bandAnswer))
+	mux.Handle("GET /api/band/bemiddeling/{id}/card", s.auth(s.bandEveningCard))
+	mux.Handle("POST /api/band/bemiddeling/{id}/confirm", s.auth(s.bandConfirm))
+	mux.Handle("POST /api/band/bemiddeling/{id}/afzeggen", s.auth(s.bandCancel))
+	mux.Handle("GET /api/pot/gage", s.auth(s.gageProposals))
+	mux.Handle("POST /api/pot/gage/{id}", s.auth(s.decideGage))
+}
+
+// mediatorRoutes: personal routes (the role belongs to the account, not to
+// a band tier); the handler checks the role.
+var mediatorRoutes = []string{
+	"GET /api/bemiddeling", "GET /api/bemiddeling/{id}", "POST /api/bemiddeling/{id}/gebeld", "POST /api/bemiddeling/{id}/afwijzen",
+	"POST /api/bemiddeling/{id}/vragen", "POST /api/bemiddeling/{id}/voorstel", "POST /api/bemiddeling/{id}/bands",
+	"PUT /api/bemiddeling/{id}/lines/{line}", "POST /api/bemiddeling/{id}/lines/{line}/confirm", "POST /api/bemiddeling/{id}/reserve",
+	"POST /api/bemiddeling/{id}/afzeggen",
+}
+
+// notifyOrganiser is where an organiser message would go out (e-mail is a
+// later slice). For now the organiser looks at the status page.
+func (s *server) notifyOrganiser(id int64, what string) {}
+
+// mediationChanged: open Bemiddeling pages, the asked bands' pages.
+func (s *server) mediationChanged(r *http.Request, bands ...int64) {
+	for _, b := range bands {
+		s.hub.publish(b, liveEvent{Type: "changed", Topic: "bemiddeling", Client: clientID(r)})
+		s.hub.publish(b, liveEvent{Type: "changed", Topic: "planner", Client: clientID(r)})
+	}
+}
+
+func (s *server) cardBands(id int64) []int64 {
+	c, err := s.st.EveningCard(contextBG(), id)
+	if err != nil {
+		return nil
+	}
+	var out []int64
+	for _, l := range c.Lines {
+		if l.Band != 0 {
+			out = append(out, l.Band)
+		}
+	}
+	return out
+}
+
+func mediationErr(w http.ResponseWriter, err error) {
+	msg := map[error][3]any{
+		store.ErrAskLimit:     {http.StatusTooManyRequests, "ask_limit", "Voor deze aanvraag zijn al 8 bands gevraagd."},
+		store.ErrBandWeek:     {http.StatusTooManyRequests, "band_week", "Deze band is deze week al 3 keer gevraagd."},
+		store.ErrNotCalled:    {http.StatusConflict, "not_called", "Bel de organisator eerst en vink Gebeld aan."},
+		store.ErrNotCandidate: {http.StatusConflict, "not_candidate", "Die band past niet (meer) of is niet vrij."},
+		store.ErrEveningState: {http.StatusConflict, "state", "Dat kan nu niet meer."},
+		store.ErrMinors:       {http.StatusForbidden, "minor", "Een band met leden jonger dan 16 kan niet boekbaar zijn."},
+		store.ErrDecided:      {http.StatusConflict, "decided", "Dit voorstel is al beantwoord."},
+		store.ErrQueueFull:    {http.StatusTooManyRequests, "busy", "Er liggen nu te veel aanvragen. Probeer het later opnieuw."},
+	}
+	for e, m := range msg {
+		if errors.Is(err, e) {
+			writeJSON(w, m[0].(int), map[string]any{"error": e.Error(), "code": m[1], "message": m[2]})
+			return
+		}
+	}
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeErr(w, http.StatusNotFound, "not found")
+	case errors.Is(err, store.ErrForbidden):
+		writeErr(w, http.StatusForbidden, "not your line")
+	case errors.Is(err, store.ErrBadChoice):
+		writeErr(w, http.StatusBadRequest, "not possible here")
+	default:
+		serverErr(w, err)
+	}
+}
+
+// ---------- the organiser ----------
+
+func (s *server) eveningForm(w http.ResponseWriter, r *http.Request) {
+	n := s.st.PowBits(r.Context())
+	writeJSON(w, http.StatusOK, map[string]any{"bits": n, "challenge": s.challenge(n), "min_seconds": int(powMinAge.Seconds()),
+		"kinds": store.EveningKinds, "present": store.EveningPresent, "regions": regionList()})
+}
+
+var (
+	hhmm    = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
+	phoneRE = regexp.MustCompile(`^\+?[0-9 ()-]{8,20}$`)
+)
+
+func (s *server) postEvening(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Challenge string   `json:"challenge"`
+		Nonce     string   `json:"nonce"`
+		Website   string   `json:"website"` // the honeypot
+		Kind      string   `json:"kind"`
+		Day       string   `json:"day"`
+		Start     string   `json:"start"`
+		End       string   `json:"end"`
+		Recurring bool     `json:"recurring"`
+		HasPlace  bool     `json:"has_place"`
+		Place     string   `json:"place"`
+		Town      string   `json:"town"`
+		Region    string   `json:"region"`
+		Indoor    bool     `json:"indoor"`
+		Guests    int      `json:"guests"`
+		Present   []string `json:"present"`
+		Style     string   `json:"style"`
+		Bands     int      `json:"bands"`
+		Budget    int64    `json:"budget"` // cents
+		ForFun    bool     `json:"for_fun"`
+		Wishes    string   `json:"wishes"`
+		Name      string   `json:"name"`
+		Org       string   `json:"org"`
+		Phone     string   `json:"phone"`
+		Adult     bool     `json:"adult"`
+		Via       string   `json:"via"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if err := s.checkWork(req.Challenge, req.Nonce); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "too_fast": errors.Is(err, errTooFast), "pow": true})
+		return
+	}
+	ip, ok := s.admitRequest(w, r, &s.eveGuard, req.Challenge)
+	if !ok {
+		return
+	}
+	if req.Website != "" { // a bot filled the hidden field: looks fine, stores nothing
+		writeJSON(w, http.StatusCreated, map[string]string{"code": store.GroupRequestCode(store.RequestCode())})
+		return
+	}
+	bad := func(field, msg string) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": msg, "field": field})
+	}
+	q := store.EveningRequest{Kind: req.Kind, Day: req.Day, Start: req.Start, End: req.End, Recurring: req.Recurring, HasPlace: req.HasPlace,
+		Place: cleanName(req.Place, 80), Town: cleanName(req.Town, 60), Region: regionKey(req.Region), Indoor: req.Indoor, Guests: req.Guests,
+		Style: cleanName(req.Style, 80), Bands: req.Bands, Budget: req.Budget, ForFun: req.ForFun, Name: cleanName(req.Name, 60), Org: cleanName(req.Org, 80),
+		Phone: cleanName(req.Phone, 30), Via: cleanName(req.Via, 40), Client: coarse(ip), Present: []string{}}
+	switch {
+	case !store.ValidEveningKind(q.Kind):
+		bad("kind", "kind")
+		return
+	case !validDay(q.Day) || q.Day < s.now().Format("2006-01-02"):
+		bad("day", "day")
+		return
+	case !hhmm.MatchString(q.Start) || !hhmm.MatchString(q.End):
+		bad("start", "times")
+		return
+	case q.Town == "" || q.Region == "":
+		bad("town", "town and region")
+		return
+	case q.Name == "" || !phoneRE.MatchString(q.Phone):
+		bad("phone", "name and phone")
+		return
+	case !req.Adult:
+		bad("adult", "18+")
+		return
+	case q.Guests < 0 || q.Guests > 100000 || q.Bands < 1 || q.Bands > 6 || q.Budget < 0 || q.Budget > 10_000_000:
+		bad("bands", "numbers")
+		return
+	}
+	for _, p := range req.Present {
+		if store.ValidPresent(p) && !strings.Contains(strings.Join(q.Present, ","), p) {
+			q.Present = append(q.Present, p)
+		}
+	}
+	if q.ForFun {
+		q.Budget = 0
+	}
+	wishes, _ := cleanText(req.Wishes, 2000)
+	var lines []string
+	for _, l := range strings.Split(wishes, "\n") {
+		if l = cleanName(l, 120); l != "" && len(lines) < 10 {
+			lines = append(lines, l)
+		}
+	}
+	q.Wishes = strings.Join(lines, "\n")
+	code, err := s.st.AddEveningRequest(r.Context(), q)
+	if err != nil {
+		mediationErr(w, err)
+		return
+	}
+	s.mediatorsChanged()
+	writeJSON(w, http.StatusCreated, map[string]string{"code": store.GroupRequestCode(code)})
+}
+
+// mediatorsChanged: the mediators' open Bemiddeling pages refresh.
+func (s *server) mediatorsChanged() {
+	for _, a := range s.st.Mediators(contextBG()) {
+		s.hub.publishAccount(a, liveEvent{Type: "changed", Topic: "bemiddeling"})
+	}
+}
+
+// organiserView is all an organiser sees: no member names, asked bands,
+// planners, setlists or other organisers.
+type organiserView struct {
+	State    string             `json:"state"`
+	Kind     string             `json:"kind"`
+	Day      string             `json:"day"`
+	Start    string             `json:"start"`
+	End      string             `json:"end"`
+	Town     string             `json:"town"`
+	Place    string             `json:"place"`
+	Mediator string             `json:"mediator,omitempty"`
+	Note     string             `json:"note,omitempty"` // the reason, when afgewezen
+	Answer   string             `json:"answer,omitempty"`
+	Card     *store.EveningCard `json:"card,omitempty"`
+}
+
+func (s *server) organiserRequest(w http.ResponseWriter, r *http.Request, code string) (int64, bool) {
+	id, err := s.st.EveningIDByCode(r.Context(), code)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "unknown code")
+		return 0, false
+	}
+	return id, true
+}
+
+func (s *server) organiserOut(w http.ResponseWriter, r *http.Request, id int64) {
+	v, err := s.st.Evening(r.Context(), id)
+	if err != nil {
+		mediationErr(w, err)
+		return
+	}
+	q := v.Request
+	out := organiserView{State: q.State, Kind: q.Kind, Day: q.Day, Start: q.Start, End: q.End, Town: q.Town, Place: q.Place, Answer: q.Answer}
+	if q.Called != 0 {
+		out.Mediator = q.Mediator
+	}
+	if q.State == "afgewezen" {
+		out.Note = s.st.EveningDecision(r.Context(), id)
+	}
+	if v.EveningCard != nil {
+		c := *v.EveningCard
+		lines := make([]store.CardLine, 0, len(c.Lines))
+		for _, l := range c.Lines {
+			l.CancelReason = "" // the mediator's
+			lines = append(lines, l)
+		}
+		c.Lines = lines
+		out.Card = &c
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *server) eveningStatus(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Code string `json:"code"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if id, ok := s.organiserRequest(w, r, req.Code); ok {
+		s.organiserOut(w, r, id)
+	}
+}
+
+func (s *server) eveningAnswer(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Code   string `json:"code"`
+		Answer string `json:"answer"`
+		Note   string `json:"note"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	id, ok := s.organiserRequest(w, r, req.Code)
+	if !ok {
+		return
+	}
+	note, _ := cleanText(req.Note, 1000)
+	if err := s.st.OrganiserAnswer(r.Context(), id, req.Answer, note); err != nil {
+		mediationErr(w, err)
+		return
+	}
+	s.mediatorsChanged()
+	s.mediationChanged(r, s.cardBands(id)...)
+	s.organiserOut(w, r, id)
+}
+
+func (s *server) eveningConfirm(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Code string `json:"code"`
+		Line int64  `json:"line"`
+		Rev  int64  `json:"rev"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	id, ok := s.organiserRequest(w, r, req.Code)
+	if !ok {
+		return
+	}
+	if _, err := s.st.ConfirmLine(r.Context(), store.CardParty{Organiser: true}, id, req.Line, req.Rev); err != nil {
+		if errors.Is(err, store.ErrStale) {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": "stale revision", "stale": true})
+			return
+		}
+		mediationErr(w, err)
+		return
+	}
+	s.mediatorsChanged()
+	s.mediationChanged(r, s.cardBands(id)...)
+	s.organiserOut(w, r, id)
+}
+
+// ---------- the mediator ----------
+
+// mediatorOnly: a 404 for anyone without the role (before sign-in checks
+// too, like Beheer), then the usual auth.
+func (s *server) mediatorOnly(h http.HandlerFunc) http.Handler {
+	inner := s.auth(func(w http.ResponseWriter, r *http.Request) {
+		if !s.st.IsMediator(r.Context(), member(r).Account) {
+			http.NotFound(w, r)
+			return
+		}
+		h(w, r)
+	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := r.Cookie(sessionCookie)
+		if err != nil || c.Value == "" {
+			http.NotFound(w, r)
+			return
+		}
+		m, err := s.st.SessionMember(r.Context(), c.Value)
+		if err != nil || !s.st.IsMediator(r.Context(), m.Account) {
+			http.NotFound(w, r)
+			return
+		}
+		inner.ServeHTTP(w, r)
+	})
+}
+
+// mediatorPage serves the app at /bemiddeling for mediators; a 404 otherwise.
+func (s *server) mediatorPage(w http.ResponseWriter, r *http.Request) {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil || c.Value == "" {
+		http.NotFound(w, r)
+		return
+	}
+	m, err := s.st.SessionMember(r.Context(), c.Value)
+	if err != nil || !s.st.IsMediator(r.Context(), m.Account) {
+		http.NotFound(w, r)
+		return
+	}
+	s.page(s.app)(w, r)
+}
+
+func (s *server) mediator(r *http.Request) store.Actor {
+	m := member(r)
+	return store.Actor{Account: m.Account, Name: m.DisplayName}
+}
+
+func (s *server) medQueue(w http.ResponseWriter, r *http.Request) {
+	q, err := s.st.EveningQueue(r.Context())
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"requests": q, "kinds": store.EveningKinds, "present": store.EveningPresent, "regions": regionList()})
+}
+
+func (s *server) medEvening(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	v, err := s.st.Evening(r.Context(), id)
+	if err != nil {
+		mediationErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+func (s *server) medDone(w http.ResponseWriter, r *http.Request, id int64, bands ...int64) {
+	s.mediatorsChanged()
+	s.mediationChanged(r, append(bands, s.cardBands(id)...)...)
+	s.medEvening(w, r)
+}
+
+func (s *server) medCalled(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Note string `json:"note"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	note, _ := cleanText(req.Note, 600)
+	if err := s.st.MarkCalled(r.Context(), s.mediator(r), id, note); err != nil {
+		mediationErr(w, err)
+		return
+	}
+	s.notifyOrganiser(id, "in behandeling")
+	s.medDone(w, r, id)
+}
+
+func (s *server) medReject(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Note string `json:"note"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	note, ok := cleanText(req.Note, 600)
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "a reason is required")
+		return
+	}
+	if err := s.st.RejectEvening(r.Context(), s.mediator(r), id, note); err != nil {
+		mediationErr(w, err)
+		return
+	}
+	s.notifyOrganiser(id, "afgewezen")
+	s.medDone(w, r, id)
+}
+
+func (s *server) medAsk(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Bands []int64 `json:"bands"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if len(req.Bands) == 0 {
+		writeErr(w, http.StatusBadRequest, "bands required")
+		return
+	}
+	if err := s.st.AskBands(r.Context(), s.mediator(r), id, req.Bands); err != nil {
+		if errors.Is(err, store.ErrAskLimit) || errors.Is(err, store.ErrBandWeek) {
+			w.Header().Set("Retry-After", "86400")
+		}
+		mediationErr(w, err)
+		return
+	}
+	s.medDone(w, r, id, req.Bands...)
+}
+
+func cleanProposalBand(b store.ProposalBand) (store.ProposalBand, bool) {
+	b.FeeNote, b.Included = cleanName(b.FeeNote, 80), cleanName(b.Included, 200)
+	ok := (b.SetStart == "" || hhmm.MatchString(b.SetStart)) && (b.SetEnd == "" || hhmm.MatchString(b.SetEnd)) && b.Fee >= 0 && b.Fee <= 10_000_000
+	return b, ok
+}
+
+func (s *server) medPropose(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var p store.Proposal
+	if !readJSON(w, r, &p) {
+		return
+	}
+	if len(p.Bands) == 0 || len(p.Bands) > 6 || len(p.Production) > 8 {
+		writeErr(w, http.StatusBadRequest, "1 to 6 bands, at most 8 production lines")
+		return
+	}
+	for i := range p.Bands {
+		if p.Bands[i], ok = cleanProposalBand(p.Bands[i]); !ok {
+			writeErr(w, http.StatusBadRequest, "bad band line")
+			return
+		}
+	}
+	for i := range p.Production {
+		x := &p.Production[i]
+		x.Label, x.Included = cleanName(x.Label, 80), cleanName(x.Included, 200)
+		if x.Fee < 0 || x.Fee > 10_000_000 {
+			writeErr(w, http.StatusBadRequest, "bad production line")
+			return
+		}
+	}
+	p.Note, _ = cleanText(p.Note, 1000)
+	if _, err := s.st.SendProposal(r.Context(), s.mediator(r), id, p); err != nil {
+		mediationErr(w, err)
+		return
+	}
+	s.notifyOrganiser(id, "voorstel")
+	var asked []int64
+	if v, err := s.st.Evening(r.Context(), id); err == nil {
+		for _, a := range v.Asks {
+			asked = append(asked, a.Band)
+		}
+	}
+	s.medDone(w, r, id, asked...)
+}
+
+func (s *server) medAddBand(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var b store.ProposalBand
+	if !readJSON(w, r, &b) {
+		return
+	}
+	if b, ok = cleanProposalBand(b); !ok {
+		writeErr(w, http.StatusBadRequest, "bad band line")
+		return
+	}
+	if _, err := s.st.AddBandLine(r.Context(), id, b); err != nil {
+		mediationErr(w, err)
+		return
+	}
+	s.medDone(w, r, id, b.Band)
+}
+
+func lineParams(w http.ResponseWriter, r *http.Request) (int64, int64, bool) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return 0, 0, false
+	}
+	r.SetPathValue("id", r.PathValue("line"))
+	line, ok := pathID(w, r)
+	r.SetPathValue("id", strconv.FormatInt(id, 10))
+	return id, line, ok
+}
+
+func (s *server) medLine(w http.ResponseWriter, r *http.Request) {
+	id, line, ok := lineParams(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Rev int64 `json:"rev"`
+		store.LineEdit
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	for _, p := range []**string{&req.Label, &req.FeeNote, &req.VAT, &req.Included, &req.FeeForm, &req.PayStatus} {
+		if *p != nil {
+			v := cleanName(**p, 200)
+			*p = &v
+		}
+	}
+	for _, p := range []*string{req.SetStart, req.SetEnd} {
+		if p != nil && *p != "" && !hhmm.MatchString(*p) {
+			writeErr(w, http.StatusBadRequest, "times are HH:MM")
+			return
+		}
+	}
+	c, err := s.st.UpdateLine(r.Context(), id, line, req.Rev, req.LineEdit)
+	if errors.Is(err, store.ErrStale) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale revision", "stale": true, "current": c})
+		return
+	}
+	if err != nil {
+		mediationErr(w, err)
+		return
+	}
+	s.medDone(w, r, id)
+}
+
+func (s *server) medConfirm(w http.ResponseWriter, r *http.Request) {
+	id, line, ok := lineParams(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Rev int64 `json:"rev"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	_, err := s.st.ConfirmLine(r.Context(), store.CardParty{Mediator: member(r).DisplayName}, id, line, req.Rev)
+	if errors.Is(err, store.ErrStale) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale revision", "stale": true})
+		return
+	}
+	if err != nil {
+		mediationErr(w, err)
+		return
+	}
+	s.medDone(w, r, id)
+}
+
+func (s *server) medReserve(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if _, err := s.st.AskReserve(r.Context(), id); err != nil {
+		mediationErr(w, err)
+		return
+	}
+	var bands []int64
+	if v, err := s.st.Evening(r.Context(), id); err == nil {
+		for _, a := range v.Asks {
+			bands = append(bands, a.Band)
+		}
+	}
+	s.medDone(w, r, id, bands...)
+}
+
+func (s *server) medCancel(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	bands := s.cardBands(id)
+	if err := s.st.CancelEvening(r.Context(), id, "bemiddelaar"); err != nil {
+		mediationErr(w, err)
+		return
+	}
+	s.medDone(w, r, id, bands...)
+}
+
+// ---------- the band ----------
+
+func (s *server) getBoekbaar(w http.ResponseWriter, r *http.Request) {
+	ctx, m := r.Context(), member(r)
+	if !store.Full(m.Tier) {
+		writeErr(w, http.StatusForbidden, "lid or invaller")
+		return
+	}
+	ms, _ := s.st.Members(ctx, m.Workspace.ID)
+	contacts := []map[string]any{}
+	for _, x := range ms {
+		if store.Full(x.Tier) && !x.Minor {
+			contacts = append(contacts, map[string]any{"id": x.ID, "name": x.DisplayName})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"boekbaar": s.st.BoekbaarOf(ctx, m.Workspace.ID), "kinds": store.EveningKinds, "regions": regionList(),
+		"contacts": contacts, "minor": s.st.BandHasMinor(ctx, m.Workspace.ID), "may": m.Tier == store.TierLid})
+}
+
+func (s *server) putBoekbaar(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	if m.Tier != store.TierLid {
+		writeErr(w, http.StatusForbidden, "lid only")
+		return
+	}
+	var b store.Boekbaar
+	if !readJSON(w, r, &b) {
+		return
+	}
+	b.Region = regionKey(b.Region)
+	b.SetLength, b.ContactPhone = cleanName(b.SetLength, 40), cleanName(b.ContactPhone, 30)
+	if b.MinFee < 0 || b.MinFee > 1_000_000 || b.OwnPA < 0 || b.OwnPA > 100000 || len(b.Kinds) > 10 {
+		writeErr(w, http.StatusBadRequest, "bad numbers")
+		return
+	}
+	if b.On && (b.Region == "" || len(b.Kinds) == 0) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "region and kinds", "message": "Kies een regio en minstens één soort avond."})
+		return
+	}
+	out, err := s.st.SetBoekbaar(r.Context(), m, b)
+	if err != nil {
+		mediationErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *server) bandEvenings(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	if !store.Full(m.Tier) {
+		writeErr(w, http.StatusForbidden, "lid or invaller")
+		return
+	}
+	asks, err := s.st.BandAsks(r.Context(), m)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"asks": asks, "may": m.Tier == store.TierLid})
+}
+
+func (s *server) bandAnswer(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	if m.Tier != store.TierLid {
+		writeErr(w, http.StatusForbidden, "lid only")
+		return
+	}
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Answer string `json:"answer"`
+		Note   string `json:"note"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	note, _ := cleanText(req.Note, 1000)
+	if utf8.RuneCountInString(note) > 200 {
+		writeErr(w, http.StatusBadRequest, "note: 200 characters")
+		return
+	}
+	if err := s.st.AnswerAsk(r.Context(), m, id, req.Answer, note); err != nil {
+		mediationErr(w, err)
+		return
+	}
+	s.mediatorsChanged()
+	s.mediationChanged(r, m.Workspace.ID)
+	s.bandEvenings(w, r)
+}
+
+func (s *server) eveningCardFor(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	m := member(r)
+	id, ok := pathID(w, r)
+	if !ok {
+		return 0, false
+	}
+	if !store.Full(m.Tier) || !s.st.CardBand(r.Context(), id, m.Workspace.ID) {
+		writeErr(w, http.StatusNotFound, "not found")
+		return 0, false
+	}
+	return id, true
+}
+
+func (s *server) eveningCardOut(w http.ResponseWriter, r *http.Request, id int64) {
+	c, err := s.st.EveningCard(r.Context(), id)
+	if err != nil {
+		mediationErr(w, err)
+		return
+	}
+	for i := range c.Lines {
+		c.Lines[i].CancelReason = ""
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"card": c, "may": member(r).Tier == store.TierLid, "band": member(r).Workspace.ID})
+}
+
+func (s *server) bandEveningCard(w http.ResponseWriter, r *http.Request) {
+	if id, ok := s.eveningCardFor(w, r); ok {
+		s.eveningCardOut(w, r, id)
+	}
+}
+
+func (s *server) bandConfirm(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.eveningCardFor(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	if m.Tier != store.TierLid {
+		writeErr(w, http.StatusForbidden, "lid only")
+		return
+	}
+	var req struct {
+		Line int64 `json:"line"`
+		Rev  int64 `json:"rev"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	_, err := s.st.ConfirmLine(r.Context(), store.CardParty{Band: m}, id, req.Line, req.Rev)
+	if errors.Is(err, store.ErrStale) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale revision", "stale": true})
+		return
+	}
+	if err != nil {
+		mediationErr(w, err)
+		return
+	}
+	s.mediatorsChanged()
+	s.mediationChanged(r, s.cardBands(id)...)
+	s.eveningCardOut(w, r, id)
+}
+
+func (s *server) bandCancel(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.eveningCardFor(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	if m.Tier != store.TierLid {
+		writeErr(w, http.StatusForbidden, "lid only")
+		return
+	}
+	var req struct {
+		Reason string `json:"reason"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	reason, _ := cleanText(req.Reason, 600)
+	if err := s.st.CancelBandLine(r.Context(), m, id, reason); err != nil {
+		mediationErr(w, err)
+		return
+	}
+	s.mediatorsChanged()
+	s.mediationChanged(r, s.cardBands(id)...)
+	s.eveningCardOut(w, r, id)
+}
+
+func (s *server) gageProposals(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	if m.Tier != store.TierLid {
+		writeJSON(w, http.StatusOK, []store.GageProposal{})
+		return
+	}
+	g, err := s.st.GageProposals(r.Context(), m)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, g)
+}
+
+func (s *server) decideGage(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	if m.Tier != store.TierLid {
+		writeErr(w, http.StatusForbidden, "lid only")
+		return
+	}
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Accept bool `json:"accept"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	e, err := s.st.DecideGage(r.Context(), m, id, req.Accept)
+	if err != nil {
+		if errors.Is(err, store.ErrConflict) || errors.Is(err, store.ErrPotRef) {
+			potErr(w, err)
+			return
+		}
+		mediationErr(w, err)
+		return
+	}
+	s.potChanged(r, m.Workspace.ID)
+	writeJSON(w, http.StatusOK, map[string]any{"entry": e})
+}

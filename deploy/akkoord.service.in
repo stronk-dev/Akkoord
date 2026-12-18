@@ -1,4 +1,5 @@
-# Rendered by deploy/deploy.sh: @DEPLOY_DIR@, @ADDR@ and @URL@ (AKKOORD_URL: passkeys) are substituted.
+# Rendered by deploy/deploy.sh: @DEPLOY_DIR@, @ADDR@, @URL@ (AKKOORD_URL: passkeys) and @MACHINES@
+# (AKKOORD_MACHINES_LISTEN: the private machine listener, empty = off) are substituted.
 [Unit]
 Description=Akkoord
 After=network.target
@@ -6,6 +7,7 @@ After=network.target
 [Service]
 ExecStart=@DEPLOY_DIR@/akkoord -addr @ADDR@ -data /var/lib/akkoord/akkoord.db -public-url '@URL@'
 Environment=AKKOORD_STEMS_PAUSE_FILE=/opt/akkoord-stems/paused
+Environment=AKKOORD_MACHINES_LISTEN=@MACHINES@
 Restart=on-failure
 User=akkoord
 Group=akkoord

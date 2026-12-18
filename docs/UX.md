@@ -887,11 +887,17 @@ A ledger only (DESIGN §10.6). Akkoord pays and collects nothing. A line at the 
     start the source without opening the dock.
   - **Failure:** offline, a script that does not load, a video whose owner
     forbids embedding (YouTube 101/150), a removed video, or a Spotify
-    preview (30 s without a Spotify login) each get one plain sentence with
+    preview (30 s: full tracks only in a desktop browser signed in to
+    Spotify Premium) each get one plain sentence with
     *Openen in nieuw tabblad*; the dock falls back to the manual clock.
   - **Off:** Instellingen → *Spelers van YouTube/Spotify insluiten* (and
     signed out): chips read "YouTube Music ↗", a link opens in a new tab and
     you start the manual clock yourself. Akkoord cannot seek that player.
+  - **YouTube Premium:** a member who pays for YouTube Premium sees ads in
+    the default youtube-nocookie.com player, which does not know their
+    account. Instellingen → Luisteren → *YouTube-speler laden via* →
+    *youtube.com*; the next YouTube song plays signed in, without ads. The
+    choice follows the account and may be kept to one device.
 - **Luisteren on a setlist** plays the band's own takes (reference, else the
   newest) in the mini player, labelled "Referentie-take van de band"; it never
   plays YouTube or Spotify. The button reads *Luisteren: band-takes*, shortened to *band-takes* on narrow screens.
@@ -2126,8 +2132,11 @@ landing page:
   *Annuleren* discards the preview. *Toepassen* checks its revision and
   reloads the choices on a concurrent edit.
   *Verwerking* shows up to 50 jobs, failures first. Each row gives the operation,
-  band, age, state and attempt. *Vernieuwen* refreshes just the list. *Opnieuw
-  proberen* queues a failed task again if the encoder is available. The list
+  band, age, state, attempt, the machine that ran it and how long a finished run
+  took. Filters narrow it to one task, one machine or only failures. *Vernieuwen*
+  refreshes just the list. *Opnieuw proberen* queues a failed task again if the
+  encoder is available; *Annuleren* (after a confirm) stops a waiting or running
+  task. The same list sits under Machines → *Wat draait waar*. The list
   leaves out recording titles, media links and diagnostics. On phones the state
   stays next to the operation, with retry beside the timing below.
 
@@ -2436,3 +2445,15 @@ Use *Voorstellen* to find an active or completed decision. Compare the current a
 ### Equipment inside a band
 
 Open *Band → Spullen* to add one item, choose personal or band ownership and request dates. A band's own rehearsal room slot in *Pot* offers *Spullen lenen* with the day prefilled. The inventory shows reservations separately from physical custody. *Vandaag* links to the relevant item for requests, pickup and returns. Confirm *Meegeven* at pickup. The borrower needs a different full member to confirm *Terug ontvangen*. Expand *Recente aanvragen* to see who confirmed. Stock and loans stay within this band.
+
+### What the band needs from a room
+
+A member books a rehearsal room and must say how many amplifiers, vocal microphones and extras the band needs. Open the rehearsal (*Sessies → day → Repetitie*). The block *Wat we nodig hebben* sits below place and time. It is derived from who said *kan* and what they play: the Bezetting of the evening's agenda or set, otherwise their *Vast* roles. *Misschien* is counted apart (an asterisk and "+1 misschien"). One vocal mic per person with lead or backing vocals; one drum kit per evening.
+
+- **Once per band.** *Band → Spullen → Wat we meestal nodig hebben* lists every role in the band. A role name pre-fills a suggestion (gitaar: 1 gitaarversterker), which the band confirms. *Altijd erbij* holds fixed extras such as monitors or a spare mic. With a Podiumplan, *Overnemen uit podiumplan* first shows its counts and the surplus, then adds the surplus as fixed extras. A role not set up shows *wat is nodig?* in the block and counts nothing.
+- **Once per person.** *Ik → Mijn profiel → Wat neem je zelf mee?* has checkboxes per role, from the band profile: *Mijn eigen versterker*, *Mijn eigen microfoon*, for drums *Bekkens*, *Snare*, *Voetpedaal*. Only the member sets their own. The line then says *Cas neemt mee*, and a kit reads *drumstel zonder bekkens en snare*.
+- **Per evening.** Tap a line for its sheet: the count for this evening, *Wie regelt het?* (the room has it, ask the room, still to arrange, or a named member brings it), *Terug naar afgeleid* and *Weghalen voor deze avond*. *+ Extra* adds anything (congas) with who brings it. *Wie telt mee* overrides one person's planner answer. The next rehearsal starts from this one: extras, removed lines and counts carry over until removed. A line whose count was changed stays even when nobody who uses it comes, marked *Niemand meer die dit gebruikt*, so the member removes it; room answers and who brings what stay with their evening. Two devices that change different lines both keep theirs; the same line asks which to keep.
+- **Asking the room.** *Lijst voor de ruimte kopiëren* copies plain text with the date, time, number of people and counts only, never names: *Graag aanwezig*, *Nemen we zelf mee* and, with maybes, how much more if they come. Akkoord sends nothing. *Ja, gevraagd* keeps the text with date and name. If attendance changes later, *Gewijzigd sinds je het vroeg* lists the difference (1 zangmicrofoon op de PA minder) with *Nieuwe lijst kopiëren*.
+- **The shared room.** In *Pot*, a shared room has *Wat staat er*: one list every band in the room sees and edits. When the band booked that room on the rehearsal's day, lines it covers read *Ruimte heeft*. The other bands never see the band's lines, names or attendance.
+- **Reminders.** A rehearsal card in Planner shows *Spullen: n regelen* or *Spullen geregeld*. *Vandaag* shows *Spullen regelen · day* to the member who asked the room (else who planned the rehearsal) while lines are open within a week.
+- **Who.** Full members change the profile and every evening. A stand-in reads the list and sets only what they bring. Aanhang and other bands see nothing. Gigs are not covered yet.

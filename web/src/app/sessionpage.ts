@@ -9,6 +9,7 @@ import { roleSummary } from './songroles.ts';
 import { markPlayed, type EventLike, onPlayed } from './played.ts';
 import { costsSlot, fillCosts } from './wbw.ts';
 import { makeAppointment } from './sessies.ts';
+import { needsSlot, showNeeds } from './needs.ts';
 import { performanceText, type Played } from './playlog.ts';
 
 export interface Appointment extends EventLike {
@@ -118,6 +119,9 @@ export function mountSession(box:HTMLElement,raw:string,section:string,ev?:Appoi
       ${ev.note?`<p class="small plnote">${esc(ev.note)}</p>`:''}`);
     box.querySelector('[data-discuss]')!.addEventListener('click',()=>void discuss('event',ev.id,(ev.kind==='repetitie'?'Repetitie':'Optreden')+' · '+ev.day));
     if(ev.kind==='repetitie'){
+      // What the band needs from the room sits with place and time (G15).
+      box.insertAdjacentHTML('beforeend',needsSlot(ev.id));
+      void showNeeds(box.querySelector<HTMLElement>('#needs')!);
       box.append(panel); panel.classList.add('active');
       void showRehearsal(ev.id).then(()=>{
         if(section!=='notities'||mounted.get(box)?.event!==ev||!panel.closest('#vRec.active'))return;

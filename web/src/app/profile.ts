@@ -8,6 +8,7 @@ import { icon } from './icons.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
 import { SUGGESTED_ROLES } from './quorum.ts';
 import { takePhoto, captureInput, takeButton } from './camera.ts';
+import { showBrings } from './needs.ts';
 
 export const SIDE = 256; // stored picture size (px, square)
 export const TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -27,6 +28,7 @@ export async function showProfile() {
   if (me.ok && app.me && me.j.id === app.me.id) app.me = { ...app.me, ...me.j };
   if (ms.ok) { rememberAvatars(ms.j as any); bandRoles = [...new Set(ms.j.flatMap(m => m.roles ?? []))] }
   draw();
+  if(document.getElementById('prBrings'))void showBrings($('prBrings'));
   if(location.hash==='#prRoles'&&$('vIk').classList.contains('active'))$('prRoles')?.scrollIntoView({block:'center'});
 }
 
@@ -50,7 +52,8 @@ function draw() {
     <div class="fullonly"><h3>Mijn rollen</h3>
     <p class="small">Alleen <b>Vast</b> telt automatisch mee in Bezetting en Planner. Met <b>Soms</b> kun je per liedje, set of avond inspringen.</p>
     <div id="prRoles"></div>
-    <form id="prRoleAdd" class="row"><input id="prRoleNew" maxlength="30" placeholder="Andere rol…" aria-label="Andere rol toevoegen" required><button class="sm" type="submit" value="usual">+ Vast</button><button class="sm" type="submit" value="sometimes">+ Soms</button></form></div>
+    <form id="prRoleAdd" class="row"><input id="prRoleNew" maxlength="30" placeholder="Andere rol…" aria-label="Andere rol toevoegen" required><button class="sm" type="submit" value="usual">+ Vast</button><button class="sm" type="submit" value="sometimes">+ Soms</button></form>
+    <div id="prBrings"></div></div>
   </div>`;
   fillRoles(me);
 }
@@ -109,6 +112,7 @@ async function saveRoles(role:string, choice:string) {
     group?.focus({preventScroll:true});
   }
   emit('profile');
+  if(document.getElementById('prBrings'))void showBrings($('prBrings'));
 }
 
 /** Center-crop and downscale to SIDE×SIDE; WebP where the browser can, else JPEG. */

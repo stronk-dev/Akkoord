@@ -3,6 +3,7 @@
 // (Probleem melden, the policy pages). Probleem melden is also in the Ik
 // menu. A small in-memory ring keeps the page's last errors, which a report
 // may include when the person ticks it; the server redacts again.
+import { t } from './i18n.ts';
 import { $, api, app, esc, toast, mascot } from './core.ts';
 import { icon } from './icons.ts';
 import { reauth } from './security.ts';
@@ -27,9 +28,9 @@ export const redactedRoute = (p = location.pathname) => p.replace(/^\/b\/[a-z0-9
 export const redactedError = (e: string) => e.replace(/"[^"]{12,}"|'[^']{12,}'|“[^”]{12,}”/g, '"…"').replace(/\/b\/[a-z0-9-]+/g, '/b/…').replace(/\?[^\s)]*/g, '').replace(/\d{2,}/g, '#');
 const screenSize = () => `${screen.width}×${screen.height}@${Math.round(devicePixelRatio * 100) / 100}x`;
 
-const POLICIES: [string, string][] = [['/privacy', 'Privacy'], ['/huisregels', 'Huisregels'], ['/cookies', 'Cookies']];
+const POLICIES: [string, string][] = [['/privacy', 'common.privacy'], ['/huisregels', 'common.houseRules'], ['/cookies', 'common.cookies']];
 /** "Privacy · Huisregels · Cookies" (server pages, readable signed out). */
-export const policyLinks = (cls = 'small') => `<span class="${cls} policyLinks">${POLICIES.map(([h, l]) => `<a href="${h}" target="_blank" rel="noopener">${l}</a>`).join(' · ')}</span>`;
+export const policyLinks = (cls = 'small') => `<span class="${cls} policyLinks">${POLICIES.map(([h, l]) => `<a href="${h}" target="_blank" rel="noopener">${t(l)}</a>`).join(' · ')}</span>`;
 
 // ---------- Ik → Account ----------
 const html = () => `<h3 id="aDataH">Je gegevens</h3>
