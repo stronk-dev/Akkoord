@@ -290,7 +290,7 @@ export const JOURNEYS = c => {
 
     // ---------------- a new member (Kees, just joined as lid) ----------------
     J('new-first', 'nieuw', 'once', 'phone', 'First visit: what do I do first?', { home: 'Vandaag → Te doen (Voor jou: roles, herstelcode, inloggen zonder dit apparaat)',
-      none: '/ opens Liedjes; nothing on it points to roles, the herstelcode or a second way in' }),
+      steps: [], goal: see('Voor jou|Bewaar je herstelcode', { in: '.view.active' }) }),
     J('new-roles', 'nieuw', 'once', 'phone', 'Choose my roles', { home: 'Vandaag → Te doen → Jij in {band}', now: 'Ik → Profiel', act: true,
       steps: [...ik, tap('.ovpic')], goal: '[data-prole]' }),
     J('new-recovery', 'nieuw', 'once', 'phone', 'Save my recovery code', { home: 'Vandaag → Te doen → Account', now: 'avatar → Account', act: true,
