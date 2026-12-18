@@ -171,7 +171,11 @@ func Records(ctx context.Context, dir string, c Config, artist, title, spotify s
 	var rows *sql.Rows
 	var err error
 	if id := SpotifyID(spotify); id != "" {
-		rows, err = db.QueryContext(ctx, "SELECT artist,title,length,mbid,isrc,spotify,youtube FROM records WHERE spotify!='' AND spotify=? LIMIT 5", id)
+		// Every link of a recording counts; the row shows the asked track.
+		rows, err = db.QueryContext(ctx, "SELECT artist,title,length,mbid,isrc,k.spotify,youtube FROM spotify_links k JOIN records r ON r.id=k.rec WHERE k.spotify=? ORDER BY r.id LIMIT 5", id)
+		if err != nil { // an index built before spotify_links: its one link per recording
+			rows, err = db.QueryContext(ctx, "SELECT artist,title,length,mbid,isrc,spotify,youtube FROM records WHERE spotify!='' AND spotify=? LIMIT 5", id)
+		}
 	} else {
 		q := terms("title", title)
 		if q == "" {
@@ -267,9 +271,15 @@ func tracksByTitle(ctx context.Context, dir string, artist, title string) []stri
 	}
 	// "The" may be missing on either side; the fold below compares it away.
 	q += " " + terms("artist", strings.TrimPrefix(strings.ToLower(strings.TrimSpace(artist)), "the "))
+	// Every Spotify track of each recording, not only the one records shows.
 	rows, err := db.QueryContext(ctx, `WITH candidates AS MATERIALIZED
    (SELECT rowid FROM titles WHERE titles MATCH ? LIMIT 2000)
+   SELECT artist,title,k.spotify FROM candidates c JOIN records r ON c.rowid=r.id JOIN spotify_links k ON k.rec=r.id ORDER BY r.id,k.spotify`, q)
+	if err != nil { // an index built before spotify_links
+		rows, err = db.QueryContext(ctx, `WITH candidates AS MATERIALIZED
+   (SELECT rowid FROM titles WHERE titles MATCH ? LIMIT 2000)
    SELECT artist,title,spotify FROM candidates c JOIN records r ON c.rowid=r.id WHERE r.spotify!=''`, q)
+	}
 	if err != nil {
 		return nil
 	}

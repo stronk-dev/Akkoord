@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chartParts, estimateKey, keyCheck, matchText, placeProgression, sectionKind, spread } from './progression.ts';
+import { chartParts, estimateKey, keyCheck, matchText, placeLoop, placeProgression, sectionKind, spread } from './progression.ts';
 import { parseSong } from './parse.ts';
 import { slotsOf } from './slots.ts';
 import type { Progression } from './discovery.ts';
@@ -87,4 +87,17 @@ test('the Akkoorden slot follows the text: a source without chords is "removed",
   assert.equal(parseSong(stripped).chords.length, 0);
   assert.equal(slot(stripped), 'removed');
   assert.equal(slot(lyrics), 'empty');
+});
+
+test('the band\'s own loop: refreinen get the chorus loop, other sections the verse loop, no source line', () => {
+  const body = lyrics.replace('[Couplet 2]', '[Brug]');
+  const { body: out, plan } = placeLoop(body, ['Am', 'F', 'C', 'G'], ['F', 'G']);
+  const song = parseSong(out);
+  assert.equal(song.meta['chord source'], undefined);
+  assert.deepEqual(plan.map(r => [r.section, r.part!.kind, r.action]), [['Couplet 1', 'verse', 'over'], ['Refrein', 'chorus', 'over'], ['Brug', 'verse', 'over']]);
+  const hook = song.sections.find(s => s.name === 'Refrein')!;
+  assert.deepEqual(hook.lines.filter(l => l.kind === 'pair').map(l => (l as { chords: string }).chords.trim().split(/\s+/)), [['F', 'G']]);
+  // Without a chorus loop the refrein takes the verse loop.
+  assert.equal(placeLoop(lyrics, ['Am', 'G']).plan[1].part!.chords.join(' '), 'Am G');
+  assert.throws(() => placeLoop(lyrics, ['Xq']), /geen bruikbare akkoorden/);
 });

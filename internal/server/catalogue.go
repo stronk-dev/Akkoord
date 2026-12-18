@@ -41,6 +41,9 @@ func (s *server) catalogueManager() catalogue.Manager {
 }
 func (s *server) catalogueRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/catalogue/search", s.auth(s.searchCatalogue))
+	mux.Handle("GET /api/songs/{id}/chart-rejections", s.auth(s.chartRejections))
+	mux.Handle("POST /api/songs/{id}/chart-rejections", s.auth(s.chartRejections))
+	mux.Handle("DELETE /api/songs/{id}/chart-rejections", s.auth(s.chartRejections))
 	if s.catalogueTick == 0 {
 		s.catalogueTick = 5 * time.Second
 	}
@@ -209,16 +212,16 @@ func (s *server) chartNote(ctx context.Context, c catalogue.Config, err error, t
 			why = append(why, fmt.Sprintf("%d opnames uit Spotify geprobeerd", tried.Search))
 		}
 	}
-	note := "Geen akkoordenschema gevonden"
+	note := ""
 	if len(why) > 0 {
-		note += ": " + strings.Join(why, ", ")
+		note = "Waarom niet: " + strings.Join(why, ", ") + "."
 	}
-	note += "."
 	if c.Enabled("chordonomicon") {
 		note += " Chordonomicon heeft lang niet voor elk nummer een Spotify-code, en zonder die code gebruikt Akkoord een schema niet."
 	}
-	return note
+	return strings.TrimSpace(note)
 }
+
 func (s *server) adminCatalogue(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	if r.Method == http.MethodPut {

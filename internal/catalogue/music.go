@@ -32,8 +32,14 @@ const mergeSchema = `
  FROM stage.rec r JOIN stage.credit a ON a.id=r.artist
  LEFT JOIN stage.code c ON c.id=r.id LEFT JOIN stage.stream s ON s.rec=r.id
 `
+
+// spotify_links keeps every Spotify track a recording links to (records
+// shows one): a song's own track id finds its recording, and a recording
+// found by title offers all its tracks to the Chordonomicon match.
 const indexSchema = `
- CREATE INDEX spotify_link ON records(spotify) WHERE spotify!='';
+ CREATE TABLE spotify_links(spotify TEXT NOT NULL,rec INTEGER NOT NULL,PRIMARY KEY(spotify,rec)) WITHOUT ROWID;
+ INSERT OR IGNORE INTO spotify_links SELECT l.spotify,x.rec FROM stage.relation x JOIN stage.link l ON l.id=x.url JOIN records r ON r.id=x.rec WHERE l.spotify!='';
+ CREATE INDEX spotify_by_record ON spotify_links(rec);
  CREATE VIRTUAL TABLE titles USING fts5(title,artist,content='records',content_rowid='id',columnsize=0,detail=column);
  INSERT INTO titles(titles) VALUES('rebuild');
 `
@@ -150,7 +156,7 @@ func music(ctx context.Context, tx *sql.Tx, archive io.Reader, scope string, t *
 		testMerge(ctx, t.files)
 	}
 	merge := mergeSchema
-	if scope == "links" {
+	if scopeKind(scope) == "links" {
 		merge += " WHERE c.id IS NOT NULL OR s.rec IS NOT NULL"
 	}
 	if _, err := tx.ExecContext(ctx, merge); err != nil {

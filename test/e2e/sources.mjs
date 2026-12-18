@@ -180,22 +180,22 @@ try {
     chords:['G','D','Em','C','C','D','G'],parts:[{kind:'verse',n:1,chords:['G','D','Em','C']},{kind:'chorus',n:1,chords:['C','D','G']}]}`;
   const OTHER = `{source:'ChoCo',id:'x/9',license:'CC BY 4.0',artist:'',title:'Dijkweg',via:'title',match:'twijfel',chords:['Am','E7','Am','E7','F','C']}`;
   const CHORDSTUB = `window.chordAsks=[];const o2=window.fetch;window.fetch=async (url,opt)=>{
-    if(url==='/api/catalogue/search'){const q=JSON.parse(opt.body);chordAsks.push(q);return Response.json({results:[],charts:q.wide?[${CHART},${OTHER}]:[]})}
+    if(url==='/api/catalogue/search'){const q=JSON.parse(opt.body);chordAsks.push(q);return Response.json(window.noCharts?{results:[],charts:[],chart_note:'Waarom niet: 2 opnames uit Spotify geprobeerd.'}:{results:[],charts:q.wide?[${CHART},${OTHER}]:[]})}
     if(url==='/api/song-lookup'&&(!opt||!opt.method||opt.method==='GET'))return Response.json({rev:0,spotify:true,youtube:false,deezer:true,youtube_remaining:0,youtube_limit:100});
     return o2(url,opt)}`;
   const chordsOf = () => A.ev(`return (await (await fetch('/api/songs/${cid}')).json()).body`);
-  const openCard = async () => {
-    await A.go('/liedjes/' + cid);
-    await A.until(`return document.querySelector('#src')?.value.includes('Dijkweg')`);
-    await A.ev(CHORDSTUB);
-    await A.click('#sAddLink');
-    await A.until(`return document.getElementById('inspT').textContent==='Bronnen' && !!document.querySelector('#inspB .bron[data-slot=chords]')`);
+  const openCard = async (P = A) => {
+    await P.go('/liedjes/' + cid);
+    await P.until(`return document.querySelector('#src')?.value.includes('Dijkweg')`);
+    await P.ev(CHORDSTUB);
+    await P.click('#sAddLink');
+    await P.until(`return document.getElementById('inspT').textContent==='Bronnen' && !!document.querySelector('#inspB .bron[data-slot=chords]')`);
   };
-  const openChordSearch = async name => {
-    await A.until(`return !!document.querySelector('#inspB .bron[data-slot=chords] [data-act=search]:not([disabled])')`);
-    await A.click('#inspB .bron[data-slot=chords] [data-act=search]');
-    check(await A.until(`return !!document.querySelector('#inspB [data-sheet=chords] [data-q]')`), 'chords: ' + name, await A.ev(`return document.getElementById('inspB').innerText.slice(0,500)`));
-    await A.ev(`document.querySelector('#inspB [data-sheet=chords] [data-q]')?.requestSubmit()`);
+  const openChordSearch = async (name, P = A) => {
+    await P.until(`return !!document.querySelector('#inspB .bron[data-slot=chords] [data-act=search]:not([disabled])')`);
+    await P.click('#inspB .bron[data-slot=chords] [data-act=search]');
+    check(await P.until(`return !!document.querySelector('#inspB [data-sheet=chords] [data-q]')`), 'chords: ' + name, await P.ev(`return document.getElementById('inspB').innerText.slice(0,500)`));
+    await P.ev(`document.querySelector('#inspB [data-sheet=chords] [data-q]')?.requestSubmit()`);
   };
   await openCard();
   check(await A.ev(`return ${slot('chords')}==='empty'`), 'chords: a song without chords shows Niet gekoppeld');
@@ -238,5 +238,42 @@ try {
   check(await A.until(`return !(await (await fetch('/api/songs/${cid}')).json()).body.includes('Chord source:') && ${slot('chords')}==='empty'`), 'chords: Klopt niet unlinks the source');
   await openChordSearch('the search opens after Klopt niet');
   check(await A.until(`const li=[...document.querySelectorAll('#inspB [data-sheet=chords] [data-hits] li')];return li.length===2&&li[1].textContent.includes('Eerder afgewezen')&&li[1].textContent.includes('Chordonomicon')`), 'chords: a rejected chart is marked and ranked last, never shown as fine again');
+  // Klopt niet holds for the whole band: on the server, and Bas sees it too.
+  const rejections = await B.ev(`return (await (await fetch('/api/songs/${cid}/chart-rejections')).json())`);
+  check(rejections.length === 1 && rejections[0].chart === 'ck1' && rejections[0].by === 'Anna', 'chords: the rejection is kept on the server for the band', rejections);
+  await openCard(B);
+  await openChordSearch('the search opens for another member', B);
+  check(await B.until(`const li=[...document.querySelectorAll('#inspB [data-sheet=chords] [data-hits] li')];return li.length===2&&li[1].textContent.includes('Eerder afgewezen')&&li[1].textContent.includes('Chordonomicon')&&!li[0].textContent.includes('Eerder afgewezen')`), 'chords: another member sees the chart as Eerder afgewezen, ranked last');
+
+  // Nothing in the open datasets: an honest line, why, and the next step at once.
+  await openCard();
+  await A.ev('window.noCharts=true');
+  await openChordSearch('the search opens for a song without charts');
+  check(await A.until(`const n=document.querySelector('#inspB [data-none]');return n&&!n.hidden&&n.textContent.includes('Geen akkoorden in de open datasets voor dit nummer.')&&n.textContent.includes('2 opnames uit Spotify geprobeerd')`), 'chords: nothing found says so plainly and why',
+    await A.ev(`return document.getElementById('inspB').innerText`));
+  check(await A.ev(`return ['type','loop','other'].every(a=>!!document.querySelector('#inspB [data-none-act='+a+']'))`), 'chords: Zelf akkoorden typen, Akkoordenloop bouwen and Andere versie zoeken are offered');
+  await A.click('#inspB [data-none-act=other]');
+  check(await A.until(`return document.activeElement?.name==='artist'&&document.querySelector('#inspB [data-sheet=chords] [data-msg]').textContent.includes('coverversie')`), 'chords: Andere versie zoeken puts the cursor in the search with a hint');
+  await A.click('#inspB [data-none-act=loop]');
+  check(await A.until(`return !!document.querySelector('#inspB [data-loop-form]')`), 'chords: Akkoordenloop bouwen opens the loop builder');
+  await A.ev(`const f=document.querySelector('#inspB [data-loop-form]');f.verse.value='Am F C G';f.chorus.value='F G';f.requestSubmit()`);
+  check(await A.until(`const r=[...document.querySelectorAll('#inspB [data-loop] .bron-plan li')].map(l=>l.textContent);return r.length===2&&r[0].includes('Am F C G')&&r[1].includes('F G')`), 'chords: the loop preview shows each section with its loop',
+    await A.ev(`return document.getElementById('inspB').innerText`));
+  const n1 = await A.ev(`return (await (await fetch('/api/songs/${cid}/revisions')).json()).length`);
+  check((await A.ev(`return (await (await fetch('/api/songs/${cid}/revisions')).json()).length`)) === n1 && !/^Am\s/m.test(await chordsOf()), 'chords: the loop is not saved before the tap');
+  await A.click('#inspB [data-lp=apply]');
+  const looped = await A.until(`const b=(await (await fetch('/api/songs/${cid}')).json()).body;return /^Am\\s+F\\s*$/m.test(b)&&b`);
+  const LL = (looped || '').split('\n');
+  check(/^Am\s+F\s*$/.test(LL[LL.indexOf('Op de dijk staat de wind') - 1] || '') && /^F\s+G\s*$/.test(LL[LL.indexOf('We gaan naar huis') - 1] || '') && !looped.includes('Chord source:'),
+    'chords: the loop goes over the lines of each section, without a source line', looped);
+  check((await A.ev(`return (await (await fetch('/api/songs/${cid}/revisions')).json())[0].label`)) === 'Akkoordenloop in de tekst gezet', 'chords: the loop is one labelled revision');
+  await A.ev(`[...document.querySelectorAll('#toast button')].find(b=>b.textContent.includes('Ongedaan maken'))?.click()`);
+  check(await A.until(`return !/^Am\\s/m.test((await (await fetch('/api/songs/${cid}')).json()).body)`), 'chords: Ongedaan maken takes the loop out again');
+  await openCard();
+  await A.ev('window.noCharts=true');
+  await openChordSearch('the search opens to type chords');
+  await A.until(`return !!document.querySelector('#inspB [data-none-act=type]')`);
+  await A.click('#inspB [data-none-act=type]');
+  check(await A.until(`const s=document.getElementById('src');return document.activeElement===s&&s.value.slice(0,s.selectionStart).trimEnd().endsWith('[Couplet 1]')`), 'chords: Zelf akkoorden typen puts the cursor in the editor under the first section');
   finish();
 } catch (e) { finish(e) }
