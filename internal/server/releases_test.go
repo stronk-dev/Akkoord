@@ -99,6 +99,9 @@ func TestReleaseVisibility(t *testing.T) {
 		t.Fatalf("the private source recording = %d, want 404", code)
 	}
 
+	if code, html, _ := a.raw("GET", "/scene/bands/"+itoa(f.ws)+"/r/"+id, nil, nil); code != 200 || !bytes.Contains(html, []byte("<html")) {
+		t.Fatalf("the release page's app path = %d", code)
+	}
 	seeing := func(c *client) int { return c.do("GET", page, nil, nil) }
 	for name, c := range map[string]*client{"lid": a, "second lid": b, "aanhang": f.fan} {
 		if got := seeing(c); got != 200 {

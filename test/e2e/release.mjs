@@ -94,7 +94,8 @@ try {
   await A.ev(`document.querySelector('#relDlg form').note.value='Live in de oefenruimte, december.'`);
   await A.click('#relSave');
   check(await A.until(`return !document.getElementById('relDlg')&&/Uitgebracht/.test(${toast.slice(7)})`, 10000), 'released', await A.ev(toast));
-  check(await A.until(`return document.getElementById('rReleased')`), 'the take says it is released');
+  if (!(await A.ev(`return !!document.getElementById('rReleased')`))) await A.click('#rMain [data-a=more]');
+  check(await A.until(`return document.getElementById('rReleased')&&!document.querySelector('#rMain [data-a=release]')`), 'the take menu says it is released');
   const rel = (await A.ev(req('GET', '/api/band/releases'))).j?.releases?.[0];
   check(rel?.title === 'Lantaarn (live)' && rel.cover === 'image' && rel.audience === 'aanhang', 'stored: title, image cover, aanhang', rel);
   const page = `/scene/bands/1/r/${rel?.id}`;
