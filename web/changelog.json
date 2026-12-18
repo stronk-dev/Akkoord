@@ -4,7 +4,7 @@
     "date": "2026-12-18",
     "title": "Beheer: accounts die lang niet gebruikt zijn",
     "items": [
-      "Beheerders: onder Mensen → Accounts staat het filter ‘Lang niet gebruikt’. Je ziet welke accounts al een tijd niet zijn geopend, standaard 24 maanden; het getal stel je daar zelf in. Er verdwijnt niets vanzelf: jij beslist per account.",
+      "Beheerders: onder Mensen → Accounts staat het filter ‘Lang niet gebruikt’. Je ziet welke accounts al een tijd niet zijn gebruikt, standaard 24 maanden: niet geopend en geen berichten, liedjesbewerkingen of opnames; het getal stel je daar zelf in. Er verdwijnt niets vanzelf: jij beslist per account.",
       "Verwijder je zo’n account, dan gaat dat net als Account verwijderen: naam, liedjes, opnames en berichten blijven bij de band. Was het het laatste lid van een band, dan zie je dat vooraf en wordt die band alleen-lezen.",
       "De privacytekst noemt de regel en het aantal maanden."
     ]

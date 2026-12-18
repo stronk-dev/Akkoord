@@ -19,12 +19,15 @@ import (
 //     used) and seen (the Mijn apparaten stamp, at most every 5 minutes);
 //   - a passkey's last_used_at (every passkey sign-in);
 //   - the account's password_at (only the person sets a password);
-//   - the account's created_at, so a new account is never "long unused".
+//   - the account's created_at, so a new account is never "long unused";
+//   - what the person wrote, in any band and also as a former member: the
+//     newest message (band chat, song and recording comments, 1-on-1s),
+//     song revision and uploaded recording.
 //
-// Signing out deletes that device's session. An account that signed out
-// everywhere and only signs in with a password therefore counts from its
-// last password change or its creation. The admin decides per account and
-// sees the date, so such an account may show up early but never vanishes.
+// Signing out deletes that device's session, so an account that signed out
+// everywhere, uses only a password and wrote nothing counts from its last
+// password change or its creation. The admin decides per account and sees
+// the date, so such an account may show up early but never vanishes.
 
 const (
 	keyInactiveMonths     = "inactive_months"
@@ -33,10 +36,18 @@ const (
 	MaxInactiveMonths     = 120
 )
 
-// lastActiveSQL: an account's last sign of use, for an accounts row a.
+// lastActiveSQL: an account's last sign of use, for an accounts row a. The
+// authored part is one index lookup per member of the account (migration
+// 0104): messages (chat, comments, notes; unix ms), song revisions and
+// recordings it uploaded.
 const lastActiveSQL = `max(a.created_at, coalesce(a.password_at, 0),
  coalesce((SELECT max(max(x.last_seen_at, coalesce(x.seen, 0))) FROM sessions x WHERE x.account_id=a.id), 0),
- coalesce((SELECT max(k.last_used_at) FROM passkeys k WHERE k.account_id=a.id), 0))`
+ coalesce((SELECT max(k.last_used_at) FROM passkeys k WHERE k.account_id=a.id), 0),
+ coalesce((SELECT max(max(
+   coalesce((SELECT max(g.created_at) FROM messages g WHERE g.author_id=mm.id), 0)/1000,
+   coalesce((SELECT max(v.created_at) FROM revisions v WHERE v.author_id=mm.id), 0),
+   coalesce((SELECT max(r.created_at) FROM recordings r WHERE r.uploaded_by=mm.id), 0)))
+  FROM members mm WHERE mm.account_id=a.id), 0))`
 
 // ErrNotInactive: the account was used within the threshold (or is gone).
 var ErrNotInactive = errors.New("this account was used recently")
@@ -63,9 +74,23 @@ func (s *Store) SetInactiveMonths(ctx context.Context, a Actor, n int) error {
 	})
 }
 
-// inactiveCutoff: accounts last used before this unix time are listed.
-func (s *Store) inactiveCutoff(ctx context.Context) int64 {
-	return time.Unix(s.clock(), 0).AddDate(0, -s.InactiveMonths(ctx), 0).Unix()
+// inactiveCutoff: accounts last used before this unix time are listed;
+// months 0 uses the setting.
+func (s *Store) inactiveCutoff(ctx context.Context, months int) int64 {
+	if months <= 0 {
+		months = s.InactiveMonths(ctx)
+	}
+	return time.Unix(s.clock(), 0).AddDate(0, -months, 0).Unix()
+}
+
+// InactiveAccounts: the Lang niet gebruikt list, longest unused first
+// (months 0: the setting; `akkoord admin inactive`).
+func (s *Store) InactiveAccounts(ctx context.Context, months int) ([]AccountInfo, error) {
+	if months != 0 && (months < MinInactiveMonths || months > MaxInactiveMonths) {
+		return nil, fmt.Errorf("months %d–%d", MinInactiveMonths, MaxInactiveMonths)
+	}
+	page, err := s.AdminAccountsPage(ctx, AdminQuery{Category: "inactive", Sort: "idle", InactiveMonths: months})
+	return page.Items, err
 }
 
 // AccountLastActive: the account's last sign of use (see lastActiveSQL).
@@ -87,7 +112,7 @@ func (s *Store) DeleteInactive(ctx context.Context, by Actor, acct int64) (Delet
 	if err != nil {
 		return Deleted{}, err
 	}
-	if at >= s.inactiveCutoff(ctx) {
+	if at >= s.inactiveCutoff(ctx, 0) {
 		return Deleted{}, ErrNotInactive
 	}
 	return s.DeleteAccount(ctx, acct, s.AccountName(ctx, acct), DeleteOpts{OrphanOK: true, Kin: &by, Inactive: true,

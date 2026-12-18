@@ -14,6 +14,7 @@ type AdminQuery struct {
 	Band, Account           int64
 	BandName, AccountName   string
 	MediaQuota              int64
+	InactiveMonths          int // category inactive: this many months instead of the setting (CLI)
 }
 type AdminPage[T any] struct {
 	Items []T `json:"items"`
@@ -159,7 +160,7 @@ const accountPageSQL = `SELECT a.id,coalesce(a.username,''),a.admin_at IS NOT NU
  AND `
 
 func (s *Store) AdminAccountsPage(ctx context.Context, q AdminQuery) (AdminPage[AccountInfo], error) {
-	order := map[string]string{"": "a.admin_at IS NULL,name COLLATE NOCASE,a.id", "name": "name COLLATE NOCASE,a.id", "newest": "a.created_at DESC,a.id DESC", "activity": "activity DESC,a.id"}[q.Sort]
+	order := map[string]string{"": "a.admin_at IS NULL,name COLLATE NOCASE,a.id", "name": "name COLLATE NOCASE,a.id", "newest": "a.created_at DESC,a.id DESC", "activity": "activity DESC,a.id", "idle": "activity,a.id"}[q.Sort]
 	filter := map[string]string{"": "1", "admin": "a.admin_at IS NOT NULL", "member": "a.admin_at IS NULL", "frozen": "a.frozen_until>?3", "mediator": "a.mediator_at IS NOT NULL", "probation": "a.admin_at IS NULL AND a.probation_off IS NULL AND a.created_at>?3",
 		"inactive": "a.deleted_at IS NULL AND " + lastActiveSQL + "<?3"}[q.Category]
 	if filter == "" {
@@ -173,7 +174,7 @@ func (s *Store) AdminAccountsPage(ctx context.Context, q AdminQuery) (AdminPage[
 		args = append(args, s.clock())
 	}
 	if q.Category == "inactive" { // long-unused accounts (inactive.go)
-		args = append(args, s.inactiveCutoff(ctx))
+		args = append(args, s.inactiveCutoff(ctx, q.InactiveMonths))
 	}
 	if q.Account != 0 {
 		filter += " AND a.id=?"

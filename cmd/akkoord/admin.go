@@ -22,6 +22,10 @@ Admins:
   list [-q TEXT] [-admins]      accounts with their names and bands (find an id here)
   grant -account N              make an account admin
   revoke -account N             take it away (never the last admin)
+Long-unused accounts (Beheer → Mensen → Lang niet gebruikt; nothing goes on its own):
+  inactive [-months N]          accounts unused for the threshold (or N months, 3–120), longest unused first
+  delete-inactive -account N -confirm verwijderen
+                                delete one with Account verwijderen's defaults (refused if used within the threshold)
 Bemiddeling (the mediated evening; a role separate from admin):
   mediator -account N [-off]    grant the Bemiddelaar role (-off: take it away)
 Switches (never sign-in, passkeys, passwords or reclaim):
@@ -29,7 +33,7 @@ Switches (never sign-in, passkeys, passwords or reclaim):
   pause -what invites|join|bands|requests [-message TEXT]
   unpause -what invites|join|bands|requests
   access -mode open|allowlist
-  set [-bands-per-week N] [-pow-bits N]
+  set [-bands-per-week N] [-pow-bits N] [-inactive-months N]
   set push on|off               browser notifications via the browsers' push services (Web Push);
                                 off: only notifications while Akkoord is open in a tab
   set public_agenda on|off      the public agenda /uitagenda with its iCal and RSS feeds;
@@ -105,6 +109,9 @@ func admin(args []string) error {
 	mode := fs.String("mode", "", "open | allowlist")
 	perWeek := fs.Int("bands-per-week", -1, "new bands per account per week")
 	powBits := fs.Int("pow-bits", -1, "proof-of-work difficulty in bits (8–28)")
+	inactiveMonths := fs.Int("inactive-months", -1, "months without use before an account is listed as long unused (3–120)")
+	months := fs.Int("months", 0, "inactive: list with this many months instead of the setting")
+	confirm := fs.String("confirm", "", "delete-inactive: type verwijderen")
 	plan := fs.String("plan", "", "plan key")
 	allow := fs.Bool("allow", false, "put on the allowlist")
 	disallow := fs.Bool("disallow", false, "take off the allowlist")
@@ -209,7 +216,7 @@ func admin(args []string) error {
 			x := c.Pauses[p]
 			fmt.Fprintf(tw, "pause %s\t%s\t%s\n", p, map[bool]string{true: "ON", false: "off"}[x.On], x.Message)
 		}
-		fmt.Fprintf(tw, "access\t%s\t\nbands per week\t%d\t\nproof of work\t%d bits\t\npush\t%s\t\n", c.Access, c.BandsPerWeek, c.PowBits, map[bool]string{true: "on", false: "off"}[c.Push])
+		fmt.Fprintf(tw, "access\t%s\t\nbands per week\t%d\t\nproof of work\t%d bits\t\npush\t%s\t\nlong unused after\t%d months\t\n", c.Access, c.BandsPerWeek, c.PowBits, map[bool]string{true: "on", false: "off"}[c.Push], c.InactiveMonths)
 		if b := st.Broadcast(ctx); b != nil {
 			fmt.Fprintf(tw, "notice\t%s\t%s\n", b.Message, map[bool]string{true: "", false: "until " + time.Unix(b.Until, 0).Format(time.DateTime)}[b.Until == 0])
 		}
@@ -262,6 +269,38 @@ func admin(args []string) error {
 				return err
 			}
 		}
+		if *inactiveMonths >= 0 {
+			if err := st.SetInactiveMonths(ctx, a, *inactiveMonths); err != nil {
+				return err
+			}
+		}
+	case "inactive":
+		as, err := st.InactiveAccounts(ctx, *months)
+		if err != nil {
+			return err
+		}
+		n := *months
+		if n == 0 {
+			n = st.InactiveMonths(ctx)
+		}
+		fmt.Fprintf(os.Stderr, "Unused for %d months or more. Nothing is deleted on its own.\n", n)
+		fmt.Fprintln(tw, "ACCOUNT\tLAST USE\tNAMES\tBANDS\tLAST LID OF")
+		for _, x := range as {
+			fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\n", x.ID, day(x.LastActive), strings.Join(x.Names, ", "), strings.Join(x.Bands, ", "), strings.Join(x.LastLid, ", "))
+		}
+	case "delete-inactive":
+		if *acct == 0 {
+			return errors.New("pass -account N (find it with: akkoord admin inactive)")
+		}
+		if strings.ToLower(strings.TrimSpace(*confirm)) != "verwijderen" {
+			return errors.New("pass -confirm verwijderen")
+		}
+		name := st.AccountName(ctx, *acct)
+		d, err := st.DeleteInactive(ctx, a, *acct)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("account %d (%s) deleted; %d membership(s) ended\n", *acct, name, len(d.Members))
 	case "bands":
 		bs, err := st.AdminBands(ctx)
 		if err != nil {

@@ -22,18 +22,26 @@ func TestInactiveAccounts(t *testing.T) {
 	a := joined(t, ts, st, ws, "Anna")
 	sa := joined(t, ts, st, ws, "Sanne")
 	pi := joined(t, ts, st, ws, "Piet")
+	ro := joined(t, ts, st, ws, "Roos")
+	br := joined(t, ts, st, ws, "Bram")
 	aAcct := makeAdmin(t, st, a)
 	sAcct, sid := meAccount(t, sa), meID(sa)
-	pAcct := meAccount(t, pi)
+	pAcct, rAcct, bAcct := meAccount(t, pi), meAccount(t, ro), meAccount(t, br)
+	// Bram only saved a song today.
+	want(t, br.do("POST", "/api/songs", map[string]any{"body": "Title: Haven\nKey: C\n\n[Couplet]\nC\nla la\n"}, nil), 201)
+	// Roos only wrote a message today; her devices look three years old.
+	if code, _ := post(t, ro, channel(t, ro, "Algemeen").ID, map[string]any{"text": "Morgen om acht?"}); code != 201 {
+		t.Fatalf("Roos posts: %d", code)
+	}
 
 	// Sanne is also the only lid of a second band.
 	stil, _ := st.CreateWorkspace(ctx, "Stil")
 	if _, err := st.DB.Exec(`INSERT INTO members(workspace_id, account_id, display_name, tier) VALUES (?, ?, 'Sanne', 'lid')`, stil, sAcct); err != nil {
 		t.Fatal(err)
 	}
-	// Three years without use for Sanne and Piet; Piet used a passkey today.
+	// Three years without use for Sanne, Piet, Roos and Bram; Piet used a passkey today.
 	old := time.Now().AddDate(-3, 0, 0).Unix()
-	for _, acct := range []int64{sAcct, pAcct} {
+	for _, acct := range []int64{sAcct, pAcct, rAcct, bAcct} {
 		st.DB.Exec(`UPDATE sessions SET created_at = ?, last_seen_at = ?, seen = NULL WHERE account_id = ?`, old, old, acct)
 		st.DB.Exec(`UPDATE accounts SET created_at = ? WHERE id = ?`, old, acct)
 	}
@@ -75,10 +83,11 @@ func TestInactiveAccounts(t *testing.T) {
 	want(t, a.do("POST", path, map[string]any{"confirm": "ja"}, nil), 400)
 	want(t, a.do("POST", "/api/admin/accounts/"+itoa(aAcct)+"/delete-inactive", map[string]any{"confirm": "verwijderen"}, nil), 409) // own account
 	want(t, a.do("POST", "/api/admin/accounts/"+itoa(pAcct)+"/delete-inactive", map[string]any{"confirm": "verwijderen"}, nil), 409) // used recently
+	want(t, a.do("POST", "/api/admin/accounts/"+itoa(rAcct)+"/delete-inactive", map[string]any{"confirm": "verwijderen"}, nil), 409) // wrote recently
 	want(t, a.do("POST", path, map[string]any{"confirm": "verwijderen"}, nil), 200)
 	want(t, sa.do("GET", "/api/me", nil, nil), 401)
 	want(t, a.do("POST", path, map[string]any{"confirm": "verwijderen"}, nil), 404) // gone already
-	want(t, pi.do("GET", "/api/me", nil, nil), 200)                                  // nothing else went
+	want(t, pi.do("GET", "/api/me", nil, nil), 200)                                 // nothing else went
 
 	// The normal deletion with its defaults: the name stays with the band,
 	// the band where Sanne was the last lid becomes read-only.

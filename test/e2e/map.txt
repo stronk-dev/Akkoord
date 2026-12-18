@@ -864,6 +864,8 @@ internal/store/conversations.go  thuis
 # ---- Long-unused accounts in Beheer (U17) ----
 internal/store/inactive.go      inactive admin
 internal/server/inactive_test.go NONE
+internal/store/inactive_test.go NONE
+cmd/akkoord/inactive_test.go   NONE
 internal/server/memoriam.go     inactive
 internal/server/policy.go       inactive
 internal/server/admin.go        inactive

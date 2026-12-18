@@ -39,10 +39,13 @@ try {
   await P.go('/privacy');
   cli('grant', '-account', String(anna.account));
 
-  // Three years ago, for both; Piet used a passkey today.
+  // Three years ago, for both (devices and what they wrote); Piet used a passkey today.
   const old = Math.floor(Date.now() / 1000) - 3 * 365 * 86400;
   for (const acct of [sanne.account, piet.account]) {
-    sql(`UPDATE sessions SET created_at=${old}, last_seen_at=${old}, seen=NULL WHERE account_id=${acct}; UPDATE accounts SET created_at=${old} WHERE id=${acct}`);
+    sql(`UPDATE sessions SET created_at=${old}, last_seen_at=${old}, seen=NULL WHERE account_id=${acct}; UPDATE accounts SET created_at=${old} WHERE id=${acct}; `
+      + `UPDATE revisions SET created_at=${old} WHERE author_id IN (SELECT id FROM members WHERE account_id=${acct}); `
+      + `UPDATE messages SET created_at=${old}000 WHERE author_id IN (SELECT id FROM members WHERE account_id=${acct}); `
+      + `UPDATE recordings SET created_at=${old} WHERE uploaded_by IN (SELECT id FROM members WHERE account_id=${acct})`);
   }
   sql(`INSERT INTO passkeys(account_id,cred_id,public_key,user_handle,alg,created_at,last_used_at) VALUES(${piet.account},x'0102',x'02',x'03',-7,${old},unixepoch())`);
 
