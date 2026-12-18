@@ -443,7 +443,8 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
     const pv = preview!, { chart: found, others } = pv, before = host.body();
     // The fit decides the default view: a chart that fits after a shift opens transposed to the song.
     const pl = plausibility(found, before), canMove = pl.shift !== 0 && (pl.verdict === 'getransponeerd' || pl.verdict === 'twijfelachtig');
-    if (pv.moved === undefined) pv.moved = pl.verdict === 'getransponeerd';
+    // A doubtful chart whose best shift clearly leads also opens transposed; its line says why it doubts.
+    if (pv.moved === undefined) pv.moved = pl.verdict === 'getransponeerd' || (pl.verdict === 'twijfelachtig' && pl.lean);
     let chart = canMove && pv.moved ? transposeChart(found, pl.shift, songFlats(before)) : found;
     if (pl.power && pv.power) chart = powerChart(chart);
     let placed: ReturnType<typeof placeProgression>;

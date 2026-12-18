@@ -337,7 +337,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       const found=selection?.progressions.find(p=>progressionBody(p));
       // Checked against the open song's key and chords; a chart that fits after a shift comes transposed.
       const fit=found&&plausibility(found,opts.current?.body||'');
-      const progression=found&&fit&&fit.verdict==='getransponeerd'?transposeChart(found,fit.shift,songFlats(opts.current?.body||'')):found;
+      const progression=found&&fit&&(fit.verdict==='getransponeerd'||(fit.verdict==='twijfelachtig'&&fit.lean))?transposeChart(found,fit.shift,songFlats(opts.current?.body||'')):found;
       const misfit=fit?.verdict==='past niet';
       let placement='';
       if(progression&&fit)try{

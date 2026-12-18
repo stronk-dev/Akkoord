@@ -12,7 +12,10 @@
 //   +2, the last +1.5, every section start +1) plus the root transitions
 //   (bigrams of the sequence with repeats collapsed), which keep the order.
 // - Evidence is the song's Key: field and the chords already in the band's
-//   sheet (unless they came from this very chart).
+//   sheet (unless they came from this very chart), plus the roots read from
+//   its tab staves (the lowest note of every power-chord shape or low-string
+//   note), which weigh half a written chord. A key alone caps the match at
+//   "waarschijnlijk": nearly any chart reaches a key by some shift.
 // - Every shift 0..11 is scored: with the band's chords, the cosine of the
 //   histograms (half) and of the transitions (half); with a key, the share
 //   of chart weight inside the key's scale and whether the chart's
@@ -20,10 +23,13 @@
 //   or its dominant (0.3): in-scale share × (0.6 + 0.4 × tonic). Both
 //   together weigh chords 0.75, key 0.25.
 // - The best shift wins; a shift within 0.03 of it that is smaller wins the
-//   tie, so an untransposed fit stays "past".
+//   tie, so an untransposed fit stays "past". A doubtful best shift that
+//   leads every other by 0.1 is still offered as the likely transposition.
 import { parseChord, prefersFlats, spell, tokenize, transposeChord, bareToken } from './chord.ts';
 import { parseSong, type Song } from './parse.ts';
 import { chartParts } from './progression.ts';
+import { stringPitches } from './tabs.ts';
+import { parseTuning } from '../music/tuning.ts';
 import type { Progression } from './discovery.ts';
 
 export type Verdict = 'past' | 'getransponeerd' | 'twijfelachtig' | 'past niet' | 'niet te controleren';
@@ -50,6 +56,8 @@ export interface Plausibility {
   structure: string;
   /** One Dutch line for the result list and the preview. */
   text: string;
+  /** The best shift leads every other by 0.1: worth previewing transposed, also when doubtful. */
+  lean: boolean;
 }
 
 const FIT = 0.7, DOUBT = 0.5;
@@ -61,12 +69,13 @@ interface Profile { hist: number[]; bigrams: Map<string, number>; centre: number
 const isMinor = (q: string) => /^(m(?!aj)|mi(?!n)|min|-)/.test(q);
 
 /** A profile of a chord sequence; starts holds the indices that open a section. */
-export function profile(seq: string[], starts: Set<number> = new Set()): Profile | null {
+export function profile(seq: string[], starts: Set<number> = new Set(), weights: number[] = []): Profile | null {
+  const ws = seq.map((_, i) => weights[i] ?? 1).filter((_, i) => parseChord(seq[i]));
   const cs = seq.map(c => parseChord(c)).filter(c => !!c);
   if (!cs.length) return null;
   const hist = new Array(12).fill(0), minorVotes = new Array(12).fill(0);
   cs.forEach((c, i) => {
-    let w = 1;
+    let w = ws[i];
     if (i === 0) w += 2;
     if (i === cs.length - 1) w += 1.5;
     if (starts.has(i) && i !== 0) w += 1;
@@ -113,35 +122,74 @@ function keyScore(p: Profile, s: number, key: { root: number; minor: boolean }) 
 /** The shift from chart to song as musicians would play it: −5..+6. */
 export const signedShift = (s: number) => { const x = ((s % 12) + 12) % 12; return x > 6 ? x - 12 : x };
 
-/** The likely reason for a shift: a lower tuning for −1..−5 (standard shapes tuned down), else a capo. */
+/** Standard shapes tuned down n semitones: the tuning's names (a drop tuning sits a whole tone under its standard). */
+const DOWN: Record<number, string> = {
+  1: 'Eb-standaard', 2: 'D-standaard of Drop C', 3: 'C#-standaard of Drop B', 4: 'C-standaard of Drop Bb', 5: 'B-standaard of Drop A',
+  6: 'Bb-standaard of Drop Ab', 7: 'A-standaard of Drop G', 8: 'Ab-standaard of Drop Gb', 9: 'G-standaard of Drop F',
+};
+/**
+ * The likely reason for a shift: a lower tuning for −1..−5 (standard shapes
+ * tuned down), a capo for +1..+2. From +3 a chart that sounds higher than its
+ * shapes is just as often open shapes in a tuning an octave minus that lower.
+ */
 export function shiftCause(shift: number): string {
-  switch (shift) {
-    case 0: return '';
-    case -1: return 'Eb-standaard (een halve toon lager)';
-    case -2: return 'D-standaard of Drop C';
-    case -3: return 'C#-standaard of Drop B';
-    case -4: return 'C-standaard of Drop Bb';
-    case -5: return 'B-standaard of Drop A';
-    default: return 'capo ' + shift;
-  }
+  if (!shift) return '';
+  if (shift < 0) return DOWN[-shift] + (shift === -1 ? ' (een halve toon lager)' : '');
+  if (shift < 3) return 'capo ' + shift;
+  return `capo ${shift}, of ${12 - shift} halve tonen lager gestemd (${DOWN[12 - shift]})`;
 }
-const signed = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
+export const signed = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
 
-/** The chord sequence of a sheet, in play order as written, and where each section starts. */
-export function sheetChords(song: Song): { seq: string[]; starts: Set<number> } {
-  const seq: string[] = [], starts = new Set<number>();
-  for (const sec of song.sections) {
-    let first = true;
-    for (const l of sec.lines) {
-      if (l.kind !== 'pair' && l.kind !== 'chords') continue;
-      for (const t of tokenize(l.chords)) {
-        if (!t.chord) continue;
-        if (first) { starts.add(seq.length); first = false }
-        seq.push(bareToken(t.text));
-      }
+/** Tab evidence weighs half a written chord. */
+export const TAB_WEIGHT = 0.5;
+/**
+ * Roots read from one tab staff (top line the highest string): every column
+ * with two or more notes (a power-chord or chord shape) or a note on the
+ * lowest string gives the pitch class of its lowest note; repeats collapse.
+ */
+export function tabRoots(staff: string[], tuning: string = ''): number[] {
+  const names = staff.map(l => /^\s*([a-gA-G][#b]?)\s*\|/.exec(l)?.[1] || '');
+  if (staff.length < 4 || names.some(n => !n)) return [];
+  const open = stringPitches(names, tuning ? parseTuning(tuning) : null);
+  const cols = new Map<number, { pitch: number; low: boolean }[]>();
+  staff.forEach((l, i) => {
+    const from = l.indexOf('|') + 1, re = /\d{1,2}/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(l))) {
+      if (m.index < from || +m[0] > 24) continue;
+      const at = cols.get(m.index) || [];
+      at.push({ pitch: open[i] + +m[0], low: i === staff.length - 1 });
+      cols.set(m.index, at);
     }
+  });
+  const out: number[] = [];
+  for (const col of [...cols.keys()].sort((a, b) => a - b)) {
+    const notes = cols.get(col)!;
+    if (notes.length < 2 && !notes[0].low) continue;
+    const pc = Math.min(...notes.map(n => n.pitch)) % 12;
+    if (out.at(-1) !== pc) out.push(pc);
   }
-  return { seq, starts };
+  return out;
+}
+
+/** The chord sequence of a sheet in play order as written, with tab roots as power chords, their weights and where each section starts. */
+export function sheetChords(song: Song): { seq: string[]; starts: Set<number>; weights: number[]; written: number } {
+  const seq: string[] = [], starts = new Set<number>(), weights: number[] = [];
+  let written = 0;
+  const tuning = (song.meta.tuning || '').trim();
+  for (const sec of song.sections) {
+    let first = true, staff: string[] = [];
+    const push = (c: string, w: number) => { if (first) { starts.add(seq.length); first = false } seq.push(c); weights.push(w) };
+    const flush = () => { for (const pc of tabRoots(staff, tuning)) push(spell(pc, null) + '5', TAB_WEIGHT); staff = [] };
+    for (const l of sec.lines) {
+      if (l.kind === 'tab') { staff.push(l.text); continue }
+      flush();
+      if (l.kind !== 'pair' && l.kind !== 'chords') continue;
+      for (const t of tokenize(l.chords)) if (t.chord) { push(bareToken(t.text), 1); written++ }
+    }
+    flush();
+  }
+  return { seq, starts, weights, written };
 }
 
 /** The chart's flat sequence and its section starts. */
@@ -174,18 +222,22 @@ export function plausibility(chart: Progression, body: string): Plausibility {
   // Chords that came from this very chart are no evidence for it.
   const fromThis = (song.meta['chord source'] || '').split(' · ')[1]?.trim() === chart.id;
   const sheet = sheetChords(song);
-  const bp = !fromThis && sheet.seq.length >= 3 ? profile(sheet.seq, sheet.starts) : null;
+  const bp = !fromThis && sheet.weights.reduce((a, b) => a + b, 0) >= 3 ? profile(sheet.seq, sheet.starts, sheet.weights) : null;
   const kc = parseChord((song.meta.key || '').trim());
   const key = kc ? { root: kc.root, minor: isMinor(kc.quality) } : null;
-  const power = sheet.seq.some(c => /^5/.test(parseChord(c)?.quality || ''));
-  const flats = flatsFor(sheet.seq, (song.meta.key || '').trim());
+  const written = sheet.seq.filter((_, i) => sheet.weights[i] === 1);
+  const power = written.some(c => /^5/.test(parseChord(c)?.quality || ''));
+  const flats = flatsFor(written, (song.meta.key || '').trim());
   const own = kc ? (song.meta.key || '').trim() : bp ? keyName(bp.centre, bp.centreMinor, flats) : '';
   const from: Plausibility['from'] = kc ? 'key' : bp ? 'chords' : '';
   const chartKey = cp ? keyName(cp.centre, cp.centreMinor, null) : '';
-  const { match, structure } = structureCheck(chart, song);
-  const base = { chartKey, own, from, power, match, structure };
+  const st = structureCheck(chart, song), keyOnly = !bp && !!key;
+  // A key alone is weak evidence: the match is never zeker on it.
+  const match = keyOnly && st.match === 'zeker' ? 'waarschijnlijk' : st.match, structure = st.structure;
+  const base = { chartKey, own, from, power, match, structure, lean: false };
+  const only = keyOnly ? ' (op basis van alleen de toonsoort)' : '';
   if (!cp || (!bp && !key)) {
-    return { ...base, verdict: 'niet te controleren', score: 0, shift: 0, cause: '',
+    return { ...base, match: st.match, verdict: 'niet te controleren', score: 0, shift: 0, cause: '',
       text: cp ? 'Niet te controleren: dit liedje heeft nog geen toonsoort of akkoorden.' : 'Niet te controleren: het schema heeft geen bruikbare akkoorden.' };
   }
   const scores: number[] = [];
@@ -201,15 +253,18 @@ export function plausibility(chart: Progression, body: string): Plausibility {
     if (scores[best] < top - 0.03 || Math.abs(signedShift(s)) < Math.abs(signedShift(best))) best = s;
   }
   const score = Math.round(scores[best] * 1000) / 1000, shift = signedShift(best);
+  const lean = scores.every((x, s) => s === best || x <= scores[best] - 0.1);
   const target = own || keyName((cp.centre + best) % 12, cp.centreMinor, flats);
-  if (score >= FIT && shift === 0) return { ...base, verdict: 'past', score, shift, cause: '', text: `Past bij ${from === 'key' ? 'dit liedje' : 'de akkoorden in je tekst'} (${own}).` };
+  if (score >= FIT && shift === 0) return { ...base, lean, verdict: 'past', score, shift, cause: '', text: `Past bij ${from === 'key' ? 'dit liedje' : 'de akkoorden in je tekst'} (${own})${only}.` };
   const cause = shiftCause(shift);
   const why = shift < 0 ? `Waarschijnlijk geschreven voor een andere stemming (bijv. ${cause}) of met capo; omgezet met ${signed(shift)} halve tonen naar ${target}.`
-    : `Waarschijnlijk geschreven met ${cause} of voor een andere stemming; omgezet met ${signed(shift)} halve tonen naar ${target}.`;
-  if (score >= FIT) return { ...base, verdict: 'getransponeerd', score, shift, cause, text: `Past na transponeren met ${signed(shift)} halve tonen (andere stemming?). ${why}` };
-  if (score >= DOUBT) return { ...base, verdict: 'twijfelachtig', score, shift, cause,
+    : `Waarschijnlijk geschreven met ${cause}${shift < 3 ? ' of voor een andere stemming' : ''}; omgezet met ${signed(shift)} halve tonen naar ${target}.`;
+  if (score >= FIT) return { ...base, lean, verdict: 'getransponeerd', score, shift, cause, text: `Past na transponeren met ${signed(shift)} halve tonen (andere stemming?)${only}. ${why}` };
+  if (score >= DOUBT && shift && lean) return { ...base, lean, verdict: 'twijfelachtig', score, shift, cause,
+    text: `Waarschijnlijk omgezet met ${signed(shift)} (twijfel: weinig akkoorden om mee te vergelijken). ${why}` };
+  if (score >= DOUBT) return { ...base, lean, verdict: 'twijfelachtig', score, shift, cause,
     text: `Twijfelachtig: het schema (in ${chartKey}) lijkt maar deels op ${from === 'key' ? 'dit liedje' : 'de akkoorden in je tekst'} (${own})${shift ? `, ook na transponeren met ${signed(shift)} halve tonen` : ''}. Luister het na.` };
-  return { ...base, verdict: 'past niet', score, shift: 0, cause: '', text: `Past niet bij dit liedje (${own}; de akkoorden staan in ${chartKey}).` };
+  return { ...base, lean, verdict: 'past niet', score, shift: 0, cause: '', text: `Past niet bij dit liedje (${own}; de akkoorden staan in ${chartKey}).` };
 }
 
 /**
@@ -244,5 +299,6 @@ export function powerChart(chart: Progression): Progression {
 /** The spelling a transposed chart takes for this song. */
 export function songFlats(body: string): boolean | null {
   const song = parseSong(body);
-  return flatsFor(sheetChords(song).seq, (song.meta.key || '').trim());
+  const sheet = sheetChords(song);
+  return flatsFor(sheet.seq.filter((_, i) => sheet.weights[i] === 1), (song.meta.key || '').trim());
 }

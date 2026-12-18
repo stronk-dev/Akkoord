@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { plausibility, powerChart, shiftCause, signedShift, songFlats, structureCheck, transposeChart, VERDICT_RANK } from './plausible.ts';
+import { plausibility, powerChart, sheetChords, shiftCause, signedShift, songFlats, structureCheck, tabRoots, transposeChart, VERDICT_RANK } from './plausible.ts';
 import { placeProgression } from './progression.ts';
 import { parseSong } from './parse.ts';
 import type { Progression } from './discovery.ts';
@@ -53,8 +53,8 @@ test('a capo chart: the band sounds higher than the shapes', () => {
   const p = plausibility(chart(shapes), sheet('', shapes.map(s => s.map(up))));
   assert.equal(p.verdict, 'getransponeerd');
   assert.equal(p.shift, 3);
-  assert.equal(p.cause, 'capo 3');
-  assert.match(p.text, /Waarschijnlijk geschreven met capo 3 of voor een andere stemming; omgezet met \+3 halve tonen naar Bb\./);
+  assert.equal(p.cause, 'capo 3, of 9 halve tonen lager gestemd (G-standaard of Drop F)');
+  assert.match(p.text, /Waarschijnlijk geschreven met capo 3, of 9 halve tonen lager gestemd \(G-standaard of Drop F\); omgezet met \+3 halve tonen naar Bb\./);
 });
 
 test('as written: past, and a power chord counts as its triad', () => {
@@ -64,9 +64,13 @@ test('as written: past, and a power chord counts as its triad', () => {
   assert.equal(p.text, 'Past bij dit liedje (G).');
 });
 
-test('a key alone: the tonic and the scale decide, the relative key counts', () => {
+test('a key alone: the tonic and the scale decide, the relative key counts, and the match is never zeker', () => {
   const g = chart([['G', 'D', 'Em', 'C'], ['C', 'D', 'G']]);
-  assert.equal(plausibility(g, sheet('G', [])).verdict, 'past');
+  const only = plausibility(g, sheet('G', []));
+  assert.equal(only.verdict, 'past');
+  assert.equal(only.match, 'waarschijnlijk');
+  assert.equal(only.text, 'Past bij dit liedje (G) (op basis van alleen de toonsoort).');
+  assert.equal(plausibility(g, sheet('G', [['G', 'D', 'Em', 'C']])).match, 'zeker');
   assert.equal(plausibility(g, sheet('Em', [])).verdict, 'past');
   const a = plausibility(g, sheet('A', []));
   assert.equal(a.verdict, 'getransponeerd');
@@ -94,8 +98,9 @@ test('no key and no chords: niet te controleren; chords from this very chart are
 });
 
 test('the shift names: tunings down, capo up', () => {
-  assert.deepEqual([-1, -2, -3, -4, -5, 1, 6].map(shiftCause),
-    ['Eb-standaard (een halve toon lager)', 'D-standaard of Drop C', 'C#-standaard of Drop B', 'C-standaard of Drop Bb', 'B-standaard of Drop A', 'capo 1', 'capo 6']);
+  assert.deepEqual([-1, -2, -3, -4, -5, 1, 2, 4, 5, 6].map(shiftCause),
+    ['Eb-standaard (een halve toon lager)', 'D-standaard of Drop C', 'C#-standaard of Drop B', 'C-standaard of Drop Bb', 'B-standaard of Drop A', 'capo 1', 'capo 2',
+      'capo 4, of 8 halve tonen lager gestemd (Ab-standaard of Drop Gb)', 'capo 5, of 7 halve tonen lager gestemd (A-standaard of Drop G)', 'capo 6, of 6 halve tonen lager gestemd (Bb-standaard of Drop Ab)']);
   assert.deepEqual([0, 1, 6, 7, 11, -1].map(signedShift), [0, 1, 6, -5, -1, -1]);
 });
 
@@ -110,6 +115,43 @@ test('ranking: fits, then shifted, then unknown, then doubt, then misfits', () =
   assert.deepEqual(Object.entries(VERDICT_RANK).sort((a, b) => a[1] - b[1]).map(e => e[0]), ['past', 'getransponeerd', 'niet te controleren', 'twijfelachtig', 'past niet']);
 });
 
+// The production shape with its riffs in tab: one chord line in Abm and a
+// staff of power-chord shapes (fictional notes) under standard string names.
+const TAB_SHEET = `Title: Proef\nArtist: Voorbeeld\nKey: Abm\n\n[Intro]\nAb5   Gb5   G5   Ab5\n\n[Couplet 1]\n` +
+  ['e|-----------------------|', 'B|-----------------------|', 'G|-----------------------|', 'D|-----------------------|',
+    'A|--6-6---4-4---6-6---4---|', 'E|--4-4---2-2---4-4---2---|'].join('\n') + '\nla la la\n';
+const DEB_CHART = chart([['D', 'Em', 'D', 'E'], ['D', 'E', 'D', 'B'], ['E', 'D', 'E', 'B']]);
+
+test('tab staves count: power-chord shapes give their lowest note as root, at half weight', () => {
+  const staff = ['e|------|', 'B|------|', 'G|------|', 'D|------|', 'A|-6-4--|', 'E|-4-2-0|'];
+  assert.deepEqual(tabRoots(staff), [8, 6, 4]);
+  // A single note above the lowest string is a riff, not a root.
+  assert.deepEqual(tabRoots(['e|-5-|', 'B|---|', 'G|---|', 'D|---|', 'A|---|', 'E|---|']), []);
+  // A named tuning moves the pitches: Drop D puts the low string on D.
+  assert.deepEqual(tabRoots(['e|---|', 'B|---|', 'G|---|', 'D|---|', 'A|---|', 'E|-0-|'], 'Drop D'), [2]);
+  const sh = sheetChords(parseSong(TAB_SHEET));
+  assert.deepEqual(sh.seq, ['Ab5', 'Gb5', 'G5', 'Ab5', 'Ab5', 'F#5', 'Ab5', 'F#5']);
+  assert.deepEqual(sh.weights, [1, 1, 1, 1, 0.5, 0.5, 0.5, 0.5]);
+});
+
+test('the production shape with tabs: the D/E/B chart moves up 4 to Abm', () => {
+  const p = plausibility(DEB_CHART, TAB_SHEET);
+  assert.ok(p.verdict === 'getransponeerd' || (p.verdict === 'twijfelachtig' && p.lean), p.verdict + ' ' + p.score);
+  assert.equal(p.shift, 4);
+  assert.match(p.cause, /^capo 4, of 8 halve tonen lager gestemd/);
+  const moved = transposeChart(DEB_CHART, p.shift, songFlats(TAB_SHEET));
+  assert.deepEqual(moved.parts![0].chords, ['Gb', 'Abm', 'Gb', 'Ab']);
+});
+
+test('a doubtful but clear best shift says it is likely, and why it doubts', () => {
+  // One short chord line against a longer chart: +4 leads every other shift, but the fit stays below 0.7.
+  const p = plausibility(DEB_CHART, sheet('', [['Ab', 'Gb', 'Eb', 'Ab']]));
+  assert.equal(p.verdict, 'twijfelachtig');
+  assert.ok(p.lean);
+  assert.equal(p.shift, 4);
+  assert.match(p.text, /^Waarschijnlijk omgezet met \+4 \(twijfel: weinig akkoorden om mee te vergelijken\)\. Waarschijnlijk geschreven met capo 4, of 8 halve tonen lager gestemd \(Ab-standaard of Drop Gb\); omgezet met \+4 halve tonen naar Ab\.$/);
+});
+
 // Pinned: every verdict on the fixtures, so a change to the weights shows here.
 const gold = join(dirname(fileURLToPath(import.meta.url)), '../../../testdata/songs/plausible.golden.json');
 test('golden: verdicts, shifts and scores on the fixtures', () => {
@@ -117,6 +159,8 @@ test('golden: verdicts, shifts and scores on the fixtures', () => {
   const cases: Record<string, [Progression, string]> = {
     'production shape: Abm power chords vs D/E chart': [DE_CHART, POWER_SHEET],
     'production shape, key only': [DE_CHART, sheet('Abm', [])],
+    'production shape with tabs: Abm chord line and power-chord staff vs D/E/B chart': [DEB_CHART, TAB_SHEET],
+    'few chords, clear best shift': [DEB_CHART, sheet('', [['Ab', 'Gb', 'Eb', 'Ab']])],
   };
   const out: Record<string, unknown> = {};
   for (const [name, [c, body]] of Object.entries(cases)) out[name] = pick(plausibility(c, body));
@@ -134,4 +178,4 @@ test('golden: verdicts, shifts and scores on the fixtures', () => {
   if (process.env.UPDATE || !existsSync(gold)) writeFileSync(gold, got);
   assert.equal(got, readFileSync(gold, 'utf8'), 'plausible.golden.json differs (UPDATE=1 to accept a deliberate change)');
 });
-const pick = (p: ReturnType<typeof plausibility>) => ({ verdict: p.verdict, shift: p.shift, cause: p.cause, score: p.score, own: p.own, chartKey: p.chartKey, text: p.text });
+const pick = (p: ReturnType<typeof plausibility>) => ({ verdict: p.verdict, shift: p.shift, cause: p.cause, score: p.score, lean: p.lean, match: p.match, own: p.own, chartKey: p.chartKey, text: p.text });
