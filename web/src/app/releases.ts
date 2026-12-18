@@ -205,7 +205,7 @@ export async function showRelease(main: HTMLElement, band: number, id: number) {
         ${x.public_url && x.mine ? `<label class="dlgf" id="relEmbed"><span class="small">Insluiten op jullie eigen site</span><textarea readonly rows="3" class="small">${esc(embedCode(x))}</textarea></label>` : ''}
         <p class="row">${x.download ? `<a class="btn sm" href="${esc(bp(x.download))}" download>${icon('download')} Downloaden</a>` : ''}
           ${x.followed !== undefined ? followButton('band', x.band, x.followed, x.band_name) : ''}
-          ${x.mine ? `<a class="btn sm" href="/band#uitgaven">${icon('pencil')} Bewerken of intrekken</a>` : reportButton('release', x.id).replace('class="ctxi"', 'class="sm"')}</p>
+          ${x.mine ? `<a class="btn sm" href="/band/bandpagina#uitgaven">${icon('pencil')} Bewerken of intrekken</a>` : reportButton('release', x.id).replace('class="ctxi"', 'class="sm"')}</p>
       </div>
     </div>`;
 }

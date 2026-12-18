@@ -1041,7 +1041,7 @@ function playerHtml(r: Rec) {
   } else if (r.take) {
     more.push(`<button class="sm" data-a="export">${icon('download')} Downloaden</button>`);
     if (r.visibility === 'band' && tier() === 'lid') {
-      more.push(r.release ? `<a class="btn sm" id="rReleased" href="/band#uitgaven" data-tip="Deze take is uitgebracht: bewerken of intrekken onder Band, Profiel">${icon('send')} Uitgebracht</a>`
+      more.push(r.release ? `<a class="btn sm" id="rReleased" href="/band/bandpagina#uitgaven" data-tip="Deze take is uitgebracht: bewerken of intrekken onder Band → Bandpagina">${icon('send')} Uitgebracht</a>`
         : `<button class="sm" data-a="release" data-tip="Een eigen pagina met hoes, titel en toelichting, voor jullie aanhang of iedereen die is ingelogd">${icon('send')} Uitbrengen…</button>`);
       if (!r.band_page) more.push(`<button class="sm" data-a="bpadd" data-tip="Andere bands op deze server (ingelogd) kunnen hem afspelen op jullie bandpagina">${icon('globe')} Op de bandpagina zetten</button>`);
       else {

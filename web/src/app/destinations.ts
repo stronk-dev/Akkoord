@@ -40,10 +40,10 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'plan') return '/band/instellingen#plan';
   if (n.kind === 'invaller') return '/band/leden';
   if ((n.kind === 'reply' || n.kind === 'mention') && n.page && /^\/scene\/bands\/\d+\/bericht\/\d+$/.test(n.page)) return n.page;
-  if (n.kind === 'release') return n.page && /^\/scene\/bands\/\d+\/r\/\d+$/.test(n.page) ? n.page : '/band#uitgaven';
+  if (n.kind === 'release') return n.page && /^\/scene\/bands\/\d+\/r\/\d+$/.test(n.page) ? n.page : '/band/bandpagina#uitgaven';
   if (n.kind === 'opheffen') return '/band/instellingen#opheffen';
   if (n.kind === 'plein') return n.what === 'admin' ? '/beheer?tab=moderatie&view=pleinen' : n.plein ? '/overleg/plein/' + n.plein : '/overleg/pleinen';
-  if (n.kind === 'approval') return (n.one_lid ? '/band/instellingen' : '/band/leden') + request;
+  if (n.kind === 'approval') return n.one_lid ? '/band/instellingen' + request + '#toegang' : '/band/leden' + request;
   if (n.kind === 'connect') return '/scene/bands';
   if (n.kind === 'space' && n.space) return '/overleg/ruimte/' + n.space;
   if (n.kind === 'judge' && n.night) return '/opnames/sessie/' + encodeURIComponent(n.night) + '?beoordelen=1';

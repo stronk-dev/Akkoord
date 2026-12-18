@@ -1,4 +1,4 @@
-// The band page (DESIGN §6.6): Band → Profiel, under the members. A lid sets
+// The band page (DESIGN §6.6): Band → Bandpagina → Op de bandpagina (UX §4ad). A lid sets
 // region, genres and links (plain links, never fetched or embedded), picks
 // confirmed gigs for it, and may switch on the public page at /p/{slug} (off
 // by default) with exactly what it shows. Takes: the editor lists only the
@@ -42,7 +42,7 @@ export async function showBandPage(el: HTMLElement) {
   const request = ++pageRead, who = owner();
   const [r] = await Promise.all([api<Doc>('GET', '/api/band/page', undefined, true), loadRegions()]);
   if (request !== pageRead || who !== owner() || !el.isConnected) return;
-  if (!r.ok) { el.innerHTML = ''; doc = null; fillFacts(); return }
+  if (!r.ok) { el.innerHTML = ''; doc = null; fillFacts(); fillState(); return }
   // A visibility toggle must not wipe a separate profile draft, including
   // edits made while the refresh was in flight. Never carry it across bands.
   const draft = el.querySelector<HTMLFormElement>('#bpForm');
@@ -52,6 +52,32 @@ export async function showBandPage(el: HTMLElement) {
     el.querySelector('#bpForm')?.replaceWith(draft);
   }
   fillFacts();
+  fillState();
+}
+
+/** The line at the top of Band → Bandpagina: public at its address, or only for signed-in bands. */
+export function fillState() {
+  const slot = document.getElementById('bpState');
+  if (!slot) return;
+  const d = doc, on = !!d?.page.public.on && !!d.public_url;
+  const h = !d ? '' : on
+    ? `${icon('globe')} <span>Openbaar op <b>${esc(d.public_url!)}</b></span> · <a href="${esc(d.public_url!)}" target="_blank" rel="noopener" data-band-link>Bekijken</a> · <button type="button" class="sm" data-bp="copy">${icon('copy')} Link kopiëren</button>`
+    : `${icon('lock')} <span>Alleen voor ingelogde bands op deze server.</span>`;
+  if (slot.dataset.html !== h) { slot.dataset.html = h; slot.innerHTML = h }
+  slot.hidden = !h;
+  slot.dataset.on = String(on);
+  slot.onclick = e => { if ((e.target as HTMLElement).closest('[data-bp=copy]')) void copyLink(slot) };
+}
+
+async function copyLink(el: HTMLElement) {
+  if (!doc?.public_url) return;
+  const link = location.origin + doc.public_url;
+  if (await copy(link)) toast('Link naar de bandpagina gekopieerd.');
+  else {
+    const node = el.querySelector('#bpUrl .small, b');
+    if (node) window.getSelection()?.selectAllChildren(node);
+    toast('Kopieer de geselecteerde link.');
+  }
 }
 
 /** The band header's slot: region, genres and links. */
@@ -83,7 +109,7 @@ function draw(el: HTMLElement) {
         <span class="small">${esc(location.origin + d.public_url)}</span>` : ''}</div>
       <fieldset class="bpshow"><legend class="small">Wat staat erop</legend>${SHOW.map(([k, l]) => `<label class="check"><input type="checkbox" data-show="${k}"${p.public[k] ? ' checked' : ''}${lid ? '' : ' disabled'}><span>${esc(l)}</span></label>`).join('')}
         <label class="check"><input type="checkbox" data-show="indexable"${p.public.indexable ? ' checked' : ''}${lid ? '' : ' disabled'}><span>Vindbaar voor zoekmachines<span class="small">Uit: de pagina vraagt zoekmachines hem over te slaan.</span></span></label></fieldset>` : ''}`;
-  el.innerHTML = `<h3>${icon('globe')} Bandpagina</h3>
+  el.innerHTML = `<h3 id="opdebandpagina">${icon('globe')} Op de bandpagina</h3>
     <p class="small">Wat andere bands op deze server zien als jullie in de bandgids staan of een ruimte delen. ${lid ? '' : 'Alleen leden passen dit aan.'}</p>
     <form id="bpForm" data-owner="${owner()}" class="form">
       <div class="field-pair">
@@ -111,7 +137,7 @@ async function savePage(patch: Partial<Page> & { public?: PublicPage }) {
 }
 
 /** Switch the band's public page on (a lid, from the release dialog): the
- *  same PUT as the switch in Band → Profiel. Resolves the page's slug, or ''
+ *  same PUT as the switch in Band → Bandpagina. Resolves the page's slug, or ''
  *  with a toast when it could not. */
 export async function publicPageOn(): Promise<string> {
   const r = await api<Doc>('GET', '/api/band/page', undefined, true);
@@ -171,16 +197,7 @@ export function initBandPage(el: HTMLElement) {
     }
   });
   el.addEventListener('click', async e => {
-    if ((e.target as HTMLElement).closest('[data-bp=copy]') && doc?.public_url) {
-      const link = location.origin + doc.public_url;
-      if (await copy(link)) toast('Link naar de bandpagina gekopieerd.');
-      else {
-        const node = el.querySelector('#bpUrl .small');
-        if (node) window.getSelection()?.selectAllChildren(node);
-        toast('Kopieer de geselecteerde link.');
-      }
-      return;
-    }
+    if ((e.target as HTMLElement).closest('[data-bp=copy]') && doc?.public_url) { await copyLink(el); return }
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-bp=tpick],[data-bp=tbands],[data-bp=tpub],[data-bp=tdel]');
     if (!b || !doc || b.disabled) return;
     e.preventDefault();

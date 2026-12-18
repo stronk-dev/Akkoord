@@ -62,7 +62,7 @@ Repeteren
 export async function startDeparture(member: number, name: string) {
   const r = await api<Departure>('POST', '/api/departures', { member });
   if (!r.ok) {
-    toast(r.j?.last_lid ? 'De band houdt minstens één lid. Wil de band stoppen? Laat de band dan rusten (Bandinstellingen).'
+    toast(r.j?.last_lid ? 'De band houdt minstens één lid. Wil de band stoppen? Laat de band dan rusten (Band → Instellingen → Ingrijpend).'
       : r.status === 400 ? `${name} is geen lid of invaller.` : r.j?.done ? `${name} heeft al afscheid genomen.` : 'Starten lukte niet.', 6000, 'shake');
     return;
   }

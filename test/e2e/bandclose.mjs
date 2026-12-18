@@ -28,7 +28,7 @@ const SHOTS = process.env.E2E_SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const shot = async (p, name) => { if (SHOTS) await p.shot(`${SHOTS}/bandclose-${name}.png`) };
 const fits = (p, w) => p.ev(`return document.documentElement.scrollWidth<=${w}`);
-const settings = async p => { await p.go('/band/instellingen'); await p.until(`return !!document.getElementById('closeBox')`) };
+const settings = async p => { await p.go('/band/instellingen#opheffen'); await p.until(`return !!document.getElementById('closeBox')`) };
 const bar = p => p.ev(`const b=document.getElementById('bandPausedBar');return b&&!b.hidden?b.textContent:''`);
 
 try {
@@ -64,7 +64,7 @@ try {
   for (const w of [1440, 390]) {
     await A.size(w, w === 390 ? 844 : 900);
     await settings(A);
-    check(await A.until(`return document.getElementById('closeH')?.textContent==='Band opheffen'`), `${w}: Bandinstellingen has Band opheffen`);
+    check(await A.until(`return document.getElementById('closeH')?.textContent==='Band opheffen'`), `${w}: Band → Instellingen → Ingrijpend has Band opheffen`);
     check(await A.ev(`const t=document.getElementById('closeWhat').textContent;return t.includes('30 dagen')&&t.includes('Leden en invallers')&&t.includes('Aanhang')&&t.includes('Wolven en Vossen')&&t.includes('Gesprekken')`), `${w}: it says what happens to lids, invallers, aanhang, the shared space and Gesprekken`);
     check(await A.ev(`return document.getElementById('closeGo').disabled&&document.getElementById('closeExported').textContent.includes('Nog niet')`), `${w}: proposing waits for the export`);
     await A.ev(`document.getElementById('closeWhat').open=true;document.getElementById('closeBox').scrollIntoView()`);

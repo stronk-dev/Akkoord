@@ -514,7 +514,7 @@ function drawPlans(body:HTMLElement) {
         <label class="field"><span>Respijt na einddatum (dagen)</span><input type="number" name="grace_days" min="0" max="365" required value="${c.plan_grace_days}"></label>
         <button class="sm">Opslaan</button></form>
       <p class="small">Opslag is het totaal van opnames, partijen en media. Nul betekent geen extra limiet van het plan. Limieten en uitgeschakelde functies van de server blijven gelden. Automatische partijen volgen de selectie onder Server.
-        Bands zien hun plan, de beschrijving en hun gebruik onder Bandinstellingen. Akkoord toont geen prijzen: zet eventuele voorwaarden zelf in de beschrijving.
+        Bands zien hun plan, de beschrijving en hun gebruik onder Band → Instellingen → Plan en gebruik. Akkoord toont geen prijzen: zet eventuele voorwaarden zelf in de beschrijving.
         Loopt de einddatum van een band af, dan werkt alles nog tijdens het respijt. Daarna gaat de band terug naar Basis. Er wordt niets verwijderd of op slot gezet.</p>
       ${ov!.ceilings.live?'':'<p class="small" data-live-later>Live uitzenden komt later. Bands zien het pas als het op deze server werkt.</p>'}
       <div class="admtable">${ov!.plans.map(p => planRow(p)).join('')}${planRow({ key: '', label: '', max_members: 0, storage_mb: 0, media_mb: 0, may_invite: true, may_public: true, bands: 0, rev:0, parts:'off', max_file_mb:0, video:false, alignment:false, live:false, description:'', offered:true })}</div></section>`;

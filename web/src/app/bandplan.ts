@@ -1,4 +1,4 @@
-// Bandinstellingen → Plan en gebruik (DESIGN §6.4): the band's plan in the
+// Band → Instellingen → Plan en gebruik (DESIGN §6.4): the band's plan in the
 // operator's words, what it uses against its limits, which features the
 // plan includes, the plan period, and "Meer nodig?": a request to the
 // operator. Akkoord shows no price; an operator who charges writes the terms
@@ -99,12 +99,18 @@ function request(p: BandPlan) {
     <div class="row"><button class="pri" type="submit">${icon('send')} Aanvragen</button></div></form>`;
 }
 
-export async function bandPlanPane(el: HTMLElement) {
+/** The plan in one line, for the row above the pane: "Basis · 3,2 GB van 20 GB". */
+export function planLine(p: BandPlan) {
+  const nl = (n: number) => size(n).replace('.', ',');
+  return `${p.plan.label} · ${nl(p.storage)}${p.storage_max ? ' van ' + nl(p.storage_max) : ''}`;
+}
+
+export async function bandPlanPane(el: HTMLElement): Promise<BandPlan | null> {
   css();
   const r = await api<BandPlan>('GET', '/api/band/plan', undefined, true);
-  if (!r.ok) { el.hidden = true; return }
+  if (!r.ok) { el.hidden = true; return null }
   const p = r.j;
-  if (el.contains(document.activeElement) && el.querySelector('#bplAsk textarea')?.matches(':focus')) return; // keep a half-typed request
+  if (el.contains(document.activeElement) && el.querySelector('#bplAsk textarea')?.matches(':focus')) return p; // keep a half-typed request
   el.hidden = false;
   const full = p.storage_max > 0 && p.storage >= p.storage_max;
   const near = [[p.storage, p.storage_max], [p.media, p.media_max], [p.members, p.max_members]].some(([u, m]) => m > 0 && u >= m * 0.8);
@@ -140,4 +146,5 @@ export async function bandPlanPane(el: HTMLElement) {
     const res = await api('DELETE', '/api/band/plan/request');
     if (res.ok) { toast('Ingetrokken.'); bandPlanPane(el) } else toast('Intrekken lukte niet.', 5000, 'shake');
   }));
+  return p;
 }

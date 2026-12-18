@@ -114,7 +114,7 @@ try {
   check(await B.until(`return document.getElementById('who').textContent.includes('Bas')`, 9000), 'approval: applicant joins');
   await B.size(1280, 900);
   await A.send('Page.bringToFront');
-  await A.go('/band/instellingen');
+  await A.go('/band/leden#uitnodigen');
   await A.until(`return !!document.querySelector('#activeLinks [data-revoke]')`);
   // Right click on a link: revoke from the menu, then confirm on the button.
   const [lx, ly] = await A.ev(`const g=document.querySelector('#activeLinks .grant');g.scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,50));const r=g.getBoundingClientRect();return [r.x+20,r.y+10]`);
@@ -134,7 +134,7 @@ try {
     await B.ev(`return document.getElementById('bGallery')?.textContent`));
   check(await B.ev(`return [...document.querySelectorAll('#bGallery .mcard')].every(x=>x.querySelector('.badge')?.textContent==='nieuw')`), 'gallery: new members marked nieuw');
   check(await B.until(`return !!document.querySelector('#bGallery .mcard .ondot')`), 'gallery: online presence');
-  check(await B.ev(`return document.querySelector('#bTabs a.on')?.dataset.tab==='profiel'&&[...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()==='profiel,leden,pot,podium,spullen,instellingen'`), 'band: six tabs, Profiel / Leden / Pot / Podium / Spullen / Bandinstellingen', await B.ev(`return [...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()`));
+  check(await B.ev(`return document.querySelector('#bTabs a.on')?.dataset.tab==='overzicht'&&[...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()==='overzicht,leden,bandpagina,pot,podium,spullen,instellingen'`), 'band: seven tabs, Overzicht / Leden / Bandpagina / Pot / Podium / Spullen / Instellingen', await B.ev(`return [...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()`));
   // The band tabs (16 Dec): never cut off. At each width every tab is wholly inside the bar, or the bar
   // scrolls (fading at the edge that has more) with the current tab in view; no tab is wider than its label.
   const tabsFit = w => B.ev(`await new Promise(r=>setTimeout(r,250));const n=document.getElementById('bTabs'),nb=n.getBoundingClientRect(),as=[...n.querySelectorAll('a')];
@@ -147,13 +147,12 @@ try {
     for (const t of ['/band/instellingen', '/band/spullen', '/band']) {
       await B.go(t);
       const f = await tabsFit(w);
-      check(f && !f.clipped.length && !f.outside.length && f.onIn && f.fade && f.page, `band tabs: six tabs, none cut off at ${w}px (${t})`, f);
+      check(f && !f.clipped.length && !f.outside.length && f.onIn && f.fade && f.page, `band tabs: seven tabs, none cut off at ${w}px (${t})`, f);
       if (process.env.E2E_SHOTS && (w === 390 || w === 1366)) await B.shot(`${process.env.E2E_SHOTS}/bandtabs-${w}${t === '/band' ? '' : '-' + t.split('/').pop()}.png`);
     }
   }
-  check(await B.ev(`const a=document.querySelector('#bTabs a[data-tab=instellingen]');return a.getAttribute('aria-label')==='Bandinstellingen'&&getComputedStyle(a.querySelector('.tlong')).display!=='none'`), 'band tabs: Bandinstellingen in full on a wide screen');
+  check(await B.ev(`const a=document.querySelector('#bTabs a[data-tab=instellingen]');return a.getAttribute('aria-label')==='Bandinstellingen'&&a.textContent.trim()==='Instellingen'`), 'band tabs: "Instellingen", read out as Bandinstellingen');
   await B.size(390, 844); await B.go('/band');
-  check(await B.ev(`return getComputedStyle(document.querySelector('#bTabs .tshort')).display!=='none'&&getComputedStyle(document.querySelector('#bTabs .tlong')).display==='none'`), 'band tabs: "Instellingen" on a phone');
   // The old tabs land on their sections: the parent tab, the new URL with an anchor, scrolled there.
   for (const [old, to, sec] of [['/band/kroniek', '/band', 'kroniek'], ['/band/afspraken', '/band/leden', 'afspraken'], ['/band/leerlijst', '/band/leden', 'leerlijst']]) {
     await B.go(old);
@@ -161,11 +160,49 @@ try {
     const at = `const s=document.getElementById('${sec}'),v=document.getElementById('vBand');if(!s||s.hidden||!s.querySelector('.bpane')?.childElementCount)return null;const t=s.getBoundingClientRect().top-v.getBoundingClientRect().top;
       return {path:location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''),hash:location.hash,tab:document.querySelector('#bTabs a.on')?.dataset.tab,top:Math.round(t),st:Math.round(v.scrollTop),max:v.scrollHeight-v.clientHeight,scrolled:t>=-2&&(t<200||v.scrollTop>=v.scrollHeight-v.clientHeight-2)}`; // at the top, or the page ends below it
     const r = await B.until(`const r=await (async()=>{${at}})();return r?.scrolled?r:null`, 8000) || await B.ev(at);
-    check(r && r.path === to && r.hash === '#' + sec && r.tab === (to === '/band' ? 'profiel' : 'leden') && r.scrolled, `band tabs: ${old} opens ${to}#${sec}, scrolled to the section`, r);
+    check(r && r.path === to && r.hash === '#' + sec && r.tab === (to === '/band' ? 'overzicht' : 'leden') && r.scrolled, `band tabs: ${old} opens ${to}#${sec}, scrolled to the section`, r);
   }
   await B.go('/band/podiumplan');
   check(await B.until(`return location.pathname.endsWith('/band/podium')&&document.querySelector('#bTabs a.on')?.dataset.tab==='podium'&&!!document.querySelector('#bPodium #bPlot:not([hidden])')`), 'band tabs: /band/podiumplan is the Podium tab');
   check(await B.ev(`return !!document.querySelector('#kroniek')?.hidden&&!document.getElementById('bTabs').hidden`), 'band tabs: Podium keeps the tab bar, the other sections hide');
+
+  // U40d (UX §4ad): Bandpagina holds everything others see, Leden starts with what waits,
+  // Instellingen is the row pattern of Ik in five groups. B is a lid, on a phone first.
+  const rel = `location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
+  const fitsNow = `document.scrollingElement.scrollWidth<=innerWidth+1`;
+  await B.go('/band#bPageBox');
+  check(await B.until(`return ${rel}==='/band/bandpagina'&&document.querySelector('#bTabs a.on')?.dataset.tab==='bandpagina'&&!document.getElementById('bPageBox').hidden`), 'bandpagina: the old /band#bPageBox opens the Bandpagina tab');
+  const bp = await B.until(`const s=document.getElementById('bpState');if(!s||s.hidden||!document.getElementById('opdebandpagina'))return null;
+    const order=['bpState','overdeband','bPageBox','uitgaven','gevonden'].map(id=>document.getElementById(id));
+    return {state:s.textContent.trim(),edit:!!document.querySelector('#overdeband [data-b=edit]'),order:order.every((e,i)=>!i||order[i-1].compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING),
+      gids:!!document.querySelector('#gevonden #bGids'),fits:${fitsNow}}`, 8000);
+  check(bp && /Alleen voor ingelogde bands/.test(bp.state) && bp.edit && bp.order && bp.gids && bp.fits, 'bandpagina (390): state line, Over de band, Op de bandpagina, Uitgaven, Gevonden worden, in that order, fitting', bp);
+  await B.go('/band/instellingen#bandgids');
+  check(await B.until(`return ${rel}==='/band/bandpagina'&&!!document.querySelector('#gevonden #tProfile [name=listed]')`, 8000), 'bandpagina: the old /band/instellingen#bandgids lands on Gevonden worden');
+  if (process.env.E2E_SHOTS) await B.shot(`${process.env.E2E_SHOTS}/bandpagina-390.png`);
+  await B.go('/band/leden');
+  const ln = await B.until(`const g=id=>document.getElementById(id);if(!g('ledenlijst')||!g('activeLinks'))return null;
+    const order=['ledenlijst','uitnodigen','afspraken','leerlijst'].map(g);
+    return {wacht:getComputedStyle(g('wacht')).display,chip:getComputedStyle(document.querySelector('.lnjump a[href$="#wacht"]')).display,chips:[...document.querySelectorAll('.lnjump a')].filter(a=>a.offsetParent).map(a=>a.textContent.trim()),
+      order:order.every((e,i)=>!i||order[i-1].compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING),links:!!g('uitnodigen').contains(g('activeLinks')),
+      toegang:g('lnToegang')?.textContent.includes('Wie uitnodigt, beslist')&&g('lnToegang').querySelector('a')?.getAttribute('href').endsWith('/band/instellingen#toegang'),fits:${fitsNow}}`, 8000);
+  check(ln && ln.wacht === 'none' && ln.chip === 'none' && ln.chips.join() === 'Leden,Uitnodigen en zoeken,Afspraken,Leerlijst' && ln.order && ln.links && ln.toegang && ln.fits,
+    'leden (390): nothing waits so no Wacht op jullie; chips to Leden, Uitnodigen en zoeken, Afspraken, Leerlijst; active links under Uitnodigen; a Toegang line', ln);
+  await B.go('/band/instellingen');
+  const set = await B.until(`const j=[...document.querySelectorAll('#bJump a')];if(!j.length)return null;return {jump:j.filter(a=>a.offsetParent).map(a=>a.dataset.jump).join(),groups:[...document.querySelectorAll('#bGroups .sgroup')].filter(g=>g.offsetParent).length,fits:${fitsNow}}`);
+  check(set && set.jump === 'band,toegang,plan,gegevens,ingrijpend' && set.groups === 0 && set.fits, 'instellingen (390): a list of five groups, Ingrijpend last', set);
+  await B.click('#bJump a[data-jump=toegang]');
+  check(await B.until(`const g=[...document.querySelectorAll('#bGroups .sgroup')].filter(g=>g.offsetParent).map(g=>g.dataset.group);return location.hash==='#toegang'&&g.join()==='toegang'&&!document.querySelector('#bJump').offsetParent&&!!document.querySelector('[data-row=nieuweleden] .srv')?.textContent.includes('Wie uitnodigt')`), 'instellingen (390): Toegang opens as its own page, with its current value');
+  await B.click('#bGroups .sgroup[data-group=toegang] .sgback');
+  check(await B.until(`return !location.hash&&!!document.querySelector('#bJump').offsetParent`), 'instellingen (390): back to the list of groups');
+  await B.size(1280, 900); await B.go('/band/instellingen');
+  const wide = await B.until(`const g=[...document.querySelectorAll('#bGroups .sgroup')].filter(g=>g.offsetParent);const v=document.getElementById('bPlanVal')?.textContent.trim();if(g.length<5||!v||v==='…')return null;
+    return {groups:g.map(x=>x.dataset.group).join(),jump:!!document.getElementById('bJump').offsetParent,danger:g.at(-1).classList.contains('sgdanger'),plan:v,folded:document.querySelector('[data-row=plan] .sred').hidden,export:!!document.querySelector('[data-row=exporteren] #bExport'),code:!!document.querySelector('#bConf #codeForm')}`, 8000);
+  check(wide && wide.groups === 'band,toegang,plan,gegevens,ingrijpend' && !wide.jump && wide.danger && / · [0-9]/.test(wide.plan) && wide.folded && wide.export && !wide.code,
+    'instellingen (1280): five groups without a jump list, Ingrijpend last; Plan folded behind "{plan} · {used}"; Exporteren; no Code of link invoeren', wide);
+  if (process.env.E2E_SHOTS) await B.shot(`${process.env.E2E_SHOTS}/bandinstellingen-1280.png`);
+  await B.go('/band/instellingen#plan');
+  check(await B.until(`const r=document.querySelector('[data-row=plan]');return r&&!r.querySelector('.sred').hidden&&!!r.querySelector('#plan [data-plan-label]')`, 8000), 'instellingen: #plan unfolds Plan en gebruik');
   await B.size(1280, 900); await B.go('/band');
   const [cx, cy] = await B.ev(`const c=[...document.querySelectorAll('#bGallery .mcard')].find(x=>x.textContent.includes('Anna'));c.scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,50));const r=c.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`);
   for (const type of ['mousePressed', 'mouseReleased']) await B.send('Input.dispatchMouseEvent', { type, x: cx, y: cy, button: 'right', buttons: 2, clickCount: 1 });
@@ -310,7 +347,7 @@ try {
   check(await C.until(`return document.getElementById('inbT').textContent.includes('Ben jij anna?')`), 'join: same name warns', await C.text('#inbT'));
   await C.ev(`[...document.querySelectorAll('#inbA button')].find(b=>b.textContent==='Niet nu').click()`);
   check(await C.ev(`return (await fetch('/api/me')).status`) === 401, 'join: warning did not log in');
-  await A.go('/band/instellingen');
+  await A.go('/band/leden#uitnodigen');
   await A.until(`return !!document.querySelector('[data-revoke]')`);
   await A.click('[data-revoke]'); await A.click('[data-revoke]');
   await A.until(`return !document.querySelector('[data-revoke]')`);
@@ -404,8 +441,8 @@ try {
   await A.send('Page.bringToFront');
   await A.click('[data-set=lefty][data-v="false"]');
 
-  // Band profile: bio and logo (any member), band name under Bandinstellingen; B sees it.
-  await A.go('/band');
+  // Band profile: bio and logo (any member) under Bandpagina → Over de band, band name under Instellingen → Band; B sees it.
+  await A.go('/band/bandpagina');
   await A.click('[data-b=edit]');
   await A.ev(`document.getElementById('bBio').value='Wij spelen op vrijdag.\\nVooral eigen werk.'`);
   await A.ev(`const c=document.createElement('canvas');c.width=500;c.height=300;const g=c.getContext('2d');g.fillStyle='#1f45c7';g.fillRect(0,0,500,300);
@@ -426,7 +463,8 @@ try {
   await A.ev(`document.getElementById('bEdit').requestSubmit()`);
   check(await A.until(`return document.querySelector('.bhead .bbio')?.textContent==='Wij spelen op vrijdag.\\nVooral eigen werk.'&&!document.getElementById('bEdit')`), 'band profile: bio saved',
     await A.ev(`return document.querySelector('.bhead')?.textContent`));
-  await A.go('/band/instellingen');
+  await A.go('/band/instellingen#bandnaam');
+  check(await A.until(`const r=document.querySelector('[data-row=bandnaam]');return r&&!r.querySelector('.sred').hidden&&r.querySelector('.srv').textContent.trim().startsWith('Testband')`), 'band settings: #bandnaam unfolds the Bandnaam row with the name as its value');
   await A.type('#bNameIn', 'Testband Plus');
   check(await A.until(`return document.getElementById('bandBtn').textContent.includes('Testband Plus')&&document.getElementById('bName').textContent==='Testband Plus'`), 'band settings: rename shows in the header');
   await B.send('Page.bringToFront'); await B.go('/band');

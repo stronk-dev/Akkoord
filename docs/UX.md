@@ -576,41 +576,54 @@ link to the shared space.
   preview) with the grips as that section's picks; in the editor *+ Sectie →
   Uit collectie…* inserts such a section through the text.
 
-**Band** — the band's profile (Dec 2026).
-Designed to change (§4ad, U40): *Overzicht* first, a *Bandpagina* tab for
-everything others see, and Instellingen in groups with *Ingrijpend* last.
-Until U40d and U40e land, this is what is built.
+**Band** — the band as a whole (Dec 2026).
+Since U40d (§4ad): *Overzicht* first, a *Bandpagina* tab for everything
+others see, Leden starting with *Wacht op jullie*, and Instellingen in
+groups with *Ingrijpend* last. U40e turns Overzicht into tiles; until then it
+holds *Statistiek*, the gallery and the Kroniek.
 - Header on every tab: logo or photo (same upload pipeline and limits as
   avatars; without one, the band's initials on a colour), name, short bio,
   member count. A hidden `data-slot="directory"` takes city, style and
   "vindbaar in de bandgids" from the directory branch.
-- **Profiel** (`/band`): *Profiel bewerken* (logo, bio; any member; the logo row
+- **Overzicht** (`/band`): *Statistiek*, the members gallery and the Kroniek.
+- **Bandpagina** (`/band/bandpagina`): a state line ("Openbaar op /p/… ·
+  Bekijken · Link kopiëren", or "Alleen voor ingelogde bands op deze
+  server"), then *Over de band*, *Op de bandpagina* (§4ad), *Uitgaven* (lid)
+  and *Gevonden worden* (bandgids, Repertoire-overlap, Boekbaar). *Over de
+  band* has *Bewerken* (logo, bio; any member; the logo row
   has *Logo of foto kiezen*, *Foto maken* with the back camera
   (`capture="environment"`) or the webcam window titled *Bandfoto maken*, not
   mirrored, and *Weghalen*; a new logo shows in the form at once, the bio
-  being typed stays), *Statistiek*,
-  and the members gallery: avatar, name, roles, a green dot when they have
+  being typed stays).
+  The members gallery on Overzicht: avatar, name, roles, a green dot when they have
   Akkoord open (presence), *nieuw* for the first 14 days. Click a card for the
-  member's card in the inspector. Overleg is still listed here until it gets
-  its own rail item (other branch).
-- **Leden** (`/band/leden`): pending requests (compare the four digits, then
+  member's card in the inspector.
+- **Leden** (`/band/leden`): a row of jump buttons (*Wacht op jullie*, *Leden*,
+  *Uitnodigen en zoeken*, *Afspraken*, *Leerlijst*), then *Wacht op jullie*
+  (omitted when empty): departures, In memoriam asks, pending requests (compare the four digits, then
   *Toelaten*; the request names the tier), *Wacht op goedkeuring* (a tier that
   needs a second lid: *Goedkeuren* / *Afwijzen*, or *Intrekken* for who asked),
   the member list with roles, online state and the tier (a select for lids, a
   pill otherwise, "→ invaller?" while a raise waits), *Uitnodigen als* (Lid /
   Invaller / Aanhang, each with one line of what it means) and
-  *Uitnodigingslink*, remove (two clicks, lids only). The tab shows the number
+  *Uitnodigingslink* under *Uitnodigen en zoeken*, with *Actieve links*
+  (revoke), *Iemand zoeken* and one line "Wie laat iemand toe: … · Wijzigen"
+  to Instellingen → Toegang; remove (two clicks, lids only). The tab shows the number
   of open requests and approvals. See §4i.
-- **Bandinstellingen** (`/band/instellingen`): band name; for lids
-  **Nieuwe leden en invallers**, two radio cards (each with one line):
+- **Instellingen** (`/band/instellingen`): the row pattern of Ik → Instellingen
+  in five groups: *Band* (the name), *Toegang* (lid), *Plan en gebruik* (lid,
+  the pane behind a row "Basis · 3,2 GB van 20 GB · Wijzigen"), *Je gegevens*
+  (lid, *Exporteren*) and *Ingrijpend* (rusten, then opheffen). No jump list
+  on a wide screen; on a phone the groups are a list, each its own page.
+  Toegang holds **Nieuwe leden en invallers**, two radio cards (each with one line):
   *Wie uitnodigt, beslist* (default: one lid is enough) and *Een tweede lid
   keurt goed* (protects against one hijacked account letting someone in;
   switching back needs a second lid). Choosing the second is immediate;
   choosing the first asks the other lids: a card under the choice shows
   the open request (*Intrekken* for the asker, *Goedkeuren* / *Afwijzen* for
   another lid; its notice opens this page). Leden's invite text follows the
-  setting. Then how invites work, *Actieve links* (revoke), *Code of link
-  invoeren*.
+  setting. *Code of link invoeren* lives in the band chip and on the
+  signed-out Band page.
 - Right click (long press) on a member card or row: *Profiel bekijken*,
   *Naam kopiëren*; for yourself *Mijn profiel en rollen bewerken*; for others
   *Uit de band halen…* (confirmed on the row's button). Roles are only set by
@@ -813,12 +826,11 @@ The rules are in DESIGN §6.5. In the app:
 
 Rules in DESIGN §10.2b. In the app:
 
-- **Band tabs** (designed to change, §4ad: Overzicht, Leden, Bandpagina,
-  Pot, Podiumplan, Spullen, Instellingen). Today: Profiel, Leden, Pot, Podiumplan, Spullen and
-  Bandinstellingen ("Instellingen" on a phone). Pot and Podiumplan are for
+- **Band tabs** (since U40d, §4ad): Overzicht, Leden, Bandpagina, Pot,
+  Podiumplan, Spullen and Instellingen. Bandpagina, Pot and Podiumplan are for
   lid and invaller. Spullen is for lid only.
   The line-up pages are sections, each with a heading and an
-  anchor: **Kroniek** at the bottom of Profiel (`/band#kroniek`; the latest
+  anchor: **Kroniek** at the bottom of Overzicht (`/band#kroniek`; the latest
   eight entries, *Alles tonen* for the rest), **Bandafspraken** and
   **Leerlijst** on Leden (`/band/leden#afspraken`, `/band/leden#leerlijst`;
   the Leerlijst only when there is one or the viewer is a lid who can make
@@ -3297,6 +3309,10 @@ at 44 px. An unfolded editor sits under its row. The filter searches
 every group and shows each result with its group name.
 
 ### Band → Leden, Bandpagina and Instellingen
+
+Built with U40d (18 Dec 2026). Until U40e, the first tab is a plain
+*Overzicht* with *Statistiek*, the gallery and the Kroniek, and the large
+header stays on every tab.
 
 - **Leden** starts with *Wacht op jullie*: departures, In memoriam asks,
   requests, approvals and reclaims, in today's components. The block is

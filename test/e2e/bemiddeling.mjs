@@ -48,8 +48,8 @@ try {
   cli('set', '-pow-bits', '8');
 
   // ---------- Kees: Boekbaar in Bandinstellingen ----------
-  await K.go('/band/instellingen#boekbaar');
-  check(await K.until(`return !!document.querySelector('#bkForm')`, 8000), 'Bandinstellingen: the Boekbaar section');
+  await K.go('/band/bandpagina#boekbaar');
+  check(await K.until(`return !!document.querySelector('#bkForm')`, 8000), 'Bandpagina → Gevonden worden: the Boekbaar section');
   check(await K.ev(`return !document.querySelector('#bkForm [name=on]').checked&&document.querySelector('[data-slot=boekbaar-settings]').textContent.includes('Standaard staat dit uit')`), 'Boekbaar: off by default, says so');
   await K.ev(`const f=document.getElementById('bkForm');f.elements.on.checked=true;for(const k of ['feest','cafe'])f.querySelector('[name=kinds][value='+k+']').checked=true;
     f.elements.region.value='utrecht';f.elements.min_fee.value='80';f.elements.own_pa.value='150';f.elements.set_length.value='2×45';f.elements.contact.selectedIndex=1;f.requestSubmit()`);
@@ -141,7 +141,7 @@ try {
   check(await O.until(`return !!document.querySelector('.afline[data-party=organisator] .ok')`), 'Olga: her line Bevestigd');
 
   // ---------- Kees: his line on the card (S4) ----------
-  await K.go('/band/instellingen#boekbaar');
+  await K.go('/band/bandpagina#boekbaar');
   check(await K.until(`return !!document.querySelector('#bkAsks [data-card]')`, 8000), 'Boekbaar: the evening with Afspraken van de avond');
   await K.ev(`document.querySelector('#bkAsks [data-card]').click()`);
   check(await K.until(`return !!document.querySelector('#bkAsks .afline.mine [data-confirm]')`), 'the card: his own line to confirm; all lines open');
