@@ -82,8 +82,10 @@ try {
   check(await p.until(`return document.querySelector('${row(kid, 'job:peaks')} input')?.checked&&document.querySelector('${row('app', 'job:peaks')} input')?.checked&&
     document.querySelector('${row('app', 'job:peaks')} select[data-reserve]')?.value==='60'`, 8000), 'Deze server stays ticked with its reserve delay in its own row');
   check(sql(`SELECT mode FROM placement WHERE subject='job:peaks'`) === 'auto', 'the mode follows: auto');
-  check(await p.ev(`const m=s=>document.querySelector('#admOverview tr[data-subject=audio] [data-cell="'+s+'"]')?.dataset.mark;return m('${kid}')==='does'&&m('app')==='reserve'&&
-    document.querySelector('#admOverview tr[data-subject=audio] [data-cell=app]').textContent.includes('reserve na 1 min')`), 'the overview: kelder does it, Deze server is reserve');
+  check(await p.until(`const m=s=>document.querySelector('#admOverview tr[data-subject="job:peaks"] [data-cell="'+s+'"]')?.dataset.mark;return m('${kid}')==='does'&&m('app')==='reserve'&&
+    document.querySelector('#admOverview tr[data-subject="job:peaks"] [data-cell=app]').textContent.includes('reserve na 1 min')&&
+    document.querySelector('#admOverview tr[data-subject="job:proxy"] [data-cell=app]')?.dataset.mark==='does'&&!document.querySelector('#admOverview tr[data-subject=audio]')`),
+    'the overview splits waveforms and listening copies: kelder does waveforms, Deze server is reserve', await p.ev(`return document.querySelector('#admOverview table')?.textContent.replace(/\\s+/g,' ')`));
   check(await p.until(`const t=(${summary.replace('return ', '')});return t.startsWith('Alles in orde.')&&t.includes('kelder maakt golfvormen')&&t.includes('Deze server doet de rest en springt in')`),
     'the summary says what runs where', await p.ev(summary));
   // The reserve delay, in Deze server's row.
@@ -124,8 +126,8 @@ try {
     check(await p.ev(fits), 'the Machines page fits at ' + w);
     if (w === 1440) check(await p.ev(`const t=document.querySelector('#admOverview table');const cs=[...document.querySelectorAll('#admMachineCards>.admcard')].map(c=>c.getBoundingClientRect().top);
       return t.getBoundingClientRect().width>0&&cs.length===2&&Math.abs(cs[0]-cs[1])<2`), 'at 1440: the overview table and the cards side by side');
-    else check(await p.ev(`return document.querySelector('#admOverview table').getBoundingClientRect().width===0&&document.querySelector('#admOverview li[data-subject=audio]')?.textContent.includes('kelder')&&
-      document.querySelector('#admOverview li[data-subject=audio]').textContent.includes('reserve Deze server na 5 min')&&
+    else check(await p.ev(`return document.querySelector('#admOverview table').getBoundingClientRect().width===0&&document.querySelector('#admOverview li[data-subject="job:peaks"]')?.textContent.includes('kelder')&&
+      document.querySelector('#admOverview li[data-subject="job:peaks"]').textContent.includes('reserve Deze server na 5 min')&&
       [...document.querySelectorAll('#admMachineCards .admduty label')].every(l=>l.getBoundingClientRect().height>=44||!l.getBoundingClientRect().width)`),
       'at 390: the overview as a list, rows of 44 px', await p.ev(`return document.querySelector('#admOverview ul')?.textContent`));
     if (shots) {

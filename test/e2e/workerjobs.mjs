@@ -30,7 +30,7 @@ try {
   for (let i = 0; i < 80 && !fresh; i++) { fresh = JSON.parse(cli('list', '-json')).some(m => m.name === 'verwerker' && m.fresh); if (!fresh) await sleep(250) }
   check(fresh, 'the processing machine enrolled and reports in');
   // Nothing runs on it before the operator gives it duties.
-  check(sql(`SELECT count(*) FROM placement_machines`) === '0', 'a new machine has no duties');
+  check(sql(`SELECT count(*) FROM placement_machines WHERE machine_id<>'app'`) === '0', 'a new machine has no duties');
   cli('duty', '-name', 'verwerker', '-add', 'job:peaks,job:proxy,job:short,job:chapter,job:publish');
   const mid = sql(`SELECT id FROM machines WHERE name='verwerker'`);
 

@@ -10,7 +10,7 @@
 import { esc, toast, modal, copy, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { bytes, freeOnDisk } from './units.ts';
-import { cellText, delay, rowStatus, rowTitle, subjectTitles, summaryText, whyText, consequenceText,
+import { cellText, delay, rowStatus, rowTitle, subjectTitle, summaryText, whyText, consequenceText,
   type OvMachine, type OvRow, type Overview } from './machinesview.ts';
 import { typical } from './adminruns.ts';
 
@@ -57,7 +57,7 @@ export const linkedCSS=`
 .admmach dl{display:grid;grid-template-columns:auto minmax(0,1fr);margin:0;gap:6px 12px;line-height:1.45}
 .admmach dd{margin:0;overflow-wrap:anywhere}
 .admmach .admacts{display:flex;gap:8px;flex-wrap:wrap}
-.admmach button{min-height:40px}
+#admMachines button{min-height:40px}
 .admmach ul[data-consequences]{margin:0;padding-left:18px;line-height:1.5}
 #admMachineDlg code{display:block;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);overflow-wrap:anywhere;user-select:all;font-size:13px}
 #admMachineDlg .route{display:grid;gap:4px}
@@ -68,7 +68,7 @@ export const linkedCSS=`
  #admOverview table{display:none}
  #admOverview ul{display:grid}
  .admduty,.admduty label{min-height:44px}
- .admmach button,.admduty select{min-height:44px}
+ #admMachines button,.admduty select{min-height:44px}
 }
 `;
 
@@ -128,7 +128,7 @@ function overview(o:Overview) {
   const mark={does:'●',reserve:'○',can:'○',fixed:'●',no:'–'};
   const group=(g:string)=>o.subjects.filter(s=>s.group===g);
   const rowsFor=(g:string,title:string)=>`<tr class="grp"><th colspan="${ms.length+1}">${title}</th></tr>`+group(g).map(s=>`<tr data-subject="${s.subject}">
-      <th scope="row">${esc(subjectTitles[s.subject]||s.subject)}${s.waiting?` <span class="admpill warn">${s.waiting} wachten</span>`:''}</th>
+      <th scope="row">${esc(subjectTitle(s.subject))}${s.waiting?` <span class="admpill warn">${s.waiting} wachten</span>`:''}</th>
       ${ms.map(m=>{const c=s.cells[m.id]||{mark:'no' as const};return `<td data-cell="${esc(m.id)}" data-mark="${c.mark}">
         <a href="#admMachine-${esc(m.id)}" data-goto="${esc(m.id)}" data-row="${first(s.subject)}"><b aria-hidden="true">${mark[c.mark]}</b> ${esc(cellText(c))}</a></td>`}).join('')}</tr>`).join('');
   // The list at 390: one line per subject, who does it and who is reserve.
@@ -136,7 +136,7 @@ function overview(o:Overview) {
     const by=(k:string)=>ms.filter(m=>s.cells[m.id]?.mark===k);
     const does=[...by('does'),...by('fixed')].map(m=>m.name);
     const res=by('reserve').map(m=>`reserve ${m.name} na ${delay(s.cells[m.id].delay_s||0)}`);
-    return `<li data-subject="${s.subject}"><b>${esc(subjectTitles[s.subject]||s.subject)}</b>: ${esc([does.length?does.join(', '):s.waiting?`wacht (${s.waiting})`:'niemand',...res].join(' · '))}</li>`;
+    return `<li data-subject="${s.subject}"><b>${esc(subjectTitle(s.subject))}</b>: ${esc([does.length?does.join(', '):s.waiting?`wacht (${s.waiting})`:'niemand',...res].join(' · '))}</li>`;
   };
   return `<table><thead><tr><th></th>${ms.map(m=>`<th scope="col">${esc(m.name)}</th>`).join('')}</tr></thead>
       <tbody>${rowsFor('keep','Bewaren')}${rowsFor('make','Maken')}</tbody></table>

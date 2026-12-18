@@ -34,6 +34,9 @@ const kindWords:Record<string,string> = { peaks:'golfvormen', proxy:'luisterkopi
 /** A subject ("audio", "recordings") or one kind ("job:peaks") inside a sentence. */
 const words = (x:string) => x.startsWith('job:') ? kindWords[x.slice(4)]||x.slice(4) : x.startsWith('class:') ? subjectWords[x.slice(6)]||x.slice(6) : subjectWords[x]||x;
 
+/** An overview row's title: a merged subject, or one kind when its kinds are placed apart. */
+export const subjectTitle = (sub:string) => subjectTitles[sub] || rowTitle({subject:sub}, false);
+
 /** A checklist row's title. */
 export function rowTitle(r:Pick<OvRow,'subject'>, builtin:boolean) {
   const t:Record<string,string> = {
@@ -143,7 +146,7 @@ export function summaryText(o:Pick<Overview,'summary'>, now=Date.now()/1000): {l
     const cs = merged(p.consequences);
     return `${p.name} ${state}${since}${cs.length?'; '+cs.join('; '):''}.`;
   });
-  const waiting = s.waiting.map(w => `${subjectTitles[w.subject]||w.subject} wachten (${w.waiting}): geen machine kan ze nu maken.`);
+  const waiting = s.waiting.map(w => `${subjectTitle(w.subject)} wachten (${w.waiting}): geen machine kan ze nu maken.`);
   const does = s.does.map(d => {
     const isKeep = (x:string) => ['recordings','catalogue','media','db'].includes(x) || x.startsWith('class:');
     const keep = d.subjects.filter(isKeep).map(words), make = d.subjects.filter(x => !isKeep(x)).map(words);

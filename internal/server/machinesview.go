@@ -287,8 +287,20 @@ func (s *server) machinesOverview(ctx context.Context) (map[string]any, error) {
 	}
 
 	// The matrix: one row per subject, one cell per active machine.
+	// A merged subject whose kinds are placed differently is shown kind by
+	// kind, so a cell never hides who is reserve for which kind.
 	subjects := []ovSubject{}
 	for _, sub := range overviewSubjects {
+		if len(sub.Rows) > 1 && !samePlacement(out, sub.Rows) {
+			for _, k := range sub.Rows {
+				row := ovSubject{Subject: k, Group: sub.Group, Cells: map[string]ovCell{}}
+				for _, m := range out {
+					row.Cells[m.ID] = cell(m.Rows, []string{k})
+				}
+				subjects = append(subjects, row)
+			}
+			continue
+		}
 		row := ovSubject{Subject: sub.ID, Group: sub.Group, Cells: map[string]ovCell{}}
 		for _, m := range out {
 			row.Cells[m.ID] = cell(m.Rows, sub.Rows)
@@ -359,6 +371,20 @@ func (s *server) machinesOverview(ctx context.Context) (map[string]any, error) {
 	machines := append(out, revoked...)
 	return map[string]any{"listener": listener, "listen": listen, "storage": storage, "summary": sum,
 		"machines": machines, "subjects": subjects, "attention": attention, "remote": remote}, nil
+}
+
+// samePlacement: every kind in rows has the same cell on every machine.
+func samePlacement(ms []ovMachine, rows []string) bool {
+	for _, m := range ms {
+		first := cell(m.Rows, rows[:1])
+		for _, k := range rows[1:] {
+			c := cell(m.Rows, []string{k})
+			if c.Mark != first.Mark || c.Delay != first.Delay {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func anyWorking(ids []string, working func(string) bool) bool {

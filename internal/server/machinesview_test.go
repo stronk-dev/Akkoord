@@ -49,6 +49,15 @@ func (o overviewReply) cell(subject, machine string) ovCell {
 	return ovCell{}
 }
 
+func (o overviewReply) subject(id string) (ovSubject, bool) {
+	for _, s := range o.Subjects {
+		if s.Subject == id {
+			return s, true
+		}
+	}
+	return ovSubject{}, false
+}
+
 // One snapshot for Beheer → Machines: Deze server first as a machine with
 // its rows and the reasons it keeps fixed kinds, a linked machine with the
 // kinds it offers, the matrix with Deze server as reserve, and a pause
@@ -92,6 +101,17 @@ func TestMachinesOverview(t *testing.T) {
 		t.Fatalf("no catalogue folder on kelder: %+v", row)
 	}
 	r.duty(id, "job:peaks", true, 200)
+	o = get()
+	// Waveforms and listening copies placed apart: two rows, not one.
+	if _, ok := o.subject("audio"); ok {
+		t.Fatalf("audio should split while its kinds are placed apart")
+	}
+	if c := o.cell("job:peaks", "app"); c.Mark != "reserve" {
+		t.Fatalf("Deze server is reserve for waveforms: %+v", c)
+	}
+	if c := o.cell("job:proxy", "app"); c.Mark != "does" {
+		t.Fatalf("Deze server makes listening copies: %+v", c)
+	}
 	r.duty(id, "job:proxy", true, 200)
 	o = get()
 	if row, _ := o.row("app", "job:peaks"); !row.Held || row.Reserve != 60 {
