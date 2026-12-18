@@ -268,7 +268,7 @@ Band leader's decision, 16 Dec 2026: Akkoord stays a walled garden for signed-in
 - Unknown, off and refused pages give the same 404. Threats: §6.3's table (scraping, hot-linking, enumeration).
 - Gigs marked *Openbaar* here are also on the server's public agenda `/uitagenda` (§7.0.3), with the band page's region instead of the place.
 
-**The Muzikantkaart.** One per account (`musician_cards`), off by default, edited in Ik → Muzikantkaart (`/ik/muzikantkaart`, `web/src/app/muzikant.ts`): a name, instruments, region (the same list), genres, availability *typed by the person* (nothing from the planner), a short text, and the bands to show (default none; a band the account left disappears). Others see it only signed in, as lid or invaller (`GET /api/muzikanten`), in Bands zoeken → *Muzikanten* and anywhere that calls `musicianCard()`: initials on a colour, and never a band that was not ticked. *Foto tonen* (`show_photo`, migration 0036, off by default) shows the member avatar of the first band shown on the card instead, through `GET /api/muzikanten/{id}/photo` (lid/invaller, not to someone who blocked the person, `private, max-age=300`); never an account-level picture. No counts, no followers.
+**The Muzikantkaart.** One per account (`musician_cards`), off by default, edited in Ik → Muzikantkaart (`/ik/muzikantkaart`, `web/src/app/muzikant.ts`): a name, instruments, region (the same list), genres, availability *typed by the person* (nothing from the planner), a short text, and the bands to show (default none; a band the account left disappears). Others see it only signed in, as lid or invaller (`GET /api/muzikanten`), in Bands zoeken → *Muzikanten* and anywhere that calls `musicianCard()`: initials on a colour, and never a band that was not ticked. *Foto tonen* (`show_photo`, migration 0036, off by default) shows the member avatar of the first band shown on the card instead, through `GET /api/muzikanten/{id}/photo` (lid/invaller, not to someone who blocked the person, `private, max-age=300`); never an account-level picture. Designed 18 Dec 2026 (not built yet): a card can also hold the person's own recordings, releases and posts, be followed, and have an opt-in public page `/muzikant/{slug}` (§7.0.5); the person alone sees the follower total, nobody sees who.
 ### 6.7 Data rights and operator pages (Dec 2026)
 
 Decided 16 Dec 2026 (docs/META.md): *everything stays, only the login goes*; policy pages from the real data flows; Probleem melden to the admin; server health in /beheer.
@@ -433,7 +433,7 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   everyone on that instrument played once. The host attaches published takes of the night
   (`event_takes`); insiders stream them through `…/takes/{rid}/audio` while attached and still a
   published take.
-- **Following** (`band_follows`) is private: no counts anywhere, the band never sees who.
+- **Following** (`band_follows`) is private: the band never sees who. Designed 18 Dec 2026 (§7.0.5): its lids will see the total, nobody else any count.
   The hub agenda (`GET /api/scene/agenda`) lists aanhang/hub events from today, followed bands
   first, with the going count and my status, never the address.
 - **App routes** (the Scene rail item, UX §4n; `web/src/app/sceneview.ts`): `/scene` (agenda),
@@ -550,6 +550,295 @@ feeds), the tick in `web/src/app/scene.ts`.
   and feeds are 404 and the tick is not offered (`public_agenda: false` on the host's event page;
   a PUT keeps the stored value). Under the public pages' rate limiter (60 a client a minute, 1200
   for the server).
+
+### 7.0.5 Releases, posts and following (designed Dec 2026)
+
+Band leader's decisions, 18 Dec 2026 (docs/SOCIAL.md §6, *Publishing and following*): a band
+or a musician publishes a take as a **release** with its own page, writes **posts** on its own
+**channel** that signed-in people answer, and is **followed** by people who are told about
+both, without an algorithm and without public counts. This section is the design; nothing of it
+is built yet. It extends §6.6 (band page, public band page, Muzikantkaart), §7.0.2 (following),
+§10.4–10.5 (moderation, trust, *Melden*), §10.8 (push) and §10.15 (e-mail). The journeys are in
+[PERSONAS.md](PERSONAS.md) §4, *Publishing and following*.
+
+**Words.** The *owner* of a channel is a band (its lids act for it) or one account with a
+Muzikantkaart. A *release* is one published take plus a title, a cover, a note and a date. A
+*post* is a short text by the owner, optionally pointing at a release. A *reply* is a signed-in
+person's answer under a post. A *follower* is an account that ticked *Volgen*.
+
+#### Data model
+
+- **`releases`**: `id`, exactly one of `workspace_id` (band) or `account_id` (musician);
+  exactly one of `recording_id` (a band's published take) or `card_recording_id` (a
+  musician's own recording, below); `title` (≤ 80, defaults to the song's title), `note`
+  (≤ 1000, plain text), `day` (YYYY-MM-DD, defaults to the take's day), `cover`
+  (`none | logo | image`), `audience` (`aanhang | scene | public`; `aanhang` only for a band),
+  `download` (0/1), `own_work` (0/1, copied from the take's *eigen werk* tick at release time and
+  re-read on every request), `state` (`live | withdrawn`), `mod_hidden`, `post_id` (the
+  announcing post), `created_by` (member or account), `created_at`, `updated_at`,
+  `withdrawn_at`. A take has at most one live release (unique index on the live row).
+- **`release_covers`**: one image per release (JPEG, PNG or WebP, sniffed from the bytes, at most
+  2 MB, re-encoded to a 1200 px square JPEG without metadata by the image path the band logo
+  uses; `none` shows initials, `logo` the band's approved logo).
+- **`release_plays`**: `(release_id, week)` → `plays`, `week` an ISO week (`2026-W51`). A play is
+  counted on the audio route when a response serves the start of the file (no `Range`, or one
+  starting at byte 0) and the same client has not been counted for that release in the past
+  hour. The client key lives in memory only (the account id when signed in, else the address,
+  hashed with a salt that changes every hour) and is never written. Rows older than 53 weeks are
+  deleted. No row names a listener.
+- **`card_recordings`**: a musician's own uploads, outside every band: `id`, `account_id`,
+  `name`, `day`, the file fields of `recordings` (`ext`, `mime`, `size`, `received`, `state`
+  `uploading | ready`, `duration`, `peaks_json`), `own_work`, `created_at`. Stored under
+  `recordings/card/` and placed like band recordings (an object of class `recordings`, §9 and
+  TOPOLOGY §11), with the same chunked upload, sniffing, listening copy and waveform jobs. No
+  chapters, takes or sessions: one file is one recording, trimmed with the existing skip editor.
+  Private to the account until released.
+- **Posts reuse the conversation model** (§10). A post is a conversation of kind `post` with the
+  new scope `kanaal`, owned by the band (`conversations.workspace_id`) or the account
+  (`conversations.owner_account`), with a `post_audience` (`aanhang | scene | public`), a
+  `replies` mode (`on | aanhang | off`; `aanhang` only for a band) and an optional `release_id`.
+  Its first message is the post (by a lid, shown as the band, `as_band`, or as "Naam · Band"; on
+  a musician's channel as the person); replies are messages with `parent` = the post. So the
+  composer, edit, delete, unread, live sync, person blocks, *Melden* (kind `message`) and the
+  plein moderator's hide (`hidden_at`) are Overleg's. Cards, mentions of `@iedereen`, reactions
+  and polls are refused in scope `kanaal`. A post is at most 2000 characters (a musician's 500),
+  a reply 500.
+- **`card_follows`**: `(account_id, card_account_id, created_at)`, the musician's twin of
+  `band_follows` (§7.0.2), which is reused as is.
+- **`musician_cards`** gains `public_on`, `public_slug` (fixed the first time it goes on, from
+  the same slug rules as `/p/`), `public_photo` (off), `indexable` (off) and `replies_default`
+  (`off`).
+- **`public_notices`**: signed-out notices (below): `id`, `code` (the reference), `target_kind`
+  (`release | post | page | musician`), `target_id`, `category`, `explanation`, `work` (for
+  *auteursrecht*: which work, and whether the notifier is the rights holder or acts for one),
+  `name`, `contact`, `good_faith_at`, `snapshot_json`, `state` (`open | decided`), `decision`,
+  `decided_at`, `created_at`. Name and contact are deleted 6 months after the decision.
+- **Notices**: `scene_notices` kinds `scene-release` and `scene-post`, one row per follower per
+  owner per day (a second item that day updates the row and its line, it does not add one).
+  `reports` gains the category `auteursrecht` and the kinds `release` and `post`.
+- **Server settings**: `release_covers` (on), `musician_pages` (on), `card_quota_mb` (200),
+  `release_max` (100 live releases per owner). Plans keep `may_public` for bands.
+
+#### Who sees what
+
+The rule lives in one place, `ReleaseVisible(viewer, release)` / `PostVisible`, next to
+`SceneVisible`; a hidden release or post is a 404, as for events.
+
+| viewer | `aanhang` item | `scene` item | `public` item | replies |
+|---|---|---|---|---|
+| lid or invaller of the owning band | yes | yes | yes | read and write; lids hide |
+| aanhang of the owning band | yes | yes | yes | read and write (also when `replies = aanhang`) |
+| anyone else signed in (any band, any tier but wacht; a home without a band counts, §10.2) | no | yes | yes | read and write while `replies = on` |
+| the musician who owns the channel | — | yes | yes | read and hide |
+| someone the owner blocked (person block) or whose band the owning band blocked | no | no | as signed out | no |
+| signed out | no | no | on `/p/` or `/muzikant/` while the page is on | never shown |
+| wacht | no | no | as signed out | no |
+
+- *scene* has the meaning of a `hub` event (§7.0.2): everyone signed in. Being listed in the
+  directory decides only whether the band turns up in Bands zoeken; a scene release of an
+  unlisted band is reached through a follow, a notice or a link.
+- **Never on a release or post**, in any audience: song text, chords text, scat, setlist,
+  session, other takes, the planner, member names other than the author's own "Naam · Band"
+  (and on public pages only names their owners ticked, §6.6), the uploader of the take, play
+  numbers or follower numbers.
+- **Lyrics guard.** A release has no lyrics field and the form offers no scat. When the take's
+  chapter links a song, the server refuses a note or post that contains any line of that song's
+  text of four or more words (case and punctuation folded; 400 `{lyrics: true}`, *Geen
+  songtekst in de toelichting*). The existing warning that sung words are audible stays on
+  *Openbaar*.
+- **The take follows.** A release plays the take as it is now: a re-cut (TAKES J10) shows
+  *Bijgewerkt* on the page and sends nothing. A take withdrawn from the band, deleted or made
+  private withdraws its release (`state = withdrawn`), its feed item and the announcing post.
+
+#### Covers, eigen werk and the operator switch
+
+- *eigen werk* is the take's existing `own_work` tick (migration 0040). `original`, `backing`
+  and `karaoke` recordings are never released, whatever the tick.
+- **Public and download need eigen werk.** The form offers *Iedereen* and *Downloaden
+  toestaan* only when the take is ticked; the server checks it again on every save and every
+  public request (unticking later turns a public release into a scene release and a download
+  off, with a notice to the lids).
+- **A cover** (not ticked) may be released to `aanhang` or `scene`, never `public`, never as a
+  download. The form says why in one sentence and links to the huisregels.
+- **The operator switch** *Covers uitbrengen binnen de server* (`akkoord admin set
+  release_covers off|on`, Beheer → Mededeling en server; audit `release_covers`). Off: a cover
+  reaches at most the band's own aanhang (`aanhang`), and a live `scene` cover release turns
+  into `aanhang` with a notice to the lids. A musician's channel has no aanhang, so with the
+  switch off a musician releases only eigen werk.
+- The huisregels and privacy templates gain lines on covers, public posts, the notice form and
+  that the operator is a hosting service that acts on notices.
+
+#### Routes
+
+Signed in (`auth`; tiers in `tiers.go`: the band writes are `lidOnly`, the musician's under
+`homeRoutes`, the reads in `aanhangRoutes` and `homeRoutes`):
+
+```
+GET    /api/band/releases                       the band's releases, with plays per week (lids)
+POST   /api/band/releases                       {recording, title, note, day, audience, download, replies, post?}
+PUT    /api/band/releases/{id}                  the same fields; {state: withdrawn} = Intrekken
+PUT    /api/band/releases/{id}/cover            image body, or {cover: none|logo}
+GET    /api/band/numbers                        {followers, releases: [{id, weeks: [{week, plays}]}]} (lids)
+POST   /api/band/posts                          {body, audience, replies, release?, as_band}
+PUT    /api/band/posts/{id}                     {body?, replies?}; DELETE removes the post and its replies
+GET    /api/me/opnames, POST /api/me/opnames    a musician's own recordings (chunked upload as /api/recordings)
+PUT    /api/me/opnames/{id}/chunk?offset=, POST /api/me/opnames/{id}/complete, DELETE /api/me/opnames/{id}
+GET    /api/me/releases, POST, PUT /{id}, PUT /{id}/cover     as for a band
+POST   /api/me/posts, PUT /api/me/posts/{id}
+GET    /api/me/numbers                          the musician's own totals
+PUT    /api/me/muzikantkaart/public             {on, indexable, photo}; 403 {refused: server} when off
+GET    /api/directory/{id}/channel?before=      a band's releases and posts the viewer may see, newest first
+GET    /api/muzikanten/{id}/channel?before=     the same for a musician
+GET    /api/releases/{id}                       one release page
+GET    /api/releases/{id}/audio                 the listening copy, Range; counts a play
+GET    /api/releases/{id}/download              the original as a file, only while download and own_work
+GET    /api/releases/{id}/cover
+PUT    /api/scene/follow/{band}                 {on} (exists)
+PUT    /api/muzikanten/{id}/follow              {on}
+POST   /api/posts/{id}/replies/{msg}/hide       {reason}; the owner (lids, or the musician)
+```
+
+Replies are posted through `POST /api/convs/{id}/messages` with `parent`, gated by `mayReach(…,
+"reply")` (blocks and *Bevriezen*; probation does not stop a reply, but its links wait as
+everywhere, `mayReach(…, "link")`). App routes: `/scene/bands/{id}` gains *Kanaal*,
+`/scene/bands/{id}/r/{rid}` (release) and `/scene/bands/{id}/bericht/{pid}` (post);
+`/scene/muzikanten/{id}` with `/r/{rid}` and `/bericht/{pid}`; Band → Profiel gains *Uitgaven*
+and *Berichten*; Ik → Muzikantkaart gains *Opnames*, *Uitgaven*, *Berichten* and *Openbare
+pagina*. A take's menu in Opnames gains *Uitbrengen…* next to *Op de bandpagina*.
+
+Public (the public pages' rate limiter, `html/template`, no script, CSP as §6.6):
+
+```
+GET  /p/{slug}/r/{rid}                 a public release: cover, title, band, date, note, <audio>, share link, embed code
+GET  /p/{slug}/r/{rid}/audio?e=&t=     signed like /take (HMAC, about 6 h), Range, no-store; counts a play
+GET  /p/{slug}/r/{rid}/download?e=&t=  only while download and own_work
+GET  /p/{slug}/r/{rid}/cover
+GET  /p/{slug}/r/{rid}/embed           the player alone for an iframe: frame-ancestors * on this route only
+GET  /p/{slug}/bericht/{pid}           a public post, without replies
+GET  /p/{slug}/feed.rss                RSS 2.0 of public releases (with <enclosure>) and posts
+GET  /muzikant/{slug}…                 the same set for a public musician page
+GET  /melden?u=<path>, POST /melden    the signed-out notice form
+GET  /melden/{code}                    the notice's state by its reference
+```
+
+`/muzikant/` is a server route: the service worker leaves it alone, as `/p/`. Unknown, off,
+withdrawn, hidden and refused items all give the same 404.
+
+#### Following and telling
+
+- **Volgen** is one tap on a band's or musician's card, on a release and on a post
+  (`band_follows`, `card_follows`). Private: the owner sees only the total (below), never who;
+  nobody else sees either. *Niet meer volgen* is one tap on the card and in every notice.
+- **Bell.** A new release or post an account may see, from an owner it follows: one
+  `scene-release` or `scene-post` notice per owner per day ("De Wolven bracht *Nachtbus* uit",
+  "Femke schreef een bericht"). A release with its announcing post is one notice. Edits,
+  re-cuts and replies notify nobody but the post's owner (a reply notifies the owner's lids or
+  the musician as kind `talk`, at most once per post per hour).
+- **Push** (§10.8): a new device kind *volgen* (*Nieuw van wie je volgt*), off by default even
+  when push is on; payload the notice's band or person and its fixed line, never the post text or
+  the release note. Quiet hours 23–9 hold it.
+- **Digest.** *Deze week in de scene* (§7.0.2) gains *Nieuw van wie je volgt*: up to five lines
+  (owner and title), no numbers.
+- **E-mail** (§10.15): *Meldingen per e-mail* gains the kind *volgen*, off by default, only for a
+  confirmed address. The usual rules: unread after 15 minutes, at most one mail per 15 minutes,
+  held between 23:00 and 08:00, the daily cap. The mail carries the owner's name, the fixed line
+  and a link, never the post or note, with `List-Unsubscribe`.
+- **Feeds without an account.** `/p/{slug}/feed.rss` and `/muzikant/{slug}/feed.rss`: RSS 2.0
+  with `atom:link rel=self`, one `<item>` per public release (title, the note, the page link, an
+  `<enclosure>` to a feed-scoped signed audio URL valid 7 days, renewed on each poll, so podcast
+  apps can play it) and per public post (its text). Only public items; a withdrawn or hidden item
+  drops out. `Cache-Control: public, max-age=300, no-transform`; `X-Robots-Tag: noindex`. Nothing
+  about the reader is stored beyond the limiter's counters. The page shows *Volgen in je
+  podcast-app of RSS-lezer* next to the existing *In je agenda (.ics)*.
+
+#### The owner's own numbers
+
+`GET /api/band/numbers` (lids) and `GET /api/me/numbers` (the musician): the follower total and,
+per release, plays per ISO week (the last 12 weeks shown, 53 kept). Nothing else: no listener,
+place, device, referrer, follower name or comparison with other owners. Invallers and aanhang do
+not get the numbers. Numbers never appear on any page someone else can see, in a feed or in an
+export of another account.
+
+#### The public musician page
+
+`/muzikant/{slug}`: opt-in in Ik → Muzikantkaart → *Openbare pagina*, off by default, the slug
+fixed the first time. It shows the card's name, instruments, region and genres, the short text,
+public releases (eigen werk only) and public posts, `feed.rss`, and a *Muzikant? Log in* link. It
+never shows the availability text, the photo unless *Foto op de openbare pagina* is ticked
+(separate from *Foto tonen*), or a band unless the band was ticked on the card and its own public
+page is on (then it links there). `noindex, nofollow` until *vindbaar voor zoekmachines*. Off
+with `-public-pages=false` or `akkoord admin set musician_pages off` (404; the switch refuses
+with 403 `{refused: server}`). Deleting the account or switching the card off takes the page down
+at once.
+
+#### Moderation
+
+- **The owner first.** On a band's posts any lid hides a reply (`POST
+  /api/posts/{id}/replies/{msg}/hide`, the plein moderator's hide: the author still sees the
+  text with *Verborgen door de band*, everyone else only that line), switches replies to
+  `aanhang` or `off` in one tap (existing replies stay, new ones are refused 403
+  `{replies: off}`), and blocks the person (person block, §10.5). A musician does the same on
+  their own posts. Hides go to a channel log the lids (or the musician) see, with a snapshot.
+- **Melden** (signed in): on a reply (kind `message`, the snapshot rule of §10.5), a post (kind
+  `post`), a release (kind `release`: title, note, cover, the audio reference) and a card.
+  Categories gain *auteursrecht*. Beheer → Meldingen acts as for every report: *Verbergen*
+  (`mod_hidden`: the item leaves every audience and every feed, and the owner sees *Verborgen
+  door beheer na een melding*), *Bevriezen*, *Band alleen-lezen*, *Afwijzen*; every action sends
+  the statement of reasons with how to object, and goes to `mod_log`. For a release the admin
+  may play its audio while the report is open (the snapshot alone cannot carry a sound).
+- **Signed out: the notice form** (DSA Art. 16). Every public release, post and page carries a
+  *Melden* link to `/melden?u=<path>`. The form: the item (prefilled from the path, checked to be
+  public now), a category (*auteursrecht*, *onwettig*, *intimidatie*, *oplichting*, *spam*,
+  *anders*), an explanation (≤ 2000), for *auteursrecht* which work and in what role, a name and
+  an e-mail address or other contact, and *Ik verklaar dit naar waarheid*. No script: a signed,
+  timed form token (at least 5 seconds), a honeypot, 5 notices per client a day and 200 for the
+  server. The answer is a reference code and `/melden/{code}`, which shows *Ontvangen* and later
+  the decision with its reasons; with the mail module on and an address given, the receipt and
+  the decision also go by mail. The notice lands in Beheer → Meldingen next to the reports, with
+  the same actions and statement of reasons to the owner. The notifier is never named to the
+  owner.
+- **Copyright.** An *auteursrecht* notice about a cover that is public by mistake, or a work
+  that is not the band's, is decided like any notice; *Verbergen* is the usual outcome, and the
+  owner's objection goes through the beheer space. A rights holder's notice about a signed-in
+  cover is decided the same way. The band can always withdraw a release itself.
+- **No public replies.** Replies are signed in only, so a public page cannot be spammed through
+  them; a public post shows without its replies and without a count.
+
+#### Quotas and limits
+
+- A band or musician has at most `release_max` live releases (default 100; 409 `{max}`), and
+  posts at most 10 a day (429 `{rate}`).
+- Replies: 30 a day per account, 30 seconds between two replies under one post (429 `{slow}`).
+- A musician's own recordings count against `card_quota_mb` (default 200 MB, set in Beheer →
+  Server; 507 `{quota}` over it, *Nog 120 MB* in the editor), at most 200 MB a file. Band
+  releases use takes the band already stores; their covers count against the band's storage.
+- The public routes share the public pages' limiter (60 a client a minute, 1200 for the
+  server); audio is always the listening copy, never the original (a download serves the
+  original only while allowed); signed URLs are `no-store`, so the proxy does not cache them.
+
+#### Lifecycle and data rights
+
+- *Intrekken* (withdraw) takes the page, the feed item and the announcing post down at once;
+  the take stays in the band. A resting band (§10.2b) keeps its releases up; posting and replies
+  stop until it wakes. A deleted band takes everything with it.
+- Band → Exporteren adds `uitgaven.json` (releases with their notes, covers and the weekly
+  plays) and `berichten` for the channel. The personal export adds the musician's own
+  recordings, releases, posts and replies written. Account deletion deletes the musician's
+  card recordings, releases, posts and public page; their replies under others' posts stay
+  like other messages (name or *Oud-lid*, §6.7).
+
+#### What stays out
+
+- No algorithm, ranking, recommendation, trending, related artists or charts.
+- No public counts and no counts between owners; no likes, reposts, reactions or polls on posts
+  and releases; no follower lists.
+- No ActivityPub or other federation for now (a read-only follow of public releases from other
+  servers may come later, on F0's server identity). RSS and `.ics` are the open doors.
+- No sales, tips, subscriptions or paid supporter spaces; a link to the band's own shop is
+  enough.
+- No releases of several takes yet (an EP or a live night comes later), no playlists, no timed
+  comments on public pages, no livestreams, no video releases.
+- No lyrics anywhere on a release, a post or a feed.
 
 ### 7.1 Personal settings follow the account
 

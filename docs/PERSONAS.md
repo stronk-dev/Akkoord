@@ -816,3 +816,48 @@ Short numbered flows. Each ends with how the person leaves.
 1. A lid removes the member or starts Overdracht for them.
 2. If no lid is left, the operator issues a lid invite to a remaining member.
 3. Exit: history stays under the name. No memorial state exists (gap).
+
+### Publishing and following (designed, DESIGN §7.0.5)
+
+**Lid publishes a release.** Anna, lid of De Wolven, after a rehearsal where three takes of their own song *Nachtbus* were published in the band.
+1. In Opnames she opens the best take and picks *Uitbrengen…*.
+2. The form fills the title from the song and the date from the take. She keeps the band logo as cover and writes a note: *Opgenomen in de oefenruimte, nog zonder solo*. There is no lyrics field; a line from the song in the note is refused.
+3. The take is ticked *eigen werk*, so *Iedereen* and *Downloaden toestaan* are offered. She picks *Iedereen*, leaves downloads off and replies on.
+4. A preview shows the public page as an outsider sees it: cover, title, band, date, note, player. No member names, no setlist, no other takes.
+5. *Uitbrengen*. The release gets its page in the app and on `/p/de-wolven/r/…`, a post on the band's channel, an item in the band's RSS feed, and one notice per follower.
+6. A week later Band → Profiel → *Uitgaven* shows her the plays per week and the follower total. It never shows who.
+7. Edge: a cover take offers only *Aanhang* and *Iedereen op deze server*, with one sentence why and a link to the huisregels.
+8. Exit: *Intrekken* takes the page, the feed item and the post down. The take stays in the band.
+
+**Fan follows and gets told.** Lotte saw De Wolven in a café and scanned the poster QR.
+1. Without an account, `/p/de-wolven` offers *Volgen in je podcast-app of RSS-lezer* and *In je agenda (.ics)*. Her podcast app subscribes to `feed.rss` and plays *Nachtbus* from it. Nothing about her is stored.
+2. Later she becomes aanhang of a friend's band and has an account. On De Wolven's card she taps *Volgen*.
+3. A new release or post: one notice in her bell. Two items on one day are one notice.
+4. She switched on *Nieuw van wie je volgt* for push on her phone, so the notice also arrives there, outside 23–9.
+5. She confirmed her e-mail address and ticked *volgen* under *Meldingen per e-mail*. A notice she has not read after 15 minutes comes by mail: the band's name and a fixed line, never the post itself.
+6. Monday's *Deze week in de scene* lists *Nieuw van wie je volgt*.
+7. She replies under the release post: "Mooi, wanneer spelen jullie weer?"
+8. Exit: *Niet meer volgen* on the card or in any notice; the mail's unsubscribe link; removing the feed from her app.
+
+**Musician without a band publishes publicly.** Femke, guitarist, has a home without a band (aanhang of one band).
+1. Ik → Muzikantkaart → *Opnames*: she uploads a song of her own recorded at home, trims the start and ticks *eigen werk*. The editor shows *Nog 160 MB*.
+2. *Uitbrengen…* with audience *Iedereen*. She switches *Openbare pagina* on; her page `/muzikant/femke` shows her name, instruments, region, the release and a feed. Not her availability, not her photo, not the band she is aanhang of.
+3. She posts *Zoek een drummer voor een trio, regio Utrecht*. Replies on her posts are off by default; she leaves them off.
+4. A bandleader browsing Scene → Muzikanten hears the release and sends a contact request (§10.5) instead of a reply.
+5. Her own numbers show plays per week and how many follow her, never who.
+6. Exit: switching the public page off takes it down at once. Deleting her account deletes her recordings, releases, posts and page.
+
+**A reply is reported.** Under De Wolven's post *Nieuwe drummer gezocht*, account X insults the singer, Mo.
+1. Lid Anna taps *Verbergen* on the reply. Everyone else now sees *Verborgen door de band*; X still sees the text with that line.
+2. She switches replies on that post off in one tap and blocks X. X is not told about the block.
+3. Mo also taps *Melden* on the reply: category *intimidatie*, a note, and the neighbouring replies she could see go along as the snapshot.
+4. The admin in Beheer → Meldingen reads only the snapshot and chooses *Bevriezen* for X. X gets the statement of reasons with how to object; Mo hears the outcome without X's name.
+5. Exit: X objects through the beheer space, or the freeze ends.
+
+**Outsider reports a public release for copyright.** A songwriter hears a release on a band's public page and believes it is her song.
+1. She taps *Melden* under the release. The form opens without an account, with the release filled in.
+2. She picks *auteursrecht*, names the work and says she is the writer, gives her name and e-mail address, ticks *Ik verklaar dit naar waarheid* and sends.
+3. She gets a reference code and `/melden/{code}`, which shows *Ontvangen*. With the mail module on, the receipt comes by mail too.
+4. The admin sees the notice in Meldingen, plays the release, and chooses *Verbergen*. The release leaves the page and the feed. The band's lids get the statement of reasons and how to object; the notifier is not named to them.
+5. Her code's page now shows the decision with its reasons.
+6. Exit: nothing more is needed from her; her name and contact are deleted six months after the decision.
