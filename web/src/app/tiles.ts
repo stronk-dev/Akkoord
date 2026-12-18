@@ -140,6 +140,11 @@ const CSS = `
 .tile .row{gap:6px;flex-wrap:wrap}
 .tile .tsub{display:block;font-size:14px;color:var(--ink);text-decoration:none;padding:3px 0}
 .tile .tsub small{color:var(--mut)}
+.tile .tlearn{list-style:none;margin:2px 0 0;padding:0;display:grid}
+.tile .tlearn li{display:flex;align-items:center;gap:8px;min-height:40px;border-top:1px solid var(--line)}
+.tile .tlearn label{flex:1;min-width:0;display:flex;gap:10px;align-items:center;font-size:15px;overflow-wrap:anywhere}
+.tile .tlearn input{width:22px;height:22px;margin:0;flex:none}
+.tile .tlearn li.done span{text-decoration:line-through;color:var(--mut)}
 .tlist .tgroup{margin:10px 0 0;font-size:13px;color:var(--mut);text-transform:none}
 .tlist .tgroup.decide{color:var(--accent-text)}
 .trow{gap:12px}

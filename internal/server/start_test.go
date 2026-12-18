@@ -24,6 +24,15 @@ type startView struct {
 		RSVP                                 *struct{ Event int64 }
 	}
 	Practice []struct{ Title, Hint, Href string }
+	Learn    *struct {
+		Slug, Day, Place string
+		Total, Done      int
+		Items            []struct {
+			Song  int64
+			Title string
+			Done  bool
+		}
+	}
 	Gigs     []struct {
 		Slug, Band, Day, Place string
 		ID                     int64
@@ -134,8 +143,25 @@ func TestStartPage(t *testing.T) {
 		t.Fatalf("lid without a role got role lines: %s", raw)
 	}
 
-	// ---- invaller: no lid rows ----
+	// ---- invaller: no lid rows; Leren voor {gig} while songs are open ----
+	if b, raw := startOf(t, bram, sEen); b.Learn != nil {
+		t.Fatalf("learn tile without a list: %s", raw)
+	}
+	want(t, anna.do("POST", "/api/leerlijsten", map[string]any{"member": meID(bram)}, nil), 200)
 	b, raw := startOf(t, bram, sEen)
+	if b.Learn == nil || b.Learn.Day != day || b.Learn.Place != "Café De Ruif" || b.Learn.Total != 1 || b.Learn.Done != 0 || b.Learn.Slug != sEen ||
+		len(b.Learn.Items) != 1 || b.Learn.Items[0].Title != "Nachtbus" || strings.Contains(raw, "regen") {
+		t.Fatalf("invaller learn tile = %s", raw)
+	}
+	for _, p := range b.Practice {
+		if p.Title == "Nachtbus" {
+			t.Fatalf("the leerlijst also in the Oefenen tile: %s", raw)
+		}
+	}
+	want(t, bram.do("PUT", "/api/leerlijst/items/"+itoa(song), map[string]bool{"done": true}, nil), 200)
+	if b, raw := startOf(t, bram, sEen); b.Learn != nil {
+		t.Fatalf("learn tile once all is ticked: %s", raw)
+	}
 	if b.Shape != "full" || !strings.HasPrefix(b.Context, time.Now().Format("")) || !strings.Contains(b.Context, "Invaller in Een") {
 		t.Fatalf("invaller start = %s", raw)
 	}

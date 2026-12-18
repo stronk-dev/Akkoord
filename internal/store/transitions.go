@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -694,9 +695,10 @@ const learnCols = `SELECT l.id, l.member_id, m.display_name, coalesce(b.display_
 	FROM learn_lists l JOIN members m ON m.id = l.member_id AND m.removed_at IS NULL LEFT JOIN members b ON b.id = l.made_by LEFT JOIN events e ON e.id = l.event_id`
 
 // AssignLearnSong appends one song, preserving privately checked items,
-// the existing share preference and predecessor. Retries are idempotent.
-func (s *Store) AssignLearnSong(ctx context.Context, by Member, member, song int64) error {
-	return s.tx(ctx, func(tx *sql.Tx) error {
+// the existing share preference and predecessor. Retries are idempotent:
+// added says whether the song was new on the list.
+func (s *Store) AssignLearnSong(ctx context.Context, by Member, member, song int64) (added bool, err error) {
+	err = s.tx(ctx, func(tx *sql.Tx) error {
 		ws := by.Workspace.ID
 		var ok int
 		if err := tx.QueryRowContext(ctx, `SELECT 1 FROM members m JOIN songs s ON s.workspace_id=m.workspace_id
@@ -711,11 +713,58 @@ func (s *Store) AssignLearnSong(ctx context.Context, by Member, member, song int
  VALUES (?,?,?,?) ON CONFLICT(member_id) DO NOTHING`, ws, member, by.ID, nowMS()); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO learn_items(list_id,song_id,pos)
+		res, err := tx.ExecContext(ctx, `INSERT INTO learn_items(list_id,song_id,pos)
  SELECT l.id,?,coalesce((SELECT max(pos)+1 FROM learn_items WHERE list_id=l.id),0) FROM learn_lists l
  WHERE l.workspace_id=? AND l.member_id=? ON CONFLICT(list_id,song_id) DO NOTHING`, song, ws, member)
-		return err
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		added = n > 0
+		return nil
 	})
+	return added, err
+}
+
+// NotifyLearn tells member that by put n songs on their Leerlijst, for the
+// gig on day (event; both empty when the list is for no gig). One notice
+// per assignment: a whole new list replaces by's unread notice, a single
+// song adds to it (whole false), so a lid who adds three songs in a row
+// rings once. Never a title, only the count. Nothing for oneself.
+// Returns who got one (for the live ping).
+func (s *Store) NotifyLearn(ctx context.Context, by Member, member int64, n int, whole bool, event int64, day string) []int64 {
+	if member == by.ID || n <= 0 {
+		return nil
+	}
+	if day < time.Now().Format(time.DateOnly) {
+		event, day = 0, ""
+	}
+	const open = `member_id = ? AND by_member = ? AND kind = 'leerlijst' AND read_at IS NULL`
+	if whole {
+		s.DB.ExecContext(ctx, `DELETE FROM notices WHERE `+open, member, by.ID)
+	} else if res, err := s.DB.ExecContext(ctx, `UPDATE notices SET what = CAST(CAST(what AS INTEGER) + ? AS TEXT), event_id = ?, day = ?, created_at = ? WHERE `+open,
+		n, nullable(event), day, nowMS(), member, by.ID); err == nil {
+		if k, _ := res.RowsAffected(); k > 0 {
+			s.noticed(0, member, 0)
+			return []int64{member}
+		}
+	}
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO notices(member_id, kind, by_member, event_id, day, what, created_at) VALUES (?, 'leerlijst', ?, ?, ?, ?, ?)`,
+		member, by.ID, nullable(event), day, strconv.Itoa(n), nowMS()); err != nil {
+		return nil
+	}
+	s.noticed(0, member, 0)
+	return []int64{member}
+}
+
+// currentLearnNotice: the list is still there (a removed list says nothing).
+// The notice shows the count it was sent with.
+func (s *Store) currentLearnNotice(ctx context.Context, m Member, n *Notice) bool {
+	var ok bool
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM learn_lists WHERE workspace_id = ? AND member_id = ?)`, m.Workspace.ID, m.ID).Scan(&ok)
+	n.Count, _ = strconv.Atoi(n.What)
+	n.What = ""
+	return ok
 }
 
 func scanLearn(row interface{ Scan(...any) error }) (LearnList, error) {
@@ -815,6 +864,30 @@ func (s *Store) LearnLists(ctx context.Context, m Member) ([]LearnList, error) {
 			l.Done = nil
 		}
 		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+// LearnSongOwners: per song, whose Leerlijst it is on (display names, in
+// list order), for the lids' "Op leerlijst van…" on a setlist row and the
+// song page. Names only: never whether it was ticked off.
+func (s *Store) LearnSongOwners(ctx context.Context, ws int64) (map[int64][]string, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT i.song_id, m.display_name FROM learn_items i
+		JOIN learn_lists l ON l.id = i.list_id JOIN members m ON m.id = l.member_id AND m.removed_at IS NULL AND m.tier IN ('lid', 'invaller')
+		JOIN songs s ON s.id = i.song_id AND s.deleted_at IS NULL
+		WHERE l.workspace_id = ? ORDER BY l.id, i.pos`, ws)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64][]string{}
+	for rows.Next() {
+		var song int64
+		var name string
+		if err := rows.Scan(&song, &name); err != nil {
+			return nil, err
+		}
+		out[song] = append(out[song], name)
 	}
 	return out, rows.Err()
 }

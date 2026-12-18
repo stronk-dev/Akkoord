@@ -20,6 +20,7 @@ test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'plein',what:'orphan',plein:5}), '/overleg/plein/5');
   assert.equal(noticePath({kind:'plein',what:'offer',plein:5}), '/overleg/plein/5');
   assert.equal(noticePath({kind:'plein',what:'admin',plein:5}), '/beheer?tab=moderatie&view=pleinen');
+  assert.equal(noticePath({kind:'leerlijst',day:'2027-01-02'}), '/oefenen');
 });
 test('personal commitments do not take a guest to a private planner', () => {
   const e = {id:42,day:'2027-12-01',part:'avond',kind:'jam',band:'Jazz',slug:'jazz'};

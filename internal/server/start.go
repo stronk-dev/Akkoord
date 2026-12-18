@@ -16,7 +16,7 @@ import (
 // for the person across all their bands.
 //
 //	GET /api/me/start → {shape, context, summary, bands, roles, next, todo,
-//	                     practice, gigs, new_takes, channel, home, missed}
+//	                     practice, learn, gigs, new_takes, channel, home, missed}
 //
 // The existing endpoints stay the source of every list and every action: this
 // handler asks them, per band, as the signed-in person (sub), through the same
@@ -115,6 +115,22 @@ type startPractice struct {
 	Hint  string `json:"hint,omitempty"`
 	Href  string `json:"href"`
 }
+// startLearn: the tab band's Leerlijst while songs on it are open, for the
+// Leren voor {gig} tile with a tick box per song (UX §4ae, the invaller).
+type startLearn struct {
+	Slug  string           `json:"slug"`
+	Day   string           `json:"day,omitempty"` // the gig it is for (from today on)
+	Place string           `json:"place,omitempty"`
+	Total int              `json:"total"`
+	Done  int              `json:"done"`
+	Items []startLearnItem `json:"items"`
+}
+type startLearnItem struct {
+	Song      int64  `json:"song"`
+	Title     string `json:"title"`
+	Done      bool   `json:"done"`
+	Reference int64  `json:"reference,omitempty"`
+}
 type startBand struct {
 	Slug string `json:"slug"`
 	Name string `json:"name"`
@@ -134,6 +150,7 @@ type startOut struct {
 	Next     []store.MyEvent   `json:"next"`
 	Todo     []startTodo       `json:"todo"`
 	Practice []startPractice   `json:"practice"`
+	Learn    *startLearn       `json:"learn,omitempty"`
 	Gigs     []startGig        `json:"gigs"`
 	NewTakes *struct {
 		Slug   string   `json:"slug"`
@@ -852,20 +869,27 @@ func gearTasks(b store.GearBoard, me int64) []startTodo {
 	return out
 }
 
-// startPractice: up to three items of the tab's band, Mijn leerlijst first (by name only).
+// startPractice: the tab band's Leerlijst while it has open songs (its own
+// tile, by title only), and up to three items of the werklijst.
 func (s *server) startPractice(r *http.Request, b store.MyBand, out *startOut) {
 	var learn struct {
-		Items []struct {
-			Song  int64  `json:"song"`
-			Title string `json:"title"`
-			Done  bool   `json:"done"`
-		} `json:"items"`
+		EventDay   string           `json:"event_day"`
+		EventPlace string           `json:"event_place"`
+		Total      int              `json:"total"`
+		Items      []startLearnItem `json:"items"`
 	}
-	if s.sub(r, b.Slug, "/api/leerlijst", &learn) == http.StatusOK {
+	if s.sub(r, b.Slug, "/api/leerlijst", &learn) == http.StatusOK && len(learn.Items) > 0 {
+		l := &startLearn{Slug: b.Slug, Total: len(learn.Items), Items: learn.Items}
+		if learn.EventDay >= time.Now().Format("2006-01-02") {
+			l.Day, l.Place = learn.EventDay, learn.EventPlace
+		}
 		for _, it := range learn.Items {
-			if !it.Done && len(out.Practice) < 3 {
-				out.Practice = append(out.Practice, startPractice{it.Title, "Mijn leerlijst", fmt.Sprintf("/liedjes/%d", it.Song)})
+			if it.Done {
+				l.Done++
 			}
+		}
+		if l.Done < l.Total {
+			out.Learn = l
 		}
 	}
 	var p struct {
