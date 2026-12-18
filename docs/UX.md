@@ -2010,6 +2010,45 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   parking, plus what is ticked (contact and phone, catering, Podiumplan,
   setlist titles). It works through the day after the gig; Intrekken stops it. An
   optie says a link comes once the gig is confirmed.
+- **Lesbrief** (built 18 Dec 2026; DESIGN §13, PERSONAS §2.9). Akkoord
+  stays 16+; pupils of a lesson band never get an account.
+  *Journey.* Joost, a teacher with a normal account, runs the band
+  *Bandklas di 15u* for pupils of 12 to 15. He has put this term's songs on a
+  setlist, transposed one for the singer and recorded a practice take of
+  himself at a slower tempo (Opnames). He wants pupils and parents to know
+  when and where, what to practise and how it sounds, without an app, an
+  account or anything about the children on it.
+  1. On the setlist he opens *Meer → Lesbrief…* (lid only). The panel says
+     what goes along and what never does (lyrics, names, photos; the lyrics
+     he prints himself with Afdrukken).
+  2. He fills in *Wanneer* ("dinsdag 15:00–16:00") and *Waar* (prefilled
+     from the setlist's place), with a hint not to type pupils' names there,
+     and picks how long it works (1 week to 1 year, default 3 months).
+     *Scat-tekst onder de akkoorden* is off: the sheet is chords only.
+  3. Under *Opnames* he sees only his own complete uploads and sets his take
+     to *Mijn oefenopname*. When he picks *Opname van de les (met
+     leerlingen)* for a recording of the lesson, a tick appears: the parents
+     of every pupil on it gave consent to share it through this link. Without
+     the tick the link is not made; with it, Akkoord keeps who ticked it and
+     when, and the list shows it.
+  4. *Link maken* copies the link once; he pastes it into the school's own
+     channel. The list below shows each link's end date, what it carries and
+     *Intrekken*.
+  5. Mila (15) and her mother open it on a phone, signed out: *Lesbrief ·
+     Bandklas di 15u*, when and where, the confirmed planner dates of this
+     setlist, then each song with key, capo, tempo, the chord chart per
+     section (no sung line) and the grips per instrument (guitar, bass,
+     ukulele…), also for a song he transposed: the panel works those out in
+     his browser when he makes the link, then
+     the recordings labelled *Oefenopname van de docent* or *Opname van de
+     les* with the day only. No member or pupil names, no setlist or
+     recording names, no notes, no script. At the bottom, *Probleem melden*
+     opens the signed-out report form (when the server has one).
+  6. When he later transposes a song on the setlist, the page says the grips
+     for the new key are not there yet; *Bijwerken* at the link in the panel
+     sends them again.
+  7. At the end of term it stops by itself; earlier, *Intrekken* stops the
+     page and its audio at once ("Deze link werkt niet meer").
 - **Samen.** Open Planner and choose *Samen → Sessie starten*. Even
   without songs, a set or a second member online, *Jij leidt* identifies
   the shared view. One-time *Ga erheen* stays distinct from *Volgen*.

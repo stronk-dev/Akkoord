@@ -309,7 +309,8 @@ Decided 18 Dec 2026: Akkoord is for people of 16 and older (DESIGN §10.5a). The
    - *Melden* → *Jonger dan 16*; Beheer can then remove the account with the same removal as Account verwijderen.
    - The old *jonger dan 16* mark and all its exceptions are gone; an old mark only shows in the person's export.
 6. **How we can improve.** Youth bands and music schools (teachers, schools, parents, under-16 players) are a separate persona to work out properly (U22): whether and how Akkoord could serve them without bringing back the friction removed here.
-7. **Entry points.** None: the tick is required.
+   - **Lesbrief** (built 18 Dec 2026, route (c) of U22). Mila still gets no account. Her teacher, a lid of his lesson band, opens a setlist and makes a *Lesbrief* link (UX §4s, DESIGN §13): times, place, the songs with chord charts per instrument and his own practice take, for her and her parents to open signed out. Never lyrics (he prints them), names or photos. A recording of the lesson goes along only after he confirms the parents' consent, kept with who ticked it and when. The link expires and he can revoke it.
+7. **Entry points.** None for an account: the tick is required. Without one, a Lesbrief link from the teacher.
 8. **Rights and limits.** Not applicable.
 9. **Interactions.** Not applicable.
 10. **Exit.** A report *Jonger dan 16* and removal by the admin. What she made stays with the band under her name.

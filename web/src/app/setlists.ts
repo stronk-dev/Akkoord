@@ -7,8 +7,9 @@ import { batch } from './batch.ts';
 // be transposed or capo'd for this gig only; the song itself never changes.
 // Play goes through the whole set on stage; print makes one bundle.
 
-import { $, modal, esc, api, emit, app, full, load, store, owner, removeStored, toast, undoToast, arm, on, onCtx, nav, type CtxItem } from './core.ts';
+import { $, modal, esc, api, emit, app, full, tier, load, store, owner, removeStored, toast, undoToast, arm, on, onCtx, nav, type CtxItem } from './core.ts';
 import { openBulkSources } from './bulkbronnen.ts';
+import { openLesbrief } from './lesbrief.ts';
 import { onLive } from './live.ts';
 import { offBadge } from './offline.ts';
 import { icon } from './icons.ts';
@@ -253,6 +254,7 @@ function drawMain() {
         ${logNow ? '' : logButton}
         ${app.me && full() && count ? `<button data-a="sources" data-tip="Zoekt voor alle liedjes op deze setlijst de ontbrekende Spotify, Deezer en MusicBrainz, liedje voor liedje. Je kijkt alles na voor er iets bewaard wordt.">${icon('link')} Bronnen aanvullen</button>` : ''}
         <button data-a="train" data-tip="De grepen van deze setlijst oefenen, met de transpose en capo van het optreden: wissels, reeksen of door elkaar">${icon('repeat')} Oefenen</button>
+        ${app.me && tier() === 'lid' && c.id ? `<button data-a="lesbrief" data-tip="Voor de leerlingen en ouders van je lesband, zonder account: tijden, plaats, akkoorden per instrument en je oefenopnames. Nooit songteksten of namen.">${icon('link')} Lesbrief…</button>` : ''}
         <button data-a="print" data-tip="Overzicht en alle liedjes in één keer afdrukken (met de transpose en capo van deze setlijst)">Afdrukken</button>
         ${app.me?.spotify && c.id ? `<button data-a="spotify" data-tip="Deze setlijst als privé-afspeellijst in je eigen Spotify, in deze volgorde. Nog een keer werkt dezelfde lijst bij.">${icon('listen')} Naar Spotify</button>` : ''}
         <button data-a="del" data-tip="Setlijst verwijderen (de liedjes blijven)">Verwijderen</button>
@@ -534,6 +536,7 @@ function bind() {
         toast(r.n ? `${r.n} ${r.n === 1 ? 'take' : 'takes'} van de band in de rij${r.missing ? ' · ' + r.missing + ' nog geen opname' : ''}. Zie de bron per liedje.` : 'Geen bandtakes in de rij. Kies per liedje een bron.', 5500, r.n ? 'nod' : undefined);
         break;
       }
+      case 'lesbrief': void openLesbrief(c); break;
       case 'spotify': if (c.id) void openSpotifyPlaylist('setlist', c.id); break;
       case 'print': printSet(c.name, [fmtDate(c.date), c.place].filter(Boolean).join(' · '), await entries()); break;
       case 'del': arm(b, 'Echt verwijderen?', async () => {

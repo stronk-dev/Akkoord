@@ -141,6 +141,7 @@ const JOBS = {
   samples:        { est: 35,  setup: c => [c.newBand('Voorbeeldband')] },
   gig:            { est: 45,  setup: c => [c.newBand('Gigband')] },
   brief:          { est: 20,  setup: c => [c.newBand('Gigband')] },
+  lesbrief:       { est: 20,  setup: c => [c.newBand('Bandklas')] },
   // Passkeys need a domain: localhost and -public-url.
   signin:         { est: 28,  host: 'localhost', server: c => ['-public-url', c.base], setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, c.direct(1), c.direct(1), k, c.direct(2), c.db] } },
   // Beheer → Machines: the machine link (a linked machine identity) plus the stand-in catalogue worker.

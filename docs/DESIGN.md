@@ -2885,6 +2885,38 @@ UX in docs/UX.md §4k.
   when ticked (each off by default). Never song text, the event note,
   draaiboek notes or member names. It answers 404 once revoked, when the gig is no longer confirmed or
   deleted, and after the day following the gig (server time).
+- `lesson_brief_links`, `lesson_brief_takes` (migration 0117): the
+  *Lesbrief*, one setlist shared with the pupils and parents of a teacher's
+  lesson band, who have no account (Akkoord stays 16+; UX §4s, PERSONAS
+  §2.9). Hashed tokens with a public ref, made and revoked by a lid
+  (`/api/setlists/{id}/lesbrief`), with an end date (1 to 366 days).
+  `/lesbrief/{token}` is server-rendered like the event brief (no script,
+  no-store, noindex, no-referrer, the failed-lookup limiter; `media-src
+  'self'` for its audio) and built from a fixed list: the band name, the
+  teacher's free *Wanneer* and *Waar*, the confirmed planner dates linked to
+  the setlist (day, kind, start, place), and per song the title, artist, key
+  and capo and tempo as set on the setlist, the chord chart (`scat.Chart`:
+  section headers and chord lines, no sung line) or, when ticked, the scat
+  sheet (`scat.Sheet`, seeded per link and song), transposed in Go, and the
+  song's grips per instrument. For a song the setlist transposes, the grips
+  in the lesson key come from the teacher's browser: the panel moves each
+  picked shape with the music modules (`web/src/song/lessongrips.ts`; a
+  shape with open strings becomes the library's first grip on that
+  instrument) and sends them with the link (`grips_json`, per song and
+  transpose); the server checks shape and size only (`sheetReq` limits,
+  names must be chord symbols). When the setlist's key changes, *Bijwerken*
+  (`PUT /api/setlists/{id}/lesbrief/{ref}`) sends them again; until then the
+  page says the grips for the new key are not there yet. A *Probleem melden*
+  link goes to the signed-out report form (`/melden?lesbrief=<report_id>`,
+  an opaque id, never the token or the ref), only when the server serves
+  that form. Recordings: only
+  the maker's own complete uploads, each marked *docent* (their practice
+  take) or *les* (a recording of the lesson); a *les* recording needs the
+  maker's confirmation that the parents consented, stored as `consent_by`
+  and `consent_at`. The page labels them by kind and day only;
+  `/lesbrief/{token}/opname/{n}` streams the original. Never lyrics, member
+  or pupil names, the setlist's name or item notes, event notes, recording
+  names or photos. No column holds pupil data. 404 once revoked or expired.
 - Set times, the set clock and pitch detection (McLeod NSDF) are pure TS
   (`web/src/app/settimes.ts`, `web/src/music/pitch.ts`); the zip reader is
   `web/src/app/zip.ts`, the importers `web/src/song/bulk.ts` and `library.ts`.

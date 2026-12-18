@@ -40,7 +40,18 @@ var keep = []struct{ key, name string }{
 
 // Render returns the scat version of song source src. The same seed gives the
 // same scat; use a fresh random seed per share link.
-func Render(src string, seed uint64) string {
+func Render(src string, seed uint64) string { return render(src, seed, false, true) }
+
+// Sheet is Render without the metadata block: the scat sheet under a title
+// the caller shows itself.
+func Sheet(src string, seed uint64) string { return render(src, seed, false, false) }
+
+// Chart returns a song's chord chart: the section headers, labels, tab lines
+// and chord lines, each chord line compacted, and no sung line at all (also
+// no scat). Metadata is left out. Like Render it never carries lyrics.
+func Chart(src string) string { return render(src, 0, true, false) }
+
+func render(src string, seed uint64, chart, meta bool) string {
 	src = strings.ReplaceAll(strings.ReplaceAll(src, "\r\n", "\n"), "\r", "\n")
 	src = strings.ReplaceAll(src, "\t", "    ")
 	lines := strings.Split(src, "\n")
@@ -80,7 +91,9 @@ func Render(src string, seed uint64) string {
 	}
 
 	var out []string
-	out = append(out, metadata(lines[:first])...)
+	if meta {
+		out = append(out, metadata(lines[:first])...)
+	}
 	body := lines[first:]
 
 	// Language guess and repetition classes over the sung lines.
@@ -132,15 +145,28 @@ func Render(src string, seed uint64) string {
 			emit(l)
 			prev = "other"
 		case "chords":
-			emit(chordsOnly(l))
+			if chart {
+				emit(compact(l))
+			} else {
+				emit(chordsOnly(l))
+			}
 			prev = "chords"
 		case "pair":
+			if chart {
+				emit(compact(l))
+				i++
+				prev = "other"
+				continue
+			}
 			c, s := pair(l, body[i+1], en, lineSeed(seed, class, body[i+1]))
 			emit(c)
 			emit(s)
 			i++
 			prev = "other"
 		case "lyric":
+			if chart {
+				continue
+			}
 			_, s := pair("", l, en, lineSeed(seed, class, l))
 			emit(s)
 			prev = "other"
