@@ -4,8 +4,8 @@
 //
 // Rules, each worth a few percent on the evaluation set:
 // - Chords change on syllables, not words: a long word gets more of the line.
-// - A line often starts with an unstressed pickup ("and the", "in een", an
-//   English subject pronoun, the "re-" of "remember"): the first chord goes
+// - A line often starts with an unstressed pickup ("and the", "in een", a
+//   subject pronoun, the "re-" of "remember"): the first chord goes
 //   on the first stressed syllable after it.
 // - Without word times, chord k of n goes on the stressed syllable at k/n of
 //   the line's beats; of three or more, the last goes on the last beat
@@ -22,9 +22,9 @@ import { beatSyllable, stressed } from './stress.ts';
 
 interface Timed { text: string; words?: { offset: number; col: number }[] }
 
-// Unstressed words that start a line as a pickup. English subject pronouns
-// are; Dutch ones are not: charts often put the first chord on "ik".
-const PICKUP = new Set('a an the and but so or in on of to at for my your his her its our their oh i you we she he they de het een en in op van te aan met \'t \'n en dan want'.split(' '));
+// Unstressed words that start a line as a pickup, subject pronouns included
+// ("I", "we", "ik", "ze"): the first chord goes on the word after them.
+const PICKUP = new Set('a an the and but so or in on of to at for my your his her its our their oh i you we she he they ik je jij wij ze zij hij de het een en in op van te aan met \'t \'n en dan want'.split(' '));
 const bare = (w: string) => w.toLowerCase().replace(/^[^\p{L}']+|[^\p{L}']+$/gu, '');
 
 /** Index of the first stressed syllable: after at most two pickup words (3 syllables), if a word follows. */
