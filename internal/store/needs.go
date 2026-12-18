@@ -583,7 +583,7 @@ func DeriveNeeds(in NeedsInput) NeedsResult {
 		return i
 	}
 	slices.SortStableFunc(res.Lines, func(a, b NeedLine) int { return rank(a) - rank(b) })
-	res.Unmapped = slices.Sorted(maps.Keys(unmapped))
+	res.Unmapped = append([]string{}, slices.Sorted(maps.Keys(unmapped))...) // never null in JSON
 	return res
 }
 

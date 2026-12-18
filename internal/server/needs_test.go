@@ -108,6 +108,12 @@ func TestRoomNeeds(t *testing.T) {
 		t.Fatalf("Anna sees only her own roles: %+v", brings)
 	}
 
+	raw := rawGet(t, anna, path)
+	for _, list := range []string{`"lines":null`, `"removed":null`, `"unmapped":null`, `"attendees":null`, `"members":null`, `"for":null`, `"brought":null`} {
+		if strings.Contains(raw, list) {
+			t.Fatalf("%s in %s", list, raw)
+		}
+	}
 	v = get(anna)
 	if l := line(v, "versterker:gitaar"); l.N != 1 || l.Maybe != 1 {
 		t.Fatalf("guitar %+v", l)
@@ -198,7 +204,7 @@ func TestRoomNeeds(t *testing.T) {
 	if len(seen.Gear) != 2 || seen.Gear[0].N != 2 {
 		t.Fatalf("shared list %+v", seen.Gear)
 	}
-	raw := rawGet(t, noor, "/api/rooms/"+itoa(room.ID)+"?from="+day+"&to="+day)
+	raw = rawGet(t, noor, "/api/rooms/"+itoa(room.ID)+"?from="+day+"&to="+day)
 	for _, private := range []string{"Congas", "Cas", "Dewi", "sleutel", "zangmicrofoon"} {
 		if strings.Contains(raw, private) {
 			t.Fatalf("other band sees %q: %s", private, raw)
