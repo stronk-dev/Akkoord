@@ -114,7 +114,7 @@ try {
     document.getElementById('medProdAdd').click();const p=document.querySelector('#medProd .medcompose');p.querySelector('[data-p=label]').value='Geluidsman';p.querySelector('[data-p=fee]').value='150'`);
   await M.ev(`document.getElementById('medSend').click()`);
   check(await M.until(`return !!document.querySelector('.afcard')`, 8000), 'sent: the agreement card');
-  check(await M.ev(`const t=document.querySelector('.afcard').textContent;return t.includes('De Kraaien')&&t.includes('Geluidsman')&&t.includes('Organisator')&&/Bemiddeling[\\s\\S]*€\\s?0,00/.test(t)`), 'card: band, production, organiser and the mediation line at €0');
+  check(await M.ev(`const t=document.querySelector('.afcard').textContent;return t.includes('De Kraaien')&&t.includes('Geluidsman')&&t.includes('Organisator')&&/^€\\s?0(?![\\d,])/.test(document.querySelector('.afline[data-party=bemiddeling] .affee').textContent)`), 'card: band, production, organiser and the mediation line at €0', await M.ev(`return document.querySelector('.afcard')?.textContent.replace(/\\s+/g,' ')`));
   const kev = (await call(K, 'GET', `/api/planner?from=${DAY}&to=${DAY}`)).j.events[0];
   check(kev.state === 'optie', 'Kraaien: the gig is an optie', kev.state);
   const bb = (await call(B, 'GET', '/api/band/bemiddeling')).j.asks[0];
