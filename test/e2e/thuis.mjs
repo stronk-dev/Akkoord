@@ -1,8 +1,8 @@
 // Browser test of a home without a band and the ways in and out of one
 // (docs/PERSONAS.md §2.4–2.6; tiers.go homeRoutes, fanrequests.go):
 //   - aanhang stops following their only band from the band menu (Niet meer
-//     volgen): out of the band, still signed in with an empty home (Ik and
-//     how to get back into a band);
+//     volgen): out of the band, still signed in with an empty home (Ik, own
+//     Gesprekken under Overleg, the bell and how to get back into a band);
 //   - a lid leaves through the Overdracht: as oud-lid the Afscheid page offers
 //     her home; she edits her Muzikantkaart, opens the Prikbord and Gesprekken,
 //     and nothing of the band;
@@ -68,8 +68,9 @@ try {
   check(await J.until(`return !!document.querySelector('#waitTitle[data-none]')&&!!document.getElementById('waitBack')`, 9000), 'aanhang: left the only band, the empty home explains the way back', await J.ev(`return location.pathname`));
   check(await tierOf(J) === 'geen', 'aanhang: still signed in, in no band');
   check((await call(J, 'GET', '/api/account')).status === 200 && (await call(J, 'GET', '/api/songs')).status === 403 && (await call(J, 'GET', '/api/prikbord')).status === 403, 'no band: the account answers, nothing else');
-  check(JSON.stringify(await railShown(J)) === '["ik"]', 'no band: only Ik in the rail', await railShown(J));
-  check(await J.ev(`return document.getElementById('srchBtn')?.hidden!==false&&document.getElementById('noticeBtn').hidden`), 'no band: no search or bell in the header');
+  // Their own Gesprekken stay theirs in no band (route C): Ik and Overleg, and the bell.
+  check(JSON.stringify(await railShown(J)) === '["overleg","ik"]', 'no band: Overleg (own Gesprekken) and Ik in the rail', await railShown(J));
+  check(await J.ev(`return document.getElementById('srchBtn')?.hidden!==false&&!document.getElementById('noticeBtn').hidden`), 'no band: no search, but the bell in the header');
   await both(J, 'geenband', '#waitIk');
   await J.click('#waitIk');
   check(await J.until(`return location.pathname==='/ik/account'&&document.getElementById('vIk').classList.contains('active')&&!document.getElementById('ikAccount').hidden`), 'no band: Ik opens on Account', await J.ev(`return location.pathname`));
