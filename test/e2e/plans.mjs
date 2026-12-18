@@ -64,6 +64,7 @@ try {
   await A.until(`return !!document.querySelector('#admBasis textarea[name=description]')`);
   await A.ev(`const f=document.getElementById('admBasis');f.elements.description.value='Het gratis plan van deze server.';f.requestSubmit()`);
   check(await A.until(`return (await (await fetch('/api/admin')).json()).plans.find(p=>p.key==='basis').description==='Het gratis plan van deze server.'`), 'Plannen: the description is saved');
+  check(await A.ev(`return !!document.querySelector('[data-live-later]')&&![...document.querySelectorAll('.admplans label')].some(l=>l.textContent.includes('Live'))`), 'Plannen: Live is one line saying it comes later, no switch');
 
   // ---- the band's lid: Plan en gebruik ----
   await B.size(1440, 900);
@@ -72,7 +73,8 @@ try {
   const bars = await B.ev(`return [...${panel}.querySelectorAll('[data-use]')].map(x=>x.dataset.use+':'+x.textContent.replace(/\\s+/g,' ').trim())`);
   check(bars.length === 3 && bars.some(b => b.startsWith('Leden:') && b.includes('van 10')) && bars.some(b => b.startsWith('Opslag:') && b.includes('van 1.0 MB')), 'panel: members, storage and media against the limits', bars);
   check(await B.ev(`return !!${panel}.querySelector('[data-near]')&&${panel}.querySelector('[data-use=Opslag]').classList.contains('near')`), 'panel: 85% of storage shows the warning');
-  check(await B.ev(`const t=${panel}.querySelector('.bplfeat').textContent;return t.includes('Partijen')&&t.includes('Live uitzenden')&&t.includes('nog niet beschikbaar op deze server')`), 'panel: features with what this server can run');
+  check(await B.ev(`const t=${panel}.querySelector('.bplfeat').textContent;return t.includes('Partijen')&&t.includes('nog niet beschikbaar op deze server')`), 'panel: features with what this server can run');
+  check(await B.ev(`return !${panel}.textContent.includes('Live')`), 'panel: Live is not listed while this server cannot stream');
   check(await B.ev(`return !${panel}.textContent.includes('€')`), 'panel: no price from Akkoord');
   await shot(B, 'plan-panel');
 

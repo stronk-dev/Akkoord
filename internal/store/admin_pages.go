@@ -273,6 +273,6 @@ func (s *Store) AdminCounts(ctx context.Context) (AdminCounts, error) {
  (SELECT count(*) FROM reports WHERE state='open'),
  (SELECT count(*) FROM invites i WHERE i.held=1 AND `+inviteAlive+`),
  (SELECT count(*) FROM problem_reports WHERE done_at IS NULL),
- (SELECT count(*) FROM jobs j WHERE state='failed' AND (kind!='parts' OR ?2=0 OR j.workspace_id=?2) AND `+jobPermitted("j")+`)`, s.clock(), s.PartsWorkspace).Scan(&c.Requests, &c.Reports, &c.Held, &c.Problems, &c.Failed)
+ (SELECT count(*) FROM jobs j WHERE state='failed' AND `+jobPermitted("j")+`)`, s.clock()).Scan(&c.Requests, &c.Reports, &c.Held, &c.Problems, &c.Failed)
 	return c, err
 }

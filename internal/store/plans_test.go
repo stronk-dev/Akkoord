@@ -177,7 +177,7 @@ func TestPartsWaitForStorage(t *testing.T) {
 	exec("UPDATE recordings SET kind='original',song_id=? WHERE id=1", song.ID)
 	check(s.SavePlan(ctx, CLI, Plan{Key: "klein", Parts: "auto", StorageMB: 4}))
 	check(s.SetBandPlan(ctx, CLI, 1, "klein"))
-	s.PartsWorkspace = 1
+	exec("DELETE FROM recordings WHERE workspace_id=2") // one band's queue
 	r.Kinds = []string{"parts"}
 	check(s.SetPartsPolicy(ctx, CLI, 1, "takes", 1, 1))
 	if full, err := s.StorageFull(ctx, 1); err != nil || !full {

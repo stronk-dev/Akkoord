@@ -225,7 +225,7 @@ func (s *server) adminOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"config": s.st.Config(r.Context()), "plans": plans, "open_requests": counts.Requests,
 		"open_reports": counts.Reports, "held_invites": counts.Held, "open_problems": counts.Problems, "open_plan_requests": s.st.OpenPlanRequests(r.Context()), "attention": s.attention(r.Context(), counts.Failed),
-		"ceilings": map[string]any{"parts": s.parts != nil, "parts_online": s.partsAvailable(), "parts_workspace": s.st.PartsWorkspace, "video": s.mediaFF(), "media": s.media != nil, "alignment": s.ffEnabled(), "live": s.liveReady(), "max_recording_mb": s.recMax >> 20, "max_media_mb": s.mediaMax >> 20, "media_quota_mb": s.mediaQuota >> 20},
+		"ceilings": map[string]any{"parts": s.parts != nil, "parts_online": s.partsAvailable(), "video": s.videoRuns(), "media": s.media != nil, "alignment": s.alignRuns(), "live": s.liveReady(), "max_recording_mb": s.recMax >> 20, "max_media_mb": s.mediaMax >> 20, "media_quota_mb": s.mediaQuota >> 20},
 		"badges":   store.BuiltinBadges, "badge_icons": store.BadgeIcons, "me": member(r).Account, "admins": len(s.st.Admins(r.Context()))})
 }
 

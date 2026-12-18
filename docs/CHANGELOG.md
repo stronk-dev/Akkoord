@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Honest availability (M11). What a band's plan page and Beheer's ceilings call available now follows job placement (`server.derives`): this server's own tools unless the kind is placed on machines only, or a fresh machine holding the duty. Video needs `mprep` and `mstream`, alignment `align`; machines claim audio kinds only in this release, so both still need the app's ffmpeg, but placing those kinds on *only machines* now reports them unavailable. Live is hidden from bands and from Beheer → Plannen until it is built. **Retired:** `-stems-workspace` and `AKKOORD_STEMS_WORKSPACE` (one-band Partijen limit) are ignored with a warning; `ceilings.parts_workspace`, the parts policy report's `workspace` and the health page's `stems_worker.workspace` are gone; the jobs lane's `/ready` keeps reporting `workspace: 0`. The Spotify setup hint now names Premium for the app owner, *Spotify koppelen per lid* and User Management.
 - Spotify: when linking is refused or the check call fails, the log now carries Spotify's own error message (`spotify=`), so an operator can tell an unregistered user from other refusals. `deploy/machine.sh ADOPT=stems` no longer writes the runtime folder as the join code.
 
 ## v2026.12.18.4 (2026-12-18)
