@@ -211,8 +211,8 @@ try {
     await P.go('/liedjes/' + cid);
     await P.until(`return document.querySelector('#src')?.value.includes('Dijkweg')`);
     await P.ev(CHORDSTUB);
-    await P.click('#sAddLink');
-    await P.until(`return document.getElementById('inspT').textContent==='Bronnen' && !!document.querySelector('#inspB .bron[data-slot=chords]')`);
+    await P.click('#sRecBtn'); // the one Bronnen panel: Luisteren, then Koppelen
+    await P.until(`return document.getElementById('inspT').textContent.startsWith('Bronnen') && !!document.querySelector('#inspB .bron[data-slot=chords]')`);
   };
   const openChordSearch = async (name, P = A) => {
     await P.until(`return !!document.querySelector('#inspB .bron[data-slot=chords] [data-act=search]:not([disabled])')`);
