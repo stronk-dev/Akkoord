@@ -1,4 +1,4 @@
-.PHONY: e2e-remote verify-remote web run build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean samples screenshots screenshots-remote release corpus deploy deploy-plan test-roles stems stems-setup test-stems storage storage-setup test-storage invite admin clean
+.PHONY: hooks e2e-remote verify-remote web run build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean samples screenshots screenshots-remote release corpus deploy deploy-plan test-roles stems stems-setup test-stems storage storage-setup test-storage invite admin clean
 
 BIN := bin/akkoord
 DATA ?= akkoord.db
@@ -138,3 +138,7 @@ admin:
 
 clean:
 	rm -rf bin
+
+# Install the repository hooks (refuse tool attribution in commits and pushes).
+hooks:
+	git config core.hooksPath "$(CURDIR)/.githooks"
