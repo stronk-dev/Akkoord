@@ -887,11 +887,17 @@ A ledger only (DESIGN §10.6). Akkoord pays and collects nothing. A line at the 
     start the source without opening the dock.
   - **Failure:** offline, a script that does not load, a video whose owner
     forbids embedding (YouTube 101/150), a removed video, or a Spotify
-    preview (30 s without a Spotify login) each get one plain sentence with
+    preview (30 s: full tracks only in a desktop browser signed in to
+    Spotify Premium) each get one plain sentence with
     *Openen in nieuw tabblad*; the dock falls back to the manual clock.
   - **Off:** Instellingen → *Spelers van YouTube/Spotify insluiten* (and
     signed out): chips read "YouTube Music ↗", a link opens in a new tab and
     you start the manual clock yourself. Akkoord cannot seek that player.
+  - **YouTube Premium:** a member who pays for YouTube Premium sees ads in
+    the default youtube-nocookie.com player, which does not know their
+    account. Instellingen → Luisteren → *YouTube-speler laden via* →
+    *youtube.com*; the next YouTube song plays signed in, without ads. The
+    choice follows the account and may be kept to one device.
 - **Luisteren on a setlist** plays the band's own takes (reference, else the
   newest) in the mini player, labelled "Referentie-take van de band"; it never
   plays YouTube or Spotify. The button reads *Luisteren: band-takes*, shortened to *band-takes* on narrow screens.
@@ -2137,8 +2143,11 @@ landing page:
   *Annuleren* discards the preview. *Toepassen* checks its revision and
   reloads the choices on a concurrent edit.
   *Verwerking* shows up to 50 jobs, failures first. Each row gives the operation,
-  band, age, state and attempt. *Vernieuwen* refreshes just the list. *Opnieuw
-  proberen* queues a failed task again if the encoder is available. The list
+  band, age, state, attempt, the machine that ran it and how long a finished run
+  took. Filters narrow it to one task, one machine or only failures. *Vernieuwen*
+  refreshes just the list. *Opnieuw proberen* queues a failed task again if the
+  encoder is available; *Annuleren* (after a confirm) stops a waiting or running
+  task. The same list sits under Machines → *Wat draait waar*. The list
   leaves out recording titles, media links and diagnostics. On phones the state
   stays next to the operation, with retry beside the timing below.
 

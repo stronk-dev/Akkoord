@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {addSources,sameTrack,identify,trackURL,linksFor,safeURL,coverURL} from './discovery.ts';
+import {addSources,sameTrack,identify,trackURL,linksFor,safeURL,coverURL,deezerID,deezerURL,isrcOf,mbidOf,songIDs,noLookup} from './discovery.ts';
 import {parseSong} from './parse.ts';
 const base={title:'Grijze middag',artist:'Juni',album:'De overkant',duration:211,source:'Lokale catalogus'};
 const video='https://www.youtube.com/watch?v=a234567890b';
@@ -30,4 +30,25 @@ test('adding sources preserves existing links and sheet, without duplicate video
   assert.deepEqual(parseSong(augmented).sections,parseSong(original).sections);
   assert.equal(addSources(augmented,[track],cover),augmented);
   assert.deepEqual(linksFor({...base,youtube:video,spotify:track},video),[track]);
+});
+test('Deezer links are stored canonical and never with tracking data',()=>{
+  const deezer='https://www.deezer.com/track/3135556';
+  for(const raw of [deezer,'https://www.deezer.com/nl/track/3135556?utm_source=x','https://deezer.com/en/track/3135556/'])assert.equal(trackURL(raw),deezer);
+  for(const raw of ['https://www.deezer.com/album/3135556','http://www.deezer.com/track/3135556','https://deezer.page.link/abc','https://evil.example/deezer.com/track/1'])assert.equal(deezerID(raw),0);
+  assert.equal(deezerURL(0),'');
+  assert.deepEqual(linksFor({...base,deezer:3135556},deezer+' · studio'),[]);
+  assert.deepEqual(linksFor({...base,deezer:3135556,spotify:track},''),[track,deezer]);
+  const added=addSources('Grijze middag\n\n[A]\nG\n',[deezer],'');
+  assert.match(added,/^Link: https:\/\/www\.deezer\.com\/track\/3135556$/m);
+});
+test('a song carries its provider ids in its text',()=>{
+  assert.equal(isrcOf('nl-xyz-26-00001'),'NLXYZ2600001');
+  assert.equal(isrcOf('NLXYZ26000'),'');
+  assert.equal(mbidOf('AAAAAAAA-bbbb-cccc-dddd-eeeeeeeeeeee'),'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
+  const song=parseSong(['Grijze middag','ISRC: NL-XYZ-26-00001','MusicBrainz: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+    'Link: '+video+' · live','Link: https://www.youtube.com/watch?v=zzzzzzzzzzz','Link: '+track,'Link: https://www.deezer.com/track/77','','[A]','G'].join('\n'));
+  assert.deepEqual(songIDs(song),{isrc:'NLXYZ2600001',mbid:'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',youtube:'a234567890b',spotify:'1a2b3c4d5e6f7g8h9i0jkl',deezer:77});
+  assert.equal(noLookup(song),false);
+  assert.equal(noLookup(parseSong('Eigen nummer\nBronnen: geen\n\n[A]\nG')),true);
+  assert.deepEqual(songIDs(parseSong('Eigen nummer\nISRC: onbekend\n\n[A]\nG')),{});
 });

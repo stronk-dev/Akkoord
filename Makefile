@@ -1,4 +1,4 @@
-.PHONY: e2e-remote verify-remote load-remote web run build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean samples screenshots screenshots-remote release corpus deploy deploy-plan test-roles stems stems-setup test-stems storage storage-setup test-storage invite admin clean
+.PHONY: hooks e2e-remote verify-remote load-remote web run build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean samples screenshots screenshots-remote release corpus deploy deploy-plan test-roles stems stems-setup test-stems storage storage-setup test-storage invite admin clean
 
 BIN := bin/akkoord
 DATA ?= akkoord.db
@@ -77,6 +77,11 @@ test-stems:
 storage:
 	deploy/storage.sh
 
+# Add a machine (machine mode of the same binary) over SSH, e.g.
+# make machine HOST=user@kelder NAME=kelder STORE=/srv/akkoord. See deploy/machine.sh.
+machine:
+	deploy/machine.sh
+
 storage-setup:
 	deploy/storage.sh setup
 
@@ -138,3 +143,7 @@ admin:
 
 clean:
 	rm -rf bin
+
+# Install the repository hooks (refuse tool attribution in commits and pushes).
+hooks:
+	git config core.hooksPath "$(CURDIR)/.githooks"

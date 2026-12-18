@@ -159,7 +159,7 @@ const accountPageSQL = `SELECT a.id,coalesce(a.username,''),a.admin_at IS NOT NU
 
 func (s *Store) AdminAccountsPage(ctx context.Context, q AdminQuery) (AdminPage[AccountInfo], error) {
 	order := map[string]string{"": "a.admin_at IS NULL,name COLLATE NOCASE,a.id", "name": "name COLLATE NOCASE,a.id", "newest": "a.created_at DESC,a.id DESC", "activity": "activity DESC,a.id"}[q.Sort]
-	filter := map[string]string{"": "1", "admin": "a.admin_at IS NOT NULL", "member": "a.admin_at IS NULL", "frozen": "a.frozen_until>?3", "probation": "a.admin_at IS NULL AND a.probation_off IS NULL AND a.created_at>?3"}[q.Category]
+	filter := map[string]string{"": "1", "admin": "a.admin_at IS NOT NULL", "member": "a.admin_at IS NULL", "frozen": "a.frozen_until>?3", "mediator": "a.mediator_at IS NOT NULL", "probation": "a.admin_at IS NULL AND a.probation_off IS NULL AND a.created_at>?3"}[q.Category]
 	if filter == "" {
 		return AdminPage[AccountInfo]{}, ErrBadChoice
 	}
@@ -194,6 +194,7 @@ func (s *Store) AdminAccountsPage(ctx context.Context, q AdminQuery) (AdminPage[
 	for i, item := range page.Items {
 		t := s.TrustOf(ctx, item.ID)
 		page.Items[i].Trust = &t
+		page.Items[i].Mediator = s.IsMediator(ctx, item.ID)
 	}
 	return page, nil
 }

@@ -9,7 +9,12 @@ VERSION="$(deploy/version.sh)"
 echo "==> building linux/$GOARCH ($VERSION)"
 CGO_ENABLED=0 GOOS=linux GOARCH="$GOARCH" \
   go build -buildvcs=false -trimpath -ldflags "-s -w -X github.com/stronk-dev/akkoord/internal/version.Version=$VERSION" -o "$out/akkoord" ./cmd/akkoord
+machines=${AKKOORD_MACHINES_LISTEN:-}
+[[ $machines == off ]] && machines=''
+machines_pattern='^[][0-9a-fA-F.:,]+$'
+[[ -z $machines || $machines =~ $machines_pattern ]] || { echo 'AKKOORD_MACHINES_LISTEN must be ip:port[,ip:port] or off' >&2; exit 2; }
 sed -e "s|@DEPLOY_DIR@|$DEPLOY_DIR|g" -e "s|@ADDR@|$AKKOORD_ADDR|g" -e "s|@URL@|${AKKOORD_URL:-}|g" \
+  -e "s|@MACHINES@|${machines}|g" \
   deploy/akkoord.service.in > "$out/akkoord.service"
 
 # Check the running executable too. A failed restart can leave new files

@@ -9,6 +9,104 @@
     ]
   },
   {
+    "id": "2026-12-18-talen",
+    "date": "2026-12-18",
+    "title": "Akkoord in het Engels, Duits en Frans: eerst het binnenkomen",
+    "items": [
+      "Wie Akkoord opent in een browser in het Engels, Duits of Frans, ziet de welkomstpagina, het inloggen, de uitnodiging van de band en het herstel van een account in die taal. In elke andere taal: Engels.",
+      "Kies zelf onder Ik → Instellingen → Taal (of onderaan de welkomstpagina). De keuze volgt je account; in één band kan iedereen een andere taal hebben. Liedteksten, akkoorden en namen blijven zoals ze geschreven zijn.",
+      "De vertalingen zijn door een computer gemaakt en nog niet nagekeken. Klopt er iets niet, gebruik dan ‘Vertaling verbeteren’ in Instellingen.",
+      "Herstelcodes komen nu in de taal van je scherm. Je oude Nederlandse herstelcode blijft gewoon werken, en een tikfout wijst Akkoord aan."
+    ]
+  },
+  {
+    "id": "2026-12-18-youtube-premium",
+    "date": "2026-12-18",
+    "title": "YouTube Premium in de ingesloten speler",
+    "items": [
+      "Ik → Instellingen → Luisteren: kies of de YouTube-speler laadt via youtube-nocookie.com (standaard, privacyvriendelijker) of via youtube.com. youtube.com herkent je aanmelding bij YouTube in die browser, zodat je met YouTube Premium geen reclame krijgt. YouTube krijgt in beide gevallen alleen het nummer van de video.",
+      "Spotify speelt hele nummers alleen in een browser op de computer waarin je bent aangemeld bij Spotify Premium; anders een fragment van 30 seconden. Dat staat nu ook zo bij de instelling en in de speler."
+    ]
+  },
+  {
+    "id": "2026-12-18-bestanden-en-taken",
+    "date": "2026-12-18",
+    "title": "Bestanden per opname, en taken annuleren in Beheer",
+    "items": [
+      "Op de pagina van een opname zien de uploader en wie meehelpt onder Bestanden wat Akkoord ervan maakte: luisterkopie, golfvorm, ingekorte versie, hoofdstuk-downloads, Partijen en gepubliceerde takes, met de grootte en of het op deze server of ook in de opslag staat.",
+      "Opnieuw maken maakt de luisterkopie, golfvorm of ingekorte versie opnieuw uit het origineel; het huidige bestand blijft werken tot het nieuwe klaar is. Nu opruimen haalt hoofdstuk-downloads meteen weg. Het origineel verandert hier nooit.",
+      "Bij je eigen foto's en video's staat hetzelfde in de grote weergave, met Opnieuw maken voor de videokopie.",
+      "Beheerders: Machines → Wat draait waar toont per taak hoe lang hij meestal duurt en op welke machine hij nu draait, met daaronder de takenlijst. Filter op taak, plaats of alleen mislukt, en annuleer een taak die wacht of bezig is.",
+      "Beheerders: bij Opslag van opnames staat per band hoeveel ruimte luisterkopieën, golfvormen, ingekorte versies, downloads, videokopieën en miniaturen innemen, met Opnieuw maken wat ontbreekt."
+    ]
+  },
+  {
+    "id": "2026-12-18-bemiddeling",
+    "date": "2026-12-18",
+    "title": "Een avond aanvragen via bemiddeling, en Boekbaar voor bands",
+    "items": [
+      "Organisatoren vragen zonder account een avond met livemuziek aan op /avond: wanneer, waar, wat er al is, wat voor avond en het budget of voor de lol. Ze krijgen één keer een code waarmee ze hun aanvraag volgen. Een bemiddelaar belt eerst.",
+      "Bands zetten in Bandinstellingen → Boekbaar aan voor welke avonden, in welke regio en vanaf welke gage per muzikant ze gevraagd willen worden. Standaard staat het uit; een band met leden jonger dan 16 kan het niet aanzetten.",
+      "Een vraag van de bemiddelaar staat in Vandaag → Te beantwoorden: wat, waar, wanneer en jullie eigen gage. Interesse zet de datum meteen als voorstel in de planner; niet antwoorden telt als nee.",
+      "Gekozen? De datum wordt een optie. Op de Afspraken van de avond bevestigt elke partij alleen haar eigen regel; wordt een regel gewijzigd, dan moet alleen die opnieuw bevestigd worden. Is alles rond, dan staat het optreden bevestigd in de planner en wacht de gage in Pot. Verandert er daarna nog iets, dan blijft het optreden bevestigd en vraagt alleen de gewijzigde regel een nieuwe bevestiging; de kaart zegt dat erbij.",
+      "Bemiddelaars (een rol die de beheerder aan- of uitzet in Beheer → Mensen) zien in Bemiddeling alleen bands die passen en die avond vrij zijn. Akkoord betaalt en int niets; de regel Bemiddeling staat op €0."
+    ]
+  },
+  {
+    "id": "2026-12-18-machines-koppelen",
+    "date": "2026-12-18",
+    "title": "Beheer: een machine koppelen met een code",
+    "items": [
+      "Beheerders: onder Beheer → Machines staat nu ‘Gekoppelde machines’ met de knop Machine toevoegen. Je kiest een naam en krijgt een koppelcode die één keer werkt en 30 minuten geldig is, met de manieren om Akkoord op die machine te installeren.",
+      "Zodra de machine zich meldt, zie je ‘… is gekoppeld’ met wat de zelftest vond: wat hij kan maken en welke mappen hij aanbiedt. Een nieuwe machine doet nog niets tot jij kiest wat hij doet.",
+      "Elke kaart toont naam, versie, wat de machine kan en het laatste contact. Met Toegang intrekken is hij meteen los; opnieuw koppelen kan alleen met een nieuwe code."
+    ]
+  },
+  {
+    "id": "2026-12-18-bronnen-aanvullen",
+    "date": "2026-12-18",
+    "title": "Bronnen aanvullen voor een hele setlijst",
+    "items": [
+      "Op een setlijst staat onder Meer: Bronnen aanvullen. Bij Liedjes laat het filter ‘Zonder bronnen’ de liedjes zien die nog geen YouTube, Spotify, Deezer of MusicBrainz hebben, met dezelfde knop erboven.",
+      "Er wordt pas iets opgezocht als je op Start tikt: liedje voor liedje, één vraag tegelijk, eerst met de codes die een liedje al heeft en daarna per ontbrekende dienst één keer op artiest en titel. Je ziet hoe ver het is en kunt stoppen. YouTube zoek je per liedje op de Bronnen-kaart, omdat dat dagbudget kost.",
+      "Daarna zie je per liedje en per dienst wat er gevonden is. Met één knop neem je alle zekere voorstellen over, één wijziging per liedje. Waarschijnlijke vink je zelf aan en neem je per liedje over.",
+      "Liedjes met ‘Bronnen: geen’ worden overgeslagen. Heeft iemand een liedje intussen gewijzigd, dan wordt er niets overschreven: het liedje staat dan als gewijzigd in de lijst."
+    ]
+  },
+  {
+    "id": "2026-12-18-zoeken-instelling",
+    "date": "2026-12-18",
+    "title": "Zoeken naar een instelling blijft erop staan",
+    "items": [
+      "Kies je in Zoeken een instelling, zoals Pedaal, dan blijft Instellingen bij dat veld staan en licht het op, ook als de pagina zich vlak na het openen nog bijwerkt."
+    ]
+  },
+  {
+    "id": "2026-12-18-bronnen-kaart",
+    "date": "2026-12-18",
+    "title": "Bronnen: per dienst koppelen",
+    "items": [
+      "De knop Aanvullen bij een liedje heet nu Bronnen (ook onder Liedacties). Je ziet per dienst één regel, voor YouTube, Spotify, Deezer, MusicBrainz, de hoes en akkoorden uit de catalogus: wat gekoppeld is, door wie en hoe. Tekst of akkoorden zoeken start je onderaan.",
+      "Bij openen kijkt Akkoord alleen in de eigen catalogus van de server. Met Andere diensten zoeken op code, en na elke Overnemen, vraagt Akkoord de andere diensten naar dezelfde opname via de codes, nooit via de titel. Zeker of waarschijnlijk staat erbij. Overnemen bewaart alleen die bron als nieuwe versie van het liedje; Niet deze verbergt het voorstel op dit apparaat.",
+      "Zoeken doet elke dienst apart, alleen als je erop tikt. Zoeken op YouTube zegt hoeveel zoekopdrachten er vandaag nog over zijn. Een link plakken kan altijd.",
+      "Wijzigen zet de nieuwe link op de plek van de oude. Ontkoppelen haalt hem weg; terugzetten kan via Geschiedenis.",
+      "Eigen nummer, niet opzoeken: Akkoord zoekt het liedje dan nergens op. Met Toch opzoeken zet je dat terug.",
+      "Liedje zoeken zoekt de opname in MusicBrainz en de tekst bij LRCLIB. In het voorbeeld staan daarna dezelfde bronnen; alleen zekere voorstellen zijn al aangevinkt."
+    ]
+  },
+  {
+    "id": "2026-12-18-bronnen-codes",
+    "date": "2026-12-18",
+    "title": "Een liedje onthoudt bij welke opname het hoort",
+    "items": [
+      "Bovenaan een liedje kun je nu ISRC: en MusicBrainz: zetten, de codes van de opname. Met Bronnen: geen zoekt Akkoord dit liedje nooit op bij een muziekdienst, handig voor een eigen nummer.",
+      "Een Deezer-link mag als Link: in het liedje. Hij staat als knopje onder de titel en opent Deezer in een nieuw tabblad.",
+      "Achter een link mag een korte naam, zoals Link: https://… · live. Die staat op het knopje.",
+      "Codes, Bronnen en namen bij links komen niet op papier en niet in een deellink.",
+      "Bij Aanvullen zoekt Akkoord niet meer vanzelf op YouTube. Kent MusicBrainz geen video, plak dan zelf een link of zoek in een nieuw tabblad."
+    ]
+  },
+  {
     "id": "2026-12-18-catalogus-voortgang",
     "date": "2026-12-18",
     "title": "Muziekcatalogus: zien hoe ver hij is, en waarom iets niet lukt",
@@ -27,9 +125,9 @@
       "Beheerders: de verwerker kan nu ook de ingekorte versie, de download van één hoofdstuk en de takes van Selectie publiceren maken. Onder Beheer → Machines → Wat draait waar kies je ook voor deze taken waar ze draaien.",
       "Bij publiceren komt elke take binnen zodra hij klaar is. Valt de verwerker halverwege weg, dan maakt hij daarna alleen de takes die nog ontbreken.",
       "Heeft de server zelf geen ffmpeg maar de verwerker wel, dan maakt de server gewoon de ingekorte versie en de takes; je browser hoeft dat niet meer te doen."
-      ]
-    },
-    {
+    ]
+  },
+  {
     "id": "2026-12-18-verwerking",
     "date": "2026-12-18",
     "title": "Zien wat er met je opname, foto of video gebeurt",
@@ -38,9 +136,9 @@
       "Waar de server genoeg ervaring mee heeft, zie je ongeveer hoe lang het nog duurt. Zonder die ervaring staat er geen tijd.",
       "Lukte een stap niet, dan staat er waarom in gewone woorden, en kunnen jij en wie meekijkt het opnieuw proberen. Bandleden zien wie dat kan. In de bibliotheek staat dan ‘Mislukt’ bij jouw opname, en ‘Verwerken’ zolang de server nog bezig is.",
       "Bij foto's en video's zie je in je eigen uploads en in de grote weergave hoe het met de videokopie gaat. Een mislukte videokopie zie je nu ook, met Opnieuw proberen; delen kan gewoon, het origineel speelt al."
-      ]
-    },
-    {
+    ]
+  },
+  {
     "id": "2026-12-18-machines",
     "date": "2026-12-18",
     "title": "Beheer → Machines",
@@ -49,8 +147,8 @@
       "Onder Wat staat waar zie je per soort gegevens waar ze staan: opnames en Partijen, foto’s en video’s, de catalogus en de back-ups. Daar kies je ook de opslag en verhuis of controleer je de catalogus.",
       "Onder Wat draait waar kies je per soort taak waar die draait. Taken die niet naar een andere machine kunnen, zeggen waarom.",
       "Server houdt de status, Partijen per band, de wachtrij en de instellingen. Server inrichten en Overzicht leiden naar de juiste plek op Machines."
-      ]
-    },
+    ]
+  },
   {
     "id": "2026-12-18-plan-meldingen",
     "date": "2026-12-18",
@@ -59,9 +157,9 @@
       "Keurt de beheerder een aanvraag voor een ander plan goed of af, dan krijgen de leden van de band een melding die naar Plan en gebruik leidt.",
       "Een week voordat het plan afloopt krijgen de leden één herinnering.",
       "Staan meldingen aan op je apparaat, dan komen ze ook als pushbericht onder Invalverzoeken en beschikbaarheidsvragen. Daarin staat nooit de tekst van het plan of het bericht van de beheerder."
-      ]
-    },
-    {
+    ]
+  },
+  {
     "id": "2026-12-18-verwerker",
     "date": "2026-12-18",
     "title": "Golfvorm en luisterkopie kunnen op een tweede machine",
@@ -70,9 +168,9 @@
       "Beheerders: de verwerker die partijen maakt, kan nu ook de golfvorm en de lichte luisterversie van een opname maken. Zo hoeft de server zelf geen ffmpeg te hebben en wacht een nieuwe opname niet achter een lange klus.",
       "Onder Beheer → Verwerking kies je per soort taak waar die mag draaien: op deze server, op de verwerker met terugval naar deze server, of alleen op de verwerker.",
       "Bij elke taak zie je nu waar die draaide en, als hij mislukte, waarom. Titels en namen blijven verborgen."
-      ]
-    },
-    {
+    ]
+  },
+  {
     "id": "2026-12-18-catalogus-werker",
     "date": "2026-12-18",
     "title": "De muziekcatalogus kan bij de opslagwerker staan",
@@ -82,9 +180,9 @@
       "Is de werker even niet bereikbaar? Dan zegt Alleen lokaal 'Catalogus is nu niet bereikbaar' en zoekt Opnames zoeken gewoon verder bij de online diensten.",
       "Trekt de beheerder de opslagwerker in? Dan staat de catalogus uit tot een beheerder kiest waar hij staat. Opnames zoeken werkt dan met de online diensten.",
       "De werker krijgt alleen de ingetypte artiest, titel of Spotify-code, nooit songteksten, setlijsten of gegevens over leden en bands."
-      ]
-    },
-    {
+    ]
+  },
+  {
     "id": "2026-12-18-server-inrichten",
     "date": "2026-12-18",
     "title": "Server inrichten in Beheer",

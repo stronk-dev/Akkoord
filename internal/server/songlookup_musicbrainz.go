@@ -22,6 +22,9 @@ type mbRecording struct {
 
 func (r mbRecording) result() (item lookupResult, release string) {
 	item = lookupResult{Title: lookupText(r.Title), Duration: (r.Length + 500) / 1000, Year: releaseYear(r.First), Source: "MusicBrainz"}
+	if mbID.MatchString(r.ID) {
+		item.MBID = r.ID
+	}
 	for _, a := range r.Artist {
 		item.Artist += a.Name + a.JoinPhrase
 	}
@@ -140,12 +143,24 @@ func (c *lookupClient) mbEnrich(ctx context.Context, q lookupQuery) (lookupResul
 }
 
 func (c *lookupClient) bySpotify(ctx context.Context, id string) (lookupResult, bool) {
+	link := trackLink(id)
+	item, release, ok := c.byLink(ctx, link)
+	if !ok {
+		return lookupResult{}, false
+	}
+	item.Spotify = link
+	c.artwork(ctx, release, &item)
+	return item, true
+}
+
+// byLink finds the MusicBrainz recording a canonical Spotify or YouTube link
+// belongs to. Only the rebuilt link is sent, never a pasted one.
+func (c *lookupClient) byLink(ctx context.Context, link string) (lookupResult, string, bool) {
 	var resp struct {
 		Relations []struct{ Recording struct{ ID string } }
 	}
-	link := trackLink(id)
-	if c.json(ctx, musicBrainz+"url", url.Values{"resource": {link}, "inc": {"recording-rels"}, "fmt": {"json"}}, nil, &resp) != nil {
-		return lookupResult{}, false
+	if link == "" || c.json(ctx, musicBrainz+"url", url.Values{"resource": {link}, "inc": {"recording-rels"}, "fmt": {"json"}}, nil, &resp) != nil {
+		return lookupResult{}, "", false
 	}
 	for _, rel := range resp.Relations {
 		if mbID.MatchString(rel.Recording.ID) {
@@ -153,10 +168,8 @@ func (c *lookupClient) bySpotify(ctx context.Context, id string) (lookupResult, 
 			if err != nil || item.Title == "" {
 				break
 			}
-			item.Spotify = link
-			c.artwork(ctx, release, &item)
-			return item, true
+			return item, release, true
 		}
 	}
-	return lookupResult{}, false
+	return lookupResult{}, "", false
 }

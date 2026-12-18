@@ -1,3 +1,4 @@
+import { filesHtml, bindFilesPanels } from './filespanel.ts';
 import { appointment, sessionGroups, type SessionGroups, mountSession, resolveNight, sectionOf, type Appointment } from './sessionpage.ts';
 import { parseNight } from './mediapure.ts';
 import { loadNights } from './media.ts';
@@ -1107,6 +1108,7 @@ function playerHtml(r: Rec) {
       ${moreOpen && more.length ? `<div class="row rmore">${more.join('')}</div>` : ''}
       ${helpersOpen && isMine(r) ? helpersHtml(r) : ''}
       <div class="small" id="rJobs">${jobsHtml(r)}</div>
+      ${mayRetry(r) && r.state !== 'uploading' ? `<div class="small" id="rFiles">${filesHtml('/api/recordings/' + r.id)}</div>` : ''}
       <p class="small" id="rMeta">${metaHtml(r)}</p>
       ${full() && r.state !== 'uploading' ? `<p class="small" data-parts-note="${r.id}">${partsNote(r.id)}</p>` : ''}
       ${prop ? `<p class="small rnote">${icon('auto')} Er is een nieuw voorstel van de analyse. <button class="sm" data-a="edit">Bekijken in Bewerken</button></p>` : ''}
@@ -2769,6 +2771,7 @@ const studioHost = {
 
 export function initRecordings() {
   initParts(id => cur?.id === id && ensure());
+  bindFilesPanels();
   const v = $('vRec');
   v.innerHTML = `<section class="rlib" id="rLib" aria-label="Bibliotheek van opnames"></section>
     <button id="rLibShow" class="sm" aria-label="Bibliotheek tonen" aria-expanded="false" aria-controls="rLib" data-tip="Bibliotheek uitklappen">${icon('right')}<span class="rail-l" aria-hidden="true">Opnames</span></button>

@@ -33,6 +33,8 @@ test('scat goldens parse like their source', () => {
     assert.equal(out.meta.notes, undefined, name);
     assert.equal(out.meta.credits, undefined, name);
     assert.equal(out.meta.link, undefined, name);
+    for (const k of ['isrc', 'musicbrainz', 'sources', 'cover']) assert.equal(out.meta[k], undefined, name + ' ' + k);
+    assert.equal(out.linkLabels, undefined, name);
     assert.deepEqual(out.sections.map(s => s.name), src.sections.map(s => s.name), name);
     src.sections.forEach((s, i) => {
       // Dropped notes may leave a blank behind; blanks aside, every line keeps its kind.

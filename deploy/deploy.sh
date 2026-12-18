@@ -9,6 +9,7 @@
 #   AKKOORD_ADDR  listen address for the service  (default 127.0.0.1:8080)
 #   AKKOORD_URL   public URL (https://host): passkeys use its host as relying party
 #   GOARCH        target architecture             (default amd64)
+#   AKKOORD_MACHINES_LISTEN  private machine listener (default 127.0.0.1:42090; off closes it; make machine)
 #
 # Creates the system user "akkoord" if missing, installs/updates the systemd
 # unit "akkoord" (data in /var/lib/akkoord) and restarts it. The reverse proxy and TLS are set up separately.
@@ -45,7 +46,7 @@ url='^https?://([a-zA-Z0-9_.-]+|\[[0-9a-fA-F:.]+\])(:[0-9]{1,5})?/?$'
   reject 'use an absolute deploy directory without spaces'
 [[ $AKKOORD_ADDR =~ $address ]] || reject 'invalid listen address'
 [[ -z ${AKKOORD_URL:-} || $AKKOORD_URL =~ $url ]] || reject 'expected a public HTTP(S) origin'
-export DEPLOY_HOST DEPLOY_DIR GOARCH AKKOORD_ADDR AKKOORD_DATA AKKOORD_URL
+export DEPLOY_HOST DEPLOY_DIR GOARCH AKKOORD_ADDR AKKOORD_DATA AKKOORD_URL AKKOORD_MACHINES_LISTEN
 
 selected() { [[ ,$roles, == *,"$1",* ]]; }
 failed=0

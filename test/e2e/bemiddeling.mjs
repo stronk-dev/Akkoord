@@ -1,0 +1,188 @@
+// Browser test of the first mediated evening (store/mediation.go). Fictional
+// people throughout. Olga (no account) asks for a party through /avond and
+// gets a private code. Marit holds the Bemiddelaar role: in Bemiddeling she
+// cannot ask bands before she ticks Gebeld; she sees only Boekbaar bands that
+// fit and are free, and asks De Kraaien and Bluesbus. Kees (De Kraaien)
+// switches on Boekbaar in Bandinstellingen and answers Interesse from
+// Vandaag: a voorstel marked Bemiddeling lands in the planner. Marit composes
+// the proposal (De Kraaien picked: optie; Bluesbus on the reservelijst).
+// Olga says Zo is het goed and confirms her line, Kees confirms the band's,
+// Marit the production line: the card is Rond, the gig bevestigd in the
+// planner, and the gage waits in Pot until Kees accepts it into the pot.
+// A change after Rond keeps the gigs bevestigd; only the changed line asks
+// again. Marit's role is switched on in Beheer → Mensen by the admin.
+// Every screen is checked at 1440 and 390 for horizontal scroll.
+// SHOTS=<dir>: screenshots of S1–S4 and the handoff at both widths.
+// usage: node test/e2e/bemiddeling.mjs <baseURL> <newKraaien> <newBluesbus> <newBemiddel> <bin> <db>
+import { execFileSync } from 'node:child_process';
+import { page as newPage, check, finish, sleep } from './cdp.mjs';
+const [BASE, NEW_K, NEW_B, NEW_M, BIN, DB] = process.argv.slice(2);
+const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
+const sql = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' }).trim();
+const acct = name => /^(\d+)\s/m.exec(cli('list', '-q', name).split('\n').slice(1).find(l => l.includes(name)) ?? '')?.[1];
+const SHOTS = process.env.SHOTS || process.env.E2E_SHOTS;
+const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const DAY = iso(new Date(Date.now() + 40 * 864e5));
+const toast = (p, re) => p.until(`const t=document.getElementById('toast');return t&&${re}.test(t.textContent)&&t.textContent`);
+const visible = p => p.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Document.prototype,'hidden',{get:()=>false});Object.defineProperty(Document.prototype,'visibilityState',{get:()=>'visible'})` });
+const noScroll = p => p.ev(`const v=document.querySelector('.view.active');return document.scrollingElement.scrollWidth<=innerWidth+1&&(!v||v.scrollWidth<=v.clientWidth+1)`);
+async function both(p, name, el, label) {
+  for (const [w, h] of [[1440, 1000], [390, 844]]) {
+    await p.size(w, h); await sleep(300);
+    if (el) await p.ev(`document.querySelector(${JSON.stringify(el)})?.scrollIntoView({block:'start'})`);
+    await sleep(150);
+    check(await noScroll(p), `${label}: no horizontal scroll at ${w}`, await p.ev(`const v=document.querySelector('.view.active');return [document.scrollingElement.scrollWidth,innerWidth,v?.id,v?.scrollWidth,v?.clientWidth]`));
+    if (SHOTS) await p.shot(`${SHOTS}/bemiddeling-${name}-${w}.png`);
+  }
+  await p.size(1280, 900); await sleep(200);
+}
+
+try {
+  const O = await newPage(BASE), K = await newPage(BASE), B = await newPage(BASE), M = await newPage(BASE);
+  for (const p of [O, K, B, M]) { await visible(p); await p.size(1280, 900) }
+  await K.join(NEW_K, 'Kees');
+  await B.join(NEW_B, 'Bo');
+  await M.join(NEW_M, 'Marit');
+  for (const n of ['Kees', 'Bo', 'Marit']) cli('trust', '-account', acct(n), '-lift-probation');
+  cli('set', '-pow-bits', '8');
+
+  // ---------- Kees: Boekbaar in Bandinstellingen ----------
+  await K.go('/band/instellingen#boekbaar');
+  check(await K.until(`return !!document.querySelector('#bkForm')`, 8000), 'Bandinstellingen: the Boekbaar section');
+  check(await K.ev(`return !document.querySelector('#bkForm [name=on]').checked&&document.querySelector('[data-slot=boekbaar-settings]').textContent.includes('Standaard staat dit uit')`), 'Boekbaar: off by default, says so');
+  await K.ev(`const f=document.getElementById('bkForm');f.elements.on.checked=true;for(const k of ['feest','cafe'])f.querySelector('[name=kinds][value='+k+']').checked=true;
+    f.elements.region.value='utrecht';f.elements.min_fee.value='80';f.elements.own_pa.value='150';f.elements.set_length.value='2×45';f.elements.contact.selectedIndex=1;f.requestSubmit()`);
+  check(await toast(K, /boekbaar via bemiddeling/), 'save: "Jullie zijn boekbaar via bemiddeling"');
+  const kb = (await call(K, 'GET', '/api/band/boekbaar')).j.boekbaar;
+  check(kb.on && kb.region === 'utrecht' && kb.min_fee === 8000 && kb.kinds.slice().sort().join() === 'cafe,feest', 'saved: feest and café, Utrecht, €80 per musician', kb);
+  await both(K, 'boekbaar', '[data-slot=boekbaar-settings]', 'Boekbaar');
+  check((await call(B, 'PUT', '/api/band/boekbaar', { on: true, kinds: ['feest'], region: 'utrecht', for_fun: true, min_fee: 0 })).status === 200, 'Bluesbus: Boekbaar (API)');
+
+  // ---------- Olga: Avond aanvragen (S1) ----------
+  await O.go('/avond');
+  check(await O.until(`return !!document.getElementById('avForm')`, 8000), '/avond: the form, signed out');
+  check(await O.ev(`return !document.getElementById('loginCard')?.open`), 'no sign-in dialog over it');
+  await both(O, 'form', '#avForm', 'Avond aanvragen');
+  await O.ev(`const f=document.getElementById('avForm');f.elements.day.value=${JSON.stringify(DAY)};f.elements.place.value='Feestkeet De Hooiberg';f.elements.town.value='Houten';
+    f.elements.region.value='utrecht';f.elements.guests.value='120';f.querySelector('[name=present][value=stroom]').checked=true;f.elements.style.value='Rock';
+    f.elements.budget.value='900';f.elements.wishes.value='Iets om op te dansen';f.elements.name.value='Olga';f.elements.phone.value='06 1234 5678'`);
+  await O.ev(`document.getElementById('avForm').requestSubmit()`);
+  check(await O.until(`return document.getElementById('avMsg')?.textContent.includes('18 of ouder')`), 'without the 18+ tick: refused in the page');
+  await O.ev(`document.getElementById('avAdult').checked=true;document.getElementById('avForm').requestSubmit()`);
+  check(await O.until(`return !!document.getElementById('avCode')`, 15000), 'sent: the code, shown once', await O.ev(`return document.getElementById('avMsg')?.textContent`));
+  const code = await O.ev(`return document.getElementById('avCode').textContent`);
+  await O.ev(`document.querySelector('[data-q=status]').click()`);
+  check(await O.until(`return document.getElementById('avState')?.dataset.state==='nieuw'`), 'status: Ontvangen');
+  check(sql(`SELECT count(*) FROM evening_requests`) === '1', 'one request stored');
+
+  // ---------- Marit: Bemiddeling (S2) ----------
+  check((await call(M, 'GET', '/api/bemiddeling')).status === 404, 'before the role: Bemiddeling does not exist');
+  // Bo is the server's admin: Beheer → Mensen → Accounts, the Bemiddelaar switch.
+  cli('grant', '-account', acct('Bo'));
+  await B.go('/beheer?tab=mensen&view=accounts&q=Marit');
+  check(await B.until(`const c=[...document.querySelectorAll('#admAccts [data-acct]')].find(c=>c.textContent.includes('Marit'));return c&&!!c.querySelector('[data-mediator]')&&!c.querySelector('[data-mediator]').checked`, 8000), 'Beheer → Mensen: a Bemiddelaar switch per account, off', await B.ev(`return document.getElementById('admAccts')?.textContent.slice(0,300)`));
+  await B.ev(`const c=[...document.querySelectorAll('#admAccts [data-acct]')].find(c=>c.textContent.includes('Marit')).querySelector('[data-mediator]');c.checked=true;c.dispatchEvent(new Event('change'))`);
+  check(await toast(B, /Bemiddelaar gemaakt/), 'switched on: "Bemiddelaar gemaakt"');
+  check(await B.until(`const c=[...document.querySelectorAll('#admAccts [data-acct]')].find(c=>c.textContent.includes('Marit'));return c&&c.querySelector('[data-mediator]').checked&&!!c.querySelector('[data-mediator-pill]')`), 'the account shows Bemiddelaar');
+  await both(B, 'beheer', '#admAccts', 'Beheer → Mensen');
+  check(sql(`SELECT count(*) FROM accounts WHERE mediator_at IS NOT NULL`) === '1', 'one mediator; Bo, the admin, is not one');
+  await M.go('/bemiddeling');
+  check(await M.until(`return !document.getElementById('railMed').hidden&&!!document.querySelector('.medq [data-req]')`, 8000), 'the role: Bemiddeling in the rail, the queue');
+  await M.until(`return !!document.getElementById('medBands')`);
+  check(await M.ev(`return document.querySelector('.medchips').textContent.includes('Band ×2')&&document.querySelector('.medfacts').textContent.includes('06 1234 5678')`), 'request: Ontbreekt chips and the phone for the mediator');
+  check(await M.ev(`const t=document.getElementById('medBands').textContent;return t.includes('De Kraaien')&&t.includes('Bluesbus')&&!t.includes('Bemiddelband')`), 'Bands: the two that fit and are free');
+  check(await M.ev(`return document.querySelector('[data-pick]').disabled&&document.getElementById('medAsk').disabled`), 'Vragen: impossible before Gebeld');
+  await M.ev(`document.getElementById('medCallNote').value='Gesproken, feest voor de buurt';const c=document.getElementById('medCalled');c.checked=true;c.dispatchEvent(new Event('change'))`);
+  check(await M.until(`return document.getElementById('medCalled')?.disabled&&!document.querySelector('[data-pick]').disabled`), 'Gebeld: ticked, bands can be picked');
+  await M.ev(`for(const b of document.querySelectorAll('[data-pick]')){b.checked=true;b.dispatchEvent(new Event('change'))}`);
+  check(await M.ev(`return document.getElementById('medAsk').textContent.includes('2 geselecteerd')`), 'Vragen (2 geselecteerd)');
+  await both(M, 'queue', '#medWrap', 'Bemiddeling');
+  await M.ev(`document.getElementById('medAsk').click()`);
+  check(await M.until(`return document.querySelectorAll('[data-ask]').length===2`), 'asked: both bands listed as Gevraagd');
+  await O.ev(`document.querySelector('[data-q=again]').click()`);
+  check(await O.until(`const s=document.getElementById('avState');return s?.dataset.state==='gebeld'&&s.textContent.includes('Marit')`), 'Olga: In behandeling: Marit (bemiddelaar)');
+
+  // ---------- Kees: the calm request in Vandaag (S3) ----------
+  await K.go('/vandaag');
+  check(await K.until(`return !!document.querySelector('#jdRequests .bkreq')`, 8000), 'Vandaag → Te beantwoorden: the request card');
+  const card = await K.ev(`return document.querySelector('#jdRequests .bkreq').textContent`);
+  check(/Houten/.test(card) && /€\s?405–€\s?495 per muzikant/.test(card) && !/1234|Olga|900|Hooiberg|Bluesbus/.test(card), 'card: town and own fee range; no phone, organiser, budget, place or other band', card);
+  await both(K, 'request', '#jdRequests .bkreq', 'Te beantwoorden');
+  await K.ev(`document.querySelector('#jdRequests [data-note]').value='Graag!';document.querySelector('#jdRequests [data-answer=interesse]').click()`);
+  check(await toast(K, /als voorstel in de planner/), 'Interesse: "De datum staat als voorstel in de planner"');
+  const kp = (await call(K, 'GET', `/api/planner?from=${DAY}&to=${DAY}`)).j.events;
+  check(kp.length === 1 && kp[0].state === 'voorstel' && kp[0].mediated > 0, 'planner: a voorstel marked Bemiddeling', kp);
+  check((await call(B, 'POST', `/api/band/bemiddeling/${kp[0].mediated}`, { answer: 'interesse' })).status === 200, 'Bluesbus: Interesse (API)');
+
+  // ---------- Marit: the proposal ----------
+  await M.go('/bemiddeling');
+  check(await M.until(`return !!document.getElementById('medCompose')`, 8000), 'Voorstel: compose from the Interesse bands');
+  check(await M.ev(`return document.getElementById('medBands').textContent.includes('“Graag!”')`), 'the Interesse note comes back');
+  await M.ev(`const c=document.querySelector('[data-comp] [data-use]');const el=c.closest('[data-comp]');if(!el.textContent.includes('De Kraaien'))throw 'order';c.checked=true;
+    el.querySelector('[data-k=set_end]').value='22:00';el.querySelector('[data-k=fee]').value='400';el.querySelector('[data-k=fee_note]').value='4 × €100';
+    document.getElementById('medProdAdd').click();const p=document.querySelector('#medProd .medcompose');p.querySelector('[data-p=label]').value='Geluidsman';p.querySelector('[data-p=fee]').value='150'`);
+  await M.ev(`document.getElementById('medSend').click()`);
+  check(await M.until(`return !!document.querySelector('.afcard')`, 8000), 'sent: the agreement card');
+  check(await M.ev(`const t=document.querySelector('.afcard').textContent;return t.includes('De Kraaien')&&t.includes('Geluidsman')&&t.includes('Organisator')&&/^€\\s?0(?![\\d,])/.test(document.querySelector('.afline[data-party=bemiddeling] .affee').textContent)`), 'card: band, production, organiser and the mediation line at €0', await M.ev(`return document.querySelector('.afcard')?.textContent.replace(/\\s+/g,' ')`));
+  const kev = (await call(K, 'GET', `/api/planner?from=${DAY}&to=${DAY}`)).j.events[0];
+  check(kev.state === 'optie', 'Kraaien: the gig is an optie', kev.state);
+  const bb = (await call(B, 'GET', '/api/band/bemiddeling')).j.asks[0];
+  check(bb.state === 'reserve' && !bb.card, 'Bluesbus: Niet gekozen, on the reservelijst, no card', bb);
+
+  // ---------- Olga: the proposal, Zo is het goed, her line ----------
+  await O.ev(`document.querySelector('[data-q=again]').click()`);
+  check(await O.until(`return document.getElementById('avState')?.dataset.state==='voorstel'&&!!document.querySelector('.afcard a[href^="/p/"]')===false&&document.querySelector('.afcard').textContent.includes('De Kraaien')`), 'Olga: the proposal with De Kraaien');
+  const orgText = await O.ev(`return document.body.textContent`);
+  check(!/Kees|Bluesbus|Graag|Gesproken/.test(orgText), 'Olga: no member names, other asked bands, notes', orgText.match(/Kees|Bluesbus|Graag|Gesproken/)?.[0]);
+  await O.ev(`document.querySelector('[data-a=goed]').click()`);
+  check(await O.until(`return !!document.querySelector('.afline[data-party=organisator] [data-confirm]')`), 'Zo is het goed: her own line can be confirmed');
+  await O.ev(`document.querySelector('.afline[data-party=organisator] [data-confirm]').click()`);
+  check(await O.until(`return !!document.querySelector('.afline[data-party=organisator] .ok')`), 'Olga: her line Bevestigd');
+
+  // ---------- Kees: his line on the card (S4) ----------
+  await K.go('/band/instellingen#boekbaar');
+  check(await K.until(`return !!document.querySelector('#bkAsks [data-card]')`, 8000), 'Boekbaar: the evening with Afspraken van de avond');
+  await K.ev(`document.querySelector('#bkAsks [data-card]').click()`);
+  check(await K.until(`return !!document.querySelector('#bkAsks .afline.mine [data-confirm]')`), 'the card: his own line to confirm; all lines open');
+  check(await K.ev(`return document.querySelector('#bkAsks .afcard').textContent.includes('Geluidsman')`), 'Kees sees the other lines too');
+  await both(K, 'card', '#bkAsks .afcard', 'Afspraken van de avond');
+  await K.ev(`document.querySelector('#bkAsks .afline.mine [data-confirm]').click()`);
+  check(await K.until(`return !!document.querySelector('#bkAsks .afline.mine .ok')`), 'Kees: the band\'s line Bevestigd');
+
+  // ---------- Marit: the production line; Rond ----------
+  await M.go('/bemiddeling');
+  await M.until(`return !!document.querySelector('.afline[data-party=productie] [data-confirm]')`, 8000);
+  await both(M, 'cardmed', '.afcard', 'Bemiddeling card');
+  await M.ev(`document.querySelector('.afline[data-party=productie] [data-confirm]').click()`);
+  check(await M.until(`return document.querySelector('.afstate')?.dataset.s==='rond'`), 'the card: Rond');
+
+  // ---------- a change after Rond: only that line waits, the gig stays bevestigd ----------
+  await M.ev(`document.querySelector('.afline[data-party=productie] [data-edit]').click()`);
+  check(await M.until(`return !!document.querySelector('.afline[data-party=productie] form [name=fee]')`), 'Wijzigen: the line opens for editing');
+  await M.ev(`const i=document.querySelector('.afline[data-party=productie] form [name=fee]');i.value='175';i.closest('form').requestSubmit()`);
+  check(await M.until(`return !!document.querySelector('.afcard [data-reopened]')&&document.querySelector('.afstate').textContent.includes('Gewijzigd na rond')`), 'the card: "Was rond. De optredens blijven bevestigd", "Gewijzigd na rond"', await M.ev(`return document.querySelector('.afcard')?.textContent.replace(/\\s+/g,' ').slice(0,400)`));
+  check(await M.ev(`return !!document.querySelector('.afline[data-party=productie] .afchg')&&!!document.querySelector('.afline[data-party=band] .ok')`), 'only the changed line asks again; the band line stays Bevestigd');
+  check((await call(K, 'GET', `/api/planner?from=${DAY}&to=${DAY}`)).j.events[0].state === 'bevestigd', 'Kraaien: the gig stays bevestigd');
+  await both(M, 'reopened', '.afcard', 'Gewijzigd na rond');
+  await M.ev(`document.querySelector('.afline[data-party=productie] [data-confirm]').click()`);
+  check(await M.until(`return document.querySelector('.afstate')?.dataset.s==='rond'&&!document.querySelector('.afcard [data-reopened]')`), 'confirmed again: Rond');
+
+  // ---------- the handoff: planner and pot ----------
+  const done = (await call(K, 'GET', `/api/planner?from=${DAY}&to=${DAY}`)).j.events[0];
+  check(done.state === 'bevestigd', 'Kraaien: the gig is bevestigd', done.state);
+  await K.go('/planner/' + DAY.slice(0, 7));
+  await K.until(`return !!document.querySelector('.pday[data-day="${DAY}"] .dn')`, 8000);
+  await K.click(`.pday[data-day="${DAY}"] .dn`);
+  check(await K.until(`return !!document.querySelector('.plev .plmed')`), 'planner: the gig marked Bemiddeling');
+  await both(K, 'planner', '.plev', 'Planner');
+  await K.go('/band/pot');
+  check(await K.until(`return !document.getElementById('potGage')?.hidden&&document.getElementById('potGage').textContent.includes('400')`, 8000), 'Pot: Gage via bemiddeling, €400');
+  await both(K, 'pot', '#potGage', 'Pot');
+  await K.ev(`document.querySelector('#potGage [data-gacc="1"]').click()`);
+  check(await toast(K, /gage staat in de pot/), 'accepted: "De gage staat in de pot"');
+  check(await K.until(`return document.getElementById('potGage')?.hidden`), 'the proposal leaves Pot once accepted');
+  const pe = sql(`SELECT amount || '|' || kind || '|' || category || '|' || description || '|' || (event_id IS NOT NULL) FROM pot_entries`);
+  check(/^40000\|inkomst\|gage\|Gage via bemiddeling: Feest, Houten\|1$/.test(pe), 'the pot: a normal Gage line of €400 on the gig', pe);
+  finish();
+} catch (e) { finish(e) }
