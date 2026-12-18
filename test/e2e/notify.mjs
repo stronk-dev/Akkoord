@@ -54,7 +54,7 @@ try {
   await L.ev(`const c=document.getElementById('ntOn');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await L.until(`return document.getElementById('ntOn')?.checked&&!document.getElementById('ntKinds').hidden`), 'switched on: the kinds show');
   const kinds = await L.ev(`return [...document.querySelectorAll('[data-ntkind]')].map(c=>c.dataset.ntkind+':'+c.checked).join(',')`);
-  check(kinds.split(',').sort().join(',') === 'events:true,reminders:false,requests:true,talk:true,wbw:true', 'existing kinds on and reminders opt-in', kinds);
+  check(kinds.split(',').sort().join(',') === 'events:true,reminders:false,requests:true,talk:true,volgen:false,wbw:true', 'existing kinds on; reminders and volgen opt-in', kinds);
   const labels = await L.ev(`return document.getElementById('ntKinds').textContent`);
   check(labels.includes('Vermeldingen en antwoorden') && labels.includes('Invalverzoeken en beschikbaarheidsvragen') && labels.includes('verplaatst of afgelast') && labels.includes('Wie betaalde wat'), 'labels: mentions and DMs, invaller and availability, changed gigs, Wie betaalde wat', labels);
   check(labels.includes('Nooit: momentkaarten, weekoverzichten of reclame'), 'says what never comes');
