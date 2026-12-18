@@ -1363,7 +1363,7 @@ Not everyone around a band plays in it. A band member has one tier
 | tier | Dutch | sees | does |
 |---|---|---|---|
 | lid | Lid | everything | invites, approves, changes tiers, manages the band |
-| invaller | Invaller | songs with lyrics, setlists, planner, practice, recordings, Overleg except "Alleen leden" (internal) | plays along; cannot invite or manage (no editing, moving or deleting planner events, no Invaller zoeken); optionally until a date (§10.2c) |
+| invaller | Invaller | songs with lyrics, setlists, planner, practice, recordings, Overleg except "Alleen leden" (internal) | plays along; cannot invite or manage (planning and proposing yes; editing, moving or deleting only events they planned; no Zichtbaarheid, no Invaller zoeken); optionally until a date (§10.2c) |
 | aanhang | Aanhang | the Aanhang channel (and private channels they are in), gigs (not rehearsals) with setlist **titles** only, takes marked "Voor aanhang" | listens, chats, answers nothing in the planner |
 | wacht | (waiting) | nothing of the band: Ik and a "Wacht op goedkeuring" page | waits for a second lid |
 | oud-lid | Oud-lid | nothing current: Ik and an *Afscheid* page with the afscheidsmap (own recordings and photos, only if the band left it open), the takeaway, the Bandafspraken and, of a resting band, the Kroniek | may vote to wake a resting band (§10.2b); history stays attributed |

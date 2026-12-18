@@ -526,11 +526,15 @@ link to the shared space.
   the setlist, *Leren voor dit optreden · 2 te gaan* (or *deze repetitie*;
   *alles geleerd* once ticked) when the person's own leerlijst was made for
   this event or holds songs of its setlist, linking to *Mijn leerlijst* on
-  Oefenen, *Spullen* for a rehearsal, then the note. Only a lid sees the state
-  moves, *Bewerken*, *Verwijderen* and *Invaller zoeken*; the server refuses
-  them to an invaller too (`tiers.go` lidOnly, `invalMay`). An invaller keeps
-  *Sessie openen*, *Draaiboek*, *Taken*, *Overleg*, *Zichtbaarheid* and their
-  own answer.
+  Oefenen, *Spullen* for a rehearsal, then the note. The state moves,
+  *Bewerken* and *Verwijderen* show for a lid, and for an invaller only on an
+  event they planned themselves (`store.MayManageEvent`); *Zichtbaarheid*
+  (and the scene page's settings form) and *Invaller zoeken* only for a lid.
+  The server refuses each of them in the same cases (`tiers.go` lidOnly,
+  `invalMay`, the planner handlers). An invaller may still plan or propose
+  an event; it starts with the band's visibility. They keep *Sessie
+  openen*, *Draaiboek*, *Taken*, *Overleg*, the Aanmeldingen and their own
+  answer.
 - **Automatic answers from your other bands** (docs/BANDS.md §13). An optie or a
   rehearsal in another band of yours makes you *misschien* here; a confirmed gig
   makes you *kan niet*. Your cell's icon gets a dashed ring; in *Wie kan er?*

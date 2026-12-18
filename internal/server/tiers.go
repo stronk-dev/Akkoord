@@ -191,10 +191,11 @@ var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory"
 // profile, links, the calendar feed, spaces and connections between bands).
 var lidOnly = []string{
 	"GET /api/gear", "POST /api/gear",
-	// Planner events: editing, moving (optie, bevestigen, schrappen,
-	// terug naar optie) and deleting a rehearsal or gig is a lid's call. An
-	// invaller reads the event, answers and plays (UX §4s, the gig sheet).
-	"PUT /api/planner/events/{id}", "DELETE /api/planner/events/{id}", "PUT /api/planner/events/{id}/state",
+	// Zichtbaarheid of a band event (social.go putScene: who sees it, the
+	// scene settings) is a lid's call. Editing, moving and deleting the
+	// planner event is a lid's, or the invaller's who planned it
+	// (store.MayManageEvent in planner.go).
+	"PUT /api/scene/events/{id}",
 	// Event brief links (brief.go): what leaves the band about a gig is a lid's call.
 	"GET /api/planner/events/{id}/briefs", "POST /api/planner/events/{id}/briefs", "DELETE /api/planner/events/{id}/briefs/{ref}",
 	// Lesbrief links (lesbrief.go): a teacher shares a setlist with pupils and parents.
@@ -588,7 +589,7 @@ func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
 			continue // aanhang see confirmed gigs only, never an optie or voorstel
 		}
 		gig[e.Day+" "+e.Part] = true
-		e.Note, e.CreatedBy = "", ""
+		e.Note, e.CreatedBy, e.Creator = "", "", 0
 		if e.Details != nil { // times and place, not the contact person (gig.go)
 			if d := e.Details.Public(); !d.Empty() {
 				e.Details = &d

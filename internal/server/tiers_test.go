@@ -327,10 +327,11 @@ func TestTierInvaller(t *testing.T) {
 	want(t, v.do("PATCH", "/api/band", map[string]string{"name": "Overgenomen"}, nil), 403)
 }
 
-// The invaller's gig sheet (UX §4s): an invaller reads the gig, answers and
-// opens the session, but editing, moving (Schrappen, Terug naar optie),
-// deleting and Invaller zoeken are a lid's, so the hidden buttons are refused
-// here too.
+// The invaller's gig sheet (U49): an invaller reads the gig, answers and
+// opens the session. Editing, moving (Schrappen, Terug naar optie) and
+// deleting someone else's event, Zichtbaarheid and Invaller zoeken are a
+// lid's, so the hidden buttons are refused here too; an event the invaller
+// planned is theirs to edit, move and delete.
 func TestTierInvallerGigSheet(t *testing.T) {
 	ts, st := setup(t)
 	ws, _ := st.CreateWorkspace(context.Background(), "Een")
@@ -352,6 +353,7 @@ func TestTierInvallerGigSheet(t *testing.T) {
 	want(t, v.do("PUT", ev+"/state", map[string]any{"state": "geschrapt", "rev": gig.Rev}, nil), 403)
 	want(t, v.do("PUT", ev+"/state", map[string]any{"state": "optie", "rev": gig.Rev}, nil), 403)
 	want(t, v.do("DELETE", ev, nil, nil), 403)
+	want(t, v.do("PUT", "/api/scene/events/"+itoa(gig.ID), map[string]any{"visibility": "aanhang", "rev": gig.Rev}, nil), 403)
 	var inval struct {
 		Can struct{ OK bool } `json:"can"`
 	}
@@ -360,6 +362,24 @@ func TestTierInvallerGigSheet(t *testing.T) {
 		t.Fatal("an invaller may ask for an invaller")
 	}
 	want(t, v.do("POST", ev+"/invaller", map[string]any{"instruments": []string{"basgitaar"}, "region": "utrecht"}, nil), 403)
+
+	// Her own proposal: she edits, moves and deletes it; it starts as the
+	// band's (no visibility of its own) and she cannot share it either.
+	var own store.Event
+	want(t, v.do("POST", "/api/planner/events", map[string]any{"day": "2099-06-11", "part": "avond", "kind": "repetitie", "state": "voorstel"}, &own), 201)
+	if own.Creator == 0 {
+		t.Fatalf("no creator on %+v", own)
+	}
+	oe := "/api/planner/events/" + itoa(own.ID)
+	want(t, v.do("PUT", oe, map[string]any{"day": "2099-06-11", "part": "avond", "kind": "repetitie", "place": "Oefenhok", "rev": own.Rev}, &own), 200)
+	want(t, v.do("PUT", oe+"/state", map[string]any{"state": "optie", "rev": own.Rev}, &own), 200)
+	var sc struct{ Event struct{ Visibility string } }
+	want(t, a.do("GET", "/api/scene/events/"+itoa(own.ID), nil, &sc), 200)
+	if sc.Event.Visibility != "band" {
+		t.Fatalf("new event visibility = %q", sc.Event.Visibility)
+	}
+	want(t, v.do("PUT", "/api/scene/events/"+itoa(own.ID), map[string]any{"visibility": "aanhang", "rev": own.Rev}, nil), 403)
+	want(t, v.do("DELETE", oe+"?rev="+itoa(own.Rev), nil, nil), 204)
 
 	// The lid still does all of it.
 	want(t, a.do("GET", ev+"/invaller", nil, &inval), 200)
