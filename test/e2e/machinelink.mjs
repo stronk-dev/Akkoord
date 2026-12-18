@@ -133,6 +133,7 @@ try {
   fakes.push(schuur);
   await schuur.ready();
   schuur.duty('job:peaks');
+  await sleep(2500); // the app reads duties given on the CLI within two seconds
   const sid = schuur.id;
   // Its processing lane reports in (as the machine's worker does every 30 s).
   const lane = (route, body, headers = {}) => schuur.jobs('POST', route, JSON.stringify(body), { 'Content-Type': 'application/json', ...headers });
