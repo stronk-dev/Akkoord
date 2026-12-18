@@ -23,6 +23,7 @@ const KINDS: [string, string, string][] = [
   ['reminders', 'Herinneringen', 'Beschikbaarheid en stemmen'],
   ['talk', 'Gesprekken', 'Genoemd, een antwoord, een bericht aan jou'],
   ['wbw', 'Wie betaalde wat', ''],
+  ['volgen', 'Nieuw van wie je volgt', 'Een band of muzikant die je volgt brengt iets uit'],
 ];
 
 let info: MailInfo | null = null;

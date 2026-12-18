@@ -400,10 +400,12 @@ func (s *server) listCards(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	acct := member(r).Account
-	played := s.st.PlayedWith(r.Context(), acct) // "Speelde al met je" (samen.go)
+	played := s.st.PlayedWith(r.Context(), acct)      // "Speelde al met je" (samen.go)
+	follows, _ := s.st.CardFollows(r.Context(), acct) // Volgen (following.go): only my own follows
 	for i := range cs {
 		cs[i].RegionName = regionName(cs[i].Region)
 		cs[i].PlayedWith = played[cs[i].Acct]
+		cs[i].Followed = follows[cs[i].Acct]
 		if cs[i].PhotoV > 0 && !s.st.BlockedBy(r.Context(), acct, cs[i].Acct) {
 			cs[i].Photo = "/api/muzikanten/" + strconv.FormatInt(cs[i].ID, 10) + "/photo?v=" + strconv.FormatInt(cs[i].PhotoV, 10)
 		}

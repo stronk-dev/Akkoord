@@ -374,7 +374,7 @@ async function click(e: MouseEvent) {
   switch (b.dataset.sc) {
     case 'follow': {
       const r = await api('PUT', `/api/scene/follow/${p.event.band}`, { on: !p.followed });
-      if (r.ok) { toast(p.followed ? `Je volgt ${p.event.band_name} niet meer.` : `Je volgt ${p.event.band_name}. Nieuwe evenementen komen in je weekoverzicht.`, 3000, 'nod'); redraw() }
+      if (r.ok) { toast(p.followed ? `Je volgt ${p.event.band_name} niet meer.` : `Je volgt ${p.event.band_name}. Nieuwe evenementen en uitgaven komen in je meldingen en je weekoverzicht.`, 3000, 'nod'); redraw() }
       return;
     }
     case 'tohost': switchTo(p.host_slug!, `/scene/${p.event.id}`); return;

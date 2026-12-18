@@ -55,7 +55,7 @@ func pushHost(u *url.URL) bool {
 // Alert is what a notification says: also in GET /api/notices, so the open
 // tab's local notification and the push message read the same.
 type Alert struct {
-	Kind  string `json:"kind"`  // the device setting it falls under: talk | requests | events | wbw | reminders
+	Kind  string `json:"kind"`  // the device setting it falls under: talk | requests | events | wbw | reminders | volgen
 	Title string `json:"title"` // the band, or Akkoord
 	Body  string `json:"body"`
 	Path  string `json:"path"` // in-app path, with /b/{band} for a band notice
@@ -228,6 +228,26 @@ func alertOf(n store.BandNotice) *Alert {
 			return nil
 		}
 		a.Kind, a.Title, a.Body, a.Path = "requests", "Prikbord", body+" ("+n.Day+")", "/scene/prikbord/"+strconv.FormatInt(n.Post, 10)
+	case "scene-release", "scene-post":
+		// Nieuw van wie je volgt (following.go): the band or musician and a
+		// fixed line, never the title, the note or a post's text.
+		a.Kind, a.Title = "volgen", clip(n.Band, 60)
+		switch {
+		case n.Kind == "scene-post":
+			a.Body = n.Band + " schreef een bericht"
+		case n.Count > 1:
+			a.Body = n.Band + " bracht " + strconv.Itoa(n.Count) + " nieuwe opnames uit"
+		default:
+			a.Body = n.Band + " bracht iets nieuws uit"
+		}
+		switch {
+		case n.Page != "":
+			a.Path = n.Page
+		case n.FollowBand != 0:
+			a.Path = "/scene/bands/" + strconv.FormatInt(n.FollowBand, 10)
+		default:
+			a.Path = "/scene/muzikanten"
+		}
 	case "scene-inval":
 		// Invaller zoeken (invaller.go): the questions and a pick fall under
 		// "requests"; found and closed are quiet (bell only). Never the note.
@@ -308,7 +328,15 @@ type pusher struct {
 	kick    chan struct{}
 	sem     chan struct{}
 	wg      sync.WaitGroup
+	// Quiet hours (23:00–09:00) hold "Nieuw van wie je volgt" until the
+	// morning: in memory only (after a restart the bell still has them).
+	now  func() time.Time
+	zone *time.Location
+	held map[int64][]*Alert
 }
+
+// pushQuiet: the hours a follow notice waits for the morning.
+func pushQuiet(t time.Time) bool { return t.Hour() >= 23 || t.Hour() < 9 }
 
 // withPush is for tests: which endpoints are allowed, and no waiting.
 func withPush(allow func(*url.URL) bool, retry ...time.Duration) Option {
@@ -324,6 +352,13 @@ func newPusher(s *server) *pusher {
 		accts: map[int64]bool{}, members: map[int64]bool{}, bands: map[int64]bool{}, kick: make(chan struct{}, 1), sem: make(chan struct{}, pushWorkers)}
 	if s.pushAllow != nil {
 		p.allow, p.delay, p.retry = s.pushAllow, 10*time.Millisecond, s.pushRetry
+	}
+	p.now, p.held = time.Now, map[int64][]*Alert{}
+	if s.pushNow != nil {
+		p.now = s.pushNow
+	}
+	if p.zone, _ = time.LoadLocation("Europe/Amsterdam"); p.zone == nil {
+		p.zone = time.Local
 	}
 	raw, err := s.st.VAPIDKey(context.Background(), func() []byte {
 		k, err := webpush.NewKey()
@@ -374,10 +409,15 @@ func (p *pusher) enqueue(acct, member, ws int64) {
 }
 
 func (p *pusher) run() {
+	morning := time.NewTicker(time.Minute)
+	defer morning.Stop()
 	for {
 		select {
 		case <-p.s.streams.closing:
 			return
+		case <-morning.C:
+			p.releaseHeld()
+			continue
 		case <-p.kick:
 		}
 		select {
@@ -439,6 +479,24 @@ func (p *pusher) deliver(ctx context.Context, acct int64) {
 		}
 	}
 	p.s.st.SetPushMarks(ctx, acct, nb, nsc)
+	if pushQuiet(p.now().In(p.zone)) { // follow notices wait for the morning
+		keep := alerts[:0]
+		for _, a := range alerts {
+			if a.Kind == "volgen" {
+				p.mu.Lock()
+				p.held[acct] = append(p.held[acct], a)
+				p.mu.Unlock()
+				continue
+			}
+			keep = append(keep, a)
+		}
+		alerts = keep
+	}
+	p.sendTo(subs, alerts)
+}
+
+// sendTo sends alerts to the subscriptions that chose their kind.
+func (p *pusher) sendTo(subs []store.PushSub, alerts []*Alert) {
 	for _, sub := range subs {
 		// A device with Akkoord open shows it itself (notify.ts), from the live channel.
 		if p.s.streams.sessionOpen(string(sub.Session)) {
@@ -450,6 +508,44 @@ func (p *pusher) deliver(ctx context.Context, acct int64) {
 			}
 			p.wg.Add(1)
 			go p.send(sub, a)
+		}
+	}
+}
+
+// releaseHeld: after the quiet hours, the follow notices held overnight
+// that are still unread (and still shown: a withdrawn release is not).
+func (p *pusher) releaseHeld() {
+	if pushQuiet(p.now().In(p.zone)) {
+		return
+	}
+	p.mu.Lock()
+	held := p.held
+	p.held = map[int64][]*Alert{}
+	p.mu.Unlock()
+	ctx := context.Background()
+	for acct, alerts := range held {
+		if p.key == nil || p.s.st.PushOff(ctx) {
+			return
+		}
+		ns, err := p.s.st.AccountNotices(ctx, acct)
+		if err != nil {
+			continue
+		}
+		unread := map[string]*Alert{}
+		for _, n := range ns {
+			if a := alertOf(n); a != nil && !n.Read {
+				unread[a.Tag] = a
+			}
+		}
+		var send []*Alert
+		for _, a := range alerts {
+			if cur := unread[a.Tag]; cur != nil {
+				send = append(send, cur)
+				delete(unread, a.Tag) // once, even if it was held twice
+			}
+		}
+		if subs, err := p.s.st.PushSubs(ctx, acct, ""); err == nil && len(send) > 0 {
+			p.sendTo(subs, send)
 		}
 	}
 }

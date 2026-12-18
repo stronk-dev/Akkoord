@@ -575,8 +575,10 @@ Band leader's decisions, 18 Dec 2026 (docs/SOCIAL.md §6, *Publishing and follow
 or a musician publishes a take as a **release** with its own page, writes **posts** on its own
 **channel** that signed-in people answer, and is **followed** by people who are told about
 both, without an algorithm and without public counts. This section is the design. Built so far:
-a band's release and its signed-in page (migration 0102, `internal/server/releases.go`); the
-musician's side, posts, following notices, public pages, feeds and numbers are not built yet. It extends §6.6 (band page, public band page, Muzikantkaart), §7.0.2 (following),
+a band's release and its signed-in page (migration 0102, `internal/server/releases.go`), and
+following that tells you: Volgen on band cards, releases and Muzikantkaarten, the bell, push and
+e-mail kind *volgen* and the digest lines (migration 0113, `internal/server/following.go`); the
+musician's own releases, posts, public pages, feeds and numbers are not built yet. It extends §6.6 (band page, public band page, Muzikantkaart), §7.0.2 (following),
 §10.4–10.5 (moderation, trust, *Melden*), §10.8 (push) and §10.15 (e-mail). The journeys are in
 [PERSONAS.md](PERSONAS.md) §4, *Publishing and following*.
 
@@ -1956,7 +1958,9 @@ no direct-message notices: only @mentions, band leader's decision 16 Dec 2026), 
 your jam; later the invaller requests and availability questions of
 docs/DISCOVERY.md), *events* (a planned optie/bevestigd gig or rehearsal of
 the band moved or cancelled, a scene event you answered moved or
-cancelled), *wbw* (an expense with you, a Betaling to confirm or answered).
+cancelled), *wbw* (an expense with you, a Betaling to confirm or answered),
+and *volgen* (*Nieuw van wie je volgt*, §7.0.5: a band or musician you follow
+released something; off until ticked, and held between 23:00 and 09:00).
 Never moment cards, the weekly digests, shares, takes or anything
 promotional: those notice kinds have no alert.
 

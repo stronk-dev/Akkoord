@@ -24,6 +24,7 @@ export const NOTIFY_KINDS: [string, string, string][] = [
   ['events', 'Optreden of repetitie verplaatst of afgelast', ''],
   ['reminders', 'Herinneringen van je band', 'Als je nog niet hebt gestemd of je beschikbaarheid nog niet hebt ingevuld.'],
   ['wbw', 'Wie betaalde wat', 'Een uitgave met jou erin, een Betaling om te bevestigen.'],
+  ['volgen', 'Nieuw van wie je volgt', 'Een band of muzikant die je volgt brengt iets uit. Niet tussen 23:00 en 9:00.'],
 ];
 export const KIND_LABEL: Record<string, string> = Object.fromEntries(NOTIFY_KINDS.map(([k, l]) => [k, l]));
 
@@ -34,7 +35,7 @@ interface PushInfo { push: boolean; key: string; subscribed: boolean; kinds: str
 const KEY = 'akkoord.notify';
 export const pref = (): Pref => {
   const p = load<Partial<Pref>>(KEY, {});
-  return { on: !!p.on, kinds: Array.isArray(p.kinds) ? p.kinds : NOTIFY_KINDS.map(k => k[0]).filter(k => k !== 'reminders') };
+  return { on: !!p.on, kinds: Array.isArray(p.kinds) ? p.kinds : NOTIFY_KINDS.map(k => k[0]).filter(k => k !== 'reminders' && k !== 'volgen') }; // volgen: off until chosen
 };
 const setPref = (p: Pref) => store(KEY, p);
 

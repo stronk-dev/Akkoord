@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"sort"
 	"strconv"
@@ -929,13 +930,24 @@ func (s *Store) HostAccounts(ctx context.Context, ws int64) []int64 {
 	return out
 }
 
+// sceneNoticeShown: a follow notice is shown while its (latest) release is
+// live and not hidden: a withdrawn release is never announced (nor pushed or
+// mailed, which read this list).
+const sceneNoticeShown = `(n.kind <> 'release' OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(n.detail) THEN n.detail ELSE '[]' END) j
+	JOIN releases x ON x.id = j.value WHERE x.state = 'live' AND x.mod_hidden = 0
+	AND NOT EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind = 'release' AND h.target_id = x.id)))`
+
 // sceneNotices lists a person's scene notices as notices (ids negated, so
 // they never clash with band notices in one list).
 func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.read_at IS NOT NULL, coalesce(CASE WHEN n.kind='inval' AND n.what LIKE 'kan:%' THEN q.event_id ELSE n.event_id END, 0), n.what, n.count, n.day, n.band_name, coalesce(n.post_id, 0),
-		coalesce(n.request_id, 0), coalesce(w.name, ''), coalesce(w.slug, '')
+		coalesce(n.request_id, 0), coalesce(w.name, ''), coalesce(w.slug, ''),
+		coalesce(n.workspace_id, 0), coalesce(mc.id, 0), coalesce(n.release_id, 0), n.detail,
+		EXISTS (SELECT 1 FROM band_follows f WHERE f.account_id = n.account_id AND f.workspace_id = n.workspace_id)
+			OR EXISTS (SELECT 1 FROM card_follows f WHERE f.account_id = n.account_id AND f.card_account_id = n.owner_account)
 		FROM scene_notices n LEFT JOIN invaller_requests q ON q.id = n.request_id LEFT JOIN workspaces w ON w.id = q.workspace_id
-		WHERE n.account_id = ? ORDER BY n.id DESC LIMIT 60`, acct)
+		LEFT JOIN musician_cards mc ON mc.account_id = n.owner_account
+		WHERE n.account_id = ? AND `+sceneNoticeShown+` ORDER BY n.id DESC LIMIT 60`, acct)
 	if err != nil {
 		return nil, err
 	}
@@ -943,11 +955,22 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 	out := []BandNotice{}
 	for rows.Next() {
 		var n Notice
-		var home, slug string
-		if err := rows.Scan(&n.ID, &n.Kind, &n.At, &n.Read, &n.Event, &n.What, &n.Count, &n.Day, &n.Band, &n.Post, &n.Request, &home, &slug); err != nil {
+		var home, slug, detail string
+		var release int64
+		var following bool
+		if err := rows.Scan(&n.ID, &n.Kind, &n.At, &n.Read, &n.Event, &n.What, &n.Count, &n.Day, &n.Band, &n.Post, &n.Request, &home, &slug,
+			&n.FollowBand, &n.FollowCard, &release, &detail, &following); err != nil {
 			return nil, err
 		}
 		n.ID = -n.ID
+		switch n.Kind {
+		case "release", "post": // a band or musician you follow (following.go): the release's page, and Niet meer volgen
+			n.Following, n.Release, n.detail = following, release, detail
+		case "digest":
+			if detail != "" {
+				json.Unmarshal([]byte(detail), &n.Lines)
+			}
+		}
 		if n.Kind == "wbw" && n.What == "expense" {
 			n.Expense, n.Count = int64(n.Count), 0
 		}
@@ -958,17 +981,32 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 				b.Home, b.HomeSlug = home, slug
 			}
 		}
-		n.Kind = "scene-" + n.Kind // scene-rsvp | scene-event | scene-request | scene-digest | scene-wbw | scene-prikbord | scene-samen | scene-inval
+		n.Kind = "scene-" + n.Kind // scene-rsvp | scene-event | scene-request | scene-digest | scene-wbw | scene-prikbord | scene-samen | scene-inval | scene-release | scene-post
 		b.Notice = n
 		out = append(out, b)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	for i := range out {
+		n := &out[i].Notice
+		if n.Kind == "scene-release" { // what is still live of it: the count, the latest title and page
+			if c, latest, title := s.liveReleases(ctx, n.detail); c > 0 {
+				n.Count, n.Release, n.What = c, latest, title
+			}
+		}
+		if n.FollowBand != 0 && n.Release != 0 {
+			n.Page = "/scene/bands/" + strconv.FormatInt(n.FollowBand, 10) + "/r/" + strconv.FormatInt(n.Release, 10)
+		}
+	}
+	return out, nil
 }
 
 // SceneUnread: a person's unread scene notices.
 func (s *Store) SceneUnread(ctx context.Context, acct int64) int {
 	var n int
-	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM scene_notices WHERE account_id = ? AND read_at IS NULL`, acct).Scan(&n)
+	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM scene_notices n WHERE n.account_id = ? AND n.read_at IS NULL AND `+sceneNoticeShown, acct).Scan(&n)
 	return n
 }
 
@@ -1007,13 +1045,19 @@ func (s *Store) MaybeDigest(ctx context.Context, acct int64, now time.Time) (boo
 	}
 	// The prikbord's saved searches add a line (what: how many matches).
 	matches := s.prikMatchesSince(ctx, acct, last)
-	if n == 0 && matches == 0 {
+	// Nieuw van wie je volgt: up to five lines, owner and title (following.go).
+	lines, _ := s.followedSince(ctx, acct, last)
+	if n == 0 && matches == 0 && len(lines) == 0 {
 		return false, nil
 	}
 	what := ""
 	if matches > 0 {
 		what = strconv.Itoa(matches)
 	}
-	s.AddSceneNotice(ctx, acct, "digest", SceneEvent{}, what, n)
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO scene_notices(account_id, kind, what, count, created_at, detail) VALUES (?, 'digest', ?, ?, ?, ?)`,
+		acct, what, n, nowMS(), digestDetail(lines)); err != nil {
+		return false, err
+	}
+	s.noticed(acct, 0, 0)
 	return true, nil
 }

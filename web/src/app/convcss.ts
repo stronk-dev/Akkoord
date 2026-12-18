@@ -184,6 +184,9 @@ button.cvctitle{color:inherit;font-size:15px}
 .ntl button{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;text-align:left;width:100%;min-height:0;padding:7px 9px;background:none;border:1px solid transparent;border-radius:10px;align-items:center;white-space:normal}
 .ntl button.unread{background:var(--card);border-color:var(--line)}
 .ntl button .ic{width:18px;height:18px;grid-row:span 2;color:var(--sup)}
+.ntl .ntlines{display:grid;gap:1px;margin-top:4px;overflow-wrap:anywhere}
+.ntl .ntfollow{display:flex;justify-content:flex-end;padding:0 9px 4px}
+.ntl .ntfollow button{display:inline-flex;width:auto;min-height:32px;padding:4px 10px;border-color:var(--line);border-radius:8px}
 #insp .cvdock{background:var(--card)}
 @media (pointer:coarse){
   /* Keep a visible shortcut to the long-press menu. Leave the body and
