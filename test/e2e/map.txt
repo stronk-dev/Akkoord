@@ -44,6 +44,9 @@ web/src/app/presencepure.ts     ALL
 web/src/app/avatar.ts           ALL walkthrough
 web/src/app/prefsync.ts         ALL
 test/e2e/cdp.mjs                ALL
+test/e2e/browser-owner.mjs      ALL
+test/e2e/browser-clean.mjs      ALL
+test/e2e/browser.test.mjs       NONE
 test/e2e/run.sh                 ALL
 test/e2e/remote.sh              band
 test/e2e/runner.mjs             ALL

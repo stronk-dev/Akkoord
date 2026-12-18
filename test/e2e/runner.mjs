@@ -11,9 +11,10 @@
 // PORT+10k and CDP_PORT+10k), E2E_TIMEOUT (seconds per script, default 600),
 // E2E_ALLOW_FLAKY=1 (a script that fails and then passes alone does not fail
 // the run), CHROME (browser binary, as in cdp.mjs).
+import { checkLoad, clean, processes, jobProcess } from './browser-clean.mjs';
 import { randomBytes } from 'node:crypto';
-import { spawn, spawnSync, execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, readdirSync, createWriteStream, symlinkSync, unlinkSync } from 'node:fs';
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, createWriteStream, symlinkSync, unlinkSync } from 'node:fs';
 import { tmpdir, availableParallelism } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -171,41 +172,15 @@ function changedFiles(base) {
 
 // ---------------------------------------------------------------------------
 // Process bookkeeping: everything we start is its own process group, killed
-// by pid; then anything still naming our temp dir goes too.
+// by pid. The browser owner handles Chromium independently.
 // ---------------------------------------------------------------------------
 const groups = new Set();
 function killGroup(pid, sig = 'SIGKILL') { try { process.kill(-pid, sig) } catch { /* gone */ } try { process.kill(pid, sig) } catch { /* gone */ } }
-function psLines() {
-  const r = spawnSync('ps', ['-axww', '-o', 'pid=,command='], { encoding: 'utf8' });
-  return (r.stdout || '').split('\n').map(l => l.trim().match(/^(\d+)\s+(.*)$/)).filter(Boolean).map(m => ({ pid: Number(m[1]), cmd: m[2] }));
-}
 function sweep(dir) {
-  for (const p of psLines()) if (p.pid !== process.pid && p.cmd.includes(dir)) try { process.kill(p.pid, 'SIGKILL') } catch { /* gone */ }
-}
-
-// e2e-clean: browsers and servers left behind by runs that are gone. A run's
-// temp dir holds runner.pid; a dir whose runner still lives is left alone.
-function clean() {
-  const live = new Set(), dead = new Set();
-  const dirs = new Set();
-  for (const p of psLines()) for (const m of p.cmd.matchAll(new RegExp(`(/[^\\s'"=]*?/${PREFIX}[A-Za-z0-9]+)`, 'g'))) dirs.add(m[1]);
-  for (const d of readdirSync(tmpdir()).filter(n => n.startsWith(PREFIX))) dirs.add(join(tmpdir(), d));
-  for (const d of dirs) {
-    let pid = 0; try { pid = Number(readFileSync(join(d, 'runner.pid'), 'utf8')) } catch { /* no file */ }
-    let alive = false; if (pid) try { process.kill(pid, 0); alive = true } catch { /* dead */ }
-    (alive ? live : dead).add(d);
+  // A test may have restarted its private server in a new process group.
+  for (const p of processes()) if (jobProcess(p.cmd, dir)) {
+    try { process.kill(p.pid, 'SIGKILL') } catch { /* gone */ }
   }
-  let n = 0;
-  for (const p of psLines()) {
-    if (p.pid === process.pid) continue;
-    const d = [...dead].find(d => p.cmd.includes(d));
-    if (!d) continue;
-    const what = /--user-data-dir=/.test(p.cmd) ? 'browser' : /akkoord\b.*-data /.test(p.cmd) ? 'server' : 'process';
-    console.log(`kill ${p.pid} (${what}) ${p.cmd.slice(0, 140)}`);
-    try { process.kill(p.pid, 'SIGKILL'); n++ } catch { /* gone */ }
-  }
-  for (const d of dead) if (d.startsWith(tmpdir()) || d.includes(`/${PREFIX}`)) { try { rmSync(d, { recursive: true, force: true }) } catch { /* busy */ } }
-  console.log(`e2e-clean: ${n} process(es) killed, ${dead.size} stale temp dir(s) removed, ${live.size} running e2e run(s) left alone.`);
 }
 
 // ---------------------------------------------------------------------------
@@ -242,7 +217,7 @@ async function runOne(name, lane, slot, tag = '') {
     let up = false;
     for (let i = 0; i < 100 && !up; i++) { try { up = (await fetch(`${base}/healthz`)).ok } catch { await sleep(100) } }
     if (!up) throw new Error(`server did not start on ${addr}`);
-    const env = { ...process.env, CDP_PORT: String(cdp), TMPDIR: join(dir, 'tmp'), E2E_TMP: join(dir, 'tmp'), ...(job.env?.(c) || {}) };
+    const env = { ...process.env, AKKOORD_E2E_RUNNER: String(process.pid), CDP_PORT: String(cdp), TMPDIR: join(dir, 'tmp'), E2E_TMP: join(dir, 'tmp'), ...(job.env?.(c) || {}) };
     // --diagnostic-dir is harmless and puts our temp dir on the command line (for sweeps and e2e-clean).
     script = spawn(process.execPath, [`--diagnostic-dir=${join(dir, 'tmp')}`, `test/e2e/${name}.mjs`, base, ...args], { detached: true, env, stdio: ['ignore', 'pipe', 'pipe'] });
     groups.add(script.pid);
@@ -263,7 +238,7 @@ async function runOne(name, lane, slot, tag = '') {
     log.write(`\nFAIL runner: ${e.message}\n`); res.fail++; res.note = e.message.slice(0, 60);
   } finally {
     for (const p of [script?.pid, server?.pid]) if (p) { killGroup(p); groups.delete(p) }
-    sweep(dir); // the browser and anything else that names this job's dir
+    sweep(dir);
     await new Promise(r => log.end(r));
     rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
     res.secs = Math.round((Date.now() - started) / 1000);
@@ -309,6 +284,8 @@ async function main() {
   }
   if (opt.list) { console.log(scripts.join('\n')); return 0 }
 
+  try { checkLoad(processes()) }
+  catch (e) { console.error(e.message); return 2 }
   const lanes = Math.max(1, Math.min(scripts.length, opt.jobs || Number(process.env.E2E_JOBS) || Math.min(4, Math.floor(availableParallelism() / 2)) || 1));
   TMP = mkdtempSync(join(tmpdir(), PREFIX));
   writeFileSync(join(TMP, 'runner.pid'), String(process.pid));
