@@ -274,12 +274,17 @@ type AdminJob struct {
 }
 
 func (s *Store) AdminJobs(ctx context.Context) ([]AdminJob, error) {
+	return s.AdminJobsByKind(ctx, "")
+}
+
+// Filter before the shared limit so a busy queue cannot hide another role.
+func (s *Store) AdminJobsByKind(ctx context.Context, kind string) ([]AdminJob, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT j.id,w.name,j.kind,j.state,j.created_at,j.attempt,
  j.state='failed' AND (coalesce(json_extract(j.spec_json,'$.rev'),0)=0 OR
  EXISTS(SELECT 1 FROM recordings WHERE id=j.recording_id AND rev=json_extract(j.spec_json,'$.rev')))
  FROM jobs j JOIN workspaces w ON w.id=j.workspace_id
- WHERE (j.kind!='parts' OR ?1=0 OR j.workspace_id=?1) AND (j.state IN ('leased','done') OR `+jobPermitted("j")+`)
- ORDER BY CASE j.state WHEN 'failed' THEN 0 WHEN 'leased' THEN 1 WHEN 'queued' THEN 2 ELSE 3 END,j.updated_at DESC,j.id DESC LIMIT 50`, s.PartsWorkspace)
+ WHERE (?2='' OR j.kind=?2) AND (j.kind!='parts' OR ?1=0 OR j.workspace_id=?1) AND (j.state IN ('leased','done') OR `+jobPermitted("j")+`)
+ ORDER BY CASE j.state WHEN 'failed' THEN 0 WHEN 'leased' THEN 1 WHEN 'queued' THEN 2 ELSE 3 END,j.updated_at DESC,j.id DESC LIMIT 50`, s.PartsWorkspace, kind)
 	if err != nil {
 		return nil, err
 	}

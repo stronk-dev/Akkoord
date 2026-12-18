@@ -8,9 +8,11 @@ interface Device {
 }
 export interface StemInfo {
   stems?: StemLoad | null;
+  stems_worker?: {workspace:number;seen?:number;stale?:boolean;paused?:boolean;model?:string;version?:string};
   stems_queue?: { queued: number; running: number; done: number; failed: number };
 }
 interface StemLoad {
+  model?:string; scratch_blocked?:boolean;
   device: string; active: boolean; progress: number; short: boolean;
   slot: number; devices: Device[] | null;
 }
@@ -43,7 +45,7 @@ const reasons: Record<string,string> = {
 };
 const days = ['Ma','Di','Wo','Do','Vr','Za','Zo'];
 const stamp = (i:number) => days[Math.floor(i/24)]+' '+String(i%24).padStart(2,'0')+':00';
-const name = (id:string) => id==='cpu' ? 'CPU' : 'GPU '+esc(id.slice(5));
+export const deviceName = (id:string) => id==='cpu' ? 'CPU' : 'GPU '+esc(id.slice(5));
 
 function profile(d:Device, slot:number) {
   if (!d.week.some(n=>n>=0)) return '<p class="small">Nog te weinig metingen voor een weekprofiel.</p>';
@@ -60,7 +62,7 @@ function profile(d:Device, slot:number) {
 
 function row(d:Device, s:StemLoad, open:boolean) {
   const running = s.active && d.id===s.device;
-  const why = running ? 'Partijen maken' : reasons[d.reason] || 'Beschikbaar';
+  const why = running ? s.model==='checking'?'Modelcontrole':'Partijen maken' : reasons[d.reason] || 'Beschikbaar';
   const stats = d.reason==='unknown' ? '' : d.busy+'% belast · '+(d.free/1024).toLocaleString('nl-NL',{maximumFractionDigits:1})+
     ' GiB vrij'+(d.id==='cpu'?'':` · video in ${d.decode}% / uit ${d.encode}%`);
   let next = '';
@@ -71,25 +73,30 @@ function row(d:Device, s:StemLoad, open:boolean) {
     }
   }
   return `<details data-card="${esc(d.id)}" ${open?'open':''}>
-    <summary><b>${name(d.id)}</b>${why}${stats?`<span class="small">${stats}</span>`:''}</summary>
+    <summary><b>${deviceName(d.id)}</b>${why}${stats?`<span class="small">${stats}</span>`:''}</summary>
     ${next?`<p class="small">${next}</p>`:''}${profile(d,s.slot)}</details>`;
 }
 
 export function drawStemLoad(el: HTMLElement, s: StemInfo, reload:()=>Promise<StemInfo | null>) {
   el.innerHTML = `<div class="admrow"><h3>${icon('device')} Partijen</h3><button class="sm">Vernieuwen</button></div><div id="admStemList"></div>`;
   const list=el.querySelector<HTMLElement>('#admStemList')!;
-  function paint({stems: status, stems_queue: q}: StemInfo) {
+  const open=new Set<string>();
+  function paint({stems: status, stems_worker:w, stems_queue: q}: StemInfo) {
     const count = (label:string, n:number) => `<div><dt class="small">${label}</dt><dd>${n.toLocaleString('nl-NL')}</dd></div>`;
     const queue = q ? `<dl>${count('Wacht',q.queued)}${count('Bezig',q.running)}${count('Klaar',q.done)}${count('Mislukt',q.failed)}</dl>` : '';
+    for(const d of list.querySelectorAll<HTMLDetailsElement>('details[data-card]')){
+      if(d.open)open.add(d.dataset.card!);
+      else open.delete(d.dataset.card!);
+    }
     if (!status) {
-      list.innerHTML = queue+'<p role="status">Geen verbinding met de verwerker. Zodra de verbinding terug is, gaat de verwerker verder met de wachtrij.</p>';
+      const why=w?.paused?'Verwerker gepauzeerd':w?.stale?'Laatste contact verlopen':w?.model==='missing'?'Model ontbreekt':w?.model==='failed'?'Modelcontrole mislukt':'Geen verbinding met de verwerker';
+      list.innerHTML = queue+`<p role="status">${why}. Taken blijven in de wachtrij staan.</p>`;
       return;
     }
-    const open = new Set([...list.querySelectorAll<HTMLDetailsElement>('details[open]')].map(d=>d.dataset.card));
     const {device,active,short,progress} = status;
-    const label = active ? `Partijen maken op ${name(device)} · ${Math.round(progress*100)}%` :
-      !device ? 'Wacht op vrije capaciteit.' : short ? `${name(device)} is vrij voor opnames tot 10 minuten.` : `${name(device)} staat klaar voor de volgende opname.`;
-    list.innerHTML = `${queue}<div role="status">${label}${active?`<progress value="${progress}" aria-label="Voortgang"></progress>`:''}</div>
+    const label = status.model==='checking'?'Modelcontrole bezig.':status.scratch_blocked?'Controleer de werkruimte.':active ? `Partijen maken op ${deviceName(device)} · ${Math.round(progress*100)}%` :
+      !device ? 'Wacht op vrije capaciteit.' : short ? `${deviceName(device)} is vrij voor opnames tot 10 minuten.` : `${deviceName(device)} staat klaar voor de volgende opname.`;
+    list.innerHTML = `${queue}<div role="status">${label}${active&&status.model!=='checking'?`<progress value="${progress}" aria-label="Voortgang"></progress>`:''}</div>
       <p class="small">Open een apparaat voor het weekprofiel. Bij drukte pauzeert de verwerking na het huidige fragment.</p>
       ${(status.devices || []).map(d=>row(d,status,open.has(d.id))).join('')}`;
   }

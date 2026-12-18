@@ -28,6 +28,7 @@ type vaultService struct {
 	session  string
 }
 type vaultReport struct {
+	Version    string           `json:"version,omitempty"`
 	Trust      *vaultlink.Trust `json:"trust,omitempty"`
 	Revoked    bool             `json:"revoked"`
 	Session    string           `json:"session,omitempty"`
@@ -62,6 +63,7 @@ func (s *server) vaultReport() *vaultReport {
 	}
 	st := v.link.Status()
 	r.Trust = &st.Trust
+	r.Version = st.Version
 	r.Connected, r.Healthy, r.Ready = st.Connected, st.Healthy, st.Ready
 	r.Free, r.Used, r.Seen, r.Expires = st.Free, st.Used, st.Seen, st.Expires
 	r.Missing, r.Unknown, r.Cache = st.Missing, st.Unknown, v.storage.CacheUsed()

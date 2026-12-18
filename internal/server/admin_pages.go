@@ -72,7 +72,7 @@ func (s *server) adminBandDetail(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) attention(ctx context.Context, failed int) map[string]any {
 	offline, disks := []string{}, []string{}
-	if s.stems != nil && s.stems.status() == nil {
+	if s.stems != nil && !s.stems.paused() && s.stems.status() == nil {
 		offline = append(offline, "parts")
 	}
 	if v := s.vaultReport(); v != nil && v.Enabled && !v.Revoked && (!v.Connected || !v.Healthy) {

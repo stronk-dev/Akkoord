@@ -48,7 +48,10 @@ try {
     device:active?'cuda:0':'',slot:42,active,short:false,progress:active ? 0.47 : 0,
     devices:[card('cuda:0',active?'':'video'),card('cuda:1','memory'),card('cpu','disabled')]
   });
-  await p.go('/beheer?tab=server');
+  await p.go('/beheer');
+  check(await p.until(`return !!document.querySelector('#admSummary a[href*="admCompute"]') && !!document.querySelector('#admSummary a[href*="admMirror"]')`),'both roles are reachable from the overview');
+  await p.click('#admSummary a[href*="admCompute"]');
+  check(await p.until(`return document.activeElement?.id==='admCompute'`),'the processing link focuses the worker');
   check(await p.until(`return document.querySelector('#admStems')?.textContent.includes('Geen verbinding')`),'waiting for the first device sample');
   check(await p.until(`return document.querySelector('#admPartPolicy [data-parts-queue]')?.textContent.includes('offline') &&
     (!${ff}||document.querySelector('#admJobs [data-parts-wait]')?.textContent.includes('offline'))`),'offline worker explains the queue before the first sample');
@@ -79,6 +82,15 @@ try {
   check(Array.isArray(jobs)&&jobs.every(j=>Object.keys(j).every(k=>['id','kind','band','state','since','attempt','retry'].includes(k))) && !JSON.stringify(jobs).includes('Secret'), 'admin gets only operational metadata', jobs);
   if (ff) check(await p.until(`const j=document.querySelector('.admjob');return j?.textContent.includes('Testband')&&j.textContent.includes('Mislukt')&&!!j.querySelector('[data-retry]')`), 'failed tasks first with retry');
   else check(!jobs.length,'no ffmpeg, no encoder jobs');
+  for(const kind of ['parts','storage']){
+    await p.click('[data-work="'+kind+'"]');
+    check(await p.until(`return document.querySelector('#admJobs select')?.value==='${kind}'&&document.activeElement?.id==='admJobs'`),'open the '+kind+' queue from the worker');
+    check(await p.ev(`const rows=await (await fetch('/api/admin/jobs?kind=${kind}')).json();
+      return rows.length===document.querySelectorAll('#admJobs .admjob').length&&rows.every(j=>j.kind==='${kind}')&&
+        rows.length===${jobs.filter(j=>j.kind===kind).length}`),'only jobs for '+kind);
+  }
+  await p.ev(`const s=document.querySelector('#admJobs select');s.value='';s.dispatchEvent(new Event('change'))`);
+  check(await p.until(`return document.querySelectorAll('#admJobs .admjob').length===${jobs.length}`),'all jobs restored');
   const choose = (key,v)=>p.ev(`const s=document.querySelector('#admPartPolicy [name=${key}]');
     s.value=${JSON.stringify(String(v))};s.dispatchEvent(new Event('change',{bubbles:true}))`);
   const policy = `(await (await fetch('/api/admin/parts-policy')).json())`;
@@ -117,12 +129,19 @@ try {
   // Only the aggregate worker report is synthetic. The server integration
   // test exercises a paired disk, stale approvals and an actual revocation.
   await p.ev(`window.vaultFetch=window.fetch;
-    window.workerSample={enabled:true,connected:true,healthy:true,ready:true,revoked:false,session:'fixture',encrypted:true,
+    window.workerSample={version:'v2026.12.17.3',enabled:true,connected:true,healthy:true,ready:true,revoked:false,session:'fixture',encrypted:true,
       trust:{app_expires:Date.now()/1000+86400*90,worker_expires:Date.now()/1000+86400*90,fingerprint:'a1'.repeat(32)},remote_only:false,seen:Date.now()/1000,expires:Date.now()/1000+86400*90,free:2**40,used:2**36,
       cache:2**29,limit:30*2**30,missing:0,unknown:0};
     window.fetch=async(path,options)=>{
       const r=await window.vaultFetch.call(window,path,options);
-      if(path!='/api/admin/storage'||(options?.method||'GET')!=='GET'||!r.ok) return r;
+      if(path==='/api/admin/health'&&r.ok&&window.workerState){
+        const h=await r.json();
+        if(window.workerState==='paused'){h.stems=null;h.stems_worker.paused=true}
+        if(window.workerState==='stale'){h.stems=null;h.stems_worker.stale=true;h.stems_worker.seen-=120}
+        if(window.workerState==='idle')h.stems_queue.queued=0;
+        return Response.json(h);
+      }
+      if(path!='/api/admin/storage' ||(options?.method||'GET')!=='GET'||!r.ok) return r;
       const data=await r.json();return Response.json({...data,worker:window.workerSample});
     }`);
   const refreshStorage=()=>p.click('#admStorage [data-refresh]');
@@ -130,6 +149,40 @@ try {
   check(await p.until(`const root=document.querySelector('#admStorage');return root.textContent.includes('Verbonden')&&
     root.textContent.includes('Akkoord versleutelt de bestanden vóór verzending')&&root.querySelector('[value=s3]').disabled&&
     !root.querySelector('[value="local+s3"]').disabled`),'app encrypts before sending to the mirror');
+  const showRole = async (sample,role,expected)=>{
+    check(await p.until(`return document.querySelector('#${role} .admpill')?.textContent==='${expected}' &&
+      document.getElementById('${role}').textContent.includes('v2026.12.17.3') &&
+      !document.querySelector('#admWorkers').textContent.includes('Secret')`),sample+' reports last contact and release without private data');
+    for(const [w,h] of sizes){
+      await p.size(w,h);
+      await p.ev(`document.getElementById('${role}').scrollIntoView({block:'center',behavior:'instant'})`);
+      check(await p.ev(`return [...document.querySelectorAll('#admWorkers,.admcard#${role},#${role} dd,#${role} button')].every(e=>{
+        const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1
+      })`),sample+' worker card and actions fit at '+w);
+      if(shots)await p.shot(shots+'/workers-'+sample+'-'+w+'.png');
+    }
+  };
+  const sample={version:'v2026.12.17.3',device:'cuda:0',devices:[card('cuda:0','')],slot:42};
+  check((await send('/status',{...sample,model:'missing'})).ok,'the worker can report a missing model without a path');
+  await p.click('#admStems button');
+  await showRole('missing','admCompute','Model ontbreekt');
+  check(await p.ev(`const h=await (await fetch('/api/admin/health')).json();
+    return !h.stems&&h.stems_worker.seen>0&&h.stems_worker.model==='missing'&&h.stems_worker.workspace===0`),'failed preflight keeps authentication evidence but is unavailable');
+  check((await send('/status',{...sample,model:'ready'})).ok,'the worker can recover');
+  for(const [mode,label] of [['idle','In rust'],['paused','Gepauzeerd'],['stale','Contact verlopen']]){
+    await p.ev(`window.workerState='${mode}'`);
+    await p.click('#admStems button');
+    await showRole(mode,'admCompute',label);
+  }
+  await p.ev(`delete window.workerState;window.workerSample.revoked=true`);
+  await refreshStorage();
+  await showRole('revoked','admMirror','Ingetrokken');
+  await p.ev(`window.workerSample.revoked=false`);
+  await refreshStorage();
+  check(await p.until(`return document.querySelector('#admMirror .admpill')?.textContent==='Verbonden'`),'storage access restored in the fixture');
+  await report(false);
+  await p.click('#admStems button');
+  check(await p.until(`return document.querySelector('#admStems')?.textContent.includes('Videoverwerking bezig')`),'measurement restored');
   await p.click('#admStorage [data-audit]');
   check(await p.until(`return document.querySelector('[data-audit-results]').textContent.includes('verwijdert niets')`),'compare local recording files without a deletion');
   await p.click('#admStorage [data-trust] summary');

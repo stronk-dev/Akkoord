@@ -462,7 +462,7 @@ func (s *server) adminHealth(w http.ResponseWriter, r *http.Request) {
 		"open_problems": s.st.OpenProblems(ctx), "ffmpeg": s.ffEnabled(),
 	}
 	if s.stems != nil {
-		health["stems"] = s.stems.status()
+		health["stems"], health["stems_worker"] = s.stems.observation(s.st.PartsWorkspace)
 		totals, err := s.st.PartsQueue(ctx)
 		if err != nil {
 			serverErr(w, err)

@@ -7,6 +7,7 @@ import { icon } from './icons.ts';
 import { reauth } from './security.ts';
 import { onLive } from './live.ts';
 import { badgePills, bandStateText, type Badge } from './badges.ts';
+import { workerCSS, processingCard, storageCard, type StorageWorker, type PlacementBand, type PlacementReport } from './adminworkers.ts';
 import { drawStemLoad, stemLoadCSS, type StemInfo } from './stemload.ts';
 import { drawPartPolicy, partPolicyCSS } from './partpolicy.ts';
 import { catalogueAdmin } from './catalogueadmin.ts';
@@ -62,6 +63,7 @@ const CSS = `
 ${listStyle}
 ${dashboardStyle}
 ${stemLoadCSS}
+${workerCSS}
 ${partPolicyCSS}
 #vAdmin{overflow:auto;width:100%;container:admin / inline-size}
 #vAdmin.active{display:block}
@@ -375,11 +377,21 @@ async function drawTab() {
     case 'publiek': await (view==='beleid'?drawPolicies(panel):drawServerTab(panel,adm,saved));break;
     case 'logboek': await drawLog(panel);break;
     case 'server': {
-      const shortcuts=[['admHealth','Status'],['admStorage','Opslag'],['admPartPolicy','Partijen'],['admJobs','Verwerking'],['admCatalogue','Liedjes'],['admAccess','Toegang'],['admPushBox','Meldingen'],['admAgendaBox','Agenda']];
+      const shortcuts=[['admWorkers','Werkers'],['admHealth','Status'],['admStorage','Opslag'],['admPartPolicy','Partijen'],['admJobs','Verwerking'],['admCatalogue','Liedjes'],['admAccess','Toegang'],['admPushBox','Meldingen'],['admAgendaBox','Agenda']];
       panel.innerHTML=`<div class="admrow">${shortcuts.map(([id,label])=>`<button class="sm" data-jump="${id}">${label}</button>`).join('')}</div>
+        <section id="admWorkers"><div class="admrow"><h3 class="grow">Werkers</h3><span class="small">Momentopname · opdrachten voor de beheermachine</span></div>
+          <div class="admgrid"><article class="admcard" id="admCompute">Partijen controleren…</article>
+          <article class="admcard" id="admMirror">Opslag controleren…</article></div></section>
         <div id="admHealthBox"></div><section class="admcard" id="admStorage"></section><section class="admcard" id="admPartPolicy"></section>
         <section class="admcard" id="admJobs"></section><div id="admCatalogue"></div><div id="admAccess"></div><div class="admgrid"><div id="admPushBox"></div><div id="admAgendaBox"></div></div>`;
-      panel.querySelectorAll<HTMLButtonElement>('[data-jump]').forEach(b=>b.onclick=()=>jump(panel,b.dataset.jump!));
+      panel.addEventListener('click',async e=>{
+        const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-jump],button[data-work]');
+        if(button?.dataset.jump)jump(panel,button.dataset.jump);
+        if(button?.dataset.work){
+          await drawJobs($('admJobs'),button.dataset.work);
+          if(panel.isConnected)jump(panel,'admJobs');
+        }
+      });
       const catalogue=catalogueAdmin($('admCatalogue'),adm,saved);
       drawAccess($('admAccess'));
       drawPush($('admPushBox'));
@@ -944,16 +956,6 @@ async function drawPolicies(body: HTMLElement, savedForm?: HTMLFormElement) {
 // ---------- server health ----------
 const ago = (s: number) => s < 90 ? `${s} seconden` : s < 5400 ? `${Math.round(s / 60)} minuten` : s < 129600 ? `${Math.round(s / 3600)} uur` : `${Math.round(s / 86400)} dagen`;
 
-interface PlacementBand { id:number; band:string; override:string; Total:number; Local:number; Remote:number; Failed:number;
-  OriginalBytes:number; RemoteBytes:number; LocalBytes:number;
-  Sets:number; LocalSets:number; RemoteSets:number; PartBytes:number; LocalPartBytes:number; RemotePartBytes:number }
-interface StorageWorker {
-  enabled:boolean; connected:boolean; healthy:boolean; ready:boolean; revoked:boolean; session?:string;
-  encrypted:boolean; remote_only:boolean; seen:number; expires:number;
-  trust?:{app_expires:number;worker_expires:number;fingerprint:string};
-  free:number; used:number; cache:number; limit:number; missing:number; unknown:number;
-}
-
 const storageProtection=(w:StorageWorker)=>w.encrypted?
   'Akkoord versleutelt de bestanden vóór verzending.':'De opslagbeheerder kan de bestanden beluisteren, ook privéopnames.';
 
@@ -1019,13 +1021,23 @@ function storageWorkerCard(w:StorageWorker) {
       ${w.session?'<button type="button" class="sm" data-revoke>Toegang intrekken</button>':''}</div>
   </div>`;
 }
-interface PlacementReport {
-  worker?:StorageWorker;
-  space: { known:boolean; free:number; reserve:number; pending:number; paused:boolean };
-  transfers: { queued:number; waiting:number; running:number; access:number; checksum:number; target:number; generation:number; other:number };
-  default:string; s3:boolean; foreign:number; pending_delete:number; bands:PlacementBand[] }
+// Read the same snapshots as the detailed views, including after a retry
+// or revocation. Keep pending choices and open profiles intact.
+const snapshots=new WeakMap<HTMLElement,{health?:Health|null;placement?:PlacementReport|null}>();
+function observe(panel:HTMLElement|null, value:{health?:Health|null;placement?:PlacementReport|null}) {
+  if(!panel?.isConnected || !panel.querySelector('#admWorkers'))return;
+  const snapshot={...snapshots.get(panel),...value};
+  snapshots.set(panel,snapshot);
+  const {health:h,placement:s}=snapshot;
+  if(h!==undefined) {
+    const name=h?.bands?.find(b=>b.id===h.stems_worker?.workspace)?.name;
+    panel.querySelector('#admCompute')!.innerHTML=h?processingCard(h,name,s?.space.paused):'Verwerkingsstatus laden lukte niet.';
+  }
+  if(s!==undefined)panel.querySelector('#admMirror')!.innerHTML=s?storageCard(s,storageSize):'Opslagstatus laden lukte niet.';
+}
 async function drawStorage(box:HTMLElement, band=0, fixed=false) {
   const r=await adm<PlacementReport>('GET','/api/admin/storage');
+  if(!fixed)observe(box.parentElement,{placement:r.ok?r.j:null});
   if(!r.ok){box.textContent='Opnameopslag laden lukte niet.';return}
   const data=r.j;
   const {space, transfers:t,worker}=data;
@@ -1133,29 +1145,36 @@ const states:Record<string,string> = { failed: 'Mislukt', queued: 'Wacht', lease
 function updateQueue(panel: HTMLElement) {
   if (!ov) return;
   const c=ov.ceilings;
-  const reason=!c.parts?'Partijen staan uit op de server':!c.parts_online?'De Partijenwerker is offline':'';
+  const w=snapshots.get(panel.closest<HTMLElement>('.admpanel')!)?.health?.stems_worker;
+  const detail=w?.paused?'werker gepauzeerd':w?.stale?'contact verlopen':w?.model==='missing'?'model ontbreekt':w?.model==='failed'?'modelcontrole mislukt':'werker offline';
+  const reason=!c.parts?'Partijen staan uit op de server':!c.parts_online?'Partijen wachten · '+detail:'';
   for (const note of panel.querySelectorAll<HTMLElement>('[data-parts-queue]')) {
     note.hidden=!reason;
     note.textContent=reason ? reason+'. Taken blijven in de wachtrij staan.' : '';
   }
   for (const badge of panel.querySelectorAll<HTMLElement>('[data-parts-wait]')) {
-    badge.textContent=!c.parts?'Wacht · uit op de server':!c.parts_online?'Wacht · werker offline':'Wacht';
+    badge.textContent=!c.parts?'Wacht · uit op de server':!c.parts_online?'Wacht · '+detail:'Wacht';
   }
 }
 
-async function drawJobs(body: HTMLElement) {
-  const r = await adm<Job[]>('GET', '/api/admin/jobs');
-  if (!body.isConnected) return;
+async function drawJobs(body: HTMLElement, kind=body.dataset.kind||'') {
+  body.dataset.kind=kind;
+  const r = await adm<Job[]>('GET', '/api/admin/jobs'+(kind?'?kind='+encodeURIComponent(kind):''));
+  if (!body.isConnected||body.dataset.kind!==kind) return;
   const rows = r.ok ? r.j.map(j => `<div class="admjob" data-job="${j.id}">
     <div><b>${esc(jobLabels[j.kind] || j.kind)}</b><span class="small">${esc(j.band)}</span></div>
     <div class="small">${ago(Math.max(0, Math.floor((Date.now() - j.since)/1000)))} geleden${j.attempt ? `<span class="small">Poging ${j.attempt}</span>` : ''}</div>
     <span${j.state==='queued' && j.kind==='parts'?' data-parts-wait':''} class="admpill${j.state === 'failed' ? ' warn' : ''}">${esc(states[j.state] || j.state)}</span>
     ${j.retry ? `<button type="button" class="sm" data-retry="${j.id}">Opnieuw proberen</button>` : ''}
   </div>`).join('') : '';
-  body.innerHTML = `<div class="admrow"><h3>${icon('list')} Verwerking</h3><button class="sm" data-refresh>Vernieuwen</button></div>
+  body.innerHTML = `<div class="admrow"><h3 class="grow">${icon('list')} Verwerking</h3>
+      <select aria-label="Taken tonen"><option value="">Alle taken</option><option value="parts">Partijen</option><option value="storage">Opslag</option></select><button class="sm" data-refresh>Vernieuwen</button></div>
     <div aria-live="polite">${rows || `<p class="small">${r.ok ? 'Nog geen taken.' : 'Laden lukte niet.'}</p>`}</div>
     ${r.ok && r.j.length === 50 ? '<p class="small">Maximaal 50 taken. Mislukte taken staan bovenaan.</p>' : ''}`;
   updateQueue(body);
+  const selector=body.querySelector('select')!;
+  selector.value=kind;
+  selector.onchange=()=>void drawJobs(body,selector.value);
   body.querySelectorAll<HTMLButtonElement>('button').forEach(btn => {
     btn.onclick = async () => {
       body.querySelectorAll<HTMLButtonElement>('button').forEach(b => b.disabled = true);
@@ -1170,6 +1189,7 @@ async function drawJobs(body: HTMLElement) {
 
 async function drawHealth(body: HTMLElement) {
   const r = await adm<Health>('GET', '/api/admin/health');
+  observe(body.parentElement,{health:r.ok?r.j:null});
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
   const h = r.j, b = h.backup;
   const disk = (label: string, d: Disk, hint: string) => `<div class="admcard" id="admDisk-${d===h.db?'db':d===h.media?'media':'recordings'}"><h3>${esc(label)}</h3><p><b>${size(d.bytes)}</b>${d.path ? ` <span class="small">(${esc(d.path)})</span>` : ''}</p>
@@ -1195,6 +1215,7 @@ async function drawHealth(body: HTMLElement) {
   syncWorker(h);
   if (h.stems || h.stems_queue) drawStemLoad(body.querySelector<HTMLElement>('#admStems')!, h, async () => {
     const status = await adm<Health>('GET', '/api/admin/health');
+    observe(body.parentElement,{health:status.ok?status.j:null});
     if (status.ok) syncWorker(status.j);
     return status.ok ? status.j : null;
   });

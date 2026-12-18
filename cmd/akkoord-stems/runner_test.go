@@ -61,7 +61,7 @@ func fixture(t *testing.T, script string, handler http.HandlerFunc) (*runner, *f
 		if r.Header.Get("Authorization") != "Bearer "+credential {
 			t.Error("wrong credential")
 		}
-		if r.URL.Path != "/claim" && r.Header.Get("X-Lease") != "lease" {
+		if r.URL.Path != "/claim" && r.URL.Path != "/status" && r.Header.Get("X-Lease") != "lease" {
 			t.Error("missing lease")
 		}
 		handler(w, r)
@@ -319,5 +319,26 @@ func TestPinnedWorkspace(t *testing.T) {
 				t.Fatal(ready.Load(), claimed.Load(), err)
 			}
 		})
+	}
+}
+
+func TestMissingModelsAreReportedBeforeExit(t *testing.T) {
+	t.Setenv("AKKOORD_WORKER_VERSION", "v2026.12.17.3-2-gabcdef0")
+	var sent atomic.Int32
+	r, _ := fixture(t, "exit 1", func(w http.ResponseWriter, req *http.Request) {
+		var st stemload.Status
+		if req.URL.Path != "/status" || json.NewDecoder(req.Body).Decode(&st) != nil || st.Version != "v2026.12.17.3-2-gabcdef0" || st.Model != "missing" {
+			t.Errorf("unexpected report %s: %v", req.URL.Path, st)
+		}
+		sent.Add(1)
+		w.WriteHeader(204)
+	})
+	r.models = t.TempDir()
+	if err := r.run(t.Context()); err == nil {
+		t.Fatal("failed preflight must stop the runner")
+	}
+	r.reportOnce(t.Context(), "")
+	if sent.Load() != 1 {
+		t.Fatalf("want one final status and no lease, got %d calls", sent.Load())
 	}
 }
