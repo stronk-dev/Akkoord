@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { summaryText, cellText, rowStatus, whyText, type OvSummary } from './machinesview.ts';
+import { summaryText, cellText, rowStatus, whyText, rowTitle, type OvSummary } from './machinesview.ts';
 
 const base = (): OvSummary => ({only_app: false, problems: [], waiting: [], does: [], reserve: []});
 
@@ -34,6 +34,9 @@ test('cells and rows in a few words', () => {
   assert.equal(rowStatus({subject: 'job:peaks', group: 'make', held: true, can: true, reserve_s: 60}, true), 'reserve na 1 min');
   assert.match(whyText('no_folder', 'class:catalogue', 'kelder'), /kelder heeft geen catalogusmap/);
   assert.match(whyText('upload', 'job:probe', 'Deze server'), /altijd eerst hier binnenkomt/);
+  assert.match(whyText('location', 'job:mclean', 'Deze server'), /locatiegegevens uit foto’s en video’s/);
+  assert.equal(whyText('song', 'job:align', 'Deze server'), '');
+  assert.equal(rowTitle({subject: 'job:mclean'}, true), 'Locatie weghalen');
 });
 
 test('media and backups are Bewaren rows; the catalogue without datasets is off', () => {

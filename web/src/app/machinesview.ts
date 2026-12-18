@@ -20,17 +20,17 @@ export interface Overview { listener:'on'|'off'|'failed'; listen:string[]; stora
 export const subjectTitles:Record<string,string> = {
   db:'Database en sleutels', recordings:'Opnames en Partijen', media:'Foto’s en video’s', catalogue:'Catalogus', backups:'Back-ups van de database',
   audio:'Golfvormen en luisterkopieën', renders:'Ingekorte versies, hoofdstukken en takes', parts:'Partijen', video:'Videokopieën',
-  align:'Timing en zang uitlijnen', mprep:'Foto’s en video’s klaarmaken', probe:'Duur en formaat lezen',
+  align:'Timing en zang uitlijnen', mprep:'Foto’s en video’s klaarmaken', mclean:'Locatie weghalen', probe:'Duur en formaat lezen',
 };
 // The same subjects inside a sentence.
 const subjectWords:Record<string,string> = {
   db:'de database', recordings:'kopieën van opnames', media:'foto’s en video’s', catalogue:'de catalogus', backups:'back-ups van de database',
   audio:'golfvormen en luisterkopieën', renders:'ingekorte versies en takes', parts:'Partijen', video:'videokopieën',
-  align:'timing', mprep:'foto’s en video’s', probe:'duur en formaat',
+  align:'timing', mprep:'foto’s en video’s', mclean:'locatie weghalen', probe:'duur en formaat',
 };
 // One kind inside a sentence.
 const kindWords:Record<string,string> = { peaks:'golfvormen', proxy:'luisterkopieën', short:'ingekorte versies', chapter:'hoofdstukken', publish:'takes',
-  parts:'Partijen', mstream:'videokopieën', align:'timing', 'align-vocal':'zanguitlijning', mprep:'foto’s en video’s', probe:'duur en formaat' };
+  parts:'Partijen', mstream:'videokopieën', align:'timing', 'align-vocal':'zanguitlijning', mprep:'foto’s en video’s', mclean:'locatie weghalen', probe:'duur en formaat' };
 /** A subject ("audio", "recordings") or one kind ("job:peaks") inside a sentence. */
 const words = (x:string) => x.startsWith('job:') ? kindWords[x.slice(4)]||x.slice(4) : x.startsWith('class:') ? subjectWords[x.slice(6)]||x.slice(6) : subjectWords[x]||x;
 
@@ -44,7 +44,7 @@ export function rowTitle(r:Pick<OvRow,'subject'>, builtin:boolean) {
     'class:media':builtin?'Foto’s en video’s':'Kopie van foto’s en video’s', 'class:catalogue':'Catalogus', 'class:backups':'Back-ups van de database',
     'job:peaks':'Golfvormen', 'job:proxy':'Luisterkopieën', 'job:short':'Ingekorte versies', 'job:chapter':'Hoofdstukken om te downloaden',
     'job:publish':'Takes', 'job:parts':'Partijen', 'job:mstream':'Videokopieën', 'job:align':'Timing schatten', 'job:align-vocal':'Zang uitlijnen',
-    'job:mprep':'Foto’s en video’s klaarmaken', 'job:probe':'Duur en formaat lezen',
+    'job:mprep':'Foto’s en video’s klaarmaken', 'job:mclean':'Locatie weghalen', 'job:probe':'Duur en formaat lezen',
   };
   return t[r.subject] || r.subject;
 }
@@ -58,9 +58,7 @@ export function whyText(why:string|undefined, subject:string, name:string) {
     case 'backups_elsewhere': return 'Niet hier: een back-up op dezelfde schijf helpt niet. Vink Back-ups aan op een machine, of maak ze buiten Akkoord (Server → Back-up).';
     case 'move_below': return 'Verhuizen gaat onder Verplaatsen.';
     case 'upload': return 'Altijd hier: leest een nieuwe upload, die altijd eerst hier binnenkomt.';
-    case 'location': return 'Altijd hier: haalt locatiegegevens weg voordat iets deze server verlaat.';
-    case 'song': return 'Nu alleen hier: dit gebruikt de opbouw van het liedje, en die verlaat deze server niet.';
-    case 'video': return 'Nu alleen hier: machines maken nog geen videokopieën.';
+    case 'location': return 'Altijd hier: haalt locatiegegevens uit foto’s en video’s voordat iets deze server verlaat.';
     case 'no_model': return 'Kan niet: geen Partijen-model op deze server. Een machine met een videokaart kan het.';
     case 'no_ffmpeg': return 'Kan niet: geen ffmpeg op deze server.';
     case 'no_folder': return subject==='class:catalogue'
@@ -94,7 +92,7 @@ export function cellText(c:OvCell) {
     case 'does': return c.running ? `${c.running} bezig` : 'doet het';
     case 'reserve': return 'reserve na '+delay(c.delay_s||0);
     case 'can': return 'kan';
-    case 'fixed': return c.why==='song'||c.why==='video' ? 'nu hier' : 'altijd hier';
+    case 'fixed': return 'altijd hier';
     case 'off': return 'Uit';
   }
   return c.why==='no_model' ? 'geen model' : c.why==='no_folder' ? 'geen map' : '';

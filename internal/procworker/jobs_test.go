@@ -28,10 +28,10 @@ func TestKindAndSlotFlags(t *testing.T) {
 	if parts, audio, err := parseKinds("peaks, proxy,peaks"); err != nil || parts || strings.Join(audio, ",") != "peaks,proxy" {
 		t.Fatal(parts, audio, err)
 	}
-	if _, audio, err := parseKinds("parts,short,chapter,publish"); err != nil || strings.Join(audio, ",") != "short,chapter,publish" {
+	if _, audio, err := parseKinds("parts,short,chapter,publish,mstream,align"); err != nil || strings.Join(audio, ",") != "short,chapter,publish,mstream,align" {
 		t.Fatal(audio, err)
 	}
-	for _, bad := range []string{"", "mstream", "peaks,../x"} {
+	for _, bad := range []string{"", "mclean", "probe", "peaks,../x"} {
 		if _, _, err := parseKinds(bad); err == nil {
 			t.Errorf("accepted %q", bad)
 		}

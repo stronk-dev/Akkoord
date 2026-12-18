@@ -127,7 +127,7 @@ export function machinesLayout() {
 function overview(o:Overview) {
   const ms=o.machines.filter(m=>m.state!=='revoked');
   const first=(sub:string)=>({db:'class:db',recordings:'class:recordings',media:'class:media',catalogue:'class:catalogue',backups:'class:backups',audio:'job:peaks',renders:'job:short',
-    parts:'job:parts',video:'job:mstream',align:'job:align',mprep:'job:mprep',probe:'job:probe'} as Record<string,string>)[sub]||sub;
+    parts:'job:parts',video:'job:mstream',align:'job:align',mprep:'job:mprep',mclean:'job:mclean',probe:'job:probe'} as Record<string,string>)[sub]||sub;
   const mark={does:'●',reserve:'○',can:'○',fixed:'●',off:'–',no:'–'};
   const group=(g:string)=>o.subjects.filter(s=>s.group===g);
   const rowsFor=(g:string,title:string)=>`<tr class="grp"><th colspan="${ms.length+1}">${title}</th></tr>`+group(g).map(s=>`<tr data-subject="${s.subject}">

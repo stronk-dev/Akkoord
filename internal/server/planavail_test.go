@@ -2,10 +2,8 @@ package server
 
 import (
 	"path/filepath"
-	"slices"
 	"testing"
 
-	"github.com/stronk-dev/akkoord/internal/stemload"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/version"
 )
@@ -35,28 +33,19 @@ func TestAvailabilityFollowsMachines(t *testing.T) {
 		t.Fatalf("no ffmpeg and no machine: %+v", got)
 	}
 
-	// This release's machines take audio work only: a machine with the
-	// playback-copy duty does not make video available, since preparing a
-	// video still needs this server's ffmpeg.
+	// A machine with only the playback-copy duty does not make video
+	// available: preparing a video needs mprep somewhere too.
 	id, lane := r.fakeMachine("kelder", "peaks", "mstream")
 	r.duty(id, "job:mstream", true, 200)
 	r.until("lanes", func() bool { return lane().Has("job:mstream") })
 	w := fakeWorker{t, r, id, lane}
 	w.status(`,"caps":{"jobs":"` + version.JobsProtocol + `","kinds":["peaks","mstream"],"slots":{"audio":1}}`)
 	if got := r.availability(); got != (availability{}) {
-		t.Fatalf("a machine that cannot claim video work: %+v", got)
+		t.Fatalf("a machine with video copies only: %+v", got)
 	}
 
-	// A machine lane that takes video and alignment work (simulated: the
-	// kinds a machine may offer and claim are widened for this test).
-	widen := func(list *[]string, kinds ...string) {
-		old := *list
-		*list = append(slices.Clone(old), kinds...)
-		t.Cleanup(func() { *list = old })
-	}
-	widen(&workKinds, "mprep", "mstream", "align")
-	widen(&offerKinds, "mprep", "align")
-	widen(&stemload.JobKinds, "mprep", "align")
+	// A machine holding preparation, video copies and alignment makes both
+	// available with no ffmpeg here.
 	gpu, gpuLane := r.fakeMachine("studio", "mprep", "mstream", "align")
 	for _, k := range []string{"mprep", "mstream", "align"} {
 		r.duty(gpu, "job:"+k, true, 200)
@@ -94,15 +83,16 @@ func TestAvailabilityLocalFollowsPlacement(t *testing.T) {
 	if got := r.availability(); got != (availability{true, true, true, true}) {
 		t.Fatalf("local ffmpeg: %+v", got)
 	}
-	// Video copies and alignment stay on Deze server (fixed kinds of the
-	// machines page): it cannot be unticked, so with its own ffmpeg they stay
-	// available whatever machines hold.
-	id, _ := r.fakeMachine("kelder", "peaks", "mstream")
+	// Video copies can move to a machine; Deze server then is no longer a
+	// holder, and the machine keeps video available.
+	id, lane := r.fakeMachine("kelder", "peaks", "mstream")
 	r.duty(id, "job:mstream", true, 200)
-	for _, k := range []string{"align", "mstream"} {
-		r.duty(store.AppMachine, "job:"+k, false, 409)
-	}
+	r.until("lanes", func() bool { return lane().Has("job:mstream") })
+	fakeWorker{t, r, id, lane}.status(`,"caps":{"jobs":"` + version.JobsProtocol + `","kinds":["peaks","mstream"],"slots":{"audio":1}}`)
+	r.duty(store.AppMachine, "job:mstream", false, 200)
+	r.duty(store.AppMachine, "job:align", false, 409)  // the last holder
+	r.duty(store.AppMachine, "job:mclean", false, 409) // fixed here
 	if got := r.availability(); got != (availability{true, true, true, true}) {
-		t.Fatalf("fixed on this server: %+v", got)
+		t.Fatalf("video copies on kelder: %+v", got)
 	}
 }

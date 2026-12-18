@@ -74,9 +74,15 @@ func TestMachinesOverview(t *testing.T) {
 	if !o.Summary.OnlyApp || len(o.Machines) != 1 || !o.Machines[0].Builtin || o.Machines[0].ID != store.AppMachine || o.Machines[0].Status != "connected" {
 		t.Fatalf("only Deze server: %+v", o)
 	}
-	for sub, why := range map[string]string{"job:probe": "upload", "job:mprep": "location", "job:align": "song", "job:mstream": "video", "class:db": "always"} {
+	for sub, why := range map[string]string{"job:probe": "upload", "job:mclean": "location", "class:db": "always"} {
 		if row, ok := o.row("app", sub); !ok || !row.Held || !row.Fixed || row.Why != why {
 			t.Fatalf("%s stays here with a reason: %+v", sub, row)
+		}
+	}
+	// Every other kind can be placed (M10e): nothing else is fixed.
+	for _, sub := range []string{"job:mprep", "job:align", "job:align-vocal", "job:mstream"} {
+		if row, ok := o.row("app", sub); !ok || row.Fixed {
+			t.Fatalf("%s can be placed: %+v", sub, row)
 		}
 	}
 	if row, _ := o.row("app", "job:parts"); row.Held || row.Can || row.Why != "no_model" {
@@ -94,7 +100,10 @@ func TestMachinesOverview(t *testing.T) {
 	if row, ok := o.row(id, "job:peaks"); !ok || row.Held || !row.Can {
 		t.Fatalf("kelder offers peaks, unticked: %+v", row)
 	}
-	if _, ok := o.row(id, "job:mstream"); ok {
+	if row, ok := o.row(id, "job:mstream"); !ok || row.Held || !row.Can {
+		t.Fatalf("kelder offers video copies, unticked: %+v", row)
+	}
+	if _, ok := o.row(id, "job:mclean"); ok {
 		t.Fatal("a kind that stays on Deze server is not offered on kelder")
 	}
 	if row, _ := o.row(id, "class:catalogue"); row.Can || row.Why != "no_folder" {
