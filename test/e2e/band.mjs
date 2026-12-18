@@ -172,6 +172,7 @@ try {
   const fitsNow = `document.scrollingElement.scrollWidth<=innerWidth+1`;
   await B.go('/band#bPageBox');
   check(await B.until(`return ${rel}==='/band/bandpagina'&&document.querySelector('#bTabs a.on')?.dataset.tab==='bandpagina'&&!document.getElementById('bPageBox').hidden`), 'bandpagina: the old /band#bPageBox opens the Bandpagina tab');
+  await B.go('/band/bandpagina'); // a fresh visit, not scrolled to an anchor
   const bp = await B.until(`const s=document.getElementById('bpState');if(!s||s.hidden||!document.getElementById('opdebandpagina'))return null;
     const order=['bpState','kanaal','uitgaven','overdeband','bPageBox','gevonden'].map(id=>document.getElementById(id));
     const k=document.getElementById('kanaal'),post=k?.querySelector('#bPost'),kr=k?.getBoundingClientRect();
