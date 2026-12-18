@@ -201,7 +201,11 @@ func TestMemberRetryRecordingJob(t *testing.T) {
 		t.Fatal(err)
 	}
 	jobs.s.retries.forget(jobOf(js, "proxy").ID)
-	want(t, retry(a, "proxy"), 202)
+	var answer procJob
+	want(t, a.do("POST", path+"/jobs/proxy/retry", nil, &answer), 202)
+	if answer.State != "queued" || !answer.Held {
+		t.Fatalf("retry answer = %+v", answer)
+	}
 	js, body = recJobs(t, a, rec.ID)
 	if j := jobOf(js, "proxy"); j.State != "queued" || !j.Held || j.ETA != 0 {
 		t.Fatalf("held proxy = %+v", j)

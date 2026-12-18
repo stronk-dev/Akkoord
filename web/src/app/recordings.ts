@@ -1295,8 +1295,9 @@ function metaHtml(r: Rec) {
 async function retryJob(r: Rec, kind: string) {
   const res = await api<Job>('POST', `/api/recordings/${r.id}/jobs/${kind}/retry`, undefined, true);
   if (res.ok) {
-    const js = (jobsOf.get(r.id) ?? r.jobs ?? []).filter(x => x.id !== res.j.id);
-    jobsOf.set(r.id, [...js, { ...res.j, recording: r.id }].sort((a, b) => a.id - b.id));
+    // A live event may already have brought a newer state of the same job.
+    const all = jobsOf.get(r.id) ?? r.jobs ?? [], prev = all.find(x => x.id === res.j.id);
+    if (!prev || prev.state === 'failed') jobsOf.set(r.id, [...all.filter(x => x.id !== res.j.id), { ...res.j, recording: r.id }].sort((a, b) => a.id - b.id));
     workOpen = true; drawJobs(); toast('Opnieuw gestart.', 3000, 'nod'); return;
   }
   toast(res.status === 429 ? 'Dat probeerde je net al. Probeer het over een paar minuten nog eens.' : res.status === 409 ? 'Er is hier niets meer om opnieuw te proberen.' : 'Dat lukte niet.', 5000);

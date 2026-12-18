@@ -299,8 +299,9 @@ func (s *server) retrySubject(w http.ResponseWriter, r *http.Request, ws, rec, m
 		return
 	}
 	s.jobs.signal()
-	v := jobView{ID: id, Recording: rec, Media: media, Kind: kind, State: "queued"}
-	s.annotate(r.Context(), []jobView{v})
+	vs := []jobView{{ID: id, Recording: rec, Media: media, Kind: kind, State: "queued"}}
+	s.annotate(r.Context(), vs)
+	v := vs[0]
 	q := &job{jobView: v, ws: ws, media: media}
 	if media != 0 {
 		if it, err := s.st.MediaByID(r.Context(), ws, media); err == nil {
