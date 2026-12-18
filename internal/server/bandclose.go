@@ -66,7 +66,7 @@ func (s *server) agreeBandClose(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case started:
 		day := time.UnixMilli(c.WipeAt).Format("2-1-2006")
-		s.tellBand(r, "Alle leden zijn akkoord: de band wordt op "+day+" opgeheven. Tot dan is alles alleen-lezen en kan elk lid het terugdraaien (Band → Bandinstellingen). Daarna wordt alles van de band gewist: liedjes, setlijsten, de planner, opnames, foto's en video's, en alle kanalen. Wil je iets bewaren? Download dan je eigen gegevens onder Ik → Account.",
+		s.tellBand(r, "Alle leden zijn akkoord: de band wordt op "+day+" opgeheven. Tot dan is alles alleen-lezen en kan elk lid het terugdraaien (Band → Bandinstellingen). Daarna wordt alles van de band gewist: liedjes, setlijsten, de planner, opnames, foto's en video's, en alle kanalen. Wil je iets bewaren? Download dan je eigen gegevens onder Ik → Instellingen → Je gegevens en hulp.",
 			"De band wordt op "+day+" opgeheven. Tot dan kun je alles nog lezen en beluisteren; daarna verdwijnt de band, ook uit je lijst met bands.",
 			m.Workspace.Name+" wordt op "+day+" opgeheven. Wat ze hier deelden verdwijnt dan; hun berichten blijven, onder de naam van wie ze schreef. Deze ruimte blijft voor de andere bands.")
 		ms, _ := s.st.Members(r.Context(), m.Workspace.ID)

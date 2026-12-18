@@ -143,7 +143,7 @@ export async function tunebook(el: HTMLElement) {
       <ul class="rplist" id="rpList">${b.songs.map(t => `<li data-tune="${t.id}"><span class="t"><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></span><button class="sm" data-rm="${t.id}" aria-label="${esc(t.title)} weghalen" data-tip="Weghalen">${icon('x')}</button></li>`).join('')}</ul>`
       : '<p class="rpempty" id="rpEmpty">Nog geen nummers. Voeg er een toe, of plak je lijst.</p>'}
     ${b.pending ? `<p class="rpnote" id="rpPending">${icon('calendar')}<span>Je wijzigingen tellen mee vanaf ${esc(when(b.from))}. Een lijst wordt hoogstens één keer per dag bijgewerkt, zodat niemand hem kan uitpluizen.</span></p>` : ''}
-    <p class="rpfine">Titel en artiest zijn allebei nodig. Hoogstens ${b.max} nummers. Een getal verschijnt pas bij een lijst van minstens ${b.min_list} nummers en als je er minstens ${b.min_shown} van kent. Wat een band over je zag, wordt nergens bewaard. Je lijst zit in je eigen export (Ik → Account).</p>
+    <p class="rpfine">Titel en artiest zijn allebei nodig. Hoogstens ${b.max} nummers. Een getal verschijnt pas bij een lijst van minstens ${b.min_list} nummers en als je er minstens ${b.min_shown} van kent. Wat een band over je zag, wordt nergens bewaard. Je lijst zit in je eigen export (Ik → Instellingen → Je gegevens en hulp).</p>
   </section>`;
   const add = async (songs: { title: string; artist: string }[], skipped = 0) => {
     const s = await api<{ added: number; dupes: number; bad: number }>('POST', '/api/me/repertoire', { songs });

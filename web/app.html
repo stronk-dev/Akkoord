@@ -1477,7 +1477,6 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 .gig.past{opacity:.7}
 /* Gig tasks stay inside a single modal. Only the body scrolls. */
 .gig [data-crew-event]{margin-top:8px;background:var(--bg);display:flex;align-items:center;gap:6px;min-height:40px}
-#ikCrew{justify-self:start;min-height:40px}
 #crewDialog[open]{inset:calc(var(--safe-y) + 10px) calc(var(--safe-r) + 10px) calc(var(--safe-end) + 10px) calc(var(--safe-l) + 10px);margin:auto;width:min(596px,calc(var(--safe-w) - 20px));max-height:calc(var(--safe-h) - 20px);display:flex;flex-direction:column;overflow:hidden;overflow-wrap:anywhere;border-radius:16px;border:1px solid var(--line);font-size:14px}
 #crewDialog header,.crewHead,.crewActions,.crewPerson{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 #crewDialog header{flex:none;padding:10px 12px 10px 16px;justify-content:space-between;border-bottom:1px solid var(--line);flex-wrap:nowrap}
@@ -1520,7 +1519,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 @media(max-width:600px){
   #crewBody{padding:12px}
   #crewBody article{padding:12px}
-  #crewBody button,#ikCrew,.gig [data-crew-event]{min-height:44px}
+  #crewBody button,.gig [data-crew-event]{min-height:44px}
   .crewPerson span{flex-basis:100%}
   .crewActions button,.crewPerson button{flex:1 1 auto}
 }
@@ -1802,14 +1801,13 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
   </div></div>
   <div class="view" id="vIk"><div class="pagewrap">
     <nav class="tabs" id="ikTabs" aria-label="Ik" data-i18n-label="rail.ik">
-      <a href="/ik" data-tab="profiel" data-i18n="ik.tabProfiel"><span data-ic="user"></span> Profiel</a>
+      <a href="/ik" data-tab="overzicht" data-i18n="ik.tabOverzicht"><span data-ic="user"></span> Overzicht</a>
       <a href="/ik/agenda" data-tab="agenda" data-i18n="rail.agenda"><span data-ic="calendar"></span> Agenda</a>
       <a href="/ik/wiebetaaldwat" data-tab="wiebetaaldwat" data-i18n="ik.tabWbw"><span data-ic="euro"></span> Wie betaalde wat</a>
       <a href="/ik/muzikantkaart" data-tab="muzikantkaart" data-i18n="ik.tabCard"><span data-ic="note"></span> Muzikantkaart</a>
       <a href="/ik/instellingen" data-tab="instellingen" data-i18n="menu.settings"><span data-ic="sliders"></span> Instellingen</a>
     </nav>
-    <button class="sm" id="ikCrew" hidden data-i18n="ik.crew"><span data-ic="people"></span> Mijn taken bij optredens</button>
-    <section id="ikProfile" class="ikpane"></section>
+    <section id="ikOverview" class="ikpane"></section>
     <section id="ikSettings" class="ikpane" hidden></section>
     <section id="ikAgenda" class="ikpane" hidden></section>
     <section id="ikCard" class="ikpane" hidden></section>

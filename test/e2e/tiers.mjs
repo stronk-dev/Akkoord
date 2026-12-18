@@ -103,8 +103,10 @@ try {
   await G.go('/opnames');
   check(await G.until(`return document.getElementById('vRec').classList.contains('active')&&!!document.querySelector('#vRec .rl-top')`), 'aanhang: Opnames opens');
   check(await G.ev(`const b=document.getElementById('rNew');return !b||getComputedStyle(b).display==='none'`), 'aanhang: no "Opname toevoegen"');
+  await G.go('/ik/profiel');
+  check(await G.until(`return document.getElementById('vIk').classList.contains('active')&&document.getElementById('prName')?.offsetWidth>0&&!document.querySelector('#ikProfile [data-row=jij-roles],#prRoles')`), 'aanhang: Jij in {band} without roles');
   await G.go('/ik');
-  check(await G.until(`return document.getElementById('vIk').classList.contains('active')&&getComputedStyle(document.querySelector('#ikProfile .fullonly')).display==='none'`), 'aanhang: Ik without roles');
+  check(await G.until(`const b=[...document.querySelectorAll('#ovBands .ovband')];return b.length===1&&/aanhang/.test(b[0].textContent)&&/Aanhang van/.test(document.querySelector('#ikOverview .tkctx').textContent)`), 'aanhang: Ik → Overzicht names the band as aanhang');
   // Search (⌘K) by a lyric word finds nothing of the songs.
   check((await forbidden(G)).length === 0, 'aanhang: the app asks for nothing it may not have', await forbidden(G));
   const sr = await call(G, 'GET', '/api/search?q=vlinder');

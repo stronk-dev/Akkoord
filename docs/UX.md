@@ -2929,7 +2929,7 @@ under the subheading *Beslissen*, at the top for every lid. No separate role is 
 |---|---|---|---|
 | **Lid** | When and where next? What waits? What to practise? What did I miss? | Kop · *Straks* (wide) · *Oefenen* · *Gemist* · *Te doen* (*Voor jou*, then per band) · *Afronden* · *Gemist* list | band totals, plan, followers (Band); notice feed (bell); practice counts |
 | **Band leader** (a lid) | The same, plus: who wants in, who waits for a second lid, is the plan full? | As lid. In each band's group the *Beslissen* rows come first: requests, approvals, reclaims, departures, In memoriam asks, a decided plan request, Bemiddeling asks, links ending within 3 days | the decisions themselves (they happen in Leden, Overleg and Bandinstellingen) |
-| **Invaller** | Which gigs am I in, what is the set, what do I learn, until when am I in? | Kop with "Invaller in De Wolven t/m 14 mrt" · *Straks* (only events they are in or asked for; the gig pack link) · *Oefenen* with *Mijn leerlijst* first · *Te doen* · *Gemist* | lid-only rows, *Alleen leden* channels, band money beyond their own lines |
+| **Invaller** | Which gigs am I in, what is the set, what do I learn, until when am I in? | Kop with "Invaller in De Wolven t/m 14 mrt, daarna aanhang" · *Straks* (only events they are in or asked for; the gig pack link) · *Oefenen* with *Mijn leerlijst* first · *Te doen* · *Gemist* | lid-only rows, *Alleen leden* channels, band money beyond their own lines |
 | **Aanhang** | When do they play? Anything new to hear? Did I say I'm coming? | Kop ("Aanhang van De Wolven") · *Optredens* (wide: the next gigs, day, place, the number of songs in the set) · *Nieuw om te horen* (takes *Voor aanhang*) · *Te doen* (RSVP, crew task, Wie betaalde wat) · one line for the Aanhang channel | lyrics, rehearsals, practice, readiness, other members' answers, *Gemist*, *Afronden* |
 | **No band** (tier *geen*; also someone with only a Muzikantkaart) | How do I get (back) into a band? Did anyone react to me? | Kop ("Je zit nu in geen band") · *Erbij komen* (wide: *Code invullen*, *Band aanvragen*, *Prikbord*) · *Muzikantkaart* (on or off, on the invallerlijst) · *Te doen* (invaller questions, prikbord reactions, contact requests, unread conversations) | band data of any kind |
 | **Oud-lid** (no other band) | What can I take along? Where do I go now? | As *no band*, plus an *Afscheid van {band}* tile (date, takeaway, afscheidsmap) that opens `/afscheid` | anything new from the band |
@@ -3075,6 +3075,10 @@ into a list. Example: `⚙ Beheer · 2 bandaanvragen · 1 melding ›` and
 └───────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
+- Built (U43): `/ik` is Overzicht (`ikoverzicht.ts`, `GET /api/me/overzicht`).
+  The picture opens Jij in {band} at `/ik/profiel`, with its rows unfolded.
+  An account in no band gets Overzicht and Instellingen. The *Mijn taken bij
+  optredens* button is gone; `/ik?crew=` still opens the crew board.
 - **Kop.** Your picture, your name and one line per band with your usual
   roles. The summary is about you: the account state and your balance.
 - **Tiles**, in order:

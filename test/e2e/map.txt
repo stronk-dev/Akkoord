@@ -1043,6 +1043,10 @@ web/src/app/overleg.ts          bandclose
 web/src/app/settingsui.ts       ik notify i18n spotify signedout thuis search band
 web/src/app/settingsui.test.ts  NONE
 web/src/app/ik.ts               ik
+web/src/app/ikoverzicht.ts      ik thuis tiers band crew
+web/src/app/profile.ts          ik band needs songroles tiers walkthrough
+internal/server/overzicht.go    ik thuis tiers
+internal/store/mystorage.go     ik
 web/src/app/account.ts          ik
 web/src/app/privacy.ts          ik
 web/src/app/reminders.ts        ik

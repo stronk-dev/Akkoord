@@ -44,7 +44,7 @@ export function bandStateText(s: { state: string; reason?: string; closes?: numb
     const when = s.closes ? `op ${new Date(s.closes).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' })}` : 'over 30 dagen';
     const t = tier();
     if (t === 'aanhang') return `Deze band wordt ${when} opgeheven. Tot dan kun je alles nog lezen en beluisteren; daarna verdwijnt de band, ook uit je lijst met bands.`;
-    return `Deze band wordt ${when} opgeheven: alles is alleen-lezen. Daarna wordt alles van de band gewist: liedjes, opnames, foto's en video's, en alle kanalen. Bewaar wat je wilt houden: je eigen gegevens onder Ik → Account${t === 'lid' ? ', alles van de band met Exporteren' : ''}. ${t === 'lid' ? 'Terugdraaien kan tot die dag onder Band → Bandinstellingen.' : 'Een lid kan het tot die dag terugdraaien.'}`;
+    return `Deze band wordt ${when} opgeheven: alles is alleen-lezen. Daarna wordt alles van de band gewist: liedjes, opnames, foto's en video's, en alle kanalen. Bewaar wat je wilt houden: je eigen gegevens onder Ik → Instellingen → Je gegevens en hulp${t === 'lid' ? ', alles van de band met Exporteren' : ''}. ${t === 'lid' ? 'Terugdraaien kan tot die dag onder Band → Bandinstellingen.' : 'Een lid kan het tot die dag terugdraaien.'}`;
   }
   if (s.state === 'grace') return 'Het plan van deze band is afgelopen. Alles werkt nog; na de respijttijd gaat de band terug naar Basis. Er gaat niets verloren. Zie Band → Bandinstellingen → Plan en gebruik.';
   if (s.reason === 'rustend') return 'Deze band rust: alles is alleen-lezen. Lezen, afspelen, de Bandkroniek en alles downloaden werkt; twee leden van toen (of het enige lid) kunnen de band wekken onder Band → Bandinstellingen.';

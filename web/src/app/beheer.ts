@@ -318,7 +318,7 @@ export async function showBeheer() {
   if (ticket!==sequence) return;
   if (r.status === 404 || !app.me?.admin) { missing(); return }
   if (!r.ok) {
-    root.innerHTML = `<section><h2>${icon('lock')} Beheer</h2><p>${r.status===403?'Bevestig eerst dat jij het bent (een passkey, je wachtwoord of je herstelcode). Heb je die nog niet? Voeg er een toe onder <a href="/ik/account">Ik → Account</a>.':'Beheer laden lukte niet. Controleer je verbinding.'}</p>
+    root.innerHTML = `<section><h2>${icon('lock')} Beheer</h2><p>${r.status===403?'Bevestig eerst dat jij het bent (een passkey, je wachtwoord of je herstelcode). Heb je die nog niet? Voeg er een toe onder <a href="/ik/account">Ik → Instellingen → Account</a>.':'Beheer laden lukte niet. Controleer je verbinding.'}</p>
       <div class="admrow"><button class="pri" id="admRetry">Opnieuw proberen</button></div></section>`;
     $('admRetry').onclick = () => showBeheer();
     return;
