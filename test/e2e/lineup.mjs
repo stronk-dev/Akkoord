@@ -88,7 +88,7 @@ try {
   check(await S.until(`return document.getElementById('vBye')?.classList.contains('active')&&document.getElementById('byeTitle')?.textContent.includes('Oud-lid')`, 12000), 'oud-lid: lands on the farewell page',
     await S.ev(`return [document.querySelector('.view.active')?.id, document.body.dataset.tier]`));
   check(await tierOf(S) === 'oud-lid', 'oud-lid: the tier');
-  check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>getComputedStyle(a).display!=='none').map(a=>a.dataset.nav)`)) === '["overleg","scene","ik"]', 'oud-lid: Overleg, Scene (her home) and Ik in the rail');
+  check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>getComputedStyle(a).display!=='none').map(a=>a.dataset.nav)`)) === '["vandaag","overleg","scene","ik"]', 'oud-lid: Vandaag, Overleg, Scene (her home) and Ik in the rail');
   for (const p of ['/api/songs', `/api/songs/${songs[0]}`, '/api/members', '/api/convs', '/api/recordings', '/api/planner']) {
     const r = await call(S, 'GET', p);
     check(r.status === 403, `oud-lid: ${p} refused`, r.status);
