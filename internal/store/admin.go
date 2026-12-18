@@ -95,19 +95,23 @@ type Pause struct {
 
 // Config is the server's switches and numbers.
 type Config struct {
-	Pauses       map[string]Pause `json:"pauses"`
-	Access       string           `json:"access"`
-	BandsPerWeek int              `json:"bands_per_week"`
-	PowBits      int              `json:"pow_bits"`
-	Push         bool             `json:"push"`          // Web Push on (push.go); off: only notifications in an open tab
-	PublicAgenda bool             `json:"public_agenda"` // the public agenda /uitagenda and its feeds (publicagenda.go)
-	DefaultPlan  string           `json:"default_plan"`  // the plan new bands get (plans.go)
-	GraceDays    int              `json:"plan_grace_days"`
+	Pauses        map[string]Pause `json:"pauses"`
+	Access        string           `json:"access"`
+	BandsPerWeek  int              `json:"bands_per_week"`
+	PowBits       int              `json:"pow_bits"`
+	Push          bool             `json:"push"`           // Web Push on (push.go); off: only notifications in an open tab
+	PublicAgenda  bool             `json:"public_agenda"`  // the public agenda /uitagenda and its feeds (publicagenda.go)
+	ReleaseCovers bool             `json:"release_covers"` // covers may reach beyond the band's aanhang (releases.go)
+	DefaultPlan   string           `json:"default_plan"`   // the plan new bands get (plans.go)
+	GraceDays     int              `json:"plan_grace_days"`
+	// Months without use before an account is listed under Lang niet
+	// gebruikt (inactive.go).
+	InactiveMonths int `json:"inactive_months"`
 }
 
 func (s *Store) Config(ctx context.Context) Config {
-	c := Config{Pauses: map[string]Pause{}, Access: s.Access(ctx), BandsPerWeek: s.BandsPerWeek(ctx), PowBits: s.PowBits(ctx), Push: !s.PushOff(ctx), PublicAgenda: !s.PublicAgendaOff(ctx),
-		DefaultPlan: s.DefaultPlan(ctx), GraceDays: s.PlanGraceDays(ctx)}
+	c := Config{Pauses: map[string]Pause{}, Access: s.Access(ctx), BandsPerWeek: s.BandsPerWeek(ctx), PowBits: s.PowBits(ctx), Push: !s.PushOff(ctx), PublicAgenda: !s.PublicAgendaOff(ctx), ReleaseCovers: s.ReleaseCoversOn(ctx),
+		DefaultPlan: s.DefaultPlan(ctx), GraceDays: s.PlanGraceDays(ctx), InactiveMonths: s.InactiveMonths(ctx)}
 	for _, p := range Pauses {
 		on, msg := s.Paused(ctx, p)
 		c.Pauses[p] = Pause{On: on, Message: msg}
@@ -375,12 +379,15 @@ type AccountInfo struct {
 	Username    string   `json:"username,omitempty"`
 	Admin       bool     `json:"admin"`
 	Created     int64    `json:"created"`
-	Trust       *Trust   `json:"trust,omitempty"` // filled for /beheer (trust.go)
+	Trust       *Trust   `json:"trust,omitempty"`    // filled for /beheer (trust.go)
 	Mediator    bool     `json:"mediator,omitempty"` // the Bemiddelaar role (mediation.go), filled for /beheer
 	Deleted     bool     `json:"deleted,omitempty"`  // Account verwijderen ran (filled by AdminAccountsPage)
 	// The confirmed e-mail address, for sign-in support (band leader's
 	// decision, 18 Dec 2026); only in the paged Beheer list.
 	Email string `json:"email,omitempty"`
+	// Bands where this is the last lid, only in the Lang niet gebruikt
+	// list: deleting the account makes them read-only (inactive.go).
+	LastLid []string `json:"last_lid,omitempty"`
 }
 
 // Accounts finds accounts by a member name, band name or username (all
@@ -745,6 +752,7 @@ type BandStatus struct {
 	Reason string `json:"reason,omitempty"`
 	Note   string `json:"note,omitempty"`
 	Since  int64  `json:"since,omitempty"`
+	Closes int64  `json:"closes,omitempty"` // unix ms: the band is being closed and is deleted then (bandclose.go)
 }
 
 // SetBandStatus sets a band's state. Active clears the reason and note;
@@ -780,8 +788,11 @@ func (s *Store) SetBandStatus(ctx context.Context, a Actor, ws int64, st BandSta
 			st.State, st.Reason, st.Note, at, ws); err != nil {
 			return err
 		}
-		// The admin's state replaces a rest (lineup.go): Wekken has nothing left to lift.
-		for _, q := range []string{`DELETE FROM band_rest WHERE workspace_id = ?`, `DELETE FROM rest_votes WHERE workspace_id = ?`} {
+		// The admin's state replaces a rest (lineup.go): Wekken has nothing left
+		// to lift. It also undoes a closure (bandclose.go): the operator's way back.
+		for _, q := range []string{`DELETE FROM band_rest WHERE workspace_id = ?`, `DELETE FROM rest_votes WHERE workspace_id = ?`,
+			`DELETE FROM band_closures WHERE workspace_id = ?`, `DELETE FROM band_closure_votes WHERE workspace_id = ?`,
+			`DELETE FROM notices WHERE kind = 'opheffen' AND member_id IN (SELECT id FROM members WHERE workspace_id = ?)`} {
 			if _, err := tx.ExecContext(ctx, q, ws); err != nil {
 				return err
 			}
@@ -801,8 +812,12 @@ func (s *Store) SetBandStatus(ctx context.Context, a Actor, ws int64, st BandSta
 func (s *Store) BandStatusOf(ctx context.Context, ws int64) BandStatus {
 	st := BandStatus{State: BandActive}
 	var since sql.NullInt64
-	s.DB.QueryRowContext(ctx, `SELECT status, status_reason, status_note, status_at FROM workspaces WHERE id = ?`, ws).Scan(&st.State, &st.Reason, &st.Note, &since)
+	var closes sql.NullInt64
+	s.DB.QueryRowContext(ctx, `SELECT status, status_reason, status_note, status_at, (SELECT wipe_at FROM band_closures c WHERE c.workspace_id = w.id) FROM workspaces w WHERE id = ?`, ws).Scan(&st.State, &st.Reason, &st.Note, &since, &closes)
 	st.Since = since.Int64
+	if closes.Valid {
+		st.Closes = closes.Int64 * 1000
+	}
 	return st
 }
 

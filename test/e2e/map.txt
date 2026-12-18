@@ -131,7 +131,7 @@ web/src/app/adminlists.ts       machines admin about trust pleinen datarights jo
 web/src/app/admindashboard.ts   machines admin jobs datarights journeys plans
 web/src/app/serversetup.ts      machines admin spotify
 web/src/app/adminworkers.ts     machines machinelink jobs workerjobs catworker admin bestanden
-web/src/app/adminruns.ts        machines jobs workerjobs bestanden
+web/src/app/adminruns.ts        machines jobs workerjobs bestanden machinelink
 web/src/app/filespanel.ts       bestanden
 internal/server/recfiles.go     bestanden
 internal/server/recfiles_test.go NONE
@@ -284,13 +284,16 @@ web/src/music/share.ts          band chords
 web/src/app/bulkimport.ts       gig import
 web/src/app/zip.ts              gig import
 web/src/song/library.ts         import gig
-web/src/app/draaiboek.ts        gig availability
+web/src/app/draaiboek.ts        gig availability brief
+web/src/app/brief.ts            brief
+internal/server/brief.go        brief
+internal/store/brief.go         brief
 web/src/app/settimes.ts         gig
 web/src/app/stagepack.ts        gig songs play
 web/src/app/tuner.ts            gig
 web/src/app/plot.ts             gig band
 web/src/music/pitch.ts          gig
-internal/server/gig.go          gig availability
+internal/server/gig.go          gig availability brief
 internal/store/gig.go           gig availability
 
 # ---- recordings, sessions, photos ----------------------------------------------
@@ -535,6 +538,8 @@ internal/webpush/**             notify
 web/src/app/notify.ts           notify
 # E-mail (DESIGN §10.15): the relay, addresses, notice mails, recovery by link.
 internal/mail/**                mail mailrecover
+test/e2e/eml.mjs                mail mailrecover
+web/brand/akkoord-logo-mail.png mail mailrecover
 internal/server/mail*.go        mail mailrecover
 internal/store/mail.go          mail mailrecover
 web/src/app/mail.ts             mail mailrecover
@@ -802,6 +807,13 @@ web/i18n/nl.json                ALL
 web/i18n/*.json                 i18n signedout
 web/i18n/glossary/*.json        NONE
 test/e2e/i18n.mjs               SELF
+# the shell in the interface language (I07): rail, Ik tabs, Instellingen, songs, agenda, Overleg, search
+web/src/app/places.ts           search i18n
+web/src/app/songs.ts            i18n
+web/src/app/talkview.ts         i18n
+web/src/app/conv.ts             i18n
+web/src/app/bands.ts            i18n
+web/src/app/search.ts           i18n
 
 # ---- an invaller until a date (U11) ----
 internal/server/invallerend.go  invallerend tiers
@@ -860,3 +872,70 @@ internal/store/invaller.go       thuis
 internal/store/gesprekken.go     thuis
 internal/store/trust.go          thuis
 internal/store/conversations.go  thuis
+
+# ---- releases (DESIGN §7.0.5, P1) ---------------------------------------------
+web/src/app/releases.ts          release
+internal/server/releases.go      release
+internal/server/releases_test.go NONE
+internal/store/releases.go       release
+internal/scat/lyrics.go          release
+internal/scat/lyrics_test.go     NONE
+web/src/app/talkview.ts          release
+web/src/app/sceneview.ts         release
+web/src/app/band.ts              release
+web/src/app/recordings.ts        release
+web/src/app/report.ts            release
+web/src/app/bandpage.ts          release
+internal/store/bandpage.go       release
+internal/server/tiers.go         release
+internal/server/recordings.go    release
+internal/server/export.go        release
+internal/store/trust.go          release
+test/e2e/release.mjs             SELF
+# ---- Band opheffen (U16) ----
+internal/store/bandclose.go     bandclose lineup
+internal/server/bandclose.go    bandclose
+internal/server/bandclose_test.go NONE
+web/src/app/bandclose.ts        bandclose
+web/src/app/badges.ts           bandclose
+web/src/app/band.ts             bandclose
+web/src/app/beheer.ts           bandclose
+internal/store/admin.go         bandclose
+internal/store/admin_pages.go   bandclose
+internal/store/transitions.go   bandclose
+internal/server/lineup.go       bandclose
+internal/server/export.go       bandclose
+internal/server/tiers.go        bandclose
+test/e2e/bandclose.mjs          SELF
+internal/store/notices.go       bandclose notify
+internal/server/push.go         bandclose notify
+web/src/app/talkview.ts         bandclose
+web/src/app/destinations.ts     bandclose
+internal/db/db.go               bandclose
+# ---- Long-unused accounts in Beheer (U17) ----
+internal/store/inactive.go      inactive admin
+internal/server/inactive_test.go NONE
+internal/store/inactive_test.go NONE
+cmd/akkoord/inactive_test.go   NONE
+internal/server/memoriam.go     inactive
+internal/server/policy.go       inactive
+internal/server/admin.go        inactive
+internal/store/admin.go         inactive
+internal/store/admin_pages.go   inactive
+internal/store/datarights.go    inactive
+web/src/app/beheer.ts           inactive
+test/e2e/inactive.mjs           SELF
+# ---- the personal agenda feed (Ik → Agenda → Abonneren) ----------------------
+internal/server/agendafeed.go    mijnagenda
+internal/store/agendafeed.go     mijnagenda
+internal/server/planner.go       mijnagenda
+web/src/app/bands.ts             mijnagenda
+# ---- a plein without a moderator, hand-over (U19) ------------------------------
+internal/store/pleinhandover.go  pleinen
+internal/store/transitions.go    pleinen
+internal/server/lineup.go        pleinen
+internal/server/members.go       pleinen
+internal/server/admin.go         pleinen
+web/src/app/lineup.ts            pleinen
+web/src/app/destinations.ts      pleinen
+web/src/app/talkview.ts          pleinen

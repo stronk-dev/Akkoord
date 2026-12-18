@@ -84,6 +84,8 @@ const JOBS = {
   crew:           { est: 12, setup: c => [c.newBand('De Wolven'), c.newBand('Koperkapel')] },
   tiers:          { est: 37, setup: c => [c.newBand('Tierband')] },
   profile:        { est: 40, setup: c => [c.newBand('Profielband'), c.direct(1), c.newBand('Andereband')] },
+  // A band release (releases.go): band 1 releases, band 2 looks on, band 3 is blocked.
+  release:        { est: 35, setup: c => [c.newBand('Uitgaveband'), c.direct(1), c.newBand('Buurband'), c.newBand('Blokband')] },
   bands:          { est: 43, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.direct(1), c.db] } },
   played:         { est: 11,  setup: c => [c.newBand('Gespeeldband'), c.direct(1)] },
   availability:   { est: 39,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('De Kraaien'); return [w, k, c.direct(1), c.direct(2), c.bin, c.db] } },
@@ -106,6 +108,7 @@ const JOBS = {
   moments:        { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'); return [w, k, u, c.bin, c.db] } },
   samenspelen:    { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'), v = c.newBand('Vossen'); return [w, k, u, v, c.bin, c.db] } },
   agenda:         { est: 20,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.bin, c.db] } },
+  mijnagenda:     { est: 12,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(2), c.db] } },
   // Browser notifications: the CLI switches push off (admin).
   notify:         { est: 30,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.bin, c.db] },
   // E-mail: every mail an .eml file in <db>.mail, waits of seconds.
@@ -117,6 +120,10 @@ const JOBS = {
   // A home without a band: Niet meer volgen, oud-lid home, Aanhang worden (PERSONAS §2.4–2.6).
   thuis:          { est: 60,  setup: c => [c.newBand('Thuisband'), c.direct(1), c.direct(1), c.newBand('Buurband')] },
   lineup:         { est: 90,  setup: c => [c.newBand('Lijnband'), c.direct(1), c.direct(1), c.direct(1)] },
+  // Band opheffen: lids agree, the 30 days, the wipe (sqlite3 moves the date); a second band shares a space.
+  bandclose:      { est: 110, setup: c => [c.newBand('Wolven'), c.direct(1), c.direct(1), c.direct(1), c.newBand('Vossen'), c.db] },
+  // Long-unused accounts in Beheer (Anna becomes admin by the CLI; sessions aged with sqlite3).
+  inactive:       { est: 30,  setup: c => [c.newBand('Wolven'), c.direct(1), c.direct(1), c.bin, c.db] },
   // In memoriam, deletion for next of kin (Anna becomes admin by the CLI) and the farewell in Account verwijderen.
   memoriam:       { est: 45,  setup: c => [c.newBand('Wolven'), c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] },
   tracks:         { est: 40,  setup: c => [c.newBand('Sporenband'), c.newBand('Buurband')] },
@@ -124,6 +131,7 @@ const JOBS = {
   tracksplay:     { est: 45,  setup: c => [c.newBand('Sporenband')] },
   samples:        { est: 35,  setup: c => [c.newBand('Voorbeeldband')] },
   gig:            { est: 45,  setup: c => [c.newBand('Gigband')] },
+  brief:          { est: 20,  setup: c => [c.newBand('Gigband')] },
   // Passkeys need a domain: localhost and -public-url.
   signin:         { est: 28,  host: 'localhost', server: c => ['-public-url', c.base], setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, c.direct(1), c.direct(1), k, c.direct(2), c.db] } },
   // Beheer → Machines: the machine link (a linked machine identity) plus the stand-in catalogue worker.

@@ -65,7 +65,9 @@ func SceneVisible(vis, state, hostTier string, rsvp bool) bool {
 	case VisHub:
 		return hostTier != TierWacht
 	case VisAanhang:
-		return hostTier == TierAanhang
+		// Aanhang see only confirmed events of the band (DESIGN §8.1 tiers),
+		// never an optie or a voorstel.
+		return hostTier == TierAanhang && state == "bevestigd"
 	}
 	return false
 }

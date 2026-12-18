@@ -834,6 +834,15 @@ type RestState struct {
 	Mine    bool     `json:"mine"`            // m voted
 	CanVote bool     `json:"can_vote"`
 	Blocked bool     `json:"blocked,omitempty"` // read-only for another reason (the admin, the plan)
+	// The open pleinen the band runs (pleinhandover.go): resting leaves them
+	// without a moderator, so Rusten says so and offers to hand them over.
+	Pleinen []PleinRef `json:"pleinen,omitempty"`
+}
+
+// PleinRef: a plein by id and title.
+type PleinRef struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
 }
 
 // formerLids: who may wake a resting band: the lids when it went to rest,
@@ -924,6 +933,11 @@ func (s *Store) RestStateOf(ctx context.Context, m Member) (RestState, error) {
 	}
 	st.Mine = slices.Contains(ids, m.ID)
 	st.CanVote = slices.Contains(eligible, m.ID) && !st.Blocked
+	if ps, err := s.OwnedPleinen(ctx, ws); err == nil {
+		for _, p := range ps {
+			st.Pleinen = append(st.Pleinen, PleinRef{ID: p.ID, Title: p.Title})
+		}
+	}
 	return st, nil
 }
 
@@ -1007,6 +1021,9 @@ func (s *Store) VoteWake(ctx context.Context, m Member) (woke bool, voters []str
 		var one int
 		if err := tx.QueryRowContext(ctx, `SELECT 1 FROM band_rest WHERE workspace_id = ?`, ws).Scan(&one); err != nil {
 			return ErrNotResting
+		}
+		if err := tx.QueryRowContext(ctx, `SELECT 1 FROM band_closures WHERE workspace_id = ? AND wipe_at IS NOT NULL`, ws).Scan(&one); err == nil {
+			return ErrClosing // undo the closure first (bandclose.go)
 		}
 		former, err := formerLids(ctx, tx, ws)
 		if err != nil {

@@ -6,68 +6,76 @@
 // settings that are not in that list. `at` is a selector on the landing page:
 // the app scrolls to it and highlights it briefly (land()).
 
+import { t } from './i18n.ts';
+
 export interface Place { title: string; where: string; href: string; words?: string; at?: string }
 
-const BASE: Place[] = [
-  // Pages and tabs
-  { title: 'Liedjes', where: 'Pagina', href: '/liedjes', words: 'songs nummers repertoire' },
-  { title: 'Setlijsten', where: 'Pagina', href: '/setlijsten', words: 'setlist sets optreden volgorde' },
-  { title: 'Planner', where: 'Pagina', href: '/planner', words: 'agenda rooster beschikbaarheid kalender repetitie optreden kan' },
-  { title: 'Oefenen', where: 'Pagina', href: '/oefenen', words: 'werklijst trainer wisseltrainer practice' },
-  { title: 'Opnames', where: 'Pagina', href: '/opnames', words: 'recordings sessies takes audio' },
-  { title: 'Overleg', where: 'Pagina', href: '/overleg', words: 'chat kanalen berichten onderwerpen gesprekken ruimtes' },
-  { title: 'Scene', where: 'Pagina', href: '/scene', words: 'agenda jams uitgaan optredens' },
-  { title: 'Prikbord', where: 'Scene', href: '/scene/prikbord', words: 'bandlid zoeken gezocht invaller project jammen oproep' },
-  { title: 'Muzikanten', where: 'Scene', href: '/scene/muzikanten', words: 'muzikantkaart zoeken' },
-  { title: 'Bands en de bandgids', where: 'Scene', href: '/scene/bands', words: 'bandgids directory verbinden contact andere bands vermelding' },
-  { title: 'Grepen', where: 'Pagina', href: '/grepen', words: 'akkoorden chords bibliotheek collecties voicings diagrammen' },
-  { title: 'Band', where: 'Pagina', href: '/band', words: 'profiel logo bio' },
-  { title: 'Leden', where: 'Band', href: '/band/leden', words: 'members rollen invallers aanhang' },
-  { title: 'Iemand uitnodigen', where: 'Band → Leden', href: '/band/leden', words: 'uitnodiging link invite lid invaller aanhang toevoegen' },
-  { title: 'Bandinstellingen', where: 'Band', href: '/band/instellingen', words: 'instellingen band' },
-  { title: 'Wie laat iemand toe', where: 'Band → Instellingen', href: '/band/instellingen', words: 'goedkeuring tweede lid toelaten keuren' },
-  { title: 'Vermelding in de bandgids', where: 'Band → Instellingen', href: '/band/instellingen#bandgids', words: 'bandgids vindbaar directory listing' },
-  { title: 'Repertoire-overlap', where: 'Band → Instellingen', href: '/band/instellingen', words: 'repertoire kent nummers invaller prikbord' },
-  { title: 'Band exporteren', where: 'Band → Instellingen', href: '/band/instellingen', words: 'export backup download zip' },
-  { title: 'Bandafspraken', where: 'Band', href: '/band/afspraken', words: 'afspraken regels' },
-  { title: 'Kroniek', where: 'Band', href: '/band/kroniek', words: 'geschiedenis tijdlijn' },
-  { title: 'Leerlijst', where: 'Band', href: '/band/leerlijst', words: 'leren nieuwe nummers' },
-  { title: 'Podiumplan', where: 'Band', href: '/band/podiumplan', words: 'stage plot inputlijst stageplot podium' },
-  { title: 'Spullen', where: 'Band', href: '/band/spullen', words: 'lenen uitlenen uitleen apparatuur inventaris versterker terugbrengen' },
-  { title: 'Pot', where: 'Band', href: '/band/pot', words: 'geld kas kosten saldo' },
-  { title: 'Statistiek', where: 'Band', href: '/band/statistiek', words: 'stats cijfers jaar' },
-  { title: 'Ik', where: 'Pagina', href: '/ik', words: 'profiel mij mijn' },
-  { title: 'Mijn agenda', where: 'Ik', href: '/ik/agenda', words: 'agenda alle bands rooster' },
-  { title: 'Muzikantkaart', where: 'Ik', href: '/ik/muzikantkaart', words: 'profiel instrumenten regio vindbaar' },
-  { title: 'Invallerlijst', where: 'Ik → Muzikantkaart', href: '/ik/muzikantkaart#invallerlijst', words: 'invaller beschikbaar last-minute' },
-  { title: 'Nummers die ik ken', where: 'Ik → Muzikantkaart', href: '/ik/muzikantkaart', words: 'repertoire lijst covers' },
-  { title: 'Wie betaalde wat', where: 'Ik', href: '/ik/wiebetaaldwat', words: 'wbw kosten delen schulden betalen' },
-  { title: 'Privacy', where: 'Ik', href: '/ik/privacy', words: 'contactverzoeken blokkeren geblokkeerd vindbaar' },
-  { title: 'Account', where: 'Ik', href: '/ik/account', words: 'inloggen wachtwoord passkey sleutel' },
-  { title: 'Herstelcode', where: 'Ik → Account', href: '/ik/account', words: 'herstel recovery code kwijt' },
-  { title: 'Mijn apparaten', where: 'Ik → Account', href: '/ik/account', words: 'devices sessies afmelden' },
-  { title: 'Uitloggen', where: 'Ik → Account', href: '/ik/account', words: 'afmelden logout' },
-  { title: 'Instellingen', where: 'Ik', href: '/ik/instellingen', words: 'settings voorkeuren' },
-  // Ik → Instellingen, outside the settings list
-  { title: 'Pedaal', where: 'Ik → Instellingen → Dit apparaat', href: '/ik/instellingen', at: '[data-ik=pedal]', words: 'pedal bluetooth voetpedaal voetschakelaar bladomslaan pagina omslaan podium toets' },
-  { title: 'Paneelbreedtes', where: 'Ik → Instellingen → Dit apparaat', href: '/ik/instellingen', at: '[data-ik=widths]', words: 'breedte zijpaneel lijst' },
-  { title: 'Offline', where: 'Ik → Instellingen → Dit apparaat', href: '/ik/instellingen', at: '.ikoff', words: 'zonder internet offline bewaren cache opslag' },
-  { title: 'Meldingen op dit apparaat', where: 'Ik → Instellingen', href: '/ik/instellingen', at: '#ikNotify', words: 'notificaties push meldingen browser' },
-  { title: 'Meldingen per e-mail', where: 'Ik → Instellingen', href: '/ik/instellingen', at: '#ikMail', words: 'mail email e-mail weekoverzicht afmelden uitschrijven' },
-  { title: 'E-mailadres', where: 'Ik → Account', href: '/ik/account', at: '#aMail', words: 'mail email e-mail adres herstellen inloggen' },
-  { title: 'Tips op het juiste moment', where: 'Ik → Instellingen', href: '/ik/instellingen', words: 'tips momentkaarten' },
-  { title: 'Installeren als app', where: 'Ik → Instellingen', href: '/ik/instellingen', words: 'app beginscherm installeren homescreen ipad iphone android' },
-  { title: 'Stemmen', where: 'Ik → Instellingen → Dit apparaat', href: '/ik/instellingen', words: 'stemapparaat tuner stemmen' },
-];
+const P = (...parts: string[]) => parts.join(' → ');
+/** The fixed places, in the interface language where the screen is translated
+ *  (titles and paths as the member sees them; the Dutch title stays a keyword). */
+function base(): Place[] {
+  const page = t('places.page'), ik = t('rail.ik'), acc = P(ik, t('menu.account')), set = P(ik, t('menu.settings')), dev = P(set, t('set.device'));
+  return [
+    // Pages and tabs
+    { title: t('rail.liedjes'), where: page, href: '/liedjes', words: 'liedjes songs nummers repertoire' },
+    { title: t('rail.setlijsten'), where: page, href: '/setlijsten', words: 'setlijsten setlist sets optreden volgorde' },
+    { title: t('rail.planner'), where: page, href: '/planner', words: 'planner agenda rooster beschikbaarheid kalender repetitie optreden kan' },
+    { title: t('rail.oefenen'), where: page, href: '/oefenen', words: 'oefenen werklijst trainer wisseltrainer practice' },
+    { title: t('rail.opnames'), where: page, href: '/opnames', words: 'opnames recordings sessies takes audio' },
+    { title: t('rail.overleg'), where: page, href: '/overleg', words: 'overleg chat kanalen berichten onderwerpen gesprekken ruimtes' },
+    { title: t('rail.scene'), where: page, href: '/scene', words: 'scene agenda jams uitgaan optredens' },
+    { title: 'Prikbord', where: t('rail.scene'), href: '/scene/prikbord', words: 'bandlid zoeken gezocht invaller project jammen oproep' },
+    { title: 'Muzikanten', where: t('rail.scene'), href: '/scene/muzikanten', words: 'muzikantkaart zoeken' },
+    { title: 'Bands en de bandgids', where: t('rail.scene'), href: '/scene/bands', words: 'bandgids directory verbinden contact andere bands vermelding' },
+    { title: t('rail.grepen'), where: page, href: '/grepen', words: 'grepen akkoorden chords bibliotheek collecties voicings diagrammen' },
+    { title: t('rail.band'), where: page, href: '/band', words: 'band profiel logo bio' },
+    { title: 'Leden', where: 'Band', href: '/band/leden', words: 'members rollen invallers aanhang' },
+    { title: 'Iemand uitnodigen', where: 'Band → Leden', href: '/band/leden', words: 'uitnodiging link invite lid invaller aanhang toevoegen' },
+    { title: 'Bandinstellingen', where: 'Band', href: '/band/instellingen', words: 'instellingen band' },
+    { title: 'Wie laat iemand toe', where: 'Band → Instellingen', href: '/band/instellingen', words: 'goedkeuring tweede lid toelaten keuren' },
+    { title: 'Vermelding in de bandgids', where: 'Band → Instellingen', href: '/band/instellingen#bandgids', words: 'bandgids vindbaar directory listing' },
+    { title: 'Repertoire-overlap', where: 'Band → Instellingen', href: '/band/instellingen', words: 'repertoire kent nummers invaller prikbord' },
+    { title: 'Band exporteren', where: 'Band → Instellingen', href: '/band/instellingen', words: 'export backup download zip' },
+    { title: 'Bandafspraken', where: 'Band', href: '/band/afspraken', words: 'afspraken regels' },
+    { title: 'Kroniek', where: 'Band', href: '/band/kroniek', words: 'geschiedenis tijdlijn' },
+    { title: 'Leerlijst', where: 'Band', href: '/band/leerlijst', words: 'leren nieuwe nummers' },
+    { title: 'Podiumplan', where: 'Band', href: '/band/podiumplan', words: 'stage plot inputlijst stageplot podium' },
+    { title: 'Spullen', where: 'Band', href: '/band/spullen', words: 'lenen uitlenen uitleen apparatuur inventaris versterker terugbrengen' },
+    { title: 'Pot', where: 'Band', href: '/band/pot', words: 'geld kas kosten saldo' },
+    { title: 'Statistiek', where: 'Band', href: '/band/statistiek', words: 'stats cijfers jaar' },
+    { title: t('rail.ik'), where: page, href: '/ik', words: 'ik profiel mij mijn' },
+    { title: t('agenda.mine'), where: ik, href: '/ik/agenda', words: 'mijn agenda agenda alle bands rooster' },
+    { title: t('ik.tabCard'), where: ik, href: '/ik/muzikantkaart', words: 'muzikantkaart profiel instrumenten regio vindbaar' },
+    { title: 'Invallerlijst', where: P(ik, t('ik.tabCard')), href: '/ik/muzikantkaart#invallerlijst', words: 'invaller beschikbaar last-minute' },
+    { title: 'Nummers die ik ken', where: P(ik, t('ik.tabCard')), href: '/ik/muzikantkaart', words: 'repertoire lijst covers' },
+    { title: t('ik.tabWbw'), where: ik, href: '/ik/wiebetaaldwat', words: 'wie betaalde wat wbw kosten delen schulden betalen' },
+    { title: t('ik.tabPrivacy'), where: ik, href: '/ik/privacy', words: 'privacy contactverzoeken blokkeren geblokkeerd vindbaar' },
+    { title: t('menu.account'), where: ik, href: '/ik/account', words: 'account inloggen wachtwoord passkey sleutel' },
+    { title: t('account.phraseH'), where: acc, href: '/ik/account', words: 'herstelcode herstel recovery code kwijt' },
+    { title: t('account.devicesH'), where: acc, href: '/ik/account', words: 'mijn apparaten devices sessies afmelden' },
+    { title: t('account.signOut'), where: acc, href: '/ik/account', words: 'uitloggen afmelden logout' },
+    { title: t('menu.settings'), where: ik, href: '/ik/instellingen', words: 'instellingen settings voorkeuren' },
+    // Ik → Instellingen, outside the settings list
+    { title: t('set.pedal'), where: dev, href: '/ik/instellingen', at: '[data-ik=pedal]', words: 'pedaal pedal bluetooth voetpedaal voetschakelaar bladomslaan pagina omslaan podium toets' },
+    { title: t('set.widths'), where: dev, href: '/ik/instellingen', at: '[data-ik=widths]', words: 'paneelbreedtes breedte zijpaneel lijst' },
+    { title: 'Offline', where: dev, href: '/ik/instellingen', at: '.ikoff', words: 'zonder internet offline bewaren cache opslag' },
+    { title: t('set.notifyH'), where: set, href: '/ik/instellingen', at: '#ikNotify', words: 'meldingen op dit apparaat notificaties push meldingen browser' },
+    { title: t('set.mailNotifyH'), where: set, href: '/ik/instellingen', at: '#ikMail', words: 'meldingen per e-mail mail email e-mail weekoverzicht afmelden uitschrijven' },
+    { title: t('set.mailH'), where: acc, href: '/ik/account', at: '#aMail', words: 'e-mailadres mail email e-mail adres herstellen inloggen' },
+    { title: 'Tips op het juiste moment', where: set, href: '/ik/instellingen', words: 'tips momentkaarten' },
+    { title: 'Installeren als app', where: set, href: '/ik/instellingen', words: 'app beginscherm installeren homescreen ipad iphone android' },
+    { title: t('set.tune'), where: dev, href: '/ik/instellingen', words: 'stemmen stemapparaat tuner stemmen' },
+  ];
+}
 
-let extra: Place[] = [];
+let extra: () => Place[] = () => [];
 /** The settings list of Ik → Instellingen adds its fields (ik.ts). */
-export function registerPlaces(p: Place[]) { extra = p }
+export function registerPlaces(p: Place[] | (() => Place[])) { extra = typeof p === 'function' ? p : () => p }
 
 export const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9#♯♭ ]+/g, ' ');
 
 /** The places matching q, best first: title start, title word, title, keywords. */
-export function placeHits(q: string, list: Place[] = [...BASE, ...extra], max = 6): Place[] {
+export function placeHits(q: string, list: Place[] = [...base(), ...extra()], max = 6): Place[] {
   const words = norm(q).split(/\s+/).filter(w => w.length >= 2);
   if (!words.length) return [];
   const scored: [number, Place][] = [];

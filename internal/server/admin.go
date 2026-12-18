@@ -18,7 +18,7 @@ import (
 //	GET    /api/admin                          config, plans, badge choices, counts
 //	PUT    /api/admin/pauses/{what}  {on, message}
 //	PUT    /api/admin/access         {mode}            open | allowlist
-//	PUT    /api/admin/numbers        {bands_per_week?, pow_bits?}
+//	PUT    /api/admin/numbers        {bands_per_week?, pow_bits?, inactive_months?}
 //	GET    /api/admin/requests                 the Band aanvragen queue
 //	POST   /api/admin/requests/{id}  {approve, note}
 //	GET    /api/admin/bands
@@ -29,19 +29,21 @@ import (
 //	PUT    /api/admin/accounts/{id}/admin {on}
 //	PUT    /api/admin/accounts/{id}/mediator {on}  the Bemiddelaar role (mediation.go)
 //	POST   /api/admin/accounts/{id}/delete {confirm, note}  at the request of next of kin (memoriam.go)
+//	POST   /api/admin/accounts/{id}/delete-inactive {confirm}  a long-unused account (store/inactive.go)
 //	GET    /api/admin/log
 //	GET    /api/admin/reports, POST /api/admin/reports/{id}, GET /api/admin/modlog,
 //	GET    /api/admin/invites, POST /api/admin/invites/{ref}, PUT /api/admin/accounts/{id}/trust  (trust.go)
 //	GET    /api/admin/pleinen, POST /api/admin/pleinen {title, kind, region?, about?, audience, owner?}
 //	POST   /api/admin/pleinen/{id} {approve, note}   a band's proposal
 //	PUT    /api/admin/pleinen/{id} {title?, about?, audience?, state?}
+//	PUT    /api/admin/pleinen/{id}/owner {band}      another band runs it (a plein without a moderator)
 //	GET    /api/admin/pleinen/log                    every plein's moderation log
 //	GET    /api/admin/problems, PUT /api/admin/problems/{id} {done}   Probleem melden (datarights.go)
 //	GET    /api/admin/policies, PUT /api/admin/policies/{key} {text}  /privacy, /huisregels, /cookies
 //	GET/POST/PUT /api/admin/parts-policy      Partijen policy, preview and revision-checked save
 //	GET    /api/admin/health                   disk, database, version, uptime, backup age
 //	PUT    /api/admin/push           {on}      Web Push for the whole server (push.go)
-//	GET    /api/admin/mail, PUT /api/admin/mail, POST /api/admin/mail/test   the e-mail relay and its uses (mail.go); POST /api/admin/mail/domain (mail_domain.go)
+//	GET    /api/admin/mail, PUT /api/admin/mail, POST /api/admin/mail/test   the e-mail relay and its uses (mail.go); POST /api/admin/mail/domain (mail_domain.go); GET /api/admin/mail/preview
 //	PUT    /api/admin/public-agenda  {on}      the public agenda /uitagenda and its feeds (publicagenda.go)
 //
 // Becoming admin (signed in, any band):
@@ -67,18 +69,21 @@ var adminRoutes = []string{
 	"GET /api/admin/reports", "POST /api/admin/reports/{id}", "GET /api/admin/modlog", "GET /api/admin/invites", "POST /api/admin/invites/{ref}",
 	"PUT /api/admin/accounts/{id}/trust",
 	"GET /api/admin/pleinen", "POST /api/admin/pleinen", "POST /api/admin/pleinen/{id}", "PUT /api/admin/pleinen/{id}", "GET /api/admin/pleinen/log",
+	"PUT /api/admin/pleinen/{id}/owner",
 	"GET /api/admin/problems", "PUT /api/admin/problems/{id}", "GET /api/admin/policies", "PUT /api/admin/policies/{key}", "GET /api/admin/health",
 	"PUT /api/admin/accounts/{id}/mediator", // mediation.go
 	"POST /api/admin/accounts/{id}/delete",  // next of kin (memoriam.go)
-	"PUT /api/admin/push",                   // push.go
-	"PUT /api/admin/public-agenda",          // publicagenda.go
+	"POST /api/admin/accounts/{id}/delete-inactive",
+	"PUT /api/admin/push",          // push.go
+	"PUT /api/admin/public-agenda", // publicagenda.go
 	// machines.go
 	"GET /api/admin/machines", "POST /api/admin/machines/codes", "POST /api/admin/machines/{id}/revoke",
-	"PUT /api/admin/machines/{id}/duties", "GET /api/admin/machines/{id}/retire", "POST /api/admin/machines/{id}/retire",
+	"PUT /api/admin/machines/{id}/duties", "GET /api/admin/machines/{id}/retire", "POST /api/admin/machines/{id}/retire", "POST /api/admin/machines/{id}/pause",
 
 	// mail.go
 	"GET /api/admin/mail", "PUT /api/admin/mail", "POST /api/admin/mail/test",
 	"POST /api/admin/mail/domain", // mail_domain.go
+	"GET /api/admin/mail/preview",
 }
 
 func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
@@ -100,25 +105,28 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"GET /api/admin/plan-requests": s.adminPlanRequests, "POST /api/admin/plan-requests/{id}": s.adminDecidePlanRequest,
 		"PUT /api/admin/plan-defaults":       s.adminPlanDefaults,
 		"PUT /api/admin/accounts/{id}/admin": s.adminSetAdmin, "GET /api/admin/log": s.adminLog,
-		"PUT /api/admin/accounts/{id}/mediator": s.adminSetMediator, // the Bemiddelaar role (mediation.go)
-		"POST /api/admin/accounts/{id}/delete":  s.adminDeleteKin,   // at the request of next of kin (memoriam.go)
+		"PUT /api/admin/accounts/{id}/mediator":         s.adminSetMediator, // the Bemiddelaar role (mediation.go)
+		"POST /api/admin/accounts/{id}/delete":          s.adminDeleteKin,   // at the request of next of kin (memoriam.go)
+		"POST /api/admin/accounts/{id}/delete-inactive": s.adminDeleteInactive,
 		// The moderation queue and the trust tools (trust.go).
 		"GET /api/admin/reports": s.adminReports, "POST /api/admin/reports/{id}": s.adminReport, "GET /api/admin/modlog": s.adminModLog,
 		"GET /api/admin/invites": s.adminHeldInvites, "POST /api/admin/invites/{ref}": s.adminDecideInvite, "PUT /api/admin/accounts/{id}/trust": s.adminTrust,
 		"GET /api/admin/pleinen": s.adminPleinen, "POST /api/admin/pleinen": s.adminCreatePlein, "POST /api/admin/pleinen/{id}": s.adminDecidePlein,
 		"PUT /api/admin/pleinen/{id}": s.adminUpdatePlein, "GET /api/admin/pleinen/log": s.adminPleinLog,
+		"PUT /api/admin/pleinen/{id}/owner": s.adminAssignPlein,
 		// Data rights and operator pages (datarights.go).
 		"GET /api/admin/problems": s.adminProblems, "PUT /api/admin/problems/{id}": s.adminProblem,
 		"GET /api/admin/policies": s.adminPolicies, "PUT /api/admin/policies/{key}": s.adminPolicy, "GET /api/admin/health": s.adminHealth,
-		"PUT /api/admin/push":          s.adminPush,         // browser notifications (push.go)
-		"PUT /api/admin/public-agenda": s.adminPublicAgenda, // the public agenda (publicagenda.go)
+		"PUT /api/admin/push":           s.adminPush,          // browser notifications (push.go)
+		"PUT /api/admin/public-agenda":  s.adminPublicAgenda,  // the public agenda (publicagenda.go)
+		"PUT /api/admin/release-covers": s.adminReleaseCovers, // Covers uitbrengen binnen de server (releases.go)
 		// Enrolled machines (machines.go).
 		"GET /api/admin/machines": s.adminMachines, "POST /api/admin/machines/codes": s.adminMachineCode, "POST /api/admin/machines/{id}/revoke": s.adminRevokeMachine,
-		"PUT /api/admin/machines/{id}/duties": s.adminMachineDuty, "GET /api/admin/machines/{id}/retire": s.adminRetireMachine, "POST /api/admin/machines/{id}/retire": s.adminRetireMachine,
+		"PUT /api/admin/machines/{id}/duties": s.adminMachineDuty, "GET /api/admin/machines/{id}/retire": s.adminRetireMachine, "POST /api/admin/machines/{id}/retire": s.adminRetireMachine, "POST /api/admin/machines/{id}/pause": s.adminPauseMachine,
 	}
 	// E-mail: the relay and its uses (mail.go).
 	h["GET /api/admin/mail"], h["PUT /api/admin/mail"], h["POST /api/admin/mail/test"] = s.adminMail, s.adminMail, s.adminMailTest
-	h["POST /api/admin/mail/domain"] = s.adminMailDomain
+	h["POST /api/admin/mail/domain"], h["GET /api/admin/mail/preview"] = s.adminMailDomain, s.adminMailPreview
 	for p, f := range h {
 		mux.Handle(p, s.adminOnly(f))
 	}
@@ -255,6 +263,7 @@ func (s *server) adminNumbers(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		BandsPerWeek *int `json:"bands_per_week"`
 		PowBits      *int `json:"pow_bits"`
+		Inactive     *int `json:"inactive_months"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -265,6 +274,9 @@ func (s *server) adminNumbers(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && req.PowBits != nil {
 		err = s.st.SetNumber(r.Context(), s.actor(r), "pow_bits", *req.PowBits)
+	}
+	if err == nil && req.Inactive != nil {
+		err = s.st.SetInactiveMonths(r.Context(), s.actor(r), *req.Inactive)
 	}
 	s.done(w, err)
 }
@@ -357,6 +369,7 @@ func (s *server) adminBand(w http.ResponseWriter, r *http.Request) {
 		err = s.st.SetBandStatus(ctx, a, id, st)
 		if err == nil {
 			s.hub.publish(id, liveEvent{Type: "changed", Topic: "band"}) // its pages show (or drop) the notice
+			s.sweepPleinen("")                                           // its pleinen may be without a moderator now (or again with one)
 		}
 	}
 	if err == nil && req.Badges != nil {

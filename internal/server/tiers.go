@@ -67,6 +67,8 @@ func gateMux(patterns ...[]string) *http.ServeMux {
 // band's name and logo (the waiting screen).
 var personalRoutes = []string{
 	"GET /api/me", "PATCH /api/me", "GET /api/me/settings", "PUT /api/me/settings", "GET /api/me/agenda",
+	// The personal agenda feed (agendafeed.go): the account's own link; each band filters by its tier.
+	"GET /api/me/agenda/feed", "POST /api/me/agenda/feed", "DELETE /api/me/agenda/feed",
 	"GET /api/account", "DELETE /api/devices/{ref}", "POST /api/devices", "POST /api/account/preview", "POST /api/account/activate",
 	"POST /api/account/link-code", "POST /api/account/link", "POST /api/pair/approve", "POST /api/logout",
 	"GET /api/bands", "POST /api/bands", "GET /api/live", "POST /api/live", "GET /api/band", "GET /api/band/logo",
@@ -110,6 +112,11 @@ var homeRoutes = []string{
 	"GET /api/gesprekken",
 	"GET /api/convs/{id}", "GET /api/convs/{id}/messages", "GET /api/convs/{id}/people", "POST /api/convs/{id}/seen", "POST /api/convs/{id}/messages",
 	"GET /api/messages/{id}", "PUT /api/messages/{id}", "DELETE /api/messages/{id}", "POST /api/messages/{id}/reactions",
+	// Releases (releases.go): a band's releases and a release page, as the
+	// person (store.ReleaseVisible decides per account: aanhang of the band
+	// see its aanhang releases, everyone else signed in its scene releases).
+	"GET /api/directory/{id}/channel", "GET /api/releases/{id}", "GET /api/releases/{id}/audio", "GET /api/releases/{id}/cover",
+	"GET /api/releases/{id}/download",
 }
 
 // aanhangRoutes: what aanhang may call besides personalRoutes. Every one of
@@ -161,12 +168,18 @@ var oudLidRoutes = []string{
 // restGate: changes a resting or read-only band still takes: waking it,
 // whether it shows in the directory meanwhile, and asking the operator for
 // another plan (plans.go).
-var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory", "POST /api/band/plan/request", "DELETE /api/band/plan/request"})
+// Band opheffen (bandclose.go) too: a resting band can be closed, and a
+// closing band is read-only until a lid undoes it. A resting band may still
+// hand its pleinen to another band (pleinen.go).
+var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory", "POST /api/band/plan/request", "DELETE /api/band/plan/request",
+	"POST /api/band/opheffen", "DELETE /api/band/opheffen", "POST /api/pleinen/{id}/handover"})
 
 // lidOnly: band management (invites, approvals, tiers, removal, the band's
 // profile, links, the calendar feed, spaces and connections between bands).
 var lidOnly = []string{
 	"GET /api/gear", "POST /api/gear",
+	// Event brief links (brief.go): what leaves the band about a gig is a lid's call.
+	"GET /api/planner/events/{id}/briefs", "POST /api/planner/events/{id}/briefs", "DELETE /api/planner/events/{id}/briefs/{ref}",
 	// What the band needs from a room (needs.go): a substitute reads the list
 	// and sets only what they bring.
 	"PUT /api/planner/events/{id}/needs", "POST /api/planner/events/{id}/needs/asked", "PUT /api/needs/profile",
@@ -183,6 +196,8 @@ var lidOnly = []string{
 	// The band page and its public version (bandpage.go). My own name on it
 	// (PUT /api/band/page/name), reading it and the Muzikantkaart are lid and invaller.
 	"PUT /api/band/page", "PUT /api/band/page/gigs/{id}", "PUT /api/band/page/takes/{id}", "GET /api/band/page/takes",
+	// Releases (releases.go): only lids release, edit and withdraw for the band.
+	"GET /api/band/releases", "POST /api/band/releases", "PUT /api/band/releases/{id}", "PUT /api/band/releases/{id}/cover",
 	"PUT /api/recordings/archive", // archiving a session is a lid's call (16 Dec)
 	"POST /api/pleinen/propose",   // a plein is proposed on behalf of the band
 	// The pot (pot.go): an invaller only reads their own lines (store.PotView)
@@ -199,6 +214,8 @@ var lidOnly = []string{
 	"PUT /api/afspraken", "POST /api/afspraken/{id}/vote",
 	// In memoriam (memoriam.go): asking, confirming and withdrawing is a lid's call.
 	"GET /api/memoriam", "POST /api/memoriam", "DELETE /api/memoriam/{id}",
+	// Band opheffen (bandclose.go): every lid agrees; any lid says no or undoes it.
+	"GET /api/band/opheffen", "POST /api/band/opheffen", "DELETE /api/band/opheffen",
 	"GET /api/band/export", "GET /api/export", // the whole band in one zip (export.go; /api/export is the old path)
 	// Plan en gebruik (plans.go): the band's plan, use and a request for more.
 	"GET /api/band/plan", "POST /api/band/plan/request", "DELETE /api/band/plan/request",
@@ -419,6 +436,7 @@ func (s *server) setMemberTier(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.retier(r, id, false)
+	s.sweepPleinen(clientID(r)) // an aanhang no longer moderates a plein
 	writeJSON(w, http.StatusOK, map[string]any{"tier": req.Tier})
 }
 
@@ -518,10 +536,12 @@ func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
 	p.Members, p.Availability, p.Required, p.Feed = []store.PlanMember{}, []store.Availability{}, []string{}, false
 	p.StaleDays, p.MyStale, p.MyConfirmed = 0, 0, 0
 	evs := []store.Event{}
+	gig := map[string]bool{} // day+part of a confirmed gig: the only changes aanhang see
 	for _, e := range p.Events {
-		if e.Kind != "optreden" {
-			continue
+		if e.Kind != "optreden" || e.State != "bevestigd" {
+			continue // aanhang see confirmed gigs only, never an optie or voorstel
 		}
+		gig[e.Day+" "+e.Part] = true
 		e.Note, e.CreatedBy = "", ""
 		if e.Details != nil { // times and place, not the contact person (gig.go)
 			if d := e.Details.Public(); !d.Empty() {
@@ -542,7 +562,7 @@ func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
 	p.Events = evs
 	ch := []store.Change{}
 	for _, c := range p.Changes {
-		if c.EventKind == "optreden" {
+		if c.EventKind == "optreden" && gig[c.Day+" "+c.Part] {
 			ch = append(ch, c)
 		}
 	}

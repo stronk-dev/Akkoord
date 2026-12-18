@@ -520,6 +520,7 @@ type recView struct {
 	Disk       int64        `json:"disk,omitempty"`
 	Hub        bool         `json:"hub,omitempty"`       // a take the band put in the hub (pleinen.go): plein cards may carry it
 	BandPage   string       `json:"band_page,omitempty"` // a published take on the band page (bandpage.go): "bands" (signed in) or "public"
+	Release    int64        `json:"release,omitempty"`   // its live release (releases.go), for the band's lids and invallers
 }
 
 // takeRef names a take or a take's source.
@@ -557,6 +558,7 @@ func (s *server) fullView(r *http.Request, rec store.Recording) recView {
 		} else if pinned {
 			v.BandPage = "bands"
 		}
+		v.Release = s.st.LiveRelease(r.Context(), rec.ID)
 	}
 	v.ReadOnly = !s.mayEditTake(r.Context(), rec, m.ID)
 	if rec.Take && rec.Source != 0 && rec.Uploader == m.ID {

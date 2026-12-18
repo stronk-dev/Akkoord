@@ -113,6 +113,8 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 		FROM push_subscriptions WHERE account_id = ? ORDER BY id`, acct)
 	// E-mail (mail.go): the address, when it was confirmed, the choices and
 	// what was sent in the last 30 days (kind and outcome); never a link token.
+	// The personal agenda feed (agendafeed.go): whether there is one; never the link.
+	q("agenda_feed", `SELECT created_at FROM account_feeds WHERE account_id = ?`, acct)
 	q("mail_address", `SELECT address, added_at, verified_at, kinds, digest FROM mail_addresses WHERE account_id = ?`, acct)
 	q("mail_sent", `SELECT kind, outcome, count(*) AS mails FROM mail_sent WHERE account_id = ? GROUP BY kind, outcome ORDER BY kind`, acct)
 	// A linked Spotify account (spotify.go): never the sealed token.
@@ -402,8 +404,9 @@ type BandFarewell struct {
 type DeleteOpts struct {
 	OrphanOK bool                   // the last lid of a band: it becomes read-only
 	Bands    map[int64]BandFarewell // band id → choices; a band left out keeps everything
-	Kin      *Actor                 // an admin deleting at the request of next of kin
+	Kin      *Actor                 // an admin deleting at the request of next of kin, or (Inactive) a long-unused account
 	Note     string                 // the admin's note (no contact details)
+	Inactive bool                   // Kin deletes a long-unused account (inactive.go), logged as such
 }
 
 // ErrBadFarewell: a choice for a band or song the person has no say over.
@@ -524,6 +527,8 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			`DELETE FROM invites WHERE member_id IN ` + mine + ` OR created_by IN ` + mine,
 			`DELETE FROM member_avatars WHERE member_id IN ` + mine,
 			`DELETE FROM push_subscriptions WHERE account_id = ?`,
+			// The personal agenda feed (agendafeed.go): its link stops.
+			`DELETE FROM account_feeds WHERE account_id = ?`,
 			// A linked Spotify account and the playlist ids it made (spotify.go).
 			`DELETE FROM provider_links WHERE account_id = ?`,
 			`DELETE FROM provider_playlists WHERE account_id = ?`,
@@ -583,6 +588,9 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 		if _, err := tx.ExecContext(ctx, `UPDATE accounts SET recovery_hash = NULL, link_hash = NULL, link_until = NULL, username = NULL, username_key = NULL,
 			password_hash = NULL, password_at = NULL, webauthn_handle = NULL, admin_at = NULL, deleted_at = ? WHERE id = ?`, at, acct); err != nil {
 			return err
+		}
+		if o.Kin != nil && o.Inactive {
+			return s.logTx(ctx, tx, a, "account_delete_inactive", fmt.Sprintf("%s (account %d)", name, acct), clip(o.Note, 300))
 		}
 		if o.Kin != nil {
 			return s.logTx(ctx, tx, a, "account_delete_kin", fmt.Sprintf("%s (account %d)", name, acct), clip(o.Note, 300))

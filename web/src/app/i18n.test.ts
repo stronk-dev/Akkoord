@@ -12,6 +12,35 @@ const params = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort(
 const tags = (s: string) => [...s.matchAll(/<\/?([a-z]+)\b[^>]*>/g)].map(m => m[0].startsWith('</') ? '/' + m[1] : m[1]).sort();
 const LOCALE: Record<string, string> = { nl: 'nl-NL', en: 'en-GB', de: 'de-DE', fr: 'fr-FR' };
 
+const shell = readFileSync(new URL('../../app.html', import.meta.url), 'utf8');
+/** The element's own text (not its children's), as localize() replaces it. */
+function ownText(html: string, from: number): string {
+  let depth = 0, out = '';
+  for (const m of html.slice(from).matchAll(/<(\/?)([a-zA-Z][\w-]*)[^>]*?(\/?)>|([^<]+)/g)) {
+    if (m[4] !== undefined) { if (depth === 1) out += m[4]; continue }
+    if (m[3] || /^(input|img|br|path|circle|rect|line)$/.test(m[2])) continue;
+    depth += m[1] ? -1 : 1;
+    if (depth === 0) break;
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}
+
+test('the shell markup is the Dutch source: data-i18n keys say what app.html says', () => {
+  const attr: Record<string, string> = { tip: 'data-tip', label: 'aria-label', ph: 'placeholder', title: 'title' };
+  let n = 0;
+  for (const m of shell.matchAll(/<[a-z]+\b[^>]*\sdata-i18n(?:-\w+)?="[^"]*"[^>]*>/g)) {
+    const tag = m[0];
+    for (const [, kind, key] of tag.matchAll(/\sdata-i18n(?:-(\w+))?="([\w.]+)"/g)) {
+      n++;
+      assert.ok(key in nl, `${key} is in nl.json`);
+      const dutch = kind ? new RegExp(`\\s${attr[kind]}="([^"]*)"`).exec(tag)?.[1] : ownText(shell, m.index!);
+      assert.equal(dutch, nl[key], `app.html ${kind ?? 'text'} of ${key}`);
+    }
+  }
+  assert.ok(n > 60, `the rail, Ik tabs and song bar are marked (${n})`);
+  for (const nav of ['vandaag', 'liedjes', 'setlijsten', 'planner', 'overleg', 'agenda', 'band', 'ik']) assert.match(shell, new RegExp(`data-nav="${nav}"[^>]*data-i18n="rail\\.${nav}"`), nav);
+});
+
 test('every shipped catalogue has exactly the Dutch keys, plural forms per CLDR, no empty strings', () => {
   const bases = new Set(Object.keys(nl).filter(k => PLURAL.test(k)).map(k => k.replace(PLURAL, '')));
   for (const l of shipped) {
@@ -40,11 +69,16 @@ test('translations keep the placeholders and markup of the Dutch source', () => 
 test('every message key used in the app is in nl.json, and every Dutch key is used', () => {
   const dir = new URL('./', import.meta.url);
   const used = new Set<string>();
+  const ns = [...new Set(Object.keys(nl).map(k => k.split('.')[0]))].join('|');
+  const literal = new RegExp(`'((?:${ns})\\.\\w+)'`, 'g');
   for (const f of readdirSync(dir).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))) {
     const src = readFileSync(new URL(f, dir), 'utf8');
     for (const m of src.matchAll(/\btn\(\s*'([\w.]+)'/g)) used.add(m[1] + '_other');
-    for (const m of src.matchAll(/'((?:common|landing|login|device|invite|wait|tier|account|menu|lang)\.\w+)'/g)) used.add(m[1]);
+    for (const m of src.matchAll(literal)) used.add(m[1]);
+    for (const m of src.matchAll(/\sdata-i18n(?:-\w+)?="([\w.]+)"/g)) used.add(m[1]); // markup localize() translates
   }
+  // The shell's static markup (localize()).
+  for (const m of shell.matchAll(/\sdata-i18n(?:-\w+)?="([\w.]+)"/g)) used.add(m[1]);
   assert.deepEqual([...used].filter(k => !(k in nl) && !(k + '_other' in nl)), [], 'keys used but not in nl.json');
   assert.deepEqual(Object.keys(nl).filter(k => !used.has(k) && !used.has(k.replace(PLURAL, '_other'))), [], 'keys in nl.json nobody uses');
 });

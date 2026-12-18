@@ -120,6 +120,17 @@ until you remove them.
   finishes. `class:recordings` cannot be taken away while recordings or
   Partijen live on the machine (move them back first with the storage
   policy); `class:catalogue` not while it serves the catalogue.
+- **Pauzeren** in Beheer (or `akkoord admin machine pause kelder`) keeps
+  every duty ticked but gives the machine no new work: it claims no jobs,
+  and this server takes those kinds over after their fallback delay (kinds
+  set to *Alleen op een machine*, and Partijen, wait). Running jobs finish.
+  A paused machine that holds recordings keeps that placement: new copies
+  stay on this server and are retried later, as for an unreachable machine,
+  and what it already holds stays readable while the link is up. Catalogue
+  searches use the online lookup meanwhile. The pause is stored and
+  survives restarts. **Hervatten** (or `akkoord admin machine resume
+  kelder`) is one step; nothing needs re-ticking. Use it for maintenance or
+  a host that is needed for something else for a while.
 - **Uitfaseren** in Beheer checks that nothing is left on the machine and
   then closes its link.
 - **Toegang intrekken** is for emergencies: the link closes at once, the

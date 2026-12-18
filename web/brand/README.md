@@ -6,6 +6,7 @@ Logo: low-poly amber pick with a face, wearing a tilted green eighth note as a h
 |---|---|
 | `akkoord-logo.svg` | master logo, transparent |
 | `akkoord-logo-512.png`, `-1024.png` | README, social, docs |
+| `akkoord-logo-mail.png` | 96 px logo, sent inline (cid:) in e-mail |
 | `akkoord-logo-tile.svg` | logo on cream tile (#fff7ec), for app icons |
 | `favicon.svg`, `favicon.ico` (16/32/48) | browser tab |
 | `apple-touch-icon.png` (180), `icon-192.png`, `icon-512.png` | home screen / PWA manifest |

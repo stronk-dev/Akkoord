@@ -196,3 +196,69 @@ func TestMachineDuties(t *testing.T) {
 		t.Fatal("a revoked machine got a duty")
 	}
 }
+
+// Pausing keeps a machine's duties, is fenced on its revision, survives a
+// reopened database, and resumes with one call.
+func TestMachinePause(t *testing.T) {
+	ctx := context.Background()
+	s, _, _ := jobFixture(t)
+	if _, err := s.DB.Exec(`INSERT INTO machines(id,name,created_at) VALUES('m_kelder','kelder',1)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetDuty(ctx, CLI, "m_kelder", "job:peaks", true, -1, nil); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := s.MachineByID(ctx, "m_kelder")
+	if _, err := s.PauseMachine(ctx, CLI, "m_kelder", true, m.Rev+1); !errors.Is(err, ErrStale) {
+		t.Fatalf("stale rev: %v", err)
+	}
+	if _, err := s.PauseMachine(ctx, CLI, "m_nobody", true, -1); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown: %v", err)
+	}
+	rev, err := s.PauseMachine(ctx, CLI, "m_kelder", true, m.Rev)
+	if err != nil || rev != m.Rev+1 {
+		t.Fatalf("pause %d %v", rev, err)
+	}
+	// Pausing twice changes nothing.
+	if again, err := s.PauseMachine(ctx, CLI, "m_kelder", true, -1); err != nil || again != rev {
+		t.Fatalf("pause again %d %v", again, err)
+	}
+	// What a restart reads: the same database, a fresh store.
+	s2 := &Store{DB: s.DB}
+	if p, err := s2.PausedMachines(ctx); err != nil || !p["m_kelder"] {
+		t.Fatalf("paused after reopen %v %v", p, err)
+	}
+	if m, _ := s2.MachineByID(ctx, "m_kelder"); m.Paused == 0 {
+		t.Fatal("machine shows no pause")
+	}
+	if d, _ := s2.Duties(ctx); len(d["m_kelder"]) != 1 || d["m_kelder"][0] != "job:peaks" {
+		t.Fatalf("duties while paused %v", d)
+	}
+	if _, err := s2.PauseMachine(ctx, CLI, "m_kelder", false, -1); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := s2.PausedMachines(ctx); len(p) != 0 {
+		t.Fatalf("still paused %v", p)
+	}
+	if d, _ := s2.Duties(ctx); len(d["m_kelder"]) != 1 {
+		t.Fatalf("duties after resume %v", d)
+	}
+	var logged int
+	s.DB.QueryRow(`SELECT count(*) FROM admin_log WHERE action IN ('machine paused','machine resumed')`).Scan(&logged)
+	if logged != 2 {
+		t.Fatalf("audit entries %d", logged)
+	}
+	// A revoked machine cannot be paused, and is never listed as paused.
+	if _, err := s.PauseMachine(ctx, CLI, "m_kelder", true, -1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RevokeMachine(ctx, CLI, "m_kelder", -1); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := s.PausedMachines(ctx); len(p) != 0 {
+		t.Fatalf("revoked listed as paused %v", p)
+	}
+	if _, err := s.PauseMachine(ctx, CLI, "m_kelder", false, -1); !errors.Is(err, ErrStale) {
+		t.Fatalf("resume revoked: %v", err)
+	}
+}

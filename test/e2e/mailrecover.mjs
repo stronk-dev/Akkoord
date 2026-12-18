@@ -11,6 +11,7 @@
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { parseEml, brandProblems, renderMail } from './eml.mjs';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, NEW_W, DIR_L, BIN, DB, MAILDIR] = process.argv.slice(2);
 const SHOTS = process.env.MAIL_SHOTS || process.env.E2E_SHOTS;
@@ -20,13 +21,7 @@ const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringi
 function mails() {
   let names = [];
   try { names = readdirSync(MAILDIR).filter(n => n.endsWith('.eml') && !n.startsWith('.')).sort() } catch { }
-  return names.map(n => {
-    const raw = readFileSync(join(MAILDIR, n), 'utf8'), at = raw.indexOf('\r\n\r\n');
-    const head = raw.slice(0, at).replace(/\r\n[ \t]+/g, ' '), body = raw.slice(at + 4);
-    const hdr = k => (head.match(new RegExp('^' + k + ': (.*)$', 'mi')) || [])[1] || '';
-    const text = Buffer.from(body.replace(/=\r\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))), 'latin1').toString('utf8');
-    return { name: n, head, to: hdr('To'), subject: hdr('Subject'), hdr, text };
-  });
+  return names.map(n => ({ name: n, ...parseEml(readFileSync(join(MAILDIR, n), 'utf8')) }));
 }
 async function mailTo(addr, has, ms = 15000) {
   const end = Date.now() + ms;
@@ -92,6 +87,17 @@ try {
   const hlink = linkIn(rec, '/m/h/');
   check(!!hlink && /Lars@Voorbeeld\.nl/.test(rec.to), 'the recovery mail goes to the stored address', rec?.to);
   check(!!rec && !rec.hdr('List-Unsubscribe'), 'a link someone asked for has no unsubscribe header');
+  const rProblems = rec ? brandProblems(rec, BASE) : ['no mail'];
+  check(rProblems.length === 0, 'the recovery mail is branded: text first, HTML with the inline logo, only this server\'s links', rProblems);
+  check(!!rec && rec.html.includes('href="' + hlink + '"') && /Beveiliging/.test(rec.html) && /30 minuten/.test(rec.html) && !/\/m\/u\//.test(rec.html) && !/Kiezen wat je krijgt/.test(rec.html),
+    'its button is the sign-in link, in the security tone, without unsubscribe or preferences links');
+  const V = await A.newTab();
+  for (const width of [390, 600]) {
+    const r = await renderMail(V, rec, { width });
+    check(!r.overflow && r.buttonVisible && r.button === 'Inloggen' && r.requests === 0, `the recovery mail renders at ${width} px`, r);
+    if (SHOTS) await V.shot(join(SHOTS, `mailrecover-html-${width}.png`));
+  }
+  await V.closeTab();
 
   // ---------- the link signs this device in ----------
   check(await open(R, hlink) === 'ask', 'the link opens a page with a button');

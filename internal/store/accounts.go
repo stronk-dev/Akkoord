@@ -179,7 +179,7 @@ func (s localCells) bandAgenda(ctx context.Context, acct int64, from, to string)
 	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, coalesce(e.start, ''), e.place, w.name, coalesce(w.slug, ''), e.state,m.tier
 		FROM events e JOIN workspaces w ON w.id = e.workspace_id
 		JOIN members m ON m.workspace_id = e.workspace_id AND m.account_id = ? AND m.removed_at IS NULL
-		WHERE e.day BETWEEN ? AND ? AND (m.tier IN ('lid', 'invaller') OR m.tier = 'aanhang' AND e.kind = 'optreden') ORDER BY e.day, e.part = 'avond', e.start, w.name`, acct, from, to)
+		WHERE e.day BETWEEN ? AND ? AND (m.tier IN ('lid', 'invaller') OR m.tier = 'aanhang' AND e.kind = 'optreden' AND e.state = 'bevestigd') ORDER BY e.day, e.part = 'avond', e.start, w.name`, acct, from, to)
 	if err != nil {
 		return nil, err
 	}

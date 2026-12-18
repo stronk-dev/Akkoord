@@ -453,8 +453,8 @@ func (s *server) claimStem(w http.ResponseWriter, r *http.Request, m store.Machi
 		return
 	}
 	b := s.stems
-	if !slices.Contains(s.duties()[m.ID], "job:parts") {
-		// No Partijen duty (any more): nothing to claim.
+	if !slices.Contains(s.duties()[m.ID], "job:parts") || s.paused(m.ID) {
+		// No Partijen duty (any more), or paused: nothing to claim.
 		w.WriteHeader(204)
 		return
 	}

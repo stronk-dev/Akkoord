@@ -2,8 +2,10 @@
 // the machine link (internal/machine), what each can do, when it was last in
 // contact, and "Machine toevoegen" with a single-use join code. A new machine
 // does nothing until the operator gives it duties here ("Doet"): keeping
-// recordings, the catalogue, or kinds of processing it offers. "Uitfaseren"
-// checks nothing is left on it first. Codes are shown once, never stored.
+// recordings, the catalogue, or kinds of processing it offers. "Pauzeren"
+// keeps those duties but gives it no new work until "Hervatten".
+// "Uitfaseren" checks nothing is left on it first. Codes are shown once,
+// never stored.
 import { esc, toast, modal, copy, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 
@@ -12,7 +14,7 @@ interface Pool { id:string; classes:string[]; path:string; free:number; total:nu
 interface Check { name:string; ok:boolean; reason?:string }
 interface Offers { version?:string; os?:string; arch?:string; cpus?:number; pools?:Pool[]; processing?:{ kinds:string[]; restricted?:boolean; checks:Check[] } }
 export interface LinkedMachine { id:string; name:string; state:'active'|'revoked'; status:'connected'|'unreachable'|'expiring'|'expired'|'revoked';
-  connected:boolean; version:string; seen:number; created:number; created_by:string; cert_not_after:number; allow_from:string; offers:Offers; rev:number; revoked?:number; duties?:string[] }
+  connected:boolean; version:string; seen:number; created:number; created_by:string; cert_not_after:number; allow_from:string; offers:Offers; rev:number; revoked?:number; paused?:number; duties?:string[] }
 export interface MachineRegistry { listener:'on'|'off'|'failed'; listen:string[]; machines:LinkedMachine[]; storage?:boolean }
 
 export const linkedCSS=`
@@ -75,12 +77,22 @@ function dutyText(m:LinkedMachine) {
   return d.map(x=>x.startsWith('class:')?(classLabels[x.slice(6)]||x)+' bewaren':(kindLabels[x.slice(4)]||x)).join(', ');
 }
 
+/** What a pause means for this machine's duties, in words. */
+export function pauseText(m:Pick<LinkedMachine,'duties'>) {
+  const d=m.duties||[], out=['Krijgt geen nieuw werk; wat al loopt maakt hij af.'];
+  if(d.some(x=>x.startsWith('job:')))out.push('Deze server neemt zijn taken over na de terugvaltijd.');
+  if(d.includes('class:recordings'))out.push('Opnames die erop staan blijven leesbaar; nieuwe kopieën wachten op deze server.');
+  if(d.includes('class:catalogue'))out.push('Liedjes zoeken gebeurt zolang online.');
+  return out.join(' ');
+}
+
 function card(m:LinkedMachine) {
   const [label,warn]=statusLabel[m.status];
+  const paused=m.state!=='revoked'&&!!m.paused;
   const t=offerText(m.offers||{});
   const choices=m.state==='revoked'?[]:dutyChoices(m);
   return `<article class="admcard" data-machine="${esc(m.id)}" data-status="${m.status}">
-    <div class="admrow"><h4 class="grow">${icon('device')} ${esc(m.name)}</h4><span class="admpill${warn?' warn':''}">${label}</span></div>
+    <div class="admrow"><h4 class="grow">${icon('device')} ${esc(m.name)}</h4>${paused?`<span class="admpill" data-paused>Gepauzeerd</span>`:''}<span class="admpill${warn?' warn':''}">${label}</span></div>
     <dl>${fact('Versie',esc(m.version||'Niet gemeld'))}${fact('Laatste contact',esc(when(m.seen)))}
       ${t.host?fact('Machine',esc(t.host)):''}${fact('Kan',esc(t.make))}${fact('Mappen',esc(t.pools))}
       ${t.checks?fact('Zelftest',esc(t.checks)):''}
@@ -88,11 +100,12 @@ function card(m:LinkedMachine) {
       ${m.state==='revoked'?fact('Ingetrokken',esc(m.revoked?date(m.revoked):'')):fact('Toegang',`Wederzijdse TLS · certificaat tot ${esc(date(m.cert_not_after))}, vernieuwt zichzelf`)}
       ${m.allow_from&&m.state!=='revoked'?fact('Vanaf',esc(m.allow_from)):''}
       ${fact('Gekoppeld',esc(date(m.created)+(m.created_by?' · code van '+m.created_by:'')))}</dl>
+    ${paused?`<p class="small admworkerhint" data-pause-note>Gepauzeerd sinds ${esc(when(m.paused!))}. ${esc(pauseText(m))} De taken blijven aangevinkt.</p>`:''}
     ${m.status==='unreachable'?'<p class="small admworkerhint warn">Al 20 seconden geen contact. Controleer of <code>akkoord-machine</code> draait en het netwerk naar deze server open is.</p>':''}
     ${choices.length?`<fieldset data-duties="${esc(m.id)}"><legend class="small">Taken voor ${esc(m.name)}</legend>
       ${choices.map(c=>`<label><input type="checkbox" data-duty="${esc(c.subject)}" ${(m.duties||[]).includes(c.subject)?'checked':''}> <span>${esc(c.label)}</span></label>`).join('')}
       <p class="small">Wat geen machine doet, doet deze server. Opslag kiest op welke machine opnames staan; per band kies je daarna wat er komt.</p></fieldset>`:''}
-    ${m.state!=='revoked'?`<div class="admrow"><button type="button" class="sm" data-machine-retire="${esc(m.id)}">Uitfaseren</button><button type="button" class="sm" data-machine-revoke="${esc(m.id)}">Toegang intrekken</button></div>`:''}
+    ${m.state!=='revoked'?`<div class="admrow"><button type="button" class="sm${paused?' pri':''}" data-machine-pause="${esc(m.id)}" data-on="${paused?'':'1'}">${icon(paused?'play':'pause')} ${paused?'Hervatten':'Pauzeren'}</button><button type="button" class="sm" data-machine-retire="${esc(m.id)}">Uitfaseren</button><button type="button" class="sm" data-machine-revoke="${esc(m.id)}">Toegang intrekken</button></div>`:''}
   </article>`;
 }
 
@@ -120,6 +133,14 @@ export async function drawLinked(box:HTMLElement, adm:Admin, changed?:()=>void) 
     const res=await adm<{reason?:string}>('PUT',`/api/admin/machines/${encodeURIComponent(m.id)}/duties`,{subject:c.dataset.duty,on,rev:m.rev});
     if(res.ok)toast(on?`${m.name} doet dit nu.`:`${m.name} doet dit niet meer. Deze server neemt het over.`);
     else toast(dutyErr[(res.j as any)?.reason||'']||(res.status===409?'De machine veranderde intussen. Bekijk hem opnieuw.':'Opslaan lukte niet.'),8000,'shake');
+    await drawLinked(box,adm,changed); changed?.();
+  };
+  for(const b of box.querySelectorAll<HTMLButtonElement>('[data-machine-pause]'))b.onclick=async()=>{
+    const m=machines.find(x=>x.id===b.dataset.machinePause)!, on=b.dataset.on==='1';
+    b.disabled=true;
+    const res=await adm('POST',`/api/admin/machines/${encodeURIComponent(m.id)}/pause`,{paused:on,rev:m.rev});
+    if(res.ok)toast(on?`${m.name} is gepauzeerd. Deze server neemt het werk over.`:`${m.name} doet weer mee.`);
+    else toast(res.status===409?'De machine veranderde intussen. Bekijk hem opnieuw.':on?'Pauzeren lukte niet.':'Hervatten lukte niet.',6000,'shake');
     await drawLinked(box,adm,changed); changed?.();
   };
   for(const b of box.querySelectorAll<HTMLButtonElement>('[data-machine-retire]'))b.onclick=async()=>{

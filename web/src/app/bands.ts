@@ -4,8 +4,8 @@ import { commitmentLabel, commitmentPath, type Commitment } from './destinations
 // joining another one with a code, the read-only agenda over all bands,
 // linking two accounts, and copying a song to another band of yours.
 
-import { $, esc, api, app, band, menu, modal, toast, mascot, account, setSetting, tier, TIER_NAME, type CtxItem, type MyBand } from './core.ts';
-import { t } from './i18n.ts';
+import { $, esc, api, app, band, menu, modal, toast, mascot, account, setSetting, tier, TIER_NAME, arm, copy, type CtxItem, type MyBand } from './core.ts';
+import { t, locale } from './i18n.ts';
 import { icon } from './icons.ts';
 import { codePath } from './links.ts';
 import { clearOffline } from './offline.ts';
@@ -20,6 +20,7 @@ const CSS = `
 #bandBtn .ic{width:14px;height:14px;flex:none;opacity:.8}
 #bandBtn .bdot{min-width:16px;height:16px;border-radius:8px;background:var(--acc);color:#fff;font-size:10px;line-height:16px;text-align:center;padding:0 4px}
 .bmark{--s:22px;width:var(--s);height:var(--s);border-radius:6px;flex:none;display:inline-grid;place-items:center;background:#6b645c;color:#fff;font-size:11px;font-weight:700;object-fit:cover}
+.agFeed{margin:8px 0 12px}.agFeed summary{cursor:pointer;font-weight:600;display:flex;gap:6px;align-items:center}.agFeed textarea{width:100%;min-height:3.2em}
 .agList{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .agList li{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:var(--card)}
 .agList .agd{font-variant-numeric:tabular-nums;min-width:92px;font-weight:600}
@@ -162,19 +163,23 @@ type MyEvent = Commitment;
 const bookingKey = (e: MyEvent) => e.slug || e.source + ':' + (e.request || e.id);
 /** What a booking does to your answer in your other bands (docs/BANDS.md §13). */
 const autoEffect = (e: MyEvent) => e.state === 'optie' || e.state === 'bevestigd' ? (e.kind === 'optreden' && e.state === 'bevestigd' ? 'kan niet' : 'misschien') : '';
-const PARTS: Record<string, string> = { ochtend: 'ochtend', middag: 'middag', avond: 'avond', dag: 'hele dag' };
-const STATE_NL: Record<string, string> = { voorstel: 'voorstel', optie: 'optie', bevestigd: 'bevestigd', geschrapt: 'geschrapt' };
+const parts = (): Record<string, string> => ({ ochtend: t('agenda.morning'), middag: t('agenda.afternoon'), avond: t('agenda.evening'), dag: t('agenda.allDay') });
+const states = (): Record<string, string> => ({ voorstel: t('agenda.proposal'), optie: t('agenda.option'), bevestigd: t('agenda.confirmed'), geschrapt: t('agenda.cancelled') });
+const effects = (): Record<string, string> => ({ 'kan niet': t('agenda.fxNo'), misschien: t('agenda.fxMaybe') });
 
 export async function showAgenda(root: HTMLElement) {
   style();
   const from = new Date(), to = new Date(); to.setDate(to.getDate() + 90);
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  root.innerHTML = `<h2>Mijn agenda</h2><p class="small">Je bands, aanmeldingen en invalbeurten in de komende drie maanden. Alleen jij ziet dit overzicht; je bands zien elkaars agenda niet. Open een afspraak via de bandnaam.</p>
-    <p class="small agHow">${icon('auto')} Een optie of een repetitie zet je in je andere bands automatisch op <i>misschien</i>, een bevestigd optreden op <i>kan niet</i>. Zij zien dan alleen <i>Bezet bij</i> en de bandnaam. Vrijgeven of schrappen haalt het weg; je kunt het daar altijd zelf overschrijven.</p><div id="agBody" class="small">Laden…</div>`;
+  root.innerHTML = `<h2>${t('agenda.mine')}</h2><p class="small">${t('agenda.mineIntro')}</p>
+    <p class="small agHow">${icon('auto')} ${t('agenda.mineHow')}</p>
+    <details id="agFeed" class="agFeed"><summary>${icon('calendar')} Abonneren in je agenda-app</summary><div id="agFeedB" class="small">${t('common.loading')}</div></details><div id="agBody" class="small">${t('common.loading')}</div>`;
+  feedPanel(root.querySelector<HTMLDetailsElement>('#agFeed')!);
   const r = await api<MyEvent[]>('GET', `/api/me/agenda?from=${iso(from)}&to=${iso(to)}`);
   const body = root.querySelector('#agBody')!;
-  if (!r.ok) { body.textContent = 'Agenda laden lukte niet.'; return }
-  if (!r.j.length) { body.textContent = 'Niets gepland.'; return }
+  if (!r.ok) { body.textContent = t('agenda.loadFailed'); return }
+  if (!r.j.length) { body.textContent = t('agenda.nothing'); return }
+  const PARTS = parts(), STATE = states(), FX = effects();
   // A clash: something of another band on the same day part. A cancelled
   // event never clashes; a proposal clashes softly (nothing is held yet).
   const busy = new Map<string, Set<string>>();
@@ -182,13 +187,50 @@ export async function showAgenda(root: HTMLElement) {
   body.outerHTML = `<ul class="agList">${r.j.map(e => {
     const others = [...(busy.get(e.day + e.part) ?? [])].filter(s => s !== bookingKey(e));
     const clash = e.state !== 'geschrapt' && others.length > 0;
-    const day = new Date(e.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
+    const day = new Date(e.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
     const fx = e.source ? '' : autoEffect(e), st = e.state ?? 'bevestigd';
-    return `<li class="st-${st}${clash ? ' clash' : ''}"${clash ? ' title="Op dit dagdeel staat ook iets bij een andere band"' : ''}><span class="agd">${esc(day)}</span><span class="agst st-${st}">${esc(STATE_NL[st] ?? st)}</span><span class="agw">${esc(commitmentLabel(e))} · ${esc(e.start || PARTS[e.part] || e.part)}${e.place ? ' · ' + esc(e.place) : ''}
-      ${clash ? `<span class="agclash">${icon('warn')} botst met ${esc(r.j.filter(o => others.includes(bookingKey(o)) && o.day === e.day && o.part === e.part && o.state !== 'geschrapt').map(o => o.band).filter((v, i, a) => a.indexOf(v) === i).join(', '))}</span>` : ''}
-      ${fx ? `<span class="small agfx">elders: ${fx}</span>` : ''}</span>
+    return `<li class="st-${st}${clash ? ' clash' : ''}"${clash ? ` title="${esc(t('agenda.clashTitle'))}"` : ''}><span class="agd">${esc(day)}</span><span class="agst st-${st}">${esc(STATE[st] ?? st)}</span><span class="agw">${esc(commitmentLabel(e))} · ${esc(e.start || PARTS[e.part] || e.part)}${e.place ? ' · ' + esc(e.place) : ''}
+      ${clash ? `<span class="agclash">${icon('warn')} ${t('agenda.clashWith', { bands: esc(r.j.filter(o => others.includes(bookingKey(o)) && o.day === e.day && o.part === e.part && o.state !== 'geschrapt').map(o => o.band).filter((v, i, a) => a.indexOf(v) === i).join(', ')) })}</span>` : ''}
+      ${fx ? `<span class="small agfx">${t('agenda.elsewhere', { fx: FX[fx] ?? fx })}</span>` : ''}</span>
       <a class="agb" href="${esc(commitmentPath(e))}" ${e.source ? '' : 'data-band-link'}>${esc(e.band)}</a></li>`;
   }).join('')}</ul>`;
+}
+
+// Ik → Agenda → Abonneren: one secret .ics link for all my bands
+// (internal/server/agendafeed.go). Shown once; a new link stops the old one.
+function feedPanel(d: HTMLDetailsElement) {
+  let on = false, url = '';
+  const b = d.querySelector<HTMLElement>('#agFeedB')!;
+  const draw = () => {
+    const path = url ? new URL(url).pathname : '';
+    b.innerHTML = `<p>Met deze geheime link zet je de afspraken van al je bands in je eigen agenda-app: per band wat je daar mag zien (als aanhang alleen bevestigde optredens, nooit voorstellen), plus de scene-afspraken waar je bij bent en je invalbeurten. Wie de link heeft, ziet die afspraken (geen liedteksten).</p>
+      ${url ? `<textarea class="code" readonly id="agFeedUrl" aria-label="Agenda-link">${esc(url)}</textarea>
+        <div class="row"><button class="pri" data-af="copy">${icon('copy')} Kopiëren</button><a href="webcal://${esc(location.host + path)}">Openen in agenda-app</a></div>
+        <p>Bewaar hem nu: we tonen hem maar één keer. Kwijt? Maak een nieuwe; de oude stopt dan.</p>`
+        : on ? `<p>${icon('check')} Er is een actieve agenda-link.</p>` : `<p>Er is nog geen agenda-link.</p>`}
+      <div class="row"><button data-af="new"${on ? '' : ' class="pri"'}>${on ? 'Nieuwe link maken' : 'Link maken'}</button>${on ? `<button data-af="revoke" data-tip="Elke agenda die deze link gebruikt, krijgt niets meer">Intrekken</button>` : ''}</div>`;
+  };
+  d.addEventListener('toggle', async () => {
+    if (!d.open || d.dataset.loaded) return;
+    const r = await api<{ on: boolean }>('GET', '/api/me/agenda/feed');
+    if (!r.ok) { b.textContent = 'Laden lukte niet.'; return }
+    d.dataset.loaded = '1'; on = r.j.on; draw();
+  });
+  b.onclick = async e => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-af]');
+    if (!el) return;
+    const make = async () => {
+      const r = await api<{ url: string }>('POST', '/api/me/agenda/feed');
+      if (!r.ok) { toast('Link maken lukte niet.', 5000, 'shake'); return }
+      on = true; url = r.j.url; draw();
+    };
+    if (el.dataset.af === 'copy') toast((await copy(url)) ? 'Gekopieerd.' : 'Kopiëren lukte niet; selecteer de link.');
+    if (el.dataset.af === 'new') { if (on && !url) arm(el, 'Oude link stopt. Zeker?', make); else make() }
+    if (el.dataset.af === 'revoke') arm(el, 'Echt intrekken?', async () => {
+      const r = await api('DELETE', '/api/me/agenda/feed');
+      if (r.ok) { on = false; url = ''; draw(); toast('Agenda-link ingetrokken.') } else toast('Intrekken lukte niet.');
+    });
+  };
 }
 
 // ---------- Ik → Account: link two accounts ----------

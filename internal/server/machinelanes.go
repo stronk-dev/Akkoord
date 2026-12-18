@@ -9,6 +9,7 @@ package server
 //	PUT  /api/admin/machines/{id}/duties {subject, on, rev}  → {rev}
 //	GET  /api/admin/machines/{id}/retire                     → {blockers}
 //	POST /api/admin/machines/{id}/retire {rev}               duties off, access revoked
+//	POST /api/admin/machines/{id}/pause {paused, rev}        → {rev}; duties stay
 //
 // On the machine listener (after the client certificate):
 //
@@ -39,24 +40,25 @@ type placementCache struct {
 	at     time.Time
 	duties map[string][]string
 	modes  map[string]string
+	paused map[string]bool
 }
 
 const placementTTL = 2 * time.Second
 
-func (s *server) placementLoad() (map[string][]string, map[string]string) {
+func (s *server) placementLoad() (map[string][]string, map[string]string, map[string]bool) {
 	c := &s.placement
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.duties != nil && time.Since(c.at) < placementTTL {
-		return c.duties, c.modes
+		return c.duties, c.modes, c.paused
 	}
 	ctx := context.Background()
 	d, err := s.st.Duties(ctx)
 	if err != nil {
 		if c.duties != nil {
-			return c.duties, c.modes
+			return c.duties, c.modes, c.paused
 		}
-		return map[string][]string{}, map[string]string{}
+		return map[string][]string{}, map[string]string{}, map[string]bool{}
 	}
 	modes := map[string]string{}
 	if ps, err := s.st.JobPlacements(ctx); err == nil {
@@ -64,15 +66,28 @@ func (s *server) placementLoad() (map[string][]string, map[string]string) {
 			modes[p.Kind] = p.Mode
 		}
 	}
-	c.duties, c.modes, c.at = d, modes, time.Now()
-	return d, modes
+	paused, err := s.st.PausedMachines(ctx)
+	if err != nil {
+		paused = c.paused
+	}
+	if paused == nil {
+		paused = map[string]bool{}
+	}
+	c.duties, c.modes, c.paused, c.at = d, modes, paused, time.Now()
+	return d, modes, paused
 }
 
-// duties maps each active machine id to its duties.
-func (s *server) duties() map[string][]string { d, _ := s.placementLoad(); return d }
+// duties maps each active machine id to its duties. A paused machine keeps
+// its duties here; the claim, objects and catalogue paths check paused.
+func (s *server) duties() map[string][]string { d, _, _ := s.placementLoad(); return d }
 
 // jobMode is a kind's placement mode ("" for a kind without a row).
-func (s *server) jobMode(kind string) string { _, m := s.placementLoad(); return m[kind] }
+func (s *server) jobMode(kind string) string { _, m, _ := s.placementLoad(); return m[kind] }
+
+// paused: an admin paused this machine. It gets no new work: no claims, no
+// new recording copies, no catalogue searches or builds. Running jobs
+// finish and existing objects stay readable while the link is up.
+func (s *server) paused(id string) bool { _, _, p := s.placementLoad(); return id != "" && p[id] }
 
 // classHolder is the machine holding a data class, "" for this server.
 func (s *server) classHolder(class string) string {
@@ -302,6 +317,50 @@ func (s *server) adminMachineDuty(w http.ResponseWriter, r *http.Request) {
 	}
 	s.adminChanged()
 	writeJSON(w, http.StatusOK, map[string]any{"rev": rev})
+}
+
+// adminPauseMachine pauses or resumes a machine. Its duties stay ticked;
+// resuming needs nothing else.
+func (s *server) adminPauseMachine(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Paused bool  `json:"paused"`
+		Rev    int64 `json:"rev"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	ctx := r.Context()
+	m, err := s.st.MachineByID(ctx, r.PathValue("id"))
+	if err != nil {
+		adminErr(w, err)
+		return
+	}
+	if in.Rev == 0 {
+		in.Rev = -1
+	}
+	rev, err := s.st.PauseMachine(ctx, s.actor(r), m.ID, in.Paused, in.Rev)
+	if err != nil {
+		adminErr(w, err)
+		return
+	}
+	s.machinePauseChanged()
+	slog.Info("machine pause", "machine", m.Name, "id", m.ID, "paused", in.Paused)
+	s.adminChanged()
+	writeJSON(w, http.StatusOK, map[string]any{"rev": rev})
+}
+
+// machinePauseChanged wakes every lane after a pause or resume: this
+// server may take over, or the machine's waiting work and copies go on.
+func (s *server) machinePauseChanged() {
+	s.placementChanged()
+	s.jobs.signal()
+	if s.parts != nil {
+		s.parts.signal()
+	}
+	if s.transfers != nil {
+		s.transfers.signal()
+	}
+	s.wakeCatalogueSync()
 }
 
 // retireBlockers: what has to move before a machine can go. Recordings
