@@ -598,6 +598,53 @@ func (m *mailer) security(acct int64, kind, to string) {
 	}()
 }
 
+// ---------- the server stops (shutdown.go) ----------
+
+const mailShutdownReason = "Je krijgt deze mail omdat dit adres bij een Akkoord-account op deze server hoort. Dat de server stopt, hoort iedereen; daar kun je je niet voor afmelden."
+
+var shutdownSubjects = map[string]string{
+	"announce": "Akkoord: deze server stopt",
+	"readonly": "Akkoord: deze server is nu alleen-lezen",
+	"week":     "Akkoord: nog een week, download je gegevens",
+	"cancel":   "Akkoord: de server stopt toch niet",
+}
+
+// shutdown mails a shutdown notice to every confirmed address of accts,
+// whatever the person chose for notice mail: like a security notice, it
+// skips the per-person and hourly limits. One mail after another.
+func (m *mailer) shutdown(accts []int64, stage, text string) {
+	m.wg.Add(1)
+	go func() {
+		defer m.wg.Done()
+		ctx := context.Background()
+		st, ok := m.ready(ctx)
+		if !ok {
+			return
+		}
+		subject := shutdownSubjects[stage]
+		if subject == "" {
+			subject = shutdownSubjects["announce"]
+		}
+		heading := strings.TrimPrefix(subject, "Akkoord: ")
+		heading = strings.ToUpper(heading[:1]) + heading[1:]
+		link := m.origin(st) + "/ik/account"
+		for _, acct := range accts {
+			a, found := m.s.st.MailAddress(ctx, acct)
+			if !found || a.Verified == 0 {
+				continue
+			}
+			p := m.securityPage(st, heading, mailShutdownReason)
+			p.Preheader, p.Paras = text, []string{text}
+			body := text + "\n"
+			if stage != "cancel" {
+				p.Action = &mail.Link{Label: "Mijn gegevens downloaden", URL: link}
+				body += "\nMijn gegevens downloaden: " + link + "\n"
+			}
+			m.deliver(ctx, st, acct, "security", a.Address, mail.Message{Subject: subject, Body: body + "\n-- \n" + mailShutdownReason + "\n", Page: p})
+		}
+	}()
+}
+
 // ---------- links someone asked for ----------
 
 const mailAskedReason = "Je krijgt deze mail omdat iemand dit adres in Akkoord invulde. Je krijgt geen andere mail tenzij je daar zelf om vraagt."

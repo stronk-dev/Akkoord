@@ -6,7 +6,7 @@
     "items": [
       "Beheerders: ben je de enige beheerder, dan zie je dat op het Overzicht, met een knop om een tweede aan te wijzen.",
       "Onder Server → Overdragen of stoppen staat wat een volgende beheerder nodig heeft, kun je de instellingen downloaden (zonder wachtwoorden of sleutels) en draag je het beheer over aan een andere beheerder.",
-      "Stopt de server, dan kondigt de beheerder dat daar aan met een bericht en twee data. Iedereen ziet bovenin een balk en krijgt een melding om alles te downloaden.",
+      "Stopt de server, dan kondigt de beheerder dat aan met een bericht en twee data. Iedereen ziet bovenin een balk en krijgt een melding om alles te downloaden: in de app, als browsermelding als je die aan hebt, en per mail als je een bevestigd e-mailadres hebt. Ook als je die meldingen verder uit hebt staan; afmelden kan hiervoor niet.",
       "Vanaf de eerste datum zijn alle bands alleen-lezen: lezen, afspelen en downloaden werkt nog. Na de laatste dag kan niemand meer inloggen en zie je een afsluitpagina. Tot die dag kan de beheerder het afblazen; dan werkt alles weer zoals eerst."
     ]
   },

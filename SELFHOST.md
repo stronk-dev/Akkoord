@@ -301,7 +301,7 @@ When someone else takes over the server, or you stop running it, go through Behe
 
 Stop in steps, so every band can take its work along. In Beheer → Server → *Overdragen of stoppen* → *Server stoppen* (or `akkoord admin shutdown -readonly YYYY-MM-DD -final YYYY-MM-DD -message TEXT`):
 
-1. **Announce.** Every page shows a bar with your message and both dates, and every member gets a notice to download their things (Ik → Account → *Mijn gegevens downloaden*; lids also Band → Bandinstellingen → *Exporteren*). Nobody can start a band or ask for one from now on. The default *Als het stopt* text promises at least three months' notice; Beheer warns when you give less.
+1. **Announce.** Every page shows a bar with your message and both dates, and every member gets a notice to download their things (in the app, by push on devices that allow it, and by e-mail to every confirmed address when e-mail is on; the same for the later reminders and a cancel) (Ik → Account → *Mijn gegevens downloaden*; lids also Band → Bandinstellingen → *Exporteren*). Nobody can start a band or ask for one from now on. The default *Als het stopt* text promises at least three months' notice; Beheer warns when you give less.
 2. **Read-only** from the first date: every band can still read, play and download, but nothing changes. A reminder goes out a week before the last day.
 3. **Closed** after the last day: sign-ins and the API are refused and every page shows a closing page with your message and contact. `/healthz` keeps answering. Take your own final backup, then stop the service.
 

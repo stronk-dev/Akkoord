@@ -95,12 +95,49 @@ func (s *server) adminShutdown(w http.ResponseWriter, r *http.Request) {
 // shutdownChanged: send the reminder that is due, and let every open page
 // fetch /api/status (and so /api/me) again.
 func (s *server) shutdownChanged(ctx context.Context) {
-	if stage, err := s.st.ShutdownSweep(ctx); err != nil {
-		slog.Error("shutdown reminder failed", "err", err)
-	} else if stage != "" {
-		s.hub.publishAll(liveEvent{Type: "changed", Topic: "security"}) // the account notices
-	}
+	s.shutdownSweep(ctx)
 	s.noticeChanged()
+}
+
+// shutdownSweep sends the notice that is due (announced, read-only, a week
+// before the end, cancelled) on every channel: the account notice (store),
+// open pages, push to every device with push on, and when e-mail is on a
+// mail to every confirmed address. Like a security notice it ignores the
+// per-kind choices: everyone must hear that the server stops (band leader's
+// decision, 18 Dec 2026).
+func (s *server) shutdownSweep(ctx context.Context) {
+	stage, text, err := s.st.ShutdownSweep(ctx)
+	if err != nil {
+		slog.Error("shutdown reminder failed", "err", err)
+		return
+	}
+	if stage == "" {
+		return
+	}
+	s.hub.publishAll(liveEvent{Type: "changed", Topic: "security"}) // the account notices
+	accts := s.st.ShutdownAccounts(ctx)
+	s.push.broadcast(ctx, accts, shutdownPush(s.st.ShutdownPlan(ctx), stage))
+	s.mail.shutdown(accts, stage, text)
+}
+
+// shutdownPush: the short line on a device (the full text is in the app and the mail).
+func shutdownPush(sd *store.Shutdown, stage string) *Alert {
+	a := &Alert{Kind: "security", Title: "Akkoord", Path: "/ik/account", Tag: "shutdown"}
+	fin := ""
+	if sd != nil {
+		fin = store.NLDate(sd.Final)
+	}
+	switch {
+	case stage == "cancel" || sd == nil:
+		a.Body, a.Path = store.ShutdownCancelled, "/"
+	case stage == "readonly":
+		a.Body = "Deze server is nu alleen-lezen. Downloaden kan tot en met " + fin + "."
+	case stage == "week":
+		a.Body = "Nog een week: na " + fin + " stopt deze server. Download nu wat je wilt bewaren."
+	default:
+		a.Body = "Deze server stopt. Download vóór " + fin + " wat je wilt bewaren."
+	}
+	return a
 }
 
 func (s *server) adminSettingsExport(w http.ResponseWriter, r *http.Request) {
