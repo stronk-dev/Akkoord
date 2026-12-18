@@ -96,7 +96,7 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
         ${p.about ? `<p class="small">${esc(p.about)}</p>` : ''}<span class="small">${p.owner ? `Van ${esc(p.owner)} · ` : ''}${p.orphan ? '<b>geen moderator</b>' : `moderatie: ${esc(mods(p) || 'nog niemand')}`}</span>${p.offer_mine ? ` <span class="small"><b>Aan jou overgedragen: neem je het aan?</b></span>` : ''}</div>
       <span class="acts">${p.joined ? `<button class="sm on" data-pa="join" data-id="${p.id}" data-on="0" aria-pressed="true" data-tip="Je doet mee: een stip bij nieuwe berichten. Klik om te verlaten.">${icon('check')} Meegedaan</button>`
         : `<button class="sm" data-pa="join" data-id="${p.id}" data-on="1" aria-pressed="false" data-tip="Meedoen: dit plein in je lijst, met een stip bij nieuwe berichten">${icon('plus')} Meedoen</button>`}</span></li>`;
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug">${icon('back')}</a>${icon('globe')}<h2>Pleinen</h2></header>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="Terug">${icon('back')}</a>${icon('globe')}<h2>Pleinen</h2></header>
     <div class="tkpanel" id="plAll">
       <p class="small">Pleinen zijn de kanalen van de scene: per regio, genre, instrument of onderwerp. Alleen voor wie is ingelogd. Je praat als <b>${esc(hat(app.me!.name, app.me!.workspace.name))}</b> (de band van dit tabblad), met je foto uit die band (of het bandlogo als je als band post); je andere bands blijven onzichtbaar.${full() ? '' : ' Als aanhang zie je de pleinen die ook voor de aanhang open staan.'}</p>
       ${digest?.ok && digest.j.on ? `<section class="pldigest" id="plDigest"><h3>Uit je pleinen, deze week</h3>${digest.j.pleinen.length ? digest.j.pleinen.map(x => `<div><a href="/overleg/plein/${x.id}"><b>${esc(x.title)}</b></a><ul>${x.lines.map(l => `<li class="small"><b>${esc(l.by)}</b>: ${esc(l.text)}</li>`).join('')}</ul></div>`).join('') : '<p class="small">Deze week niets nieuws in de pleinen waar je meedoet.</p>'}</section>` : ''}
@@ -191,7 +191,7 @@ export async function showPlein(main: HTMLElement, id: number, onSide: () => voi
   const frozen = !data?.admin && (p.orphan_why === 'rust' || p.orphan_why === 'pauze');
   openPlein = p.id;
   document.title = `${p.title} · Pleinen · Akkoord`;
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg" data-a="side" aria-label="Terug">${icon('back')}</a>${icon('globe')}<h2 class="tkh">${esc(p.title)}</h2>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="Terug">${icon('back')}</a>${icon('globe')}<h2 class="tkh">${esc(p.title)}</h2>
       ${audLabel(p)}<span class="sp"></span>
       <span class="tkacts" id="plActs">
         <button class="sm${p.joined ? ' on' : ''}" data-pa="join" data-on="${p.joined ? 0 : 1}" aria-pressed="${!!p.joined}">${icon(p.joined ? 'check' : 'plus')}<span class="lbl"> ${p.joined ? 'Meegedaan' : 'Meedoen'}</span></button>

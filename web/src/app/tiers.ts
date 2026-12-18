@@ -11,6 +11,9 @@
 //     (the server's gesprekRoutes), and the no-band start page (Vandaag,
 //     today.ts) for anything else;
 //   - Vandaag, the start page, is in every rail but the waiting one;
+//   - on a phone the rail is the bottom bar: four tabs per tier, the rest in
+//     Meer (CSS in app.html, U50); Meer gets a dot when a folded tab has a
+//     badge, and an invaller's Oefenen counts the leerlijst songs to go;
 //   - when my tier changes (live), the page reloads into the new shape.
 import { $, api, app, esc, on, tier, type Me, type Tier } from './core.ts';
 import { onLive } from './live.ts';
@@ -110,6 +113,29 @@ async function gigBadge() {
   if (r.ok) b.textContent = String(r.j.count);
 }
 
+/** An invaller's Oefenen tab: the leerlijst songs still to learn (shown on a phone only). */
+async function learnBadge() {
+  const b = $('learnBadge');
+  if (tier() !== 'invaller') { b.hidden = true; return }
+  const r = await api<{ items?: { done: boolean }[] }>('GET', '/api/leerlijst', undefined, true);
+  const n = r.ok ? (r.j.items ?? []).filter(i => !i.done).length : 0;
+  b.hidden = !n; b.textContent = String(n);
+}
+
+/** Meer on a phone: a dot when a tab folded into it has something new (a
+ * badge, or Overleg's unread dot). Watches the rail, so every badge counts. */
+function moreDot() {
+  const nav = document.querySelector<HTMLElement>('nav.rail')!, more = $('railMore');
+  const draw = () => {
+    const folded = [...nav.querySelectorAll<HTMLElement>('a[data-nav]')].filter(a => !a.hidden && !a.offsetWidth && tierView(a.dataset.nav!) === a.dataset.nav);
+    const on = folded.some(a => a.classList.contains('tkunread') || !!a.querySelector('span[id]:not([hidden])'));
+    if (more.classList.contains('unread') !== on) more.classList.toggle('unread', on);
+  };
+  new MutationObserver(draw).observe(nav, { subtree: true, attributes: true, attributeFilter: ['hidden', 'class'], childList: true });
+  matchMedia('(max-width:700px)').addEventListener('change', draw);
+  on('me', () => requestAnimationFrame(draw));
+}
+
 /** My tier may have changed (a lid changed it, or approved me): reload into the new shape. */
 async function recheck() {
   const was = app.me?.tier;
@@ -122,10 +148,12 @@ export function initTiers() {
   on('me', () => {
     document.body.dataset.tier = app.me ? tier() : '';
     gigBadge();
+    learnBadge();
   });
+  moreDot();
   onLive(e => {
     if (e.type !== 'changed') return;
-    if (e.topic === 'members' || e.topic === 'bands') recheck();
+    if (e.topic === 'members' || e.topic === 'bands') { recheck(); learnBadge() }
     if (e.topic === 'planner') {
       gigBadge();
       if (tier() === 'aanhang' && $('vAgenda').classList.contains('active')) showAgenda();

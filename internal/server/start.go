@@ -781,7 +781,13 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 			}
 		}
 	}
-	// The rest: room needs, gear, open votes.
+	// The rest: unread chat, room needs, gear, open votes.
+	var chans []startChan
+	if s.sub(r, b.Slug, "/api/convs?kind=channel", &chans) == http.StatusOK {
+		for _, t := range chatTodos(chans) {
+			add(t)
+		}
+	}
 	var needs []struct {
 		Event int64  `json:"event"`
 		Day   string `json:"day"`
@@ -839,6 +845,39 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 			}
 		}
 	}
+}
+
+// startChan: a band channel as GET /api/convs?kind=channel gives it.
+type startChan struct {
+	ID       int64  `json:"id"`
+	Kind     string `json:"kind"`
+	Title    string `json:"title"`
+	Unread   int    `json:"unread"`
+	Archived int64  `json:"archived_at"`
+	LastAt   int64  `json:"last_at"`
+}
+
+// chatTodos: one Te doen row per channel with unread messages, the latest
+// activity first, at most three (UX §4ad, U50: "3 nieuwe berichten in
+// Algemeen"). More channels than that fold into one row to the unread inbox.
+// A row opens the channel, which scrolls to its first unread message.
+func chatTodos(cs []startChan) []startTodo {
+	var un []startChan
+	for _, c := range cs {
+		if c.Kind == "channel" && c.Archived == 0 && c.Unread > 0 {
+			un = append(un, c)
+		}
+	}
+	sort.SliceStable(un, func(i, j int) bool { return un[i].LastAt > un[j].LastAt })
+	var out []startTodo
+	for i, c := range un {
+		if i == 2 && len(un) > 3 {
+			out = append(out, startTodo{Kind: "chat", Icon: "chat", Title: plural(len(un)-2, "ander kanaal", "andere kanalen") + " met nieuwe berichten", Hint: "Overleg", Href: "/overleg/inbox?groep=Ongelezen"})
+			break
+		}
+		out = append(out, startTodo{Kind: "chat", Icon: "chat", Title: plural(c.Unread, "nieuw bericht", "nieuwe berichten") + " in " + c.Title, Hint: "Overleg", Href: fmt.Sprintf("/overleg/%d", c.ID)})
+	}
+	return out
 }
 
 // gearTasks: the lending tasks of a lid (gear.ts gearTasks, the same rule).
