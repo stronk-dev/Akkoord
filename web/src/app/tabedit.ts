@@ -40,10 +40,10 @@ dialog.dlg.tg{width:min(980px,calc(var(--safe-w) - 24px))}
 .tg .tgh{color:var(--mut);font-size:12px;margin-left:auto;white-space:nowrap}.tg .tgh.over{color:var(--warn-text,#a15c00)}
 .tg .tgg{display:grid;gap:2px;align-items:center}
 .tg .tgn{font:600 12px/1 ui-monospace,Menlo,monospace;color:var(--mut);padding-right:4px}
-.tg .tgx{min-height:30px;min-width:0;padding:0;border-radius:5px;font:600 14px/1 ui-monospace,Menlo,monospace;background:var(--bg);border:1px solid transparent;position:relative}
+.tg .tgx{min-height:30px;min-width:0;padding:0;border-radius:5px;font:600 14px/1 ui-monospace,Menlo,monospace;background:transparent;border:1px solid transparent;position:relative}
 .tg .tgx::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px solid var(--line);z-index:0}
-.tg .tgx span{position:relative;z-index:1;background:var(--bg);padding:0 1px}
-.tg .tgx.beat{background:color-mix(in srgb,var(--line) 35%,var(--bg))}
+.tg .tgx span{position:relative;z-index:1;background:var(--card);padding:0 2px}.tg .tgx:hover{border-color:var(--line)}
+.tg .tgx.beat{background:color-mix(in srgb,var(--line) 30%,transparent)}.tg .tgx.beat span{background:color-mix(in srgb,var(--line) 30%,var(--card))}
 .tg .tgx.extra{border-style:dashed;border-color:var(--warn-text,#a15c00)}
 .tg .tgx.on{border-color:var(--ink);outline:2px solid var(--acc,#e2462c);outline-offset:-1px}
 .tg .tgbar,.tg .tgpad{display:flex;flex-wrap:wrap;gap:6px}
