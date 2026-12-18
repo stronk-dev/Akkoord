@@ -106,3 +106,17 @@ test('missing status is unknown rather than a guess', () => {
   assert.equal(j.akkoorden.state, 'onbekend');
   assert.equal(j.opnames.state, 'onbekend');
 });
+
+test('datasets follow where the catalogue lives', () => {
+  const f = fresh();
+  f.catalogue!.config.choco = true;
+  f.catalogue!.location = {where: 'worker', worker: {free: 100*GB, datasets: [{id: 'choco', rows: 1200, running: false}]}};
+  const choco = item(byId(f).akkoorden, 'Akkoorden uit ChoCo');
+  assert.equal(choco.on, true);
+  assert.match(choco.note!, /bij de opslagwerker/);
+  assert.match(item(byId(f).liedjes, 'Lokale MusicBrainz-index').note!, /vrij · bij de opslagwerker · past/);
+  f.catalogue!.location = {where: 'off'};
+  const off = item(byId(f).akkoorden, 'Akkoorden uit ChoCo');
+  assert.equal(off.on, false);
+  assert.equal(off.action, 'Plek kiezen');
+});
