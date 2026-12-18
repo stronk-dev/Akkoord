@@ -284,13 +284,16 @@ web/src/music/share.ts          band chords
 web/src/app/bulkimport.ts       gig import
 web/src/app/zip.ts              gig import
 web/src/song/library.ts         import gig
-web/src/app/draaiboek.ts        gig availability
+web/src/app/draaiboek.ts        gig availability brief
+web/src/app/brief.ts            brief
+internal/server/brief.go        brief
+internal/store/brief.go         brief
 web/src/app/settimes.ts         gig
 web/src/app/stagepack.ts        gig songs play
 web/src/app/tuner.ts            gig
 web/src/app/plot.ts             gig band
 web/src/music/pitch.ts          gig
-internal/server/gig.go          gig availability
+internal/server/gig.go          gig availability brief
 internal/store/gig.go           gig availability
 
 # ---- recordings, sessions, photos ----------------------------------------------

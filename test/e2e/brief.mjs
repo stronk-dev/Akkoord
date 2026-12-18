@@ -1,0 +1,77 @@
+// Browser test of the event brief link (U14): a lid opens the day sheet of a
+// confirmed gig, ticks the contact and the setlist titles, makes a link, and
+// a signed-out browser (crew without an account) sees the times, place,
+// contact and titles, never lyrics, notes, catering, member names or the
+// unticked stage plot. Revoking the link makes it stop. A gig that is only an
+// optie offers no link.
+// usage: node test/e2e/brief.mjs <baseURL> <invite> [screenshot dir]
+import { page as newPage, sleep, check, finish } from './cdp.mjs';
+const [BASE, INV, SHOTS] = process.argv.slice(2);
+const req = (method, path, body) => `return await (async()=>{const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body === undefined ? 'undefined' : `JSON.stringify(${JSON.stringify(body)})`}});const t=await r.text();let j=null;try{j=JSON.parse(t)}catch{};return {status:r.status,j,t}})()`;
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const DAY = ymd(new Date(Date.now() + 20 * 864e5)), OPT = ymd(new Date(Date.now() + 21 * 864e5));
+
+try {
+  const A = await newPage(BASE);
+  await A.join(INV, 'Anna');
+  await A.size(1440, 900);
+  await A.go('/liedjes');
+  const song = (await A.ev(req('POST', '/api/songs', { body: 'Title: Kadelicht\nKey: G\n\n[Couplet]\nG D\nvlinderkoorts in de stille straat\n' }))).j.id;
+  const set = (await A.ev(req('POST', '/api/setlists', { name: 'Winterset', items: [{ song, note: 'maanlicht intro' }] }))).j;
+  await A.ev(req('PUT', '/api/stageplot', { body: { items: [{ k: 'drums', x: 50, y: 20 }], inputs: [{ ch: 1, src: 'Kick', mic: 'Beta 52' }] }, rev: 0 }));
+  const ev = (await A.ev(req('POST', '/api/planner/events', { day: DAY, part: 'avond', kind: 'optreden', start: '20:30', place: 'De Kroeg', note: 'geheimpje van de band', setlist: set.id,
+    details: { load_in: '17:30', doors: '20:00', contact: 'Joost', phone: '06-12345678', address: 'Markt 1, Utrecht', parking: 'Achterom', catering: 'Zilverspoorsoep', notes: 'Gage contant' } }))).j;
+  const opt = (await A.ev(req('POST', '/api/planner/events', { day: OPT, part: 'avond', kind: 'optreden', place: 'Het Café', state: 'optie' }))).j;
+  check(ev?.id && opt?.id, 'a confirmed gig and an optie', [ev, opt]);
+
+  // ---------- the lid makes the link on the day sheet ----------
+  await A.go('/planner/' + DAY.slice(0, 7));
+  await A.click(`.pday[data-day="${DAY}"] .dn`);
+  await A.until(`return document.querySelector('[data-a=sheet][data-id="${ev.id}"]')`);
+  await A.click(`[data-a=sheet][data-id="${ev.id}"]`);
+  check(await A.until(`return document.querySelector('#gsBrief [data-b=make]')`, 8000), 'the day sheet of a confirmed gig offers Briefing zonder account', await A.ev(`return document.getElementById('gsBrief')?.innerText`));
+  check(/Nooit liedteksten/.test(await A.text('#gsBrief')) && /Werkt tot en met/.test(await A.text('#gsBrief')), 'it says what never goes along and when it stops');
+  await A.ev(`document.querySelector('#gsBrief input[name=contact]').click();document.querySelector('#gsBrief input[name=setlist]').click()`);
+  await A.click('#gsBrief [data-b=make]');
+  const url = await A.until(`return document.getElementById('gbUrl')?.value`);
+  check(/\/optreden\/[A-Za-z0-9_-]+$/.test(url || ''), 'a read-only link for the crew', url);
+  check(/contact, setlijst/.test(await A.text('#gbLinks')), 'the list says what the link shows', await A.text('#gbLinks'));
+  if (SHOTS) { await A.ev(`document.getElementById('gsBrief').scrollIntoView()`); await A.shot(SHOTS + '/brief-sheet-1440.png') }
+  await A.size(390, 844); await sleep(200);
+  if (SHOTS) { await A.ev(`document.getElementById('gsBrief').scrollIntoView()`); await A.shot(SHOTS + '/brief-sheet-390.png') }
+  check(await A.ev(`const b=document.querySelector('#gsBrief [data-b=make]').getBoundingClientRect();return b.right<=390&&document.getElementById('gigSheet').scrollWidth<=document.getElementById('gigSheet').clientWidth+1`), 'fits a phone without sideways scrolling');
+  await A.size(1440, 900);
+
+  // ---------- signed out: what the crew sees ----------
+  const O = await newPage(BASE); // a fresh browser context: signed out
+  await O.size(390, 844);
+  await O.send('Page.navigate', { url }); await sleep(800);
+  const view = await O.ev(`return document.body.innerText`);
+  check(/Optreden · Gigband/.test(view) && /De Kroeg/.test(view) && /17:30/.test(view) && /20:30/.test(view) && /Markt 1, Utrecht/.test(view) && /Achterom/.test(view), 'signed out: times, place, address, parking', view);
+  check(/Joost/.test(view) && await O.ev(`return !!document.querySelector('a[href="tel:0612345678"]')`) && /Kadelicht/.test(view), 'the ticked contact (tel: link) and setlist titles', view);
+  check(!/vlinderkoorts|stille straat|maanlicht|geheimpje|Zilverspoor|Gage|Anna|Winterset|Beta 52|Inputlijst/.test(view), 'no lyrics, notes, catering, member names or the unticked stage plot', view);
+  check(!(await O.ev(`return !!document.querySelector('script')`)) && await O.ev(`return document.querySelector('meta[name=robots]')?.content==='noindex'`), 'no script, noindex');
+  check(await O.ev(`return document.documentElement.scrollWidth<=390`), 'the brief fits a phone');
+  if (SHOTS) await O.shot(SHOTS + '/brief-public-390.png');
+
+  // ---------- revoke ----------
+  await A.go('/planner/' + DAY.slice(0, 7));
+  await A.click(`.pday[data-day="${DAY}"] .dn`);
+  await A.until(`return document.querySelector('[data-a=sheet][data-id="${ev.id}"]')`);
+  await A.click(`[data-a=sheet][data-id="${ev.id}"]`);
+  await A.until(`return document.querySelector('#gbLinks [data-b=revoke]')`, 8000);
+  await A.click('#gbLinks [data-b=revoke]'); await sleep(100);
+  await A.click('#gbLinks [data-b=revoke]');
+  check(await A.until(`const r=await (await fetch('/api/planner/events/${ev.id}/briefs')).json();return r.links.length===0`), 'Intrekken removes the link');
+  await O.send('Page.navigate', { url }); await sleep(800);
+  check(/werkt niet meer/.test(await O.ev(`return document.body.innerText`)), 'the revoked link no longer works');
+  await A.ev(`document.getElementById('gigSheet')?.close()`);
+
+  // ---------- an optie: no link yet ----------
+  await A.go('/planner/' + OPT.slice(0, 7));
+  await A.click(`.pday[data-day="${OPT}"] .dn`);
+  await A.until(`return document.querySelector('[data-a=sheet][data-id="${opt.id}"]')`);
+  await A.click(`[data-a=sheet][data-id="${opt.id}"]`);
+  check(await A.until(`return /pas als het optreden bevestigd is/.test(document.getElementById('gsBrief')?.textContent||'')`, 8000) && !(await A.ev(`return !!document.querySelector('#gsBrief [data-b=make]')`)), 'an optie offers no link yet');
+  finish();
+} catch (e) { finish(e) }
