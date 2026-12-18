@@ -73,6 +73,8 @@ var personalRoutes = []string{
 	"GET /api/account/export", "GET /api/account/delete", "POST /api/account/delete", "POST /api/problems",
 	// Moment cards (moments.go): the person's own switch and their own cards' state.
 	"GET /api/me/momenten", "PUT /api/me/momenten", "POST /api/momenten/done",
+	// Ik → Instellingen → Diensten (spotify.go): the person's own Spotify link.
+	"GET /api/spotify", "POST /api/spotify/link", "DELETE /api/spotify/link",
 }
 
 // aanhangRoutes: what aanhang may call besides personalRoutes. Every one of

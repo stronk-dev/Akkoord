@@ -3,6 +3,7 @@ import {spotifyHint} from './serversetup.ts';
 import {line, type DatasetStatus} from './catstatus.ts';
 import {netCheck, netCheckStyle} from './netcheckview.ts';
 import {path} from './adminlists.ts';
+import {spotifyAdmin} from './spotifyadmin.ts';
 
 interface Config {
   rev:number; musicbrainz:boolean; scope:'links'|'all'; choco:boolean;
@@ -29,7 +30,7 @@ const css=`#admCatalogue{display:grid;grid-template-columns:repeat(auto-fit,minm
 #admCatalogue fieldset{padding:0;border:none;margin:0}
 #admCatalogue label{display:flex;align-items:center;gap:8px;min-height:32px}
 #admCatalogue label.catField{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
-#admCatalogue input[type=password],#admCatalogue select{width:100%;min-width:0;font-size:16px}
+#admCatalogue input[type=password],#admCatalogue input[type=number],#admCatalogue select{width:100%;min-width:0;font-size:16px}
 #admCatalogue .catData{border-top:1px solid var(--line);padding-top:8px}
 #admCatalogue h3,#admCatalogue p{margin:0}
 #admCatalogue button{min-height:42px}
@@ -57,7 +58,8 @@ function dsStatus(d:Dataset,now=Date.now()/1000){
 
 export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,ok?:string)=>boolean){
   root.innerHTML=`<style>${css}</style><section class="admcard" id="admIndex">Catalogus laden…</section>
-    <section class="admcard" id="admDiscovery">Zoekdiensten laden…</section>`;
+    <section class="admcard" id="admDiscovery">Zoekdiensten laden…</section>
+    <section class="admcard" id="admSpotify">Spotify laden…</section>`;
   const left=root.querySelector<HTMLElement>('#admIndex')!,right=root.querySelector<HTMLElement>('#admDiscovery')!;
   function bind(el:HTMLElement,send:(f:HTMLFormElement)=>Promise<boolean>,reload:()=>Promise<void>){
     const f=el.querySelector('form')!;
@@ -187,6 +189,7 @@ export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,
   }
   await loadIndex();
   if(root.isConnected)await loadKeys();
+  if(root.isConnected)await spotifyAdmin(root.querySelector<HTMLElement>('#admSpotify')!,adm,saved);
 }
 
 // Where the index lives (Beheer → Machines → Wat staat waar): on this server
