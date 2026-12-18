@@ -415,3 +415,88 @@ func TestCatalogueOverMachineLink(t *testing.T) {
 		t.Fatalf("local after the choice: %+v", r)
 	}
 }
+
+// Opnieuw proberen: one dataset, admin only, on whichever side builds it.
+// A machine that does not answer is "unreachable", never the recordings
+// link's "S3 temporarily unavailable".
+func TestCatalogueRetry(t *testing.T) {
+	s, ts, path := catalogueServer(t, WithFakeCatalogueWorker)
+	ctx := t.Context()
+	ws, _ := s.st.CreateWorkspace(ctx, "Test")
+	a := joined(t, ts, s.st, ws, "Anna")
+	b := joined(t, ts, s.st, ws, "Ben")
+	makeAdmin(t, s.st, a)
+	const route = "/api/admin/catalogue"
+	want(t, b.do("POST", route+"/retry", map[string]string{"id": "musicbrainz"}, nil), 404)
+	want(t, a.do("POST", route+"/retry", map[string]string{"id": "other"}, nil), 400)
+	want(t, a.do("POST", route+"/retry", map[string]string{"id": "musicbrainz"}, nil), 400) // not enabled
+	var r struct {
+		Config   catalogue.Config
+		Datasets []catalogue.Dataset
+		Location struct{ Where, Pending, Machine string }
+	}
+	want(t, a.do("GET", route, nil, &r), 200)
+	c := r.Config
+	c.MusicBrainz = true
+	want(t, a.do("PUT", route, c, nil), 200)
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(25 * time.Millisecond) {
+		want(t, a.do("GET", route, nil, &r), 200)
+		if r.Datasets[0].Rows == 2 && !r.Datasets[0].Running {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("local build: %+v", r.Datasets[0])
+		}
+	}
+	want(t, a.do("POST", route+"/retry", map[string]string{"id": "musicbrainz"}, nil), 202)
+	// On the machine: the request goes there; a paused machine is unreachable.
+	want(t, a.do("POST", route+"/location", map[string]string{"where": "worker"}, nil), 200)
+	want(t, a.do("POST", route+"/retry", map[string]string{"id": "musicbrainz"}, nil), 202)
+	want(t, a.do("POST", route+"/refresh", map[string]any{}, nil), 202)
+	pause := catalogueDir(path) + "-worker.paused"
+	if err := os.WriteFile(pause, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(pause)
+	want(t, a.do("POST", route+"/retry", map[string]string{"id": "musicbrainz"}, nil), 503)
+	log, err := s.st.AdminLog(ctx, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, e := range log {
+		if e.Action == "catalogue" && strings.Contains(e.Target, "retry") {
+			n++
+		}
+	}
+	if n != 2 {
+		t.Fatal("audit: retries", n)
+	}
+
+	f := &scripted{}
+	f.mode.Store("unavailable")
+	if _, err := remoteCall[catalogue.Status](ctx, f, "status", struct{}{}); !errors.Is(err, errUnreachable) || strings.Contains(err.Error(), "S3") {
+		t.Fatal("link outage", err)
+	}
+}
+
+// A move names what it waits for.
+func TestCatalogueWaitingFor(t *testing.T) {
+	c := catalogue.Config{MusicBrainz: true, Chordonomicon: true}
+	ds := []catalogue.Dataset{
+		{ID: "musicbrainz", Running: true, Progress: &catalogue.Progress{Phase: "import"}},
+		{ID: "chordonomicon", Rows: 3, Last: 1},
+		{ID: "choco"},
+	}
+	if id, what := waitingFor(c, ds); id != "musicbrainz" || what != "import" {
+		t.Fatal(id, what)
+	}
+	ds[0] = catalogue.Dataset{ID: "musicbrainz", Error: "x", Cause: "interrupted"}
+	if id, what := waitingFor(c, ds); id != "musicbrainz" || what != "failed: interrupted" {
+		t.Fatal(id, what)
+	}
+	ds[0] = catalogue.Dataset{ID: "musicbrainz", Rows: 2, Last: 1}
+	if id, _ := waitingFor(c, ds); id != "" {
+		t.Fatal(id)
+	}
+}

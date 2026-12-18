@@ -36,7 +36,7 @@ const maxBody = 64 << 10
 // Only these operations carry a JSON body instead of an object key. Every
 // other operation keeps the strict key pattern.
 var catalogueOps = map[string]string{
-	"configure": catalog, "status": catalog, "refresh": catalog, "drop": catalog,
+	"configure": catalog, "status": catalog, "refresh": catalog, "retry": catalog, "drop": catalog,
 	"records": query, "charts": query, "chart-search": query,
 }
 

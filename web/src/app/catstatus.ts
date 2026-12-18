@@ -9,6 +9,7 @@ export interface Progress {
 export interface DatasetStatus {
   id:string; download:number; disk:number; rows:number; last:number; running:boolean;
   error?:string; cause?:string; host?:string; failed?:number; need?:number; progress?:Progress;
+  attempts?:number; next?:number;
 }
 export const PHASES:Record<string,string> = {
   resolve:'release controleren', verify:'download controleren', download:'downloaden', import:'importeren',
@@ -34,11 +35,22 @@ const day = (t:number) => new Date(t*1000).toLocaleString('nl-NL', {day:'numeric
 const rows = (n:number) => n >= 1e6 ? nl(n/1e6) + ' mln. regels' : n.toLocaleString('nl-NL') + ' regels';
 
 export interface Line {
-  state:'running'|'failed'|'done'|'idle';
-  head:string;         // one line: state, step, phase
+  state:'running'|'interrupted'|'failed'|'done'|'idle';
+  head:string;         // one line in words: Bezig, Onderbroken, Mislukt, Klaar
   pct?:number;         // a bar, only when the total is known
   detail:string[];     // measured facts, then the estimate
   network?:boolean;    // offer the connection test
+  retry?:boolean;      // offer Opnieuw proberen
+}
+
+// What a dataset's rows are, in words.
+const ITEMS:Record<string,string> = {musicbrainz:'opnames', chordonomicon:'akkoordenschema’s', choco:'akkoordenschema’s'};
+const count = (id:string, n:number) => (n >= 1e6 ? nl(n/1e6) + ' mln.' : n.toLocaleString('nl-NL')) + ' ' + (ITEMS[id] ?? 'items');
+const sameDay = (a:number, b:number) => new Date(a*1000).toDateString() === new Date(b*1000).toDateString();
+// When the next automatic attempt starts: '' within the minute.
+export function when(next:number, now:number) {
+  if (next <= now + 60) return '';
+  return sameDay(next, now) ? 'om ' + clock(next) : 'op ' + day(next);
 }
 
 // now in seconds.
@@ -46,11 +58,11 @@ export function line(d:DatasetStatus, now:number):Line {
   const p = d.progress;
   if (d.running && p) {
     const phase = PHASES[p.phase] ?? p.phase;
-    const head = `Bezig · stap ${p.step} van ${p.steps} · ${phase}${p.table ? ' (tabel ' + p.table + ')' : ''}`;
     const detail:string[] = [];
     let pct:number|undefined;
     const done = p.done ?? 0, total = p.total ?? 0;
     if (total > 0) pct = Math.min(100, Math.floor(done*100/total));
+    const head = `Bezig: ${phase}${pct != null ? ' ' + pct + ' %' : ''} · stap ${p.step} van ${p.steps}${p.table ? ' (tabel ' + p.table + ')' : ''}`;
     if (p.phase === 'download' && total) detail.push(`${size(done)} van ${size(total)}${p.rate ? ' · ' + size(p.rate) + '/s' : ''}`);
     else if (p.phase === 'import' && total) detail.push(`${pct} % van het archief gelezen`);
     else if (p.phase === 'verify' && total) detail.push(`${size(done)} van ${size(total)} gecontroleerd`);
@@ -67,12 +79,18 @@ export function line(d:DatasetStatus, now:number):Line {
   }
   if (d.running) return {state:'running', head:'Bezig…', detail:[]};
   if (d.error) {
-    const at = d.failed ? ' · ' + day(d.failed) : '';
-    const phase = d.progress?.phase ? ' · tijdens ' + (PHASES[d.progress.phase] ?? d.progress.phase) : '';
-    return {state:'failed', head:`Mislukt${at}${phase}`, detail:[d.error], network:NETWORK.has(d.cause ?? '')};
+    const phase = d.progress?.phase ? 'tijdens ' + (PHASES[d.progress.phase] ?? d.progress.phase) : '';
+    const at = d.failed ? day(d.failed) : '';
+    if (d.cause === 'interrupted') {
+      const at2 = d.next ? when(d.next, now) : '';
+      const head = at2 ? `Onderbroken, gaat verder ${at2}` : 'Onderbroken, gaat zo verder';
+      return {state:'interrupted', head, detail:[d.error, [phase, at].filter(Boolean).join(' · ')].filter(Boolean), retry:true};
+    }
+    const facts = [phase, at, d.next ? 'volgende poging ' + (when(d.next, now) || 'binnen een minuut') : ''].filter(Boolean);
+    return {state:'failed', head:'Mislukt: ' + d.error, detail:facts.length ? [facts.join(' · ')] : [], network:NETWORK.has(d.cause ?? ''), retry:true};
   }
-  if (d.last) return {state:'done', head:'Bijgewerkt ' + day(d.last), detail:[]};
-  return {state:'idle', head:'Nog niet bijgewerkt', detail:[]};
+  if (d.last) return {state:'done', head:`Klaar · ${count(d.id, d.rows)}`, detail:['bijgewerkt ' + day(d.last)]};
+  return {state:'idle', head:'Nog niet gebouwd', detail:[]};
 }
 
 // A short note for Server inrichten: phase and percentage, no estimate.
@@ -81,4 +99,24 @@ export function short(d:DatasetStatus):string {
   if (!d.running || !p) return '';
   const pct = p.total ? ' · ' + Math.min(100, Math.floor((p.done ?? 0)*100/p.total)) + ' %' : '';
   return `${PHASES[p.phase] ?? p.phase} (stap ${p.step} van ${p.steps})${pct}`;
+}
+
+// What a catalogue move still waits for on its target, in words: the
+// first enabled dataset that is not built ('' when all are).
+export function moveWait(ds:DatasetStatus[], enabled:(id:string)=>boolean, now:number):string {
+  for (const d of ds) {
+    if (!enabled(d.id)) continue;
+    const p = d.progress;
+    if (d.running && p) {
+      const pct = p.total ? ' ' + Math.min(100, Math.floor((p.done ?? 0)*100/p.total)) + ' %' : '';
+      return (PHASES[p.phase] ?? p.phase) + pct;
+    }
+    if (d.running) return 'bezig';
+    if (d.error) {
+      const at = d.next ? when(d.next, now) : '';
+      return d.cause === 'interrupted' ? 'onderbroken, gaat ' + (at ? 'verder ' + at : 'zo verder') : 'mislukt, volgende poging ' + (at || 'binnen een minuut');
+    }
+    if (!d.rows || !d.last) return 'nog niet begonnen';
+  }
+  return '';
 }
