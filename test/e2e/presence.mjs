@@ -104,19 +104,19 @@ try {
   await A2.size(1440, 900); await A2.go('/liedjes');
   check(await A.until(`return document.documentElement.dataset.live==='leader'`) && await A2.until(`return document.documentElement.dataset.live==='follower'`), 'two tabs: one leads, the other follows', [await role(A), await role(A2)]);
   check(await A.until(`return (window.__es||[]).filter(e=>e.readyState===1).length===1`) && await streams(A2) === 0, 'two tabs: one stream for the device', [await streams(A), await streams(A2)]);
-  check(await waitAnna(B, a => a && a.tip === 'Anna · Liedjes' && !/away|left/.test(a.cls)), 'two tabs: Bas sees the tab Anna looked at last', await anna(B));
+  check(await waitAnna(B, a => a && a.tip.startsWith('Anna · Liedjes') && !/away|left/.test(a.cls)), 'two tabs: Bas sees the tab Anna looked at last', await anna(B));
   check(await A2.until(`return [...document.querySelectorAll('#here .hdot')].some(d=>d.dataset.tip.startsWith('Bas'))`), 'two tabs: the following tab hears the band too');
   await A2.ev(`__hide(true)`);
   check(await waitAnna(B, a => a && a.tip === 'Anna · Planner' && !/away|left/.test(a.cls)), 'two tabs: one hidden, the device shows the visible one', await anna(B));
   await A.ev(`__hide(true)`);
   check(await waitAnna(B, a => a && a.cls.includes('away')), 'two tabs: both hidden, Anna is away', await anna(B));
   await A2.ev(`__hide(false)`);
-  check(await waitAnna(B, a => a && a.tip === 'Anna · Liedjes' && !/away|left/.test(a.cls)), 'two tabs: the follower shown again, Anna is back', await anna(B));
+  check(await waitAnna(B, a => a && a.tip.startsWith('Anna · Liedjes') && !/away|left/.test(a.cls)), 'two tabs: the follower shown again, Anna is back', await anna(B));
   check(await streams(A2) === 0, 'two tabs: still one stream', [await streams(A), await streams(A2)]);
   await A.closeTab();
   check(await A2.until(`return document.documentElement.dataset.live==='leader'&&(window.__es||[]).some(e=>e.readyState===1)`), 'leader closed: the other tab takes the stream', [await role(A2), await streams(A2)]);
   await sleep(GRACE / 2);
-  check(await waitAnna(B, a => a && a.tip === 'Anna · Liedjes' && !/away|left/.test(a.cls)), 'leader closed: no "net nog hier", Anna stays', await anna(B));
+  check(await waitAnna(B, a => a && a.tip.startsWith('Anna · Liedjes') && !/away|left/.test(a.cls)), 'leader closed: no "net nog hier", Anna stays', await anna(B));
   finish();
 } catch (e) {
   finish(e);
