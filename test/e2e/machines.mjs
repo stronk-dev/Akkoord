@@ -59,7 +59,7 @@ try {
   // ---- the Machines page ----
   await p.ev(`document.querySelector('#admWrap [data-tab=machines]').click()`);
   const cards = `return ['admThis','admCompute','admMirror'].map(id=>document.querySelector('#'+id+' .admpill')?.textContent).join('|')`;
-  check(await p.until(`return /^Draait\\|(Verbonden|In rust)\\|Verbonden$/.test((()=>{${cards}})())`, 10000), 'three machine cards with one state each', await p.ev(cards));
+  check(await p.until(`return /^Draait\\|(Verbonden|In rust)\\|Verbonden$/.test((()=>{${cards}})())`, 10000), 'three machine cards with one state each', [await p.ev(cards), await p.ev(`const h=await (await fetch('/api/admin/health')).json();return JSON.stringify({s:!!h.stems,w:h.stems_worker,now:Date.now()/1000})`)]);
   check(await p.ev(`const t=document.querySelector('#admThis').textContent;return t.includes('Deze server')&&t.includes('Bewaart')&&t.includes('database en sleutels')&&t.includes('Maakt')`),
     'Deze server says what it keeps and makes');
   check(await p.until(`const t=document.querySelector('#admCompute').textContent;return t.includes('Bewerkingen op machines')&&t.includes('v2026.12.18.1')&&t.includes('Biedt')&&t.includes('Partijen maken')&&t.includes('kelder')`),

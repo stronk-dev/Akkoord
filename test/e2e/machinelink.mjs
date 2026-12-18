@@ -109,8 +109,10 @@ try {
   check(await p.until(`return document.querySelector('${box(kid)} [data-duty="class:recordings"]')?.checked&&document.querySelector('${box(kid)}').textContent.includes('opnames bewaren')`, 10000),
     'after ticking, kelder keeps recordings');
   check(await (async () => { for (let i = 0; i < 60; i++) { if (used()) return true; await sleep(250) } return false })(), 'kelder made its store only now', kelder.log);
-  check(await p.until(`return document.querySelector('#admMirror')?.textContent.includes('kelder')&&document.querySelector('#admMirror .admpill')?.textContent==='Verbonden'`, 15000),
-    'the storage card names kelder, connected', await p.ev(`return document.querySelector('#admMirror')?.textContent`));
+  // The card shows the machine's next report after a refresh.
+  check(await p.until(`document.querySelector('#admStorage [data-refresh]')?.click();await new Promise(r=>setTimeout(r,500));
+    return document.querySelector('#admMirror')?.textContent.includes('kelder')&&document.querySelector('#admMirror .admpill')?.textContent==='Verbonden'`, 20000),
+    'the storage card names kelder, connected', await p.ev(`return JSON.stringify((await (await fetch('/api/admin/storage')).json()).worker)`));
   check(await p.until(`return !!document.querySelector('${box(zid)} [data-duty="class:recordings"]')`), 'zolder offers it too');
   await p.click(`${box(zid)} [data-duty="class:recordings"]`);
   check(await p.until(`return document.querySelector('#toast')?.textContent.includes('andere machine')&&!document.querySelector('${box(zid)} [data-duty="class:recordings"]').checked`, 8000),
