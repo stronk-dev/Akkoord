@@ -3,7 +3,9 @@
 // open sign-up. The form solves a small proof of work (pow.ts) while the
 // person types; a hidden field catches bots. The private status code is
 // shown once and kept in this browser; once approved, the page shows the
-// start code and "Band beginnen" makes the band and signs them in.
+// start code and "Band beginnen" makes the band and signs them in. The form
+// asks "Ik ben 16 jaar of ouder" (U12); a request from before that rule asks
+// it at the start.
 import { t } from './i18n.ts';
 import { $, api, app, esc, toast, mascot, copy, type Me } from './core.ts';
 import { icon } from './icons.ts';
@@ -13,7 +15,7 @@ import { askDialog } from './bands.ts';
 
 const KEY = 'akkoord.aanvraag';
 interface Form { open: boolean; message: string; bits: number; challenge: string; min_seconds: number }
-interface Status { state: 'open' | 'approved' | 'rejected' | 'used' | 'expired'; name: string; band: string; note?: string; start?: string; expires: number; created: number; slug?: string }
+interface Status { state: 'open' | 'approved' | 'rejected' | 'used' | 'expired'; name: string; band: string; note?: string; start?: string; expires: number; created: number; slug?: string; age16?: boolean }
 
 const CSS = `
 #vAanvraag{overflow:auto;width:100%}
@@ -27,6 +29,7 @@ const CSS = `
 #aqForm textarea{min-height:96px}
 #aqForm .pri{justify-self:start;min-height:44px;margin-top:6px}
 #aqForm .hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+.aqage{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}.aqage input{width:20px;height:20px;min-height:0;margin:0}
 .aqcode{font:700 26px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;text-align:center;user-select:all;overflow-wrap:anywhere}
 .aqstate{font-size:18px;font-weight:700}
 #aqMsg{color:var(--accent-text)}#aqMsg:empty{display:none}
@@ -72,6 +75,7 @@ async function drawForm(root: HTMLElement) {
       <label for="aqNote">Wie ben je en wat speel je?</label><textarea id="aqNote" name="note" maxlength="600" required placeholder="Een paar zinnen: wie je bent, wat je speelt, wat voor band het wordt."></textarea>
       <label for="aqContact">Contact (niet verplicht)</label><input id="aqContact" name="contact" maxlength="120" placeholder="Bijvoorbeeld Instagram @…">
       <div class="hp" aria-hidden="true"><label for="aqSite">Website</label><input id="aqSite" name="website" tabindex="-1" autocomplete="off"></div>
+      <label class="aqage"><input type="checkbox" id="aqAge" name="age16" required> Ik ben 16 jaar of ouder <a href="/afspraken" target="_blank" rel="noopener">Onze afspraken</a></label>
       <p class="small">Er is geen e-mail. Na het versturen krijg je een code: daarmee zie je hier later of je aanvraag is goedgekeurd. Dit apparaat onthoudt hem. Een aanvraag vervalt na 30 dagen.</p>
       <button class="pri" id="aqSend">${icon('send')} Aanvraag versturen</button>
       <div id="aqMsg" role="alert"></div>
@@ -90,7 +94,7 @@ async function send(root: HTMLElement, retry = true) {
     const nonce = await work!;
     const wait = form!.min_seconds * 1000 - (Date.now() - fetched);
     if (wait > 0) await new Promise(r => setTimeout(r, wait + 200));
-    const r = await api<{ code: string }>('POST', '/api/band-requests', { challenge: form!.challenge, nonce, name: v('name'), band: v('band'), note: v('note'), contact: v('contact'), website: v('website') });
+    const r = await api<{ code: string }>('POST', '/api/band-requests', { challenge: form!.challenge, nonce, name: v('name'), band: v('band'), note: v('note'), contact: v('contact'), website: v('website'), age16: $<HTMLInputElement>('aqAge').checked });
     if (r.ok) { keep(r.j.code); drawSent(root, r.j.code); mascot('nod'); return }
     if (r.j?.pow && retry) { // a stale or used challenge: once more with a new one
       const g = await api<Form>('GET', '/api/band-requests/form');
@@ -124,6 +128,7 @@ async function drawStatus(root: HTMLElement, code: string) {
   const body = s.state === 'open' ? `<p>Je aanvraag voor <b>${esc(s.band)}</b> ligt bij de beheerder van deze server. Kijk later nog eens op deze pagina. Hij vervalt op ${esc(until)} als er niets mee gebeurt.</p>`
     : s.state === 'approved' ? `<p>Je mag <b>${esc(s.band)}</b> beginnen. Met deze startcode maak je de band, met jou als eerste lid, en ben je meteen ingelogd. Hij werkt één keer.</p>
       <div class="aqcode" id="aqStart">${esc(s.start ?? '')}</div>
+      ${s.age16 ? '' : '<label class="aqage"><input type="checkbox" id="aqStartAge"> Ik ben 16 jaar of ouder <a href="/afspraken" target="_blank" rel="noopener">Onze afspraken</a></label>'}
       <div class="aqrow"><button class="pri" data-q="start">${icon('plus')} Band beginnen</button></div>
       <p class="small">Op een ander apparaat beginnen? Typ daar je aanvraagcode op deze pagina: je krijgt dan een nieuwe startcode (deze vervalt dan).</p>`
     : s.state === 'rejected' ? `<p>De beheerder heeft je aanvraag voor <b>${esc(s.band)}</b> afgewezen.</p>${s.note ? `<p>“${esc(s.note)}”</p>` : ''}`
@@ -138,9 +143,10 @@ async function drawStatus(root: HTMLElement, code: string) {
   root.querySelector('[data-q=new]')?.addEventListener('click', () => { keep(''); drawForm(root) });
   root.querySelector('[data-q=forget]')!.addEventListener('click', () => { keep(''); drawForm(root) });
   root.querySelector('[data-q=start]')?.addEventListener('click', async e => {
-    const b = e.currentTarget as HTMLButtonElement;
+    const b = e.currentTarget as HTMLButtonElement, age = document.getElementById('aqStartAge') as HTMLInputElement | null;
+    if (age && !age.checked) { $('aqMsg').textContent = 'Vink aan dat je 16 jaar of ouder bent (zie Onze afspraken).'; age.focus(); return }
     b.disabled = true;
-    const x = await api<Me>('POST', '/api/band-requests/start', { code: s.start });
+    const x = await api<Me>('POST', '/api/band-requests/start', { code: s.start, age16: !!age?.checked });
     b.disabled = false;
     if (!x.ok) { $('aqMsg').textContent = x.status === 429 ? 'Te veel pogingen. Wacht een minuut.' : 'De startcode werkt niet (meer). Laad deze pagina opnieuw voor een nieuwe.'; mascot('shake'); return }
     keep('');

@@ -13,7 +13,7 @@ import (
 // Invaller zoeken, the invallerlijst and the jam-oproep (invaller.go,
 // store/invaller.go, DESIGN §10.11): the free/busy filter across bands,
 // the limits, privacy (no "bezet", no band names, non-respondents
-// invisible), blocks, under-16, the 48-hour rule, picking closing the
+// invisible), blocks, an old under-16 mark ignored (U12), the 48-hour rule, picking closing the
 // request, the jam-oproep becoming a sign-up, export and deletion.
 
 type invalWorld struct {
@@ -27,7 +27,7 @@ type invalWorld struct {
 	eva   *client // Eksters, basgitaar + last-minute: said "kan niet" in her own planner on one date
 	bram  *client // Vossen, basgitaar: blocked Lars
 	joost *client // Raven, basgitaar, Amsterdam
-	mia   *client // Mussen, basgitaar, marked jonger dan 16 after opting in
+	mia   *client // Mussen, not on the list; carries an old "jonger dan 16" mark
 	accts map[string]int64
 }
 
@@ -66,7 +66,7 @@ func newInvalWorld(t *testing.T) *invalWorld {
 		last   bool
 		inst   string
 	}{{w.piet, "utrecht", true, "basgitaar"}, {w.kees, "utrecht", false, "basgitaar"}, {w.sanne, "utrecht", true, "basgitaar"}, {w.eva, "utrecht", true, "basgitaar"},
-		{w.bram, "utrecht", true, "basgitaar"}, {w.joost, "amsterdam", true, "basgitaar"}, {w.mia, "utrecht", true, "basgitaar"}} {
+		{w.bram, "utrecht", true, "basgitaar"}, {w.joost, "amsterdam", true, "basgitaar"}} {
 		want(t, x.c.do("PUT", "/api/me/invaller", map[string]any{"instruments": []string{x.inst}, "last_minute": x.last, "region": x.region}, nil), 200)
 	}
 	st.DB.Exec(`UPDATE members SET minor = 1 WHERE display_name = 'Mia'`)
@@ -147,7 +147,7 @@ func TestInvallerAskFreeBusyAndPrivacy(t *testing.T) {
 	}
 	req := res.Requests[0]
 	// Only Kees: Piet is a bandmate, Sanne is booked in Kraaien, Eva said
-	// kan niet, Bram blocked Lars, Joost lives elsewhere, Mia is under 16.
+	// kan niet, Bram blocked Lars, Joost lives elsewhere, Mia is not on the list.
 	if got := strings.Join(w.asked(req.ID), ","); got != "Kees" {
 		t.Fatalf("asked: %s", got)
 	}
@@ -214,14 +214,13 @@ func TestInvallerAskFreeBusyAndPrivacy(t *testing.T) {
 
 func TestInvallerTrust(t *testing.T) {
 	w := newInvalWorld(t)
-	// Under-16 can never switch it on; nothing changes for them.
-	code := w.mia.do("PUT", "/api/me/invaller", map[string]any{"instruments": []string{"drums"}, "region": "utrecht"}, nil)
-	want(t, code, 403)
+	// An old "jonger dan 16" mark (before U12) no longer stops anyone.
+	want(t, w.mia.do("PUT", "/api/me/invaller", map[string]any{"instruments": []string{"drums"}, "region": "utrecht"}, nil), 200)
 	var mine struct {
 		Can prikCan
 	}
 	w.mia.do("GET", "/api/me/invaller", nil, &mine)
-	if mine.Can.OK || mine.Can.Code != "minor" {
+	if !mine.Can.OK {
 		t.Fatalf("Mia's can: %+v", mine.Can)
 	}
 	// Switching off stays possible.
@@ -268,17 +267,17 @@ func TestInvallerTrust(t *testing.T) {
 	if p, _ := w.page(w.lars, ev.ID); len(p.Requests[0].Answers) != 0 {
 		t.Fatal("a blocked person still shows")
 	}
-	// Marked jonger dan 16 after answering: gone as well.
+	// An old "jonger dan 16" mark on someone who answered hides nothing.
 	w.st.DB.Exec(`DELETE FROM person_blocks`)
 	if p, _ := w.page(w.lars, ev.ID); len(p.Requests[0].Answers) != 1 {
 		t.Fatal("unblocked: back")
 	}
 	w.st.DB.Exec(`UPDATE members SET minor = 1 WHERE display_name = 'Kees'`)
-	if p, _ := w.page(w.lars, ev.ID); len(p.Requests[0].Answers) != 0 {
-		t.Fatal("a minor shows")
+	if p, _ := w.page(w.lars, ev.ID); len(p.Requests[0].Answers) != 1 {
+		t.Fatal("an old mark still hides an answer")
 	}
-	if len(questions(t, w.kees)) != 0 {
-		t.Fatal("a minor still sees questions")
+	if len(questions(t, w.kees)) == 0 {
+		t.Fatal("an old mark still hides questions")
 	}
 }
 

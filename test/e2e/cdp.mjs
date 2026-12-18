@@ -117,7 +117,9 @@ export async function page(BASE, opts = {}) {
     async type(sel, v) { await p.ev(`const e=document.querySelector(${JSON.stringify(sel)});e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))`) },
     sheets: () => p.ev(`return (await fetch('/api/sheets')).json()`),
     setNames: () => p.ev(`return [...document.querySelectorAll('#gSets option')].map(o=>o.textContent)`),
-    async join(inv, name) { await p.go(inv.replace(BASE, '')); if (name) await p.type('#inbName', name); await p.ev(`document.querySelector('#inbA .pri').click()`); await p.until(`return !!(await fetch('/api/me')).ok`) },
+    // Tick "Ik ben 16 jaar of ouder" when the invitation shows it (a new account, U12).
+    age16: () => p.ev(`const b=document.getElementById('inbAgeBox');if(b&&!document.getElementById('inbAge').hidden)b.checked=true`),
+    async join(inv, name) { await p.go(inv.replace(BASE, '')); if (name) await p.type('#inbName', name); await p.age16(); await p.ev(`document.querySelector('#inbA .pri').click()`); await p.until(`return !!(await fetch('/api/me')).ok`) },
     async size(width, height) { await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 700 }, sessionId) },
     async shot(file) { const r = await send('Page.captureScreenshot', { format: 'png' }, sessionId); (await import('node:fs')).writeFileSync(file, Buffer.from(r.data, 'base64')) },
     pull: () => p.ev(`document.dispatchEvent(new Event('visibilitychange',{bubbles:true}))`),

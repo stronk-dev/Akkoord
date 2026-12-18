@@ -110,6 +110,9 @@
   "device.linkSignedOut": "Ouvre ce lien sur un appareil où tu es déjà connecté, ou tape-y le code <b>{code}</b> sous Moi → Compte → Associer un appareil.",
   "device.linkAsk": "Connecter l’appareil avec le code <b>{code}</b> en tant que <b>{name}</b> ? Fais-le seulement s’il est devant toi.",
 
+  "invite.age16": "J’ai 16 ans ou plus",
+  "invite.age16Need": "Coche la case pour confirmer que tu as 16 ans ou plus (voir Nos engagements).",
+  "invite.age16Terms": "Nos engagements",
   "invite.namePlaceholder": "Ton nom",
   "invite.nameTaken": "Tu es {name} ? Alors connecte-toi via ton autre appareil (Compte → Se connecter sur un autre appareil).",
   "invite.joinAnyway": "Quand même comme nouveau membre",

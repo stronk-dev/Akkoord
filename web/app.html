@@ -196,6 +196,9 @@ textarea.code{width:100%;min-height:70px;margin:8px 0;border:1px solid var(--lin
 #inbox{grid-column:1/-1;background:var(--acc);color:#fff;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px 16px}
 #inbox button{background:#fff;color:#141210;border-color:#fff}#inbox button+button{background:transparent;color:#fff}
 #inbox input{background:#fff;color:#141210;border-color:#fff;width:min(220px,100%)}
+#inbox .inbage{display:inline-flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}#inbox .inbage[hidden]{display:none}
+#inbox .inbage a{color:#fff;text-decoration:underline}
+#inbox .inbage input{width:20px;height:20px;min-height:0;margin:0;accent-color:#141210}
 body:has(#inbox:not([hidden])){grid-template-rows:auto auto minmax(0,1fr)}
 body:has(#inbox:not([hidden])) nav.rail,body:has(#inbox:not([hidden])) main,body:has(#inbox:not([hidden])) #insp{grid-row:3}
 #toast{position:fixed;left:var(--safe-center);pointer-events:none;width:max-content;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:60;max-width:min(560px,calc(var(--safe-w) - 24px));overflow-wrap:anywhere;box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:14px}
@@ -1444,7 +1447,6 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{dis
 .tiersel .small{grid-column:2}
 .members .mtier{display:flex;align-items:center;gap:6px;margin-left:auto}
 .members .mtier select{font:inherit;font-size:13px}
-.members .mminor{display:inline-flex;align-items:center;gap:4px;min-height:32px}
 .members .muntil{white-space:nowrap}.members button.muntil{display:inline-flex;align-items:center;gap:4px}
 .members .muntilform{grid-column:1/-1;display:grid;gap:6px;padding:6px 2px 2px}.members .muntilform input[type=date]{max-width:220px}
 .invuntil{display:grid;gap:6px;margin:0 0 10px}.invuntil input[type=date]{max-width:220px}
@@ -1622,7 +1624,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="akRed" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".3 .59 .11 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/></filter><filter id="akAmber" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".3 .59 .11 0 0  .18 .35 .07 0 0  0 0 0 0 0  0 0 0 1 0"/></filter></svg>
 <header class="top"><div id="logo" title="Akkoord!"><akkoord-mascot follow data-react></akkoord-mascot><h1>Akkoord<span>.</span></h1></div><span id="net" hidden data-tip="Geen verbinding: je ziet de laatst bewaarde versie. Wat je wijzigt wordt op dit apparaat bewaard en verstuurd zodra er weer verbinding is.">Offline</span><div id="samenGroup" role="group" aria-label="Samen"><button id="samenResume" hidden>Weer volgen</button><button id="samen" aria-haspopup="menu" hidden>Samen</button></div><div id="here" hidden></div><button id="noticeBtn" hidden aria-label="Meldingen" data-tip="Meldingen: wie je noemde, antwoordde of iets deelde"></button><div id="who"></div></header>
-<div id="inbox" role="status" hidden><span class="row" style="flex-wrap:nowrap;gap:10px"><akkoord-mascot follow style="width:40px;flex:none"></akkoord-mascot><span id="inbT"></span></span><div class="row"><input id="inbName" hidden maxlength="40" placeholder="Je naam" aria-label="Je naam" autocomplete="name"><span class="row" id="inbA"></span></div></div>
+<div id="inbox" role="status" hidden><span class="row" style="flex-wrap:nowrap;gap:10px"><akkoord-mascot follow style="width:40px;flex:none"></akkoord-mascot><span id="inbT"></span></span><div class="row"><input id="inbName" hidden maxlength="40" placeholder="Je naam" aria-label="Je naam" autocomplete="name"><label id="inbAge" class="inbage" hidden><input type="checkbox" id="inbAgeBox"><span id="inbAgeT">Ik ben 16 jaar of ouder</span> <a id="inbAgeLink" href="/afspraken" target="_blank" rel="noopener">Onze afspraken</a></label><span class="row" id="inbA"></span></div></div>
 
 <nav class="rail" aria-label="Hoofdmenu">
   <a href="/vandaag" data-nav="vandaag"><span data-ic="star"></span>Vandaag</a>

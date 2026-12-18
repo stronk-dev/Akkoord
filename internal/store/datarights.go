@@ -103,7 +103,7 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 		x.Docs[name] = v
 	}
 	q("account", `SELECT id, created_at, coalesce(username, '') AS username, password_at, recovery_hash IS NOT NULL AS recovery_phrase_set,
-		admin_at IS NOT NULL AS server_admin FROM accounts WHERE id = ?`, acct)
+		admin_at IS NOT NULL AS server_admin, age16_at AS declared_16_or_older_at FROM accounts WHERE id = ?`, acct)
 	q("settings", `SELECT body_json, updated_at FROM account_settings WHERE account_id = ?`, acct)
 	q("passkeys", `SELECT name, synced, created_at, last_used_at FROM passkeys WHERE account_id = ? ORDER BY id`, acct)
 	q("devices", `SELECT device, created_at, last_seen_at FROM sessions WHERE account_id = ? ORDER BY created_at`, acct)
@@ -150,7 +150,8 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("memberships", `SELECT w.name AS band, coalesce(w.slug, '') AS band_slug, m.display_name AS name, m.tier, m.instrument,
 		coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id), '') AS roles,
 		coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id AND r.usual = 1), '') AS usual,
-		m.created_at AS joined, m.removed_at AS left_at, m.catchup_at AS catchup_read_at
+		m.created_at AS joined, m.removed_at AS left_at, m.catchup_at AS catchup_read_at,
+		m.minor AS marked_under_16
 		FROM members m JOIN workspaces w ON w.id = m.workspace_id WHERE m.account_id = ? ORDER BY m.id`, acct)
 	q("songs", `SELECT r.id AS revision, r.song_id AS song, r.parent_id AS parent, r.created_at, s.title, s.artist, w.name AS band, coalesce(w.slug, '') AS band_slug
 		FROM revisions r JOIN songs s ON s.id = r.song_id JOIN workspaces w ON w.id = s.workspace_id

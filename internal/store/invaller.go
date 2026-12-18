@@ -15,8 +15,7 @@ import (
 //
 //   - The invallerlijst: a person switches on "Beschikbaar als invaller" per
 //     instrument (Ik → Muzikantkaart), off by default, optionally "Ook
-//     last-minute". Their region is the Muzikantkaart's. Nobody marked
-//     jonger dan 16 can, and nobody marked so is ever asked.
+//     last-minute". Their region is the Muzikantkaart's.
 //   - Invaller zoeken: a lid or invaller asks for one instrument on a
 //     bevestigd gig or rehearsal of the band, today or later. Asked are only
 //     people on the list for that instrument and region who are free on
@@ -128,12 +127,8 @@ func (s *Store) InvalOptInOf(ctx context.Context, acct int64) InvalOptIn {
 
 // SaveInvalOptIn stores acct's opt-in (validated by the caller: list
 // instruments, a list region). The region is the Muzikantkaart's: it is
-// stored there (a card row is made, off, when there is none). ErrForbidden
-// for someone marked jonger dan 16 switching anything on.
+// stored there (a card row is made, off, when there is none).
 func (s *Store) SaveInvalOptIn(ctx context.Context, acct int64, in InvalOptIn) (InvalOptIn, error) {
-	if len(in.Instruments) > 0 && s.MinorAccount(ctx, acct) {
-		return InvalOptIn{}, ErrForbidden
-	}
 	hat, _ := s.invalHat(ctx, acct, in.Member)
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO invaller_optin(account_id, member_id, last_minute, updated_at) VALUES (?,?,?,?)
@@ -246,7 +241,7 @@ func (s *Store) invalTargets(ctx context.Context, ws int64, insts []string, regi
 	band := s.BandAccounts(ctx, ws)
 	var out []int64
 	for _, a := range cands {
-		if skip[a] || s.memberOf(ctx, a, ws) || s.MinorAccount(ctx, a) || s.ProbationUntil(ctx, a) != 0 || s.FrozenUntil(ctx, a) != 0 {
+		if skip[a] || s.memberOf(ctx, a, ws) || s.ProbationUntil(ctx, a) != 0 || s.FrozenUntil(ctx, a) != 0 {
 			continue
 		}
 		if _, ok := s.invalHat(ctx, a, 0); !ok {
@@ -417,8 +412,8 @@ func (s *Store) newRequest(ctx context.Context, m Member, ev int64, kind, inst, 
 }
 
 // InvalRequests: band v's open and found requests for planner event id,
-// each with only the people who tapped Kan (never a minor, never someone
-// blocked either way with v).
+// each with only the people who tapped Kan (never someone blocked
+// either way with v).
 func (s *Store) InvalRequests(ctx context.Context, v Member, id int64) ([]InvalRequest, error) {
 	s.sweepInval(ctx)
 	rows, err := s.DB.QueryContext(ctx, `SELECT q.id, coalesce(q.event_id, 0), q.kind, q.instrument, q.region, q.day, q.part, q.last_minute, q.note,
@@ -469,7 +464,7 @@ func (s *Store) invalAnswers(ctx context.Context, v Member, r InvalRequest) []In
 	}
 	for _, x := range all {
 		a := x.a
-		if s.MinorAccount(ctx, a.Acct) || s.blockedEither(ctx, v.Account, a.Acct) {
+		if s.blockedEither(ctx, v.Account, a.Acct) {
 			continue
 		}
 		hat, ok := s.invalHat(ctx, a.Acct, s.optinMember(ctx, a.Acct))
@@ -509,7 +504,7 @@ func (s *Store) PickInval(ctx context.Context, v Member, id, ask int64, text, mo
 	if err := s.DB.QueryRowContext(ctx, `SELECT account_id, answer FROM invaller_asks WHERE id = ? AND request_id = ?`, ask, id).Scan(&acct, &answer); err != nil || answer != "kan" {
 		return Pair{}, ErrNotFound
 	}
-	if s.MinorAccount(ctx, acct) || s.blockedEither(ctx, v.Account, acct) {
+	if s.blockedEither(ctx, v.Account, acct) {
 		return Pair{}, ErrNotFound
 	}
 	hat, ok := s.invalHat(ctx, acct, s.optinMember(ctx, acct))
@@ -617,9 +612,6 @@ type InvalQuestion struct {
 func (s *Store) InvalQuestions(ctx context.Context, acct int64) ([]InvalQuestion, error) {
 	s.sweepInval(ctx)
 	out := []InvalQuestion{}
-	if s.MinorAccount(ctx, acct) {
-		return out, nil
-	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT q.id, q.kind, w.name, q.instrument, coalesce(e.day,q.day), coalesce(e.part,q.part), coalesce(e.state,''),coalesce(e.start, ''), coalesce(e.kind, ''), coalesce(e.place, ''),
 		q.region, coalesce(q.event_id, 0), coalesce(se.rules, ''), q.note, q.last_minute, k.answer, k.picked, coalesce(k.conv_id, 0), q.workspace_id
 		FROM invaller_asks k JOIN invaller_requests q ON q.id = k.request_id JOIN workspaces w ON w.id = q.workspace_id
@@ -676,7 +668,7 @@ func (s *Store) AnswerInval(ctx context.Context, acct, id int64, answer string) 
 	err := s.DB.QueryRowContext(ctx, `SELECT q.kind, q.state, q.instrument, q.day, q.event_id, q.workspace_id, q.asked_by, k.answer
 		FROM invaller_asks k JOIN invaller_requests q ON q.id = k.request_id WHERE k.request_id = ? AND k.account_id = ?`, id, acct).
 		Scan(&kind, &state, &inst, &day, &ev, &ws, &askedBy, &was)
-	if err != nil || s.MinorAccount(ctx, acct) {
+	if err != nil {
 		return "", nil, ErrNotFound
 	}
 	if state != "open" {

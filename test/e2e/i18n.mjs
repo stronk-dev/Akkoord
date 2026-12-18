@@ -87,13 +87,14 @@ try {
     check(await P.until(`return document.getElementById('inbT')?.textContent.includes(${JSON.stringify(plain(c['invite.join']).split('{as}')[1].trim())})&&document.getElementById('inbName').placeholder===${JSON.stringify(c['invite.namePlaceholder'])}`), `${lang}: invitation asks the name`,
       await P.ev(`return document.getElementById('inbT')?.textContent`));
     check(await P.ev(`return document.querySelector('#inbA .pri').textContent===${JSON.stringify(c['invite.go'])}`), `${lang}: "${c['invite.go']}"`);
+    check(await P.ev(`return !document.getElementById('inbAge').hidden&&document.getElementById('inbAgeT').textContent===${JSON.stringify(c['invite.age16'])}`), `${lang}: "${c['invite.age16']}"`);
     const name = { en: 'Bob', de: 'Dora', fr: 'Fleur' }[lang];
     await P.size(390, 844);
     await shot(P, `${lang}-invite-390`);
     check(await P.ev(`return document.documentElement.scrollWidth<=innerWidth+1`), `${lang}: invitation fits at 390`);
     await P.size(1440, 900);
     await P.type('#inbName', name);
-    await P.ev(`document.querySelector('#inbA .pri').click()`);
+    await P.age16(); await P.ev(`document.querySelector('#inbA .pri').click()`);
     check(await P.until(`return (await fetch('/api/me')).ok`), `${lang}: joined`);
     check(await toastHas(P, c['invite.welcome'].replace('{band}', 'Talen').replace('{name}', name)), `${lang}: welcome toast`);
     members[lang] = P;

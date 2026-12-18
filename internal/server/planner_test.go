@@ -254,13 +254,13 @@ func TestDuplicateNameAndMerge(t *testing.T) {
 	var warn struct {
 		NameTaken bool `json:"name_taken"`
 	}
-	if code := a2.do("POST", "/api/join", map[string]any{"token": tok, "name": " anna "}, &warn); code != 409 || !warn.NameTaken {
+	if code := a2.do("POST", "/api/join", map[string]any{"token": tok, "name": " anna ", "age16": true}, &warn); code != 409 || !warn.NameTaken {
 		t.Fatalf("dup join = %d %+v", code, warn)
 	}
 	if code := a2.do("GET", "/api/me", nil, nil); code != 401 {
 		t.Fatalf("warned join must not log in: %d", code)
 	}
-	if code := a2.do("POST", "/api/join", map[string]any{"token": tok, "name": "anna", "force": true}, nil); code != 200 {
+	if code := a2.do("POST", "/api/join", map[string]any{"token": tok, "name": "anna", "force": true, "age16": true}, nil); code != 200 {
 		t.Fatalf("forced join = %d", code)
 	}
 	aid, a2id, bid := meID(a), meID(a2), meID(b)

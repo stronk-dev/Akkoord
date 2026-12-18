@@ -208,7 +208,7 @@ export async function showPlein(main: HTMLElement, id: number, onSide: () => voi
     postExtra: () => ({ as_band: hatSel()?.value === 'band' }),
     failText: (status, j) => {
       if (status === 429 && j?.slow) return `Langzame modus: nog ${j.wait ?? j.slow} seconden wachten.`;
-      if (j?.promo || j?.everyone || j?.as_band || j?.probation || j?.blocked || j?.minor || j?.reach) return j.error;
+      if (j?.promo || j?.everyone || j?.as_band || j?.probation || j?.blocked || j?.reach) return j.error;
       if (status === 400 && typeof j?.error === 'string' && /^[A-Z]/.test(j.error) && j.error.endsWith('.')) return j.error;
       return null;
     },

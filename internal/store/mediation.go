@@ -31,8 +31,7 @@ import (
 //   - a band sees the request without the organiser's name, phone or total
 //     budget: only its own fee range; on the card all lines are open;
 //   - the mediator sees the request with the phone, and of bands only that
-//     they fit and are free, never why a band is busy;
-//   - a band with a member marked jonger dan 16 cannot be Boekbaar.
+//     they fit and are free, never why a band is busy.
 //
 // No money moves anywhere: amounts are an agreed record, the payment status
 // is a text slot, and the mediation line shows €0 while nothing is charged.
@@ -84,7 +83,6 @@ func ValidPresent(p string) bool {
 }
 
 var (
-	ErrMinors       = errors.New("band has members under 16")
 	ErrAskLimit     = errors.New("too many bands asked for this request")
 	ErrBandWeek     = errors.New("band asked too often this week")
 	ErrNotCalled    = errors.New("request not checked by phone yet")
@@ -176,28 +174,13 @@ func (s *Store) BoekbaarOf(ctx context.Context, ws int64) Boekbaar {
 	return b
 }
 
-// BandHasMinor reports whether an active member of ws is marked jonger dan 16.
-func (s *Store) BandHasMinor(ctx context.Context, ws int64) bool {
-	return bandHasMinor(ctx, s.DB, ws)
-}
-
-func bandHasMinor(ctx context.Context, q queryer, ws int64) bool {
-	var ok bool
-	q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE workspace_id = ? AND removed_at IS NULL AND minor = 1)`, ws).Scan(&ok)
-	return ok
-}
-
-// SetBoekbaar saves m's band's setting. Switching on is refused while a
-// member is marked jonger dan 16 (ErrMinors). The contact person must be an
-// active lid or invaller of the band, not a minor (ErrBadChoice).
+// SetBoekbaar saves m's band's setting. The contact person must be an
+// active lid or invaller of the band (ErrBadChoice).
 func (s *Store) SetBoekbaar(ctx context.Context, m Member, b Boekbaar) (Boekbaar, error) {
 	ws := m.Workspace.ID
-	if b.On && bandHasMinor(ctx, s.DB, ws) {
-		return s.BoekbaarOf(ctx, ws), ErrMinors
-	}
 	if b.Contact != 0 {
 		var ok bool
-		s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE id = ? AND workspace_id = ? AND removed_at IS NULL AND tier IN ('lid','invaller') AND minor = 0)`, b.Contact, ws).Scan(&ok)
+		s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE id = ? AND workspace_id = ? AND removed_at IS NULL AND tier IN ('lid','invaller'))`, b.Contact, ws).Scan(&ok)
 		if !ok {
 			return s.BoekbaarOf(ctx, ws), ErrBadChoice
 		}
@@ -500,7 +483,7 @@ func fits(b Boekbaar, r EveningRequest, n int) (ok, wider bool) {
 }
 
 // Candidates lists the bands a mediator may ask for request id: Boekbaar,
-// fitting, free on that day part, no member jonger dan 16, not asked yet.
+// fitting, free on that day part, not asked yet.
 func (s *Store) Candidates(ctx context.Context, id int64) ([]Candidate, error) {
 	r, err := s.request(ctx, s.DB, id)
 	if err != nil {
@@ -540,7 +523,7 @@ func (s *Store) candidate(ctx context.Context, q queryer, r EveningRequest, ws i
 	b := s.BoekbaarOf(ctx, ws)
 	n := musicians(ctx, q, ws)
 	ok, wider := fits(b, r, n)
-	if !ok || bandHasMinor(ctx, q, ws) || busy(ctx, q, ws, r.Day, r.Part) {
+	if !ok || busy(ctx, q, ws, r.Day, r.Part) {
 		return Candidate{}, false
 	}
 	lo, hi := feeRange(r, n)

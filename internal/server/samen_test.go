@@ -32,7 +32,7 @@ type samenJam struct {
 	kees  *client // Koperkapel, drums (Sanne's bandmate: never a pair)
 	piet  *client // Derde Band, bas
 	anna  *client // Vijfde, zang
-	mia   *client // Vierde, gitaar, jonger dan 16
+	mia   *client // Vierde, gitaar, came to watch (no round); carries an old under-16 mark
 	lars  *client // the host (De Wolven)
 	ids   map[string]int64
 }
@@ -71,12 +71,12 @@ func newSamenJam(t *testing.T) *samenJam {
 	for _, x := range []struct {
 		c    *client
 		inst string
-	}{{j.sanne, "gitaar"}, {j.kees, "drums"}, {j.piet, "bas"}, {j.anna, "zang"}, {j.mia, "gitaar"}} {
+	}{{j.sanne, "gitaar"}, {j.kees, "drums"}, {j.piet, "bas"}, {j.anna, "zang"}} {
 		if code := x.c.do("PUT", "/api/scene/events/"+itoa(j.ev.ID)+"/rsvp", map[string]any{"category": "meespelen", "instrument": x.inst, "show_name": true, "rules": true}, nil); code != 200 {
 			t.Fatalf("signup %s = %d", x.inst, code)
 		}
 	}
-	// Two songs: Sanne and Mia take turns on gitaar; the others play both.
+	// Two songs: everyone plays both.
 	for _, title := range []string{"Stormy Monday", "Sweet Home Chicago"} {
 		if code := j.lars.do("POST", "/api/scene/events/"+itoa(j.ev.ID)+"/pool", map[string]any{"title": title}, nil); code != 201 && code != 200 {
 			t.Fatalf("pool = %d", code)
@@ -166,18 +166,18 @@ func TestSamenRoundAndPrivacy(t *testing.T) {
 	if p.Samen.Closes != time.Now().AddDate(0, 0, 13).Format("2006-01-02") {
 		t.Fatalf("closes %s", p.Samen.Closes)
 	}
-	// Bandmates never; a minor never, on either side.
+	// Bandmates never; someone who did not play never.
 	if p, _ := j.page(j.mia); p.Samen != nil {
-		t.Fatalf("a minor gets no card: %+v", p.Samen)
+		t.Fatalf("a non-player gets a card: %+v", p.Samen)
 	}
 	if len(samenNotices(j.mia, "prompt")) != 0 {
-		t.Fatal("a minor gets no prompt")
+		t.Fatal("a non-player gets a prompt")
 	}
 	if _, code := j.tick(j.sanne, "Kees", true); code != 404 {
 		t.Fatalf("tick a bandmate = %d", code)
 	}
 	if _, code := j.tick(j.sanne, "Mia", true); code != 404 {
-		t.Fatalf("tick a minor = %d", code)
+		t.Fatalf("tick a non-player = %d", code)
 	}
 	if _, code := j.tick(j.lars, "Sanne", true); code != 404 {
 		t.Fatalf("the host (not a player) ticks = %d", code)
@@ -319,7 +319,7 @@ func TestSamenRoundAndPrivacy(t *testing.T) {
 	}
 }
 
-func TestSamenWindowBlocksMinorsDeletion(t *testing.T) {
+func TestSamenWindowBlocksDeletion(t *testing.T) {
 	j := newSamenJam(t)
 	j.day(1)
 	bellOf(j.sanne) // the round
@@ -385,20 +385,12 @@ func TestSamenWindowBlocksMinorsDeletion(t *testing.T) {
 		t.Fatal("the block deleted the match")
 	}
 
-	// ---- under-16, marked later: nothing shows ----
+	// ---- an old under-16 mark (before U12): nothing changes ----
 	j.st.DB.Exec(`UPDATE members SET minor = 1 WHERE display_name = 'Piet'`)
-	if p, _ := j.page(j.sanne); p.Samen != nil {
-		t.Fatalf("a minor's pair stays hidden: %+v", p.Samen)
-	}
-	for _, x := range func() []scenePerson { p, _ := j.page(j.sanne); return p.People }() {
-		if x.PlayedWith {
-			t.Fatal("no hint for a minor")
-		}
+	if p, _ := j.page(j.sanne); p.Samen == nil {
+		t.Fatal("an old mark still hides the round")
 	}
 	j.st.DB.Exec(`UPDATE members SET minor = 0 WHERE display_name = 'Piet'`)
-	if p, _ := j.page(j.sanne); p.Samen == nil {
-		t.Fatal("unmarked: back")
-	}
 
 	// ---- account deletion takes it all, both sides ----
 	if code := j.piet.do("POST", "/api/account/delete", map[string]any{"confirm": "verwijderen", "orphan_ok": true}, nil); code != 200 {

@@ -4,8 +4,9 @@
 // blocked, none of which the sender can tell apart); a new account cannot post
 // a link in a shared space; Melden with picked earlier messages → the report in
 // /beheer → Verbergen → the author gets the explanation and the message shows
-// as hidden; the "jonger dan 16" mark on Band → Leden takes a member off the
-// band card; admin routes are 404 for others.
+// as hidden; minimum age 16: an old "jonger dan 16" mark no longer takes a
+// member off the band card, and a report "Jonger dan 16" lets the admin
+// remove the account; admin routes are 404 for others.
 // usage: node test/e2e/trust.mjs <baseURL> <Wolven invite> <Kraaien invite> <Uilen invite> <Wolven direct> <Wolven direct> <akkoord binary> <db>
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
@@ -16,6 +17,7 @@ const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringi
 const acct = name => /^(\d+)\s/m.exec(cli('list', '-q', name).split('\n').slice(1).find(l => l.includes(name)) ?? '')?.[1];
 const toast = (p, re) => p.until(`const t=document.getElementById('toast');return t&&${re}.test(t.textContent)&&t.textContent`);
 const privacy = p => p.ev(`return (await fetch('/api/me/privacy')).json()`);
+const sql1 = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' }).trim();
 
 /** Open the Wolven band card and send a contact request to `who` from the UI. */
 async function contact(p, band, who, text) {
@@ -144,19 +146,27 @@ try {
   await J.go(`/overleg/${conv}`);
   check(await J.until(`return document.querySelector('#m${spam.j.id}')?.textContent.includes('Verborgen door beheer')`), 'hidden: the message shows as hidden by beheer');
 
-  // ---- jonger dan 16: Anna marks Mia on Band → Leden; Mia leaves the band card ----
-  const before = await U.ev(`return (await (await fetch('/api/directory/1/people')).json()).map(x=>x.name)`);
-  check(before.includes('Mia'), 'minor: Mia is on the band card before', before);
+  // ---- minimum age 16 (U12): no mark on Band → Leden; an old one hides nobody ----
   await A.go('/band/leden');
   const mia = await A.until(`return (await (await fetch('/api/members')).json()).find(m=>m.name==='Mia')?.id`);
-  await A.until(`return !!document.querySelector('[data-minor-of="${mia}"]')`);
-  await A.ev(`const c=document.querySelector('[data-minor-of="${mia}"]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
-  check(await toast(A, /jonger dan 16/), 'minor: Anna marks Mia as jonger dan 16');
+  await A.until(`return document.querySelectorAll('.members [data-tier-of], .members .mtier').length>0`);
+  check(await A.ev(`return !document.querySelector('[data-minor-of]')&&!/Jonger dan 16/.test(document.querySelector('.members')?.textContent??'')`), 'Band → Leden: no "Jonger dan 16" mark any more');
+  execFileSync('sqlite3', [DB, `UPDATE members SET minor = 1 WHERE display_name = 'Mia'`]);
   const after = await U.ev(`return (await (await fetch('/api/directory/1/people')).json()).map(x=>x.name)`);
-  check(!after.includes('Mia'), 'minor: Mia is off the band card', after);
-  const drop = await call(U, 'POST', '/api/contact', { to: mia, text: 'Hoi Mia' });
-  check(drop.status === 201 && (await privacy(M)).incoming.length === 0, 'minor: a request to Mia is dropped (the sender cannot tell)', drop);
+  check(after.includes('Mia'), 'old mark: Mia stays on the band card', after);
   await M.go('/ik/privacy');
-  check(await M.until(`return !!document.getElementById('pvMinor')`), 'minor: Mia sees why under Ik → Privacy');
+  check(await M.until(`return !!document.getElementById('pvOpen')`) && await M.ev(`return !document.getElementById('pvMinor')&&!document.getElementById('pvFind').disabled`), 'old mark: Ik → Privacy says nothing about it');
+  // Reported as younger than 16: Beheer removes the account (as Account verwijderen).
+  check((await call(A, 'POST', '/api/reports', { kind: 'member', id: mia, category: 'jonger16' })).status === 201, 'Melden: "Jonger dan 16"');
+  await A.go('/beheer');
+  await A.until(`return !!document.querySelector('#admWrap [data-tab=moderatie]')`);
+  await A.ev(`document.querySelector('#admWrap [data-tab=moderatie]').click()`);
+  check(await A.until(`return /Jonger dan 16/.test(document.querySelector('#admReports [data-report-card]')?.textContent??'')&&!!document.querySelector('#admReports [data-act=remove]')`), 'beheer: the report offers "Account verwijderen…"');
+  await A.ev(`document.querySelector('#admReports [data-act=remove]').click()`);
+  await A.until(`return !!document.querySelector('dialog.dlg[open] .pri')`);
+  await A.ev(`document.querySelector('dialog.dlg[open] .pri').click()`);
+  check(await toast(A, /account is verwijderd/), 'beheer: the account is removed');
+  check(await M.until(`return (await fetch('/api/me')).status===401`), 'removed: Mia is signed out everywhere');
+  check(sql1(`SELECT deleted_at IS NOT NULL FROM accounts WHERE id = (SELECT account_id FROM members WHERE display_name = 'Mia')`) === '1', 'removed: the account is marked deleted');
 } catch (e) { finish(e) }
 finish();

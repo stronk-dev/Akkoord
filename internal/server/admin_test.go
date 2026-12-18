@@ -131,7 +131,7 @@ func TestBandRequestFlow(t *testing.T) {
 
 	pub := newClient(t, ts.URL)
 	send := func(f form, extra map[string]string) (int, map[string]any) {
-		body := map[string]string{"challenge": f.Challenge, "nonce": solve(f.Challenge, f.Bits), "name": "Lotte", "band": "De Nieuwe", "note": "Ik speel bas en zoek een plek.", "contact": "Instagram @lotte"}
+		body := map[string]any{"challenge": f.Challenge, "nonce": solve(f.Challenge, f.Bits), "name": "Lotte", "band": "De Nieuwe", "note": "Ik speel bas en zoek een plek.", "contact": "Instagram @lotte", "age16": true}
 		for k, v := range extra {
 			body[k] = v
 		}
@@ -230,7 +230,7 @@ func TestBandRequestFlow(t *testing.T) {
 	f = getForm(t, other)
 	skip(5 * time.Second)
 	var o2 map[string]string
-	want(t, other.do("POST", "/api/band-requests", map[string]string{"challenge": f.Challenge, "nonce": solve(f.Challenge, f.Bits), "name": "Bot", "band": "Spam", "note": "buy"}, &o2), 201)
+	want(t, other.do("POST", "/api/band-requests", map[string]any{"challenge": f.Challenge, "nonce": solve(f.Challenge, f.Bits), "name": "Bot", "band": "Spam", "note": "buy", "age16": true}, &o2), 201)
 	want(t, adm.do("GET", "/api/admin/requests", nil, &q), 200)
 	want(t, adm.do("POST", "/api/admin/requests/"+itoa(q[0].ID), map[string]any{"approve": false, "note": "Geen band"}, nil), 204)
 	stt = store.RequestStatus{}
@@ -242,7 +242,7 @@ func TestBandRequestFlow(t *testing.T) {
 	third := newClient(t, ts.URL)
 	f = getForm(t, third)
 	skip(5 * time.Second)
-	want(t, third.do("POST", "/api/band-requests", map[string]string{"challenge": f.Challenge, "nonce": solve(f.Challenge, f.Bits), "name": "Late", "band": "Later", "note": "hoi"}, &o2), 201)
+	want(t, third.do("POST", "/api/band-requests", map[string]any{"challenge": f.Challenge, "nonce": solve(f.Challenge, f.Bits), "name": "Late", "band": "Later", "note": "hoi", "age16": true}, &o2), 201)
 	skip(31 * 24 * time.Hour)
 	want(t, third.do("POST", "/api/band-requests/status", map[string]string{"code": o2["code"]}, &stt), 200)
 	if stt.State != "expired" {
@@ -287,7 +287,7 @@ func TestPauseSwitches(t *testing.T) {
 	}
 	out = nil
 	nb := newClient(t, ts.URL)
-	want(t, nb.do("POST", "/api/join", map[string]string{"token": link.Token, "name": "Nina"}, &out), 423)
+	want(t, nb.do("POST", "/api/join", map[string]any{"token": link.Token, "name": "Nina", "age16": true}, &out), 423)
 	if out["paused"] != "join" {
 		t.Fatalf("join: %v", out)
 	}
@@ -341,7 +341,7 @@ func TestAllowlistAndPlans(t *testing.T) {
 		t.Fatalf("members: %v", out)
 	}
 	c := newClient(t, ts.URL)
-	want(t, c.do("POST", "/api/join", map[string]string{"token": link.Token, "name": "Cor"}, nil), 403) // an existing link too
+	want(t, c.do("POST", "/api/join", map[string]any{"token": link.Token, "name": "Cor", "age16": true}, nil), 403) // an existing link too
 	out = nil
 	want(t, a.do("POST", "/api/recordings", map[string]any{"name": "Repetitie", "day": "2026-12-12", "part": "avond", "size": 2 << 20, "type": "audio/mpeg"}, &out), 507)
 	if out["quota"] != float64(1<<20) {
@@ -690,7 +690,7 @@ func TestAdminOffer(t *testing.T) {
 	tok, _ := st.CreateSetup(ctx, ws, time.Hour)
 	st.MarkAdminSetup(ctx, tok)
 	a := newClient(t, ts.URL)
-	want(t, a.do("POST", "/api/join", map[string]string{"token": tok, "name": "Anna"}, nil), 200)
+	want(t, a.do("POST", "/api/join", map[string]any{"token": tok, "name": "Anna", "age16": true}, nil), 200)
 	b := joined(t, ts, st, ws, "Bas")
 	var me map[string]any
 	want(t, b.do("GET", "/api/me", nil, &me), 200)

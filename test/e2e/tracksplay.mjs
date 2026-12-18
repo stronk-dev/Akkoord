@@ -59,7 +59,7 @@ async function invite(A, P, tier, name) {
   await P.send('Page.bringToFront');
   await P.go(link);
   await P.until(`return !document.querySelector('#inbName').hidden`);
-  await P.type('#inbName', name); await P.click('#inbA .pri');
+  await P.type('#inbName', name); await P.age16(); await P.click('#inbA .pri');
   const pin = await P.until(`return document.querySelector('#inbT .plate')?.textContent`);
   await A.send('Page.bringToFront');
   await A.go('/band/leden');

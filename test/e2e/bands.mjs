@@ -27,7 +27,7 @@ try {
   await A.go(INV2.replace(BASE, ''));
   check(await A.until(`return document.getElementById('inbT').textContent.includes('Meedoen als')&&document.getElementById('inbT').textContent.includes('Wolven')`), 'signed-in invite: asks to join as yourself, keeps your band', await A.text('#inbT'));
   check(await A.ev(`return document.getElementById('inbName').value`) === 'Anna', 'signed-in invite: name prefilled');
-  await A.click('#inbA .pri');
+  await A.age16(); await A.click('#inbA .pri');
   check(await A.until(`return location.pathname.startsWith('/b/koperkapel/')&&document.querySelector('#bandBtn .bn')?.textContent==='Koperkapel'`), 'join: in the new band, chip follows', await path(A));
   const me2 = (await call(A, 'GET', '/api/me')).j;
   check(me2.account === me1.account && me2.bands.length === 2 && me2.id !== me1.id, 'join: same account, a member in each band', me2);
@@ -189,7 +189,7 @@ try {
   await C.join(INV1B, 'Carla');
   const inv = (await call(B, 'POST', '/api/invites')).j;
   await D.go(inv.path);
-  await D.type('#inbName', 'Carla'); await D.click('#inbA .pri');
+  await D.type('#inbName', 'Carla'); await D.age16(); await D.click('#inbA .pri');
   // An approval invite: Bert lets her in.
   const req = await B.until(`const r=await (await fetch('/api/requests')).json();return r.find(x=>x.name==='Carla')`);
   await call(B, 'POST', `/api/requests/${req.id}`, { approve: true });

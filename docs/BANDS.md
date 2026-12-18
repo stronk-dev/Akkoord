@@ -541,13 +541,12 @@ that two "Anna"s are one person, and guessing would be a privacy failure.
 - **Notices and the inbox.** Visibility is re-checked per member when read.
   The aggregation is a union over the account's own members, never "all
   notices mentioning this name".
-- **Person blocks and minors across bands** (DESIGN §10.5). A person block
+- **Person blocks across bands** (DESIGN §10.5). A person block
   is stored against the blocked *account*, chosen through one member
   ("Naam · Band"), so it covers all that person's bands; the blocker only
-  ever sees the name they blocked and never learns the other bands. The
-  "jonger dan 16" mark sits on a member (set by a lid of that band) but
-  counts for the whole account: not findable, no contact requests, no
-  messages from outside a shared band. Probation (14 days) is per account,
+  ever sees the name they blocked and never learns the other bands.
+  Everyone is 16 or older (DESIGN §10.5a), so no rule depends on age.
+  Probation (14 days) is per account,
   so joining a second band does not reset or skip it.
 
 ## 9. Overleg interplay

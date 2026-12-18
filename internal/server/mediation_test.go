@@ -64,13 +64,13 @@ func newMedWorld(t *testing.T) *medWorld {
 		{w.uil, boek(feest, "utrecht", false, 0)}, {w.vos, boek(feest, "utrecht", false, 90000)}, {w.raaf, boek(feest, "amsterdam", false, 0)}} {
 		want(t, x.c.do("PUT", "/api/band/boekbaar", x.body, nil), 200)
 	}
-	// Mussen: switching on is refused once a member is marked jonger dan 16.
+	// Mussen: an old "jonger dan 16" mark (before U12) no longer stops a
+	// band from being Boekbaar. Switched off again to keep the world small.
 	st.DB.Exec(`UPDATE members SET minor = 1 WHERE display_name = 'Mia'`)
-	var out map[string]any
-	want(t, w.mus.do("PUT", "/api/band/boekbaar", boek(feest, "utrecht", false, 0), &out), 403)
-	if out["code"] != "minor" {
-		t.Fatalf("minor refusal: %v", out)
-	}
+	want(t, w.mus.do("PUT", "/api/band/boekbaar", boek(feest, "utrecht", false, 0), nil), 200)
+	off := boek(feest, "utrecht", false, 0)
+	off["on"] = false
+	want(t, w.mus.do("PUT", "/api/band/boekbaar", off, nil), 200)
 	// Uilen has an optie that evening.
 	want(t, w.uil.do("POST", "/api/planner/events", map[string]any{"day": w.day, "part": "avond", "kind": "optreden", "state": "optie", "place": "Geheime zaal", "note": "Besloten feest"}, nil), 201)
 	return w

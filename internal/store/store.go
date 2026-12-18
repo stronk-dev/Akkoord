@@ -20,6 +20,9 @@ var (
 	ErrStale    = errors.New("stale revision")
 	// ErrNameRequired: a band invite (not a device link) needs a display name.
 	ErrNameRequired = errors.New("name required")
+	// ErrAge16: a new account needs the "Ik ben 16 of ouder" declaration
+	// (U12, Onze afspraken).
+	ErrAge16 = errors.New("16 or older required")
 )
 
 // Store wraps the database handle.
@@ -144,9 +147,6 @@ type Member struct {
 	// Tier in this band (lid | invaller | aanhang | wacht), filled by session
 	// lookups and Members; "" = not loaded (MemberTier looks it up).
 	Tier string `json:"tier,omitempty"`
-	// Minor: a lid marked this member "jonger dan 16" (trust.go). Filled by
-	// Members; the server sends it to the band's lids only.
-	Minor bool `json:"minor,omitempty"`
 	// InvallerUntil: an invaller's last day (YYYY-MM-DD), afterwards
 	// InvallerAfter (aanhang | oud-lid); invallerend.go. Filled by Members;
 	// the server sends it to the band's lids and the invaller only.
@@ -245,7 +245,7 @@ func (s *Store) RenameMember(ctx context.Context, memberID int64, name string) e
 }
 
 func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0), m.created_at, m.tier, m.minor,
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0), m.created_at, m.tier,
 		CASE WHEN m.tier IN ('invaller', 'wacht') THEN coalesce(m.invaller_until, '') ELSE '' END, m.invaller_after FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
 		WHERE m.workspace_id = ? AND m.removed_at IS NULL ORDER BY m.id`, workspaceID)
 	if err != nil {
@@ -255,7 +255,7 @@ func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error
 	for rows.Next() {
 		var m Member
 		m.MemberRoles = emptyRoles()
-		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Avatar, &m.Joined, &m.Tier, &m.Minor, &m.InvallerUntil, &m.InvallerAfter); err != nil {
+		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Avatar, &m.Joined, &m.Tier, &m.InvallerUntil, &m.InvallerAfter); err != nil {
 			rows.Close()
 			return nil, err
 		}

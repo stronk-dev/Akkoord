@@ -27,7 +27,7 @@ func joinWith(t *testing.T, c *client, st *store.Store, ws int64, name string) i
 	if err != nil {
 		t.Fatal(err)
 	}
-	return c.do("POST", "/api/join", map[string]string{"token": tok, "name": name}, nil)
+	return c.do("POST", "/api/join", map[string]any{"token": tok, "name": name, "age16": true}, nil)
 }
 
 func slugOf(t *testing.T, st *store.Store, ws int64) string {
@@ -87,7 +87,7 @@ func TestJoinSecondBandSignedIn(t *testing.T) {
 	// Signed out the person's name in another band can clash: the warning stays for strangers.
 	g := newClient(t, ts.URL)
 	tok, _ := st.CreateSetup(ctx, w2, time.Hour)
-	if code := g.do("POST", "/api/join", map[string]string{"token": tok, "name": "anna k."}, nil); code != 409 {
+	if code := g.do("POST", "/api/join", map[string]any{"token": tok, "name": "anna k.", "age16": true}, nil); code != 409 {
 		t.Fatalf("stranger with a taken name = %d", code)
 	}
 	// Removed from one band: the other one stays, the device stays signed in.
