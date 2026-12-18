@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Spotify: when linking is refused or the check call fails, the log now carries Spotify's own error message (`spotify=`), so an operator can tell an unregistered user from other refusals. `deploy/machine.sh ADOPT=stems` no longer writes the runtime folder as the join code.
+
 ## v2026.12.18.4 (2026-12-18)
 
 - A home without a band (U09), leaving and withdrawing (U10), Aanhang worden (U21); DESIGN §10.2. The Muzikantkaart, Muzikanten, Prikbord as oneself, the invallerlijst and Gesprekken now depend on the account (`homeRoutes`, tier `thuis`): any live membership but `wacht` (oud-lid, aanhang) keeps them. The Afscheid page links to them; an oud-lid's rail shows Overleg and Scene. `POST /api/band/leave`: aanhang *Niet meer volgen* and *Verzoek intrekken* while waiting (band menu, waiting screen); lids and invallers get 409. With no band left the account stays signed in with an empty home: `ErrNoMembership`, tier `geen`, only `bandlessRoutes` (Ik: account, sign-in, settings, export, delete), and a page on how to get back into a band. The public band page gets *Aanhang worden* (`/aanhang/{slug}`, `GET /api/fan-requests/form`, `POST /api/fan-requests`): proof of work, three per client a day, 20 open per band, signed-out visitors get an account; a lid approves in Band → Leden. Migration `0100_fan_requests` rebuilds `tier_requests` (aanhang allowed, `via`, `note`). Signed out, `POST /api/fan-requests` requires `age16` (it makes an account; 400 `{age16}` before the proof of work), and the form shows the *Ik ben 16 jaar of ouder* tick.
