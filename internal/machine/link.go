@@ -36,6 +36,10 @@ const (
 	PathEnroll  = "/m/v1/enroll"
 	PathControl = "/m/v1/control"
 	PathRenew   = "/m/v1/renew"
+	// Lanes: the jobs lane (claim, source, outputs) and the objects lane
+	// (objects and catalogue), each mounted under its prefix.
+	PathJobs    = "/m/v1/jobs/"
+	PathObjects = "/m/v1/objects/"
 )
 
 // Lifetimes. ClientTTL is the machine certificate, RenewBefore the window

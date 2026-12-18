@@ -75,9 +75,9 @@ runner (`store.LocalRunner`) claims jobs through SQLite leases with one slot; st
 
 ### 4.3 Step 2: the remote runner protocol
 
-Pull-based, over HTTPS to the server; the runner needs no inbound port. Partijen already use a
-subset of it on a private loopback listener (`-stems-listen`, `-stems-token-file`,
-`cmd/akkoord-stems`: claim, source, heartbeat, yield, complete, fail; STEMS.md). Remote server,
+Pull-based, over HTTPS to the server; the runner needs no inbound port. Operator machines already use a
+subset of it over the machine link (`-machines-listen`, mutual TLS, `/m/v1/jobs/`,
+`internal/procworker`: claim, source, heartbeat, yield, complete, fail; STEMS.md, DESIGN §9). Remote server,
 band and personal runners (T2/T3) are not built.
 
 | Step | Request | Notes |
@@ -129,7 +129,7 @@ band and personal runners (T2/T3) are not built.
 ## 5. Storage nodes
 
 Recording originals use `internal/recstore` with local storage, one operator-configured S3
-target or the private storage worker (deploy/storage/README.md); placement policy, read-back
+target or a linked machine with the duty Opnames bewaren (deploy/machine/README.md); placement policy, read-back
 verification, per-band overrides and retirement are in DESIGN §9. Photos and videos use local
 `mediaStorage`. Derived files stay local as a cache. `-media-url` serves media from a separate
 origin with HMAC-signed short-lived links after the visibility check. Band-owned storage
@@ -324,8 +324,9 @@ Steps 1–4 now run on one node. Federation remains off by default.
    band-to-node map, the global/cell boundary for the §6.2 features; still one node.
 4. Storage: the storage interface for recordings, then the placement policy with local and
    `s3` targets, copies and verification. On 17 Dec the operator approved a dedicated
-   [private storage worker](../deploy/storage/README.md) as an alternative remote target.
-   Only that worker initiates the connection. Scope covers recording originals, Partijen, session media originals (M01) and,
+   private storage worker as an alternative remote target; since 18 Dec it is a
+   [linked machine](../deploy/machine/README.md) with the duty Opnames bewaren.
+   Only the machine initiates the connection. Scope covers recording originals, Partijen, session media originals (M01) and,
    separately opted in on the worker host, the catalogue index (DESIGN §9).
    The operator selects placement in Akkoord for the server or band. It applies equally to
    private and shared rounds. Akkoord encrypts before sending by default and always checks

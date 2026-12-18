@@ -2,24 +2,22 @@ package server
 
 import (
 	"bytes"
-	"context"
-	"crypto/rand"
-	"encoding/json"
 	"errors"
-	"net"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/machine"
+	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/vaultdisk"
-	"github.com/stronk-dev/akkoord/internal/vaultlink"
-	"github.com/stronk-dev/akkoord/internal/vaulttest"
 )
 
+// A machine that holds recordings, over the real machine link: nothing is
+// stored there before the duty, copies and Partijen go there after it,
+// fallback reads work, and revocation leaves the local originals playable.
 func TestPrivateStorageWorker(t *testing.T) {
 	ctx := t.Context()
 	check := func(err error) {
@@ -29,44 +27,39 @@ func TestPrivateStorageWorker(t *testing.T) {
 		}
 	}
 	t.Setenv("AKKOORD_S3_ENDPOINT", "")
-	root, local := t.TempDir(), t.TempDir()
-	check(os.Chmod(root, 0700))
-	app, worker, _ := vaulttest.Certificates(t)
-	addr, err := net.Listen("tcp", "127.0.0.1:0")
-	check(err)
-	cfg := vaultlink.Config{ID: "c87c205d0cd752c105b58b7e85330a6c", Listen: addr.Addr().String(), PeerIP: "127.0.0.1", CacheMiB: 4, ActiveKey: "one", Enabled: true}
-	check(addr.Close())
-	config, err := json.Marshal(cfg)
-	check(err)
-	check(os.WriteFile(filepath.Join(app, "config.json"), config, 0600))
-	check(os.Mkdir(filepath.Join(app, "runtime"), 0700))
-	check(os.Mkdir(filepath.Join(app, "keys"), 0700))
-	for _, name := range []string{"integrity", "one"} {
-		key := make([]byte, 32)
-		rand.Read(key)
-		check(os.WriteFile(filepath.Join(app, "keys", name+".key"), key, 0600))
+	local, app := t.TempDir(), t.TempDir()
+	r := machineSetup(t, WithRecordings(local, 8<<20), WithFakeParts(true), func(s *server) { s.fakeDelay = time.Millisecond }, WithStorageWorker(app))
+	ts := r.ts
+	s := r.link.s
+	if s.vault.storage == nil || s.vault.cfg.ID == "" || !s.vault.cfg.Enabled || s.vault.cfg.ActiveKey == "" {
+		t.Fatalf("storage settings not made: %+v", s.vault.cfg)
 	}
-	diskCfg := vaultdisk.Config{Root: root, ID: cfg.ID, Budget: 32 << 20}
-	check(vaultdisk.Init(diskCfg))
+	for _, name := range []string{"integrity", s.vault.cfg.ActiveKey} {
+		if fi, err := os.Stat(filepath.Join(app, "keys", name+".key")); err != nil || fi.Mode().Perm() != 0o600 || fi.Size() != 32 {
+			t.Fatalf("key %s: %v", name, err)
+		}
+	}
+	dir := t.TempDir()
+	root := filepath.Join(dir, "pool")
+	lanes := &machine.Lanes{Store: machine.StoreConfig{Root: root, BudgetMiB: 32}}
+	_, enrolled := r.startWith(r.code("kelder"), dir, func(c *machine.Config) { c.Store = root; c.Lanes = lanes.Run })
+	mid := <-enrolled
+	r.until("pool offered", func() bool { return strings.Contains(string(r.machine(mid).Offers), `"recordings"`) })
+	// No duty yet: no store, and the objects lane refuses the machine.
+	time.Sleep(200 * time.Millisecond)
+	if _, err := os.Stat(filepath.Join(root, ".akkoord-vault")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("store made without the duty", err)
+	}
+	if s.vaultReport().Connected || r.link.hub(mid) != nil {
+		t.Fatal("objects lane open without the duty")
+	}
+	m := r.machine(mid)
+	want(t, r.ad.do("PUT", "/api/admin/machines/"+mid+"/duties", map[string]any{"subject": "class:catalogue", "on": true, "rev": m.Rev}, nil), 409)
+	want(t, r.ad.do("PUT", "/api/admin/machines/"+mid+"/duties", map[string]any{"subject": "class:recordings", "on": true, "rev": m.Rev + 9}, nil), 409)
+	want(t, r.ad.do("PUT", "/api/admin/machines/"+mid+"/duties", map[string]any{"subject": "class:recordings", "on": true, "rev": m.Rev}, nil), 200)
+	diskCfg := vaultdisk.Config{Root: root, ID: s.vault.cfg.ID, Budget: 32 << 20}
 	disk, err := vaultdisk.Open(diskCfg)
 	check(err)
-	conn, err := db.Open(ctx, filepath.Join(t.TempDir(), "app.db"))
-	check(err)
-	defer conn.Close()
-	h := New(conn, WithRecordings(local, 8<<20), WithFakeParts(true), func(s *server) { s.fakeDelay = time.Millisecond }, WithStorageWorker(app)).(Handler)
-	defer h.Close()
-	s := h.jobs.s
-	if s.vault.link == nil {
-		t.Fatal("not configured")
-	}
-	ts := httptest.NewServer(h)
-	defer ts.Close()
-	workerCtx, cancel := context.WithCancel(ctx)
-	stopped := make(chan error, 1)
-	go func() {
-		stopped <- vaultlink.Run(workerCtx, worker, vaultlink.WorkerConfig{Server: cfg.Listen, ID: cfg.ID}, disk, nil)
-	}()
-	defer func() { cancel(); check(<-stopped) }()
 	until := func(label string, ok func() bool) {
 		t.Helper()
 		for end := time.Now().Add(8 * time.Second); time.Now().Before(end); {
@@ -75,9 +68,12 @@ func TestPrivateStorageWorker(t *testing.T) {
 			}
 			time.Sleep(20 * time.Millisecond)
 		}
-		t.Fatalf("%s: %+v", label, s.vault.link.Status())
+		t.Fatalf("%s: %+v\n%s", label, s.vaultReport(), r.logs.String())
 	}
-	until("initial inventory", func() bool { return s.vault.link.Status().Ready })
+	until("initial inventory", func() bool { return s.vaultReport().Ready })
+	if fi, err := os.Stat(filepath.Join(root, ".akkoord-vault")); err != nil || !fi.Mode().IsRegular() {
+		t.Fatal("store not marked for this app", err)
+	}
 	ws, err := s.st.CreateWorkspace(ctx, "First")
 	check(err)
 	other, err := s.st.CreateWorkspace(ctx, "Other")
@@ -90,10 +86,7 @@ func TestPrivateStorageWorker(t *testing.T) {
 	want(t, peer.do("GET", admin, nil, nil), 404)
 	want(t, owner.do("POST", "/storage/v1/poll", nil, nil), 404)
 	code, report, _ := owner.raw("GET", admin, nil, nil)
-	if !bytes.Contains(report, []byte(`"fingerprint":"`)) || !bytes.Contains(report, []byte(`"worker_expires":`)) {
-		t.Fatal("missing TLS trust report")
-	}
-	if code != 200 || !bytes.Contains(report, []byte(`"ready":true`)) || bytes.Contains(report, []byte(cfg.ID)) || bytes.Contains(report, []byte(cfg.Listen)) {
+	if code != 200 || !bytes.Contains(report, []byte(`"ready":true`)) || !bytes.Contains(report, []byte(`"name":"kelder"`)) || bytes.Contains(report, []byte(s.vault.cfg.ID)) || bytes.Contains(report, []byte(dir)) {
 		t.Fatalf("admin status %d %s", code, report)
 	}
 	set := func(policy string, status int) {
@@ -216,20 +209,32 @@ func TestPrivateStorageWorker(t *testing.T) {
 		t.Fatalf("worker retained copies after return to local: %d", len(keys))
 	}
 
-	const revoke = "/api/admin/storage/revoke"
-	session := map[string]any{"session": s.vault.session}
-	want(t, peer.do("POST", revoke, session, nil), 404)
-	want(t, owner.do("POST", revoke, map[string]any{"session": "stale"}, nil), 409)
-	want(t, owner.do("POST", revoke, session, nil), 204)
-	if !s.vaultReport().Revoked || s.vaultReport().Connected {
-		t.Fatal("revocation not active")
+	// Copies kept on the machine pin the duty; local only frees it.
+	want(t, owner.do("PUT", admin, map[string]any{"band": 0, "policy": "local+s3", "session": s.vault.session}, nil), 200)
+	m = r.machine(mid)
+	var refused map[string]any
+	want(t, r.ad.do("PUT", "/api/admin/machines/"+mid+"/duties", map[string]any{"subject": "class:recordings", "on": false, "rev": m.Rev}, &refused), 409)
+	if refused["reason"] != "in_use" {
+		t.Fatalf("removal while in use: %v", refused)
 	}
-	if _, err = s.remote.List(ctx); err == nil {
-		t.Fatal("storage still connected")
+	var retire struct{ Blockers []string }
+	want(t, r.ad.do("GET", "/api/admin/machines/"+mid+"/retire", nil, &retire), 200)
+	if len(retire.Blockers) != 1 || retire.Blockers[0] != "recordings" {
+		t.Fatalf("retire blockers: %+v", retire)
+	}
+	want(t, r.ad.do("POST", "/api/admin/machines/"+mid+"/retire", map[string]any{"rev": m.Rev}, nil), 409)
+	want(t, owner.do("PUT", admin, map[string]any{"band": 0, "policy": "local", "session": s.vault.session}, nil), 200)
+
+	// Emergency revocation: the lane closes, the duty goes back to this
+	// server, and local originals still play.
+	want(t, peer.do("POST", "/api/admin/machines/"+mid+"/revoke", map[string]any{}, nil), 404)
+	want(t, r.ad.do("POST", "/api/admin/machines/"+mid+"/revoke", map[string]any{}, nil), 204)
+	until("lane closed", func() bool { v := s.vaultReport(); return v.Machine == "" && !v.Connected })
+	if _, err = s.remote.List(ctx); !errors.Is(err, recstore.ErrUnavailable) {
+		t.Fatal("storage still connected", err)
+	}
+	if r.link.hub(mid) != nil || s.classHolder("recordings") != "" {
+		t.Fatal("revoked machine still holds recordings")
 	}
 	read(owner, "/audio", 206)
-	stoppedService := &vaultService{dir: app}
-	if err = s.configureVault(stoppedService); err != nil || !stoppedService.revoked.Load() || stoppedService.link != nil {
-		t.Fatal("revocation lost on restart")
-	}
 }

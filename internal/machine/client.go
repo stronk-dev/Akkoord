@@ -34,6 +34,14 @@ type Config struct {
 	Probe     Probe
 	Version   string
 
+	// Lanes runs the duties the app assigns; Run restarts it when they
+	// change and stops it when the app refuses the machine. nil: the
+	// machine only heartbeats.
+	Lanes func(ctx context.Context, a Assignment)
+	// EnrollOnly stops after a successful enrollment (the deploy tooling
+	// enrolls before it starts the service).
+	EnrollOnly bool
+
 	Log *slog.Logger
 	// Tests: the clock, the heartbeat period and a fixed processing report.
 	Now        func() time.Time
@@ -56,6 +64,7 @@ type state struct {
 	addrs []netip.AddrPort
 	mu    sync.Mutex
 	cert  *tls.Certificate
+	live  netip.AddrPort // the address that answered last
 }
 
 var (
@@ -98,6 +107,8 @@ func Run(ctx context.Context, cfg Config) error {
 	cfg.log().Info("machine self-check", "kinds", strings.Join(proc.Kinds, ","))
 	waiting, refused := false, false
 	backoff := time.Second
+	lanes := &laneRunner{run: cfg.Lanes}
+	defer lanes.stop()
 	for ctx.Err() == nil {
 		st, err := loadState(cfg.StateDir)
 		if st != nil {
@@ -118,6 +129,9 @@ func Run(ctx context.Context, cfg Config) error {
 				if cfg.Enrolled != nil {
 					cfg.Enrolled(st.ID)
 				}
+				if cfg.EnrollOnly {
+					return nil
+				}
 			} else {
 				cfg.log().Warn("machine enrollment failed: check that the join code is current and unused", "err", err)
 				if st == nil || refused {
@@ -134,11 +148,16 @@ func Run(ctx context.Context, cfg Config) error {
 			sleep(ctx, 5*time.Second)
 			continue
 		}
-		err = cfg.link(ctx, st, proc)
+		if cfg.EnrollOnly {
+			return nil // already enrolled
+		}
+		err = cfg.link(ctx, st, proc, lanes)
 		switch {
 		case ctx.Err() != nil:
 		case errors.Is(err, errRefused):
 			cfg.log().Warn("machine access refused: revoked in Beheer or replaced; enroll again with a new join code")
+			// Nothing runs for an app that no longer knows this machine.
+			lanes.stop()
 			refused = true
 		default:
 			cfg.log().Warn("machine link down", "err", err)
@@ -238,6 +257,9 @@ func (st *state) post(ctx context.Context, hc *http.Client, path string, in, out
 		case res.StatusCode != http.StatusOK:
 			return fmt.Errorf("machine link: %s answered %d", path, res.StatusCode)
 		}
+		st.mu.Lock()
+		st.live = a
+		st.mu.Unlock()
 		return json.Unmarshal(b, out)
 	}
 	return last
@@ -294,8 +316,9 @@ func pool1(c *x509.Certificate) *x509.CertPool {
 }
 
 // link heartbeats until an error; it renews the certificate when the app
-// says so or fewer than RenewBefore remain.
-func (c *Config) link(ctx context.Context, st *state, proc *Processing) error {
+// says so or fewer than RenewBefore remain, and keeps the lanes on the
+// duties of the last reply.
+func (c *Config) link(ctx context.Context, st *state, proc *Processing, lanes *laneRunner) error {
 	hc := st.client(true)
 	defer hc.CloseIdleConnections()
 	announced := false
@@ -310,6 +333,10 @@ func (c *Config) link(ctx context.Context, st *state, proc *Processing) error {
 			c.log().Info("machine linked", "name", rep.Name, "id", rep.ID)
 			announced = true
 		}
+		st.mu.Lock()
+		base := "https://" + st.live.String()
+		st.mu.Unlock()
+		lanes.set(ctx, Assignment{ID: st.ID, Duties: rep.Duties, Vault: rep.Vault, Base: base, Client: st.laneClient})
 		st.mu.Lock()
 		left := st.cert.Leaf.NotAfter.Sub(c.now())
 		st.mu.Unlock()
@@ -326,6 +353,54 @@ func (c *Config) link(ctx context.Context, st *state, proc *Processing) error {
 		case <-t.C:
 		}
 	}
+}
+
+// laneClient is an HTTPS client with the machine's certificate for a lane;
+// timeout 0 leaves transfers unbounded (the lanes bound their own calls).
+func (st *state) laneClient(timeout time.Duration) *http.Client {
+	hc := st.client(true)
+	hc.Timeout = timeout
+	if tr, ok := hc.Transport.(*http.Transport); ok {
+		tr.ResponseHeaderTimeout = 30 * time.Minute
+		tr.MaxIdleConnsPerHost = 4
+	}
+	return hc
+}
+
+// laneRunner keeps one Lanes run going for the current assignment.
+type laneRunner struct {
+	run    func(context.Context, Assignment)
+	key    string
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+func (l *laneRunner) set(ctx context.Context, a Assignment) {
+	if l.run == nil || a.key() == l.key && l.cancel != nil {
+		return
+	}
+	l.stop()
+	l.key = a.key()
+	if len(a.Duties) == 0 {
+		return
+	}
+	lctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	done := make(chan struct{})
+	l.cancel, l.done = cancel, done
+	go func() {
+		defer close(done)
+		l.run(lctx, a)
+	}()
+}
+
+// stop ends the current run and waits for it.
+func (l *laneRunner) stop() {
+	if l.cancel != nil {
+		l.cancel()
+		<-l.done
+		l.cancel, l.done = nil, nil
+	}
+	l.key = ""
 }
 
 func (c *Config) renew(ctx context.Context, st *state, hc *http.Client) error {

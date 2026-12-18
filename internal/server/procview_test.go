@@ -194,7 +194,7 @@ func TestMemberRetryRecordingJob(t *testing.T) {
 
 	// Placed only on the processing worker while none is connected: the
 	// step waits, held, without a number.
-	if _, err := st.DB.Exec(`UPDATE job_placement SET mode='worker' WHERE kind='proxy'`); err != nil {
+	if _, err := st.DB.Exec(`UPDATE placement SET mode='worker' WHERE subject='job:proxy'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.DB.Exec(`UPDATE jobs SET state='failed' WHERE recording_id=? AND kind='proxy'`, rec.ID); err != nil {

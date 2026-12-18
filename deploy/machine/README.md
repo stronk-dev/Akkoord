@@ -1,0 +1,139 @@
+# Machines
+
+[Service roles and deployment troubleshooting](../ROLES.md) ·
+[Partijen runtime](../stems/README.md) · DESIGN §9 · TOPOLOGY §11
+
+A machine is an operator-owned host that runs the same Akkoord release in
+machine mode (`akkoord machine`). It enrolls once with a single-use join
+code and from then on dials the app's private machine listener over mutual
+TLS 1.3. The app never connects to a machine and there is no public
+receiver. Everything works without machines; they add room and speed.
+
+A machine **offers** what it can: the folders its host gave it (`-store`
+for recordings, `-catalogue` for the catalogue index) and the processing
+kinds its self-check passed (ffmpeg and ffprobe for the waveform, listening
+copy and renders; the Python runtime and verified models for Partijen).
+`-kinds` narrows the offer. It **does** nothing until an admin gives it
+duties in Beheer → Machines → Gekoppelde machines (or
+`akkoord admin machine duty`):
+
+| Duty | Subject | Who may hold it |
+|---|---|---|
+| Opnames bewaren | `class:recordings` | one machine |
+| Catalogus | `class:catalogue` | one machine |
+| Partijen maken, Golfvorm maken, … | `job:parts`, `job:peaks`, `job:proxy`, `job:short`, `job:chapter`, `job:publish` | any number of machines |
+
+A job duty makes that kind automatic: a machine with the duty takes it,
+this server takes over after the fallback delay (Wat draait waar). Partijen
+run only on machines. Recordings move to a machine only through the storage
+policy in Wat staat waar; the catalogue moves only after Naar de
+opslagmachine. A machine opens its store or catalogue only while it holds
+that duty, so no folder is written before you choose.
+
+## Adding a machine
+
+On the app host, open the machine listener on an address the machine can
+reach. Deploy defaults it to loopback (`127.0.0.1:42090`), enough for a
+machine on the app host itself. For another host, set a private address in
+the app's environment, never a public one, and keep it off the proxy:
+
+```sh
+# /etc/akkoord/env or the unit's drop-in
+AKKOORD_MACHINES_LISTEN=127.0.0.1:42090,10.0.0.2:42090
+```
+
+Then, from this checkout:
+
+```sh
+make machine HOST=user@kelder NAME=kelder STORE=/srv/akkoord CATALOGUE=/srv/catalogus
+make machine HOST=user@kelder ACTION=status
+```
+
+It builds the binary here, installs `/opt/akkoord-machine/akkoord` and
+`akkoord-machine.service`, asks the app host for a code (by the installed
+app binary's path) and passes it over SSH stdin. Or create a code in
+Beheer → Machines → Machine toevoegen and pass `CODE=AKM1-…`. Then tick the
+duties in Beheer → Machines. `ACTION=plan` shows what install or upgrade
+would change. `ACTION=upgrade` installs a new binary with the same link.
+`ACTION=uninstall` keeps folders and state unless `PURGE=yes`.
+
+Host limits: `STORE_MOUNT` (the mount the store must stay on),
+`STORE_BACKING` (its devices), `STORE_BUDGET_MIB`, `CATALOGUE_BUDGET_MIB`,
+`DEVICES` (Partijen: `cpu`, `cuda` or GPU indices). A processing machine
+with a GPU needs the [Partijen runtime](../stems/README.md) installed first.
+
+## Moving from the old workers
+
+The old storage worker (`akkoord-storage`, its own TLS listener and pairing)
+and the old Partijen worker (`akkoord-stems` on a loopback listener with a
+token) are retired. The app no longer opens their listeners: once it runs
+this release, both stop until they are taken over. Do it in one sitting:
+
+1. `make deploy` the app. It keeps `AKKOORD_STORAGE_DIR` (the old
+   `/etc/akkoord-storage` drop-in): that folder holds the storage keys and
+   the vault id, so stored objects stay readable. Do not remove it. Set
+   `AKKOORD_MACHINES_LISTEN` to include the private address the storage host
+   used to reach (the old storage listener address works once its old port
+   is free; any free private port is fine).
+2. Storage host:
+
+   ```sh
+   make machine HOST=user@kelder ACTION=plan ADOPT=storage
+   make machine HOST=user@kelder ADOPT=storage
+   ```
+
+   This reads the old worker's settings on the host (store folder, mount,
+   backing devices, budgets, catalogue folder), stops and disables
+   `akkoord-storage`, hands its folders to the machine and enrolls it. It
+   then gives the machine `class:recordings` (and `class:catalogue` when the
+   old worker had a catalogue folder). The objects stay where they are; the
+   old settings stay on disk for a rollback.
+3. Partijen (on the app host or a GPU host):
+
+   ```sh
+   make machine HOST=user@app ADOPT=stems
+   ```
+
+   This reuses the installed runtime (`/opt/akkoord-stems`: Python
+   environment, verified models, device choice), stops and disables
+   `akkoord-stems`, removes the app's old listener drop-in and token, and
+   gives the machine `job:parts`. Other kinds the machine offers can be
+   ticked in Beheer.
+4. Check Beheer → Machines: both machines Verbonden, the storage card
+   names the machine, Wat draait waar names it for Partijen, and the queue
+   in Verwerking drains.
+
+`make deploy` (role `machines`) upgrades every host listed in
+`MACHINE_HOSTS` in `deploy/deploy.env`. After `make stems ACTION=update`
+changes the runtime, run `make machine HOST=… ACTION=upgrade ADOPT=stems`
+so the machine points at the new release.
+
+Rollback within the same sitting: deploy the previous app release, then
+`make storage ACTION=rollback` / `make stems ACTION=resume` from the
+previous checkout. The old services, settings and keys are left in place
+until you remove them.
+
+## Pausing, retiring and revoking
+
+- **Taking a duty away** (untick it, or `akkoord admin machine duty -name
+  kelder -remove job:parts`) stops new work for that kind; a running job
+  finishes. `class:recordings` cannot be taken away while recordings or
+  Partijen live on the machine (move them back first with the storage
+  policy); `class:catalogue` not while it serves the catalogue.
+- **Uitfaseren** in Beheer checks that nothing is left on the machine and
+  then closes its link.
+- **Toegang intrekken** is for emergencies: the link closes at once, the
+  machine stops, and its duties return to this server. Recordings it held
+  become unreachable until another machine with the same store takes over
+  (a new enrollment), and a catalogue it served switches off until an
+  admin chooses again.
+
+## What a machine sees
+
+Opaque, by default encrypted objects with their checksums (Opnames
+bewaren); the catalogue datasets from the fixed hosts and the typed search
+terms (Catalogus); a job's source audio and recipe, only in its private
+job workspace, and the outputs it returns (processing). Never song text,
+lyrics, member or band data, names or titles, and no database. Its key never
+leaves the machine; join codes are single use and stored only as a hash.
+Never paste a join code, key or certificate into logs or issues.

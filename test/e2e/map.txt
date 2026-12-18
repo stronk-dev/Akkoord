@@ -72,10 +72,12 @@ test/*.ts                       NONE
 web/dist/**                     NONE
 internal/catalog/build.py       NONE
 tools/stems/**                  partijen jobs
-cmd/akkoord-stems/**            partijen jobs workerjobs
+internal/procworker/**          partijen jobs workerjobs
 internal/stemload/**            jobs workerjobs
 internal/server/stems.go        partijen jobs workerjobs machines
-internal/machine/**             machinelink
+internal/machine/**             machinelink workerjobs
+internal/server/machinelanes.go machinelink machines workerjobs jobs catworker
+test/e2e/fakemachine.mjs        jobs machines
 internal/server/machines.go     machinelink machines
 internal/store/machines.go      machinelink
 web/src/app/adminmachines.ts    machinelink machines
@@ -379,7 +381,6 @@ internal/store/worker_storage.go jobs recordings datarights partijen
 internal/vaultlink/*.go         jobs recordings partijen catworker
 internal/vaultdisk/*.go         jobs recordings partijen
 internal/vaultcodec/*.go        jobs recordings partijen
-cmd/akkoord-storage/*.go        jobs recordings partijen catworker
 internal/store/placement.go     jobs recordings datarights partijen
 internal/server/jobrunner.go    jobs workerjobs recordings recnoff recedit recformats photos partijen procview
 internal/store/jobs.go           jobs workerjobs recordings recnoff recedit recformats photos partijen plans procview bestanden
@@ -401,7 +402,7 @@ internal/server/procview.go     procview recordings photos bestanden
 internal/server/procview_test.go NONE
 web/src/app/work.ts             procview recordings photos
 web/src/app/work.test.ts        NONE
-internal/store/jobplacement.go  workerjobs jobs machines bestanden
+internal/store/jobplacement.go  workerjobs jobs machines bestanden machinelink procview
 internal/store/jobplacement_test.go NONE
 internal/server/diskfree_*.go   recordings photos songrecs
 internal/server/media*.go       photos recordings songrecs
