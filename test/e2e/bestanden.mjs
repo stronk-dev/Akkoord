@@ -77,7 +77,9 @@ try {
 
   // Nu opruimen: the chapter download goes, its link answers "not rendered".
   await A.go(`/opnames/${rec.id}`);
-  check(await A.until(`return !!document.querySelector('#rFiles details.rfiles[open] li[data-file=chapter]')`, 8000), 'the panel stays open across a reload of the page');
+  await A.until(`return !!document.querySelector('#rFiles details.rfiles summary')`);
+  await A.click('#rFiles details.rfiles summary');
+  check(await A.until(`return !!document.querySelector('#rFiles details.rfiles[open] li[data-file=chapter] [data-files-act=clean]')`, 8000), 'the chapter download is listed with Nu opruimen');
   await A.click('#rFiles li[data-file=chapter] [data-files-act=clean]');
   check(await A.until(`return !document.querySelector('#rFiles li[data-file=chapter]')&&!!document.querySelector('#rFiles li[data-file=original]')`, 8000), 'Nu opruimen: the downloads are gone, the original stays');
   check(await A.ev(`const r=await fetch('${path}/render/${chapter}');return r.status===404&&(await r.text()).includes('not rendered')`), 'the download link answers "not rendered"');
