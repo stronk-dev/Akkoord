@@ -145,3 +145,38 @@ func (s *server) adminDeleteKin(w http.ResponseWriter, r *http.Request) {
 	s.accountGone(id, d)
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "bands": len(d.Members)})
 }
+
+// adminDeleteInactive: an admin deletes a long-unused account (Beheer →
+// Mensen → Lang niet gebruikt, store/inactive.go). The same deletion with
+// the same defaults as adminDeleteKin; the server refuses an account that
+// was used within the threshold, and the admin's own.
+func (s *server) adminDeleteInactive(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Confirm string `json:"confirm"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if strings.ToLower(strings.TrimSpace(req.Confirm)) != "verwijderen" {
+		writeErr(w, http.StatusBadRequest, `type "verwijderen"`)
+		return
+	}
+	if id == member(r).Account {
+		writeErr(w, http.StatusConflict, "use Account verwijderen for your own account")
+		return
+	}
+	d, err := s.st.DeleteInactive(r.Context(), s.actor(r), id)
+	if errors.Is(err, store.ErrNotInactive) {
+		writeErr(w, http.StatusConflict, err.Error())
+		return
+	}
+	if !s.deleteErr(w, id, err) {
+		return
+	}
+	s.accountGone(id, d)
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "bands": len(d.Members)})
+}
