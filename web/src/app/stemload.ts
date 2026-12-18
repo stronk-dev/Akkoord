@@ -78,7 +78,7 @@ function row(d:Device, s:StemLoad, open:boolean) {
 }
 
 export function drawStemLoad(el: HTMLElement, s: StemInfo, reload:()=>Promise<StemInfo | null>) {
-  el.innerHTML = `<div class="admrow"><h3>${icon('device')} Partijen</h3><button class="sm">Vernieuwen</button></div><div id="admStemList"></div>`;
+  el.innerHTML = `<div class="admrow"><h3>${icon('wave')} Partijen</h3><button class="sm">Vernieuwen</button></div><div id="admStemList"></div>`;
   const list=el.querySelector<HTMLElement>('#admStemList')!;
   const open=new Set<string>();
   function paint({stems: status, stems_worker:w, stems_queue: q}: StemInfo) {

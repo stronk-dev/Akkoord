@@ -159,6 +159,10 @@ try {
       check(await p.ev(`return [...document.querySelectorAll('#admWorkers,.admcard#${role},#${role} dd,#${role} button')].every(e=>{
         const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1
       })`),sample+' worker card and actions fit at '+w);
+      if(sample==='paused'||sample==='stale')check(await p.ev(`const hint=document.querySelector('#${role} .admworkerhint');
+        return !!hint && getComputedStyle(hint).display==='block' && hint.querySelectorAll('code').length &&
+          [...hint.querySelectorAll('code')].every(c=>c.offsetWidth<=hint.clientWidth) && hint.offsetHeight<120`),
+        sample+' recovery instructions stay together at '+w);
       if(shots)await p.shot(shots+'/workers-'+sample+'-'+w+'.png');
     }
   };
