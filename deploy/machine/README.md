@@ -56,7 +56,9 @@ It builds the binary here, installs `/opt/akkoord-machine/akkoord` and
 app binary's path) and passes it over SSH stdin. Or create a code in
 Beheer → Machines → Machine toevoegen and pass `CODE=AKM1-…`. Then tick the
 duties in Beheer → Machines. `ACTION=plan` shows what install or upgrade
-would change. `ACTION=upgrade` installs a new binary with the same link.
+would change. `ACTION=upgrade` installs a new binary with the same link;
+without folder, kind, device or Partijen settings it keeps the installed
+unit and its flags, so `make deploy` never drops what a machine offers.
 `ACTION=uninstall` keeps folders and state unless `PURGE=yes`.
 
 Host limits: `STORE_MOUNT` (the mount the store must stay on),
