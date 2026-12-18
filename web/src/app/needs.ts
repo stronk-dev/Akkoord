@@ -4,7 +4,7 @@
 // what a member brings in Ik → Mijn profiel, and a shared room's list in
 // Pot. Only the evening's changes are stored. The copied text for the room
 // has counts and kinds, never names.
-import { api, app, esc, tier, owner, toast, copy, modal } from './core.ts';
+import { api, app, esc, tier, full, owner, toast, copy, modal } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { roleIcon } from './roleicon.ts';
@@ -344,6 +344,7 @@ function onProfileClick(e: Event) {
 
 interface BringRole { role: string; usual: boolean; set: boolean; options: { k: string; label: string }[]; brings: string[] }
 export async function showBrings(box: HTMLElement) {
+  if (!full()) { box.innerHTML = ''; return } // only a lid or invaller brings gear to a rehearsal
   const who = owner();
   const r = await api<BringRole[]>('GET', '/api/needs/brings', undefined, true);
   if (!box.isConnected || who !== owner() || !r.ok) return;
