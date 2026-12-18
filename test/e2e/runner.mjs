@@ -116,6 +116,8 @@ const JOBS = {
   wbw:            { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(2), c.direct(2), c.bin, c.db] } },
   pot:            { est: 20,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('De Kraaien'); return [w, k, c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] } },
   versions:       { est: 40,  setup: c => [c.newBand('Versieband')] },
+  // A home without a band: Niet meer volgen, oud-lid home, Aanhang worden (PERSONAS §2.4–2.6).
+  thuis:          { est: 60,  setup: c => [c.newBand('Thuisband'), c.direct(1), c.direct(1), c.newBand('Buurband')] },
   lineup:         { est: 90,  setup: c => [c.newBand('Lijnband'), c.direct(1), c.direct(1), c.direct(1)] },
   tracks:         { est: 40,  setup: c => [c.newBand('Sporenband'), c.newBand('Buurband')] },
   performance:    { est: 21,  setup: c => [c.newBand('Timingband'), c.direct(1)] },

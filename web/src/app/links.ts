@@ -8,7 +8,7 @@ import { refusedText } from './badges.ts';
 
 interface Request { id: number; device: boolean; name: string; check: string; expires: number; tier?: Tier }
 /** A raise to invaller or lid waiting for a second lid (store/tiers.go). */
-export interface Approval { id: number; member: number; name: string; from: Tier; tier: Tier; asked_by?: number; asker?: string; joining?: boolean; kind?: 'tier' | 'one_lid'; at: number; can_decide: boolean; mine: boolean }
+export interface Approval { id: number; member: number; name: string; from: Tier; tier: Tier; asked_by?: number; asker?: string; joining?: boolean; kind?: 'tier' | 'one_lid'; via?: string; note?: string; at: number; can_decide: boolean; mine: boolean }
 let approvalList: Approval[] = [];
 /** The band's "Een tweede lid keurt goed" as last loaded (band.ts sets it). */
 let secondLid = false;
@@ -110,10 +110,13 @@ function renderApprovals(box: HTMLElement | null) {
   if (!box) return;
   const qs = approvalList.filter(q => q.kind !== 'one_lid');
   box.hidden = !qs.length;
+  const page = qs.some(q => q.via === 'page'), raised = qs.some(q => q.via !== 'page');
   changed(box, qs.length ? `<h3>Wacht op goedkeuring</h3>
-    <p class="small">Invaller of lid worden vraagt het akkoord van een tweede lid: niet degene die het vroeg.</p>` + qs.map(q =>
-    `<div class="grant" data-approval="${q.id}"><div><b>${esc(q.name)} ${q.joining ? 'wil erbij als' : 'van ' + esc(TIER_NAME[q.from].toLowerCase()) + ' naar'} ${esc(TIER_NAME[q.tier].toLowerCase())}</b>
-      <span class="small">${q.asker ? 'Gevraagd door ' + (q.mine ? 'jou' : esc(q.asker)) + ' · ' : ''}${esc(TIER_HINT[q.tier])}</span></div>
+    ${raised ? '<p class="small">Invaller of lid worden vraagt het akkoord van een tweede lid: niet degene die het vroeg.</p>' : ''}
+    ${page ? '<p class="small">Via de bandpagina vroegen mensen om aanhang te worden. Eén lid keurt goed of wijst af; ze zien dan optredens, het kanaal Aanhang en opnames voor aanhang, nooit teksten.</p>' : ''}` + qs.map(q =>
+    `<div class="grant" data-approval="${q.id}"${q.via === 'page' ? ' data-page' : ''}><div><b>${esc(q.name)} ${q.via === 'page' ? 'wil aanhang worden' : `${q.joining ? 'wil erbij als' : 'van ' + esc(TIER_NAME[q.from].toLowerCase()) + ' naar'} ${esc(TIER_NAME[q.tier].toLowerCase())}`}</b>
+      ${q.via === 'page' && q.note ? `<span class="small fannote">“${esc(q.note)}”</span>` : ''}
+      <span class="small">${q.via === 'page' ? 'Gevraagd via de bandpagina · ' : q.asker ? 'Gevraagd door ' + (q.mine ? 'jou' : esc(q.asker)) + ' · ' : ''}${esc(TIER_HINT[q.tier])}</span></div>
       <div class="row">${q.can_decide ? `<button class="pri" data-tapprove="${q.id}">Goedkeuren</button><button data-treject="${q.id}">Afwijzen</button>`
         : q.mine ? `<span class="small">Wacht op een ander lid.</span><button data-treject="${q.id}">Intrekken</button>` : '<span class="small">Wacht op een ander lid.</span>'}</div></div>`).join('') : '');
 }

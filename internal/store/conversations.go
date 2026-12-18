@@ -79,7 +79,7 @@ func TierSees(scope, tier string) bool {
 	case ScopePlein:
 		return Full(tier) || tier == TierAanhang // and then the plein's audience (CanSeeConversation)
 	case ScopeDirect:
-		return Full(tier) || tier == TierAanhang // the person's own, in any band they are in (not while waiting)
+		return Full(tier) || tier == TierAanhang || tier == TierOudLid // the person's own, in any band they are in (not while waiting; a former member keeps it: store/home.go)
 	}
 	return false
 }

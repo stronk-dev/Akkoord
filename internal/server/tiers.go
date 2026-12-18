@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -31,7 +32,17 @@ import (
 //     oudLidRoutes: the afscheidsmap (their own recordings and photos, when
 //     the band left it open: store.CanSee and sees check that), the
 //     Bandafspraken, and of a resting band the Kroniek and Wekken.
+////   - the home (store/home.go): homeRoutes are the account's, not the
+//     band's: the Muzikantkaart, the Prikbord, the person's side of the
+//     invallerlijst and Gesprekken. Lid and invaller reach them as before;
+//     anyone else whose account has a home (a live membership that is not
+//     waiting, in any band) reaches them as the person (store.TierHome, no
+//     band: homeMember), so aanhang and a former member keep them. A route
+//     of a conversation or message passes only for the account's own
+//     Gesprek. Someone only waiting gets none of it.
 //
+//	POST /api/band/leave                 aanhang: Niet meer volgen; wacht: Verzoek intrekken → {signed_out}
+
 //	GET  /api/approvals                 open tier requests (a lid: the band's; else: my own)
 //	POST /api/approvals/{id}  {approve}  lid other than the asker; the asker may withdraw
 //	PUT  /api/members/{id}/tier {tier}   lid; a raise may answer 202 {pending: true}
@@ -73,6 +84,28 @@ var personalRoutes = []string{
 	"GET /api/account/export", "GET /api/account/delete", "POST /api/account/delete", "POST /api/problems",
 	// Moment cards (moments.go): the person's own switch and their own cards' state.
 	"GET /api/me/momenten", "PUT /api/me/momenten", "POST /api/momenten/done",
+	// Leaving as aanhang, or withdrawing a wait (leaveBand); the handler refuses other tiers.
+	"POST /api/band/leave",
+}
+
+// homeRoutes: the account's own scene tools (see the top of this file).
+// Each handler acts for the person: nothing of the open band is reachable
+// through them for TierHome (no band posts, no Interesse, no spaces).
+var homeRoutes = []string{
+	// The Muzikantkaart (bandpage.go).
+	"GET /api/me/muzikantkaart", "PUT /api/me/muzikantkaart", "GET /api/muzikanten", "GET /api/muzikanten/{id}/photo",
+	// The Prikbord (prikbord.go): the person's side (prikMay refuses band actions).
+	"GET /api/prikbord", "GET /api/prikbord/mine", "GET /api/prikbord/{id}", "POST /api/prikbord", "PUT /api/prikbord/{id}",
+	"POST /api/prikbord/{id}/renew", "POST /api/prikbord/{id}/close", "POST /api/prikbord/{id}/react", "DELETE /api/prikbord/{id}/react",
+	"POST /api/prikbord/{id}/interest/{iid}",
+	"GET /api/prikbord-searches", "POST /api/prikbord-searches", "PUT /api/prikbord-searches/{id}", "DELETE /api/prikbord-searches/{id}",
+	// The invallerlijst (invaller.go): the opt-in and the questions I was asked.
+	"GET /api/me/invaller", "PUT /api/me/invaller", "GET /api/invaller/vragen", "POST /api/invaller/vragen/{id}",
+	// Gesprekken (gesprekken.go): the list, and a conversation or message
+	// only of the account's own Gesprek (homeConv).
+	"GET /api/gesprekken",
+	"GET /api/convs/{id}", "GET /api/convs/{id}/messages", "GET /api/convs/{id}/people", "POST /api/convs/{id}/seen", "POST /api/convs/{id}/messages",
+	"GET /api/messages/{id}", "PUT /api/messages/{id}", "DELETE /api/messages/{id}", "POST /api/messages/{id}/reactions",
 }
 
 // aanhangRoutes: what aanhang may call besides personalRoutes. Every one of
@@ -173,7 +206,29 @@ var (
 	aanhangGate = gateMux(personalRoutes, adminRoutes, mediatorRoutes, aanhangRoutes)
 	lidGate     = gateMux(lidOnly)
 	oudLidGate  = gateMux(personalRoutes, adminRoutes, mediatorRoutes, oudLidRoutes)
+	homeGate    = gateMux(homeRoutes)
 )
+
+// homeMember: m's tier refused r; when r is a home route and m's account
+// has a home, the request goes on as the person (TierHome, no band). A
+// conversation or message route passes only for the account's own Gesprek.
+func (s *server) homeMember(r *http.Request, m store.Member) (store.Member, bool) {
+	_, pat := homeGate.Handler(r)
+	if pat == "" || !s.st.HasHome(r.Context(), m.Account) {
+		return m, false
+	}
+	if msg := strings.Contains(pat, "/api/messages/"); msg || strings.Contains(pat, "/api/convs/") {
+		conv, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if msg {
+			conv = s.st.MessageConv(r.Context(), conv)
+		}
+		if conv <= 0 || !s.st.IsDirectOf(r.Context(), conv, m.Account) {
+			return m, false
+		}
+	}
+	m.Tier, m.Workspace = store.TierHome, store.Workspace{}
+	return m, true
+}
 
 func gateHas(mux *http.ServeMux, r *http.Request) bool {
 	_, pat := mux.Handler(r)
@@ -225,6 +280,28 @@ func liveFor(tier string, ev liveEvent) bool {
 }
 
 // ---------- approvals and tier changes ----------
+
+// leaveBand: Niet meer volgen (aanhang) or Verzoek intrekken (waiting). The
+// person is taken out of this band only; their other bands stay. 409 for
+// lid, invaller and oud-lid (lid and invaller leave through Overdracht).
+func (s *server) leaveBand(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	out, err := s.st.LeaveBand(r.Context(), m)
+	switch {
+	case errors.Is(err, store.ErrNotSelfLeave):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "tier": m.Tier})
+		return
+	case errors.Is(err, store.ErrNotFound):
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	case err != nil:
+		serverErr(w, err)
+		return
+	}
+	s.retier(r, m.ID, true) // their streams close, their other pages refresh their bands, the lids' bells drop the request
+	s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "members"})
+	writeJSON(w, http.StatusOK, map[string]any{"signed_out": out})
+}
 
 func (s *server) listApprovals(w http.ResponseWriter, r *http.Request) {
 	v, err := s.st.TierRequests(r.Context(), member(r))

@@ -326,6 +326,9 @@ export async function showAfscheid() {
     ${rest?.resting ? `<section class="lnbye" id="byeRest"><h3>De band rust</h3><p class="small">Wekken: ${rest.votes.length ? rest.votes.map(esc).join(', ') + ` (${rest.votes.length} van ${rest.need})` : `nog niemand (${rest.need} nodig)`}.</p>
       ${rest.can_vote ? `<div class="row"><button class="pri" id="byeWake"${rest.mine ? ' disabled' : ''}>${icon('play')} ${rest.mine ? 'Je wilt wekken' : 'Band wekken voor een reünie'}</button></div>` : ''}
       <div id="byeKroniek"></div></section>` : ''}
+    <section class="lnbye" id="byeHome"><h3>Je thuis op deze server</h3>
+      <p class="small">Ook zonder band blijven je Muzikantkaart, de invallerlijst, het Prikbord en je gesprekken van jou. Zo vind je een nieuwe band of val je ergens in.</p>
+      <div class="row"><a class="btn pri" href="/ik/muzikantkaart" id="byeCard">${icon('user')} Mijn Muzikantkaart</a><a class="btn" href="/scene/prikbord">${icon('flag')} Prikbord</a><a class="btn" href="/scene/muzikanten">${icon('users')} Muzikanten</a><a class="btn" href="/overleg/inbox">${icon('chat')} Gesprekken</a></div></section>
     <p class="small">Je eigen instellingen en andere bands vind je onder <a href="/ik">Ik</a>.</p>`;
   if (rest?.resting) kroniekPane($('byeKroniek'));
   box.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLButtonElement>('#byeWake'); if (b) wake(b, showAfscheid) };

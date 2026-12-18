@@ -67,7 +67,7 @@ func prikNotices(t *testing.T, c *client) []store.Notice {
 	return out
 }
 
-// Who may do what (docs/DISCOVERY.md): aanhang and wacht read nothing;
+// Who may do what (docs/DISCOVERY.md): aanhang only as the person, wacht nothing;
 // probation reads only; a band post needs a lid of a band ≥ 14 days old; a
 // person post needs the Muzikantkaart; minors place and react nothing; the
 // kinds, commitments and expectations are checked; visibility is recorded.
@@ -83,8 +83,9 @@ func TestPrikbordTrustLevels(t *testing.T) {
 	setTierDB(t, st, inge, store.TierInvaller)
 	setTierDB(t, st, fan, store.TierAanhang)
 
-	// Tiers: aanhang has no prikbord at all.
-	want(t, fan.do("GET", "/api/prikbord", nil, nil), 403)
+	// Tiers: aanhang reads the board as themselves (their home, tiers.go
+	// homeRoutes) and never places for the band.
+	want(t, fan.do("GET", "/api/prikbord", nil, nil), 200)
 	want(t, fan.do("POST", "/api/prikbord", gezocht("basgitaar"), nil), 403)
 
 	// Probation: read only, and the board says why.

@@ -79,6 +79,7 @@ audio{display:block;width:100%;min-width:0;height:44px}
 .names li{display:grid;gap:3px;border-top:1px solid var(--line);padding-top:12px}
 .fans{display:flex;align-items:center;gap:22px;background:#d9ebd9;padding:clamp(22px,3vw,34px);border-radius:16px;margin-block:44px 20px}
 .fans svg{height:42px;width:42px}.fans h2{font-size:22px;margin-bottom:5px}
+.fanact{margin:14px 0 0}.fanbtn{background:var(--ink);color:var(--cream);border-color:var(--ink)}
 .foot{justify-content:space-between;padding-block:12px 34px;font-size:14px;gap:10px 20px}
 .foot a{display:inline-flex;align-items:center;min-height:44px}
 .brand{font-weight:750;display:flex;align-items:center;gap:8px;margin-right:auto}
@@ -120,7 +121,8 @@ audio{display:block;width:100%;min-width:0;height:44px}
 </div>{{end}}
 {{if .Names}}<section class="names" id="names"><h2>Wie spelen er</h2><ul>{{range .Names}}<li><b>{{.Name}}</b>{{if .Roles}}<span class="muted">{{range $i, $r := .Roles}}{{if $i}}, {{end}}{{$r}}{{end}}</span>{{end}}</li>{{end}}</ul></section>{{end}}
 <section class="fans" id="aanhang"><svg aria-hidden="true" viewBox="0 0 40 40"><path d="M20 33 5 18C-3 7 12-1 20 10 28-1 43 7 35 18Z"/><path d="M8 19h7l3-6 4 12 3-6h7"/></svg>
-<div><h2>Dichter bij de band</h2><p>Als Aanhang praat je mee, volg je optredens en hoor je opnames die de band met je deelt. Je komt erbij op uitnodiging van de band.</p></div></section>
+<div><h2>Dichter bij de band</h2><p>Als Aanhang praat je mee, volg je optredens en hoor je opnames die de band met je deelt. Vraag het hier: een lid van de band keurt je aanvraag goed.</p>
+<p class="fanact"><a class="btn fanbtn" id="fanJoin" href="/aanhang/{{.Slug}}">Aanhang worden</a></p></div></section>
 </main>
 <footer class="wrap foot"><span class="brand"><img src="/brand/akkoord-logo.svg" alt="">Akkoord</span>
 {{if .Agenda}}<a href="/uitagenda">Uitagenda</a>{{end}}<a href="/privacy">Privacy</a><a href="/" id="login">Muzikant? Log in</a></footer>

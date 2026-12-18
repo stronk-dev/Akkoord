@@ -547,7 +547,7 @@ func (s *Store) ReactToPost(ctx context.Context, v Member, id int64, text string
 		return err
 	}
 	if deliver {
-		who := v.DisplayName + " · " + v.Workspace.Name
+		who := PairLabel(v)
 		for _, a := range s.HostAccounts(ctx, p.Band) {
 			if a != v.Account {
 				s.prikNotice(ctx, a, "reaction", who, p)
@@ -565,7 +565,7 @@ func (s *Store) Reactions(ctx context.Context, v Member, id int64) ([]PostReacti
 	if err != nil || p.Band == 0 {
 		return nil, ErrNotFound
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, coalesce(r.member_id, 0), coalesce(m.display_name || ' · ' || w.name, ''), r.body, r.state, coalesce(r.space_id, 0), coalesce(r.conv_id, 0), r.created_at, r.account_id
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, coalesce(r.member_id, 0), coalesce(CASE WHEN m.tier IN ('lid', 'invaller') THEN m.display_name || ' · ' || w.name ELSE m.display_name END, ''), r.body, r.state, coalesce(r.space_id, 0), coalesce(r.conv_id, 0), r.created_at, r.account_id
 		FROM prikbord_reactions r LEFT JOIN members m ON m.id = r.member_id LEFT JOIN workspaces w ON w.id = m.workspace_id
 		WHERE r.post_id = ? AND r.state IN ('open', 'accepted') ORDER BY r.id`, id)
 	if err != nil {
@@ -817,7 +817,7 @@ func (s *Store) AnswerInterest(ctx context.Context, v Member, id, hat int64, mod
 		hat = v.ID
 	}
 	var ok bool
-	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE id = ? AND account_id = ? AND removed_at IS NULL AND tier IN ('lid', 'invaller'))`, hat, v.Account).Scan(&ok)
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE id = ? AND account_id = ? AND removed_at IS NULL AND tier != 'wacht')`, hat, v.Account).Scan(&ok)
 	if !ok {
 		return Pair{}, ErrBadChoice
 	}

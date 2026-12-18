@@ -94,6 +94,7 @@ type server struct {
 	pwFails backoff
 	// Band aanvragen (bandrequests.go): used challenges, requests per client
 	reqGuard requestGuard
+	fanGuard requestGuard // Aanhang worden (fanrequests.go)
 	// Avond aanvragen (mediation.go): the same guard for the organiser form
 	eveGuard requestGuard
 	// public band pages (publicpage.go): -public-pages=false switches them off
@@ -198,7 +199,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/vandaag", "/sessies", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/ik/wiebetaaldwat", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/band/podiumplan", "/band/podium", "/band/pot", "/band/spullen", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/overleg/band/{id}", "/overleg/plein/{id}", "/overleg/prikbord/{sub}", "/overleg/prikbord/{id}/bewerken", "/overleg/scene/{id}", "/scene", "/scene/{sub}", "/scene/{sub}/{id}", "/scene/prikbord/{id}/bewerken", "/aanvragen", "/avond", "/avond/{code}"} {
+	for _, p := range []string{"/{$}", "/vandaag", "/sessies", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/ik/wiebetaaldwat", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/band/podiumplan", "/band/podium", "/band/pot", "/band/spullen", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/overleg/band/{id}", "/overleg/plein/{id}", "/overleg/prikbord/{sub}", "/overleg/prikbord/{id}/bewerken", "/overleg/scene/{id}", "/scene", "/scene/{sub}", "/scene/{sub}/{id}", "/scene/prikbord/{id}/bewerken", "/aanvragen", "/aanhang/{slug}", "/avond", "/avond/{code}"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Every app page also lives under its band: /b/{slug}/liedjes/12 (docs/BANDS.md).
@@ -266,6 +267,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("POST /api/invites", s.auth(s.createInvite))
 	mux.Handle("GET /api/approvals", s.auth(s.listApprovals))
 	mux.Handle("POST /api/approvals/{id}", s.auth(s.decideApproval))
+	mux.Handle("POST /api/band/leave", s.auth(s.leaveBand))
 	mux.Handle("PUT /api/members/{id}/tier", s.auth(s.setMemberTier))
 	mux.Handle("POST /api/devices", s.auth(s.createDeviceLink))
 	mux.Handle("DELETE /api/members/{id}", s.auth(s.removeMember))
@@ -564,15 +566,20 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		}
 		// Tiers (tiers.go): default deny for aanhang and for someone still
 		// waiting for approval; band management is for lids.
+		// The account's home (tiers.go homeRoutes) stays open to anyone the
+		// server let in, as the person, whatever the open band's tier.
+		home := false
 		if !tierAllows(m.Tier, r) {
-			writeJSON(w, http.StatusForbidden, map[string]any{"error": "not for your tier", "tier": m.Tier})
-			return
+			if m, home = s.homeMember(r, m); !home {
+				writeJSON(w, http.StatusForbidden, map[string]any{"error": "not for your tier", "tier": m.Tier})
+				return
+			}
 		}
 		// A read-only band (paused by the admin, or its plan expired;
 		// admin.go) refuses every change; reads, playback, export and the
 		// person's own things (sign-in, settings, leaving) still work.
 		// A resting band (lineup.go) still takes its wake votes and the directory choice.
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && !gateHas(wachtGate, r) && !gateHas(restGate, r) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !home && !gateHas(wachtGate, r) && !gateHas(restGate, r) {
 			if bs := s.st.BandStatusOf(r.Context(), m.Workspace.ID); bs.State == store.BandReadonly {
 				writeJSON(w, http.StatusForbidden, map[string]any{"error": "this band is read-only", "readonly": true, "reason": bs.Reason, "message": bs.Note})
 				return
@@ -585,7 +592,7 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 		rec := &recorder{ResponseWriter: w}
 		h(rec, r.WithContext(context.WithValue(r.Context(), ctxKey{}, m)))
 		// Tell the rest of the band something changed, so open pages refresh now.
-		if t := topicOf(r.URL.Path); t != "" && rec.status >= 200 && rec.status < 300 {
+		if t := topicOf(r.URL.Path); t != "" && !home && rec.status >= 200 && rec.status < 300 { // home: the person's own, no band to tell
 			if (t == "recordings" || t == "songs") && s.ffEnabled() {
 				s.jobs.signal()
 			}

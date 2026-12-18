@@ -106,7 +106,8 @@ func (s *Store) SaveCard(ctx context.Context, acct int64, c MusicianCard) (Music
 }
 
 // Cards lists the cards that are on, for viewer account acct (theirs marked
-// mine). A ticked band is named only while the person is still in it.
+// mine). A ticked band is named only while the person plays in it (lid or
+// invaller; not as aanhang or oud-lid).
 func (s *Store) Cards(ctx context.Context, acct int64) ([]PublicCard, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT account_id FROM musician_cards WHERE shown = 1 ORDER BY name COLLATE NOCASE, id LIMIT 500`)
 	if err != nil {
@@ -140,7 +141,7 @@ func (s *Store) publicCard(ctx context.Context, acct int64, c MusicianCard, mine
 			ticked[b] = true
 		}
 		for _, b := range bs {
-			if ticked[b.ID] && b.Tier != TierWacht {
+			if ticked[b.ID] && Full(b.Tier) {
 				p.Bands = append(p.Bands, CardBand{ID: b.ID, Name: b.Name})
 			}
 		}
@@ -185,7 +186,7 @@ func (s *Store) cardPhotoMember(ctx context.Context, acct int64) (ws, member int
 	}
 	bs, _ := s.Bands(ctx, acct)
 	for _, b := range bs {
-		if ticked[b.ID] && b.Tier != TierWacht {
+		if ticked[b.ID] && Full(b.Tier) {
 			return b.ID, b.Member // the same order as the bands on the card
 		}
 	}

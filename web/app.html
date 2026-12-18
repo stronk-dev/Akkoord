@@ -1410,6 +1410,7 @@ body[data-tier=aanhang] nav.rail a:is([data-nav=liedjes],[data-nav=setlijsten],[
 body[data-tier=aanhang] nav.rail a:is([data-nav=overleg],[data-nav=scene],[data-nav=opnames],[data-nav=agenda],[data-nav=ik]){display:flex}
 body:is([data-tier=wacht],[data-tier=oud-lid]) nav.rail a{display:none}
 body:is([data-tier=wacht],[data-tier=oud-lid]) nav.rail a[data-nav=ik]{display:flex}
+body[data-tier=oud-lid] nav.rail a:is([data-nav=overleg],[data-nav=scene]){display:flex}
 body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) #railMore{display:none!important}
 body[data-tier]:not([data-tier=lid]) .lidonly{display:none!important}
 body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid]) .fullonly{display:none!important}
@@ -1772,6 +1773,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
   <div class="view" id="vSkel" aria-hidden="true"></div>
   <div class="view" id="vLanding"></div>
   <div class="view" id="vAanvraag"><div class="aqwrap" id="aqWrap"></div></div>
+  <div class="view" id="vFan"><div class="fjwrap" id="fjWrap"></div></div>
   <div class="view" id="vAvond"><div class="avwrap" id="avWrap"></div></div>
   <div class="view" id="vMed"><div class="medwrap" id="medWrap"></div></div>
   <div class="view" id="vBand"><div class="pagewrap"><section id="bBand"></section></div></div>
