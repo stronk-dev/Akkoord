@@ -1,6 +1,6 @@
 //go:build linux || darwin
 
-package procworker
+package main
 
 import (
 	"crypto/sha256"

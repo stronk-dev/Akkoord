@@ -20,8 +20,11 @@ func (s *server) startParts() {
 	if s.fakeParts || s.stems != nil {
 		j := newJobRunner(s)
 		j.kinds = []string{"parts"}
-		j.runner = store.LocalRunner{Store: s.st, ID: "fake-parts", Kinds: j.kinds, Limit: 1, Worker: true}
+		j.runner = store.LocalRunner{Store: s.st, ID: "fake-parts", Kinds: j.kinds, Limit: 1}
 		s.parts = j
+		if s.stems != nil {
+			j.runner = s.stems.runner(s)
+		}
 	}
 	if s.remote == nil {
 		// Without a storage worker we still need to sweep retired local
@@ -47,16 +50,14 @@ func (s *server) startParts() {
 	s.scheduleParts(0)
 	if s.stems != nil {
 		s.stems.start(s)
-	}
-	if s.fakeParts && s.parts != nil {
-		// The test stand-in splits on this server; machines may join in.
+	} else if s.parts != nil {
 		s.parts.wg.Add(1)
 		go s.parts.work()
 	}
 }
 
 func (s *server) partGeneration() int64 {
-	if s.stems != nil && !s.fakeParts {
+	if s.stems != nil {
 		return stemsGeneration
 	}
 	return 1

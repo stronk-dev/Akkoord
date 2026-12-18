@@ -1,6 +1,6 @@
 //go:build linux || darwin
 
-package procworker
+package main
 
 import (
 	"context"
@@ -20,7 +20,14 @@ import (
 	"github.com/stronk-dev/akkoord/internal/stemload"
 )
 
-func TestNoRedirects(t *testing.T) {
+const credential = "fake-token-for-an-isolated-loopback-host"
+
+func TestPrivateTransport(t *testing.T) {
+	for _, addr := range []string{"127.0.0.1:0", "localhost:8080", "0.0.0.0:123", "[::]:443", "https://127.0.0.1:9000", "127.0.0.1:90@external:80"} {
+		if _, err := newClient(addr, credential); err == nil {
+			t.Errorf("accepted %q", addr)
+		}
+	}
 	var redirected atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/private" {
@@ -29,8 +36,11 @@ func TestNoRedirects(t *testing.T) {
 		http.Redirect(w, r, "/private", 307)
 	}))
 	defer srv.Close()
-	c := newClient(srv.URL, nil)
-	if err := c.post(t.Context(), "/status", "", nil, nil); err == nil || redirected.Load() {
+	c, err := newClient(srv.Listener.Addr().String(), credential)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = c.post(t.Context(), "/status", "", nil, nil); err == nil || redirected.Load() {
 		t.Fatal("followed redirect or accepted redirect response")
 	}
 }
@@ -48,15 +58,21 @@ func (m *fakeMonitor) Allow(context.Context, string, bool) bool { m.calls++; ret
 func fixture(t *testing.T, script string, handler http.HandlerFunc) (*runner, *fakeMonitor) {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+credential {
+			t.Error("wrong credential")
+		}
 		if r.URL.Path != "/claim" && r.URL.Path != "/status" && r.URL.Path != "/ready" && r.Header.Get("X-Lease") != "lease" {
 			t.Error("missing lease")
 		}
 		handler(w, r)
 	}))
 	t.Cleanup(srv.Close)
-	c := newClient(srv.URL, nil)
+	c, err := newClient(srv.Listener.Addr().String(), credential)
+	if err != nil {
+		t.Fatal(err)
+	}
 	file := filepath.Join(t.TempDir(), "separator.sh")
-	if err := os.WriteFile(file, []byte("set -eu\n"+script), 0600); err != nil {
+	if err = os.WriteFile(file, []byte("set -eu\n"+script), 0600); err != nil {
 		t.Fatal(err)
 	}
 	m := &fakeMonitor{}
@@ -272,6 +288,9 @@ func TestPinnedWorkspace(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var ready, claimed atomic.Bool
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Authorization") != "Bearer "+credential {
+					t.Error("missing authentication")
+				}
 				switch r.Method + " " + r.URL.Path {
 				case "GET /ready":
 					ready.Store(true)
@@ -290,9 +309,12 @@ func TestPinnedWorkspace(t *testing.T) {
 				}
 			}))
 			defer srv.Close()
-			c := newClient(srv.URL, nil)
+			c, err := newClient(srv.Listener.Addr().String(), credential)
+			if err != nil {
+				t.Fatal(err)
+			}
 			c.workspace = &tc.scope
-			err := c.post(t.Context(), "/claim", "", map[string]bool{"short": true}, &claim{})
+			err = c.post(t.Context(), "/claim", "", map[string]bool{"short": true}, &claim{})
 			if !ready.Load() || claimed.Load() != tc.wantClaim || (err == nil) != tc.ok {
 				t.Fatal(ready.Load(), claimed.Load(), err)
 			}

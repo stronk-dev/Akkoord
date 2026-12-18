@@ -10,58 +10,6 @@
     ]
   },
   {
-    "id": "2026-12-18-machines-taken",
-    "date": "2026-12-18",
-    "title": "Beheer: machines krijgen taken",
-    "items": [
-      "Beheerders: bij elke gekoppelde machine kies je nu wat hij doet: opnames bewaren, de catalogus, Partijen maken, golfvormen, afspeelkopieën en renders. Hij krijgt alleen taken die zijn zelftest doorstond, en doet niets tot jij een vinkje zet.",
-      "Opnames bewaren en de catalogus staan elk op één machine; bewerkingen kunnen op meerdere machines tegelijk, ook op een aparte machine met een videokaart. Wat geen machine doet, doet deze server, zoals altijd.",
-      "Wat draait waar en de kaarten noemen de machine bij naam. Met Uitfaseren controleert Akkoord eerst of er niets meer op staat en koppelt hem dan los; Toegang intrekken blijft voor noodgevallen.",
-      "De oude opslagwerker en Partijenwerker zijn voortaan gewone machines. De beheerder van de server zet ze in één keer over; daarna werken ze zoals voorheen."
-    ]
-  },
-  {
-    "id": "2026-12-18-in-memoriam",
-    "date": "2026-12-18",
-    "title": "In memoriam, en afscheid nemen als je je account verwijdert",
-    "items": [
-      "Als iemand van de band is overleden, kies dan bij die naam onder Band → Leden ‘In memoriam…’. Een tweede lid bevestigt het. Naam, opnames, liedjes en partijen blijven, met een stil teken bij de naam, en de band vraagt die persoon niets meer.",
-      "Was het een vergissing? Op de eigen apparaten van die persoon verschijnt een melding, en daar kan het 30 dagen lang worden teruggedraaid.",
-      "Nabestaanden kunnen de beheerder van de server vragen het account te verwijderen. Wat de persoon voor de band maakte, blijft.",
-      "Account verwijderen neemt nu per band afscheid, net als bij vertrekken: kies per liedje wat er met je inkt gebeurt, en of je naam blijft staan of ‘Oud-lid’ wordt. Je inkt zit ook in Mijn gegevens downloaden."
-    ]
-  },
-  {
-    "id": "2026-12-18-zestien",
-    "date": "2026-12-18",
-    "title": "Akkoord is voor 16 jaar en ouder",
-    "items": [
-      "Wie een account maakt, met een uitnodiging of een bandaanvraag, vinkt aan: Ik ben 16 jaar of ouder. Akkoord bewaart alleen dat je het aanvinkte en wanneer, geen geboortedatum.",
-      "Het vinkje Jonger dan 16 bij Band → Leden is weg, en daarmee alle uitzonderingen: contactverzoeken, de invallerlijst, het Prikbord, Nummers die ik ken, Nog eens samen spelen?, taken en Boekbaar werken voor iedereen hetzelfde.",
-      "Is iemand toch jonger dan 16? Kies bij Melden voor Jonger dan 16. De beheerder kan dat account dan verwijderen; wat die persoon voor de band maakte, blijft bij de band.",
-      "Dit staat in Onze afspraken; het vinkje linkt ernaartoe."
-    ]
-  },
-  {
-    "id": "2026-12-18-invaller-tot",
-    "date": "2026-12-18",
-    "title": "Invaller tot een datum",
-    "items": [
-      "Nodig je iemand uit als invaller, dan kun je meteen een laatste dag kiezen en wat er daarna gebeurt: aanhang (blijft erbij, zonder teksten) of oud-lid (vertrekt, zoals bij Overdracht). Leeg laten mag: dan verandert er niets.",
-      "Al een invaller in de band? Onder Band → Leden zet, verschuift of wist een lid de einddatum bij de naam.",
-      "Drie dagen van tevoren krijgen de invaller en de leden een melding. De dag na de laatste dag speelt de invaller niet meer mee: teksten en setlijsten zijn dan niet meer te openen. De leden krijgen dan een korte melding, bijvoorbeeld ‘Jesse is nu aanhang’."
-    ]
-  },
-  {
-    "id": "2026-12-18-live-per-apparaat",
-    "date": "2026-12-18",
-    "title": "Eén live verbinding per apparaat",
-    "items": [
-      "Heb je Akkoord in meer tabbladen open, dan delen die nu één verbinding met de server. Je band ziet je één keer: op de plek van het tabblad dat zichtbaar is, of waar je het laatst naar keek. Sluit je dat tabblad, dan neemt een ander het ongemerkt over.",
-      "Na een herstart van de server komen open pagina's vanzelf terug, verspreid over een paar seconden in plaats van allemaal tegelijk. Lukt verbinden niet, dan probeert de pagina het later opnieuw, steeds iets minder vaak."
-    ]
-  },
-  {
     "id": "2026-12-18-spotify-koppelen",
     "date": "2026-12-18",
     "title": "Setlijst naar je eigen Spotify",

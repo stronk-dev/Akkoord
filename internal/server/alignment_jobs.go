@@ -33,7 +33,7 @@ func (s *server) alignmentBusy() bool {
 	if s.stems == nil {
 		return false
 	}
-	st := s.stems.status(s)
+	st := s.stems.status()
 	if st == nil {
 		return false
 	}

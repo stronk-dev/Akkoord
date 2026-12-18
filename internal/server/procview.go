@@ -178,7 +178,7 @@ func (s *server) annotate(ctx context.Context, vs []jobView) {
 	if err != nil {
 		return
 	}
-	remote := s.remoteKinds()
+	remote := s.stems.remoteKinds()
 	now := time.Now().UnixMilli()
 	held := map[int64]bool{}
 	in := make([]etaJob, 0, len(active))

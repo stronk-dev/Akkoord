@@ -12,6 +12,7 @@
 // E2E_ALLOW_FLAKY=1 (a script that fails and then passes alone does not fail
 // the run), CHROME (browser binary, as in cdp.mjs).
 import { checkLoad, clean, processes, jobProcess } from './browser-clean.mjs';
+import { randomBytes } from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, createWriteStream, symlinkSync, unlinkSync } from 'node:fs';
 import { tmpdir, availableParallelism } from 'node:os';
@@ -38,10 +39,15 @@ const JOBS = {
   presence:       { est: 75, server: ['-presence-grace', '8s', '-presence-away', '14s'], setup: c => [c.newBand('Hierband'), c.direct(1)] },
   editview:       { est: 30, setup: c => [c.newBand('Bekijkband'), c.direct(1)] },
   play:           { est: 10,  setup: c => [c.newBand('Speelband')] },
-  // The machine link on a loopback port; the script links a machine identity (fakemachine.mjs).
-  jobs:           { est: 12, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Testband'), c.bin, c.db, c.addr, c.newBand('Tweede band')] },
-  // The app without ffmpeg; the script links a real `akkoord machine -kinds peaks,proxy,…`.
-  workerjobs:     { est: 30, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3), '-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('Verwerkband'), c.direct(1), c.bin, c.db] },
+  jobs:           { est: 12, server: c => {
+    writeFileSync(c.db+'.token', randomBytes(32).toString('hex'), {mode:0o600});
+    return ['-stems-listen','127.0.0.1:'+(+new URL(c.base).port+1),'-stems-token-file',c.db+'.token'];
+  }, env: c => ({ SERVER_PID: String(c.serverPid) }), setup: c => [c.newBand('Testband'), c.bin, c.db, c.addr, c.newBand('Tweede band')] },
+  // The app without ffmpeg; the script starts akkoord-stems with -kinds peaks,proxy.
+  workerjobs:     { est: 30, server: c => {
+    writeFileSync(c.db+'.token', randomBytes(32).toString('hex'), {mode:0o600});
+    return ['-stems-listen','127.0.0.1:'+(+new URL(c.base).port+1),'-stems-token-file',c.db+'.token','-ffmpeg','none','-ffprobe','none'];
+  }, setup: c => [c.newBand('Verwerkband'), c.direct(1), c.bin, c.db] },
   // Forces failures in the disposable database (sqlite3), as jobs does.
   procview:       { est: 30, setup: c => [c.newBand('Verwerkband'), c.direct(1), c.bin, c.db] },
   // Derived files per recording and photo, the admin's job view (sqlite3 for a waiting job).
@@ -117,8 +123,6 @@ const JOBS = {
   // A home without a band: Niet meer volgen, oud-lid home, Aanhang worden (PERSONAS §2.4–2.6).
   thuis:          { est: 60,  setup: c => [c.newBand('Thuisband'), c.direct(1), c.direct(1), c.newBand('Buurband')] },
   lineup:         { est: 90,  setup: c => [c.newBand('Lijnband'), c.direct(1), c.direct(1), c.direct(1)] },
-  // In memoriam, deletion for next of kin (Anna becomes admin by the CLI) and the farewell in Account verwijderen.
-  memoriam:       { est: 45,  setup: c => [c.newBand('Wolven'), c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] },
   tracks:         { est: 40,  setup: c => [c.newBand('Sporenband'), c.newBand('Buurband')] },
   performance:    { est: 21,  setup: c => [c.newBand('Timingband'), c.direct(1)] },
   tracksplay:     { est: 45,  setup: c => [c.newBand('Sporenband')] },
@@ -126,8 +130,11 @@ const JOBS = {
   gig:            { est: 45,  setup: c => [c.newBand('Gigband')] },
   // Passkeys need a domain: localhost and -public-url.
   signin:         { est: 28,  host: 'localhost', server: c => ['-public-url', c.base], setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, c.direct(1), c.direct(1), k, c.direct(2), c.db] } },
-  // Beheer → Machines: the machine link (a linked machine identity) plus the stand-in catalogue worker.
-  machines:       { est: 15, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3), '-fake-catalogue-worker'], setup: c => [c.newBand('Machineband'), c.bin, c.db] },
+  // Beheer → Machines: the loopback stems listener plus the stand-in catalogue worker.
+  machines:       { est: 15, server: c => {
+    writeFileSync(c.db+'.token', randomBytes(32).toString('hex'), {mode:0o600});
+    return ['-stems-listen','127.0.0.1:'+(+new URL(c.base).port+1),'-stems-token-file',c.db+'.token','-fake-catalogue-worker'];
+  }, setup: c => [c.newBand('Machineband'), c.bin, c.db] },
   // The machine link on a loopback port; the script starts real `akkoord machine` processes.
   machinelink:    { est: 25, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Machineband'), c.bin, c.db] },
   // A member's own Spotify against the in-process stand-in (Spotify's consent page, token endpoint, Web API).
@@ -138,7 +145,6 @@ const JOBS = {
   admin:          { est: 28,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
   // Grants its admin and sets plans with the CLI; Bas is the band's second lid.
   plans:          { est: 25,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
-  invallerend:    { est: 30,  setup: c => [c.newBand('Invalband'), c.db] },
   // Grants its admin and sets the broadcast with the CLI (as deploy.sh does).
   about:          { est: 30,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
   trust:          { est: 40,  setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Kraaien'), u = c.newBand('Uilen'); return [w, k, u, c.direct(1), c.direct(1), c.bin, c.db] } },

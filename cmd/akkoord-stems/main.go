@@ -1,20 +1,18 @@
 //go:build linux || darwin
 
-// Package procworker is a machine's processing lane (DESIGN §9): it claims
-// Partijen and derivation jobs from the app over the machine link's jobs
-// lane, downloads the source, runs the separator or ffmpeg locally and
-// uploads the outputs. The machine's certificate identifies it; the app
-// decides which kinds it may claim (its duties).
-package procworker
+// Command akkoord-stems runs a single local Partijen worker. See deploy/stems.
+package main
 
 import (
 	"context"
 	"errors"
+	"flag"
 	"log"
-	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -23,80 +21,70 @@ import (
 	"github.com/stronk-dev/akkoord/internal/version"
 )
 
-// Options configure one processing lane on a machine.
-type Options struct {
-	// Base is the jobs lane on the machine listener (https://…/m/v1/jobs),
-	// HTTP a client with the machine's certificate and no overall timeout.
-	Base string
-	HTTP *http.Client
-	// State is the private scratch and checkpoint folder (0700).
-	State, Models, Script, Python, Devices string
-	// Parts runs the Partijen lane; Kinds are the derivation kinds.
-	Parts bool
-	Kinds []string
-	Slots map[string]int
-	// FFmpeg and FFprobe are resolved paths ("" for none).
-	FFmpeg, FFprobe string
-}
-
-// ModelFiles are the separator weights a Partijen machine needs.
-var ModelFiles = []string{"mel-roformer.fp16.onnx", "htdemucs_fp16weights.onnx"}
-
-// PartsReady is the self-check for Partijen: the script, the interpreter
-// and both model files are in place. The real preflight (worker.py --check
-// on the chosen device) runs before the first claim.
-func PartsReady(script, python, models string) bool {
-	if fi, err := os.Stat(script); err != nil || !fi.Mode().IsRegular() {
-		return false
-	}
-	if _, err := exec.LookPath(python); err != nil {
-		return false
-	}
-	for _, name := range ModelFiles {
-		if fi, err := os.Stat(filepath.Join(models, name)); err != nil || !fi.Mode().IsRegular() || fi.Size() == 0 {
-			return false
+func main() {
+	addr := flag.String("server", "127.0.0.1:42082", "numeric loopback address:port")
+	token := flag.String("token-file", "/etc/akkoord-stems/token", "private runner credential")
+	devices := flag.String("devices", "auto", "cpu, cuda, auto or comma-separated NVIDIA indices")
+	var workspace *int64
+	flag.Func("workspace", "require the app to serve this positive workspace ID or explicit all", func(raw string) error {
+		var id int64
+		if raw != "all" {
+			var err error
+			id, err = stemload.WorkspaceID(raw)
+			if err != nil {
+				return err
+			}
 		}
+		workspace = &id
+		return nil
+	})
+	r := runner{beat: 15 * time.Second}
+	flag.StringVar(&r.state, "state", "/var/lib/akkoord-stems", "private state and scratch directory")
+	flag.StringVar(&r.models, "models", "/opt/akkoord-stems/models", "verified ONNX model directory")
+	flag.StringVar(&r.script, "script", "/opt/akkoord-stems/worker.py", "separator script")
+	flag.StringVar(&r.python, "python", "python3", "interpreter with the pinned CPU or CUDA packages")
+	kinds := flag.String("kinds", "parts", "comma-separated job kinds to offer: parts, peaks, proxy, short, chapter, publish")
+	slots := flag.String("slots", "", "concurrent jobs per class, e.g. audio=1")
+	ffmpeg := flag.String("ffmpeg", "", "ffmpeg for derivation kinds (empty: PATH, none: off)")
+	ffprobe := flag.String("ffprobe", "", "ffprobe to check the listening copy (empty: PATH, none: off)")
+	flag.Parse()
+	var audio []string
+	var err error
+	if r.partsLane, audio, err = parseKinds(*kinds); err != nil {
+		log.Fatal(err)
 	}
-	return true
-}
-
-// Run keeps the lane going until ctx ends. It holds a lock on the state
-// folder, so two lanes never share scratch.
-func Run(ctx context.Context, o Options) error {
-	if !o.Parts && len(o.Kinds) == 0 {
-		return errors.New("processing: nothing to do")
-	}
-	r := runner{beat: 15 * time.Second, state: o.State, models: o.Models, script: o.Script, python: o.Python, partsLane: o.Parts}
-	if r.python == "" {
-		r.python = "python3"
-	}
-	if len(o.Kinds) > 0 {
-		slots := o.Slots
-		if slots == nil {
-			slots = map[string]int{"audio": 1, "parts": 1}
+	if len(audio) > 0 {
+		r.jobs = &jobs{kinds: audio, tools: mediaproc.Tools{FFmpeg: lookTool(*ffmpeg, "ffmpeg"), FFprobe: lookTool(*ffprobe, "ffprobe")}}
+		if r.jobs.slots, err = parseSlots(*slots); err != nil {
+			log.Fatal(err)
 		}
-		r.jobs = &jobs{kinds: o.Kinds, slots: slots, tools: mediaproc.Tools{FFmpeg: o.FFmpeg, FFprobe: o.FFprobe}}
 	}
 	r.jobsPoll = 5 * time.Second
-	r.client = newClient(o.Base, o.HTTP)
 	syscall.Umask(0077)
-	if err := os.MkdirAll(r.state, 0700); err != nil {
-		return err
+	secret, err := os.ReadFile(*token)
+	if err != nil {
+		log.Fatal("cannot read runner credential")
+	}
+	if r.client, err = newClient(*addr, strings.TrimSpace(string(secret))); err != nil {
+		log.Fatal(err)
+	}
+	r.client.workspace = workspace
+	if err = os.MkdirAll(r.state, 0700); err != nil {
+		log.Fatal(err)
 	}
 	lock, err := os.Open(r.state)
 	if err != nil {
-		return err
+		log.Fatal(err)
 	}
 	defer lock.Close()
 	if info, err := lock.Stat(); err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
-		return errors.New("processing state must be a private directory (0700)")
+		log.Fatal("state must be a private directory (0700)")
 	}
 	if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
-		return errors.New("processing: cannot lock the state directory")
+		log.Fatal("cannot lock state directory")
 	}
-	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
 	if err = os.Remove(filepath.Join(r.state, "source")); err != nil && !os.IsNotExist(err) {
-		return errors.New("processing: cannot clean an interrupted download")
+		log.Fatal("cannot clean interrupted download")
 	}
 	// Derivation scratch never survives a restart.
 	if old, _ := filepath.Glob(filepath.Join(r.state, "work-*")); len(old) > 0 {
@@ -104,17 +92,13 @@ func Run(ctx context.Context, o Options) error {
 			os.RemoveAll(d)
 		}
 	}
-	devices := o.Devices
-	if devices == "" {
-		devices = "auto"
-	}
-	m, err := stemload.New(filepath.Join(r.state, "profile.json"), devices)
+	m, err := stemload.New(filepath.Join(r.state, "profile.json"), *devices)
 	if err != nil {
-		return err
+		log.Fatal(err)
 	}
 	r.monitor = m
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	go m.Run(ctx)
 	go r.report(ctx)
 	if r.jobs != nil {
@@ -124,14 +108,12 @@ func Run(ctx context.Context, o Options) error {
 	}
 	if !r.partsLane {
 		<-ctx.Done()
-		return nil
+		return
 	}
-	return r.run(ctx)
+	if err := r.run(ctx); err != nil {
+		log.Fatal(err)
+	}
 }
-
-// LookTool resolves an ffmpeg or ffprobe flag: "" looks on PATH, "none"
-// or "off" disables it.
-func LookTool(flag, name string) string { return lookTool(flag, name) }
 
 func lookTool(flag, name string) string {
 	if flag == "none" || flag == "off" {

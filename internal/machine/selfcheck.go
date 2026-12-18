@@ -28,9 +28,6 @@ type Probe struct {
 	FFmpeg string
 	// Restrict, when set, limits the offered kinds (-kinds on the host).
 	Restrict []string
-	// Parts, when set, checks the Partijen separator (script, interpreter
-	// and models on this host); Partijen are offered when it passes.
-	Parts func() bool
 }
 
 // Run makes the processing part of the offers.
@@ -56,14 +53,6 @@ func (p Probe) Run(ctx context.Context) Processing {
 			out.Kinds = append(out.Kinds, VideoKinds...)
 		} else {
 			out.Checks = append(out.Checks, Check{Name: "h264", Reason: "missing"})
-		}
-	}
-	if p.Parts != nil {
-		if p.Parts() {
-			out.Checks = append(out.Checks, Check{Name: "parts", OK: true})
-			out.Kinds = append([]string{"parts"}, out.Kinds...)
-		} else {
-			out.Checks = append(out.Checks, Check{Name: "parts", Reason: "missing"})
 		}
 	}
 	if p.Restrict != nil {

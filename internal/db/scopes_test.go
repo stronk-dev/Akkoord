@@ -18,7 +18,7 @@ recording_id_clock account_alerts account_settings accounts admin_claims admin_l
 band_blocks band_cells band_connections band_follows band_profiles band_requests
 capability_revisions cells contact_requests conversation_members conversation_reads conversation_votes
 conversations direct_pairs evening_asks evening_lines evening_requests event_rsvps event_takes fed_keys invaller_asks
-machine_ca machine_codes machines mail_addresses mail_marks mail_sent mail_tokens placement placement_machines
+job_placement machine_ca machine_codes machines mail_addresses mail_marks mail_sent mail_tokens
 invaller_instruments invaller_optin invaller_requests jam_comparisons
 jam_instruments jam_pool jam_votes message_reactions messages mod_hidden mod_log
 moment_cards moment_mutes moment_off musician_cards pairings part_policy_revisions passkeys person_blocks
@@ -36,7 +36,7 @@ webauthn_challenges
 const bandTables = `
 agendas archived_nights availability band_needs band_agreements boekbaar band_page_gigs band_page_names
 band_page_takes band_pages band_parts band_rest calendar_feeds crew_jobs departures event_needs events
-gear_items hub_takes invites jobs learn_lists media media_nights members memoriam night_links part_policies planner_changes played
+gear_items hub_takes invites jobs learn_lists media media_nights members night_links part_policies planner_changes played
 pot_entries practice_log publish_batches recording_parts recording_policies recording_takes
 recordings reminder_days repertoire_band repertoire_lists required_roles rest_log rest_members
 rest_votes setlists share_links song_alignment_proposals song_alignment_revisions song_files song_merges song_refs song_role_revisions songs

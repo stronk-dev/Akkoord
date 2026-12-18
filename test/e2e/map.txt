@@ -72,12 +72,10 @@ test/*.ts                       NONE
 web/dist/**                     NONE
 internal/catalog/build.py       NONE
 tools/stems/**                  partijen jobs
-internal/procworker/**          partijen jobs workerjobs
+cmd/akkoord-stems/**            partijen jobs workerjobs
 internal/stemload/**            jobs workerjobs
 internal/server/stems.go        partijen jobs workerjobs machines
-internal/machine/**             machinelink workerjobs
-internal/server/machinelanes.go machinelink machines workerjobs jobs catworker
-test/e2e/fakemachine.mjs        jobs machines
+internal/machine/**             machinelink
 internal/server/machines.go     machinelink machines
 internal/store/machines.go      machinelink
 web/src/app/adminmachines.ts    machinelink machines
@@ -381,6 +379,7 @@ internal/store/worker_storage.go jobs recordings datarights partijen
 internal/vaultlink/*.go         jobs recordings partijen catworker
 internal/vaultdisk/*.go         jobs recordings partijen
 internal/vaultcodec/*.go        jobs recordings partijen
+cmd/akkoord-storage/*.go        jobs recordings partijen catworker
 internal/store/placement.go     jobs recordings datarights partijen
 internal/server/jobrunner.go    jobs workerjobs recordings recnoff recedit recformats photos partijen procview
 internal/store/jobs.go           jobs workerjobs recordings recnoff recedit recformats photos partijen plans procview bestanden
@@ -402,7 +401,7 @@ internal/server/procview.go     procview recordings photos bestanden
 internal/server/procview_test.go NONE
 web/src/app/work.ts             procview recordings photos
 web/src/app/work.test.ts        NONE
-internal/store/jobplacement.go  workerjobs jobs machines bestanden machinelink procview
+internal/store/jobplacement.go  workerjobs jobs machines bestanden
 internal/store/jobplacement_test.go NONE
 internal/server/diskfree_*.go   recordings photos songrecs
 internal/server/media*.go       photos recordings songrecs
@@ -774,17 +773,7 @@ web/src/app/planner.ts          needs
 web/src/app/today.ts            needs
 internal/store/rooms.go         needs
 internal/store/datarights.go    needs datarights
-internal/server/tiers.go        needs thuis
-internal/store/tiers.go          thuis
-internal/server/prikbord.go      thuis
-internal/server/invaller.go      thuis tiers
-internal/server/publicposter.go  thuis
-internal/store/muzikant.go       thuis
-internal/store/prikbord.go       thuis
-internal/store/invaller.go       thuis
-internal/store/gesprekken.go     thuis
-internal/store/trust.go          thuis
-internal/store/conversations.go  thuis
+internal/server/tiers.go        needs
 internal/server/live.go         needs
 test/e2e/needs.mjs              SELF
 
@@ -812,6 +801,8 @@ web/i18n/nl.json                ALL
 web/i18n/*.json                 i18n signedout
 web/i18n/glossary/*.json        NONE
 test/e2e/i18n.mjs               SELF
+
+# ---- a home without a band, Niet meer volgen, Aanhang worden (PERSONAS §2.4–2.6) ----
 internal/store/home.go           thuis tiers prikbord invaller gesprek profile
 internal/server/fanrequests.go   thuis profile
 internal/server/home_test.go     NONE
@@ -819,38 +810,20 @@ internal/db/fan_requests_test.go NONE
 web/src/app/fanjoin.ts           thuis
 web/src/app/bands.ts             thuis
 web/src/app/tiers.ts             thuis
-
-# ---- an invaller until a date (U11) ----
-internal/server/invallerend.go  invallerend tiers
-internal/store/invallerend.go   invallerend tiers lineup
-internal/store/invites.go       invallerend
-internal/store/transitions.go   invallerend
-internal/store/notices.go       invallerend
-internal/server/members.go      invallerend
-internal/server/tiers.go        invallerend
-internal/server/push.go         invallerend
-web/src/app/band.ts             invallerend
-web/src/app/links.ts            invallerend thuis
+web/src/app/lineup.ts            thuis
+web/src/app/links.ts             thuis
 web/src/app/muzikant.ts          thuis
 web/src/app/sceneview.ts         thuis
-web/src/app/talkview.ts         invallerend thuis
+web/src/app/talkview.ts          thuis
 web/src/app/prikbord.ts          thuis
-web/src/app/destinations.ts     invallerend
-
-# ---- In memoriam, next of kin, the farewell at deletion (U13, U15) ----
-internal/store/memoriam.go      memoriam lineup
-internal/server/memoriam.go     memoriam
-internal/store/memoriam_test.go NONE
-internal/server/memoriam_test.go NONE
-internal/store/datarights.go    memoriam
-internal/server/datarights.go   memoriam
-internal/store/transitions.go   memoriam
-web/src/app/datarights.ts       memoriam
-web/src/app/lineup.ts           memoriam thuis
-web/src/app/band.ts             memoriam
-web/src/app/security.ts         memoriam
-web/src/app/beheer.ts           memoriam
-internal/server/admin.go        memoriam
-internal/store/admin_pages.go   memoriam
-internal/store/credentials.go   memoriam
-test/e2e/memoriam.mjs           SELF
+internal/server/tiers.go         thuis
+internal/store/tiers.go          thuis
+internal/server/prikbord.go      thuis
+internal/server/invaller.go      thuis tiers
+internal/server/publicposter.go  thuis
+internal/store/muzikant.go       thuis
+internal/store/prikbord.go       thuis
+internal/store/invaller.go       thuis
+internal/store/gesprekken.go     thuis
+internal/store/trust.go          thuis
+internal/store/conversations.go  thuis

@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Install the Partijen runtime (Python environment and verified models) on
-# the deployment host. Run "make stems" for status. The separator itself
-# runs in a linked machine: make machine HOST=… ADOPT=stems
-# (deploy/machine/README.md).
+# Manage Partijen on the deployment host. Run "make stems" for status.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -16,10 +13,8 @@ devices=${STEMS_DEVICES:-}
 source deploy/env.sh
 
 case "$action" in
-  status|plan|install|update|rollback|cleanup|uninstall|purge) ;;
-  enable|pause|resume|rotate|preview|follow)
-    usage_error "ACTION=$action is retired: Partijen run on a linked machine; run make machine HOST=… ADOPT=stems, and pause or stop it in Beheer → Machines" ;;
-  *) usage_error 'ACTION must be status, plan, install, update, rollback, cleanup, uninstall or purge' ;;
+  status|plan|preview|follow|install|update|enable|pause|resume|rotate|rollback|cleanup|uninstall|purge) ;;
+  *) usage_error 'ACTION must be status, plan, install, update, enable, pause, resume, rotate, rollback, cleanup, uninstall or purge' ;;
 esac
 (( $# <= 1 )) || usage_error 'expected at most one action'
 if [[ $action == purge ]]; then
@@ -62,12 +57,11 @@ out=$(mktemp -d)
 trap 'rm -rf -- "$out"' EXIT
 mkdir "$out/send"
 cp deploy/stems/manage.py "$out/send/"
-if [[ $action == install || $action == update ]]; then
+if [[ $action == install || $action == update || $action == preview || $action == follow ]]; then
   deploy/version.sh > "$out/send/VERSION"
-  # The bundle's checked binary is the same akkoord binary the machine runs.
-  echo "==> building akkoord for the Partijen bundle, linux/${GOARCH:-amd64} ($(cat "$out/send/VERSION"))"
+  echo "==> building akkoord-stems for linux/${GOARCH:-amd64} ($(cat "$out/send/VERSION"))"
   CGO_ENABLED=0 GOOS=linux GOARCH="${GOARCH:-amd64}" \
-    go build -trimpath -buildvcs=false -ldflags "-s -w" -o "$out/send/akkoord-stems" ./cmd/akkoord
+    go build -trimpath -buildvcs=false -ldflags "-s -w" -o "$out/send/akkoord-stems" ./cmd/akkoord-stems
   cp tools/stems/{worker.py,separate.py,trial.py,weights.py,requirements.txt,requirements-cuda.txt} \
     deploy/stems/{listener.conf,akkoord-stems.service,cuda.conf} "$out/send/"
 fi

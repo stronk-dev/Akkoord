@@ -82,14 +82,12 @@ var personalRoutes = []string{
 	"GET /api/push", "PUT /api/push", "DELETE /api/push", "GET /api/push/devices", "DELETE /api/push/devices/{id}",
 	// Data rights (datarights.go): the person's own export, deleting the account, Probleem melden.
 	"GET /api/account/export", "GET /api/account/delete", "POST /api/account/delete", "POST /api/problems",
-	// In memoriam (memoriam.go): the person themselves undoes a mark, whatever their tier there.
-	"POST /api/account/memoriam/{id}/undo",
 	// Moment cards (moments.go): the person's own switch and their own cards' state.
 	"GET /api/me/momenten", "PUT /api/me/momenten", "POST /api/momenten/done",
-	// Ik → Instellingen → Diensten (spotify.go): the person's own Spotify link.
-	"GET /api/spotify", "POST /api/spotify/link", "DELETE /api/spotify/link",
 	// Leaving as aanhang, or withdrawing a wait (leaveBand); the handler refuses other tiers.
 	"POST /api/band/leave",
+	// Ik → Instellingen → Diensten (spotify.go): the person's own Spotify link.
+	"GET /api/spotify", "POST /api/spotify/link", "DELETE /api/spotify/link",
 }
 
 // homeRoutes: the account's own scene tools (see the top of this file).
@@ -193,12 +191,10 @@ var lidOnly = []string{
 	"POST /api/rooms", "POST /api/rooms/join", "PUT /api/rooms/{id}", "POST /api/rooms/{id}/code", "POST /api/rooms/{id}/leave", "POST /api/rooms/{id}/rent",
 	"PUT /api/wbw/threshold", // the band's red flag in Wie betaalde wat
 	"GET /api/reclaims", "POST /api/members/{id}/reclaim", "POST /api/reclaims/{id}/approve", "POST /api/reclaims/{id}/code",
-	"PUT /api/members/{id}/invaller", // an invaller's end date (invallerend.go)
+	"PUT /api/members/{id}/minor", // "jonger dan 16" (trust.go)
 	// Band transitions (lineup.go): Leerlijsten, resting, the agreement.
 	"POST /api/leerlijsten", "DELETE /api/leerlijsten/{id}", "POST /api/rust/vote", "DELETE /api/rust/vote", "PUT /api/rust/directory",
 	"PUT /api/afspraken", "POST /api/afspraken/{id}/vote",
-	// In memoriam (memoriam.go): asking, confirming and withdrawing is a lid's call.
-	"GET /api/memoriam", "POST /api/memoriam", "DELETE /api/memoriam/{id}",
 	"GET /api/band/export", "GET /api/export", // the whole band in one zip (export.go; /api/export is the old path)
 	// Plan en gebruik (plans.go): the band's plan, use and a request for more.
 	"GET /api/band/plan", "POST /api/band/plan/request", "DELETE /api/band/plan/request",

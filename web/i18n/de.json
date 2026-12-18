@@ -108,9 +108,6 @@
   "device.linkSignedOut": "Öffne diesen Link auf einem Gerät, auf dem du schon angemeldet bist, oder tipp dort den Code <b>{code}</b> unter Ich → Konto → Gerät verbinden ein.",
   "device.linkAsk": "Das Gerät mit dem Code <b>{code}</b> als <b>{name}</b> anmelden? Mach das nur, wenn es gerade vor dir liegt.",
 
-  "invite.age16": "Ich bin 16 Jahre oder älter",
-  "invite.age16Need": "Bestätige mit dem Häkchen, dass du 16 oder älter bist (siehe Unsere Vereinbarungen).",
-  "invite.age16Terms": "Unsere Vereinbarungen",
   "invite.namePlaceholder": "Dein Name",
   "invite.nameTaken": "Bist du {name}? Dann melde dich über dein anderes Gerät an (Konto → Auf anderem Gerät anmelden).",
   "invite.joinAnyway": "Trotzdem als neues Mitglied",
@@ -127,7 +124,6 @@
   "invite.join": "Du bist zu <b>{band}</b>{as} eingeladen. Wie heißt du?",
   "invite.asLid": " als <b>Mitglied</b>",
   "invite.asInvaller": " als <b>Aushilfe</b>",
-  "invite.asInvallerUntil": " als <b>Aushilfe</b> bis einschließlich {date}",
   "invite.asAanhang": " als <b>Umfeld</b>",
   "invite.ask": "Zugang anfragen",
   "invite.go": "Mitmachen",

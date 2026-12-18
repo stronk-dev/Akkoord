@@ -42,7 +42,7 @@ import (
 //
 // A band (lid; an invaller may read):
 //
-//	GET  /api/band/boekbaar, PUT /api/band/boekbaar   the setting (lid)
+//	GET  /api/band/boekbaar, PUT /api/band/boekbaar   the setting (lid; refused with a minor)
 //	GET  /api/band/bemiddeling                        the band's requests
 //	POST /api/band/bemiddeling/{id} {answer, note}    interesse | nietnu
 //	GET  /api/band/bemiddeling/{id}/card              the card (a band with a line)
@@ -130,6 +130,7 @@ func mediationErr(w http.ResponseWriter, err error) {
 		store.ErrNotCalled:    {http.StatusConflict, "not_called", "Bel de organisator eerst en vink Gebeld aan."},
 		store.ErrNotCandidate: {http.StatusConflict, "not_candidate", "Die band past niet (meer) of is niet vrij."},
 		store.ErrEveningState: {http.StatusConflict, "state", "Dat kan nu niet meer."},
+		store.ErrMinors:       {http.StatusForbidden, "minor", "Een band met leden jonger dan 16 kan niet boekbaar zijn."},
 		store.ErrDecided:      {http.StatusConflict, "decided", "Dit voorstel is al beantwoord."},
 		store.ErrQueueFull:    {http.StatusTooManyRequests, "busy", "Er liggen nu te veel aanvragen. Probeer het later opnieuw."},
 	}
@@ -707,12 +708,12 @@ func (s *server) getBoekbaar(w http.ResponseWriter, r *http.Request) {
 	ms, _ := s.st.Members(ctx, m.Workspace.ID)
 	contacts := []map[string]any{}
 	for _, x := range ms {
-		if store.Full(x.Tier) {
+		if store.Full(x.Tier) && !x.Minor {
 			contacts = append(contacts, map[string]any{"id": x.ID, "name": x.DisplayName})
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"boekbaar": s.st.BoekbaarOf(ctx, m.Workspace.ID), "kinds": store.EveningKinds, "regions": regionList(),
-		"contacts": contacts, "may": m.Tier == store.TierLid})
+		"contacts": contacts, "minor": s.st.BandHasMinor(ctx, m.Workspace.ID), "may": m.Tier == store.TierLid})
 }
 
 func (s *server) putBoekbaar(w http.ResponseWriter, r *http.Request) {

@@ -3,20 +3,34 @@ package vaultlink
 import (
 	"context"
 	"crypto/rand"
+
 	"errors"
 	"io"
+	"log"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"slices"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/version"
 )
 
+// Derived from the TLS context actually serving this listener. Never expose
+// the peer address, identity, raw certificate or enrolment credentials.
+type Trust struct {
+	AppExpires    int64  `json:"app_expires"`
+	WorkerExpires int64  `json:"worker_expires"`
+	Fingerprint   string `json:"fingerprint"`
+}
+
 type Status struct {
 	Version   string `json:"version,omitempty"`
+	Trust     Trust  `json:"trust"`
 	ID        string `json:"id"`
 	Connected bool   `json:"connected"`
 	Healthy   bool   `json:"healthy"`
@@ -24,10 +38,11 @@ type Status struct {
 	Seen      int64  `json:"seen"`
 	Free      int64  `json:"free"`
 	Used      int64  `json:"used"`
+	Expires   int64  `json:"expires"`
 	Missing   int    `json:"missing"`
 	Unknown   int    `json:"unknown"`
-	// Capabilities the current worker boot advertised: objects,
-	// catalogue or both.
+	// Capabilities the current worker boot advertised. Empty for a v1
+	// worker, which serves objects only.
 	Caps []string `json:"caps,omitempty"`
 }
 type request struct {
@@ -37,12 +52,9 @@ type request struct {
 	reply chan frame
 }
 
-// Hub is the app's end of one machine's objects and catalogue lanes. It
-// has no listener of its own: the machine listener authenticates the
-// machine (mutual TLS, its duties) and hands the request here. The machine
-// polls for commands; the app never dials a machine.
 type Hub struct {
-	target  string
+	cfg     Config
+	srv     *http.Server
 	ctx     context.Context
 	cancel  context.CancelFunc
 	lane    map[string]chan *request
@@ -53,16 +65,42 @@ type Hub struct {
 	notify  chan struct{}
 }
 
-// NewHub serves one machine; target is the id it sends in X-Target.
-func NewHub(target string) *Hub {
+func Start(dir string, c Config) (*Hub, error) {
+	if !c.Enabled || !address(c.Listen) || !validID.MatchString(c.ID) {
+		return nil, errConfig
+	}
+	var trust Trust
+	tlsCfg, expiry, err := loadCredentials(dir, true, &trust)
+	if err != nil {
+		return nil, err
+	}
+	// Even after network-online.target a private interface can come up late.
+	// Retry only the configured address. Never fall back to a wildcard bind.
+	listener, err := net.Listen("tcp", c.Listen)
+	if err != nil && !errors.Is(err, syscall.EADDRNOTAVAIL) {
+		return nil, err
+	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Hub{target: target, ctx: ctx, cancel: cancel, notify: make(chan struct{}, 1), status: Status{ID: target},
+	h := &Hub{cfg: c, ctx: ctx, cancel: cancel, notify: make(chan struct{}, 1), status: Status{Trust: trust, ID: c.ID, Expires: expiry.Unix()},
 		lane: map[string]chan *request{bulk: make(chan *request), listen: make(chan *request), control: make(chan *request),
 			catalog: make(chan *request), query: make(chan *request)}, pending: make(map[string]*request)}
+	h.srv = &http.Server{Handler: h, TLSConfig: tlsCfg, MaxHeaderBytes: 4096, ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout: 30 * time.Second, WriteTimeout: 35 * time.Second, IdleTimeout: 45 * time.Second, ErrorLog: log.New(io.Discard, "", 0)}
+	go func() {
+		defer cancel()
+		for listener == nil {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(5 * time.Second):
+				listener, _ = net.Listen("tcp", c.Listen)
+			}
+		}
+		_ = h.srv.ServeTLS(listener, "", "")
+	}()
+	return h, nil
 }
-
-// Close ends every pending and future call with ErrUnavailable.
-func (h *Hub) Close() { h.cancel() }
+func (h *Hub) Close() { h.cancel(); _ = h.srv.Close() }
 func (h *Hub) Status() Status {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -70,7 +108,7 @@ func (h *Hub) Status() Status {
 }
 func (h *Hub) snapshot() Status {
 	v := h.status
-	v.Connected = h.ctx.Err() == nil && time.Now().Unix()-v.Seen < 16 && v.Seen > 0
+	v.Connected = h.ctx.Err() == nil && time.Now().Unix()-v.Seen < 16 && v.Seen > 0 && time.Now().Unix() < v.Expires
 	v.Healthy = v.Connected && v.Healthy
 	v.Ready = v.Healthy && v.Ready
 	return v
@@ -84,11 +122,10 @@ func (h *Hub) interruptPending() {
 		p.reply <- frame{Code: "unavailable"}
 	}
 }
-
-// ServeHTTP answers one lane request of the authenticated machine. Paths
-// are relative to the lane's mount point (protocol + status|poll|reply).
 func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if h.ctx.Err() != nil || r.Method != "POST" || r.Header.Get("Origin") != "" || r.Header.Get("X-Target") != h.target {
+	peer, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil || peer.Addr().Unmap().String() != h.cfg.PeerIP || r.TLS == nil || len(r.TLS.VerifiedChains) == 0 ||
+		time.Now().Unix() >= h.Status().Expires || r.Method != "POST" || r.Header.Get("Origin") != "" || r.Header.Get("X-Target") != h.cfg.ID {
 		w.WriteHeader(403)
 		return
 	}

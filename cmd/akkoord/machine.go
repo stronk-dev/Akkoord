@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -10,8 +9,6 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
-	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 	"text/tabwriter"
@@ -19,7 +16,6 @@ import (
 
 	"github.com/stronk-dev/akkoord/internal/db"
 	"github.com/stronk-dev/akkoord/internal/machine"
-	"github.com/stronk-dev/akkoord/internal/procworker"
 	"github.com/stronk-dev/akkoord/internal/server"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/version"
@@ -30,28 +26,15 @@ import (
 // with a join code from the join file (or AKKOORD_MACHINE_CODE while it has
 // no state), keeps its key and certificate in -state and heartbeats with
 // what its self-check found. Folders are the host's choice; Beheer never
-// sends a path. A new machine has no duties; it stores and runs only what
-// the app assigns.
+// sends a path. A new machine has no duties.
 func machineMode(args []string) error {
 	fs := flag.NewFlagSet("machine", flag.ExitOnError)
 	state := fs.String("state", "/var/lib/akkoord-machine", "folder for this machine's key, certificate and link (0700)")
 	join := fs.String("join", "/etc/akkoord-machine/join", "a file holding a join code (AKM1-…); removed after enrollment")
-	enrollOnly := fs.Bool("enroll-only", false, "enroll with the join code, then exit (the deploy tooling starts the service after)")
-	storeDir := fs.String("store", "", "optional folder offered for recordings")
-	storeMount := fs.String("store-mount", "", "the mount point the store folder must stay on (a mounted pool)")
-	storeBacking := fs.String("store-backing", "", "comma-separated backing devices of the mount")
-	storeBudget := fs.Int64("store-budget-mib", 0, "most MiB the store may hold (default 1 TiB)")
+	storeDir := fs.String("store", "", "optional folder offered for recordings and media")
 	catalogueDir := fs.String("catalogue", "", "optional folder offered for the catalogue index")
-	catalogueBudget := fs.Int64("catalogue-budget-mib", 0, "most MiB the catalogue may use (default 50 GiB)")
 	kinds := fs.String("kinds", "", "limit the processing kinds offered (comma-separated; default: every kind the self-check passes)")
 	ffmpeg := fs.String("ffmpeg", "", `ffmpeg for processing (default: "ffmpeg" on PATH; "none" offers no processing)`)
-	ffprobe := fs.String("ffprobe", "", `ffprobe to check listening copies (default: PATH; "none": off)`)
-	work := fs.String("work", "", "private scratch for processing (default: work/ in -state)")
-	models := fs.String("models", "/opt/akkoord-stems/models", "Partijen: verified ONNX model folder (installed separately)")
-	script := fs.String("script", "/opt/akkoord-stems/worker.py", "Partijen: separator script")
-	python := fs.String("python", "python3", "Partijen: interpreter with the pinned CPU or CUDA packages")
-	devices := fs.String("devices", "auto", "Partijen: cpu, cuda, auto or comma-separated NVIDIA indices")
-	slots := fs.String("slots", "", "concurrent jobs per class, e.g. audio=2")
 	fs.Parse(args)
 	var restrict []string
 	if strings.TrimSpace(*kinds) != "" {
@@ -62,52 +45,14 @@ func machineMode(args []string) error {
 			}
 		}
 	}
-	slotMap, err := parseSlots(*slots)
-	if err != nil {
-		return err
-	}
-	if *work == "" {
-		*work = filepath.Join(*state, "work")
-	}
-	var backing []string
-	for _, b := range strings.Split(*storeBacking, ",") {
-		if b = strings.TrimSpace(b); b != "" {
-			backing = append(backing, b)
-		}
-	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	slog.Info("akkoord machine", "version", version.Version)
-	probe := machine.Probe{FFmpeg: *ffmpeg, Restrict: restrict, Parts: func() bool { return procworker.PartsReady(*script, *python, *models) }}
-	proc := probe.Run(ctx)
-	lanes := &machine.Lanes{
-		Store:     machine.StoreConfig{Root: *storeDir, Mount: *storeMount, Backing: backing, BudgetMiB: *storeBudget},
-		Catalogue: *catalogueDir, CatalogueBudgetMiB: *catalogueBudget, Offered: proc.Kinds,
-		Proc: machine.ProcConfig{State: *work, Models: *models, Script: *script, Python: *python, Devices: *devices, Slots: slotMap,
-			FFmpeg: procworker.LookTool(*ffmpeg, "ffmpeg"), FFprobe: procworker.LookTool(*ffprobe, "ffprobe")},
-	}
 	return machine.Run(ctx, machine.Config{
-		StateDir: *state, JoinFile: *join, Code: os.Getenv("AKKOORD_MACHINE_CODE"), EnrollOnly: *enrollOnly,
+		StateDir: *state, JoinFile: *join, Code: os.Getenv("AKKOORD_MACHINE_CODE"),
 		Store: *storeDir, Catalogue: *catalogueDir, Version: version.Version,
-		Processing: &proc, Lanes: lanes.Run,
+		Probe: machine.Probe{FFmpeg: *ffmpeg, Restrict: restrict},
 	})
-}
-
-// parseSlots reads class=n pairs, e.g. audio=2,parts=1.
-func parseSlots(raw string) (map[string]int, error) {
-	out := map[string]int{"audio": 1, "parts": 1}
-	for _, p := range strings.Split(raw, ",") {
-		if strings.TrimSpace(p) == "" {
-			continue
-		}
-		k, v, ok := strings.Cut(strings.TrimSpace(p), "=")
-		n, err := strconv.Atoi(v)
-		if !ok || err != nil || n < 0 || n > 8 || k != "audio" && k != "video" && k != "parts" {
-			return nil, fmt.Errorf("bad slot %q, want audio=1,video=1", p)
-		}
-		out[k] = n
-	}
-	return out, nil
 }
 
 // adminMachine: `akkoord admin machine code|list|revoke|source`, run on the
@@ -115,7 +60,7 @@ func parseSlots(raw string) (map[string]int, error) {
 func adminMachine(args []string) error {
 	if len(args) == 0 {
 		fmt.Print(adminHelp)
-		return errors.New("machine: code, list, duty, revoke or source")
+		return errors.New("machine: code, list, revoke or source")
 	}
 	sub := args[0]
 	fs := flag.NewFlagSet("admin machine "+sub, flag.ExitOnError)
@@ -124,8 +69,6 @@ func adminMachine(args []string) error {
 	ttl := fs.Duration("ttl", machine.CodeTTL, "how long the join code works (at most 24h)")
 	asJSON := fs.Bool("json", false, "print JSON")
 	from := fs.String("from", "", "address or prefix the machine may dial from; any = every private source")
-	add := fs.String("add", "", "duty: give these duties (comma-separated, e.g. class:recordings,job:parts)")
-	remove := fs.String("remove", "", "duty: take these duties away")
 	fs.Parse(args[1:])
 	ctx := context.Background()
 	conn, err := db.Open(ctx, *dataPath)
@@ -154,26 +97,17 @@ func adminMachine(args []string) error {
 		now := time.Now().Unix()
 		type row struct {
 			store.Machine
-			Fresh  bool     `json:"fresh"`
-			Duties []string `json:"duties"`
-		}
-		duties, err := st.Duties(ctx)
-		if err != nil {
-			return err
+			Fresh bool `json:"fresh"`
 		}
 		if *asJSON {
 			out := []row{}
 			for _, m := range ms {
-				ds := duties[m.ID]
-				if ds == nil {
-					ds = []string{}
-				}
-				out = append(out, row{m, m.State == "active" && now-m.Seen <= int64(machine.Stale/time.Second), ds})
+				out = append(out, row{m, m.State == "active" && now-m.Seen <= int64(machine.Stale/time.Second)})
 			}
 			return json.NewEncoder(os.Stdout).Encode(out)
 		}
 		tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(tw, "NAME\tID\tSTATE\tVERSION\tLAST CONTACT\tCERT UNTIL\tOFFERS\tDUTIES")
+		fmt.Fprintln(tw, "NAME\tID\tSTATE\tVERSION\tLAST CONTACT\tCERT UNTIL\tOFFERS")
 		for _, m := range ms {
 			var o machine.Offers
 			json.Unmarshal(m.Offers, &o)
@@ -181,14 +115,8 @@ func adminMachine(args []string) error {
 			if m.Seen > 0 {
 				seen = time.Unix(m.Seen, 0).Format("2006-01-02 15:04:05")
 			}
-			var pools []string
-			for _, p := range o.Pools {
-				if p.OK {
-					pools = append(pools, p.Classes...)
-				}
-			}
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", m.Name, m.ID, m.State, m.Version, seen,
-				time.Unix(m.CertNotAfter, 0).Format("2006-01-02"), strings.Join(append(pools, o.Processing.Kinds...), ","), strings.Join(duties[m.ID], ","))
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", m.Name, m.ID, m.State, m.Version, seen,
+				time.Unix(m.CertNotAfter, 0).Format("2006-01-02"), strings.Join(o.Processing.Kinds, ","))
 		}
 		return tw.Flush()
 	case "revoke":
@@ -200,39 +128,6 @@ func adminMachine(args []string) error {
 			return err
 		}
 		fmt.Printf("revoked %s (%s); its open lanes close within a second\n", m.Name, m.ID)
-		return nil
-	case "duty":
-		m, err := st.MachineByName(ctx, *name)
-		if err != nil {
-			return fmt.Errorf("machine %q: %w", *name, err)
-		}
-		for _, change := range []struct {
-			list string
-			on   bool
-		}{{*remove, false}, {*add, true}} {
-			for _, sub := range strings.Split(change.list, ",") {
-				if sub = strings.TrimSpace(sub); sub == "" {
-					continue
-				}
-				if change.on && !server.OffersDuty(m.Offers, sub) {
-					return fmt.Errorf("%s does not offer %s (yet): check its folders and self-check with admin machine list", m.Name, sub)
-				}
-				var inUse func(*sql.Tx) (bool, error)
-				switch sub {
-				case "class:recordings":
-					inUse = store.RecordingsInUse(ctx)
-				case "class:catalogue":
-					inUse = func(*sql.Tx) (bool, error) {
-						l, err := st.CatalogueLocation(ctx)
-						return l.Where == "worker" || l.Pending == "worker", err
-					}
-				}
-				if _, err := st.SetDuty(ctx, store.CLI, m.ID, sub, change.on, -1, inUse); err != nil {
-					return fmt.Errorf("%s %s: %w", m.Name, sub, err)
-				}
-				fmt.Printf("%s: %s %s\n", m.Name, sub, map[bool]string{true: "on", false: "off"}[change.on])
-			}
-		}
 		return nil
 	case "source":
 		m, err := st.MachineByName(ctx, *name)
@@ -247,5 +142,5 @@ func adminMachine(args []string) error {
 		}
 		return st.SetMachineSource(ctx, store.CLI, m.ID, f)
 	}
-	return fmt.Errorf("machine %s: unknown (code, list, duty, revoke or source)", sub)
+	return fmt.Errorf("machine %s: unknown (code, list, revoke or source)", sub)
 }

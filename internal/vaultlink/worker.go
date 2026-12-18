@@ -15,19 +15,10 @@ import (
 	"github.com/stronk-dev/akkoord/internal/version"
 )
 
-// Link is how a machine reaches the app's objects and catalogue lanes: the
-// lane's base URL on the machine listener, the machine's id (X-Target) and
-// an HTTPS client with the machine's certificate. Each lane gets its own
-// client, so a multi-GB upload or a long verification never delays a
-// heartbeat or a seek.
-type Link struct {
-	Base   string
-	Target string
-	Client func() *http.Client
-}
-
+// Each lane owns its own outbound connections. In particular a multi-GB
+// upload or a long verification must never delay heartbeats or a seek.
 type worker struct {
-	link    Link
+	cfg     WorkerConfig
 	boot    string
 	disk    *vaultdisk.Disk
 	cat     CatalogueService
@@ -42,27 +33,29 @@ type CatalogueService interface {
 	Handle(ctx context.Context, op string, body []byte) ([]byte, string)
 }
 
-// Run serves objects from disk (when not nil) and the catalogue (when cat
-// is not nil) until ctx ends.
-func Run(ctx context.Context, l Link, disk *vaultdisk.Disk, cat CatalogueService) error {
-	if l.Base == "" || l.Target == "" || l.Client == nil || disk == nil && cat == nil {
+// Run serves objects from disk and, when cat is not nil, the catalogue.
+func Run(ctx context.Context, dir string, c WorkerConfig, disk *vaultdisk.Disk, cat CatalogueService) error {
+	cfg, deadline, err := credentials(dir, false)
+	if err != nil {
+		return err
+	}
+	if !address(c.Server) || !validID.MatchString(c.ID) {
 		return errConfig
 	}
-	w := &worker{link: l, boot: rand.Text(), disk: disk, cat: cat}
+	w := &worker{cfg: c, boot: rand.Text(), disk: disk, cat: cat}
 	var wg sync.WaitGroup
-	lanes := []string{"status"}
-	var caps []string
-	if disk != nil {
-		lanes = append(lanes, control, bulk, listen, listen, listen, listen)
-		caps = append(caps, "objects")
-	}
+	ctx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	lanes := []string{"status", control, bulk, listen, listen, listen, listen}
+	caps := []string{"objects"}
 	if cat != nil {
 		// Separate lanes: a long build never delays a search or a heartbeat.
 		lanes = append(lanes, catalog, query, query)
 		caps = append(caps, "catalogue")
 	}
 	for _, lane := range lanes {
-		client := l.Client()
+		t := &http.Transport{TLSClientConfig: cfg.Clone(), ForceAttemptHTTP2: true, IdleConnTimeout: 40 * time.Second, TLSHandshakeTimeout: 5 * time.Second}
+		client := &http.Client{Transport: t, Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -74,16 +67,13 @@ func Run(ctx context.Context, l Link, disk *vaultdisk.Disk, cat CatalogueService
 				var wait time.Duration
 				switch {
 				case lane == "status":
-					var e error
-					if disk != nil {
-						e = disk.CheapStatus()
-						if e == nil && (next.IsZero() || time.Now().After(next) || w.changed.Swap(false)) {
-							free, used, e = disk.Status()
-							next = time.Now().Add(5 * time.Minute)
-						}
-						if e != nil {
-							next = time.Time{}
-						}
+					e := disk.CheapStatus()
+					if e == nil && (next.IsZero() || time.Now().After(next) || w.changed.Swap(false)) {
+						free, used, e = disk.Status()
+						next = time.Now().Add(5 * time.Minute)
+					}
+					if e != nil {
+						next = time.Time{}
 					}
 					f := frame{Version: version.Worker(), Free: max(free, 0), Used: max(used, 0), Caps: caps}
 					if e != nil {
@@ -119,15 +109,18 @@ func Run(ctx context.Context, l Link, disk *vaultdisk.Disk, cat CatalogueService
 		}()
 	}
 	wg.Wait()
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return errPeer
+	}
 	return nil
 }
 
 func (w *worker) post(ctx context.Context, c *http.Client, lane, path string, f frame) (frame, error) {
-	req, err := http.NewRequestWithContext(ctx, "POST", w.link.Base+protocol+path, f.reader())
+	req, err := http.NewRequestWithContext(ctx, "POST", "https://"+w.cfg.Server+protocol+path, f.reader())
 	if err != nil {
 		return frame{}, err
 	}
-	req.Header.Set("X-Target", w.link.Target)
+	req.Header.Set("X-Target", w.cfg.ID)
 	req.Header.Set("X-Session", w.boot)
 	req.Header.Set("X-Lane", lane)
 	req.Header.Set("X-Request", f.Token)
@@ -175,9 +168,6 @@ func (w *worker) apply(ctx context.Context, lane string, f frame) frame {
 		return frame{Code: "conflict"}
 	}
 	d := w.disk
-	if d == nil {
-		return frame{Code: "refused"}
-	}
 	var err error
 	switch {
 	case lane == control && f.Op == "list":

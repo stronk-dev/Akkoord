@@ -3,7 +3,6 @@ package server
 import (
 	"encoding/json"
 	"fmt"
-	"math/rand/v2"
 	"net/http"
 	"strconv"
 	"strings"
@@ -24,25 +23,8 @@ import (
 const (
 	liveHeartbeat = 25 * time.Second
 	liveMaxAge    = 15 * time.Minute // streams end now and then; EventSource reconnects
+	liveMaxConns  = 400
 	liveMaxBody   = 16 << 10
-
-	// DefaultLiveMax is how many streams one server keeps open at once
-	// (-live-max). A device shares one stream between its tabs (live.ts), so
-	// this is roughly the number of devices with Akkoord open. Past it a new
-	// stream gets 503 with Retry-After and the page keeps polling.
-	DefaultLiveMax = 5000
-
-	// Reconnects are spread so a restart does not bring every page back in the
-	// same second: each stream asks for its own retry delay, at least
-	// liveRetryMin, spread over liveRetrySpread or, with many streams open,
-	// liveRetryPer for each (so a restart brings back about 250 streams a
-	// second: test/load measured the server's connect rate on two cores at
-	// 240 to 380 a second). Streams end after liveMaxAge minus up to
-	// liveAgeSpread, so streams opened together do not recycle together.
-	liveRetryMin    = 2 * time.Second
-	liveRetrySpread = 8 * time.Second
-	liveRetryPer    = 4 * time.Millisecond
-	liveAgeSpread   = 3 * time.Minute
 
 	// Presence has three states (docs/UX.md, presence): a visible page,
 	// a hidden page that is still connected ("away"), and a member whose
@@ -130,26 +112,15 @@ type liveFanout interface {
 	retier(id int64, tier string)
 }
 
-// hub holds this process's streams, indexed so that a publish touches only
-// the streams it is for: a band's (byWS), a member's (byMember), a person's
-// (byAcct, and byMine for notices to any of their members) or a device's
-// (bySess). Publishing takes the read lock; joining, leaving and presence
-// changes take the write lock.
 type hub struct {
-	mu       sync.RWMutex
-	conns    map[*liveConn]struct{}
-	byWS     map[int64]map[*liveConn]struct{}
-	byMember map[int64]map[*liveConn]struct{}
-	byMine   map[int64]map[*liveConn]struct{}
-	byAcct   map[int64]map[*liveConn]struct{}
-	bySess   map[string]int
-	max      int                          // most open streams (0: no limit); DefaultLiveMax
-	left     map[int64]map[int64]leftMark // band → member whose last shown page dropped
-	grace    time.Duration                // liveGrace
-	awayMax  time.Duration                // liveAwayMax
-	rejoin   time.Duration                // liveRejoin
-	closing  chan struct{}
-	once     sync.Once
+	mu      sync.Mutex
+	conns   map[*liveConn]struct{}
+	left    map[int64]map[int64]leftMark // band → member whose last shown page dropped
+	grace   time.Duration                // liveGrace
+	awayMax time.Duration                // liveAwayMax
+	rejoin  time.Duration                // liveRejoin
+	closing chan struct{}
+	once    sync.Once
 }
 
 // leftMark: a member who just left, shown as "net nog hier" until grace ends.
@@ -159,92 +130,7 @@ type leftMark struct {
 }
 
 func newHub() *hub {
-	return &hub{conns: map[*liveConn]struct{}{}, byWS: map[int64]map[*liveConn]struct{}{}, byMember: map[int64]map[*liveConn]struct{}{},
-		byMine: map[int64]map[*liveConn]struct{}{}, byAcct: map[int64]map[*liveConn]struct{}{}, bySess: map[string]int{},
-		max: DefaultLiveMax, left: map[int64]map[int64]leftMark{}, grace: liveGrace, awayMax: liveAwayMax, rejoin: liveRejoin, closing: make(chan struct{})}
-}
-
-// WithLiveMax sets how many live streams the server keeps open at once
-// (-live-max; 0 keeps DefaultLiveMax, a negative value means no limit).
-func WithLiveMax(n int) Option {
-	return func(s *server) {
-		switch {
-		case n < 0:
-			s.streams.max = 0
-		case n > 0:
-			s.streams.max = n
-		}
-	}
-}
-
-func index(m map[int64]map[*liveConn]struct{}, k int64, c *liveConn) {
-	if m[k] == nil {
-		m[k] = map[*liveConn]struct{}{}
-	}
-	m[k][c] = struct{}{}
-}
-
-func unindex(m map[int64]map[*liveConn]struct{}, k int64, c *liveConn) {
-	delete(m[k], c)
-	if len(m[k]) == 0 {
-		delete(m, k)
-	}
-}
-
-// add registers c (h.mu held). It reports false when the server is full.
-func (h *hub) add(c *liveConn) bool {
-	if h.max > 0 && len(h.conns) >= h.max {
-		return false
-	}
-	h.conns[c] = struct{}{}
-	index(h.byWS, c.ws, c)
-	index(h.byMember, c.pres.Member, c)
-	if c.acct != 0 {
-		index(h.byAcct, c.acct, c)
-	}
-	for id := range c.mine {
-		index(h.byMine, id, c)
-	}
-	if c.sess != "" {
-		h.bySess[c.sess]++
-	}
-	return true
-}
-
-// drop unregisters c (h.mu held). It reports whether c was registered.
-func (h *hub) drop(c *liveConn) bool {
-	if _, ok := h.conns[c]; !ok {
-		return false
-	}
-	delete(h.conns, c)
-	unindex(h.byWS, c.ws, c)
-	unindex(h.byMember, c.pres.Member, c)
-	if c.acct != 0 {
-		unindex(h.byAcct, c.acct, c)
-	}
-	for id := range c.mine {
-		unindex(h.byMine, id, c)
-	}
-	if c.sess != "" {
-		if h.bySess[c.sess]--; h.bySess[c.sess] <= 0 {
-			delete(h.bySess, c.sess)
-		}
-	}
-	return true
-}
-
-// send queues msg on c without blocking: a slow stream drops events rather
-// than hold up the band (the client re-syncs by polling anyway).
-func send(c *liveConn, msg []byte) {
-	select {
-	case c.ch <- msg:
-	default:
-	}
-}
-
-func eventMsg(ev liveEvent) []byte {
-	b, _ := json.Marshal(ev)
-	return []byte("data: " + string(b) + "\n\n")
+	return &hub{conns: map[*liveConn]struct{}{}, left: map[int64]map[int64]leftMark{}, grace: liveGrace, awayMax: liveAwayMax, rejoin: liveRejoin, closing: make(chan struct{})}
 }
 
 // WithPresence sets how long "net nog hier" lasts and how long a hidden page
@@ -273,13 +159,14 @@ func (c *liveConn) shown(now time.Time, awayMax time.Duration) bool {
 func (h *hub) leave(c *liveConn) {
 	now := time.Now()
 	h.mu.Lock()
-	was := h.drop(c)
+	_, was := h.conns[c]
+	delete(h.conns, c)
 	if c.expire != nil {
 		c.expire.Stop()
 	}
 	mark := was && c.shown(now, h.awayMax)
-	for o := range h.byMember[c.pres.Member] {
-		if mark && o.ws == c.ws && o.shown(now, h.awayMax) {
+	for o := range h.conns {
+		if mark && o.ws == c.ws && o.pres.Member == c.pres.Member && o.shown(now, h.awayMax) {
 			mark = false
 		}
 	}
@@ -306,7 +193,10 @@ func (h *hub) endAway(c *liveConn) {
 	_, ok := h.conns[c]
 	if ok {
 		c.bg = true
-		send(c, []byte("data: {\"type\":\"away\"}\n\n"))
+		select {
+		case c.ch <- []byte("data: {\"type\":\"away\"}\n\n"):
+		default:
+		}
 	}
 	h.mu.Unlock()
 	if ok {
@@ -316,33 +206,43 @@ func (h *hub) endAway(c *liveConn) {
 
 func (h *hub) close() { h.once.Do(func() { close(h.closing) }) }
 
-// publish sends ev to every stream of workspace ws.
+// publish sends ev to every stream of workspace ws. Slow streams drop events
+// rather than block (the client re-syncs by polling anyway).
 func (h *hub) publish(ws int64, ev liveEvent) { h.publishTo(ws, ev, nil) }
 
 // publishTo sends ev to the streams of workspace ws whose member allow
 // accepts (nil: all of them). Private recordings use it so nobody outside
-// the round learns that one exists. Only the band's streams are visited.
+// the round learns that one exists.
 func (h *hub) publishTo(ws int64, ev liveEvent, allow func(member int64) bool) {
-	msg := eventMsg(ev)
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	for c := range h.byWS[ws] {
-		if allow != nil && !allow(c.pres.Member) || !liveFor(c.tier, ev) {
+	b, _ := json.Marshal(ev)
+	msg := []byte("data: " + string(b) + "\n\n")
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.conns {
+		if c.ws != ws || allow != nil && !allow(c.pres.Member) || !liveFor(c.tier, ev) {
 			continue
 		}
-		send(c, msg)
+		select {
+		case c.ch <- msg:
+		default:
+		}
 	}
 }
 
 // publishAll sends ev to every open stream, whatever the band (server-wide
 // news: the broadcast bar, docs/UX.md §4k).
 func (h *hub) publishAll(ev liveEvent) {
-	msg := eventMsg(ev)
-	h.mu.RLock()
-	defer h.mu.RUnlock()
+	b, _ := json.Marshal(ev)
+	msg := []byte("data: " + string(b) + "\n\n")
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	for c := range h.conns {
-		if liveFor(c.tier, ev) {
-			send(c, msg)
+		if !liveFor(c.tier, ev) {
+			continue
+		}
+		select {
+		case c.ch <- msg:
+		default:
 		}
 	}
 }
@@ -351,20 +251,21 @@ func (h *hub) publishAll(ev liveEvent) {
 // their band (a private conversation, a recording's audience, a space).
 // Notices reach the person's pages in any of their bands (the bell is shared).
 func (h *hub) publishMembers(ids []int64, ev liveEvent) {
-	msg := eventMsg(ev)
-	idx := h.byMember
-	if ev.Topic == "notices" {
-		idx = h.byMine
-	}
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	sent := map[*liveConn]bool{}
+	want := make(map[int64]bool, len(ids))
 	for _, id := range ids {
-		for c := range idx[id] {
-			if !sent[c] {
-				sent[c] = true
-				send(c, msg)
-			}
+		want[id] = true
+	}
+	b, _ := json.Marshal(ev)
+	msg := []byte("data: " + string(b) + "\n\n")
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.conns {
+		if !want[c.pres.Member] && !(ev.Topic == "notices" && anyOf(c.mine, want)) {
+			continue
+		}
+		select {
+		case c.ch <- msg:
+		default:
 		}
 	}
 }
@@ -372,22 +273,40 @@ func (h *hub) publishMembers(ids []int64, ev liveEvent) {
 // sessionOpen: a page of the device with this session (token hash) is open,
 // so it shows notifications itself and needs no push.
 func (h *hub) sessionOpen(sess string) bool {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	return h.bySess[sess] > 0
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.conns {
+		if c.sess == sess {
+			return true
+		}
+	}
+	return false
+}
+
+func anyOf(a, b map[int64]bool) bool {
+	for k := range a {
+		if b[k] {
+			return true
+		}
+	}
+	return false
 }
 
 // publishAccount sends ev to every page of one person, in any band (their
 // settings, their list of bands).
 func (h *hub) publishAccount(acct int64, ev liveEvent) {
-	if acct == 0 {
-		return
-	}
-	msg := eventMsg(ev)
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	for c := range h.byAcct[acct] {
-		send(c, msg)
+	b, _ := json.Marshal(ev)
+	msg := []byte("data: " + string(b) + "\n\n")
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.conns {
+		if c.acct != acct || acct == 0 {
+			continue
+		}
+		select {
+		case c.ch <- msg:
+		default:
+		}
 	}
 }
 
@@ -396,8 +315,12 @@ func (h *hub) publishAccount(acct int64, ev liveEvent) {
 func (h *hub) disconnectAccount(acct int64) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for c := range h.byAcct[acct] {
-		h.revoke(c)
+	for c := range h.conns {
+		if c.acct == acct && c.revoked != nil {
+			c.gone = true
+			close(c.revoked)
+			delete(h.conns, c)
+		}
 	}
 }
 
@@ -406,34 +329,23 @@ func (h *hub) disconnectAccount(acct int64) {
 func (h *hub) disconnect(id int64) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for c := range h.byMember[id] {
-		h.revoke(c)
+	for c := range h.conns {
+		if c.pres.Member == id && c.revoked != nil {
+			c.gone = true
+			close(c.revoked)
+			delete(h.conns, c)
+		}
 	}
-}
-
-// revoke ends c's stream on purpose (h.mu held): no "net nog hier".
-func (h *hub) revoke(c *liveConn) {
-	if c.revoked == nil {
-		return
-	}
-	c.gone = true
-	close(c.revoked)
-	h.drop(c)
 }
 
 func (h *hub) retier(id int64, tier string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for c := range h.byMember[id] {
-		c.tier = tier
+	for c := range h.conns {
+		if c.pres.Member == id {
+			c.tier = tier
+		}
 	}
-}
-
-// count is how many streams are open.
-func (h *hub) count() int {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	return len(h.conns)
 }
 
 // presence sends band ws who has a page open. Full members (lid, invaller)
@@ -445,8 +357,8 @@ func (h *hub) presence(ws int64) {
 	defer h.mu.Unlock()
 	now := time.Now()
 	here, bare, shown := []livePresence{}, []livePresence{}, map[int64]bool{}
-	for c := range h.byWS[ws] {
-		if c.shown(now, h.awayMax) {
+	for c := range h.conns {
+		if c.ws == ws && c.shown(now, h.awayMax) {
 			p := c.pres
 			if c.hide || !c.awayAt.IsZero() {
 				p.Where, p.Doing = "", ""
@@ -473,15 +385,17 @@ func (h *hub) presence(ws int64) {
 	full, _ := json.Marshal(liveEvent{Type: "presence", Here: here})
 	thin, _ := json.Marshal(liveEvent{Type: "presence", Here: bare})
 	ev := liveEvent{Type: "presence"}
-	fullMsg, thinMsg := []byte("data: "+string(full)+"\n\n"), []byte("data: "+string(thin)+"\n\n")
-	for c := range h.byWS[ws] {
-		if !liveFor(c.tier, ev) {
+	for c := range h.conns {
+		if c.ws != ws || !liveFor(c.tier, ev) {
 			continue
 		}
+		b := thin
 		if store.Full(c.tier) {
-			send(c, fullMsg)
-		} else {
-			send(c, thinMsg)
+			b = full
+		}
+		select {
+		case c.ch <- []byte("data: " + string(b) + "\n\n"):
+		default:
 		}
 	}
 }
@@ -491,12 +405,14 @@ func (h *hub) presence(ws int64) {
 func (h *hub) setShowWhere(acct int64, show bool) {
 	h.mu.Lock()
 	wss := map[int64]bool{}
-	for c := range h.byAcct[acct] { // acct 0 is never indexed
-		c.hide = !show
-		if !show {
-			c.pres.Where, c.pres.Doing = "", ""
+	for c := range h.conns {
+		if c.acct == acct && acct != 0 {
+			c.hide = !show
+			if !show {
+				c.pres.Where, c.pres.Doing = "", ""
+			}
+			wss[c.ws] = true
 		}
-		wss[c.ws] = true
 	}
 	h.mu.Unlock()
 	for ws := range wss {
@@ -580,13 +496,12 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 	c := &liveConn{ws: m.Workspace.ID, tier: m.Tier, acct: m.Account, mine: mine, hide: hide, sess: string(store.HashToken(sessionToken(r))), bg: bg, awayAt: awayAt, ch: make(chan []byte, 64), revoked: make(chan struct{}),
 		pres: livePresence{Client: clientID(r), Member: m.ID, Name: m.DisplayName, Where: where}}
 	s.streams.mu.Lock()
-	if !s.streams.add(c) {
+	if len(s.streams.conns) >= liveMaxConns {
 		s.streams.mu.Unlock()
-		// The page keeps polling and tries again later; spread the retries.
-		w.Header().Set("Retry-After", strconv.Itoa(int(liveRetryMin/time.Second)+rand.IntN(int(4*liveRetrySpread/time.Second))))
 		writeErr(w, http.StatusServiceUnavailable, "too many live connections")
 		return
 	}
+	s.streams.conns[c] = struct{}{}
 	if !awayAt.IsZero() {
 		c.expire = time.AfterFunc(max(0, s.streams.awayMax-time.Since(awayAt)), func() { s.streams.endAway(c) })
 	}
@@ -603,13 +518,13 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cache-Control", "no-store, no-transform")
 	h.Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
-	fmt.Fprintf(w, "retry: %d\n\n", liveRetry(s.streams.count()).Milliseconds())
+	fmt.Fprint(w, "retry: 3000\n\n")
 	fl.Flush()
 	s.streams.presence(c.ws)
 
 	beat := time.NewTicker(liveHeartbeat)
 	defer beat.Stop()
-	end := time.After(liveMaxAge - rand.N(liveAgeSpread))
+	end := time.After(liveMaxAge)
 	for {
 		select {
 		case msg := <-c.ch:
@@ -618,10 +533,7 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 			}
 			fl.Flush()
 		case <-beat.C:
-			// The heartbeat renews the reconnect delay for the streams open
-			// now: one that joined while the server was filling up asked for
-			// a short delay then.
-			if _, err := fmt.Fprintf(w, "retry: %d\n\n", liveRetry(s.streams.count()).Milliseconds()); err != nil {
+			if _, err := fmt.Fprint(w, ": hb\n\n"); err != nil {
 				return
 			}
 			fl.Flush()
@@ -635,12 +547,6 @@ func (s *server) liveStream(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-}
-
-// liveRetry is the reconnect delay one stream asks its EventSource for,
-// with n streams open.
-func liveRetry(n int) time.Duration {
-	return liveRetryMin + rand.N(max(liveRetrySpread, time.Duration(n)*liveRetryPer))
 }
 
 // livePost relays an ephemeral event to the rest of the band: {data: any}.
@@ -665,8 +571,8 @@ func (s *server) livePost(w http.ResponseWriter, r *http.Request) {
 	if in.Where != nil || in.Doing != nil { // presence update: where this page is now, what it does
 		changed := false
 		s.streams.mu.Lock()
-		for c := range s.streams.byMember[m.ID] {
-			if c.ws != m.Workspace.ID || c.pres.Client != client || client == "" {
+		for c := range s.streams.conns {
+			if c.ws != m.Workspace.ID || c.pres.Client != client || client == "" || c.pres.Member != m.ID {
 				continue
 			}
 			p := c.pres

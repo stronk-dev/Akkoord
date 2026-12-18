@@ -129,7 +129,7 @@ journeys per persona (§4), each ending with its exit.
    - She doesn't know which version of a song the band plays.
    - Fee and travel costs are vague.
    - Too many band chats.
-   - On the platform: one more band in the switcher, and she keeps full access long after the gig unless someone lowers her tier or gives her an end date.
+   - On the platform: one more band in the switcher, and she keeps full access long after the gig unless someone lowers her tier.
 4. **Current solutions outside Akkoord.** WhatsApp DM with the leader, a Dropbox link of mp3s, a PDF setlist, a bank transfer.
 5. **What Akkoord offers today.**
    - Invaller tier (DESIGN §10.2): songs with lyrics, setlists, planner, practice, recordings, Overleg except *Alleen leden*. Built: `tiers.go`.
@@ -138,10 +138,10 @@ journeys per persona (§4), each ending with its exit.
    - Trial invite as invaller from a match. Built: `web/src/app/trialinvite.ts`.
    - Pot lines filtered to her own share (`store.PotView`, DESIGN §10.6).
    - Across bands: one account and one agenda (BANDS §16, §17).
-   - An optional end date ("tot en met 14 maart") on the invaller invite or later on her row in Band → Leden. The day after, she is aanhang or oud-lid, as the lid chose. She and the lids get a notice three days before, and a lid can move or remove the date. Built: DESIGN §10.2c, `invallerend.go`.
 6. **How we can improve.**
-   1. A one-screen gig brief for an invaller: set, versions, times, fee line.
-   2. Show her what the band expects (Bandafspraken) on joining, not only on leaving.
+   1. An optional end date on an invaller membership ("tot en met 14 maart"), after which she drops to aanhang or leaves, with a notice to both sides.
+   2. A one-screen gig brief for an invaller: set, versions, times, fee line.
+   3. Show her what the band expects (Bandafspraken) on joining, not only on leaving.
 7. **Entry points.** An invaller invite from a lid, often after Invaller zoeken, a Prikbord reaction, a Muzikantkaart or a jam. Needs an account. If she has none, the invite creates one.
 8. **Rights and limits.**
    - Full musical access, no band management (`lidOnly`).
@@ -153,8 +153,8 @@ journeys per persona (§4), each ending with its exit.
    - Other members: Overleg, planner.
    - Bands looking for a stand-in: invallerlijst.
    - Other musicians: Muzikantkaart, Gesprekken.
-10. **Exit.** As a lid. Overdracht makes her oud-lid of that band only, and her other bands are untouched (BANDS §17). Takes the personal export. With an end date the exit happens by itself: aanhang, or oud-lid through the Overdracht with its defaults. Without one, access stays until a lid lowers her tier.
-11. **Open questions.** Should an invaller membership expire by default after the last gig she was asked for? Today the end date is optional and empty by default.
+10. **Exit.** As a lid. Overdracht makes her oud-lid of that band only, and her other bands are untouched (BANDS §17). Takes the personal export. Most often the exit never happens and access silently stays.
+11. **Open questions.** Should an invaller membership expire by default after the last gig she was asked for?
 
 ### 2.4 Aanhang (fan, partner, friend, groupie)
 
@@ -292,28 +292,31 @@ journeys per persona (§4), each ending with its exit.
 7. **Entry points.** Becomes oud-lid through Overdracht. Returns through a new invite or by waking the band.
 8. **Rights and limits.** Nothing current of the band (`oudLidGate`). Counted for waking, not for other votes.
 9. **Interactions.** Former bandmates: wake vote, Kroniek. Nobody else through that band.
-10. **Exit.** Already out. Full deletion through Account verwijderen, which runs the same farewell per band as the Overdracht (ink choices) and lets her choose per band whether her name stays in that band's history or becomes "Oud-lid" (DESIGN §6.7). A band itself is never deleted: there is no band deletion, split or merge (only rest, or read-only by the operator, `admin.go:292`).
-11. **Open questions.** None on the name: the person chooses it at deletion (band leader, 18 Dec 2026).
+10. **Exit.** Already out. Full deletion through Account verwijderen. History stays attributed by name. A band itself is never deleted: there is no band deletion, split or merge (only rest, or read-only by the operator, `admin.go:292`).
+11. **Open questions.** Should an ex-member be able to ask for their name to be replaced by "oud-lid" in history (pseudonymisation)?
 
-### 2.9 Minor (under 16): not on Akkoord
+### 2.9 Minor (under 16)
 
-Decided 18 Dec 2026: Akkoord is for people of 16 and older (DESIGN §10.5a). There are no rules for minors because there are no minor accounts.
-
-1. **Who.** Mila, 15, plays keys in a school band whose teacher would like to use Akkoord.
+1. **Who.** Mila, 15, plays keys in a school band whose teacher is the lid.
 2. **Goals.** Practise with her band. Not be contacted by strangers.
-3. **Pain points.** Parents worry about contact with adults. A per-member age mark with exceptions everywhere (contact, invallerlijst, Prikbord, repertoire, samen spelen, crew, mediation) was friction for every band and still left consent open.
+3. **Pain points.** Parents worry about contact with adults. The school wants control. On the platform, nobody may mark her except a lid. She cannot say it herself, and no parental consent step exists.
 4. **Current solutions outside Akkoord.** The school's own platform, a WhatsApp group run by the teacher, parents in the loop by phone.
 5. **What Akkoord offers today.**
-   - Every way in that makes an account asks *Ik ben 16 jaar of ouder* and keeps the date (invitation, Band aanvragen; `accounts.age16_at`). No date of birth.
-   - Onze afspraken states the rule (the one place); the tick links there, and the privacy statement lists only that the declaration date is kept.
-   - *Melden* → *Jonger dan 16*; Beheer can then remove the account with the same removal as Account verwijderen.
-   - The old *jonger dan 16* mark and all its exceptions are gone; an old mark only shows in the person's export.
-6. **How we can improve.** Youth bands and music schools (teachers, schools, parents, under-16 players) are a separate persona to work out properly (U22): whether and how Akkoord could serve them without bringing back the friction removed here.
-7. **Entry points.** None: the tick is required.
-8. **Rights and limits.** Not applicable.
-9. **Interactions.** Not applicable.
-10. **Exit.** A report *Jonger dan 16* and removal by the admin. What she made stays with the band under her name.
-11. **Open questions.** See U22.
+   - *Jonger dan 16*, set by a lid (`trust.go:173`, `:422`). Built.
+   - The mark makes her unfindable, stops contact requests and stops posts outside a shared band (`mayReach`, `trust.go:95-103`). Blocked and minor read the same.
+   - The mark also keeps her off the invallerlijst (`invaller.go:51`), Prikbord posting (`prikbord.go:91`), repertoire answers (`repertoire.go:57`), "Nog eens samen spelen?" (`store/samen.go:106`) and outside crew jobs (`0083_crew.sql:48`).
+   - There is no age or birth date, only the flag (`0032_trust.sql:23`).
+   - The privacy template carries the under-16 line (parental consent, DESIGN §6.7).
+   - The `beschermd` bit crossing servers is designed for federation (docs/FEDERATION.md).
+6. **How we can improve.**
+   1. Ask the age band at join ("ik ben jonger dan 16"). It cannot be undone by the person, only by a lid.
+   2. A parental consent record on the invite (who gave consent, when), without collecting contact data.
+   3. Default-off for public name, Muzikantkaart and Prikbord for minors.
+7. **Entry points.** An invite from a lid, usually the teacher or a parent.
+8. **Rights and limits.** Normal tier rights inside the band. No social reach outside shared bands. Only lids see the mark (`members.go:281`).
+9. **Interactions.** Bandmates. Jam hosts only through her band.
+10. **Exit.** As any member. A parent has no account-level role and cannot delete on her behalf (missing).
+11. **Open questions.** Is 16 the right line (Dutch AVG consent age), and should under-13s be refused?
 
 ### 2.10 Crew helper at a gig
 
@@ -654,19 +657,18 @@ Decided 18 Dec 2026: Akkoord is for people of 16 and older (DESIGN §10.5a). The
 3. **Pain points.** Nobody can sign in as them. Their name keeps showing in planner prompts. If they were the only lid, the band is stuck.
 4. **Current solutions outside Akkoord.** Not applicable.
 5. **What Akkoord offers today.**
-   - *In memoriam* (DESIGN §10.2d): a lid asks from the member's row in Band → Leden, a second lid confirms (one is enough in a band without another lid). The member becomes oud-lid with name, recordings, songs, messages and parts kept, a quiet *in memoriam* by the name, and nothing asks them anything any more (planner, reminders, votes, the invallerlijst, the Muzikantkaart directory).
-   - Against a mistake or abuse, the person's own devices get an alert and can undo it for 30 days.
-   - Next of kin ask the server's admin, who deletes the account in Beheer with a note in the audit log. Everything stays with the bands.
-   - A lid can still remove a member (`members.go:338`) or start an Overdracht on their behalf (`lineup.go:107`).
+   - A lid can remove a member (`members.go:338`) or start an Overdracht on their behalf (`lineup.go:107`).
    - If the person was the only lid, the operator can give lid again with an invite printed by `akkoord invite` (`cmd/akkoord/main.go:245`), which grants lid whatever the band's setting (DESIGN §10.2).
+   - There is no memorial state and no inactive-account rule. Missing.
 6. **How we can improve.**
-   1. A documented path for the operator when a band's only lid is gone (*Lid aanwijzen* in Beheer).
-   2. A retention rule for accounts unused for years, written into the privacy text by the operator.
-7. **Entry points.** Two lids, or next of kin through the admin.
-8. **Rights and limits.** Only lids ask and confirm; only the person's own account undoes, within 30 days; only an admin deletes for next of kin.
-9. **Interactions.** Lids, the person's own devices, next of kin, the operator.
-10. **Exit.** In memoriam is itself the exit from the band. The account ends when next of kin ask the admin.
-11. **Open questions.** None on who may ask for deletion: next of kin, through the admin (band leader, 18 Dec 2026).
+   1. *In memoriam* for a member: oud-lid with a kept name and no prompts, set by two lids.
+   2. A documented path for the operator when a band's only lid is gone.
+   3. A retention rule for accounts unused for years, written into the privacy text by the operator.
+7. **Entry points.** Not applicable.
+8. **Rights and limits.** Not applicable.
+9. **Interactions.** Lids, the operator.
+10. **Exit.** Not applicable.
+11. **Open questions.** Who may ask for an account's deletion on behalf of someone who died?
 
 ---
 
@@ -682,6 +684,7 @@ symmetric, so each pair is listed once. Missing and designed paths are marked.
 | Lid | Aanhang | Aanhang invite, Aanhang channel, gigs, *Voor aanhang* takes and nights (built) |
 | Lid | Waiting member | Approval in Band → Leden (built); withdraw (built); reminders (missing) |
 | Lid | Ex-member | Overdracht, afscheidsmap, Kroniek, waking (built) |
+| Lid | Minor | *Jonger dan 16* mark (built); parental consent record (missing) |
 | Lid | Crew helper | Taken with one-use invitations (built) |
 | Lid | Sound engineer | Podiumplan link (built) |
 | Lid | Organiser | Boekbaar, agreement card, run sheet (designed); public page and agenda one way (built) |
@@ -719,7 +722,7 @@ Short numbered flows. Each ends with how the person leaves.
 2. Daily use: Vandaag, songs, planner answers, recordings, Overleg, pot.
 3. Conflict: proposals with a deadline, Bandafspraken, Melden for abuse.
 4. Pause: votes to rest. The band becomes read-only, the export still works.
-5. Exit: Overdracht (keep, give or take ink), the personal export, oud-lid. Or deletes the account, which runs the same choices per band plus whether her name stays or becomes "Oud-lid".
+5. Exit: Overdracht (keep, give or take ink), the personal export, oud-lid. Or deletes the account.
 
 **Invaller.**
 1. Found through the invallerlijst, a Prikbord post or a jam. A lid sends an invaller link.
@@ -754,9 +757,12 @@ Short numbered flows. Each ends with how the person leaves.
 1. Starts Overdracht or a lid starts it, and chooses per song what happens to her ink.
 2. Becomes oud-lid: the Afscheid page with the takeaway and the afscheidsmap while open.
 3. Returns: a new invite, or two former lids wake the resting band with her old tier.
-4. Exit: account deletion. History stays under her name, or under "Oud-lid" in the bands where she chose that.
+4. Exit: account deletion. History stays under her name.
 
-**Minor.** Not on Akkoord: every new account declares 16 or older; a report *Jonger dan 16* lets the admin remove the account (§2.9).
+**Minor.**
+1. Invited by the teacher (lid), who ticks *Jonger dan 16*.
+2. Plays and practises in the band. Unfindable and unreachable outside it.
+3. Exit: as any member. No parent role.
 
 **Crew helper.**
 1. Gets a one-use crew invitation or applies as aanhang. The host confirms.
