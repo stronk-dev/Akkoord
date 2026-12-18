@@ -218,9 +218,7 @@ func (s *server) watchNotice() {
 		case <-s.streams.closing:
 			return
 		case <-t.C:
-			if stage, err := s.st.ShutdownSweep(contextBG()); err == nil && stage != "" {
-				s.hub.publishAll(liveEvent{Type: "changed", Topic: "security"})
-			}
+			s.shutdownSweep(contextBG())
 			if now := stamp(); now != last {
 				last = now
 				s.noticeChanged()

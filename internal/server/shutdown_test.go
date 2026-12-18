@@ -5,11 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/db"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -74,7 +78,7 @@ func TestShutdownReadonlyKeepsExports(t *testing.T) {
 	if got := alerts(bAcct); len(got) != 1 || !strings.Contains(got[0], "1 februari 2027") || !strings.Contains(got[0], "30 april 2027") || !strings.Contains(got[0], notice) {
 		t.Fatalf("announcement = %q", got)
 	}
-	if got, _ := st.ShutdownSweep(ctx); got != "" {
+	if got, _, _ := st.ShutdownSweep(ctx); got != "" {
 		t.Fatalf("the announcement went twice: %q", got)
 	}
 	// Still writable; nobody starts a band or asks for one.
@@ -108,14 +112,14 @@ func TestShutdownReadonlyKeepsExports(t *testing.T) {
 			}
 		}
 	}
-	if got, _ := st.ShutdownSweep(ctx); got != "readonly" {
+	if got, _, _ := st.ShutdownSweep(ctx); got != "readonly" {
 		t.Fatalf("read-only reminder = %q", got)
 	}
 	now.Store(time.Date(2027, 4, 24, 9, 0, 0, 0, time.Local).Unix())
-	if got, _ := st.ShutdownSweep(ctx); got != "week" {
+	if got, _, _ := st.ShutdownSweep(ctx); got != "week" {
 		t.Fatalf("week reminder = %q", got)
 	}
-	if got, _ := st.ShutdownSweep(ctx); got != "" {
+	if got, _, _ := st.ShutdownSweep(ctx); got != "" {
 		t.Fatalf("a reminder went twice: %q", got)
 	}
 	if got := alerts(aAcct); len(got) != 3 {
@@ -229,5 +233,62 @@ func TestHandover(t *testing.T) {
 	log, _ := st.AdminLog(ctx, 5)
 	if len(log) == 0 || log[0].Action != "admin_handover" {
 		t.Fatalf("log = %+v", log)
+	}
+}
+
+// Every shutdown notice also goes by push to every device with push on and,
+// with e-mail on, to every confirmed address, whatever kinds the person
+// chose (band leader's decision, 18 Dec 2026): announced and cancelled here.
+func TestShutdownMailAndPush(t *testing.T) {
+	conn, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	e := &mailEnvT{box: &mailBox{}, clock: &atomic.Int64{}}
+	e.clock.Store(time.Now().UnixMilli())
+	h := New(conn, withMailTest(e.box.send, nil, func() time.Time { return time.UnixMilli(e.clock.Load()) }), WithPublicURL("https://akkoord.example"),
+		withPush(func(u *url.URL) bool { return u.Scheme == "http" && u.Hostname() == "127.0.0.1" }, time.Millisecond, time.Millisecond)).(Handler)
+	e.ts = httptest.NewServer(h)
+	t.Cleanup(func() { e.ts.Close(); h.Close() })
+	e.st, e.m = &store.Store{DB: conn}, h.jobs.s.mail
+	ctx := context.Background()
+	ws, _ := e.st.CreateWorkspace(ctx, "Wolven")
+	anna := joined(t, e.ts, e.st, ws, "Anna")
+	bas := joined(t, e.ts, e.st, ws, "Bas")
+	cor := joined(t, e.ts, e.st, ws, "Cor")
+	makeAdmin(t, e.st, anna)
+	e.relayOn(t, anna, "smtp.example.org", 587, "starttls")
+	e.confirm(t, bas, "bas@example.org")
+	want(t, bas.do("PUT", "/api/mail/prefs", map[string]any{"kinds": []string{}, "digest": false}, nil), 200)
+	fp := newFakePush(t)
+	if code := fp.subscribe(cor, "/cor", "talk"); code != 200 { // a kind that has nothing to do with it
+		t.Fatalf("subscribe = %d", code)
+	}
+
+	n := len(e.box.all())
+	day := func(d int) string { return time.Now().AddDate(0, 0, d).Format(time.DateOnly) }
+	want(t, anna.do("PUT", "/api/admin/shutdown", map[string]string{"notice": "Ik stop ermee.", "readonly": day(30), "final": day(120)}, nil), 204)
+	ms := e.box.wait(t, n+1)
+	m := ms[n].msg
+	if m.To != "bas@example.org" || m.Subject != "Akkoord: deze server stopt" || m.Unsubscribe != "" || m.Page == nil || !m.Page.Security ||
+		!strings.Contains(m.Body, "Ik stop ermee.") || !strings.Contains(m.Body, "https://akkoord.example/ik/account") {
+		t.Fatalf("announcement mail = %+v", m)
+	}
+	if got := fp.waitFor(t, "/cor", 1); !strings.Contains(got[0].Body, "Deze server stopt") || got[0].Path != "/ik/account" || strings.Contains(got[0].Body, "Ik stop ermee") {
+		t.Fatalf("announcement push = %+v", got)
+	}
+
+	want(t, anna.do("DELETE", "/api/admin/shutdown", nil, nil), 204)
+	ms = e.box.wait(t, n+2)
+	if m := ms[n+1].msg; m.To != "bas@example.org" || m.Subject != "Akkoord: de server stopt toch niet" || !strings.Contains(m.Body, "stopt toch niet") {
+		t.Fatalf("cancel mail = %+v", m)
+	}
+	if got := fp.waitFor(t, "/cor", 2); !strings.Contains(got[1].Body, "stopt toch niet") {
+		t.Fatalf("cancel push = %+v", got)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if all := e.box.all(); len(all) != n+2 {
+		t.Fatalf("mails = %d, want %d (only Bas has an address)", len(all), n+2)
 	}
 }

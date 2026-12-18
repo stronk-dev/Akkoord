@@ -23,7 +23,10 @@ import (
 // From the moment it is set every band sees the notice, nobody can start a
 // band or ask for one, and every account gets a reminder to download its
 // things (announced, read-only from today, a week before the end). Until
-// Final has ended the admin can cancel it; everything then works as before.
+// Final has ended the admin can cancel it; everything then works as before
+// and whoever was told hears so. Each reminder is an account notice; the
+// server also sends it by push and, when e-mail is on, to every confirmed
+// address (server/shutdown.go), like a security notice.
 
 const (
 	keyShutdownNotice   = "shutdown_notice"
@@ -31,6 +34,7 @@ const (
 	keyShutdownFinal    = "shutdown_final"    // YYYY-MM-DD, the last day
 	keyShutdownSent     = "shutdown_sent"     // the reminder stages already sent
 	keyShutdownSetAt    = "shutdown_set_at"
+	keyShutdownCancel   = "shutdown_cancel" // "1": cancelled after a reminder; the next sweep says so
 
 	ReasonShutdown = "shutdown" // the band is read-only because the server stops
 
@@ -141,7 +145,7 @@ func (s *Store) SetShutdown(ctx context.Context, a Actor, notice, readonly, fina
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		for k, v := range map[string]string{keyShutdownNotice: notice, keyShutdownReadonly: readonly, keyShutdownFinal: final,
-			keyShutdownSent: "", keyShutdownSetAt: strconv.FormatInt(s.clock(), 10)} {
+			keyShutdownSent: "", keyShutdownCancel: "", keyShutdownSetAt: strconv.FormatInt(s.clock(), 10)} {
 			if err := s.setSetting(ctx, tx, k, v); err != nil {
 				return err
 			}
@@ -168,8 +172,8 @@ func (s *Store) CancelShutdown(ctx context.Context, a Actor, force bool) error {
 				return err
 			}
 		}
-		if told {
-			if err := s.alertEveryone(ctx, tx, "De server stopt toch niet. Alles werkt weer zoals eerst."); err != nil {
+		if told { // the next sweep tells everyone, on every channel
+			if err := s.setSetting(ctx, tx, keyShutdownCancel, "1"); err != nil {
 				return err
 			}
 		}
@@ -185,13 +189,39 @@ func (s *Store) CancelShutdown(ctx context.Context, a Actor, force bool) error {
 // at once (read-only from today) only the latest goes.
 var shutdownStages = []string{"announce", "readonly", "week"}
 
-// ShutdownSweep sends the reminder that is due now, if any, and returns its
-// stage ("" for none). Safe to call often: one settings read when nothing
-// is planned.
-func (s *Store) ShutdownSweep(ctx context.Context) (string, error) {
+// ShutdownCancelled is the notice after a cancel.
+const ShutdownCancelled = "De server stopt toch niet. Alles werkt weer zoals eerst."
+
+// ShutdownSweep sends the account notice that is due now, if any, and
+// returns its stage ("" for none; "cancel" after a cancel) and text, for the
+// server to send by push and e-mail too. Safe to call often: two settings
+// reads when nothing is planned.
+func (s *Store) ShutdownSweep(ctx context.Context) (string, string, error) {
 	sd := s.ShutdownPlan(ctx)
-	if sd == nil || sd.Phase == ShutdownClosed {
-		return "", nil
+	if sd == nil {
+		if s.Setting(ctx, keyShutdownCancel) != "1" {
+			return "", "", nil
+		}
+		err := s.tx(ctx, func(tx *sql.Tx) error {
+			res, err := tx.ExecContext(ctx, `UPDATE server_settings SET value = '' WHERE key = ? AND value = '1'`, keyShutdownCancel)
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n == 0 {
+				return errSkip
+			}
+			return s.alertEveryone(ctx, tx, ShutdownCancelled)
+		})
+		if errors.Is(err, errSkip) {
+			return "", "", nil
+		}
+		if err != nil {
+			return "", "", err
+		}
+		return "cancel", ShutdownCancelled, nil
+	}
+	if sd.Phase == ShutdownClosed {
+		return "", "", nil
 	}
 	now := s.clock()
 	due := "announce"
@@ -204,7 +234,7 @@ func (s *Store) ShutdownSweep(ctx context.Context) (string, error) {
 	sent := s.Setting(ctx, keyShutdownSent)
 	for _, st := range strings.Split(sent, ",") {
 		if st == due {
-			return "", nil
+			return "", "", nil
 		}
 	}
 	// A later stage already went (the dates moved back): nothing older again.
@@ -218,7 +248,7 @@ func (s *Store) ShutdownSweep(ctx context.Context) (string, error) {
 	}
 	for _, st := range strings.Split(sent, ",") {
 		if idx(st) > idx(due) {
-			return "", nil
+			return "", "", nil
 		}
 	}
 	text := ShutdownReminder(sd, due)
@@ -234,20 +264,38 @@ func (s *Store) ShutdownSweep(ctx context.Context) (string, error) {
 		return s.alertEveryone(ctx, tx, text)
 	})
 	if errors.Is(err, errSkip) {
-		return "", nil
+		return "", "", nil
 	}
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return due, nil
+	return due, text, nil
 }
 
 var errSkip = errors.New("skip")
 
+// ShutdownAccounts: every account still in a band, who hears about a shutdown.
+func (s *Store) ShutdownAccounts(ctx context.Context) []int64 {
+	rows, err := s.DB.QueryContext(ctx, shutdownAccounts)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		rows.Scan(&id)
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+const shutdownAccounts = `SELECT DISTINCT a.id FROM accounts a JOIN members m ON m.account_id = a.id
+		WHERE m.removed_at IS NULL AND a.deleted_at IS NULL ORDER BY a.id`
+
 // alertEveryone: an account notice to every account still in a band.
 func (s *Store) alertEveryone(ctx context.Context, tx *sql.Tx, text string) error {
-	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT a.id FROM accounts a JOIN members m ON m.account_id = a.id
-		WHERE m.removed_at IS NULL AND a.deleted_at IS NULL`)
+	rows, err := tx.QueryContext(ctx, shutdownAccounts)
 	if err != nil {
 		return err
 	}

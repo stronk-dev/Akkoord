@@ -454,6 +454,28 @@ func (p *pusher) deliver(ctx context.Context, acct int64) {
 	}
 }
 
+// broadcast pushes one server-wide message (the server stops, shutdown.go)
+// to every device of accts with push on, whatever kinds it chose. A device
+// with Akkoord open sees it in the app instead.
+func (p *pusher) broadcast(ctx context.Context, accts []int64, a *Alert) {
+	if p == nil || p.key == nil || p.s.st.PushOff(ctx) {
+		return
+	}
+	for _, acct := range accts {
+		subs, err := p.s.st.PushSubs(ctx, acct, "")
+		if err != nil {
+			continue
+		}
+		for _, sub := range subs {
+			if p.s.streams.sessionOpen(string(sub.Session)) {
+				continue
+			}
+			p.wg.Add(1)
+			go p.send(sub, a)
+		}
+	}
+}
+
 func has(xs []string, x string) bool {
 	for _, v := range xs {
 		if v == x {
