@@ -41,11 +41,12 @@ async function invite(A, P, tier, name) {
   await P.until(`return document.getElementById('who')?.textContent.includes(${JSON.stringify(name)})`, 9000);
 }
 
-async function shot(P, name) {
+async function shot(P, name, at) {
   if (!SHOTS) return;
   for (const w of [1440, 390]) {
     await P.send('Page.bringToFront');
     await P.size(w, w === 390 ? 844 : 1000);
+    if (at) await P.ev(`document.querySelector(${JSON.stringify(at)})?.scrollIntoView({block:'start'})`);
     await sleep(250);
     check(await P.ev(fits), `${name} fits at ${w}`);
     await P.shot(`${SHOTS}/release-${name}-${w}.png`);
@@ -87,7 +88,7 @@ try {
   await A.ev(`const c=document.createElement('canvas');c.width=600;c.height=400;const g=c.getContext('2d');g.fillStyle='#d9480f';g.fillRect(0,0,600,400);g.fillStyle='#fff';g.fillRect(250,150,100,100);
     const b=await new Promise(r=>c.toBlob(r,'image/png'));const dt=new DataTransfer();dt.items.add(new File([b],'hoes.png',{type:'image/png'}));
     const i=document.querySelector('#relDlg [name=file]');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
-  check(await A.ev(`return document.querySelector('#relDlg [name=cover][value=image]').checked`), 'picking a file selects Eigen afbeelding');
+  check(await A.ev(`return document.querySelector('#relDlg [name=cover][value=image]').checked&&document.getElementById('relFileName').textContent==='hoes.png'`), 'picking a file selects Eigen afbeelding and names it');
   await shot(A, 'dialog');
   await A.click('#relSave');
   check(await A.until(`return /Geen songtekst/.test(${toast.slice(7)})&&document.getElementById('relDlg')?.open`), 'a note with a line of the song is refused', await A.ev(toast));
@@ -124,7 +125,7 @@ try {
   // ----- Band → Profiel → Uitgaven: to the scene -----
   await A.go('/band');
   check(await A.until(`return document.querySelector('#bRelList [data-release="${rel.id}"]')&&!document.getElementById('uitgaven').hidden`, 8000), 'Band → Profiel lists the release');
-  await shot(A, 'uitgaven');
+  await shot(A, 'uitgaven', '#uitgaven');
   await A.click(`#bRelList [data-release="${rel.id}"] [data-rel=edit]`);
   await A.until(`return document.getElementById('relDlg')?.open`);
   await A.ev(`document.querySelector('#relDlg [name=aud][value=scene]').click()`);

@@ -33,6 +33,8 @@ const CSS = `
 .relpage{display:grid;gap:14px;grid-template-columns:minmax(0,220px) minmax(0,1fr);align-items:start}
 .relpage .relcov{--s:220px;width:100%;height:auto;aspect-ratio:1}
 .relmeta{display:grid;gap:8px;min-width:0}.relmeta h2{margin:0;overflow-wrap:anywhere}
+.relmeta p a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.relpick{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 0 26px;min-width:0}.relpick .small{overflow-wrap:anywhere}
 .relnote{white-space:pre-wrap;margin:0;overflow-wrap:anywhere}
 .rellist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .rellist li{display:flex;gap:12px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-width:0}
@@ -75,7 +77,8 @@ export function releaseDialog(take: TakeRef, rel?: Release, covers = true): Prom
       <fieldset><legend>Hoes</legend>
         <label class="check"><input type="radio" name="cover" value="none"${cover === 'none' ? ' checked' : ''}> Initialen van de band</label>
         <label class="check"><input type="radio" name="cover" value="logo"${cover === 'logo' ? ' checked' : ''}> Logo van de band</label>
-        <label class="check"><input type="radio" name="cover" value="image"${cover === 'image' ? ' checked' : ''}> Eigen afbeelding <input type="file" name="file" accept="image/png,image/jpeg,image/webp" class="small" aria-label="Afbeelding kiezen"></label>
+        <label class="check"><input type="radio" name="cover" value="image"${cover === 'image' ? ' checked' : ''}> Eigen afbeelding</label>
+        <span class="relpick"><button type="button" class="sm" data-rel="pick">${icon('upload')} Afbeelding kiezen…</button> <span class="small mut" id="relFileName">${cover === 'image' ? 'De huidige hoes blijft tot je een andere kiest.' : ''}</span><input type="file" name="file" accept="image/png,image/jpeg,image/webp" hidden></span>
       </fieldset>
       <fieldset><legend>Wie hoort hem</legend>
         <label class="check"><input type="radio" name="aud" value="aanhang"${aud === 'aanhang' ? ' checked' : ''}> <span>${AUD.aanhang}<span class="small">Jullie band en wie jullie als aanhang volgt.</span></span></label>
@@ -100,13 +103,14 @@ export function releaseDialog(take: TakeRef, rel?: Release, covers = true): Prom
     };
     f.addEventListener('change', e => {
       const t = e.target as HTMLInputElement;
-      if (t.name === 'file' && t.files?.length) f.querySelector<HTMLInputElement>('[name=cover][value=image]')!.checked = true;
+      if (t.name === 'file' && t.files?.length) { f.querySelector<HTMLInputElement>('[name=cover][value=image]')!.checked = true; $('relFileName').textContent = t.files[0].name }
       sync();
     });
     sync();
     let done = false;
     const end = (v: Release | null) => { if (done) return; done = true; if (d.open) d.close(); d.remove(); back?.focus?.({ preventScroll: true }); resolve(v) };
     d.querySelector<HTMLButtonElement>('[data-rel=no]')!.onclick = () => end(null);
+    d.querySelector<HTMLButtonElement>('[data-rel=pick]')!.onclick = () => f.querySelector<HTMLInputElement>('[name=file]')!.click();
     d.onclose = () => end(null);
     f.onsubmit = async e => {
       e.preventDefault();
