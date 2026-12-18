@@ -113,16 +113,17 @@ function nearest(times: number[], t: number, from = 0): number {
   return best;
 }
 
+// Costs in bars, set on testdata/align: a
+// chord on an unstressed syllable, a pickup before the first chord, a last
+// chord after the words.
+const WEAKBEAT = 0.5, PICK = 0.6, TRAIL = 0.3;
+
 /**
  * The best first-chord syllable for a line of `n` one-bar chords at bar
  * length `bar`, and how badly it fits (in bars, summed over the chords): the
  * pickup before it is shorter than a bar, the words after it fit in n bars,
  * and every later chord change falls on a syllable.
  */
-// Costs in bars, set on testdata/align (each within a wide flat range): a
-// chord on an unstressed syllable, a pickup before the first chord, a last
-// chord after the words.
-const WEAKBEAT = 0.5, PICK = 0.6, TRAIL = 0.3;
 function fitLine(times: number[], st: boolean[], n: number, bar: number, span = 0): { d: number; err: number } {
   let best = { d: 0, err: Infinity };
   const last = times[times.length - 1];
