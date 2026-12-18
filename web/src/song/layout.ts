@@ -65,9 +65,10 @@ export function textWidth(colW: number, font: number, charWidth: number, frame: 
 export function hasKant(sections: Section[]): boolean {
   return sections.some(s => s.kant || s.lines.some(l => kantOf.has(l)));
 }
-/** Rows a kanttekening of `len` characters takes in a side margin of `ch` characters (at most 4 lines). */
+/** Rows a kanttekening of `len` characters takes in a side margin of `ch` characters (at most 5 lines).
+ *  It is set in a proportional hand, wrapped at words: count a fifth fewer characters per line than fit. */
 export function kantRows(len: number, ch: number): number {
-  return ch < 6 ? 0 : Math.min(4, Math.max(1, Math.ceil(len / Math.max(1, (ch - 1.5) / KANT_SIZE))));
+  return ch < 6 ? 0 : Math.min(5, Math.max(1, Math.ceil(len / Math.max(1, 0.8 * (ch - 1.5) / KANT_SIZE))));
 }
 /** Rows the kanttekeningen of a block need beyond its own height, when they stack in the margin. */
 export function kantOver(b: Pick<Block, 'kants' | 'rows'>, ch: number): number {
