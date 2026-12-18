@@ -1175,11 +1175,12 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
     <div class="admStorageUsage">
     ${copies('Originelen',totals('Total'),totals('Remote'),totals('OriginalBytes'),totals('RemoteBytes'))}
     ${copies('Partijen',totals('Sets'),totals('RemoteSets'),totals('PartBytes'),totals('RemotePartBytes'))}
-    </div><p class="small">Lokale bestanden · ${storageSize(totals('LocalBytes','LocalPartBytes'))} aan originelen en partijen. De telling omvat ook opnames die alleen lokaal blijven.</p>`:''}
+    ${totals('Media')?copies('Foto’s en video’s',totals('Media'),totals('RemoteMedia'),totals('MediaBytes'),totals('RemoteMediaBytes')):''}
+    </div><p class="small">Lokale bestanden · ${storageSize(totals('LocalBytes','LocalPartBytes','LocalMediaBytes'))} aan originelen, partijen, foto’s en video’s. De telling omvat ook opnames die alleen lokaal blijven.</p>`:''}
     ${worker?`<p class="small">Bij een dubbele kopie speelt Akkoord eerst het lokale bestand af. De cache is tijdelijke ruimte voor afspelen via de opslagmachine.${!worker.remote_only?' Alleen op de opslagmachine opslaan is uitgeschakeld op de Akkoord-server.':''}</p>`:''}
     ${worker||data.s3||t.queued+t.waiting+t.running?`<p class="small">Kopieën · ${t.running} bezig · ${t.queued} in de wachtrij · ${t.waiting} wachten op een nieuwe poging</p>`:''}
     ${problems.length?`<p class="small" role="alert">Kopiëren mislukt · ${problems.join(' · ')}. Controleer de opslag en probeer het opnieuw bij Verwerking.</p>`:''}
-    <p class="small">${worker||data.s3?'De keuze geldt voor originelen en partijen van alle opnames. Wie ze kan beluisteren in Akkoord blijft gelijk. Luisterkopieën blijven lokaal. Akkoord controleert de nieuwe kopie voordat de vorige verdwijnt.':'S3 is niet ingesteld op deze server. De luisterkopieën blijven altijd lokaal.'}</p>
+    <p class="small">${worker||data.s3?'De keuze geldt voor originelen en partijen van alle opnames en voor originele foto’s en video’s. Wie ze kan beluisteren of bekijken in Akkoord blijft gelijk. Luisterkopieën, weergaven en videokopieën blijven lokaal. Akkoord controleert de nieuwe kopie voordat de vorige verdwijnt.':'S3 is niet ingesteld op deze server. De luisterkopieën blijven altijd lokaal.'}</p>
     ${data.foreign?`<p class="small" role="alert">${data.foreign} bestanden horen bij een andere of niet-bereikbare opslag. Controleer de serverinstellingen.</p>`:''}
     ${data.pending_delete?`<p class="small">Nog op te ruimen · ${data.pending_delete}</p>`:''}
     ${!fixed?`<div class="admrow"><button class="sm" type="button" data-audit>Lokale bestanden controleren</button></div><div class="small" aria-live="polite" data-audit-results></div>`:''}
@@ -1205,7 +1206,7 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
       const policy=choice.value;
       if(worker&&(policy||data.default).includes('s3')){
         const who=id?data.bands.find(b=>b.id===id)?.band:'alle bands zonder eigen keuze';
-        const note=`Dit geldt voor alle bestaande en nieuwe opnames van ${esc(who||"deze band")}. De toegangsrechten in Akkoord blijven gelijk. ${storageProtection(worker)}`+
+        const note=`Dit geldt voor alle bestaande en nieuwe opnames, foto’s en video’s van ${esc(who||"deze band")}. De toegangsrechten in Akkoord blijven gelijk. ${storageProtection(worker)}`+
           ((policy||data.default)==='s3'?' Na controle verwijdert Akkoord de lokale originelen.':'');
         if(!await modal({title:'Opnames kopiëren?',note,ok:'Opslaan'})||!form.isConnected||policy!==choice.value){button.disabled=choice.value===initial;return}
       }

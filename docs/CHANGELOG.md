@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Session photo and video originals follow the recording placement (M01, DESIGN §9b *Placement*): the same server and band policy and the same target (S3 or the machine holding `class:recordings`), with read-back verification, restore of a lost local original, remote-only with scratch copies for derivations, retirement after a local check and inventory. Only originals with their location removed (`warn = ''`) leave the app host; derived files stay local. Migration `0110_media_copies` (0101–0109 are placeholders until integration). `GET /api/admin/storage` bands gain `Media`, `LocalMedia`, `RemoteMedia`, `KeptMedia` and their byte totals; a WebM whose ffmpeg remux fails is marked `warn = meta`.
 - Spotify: when linking is refused or the check call fails, the log now carries Spotify's own error message (`spotify=`), so an operator can tell an unregistered user from other refusals. `deploy/machine.sh ADOPT=stems` no longer writes the runtime folder as the join code.
 
 ## v2026.12.18.4 (2026-12-18)

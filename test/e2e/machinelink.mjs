@@ -8,12 +8,15 @@
 // is stored on a machine before it has the duty; ticking Opnames bewaren
 // makes its store and the storage card names it. Uitfaseren checks nothing
 // is left first; Toegang intrekken disconnects at once, the machine
-// notices and its duty goes back to this server. 1440 and 390 px.
+// notices and its duty goes back to this server. Photos and videos (M01):
+// with a copy on kelder chosen, a photo original is copied and verified,
+// reads by Range, comes back after its local file is lost, and goes back to
+// this server only. 1440 and 390 px.
 // usage: node test/e2e/machinelink.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { page, check, finish, sleep } from './cdp.mjs';
 const [base, invite, bin, db] = process.argv.slice(2);
 const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, q], { encoding: 'utf8' }).trim();
@@ -121,6 +124,40 @@ try {
   await fits(p, 'with duties');
   if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await p.ev(`document.querySelector('${linked}').scrollIntoView({block:'start',behavior:'instant'})`); await sleep(200); await p.shot(`${process.env.E2E_SHOTS}/machinelink-duties-${w}.png`) }
   await p.size(1440, 900);
+
+  // ---- photos and videos follow the recording placement (M01) ----
+  // The stored original (location removed) gets a verified copy on kelder;
+  // Range reads work from either side, a lost local original comes back from
+  // the machine, and Wat staat waar says where photos and videos live.
+  const photo = await p.ev(`const c=document.createElement('canvas');c.width=320;c.height=200;const g=c.getContext('2d');g.fillStyle='#c33';g.fillRect(0,0,320,200);
+    const b=await new Promise(r=>c.toBlob(r,'image/jpeg',0.9));const H={'Content-Type':'application/json','X-Akkoord':'1'};
+    let it=await (await fetch('/api/media',{method:'POST',headers:H,body:JSON.stringify({night:'n2026-12-12_avond_0',name:'kelder.jpg',size:b.size,type:'image/jpeg',client_key:'m01-photo'})})).json();
+    await fetch('/api/media/'+it.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+    return (await fetch('/api/media/'+it.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}})).json()`);
+  check(photo?.id > 0 && photo.state === 'ready', 'a photo is uploaded', photo);
+  const orig = join(dirname(db), 'media', `${photo.id}.o.jpg`), bytes = readFileSync(orig);
+  const rangeOK = () => p.ev(`const r=await fetch('/api/media/${photo.id}/file?v=o',{headers:{Range:'bytes=10-41'}});const b=new Uint8Array(await r.arrayBuffer());
+    return r.status===206&&b.length===32&&r.headers.get('Content-Range')==='bytes 10-41/${bytes.length}'&&JSON.stringify([...b])===${JSON.stringify(JSON.stringify([...bytes.subarray(10, 42)]))}`);
+  await p.ev(`document.getElementById('admStorage').scrollIntoView({block:'start',behavior:'instant'})`);
+  check(await p.until(`return !!document.querySelector('#admStorage form [name=policy] option[value="local+s3"]:not([disabled])')`, 10000), 'the storage choice offers a copy on kelder');
+  await p.ev(`const sel=document.querySelector('#admStorage form [name=policy]');sel.value='local+s3';sel.dispatchEvent(new Event('change'));document.querySelector('#admStorage form button').click()`);
+  check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('foto’s en video’s')`), 'the confirmation names photos and videos');
+  await p.click('.dlg[open] .pri');
+  check(await (async () => { for (let i = 0; i < 80; i++) { if (sql(`SELECT count(*) FROM media_copies WHERE media_id=${photo.id} AND s3_ok=1 AND local_ok=1`) === '1') return true; await sleep(250) } return false })(),
+    'the photo original has a verified copy on kelder', sql(`SELECT state,error FROM jobs WHERE kind='storage' AND media_id=${photo.id}`));
+  check(await rangeOK(), 'a Range read of the original');
+  check(await p.until(`document.querySelector('#admStorage [data-refresh]')?.click();await new Promise(r=>setTimeout(r,400));
+    const v=document.querySelector('[data-where=media] [data-value]')?.textContent||'';return v.startsWith('Hier + kopie op kelder')&&document.getElementById('admStorage').textContent.includes('Foto’s en video’s')`, 10000),
+    'Wat staat waar: photos and videos have a copy on kelder', await p.ev(`return document.querySelector('[data-where=media]')?.textContent`));
+  rmSync(orig);
+  check(await rangeOK(), 'with the local original gone, the read comes from kelder');
+  check(await (async () => { for (let i = 0; i < 80; i++) { if (existsSync(orig) && readFileSync(orig).equals(bytes)) return true; await sleep(250) } return false })(), 'the local original is restored from kelder');
+  if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await p.ev(`document.getElementById('admWhere').scrollIntoView({block:'start',behavior:'instant'})`); await sleep(200); await p.shot(`${process.env.E2E_SHOTS}/machinelink-media-${w}.png`) }
+  await p.size(1440, 900);
+  // Back to this server only: the copy retires once the local original checks out.
+  await p.ev(`const sel=document.querySelector('#admStorage form [name=policy]');sel.value='local';sel.dispatchEvent(new Event('change'));document.querySelector('#admStorage form button').click()`);
+  check(await (async () => { for (let i = 0; i < 80; i++) { if (sql(`SELECT count(*) FROM media_copies WHERE media_id=${photo.id}`) === '0') return true; await sleep(250) } return false })(), 'back to local, the copy is retired');
+  check(await rangeOK(), 'the original still reads after the return');
 
   // ---- Uitfaseren: zolder has nothing on it, so it goes cleanly ----
   await p.click(`${box(zid)} [data-machine-retire]`);

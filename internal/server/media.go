@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -504,8 +505,19 @@ func (s *server) serveMediaFile(w http.ResponseWriter, r *http.Request, it store
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
-	f, err := s.media.Open(name)
+	var f io.ReadSeekCloser
+	var err error
+	if name == mOrig(it.ID, it.Ext) {
+		f, err = s.mediaOriginal(r.Context(), it)
+	} else {
+		f, err = s.media.Open(name)
+	}
 	if err != nil {
+		if errors.Is(err, recstore.ErrUnavailable) || errors.Is(err, context.DeadlineExceeded) {
+			w.Header().Set("Retry-After", "30")
+			writeErr(w, http.StatusServiceUnavailable, "file temporarily unavailable")
+			return
+		}
 		writeErr(w, http.StatusNotFound, "file missing")
 		return
 	}
@@ -935,6 +947,8 @@ func (s *server) ingest(ctx context.Context, it store.Media) (store.Media, int, 
 	}
 	if it.State == "processing" { // after the row says so: the job reads it
 		s.jobs.addMedia(it.Workspace, it.ID, "mprep")
+	} else if it.Warn == "" {
+		s.jobs.placeMedia(it.ID)
 	}
 	return it, 0, nil
 }
@@ -1359,10 +1373,16 @@ func (s *server) runMediaJob(ctx context.Context, q *job) error {
 	tctx, cancel := context.WithTimeout(ctx, jobBaseTimeout+4*time.Duration(it.Duration*float64(time.Second)))
 	defer cancel()
 	ctx = tctx
-	orig := s.media.Path(mOrig(it.ID, it.Ext))
-	if _, err := os.Stat(orig); err != nil {
-		return errGone
+	// A placed original may live only on the storage target: work on a
+	// verified scratch copy then (DESIGN §9b, Storage).
+	orig, done, err := s.mediaSource(ctx, it)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return errGone
+		}
+		return err
 	}
+	defer done()
 	// Render privately into attempt-scoped files. Publish only under the
 	// matching lease, even after a worker pause or a concurrent deletion.
 	outputs := []string{}
@@ -1421,6 +1441,9 @@ func (s *server) runMediaJob(ctx context.Context, q *job) error {
 					return ctx.Err()
 				}
 				slog.Warn("media remux failed", "media", it.ID, "err", err)
+				if it.Ext == "webm" {
+					it.Warn = "meta" // nothing in Go cleaned a WebM: it stays in the tray, and on this server
+				}
 			}
 		}
 		vm, err := s.ff.probeVideo(ctx, orig)
@@ -1507,6 +1530,9 @@ func (s *server) runMediaJob(ctx context.Context, q *job) error {
 	}
 	if stream {
 		s.jobs.addMedia(it.Workspace, it.ID, "mstream")
+	}
+	if it.State == "ready" && it.Warn == "" {
+		s.jobs.placeMedia(it.ID)
 	}
 	return nil
 }

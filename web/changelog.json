@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-18-fotos-opslag",
+    "date": "2026-12-18",
+    "title": "Foto’s en video’s ook op de opslagmachine",
+    "items": [
+      "Beheerders: originele foto’s en video’s van sessies volgen nu dezelfde opslagkeuze als opnames. Met een kopie op de opslagmachine of in S3 krijgen ze daar ook een gecontroleerde kopie; Akkoord haalt een kwijtgeraakt origineel daar weer terug.",
+      "Alleen originelen waar de locatie uit is gehaald gaan van deze server af. Een foto of video waar dat niet lukte, blijft hier. Weergaven, miniaturen en videokopieën blijven altijd op deze server.",
+      "Onder Beheer → Machines → Wat staat waar zie je waar foto’s en video’s staan."
+    ]
+  },
+  {
     "id": "2026-12-18-thuis",
     "date": "2026-12-18",
     "title": "Een thuis zonder band, stoppen met volgen en aanhang worden",

@@ -382,6 +382,8 @@ internal/vaultlink/*.go         jobs recordings partijen catworker
 internal/vaultdisk/*.go         jobs recordings partijen
 internal/vaultcodec/*.go        jobs recordings partijen
 internal/store/placement.go     jobs recordings datarights partijen
+internal/server/mediaplace.go   machinelink photos datarights
+internal/store/mediacopies.go   machinelink photos datarights
 internal/server/jobrunner.go    jobs workerjobs recordings recnoff recedit recformats photos partijen procview
 internal/store/jobs.go           jobs workerjobs recordings recnoff recedit recformats photos partijen plans procview bestanden
 internal/server/recjobs.go      jobs workerjobs recordings recedit recformats songrecs nightpage partijen procview

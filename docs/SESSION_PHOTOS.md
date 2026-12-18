@@ -126,11 +126,12 @@ HMAC-signed six-hour links (`/m/{ws}/{id}/{v}?e=&t=`, key in
 
 ### 8.6 Other backends
 
-Not built for media. Files go through one `mediaStorage` interface
-(`internal/server/mediastore.go`) with only a local-directory implementation,
-so an S3-compatible backend could be added without touching handlers.
-Recording originals have their own optional backends (DESIGN §9,
-TOPOLOGY §11).
+Originals follow the recording placement (DESIGN §9b, *Placement*): the
+same S3 bucket or the machine holding `class:recordings`, and the same
+policy per server and band. Only an original whose location was removed
+(`state = ready`, `warn = ''`) is copied; one that still may carry it stays
+in the local media folder. Derived files and uploads in progress always stay
+local (`internal/server/mediaplace.go`, migration `0110_media_copies.sql`).
 
 ### 8.8 Decision
 
@@ -157,7 +158,8 @@ TOPOLOGY §11).
 - **Tiers:** aanhang read routes are in `tiers.go` (`aanhangRoutes`);
   uploading, sharing, deleting and night settings are 403 for aanhang.
 - **Backups:** rsync the media folder like recordings, excluding `*.part`;
-  keep `.urlkey` if `-media-url` is used. Litestream does not cover it.
+  keep `.urlkey` if `-media-url` is used. Litestream does not cover it. With
+  remote-only placement, back up the bucket or machine as well.
 - **Tests:** Go tests in `internal/server/media_test.go` (metadata strip,
   resume and dedupe, limits and quota, privacy and tiers, timeline marks,
   signed URLs, video job when ffmpeg is present), `mediapure.test.ts`, and the
@@ -165,4 +167,4 @@ TOPOLOGY §11).
 - **Not verified on real devices:** iPhone HEIC and HDR video, Android motion
   photos and multi-GB clips were tested with generated files only.
 - **Not built:** face blurring, albums across nights, a per-member quota,
-  S3 or Immich backends for media.
+  an Immich backend for media.

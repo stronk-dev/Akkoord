@@ -130,8 +130,8 @@ band and personal runners (T2/T3) are not built.
 
 Recording originals use `internal/recstore` with local storage, one operator-configured S3
 target or a linked machine with the duty Opnames bewaren (deploy/machine/README.md); placement policy, read-back
-verification, per-band overrides and retirement are in DESIGN §9. Photos and videos use local
-`mediaStorage`. Derived files stay local as a cache. `-media-url` serves media from a separate
+verification, per-band overrides and retirement are in DESIGN §9. Photo and video originals follow the
+same placement (DESIGN §9b); their derived files stay local as a cache. `-media-url` serves media from a separate
 origin with HMAC-signed short-lived links after the visibility check. Band-owned storage
 behind an official instance is not built.
 
