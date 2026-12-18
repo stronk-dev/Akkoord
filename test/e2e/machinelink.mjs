@@ -1,15 +1,17 @@
-// Beheer → Machines → Gekoppelde machines (M05-3..5): the machine link.
+// Beheer → Machines (M05-3..5, M10a): the machine link.
 // Machine toevoegen makes a single-use AKM1 code in Beheer; a real
 // `akkoord machine` process enrolls with it over mutual TLS on the loopback
 // machine listener, and the dialog turns into "… is gekoppeld" with what
-// the self-check found. A second machine enrolls with a code from the CLI
-// (`akkoord admin machine code`, as make machine does over SSH). The cards
-// show name, version, capabilities and last contact. Duties (M08): nothing
-// is stored on a machine before it has the duty; ticking Opnames bewaren
-// makes its store and the storage card names it. Pauzeren (M09) keeps the
+// the self-check found, and "Naar kelder" goes to its card. A second
+// machine enrolls with a code from the CLI (`akkoord admin machine code`,
+// as make machine does over SSH) and appears without a reload. The cards
+// (after Deze server's) show name, version, capabilities and last contact.
+// Duties (M08), ticked on the card: nothing is stored on a machine before
+// it has the duty; ticking Kopie van opnames makes its store and the
+// storage box names it. Pauzeren (M09) keeps the
 // duties ticked but gives no new work (a linked machine identity from
 // fakemachine.mjs claims nothing while paused), shows in the card and in
-// Wat draait waar, and Hervatten (or `admin machine resume`) gives work
+// the summary line, and Hervatten (or `admin machine resume`) gives work
 // again; the job list's Plaats filter lists each linked machine and finds
 // its runs. Photos and videos (M01): with a copy on kelder chosen, a photo
 // original is copied and verified, reads by Range, comes back after its
@@ -41,14 +43,15 @@ function machine(code) {
 }
 const fakes = [];
 const cleanup = () => { for (const m of machines) { m.proc.kill('SIGTERM'); rmSync(m.dir, { recursive: true, force: true }) } for (const f of fakes) f.stop() };
-const linked = '#admLinked';
+const linked = '#admMachines';
+const others = `${linked} #admMachineCards [data-machine]:not([data-builtin])`;
 const fits = async (p, label) => {
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await p.size(w, h);
     await sleep(250);
     check(await p.ev(`const c=document.querySelector('${linked}');const r=c.getBoundingClientRect();
       return r.width>0 && c.scrollWidth<=c.clientWidth+1 && r.right<=innerWidth+1 &&
-        [...c.querySelectorAll('button')].every(b=>{const q=b.getBoundingClientRect();return q.width===0||q.right<=r.right+1&&q.height>=40})`), `${label}: the machines box fits at ${w}px`);
+        [...c.querySelectorAll('button')].every(b=>{const q=b.getBoundingClientRect();return q.width===0||q.right<=r.right+1&&q.height>=40})`), `${label}: the machines page fits at ${w}px`);
   }
   await p.size(1440, 900);
 };
@@ -58,9 +61,9 @@ try {
   await p.join(invite, 'Anna');
   execFileSync(bin, ['admin', 'grant', '-account', sql('SELECT min(id) FROM accounts'), '-data', db]);
   await p.go('/beheer?tab=machines');
-  check(await p.until(`return !!document.querySelector('${linked} [data-machines-none]')&&!document.querySelector('${linked} [data-machine-add]').disabled`, 10000),
-    'no machines yet, and Machine toevoegen is available', await p.ev(`return document.querySelector('${linked}')?.textContent`));
-  check(await p.ev(`return /127\\.0\\.0\\.1:\\d+/.test(document.querySelector('${linked}').textContent)`), 'the box names the private listener address');
+  check(await p.until(`return document.querySelectorAll('${linked} #admMachineCards [data-machine]').length===1&&!!document.querySelector('${linked} [data-machine=app]')&&!document.querySelector('${linked} [data-machine-add]').disabled`, 10000),
+    'only Deze server yet, and Machine toevoegen is available', await p.ev(`return document.querySelector('${linked}')?.textContent`));
+  check(await p.ev(`return /127\\.0\\.0\\.1:\\d+/.test(document.querySelector('${linked} [data-listen]').textContent)`), 'the page names the private listener address');
 
   // ---- Machine toevoegen: a name, a code, the ways to install ----
   await p.click(`${linked} [data-machine-add]`);
@@ -86,12 +89,12 @@ try {
   // ---- the machine enrolls over mutual TLS and reports in ----
   const kelder = machine(code);
   check(await p.until(`return document.querySelector('#admMachineDlg [data-wait]')?.hasAttribute('data-linked')`, 25000), 'the dialog says the machine is linked', kelder.log);
-  check(await p.ev(`return document.querySelector('#admMachineDlg [data-wait]').textContent.includes('kelder is gekoppeld')`), 'by name');
+  check(await p.ev(`return document.querySelector('#admMachineDlg [data-wait]').textContent.includes('kelder is gekoppeld')&&document.querySelector('#admMachineDlg [data-close]').textContent==='Naar kelder'`), 'by name, with a button to its card');
   await p.click('#admMachineDlg [data-close]');
-  check(await p.until(`const c=document.querySelector('${linked} [data-machine]');return c&&c.textContent.includes('kelder')&&c.dataset.status==='connected'`, 10000),
+  check(await p.until(`const c=document.querySelector('${others}');return c&&c.textContent.includes('kelder')&&c.dataset.status==='connected'`, 10000),
     'the card shows kelder, connected', await p.ev(`return document.querySelector('${linked}')?.textContent`));
-  check(await p.ev(`const t=document.querySelector('${linked} [data-machine]').textContent;return t.includes('Verbonden')&&t.includes('Versie')&&t.includes('Laatste contact')&&t.includes('Kan')&&t.includes('Opslagmap voor opnames')&&t.includes('Nog niets')`),
-    'with version, last contact, capabilities and no duties', await p.ev(`return document.querySelector('${linked} [data-machine]').textContent`));
+  check(await p.ev(`const t=document.querySelector('${others}').textContent;return t.includes('Verbonden')&&t.includes('Versie')&&t.includes('Laatste contact')&&t.includes('Kan')&&t.includes('Opslagmap voor opnames')&&t.includes('Doet nog niets')`),
+    'with version, last contact, capabilities and no duties', await p.ev(`return document.querySelector('${others}').textContent`));
   check(kelder.log.includes('machine enrolled') && !kelder.log.includes(code) && !kelder.log.includes(code.replaceAll('-', '').slice(4)), 'the machine logs its enrollment, never the code');
   const reuse = machine(code);
   check(await (async () => { for (let i = 0; i < 40; i++) { if (reuse.log.includes('enrollment failed')) return true; await sleep(250) } return false })(), 'the same code does not work twice', reuse.log);
@@ -104,7 +107,7 @@ try {
   const listed = async () => { for (let i = 0; i < 60; i++) { const l = JSON.parse(cli('list', '-json')); if (l.some(m => m.name === 'zolder' && m.fresh)) return l; await sleep(250) } return null };
   const l = await listed();
   check(!!l && l.every(m => !JSON.stringify(m).includes('PRIVATE KEY')), 'admin machine list shows zolder in contact, with no key', zolder.log);
-  check(await p.until(`return [...document.querySelectorAll('${linked} [data-machine]')].length===2`, 10000), 'Beheer shows both machines without a reload');
+  check(await p.until(`return [...document.querySelectorAll('${others}')].length===2`, 15000), 'Beheer shows both machines without a reload');
   await fits(p, 'two machines');
 
   // ---- duties: nothing on a machine before the operator chooses ----
@@ -115,13 +118,13 @@ try {
   check(await p.until(`const f=document.querySelector('${box(kid)} [data-duties]');return !!f&&!!f.querySelector('[data-duty="class:recordings"]')&&!f.querySelector('[data-duty="class:recordings"]').checked`),
     'kelder offers Opnames bewaren as a duty, unticked');
   await p.click(`${box(kid)} [data-duty="class:recordings"]`);
-  check(await p.until(`return document.querySelector('${box(kid)} [data-duty="class:recordings"]')?.checked&&document.querySelector('${box(kid)}').textContent.includes('opnames bewaren')`, 10000),
-    'after ticking, kelder keeps recordings');
+  check(await p.until(`return document.querySelector('${box(kid)} [data-duty="class:recordings"]')?.checked&&document.querySelector('${box(kid)} [data-row="class:recordings"] [data-status]').textContent==='kopie'`, 10000),
+    'after ticking, kelder keeps copies of recordings');
   check(await (async () => { for (let i = 0; i < 60; i++) { if (used()) return true; await sleep(250) } return false })(), 'kelder made its store only now', kelder.log);
   // The card shows the machine's next report after a refresh.
   check(await p.until(`document.querySelector('#admStorage [data-refresh]')?.click();await new Promise(r=>setTimeout(r,500));
-    return document.querySelector('#admMirror')?.textContent.includes('kelder')&&document.querySelector('#admMirror .admpill')?.textContent==='Verbonden'`, 20000),
-    'the storage card names kelder, connected', await p.ev(`return JSON.stringify((await (await fetch('/api/admin/storage')).json()).worker)`));
+    return document.querySelector('#admStorage [data-storage-state]')?.textContent==='kelder · Verbonden'`, 20000),
+    'the storage box names kelder, connected', await p.ev(`return JSON.stringify((await (await fetch('/api/admin/storage')).json()).worker)`));
   check(await p.until(`return !!document.querySelector('${box(zid)} [data-duty="class:recordings"]')`), 'zolder offers it too');
   await p.click(`${box(zid)} [data-duty="class:recordings"]`);
   check(await p.until(`return document.querySelector('#toast')?.textContent.includes('andere machine')&&!document.querySelector('${box(zid)} [data-duty="class:recordings"]').checked`, 8000),
@@ -163,10 +166,10 @@ try {
   await fits(p, 'paused');
   if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await p.ev(`document.querySelector('${box(sid)}').scrollIntoView({block:'start',behavior:'instant'})`); await sleep(200); await p.shot(`${process.env.E2E_SHOTS}/machinelink-paused-${w}.png`) }
   await p.size(1440, 900);
-  // Wat draait waar shows the pause.
-  await p.go('/beheer?tab=machines&focus=admRuns');
-  check(await p.until(`return document.querySelector('#admPlacement [data-paused]')?.textContent.includes('schuur')&&document.querySelector('#admPlacement [data-kind=peaks] [data-on]')?.textContent.includes('schuur (gepauzeerd)')`, 10000),
-    'Wat draait waar: schuur is gepauzeerd', await p.ev(`return document.querySelector('#admPlacement')?.textContent`));
+  // The summary line names the pause.
+  await p.go('/beheer?tab=machines');
+  check(await p.until(`return (document.querySelector('#admMachSummary')?.textContent||'').includes('schuur is gepauzeerd')`, 10000),
+    'the summary: schuur is gepauzeerd', await p.ev(`return document.querySelector('#admMachSummary')?.textContent`));
   // The CLI: resume and pause by name, as on the app host.
   cli('resume', 'schuur');
   check(sql(`SELECT paused_at FROM machines WHERE id='${sid}'`) === '0', 'admin machine resume schuur');
@@ -194,12 +197,12 @@ try {
     'filter by place: the runs on schuur, both lanes', await p.ev(`return document.querySelector('#admRunList')?.textContent`));
   schuur.drop('job:peaks');
   await p.go('/beheer?tab=machines');
-  check(await p.until(`return [...document.querySelectorAll('${linked} [data-machine]')].length>=3`, 10000), 'back on Gekoppelde machines');
+  check(await p.until(`return [...document.querySelectorAll('${others}')].length>=3`, 10000), 'back on Machines');
 
   // ---- photos and videos follow the recording placement (M01) ----
   // The stored original (location removed) gets a verified copy on kelder;
   // Range reads work from either side, a lost local original comes back from
-  // the machine, and Wat staat waar says where photos and videos live.
+  // the machine, and kelder's card lists photos and videos under Bewaren.
   const photo = await p.ev(`const c=document.createElement('canvas');c.width=320;c.height=200;const g=c.getContext('2d');g.fillStyle='#c33';g.fillRect(0,0,320,200);
     const b=await new Promise(r=>c.toBlob(r,'image/jpeg',0.9));const H={'Content-Type':'application/json','X-Akkoord':'1'};
     let it=await (await fetch('/api/media',{method:'POST',headers:H,body:JSON.stringify({night:'n2026-12-12_avond_0',name:'kelder.jpg',size:b.size,type:'image/jpeg',client_key:'m01-photo'})})).json();
@@ -217,13 +220,17 @@ try {
   check(await (async () => { for (let i = 0; i < 80; i++) { if (sql(`SELECT count(*) FROM media_copies WHERE media_id=${photo.id} AND s3_ok=1 AND local_ok=1`) === '1') return true; await sleep(250) } return false })(),
     'the photo original has a verified copy on kelder', sql(`SELECT state,error FROM jobs WHERE kind='storage' AND media_id=${photo.id}`));
   check(await rangeOK(), 'a Range read of the original');
-  check(await p.until(`document.querySelector('#admStorage [data-refresh]')?.click();await new Promise(r=>setTimeout(r,400));
-    const v=document.querySelector('[data-where=media] [data-value]')?.textContent||'';return v.startsWith('Hier + kopie op kelder')&&document.getElementById('admStorage').textContent.includes('Foto’s en video’s')`, 10000),
-    'Wat staat waar: photos and videos have a copy on kelder', await p.ev(`return document.querySelector('[data-where=media]')?.textContent`));
+  // kelder's card lists photos and videos under Bewaren, following the
+  // recordings tick, and the storage box counts their copies.
+  await p.go('/beheer?tab=machines');
+  check(await p.until(`const r=document.querySelector('${box(kid)} [data-row="class:media"]'),c=r?.querySelector('[data-duty]');
+    return !!c&&c.checked&&c.disabled&&r.querySelector('[data-status]').textContent==='kopie'&&r.textContent.includes('Volgt Kopie van opnames en Partijen')
+      &&(document.getElementById('admStorage')?.textContent||'').includes('Foto’s en video’s')&&!!document.querySelector('#admStorage form [name=policy]')`, 15000),
+    'kelder keeps a copy of photos and videos, with the recordings', await p.ev(`return document.querySelector('${box(kid)} [data-row="class:media"]')?.textContent`));
   rmSync(orig);
   check(await rangeOK(), 'with the local original gone, the read comes from kelder');
   check(await (async () => { for (let i = 0; i < 80; i++) { if (existsSync(orig) && readFileSync(orig).equals(bytes)) return true; await sleep(250) } return false })(), 'the local original is restored from kelder');
-  if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await p.ev(`document.getElementById('admWhere').scrollIntoView({block:'start',behavior:'instant'})`); await sleep(200); await p.shot(`${process.env.E2E_SHOTS}/machinelink-media-${w}.png`) }
+  if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await p.ev(`document.querySelector('${box(kid)}').scrollIntoView({block:'start',behavior:'instant'})`); await sleep(200); await p.shot(`${process.env.E2E_SHOTS}/machinelink-media-${w}.png`) }
   await p.size(1440, 900);
   // Back to this server only: the copy retires once the local original checks out.
   await p.ev(`const sel=document.querySelector('#admStorage form [name=policy]');sel.value='local';sel.dispatchEvent(new Event('change'));document.querySelector('#admStorage form button').click()`);
@@ -234,7 +241,7 @@ try {
   await p.click(`${box(zid)} [data-machine-retire]`);
   check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('Er staat niets meer op')`), 'retiring zolder checks first and asks');
   await p.click('.dlg[open] .pri');
-  check(await p.until(`return document.querySelector('${linked} details [data-machine="${zid}"]')?.dataset.status==='revoked'`, 10000), 'zolder is retired');
+  check(await p.until(`return document.querySelector('#admMachineGone [data-machine="${zid}"]')?.dataset.status==='revoked'`, 10000), 'zolder is retired');
   check(await (async () => { for (let i = 0; i < 40; i++) { if (zolder.log.includes('access refused')) return true; await sleep(250) } return false })(), 'zolder is disconnected', zolder.log);
 
   // ---- Toegang intrekken: at once, and the machine notices ----
@@ -242,10 +249,11 @@ try {
   await p.click(`${linked} [data-machine-revoke="${id}"]`);
   check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('Voor noodgevallen')`), 'revoking asks first and says it is for emergencies');
   await p.click('.dlg[open] .pri');
-  check(await p.until(`return document.querySelector('${linked} details [data-machine="${id}"]')?.dataset.status==='revoked'`, 10000), 'kelder moves to Ingetrokken');
+  check(await p.until(`return document.querySelector('#admMachineGone [data-machine="${id}"]')?.dataset.status==='revoked'`, 10000), 'kelder moves to Ingetrokken');
   check(await (async () => { for (let i = 0; i < 40; i++) { if (kelder.log.includes('access refused')) return true; await sleep(250) } return false })(), 'the machine is refused and says so', kelder.log);
-  check(sql(`SELECT count(*) FROM placement_machines`) === '0' && sql(`SELECT mode FROM placement WHERE subject='class:recordings'`) === 'app', 'the duty went back to this server');
-  check(await p.until(`return document.querySelector('#admMirror .admpill')?.textContent==='Geen machine'`, 10000), 'the storage card says no machine holds recordings');
+  check(sql(`SELECT count(*) FROM placement_machines WHERE machine_id<>'app'`) === '0' && sql(`SELECT mode FROM placement WHERE subject='class:recordings'`) === 'app', 'the duty went back to this server');
+  await p.click('#admStorage [data-refresh]');
+  check(await p.until(`return document.querySelector('#admStorage [data-storage-state]')?.textContent==='Geen machine'`, 10000), 'the storage box says no machine holds recordings');
   const audit = sql(`SELECT group_concat(action, '|') FROM admin_log WHERE action LIKE 'machine%'`).split('|');
   check(audit.includes('machine revoked') && audit.includes('machine duty') && audit.includes('machine paused') && audit.includes('machine resumed'), 'the audit log has the duty, the pause and resume and the revocation', audit);
   await fits(p, 'after revoking');

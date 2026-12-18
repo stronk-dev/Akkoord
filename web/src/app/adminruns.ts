@@ -1,23 +1,18 @@
-// Beheer → Machines → "Wat draait waar": where each kind of job may run,
-// where it runs now, how long a run takes, and the job list with filters,
-// retry and cancel. Machine names come from one lookup (machineName) so a
-// machine registry can replace it without touching these views. The same
-// job list is mounted under Server → Verwerking.
+// The job list with filters, retry and cancel, under Beheer → Machines →
+// Taken and Server → Verwerking. Where each kind runs is the machines'
+// checklists (adminmachines.ts). Machine names come from one lookup
+// (machineName), never runner ids.
 import { esc, toast, modal, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
-import type { Placement as BasePlacement, JobPlacement as BaseJobPlacement } from './adminworkers.ts';
 
 type Adm = <T = any>(method: string, path: string, body?: unknown) => Promise<ApiRes<T>>;
 
-/** A kind's placement with where it runs now and its median run. */
-export interface Placement extends BasePlacement { running?:string[]; machines?:string[]; p50_ms?:number; p50_hour_ms?:number }
-export interface JobPlacement extends Omit<BaseJobPlacement,'kinds'> { kinds:Placement[]; paused?:string[] }
 export interface AdminJob { id:number; kind:string; state:string; band:string; since:number; attempt:number; retry:boolean; cancel?:boolean; runner?:string; ran_ms?:number; reason?:string }
 
 // Runner ids the queue records for this server, and for a processing
-// worker from before the machine link. The job list shows a linked machine's
-// runs as "machine:<name>" (its lanes "<id>" and "<id>:parts").
-const runnerNames:Record<string,string> = { local:'Deze server', storage:'Deze server', 'fake-parts':'Deze server', worker:'Bewerkingsmachine', stems:'Bewerkingsmachine' };
+// machine from before the machine link. The job list shows a linked
+// machine's runs as "machine:<name>" (its lanes "<id>" and "<id>:parts").
+const runnerNames:Record<string,string> = { app:'Deze server', local:'Deze server', storage:'Deze server', 'fake-parts':'Deze server', worker:'Een machine', stems:'Een machine' };
 /** The Dutch name of the machine behind a runner id ('' when none ran it). */
 export function machineName(runner?:string) {
   if(!runner)return '';
@@ -27,7 +22,7 @@ export function machineName(runner?:string) {
 /** The Plaats filter: this server, then each linked machine by its id
  *  (the server expands it to the machine's lanes, ?place=). */
 export function placeOptions(ms:{id:string;name:string;state:string}[]) {
-  const live=ms.filter(m=>m.state!=='revoked'), gone=ms.filter(m=>m.state==='revoked');
+  const live=ms.filter(m=>m.state!=='revoked'&&m.id!=='app'), gone=ms.filter(m=>m.state==='revoked');
   return [{value:'app',label:'Deze server'},...live.map(m=>({value:m.id,label:m.name})),...gone.map(m=>({value:m.id,label:m.name+' (ingetrokken)'}))];
 }
 
@@ -45,24 +40,13 @@ export const jobHelp:Record<string,string> = {
   publish: 'Maakt van gekozen hoofdstukken losse takes die de band kan beluisteren.',
   align: 'Schat waar de secties en regels van het liedje in de opname vallen, als voorstel voor Uitlijnen.',
   'align-vocal': 'Gebruikt de zangpartij om de regels van het liedje preciezer op de opname te leggen.',
-  parts: 'Splitst een opname in partijen (zang, drums, bas, rest) met het AI-model op de bewerkingsmachine.',
+  parts: 'Splitst een opname in partijen (zang, drums, bas, rest) met het AI-model op een machine.',
   storage: 'Kopieert een opname naar de tweede opslag en controleert of de kopie klopt.',
   mprep: 'Draait een foto of video recht, verkleint hem en haalt locatiegegevens weg.',
   mstream: 'Maakt een videokopie die op elke telefoon en browser afspeelt.',
 };
-// Why a kind cannot move to the processing machine (yet).
-const stayReason:Record<string,string> = {
-  probe: 'Draait waar het bestand binnenkomt: leest alleen het begin van het bestand.',
-  align: 'Blijft voorlopig op deze server.',
-  'align-vocal': 'Blijft voorlopig op deze server.',
-  mprep: 'Blijft op deze server: foto’s en video’s met locatiegegevens gaan niet naar een andere machine.',
-  mstream: 'Kan later naar een machine met videokaart.',
-};
 const reasonLabels:Record<string,string> = { decode:'bestand kon niet gelezen worden', input:'bestand kon niet gelezen worden', encode:'kopie maken mislukte', gpu:'videokaart', disk:'schijf vol', timeout:'duurde te lang', cancelled:'geannuleerd' };
-const modeLabels:Record<Placement['mode'],string> = { app:'Deze server', auto:'Machine, anders deze server', worker:'Alleen op een machine' };
 const states:Record<string,string> = { failed: 'Mislukt', queued: 'Wacht', leased: 'Bezig', done: 'Klaar' };
-const fallbacks=[30,60,120,300,600,1800];
-const secs=(n:number)=>n<60?`${n} s`:`${Math.round(n/60)} min`;
 /** A run's length in words: "4 s", "2 min", "1,5 uur". */
 export function duration(ms:number) {
   const s=ms/1000;
@@ -72,22 +56,12 @@ export function duration(ms:number) {
   return `${(s/3600).toLocaleString('nl-NL',{maximumFractionDigits:1})} uur`;
 }
 /** "± 45 s per uur opname" or "± 6 s" from the medians, '' without runs. */
-export function typical(p:Pick<Placement,'p50_ms'|'p50_hour_ms'>) {
+export function typical(p:{p50_ms?:number;p50_hour_ms?:number}) {
   if(p.p50_hour_ms)return `± ${duration(p.p50_hour_ms)} per uur opname`;
   return p.p50_ms?`± ${duration(p.p50_ms)} per keer`:'';
 }
 
 export const runsCSS=`
-.admplacement{margin-block:12px}
-.admplace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:8px 16px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
-.admplace select{min-height:40px;max-width:100%}
-.admplacename,.admstay,.admplacecount{display:flex;flex-direction:column;gap:2px;min-width:0}
-.admfb{display:block;min-width:0}
-@container admin (max-width:740px){
- .admplace{grid-template-columns:minmax(0,1fr)}
- .admplace select{min-height:44px;width:100%}
- .admfb:has(>[hidden]){display:none}
-}
 .admruns{display:grid;gap:12px}
 .admrunfilters{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
 .admrunfilters select{min-height:40px;max-width:100%}
@@ -104,54 +78,6 @@ export const runsCSS=`
  .admjob button,.admrunfilters select{min-height:44px}
 }
 `;
-
-// Where each kind may run: one select per kind, saved on change with its
-// revision, with the median run and where it runs now.
-export async function drawPlacement(box:HTMLElement, adm:Adm, loaded:(j:JobPlacement|null)=>void) {
-  const r = await adm<JobPlacement>('GET', '/api/admin/job-placement');
-  loaded(r.ok?r.j:null);
-  if (!box.isConnected) return;
-  if (!r.ok) { box.innerHTML='<p class="small">Plaatsing laden lukte niet.</p>'; return }
-  const {kinds, worker, supported} = r.j, names = r.j.names||{}, paused = new Set(r.j.paused||[]);
-  const can = worker.map(k=>jobLabels[k]||k);
-  // A linked machine's duty and its runs carry its id ("<id>" or "<id>:parts").
-  const on = (p:Placement)=>(p.machines||[]).map(id=>(names[id]||id)+(paused.has(id)?' (gepauzeerd)':''));
-  const pausedNames = [...paused].map(id=>names[id]||id);
-  const now = (p:Placement)=>{
-    const where=[...new Set((p.running||[]).map(id=>names[id.split(':')[0]]||machineName(id)))];
-    return where.length?`Nu op ${where.join(' en ')}`:'';
-  };
-  box.innerHTML = `<p class="small" data-worker-kinds>${can.length?`Machines kunnen nu: ${esc(can.join(' · '))}.`:'Geen machine die bewerkingen aanbiedt. Alles draait op deze server.'}</p>
-    ${pausedNames.length?`<p class="small admworkerhint" data-paused>${icon('pause')} Gepauzeerd: ${esc(pausedNames.join(', '))}. Krijgt geen nieuw werk; deze server neemt het over na de terugvaltijd.</p>`:''}
-    ${kinds.map(p=>`<div class="admplace" data-kind="${esc(p.kind)}">
-      <span class="admplacename"><b>${esc(jobLabels[p.kind]||p.kind)}</b>${jobHelp[p.kind]?`<span class="small" data-help>${esc(jobHelp[p.kind])}</span>`:''}${on(p).length?`<span class="small" data-on>Taak van ${esc(on(p).join(', '))}</span>`:''}</span>
-      ${p.kind==='parts'?`<span class="admstay" data-stay><b>Alleen op machines</b><span class="small">${on(p).length?'Met de modellen op de machine.':'Geef een machine de taak Partijen bij Gekoppelde machines.'}</span></span><span></span>`
-      :supported.includes(p.kind)?`<select aria-label="Plaats voor ${esc(jobLabels[p.kind]||p.kind)}" data-mode>${(Object.keys(modeLabels) as Placement['mode'][]).map(m=>`<option value="${m}"${m===p.mode?' selected':''}>${esc(modeLabels[m])}</option>`).join('')}</select>
-      <span class="admfb"><select aria-label="Terugvallen na" data-fallback${p.mode==='auto'?'':' hidden'}>${[...new Set([...fallbacks,p.fallback_s])].sort((a,b)=>a-b).map(n=>`<option value="${n}"${n===p.fallback_s?' selected':''}>Terugvallen na ${secs(n)}</option>`).join('')}</select></span>`
-      :`<span class="admstay" data-stay><b>Deze server</b><span class="small">${esc(stayReason[p.kind]||'Kan niet naar een machine.')}</span></span><span></span>`}
-      <span class="admplacecount small"><span>${p.queued} wacht · ${p.leased} bezig · ${p.failed} mislukt</span>
-        ${typical(p)?`<span data-typical title="Mediaan van de laatste geslaagde keren">${esc(typical(p))}</span>`:''}
-        ${now(p)?`<span data-now>${esc(now(p))}</span>`:''}</span>
-    </div>`).join('')}
-    <p class="small">Wijzigen raakt lopende taken niet. Welke machine wat doet, kies je bij Gekoppelde machines; een taak geven zet de plek op Automatisch.</p>`;
-  for (const row of box.querySelectorAll<HTMLElement>('.admplace')) {
-    if (row.querySelector('[data-stay]')) continue;
-    const p = kinds.find(k=>k.kind===row.dataset.kind)!;
-    const mode = row.querySelector<HTMLSelectElement>('[data-mode]')!, fb = row.querySelector<HTMLSelectElement>('[data-fallback]')!;
-    const save = async () => {
-      const body = {mode:mode.value, fallback_s:Number(fb.value), rev:p.rev};
-      let res = await adm<any>('PUT', '/api/admin/job-placement/'+encodeURIComponent(p.kind), body);
-      if (res.status===409 && res.j?.confirm) {
-        const ok = await modal({title:'Alleen op een machine?', icon:'warn', note:'Deze taken wachten tot een machine ze kan doen. Musici zien dat het wacht.', ok:'Toch instellen'});
-        if (ok!=='ok' && ok!==true) { void drawPlacement(box, adm, loaded); return }
-        res = await adm<any>('PUT', '/api/admin/job-placement/'+encodeURIComponent(p.kind), {...body, confirm:true});
-      }
-      toast(res.ok?'Plaats opgeslagen.':res.status===409?'Iemand anders wijzigde dit. Opnieuw geladen.':'Opslaan lukte niet.');
-      void drawPlacement(box, adm, loaded);
-    };
-    mode.onchange = save; fb.onchange = save;
-  }
-}
 
 export interface RunsOptions {
   adm:Adm; ago:(s:number)=>string;

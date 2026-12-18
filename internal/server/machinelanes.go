@@ -268,6 +268,7 @@ func (s *server) adminMachineDuty(w http.ResponseWriter, r *http.Request) {
 		Subject string `json:"subject"`
 		On      bool   `json:"on"`
 		Rev     int64  `json:"rev"`
+		Confirm bool   `json:"confirm"`
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -281,7 +282,33 @@ func (s *server) adminMachineDuty(w http.ResponseWriter, r *http.Request) {
 	if in.Rev == 0 {
 		in.Rev = -1
 	}
-	if in.On && !OffersDuty(m.Offers, in.Subject) {
+	kind, isJob := strings.CutPrefix(in.Subject, "job:")
+	if m.Transport == "builtin" {
+		// Deze server: data stays put until it is moved (Verplaatsen), and
+		// the fixed kinds always run here.
+		if _, fixed := fixedKinds[kind]; !isJob || fixed {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": "this always stays on this server", "reason": "fixed"})
+			return
+		}
+		if in.On && !s.appCan(kind) {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": "this server cannot do that", "reason": "offer"})
+			return
+		}
+		// Unticking this server leaves the kind to machines only: when none
+		// can take it now, the jobs wait, so ask first.
+		if !in.On && !in.Confirm && !slices.Contains(s.remoteKinds(), kind) && slices.Contains(s.duties()[m.ID], in.Subject) {
+			others := 0
+			for id, ds := range s.duties() {
+				if id != m.ID && slices.Contains(ds, in.Subject) {
+					others++
+				}
+			}
+			if others > 0 {
+				writeJSON(w, http.StatusConflict, map[string]any{"error": "no machine can take this kind now", "reason": "confirm"})
+				return
+			}
+		}
+	} else if in.On && !OffersDuty(m.Offers, in.Subject) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "this machine does not offer that", "reason": "offer"})
 		return
 	}
@@ -306,6 +333,9 @@ func (s *server) adminMachineDuty(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.Is(err, store.ErrDutyInUse):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "reason": "in_use"})
+		return
+	case errors.Is(err, store.ErrDutyLast):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "reason": "last"})
 		return
 	case err != nil:
 		adminErr(w, err)

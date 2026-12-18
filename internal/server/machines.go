@@ -460,6 +460,8 @@ type machineView struct {
 func (s *server) machineStatus(m store.Machine, open bool) string {
 	now := s.now().Unix()
 	switch {
+	case m.Transport == "builtin":
+		return "connected"
 	case m.State == "revoked":
 		return "revoked"
 	case m.CertNotAfter <= now:
@@ -498,7 +500,14 @@ func (s *server) adminMachines(w http.ResponseWriter, r *http.Request) {
 		if ds == nil {
 			ds = []string{}
 		}
-		out = append(out, machineView{Machine: m, Status: s.machineStatus(m, open[m.ID]), Connected: open[m.ID], Duties: ds})
+		v := machineView{Machine: m, Status: s.machineStatus(m, open[m.ID]), Connected: open[m.ID], Duties: ds}
+		if m.Transport == "builtin" {
+			// Deze server first, always connected, in the same shape.
+			v.Connected, v.Version, v.Seen = true, appVersion(), s.now().Unix()
+			out = append([]machineView{v}, out...)
+			continue
+		}
+		out = append(out, v)
 	}
 	// What this server can take: whether recordings may live on a machine.
 	storage := s.vault != nil && s.vault.storage != nil

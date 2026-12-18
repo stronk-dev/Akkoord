@@ -86,17 +86,20 @@ func (s *Store) JobPlacements(ctx context.Context) ([]JobPlacement, error) {
 	return out, rows.Err()
 }
 
-// SetJobPlacement changes one kind on revision rev. A stale rev or an
-// unknown kind gives ErrStale. Running jobs are not touched. Partijen have
-// no local lane, so they stay on machines.
-func (s *Store) SetJobPlacement(ctx context.Context, a Actor, kind, mode string, fallback, rev int64) (int64, error) {
-	if mode != "app" && mode != "auto" && mode != "worker" || fallback < 0 || fallback > 86400 || kind == "parts" && mode != "worker" {
+// SetJobReserve changes how long a job of this kind waits for a machine
+// before this server, when it is a holder too, takes it (the reserve
+// delay). The mode follows from the holders (SetDuty) and is not set here.
+// A stale rev or an unknown kind gives ErrStale. Running jobs are not
+// touched.
+func (s *Store) SetJobReserve(ctx context.Context, a Actor, kind string, fallback, rev int64) (int64, error) {
+	if fallback < 0 || fallback > 86400 {
 		return 0, ErrBadPlacement
 	}
 	var next int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, `UPDATE placement SET mode=?,fallback_s=?,rev=rev+1 WHERE subject='job:'||? AND rev=? RETURNING rev`,
-			mode, fallback, kind, rev).Scan(&next)
+		var mode string
+		err := tx.QueryRowContext(ctx, `UPDATE placement SET fallback_s=?,rev=rev+1 WHERE subject='job:'||? AND rev=? RETURNING rev,mode`,
+			fallback, kind, rev).Scan(&next, &mode)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrStale
 		}
@@ -108,7 +111,34 @@ func (s *Store) SetJobPlacement(ctx context.Context, a Actor, kind, mode string,
 	return next, err
 }
 
-var ErrBadPlacement = errors.New("mode must be app, auto or worker and the delay 0..86400 s")
+var ErrBadPlacement = errors.New("the reserve delay must be 0..86400 s")
+
+// deriveMode writes a job kind's mode from its holders: this server alone
+// "app", this server and machines "auto" (this server as reserve), machines
+// only "worker". Partijen have no lane here and stay "worker". A kind other
+// than Partijen without any holder gives ErrDutyLast.
+func deriveMode(ctx context.Context, tx *sql.Tx, subject string) error {
+	mode := "worker"
+	if subject != "job:parts" {
+		var app, others int
+		if err := tx.QueryRowContext(ctx, `SELECT coalesce(sum(d.machine_id=?),0),coalesce(sum(d.machine_id<>?),0)
+ FROM placement_machines d JOIN machines m ON m.id=d.machine_id AND m.state='active' WHERE d.subject=?`, AppMachine, AppMachine, subject).Scan(&app, &others); err != nil {
+			return err
+		}
+		switch {
+		case app > 0 && others > 0:
+			mode = "auto"
+		case app > 0:
+			mode = "app"
+		case others > 0:
+			mode = "worker"
+		default:
+			return ErrDutyLast
+		}
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE placement SET mode=?,rev=rev+1 WHERE subject=? AND mode<>?`, mode, subject, mode)
+	return err
+}
 
 // Duties maps each active machine to its duties (subjects).
 func (s *Store) Duties(ctx context.Context) (map[string][]string, error) {
@@ -147,11 +177,16 @@ var (
 	ErrDutyHeld  = errors.New("another machine holds this data class")
 	ErrDutyInUse = errors.New("data still lives on this machine")
 	ErrDuty      = errors.New("unknown duty")
+	// ErrDutyLast: nothing else does this kind. Every kind but Partijen
+	// keeps at least one holder.
+	ErrDutyLast = errors.New("no other machine or this server does this kind")
 )
 
 // SetDuty gives a machine a duty or takes it away, fenced on the machine's
-// revision; it returns the new revision. Giving a job duty to a kind that
-// runs only here moves the kind to "machines, else here". A data class has
+// revision; it returns the new revision. This server is the machine
+// AppMachine. A job kind's mode follows from its holders (deriveMode), and
+// taking away its last holder is refused (ErrDutyLast), except for
+// Partijen, which then wait. A data class has
 // one machine; taking recordings away while a policy relies on a remote
 // copy, or the catalogue while it is served there, is refused (the caller
 // checks the catalogue with inUse).
@@ -175,8 +210,8 @@ func (s *Store) SetDuty(ctx context.Context, a Actor, id, subject string, on boo
 		if state != "active" || rev >= 0 && rev != mrev {
 			return ErrStale
 		}
-		var mode string
-		if err := tx.QueryRowContext(ctx, `SELECT mode FROM placement WHERE subject=?`, subject).Scan(&mode); errors.Is(err, sql.ErrNoRows) {
+		var known bool
+		if err := tx.QueryRowContext(ctx, `SELECT true FROM placement WHERE subject=?`, subject).Scan(&known); errors.Is(err, sql.ErrNoRows) {
 			return ErrDuty
 		} else if err != nil {
 			return err
@@ -199,13 +234,14 @@ func (s *Store) SetDuty(ctx context.Context, a Actor, id, subject string, on boo
 				if _, err := tx.ExecContext(ctx, `UPDATE placement SET mode='machine',rev=rev+1 WHERE subject=?`, subject); err != nil {
 					return err
 				}
-			} else if mode == "app" {
-				if _, err := tx.ExecContext(ctx, `UPDATE placement SET mode='auto',rev=rev+1 WHERE subject=?`, subject); err != nil {
-					return err
-				}
 			}
 			if _, err := tx.ExecContext(ctx, `INSERT INTO placement_machines(subject,machine_id,created_at) VALUES(?,?,?)`, subject, id, s.clock()); err != nil {
 				return err
+			}
+			if isJob {
+				if err := deriveMode(ctx, tx, subject); err != nil {
+					return err
+				}
 			}
 		} else {
 			if isClass && inUse != nil {
@@ -224,6 +260,8 @@ func (s *Store) SetDuty(ctx context.Context, a Actor, id, subject string, on boo
 				if _, err := tx.ExecContext(ctx, `UPDATE placement SET mode='app',rev=rev+1 WHERE subject=?`, subject); err != nil {
 					return err
 				}
+			} else if err := deriveMode(ctx, tx, subject); err != nil {
+				return err
 			}
 		}
 		if err := tx.QueryRowContext(ctx, `UPDATE machines SET rev=rev+1 WHERE id=? RETURNING rev`, id).Scan(&next); err != nil {
@@ -259,12 +297,62 @@ func (s *Store) RecordingsRemote(ctx context.Context) bool {
 }
 
 // dropDuties removes every duty of a machine (revocation); data classes it
-// held go back to this server.
+// held go back to this server, and so does a job kind no one else does.
 func dropDuties(ctx context.Context, tx *sql.Tx, id string) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE placement SET mode='app',rev=rev+1 WHERE subject IN
  (SELECT subject FROM placement_machines WHERE machine_id=? AND subject LIKE 'class:%')`, id); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `DELETE FROM placement_machines WHERE machine_id=?`, id)
-	return err
+	rows, err := tx.QueryContext(ctx, `SELECT subject FROM placement_machines WHERE machine_id=? AND subject LIKE 'job:%'`, id)
+	if err != nil {
+		return err
+	}
+	var jobs []string
+	for rows.Next() {
+		var sub string
+		if err := rows.Scan(&sub); err != nil {
+			rows.Close()
+			return err
+		}
+		jobs = append(jobs, sub)
+	}
+	rows.Close()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM placement_machines WHERE machine_id=?`, id); err != nil {
+		return err
+	}
+	for _, sub := range jobs {
+		err := deriveMode(ctx, tx, sub)
+		if errors.Is(err, ErrDutyLast) {
+			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO placement_machines(subject,machine_id,created_at) VALUES(?,?,0)`, sub, AppMachine); err != nil {
+				return err
+			}
+			err = deriveMode(ctx, tx, sub)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// LeasedByRunner counts running jobs per kind and runner id.
+func (s *Store) LeasedByRunner(ctx context.Context) (map[string]map[string]int64, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT kind,runner_id,count(*) FROM jobs WHERE state='leased' GROUP BY kind,runner_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]map[string]int64{}
+	for rows.Next() {
+		var kind, runner string
+		var n int64
+		if err := rows.Scan(&kind, &runner, &n); err != nil {
+			return nil, err
+		}
+		if out[kind] == nil {
+			out[kind] = map[string]int64{}
+		}
+		out[kind][runner] += n
+	}
+	return out, rows.Err()
 }
