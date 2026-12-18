@@ -387,7 +387,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
       if(later){
         const selected=players();
         form.querySelector<HTMLElement>('[data-preview]')!.textContent=selected.length?
-          selected.map(a=>name(r,a.id)+(a.offer?' (aanbod)':'')).join(', '):
+          'Voorgesteld · '+selected.map(a=>name(r,a.id)+(a.offer?' (aanbod)':'')).join(', '):
           form.querySelector<HTMLSelectElement>('[name=empty]')!.value==='skip'?'Deze partij is niet nodig.':'Open partij · je stelt nog geen speler voor.';
       }
     };

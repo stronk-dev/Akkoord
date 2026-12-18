@@ -7,7 +7,7 @@
 // from its "Overleg" button. Details, forms and replies live in the inspector.
 // Pure logic lives in threads.ts.
 
-import { $, esc, api, app, toast, arm, inspector, closeInspector, on, nav, tier } from './core.ts';
+import { $, esc, api, app, owner, toast, arm, inspector, closeInspector, on, nav, tier } from './core.ts';
 import { reminderButton, sendReminder } from './reminders.ts';
 import { icon } from './icons.ts';
 import { shownVersion, versionList } from './versions.ts';
@@ -351,11 +351,11 @@ async function onClick(e: MouseEvent) {
     const th=p.thread;
     if(action==='home')return songRoles(th.decision!.target);
     const review=Number(control.closest<HTMLElement>('[data-review]')?.dataset.review);
-    const identity=app.me;
+    const identity=owner();
     if(action==='assign')return songRoles(th.decision!.target,undefined,false,{key:th.decision!.after.key,volunteers:th.decision!.volunteers??[]});
     if(action==='apply'||action==='reject'){
       if(review!==th.decision!.review){draw(true);return}
-      if(!await confirmResolution(th,action==='apply')||app.me!==identity)return;
+      if(!await confirmResolution(th,action==='apply')||owner()!==identity)return;
     }
     const send=async()=>{
       if(pane?.kind!=='thread'||pane.thread.id!==th.id||control.disabled)return;
@@ -466,7 +466,6 @@ async function castVote(t: Thread, choice: Choice) {
   if (pane?.kind === 'thread' && pane.thread.id === t.id) pane.thread = nt;
   if (!r.ok) toast('Dit voorstel is al afgesloten.');
   else if(nt.decision?.state==='applied')toast('Iedereen akkoord. Bezetting bijgewerkt.',3500,'nod');
-  else if(nt.decision?.state==='pending'&&choice==='ja')toast('Je stem telt mee. De bezetting is nog niet gewijzigd.');
   else if (state(nt) === 'accepted' && state(t) !== 'accepted') toast('Aangenomen. Iemand kan het nu uitvoeren.', 6000, 'nod');
   if(pane?.kind==='thread' && pane.thread.id===t.id){
     draw(true);
