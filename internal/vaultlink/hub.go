@@ -29,6 +29,9 @@ type Status struct {
 	// Capabilities the current worker boot advertised: objects,
 	// catalogue or both.
 	Caps []string `json:"caps,omitempty"`
+	// The backups pool's capacity, when the machine holds backups.
+	BackupFree int64 `json:"backup_free,omitempty"`
+	BackupUsed int64 `json:"backup_used,omitempty"`
 }
 type request struct {
 	ctx   context.Context
@@ -101,7 +104,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	if r.URL.Path == protocol+"status" {
 		f, err := decode(r.Body, 0)
-		if err != nil || f.Free < 0 || f.Used < 0 {
+		if err != nil || f.Free < 0 || f.Used < 0 || f.BFree < 0 || f.BUsed < 0 {
 			w.WriteHeader(400)
 			return
 		}
@@ -117,6 +120,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.status.Healthy = healthy
 		h.status.Free, h.status.Used, h.status.Seen = f.Free, f.Used, time.Now().Unix()
 		h.status.Caps = capabilities(f.Caps)
+		h.status.BackupFree, h.status.BackupUsed = f.BFree, f.BUsed
 		h.mu.Unlock()
 		if reset && healthy {
 			select {
@@ -185,7 +189,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(204)
 	case p := <-ch:
 		h.mu.Lock()
-		if p.boot != boot || boot != h.boot || !h.snapshot().Healthy || p.ctx.Err() != nil || p.cmd.Op == "delete" && !h.status.Ready {
+		if p.boot != boot || boot != h.boot || !h.snapshot().Healthy || p.ctx.Err() != nil || p.cmd.Op == "delete" && p.cmd.Pool == "" && !h.status.Ready {
 			h.mu.Unlock()
 			p.reply <- frame{Code: "unavailable"}
 			w.WriteHeader(409)
@@ -202,8 +206,22 @@ func (h *Hub) call(ctx context.Context, lane string, f frame) (frame, error) {
 	ready := h.snapshot()
 	boot := h.boot
 	h.mu.Unlock()
-	if !ready.Healthy || f.Op == "delete" && !ready.Ready {
+	// Deleting a recording waits for a fresh inventory; backups are only
+	// ever deleted by retention, from the app's own list.
+	if !ready.Healthy || f.Op == "delete" && f.Pool == "" && !ready.Ready {
 		return frame{}, recstore.ErrUnavailable
+	}
+	switch f.Pool {
+	case "":
+	case PoolBackups:
+		if catalogueOps[f.Op] != "" {
+			return frame{}, os.ErrInvalid
+		}
+		if !slices.Contains(ready.Caps, "backups") {
+			return frame{}, ErrNoBackups
+		}
+	default:
+		return frame{}, os.ErrInvalid
 	}
 	if want := catalogueOps[f.Op]; want != "" {
 		if want != lane || f.Key != "" || len(f.Data) > maxBody {
@@ -264,9 +282,10 @@ var (
 	ErrNoCatalogue = errors.New("storage worker offers no catalogue")
 	ErrStale       = errors.New("storage worker catalogue revision differs")
 	ErrRefused     = errors.New("storage worker refused the catalogue")
+	ErrNoBackups   = errors.New("machine offers no backups pool")
 )
 
-var knownCaps = []string{"objects", "catalogue"}
+var knownCaps = []string{"objects", "catalogue", "backups"}
 
 // Keep only known capability names, once each, in a fixed order.
 func capabilities(in []string) []string {
@@ -284,6 +303,13 @@ func capabilities(in []string) []string {
 func (h *Hub) HasCatalogue() bool {
 	s := h.Status()
 	return s.Healthy && slices.Contains(s.Caps, "catalogue")
+}
+
+// HasBackups reports whether the connected machine boot holds the
+// backups pool.
+func (h *Hub) HasBackups() bool {
+	s := h.Status()
+	return s.Healthy && slices.Contains(s.Caps, "backups")
 }
 
 // Catalogue sends one catalogue or query operation with a JSON body and

@@ -259,7 +259,7 @@ With `ffmpeg` and `ffprobe` on the server, Akkoord makes listening proxies, zoom
 
 Three things to back up, separately:
 
-1. **The database** (`akkoord.db`): songs, revisions, setlists, the planner, conversations, accounts. Use [Litestream](https://litestream.io) to replicate it continuously to object storage or another disk. Don't copy the file while the server runs (it uses WAL mode): use Litestream, or `sqlite3 akkoord.db ".backup backup.db"`.
+1. **The database** (`akkoord.db`): songs, revisions, setlists, the planner, conversations, accounts. Let a linked machine keep sealed backups ([below](#database-backups-on-a-linked-machine)), or use [Litestream](https://litestream.io) to replicate it continuously to object storage or another disk. Don't copy the file while the server runs (it uses WAL mode): use Litestream, or `sqlite3 akkoord.db ".backup backup.db"`.
 2. **Recordings** (`recordings/`): Litestream doesn't cover them. Store the local originals and Partijen bundles on a filesystem that supports hard links and directory sync. Keep versioned backups so they can be matched with a database snapshot. One way to copy a local directory is
    ```sh
    rsync -a --delete --exclude '*.part' /var/lib/akkoord/recordings/ backup:akkoord-recordings/
@@ -272,6 +272,36 @@ Three things to back up, separately:
    Keep `.urlkey` if you use `-media-url`. `*.d.jpg`, `*.t.jpg`, `*.p.jpg` and `*.s.mp4` are derived and can be excluded.
 
 `provider.key` next to the database seals the Spotify client secret and members' Spotify links. Litestream does not copy it, on purpose: a database backup alone yields no usable secret. Keep it with your other secrets if links should survive a restore; without it, enter the Spotify keys again in Beheer and members link again.
+
+### Database backups on a linked machine
+
+Instead of (or next to) Litestream, a linked machine (`akkoord machine -store …`, see [deploy/machine/README.md](deploy/machine/README.md)) can keep the database backups. In Beheer → Machines tick **Back-ups van de database bewaren** on the machine; a machine with only that duty is a backup-only machine. The app then, every 15 minutes:
+
+- takes a consistent snapshot of the database (`VACUUM INTO`, no downtime),
+- packs it with `provider.key` and the recordings storage settings and keys (`storage/config.json`, `storage/keys/`), and seals the lot with AES-256-GCM under **`backup.key`** (made next to the database on first use),
+- ships it over the machine link into `backups/` inside the machine's store folder, and keeps the newest 8, one per day for 7 days and one per week for 8 weeks, at most 20 GiB (`akkoord admin backup policy -interval 15 -keep 8 -daily 7 -weekly 8 -budget-mib 20480` changes it).
+
+You lose at most one interval of work while the machine is reachable. Beheer → Server → *Laatste back-up* shows the age and size of the last good one, the machine's state, **Nu back-up maken** and **Hersteltest**, and warns when the last good backup is older than an hour (four intervals).
+
+**Keep a copy of `backup.key` off the server** (a password manager, a USB stick in a drawer). It never leaves the server, so the machine only ever holds ciphertext; without the key no backup opens. Beheer shows its fingerprint so you can check your copy.
+
+Restore drill, without touching the live database:
+
+```sh
+akkoord admin backup list -data /var/lib/akkoord/akkoord.db
+akkoord admin backup restore -data /var/lib/akkoord/akkoord.db -to /tmp/akkoord-drill            # the newest
+akkoord admin backup restore -data /var/lib/akkoord/akkoord.db -to /tmp/akkoord-drill2 -snapshot akb-…
+```
+
+The running server fetches the snapshot from the machine (only it holds the link); the command opens it with `backup.key`, checks every file against the manifest, runs `PRAGMA integrity_check`, checks the schema version and prints the result. A damaged snapshot or the wrong key is refused. Delete the folder afterwards.
+
+If the server itself is gone, copy a snapshot from the machine (`<store>/backups/akb-….object`) and your copy of `backup.key` to the new host:
+
+```sh
+akkoord admin backup restore -from akb-20261218T120000Z-ab12cd34.object -key backup.key -to /var/lib/akkoord-restore
+```
+
+The folder then holds `akkoord.db`, `provider.key` and `storage/` (config and keys). For a **full restore**: put `akkoord.db` and `provider.key` in the data folder, `storage/` where `AKKOORD_STORAGE_DIR` points (default `storage/` next to the database), and enrol the machine that holds recordings again. Recording originals, Partijen and media originals that have a copy on that machine come back through it (their own copy class, read with the restored keys); listening copies, waveforms and thumbnails are made again. Originals that lived only on the old server come from your rsync of `recordings/` and `media/`, as below. Check them with `check-recordings` before starting the app.
 
 **Practise a restore.** Restore all three into an isolated directory. Before starting the app, check the restored local files against the restored database.
 

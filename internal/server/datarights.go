@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -425,6 +426,34 @@ func WithBackupStamp(path string) Option {
 
 const backupStale = 36 * time.Hour
 
+// backupHealth is the last backup for Beheer: from the machine that holds
+// database backups when there is one, else from the operator's stamp file.
+func (s *server) backupHealth(ctx context.Context) map[string]any {
+	if s.backups != nil && s.classHolder("backups") != "" {
+		b := s.backupState(ctx)
+		out := map[string]any{"configured": true, "machine": b.Name, "stale_after": b.StaleAfter, "stale": b.Stale, "error": b.Error}
+		if b.Good == 0 {
+			out["missing"] = true
+		} else {
+			out["at"], out["age"] = b.Good, max(s.now().Unix()-b.Good, 0)
+		}
+		if b.Last != nil {
+			out["bytes"] = b.Last.Bytes
+		}
+		return out
+	}
+	backup := map[string]any{"configured": s.backupStamp != "", "stale_after": int64(backupStale.Seconds())}
+	if s.backupStamp != "" {
+		if fi, err := os.Stat(s.backupStamp); err == nil {
+			age := time.Since(fi.ModTime())
+			backup["at"], backup["age"], backup["stale"] = fi.ModTime().Unix(), int64(age.Seconds()), age > backupStale
+		} else {
+			backup["stale"], backup["missing"] = true, true
+		}
+	}
+	return backup
+}
+
 func dirBytes(dir string) (n int64) {
 	if dir == "" {
 		return 0
@@ -483,15 +512,7 @@ func (s *server) adminHealth(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	backup := map[string]any{"configured": s.backupStamp != "", "stale_after": int64(backupStale.Seconds())}
-	if s.backupStamp != "" {
-		if fi, err := os.Stat(s.backupStamp); err == nil {
-			age := time.Since(fi.ModTime())
-			backup["at"], backup["age"], backup["stale"] = fi.ModTime().Unix(), int64(age.Seconds()), age > backupStale
-		} else {
-			backup["stale"], backup["missing"] = true, true
-		}
-	}
+	backup := s.backupHealth(ctx)
 	health := map[string]any{
 		"version": appVersion(), "go": strings.TrimPrefix(goVersion(), "go"), "started": started.Unix(), "uptime": int64(time.Since(started).Seconds()),
 		"db": db, "recordings": rec, "media": med, "bands": usage, "backup": backup,

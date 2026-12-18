@@ -50,11 +50,13 @@ Optional local music catalogue:
 Machines (Beheer → Machines; the app needs -machines-listen):
   machine code -name NAME [-ttl 30m] [-json]   a single-use join code (at most 24h); shown once
   machine list [-json]          enrolled machines: state, version, last contact, offers, duties
-  machine duty -name NAME [-add D,…] [-remove D,…]   duties: class:recordings, class:catalogue, job:parts, job:peaks, …
+  machine duty -name NAME [-add D,…] [-remove D,…]   duties: class:recordings, class:catalogue, class:backups, job:parts, job:peaks, …
   machine pause NAME|ID         no new work for it (duties stay); this server takes over after the fallback delay
   machine resume NAME|ID        give it work again
   machine revoke -name NAME|ID  takes its access away at once; a new code is the only way back
   machine source -name NAME|ID -from ADDR|PREFIX|any   where it may dial from
+Database backups (on the machine with the duty class:backups; akkoord admin backup help):
+  backup list | run | restore -to DIR [-snapshot KEY] | restore -from FILE -key PATH -to DIR | policy
 Storage:
   check-recordings -data PATH -recordings DIR
                                 compare local files and known checksums, read only
@@ -96,6 +98,9 @@ func admin(args []string) error {
 	}
 	if cmd == "machine" {
 		return adminMachine(args[1:])
+	}
+	if cmd == "backup" {
+		return adminBackup(args[1:])
 	}
 	if cmd == "refresh-index" {
 		return refreshIndex(args[1:])
