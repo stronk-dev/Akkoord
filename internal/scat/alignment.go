@@ -43,7 +43,7 @@ func alignmentShape(body string, weighted bool) (counts []int, links []string, w
 	var order string
 	for _, l := range lines[:first] {
 		if reURL.MatchString(l) {
-			links = append(links, strings.TrimSpace(l))
+			links = append(links, linkURL(l))
 			continue
 		}
 		if kv := reKV.FindStringSubmatch(l); kv != nil {
@@ -51,7 +51,7 @@ func alignmentShape(body string, weighted bool) (counts []int, links []string, w
 			case "order":
 				order = kv[2]
 			case "link":
-				links = append(links, kv[2])
+				links = append(links, linkURL(kv[2]))
 			}
 		}
 	}
@@ -108,4 +108,13 @@ func alignmentShape(body string, weighted bool) (counts []int, links []string, w
 		weights = result
 	}
 	return
+}
+
+// linkURL drops a link's label: "https://… · live" -> "https://…".
+func linkURL(v string) string {
+	v = strings.TrimSpace(v)
+	if m := reLinkLabel.FindStringSubmatch(v); m != nil {
+		return m[1]
+	}
+	return v
 }

@@ -85,3 +85,11 @@ test('inline chords keep their characters: long names widen the lyric', () => {
   assert.deepEqual(splitInline('[Cmaj7]I [D]love you'), ['Cmaj7 D', 'I     love you']);
   assert.deepEqual(splitInline('[Am7]Hal[G]le'), ['Am7 G', 'Halle'], 'inside one word the chord slides');
 });
+
+test('source keys and link labels survive a ChordPro round trip', () => {
+  const src = 'Title: Valse Wals\nISRC: NLXYZ2600001\nMusicBrainz: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\nBronnen: geen\nLink: https://www.youtube.com/watch?v=abcdefghijk · live\n\n[A]\nC\nla\n';
+  const back = parseSong(fromChordPro(toChordPro(src)));
+  const s = parseSong(src);
+  for (const k of ['isrc', 'musicbrainz', 'sources', 'link']) assert.equal(back.meta[k], s.meta[k], k);
+  assert.deepEqual(back.linkLabels, s.linkLabels);
+});

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseSong, arranged } from './parse.ts';
+import { parseSong, arranged, lineKinds } from './parse.ts';
+import { headInfo } from './render.ts';
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '../../../testdata/songs');
 
@@ -79,4 +80,23 @@ test('performance notes: "> ..." and ChordPro comments, never paired as lyrics',
     { kind: 'lyric', lyric: 'la la' },
     { kind: 'note', text: 'opbouwen' },
   ]);
+});
+
+test('source keys: ISRC, MusicBrainz, Bronnen and labelled links', () => {
+  const src = ['Valse Wals', 'ISRC: NLXYZ2600001', 'MBID: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', 'Bronnen: geen',
+    'Link: https://www.youtube.com/watch?v=abcdefghijk · live', 'Deezer: https://www.deezer.com/track/77',
+    'https://open.spotify.com/track/1234567890123456789012 · studio', 'Link: https://example.com/a·b', '', '[A]', 'C', 'la'].join('\n');
+  const s = parseSong(src);
+  assert.deepEqual(s.warnings, []);
+  assert.equal(s.title, 'Valse Wals');
+  assert.equal(s.meta.isrc, 'NLXYZ2600001');
+  assert.equal(s.meta.musicbrainz, 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
+  assert.equal(s.meta.sources, 'geen');
+  assert.equal(s.meta.link, ['https://www.youtube.com/watch?v=abcdefghijk', 'https://www.deezer.com/track/77',
+    'https://open.spotify.com/track/1234567890123456789012', 'https://example.com/a·b'].join('\n'));
+  assert.deepEqual(s.linkLabels, { 'https://www.youtube.com/watch?v=abcdefghijk': 'live', 'https://open.spotify.com/track/1234567890123456789012': 'studio' });
+  assert.equal(parseSong('T\nLink: https://example.com/x\n\n[A]\nC').linkLabels, undefined);
+  // Keys stay off the printed sheet: the head shows none of them.
+  assert.ok(!/NLXYZ|aaaaaaaa|geen|live|studio/.test(headInfo(s).sub + headInfo(s).title));
+  assert.deepEqual(lineKinds(src).slice(0, 8).map(k => k.kind === 'kv' ? (k.known ? 'kv' : 'unknown') : k.kind), ['text', 'kv', 'kv', 'kv', 'kv', 'kv', 'link', 'kv']);
 });

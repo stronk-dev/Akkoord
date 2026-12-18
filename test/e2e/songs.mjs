@@ -432,9 +432,13 @@ try {
   check(!(await A.ev(`return document.body.classList.contains('insp-dock')`)), 'matrix: closing the panel brings the sheet back');
   // Link toevoegen: paste a YouTube Music link; it lands as a Link: line and shows in the header.
   check(await A.ev(`return ['sStage','sLinks','sRecBtn','pEdit','sTranspose','sPractice','sRoles','sTalk'].map(id=>document.getElementById(id)?.closest('.song-job')?.ariaLabel).join(',')==='Spelen,Spelen,Voorbereiden,Voorbereiden,Voorbereiden,Samen,Samen,Samen'`),'song actions grouped by intent');
-  await A.click('#sAddLink'); await sleep(200);
-  await A.type('#lpUrl', 'https://music.youtube.com/watch?v=dQw4w9WgXcQ');
-  await A.click('.linkpop .pri');
+  // Header Bronnen: the card, YouTube slot, paste.
+  await A.click('#sAddLink');
+  await A.until(`return !!document.querySelector('#inspB .bron[data-slot=youtube] [data-act=search]')`);
+  await A.click('#inspB .bron[data-slot=youtube] [data-act=search]');
+  await A.until(`return !!document.querySelector('#inspB [data-paste] input')`);
+  await A.type('#inspB [data-paste] input', 'https://music.youtube.com/watch?v=dQw4w9WgXcQ');
+  await A.ev(`document.querySelector('#inspB [data-paste]').requestSubmit()`);
   check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('Link: https://music.youtube.com/watch?v=dQw4w9WgXcQ')`), 'link added through the header');
   check((await A.text('#sLinks')).includes('YouTube Music'), 'header shows YouTube Music');
   check(await A.ev(`return /▸/.test(document.querySelector('#sLinks a[data-inapp]').textContent)`), 'header chip: YouTube Music ▸ (plays here, embedded)');

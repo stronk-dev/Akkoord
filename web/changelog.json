@@ -42,7 +42,32 @@
       "Server houdt de status, Partijen per band, de wachtrij en de instellingen. Server inrichten en Overzicht leiden naar de juiste plek op Machines."
       ]
     },
-  {
+    {
+    "id": "2026-12-18-bronnen-kaart",
+    "date": "2026-12-18",
+    "title": "Bronnen: per dienst koppelen",
+    "items": [
+      "De knop Aanvullen bij een liedje heet nu Bronnen (ook onder Liedacties). Je ziet per dienst één regel, voor YouTube, Spotify, Deezer, MusicBrainz, de hoes en akkoorden uit de catalogus: wat gekoppeld is, door wie en hoe. Tekst of akkoorden zoeken start je onderaan.",
+      "Bij openen kijkt Akkoord alleen in de eigen catalogus van de server. Met Andere diensten zoeken op code, en na elke Overnemen, vraagt Akkoord de andere diensten naar dezelfde opname via de codes, nooit via de titel. Zeker of waarschijnlijk staat erbij. Overnemen bewaart alleen die bron als nieuwe versie van het liedje; Niet deze verbergt het voorstel op dit apparaat.",
+      "Zoeken doet elke dienst apart, alleen als je erop tikt. Zoeken op YouTube zegt hoeveel zoekopdrachten er vandaag nog over zijn. Een link plakken kan altijd.",
+      "Wijzigen zet de nieuwe link op de plek van de oude. Ontkoppelen haalt hem weg; terugzetten kan via Geschiedenis.",
+      "Eigen nummer, niet opzoeken: Akkoord zoekt het liedje dan nergens op. Met Toch opzoeken zet je dat terug.",
+      "Liedje zoeken zoekt de opname in MusicBrainz en de tekst bij LRCLIB. In het voorbeeld staan daarna dezelfde bronnen; alleen zekere voorstellen zijn al aangevinkt."
+      ]
+    },
+    {
+    "id": "2026-12-18-bronnen-codes",
+    "date": "2026-12-18",
+    "title": "Een liedje onthoudt bij welke opname het hoort",
+    "items": [
+      "Bovenaan een liedje kun je nu ISRC: en MusicBrainz: zetten, de codes van de opname. Met Bronnen: geen zoekt Akkoord dit liedje nooit op bij een muziekdienst, handig voor een eigen nummer.",
+      "Een Deezer-link mag als Link: in het liedje. Hij staat als knopje onder de titel en opent Deezer in een nieuw tabblad.",
+      "Achter een link mag een korte naam, zoals Link: https://… · live. Die staat op het knopje.",
+      "Codes, Bronnen en namen bij links komen niet op papier en niet in een deellink.",
+      "Bij Aanvullen zoekt Akkoord niet meer vanzelf op YouTube. Kent MusicBrainz geen video, plak dan zelf een link of zoek in een nieuw tabblad."
+      ]
+    },
+    {
     "id": "2026-12-18-plan-meldingen",
     "date": "2026-12-18",
     "title": "Meldingen over het plan van je band",
