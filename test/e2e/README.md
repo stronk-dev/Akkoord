@@ -17,23 +17,35 @@ Each `test/e2e/<name>.mjs` drives headless Chromium (or Chrome/Brave, `CHROME=�
 
 Use `make verify-remote REMOTE=my-ssh-alias` to run TypeScript tests, Go vet, Go tests and the entire browser suite in sequence in one temporary workspace. It rejects a partial selection.
 
-Run `make e2e-remote REMOTE=my-ssh-alias` on a clean committed branch for the full check. For a focused run append `ONLY=played,rehearse`. The output names the exact commit. No push or deployment is involved. The local browser runner is unchanged.
+Run `make e2e-remote REMOTE=my-ssh-alias` on a clean committed branch for the full check. For a focused run append `ONLY=played,rehearse`. The output names the exact commit. No push or deployment is involved. Prefer the remote runner for browser work.
 
 When only individual server or store tests failed before the browser phase, append e.g. `REMOTE_GO_TESTS=TestAdminPages,TestCapabilityQueueGates` to `make e2e-remote`. These exact Go test names run first in the same disposable workspace. Keep the prior result for unaffected checks. This option is separate from `verify-remote`.
 
-Use only reviewed commits and a trusted Linux x86-64 test host with SSH permission to start system services via systemd-run. It needs systemd with DynamicUser, private tmpfs and cgroup v2, working unprivileged user and network namespaces, Bash, GNU tar and coreutils, Go with automatic toolchain support, Node 22.18+, Make, curl, unzip, sqlite3, FFmpeg, iproute2, util-linux and Chrome runtime libraries and fonts. The remote Go proxy and Chrome for Testing download need HTTPS access. The browser build is pinned by version and SHA-256 in `remote.sh`.
+Use only reviewed commits and a trusted Linux x86-64 test host with SSH permission to start system services via systemd-run. It needs systemd with DynamicUser, private tmpfs and cgroup v2, working unprivileged user and network namespaces, Bash, GNU tar and coreutils, Go with automatic toolchain support, Node 22.18+, Make, curl, unzip, sqlite3, FFmpeg, iproute2, procps (ps), util-linux and Chrome runtime libraries and fonts. The remote Go proxy and Chrome for Testing download need HTTPS access. The browser build is pinned by version and SHA-256 in `remote.sh`.
 
 - Only the tracked HEAD archive travels over SSH. Untracked files, local config, optional catalogue downloads and Git history stay local. The remote service extracts the source as a temporary user.
 - One `akkoord-e2e` unit runs per host. A 4 GiB memory filesystem holds source, toolchain, dependencies, caches, browser profiles and results. The service has a 6 GiB total memory limit, no swap, three CPUs worth of quota, low priority and a 90-minute timeout. Full runs use two lanes and focused runs use one. The isolated network uses loopback plus a dummy interface with no external route so Chrome reports online until the offline tests disconnect it. Browser sandboxing stays enabled.
 - The service disappears on exit, including failure. After a lost connection, check `systemctl status akkoord-e2e` on the host. Stop your own run with `systemctl stop akkoord-e2e` if needed. No persistent remote workspace or image cache is created.
 - By default only console output returns. Add `REMOTE_SHOTS=1` for screenshots from scripts supporting the shared player, agenda, history and catch-up screenshot flags. A successful run prints the path to a local compressed archive under ignored `bin/`. Keep only the images you need.
 
+## Browser limits and cleanup
+
+Before building, the runner uses `ps` to count the current user's existing headless Chromium, Chrome, Edge and Brave sessions, including sessions started outside the test suite. Renderer and GPU helpers do not count. The default `E2E_MAX_EXISTING=0` stops a second run from adding load when a browser is already running. A refusal lists names and PIDs. The check runs once before the lanes start. Set a higher non-negative limit only on a host with capacity for concurrent runs.
+
+On macOS, a direct CDP script exits with status 2 before opening a browser. Use `make e2e-remote ONLY=band REMOTE=my-ssh-alias` for a focused run. For an intentional standalone launch, including a local gallery or mobile capture, set `AKKOORD_E2E_LOCAL=1` for that command only. The runner identifies its own scripts automatically.
+
+A separate Node process owns each browser group and temporary profile. It watches a pipe held by the test script. Closing the script, crashing or sending even SIGKILL closes that pipe. The owner stops the group, escalates to SIGKILL after 1.2 seconds if necessary and removes the profile. It also checks for a vanished runner.
+
+Use `make e2e-clean` after an interrupted run. It looks under the current user's temp directory for abandoned `akkoord-e2e-*` runs and standalone `prof-*` profiles. It checks owner PIDs, targets only the run's test scripts and servers and stops only orphaned headless browser roots with a matching disposable profile. Legacy profiles without an owner file require the old CDP and fake-media flags for identification. Live owners, normal browser windows, symlinks and unrecognized nonempty directories stay untouched.
+
+Run `node --test --test-concurrency=1 test/e2e/browser.test.mjs` to exercise these safeguards with disposable stand-ins and a synthetic process list.
+
 ## How a run works
 
 - **One server per script.** Each script gets a fresh akkoord server, data dir and bands and invites of its own (the `JOBS` table in `runner.mjs`). No script depends on another's state, and workspace ids count from 1. `recnoff` runs its server with `-ffmpeg none -ffprobe none`. `signin` runs at `localhost` with `-public-url`, because passkeys need a domain. `admin` starts with no admin yet. `datarights` runs its server with `-backup-stamp` (a file next to its database that the script ages). `offline` stops its server and starts one of its own on the same address.
-- **Lanes.** `E2E_JOBS` lanes run in parallel. The default is `min(4, cpus/2)`; `E2E_JOBS=1` runs serially. Each lane takes the longest remaining script next. Durations come from `bin/e2e/times.json` after the first run, from the `est` column before that. Lane *k* uses server ports `PORT+10k…+9` (default `PORT=18100`) and browser debugging ports `CDP_PORT+10k…+9` (default `CDP_PORT=19100`). Port 9333 is never used. To run next to another run on the same machine, give each run its own bases, for example `PORT=20000 CDP_PORT=11000`.
+- **Lanes.** `E2E_JOBS` lanes run in parallel. The default is `min(4, cpus/2)`; `E2E_JOBS=1` runs serially. Each lane takes the longest remaining script next. Durations come from `bin/e2e/times.json` after the first run, from the `est` column before that. Lane *k* uses server ports `PORT+10k…+9` (default `PORT=18100`) and browser debugging ports `CDP_PORT+10k…+9` (default `CDP_PORT=19100`). Port 9333 is never used. When allowing concurrent runs, give each run its own bases, for example `PORT=20000 CDP_PORT=11000`.
 - **No stop at the first FAIL.** Everything selected runs. Each script writes its output to `bin/e2e/<time>/<script>.log`, and its server writes to `<script>.server.log`. `bin/e2e/last` points to the newest run. At the end comes a table of script, lane, ok/fail counts and seconds, also saved in `summary.txt`. The exit code is non-zero if anything failed. Flaky scripts count as failures too, unless `E2E_ALLOW_FLAKY=1`.
-- **Watchdog and cleanup.** A script that runs longer than `E2E_TIMEOUT` seconds (default 600) is killed and recorded as failed. Each server and script runs in its own process group. After a script, on exit and on Ctrl-C, the runner kills those groups by pid, then kills any process whose command line names the run's temp dir (`$TMPDIR/akkoord-e2e-*`, which holds the browser profiles and data). Then it deletes that dir. `make e2e-clean` covers runs that were killed outright. Each temp dir holds its runner's pid. For dirs whose runner is gone, it kills the processes that name the dir and removes the dir. It never matches processes by name alone, and it leaves running runs alone.
+- **Timeouts.** The runner stops a script after `E2E_TIMEOUT` seconds (default 600) and records a failure. Each server and script runs in its own process group. On completion, interruption or exit the runner stops these groups, checks for restarted test servers and removes its temporary data.
 
 ## Choosing by changes: map.txt
 
@@ -66,7 +78,7 @@ The remote command shares the exclusive runner slot with browser tests. It captu
 For a quick local preview, use a separate output directory and select the views you need.
 
 ```sh
-SHOT_DEVICE=phone SHOT_THEME=dark SHOT_VIEWS=stage,player SHOTS_OUT=/tmp/akkoord-preview make screenshots
+AKKOORD_E2E_LOCAL=1 SHOT_DEVICE=phone SHOT_THEME=dark SHOT_VIEWS=stage,player SHOTS_OUT=/tmp/akkoord-preview make screenshots
 ```
 
 [demo-band.mjs](demo-band.mjs) exports `seedDemo(page, base, invite, bin, db)` for a fresh local server with FFmpeg and ffprobe disabled. Use a new workspace invitation for **De Demoband**. The first page stays signed in as Sanne and the return value contains IDs for the song, setlist, rehearsal, channel and latest session. The fixture ages only this disposable band for Prikbord. Songs come from original and public-domain test material. Generated WAVs cover published takes from two earlier dates and one shared recording with four reviewable chapters.
