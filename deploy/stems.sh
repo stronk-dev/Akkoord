@@ -13,7 +13,7 @@ devices=${STEMS_DEVICES:-}
 source deploy/env.sh
 
 case "$action" in
-  status|plan|install|update|enable|pause|resume|rotate|rollback|cleanup|uninstall|purge) ;;
+  status|plan|preview|follow|install|update|enable|pause|resume|rotate|rollback|cleanup|uninstall|purge) ;;
   *) usage_error 'ACTION must be status, plan, install, update, enable, pause, resume, rotate, rollback, cleanup, uninstall or purge' ;;
 esac
 (( $# <= 1 )) || usage_error 'expected at most one action'
@@ -57,11 +57,11 @@ out=$(mktemp -d)
 trap 'rm -rf -- "$out"' EXIT
 mkdir "$out/send"
 cp deploy/stems/manage.py "$out/send/"
-if [[ $action == install || $action == update ]]; then
+if [[ $action == install || $action == update || $action == preview || $action == follow ]]; then
   deploy/version.sh > "$out/send/VERSION"
   echo "==> building akkoord-stems for linux/${GOARCH:-amd64} ($(cat "$out/send/VERSION"))"
   CGO_ENABLED=0 GOOS=linux GOARCH="${GOARCH:-amd64}" \
-    go build -trimpath -ldflags "-s -w" -o "$out/send/akkoord-stems" ./cmd/akkoord-stems
+    go build -trimpath -buildvcs=false -ldflags "-s -w" -o "$out/send/akkoord-stems" ./cmd/akkoord-stems
   cp tools/stems/{worker.py,separate.py,trial.py,weights.py,requirements.txt,requirements-cuda.txt} \
     deploy/stems/{listener.conf,akkoord-stems.service,cuda.conf} "$out/send/"
 fi

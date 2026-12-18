@@ -168,7 +168,7 @@ class Host:
         self.app = side == 'app'
         self.unit = 'akkoord' if self.app else NAME
         require(os.getuid() == 0, 'use root SSH access on both hosts')
-        if action not in ('plan', 'status'):
+        if action not in ('plan', 'status', 'preview'):
             self.lock = LOCK.open('a')
             fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         require(not CONF.is_symlink() and (not CONF.exists() or (CONF.resolve() == CONF and MANAGED.is_file()
@@ -181,7 +181,7 @@ class Host:
         self.was_active = system('is-active', '--quiet', self.unit, check=False)
         installed = (LISTENER if self.app else UNIT).is_file()
         require(not installed or MANAGED.exists(), 'refusing to overwrite an unmanaged unit')
-        if self.app and action not in ('status', 'revoke', 'uninstall'):
+        if self.app and action not in ('status', 'preview', 'revoke', 'uninstall'):
             require(self.was_active, 'Akkoord must be installed and active')
         result = dict(id=identity, installed=installed, active=self.was_active,
                       expiring=not (CONF / 'cert.pem').exists() or
@@ -318,7 +318,9 @@ class Host:
         # current target paths at activation, independent of certificate age.
         payload = base64.b64decode(binary, validate=True)
         require(payload.startswith(b'\x7fELF'), 'expected Linux executable')
-        if (BIN / NAME).exists() and payload != (BIN / NAME).read_bytes():
+        require(re.fullmatch(r'[A-Za-z0-9._+-]{1,128}', version), 'invalid worker release name')
+        if (BIN / NAME).exists() and (payload != (BIN / NAME).read_bytes()
+                                      or unit != (BIN / 'template').read_text()):
             for name in (NAME, 'version', 'template'):
                 self.change(BIN / (name + '.previous'), (BIN / name).read_bytes())
         self.change(BIN / NAME, payload, 0o755)
@@ -359,6 +361,9 @@ class Host:
     def start(self):
         self.check()
         unit = (BIN / 'template').read_text().replace('@ROOT@', self.config['root'])
+        version = (BIN / 'version').read_text()
+        require(re.fullmatch(r'[A-Za-z0-9._+-]{1,128}', version), 'invalid worker release name')
+        unit = unit.replace('@WORKER_VERSION@', version)
         self.change(UNIT, unit.replace('@APP@', self.config['server'].split(':')[0]), 0o644)
         self.service_changed = True
         system('daemon-reload')

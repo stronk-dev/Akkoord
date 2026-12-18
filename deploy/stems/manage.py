@@ -250,7 +250,9 @@ def start(scope):
 def render(release, scope):
     code, env, models = paths(release)
     unit = (code/UNIT).read_text()
-    command = (f'ExecStart={code}/akkoord-stems -token-file %d/stems-token '
+    require(re.fullmatch(r'[A-Za-z0-9._+-]{1,128}', release['version']), 'Invalid worker release name')
+    command = (f'Environment=AKKOORD_WORKER_VERSION={release["version"]}\n'
+               f'ExecStart={code}/akkoord-stems -token-file %d/stems-token '
                f'-python {env}/bin/python -script {code}/worker.py -models {models} '
                f'-devices {release["devices"]} -workspace {scope or "all"}')
     unit, n = re.subn(r'^ExecStart=.*$', command, unit, flags=re.M)
@@ -293,7 +295,7 @@ def save(config):
 
 def managed():
     unit, listener, token, manifest = inventory()
-    for path in (ROOT, CONF, unit, listener, token, manifest, ROOT/'code', ROOT/'runtime', ROOT/'models'):
+    for path in (ROOT, ROOT/'paused', CONF, unit, listener, token, manifest, ROOT/'code', ROOT/'runtime', ROOT/'models'):
         require(not path.is_symlink(), f'Unexpected symlink at {path}')
     if not manifest.exists():
         return None
@@ -312,14 +314,14 @@ def managed():
 
 @contextlib.contextmanager
 def changing(args, old_scope):
-    files = inventory()
+    files = (*inventory(), ROOT/'paused')
     saved = {p: p.read_bytes() if p.exists() else None for p in files}
     active = running()
     try:
         yield
     except BaseException:
         print('Change failed. Restoring previous configuration.')
-        unit, listener, token, manifest = files
+        unit, listener, token, manifest, _ = files
         changed_app = any(saved[p] != (p.read_bytes() if p.exists() else None) for p in (listener, token))
         if unit.exists():
             system('disable', '--now', UNIT)
@@ -351,6 +353,7 @@ def remove(args, config):
             system('clean', '--what=state', UNIT)
         unit.unlink(missing_ok=True)
         token.unlink(missing_ok=True)
+        (ROOT/'paused').unlink(missing_ok=True)
         system('daemon-reload')
         if args.action == 'uninstall':
             # Leave only the verified model cache, reusable on reinstall.
@@ -418,14 +421,44 @@ def operate(args):
     if action in ('resume', 'rotate', 'enable') and args.devices:
         require(args.devices == current['devices'], 'Use update to change devices')
     if action == 'pause':
-        system('disable', '--now', UNIT)
+        with changing(args, scope):
+            system('disable', '--now', UNIT)
+            write(ROOT/'paused', b'')
         return
     if action == 'resume':
         require(scope is not None, 'Enable with an explicit workspace first')
         plan(scope, True)
         with changing(args, config.get('scope')):
+            (ROOT/'paused').unlink(missing_ok=True)
             start(scope)
         return
+    if action in ('preview', 'follow'):
+        # The app version can advance independently of the worker. Compare
+        # executable inputs and the installed unit, keeping the actual version
+        # of an unchanged release, its runtime, and its verified models.
+        code, env, models = paths(current)
+        active = running()
+        if not active and scope is not None:
+            require(sp.run(['systemctl', 'is-enabled', '--quiet', UNIT]).returncode != 0,
+                    'Worker enabled but stopped. Inspect the service and resume explicitly.')
+        print('Partijen:', current['version'], current['devices'],
+              'workspace:', 'disabled' if scope is None else scope or 'all',
+              'running' if active else 'stopped')
+        unchanged = (all((d/'.complete').is_file() for d in (code, env, models))
+                     and hashfiles([code/name for name in BUNDLE]) == current['code']
+                     and hashfiles([code/name for name in BUNDLE if name != 'VERSION'])
+                     == hashfiles([name for name in BUNDLE if name != 'VERSION'])
+                     and unit.read_bytes() == render(current, scope)[0])
+        if unchanged:
+            if active and action == 'follow':
+                wait_for(lambda: running() and ready(scope, True), 'Worker failed to register')
+            print('Partijen unchanged. No restart.')
+            return
+        if action == 'preview':
+            print('Partijen: update and restart.' if active else 'Partijen: update, keep stopped.')
+            return
+        args.devices = current['devices']
+        action = 'update'
     if action in ('install', 'update', 'rollback'):
         if action == 'rollback':
             candidate = config.get('previous')
@@ -434,6 +467,8 @@ def operate(args):
         else:
             candidate = prepare(args.devices or (current and current['devices']) or 'cpu')
         if candidate == current and unit.exists() and unit.read_bytes() == render(candidate, scope)[0]:
+            if args.action == 'follow' and running():
+                wait_for(lambda: running() and ready(scope, True), 'Worker failed to register')
             print('Worker already current')
             return
         with changing(args, config.get('scope')):
@@ -480,6 +515,7 @@ def operate(args):
         system('daemon-reload')
         restart_app(args, scope)
         if active or action == 'enable':
+            (ROOT/'paused').unlink(missing_ok=True)
             start(scope)
         config['scope'] = scope
         save(config)
@@ -496,7 +532,7 @@ def workspace(s):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices='plan status install update enable pause resume rollback rotate cleanup uninstall purge'.split())
+    parser.add_argument('action', choices='plan status preview follow install update enable pause resume rollback rotate cleanup uninstall purge'.split())
     parser.add_argument('--workspace', type=workspace)
     parser.add_argument('--confirm')
     parser.add_argument('--devices')
@@ -505,6 +541,8 @@ def main():
     args = parser.parse_args()
     require(os.geteuid() == 0, 'Use an operator with root privileges')
     os.umask(0o022)
+    if args.action == 'preview':
+        return operate(args)
     with open('/run/akkoord-stems.lock', 'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         operate(args)
