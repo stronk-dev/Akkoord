@@ -68,6 +68,20 @@ func (s *Store) postVisible(ctx context.Context, c *Conv, m Member) bool {
 	return ReleaseVisible(tier, blocked, aud)
 }
 
+// PostShownTo: may account acct read post conv now (postVisible, for
+// telling followers)? A missing post is false.
+func (s *Store) PostShownTo(ctx context.Context, acct, conv int64) bool {
+	var c Conv
+	var aud string
+	var rel int64
+	if err := s.DB.QueryRowContext(ctx, `SELECT coalesce(workspace_id, 0), coalesce(post_audience, ''), coalesce(release_id, 0) FROM conversations WHERE id = ? AND scope = 'kanaal'`,
+		conv).Scan(&c.ws, &aud, &rel); err != nil || c.ws == 0 {
+		return false
+	}
+	c.PostAudience, c.Release = aud, rel
+	return s.postVisible(ctx, &c, Member{Account: acct})
+}
+
 // MayReply: may m's account answer post c (which m can read)? The band's
 // players always; otherwise the post's replies mode.
 func (s *Store) MayReply(ctx context.Context, c Conv, acct int64) bool {
@@ -114,8 +128,10 @@ func (s *Store) CreateChannelPost(ctx context.Context, m Member, p ChannelPostIn
 			return err
 		}
 		conv, _ = res.LastInsertId()
-		if _, err := tx.ExecContext(ctx, `INSERT INTO messages(conversation_id, workspace_id, author_id, body, created_at, updated_at, as_band)
-			VALUES (?,?,?,?,?,?,?)`, conv, m.Workspace.ID, m.ID, p.Body, at, at, p.AsBand); err != nil {
+		// The post keeps its band context; the author's name is kept for
+		// when the member row is gone (route C, messages.author_label).
+		if _, err := tx.ExecContext(ctx, `INSERT INTO messages(conversation_id, workspace_id, author_id, author_label, body, created_at, updated_at, as_band)
+			VALUES (?,?,?,?,?,?,?,?)`, conv, m.Workspace.ID, m.ID, m.DisplayName, p.Body, at, at, p.AsBand); err != nil {
 			return err
 		}
 		if p.Release != 0 {

@@ -273,3 +273,52 @@ func TestFollowMail(t *testing.T) {
 		t.Fatalf("follow mail: %+v", m)
 	}
 }
+
+// A new channel post tells the band's followers who may read it, with the
+// band and a fixed line in the bell, push and mail, never the post's text:
+// one notice per band per day; the band's own members, the blocked and
+// followers outside the post's audience get nothing.
+func TestFollowPostNotices(t *testing.T) {
+	f := newReleaseFixture(t)
+	ws := itoa(f.ws)
+	for name, c := range map[string]*client{"fan": f.fan, "other": f.other, "blocked band": f.banned, "blocked person": f.personal, "own lid": f.c} {
+		if code := c.do("PUT", "/api/scene/follow/"+ws, map[string]any{"on": true}, nil); code != 200 {
+			t.Fatalf("%s follows = %d", name, code)
+		}
+	}
+	post := func(aud, body string) {
+		t.Helper()
+		want(t, f.a.do("POST", "/api/band/posts", map[string]any{"body": body, "audience": aud, "as_band": true}, nil), 201)
+	}
+	post("aanhang", "Repetitie KAMEELHAAR verplaatst")
+	fan := followNotices(t, f.fan)
+	if len(fan) != 1 || fan[0].Kind != "scene-post" || fan[0].Band != "One" || fan[0].What != "" || fan[0].Count != 1 || !fan[0].Following || fan[0].FollowBand != f.ws {
+		t.Fatalf("the fan's notice = %+v", fan)
+	}
+	if a := fan[0].Alert; a == nil || a.Kind != "volgen" || a.Title != "One" || a.Body != "One schreef een bericht" || a.Path != "/scene/bands/"+ws {
+		t.Fatalf("the alert = %+v", fan[0].Alert)
+	}
+	for name, c := range map[string]*client{"other band": f.other, "blocked band": f.banned, "blocked person": f.personal, "own lid": f.c} {
+		if n := followNotices(t, c); len(n) != 0 {
+			t.Errorf("%s got %+v for an aanhang post", name, n)
+		}
+	}
+	post("scene", "Zaterdag spelen we in KAMEELHAAR")
+	if fan = followNotices(t, f.fan); len(fan) != 1 || fan[0].Count != 2 {
+		t.Fatalf("two posts in a day = %+v", fan)
+	}
+	if other := followNotices(t, f.other); len(other) != 1 || other[0].Kind != "scene-post" {
+		t.Fatalf("the other band's musician = %+v", other)
+	}
+	for name, c := range map[string]*client{"blocked band": f.banned, "blocked person": f.personal, "own lid": f.c} {
+		if n := followNotices(t, c); len(n) != 0 {
+			t.Errorf("%s got %+v for a scene post", name, n)
+		}
+	}
+	for _, c := range []*client{f.fan, f.other} {
+		b, _ := json.Marshal(followNotices(t, c))
+		if strings.Contains(string(b), "KAMEELHAAR") {
+			t.Fatalf("the post's text in a notice: %s", b)
+		}
+	}
+}
