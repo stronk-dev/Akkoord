@@ -1010,7 +1010,7 @@ Not everyone around a band plays in it. A band member has one tier
 | tier | Dutch | sees | does |
 |---|---|---|---|
 | lid | Lid | everything | invites, approves, changes tiers, manages the band |
-| invaller | Invaller | songs with lyrics, setlists, planner, practice, recordings, Overleg except "Alleen leden" (internal) | plays along; cannot invite or manage |
+| invaller | Invaller | songs with lyrics, setlists, planner, practice, recordings, Overleg except "Alleen leden" (internal) | plays along; cannot invite or manage; optionally until a date (§10.2c) |
 | aanhang | Aanhang | the Aanhang channel (and private channels they are in), gigs (not rehearsals) with setlist **titles** only, takes marked "Voor aanhang" | listens, chats, answers nothing in the planner |
 | wacht | (waiting) | nothing of the band: Ik and a "Wacht op goedkeuring" page | waits for a second lid |
 | oud-lid | Oud-lid | nothing current: Ik and an *Afscheid* page with the afscheidsmap (own recordings and photos, only if the band left it open), the takeaway, the Bandafspraken and, of a resting band, the Kroniek | may vote to wake a resting band (§10.2b); history stays attributed |
@@ -2042,6 +2042,46 @@ the Overdracht.
 Tests: `TestOverdrachtAndOudLid`, `TestOudLidGate`, `TestLeerlijst`,
 `TestRustendAndExport`, `TestWekken`, `TestBandafspraken`,
 `TestBandTransitionsWidenChecks`; e2e `lineup.mjs`.
+
+### 10.2c Invaller until a date (built Dec 2026)
+
+An invaller often plays for a season or a few gigs. A lid can give an
+invaller a **last day**. The default is no end date, so existing bands see
+no change. Migration 0097 adds `members.invaller_until` and
+`invaller_after` (`aanhang` | `oud-lid`), the same pair on `invites`, and
+the notice kind `invaller`. Store: `internal/store/invallerend.go`, server:
+`internal/server/invallerend.go`, client: `web/src/app/band.ts`.
+
+- **Setting it.** Band → Leden → *Iemand uitnodigen* → *Invaller* offers
+  *Speelt mee tot en met* (optional) and *Daarna* (aanhang or oud-lid):
+  `POST /api/invites {tier: "invaller", until, after}`. The link, the join
+  page and the member row say it ("t/m 14 mrt, daarna aanhang"). Later, a
+  lid sets, moves or removes it from the invaller's row:
+  `PUT /api/members/{id}/invaller {until, after}` (lid only, `until: ""`
+  removes). A date before today is 400 `date`. A member who is not an
+  invaller gets 409. Only the lids and the invaller see the date
+  (`GET /api/members`). Any tier change other than to invaller or wacht
+  drops it (trigger `invaller_until_clear`), so an old date never comes back.
+- **The end.** The date is the last day in server time. From midnight on,
+  the member is no longer an invaller. The server enforces it in two places.
+  `SessionMemberBand` ends an ended period before it serves a request, so the
+  first request after midnight already has the new tier. A sweep runs every
+  minute and on start (`runInvallerSweep`). *Aanhang* is a tier change.
+  *Oud-lid* runs the Overdracht with its defaults (every layer stays as
+  their part, §10.2b), so the afscheidsmap, the takeaway, the Leerlijst and
+  the pot lines follow the oud-lid rules. It also runs in a resting band.
+  There the rest snapshot gets the new tier too. Open streams take the new
+  tier at once (`TierChanged` → `hub.retier`).
+- **Notices.** Three days before (`InvallerNoticeDays`), the invaller and
+  every lid get one bell notice per member and date (`what` is
+  `<member>:<date>`, unique). It also goes to devices that opted into Web
+  Push, under *requests*. It carries only the name, the date and the next
+  tier. A moved date reminds again. A notice for a date that no longer
+  holds is not listed.
+
+Tests: `TestInvallerUntilADate` (fake clock: the last second still counts,
+midnight ends it, notice once, moved date, open stream, oud-lid),
+`TestInvallerEndDropsWithTheTier`; e2e `invallerend.mjs`.
 ## 13. Gig pack data (Dec 2026)
 
 UX in docs/UX.md §4k.

@@ -36,7 +36,7 @@ import { boekbaarSettings } from './boekbaar.ts';
 import { ledenPrikbord } from './prikbord.ts';
 import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, memberLineupItems } from './lineup.ts';
 
-export interface Member { id: number; name: string; avatar?: number; roles?: string[]; usual?:string[]; joined?: number; tier?: Tier; minor?: boolean }
+export interface Member { id: number; name: string; avatar?: number; roles?: string[]; usual?:string[]; joined?: number; tier?: Tier; minor?: boolean; invaller_until?: string; invaller_after?: 'aanhang' | 'oud-lid' }
 interface Band { id: number; name: string; bio: string; logo?: number; second_lid?: boolean }
 export type BandTab = 'profiel' | 'leden' | 'instellingen' | 'pot' | 'podium' | 'spullen';
 const TAB_TITLE: Record<BandTab, string> = { profiel: 'Band', leden: 'Leden', instellingen: 'Bandinstellingen', pot: 'Pot', podium: 'Podiumplan', spullen: 'Spullen' };
@@ -159,8 +159,50 @@ function memberRows(id: number) {
   const on = online();
   return members.map(m => `<li data-mid="${m.id}"><button type="button" class="mem" data-person="${m.id}" aria-label="Profiel van ${esc(m.name)}">${avatar(m, 32)}<span><span class="mname"><b>${esc(m.name)}</b>${m.id === id ? '<span class="small">(jij)</span>' : ''}${isNew(m) ? '<span class="badge">nieuw</span>' : ''}</span>
       <span class="small mroles">${roleText(m)}${on.has(m.id) ? ' · online' : ''}</span></span></button>
-    <span class="mtier" data-slot="tier">${tierControl(m)}${tier() === 'lid' && m.tier !== 'wacht' ? `<label class="small mminor" data-tip="Niet vindbaar, geen contactverzoeken, geen berichten van buiten jullie bands. Alleen leden zien dit."><input type="checkbox" data-minor-of="${m.id}"${m.minor ? ' checked' : ''}> Jonger dan 16</label>` : ''}</span>
-    ${m.id === id ? `<a class="btn sm" href="/ik" data-tip="Naam, foto en rollen">Mijn profiel</a>` : `<button class="sm lidonly" data-rm="${m.id}" aria-label="${esc(m.name)} uit de band halen" data-tip="Uit de band halen">×</button>`}</li>`).join('');
+    <span class="mtier" data-slot="tier">${tierControl(m)}${untilControl(m)}${tier() === 'lid' && m.tier !== 'wacht' ? `<label class="small mminor" data-tip="Niet vindbaar, geen contactverzoeken, geen berichten van buiten jullie bands. Alleen leden zien dit."><input type="checkbox" data-minor-of="${m.id}"${m.minor ? ' checked' : ''}> Jonger dan 16</label>` : ''}</span>
+    ${m.id === id ? `<a class="btn sm" href="/ik" data-tip="Naam, foto en rollen">Mijn profiel</a>` : `<button class="sm lidonly" data-rm="${m.id}" aria-label="${esc(m.name)} uit de band halen" data-tip="Uit de band halen">×</button>`}${untilOpen === m.id ? untilForm(m) : ''}</li>`).join('');
+}
+
+// ---------- an invaller until a date (store/invallerend.go) ----------
+let untilOpen = 0; // the member whose end date form is open
+const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: d.slice(0, 4) === String(new Date().getFullYear()) ? undefined : 'numeric' });
+const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' });
+const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const untilText = (m: Member) => m.invaller_until ? `t/m ${shortDay(m.invaller_until)}, daarna ${m.invaller_after === 'oud-lid' ? 'oud-lid' : 'aanhang'}` : '';
+
+/** An invaller's end date: the date for the invaller and the lids, and for a lid a button to set it. */
+function untilControl(m: Member) {
+  if (m.tier !== 'invaller' && !(m.tier === 'wacht' && m.invaller_until)) return '';
+  const text = untilText(m);
+  if (tier() !== 'lid' || m.tier !== 'invaller') return text ? `<span class="small muntil" data-until="${m.id}">${esc(text)}</span>` : '';
+  return `<button type="button" class="sm muntil" data-until-of="${m.id}" aria-expanded="${untilOpen === m.id}" data-tip="Tot wanneer speelt ${esc(m.name)} mee als invaller?">${icon('calendar')} ${text ? esc(text) : 'Einddatum'}</button>`;
+}
+
+/** The form under an invaller's row: the last day and what they become afterwards. */
+function untilForm(m: Member) {
+  const after = m.invaller_after ?? 'aanhang';
+  return `<form class="muntilform" data-until-form="${m.id}">
+    <label class="small" for="untilDate">Laatste dag als invaller</label>
+    <input type="date" id="untilDate" name="until" required min="${localDay()}" value="${esc(m.invaller_until ?? '')}">
+    <fieldset class="tiersel"><legend class="small">Daarna is ${esc(m.name)}</legend>
+      <label><input type="radio" name="after" value="aanhang"${after === 'aanhang' ? ' checked' : ''}><b>Aanhang</b><span class="small">Blijft erbij: het kanaal Aanhang, de optredens en opnames voor aanhang. Geen teksten.</span></label>
+      <label><input type="radio" name="after" value="oud-lid"${after === 'oud-lid' ? ' checked' : ''}><b>Oud-lid</b><span class="small">Vertrekt, zoals bij Overdracht: eigen opnames en de afscheidsmap, niets nieuws van de band.</span></label>
+    </fieldset>
+    <p class="small">Tot en met die dag speelt ${esc(m.name)} mee; de dag erna niet meer. Drie dagen van tevoren krijgen ${esc(m.name)} en de leden een melding.</p>
+    <div class="row"><button class="pri sm">Bewaren</button>${m.invaller_until ? '<button type="button" class="sm" data-until-clear>Geen einddatum</button>' : ''}<button type="button" class="sm" data-until-cancel>Annuleren</button></div>
+  </form>`;
+}
+
+async function saveUntil(id: number, until: string, after: string) {
+  const m = members.find(x => x.id === id);
+  const r = await api<{ until: string; after: string }>('PUT', `/api/members/${id}/invaller`, { until, after });
+  if (!r.ok) { toast(r.j?.date ? 'Kies een dag vanaf vandaag.' : 'Bewaren lukte niet.', 5000, 'shake'); return }
+  untilOpen = 0;
+  if (m) {
+    m.invaller_until = r.j.until || undefined; m.invaller_after = (r.j.until ? r.j.after : undefined) as Member['invaller_after'];
+    toast(r.j.until ? `${m.name} speelt mee tot en met ${longDay(r.j.until)}; daarna ${r.j.after === 'oud-lid' ? 'oud-lid' : 'aanhang'}.` : `${m.name} is invaller zonder einddatum.`, 5000, 'nod');
+  }
+  await refreshMembers(true);
 }
 
 /** The tier of a member: a pill, and for a lid a select to change it. */
@@ -251,6 +293,15 @@ function ledenPane(me: NonNullable<typeof app.me>) {
     <div class="lidonly" id="uitnodigen"><h3>Iemand uitnodigen</h3>
     <fieldset class="tiersel" id="invTier"><legend class="small">Uitnodigen als</legend>${TIER_CHOICES.map(([t, hint]) =>
       `<label><input type="radio" name="invTier" value="${t}"${t === 'lid' ? ' checked' : ''}><b>${TIER_NAME[t]}</b><span class="small">${esc(hint)}</span></label>`).join('')}</fieldset>
+    <div id="invUntil" class="invuntil" hidden>
+      <label class="small" for="invUntilDate">Speelt mee tot en met (mag leeg blijven)</label>
+      <input type="date" id="invUntilDate" min="${localDay()}">
+      <fieldset class="tiersel" id="invAfter"><legend class="small">Daarna</legend>
+        <label><input type="radio" name="invAfter" value="aanhang" checked><b>Aanhang</b><span class="small">Blijft erbij als aanhang. Geen teksten.</span></label>
+        <label><input type="radio" name="invAfter" value="oud-lid"><b>Oud-lid</b><span class="small">Vertrekt, zoals bij Overdracht.</span></label>
+      </fieldset>
+      <p class="small">Leeg: invaller zonder einddatum. Later aanpassen kan bij de naam onder Leden.</p>
+    </div>
     <p class="small">Een uitnodiging is 14 dagen geldig. Elke aanvraag laat een lid toe door het nummer te vergelijken. ${band?.second_lid
       ? 'Aanhang is dan meteen binnen; een invaller of lid wacht nog op het akkoord van een tweede lid (niet jij). In een band met één lid beslis je alleen.'
       : 'Dan is iedereen meteen binnen.'} <a href="/band/instellingen">Wie beslist</a></p>
@@ -373,6 +424,7 @@ function memberPanel(m: Member) {
   b.innerHTML = `<div class="prof"><div class="prhead">${avatar(m, 96, 'prav')}<b>${esc(m.name)}</b>
     <span class="small">${on ? 'Heeft Akkoord nu open' : 'Nu niet online'}${m.joined ? ' · lid sinds ' + date(m.joined) : ''}</span>${tierPill(m.tier, true)}</div>
     <p class="small">${esc(TIER_HINT[m.tier ?? 'lid'])}</p>
+    ${m.invaller_until ? `<p class="small" data-until-panel>Invaller tot en met ${esc(longDay(m.invaller_until))}; daarna ${m.invaller_after === 'oud-lid' ? 'oud-lid' : 'aanhang'}.</p>` : ''}
     <h3>Rollen</h3><p>${roleText(m)}</p>
     <div class="jlinks">
       ${me ? '<a class="btn" href="/ik">Mijn profiel bewerken</a>' : ''}
@@ -455,6 +507,11 @@ export function initBand() {
     if (card) { const m = members.find(x => x.id === +card.dataset.mid!); if (m) memberPanel(m); return }
     const rm = t.closest<HTMLElement>('[data-rm]');
     if (rm) { removeMember(rm); return }
+    const uo = t.closest<HTMLElement>('[data-until-of]');
+    if (uo) { untilOpen = untilOpen === +uo.dataset.untilOf! ? 0 : +uo.dataset.untilOf!; draw(); if (untilOpen) $('untilDate')?.focus(); return }
+    const uf = t.closest<HTMLFormElement>('[data-until-form]');
+    if (uf && t.closest('[data-until-cancel]')) { untilOpen = 0; draw(); document.querySelector<HTMLElement>(`[data-until-of="${uf.dataset.untilForm}"]`)?.focus(); return }
+    if (uf && t.closest('[data-until-clear]')) { saveUntil(+uf.dataset.untilForm!, '', 'aanhang'); return }
     const a = t.closest<HTMLElement>('[data-b]')?.dataset.b;
     if (a === 'stats') { goStats(); return }
     if (a === 'edit' || a === 'noedit') { editing = a === 'edit'; draw(); if (editing) $('bBio')?.focus(); return }
@@ -469,6 +526,11 @@ export function initBand() {
   });
   root.addEventListener('submit', async e => {
     const f = e.target as HTMLFormElement;
+    if (f.matches('[data-until-form]')) {
+      e.preventDefault();
+      saveUntil(+f.dataset.untilForm!, (f.elements.namedItem('until') as HTMLInputElement).value, (f.querySelector<HTMLInputElement>('input[name=after]:checked')?.value ?? 'aanhang'));
+      return;
+    }
     if (f.id !== 'bEdit') return;
     e.preventDefault();
     if (await saveBand({ bio: $<HTMLTextAreaElement>('bBio').value })) { editing = false; draw(); toast('Bandprofiel opgeslagen.', 3000, 'nod') }
@@ -476,6 +538,7 @@ export function initBand() {
   root.addEventListener('change', async e => {
     const t = e.target as HTMLInputElement;
     if (t.matches('[data-tier-of]')) { setTier(t as unknown as HTMLSelectElement); return }
+    if (t.name === 'invTier') { $('invUntil').hidden = t.value !== 'invaller'; return }
     if (t.matches('[data-minor-of]')) {
       const id = +t.dataset.minorOf!, m = members.find(x => x.id === id);
       const r = await api('PUT', `/api/members/${id}/minor`, { on: t.checked });
@@ -505,7 +568,7 @@ export function initBand() {
     if (e.type === 'changed' && (e.topic === 'band' || e.topic === 'members' || e.topic === 'recordings' || e.topic === 'media') && plan && open() && tab === 'instellingen') bandPlanPane(plan);
   });
   on('band', () => { if (open()) lineupPane() });
-  onPresence(() => { if (open() && app.me) { put($('bGallery'), gallery(app.me.id)); const l = document.querySelector('#bLeden .members'); if (l && !l.querySelector('[data-armed]')) l.innerHTML = memberRows(app.me.id) } });
+  onPresence(() => { if (open() && app.me) { put($('bGallery'), gallery(app.me.id)); const l = document.querySelector('#bLeden .members'); if (l && !l.querySelector('[data-armed],[data-until-form]')) l.innerHTML = memberRows(app.me.id) } });
   on('profile', () => { if (open()) load() });
   // A typed or followed #kroniek / #afspraken / #leerlijst on the Band page: that section's tab, scrolled there.
   addEventListener('hashchange', () => { const h = location.hash.slice(1), t = SECTION_TAB[h]; if (!open() || !t) return;

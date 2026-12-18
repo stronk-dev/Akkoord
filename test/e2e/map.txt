@@ -761,3 +761,17 @@ web/i18n/nl.json                ALL
 web/i18n/*.json                 i18n signedout
 web/i18n/glossary/*.json        NONE
 test/e2e/i18n.mjs               SELF
+
+# ---- an invaller until a date (U11) ----
+internal/server/invallerend.go  invallerend tiers
+internal/store/invallerend.go   invallerend tiers lineup
+internal/store/invites.go       invallerend
+internal/store/transitions.go   invallerend
+internal/store/notices.go       invallerend
+internal/server/members.go      invallerend
+internal/server/tiers.go        invallerend
+internal/server/push.go         invallerend
+web/src/app/band.ts             invallerend
+web/src/app/links.ts            invallerend
+web/src/app/talkview.ts         invallerend
+web/src/app/destinations.ts     invallerend

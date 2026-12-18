@@ -137,6 +137,7 @@ const JOBS = {
   admin:          { est: 28,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
   // Grants its admin and sets plans with the CLI; Bas is the band's second lid.
   plans:          { est: 25,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
+  invallerend:    { est: 30,  setup: c => [c.newBand('Invalband'), c.db] },
   // Grants its admin and sets the broadcast with the CLI (as deploy.sh does).
   about:          { est: 30,  setup: c => [c.newBand('Wolven'), c.direct(1), c.bin, c.db] },
   trust:          { est: 40,  setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Kraaien'), u = c.newBand('Uilen'); return [w, k, u, c.direct(1), c.direct(1), c.bin, c.db] } },
