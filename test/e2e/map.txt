@@ -750,6 +750,16 @@ internal/server/push.go         plans notify
 web/src/app/talkview.ts         plans
 web/src/app/destinations.ts     plans
 web/src/app/notify.ts           plans
+internal/store/needs.go         needs
+internal/store/needs_store.go   needs pot gear
+internal/store/needs_test.go    NONE
+internal/server/needs.go        needs pot
+internal/server/needs_test.go   NONE
+web/src/app/needs.ts            needs pot gear sessionpage profile
+web/src/app/needstext.ts        needs
+web/src/app/needstext.test.ts   NONE
+web/src/app/sessionpage.ts      needs
+web/src/app/profile.ts          needs profile
 
 # ---- the mediated evening: /avond, Bemiddeling, Boekbaar, the agreement card --
 web/src/app/avond.ts            bemiddeling
@@ -759,10 +769,16 @@ web/src/app/afspraken.ts        bemiddeling
 internal/server/mediation*.go   bemiddeling
 internal/store/mediation*.go    bemiddeling
 test/e2e/bemiddeling.mjs        SELF
-web/src/app/today.ts            bemiddeling
+web/src/app/today.ts            bemiddeling needs
+internal/store/rooms.go         needs
+internal/store/datarights.go    needs datarights
+internal/server/tiers.go        needs
+internal/server/live.go         needs
+test/e2e/needs.mjs              SELF
 web/src/app/pot.ts              bemiddeling
-web/src/app/planner.ts          bemiddeling
-web/src/app/band.ts             bemiddeling
+web/src/app/planner.ts          bemiddeling needs
+web/src/app/band.ts             bemiddeling needs
+web/src/app/potrooms.ts         needs
 internal/store/planner.go       bemiddeling
 web/src/app/beheer.ts           bemiddeling
 internal/store/admin_pages.go   bemiddeling
