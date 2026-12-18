@@ -90,6 +90,8 @@ type Event struct {
 	StateAt       int64    `json:"state_at"` // unix ms: took this state (or moved)
 	// Details: the draaiboek of a gig (gig.go); nil when nothing is filled in.
 	Details *GigDetails `json:"details,omitempty"`
+	// Mediated: the mediated evening (mediation.go) this gig came from.
+	Mediated int64 `json:"mediated,omitempty"`
 }
 
 // Event states and the moves between them. Releasing an optie (vrijgeven)
@@ -428,7 +430,8 @@ func (s *Store) SetRequiredRoles(ctx context.Context, ws int64, roles []string) 
 
 func (s *Store) events(ctx context.Context, where string, args ...any) ([]Event, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, coalesce(e.start, ''), e.place, e.note,
-		coalesce(e.setlist_id, 0), coalesce(l.name, ''), coalesce(c.display_name, ''), e.rev, e.updated_at, e.state, e.state_at, e.details
+		coalesce(e.setlist_id, 0), coalesce(l.name, ''), coalesce(c.display_name, ''), e.rev, e.updated_at, e.state, e.state_at, e.details,
+		coalesce((SELECT a.request_id FROM evening_asks a WHERE a.event_id = e.id LIMIT 1), 0)
 		FROM events e LEFT JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id
 		LEFT JOIN members c ON c.id = e.created_by
 		WHERE `+where+` ORDER BY e.day, e.part = 'avond', coalesce(e.start, ''), e.id`, args...)
@@ -440,7 +443,7 @@ func (s *Store) events(ctx context.Context, where string, args ...any) ([]Event,
 	for rows.Next() {
 		var e Event
 		var details string
-		if err := rows.Scan(&e.ID, &e.Day, &e.Part, &e.Kind, &e.Start, &e.Place, &e.Note, &e.Setlist, &e.SetlistName, &e.CreatedBy, &e.Rev, &e.UpdatedAt, &e.State, &e.StateAt, &details); err != nil {
+		if err := rows.Scan(&e.ID, &e.Day, &e.Part, &e.Kind, &e.Start, &e.Place, &e.Note, &e.Setlist, &e.SetlistName, &e.CreatedBy, &e.Rev, &e.UpdatedAt, &e.State, &e.StateAt, &details, &e.Mediated); err != nil {
 			return nil, err
 		}
 		e.Details = parseDetails(details)

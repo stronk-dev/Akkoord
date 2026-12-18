@@ -22,6 +22,8 @@ Admins:
   list [-q TEXT] [-admins]      accounts with their names and bands (find an id here)
   grant -account N              make an account admin
   revoke -account N             take it away (never the last admin)
+Bemiddeling (the mediated evening; a role separate from admin):
+  mediator -account N [-off]    grant the Bemiddelaar role (-off: take it away)
 Switches (never sign-in, passkeys, passwords or reclaim):
   status                        pauses, access mode and numbers
   pause -what invites|join|bands|requests [-message TEXT]
@@ -134,6 +136,7 @@ func admin(args []string) error {
 	unfreeze := fs.Bool("unfreeze", false, "lift a freeze")
 	ref := fs.String("ref", "", "invite link ref")
 	rejectInv := fs.Bool("reject", false, "delete the held invite instead")
+	off := fs.Bool("off", false, "mediator: take the role away")
 	fs.Parse(args[1:])
 	// Words and flags may mix ("set push off -data x.db"): keep the words, parse the rest.
 	var words []string
@@ -189,6 +192,14 @@ func admin(args []string) error {
 			return err
 		}
 		fmt.Printf("account %d (%s): %s\n", *acct, st.AccountName(ctx, *acct), map[bool]string{true: "admin", false: "no longer admin"}[cmd == "grant"])
+	case "mediator":
+		if *acct == 0 {
+			return errors.New("pass -account N (find it with: akkoord admin list -q NAME)")
+		}
+		if err := st.SetMediator(ctx, a, *acct, !*off); err != nil {
+			return err
+		}
+		fmt.Printf("account %d (%s): %s\n", *acct, st.AccountName(ctx, *acct), map[bool]string{true: "bemiddelaar", false: "no longer bemiddelaar"}[!*off])
 	case "status":
 		c := st.Config(ctx)
 		for _, p := range store.Pauses {

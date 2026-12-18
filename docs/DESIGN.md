@@ -1907,6 +1907,59 @@ Tests: Go `TestMomentMemberLeftDayAfter`, `TestMomentOnePerKindPerWeekAndMute`,
 `TestMomentMinorAndSwitch`, `TestMomentAfterJam`, `TestMomentExportAndDeletion`;
 e2e `moments.mjs`.
 
+### 10.14 The mediated evening (first slice, built Dec 2026)
+
+An organiser asks for an evening with live music; a person (the
+*Bemiddelaar*, an account role an admin switches on in Beheer → Mensen,
+separate from admin)
+composes it from bands that opted in. Migration 0091, `store/mediation.go`,
+`server/mediation.go`.
+
+- **Organiser** (no account, no e-mail): the public form `/avond` (proof of
+  work, honeypot, limits as *Band aanvragen*) asks when, where, what is
+  already there, the kind of evening and a budget or *voor de lol*. A private
+  request code, shown once, opens the status page: *Ontvangen*, *In
+  behandeling* (the mediator's name once called), the proposal and the
+  agreement card. Answers: *Zo is het goed*, *Ik wil iets anders* (a note),
+  *Toch niet* (cancels). The organiser sees the proposed bands' names and
+  public pages, never members, setlists, planners or other asked bands.
+- **Band**: *Boekbaar* in Bandinstellingen (lid, off by default; kinds,
+  region, for fun, minimum fee per musician, own sound, set length, contact
+  person). A band with a member marked *jonger dan 16* cannot switch it on
+  and is never a candidate. The calm request shows in Vandaag → *Te
+  beantwoorden* with the town, the band's own fee range and why it was
+  asked; never the organiser, the phone or the total budget. *Interesse* puts
+  the date in the planner as a *voorstel* at once (marked Bemiddeling);
+  silence past the deadline is no, and no "no answer" state exists.
+- **Mediator** (`/bemiddeling`, a 404 for anyone else): the queue with
+  *Ontbreekt* chips; *Gebeld* (spoken to the organiser by phone) before any
+  band can be asked; only Boekbaar bands that fit and have no optie or
+  bevestigd event that day part, never why others are absent. Limits: 8 bands
+  per request, 3 requests per band per 7 days. The proposal picks Interesse
+  bands (their gig becomes an *optie*); the others stay on the
+  *reservelijst* (their voorstel is struck).
+- **Agreement card** (*Afspraken van de avond*): a line per band, production
+  line, the organiser and the mediation (shown at €0 while nothing is
+  charged). Every line is open to every party on the card. Each party
+  confirms only its own line on the current revision (409 when stale); a
+  change clears only that line's confirmation and shows old → new (the
+  payment status, a text slot, does not). When the organiser said *Zo is het
+  goed* and every line is confirmed the card is *Rond*: each picked band's
+  gig becomes *bevestigd* and its fee waits in Pot as a proposal a lid
+  accepts (a normal Gage line, into the pot) or declines. A change after
+  Rond keeps the gigs *bevestigd* (band leader's decision): only the changed
+  line asks again, and the card says it was rond. A band can cancel
+  late (*Afzeggen*, reason for the mediator only): its gig is struck and the
+  card asks for a replacement; *Reservelijst vragen* asks the reserve bands
+  that are still free. When the organiser cancels, every gig is struck and
+  the card shows what the cancellation terms say as text; no pot changes.
+
+Not in this slice: organiser passkeys and organisation accounts, organiser
+e-mail (`notifyOrganiser` is the hook), rooms and gear columns, the run
+sheet, the request list, the Buma setlist export, bell notices.
+
+Tests: Go `TestMediatedEvening`, `TestMediationLimits`; e2e `bemiddeling.mjs`.
+
 ### 10.2b Band transitions (built Dec 2026)
 
 Line-up changes and the end (and return) of a band. Migration 0039

@@ -1632,6 +1632,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
   <a href="/opnames" data-nav="opnames"><svg viewBox="0 0 24 24"><path d="M3 12h1M6.5 8v8M10 4v16M13.5 7v10M17 10v4M20.5 11.5v1"/></svg>Opnames<span id="recBadge" hidden></span></a>
   <a href="/overleg" data-nav="overleg"><svg viewBox="0 0 24 24"><path d="M4 5.5h16v10H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg>Overleg</a>
   <a href="/scene" data-nav="scene" data-tip="Scene: agenda, prikbord, muzikanten en bands op deze server"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z"/></svg>Scene</a>
+  <a href="/bemiddeling" data-nav="bemiddeling" id="railMed" hidden data-tip="Bemiddeling: aanvragen van organisatoren, bands vragen, afspraken"><span data-ic="calendar"></span>Bemiddeling</a>
   <a href="/agenda" data-nav="agenda"><span data-ic="calendar"></span>Agenda<span id="gigBadge" hidden></span></a>
   <a href="/band" data-nav="band"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.8 0 5 2.2 5 5"/></svg>Band<span id="requestBadge" hidden></span></a>
   <a href="/ik" data-nav="ik" id="railIk" data-tip="Ik: profiel, agenda, account en instellingen"><span class="railav" aria-hidden="true"><span data-ic="user"></span></span>Ik</a>
@@ -1771,6 +1772,8 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
   <div class="view" id="vSkel" aria-hidden="true"></div>
   <div class="view" id="vLanding"></div>
   <div class="view" id="vAanvraag"><div class="aqwrap" id="aqWrap"></div></div>
+  <div class="view" id="vAvond"><div class="avwrap" id="avWrap"></div></div>
+  <div class="view" id="vMed"><div class="medwrap" id="medWrap"></div></div>
   <div class="view" id="vBand"><div class="pagewrap"><section id="bBand"></section></div></div>
   <div class="view" id="vOver"><div class="pagewrap">
     <nav class="tabs" id="ovTabs" aria-label="Over Akkoord">
