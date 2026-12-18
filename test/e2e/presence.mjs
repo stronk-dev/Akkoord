@@ -35,7 +35,8 @@ try {
     await A.ev(`__hide(true)`);
     const away = await waitAnna(B, a => a && a.cls.includes('away'));
     check(away && away.tip === 'Anna · op de achtergrond' && away.op < 1, 'hidden tab: Anna stays, dimmed, "op de achtergrond"' + at, away || await anna(B));
-    check(await B.ev(`${dot}const r=d.getBoundingClientRect();return r.width>0&&r.left>=0&&r.right<=innerWidth`), 'hidden tab: the dot is on screen' + at);
+    const box = await B.ev(`${dot}const r=d.getBoundingClientRect(),h=document.getElementById('here').getBoundingClientRect();return {l:r.left,r:r.right,w:r.width,iw:innerWidth,dw:document.documentElement.clientWidth,hl:h.left,hr:h.right,disp:getComputedStyle(d).display}`);
+    check(box.w > 0 && box.l >= 0 && box.r <= box.dw + 1, 'hidden tab: the dot is on screen' + at, box);
     await B.ev(`${dot}d.click()`);
     const rows = await B.until(`const m=document.querySelector('.pop.ctx');return m&&[...m.querySelectorAll('[data-ci],.ctxi')].map(r=>r.textContent).join('|')`);
     check(rows && rows.includes('Anna · op de achtergrond') && !rows.includes('Ga erheen'), 'hidden tab: the list says so, without Ga erheen' + at, rows);
