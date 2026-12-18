@@ -18,7 +18,7 @@ const [BASE, NEW_K, NEW_B, NEW_M, BIN, DB] = process.argv.slice(2);
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
 const sql = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' }).trim();
 const acct = name => /^(\d+)\s/m.exec(cli('list', '-q', name).split('\n').slice(1).find(l => l.includes(name)) ?? '')?.[1];
-const SHOTS = process.env.SHOTS;
+const SHOTS = process.env.SHOTS || process.env.E2E_SHOTS;
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const DAY = iso(new Date(Date.now() + 40 * 864e5));
@@ -53,7 +53,7 @@ try {
     f.elements.region.value='utrecht';f.elements.min_fee.value='80';f.elements.own_pa.value='150';f.elements.set_length.value='2×45';f.elements.contact.selectedIndex=1;f.requestSubmit()`);
   check(await toast(K, /boekbaar via bemiddeling/), 'save: "Jullie zijn boekbaar via bemiddeling"');
   const kb = (await call(K, 'GET', '/api/band/boekbaar')).j.boekbaar;
-  check(kb.on && kb.region === 'utrecht' && kb.min_fee === 8000 && kb.kinds.join() === 'feest,cafe', 'saved: feest and café, Utrecht, €80 per musician', kb);
+  check(kb.on && kb.region === 'utrecht' && kb.min_fee === 8000 && kb.kinds.slice().sort().join() === 'cafe,feest', 'saved: feest and café, Utrecht, €80 per musician', kb);
   await both(K, 'boekbaar', '[data-slot=boekbaar-settings]', 'Boekbaar');
   check((await call(B, 'PUT', '/api/band/boekbaar', { on: true, kinds: ['feest'], region: 'utrecht', for_fun: true, min_fee: 0 })).status === 200, 'Bluesbus: Boekbaar (API)');
 
@@ -114,7 +114,7 @@ try {
     document.getElementById('medProdAdd').click();const p=document.querySelector('#medProd .medcompose');p.querySelector('[data-p=label]').value='Geluidsman';p.querySelector('[data-p=fee]').value='150'`);
   await M.ev(`document.getElementById('medSend').click()`);
   check(await M.until(`return !!document.querySelector('.afcard')`, 8000), 'sent: the agreement card');
-  check(await M.ev(`const t=document.querySelector('.afcard').textContent;return t.includes('De Kraaien')&&t.includes('Geluidsman')&&t.includes('Organisator')&&/Bemiddeling.*€\\s?0/.test(t)`), 'card: band, production, organiser and the mediation line at €0');
+  check(await M.ev(`const t=document.querySelector('.afcard').textContent;return t.includes('De Kraaien')&&t.includes('Geluidsman')&&t.includes('Organisator')&&/Bemiddeling[\\s\\S]*€\\s?0,00/.test(t)`), 'card: band, production, organiser and the mediation line at €0');
   const kev = (await call(K, 'GET', `/api/planner?from=${DAY}&to=${DAY}`)).j.events[0];
   check(kev.state === 'optie', 'Kraaien: the gig is an optie', kev.state);
   const bb = (await call(B, 'GET', '/api/band/bemiddeling')).j.asks[0];
@@ -160,7 +160,8 @@ try {
   await both(K, 'pot', '#potGage', 'Pot');
   await K.ev(`document.querySelector('#potGage [data-gacc="1"]').click()`);
   check(await toast(K, /gage staat in de pot/), 'accepted: "De gage staat in de pot"');
-  check(await K.until(`return [...document.querySelectorAll('#potList li')].some(l=>l.textContent.includes('Gage via bemiddeling'))`), 'Pot: a normal Gage line');
-  check(sql(`SELECT amount FROM pot_entries`) === '40000', 'the pot entry: €400', sql(`SELECT amount FROM pot_entries`));
+  check(await K.until(`return document.getElementById('potGage')?.hidden`), 'the proposal leaves Pot once accepted');
+  const pe = sql(`SELECT amount || '|' || kind || '|' || category || '|' || description || '|' || (event_id IS NOT NULL) FROM pot_entries`);
+  check(/^40000\|inkomst\|gage\|Gage via bemiddeling: Feest, Houten\|1$/.test(pe), 'the pot: a normal Gage line of €400 on the gig', pe);
   finish();
 } catch (e) { finish(e) }
