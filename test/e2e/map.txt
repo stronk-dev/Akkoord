@@ -701,3 +701,10 @@ web/src/app/bandplan.ts         plans
 internal/server/plans.go        plans admin
 internal/store/plans.go         plans admin partijen jobs
 test/e2e/plans.mjs              SELF
+# plan notices (bell and push): the decision and the end-date reminder
+internal/store/notices.go       plans notify
+internal/store/accounts.go      plans
+internal/server/push.go         plans notify
+web/src/app/talkview.ts         plans
+web/src/app/destinations.ts     plans
+web/src/app/notify.ts           plans

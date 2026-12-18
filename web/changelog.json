@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-18-plan-meldingen",
+    "date": "2026-12-18",
+    "title": "Meldingen over het plan van je band",
+    "items": [
+      "Keurt de beheerder een aanvraag voor een ander plan goed of af, dan krijgen de leden van de band een melding die naar Plan en gebruik leidt.",
+      "Een week voordat het plan afloopt krijgen de leden één herinnering.",
+      "Staan meldingen aan op je apparaat, dan komen ze ook als pushbericht onder Invalverzoeken en beschikbaarheidsvragen. Daarin staat nooit de tekst van het plan of het bericht van de beheerder."
+    ]
+  },
+  {
     "id": "2026-12-18-aanwezig",
     "date": "2026-12-18",
     "title": "Zie wie bereikbaar is, ook als ze even een ander tabblad openen",

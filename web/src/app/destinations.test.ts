@@ -7,6 +7,7 @@ test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'takes',batch:12}), '/opnames/sessie/12');
   assert.equal(noticePath({kind:'comment',recording:3,t:0}), '/opnames/3?t=0');
   assert.equal(noticePath({kind:'approval',request:3}), '/band/leden?vraag=3');
+  assert.equal(noticePath({kind:'plan', what:'ending', day:'2027-01-02'}), '/band/instellingen#plan');
   assert.equal(noticePath({kind:'scene-inval',what:'kan',day:'2027-01-03',event:4,request:7}), '/planner/2027-01?event=4&vraag=7');
   assert.equal(noticePath({kind:'scene-inval',what:'ask',request:2}), '/ik/muzikantkaart?vraag=2');
   assert.equal(noticePath({kind:'event',day:'2027-01-02'}), '/planner/2027-01');
