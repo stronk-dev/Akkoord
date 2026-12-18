@@ -192,6 +192,18 @@ func TestChannelReplies(t *testing.T) {
 	if code != 201 {
 		t.Fatalf("a reply from another band = %d %v", code, r1)
 	}
+	// A reply keeps the band it was written from and the person's account
+	// and name (route C), like the post itself.
+	var ws, acct int64
+	var label string
+	f.st.DB.QueryRow(`SELECT coalesce(workspace_id, 0), coalesce(author_account, 0), author_label FROM messages WHERE id = ?`, int64(r1["id"].(float64))).Scan(&ws, &acct, &label)
+	if ws == 0 || ws == f.ws || acct != account(f.other) || label != "Olga" {
+		t.Fatalf("reply context: band %d, account %d, label %q", ws, acct, label)
+	}
+	f.st.DB.QueryRow(`SELECT coalesce(workspace_id, 0), author_label FROM messages WHERE id = ?`, p.Message).Scan(&ws, &label)
+	if ws != f.ws || label == "" {
+		t.Fatalf("post context: band %d, label %q", ws, label)
+	}
 	if code, _ := reply(f.other, "Kijk op www.voorbeeld.nl"); code != 403 {
 		t.Fatalf("a link on probation = %d, want 403", code)
 	}
