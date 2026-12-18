@@ -69,32 +69,31 @@ try {
   await A.go('/beheer?tab=server&focus=admMailBox');
   check(await A.until(`return !!document.getElementById('admMailRelay')`), 'Beheer → Server: the E-mail box with the mail server form');
   check(await A.ev(`return document.querySelector('[data-jump=admMailBox]')?.textContent==='E-mail'`), 'a shortcut E-mail on the Server tab');
-  check(await A.ev(`return document.querySelector('#admMailUse fieldset').disabled`), 'the uses wait for a test mail');
+  check(await A.until(`return document.querySelector('#admMailUse fieldset')?.disabled`), 'the uses wait for a test mail');
   await A.ev(`const f=document.getElementById('admMailRelay'),set=(n,v)=>{f.elements[n].value=v};
     set('host','smtp.voorbeeld.nl');set('user','akkoord');set('password','geheim-e2e-wachtwoord');set('from','akkoord@voorbeeld.nl');set('from_name','Akkoord Wolven');
     f.requestSubmit()`);
   check(await A.until(`return document.querySelector('#admMail')?.dataset.state==='Nog niet getest'&&!!document.getElementById('admMailTest')`), 'saved: the box says not tested yet and offers a test mail');
-  check(await A.ev(`const p=document.querySelector('#admMailRelay [name=password]');return p.value===''&&/ingesteld/.test(p.placeholder)`), 'the password field stays empty and says it is set');
+  check(await A.until(`const p=document.querySelector('#admMailRelay [name=password]');return p&&p.value===''&&/ingesteld/.test(p.placeholder)`), 'the password field stays empty and says it is set');
   const status = await call(A, 'GET', '/api/admin/mail');
   check(status.j.password_set === true && !JSON.stringify(status.j).includes('geheim-e2e'), 'the admin API never returns the password', status.j);
   check((await call(A, 'PUT', '/api/admin/mail', { rev: status.j.rev, notices: true })).status === 409, 'switching a use on before a test is refused');
 
-  await A.ev(`const f=document.getElementById('admMailTest');f.elements.to.value='beheer@voorbeeld.nl';f.requestSubmit()`);
+  await A.until(`const f=document.getElementById('admMailTest');if(!f)return false;f.elements.to.value='beheer@voorbeeld.nl';f.requestSubmit();return true`);
   check(await A.until(`return /Verzonden/.test(document.getElementById('admMailResult')?.textContent||'')`, 8000), 'Testmail sturen: Verzonden (also after a live redraw of the tab)');
   const test = await mailTo('beheer@voorbeeld.nl', () => true, 5000);
   check(!!test && /Akkoord Wolven/.test(test.hdr('From')) && /akkoord@voorbeeld\.nl/.test(test.hdr('From')), 'the test mail is written, from the configured sender', test?.head);
   check(!!test && !test.head.includes('geheim') && !test.text.includes('geheim'), 'the password is not in the mail');
-  check(await A.until(`return !document.querySelector('#admMailUse fieldset').disabled`), 'after the test, the uses can be switched on');
+  check(await A.until(`const f=document.querySelector('#admMailUse fieldset');return f&&!f.disabled`), 'after the test, the uses can be switched on');
   for (const name of ['notices', 'digest', 'recovery']) { // a live admin event may redraw the tab in between: wait for the box
-    await A.until(`const c=document.querySelector('#admMailUse [name=${name}]');return c&&!c.disabled&&!c.closest('fieldset').disabled`);
-    await A.ev(`const c=document.querySelector('#admMailUse [name=${name}]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
+    await A.until(`const c=document.querySelector('#admMailUse [name=${name}]');if(!c||c.closest('fieldset').disabled)return false;if(!c.checked){c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))}return true`);
     check(await A.until(`return document.querySelector('#admMailUse [name=${name}]')?.checked&&(await (await fetch('/api/admin/mail')).json()).${name}`), 'switched on: ' + name);
   }
   check(await A.until(`return document.querySelector('#admMail')?.dataset.state==='Aan'`), 'the box reads Aan');
-  if (SHOTS) { await A.ev(`document.getElementById('admMailBox').scrollIntoView()`); await A.shot(join(SHOTS, 'mail-admin-1440.png')) }
+  if (SHOTS) { await A.ev(`document.getElementById('admMailBox')?.scrollIntoView()`); await A.shot(join(SHOTS, 'mail-admin-1440.png')) }
   await A.size(390, 844); await sleep(300);
-  check(await A.ev(`const b=document.getElementById('admMail').getBoundingClientRect();return b.width<=390&&document.documentElement.scrollWidth<=390`), 'the E-mail box fits at 390 px');
-  if (SHOTS) { await A.ev(`document.getElementById('admMailBox').scrollIntoView()`); await A.shot(join(SHOTS, 'mail-admin-390.png')) }
+  check(await A.until(`const b=document.getElementById('admMail')?.getBoundingClientRect();return b&&b.width<=390&&document.documentElement.scrollWidth<=390`), 'the E-mail box fits at 390 px');
+  if (SHOTS) { await A.ev(`document.getElementById('admMailBox')?.scrollIntoView()`); await A.shot(join(SHOTS, 'mail-admin-390.png')) }
   await A.size(1440, 1000);
   await A.go('/beheer');
   j = await A.until(`${journey.replace('return j&&', 'return j&&j.dataset.state===\'aan\'&&')}`);

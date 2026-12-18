@@ -129,17 +129,15 @@ export function wordColumn(c:Cue, fraction:number, span:number) {
 
 // A leading barline occupies its own columns, never the first sung character.
 // Attach closing bars to the preceding mark so layoutPair can widen the lyric.
-function paired(line:string,c:Cue,span:number,en?:boolean,bar?:number|null) {
+function paired(line:string,c:Cue,span:number) {
   const bars=grid(line), groups=bars || [line];
   const marks:Mark[]=[];
   const prefix=bars?'  ':'';
-  const count=groups.reduce((n,g)=>n+tokenize(g).length,0);
   for (const [i,g] of groups.entries()) {
     const tokens=tokenize(g);
     if (!tokens.every(t=>t.chord)) return [line,c.text];
     for (const [j,t] of tokens.entries()) {
-      // Three or more chords on a line: the last one comes on its last beat.
-      const col=placeColumn(c,(i+j/tokens.length)/groups.length,span,{last:count>=3 && marks.length===count-1,en,bar:bar??undefined,bars:bars?groups.length:count});
+      const col=placeColumn(c,(i+j/tokens.length)/groups.length,span);
       marks.push({at:prefix.length+col,text:t.text+(bars && j===tokens.length-1?' |':'')});
     }
   }
@@ -147,19 +145,7 @@ function paired(line:string,c:Cue,span:number,en?:boolean,bar?:number|null) {
   return [bars?'|'+pair.chords.slice(1):pair.chords,pair.lyric];
 }
 
-// A sung line's window: to its end tag or the next line, at most 8 s.
-const lineSpan=(chunk:Cue[],j:number,end?:number)=>Math.min(8,Math.max(0,(chunk[j].end??chunk[j+1]?.at??end??0)-(chunk[j].at??0)));
-
-/** The lines of a section with one chord line per sung line, as evidence for the song's bar length (place.ts barLength). */
-export function barEvidence(lines:string[],chunk:Cue[],end?:number) {
-  const rows=lines.filter(l=>isChordLine(l));
-  if (rows.length!==chunk.length || rows.some(l=>grid(l))) return [];
-  return rows.map((l,j)=>({c:chunk[j],n:tokenize(l).length,span:lineSpan(chunk,j,end)}));
-}
-
-// en: the song's language (syllable and stress rules), when known. bar: the
-// song's bar length in seconds from word times (barLength), when it has one.
-export function align(lines:string[],chunk:Cue[],end?:number,en?:boolean,bar?:number|null) {
+export function align(lines:string[],chunk:Cue[],end?:number) {
   const out:string[]=[];
   let i=0, used=0;
   // Reflow an earlier import as one continuous grid even when the previous
@@ -176,7 +162,7 @@ export function align(lines:string[],chunk:Cue[],end?:number,en?:boolean,bar?:nu
   lines=compact;
   const total=weight(lines);
   // A bounded window keeps long solos from stretching the last sung line.
-  const span=(j:number)=>lineSpan(chunk,j,end);
+  const span=(j:number)=>Math.min(8,Math.max(0,(chunk[j].end??chunk[j+1]?.at??end??0)-(chunk[j].at??0)));
   const durations=chunk.map((_,j)=>span(j));
   const sorted=durations.filter(n=>n>0).sort((a,b)=>a-b);
   const median=sorted[Math.floor(sorted.length/2)] || 1;
@@ -185,7 +171,7 @@ export function align(lines:string[],chunk:Cue[],end?:number,en?:boolean,bar?:nu
   const timed=chunk.every(c=>c.at!==undefined) && chunk.length>1;
   // One chord line per sung line (the usual chart): pair them in order (place.ts).
   const rows=lines.filter(l=>isChordLine(l));
-  if (rows.length===chunk.length && rows.every(l=>!grid(l))) return lines.flatMap(l=>isChordLine(l)?paired(l,chunk[i],span(i++),en,bar):[l]);
+  if (rows.length===chunk.length && rows.every(l=>!grid(l))) return lines.flatMap(l=>isChordLine(l)?paired(l,chunk[i],span(i++)):[l]);
   const fraction=(j:number)=>timed?times[j]/times.at(-1)!:j/chunk.length;
   for (const line of lines) {
     if (!isChordLine(line)) { out.push(line); continue }
@@ -198,7 +184,7 @@ export function align(lines:string[],chunk:Cue[],end?:number,en?:boolean,bar?:nu
       while (limit<chunk.length && (fraction(limit)+fraction(limit+1))/2<=used/total) limit++;
     }
     if (!bars || limit<=i) {
-      if (limit>i) { out.push(...paired(line,chunk[i],span(i),en)); i++ }
+      if (limit>i) { out.push(...paired(line,chunk[i],span(i))); i++ }
       else out.push(line);
       while (i<limit) out.push(chunk[i++].text);
       continue;
@@ -206,7 +192,7 @@ export function align(lines:string[],chunk:Cue[],end?:number,en?:boolean,bar?:nu
     let from=0;
     while (i<limit) {
       const to=i+1===limit?bars.length:Math.min(bars.length,Math.max(from,Math.round(fraction(i+1)*total-before)));
-      if (from<to) out.push(...paired('| '+bars.slice(from,to).join(' | ')+' |',chunk[i],span(i),en));
+      if (from<to) out.push(...paired('| '+bars.slice(from,to).join(' | ')+' |',chunk[i],span(i)));
       else out.push(chunk[i].text);
       from=to; i++;
     }
