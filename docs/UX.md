@@ -131,7 +131,8 @@ and also browsable on its own.
   band on this device. *Wat heb ik gemist?* shows recent band decisions,
   changes in Bezetting and new audio for assigned songs. Open each destination
   without losing the list. *Alles als gelezen markeren* acknowledges the
-  reviewed set across devices for this membership. Explicit links always win. On phones the four primary
+  reviewed set across devices for this membership. Vandaag is redesigned in
+  §4ad (U40b): now and next for you across all your bands. Explicit links always win. On phones the four primary
   tabs stay Liedjes, Setlijsten, Planner and Opnames. Meer groups the rest.
   Overleg includes the band's own talk and spaces with other bands (§4n).
   Scene covers discovery beyond the band. See [Journeys](JOURNEYS.md).
@@ -575,7 +576,7 @@ link to the shared space.
 **Band** — the band's profile (Dec 2026).
 Designed to change (§4ad, U40): *Overzicht* first, a *Bandpagina* tab for
 everything others see, and Instellingen in groups with *Ingrijpend* last.
-Until U40c and U40d land, this is what is built.
+Until U40d and U40e land, this is what is built.
 - Header on every tab: logo or photo (same upload pipeline and limits as
   avatars; without one, the band's initials on a colour), name, short bio,
   member count. A hidden `data-slot="directory"` takes city, style and
@@ -619,7 +620,7 @@ Until U40c and U40d land, this is what is built.
   page.
 
 **Ik → Profiel** (`/ik`). Moves to Ik → Instellingen → *Jij in {band}*
-(`/ik/profiel`) with U40b (§4ad).
+(`/ik/profiel`) with U40c (§4ad).
 - Name, photo and roles; only your own. A photo is center-cropped and scaled to
   256×256 in the browser before upload (WebP, else JPEG).
 - **Foto maken** sits next to *Foto kiezen* (Dec 2026, `web/src/app/camera.ts`). On a
@@ -2456,347 +2457,520 @@ opslagmachine*, *Wat draait waar* with its mode selects, "Taak van …" lines,
 "(terugval)" labels and the "Bewerkingsmachine" runner names. Server →
 Verwerking keeps only the job list, which is the same component as *Taken*.
 
-## 4ad. Ik and Band: overview first, settings with structure (U40, designed 18 Dec 2026)
+## 4ad. Vandaag, Ik and Band: one place for each question (U40, designed 18 Dec 2026)
 
-Replaces the Ik tabs of §3 (*Ik page*), the Band tabs of §4 (*Band*) and
-§4q, and the layout of Ik → Profiel, Instellingen, Account and Privacy (§4,
-§4l). The switches, texts and server rules of those sections stay. Only
-where they live and how they read changes. Until U40a–U40d land, the
-older sections describe what is built. Beheer → Machines (§4ac) is the
-reference for the cleanup: one summary line, one overview, one row
-pattern.
+Replaces the following, as built:
+- Vandaag (`today.ts`, §3 *Navigation*);
+- the Ik tabs of §3 (*Ik page*);
+- the Band tabs of §4 (*Band*) and §4q;
+- the layout of Ik → Profiel, Instellingen, Account and Privacy (§4,
+  §4l).
+
+The switches, texts and server rules of those sections stay. Only where
+they live and how they read changes. Until U40a–U40e land, the older
+sections describe what is built. Beheer → Machines (§4ac) is the reference
+for the cleanup: one summary line, one overview, one row pattern.
+
+Band leader's decisions, 18 Dec 2026:
+- Ik has five tabs. Profiel, Privacy and Account become groups of
+  Instellingen and keep their URLs.
+- Your profile is the group *Jij in {band}*.
+- The new Band tab is called *Bandpagina*.
+- The overview counts are your own figures for you and band totals for
+  lids. Practice appears by name only, with no counters.
+- Vandaag gets a rework too. The three pages are designed together from
+  the questions people ask, so each question has one place to look.
 
 **What was wrong.**
+- **Vandaag** is a band page (`/b/{slug}/vandaag`) that mixes three jobs.
+  - Some of it is about you across bands: the next appointments.
+  - Some is about this band: *Wat heb ik gemist?*, *Afronden*, and the
+    tasks for gear, rooms and votes.
+  - Some repeats the bell: *Recente activiteit*.
+  - *Te beantwoorden* gathers eight sources but sees only the band of
+    the tab, so a member of two bands switches bands to find a deadline.
 - **Ik** has seven tabs. It opens on a form (name, photo, roles), not on
   what matters to you.
-- *Instellingen* is one long page:
-  - install, language, then 21 segmented rows in five groups;
-  - then Spotify, Tips and reminders, which cover only the band of this
-    tab;
-  - then browser notifications, e-mail and *Dit apparaat*, which mixes
-    offline storage, a pedal test, the tuner and panel widths.
-- Related things are split across tabs:
-  - the browser notification switch is in Instellingen, while the devices
-    that receive them are listed under Privacy;
-  - the e-mail address is in Account, while what is sent by e-mail is in
-    Instellingen.
-- *Account* stacks the recovery phrase, e-mail, passkeys and password,
-  *Naar Beheer*, devices, account linking and merging, *Mijn gegevens
-  downloaden*, *Account verwijderen*, help and *Uitloggen*. Deleting the
-  account sits in the middle of the page.
-- **Band** opens on *Profiel*, which holds:
-  - the edit form, *Statistiek* and two jump links;
-  - the member gallery;
-  - the whole band page editor;
-  - *Uitgaven* and the *Kroniek*.
-- *Leden* stacks, in this order: departures, In memoriam, requests,
-  approvals and reclaims, the members, *Iemand zoeken*, the invite form,
-  *Bandafspraken* and *Leerlijst*.
-- *Bandinstellingen* mixes several kinds of setting:
-  - the band's public face: the bandgids, repertoire overlap and
-    *Boekbaar*;
-  - access: who decides, an invite explanation that repeats the one in
-    Leden, and the active links;
-  - the plan, the export and *Code of link invoeren*. That last one is
-    about the person, not the band. The band chip already offers it.
-  - the dangerous actions, *Rusten* and *Opheffen*.
-- Neither page says when the next gig is, whether the set is ready or
-  what waits for you.
+  - *Instellingen* is one long page: install, language, then 21
+    segmented rows in five groups. Then come Spotify, Tips and reminders,
+    which cover only the band of this tab. Then browser notifications,
+    e-mail and *Dit apparaat*, which mixes offline storage, a pedal test,
+    the tuner and panel widths.
+  - Related things sit on different tabs. The browser notification
+    switch is in Instellingen, while the devices that receive them are
+    listed under Privacy. The e-mail address is in Account, while what is
+    sent by e-mail is in Instellingen.
+  - *Account* stacks the recovery phrase, e-mail, passkeys and password,
+    *Naar Beheer*, devices, account linking and merging, *Mijn gegevens
+    downloaden*, *Account verwijderen*, help and *Uitloggen*. Deleting the
+    account sits in the middle of the page.
+- **Band** opens on *Profiel*.
+  - Profiel holds the edit form, *Statistiek*, two jump links, the member
+    gallery, the whole band page editor, *Uitgaven* and the *Kroniek*.
+  - *Leden* stacks, in this order: departures, In memoriam, requests,
+    approvals and reclaims, the members, *Iemand zoeken*, the invite form,
+    *Bandafspraken* and *Leerlijst*.
+  - *Bandinstellingen* mixes four kinds of item:
+    - the band's public face: the bandgids, repertoire overlap and
+      *Boekbaar*;
+    - access: who decides, an invite explanation that repeats Leden's,
+      and the active links;
+    - the plan, the export, and *Code of link invoeren*, which is
+      personal and repeats the band chip;
+    - the dangerous actions, *Rusten* and *Opheffen*.
+- No page says whether the band is ready for its next gig.
 
-**The model in one sentence.** Both pages open on *Overzicht*: a header
-with one summary line, up to six tiles that each answer one question, and
-*Te doen*. All settings sit in one *Instellingen* tab per page. It is
-grouped by intent and has a jump list and a filter. Every row has the same
-pattern (label, current value, *Wijzigen*), and the actions with lasting
-consequences are in one *Ingrijpend* group at the end.
+### Questions and where people look
+
+One row per question a person asks. **Home** is the one place that answers
+it and where you act. **Also** lists places that show at most a summary
+line or a link to the home, never a second copy.
+
+| Who | Question | Home | Also |
+|---|---|---|---|
+| everyone with a band | When and where do I have to be next? | **Vandaag** → *Straks* | Ik → Agenda (the full list); Band's gig tile shows the date as context |
+| lid, invaller | What waits for me, in any of my bands? | **Vandaag** → *Te doen* | bell (notices), band chip (unread) |
+| lid, invaller | What should I practise? | **Oefenen** (werklijst, Mijn leerlijst: choice C9) | Vandaag → *Oefenen* tile (names) |
+| lid, invaller | What changed since I was last here? | **Vandaag** → *Wat heb ik gemist?* | — |
+| lid, invaller | We just played: what is left to wrap up? | **Vandaag** → *Afronden* | the session page |
+| lid, invaller | Is the band ready for the gig? | **Band** → Overzicht → *Klaar voor …?* | — |
+| band leader (lid) | Who still has to answer for that day? | **Planner** (the day part) | Band's gig tile: "4 ja · 1 open" |
+| band leader | Who wants in, and who waits for a second lid? | **Band → Leden** → *Wacht op jullie* | Vandaag → Te doen (one row each); Band's *Leden* tile ("2 wachten") |
+| band leader | How do I invite someone or revoke a link? | **Band → Leden** → *Uitnodigen en zoeken* | — |
+| band leader | What did we release, and how many follow us? | **Band → Bandpagina** → *Uitgaven* | Band's *Uitgaven* tile (lid, totals) |
+| band leader | Are we running out of space? | **Band → Instellingen** → *Plan en gebruik* | Band's *Plan en opslag* tile (lid) |
+| band leader | What do others see of us? | **Band → Bandpagina** | — |
+| lid | Who is in the band, and who plays what? | **Band → Leden** | Band's *Leden* tile (faces) |
+| lid | What did the band do this year? | **Band → Statistiek** | Band's *Dit jaar* tile |
+| lid | What is our history? | **Band → Overzicht** → *Kroniek* | — |
+| anyone | Who paid for the van? Do I owe anyone? | **Ik → Wie betaalde wat** (and the event's *Kosten*) | Ik's *Geld* tile (your balance); Vandaag row for *Klopt dit?* |
+| lid, invaller | How is the band's money split? | **Band → Pot** | — |
+| anyone | Where do I change my notifications? | **Ik → Instellingen → Meldingen** | a link at the foot of the bell |
+| anyone | Is my account safe? Can I get in on a new phone? | **Ik → Instellingen → Account** | Ik's account line; Vandaag row while something is missing |
+| anyone | How do I look to my band? My roles? | **Ik → Instellingen → Jij in {band}** | Ik header (roles per band) |
+| invaller | Until when am I in this band? | **Band → Leden** (my row) | Ik's *Mijn bands* tile line |
+| invaller | What is the set and when do I arrive? | **the event** (gig pack) | Vandaag → *Straks* links there |
+| aanhang | When do they play next? | **Agenda** (`/agenda`, the aanhang rail item) | — |
+| aanhang | Is there anything new to hear? | **Opnames** (takes *Voor aanhang*) | Ik's *Nieuw om te horen* line |
+| aanhang | Did I say I'm coming? A task I took? | **Agenda** → *Te doen* strip (choice C10) | — |
+| musician without a band | How do I get into a band? | **Ik → Overzicht** (empty home: code, *Band aanvragen*) | — |
+| musician without a band | Can other musicians find me? | **Ik → Muzikantkaart** | Ik's *Muzikantkaart* tile |
+| member of two bands | What is on this week in both bands? | **Vandaag** (across bands) | Ik → Agenda |
+| member of two bands | Which band am I in now, and how do I switch? | **band chip** | Ik's *Mijn bands* tile |
+| member of two bands | Do I have the same roles in both? | **Ik → Instellingen → Jij in {band}** (per band, with a switch link) | — |
+| anyone | Who wrote to me? | **Overleg → Inbox** | bell; Vandaag shows only what needs an answer |
+| anyone | How do I leave a band? | **Ik → Instellingen → Ingrijpend** | band menu (aanhang, wacht); my row in Leden |
+
+### One job per page
+
+- **Vandaag: now and next, for you, across all your bands.** It is the
+  home of *Straks* (the next commitments), *Te doen* (everything that
+  waits for you to act), *Oefenen* (what to practise next, as links),
+  *Afronden* and *Wat heb ik gemist?*.
+
+  Why across bands: every question it answers is asked by a person. A
+  deadline does not care which band it belongs to. The agenda part of
+  Vandaag already crossed bands, and the band chip already counts unread
+  per band.
+
+  Band-heavy parts stay band-shaped inside it:
+  - *Wat heb ik gemist?* lists the tab's band in full and gives the other
+    bands one line each ("Koperkapel · 4 nieuw ›", which switches band);
+  - *Afronden* is about the last session of the tab's band.
+
+  Each *Te doen* row names its band, and acting on another band's row
+  switches to that band first. Vandaag no longer repeats the bell's
+  *Recente activiteit* (choice C12).
+- **Ik: you as a person, plus your settings.** The overview answers "who
+  am I here": your bands and roles, your own numbers (balance, storage,
+  card, later followers) and the state of your account. It has no task
+  list. One line points to Vandaag: "3 dingen wachten op je · Vandaag ›".
+  The full agenda stays an Ik tab. Vandaag shows only the next few.
+- **Band: the band as a whole, plus the band's settings.** The overview
+  answers "how are we doing": readiness for the next gig, who is in, the
+  year so far, releases, the plan and the Kroniek. It has no personal
+  tasks and no task list. Actions on people live in Leden, and Vandaag
+  lists them for the lids.
+
+The rule: an item has one home. Elsewhere it is at most a tile line or a
+link with a count. Te doen is an index of actions, never the place where
+an action happens. The exceptions are the actions answered in place today
+(*Bemiddeling* asks) and the votes with *Ja*/*Nee*, which keep their inline
+buttons.
 
 ### Words
 
 | Term | Meaning |
 |---|---|
-| **Overzicht** | The first tab of Ik (`/ik`) and Band (`/band`). Read-only. Every element links to where you act. |
-| **Samenvatting** | One sentence from the server under the page title: the most important thing first ("Vrijdag speel je met De Wolven. 12 van 14 liedjes staan op Klaar."), or "Niets dat op je wacht." |
-| **Tegel** | One question, one large value in Archivo (a date, a number, a name), one short line in Inter and the whole tile as a link. A tile without data is left out, never shown empty. |
-| **Te doen** | The things that wait for *you*, from the server, as rows of the same shape as Beheer → Overzicht's tasks: a line icon, a title, a short hint and a chevron. The most urgent comes first. At most 6 rows, then *Alles tonen*. |
-| **Instellingen-rij** | Label (left), current value in plain words (right, muted), *Wijzigen* (or a switch, for on/off). *Wijzigen* unfolds the editor under the row, so you never leave the page. A row that only this device holds carries the *dit apparaat* tag, as today. |
-| **Groep** | A heading for one intent, with a line icon and one line on what is inside. |
-| **Ingrijpend** | The last group of each Instellingen tab, separated by a rule and a heading in the warning colour. Each action keeps its own confirmation (armed button, modal or the vote it has today). |
+| **Overzicht** | The first tab of Ik (`/ik`) and Band (`/band`). Read-only. Every element links to its home. |
+| **Samenvatting** | One sentence from the server under the page title. The most important thing comes first, or it says "Niets dat op je wacht." Each page has its own: Vandaag is about you now, Ik about you, Band about the band. |
+| **Tegel** | One question, one large value in Archivo (a date, a number, a name), one or two short lines in Inter and the whole tile as a link to its home. A tile without data is left out, never shown empty. One component for all three pages. |
+| **Rij** | Line icon, title, short hint, then a chevron or an inline button. The same component in Te doen, Gemist, Kroniek and the Instellingen lists. |
+| **Te doen** | Vandaag's list of what waits for you, from the server, across bands, grouped *Voor jou* first, then one group per band. At most 8 rows, then *Alles tonen*. |
+| **Instellingen-rij** | Label (left), current value in plain words (right, muted), *Wijzigen* (or a switch, for on/off). *Wijzigen* unfolds the editor under the row. A row that only this device holds carries the *dit apparaat* tag, as today. |
+| **Ingrijpend** | The last group of each Instellingen tab, separated by a rule and a heading in the warning colour. Each action keeps its own confirmation (choice C7). |
 
-Numbers follow SOCIAL §2.3 and PRACTICE §8.4:
-- no number about other people's activity outside the band;
-- no follower or play number for anyone but the owner, and nobody ever
-  sees *who* follows or listens;
-- no practice numbers, scores or streaks, for you or for the band.
+Numbers follow SOCIAL §2.3 and PRACTICE §8.4, as decided:
+- your own figures for you, band totals for lids;
+- no follower or play number for anyone else, and nobody sees *who*;
+- practice by name only, with no counts, scores or streaks.
 
 Sizes use the shared helper of §4ac (`412 MB`, `4,9 GB`).
 
 ### Journeys
 
 **J1. A new member's first visit.** Vera accepts an invaller invite to De
-Wolven. After sign-in she lands on Liedjes as today, with the hello toast.
-The Ik rail item has a dot until she opens it once. Ik → Overzicht:
-- The header shows her initials, "Vera · invaller in De Wolven" and the
-  mascot waving. The summary reads "Welkom! Drie dingen om te beginnen."
-- *Te doen* lists, in order:
-  - *Kies je rollen in De Wolven* (to Instellingen → Jij in De Wolven, at
-    Rollen);
+Wolven. She lands on Liedjes with the hello toast, as today. The Ik and
+Vandaag rail items each carry a dot until opened once.
+- Vandaag's summary reads "Welkom! Drie dingen om te beginnen."
+- *Te doen → Voor jou* lists three rows:
+  - *Kies je rollen in De Wolven*;
   - *Bewaar je herstelcode* ("Zonder herstelcode kom je er op een nieuw
     apparaat niet meer in");
-  - *Inloggen zonder dit apparaat* (a passkey or password; shown only
-    while she has neither).
-  Each row disappears once done. None is red. The mascot says nothing
-  alarming ("no decorative urgency", SURFACES).
-- The tiles show *Volgende optreden* (when the band has one she may see)
-  and *Mijn bands* ("1 band"). The other tiles are left out because they
-  have no data yet.
+  - *Inloggen zonder dit apparaat*.
+  Each row opens its home in Ik → Instellingen and disappears once done.
+  None is red.
+- Ik → Overzicht shows who she is: "Vera · invaller in De Wolven". It has
+  one *Mijn bands* tile and the account line "Nog 2 dingen te regelen ·
+  Vandaag ›".
 
-**J2. A lid checks before a gig.** Thursday evening Bram opens Band →
-Overzicht in De Wolven.
-- The summary reads: "Morgen 21:30 in Café De Ruif. 12 van 14 liedjes op
-  Klaar; 2 op Oefenen."
-- The *Volgende optreden* tile shows the date large, the place, the set
-  name and a readiness bar in three colours from the song statuses (Klaar,
-  Oefenen, Uitzoeken). It says "4 ja · 1 open" for availability.
-- A tap opens the setlist. The two songs on *Oefenen* are listed under
-  the bar on the 1440 layout and open the song.
-- *Te doen* for him: "Taken bij het optreden: geluid nog open" (crew), and
-  "Spullen: monitor terugbrengen" (gear).
-- He checks his own Ik → Overzicht. *Agenda* shows the gig first. *Mijn
-  oefenlijst* shows the last three items he worked on, by name, with no
-  count.
+**J2. A lid before a gig.** On Thursday evening Bram opens Vandaag.
+- *Straks* shows the gig large ("vr 20 dec · 21:30 · Café De Ruif · De
+  Wolven"). It opens the event and its gig pack.
+- *Te doen → De Wolven* has two rows: "Taak bij het optreden: geluid", and
+  "Spullen: monitor terugbrengen".
+- *Oefenen* names "Avondrood · refrein" and "Am → F".
+- To see whether the band is ready, he taps the band name on the *Straks*
+  tile. That opens Band → Overzicht, where *Klaar voor vr 20 dec?* shows
+  the readiness bar (12 Klaar, 2 Oefenen, 0 Uitzoeken), "4 ja · 1 open"
+  and the two titles still on Oefenen.
 
 **J3. A band leader manages members and releases.** Sanne (lid) opens
-Band → Overzicht.
-- *Te doen* has "Joris wil aanhang worden" and "Kees wacht op een tweede
-  lid". Each opens Leden at that request.
-- The *Leden* tile reads "4 leden · 1 invaller · 12 aanhang", with the
-  faces of who is online. It opens Leden.
-- In Leden, the actions on people sit at the top under *Wacht op jullie*.
-  The list follows, then *Uitnodigen* (with the active links, moved here
-  from Bandinstellingen), then *Afspraken* and *Leerlijst*.
-- Back on Overzicht, the *Uitgaven* tile (lids only) reads "3 uitgaven ·
-  41 volgers". The follower total appears once DESIGN §7.0.5 counts
-  exist; until then the line is just the release count. It opens Band →
-  Bandpagina → Uitgaven, where *Uitbrengen…* stays on the take's menu in
-  Opnames.
-- The *Plan en opslag* tile (lids only) reads "Opslag 3,2 GB van 20 GB",
-  with an amber bar from 80 %. It opens Instellingen → Plan en gebruik.
+Vandaag.
+- *Te doen → De Wolven* lists "Joris wil aanhang worden" and "Kees wacht
+  op een tweede lid". Each opens Band → Leden at *Wacht op jullie*, where
+  she decides.
+- Band → Overzicht's *Leden* tile meanwhile reads "4 leden · 1 invaller ·
+  12 aanhang · 2 wachten op jullie", without a list.
+- The *Uitgaven* tile (lids only) reads "3 uitgaven · 1 openbaar". It adds
+  "41 volgers" once DESIGN §7.0.5 counts exist. It opens Band →
+  Bandpagina → Uitgaven.
+- *Plan en opslag* reads "3,2 GB van 20 GB", with an amber bar from 80 %.
+  It opens Band → Instellingen → Plan en gebruik.
 
-**J4. Changing notifications.** Bram gets too many pings. Two routes:
-- *Meldingen instellen*, a new link at the foot of the bell's list.
-- Ik → Instellingen. At 1440 the jump list shows *Meldingen*. At 390 the
-  group list shows "Meldingen · browser aan, e-mail uit".
-
-The *Meldingen* group has four blocks, each with its own rows:
-1. *Op dit apparaat*: the switch and the kinds, then *Andere apparaten met
-   meldingen (2)*. That list moves here from Privacy, with *Verwijderen*.
-2. *Per e-mail*: shown when e-mail is on. The kinds and the Monday
-   overview, plus one row "Adres: bram@… · bevestigd · Wijzigen", which
-   opens the Account group at the address.
-3. *Herinneringen van bandleden*: one row per band of his (lid or
-   invaller), not only this tab's band.
+**J4. Changing notifications.** Bram gets too many pings. He opens the
+bell, then *Meldingen instellen* at its foot, which leads to Ik →
+Instellingen → Meldingen. Typing "melding" in the filter gives the same
+rows. The group has four blocks:
+1. *Op dit apparaat*: the switch and its kinds, then *Andere apparaten
+   met meldingen (2)*. That list moves here from Privacy.
+2. *Per e-mail*: the kinds and the Monday overview, and a row with the
+   address that opens Account.
+3. *Herinneringen van bandleden*: one row per band.
 4. *Tips op het juiste moment*.
 
-Typing "melding" in the filter at the top shows exactly these rows.
-*Wijzigen* on a kind unfolds the switches in place. Saving is immediate
-and the toast says what changed, as today.
-
 **J5. Leaving a band.** Vera's last gig with De Wolven is over.
-- Ik → Instellingen → *Ingrijpend* lists *Uit De Wolven vertrekken…*. It
-  opens the Overdracht in the side panel (§4q), which is the same action
-  as *Ik vertrek…* on her own row in Leden. As aanhang the line reads
-  *De Wolven niet meer volgen…* (the band menu action). While waiting
-  for approval it reads *Verzoek intrekken…*.
-- The group lists one such row per band, always naming the band.
-- The band menu keeps its entries.
-- After the Overdracht she is oud-lid. With no band left, Ik → Overzicht
-  shows the empty home: "Je zit nu in geen band." It has two buttons,
-  *Code invullen* and *Band aanvragen*, and one tile, *Je gegevens*, with
-  the takeaway download.
-- *Account verwijderen…* is the last row of *Ingrijpend*. It is separated
-  from the band rows by a line: "Dit gaat over je hele account, niet over
-  één band."
+- Ik → Instellingen → Ingrijpend lists *Uit De Wolven vertrekken…*. It
+  opens the Overdracht (§4q), the same action as *Ik vertrek…* on her
+  row in Leden.
+- For aanhang the row reads *… niet meer volgen…*. While waiting for
+  approval it reads *Verzoek … intrekken…*.
+- With no band left, Ik → Overzicht shows the empty home: *Code
+  invullen*, *Band aanvragen* and *Je gegevens*. Vandaag and Band are not
+  in her rail, as today for tier *geen*.
+- *Account verwijderen…* stays the last row, below a line: "Dit gaat over
+  je hele account, niet over één band."
 
-**J6. An aanhang member.** Joris follows De Wolven as aanhang. His rail has
-Overleg, Scene, Agenda, Opnames and Ik. There is no Band item, as today.
-- Ik → Overzicht tiles:
-  - *Volgende optreden* (the aanhang agenda: day, place and the set's
-    song titles count, never lyrics);
-  - *Nieuw om te horen* (takes marked *Voor aanhang* since his last visit:
-    "2 nieuwe takes"; it opens Opnames);
-  - *Mijn bands* ("Aanhang van De Wolven").
-- *Te doen* holds only what is his: an RSVP he has not answered, a crew
-  task he took, a Wie betaalde wat line to confirm.
-- Instellingen has the same groups minus what he cannot use:
-  - no roles: *Jij in De Wolven* has name and photo only;
-  - no offline copies;
-  - no reminders.
-- *Ingrijpend* has *De Wolven niet meer volgen…*.
+**J6. An aanhang member.** Joris follows De Wolven as aanhang. His rail
+keeps Overleg, Scene, Agenda, Opnames and Ik.
+- His Agenda is his "now": the next gigs with the set's titles, with a
+  *Te doen* strip on top (choice C10). The strip lists an RSVP to give, a
+  crew task he took, and a Wie betaalde wat line to confirm.
+- Ik → Overzicht shows his bands ("Aanhang van De Wolven"), *Nieuw om te
+  horen* ("2 nieuwe takes", opening Opnames) and his balance.
 
-**J7. In no band, signed out, waiting** (edge cases).
-- Tier *geen* gets the empty home of J5 instead of being sent to
-  `/ik/account`.
-- Signed out, Ik shows only Instellingen, with the groups that work on
-  this device: Weergave en muziek, Luisteren, Dit apparaat, and Account
-  (*Account herstellen*).
-- Tier *wacht* keeps its waiting page. Ik → Overzicht shows the same
-  "Wacht op goedkeuring van De Wolven" as its summary, with *Verzoek
-  intrekken…* under Ingrijpend.
+**J7. A member of two bands.** Bram also plays in Koperkapel.
+- Vandaag shows both bands' next commitments in one *Straks* list.
+- *Te doen* groups its rows by band: *Voor jou*, *De Wolven*,
+  *Koperkapel*. Tapping a Koperkapel row switches the tab to Koperkapel
+  and opens the row's home.
+- *Wat heb ik gemist?* lists De Wolven in full (the tab's band). Below it
+  is one line, "Koperkapel · 4 nieuw ›".
+- Ik → Overzicht → *Mijn bands* shows both bands with his roles and
+  unread counts.
+- Instellingen → *Jij in De Wolven* says "In Koperkapel heb je een eigen
+  naam, foto en rollen · Naar Koperkapel".
 
-### Inventory
+**J8. Signed out or waiting.** Signed out, Ik shows only Instellingen,
+with the groups that work on this device and *Account herstellen*. Tier
+*wacht* keeps its waiting page. Ik → Overzicht repeats the wait as its
+summary, with *Verzoek intrekken…* under Ingrijpend.
 
-Today's items, the new place, who sees it and an estimated frequency of
-use. *T* is a tile, *D* is *Te doen*, and *I* is Instellingen with its
-group. Nothing that was findable disappears. Every row in an Instellingen
-tab is registered with Zoeken (`registerPlaces`), as the display settings
-are today.
+### Shared parts
 
-**Ik**
+The three overview pages are built from four parts, in `tiles.ts`, with
+the `.jcard` and `.jdrow` styles of today's Vandaag:
 
-| Item | Today | Who | Use | New place |
-|---|---|---|---|---|
-| Name, photo, roles (per band) | `/ik` Profiel | full; aanhang no roles | rare | I · *Jij in {band}*, `/ik/profiel` |
-| Wat neem je zelf mee | `/ik` Profiel | lid, invaller | rare | I · *Jij in {band}* |
-| Mijn taken bij optredens | `/ik` button `#ikCrew` | all with a task | per gig | D (each open task) and Agenda |
-| Agenda of all bands, .ics feed | `/ik/agenda` | all but geen | weekly | tab Agenda (unchanged); T *Volgende*; feed row in I · *Agenda en geld* |
-| Wie betaalde wat | `/ik/wiebetaaldwat` | all | per event | tab (unchanged); D for *Klopt dit?* |
-| Muzikantkaart, invallerlijst, nummers die ik ken, prikbord beschikbaar | `/ik/muzikantkaart` | all but geen | rare | tab (unchanged); D for invaller questions |
-| Contact requests for you, sent, blocked | `/ik/privacy` | all | rare | D for incoming; lists in I · *Privacy* (`/ik/privacy`) |
-| Contactverzoeken ontvangen, Vindbaar, Laat mijn band zien waar ik ben | `/ik/privacy` switches | all | once | I · *Privacy* |
-| Probation, frozen notes | `/ik/privacy` | when set | rare | Overzicht summary line and I · *Privacy* |
-| Push devices list | `/ik/privacy` | all | rare | I · *Meldingen* (moved) |
-| Herstelcode | `/ik/account` | all | once | I · *Account*; D while none |
-| E-mailadres | `/ik/account` | when mail is on | once | I · *Account*; D while unconfirmed |
-| Passkeys, password, re-auth | `/ik/account` | all | rare | I · *Account* |
-| Meldingen over je account | `/ik/account` | all | rare | I · *Account* (list); floating card unchanged |
-| Naar Beheer | `/ik/account` | admin | — | **dropped** (the header lock is the entry) |
-| Maak mij beheerder, claim code | `/ik/account` | first lid, fold | once | D for the one-time offer; folded row in I · *Account* |
-| My devices, Op ander apparaat inloggen, approve | `/ik/account` | all | rare | I · *Apparaten* |
-| Accounts koppelen, Twee accounts? | `/ik/account` | all | once | I · *Account* (folded) |
-| Mijn gegevens downloaden | `/ik/account` | all | rare | I · *Je gegevens en hulp* |
-| Probleem melden, policy links | `/ik/account`, avatar menu | all | rare | I · *Je gegevens en hulp*; avatar menu unchanged |
-| Account verwijderen | `/ik/account` (middle) | all | once | I · *Ingrijpend* (last row) |
-| Uitloggen op dit apparaat | `/ik/account` | all | rare | I · *Apparaten* (top row for this device); avatar menu unchanged |
-| Account herstellen (signed out) | `/ik/account` | signed out | rare | I · *Account*, `/ik/account` |
-| Installeren | top of Instellingen | browser | once | I · *Dit apparaat* |
-| Taal, Vertaling verbeteren | Instellingen | all | once | I · *Weergave en muziek* (first row) |
-| 21 display rows (Grepen, Blad, Akkoorden, Podium en app) | Instellingen | all | rare | I · *Weergave en muziek*, in four sub-blocks, rows unchanged |
-| Spelers insluiten, YouTube-host | Instellingen · Luisteren | all | once | I · *Luisteren en diensten* |
-| Spotify koppelen | Instellingen · Diensten | when offered | once | I · *Luisteren en diensten*; D when it expires within 14 days |
-| Tips op het juiste moment | Instellingen | full | once | I · *Meldingen* |
-| Herinneringen (this band only) | Instellingen | full | once | I · *Meldingen*, **one row per band** |
-| Meldingen op dit apparaat | Instellingen | browser | once | I · *Meldingen* |
-| Meldingen per e-mail, maandagoverzicht | Instellingen | mail on | once | I · *Meldingen* |
-| Offline bewaren, Nu bijwerken, wissen | Instellingen · Dit apparaat | full | rare | I · *Dit apparaat* |
-| Pedaal testen, Stemmen | Instellingen · Dit apparaat | all | rare | I · *Dit apparaat* → *Testen* (tuner also stays in the song and stage menus) |
-| Paneelbreedtes terugzetten | Instellingen · Dit apparaat | desktop | rare | I · *Dit apparaat* |
-| Sync line ("in je account") | Instellingen | all | — | Under the Instellingen title |
-| Leave a band | band menu (aanhang, wacht); Leden row (lid, invaller) | all | once | Unchanged, plus I · *Ingrijpend* (one row per band) |
-| Over Akkoord, Onze afspraken, Wat is nieuw | Ik footer | all | rare | Unchanged |
+1. **Kop** (header):
+   - a picture: your picture on Ik, the band logo on Band, the date block
+     on Vandaag;
+   - the title in Archivo 28–32;
+   - one context line;
+   - the *samenvatting*;
+   - the mascot on the right, with a mood from the summary's kind:
+     *nod* when nothing waits, *look* when something does, *wave* on a
+     first visit, never *shake*.
+2. **Tegels** (tiles): a 4-column grid at 1440 (max width 1080, centred
+   as today), 2 columns at 820, 1 column at 390. A *wide* tile spans two
+   columns. The large value is Archivo 32 in the ink colour. Only the
+   first tile of a page uses the accent colour.
+3. **Lijst** (list): a titled card of *Rij* rows, with *Alles tonen*.
+4. **Voet** (footer): quiet links, such as the start-page line or *Hele
+   kroniek*.
 
-**Band**
+A tile, row or line opens its home. The pages never mark anything read
+by being opened. *Wat heb ik gemist?* keeps its explicit *Alles als
+gelezen markeren*.
 
-| Item | Today | Who | Use | New place |
-|---|---|---|---|---|
-| Header: logo, name, bio, facts, member count | every tab | lid, invaller | — | Overzicht header only; other tabs get a slim header (logo 32, name) |
-| Profiel bewerken (logo, camera, bio) | Profiel | full | rare | Tab **Bandpagina** → *Over de band* |
-| Statistiek | Profiel button | full | monthly | T *Dit jaar*; `/band/statistiek` unchanged |
-| Jump links (bandpagina, bandgids) | Profiel | full | — | **dropped** (both now in Bandpagina) |
-| Member gallery with presence | Profiel | full | daily | T *Leden* (faces) on Overzicht; full list in Leden |
-| Band page: region, genres, links, gigs, takes, Openbaar, name on page | Profiel | lid edits, invaller reads | rare | Tab **Bandpagina** |
-| Uitgaven | Profiel (lid) | lid | per release | Tab **Bandpagina** → *Uitgaven*; T *Uitgaven* (lid) |
-| Kroniek | Profiel bottom | full | rare | Overzicht → *Onlangs* (latest 5), full list at `/band#kroniek` (anchor kept) |
-| Departures, In memoriam asks | Leden top | full / lid | rare | Leden → *Wacht op jullie*; D |
-| Requests, approvals, reclaims | Leden top | lid | weekly | Leden → *Wacht op jullie*; D (lid) |
-| Members with tier, end date, remove | Leden | lid edits | weekly | Leden (unchanged rows) |
-| Iemand zoeken (prikbord Gezocht) | Leden | full | rare | Leden → *Uitnodigen en zoeken* |
-| Iemand uitnodigen | Leden | lid | rare | Leden → *Uitnodigen en zoeken* |
-| Uitnodigingen en goedkeuring text | Bandinstellingen | full | — | **merged** into Leden's invite text |
-| Actieve links | Bandinstellingen | lid, invaller | rare | Leden → *Uitnodigen en zoeken* → *Actieve links* (moved) |
-| Bandafspraken, Leerlijst | Leden sections | full | rare | Leden (unchanged); D for an open vote |
-| Pot, Podiumplan, Spullen | tabs | as today | per gig | Unchanged tabs; Pot and Spullen feed D |
-| Bandnaam | Bandinstellingen | lid edits | once | I · *Band* |
-| Vermelding in de bandgids | Bandinstellingen | lid | once | Tab **Bandpagina** → *Gevonden worden* |
-| Repertoire-overlap | Bandinstellingen | lid | once | Tab **Bandpagina** → *Gevonden worden* |
-| Boekbaar, Bemiddelingen | Bandinstellingen | lid | rare | Tab **Bandpagina** → *Gevonden worden*; D for an open ask |
-| Plan en gebruik, Meer nodig? | Bandinstellingen | lid | rare | I · *Plan en gebruik*; T *Plan en opslag* (lid) |
-| Nieuwe leden en invallers (who decides) | Bandinstellingen | lid | once | I · *Toegang*; Leden's invite text links to it |
-| Code of link invoeren | Bandinstellingen | all | — | **dropped** here: band chip *Bij een andere band aansluiten*, Ik empty home, signed-out Band page keep it |
-| Exporteren | Bandinstellingen | lid | rare | I · *Je gegevens* |
-| Rusten, Wekken, Zichtbaar blijven | Bandinstellingen | lid | once | I · *Ingrijpend* |
-| Band opheffen | Bandinstellingen bottom | lid | once | I · *Ingrijpend* (last), `#opheffen` kept |
-| Member menu (Profiel bekijken, Maak …, Terugkoppelen, Uit de band halen) | Profiel, Leden | as today | — | Unchanged |
-
-Nothing about the server is set on either page today. The only server-side
-item is *Naar Beheer* in Account, which repeats the header lock and goes.
-The plan pane stays with the band: it shows the band's own plan, and the
-admin sets plans in Beheer.
-
-### Ik at 1440
+### Vandaag at 1440
 
 ```text
-┌ Ik ───────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ (BV)  Bram                                                              [mascot, nod]                     │
-│       Bas in De Wolven · Bas en zang in Koperkapel                                                        │
-│       Morgen 21:30 speel je met De Wolven in Café De Ruif. Twee dingen wachten op je.                     │
-│ [ Overzicht ]  Agenda   Wie betaalde wat   Muzikantkaart   Instellingen                                   │
+┌ Vandaag ──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│  ┌──────┐ Vandaag                                                                [mascot, look]           │
+│  │ DO   │ do 19 dec · De Wolven en Koperkapel                                                             │
+│  │ 19   │ Morgen 21:30 speel je met De Wolven in Café De Ruif. Vier dingen wachten op je.                 │
+│  └──────┘                                                                                                 │
+│ ┌ Straks ─────────────────────────────────────┐ ┌ Oefenen ──────────────┐ ┌ Gemist ───────────────┐       │
+│ │ vr 20 dec · 21:30                           │ │ Avondrood · refrein   │ │ 7 nieuw               │       │
+│ │ Optreden · Café De Ruif · De Wolven         │ │ Am → F                │ │ in De Wolven          │       │
+│ │ Daarna: za 21 repetitie · De Wolven         │ │ Zwerver · intro       │ │ Koperkapel · 4        │       │
+│ │         di 24 repetitie · Koperkapel        │ │                       │ │                       │       │
+│ │ Hele agenda ›                             › │ │ Werklijst ›           │ │                     ↓ │       │
+│ └─────────────────────────────────────────────┘ └───────────────────────┘ └───────────────────────┘       │
 │                                                                                                           │
-│ ┌ Volgende ─────────────┐ ┌ Mijn bands ───────────┐ ┌ Oefenlijst ───────────┐ ┌ Opslag ──────────────┐   │
-│ │ vr 20 dec             │ │ 2                     │ │ Hotel Zuid · refrein  │ │ 1,4 GB               │   │
-│ │ 21:30 · Café De Ruif  │ │ De Wolven · 3 nieuw   │ │ Am → F                │ │ eigen opnames en     │   │
-│ │ De Wolven · Optreden  │ │ Koperkapel            │ │ Avondrood             │ │ foto's, alle bands   │   │
-│ │ daarna: za 21 repet.  │ │                       │ │                     › │ │                    › │   │
-│ └─────────────────────› ┘ └─────────────────────› ┘ └─────────────────────── ┘ └──────────────────────┘   │
+│ Te doen                                                                                                   │
+│  Voor jou                                                                                                 │
+│   ✉ Bevestig je e-mailadres · We stuurden een link naar bram@…                                       ›    │
+│   ✓ Klopt dit? Pizza na de jam · € 8,00 · Koperkapel                                                 ›    │
+│  De Wolven                                                                                                │
+│   ⚑ Taak bij het optreden: geluid · vr 20 dec                                                        ›    │
+│   ⚖ Stem: setlijst "Winter" vastzetten · open tot vr 12:00                            [ Ja ] [ Nee ]      │
+│  Koperkapel                                                                                               │
+│   ▤ Spullen: monitor terugbrengen · uiterlijk za                                    (switches band)  ›    │
 │                                                                                                           │
-│ Te doen                                                          Onlangs                                  │
-│  ⚑ Taak bij het optreden: geluid · De Wolven · vr 20 dec    ›    Sanne reageerde in #repetities · 2 u    ›│
-│  ✓ Klopt dit? Pizza na de jam · € 8,00 · Koperkapel           ›    Nieuwe take voor jou: Avondrood · gist. ›│
-│  ✉ Bevestig je e-mailadres                                   ›    Koperkapel: nieuw liedje Zwerver        ›│
-│  Alles tonen (5)                                                 Wat er in De Wolven speelt: Vandaag ›    │
+│ ┌ Afronden · repetitie di 17 dec ────────────────────────┐                                                │
+│ │  Speellijst nalopen                                  › │                                                │
+│ │  Opnames bekijken                                    › │                                     Verbergen  │
+│ └────────────────────────────────────────────────────────┘                                                │
+│ ┌ Wat heb ik gemist? · 7 nieuw sinds di 17 dec 22:10 ─────────────────────────────────────────────────┐   │
+│ │  Avondrood · Jouw partij · Bas                     ›   Zwerver · Toegevoegd aan het repertoire  ›   │   │
+│ │  Hotel Zuid · Nieuwe referentie · gisteren         ›   …                                            │   │
+│ │  [ Nog 4 tonen ]                                                     Koperkapel · 4 nieuw ›         │   │
+│ └─────────────────────────────────────────────────────────────────────────────────────────────────────┘   │
+│ Op dit apparaat opent Akkoord op Liedjes · Wijzigen                                                       │
 └───────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Header.** Your picture at 64 px, then your name in Archivo 28. Under
-  it, one line per band with your usual roles, the band name in the
-  band's colour, at most three bands and then "+2". The summary line
-  comes from the server. The mascot sits on the right. Its mood follows
-  the summary: *nod* when nothing waits, *look* when something does, and
-  *wave* on a first visit. It never shakes on this page.
-- **Tiles.** Four at 1440, two per row at 820, one column at 390. Each
-  tile's large value uses Archivo 32 in the ink colour. Only the *Volgende*
-  tile uses the accent colour: it is the one thing to see first.
-  - *Volgende*: the next commitment across bands, and the one after it on
-    a small line. It opens the event (an existing commitment link).
-  - *Mijn bands*: the count, then one line per band with its unread count
-    from the band chip, in the band's colour. Each line switches to that
-    band (`switchTo`).
-  - *Oefenlijst*: the last three werklijst items or drills you worked on,
-    by name. There is no count, date streak or score. It opens Oefenen.
-    Hidden for aanhang.
-  - *Opslag*: the bytes of your own recordings and photos across bands,
-    with "privé 300 MB" on the small line when some are private. It opens
-    Opnames → Mijn bronnen.
-  - Later, when DESIGN §7.0.5's numbers exist: *Volgers* (the follower
-    total of your Muzikantkaart, only to you) and *Reacties* (unread
-    replies to your posts). Each replaces the *Opslag* tile when it has
-    something new.
-  - Aanhang: *Nieuw om te horen* replaces *Oefenlijst* (J6).
-- **Te doen.** Personal and account items across bands. Each row names the
-  band when it belongs to one. Kinds, in order:
-  - security: no second sign-in method, no recovery phrase;
-  - a crew task, an RSVP or a Wie betaalde wat line to confirm;
-  - an invaller question;
-  - a contact request;
-  - the e-mail address to confirm;
-  - Spotify expiring within 14 days;
-  - your own open departure;
-  - the one-time admin offer.
-  A band's own queue (votes, gear, room needs, mediation asks) stays in
-  Vandaag. For a lid or invaller the last line is *Wat er in {band}
-  speelt: Vandaag ›* (choice C1).
-- **Onlangs.** The newest five bell notices across bands, as the bell
-  draws them. It opens them with `visitNotice`. Opening Ik marks nothing
-  as read.
+- **Kop.** A date block in place of a picture. The context line names
+  your bands, at most three, then "+n".
+- **Tiles.**
+  - *Straks* (wide, accent): the next commitment across bands, then two
+    more on small lines, each opening its event. "Repetitie voorbereiden"
+    stays as a button on a rehearsal of this tab's band. *Hele agenda ›*
+    opens Ik → Agenda.
+  - *Oefenen*: the next three werklijst items, and leerlijst songs for a
+    newcomer, by name. It opens Oefenen.
+  - *Gemist*: the count for this band and one small line per other band.
+    The arrow scrolls to the list.
+- **Te doen.** *Voor jou* comes first: account rows, money checks,
+  contact requests, invaller questions, the admin offer. Then one group
+  per band, the tab's band first. Each row names its home in the hint.
+  A row of another band first switches to that band (`switchTo`, with the
+  home path), and the toast says so: "Naar Koperkapel".
+
+  Two kinds keep their inline buttons as today: Bemiddeling asks
+  (*Interesse* / *Nee*) and votes (*Ja* / *Nee*). Votes use the existing
+  thread vote call.
+- **Afronden** and **Wat heb ik gemist?** are unchanged in behaviour.
+  *Gemist* gains one line per other band at its foot.
+- **Voet.** The start-page line opens Ik → Instellingen → Dit apparaat →
+  *Openen op* (choice C11).
+
+### Vandaag at 390
+
+```text
+┌──────────────────────────────┐
+│ ‹ Meer     Vandaag   [masc.] │
+│ do 19 dec                    │
+│ Morgen 21:30 met De Wolven.  │
+│ Vier dingen wachten op je.   │
+│ ┌──────────────────────────┐ │
+│ │ Straks     vr 20 · 21:30 │ │
+│ │ Café De Ruif · De Wolven │ │
+│ │ daarna: za 21 repetitie  │ │
+│ └──────────────────────── › │
+│ ┌───────────┐┌────────────┐ │
+│ │ Oefenen   ││ Gemist     │ │
+│ │ Avondrood ││ 7 nieuw    │ │
+│ └──────── › └────────── ↓ │
+│ Te doen · 4                  │
+│  Bevestig je e-mailadres  ›  │
+│  Taak: geluid · vr 20     ›  │
+│  Stem: "Winter" [Ja] [Nee]   │
+│  Alles tonen                 │
+│ Afronden · di 17 dec       › │
+│ Wat heb ik gemist? · 7     › │
+└──────────────────────────────┘
+```
+
+At 390, Te doen shows four rows with their group names folded into the
+hint. *Afronden* and *Gemist* are one row each and unfold in place.
+
+### Ik → Overzicht at 1440
+
+```text
+┌ Ik ───────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ (BV)  Bram                                                                     [mascot, nod]              │
+│       Bas in De Wolven · Bas en zang in Koperkapel                                                        │
+│       Je account is in orde. Je krijgt nog € 12,50 van twee mensen.                                       │
+│ [ Overzicht ]  Agenda   Wie betaalde wat   Muzikantkaart   Instellingen                                   │
+│                                                                                                           │
+│ ┌ Mijn bands ─────────────────────────────────┐ ┌ Geld ─────────────────┐ ┌ Opslag ───────────────┐       │
+│ │ De Wolven      lid · bas         3 nieuw  › │ │ + € 12,50             │ │ 1,4 GB                │       │
+│ │ Koperkapel     lid · bas, zang            › │ │ van Sanne en Kees     │ │ eigen opnames en      │       │
+│ │ + Aansluiten met een code                   │ │ 1 betaling te checken │ │ foto's · 300 MB privé │       │
+│ └─────────────────────────────────────────────┘ └─────────────────────› ┘ └─────────────────────› ┘       │
+│ ┌ Muzikantkaart ────────┐ ┌ Je account ───────────────────────────────────┐                               │
+│ │ Zichtbaar             │ │ ✓ Herstelcode  ✓ Passkey  ✓ E-mail bevestigd  │                               │
+│ │ bas · Utrecht         │ │ 3 apparaten · Meldingen: browser aan          │                               │
+│ │ op de invallerlijst   │ │                              Instellingen ›   │                               │
+│ └─────────────────────› ┘ └───────────────────────────────────────────────┘                               │
+│                                                                                                           │
+│ Wat wacht er op je? 4 dingen · Vandaag ›                                                                  │
+│ Over Akkoord · Onze afspraken · Wat is nieuw                                                              │
+└───────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Kop.** Your picture, your name and one line per band with your usual
+  roles. The summary is about you: the account state and your balance.
+- **Tiles**, in order:
+  - *Mijn bands* (wide, accent): one row per band with your tier, usual
+    roles and unread count. A row switches to that band. An invaller's
+    row adds "t/m 14 mrt". The last row is *+ Aansluiten met een code*.
+  - *Geld*: your net balance in Wie betaalde wat, then the line to check.
+  - *Opslag*: your own recordings and photos across bands.
+  - *Muzikantkaart*: off or visible, with what is on it.
+  - *Je account*: three checks (herstelcode, a second sign-in way, the
+    e-mail address when mail is on), the device count and the
+    notification state. It opens Instellingen at the first group with
+    something missing.
+  - Later, *Volgers*: the follower total of your Muzikantkaart, shown
+    only to you (§7.0.5).
+  - Aanhang: *Nieuw om te horen* replaces *Opslag*.
+- **No task list.** One line links Vandaag with its count. A person
+  without Vandaag (aanhang) gets their Agenda.
+
+### Ik → Overzicht at 390
+
+```text
+┌──────────────────────────────┐
+│ ‹ Meer       Ik     [mascot] │
+│ (BV) Bram                    │
+│ Je account is in orde.       │
+│ [Overzicht] Agenda  Wie b… → │
+│ ┌──────────────────────────┐ │
+│ │ Mijn bands               │ │
+│ │ De Wolven · lid   3 nw › │ │
+│ │ Koperkapel · lid       › │ │
+│ └──────────────────────────┘ │
+│ ┌───────────┐┌────────────┐ │
+│ │ Geld      ││ Opslag     │ │
+│ │ + € 12,50 ││ 1,4 GB     │ │
+│ └──────── › └────────── › │
+│ ┌───────────┐┌────────────┐ │
+│ │ Kaart     ││ Account    │ │
+│ │ zichtbaar ││ in orde    │ │
+│ └──────── › └────────── › │
+│ 4 dingen wachten · Vandaag › │
+└──────────────────────────────┘
+```
+
+### Band → Overzicht at 1440
+
+```text
+┌ Band ─────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ [logo 88] De Wolven                                                             [mascot, nod]             │
+│           Folk en americana uit Utrecht · 4 leden · 1 invaller · 12 aanhang                               │
+│           Klaar voor vrijdag: 12 van 14 liedjes op Klaar. Nog één antwoord open.                          │
+│ [ Overzicht ]  Leden ²  Bandpagina   Pot   Podiumplan   Spullen   Instellingen                            │
+│                                                                                                           │
+│ ┌ Klaar voor vr 20 dec? ──────────────────────┐ ┌ Leden ────────────────┐ ┌ Dit jaar ──────────────┐      │
+│ │ Optreden · 21:30 · Café De Ruif · "Winter"  │ │ (BV)(SK)(JM)(TR)(VO)  │ │ 23 optredens           │      │
+│ │ ███████████████████████░░░  12 · 2 · 0      │ │ ● 2 online            │ │ 61 liedjes             │      │
+│ │ Klaar · Oefenen · Uitzoeken                 │ │ 4 leden · 1 invaller  │ │ meest: Hotel Zuid      │      │
+│ │ Nog op Oefenen: Avondrood, Zwerver          │ │ 2 wachten op jullie   │ │                      › │      │
+│ │ 4 ja · 1 open · Taken: geluid open          │ │                     › │ └────────────────────────┘      │
+│ └───────────────────────────────────────────› ┘ └───────────────────────┘                                 │
+│ ┌ Uitgaven (lid) ───────┐ ┌ Plan en opslag (lid) ──┐                                                      │
+│ │ 3 · 1 openbaar        │ │ Basis                  │                                                      │
+│ │ 41 volgers            │ │ ███░░░ 3,2 van 20 GB   │                                                      │
+│ │                     › │ │ 5 van 8 leden        › │                                                      │
+│ └───────────────────────┘ └────────────────────────┘                                                      │
+│ ┌ Kroniek ──────────────────────────────────────────────────────────────────────────────────────────────┐ │
+│ │  ♪ Zwerver op de setlijst "Winter" · 1 u           ›    ✓ Bandafspraken versie 3 · gisteren          › │ │
+│ │  ★ Optreden Café De Ruif · 12 dec                  ›    + Vera kwam erbij als invaller · 10 dec      › │ │
+│ │  Hele kroniek ›                                                                                        │ │
+│ └────────────────────────────────────────────────────────────────────────────────────────────────────────┘ │
+└───────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Kop.** The logo, the name, the facts line, and the summary about the
+  band (readiness, a resting band, a plan in grace). A soft wash of the
+  band's colour (`avatarColor(-id)` at 8 %) sits behind it. The other tabs
+  get a 56 px bar with the logo at 32 px and the name.
+- **Tiles**, filtered on the server by tier:
+  - *Klaar voor {dag}?* (wide, accent; lid and invaller). It shows the
+    next gig, the set's readiness from its song statuses, the titles not
+    yet Klaar, availability counts and open crew roles. It opens the
+    Planner day. With no gig planned it shows the next rehearsal; with
+    neither, "Nog niets gepland · Planner ›". There is no personal
+    practice state (decided).
+  - *Leden* (lid, invaller): faces with presence, the count per tier and,
+    for lids, "n wachten op jullie". It opens Leden.
+  - *Dit jaar*: it opens Statistiek.
+  - *Uitgaven* (lid): it opens Bandpagina → Uitgaven.
+  - *Plan en opslag* (lid): it opens Instellingen → Plan en gebruik.
+- **Kroniek.** The newest six entries of the band's timeline. The full
+  timeline is at `/band#kroniek` (*Hele kroniek*). This is the band's
+  history, not "since your last visit": that is Vandaag's *Gemist*.
+- **No task list.** Requests, approvals and votes are acted on in Leden
+  and Overleg, and listed in Vandaag.
+
+### Band → Overzicht at 390
+
+```text
+┌──────────────────────────────┐
+│ ‹ Meer  [logo] De Wolven  [m]│
+│ Klaar voor vrijdag: 12 van   │
+│ 14 op Klaar.                 │
+│ [Overzicht] Leden² Bandp… →  │
+│ ┌──────────────────────────┐ │
+│ │ Klaar voor vr 20 dec?    │ │
+│ │ ████████████░░  12·2·0   │ │
+│ │ 4 ja · 1 open            │ │
+│ └──────────────────────── › │
+│ ┌───────────┐┌────────────┐ │
+│ │ Leden     ││ Dit jaar   │ │
+│ │ ● 2 online││ 23 optred. │ │
+│ │ 2 wachten ││            │ │
+│ └──────── › └────────── › │
+│ ┌───────────┐┌────────────┐ │
+│ │ Uitgaven  ││ Opslag     │ │
+│ │ 3         ││ 3,2/20 GB  │ │
+│ └──────── › └────────── › │
+│ Kroniek                    › │
+└──────────────────────────────┘
+```
 
 ### Ik → Instellingen at 1440
 
@@ -2867,143 +3041,34 @@ admin sets plans in Beheer.
   devices) show as one row with the count ("Geblokkeerd · 1 · Bekijken")
   and unfold in place.
 
-### Ik at 390
 
-```text
-┌──────────────────────────────┐   ┌──────────────────────────────┐
-│ ‹      Ik                    │   │ ‹ Instellingen               │
-│ (BV) Bram          [mascot]  │   │ [ Zoek een instelling…     ] │
-│ Morgen 21:30 met De Wolven   │   │ Jij in De Wolven           › │
-│ in Café De Ruif.             │   │  Bram · bas                  │
-│ [Overzicht] Agenda  Wie b… → │   │ Weergave en muziek         › │
-│ ┌──────────────────────────┐ │   │  Basgitaar · licht thema     │
-│ │ Volgende   vr 20 dec     │ │   │ Meldingen                  › │
-│ │ 21:30 · Café De Ruif     │ │   │  browser aan · e-mail uit    │
-│ └──────────────────────── › │   │ Privacy                    › │
-│ ┌───────────┐┌────────────┐ │   │ Account                    › │
-│ │ Bands  2  ││ Opslag     │ │   │  herstelcode · 1 passkey     │
-│ │ 3 nieuw   ││ 1,4 GB     │ │   │ Apparaten                  › │
-│ └──────── › └────────── › │   │ Dit apparaat               › │
-│ Te doen                      │   │ Je gegevens en hulp        › │
-│  Taak: geluid · vr 20     ›  │   │ ──────────                   │
-│  Klopt dit? € 8,00        ›  │   │ Ingrijpend                 › │
-│  Alles tonen (5)             │   └──────────────────────────────┘
-└──────────────────────────────┘
-```
-
-- Overzicht at 390 has:
-  - the header in two lines;
-  - *Volgende* full width, then two half tiles (*Mijn bands* and the
-    fourth tile);
-  - *Oefenlijst* below them, full width;
-  - *Te doen* with at most three rows;
-  - *Onlangs* folded under *Meer*.
-- Instellingen at 390 is a list of groups, each with a one-line summary
-  of its current values. A group opens as its own page (`‹ Instellingen`),
-  with the same rows at 44 px. An unfolded editor appears under its row,
-  so the control is under the thumb. The filter searches every group and
-  shows each result with its group name.
-
-### Band at 1440
-
-```text
-┌ Band ─────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ [logo 88] De Wolven                                                             [mascot, look]            │
-│           Folk en americana uit Utrecht · 4 leden · 1 invaller                                            │
-│           Morgen 21:30 in Café De Ruif. 12 van 14 liedjes op Klaar. Twee dingen wachten op jullie.        │
-│ [ Overzicht ]  Leden ²  Bandpagina   Pot   Podiumplan   Spullen   Instellingen                            │
-│                                                                                                           │
-│ ┌ Volgende optreden ─────────────────────────┐ ┌ Leden ────────────────┐ ┌ Dit jaar ──────────────┐       │
-│ │ vr 20 dec · 21:30                          │ │ (BV)(SK)(JM)(TR) (VO) │ │ 23 optredens           │       │
-│ │ Café De Ruif · set "Winter"                │ │ ● 2 online            │ │ 61 liedjes gespeeld    │       │
-│ │ ███████████████████████░░░  12 · 2 · 0     │ │ 4 leden · 1 invaller  │ │ meest: Hotel Zuid      │       │
-│ │ Klaar · Oefenen · Uitzoeken                │ │ 12 aanhang            │ │                      › │       │
-│ │ 4 ja · 1 open · Taken: geluid open         │ │                     › │ └────────────────────────┘       │
-│ │ Oefenen: Avondrood, Zwerver                │ └───────────────────────┘ ┌ Plan en opslag (lid) ──┐       │
-│ │ daarna: za 21 dec repetitie                │ ┌ Uitgaven (lid) ───────┐ │ Basis                  │       │
-│ └──────────────────────────────────────────› ┘ │ 3 · 1 openbaar        │ │ ███░░░ 3,2 van 20 GB   │       │
-│                                                │ 41 volgers            │ │ 5 van 8 leden          │       │
-│                                                └─────────────────────› ┘ └──────────────────────› ┘       │
-│ Te doen                                                    Onlangs                                        │
-│  ⚑ Joris wil aanhang worden · "Fan sinds de jam"      ›    Sanne voegde Zwerver toe aan "Winter" · 1 u  › │
-│  ✓ Kees wacht op een tweede lid (invaller)            ›    Nieuwe afspraak: versie 3 · gisteren         › │
-│  ⚖ Stem over Bandafspraken versie 3                   ›    Bram is nu lid · 12 dec                      › │
-│                                                            Hele kroniek ›                                 │
-└───────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-```
-
-- **Header** (Overzicht only): the logo at 88 px, the name in Archivo 32,
-  the facts line (region, genres, the member count by tier), the
-  summary line and the mascot. A soft wash of the band's own colour
-  (`avatarColor(-id)` at 8 %) sits behind the header. No photo is
-  stretched. The other tabs get a 56 px bar with the logo at 32 px and
-  the name, so Leden and Instellingen start higher.
-- **Tiles**, filtered on the server by tier:
-  - *Volgende optreden* (lid, invaller) is the wide tile. It shows:
-    - the date and place;
-    - the set name and the readiness bar from the set's song statuses,
-      with its legend;
-    - availability counts ("4 ja · 1 open", the same answers the Planner
-      shows);
-    - open crew roles;
-    - the songs still on Oefenen or Uitzoeken, by title;
-    - the next rehearsal on a small line.
-    With no gig planned, the tile becomes *Volgende repetitie*. With
-    neither it says "Nog niets gepland · Planner ›". There is no
-    per-person practice state here (PRACTICE §8.4). A shared leerlijst
-    keeps its line in Leden.
-  - *Leden* (lid, invaller): up to eight faces with presence dots (the
-    live channel, as the gallery today) and the count per tier. It opens
-    Leden. *nieuw* shows on faces that joined in the last 14 days.
-  - *Dit jaar* (lid, invaller): gigs and distinct songs played this year,
-    and the most played title, from the played log. It opens Statistiek.
-  - *Uitgaven* (lid): the count, how many are public, and the follower
-    total once it exists (only lids, never who, SOCIAL §2.3). It opens
-    Bandpagina → Uitgaven.
-  - *Plan en opslag* (lid): the plan name, the storage bar (amber from
-    80 %), and members against the limit. During grace the tile says so
-    in the warning colour. It opens Instellingen → Plan en gebruik.
-- **Te doen** for the band, filtered by tier:
-  - lids: requests, approvals and reclaims; In memoriam asks; open
-    departures; an open Bandafspraken vote; a decided plan request;
-    invite links that end within 3 days; a Boekbaar ask;
-  - invallers: their own leerlijst, their departure, an open vote they
-    may see.
-  Each row opens the exact place, as the matching bell notice does.
-  Personal items (crew, Wie betaalde wat) are in Ik and Vandaag, not
-  here.
-- **Onlangs** shows the newest five Kroniek entries and band changes,
-  then *Hele kroniek* (`/band#kroniek`, the full timeline under the
-  tiles).
-
-### Band at 390
+### Ik → Instellingen at 390
 
 ```text
 ┌──────────────────────────────┐
-│ [logo] De Wolven    [mascot] │
-│ Morgen 21:30 in Café De      │
-│ Ruif. 12 van 14 op Klaar.    │
-│ [Overzicht] Leden² Bandp… →  │
-│ ┌──────────────────────────┐ │
-│ │ Volgende optreden        │ │
-│ │ vr 20 dec · 21:30        │ │
-│ │ ████████████░░  12·2·0   │ │
-│ │ 4 ja · 1 open            │ │
-│ └──────────────────────── › │
-│ ┌───────────┐┌────────────┐ │
-│ │ Leden     ││ Dit jaar   │ │
-│ │ ● 2 online││ 23 optred. │ │
-│ └──────── › └────────── › │
-│ Te doen · 3                  │
-│  Joris wil aanhang worden ›  │
-│  Kees wacht op tweede lid ›  │
-│  Alles tonen                 │
-│ Onlangs                    › │
+│ ‹ Ik       Instellingen      │
+│ [ Zoek een instelling…     ] │
+│ Jij in De Wolven           › │
+│  Bram · bas                  │
+│ Weergave en muziek         › │
+│  Basgitaar · licht thema     │
+│ Luisteren en diensten      › │
+│ Meldingen                  › │
+│  browser aan · e-mail uit    │
+│ Privacy                    › │
+│ Account                    › │
+│  herstelcode · 1 passkey     │
+│ Apparaten                  › │
+│ Dit apparaat               › │
+│ Je gegevens en hulp        › │
+│ ──────────                   │
+│ Ingrijpend                 › │
 └──────────────────────────────┘
 ```
 
-The lid tiles (*Uitgaven*, *Plan en opslag*) come after *Te doen* on a
-phone.
+Each group opens as its own page (`‹ Instellingen`), with the same rows
+at 44 px. An unfolded editor sits under its row. The filter searches
+every group and shows each result with its group name.
 
 ### Band → Leden, Bandpagina and Instellingen
 
@@ -3028,7 +3093,7 @@ phone.
   read it and see no editors, as today. The old anchors `#bPageBox`,
   `#uitgaven`, `#bandgids` and `#boekbaar` redirect here.
 - **Instellingen** (`/band/instellingen`) uses the Ik row pattern, with
-  six groups:
+  five groups:
   - *Band*: the name;
   - *Toegang*: who decides;
   - *Plan en gebruik* (lid): today's pane, behind a row "Basis · 3,2 van
@@ -3040,32 +3105,122 @@ phone.
   are the same list of groups as Ik. `#plan`, `#opheffen` and
   `#nieuweLeden` keep working.
 
+
+### Inventory
+
+Today's items, with their new home (**bold**), who sees them and an
+estimated frequency of use. *V*, *I* and *B* stand for Vandaag, Ik and
+Band. *T* is a tile, *D* is a Te doen row, and *I·* is an Instellingen
+group. Nothing that was findable disappears. Every Instellingen row
+registers with Zoeken (`registerPlaces`), as the display settings do
+today.
+
+**Vandaag** (`today.ts`)
+
+| Item | Today | Who | Use | New home / place |
+|---|---|---|---|---|
+| Date, band name, *Vernieuwen* | header | lid, invaller | daily | Kop (date block, your bands). *Vernieuwen* goes: live updates refresh it. |
+| *Eerstvolgende afspraken* (4, 90 days, across bands; *Repetitie voorbereiden*) | panel | lid, invaller | daily | **V · Straks** tile; full list **I → Agenda** |
+| *Te beantwoorden*: room needs (lid), Bemiddeling asks (inline), gear tasks (lid), contact requests, invaller questions, open votes, approval/request/connect/wbw notices | panel, this band only | lid, invaller | daily | **V · Te doen**, across bands, grouped. Each row opens its home: Spullen, Pot or the event, Ik → Instellingen → Privacy, Muzikantkaart, Overleg, Leden, Wie betaalde wat |
+| *Oefenen* (leerlijst link, werklijst 3) | panel | lid, invaller | daily | **Oefenen** is home; V · *Oefenen* tile (names) |
+| *Recente activiteit* (other notices, 5) | panel | lid, invaller | — | **dropped**: the bell is home (choice C12) |
+| *Afronden* (the last session's open tasks; hide per device) | card | lid, invaller | per session | **V · Afronden** (unchanged) |
+| *Wat heb ik gemist?* (band changes, *Alles als gelezen*) | card | lid, invaller | per visit | **V · Gemist**, this band in full plus one line per other band |
+| *Open Vandaag bij het starten* (per device, per band) | checkbox | lid, invaller | once | **I· Dit apparaat → Openen op** (per device, all bands; choice C11); V footer line links there |
+
+**Ik**
+
+| Item | Today | Who | Use | New home / place |
+|---|---|---|---|---|
+| Name, photo, roles (per band) | `/ik` Profiel | full; aanhang no roles | rare | **I· Jij in {band}** (`/ik/profiel`); roles in the Ik Kop |
+| Wat neem je zelf mee | `/ik` Profiel | lid, invaller | rare | **I· Jij in {band}** |
+| Mijn taken bij optredens | `/ik` button `#ikCrew` | anyone with a task | per gig | **the event's Taken**; V · D per open task; aanhang: Agenda strip |
+| Agenda of all bands, .ics feed | `/ik/agenda` | all but geen | weekly | **I → Agenda** (unchanged); V · Straks shows the next three; the feed stays on Agenda |
+| Wie betaalde wat | `/ik/wiebetaaldwat` | all | per event | **I → Wie betaalde wat**; I · *Geld* tile; V · D for *Klopt dit?* |
+| Muzikantkaart, invallerlijst, nummers die ik ken, prikbord | `/ik/muzikantkaart` | all but geen | rare | **I → Muzikantkaart**; I · tile; V · D for invaller questions |
+| Contact requests for you, sent, blocked | `/ik/privacy` | all | rare | **I· Privacy** (`/ik/privacy`); V · D for incoming |
+| Contactverzoeken ontvangen, Vindbaar, Laat mijn band zien waar ik ben | `/ik/privacy` | all | once | **I· Privacy** |
+| Probation, frozen notes | `/ik/privacy` | when set | rare | **I· Privacy**; the Ik summary line |
+| Push devices list | `/ik/privacy` | all | rare | **I· Meldingen** (moved) |
+| Herstelcode, e-mail address, passkeys, password, account alerts | `/ik/account` | all | once | **I· Account**; I · *Je account* tile; V · D while one is missing |
+| Naar Beheer | `/ik/account` | admin | — | **dropped** (the header lock is home) |
+| Maak mij beheerder, claim code | `/ik/account` | first lid; folded | once | **I· Account** (folded); V · D for the one-time offer |
+| My devices, pairing, *Uitloggen op dit apparaat* | `/ik/account` | all | rare | **I· Apparaten**; the avatar menu keeps *Uitloggen* |
+| Accounts koppelen, Twee accounts? | `/ik/account` | all | once | **I· Account** (folded) |
+| Mijn gegevens downloaden, Probleem melden, policies | `/ik/account` | all | rare | **I· Je gegevens en hulp**; the avatar menu keeps *Probleem melden* |
+| Account verwijderen | `/ik/account` (middle) | all | once | **I· Ingrijpend** (last) |
+| Account herstellen (signed out) | `/ik/account` | signed out | rare | **I· Account** |
+| Installeren | top of Instellingen | browser | once | **I· Dit apparaat** |
+| Taal, Vertaling verbeteren | Instellingen | all | once | **I· Weergave en muziek** (first row) |
+| 21 display rows | Instellingen | all | rare | **I· Weergave en muziek** (four sub-blocks, rows unchanged) |
+| Spelers insluiten, YouTube-host, Spotify | Instellingen | all; Spotify when offered | once | **I· Luisteren en diensten**; V · D when Spotify expires within 14 days |
+| Tips, reminders (this band only), Meldingen op dit apparaat, e-mail kinds | Instellingen | full; mail when on | once | **I· Meldingen** (reminders: one row per band) |
+| Offline, Nu bijwerken, wissen; pedal test, tuner; panel widths | Instellingen · Dit apparaat | full / all | rare | **I· Dit apparaat** (pedal and tuner as one *Testen* row; the tuner also stays in the song and stage menus) |
+| Leave a band | band menu (aanhang, wacht); Leden row (lid, invaller) | all | once | **I· Ingrijpend** (one row per band); the old places stay as shortcuts |
+| Over Akkoord, Onze afspraken, Wat is nieuw | Ik footer | all | rare | unchanged |
+
+**Band**
+
+| Item | Today | Who | Use | New home / place |
+|---|---|---|---|---|
+| Header: logo, name, bio, facts, count | every tab | lid, invaller | — | B · Overzicht Kop only; a slim bar on the other tabs |
+| Profiel bewerken (logo, camera, bio) | Profiel | full | rare | **B → Bandpagina → Over de band** |
+| Statistiek | Profiel button | full | monthly | **B → Statistiek** (`/band/statistiek`); B · *Dit jaar* tile |
+| Jump links (bandpagina, bandgids) | Profiel | full | — | **dropped** (both now on Bandpagina) |
+| Member gallery with presence | Profiel | full | daily | **B → Leden**; B · *Leden* tile (faces) |
+| Band page editor (region, genres, links, gigs, takes, Openbaar, name on page) | Profiel | lid edits, invaller reads | rare | **B → Bandpagina** |
+| Uitgaven | Profiel (lid) | lid | per release | **B → Bandpagina → Uitgaven**; B · *Uitgaven* tile |
+| Kroniek | Profiel bottom | full | rare | **B → Overzicht → Kroniek** (newest six; full list at `#kroniek`) |
+| Departures, In memoriam asks, requests, approvals, reclaims | Leden top | full / lid | weekly | **B → Leden → Wacht op jullie**; V · D; B · *Leden* tile count |
+| Members with tier, end date, remove | Leden | lid edits | weekly | **B → Leden** (rows unchanged) |
+| Iemand zoeken, Iemand uitnodigen | Leden | full / lid | rare | **B → Leden → Uitnodigen en zoeken** |
+| Uitnodigingen en goedkeuring text | Bandinstellingen | full | — | **merged** into Leden's invite text |
+| Actieve links | Bandinstellingen | lid, invaller | rare | **B → Leden → Uitnodigen en zoeken** (moved) |
+| Bandafspraken, Leerlijst | Leden | full | rare | **B → Leden**; V · D for an open vote; the newcomer's own list in Oefenen (choice C9) |
+| Pot, Podiumplan, Spullen | tabs | as today | per gig | unchanged; Spullen and Pot rows in V · D |
+| Bandnaam | Bandinstellingen | lid edits | once | **B· Band** |
+| Bandgids, Repertoire-overlap, Boekbaar | Bandinstellingen | lid | rare | **B → Bandpagina → Gevonden worden**; V · D for a Boekbaar ask |
+| Plan en gebruik, Meer nodig? | Bandinstellingen | lid | rare | **B· Plan en gebruik**; B · tile |
+| Nieuwe leden en invallers (who decides) | Bandinstellingen | lid | once | **B· Toegang**; a line in Leden links to it |
+| Code of link invoeren | Bandinstellingen | all | — | **dropped** here: the band chip, the Ik empty home and the signed-out Band page keep it |
+| Exporteren | Bandinstellingen | lid | rare | **B· Je gegevens** |
+| Rusten, Wekken, Zichtbaar blijven; Band opheffen | Bandinstellingen | lid | once | **B· Ingrijpend** (opheffen last; `#opheffen` kept) |
+| Member menu | Profiel, Leden | as today | — | unchanged |
+
+Nothing about the server is set on these pages. The one server item,
+*Naar Beheer*, repeats the header lock and goes.
+
 ### Copy
 
 The Dutch reads like a bandmate talking: you-form, present tense, short.
 There are no exclamation marks except in the first-visit welcome. Numbers
-come before nouns ("12 van 14 liedjes"), and days are written "vr 20 dec"
-or "morgen" or "vandaag" within two days.
+come before nouns ("12 van 14 liedjes"). Days are written "vr 20 dec",
+or "vandaag" or "morgen" within two days. Each page's summary keeps to its
+job: Vandaag is about now, Ik about you, Band about the band.
 
 | Where | Text |
 |---|---|
-| Ik summary, nothing waits | "Niets dat op je wacht. Volgende keer: za 21 dec, repetitie met De Wolven." |
-| Ik summary, things wait | "Morgen 21:30 speel je met De Wolven in Café De Ruif. Twee dingen wachten op je." |
-| Ik summary, first visit | "Welkom! Drie dingen om te beginnen." |
-| Ik summary, no band | "Je zit nu in geen band. Met een code kom je erbij, of vraag een band aan." |
-| Band summary, gig near | "Morgen 21:30 in Café De Ruif. 12 van 14 liedjes op Klaar." |
-| Band summary, nothing planned | "Nog niets gepland. De laatste repetitie was op 14 dec." |
-| Band summary, resting | "De band rust sinds 1 dec. Alles is te lezen; wekken kan onder Instellingen." |
-| Te doen, security | "Bewaar je herstelcode" · hint "Zonder herstelcode kom je er op een nieuw apparaat niet meer in." |
-| Te doen, sign-in | "Inloggen zonder dit apparaat" · hint "Een passkey of wachtwoord, voor als je telefoon kwijt is." |
-| Te doen, mail | "Bevestig je e-mailadres" · hint "We stuurden een link naar bram@…." |
-| Te doen, Spotify | "Spotify opnieuw koppelen" · hint "Je koppeling loopt af op 2 jan." |
-| Te doen, request | "Joris wil aanhang worden" · hint the request's note in quotes |
-| Tile empty states | none: a tile without data is left out |
+| Vandaag, things wait | "Morgen 21:30 speel je met De Wolven in Café De Ruif. Vier dingen wachten op je." |
+| Vandaag, nothing waits | "Niets dat op je wacht. Volgende keer: za 21 dec, repetitie met De Wolven." |
+| Vandaag, first visit | "Welkom! Drie dingen om te beginnen." |
+| Vandaag, other band row toast | "Naar Koperkapel." |
+| Ik, all fine | "Je account is in orde." (plus the balance when it is not zero: "Je krijgt nog € 12,50 van twee mensen.") |
+| Ik, something missing | "Nog 2 dingen te regelen voor je account." |
+| Ik, no band | "Je zit nu in geen band. Met een code kom je erbij, of vraag een band aan." |
+| Band, gig near | "Klaar voor vrijdag: 12 van 14 liedjes op Klaar. Nog één antwoord open." |
+| Band, nothing planned | "Nog niets gepland. De laatste repetitie was op 14 dec." |
+| Band, resting | "De band rust sinds 1 dec. Alles is te lezen; wekken kan onder Instellingen." |
+| Te doen, security | "Bewaar je herstelcode" · "Zonder herstelcode kom je er op een nieuw apparaat niet meer in." |
+| Te doen, sign-in | "Inloggen zonder dit apparaat" · "Een passkey of wachtwoord, voor als je telefoon kwijt is." |
+| Te doen, mail | "Bevestig je e-mailadres" · "We stuurden een link naar bram@…." |
+| Te doen, Spotify | "Spotify opnieuw koppelen" · "Je koppeling loopt af op 2 jan." |
+| Te doen, request | "Joris wil aanhang worden" · the request's note in quotes · "Beslissen bij Leden" |
+| Ik → Vandaag line | "4 dingen wachten op je · Vandaag ›" |
+| Kroniek foot | "Hele kroniek ›" |
 | Instellingen sync line | "Bewaard in je account; ook op je andere apparaten." / "Nog niet bewaard: geen verbinding." |
 | Filter, nothing found | "Geen instelling gevonden. Zoek in heel Akkoord ›" |
 | Ingrijpend intro | "Dingen die je niet zomaar terugdraait. Elke stap vraagt nog om bevestiging." |
-| Account verwijderen line | "Dit gaat over je hele account, niet over één band." |
+| Account verwijderen | "Dit gaat over je hele account, niet over één band." |
 | Leave rows | "Uit De Wolven vertrekken…" (lid, invaller) · "De Wolven niet meer volgen…" (aanhang) · "Verzoek bij De Wolven intrekken…" (wacht) |
 
 Group names and their one-liners:
@@ -3081,75 +3236,83 @@ Group names and their one-liners:
 
 ### Data and API
 
-Existing endpoints stay the source for every list. Two read-only summary
-endpoints feed the Overzicht pages, so a page needs one request instead of
-ten and the server decides what each tier may see.
+Existing endpoints stay the source of every list and of every action.
+Three read-only summary endpoints feed the overview pages. Each page then
+needs one request instead of ten, and the server decides what each tier
+may see. All three are `no-store` and mark nothing read.
 
-- **`GET /api/me/overzicht`** (account path; add `me\/overzicht` to
-  `ACCOUNT_API` in `core.ts`). It returns:
-  - `summary` (one sentence and its kind, for the mascot's mood);
-  - `bands[]`: slug, name, tier, logo version, unread, the next
-    commitment;
-  - `next[]`: up to 2 commitments across bands, the same shape as
-    `/api/me/agenda`;
-  - `recent[]`: the newest 5 bell notices across your bands, the same
-    shape as `/api/notices`, without marking anything read;
-  - `practice[]`: up to 3 of your own recent werklijst items and drills,
-    with song title, section or change, and band;
-  - `storage`: the bytes of your own recordings and media, and how much
-    of it is private;
-  - `todo[]`: `{kind, band?, title, hint, href}`, built only from your own
-    rows: account alerts, the recovery phrase state, sign-in methods, mail
-    confirmation, Spotify expiry, contact requests, invaller questions,
-    crew tasks, Wie betaalde wat checks, RSVPs, departures, the admin
-    offer;
-  - later, `followers` and `replies` for your Muzikantkaart (§7.0.5).
-  It never contains another person's practice or another band's data that
-  you cannot already open. It is `no-store` like all of `/api`.
-- **`GET /api/band/overzicht`** (band-scoped, `lid`/`invaller`; aanhang
-  gets 403 as for the Band page). It returns:
+- **`GET /api/me/vandaag`** (account path: add `me\/vandaag` to
+  `ACCOUNT_API` in `core.ts`). Lid and invaller of at least one band.
+  - `summary {text, kind}`.
+  - `next[]`: up to 3 commitments across bands, the shape of
+    `/api/me/agenda`.
+  - `todo[]`: `{kind, band?, slug?, title, hint, href, inline?}`. It is
+    built per band with the tier rules of that band: room needs and gear
+    (lid), Bemiddeling asks, open votes without your vote, approvals and
+    requests (lid), departures and In memoriam asks, crew tasks. Then the
+    rows for you: Wie betaalde wat checks, contact requests, invaller
+    questions, account state (recovery phrase, sign-in ways, mail
+    confirmation), Spotify expiry and the admin offer.
+  - `practice[]`: up to 3 werklijst or leerlijst items of the tab's band,
+    with title and section or change.
+  - `missed[]`: `{slug, name, count}` for the bands other than the tab's.
+    The tab's band keeps `GET /api/catchup` for its full list and its
+    receipt.
+
+  *Afronden* keeps its own call (`sessies.ts wrapUp`).
+- **`GET /api/me/overzicht`** (account path).
   - `summary`;
-  - `next`: the event id, day, start, place, setlist id and name,
-    `ready {klaar, oefenen, uitzoeken}`, the titles not yet Klaar,
-    `availability {ja, nee, open}`, `crew_open`, and the next rehearsal;
-  - `members`: counts per tier, ids and avatar versions of the first
-    eight, and who is new;
+  - `bands[]`: slug, name, tier, logo version, usual roles, unread,
+    invaller end date;
+  - `money`: your net balance and lines to check;
+  - `storage`: your own bytes, and the private share;
+  - `card`: on or off, and the shown facts;
+  - `account`: recovery phrase, sign-in ways, mail state, device count,
+    notification state on this device (the browser adds the last);
+  - `todo_count`: the Vandaag count, for the link;
+  - later, `followers` (§7.0.5).
+- **`GET /api/band/overzicht`** (band-scoped; lid and invaller; aanhang
+  gets 403 as for the Band page).
+  - `summary`;
+  - `next`: event, day, start, place, setlist, `ready {klaar, oefenen,
+    uitzoeken}`, titles not Klaar, `availability {ja, nee, open}`,
+    `crew_open`, and the next rehearsal;
+  - `members`: counts per tier, the first eight faces, who is new, and,
+    for lids, `waiting`;
   - `year`: gigs, distinct songs, the most played;
-  - for lids only: `releases {count, public, followers?}`, `plan` (the
-    `/api/band/plan` summary fields) and `todo[]`.
-  Invallers get their own `todo[]`. Presence stays client-side (live
-  channel).
+  - for lids only, `releases {count, public, followers?}` and `plan`.
+  The Kroniek keeps `GET /api/kroniek` (the client keeps six, as
+  `kroniekPane` does). Presence stays client-side.
 - **Reused as they are:**
-  - `/api/kroniek` for Band's *Onlangs* (the client keeps the newest
-    five, as `kroniekPane` does);
-  - `/api/reminders` per band, for the *Herinneringen* rows;
+  - `/api/catchup` (GET, POST);
+  - `/api/reminders` per band for the *Herinneringen* rows;
   - `/api/push/devices`, `/api/mail`, `/api/account`, `/api/me/privacy`
-    and `/api/spotify` for the Instellingen rows.
-- **Live**:
-  - Ik's Overzicht reloads on the `me` event and on live `notices`
-    changes, at most once per 5 s.
-  - Band's Overzicht reloads on `band`, `members`, `planner`, `setlists`
-    and `played` changes.
-  - Neither reload replaces a focused element.
+    and `/api/spotify` for the Instellingen rows;
+  - the thread vote and Bemiddeling answer calls for the inline buttons.
+- **Live**: each overview reloads on its events (`me`; live `notices`,
+  `band`, `members`, `planner`, `setlists`, `played`), at most once per
+  5 s, without replacing a focused element.
 - **Search**: every Instellingen row on both pages calls `registerPlaces`
-  with its group, so Zoeken finds "melding", "passkey" or "opheffen".
-- **i18n**: Ik's Overzicht and Instellingen go through `t()`, like
-  `ik.ts` and `account.ts` today. The Band pages stay Dutch until the
-  I-items reach them.
+  with its group.
+- **i18n**: Vandaag, Ik's Overzicht and Instellingen go through `t()`.
+  The Band pages stay Dutch until the I-items reach them.
 
 ### What goes
 
-- Ik tabs *Profiel*, *Privacy* and *Account* as tabs. Their URLs stay and
-  open the matching group of Instellingen.
-- The Profiel tab of Band: its jump links, the large header on every tab,
+- Vandaag's *Recente activiteit* panel (the bell is home), its
+  *Vernieuwen* button, and its per-band start checkbox. The last becomes
+  one per-device row in Ik → Instellingen.
+- The Ik tabs *Profiel*, *Privacy* and *Account*. Their URLs stay and open
+  the matching group of Instellingen.
+- `#ikCrew` on Ik.
+- The Profiel tab of Band, its jump links, the large header on every tab,
   and the gallery as a separate block.
-- In Bandinstellingen: *Uitnodigingen en goedkeuring* (merged into Leden),
-  *Code of link invoeren* and the active links (moved to Leden).
+- In Bandinstellingen: *Uitnodigingen en goedkeuring* (merged into
+  Leden), *Code of link invoeren*, and the active links (moved to Leden).
 - *Naar Beheer* in Account.
-- The *Herinneringen van {deze band}* block that served only the tab's
-  band.
-- The pedal and tuner buttons as loose *Dit apparaat* rows. They become
-  one *Testen* row.
+- The reminders block that served only the tab's band.
+- The pedal and tuner buttons as loose rows. They become one *Testen*
+  row.
 
 ## 4k. Over Akkoord, Onze afspraken, Wat is nieuw and the bars (built Dec 2026)
 
