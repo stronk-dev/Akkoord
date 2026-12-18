@@ -20,7 +20,7 @@ export async function lookupStatus(): Promise<LookupStatus | null> {
   return r.ok && r.j ? r.j : null;
 }
 
-const CSS = `.bron-parts{position:sticky;top:0;z-index:2;background:var(--bg,#fff);padding:4px 0 6px;margin:0;gap:6px}
+const CSS = `.bron-parts{position:sticky;top:-12px;z-index:2;background:var(--bg,#fff);padding:12px 0 6px;margin:-12px 0 0;gap:6px}
 .bron-part{scroll-margin-top:48px}
 .bron-part>h3{margin:10px 0 6px}
 .bron-part+.bron-part{border-top:2px solid var(--line,#ddd);margin-top:14px}
