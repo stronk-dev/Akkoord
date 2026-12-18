@@ -451,14 +451,14 @@ func (s *server) spotifyCallback(w http.ResponseWriter, r *http.Request) {
 	// Personal-tier app answers 403 for anyone the operator did not add.
 	req, _ := http.NewRequestWithContext(ctx, "GET", spotifyAPI+"/v1/me/playlists?limit=1", nil)
 	req.Header.Set("Authorization", "Bearer "+t.Access)
-	code, _, err := l.http.send(req)
+	code, body, err := l.http.send(req)
 	if code == 403 {
-		slog.Info("spotify link refused", "account", p.account, "reason", "not registered")
+		slog.Info("spotify link refused", "account", p.account, "reason", "not registered", "spotify", spotifyErrorText(body))
 		back("plek")
 		return
 	}
 	if err != nil || code != 200 {
-		slog.Info("spotify link failed", "account", p.account, "step", "probe", "status", code)
+		slog.Info("spotify link failed", "account", p.account, "step", "probe", "status", code, "spotify", spotifyErrorText(body))
 		back("fout")
 		return
 	}
@@ -717,4 +717,28 @@ func (s *server) adminSpotifyUnlinkAll(w http.ResponseWriter, r *http.Request) {
 	slog.Info("spotify links removed by an administrator")
 	s.adminChanged()
 	w.WriteHeader(204)
+}
+
+// spotifyErrorText is Spotify's own error message from a Web API answer,
+// for the log only: short, printable, never a token (the answer to a
+// refused call carries none).
+func spotifyErrorText(body []byte) string {
+	var e struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(body, &e) != nil {
+		return ""
+	}
+	m := []rune(strings.Map(func(r rune) rune {
+		if r < 32 || r == 127 {
+			return -1
+		}
+		return r
+	}, e.Error.Message))
+	if len(m) > 160 {
+		m = m[:160]
+	}
+	return string(m)
 }
