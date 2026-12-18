@@ -49,6 +49,7 @@ These come from [AGENTS.md](AGENTS.md); read it for the full list.
 - **No frameworks, no npm dependencies.** TypeScript without a framework, bundled by esbuild through Go. Go uses the standard library plus SQLite; a new dependency needs a very good reason.
 - **Small PRs, one thing each**, ideally one item from [docs/ROADMAP.md](docs/ROADMAP.md). Read [docs/DESIGN.md](docs/DESIGN.md) before changing anything structural.
 - Mutating API calls need the `X-Akkoord: 1` header (the CSRF guard).
+- Keep public documentation, code comments, test names and commit messages focused on product decisions, user journeys, architecture and contracts. Use fictional names for examples and fixtures. Keep chat quotations, real member names, profanity, production details, deployment hostnames, research, finances and strategy out of public files and commit history. Keep project context in private notes.
 - Never commit hostnames, secrets or databases. Local deploy settings go in the gitignored `deploy/deploy.env`.
 
 ## Public-domain dedication and sign-off
@@ -81,7 +82,7 @@ Much of Akkoord is written with an AI coding assistant, so assisted contribution
 - **No generated lyrics in test data.** A model can reproduce copyrighted song text from memory without telling you. Test songs must be written by you, or be verifiably public domain (and say which).
 - **No generated bulk.** Don't send large changes nobody asked for, or rewrites of working code for style. One roadmap item per PR.
 - **Keep the hard rules.** A model may "helpfully" add a CDN, an analytics snippet, a dependency or a client-side lyrics filter. Those are rejected.
-- Commit trailers such as `Co-Authored-By:` for tools are fine. The dedication and sign-off must still come from you, a person.
+- Credit people only in commit trailers. Do not add tool names as co-authors or append generated-by or “Generated with” messages. Disclose the tools you used in the pull request. The dedication and sign-off must come from you, a person.
 
 ## Pull requests
 

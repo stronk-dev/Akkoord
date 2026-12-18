@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Updated public contribution guidelines for fictional examples, private project context and human-only commit credits. Tool disclosure stays in the pull request.
+
 - Migration 0087 reserves recording numbers across deletes and retains local cleanup work through crashes and band purges. An idle sweep expires abandoned uploads after a week. First renders use the same durable file reservation as replacement audio. Browser-rendered takes publish atomically and reject stale edits. Downloads follow the current edit revision, and replacing take audio invalidates its condensed version in the same commit.
 - `akkoord admin check-recordings -data PATH -recordings DIR` checks restored local originals and Partijen against available SHA-256 digests without migrating the database. See [Backups](../SELFHOST.md#backups).
 
