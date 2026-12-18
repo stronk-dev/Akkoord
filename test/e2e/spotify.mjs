@@ -16,6 +16,7 @@ const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringi
 const shots = process.env.E2E_SHOTS || process.env.SHOTS;
 const fits = (p, sel) => p.ev(`const c=document.querySelector(${JSON.stringify(sel)});if(!c)return false;const r=c.getBoundingClientRect();
   return r.width>0&&r.left>=-1&&r.right<=innerWidth+1&&c.scrollWidth<=c.clientWidth+1&&[...c.querySelectorAll('button')].every(b=>{const q=b.getBoundingClientRect();return q.width===0||q.right<=innerWidth+1&&q.height>=28})`);
+const into = (p, sel) => p.ev(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({block:'center'})`);
 const text = (p, sel) => p.ev(`return document.querySelector(${JSON.stringify(sel)})?.textContent||''`);
 
 try {
@@ -49,6 +50,7 @@ try {
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await A.size(w, h); await sleep(250);
     check(await fits(A, '#admSpotify'), `Beheer: the Spotify card fits at ${w}px`);
+    await into(A, '#admSpotify'); await sleep(150);
     if (shots) await A.shot(`${shots}/spotify-beheer-${w}.png`);
   }
 
@@ -58,6 +60,7 @@ try {
     await A.go('/ik/instellingen');
     check(await A.until(`return document.querySelector('[data-sp-state=none]')&&!document.querySelector('[data-sp=link]').disabled`, 8000), `${w}: Diensten says Niet gekoppeld with Spotify koppelen`, await text(A, '#ikSettings [data-field=spotify]'));
     check(await fits(A, '#ikSettings [data-field=spotify]'), `${w}: the Diensten card fits`);
+    await into(A, '#ikSettings [data-field=spotify]'); await sleep(150);
     if (shots) await A.shot(`${shots}/spotify-diensten-${w}.png`);
     await A.ev(`document.querySelector('[data-sp=link]').click()`);
     // Spotify's consent (the stand-in agrees at once), then back here.
@@ -65,6 +68,7 @@ try {
     check(await A.until(`return document.getElementById('toast').textContent.includes('Spotify gekoppeld')`, 4000), `${w}: toast Spotify gekoppeld`);
     const st = await call(A, 'GET', '/api/spotify');
     check(st.j.state === 'linked' && !JSON.stringify(st.j).includes('AQ') && !JSON.stringify(st.j).includes('BQ'), `${w}: linked, no token in the status`, st.j);
+    await into(A, '#ikSettings [data-field=spotify]'); await sleep(150);
     if (shots) await A.shot(`${shots}/spotify-linked-${w}.png`);
 
     // ---- the setlist as a playlist, then the same playlist updated ----
@@ -81,6 +85,7 @@ try {
       await A.click('dialog.spdlg [data-sp-save]');
       check(await A.until(`const a=document.querySelector('dialog.spdlg [data-sp-open]');return !!a&&/^https:\\/\\/open\\.spotify\\.com\\/playlist\\/pl\\d+AKfake$/.test(a.href)&&a.target==='_blank'`, 10000), `${w} ${step}: Openen in Spotify points at the stand-in's playlist`, await text(A, 'dialog.spdlg'));
       check((await text(A, 'dialog.spdlg [data-sp-result]')).includes(done + ' in Spotify (2 nummers)'), `${w} ${step}: the result names the 2 tracks`, await text(A, 'dialog.spdlg [data-sp-result]'));
+      check(!(await A.ev(`return !!document.querySelector('dialog.spdlg [data-sp-save]')`)), `${w} ${step}: no second save button once saved`);
       const href = await A.ev(`return document.querySelector('dialog.spdlg [data-sp-open]').href`);
       if (shots) await A.shot(`${shots}/spotify-${step}-${w}.png`);
       await A.click('dialog.spdlg [data-sp-close]');
