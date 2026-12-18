@@ -55,6 +55,15 @@ type Notice struct {
 	Page       string   `json:"page,omitempty"`       // release: the release's page
 	Plein      int64    `json:"plein,omitempty"`      // plein (pleinhandover.go): the plein; What orphan | admin | offer | assigned, State why it has no moderator, Subject who offers it
 	PleinTitle string   `json:"plein_title,omitempty"`
+	// Follow notices (scene-release, scene-post; following.go): the owner
+	// to stop following (a band, or a Muzikantkaart's id) and whether the
+	// person still follows it. The digest: Nieuw van wie je volgt.
+	FollowBand int64        `json:"follow_band,omitempty"`
+	FollowCard int64        `json:"follow_card,omitempty"`
+	Following  bool         `json:"following,omitempty"`
+	Lines      []FollowLine `json:"lines,omitempty"`
+	Release    int64        `json:"-"` // scene-release: its latest live release
+	detail     string       // scene-release: the releases it tells of (JSON ids)
 }
 
 func (s *Store) addNotice(ctx context.Context, member int64, kind string, by int64, refs map[string]int64) {

@@ -111,6 +111,7 @@ type server struct {
 	push      *pusher
 	pushAllow func(*url.URL) bool
 	pushRetry []time.Duration
+	pushNow   func() time.Time // tests: the clock of the night hold
 	// The machine link (machines.go): the listener's addresses, the open
 	// link, and for tests the client certificate lifetime and renewal window.
 	machineAddrs []netip.AddrPort

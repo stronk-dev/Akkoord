@@ -46,6 +46,7 @@ func (s *server) releaseRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/releases/{id}/audio", s.auth(s.releaseAudio))
 	mux.Handle("GET /api/releases/{id}/cover", s.auth(s.releaseCoverImage))
 	mux.Handle("GET /api/releases/{id}/download", s.auth(s.releaseDownload))
+	s.followRoutes(mux) // following.go
 }
 
 const (
@@ -82,6 +83,9 @@ type releaseView struct {
 	State     string `json:"state,omitempty"`
 	Hidden    bool   `json:"hidden,omitempty"` // hidden by a moderator
 	Gone      bool   `json:"take_gone,omitempty"`
+	// Followed: on the release page for someone outside the band, whether
+	// they follow it (Volgen); absent for the band's own members.
+	Followed *bool `json:"followed,omitempty"`
 }
 
 // releaseCtx is one release with what the rules need.
@@ -345,6 +349,7 @@ func (s *server) postRelease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.releaseChanged(r, rec.ID)
+	s.tellFollowers(ctx, x, nil) // following.go
 	c, err := s.releaseContext(ctx, m, x, map[int64]string{m.Workspace.ID: m.Tier})
 	if err != nil {
 		serverErr(w, err)
@@ -392,6 +397,14 @@ func (s *server) putRelease(w http.ResponseWriter, r *http.Request) {
 		}
 		x.State = "withdrawn"
 	} else {
+		// Followers who could not hear it before and can now (a wider
+		// audience) hear of it once; other edits tell nobody.
+		before := s.releaseAudience(ctx, x)
+		defer func() {
+			if y, err := s.st.ReleaseByID(ctx, x.ID); err == nil {
+				s.tellFollowers(ctx, y, before)
+			}
+		}()
 		rec, err := s.st.Recording(ctx, m.Workspace.ID, x.Recording)
 		if err != nil || !rec.Published() {
 			s.st.WithdrawRelease(ctx, x.ID)
@@ -529,7 +542,13 @@ func (s *server) getRelease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b, _ := s.st.Band(r.Context(), c.x.Band)
-	writeJSON(w, http.StatusOK, s.releaseOut(r.Context(), c, b.Name))
+	v := s.releaseOut(r.Context(), c, b.Name)
+	if !store.Full(c.tier) { // Volgen on the page (following.go); private, no count
+		follows, _ := s.st.Follows(r.Context(), member(r).Account)
+		f := follows[c.x.Band]
+		v.Followed = &f
+	}
+	writeJSON(w, http.StatusOK, v)
 }
 
 func (s *server) releaseAudio(w http.ResponseWriter, r *http.Request) {
@@ -639,7 +658,8 @@ func (s *server) bandChannel(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"band": id, "name": b.Name, "releases": out, "lid": tier == store.TierLid})
+	follows, _ := s.st.Follows(ctx, m.Account)
+	writeJSON(w, http.StatusOK, map[string]any{"band": id, "name": b.Name, "releases": out, "lid": tier == store.TierLid, "followed": follows[id], "own": store.Full(tier)})
 }
 
 // adminReleaseCovers {on}: Covers uitbrengen binnen de server (Beheer →

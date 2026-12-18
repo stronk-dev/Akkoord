@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-18-volgen",
+    "date": "2026-12-18",
+    "title": "Volgen: hoor het als een band of muzikant iets uitbrengt",
+    "items": [
+      "Op de kaart van een andere band, op een uitgave en op een Muzikantkaart staat nu Volgen. Niemand ziet wie volgt, ook de band of muzikant zelf niet.",
+      "Brengt een band die je volgt iets uit wat jij mag horen, dan krijg je één melding per band per dag, hoeveel het er ook zijn. In de melding staat Niet meer volgen.",
+      "Kies onder Ik → Instellingen ‘Nieuw van wie je volgt’ voor meldingen op dit apparaat of per e-mail. Beide staan uit tot je ze aanzet; ’s nachts wacht een melding op dit apparaat tot 9:00. Een mail noemt alleen de band, nooit de titel of de toelichting.",
+      "Het weekoverzicht Deze week in de scene noemt ook wat er nieuw is van wie je volgt, met de titels. Een ingetrokken uitgave verdwijnt uit je meldingen."
+    ]
+  },
+  {
     "id": "2026-12-18-machines-een-pagina",
     "date": "2026-12-18",
     "title": "Beheer: Machines op één pagina, met Deze server als machine",

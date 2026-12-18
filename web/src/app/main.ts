@@ -55,6 +55,7 @@ import { initSearch } from './search.ts';
 import { initPills } from './takepills.ts';
 import { initBeheer, showBeheer } from './beheer.ts';
 import { initReport } from './report.ts';
+import { initVolgen } from './volgen.ts';
 import { showAanvraag } from './aanvraag.ts';
 import { showFanJoin } from './fanjoin.ts';
 import { showAvond } from './avond.ts';
@@ -382,6 +383,7 @@ initReclaims();
 initBeheer();
 initAbout();
 initReport();
+initVolgen(); // Volgen buttons anywhere (volgen.ts)
 // Nu speelt (the expanded mini player) and the player keys: last, so its key handler runs after every other.
 initNowPlaying();
 initSamen(route);

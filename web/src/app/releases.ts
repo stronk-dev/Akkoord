@@ -15,6 +15,7 @@ import { icon } from './icons.ts';
 import { previewHtml } from './preview.ts';
 import { reportButton } from './report.ts';
 import { uploadPicture } from './profile.ts';
+import { followButton } from './volgen.ts';
 
 export interface Release {
   id: number; band: number; band_name: string; title: string; note?: string; day: string;
@@ -22,6 +23,7 @@ export interface Release {
   audience: 'aanhang' | 'scene' | 'public'; updated?: boolean; page: string; mine?: boolean;
   recording?: number; take_name?: string; chosen?: string; own_work?: boolean; allow_download?: boolean;
   replies?: string; state?: 'live' | 'withdrawn'; hidden?: boolean; take_gone?: boolean;
+  followed?: boolean; // outside the band: whether you follow it (Volgen)
 }
 /** The take a release is made from. */
 export interface TakeRef { id: number; name: string; day: string; own_work?: boolean }
@@ -171,19 +173,20 @@ export async function showRelease(main: HTMLElement, band: number, id: number) {
         ${x.audio ? previewHtml(bp(x.audio), x.title, x.band_name, x.duration ?? 0, true) : ''}
         ${x.note ? `<p class="relnote" id="relNote">${esc(x.note)}</p>` : ''}
         <p class="row">${x.download ? `<a class="btn sm" href="${esc(bp(x.download))}" download>${icon('download')} Downloaden</a>` : ''}
+          ${x.followed !== undefined ? followButton('band', x.band, x.followed, x.band_name) : ''}
           ${x.mine ? `<a class="btn sm" href="/band#uitgaven">${icon('pencil')} Bewerken of intrekken</a>` : reportButton('release', x.id).replace('class="ctxi"', 'class="sm"')}</p>
       </div>
     </div>`;
 }
 
 /** Uitgaven on a band's page: what this viewer may see. Empty: nothing shown. */
-export async function bandReleases(el: HTMLElement, band: number): Promise<{ name: string } | null> {
+export async function bandReleases(el: HTMLElement, band: number): Promise<{ name: string; followed?: boolean; own?: boolean } | null> {
   css();
-  const r = await api<{ name: string; releases: Release[] }>('GET', `/api/directory/${band}/channel`, undefined, true);
+  const r = await api<{ name: string; releases: Release[]; followed?: boolean; own?: boolean }>('GET', `/api/directory/${band}/channel`, undefined, true);
   if (!r.ok) { el.innerHTML = ''; return null }
   el.innerHTML = r.j.releases.length ? `<h3>${icon('send')} Uitgaven</h3><ul class="rellist" id="tCardReleases">${r.j.releases.map(x => `<li data-release="${x.id}">${coverHtml(x, 48)}
       <span class="grow"><a class="relt" href="${esc(x.page)}">${esc(x.title)}</a><br><span class="small">${esc(longDay(x.day))}${x.updated ? ' · Bijgewerkt' : ''}</span></span></li>`).join('')}</ul>` : '';
-  return { name: r.j.name };
+  return { name: r.j.name, followed: r.j.followed, own: r.j.own };
 }
 
 // ---------- Band → Profiel → Uitgaven ----------
