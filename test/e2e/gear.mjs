@@ -38,6 +38,11 @@ try{
  await shots(b,'request',amp+' .gearAsk button');
  await b.click(amp+' .gearAsk button');
  check(await seen(b,move('cancel')),'request can be withdrawn');
+ await b.click(amp+' .gearAsk summary');
+ check(await b.ev(`return document.querySelector('${amp} .gearAsk button').disabled&&document.querySelector('${amp} form [role=status]').textContent.includes('aangevraagd')`),'duplicate request is flagged inline');
+ const later=new Date(board.today+'T12:00Z');later.setUTCDate(later.getUTCDate()+1);
+ await b.type(amp+' [name=from]',later.toISOString().slice(0,10));
+ check(await b.ev(`return !document.querySelector('${amp} .gearAsk button').disabled`),'a free day re-enables the request');
  await a.go('/vandaag');
  const task='#jdRequests a[href*="/band/spullen#spul-"]';
  check(await seen(a,task),'owner sees the request in Vandaag');

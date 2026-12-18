@@ -6,7 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
-- Migration 0086 adds band equipment, dated loans and revision history. Only full members may read or update `/api/gear`. Dates use the server's local calendar. No configuration or worker required.
+- Migration 0086 adds band equipment, dated loans and revision history. Only full members may read or update `/api/gear`. Dates use the server's local calendar. The band zip includes inventory and loans, and the account zip includes the member’s own entries. No configuration or worker required.
 
 ## v2026.12.18.2 (2026-12-18)
 

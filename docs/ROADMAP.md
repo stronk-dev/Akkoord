@@ -91,7 +91,7 @@ The demo also powers `walkthrough.mjs`. It checks Band and Ik initials, the sess
 ## Parked until there is a specific need
 
 - [Discovery items 8–10](DISCOVERY.md) cover the introductory *Kennismakingsjam* and blind jam, crew discovery via a *Vakkaart*, and federated discovery. A normal open jam and its private mutual follow-up already work. [Federation](FEDERATION.md) F1 registration and F2 cross-server spaces wait until after T3 and a fresh decision.
-- [Social §7](SOCIAL.md) also proposes event-specific helpers, gear loans and steward-run local scenes with venues. The existing Scene tab and shared room bookings cover different jobs. Anonymous public channels and public requests to join a band remain out. Rights and split sheets were removed.
+- Event helpers and loans inside a band are implemented. The [local Scene pilot](SOCIAL.md) is deferred until two bands volunteer. Existing pleinen and shared rooms do not grant stewardship. Anonymous public channels and public requests to join a band remain out. Rights and split sheets were removed.
 - Music ideas include more instrument-specific fingerings, bass lines, mandolin or banjo, fret-range controls, ear training and next-song suggestions. Establish demand first for simplified reading modes, separate solo-note controls, setlist scat sharing or simultaneous text editing. Public views must never receive lyrics.
 - Measure real-device input, stereo channels and interruption behaviour before choosing a mobile client. Keep Safari seek issues, faster Opus export, a bilingual pilot and a permanent-address change separate. See [Import](IMPORT.md) for current chart and alignment limits.
 

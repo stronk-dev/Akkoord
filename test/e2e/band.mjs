@@ -133,7 +133,7 @@ try {
     await B.ev(`return document.getElementById('bGallery')?.textContent`));
   check(await B.ev(`return [...document.querySelectorAll('#bGallery .mcard')].every(x=>x.querySelector('.badge')?.textContent==='nieuw')`), 'gallery: new members marked nieuw');
   check(await B.until(`return !!document.querySelector('#bGallery .mcard .ondot')`), 'gallery: online presence');
-  check(await B.ev(`return document.querySelector('#bTabs a.on')?.dataset.tab==='profiel'&&[...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()==='profiel,leden,pot,podium,instellingen'`), 'band: five tabs, Profiel / Leden / Pot / Podium / Bandinstellingen', await B.ev(`return [...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()`));
+  check(await B.ev(`return document.querySelector('#bTabs a.on')?.dataset.tab==='profiel'&&[...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()==='profiel,leden,pot,podium,spullen,instellingen'`), 'band: six tabs, Profiel / Leden / Pot / Podium / Spullen / Bandinstellingen', await B.ev(`return [...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()`));
   // The band tabs (16 Dec): never cut off. At each width every tab is wholly inside the bar, or the bar
   // scrolls (fading at the edge that has more) with the current tab in view; no tab is wider than its label.
   const tabsFit = w => B.ev(`await new Promise(r=>setTimeout(r,250));const n=document.getElementById('bTabs'),nb=n.getBoundingClientRect(),as=[...n.querySelectorAll('a')];
@@ -143,11 +143,11 @@ try {
     return {w:${w},bar:Math.round(nb.width),scroll,clipped,outside,onIn:on.left>=nb.left-1&&on.right<=nb.right+1,fade:!scroll||n.classList.contains('fade-r')||n.classList.contains('fade-l'),page:document.documentElement.scrollWidth<=innerWidth}`);
   for (const [w, h] of [[320, 640], [390, 844], [768, 1024], [1366, 860]]) {
     await B.size(w, h);
-    for (const t of ['/band/instellingen', '/band']) {
+    for (const t of ['/band/instellingen', '/band/spullen', '/band']) {
       await B.go(t);
       const f = await tabsFit(w);
-      check(f && !f.clipped.length && !f.outside.length && f.onIn && f.fade && f.page, `band tabs: five tabs, none cut off at ${w}px (${t})`, f);
-      if (process.env.E2E_SHOTS && (w === 390 || w === 1366)) await B.shot(`${process.env.E2E_SHOTS}/bandtabs-${w}${t === '/band' ? '' : '-instellingen'}.png`);
+      check(f && !f.clipped.length && !f.outside.length && f.onIn && f.fade && f.page, `band tabs: six tabs, none cut off at ${w}px (${t})`, f);
+      if (process.env.E2E_SHOTS && (w === 390 || w === 1366)) await B.shot(`${process.env.E2E_SHOTS}/bandtabs-${w}${t === '/band' ? '' : '-' + t.split('/').pop()}.png`);
     }
   }
   check(await B.ev(`const a=document.querySelector('#bTabs a[data-tab=instellingen]');return a.getAttribute('aria-label')==='Bandinstellingen'&&getComputedStyle(a.querySelector('.tlong')).display!=='none'`), 'band tabs: Bandinstellingen in full on a wide screen');
