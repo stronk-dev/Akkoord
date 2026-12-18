@@ -294,7 +294,7 @@ try {
         if(data.ids)return Response.json({results:[{...song,source:'Spotify',spotify:'https://open.spotify.com/track/0123456789012345678901',via:'isrc',match:'waarschijnlijk'},{...song,source:'YouTube',youtube:'https://www.youtube.com/watch?v=abcdefghijk',via:'musicbrainz',match:'waarschijnlijk'}]});
         return Response.json({results:[{...song,isrc:'NLAAA2500123'},{...song,title:'Fietspad (live)',duration:103}]});
       }
-      if(url==='/api/catalogue/search')return Response.json({results:[],charts:[{source:'Chordonomicon',id:'review',license:'CC BY-NC 4.0',chords:['Am','D','G']}]});
+      if(url==='/api/catalogue/search')return Response.json({results:[],charts:[{source:'Chordonomicon',id:'review',license:'CC BY-NC 4.0',chords:['Am','D','G'],via:'spotify',match:'zeker'}]});
       if(String(url).includes('lrclib.net'))return Response.json([]);
       return orig(url,opt)
     }`);
@@ -329,7 +329,14 @@ try {
   await a.click('#imFind');
   await a.until(`return document.querySelector('#imHits button')`);
   await a.click('#imHits button');
-  check(await a.until(`const v=document.querySelector('#imBody').value;return v.includes('Chord source: Chordonomicon')&&v.includes('Am  D  G')&&!v.includes('Line times:')`),'a Spotify-matched chart is separate, credited and has no invented clock');
+  check(await a.until(`const v=document.querySelector('#imBody').value;return v.includes('Chord source: Chordonomicon')&&v.includes('[Schema]'+String.fromCharCode(10)+'Am   D   G')&&!v.includes('Line times:')`),'a Spotify-matched chart becomes chord-only sections, credited, with no invented clock');
+  check(await a.ev(`return document.getElementById('imHint').textContent.includes('Zeker, via de Spotify-link')`),'the preview says how the chart was matched');
+  await a.click('#imBack');
+  // Akkoorden zoeken also asks the server's chord catalogue, by title and artist.
+  await a.click('#imChordFind');
+  check(await a.until(`return !!document.querySelector('#imChordHits [data-catalogue] button')`),'chord search lists the catalogue charts with their match');
+  await a.click('#imChordHits [data-catalogue] button');
+  check(await a.until(`const v=document.querySelector('#imBody').value;return document.querySelector('#imMode').value==='catalogue'&&v.includes('Chord source: Chordonomicon · review')`),'a catalogue chart opens the preview before anything is saved');
   await a.click('#imBack');
   await a.ev(`findCalls.length=0`);
   await a.type('#lpUrl','https://open.spotify.com/track/0123456789012345678901?si=discard-me');

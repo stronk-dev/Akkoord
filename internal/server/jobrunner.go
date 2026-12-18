@@ -44,9 +44,6 @@ func newJobRunner(s *server) *jobRunner {
 			kinds = append(kinds, "probe")
 		}
 	}
-	if s.media != nil {
-		kinds = append(kinds, "mclean") // HEIC blanking is pure Go
-	}
 	if s.mediaFF() {
 		kinds = append(kinds, "mprep", "mstream")
 	}
@@ -180,15 +177,13 @@ func (j *jobRunner) work() {
 		if j == j.s.transfers && time.Now().After(nextSweep) {
 			nextSweep = time.Now().Add(time.Minute)
 			j.place(0)
-			j.placeMedia(0)
 			j.s.cleanRetired(j.ctx)
 			j.s.cleanRetiredParts(j.ctx, true)
-			j.s.cleanRetiredMedia(j.ctx)
 		}
 		if j == j.s.jobs {
 			j.s.refreshFeatures(j.ctx)
 		}
-		if j == j.s.jobs && j.s.alignRuns() {
+		if j == j.s.jobs && j.s.ffEnabled() {
 			more, err := j.s.st.PrepareAlignmentJobs(j.ctx)
 			if err != nil && j.ctx.Err() == nil {
 				slog.Error("schedule alignment", "err", err)
@@ -210,7 +205,8 @@ func (j *jobRunner) work() {
 			delay = 30 * time.Second
 			var at sql.NullInt64
 			if j.s.st.DB.QueryRowContext(j.ctx, `SELECT min(CASE WHEN state='leased' THEN lease_until ELSE not_before END)
- FROM jobs WHERE state IN ('queued','leased') AND (state='leased' OR not_before>?)`, time.Now().UnixMilli()).Scan(&at) == nil && at.Valid {
+ FROM jobs WHERE state IN ('queued','leased') AND (state='leased' OR not_before>?)
+ AND (?2=0 OR kind!='parts' OR workspace_id=?2)`, time.Now().UnixMilli(), j.s.st.PartsWorkspace).Scan(&at) == nil && at.Valid {
 				delay = min(delay, max(100*time.Millisecond, time.Until(time.UnixMilli(at.Int64))))
 			}
 		} else if j.ctx.Err() == nil {
@@ -254,8 +250,6 @@ func (j *jobRunner) execute(c store.Job) {
 	var proposed bool
 	if alignment {
 		proposed, err = j.s.runAlignment(ctx, c)
-	} else if q.Kind == "storage" && q.media != 0 {
-		err = j.s.runMediaStorage(ctx, q)
 	} else if q.Kind == "storage" {
 		err = j.s.runStorage(ctx, q)
 	} else if q.Kind == "parts" {
@@ -342,9 +336,7 @@ func (j *jobRunner) execute(c store.Job) {
 	}
 	if q.Kind == "storage" {
 		// A part bundle can be published between the last check and Complete.
-		if err == nil && q.media != 0 {
-			j.placeMedia(q.media)
-		} else if err == nil {
+		if err == nil {
 			j.place(q.Recording)
 		}
 		return

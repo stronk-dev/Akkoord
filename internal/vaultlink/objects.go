@@ -7,39 +7,8 @@ import (
 	"strings"
 )
 
-// Objects is one object pool of a machine: recordings ("") or backups.
-type Objects struct {
-	h    *Hub
-	pool string
-}
-
-// Backups is the machine's database backups pool.
-func (h *Hub) Backups() Objects { return Objects{h, PoolBackups} }
-
-func (h *Hub) recordings() Objects { return Objects{h, ""} }
-
 func (h *Hub) Stat(ctx context.Context, key string) (int64, error) {
-	return h.recordings().Stat(ctx, key)
-}
-func (h *Hub) List(ctx context.Context) ([]string, error) { return h.recordings().List(ctx) }
-func (h *Hub) Put(ctx context.Context, key string, src io.Reader, size int64, sum string) error {
-	return h.recordings().Put(ctx, key, src, size, sum)
-}
-func (h *Hub) Delete(ctx context.Context, key string) error { return h.recordings().Delete(ctx, key) }
-func (h *Hub) Get(ctx context.Context, key string) (io.ReadSeekCloser, error) {
-	return h.recordings().Get(ctx, key)
-}
-func (h *Hub) inventory(ctx context.Context, stages bool) ([]string, error) {
-	return h.recordings().inventory(ctx, stages)
-}
-
-func (o Objects) call(ctx context.Context, lane string, f frame) (frame, error) {
-	f.Pool = o.pool
-	return o.h.call(ctx, lane, f)
-}
-
-func (o Objects) Stat(ctx context.Context, key string) (int64, error) {
-	v, err := o.call(ctx, listen, frame{Op: "stat", Key: key})
+	v, err := h.call(ctx, listen, frame{Op: "stat", Key: key})
 	if err != nil {
 		return 0, err
 	}
@@ -48,11 +17,11 @@ func (o Objects) Stat(ctx context.Context, key string) (int64, error) {
 	}
 	return v.Size, nil
 }
-func (o Objects) List(ctx context.Context) ([]string, error) {
-	return o.inventory(ctx, false)
+func (h *Hub) List(ctx context.Context) ([]string, error) {
+	return h.inventory(ctx, false)
 }
-func (o Objects) inventory(ctx context.Context, stages bool) ([]string, error) {
-	v, err := o.call(ctx, control, frame{Op: "list", Stages: stages})
+func (h *Hub) inventory(ctx context.Context, stages bool) ([]string, error) {
+	v, err := h.call(ctx, control, frame{Op: "list", Stages: stages})
 	if err != nil {
 		return nil, err
 	}
@@ -76,12 +45,12 @@ func (o Objects) inventory(ctx context.Context, stages bool) ([]string, error) {
 	}
 	return keys, nil
 }
-func (o Objects) Put(ctx context.Context, key string, src io.Reader, size int64, sum string) error {
+func (h *Hub) Put(ctx context.Context, key string, src io.Reader, size int64, sum string) error {
 	if !validSum.MatchString(sum) || size < 1 || size > 1<<40 {
 		return os.ErrInvalid
 	}
 	f := frame{Op: "begin", Key: key, Size: size, Digest: sum}
-	resp, err := o.call(ctx, bulk, f)
+	resp, err := h.call(ctx, bulk, f)
 	if err != nil {
 		return err
 	}
@@ -113,7 +82,7 @@ func (o Objects) Put(ctx context.Context, key string, src io.Reader, size int64,
 		if _, err = io.ReadFull(src, buf); err != nil {
 			return err
 		}
-		ack, e := o.call(ctx, bulk, frame{Op: "write", Key: key, Offset: off, Data: buf})
+		ack, e := h.call(ctx, bulk, frame{Op: "write", Key: key, Offset: off, Data: buf})
 		if e != nil {
 			return e
 		}
@@ -123,7 +92,7 @@ func (o Objects) Put(ctx context.Context, key string, src io.Reader, size int64,
 		}
 	}
 	f.Op = "commit"
-	receipt, err := o.call(ctx, bulk, f)
+	receipt, err := h.call(ctx, bulk, f)
 	if err != nil {
 		return err
 	}
@@ -132,24 +101,24 @@ func (o Objects) Put(ctx context.Context, key string, src io.Reader, size int64,
 	}
 	return nil
 }
-func (o Objects) Delete(ctx context.Context, key string) error {
-	_, err := o.call(ctx, bulk, frame{Op: "delete", Key: key})
+func (h *Hub) Delete(ctx context.Context, key string) error {
+	_, err := h.call(ctx, bulk, frame{Op: "delete", Key: key})
 	if os.IsNotExist(err) {
 		return nil
 	}
 	return err
 }
-func (o Objects) Get(ctx context.Context, key string) (io.ReadSeekCloser, error) {
-	size, err := o.Stat(ctx, key)
+func (h *Hub) Get(ctx context.Context, key string) (io.ReadSeekCloser, error) {
+	size, err := h.Stat(ctx, key)
 	if err != nil {
 		return nil, err
 	}
-	return &reader{ctx: ctx, h: &o, key: key, size: size}, nil
+	return &reader{ctx: ctx, h: h, key: key, size: size}, nil
 }
 
 type reader struct {
 	ctx       context.Context
-	h         *Objects
+	h         *Hub
 	key       string
 	pos, size int64
 }

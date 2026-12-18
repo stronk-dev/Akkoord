@@ -147,17 +147,12 @@ func (l *machineLink) dropHub(id string) {
 	}
 }
 
-// holdsData: the duties include a data class served over the objects lane.
-func holdsData(ds []string) bool {
-	return slices.Contains(ds, "class:recordings") || slices.Contains(ds, "class:catalogue") || slices.Contains(ds, "class:backups")
-}
-
 // objects serves the objects and catalogue lanes of machine m, which must
-// hold recordings, backups or the catalogue.
+// hold recordings or the catalogue.
 func (l *machineLink) objects(w http.ResponseWriter, r *http.Request, m store.Machine) {
 	ds := l.s.duties()[m.ID]
 	holds := slices.Contains(ds, "class:recordings")
-	if !holdsData(ds) {
+	if !holds && !slices.Contains(ds, "class:catalogue") {
 		l.dropHub(m.ID)
 		writeErr(w, http.StatusForbidden, "no storage duty")
 		return
@@ -218,10 +213,9 @@ func (s *server) release(id string) {
 	}
 }
 
-// controlDuties is what the control reply carries: the duties, the vault
-// id when the machine holds recordings and the backup id when it holds
-// database backups.
-func (s *server) controlDuties(id string) ([]string, string, string) {
+// controlDuties is what the control reply carries: the duties, and the
+// vault id when the machine holds recordings.
+func (s *server) controlDuties(id string) ([]string, string) {
 	ds := slices.Clone(s.duties()[id])
 	if ds == nil {
 		ds = []string{}
@@ -230,11 +224,7 @@ func (s *server) controlDuties(id string) ([]string, string, string) {
 	if slices.Contains(ds, "class:recordings") && s.vault != nil && s.vault.storage != nil {
 		vault = s.vault.cfg.ID
 	}
-	backups := ""
-	if slices.Contains(ds, "class:backups") {
-		backups = s.backupPoolID()
-	}
-	return ds, vault, backups
+	return ds, vault
 }
 
 // ---------- Beheer ----------
@@ -268,7 +258,6 @@ func (s *server) adminMachineDuty(w http.ResponseWriter, r *http.Request) {
 		Subject string `json:"subject"`
 		On      bool   `json:"on"`
 		Rev     int64  `json:"rev"`
-		Confirm bool   `json:"confirm"`
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -282,33 +271,7 @@ func (s *server) adminMachineDuty(w http.ResponseWriter, r *http.Request) {
 	if in.Rev == 0 {
 		in.Rev = -1
 	}
-	kind, isJob := strings.CutPrefix(in.Subject, "job:")
-	if m.Transport == "builtin" {
-		// Deze server: data stays put until it is moved (Verplaatsen), and
-		// the fixed kinds always run here.
-		if _, fixed := fixedKinds[kind]; !isJob || fixed {
-			writeJSON(w, http.StatusConflict, map[string]any{"error": "this always stays on this server", "reason": "fixed"})
-			return
-		}
-		if in.On && !s.appCan(kind) {
-			writeJSON(w, http.StatusConflict, map[string]any{"error": "this server cannot do that", "reason": "offer"})
-			return
-		}
-		// Unticking this server leaves the kind to machines only: when none
-		// can take it now, the jobs wait, so ask first.
-		if !in.On && !in.Confirm && !slices.Contains(s.remoteKinds(), kind) && slices.Contains(s.duties()[m.ID], in.Subject) {
-			others := 0
-			for id, ds := range s.duties() {
-				if id != m.ID && slices.Contains(ds, in.Subject) {
-					others++
-				}
-			}
-			if others > 0 {
-				writeJSON(w, http.StatusConflict, map[string]any{"error": "no machine can take this kind now", "reason": "confirm"})
-				return
-			}
-		}
-	} else if in.On && !OffersDuty(m.Offers, in.Subject) {
+	if in.On && !OffersDuty(m.Offers, in.Subject) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "this machine does not offer that", "reason": "offer"})
 		return
 	}
@@ -334,16 +297,13 @@ func (s *server) adminMachineDuty(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, store.ErrDutyInUse):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "reason": "in_use"})
 		return
-	case errors.Is(err, store.ErrDutyLast):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "reason": "last"})
-		return
 	case err != nil:
 		adminErr(w, err)
 		return
 	}
 	s.placementChanged()
 	if !in.On && strings.HasPrefix(in.Subject, "class:") {
-		if ds := s.duties()[m.ID]; !holdsData(ds) {
+		if ds := s.duties()[m.ID]; !slices.Contains(ds, "class:recordings") && !slices.Contains(ds, "class:catalogue") {
 			s.machines.dropHub(m.ID)
 		}
 	}

@@ -9,6 +9,11 @@ export interface Hit {
 }
 export interface Progression {
   id:string; source:string; artist:string; title:string; spotify?:string; chords:string[]; license:string;
+  /** The chart's own sections (Chordonomicon's <verse_1>), when it has them. */
+  parts?:{kind:string;n:number;chords:string[]}[];
+  /** How it was matched: spotify (own link), musicbrainz, spotify-search, title. */
+  via?:string;
+  match?:'zeker'|'waarschijnlijk'|'twijfel';
 }
 /** A picked recording, the chord charts for it and the id lookup's suggestions. */
 export interface Selection {hit:Hit; progressions:Progression[]; found?:{results:Hit[];warnings?:string[]}}

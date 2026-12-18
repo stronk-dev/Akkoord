@@ -63,6 +63,8 @@ const DefaultStall = 15 * time.Minute
 
 var datasets = []string{"musicbrainz", "chordonomicon", "choco"}
 
+const chordonomiconFormat = "parts"
+
 func (m Manager) now() time.Time {
 	if m.Now != nil {
 		return m.Now()
@@ -207,6 +209,11 @@ func (m Manager) job(ctx context.Context, c Config, id string, force bool) error
 	scope := ""
 	if id == "musicbrainz" {
 		scope = c.Scope
+	}
+	if id == "chordonomicon" {
+		// The index format: an index built before part tags were kept
+		// rebuilds once from the same pinned release.
+		scope = chordonomiconFormat
 	}
 	cadence := 30 * 24 * time.Hour
 	if c.Cadence == "weekly" {

@@ -5,11 +5,9 @@
 // with the real ffmpeg enrolls with a CLI code, gets those duties from the
 // CLI (as make machine does) and claims the jobs over the machine link. A
 // private round's results reach only its uploader; published takes reach
-// the band. With more duties the same machine prepares an uploaded video
-// (its location removed here first) and makes its playback copy, and
-// decodes the alignment envelope of a chapter linked to a song (M16).
+// the band.
 // usage: node test/e2e/workerjobs.mjs <base> <invite Anna> <invite Bas> <akkoord binary> <db>
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
@@ -26,13 +24,13 @@ try {
   state = mkdtempSync(join(tmpdir(), 'akkoord-e2e-worker-'));
   const { code } = JSON.parse(cli('code', '-name', 'verwerker', '-json'));
   worker = spawn(bin, ['machine', '-state', join(state, 'state'), '-join', join(state, 'join'), '-devices', 'cpu',
-    '-kinds', 'peaks,proxy,short,chapter,publish,mprep,mstream,align', '-models', 'none', '-ffmpeg', ff],
+    '-kinds', 'peaks,proxy,short,chapter,publish', '-models', 'none', '-ffmpeg', ff],
     { env: { ...process.env, AKKOORD_MACHINE_CODE: code }, stdio: ['ignore', 'inherit', 'inherit'] });
   let fresh = false;
   for (let i = 0; i < 80 && !fresh; i++) { fresh = JSON.parse(cli('list', '-json')).some(m => m.name === 'verwerker' && m.fresh); if (!fresh) await sleep(250) }
   check(fresh, 'the processing machine enrolled and reports in');
   // Nothing runs on it before the operator gives it duties.
-  check(sql(`SELECT count(*) FROM placement_machines WHERE machine_id<>'app'`) === '0', 'a new machine has no duties');
+  check(sql(`SELECT count(*) FROM placement_machines`) === '0', 'a new machine has no duties');
   cli('duty', '-name', 'verwerker', '-add', 'job:peaks,job:proxy,job:short,job:chapter,job:publish');
   const mid = sql(`SELECT id FROM machines WHERE name='verwerker'`);
 
@@ -77,7 +75,7 @@ try {
   check(Array.isArray(jobs) && jobs.filter(j => j.kind === 'peaks' || j.kind === 'proxy').every(j => j.runner === 'machine:verwerker') && !JSON.stringify(jobs).includes('Prive') && !JSON.stringify(jobs).includes(mid),
     'admin rows name the machine and no title', jobs);
   const pl = await A.ev(`return (await fetch('/api/admin/job-placement')).json()`);
-  check(pl.kinds.find(k => k.kind === 'peaks')?.mode === 'auto' && pl.kinds.find(k => k.kind === 'peaks')?.machines?.filter(m => m !== 'app').join() === mid &&
+  check(pl.kinds.find(k => k.kind === 'peaks')?.mode === 'auto' && pl.kinds.find(k => k.kind === 'peaks')?.machines?.join() === mid &&
     pl.names?.[mid] === 'verwerker' && pl.worker.join() === 'peaks,proxy,short,chapter,publish', 'placement: a duty makes the kind automatic on that machine, else here', pl);
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await A.size(w, h);
@@ -86,14 +84,13 @@ try {
     check(await A.until(`const j=document.getElementById('admJobs');return j&&[...j.querySelectorAll('.admjob [data-runner]')].some(e=>e.textContent==='verwerker')`, 10000), 'Beheer → Verwerking names the machine at ' + w);
     check(await A.ev(`return [...document.querySelectorAll('#admJobs .admjob b')].every(b=>b.title.length>10)`), 'job rows carry an explanation as tooltip at ' + w);
     if (process.env.E2E_SHOTS) await A.shot(process.env.E2E_SHOTS + '/workerjobs-jobs-' + w + '.png');
-    await A.go('/beheer?tab=machines');
-    const vcard = `#admMachineCards [data-machine="${mid}"]`, app = '#admMachineCards [data-machine=app]';
-    check(await A.until(`return [...document.querySelectorAll('${vcard} [data-duty^="job:"]')].filter(c=>c.checked).length===5&&
-      ['peaks','proxy','short','chapter','publish'].every(k=>document.querySelector('${app} [data-row="job:'+k+'"] select[data-reserve]'))`, 10000),
-      'Machines: verwerker makes the five kinds, Deze server is reserve for each, at ' + w);
-    check(await A.ev(`return [...document.querySelectorAll('#admMachineCards select,#admMachineCards [data-duty]')].every(e=>{const r=e.getBoundingClientRect();return !r.width||r.right<=innerWidth+1&&r.left>=0})`), 'the checklists fit at ' + w);
-    check(await A.ev(`return document.querySelector('${app} [data-row="job:probe"] [data-why]')?.textContent.includes('altijd eerst hier binnenkomt')&&document.querySelector('${app} [data-row="job:probe"] input').disabled&&
-      !document.querySelector('${vcard} [data-row="job:probe"]')`), 'a kind that stays on Deze server says why, and is not offered on the machine, at ' + w);
+    await A.go('/beheer?tab=machines&focus=admRuns');
+    check(await A.until(`const j=document.getElementById('admRuns');return j&&j.querySelector('[data-worker-kinds]')?.textContent.includes('Golfvorm')&&
+      document.querySelector('#admCompute')?.textContent.includes('Golfvorm maken')&&j.querySelector('[data-kind=peaks] [data-on]')?.textContent.includes('verwerker')&&
+      [...document.querySelectorAll('#admLinked [data-duties] [data-duty]')].filter(c=>c.checked).length===5`, 10000), 'Machines → Wat draait waar, the cards and the machine\'s duties at ' + w);
+    check(await A.ev(`return [...document.querySelectorAll('#admPlacement .admplace select')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0})`), 'placement controls fit at ' + w);
+    check(await A.ev(`const h=document.querySelector('#admPlacement [data-kind=peaks] [data-help]');const r=h?.getBoundingClientRect();return !!h&&h.textContent.includes('golfvorm')&&r.width>0&&r.right<=innerWidth+1`), 'each kind explains what it makes at ' + w);
+    check(await A.ev(`const r=document.querySelector('#admPlacement [data-kind=probe]');return !r.querySelector('select')&&r.querySelector('[data-stay]')?.textContent.includes('waar het bestand binnenkomt')&&!!document.querySelector('#admPlacement [data-kind=peaks] select[data-mode]')&&['short','chapter','publish'].every(k=>!!document.querySelector('#admPlacement [data-kind='+k+'] select[data-mode]'))`), 'only kinds the worker can take offer a choice, renders included, at ' + w);
     check(await A.ev(`return [...document.querySelectorAll('#admJobs .admjob b')].every(b=>b.title.length>10)`), 'job rows carry an explanation as tooltip at ' + w);
     if (process.env.E2E_SHOTS) await A.shot(process.env.E2E_SHOTS + '/workerjobs-beheer-' + w + '.png');
   }
@@ -127,48 +124,11 @@ try {
   check(await B.ev(`return window.__jobs.every(e=>!/recordings\\/1(\\/|$)/.test(e.path||''))`), 'Bas got no job events of the private round', await B.ev(`return window.__jobs`));
   if (process.env.E2E_SHOTS) { await A.size(1440, 900); await A.go('/opnames/1'); await sleep(800); await A.shot(process.env.E2E_SHOTS + '/workerjobs-renders-1440.png'); await A.size(390, 844); await A.shot(process.env.E2E_SHOTS + '/workerjobs-renders-390.png') }
 
-  // Video and timing on the machine: the app has no ffmpeg at all.
-  cli('duty', '-name', 'verwerker', '-add', 'job:mprep,job:mstream,job:align');
-  check(await A.until(`const p=await (await fetch('/api/admin/job-placement')).json();return ['mprep','mstream','align'].every(k=>p.worker.includes(k))`, 30000),
-    'the machine offers video preparation, video copies and timing', await A.ev(`return (await fetch('/api/admin/job-placement')).json()`));
-  const vtmp = mkdtempSync(join(tmpdir(), 'akkoord-e2e-clip-'));
-  // H.264 4:4:4 does not play everywhere: it needs a playback copy.
-  execFileSync(ff, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=25:duration=2', '-f', 'lavfi', '-i', 'sine=duration=2',
-    '-c:v', 'libx264', '-pix_fmt', 'yuv444p', '-c:a', 'aac', '-shortest', '-metadata', 'location=+52.0907+005.1214/', '-y', join(vtmp, 'clip.mp4')]);
-  const clip = readFileSync(join(vtmp, 'clip.mp4')).toString('base64');
-  rmSync(vtmp, { recursive: true, force: true });
-  const vid = await A.ev(`const b=Uint8Array.from(atob(${JSON.stringify(clip)}),c=>c.charCodeAt(0));const headers={'X-Akkoord':'1','Content-Type':'application/json'};
-    const it=await (await fetch('/api/media',{method:'POST',headers,body:JSON.stringify({night:'n2026-12-12_avond_0',name:'clip.mp4',size:b.length,client_key:'clip'})})).json();
-    if(!it.id)return 0;
-    if(!(await fetch('/api/media/'+it.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b})).ok)return 0;
-    const done=await (await fetch('/api/media/'+it.id+'/complete',{method:'POST',headers})).json();return done.state==='processing'?it.id:-1`);
-  check(vid > 0, 'a video uploaded and waits for processing', vid);
-  check(await A.until(`const it=await (await fetch('/api/media/${vid}')).json();return it.state==='ready'&&it.stream==='copy'&&it.poster`, 90000),
-    'the machine prepared the video and made its playback copy', sql(`SELECT kind,state,runner_id,reason FROM jobs WHERE media_id=${vid}`));
-  check(sql(`SELECT group_concat(kind||':'||runner_id,',') FROM (SELECT * FROM jobs WHERE media_id=${vid} AND state='done' ORDER BY kind)`) === `mprep:${mid},mstream:${mid}`,
-    'both ran on the machine', sql(`SELECT kind,runner_id,state FROM jobs WHERE media_id=${vid}`));
-  check(await A.ev(`const r=await fetch('/api/media/${vid}/file?v=s',{headers:{Range:'bytes=0-15'}});return r.status===206&&new TextDecoder().decode(new Uint8Array(await r.arrayBuffer())).includes('ftyp')`),
-    'the playback copy is served');
-  const song = await A.ev(`const r=await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:'Title: Maanlicht\\n[Vers]\\nOnder de maan\\n'})});return (await r.json()).id`);
-  const linked = await A.ev(`const headers={'X-Akkoord':'1','Content-Type':'application/json'};const r=await (await fetch('/api/recordings/1')).json();
-    const chapters=r.chapters.map((c,i)=>i===0?{...c,song:${song}}:c);
-    return (await fetch('/api/recordings/1',{method:'PUT',headers,body:JSON.stringify({name:r.name,day:r.day,state:r.state,rev:r.rev,chapters,skips:r.skips})})).ok`);
-  check(linked, 'a chapter of the round is linked to a song');
-  check(await (async () => {
-    for (let i = 0; i < 300; i++) {
-      if (sql(`SELECT count(*) FROM jobs WHERE kind='align' AND state='done' AND runner_id='${mid}'`) === '1') return true;
-      await sleep(200);
-    }
-    return false;
-  })(), 'the machine decoded the timing envelope', sql(`SELECT kind,state,runner_id,reason FROM jobs WHERE kind LIKE 'align%'`));
-
-  // Unticking proxy on the machine's card hands it back to this server alone.
-  await A.size(1440, 900);
-  await A.go('/beheer?tab=machines');
-  await A.until(`return !!document.querySelector('#admMachineCards [data-machine="${mid}"] [data-duty="job:proxy"]:checked')`, 10000);
-  await A.click(`#admMachineCards [data-machine="${mid}"] [data-duty="job:proxy"]`);
+  // Changing a kind saves with its revision (back on Machines after the screenshots).
+  if (process.env.E2E_SHOTS) { await A.size(1440, 900); await A.go('/beheer?tab=machines&focus=admRuns'); await A.until(`return !!document.querySelector('#admPlacement [data-kind=proxy] [data-mode]')`, 10000) }
+  await A.ev(`const s=document.querySelector('#admPlacement [data-kind=proxy] [data-mode]');s.value='app';s.dispatchEvent(new Event('change'))`);
   check(await A.until(`return (await (await fetch('/api/admin/job-placement')).json()).kinds.find(k=>k.kind==='proxy').mode==='app'`), 'listening copy moved to this server');
-  check(await A.ev(`return (await fetch('/api/admin/job-placement/proxy',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({fallback_s:60,rev:1})})).status===409`), 'a stale revision is refused');
+  check(await A.ev(`return (await fetch('/api/admin/job-placement/proxy',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({mode:'auto',fallback_s:60,rev:1})})).status===409`), 'a stale revision is refused');
   check(await B.ev(`return (await fetch('/api/admin/job-placement')).status===404`), 'a member cannot read placement');
 } catch (e) { finish(e) } finally {
   worker?.kill('SIGTERM');

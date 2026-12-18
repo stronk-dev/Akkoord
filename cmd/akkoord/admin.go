@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -23,16 +22,6 @@ Admins:
   list [-q TEXT] [-admins]      accounts with their names and bands (find an id here)
   grant -account N              make an account admin
   revoke -account N             take it away (never the last admin)
-Hand-over to another operator (SELFHOST.md, Handing the server over; Beheer → Server → Overdragen of stoppen):
-  handover-check                what a next operator needs: a second admin, who runs it, the privacy text
-                                (the backup and -public-url are checked in Beheer)
-  export-settings               the server's settings as JSON on stdout, without secrets
-  handover -account N -from M   make N admin and take it from M (N first: never without an admin)
-Stopping the server (every band sees the notice; read-only from the first date, closed after the last day):
-  shutdown                      the plan, if any
-  shutdown -readonly YYYY-MM-DD -final YYYY-MM-DD -message TEXT
-                                plan or change it (reminders to download go out again)
-  shutdown -cancel [-force]     cancel it until the last day has passed; -force also after, to reopen
 Long-unused accounts (Beheer → Mensen → Lang niet gebruikt; nothing goes on its own):
   inactive [-months N]          accounts unused for the threshold (or N months, 3–120), longest unused first
   delete-inactive -account N -confirm verwijderen
@@ -61,13 +50,11 @@ Optional local music catalogue:
 Machines (Beheer → Machines; the app needs -machines-listen):
   machine code -name NAME [-ttl 30m] [-json]   a single-use join code (at most 24h); shown once
   machine list [-json]          enrolled machines: state, version, last contact, offers, duties
-  machine duty -name NAME [-add D,…] [-remove D,…]   duties: class:recordings, class:catalogue, class:backups, job:parts, job:peaks, …
+  machine duty -name NAME [-add D,…] [-remove D,…]   duties: class:recordings, class:catalogue, job:parts, job:peaks, …
   machine pause NAME|ID         no new work for it (duties stay); this server takes over after the fallback delay
   machine resume NAME|ID        give it work again
   machine revoke -name NAME|ID  takes its access away at once; a new code is the only way back
   machine source -name NAME|ID -from ADDR|PREFIX|any   where it may dial from
-Database backups (on the machine with the duty class:backups; akkoord admin backup help):
-  backup list | run | restore -to DIR [-snapshot KEY] | restore -from FILE -key PATH -to DIR | policy
 Storage:
   check-recordings -data PATH -recordings DIR
                                 compare local files and known checksums, read only
@@ -109,9 +96,6 @@ func admin(args []string) error {
 	}
 	if cmd == "machine" {
 		return adminMachine(args[1:])
-	}
-	if cmd == "backup" {
-		return adminBackup(args[1:])
 	}
 	if cmd == "refresh-index" {
 		return refreshIndex(args[1:])
@@ -165,11 +149,6 @@ func admin(args []string) error {
 	ref := fs.String("ref", "", "invite link ref")
 	rejectInv := fs.Bool("reject", false, "delete the held invite instead")
 	off := fs.Bool("off", false, "mediator: take the role away")
-	from := fs.Int64("from", 0, "handover: the admin account that hands over")
-	readonlyDay := fs.String("readonly", "", "shutdown: every band read-only from this day (YYYY-MM-DD)")
-	finalDay := fs.String("final", "", "shutdown: the last day (YYYY-MM-DD); closed after it")
-	cancel := fs.Bool("cancel", false, "shutdown: cancel it")
-	force := fs.Bool("force", false, "shutdown -cancel: also after the last day (reopens the server)")
 	fs.Parse(args[1:])
 	// Words and flags may mix ("set push off -data x.db"): keep the words, parse the rest.
 	var words []string
@@ -240,12 +219,6 @@ func admin(args []string) error {
 			fmt.Fprintf(tw, "pause %s\t%s\t%s\n", p, map[bool]string{true: "ON", false: "off"}[x.On], x.Message)
 		}
 		fmt.Fprintf(tw, "access\t%s\t\nbands per week\t%d\t\nproof of work\t%d bits\t\npush\t%s\t\nlong unused after\t%d months\t\n", c.Access, c.BandsPerWeek, c.PowBits, map[bool]string{true: "on", false: "off"}[c.Push], c.InactiveMonths)
-		if n := len(st.Admins(ctx)); n < 2 {
-			fmt.Fprintf(tw, "admins\t%d\tname a second one: akkoord admin grant -account N\n", n)
-		}
-		if sd := st.ShutdownPlan(ctx); sd != nil {
-			fmt.Fprintf(tw, "shutdown\t%s\tread-only from %s, last day %s\n", sd.Phase, sd.Readonly, sd.Final)
-		}
 		if b := st.Broadcast(ctx); b != nil {
 			fmt.Fprintf(tw, "notice\t%s\t%s\n", b.Message, map[bool]string{true: "", false: "until " + time.Unix(b.Until, 0).Format(time.DateTime)}[b.Until == 0])
 		}
@@ -583,47 +556,6 @@ func admin(args []string) error {
 			return errors.New("pass -ref REF (see: akkoord admin invites)")
 		}
 		return st.DecideHeldInvite(ctx, a, *ref, !*rejectInv)
-	case "handover-check":
-		labels := map[string]string{"second_admin": "a second admin", "operator": "who runs the server (Over deze server: name and contact)", "privacy": "the privacy text (Publiek → Beleid)"}
-		for _, c := range st.HandoverChecks(ctx) {
-			fmt.Fprintf(tw, "%s\t%s\n", map[bool]string{true: "ok", false: "MISSING"}[c.OK], labels[c.Key])
-		}
-		fmt.Fprintf(tw, "-\tthe backup and -public-url: see Beheer → Server → Overdragen of stoppen\n")
-	case "export-settings":
-		e, err := st.ExportSettings(ctx)
-		if err != nil {
-			return err
-		}
-		enc := json.NewEncoder(os.Stdout)
-		enc.SetIndent("", "  ")
-		return enc.Encode(e)
-	case "handover":
-		if *acct == 0 || *from == 0 {
-			return errors.New("pass -account N (the new admin) and -from M (find them with: akkoord admin list)")
-		}
-		if err := st.HandOver(ctx, a, *acct, *from); err != nil {
-			return err
-		}
-		fmt.Printf("account %d (%s) is admin; account %d (%s) no longer\n", *acct, st.AccountName(ctx, *acct), *from, st.AccountName(ctx, *from))
-	case "shutdown":
-		switch {
-		case *cancel:
-			if err := st.CancelShutdown(ctx, a, *force); err != nil {
-				return err
-			}
-			fmt.Println("shutdown cancelled: every band works as before")
-		case *readonlyDay != "" || *finalDay != "" || *msg != "":
-			if err := st.SetShutdown(ctx, a, *msg, *readonlyDay, *finalDay); err != nil {
-				return err
-			}
-			fmt.Println("shutdown planned; the running server sends the reminders within a few seconds")
-		}
-		sd := st.ShutdownPlan(ctx)
-		if sd == nil {
-			fmt.Println("no shutdown planned")
-			return nil
-		}
-		fmt.Fprintf(tw, "phase\t%s\nread-only from\t%s\nlast day\t%s\nnotice\t%s\n", sd.Phase, sd.Readonly, sd.Final, sd.Notice)
 	case "log":
 		es, err := st.AdminLog(ctx, *n)
 		if err != nil {

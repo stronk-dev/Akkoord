@@ -113,25 +113,14 @@ func (s *Store) Config(ctx context.Context) Config {
 	c := Config{Pauses: map[string]Pause{}, Access: s.Access(ctx), BandsPerWeek: s.BandsPerWeek(ctx), PowBits: s.PowBits(ctx), Push: !s.PushOff(ctx), PublicAgenda: !s.PublicAgendaOff(ctx), ReleaseCovers: s.ReleaseCoversOn(ctx),
 		DefaultPlan: s.DefaultPlan(ctx), GraceDays: s.PlanGraceDays(ctx), InactiveMonths: s.InactiveMonths(ctx)}
 	for _, p := range Pauses {
-		on, msg := s.switchOn(ctx, p)
+		on, msg := s.Paused(ctx, p)
 		c.Pauses[p] = Pause{On: on, Message: msg}
 	}
 	return c
 }
 
-// Paused: is this switch on, and its message. While a shutdown is planned
-// (shutdown.go) starting a band and Band aanvragen are closed with its notice.
+// Paused: is this switch on, and its message.
 func (s *Store) Paused(ctx context.Context, what string) (bool, string) {
-	if what == PauseBands || what == PauseRequests {
-		if sd := s.ShutdownPlan(ctx); sd != nil {
-			return true, sd.Notice
-		}
-	}
-	return s.switchOn(ctx, what)
-}
-
-// switchOn is the admin's own switch (Beheer shows it as set).
-func (s *Store) switchOn(ctx context.Context, what string) (bool, string) {
 	return s.Setting(ctx, "pause_"+what) == "1", s.Setting(ctx, "pause_"+what+"_msg")
 }
 
@@ -623,9 +612,6 @@ func (s *Store) BandLimits(ctx context.Context, ws int64) (Limits, error) {
 		return l, ErrNotFound
 	}
 	l.Status.Since = since.Int64
-	if err == nil {
-		s.shutdownOverlay(ctx, &l.Status)
-	}
 	return l, err
 }
 
@@ -832,7 +818,6 @@ func (s *Store) BandStatusOf(ctx context.Context, ws int64) BandStatus {
 	if closes.Valid {
 		st.Closes = closes.Int64 * 1000
 	}
-	s.shutdownOverlay(ctx, &st) // the server stops: every band read-only (shutdown.go)
 	return st
 }
 

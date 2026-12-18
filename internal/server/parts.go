@@ -142,7 +142,7 @@ func (s *server) recordingParts(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	allowed := caps.Parts != "off"
+	allowed := s.st.PartsAllowed(m.Workspace.ID) && caps.Parts != "off"
 	if r.Method == http.MethodPost {
 		if !editor {
 			writeErr(w, 403, "not allowed")

@@ -174,6 +174,37 @@ func (s *server) askWorker(ctx context.Context, c catalogue.Config, q catalogue.
 	return catalogue.CleanRecords(c, recs), catalogue.CleanCharts(c, chs), nil
 }
 
+// chartSearch finds charts for one song on whichever side serves.
+func (s *server) chartSearch(ctx context.Context, c catalogue.Config, q catalogue.Query) ([]catalogue.Chart, catalogue.Tried, error) {
+	if !c.Enabled("chordonomicon") && !c.ChoCo {
+		return nil, catalogue.Tried{}, nil
+	}
+	switch s.catalogueWhere(ctx).Where {
+	case "worker":
+		r := s.catalogueRemote()
+		if r == nil || !s.catRoute.open() || !r.HasCatalogue() {
+			return nil, catalogue.Tried{}, errUnreachable
+		}
+		ctx, cancel := context.WithTimeout(ctx, remoteTimeout)
+		defer cancel()
+		start := time.Now()
+		q.Rev = c.Rev
+		out, err := remoteCall[catalogue.ChartReply](ctx, r, "chart-search", q)
+		s.catRoute.done(time.Since(start), err)
+		if err != nil {
+			if errors.Is(err, vaultlink.ErrStale) {
+				s.wakeCatalogueSync()
+			}
+			return nil, catalogue.Tried{}, errUnreachable
+		}
+		return catalogue.CleanCharts(c, out.Charts), out.Tried, nil
+	case "off":
+		return nil, catalogue.Tried{}, errOff
+	}
+	out, tried := catalogue.SearchCharts(ctx, s.catalogueDir, c, catalogue.ChartQuery{Artist: q.Artist, Title: q.Title, Spotify: q.Spotify, Candidates: q.Candidates})
+	return out, tried, nil
+}
+
 var errUnreachable = errors.New("catalogue unreachable")
 
 // errOff: the worker was revoked and no admin has chosen a location yet.

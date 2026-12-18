@@ -34,13 +34,12 @@ func (s *server) planRoutes(mux *http.ServeMux) {
 // flag is kept and enforced against this server ceiling.
 func (s *server) liveReady() bool { return false }
 
-// available is what this server can run at all, whatever the plan says:
-// on its own tools or on a machine holding the duty (derives).
+// available is what this server can run at all, whatever the plan says.
 func (s *server) available(ws int64) map[string]bool {
 	return map[string]bool{
-		"parts":     s.parts != nil,
-		"video":     s.videoRuns(),
-		"alignment": s.alignRuns(),
+		"parts":     s.parts != nil && s.st.PartsAllowed(ws),
+		"video":     s.mediaFF(),
+		"alignment": s.ffEnabled(),
 		"live":      s.liveReady(),
 	}
 }

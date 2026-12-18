@@ -154,9 +154,7 @@ func (s *server) copyFiles(r *http.Request, o *zipOut, rows []map[string]any, fi
 		ok := false
 		switch {
 		case media && s.media != nil:
-			if file, err := s.mediaOriginal(r.Context(), store.Media{ID: f.ID, Ext: f.Ext}); err == nil {
-				ok = o.original(name, file)
-			}
+			ok = o.file(name, s.media.Path(mOrig(f.ID, f.Ext)))
 		case !media && s.recDir != "":
 			if file, err := s.original(r.Context(), f.ID, f.Ext); err == nil {
 				ok = o.original(name, file)

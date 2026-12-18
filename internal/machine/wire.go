@@ -60,14 +60,12 @@ type Check struct {
 // ControlReply answers a heartbeat with the machine's duties (subjects
 // such as "class:recordings" or "job:peaks"); a machine never acts on its
 // own idea of its duties. Vault is the id its store must carry while it
-// holds recordings; Backups the id its backups folder must carry while it
-// holds database backups.
+// holds recordings.
 type ControlReply struct {
 	ID        string   `json:"id"`
 	Name      string   `json:"name"`
 	Duties    []string `json:"duties"`
 	Vault     string   `json:"vault,omitempty"`
-	Backups   string   `json:"backups,omitempty"`
 	Renew     bool     `json:"renew"`
 	Heartbeat int      `json:"heartbeat_s"`
 }

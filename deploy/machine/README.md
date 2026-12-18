@@ -10,8 +10,7 @@ TLS 1.3. The app never connects to a machine and there is no public
 receiver. Everything works without machines; they add room and speed.
 
 A machine **offers** what it can: the folders its host gave it (`-store`
-for recordings and database backups, in its `backups/` subfolder;
-`-catalogue` for the catalogue index) and the processing
+for recordings, `-catalogue` for the catalogue index) and the processing
 kinds its self-check passed (ffmpeg and ffprobe for the waveform, listening
 copy and renders; the Python runtime and verified models for Partijen).
 `-kinds` narrows the offer. It **does** nothing until an admin gives it
@@ -22,7 +21,6 @@ duties in Beheer → Machines → Gekoppelde machines (or
 |---|---|---|
 | Opnames bewaren | `class:recordings` | one machine |
 | Catalogus | `class:catalogue` | one machine |
-| Back-ups van de database bewaren | `class:backups` | one machine (only this duty: a backup-only machine) |
 | Partijen maken, Golfvorm maken, … | `job:parts`, `job:peaks`, `job:proxy`, `job:short`, `job:chapter`, `job:publish` | any number of machines |
 
 A job duty makes that kind automatic: a machine with the duty takes it,
@@ -56,9 +54,7 @@ It builds the binary here, installs `/opt/akkoord-machine/akkoord` and
 app binary's path) and passes it over SSH stdin. Or create a code in
 Beheer → Machines → Machine toevoegen and pass `CODE=AKM1-…`. Then tick the
 duties in Beheer → Machines. `ACTION=plan` shows what install or upgrade
-would change. `ACTION=upgrade` installs a new binary with the same link;
-without folder, kind, device or Partijen settings it keeps the installed
-unit and its flags, so `make deploy` never drops what a machine offers.
+would change. `ACTION=upgrade` installs a new binary with the same link.
 `ACTION=uninstall` keeps folders and state unless `PURGE=yes`.
 
 Host limits: `STORE_MOUNT` (the mount the store must stay on),

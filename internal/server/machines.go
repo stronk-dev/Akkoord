@@ -387,8 +387,8 @@ func (l *machineLink) control(w http.ResponseWriter, r *http.Request, m store.Ma
 		l.s.adminChanged() // back in contact: open Beheer pages redraw
 	}
 	renew := time.Unix(m.CertNotAfter, 0).Sub(l.s.now()) < l.renewBefore
-	duties, vault, backups := l.s.controlDuties(m.ID)
-	writeJSON(w, http.StatusOK, machine.ControlReply{ID: m.ID, Name: m.Name, Duties: duties, Vault: vault, Backups: backups, Renew: renew, Heartbeat: int(machine.Heartbeat / time.Second)})
+	duties, vault := l.s.controlDuties(m.ID)
+	writeJSON(w, http.StatusOK, machine.ControlReply{ID: m.ID, Name: m.Name, Duties: duties, Vault: vault, Renew: renew, Heartbeat: int(machine.Heartbeat / time.Second)})
 }
 
 func (l *machineLink) renew(w http.ResponseWriter, r *http.Request, m store.Machine) {
@@ -460,8 +460,6 @@ type machineView struct {
 func (s *server) machineStatus(m store.Machine, open bool) string {
 	now := s.now().Unix()
 	switch {
-	case m.Transport == "builtin":
-		return "connected"
 	case m.State == "revoked":
 		return "revoked"
 	case m.CertNotAfter <= now:
@@ -500,14 +498,7 @@ func (s *server) adminMachines(w http.ResponseWriter, r *http.Request) {
 		if ds == nil {
 			ds = []string{}
 		}
-		v := machineView{Machine: m, Status: s.machineStatus(m, open[m.ID]), Connected: open[m.ID], Duties: ds}
-		if m.Transport == "builtin" {
-			// Deze server first, always connected, in the same shape.
-			v.Connected, v.Version, v.Seen = true, appVersion(), s.now().Unix()
-			out = append([]machineView{v}, out...)
-			continue
-		}
-		out = append(out, v)
+		out = append(out, machineView{Machine: m, Status: s.machineStatus(m, open[m.ID]), Connected: open[m.ID], Duties: ds})
 	}
 	// What this server can take: whether recordings may live on a machine.
 	storage := s.vault != nil && s.vault.storage != nil

@@ -27,9 +27,6 @@ const (
 	query   = "query"
 )
 
-// PoolBackups is the object pool for database backups.
-const PoolBackups = "backups"
-
 // Catalogue bodies travel as the raw payload, bounded on both ends.
 const maxBody = 64 << 10
 
@@ -37,7 +34,7 @@ const maxBody = 64 << 10
 // other operation keeps the strict key pattern.
 var catalogueOps = map[string]string{
 	"configure": catalog, "status": catalog, "refresh": catalog, "drop": catalog,
-	"records": query, "charts": query,
+	"records": query, "charts": query, "chart-search": query,
 }
 
 // One bounded metadata line and a raw payload. The worker has no route
@@ -58,14 +55,7 @@ type frame struct {
 	// Advertised in the status frame. A v1 worker sends none and is
 	// treated as objects-only.
 	Caps []string `json:"caps,omitempty"`
-	// Pool names the object pool of an object operation: "" for
-	// recordings, "backups" for database backups (only to a machine that
-	// advertises the backups capability; an older one would ignore it).
-	// BFree and BUsed are the backups pool's capacity in the status frame.
-	Pool  string `json:"pool,omitempty"`
-	BFree int64  `json:"bfree,omitempty"`
-	BUsed int64  `json:"bused,omitempty"`
-	Data  []byte `json:"-"`
+	Data []byte   `json:"-"`
 }
 
 func (f frame) reader() io.Reader {

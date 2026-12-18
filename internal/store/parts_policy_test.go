@@ -59,8 +59,10 @@ func TestPartsPolicyPreviewAndScope(t *testing.T) {
 		t.Fatal(preview)
 	}
 	check(s.SetPartsPolicy(ctx, CLI, 2, "", 3, 1))
-	_, err = s.DB.Exec("DELETE FROM recordings WHERE workspace_id=2") // one band's queue from here
-	check(err)
+	s.PartsWorkspace = 1
+	if err := s.SetPartsPolicy(ctx, CLI, 2, "all", 4, 1); !errors.Is(err, ErrConflict) {
+		t.Fatal(err)
+	}
 	preview, err = s.PreviewPartsPolicy(ctx, 0, "all", 1)
 	check(err)
 	if preview.Resume != 4 || preview.ResumeBytes != 460e6 || preview.Unknown != 3 {
@@ -92,6 +94,7 @@ func TestPartsPolicyDeferAndRequestRace(t *testing.T) {
 	_, err := s.DB.Exec(`INSERT INTO members(workspace_id,display_name,tier) VALUES(1,'Anna','lid');
  UPDATE recordings SET uploaded_by=1,duration=10 WHERE workspace_id=1`)
 	check(err)
+	s.PartsWorkspace = 1
 	r := LocalRunner{Store: s, ID: "policy", Limit: 1}
 	check(s.ScheduleParts(ctx, 0, 1))
 	original, err := r.ClaimParts(ctx, true)
