@@ -20,6 +20,9 @@ const shot = async (p, name) => { if (SHOTS) { await sleep(250); await p.shot(`$
 const day = n => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
 const SECRET = 'vlinderkoorts';
 const SONG = `Title: Nachtvlucht\nKey: C\n\n[Couplet]\nC        G\n${SECRET} in de stille straat\n`;
+// The ex-invaller's own app leaves for the afscheid when the end date passes:
+// a read in that moment loses its page, so it is asked again.
+const steady = async f => { for (let i = 0; ; i++) { try { return await f() } catch (e) { if (i > 20 || !/navigated|closed|context/i.test(e.message)) throw e; await sleep(300) } } };
 const tierOf = async p => (await call(p, 'GET', '/api/me')).j?.tier;
 const invallerNotices = async p => ((await call(p, 'GET', '/api/notices')).j || []).filter(n => n.kind === 'invaller');
 const bellItem = text => `[...document.querySelectorAll('.ntl li button')].find(b=>b.textContent.includes(${JSON.stringify(text)}))`;
@@ -143,9 +146,10 @@ try {
   await A.ev(`const f=document.querySelector('[data-until-form]');f.elements.until.value=${JSON.stringify(day(20))};f.querySelector('input[name=after][value="oud-lid"]').click();f.requestSubmit()`);
   check(await A.until(`return ${row('Kees')}?.querySelector('[data-until-of]')?.textContent.includes('daarna oud-lid')`), 'leden: Kees until a date, then oud-lid');
   sql(`UPDATE members SET invaller_until='${day(-1)}' WHERE display_name='Kees'`);
-  check(await tierOf(K) === 'oud-lid', 'after the end date: oud-lid', await tierOf(K));
-  check((await call(K, 'GET', '/api/afscheid')).status === 200, 'oud-lid: the afscheid opens');
-  check((await call(K, 'GET', `/api/songs/${song.id}`)).status === 403, 'oud-lid: no songs');
+  const kt = await steady(() => tierOf(K));
+  check(kt === 'oud-lid', 'after the end date: oud-lid', kt);
+  check((await steady(() => call(K, 'GET', '/api/afscheid'))).status === 200, 'oud-lid: the afscheid opens');
+  check((await steady(() => call(K, 'GET', `/api/songs/${song.id}`))).status === 403, 'oud-lid: no songs');
   const kees = (await invallerNotices(A)).filter(n => n.what === 'ended' && n.subject === 'Kees');
   check(kees.length === 1 && kees[0].alert?.body === 'Kees is nu oud-lid', 'notice: the lid hears once that Kees is now oud-lid', kees);
   finish();
