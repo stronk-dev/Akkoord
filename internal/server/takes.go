@@ -11,6 +11,7 @@ import (
 
 	"strconv"
 
+	"github.com/stronk-dev/akkoord/internal/mediaproc"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -249,7 +250,7 @@ func (s *server) publishTakes(w http.ResponseWriter, r *http.Request) {
 	var res publishResult
 	playable := false
 	for i, c := range chs {
-		p := planTake(src, skips, c, s.ffEnabled())
+		p := planTake(src, skips, c, s.derives("publish"))
 		if c.Omit || p == nil {
 			continue
 		}
@@ -297,7 +298,7 @@ func (s *server) publishTakes(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case len(res.Render) == 0:
 		res.State = "done"
-	case s.ffEnabled():
+	case s.derives("publish"):
 		res.State = "queued"
 		jv, err := s.jobs.enqueue(store.JobSpec{Workspace: m.Workspace.ID, Recording: src.ID, Kind: "publish", Input: store.JobInput{By: m.ID, Rev: q.Rev}})
 		if err != nil {
@@ -386,6 +387,51 @@ func (s *server) announceBatch(ws, take int64) {
 	s.hub.publishMembers(ids, liveEvent{Type: "changed", Topic: "talk", Path: "/api/convs/" + strconv.FormatInt(conv.ID, 10), By: up.DisplayName, Member: up.ID})
 }
 
+// takeWork is one chapter that needs new audio: its plan, the take it
+// replaces (nil: a new take) and the recipe that renders it.
+type takeWork struct {
+	i      int
+	c      recChapter
+	p      *takePlan
+	old    *store.Recording
+	recipe mediaproc.RenderRecipe
+}
+
+// takesPlan lists the chapters of src whose take is missing or whose audio
+// changed. A take installed by an earlier attempt drops out, so a retry
+// skips finished takes.
+func (s *server) takesPlan(ctx context.Context, ws int64, src store.Recording) ([]takeWork, error) {
+	takes, err := s.st.SourceTakes(ctx, ws, src.ID)
+	if err != nil {
+		return nil, err
+	}
+	byCh := map[string]store.Recording{}
+	for _, t := range takes {
+		byCh[t.SourceChapter] = t
+	}
+	var chs []recChapter
+	var skips []recSpan
+	json.Unmarshal(src.Chapters, &chs)
+	json.Unmarshal(src.Skips, &skips)
+	gains := chapterGains(chs)
+	var todo []takeWork
+	for i, c := range chs {
+		p := planTake(src, skips, c, true)
+		if c.Omit || p == nil {
+			continue
+		}
+		wk := takeWork{i: i, c: c, p: p, recipe: mediaproc.RenderRecipe{Keeps: spans(p.spec.Keeps), Gains: gains, Duration: src.Duration,
+			RecGain: src.Gain, Norm: src.Norm, Limiter: src.Gain > 0 || src.Gain+c.Gain > 0, Bitrate: takeBitrate}}
+		if t, ok := byCh[c.ID]; !ok {
+			todo = append(todo, wk)
+		} else if parseSpec(t.SourceSpec).audio() != p.spec.audio() {
+			wk.old = &t
+			todo = append(todo, wk)
+		}
+	}
+	return todo, nil
+}
+
 // takesJob renders the chapters that need new audio: ffmpeg decodes the
 // stored file (without loudness normalisation, which would listen across the
 // cuts), the server keeps exactly the chapter's spans with 20 ms fades and
@@ -396,55 +442,21 @@ func (s *server) takesJob(ctx context.Context, q *job, src store.Recording, file
 	if src.Rev != q.rev {
 		return errors.New("the recording changed since; publish again")
 	}
-	takes, err := s.st.SourceTakes(ctx, q.ws, src.ID)
+	todo, err := s.takesPlan(ctx, q.ws, src)
 	if err != nil {
 		return err
-	}
-	byCh := map[string]store.Recording{}
-	for _, t := range takes {
-		byCh[t.SourceChapter] = t
-	}
-	var chs []recChapter
-	var skips []recSpan
-	json.Unmarshal(src.Chapters, &chs)
-	json.Unmarshal(src.Skips, &skips)
-	type work struct {
-		i   int
-		p   *takePlan
-		old *store.Recording
-	}
-	var todo []work
-	for i, c := range chs {
-		p := planTake(src, skips, c, true)
-		if c.Omit || p == nil {
-			continue
-		}
-		if t, ok := byCh[c.ID]; !ok {
-			todo = append(todo, work{i, p, nil})
-		} else if parseSpec(t.SourceSpec).audio() != p.spec.audio() {
-			todo = append(todo, work{i, p, &t})
-		}
 	}
 	done := 0
 	for k, wk := range todo {
 		if err := s.roomFor(int64(max(wk.p.duration, 60) * 24000 * 2)); err != nil {
 			return err
 		}
-		c := chs[wk.i]
-		cond := newCondenser(wk.p.spec.Keeps, chs, src.Duration, renderRate, 2)
-		cond.SetRecGain(src.Gain)
 		tmp := q.temp(s.derivedPath(src.ID, "take.webm"))
 		progress := func(f float64) { s.progress(q, (float64(k)+f*0.99)/float64(len(todo))) }
-		if err := s.ff.render(ctx, file, tmp, cond, renderOpts{Norm: src.Norm, Limiter: src.Gain > 0 || src.Gain+c.Gain > 0, Bitrate: takeBitrate}, progress); err != nil {
+		if err := s.ff.mp().RenderRecipe(ctx, file, tmp, wk.recipe, progress); err != nil {
 			return err
 		}
-		st, err := os.Stat(tmp)
-		if err != nil {
-			return err
-		}
-		t := takeRecord(src, c, wk.i, wk.p, wk.old)
-		t.Ext, t.Mime, t.Size = "webm", "audio/webm", st.Size()
-		err = s.installTake(ctx, q.ws, src, t, wk.old, tmp, 0, q.by, src.UploadedBy)
+		err := s.takeInstall(ctx, q.ws, q.by, src, wk, tmp)
 		os.Remove(tmp)
 		if err != nil {
 			return err
@@ -455,6 +467,17 @@ func (s *server) takesJob(ctx context.Context, q *job, src store.Recording, file
 		s.jobs.mu.Unlock()
 	}
 	return nil
+}
+
+// takeInstall stores one rendered take of a publish job (local or worker).
+func (s *server) takeInstall(ctx context.Context, ws, by int64, src store.Recording, wk takeWork, file string) error {
+	st, err := os.Stat(file)
+	if err != nil {
+		return err
+	}
+	t := takeRecord(src, wk.c, wk.i, wk.p, wk.old)
+	t.Ext, t.Mime, t.Size = "webm", "audio/webm", st.Size()
+	return s.installTake(ctx, ws, src, t, wk.old, file, 0, by, src.UploadedBy)
 }
 
 // installTake stores a rendered take: a new row (shared with the band) or

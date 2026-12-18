@@ -1232,9 +1232,6 @@ const jobHelp:Record<string,string> = {
 // Why a kind cannot move to the processing worker (yet).
 const stayReason:Record<string,string> = {
   probe: 'Draait waar het bestand binnenkomt: leest alleen het begin van het bestand.',
-  short: 'Kan nog niet naar de verwerker; volgt later.',
-  chapter: 'Kan nog niet naar de verwerker; volgt later.',
-  publish: 'Kan nog niet naar de verwerker; volgt later.',
   align: 'Blijft voorlopig op deze server.',
   'align-vocal': 'Blijft voorlopig op deze server.',
   mprep: 'Blijft op deze server: foto’s en video’s met locatiegegevens gaan niet naar een andere machine.',

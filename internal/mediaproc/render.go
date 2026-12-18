@@ -19,7 +19,9 @@ type Span struct {
 
 // Gain is a chapter's volume change in dB over its span.
 type Gain struct {
-	Start, End, Gain float64
+	Start float64 `json:"start"`
+	End   float64 `json:"end"`
+	Gain  float64 `json:"gain"`
 }
 
 // Total is the number of frames the condensed stream holds.

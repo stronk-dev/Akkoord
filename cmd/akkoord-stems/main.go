@@ -43,7 +43,7 @@ func main() {
 	flag.StringVar(&r.models, "models", "/opt/akkoord-stems/models", "verified ONNX model directory")
 	flag.StringVar(&r.script, "script", "/opt/akkoord-stems/worker.py", "separator script")
 	flag.StringVar(&r.python, "python", "python3", "interpreter with the pinned CPU or CUDA packages")
-	kinds := flag.String("kinds", "parts", "comma-separated job kinds to offer: parts, peaks, proxy")
+	kinds := flag.String("kinds", "parts", "comma-separated job kinds to offer: parts, peaks, proxy, short, chapter, publish")
 	slots := flag.String("slots", "", "concurrent jobs per class, e.g. audio=1")
 	ffmpeg := flag.String("ffmpeg", "", "ffmpeg for derivation kinds (empty: PATH, none: off)")
 	ffprobe := flag.String("ffprobe", "", "ffprobe to check the listening copy (empty: PATH, none: off)")

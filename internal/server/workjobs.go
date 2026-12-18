@@ -35,15 +35,39 @@ import (
 // under the same lease and revision fencing. The worker never learns
 // names, titles, bands or visibility.
 //
-// Implemented kinds so far: peaks and proxy. The others stay on this server.
+// Audio kinds: peaks, proxy, short, chapter and publish. A short or a
+// chapter comes back as render.webm; a publish job sends each take as
+// take-<chapter>.webm with POST /complete?part=<chapter>, which installs
+// that take at once, and ends with a POST /complete without part.
 
 // workKinds are the derivation kinds the worker may claim in this release.
-var workKinds = []string{"peaks", "proxy"}
+var workKinds = []string{"peaks", "proxy", "short", "chapter", "publish"}
 
-// workOutputs is the allowlist of output names per kind.
+// workOutputs is the allowlist of output names per kind. A publish job's
+// names are take-<chapter>.webm for the chapters of its recipe.
 var workOutputs = map[string][]string{
-	"peaks": {"peaks.256", "peaks.1024", "peaks.4096"},
-	"proxy": {"proxy.webm"},
+	"peaks":   {"peaks.256", "peaks.1024", "peaks.4096"},
+	"proxy":   {"proxy.webm"},
+	"short":   {"render.webm"},
+	"chapter": {"render.webm"},
+}
+
+// allowed: name is an output this attempt may upload.
+func (a *stemAttempt) allowed(name string) bool {
+	if a.kind == "publish" {
+		ch, ok := strings.CutPrefix(name, "take-")
+		ch, ok2 := strings.CutSuffix(ch, ".webm")
+		_, planned := a.takes[ch]
+		return ok && ok2 && planned
+	}
+	return slices.Contains(workOutputs[a.kind], name)
+}
+
+// workTake is one take in a publish recipe: the source chapter's id and
+// how to render it. Times and levels only.
+type workTake struct {
+	Chapter string                 `json:"chapter"`
+	Render  mediaproc.RenderRecipe `json:"render"`
 }
 
 const workRunnerID = "worker"
@@ -233,28 +257,67 @@ func (s *server) claimWork(w http.ResponseWriter, r *http.Request, asked []strin
 		w.WriteHeader(204)
 		return
 	}
+	// The recipe carries numbers only: never a name, title, band or uploader.
+	var meta probeMeta
+	json.Unmarshal(rec.Meta, &meta)
+	recipe := map[string]any{"channels": meta.Channels}
+	var plan mediaproc.RenderRecipe
+	takes := map[string]takeWork{}
+	switch c.Kind {
+	case "short", "chapter":
+		if plan, err = renderPlan(rec, c.Kind, c.Chapter); err != nil {
+			runner.FailReason(ctx, c, "processing failed", "input", false)
+			w.WriteHeader(204)
+			return
+		}
+		recipe["render"] = plan
+	case "publish":
+		todo, err := s.takesPlan(ctx, c.Workspace, rec)
+		if err != nil {
+			runner.Yield(ctx, c, time.Minute)
+			w.WriteHeader(503)
+			return
+		}
+		if len(todo) == 0 {
+			// Every take is in place already (an earlier attempt finished them).
+			runner.Complete(ctx, c, 0)
+			q := &job{jobView: viewOf(c), ws: c.Workspace, cancel: func() {}}
+			q.State, q.Progress = "done", 1
+			s.publishJob(q, true)
+			w.WriteHeader(204)
+			return
+		}
+		list := make([]workTake, 0, len(todo))
+		for _, wk := range todo {
+			takes[wk.c.ID] = wk
+			list = append(list, workTake{Chapter: wk.c.ID, Render: wk.recipe})
+		}
+		recipe["takes"] = list
+	}
 	life, cancel := context.WithCancel(s.parts.ctx)
 	q := &job{jobView: viewOf(c), ws: c.Workspace, attempt: c.Attempt, failures: c.Failures, rev: c.Input.Rev, by: c.Input.By, cancel: cancel}
 	a := &stemAttempt{lease: rand.Text(), claim: c, q: q, ctx: life, size: rec.Size, duration: rec.Duration, probed: rec.Probed, ext: rec.Ext,
-		kind: c.Kind, rec: rec, runner: runner, deadline: time.Now().Add(s.jobs.timeout(rec.Duration)), outputs: map[string]string{}}
+		kind: c.Kind, rec: rec, runner: runner, deadline: time.Now().Add(s.jobs.timeout(rec.Duration)), outputs: map[string]string{}, plan: plan, takes: takes}
 	b.mu.Lock()
 	b.attempts[a.lease] = a
 	b.mu.Unlock()
 	s.publishJob(q, true)
-	// The recipe carries numbers only: never a name, title, band or uploader.
-	var meta probeMeta
-	json.Unmarshal(rec.Meta, &meta)
 	key := sha256.Sum256(fmt.Appendf(nil, "%x/%d/%d/%d/%d", b.auth, c.ID, c.Attempt, rec.Rev, rec.Size))
 	w.Header().Set("X-Jobs", version.JobsProtocol)
 	writeJSON(w, 200, map[string]any{"lease": a.lease, "kind": c.Kind, "key": fmt.Sprintf("%x", key), "size": rec.Size, "duration": rec.Duration,
-		"recipe": map[string]any{"channels": meta.Channels}, "deadline_s": int(time.Until(a.deadline).Seconds())})
+		"recipe": recipe, "deadline_s": int(time.Until(a.deadline).Seconds())})
 }
 
 // outputLimit caps one uploaded output (DESIGN §4 of the processing design).
 func outputLimit(a *stemAttempt, name string) int64 {
 	if strings.HasPrefix(name, "peaks.") {
 		spp, _ := strconv.Atoi(strings.TrimPrefix(name, "peaks."))
-		return 2*mediaproc.PeakPairs(int64(max(a.duration, 1)*2*peakRate), max(spp, 1)) + 1024
+		// Unmeasured (no ffprobe here, or the browser's guess): the longest recording.
+		d := a.duration
+		if !a.probed || d <= 0 {
+			d = maxRecDuration
+		}
+		return 2*mediaproc.PeakPairs(int64(max(d, 1)*2*peakRate), max(spp, 1)) + 1024
 	}
 	return 3*a.size + 64<<20
 }
@@ -332,7 +395,7 @@ func (s *server) workRequest(w http.ResponseWriter, r *http.Request, a *stemAtte
 		return
 	case r.Method == "PUT":
 		name := strings.TrimPrefix(r.URL.Path, "/output/")
-		if !slices.Contains(workOutputs[a.kind], name) {
+		if !a.allowed(name) {
 			w.WriteHeader(400)
 			return
 		}
@@ -380,8 +443,17 @@ func (s *server) workRequest(w http.ResponseWriter, r *http.Request, a *stemAtte
 			w.WriteHeader(400)
 			return
 		}
-		err := s.workInstall(ctx, a, m)
+		part, isPart := r.URL.Query().Get("part"), r.URL.Query().Has("part")
+		var err error
+		if isPart {
+			err = s.workTakeInstall(ctx, a, part, m)
+		} else {
+			err = s.workInstall(ctx, a, m)
+		}
 		switch {
+		case err == nil && isPart:
+			w.WriteHeader(204)
+			return
 		case err == nil:
 		case errors.Is(err, store.ErrStale), errors.Is(err, store.ErrLease):
 			gone(409)
@@ -400,12 +472,18 @@ func (s *server) workRequest(w http.ResponseWriter, r *http.Request, a *stemAtte
 			w.WriteHeader(503)
 			return
 		}
-		if err := a.runner.Complete(ctx, a.claim, 0); err != nil {
+		s.jobs.mu.Lock()
+		result := a.q.Result
+		s.jobs.mu.Unlock()
+		if err := a.runner.Complete(ctx, a.claim, result); err != nil {
 			w.WriteHeader(409)
 			return
 		}
 		s.workFinished(a, "done", "")
 		s.publishChanged(a.claim.Workspace, a.rec.ID)
+		if a.kind == "chapter" {
+			s.sweepRenders()
+		}
 		gone(204)
 		return
 	case route == "POST /yield":
@@ -505,25 +583,8 @@ func (s *server) workInstall(ctx context.Context, a *stemAttempt, m workManifest
 		staged[k] = v
 	}
 	s.stems.mu.Unlock()
-	want := workOutputs[a.kind]
-	if len(m.Outputs) != len(want) {
-		return errChecksum
-	}
-	for _, o := range m.Outputs {
-		path, ok := staged[o.Name]
-		if !ok || !slices.Contains(want, o.Name) {
-			return errChecksum
-		}
-		f, err := os.Open(path)
-		if err != nil {
-			return errChecksum
-		}
-		h := sha256.New()
-		n, err := io.Copy(h, f)
-		f.Close()
-		if err != nil || n != o.Size || !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), o.SHA256) {
-			return errChecksum
-		}
+	if err := verifyOutputs(staged, workOutputs[a.kind], m); err != nil {
+		return err
 	}
 	rec, err := s.st.Recording(ctx, a.claim.Workspace, a.rec.ID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -556,16 +617,28 @@ func (s *server) workInstall(ctx context.Context, a *stemAttempt, m workManifest
 			}
 			return nil
 		})
-	case "proxy":
-		path := staged["proxy.webm"]
-		head := make([]byte, 4)
-		f, err := os.Open(path)
-		if err != nil {
+	case "short", "chapter":
+		path := staged["render.webm"]
+		if err := s.checkWebM(ctx, path, a.plan.Length()); err != nil {
+			return err
+		}
+		return s.renderInstall(ctx, a.claim.Workspace, a.claim.Input.By, a.rec, a.kind, a.claim.Chapter, a.plan, path)
+	case "publish":
+		// Every take was installed with its own part; none may be missing.
+		if len(m.Outputs) != 0 {
 			return errChecksum
 		}
-		_, err = io.ReadFull(f, head)
-		f.Close()
-		if err != nil || !bytes.Equal(head, []byte{0x1a, 0x45, 0xdf, 0xa3}) {
+		todo, err := s.takesPlan(ctx, a.claim.Workspace, rec)
+		if err != nil {
+			return err
+		}
+		if len(todo) != 0 {
+			return errInvariant
+		}
+		return nil
+	case "proxy":
+		path := staged["proxy.webm"]
+		if !isWebM(path) {
 			return errInvariant
 		}
 		d := m.Meta.Duration
@@ -580,6 +653,122 @@ func (s *server) workInstall(ctx context.Context, a *stemAttempt, m workManifest
 		return s.st.SetProxy(ctx, rec.ID, "webm", func() error { return os.Rename(path, s.workTarget(a, "proxy.webm")) })
 	}
 	return errChecksum
+}
+
+// verifyOutputs checks that the manifest names exactly want, each staged
+// with the size and SHA-256 it claims.
+func verifyOutputs(staged map[string]string, want []string, m workManifest) error {
+	if len(m.Outputs) != len(want) {
+		return errChecksum
+	}
+	for _, o := range m.Outputs {
+		path, ok := staged[o.Name]
+		if !ok || !slices.Contains(want, o.Name) {
+			return errChecksum
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			return errChecksum
+		}
+		h := sha256.New()
+		n, err := io.Copy(h, f)
+		f.Close()
+		if err != nil || n != o.Size || !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), o.SHA256) {
+			return errChecksum
+		}
+	}
+	return nil
+}
+
+// isWebM: the file starts with the EBML magic.
+func isWebM(path string) bool {
+	head := make([]byte, 4)
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	_, err = io.ReadFull(f, head)
+	f.Close()
+	return err == nil && bytes.Equal(head, []byte{0x1a, 0x45, 0xdf, 0xa3})
+}
+
+// checkWebM: a render from the worker is WebM and, when this server can
+// measure it, as long as its recipe says (within half a second).
+func (s *server) checkWebM(ctx context.Context, path string, want float64) error {
+	if !isWebM(path) {
+		return errInvariant
+	}
+	if s.ff.ffprobe != "" {
+		if d, _, err := s.ff.probe(ctx, path); err == nil && d > 0 && math.Abs(d-want) > 0.5 {
+			return errInvariant
+		}
+	}
+	return nil
+}
+
+// workTakeInstall installs one take of a publish job (POST
+// /complete?part=<chapter>) through the same path as the local lane and
+// bumps the job's result. A take that is in place already (an earlier
+// attempt) is accepted without installing anything again.
+func (s *server) workTakeInstall(ctx context.Context, a *stemAttempt, chapter string, m workManifest) error {
+	if a.kind != "publish" {
+		return errChecksum
+	}
+	claimed, ok := a.takes[chapter]
+	if !ok {
+		return errChecksum
+	}
+	name := "take-" + chapter + ".webm"
+	s.stems.mu.Lock()
+	staged := map[string]string{}
+	if p, ok := a.outputs[name]; ok {
+		staged[name] = p
+	}
+	s.stems.mu.Unlock()
+	if err := verifyOutputs(staged, []string{name}, m); err != nil {
+		return err
+	}
+	path := staged[name]
+	if err := s.checkWebM(ctx, path, claimed.recipe.Length()); err != nil {
+		return err
+	}
+	src, err := s.st.Recording(ctx, a.claim.Workspace, a.rec.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		return errGone
+	}
+	if err != nil {
+		return err
+	}
+	if src.Rev != a.claim.Input.Rev {
+		return store.ErrStale
+	}
+	todo, err := s.takesPlan(ctx, a.claim.Workspace, src)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(todo, func(wk takeWork) bool { return wk.c.ID == chapter })
+	if i >= 0 {
+		wk := todo[i]
+		now, _ := json.Marshal(wk.recipe)
+		then, _ := json.Marshal(claimed.recipe)
+		if !bytes.Equal(now, then) {
+			return store.ErrStale
+		}
+		if err := s.takeInstall(ctx, a.claim.Workspace, a.claim.Input.By, src, wk, path); err != nil {
+			return err
+		}
+		s.jobs.mu.Lock()
+		a.q.Result++
+		s.jobs.mu.Unlock()
+		s.publishJob(a.q, true)
+	}
+	s.stems.mu.Lock()
+	if a.outputs != nil {
+		delete(a.outputs, name)
+	}
+	s.stems.mu.Unlock()
+	os.Remove(path)
+	return nil
 }
 
 // workView overlays the progress of a worker attempt on a job row.
