@@ -43,7 +43,7 @@ def test(directory):
     token.chmod(0o600)
     app = directory/'akkoord'
     db = directory/'fixture.db'
-    release = dict(code='a'*24, models='b'*24, runtime='c'*24, devices='cpu')
+    release = dict(version='v2026.01.01', code='a'*24, models='b'*24, runtime='c'*24, devices='cpu')
     code, _, _ = manage.paths(release)
     code.mkdir(parents=True)
     for name in ('listener.conf', manage.UNIT):
@@ -73,7 +73,8 @@ def test(directory):
         with process(server, settings):
             wait(lambda: manage.ready(scope))
             assert not manage.ready(scope, True)
-            with process(worker):
+            assert 'Environment=AKKOORD_WORKER_VERSION='+release['version'] in unit.decode().splitlines()
+            with process(worker, {'AKKOORD_WORKER_VERSION': release['version']}):
                 wait(lambda: manage.ready(scope, True))
                 print('Real worker registration passed for', scope or 'all')
 

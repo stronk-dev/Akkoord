@@ -35,7 +35,7 @@ import os, sys
 from pathlib import Path
 assert sys.flags.isolated and Path.cwd().stat().st_mode & 0o077 == 0
 files = {"manage.py"}
-if sys.argv[1] in ("install", "update"):
+if sys.argv[1] in ("install", "update", "preview", "follow"):
     files.update("""akkoord-stems worker.py separate.py trial.py weights.py requirements.txt
         requirements-cuda.txt listener.conf akkoord-stems.service cuda.conf VERSION""".split())
     assert Path("VERSION").read_text().strip()
@@ -96,6 +96,8 @@ check_run "install|$base|--devices|cpu" make -s stems ACTION=install
 check_run "status|$base" make -s stems
 check_run "plan|$base|--devices|cuda" make -s stems ACTION=plan STEMS_DEVICES=cuda
 check_run "update|$base" deploy/stems.sh update
+check_run "preview|$base" deploy/stems.sh preview
+check_run "follow|$base" deploy/stems.sh follow
 check_run "rollback|$base" deploy/stems.sh rollback
 check_run 'update|--dir|/srv/next app|--addr|[::1]:9090' env DEPLOY_HOST=user@test-override \
   DEPLOY_DIR='/srv/next app' AKKOORD_ADDR='[::1]:9090' deploy/stems.sh update

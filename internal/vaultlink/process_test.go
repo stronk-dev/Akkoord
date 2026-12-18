@@ -132,6 +132,7 @@ func startChild(t *testing.T, dir, mode string) func() {
 
 // Run only this fixture with go test -p 1 ./internal/vaultlink -run '^TestVaultProcesses$'.
 func TestVaultProcesses(t *testing.T) {
+	t.Setenv("AKKOORD_WORKER_VERSION", "v2026.01.01")
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Second)
 	defer cancel()
 	serverDir, workerDir, nextDir := vaulttest.Certificates(t)
@@ -210,6 +211,9 @@ func TestVaultProcesses(t *testing.T) {
 	h = start()
 	stop = startChild(t, workerDir, "run")
 	processWait(t, "both processes back online", healthy)
+	if h.Status().Version != "v2026.01.01" {
+		t.Fatal("missing authenticated storage worker release")
+	}
 	processCheck(t, h.Put(ctx, key, bytes.NewReader(nil), f.Size, f.Digest))
 	src, err := h.Get(ctx, key)
 	processCheck(t, err)

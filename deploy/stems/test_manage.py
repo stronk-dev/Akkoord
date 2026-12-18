@@ -69,6 +69,54 @@ class Manager(unittest.TestCase):
         m.operate(argparse.Namespace(action=action, workspace=workspace, devices=devices,
                                      dir=self.root, addr='127.0.0.1:8080', confirm=confirm))
 
+    def test_follow(self):
+        # Exercise the unchanged path with actual staged file digests.
+        self.do('install', devices='0,2')
+        self.do('enable', 24)
+        config = m.managed()
+        release = config['current']
+        code, env, models = m.paths(release)
+        staged = self.root/'staging'
+        staged.mkdir()
+        for name in m.BUNDLE:
+            if not (code/name).exists():
+                (code/name).write_text('fixture')
+            shutil.copyfile(code/name, staged/name)
+        for directory in (code, env, models):
+            (directory/'.complete').touch()
+        release['code'] = m.hashfiles([code/name for name in m.BUNDLE])
+        new = m.paths(release)[0]
+        code.rename(new)
+        unit = m.inventory()[0]
+        unit.write_bytes(m.render(release, 24)[0])
+        m.save(config)
+        actions = self.actions.copy()
+        (staged/'VERSION').write_text('newer')
+        with contextlib.chdir(staged):
+            self.do('preview')
+            # Simulate the app restarting just after the previous report.
+            with patch.object(m,'ready',side_effect=[False]*30+[True]), patch.object(m.time,'sleep'):
+                self.do('follow')
+            self.assertEqual(self.actions, actions)
+            self.do('pause')
+            paused = m.ROOT/'paused'
+            self.assertTrue(paused.is_file())
+            with patch.object(sp,'run',return_value=sp.CompletedProcess([],0)):
+                with self.assertRaisesRegex(m.Error, 'enabled but stopped'):
+                    self.do('follow')
+            (staged/'worker.py').write_text('upgrade')
+            self.version = 2
+            with patch.object(sp,'run',return_value=sp.CompletedProcess([],1)):
+                self.do('preview')
+                self.assertEqual(m.managed()['current']['version'], '1')
+                self.do('follow')
+            self.assertTrue(paused.is_file())
+            self.assertFalse(self.active)
+            self.assertEqual(m.managed()['current']['version'], '2')
+            self.assertIn('-devices 0,2 -workspace 24',unit.read_text())
+            self.do('resume')
+            self.assertFalse(paused.exists())
+
     def test_lifecycle(self):
         unit, listener, token, manifest = m.inventory()
         self.do('install', devices='0,2')
