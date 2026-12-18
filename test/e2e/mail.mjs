@@ -2,7 +2,7 @@
 // mail as an .eml file (-fake-smtp-dir) with waits of seconds.
 // Anna (admin) finds E-mail "Uit" in Server inrichten, fills in the mail
 // server in Beheer → Server → E-mail (the password is write-only), sends a
-// test mail and switches the uses on: the journey reads "Aan". Lars adds his
+// test mail, checks the domain (SPF, DMARC, DKIM) and switches the uses on: the journey reads "Aan". Lars adds his
 // address under Ik → Account, opens the link from the mail (a button, then
 // confirmed) and his open tab shows "Bevestigd" live. He chooses Gesprekken
 // under Ik → Instellingen → Meldingen per e-mail; Joris mentions him and the
@@ -84,6 +84,14 @@ try {
   const test = await mailTo('beheer@voorbeeld.nl', () => true, 5000);
   check(!!test && /Akkoord Wolven/.test(test.hdr('From')) && /akkoord@voorbeeld\.nl/.test(test.hdr('From')), 'the test mail is written, from the configured sender', test?.head);
   check(!!test && !test.head.includes('geheim') && !test.text.includes('geheim'), 'the password is not in the mail');
+  // Domein controleren: only on the tap (test instances answer from a fixed table, no network).
+  check(await A.until(`return !!document.getElementById('admMailDomain')&&document.getElementById('admMailDomainOut').textContent===''`), 'Domein controleren waits for a tap');
+  await A.until(`const f=document.getElementById('admMailDomain');if(!f)return false;f.elements.selector.value='akkoord';f.requestSubmit();return true`);
+  const dom = await A.until(`const l=[...document.querySelectorAll('#admMailDomainOut [data-check]')];return l.length===3&&l.map(x=>x.dataset.check+':'+x.dataset.state).join()`, 8000);
+  check(dom === 'spf:ok,dmarc:ok,dkim:ok', 'SPF, DMARC and DKIM (selector akkoord) of voorbeeld.nl read In orde', dom);
+  check(await A.ev(`return /SPF: In orde/.test(document.getElementById('admMailDomainOut').textContent)&&/v=spf1/.test(document.getElementById('admMailDomainOut').textContent)`), 'each row says it in Dutch and shows the record');
+  await A.until(`const f=document.getElementById('admMailDomain');if(!f)return false;f.elements.selector.value='nergens';f.requestSubmit();return true`);
+  check(await A.until(`return document.querySelector('#admMailDomainOut [data-check=dkim]')?.dataset.state==='missing'`, 8000), 'an unknown selector: DKIM Ontbreekt');
   check(await A.until(`const f=document.querySelector('#admMailUse fieldset');return f&&!f.disabled`), 'after the test, the uses can be switched on');
   for (const name of ['notices', 'digest', 'recovery']) { // a live admin event may redraw the tab in between: wait for the box
     await A.until(`const c=document.querySelector('#admMailUse [name=${name}]');if(!c||c.closest('fieldset').disabled)return false;if(!c.checked){c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))}return true`);

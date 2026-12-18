@@ -34,6 +34,8 @@ const mailStyle = `
 #admMail .limits input{width:80px}
 #admMail fieldset{border:0;padding:0;margin:0;display:grid;gap:6px}
 #admMail fieldset[disabled]{opacity:.55}
+#admMail .maildomain{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+#admMail .maildomain code{overflow-wrap:anywhere}
 `;
 
 function state(s: MailStatus) {
@@ -42,7 +44,10 @@ function state(s: MailStatus) {
   return s.test_ok ? 'Aan' : 'Nog niet getest';
 }
 
-let styled = false, last: { at: number; html: string } | null = null;
+let styled = false, last: { at: number; html: string } | null = null, domainOut = '', domainSel = '';
+const DOMAIN_KIND: Record<string, string> = { spf: 'SPF', dmarc: 'DMARC', dkim: 'DKIM' };
+const DOMAIN_STATE: Record<string, [string, string]> = { ok: ['check', 'In orde'], warn: ['warn', 'Kan beter'], missing: ['warn', 'Ontbreekt'], error: ['warn', 'Niet gelukt'] };
+interface DomainCheck { kind: string; state: string; record?: string; note: string }
 export async function drawMailAdmin(box: HTMLElement, adm: Fetch, saved: (r: ApiRes, ok?: string) => boolean) {
   if (!styled) { styled = true; const st = document.createElement('style'); st.textContent = mailStyle; document.head.append(st) }
   const r = await adm<MailStatus>('GET', '/api/admin/mail');
@@ -69,7 +74,10 @@ export async function drawMailAdmin(box: HTMLElement, adm: Fetch, saved: (r: Api
       ${relay}
       ${s.configured ? `<hr><form id="admMailTest"><div class="admrow"><label class="grow"><span>Testmail naar</span><input name="to" type="email" placeholder="jij@voorbeeld.nl"></label><button>Testmail sturen</button></div>
         <p class="small" role="status" id="admMailResult">${result || (s.test_at ? (s.test_ok ? icon('check') + ' Laatste test geslaagd, ' + esc(day) + '. Kijk ook in je spam.' : icon('warn') + ' Laatste test: ' + esc(MAIL_CLASS[s.test_class] ?? s.test_class)) : 'Stuur een testmail om de mailserver te controleren.')}</p></form>
-      ${s.links ? '' : `<p class="small">${icon('warn')} Links in mail hebben het adres van deze server nodig: sla op of test vanaf het adres dat leden gebruiken.</p>`}` : ''}
+      ${s.links ? '' : `<p class="small">${icon('warn')} Links in mail hebben het adres van deze server nodig: sla op of test vanaf het adres dat leden gebruiken.</p>`}
+      <form id="admMailDomain"><div class="admrow"><label class="grow"><span>DKIM-selector (mag leeg) <span data-tip="De naam waaronder je mailprovider de DKIM-sleutel in de DNS zet, zoals 'default' of 's1'. Leeg: alleen SPF en DMARC.">${icon('info')}</span></span><input name="selector" maxlength="63" autocomplete="off" spellcheck="false" value="${esc(domainSel)}"></label><button>Domein controleren</button></div>
+        <p class="small">Zoekt in de DNS op of het domein van het afzenderadres (${esc(s.from.split('@')[1] ?? '')}) klaar is voor mail: SPF, DMARC en DKIM. Alleen als je hier tikt; er wordt niets bewaard.</p>
+        <div id="admMailDomainOut" role="status">${domainOut}</div></form>` : ''}
       <hr><form id="admMailUse"><fieldset${s.test_ok ? '' : ' disabled'}><b>Gebruik</b>${s.test_ok ? '' : '<span class="small">Kan aan na een geslaagde testmail.</span>'}
         <label class="admswitch"><input type="checkbox" name="notices"${s.notices ? ' checked' : ''}> <span>Meldingen per e-mail<br><span class="small">Leden kiezen zelf welke soorten; alleen wat ze na 15 minuten nog niet zagen.</span></span></label>
         <label class="admswitch"><input type="checkbox" name="digest"${s.digest ? ' checked' : ''}> <span>Weekoverzicht<br><span class="small">Maandag 8:00, voor wie het aanzet.</span></span></label>
@@ -114,6 +122,19 @@ export async function drawMailAdmin(box: HTMLElement, adm: Fetch, saved: (r: Api
     use?.addEventListener('change', e => {
       const t = e.target as HTMLInputElement;
       if (t.type === 'checkbox') put({ [t.name]: t.checked }, t.checked ? 'Aangezet.' : 'Uitgezet.');
+    });
+    box.querySelector<HTMLFormElement>('#admMailDomain')?.addEventListener('submit', async e => {
+      e.preventDefault();
+      const f = e.target as HTMLFormElement, b = f.querySelector('button')!, out = f.querySelector('#admMailDomainOut')!;
+      domainSel = (f.elements.namedItem('selector') as HTMLInputElement).value.trim();
+      b.disabled = true; out.textContent = 'Opzoeken…';
+      const res = await adm<{ domain: string; checks: DomainCheck[]; invalid?: boolean }>('POST', '/api/admin/mail/domain', { selector: domainSel });
+      b.disabled = false;
+      domainOut = !res.ok ? `<p class="small">${icon('warn')} ${res.j?.invalid ? 'Een selector is één woord: letters, cijfers, punt, - of _.' : 'Controleren lukte niet.'}</p>`
+        : `<ul class="maildomain">${res.j.checks.map(c => { const [ic, label] = DOMAIN_STATE[c.state] ?? ['warn', c.state];
+          return `<li data-check="${esc(c.kind)}" data-state="${esc(c.state)}">${icon(ic)} <b>${DOMAIN_KIND[c.kind] ?? esc(c.kind)}: ${label}</b><br><span class="small">${esc(c.note)}</span>${c.record ? `<br><code class="small">${esc(c.record)}</code>` : ''}</li>` }).join('')}</ul>`;
+      const now = document.getElementById('admMailDomainOut'); // the tab may have been redrawn meanwhile
+      if (now) now.innerHTML = domainOut;
     });
     use?.addEventListener('submit', e => {
       e.preventDefault();

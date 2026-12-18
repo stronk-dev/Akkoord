@@ -151,7 +151,7 @@ func WithMail(env MailEnv) (Option, error) {
 	return func(s *server) {
 		s.mailEnv, s.mailRoots = relay, roots
 		if env.FakeDir != "" {
-			s.mailSend, s.mailFast = mail.Dir(env.FakeDir), true
+			s.mailSend, s.mailFast, s.mailDNS = mail.Dir(env.FakeDir), true, fakeDNS
 		}
 	}, nil
 }

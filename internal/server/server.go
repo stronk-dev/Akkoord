@@ -112,6 +112,7 @@ type server struct {
 	mailSend  func(context.Context, mail.Config, mail.Message) error
 	mailNow   func() time.Time
 	mailFast  bool
+	mailDNS   txtResolver // Domein controleren (mail_domain.go); nil = the system resolver
 }
 
 // Handler is the app; Close ends open live streams and running ffmpeg jobs so

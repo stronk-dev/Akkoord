@@ -1930,7 +1930,7 @@ It never looks up MX records. TLS is required: implicit TLS, or STARTTLS
 that must succeed before AUTH and MAIL FROM (no downgrade), TLS 1.2+, the
 certificate checked against the system roots and the host name. Plain SMTP
 only to a relay on this machine (the host must resolve to loopback).
-SPF, DKIM and DMARC are the relay's and the domain's job. *Testmail sturen*
+SPF, DKIM and DMARC are the relay's and the domain's job; *Domein controleren* (band leader's decision, 18 Dec 2026; `POST /api/admin/mail/domain {selector?}`, `mail_domain.go`) checks them on the admin's tap only: TXT lookups of the sender domain (SPF), `_dmarc.<domain>` and, with a typed selector (one DNS label), `<selector>._domainkey.<domain>`, answered per record as In orde, Kan beter, Ontbreekt or Niet gelukt with a Dutch line and the record. Nothing is stored or cached. Test instances (`-fake-smtp-dir`) answer from a fixed table for `voorbeeld.nl`. *Testmail sturen*
 reports the step that failed in Dutch (connect, TLS, login, sender,
 recipient, temporary, timeout), never the relay's answer. The uses
 (*Meldingen per e-mail*, *Weekoverzicht*, *Herstellen per e-mail*) unlock
