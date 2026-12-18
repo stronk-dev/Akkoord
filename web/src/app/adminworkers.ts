@@ -204,7 +204,7 @@ export function whereRows(f:MachineFacts,size:(n:number)=>string,ago:(s:number)=
   return row('recordings','Opnames en Partijen','Originelen en Partijen. Luisterkopieën blijven op deze server.',
       recordings+(own?` · ${own} ${own===1?'band':'bands'} met eigen keuze`:''),jump('admStorage','Wijzigen'))
     +row('media','Foto’s en video’s','Originelen volgen de keuze voor opnames. Weergaven, miniaturen en videokopieën blijven op deze server.',
-      (s?policy[s.default]||s.default:'Op deze server')+(h?` · ${size(h.media.bytes)} hier`:'')+(kept?` · ${kept} met locatie ${kept===1?'blijft':'blijven'} hier`:''),jump('admStorage','Wijzigen'))
+      (s?policy[s.default]||s.default:'Op deze server')+(h?` · ${size(h.media.bytes)}`:'')+(kept?` · ${kept} met locatie ${kept===1?'blijft':'blijven'} hier`:''),jump('admStorage','Wijzigen'))
     +row('catalogue','Catalogus','De zoekindex voor liedjes en akkoorden.',catalogue,jump('admCatWhere','Wijzigen'))
     +row('backups','Back-ups','Van de database, opnames en media, buiten Akkoord.',backup,go('server','admBackup','Back-up bekijken'))
     +row('server','Database, sleutels, uploads en afgeleide bestanden','Blijven altijd hier.','Op deze server');
