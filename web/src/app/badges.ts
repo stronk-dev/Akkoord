@@ -40,7 +40,7 @@ const PAUSE: Record<string, string> = {
 
 /** A band's state (grace or read-only) and why, in words. */
 export function bandStateText(s: { state: string; reason?: string }): string {
-  if (s.state === 'grace') return 'Het plan van deze band loopt af. Alles werkt nog; daarna wordt de band alleen-lezen. Vraag de beheerder van de server wat er nodig is.';
+  if (s.state === 'grace') return 'Het plan van deze band is afgelopen. Alles werkt nog; na de respijttijd gaat de band terug naar Basis. Er gaat niets verloren. Zie Band → Bandinstellingen → Plan en gebruik.';
   if (s.reason === 'rustend') return 'Deze band rust: alles is alleen-lezen. Lezen, afspelen, de Bandkroniek en alles downloaden werkt; twee leden van toen (of het enige lid) kunnen de band wekken onder Band → Bandinstellingen.';
   if (s.reason === 'plan') return 'Het plan van deze band is verlopen: de band is alleen-lezen. Lezen, afspelen en downloaden werkt nog, er gaat niets verloren; wijzigen, uploaden en uitnodigen kan pas weer als de beheerder de band weer aanzet.';
   return 'De beheerder van deze server heeft deze band op pauze gezet: de band is alleen-lezen. Lezen, afspelen en downloaden werkt nog, er gaat niets verloren; wijzigen, uploaden en uitnodigen kan even niet.';
@@ -53,10 +53,10 @@ export function refusedText(j: any): string | null {
   if (j.paused && PAUSE[j.paused]) return PAUSE[j.paused] + msg;
   if (j.readonly || j.refused === 'readonly') return bandStateText({ state: 'readonly', reason: j.reason }) + msg;
   if (j.refused === 'allowlist') return 'Deze server laat alleen toegestane bands groeien. Deze band staat (nog) niet op die lijst: vraag de beheerder van de server.';
-  if (j.refused === 'plan') return 'Het plan van deze band staat geen nieuwe mensen toe. Vraag de beheerder van de server.';
-  if (j.refused === 'members') return 'Deze band heeft het maximum aantal leden van zijn plan bereikt. Vraag de beheerder van de server om meer ruimte.';
+  if (j.refused === 'plan') return 'Het plan van deze band staat geen nieuwe mensen toe. Meer nodig? Band → Bandinstellingen → Plan en gebruik.';
+  if (j.refused === 'members') return 'Deze band heeft het maximum aantal leden van zijn plan bereikt. Meer nodig? Band → Bandinstellingen → Plan en gebruik.';
   if (j.waiting) return 'Je wacht nog op goedkeuring in je band. Daarna kun je zelf een band beginnen.';
   if (j.limit) return `Je kunt ${j.per_week ?? 3} nieuwe bands per week beginnen. Probeer het later opnieuw.`;
-  if (j.quota) return 'De opslag van deze band is vol (het plan van de band). Ruim oude opnames op of vraag de beheerder om meer ruimte.';
+  if (j.quota) return 'De opslag van deze band is vol (het plan van de band). Ruim oude opnames op of vraag meer ruimte onder Band → Bandinstellingen → Plan en gebruik.';
   return null;
 }

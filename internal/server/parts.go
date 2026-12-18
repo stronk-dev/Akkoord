@@ -157,6 +157,15 @@ func (s *server) recordingParts(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 409, "no worker")
 			return
 		}
+		// Partijen count against the band's storage: no new work while full.
+		if full, err := s.st.StorageFull(r.Context(), m.Workspace.ID); err != nil || full {
+			if err != nil {
+				serverErr(w, err)
+				return
+			}
+			writeJSON(w, http.StatusInsufficientStorage, map[string]any{"error": "quota", "capability": "parts", "quota": true})
+			return
+		}
 		err := s.st.RequestParts(r.Context(), m.Workspace.ID, rec.ID, m.ID, p.AudioRev, s.partGeneration())
 		if errors.Is(err, store.ErrStale) {
 			writeErr(w, 409, "cannot retry")
@@ -179,6 +188,8 @@ func (s *server) recordingParts(w http.ResponseWriter, r *http.Request) {
 		v.Reason = "plan"
 	case !allowed:
 		// Inactive bands may still have queued work from an earlier scope.
+	case (p.State == "deferred" || p.State == "queued") && s.storageFull(r.Context(), m.Workspace.ID):
+		v.State, v.Reason = "deferred", "quota" // waits until the band has room again
 	case p.State == "deferred":
 		v.State, v.Request = "deferred", editor && v.Available
 	case p.State == "failed":

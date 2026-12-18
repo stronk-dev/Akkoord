@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Plans: a band-facing description and an *offered* switch per plan, a default plan for new bands and grace days (Beheer → Plannen, `PUT /api/admin/plan-defaults`), an optional plan end per band (`plan_until`; Beheer, `admin band -until`), and plan requests from bands (`GET /api/band/plan`, `POST`/`DELETE /api/band/plan/request`, `GET`/`POST /api/admin/plan-requests`). After the end date and the grace days a band falls back to `basis`; nothing is deleted or locked. New Partijen jobs wait while a band is at its storage limit. The plan's `live` flag is enforced against the server instead of forced off. Migration `0088_plan_controls.sql`.
 - Beheer brings compute and storage diagnostics together, with registration, trust, work queues and recovery actions. Older workers can omit version or model information.
 - Preview a managed deployment with `make deploy-plan`. App, compute and storage now report separate results. A failed role returns a nonzero status even after another role succeeds. See [retry and compatibility](../deploy/ROLES.md#deploy-and-retry).
 - Storage maintenance checks the app pin against the worker certificate and reports the last successful explicit renewal check. [Scheduling](../deploy/storage/README.md) remains an operator task.

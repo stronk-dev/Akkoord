@@ -25,6 +25,7 @@ import { showPlot, hidePlot } from './plot.ts';
 import { goStats } from './played.ts';
 import { directorySettings } from './talkview.ts';
 import { bandRepertoire } from './repertoire.ts';
+import { bandPlanPane } from './bandplan.ts';
 import { avatar, avatarColor, initials, rememberAvatars } from './avatar.ts';
 import { onLive, onPresence, presence } from './live.ts';
 import { uploadPicture, TYPES } from './profile.ts';
@@ -275,6 +276,7 @@ function confPane() {
     <p class="small">Bestaande uitnodigingen blijven werken; nieuwe gebruiken de nieuwe naam.</p>
     <div id="bGids" class="bslot" data-slot="directory-settings" hidden></div><!-- directory branch: "vindbaar in de bandgids" -->
     <div class="bslot" data-slot="repertoire-settings" hidden></div><!-- repertoire.ts: Repertoire-overlap -->
+    ${tier() === 'lid' ? '<div class="bslot" data-slot="plan-settings" hidden></div><!-- bandplan.ts: Plan en gebruik -->' : ''}
     ${tier() === 'lid' ? secondLidPane() : ''}
     <h3>Uitnodigingen en goedkeuring</h3>
     <p class="small">Nieuwe leden komen binnen met een uitnodigingslink${band?.second_lid ? ' en wachten tot een tweede bandlid ze toelaat (onder <a href="/band/leden">Leden</a>)' : ''}. Je eigen apparaten koppel je onder <a href="/ik/account">Account</a>.</p>
@@ -337,6 +339,12 @@ function draw() {
     }
     const rep = $('bConf').querySelector<HTMLElement>('[data-slot="repertoire-settings"]');
     if (rep && rep.hidden && !rep.dataset.bound && tab === 'instellingen') { rep.dataset.bound = '1'; bandRepertoire(rep) }
+    const plan = $('bConf').querySelector<HTMLElement>('[data-slot="plan-settings"]');
+    if (plan && !plan.dataset.bound && tab === 'instellingen') {
+      plan.dataset.bound = '1';
+      // From a refusal or the grace bar: /band/instellingen#plan lands on the panel.
+      bandPlanPane(plan).then(() => { if (location.hash === '#plan') plan.scrollIntoView({ block: 'start', behavior: 'smooth' }) });
+    }
   }
 }
 
@@ -484,6 +492,10 @@ export function initBand() {
     toast('Logo opgeslagen.', 3000, 'nod');
   }
   onLive(e => { if (e.type === 'changed' && (e.topic === 'band' || e.topic === 'members') && open()) load().then(lineupPane) });
+  onLive(e => {
+    const plan = document.querySelector<HTMLElement>('#bConf [data-slot="plan-settings"][data-bound]');
+    if (e.type === 'changed' && (e.topic === 'band' || e.topic === 'members' || e.topic === 'recordings' || e.topic === 'media') && plan && open() && tab === 'instellingen') bandPlanPane(plan);
+  });
   on('band', () => { if (open()) lineupPane() });
   onPresence(() => { if (open() && app.me) { put($('bGallery'), gallery(app.me.id)); const l = document.querySelector('#bLeden .members'); if (l && !l.querySelector('[data-armed]')) l.innerHTML = memberRows(app.me.id) } });
   on('profile', () => { if (open()) load() });

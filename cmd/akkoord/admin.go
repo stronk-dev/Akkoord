@@ -44,10 +44,10 @@ Storage:
                                 compare local files and known checksums, read only
 Bands and plans:
   bands                         members, storage, plan, allowlist, pause, badges
-  band -id N [-plan KEY] [-allow | -disallow] [-status active|grace|readonly [-reason admin|plan] [-note TEXT]] [-badges beheer,officieel,…]
+  band -id N [-plan KEY] [-until YYYY-MM-DD|none] [-allow | -disallow] [-status active|grace|readonly [-reason admin|plan] [-note TEXT]] [-badges beheer,officieel,…]
                    (-pause -note TEXT = -status readonly -reason admin; -unpause = -status active)
   plans
-  plan -key KEY [-label TEXT] [-max-members N] [-storage-mb N] [-media-mb N] [-max-file-mb N]
+  plan -key KEY [-label TEXT] [-description TEXT] [-max-members N] [-storage-mb N] [-media-mb N] [-max-file-mb N]
             [-invite=true|false] [-public=true|false] [-parts auto|request|off]
             [-video true|false] [-alignment true|false] [-live true|false] [-rev N]
   band -id N [-parts auto|request|off|inherit] [-video true|false|inherit]
@@ -103,6 +103,8 @@ func admin(args []string) error {
 	badges := fs.String("badges", "-", "comma-separated badge keys (beheer, officieel, geverifieerd); \"\" removes all")
 	key := fs.String("key", "", "plan key")
 	label := fs.String("label", "", "plan label")
+	description := fs.String("description", "", "band-facing plan text (≤600 characters)")
+	until := fs.String("until", "", "end of the band's plan period (YYYY-MM-DD, or none); after it and the grace days the band falls back to basis")
 	maxMembers := fs.Int("max-members", 0, "0: no limit")
 	storageMB := fs.Int64("storage-mb", 0, "0: no limit")
 	mediaMB := fs.Int64("media-mb", 0, "0: no limit")
@@ -294,6 +296,23 @@ func admin(args []string) error {
 				return err
 			}
 		}
+		if *until != "" {
+			var end *int64
+			if *until != "none" {
+				t, err := time.ParseInLocation("2006-01-02", *until, time.Local)
+				if err != nil {
+					return fmt.Errorf("-until: %w", err)
+				}
+				v := t.AddDate(0, 0, 1).Unix() // the whole named day counts
+				end = &v
+			}
+			if err := st.SetPlanUntil(ctx, a, *id, end); err != nil {
+				return err
+			}
+			if _, err := st.ExpirePlans(ctx); err != nil {
+				return err
+			}
+		}
 		if *allow || *disallow {
 			if err := st.SetBandAllowed(ctx, a, *id, *allow); err != nil {
 				return err
@@ -335,7 +354,7 @@ func admin(args []string) error {
 		if err != nil {
 			return err
 		}
-		p := store.Plan{Key: *key, MayInvite: true, MayPublic: true, Parts: "auto", Video: true, Alignment: true}
+		p := store.Plan{Key: *key, MayInvite: true, MayPublic: true, Parts: "auto", Video: true, Alignment: true, Offered: true}
 		for _, old := range ps {
 			if old.Key == *key {
 				p = old
@@ -344,6 +363,9 @@ func admin(args []string) error {
 		}
 		if provided["label"] {
 			p.Label = *label
+		}
+		if provided["description"] {
+			p.Description = *description
 		}
 		if provided["max-members"] {
 			p.MaxMembers = *maxMembers

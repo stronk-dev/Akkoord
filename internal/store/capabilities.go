@@ -81,6 +81,9 @@ func (s *Store) SavePlanAt(ctx context.Context, a Actor, p Plan, base *int64) er
 	if p.Label == "" {
 		p.Label = p.Key
 	}
+	if len([]rune(p.Description)) > 600 {
+		return ErrPlan
+	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "UPDATE plans SET rev=rev WHERE 0"); err != nil {
 			return err
@@ -106,12 +109,13 @@ func (s *Store) SavePlanAt(ctx context.Context, a Actor, p Plan, base *int64) er
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO plans(key,label,max_members,storage_mb,media_mb,may_invite,may_public,max_file_mb,parts,video,alignment,live,rev)
- VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET
+		_, err = tx.ExecContext(ctx, `INSERT INTO plans(key,label,max_members,storage_mb,media_mb,may_invite,may_public,max_file_mb,parts,video,alignment,live,rev,description,offered)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET
  label=excluded.label,max_members=excluded.max_members,storage_mb=excluded.storage_mb,media_mb=excluded.media_mb,
  may_invite=excluded.may_invite,may_public=excluded.may_public,max_file_mb=excluded.max_file_mb,parts=excluded.parts,
- video=excluded.video,alignment=excluded.alignment,live=excluded.live,rev=excluded.rev`,
-			p.Key, p.Label, p.MaxMembers, p.StorageMB, p.MediaMB, p.MayInvite, p.MayPublic, p.MaxFileMB, p.Parts, p.Video, p.Alignment, p.Live, next)
+ video=excluded.video,alignment=excluded.alignment,live=excluded.live,rev=excluded.rev,
+ description=excluded.description,offered=excluded.offered`,
+			p.Key, p.Label, p.MaxMembers, p.StorageMB, p.MediaMB, p.MayInvite, p.MayPublic, p.MaxFileMB, p.Parts, p.Video, p.Alignment, p.Live, next, p.Description, p.Offered)
 		if err != nil {
 			return err
 		}

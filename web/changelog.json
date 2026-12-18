@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-18-plan",
+    "date": "2026-12-18",
+    "title": "Plan en gebruik",
+    "items": [
+      "Onder Band → Bandinstellingen zie je het plan van je band: wat erin zit, hoeveel opslag, media en leden jullie gebruiken en welke functies meedoen.",
+      "Meer nodig? Vraag een ander plan aan bij de beheerder van de server, met een kort bericht. Je ziet daar ook het antwoord.",
+      "Loopt een plan af, dan werkt alles nog even en gaat de band daarna terug naar Basis. Er gaat niets verloren en downloaden blijft werken.",
+      "Is de bandopslag vol, dan wachten nieuwe partijen tot er weer ruimte is."
+    ]
+  },
+  {
     "id": "2026-12-18-takes",
     "date": "2026-12-18",
     "title": "Takes bijwerken na een onderbreking",
