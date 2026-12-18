@@ -613,17 +613,17 @@ try {
   await A.type('#imRaw', chart);
   await A.click('#imShow');
   check(await A.until(`return document.querySelectorAll('#imSheet .imPair.doubt').length===2`), 'import: both listed lines are marked as guesses');
-  check(await A.ev(`return document.getElementById('imBody').value.split('\\n')[3]==='Am                    F'`), 'import: listed chords spread over the syllables (F on "pen")', await A.ev(`return document.getElementById('imBody').value`));
+  check(await A.ev(`return document.getElementById('imBody').value.split('\\n')[3]==='Am                F' && document.getElementById('imBody').value.split('\\n')[5]==='C        G              Am'`), 'import: listed chords spread over the stressed syllables (F on "trap", G on "me", Am on "meer")', await A.ev(`return document.getElementById('imBody').value`));
   await shot('import-doubt');
   await A.click('#imSheet .imPair.doubt');
   check(await A.until(`return document.getElementById('alignDlg')?.open && document.querySelectorAll('#alignDlg .alChip.doubt').length===2`), 'import: Uitlijnen opens on the draft with the guessed chords striped');
   await A.ev(`document.getElementById('alignDlg').focus()`);
   await A.ev(`document.querySelector('#alignDlg .alChip[data-t="1"]').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:9}));document.getElementById('alignDlg').dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:9}))`);
-  await key('ArrowLeft');
-  check(await A.until(`return document.getElementById('imBody').value.split('\\n')[3]==='Am                F'`), 'import: ← moves F onto "trap" in the draft', await A.ev(`return document.getElementById('imBody').value.split('\\n')[3]`));
+  await key('ArrowRight');
+  check(await A.until(`return document.getElementById('imBody').value.split('\\n')[3]==='Am                    F'`), 'import: → moves F onto "pen" in the draft', await A.ev(`return document.getElementById('imBody').value.split('\\n')[3]`));
   await A.click('#alignDlg [data-a=close]');
   await A.click('#imSave');
-  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'').startsWith('/liedjes/') && document.getElementById('src').value.includes('Am                F\\nTegen de wind')`), 'import: the corrected draft is saved as the new song');
+  check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'').startsWith('/liedjes/') && document.getElementById('src').value.includes('Am                    F\\nTegen de wind')`), 'import: the corrected draft is saved as the new song');
 
   // One line longer than a phone can show, with three neighbouring
   // anchors and a deliberately long unbreakable word in the next preview.

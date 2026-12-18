@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-18-akkoorden-op-de-klemtoon",
+    "date": "2026-12-18",
+    "title": "Akkoorden komen bij importeren vaker op de juiste lettergreep",
+    "items": [
+      "Plak of open je een blad waarop de akkoorden alleen achter elkaar boven de tekst staan, dan verdeelt Akkoord ze over de beklemtoonde lettergrepen in plaats van gelijkmatig over de regel. Zo hoef je minder akkoorden zelf te verslepen in Uitlijnen.",
+      "Combineer je een akkoordenblad met een LRC-bestand met tijden per woord, dan zoekt Akkoord het tempo van het hele liedje en zet elk akkoord op de lettergreep die op de maat valt. Een akkoord na de laatste woorden van een regel komt achter de tekst.",
+      "Twijfelregels blijven gestreept in het voorbeeld, zodat je ziet wat je nog even moet nalopen."
+    ]
+  },
+  {
     "id": "2026-12-18-catalogus-voortgang",
     "date": "2026-12-18",
     "title": "Muziekcatalogus: zien hoe ver hij is, en waarom iets niet lukt",

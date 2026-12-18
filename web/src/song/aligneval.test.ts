@@ -7,15 +7,18 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { STYLES, importAs, score, slotOf, tabbed, proportional, compact, chartAndLrc, type Style } from './aligneval.ts';
 import { respace, untab } from './respace.ts';
-import { placeColumn, downbeat } from './place.ts';
-import { syllables } from './syllable.ts';
-import { readImport } from './import.ts';
+import { placeColumn, downbeat, barLength } from './place.ts';
+import { stressed } from './stress.ts';
+import { syllables, english } from './syllable.ts';
+import { readImport, planImport } from './import.ts';
+import { parseSong, arranged } from './parse.ts';
 
 const dir = join(import.meta.dirname, '..', '..', '..', 'testdata', 'align');
 const truths = readdirSync(dir).filter(f => f.endsWith('.txt')).map(f => readFileSync(join(dir, f), 'utf8'));
 
 // Before this work: mono 100, inline 100, tabs4 95.9, tabs8 35.9, arial 32.4, times 30.0, compact 22.9, lrc 33.5, lrc-words 52.9.
-const FLOOR: Record<Style, number> = { mono: 100, inline: 100, tabs4: 100, tabs8: 100, arial: 97, times: 94, compact: 50, lrc: 50, 'lrc-words': 67 };
+// Before stresses and the bar grid (seven songs): compact 53.8, lrc 53.3, lrc-words 69.0.
+const FLOOR: Record<Style, number> = { mono: 100, inline: 100, tabs4: 100, tabs8: 100, arial: 98, times: 95, compact: 70, lrc: 70, 'lrc-words': 88 };
 
 test('evaluation set: original or public-domain songs, sound truth charts', () => {
   assert.ok(truths.length >= 6);
@@ -79,4 +82,55 @@ test('place: pickups, syllables, word times', () => {
   assert.equal(placeColumn({ text: 'Op het plein', words: [{ offset: 0, col: 0 }, { offset: 2, col: 3 }, { offset: 2.5, col: 7 }] }, 0.5, 4), 3);
   // Quick pickup syllables before a slower line are skipped.
   assert.equal(placeColumn({ text: 'and the river runs away', words: [{ offset: 0, col: 0 }, { offset: 0.2, col: 4 }, { offset: 0.4, col: 8 }, { offset: 1.4, col: 14 }, { offset: 2.4, col: 19 }] }, 0, 4), 8);
+});
+
+test('every style keeps every sung line, word for word', () => {
+  const sung = (body: string) => arranged(parseSong(body)).flatMap(s => s.lines.flatMap(l => l.kind === 'pair' || l.kind === 'lyric' ? [l.lyric.trim().replace(/\s+/g, ' ')] : []));
+  for (const t of truths) for (const s of STYLES) assert.deepEqual(sung(importAs(t, s)), sung(t), `${s}: ${t.split('\n')[0]}`);
+});
+
+test('stress: beats on content words, the stressed syllable after a prefix, the rhyme', () => {
+  const beats = (text: string, en: boolean) => { const s = syllables(text, en); const st = stressed(text, s, en); return s.filter((_, i) => st[i]).map(x => text.slice(x.col, x.end).trim()) };
+  assert.deepEqual(beats('and the river runs away', true), ['ri', 'runs', 'way']);
+  assert.deepEqual(beats('Remember me to one who lives there', true), ['mem', 'one', 'lives', 'there']);
+  assert.deepEqual(beats('Tegen de wind in, trappen maar door', false), ['Te', 'wind', 'trap', 'door']);
+  assert.deepEqual(beats('elke kilometer een kilo meer', false), ['el', 'ki', 'me', 'ki', 'meer']);
+  // Untimed: chords spread over the beats; the last of three on the last beat.
+  assert.equal(placeColumn({ text: 'Tegen de wind in, trappen maar door' }, 0.5, 0, { en: false }), 18);
+  assert.equal(placeColumn({ text: 'Remember me to one who lives there' }, 0, 0, { en: true }), 2);
+  assert.equal(placeColumn({ text: 'elke kilometer een kilo meer' }, 2 / 3, 0, { en: false, last: true }), 24);
+});
+
+test('bar grid: one tempo from word times, robust to sloppy timing, absent without a fit', () => {
+  let seed = 7;
+  const jitter = (lrc: string, by: number) => lrc.replace(/<(\d\d):(\d\d\.\d\d)>/g, (_, m, s) => {
+    seed = (seed * 16807) % 2147483647;
+    const v = Math.max(0, +m * 60 + +s + (seed / 2147483647 * 2 - 1) * by);
+    return `<${String(Math.floor(v / 60)).padStart(2, '0')}:${(v % 60).toFixed(2).padStart(5, '0')}>`;
+  });
+  // Other tempos, word times off by up to 60 ms: still well above the share of the line (about 69%).
+  for (const bar of [1.0, 2.4]) for (const by of [0, 0.06]) {
+    let right = 0, all = 0;
+    for (const t of truths) {
+      const { chart, lrc } = chartAndLrc(t, true, bar);
+      const r = score(t, planImport(chart, readImport(jitter(lrc, by), 'x.lrc')).body);
+      right += r.right; all += r.chords;
+    }
+    assert.ok(right / all >= 0.75, `bar ${bar} jitter ${by}: ${right}/${all}`);
+  }
+  const lines = (offsets: number[][]) => offsets.map(o => ({ c: { text: 'la la la la la la', words: o.map((offset, i) => ({ offset, col: 3 * i })) }, n: 2, span: 0 }));
+  const even = [0, 0.4, 0.8, 1.2, 1.6, 2.0];
+  assert.equal(barLength(lines([even])), null, 'one line is not enough evidence');
+  const bar = barLength(lines([even, even, even, even]), true)!;
+  assert.ok(bar > 0 && bar < 2.4, 'a steady line yields a bar length');
+  assert.equal(barLength([], true), null);
+});
+
+test('a last chord after the words lands after them', () => {
+  const t = truths.find(t => /Lantaarn/.test(t))!;
+  const { chart, lrc } = chartAndLrc(t, true);
+  const body = planImport(chart, readImport(lrc, 'x.lrc')).body;
+  const i = body.split('\n').findIndex(l => l.startsWith('Kom maar naar huis, kom'));
+  const chords = body.split('\n')[i - 1];
+  assert.ok(chords.trimEnd().length > body.split('\n')[i].trimEnd().length, chords);
 });

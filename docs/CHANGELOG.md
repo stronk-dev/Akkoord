@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Import placement (docs/ANCHORING.md §7.1): chord lists and charts with an LRC spread chords over stressed syllables (`web/src/song/stress.ts`), and with word times over one bar grid for the whole song (`barLength` in `place.ts`). `node test/aligneval.ts`: compact and lrc 53.8 → 70.6%, lrc-words 69.0 → 88.8%; new held-out fixture `testdata/align/radio.txt`. No migration, no API change.
+
 ## v2026.12.18.3 (2026-12-18)
 
 - SQLite temp files (catalogue index sorts) now go to `<data dir>/tmp` for the whole app process (`SQLITE_TMPDIR`, created 0700 and emptied at start), and to `<catalogue_dir>/tmp` in the storage worker's catalogue service, instead of the system `/tmp`, which may be a RAM-backed tmpfs. `admin refresh-index` uses the same folder. Make sure the data disk has room; no other configuration.
