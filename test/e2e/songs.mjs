@@ -169,9 +169,9 @@ try {
   await A.click('#inkBar [data-a=close]');
 
   // A mark on the second of two equal sections stays there: never a phantom copy on the first.
-  await setSrc(A, (await srcVal(A)) + '\n[Inkrefrein]\nC\nNa na na\n\n[Inkrefrein]\nC\nNa na na\n'); await sleep(800);
+  await setSrc(A, (await srcVal(A)) + '\n[Inkrefrein]\nC       G\nNa na na de eerste keer\n\n[Inkrefrein]\nF       C\nLa la la de tweede keer\n'); await sleep(800);
   const twice = await A.until(`const s=[...document.querySelectorAll('#pages .ak-b')].filter(b=>b.dataset.s==='Inkrefrein');return s.length===2&&s.map(b=>+b.dataset.o)`, 4000);
-  check(twice && twice[0] !== twice[1], 'ink: two equal sections get their own occurrence', twice);
+  check(twice && twice[0] !== twice[1], 'ink: two equal sections get their own occurrence', twice || await A.ev(`return [...document.querySelectorAll('#pages .ak-b')].map(b=>b.dataset.s+':'+b.dataset.o)`));
   await A.ev(`const l=await (await fetch('/api/ink/${id}')).json(),me=l.find(x=>x.name==='Anna');
     const st={id:'phantom1',tool:'pen',w:2,s:'Inkrefrein',o:${twice ? twice[1] : 1},k:'',p:[[0,0],[4,0]]};
     await fetch('/api/ink/${id}/'+me.layer,{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({base:me.rev,strokes:[...me.strokes,st]})});
