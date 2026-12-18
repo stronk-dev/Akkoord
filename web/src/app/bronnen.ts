@@ -40,7 +40,7 @@ const CSS = `.bron{border-top:1px solid var(--line,#ddd);padding:10px 0;display:
 .bron-c{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;padding:4px 0}
 .bron-c>b{min-width:6.5em}
 .bron-c .bron-d{flex:1 1 100%;overflow-wrap:anywhere}
-.bron-c button{margin-left:auto}`;
+.bron-c>.sm:last-child{margin-left:auto}`;
 function style() {
   if (!document.getElementById('bronCss')) document.head.insertAdjacentHTML('beforeend', `<style id="bronCss">${CSS}</style>`);
 }
@@ -343,16 +343,17 @@ export function draftSources(box: HTMLElement, o: { current?: Song; hit?: Hit; f
     box.hidden = false;
     box.innerHTML = `<div class="bron-release">${art ? `<img alt="" width="58" height="58" src="${esc(art)}">` : ''}
       <div><strong>${esc(o.hit!.album || o.hit!.title)}</strong><div class="small">${esc([o.hit!.artist, o.hit!.year, o.hit!.source].filter(Boolean).join(' · '))}</div></div></div>
-      ${slots.map(v => {
-        // One compact row per slot: the preview's save button stays in view on a phone.
-        const p = picks.get(v.id), view = p && viewURL(p.s);
-        const what = v.state === 'linked' ? 'Gekoppeld' : p ? `<label><input type="checkbox" name="source" value="${esc(p.s.value)}" data-slot="${v.id}"${p.on ? ' checked' : ''}> ${esc(stateText(v).replace(/^Voorstel/, 'Overnemen'))}</label>` : 'Niet gekoppeld';
+      ${slots.filter(v => v.state !== 'empty').map(v => {
+        // One compact row per found source; the album line above already
+        // names the recording, so the preview's save button stays in view.
+        const p = v.state === 'suggested' ? picks.get(v.id) : undefined, view = p && viewURL(p.s);
+        const what = p ? `<label title="${esc(suggestionText(p.s).replace(/<[^>]+>/g, ''))}"><input type="checkbox" name="source" value="${esc(p.s.value)}" data-slot="${v.id}"${p.on ? ' checked' : ''}> ${esc(stateText(v).replace(/^Voorstel/, 'Overnemen'))}</label>` : 'Gekoppeld';
         return `<section class="bron bron-c" data-slot="${v.id}" data-state="${v.state}"><b>${esc(v.name)}</b><span class="bron-st">${what}</span>
-          ${p ? `<span class="small bron-d">${suggestionText(p.s)}${view ? ` · <a target="_blank" rel="noopener noreferrer" href="${esc(view)}">Bekijk ↗</a>` : ''}</span>` : ''}
-          ${v.state !== 'linked' && v.id !== 'cover' ? `<button type="button" class="sm" data-find="${v.id}">${p ? 'Zelf zoeken' : 'Zoeken'}</button>` : ''}</section>`;
+          ${view ? `<a class="small" target="_blank" rel="noopener noreferrer" href="${esc(view)}">Bekijk ↗</a>` : ''}
+          ${p && v.id !== 'cover' ? `<button type="button" class="sm" data-find="${v.id}">Zelf zoeken</button>` : ''}</section>`;
       }).join('')}
-      ${o.found?.warnings?.length ? `<p class="small">${esc(o.found.warnings.join(' '))}</p>` : ''}
-      <p class="small">Aangevinkt = zeker via codes. Een voorstel op titel staat uit: controleer het eerst.</p>`;
+      ${(() => { const open = slots.filter(v => v.state === 'empty' && v.id !== 'cover'); return open.length ? `<div class="bron-c small">Ook zoeken: ${open.map(v => `<button type="button" class="sm" data-find="${v.id}">${esc(v.name)}</button>`).join(' ')}</div>` : '' })()}
+      <p class="small">${o.found?.warnings?.length ? esc(o.found.warnings.join(' ')) + ' ' : ''}Aangevinkt = zeker via codes; op titel staat uit.</p>`;
   }
   box.oninput = e => {
     const c = e.target as HTMLInputElement;

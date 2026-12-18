@@ -148,7 +148,8 @@ try {
     {title:'Zeewind',artist:'Voorbeeld',source:'Deezer',deezer:3135556,isrc:'${ISRC}',via:'isrc',match:'zeker'},
     {title:'Zeewind',artist:'Voorbeeld',source:'Spotify',spotify:'${SPOTIFY}',via:'musicbrainz',match:'waarschijnlijk'}]})}return f(url,opt)})(window.fetch)`);
   await A.click('#imHits button');
-  check(await A.until(`return document.querySelectorAll('#imChoices .bron').length===5`), 'the preview shows the Bronnen slots');
+  check(await A.until(`return document.querySelectorAll('#imChoices .bron').length===3 && !!document.querySelector('#imChoices [data-find=youtube]')`), 'the preview shows the found sources, and a search per missing service',
+    await A.ev(`return document.getElementById('imChoices').innerText`));
   const ticks = await A.ev(`return Object.fromEntries([...document.querySelectorAll('#imChoices input[data-slot]')].map(i=>[i.dataset.slot,i.checked]))`);
   check(ticks.musicbrainz === true && ticks.deezer === true && ticks.spotify === false, 'zeker is ticked, waarschijnlijk is not', ticks);
   check(await A.ev(`const i=calls.find(c=>c.ids);return !!i && JSON.stringify(i.ids)==='{"mbid":"${MBID}"}'`), 'the pick is followed by an id lookup only', await A.ev('return calls'));
