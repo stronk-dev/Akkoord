@@ -23,7 +23,7 @@ import (
 //	PUT    /api/me/privacy      {contact_open, findable, show_where}
 //	GET    /api/person-blocks
 //	POST   /api/person-blocks   {member}          block a person (account level, invisibly)
-//	DELETE /api/person-blocks/{member}
+//	DELETE /api/person-blocks/{member}       (0?blok={id}: a block whose membership is gone)
 //	GET    /api/directory/{id}/people             findable musicians of a listed band
 //	GET    /api/contact                           {incoming, outgoing}
 //	POST   /api/contact         {to, text}        to: a member id; text ≤ 500
@@ -244,12 +244,13 @@ func (s *server) blockPerson(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) unblockPerson(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("member"), 10, 64)
-	if err != nil || id <= 0 {
+	blok, _ := strconv.ParseInt(r.URL.Query().Get("blok"), 10, 64)
+	if err != nil || id < 0 || id == 0 && blok <= 0 {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
 	m := member(r)
-	if err := s.st.UnblockPerson(r.Context(), m.Account, id); err != nil {
+	if err := s.st.UnblockPerson(r.Context(), m.Account, id, blok); err != nil {
 		serverErr(w, err)
 		return
 	}

@@ -20,7 +20,7 @@ import (
 // Notice is one entry of the notice list.
 type Notice struct {
 	ID         int64    `json:"id"`
-	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | takes | judge | comment | approval | event | plan | invaller | release
+	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | takes | judge | comment | approval | event | plan | invaller | release | opheffen
 	At         int64    `json:"at"`
 	Read       bool     `json:"read"`
 	By         string   `json:"by,omitempty"`
@@ -254,6 +254,9 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 		}
 		if n.Kind == "release" && !s.currentReleaseNotice(ctx, m, tier, &n) {
 			continue
+		}
+		if n.Kind == "opheffen" && !s.currentCloseNotice(ctx, m, tier, &n) {
+			continue // answered, or the proposal ended (bandclose.go)
 		}
 		if n.Kind == "plan" {
 			if tier != TierLid || !s.currentPlanNotice(ctx, m.Workspace.ID, &n) {

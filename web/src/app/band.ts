@@ -37,6 +37,7 @@ import { showPot } from './pot.ts';
 import { boekbaarSettings } from './boekbaar.ts';
 import { ledenPrikbord } from './prikbord.ts';
 import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, memberLineupItems } from './lineup.ts';
+import { closePane } from './bandclose.ts';
 
 export interface Member { id: number; name: string; avatar?: number; roles?: string[]; usual?:string[]; joined?: number; tier?: Tier; invaller_until?: string; invaller_after?: 'aanhang' | 'oud-lid'; memoriam?: boolean }
 /** The quiet mark by the name of someone in memoriam (DESIGN §10.2d). */
@@ -117,7 +118,7 @@ const KRON_SHOWN = 8; // Profiel shows the latest entries of the Kroniek, Alles 
 async function lineupPane() {
   if (!app.me || !open()) return;
   if (tab === 'profiel') await kroniekPane($('bKron'), kronAll ? 0 : KRON_SHOWN);
-  if (tab === 'instellingen') await rustPane($('rustBox'));
+  if (tab === 'instellingen') await Promise.all([rustPane($('rustBox')), closePane($('closeBox')).then(() => { if (location.hash === '#opheffen') $('closeBox').scrollIntoView({ block: 'start', behavior: 'smooth' }) })]);
   if (tab === 'leden') await Promise.all([ledenExtras($('lnExtras')), afsprakenPane($('bAgree')),
     leerlijstPane($('bLearn'), members, +(new URLSearchParams(location.search).get('voor') ?? 0))]);
 }
@@ -346,7 +347,8 @@ function confPane() {
     <p class="small">Alles van de band in één zip: elk liedje als tekst met al zijn versies, de setlijsten, de planner, wat er gespeeld is, de opnames en takes die de hele band hoort, de gedeelde foto's en video's en de bandafspraken. Om te bewaren, of om mee te verhuizen. Privé-opnames van leden zitten er niet in. Songteksten zijn alleen voor de band: deel het bestand niet openbaar.</p>
     <div class="row"><a class="btn" id="bExport" href="${bp('/api/band/export')}" download>${icon('download')} Alles downloaden</a></div>` : ''}
     ${enterCode}
-    <div id="rustBox" class="bpane"></div>`;
+    <div id="rustBox" class="bpane"></div>
+    <div id="closeBox" class="bpane"></div>`;
 }
 
 // Re-render only what changed: keeps focus, armed buttons and open forms.

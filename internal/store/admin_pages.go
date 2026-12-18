@@ -59,7 +59,7 @@ func readPage[T any](ctx context.Context, s *Store, query AdminQuery, selection,
 }
 
 const bandPageSQL = `SELECT id,name,slug,members,plan,allowed,status,status_reason,status_note,status_at,created_at,last_active,
- invite_review,cap_rev,cap_overrides,parts,video,alignment,live,rec,med,stems,rec+med+stems AS storage,plan_until
+ invite_review,cap_rev,cap_overrides,parts,video,alignment,live,rec,med,stems,rec+med+stems AS storage,plan_until,closes
  FROM (SELECT w.id,w.name,coalesce(w.slug,'') AS slug,
  (SELECT count(*) FROM members m WHERE m.workspace_id=w.id AND m.removed_at IS NULL) AS members,
  w.plan,w.allowed,w.status,w.status_reason,w.status_note,coalesce(w.status_at,0) AS status_at,w.created_at,
@@ -68,7 +68,8 @@ const bandPageSQL = `SELECT id,name,slug,members,plan,allowed,status,status_reas
  coalesce((SELECT sum(size) FROM recordings WHERE workspace_id=w.id),0) AS rec,
  coalesce((SELECT sum(max(bytes,size)) FROM media WHERE workspace_id=w.id),0) AS med,
  coalesce((SELECT sum(bytes) FROM recording_parts WHERE workspace_id=w.id),0) AS stems,
- p.storage_mb*1048576 AS storage_limit,p.media_mb*1048576 AS media_limit,p.max_members,coalesce(w.plan_until,0) AS plan_until
+ p.storage_mb*1048576 AS storage_limit,p.media_mb*1048576 AS media_limit,p.max_members,coalesce(w.plan_until,0) AS plan_until,
+ coalesce((SELECT wipe_at*1000 FROM band_closures c WHERE c.workspace_id=w.id),0) AS closes
  FROM workspaces w JOIN plans p ON p.key=w.plan JOIN band_features f ON f.workspace_id=w.id
  WHERE (?1='' OR instr(lower(w.name),lower(?1)) OR instr(lower(w.slug),lower(?1)) OR CAST(w.id AS TEXT)=?1)
  AND (?2='' OR w.plan=?2) AND (?3=0 OR w.id=?3))
@@ -89,7 +90,7 @@ func (s *Store) AdminBandsPage(ctx context.Context, q AdminQuery) (AdminPage[Adm
 	}
 	page, err := readPage(ctx, s, q, bandPageSQL+filter, order, args, func(rows *sql.Rows, b *AdminBand) error {
 		var raw string
-		err := rows.Scan(&b.ID, &b.Name, &b.Slug, &b.Members, &b.Plan, &b.Allowed, &b.Status.State, &b.Status.Reason, &b.Status.Note, &b.Status.Since, &b.Created, &b.LastActive, &b.Review, &b.Rev, &raw, &b.Effective.Parts, &b.Effective.Video, &b.Effective.Alignment, &b.Effective.Live, &b.Recordings, &b.Media, &b.PartsBytes, &b.Storage, &b.PlanUntil)
+		err := rows.Scan(&b.ID, &b.Name, &b.Slug, &b.Members, &b.Plan, &b.Allowed, &b.Status.State, &b.Status.Reason, &b.Status.Note, &b.Status.Since, &b.Created, &b.LastActive, &b.Review, &b.Rev, &raw, &b.Effective.Parts, &b.Effective.Video, &b.Effective.Alignment, &b.Effective.Live, &b.Recordings, &b.Media, &b.PartsBytes, &b.Storage, &b.PlanUntil, &b.Status.Closes)
 		if err != nil {
 			return err
 		}

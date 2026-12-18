@@ -746,6 +746,7 @@ type BandStatus struct {
 	Reason string `json:"reason,omitempty"`
 	Note   string `json:"note,omitempty"`
 	Since  int64  `json:"since,omitempty"`
+	Closes int64  `json:"closes,omitempty"` // unix ms: the band is being closed and is deleted then (bandclose.go)
 }
 
 // SetBandStatus sets a band's state. Active clears the reason and note;
@@ -781,8 +782,11 @@ func (s *Store) SetBandStatus(ctx context.Context, a Actor, ws int64, st BandSta
 			st.State, st.Reason, st.Note, at, ws); err != nil {
 			return err
 		}
-		// The admin's state replaces a rest (lineup.go): Wekken has nothing left to lift.
-		for _, q := range []string{`DELETE FROM band_rest WHERE workspace_id = ?`, `DELETE FROM rest_votes WHERE workspace_id = ?`} {
+		// The admin's state replaces a rest (lineup.go): Wekken has nothing left
+		// to lift. It also undoes a closure (bandclose.go): the operator's way back.
+		for _, q := range []string{`DELETE FROM band_rest WHERE workspace_id = ?`, `DELETE FROM rest_votes WHERE workspace_id = ?`,
+			`DELETE FROM band_closures WHERE workspace_id = ?`, `DELETE FROM band_closure_votes WHERE workspace_id = ?`,
+			`DELETE FROM notices WHERE kind = 'opheffen' AND member_id IN (SELECT id FROM members WHERE workspace_id = ?)`} {
 			if _, err := tx.ExecContext(ctx, q, ws); err != nil {
 				return err
 			}
@@ -802,8 +806,12 @@ func (s *Store) SetBandStatus(ctx context.Context, a Actor, ws int64, st BandSta
 func (s *Store) BandStatusOf(ctx context.Context, ws int64) BandStatus {
 	st := BandStatus{State: BandActive}
 	var since sql.NullInt64
-	s.DB.QueryRowContext(ctx, `SELECT status, status_reason, status_note, status_at FROM workspaces WHERE id = ?`, ws).Scan(&st.State, &st.Reason, &st.Note, &since)
+	var closes sql.NullInt64
+	s.DB.QueryRowContext(ctx, `SELECT status, status_reason, status_note, status_at, (SELECT wipe_at FROM band_closures c WHERE c.workspace_id = w.id) FROM workspaces w WHERE id = ?`, ws).Scan(&st.State, &st.Reason, &st.Note, &since, &closes)
 	st.Since = since.Int64
+	if closes.Valid {
+		st.Closes = closes.Int64 * 1000
+	}
 	return st
 }
 

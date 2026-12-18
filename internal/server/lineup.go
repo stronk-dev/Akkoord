@@ -511,6 +511,9 @@ func (s *server) wakeBand(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, store.ErrNotResting):
 		writeErr(w, http.StatusConflict, "the band is not resting")
 		return
+	case errors.Is(err, store.ErrClosing):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "closing": true})
+		return
 	case errors.Is(err, store.ErrForbidden):
 		writeErr(w, http.StatusForbidden, "former lids wake the band")
 		return
