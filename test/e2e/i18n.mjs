@@ -207,7 +207,7 @@ try {
     await P.click('#srchBtn');
     await P.until(`return !document.getElementById('srch').hidden`);
     await P.ev(typeQ(c['set.stageLight']));
-    const path = [c['rail.ik'], c['menu.settings'], c['set.stageApp']].join(' → ');
+    const path = [c['rail.ik'], c['menu.settings'], c['set.gWeergave'], c['set.stageApp']].join(' → ');
     check(await P.until(`const o=[...document.querySelectorAll('#srch .sropt')].find(o=>o.querySelector('b')?.textContent===${JSON.stringify(c['set.stageLight'])});return document.querySelector('#srch h3')?.textContent===${JSON.stringify(c['search.places'])}&&o?.querySelector('.small')?.textContent===${JSON.stringify(path)}`), `${lang}: the search finds "${c['set.stageLight']}" at ${path}`,
       await P.ev(`return document.getElementById('srList')?.textContent`));
     await P.ev(`document.querySelector('#srch input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
