@@ -2580,7 +2580,7 @@ line or a link to the home, never a second copy.
 |---|---|---|---|
 | everyone with a band | When and where do I have to be next? | **Vandaag** → *Straks* | Ik → Agenda (the full list); Band's gig tile shows the date as context |
 | lid, invaller | What waits for me, in any of my bands? | **Vandaag** → *Te doen* | bell (notices), band chip (unread) |
-| lid, invaller | What should I practise? | **Oefenen** (werklijst, Mijn leerlijst: choice C9) | Vandaag → *Oefenen* tile (names) |
+| lid, invaller | What should I practise? | **Oefenen** (Mijn leerlijst at the top, then the werklijst; Leden keeps the band's overview: decided, C9) | Vandaag → *Oefenen* tile (names) |
 | lid, invaller | What changed since I was last here? | **Vandaag** → *Wat heb ik gemist?* | — |
 | lid, invaller | We just played: what is left to wrap up? | **Vandaag** → *Afronden* | the session page |
 | lid, invaller | Is the band ready for the gig? | **Band** → Overzicht → *Klaar voor …?* | — |
@@ -2666,7 +2666,7 @@ buttons.
 | **Rij** | Line icon, title, short hint, then a chevron or an inline button. The same component in Te doen, Gemist, Kroniek and the Instellingen lists. |
 | **Te doen** | Vandaag's list of what waits for you, from the server, across bands, grouped *Voor jou* first, then one group per band. At most 8 rows, then *Alles tonen*. |
 | **Instellingen-rij** | Label (left), current value in plain words (right, muted), *Wijzigen* (or a switch, for on/off). *Wijzigen* unfolds the editor under the row. A row that only this device holds carries the *dit apparaat* tag, as today. |
-| **Ingrijpend** | The last group of each Instellingen tab, separated by a rule and a heading in the warning colour. Each action keeps its own confirmation (choice C7). |
+| **Ingrijpend** | The last group of each Instellingen tab, separated by a rule and a heading in the warning colour. Each action keeps its own confirmation; the group is named Ingrijpend and the shortcuts stay (decided, C7 and C8). |
 
 Numbers follow SOCIAL §2.3 and PRACTICE §8.4, as decided:
 - your own figures for you, band totals for lids;
@@ -2899,7 +2899,7 @@ leader's decision, round 2).
   already does that. Explicit links (an invite, a song, a notice) always
   win, as today.
 - Signed out, `/` stays the landing page.
-- Offline, the start page still opens (choice C13). *Straks* comes from
+- Offline, the start page still opens (decided, C13). *Straks* comes from
   the offline planner copy (§4ab), with one line: "Offline. Te doen en
   Gemist komen terug zodra je verbinding hebt. Je liedjes staan klaar ›".
 
@@ -2921,7 +2921,7 @@ The browser draws it with the shared parts.
 contact person" as an open question. A band leader therefore gets the lid
 page. The rows that only lids can act on (requests, approvals, the plan,
 Bemiddeling asks, links that end soon) sort first in that band's group,
-under the subheading *Beslissen*. Choice C14 asks whether to add a role.
+under the subheading *Beslissen*, at the top for every lid. No separate role is added (decided, C14).
 
 | Person | Comes with | Start page shows, in order | Never shows |
 |---|---|---|---|
@@ -2946,9 +2946,8 @@ question does not.
 - "Vandaag" is the name people know.
 - The Akkoord logo in the rail also leads to `/`.
 - The rail item is added where it is missing today: for aanhang (above
-  Agenda) and for *geen* and *oud-lid* (above Ik). On phones it stays in
-  *Meer*, except for slim rails, where it is the first item. Choice C15
-  asks whether it becomes a bottom tab on phones.
+  Agenda) and for *geen* and *oud-lid* (above Ik). On phones Vandaag
+  is the first bottom tab (decided, C15).
 
 ### The start page for aanhang at 1440
 
@@ -3398,7 +3397,7 @@ today.
 | Iemand zoeken, Iemand uitnodigen | Leden | full / lid | rare | **B → Leden → Uitnodigen en zoeken** |
 | Uitnodigingen en goedkeuring text | Bandinstellingen | full | — | **merged** into Leden's invite text |
 | Actieve links | Bandinstellingen | lid, invaller | rare | **B → Leden → Uitnodigen en zoeken** (moved) |
-| Bandafspraken, Leerlijst | Leden | full | rare | **B → Leden**; V · D for an open vote; the newcomer's own list in Oefenen (choice C9) |
+| Bandafspraken, Leerlijst | Leden | full | rare | **B → Leden**; V · D for an open vote; the newcomer's own list at the top of Oefenen (decided, C9) |
 | Pot, Podiumplan, Spullen | tabs | as today | per gig | unchanged; Spullen and Pot rows in V · D |
 | Bandnaam | Bandinstellingen | lid edits | once | **B· Band** |
 | Bandgids, Repertoire-overlap, Boekbaar | Bandinstellingen | lid | rare | **B → Bandpagina → Gevonden worden**; V · D for a Boekbaar ask |
