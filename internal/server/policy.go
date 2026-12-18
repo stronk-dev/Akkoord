@@ -49,11 +49,12 @@ Akkoord is vrije software (publiek domein). Deze server is van de beheerder, nie
 - **Inloggegevens**: een gebruikersnaam, een hash van je wachtwoord (argon2id, nooit het wachtwoord zelf), passkeys (alleen de publieke sleutel) en een hash van je herstelcode. Bewaard tot je ze weghaalt of je account verwijdert.
 - **Apparaten**: een sessiecookie en een grove omschrijving van je apparaat (zoals "Firefox · Macintosh"), voor *Mijn apparaten*. Bewaard tot je uitlogt, of 400 dagen na je laatste bezoek.
 - **Meldingen op je apparaat** (alleen als je ze aanzet): het adres dat je browser ons geeft om meldingen te bezorgen, met de sleutels om ze te versleutelen, en welke soorten je wilt. Per apparaat; weg als je het uitzet, uitlogt of je account verwijdert.
+- **E-mailadres** (alleen als je het zelf toevoegt): voor de meldingen per mail die je kiest, het weekoverzicht als je dat aanzet, beveiligingsmeldingen over je account en een herstellink als je je apparaat kwijt bent. De beheerder van deze server kan het zien, voor hulp bij inloggen; je bandleden niet. Een niet bevestigd adres is na een dag weg; een bevestigd adres tot je het verwijdert of je account verwijdert. [[haal deze regel weg als je e-mail niet gebruikt]]
 - **IP-adressen**: alleen in het geheugen, tegen misbruik (te veel pogingen). Bij een openbare *Band aanvragen* bewaren we een grof deel (de eerste drie getallen) 30 dagen.
 - **Probleemmeldingen**: wat je zelf invult, de pagina (zonder band of nummers), de versie en het soort browser. Alleen de beheerder ziet ze.
 
 ## Wat we niet verzamelen
-- geen e-mailadres en geen telefoonnummer
+- geen telefoonnummer, en geen e-mailadres tenzij je dat zelf toevoegt
 - geen locatie
 - geen statistieken, analytics of tracking
 - geen advertenties, en we verkopen niets door
@@ -65,6 +66,7 @@ Alleen als jij er zelf om vraagt:
 - Als je online naar een liedje of afspeellink zoekt, kan de server de artiest, titel of een opnamecode opvragen bij **MusicBrainz, iTunes, Deezer, Cover Art Archive, YouTube** en, als de beheerder sleutels heeft ingesteld, **Spotify**. De beheerder kan Deezer uitzetten. Deze diensten krijgen geen accountgegevens, bandgegevens, bladen of audio. Met Alleen lokaal zoek je zonder externe diensten.
 - **YouTube** (youtube-nocookie.com) en **Spotify** krijgen het nummer van de video of het lied als je op een ingesloten speler drukt. Uit te zetten in Ik → Instellingen.
 - **De pushdienst van je browsermaker** (Google, Mozilla, Apple of Microsoft) bezorgt een melding als je meldingen op een apparaat aanzet en Akkoord dicht is. Het bericht is versleuteld: de pushdienst ziet dat er iets binnenkomt, niet wat. Er staan nooit songteksten of berichten in. [[haal deze regel weg als je pushmeldingen uitzet met akkoord admin set push off]]
+- **De mailserver van de beheerder** ([[naam van je mailprovider of hoster]]) verstuurt de mail als je een e-mailadres toevoegt. Mail is niet versleuteld zoals een pushmelding: de mailserver en je eigen mailprovider kunnen hem lezen. Er staan nooit songteksten of berichten in. [[haal deze regel weg als je e-mail niet gebruikt]]
 Waar de server staat: [[kies er één: "De server staat bij de beheerder thuis, in (land). Er is geen hostingbedrijf dat de gegevens bewaart." of "De server is gehuurd bij (hostingbedrijf) in (land), dat de gegevens voor ons bewaart."]]
 [[als er een proxy voor staat, bijvoorbeeld: "Het verkeer loopt via Cloudflare (VS), dat de verbinding beveiligt en doorgeeft. Cloudflare slaat geen liedjes, teksten of opnames op." Anders: haal deze regel weg.]]
 Back-ups staan [[waar: "op een tweede schijf bij de beheerder thuis" of "bij (bedrijf) in (land)"]] en worden [[hoe lang]] bewaard.

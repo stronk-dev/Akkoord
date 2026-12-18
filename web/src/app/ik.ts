@@ -30,6 +30,7 @@ import { showCardEditor } from './muzikant.ts';
 import { showWbw } from './wbw.ts';
 import { reportProblem } from './datarights.ts';
 import { showReminderSettings } from './reminders.ts';
+import { drawMailSettings } from './mail.ts';
 import { refreshTalk } from './overleg.ts';
 import { notifyHtml, wireNotify } from './notify.ts';
 import { hasNews } from './about.ts';
@@ -154,12 +155,13 @@ function drawSettings() {
         `<button class="${String(settings[k]) === String(v) ? 'on' : ''}" data-set="${k}" data-v="${v}">${l}</button>`).join('')}</div>`}${hint ? `<span class="small">${hint}</span>` : ''}${screen.has(k)
         ? `<label class="small devonly"><input type="checkbox" data-devonly="${k}"${local ? ' checked' : ''}> Alleen op dit apparaat</label>` : ''}</div>`;
     }).join('')).join('') +
-    `${momentSwitchHtml()}<div id="ikReminders"></div><div id="ikNotify">${notifyHtml()}</div>
+    `${momentSwitchHtml()}<div id="ikReminders"></div><div id="ikNotify">${notifyHtml()}</div><div id="ikMail"></div>
     <h3>Dit apparaat</h3>
     ${offlineHtml()}
     <div class="field"><span>Pedaal</span><p class="small">Welke toets je bluetooth-pedaal stuurt en wat die op het podium doet (volgende pagina of liedje).</p><div class="row"><button data-ik="pedal">${icon('key')} Pedaal testen en instellen</button><button data-ik="tuner">${icon('note')} Stemmen</button></div></div>
     <div class="field"><span>Paneelbreedtes</span><div class="row"><button data-ik="widths">Standaardbreedtes</button></div><span class="small">De breedte van lijsten en het zijpaneel geldt altijd alleen op dit apparaat. Sleep de rand om te wijzigen.</span></div>`;
   void showReminderSettings(root, refreshTalk);
+  void drawMailSettings();
 }
 
 /** Ik → Instellingen → Dit apparaat: one switch for all full memberships. */

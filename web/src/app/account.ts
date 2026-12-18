@@ -12,6 +12,7 @@ import { approveDevice } from './login.ts';
 import { drawSignin, signinClick, signinSubmit, type Acc } from './security.ts';
 import { drawAdminBox } from './beheer.ts';
 import { drawDataRights } from './datarights.ts';
+import { drawMailAccount, drawMailRecover } from './mail.ts';
 
 interface Device { ref: string; label: string; created: number; seen: number; current: boolean }
 interface Account extends Acc { devices: Device[] }
@@ -36,6 +37,7 @@ const accountHtml = `<h2>Account</h2>
   <h3>Herstelcode</h3>
   <div id="personal" class="accountBox"><span class="small">Verbinding nodig om je account te beheren.</span></div>
   <div id="draft" class="accountBox" hidden></div>
+  <div id="aMail"></div>
   <div id="aSignin"></div>
   <div id="aAdmin"></div>
   <h3 id="myDevices">Mijn apparaten</h3>
@@ -59,12 +61,18 @@ export async function showAccount() {
   const root = $('ikAccount'), me = app.me;
   if (!me) {
     delete root.dataset.member;
-    if (!root.querySelector('#restoreForm')) root.innerHTML = `<h2>Account</h2><p>Je bent niet aangemeld. Log in met een code van je andere apparaat of je uitnodigingscode in het vak <b>Inloggen</b> bovenaan. Ook met je passkey of je gebruikersnaam en wachtwoord log je daar in. Geen van die meer (telefoon kwijt)? Met je herstelcode kom je terug in je eigen account. Lukt ook dat niet, vraag dan de leden van je band om je plek terug te koppelen: je krijgt een code en na 72 uur ben je terug in die band (alleen die band).</p>${restoreForm}`;
+    if (!root.querySelector('#restoreForm')) root.innerHTML = `<h2>Account</h2><p>Je bent niet aangemeld. Log in met een code van je andere apparaat of je uitnodigingscode in het vak <b>Inloggen</b> bovenaan. Ook met je passkey of je gebruikersnaam en wachtwoord log je daar in. Geen van die meer (telefoon kwijt)? Met je herstelcode kom je terug in je eigen account. Lukt ook dat niet, vraag dan de leden van je band om je plek terug te koppelen: je krijgt een code en na 72 uur ben je terug in die band (alleen die band).</p>${restoreForm}<div id="mailRecover"></div>`;
+    void drawMailRecover();
     return;
   }
   if (root.dataset.member !== String(me.id)) { root.innerHTML = accountHtml; $('aLinkBox').innerHTML = linkHtml(); root.dataset.member = String(me.id) }
   refreshAccount();
   refreshAccess();
+  void drawMailAccount();
+  if (new URLSearchParams(location.search).get('hersteld') === 'email') {
+    history.replaceState(history.state, '', location.pathname + location.hash);
+    toast('Je bent weer ingelogd via je e-mail. Je andere apparaten kregen een melding. Voeg een passkey toe of maak een herstelcode, dan kom je ook zonder mail terug.', 10000, 'nod');
+  }
   drawAdminBox();
   drawDataRights();
   const r = await api<Member[]>('GET', '/api/members');

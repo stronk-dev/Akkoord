@@ -146,11 +146,11 @@ Merging requires control of both accounts. The duplicate issues a random five-mi
 
 ### 6.3 Passkeys, passwords and band reclaim (Dec 2026)
 
-Before this, a lockout without the phrase or a signed-in device was final. The band leader asked for passkeys, a username and password, and a way for a band to help; email stays out, so nothing can be reset by mail. Migration `0029_credentials` (0027–0029 are empty placeholders for pending branches; the migrator wants contiguous versions).
+Before this, a lockout without the phrase or a signed-in device was final. The band leader asked for passkeys, a username and password, and a way for a band to help. A password is never reset by mail; the optional e-mail module (§10.14) can send a sign-in link to a confirmed address, which changes no credential. Migration `0029_credentials` (0027–0029 are empty placeholders for pending branches; the migrator wants contiguous versions).
 
 **Passkeys (WebAuthn).** Ik → Account → *Passkey toevoegen* (list with name, added, last used; *Verwijderen*). Signed out, *Inloggen met passkey* on the Inloggen card, and the username field offers passkeys in its autofill (conditional mediation) where the browser can. A passkey signs in the **account** (all bands). Verified on the server by `internal/webauthn` (hand-written: a CBOR decoder of definite lengths with depth and size limits, COSE keys, §7.1/§7.2 checks; no library): ES256, EdDSA (Ed25519) and RS256 (≥2048 bit); attestation `none` (statements not checked); clientDataJSON type, origin (exact, `crossOrigin` refused) and challenge; the RP ID hash; user presence; user verification *preferred* (recorded, not required); the sign counter must go up whenever either side is non-zero (a clone is refused; synced passkeys that always say 0 pass). Challenges are 32 random bytes, stored hashed (`webauthn_challenges`), single use (consumed before verifying), 5 minutes; registration and re-auth challenges are bound to the asking session. Discoverable credentials (`residentKey: required`); `user.id` is a random per-account handle (never the account id), checked against the handle the passkey was made for. The RP ID and origin come from `-public-url` (or `AKKOORD_PUBLIC_URL`; the deploy fills it from `AKKOORD_URL`); without it passkeys are off and the UI hides them. At most 20 passkeys per account. Tests: `internal/webauthn` against a registration and two sign-ins recorded from Chromium's CTAP2 virtual authenticator (`testdata/chrome_es256.json`) plus a software authenticator (`webauthn.Fake`) for all three algorithms.
 
-**Username and password.** Ik → Account → *Gebruikersnaam en wachtwoord*: set, change, remove. The username is unique on the server, compared in lower case (3–32 letters, digits, `.`, `-`, `_`); the password 10–256 characters and not the username. Hash: argon2id (`golang.org/x/crypto/argon2`), m=19 MiB, t=2, p=1, 16-byte salt, stored as a PHC string with its parameters; at most four hashes run at once. An unknown username costs the same time as a wrong password and answers the same 401. Passwords travel only in JSON bodies, never in URLs or logs. There is no reset: the UI says a forgotten password means a passkey, the phrase, another device or band reclaim.
+**Username and password.** Ik → Account → *Gebruikersnaam en wachtwoord*: set, change, remove. The username is unique on the server, compared in lower case (3–32 letters, digits, `.`, `-`, `_`); the password 10–256 characters and not the username. Hash: argon2id (`golang.org/x/crypto/argon2`), m=19 MiB, t=2, p=1, 16-byte salt, stored as a PHC string with its parameters; at most four hashes run at once. An unknown username costs the same time as a wrong password and answers the same 401. Passwords travel only in JSON bodies, never in URLs or logs. There is no reset: the UI says a forgotten password means a passkey, the phrase, another device, band reclaim, or (when the server has it) a sign-in link by e-mail (§10.14).
 
 **Rate limits.** Password sign-in: every failure counts against the public limiter (15 per IP per minute, 300 per server) and an exponential backoff per IP (from the 10th failure) and per username (from the 5th): 1 s, doubling, at most 15 minutes, cleared by a success (`backoff` in `credentials.go`, in memory like the limiter). Re-auth by password or phrase has its own per-account backoff. Passkey sign-in and its options are behind the public limiter; at most 2000 open challenges.
 
@@ -619,7 +619,7 @@ The band-scoped `/api/songroles` read returns a summary for the current songs, s
 Migration 0069 extends private work items with a stable part key, display snapshot, optional collection and grip change. `work_receipts` records edits per member in the same transaction. The departure download uses the same visibility check for collection names as a live worklist. Practice never assigns a player or records a song as played. See [Practice §10](PRACTICE.md#10-from-a-gig-or-assignment-to-a-short-practice-session) for conflict handling.
 
 ## 8. Non-goals (for now)
-Public song library, server-side lyrics APIs, email (and so password reset by email), native apps, automatic vocal transcription and third-party audio processing (no public share links for recordings; another band on the same server can only stream a recording a member posted into a shared space, §10).
+Public song library, server-side lyrics APIs, email beyond the optional module of §10.14 (no marketing, no mailing lists, no inbound mail, no password reset), native apps, automatic vocal transcription and third-party audio processing (no public share links for recordings; another band on the same server can only stream a recording a member posted into a shared space, §10).
 
 Audio itself used to be on this list. It came off in Dec 2026 for one narrow use: the band records its rehearsals and gigs on a recorder, and that is where what the band actually played lives; without a place for it the files sit on one phone. Session recordings (§9) keep their uploaded originals. Optional ffmpeg and Partijen processing produce separate derived files on the trusted host. Costs accepted with it: disk space (a 2 h WAV is ~1.2 GB), a second thing to back up (Litestream only covers SQLite), and the service worker must stay out of the way of big Range requests.
 
@@ -950,9 +950,9 @@ topic and the context menu are built once (`internal/store/conversations.go`,
   makes your band leave every space it shares with it.
 - **Notices** (`notices`): mention, reply, dm, share (into a space),
   connect, space (a band joined), event (§10.8). The list re-checks
-  visibility when read. Opening a conversation marks its notices read. No
-  email; some kinds also as browser notifications on devices that opted in
-  (§10.8).
+  visibility when read. Opening a conversation marks its notices read. Some
+  kinds also as browser notifications on devices that opted in (§10.8), and
+  by e-mail for people who chose that kind (§10.14).
 - **Unread.** `conversation_reads` per member (`GET /api/convs/{id}` returns
   `read_at`, the previous mark, for the *Nieuw* line); counts per channel, per space
   channel and for subject threads (`GET /api/convs/counts`), shown as dots in
@@ -1526,6 +1526,10 @@ kinds, moved gig, dm, export, sign-out), `TestPushGoneRetryAndAdminOff`
 `TestPushRespectsRecordingVisibility`, `TestAlertKinds`, `TestAdminSetPush`;
 e2e `notify.mjs`.
 
+**By e-mail.** The same kinds and the same `Alert` text can also go by
+e-mail, per account rather than per device, for people who confirmed an
+address and chose those kinds (§10.14).
+
 ### 10.9 Prikbord and Bewaarde zoekopdracht (built Dec 2026; DISCOVERY §2.1–2.2)
 
 Scene (a rail item, UX §4n) has the agenda and the **prikbord** as tabs. Bands look for
@@ -1906,6 +1910,90 @@ Tests: Go `TestMomentMemberLeftDayAfter`, `TestMomentOnePerKindPerWeekAndMute`,
 `TestMomentGigGap`, `TestMomentBeFoundOnce`, `TestMomentSubListDemand`,
 `TestMomentMinorAndSwitch`, `TestMomentAfterJam`, `TestMomentExportAndDeletion`;
 e2e `moments.mjs`.
+
+### 10.14 E-mail (built Dec 2026)
+
+Band leader's decision, 18 Dec 2026: e-mail is an optional module and a
+server-side exception to AGENTS.md rule 5, like Web Push. Code:
+`internal/mail` (relay client, message builder, the `.eml` sink for test
+instances), `internal/mail/mailtest` (an in-process SMTP relay for tests),
+`internal/server/mail.go` and `mail_http.go`, `internal/store/mail.go`,
+`web/src/app/mail.ts` and `adminmail.ts`. Migration `0091_mail.sql`.
+
+**Relay only.** Akkoord hands every message to one operator-configured
+SMTP relay: Beheer → Server → *E-mail* (host, security, port, user,
+write-only password, sender), or on the server with `-smtp`
+(`smtps://user@host:465`, `smtp+starttls://user@host:587`,
+`smtp://localhost:25`, with `?from=…&name=…`), `-smtp-password-file`
+(keeps the password out of the database and its backups) and `-smtp-ca`.
+It never looks up MX records. TLS is required: implicit TLS, or STARTTLS
+that must succeed before AUTH and MAIL FROM (no downgrade), TLS 1.2+, the
+certificate checked against the system roots and the host name. Plain SMTP
+only to a relay on this machine (the host must resolve to loopback).
+SPF, DKIM and DMARC are the relay's and the domain's job. *Testmail sturen*
+reports the step that failed in Dutch (connect, TLS, login, sender,
+recipient, temporary, timeout), never the relay's answer. The uses
+(*Meldingen per e-mail*, *Weekoverzicht*, *Herstellen per e-mail*) unlock
+after a test mail that went through; a changed relay needs a new test.
+Limits: at most N mails per hour for the server (default 120) and N notice
+mails and overviews per person per day (default 12). `akkoord admin set mail
+off` (or the switch in the box) stops everything and keeps addresses and
+choices. *Server inrichten* has an *E-mail* journey.
+
+**Addresses.** One per person: Ik → Account → *E-mailadres*. A link
+(24 hours, single use) confirms it; the link's page shows a button and only
+the POST confirms (mail scanners fetch GETs). Adding an address that is
+confirmed on another account answers the same in the app; that mailbox gets
+a mail saying so instead of a link. Replacing or removing a confirmed address
+needs a fresh session (§6.3). Every confirm, change and removal is a security
+notice on the person's devices; a removed address gets a last mail. An
+unconfirmed address is deleted after a day. The address is stored as typed,
+with an HMAC under a per-server secret for lookups. Admins see confirmed
+addresses in Beheer → Accounts, for sign-in support; bandmates never do.
+The account export lists the address, its choices and a count of mails per
+kind in the last 30 days; deleting the account deletes it all.
+
+**Notice mails.** Ik → Instellingen → *Meldingen per e-mail*: the push kinds
+(events and requests on once confirmed) and the *Weekoverzicht*. A notice
+goes by mail only if it is still unread 15 minutes after it was made (the
+open tab and push come first), at most one mail per person per 15 minutes
+(several notices go together), never between 23:00 and 08:00 (server zone,
+Europe/Amsterdam; held until morning), never older than 12 hours. The
+content is the notice's `Alert` (§10.8: band, a short line, a link), read
+from the person's own notice list at send time, so the audience rules
+apply. Never lyrics or the text of a message. Every such mail carries
+`List-Unsubscribe` and `List-Unsubscribe-Post` (RFC 8058) and links to
+switch one kind or all of them off (`/m/u/…`, stateless, bound to the
+account and its current address; it can only switch mail off). Three
+refused deliveries in a row mark the address as not working.
+
+**Weekoverzicht.** Monday from 08:00, once per ISO week, only when there is
+something in it: per band the week's optie and bevestigd gigs and
+rehearsals (day, kind, start; never the place or notes), and counts of what
+waits for the person.
+
+**Security mail.** Credential changes, address changes and a sign-in by
+e-mail also go to the confirmed address. Not a choice, no unsubscribe link.
+
+**Recovery by e-mail** (band leader's answers, H16): signed out, Ik →
+Account → Account herstellen → *Via e-mail*. The request answers the same at
+once for every address (the mail goes in the background). A confirmed
+address gets a link valid 30 minutes, single use, at most one per 15 minutes
+and three a day; its page shows a button and the POST (same origin only)
+signs the device in to the account, all bands, without waiting or
+approvals. Credentials are untouched; old sessions stay signed in and get a
+security notice (*Mijn apparaten* signs them out) and the address gets a
+security mail.
+
+**Logs.** `slog` lines carry the kind, the account id and the outcome class;
+`mail_sent` keeps kind and outcome for 30 days. Never an address, subject,
+token or the relay's answer. The audit log records `mail_relay` (what
+changed, never values), `mail_test` (the outcome class) and `mail` (the
+switch).
+
+**Test instances.** `-fake-smtp-dir DIR` writes every mail as an `.eml`
+file instead of sending it, with waits of seconds and no quiet hours
+(`test/e2e/mail.mjs`, `mailrecover.mjs`).
 
 ### 10.2b Band transitions (built Dec 2026)
 

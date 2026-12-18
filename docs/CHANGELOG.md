@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- E-mail module (DESIGN §10.14), off until configured. Migration `0091_mail` (`mail_addresses`, `mail_tokens`, `mail_marks`, `mail_sent`). One SMTP relay, set in Beheer → Server → E-mail (`GET|PUT /api/admin/mail`, `POST /api/admin/mail/test`) or with the new flags `-smtp URL` (`smtps://user@host:465`, `smtp+starttls://user@host:587`, `smtp://localhost:25`, `?from=&name=`; env `AKKOORD_SMTP`), `-smtp-password-file` (`AKKOORD_SMTP_PASSWORD_FILE`) and `-smtp-ca` (`AKKOORD_SMTP_CA`). TLS is required (implicit or STARTTLS, verified); plain only to a loopback relay; no MX lookups. A password stored through Beheer is in the database and its backups; use the file to avoid that. `akkoord admin set mail off|on`. Member routes `GET /api/mail`, `PUT|DELETE /api/mail/address`, `POST /api/mail/resend`, `PUT /api/mail/prefs`, public `POST /api/mail/recover` and the link pages `/m/v/…`, `/m/u/…` (RFC 8058 one-click unsubscribe) and `/m/h/…`; `/api/auth/methods` adds `mail_recovery`. Admin account rows add `email`. The account export adds `mail_address` and `mail_sent`. Test instances only: `-fake-smtp-dir DIR` writes `.eml` files instead of sending. The privacy template mentions the address and the relay.
+
 ## v2026.12.18.3 (2026-12-18)
 
 - SQLite temp files (catalogue index sorts) now go to `<data dir>/tmp` for the whole app process (`SQLITE_TMPDIR`, created 0700 and emptied at start), and to `<catalogue_dir>/tmp` in the storage worker's catalogue service, instead of the system `/tmp`, which may be a RAM-backed tmpfs. `admin refresh-index` uses the same folder. Make sure the data disk has room; no other configuration.

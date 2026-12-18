@@ -150,7 +150,8 @@ const accountPageSQL = `SELECT a.id,coalesce(a.username,''),a.admin_at IS NOT NU
  (SELECT count(*) FROM passkeys k WHERE k.account_id=a.id),coalesce((SELECT max(last_seen_at) FROM sessions x WHERE x.account_id=a.id),0) AS activity,
  coalesce((SELECT m.display_name FROM members m WHERE m.account_id=a.id AND m.removed_at IS NULL ORDER BY m.id LIMIT 1),'account '||a.id) AS name,
  (SELECT json_group_array(DISTINCT m.display_name ORDER BY m.id) FROM members m WHERE m.account_id=a.id AND m.removed_at IS NULL),
- (SELECT json_group_array(w.name ORDER BY m.id) FROM members m JOIN workspaces w ON w.id=m.workspace_id WHERE m.account_id=a.id AND m.removed_at IS NULL)
+ (SELECT json_group_array(w.name ORDER BY m.id) FROM members m JOIN workspaces w ON w.id=m.workspace_id WHERE m.account_id=a.id AND m.removed_at IS NULL),
+ coalesce((SELECT x.address FROM mail_addresses x WHERE x.account_id=a.id AND x.verified_at IS NOT NULL),'')
  FROM accounts a WHERE (?1='' OR instr(lower(a.username),lower(?1)) OR CAST(a.id AS TEXT)=?1 OR EXISTS(
  SELECT 1 FROM members m JOIN workspaces w ON w.id=m.workspace_id WHERE m.account_id=a.id AND m.removed_at IS NULL
  AND (instr(lower(w.name),lower(?1)) OR instr(lower(m.display_name),lower(?1)))))
@@ -180,7 +181,7 @@ func (s *Store) AdminAccountsPage(ctx context.Context, q AdminQuery) (AdminPage[
 	}
 	page, err := readPage(ctx, s, q, accountPageSQL+filter, order, args, func(rows *sql.Rows, a *AccountInfo) error {
 		var names, bands string
-		if err := rows.Scan(&a.ID, &a.Username, &a.Admin, &a.Created, &a.HasPassword, &a.Passkeys, &a.LastActive, &a.Name, &names, &bands); err != nil {
+		if err := rows.Scan(&a.ID, &a.Username, &a.Admin, &a.Created, &a.HasPassword, &a.Passkeys, &a.LastActive, &a.Name, &names, &bands, &a.Email); err != nil {
 			return err
 		}
 		if err := json.Unmarshal([]byte(names), &a.Names); err != nil {

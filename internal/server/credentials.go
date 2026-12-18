@@ -53,7 +53,7 @@ func WithPublicURL(u string) Option {
 func (s *server) credentialRoutes(mux *http.ServeMux, limits *attempts) {
 	starts := &attempts{proxy: limits.proxy}
 	mux.HandleFunc("GET /api/auth/methods", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]bool{"passkeys": s.rp != nil})
+		writeJSON(w, 200, map[string]bool{"passkeys": s.rp != nil, "mail_recovery": s.mail.use(r.Context(), "recovery")})
 	})
 	mux.HandleFunc("POST /api/login", limits.limit(s.passwordLogin))
 	mux.HandleFunc("POST /api/passkey/options", starts.every(s.passkeyLoginOptions))
@@ -547,6 +547,7 @@ func (s *server) securityNotice(r *http.Request, kind, detail string) {
 	acct := member(r).Account
 	s.st.AddAlert(r.Context(), nil, acct, kind, detail, 0, s.st.SessionRef(r.Context(), sessionToken(r)))
 	s.hub.publishAccount(acct, liveEvent{Type: "changed", Topic: "security"})
+	s.mail.security(acct, kind, "") // by mail too, when the person has a confirmed address (mail.go)
 }
 
 func (s *server) alerts(w http.ResponseWriter, r *http.Request) {

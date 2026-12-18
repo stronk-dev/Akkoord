@@ -1,5 +1,18 @@
 [
   {
+    "id": "2026-12-18-email",
+    "date": "2026-12-18",
+    "title": "E-mail: meldingen, een weekoverzicht en inloggen met een link",
+    "items": [
+      "Als de beheerder een mailserver instelt, kun je onder Ik → Account een e-mailadres toevoegen. Je bevestigt het met een link. Je bandleden zien het niet.",
+      "Onder Ik → Instellingen → Meldingen per e-mail kies je welke meldingen ook per mail komen, als je ze na een kwartier nog niet in Akkoord zag. Nooit 's nachts, en meerdere samen in één mail. Afmelden kan met één klik onderaan elke mail.",
+      "Weekoverzicht: op maandagochtend je optredens en repetities van die week per band, en wat op je wacht.",
+      "Telefoon kwijt? Kies Account herstellen → Via e-mail. Je krijgt een link die je meteen inlogt, een half uur geldig en maar één keer te gebruiken. Je andere apparaten blijven ingelogd en krijgen een melding.",
+      "Er staan nooit songteksten of de tekst van berichten in een mail.",
+      "Voor beheerders: Beheer → Server → E-mail, met een testmail, en een stap E-mail in Server inrichten."
+    ]
+  },
+  {
     "id": "2026-12-18-catalogus-voortgang",
     "date": "2026-12-18",
     "title": "Muziekcatalogus: zien hoe ver hij is, en waarom iets niet lukt",
