@@ -596,7 +596,7 @@ try {
   await A.type('#imLookup [name=title]','Wind');
   await A.type('#imLookup [name=artist]','Zeewind');
   await A.click('#imChordFind');
-  check(await A.until(`return document.getElementById('imChordHits').textContent.includes('Geen schema gevonden')`),'align: catalog miss');
+  check(await A.until(`return document.getElementById('imChordHits').textContent.includes('Geen akkoorden in de open datasets')`),'align: catalog miss');
   await A.click('#imNoLyrics');
   await A.type('#imVerse','Am F');
   await A.click('#imLoopApply');

@@ -274,13 +274,24 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_channel_posts.sql") {
+		// A band's channel: a post is a conversation of kind post in scope
+		// kanaal (store/posts.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"conversations", `'private', 'space')`, `'private', 'space', 'kanaal')`},
+			{"conversations", `'add', 'drop')`, `'add', 'drop', 'post')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_person_messages.sql") {
 		// Messages without a band (route C, step 3): dropping a NOT NULL is
 		// the same kind of in-place edit as widening a CHECK.
 		if err := widenChecks(ctx, tx, [][3]string{
 			{"messages", "workspace_id    INTEGER NOT NULL REFERENCES workspaces(id)", "workspace_id    INTEGER REFERENCES workspaces(id)"},
 			{"plein_held", "member_id       INTEGER NOT NULL REFERENCES members(id)", "member_id       INTEGER REFERENCES members(id)"},
-			{"scene_notices", `'samen', 'inval')`, `'samen', 'inval', 'mention', 'reply', 'dm')`},
+			// 0113_following rebuilt scene_notices with release and post last.
+			{"scene_notices", `'release', 'post')`, `'release', 'post', 'mention', 'reply', 'dm')`},
 		}); err != nil {
 			return err
 		}

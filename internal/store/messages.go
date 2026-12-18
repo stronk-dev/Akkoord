@@ -87,7 +87,8 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
 		coalesce(m.parent_id, 0), m.at, m.at_end, m.deleted, coalesce(m.promoted_rev, 0), m.created_at, coalesce(m.edited_at, 0), m.updated_at,
 		coalesce(pm.display_name, nullif(p.author_label, ''), ''), CASE WHEN p.mod_hidden THEN '' ELSE coalesce(p.body, '') END, coalesce(p.deleted, 0), p.id IS NOT NULL,
 		(SELECT count(*) FROM messages r WHERE r.parent_id = m.id AND r.deleted = 0), m.mod_hidden,
-		m.as_band, m.hidden_at IS NOT NULL, m.hidden_reason, coalesce(p.as_band, 0), p.hidden_at IS NOT NULL, coalesce(pw.name, ''), coalesce(m.author_account, 0)
+		m.as_band, m.hidden_at IS NOT NULL, m.hidden_reason, coalesce(p.as_band, 0), p.hidden_at IS NOT NULL, coalesce(pw.name, ''),
+		coalesce(am.tier, ''), coalesce(m.author_account, 0)
 		FROM messages m JOIN conversations v ON v.id = m.conversation_id LEFT JOIN songs sg ON sg.id = v.song_id
 		LEFT JOIN events e ON e.id = m.event_id LEFT JOIN members am ON am.id = m.author_id LEFT JOIN workspaces w ON w.id = coalesce(m.workspace_id, am.workspace_id)
 		LEFT JOIN messages p ON p.id = m.parent_id LEFT JOIN members pm ON pm.id = p.author_id LEFT JOIN workspaces pw ON pw.id = p.workspace_id
@@ -104,11 +105,11 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
 		var scope, card, qa, qb string
 		var at, end sql.NullFloat64
 		var qdel, hasParent, qBand, qHidden, modHidden, plHidden bool
-		var qBandName string
+		var qBandName, authorTier string
 		var authorAcct int64
 		if err := rows.Scan(&c.ID, &c.Conv, &c.Song, &c.SongTitle, &c.Section, &c.Event, &c.EventDay, &c.Item, &c.Author, &c.AuthorName, &c.BandID, &c.Band, &scope,
 			&c.Body, &card, &c.Parent, &at, &end, &c.Deleted, &c.Promoted, &c.CreatedAt, &c.EditedAt, &c.UpdatedAt, &qa, &qb, &qdel, &hasParent, &c.Replies, &modHidden,
-			&c.AsBand, &plHidden, &c.HiddenReason, &qBand, &qHidden, &qBandName, &authorAcct); err != nil {
+			&c.AsBand, &plHidden, &c.HiddenReason, &qBand, &qHidden, &qBandName, &authorTier, &authorAcct); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -129,7 +130,14 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
 		if qHidden {
 			qb = ""
 		}
-		if scope != ScopeSpace { // a 1-on-1 too: its header names the other, nothing names a band of theirs
+		switch {
+		case scope == ScopeKanaal:
+			// A channel: "Naam · Band" while the author plays in the band they
+			// wrote from; aanhang and former members sign as themselves.
+			if !c.AsBand && !Full(authorTier) {
+				c.Band, c.BandID = "", 0
+			}
+		case scope != ScopeSpace: // a 1-on-1 too: its header names the other, nothing names a band of theirs
 			c.Band, c.BandID = "", 0
 		}
 		if scope == ScopeDirect && authorAcct != 0 {
@@ -415,11 +423,12 @@ func (s *Store) AddMessage(ctx context.Context, m Member, c Message) (Message, e
 	if c.End != nil {
 		endv = *c.End
 	}
-	asBand := c.AsBand && conv.Scope == ScopePlein
+	asBand := c.AsBand && (conv.Scope == ScopePlein || conv.Scope == ScopeKanaal)
 	// The band context: a band's own conversation, a space, a post as the
 	// band and anything with a card (band material). A Gesprek and a
 	// person's own plein post have none (route C): they stay the person's
 	// when the band they wrote from goes, and need no band to be written.
+	// A channel post and its replies always keep the band written from.
 	var ws any = nullable(m.Workspace.ID)
 	if personScope(conv.Scope) && !asBand && len(c.Card) == 0 {
 		ws = nil

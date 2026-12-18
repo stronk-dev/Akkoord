@@ -74,6 +74,11 @@ type stemAttempt struct {
 	outputs  map[string]string      // allowed output name -> staged path
 	plan     mediaproc.RenderRecipe // short, chapter: what the worker renders
 	takes    map[string]takeWork    // publish: the planned takes by chapter id
+	// Media kinds (workmedia.go): the item; rec is zero then.
+	media store.Media
+	// src, when set, opens the source from byte from on (a media original,
+	// the vocals of a Partijen set); otherwise the recording's original.
+	src func(ctx context.Context, from int64) (io.Reader, func(), error)
 }
 
 // attempt finds a lease of this machine in constant time per entry. Caller

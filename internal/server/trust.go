@@ -48,10 +48,11 @@ var (
 	errFrozen    = errors.New("frozen")
 )
 
-var reachActions = map[string]bool{"contact": true, "post": true, "jam-signup": true, "rsvp": true, "channel-create": true, "link": true}
+var reachActions = map[string]bool{"contact": true, "post": true, "reply": true, "jam-signup": true, "rsvp": true, "channel-create": true, "link": true}
 
 // mayReach: may account `from` do `action` toward account `to` (0 = no specific target)?
-// Actions: "contact", "post", "jam-signup", "rsvp", "channel-create", "link".
+// Actions: "contact", "post", "reply", "jam-signup", "rsvp", "channel-create", "link".
+// A reply (a band's channel) passes probation; its links do not.
 // nil = allowed; errBlocked / errProbation otherwise (each maps to a Dutch message).
 // errFrozen: a moderator froze from's social posting (statement of reasons sent).
 //
@@ -557,6 +558,7 @@ func (s *server) adminReport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.accountGone(rep.TargetAccount, d)
+		s.noticeDecided(r.Context(), id, req.Action, reason)
 		s.done(w, nil)
 		return
 	}
@@ -571,6 +573,9 @@ func (s *server) adminReport(w http.ResponseWriter, r *http.Request) {
 	}
 	if acct != 0 {
 		s.hub.publishAccount(acct, liveEvent{Type: "changed", Topic: "security"}) // the statement of reasons
+	}
+	if rep.State == "open" {
+		s.noticeDecided(r.Context(), id, req.Action, reason) // a notice from /melden: its page and mail show the decision
 	}
 	if req.Action == store.ModHide && rep.Kind == "message" {
 		s.pingMessage(r.Context(), rep.Target)

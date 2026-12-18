@@ -60,6 +60,9 @@ func (f *scripted) Catalogue(ctx context.Context, op string, body []byte) ([]byt
 	if op == "charts" {
 		return []byte(`[{"source":"Chordonomicon","id":"c1","spotify":"https://open.spotify.com/track/0AkkoordProefband00001","chords":["Am"],"license":"x"},{"source":"ChoCo","id":"x/1","chords":["C"]}]`), nil
 	}
+	if op == "chart-search" {
+		return []byte(`{"charts":[{"source":"Chordonomicon","id":"c1","spotify":"https://open.spotify.com/track/0AkkoordProefband00001","chords":["Am"],"license":"x","via":"spotify","match":"zeker"},{"source":"ChoCo","id":"x/1","chords":["C"]}],"tried":{}}`), nil
+	}
 	return f.reply, nil
 }
 

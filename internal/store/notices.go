@@ -55,6 +55,15 @@ type Notice struct {
 	Page       string   `json:"page,omitempty"`       // release: the release's page
 	Plein      int64    `json:"plein,omitempty"`      // plein (pleinhandover.go): the plein; What orphan | admin | offer | assigned, State why it has no moderator, Subject who offers it
 	PleinTitle string   `json:"plein_title,omitempty"`
+	// Follow notices (scene-release, scene-post; following.go): the owner
+	// to stop following (a band, or a Muzikantkaart's id) and whether the
+	// person still follows it. The digest: Nieuw van wie je volgt.
+	FollowBand int64        `json:"follow_band,omitempty"`
+	FollowCard int64        `json:"follow_card,omitempty"`
+	Following  bool         `json:"following,omitempty"`
+	Lines      []FollowLine `json:"lines,omitempty"`
+	Release    int64        `json:"-"` // scene-release: its latest live release
+	detail     string       // scene-release: the releases it tells of (JSON ids)
 }
 
 func (s *Store) addNotice(ctx context.Context, member int64, kind string, by int64, refs map[string]int64) {
@@ -138,6 +147,9 @@ func (s *Store) notifyBands(ctx context.Context, space int64, m Member, kind str
 // who can read it, a reply to someone else's message, and in a space a shared
 // card for the other bands. Returns who got one (for live pings).
 func (s *Store) NotifyMessage(ctx context.Context, m Member, c Conv, msg Message, people []Person) Told {
+	if c.Scope == ScopeKanaal {
+		return Told{Members: s.notifyChannelReply(ctx, m, c, msg)} // posts.go
+	}
 	if c.Scope == ScopeDirect {
 		return s.notifyDirect(ctx, m, c, msg)
 	}
@@ -332,6 +344,9 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 				continue
 			}
 			n.ConvTitle = c.Title
+			if c.Scope == ScopeKanaal {
+				n.ConvTitle, n.Page = "het kanaal", PostPage(c.ws, c.ID)
+			}
 		}
 		if n.Space != 0 {
 			if ok, _ := s.InSpace(ctx, m.Workspace.ID, n.Space); !ok {

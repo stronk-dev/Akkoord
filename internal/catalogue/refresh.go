@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -62,6 +63,13 @@ type Manager struct {
 const DefaultStall = 15 * time.Minute
 
 var datasets = []string{"musicbrainz", "chordonomicon", "choco"}
+
+// Index formats: a change bumps one, and the dataset rebuilds once at its
+// next refresh from the same pinned release.
+const (
+	chordonomiconFormat = "parts"
+	musicbrainzFormat   = "spotify-all"
+)
 
 func (m Manager) now() time.Time {
 	if m.Now != nil {
@@ -206,7 +214,14 @@ func (m Manager) job(ctx context.Context, c Config, id string, force bool) error
 	s := m.state(id)
 	scope := ""
 	if id == "musicbrainz" {
-		scope = c.Scope
+		// The index format rides along: an index built before every
+		// Spotify link was kept rebuilds once at its next refresh.
+		scope = c.Scope + ":" + musicbrainzFormat
+	}
+	if id == "chordonomicon" {
+		// The index format: an index built before part tags were kept
+		// rebuilds once from the same pinned release.
+		scope = chordonomiconFormat
 	}
 	cadence := 30 * 24 * time.Hour
 	if c.Cadence == "weekly" {
@@ -259,12 +274,18 @@ func (m Manager) job(ctx context.Context, c Config, id string, force bool) error
 	return err
 }
 
+// scopeKind is the MusicBrainz scope (links, all) without the index format.
+func scopeKind(scope string) string {
+	kind, _, _ := strings.Cut(scope, ":")
+	return kind
+}
+
 func required(id, scope string) uint64 {
 	// Allow for downloads and joins as well as three times the estimated
 	// index size. These are conservative admission floors, not measurements.
 	switch id {
 	case "musicbrainz":
-		if scope == "all" {
+		if scopeKind(scope) == "all" {
 			return 42 << 30
 		}
 		return 25 << 30

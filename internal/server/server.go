@@ -34,6 +34,8 @@ const sessionCookie = "ak_s"
 
 type server struct {
 	catalogueDir  string
+	// lookupHTTP paces the song lookup hosts for every caller.
+	lookupHTTP *lookupClient
 	catalogueWake chan bool
 	// The catalogue on the storage worker (cataloguework.go).
 	catalogueSync chan struct{}
@@ -99,6 +101,7 @@ type server struct {
 	// Band aanvragen (bandrequests.go): used challenges, requests per client
 	reqGuard requestGuard
 	fanGuard requestGuard // Aanhang worden (fanrequests.go)
+	noticeGuard noticeGuard // Melden without an account (publicnotice.go)
 	// Avond aanvragen (mediation.go): the same guard for the organiser form
 	eveGuard requestGuard
 	// public band pages (publicpage.go): -public-pages=false switches them off
@@ -111,6 +114,7 @@ type server struct {
 	push      *pusher
 	pushAllow func(*url.URL) bool
 	pushRetry []time.Duration
+	pushNow   func() time.Time // tests: the clock of the night hold
 	// The machine link (machines.go): the listener's addresses, the open
 	// link, and for tests the client certificate lifetime and renewal window.
 	machineAddrs []netip.AddrPort
@@ -189,7 +193,9 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 		s.transfers.wg.Add(1)
 		go s.transfers.work()
 	}
-	if s.ffEnabled() || s.mediaFF() {
+	// Without ffmpeg the loop still removes locations (mclean) and
+	// schedules alignment for machines.
+	if s.ffEnabled() || s.media != nil || s.recDir != "" {
 		s.jobs.start()
 	}
 	mux := http.NewServeMux()
@@ -217,7 +223,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// One app; routing is client-side. /i/<token> (invite) and /s/<token>
 	// (share) are handled by the app too.
-	for _, p := range []string{"/{$}", "/vandaag", "/sessies", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/ik/wiebetaaldwat", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/band/podiumplan", "/band/podium", "/band/pot", "/band/spullen", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/overleg/band/{id}", "/overleg/plein/{id}", "/overleg/prikbord/{sub}", "/overleg/prikbord/{id}/bewerken", "/overleg/scene/{id}", "/scene", "/scene/{sub}", "/scene/{sub}/{id}", "/scene/bands/{id}/r/{rid}", "/scene/prikbord/{id}/bewerken", "/aanvragen", "/aanhang/{slug}", "/avond", "/avond/{code}"} {
+	for _, p := range []string{"/{$}", "/vandaag", "/sessies", "/liedjes", "/liedjes/{id}", "/grepen", "/band", "/band/leden", "/band/instellingen", "/band/leerlijst", "/band/afspraken", "/band/kroniek", "/afscheid", "/ik", "/ik/instellingen", "/ik/account", "/ik/agenda", "/ik/privacy", "/ik/muzikantkaart", "/ik/wiebetaaldwat", "/setlijsten", "/setlijsten/{id}", "/planner", "/planner/{month}", "/band/statistiek", "/band/podiumplan", "/band/podium", "/band/pot", "/band/spullen", "/oefenen", "/opnames", "/opnames/{id}", "/opnames/{id}/{sub}", "/opnames/sessie/{night}/bewerken", "/repetitie/{id}", "/i/{token}", "/i/{band}/{token}", "/d/{token}", "/s/{token}", "/overleg", "/overleg/{id}", "/overleg/ruimte/{id}", "/overleg/nieuw/{id}", "/ruimte/{token}", "/agenda", "/overleg/band/{id}", "/overleg/plein/{id}", "/overleg/prikbord/{sub}", "/overleg/prikbord/{id}/bewerken", "/overleg/scene/{id}", "/scene", "/scene/{sub}", "/scene/{sub}/{id}", "/scene/bands/{id}/r/{rid}", "/scene/bands/{id}/bericht/{pid}", "/scene/prikbord/{id}/bewerken", "/aanvragen", "/aanhang/{slug}", "/avond", "/avond/{code}"} {
 		mux.HandleFunc("GET "+p, s.page(s.app))
 	}
 	// Every app page also lives under its band: /b/{slug}/liedjes/12 (docs/BANDS.md).
@@ -402,6 +408,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.bandRoutes(mux, limits)
 	s.bandPageRoutes(mux)
 	s.releaseRoutes(mux) // releases (releases.go)
+	s.postRoutes(mux)    // a band's channel: posts and replies (posts.go)
 	s.publicRoutes(mux, proxy)
 	s.credentialRoutes(mux, limits)
 	s.reclaimRoutes(mux, limits)

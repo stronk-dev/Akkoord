@@ -62,7 +62,23 @@ func TestCatalogueAccess(t *testing.T) {
 	}
 	req := map[string]any{"artist": "Band", "title": "Licht"}
 	want(t, out.do("POST", search, req, nil), 401)
-	want(t, b.do("POST", search, req, nil), 200)
+	// An empty answer says why: here no link, no MusicBrainz index and no
+	// Spotify search; a server without chord sets says that instead.
+	var found struct {
+		Charts []catalogue.Chart
+		Note   string `json:"chart_note"`
+	}
+	want(t, b.do("POST", search, map[string]any{"artist": "Band", "title": "Licht", "wide": true}, &found), 200)
+	if len(found.Charts) != 0 || !strings.Contains(found.Note, "geen Spotify-link") || !strings.Contains(found.Note, "MusicBrainz-index staat uit") || !strings.Contains(found.Note, "Spotify staat niet aan") {
+		t.Fatal(found)
+	}
+	q, _ = st.Catalogue(ctx)
+	q.Chordonomicon = false
+	want(t, a.do("PUT", route, q, nil), 200)
+	want(t, b.do("POST", search, req, &found), 200)
+	if !strings.Contains(found.Note, "geen akkoordencatalogus") {
+		t.Fatal(found.Note)
+	}
 	want(t, b.do("POST", search, map[string]string{"spotify": "https://invalid/track"}, nil), 400)
 	_, _, body := get(t, ts.URL+"/licenties")
 	for _, text := range []string{"MusicBrainz", "Chordonomicon", "ChoCo", "CC BY-NC 4.0"} {

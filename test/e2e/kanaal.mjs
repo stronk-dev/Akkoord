@@ -1,0 +1,139 @@
+// Browser test of a band's channel (DESIGN §7.0.5, P3): a lid writes a post
+// as the band under Kanaal on the band's page; a musician of another band,
+// on probation, replies at once (a link waits); the other lid hears of it in
+// the bell, hides the reply (others see "Verborgen door de band", its writer
+// the text) and switches replies off in one tap; the aanhang reply while it
+// is on and report the post (Melden). No counts in the channel's JSON.
+// Screenshots at 1440 and 390.
+// usage: node test/e2e/kanaal.mjs <baseURL> <invite (new band)> <invite2 (same band, direct)> <invite3 (another band)>
+import { page as newPage, sleep, check, finish } from './cdp.mjs';
+const [BASE, INV1, INV2, INV3] = process.argv.slice(2);
+const SHOTS = process.env.E2E_SHOTS || process.env.SHOTS;
+const H = `{'Content-Type':'application/json','X-Akkoord':'1'}`;
+const req = (method, path, body) => `const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:${H}${body === undefined ? '' : `,body:JSON.stringify(${JSON.stringify(body)})`}});let j=null;try{j=await r.json()}catch{};return {status:r.status,j}`;
+const fits = `return document.documentElement.scrollWidth<=innerWidth+1`;
+const toast = `return document.getElementById('toast')?.textContent||''`;
+
+// invite: as in release.mjs (a lid makes an aanhang link, the lid lets the person in).
+async function invite(A, P, tier, name) {
+  await A.send('Page.bringToFront');
+  await A.go('/band/leden');
+  await A.until(`return !!document.querySelector('input[name=invTier][value=${tier}]')`);
+  await A.ev(`document.querySelector('input[name=invTier][value=${tier}]').click()`);
+  await A.ev(`document.querySelector('#bMsg')&&(document.querySelector('#bMsg').hidden=true)`);
+  await A.click('[data-b=inv]');
+  const link = await A.until(`const m=document.getElementById('bMsg');return !m.hidden&&m.querySelector('a')?.getAttribute('href')`);
+  await P.send('Page.bringToFront');
+  await P.go(link);
+  await P.until(`return !document.querySelector('#inbName').hidden`);
+  await P.type('#inbName', name); await P.age16(); await P.click('#inbA .pri');
+  const pin = await P.until(`return document.querySelector('#inbT .plate')?.textContent`);
+  await A.send('Page.bringToFront');
+  await A.go('/band/leden');
+  await A.until(`return [...document.querySelectorAll('#requests .grant')].find(g=>g.querySelector('.plate')?.textContent===${JSON.stringify(pin)})`);
+  await A.ev(`[...document.querySelectorAll('#requests .grant')].find(g=>g.querySelector('.plate')?.textContent===${JSON.stringify(pin)}).querySelector('[data-allow]').click()`);
+  await P.send('Page.bringToFront');
+  await P.until(`return document.getElementById('who')?.textContent.includes(${JSON.stringify(name)})`, 9000);
+}
+
+async function shot(P, name) {
+  if (!SHOTS) return;
+  for (const w of [1440, 390]) {
+    await P.send('Page.bringToFront');
+    await P.size(w, w === 390 ? 844 : 1000);
+    await sleep(250);
+    check(await P.ev(fits), `${name} fits at ${w}`);
+    await P.shot(`${SHOTS}/kanaal-${name}-${w}.png`);
+  }
+  await P.size(1280, 900);
+}
+
+const replyLi = text => `return [...document.querySelectorAll('#knReplyList [data-reply]')].find(li=>li.textContent.includes(${JSON.stringify(text)}))`;
+
+try {
+  const A = await newPage(BASE), B = await newPage(BASE), O = await newPage(BASE), F = await newPage(BASE);
+  await A.join(INV1, 'Anna'); await B.join(INV2, 'Bas'); await O.join(INV3, 'Olga');
+  for (const P of [A, B, O, F]) await P.size(1280, 900);
+  await invite(A, F, 'aanhang', 'Fan');
+  check((await F.ev(req('GET', '/api/me'))).j?.tier === 'aanhang', 'the fan is aanhang');
+  await A.ev(req('PUT', '/api/directory/profile', { listed: true, city: 'Utrecht' }));
+
+  // ----- Anna writes a post as the band under Kanaal -----
+  await A.send('Page.bringToFront');
+  await A.go('/scene/bands/1');
+  check(await A.until(`return document.querySelector('#knCompose textarea')`, 8000), 'a lid sees the composer under Kanaal');
+  await A.type('#knCompose textarea', 'Wie komt er zaterdag naar de open repetitie?');
+  check(await A.ev(`return document.querySelector('#knCompose [name=as_band]').checked`), 'as the band by default');
+  await A.click('#knSend');
+  check(await A.until(`return document.querySelector('#knPosts li')?.textContent.includes('open repetitie')`, 8000), 'the post is on the channel');
+  check(await A.ev(`return document.querySelector('#knPosts li .knmeta b').textContent`) === 'Kanaalband', 'it reads as the band, no member name');
+  await shot(A, 'channel');
+  const post = await A.ev(`return +document.querySelector('#knPosts li').dataset.post`);
+  check(post > 0, 'post id', post);
+
+  // ----- Olga (another band, a new account) replies at once -----
+  await O.send('Page.bringToFront');
+  await O.go('/scene/bands/1');
+  check(await O.until(`return document.querySelector('#knPosts li .knopen')`, 8000), 'another band sees the post');
+  check(!(await O.ev(`return !!document.getElementById('knCompose')`)), 'and no composer');
+  const ch = await O.ev(req('GET', '/api/directory/1/channel'));
+  check(!/"(count|messages|unread|followers|plays|views)":/.test(JSON.stringify(ch.j)), 'no counts in the channel', ch.j);
+  await O.click('#knPosts li .knopen');
+  check(await O.until(`return document.getElementById('knReplyForm')`, 8000), 'the post page offers a reply');
+  check(await O.ev(`return document.getElementById('knAuthor').textContent`) === 'Kanaalband', 'the post page names the band');
+  await O.type('#knReplyForm textarea', 'Ik kom met twee vrienden.');
+  await O.click('#knReplySend');
+  check(await O.until(replyLi('twee vrienden'), 8000), 'the reply shows at once');
+  check(await O.ev(`${replyLi('twee vrienden').replace('return ', 'const li=')};return li.querySelector('.knmeta b').textContent`) === 'Olga · Buurband', 'signed Naam · Band');
+  await O.type('#knReplyForm textarea', 'Meer op www.voorbeeld.nl');
+  await O.click('#knReplySend');
+  check(await O.until(`return /proeftijd|nieuw/i.test(document.getElementById('toast')?.textContent||'')`, 6000), 'a link waits out the probation', await O.ev(toast));
+  await shot(O, 'post');
+
+  // ----- Bas hears of it, hides it, and switches replies off -----
+  await B.send('Page.bringToFront');
+  const notices = (await B.ev(req('GET', '/api/notices'))).j ?? [];
+  const n = notices.find(x => x.kind === 'reply' && x.conv === post);
+  check(n?.page === `/scene/bands/1/bericht/${post}`, 'the other lid gets a notice that opens the post', notices);
+  await B.go(`/scene/bands/1/bericht/${post}`);
+  check(await B.until(`${replyLi('twee vrienden').replace('return ', 'const li=')};return li?.querySelector('[data-a=hide]')`, 8000), 'a lid can hide a reply');
+  await B.ev(`${replyLi('twee vrienden').replace('return ', 'const li=')};li.querySelector('[data-a=hide]').click()`);
+  check(await B.until(`return [...document.querySelectorAll('#knReplyList [data-reply]')].some(li=>li.textContent.includes('Verborgen door de band'))`, 8000), 'the lid sees the stub');
+
+  // ----- the aanhang: the stub, a reply, Melden -----
+  await F.send('Page.bringToFront');
+  await F.go(`/scene/bands/1/bericht/${post}`);
+  check(await F.until(`return document.getElementById('knReplyList')?.textContent.includes('Verborgen door de band')`, 8000), 'the aanhang see "Verborgen door de band"');
+  check(!(await F.ev(`return document.getElementById('knReplyList').textContent.includes('twee vrienden')`)), 'not the hidden text');
+  await F.type('#knReplyForm textarea', 'Ik neem koffie mee.');
+  await F.click('#knReplySend');
+  check(await F.until(replyLi('koffie'), 8000), 'the aanhang reply');
+  check(await F.ev(`${replyLi('koffie').replace('return ', 'const li=')};return li.querySelector('.knmeta b').textContent`) === 'Fan', 'the aanhang sign as themselves');
+  await F.click('#knPost .knacts [data-report]');
+  check(await F.until(`return document.getElementById('reportSend')`), 'Melden opens the report dialog');
+  await F.click('#reportSend');
+  check(await F.until(`return /Gemeld/.test(document.getElementById('toast')?.textContent||'')`, 6000), 'the post is reported', await F.ev(toast));
+
+  // ----- Olga still sees her own text, with why -----
+  await O.send('Page.bringToFront');
+  await O.go(`/scene/bands/1/bericht/${post}`);
+  check(await O.until(`${replyLi('twee vrienden').replace('return ', 'const li=')};return li?.querySelector('[data-hidden-note]')`, 8000), 'the writer sees the text and that the band hid it');
+
+  // ----- replies off, one tap -----
+  await B.send('Page.bringToFront');
+  await B.go(`/scene/bands/1/bericht/${post}`);
+  await B.until(`return document.querySelector('#knReplies [data-replies=off]')`, 8000);
+  await B.click('#knReplies [data-replies=off]');
+  check(await B.until(`return document.querySelector('#knReplies [data-replies=off]')?.getAttribute('aria-pressed')==='true'`, 8000), 'replies are off');
+  await O.send('Page.bringToFront');
+  await O.go(`/scene/bands/1/bericht/${post}`);
+  check(await O.until(`return document.getElementById('knClosed')&&!document.getElementById('knReplyForm')`, 8000), 'another band can no longer reply');
+  const refused = await O.ev(req('POST', `/api/convs/${post}/messages`, { text: 'toch nog even' }));
+  check(refused.status === 403 && refused.j?.replies_off, 'and the server refuses it', refused);
+  await A.send('Page.bringToFront');
+  await A.go('/scene/bands/1');
+  await A.until(`return document.querySelector('#knLog summary')`, 8000);
+  await A.click('#knLog summary');
+  check(await A.until(`return /verborg een reactie/.test(document.getElementById('knLog').textContent)&&/reacties uit/.test(document.getElementById('knLog').textContent)`, 6000), 'the channel log lists the hide and the switch');
+  finish();
+} catch (e) { finish(e) }

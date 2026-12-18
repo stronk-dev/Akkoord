@@ -225,6 +225,30 @@ func TestCatalogueLifecycle(t *testing.T) {
 	if err = m.Refresh(ctx, false); err != nil || calls != 3 {
 		t.Fatal("cadence", err, calls)
 	}
+	// An index from before every Spotify link was kept rebuilds once at the
+	// next refresh, within its cadence and from the same release.
+	old := m.state("musicbrainz")
+	old.Scope = "links"
+	if err = m.save(old); err != nil {
+		t.Fatal(err)
+	}
+	if err = m.Refresh(ctx, false); err != nil || calls <= 3 || m.state("musicbrainz").Scope != "links:"+musicbrainzFormat {
+		t.Fatal("format rebuild", err, calls, m.state("musicbrainz").Scope)
+	}
+	if db := reader(m.Dir, "musicbrainz"); db == nil {
+		t.Fatal("no index")
+	} else {
+		var n int
+		err := db.QueryRow("SELECT count(*) FROM spotify_links").Scan(&n)
+		db.Close()
+		if err != nil {
+			t.Fatal("spotify_links missing after the rebuild", err)
+		}
+	}
+	rebuilt := calls
+	if err = m.Refresh(ctx, false); err != nil || calls != rebuilt {
+		t.Fatal("rebuilt index refreshed again", err, calls)
+	}
 	invalid = true
 	if err = m.Refresh(ctx, true); err == nil {
 		t.Fatal("corrupt replacement accepted")

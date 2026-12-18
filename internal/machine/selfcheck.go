@@ -14,18 +14,21 @@ import (
 )
 
 // AudioKinds are the derivation kinds a machine with a working ffmpeg can
-// make (peaks, listening copies, renders, takes). VideoKinds need an H.264
-// encoder as well. Probe (reads the upload's header) and photo/video
-// preparation (removes location data) stay on the app and are never offered.
+// make (peaks, listening copies, renders, takes, the alignment envelope).
+// VideoKinds need ffprobe as well, and the playback copy an H.264 encoder.
+// Probe (reads the upload's header) and location removal (mclean) stay on
+// the app and are never offered.
 var (
-	AudioKinds = []string{"peaks", "proxy", "short", "chapter", "publish"}
-	VideoKinds = []string{"mstream"}
+	AudioKinds = []string{"peaks", "proxy", "short", "chapter", "publish", "align", "align-vocal"}
+	VideoKinds = []string{"mprep", "mstream"}
 )
 
 // Probe is the self-check: which tools work on this host. ffmpeg "" looks
 // on PATH, "none" skips it.
 type Probe struct {
 	FFmpeg string
+	// FFprobe: "" looks on PATH, "none" skips it (no video kinds then).
+	FFprobe string
 	// Restrict, when set, limits the offered kinds (-kinds on the host).
 	Restrict []string
 	// Parts, when set, checks the Partijen separator (script, interpreter
@@ -51,9 +54,25 @@ func (p Probe) Run(ctx context.Context) Processing {
 	} else {
 		out.Checks = append(out.Checks, Check{Name: "ffmpeg", OK: true})
 		out.Kinds = append(out.Kinds, AudioKinds...)
+		fp := ""
+		if p.FFprobe != "none" {
+			name := p.FFprobe
+			if name == "" {
+				name = "ffprobe"
+			}
+			fp, _ = exec.LookPath(name)
+		}
+		if fp == "" {
+			out.Checks = append(out.Checks, Check{Name: "ffprobe", Reason: "missing"})
+		} else {
+			out.Checks = append(out.Checks, Check{Name: "ffprobe", OK: true})
+			out.Kinds = append(out.Kinds, "mprep")
+		}
 		if h264(ctx, ff) {
 			out.Checks = append(out.Checks, Check{Name: "h264", OK: true})
-			out.Kinds = append(out.Kinds, VideoKinds...)
+			if fp != "" {
+				out.Kinds = append(out.Kinds, "mstream")
+			}
 		} else {
 			out.Checks = append(out.Checks, Check{Name: "h264", Reason: "missing"})
 		}

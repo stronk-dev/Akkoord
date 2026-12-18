@@ -1,0 +1,501 @@
+package server
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/xml"
+	"fmt"
+	"html/template"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// Public releases (DESIGN §7.0.5): a band's release with audience "public"
+// on the band's public page, for people without an account. Server pages
+// like /p/{slug}: no app bundle, no script, no external resource. Only eigen
+// werk is ever public: the take's tick is read again on every request, so
+// unticking it (or the operator switching covers off) takes the release off
+// at once. Shown: cover, title, band, day, the band's note and the audio.
+// Never song text, chords, scat, setlists, other takes, member names, the
+// uploader or any count.
+//
+//	GET /p/{slug}/r/{rid}                   the release page
+//	GET /p/{slug}/r/{rid}/audio?e=&t=       the take, signed (page: hours; feed: days), Range, no-store
+//	GET /p/{slug}/r/{rid}/download?e=&t=    the take as a file, only while download and eigen werk
+//	GET /p/{slug}/r/{rid}/cover             the cover picture (or the band's logo when chosen)
+//	GET /p/{slug}/r/{rid}/embed             the player alone, for an iframe on another site
+//	GET /p/{slug}/feed.rss                  RSS 2.0 of the public releases, with enclosures
+//
+// Unknown, off, withdrawn, hidden, cover and not-public all give the same 404.
+
+func (s *server) publicReleaseRoutes(mux *http.ServeMux, lim *rateLimit) {
+	mux.HandleFunc("GET /p/{slug}/r/{rid}", lim.wrap(s.pubReleasePage))
+	mux.HandleFunc("GET /p/{slug}/r/{rid}/audio", lim.wrap(s.pubReleaseAudio))
+	mux.HandleFunc("GET /p/{slug}/r/{rid}/download", lim.wrap(s.pubReleaseDownload))
+	mux.HandleFunc("GET /p/{slug}/r/{rid}/cover", lim.wrap(s.pubReleaseCover))
+	mux.HandleFunc("GET /p/{slug}/r/{rid}/embed", lim.wrap(s.pubReleaseEmbed))
+	mux.HandleFunc("GET /p/{slug}/feed.rss", lim.wrap(s.pubFeed))
+	s.noticeRoutes(mux, lim) // Melden without an account (publicnotice.go)
+}
+
+const feedURLLife = 7 * 24 * time.Hour
+
+// publicRelease: release id of band ws when it is public now.
+func (s *server) publicRelease(ctx context.Context, ws, id int64) (releaseCtx, bool) {
+	x, err := s.st.ReleaseByID(ctx, id)
+	if err != nil || x.Band != ws {
+		return releaseCtx{}, false
+	}
+	c := releaseCtx{x: x}
+	if rec, err := s.st.Recording(ctx, ws, x.Recording); err == nil && rec.Published() {
+		c.rec, c.recOK = rec, true
+	} else if x.State == "live" {
+		s.st.WithdrawRelease(ctx, x.ID) // the take follows
+		return c, false
+	}
+	c.own = s.st.TakeOwnWork(ctx, ws, c.rec)
+	c.aud = store.EffectiveAudience(x.Audience, c.own, s.st.ReleaseCoversOn(ctx))
+	return c, c.live() && c.own && c.aud == store.AudPublic
+}
+
+// publicReleases: band ws's public releases, newest day first.
+func (s *server) publicReleases(ctx context.Context, ws int64) []releaseCtx {
+	xs, err := s.st.BandReleases(ctx, ws, true)
+	if err != nil {
+		return nil
+	}
+	var out []releaseCtx
+	for _, x := range xs {
+		if x.Audience != store.AudPublic {
+			continue
+		}
+		if c, ok := s.publicRelease(ctx, ws, x.ID); ok {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// pubRelease: the band and release of the request when both are public.
+func (s *server) pubRelease(w http.ResponseWriter, r *http.Request) (store.BandPage, releaseCtx, bool) {
+	ws, p, ok := s.publicBand(w, r)
+	if !ok {
+		return p, releaseCtx{}, false
+	}
+	id, err := strconv.ParseInt(r.PathValue("rid"), 10, 64)
+	if err != nil {
+		notFoundPage(w)
+		return p, releaseCtx{}, false
+	}
+	c, ok := s.publicRelease(r.Context(), ws, id)
+	if !ok {
+		notFoundPage(w)
+	}
+	return p, c, ok
+}
+
+func (s *server) relToken(ws, id, exp int64, what string) string {
+	m := hmac.New(sha256.New, s.st.RequestSecret(contextBG()))
+	fmt.Fprintf(m, "pubrel.%s.%d.%d.%d", what, ws, id, exp)
+	return base64.RawURLEncoding.EncodeToString(m.Sum(nil)[:18])
+}
+
+// relURL: a signed URL for a public release's audio or download. what "a"
+// (the page's player: about 6 hours, stable for an hour), "f" (a feed's
+// enclosure: at least 7 days, stable for a day, so podcast apps can play
+// it later) or "d" (the download).
+func (s *server) relURL(slug string, ws, id int64, what string) string {
+	now := time.Now()
+	var exp int64
+	route := "audio"
+	switch what {
+	case "f":
+		exp = now.Truncate(24 * time.Hour).Add(feedURLLife + 24*time.Hour).Unix()
+	default:
+		exp = now.Add(takeURLLife).Truncate(time.Hour).Unix()
+	}
+	if what == "d" {
+		route = "download"
+	}
+	return fmt.Sprintf("/p/%s/r/%d/%s?e=%d&k=%s&t=%s", slug, id, route, exp, what, s.relToken(ws, id, exp, what))
+}
+
+// signedRel: is the request's e/k/t a valid, unexpired signature for route
+// ("audio": k a or f; "download": k d)?
+func (s *server) signedRel(r *http.Request, ws, id int64, route string) bool {
+	q := r.URL.Query()
+	exp, err := strconv.ParseInt(q.Get("e"), 10, 64)
+	k := q.Get("k")
+	if err != nil || exp < time.Now().Unix() {
+		return false
+	}
+	if route == "audio" && k != "a" && k != "f" || route == "download" && k != "d" {
+		return false
+	}
+	return hmac.Equal([]byte(q.Get("t")), []byte(s.relToken(ws, id, exp, k)))
+}
+
+func (s *server) pubReleaseAudio(w http.ResponseWriter, r *http.Request) {
+	_, c, ok := s.pubRelease(w, r)
+	if !ok {
+		return
+	}
+	if s.recDir == "" || !s.signedRel(r, c.x.Band, c.x.ID, "audio") {
+		notFoundPage(w)
+		return
+	}
+	w.Header().Set("X-Robots-Tag", "noindex")
+	s.serveTakeFile(w, r, c.rec)
+}
+
+func (s *server) pubReleaseDownload(w http.ResponseWriter, r *http.Request) {
+	_, c, ok := s.pubRelease(w, r)
+	if !ok {
+		return
+	}
+	if s.recDir == "" || !c.x.Download || !s.signedRel(r, c.x.Band, c.x.ID, "download") {
+		notFoundPage(w)
+		return
+	}
+	f, err := s.original(r.Context(), c.rec.ID, c.rec.Ext)
+	if err != nil {
+		audioReadError(w, err)
+		return
+	}
+	defer f.Close()
+	h := w.Header()
+	h.Set("Content-Type", c.rec.Mime)
+	h.Set("Cache-Control", "private, no-store")
+	h.Set("X-Robots-Tag", "noindex")
+	h.Set("Content-Disposition", `attachment; filename="`+fileName(c.x.Title)+"."+c.rec.Ext+`"`)
+	http.ServeContent(w, r, "", time.Unix(c.rec.CreatedAt, 0), f)
+}
+
+// fileName: a title as a safe file name.
+func fileName(title string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 32 || strings.ContainsRune(`"\/:*?<>|`, r) {
+			return '-'
+		}
+		return r
+	}, title)
+}
+
+func (s *server) pubReleaseCover(w http.ResponseWriter, r *http.Request) {
+	_, c, ok := s.pubRelease(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	switch c.x.Cover {
+	case "image":
+		if mime, b, v, err := s.st.ReleaseCover(ctx, c.x.ID); err == nil {
+			serveSocialImage(w, r, mime, b, v) // short and private: a withdrawal is soon gone everywhere
+			return
+		}
+	case "logo":
+		if mime, b, v, err := s.st.BandLogo(ctx, c.x.Band); err == nil {
+			serveSocialImage(w, r, mime, b, v)
+			return
+		}
+	}
+	notFoundPage(w)
+}
+
+// pubReleaseView is everything the release templates get.
+type pubReleaseView struct {
+	Band, Slug, Title, Date, Note, Initials, Audio, Download, Cover, URL, Image, Desc, Embed, Feed, Melden string
+	Updated, Indexable                                                                                     bool
+}
+
+func (s *server) pubReleaseOut(r *http.Request, p store.BandPage, c releaseCtx) (pubReleaseView, error) {
+	ctx := r.Context()
+	b, err := s.st.Band(ctx, c.x.Band)
+	if err != nil {
+		return pubReleaseView{}, err
+	}
+	slug := p.Public.Slug
+	id := strconv.FormatInt(c.x.ID, 10)
+	path := "/p/" + slug + "/r/" + id
+	base := s.baseURL(r)
+	v := pubReleaseView{Band: b.Name, Slug: slug, Title: c.x.Title, Date: nlDate(c.x.Day), Note: c.x.Note, Initials: bandInitials(b.Name),
+		URL: base + path, Indexable: p.Public.Indexable, Feed: "/p/" + slug + "/feed.rss", Melden: "/melden?u=" + path,
+		Updated: c.x.TakeRev > 0 && c.rec.SourceRev > c.x.TakeRev}
+	if s.recDir != "" {
+		v.Audio = s.relURL(slug, c.x.Band, c.x.ID, "a")
+		if c.x.Download {
+			v.Download = s.relURL(slug, c.x.Band, c.x.ID, "d")
+		}
+	}
+	switch c.x.Cover {
+	case "image":
+		if c.x.CoverV > 0 {
+			v.Cover = path + "/cover?v=" + strconv.FormatInt(c.x.CoverV, 10)
+		}
+	case "logo":
+		if _, _, lv, err := s.st.BandLogo(ctx, c.x.Band); err == nil {
+			v.Cover = path + "/cover?v=" + strconv.FormatInt(lv, 10)
+		}
+	}
+	v.Image = base + "/brand/icon-512.png"
+	if v.Cover != "" {
+		v.Image = base + v.Cover
+	}
+	v.Desc = b.Name + " · " + v.Date
+	if c.x.Note != "" {
+		v.Desc = strings.Join(strings.Fields(c.x.Note), " ")
+		if rs := []rune(v.Desc); len(rs) > 200 {
+			v.Desc = string(rs[:199]) + "…"
+		}
+	}
+	v.Embed = `<iframe src="` + base + path + `/embed" title="` + template.HTMLEscapeString(c.x.Title+" · "+b.Name) +
+		`" width="100%" height="152" style="border:0;border-radius:12px;max-width:560px" loading="lazy"></iframe>`
+	return v, nil
+}
+
+// publicCSP: the public pages' policy (§6.6), with frame-ancestors chosen
+// per page. Only the notice form posts (to itself).
+func publicCSP(ancestors string) string {
+	return "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors " + ancestors
+}
+
+func (s *server) pubReleasePage(w http.ResponseWriter, r *http.Request) {
+	p, c, ok := s.pubRelease(w, r)
+	if !ok {
+		return
+	}
+	v, err := s.pubReleaseOut(r, p, c)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Cache-Control", "no-cache, no-transform")
+	h.Set("Content-Security-Policy", publicCSP("'none'"))
+	if !v.Indexable {
+		h.Set("X-Robots-Tag", "noindex, nofollow")
+	}
+	if err := pubReleaseTmpl.Execute(w, v); err != nil {
+		serverErr(w, err)
+	}
+}
+
+// pubReleaseEmbed: the player alone, for an iframe. The one route that any
+// site may frame (frame-ancestors *, no X-Frame-Options).
+func (s *server) pubReleaseEmbed(w http.ResponseWriter, r *http.Request) {
+	p, c, ok := s.pubRelease(w, r)
+	if !ok {
+		return
+	}
+	v, err := s.pubReleaseOut(r, p, c)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	h := w.Header()
+	h.Del("X-Frame-Options")
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Cache-Control", "no-cache, no-transform")
+	h.Set("Content-Security-Policy", publicCSP("*"))
+	h.Set("X-Robots-Tag", "noindex, nofollow")
+	if err := pubEmbedTmpl.Execute(w, v); err != nil {
+		serverErr(w, err)
+	}
+}
+
+// ---------- the feed ----------
+
+type podRSS struct {
+	XMLName xml.Name   `xml:"rss"`
+	Version string     `xml:"version,attr"`
+	Atom    string     `xml:"xmlns:atom,attr"`
+	Channel podChannel `xml:"channel"`
+}
+
+type podChannel struct {
+	Title       string    `xml:"title"`
+	Link        string    `xml:"link"`
+	Self        rssSelf   `xml:"atom:link"`
+	Description string    `xml:"description"`
+	Language    string    `xml:"language"`
+	BuildDate   string    `xml:"lastBuildDate"`
+	TTL         int       `xml:"ttl"`
+	Image       *podImage `xml:"image,omitempty"`
+	Items       []podItem `xml:"item"`
+}
+
+type podImage struct {
+	URL   string `xml:"url"`
+	Title string `xml:"title"`
+	Link  string `xml:"link"`
+}
+
+type podItem struct {
+	Title       string       `xml:"title"`
+	Link        string       `xml:"link"`
+	Description string       `xml:"description"`
+	GUID        rssGUID      `xml:"guid"`
+	PubDate     string       `xml:"pubDate"`
+	Enclosure   *podEnclosed `xml:"enclosure,omitempty"`
+}
+
+type podEnclosed struct {
+	URL    string `xml:"url,attr"`
+	Length int64  `xml:"length,attr"`
+	Type   string `xml:"type,attr"`
+}
+
+// pubFeed: RSS 2.0 of the band's public releases, for podcast apps and feed
+// readers. Each item's enclosure is a signed audio URL valid at least 7
+// days, renewed on every poll. Nothing about the reader is stored.
+func (s *server) pubFeed(w http.ResponseWriter, r *http.Request) {
+	ws, p, ok := s.publicBand(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	b, err := s.st.Band(ctx, ws)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	base, slug := s.baseURL(r), p.Public.Slug
+	desc := "Uitgaven van " + b.Name + " op Akkoord."
+	if p.Public.Bio && strings.TrimSpace(b.Bio) != "" {
+		desc = b.Bio
+	}
+	doc := podRSS{Version: "2.0", Atom: "http://www.w3.org/2005/Atom", Channel: podChannel{
+		Title: b.Name, Link: base + "/p/" + slug, Self: rssSelf{Href: base + "/p/" + slug + "/feed.rss", Rel: "self", Type: "application/rss+xml"},
+		Description: desc, Language: "nl", BuildDate: time.Now().UTC().Format(time.RFC1123Z), TTL: 60,
+	}}
+	if p.Public.Logo && b.Logo != 0 {
+		doc.Channel.Image = &podImage{URL: base + "/p/" + slug + "/logo?v=" + strconv.FormatInt(b.Logo, 10), Title: b.Name, Link: base + "/p/" + slug}
+	}
+	host := r.Host
+	if host == "" {
+		host = "akkoord"
+	}
+	for _, c := range s.publicReleases(ctx, ws) {
+		page := base + "/p/" + slug + "/r/" + strconv.FormatInt(c.x.ID, 10)
+		it := podItem{Title: c.x.Title, Link: page, Description: c.x.Note,
+			GUID:    rssGUID{Value: fmt.Sprintf("release-%d@%s", c.x.ID, host)},
+			PubDate: releasePubDate(c.x).Format(time.RFC1123Z)}
+		if s.recDir != "" {
+			it.Enclosure = &podEnclosed{URL: base + s.relURL(slug, ws, c.x.ID, "f"), Length: c.rec.Size, Type: c.rec.Mime}
+		}
+		doc.Channel.Items = append(doc.Channel.Items, it)
+	}
+	out, err := xml.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	feedHeaders(w, "application/rss+xml; charset=utf-8")
+	w.Write([]byte(xml.Header))
+	w.Write(out)
+	w.Write([]byte("\n"))
+}
+
+// releasePubDate: the release's day at noon (UTC), or when it was made.
+func releasePubDate(x store.Release) time.Time {
+	if d, err := time.Parse("2006-01-02", x.Day); err == nil {
+		return d.Add(12 * time.Hour)
+	}
+	return time.UnixMilli(x.CreatedAt).UTC()
+}
+
+// ---------- the templates ----------
+
+const pubReleaseStyle = `:root{--ink:#172523;--cream:#fff8e9;--orange:#ff744e;--mint:#b6dfc8;--line:#d6d3c4}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-wrap:anywhere}
+h1,h2,p{margin:0}
+a{color:inherit;text-underline-offset:.25em;text-decoration-thickness:1px}
+:focus-visible{outline:3px solid currentColor;outline-offset:4px}
+.cov{width:100%;aspect-ratio:1;border-radius:14px;object-fit:cover;display:grid;place-items:center;background:linear-gradient(125deg,#ffc071 25%,var(--orange) 25% 63%,#ec5539 63% 74%,#1d5149 74% 84%,var(--mint) 84%);color:var(--cream);font-weight:900;letter-spacing:-.05em}
+.cov span{display:grid;place-items:center;width:58%;aspect-ratio:1;border-radius:50%;background:var(--ink)}
+audio{display:block;width:100%;min-width:0;height:44px}
+.badge{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:20px;background:var(--mint);margin-left:6px}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 18px;border-radius:30px;border:1px solid var(--ink);text-decoration:none;font-weight:680}
+.btn.pri{background:var(--orange);border-color:transparent;color:#151c19}`
+
+var pubReleaseTmpl = template.Must(template.New("r").Parse(`<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · {{.Band}} · Akkoord</title>
+{{if not .Indexable}}<meta name="robots" content="noindex, nofollow">{{end}}
+<meta name="description" content="{{.Desc}}">
+<meta property="og:type" content="music.song">
+<meta property="og:site_name" content="Akkoord">
+<meta property="og:locale" content="nl_NL">
+<meta property="og:title" content="{{.Title}} · {{.Band}}">
+<meta property="og:description" content="{{.Desc}}">
+<meta property="og:url" content="{{.URL}}">
+<meta property="og:image" content="{{.Image}}">
+<meta name="twitter:card" content="summary">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+<link rel="alternate" type="application/rss+xml" title="{{.Band}}" href="{{.Feed}}">
+<style>` + pubReleaseStyle + `
+.wrap{max-width:960px;margin:auto;padding:clamp(20px,5vw,56px)}
+.rel{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:clamp(20px,4vw,44px);align-items:start}
+.cov{font-size:clamp(40px,8vw,84px)}
+.meta{display:grid;gap:14px;min-width:0}
+.kicker{font-size:13px;font-weight:760;letter-spacing:.1em;text-transform:uppercase;color:#4d5e59}
+h1{font-size:clamp(32px,5vw,56px);font-weight:900;line-height:1.05;letter-spacing:-.05em}
+.note{white-space:pre-line;max-width:60ch}
+.acts{display:flex;gap:10px;flex-wrap:wrap}
+.share{border-top:1px solid var(--line);margin-top:34px;padding-top:20px;display:grid;gap:14px}
+.share h2{font-size:20px;letter-spacing:-.03em}
+.share label{display:grid;gap:4px;font-size:14px;font-weight:600}
+.share input,.share textarea{font:13px/1.4 ui-monospace,monospace;width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+.foot{display:flex;gap:10px 20px;flex-wrap:wrap;align-items:center;margin-top:34px;font-size:14px}
+.foot a{display:inline-flex;align-items:center;min-height:44px}
+@media(max-width:640px){.rel{grid-template-columns:1fr}.cov{max-width:240px}}
+</style></head>
+<body><main class="wrap">
+<article class="rel" id="release">
+{{if .Cover}}<img class="cov" src="{{.Cover}}" alt="Hoes van {{.Title}}" width="300" height="300">{{else}}<div class="cov" aria-hidden="true"><span>{{.Initials}}</span></div>{{end}}
+<div class="meta">
+<p class="kicker"><a href="/p/{{.Slug}}">{{.Band}}</a> · {{.Date}}{{if .Updated}}<span class="badge" id="updated">Bijgewerkt</span>{{end}}</p>
+<h1 id="title">{{.Title}}</h1>
+{{if .Audio}}<audio id="player" controls preload="none" aria-label="Luister naar {{.Title}}" src="{{.Audio}}"></audio>{{end}}
+{{if .Note}}<p class="note" id="note">{{.Note}}</p>{{end}}
+<p class="acts">{{if .Download}}<a class="btn pri" id="download" href="{{.Download}}" download>Downloaden</a>{{end}}<a class="btn" id="feed" href="{{.Feed}}">Volgen in je podcast-app of RSS-lezer</a></p>
+</div></article>
+<section class="share" aria-labelledby="shareH"><h2 id="shareH">Delen</h2>
+<label>Link naar deze pagina<input id="shareLink" readonly value="{{.URL}}"></label>
+<label>Insluiten op een andere site<textarea id="embedCode" readonly rows="3">{{.Embed}}</textarea></label></section>
+<footer class="foot"><a href="/p/{{.Slug}}">Meer van {{.Band}}</a><a href="{{.Melden}}" id="melden" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/" id="login">Muzikant? Log in</a></footer>
+</main></body></html>
+`))
+
+var pubEmbedTmpl = template.Must(template.New("e").Parse(`<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · {{.Band}}</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<style>` + pubReleaseStyle + `
+body{background:transparent}
+.card{display:flex;gap:14px;align-items:center;padding:12px;border-radius:12px;background:#152c29;color:var(--cream);color-scheme:dark;min-height:128px}
+.cov{width:104px;flex:none;font-size:30px}
+.in{flex:1 1 auto;min-width:0;display:grid;gap:6px}
+.t{font-weight:800;font-size:18px;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.small{font-size:13px;color:#cfdcd4;display:flex;gap:4px 12px;flex-wrap:wrap}
+.small a{color:inherit}
+</style></head>
+<body><div class="card" id="embed">
+{{if .Cover}}<img class="cov" src="{{.Cover}}" alt="" width="104" height="104">{{else}}<div class="cov" aria-hidden="true"><span>{{.Initials}}</span></div>{{end}}
+<div class="in"><a class="t" href="{{.URL}}" target="_blank" rel="noopener" id="title">{{.Title}}</a>
+<span class="small"><span>{{.Band}} · {{.Date}}</span><a href="{{.URL}}" target="_blank" rel="noopener">Op Akkoord</a><a href="{{.Melden}}" target="_blank" rel="noopener nofollow">Melden</a></span>
+{{if .Audio}}<audio id="player" controls preload="none" aria-label="Luister naar {{.Title}}" src="{{.Audio}}"></audio>{{end}}</div>
+</div></body></html>
+`))

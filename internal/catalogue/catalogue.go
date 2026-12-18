@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -59,6 +60,46 @@ type Chart struct {
 	Chords  []string `json:"chords"`
 	ID      string   `json:"id"`
 	License string   `json:"license"`
+	// Parts are the chart's own sections (Chordonomicon's <verse_1>), in
+	// order; empty when the source has none.
+	Parts []Part `json:"parts,omitempty"`
+	// Via says how the chart was matched to the song: "spotify" (the
+	// song's own Spotify track), "musicbrainz" (a MusicBrainz recording
+	// with the same title and artist links that track), "spotify-search"
+	// (Spotify's catalogue lists that track under the same title and
+	// artist) or "title" (ChoCo, same title).
+	Via string `json:"via,omitempty"`
+	// Match is "zeker" only for the song's own track; a title or artist
+	// match is "waarschijnlijk", a title alone "twijfel".
+	Match string `json:"match,omitempty"`
+}
+
+// Part is one section of a chart: its kind, its number and its chords.
+type Part struct {
+	Kind   string   `json:"kind"`
+	N      int      `json:"n"`
+	Chords []string `json:"chords"`
+}
+
+// ChartQuery asks for charts for one song: its own Spotify track, the
+// typed artist and title, and candidate tracks the app already proved to
+// be this song (Spotify's own search). Nothing else.
+type ChartQuery struct {
+	Artist     string
+	Title      string
+	Spotify    string
+	Candidates []string
+}
+
+// Tried says which paths a chart search could use, so an empty answer can
+// say why.
+type Tried struct {
+	Own           bool `json:"own"`
+	MusicBrainz   int  `json:"musicbrainz"`
+	Search        int  `json:"search"`
+	Title         bool `json:"title"`
+	Chordonomicon bool `json:"chordonomicon"`
+	ChoCo         bool `json:"choco"`
 }
 
 const spotifyBase = "https://open.spotify.com/track/"
@@ -130,7 +171,11 @@ func Records(ctx context.Context, dir string, c Config, artist, title, spotify s
 	var rows *sql.Rows
 	var err error
 	if id := SpotifyID(spotify); id != "" {
-		rows, err = db.QueryContext(ctx, "SELECT artist,title,length,mbid,isrc,spotify,youtube FROM records WHERE spotify!='' AND spotify=? LIMIT 5", id)
+		// Every link of a recording counts; the row shows the asked track.
+		rows, err = db.QueryContext(ctx, "SELECT artist,title,length,mbid,isrc,k.spotify,youtube FROM spotify_links k JOIN records r ON r.id=k.rec WHERE k.spotify=? ORDER BY r.id LIMIT 5", id)
+		if err != nil { // an index built before spotify_links: its one link per recording
+			rows, err = db.QueryContext(ctx, "SELECT artist,title,length,mbid,isrc,spotify,youtube FROM records WHERE spotify!='' AND spotify=? LIMIT 5", id)
+		}
 	} else {
 		q := terms("title", title)
 		if q == "" {
@@ -164,36 +209,232 @@ func Records(ctx context.Context, dir string, c Config, artist, title, spotify s
 	return out
 }
 
+// Charts answers the plain search: the song's own Spotify track and the
+// typed title.
 func Charts(ctx context.Context, dir string, c Config, artist, title, spotify string) []Chart {
-	var out []Chart
-	if key := SpotifyID(spotify); key != "" && c.Enabled("chordonomicon") {
-		if db := reader(dir, "chordonomicon"); db != nil {
-			defer db.Close()
-			var id, chords string
-			if db.QueryRowContext(ctx, "SELECT id,chords FROM charts WHERE spotify=?", key).Scan(&id, &chords) == nil {
-				out = append(out, Chart{Source: "Chordonomicon", Artist: artist, Title: title, ID: id, Spotify: spotifyBase + key, Chords: strings.Fields(chords), License: "CC BY-NC 4.0"})
-			}
+	out, _ := SearchCharts(ctx, dir, c, ChartQuery{Artist: artist, Title: title, Spotify: spotify})
+	return out
+}
+
+// Norm folds a title or artist for comparison: letters and digits only,
+// lower case, without a leading "the" and without what follows a
+// bracket or " - " (remaster, live, single version).
+func Norm(s string, title bool) string {
+	if title {
+		s = baseTitle(s)
+	}
+	out := strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		if r == '&' {
+			return 'n'
+		}
+		return -1
+	}, strings.ReplaceAll(strings.ToLower(s), " and ", " & "))
+	if !title {
+		out = strings.TrimPrefix(out, "the")
+	}
+	return out
+}
+
+// baseTitle cuts what follows a bracket or " - ": "Karma Police - 2017
+// Remaster" is "Karma Police".
+func baseTitle(s string) string {
+	for _, sep := range []string{" - ", " – ", "(", "["} {
+		if i := strings.Index(s, sep); i > 0 && Norm(s[:i], false) != "" {
+			s = s[:i]
 		}
 	}
-	if c.ChoCo && title != "" {
-		if db := reader(dir, "choco"); db != nil {
-			defer db.Close()
-			rows, err := db.QueryContext(ctx, `SELECT artist,title,id,chords FROM charts WHERE title=? COLLATE NOCASE AND (?='' OR artist=? COLLATE NOCASE) ORDER BY id LIMIT 3`, title, artist, artist)
-			if err != nil {
-				return out
-			}
-			defer rows.Close()
-			for rows.Next() {
-				var r Chart
-				var chords string
-				if rows.Scan(&r.Artist, &r.Title, &r.ID, &chords) == nil {
-					r.Source = "ChoCo"
-					r.License = "CC BY 4.0"
-					r.Chords = strings.Fields(chords)
-					out = append(out, r)
-				}
+	return s
+}
+
+// sameSong: a recording counts as this song when title and artist fold to
+// the same text. A missing artist never counts.
+func sameSong(artist, title, wantArtist, wantTitle string) bool {
+	t, a := Norm(wantTitle, true), Norm(wantArtist, false)
+	return t != "" && a != "" && Norm(title, true) == t && Norm(artist, false) == a
+}
+
+// tracksByTitle lists Spotify tracks that MusicBrainz recordings with the
+// same title and artist link to. A recording is the proof: the track
+// belongs to it.
+func tracksByTitle(ctx context.Context, dir string, artist, title string) []string {
+	db := reader(dir, "musicbrainz")
+	if db == nil {
+		return nil
+	}
+	defer db.Close()
+	q := terms("title", baseTitle(title))
+	if q == "" || Norm(artist, false) == "" {
+		return nil
+	}
+	// "The" may be missing on either side; the fold below compares it away.
+	q += " " + terms("artist", strings.TrimPrefix(strings.ToLower(strings.TrimSpace(artist)), "the "))
+	// Every Spotify track of each recording, not only the one records shows.
+	rows, err := db.QueryContext(ctx, `WITH candidates AS MATERIALIZED
+   (SELECT rowid FROM titles WHERE titles MATCH ? LIMIT 2000)
+   SELECT artist,title,k.spotify FROM candidates c JOIN records r ON c.rowid=r.id JOIN spotify_links k ON k.rec=r.id ORDER BY r.id,k.spotify`, q)
+	if err != nil { // an index built before spotify_links
+		rows, err = db.QueryContext(ctx, `WITH candidates AS MATERIALIZED
+   (SELECT rowid FROM titles WHERE titles MATCH ? LIMIT 2000)
+   SELECT artist,title,spotify FROM candidates c JOIN records r ON c.rowid=r.id WHERE r.spotify!=''`, q)
+	}
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []string
+	seen := map[string]bool{}
+	for rows.Next() {
+		var a, t, sp string
+		if rows.Scan(&a, &t, &sp) != nil {
+			return out
+		}
+		if spotifyID.MatchString(sp) && !seen[sp] && sameSong(a, t, artist, title) {
+			seen[sp] = true
+			out = append(out, sp)
+			if len(out) == 50 {
+				break
 			}
 		}
 	}
 	return out
+}
+
+// parts splits a stored chart ("<verse_1> G D <chorus_1> C") into its flat
+// chords and its parts.
+func parts(stored string) (chords []string, out []Part) {
+	lead := 0
+	for _, tok := range strings.Fields(stored) {
+		if m := storedTag.FindStringSubmatch(tok); m != nil {
+			n, _ := strconv.Atoi(m[2])
+			out = append(out, Part{Kind: m[1], N: n})
+			continue
+		}
+		chords = append(chords, tok)
+		if len(out) > 0 {
+			out[len(out)-1].Chords = append(out[len(out)-1].Chords, tok)
+		} else {
+			lead++
+		}
+	}
+	if len(out) > 0 && lead > 0 {
+		// Chords before the first tag: an unnamed opening.
+		out = append([]Part{{Kind: "intro", N: 0, Chords: chords[:lead:lead]}}, out...)
+	}
+	return chords, out
+}
+
+var storedTag = regexp.MustCompile(`^<([a-z]+)_([0-9]{1,2})>$`)
+
+// SearchCharts tries every proven path to a chart for one song. Chordonomicon
+// is only ever matched by a Spotify track that belongs to this recording:
+// the song's own link, a MusicBrainz recording with the same title and
+// artist that links the track, or a track Spotify lists under that title
+// and artist. ChoCo has no ids and matches by title.
+func SearchCharts(ctx context.Context, dir string, c Config, q ChartQuery) ([]Chart, Tried) {
+	var out []Chart
+	var tried Tried
+	type candidate struct{ id, via, match string }
+	var cands []candidate
+	seen := map[string]bool{}
+	add := func(id, via, match string) {
+		if id != "" && spotifyID.MatchString(id) && !seen[id] {
+			seen[id] = true
+			cands = append(cands, candidate{id, via, match})
+		}
+	}
+	if c.Enabled("chordonomicon") {
+		if own := SpotifyID(q.Spotify); own != "" {
+			tried.Own = true
+			add(own, "spotify", "zeker")
+		}
+		if c.MusicBrainz && q.Title != "" {
+			ids := tracksByTitle(ctx, dir, q.Artist, q.Title)
+			tried.MusicBrainz = len(ids)
+			for _, id := range ids {
+				add(id, "musicbrainz", "waarschijnlijk")
+			}
+		}
+		tried.Search = len(q.Candidates)
+		for _, id := range q.Candidates {
+			add(id, "spotify-search", "waarschijnlijk")
+		}
+	}
+	if len(cands) > 0 {
+		if db := reader(dir, "chordonomicon"); db != nil {
+			tried.Chordonomicon = true
+			defer db.Close()
+			for _, cd := range cands {
+				if len(out) == 5 || ctx.Err() != nil {
+					break
+				}
+				var id, stored string
+				if db.QueryRowContext(ctx, "SELECT id,chords FROM charts WHERE spotify=?", cd.id).Scan(&id, &stored) != nil {
+					continue
+				}
+				chords, ps := parts(stored)
+				if len(chords) == 0 {
+					continue
+				}
+				out = append(out, Chart{Source: "Chordonomicon", Artist: q.Artist, Title: q.Title, ID: id, Spotify: spotifyBase + cd.id,
+					Chords: chords, Parts: ps, License: "CC BY-NC 4.0", Via: cd.via, Match: cd.match})
+			}
+		}
+	}
+	if c.ChoCo && q.Title != "" {
+		tried.Title = true
+		out = append(out, chocoCharts(ctx, dir, q.Artist, q.Title)...)
+		tried.ChoCo = true
+	}
+	return out, tried
+}
+
+// chocoCharts matches by folded title. The same artist makes it waarschijnlijk;
+// a chart without an artist (the BiaB corpus) stays twijfel.
+func chocoCharts(ctx context.Context, dir, artist, title string) []Chart {
+	db := reader(dir, "choco")
+	if db == nil {
+		return nil
+	}
+	defer db.Close()
+	want := Norm(title, true)
+	if want == "" {
+		return nil
+	}
+	// The index holds titles as written; the first word narrows the scan.
+	first := ""
+	for _, w := range strings.Fields(title) {
+		if len(w) > len(first) {
+			first = w
+		}
+	}
+	rows, err := db.QueryContext(ctx, `SELECT artist,title,id,chords FROM charts WHERE title LIKE ? ESCAPE '\' ORDER BY id LIMIT 400`,
+		"%"+strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(first)+"%")
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var sure, unsure []Chart
+	for rows.Next() {
+		var r Chart
+		var chords string
+		if rows.Scan(&r.Artist, &r.Title, &r.ID, &chords) != nil {
+			break
+		}
+		if Norm(r.Title, true) != want {
+			continue
+		}
+		r.Source, r.License, r.Via, r.Chords = "ChoCo", "CC BY 4.0", "title", strings.Fields(chords)
+		switch {
+		case r.Artist != "" && artist != "" && Norm(r.Artist, false) == Norm(artist, false):
+			r.Match = "waarschijnlijk"
+			sure = append(sure, r)
+		case r.Artist == "" || artist == "":
+			r.Match = "twijfel"
+			unsure = append(unsure, r)
+		}
+	}
+	return append(sure, unsure...)[:min(3, len(sure)+len(unsure))]
 }
