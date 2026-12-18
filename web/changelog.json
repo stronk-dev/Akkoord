@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-18-zoeken-instelling",
+    "date": "2026-12-18",
+    "title": "Zoeken naar een instelling blijft erop staan",
+    "items": [
+      "Kies je in Zoeken een instelling, zoals Pedaal, dan blijft Instellingen bij dat veld staan en licht het op, ook als de pagina zich vlak na het openen nog bijwerkt."
+    ]
+  },
+  {
     "id": "2026-12-18-catalogus-voortgang",
     "date": "2026-12-18",
     "title": "Muziekcatalogus: zien hoe ver hij is, en waarom iets niet lukt",

@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Search landing on a settings field (`land()` in `web/src/app/places.ts`) now follows the field across a redraw of the page during the highlight (Instellingen redraws once `/api/me/momenten` answers), re-scrolling to it and re-applying the highlight instead of losing both. `test/e2e/search.mjs` checks the highlight and the settled scroll separately.
+
 ## v2026.12.18.3 (2026-12-18)
 
 - SQLite temp files (catalogue index sorts) now go to `<data dir>/tmp` for the whole app process (`SQLITE_TMPDIR`, created 0700 and emptied at start), and to `<catalogue_dir>/tmp` in the storage worker's catalogue service, instead of the system `/tmp`, which may be a RAM-backed tmpfs. `admin refresh-index` uses the same folder. Make sure the data disk has room; no other configuration.
