@@ -22,7 +22,7 @@ const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringi
 const path = `return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
 // The tabs shown, left to right (CSS order may differ from the DOM's).
 const bar = p => p.ev(`return [...document.querySelectorAll('nav.rail a[data-nav],#railMore')].filter(a=>getComputedStyle(a).display!=='none').sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left).map(a=>a.dataset.nav||'meer')`);
-const menuItems = async p => { await p.click('#railMore'); await p.until(`return document.querySelectorAll('[role=menu] [role=menuitem]').length>0`); const r = await p.ev(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map(b=>b.textContent.trim())`); await p.ev(`document.querySelector('[role=menu]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await p.until(`return !document.querySelector('[role=menu] [role=menuitem]')`); return r };
+const menuItems = async p => { await p.click('#railMore'); await p.until(`return document.querySelectorAll('[role=menu] [role=menuitem]').length>0`); const r = await p.ev(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map(b=>(b.querySelector('.mi-l')??b).textContent.trim())`); await p.ev(`document.querySelector('[role=menu]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await p.until(`return !document.querySelector('[role=menu] [role=menuitem]')`); return r };
 const ready = p => p.until(`return document.getElementById('vToday').classList.contains('active')&&!!document.querySelector('#vToday .tkop')`, 9000);
 
 try {
@@ -37,6 +37,11 @@ try {
   const chans = (await call(B, 'GET', '/api/convs?kind=channel')).j ?? [];
   const alg = chans.find(c => c.title === 'Algemeen')?.id, kroeg = chans.find(c => c.title === 'Kroeg')?.id;
   check(alg && kroeg, 'setup: Algemeen and Kroeg', chans);
+  // Bram has read Algemeen before: one message, opened and seen.
+  check((await call(A, 'POST', `/api/convs/${alg}/messages`, { text: 'Welkom in Algemeen' })).status === 201, 'setup: Anna says welcome');
+  await B.go(`/overleg/${alg}`);
+  check(await B.until(`return document.querySelectorAll('#tConv li[data-c]').length>=1`), 'setup: Bram reads Algemeen');
+  check(await B.until(`const r=await (await fetch('/api/convs/counts')).json();return !r.channels['${alg}']`), 'setup: Algemeen is read');
   for (const text of ['Zaterdag om acht?', 'Ik neem de kabels mee', 'Wie heeft de setlijst?'])
     check((await call(A, 'POST', `/api/convs/${alg}/messages`, { text })).status === 201, `setup: Anna writes “${text}”`);
 
@@ -93,7 +98,7 @@ try {
   // ---- invaller: Oefenen with the leerlijst count; unread chat lights Meer ----
   const vera = ((await call(B, 'GET', '/api/members')).j ?? []).find(m => m.name === 'Vera' || m.display_name === 'Vera');
   const song = (await call(B, 'POST', '/api/songs', { body: 'Title: Avondrood\n\n[Couplet]\nC G\nde zon zakt achter de stille dijk\n' })).j?.id;
-  check(vera && song && [200, 201].includes((await call(B, 'POST', '/api/leerlijsten', { member: vera.id, song })).status), 'setup: Avondrood on Vera’s leerlijst');
+  check(vera && song && [200, 201, 204].includes((await call(B, 'POST', '/api/leerlijsten', { member: vera.id, song })).status), 'setup: Avondrood on Vera’s leerlijst');
   await V.size(390, 844);
   await V.go('/');
   await ready(V);
