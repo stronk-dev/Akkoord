@@ -16,6 +16,9 @@ test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'event',day:'2027-01-02'}), '/planner/2027-01');
   assert.equal(noticePath({kind:'scene-wbw',expense:4}), '/ik/wiebetaaldwat?uitgave=4');
   assert.equal(noticePath({kind:'reply',conv:1,message:3}), '/overleg/1#m3');
+  assert.equal(noticePath({kind:'plein',what:'orphan',plein:5}), '/overleg/plein/5');
+  assert.equal(noticePath({kind:'plein',what:'offer',plein:5}), '/overleg/plein/5');
+  assert.equal(noticePath({kind:'plein',what:'admin',plein:5}), '/beheer?tab=moderatie&view=pleinen');
 });
 test('personal commitments do not take a guest to a private planner', () => {
   const e = {id:42,day:'2027-12-01',part:'avond',kind:'jam',band:'Jazz',slug:'jazz'};

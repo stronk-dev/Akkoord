@@ -405,6 +405,7 @@ func (s *server) removeMember(w http.ResponseWriter, r *http.Request) {
 	err := s.st.RemoveMember(r.Context(), member(r).Workspace.ID, id)
 	if err == nil {
 		s.hub.disconnect(id)
+		s.sweepPleinen(clientID(r)) // a plein's last moderator may have gone
 	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "not found")

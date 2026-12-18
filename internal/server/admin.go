@@ -36,6 +36,7 @@ import (
 //	GET    /api/admin/pleinen, POST /api/admin/pleinen {title, kind, region?, about?, audience, owner?}
 //	POST   /api/admin/pleinen/{id} {approve, note}   a band's proposal
 //	PUT    /api/admin/pleinen/{id} {title?, about?, audience?, state?}
+//	PUT    /api/admin/pleinen/{id}/owner {band}      another band runs it (a plein without a moderator)
 //	GET    /api/admin/pleinen/log                    every plein's moderation log
 //	GET    /api/admin/problems, PUT /api/admin/problems/{id} {done}   Probleem melden (datarights.go)
 //	GET    /api/admin/policies, PUT /api/admin/policies/{key} {text}  /privacy, /huisregels, /cookies
@@ -68,6 +69,7 @@ var adminRoutes = []string{
 	"GET /api/admin/reports", "POST /api/admin/reports/{id}", "GET /api/admin/modlog", "GET /api/admin/invites", "POST /api/admin/invites/{ref}",
 	"PUT /api/admin/accounts/{id}/trust",
 	"GET /api/admin/pleinen", "POST /api/admin/pleinen", "POST /api/admin/pleinen/{id}", "PUT /api/admin/pleinen/{id}", "GET /api/admin/pleinen/log",
+	"PUT /api/admin/pleinen/{id}/owner",
 	"GET /api/admin/problems", "PUT /api/admin/problems/{id}", "GET /api/admin/policies", "PUT /api/admin/policies/{key}", "GET /api/admin/health",
 	"PUT /api/admin/accounts/{id}/mediator", // mediation.go
 	"POST /api/admin/accounts/{id}/delete",  // next of kin (memoriam.go)
@@ -110,6 +112,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		"GET /api/admin/invites": s.adminHeldInvites, "POST /api/admin/invites/{ref}": s.adminDecideInvite, "PUT /api/admin/accounts/{id}/trust": s.adminTrust,
 		"GET /api/admin/pleinen": s.adminPleinen, "POST /api/admin/pleinen": s.adminCreatePlein, "POST /api/admin/pleinen/{id}": s.adminDecidePlein,
 		"PUT /api/admin/pleinen/{id}": s.adminUpdatePlein, "GET /api/admin/pleinen/log": s.adminPleinLog,
+		"PUT /api/admin/pleinen/{id}/owner": s.adminAssignPlein,
 		// Data rights and operator pages (datarights.go).
 		"GET /api/admin/problems": s.adminProblems, "PUT /api/admin/problems/{id}": s.adminProblem,
 		"GET /api/admin/policies": s.adminPolicies, "PUT /api/admin/policies/{key}": s.adminPolicy, "GET /api/admin/health": s.adminHealth,
@@ -365,6 +368,7 @@ func (s *server) adminBand(w http.ResponseWriter, r *http.Request) {
 		err = s.st.SetBandStatus(ctx, a, id, st)
 		if err == nil {
 			s.hub.publish(id, liveEvent{Type: "changed", Topic: "band"}) // its pages show (or drop) the notice
+			s.sweepPleinen("")                                           // its pleinen may be without a moderator now (or again with one)
 		}
 	}
 	if err == nil && req.Badges != nil {
