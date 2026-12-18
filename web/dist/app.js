@@ -5117,6 +5117,7 @@ body.landing nav.rail{display:none}
 #bGear :is(h3,h4){margin:0}
 .gearTitle,.gearHead,.gearMoves{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .gearTitle{justify-content:space-between}
+.gearTitle>div{flex:1;min-width:145px}
 .gearTitle h3{font-size:22px}
 .gearGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr));gap:14px;align-items:start}
 .gearCard{min-width:0;padding:16px;border:1px solid var(--line);border-radius:16px;display:grid;gap:12px;background:var(--bg)}
@@ -5129,6 +5130,8 @@ body.landing nav.rail{display:none}
 .gearLoan{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--line);font-size:15px}
 .gearLoan strong,#bGear form [role=status]{color:var(--accent-text)}
 .gearMoves{gap:6px}
+#bGear [data-move=archive]:not([data-armed]){border-color:transparent;background:transparent;color:var(--mut);padding-inline:3px}
+#bGear [data-move=archive]:hover{text-decoration:underline}
 #bGear form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:10px;align-items:end;padding:14px;background:var(--card);border-radius:12px}
 #bGear form label{display:grid;gap:5px;min-width:0;font-size:14px}
 #bGear form :is(input,select){width:100%;min-width:0;max-width:100%;font-size:16px;min-height:44px;background:var(--bg)}

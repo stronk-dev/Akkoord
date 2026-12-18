@@ -56,9 +56,10 @@ try{
  await a.click(move('handover'));
  check(await seen(a,move('return')),'item physically out');
  await b.go('/band/spullen');
- check(await seen(b,'#bGear [data-state=out]')&&!await b.ev(`return !!document.querySelector('${move('return')}')`),'borrower cannot close the loan');
+ check(await seen(b,'#bGear [data-state=out]'),'direct link reloads the board with current custody');
+ check(!await b.ev(`return !!document.querySelector('${move('return')}')`),'borrower cannot close the loan');
  await a.go('/band/spullen');
- await seen(a,move('return'));
+ check(await seen(a,move('return')),'other member can receive on the direct URL');
  await a.click(move('return'));await a.click(move('return'));
  check(await seen(a,amp+' .gearPast'),'receipt available');
  await a.click(amp+' .gearPast summary');
