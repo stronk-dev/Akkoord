@@ -27,7 +27,7 @@ tab staves, `Tempo:`, `Time:`, `Line times`, `Word times`, `Tempo map`),
 
 | Word (UI) | Meaning |
 |---|---|
-| *Aanvullen* | The action. It opens the proposal for the whole song. It works on the band's text, never on a personal view. |
+| *Aanvullen* | The editing tool: an icon in the text editor's toolbar. It opens the proposal for the whole song. It works on the band's text, never on a personal view. |
 | *Voorstel* | The proposal: the sheet with every suggested change marked inline, and the review list beside or below it. |
 | *Wijziging* | One suggested change: a chord, a bar line, a sung line, a field (`Tempo:`, `Time:`, `Capo:`), a staff. |
 | *Groep* | The changes of one kind in one section: "Refrein · akkoorden (6)". Also a group per kind over the whole song: "Maatstrepen (24)". |
@@ -160,15 +160,17 @@ rights. Tap counts follow UX §4ae: from `/`, a typed field is one tap, the
 final *Alles overnemen* counts. Aanvullen is a **monthly** job: its entry must
 be at most 4 taps from `/`, and one level down is fine.
 
-**Reach.** `/` → *Liedjes* → the song (2). At 1440 *Aanvullen* sits in the
-Voorbereiden group of the song bar (3). At 390 it sits under *Meer* in the
-same group (4). It is also in the editor toolbar, and in the sheet menus for a
-section, a line, a chord and a bar (*Aanvullen in ‹Couplet 1›…*), which opens
-the same proposal already narrowed to that part.
+**Reach.** Aanvullen is an editing tool, so it lives in the text editor's
+toolbar, not on the song page header. `/` → *Liedjes* → the song (2) →
+*Bewerken* (3) → the Aanvullen icon (4), at 1440 and at 390. That is the
+monthly budget exactly. While the editor is open, the context menus for a
+section, a line, a chord and a bar also have *Aanvullen in ‹Couplet 1›…*,
+which opens the same proposal already narrowed to that part.
 
-**The default path is two taps:** *Aanvullen* opens the proposal for the whole
-song (Akkoord picks the best source per piece, §5.2), *Alles overnemen* saves
-it. Everything else is review: one tap per change or group to accept, reject
+**The default path is three taps from the song page:** *Bewerken*, the
+Aanvullen icon (it opens the proposal for the whole song; Akkoord picks the
+best source per piece, §5.2), *Alles overnemen*. When the editor is already
+open it is two. Everything else is review: one tap per change or group to accept, reject
 or edit, one tap to swap a group's source, one tap to pick a tool.
 
 ### J1 · Tekst alleen → akkoorden
@@ -189,7 +191,8 @@ LRCLIB with line times; no chords.
 4. *Alles overnemen*: one revision *Aangevuld: akkoorden · 3 secties · uit
    take 12 mei, Chordonomicon*. Undo toast 8 s.
 
-Taps from the song page: 2 on the default path; 4–6 with the review above.
+Taps from the song page: 3 on the default path (Bewerken, Aanvullen, Alles
+overnemen); 5–7 with the review above.
 
 ### J2 · Akkoorden alleen → tekst
 
@@ -203,11 +206,12 @@ Taps from the song page: 2 on the default path; 4–6 with the review above.
    as groups per section, merged under the chords by `planImport`. The chord
    lines above sung lines lose their bar marks (sung lines never have them);
    that is shown as its own group "Maatstrepen boven zang weg", so it can be
-   rejected (choice 3). Sections the record has but the chart lacks are
+   rejected (§8, to confirm 1). Sections the record has but the chart lacks are
    *Nieuw* and not ticked.
 3. *Alles overnemen*.
 
-Taps from the song page: 4 (Aanvullen, Zoeken, a result, Alles overnemen).
+Taps from the song page: 5 (Bewerken, Aanvullen, Zoeken, a result, Alles
+overnemen).
 
 ### J3 · Tekst en akkoorden, geen maatstrepen (the common case)
 
@@ -245,11 +249,11 @@ Am7 Dmaj7 Am7 E7sus4 Am7 Dmaj7 E7sus4
 ```
 
    New bars are in the suggestion colour. The held `E7sus4` in the solo's last
-   bar is written `%` (choice 4). A bar Akkoord is unsure about is a dashed `?`,
-   not ticked (choice 2).
+   bar is written `%` (§8, to confirm 2). A bar Akkoord is unsure about is a dashed `?`,
+   not ticked (decided).
 3. *Alles overnemen*.
 
-Taps from the song page: 2; from `/` 4 at 1440, 5 at 390.
+Taps from the song page: 3; from `/` 5 at 1440 and at 390.
 
 Without a take or line times the plan line offers *Meetikken* (play the
 reference or a link and tap each first beat) next to *Geteld uit Tempo en
@@ -263,18 +267,20 @@ section, and the words exist nowhere yet.
 As J2. In the sung sections the grid becomes chord lines over the words
 without bars; instrumental sections keep their grid untouched. The group
 "Maatstrepen boven zang weg" makes the loss visible and can be rejected per
-section (choice 3).
+section (§8, to confirm 1).
 
 ### J5 · Eén sectie klopt niet
 
 *Starting state.* A complete sheet; the chords of `[Brug]` are wrong.
 
 Two ways, both short:
-- **Tool.** Pick *Akkoorden hier opnieuw* in the palette and tap the `[Brug]`
-  header. The section shows the new chords inline, old ones struck through,
-  with *Overnemen* / *Weglaten* and *Bron* (take, catalogue part, file). 2 taps
-  from the sheet plus the commit.
-- **Narrowed proposal.** Header menu → *Aanvullen in Brug…*. Nothing is
+- **Tool.** In the editor, pick *Akkoorden hier opnieuw* in the palette and
+  tap the `[Brug]` header. The section shows the new chords inline, old ones
+  struck through, with *Overnemen* / *Weglaten* and *Bron* (take, catalogue
+  part, file). Outside a proposal *Overnemen* saves at once, with undo. 4 taps
+  from the song page (Bewerken, the tool, the header, Overnemen).
+- **Narrowed proposal.** In the editor, the header's menu → *Aanvullen in
+  Brug…*. Nothing is
   missing, so the proposal asks "Wat wil je opnieuw?" with *Akkoorden* ticked,
   then shows the diff for Brug only. Everything outside Brug is locked and
   byte-identical.
@@ -300,7 +306,8 @@ existing Proberen bar.
 
 *Starting state.* `[Intro]` with `| E5 | G5 A5 | E5 | D5 C5 |` and no staff.
 
-1. Pick *Tab invoegen* in the palette and tap the intro's chord row.
+1. In the editor, pick *Tab invoegen* in the palette and tap the intro's
+   chord row.
 2. Inline, under the row: three choices, *Lege notenbalk* (strings from
    `Tuning:`, one cell per bar, the bars of the row above), *Uit de grepen* (the
    band's grips as columns), *Plakken*.
@@ -315,7 +322,8 @@ uit een opname. Met de lus kun je meespelen terwijl je typt."
 
 *Starting state.* A bar on a chord row holds two chords, or a bar is missing.
 
-1. Pick *Maatstrepen hier* and tap the bar (or drag across the row).
+1. In the editor, pick *Maatstrepen hier* and tap the bar (or drag across
+   the row).
 2. Inline, the bar opens as beat cells (four in 4/4) with its chords in them.
    Drag a chord to beat 3, tap *Maatstreep hier*, or *Meetikken* with a loop
    over that bar.
@@ -325,14 +333,16 @@ uit een opname. Met de lus kun je meespelen terwijl je typt."
 
 | Journey | What the proposal or tool does | Taps from the song page |
 |---|---|---|
-| J1 Tekst alleen | Chords per section from the take or the catalogue | 2 (default), 4–6 reviewed |
-| J2 Akkoorden alleen | Words from LRCLIB or paste, merged | 4 |
-| J3 Geen maatstrepen | Bars on chord rows, `Time:` | 2 |
-| J4 Geen tekst | As J2; bars over sung lines go, shown as a group | 4 |
-| J5 Eén sectie fout | Tool *Akkoorden hier opnieuw* on the section | 3 |
-| J6 Capo-akkoorden | Sounding chords; shapes + `Capo:` one tap | 2–3 |
-| J7 Riff zonder tab | Tool *Tab invoegen* → P32 editor | 3 plus typing |
-| J8 Eén maat | Tool *Maatstrepen hier* on the bar | 3 |
+| J1 Tekst alleen | Chords per section from the take or the catalogue | 3 (default), 5–7 reviewed |
+| J2 Akkoorden alleen | Words from LRCLIB or paste, merged | 5 |
+| J3 Geen maatstrepen | Bars on chord rows, `Time:` | 3 |
+| J4 Geen tekst | As J2; bars over sung lines go, shown as a group | 5 |
+| J5 Eén sectie fout | Tool *Akkoorden hier opnieuw* on the section | 4 |
+| J6 Capo-akkoorden | Sounding chords; shapes + `Capo:` one tap | 3–4 |
+| J7 Riff zonder tab | Tool *Tab invoegen* → P32 editor | 4 plus typing |
+| J8 Eén maat | Tool *Maatstrepen hier* on the bar | 4 |
+
+Every count includes *Bewerken*; with the editor already open, subtract one.
 
 ## 4. Bar lines from timing
 
@@ -436,7 +446,7 @@ chord-only lines and tab staves are written; the others serve as evidence.
   stretching more than 8% over the last bars) lowers those bars to
   *Waarschijnlijk*.
 - **Held chords.** A chord that lasts several bars keeps one symbol; the held
-  bars are written `%` (the format's repeat-bar mark), see choice 4.
+  bars are written `%` (the format's repeat-bar mark), see §8, to confirm 2.
 - **Two chords in one bar.** They share the bar: `| Am F |` for an even split.
   For an uneven split the beats are written with dots, one token per beat:
   `| Am . . F |` (4/4, change on beat 4).
@@ -545,10 +555,25 @@ short reason for its card ("akkoordwissel op tel 1", "tempo wisselt hier",
 
 ### 5.2 The proposal
 
-**One entry.** *Aanvullen* sits in the song bar's Voorbereiden group (between
-*Bewerken* and *Bronnen*), in the editor toolbar, and in the sheet menus. It
-opens the proposal for the whole song. The menu items *Aanvullen in ‹deel›…*
-open the same proposal narrowed.
+**One entry, in the editor.** Aanvullen is an editing tool (band leader's
+decision). Its home is the text editor's toolbar, as one icon button next to
+*Uitlijnen*; it is not on the song page header and not in the Voorbereiden
+group. Bronnen stays as it is: listening, linking and the recording tracks.
+
+- **Icon.** A new line icon in `icons.ts`, in the same stroke as the others: a
+  wand with a small sparkle and plus. The fallback is a puzzle piece. It must
+  not look like `bulb` (tips) or `pencil` (edit).
+- **Tooltip and label.** Hover tooltip and `aria-label`: *"Aanvullen:
+  ontbrekende akkoorden, maatstrepen, tekst of timing voorstellen"*. A badge on
+  the icon shows how many pieces are missing ("3"), computed from the text by
+  `sheetGaps`, so the button says when it is useful without any request.
+- **At 390** the icon is one of the always-visible editor toolbar buttons, not
+  under the editor's *Meer*.
+- **Narrowing.** While the editor is open, the context menus of a section, a
+  line, a chord and a bar have *Aanvullen in ‹deel›…*, which opens the same
+  proposal narrowed.
+
+It opens the proposal for the whole song.
 
 **How Akkoord builds it.** `sheetGaps(src)` lists per section what each piece
 has (*ontbreekt*, *deels*, *aanwezig*). For every missing piece the best
@@ -579,7 +604,7 @@ proposal is built from the other sources until it is tapped.
 - *Volgende* and *Vorige* (also ↓/↑ or J/K at 1440) step through the changes
   that are not decided yet, *Nakijken* first.
 - *Alles overnemen* saves every change that is not rejected, except
-  *Nakijken* changes that were not accepted (choice 2), as one revision with a
+  *Nakijken* changes that were not accepted (decided), as one revision with a
   label ("Aangevuld: maatstrepen · Intro, Solo, Outro · akkoorden · Brug · uit
   take 12 mei"). An undo toast follows. A stale base shows the conflict and
   keeps the proposal.
@@ -595,8 +620,11 @@ the accepted version of that change.
 
 ### 5.3 Gereedschap: the tool palette
 
-A short palette on the sheet, open while the proposal is open, and from the
-editor toolbar on its own. One tool is active at a time; it stays active until
+A short palette that lives with the editor toolbar: a second row under it,
+shown while a proposal is open, and toggled on its own with a brush icon next
+to the Aanvullen icon (tooltip *"Gereedschap: één plek op het blad
+verbeteren"*). Tool icons reuse `icons.ts` where one fits (`chords`, `align`,
+`eraser`, `key`) and add `bars` and `tab`. One tool is active at a time; it stays active until
 Esc, a second tap on it, or another tool. The options line under the palette
 shows what the active tool will use (its source) and can be changed.
 
@@ -614,7 +642,7 @@ shows what the active tool will use (its source) and can be changed.
   the sheet at that place with a small card: *Overnemen*, *Weglaten*, *Bron*.
   Taken changes join the open proposal; *Alles overnemen* saves them with the
   rest. Used on its own from the editor, a taken change is saved at once as a
-  revision with undo (choice 5).
+  revision with undo (decided).
 - **Drag.** At 1440 a drag over lines selects them, like a text selection. At
   390 a long press starts the selection and a drag extends it; a tap on a
   section header takes the whole section.
@@ -647,6 +675,7 @@ shows what the active tool will use (its source) and can be changed.
 ```
 ┌ Liedjes ┬───────────────────────────────────────────────────────────┬ Voorstel ──────────────────────────── × ┐
 │         │ ‹ Terug   Voorstel · niets bewaard tot Alles overnemen  [Alles overnemen] │                         │
+│         │ Editor: Tekst | Grepen · [Uitlijnen] [✦+ Aanvullen •3] [Gereedschap] ⋯│                                          │
 │         │ Gereedschap: [A Akkoorden opnieuw][M Maatstrepen][T Tekst]│ Gebruikt: take 12 mei ·                  │
 │         │  [U Uitlijnen][W Wissen][P Transponeren][B Tab]           │ regeltijden. Niet gevonden: tekst Brug.  │
 │         │  ↳ Maatstrepen · bron: take 12 mei ▾                     │ (Alles 31) (Maatstrepen 24) (Akkoorden 6) │
@@ -683,6 +712,7 @@ A tool in use at 1440 (*Akkoorden hier opnieuw* dragged over two lines):
 ```
 ┌──────────────────────────────┐   ┌──────────────────────────────┐
 │ ‹ Terug   [Alles overnemen]  │   │ ‹ Terug   [Alles overnemen]  │
+│ Tekst Grepen [⇔] [✦+3] [G] ⋯ │   │ Tekst Grepen [⇔] [✦+3] [G] ⋯ │
 │ Voorstel · 31 wijzigingen    │   │ ┃[Couplet 2]                 │
 │ (Alles) (Maatstrepen 24) (Ak›│   │ ┃░ Am7  ~~F~~ Dmaj7         │
 ├──────────────────────────────┤   │ ┃░ de fietsen staan te      │
@@ -704,8 +734,11 @@ A tool in use at 1440 (*Akkoorden hier opnieuw* dragged over two lines):
 └──────────────────────────────┘   └──────────────────────────────┘
 ```
 
-At 390 the palette is a bottom bar of seven icon buttons with labels in a
-tooltip and in the options line above it once one is active. The review list
+At 390 the editor toolbar keeps *Uitlijnen*, the Aanvullen icon (with its
+badge) and the Gereedschap toggle visible. The palette belongs to that
+toolbar; on a phone it docks at the bottom of the screen, within thumb reach,
+as a row of seven icon buttons. Their names show in a tooltip on long press
+and in the options line above the row once one is active. The review list
 sits under the sheet; *Volgende* scrolls the sheet to the next change and
 opens its card. The sheet keeps the phone's normal fit (lines never wrap in the
 real sheet; the wireframe wraps for width). No sideways scroll.
@@ -745,16 +778,16 @@ Each item is one PR with its own browser script, run remotely with `ONLY=`.
 | # | Item | Contents | Browser script |
 |---|---|---|---|
 | A1 | Gaps and grid tokens | `sheetGaps(src, scope)` (what each piece has per section); `%` and beat dots read by `alignment.ts` `grid` and counted as bars by `timeline.ts` `sectionBars`, with the Go parser (`internal/scat`, the alignment line count) kept in step. Pure, unit tests. | none (unit only) |
-| A2 | Proposal and review | `song/proposal.ts` (pure): changes with kind, section, source, confidence and reason; groups; accept, reject, edit; apply to text. The review UI: inline marks, the grouped list, filter chips, *Volgende*/*Vorige*, *Bron* per group, *Alleen een deel*, *Alles overnemen* as one labelled revision, undo, stale base. Entry in the song bar, editor toolbar and sheet menus. First fed by `Time:`/`Tempo:` field gaps. | `aanvullen.mjs` (new), a `reach.mjs` journey |
+| A2 | Proposal and review | `song/proposal.ts` (pure): changes with kind, section, source, confidence and reason; groups; accept, reject, edit; apply to text. The review UI: inline marks, the grouped list, filter chips, *Volgende*/*Vorige*, *Bron* per group, *Alleen een deel*, *Alles overnemen* as one labelled revision, undo, stale base. Entry: the icon in the text editor's toolbar (new `icons.ts` icon, tooltip, `aria-label`, missing-pieces badge) and *Aanvullen in ‹deel›…* in the editor's context menus; nothing on the song page header. First fed by `Time:`/`Tempo:` field gaps. | `aanvullen.mjs` (new), a `reach.mjs` journey |
 | A3 | Bars from timing (pure) | `music/downbeat.ts`, `song/barlines.ts`: grid, meter and phase, pickups on chord rows, tempo changes, held chords, two chords per bar, tab staves that divide evenly, confidence, writing. Golden files in `testdata/bars/`. | none (unit and golden) |
 | A4 | Bars without audio | *maatstrepen* groups from the text's times and from counting (§4.6), in the proposal. The common case end to end. | `aanvullen.mjs` |
-| A5 | Gereedschap | The palette, tap / drag / long-press selection, inline cards, region markers, keys; first tools *Maatstrepen hier*, *Wissen*, *Uitlijnen*, *Transponeren hier*. Used outside a proposal per choice 5. | `aanvullen-tools.mjs` (new) |
+| A5 | Gereedschap | The palette, tap / drag / long-press selection, inline cards, region markers, keys; first tools *Maatstrepen hier*, *Wissen*, *Uitlijnen*, *Transponeren hier*. Outside a proposal a taken change saves at once with undo. | `aanvullen-tools.mjs` (new) |
 | A6 | Analysis of a take | Decode the reference or a chosen take in the browser, run `ChordEstimator` and `PulseDetector` on its span, read its Timing; Partijen drums for the pulse and bass for roots when present. The size prompt: every time on mobile data, once per device on wifi. Feeds bars, chords and the key check. | `aanvullen-take.mjs` (new; synthetic take) |
 | A7 | Meetikken | Tap first beats while the reference, a take or a link plays, with the Timing editor's transport; also for one bar from *Maatstrepen hier*. | `aanvullen-tap.mjs` (new) |
 | A8 | Chords | *akkoorden* groups from the catalogue (with P29), a take's analysis, a collectie or a schema; sounding chords by default with *Vormen + Capo* one tap away; the tool *Akkoorden hier opnieuw*. | `aanvullen.mjs`, `chords.mjs` |
 | A9 | Text | *tekst* groups from LRCLIB, paste or a file through `planImport`; the group "Maatstrepen boven zang weg"; *Regeltijden uit LRCLIB*; the tool *Tekst hier ophalen*. | `import.mjs`, `aanvullen.mjs` |
 | A10 | Tab | The tool *Tab invoegen* (empty, from the grips, pasted) and bars in staves that divide evenly; hands off to P32's editor. Needs P31 and P32. | `aanvullen-tab.mjs` (new) |
-| A11 | Hand-offs | *Tekst importeren*, Bronnen → *Tekst of akkoorden zoeken* and *Akkoorden uit catalogus* open the proposal filtered; the importer's *Liedje aanvullen* title goes; *Naar Bronnen* and back; stale *Voorbereiden → Aanvullen* wording in UX.md and CATALOGUE.md. Docs and changelog. | `sources.mjs`, `import.mjs` |
+| A11 | Hand-offs | *Tekst importeren* and Bronnen → *Tekst of akkoorden zoeken* and *Akkoorden uit catalogus* open the editor with the proposal filtered to that kind; the importer's *Liedje aanvullen* title goes; *Naar Bronnen* and back. Fix the stale *Voorbereiden → Aanvullen* wording in UX.md and CATALOGUE.md (it now points at the editor). Bronnen and *Bronnen aanvullen* stay as they are. Docs and changelog. | `sources.mjs`, `import.mjs` |
 
 Order: A1 → A3 → A2 → A4 (the common case with no audio) → A5 → A6 → A7 →
 A8 → A9 → A10 → A11. A8 needs P29; A10 needs P31 and P32.
@@ -778,40 +811,34 @@ outside a narrowed part.
   device on wifi.
 - **The flow:** the whole song by default, reviewed like suggestions, with
   tools for one spot; picking a part first is a narrowing option.
+- **Uncertain changes are not taken.** They stay in the proposal with a `?`
+  and the person ticks them. *Alles overnemen* takes everything that was not
+  left out and skips them.
+- **A tool outside a proposal** saves at once, with undo. Inside an open
+  proposal it joins the proposal.
+- **Name and place.** Aanvullen is an editing tool: one icon button in the text
+  editor's toolbar, with the palette in or next to that toolbar, a clear icon
+  and a good tooltip. It is not on the song page header or in Voorbereiden.
+  Bronnen (listen, link, recording tracks) and *Bronnen aanvullen* stay as they
+  are.
 
-### Open
+### Recommended, to confirm
 
-Each has a recommendation; the band leader decides.
+These follow the recommendation unless the band leader says otherwise; the
+build can start on them.
 
-1. **Wat neemt *Alles overnemen* mee?** *"Alles overnemen bewaart alles wat je
-   niet hebt weggelaten, ook wat je niet bekeken hebt. Goed zo, of alleen wat
-   je zelf hebt aangevinkt?"* Recommended: everything not rejected, except
-   *Nakijken*. That keeps the default path at two taps; the list shows what is
-   still unseen.
-2. **Onzekere wijzigingen.** *"Neemt Akkoord iets over waar het twijfelt? (a)
-   Nee, het staat met een vraagteken in het voorstel en jij vinkt het aan. (b)
-   Ja, en je ziet het gemarkeerd tot je het bekijkt."* Recommended: (a). The
-   text cannot carry a mark, so a saved guess looks as sure as the rest.
-3. **Een schema met maatstrepen krijgt tekst.** *"Als er tekst onder een
+1. **Een schema met maatstrepen krijgt tekst.** *"Als er tekst onder een
    akkoordschema met maatstrepen komt, verdwijnen de streepjes boven de zang.
-   Akkoord laat dat als aparte groep zien. Goed zo, of het schema als losse
-   akkoordregel boven de sectie houden?"* Recommended: drop them, shown as its
-   own group that can be rejected per section.
-4. **Een akkoord dat over de maat doorklinkt.** *"Op een akkoordregel: (a)
-   `| G | % |`, (b) `| G | G |`, (c) `| G |   |`?"* Recommended: (a), the usual
-   repeat sign, and the chord is not counted twice.
-5. **Gereedschap zonder voorstel.** *"Gebruik je een gereedschap gewoon in de
-   editor, dan bewaart Overnemen meteen (met ongedaan maken). Of moet het
-   altijd eerst in een voorstel?"* Recommended: save at once with undo; inside
-   an open proposal it joins the proposal.
-6. **Analyse op de server.** *"Mag de server (of een rekenmachine van de band)
-   akkoorden en tellen uit een take halen, zoals hij nu de timing voorstelt?"*
-   Recommended: not now. Start in the browser; a server job can follow under
-   the existing machine rule (audio out, numbers back).
-7. **Eén wijziging in de geschiedenis.** *"Alles overnemen bewaart alles als
-   één wijziging, met de secties in de naam. Of liever één wijziging per
-   sectie?"* Recommended: one per *Alles overnemen*; undo then takes the whole
-   step back, and Geschiedenis stays short.
-8. **De naam.** *"De knop heet Aanvullen. 'Bronnen aanvullen' (links zoeken
-   voor veel liedjes tegelijk) heet dan 'Links zoeken'. Goed zo?"*
-   Recommended: yes, so one word means one thing.
+   Akkoord laat dat als aparte groep zien, die je per sectie kunt weglaten."*
+   Recommended: so. It follows from the decision that sung lines carry no bar
+   lines.
+2. **Een akkoord dat over de maat doorklinkt.** *"Op een akkoordregel schrijft
+   Akkoord `| G | % |`."* Recommended: so; the usual repeat sign, and the chord
+   is not counted twice.
+3. **Analyse op de server.** *"De server haalt voorlopig geen akkoorden of
+   tellen uit een take; dat gebeurt op je eigen apparaat."* Recommended: not
+   now; a server job can follow later under the existing machine rule (audio
+   out, numbers back).
+4. **Eén wijziging in de geschiedenis.** *"Alles overnemen bewaart alles als
+   één wijziging, met de secties in de naam."* Recommended: so; undo takes the
+   whole step back, and Geschiedenis stays short.
