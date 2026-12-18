@@ -100,6 +100,8 @@ var personalRoutes = []string{
 var homeRoutes = []string{
 	// The Muzikantkaart (bandpage.go).
 	"GET /api/me/muzikantkaart", "PUT /api/me/muzikantkaart", "GET /api/muzikanten", "GET /api/muzikanten/{id}/photo",
+	// Volgen (following.go): a musician or a band, as the person; private.
+	"PUT /api/muzikanten/{id}/follow", "PUT /api/scene/follow/{id}",
 	// The Prikbord (prikbord.go): the person's side (prikMay refuses band actions).
 	"GET /api/prikbord", "GET /api/prikbord/mine", "GET /api/prikbord/{id}", "POST /api/prikbord", "PUT /api/prikbord/{id}",
 	"POST /api/prikbord/{id}/renew", "POST /api/prikbord/{id}/close", "POST /api/prikbord/{id}/react", "DELETE /api/prikbord/{id}/react",

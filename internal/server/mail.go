@@ -323,7 +323,7 @@ func (m *mailer) round(ctx context.Context) {
 func quietHour(t time.Time) bool { return t.Hour() >= 23 || t.Hour() < 8 }
 
 var mailKindLabel = map[string]string{"events": "Optredens en repetities", "requests": "Vragen aan jou", "reminders": "Herinneringen",
-	"talk": "Gesprekken", "wbw": "Wie betaalde wat", "digest": "Weekoverzicht"}
+	"talk": "Gesprekken", "wbw": "Wie betaalde wat", "volgen": "Nieuw van wie je volgt", "digest": "Weekoverzicht"}
 
 // notices mails a's notices that are still unread after the wait, in one mail.
 func (m *mailer) notices(ctx context.Context, st mailSettings, a store.MailAddr) {

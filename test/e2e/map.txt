@@ -902,6 +902,27 @@ internal/server/recordings.go    release
 internal/server/export.go        release
 internal/store/trust.go          release
 test/e2e/release.mjs             SELF
+# ---- following tells you (DESIGN §7.0.5, P2) ----------------------------------
+web/src/app/volgen.ts            volgen release
+internal/server/following.go     volgen release
+internal/server/following_test.go NONE
+internal/store/following.go      volgen notify
+internal/db/migrations/0113_following.sql volgen notify
+web/src/app/talkview.ts          volgen
+web/src/app/releases.ts          volgen
+web/src/app/muzikant.ts          volgen
+web/src/app/destinations.ts      volgen
+web/src/app/notify.ts            volgen
+web/src/app/mail.ts              volgen
+web/src/app/convcss.ts           volgen
+internal/server/push.go          volgen
+internal/server/mail.go          volgen
+internal/store/social.go         volgen
+internal/store/notices.go        volgen
+internal/store/push.go           volgen
+internal/server/bandpage.go      volgen
+internal/server/spaces.go        volgen
+test/e2e/volgen.mjs              SELF
 # ---- Band opheffen (U16) ----
 internal/store/bandclose.go     bandclose lineup
 internal/server/bandclose.go    bandclose
