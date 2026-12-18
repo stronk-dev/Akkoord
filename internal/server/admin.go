@@ -427,6 +427,7 @@ func (s *server) adminAccounts(w http.ResponseWriter, r *http.Request) {
 	for i := range v { // the invite chain, probation, freeze: admins only
 		t := s.st.TrustOf(r.Context(), v[i].ID)
 		v[i].Trust = &t
+		v[i].Mediator = s.st.IsMediator(r.Context(), v[i].ID)
 	}
 	writeJSON(w, http.StatusOK, v)
 }

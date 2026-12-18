@@ -1910,7 +1910,8 @@ e2e `moments.mjs`.
 ### 10.14 The mediated evening (first slice, built Dec 2026)
 
 An organiser asks for an evening with live music; a person (the
-*Bemiddelaar*, an account role an admin grants, separate from admin)
+*Bemiddelaar*, an account role an admin switches on in Beheer → Mensen,
+separate from admin)
 composes it from bands that opted in. Migration 0091, `store/mediation.go`,
 `server/mediation.go`.
 
@@ -1945,7 +1946,9 @@ composes it from bands that opted in. Migration 0091, `store/mediation.go`,
   payment status, a text slot, does not). When the organiser said *Zo is het
   goed* and every line is confirmed the card is *Rond*: each picked band's
   gig becomes *bevestigd* and its fee waits in Pot as a proposal a lid
-  accepts (a normal Gage line, into the pot) or declines. A band can cancel
+  accepts (a normal Gage line, into the pot) or declines. A change after
+  Rond keeps the gigs *bevestigd* (band leader's decision): only the changed
+  line asks again, and the card says it was rond. A band can cancel
   late (*Afzeggen*, reason for the mediator only): its gig is struck and the
   card asks for a replacement; *Reservelijst vragen* asks the reserve bands
   that are still free. When the organiser cancels, every gig is struck and

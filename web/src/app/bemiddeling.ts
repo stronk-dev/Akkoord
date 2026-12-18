@@ -131,7 +131,7 @@ async function detail() {
       <p class="small">Kies bands die Interesse hebben, zet tijden en gage per regel. Niet gekozen bands komen op de reservelijst.</p>
       ${interest.map(a => `<div class="medcompose" data-comp="${a.band}"><label><input type="checkbox" data-use="${a.band}"> <b>${esc(a.name)}</b></label>
         <div class="row"><input class="t" data-k="set_start" type="time" aria-label="Begin set" value="${esc(q.start)}"><input class="t" data-k="set_end" type="time" aria-label="Einde set">
-        <input class="f" data-k="fee" type="number" min="0" step="10" inputmode="numeric" aria-label="Gage in euro" placeholder="€"><input class="n" data-k="fee_note" aria-label="Gage-afspraak" placeholder="Bijv. 4 × €100 of voor de lol"></div>
+        <input class="f" data-k="fee" type="number" min="0" step="1" inputmode="numeric" aria-label="Gage in euro" placeholder="€"><input class="n" data-k="fee_note" aria-label="Gage-afspraak" placeholder="Bijv. 4 × €100 of voor de lol"></div>
         <input class="n" data-k="included" aria-label="Inbegrepen" placeholder="Inbegrepen: geluid, eten…"></div>`).join('')}
       <h3 class="small">Productie (vrije tekst en bedrag)</h3>
       <div id="medProd"></div><button class="sm" id="medProdAdd">${icon('plus')} Regel toevoegen</button>
@@ -166,7 +166,7 @@ async function detail() {
   const prod = document.getElementById('medProd');
   document.getElementById('medProdAdd')?.addEventListener('click', () => {
     const d = document.createElement('div'); d.className = 'medcompose';
-    d.innerHTML = `<div class="row"><input class="n" data-p="label" placeholder="Bijv. Geluidsman" aria-label="Wat"><input class="f" data-p="fee" type="number" min="0" step="5" inputmode="numeric" placeholder="€" aria-label="Bedrag in euro"></div><input class="n" data-p="included" placeholder="Toelichting" aria-label="Toelichting">`;
+    d.innerHTML = `<div class="row"><input class="n" data-p="label" placeholder="Bijv. Geluidsman" aria-label="Wat"><input class="f" data-p="fee" type="number" min="0" step="1" inputmode="numeric" placeholder="€" aria-label="Bedrag in euro"></div><input class="n" data-p="included" placeholder="Toelichting" aria-label="Toelichting">`;
     prod!.append(d); d.querySelector('input')!.focus();
   });
   document.getElementById('medSend')?.addEventListener('click', () => {
@@ -204,7 +204,7 @@ function editLine(c: EveningCard, l: CardLine) {
   const fields: [keyof CardLine, string, string][] = [['set_start', 'Begin', 'time'], ['set_end', 'Einde', 'time'], ['fee', 'Gage (€)', 'number'], ['fee_note', 'Gage-afspraak', 'text'],
     ['vat', 'Btw', 'text'], ['included', 'Inbegrepen', 'text'], ['fee_form', 'Gageverklaring', 'text'], ['pay_status', 'Betaalstatus', 'text']];
   const shown = l.party === 'bemiddeling' ? fields.filter(x => x[0] === 'pay_status') : fields;
-  f.innerHTML = shown.map(([k, label, t]) => `<label class="small">${esc(label)} <input name="${k}" type="${t}" ${t === 'number' ? 'min="0" step="10"' : ''} value="${esc(k === 'fee' ? (l.fee / 100 || '') : l[k] ?? '')}"></label>`).join('') +
+  f.innerHTML = shown.map(([k, label, t]) => `<label class="small">${esc(label)} <input name="${k}" type="${t}" ${t === 'number' ? 'min="0" step="1"' : ''} value="${esc(k === 'fee' ? (l.fee / 100 || '') : l[k] ?? '')}"></label>`).join('') +
     `<div class="row"><button class="pri sm">Opslaan</button><button type="button" class="sm" data-x>Annuleren</button></div><p class="small">Wijzigen vraagt deze partij opnieuw te bevestigen (de betaalstatus niet).</p>`;
   row.append(f);
   f.querySelector<HTMLButtonElement>('[data-x]')!.onclick = () => f.remove();

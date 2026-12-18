@@ -37,6 +37,7 @@ export function cardState(c: EveningCard): string {
   if (c.state === 'rond') return 'Rond';
   if (c.answer !== 'goed') return c.answer === 'anders' ? 'Organisator wil iets anders' : 'Voorstel: wacht op de organisator';
   const open = c.lines.filter(l => !l.cancelled_at).length;
+  if (c.rond_at && c.waiting) return `Gewijzigd na rond · wacht op ${c.waiting} van ${open}`;
   return c.waiting ? `Wacht op ${c.waiting} van ${open}` : 'Wacht op de organisator';
 }
 
@@ -55,6 +56,7 @@ export const CARD_CSS = `
 .afst{display:grid;gap:6px;justify-items:start}
 .afst .ok{color:var(--ok,#2e7d32);font-weight:600;display:flex;gap:4px;align-items:center}
 .afst .wait{color:var(--mut);font-weight:600}
+.afreopen{margin:0;padding:8px 12px;font-size:14px;background:var(--bg2,rgba(0,0,0,.04));display:flex;gap:6px;align-items:flex-start}
 .afchg{grid-column:1/-1;font-size:13px;color:var(--accent-text)}
 .affoot{padding:10px 14px;border-top:1px solid var(--line);display:grid;gap:4px;font-size:13px}
 .afactions{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;border-top:1px solid var(--line)}
@@ -68,6 +70,9 @@ export interface CardOpts {
   cancellable?: (l: CardLine) => boolean;   // the band: Afzeggen on its own line
   links?: boolean;                          // public band pages as links
 }
+
+/** Rond once, then changed: the gigs stay bevestigd, only changed lines wait. */
+const reopened = (c: EveningCard) => !!c.rond_at && c.state !== 'rond' && !c.cancelled_at && c.waiting > 0;
 
 /** The card as HTML. Buttons carry data-confirm / data-edit / data-cancel with the line id. */
 export function cardHtml(c: EveningCard, o: CardOpts = {}): string {
@@ -95,6 +100,7 @@ export function cardHtml(c: EveningCard, o: CardOpts = {}): string {
   return `<section class="afcard" data-card="${c.request}" data-rev="${c.rev}">
     <header><h3>Afspraken van de avond · ${esc(KIND[c.kind] ?? c.kind)} · ${esc(eveningDay(c.day))} · ${esc(c.town)}</h3>
       <span class="afstate" data-s="${c.cancelled_at ? 'afgezegd' : c.state}">${esc(st)} · rev ${c.rev}</span></header>
+    ${reopened(c) ? `<p class="afreopen" data-reopened>${icon('check')} Was rond. De optredens blijven bevestigd in de planner; alleen ${c.waiting === 1 ? 'de gewijzigde regel vraagt' : 'de gewijzigde regels vragen'} een nieuwe bevestiging.</p>` : ''}
     ${lines}
     <div class="affoot">
       <span>Totaal: <b>${euro(c.total)}</b> · ${esc(c.start)}–${esc(c.end)}${c.place ? ' · ' + esc(c.place) : ''}</span>

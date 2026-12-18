@@ -9,6 +9,8 @@
 // Olga says Zo is het goed and confirms her line, Kees confirms the band's,
 // Marit the production line: the card is Rond, the gig bevestigd in the
 // planner, and the gage waits in Pot until Kees accepts it into the pot.
+// A change after Rond keeps the gigs bevestigd; only the changed line asks
+// again. Marit's role is switched on in Beheer → Mensen by the admin.
 // Every screen is checked at 1440 and 390 for horizontal scroll.
 // SHOTS=<dir>: screenshots of S1–S4 and the handoff at both widths.
 // usage: node test/e2e/bemiddeling.mjs <baseURL> <newKraaien> <newBluesbus> <newBemiddel> <bin> <db>
@@ -76,7 +78,15 @@ try {
 
   // ---------- Marit: Bemiddeling (S2) ----------
   check((await call(M, 'GET', '/api/bemiddeling')).status === 404, 'before the role: Bemiddeling does not exist');
-  cli('mediator', '-account', acct('Marit'));
+  // Bo is the server's admin: Beheer → Mensen → Accounts, the Bemiddelaar switch.
+  cli('grant', '-account', acct('Bo'));
+  await B.go('/beheer?tab=mensen&view=accounts&q=Marit');
+  check(await B.until(`const c=[...document.querySelectorAll('#admAccts [data-acct]')].find(c=>c.textContent.includes('Marit'));return c&&!!c.querySelector('[data-mediator]')&&!c.querySelector('[data-mediator]').checked`, 8000), 'Beheer → Mensen: a Bemiddelaar switch per account, off', await B.ev(`return document.getElementById('admAccts')?.textContent.slice(0,300)`));
+  await B.ev(`const c=[...document.querySelectorAll('#admAccts [data-acct]')].find(c=>c.textContent.includes('Marit')).querySelector('[data-mediator]');c.checked=true;c.dispatchEvent(new Event('change'))`);
+  check(await toast(B, /Bemiddelaar gemaakt/), 'switched on: "Bemiddelaar gemaakt"');
+  check(await B.until(`const c=[...document.querySelectorAll('#admAccts [data-acct]')].find(c=>c.textContent.includes('Marit'));return c&&c.querySelector('[data-mediator]').checked&&!!c.querySelector('[data-mediator-pill]')`), 'the account shows Bemiddelaar');
+  await both(B, 'beheer', '#admAccts', 'Beheer → Mensen');
+  check(sql(`SELECT count(*) FROM accounts WHERE mediator_at IS NOT NULL`) === '1', 'one mediator; Bo, the admin, is not one');
   await M.go('/bemiddeling');
   check(await M.until(`return !document.getElementById('railMed').hidden&&!!document.querySelector('.medq [data-req]')`, 8000), 'the role: Bemiddeling in the rail, the queue');
   await M.until(`return !!document.getElementById('medBands')`);
@@ -146,6 +156,17 @@ try {
   await both(M, 'cardmed', '.afcard', 'Bemiddeling card');
   await M.ev(`document.querySelector('.afline[data-party=productie] [data-confirm]').click()`);
   check(await M.until(`return document.querySelector('.afstate')?.dataset.s==='rond'`), 'the card: Rond');
+
+  // ---------- a change after Rond: only that line waits, the gig stays bevestigd ----------
+  await M.ev(`document.querySelector('.afline[data-party=productie] [data-edit]').click()`);
+  check(await M.until(`return !!document.querySelector('.afline[data-party=productie] form [name=fee]')`), 'Wijzigen: the line opens for editing');
+  await M.ev(`const i=document.querySelector('.afline[data-party=productie] form [name=fee]');i.value='175';i.closest('form').requestSubmit()`);
+  check(await M.until(`return !!document.querySelector('.afcard [data-reopened]')&&document.querySelector('.afstate').textContent.includes('Gewijzigd na rond')`), 'the card: "Was rond. De optredens blijven bevestigd", "Gewijzigd na rond"', await M.ev(`return document.querySelector('.afcard')?.textContent.replace(/\\s+/g,' ').slice(0,400)`));
+  check(await M.ev(`return !!document.querySelector('.afline[data-party=productie] .afchg')&&!!document.querySelector('.afline[data-party=band] .ok')`), 'only the changed line asks again; the band line stays Bevestigd');
+  check((await call(K, 'GET', `/api/planner?from=${DAY}&to=${DAY}`)).j.events[0].state === 'bevestigd', 'Kraaien: the gig stays bevestigd');
+  await both(M, 'reopened', '.afcard', 'Gewijzigd na rond');
+  await M.ev(`document.querySelector('.afline[data-party=productie] [data-confirm]').click()`);
+  check(await M.until(`return document.querySelector('.afstate')?.dataset.s==='rond'&&!document.querySelector('.afcard [data-reopened]')`), 'confirmed again: Rond');
 
   // ---------- the handoff: planner and pot ----------
   const done = (await call(K, 'GET', `/api/planner?from=${DAY}&to=${DAY}`)).j.events[0];

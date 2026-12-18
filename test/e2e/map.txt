@@ -740,3 +740,5 @@ web/src/app/pot.ts              bemiddeling
 web/src/app/planner.ts          bemiddeling
 web/src/app/band.ts             bemiddeling
 internal/store/planner.go       bemiddeling
+web/src/app/beheer.ts           bemiddeling
+internal/store/admin_pages.go   bemiddeling

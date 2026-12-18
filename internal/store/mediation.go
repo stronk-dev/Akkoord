@@ -1296,7 +1296,10 @@ func (s *Store) afterCardChange(ctx context.Context, tx *sql.Tx, id int64) error
 			}
 		}
 	case !rond && c.State == "rond":
-		if _, err := tx.ExecContext(ctx, `UPDATE evening_requests SET state = 'afspraken', rond_at = NULL WHERE id = ?`, id); err != nil {
+		// The gigs stay bevestigd (band leader's decision): only the changed
+		// line asks for a new confirmation. rond_at stays, so the card can
+		// say it was rond.
+		if _, err := tx.ExecContext(ctx, `UPDATE evening_requests SET state = 'afspraken' WHERE id = ?`, id); err != nil {
 			return err
 		}
 	}
@@ -1394,7 +1397,7 @@ func (s *Store) CancelBandLine(ctx context.Context, m Member, id int64, reason s
 		if state == "rond" {
 			state = "afspraken"
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE evening_requests SET replace_needed = 1, state = ?, rond_at = NULL WHERE id = ?`, state, id); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE evening_requests SET replace_needed = 1, state = ? WHERE id = ?`, state, id); err != nil {
 			return err
 		}
 		return s.afterCardChange(ctx, tx, id)

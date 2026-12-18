@@ -298,8 +298,11 @@ func TestMediatedEvening(t *testing.T) {
 			t.Fatalf("changed = %q", l.Changed)
 		}
 	}
-	if v.EveningCard.State != "afspraken" {
-		t.Fatalf("state = %s", v.EveningCard.State)
+	if v.EveningCard.State != "afspraken" || v.EveningCard.Rond == 0 {
+		t.Fatalf("state = %s, rond_at = %d (a reopened card remembers it was rond)", v.EveningCard.State, v.EveningCard.Rond)
+	}
+	if ev, _ = st.Event(ctx, w.ws["De Kraaien"], kraaienEvent); ev.State != "bevestigd" {
+		t.Fatalf("a changed rond card keeps the gig bevestigd, got %s", ev.State)
 	}
 	bc.Card = store.EveningCard{}
 	want(t, w.kees.do("POST", "/api/band/bemiddeling/"+itoa(w.request)+"/confirm", map[string]any{"line": band.ID, "rev": v.EveningCard.Rev}, &bc), 200)
