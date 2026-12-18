@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -49,6 +50,10 @@ type jobView struct {
 	Progress  float64 `json:"progress"`
 	Error     string  `json:"error,omitempty"`
 	Result    int64   `json:"result,omitempty"` // publish: takes made so far
+	Media     int64   `json:"media,omitempty"`  // a photo or video job instead of a recording's
+	Reason    string  `json:"reason,omitempty"` // failed: a fixed code (store.FailReasons), never a diagnostic
+	ETA       int64   `json:"eta_s,omitempty"`  // seconds until done, rounded up to a bucket; absent when not grounded in measured runs
+	Held      bool    `json:"held,omitempty"`   // waiting: placed where nothing can run it right now
 }
 
 type job struct {
@@ -100,8 +105,15 @@ func jobError(err error) string {
 	if errors.Is(err, store.ErrLease) || errors.Is(err, store.ErrStale) {
 		return "stale"
 	}
+	// ffmpeg gave up on the file, or found nothing to decode in it.
+	var exit *exec.ExitError
+	if errors.As(err, &exit) || errors.Is(err, errNoAudio) {
+		return "unreadable input"
+	}
 	return "processing failed"
 }
+
+var errNoAudio = errors.New("no audio decoded")
 
 var errDiskFull = errors.New("not enough disk space")
 
@@ -128,6 +140,15 @@ func (s *server) publishJob(q *job, force bool) {
 	q.lastPub = time.Now()
 	v := q.jobView
 	j.mu.Unlock()
+	if q.Kind != "parts" {
+		vs := []jobView{v}
+		s.annotate(context.Background(), vs)
+		v = vs[0]
+	}
+	if q.media != 0 {
+		s.publishMediaJob(q.ws, q.media, v)
+		return
+	}
 	rec, err := s.st.Recording(context.Background(), q.ws, q.Recording)
 	if err != nil {
 		return
@@ -281,7 +302,7 @@ func (s *server) runJob(ctx context.Context, q *job) (err error) {
 			return err
 		}
 		if n == 0 {
-			return errors.New("no audio decoded")
+			return errNoAudio
 		}
 		if err := s.measured(ctx, q.ws, rec.ID, roundMS(float64(n)/peakRate)); err != nil {
 			return err

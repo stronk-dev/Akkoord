@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-18-verwerking",
+    "date": "2026-12-18",
+    "title": "Zien wat er met je opname, foto of video gebeurt",
+    "items": [
+      "Op de pagina van een opname staat onder de speler ‘Verwerking’: per stap (golfvorm, luisterkopie, ingekorte versie) of hij wacht, bezig is, klaar is of mislukte. Beweeg over een stap voor wat hij maakt.",
+      "Waar de server genoeg ervaring mee heeft, zie je ongeveer hoe lang het nog duurt. Zonder die ervaring staat er geen tijd.",
+      "Lukte een stap niet, dan staat er waarom in gewone woorden, en kunnen jij en wie meekijkt het opnieuw proberen. Bandleden zien wie dat kan. In de bibliotheek staat dan ‘Mislukt’ bij jouw opname, en ‘Verwerken’ zolang de server nog bezig is.",
+      "Bij foto's en video's zie je in je eigen uploads en in de grote weergave hoe het met de videokopie gaat. Een mislukte videokopie zie je nu ook, met Opnieuw proberen; delen kan gewoon, het origineel speelt al."
+      ]
+    },
+    {
     "id": "2026-12-18-plan-meldingen",
     "date": "2026-12-18",
     "title": "Meldingen over het plan van je band",

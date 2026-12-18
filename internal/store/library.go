@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -101,6 +102,7 @@ type LibRow struct {
 	StemLabel  string  `json:"stem_label,omitempty"`
 	OwnWork    bool    `json:"own_work,omitempty"`
 	Sample     bool    `json:"sample,omitempty"` // Voorbeeld (migration 0045)
+	Work       string  `json:"work,omitempty"`   // busy: the server still processes the original; failed: a step failed (uploader and helpers only)
 }
 
 // LibBatch is one member's publication inside a night: who and their line.
@@ -393,6 +395,9 @@ func (s *Store) Library(ctx context.Context, ws, viewer int64, q LibQuery) (LibP
 		return LibPage{}, err
 	}
 	rows.Close()
+	if err := s.libWork(ctx, viewer, out.Rows); err != nil {
+		return LibPage{}, err
+	}
 	n := len(out.Rows)
 	if grouped {
 		n = len(keys)
@@ -533,4 +538,46 @@ func (s *Store) NightVisible(ctx context.Context, ws, viewer int64, night string
 	err = s.DB.QueryRowContext(ctx, `SELECT count(*) > 0, coalesce(max(r.visibility = 'band'), 0) FROM recordings r
 		WHERE r.workspace_id = ?1 AND r.parent_id IS NULL AND r.state != 'uploading' AND `+visibleSQL("?2")+` AND (`+NightSQL+`) = ?3`, ws, viewer, night).Scan(&mine, &band)
 	return
+}
+
+// libWork marks rows whose automatic processing (details, waveform,
+// listening copy) still waits or runs, or failed. A failure shows only to
+// the uploader and helpers, who can retry it.
+func (s *Store) libWork(ctx context.Context, viewer int64, rows []LibRow) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	ids := make([]int64, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+	b, _ := json.Marshal(ids)
+	q, err := s.DB.QueryContext(ctx, `SELECT recording_id, max(state='failed'), max(state IN ('queued','leased')) FROM jobs
+ WHERE recording_id IN (SELECT value FROM json_each(?)) AND kind IN ('probe','peaks','proxy') GROUP BY recording_id`, string(b))
+	if err != nil {
+		return err
+	}
+	defer q.Close()
+	failed, busy := map[int64]bool{}, map[int64]bool{}
+	for q.Next() {
+		var id int64
+		var f, w bool
+		if err := q.Scan(&id, &f, &w); err != nil {
+			return err
+		}
+		failed[id], busy[id] = f, w
+	}
+	if err := q.Err(); err != nil {
+		return err
+	}
+	for i := range rows {
+		r := &rows[i]
+		switch {
+		case busy[r.ID]:
+			r.Work = "busy"
+		case failed[r.ID] && (r.Uploader == viewer || slices.Contains(r.Helpers, viewer)):
+			r.Work = "failed"
+		}
+	}
+	return nil
 }

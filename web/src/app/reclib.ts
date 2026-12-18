@@ -46,6 +46,7 @@ export interface LibRow {
   chapters: number; size: number; received: number; group: string;
   kind?: Kind; stem_group?: string; stem_label?: string; own_work?: boolean; // what it is (tracks.ts)
   sample?: boolean; // Voorbeeld (Liedjes, Voorbeeldliedjes)
+  work?: 'busy' | 'failed'; // the server still processes the original, or a step failed (uploader and helpers only)
 }
 /** A recording of a night that is not a take (a source, or one shared whole), and what the band has of it. */
 export interface LibRec { id: number; name: string; visibility: string; chapters: number; sample?: boolean; edit?: boolean; published?: number; unpublished?: number; changed?: number }

@@ -63,6 +63,8 @@ type server struct {
 	// optional ffmpeg (ffmpeg.go, recjobs.go): "" disables the server derivations
 	ff        tools
 	jobs      *jobRunner
+	rates     rateCache  // measured job rates for members' estimates (procview.go)
+	retries   retryLimit // members' retries of failed derivations
 	transfers *jobRunner
 	parts     *jobRunner
 	stems     *stemsBridge
