@@ -216,7 +216,7 @@ try {
   await A.ev(`document.getElementById('toast').hidden=true`);
   check(/^1\/\d/.test(await A.text('#stageP')), 'stage: the test song has several pages', [await A.text('#stageP'), await A.text('#stageLay')]);
   const ph2 = await A.ev(`return [...document.querySelectorAll('#stage .ak-page')].map(p=>({own:[...p.querySelectorAll('.ak-b')].some(b=>b.dataset.s==='Refrein'&&b.dataset.o==='1'),first:[...p.querySelectorAll('.ak-b')].some(b=>b.dataset.s==='Refrein'&&b.dataset.o==='0'),n:p.querySelectorAll('svg.ak-ink path[data-id=phantom2]').length}))`);
-  check(ph2.some(p => p.first && !p.own) && ph2.every(p => p.n === (p.own ? 1 : 0)), 'ink: a mark on the second chorus never shows on the page of the first', ph2);
+  check(ph2.some(p => p.first && !p.own) && ph2.every(p => p.n === (p.own ? 1 : 0)) && !ph2.some(p => p.first && !p.own && p.n), 'ink: a mark on the second chorus never shows on the page of the first', ph2);
   if (/^1\/\d/.test(await A.text('#stageP'))) {
     const sm = (type, x, y) => A.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
     const W = await A.ev(`return innerWidth`), H = await A.ev(`return innerHeight`);

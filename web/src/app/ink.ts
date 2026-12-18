@@ -108,17 +108,13 @@ interface Anchor { sec: HTMLElement; x0: number; y0: number }
 /** Where a stroke's origin sits on this page, or null if its anchor isn't here. */
 function anchorOn(page: HTMLElement, st: Stroke): Anchor | null {
   const secs = [...page.querySelectorAll<HTMLElement>(`.ak-b`)].filter(s => s.dataset.s === st.s);
-  const exact = secs.filter(s => +(s.dataset.o ?? 0) === st.o);
-  // Fall back to another occurrence of the same section only when the
-  // stroke's own occurrence is drawn nowhere in this sheet (an older layout);
-  // never copy a mark from a later chorus onto the first one.
-  const sheet = page.parentElement ?? page;
-  const own = [...sheet.querySelectorAll<HTMLElement>('.ak-b')].some(s => s.dataset.s === st.s && +(s.dataset.o ?? 0) === st.o);
-  for (const list of own ? [exact] : [exact, secs]) for (const sec of list) {
-    if (!st.k) { if (sec.querySelector('.ak-sh') || !+(sec.dataset.o ?? 0)) return { sec, x0: sec.offsetLeft, y0: sec.offsetTop } ; continue }
+  // Only the stroke's own occurrence: a mark on the second chorus never shows
+  // on the first one, also when a stage shows only some pages. A mark whose
+  // section was removed is not drawn.
+  for (const sec of secs.filter(s => +(s.dataset.o ?? 0) === st.o)) {
+    if (!st.k) { if (sec.querySelector('.ak-sh') || !+(sec.dataset.o ?? 0)) return { sec, x0: sec.offsetLeft, y0: sec.offsetTop }; continue }
     const ln = [...sec.querySelectorAll<HTMLElement>('[data-k]')].find(e => e.dataset.k === st.k);
     if (ln) return { sec, x0: sec.offsetLeft, y0: sec.offsetTop + ln.offsetTop };
-    if (list === exact) continue;
   }
   return null;
 }
