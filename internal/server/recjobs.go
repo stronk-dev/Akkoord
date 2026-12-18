@@ -170,17 +170,16 @@ func (s *server) derive(ws, id int64) {
 	s.scheduleParts(id)
 }
 
+// The waveform and listening copy are queued when this server's ffmpeg or
+// a fresh processing worker can make them; probe needs the local ffprobe.
 func (s *server) deriveMissing(u store.Underived) {
-	if !s.ffEnabled() {
-		return
-	}
-	if !u.Probed && s.ff.ffprobe != "" {
+	if !u.Probed && s.ffEnabled() && s.ff.ffprobe != "" {
 		s.jobs.derive(store.JobSpec{Workspace: u.Workspace, Recording: u.ID, Kind: "probe"})
 	}
-	if !u.Peaks || !u.Probed {
+	if (!u.Peaks || !u.Probed) && s.derives("peaks") {
 		s.jobs.derive(store.JobSpec{Workspace: u.Workspace, Recording: u.ID, Kind: "peaks"}) // also measures the exact duration
 	}
-	if !u.Proxy {
+	if !u.Proxy && s.derives("proxy") {
 		s.jobs.derive(store.JobSpec{Workspace: u.Workspace, Recording: u.ID, Kind: "proxy"})
 	}
 }
@@ -420,7 +419,7 @@ func (s *server) recCaps(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"capabilities": f, "max_file": maxFile, "ffmpeg": s.ffEnabled(), "ffprobe": s.ffEnabled() && s.ff.ffprobe != ""})
+	writeJSON(w, http.StatusOK, map[string]any{"capabilities": f, "max_file": maxFile, "ffmpeg": s.serverRenders(), "ffprobe": s.ffEnabled() && s.ff.ffprobe != ""})
 }
 
 func (s *server) recordingPeaks(w http.ResponseWriter, r *http.Request) {

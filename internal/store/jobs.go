@@ -53,6 +53,13 @@ type LocalRunner struct {
 	Kinds []string
 	ID    string
 	Limit int
+	// Remote lists the kinds a fresh processing worker advertises right now.
+	// The local lane leaves 'auto' jobs of those kinds to the worker until
+	// they waited the kind's fallback delay.
+	Remote func() []string
+	// Worker claims for the processing worker: only kinds placed 'auto' or
+	// 'worker', never a media item whose location could not be removed.
+	Worker bool
 }
 
 const jobColumns = `id, workspace_id, coalesce(recording_id,0), coalesce(media_id,0), kind, chapter, spec_json, state, runner_id, attempt, failures, result, error`
@@ -146,13 +153,31 @@ func (r LocalRunner) claim(ctx context.Context, short bool) (Job, error) {
 	for _, kind := range r.Kinds {
 		args = append(args, kind)
 	}
+	remote := "[]"
+	if r.Remote != nil {
+		if b, err := json.Marshal(r.Remote()); err == nil && string(b) != "null" {
+			remote = string(b)
+		}
+	}
+	args = append(args, remote)
+	// Placement only concerns kinds with a job_placement row. Partijen and
+	// storage transfers run on their own lanes.
+	placement := ` AND (NOT EXISTS(SELECT 1 FROM job_placement p WHERE p.kind=q.kind AND p.mode!='app')
+ OR EXISTS(SELECT 1 FROM job_placement p WHERE p.kind=q.kind AND p.mode='auto' AND (q.kind NOT IN (SELECT value FROM json_each(?` + strconv.Itoa(len(args)) + `))
+  OR q.created_at<=?1-p.fallback_s*1000)))`
+	if r.Worker {
+		placement = ` AND EXISTS(SELECT 1 FROM job_placement p WHERE p.kind=q.kind AND p.mode IN ('auto','worker'))
+ AND NOT EXISTS(SELECT 1 FROM media m WHERE m.id=q.media_id AND m.warn!='')`
+	}
 	duration := ""
 	if short {
 		duration = " AND EXISTS (SELECT 1 FROM recordings r WHERE r.id=q.recording_id AND r.duration>0 AND r.duration<=600)"
 	}
 	kinds := strings.TrimSuffix(strings.Repeat("?,", len(r.Kinds)), ",")
+	duration += placement
 	j, err := scanJob(tx.QueryRowContext(ctx, `UPDATE jobs SET state='leased',runner_id=?2,lease_until=?3,
- updated_at=?1,attempt=attempt+1,error='',served=(SELECT coalesce(max(served),0)+1 FROM jobs)
+ updated_at=?1,attempt=attempt+1,error='',served=(SELECT coalesce(max(served),0)+1 FROM jobs),started_at=?1,
+ units=coalesce((SELECT duration FROM recordings WHERE id=jobs.recording_id),(SELECT duration FROM media WHERE id=jobs.media_id),0)
  WHERE id=(
  SELECT q.id FROM jobs q WHERE q.state='queued' AND q.not_before<=?1
  AND (q.kind!='align-vocal' OR NOT EXISTS(SELECT 1 FROM jobs mix WHERE mix.recording_id=q.recording_id
@@ -191,10 +216,34 @@ func (r LocalRunner) Heartbeat(ctx context.Context, j Job) error {
 	return r.finish(ctx, j, `updated_at=?1,lease_until=?1+?2`, JobLease.Milliseconds())
 }
 func (r LocalRunner) Complete(ctx context.Context, j Job, result int64) error {
-	return r.finish(ctx, j, `updated_at=?1,result=?2,state='done',lease_until=0`, result)
+	return r.finish(ctx, j, `updated_at=?1,result=?2,state='done',lease_until=0,reason='',ran_ms=max(0,?1-started_at)`, result)
 }
 func (r LocalRunner) Fail(ctx context.Context, j Job, msg string, retry bool) error {
-	return r.finish(ctx, j, failJob, msg, retry, MaxJobAttempts)
+	return r.FailReason(ctx, j, msg, ReasonOf(msg), retry)
+}
+
+// Failure reasons are a fixed set. Members and the admin console see these
+// codes, never ffmpeg's diagnostics.
+var FailReasons = []string{"decode", "encode", "input", "gpu", "disk", "timeout", "cancelled", "other"}
+
+// ReasonOf maps a local job error text (jobError) to a reason code.
+func ReasonOf(msg string) string {
+	switch msg {
+	case "timeout", "cancelled":
+		return msg
+	case "disk full":
+		return "disk"
+	}
+	return "other"
+}
+
+// FailReason records a failure with its reason code. Retries follow retry
+// and the shared budget, as Fail.
+func (r LocalRunner) FailReason(ctx context.Context, j Job, msg, reason string, retry bool) error {
+	if !slices.Contains(FailReasons, reason) {
+		reason = "other"
+	}
+	return r.finish(ctx, j, failJob+`,reason=?5`, msg, retry, MaxJobAttempts, reason)
 }
 
 // Yield releases a lease without charging a failure. The next claim still
@@ -271,6 +320,9 @@ type AdminJob struct {
 	Since   int64  `json:"since"`
 	Attempt int64  `json:"attempt"`
 	Retry   bool   `json:"retry"`
+	Runner  string `json:"runner,omitempty"` // local | worker | stems | storage | fake-parts
+	RanMS   int64  `json:"ran_ms,omitempty"`
+	Reason  string `json:"reason,omitempty"`
 }
 
 func (s *Store) AdminJobs(ctx context.Context) ([]AdminJob, error) {
@@ -279,7 +331,7 @@ func (s *Store) AdminJobs(ctx context.Context) ([]AdminJob, error) {
 
 // Filter before the shared limit so a busy queue cannot hide another role.
 func (s *Store) AdminJobsByKind(ctx context.Context, kind string) ([]AdminJob, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT j.id,w.name,j.kind,j.state,j.created_at,j.attempt,
+	rows, err := s.DB.QueryContext(ctx, `SELECT j.id,w.name,j.kind,j.state,j.created_at,j.attempt,j.runner_id,j.ran_ms,j.reason,
  j.state='failed' AND (coalesce(json_extract(j.spec_json,'$.rev'),0)=0 OR
  EXISTS(SELECT 1 FROM recordings WHERE id=j.recording_id AND rev=json_extract(j.spec_json,'$.rev')))
  FROM jobs j JOIN workspaces w ON w.id=j.workspace_id
@@ -292,7 +344,7 @@ func (s *Store) AdminJobsByKind(ctx context.Context, kind string) ([]AdminJob, e
 	js := []AdminJob{}
 	for rows.Next() {
 		var j AdminJob
-		if err := rows.Scan(&j.ID, &j.Band, &j.Kind, &j.State, &j.Since, &j.Attempt, &j.Retry); err != nil {
+		if err := rows.Scan(&j.ID, &j.Band, &j.Kind, &j.State, &j.Since, &j.Attempt, &j.Runner, &j.RanMS, &j.Reason, &j.Retry); err != nil {
 			return nil, err
 		}
 		js = append(js, j)

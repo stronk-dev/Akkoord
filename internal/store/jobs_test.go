@@ -30,7 +30,7 @@ func jobFixture(t *testing.T) (*Store, LocalRunner, string) {
 			}
 		}
 	}
-	return s, LocalRunner{s, []string{"peaks", "proxy", "publish"}, "local", 1}, path
+	return s, LocalRunner{Store: s, Kinds: []string{"peaks", "proxy", "publish"}, ID: "local", Limit: 1}, path
 }
 func mustJob(t *testing.T, s *Store, spec JobSpec) Job {
 	t.Helper()

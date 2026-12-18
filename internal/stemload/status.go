@@ -5,6 +5,7 @@ package stemload
 import (
 	"errors"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -34,6 +35,50 @@ type Status struct {
 	Progress       float64  `json:"progress"`
 	Slot           int      `json:"slot"` // 0 is Monday 00:00 in the worker's local time zone.
 	Devices        []Device `json:"devices"`
+	// Caps is what the worker can do. An older worker sends none and is
+	// offered Partijen only.
+	Caps *Caps `json:"caps,omitempty"`
+}
+
+// JobKinds are the derivation kinds a worker may advertise.
+var JobKinds = []string{"parts", "peaks", "proxy", "short", "chapter", "publish", "mstream"}
+
+// Caps are advertised only after a real check on the worker: the Partijen
+// model preflight, or an ffmpeg self-check for the derivation kinds.
+type Caps struct {
+	Jobs  string         `json:"jobs"`
+	Kinds []string       `json:"kinds"`
+	Slots map[string]int `json:"slots,omitempty"` // per resource class: audio, video, parts
+}
+
+func (c *Caps) valid() bool {
+	if c == nil {
+		return true
+	}
+	if len(c.Jobs) > 40 || len(c.Kinds) > len(JobKinds) || len(c.Slots) > 3 {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, k := range c.Kinds {
+		if seen[k] || !slices.Contains(JobKinds, k) {
+			return false
+		}
+		seen[k] = true
+	}
+	for class, n := range c.Slots {
+		if class != "audio" && class != "video" && class != "parts" || n < 0 || n > 8 {
+			return false
+		}
+	}
+	return true
+}
+
+// Has reports whether the worker advertises kind. Without caps only parts.
+func (s *Status) Has(kind string) bool {
+	if s.Caps == nil {
+		return kind == "parts"
+	}
+	return slices.Contains(s.Caps.Kinds, kind)
 }
 
 type Device struct {
@@ -58,6 +103,9 @@ func (s Status) Valid() bool {
 		return false
 	}
 	if version.Reported(s.Version) != s.Version {
+		return false
+	}
+	if !s.Caps.valid() {
 		return false
 	}
 	if s.Slot < 0 || s.Slot >= 168 || len(s.Devices) > 33 || math.IsNaN(s.Progress) || s.Progress < 0 || s.Progress > 1 || s.Active && s.Device == "" {

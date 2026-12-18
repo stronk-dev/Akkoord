@@ -23,7 +23,7 @@ func TestPartsSchedulingAndYield(t *testing.T) {
 	if _, err := encoder.Claim(ctx); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("encoder claimed parts: %v", err)
 	}
-	r := LocalRunner{s, []string{"parts"}, "bands", 1}
+	r := LocalRunner{Store: s, Kinds: []string{"parts"}, ID: "bands", Limit: 1}
 	claim := func(want int64) Job {
 		t.Helper()
 		j, err := r.Claim(ctx)
@@ -72,7 +72,7 @@ func TestPartsSchedulingAndYield(t *testing.T) {
 func TestPartsReplacementFences(t *testing.T) {
 	ctx := t.Context()
 	s, _, _ := jobFixture(t)
-	r := LocalRunner{s, []string{"parts"}, "bands", 1}
+	r := LocalRunner{Store: s, Kinds: []string{"parts"}, ID: "bands", Limit: 1}
 	check := func(err error) {
 		t.Helper()
 		if err != nil {

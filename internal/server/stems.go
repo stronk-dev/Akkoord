@@ -66,7 +66,8 @@ func ScopedStemsOption(addr, path string, fake bool, workspace int64) (Option, e
 	}
 	return func(s *server) {
 		s.st.PartsWorkspace = workspace
-		s.stems = &stemsBridge{listener: ln, pauseFile: os.Getenv("AKKOORD_STEMS_PAUSE_FILE"), auth: sha256.Sum256([]byte("Bearer " + token))}
+		s.stems = &stemsBridge{listener: ln, pauseFile: os.Getenv("AKKOORD_STEMS_PAUSE_FILE"), auth: sha256.Sum256([]byte("Bearer " + token)),
+			attempts: map[string]*stemAttempt{}, gone: map[string]time.Time{}}
 	}, nil
 }
 
@@ -77,7 +78,9 @@ type stemsBridge struct {
 	mu        sync.Mutex
 	last      time.Time
 	snapshot  *stemload.Status
-	current   *stemAttempt
+	attempts  map[string]*stemAttempt // by lease: one Partijen lease plus derivation slots
+	gone      map[string]time.Time    // leases cancelled with their subject: answer 410
+	jobsFresh bool                    // derivation kinds were offered at the last status
 }
 
 type stemAttempt struct {
@@ -90,6 +93,35 @@ type stemAttempt struct {
 	duration float64
 	probed   bool
 	ext      string
+	// Derivation kinds (workjobs.go). Parts attempts leave these empty.
+	kind     string
+	rec      store.Recording
+	runner   store.LocalRunner
+	deadline time.Time
+	outputs  map[string]string // allowed output name -> staged path
+}
+
+// attempt finds a lease in constant time per entry. Caller holds b.mu.
+func (b *stemsBridge) attempt(lease string) *stemAttempt {
+	var found *stemAttempt
+	for l, a := range b.attempts {
+		if subtle.ConstantTimeCompare([]byte(lease), []byte(l)) == 1 {
+			found = a
+		}
+	}
+	return found
+}
+
+// drop forgets an attempt and its staged outputs. Caller holds b.mu.
+func (b *stemsBridge) drop(a *stemAttempt) {
+	if b.attempts[a.lease] == a {
+		delete(b.attempts, a.lease)
+	}
+	for _, path := range a.outputs {
+		os.Remove(path)
+	}
+	a.outputs = nil
+	a.q.cancel()
 }
 
 func (b *stemsBridge) runner(s *server) store.LocalRunner {
@@ -121,6 +153,11 @@ func (b *stemsBridge) observation(workspace int64) (*stemload.Status, map[string
 		m["version"] = st.Version
 		m["model"] = st.Model
 		m["stale"] = time.Since(b.last) > 90*time.Second
+		if c := st.Caps; c != nil {
+			m["kinds"] = c.Kinds
+			m["slots"] = c.Slots
+			m["jobs_match"] = c.Jobs == version.JobsProtocol
+		}
 	}
 	return b.available(paused), m
 }
@@ -128,7 +165,7 @@ func (b *stemsBridge) observation(workspace int64) (*stemload.Status, map[string
 // Caller holds b.mu. A recent failed preflight is evidence of contact,
 // but must not signal availability to the queue or management scripts.
 func (b *stemsBridge) available(paused bool) *stemload.Status {
-	if paused || time.Since(b.last) > 90*time.Second || b.snapshot == nil || b.snapshot.Model == "failed" || b.snapshot.Model == "missing" {
+	if paused || time.Since(b.last) > 90*time.Second || b.snapshot == nil || b.snapshot.Model == "failed" || b.snapshot.Model == "missing" || !b.snapshot.Has("parts") {
 		return nil
 	}
 	return b.snapshot
@@ -155,12 +192,19 @@ func (b *stemsBridge) start(s *server) {
 		srv.Close()
 		// A planned restart should not consume an attempt for private jobs.
 		b.mu.Lock()
-		a := b.current
+		var all []*stemAttempt
+		for _, a := range b.attempts {
+			all = append(all, a)
+		}
 		b.mu.Unlock()
-		if a != nil {
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			defer cancel()
-			b.runner(s).Yield(ctx, a.claim, time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		for _, a := range all {
+			if a.kind == "" {
+				b.runner(s).Yield(ctx, a.claim, time.Second)
+			} else {
+				a.runner.Yield(ctx, a.claim, time.Second)
+			}
 		}
 	}()
 }
@@ -186,7 +230,7 @@ func (s *server) stemRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	switch route {
 	case "GET /ready":
-		writeJSON(w, 200, map[string]any{"workspace": s.st.PartsWorkspace, "connected": b.status() != nil})
+		writeJSON(w, 200, map[string]any{"workspace": s.st.PartsWorkspace, "connected": b.status() != nil, "jobs": version.JobsProtocol, "ranges": true})
 		return
 	case "POST /status":
 		var st stemload.Status
@@ -197,7 +241,15 @@ func (s *server) stemRequest(w http.ResponseWriter, r *http.Request) {
 		b.mu.Lock()
 		b.snapshot = &st
 		b.last = time.Now()
+		was := b.jobsFresh
+		b.jobsFresh = len(b.remoteLocked()) > 0
+		now := b.jobsFresh && !was
 		b.mu.Unlock()
+		if now {
+			// A worker that can derive came (back): queue what is missing,
+			// even on an app without its own ffmpeg.
+			go s.deriveScan()
+		}
 		w.WriteHeader(204)
 		return
 	case "POST /claim":
@@ -206,12 +258,27 @@ func (s *server) stemRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	case "GET /source", "POST /heartbeat", "POST /yield", "POST /complete", "POST /fail":
 	default:
-		w.WriteHeader(404)
-		return
+		if r.Method != "PUT" || !strings.HasPrefix(r.URL.Path, "/output/") {
+			w.WriteHeader(404)
+			return
+		}
 	}
 	b.mu.Lock()
-	a := b.current
+	a := b.attempt(r.Header.Get("X-Lease"))
+	_, gone := b.gone[r.Header.Get("X-Lease")]
 	b.mu.Unlock()
+	if a == nil && gone {
+		w.WriteHeader(410)
+		return
+	}
+	if a != nil && a.kind != "" {
+		s.workRequest(w, r, a, route)
+		return
+	}
+	if r.Method == "PUT" {
+		w.WriteHeader(409)
+		return
+	}
 	if a == nil || !s.st.PartsAllowed(a.claim.Workspace) || a.ctx.Err() != nil || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Lease")), []byte(a.lease)) != 1 {
 		w.WriteHeader(409)
 		return
@@ -311,18 +378,28 @@ func (s *server) stemRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	s.parts.mu.Unlock()
 	b.mu.Lock()
-	if b.current == a {
-		b.current = nil
-	}
+	b.drop(a)
 	b.mu.Unlock()
-	a.q.cancel()
 	s.publishJob(a.q, true)
 	w.WriteHeader(204)
 }
 
 func (s *server) claimStem(w http.ResponseWriter, r *http.Request) {
-	var spec struct{ Short bool }
-	if r.Header.Get("X-Model") != stemsModel || !stemJSON(r, &spec) {
+	var spec struct {
+		Short bool
+		Kinds []string
+	}
+	if !stemJSON(r, &spec) {
+		w.WriteHeader(400)
+		return
+	}
+	// A worker that names kinds claims derivation jobs. Without kinds it
+	// is the Partijen lane, as every older worker is.
+	if len(spec.Kinds) != 0 {
+		s.claimWork(w, r, spec.Kinds)
+		return
+	}
+	if r.Header.Get("X-Model") != stemsModel {
 		w.WriteHeader(400)
 		return
 	}
@@ -379,10 +456,12 @@ func (s *server) claimStem(w http.ResponseWriter, r *http.Request) {
 	q := &job{jobView: viewOf(c), ws: c.Workspace, attempt: c.Attempt, cancel: cancel}
 	a := &stemAttempt{lease: rand.Text(), claim: c, set: p, q: q, ctx: life, size: rec.Size, duration: rec.Duration, probed: rec.Probed, ext: rec.Ext}
 	b.mu.Lock()
-	if b.current != nil {
-		b.current.q.cancel()
+	for _, old := range b.attempts {
+		if old.kind == "" {
+			b.drop(old)
+		}
 	}
-	b.current = a
+	b.attempts[a.lease] = a
 	b.mu.Unlock()
 	s.parts.mu.Lock()
 	s.parts.cur = q
@@ -391,5 +470,5 @@ func (s *server) claimStem(w http.ResponseWriter, r *http.Request) {
 	// The job's AUTOINCREMENT id survives yield, never reuse checkpoints
 	// across replacements, installations or generations. The worker also hashes the source bytes.
 	key := sha256.Sum256(fmt.Appendf(nil, "%x/%d/%d/%d/%d/%d/%d", b.auth, c.ID, c.Workspace, c.Recording, p.AudioRev, c.Input.Gen, rec.Size))
-	writeJSON(w, 200, map[string]any{"lease": a.lease, "key": fmt.Sprintf("%x", key), "size": rec.Size, "duration": rec.Duration})
+	writeJSON(w, 200, map[string]any{"lease": a.lease, "kind": "parts", "key": fmt.Sprintf("%x", key), "size": rec.Size, "duration": rec.Duration})
 }
