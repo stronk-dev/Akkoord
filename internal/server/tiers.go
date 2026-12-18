@@ -175,6 +175,8 @@ var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory"
 // profile, links, the calendar feed, spaces and connections between bands).
 var lidOnly = []string{
 	"GET /api/gear", "POST /api/gear",
+	// Event brief links (brief.go): what leaves the band about a gig is a lid's call.
+	"GET /api/planner/events/{id}/briefs", "POST /api/planner/events/{id}/briefs", "DELETE /api/planner/events/{id}/briefs/{ref}",
 	// What the band needs from a room (needs.go): a substitute reads the list
 	// and sets only what they bring.
 	"PUT /api/planner/events/{id}/needs", "POST /api/planner/events/{id}/needs/asked", "PUT /api/needs/profile",

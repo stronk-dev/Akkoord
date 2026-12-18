@@ -1,0 +1,231 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"html"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// Event brief links (docs/DESIGN.md §13): crew or an organiser without an
+// account gets one confirmed gig as a read-only page.
+//
+//	GET    /api/planner/events/{id}/briefs        the gig's links (lid)
+//	POST   /api/planner/events/{id}/briefs        {contact, catering, plot, setlist} → {ref, path, url, until}
+//	DELETE /api/planner/events/{id}/briefs/{ref}  revoke
+//	GET    /optreden/{token}                      public page, rate limited
+//
+// The page is built from a fixed list of fields: the band name, the day, the
+// times, the place, address and parking. The contact person and phone, the
+// catering, the stage plot and the setlist's song titles only when ticked.
+// Never song text, member names, the event note or the draaiboek notes. A link works
+// while the gig is confirmed, until the end of the day after it.
+
+func (s *server) briefLinks(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	ws := member(r).Workspace.ID
+	e, err := s.st.Event(r.Context(), ws, id)
+	if err != nil {
+		eventErr(w, err)
+		return
+	}
+	ls, err := s.st.BriefLinks(r.Context(), ws, id)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"links": ls, "until": briefUntil(e)})
+}
+
+func briefUntil(e store.Event) string {
+	d, err := time.Parse("2006-01-02", e.Day)
+	if err != nil {
+		return ""
+	}
+	return store.BriefUntil(d)
+}
+
+func (s *server) createBriefLink(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var show store.BriefShow
+	if !readJSON(w, r, &show) {
+		return
+	}
+	m := member(r)
+	tok, ref, err := s.st.NewBriefLink(r.Context(), m, id, show)
+	switch {
+	case errors.Is(err, store.ErrNotBriefable):
+		writeErr(w, http.StatusConflict, "only a confirmed gig gets a brief link")
+		return
+	case err != nil:
+		eventErr(w, err)
+		return
+	}
+	e, _ := s.st.Event(r.Context(), m.Workspace.ID, id)
+	scheme := "http"
+	if secure(r) {
+		scheme = "https"
+	}
+	path := "/optreden/" + tok
+	writeJSON(w, http.StatusCreated, map[string]string{"ref": ref, "path": path, "url": scheme + "://" + r.Host + path, "until": briefUntil(e)})
+}
+
+func (s *server) revokeBriefLink(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.st.RevokeBriefLink(r.Context(), member(r).Workspace.ID, id, r.PathValue("ref")); err != nil {
+		eventErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+const briefGone = `<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Optreden</title><body style="font:16px system-ui;margin:2em"><h1>Deze link werkt niet meer</h1><p>De band heeft deze link ingetrokken, het optreden is voorbij of gaat niet door. Vraag de band om een nieuwe link.</p></body></html>`
+
+// publicBrief serves an event brief link as a self-contained page.
+func (s *server) publicBrief(w http.ResponseWriter, r *http.Request) {
+	tok := r.PathValue("token")
+	h := w.Header()
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Robots-Tag", "noindex")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
+	gone := func() {
+		h.Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusNotFound)
+		io.WriteString(w, briefGone)
+	}
+	if tok == "" || len(tok) > 64 {
+		gone()
+		return
+	}
+	ctx := r.Context()
+	ws, ev, show, err := s.st.BriefByToken(ctx, tok)
+	if errors.Is(err, store.ErrNotFound) || err == nil && !store.BriefOpen(ev, time.Now().Format("2006-01-02")) {
+		gone()
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	v := briefView{Band: ws.Name, Day: nlDate(ev.Day), Until: nlDate(briefUntil(ev)), Place: ev.Place, Start: ev.Start}
+	if ev.Details != nil {
+		v.Details = ev.Details.Public()
+		if show.Contact {
+			v.Contact, v.Phone = ev.Details.Contact, ev.Details.Phone
+		}
+		if show.Catering {
+			v.Catering = ev.Details.Catering
+		}
+	}
+	if show.Plot {
+		p, err := s.st.StagePlot(ctx, ws.ID)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		var b plotBody
+		json.Unmarshal(p.Body, &b)
+		if len(b.Items) > 0 || len(b.Inputs) > 0 || b.Note != "" {
+			v.Plot = &b
+		}
+	}
+	if show.Setlist && ev.Setlist != 0 {
+		if sl, err := s.st.Setlist(ctx, ws.ID, ev.Setlist); err == nil {
+			for _, x := range s.setlistSongs(ctx, ws.ID, sl) {
+				v.Titles = append(v.Titles, x.Title)
+			}
+		}
+	}
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	io.WriteString(w, briefPage(v))
+}
+
+// briefView is everything the page may show: the allowlist.
+type briefView struct {
+	Band, Day, Until, Place, Start string
+	Details                        store.GigDetails // Public() only
+	Contact, Phone                 string           // when ticked
+	Catering                       string           // when ticked
+	Plot                           *plotBody        // when ticked
+	Titles                         []string         // when ticked
+}
+
+func briefPage(v briefView) string {
+	e := html.EscapeString
+	var sb strings.Builder
+	sb.WriteString(`<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">`)
+	sb.WriteString(`<title>Optreden · ` + e(v.Band) + `</title><style>` + plotCSS + `
+dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 0 14px}dt{color:#6b645c}dd{margin:0}
+ol{padding-left:1.4em}a{color:#141210}h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 0 6px}
+</style></head><body>`)
+	sb.WriteString(`<h1>Optreden · ` + e(v.Band) + `</h1><p class="sub">` + e(v.Day))
+	if v.Place != "" {
+		sb.WriteString(` · ` + e(v.Place))
+	}
+	sb.WriteString(`</p>`)
+	d := v.Details
+	if d.SetStart == "" {
+		d.SetStart = v.Start
+	}
+	var times []string
+	for _, x := range [][2]string{{"Laden", d.LoadIn}, {"Soundcheck", d.Soundcheck}, {"Deuren", d.Doors}, {"Aanvang set", d.SetStart}, {"Uiterlijk klaar", d.Curfew}} {
+		if x[1] != "" {
+			times = append(times, `<dt>`+x[0]+`</dt><dd>`+e(x[1])+`</dd>`)
+		}
+	}
+	if len(times) > 0 {
+		sb.WriteString(`<h2>Tijden</h2><dl class="times">` + strings.Join(times, "") + `</dl>`)
+	}
+	var facts []string
+	for _, x := range [][2]string{{"Plaats", v.Place}, {"Adres", d.Address}, {"Parkeren", d.Parking}} {
+		if x[1] != "" {
+			facts = append(facts, `<dt>`+x[0]+`</dt><dd>`+e(x[1])+`</dd>`)
+		}
+	}
+	if v.Contact != "" || v.Phone != "" {
+		c := e(v.Contact)
+		if v.Phone != "" {
+			tel := strings.Map(func(r rune) rune {
+				if r == '+' || r >= '0' && r <= '9' {
+					return r
+				}
+				return -1
+			}, v.Phone)
+			c = strings.TrimSpace(c + ` <a href="tel:` + e(tel) + `">` + e(v.Phone) + `</a>`)
+		}
+		facts = append(facts, `<dt>Contact</dt><dd class="contact">`+c+`</dd>`)
+	}
+	if v.Catering != "" {
+		facts = append(facts, `<dt>Catering</dt><dd class="catering">`+e(v.Catering)+`</dd>`)
+	}
+	if len(facts) > 0 {
+		sb.WriteString(`<h2>Waar</h2><dl class="facts">` + strings.Join(facts, "") + `</dl>`)
+	}
+	if len(v.Titles) > 0 {
+		sb.WriteString(`<h2>Setlijst</h2><ol class="set">`)
+		for _, t := range v.Titles {
+			sb.WriteString(`<li>` + e(t) + `</li>`)
+		}
+		sb.WriteString(`</ol>`)
+	}
+	if v.Plot != nil {
+		sb.WriteString(`<h2>Podiumplan</h2>` + plotSection(*v.Plot))
+	}
+	sb.WriteString(`<p class="foot">Gedeeld met Akkoord. Alleen lezen; deze link werkt tot en met ` + e(v.Until) + ` en de band kan hem eerder intrekken.</p></body></html>`)
+	return sb.String()
+}

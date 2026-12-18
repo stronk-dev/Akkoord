@@ -338,12 +338,8 @@ func (s *server) publicPlot(w http.ResponseWriter, r *http.Request) {
 	io.WriteString(w, plotPage(ws.Name, b, p.UpdatedAt))
 }
 
-func plotPage(band string, b plotBody, updated int64) string {
-	e := html.EscapeString
-	var sb strings.Builder
-	sb.WriteString(`<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">`)
-	sb.WriteString(`<title>Podiumplan · ` + e(band) + `</title><style>
-body{font:15px/1.4 Inter,system-ui,sans-serif;color:#141210;background:#fff;margin:0 auto;max-width:960px;padding:16px}
+// plotCSS styles the public plot (the Podiumplan and the event brief).
+const plotCSS = `body{font:15px/1.4 Inter,system-ui,sans-serif;color:#141210;background:#fff;margin:0 auto;max-width:960px;padding:16px}
 h1{font:800 24px Archivo,Inter,system-ui,sans-serif;margin:0 0 4px}.sub{color:#6b645c;margin:0 0 14px}
 .stage{position:relative;aspect-ratio:5/3;border:2px solid #141210;border-radius:6px;background:repeating-linear-gradient(0deg,#0000 0 19px,#0000000d 19px 20px),repeating-linear-gradient(90deg,#0000 0 19px,#0000000d 19px 20px)}
 .front{text-align:center;font-weight:700;letter-spacing:.2em;color:#6b645c;margin:4px 0 18px;font-size:12px}
@@ -352,12 +348,29 @@ h1{font:800 24px Archivo,Inter,system-ui,sans-serif;margin:0 0 4px}.sub{color:#6
 table{border-collapse:collapse;width:100%;margin-top:6px}th,td{border:1px solid #d8d2ca;padding:4px 8px;text-align:left}th{background:#f6f3ef}
 .note{white-space:pre-wrap;border-left:3px solid #e2462c;padding-left:10px}.foot{color:#6b645c;font-size:12px;margin-top:18px}
 @media print{body{padding:0}.foot{display:none}}
-</style></head><body>`)
+`
+
+func plotPage(band string, b plotBody, updated int64) string {
+	e := html.EscapeString
+	var sb strings.Builder
+	sb.WriteString(`<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">`)
+	sb.WriteString(`<title>Podiumplan · ` + e(band) + `</title><style>` + plotCSS + `</style></head><body>`)
 	sb.WriteString(`<h1>Podiumplan · ` + e(band) + `</h1><p class="sub">Alleen lezen · afdrukken met Ctrl/Cmd+P`)
 	if updated > 0 {
 		sb.WriteString(` · bijgewerkt ` + time.Unix(updated, 0).Format("02-01-2006"))
 	}
-	sb.WriteString(`</p><div class="stage" role="img" aria-label="Podium, publiek onderaan">`)
+	sb.WriteString(`</p>`)
+	sb.WriteString(plotSection(b))
+	sb.WriteString(`<p class="foot">Gedeeld met Akkoord. De band kan deze link intrekken.</p></body></html>`)
+	return sb.String()
+}
+
+// plotSection: the grid, the input list and the note of a stage plot, built
+// from the plot body only.
+func plotSection(b plotBody) string {
+	e := html.EscapeString
+	var sb strings.Builder
+	sb.WriteString(`<div class="stage" role="img" aria-label="Podium, publiek onderaan">`)
 	for _, it := range b.Items {
 		name := plotKinds[it.K]
 		if name == "" {
@@ -384,6 +397,5 @@ table{border-collapse:collapse;width:100%;margin-top:6px}th,td{border:1px solid 
 	if b.Note != "" {
 		sb.WriteString(`<h2>Voor de techniek</h2><p class="note">` + e(b.Note) + `</p>`)
 	}
-	sb.WriteString(`<p class="foot">Gedeeld met Akkoord. De band kan deze link intrekken.</p></body></html>`)
 	return sb.String()
 }
