@@ -19,8 +19,9 @@ export function stepOf(kind: string, media?: 'photo' | 'video' | ''): { name: st
     case 'publish': return { name: 'Takes maken', tip: 'Van elk gekozen nummer een losse take voor de band' };
     case 'parts': return { name: 'Partijen', tip: 'De opname gesplitst in zang, bas, drums en de rest' };
     case 'align': case 'align-vocal': return { name: 'Timing', tip: 'De akkoorden en tekst op de opname leggen' };
+    case 'mclean': return { name: 'Locatie weghalen', tip: 'De plek waar het gemaakt is uit het bestand halen, voordat er iets anders mee gebeurt' };
     case 'mprep': return media === 'video'
-      ? { name: 'Video klaarmaken', tip: 'Locatie uit het bestand halen, lengte meten en een stilstaand beeld kiezen' }
+      ? { name: 'Video klaarmaken', tip: 'Lengte meten en een stilstaand beeld kiezen' }
       : { name: 'Foto klaarmaken', tip: 'De foto omzetten zodat elke browser hem kan tonen' };
     case 'mstream': return { name: 'Videokopie', tip: 'Een kopie die op elke telefoon en browser afspeelt. Het origineel blijft bewaard.' };
   }

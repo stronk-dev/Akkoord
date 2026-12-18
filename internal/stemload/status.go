@@ -30,7 +30,7 @@ type Status struct {
 }
 
 // JobKinds are the derivation kinds a worker may advertise.
-var JobKinds = []string{"parts", "peaks", "proxy", "short", "chapter", "publish", "mstream"}
+var JobKinds = []string{"parts", "peaks", "proxy", "short", "chapter", "publish", "mstream", "mprep", "align", "align-vocal"}
 
 // Caps are advertised only after a real check on the worker: the Partijen
 // model preflight, or an ffmpeg self-check for the derivation kinds.

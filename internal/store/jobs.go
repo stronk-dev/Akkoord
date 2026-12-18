@@ -59,7 +59,7 @@ type LocalRunner struct {
 	// they waited the kind's fallback delay.
 	Remote func() []string
 	// Worker claims for the processing worker: only kinds placed 'auto' or
-	// 'worker', never a media item whose location could not be removed.
+	// 'worker', never a media item that stays here (MediaStaysSQL).
 	Worker bool
 }
 
@@ -159,11 +159,12 @@ func (r LocalRunner) claim(ctx context.Context, short bool) (Job, error) {
 	// transfers run on their own lane.
 	// Partijen always run on their own lane (machines or the test stand-in).
 	placement := ` AND (q.kind='parts' OR NOT EXISTS(SELECT 1 FROM placement p WHERE p.subject='job:'||q.kind AND p.mode!='app')
+ OR EXISTS(SELECT 1 FROM media m WHERE m.id=q.media_id AND (` + MediaStaysSQL + `))
  OR EXISTS(SELECT 1 FROM placement p WHERE p.subject='job:'||q.kind AND p.mode='auto' AND (q.kind NOT IN (SELECT value FROM json_each(?` + strconv.Itoa(len(args)) + `))
   OR q.created_at<=?1-p.fallback_s*1000)))`
 	if r.Worker {
 		placement = ` AND EXISTS(SELECT 1 FROM placement p WHERE p.subject='job:'||q.kind AND p.mode IN ('auto','worker'))
- AND NOT EXISTS(SELECT 1 FROM media m WHERE m.id=q.media_id AND m.warn!='')`
+ AND NOT EXISTS(SELECT 1 FROM media m WHERE m.id=q.media_id AND (` + MediaStaysSQL + `))`
 	}
 	duration := ""
 	if short {
@@ -191,6 +192,13 @@ func (r LocalRunner) claim(ctx context.Context, short bool) (Job, error) {
 	}
 	return j, err
 }
+
+// MediaStaysSQL holds for a media item m whose work never leaves this
+// server: its location could not be removed (warn), or it is a HEIC
+// original whose location removal (mclean) has not run yet. This server
+// does such an item's jobs whatever their placement; a machine never
+// claims them (DESIGN §9, "Location first, then anywhere").
+const MediaStaysSQL = `m.warn!='' OR m.ext='heic' AND NOT EXISTS(SELECT 1 FROM jobs c WHERE c.media_id=m.id AND c.kind='mclean' AND c.state='done')`
 
 const failJob = `updated_at=?1,error=?2,lease_until=0,failures=failures+1,
  state=CASE WHEN ?3 AND failures+1<?4 THEN 'queued' ELSE 'failed' END,
@@ -488,7 +496,7 @@ func (s *Store) MediaJobs(ctx context.Context, ids []int64) ([]Job, error) {
 	}
 	b, _ := json.Marshal(ids)
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+jobColumns+` FROM jobs WHERE media_id IN (SELECT value FROM json_each(?))
- AND kind IN ('mprep','mstream') AND state IN ('queued','leased','failed') ORDER BY id`, string(b))
+ AND kind IN ('mclean','mprep','mstream') AND state IN ('queued','leased','failed') ORDER BY id`, string(b))
 	if err != nil {
 		return nil, err
 	}

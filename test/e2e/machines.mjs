@@ -39,9 +39,12 @@ try {
   check(await p.ev(`const c=document.querySelector('${row('app', 'class:db')} input');return c.checked&&c.disabled&&document.querySelector('${row('app', 'class:db')} [data-why]').textContent.startsWith('Altijd hier')`),
     'Bewaren: database and keys, locked, always here');
   const why = sub => p.ev(`return document.querySelector('${row('app', sub)} [data-why]')?.textContent||''`);
-  check((await why('job:probe')).includes('altijd eerst hier binnenkomt') && (await why('job:mprep')).includes('locatiegegevens') &&
-    (await why('job:align')).includes('opbouw van het liedje') && (await why('job:mstream')).includes('videokopieën'), 'every kind that stays here says once why',
-    await p.ev(`return [...document.querySelectorAll('${card('app')} [data-why]')].map(e=>e.textContent)`));
+  check((await why('job:probe')).includes('altijd eerst hier binnenkomt') && (await why('job:mclean')).includes('locatiegegevens uit foto’s en video’s'),
+    'the two kinds that stay here say once why', await p.ev(`return [...document.querySelectorAll('${card('app')} [data-why]')].map(e=>e.textContent)`));
+  check(await p.ev(`return [...document.querySelectorAll('${card('app')} [data-row^="job:"][data-fixed]')].map(r=>r.dataset.row).sort().join()==='job:mclean,job:probe'&&
+    !/Nu alleen hier/.test(document.querySelector('${card('app')}').textContent)`),
+    'only Locatie weghalen and Duur en formaat lezen are fixed; video copies, preparation and timing can move',
+    await p.ev(`return [...document.querySelectorAll('${card('app')} [data-fixed]')].map(r=>r.dataset.row)`));
   check(await p.ev(`const c=document.querySelector('${row('app', 'job:parts')} input');return !c.checked&&c.disabled&&document.querySelector('${row('app', 'job:parts')} [data-why]').textContent.includes('geen Partijen-model')`),
     'Partijen: cannot, with the reason and who can');
   check(await p.ev(`return document.querySelectorAll('${card('app')} [data-why]').length===new Set([...document.querySelectorAll('${card('app')} [data-why]')].map(e=>e.closest('[data-row]').dataset.row)).size`), 'one reason per row');
@@ -71,9 +74,10 @@ try {
   check(await p.until(`return !!document.querySelector('${card(kid)}')&&document.querySelectorAll('#admMachineCards [data-machine]')[0].dataset.machine==='app'`, 10000),
     'kelder gets a card, after Deze server');
   check(await p.ev(`const c=document.querySelector('${card(kid)}');return c.querySelector('[data-idle]')?.textContent.includes('Doet nog niets')&&
-    [...c.querySelectorAll('[data-duty]')].every(i=>!i.checked)&&!!c.querySelector('[data-duty="job:peaks"]')&&!c.querySelector('[data-duty="job:mstream"]')&&
+    [...c.querySelectorAll('[data-duty]')].every(i=>!i.checked)&&!!c.querySelector('[data-duty="job:peaks"]')&&!!c.querySelector('[data-duty="job:mstream"]')&&
+    !c.querySelector('[data-row="job:mclean"],[data-row="job:probe"]')&&
     c.querySelector('[data-row="class:catalogue"] [data-why]')?.textContent.includes('geen catalogusmap')`),
-    'its checklist: nothing ticked, what it offers, no kind that stays on Deze server, and why it cannot keep the catalogue',
+    'its checklist: nothing ticked, what it offers (video copies too), no kind that stays on Deze server, and why it cannot keep the catalogue',
     await p.ev(`return document.querySelector('${card(kid)}')?.textContent`));
   check(await p.ev(`const o=document.getElementById('admOverview');return !o.hidden&&[...o.querySelectorAll('thead th')].map(t=>t.textContent).join('|')==='|Deze server|kelder'`), 'the overview: one column per machine');
   check(await p.ev(`const c=document.querySelector('#admOverview tr[data-subject=catalogue] [data-cell=app]');return c?.dataset.mark==='off'&&c.textContent.trim().endsWith('Uit')&&!c.textContent.includes('kan')&&

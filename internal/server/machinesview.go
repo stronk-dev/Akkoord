@@ -23,13 +23,10 @@ import (
 // derivations of workKinds and Partijen. The rest stay on this server for a
 // stated reason (fixedKinds).
 var (
-	overviewKinds = []string{"peaks", "proxy", "short", "chapter", "publish", "parts", "mstream", "align", "align-vocal", "mprep", "probe"}
+	overviewKinds = []string{"peaks", "proxy", "short", "chapter", "publish", "parts", "mstream", "align", "align-vocal", "mprep", "mclean", "probe"}
 	fixedKinds    = map[string]string{
-		"probe":       "upload",   // reads a fresh upload where it lands
-		"mprep":       "location", // removes location data before anything leaves
-		"align":       "song",     // reads the song's structure, which stays here
-		"align-vocal": "song",
-		"mstream":     "video", // machines do not make video copies yet
+		"probe":  "upload",   // reads a fresh upload where it lands
+		"mclean": "location", // removes location data before anything leaves
 	}
 )
 
@@ -49,6 +46,7 @@ var overviewSubjects = []struct {
 	{"video", "make", []string{"job:mstream"}},
 	{"align", "make", []string{"job:align", "job:align-vocal"}},
 	{"mprep", "make", []string{"job:mprep"}},
+	{"mclean", "make", []string{"job:mclean"}},
 	{"probe", "make", []string{"job:probe"}},
 }
 
@@ -169,7 +167,7 @@ func (s *server) appCan(kind string) bool {
 	case kind == "parts":
 		return false
 	case slices.Contains(workKinds, kind):
-		return s.ffEnabled()
+		return s.localKind(kind)
 	}
 	_, fixed := fixedKinds[kind]
 	return fixed
@@ -489,7 +487,8 @@ func (s *server) appRows(ctx context.Context, ds []string, place map[string]stor
 		case k == "parts":
 			row.Why = "no_model"
 		case fixedKinds[k] != "":
-			row.Fixed, row.Why = true, fixedKinds[k]
+			// Always done here, whatever the placement says.
+			row.Fixed, row.Why, row.Held = true, fixedKinds[k], true
 		case !row.Can:
 			row.Why = "no_ffmpeg"
 		}

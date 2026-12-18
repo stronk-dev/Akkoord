@@ -25,13 +25,18 @@ import (
 	"github.com/stronk-dev/akkoord/internal/version"
 )
 
-// Derivation jobs (peaks, proxy, short, chapter, publish) next to Partijen. The operator lists the
+// Derivation jobs (peaks, proxy, short, chapter, publish, the alignment
+// envelope, and a clean photo or video's preparation and playback copy)
+// next to Partijen. The operator lists the
 // kinds with -kinds; a kind is advertised only after the ffmpeg self-check
 // and claimed only from an app that reports the same jobs protocol. The
 // recipes are internal/mediaproc, the same package the app runs locally.
 
 // audioKinds are the derivation kinds this worker can run.
-var audioKinds = []string{"peaks", "proxy", "short", "chapter", "publish"}
+var audioKinds = []string{"peaks", "proxy", "short", "chapter", "publish", "align", "align-vocal", "mprep", "mstream"}
+
+// maxEnvelope caps the decoded seconds of an alignment source, as the app does.
+const maxEnvelope = 12 * 3600
 
 type jobs struct {
 	tools   mediaproc.Tools
@@ -190,7 +195,7 @@ func failReason(kind string, err error) string {
 		return "other"
 	case errors.Is(err, errInput):
 		return "input"
-	case kind != "peaks":
+	case kind != "peaks" && kind != "align" && kind != "align-vocal":
 		return "encode"
 	}
 	return "decode"
@@ -299,6 +304,59 @@ func (r *runner) deriveIn(ctx context.Context, j claim, dir string, progress fun
 		out["render.webm"] = path
 	case "publish":
 		return r.publish(ctx, j, input, dir, progress)
+	case "align", "align-vocal":
+		// Audio in, numbers out: one amplitude per 50 ms.
+		if j.Recipe.Step != mediaproc.EnvelopeStep {
+			return errInput
+		}
+		f, err := os.Open(input)
+		if err != nil {
+			return err
+		}
+		amps, err := r.jobs.tools.Envelope(ctx, f, maxEnvelope)
+		f.Close()
+		if err != nil {
+			return err
+		}
+		path := filepath.Join(dir, "envelope.f32")
+		if err := os.WriteFile(path, mediaproc.EnvelopeBytes(amps), 0o600); err != nil {
+			return err
+		}
+		out["envelope.f32"] = path
+	case "mstream":
+		vm, err := r.jobs.tools.ProbeVideo(ctx, input)
+		if err != nil {
+			return errInput
+		}
+		path := filepath.Join(dir, "stream.mp4")
+		if err := r.jobs.tools.StreamCopy(ctx, input, path, vm, func(sec float64) { progress(sec / max(j.Duration, vm.Duration, 1)) }); err != nil {
+			return err
+		}
+		out["stream.mp4"] = path
+	case "mprep":
+		if j.Recipe.Photo {
+			path := filepath.Join(dir, "photo.jpg")
+			if err := r.jobs.tools.HEICToJPEG(ctx, input, path); err != nil {
+				return err
+			}
+			out["photo.jpg"] = path
+			break
+		}
+		vm, err := r.jobs.tools.ProbeVideo(ctx, input)
+		if err != nil {
+			return errInput
+		}
+		meta["duration"], meta["width"], meta["height"] = vm.Duration, vm.Width, vm.Height
+		meta["codec"], meta["pix_fmt"], meta["hdr"], meta["audio"] = vm.Codec, vm.PixFmt, vm.HDR, vm.Audio
+		if j.Recipe.Poster {
+			// A video without a usable frame still gets ready, without poster.
+			path := filepath.Join(dir, "poster.jpg")
+			if err := r.jobs.tools.Poster(ctx, input, path, min(max(j.Recipe.At, 0), 1), vm.HDR); err == nil {
+				out["poster.jpg"] = path
+			} else if ctx.Err() != nil {
+				return ctx.Err()
+			}
+		}
 	default:
 		return errors.New("unsupported kind")
 	}

@@ -5,9 +5,11 @@
 // with the real ffmpeg enrolls with a CLI code, gets those duties from the
 // CLI (as make machine does) and claims the jobs over the machine link. A
 // private round's results reach only its uploader; published takes reach
-// the band.
+// the band. With more duties the same machine prepares an uploaded video
+// (its location removed here first) and makes its playback copy, and
+// decodes the alignment envelope of a chapter linked to a song (M16).
 // usage: node test/e2e/workerjobs.mjs <base> <invite Anna> <invite Bas> <akkoord binary> <db>
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
@@ -24,7 +26,7 @@ try {
   state = mkdtempSync(join(tmpdir(), 'akkoord-e2e-worker-'));
   const { code } = JSON.parse(cli('code', '-name', 'verwerker', '-json'));
   worker = spawn(bin, ['machine', '-state', join(state, 'state'), '-join', join(state, 'join'), '-devices', 'cpu',
-    '-kinds', 'peaks,proxy,short,chapter,publish', '-models', 'none', '-ffmpeg', ff],
+    '-kinds', 'peaks,proxy,short,chapter,publish,mprep,mstream,align', '-models', 'none', '-ffmpeg', ff],
     { env: { ...process.env, AKKOORD_MACHINE_CODE: code }, stdio: ['ignore', 'inherit', 'inherit'] });
   let fresh = false;
   for (let i = 0; i < 80 && !fresh; i++) { fresh = JSON.parse(cli('list', '-json')).some(m => m.name === 'verwerker' && m.fresh); if (!fresh) await sleep(250) }
@@ -124,6 +126,41 @@ try {
     'Bas hears the published takes but not the private source or its chapter');
   check(await B.ev(`return window.__jobs.every(e=>!/recordings\\/1(\\/|$)/.test(e.path||''))`), 'Bas got no job events of the private round', await B.ev(`return window.__jobs`));
   if (process.env.E2E_SHOTS) { await A.size(1440, 900); await A.go('/opnames/1'); await sleep(800); await A.shot(process.env.E2E_SHOTS + '/workerjobs-renders-1440.png'); await A.size(390, 844); await A.shot(process.env.E2E_SHOTS + '/workerjobs-renders-390.png') }
+
+  // Video and timing on the machine: the app has no ffmpeg at all.
+  cli('duty', '-name', 'verwerker', '-add', 'job:mprep,job:mstream,job:align');
+  check(await A.until(`const p=await (await fetch('/api/admin/job-placement')).json();return ['mprep','mstream','align'].every(k=>p.worker.includes(k))`, 30000),
+    'the machine offers video preparation, video copies and timing', await A.ev(`return (await fetch('/api/admin/job-placement')).json()`));
+  const vtmp = mkdtempSync(join(tmpdir(), 'akkoord-e2e-clip-'));
+  // H.264 4:4:4 does not play everywhere: it needs a playback copy.
+  execFileSync(ff, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=25:duration=2', '-f', 'lavfi', '-i', 'sine=duration=2',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv444p', '-c:a', 'aac', '-shortest', '-metadata', 'location=+52.0907+005.1214/', '-y', join(vtmp, 'clip.mp4')]);
+  const clip = readFileSync(join(vtmp, 'clip.mp4')).toString('base64');
+  rmSync(vtmp, { recursive: true, force: true });
+  const vid = await A.ev(`const b=Uint8Array.from(atob(${JSON.stringify(clip)}),c=>c.charCodeAt(0));const headers={'X-Akkoord':'1','Content-Type':'application/json'};
+    const it=await (await fetch('/api/media',{method:'POST',headers,body:JSON.stringify({night:'n2026-12-12_avond_0',name:'clip.mp4',size:b.length,client_key:'clip'})})).json();
+    if(!it.id)return 0;
+    if(!(await fetch('/api/media/'+it.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b})).ok)return 0;
+    const done=await (await fetch('/api/media/'+it.id+'/complete',{method:'POST',headers})).json();return done.state==='processing'?it.id:-1`);
+  check(vid > 0, 'a video uploaded and waits for processing', vid);
+  check(await A.until(`const it=await (await fetch('/api/media/${vid}')).json();return it.state==='ready'&&it.stream==='copy'&&it.poster`, 90000),
+    'the machine prepared the video and made its playback copy', sql(`SELECT kind,state,runner_id,reason FROM jobs WHERE media_id=${vid}`));
+  check(sql(`SELECT group_concat(kind||':'||runner_id,',') FROM (SELECT * FROM jobs WHERE media_id=${vid} AND state='done' ORDER BY kind)`) === `mprep:${mid},mstream:${mid}`,
+    'both ran on the machine', sql(`SELECT kind,runner_id,state FROM jobs WHERE media_id=${vid}`));
+  check(await A.ev(`const r=await fetch('/api/media/${vid}/file?v=s',{headers:{Range:'bytes=0-15'}});return r.status===206&&new TextDecoder().decode(new Uint8Array(await r.arrayBuffer())).includes('ftyp')`),
+    'the playback copy is served');
+  const song = await A.ev(`const r=await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:'Title: Maanlicht\\n[Vers]\\nOnder de maan\\n'})});return (await r.json()).id`);
+  const linked = await A.ev(`const headers={'X-Akkoord':'1','Content-Type':'application/json'};const r=await (await fetch('/api/recordings/1')).json();
+    const chapters=r.chapters.map((c,i)=>i===0?{...c,song:${song}}:c);
+    return (await fetch('/api/recordings/1',{method:'PUT',headers,body:JSON.stringify({name:r.name,day:r.day,state:r.state,rev:r.rev,chapters,skips:r.skips})})).ok`);
+  check(linked, 'a chapter of the round is linked to a song');
+  check(await (async () => {
+    for (let i = 0; i < 300; i++) {
+      if (sql(`SELECT count(*) FROM jobs WHERE kind='align' AND state='done' AND runner_id='${mid}'`) === '1') return true;
+      await sleep(200);
+    }
+    return false;
+  })(), 'the machine decoded the timing envelope', sql(`SELECT kind,state,runner_id,reason FROM jobs WHERE kind LIKE 'align%'`));
 
   // Unticking proxy on the machine's card hands it back to this server alone.
   await A.size(1440, 900);
