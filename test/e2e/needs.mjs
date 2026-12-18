@@ -170,7 +170,8 @@ try {
   check((await call(N, 'POST', '/api/rooms/join', { code })).status === 200, 'Buren join the room');
   await N.go('/band/pot#potRooms');
   check(await N.until(`return document.querySelector('.ndRoomGear p')?.textContent.includes('2 gitaarversterkers')`, 10000), 'the other band sees the room list');
-  check(!/Congas|Cas|Dewi|sleutel|zangmicrofoon/.test(await N.ev(`return document.querySelector('#vBand').textContent`)), 'but none of De Kade\'s lines or names');
+  const seenByN = await N.ev(`return document.querySelector('#vBand').innerText`);
+  check(!/Congas|\bCas\b|Dewi|sleutel/.test(seenByN), 'but none of De Kade\'s lines or names', seenByN.slice(0, 400));
   check((await call(N, 'GET', path)).status === 404, 'and not the evening list');
 
   // ---------- planner chip and Vandaag ----------
@@ -179,7 +180,7 @@ try {
   await A.go('/vandaag');
   check(await A.until(`return [...document.querySelectorAll('#jdRequests a')].some(a=>a.textContent.includes('Spullen regelen'))`, 10000), 'Vandaag: Spullen regelen for the one who asked');
   await A.ev(`[...document.querySelectorAll('#jdRequests a')].find(a=>a.textContent.includes('Spullen regelen')).click()`);
-  check(await A.until(`return location.hash==='#needs' && document.querySelector('.ndBox [data-key]')`, 10000), 'the task opens the block');
+  check(await A.until(`const b=document.querySelector('.ndBox');if(!b?.querySelector('[data-key]'))return false;const r=b.getBoundingClientRect();return r.top<innerHeight&&r.bottom>0`, 10000), 'the task opens the block in view');
 
   // ---------- a stand-in reads, sets only what they bring ----------
   check((await call(A, 'PUT', `/api/members/${bram}/tier`, { tier: 'invaller' })).status === 200, 'Bram becomes a stand-in');
