@@ -7,7 +7,7 @@ import type { Destination } from './sessionroute.ts';
 function songPanel():Destination['panel'] {
   if(!inspectorOpen())return;
   if($('inspB').querySelector(':scope > [data-song-actions]'))return 'actions';
-  if($('inspB').querySelector(':scope > #sRecs'))return 'sources';
+  if($('inspB').querySelector('#sRecs'))return 'sources';
 }
 function areas(d:Destination){
   const view=document.querySelector<HTMLElement>('.view.active');

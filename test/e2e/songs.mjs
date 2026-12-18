@@ -432,8 +432,8 @@ try {
   check(!(await A.ev(`return document.body.classList.contains('insp-dock')`)), 'matrix: closing the panel brings the sheet back');
   // Link toevoegen: paste a YouTube Music link; it lands as a Link: line and shows in the header.
   check(await A.ev(`return ['sStage','sLinks','sRecBtn','pEdit','sTranspose','sPractice','sRoles','sTalk'].map(id=>document.getElementById(id)?.closest('.song-job')?.ariaLabel).join(',')==='Spelen,Spelen,Voorbereiden,Voorbereiden,Voorbereiden,Samen,Samen,Samen'`),'song actions grouped by intent');
-  // Header Bronnen: the card, YouTube slot, paste.
-  await A.click('#sAddLink');
+  // Header Bronnen: Koppelen's YouTube slot, paste.
+  await A.click('#sRecBtn');
   await A.until(`return !!document.querySelector('#inspB .bron[data-slot=youtube] [data-act=search]')`);
   await A.click('#inspB .bron[data-slot=youtube] [data-act=search]');
   await A.until(`return !!document.querySelector('#inspB [data-paste] input')`);
