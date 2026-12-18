@@ -123,6 +123,8 @@ const JOBS = {
     writeFileSync(c.db+'.token', randomBytes(32).toString('hex'), {mode:0o600});
     return ['-stems-listen','127.0.0.1:'+(+new URL(c.base).port+1),'-stems-token-file',c.db+'.token','-fake-catalogue-worker'];
   }, setup: c => [c.newBand('Machineband'), c.bin, c.db] },
+  // The machine link on a loopback port; the script starts real `akkoord machine` processes.
+  machinelink:    { est: 25, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Machineband'), c.bin, c.db] },
   // A stand-in storage worker that offers the catalogue, synthetic downloads.
   catworker:      { est: 30, server: ['-fake-catalogue-worker'], setup: c => [c.newBand('Zoekband'), c.bin, c.db] },
   // A fresh server: no admin yet; pauses and the access mode stay here.

@@ -1,0 +1,412 @@
+package machine
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Config is `akkoord machine`. The join code comes from JoinFile (written
+// by the installer; deleted after use) or, only while the machine has no
+// state yet, from Code (AKKOORD_MACHINE_CODE). The code is never logged.
+type Config struct {
+	StateDir  string
+	JoinFile  string
+	Code      string
+	Store     string // -store: a folder for recordings and media (offered only)
+	Catalogue string // -catalogue: a folder for the catalogue index (offered only)
+	Probe     Probe
+	Version   string
+
+	Log *slog.Logger
+	// Tests: the clock, the heartbeat period and a fixed processing report.
+	Now        func() time.Time
+	Heartbeat  time.Duration
+	Processing *Processing
+	// Enrolled, when set, hears the machine's id after enrollment.
+	Enrolled func(id string)
+}
+
+// state is what the machine keeps in StateDir (0700): its key, its
+// certificate, the CA and where the app listens.
+type state struct {
+	ID    string   `json:"id"`
+	Name  string   `json:"name"`
+	Addrs []string `json:"addrs"`
+	CA    string   `json:"ca_sha256"`
+
+	pin   [32]byte
+	now   func() time.Time
+	addrs []netip.AddrPort
+	mu    sync.Mutex
+	cert  *tls.Certificate
+}
+
+var (
+	errRefused = errors.New("machine link: the app refused this machine (revoked or replaced)")
+	errNoState = errors.New("machine link: not enrolled")
+)
+
+func (c *Config) now() time.Time {
+	if c.Now != nil {
+		return c.Now()
+	}
+	return time.Now()
+}
+
+func (c *Config) log() *slog.Logger {
+	if c.Log != nil {
+		return c.Log
+	}
+	return slog.Default()
+}
+
+// Run keeps the machine linked until ctx ends: enroll with a code when
+// there is one, then heartbeat on the control lane and renew the
+// certificate in time. A refused machine waits for a new join code.
+func Run(ctx context.Context, cfg Config) error {
+	if cfg.StateDir == "" || !filepath.IsAbs(cfg.StateDir) {
+		return errors.New("machine: -state must be an absolute folder")
+	}
+	if err := os.MkdirAll(cfg.StateDir, 0o700); err != nil {
+		return err
+	}
+	if cfg.Heartbeat == 0 {
+		cfg.Heartbeat = Heartbeat
+	}
+	proc := cfg.Processing
+	if proc == nil {
+		p := cfg.Probe.Run(ctx)
+		proc = &p
+	}
+	cfg.log().Info("machine self-check", "kinds", strings.Join(proc.Kinds, ","))
+	waiting, refused := false, false
+	backoff := time.Second
+	for ctx.Err() == nil {
+		st, err := loadState(cfg.StateDir)
+		if st != nil {
+			st.now = cfg.now
+		}
+		if err != nil && !errors.Is(err, errNoState) {
+			cfg.log().Error("machine state unreadable", "err", err)
+		}
+		code, fromFile := cfg.joinCode(st == nil || refused)
+		if code != "" {
+			next, err := cfg.enroll(ctx, code, cfg.offers(*proc))
+			if err == nil {
+				st, refused, waiting = next, false, false
+				if fromFile {
+					os.Remove(cfg.JoinFile)
+				}
+				cfg.log().Info("machine enrolled", "name", st.Name, "id", st.ID)
+				if cfg.Enrolled != nil {
+					cfg.Enrolled(st.ID)
+				}
+			} else {
+				cfg.log().Warn("machine enrollment failed: check that the join code is current and unused", "err", err)
+				if st == nil || refused {
+					sleep(ctx, 15*time.Second)
+					continue
+				}
+			}
+		}
+		if st == nil || refused {
+			if !waiting {
+				cfg.log().Info("machine waiting for a join code", "file", cfg.JoinFile)
+				waiting = true
+			}
+			sleep(ctx, 5*time.Second)
+			continue
+		}
+		err = cfg.link(ctx, st, proc)
+		switch {
+		case ctx.Err() != nil:
+		case errors.Is(err, errRefused):
+			cfg.log().Warn("machine access refused: revoked in Beheer or replaced; enroll again with a new join code")
+			refused = true
+		default:
+			cfg.log().Warn("machine link down", "err", err)
+			sleep(ctx, backoff)
+			backoff = min(backoff*2, time.Minute)
+			continue
+		}
+		backoff = time.Second
+	}
+	return nil
+}
+
+func sleep(ctx context.Context, d time.Duration) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(d):
+	}
+}
+
+// joinCode: a code in the join file always counts (the operator wants this
+// machine enrolled again); the environment only while there is no state.
+func (c *Config) joinCode(fresh bool) (string, bool) {
+	if c.JoinFile != "" {
+		if b, err := os.ReadFile(c.JoinFile); err == nil && strings.TrimSpace(string(b)) != "" {
+			return strings.TrimSpace(string(b)), true
+		}
+	}
+	if fresh {
+		return strings.TrimSpace(c.Code), false
+	}
+	return "", false
+}
+
+func (c *Config) offers(p Processing) Offers {
+	o := Offers{Version: c.Version, Protocols: map[string]int{"link": LinkProtocol}, Pools: []Pool{}, Processing: p}
+	o.OS, o.Arch, o.CPUs = host()
+	if c.Store != "" {
+		o.Pools = append(o.Pools, pool("main", []string{"recordings", "media"}, c.Store))
+	}
+	if c.Catalogue != "" {
+		o.Pools = append(o.Pools, pool("catalogue", []string{"catalogue"}, c.Catalogue))
+	}
+	return o
+}
+
+// client is an HTTPS client that pins the CA and dials the listener.
+func (st *state) client(withCert bool) *http.Client {
+	cfg := &tls.Config{
+		MinVersion: tls.VersionTLS13,
+		// Verification is VerifyListener: the pinned CA must sign the leaf.
+		InsecureSkipVerify: true,
+	}
+	cfg.VerifyConnection = func(cs tls.ConnectionState) error {
+		host := cs.ServerName
+		return VerifyListener(st.pin, host, st.now())(cs)
+	}
+	if withCert {
+		cfg.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+			st.mu.Lock()
+			defer st.mu.Unlock()
+			return st.cert, nil
+		}
+	}
+	tr := &http.Transport{TLSClientConfig: cfg, ForceAttemptHTTP2: false, MaxIdleConnsPerHost: 2, IdleConnTimeout: 30 * time.Second,
+		DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext, TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 15 * time.Second}
+	// The listener's certificate names its IP addresses.
+	tr.DialTLSContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, _, _ := net.SplitHostPort(addr)
+		c := cfg.Clone()
+		c.ServerName = host
+		d := &tls.Dialer{NetDialer: &net.Dialer{Timeout: 5 * time.Second}, Config: c}
+		return d.DialContext(ctx, network, addr)
+	}
+	return &http.Client{Transport: tr, Timeout: 20 * time.Second}
+}
+
+// post sends JSON to the first listener address that answers.
+func (st *state) post(ctx context.Context, hc *http.Client, path string, in, out any) error {
+	body, _ := json.Marshal(in)
+	var last error
+	for _, a := range st.addrs {
+		req, _ := http.NewRequestWithContext(ctx, "POST", "https://"+a.String()+path, bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		res, err := hc.Do(req)
+		if err != nil {
+			if strings.Contains(err.Error(), "bad certificate") {
+				return errRefused
+			}
+			last = err
+			continue
+		}
+		b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+		res.Body.Close()
+		switch {
+		case res.StatusCode == http.StatusForbidden:
+			return errRefused
+		case res.StatusCode != http.StatusOK:
+			return fmt.Errorf("machine link: %s answered %d", path, res.StatusCode)
+		}
+		return json.Unmarshal(b, out)
+	}
+	return last
+}
+
+func (c *Config) enroll(ctx context.Context, code string, offers Offers) (*state, error) {
+	j, err := ParseJoin(code)
+	if err != nil {
+		return nil, err
+	}
+	_, keyPEM, csr, err := NewKey()
+	if err != nil {
+		return nil, err
+	}
+	st := &state{pin: j.CA, addrs: j.Addrs, now: c.now}
+	var rep EnrollReply
+	err = st.post(ctx, st.client(false), PathEnroll, EnrollRequest{Secret: j.Secret[:], CSR: csr, Offers: offers}, &rep)
+	if errors.Is(err, errRefused) {
+		return nil, errors.New("join code refused")
+	}
+	if err != nil {
+		return nil, err
+	}
+	ca, _ := pem.Decode([]byte(rep.CA))
+	if ca == nil {
+		return nil, errors.New("enroll: no CA")
+	}
+	caCert, err := x509.ParseCertificate(ca.Bytes)
+	if err != nil || Fingerprint(caCert) != j.CA {
+		return nil, errors.New("enroll: the CA does not match the join code")
+	}
+	cert, err := tls.X509KeyPair([]byte(rep.Cert), keyPEM)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := cert.Leaf.Verify(x509.VerifyOptions{Roots: pool1(caCert), KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}); err != nil || cert.Leaf.Subject.CommonName != rep.ID {
+		return nil, errors.New("enroll: certificate does not verify")
+	}
+	st.ID, st.Name, st.CA = rep.ID, rep.Name, hex.EncodeToString(j.CA[:])
+	for _, a := range j.Addrs {
+		st.Addrs = append(st.Addrs, a.String())
+	}
+	st.cert = &cert
+	if err := saveState(c.StateDir, st, keyPEM, []byte(rep.Cert), []byte(rep.CA)); err != nil {
+		return nil, err
+	}
+	return st, nil
+}
+
+func pool1(c *x509.Certificate) *x509.CertPool {
+	p := x509.NewCertPool()
+	p.AddCert(c)
+	return p
+}
+
+// link heartbeats until an error; it renews the certificate when the app
+// says so or fewer than RenewBefore remain.
+func (c *Config) link(ctx context.Context, st *state, proc *Processing) error {
+	hc := st.client(true)
+	defer hc.CloseIdleConnections()
+	announced := false
+	t := time.NewTicker(c.Heartbeat)
+	defer t.Stop()
+	for {
+		var rep ControlReply
+		if err := st.post(ctx, hc, PathControl, c.offers(*proc), &rep); err != nil {
+			return err
+		}
+		if !announced {
+			c.log().Info("machine linked", "name", rep.Name, "id", rep.ID)
+			announced = true
+		}
+		st.mu.Lock()
+		left := st.cert.Leaf.NotAfter.Sub(c.now())
+		st.mu.Unlock()
+		if rep.Renew || left < RenewBefore {
+			if err := c.renew(ctx, st, hc); err != nil {
+				c.log().Warn("machine certificate renewal failed; trying again on the next heartbeat", "err", err)
+			} else {
+				c.log().Info("machine certificate renewed")
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-t.C:
+		}
+	}
+}
+
+func (c *Config) renew(ctx context.Context, st *state, hc *http.Client) error {
+	_, keyPEM, csr, err := NewKey()
+	if err != nil {
+		return err
+	}
+	var rep RenewReply
+	if err := st.post(ctx, hc, PathRenew, RenewRequest{CSR: csr}, &rep); err != nil {
+		return err
+	}
+	cert, err := tls.X509KeyPair([]byte(rep.Cert), keyPEM)
+	if err != nil {
+		return err
+	}
+	ca, err := os.ReadFile(filepath.Join(c.StateDir, "ca.pem"))
+	if err != nil {
+		return err
+	}
+	if err := saveState(c.StateDir, st, keyPEM, []byte(rep.Cert), ca); err != nil {
+		return err
+	}
+	st.mu.Lock()
+	st.cert = &cert
+	st.mu.Unlock()
+	// The old certificate is no longer accepted: new connections only.
+	hc.CloseIdleConnections()
+	return nil
+}
+
+func writeFile(dir, name string, b []byte) error {
+	tmp := filepath.Join(dir, "."+name+".tmp")
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(dir, name))
+}
+
+// saveState writes the key and certificate before link.json, so a
+// half-written state never looks enrolled.
+func saveState(dir string, st *state, keyPEM, certPEM, caPEM []byte) error {
+	b, _ := json.MarshalIndent(st, "", "  ")
+	for _, f := range []struct {
+		name string
+		b    []byte
+	}{{"key.pem", keyPEM}, {"cert.pem", certPEM}, {"ca.pem", caPEM}, {"link.json", b}} {
+		if err := writeFile(dir, f.name, f.b); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func loadState(dir string) (*state, error) {
+	b, err := os.ReadFile(filepath.Join(dir, "link.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, errNoState
+	}
+	if err != nil {
+		return nil, err
+	}
+	st := &state{}
+	if err := json.Unmarshal(b, st); err != nil {
+		return nil, err
+	}
+	pin, err := hex.DecodeString(st.CA)
+	if err != nil || len(pin) != 32 {
+		return nil, errors.New("machine state: bad CA pin")
+	}
+	copy(st.pin[:], pin)
+	for _, a := range st.Addrs {
+		ap, err := netip.ParseAddrPort(a)
+		if err != nil || !Private(ap) {
+			return nil, errors.New("machine state: bad listener address")
+		}
+		st.addrs = append(st.addrs, ap)
+	}
+	cert, err := tls.LoadX509KeyPair(filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem"))
+	if err != nil {
+		return nil, err
+	}
+	st.cert = &cert
+	return st, nil
+}
