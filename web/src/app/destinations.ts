@@ -37,6 +37,7 @@ export function noticePath(n: Destination): string {
   if (n.kind.startsWith('scene-')) return n.event ? '/scene/' + n.event : '/scene';
   if (n.kind === 'event') return eventPath(n.day, n.event);
   if (n.kind === 'plan') return '/band/instellingen#plan';
+  if (n.kind === 'invaller') return '/band/leden';
   if (n.kind === 'approval') return (n.one_lid ? '/band/instellingen' : '/band/leden') + request;
   if (n.kind === 'connect') return '/scene/bands';
   if (n.kind === 'space' && n.space) return '/overleg/ruimte/' + n.space;

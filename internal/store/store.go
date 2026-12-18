@@ -37,6 +37,9 @@ type Store struct {
 	// The server's push dispatcher (server/push.go) listens; it re-reads the
 	// notice list itself, so the hook carries no content.
 	Noticed func(acct, member, ws int64)
+	// TierChanged, when set, hears that member's tier changed without a
+	// request of theirs (an invaller's end date passed, invallerend.go).
+	TierChanged func(member, ws int64)
 	// Optional override for the global/cell boundary. Nil runs on this node.
 	cross cellBoundary
 }
@@ -144,6 +147,11 @@ type Member struct {
 	// Minor: a lid marked this member "jonger dan 16" (trust.go). Filled by
 	// Members; the server sends it to the band's lids only.
 	Minor bool `json:"minor,omitempty"`
+	// InvallerUntil: an invaller's last day (YYYY-MM-DD), afterwards
+	// InvallerAfter (aanhang | oud-lid); invallerend.go. Filled by Members;
+	// the server sends it to the band's lids and the invaller only.
+	InvallerUntil string `json:"invaller_until,omitempty"`
+	InvallerAfter string `json:"invaller_after,omitempty"`
 }
 
 // ErrNoBand: the session is valid but its account is not a member of the
@@ -203,6 +211,16 @@ func (s *Store) SessionMemberBand(ctx context.Context, token, label, slug string
 	if err != nil {
 		return m, false, err
 	}
+	// An invaller whose end date passed is not served with that tier, also
+	// before the sweep gets to them (invallerend.go).
+	if m.Tier == TierInvaller && s.invallerEnded(ctx, m.ID) {
+		if _, _, err := s.expireInvaller(ctx, m.ID); err != nil {
+			return m, false, err
+		}
+		if err := s.DB.QueryRowContext(ctx, `SELECT tier FROM members WHERE id = ?`, m.ID).Scan(&m.Tier); err != nil {
+			return m, false, err
+		}
+	}
 	if !lastWS.Valid || lastWS.Int64 != m.Workspace.ID {
 		s.DB.ExecContext(ctx, `UPDATE sessions SET last_ws = ? WHERE token_hash = ?`, m.Workspace.ID, h)
 	}
@@ -227,7 +245,8 @@ func (s *Store) RenameMember(ctx context.Context, memberID int64, name string) e
 }
 
 func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0), m.created_at, m.tier, m.minor FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, coalesce(a.updated_at, 0), m.created_at, m.tier, m.minor,
+		CASE WHEN m.tier IN ('invaller', 'wacht') THEN coalesce(m.invaller_until, '') ELSE '' END, m.invaller_after FROM members m LEFT JOIN member_avatars a ON a.member_id = m.id
 		WHERE m.workspace_id = ? AND m.removed_at IS NULL ORDER BY m.id`, workspaceID)
 	if err != nil {
 		return nil, err
@@ -236,9 +255,12 @@ func (s *Store) Members(ctx context.Context, workspaceID int64) ([]Member, error
 	for rows.Next() {
 		var m Member
 		m.MemberRoles = emptyRoles()
-		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Avatar, &m.Joined, &m.Tier, &m.Minor); err != nil {
+		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Avatar, &m.Joined, &m.Tier, &m.Minor, &m.InvallerUntil, &m.InvallerAfter); err != nil {
 			rows.Close()
 			return nil, err
+		}
+		if m.InvallerUntil == "" {
+			m.InvallerAfter = ""
 		}
 		out = append(out, m)
 	}

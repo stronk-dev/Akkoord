@@ -124,6 +124,7 @@
   "invite.join": "You're invited to <b>{band}</b>{as}. What's your name?",
   "invite.asLid": " as a <b>member</b>",
   "invite.asInvaller": " as a <b>stand-in</b>",
+  "invite.asInvallerUntil": " as a <b>stand-in</b> until {date}",
   "invite.asAanhang": " as <b>entourage</b>",
   "invite.ask": "Ask for access",
   "invite.go": "Join",

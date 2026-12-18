@@ -124,6 +124,7 @@
   "invite.join": "Je bent uitgenodigd voor <b>{band}</b>{as}. Hoe heet je?",
   "invite.asLid": " als <b>lid</b>",
   "invite.asInvaller": " als <b>invaller</b>",
+  "invite.asInvallerUntil": " als <b>invaller</b> tot en met {date}",
   "invite.asAanhang": " als <b>aanhang</b>",
   "invite.ask": "Toegang vragen",
   "invite.go": "Meedoen",

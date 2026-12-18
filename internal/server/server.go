@@ -413,6 +413,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.momentRoutes(mux)     // moment cards (moments.go)
 	s.planRoutes(mux)       // the band's plan and use, asking for another plan (plans.go)
 	s.mailRoutes(mux, limits) // e-mail (mail.go)
+	s.invallerEndRoutes(mux)
 	go s.sweepReclaims()
 
 	return Handler{Handler: securityHeaders(bandPrefix(csrf(mux))), hub: s.streams, jobs: s.jobs, push: s.push}

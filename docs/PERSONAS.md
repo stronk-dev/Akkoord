@@ -129,7 +129,7 @@ journeys per persona (§4), each ending with its exit.
    - She doesn't know which version of a song the band plays.
    - Fee and travel costs are vague.
    - Too many band chats.
-   - On the platform: one more band in the switcher, and she keeps full access long after the gig unless someone lowers her tier.
+   - On the platform: one more band in the switcher, and she keeps full access long after the gig unless someone lowers her tier or gives her an end date.
 4. **Current solutions outside Akkoord.** WhatsApp DM with the leader, a Dropbox link of mp3s, a PDF setlist, a bank transfer.
 5. **What Akkoord offers today.**
    - Invaller tier (DESIGN §10.2): songs with lyrics, setlists, planner, practice, recordings, Overleg except *Alleen leden*. Built: `tiers.go`.
@@ -138,10 +138,10 @@ journeys per persona (§4), each ending with its exit.
    - Trial invite as invaller from a match. Built: `web/src/app/trialinvite.ts`.
    - Pot lines filtered to her own share (`store.PotView`, DESIGN §10.6).
    - Across bands: one account and one agenda (BANDS §16, §17).
+   - An optional end date ("tot en met 14 maart") on the invaller invite or later on her row in Band → Leden. The day after, she is aanhang or oud-lid, as the lid chose. She and the lids get a notice three days before, and a lid can move or remove the date. Built: DESIGN §10.2c, `invallerend.go`.
 6. **How we can improve.**
-   1. An optional end date on an invaller membership ("tot en met 14 maart"), after which she drops to aanhang or leaves, with a notice to both sides.
-   2. A one-screen gig brief for an invaller: set, versions, times, fee line.
-   3. Show her what the band expects (Bandafspraken) on joining, not only on leaving.
+   1. A one-screen gig brief for an invaller: set, versions, times, fee line.
+   2. Show her what the band expects (Bandafspraken) on joining, not only on leaving.
 7. **Entry points.** An invaller invite from a lid, often after Invaller zoeken, a Prikbord reaction, a Muzikantkaart or a jam. Needs an account. If she has none, the invite creates one.
 8. **Rights and limits.**
    - Full musical access, no band management (`lidOnly`).
@@ -153,8 +153,8 @@ journeys per persona (§4), each ending with its exit.
    - Other members: Overleg, planner.
    - Bands looking for a stand-in: invallerlijst.
    - Other musicians: Muzikantkaart, Gesprekken.
-10. **Exit.** As a lid. Overdracht makes her oud-lid of that band only, and her other bands are untouched (BANDS §17). Takes the personal export. Most often the exit never happens and access silently stays.
-11. **Open questions.** Should an invaller membership expire by default after the last gig she was asked for?
+10. **Exit.** As a lid. Overdracht makes her oud-lid of that band only, and her other bands are untouched (BANDS §17). Takes the personal export. With an end date the exit happens by itself: aanhang, or oud-lid through the Overdracht with its defaults. Without one, access stays until a lid lowers her tier.
+11. **Open questions.** Should an invaller membership expire by default after the last gig she was asked for? Today the end date is optional and empty by default.
 
 ### 2.4 Aanhang (fan, partner, friend, groupie)
 
