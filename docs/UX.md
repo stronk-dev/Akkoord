@@ -2948,6 +2948,9 @@ leader's decision, round 2).
   the offline planner copy (§4ab), with one line: "Offline. Te doen en
   Gemist komen terug zodra je verbinding hebt. Je liedjes staan klaar ›".
 
+*Designed next (U54, §4af): the fixed shapes and block order below become
+widgets that a composer picks and orders by urgency per person.*
+
 **One page, chosen per person.** The server builds the page from the
 person's tier in each band and their account roles (`GET /api/me/start`).
 The browser draws it with the shared parts.
@@ -3640,6 +3643,515 @@ what was tapped, whether it was on screen and whether it sat behind a
 menu, plus the arrival's screenshot. It records; it does not judge. It
 fails only when a path that exists breaks. A journey with no path today
 says why.
+
+## 4af. The start page as widgets, chosen per person (U54, designed 19 Dec 2026)
+
+Builds on §4ad (*The start page per role*) and §4ae (tap budgets). The
+questions table of §4ad stays the source of what the page answers. This
+section replaces its fixed block order and its four fixed shapes with
+widgets that a server-side composer picks and orders per person. Until
+U54a lands, §4ad describes what is built.
+
+Band leader, 19 Dec 2026: "Shouldn't that start page be smart? Each role
+has overlap… shouldn't it be modular, with widgets based on role, tier
+and so on? Now it is maybe a bit too barebones."
+
+### What the start page is today
+
+Built in U42, U48 and U50 (`internal/server/start.go`, `web/src/app/today.ts`,
+`tiles.ts`). `GET /api/me/start` returns one *shape* and a fixed set of
+fields. The browser draws them in a fixed order: role lines, the Kop, the
+tiles, *Te doen*, the aanhang channel line, *Afronden*, *Gemist*.
+
+| Shape | When | Tiles, in order | Below the tiles |
+|---|---|---|---|
+| `full` | lid or invaller in at least one band, aanhang nowhere | *Leren voor {gig}* (only with open leerlijst songs) · *Straks* (wide) · *Oefenen* (three names) · *Nieuw om te horen* (rare for a lid) · *Gemist* | *Te doen* (*Voor jou*, then per band, *Beslissen* first) · *Afronden* · *Wat heb ik gemist?* |
+| `mixed` | lid or invaller somewhere and aanhang elsewhere | as `full`, plus *Optredens* for the aanhang band | as `full`, plus the aanhang channel line |
+| `aanhang` | only aanhang | *Optredens* (wide) · *Nieuw om te horen* | *Te doen* (RSVP inline, crew task, Wie betaalde wat) · aanhang channel line |
+| `home` | no band, or oud-lid only | *Erbij komen* (wide) · *Muzikantkaart* · *Afscheid* (oud-lid) | *Te doen* (invaller questions, prikbord replies, contact requests, conversations) |
+| `wacht` | only waiting | the waiting page | — |
+
+Above all shapes: one line each for an admin (Beheer attention) and a
+bemiddelaar (Bemiddeling queue), absent at zero.
+
+**Why it reads as barebones.** From the reach re-measure of 19 Dec
+(wave 11b, `reach.mjs`, screenshots in the private notes):
+- **Half-empty grids.** A lid in a quiet week gets two tiles at 1440:
+  *Straks* and *Gemist*. *Gemist* shows "Niets nieuws" as its large value,
+  so a third of the first screen says nothing. At 390 the *Gemist* tile
+  sits alone at half width.
+- **Few signals.** Every tile is a date, a count or a name. Nothing says
+  whether the gig on Friday is ready, who is coming, which take is new,
+  what the band chat says or how much you owe. The data exists (planner
+  availability, song statuses, crew roles, takes, channels, Wie betaalde
+  wat), but the page only links to it.
+- **Text-only rows.** No play button on a new take, no faces on a gig, no
+  progress bar on a setlist. Only *Leren voor* (U48) acts in place, with
+  its tick boxes, and it is the tile people reached fastest.
+- **Equal weight.** Account chores (*Bewaar je herstelcode*) come first in
+  *Te doen*, above a vote that closes tonight. A gig tomorrow and a quiet
+  week give the same layout; only the Kop sentence changes.
+- **Shapes per account, not per moment.** The shape is chosen once from
+  tiers. Whether something is urgent changes nothing about the order.
+- **Journeys still hidden** although their home is the start page:
+  band chat on a phone (`lid-chat-news`, daily, below the fold),
+  answering availability (`lid-answer`, `two-answer`, weekly, no inline
+  answer), *Afronden* (`lid-wrapup`, 3 taps at 390) and the Bemiddeling
+  queue at 390 (`med-queue`).
+
+### The widget model
+
+The page is a list of **widgets**. Each widget is declared once, in a
+catalogue on the server (`internal/server/startwidgets.go`), with these
+fields:
+
+| Field | Meaning |
+|---|---|
+| `id` | Stable name (`gig`, `week`, `learn`, …). Also the DOM id and the personalisation key. |
+| `audience` | Who may get it: **tier per band** (lid, invaller, aanhang, wacht, oud-lid, none), **roles** (instrument or crew role from *Jij in {band}*, `bemiddelaar`, `admin`, plein moderator), **state** predicates (below) and **device** (`phone`, `desk`, both). |
+| `question` | The row of §4ad's table it answers. A widget without a question is not added. |
+| `scope` | `account` (one instance: money, account, card), `merged` (one instance across bands, with per-band content gates: *Straks*, *Deze week*, takes) or `band` (one instance per band: *Beslissen*, *Klaar voor*). |
+| `urgency` | A function from the data to one of four bands, below. |
+| `base` | The base priority inside a band, 1 (highest) to 9. |
+| `sizes` | The sizes it can draw at: `row`, `card`, `wide`, `lead`. |
+| `column` | `act` (something to do) or `glance` (something to know). Used at 1440. |
+| `empty` | `hide`, or a named empty state with one next action. |
+| `source` | The provider that fills it. |
+| `topics` | The live topics that make it stale. |
+| `tap` | Its target (the §4ad home) and the tap budget that target must meet (§4ae). |
+| `hideable` | Whether a person may hide it. |
+
+**State predicates** (computed once per request, per band):
+`gig_within(n)` (a confirmed gig with you in it within *n* days),
+`event_today`, `has_leerlijst` (open songs), `unread_chat`,
+`open_votes`, `deadline_within(h)`, `availability_open`,
+`uploaded_take_unheard_by_band`, `new_takes`, `crew_task`,
+`money_open`, `storage_over(p)` (lid), `beheer_attention`,
+`bemiddeling_open`, `no_band`, `oud_lid`, `first_visit` (account
+younger than 14 days or *Voor jou* account rows open), `session_today`,
+`wrapup_open`, `card_on`, `plein_joined`, `follow_counts_changed`.
+
+**Urgency bands.** Order is by band first, never by a fine score, so the
+page does not reshuffle on every reload:
+
+| Band | Name | Typical triggers |
+|---|---|---|
+| 1 | **Nu** | a gig or rehearsal today or tomorrow; a deadline within 24 h (vote, RSVP, availability with a date); a running session; the first visit's account rows |
+| 2 | **Binnenkort** | a gig within 7 days; a leerlijst for a gig within 14 days; open availability; decisions without a near deadline; unread band chat |
+| 3 | **Wacht op je** | everything that waits for your action without a date |
+| 4 | **Rustig** | to know or to enjoy: takes, stats, money that is settled, practice ideas, jubilea, quick actions |
+
+**Ordering rule.** Sort by urgency band, then by `base`, then by the
+nearest date, then by catalogue order. The first widget on the page is
+always the most urgent one, at its largest allowed size. A pin (below)
+only reorders inside *Rustig*. Within a band the order is stable between
+reloads while the urgency band does not change.
+
+**Sizes.**
+- `lead`: full width at the top. Only the first widget may use it.
+- `wide`: two columns at 1440, full width at 390.
+- `card`: one column at 1440; full width at 390 (no half-width cards at
+  390: today's lonely *Gemist* tile is the reason).
+- `row`: one *Rij* (§4ad *Shared parts*) inside a titled list.
+
+**Empty behaviour.** The default is `hide`. A widget shows an empty state
+only when its absence would mislead, and then with one action:
+- *Straks* for a lid with nothing planned: "Nog niets gepland ·
+  Beschikbaarheid invullen ›".
+- *Erbij komen* for a person without a band: always shown.
+- *Te doen* when the whole page would otherwise be the Kop alone: "Niets
+  dat op je wacht" moves into the Kop summary, never a box.
+
+*Gemist* at zero hides (today it shows "Niets nieuws" large).
+
+**Data and gates.** The server composes; the browser draws. A provider
+reads through the same gate as the band's own route for that tier
+(`tiers.go`), so a widget can never show more than the page it links to.
+For aanhang a provider never returns lyrics, chords, rehearsals, practice,
+availability of others or *Alleen leden* channels (AGENTS rule 1 holds
+anyway: the start page carries no song text for anyone; titles only).
+
+**The composer.** One function per request:
+1. Read the person: account roles, every band with its tier, the device
+   hint (`?device=phone|desk`, from the browser's width and pointer, not
+   the user agent), personal settings (hidden, pinned).
+2. For each catalogue widget, evaluate `audience` per band. `merged`
+   widgets collect the bands that pass into one instance. Each band's
+   items carry their own tier gate.
+3. Run the providers that passed, concurrently, each with a deadline.
+4. Drop widgets whose provider returned nothing and whose `empty` is
+   `hide`; drop hidden widgets that are not in *Nu*.
+5. Compute urgency, order, choose each widget's size (the first gets
+   `lead` if it has it), assign columns.
+6. Return `{kop, widgets: [{id, size, column, urgency, band?, data}]}`.
+
+**Overlap: one widget, several gates.** A role does not get its own
+widget for a question that others share. Examples:
+
+| Widget | Lid | Invaller | Aanhang | No band |
+|---|---|---|---|---|
+| *Straks* | rehearsals and gigs; *Repetitie voorbereiden* | only events they are in or asked for; gig pack link | public gigs only, with the song count; no rehearsals | jams and scene events they RSVP'd |
+| *Nieuw om te horen* | session takes shared with the band, new since last visit | the same, for their period | takes marked *Voor aanhang* | — |
+| *Kanaal* | unread in the band's channels | the same, minus *Alleen leden* | the *Aanhang* channel | conversations (Gesprekken) |
+| *Geld* | Wie betaalde wat and their Pot lines | the same | Wie betaalde wat | Wie betaalde wat |
+| *Te doen* | everything, *Beslissen* first | without lid-only rows | RSVP, crew task, checks | invaller asks, prikbord replies |
+
+A member of two bands gets one *Straks*, one *Deze week* and one
+*Kanaal*, each mixing both bands under that band's gate; band-scoped
+widgets (*Beslissen*, *Klaar voor*, *Leren voor*) appear once per band
+that has something, each naming the band.
+
+### The catalogue
+
+*State*: **built** exists today; **new** to build; **from Te doen** is a
+row family that today hides inside *Te doen*. *Pri* is `base`.
+
+| id | Name (UI) | Who | Question (§4ad) | Lifts to Nu / Binnenkort when | Sizes | Empty | Taps | Pri | State |
+|---|---|---|---|---|---|---|---|---|---|
+| `beheer` | Beheer | admin | Does the server need me? | Nu: failed backup, disk over 90 %, offline machine; else Wacht | row, card (desk) | hide | 1 → Beheer → Overzicht | 2 | built (line) |
+| `mediation` | Bemiddeling | bemiddelaar | Which requests wait for me? | Nu: an evening within 7 days with gaps; Binnenkort: new answers | row, card | hide | 1 → `/bemiddeling`; *Interesse/Nee* inline | 2 | built (line) |
+| `ready` | Klaar voor {dag}? | lid, invaller with a gig in ≤ 2 days | Am I ready for tomorrow? (personal) | Nu from the day before | lead, wide | hide | 1 → the event | 1 | new |
+| `gig` | Volgend optreden | lid, invaller (gig ≤ 14 days) | Is the band ready for the gig? Who comes? | Nu ≤ 1 day; Binnenkort ≤ 7 days | lead, wide | hide | 1 → the event (gig pack) | 1 | new (from *Straks*) |
+| `straks` | Straks | everyone with a band; no band with RSVPs | When and where next? | Nu: today or tomorrow | lead, wide, card | lid: empty state; others hide | 1 → the event | 2 | built |
+| `week` | Deze week | lid, invaller, two bands | What is on this week in all my bands? | never above Binnenkort | wide, card | hide when ≤ 1 event | 1 → Planner day; *Hele agenda* → Ik → Agenda | 4 | new |
+| `availability` | Kun je? | lid, invaller with open day parts | Who still has to answer? (my part) | Nu: date ≤ 3 days; else Binnenkort | card, row | hide | 1, inline *Ja/Misschien/Nee* | 2 | new (from reach `lid-answer`) |
+| `learn` | Leren voor {gig} | anyone with open leerlijst songs | What should I learn for the gig? | Nu: gig ≤ 3 days; else Binnenkort | lead, wide | hide | 1 tick inline; 2 → Oefenen | 1 | built (U48) |
+| `practise` | Oefen vandaag | lid, invaller | What should I practise? | never; Rustig, raised to Binnenkort when a setlist song for a gig ≤ 7 days has your status *nog niet* | card | hide | **1 → play-along** (the song with *Meespelen* open) | 3 | new (replaces *Oefenen* names) |
+| `decide` | Beslissen | lid | Who wants in? What do we vote on? | Nu: a vote or request deadline ≤ 24 h; else Binnenkort | wide, card, row | hide | 1 inline *Ja/Nee*; 1 → Leden | 2 | from Te doen |
+| `todo` | Te doen | everyone | What waits for me? | per row: deadline ≤ 24 h lifts that row into a Nu strip | wide (list) | Kop says "niets" | 1 → home | 3 | built |
+| `chat` | Kanaal | lid, invaller, aanhang; no band: Gesprekken | Did my band say something? | Binnenkort while unread; Nu when you are @named | card, row | hide | 1 → the channel at the first unread | 3 | from Te doen / channel line |
+| `takes` | Nieuw om te horen | lid, invaller, aanhang | Is there anything new to hear? | Rustig; Binnenkort for a take of a song on your leerlijst | card, wide | hide | **1 play inline** (mini player); 1 → the take | 4 | built (text only) |
+| `mytake` | Jouw opname | uploader | Did the band hear my take? | Rustig | row | hide | 1 → the take | 6 | new |
+| `wrapup` | Afronden | lid, invaller after a session | We just played: what is left? | Binnenkort on the day after a session | card, row | hide | 1 → each task | 3 | built |
+| `missed` | Gemist | lid, invaller | What changed since I was here? | Rustig | card, list | **hide at zero** | 1 → the list in place | 5 | built |
+| `money` | Geld | anyone with Wie betaalde wat | Do I owe anyone? | Wacht: a *Klopt dit?* check; Rustig: a balance | card, row | hide at zero balance and no checks | 1 → Ik → Wie betaalde wat | 5 | from Te doen + Ik tile |
+| `storage` | Opslag | lid | Are we running out of space? | Wacht ≥ 85 %; Nu ≥ 98 % | row, card | hide below 85 % | 1 → Band → Instellingen → Plan en gebruik | 4 | new |
+| `followers` | De bandpagina | lid, band public | What did we release; how many follow us? | Rustig; only when changed this week | card | hide | 1 → Band → Bandpagina → Uitgaven | 7 | new (needs follow counts, DESIGN §7.0.5) |
+| `plein` | Op het prikbord | card on, or a plein joined | Are bands looking for someone like me? | Rustig; Binnenkort for a reply to you | card, row | hide | 1 → Prikbord filtered | 6 | built for no band; new for others |
+| `join` | Erbij komen | no band | How do I get into a band? | always first for no band | lead, wide | always shown | 1 *Code invullen*; 1 → `/aanvragen` | 1 | built |
+| `card` | Muzikantkaart | no band; invaller list | Can others find me? | Rustig | card | hide without a card | 1 → Ik → Muzikantkaart | 5 | built |
+| `afscheid` | Afscheid | oud-lid | What can I take along? | Binnenkort for 30 days | card | hide | 1 → `/afscheid` | 4 | built |
+| `gigs` | Optredens | aanhang | When do they play next? | Nu: today or tomorrow | lead, wide | "Nog geen optreden gepland" | 1 → the event; RSVP inline | 1 | built |
+| `account` | Voor jou | everyone with open account rows | Can I get in on a new phone? | Nu on the first visit (14 days), then Wacht, then Rustig | row, card | hide when done | 1 → Ik → Instellingen → Account | 6 | from Te doen |
+| `quick` | Snel | lid, invaller (phone: *Opnemen* first) | — (shortcuts) | Rustig; on a session day *Opnemen* rises to Binnenkort | row of buttons | never empty | **1** each | 8 | new |
+| `jubilee` | Jubileum | lid, invaller | — | Rustig, only on the day | row | hide | 1 → Band → Overzicht → Kroniek | 9 | new (data: join date, band start) |
+
+**The new widgets in a sentence each.**
+- **Klaar voor {dag}?** Your own checklist for tomorrow, built from what
+  exists: your availability answered, your leerlijst ticked, your crew
+  task, what you bring (*Wat neem je zelf mee*), call time and the
+  address. Each line has a tick or a link; when all is green it says
+  "Je bent er klaar voor" and the mascot nods. Personal; the band's
+  readiness lives on *Volgend optreden*.
+- **Volgend optreden.** Countdown ("over 3 dagen", "morgen 20:30, om
+  19:00 aanwezig"), the place, the setlist with a readiness bar from the
+  song statuses (§4ad C6: statuses, availability, open crew roles), the
+  faces of who is coming with "4 ja · 1 open", and the gig pack link.
+- **Deze week.** A seven-day strip, one column per day, a dot per event in
+  the band's colour, today marked. Two bands in one glance.
+- **Kun je?** Open day parts with a date, inline *Ja / Misschien / Nee*
+  with the planner's availability call; the row disappears when answered.
+- **Oefen vandaag.** One song, why ("staat vrijdag op de setlijst; jij:
+  nog niet"), and one *Meespelen* button that opens the play-along on that
+  song. Two more names under it. The choice is deterministic: open
+  leerlijst song for the nearest gig, then a setlist song of a gig within
+  7 days with your status below *kan ik*, then the werklijst's next item.
+- **Nieuw om te horen** gains a play button per take, playing in the
+  shared mini player without leaving the page.
+- **Kanaal** shows the channel name, the unread count, and the last
+  sender with the first line of their message (signed-in, same gate as
+  the channel). Push and e-mail keep their rule: no chat text.
+- **Opslag** appears only near the limit: "De Wolven gebruikt 18,6 van
+  20 GB".
+- **Jubileum** uses only data that exists: "Vandaag 3 jaar in De Wolven"
+  (the membership row's `created_at`) and the band's own start date. No birthdays: Akkoord
+  does not ask for one.
+- **Snel.** Up to four buttons: *Opnemen* (phone), *Liedje toevoegen*,
+  *Beschikbaarheid*, *Code invullen* (no band). Each is one tap.
+
+### Personalisation
+
+**Recommended: hide and pin, per account, no learning.**
+- Each hideable widget has a quiet menu (⋯): *Verbergen* and *Bovenaan
+  vastzetten*. Hidden widgets are listed at the page foot ("2 verborgen ·
+  Tonen") so nothing is lost.
+- A hidden widget still appears when it reaches **Nu** (a gig tomorrow,
+  a vote that closes tonight), with one line "Je had dit verborgen;
+  het is nu dringend". *Te doen*, *Beslissen*, *Klaar voor*, *Erbij
+  komen*, *Beheer* and *Bemiddeling* cannot be hidden.
+- A pin only orders inside *Rustig*. Nothing a person sets can push an
+  urgent item down.
+- Stored per account in the synced settings (`/api/me/settings`, as the
+  display settings), so the phone and the laptop agree. The device hint
+  already handles what differs per device (sizes, *Opnemen* first on a
+  phone).
+- **No drag to reorder.** It fights the urgency order and is hard on a
+  phone.
+- **No learning from use.** A page that rearranges itself from taps
+  breaks muscle memory (the most common complaint about adaptive
+  launchers), needs click tracking that Akkoord does not keep, and has
+  too little data per band to learn from (a handful of people, a few
+  visits a week). The urgency bands give the "smart" part from facts the
+  person can see ("morgen optreden"), so the reason for an order is
+  always readable.
+
+### Layout
+
+**390: one column**, in composer order. Lead first, then a *Nu strip* of
+up to two urgent rows, then everything else in order. No half-width
+tiles. Lists show three rows and *Alles tonen*.
+
+**1440: two columns** inside the existing 1080 max width. The left column
+(`act`, 2/3) holds the lead, the Nu strip, *Te doen*, *Beslissen*, *Kun
+je?*, *Afronden*, *Gemist*. The right column (`glance`, 1/3) holds *Deze
+week*, *Kanaal*, *Nieuw om te horen*, *Oefen vandaag*, *Geld*, *Opslag*,
+*De bandpagina*, *Snel*. A glance widget in *Nu* moves to the left column
+top. The lead spans both columns only when it is `lead`-sized. At 820
+the right column folds under the left.
+
+#### Lid, gig tomorrow
+
+```text
+1440
+┌ Vandaag ─────────────────────────────────────────────────────────────────────────────────┐
+│ [VR 19] Vandaag · De Wolven                                              [mascot, look] │
+│ Morgen 20:30 speel je met De Wolven in Café De Ruif. Drie dingen wachten op je.          │
+│ ┌ Klaar voor morgen? ───────────────────────────────────────────────────────────────────┐│
+│ │ ✓ Beschikbaar  ✓ 12 van 12 liedjes  ☐ Taak: geluid  ☐ Neem mee: versterker            ││
+│ │ Om 19:00 aanwezig · Café De Ruif, Kade 4 · Route ›                    Naar het optreden ›││
+│ └───────────────────────────────────────────────────────────────────────────────────────┘│
+│ ⚖ Stem: setlijst "Winter" vastzetten · sluit vanavond 22:00         [Ja] [Nee]           │
+│ ┌ Volgend optreden · morgen ──────────────────────┐ ┌ Deze week ──────────────────────┐ │
+│ │ Café De Ruif · 20:30 · 14 liedjes               │ │ za zo ma di wo do vr            │ │
+│ │ Setlijst ████████████░░ 12 klaar · 2 nog niet   │ │ ●     ●        ●  ●             │ │
+│ │ (SV)(JB)(AK)(MR) 4 ja · 1 open · geluid: open   │ └─────────────────────────────── › ┘ │
+│ │ Gig pack ›                                      │ ┌ Kanaal · 3 nieuw ───────────────┐ │
+│ └─────────────────────────────────────────────────┘ │ Algemeen · Sanne: "Wie neemt…"  │ │
+│ ┌ Te doen · 2 ────────────────────────────────────┐ └─────────────────────────────── › ┘ │
+│ │ De Wolven · Beslissen                           │ ┌ Oefen vandaag ──────────────────┐ │
+│ │  Aanvraag: Lot wil erbij                      › │ │ Avondrood · jij: nog niet       │ │
+│ │ Voor jou                                        │ │ [▶ Meespelen]                   │ │
+│ │  Klopt dit? Pizza · € 8,00                    › │ └─────────────────────────────────┘ │
+│ └─────────────────────────────────────────────────┘ ┌ Snel ───────────────────────────┐ │
+│                                                     │ [Liedje toevoegen] [Beschikb.]  │ │
+│                                                     └─────────────────────────────────┘ │
+└──────────────────────────────────────────────────────────────────────────────────────────┘
+
+390
+┌──────────────────────────────┐
+│ [VR 19] Vandaag      [masc.] │
+│ Morgen 20:30 in Café De Ruif.│
+│ ┌ Klaar voor morgen? ──────┐ │
+│ │ ✓ beschikbaar ✓ 12/12    │ │
+│ │ ☐ taak: geluid           │ │
+│ │ ☐ neem mee: versterker   │ │
+│ │ 19:00 aanwezig · Route › │ │
+│ └──────────────────────────┘ │
+│ ⚖ Stem "Winter" · 22:00      │
+│   [Ja] [Nee]                 │
+│ ┌ Volgend optreden ────────┐ │
+│ │ morgen · 14 liedjes      │ │
+│ │ ██████████░░ 12 klaar    │ │
+│ │ (SV)(JB)(AK) 4 ja·1 open │ │
+│ └──────────────────────── › │
+│ Te doen · 2                › │
+│ ┌ Kanaal · 3 nieuw ────────┐ │
+│ │ Sanne: "Wie neemt…"      │ │
+│ └──────────────────────── › │
+└──────────────────────────────┘
+```
+
+#### Lid, quiet week
+
+```text
+1440
+┌ Vandaag ─────────────────────────────────────────────────────────────────────────────────┐
+│ [DI 15] Vandaag · De Wolven                                               [mascot, nod] │
+│ Niets dat op je wacht. Volgende keer: za 19 dec, repetitie.                              │
+│ ┌ Straks · za 19 dec · 19:30 ─────────────────────┐ ┌ Deze week ──────────────────────┐ │
+│ │ repetitie · Studio aan de gracht                │ │ di wo do vr za zo ma            │ │
+│ │ Daarna: vr 25 dec optreden · Café De Ruif       │ │             ●                   │ │
+│ │ [Repetitie voorbereiden]          Hele agenda › │ └─────────────────────────────── › ┘ │
+│ └─────────────────────────────────────────────────┘ ┌ Nieuw om te horen ──────────────┐ │
+│ ┌ Kun je? ────────────────────────────────────────┐ │ ▶ Zwerver (take 3) · 4:12       │ │
+│ │ za 9 jan · middag   [Ja] [Misschien] [Nee]      │ │ ▶ Avondrood (live)              │ │
+│ └─────────────────────────────────────────────────┘ └─────────────────────────────────┘ │
+│ ┌ Oefen vandaag ──────────────────────────────────┐ ┌ Geld ───────────────────────────┐ │
+│ │ Hotel Zuid · werklijst: brug                    │ │ Je krijgt € 12,00 van Sanne     │ │
+│ │ [▶ Meespelen]   ook: Zwerver · intro            │ └─────────────────────────────── › ┘ │
+│ └─────────────────────────────────────────────────┘ ┌ Snel ───────────────────────────┐ │
+│ ┌ Gemist · 4 nieuw ───────────────────────────────┐ │ [Liedje toevoegen] [Beschikb.]  │ │
+│ │ Avondrood · Jouw partij · bas                 › │ └─────────────────────────────────┘ │
+│ │ Zwerver · Toegevoegd aan het repertoire       › │                                     │
+│ └─────────────────────────────────────────────────┘                                     │
+└──────────────────────────────────────────────────────────────────────────────────────────┘
+
+390
+┌──────────────────────────────┐
+│ [DI 15] Vandaag     [masc.]  │
+│ Niets dat op je wacht.       │
+│ ┌ Straks · za 19 · 19:30 ──┐ │
+│ │ repetitie · Studio       │ │
+│ │ daarna: vr 25 optreden   │ │
+│ └──────────────────────── › │
+│ ┌ Kun je? za 9 jan middag ─┐ │
+│ │ [Ja] [Misschien] [Nee]   │ │
+│ └──────────────────────────┘ │
+│ ┌ Oefen vandaag ───────────┐ │
+│ │ Hotel Zuid [▶ Meespelen] │ │
+│ └──────────────────────────┘ │
+│ ┌ Nieuw om te horen ───────┐ │
+│ │ ▶ Zwerver · ▶ Avondrood  │ │
+│ └──────────────────────────┘ │
+│ Gemist · 4 nieuw           › │
+└──────────────────────────────┘
+```
+
+#### Invaller (gig in 5 days, leerlijst open)
+
+```text
+1440
+┌ Vandaag ─────────────────────────────────────────────────────────────────────────────────┐
+│ [DO 19] Vandaag · Invaller in De Wolven t/m 31 dec, daarna aanhang                       │
+│ Over 5 dagen speel je mee. Nog 2 liedjes te leren.                                       │
+│ ┌ Leren voor do 24 dec · 0 van 2 ────────────────────────────────────────────────────────┐│
+│ │ ☐ Zomerregen        [▶ Referentie] [Reeks]    ☐ Nachtbus naar huis  [▶] [Reeks]        ││
+│ └───────────────────────────────────────────────────────────────────────────── Oefenen › ┘│
+│ ┌ Volgend optreden · do 24 dec ───────────────────┐ ┌ Deze week ──────────────────────┐ │
+│ │ De Werf · 20:30 · om 19:00 · 12 liedjes         │ │ ●  ·  ●  ·  ·  ●  ·             │ │
+│ │ Gig pack ›                                      │ └─────────────────────────────────┘ │
+│ └─────────────────────────────────────────────────┘ ┌ Kanaal · 1 nieuw ───────────────┐ │
+│ ┌ Kun je? za 21 dec repetitie [Ja][Mis.][Nee] ────┐ │ Algemeen · Bram: "Tot zaterdag" │ │
+│ └─────────────────────────────────────────────────┘ └─────────────────────────────────┘ │
+└──────────────────────────────────────────────────────────────────────────────────────────┘
+
+390: Leren voor (lead) · Volgend optreden · Kun je? · Kanaal · Deze week
+```
+
+#### Aanhang
+
+```text
+1440
+┌ Vandaag ─────────────────────────────────────────────────────────────────────────────────┐
+│ [DO 19] Vandaag · Aanhang van De Wolven                                    [mascot, wave]│
+│ Morgen speelt De Wolven in Café De Ruif. Kom je?                                         │
+│ ┌ Optredens · morgen 21:30 ─────────────────────────────────────────────────────────────┐│
+│ │ Café De Ruif · 14 liedjes · Kom je? [Ja, ik kom] [Nee]    Daarna: za 11 jan · Het Huis ││
+│ └───────────────────────────────────────────────────────────────────────── Alle optredens›┘│
+│ ┌ Nieuw om te horen ──────────────────────────────┐ ┌ Kanaal Aanhang · 3 nieuw ───────┐ │
+│ │ ▶ Avondrood (live) · 4:40                       │ │ Sanne: "Morgen deuren om 21:00" │ │
+│ │ ▶ Zwerver · 3:55                                │ └─────────────────────────────── › ┘ │
+│ └─────────────────────────────────────────────────┘ ┌ Te doen ────────────────────────┐ │
+│                                                     │ Je taak: merchandise · vr 20  › │ │
+│                                                     └─────────────────────────────────┘ │
+└──────────────────────────────────────────────────────────────────────────────────────────┘
+
+390: Optredens (lead, RSVP inline) · Te doen · Nieuw om te horen · Kanaal Aanhang
+```
+
+No lyrics, rehearsals, practice, readiness or other members' answers, in
+any widget.
+
+#### No band
+
+```text
+1440
+┌ Vandaag ─────────────────────────────────────────────────────────────────────────────────┐
+│ [DO 19] Vandaag · Je zit nu in geen band                                   [mascot, look]│
+│ Met een code kom je erbij, of vraag een band aan. Twee muzikanten reageerden op je.      │
+│ ┌ Erbij komen ──────────────────────────────────────────────────────────────────────────┐│
+│ │ [Code invullen] [Band aanvragen]     Prikbord: 4 bands zoeken een bassist ›           ││
+│ └───────────────────────────────────────────────────────────────────────────────────────┘│
+│ ┌ Te doen ────────────────────────────────────────┐ ┌ Muzikantkaart ──────────────────┐ │
+│ │ Koperkapel vraagt: invallen za 11 jan (bas)?  › │ │ Zichtbaar · bas · Utrecht       │ │
+│ │ 2 reacties op je Beschikbaar                  › │ └─────────────────────────────── › ┘ │
+│ └─────────────────────────────────────────────────┘ ┌ Gesprekken · 1 nieuw ───────────┐ │
+│                                                     │ Sanne                         › │ │
+│                                                     └─────────────────────────────────┘ │
+│                                                     ┌ Afscheid · De Wolven ───────────┐ │
+│                                                     │ Je afscheidsmap               › │ │
+│                                                     └─────────────────────────────────┘ │
+└──────────────────────────────────────────────────────────────────────────────────────────┘
+
+390: Erbij komen (lead) · Te doen · Gesprekken · Muzikantkaart · Afscheid
+```
+
+#### Two bands (lid in De Wolven, invaller in Koperkapel)
+
+```text
+1440
+┌ Vandaag ─────────────────────────────────────────────────────────────────────────────────┐
+│ [DO 19] Vandaag · De Wolven en Koperkapel                                                │
+│ Morgen 21:30 speel je met De Wolven. Vier dingen wachten op je.                          │
+│ ┌ Klaar voor morgen? · De Wolven ───────────────────────────────────────────────────────┐│
+│ │ ✓ Beschikbaar ✓ 14 van 14 ☐ Neem mee: versterker · Om 20:30 aanwezig                  ││
+│ └───────────────────────────────────────────────────────────────────────────────────────┘│
+│ ┌ Leren voor za 11 jan · Koperkapel · 1 van 3 ────┐ ┌ Deze week ──────────────────────┐ │
+│ │ ☐ Blauwe uur  ☐ Haven                           │ │ ● De Wolven  ● Koperkapel       │ │
+│ └─────────────────────────────────────────────────┘ │ do vr za zo ma di wo            │ │
+│ ┌ Te doen ────────────────────────────────────────┐ │    ●     ●        ●             │ │
+│ │ De Wolven · Beslissen                           │ └─────────────────────────────────┘ │
+│ │  Stem: "Winter" · sluit vr 12:00   [Ja] [Nee]   │ ┌ Kanaal ─────────────────────────┐ │
+│ │ Koperkapel                                      │ │ De Wolven · 3  Koperkapel · 1   │ │
+│ │  Spullen: monitor terug · za   (wisselt band) › │ └─────────────────────────────────┘ │
+│ └─────────────────────────────────────────────────┘                                     │
+└──────────────────────────────────────────────────────────────────────────────────────────┘
+
+390: Klaar voor (lead) · Te doen (Nu row first) · Leren voor · Deze week · Kanaal
+```
+
+### Performance
+
+- **One request.** The page stays one `GET /api/me/start`. The response
+  becomes `{kop, widgets[]}`; the browser draws widgets by id.
+- **The sub-request problem.** Today `start.go` asks the band's own routes
+  in process (`s.sub`): about ten account routes plus about fifteen per
+  band, so a member of two bands costs about forty internal requests,
+  each with its own auth, gate check and JSON round trip, run one after
+  another. Widgets would add more.
+  - Run providers concurrently (bounded, e.g. four at a time; SQLite in
+    WAL reads in parallel).
+  - Replace sub-requests with direct store calls one provider at a time,
+    behind one gate helper that asks `tiers.go` whether the tier may call
+    the route the widget links to. A Go test per provider compares its
+    output with the old sub-request for each tier, so gates cannot drift.
+  - Skip a provider whose audience fails before any query runs (an
+    aanhang never pays for *Beslissen*).
+  - A provider has a deadline (300 ms). A late widget returns
+    `{id, pending: true}` and the browser fetches
+    `GET /api/me/start?only={id}` once.
+- **Caching.** No shared cache: every response is personal. The server
+  keeps the last composed result per account for 15 s, keyed on the
+  per-band live version counters, so a burst of reloads costs one compose.
+  The response carries an ETag; an unchanged page is a 304. The device
+  keeps the last response for offline (§4ab), shown with "Bijgewerkt om
+  14:02"; it holds titles and counts, never lyrics.
+- **Live updates.** Each widget declares its `topics`. A live event
+  refetches only the widgets it touches (`?only=chat,takes`) and patches
+  them in place. Order changes only when a widget enters or leaves *Nu*;
+  then it moves with a short transition and an `aria-live="polite"`
+  line. Never while focus is inside the page's fields (as today), and at
+  most once per 5 s.
+
+### Inspiration
+
+| Source | Take | Avoid |
+|---|---|---|
+| iOS widgets and Smart Stack | fixed sizes (small, medium, large) that a widget declares; relevance by time of day and by event | silent rotation and unexplained "intelligence": our order follows visible facts |
+| Linear, *My Issues* | the page is about you; grouped by state; inline actions | dense, context-free lists |
+| GitHub dashboard | a left column to act, a right column to glance at | the activity firehose: the bell is that place |
+| Notion home | a few fixed modules (*Upcoming*, *Recently visited*), each hideable | a blank canvas to build yourself |
+| Strava feed | warmth about progress (ticks, "klaar voor"), small celebrations | leaderboards, comparison between members, endless feed, engagement bait |
+
+### Build split
+
+See the private notes (`notes/queue/product/U54-start-widgets.md`) for the
+items, their e2e and the band leader's choices. In short: U54a the
+composer with today's widgets (no new data), U54b the gig widgets, U54c
+inline answers and play, U54d practise and quick actions, U54e money,
+storage, followers, jubilee, U54f hide and pin, U54g performance and
+partial live refresh. U54g lands right after U54a, before the widgets
+multiply. Each item has its own browser test.
 
 ## 4k. Over Akkoord, Onze afspraken, Wat is nieuw and the bars (built Dec 2026)
 
