@@ -119,9 +119,11 @@ const JOBS = {
   // A home without a band: Niet meer volgen, oud-lid home, Aanhang worden (PERSONAS §2.4–2.6).
   thuis:          { est: 60,  setup: c => [c.newBand('Thuisband'), c.direct(1), c.direct(1), c.newBand('Buurband')] },
   lineup:         { est: 90,  setup: c => [c.newBand('Lijnband'), c.direct(1), c.direct(1), c.direct(1)] },
-  // In memoriam, deletion for next of kin (Anna becomes admin by the CLI) and the farewell in Account verwijderen.
   // Band opheffen: lids agree, the 30 days, the wipe (sqlite3 moves the date); a second band shares a space.
   bandclose:      { est: 110, setup: c => [c.newBand('Wolven'), c.direct(1), c.direct(1), c.direct(1), c.newBand('Vossen'), c.db] },
+  // Long-unused accounts in Beheer (Anna becomes admin by the CLI; sessions aged with sqlite3).
+  inactive:       { est: 30,  setup: c => [c.newBand('Wolven'), c.direct(1), c.direct(1), c.bin, c.db] },
+  // In memoriam, deletion for next of kin (Anna becomes admin by the CLI) and the farewell in Account verwijderen.
   memoriam:       { est: 45,  setup: c => [c.newBand('Wolven'), c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] },
   tracks:         { est: 40,  setup: c => [c.newBand('Sporenband'), c.newBand('Buurband')] },
   performance:    { est: 21,  setup: c => [c.newBand('Timingband'), c.direct(1)] },

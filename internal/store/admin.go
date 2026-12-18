@@ -104,11 +104,14 @@ type Config struct {
 	ReleaseCovers bool             `json:"release_covers"` // covers may reach beyond the band's aanhang (releases.go)
 	DefaultPlan   string           `json:"default_plan"`   // the plan new bands get (plans.go)
 	GraceDays     int              `json:"plan_grace_days"`
+	// Months without use before an account is listed under Lang niet
+	// gebruikt (inactive.go).
+	InactiveMonths int `json:"inactive_months"`
 }
 
 func (s *Store) Config(ctx context.Context) Config {
 	c := Config{Pauses: map[string]Pause{}, Access: s.Access(ctx), BandsPerWeek: s.BandsPerWeek(ctx), PowBits: s.PowBits(ctx), Push: !s.PushOff(ctx), PublicAgenda: !s.PublicAgendaOff(ctx), ReleaseCovers: s.ReleaseCoversOn(ctx),
-		DefaultPlan: s.DefaultPlan(ctx), GraceDays: s.PlanGraceDays(ctx)}
+		DefaultPlan: s.DefaultPlan(ctx), GraceDays: s.PlanGraceDays(ctx), InactiveMonths: s.InactiveMonths(ctx)}
 	for _, p := range Pauses {
 		on, msg := s.Paused(ctx, p)
 		c.Pauses[p] = Pause{On: on, Message: msg}
@@ -382,6 +385,9 @@ type AccountInfo struct {
 	// The confirmed e-mail address, for sign-in support (band leader's
 	// decision, 18 Dec 2026); only in the paged Beheer list.
 	Email string `json:"email,omitempty"`
+	// Bands where this is the last lid, only in the Lang niet gebruikt
+	// list: deleting the account makes them read-only (inactive.go).
+	LastLid []string `json:"last_lid,omitempty"`
 }
 
 // Accounts finds accounts by a member name, band name or username (all

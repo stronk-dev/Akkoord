@@ -5,6 +5,7 @@ import (
 	"html"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -22,6 +23,10 @@ var policyTitles = map[string]string{
 	"cookies":    "Cookies en opslag",
 }
 
+
+// inactiveToken in a policy text shows the Lang niet gebruikt threshold
+// in months (store/inactive.go), so the privacy text follows the setting.
+const inactiveToken = "{{maanden}}"
 
 func policyTemplate(key string) string {
 	switch key {
@@ -46,6 +51,7 @@ Akkoord is vrije software (publiek domein). Deze server is van de beheerder, nie
 - **Je beschikbaarheid in de planner**: om repetities en optredens te plannen. Grondslag: de overeenkomst.
 - **Inloggegevens**: een gebruikersnaam, een hash van je wachtwoord (argon2id, nooit het wachtwoord zelf), passkeys (alleen de publieke sleutel) en een hash van je herstelcode. Bewaard tot je ze weghaalt of je account verwijdert.
 - **Leeftijdsverklaring**: dat je hebt aangevinkt 16 jaar of ouder te zijn, met de datum. Geen geboortedatum. Grondslag: de overeenkomst. Bewaard zolang je account bestaat.
+- **Accounts die lang niet gebruikt zijn**: niets verdwijnt vanzelf. Is een account {{maanden}} maanden niet gebruikt (geen bezoek en geen inlog), dan ziet de beheerder het in een lijst en beslist per account of het weg kan. Verwijderen gaat net als *Account verwijderen*: wat je voor een band maakte blijft bij die band, onder je naam.
 - **Apparaten**: een sessiecookie en een grove omschrijving van je apparaat (zoals "Firefox · Macintosh"), voor *Mijn apparaten*. Bewaard tot je uitlogt, of 400 dagen na je laatste bezoek.
 - **Meldingen op je apparaat** (alleen als je ze aanzet): het adres dat je browser ons geeft om meldingen te bezorgen, met de sleutels om ze te versleutelen, en welke soorten je wilt. Per apparaat; weg als je het uitzet, uitlogt of je account verwijdert.
 - **E-mailadres** (alleen als je het zelf toevoegt): voor de meldingen per mail die je kiest, het weekoverzicht als je dat aanzet, beveiligingsmeldingen over je account en een herstellink als je je apparaat kwijt bent. De beheerder van deze server kan het zien, voor hulp bij inloggen; je bandleden niet. Een niet bevestigd adres is na een dag weg; een bevestigd adres tot je het verwijdert of je account verwijdert. [[haal deze regel weg als je e-mail niet gebruikt]]
@@ -197,6 +203,9 @@ func (s *server) policyPage(key string) http.HandlerFunc {
 		if text == "" {
 			text, stamp = policyTemplate(key), "Dit is het standaardsjabloon van Akkoord; de beheerder van deze server heeft het nog niet aangepast."
 		}
+		// The Lang niet gebruikt threshold (Beheer → Mensen), also in the
+		// operator's own text while it keeps the {{maanden}} fill-in.
+		text = strings.ReplaceAll(text, inactiveToken, strconv.Itoa(s.st.InactiveMonths(r.Context())))
 		var nav strings.Builder
 		for _, k := range []string{"privacy", "huisregels", "cookies"} {
 			if k == key {

@@ -900,3 +900,16 @@ internal/server/push.go         bandclose notify
 web/src/app/talkview.ts         bandclose
 web/src/app/destinations.ts     bandclose
 internal/db/db.go               bandclose
+# ---- Long-unused accounts in Beheer (U17) ----
+internal/store/inactive.go      inactive admin
+internal/server/inactive_test.go NONE
+internal/store/inactive_test.go NONE
+cmd/akkoord/inactive_test.go   NONE
+internal/server/memoriam.go     inactive
+internal/server/policy.go       inactive
+internal/server/admin.go        inactive
+internal/store/admin.go         inactive
+internal/store/admin_pages.go   inactive
+internal/store/datarights.go    inactive
+web/src/app/beheer.ts           inactive
+test/e2e/inactive.mjs           SELF
