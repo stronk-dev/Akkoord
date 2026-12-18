@@ -25,6 +25,7 @@ import { drawPeaks, loadOverview, onPeaks } from './recpeaks.ts';
 import { nightKey } from './mediapure.ts';
 import { studioOpen } from './recstudio.ts';
 import { volHtml } from './listen.ts';
+import { audioClickSlot } from './audioClick.ts';
 import { pitchSlot } from './pitch.ts';
 import { speedPicker } from './speed.ts';
 import { waveGestures, waveHint } from './wavegesture.ts';
@@ -119,7 +120,7 @@ function loopButtons(l: Line) {
 // changes, updating the available rates and the loop label in place.
 function audioOptions(line?: Line) {
   return speedPicker(line ? 'npRate' : 'dkRate', line ? P.playSpeed() : 1)
-    + pitchSlot() + (line ? loopButtons(line) : '<span id="dkAB"></span>');
+    + pitchSlot() + audioClickSlot() + (line ? loopButtons(line) : '<span id="dkAB"></span>');
 }
 
 /** Both modes use the same direct children of #recNow. Recording state
@@ -242,6 +243,12 @@ export function mountAlong(folded:boolean) {
       <div class="dk-row dk-tr">
         <button class="sm" id="dkCount" data-a="count" data-tip="Eén maat aftellen voor het begint">Aftellen</button>
         <span class="dk-grp" data-tip="Tempo en maatsoort"><button class="sm" data-a="slower" aria-label="Langzamer">−</button><b id="dkBpm"></b><span class="small">bpm <span id="dkMeter"></span></span><button class="sm" data-a="faster" aria-label="Sneller">+</button><button class="sm" data-a="tap" data-tip="Tik een paar keer mee in de maat">Tik</button></span>
+        <span id="dkTempoActions" class="dk-grp">
+          <span id="dkTempoFrom" class="small"></span>
+          <button class="sm" data-a="tempo-reset" hidden>Herstel</button>
+          <button class="sm" data-a="tempo-save" hidden>Als liedtempo bewaren…</button>
+          <button class="sm" data-a="tempo-forget" hidden>Concept weg</button>
+        </span>
         <span class="dk-klik"><span class="vc-l" aria-hidden="true">Klik</span><input type="range" id="dkVol" min="0" max="1" step="0.05" aria-label="Volume van de klik" data-tip="Volume van de klik (de metronoom en het aftellen)"></span>
       </div>
       <label id="dkPartLabel" hidden>Partijen <select id="dkTakePart">${Object.entries(PRESETS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('')}</select></label>
@@ -751,6 +758,7 @@ body>#recNow.np-along .np-time{justify-content:space-between}
 .np-along .dk-time{font-variant-numeric:tabular-nums}
 .np-along .dk-sec{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--accent-text)}
 .np-along .dk-grp,.np-along .dk-klik{display:inline-flex;align-items:center;gap:4px}
+.np-along #dkTempoActions{flex-wrap:wrap;max-width:100%}
 .np-along .dk-grp b{min-width:2em;text-align:center;font-variant-numeric:tabular-nums}
 .np-along .dk-grp button{min-width:36px;padding:0 6px}
 .np-along .dk-tr{border-top:1px solid var(--line);padding-top:10px;justify-content:space-between}

@@ -119,3 +119,33 @@ test('Scherm shares the opening column with two of four cycles even when the ver
   changed[1].lines[6] = {kind: 'pair', chords: 'G7 C', lyric: 'De trein gaat naar huis'};
   assert.equal(stageFit(changed, wide, opts, false).blocks.filter(b => b.seq === 1).length, 1);
 });
+
+test('print continues an oversized unbroken verse without blank or clipped pages', () => {
+  for (const lines of [45, 60, 92]) {
+    const s = { ...verse(lines), at: 7 };
+    const f = paperFit([s], a4(), PRINT);
+    assert.equal(f.placed[0].page, 0, 'put music under the title');
+    assert.equal(f.over, f.pages > PRINT.maxPages!);
+    assert.deepEqual(f.blocks.flatMap(b => b.keys!), lineKeys(s.lines));
+    assert.deepEqual(f.blocks.flatMap(b => b.section.lines), s.lines);
+    assert.deepEqual(f.blocks.filter(b => b.at !== undefined).map(b => b.at), [7]);
+    for (const p of f.placed) {
+      const row = f.font * PRINT.lineHeight;
+      const bottom = a4().margin + (p.page ? 0 : stageHeader(a4(), row)) + (p.y + f.blocks[p.block].rows) * row;
+      assert.ok(bottom <= a4().height - a4().margin + .01, 'last line fits above the footer');
+    }
+  }
+});
+
+test('a run of adjacent tab staves breaks only between complete tunings', () => {
+  const song = parseSong('[Solo]\n' + Array.from('eBGDAE'.repeat(16), s => s + '|' + '--3--5----7-'.repeat(6) + '|').join('\n'));
+  const paper = paperFit(song.sections, a4(), PRINT);
+  const stage = stageFit(song.sections, wide, opts, false);
+  assert.ok(paper.flow && [...paper.flow.values()].flat().every(p => p.scale * paper.font >= PRINT.minFont),
+    'use the second sheet before shrinking tab digits below the print minimum');
+  for (const f of [paper, stage]) {
+    assert.ok(!f.over && f.split);
+    assert.equal(f.blocks.flatMap(b => b.section.lines).length, 96);
+    for (const b of f.blocks) assert.equal(b.section.lines.length % 6, 0);
+  }
+});

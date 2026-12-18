@@ -1,0 +1,94 @@
+// Same chart, different slots. Personal taps must never silently edit either.
+import {page, check, finish, sleep} from './cdp.mjs';
+const [base,invite]=process.argv.slice(2);
+const shots=process.env.E2E_SHOTS;
+try {
+  const p=await page(base);
+  const post=(path,j)=>p.ev(`const r=await fetch('/api/${path}',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:${JSON.stringify(JSON.stringify(j))}});if(!r.ok)throw Error('fixture '+r.status);return r.json()`);
+  await p.join(invite,'Jip');
+  const body='Title: Pendel\nTempo: 92\nTime: 4/4\n\n[Intro]\nC G\n';
+  const {id:song}=await post('songs',{body});
+  const unknown=await post('songs',{body:'Title: Wind\n\n[Intro]\nG D\n'});
+  const set=await post('setlists',{name:'Op en neer',items:[{song,bpm:92},{song},{break:true,note:'Water'},{song},{song:unknown.id}]});
+  const path='/setlijsten/'+set.id;
+  const slot=i=>`#lItems [data-i="${i}"] .slotTempo`;
+  const edit=async (i,v)=>{
+    await p.click(slot(i));
+    await p.type('.dlg input[name=v]',v);
+    await p.click('.dlg .pri');
+  };
+  await p.go(path);
+  check(await p.until(`return document.querySelector('${slot(1)}')?.textContent==='92 bpm'`),'slot inherits the song');
+  check(await p.text(slot(4))==='– bpm','unknown is never saved as 100');
+  await edit(1,'118');
+  check(await p.until(`return (await(await fetch('/api/setlists/${set.id}')).json()).items[1].bpm===118`),'only the repeat gets the override');
+  for(const w of [390,1440]){
+    await p.size(w,w===390?844:900); await sleep(220);
+    check(await p.ev(`const el=document.querySelector('${slot(1)}'),b=el.getBoundingClientRect();return b.width>0&&b.right<=innerWidth+1&&b.left>=0&&document.documentElement.scrollWidth<=innerWidth+1`),'tempo control fits '+w);
+    if(shots)await p.shot(shots+'/tempo-set-'+w+'.png');
+  }
+  await p.go(path);
+  check(await p.until(`return document.querySelector('${slot(1)}')?.textContent==='Set · 118 bpm' && document.querySelector('${slot(3)}')?.textContent==='92 bpm'`),'reopening restores separate tempos');
+  await p.click('#lMain [data-a=playall]');
+  await p.until("return !stage.hidden && stage.textContent.includes('92 bpm')");
+  await p.click('#stagePlayAlong');
+  const act=a=>p.click('#dkTools [data-a='+a+']');
+  const bpm=n=>p.until(`return document.getElementById('dkBpm')?.textContent==='${n}'`,2500);
+  const next=async()=>{await p.ev("stage.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))");await sleep(250)};
+  check(await bpm(92),'Podium inherits the first slot');
+  await act('faster');
+  await p.size(1180,800);await sleep(250);
+  check(await bpm(93)&&await p.ev("return document.querySelector('#dkTools [data-a=tempo-save]').hidden"),'local adjustment survives a repaint and cannot edit the chart from a set');
+  await next();
+  check(await bpm(118)&&await p.ev("return stage.textContent.includes('118 bpm')"),'adjacent repeat resets personal tempo');
+  await next();
+  check(await bpm('–')&&await p.ev("return !!stage.querySelector('.ak-pause')"),'break clears the click');
+  await next(); check(await bpm(92),'the next slot inherits');
+  await next(); check(await bpm(100)&&await p.text('#dkTempoFrom')==='Startwaarde','unknown uses a labelled starting point');
+  await p.go(path);
+  await p.until(`return document.querySelector('${slot(1)}')?.textContent==='Set · 118 bpm'`);
+  await edit(1,'');
+  check(await p.until(`return !(await(await fetch('/api/setlists/${set.id}')).json()).items[1].bpm`),'clear follows the chart again');
+  await p.click('#toast .undo');
+  check(await p.until(`return (await(await fetch('/api/setlists/${set.id}')).json()).items[1].bpm===118`),'undo saves a new set revision');
+
+  await p.go('/liedjes/'+song);
+  await p.until("return !!document.querySelector('#sLinks [data-play]')&&src.value.includes('Pendel')");
+  await p.click('#sLinks [data-play]');
+  check(await bpm(92),'set tempo never modified the original');
+  await act('faster'); await act('tempo-reset');
+  check(await bpm(92),'explicit reset');
+  await act('faster'); await act('tempo-save');
+  check(await p.ev("return ['Pendel','92','93'].every(x=>document.querySelector('.dlg').textContent.includes(x))"),'preview names song and compares old and new');
+  await p.click('.dlg [type=button]');
+  check(await bpm(93)&&await p.ev("return src.value.includes('Tempo: 92')"),'cancel keeps personal choice');
+  await act('tempo-save'); await p.click('.dlg .pri');
+  const saved=(b,rev)=>p.until(`const s=await(await fetch('/api/songs/${song}')).json();return s.body===${JSON.stringify(b)}&&s.rev>${rev}&&s.rev`);
+  const rev=await saved(body.replace('92','93'),0);
+  check(!!rev,'only Tempo changes');
+  await p.until("return !toast.hidden&&toast.textContent.includes('Liedtempo')");
+  await p.click('#toast .undo');
+  check(!!await saved(body,rev),'undo saves the prior chart as a new revision');
+  check(await bpm(92),'undo restores the click');
+  // Drop only the chart write. Reopening offers explicit review, never a background replay.
+  await p.ev(`const send=window.fetch;window.fetch=(url,o)=>String(url).endsWith('/songs/${song}')&&o?.method==='PUT'?Promise.reject(Error('offline')):send(url,o)`);
+  await act('faster'); await act('tempo-save'); await p.click('.dlg .pri');
+  check(await p.until("return toast.textContent.includes('Tempo lokaal')"),'interrupted tempo edit is a personal draft');
+  await p.go('/liedjes/'+song);
+  await p.until("return !!document.querySelector('#sLinks [data-play]')&&src.value.includes('Pendel')");
+  await p.click('#sLinks [data-play]');
+  check(await bpm(92)&&await p.ev("return document.querySelector('[data-a=tempo-save]').textContent.includes('93')"),'draft awaits review on the current song');
+  await act('tempo-save');
+  await p.ev(`const send=window.fetch;window.fetch=async (url,o)=>{
+    if(String(url).endsWith('/songs/${song}')&&o?.method==='PUT'){
+      window.fetch=send;
+      const data=JSON.parse(o.body);
+      const r=await send(url,{...o,body:JSON.stringify({...data,body:${JSON.stringify(body+'Am F\n')}})});
+      if(!r.ok)throw Error('intervening edit '+r.status);
+    }
+    return send(url,o)
+  }`);
+  await p.click('.dlg .pri');
+  check(await p.until("return !document.getElementById('conflict').hidden")&&!!await saved(body+'Am F\n',rev),'stale review preserves the intervening edit and shows a conflict');
+  finish();
+} catch(e){finish(e)}

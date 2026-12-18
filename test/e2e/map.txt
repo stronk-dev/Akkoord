@@ -651,3 +651,17 @@ web/src/app/destinations.ts      crew
 internal/server/reminders.go     notify
 internal/store/reminders.go      notify
 web/src/app/reminders.ts         notify
+
+# Occurrence tempo, synchronised click and sheet geometry
+web/src/song/tempo.ts              tempo
+web/src/app/sethints.ts           tempo
+web/src/app/setlists.ts           tempo
+internal/server/setlists.go       tempo
+web/src/app/draaiboek.ts          tempo
+web/src/app/songs.ts              tempo layout
+web/src/app/follow.ts             tempo tracksplay
+web/src/app/audioClick.ts         tracksplay player
+web/src/music/clickgrid.ts        tracksplay player
+web/src/song/stage.ts             layout
+web/src/song/layout.ts            layout
+web/src/song/render.ts            layout

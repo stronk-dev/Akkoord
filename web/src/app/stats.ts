@@ -134,8 +134,9 @@ function bind(box: HTMLElement, log: Played[]) {
     if (b.dataset.st === 'back') { history.pushState(null, '', '/band'); dispatchEvent(new PopStateEvent('popstate')) }
     if (b.dataset.st === 'mark') markPlayed();
     if (b.dataset.st === 'edit' && p) markPlayed({ entry: p });
-    if (b.dataset.st === 'del' && p) arm(b, 'Echt verwijderen?', async () => {
-      const r = await api('DELETE', `/api/played/${p.id}`);
+    if (b.dataset.st === 'del' && p) arm(b, p.items.some(i=>i.performance) ? 'Ook de details per liedje wissen?' : 'Echt verwijderen?', async () => {
+      const r = await api('DELETE', `/api/played/${p.id}?rev=${p.rev}`);
+      if (r.status === 409) { toast('De avond is gewijzigd. Controleer het logboek opnieuw.'); refreshPlayed(); return }
       if (!r.ok && r.status !== 404) { toast('Verwijderen lukte niet.', 5000, 'shake'); return }
       toast('Uit het logboek gehaald.'); refreshPlayed();
     });

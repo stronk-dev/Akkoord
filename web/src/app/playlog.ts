@@ -5,8 +5,43 @@
 import { parseSong, parseClock } from '../song/parse.ts';
 
 export type Kind = 'optreden' | 'repetitie';
+export interface PerformanceDetail {
+  note?: string;
+  energy?: 'rustig' | 'stevig' | 'voluit';
+  segue?: 'door' | 'stop';
+}
+export const energyLabels = { rustig:'Rustig', stevig:'Stevig', voluit:'Voluit' };
+export function performanceText(item: PlayedItem, next?: PlayedItem): string {
+  const d = item.performance;
+  if (!d) return '';
+  const transition = next && d.segue ? (d.segue === 'door' ? 'Door naar ' : 'Stop voor ') + next.title : '';
+  return [d.energy && energyLabels[d.energy], transition, d.note].filter(Boolean).join(' · ');
+}
+
+// Match each actual play to one planned occurrence. Prefer a specific
+// arrangement over the next available repeat of that song.
+export function unplayed(plan: PlayedItem[], actual: PlayedItem[]) {
+  const remaining = new Set(plan);
+  for (const row of actual) {
+    const choices = [...remaining].filter(p => p.song && p.song === row.song);
+    const exact = choices.find(p => (!p.version || p.version === row.version)
+      && (p.transpose ?? 0) === (row.transpose ?? 0) && (p.capo ?? null) === (row.capo ?? null));
+    if (choices.length) remaining.delete(exact ?? choices[0]);
+  }
+  return [...remaining];
+}
+
+// The object identity of each occurrence distinguishes adjacent repeats.
+// A transition is about two neighbours. Never move it onto a different pair.
+export function changedTransitions<T extends PlayedItem>(before: T[], after: T[]): T[] {
+  return before.filter((row,i) => {
+    const j = after.indexOf(row);
+    return !!row.performance?.segue && j >= 0 && after[j+1] !== before[i+1];
+  });
+}
+
 /** song 0: not a band song ("los nummer"), logged by title. take: that night's take (derived on read). */
-export interface PlayedItem { song: number; version?: number; revision?: number; title: string; artist?: string; key?: string; transpose?: number; capo?: number; take?: number }
+export interface PlayedItem { song: number; version?: number; revision?: number; title: string; artist?: string; key?: string; transpose?: number; capo?: number; take?: number; performance?: PerformanceDetail }
 /** auto: the songs come from the night's recording; recorded: how many songs it holds (event entries). */
 export interface Played { id: number; day: string; kind: Kind; place: string; note: string; setlist?: number; setlist_name?: string; event?: number; created_by?: string; rev: number; items: PlayedItem[]; auto?: boolean; recorded?: number }
 export interface SongLite { id: number; title: string; status: string; key?: string }
@@ -22,7 +57,7 @@ export function durationOf(body: string): number {
   return Math.round(parseClock(parseSong(body).meta.duration || '') ?? 0);
 }
 
-export interface Occurrence { event?: number; id: number; day: string; kind: Kind; place: string; setlist_name: string }
+export interface Occurrence { event?: number; id: number; day: string; kind: Kind; place: string; setlist_name: string; details: string[] }
 export interface SongHistory { gigs: number; rehearsals: number; last: Occurrence | null; lastGig: Occurrence | null; occurrences: Occurrence[] }
 
 /** One song's history; a song played twice in one entry counts once. */
@@ -30,7 +65,14 @@ export function songHistory(log: Played[], id: number): SongHistory {
   const occ: Occurrence[] = [];
   for (const p of log) {
     const its = p.items.filter(i => i.song === id);
-    if (its.length) occ.push({ ...(p.event ? {event:p.event}:{}), id: p.id, day: p.day, kind: p.kind, place: p.place, setlist_name: p.setlist_name ?? '' });
+    if (its.length) {
+      const details = p.items.flatMap((it,i) => {
+        if (it.song !== id) return [];
+        const text = performanceText(it, p.items[i+1]);
+        return text ? [`${i+1}. ${text}`] : [];
+      });
+      occ.push({ ...(p.event ? {event:p.event}:{}), id: p.id, day: p.day, kind: p.kind, place: p.place, setlist_name: p.setlist_name ?? '', details });
+    }
   }
   occ.sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id);
   return {

@@ -2018,3 +2018,11 @@ accounts and opted-out members. Recheck pending actions for badges, bell
 and push, including retries. Reminders use generic text, a direct link to
 the question and a separate per-device push opt-in. Never disclose a list
 of recipients or deliver a reminder for a private conversation.
+
+### Set tempo, personal click and performance details
+
+A set song may have an integer `bpm` in 30–300. Resolve a personal adjustment, then slot, then the pinned or band chart. A missing tempo gives the metronome a labelled 100 starting point only. Key a personal adjustment by song, version and occurrence (set ID, set revision and position). Never send it in Samen. Keep saved charts immutable in the reader and derive the tempo for display and print. The explicit song action edits one Tempo or BPM header with the normal revision check. Offline it stores a member-scoped suggestion for review.
+
+An optional audio click follows playable source time. Offsets are in milliseconds. Use playback rate once when projecting beats onto the audio clock. Seek and loop cancel queued notes. A source change drops the personal grid. Cuts require a fresh alignment.
+
+Migration 0084 stores performance notes, energy and segue alongside each frozen song. A segue belongs to adjacent performances. Editing their order requires a review of invalidated transitions. Keep practice notes private and never seed another set from these annotations. Include shared details in the band export.

@@ -185,6 +185,26 @@ try {
   check(await B.until(`${titles.replace('return ', 'return (')})==='Een|Een|Toonladder|Twee'`),'review opens the actual entry with one extra play');
   const log = (await A.ev(req('GET','/api/played?event='+event.id))).j;
   check(log.length===1 && log[0].id===existing.id && log[0].note==='Tweede ronde' && log[0].items.length===4,'one evening, earlier notes and repeats survive');
+  const second = '#pfItems li:nth-child(2) [data-a=detail]';
+  await B.click(second);
+  await B.type('#pfDetail textarea', 'Strakke inzet');
+  await B.type('#pfDetail [name=energy]', 'voluit');
+  await B.type('#pfDetail [name=segue]', 'door');
+  for(const [w,h] of [[1440,900],[390,844]]){
+    await B.size(w,h); await sleep(220);
+    check(await B.ev(`const d=document.getElementById('pfDetail'), f=d.querySelector('form');
+      return d.open && d.scrollWidth<=d.clientWidth+1 && f.scrollWidth<=f.clientWidth+1 && [...d.querySelectorAll('button')].every(b=>{
+        const r=b.getBoundingClientRect();return r.top>=0&&r.left>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1
+      })`),'performance editor fits '+w);
+    if(process.env.E2E_SHOTS)await B.shot(process.env.E2E_SHOTS+'/played-detail-'+w+'.png');
+  }
+  await B.click('#pfDetail [type=submit]');
+  check(await B.until(`return document.querySelector('#pfItems li:nth-child(2) .pfObservation')?.textContent==='Voluit · Door naar Toonladder · Strakke inzet'`),'review notes the specific play with its next song');
+  const played=(await A.ev(req('GET','/api/played?event='+event.id))).j[0];
+  check(played.items.filter(i=>i.performance).length===1 && played.items[1].performance?.note==='Strakke inzet' &&
+    played.items[1].performance.energy==='voluit' && played.items[1].performance.segue==='door' && played.note==='Tweede ronde',
+    'another member sees the observation only on the second repeat');
+  await B.size(1440,900);
   await B.click('#inspX');
   await B.ev("document.getElementById('rSum').open=true");
   await B.click(reviewBtn);

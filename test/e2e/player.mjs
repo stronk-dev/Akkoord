@@ -167,11 +167,17 @@ try {
   await A.ev(`${au}.play()`);
   check(await A.until(`return ${au}.paused&&${au}.currentTime>=37.8&&${au}.currentTime<38.6`, 9000), 'played on, it stops at the end of the chapter', await nowT());
 
+  const clickSlot = '#recNow [data-audio-click]:not([hidden])';
+  await A.ev(`document.querySelector('${clickSlot}').click()`);
+  await A.click('#acTap'); await A.click('#acClose');
+  check(await A.ev(`return document.querySelector('${clickSlot}').textContent.includes('100')&&recAudio.paused`), 'a recording can set a personal pulse while paused');
+
   // The overview strip: another chapter becomes the context.
   await A.click('#recNow .np-ovc[data-i="2"]');
   await A.until(`return document.querySelector('#recNow .np-ctx').textContent.startsWith('Hoofdstuk 3')`);
   w = await npv(A);
   check(near(await nowT(), 42, 0.3) && w.max === 16 && /Derde lied/.test(w.text), 'the strip jumps to chapter 3, now the context', { t: await nowT(), w });
+  check(await A.ev(`return document.querySelector('${clickSlot}').textContent==='Klik'`), 'another chapter does not inherit the click');
   await A.click('#recNow [data-n=prev]');
   check(await A.until(`return document.querySelector('#recNow .np-ctx').textContent.startsWith('Hoofdstuk 2')`) && near(await nowT(), 22, 0.3), 'previous chapter: chapter 2 is the context', await nowT());
   // Speed and A–B inside the chapter.

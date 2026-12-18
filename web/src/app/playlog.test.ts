@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   monthsBetween, durationOf, songHistory, lastPlayed, staleSongs, mostPlayed, leastPlayed, neverLive,
-  gigsPerMonth, averageSet, repertoire, yearSummary, achievements, type Played,
+  performanceText, changedTransitions, unplayed, gigsPerMonth, averageSet, repertoire, yearSummary, achievements, type Played,
 } from './playlog.ts';
 import { facts, transitions, fillTo, type SongFacts } from './sethints.ts';
 
@@ -32,6 +32,21 @@ test('song history counts entries, not repeats, and splits gig and rehearsal', (
   assert.deepEqual(h.occurrences.map(o => o.id), [3, 2, 1]);
   assert.equal(songHistory(log, 99).last, null);
   assert.equal(lastPlayed(log).get(2), '2026-11-20');
+});
+
+test('played details follow repeats while a segue needs the same two neighbours', () => {
+  const first = it(1, 'Eerste', { version: 9, performance: { energy:'stevig', segue:'door', note:'Met orgel' } });
+  const second = it(1, 'Tweede', { version: 8, performance: { energy:'voluit' } });
+  const rest = it(2);
+  assert.deepEqual(unplayed([first,second,rest],[second,rest]), [first]);
+  assert.deepEqual(unplayed([first,second],[first]), [second]);
+  assert.deepEqual(changedTransitions([first,second,rest],[rest,first,second]), []);
+  assert.deepEqual(changedTransitions([first,second,rest],[first,rest,second]), [first]);
+  assert.deepEqual(changedTransitions([first,second,rest],[first]), [first]);
+  assert.equal(performanceText(first,second), 'Stevig · Door naar Tweede · Met orgel');
+  const h = songHistory([{...log[0],items:[first,second]}],1);
+  assert.deepEqual(h.last?.details,['1. Stevig · Door naar Tweede · Met orgel','2. Voluit']);
+  assert.equal(h.gigs,1);
 });
 
 test('stale songs: long unplayed plus never-played Klaar, oldest first', () => {

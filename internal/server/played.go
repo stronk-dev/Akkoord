@@ -17,22 +17,24 @@ import (
 
 // playedItemReq is a band song, or (song 0) a title-only song ("los nummer").
 type playedItemReq struct {
-	Song      int64  `json:"song"`
-	Title     string `json:"title"`
-	Transpose int    `json:"transpose"`
-	Capo      *int   `json:"capo"`
-	Version   int64  `json:"version"` // the song version played (a pinned setlist item); 0: the Bandversie
+	Performance *store.Performance `json:"performance"`
+	Song        int64              `json:"song"`
+	Title       string             `json:"title"`
+	Transpose   int                `json:"transpose"`
+	Capo        *int               `json:"capo"`
+	Version     int64              `json:"version"` // the song version played (a pinned setlist item); 0: the Bandversie
 }
 
 type playedReq struct {
-	Day     string          `json:"day"`
-	Kind    string          `json:"kind"`
-	Place   string          `json:"place"`
-	Note    string          `json:"note"`
-	Setlist int64           `json:"setlist"`
-	Event   int64           `json:"event"`
-	Items   []playedItemReq `json:"items"`
-	Rev     int64           `json:"rev"`
+	Day      string          `json:"day"`
+	Kind     string          `json:"kind"`
+	Place    string          `json:"place"`
+	Note     string          `json:"note"`
+	Setlist  int64           `json:"setlist"`
+	Event    int64           `json:"event"`
+	Items    []playedItemReq `json:"items"`
+	Rev      int64           `json:"rev"`
+	Reviewed bool            `json:"reviewed_performance"`
 }
 
 func cleanNote(s string) string {
@@ -62,7 +64,7 @@ func (q playedReq) played() (store.Played, string) {
 	}
 	p := store.Played{Day: q.Day, Kind: q.Kind, Place: cleanName(q.Place, 120), Note: cleanNote(q.Note), Setlist: q.Setlist, Event: q.Event,
 		Items: make([]store.PlayedItem, 0, len(q.Items))}
-	for _, it := range q.Items {
+	for i, it := range q.Items {
 		title := cleanName(it.Title, 120)
 		if it.Song < 0 || (it.Song == 0 && title == "") {
 			return store.Played{}, "item needs a song or a title"
@@ -73,13 +75,31 @@ func (q playedReq) played() (store.Played, string) {
 		if it.Transpose < -11 || it.Transpose > 11 || (it.Capo != nil && (*it.Capo < 0 || *it.Capo > 12)) {
 			return store.Played{}, "transpose or capo out of range"
 		}
-		p.Items = append(p.Items, store.PlayedItem{Song: it.Song, Title: title, Transpose: it.Transpose, Capo: it.Capo, Version: it.Version})
+		var detail store.Performance
+		if it.Performance != nil {
+			detail = *it.Performance
+			if utf8.RuneCountInString(detail.Note) > 300 {
+				return store.Played{}, "performance note too long"
+			}
+			detail.Note = cleanNote(detail.Note)
+			switch detail.Energy {
+			case "", "rustig", "stevig", "voluit":
+			default:
+				return store.Played{}, "invalid energy"
+			}
+			if detail.Segue != "" && (i == len(q.Items)-1 || (detail.Segue != "door" && detail.Segue != "stop")) {
+				return store.Played{}, "invalid transition"
+			}
+		}
+		p.Items = append(p.Items, store.PlayedItem{Performance: detail, Song: it.Song, Title: title, Transpose: it.Transpose, Capo: it.Capo, Version: it.Version})
 	}
 	return p, ""
 }
 
 func playedErr(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, store.ErrStale):
+		writeErr(w, http.StatusConflict, "stale")
 	case errors.Is(err, store.ErrBadRef):
 		writeErr(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, store.ErrNotFound):
@@ -179,7 +199,7 @@ func (s *server) putPlayed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.ID = id
-	cur, err := s.st.UpdatePlayed(r.Context(), member(r), req.Rev, p)
+	cur, err := s.st.UpdatePlayed(r.Context(), member(r), req.Rev, p, req.Reviewed)
 	if errors.Is(err, store.ErrStale) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": cur})
 		return
@@ -191,12 +211,25 @@ func (s *server) putPlayed(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, cur)
 }
 
+// Legacy clients omit rev. Only entries without performance details
+// support that form. A malformed rev must never be treated as omitted.
+func playedRev(r *http.Request) int64 {
+	if !r.URL.Query().Has("rev") {
+		return 0
+	}
+	v, err := strconv.ParseInt(r.URL.Query().Get("rev"), 10, 64)
+	if err != nil || v <= 0 {
+		return -1
+	}
+	return v
+}
+
 func (s *server) deletePlayed(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
-	if err := s.st.DeletePlayed(r.Context(), member(r).Workspace.ID, id); err != nil {
+	if err := s.st.DeletePlayed(r.Context(), member(r).Workspace.ID, id, playedRev(r)); err != nil {
 		playedErr(w, err)
 		return
 	}
@@ -210,7 +243,7 @@ func (s *server) resetPlayed(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	p, err := s.st.ResetPlayed(r.Context(), member(r).Workspace.ID, id)
+	p, err := s.st.ResetPlayed(r.Context(), member(r).Workspace.ID, id, playedRev(r))
 	if err != nil {
 		playedErr(w, err)
 		return

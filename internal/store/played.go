@@ -13,6 +13,14 @@ var ErrBadRef = errors.New("unknown song, setlist or event")
 // ErrPlayedExists: a planner event already has its played entry (one per event).
 var ErrPlayedExists = errors.New("this event already has a played entry")
 
+// Performance is a deliberate band observation for one occurrence. Nothing
+// from a private note, setlist instruction or take review is imported.
+type Performance struct {
+	Note   string `json:"note,omitempty"`
+	Energy string `json:"energy,omitempty"`
+	Segue  string `json:"segue,omitempty"` // transition to the following occurrence
+}
+
 // PlayedItem is one song as it was played. Title, artist, key and revision
 // are frozen when the song first enters the entry. Song 0 is a song that is
 // not a band song ("los nummer"), logged by its title only.
@@ -30,7 +38,8 @@ type PlayedItem struct {
 	// Take: the band's published take of this song from that night (a
 	// recording id), derived on read from the recordings the whole band sees
 	// (playednight.go). Never stored.
-	Take int64 `json:"take,omitempty"`
+	Take        int64       `json:"take,omitempty"`
+	Performance Performance `json:"performance,omitzero"`
 }
 
 // Played is one gig or rehearsal in the played log.
@@ -157,7 +166,7 @@ func readPlayed(ctx context.Context, q queryer, where string, args ...any) ([]Pl
 	if err := rows.Err(); err != nil || len(out) == 0 {
 		return out, err
 	}
-	items, err := q.QueryContext(ctx, `SELECT i.played_id, i.song_id, coalesce(i.revision_id, 0), i.title, i.artist, i.key, i.transpose, i.capo, coalesce(i.version_id, 0)
+	items, err := q.QueryContext(ctx, `SELECT i.played_id, i.song_id, coalesce(i.revision_id, 0), i.title, i.artist, i.key, i.transpose, i.capo, coalesce(i.version_id, 0), i.play_note, i.energy, i.segue
 		FROM played_songs i JOIN played p ON p.id = i.played_id WHERE `+where+` ORDER BY i.played_id, i.pos`, args...)
 	if err != nil {
 		return nil, err
@@ -167,7 +176,7 @@ func readPlayed(ctx context.Context, q queryer, where string, args ...any) ([]Pl
 		var pid int64
 		var it PlayedItem
 		var capo sql.NullInt64
-		if err := items.Scan(&pid, &it.Song, &it.Revision, &it.Title, &it.Artist, &it.Key, &it.Transpose, &capo, &it.Version); err != nil {
+		if err := items.Scan(&pid, &it.Song, &it.Revision, &it.Title, &it.Artist, &it.Key, &it.Transpose, &capo, &it.Version, &it.Performance.Note, &it.Performance.Energy, &it.Performance.Segue); err != nil {
 			return nil, err
 		}
 		if capo.Valid {
@@ -193,10 +202,12 @@ func freeze(ctx context.Context, tx *sql.Tx, ws int64, items []PlayedItem, prev 
 // freezeItems is freeze; with strict false, songs that are gone are left
 // out instead of refused (an entry derived from a recording).
 func freezeItems(ctx context.Context, tx *sql.Tx, ws int64, items []PlayedItem, prev []PlayedItem, strict bool) ([]PlayedItem, error) {
-	old := map[int64]PlayedItem{}
+	type arrangement struct{ song, version int64 }
+	old := map[arrangement]PlayedItem{}
 	for _, it := range prev {
 		if it.Song > 0 {
-			old[it.Song] = it
+			old[arrangement{it.Song, it.Version}] = it
+			old[arrangement{song: it.Song}] = it
 		}
 	}
 	out := items[:0]
@@ -210,11 +221,15 @@ func freezeItems(ctx context.Context, tx *sql.Tx, ws int64, items []PlayedItem, 
 			out = append(out, it)
 			continue
 		}
-		if o, ok := old[it.Song]; ok {
+		// Repeats may use different pinned versions. A reorder must not
+		// substitute the last played version's revision for every occurrence.
+		o, ok := old[arrangement{it.Song, it.Version}]
+		if prior, exists := old[arrangement{song: it.Song}]; !ok && exists && !isVersionOf(ctx, tx, it.Version, it.Song) {
+			o, ok = prior, true
+		}
+		if ok {
 			it.Revision, it.Title, it.Artist, it.Key = o.Revision, o.Title, o.Artist, o.Key
-			if it.Version == 0 || !isVersionOf(ctx, tx, it.Version, it.Song) {
-				it.Version = o.Version
-			}
+			it.Version = o.Version
 			out = append(out, it)
 			continue
 		}
@@ -283,8 +298,8 @@ func appendPlayedItems(ctx context.Context, tx *sql.Tx, id int64, start int, ite
 		if it.Capo != nil {
 			capo = *it.Capo
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO played_songs(played_id, pos, song_id, revision_id, title, artist, key, transpose, capo, version_id)
-			VALUES (?,?,?,?,?,?,?,?,?,?)`, id, start+i, it.Song, nullable(it.Revision), it.Title, it.Artist, it.Key, it.Transpose, capo, nullable(it.Version)); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO played_songs(played_id, pos, song_id, revision_id, title, artist, key, transpose, capo, version_id, play_note, energy, segue)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, id, start+i, it.Song, nullable(it.Revision), it.Title, it.Artist, it.Key, it.Transpose, capo, nullable(it.Version), it.Performance.Note, it.Performance.Energy, it.Performance.Segue); err != nil {
 			return err
 		}
 	}
@@ -366,14 +381,15 @@ func insertPlayed(ctx context.Context, tx *sql.Tx, m Member, p Played) (int64, e
 }
 
 // sameItems: the same songs (or titles) in the same order with the same
-// transpose and capo.
+// transpose, capo and observations. Annotating an occurrence freezes the
+// list so a retag cannot silently erase or reassign a note to another take.
 func sameItems(a, b []PlayedItem) bool {
 	if len(a) != len(b) {
 		return false
 	}
 	for i := range a {
 		x, y := a[i], b[i]
-		if x.Song != y.Song || x.Transpose != y.Transpose || (x.Capo == nil) != (y.Capo == nil) || (x.Capo != nil && *x.Capo != *y.Capo) ||
+		if x.Performance != y.Performance || x.Song != y.Song || x.Transpose != y.Transpose || (x.Capo == nil) != (y.Capo == nil) || (x.Capo != nil && *x.Capo != *y.Capo) ||
 			(x.Song == 0 && !strings.EqualFold(strings.TrimSpace(x.Title), strings.TrimSpace(y.Title))) {
 			return false
 		}
@@ -381,17 +397,28 @@ func sameItems(a, b []PlayedItem) bool {
 	return true
 }
 
+func (p Played) hasDetails() bool {
+	for _, it := range p.Items {
+		if it.Performance != (Performance{}) {
+			return true
+		}
+	}
+	return false
+}
+
 // UpdatePlayed saves only on the current rev (else ErrStale with the current
 // entry). Songs already in the entry keep their frozen snapshot, and so does
 // the setlist name while the entry points at the same setlist. A different
 // list of songs is a hand edit: the entry stops following its recording.
-func (s *Store) UpdatePlayed(ctx context.Context, m Member, baseRev int64, p Played) (Played, error) {
+func (s *Store) UpdatePlayed(ctx context.Context, m Member, baseRev int64, p Played, reviewed bool) (Played, error) {
 	ws := m.Workspace.ID
 	cur, err := s.PlayedEntry(ctx, ws, p.ID)
 	if err != nil {
 		return Played{}, err
 	}
-	if cur.Rev != baseRev {
+	// Older clients omit the per-row observations entirely. Refuse a
+	// destructive legacy write until the member reloads with a current client.
+	if cur.Rev != baseRev || (!reviewed && cur.hasDetails()) {
 		return cur, ErrStale
 	}
 	tx, err := s.DB.BeginTx(ctx, nil)
@@ -437,16 +464,26 @@ func (s *Store) UpdatePlayed(ctx context.Context, m Member, baseRev int64, p Pla
 // DeletePlayed takes an entry out of the log. An event whose recordings hold
 // songs keeps an empty entry by hand instead (the night is not logged),
 // otherwise the next read would fill it again; ResetPlayed brings it back.
-func (s *Store) DeletePlayed(ctx context.Context, ws, id int64) error {
+func (s *Store) DeletePlayed(ctx context.Context, ws, id, rev int64) error {
 	cur, err := s.PlayedEntry(ctx, ws, id)
 	if err != nil {
 		return err
+	}
+	if (rev != 0 || cur.hasDetails()) && rev != cur.Rev {
+		return ErrStale
 	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	var current bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM played WHERE workspace_id=? AND id=? AND rev=?)`, ws, id, cur.Rev).Scan(&current); err != nil {
+		return err
+	}
+	if !current {
+		return ErrStale
+	}
 	if cur.Event > 0 && cur.Recorded > 0 {
 		if _, err := tx.ExecContext(ctx, `UPDATE played SET auto = 0, rev = rev + 1, updated_at = ? WHERE id = ?`, now(), id); err != nil {
 			return err
@@ -462,20 +499,23 @@ func (s *Store) DeletePlayed(ctx context.Context, ws, id int64) error {
 
 // ResetPlayed ("Terug naar opname") makes an event's entry follow its
 // recordings again. When they hold no songs the entry goes (ID 0).
-func (s *Store) ResetPlayed(ctx context.Context, ws, id int64) (Played, error) {
-	var ev int64
-	err := s.DB.QueryRowContext(ctx, `SELECT coalesce(event_id, 0) FROM played WHERE workspace_id = ? AND id = ?`, ws, id).Scan(&ev)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Played{}, ErrNotFound
-	}
+func (s *Store) ResetPlayed(ctx context.Context, ws, id, rev int64) (Played, error) {
+	cur, err := s.playedRow(ctx, ws, id)
 	if err != nil {
 		return Played{}, err
 	}
-	if ev == 0 {
+	if cur.Event == 0 {
 		return Played{}, ErrBadRef
 	}
-	if _, err := s.DB.ExecContext(ctx, `UPDATE played SET auto = 1, rev = rev + 1, updated_at = ? WHERE id = ?`, now(), id); err != nil {
+	if (rev != 0 || cur.hasDetails()) && rev != cur.Rev {
+		return Played{}, ErrStale
+	}
+	res, err := s.DB.ExecContext(ctx, `UPDATE played SET auto = 1, rev = rev + 1, updated_at = ? WHERE id = ? AND workspace_id=? AND rev=?`, now(), id, ws, cur.Rev)
+	if err != nil {
 		return Played{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return Played{}, ErrStale
 	}
 	p, err := s.PlayedEntry(ctx, ws, id)
 	if errors.Is(err, ErrNotFound) {
@@ -515,14 +555,18 @@ func (s *Store) AdoptPlayed(ctx context.Context, m Member, id int64, title strin
 	items := append([]PlayedItem(nil), cur.Items...)
 	for i := range items {
 		if items[i].Song == 0 && strings.EqualFold(strings.TrimSpace(items[i].Title), title) {
-			items[i] = PlayedItem{Song: song, Transpose: items[i].Transpose, Capo: items[i].Capo}
+			items[i].Song = song
 		}
 	}
 	if err := freeze(ctx, tx, ws, items, cur.Items); err != nil {
 		return 0, Played{}, err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE played SET rev = rev + 1, updated_at = ? WHERE id = ?`, now(), id); err != nil {
+	res, err := tx.ExecContext(ctx, `UPDATE played SET rev = rev + 1, updated_at = ? WHERE id = ? AND workspace_id=? AND rev=?`, now(), id, ws, cur.Rev)
+	if err != nil {
 		return 0, Played{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return 0, Played{}, ErrStale
 	}
 	if err := writeItems(ctx, tx, id, items); err != nil {
 		return 0, Played{}, err

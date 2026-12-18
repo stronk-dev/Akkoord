@@ -6,6 +6,9 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0084 adds optional notes, energy and transitions to played songs. Back up the database before upgrading. Existing performances start without details. Clients editing annotated history need the current revision.
+- Setlist song items accept an optional integer `bpm` from 30 to 300. Omitting it follows the chosen chart. Breaks cannot carry tempo.
+
 ## v2026.12.18 (2026-12-18)
 
 - Migrations 0081–0083 preserve existing notices, add manual reminder preferences and daily claims, and store event tasks, applications and selected media. Back up the database before upgrading.

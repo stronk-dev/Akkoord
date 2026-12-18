@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -152,4 +154,79 @@ func TestPlayedLog(t *testing.T) {
 	if code := b.do("GET", path, nil, nil); code != 404 {
 		t.Fatalf("after delete = %d", code)
 	}
+}
+
+func TestPlayedPerformance(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "One")
+	ws2, _ := st.CreateWorkspace(ctx, "Two")
+	a, b := joined(t, ts, st, ws, "Anna"), joined(t, ts, st, ws, "Bas")
+	x, fan := joined(t, ts, st, ws2, "X"), joined(t, ts, st, ws, "Fan")
+	setTierDB(t, st, fan, store.TierAanhang)
+
+	var s songRef
+	want(t, a.do("POST", "/api/songs", map[string]string{"body": "Title: Eerste licht\n"}, &s), 201)
+	const private = "Alleen voor Anna"
+	want(t, a.do("POST", "/api/practice/work", map[string]any{"song": s.ID, "note": private}, nil), 201)
+	detail := store.Performance{Note: "Drums vielen mooi in", Energy: "voluit", Segue: "door"}
+	loose := store.Performance{Note: "Vaker spelen", Energy: "rustig"}
+	body := map[string]any{"day": "2026-12-05", "kind": "optreden", "items": []map[string]any{
+		{"song": s.ID}, {"song": s.ID, "performance": detail}, {"title": "Nog eens", "performance": loose},
+	}}
+	var p store.Played
+	want(t, a.do("POST", "/api/played", body, &p), 201)
+	path := "/api/played/" + itoa(p.ID)
+	want(t, x.do("GET", path, nil, nil), 404)
+	want(t, fan.do("GET", path, nil, nil), 403)
+	want(t, fan.do("GET", "/api/played", nil, nil), 403)
+
+	// A pre-upgrade editor, even with the right rev, cannot strip annotations.
+	body["rev"] = p.Rev
+	body["items"] = []map[string]any{{"song": s.ID}}
+	want(t, b.do("PUT", path, body, nil), 409)
+	want(t, b.do("DELETE", path, nil, nil), 409)
+	want(t, b.do("DELETE", path+"?rev=oops", nil, nil), 409)
+	for _, bad := range []store.Performance{{Energy: "extra"}, {Note: strings.Repeat("é", 301)}, {Segue: "stop"}} {
+		body["items"] = []map[string]any{{"song": s.ID, "performance": bad}}
+		want(t, b.do("POST", "/api/played", body, nil), 400)
+	}
+
+	// Adopt, rename, then save an evening edit. No drift across repeats
+	// or into the library, and no loss of the loose song's observations.
+	var adopted struct{ Entry store.Played }
+	want(t, b.do("POST", path+"/adopt", map[string]string{"title": "Nog eens"}, &adopted), 200)
+	want(t, b.do("PUT", "/api/songs/"+itoa(s.ID), map[string]any{"base": s.Rev, "body": "Title: Andere titel\n"}, nil), 200)
+	body["reviewed_performance"] = true
+	body["items"] = adopted.Entry.Items
+	body["place"] = "Delft"
+	want(t, a.do("PUT", path, body, nil), 409)
+	body["rev"] = adopted.Entry.Rev
+	want(t, a.do("PUT", path, body, nil), 200)
+	var got store.Played
+	want(t, b.do("GET", path, nil, &got), 200)
+	if len(got.Items) != 3 || got.Items[0].Performance != (store.Performance{}) ||
+		got.Items[1].Title != "Eerste licht" || got.Items[1].Revision != s.Rev || got.Items[1].Performance != detail ||
+		got.Items[2].Song == 0 || got.Items[2].Performance != loose {
+		t.Fatalf("changed performance: %+v", got.Items)
+	}
+
+	export, err := st.BandData(ctx, ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := json.Marshal([]any{export.Docs, got})
+	if err != nil || strings.Contains(string(all), private) {
+		t.Fatalf("practice note leaked or marshal failed: %v", err)
+	}
+	raw, err := json.Marshal(export.Docs["played"])
+	var logs []struct{ Songs []store.PlayedItem }
+	if err != nil || json.Unmarshal(raw, &logs) != nil || len(logs) != 1 || len(logs[0].Songs) != 3 ||
+		logs[0].Songs[0].Performance != (store.Performance{}) || logs[0].Songs[1].Performance != detail ||
+		logs[0].Songs[2].Performance != loose {
+		t.Fatalf("played export: %s", raw)
+	}
+
+	want(t, b.do("DELETE", path+"?rev="+itoa(p.Rev), nil, nil), 409)
+	want(t, b.do("DELETE", path+"?rev="+itoa(got.Rev), nil, nil), 204)
 }

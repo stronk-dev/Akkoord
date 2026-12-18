@@ -45,3 +45,19 @@ func TestReconcileDuringRecordingWrite(t *testing.T) {
 		t.Fatalf("played entry: %+v, %v", p, err)
 	}
 }
+
+func TestPlayedNightRepeats(t *testing.T) {
+	capo := 2
+	plan := []nightArrangement{{Song: 1, Version: 7, Capo: &capo}, {Song: 2, Transpose: -1}, {Song: 1, Version: 8, Transpose: 3}}
+	items := []PlayedItem{{Song: 1, Take: 5}, {Title: "Tussendoor"}, {Song: 2}, {Song: 1, Take: 6}}
+	applyNightPlan(items, plan)
+	if items[0].Version != 7 || items[0].Capo == nil || *items[0].Capo != 2 || items[0].Take != 5 ||
+		items[2].Transpose != -1 || items[3].Take != 6 || items[3].Version != 8 || items[3].Transpose != 3 || items[3].Capo != nil {
+		t.Fatalf("arrangements by occurrence: %+v", items)
+	}
+	missing := []PlayedItem{{Song: 1}, {Song: 2}, {Song: 2}}
+	applyNightPlan(missing, plan)
+	if missing[0] != (PlayedItem{Song: 1}) || missing[1].Transpose != -1 || missing[2].Transpose != -1 {
+		t.Fatalf("ambiguous repeat guessed: %+v", missing)
+	}
+}

@@ -21,7 +21,8 @@ import { playedInto, staleChip, staleList } from './played.ts';
 import { originLine, copyTargets, copyItems, copyMenu } from './bands.ts';
 import { assignSong, practiceLater } from './prepare.ts';
 import { choose } from './choose.ts';
-import { nav, pagePath, actToast, $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, tier } from './core.ts';
+import { tempoText } from '../song/tempo.ts';
+import { modal, nav, pagePath, actToast, $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, tier } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop, refitAfterInk } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
@@ -237,13 +238,13 @@ function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)
  */
 // Apply gig settings only to this reader. Never write them to the
 // musician's saved view or to the band's editable chart.
-type SheetGig=Pick<Extract<SetEntry,{kind:'song'}>,'id'|'version'|'transpose'|'capo'> & {index:number};
+type SheetGig=Pick<Extract<SetEntry,{kind:'song'}>,'id'|'version'|'transpose'|'capo'|'occurrence'|'bpm'> & {index:number};
 let readingGig:SheetGig|undefined;
 function sheetGig(){
   if(readingGig && cur?.kind==='band' && cur.id===readingGig.id && cur.v===readingGig.version && !viewing && !trying)return readingGig;
 }
 export function followGig(entry?:SetEntry,index=0){
-  const next=entry?.kind==='song'?{id:entry.id,version:entry.version,transpose:entry.transpose,capo:entry.capo,index}:undefined;
+  const next=entry?.kind==='song'?{id:entry.id,version:entry.version,transpose:entry.transpose,capo:entry.capo,bpm:entry.bpm,occurrence:entry.occurrence,index}:undefined;
   if(JSON.stringify(readingGig)===JSON.stringify(next))return;
   readingGig=next;
   if($('stage').hidden && $('vSongs').classList.contains('active'))rerender();
@@ -251,7 +252,7 @@ export function followGig(entry?:SetEntry,index=0){
 function makeView(extra = 0): View {
   if (trying) return viewOf(text(), song, trying.chords, extra);
   const gig=sheetGig();
-  return viewOf(text(), song, sheet.chords, (gig?.transpose??0) + mine.semis + extra, mine.capo ?? gig?.capo ?? capoOf(song));
+  return gigView(viewOf(text(), song, sheet.chords, (gig?.transpose??0) + mine.semis + extra, mine.capo ?? gig?.capo ?? capoOf(song)),gig?.bpm);
 }
 
 /** Sections to show, with tab staves dropped when asked. */
@@ -425,7 +426,7 @@ function render() {
   inkAttach(box, cur?.kind === 'band' ? cur.id : null);
   const w: string[] = [`${f.pages} pagina${f.pages > 1 ? "'s" : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''} · ${f.font}pt`];
   if (f.over) w.push(`<b>past niet op ${o.maxPages} pagina${o.maxPages! > 1 ? "'s" : ''}</b>`);
-  else if (f.split) w.push('lange secties bij witregels gesplitst');
+  else if (f.split) w.push('lange secties verdeeld');
   else if (f.font < PRINT.readable) w.push('kleine letters door lange regels');
   for (const x of song.warnings) w.push(`<b>${esc(x)}</b>`);
   $('pInfo').innerHTML = w.join(' · ');
@@ -445,7 +446,7 @@ function drawHead() {
   const t = song.title || 'Naamloos';
   $('sTitle').textContent = t;
   const gig=sheetGig();
-  $('sSub').textContent = [gig?`Set · ${gig.index+1}`:'',gig?.transpose?fmtSemis(gig.transpose):'',gig?.capo!=null&&mine.capo===null?'capo '+gig.capo:'',headInfo(song).sub].filter(Boolean).join(' · ');
+  $('sSub').textContent = [gig?`Set · ${gig.index+1}`:'',gig?.transpose?fmtSemis(gig.transpose):'',gig?.capo!=null&&mine.capo===null?'capo '+gig.capo:'',headInfo(gig?.bpm ? {...song,meta:{...song.meta,tempo:String(gig.bpm)}} : song).sub].filter(Boolean).join(' · ');
   const links = (song.meta.link || '').split('\n').map(s => s.trim()).filter(l => /^https?:\/\//.test(l));
   const emb = embedsAllowed();
   $('sLinks').innerHTML = links.map(l => mediaOf(l)
@@ -1551,17 +1552,21 @@ let stagePage = 0, stagePages = 1, wake: any = null;
 let prevPage = 0; // screen shown in the podium preview
 // ---------- sets: a queue of songs (and breaks) on stage and in print ----------
 /** A set entry: the gig's transpose/capo (band, "voor dit optreden"), and my own view of the song (mine) on stage. */
-export type SetEntry = { kind: 'song'; id?: number; version?:number; rev?:number; title: string; body: string; chords: Grip[]; transpose: number; capo: number | null; note: string; mine?: MyView } | { kind: 'break'; note: string };
+export type SetEntry = { bpm?:number; occurrence?:string; kind: 'song'; id?: number; version?:number; rev?:number; title: string; body: string; chords: Grip[]; transpose: number; capo: number | null; note: string; mine?: MyView } | { kind: 'break'; note: string };
 let queue: SetEntry[] | null = null, qi = 0;
 let soloEntry:Extract<SetEntry,{kind:'song'}>|null=null;
 const parsed = new Map<string, Song>();
 /** Gig plus personal: sounding = song + gig transpose + my view + extra (Podium ±); capo = mine ?? gig ?? song. Print leaves mine out. */
+function gigView(v:View,bpm?:number):View {
+  if (!bpm) return v;
+  return {...v,song:{...v.song,meta:{...v.song.meta,tempo:String(bpm)}}};
+}
 function entryView(e: Extract<SetEntry, { kind: 'song' }>, extra = 0, personal = true): View {
   let base = parsed.get(e.body);
   if (!base) { base = parseSong(e.body); parsed.set(e.body, base) }
   useTuning(parseTuning(base.meta.tuning));
   const m = personal ? e.mine : undefined;
-  return viewOf(e.body, base, e.chords, e.transpose + (m?.semis ?? 0) + extra, m?.capo ?? e.capo ?? capoOf(base));
+  return gigView(viewOf(e.body, base, e.chords, e.transpose + (m?.semis ?? 0) + extra, m?.capo ?? e.capo ?? capoOf(base)),e.bpm);
 }
 const curEntry = () => (queue ? queue[qi] : soloEntry);
 function stageQueueInfo() {
@@ -1659,7 +1664,7 @@ export function printSet(name: string, sub: string, entries: SetEntry[]) {
   let n = 0;
   const rows = entries.map(e => e.kind === 'break'
     ? `<li class="brk">Pauze${e.note ? ' · ' + esc(e.note) : ''}</li>`
-    : `<li><b>${++n}. ${esc(e.title || 'Naamloos')}</b>${e.transpose ? ` <span>${fmtSteps(e.transpose)}</span>` : ''}${e.capo ? ` <span>capo ${e.capo}</span>` : ''}${e.note ? ` <i>${esc(e.note)}</i>` : ''}</li>`).join('');
+    : `<li><b>${++n}. ${esc(e.title || 'Naamloos')}</b>${(e.bpm ?? facts(e.body).tempo) ? ` <span>${e.bpm ?? facts(e.body).tempo} bpm</span>` : ''}${e.transpose ? ` <span>${fmtSteps(e.transpose)}</span>` : ''}${e.capo ? ` <span>capo ${e.capo}</span>` : ''}${e.note ? ` <i>${esc(e.note)}</i>` : ''}</li>`).join('');
   let html = `<div class="ak-page ak-cover" style="width:${fr0.width}pt;height:${fr0.height}pt;padding:${fr0.margin}pt"><h1>${esc(name || 'Setlijst')}</h1><p>${esc(sub)}</p><ol>${rows}</ol></div>`;
   for (const e of entries) if (e.kind === 'song') { const v = entryView(e, 0, false); html += layout(v, printFrame(v), o, 'pt', 40).html }
   render(); // back to this device's open song (tuning etc.)
@@ -1787,12 +1792,51 @@ const songKeyOpen = () => cur?.kind === 'band' ? 'b' + cur.id : cur?.kind === 'l
 
 // ---------- play-along hooks (follow.ts) ----------
 /** The song on screen: the stage's set entry, else the open song. */
+async function saveTempo(value:number) {
+  const c=cur;
+  if (!app.me || !full() || c?.kind!=='band' || app.me.band_status?.state==='readonly' || !shownSong()?.editable) return;
+  if (dirty || conflict || saving) {toast('Bewaar eerst je wijzigingen aan het liedje.'); return}
+  const before=src().value, after=tempoText(before,value);
+  if (!after) {toast('Er staan meerdere temporegels. Kies er één in de teksteditor.',5000);return}
+  if (before===after) {toast('Dit is al het liedtempo.');return}
+  const rev=c.rev, id=docId(c), who=owner();
+  const version=shownVersion()?.name || (c.v ? 'Versie '+c.v : 'Bandversie');
+  const label=`Liedtempo ${value} bpm`;
+  const draftKey=`akkoord.tempo.${who}.${id}`;
+  const ok=await modal({title:'Als liedtempo bewaren?',icon:'metro',ok:'Bewaren voor de band',
+    note:`<b>${esc(song.title || 'Naamloos')} · ${esc(version)}</b><br>${esc(song.meta.tempo || 'Geen tempo')} → <b>${value} bpm</b><br>De band krijgt een nieuwe versie. Afwijkende settempo’s blijven staan.`});
+  if (!ok || cur!==c || owner()!==who) return;
+  const apply=async (from:string,to:string,base:number,name:string) => {
+    if (cur!==c || owner()!==who || !shownSong()?.editable || c.rev!==base || dirty || saving || conflict || src().value!==from) {
+      toast('Het liedje is intussen gewijzigd. Controleer het tempo opnieuw.'); return;
+    }
+    src().value=to;
+    const r=await commitBand({body:to,base,kind:'text',label:name});
+    if (cur!==c || owner()!==who) return;
+    if (r.ok) return r.doc.rev;
+    if (r.status===409 && r.current) {
+      dirty=true; checkpoint(); rerender(); showConflict(r.current);
+    } else {
+      if (src().value===to) src().value=from;
+      if (!r.status && name===label && store(draftKey,{value,base})) {
+        toast('Tempo lokaal bewaard. Controleer het straks in Meespelen.',5000);
+      } else toast('Tempo niet opgeslagen. Probeer het opnieuw.',5000);
+    }
+  };
+  const committed=await apply(before,after,rev,label);
+  if (!committed) return;
+  removeStored(draftKey);
+  undoToast(label+' voor de band.',async()=>{
+    if(await apply(after,before,committed,'Ongedaan: '+label)) toast('Liedtempo teruggezet.');
+  });
+}
+
 function shownSong() {
   const e = !$('stage').hidden ? curEntry() : null;
   if (e?.kind === 'break') return null;
   const st = !$('stage').hidden ? viewSemis : 0; // stage shift, separate from personal chord shapes and capo
-  if (e) return { key: songKey(), body: e.body, editable: false, song: e.id, version:e.version,rev:e.rev, semis: e.transpose + st };
-  return { key: songKeyOpen(), body: text(), editable: !viewing, version:cur?.kind==='band'?cur.v:undefined,rev:cur?.kind==='band'?cur.rev:undefined,dirty,song: cur?.kind === 'band' ? cur.id : undefined, semis: (sheetGig()?.transpose??0) + st || undefined };
+  if (e) return { key: songKey(), bpm:e.bpm, occurrence:e.occurrence, body: e.body, editable: false, song: e.id, version:e.version,rev:e.rev, semis: e.transpose + st };
+  return { key: songKeyOpen(), bpm:sheetGig()?.bpm, occurrence:sheetGig()?.occurrence, body: text(), editable: !viewing && !trying && !sheetGig(), version:cur?.kind==='band'?cur.v:undefined,rev:cur?.kind==='band'?cur.rev:undefined,dirty,song: cur?.kind === 'band' ? cur.id : undefined, semis: (sheetGig()?.transpose??0) + st || undefined };
 }
 /** Show section seq (play order) on stage: turn to its page, or scroll it near the top. */
 function stageFollow(seq: number, progress=0) {
@@ -2049,7 +2093,7 @@ function bind() {
   $('sBack').onclick = () => { showSong(false); history.pushState(null, '', '/liedjes') };
   bindPanes(); drawPanes();
   bindMatrix();
-  initFollow({ shown: shownSong, stageFollow, addLink: linkPop });
+  initFollow({ shown: shownSong, saveTempo, stageFollow, addLink: linkPop });
   initEditor({
     grip(sym, sec) {
       const r = resolve(sym, sec, sheet.chords, song);
