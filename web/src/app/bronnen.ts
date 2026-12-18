@@ -86,7 +86,7 @@ interface SheetOptions {
   extra?: string;
   pick: (p: Picked) => void | Promise<void>; back: () => void; budget?: (left: number) => void;
   /** The chords search: the song's own Spotify link and chart ids rejected for this song. */
-  spotify?: string; rejected?: Set<string>; auto?: boolean;
+  spotify?: string; rejected?: () => Promise<Set<string>>; auto?: boolean;
   /** When the chords search finds nothing: type them in the editor or build a loop. */
   none?: { type: () => void; loop: () => void };
 }
@@ -141,7 +141,7 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
   };
   el.querySelector<HTMLElement>('[data-back]')!.onclick = () => o.back();
   let hits: { value: string; hit?: Hit; chart?: Progression }[] = [];
-  let lastCharts: Progression[] = [];
+  let lastCharts: Progression[] = [], lastRejected = new Set<string>();
   const form = el.querySelector<HTMLFormElement>('[data-q]');
   if (form) form.onsubmit = async e => {
     e.preventDefault();
@@ -154,9 +154,10 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
       if (o.slot === 'chords') {
         // Every proven path: the own link, MusicBrainz and Spotify by title and artist, ChoCo by title.
         const r = await discover({ artist, title, ...(o.spotify ? { spotify: o.spotify } : {}), wide: true }, true) as Awaited<ReturnType<typeof discover>> & { chart_note?: string };
-        const no = (c: Progression) => o.rejected?.has(c.id) ? 1 : 0;
+        const turned = await o.rejected?.() ?? new Set<string>();
+        const no = (c: Progression) => turned.has(c.id) ? 1 : 0;
         hits = (r.charts || []).filter(c => progressionBody(c)).sort((a, b) => no(a) - no(b)).map(c => ({ value: c.id, chart: c }));
-        lastCharts = hits.map(h => h.chart!);
+        lastCharts = hits.map(h => h.chart!); lastRejected = turned;
         msg.textContent = hits.length ? '' : (r.warnings || []).join(' ');
         if (!hits.length) none(r.chart_note || '');
       } else {
@@ -173,7 +174,7 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
       list.innerHTML = hits.map((h, i) => {
         const m = h.chart && matchText(h.chart), key = h.chart && keyCheck(h.chart, '', lastCharts).key;
         const text = h.chart ? `${esc(h.chart.source)} · ${esc(h.chart.artist)} · ${esc(h.chart.title)}` : esc(h.hit!.title);
-        const sub = h.chart ? `${o.rejected?.has(h.chart.id) ? '<b>Eerder afgewezen voor dit liedje</b> · ' : ''}${esc(m!.label)} · ${esc(m!.how)} · ${chartParts(h.chart).map(p => esc(partLabel(p))).join(', ')}${key ? ' · in ' + esc(key) + ' (geschat)' : ''} · ${esc(h.chart.license)}` :
+        const sub = h.chart ? `${lastRejected.has(h.chart.id) ? '<b>Eerder afgewezen voor dit liedje</b> · ' : ''}${esc(m!.label)} · ${esc(m!.how)} · ${chartParts(h.chart).map(p => esc(partLabel(p))).join(', ')}${key ? ' · in ' + esc(key) + ' (geschat)' : ''} · ${esc(h.chart.license)}` :
           esc([h.hit!.artist, h.hit!.album, h.hit!.year, h.hit!.duration ? fmtClock(h.hit!.duration) : '', o.slot === 'musicbrainz' && h.hit!.isrc ? 'ISRC ' + h.hit!.isrc : ''].filter(Boolean).join(' · '));
         const view = viewURL({ slot: o.slot, value: h.value });
         return `<li><div><strong>${text}</strong><div class="small">${sub}</div></div>
@@ -316,7 +317,7 @@ export function openSources(host: SourcesHost) {
     searchSheet(b, {
       slot: s.slot, artist: song.artist, title: song.title, status, replacing: !!s.replace, off: noLookup(song),
       spotify: cascadeIDs(song)?.spotify ? 'https://open.spotify.com/track/' + cascadeIDs(song)!.spotify : undefined,
-      rejected: rejected(), auto: s.auto,
+      rejected: async () => { await bandReady; return rejected() }, auto: s.auto,
       none: host.readonly() ? undefined : { type: () => host.typeChords(), loop: () => { sheet = null; loop = { verse: '', chorus: '' }; drawLoop() } },
       extra: s.slot === 'youtube' ? host.karaoke() : '',
       back: () => { sheet = null; draw() },
@@ -535,8 +536,10 @@ export function openSources(host: SourcesHost) {
   const main = b.onclick;
   restore = () => { b.onclick = main };
   draw();
-  void Promise.all([lookupStatus(), host.revisions(), host.rejections()]).then(([s, r, no]) => {
-    status = s; revs = r; if (no) band = new Set(no);
+  // The band's rejections first: a chord search waits for them, so a turned-down chart never shows as fine.
+  const bandReady = host.rejections().then(no => { if (no) band = new Set(no) });
+  void Promise.all([lookupStatus(), host.revisions(), bandReady]).then(([s, r]) => {
+    status = s; revs = r;
     if (!closed) void local();
   });
 }

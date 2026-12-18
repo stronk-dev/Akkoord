@@ -129,7 +129,7 @@ try {
   };
   await search('null','Controleer je verbinding');
   await search('{available:false,charts:null}','geen akkoordencatalogus');
-  await search('{available:true,charts:[]}','Geen schema gevonden');
+  await search('{available:true,charts:[]}','Geen akkoorden in de open datasets voor dit nummer.');
   await a.click('#imNoLyrics');
   check(await a.ev(`const t=document.querySelector('#imBody').value;return calls.length===2 && document.querySelector('#imLoop').open && t.includes('Title: Fietspad') && t.includes('Artist: Voorbeeld')`),'local catalog: a miss opens progression entry with the search metadata');
   await a.click('#imBack');
