@@ -132,7 +132,7 @@ export function bandLogo(b: { id: number; name: string; logo?: number }, size: n
   return `<span class="blogo" aria-hidden="true" style="--s:${size}px;--av:${avatarColor(-b.id)};font-size:${Math.round(size * 0.38)}px">${esc(initials(b.name))}</span>`;
 }
 
-const online = () => new Set(presence().map(h => h.member));
+const online = () => new Set(presence().filter(h => h.state !== 'left').map(h => h.member)); // a hidden tab still counts, net nog hier does not
 const isNew = (m: Member) => !!m.joined && Date.now() / 1000 - m.joined < NEW_DAYS * 86400;
 const date = (s: number) => new Date(s * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
 

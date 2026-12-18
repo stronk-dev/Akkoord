@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Presence has three states: a visible page, a hidden page that stays connected (`/api/live?away=<ms>`, listed without where or doing) and a member whose last page dropped (`state: "left"`, "net nog hier"). New flags `-presence-grace` (default 10m) and `-presence-away` (default 1h). Hidden tabs now keep their stream for up to the away limit, which counts toward the 400-stream cap.
 - Beheer brings compute and storage diagnostics together, with registration, trust, work queues and recovery actions. Older workers can omit version or model information.
 - Preview a managed deployment with `make deploy-plan`. App, compute and storage now report separate results. A failed role returns a nonzero status even after another role succeeds. See [retry and compatibility](../deploy/ROLES.md#deploy-and-retry).
 - Storage maintenance checks the app pin against the worker certificate and reports the last successful explicit renewal check. [Scheduling](../deploy/storage/README.md) remains an operator task.

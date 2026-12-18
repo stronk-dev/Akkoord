@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spotOf, presenceLine, goTarget, placeLabel } from './presencepure.ts';
+import { spotOf, presenceLine, stateLine, goTarget, placeLabel } from './presencepure.ts';
 
 test('presence: paths name their area and item', () => {
   assert.deepEqual(spotOf('/liedjes/12'), { area: 'Liedjes', item: 'Liedjes', kind: 'song', id: 12, root: '/liedjes' });
@@ -42,4 +42,9 @@ test('presence: Ga erheen only where the viewer may go', () => {
   assert.equal(goTarget('/ik/privacy'), '');
   assert.equal(goTarget('/beheer'), '');
   assert.equal(goTarget(undefined), '');
+});
+
+test('a hidden page and one that just left say so, never where', () => {
+  assert.equal(stateLine('Anna', 'away'), 'Anna · op de achtergrond');
+  assert.equal(stateLine('Anna', 'left'), 'Anna · net nog hier');
 });

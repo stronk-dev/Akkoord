@@ -1,5 +1,8 @@
-// Live channel: one EventSource per page while it is visible (and, with this
-// device's notifications on, while hidden too: notify.ts). The server pings
+// Live channel: one EventSource per page. A hidden page stays connected for
+// presence ("away": the band sees a dimmed avatar, never where or doing) until
+// the server says its time as "here" is up (an hour after it was last
+// visible); then it stays connected only for this device's notifications
+// (notify.ts, bg=1) or closes. The server pings
 // "changed" after every successful write by someone else in the band, so open
 // pages refresh at once instead of on their next poll; it also carries presence
 // and relayed ephemeral events (the ink pointer). Polling stays as the fallback.
@@ -12,12 +15,13 @@
 
 import { $, app, esc, on, api, clientId, here as path, bp, menu, nav, type CtxItem } from './core.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
-import { spotOf, presenceLine, goTarget, DOING_ORDER, type Spot } from './presencepure.ts';
+import { spotOf, presenceLine, stateLine, goTarget, DOING_ORDER, type Spot } from './presencepure.ts';
 
 export interface LiveEvent {
-  type: 'changed' | 'presence' | 'relay' | 'job' | 'stage' | 'session';
+  type: 'changed' | 'presence' | 'relay' | 'job' | 'stage' | 'session' | 'away';
   topic?: string; path?: string; by?: string; member?: number; client?: string;
-  data?: any; here?: { client: string; member: number; name: string; where?: string; doing?: string }[];
+  /** state: '' a visible page, 'away' a hidden one, 'left' net nog hier (no client). */
+  data?: any; here?: { client: string; member: number; name: string; where?: string; doing?: string; state?: 'away' | 'left' }[];
 }
 
 let roster=new Map<number,string>();
@@ -34,7 +38,7 @@ export const onLive = (f: (e: LiveEvent) => void) => { subs.push(f) };
 const openSubs: Array<() => void> = [];
 /** Called each time the stream (re)connects, e.g. after a server restart. */
 export const onLiveOpen = (f: () => void) => { openSubs.push(f) };
-/** Who else has the app open, per page. */
+/** Who else has the app open, per page ('left' entries: net nog hier, no page). */
 export const presence = () => here;
 export const liveConnected = () => es?.readyState === 1;
 
@@ -45,24 +49,31 @@ async function loadMembers() {
   if (r.ok) { rememberAvatars(r.j); roster=new Map(r.j.map(m=>[m.id,m.name])); drawPresence(); for(const f of presenceSubs)f() }
 }
 
-// A hidden page closes its stream, unless this device wants notifications
-// (notify.ts): then it stays connected as "bg", which the band does not see.
+// A hidden page stays connected as "away" (hiddenSince: when it was last
+// visible) until the server sends "away" (awayDone); after that it closes,
+// unless this device wants notifications (notify.ts): then it stays
+// connected as "bg", which the band does not see.
 let wantBackground: () => boolean = () => false;
+let hiddenSince = 0, awayDone = false;
 export const keepInBackground = (f: () => boolean) => { wantBackground = f };
+const stayClosed = () => document.hidden && awayDone && !wantBackground();
 /** Reconnect now (notifications switched on or off while hidden). */
-export const reopenLive = () => { if (document.hidden) { if (wantBackground()) open(); else close() } };
+export const reopenLive = () => { if (document.hidden && awayDone) { if (wantBackground()) open(); else close() } };
 // A page being left (or put in the back/forward cache) opens nothing more:
 // the hidden-for-notifications rule must not start a stream while unloading.
 let leaving = false;
 function open() {
   close();
-  if (leaving || !app.me || typeof EventSource === 'undefined' || document.hidden && !wantBackground()) return;
+  if (leaving || !app.me || typeof EventSource === 'undefined' || stayClosed()) return;
   loadMembers();
-  es = new EventSource(bp(`/api/live?client=${clientId}${document.hidden ? '&bg=1' : app.me.hide_where || withheld ? '' : `&where=${encodeURIComponent(path())}`}`));
+  if (document.hidden && !hiddenSince) hiddenSince = Date.now(); // opened in a background tab
+  const q = !document.hidden ? (app.me.hide_where || withheld ? '' : `&where=${encodeURIComponent(path())}`) : awayDone ? '&bg=1' : `&away=${hiddenSince}`;
+  es = new EventSource(bp(`/api/live?client=${clientId}${q}`));
   sentKey = ''; if (doingNow()) sendWhere(); // a reconnect while recording or editing
   es.onopen = () => { for (const f of openSubs) f() };
   es.onmessage = m => {
     let e: LiveEvent; try { e = JSON.parse(m.data) } catch { return }
+    if (e.type === 'away') { awayDone = true; if (document.hidden) { if (wantBackground()) open(); else close() } return }
     if (e.type === 'presence') { here = e.here ?? []; drawPresence(); for (const f of presenceSubs) f() }
     if (e.type === 'changed' && e.topic && TOPIC_KIND[e.topic]) forget(TOPIC_KIND[e.topic]);
     if (e.client === clientId) return;
@@ -142,23 +153,24 @@ function titleFor(where?: string): string | null | undefined {
   return c?.t;
 }
 
-interface Other { id: number; name: string; where?: string; doing?: string; same: boolean }
-/** One line per other member (several pages count once: the busiest one, else the one on this page). */
+interface Other { id: number; name: string; where?: string; doing?: string; state?: 'away' | 'left'; same: boolean }
+/** One line per other member (several pages count once: a visible one before a
+ *  hidden one, the busiest, else the one on this page), the visible ones first. */
 export function others(): Other[] {
   const out = new Map<number, Other>();
-  const rank = (o: { doing?: string; where?: string; same: boolean }) => (o.doing ? 4 - DOING_ORDER.indexOf(o.doing) + 10 : 0) + (o.same ? 2 : 0) + (o.where ? 1 : 0);
+  const rank = (o: Other) => (o.state ? 0 : 100) + (o.state === 'left' ? 0 : 50) + (o.doing ? 4 - DOING_ORDER.indexOf(o.doing) + 10 : 0) + (o.same ? 2 : 0) + (o.where ? 1 : 0);
   for (const h of here) {
     if (h.client === clientId || h.member === app.me?.id) continue; // yourself on another tab/device is not company
-    const o: Other = { id: h.member, name: h.name, where: h.where, doing: h.doing, same: !!h.where && h.where === path() };
+    const o: Other = { id: h.member, name: h.name, where: h.where, doing: h.doing, state: h.state, same: !h.state && !!h.where && h.where === path() };
     const had = out.get(h.member);
     if (!had || rank(o) > rank(had)) out.set(h.member, o);
   }
-  return [...out.values()];
+  return [...out.values()].sort((a, b) => +!!a.state - +!!b.state || +(a.state === 'left') - +(b.state === 'left'));
 }
 /** Who of the band edits the song at path p right now (the editor's "Anna bewerkt dit liedje ook"). */
 export const editingHere = (p: string) => others().filter(o => o.doing === 'edit' && o.where === p).map(o => o.name);
 
-const lineOf = (o: Other) => presenceLine(o.name, o.where, o.doing, titleFor(o.where));
+const lineOf = (o: Other) => o.state ? stateLine(o.name, o.state) : presenceLine(o.name, o.where, o.doing, titleFor(o.where));
 
 function drawPresence() {
   const el = document.getElementById('here');
@@ -167,7 +179,7 @@ function drawPresence() {
   el.hidden = !list.length;
   el.innerHTML = list.map(o => {
     const tip = lineOf(o) + (o.same ? ' (op deze pagina)' : '');
-    return `<button type="button" class="hdot${o.same ? ' same' : ''}" data-member="${o.id}" data-tip="${esc(tip)}" aria-label="${esc(tip)}" aria-haspopup="menu">${avatar(o, 24)}</button>`;
+    return `<button type="button" class="hdot${o.same ? ' same' : ''}${o.state ? ' ' + o.state : ''}" data-member="${o.id}" data-tip="${esc(tip)}" aria-label="${esc(tip)}" aria-haspopup="menu">${avatar(o, 24)}</button>`;
   }).join('');
 }
 
@@ -176,7 +188,7 @@ export function presenceItems(): CtxItem[] {
   const list = others();
   if (!list.length) return [];
   const items: CtxItem[] = [{ label: 'Nu in Akkoord' }, ...list.map(o => {
-    const t = titleFor(o.where), to = goTarget(o.where, t);
+    const t = o.state ? null : titleFor(o.where), to = o.state ? '' : goTarget(o.where, t);
     const it: CtxItem = { label: lineOf(o), lead: avatar(o, 20) };
     if (to && to !== path()) Object.assign(it, { hint: 'Ga erheen', run: () => nav(to) });
     else if (o.same) it.hint = 'Op deze pagina';
@@ -202,7 +214,12 @@ export function initLive() {
     history[k] = (...a: Parameters<History['pushState']>) => { const p = path(), before=location.href; orig(...a); if (path() !== p) moved(); if(before!==location.href) locationChanged(k==='pushState') };
   }
   addEventListener('popstate', ()=>{moved();locationChanged(true)});
-  document.addEventListener('visibilitychange', () => { if (leaving) return; if (document.hidden && !wantBackground()) close(); else open() });
+  // Every switch reconnects, so the stream's address says what the band may see.
+  document.addEventListener('visibilitychange', () => {
+    if (leaving) return;
+    if (document.hidden) hiddenSince ||= Date.now(); else { hiddenSince = 0; awayDone = false }
+    if (stayClosed()) close(); else open();
+  });
   addEventListener('pagehide', () => { leaving = true; close() });
   addEventListener('pageshow', e => { if (leaving || e.persisted) { leaving = false; open() } });
   addEventListener('online', open);

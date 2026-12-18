@@ -1443,9 +1443,11 @@ carries each notice's `alert`, so the open tab says the same as a push.
 makes the page read the bell and show a local notification
 (`registration.showNotification`, tag per notice) for unread notices of the
 chosen kinds that came after the page loaded. No notification for the page
-you are looking at (visible, focused, same path). A hidden page normally
-closes its stream; with notifications on it stays connected as `bg=1`,
-which presence leaves out. No external service is involved.
+you are looking at (visible, focused, same path). A hidden page stays
+connected and is listed as "op de achtergrond" until the away limit (UX.md,
+presence states); after that it closes, or with notifications on stays
+connected as `bg=1`, which presence leaves out. No external service is
+involved.
 
 **When Akkoord is closed: Web Push.** The store calls `Store.Noticed` for
 every notice it writes (`notices`, `scene_notices`, approvals per band); the

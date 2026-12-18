@@ -1105,6 +1105,30 @@ and dropped on a `changed` ping. What can't be named shows only its area.
   where nor doing, the server drops them anyway (open pages at once), and the
   band sees "heeft Akkoord open".
 
+Presence states (built 18 Dec 2026). Presence answers "who can I reach now".
+- **Visible page:** as above, with where and doing.
+- **Hidden page** (another tab, the window minimised, the phone locked while
+  the browser keeps it): the page keeps its stream as `away=<ms when last
+  visible>`. The dot stays, dimmed; the tip and list say "Anna · op de
+  achtergrond", never where or doing, and have no *Ga erheen*. It counts as
+  online in the band list.
+- **Just left** (the last shown page's stream dropped: closed, frozen,
+  offline): "Anna · net nog hier", dimmer and grey, for 10 minutes
+  (`-presence-grace`), then gone. A stream that comes back within 3 seconds (a
+  tab switch, a reload, the 15-minute recycle) shows nothing in between.
+  Signing out or being removed shows no mark.
+- **Forgotten tab:** a hidden page counts for one hour after it was last
+  visible (`-presence-away`). Then the server drops it from presence and sends
+  that page `away`; the page closes its stream, or keeps it as `bg=1` only for
+  this device's notifications. Showing the tab again brings the member back.
+  A frozen page that can no longer react is dropped by the server all the same.
+- Privacy and tiers apply as before: aanhang see who is there and the state,
+  never where; with "Laat mijn band zien waar ik ben" off the visible state
+  says "heeft Akkoord open".
+- Cost: each hidden tab holds one stream (25 s heartbeat) for at most the
+  away limit, counted in the 400-stream cap; mobile browsers usually end
+  hidden streams sooner, which shows as "net nog hier".
+
 ### Bezetting
 
 Start at the song's actions or context menu. A fixed lineup needs no edits. Change an exception for the song, arrangement, set or evening, or revert to the inherited choice. Set and rehearsal summaries surface gaps. Attendance helps a musician decide whether to offer. Use the same part in *Oefenen* and keep each player's progress private.
