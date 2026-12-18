@@ -163,8 +163,8 @@ function chordPop(sym: string, row: number, col: number, kind: 'hover' | 'click'
   const sec = secOf(row), g = hooks.grip(sym, sec);
   const p = pointOf(row + 1, col);
   active = sym; highlight();
-  openPop(`<b>${esc(sym)}${sec ? ` <span class="small">· ${esc(sec)}</span>` : ''}</b>` + (g ? g.svg + `<span class="small">${esc(g.label)}</span>` : '<span class="small">Onbekend akkoord</span>') +
-    '<span class="small">Klik om de greep te kiezen</span>',
+  openPop(`<b>${esc(sym)}${sec ? ` <span class="small">· ${esc(sec)}</span>` : ''}</b>` + (g ? g.svg + `<span class="small">${esc(g.label)}</span>` : '<span class="small">Geen greep gevonden</span>') +
+    (g ? '<span class="small">Klik om de greep te kiezen</span>' : '<span class="small">Klik om zelf een greep te maken</span>'),
     p.x, p.y + 4, kind);
 }
 function headerPop(row: number) {

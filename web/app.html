@@ -515,7 +515,10 @@ ak-preview[data-current] button[data-listen]{color:var(--acc);border-color:curre
 #strip .src-library,#strip .src-text{opacity:.82}
 #strip .src-library .cap{color:var(--acc)}
 #strip .src-song .cap,#strip .src-section .cap{color:var(--ink);font-weight:600}
-#strip .nog{display:grid;place-items:center;height:96px;font-weight:700}
+#strip .nog{height:96px}
+.nog{display:grid;place-content:center;justify-items:center;gap:2px;min-height:64px;padding:4px;border:1.5px dashed var(--line);border-radius:8px;text-align:center;line-height:1.2}
+.nog b{font-weight:700;overflow-wrap:anywhere}.nog .make{color:var(--acc);font-weight:600}.nog .make svg{width:12px;height:12px;vertical-align:-2px}
+#strip .simpl .cap{font-style:italic}
 .sbody{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr)}
 #vSongs[data-edit="1"][data-prev="1"] .sbody{grid-template-columns:minmax(240px,var(--sl,1fr)) 6px minmax(240px,var(--sr,1fr))}
 .split{display:none;cursor:col-resize;background:var(--line);opacity:.5}.split:hover,.split:focus-visible,.split.drag{opacity:1;background:var(--acc);outline:none}

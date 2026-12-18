@@ -292,8 +292,9 @@ function sectionGrips(v: View): Map<string, StripItem[]> {
     const items: StripItem[] = [];
     for (const sym of sectionChords(sec)) {
       const r = resolve(sym, sec.name || null, v.chords, v.song);
+      // A chord without a grip still shows, once, as a placeholder (never left out).
       const k = r.grip ? r.grip.b + ':' + r.grip.f.join() : '-';
-      if (shown.get(sym) !== k && r.grip) { items.push({ ...r, section: null }); shown.set(sym, k) }
+      if (shown.get(sym) !== k) { items.push({ ...r, section: null }); shown.set(sym, k) }
     }
     out.set(sec.name, items);
   }
@@ -307,7 +308,7 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
   let fr: StageFrame = frame, topHtml = '';
   let secStrip: ((b: Block, colW: number) => { html: string; height: number }) | undefined;
   if (v.grips === 'top') {
-    const st = sheetStrip(named(chordStrip(v.song, v.chords)), settings, frame.width - 2 * frame.margin, w, unit);
+    const st = sheetStrip(named(chordStrip(v.song, v.chords)), settings, frame.width - 2 * frame.margin, w, unit, { make: unit === 'px' });
     const inline = unit === 'px' && frame.width - 2 * frame.margin - st.width >= Math.max(360, frame.width * .4);
     fr = { ...frame, headExtra: st.height, stripWidth: inline ? st.width : 0 }; topHtml = st.html;
   } else if (v.grips === 'sections') {
@@ -315,7 +316,7 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
     secStrip = (b, colW) => {
       if (b.part !== 0 || b.occ !== 0) return { html: '', height: 0 };
       const k = b.section.name + '|' + colW.toFixed(1);
-      if (!cache.has(k)) cache.set(k, sheetStrip(named(per.get(b.section.name) ?? []), settings, colW, w * 0.85, unit));
+      if (!cache.has(k)) cache.set(k, sheetStrip(named(per.get(b.section.name) ?? []), settings, colW, w * 0.85, unit, { make: unit === 'px' }));
       return cache.get(k)!;
     };
   }
@@ -572,13 +573,18 @@ function linkName(u: string) {
   const h = (() => { try { return new URL(u).hostname } catch { return '' } })();
   return /spotify/.test(h) ? 'Spotify' : /(^|\.)deezer\.com$/.test(h) ? 'Deezer' : /music\.youtube/.test(h) ? 'YouTube Music' : /youtu/.test(h) ? 'YouTube' : /soundcloud/.test(h) ? 'SoundCloud' : /apple/.test(h) ? 'Apple Music' : h.replace(/^www\./, '') || 'Link';
 }
-const SRC_LABEL: Record<string, string> = { section: 'gekozen voor sectie', song: 'gekozen', text: 'uit de tekst', library: 'voorstel', none: 'onbekend' };
+const SRC_LABEL: Record<string, string> = { section: 'gekozen voor sectie', song: 'gekozen', text: 'uit de tekst', library: 'voorstel', none: 'geen greep' };
+/** A chord without a grip: its name, and the way to make one (the chord panel opens its fret editor). */
+const noGrip = (name: string) => `<div class="nog"><b>${esc(name)}</b><span class="small">Geen greep gevonden</span><span class="small make">${icon('pencil')} Zelf een greep maken</span></div>`;
+/** ", vereenvoudigd: zonder kwint" for a library grip that leaves tones out. */
+const simpleTip = (g: Grip | null) => g?.dropped?.length ? ` · vereenvoudigd, zonder ${g.dropped.join(' en ')}` : '';
 function drawStrip(v?: View) {
   // My view (Bekijken) shows its own chords and grips; else the band's.
   const items = v && (mineOn()||sheetGig()) && !trying ? chordStrip(v.song, v.chords) : strip();
   $('strip').innerHTML = items.length ? items.map(i => {
-    const g = i.grip ? dia({ ...i.grip, n: showChord(i.sym, notation()) }, { ...look() }) : `<div class="nog">${esc(i.sym)}<br><span class="small">geen greep</span></div>`;
-    return `<button class="sc src-${i.source}" data-sym="${esc(i.sym)}" data-sec="${esc(i.section ?? '')}" title="${esc(i.sym)}: ${SRC_LABEL[i.source]}">${g}<span class="cap">${i.section ? esc(i.section) : SRC_LABEL[i.source]}</span></button>`;
+    const g = i.grip ? dia({ ...i.grip, n: showChord(i.sym, notation()) }, { ...look() }) : noGrip(showChord(i.sym, notation()));
+    const tip = `${i.sym}: ${i.grip ? SRC_LABEL[i.source] : 'geen greep gevonden, tik om hem zelf te maken'}${simpleTip(i.grip)}`;
+    return `<button class="sc src-${i.source}${i.grip?.dropped ? ' simpl' : ''}" data-sym="${esc(i.sym)}" data-sec="${esc(i.section ?? '')}" title="${esc(tip)}">${g}<span class="cap">${i.section ? esc(i.section) : i.grip?.dropped ? 'vereenvoudigd' : SRC_LABEL[i.source]}</span></button>`;
   }).join('') : '<p class="small">Nog geen akkoorden in dit liedje.</p>';
 }
 
@@ -992,8 +998,9 @@ function drawMatrix() {
     const label = r.source === 'section' ? 'alleen hier' : SRC_LABEL[r.source];
     const tip = r.source === 'section' ? `${sym} wordt in ${sec} anders gespeeld. Klik om te wijzigen; het kruisje zet hem terug naar de greep van het hele liedje.`
       : r.source === 'library' ? `${sym}: voorstel uit de bibliotheek, nog niet gekozen. Klik om een greep te kiezen.`
-      : r.source === 'text' ? `${sym}: uit de greeptabel in de tekst. Klik om een andere te kiezen.` : `${sym}: gekozen voor het hele liedje. Klik om te wijzigen.`;
-    const g = r.grip ? dia({ ...r.grip, n: '' }, { ...lk }) : `<b>${esc(sym)}</b><span class="small">geen greep</span>`;
+      : r.source === 'text' ? `${sym}: uit de greeptabel in de tekst. Klik om een andere te kiezen.`
+      : r.source === 'none' ? `${sym}: geen greep gevonden. Klik om hem zelf te maken.` : `${sym}: gekozen voor het hele liedje. Klik om te wijzigen.`;
+    const g = r.grip ? dia({ ...r.grip, n: '' }, { ...lk }) : noGrip(showChord(sym, n));
     return `<button class="cell src-${r.source}" data-sym="${esc(sym)}" data-sec="${esc(sec ?? '')}" data-force="${sec ? 1 : ''}" data-tip="${esc(tip)}">${g}<span class="cap">${esc(label)}</span>` +
       (r.source === 'section' ? `<span class="x" role="button" data-reset aria-label="Terug naar hele liedje">${icon('x')}</span>` : '') + `</button>`;
   };
@@ -1289,10 +1296,12 @@ function chordPanel(sym: string, section: string | null, force = false, targets?
     const picked = r.source === 'song' || r.source === 'section';
     const scopeLabel = multi ? `${multi.length} kolommen` : scope ? `alleen ${scope}` : 'dit liedje';
     const srcTxt = r.source === 'section' ? `Gekozen voor ${scope}.` : r.source === 'song' ? 'Gekozen voor dit liedje.'
-      : r.source === 'text' ? 'Uit de greeptabel in de tekst. Kies hieronder om hem vast te leggen.' : r.source === 'library' ? 'Voorstel: nog niet gekozen. Tik hieronder een greep.' : 'Dit akkoord ken ik niet; teken hem zelf.';
+      : r.source === 'text' ? 'Uit de greeptabel in de tekst. Kies hieronder om hem vast te leggen.' : r.source === 'library' ? 'Voorstel: nog niet gekozen. Tik hieronder een greep.'
+      : fc ? 'Geen greep gevonden. Maak hem hieronder zelf: tik de snaren en fretten aan.' : 'Dit akkoord ken ik niet. Maak de greep hieronder zelf: tik de snaren en fretten aan.';
+    const simple = r.grip?.dropped?.length ? ` Vereenvoudigd: zonder ${r.grip.dropped.map(esc).join(' en ')}.` : '';
     inspTitle(showChord(sym, notation()) + (multi ? ` · ${multi.length} kolommen` : scope ? ` · ${scope}` : ''));
     body.innerHTML = (multi ? `<p class="small">Geldt voor: ${multi.map(t => esc(t ?? 'hele liedje')).join(', ')}.</p>` : section ? `<div class="seg" role="group" aria-label="Geldt voor"><button class="${!scope ? 'on' : ''}" data-scope="">Hele liedje</button><button class="${scope ? 'on' : ''}" data-scope="1">Alleen ${esc(section)}</button></div>` : '') +
-      `<p class="small">${srcTxt}</p><div class="detail"></div>` +
+      `<p class="small">${srcTxt}${simple}</p><div class="detail"></div>` +
       `<div class="row acts">${editing ? `<button class="pri" data-a="savedraft">Gebruik voor ${esc(scopeLabel)}</button><button data-a="canceledit">Annuleren</button>`
         : `<button data-a="edit">Zelf aanpassen</button>${picked ? `<button data-a="clear">Keuze wissen</button>` : ''}`}</div>` +
       (lib.length && !editing ? `<h3>Bibliotheek</h3><p class="small">Tik een greep om hem te gebruiken voor ${esc(scopeLabel)}.</p><div class="vgrid">${gridHtml(lib, fam, r.grip, showChord(sym, notation()))}</div>` : '') +
@@ -1322,6 +1331,8 @@ function chordPanel(sym: string, section: string | null, force = false, targets?
     if (a === 'clear') { saveSheet(chords => pick(chords, sym, null, scope), `${sym}: keuze gewist.`); draw() }
   };
   bindLook(body);
+  // No grip anywhere: open straight in the fret editor (Zelf een greep maken).
+  if (!resolve(sym, scope, sheet.chords, song).grip) editing = {} as any;
   draw();
   chordRedraw = draw;
 }
@@ -2311,7 +2322,7 @@ function bind() {
   initEditor({
     grip(sym, sec) {
       const r = resolve(sym, sec, sheet.chords, song);
-      return r.grip ? { svg: dia({ ...r.grip, n: showChord(sym, notation()) }, { ...look() }), label: r.source === 'section' ? `gekozen voor ${sec}` : SRC_LABEL[r.source] } : null;
+      return r.grip ? { svg: dia({ ...r.grip, n: showChord(sym, notation()) }, { ...look() }), label: (r.source === 'section' ? `gekozen voor ${sec}` : SRC_LABEL[r.source]) + simpleTip(r.grip) } : null;
     },
     pick: (sym, sec, force) => chordPanel(sym, sec, force),
     sectionGrips(sec) { view.focus = sec; setMode('grips') },

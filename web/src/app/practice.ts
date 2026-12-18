@@ -724,7 +724,7 @@ function showStep(i: number) {
   if (!drill) return;
   const seq = drill.seq, cur = seq[i % seq.length], next = seq[(i + 1) % seq.length];
   drill.shown = i;
-  const big = (s: Step<Grip>) => s.grip ? dia({ ...s.grip, n: s.sym }, look()) : `<div class="prq-unk big">${esc(s.sym)}<span class="small">greep onbekend</span></div>`;
+  const big = (s: Step<Grip>) => s.grip ? dia({ ...s.grip, n: s.sym }, look()) : `<div class="prq-unk big">${esc(s.sym)}<span class="small">Geen greep gevonden</span></div>`;
   $('prBig').innerHTML = `<div class="prnow" data-sym="${esc(cur.sym)}">${big(cur)}</div><span class="arr">${icon('right')}</span><div class="prnext" data-sym="${esc(next.sym)}">${big(next)}</div>`;
 }
 

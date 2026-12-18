@@ -1,0 +1,55 @@
+{
+ "Cm7add4": [
+  "-1 3 3 3 4 3 · R in bas · fret 3",
+  "-1 3 3 0 4 6 · R in bas",
+  "8 8 8 8 8 8 · R in bas · fret 8",
+  "8 8 8 8 8 11 · R in bas · fret 8",
+  "1 3 1 3 -1 -1 · vereenvoudigd · snaren 6-5-4-3 · 11 in bas · fret 1 · zonder kwint",
+  "6 6 3 5 -1 -1 · vereenvoudigd · snaren 6-5-4-3 · b7 in bas · fret 3 · zonder kwint"
+ ],
+ "Cadd4": [
+  "-1 3 2 0 1 1 · open · R in bas",
+  "-1 3 3 0 1 0 · open · R in bas",
+  "-1 3 3 0 5 0 · R in bas",
+  "-1 3 3 0 6 0 · R in bas",
+  "8 8 5 5 5 8 · R in bas · fret 5",
+  "8 8 5 5 5 -1 · R in bas · fret 5"
+ ],
+ "G7sus4add9": [
+  "3 0 0 0 1 1 · open · R in bas",
+  "3 0 0 2 1 1 · open · R in bas",
+  "3 3 0 0 6 5 · R in bas",
+  "3 3 3 5 3 5 · R in bas · fret 3",
+  "-1 10 10 10 10 10 · R in bas · fret 10",
+  "15 12 12 12 13 13 · R in bas · fret 12"
+ ],
+ "FΔ#11": [
+  "1 0 2 4 1 0 · open · R in bas",
+  "1 0 3 4 1 0 · open · R in bas",
+  "1 2 2 2 1 1 · R in bas · fret 1",
+  "1 2 2 2 1 -1 · R in bas · fret 1",
+  "-1 8 7 5 5 7 · R in bas · fret 5",
+  "-1 8 9 9 10 8 · R in bas · fret 8"
+ ],
+ "Am13": [
+  "5 3 0 0 0 2 · vereenvoudigd · R in bas · zonder kwint",
+  "5 3 4 4 3 3 · vereenvoudigd · R in bas · fret 3 · zonder kwint",
+  "5 5 5 5 7 7 · vereenvoudigd · R in bas · fret 5 · zonder kwint"
+ ],
+ "E7alt": [
+  "-1 7 6 7 8 -1 · R in bas · fret 6",
+  "3 5 2 1 -1 -1 · snaren 6-5-4-3 · #9 in bas · fret 1",
+  "4 7 5 7 -1 -1 · snaren 6-5-4-3 · 3 in bas · fret 4",
+  "10 10 6 9 -1 -1 · snaren 6-5-4-3 · b7 in bas · fret 6",
+  "12 11 12 12 -1 -1 · snaren 6-5-4-3 · R in bas · fret 11",
+  "-1 5 5 1 5 -1 · snaren 5-4-3-2 · b7 in bas · fret 1"
+ ],
+ "Bbdim(maj7)": [
+  "-1 1 2 2 2 0 · open · R in bas",
+  "-1 1 2 2 2 -1 · R in bas · fret 1",
+  "-1 -1 8 6 5 5 · R in bas · fret 5",
+  "6 7 7 6 -1 -1 · R in bas · fret 6",
+  "-1 -1 8 9 10 9 · R in bas · fret 8",
+  "-1 13 11 14 11 12 · R in bas · fret 11"
+ ]
+}

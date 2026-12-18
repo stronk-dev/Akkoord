@@ -26,7 +26,7 @@ const QUAL=[
 // open akkoorden en barrégrepen: [naam, offsets vanaf 'kam', grondsnaar, grondoffset, vingers als open akkoord|null, vingers als barré|null]
 function ivName(q,d){q=q||'';
   if(d===6&&/b5|dim/.test(q))return'b5';if(d===9&&/dim/.test(q))return'bb7';if(d===9&&/13/.test(q))return'13';
-  if(d===3&&/#9/.test(q))return'#9';if(d===5&&/sus/.test(q))return'4';if(d===2&&/sus2/.test(q))return'2';if(d===8&&/\+|#5|aug/.test(q))return'#5';return IV[d]}
+  if(d===3&&/#9/.test(q))return'#9';if(d===5&&/sus|add4/.test(q))return'4';if(d===2&&/sus2|add2/.test(q))return'2';if(d===8&&/\+|#5|aug/.test(q))return'#5';return IV[d]}
 const IVN={R:'grondtoon',b9:'kleine none','9':'none','#9':'overmatige none',b3:'kleine terts','3':'grote terts','4':'kwart','11':'undecime','#11':'overmatige undecime',b5:'verminderde kwint','5':'kwint',b13:'kleine tredecime','6':'sext','13':'tredecime',bb7:'verminderde septiem','#5':'overmatige kwint','2':'secunde',b7:'kleine septiem','7':'grote septiem'};
 function rootOf(name){const m=/^([A-G])([b#♭♯]?)/.exec(name||'');if(!m)return null;let p=PC[m[1]];if(m[2]==='b'||m[2]==='♭')p--;if(m[2]==='#'||m[2]==='♯')p++;return(p+12)%12}
 const sufOf=n=>(/^[A-G][b#♭♯]?(.*)$/.exec(n||'')||[,''])[1];

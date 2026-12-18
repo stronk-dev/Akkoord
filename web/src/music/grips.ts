@@ -3,6 +3,7 @@
 // with the goldens green.
 import { NOTES, TUN, BASE, STD_BASE, QUAL, ivName } from './theory.ts';
 import { instrument, tag, reentrant, stringNames } from './instrument.ts';
+import { qualityOf, needAt, nearKey, ivsOf, toneName, DROP } from './chordname.ts';
 // Added after the port: N strings. Hand-made shapes are for six strings and sit on the
 // top six of a 7-string guitar (OFF = 1); everything below reads BASE.length.
 const OFF=()=>Math.max(0,BASE.length-6);
@@ -83,7 +84,9 @@ function finger(f){if(instrument().kind!=='bass'&&BASE.length<6){const o=openFin
 const bassStr=f=>reentrant()?f.reduce((b,x,s)=>x>=0&&(b<0||BASE[s]+x<BASE[b]+f[b])?s:b,-1):f.findIndex(x=>x>=0);
 function capOf(q,root,f){const s=bassStr(f);if(s<0)return'';const pc=(TUN[s]+f[s])%12,fr=f.filter(x=>x>0);
   return`${ivName(q,(pc-root+12)%12)} in bas`+(f.includes(0)||!fr.length?'':` · fret ${Math.min(...fr)}`)}
-function grips(root,qk){const q=QUAL.find(x=>x[0]===qk)||QUAL[2];
+function grips(root,qk){const q=QUAL.find(x=>x[0]===qk);
+  // Added after the port: a name outside the table (Cm7add4) is parsed, never played as a power chord.
+  if(!q){const p=qualityOf(qk);return p?anyGrips(root,p):[]}
   if(instrument().kind==='bass')return bassGrips(root,q);
   if(BASE.length<6)return smallGrips(root,q);
   const iv=q[2],name=NOTES[root]+q[1],out=[],seen=new Set(),N=BASE.length,o=OFF(),S=n=>[...Array(n)].map((_,k)=>k);
@@ -158,4 +161,58 @@ function bassGrips(root,q){const iv=q[2],name=NOTES[root]+q[1],N=BASE.length,out
       out.push({fam,grp:FAM[fam][0],set:'',c:tag(norm({n:name,b:1,f,g:finger(f)})),cap:`grondtoon op ${nm[s0]}-snaar · `+(r?`fret ${r}`:'open'),pos:r,pitch:BASE[s0]+r})}}
   return out.sort((a,b)=>FK.indexOf(a.fam)-FK.indexOf(b.fam)||lowB(a.pitch)-lowB(b.pitch)||a.pos-b.pos).map(({pitch,...x})=>x)}
 
-export { X, VO, voicing, norm, CAGED, SHELL, setName, strOf, FAM, place, finger, capOf, grips };
+// ---------- Added after the port: any parsed chord name (chordname.ts) ----------
+/**
+ * Shapes that sound only chord tones, hold every tone in `need`, with `bass`
+ * (or any chord tone when null) lowest; within four frets, at most four
+ * fingers (a barre counts once) and at most one muted string inside.
+ * Best first: no muted string inside, root in the bass, low on the neck, more strings, fewer fingers.
+ */
+function search(root,need,allow,bass){const N=BASE.length,all=[];
+  for(let lo=1;lo<=12;lo++){const hi=lo+3,open=lo<=3;
+    const opts=BASE.map((_,s)=>{const a=[-1];if(open&&allow.has(TUN[s]))a.push(0);for(let f=lo;f<=hi;f++)if(allow.has((TUN[s]+f)%12))a.push(f);return a});
+    const acc=[];
+    const leaf=()=>{const snd=acc.map((x,s)=>x>=0?s:-1).filter(s=>s>=0);if(snd.length<Math.max(3,Math.min(need.size,N)))return;
+      const gaps=snd[snd.length-1]-snd[0]+1-snd.length;if(gaps>1)return;
+      const fr=acc.filter(x=>x>0);if(!fr.length||Math.min(...fr)!==lo&&!acc.includes(0))return;
+      const b=bassStr(acc),bp=(TUN[b]+acc[b])%12;if(bass!==null&&bp!==bass)return;
+      const pcs=new Set(snd.map(s=>(TUN[s]+acc[s])%12));for(const p of need)if(!pcs.has(p))return;
+      const mn=Math.min(...fr),at=snd.filter(s=>acc[s]===mn);let fingers=fr.length;
+      if(at.length>1){let ok=true;for(let s=at[0];s<=at[at.length-1];s++)if(!(acc[s]>=mn))ok=false;if(ok)fingers-=at.length-1}
+      if(fingers>4)return;
+      const mx=Math.max(...fr),pos=acc.includes(0)&&mx<=4?0:mn;
+      all.push({f:acc.slice(),pos,k:[gaps,bp===root?0:1,pos,-snd.length,fingers]})};
+    const rec=s=>{if(s===N){leaf();return}for(const f of opts[s]){acc.push(f);rec(s+1);acc.pop()}};
+    rec(0)}
+  all.sort((a,b)=>{for(let i=0;i<a.k.length;i++)if(a.k[i]!==b.k[i])return a.k[i]-b.k[i];return 0});
+  const per={},seen=new Set(),out=[];
+  for(const x of all){const k=x.f.join();if(seen.has(k)||(per[x.pos]=(per[x.pos]||0)+1)>2||out.length>=10)continue;seen.add(k);out.push(x)}
+  return out}
+/** Mark a grip that leaves chord tones out: "vereenvoudigd", and which tones (Dutch) in c.dropped. */
+function simplified(x,root,p){const pcs=new Set(x.c.f.map((f,s)=>f>=0?(TUN[s]+f)%12:-1));
+  const miss=p.tones.filter(t=>!pcs.has((root+t.iv)%12)).map(toneName);
+  if(miss.length){x.c.dropped=miss;x.cap='vereenvoudigd · '+x.cap}
+  return x}
+/**
+ * Grips for a parsed chord name. Every tone first, in any position, then in an
+ * inversion; only then (or with fewer than three shapes) leave tones out in the order of DROP (fifth, lower
+ * extensions, top extension, add tone), never the root, third, seventh or an
+ * alteration. The table chord that plays it without only optional tones
+ * (Cm7add4: m11) follows. Empty when nothing is playable.
+ */
+function anyGrips(root,p){const q=[p.suf,p.suf,ivsOf(p),'Eigen'],name=NOTES[root]+p.suf;
+  if(instrument().kind==='bass')return bassGrips(root,q);
+  const levels=[...Array(DROP.length+1)].map((_,n)=>needAt(p,n).map(t=>t.iv).sort((a,b)=>a-b)).filter((v,i,a)=>!i||v.join()!==a[i-1].join());
+  let out=[];
+  if(BASE.length<6){for(const iv of levels){out=smallGrips(root,[p.suf,p.suf,iv,'Eigen']);if(out.length)break}}
+  else{const allow=new Set(p.tones.map(t=>(root+t.iv)%12));let lv=0;
+    for(const iv of levels){const need=new Set(iv.map(i=>(root+i)%12));let r=search(root,need,allow,root);if(!r.length)r=search(root,need,allow,null);
+      const seen=new Set(out.map(x=>x.c.f.join()));
+      for(const x of r)if(!seen.has(x.f.join()))out.push({fam:'Gangbaar',grp:lv?'Vereenvoudigd':'Gangbaar',set:'',c:tag(norm({n:name,b:1,f:x.f,g:finger(x.f)})),cap:(x.pos?'':'open · ')+capOf(p.suf,root,x.f),pos:x.pos});
+      // A few complete shapes are enough; with fewer, offer simpler ones after them.
+      if(out.length>=3)break;lv++}
+    const near=nearKey(p);
+    if(near){const seen=new Set(out.map(x=>x.c.f.join()));for(const x of grips(root,near))if(!seen.has(x.c.f.join()))out.push({...x,c:{...x.c,n:name}})}}
+  return out.map(x=>simplified(x,root,p))}
+
+export { anyGrips, X, VO, voicing, norm, CAGED, SHELL, setName, strOf, FAM, place, finger, capOf, grips };

@@ -286,7 +286,8 @@ web/src/music/vorm.ts           practice
 web/src/music/diagram.ts        chords reeks practice songs
 web/src/music/embellish.ts      chords
 web/src/music/find.ts           chords songs
-web/src/music/grips.ts          chords reeks practice
+web/src/music/grips.ts          chords reeks practice songs
+web/src/music/chordname.ts      chords reeks practice songs
 web/src/music/theory.ts         chords reeks practice songs
 web/src/music/instrument.ts     chords reeks practice songs band
 web/src/music/tuning.ts         chords practice songs gig
