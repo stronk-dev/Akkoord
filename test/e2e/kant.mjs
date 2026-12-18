@@ -46,10 +46,10 @@ try {
   const side = await p.until(`const n=document.querySelector('#pages .ak-kt.ak-ks'); if(!n) return;
     const sec=n.closest('.ak-b'), h=sec.querySelector('.ak-sh'), lines=[...sec.querySelectorAll('.ak-ly,.ak-cl')];
     const nr=n.getBoundingClientRect(), hr=h.getBoundingClientRect(), right=Math.max(...lines.map(l=>l.getBoundingClientRect().right));
-    return {text:n.textContent, level:Math.abs(nr.top-hr.top)<hr.height, beside:nr.left>=right-1, bracket:!!sec.querySelector('.ak-kb'),
+    return {text:n.textContent, level:Math.abs(nr.top-hr.top)<hr.height, beside:nr.left>=right-1, bracket:!!sec.querySelector('.ak-kb'), whole:n.scrollHeight<=n.clientHeight+1,
       wide:lines.filter(l=>l.scrollWidth>l.clientWidth+1).length}`, 4000);
-  check(side?.text === 'Fuzz aan · ingetogen, bouwt op' && side.level && side.beside && side.bracket && !side.wide,
-    'at 1440 the section note sits in the margin level with its header, with a bracket, the text untouched', side);
+  check(side?.text === 'Fuzz aan · ingetogen, bouwt op' && side.level && side.beside && side.bracket && side.whole && !side.wide,
+    'at 1440 the section note sits in the margin level with its header, with a bracket, whole, the text untouched', side);
 
   // Journey 2: a personal cue on one line, from the line's own menu.
   await p.ev(`const l=[...document.querySelectorAll('#pages .ak-ly')].find(x=>x.textContent.includes('alles wat er komt'));
