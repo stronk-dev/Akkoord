@@ -42,6 +42,8 @@ try {
   await B.go(`/overleg/${alg}`);
   check(await B.until(`return document.querySelectorAll('#tConv li[data-c]').length>=1`), 'setup: Bram reads Algemeen');
   check(await B.until(`const r=await (await fetch('/api/convs/counts')).json();return !r.channels['${alg}']`), 'setup: Algemeen is read');
+  await B.go('/liedjes'); // away from the channel, so new messages stay unread
+  await B.until(`return document.getElementById('vSongs').classList.contains('active')`);
   for (const text of ['Zaterdag om acht?', 'Ik neem de kabels mee', 'Wie heeft de setlijst?'])
     check((await call(A, 'POST', `/api/convs/${alg}/messages`, { text })).status === 201, `setup: Anna writes “${text}”`);
 
