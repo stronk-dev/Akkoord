@@ -9,12 +9,14 @@ import (
 	"flag"
 	"log"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/mediaproc"
 	"github.com/stronk-dev/akkoord/internal/stemload"
 	"github.com/stronk-dev/akkoord/internal/version"
 )
@@ -41,7 +43,23 @@ func main() {
 	flag.StringVar(&r.models, "models", "/opt/akkoord-stems/models", "verified ONNX model directory")
 	flag.StringVar(&r.script, "script", "/opt/akkoord-stems/worker.py", "separator script")
 	flag.StringVar(&r.python, "python", "python3", "interpreter with the pinned CPU or CUDA packages")
+	kinds := flag.String("kinds", "parts", "comma-separated job kinds to offer: parts, peaks, proxy")
+	slots := flag.String("slots", "", "concurrent jobs per class, e.g. audio=1")
+	ffmpeg := flag.String("ffmpeg", "", "ffmpeg for derivation kinds (empty: PATH, none: off)")
+	ffprobe := flag.String("ffprobe", "", "ffprobe to check the listening copy (empty: PATH, none: off)")
 	flag.Parse()
+	var audio []string
+	var err error
+	if r.partsLane, audio, err = parseKinds(*kinds); err != nil {
+		log.Fatal(err)
+	}
+	if len(audio) > 0 {
+		r.jobs = &jobs{kinds: audio, tools: mediaproc.Tools{FFmpeg: lookTool(*ffmpeg, "ffmpeg"), FFprobe: lookTool(*ffprobe, "ffprobe")}}
+		if r.jobs.slots, err = parseSlots(*slots); err != nil {
+			log.Fatal(err)
+		}
+	}
+	r.jobsPoll = 5 * time.Second
 	syscall.Umask(0077)
 	secret, err := os.ReadFile(*token)
 	if err != nil {
@@ -68,6 +86,12 @@ func main() {
 	if err = os.Remove(filepath.Join(r.state, "source")); err != nil && !os.IsNotExist(err) {
 		log.Fatal("cannot clean interrupted download")
 	}
+	// Derivation scratch never survives a restart.
+	if old, _ := filepath.Glob(filepath.Join(r.state, "work-*")); len(old) > 0 {
+		for _, d := range old {
+			os.RemoveAll(d)
+		}
+	}
 	m, err := stemload.New(filepath.Join(r.state, "profile.json"), *devices)
 	if err != nil {
 		log.Fatal(err)
@@ -77,9 +101,32 @@ func main() {
 	defer stop()
 	go m.Run(ctx)
 	go r.report(ctx)
+	if r.jobs != nil {
+		for range r.jobs.slots["audio"] {
+			go r.runJobs(ctx)
+		}
+	}
+	if !r.partsLane {
+		<-ctx.Done()
+		return
+	}
 	if err := r.run(ctx); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func lookTool(flag, name string) string {
+	if flag == "none" || flag == "off" {
+		return ""
+	}
+	if flag == "" {
+		flag = name
+	}
+	p, err := exec.LookPath(flag)
+	if err != nil {
+		return ""
+	}
+	return p
 }
 
 // Serialize the final failure report with periodic snapshots. A failed
@@ -98,6 +145,10 @@ func (r *runner) reportOnce(ctx context.Context, failed string) {
 	if model, ok := r.modelsChecked.Load(s.Device); ok {
 		s.Model = model.(string)
 	}
+	if !r.partsLane {
+		s.Model = ""
+	}
+	s.Caps = r.caps(ctx)
 	if failed != "" {
 		s.Model = failed
 	}
@@ -153,7 +204,10 @@ func (r *runner) run(ctx context.Context) error {
 				if err != nil && ctx.Err() == nil {
 					log.Print("cannot claim work")
 				}
-				if err == nil && j.Lease != "" {
+				if err == nil && j.Lease != "" && !j.parts() {
+					// Never run a kind on the Partijen lane it was not asked for.
+					r.post(context.Background(), "/yield", j.Lease, nil, nil)
+				} else if err == nil && j.Lease != "" {
 					r.execute(ctx, j, s.Device)
 				}
 			}

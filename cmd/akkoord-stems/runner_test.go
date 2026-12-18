@@ -61,7 +61,7 @@ func fixture(t *testing.T, script string, handler http.HandlerFunc) (*runner, *f
 		if r.Header.Get("Authorization") != "Bearer "+credential {
 			t.Error("wrong credential")
 		}
-		if r.URL.Path != "/claim" && r.URL.Path != "/status" && r.Header.Get("X-Lease") != "lease" {
+		if r.URL.Path != "/claim" && r.URL.Path != "/status" && r.URL.Path != "/ready" && r.Header.Get("X-Lease") != "lease" {
 			t.Error("missing lease")
 		}
 		handler(w, r)

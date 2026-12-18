@@ -39,6 +39,9 @@ type runner struct {
 	modelsChecked                 sync.Map // device id -> bounded preflight result
 	scratchBlocked                atomic.Bool
 	beat                          time.Duration
+	partsLane                     bool // -kinds includes parts
+	jobs                          *jobs
+	jobsPoll                      time.Duration
 }
 
 var (

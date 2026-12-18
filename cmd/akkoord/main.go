@@ -82,7 +82,7 @@ func main() {
 		publicPages := flag.Bool("public-pages", true, "allow bands to switch on a public band page at /p/{slug} (false: every such page answers 404)")
 		flag.Parse()
 		if *protocols {
-			fmt.Printf("compute=%s\nstorage=%s\n", version.ComputeProtocol, version.StorageProtocol)
+			fmt.Printf("compute=%s\njobs=%s\nstorage=%s\n", version.ComputeProtocol, version.JobsProtocol, version.StorageProtocol)
 			return
 		}
 		if *showVersion {

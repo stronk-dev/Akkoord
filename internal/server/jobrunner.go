@@ -46,8 +46,11 @@ func newJobRunner(s *server) *jobRunner {
 	if s.mediaFF() {
 		kinds = append(kinds, "mprep", "mstream")
 	}
+	// The local lane leaves 'auto' kinds to a fresh worker until their
+	// fallback delay passed (job_placement).
+	remote := func() []string { return s.stems.remoteKinds() }
 	return &jobRunner{s: s, ctx: ctx, stop: stop, kinds: kinds, wake: make(chan struct{}, 1),
-		runner:  store.LocalRunner{Store: s.st, ID: "local", Limit: 1, Kinds: kinds},
+		runner:  store.LocalRunner{Store: s.st, ID: "local", Limit: 1, Kinds: kinds, Remote: remote},
 		timeout: func(d float64) time.Duration { return jobBaseTimeout + 2*time.Duration(d*float64(time.Second)) }}
 }
 
@@ -101,21 +104,24 @@ func (j *jobRunner) addMedia(ws, id int64, kind string) {
 	j.derive(store.JobSpec{Workspace: ws, Media: id, Kind: kind})
 }
 func (j *jobRunner) of(id int64) []jobView {
-	if !j.s.ffEnabled() {
+	if !j.s.ffEnabled() && len(j.s.stems.remoteKinds()) == 0 {
 		return nil
 	}
 	js, err := j.s.st.RecordingJobs(j.ctx, id, time.Now().Add(-jobKeep).UnixMilli())
 	if err != nil {
 		return nil
 	}
-	j.mu.Lock()
-	defer j.mu.Unlock()
 	var vs []jobView
 	for _, q := range js {
 		v := viewOf(q)
+		if w, ok := j.s.workView(q); ok && q.State == "leased" {
+			v = w
+		}
+		j.mu.Lock()
 		if j.cur != nil && j.cur.ID == q.ID && j.cur.attempt == q.Attempt && q.State == "leased" {
 			v = j.cur.jobView
 		}
+		j.mu.Unlock()
 		vs = append(vs, v)
 	}
 	return vs
@@ -131,8 +137,16 @@ func (j *jobRunner) forget(rec int64) {
 	if j == j.s.jobs && j.s.parts != nil {
 		j.s.parts.cancelSubject(rec, 0)
 	}
+	if j == j.s.jobs && j.s.stems != nil {
+		j.s.stems.cancelSubject(rec, 0)
+	}
 }
-func (j *jobRunner) forgetMedia(id int64) { j.cancelSubject(0, id) }
+func (j *jobRunner) forgetMedia(id int64) {
+	j.cancelSubject(0, id)
+	if j == j.s.jobs && j.s.stems != nil {
+		j.s.stems.cancelSubject(0, id)
+	}
+}
 func (j *jobRunner) cancelSubject(rec, media int64) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -329,6 +343,11 @@ func (j *jobRunner) execute(c store.Job) {
 
 func (s *server) retryKinds() []string {
 	kinds := slices.Clone(s.jobs.kinds)
+	for _, k := range s.stems.remoteKinds() {
+		if !slices.Contains(kinds, k) {
+			kinds = append(kinds, k)
+		}
+	}
 	if s.transfers != nil {
 		kinds = append(kinds, "storage")
 	}

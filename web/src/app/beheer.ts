@@ -176,6 +176,15 @@ ${partPolicyCSS}
  .admpl>:first-child{grid-column:1/-1}
  .admpl select,.admpl button{min-height:44px}
 }
+.admplacement{margin-block:12px}
+.admplace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:8px 16px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.admplace select{min-height:40px;max-width:100%}
+.admfb{display:block;min-width:0}
+@container admin (max-width:740px){
+ .admplace{grid-template-columns:minmax(0,1fr)}
+ .admplace select{min-height:44px;width:100%}
+ .admfb:has(>[hidden]){display:none}
+}
 .admjob{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 9em 10em;gap:8px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .admjob .admpill{justify-self:start}
 .admjob button{justify-self:end}
@@ -1193,7 +1202,13 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false) {
   show();
 }
 
-interface Job { id:number; kind:string; state:string; band:string; since:number; attempt:number; retry:boolean }
+interface Job { id:number; kind:string; state:string; band:string; since:number; attempt:number; retry:boolean; runner?:string; reason?:string }
+interface Placement { kind:string; mode:'app'|'auto'|'worker'; fallback_s:number; rev:number; queued:number; leased:number; failed:number }
+const runnerLabels:Record<string,string> = { local:'Deze server', worker:'Verwerker', stems:'Verwerker', storage:'Deze server', 'fake-parts':'Deze server' };
+const reasonLabels:Record<string,string> = { decode:'bestand kon niet gelezen worden', input:'bestand kon niet gelezen worden', encode:'kopie maken mislukte', gpu:'videokaart', disk:'schijf vol', timeout:'duurde te lang', cancelled:'geannuleerd' };
+const modeLabels:Record<Placement['mode'],string> = { app:'Deze server', auto:'Verwerker, anders deze server', worker:'Alleen verwerker' };
+const fallbacks=[30,60,120,300,600,1800];
+const secs=(n:number)=>n<60?`${n} s`:`${Math.round(n/60)} min`;
 const jobLabels:Record<string,string> = {
   align: 'Timing schatten', 'align-vocal':'Zang uitlijnen', probe: 'Bestand uitlezen', peaks: 'Golfvorm maken', proxy: 'Luisterkopie maken', short: 'Ingekorte versie maken',
   chapter: 'Hoofdstuk exporteren', publish: 'Takes publiceren', parts: 'Partijen maken', storage: 'Opname kopiëren en controleren', mprep: 'Foto of video verwerken', mstream: 'Videokopie maken'
@@ -1217,27 +1232,63 @@ function updateQueue(panel: HTMLElement) {
   }
 }
 
+// Where each kind may run: one select per kind, saved on change with its revision.
+async function drawPlacement(box: HTMLElement) {
+  const r = await adm<{kinds:Placement[]; worker:string[]; supported:string[]}>('GET', '/api/admin/job-placement');
+  if (!box.isConnected) return;
+  if (!r.ok) { box.innerHTML='<p class="small">Plaatsing laden lukte niet.</p>'; return }
+  const {kinds, worker} = r.j;
+  const can = worker.map(k=>jobLabels[k]||k);
+  box.innerHTML = `<h4>Waar draait wat</h4>
+    <p class="small" data-worker-kinds>${can.length?`Verwerker kan nu: ${esc(can.join(' · '))}.`:'Geen verwerker die bewerkingen aanbiedt. Alles draait op deze server.'}</p>
+    ${kinds.map(p=>`<div class="admplace" data-kind="${esc(p.kind)}">
+      <b>${esc(jobLabels[p.kind]||p.kind)}</b>
+      <select aria-label="Plaats voor ${esc(jobLabels[p.kind]||p.kind)}" data-mode>${(Object.keys(modeLabels) as Placement['mode'][]).map(m=>`<option value="${m}"${m===p.mode?' selected':''}>${esc(modeLabels[m])}</option>`).join('')}</select>
+      <span class="admfb"><select aria-label="Terugvallen na" data-fallback${p.mode==='auto'?'':' hidden'}>${[...new Set([...fallbacks,p.fallback_s])].sort((a,b)=>a-b).map(n=>`<option value="${n}"${n===p.fallback_s?' selected':''}>Terugvallen na ${secs(n)}</option>`).join('')}</select></span>
+      <span class="small">${p.queued} wacht · ${p.leased} bezig · ${p.failed} mislukt</span>
+    </div>`).join('')}
+    <p class="small">Wijzigen raakt lopende taken niet. Partijen draaien altijd op de verwerker.</p>`;
+  for (const row of box.querySelectorAll<HTMLElement>('.admplace')) {
+    const p = kinds.find(k=>k.kind===row.dataset.kind)!;
+    const mode = row.querySelector<HTMLSelectElement>('[data-mode]')!, fb = row.querySelector<HTMLSelectElement>('[data-fallback]')!;
+    const save = async () => {
+      let body:any = {mode:mode.value, fallback_s:Number(fb.value), rev:p.rev};
+      let res = await adm<any>('PUT', '/api/admin/job-placement/'+encodeURIComponent(p.kind), body);
+      if (res.status===409 && res.j?.confirm) {
+        const ok = await modal({title:'Alleen de verwerker?', icon:'warn', note:'Deze taken wachten tot de verwerker ze kan doen. Musici zien dat het wacht.', ok:'Toch instellen'});
+        if (ok!=='ok' && ok!==true) { void drawPlacement(box); return }
+        res = await adm<any>('PUT', '/api/admin/job-placement/'+encodeURIComponent(p.kind), {...body, confirm:true});
+      }
+      toast(res.ok?'Plaats opgeslagen.':res.status===409?'Iemand anders wijzigde dit. Opnieuw geladen.':'Opslaan lukte niet.');
+      void drawPlacement(box);
+    };
+    mode.onchange = save; fb.onchange = save;
+  }
+}
+
 async function drawJobs(body: HTMLElement, kind=body.dataset.kind||'') {
   body.dataset.kind=kind;
   const r = await adm<Job[]>('GET', '/api/admin/jobs'+(kind?'?kind='+encodeURIComponent(kind):''));
   if (!body.isConnected||body.dataset.kind!==kind) return;
   const rows = r.ok ? r.j.map(j => `<div class="admjob" data-job="${j.id}">
     <div><b>${esc(jobLabels[j.kind] || j.kind)}</b><span class="small">${esc(j.band)}</span></div>
-    <div class="small">${ago(Math.max(0, Math.floor((Date.now() - j.since)/1000)))} geleden${j.attempt ? `<span class="small">Poging ${j.attempt}</span>` : ''}</div>
-    <span${j.state==='queued' && j.kind==='parts'?' data-parts-wait':''} class="admpill${j.state === 'failed' ? ' warn' : ''}">${esc(states[j.state] || j.state)}</span>
+    <div class="small">${ago(Math.max(0, Math.floor((Date.now() - j.since)/1000)))} geleden${j.attempt ? `<span class="small">Poging ${j.attempt}${j.runner&&runnerLabels[j.runner]?` · <span data-runner>${esc(runnerLabels[j.runner])}</span>`:''}</span>` : ''}</div>
+    <span${j.state==='queued' && j.kind==='parts'?' data-parts-wait':''} class="admpill${j.state === 'failed' ? ' warn' : ''}">${esc(states[j.state] || j.state)}${j.state==='failed'&&j.reason&&reasonLabels[j.reason]?` · ${esc(reasonLabels[j.reason])}`:''}</span>
     ${j.retry ? `<button type="button" class="sm" data-retry="${j.id}">Opnieuw proberen</button>` : ''}
   </div>`).join('') : '';
   body.innerHTML = `<div class="admrow"><h3 class="grow">${icon('list')} Verwerking</h3>
       <select aria-label="Taken tonen"><option value="">Alle taken</option><option value="parts">Partijen</option><option value="storage">Opslag</option></select><button class="sm" data-refresh>Vernieuwen</button></div>
+    <div id="admPlacement" class="admplacement"></div>
     <div aria-live="polite">${rows || `<p class="small">${r.ok ? 'Nog geen taken.' : 'Laden lukte niet.'}</p>`}</div>
     ${r.ok && r.j.length === 50 ? '<p class="small">Maximaal 50 taken. Mislukte taken staan bovenaan.</p>' : ''}`;
   updateQueue(body);
+  void drawPlacement(body.querySelector<HTMLElement>('#admPlacement')!);
   const selector=body.querySelector('select')!;
   selector.value=kind;
   selector.onchange=()=>void drawJobs(body,selector.value);
-  body.querySelectorAll<HTMLButtonElement>('button').forEach(btn => {
+  body.querySelectorAll<HTMLButtonElement>('button[data-retry],button[data-refresh]').forEach(btn => {
     btn.onclick = async () => {
-      body.querySelectorAll<HTMLButtonElement>('button').forEach(b => b.disabled = true);
+      body.querySelectorAll<HTMLButtonElement>('button[data-retry],button[data-refresh]').forEach(b => b.disabled = true);
       if (btn.dataset.retry) {
         const res = await adm('POST', '/api/admin/jobs/'+btn.dataset.retry+'/retry', {});
         toast(res.ok ? 'Taak opnieuw ingepland.' : 'Opnieuw starten lukte niet. Controleer of de taak nog actueel is.');

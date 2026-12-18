@@ -14,3 +14,8 @@ const Source = "https://github.com/stronk-dev/Akkoord"
 // deploy preflight expectation when an incompatible change lands.
 const ComputeProtocol = "mel-ht-v1"
 const StorageProtocol = "/storage/v1/"
+
+// JobsProtocol is the recipe and transfer contract for derivation jobs on
+// the processing worker (peaks, proxy, renders). The app offers those kinds
+// only to a worker reporting the same value; Partijen keep ComputeProtocol.
+const JobsProtocol = "akkoord-jobs-v1"
