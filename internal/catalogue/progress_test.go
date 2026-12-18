@@ -336,7 +336,10 @@ func TestCatalogueDatabaseStall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { testMerge, sqliteTemp = nil, openTempBytes }()
+	used := tempUsed
+	defer func() { testMerge, sqliteTemp, tempUsed = nil, openTempBytes, used }()
+	// The real disk moves with every other writer; here only the fakes do.
+	tempUsed = func() int64 { return 1 << 30 }
 	var temp atomic.Int64
 	for _, mode := range []string{"files", "temp", "none"} {
 		grows := mode != "none"

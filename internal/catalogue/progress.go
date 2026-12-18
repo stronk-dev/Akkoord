@@ -49,6 +49,7 @@ type tracker struct {
 	// files are the database files a build writes (main, journal, WAL);
 	// their growth is the progress of the database steps.
 	files []string
+	used  int64 // tempUsed at the last snapshot of a database step
 	mu    sync.Mutex
 	p     Progress
 	marks []mark // for the rate over the last minute
@@ -120,6 +121,12 @@ func (t *tracker) row() {
 // sqliteTemp measures the SQLite temp files this process has open.
 var sqliteTemp = openTempBytes
 
+// tempUsed is the used space of the file system SQLite writes its temp
+// files to (the data disk: the server points SQLITE_TMPDIR there). Any
+// change counts as movement of a database step. Another writer on that disk
+// can only keep a step alive, never stop it.
+var tempUsed = func() int64 { return usedBytes(tempFolder()) }
+
 // written sums the sizes of the build's database files.
 func (t *tracker) written() int64 {
 	if t == nil {
@@ -146,6 +153,14 @@ func (t *tracker) snapshot() Progress {
 		if n := t.written() + sqliteTemp(); n != t.done.Load() {
 			t.done.Store(n)
 			t.moved.Store(t.now().Unix())
+		}
+		// Where /proc is missing or does not show the temp files, the disk
+		// they land on still fills and empties during a sort.
+		if u := tempUsed(); u >= 0 && u != t.used {
+			if t.used != 0 {
+				t.moved.Store(t.now().Unix())
+			}
+			t.used = u
 		}
 	}
 	at := t.now().Unix()
