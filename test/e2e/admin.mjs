@@ -148,19 +148,34 @@ try {
     d.id==='musicbrainz' ? {...d, running:true, progress:{phase:'import',step:4,steps:7,done:38,total:100,rows:12400000,table:'recording',rate:1,started:T-4000,phase_started:T-3000,moved:T}} :
     d.id==='chordonomicon' ? {...d, error:'Deze server kan huggingface.co niet bereiken (uitgaand verkeer geblokkeerd?).', cause:'blocked', host:'huggingface.co', failed:T,
       progress:{phase:'resolve',step:1,steps:5,started:T,phase_started:T,moved:T}} : d)};
-  await A.ev(`window.__cat=${JSON.stringify(running)};window.__catHits=0;const o=window.fetch;
+  await A.ev(`window.__cat=${JSON.stringify(running)};window.__catHits=0;window.__retry=[];const o=window.fetch;
     window.fetch=(u,opt)=>{if(String(u).endsWith('/api/admin/catalogue')&&(!opt||!opt.method||opt.method==='GET')){window.__catHits++;
-      return Promise.resolve(new Response(JSON.stringify(window.__cat),{status:200,headers:{'Content-Type':'application/json'}}))}return o(u,opt)}`);
+      return Promise.resolve(new Response(JSON.stringify(window.__cat),{status:200,headers:{'Content-Type':'application/json'}}))}
+      if(String(u).endsWith('/api/admin/catalogue/retry')){window.__retry.push({id:JSON.parse(opt.body).id,csrf:new Headers(opt.headers).get('X-Akkoord')});
+      return Promise.resolve(new Response('{"queued":true}',{status:202,headers:{'Content-Type':'application/json'}}))}return o(u,opt)}`);
   await tab(A,'server');
   const prog = await A.until(`const b=document.querySelector('#admIndex [data-ds=musicbrainz]');return b&&b.dataset.running==='1'&&{head:b.querySelector('[data-ds-head]')?.textContent,
     pct:b.querySelector('progress')?.value,pctText:b.querySelector('progress')?.textContent,dup:b.querySelectorAll('[data-ds-pct]').length,detail:b.querySelector('[data-ds-detail]')?.textContent,
     poll:document.querySelector('#admIndex [data-poll]')?.textContent,refresh:document.querySelector('#admIndex [data-refresh-index]').disabled}`);
-  check(prog?.head==='Bezig · stap 4 van 7 · importeren (tabel recording)' && prog.pct===38 && prog.pctText==='38 %' && prog.dup===0
+  check(prog?.head==='Bezig: importeren 38 % · stap 4 van 7 (tabel recording)' && prog.pct===38 && prog.pctText==='38 %' && prog.dup===0
     && /38 % van het archief gelezen · 12,4 mln\. regels · nog ca\. 1 min · gestart \d\d:\d\d · bezig sinds 1 u \d+ min/.test(prog.detail)
-    && /Ververst elke 10 s/.test(prog.poll) && prog.refresh===false,'a running build shows its step, table, bar, rows, estimate and start, refreshed every 10 s; the others can still start', prog);
-  const fail = await A.ev(`const b=document.querySelector('#admIndex [data-ds=chordonomicon]');return {head:b.querySelector('[data-ds-head]').textContent,alert:b.querySelector('[role=alert]')?.textContent,btn:!!b.querySelector('[data-ds-net] [data-netcheck-run]')}`);
-  check(/^Mislukt · .* · tijdens release controleren$/.test(fail.head) && /huggingface\.co niet bereiken \(uitgaand verkeer geblokkeerd\?\)/.test(fail.alert) && fail.btn && !/serverlog/.test(fail.alert),
-    'a blocked download names the host and the cause and offers Verbinding testen', fail);
+    && /Ververst vanzelf/.test(prog.poll) && prog.refresh===false,'a running build says Bezig: importeren 38 %, with its step, table, bar, rows, estimate and start, followed by itself; the others can still start', prog);
+  const fail = await A.ev(`const b=document.querySelector('#admIndex [data-ds=chordonomicon]');return {head:b.querySelector('[data-ds-head]').textContent,alert:b.querySelector('[role=alert]')?.textContent,
+    detail:b.querySelector('[data-ds-detail]')?.textContent,retry:b.querySelector('[data-ds-retry]')?.textContent.trim(),btn:!!b.querySelector('[data-ds-net] [data-netcheck-run]')}`);
+  check(/^Mislukt: .*huggingface\.co niet bereiken \(uitgaand verkeer geblokkeerd\?\)/.test(fail.head) && fail.alert===fail.head && /^tijdens release controleren · /.test(fail.detail||'')
+    && fail.retry==='Opnieuw proberen' && fail.btn && !/serverlog/.test(fail.alert),
+    'a blocked download says Mislukt with the host and the cause, and offers Opnieuw proberen and Verbinding testen', fail);
+  // The card: one line on what it does, where it lives once, actions apart
+  // from the settings, and no Catalogus bewaren or Status vernieuwen.
+  const card = await A.ev(`const c=document.querySelector('#admIndex');return {what:c.querySelector('[data-cat-what]')?.textContent,where:c.querySelectorAll('[data-where-line]').length,
+    whereText:c.querySelector('[data-where-line]')?.textContent,all:c.querySelector('[data-refresh-index]')?.textContent.trim(),save:c.querySelector('[data-save-row]').hidden,
+    old:/Catalogus bewaren|Status vernieuwen|Nu bijwerken(?!.)/.test([...c.querySelectorAll('button')].map(b=>b.textContent.trim()).join('|')),icons:c.querySelectorAll('[data-ds-retry] svg.ic,[data-refresh-index] svg.ic').length}`);
+  check(/leden/i.test(card.what||'') && card.where===1 && /Staat op deze server/.test(card.whereText) && card.all==='Alles nu bijwerken' && card.save===true && !card.old && card.icons>=2,
+    'the card says what the catalogue does and where it lives, once; Alles nu bijwerken; no settings button until something changes', card);
+  await A.click('#admIndex [name=choco]');
+  check(await A.until(`return !document.querySelector('#admIndex [data-save-row]').hidden&&document.querySelector('#admIndex [data-save-settings]').textContent==='Instellingen opslaan'`),'a changed setting shows Instellingen opslaan');
+  await A.click('#admIndex [data-undo-settings]');
+  check(await A.until(`return document.querySelector('#admIndex [data-save-row]').hidden&&!document.querySelector('#admIndex [name=choco]').checked`),'Annuleren puts the settings back and hides the button');
   for (const w of [1440,390]) {
     await A.size(w,w===390?844:900);
     await A.ev(`document.getElementById('admIndex').scrollIntoView()`);
@@ -171,10 +186,20 @@ try {
   await A.click('#admIndex [data-ds=chordonomicon] [data-netcheck-run]');
   const catNet = await A.until(`const r=[...document.querySelectorAll('#admIndex [data-ds=chordonomicon] [data-host]')].map(x=>x.dataset.host);return r.length&&r`, 20000);
   check(!!catNet && catNet.includes('huggingface.co') && catNet.includes('ftp.musicbrainz.org') && !catNet.includes('api.deezer.com'),'the catalogue card tests only the dataset hosts', catNet);
-  // The build finishes: the next 10 s poll redraws the card, then polling stops.
-  const doneCat = {...running, datasets: running.datasets.map(d=>d.id==='musicbrainz' ? {...d, running:false, rows:5, last:T, progress:undefined} : d)};
+  // Opnieuw proberen sends only that dataset, with the CSRF header.
+  await A.click('#admIndex [data-ds=chordonomicon] [data-ds-retry]');
+  const retried = await A.until(`return window.__retry.length&&{calls:window.__retry,head:document.querySelector('#admIndex [data-ds=chordonomicon] [data-ds-head]').textContent}`);
+  check(retried && retried.calls.length===1 && retried.calls[0].id==='chordonomicon' && retried.calls[0].csrf==='1' && /^Bezig/.test(retried.head),'Opnieuw proberen restarts that one dataset in one tap', retried);
+  // A restart interrupted MusicBrainz: it says when it continues.
+  const stopped = {...running, datasets: running.datasets.map(d=>d.id==='musicbrainz' ? {...d, running:false, error:'Onderbroken door een herstart tijdens importeren. De download blijft staan; de volgende poging begint het importeren opnieuw.',
+    cause:'interrupted', failed:T, next:T+3600, progress:{...d.progress}} : d.id==='chordonomicon' ? {...d, error:undefined, cause:undefined, rows:0, last:0, running:true, progress:{phase:'download',step:3,steps:5,done:1,total:10,started:T,phase_started:T,moved:T}} : d)};
+  await A.ev(`window.__cat=${JSON.stringify(stopped)}`);
+  const paused = await A.until(`const b=document.querySelector('#admIndex [data-ds=musicbrainz]');const h=b?.querySelector('[data-ds-head]')?.textContent||'';return /^Onderbroken/.test(h)&&{head:h,retry:!!b.querySelector('[data-ds-retry]'),alert:!!b.querySelector('[role=alert]')}`, 14000);
+  check(paused && /^Onderbroken, gaat verder (om \d\d:\d\d|op .+)$/.test(paused.head) && paused.retry && !paused.alert,'an interrupted build says when it continues and offers Opnieuw proberen', paused);
+  // The build finishes: the next poll redraws the card, then polling stops.
+  const doneCat = {...running, datasets: running.datasets.map(d=>d.id==='musicbrainz' ? {...d, running:false, rows:5, last:T, progress:undefined} : d.id==='chordonomicon' ? {...d, error:undefined, cause:undefined, running:false, rows:3, last:T, progress:undefined} : d)};
   await A.ev(`window.__cat=${JSON.stringify(doneCat)}`);
-  check(await A.until(`return /^Bijgewerkt /.test(document.querySelector('#admIndex [data-ds=musicbrainz] [data-ds-head]')?.textContent||'') && !document.querySelector('#admIndex [data-poll]').textContent`, 14000),'a finished build shows Bijgewerkt and the 10 s refresh ends');
+  check(await A.until(`return document.querySelector('#admIndex [data-ds=musicbrainz] [data-ds-head]')?.textContent==='Klaar · 5 opnames' && !document.querySelector('#admIndex [data-poll]').textContent`, 14000),'a finished build says Klaar with its count and the refresh ends');
   const hits = await A.ev(`return window.__catHits`);
   await sleep(11000);
   check(await A.ev(`return window.__catHits`) === hits,'no status requests while nothing builds');

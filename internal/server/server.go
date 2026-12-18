@@ -20,6 +20,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/catalogue"
 	"github.com/stronk-dev/akkoord/internal/fed"
 	"github.com/stronk-dev/akkoord/internal/mail"
 	"github.com/stronk-dev/akkoord/internal/recstore"
@@ -37,7 +38,7 @@ type server struct {
 	catalogueDir  string
 	// lookupHTTP paces the song lookup hosts for every caller.
 	lookupHTTP *lookupClient
-	catalogueWake chan bool
+	catalogueWake chan catalogue.Request
 	// The catalogue on the storage worker (cataloguework.go).
 	catalogueSync chan struct{}
 	catalogueTick time.Duration

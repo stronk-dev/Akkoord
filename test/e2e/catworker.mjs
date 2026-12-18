@@ -6,7 +6,9 @@
 // Controleren reports the hits. With the worker paused, Liedje zoeken →
 // Alleen lokaal says "Catalogus is nu niet bereikbaar"; back to local
 // rebuilds and switches. Search answers at every step. Revoking the worker
-// turns the catalogue off until an admin chooses Lokaal. 1440 and 390 px.
+// turns the catalogue off until an admin chooses Lokaal. Opnieuw proberen
+// and Alles nu bijwerken reach the machine; a waiting move names the step
+// it waits for. 1440 and 390 px.
 // usage: node test/e2e/catworker.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
 import { execFileSync } from 'node:child_process';
 import { writeFileSync, rmSync } from 'node:fs';
@@ -75,8 +77,36 @@ try {
   check((await call(A, 'GET', '/api/admin/catalogue')).j.location.local_bytes === 0, 'remove: the local index is gone');
   await answers(A, 'after removing the local index');
 
+  // ---- Opnieuw proberen and Alles nu bijwerken reach the machine ----
+  check((await call(A, 'POST', '/api/admin/catalogue/retry', { id: 'musicbrainz' })).status === 202, 'retry: Opnieuw proberen goes to the machine that builds the index');
+  check((await call(A, 'POST', '/api/admin/catalogue/retry', { id: 'choco' })).status === 400, 'retry: a dataset that is off is refused');
+  check((await call(A, 'POST', '/api/admin/catalogue/refresh', {})).status === 202, 'refresh: Alles nu bijwerken goes to the machine');
+  check((await A.ev(`const r=await fetch('/api/admin/catalogue/retry',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"id":"musicbrainz"}'});return r.status`)) === 403, 'retry: refused without the CSRF header');
+  await answers(A, 'after the retry');
+
+  // ---- a move that waits says for what (stubbed: a real build takes hours) ----
+  const real = (await call(A, 'GET', '/api/admin/catalogue')).j;
+  const T = Math.floor(Date.now() / 1000);
+  const waiting = { ...real, location: { ...real.location, where: 'local', pending: 'worker', machine: 'Zolderkast', worker: { ...real.location.worker, datasets: real.location.worker.datasets.map(d => d.id === 'musicbrainz'
+    ? { ...d, rows: 0, last: 0, running: true, progress: { phase: 'import', step: 4, steps: 7, done: 86, total: 100, started: T - 600, phase_started: T - 300, moved: T } } : d) } } };
+  await A.ev(`window.__cat=${JSON.stringify(waiting)};const o=window.fetch;window.fetch=(u,opt)=>{if(String(u).endsWith('/api/admin/catalogue')&&(!opt||!opt.method||opt.method==='GET'))
+    return Promise.resolve(new Response(JSON.stringify(window.__cat),{status:200,headers:{'Content-Type':'application/json'}}));return o(u,opt)}`);
+  await A.ev(`document.querySelector('#admWrap [data-tab=server]').click()`);
+  await A.ev(`document.querySelector('#admWrap [data-tab=machines]').click()`);
+  check(await A.until(`return document.querySelector('${card} [data-where-wait]')?.textContent==='Verhuizing wacht tot de catalogus op machine Zolderkast klaar is (importeren 86 %).'`, 10000),
+    'move: the card says it waits for the build on the named machine, with the step and share', await text(A));
+  check(!/S3|temporarily/.test(await text(A)), 'move: no storage error in the card');
+  await A.ev(`document.querySelector('#admWrap [data-tab=server]').click()`);
+  check(await A.until(`const t=document.querySelector('#admIndex [data-where-line]')?.textContent||'';return t.includes('verhuist naar machine Zolderkast')&&t.includes('(importeren 86 %)')`, 10000),
+    'Server: the catalogue card says once where it lives and what the move waits for', await A.ev(`return document.querySelector('#admIndex')?.textContent.slice(0,400)`));
+  await A.go('/beheer');
+  await A.until(`return !!document.querySelector('#admWrap [data-tab=machines]')`);
+  await A.ev(`document.querySelector('#admWrap [data-tab=machines]').click()`);
+  await A.until(`return !!document.querySelector('${card} [data-where-remove]')||(document.querySelector('${card}')?.textContent||'').includes('Op de opslagmachine')`, 10000);
+
   // ---- worker unreachable: Alleen lokaal says so, it is not "no results" ----
   writeFileSync(pause, '');
+  check((await call(A, 'POST', '/api/admin/catalogue/retry', { id: 'musicbrainz' })).status === 503, 'retry: an unreachable machine says so');
   const down = await search(A);
   check(down.j?.catalogue === 'unreachable' && down.j.results.length === 0, 'outage: search reports unreachable', down.j);
   await A.go('/liedjes');

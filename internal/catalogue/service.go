@@ -25,7 +25,7 @@ type Service struct {
 
 	mu    sync.Mutex
 	state remoteState
-	wake  chan bool
+	wake  chan Request
 }
 
 type remoteState struct {
@@ -60,7 +60,7 @@ func OpenService(dir string, budget int64, disk func(string) (uint64, bool)) (*S
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	s := &Service{Dir: dir, Budget: budget, Disk: disk, wake: make(chan bool, 1)}
+	s := &Service{Dir: dir, Budget: budget, Disk: disk, wake: make(chan Request, 8)}
 	if b, err := os.ReadFile(filepath.Join(dir, stateFile)); err == nil {
 		var st remoteState
 		if json.Unmarshal(b, &st) == nil && st.Config.Valid() && validManifest(st.Manifest) {
@@ -141,34 +141,19 @@ func (s *Service) manager() Manager {
 	return Manager{Dir: s.Dir, Config: s.config, Free: s.free, HTTP: s.HTTP, Pinned: pins}
 }
 
-// Run refreshes on the configured cadence and whenever the app asks. Each
-// pass starts the datasets that are due and not already building, so a
-// long MusicBrainz build never holds back a newly enabled chord set.
-// Refresh logs each dataset's failure itself.
+// Run refreshes on the configured cadence, soon after a start, after a
+// failed build's backoff and whenever the app asks. Each pass starts the
+// datasets that are due and not already building, so a long MusicBrainz
+// build never holds back a newly enabled chord set. Refresh logs each
+// dataset's failure itself.
 func (s *Service) Run(ctx context.Context) {
-	t := time.NewTicker(time.Hour)
-	defer t.Stop()
 	var wg sync.WaitGroup
 	defer wg.Wait()
-	for {
-		var force bool
-		select {
-		case <-ctx.Done():
-			return
-		case force = <-s.wake:
-		case <-t.C:
-		}
-		if !s.current().Configured {
-			continue
-		}
-		m := s.manager()
-		wg.Add(1)
-		go func() { defer wg.Done(); _ = m.Refresh(ctx, force) }()
-	}
+	Loop(ctx, s.wake, func() (Manager, bool) { return s.manager(), s.current().Configured }, &wg)
 }
-func (s *Service) poke(force bool) {
+func (s *Service) poke(r Request) {
 	select {
-	case s.wake <- force:
+	case s.wake <- r:
 	default:
 	}
 }
@@ -209,7 +194,7 @@ func (s *Service) Handle(ctx context.Context, op string, body []byte) ([]byte, s
 		if err != nil {
 			return nil, "unavailable"
 		}
-		s.poke(false)
+		s.poke(Request{})
 		return reply(map[string]int64{"rev": in.Config.Rev})
 	case "status":
 		st := s.current()
@@ -226,13 +211,35 @@ func (s *Service) Handle(ctx context.Context, op string, body []byte) ([]byte, s
 		if !s.current().Configured {
 			return nil, "refused"
 		}
-		s.poke(in.Force)
+		s.poke(Request{Force: in.Force})
 		return reply(struct{}{})
+	case "retry":
+		// Opnieuw proberen for one dataset: start it now, whatever its
+		// schedule. Busy says it was already building.
+		var in struct {
+			ID string `json:"id"`
+		}
+		if !strict(body, &in) || !Known(in.ID) {
+			return nil, "conflict"
+		}
+		st := s.current()
+		if !st.Configured || !st.Config.Enabled(in.ID) {
+			return nil, "refused"
+		}
+		if s.manager().Busy(ctx, in.ID) {
+			return reply(map[string]bool{"busy": true})
+		}
+		select {
+		case s.wake <- Request{ID: in.ID}:
+		default:
+			return nil, "unavailable"
+		}
+		return reply(map[string]bool{"busy": false})
 	case "drop":
 		var in struct {
 			ID string `json:"id"`
 		}
-		if !strict(body, &in) || !slices.Contains(datasets, in.ID) {
+		if !strict(body, &in) || !Known(in.ID) {
 			return nil, "conflict"
 		}
 		if err := s.drop(ctx, in.ID); err != nil {
