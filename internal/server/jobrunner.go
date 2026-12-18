@@ -74,7 +74,13 @@ func (j *jobRunner) signal() {
 }
 
 func viewOf(q store.Job) jobView {
-	v := jobView{ID: q.ID, Recording: q.Recording, Kind: q.Kind, Chapter: q.Chapter, State: q.State, Error: q.Error, Result: q.Result}
+	v := jobView{ID: q.ID, Recording: q.Recording, Media: q.Media, Kind: q.Kind, Chapter: q.Chapter, State: q.State, Error: q.Error, Result: q.Result}
+	if v.State == "failed" {
+		v.Reason = q.Reason
+		if v.Reason == "" {
+			v.Reason = store.ReasonOf(q.Error)
+		}
+	}
 	if v.State == "leased" {
 		v.State = "running"
 	}
@@ -113,18 +119,24 @@ func (j *jobRunner) of(id int64) []jobView {
 	}
 	var vs []jobView
 	for _, q := range js {
-		v := viewOf(q)
-		if w, ok := j.s.workView(q); ok && q.State == "leased" {
-			v = w
-		}
-		j.mu.Lock()
-		if j.cur != nil && j.cur.ID == q.ID && j.cur.attempt == q.Attempt && q.State == "leased" {
-			v = j.cur.jobView
-		}
-		j.mu.Unlock()
-		vs = append(vs, v)
+		vs = append(vs, j.live(q))
 	}
 	return vs
+}
+
+// live is a job as members see it, with the progress of a running attempt
+// on this server or the processing worker.
+func (j *jobRunner) live(q store.Job) jobView {
+	v := viewOf(q)
+	if w, ok := j.s.workView(q); ok && q.State == "leased" {
+		v = w
+	}
+	j.mu.Lock()
+	if j.cur != nil && j.cur.ID == q.ID && j.cur.attempt == q.Attempt && q.State == "leased" {
+		v = j.cur.jobView
+	}
+	j.mu.Unlock()
+	return v
 }
 
 // Foreign keys remove queue entries on subject deletion. When audio is
@@ -242,6 +254,7 @@ func (j *jobRunner) execute(c store.Job) {
 	} else if q.Kind == "parts" {
 		err = j.s.runParts(ctx, c, q)
 	} else if q.media != 0 {
+		j.s.publishJob(q, true)
 		err = j.s.runMediaJob(ctx, q)
 	} else {
 		j.s.publishJob(q, true)
@@ -300,9 +313,9 @@ func (j *jobRunner) execute(c store.Job) {
 		finish = j.runner.Fail(j.ctx, c, msg, retry)
 		if finish == nil {
 			j.mu.Lock()
-			q.State, q.Error = "failed", msg
+			q.State, q.Error, q.Reason = "failed", msg, store.ReasonOf(msg)
 			if retry && c.Failures+1 < store.MaxJobAttempts {
-				q.State, q.Progress, q.Error = "queued", 0, ""
+				q.State, q.Progress, q.Error, q.Reason = "queued", 0, "", ""
 			}
 			j.mu.Unlock()
 			slog.Warn("job attempt failed", "job", q.ID, "kind", q.Kind, "attempt", c.Attempt, "err", err)
@@ -328,6 +341,7 @@ func (j *jobRunner) execute(c store.Job) {
 		return
 	}
 	if q.media != 0 {
+		j.s.publishJob(q, true)
 		j.s.mediaJobDone(q, err)
 	} else {
 		j.s.publishJob(q, true)

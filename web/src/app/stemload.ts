@@ -19,10 +19,10 @@ interface StemLoad {
 
 export const stemLoadCSS = `
 #admHealthBox,#admStemList{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-#admStems h3{margin-right:auto}
-#admStems dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));gap:8px;margin:0}
-#admStems dl div{padding:10px 12px;border-radius:10px;background:var(--bg)}
-#admStems dd{margin:2px 0 0;font-weight:700;font-size:18px;font-variant-numeric:tabular-nums}
+#admLoad h4{margin:0;display:flex;align-items:center;gap:8px}
+#admLoad dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));gap:8px;margin:0}
+#admLoad dl div{padding:10px 12px;border-radius:10px;background:var(--bg)}
+#admLoad dd{margin:2px 0 0;font-weight:700;font-size:18px;font-variant-numeric:tabular-nums}
 #admStemList details{border-top:1px solid var(--line);min-width:0}
 #admStemList summary{cursor:pointer;min-height:44px;padding-block:12px 4px;line-height:1.55}
 #admStemList summary .small{display:block}
@@ -35,7 +35,7 @@ export const stemLoadCSS = `
 .admweek .sw-busy{background:var(--accent-text)}
 .admweek .sw-now{outline:2px solid var(--ink);outline-offset:1px}
 .admweek .sw-empty{background:repeating-linear-gradient(45deg,transparent 0 2px,var(--line) 2px 4px)}
-@container admin (max-width:500px){.admweek{column-gap:2px}#admStems button{min-height:44px}}
+@container admin (max-width:500px){.admweek{column-gap:2px}#admLoad button{min-height:44px}}
 `;
 
 const reasons: Record<string,string> = {
@@ -78,7 +78,7 @@ function row(d:Device, s:StemLoad, open:boolean) {
 }
 
 export function drawStemLoad(el: HTMLElement, s: StemInfo, reload:()=>Promise<StemInfo | null>) {
-  el.innerHTML = `<div class="admrow"><h3>${icon('wave')} Partijen</h3><button class="sm">Vernieuwen</button></div><div id="admStemList"></div>`;
+  el.innerHTML = `<div class="admrow"><h4 class="grow">${icon('wave')} Partijen · wachtrij en apparaten</h4><button class="sm">Vernieuwen</button></div><div id="admStemList"></div>`;
   const list=el.querySelector<HTMLElement>('#admStemList')!;
   const open=new Set<string>();
   function paint({stems: status, stems_worker:w, stems_queue: q}: StemInfo) {
@@ -89,7 +89,7 @@ export function drawStemLoad(el: HTMLElement, s: StemInfo, reload:()=>Promise<St
       else open.delete(d.dataset.card!);
     }
     if (!status) {
-      const why=w?.paused?'Verwerker gepauzeerd':w?.stale?'Laatste contact verlopen':w?.model==='missing'?'Model ontbreekt':w?.model==='failed'?'Modelcontrole mislukt':'Geen verbinding met de verwerker';
+      const why=w?.paused?'Machine gepauzeerd':w?.stale?'Laatste contact verlopen':w?.model==='missing'?'Model ontbreekt':w?.model==='failed'?'Modelcontrole mislukt':'Geen verbinding met de bewerkingsmachine';
       list.innerHTML = queue+`<p role="status">${why}. Taken blijven in de wachtrij staan.</p>`;
       return;
     }

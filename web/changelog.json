@@ -11,6 +11,38 @@
     ]
   },
   {
+    "id": "2026-12-18-verwerker-renders",
+    "date": "2026-12-18",
+    "title": "Ingekorte versie, hoofdstukken en takes kunnen op de verwerker",
+    "items": [
+      "Beheerders: de verwerker kan nu ook de ingekorte versie, de download van één hoofdstuk en de takes van Selectie publiceren maken. Onder Beheer → Machines → Wat draait waar kies je ook voor deze taken waar ze draaien.",
+      "Bij publiceren komt elke take binnen zodra hij klaar is. Valt de verwerker halverwege weg, dan maakt hij daarna alleen de takes die nog ontbreken.",
+      "Heeft de server zelf geen ffmpeg maar de verwerker wel, dan maakt de server gewoon de ingekorte versie en de takes; je browser hoeft dat niet meer te doen."
+      ]
+    },
+    {
+    "id": "2026-12-18-verwerking",
+    "date": "2026-12-18",
+    "title": "Zien wat er met je opname, foto of video gebeurt",
+    "items": [
+      "Op de pagina van een opname staat onder de speler ‘Verwerking’: per stap (golfvorm, luisterkopie, ingekorte versie) of hij wacht, bezig is, klaar is of mislukte. Beweeg over een stap voor wat hij maakt.",
+      "Waar de server genoeg ervaring mee heeft, zie je ongeveer hoe lang het nog duurt. Zonder die ervaring staat er geen tijd.",
+      "Lukte een stap niet, dan staat er waarom in gewone woorden, en kunnen jij en wie meekijkt het opnieuw proberen. Bandleden zien wie dat kan. In de bibliotheek staat dan ‘Mislukt’ bij jouw opname, en ‘Verwerken’ zolang de server nog bezig is.",
+      "Bij foto's en video's zie je in je eigen uploads en in de grote weergave hoe het met de videokopie gaat. Een mislukte videokopie zie je nu ook, met Opnieuw proberen; delen kan gewoon, het origineel speelt al."
+      ]
+    },
+    {
+    "id": "2026-12-18-machines",
+    "date": "2026-12-18",
+    "title": "Beheer → Machines",
+    "items": [
+      "Beheerders: alles over waar Akkoord draait staat nu op één pagina, Beheer → Machines. Deze server, de bewerkingsmachine en de opslagmachine hebben elk één kaart met hun toestand, versie, wat ze kunnen en wat ze nu doen.",
+      "Onder Wat staat waar zie je per soort gegevens waar ze staan: opnames en Partijen, foto’s en video’s, de catalogus en de back-ups. Daar kies je ook de opslag en verhuis of controleer je de catalogus.",
+      "Onder Wat draait waar kies je per soort taak waar die draait. Taken die niet naar een andere machine kunnen, zeggen waarom.",
+      "Server houdt de status, Partijen per band, de wachtrij en de instellingen. Server inrichten en Overzicht leiden naar de juiste plek op Machines."
+      ]
+    },
+  {
     "id": "2026-12-18-plan-meldingen",
     "date": "2026-12-18",
     "title": "Meldingen over het plan van je band",
@@ -25,6 +57,7 @@
     "date": "2026-12-18",
     "title": "Golfvorm en luisterkopie kunnen op een tweede machine",
     "items": [
+      "In Beheer heet de taak die na een upload de duur en het formaat leest nu ‘Duur en formaat lezen’, en elke soort taak zegt in één regel wat hij maakt. Alleen taken die naar de verwerker kunnen, hebben een keuze; bij de rest staat waarom ze op deze server draaien.",
       "Beheerders: de verwerker die partijen maakt, kan nu ook de golfvorm en de lichte luisterversie van een opname maken. Zo hoeft de server zelf geen ffmpeg te hebben en wacht een nieuwe opname niet achter een lange klus.",
       "Onder Beheer → Verwerking kies je per soort taak waar die mag draaien: op deze server, op de verwerker met terugval naar deze server, of alleen op de verwerker.",
       "Bij elke taak zie je nu waar die draaide en, als hij mislukte, waarom. Titels en namen blijven verborgen."

@@ -107,11 +107,18 @@ func cutsOfKeeps(keeps []recSpan, d float64) []recSpan {
 	return recSpans(mediaproc.CutsOfKeeps(spans(keeps), d))
 }
 
-// newCondenser applies the chapters' gains (only gain and span are read).
-func newCondenser(keeps []recSpan, chapters []recChapter, duration float64, rate, ch int) *condenser {
-	gains := make([]mediaproc.Gain, 0, len(chapters))
+// chapterGains are the chapters' volume changes (only gain and span are read).
+func chapterGains(chapters []recChapter) []mediaproc.Gain {
+	var gains []mediaproc.Gain
 	for _, c := range chapters {
-		gains = append(gains, mediaproc.Gain{Start: c.Start, End: c.End, Gain: c.Gain})
+		if c.Gain != 0 {
+			gains = append(gains, mediaproc.Gain{Start: c.Start, End: c.End, Gain: c.Gain})
+		}
 	}
-	return mediaproc.NewCondenser(spans(keeps), gains, duration, rate, ch)
+	return gains
+}
+
+// newCondenser applies the chapters' gains.
+func newCondenser(keeps []recSpan, chapters []recChapter, duration float64, rate, ch int) *condenser {
+	return mediaproc.NewCondenser(spans(keeps), chapterGains(chapters), duration, rate, ch)
 }

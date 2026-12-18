@@ -11,12 +11,14 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/mediaproc"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -49,6 +51,10 @@ type jobView struct {
 	Progress  float64 `json:"progress"`
 	Error     string  `json:"error,omitempty"`
 	Result    int64   `json:"result,omitempty"` // publish: takes made so far
+	Media     int64   `json:"media,omitempty"`  // a photo or video job instead of a recording's
+	Reason    string  `json:"reason,omitempty"` // failed: a fixed code (store.FailReasons), never a diagnostic
+	ETA       int64   `json:"eta_s,omitempty"`  // seconds until done, rounded up to a bucket; absent when not grounded in measured runs
+	Held      bool    `json:"held,omitempty"`   // waiting: placed where nothing can run it right now
 }
 
 type job struct {
@@ -70,10 +76,10 @@ func (j *jobRunner) start() {
 	go func() { defer j.wg.Done(); j.s.deriveMedia() }()
 	go func() {
 		defer j.wg.Done()
+		j.s.sweepRenders() // the worker may have made chapter files too
 		if !j.s.ffEnabled() {
 			return
 		}
-		j.s.sweepRenders()
 		us, err := j.s.st.UnderivedRecordings(j.ctx)
 		if err != nil {
 			slog.Error("recordings to derive", "err", err)
@@ -100,8 +106,15 @@ func jobError(err error) string {
 	if errors.Is(err, store.ErrLease) || errors.Is(err, store.ErrStale) {
 		return "stale"
 	}
+	// ffmpeg gave up on the file, or found nothing to decode in it.
+	var exit *exec.ExitError
+	if errors.As(err, &exit) || errors.Is(err, errNoAudio) {
+		return "unreadable input"
+	}
 	return "processing failed"
 }
+
+var errNoAudio = errors.New("no audio decoded")
 
 var errDiskFull = errors.New("not enough disk space")
 
@@ -128,6 +141,15 @@ func (s *server) publishJob(q *job, force bool) {
 	q.lastPub = time.Now()
 	v := q.jobView
 	j.mu.Unlock()
+	if q.Kind != "parts" {
+		vs := []jobView{v}
+		s.annotate(context.Background(), vs)
+		v = vs[0]
+	}
+	if q.media != 0 {
+		s.publishMediaJob(q.ws, q.media, v)
+		return
+	}
 	rec, err := s.st.Recording(context.Background(), q.ws, q.Recording)
 	if err != nil {
 		return
@@ -281,7 +303,7 @@ func (s *server) runJob(ctx context.Context, q *job) (err error) {
 			return err
 		}
 		if n == 0 {
-			return errors.New("no audio decoded")
+			return errNoAudio
 		}
 		if err := s.measured(ctx, q.ws, rec.ID, roundMS(float64(n)/peakRate)); err != nil {
 			return err
@@ -352,47 +374,57 @@ func (s *server) measured(ctx context.Context, ws, id int64, dur float64) error 
 // renderJob makes the condensed version (a child recording the band then
 // streams) or one chapter's file, from the edit document as it is now.
 func (s *server) renderJob(ctx context.Context, q *job, rec store.Recording, file string) error {
+	plan, err := renderPlan(rec, q.Kind, q.Chapter)
+	if err != nil {
+		return err
+	}
+	tmp := q.temp(s.derivedPath(rec.ID, "render.webm"))
+	defer os.Remove(tmp)
+	if err := s.ff.mp().RenderRecipe(ctx, file, tmp, plan, func(f float64) { s.progress(q, f) }); err != nil {
+		return err
+	}
+	return s.renderInstall(ctx, q.ws, q.by, rec, q.Kind, q.Chapter, plan, tmp)
+}
+
+// renderPlan is the recipe of a short (chapter "") or one chapter's file.
+// The local lane and the processing worker run the same recipe.
+func renderPlan(rec store.Recording, kind, chapter string) (mediaproc.RenderRecipe, error) {
 	var chs []recChapter
 	var skips []recSpan
 	json.Unmarshal(rec.Chapters, &chs)
 	json.Unmarshal(rec.Skips, &skips)
 	from, to := 0.0, rec.Duration
-	if q.Kind == "chapter" {
-		i := slices.IndexFunc(chs, func(c recChapter) bool { return c.ID == q.Chapter })
+	if kind == "chapter" {
+		i := slices.IndexFunc(chs, func(c recChapter) bool { return c.ID == chapter })
 		if i < 0 {
-			return errors.New("no such chapter")
+			return mediaproc.RenderRecipe{}, errors.New("no such chapter")
 		}
 		from, to = chs[i].Start, min(chs[i].End, rec.Duration)
 	}
 	keeps := keepSpansOf(skips, from, to)
 	if len(keeps) == 0 {
-		return errors.New("nothing left to render")
+		return mediaproc.RenderRecipe{}, errors.New("nothing left to render")
 	}
-	c := newCondenser(keeps, chs, rec.Duration, renderRate, 2)
-	c.SetRecGain(rec.Gain)
-	// Boosted somewhere (the recording, or a chapter on top of it): a limiter keeps the peaks in.
-	limiter := rec.Gain > 0 || slices.ContainsFunc(chs, func(c recChapter) bool { return rec.Gain+c.Gain > 0 })
-	progress := func(f float64) { s.progress(q, f) }
-	if q.Kind == "chapter" {
-		out := s.derivedPath(rec.ID, chapterFile(rec.Rev, q.Chapter))
-		defer os.Remove(q.temp(out))
-		if err := s.ff.render(ctx, file, q.temp(out), c, renderOpts{Norm: rec.Norm, Limiter: limiter}, progress); err != nil {
-			return err
-		}
-		return store.CommitJobOutput(ctx, s.st.DB, func(*sql.Tx) error { return os.Rename(q.temp(out), out) })
-	}
-	tmp := q.temp(s.derivedPath(rec.ID, "short.webm"))
-	defer os.Remove(tmp)
-	if err := s.ff.render(ctx, file, tmp, c, renderOpts{Norm: rec.Norm, Limiter: limiter}, progress); err != nil {
-		return err
+	return mediaproc.RenderRecipe{Keeps: spans(keeps), Gains: chapterGains(chs), Duration: rec.Duration, RecGain: rec.Gain, Norm: rec.Norm,
+		// Boosted somewhere (the recording, or a chapter on top of it): a limiter keeps the peaks in.
+		Limiter: rec.Gain > 0 || slices.ContainsFunc(chs, func(c recChapter) bool { return rec.Gain+c.Gain > 0 })}, nil
+}
+
+// renderInstall puts a rendered file in place: a chapter's download under
+// the edit's revision, or the condensed version as a child recording that
+// replaces older ones. tmp is linked or renamed, never left half-installed.
+func (s *server) renderInstall(ctx context.Context, ws, by int64, rec store.Recording, kind, chapter string, plan mediaproc.RenderRecipe, tmp string) error {
+	if kind == "chapter" {
+		out := s.derivedPath(rec.ID, chapterFile(rec.Rev, chapter))
+		return store.CommitJobOutput(ctx, s.st.DB, func(*sql.Tx) error { return os.Rename(tmp, out) })
 	}
 	st, err := os.Stat(tmp)
 	if err != nil {
 		return err
 	}
-	short := store.Recording{Ext: "webm", Mime: "audio/webm", Size: st.Size(), Duration: roundMS(float64(c.Total()) / renderRate)}
-	short.Cuts, _ = json.Marshal(cutsOfKeeps(keeps, rec.Duration))
-	id, err := s.st.CompleteShort(ctx, q.ws, rec.ID, q.by, short, s.linkRender(tmp, short.Ext))
+	short := store.Recording{Ext: "webm", Mime: "audio/webm", Size: st.Size(), Duration: roundMS(plan.Length())}
+	short.Cuts, _ = json.Marshal(cutsOfKeeps(recSpans(plan.Keeps), rec.Duration))
+	id, err := s.st.CompleteShort(ctx, ws, rec.ID, by, short, s.linkRender(tmp, short.Ext))
 	if err != nil {
 		os.Remove(tmp)
 		if errors.Is(err, store.ErrNotFound) {
@@ -400,7 +432,7 @@ func (s *server) renderJob(ctx context.Context, q *job, rec store.Recording, fil
 		}
 		return err
 	}
-	s.dropShorts(ctx, q.ws, rec.ID, id)
+	s.dropShorts(ctx, ws, rec.ID, id)
 	return nil
 }
 
@@ -478,10 +510,6 @@ func (s *server) renderRecording(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !s.ffEnabled() {
-		writeErr(w, http.StatusServiceUnavailable, "no ffmpeg on this server")
-		return
-	}
 	if rec.State == "uploading" || rec.Parent != 0 {
 		writeErr(w, http.StatusBadRequest, "not a complete recording")
 		return
@@ -498,6 +526,10 @@ func (s *server) renderRecording(w http.ResponseWriter, r *http.Request) {
 		}
 	default:
 		writeErr(w, http.StatusBadRequest, "kind must be short or chapter")
+		return
+	}
+	if !s.derives(q.Kind) {
+		writeErr(w, http.StatusServiceUnavailable, "no ffmpeg on this server or its processing worker")
 		return
 	}
 	m := member(r)

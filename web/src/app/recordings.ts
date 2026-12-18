@@ -38,6 +38,7 @@ import { transport } from './playercontrols.ts';
 import { speedPicker } from './speed.ts';
 import { initParts, partsSlot, partsNote } from './recparts.ts';
 import { onLive } from './live.ts';
+import { stepOf, stateNL, summaryNL, RETRY_KINDS, type Work } from './work.ts';
 import { avatarStack } from './avatar.ts';
 import {
   classify, propose, peaks as toPeaks, regions as toRegions, rescale, chapterAt,
@@ -82,7 +83,7 @@ function verTag(song: number | undefined, v: number | undefined): string {
   return n ? ` <span class="vertag" title="Hoort bij de versie ${esc(n)}">${icon('branch')}${esc(n)}</span>` : '';
 }
 interface Short { id: number; duration: number; cuts?: Span[]; type: string; size: number; uploaded_by: string; created_at: number; state: State; probed?: boolean }
-interface Job { id: number; recording: number; kind: 'probe' | 'peaks' | 'proxy' | 'short' | 'chapter' | 'publish' | 'parts'; chapter?: string; state: 'queued' | 'running' | 'done' | 'failed'; progress: number; error?: string; result?: number }
+interface Job extends Work { recording: number; kind: 'probe' | 'peaks' | 'proxy' | 'short' | 'chapter' | 'publish' | 'parts'; error?: string }
 export interface Rec {
   channels?:number; continuation_of?:number;
   id: number; name: string; day: string; part: string; event?: number; event_kind?: string; setlist?: number; own_setlist?: number; setlist_name?: string;
@@ -829,10 +830,12 @@ function repropose() {
 // ---------- the library (reclib.ts) ----------
 /** Voorbeeld: a sample recording (Liedjes, Voorbeeldliedjes), removed with the sample songs. */
 const SAMPLE_BADGE = '<span class="rbadge smpb" data-tip="Voorbeeld: gemaakt bij de voorbeeldliedjes. Weg met Voorbeelden verwijderen in Liedjes.">Voorbeeld</span>';
-function badge(r: Pick<Rec, 'id' | 'state' | 'unread' | 'kept' | 'take' | 'visibility' | 'uploaded_by' | 'helpers' | 'received' | 'size'> & { sample?: boolean }): string {
+function badge(r: Pick<Rec, 'id' | 'state' | 'unread' | 'kept' | 'take' | 'visibility' | 'uploaded_by' | 'helpers' | 'received' | 'size'> & { sample?: boolean; work?: string }): string {
   if (r.sample) return SAMPLE_BADGE + (r.unread ? '<span class="rbadge new">Nieuw</span>' : '');
   if (r.state === 'uploading') { const u = ups.get(r.id); return `<span class="rbadge">${u ? (u.failed ? 'Mislukt' : Math.floor((u.sent / u.file.size) * 100) + '%') : recorderBusy(r.id) ? 'Opnemen' : 'Onderbroken'}</span>` }
-  return (r.unread ? '<span class="rbadge new">Nieuw</span>' : '') + (r.visibility === 'private' ? `<span class="rbadge own" data-tip="${r.take ? 'Uit de band gehaald: alleen jij ziet deze take' : isMine(r as Rec) ? 'Je eigen bron: alleen jij' : `Eigen ronde van ${esc(r.uploaded_by)}; jij kijkt mee`}${r.helpers.length ? ` (met ${esc(r.helpers.map(memberName).join(', '))})` : ''}">${r.take ? 'Uit de band' : 'Eigen ronde'}</span>` : r.state === 'draft' && !r.take ? '<span class="rbadge">Concept</span>' : '');
+  const work = r.work === 'busy' ? '<span class="rbadge" data-work="busy" data-tip="De server maakt nog de golfvorm of de luisterkopie. Luisteren kan al.">Verwerken</span>'
+    : r.work === 'failed' ? '<span class="rbadge warn" data-work="failed" data-tip="Een stap van de verwerking lukte niet. Open de opname om het opnieuw te proberen.">Mislukt</span>' : '';
+  return work + (r.unread ? '<span class="rbadge new">Nieuw</span>' : '') + (r.visibility === 'private' ? `<span class="rbadge own" data-tip="${r.take ? 'Uit de band gehaald: alleen jij ziet deze take' : isMine(r as Rec) ? 'Je eigen bron: alleen jij' : `Eigen ronde van ${esc(r.uploaded_by)}; jij kijkt mee`}${r.helpers.length ? ` (met ${esc(r.helpers.map(memberName).join(', '))})` : ''}">${r.take ? 'Uit de band' : 'Eigen ronde'}</span>` : r.state === 'draft' && !r.take ? '<span class="rbadge">Concept</span>' : '');
 }
 /** "3 nummers" for a session; nothing for a take (it is one song). */
 const nrsLabel = (r: Rec) => r.take || !r.chapters.length ? '' : `${r.chapters.length} ${r.chapters.length === 1 ? 'nummer' : 'nummers'}`;
@@ -1103,7 +1106,8 @@ function playerHtml(r: Rec) {
       </div>` : ''}
       ${moreOpen && more.length ? `<div class="row rmore">${more.join('')}</div>` : ''}
       ${helpersOpen && isMine(r) ? helpersHtml(r) : ''}
-      <p class="small" id="rJobs">${jobsHtml(r)}</p>
+      <div class="small" id="rJobs">${jobsHtml(r)}</div>
+      <p class="small" id="rMeta">${metaHtml(r)}</p>
       ${full() && r.state !== 'uploading' ? `<p class="small" data-parts-note="${r.id}">${partsNote(r.id)}</p>` : ''}
       ${prop ? `<p class="small rnote">${icon('auto')} Er is een nieuw voorstel van de analyse. <button class="sm" data-a="edit">Bekijken in Bewerken</button></p>` : ''}
       ${sh ? `<p class="small">${icon('hop')} De band luistert naar de ingekorte versie (${clock(sh.duration)})${P.playAll() ? ', behalve nu: Alles afspelen staat aan' : ''}.</p>` : ''}
@@ -1266,15 +1270,41 @@ function helpersHtml(r: Rec) {
     ${others.length ? others.map(m => `<label class="chk small"><input type="checkbox" value="${m.id}"${r.helpers.includes(m.id) ? ' checked' : ''}> ${esc(m.name)}</label>`).join('') : '<span class="small">Er zijn nog geen andere bandleden.</span>'}
     <div class="row"><button class="sm pri" type="submit">Bewaren</button><button class="sm" type="button" data-a="helpers">Sluiten</button></div></form>`;
 }
-const JOB_NL: Record<Job['kind'], string> = { probe: 'gegevens lezen', peaks: 'golfvorm om in te zoomen', proxy: 'lichte versie om te luisteren', short: 'ingekorte versie', chapter: 'hoofdstuk', publish: 'takes voor de band', parts: 'partijen' };
-/** What the server is doing for this recording (ffmpeg). */
+/** May this member start a failed step again (the server checks too)? */
+const mayRetry = (r: Rec) => isMine(r) || r.helpers.includes(app.me?.id ?? -1);
+let workOpen: boolean | null = null; // the member's choice; closed unless something failed
+/** Verwerking: what the server does for this recording, step by step. Never where it runs. */
 function jobsHtml(r: Rec) {
   const js = (jobsOf.get(r.id) ?? r.jobs ?? []).filter(j => j.kind !== 'parts');
-  const busy = js.filter(j => j.state === 'queued' || j.state === 'running');
-  const bad = js.filter(j => j.state === 'failed');
-  const parts = busy.map(j => `${j.state === 'running' ? `${JOB_NL[j.kind]} ${Math.floor(j.progress * 100)}%` : `${JOB_NL[j.kind]} (wacht)`}`);
+  if (!js.length) return '';
+  const bad = js.some(j => j.state === 'failed'), busy = js.some(j => j.state === 'queued' || j.state === 'running');
+  const rows = js.map(j => {
+    const st = stepOf(j.kind), retry = j.state === 'failed' && RETRY_KINDS.includes(j.kind);
+    const name = j.kind === 'publish' && j.result ? `${st.name} (${j.result} klaar)` : st.name;
+    return `<li data-kind="${esc(j.kind)}" data-state="${j.state}"><span class="rwk-n" data-tip="${esc(st.tip)}">${icon(j.state === 'failed' ? 'warn' : j.state === 'done' ? 'check' : 'auto')} ${esc(name)}</span><span class="rwk-s">${esc(stateNL(j))}</span>
+      ${retry ? (mayRetry(r) ? `<button class="sm" data-a="jobretry" data-kind="${esc(j.kind)}">Opnieuw proberen</button>` : `<span class="small rwk-h">${esc(r.uploaded_by || 'De uploader')} kan het opnieuw proberen.</span>`) : ''}</li>`;
+  }).join('');
+  return `<details class="rwork"${workOpen ?? bad ? ' open' : ''}><summary>${icon(bad ? 'warn' : 'auto')} Verwerking · ${esc(summaryNL(js))}</summary>
+    <ul>${rows}</ul>${busy || bad ? `<p class="small">Je kunt al luisteren naar het origineel.</p>` : ''}</details>`;
+}
+/** The uploaded file as the server measured it. */
+function metaHtml(r: Rec) {
   const meta = r.meta?.codec ? [r.meta.codec.toUpperCase(), r.meta.rate ? `${(r.meta.rate / 1000).toString().replace('.', ',')} kHz` : '', r.meta.channels ? (r.meta.channels === 1 ? 'mono' : r.meta.channels === 2 ? 'stereo' : `${r.meta.channels} kanalen`) : '', r.meta.bitrate ? `${Math.round(r.meta.bitrate / 1000)} kb/s` : ''].filter(Boolean).join(' · ') : '';
-  return [parts.length ? `${icon('auto')} De server maakt: ${esc(parts.join(', '))}` : '', bad.length ? `${icon('warn')} Lukte niet op de server: ${esc(bad.map(j => JOB_NL[j.kind]).join(', '))}` : '', meta ? `<span data-tip="Het geüploade bestand (gemeten door de server)">${esc(meta)}</span>` : ''].filter(Boolean).join(' · ');
+  return meta ? `<span data-tip="Het geüploade bestand (gemeten door de server)">${esc(meta)}</span>` : '';
+}
+async function retryJob(r: Rec, kind: string) {
+  const res = await api<Job>('POST', `/api/recordings/${r.id}/jobs/${kind}/retry`, undefined, true);
+  if (res.ok) {
+    // A live event may already have brought a newer state of the same job.
+    const all = jobsOf.get(r.id) ?? r.jobs ?? [], prev = all.find(x => x.id === res.j.id);
+    if (!prev || prev.state === 'failed') jobsOf.set(r.id, [...all.filter(x => x.id !== res.j.id), { ...res.j, recording: r.id }].sort((a, b) => a.id - b.id));
+    workOpen = true; drawJobs(); toast('Opnieuw gestart.', 3000, 'nod'); return;
+  }
+  toast(res.status === 429 ? 'Dat probeerde je net al. Probeer het over een paar minuten nog eens.' : res.status === 409 ? 'Er is hier niets meer om opnieuw te proberen.' : 'Dat lukte niet.', 5000);
+  if (res.status === 409) {
+    const g = await api<Rec>('GET', `/api/recordings/${r.id}`, undefined, true);
+    if (g.ok && cur?.id === r.id) { cur.jobs = g.j.jobs; jobsOf.delete(r.id); drawJobs() }
+  }
 }
 function drawJobs() { const el = document.getElementById('rJobs'); if (el && cur) el.innerHTML = jobsHtml(cur) }
 
@@ -1926,6 +1956,7 @@ async function action(b: HTMLElement, a: string, i: number) {
       toast(c.take ? 'Uit de band gehaald: de take blijft bewaard en komt terug als je opnieuw publiceert.' : 'Weer je eigen ronde: alleen jij (en wie meekijkt) ziet hem.', 5000);
       drawList(); drawMain();
     }); break;
+    case 'jobretry': await retryJob(c, b.dataset.kind!); break;
     case 'helpers': helpersOpen = !helpersOpen; if (helpersOpen && !members.length) { const m = await api<Member[]>('GET', '/api/members'); if (m.ok) members = m.j } drawMain(); break;
     case 'norm': P.setNorm(b.dataset.v === '1'); drawMain(); break;
     case 'unpublish': c.state = 'draft'; queueSave(); drawMain(); break;
@@ -2650,7 +2681,11 @@ h2 .rbadge{font-size:12px}
 @container (min-width:560px){#sRecs li.sr-t{grid-template-columns:30px minmax(0,1fr) 44px auto;grid-template-areas:"p w t a" "p i t a"}}
 .rbadge.new{background:var(--acc);color:#fff}.rbadge.sel{background:color-mix(in srgb,#2f9e44 22%,var(--card))}.rbadge.keep{background:none;padding:0 2px;color:#c2255c;line-height:0}.rbadge.keep .ic{width:13px;height:13px}.rbadge.own{background:color-mix(in srgb,#7a3fd0 22%,var(--card))}
 .rhelp{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;max-width:820px}.rhelp .row{flex-basis:100%}
-#rJobs:empty{display:none}#rJobs .ic{vertical-align:-3px}
+#rJobs:empty,#rMeta:empty{display:none}#rJobs .ic{vertical-align:-3px}
+.rwork{margin:6px 0;border:1px solid var(--line);border-radius:8px;padding:4px 10px;max-width:560px}.rwork summary{cursor:pointer;font-weight:600;padding:2px 0}
+.rwork ul{list-style:none;margin:4px 0;padding:0}.rwork li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:4px 0;border-top:1px solid var(--line)}
+.rwork .rwk-n{flex:1 1 150px}.rwork .rwk-s{color:var(--sub)}.rwork li[data-state=failed] .rwk-s{color:var(--warn,#c92a2a)}.rwork .rwk-h{flex-basis:100%}
+.rwork li button{margin-left:auto}.rbadge.warn{background:color-mix(in srgb,#e03131 25%,var(--card))}
 .rgain{display:inline-flex;align-items:center;gap:3px;color:var(--mut)}.rgain input{width:4.2em;min-height:30px}
 .rday.new{box-shadow:inset 3px 0 0 var(--acc)}
 .pday:has(> .prec){position:relative}.prec{position:absolute;right:4px;top:4px;color:var(--mut);line-height:0}.prec .ic{width:14px;height:14px}.prec.new{color:var(--acc)}
@@ -2939,6 +2974,7 @@ export function initRecordings() {
     }
     identity = owner(); refreshRecBadge();
   });
+  document.addEventListener('toggle', e => { const d = e.target as HTMLDetailsElement; if (d.classList?.contains('rwork') && d.isConnected) workOpen = d.open }, true);
   onLive(async e => {
     if (e.type === 'job' && e.topic === 'recordings' && e.data) {
       // ffmpeg progress on the server, for a recording this member may see

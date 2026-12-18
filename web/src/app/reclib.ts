@@ -46,6 +46,7 @@ export interface LibRow {
   chapters: number; size: number; received: number; group: string;
   kind?: Kind; stem_group?: string; stem_label?: string; own_work?: boolean; // what it is (tracks.ts)
   sample?: boolean; // Voorbeeld (Liedjes, Voorbeeldliedjes)
+  work?: 'busy' | 'failed'; // the server still processes the original, or a step failed (uploader and helpers only)
 }
 /** A recording of a night that is not a take (a source, or one shared whole), and what the band has of it. */
 export interface LibRec { id: number; name: string; visibility: string; chapters: number; sample?: boolean; edit?: boolean; published?: number; unpublished?: number; changed?: number }
@@ -403,17 +404,22 @@ function sessMeta(g: LibGroup, k: string) {
  * The night's whole recording(s), on its header (band leader, 16 Dec): one recording says what it is, its length, chapters, what the band has of it and who
  * recorded it; several say how many (the night page lets you pick one).
  */
+/** Processing of a session's sources: Mislukt (the server sends it only to the uploader and helpers) before Verwerken. */
+function workBadge(rows: (LibRow | undefined)[]) {
+  return rows.some(r => r?.work === 'failed') ? '<span class="rbadge warn" data-work="failed" data-tip="Een stap van de verwerking lukte niet. Open de opname om het opnieuw te proberen.">Mislukt</span>'
+    : rows.some(r => r?.work === 'busy') ? '<span class="rbadge" data-work="busy" data-tip="De server maakt nog de golfvorm of de luisterkopie. Luisteren kan al.">Verwerken</span>' : '';
+}
 export function recInfo(g: LibGroup, rs: LibRow[]): string {
   const recs = g.recordings ?? [];
   if (!recs.length) return '';
   if (recs.length > 1) {
     const d = rs.filter(r => !r.take).reduce((s, r) => s + (r.duration || 0), 0);
-    return `<span class="small rl-rm">${icon('wave')} ${esc([plural(recs.length, 'opname', 'opnames'), d ? host.clock(d) : ''].filter(Boolean).join(' · '))}</span>`;
+    return `<span class="small rl-rm">${icon('wave')} ${esc([plural(recs.length, 'opname', 'opnames'), d ? host.clock(d) : ''].filter(Boolean).join(' · '))}${workBadge(recs.map(x => rs.find(y => y.id === x.id)))}</span>`;
   }
   const x = recs[0], r = rs.find(y => y.id === x.id);
   const pub = x.edit && !x.sample && (x.published || x.unpublished) ? `${x.published ?? 0} van ${(x.published ?? 0) + (x.unpublished ?? 0)} gepubliceerd` : '';
   const what = x.visibility === 'private' ? 'Bron' : 'Hele opname';
-  return `<span class="small rl-rm">${icon(x.visibility === 'private' ? 'wave' : 'listen')} ${esc([what, r?.duration ? host.clock(r.duration) : '', x.chapters ? plural(x.chapters, 'nummer', 'nummers') : '', pub, r?.uploaded_by ?? ''].filter(Boolean).join(' · '))}</span>`;
+  return `<span class="small rl-rm">${icon(x.visibility === 'private' ? 'wave' : 'listen')} ${esc([what, r?.duration ? host.clock(r.duration) : '', x.chapters ? plural(x.chapters, 'nummer', 'nummers') : '', pub, r?.uploaded_by ?? ''].filter(Boolean).join(' · '))}${workBadge([r])}</span>`;
 }
 /** The badges and state chips of a session: Nieuw, Gearchiveerd, Eigen ronde, what is not published or changed. */
 function sessBadges(g: LibGroup) {

@@ -3,7 +3,7 @@
 import { esc, nav } from './core.ts';
 
 export const tabs = [['overzicht','Overzicht'],['bands','Bands'],['plannen','Plannen'],['mensen','Mensen'],
-  ['moderatie','Moderatie'],['server','Server'],['publiek','Publiek'],['logboek','Logboek']] as const;
+  ['moderatie','Moderatie'],['machines','Machines'],['server','Server'],['publiek','Publiek'],['logboek','Logboek']] as const;
 export type Tab = typeof tabs[number][0];
 export const views: Partial<Record<Tab, string[][]>> = {
   mensen: [['accounts','Accounts'],['aanvragen','Bandaanvragen'],['uitnodigingen','Uitnodigingen']],

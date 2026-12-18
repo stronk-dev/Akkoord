@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/stronk-dev/akkoord/internal/mediaproc"
 	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/stemload"
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -98,7 +99,9 @@ type stemAttempt struct {
 	rec      store.Recording
 	runner   store.LocalRunner
 	deadline time.Time
-	outputs  map[string]string // allowed output name -> staged path
+	outputs  map[string]string      // allowed output name -> staged path
+	plan     mediaproc.RenderRecipe // short, chapter: what the worker renders
+	takes    map[string]takeWork    // publish: the planned takes by chapter id
 }
 
 // attempt finds a lease in constant time per entry. Caller holds b.mu.

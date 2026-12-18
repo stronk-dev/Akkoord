@@ -18,6 +18,7 @@
 go.mod                          ALL
 go.sum                          ALL
 cmd/akkoord/**                  ALL
+internal/sqlitetmp/**           ALL
 cmd/webbuild/**                 ALL
 internal/webbuild/**            ALL
 internal/db/**                  ALL
@@ -73,9 +74,9 @@ internal/catalog/build.py       NONE
 tools/stems/**                  partijen jobs
 cmd/akkoord-stems/**            partijen jobs workerjobs
 internal/stemload/**            jobs workerjobs
-internal/server/stems.go        partijen jobs workerjobs
+internal/server/stems.go        partijen jobs workerjobs machines
 internal/server/stemoutput.go   partijen jobs
-web/src/app/stemload.ts         jobs
+web/src/app/stemload.ts         machines jobs
 test/e2e/map_test.go            NONE
 test/e2e/README.md              NONE
 Makefile                        band
@@ -119,11 +120,11 @@ web/src/app/offlineplan.ts      offline offlinenext
 web/src/app/install.ts          install
 web/src/app/ik.ts               install
 test/e2e/install.mjs            SELF
-web/src/app/beheer.ts           jobs workerjobs admin about trust profile pleinen lineup datarights notify agenda partijen journeys plans
-web/src/app/adminlists.ts       admin about trust pleinen datarights journeys
-web/src/app/admindashboard.ts   admin jobs datarights journeys plans
-web/src/app/serversetup.ts      admin
-web/src/app/adminworkers.ts     jobs admin
+web/src/app/beheer.ts           machines jobs workerjobs catworker admin about trust profile pleinen lineup datarights notify agenda partijen journeys plans
+web/src/app/adminlists.ts       machines admin about trust pleinen datarights journeys
+web/src/app/admindashboard.ts   machines admin jobs datarights journeys plans
+web/src/app/serversetup.ts      machines admin
+web/src/app/adminworkers.ts     machines jobs workerjobs catworker admin
 internal/server/admin_pages.go  jobs admin datarights plans
 internal/version/worker.go      jobs
 web/src/app/tiers.ts            tiers about lineup
@@ -185,8 +186,8 @@ web/src/app/importsheet.ts      import align
 web/src/app/arrange.ts          import
 web/src/app/lookup.ts           import align chords embed samples catworker
 web/src/app/songfind.ts         import align chords embed samples catworker
-web/src/app/catalogueadmin.ts   admin catworker
-web/src/app/catstatus.ts        admin catworker
+web/src/app/catalogueadmin.ts   machines admin catworker
+web/src/app/catstatus.ts        machines admin catworker
 web/src/app/netcheckview.ts     admin
 internal/server/netcheck.go     admin
 internal/netcheck/**            admin
@@ -285,19 +286,19 @@ web/src/app/recchanges.ts       recchanges
 web/src/music/recchanges.ts     recchanges
 internal/store/recchanges.go    recchanges datarights judge
 internal/server/recchanges.go   recchanges
-web/src/app/recordings.ts       recchanges judge partijen
+web/src/app/recordings.ts       recchanges judge partijen procview
 web/src/app/recstudio.ts        recchanges partijen
 web/src/app/recplayer.ts        recchanges judge partijen followset
 web/src/app/recpeaks.ts         recchanges
 web/src/music/timeline.ts       recchanges
-internal/server/recordings.go   recchanges judge partijen
+internal/server/recordings.go   recchanges judge partijen procview
 internal/store/recordings.go    recchanges partijen
 internal/store/takes.go         recchanges partijen
 internal/store/tracks.go        recchanges partijen
 internal/store/versions.go      recchanges judge
 internal/server/tracks.go       recchanges partijen
 web/src/app/recordings.ts       recordings recedit recformats recordingdates recnoff photos played search songrecs player nightpage tracks editview samples versions widescreen
-web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage tracks samples widescreen judge walkthrough
+web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage tracks samples widescreen judge walkthrough procview
 web/src/app/tracks.ts           tracks recordings songrecs nightpage versions partijen
 web/src/app/recstudio.ts        recordings recedit recformats recordingdates recnoff photos songrecs player nightpage
 web/src/app/nowplaying.ts       player playerfull recordings songrecs played partijen
@@ -335,7 +336,7 @@ web/src/app/recexport.ts        recordings recedit songrecs nightpage
 web/src/app/edition.ts          recordings recedit songrecs nightpage partijen recnoff
 web/src/app/reccomments.ts      recordings songrecs nightpage
 web/src/app/takepills.ts        recordings recedit search social songrecs nightpage
-web/src/app/media.ts            photos recordings songrecs nightpage
+web/src/app/media.ts            photos recordings songrecs nightpage procview
 web/src/app/mediapure.ts        photos nightpage
 web/src/music/recedit.ts        recedit recordings songrecs nightpage
 web/src/music/recmarks.ts       recordings recedit photos songrecs player nightpage judge
@@ -365,21 +366,26 @@ internal/vaultdisk/*.go         jobs recordings partijen
 internal/vaultcodec/*.go        jobs recordings partijen
 cmd/akkoord-storage/*.go        jobs recordings partijen catworker
 internal/store/placement.go     jobs recordings datarights partijen
-internal/server/jobrunner.go    jobs workerjobs recordings recnoff recedit recformats photos partijen
-internal/store/jobs.go           jobs workerjobs recordings recnoff recedit recformats photos partijen plans
-internal/server/recjobs.go      jobs workerjobs recordings recedit recformats songrecs nightpage partijen
+internal/server/jobrunner.go    jobs workerjobs recordings recnoff recedit recformats photos partijen procview
+internal/store/jobs.go           jobs workerjobs recordings recnoff recedit recformats photos partijen plans procview
+internal/server/recjobs.go      jobs workerjobs recordings recedit recformats songrecs nightpage partijen procview
 internal/server/recprivacy.go   recordings recedit recformats recordingdates recnoff photos songrecs nightpage judge
 internal/store/recderive.go     recordings recedit recformats songrecs nightpage
-internal/server/takes.go        recordings recedit search songrecs nightpage judge partijen
+internal/server/takes.go        recordings recedit search songrecs nightpage judge partijen workerjobs
 internal/store/takes.go         recordings recedit search songrecs nightpage
 internal/store/takename.go      recordings recedit songrecs
 internal/server/library.go      recordings recedit recformats recordingdates recnoff photos played songrecs tracks
-internal/store/library.go       recordings recedit recformats recordingdates recnoff photos played songrecs tracks samples judge
+internal/store/library.go       recordings recedit recformats recordingdates recnoff photos played songrecs tracks samples judge procview
 internal/server/ffmpeg.go       recordings recedit recformats recnoff photos songrecs workerjobs
 internal/mediaproc/*_test.go    NONE
 internal/mediaproc/**           recordings recedit recformats songrecs photos workerjobs
+internal/server/media.go        photos procview
 internal/server/workjobs.go     workerjobs jobs recordings recnoff
 internal/server/workjobs_test.go NONE
+internal/server/procview.go     procview recordings photos
+internal/server/procview_test.go NONE
+web/src/app/work.ts             procview recordings photos
+web/src/app/work.test.ts        NONE
 internal/store/jobplacement.go  workerjobs jobs
 internal/store/jobplacement_test.go NONE
 internal/server/diskfree_*.go   recordings photos songrecs
