@@ -9,6 +9,9 @@ export interface SetupFacts {
     available?:boolean; free?:number;
     config:{ musicbrainz:boolean; chordonomicon:boolean; choco:boolean };
     datasets:{ id:string; download:number; need?:number; rows:number; running:boolean; error?:string }[];
+    // Where the index lives (M03): on this server, on the storage worker, or
+    // off after the worker's access was revoked.
+    location?:{ where:'local'|'worker'|'off'; worker?:{ free:number; datasets:{ id:string; rows:number; running:boolean; error?:string }[] } };
   };
   push:boolean; agenda:boolean;
   origin?:string; // this server's address, for the Spotify redirect URI hint
@@ -45,20 +48,27 @@ const adds:Record<string,string> = {
 // the same disk check a refresh applies; it is never started from here. When
 // it does not fit, the action opens the disk status instead.
 function dataset(c:NonNullable<SetupFacts['catalogue']>, id:string):SetupItem {
-  const d = c.datasets.find(x => x.id === id);
+  const where = c.location?.where ?? 'local', remote = where === 'worker' ? c.location?.worker : undefined;
+  const local = c.datasets.find(x => x.id === id);
+  const d = remote ? {...local, ...remote.datasets.find(x => x.id === id)} as typeof local : local;
+  const free = remote ? remote.free : c.free;
   const enabled = !!c.config[id as keyof typeof c.config];
   const base = {label:names[id], optional:true, need:'schijfruimte' as Need, to:TO.index, action:'Catalogus bekijken'};
-  if (c.available === false) return {...base, on:false, note:'Niet beschikbaar: de server draait zonder datamap.'};
+  if (where === 'off' && enabled) return {...base, on:false, action:'Plek kiezen',
+    note:'Uit: de opslagwerker is ingetrokken. Kies waar de catalogus staat; zoeken gebruikt intussen de online bronnen.'};
+  if (!remote && c.available === false) return {...base, on:false, note:'Niet beschikbaar: de server draait zonder datamap.'};
+  const at = remote ? ' · bij de opslagwerker' : '';
+  if (enabled && d?.rows) return {...base, on:true, note:d.rows.toLocaleString('nl-NL') + ' items' + at};
   if (enabled && d?.rows) return {...base, on:true, note:d.rows.toLocaleString('nl-NL') + ' items'};
   if (enabled) return {...base, on:false,
     note: d?.running ? 'Aangezet · eerste download bezig.' : d?.error ? 'Aangezet · nog niet gelukt: ' + d.error : 'Aangezet · wacht op de eerste download.'};
   const need = d?.need ?? 0;
   const head = `${adds[id]} Download ca. ${bytes(d?.download ?? 0)} · vraagt ${bytes(need)} vrij`;
-  if (c.free == null) return {...base, on:false, to:TO.health, action:'Schijfruimte controleren',
+  if (free == null) return {...base, on:false, to:TO.health, action:'Schijfruimte controleren',
     note:`${head} · vrije ruimte onbekend, dus een download start niet.`};
-  if (c.free < need) return {...base, on:false, to:TO.health, action:'Schijfruimte bekijken',
-    note:`${head} · ${bytes(c.free)} vrij · maak nog ${bytes(need - c.free)} vrij.`};
-  return {...base, on:false, action:'Download voorstellen', note:`${head} · ${bytes(c.free)} vrij · past.`};
+  if (free < need) return {...base, on:false, to:remote ? TO.index : TO.health, action:remote ? 'Catalogus bekijken' : 'Schijfruimte bekijken',
+    note:`${head} · ${bytes(free)} vrij${at} · maak nog ${bytes(need - free)} vrij.`};
+  return {...base, on:false, action:'Download voorstellen', note:`${head} · ${bytes(free)} vrij${at} · past.`};
 }
 
 // Only required items decide the state. Optional extras are listed with what
