@@ -14,6 +14,7 @@ import { drawAdminBox } from './beheer.ts';
 import { drawDataRights } from './datarights.ts';
 import { t, lang, locale, fmtDate } from './i18n.ts';
 import { phraseWords } from './recoverywords.ts';
+import { drawMailAccount, drawMailRecover } from './mail.ts';
 
 interface Device { ref: string; label: string; created: number; seen: number; current: boolean }
 interface Account extends Acc { devices: Device[] }
@@ -38,6 +39,7 @@ const accountHtml = () => `<h2>${t('account.title')}</h2>
   <h3>${t('account.phraseH')}</h3>
   <div id="personal" class="accountBox"><span class="small">${t('account.needNet')}</span></div>
   <div id="draft" class="accountBox" hidden></div>
+  <div id="aMail"></div>
   <div id="aSignin"></div>
   <div id="aAdmin"></div>
   <h3 id="myDevices">${t('account.devicesH')}</h3>
@@ -61,12 +63,18 @@ export async function showAccount() {
   const root = $('ikAccount'), me = app.me;
   if (!me) {
     delete root.dataset.member;
-    if (!root.querySelector('#restoreForm')) root.innerHTML = `<h2>${t('account.title')}</h2><p>${t('account.signedOut')}</p>${restoreForm()}`;
+    if (!root.querySelector('#restoreForm')) root.innerHTML = `<h2>${t('account.title')}</h2><p>${t('account.signedOut')}</p>${restoreForm()}<div id="mailRecover"></div>`;
+    void drawMailRecover();
     return;
   }
   if (root.dataset.member !== String(me.id)) { root.innerHTML = accountHtml(); $('aLinkBox').innerHTML = linkHtml(); root.dataset.member = String(me.id) }
   refreshAccount();
   refreshAccess();
+  void drawMailAccount();
+  if (new URLSearchParams(location.search).get('hersteld') === 'email') {
+    history.replaceState(history.state, '', location.pathname + location.hash);
+    toast('Je bent weer ingelogd via je e-mail. Je andere apparaten kregen een melding. Voeg een passkey toe of maak een herstelcode, dan kom je ook zonder mail terug.', 10000, 'nod');
+  }
   drawAdminBox();
   drawDataRights();
   const r = await api<Member[]>('GET', '/api/members');

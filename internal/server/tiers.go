@@ -86,6 +86,8 @@ var personalRoutes = []string{
 	"GET /api/me/momenten", "PUT /api/me/momenten", "POST /api/momenten/done",
 	// Leaving as aanhang, or withdrawing a wait (leaveBand); the handler refuses other tiers.
 	"POST /api/band/leave",
+	// Ik → Instellingen → Diensten (spotify.go): the person's own Spotify link.
+	"GET /api/spotify", "POST /api/spotify/link", "DELETE /api/spotify/link",
 }
 
 // homeRoutes: the account's own scene tools (see the top of this file).
@@ -163,6 +165,10 @@ var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory"
 // profile, links, the calendar feed, spaces and connections between bands).
 var lidOnly = []string{
 	"GET /api/gear", "POST /api/gear",
+	// What the band needs from a room (needs.go): a substitute reads the list
+	// and sets only what they bring.
+	"PUT /api/planner/events/{id}/needs", "POST /api/planner/events/{id}/needs/asked", "PUT /api/needs/profile",
+	"GET /api/needs/tasks", "PUT /api/rooms/{id}/gear",
 	"POST /api/threads/part", "POST /api/threads/{id}/decision",
 	"PATCH /api/band", "PUT /api/band/logo", "DELETE /api/band/logo", "POST /api/invites", "GET /api/links", "DELETE /api/links/{ref}",
 	"POST /api/requests/{id}", "DELETE /api/members/{id}", "POST /api/members/{id}/merge", "PUT /api/members/{id}/tier",
@@ -261,7 +267,8 @@ func liveFor(tier string, ev liveEvent) bool {
 	if store.Full(tier) {
 		return true
 	}
-	if strings.HasSuffix(ev.Path, "/parts") || strings.HasSuffix(ev.Path, "/tuning") || ev.Path == "/api/recordings/parts-policy" || ev.Path == "/api/recordings/judge" || ev.Type == "relay" {
+	if strings.HasSuffix(ev.Path, "/parts") || strings.HasSuffix(ev.Path, "/tuning") || ev.Path == "/api/recordings/parts-policy" || ev.Path == "/api/recordings/judge" || ev.Type == "relay" ||
+		strings.Contains(ev.Path, "/needs") { // the room list is the players' (needs.go)
 		return false
 	}
 	if tier == store.TierAanhang && ev.Type == "presence" {

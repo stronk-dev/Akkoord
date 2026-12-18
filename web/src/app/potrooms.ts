@@ -7,10 +7,11 @@ import { esc, api, toast, arm, copy, tier } from './core.ts';
 import { eventPath } from './destinations.ts';
 import { icon } from './icons.ts';
 import { euro, parseEuro } from './potmoney.ts';
+import { fillRoomGear } from './needs.ts';
 
 interface RoomBand { id: number; name: string; share: number; joined_by: string; mine?: boolean }
 interface Booking { id: number; band: number; band_name: string; day: string; start: string; until: string; note?: string; mine?: boolean; conflicts: number[] }
-interface Room { id: number; name: string; rent: number; note: string; bands: RoomBand[]; bookings?: Booking[] }
+interface Room { id: number; name: string; rent: number; note: string; gear?: unknown[]; gear_rev?: number; bands: RoomBand[]; bookings?: Booking[] }
 
 const codes = new Map<number, string>();
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -20,7 +21,7 @@ let reload: () => void = () => {};
 /** Draw the band's shared rooms into el (a lid's Pot tab). */
 export async function drawRooms(el: HTMLElement, onChange: () => void) {
   reload = onChange;
-  if (!el.dataset.bound) { el.dataset.bound = '1'; bind(el) }
+  if (!el.dataset.bound) { el.dataset.bound = '1'; bind(el); el.addEventListener('rooms-reload', () => reload()) }
   const r = await api<Room[]>('GET', '/api/rooms');
   if (!r.ok || !el.isConnected) return;
   const q = new URLSearchParams(location.search);
@@ -42,6 +43,7 @@ export async function drawRooms(el: HTMLElement, onChange: () => void) {
       <details><summary>${icon('key')} Code van een andere band</summary><form id="roomJoin" class="row">
         <input name="code" placeholder="ABCD-EFGH" maxlength="12" aria-label="Code"><button class="pri">Meedoen</button></form></details>
     </div>`;
+  void fillRoomGear(el);
   if (target) {
     for (const f of el.querySelectorAll<HTMLFormElement>('.roomBook')) {
       f.querySelector<HTMLInputElement>('[name=day]')!.value = target;
@@ -76,6 +78,7 @@ function roomHtml(r: Room) {
       ${codes.has(r.id) ? `<span class="potcode" data-tip="Eén keer te gebruiken, 7 dagen geldig">${esc(codes.get(r.id))}</span>` : ''}
       <button class="sm" data-r="leave">Verlaten</button>
     </div>
+    <div class="ndRoomGear" data-room="${r.id}" data-rev="${r.gear_rev ?? 1}" data-gear="${esc(JSON.stringify(r.gear ?? []))}"></div>
     <h4>Agenda</h4>
     ${bs.length ? `<ul class="potbook">${bs.map(b => `<li data-bk="${b.id}" class="${b.conflicts.length ? 'potclash' : ''}">
       <b>${fmtDay(b.day)} ${esc(b.start)}–${esc(b.until)}</b> ${esc(b.band_name)}${b.note ? ` <span class="small">${esc(b.note)}</span>` : ''}

@@ -66,6 +66,7 @@ const JOBS = {
   sessionpage:     { est:  9,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   rehearse:       { est:  6,  setup: c => [c.newBand('Repetitieband'), c.direct(1)] },
   gear:           { est: 12, setup: c => [c.newBand('De Maten'), c.direct(1)] },
+  needs:          { est: 45, setup: c => [c.newBand('De Kade'), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.newBand('Buren'), c.bin, c.db] },
   consent:        { est: 22, setup: c => [c.newBand('De Maten'), c.direct(1)] },
   songroles:      { est: 10,  setup: c => [c.newBand('Trio'), c.direct(1)] },
   overleg:        { est: 12,  setup: c => [c.newBand('Overlegband'), c.direct(1)] },
@@ -113,6 +114,9 @@ const JOBS = {
   agenda:         { est: 20,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.bin, c.db] } },
   // Browser notifications: the CLI switches push off (admin).
   notify:         { est: 30,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.bin, c.db] },
+  // E-mail: every mail an .eml file in <db>.mail, waits of seconds.
+  mail:           { est: 40,  server: c => ['-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.bin, c.db, c.db + '.mail'] },
+  mailrecover:    { est: 30,  server: c => ['-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('De Wolven'), c.direct(1), c.bin, c.db, c.db + '.mail'] },
   wbw:            { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(2), c.direct(2), c.bin, c.db] } },
   pot:            { est: 20,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('De Kraaien'); return [w, k, c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] } },
   versions:       { est: 40,  setup: c => [c.newBand('Versieband')] },
@@ -133,6 +137,8 @@ const JOBS = {
   }, setup: c => [c.newBand('Machineband'), c.bin, c.db] },
   // The machine link on a loopback port; the script starts real `akkoord machine` processes.
   machinelink:    { est: 25, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Machineband'), c.bin, c.db] },
+  // A member's own Spotify against the in-process stand-in (Spotify's consent page, token endpoint, Web API).
+  spotify:        { est: 25, server: ['-fake-spotify'], setup: c => [c.newBand('Spotifyband'), c.bin, c.db] },
   // A stand-in storage worker that offers the catalogue, synthetic downloads.
   catworker:      { est: 30, server: ['-fake-catalogue-worker'], setup: c => [c.newBand('Zoekband'), c.bin, c.db] },
   // A fresh server: no admin yet; pauses and the access mode stay here.

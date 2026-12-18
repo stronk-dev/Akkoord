@@ -10,6 +10,53 @@
     ]
   },
   {
+    "id": "2026-12-18-spotify-koppelen",
+    "date": "2026-12-18",
+    "title": "Setlijst naar je eigen Spotify",
+    "items": [
+      "Als de beheerder het aanzet, koppel je in Ik → Instellingen → Diensten je eigen Spotify. Spotify laat een server maar een paar accounts koppelen; de beheerder voegt je toe.",
+      "Daarna zet Naar Spotify (bij een setlijst onder Meer, en bij je werklijst) de liedjes in volgorde in een privé-afspeellijst in jouw Spotify. Liedjes zonder Spotify-link zie je apart. Nog een keer werkt dezelfde lijst bij.",
+      "Spotify krijgt alleen de naam van de lijst die jij kiest en de nummers die al bij jullie liedjes staan, nooit teksten, akkoorden of namen. Ontkoppelen wist de koppeling meteen; de afspeellijsten blijven in je Spotify."
+    ]
+  },
+  {
+    "id": "2026-12-18-wat-we-nodig-hebben",
+    "date": "2026-12-18",
+    "title": "Wat we nodig hebben: versterkers, microfoons en extra's voor de oefenruimte",
+    "items": [
+      "In elke repetitie staat nu het blok Wat we nodig hebben: hoeveel gitaar- en basversterkers, zangmicrofoons, een drumstel en wat nog meer, uitgerekend uit wie er kan en wat ze spelen. Wie misschien zei, staat er apart bij.",
+      "Stel één keer in wat elke rol nodig heeft bij Band → Spullen, met vaste extra's zoals monitors. Heb je een podiumplan, dan kun je dat eerst vergelijken en overnemen.",
+      "Bij Mijn profiel vink je aan wat je zelf altijd meeneemt, zoals je eigen versterker of bekkens en snare. Dat vraagt de band dan niet aan de ruimte.",
+      "Per avond pas je aantallen aan, zet je congas of iets anders erbij of haal je iets weg. Wat je toevoegt blijft bij de volgende repetitie staan tot je het weghaalt. Komt er niemand meer die een aangepaste regel gebruikt, dan blijft die staan met Niemand meer die dit gebruikt, zodat je hem zelf weghaalt.",
+      "Lijst voor de ruimte kopiëren geeft een tekst met alleen aantallen, zonder namen. Tik daarna Ja, gevraagd: verandert er later iets, dan zie je wat er anders is.",
+      "Delen jullie een oefenruimte met andere bands, dan heeft die onder Pot één lijst Wat staat er, die elke band in de ruimte ziet en bijwerkt. Wat jullie nodig hebben en wie er komt, zien zij niet.",
+      "In de Planner staat bij een repetitie hoeveel er nog te regelen is, en wie het de ruimte vroeg ziet het op Vandaag."
+    ]
+  },
+  {
+    "id": "2026-12-18-email",
+    "date": "2026-12-18",
+    "title": "E-mail: meldingen, een weekoverzicht en inloggen met een link",
+    "items": [
+      "Als de beheerder een mailserver instelt, kun je onder Ik → Account een e-mailadres toevoegen. Je bevestigt het met een link. Je bandleden zien het niet.",
+      "Onder Ik → Instellingen → Meldingen per e-mail kies je welke meldingen ook per mail komen, als je ze na een kwartier nog niet in Akkoord zag. Nooit 's nachts, en meerdere samen in één mail. Afmelden kan met één klik onderaan elke mail.",
+      "Weekoverzicht: op maandagochtend je optredens en repetities van die week per band, en wat op je wacht.",
+      "Telefoon kwijt? Kies Account herstellen → Via e-mail. Je krijgt een link die je meteen inlogt, een half uur geldig en maar één keer te gebruiken. Je andere apparaten blijven ingelogd en krijgen een melding.",
+      "Er staan nooit songteksten of de tekst van berichten in een mail.",
+      "Voor beheerders: Beheer → Server → E-mail, met een testmail, Domein controleren (SPF, DMARC en DKIM van het afzenderdomein) en een stap E-mail in Server inrichten."
+    ]
+  },
+  {
+    "id": "2026-12-18-akkoorden-op-de-klemtoon",
+    "date": "2026-12-18",
+    "title": "Akkoorden komen bij importeren vaker op de juiste lettergreep",
+    "items": [
+      "Plak of open je een blad waarop de akkoorden alleen achter elkaar boven de tekst staan, dan verdeelt Akkoord ze over de beklemtoonde lettergrepen in plaats van gelijkmatig over de regel. Zo hoef je minder akkoorden zelf te verslepen in Uitlijnen.",
+      "Combineer je een akkoordenblad met een LRC-bestand met tijden per woord, dan zoekt Akkoord het tempo van het hele liedje en zet elk akkoord op de lettergreep die op de maat valt. Een akkoord na de laatste woorden van een regel komt achter de tekst.",
+      "Twijfelregels blijven gestreept in het voorbeeld, zodat je ziet wat je nog even moet nalopen."
+    ]
+  },
+  {
     "id": "2026-12-18-talen",
     "date": "2026-12-18",
     "title": "Akkoord in het Engels, Duits en Frans: eerst het binnenkomen",

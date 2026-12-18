@@ -146,11 +146,11 @@ Merging requires control of both accounts. The duplicate issues a random five-mi
 
 ### 6.3 Passkeys, passwords and band reclaim (Dec 2026)
 
-Before this, a lockout without the phrase or a signed-in device was final. The band leader asked for passkeys, a username and password, and a way for a band to help; email stays out, so nothing can be reset by mail. Migration `0029_credentials` (0027–0029 are empty placeholders for pending branches; the migrator wants contiguous versions).
+Before this, a lockout without the phrase or a signed-in device was final. The band leader asked for passkeys, a username and password, and a way for a band to help. A password is never reset by mail; the optional e-mail module (§10.15) can send a sign-in link to a confirmed address, which changes no credential. Migration `0029_credentials` (0027–0029 are empty placeholders for pending branches; the migrator wants contiguous versions).
 
 **Passkeys (WebAuthn).** Ik → Account → *Passkey toevoegen* (list with name, added, last used; *Verwijderen*). Signed out, *Inloggen met passkey* on the Inloggen card, and the username field offers passkeys in its autofill (conditional mediation) where the browser can. A passkey signs in the **account** (all bands). Verified on the server by `internal/webauthn` (hand-written: a CBOR decoder of definite lengths with depth and size limits, COSE keys, §7.1/§7.2 checks; no library): ES256, EdDSA (Ed25519) and RS256 (≥2048 bit); attestation `none` (statements not checked); clientDataJSON type, origin (exact, `crossOrigin` refused) and challenge; the RP ID hash; user presence; user verification *preferred* (recorded, not required); the sign counter must go up whenever either side is non-zero (a clone is refused; synced passkeys that always say 0 pass). Challenges are 32 random bytes, stored hashed (`webauthn_challenges`), single use (consumed before verifying), 5 minutes; registration and re-auth challenges are bound to the asking session. Discoverable credentials (`residentKey: required`); `user.id` is a random per-account handle (never the account id), checked against the handle the passkey was made for. The RP ID and origin come from `-public-url` (or `AKKOORD_PUBLIC_URL`; the deploy fills it from `AKKOORD_URL`); without it passkeys are off and the UI hides them. At most 20 passkeys per account. Tests: `internal/webauthn` against a registration and two sign-ins recorded from Chromium's CTAP2 virtual authenticator (`testdata/chrome_es256.json`) plus a software authenticator (`webauthn.Fake`) for all three algorithms.
 
-**Username and password.** Ik → Account → *Gebruikersnaam en wachtwoord*: set, change, remove. The username is unique on the server, compared in lower case (3–32 letters, digits, `.`, `-`, `_`); the password 10–256 characters and not the username. Hash: argon2id (`golang.org/x/crypto/argon2`), m=19 MiB, t=2, p=1, 16-byte salt, stored as a PHC string with its parameters; at most four hashes run at once. An unknown username costs the same time as a wrong password and answers the same 401. Passwords travel only in JSON bodies, never in URLs or logs. There is no reset: the UI says a forgotten password means a passkey, the phrase, another device or band reclaim.
+**Username and password.** Ik → Account → *Gebruikersnaam en wachtwoord*: set, change, remove. The username is unique on the server, compared in lower case (3–32 letters, digits, `.`, `-`, `_`); the password 10–256 characters and not the username. Hash: argon2id (`golang.org/x/crypto/argon2`), m=19 MiB, t=2, p=1, 16-byte salt, stored as a PHC string with its parameters; at most four hashes run at once. An unknown username costs the same time as a wrong password and answers the same 401. Passwords travel only in JSON bodies, never in URLs or logs. There is no reset: the UI says a forgotten password means a passkey, the phrase, another device, band reclaim, or (when the server has it) a sign-in link by e-mail (§10.15).
 
 **Rate limits.** Password sign-in: every failure counts against the public limiter (15 per IP per minute, 300 per server) and an exponential backoff per IP (from the 10th failure) and per username (from the 5th): 1 s, doubling, at most 15 minutes, cleared by a success (`backoff` in `credentials.go`, in memory like the limiter). Re-auth by password or phrase has its own per-account backoff. Passkey sign-in and its options are behind the public limiter; at most 2000 open challenges.
 
@@ -347,6 +347,17 @@ A song's `Link:` lines may point at YouTube, YouTube Music or Spotify (`web/src/
 - **Off switch.** Instellingen → Luisteren → *Spelers van YouTube/Spotify insluiten* (`embeds`, default on, may be set per device). Off, signed out, offline, blocked or failing (YouTube errors 2/5/100/101/150/153, a script that does not load in 10 s): the link opens in a new tab and the dock runs a manual clock. Spotify plays full tracks only in a desktop browser signed in to Spotify Premium; anywhere else the embed plays 30 s previews, and both the setting's explanation and the dock say so. Akkoord has no Spotify sign-in, app registration or tokens.
 - **YouTube host** (band leader's decision, 18 Dec 2026). Instellingen → Luisteren → *YouTube-speler laden via* (`ytHost`: `nocookie`, the default, or `youtube`; follows the account, may be set per device, because a sign-in belongs to a browser). youtube-nocookie.com does not recognise the browser's YouTube account, so a Premium member still sees ads there; youtube.com uses that sign-in. Either host receives the same request: the video id, the start time and the page origin. The IFrame API script always comes from `www.youtube.com/iframe_api`; an unknown value falls back to nocookie.
 - **No CSP.** The server sends no Content-Security-Policy for the app (only a sandbox CSP on one avatar endpoint), so nothing needs allowing; if one is added, it must allow `frame-src`/`script-src` for exactly these hosts.
+
+### 7.0c A member's own Spotify (built Dec 2026)
+
+Band leader's decision, 18 Dec 2026 (AGENTS rule 5): a member may link their own Spotify account to save a setlist or their werklijst as a private playlist. Later: adding songs from their own Spotify lists. Not built: full playback with the Web Playback SDK (the embed of §7.0b stays).
+
+- **Off until the admin offers it.** Beheer → Server → Liedjes → *Spotify koppelen per lid* (`server_settings` key `spotify_link`: `on`, `seats`, default 5, the Personal tier's limit besides the app's owner). It needs the app's keys in *Zoekdiensten*. The admin sees who uses a seat (name, linked, expires), never tokens, Spotify ids or playlists. Switching off, or *Alle koppelingen verbreken*, deletes every link at once.
+- **Linking.** Ik → Instellingen → *Diensten*. `POST /api/spotify/link` needs a fresh session (as credential changes, §6.3) and a free seat, then returns Spotify's authorize URL: Authorization Code with PKCE (S256), a single-use `state` bound to the session for ten minutes, the exact redirect `<public-url>/api/oauth/spotify/callback`, and only `playlist-modify-private` (a later feature adds its own scope when first used). The callback exchanges the code, proves with `GET /v1/me/playlists?limit=1` that the account is on the app's user list (a 403 keeps nothing and tells the member to ask the admin), stores the link and redirects (303, `no-store`, `no-referrer`) to `/ik/instellingen?spotify=<result>#diensten`. A bad, reused or foreign state answers 400 and stores nothing.
+- **Storage** (migration 0095). `provider_links(account, provider, refresh_ct, key_id, scopes, linked_at, expires_at, ended_at)` and `provider_playlists(account, provider, list_kind, list_id, playlist_id, tracks, updated_at)`. The refresh token is sealed with AES-256-GCM (`internal/sealed`) under `provider.key` next to the database, bound to `spotify:<account>`; a database copy or replica alone yields nothing. The app's client secret in `song_lookup` is sealed under the same key (read old, write new at start). Access tokens live in memory. A link expires 180 days after consent (Spotify's rule; refreshing does not extend it): the card warns 14 days before. `invalid_grant`, a lost key file or the 180 days end the link: tokens and playlist ids go, the row says *Verlopen*.
+- **Naar Spotify.** On a setlist (Meer) and on the werklijst. `GET /api/spotify/playlist?kind=setlist&id=N|kind=werklijst` shows which songs have a Spotify *track* link (album, playlist and episode links do not count) and the playlist made before; `POST /api/spotify/playlist {kind, id, name, new}` resolves the links on the server from the band's songs (never from the client), creates a private playlist (`POST /v1/me/playlists`, `public: false`, the name the member saw, a fixed description) or checks the existing one, then replaces its items (first hundred `PUT`, the rest `POST` in hundreds). A playlist removed in Spotify answers `{gone}` and the sheet offers a new one. One refresh on 401, a rotated refresh token is stored, up to three tries after a 429 with `Retry-After`, none after `QUOTA_EXCEEDED`. Errors reach the member as a short Dutch sentence, never Spotify's text. A list the member cannot open answers 404 before any Spotify call. The update sheet shows what changed (`web/src/song/playlist.ts`).
+- **Unlink, export, delete.** `DELETE /api/spotify/link` deletes the link and playlist ids at once; the playlists stay in Spotify (the card links to spotify.com's Apps page to revoke there). The account export lists scopes, dates and playlist ids; account deletion removes both tables' rows. Logs say "linked", "unlinked", "ended" with the account id, never a token, code, verifier or state.
+- **Test instances.** `-fake-spotify` mounts an in-process stand-in: its consent page on `/fake-spotify/authorize` and Spotify's token endpoint and Web API behind the member-link client's transport. The Go tests use the same stand-in.
 
 ### 7.0.1 Event states and automatic answers across bands
 
@@ -620,7 +631,7 @@ The band-scoped `/api/songroles` read returns a summary for the current songs, s
 Migration 0069 extends private work items with a stable part key, display snapshot, optional collection and grip change. `work_receipts` records edits per member in the same transaction. The departure download uses the same visibility check for collection names as a live worklist. Practice never assigns a player or records a song as played. See [Practice §10](PRACTICE.md#10-from-a-gig-or-assignment-to-a-short-practice-session) for conflict handling.
 
 ## 8. Non-goals (for now)
-Public song library, server-side lyrics APIs, email (and so password reset by email), native apps, automatic vocal transcription and third-party audio processing (no public share links for recordings; another band on the same server can only stream a recording a member posted into a shared space, §10).
+Public song library, server-side lyrics APIs, email beyond the optional module of §10.15 (no marketing, no mailing lists, no inbound mail, no password reset), native apps, automatic vocal transcription and third-party audio processing (no public share links for recordings; another band on the same server can only stream a recording a member posted into a shared space, §10).
 
 Audio itself used to be on this list. It came off in Dec 2026 for one narrow use: the band records its rehearsals and gigs on a recorder, and that is where what the band actually played lives; without a place for it the files sit on one phone. Session recordings (§9) keep their uploaded originals. Optional ffmpeg and Partijen processing produce separate derived files on the trusted host. Costs accepted with it: disk space (a 2 h WAV is ~1.2 GB), a second thing to back up (Litestream only covers SQLite), and the service worker must stay out of the way of big Range requests.
 
@@ -953,9 +964,9 @@ topic and the context menu are built once (`internal/store/conversations.go`,
   makes your band leave every space it shares with it.
 - **Notices** (`notices`): mention, reply, dm, share (into a space),
   connect, space (a band joined), event (§10.8). The list re-checks
-  visibility when read. Opening a conversation marks its notices read. No
-  email; some kinds also as browser notifications on devices that opted in
-  (§10.8).
+  visibility when read. Opening a conversation marks its notices read. Some
+  kinds also as browser notifications on devices that opted in (§10.8), and
+  by e-mail for people who chose that kind (§10.15).
 - **Unread.** `conversation_reads` per member (`GET /api/convs/{id}` returns
   `read_at`, the previous mark, for the *Nieuw* line); counts per channel, per space
   channel and for subject threads (`GET /api/convs/counts`), shown as dots in
@@ -1365,6 +1376,64 @@ day part in the planner, and a lid adjusts that.
   `TestSharedCostAcceptance`, `TestRoomRentAndBookings`.
 - e2e: `pot.mjs`.
 
+### 10.6b What the band needs from a room (built Dec 2026)
+
+For rehearsals only. The list for an evening is derived on every read by
+`store.DeriveNeeds` (`internal/store/needs.go`, pure, table-tested) and never
+stored. Three sources feed it, each kept in one place:
+
+- **Who comes:** planner answers for the event's day part (a stale *kan*
+  weighs as *misschien*, as in Bezetting), plus substitutes found for the
+  event (`invaller_requests` state `found`). *Kan* counts; *misschien* is a
+  separate number; *niet* and no answer are left out.
+- **What they play:** the union of assigned parts in the evening's Bezetting
+  (`ListSongRoles` for the event); without agenda or set, the member's *Vast*
+  roles.
+- **What a role needs:** the band profile `band_needs` (one JSON body with a
+  rev): `{roles: {role: [{k, n, l}]}, extras: [...]}`. Kinds are a fixed
+  vocabulary (`NeedKinds`: gitaar-, bas- and keyboardversterker, zang- and
+  instrumentmicrofoon, DI channels, drumstel, keyboardstandaard, monitor,
+  stekkerdoos, overig with a label). A role missing from the map counts
+  nothing and is reported; an empty list means nothing is needed. Role words
+  only pre-fill suggestions in the editor, never the derivation.
+
+Rules: per person and line, the largest count of their roles (one mic for a
+singer with lead and backings); drumstel counts once per evening; what an
+attendee brings for a role (`member_brings`, their own rows only) is
+subtracted, and drum parts make "drumstel zonder bekkens en snare"; profile
+extras are added; the evening's changes apply last. A line whose count was
+changed stays even when nobody who uses it comes (not even a maybe); it is
+marked `unused` ("Niemand meer die dit gebruikt") so a member removes it.
+
+`event_needs` holds only the evening's changes (`count`, `removed`,
+`extras`, `who`, `room`, `attend`) and its own rev. Each change is one op
+(`PUT /api/planner/events/{id}/needs {rev, op}`); a stale rev returns 409
+with the current list, and the client re-applies the op unless the same line
+changed. Without its own row, an evening starts from the latest earlier
+rehearsal that has one: extras, removed lines and counts carry over; room
+answers, who-brings and attendance overrides do not. `asked_json` keeps the
+copied text and a snapshot of the asked counts; the response lists
+*changed_since_asked* in Dutch without names. Nothing of this is in
+`events.details`, `place` or `note`.
+
+Shared rooms (§10.6) gain `rooms.gear_json` with `gear_rev`: what stands in
+the room, one list for every band in it, edited by any lid of those bands
+(`PUT /api/rooms/{id}/gear`). It holds kinds and counts only. A rehearsal is
+compared with the room the band booked on that day.
+
+**Privacy.** Band data only: lid and invaller read; lid changes the profile
+and evenings; everyone their own brings; aanhang gets 403 and no live pings
+for `/needs` paths. Never in the calendar feed, public pages, push payloads,
+the Podiumplan link or other bands, except the shared room list. The band
+export carries the profile and evening changes; the account export the
+member's own brings.
+
+**Tests.** Go: `TestDeriveNeeds*`, `TestAskedDiff`, `TestSuggestNeeds`,
+`TestRoomNeeds` (permissions, revision 409, carry-over, shared-room
+visibility, calendar feed). TS: `needstext.test.ts` (the copy text byte for
+byte, no names). e2e: `needs.mjs`, with additions in `pot.mjs` and
+`gear.mjs`.
+
 ### 10.7 Wie betaalde wat (built Dec 2026)
 
 Who paid what at an event, for the people who were there, from any band:
@@ -1566,6 +1635,10 @@ kinds, moved gig, dm, export, sign-out), `TestPushGoneRetryAndAdminOff`
 (410 cleanup, 503 retry, aanhang never gets band events, admin off),
 `TestPushRespectsRecordingVisibility`, `TestAlertKinds`, `TestAdminSetPush`;
 e2e `notify.mjs`.
+
+**By e-mail.** The same kinds and the same `Alert` text can also go by
+e-mail, per account rather than per device, for people who confirmed an
+address and chose those kinds (§10.15).
 
 ### 10.9 Prikbord and Bewaarde zoekopdracht (built Dec 2026; DISCOVERY §2.1–2.2)
 
@@ -2000,6 +2073,90 @@ e-mail (`notifyOrganiser` is the hook), rooms and gear columns, the run
 sheet, the request list, the Buma setlist export, bell notices.
 
 Tests: Go `TestMediatedEvening`, `TestMediationLimits`; e2e `bemiddeling.mjs`.
+
+### 10.15 E-mail (built Dec 2026)
+
+Band leader's decision, 18 Dec 2026: e-mail is an optional module and a
+server-side exception to AGENTS.md rule 5, like Web Push. Code:
+`internal/mail` (relay client, message builder, the `.eml` sink for test
+instances), `internal/mail/mailtest` (an in-process SMTP relay for tests),
+`internal/server/mail.go` and `mail_http.go`, `internal/store/mail.go`,
+`web/src/app/mail.ts` and `adminmail.ts`. Migration `0093_mail.sql`.
+
+**Relay only.** Akkoord hands every message to one operator-configured
+SMTP relay: Beheer → Server → *E-mail* (host, security, port, user,
+write-only password, sender), or on the server with `-smtp`
+(`smtps://user@host:465`, `smtp+starttls://user@host:587`,
+`smtp://localhost:25`, with `?from=…&name=…`), `-smtp-password-file`
+(keeps the password out of the database and its backups) and `-smtp-ca`.
+It never looks up MX records. TLS is required: implicit TLS, or STARTTLS
+that must succeed before AUTH and MAIL FROM (no downgrade), TLS 1.2+, the
+certificate checked against the system roots and the host name. Plain SMTP
+only to a relay on this machine (the host must resolve to loopback).
+SPF, DKIM and DMARC are the relay's and the domain's job; *Domein controleren* (band leader's decision, 18 Dec 2026; `POST /api/admin/mail/domain {selector?}`, `mail_domain.go`) checks them on the admin's tap only: TXT lookups of the sender domain (SPF), `_dmarc.<domain>` and, with a typed selector (one DNS label), `<selector>._domainkey.<domain>`, answered per record as In orde, Kan beter, Ontbreekt or Niet gelukt with a Dutch line and the record. Nothing is stored or cached. Test instances (`-fake-smtp-dir`) answer from a fixed table for `voorbeeld.nl`. *Testmail sturen*
+reports the step that failed in Dutch (connect, TLS, login, sender,
+recipient, temporary, timeout), never the relay's answer. The uses
+(*Meldingen per e-mail*, *Weekoverzicht*, *Herstellen per e-mail*) unlock
+after a test mail that went through; a changed relay needs a new test.
+Limits: at most N mails per hour for the server (default 120) and N notice
+mails and overviews per person per day (default 12). `akkoord admin set mail
+off` (or the switch in the box) stops everything and keeps addresses and
+choices. *Server inrichten* has an *E-mail* journey.
+
+**Addresses.** One per person: Ik → Account → *E-mailadres*. A link
+(24 hours, single use) confirms it; the link's page shows a button and only
+the POST confirms (mail scanners fetch GETs). Adding an address that is
+confirmed on another account answers the same in the app; that mailbox gets
+a mail saying so instead of a link. Replacing or removing a confirmed address
+needs a fresh session (§6.3). Every confirm, change and removal is a security
+notice on the person's devices; a removed address gets a last mail. An
+unconfirmed address is deleted after a day. The address is stored as typed,
+with an HMAC under a per-server secret for lookups. Admins see confirmed
+addresses in Beheer → Accounts, for sign-in support; bandmates never do.
+The account export lists the address, its choices and a count of mails per
+kind in the last 30 days; deleting the account deletes it all.
+
+**Notice mails.** Ik → Instellingen → *Meldingen per e-mail*: the push kinds
+(events and requests on once confirmed) and the *Weekoverzicht*. A notice
+goes by mail only if it is still unread 15 minutes after it was made (the
+open tab and push come first), at most one mail per person per 15 minutes
+(several notices go together), never between 23:00 and 08:00 (server zone,
+Europe/Amsterdam; held until morning), never older than 12 hours. The
+content is the notice's `Alert` (§10.8: band, a short line, a link), read
+from the person's own notice list at send time, so the audience rules
+apply. Never lyrics or the text of a message. Every such mail carries
+`List-Unsubscribe` and `List-Unsubscribe-Post` (RFC 8058) and links to
+switch one kind or all of them off (`/m/u/…`, stateless, bound to the
+account and its current address; it can only switch mail off). Three
+refused deliveries in a row mark the address as not working.
+
+**Weekoverzicht.** Monday from 08:00, once per ISO week, only when there is
+something in it: per band the week's optie and bevestigd gigs and
+rehearsals (day, kind, start; never the place or notes), and counts of what
+waits for the person.
+
+**Security mail.** Credential changes, address changes and a sign-in by
+e-mail also go to the confirmed address. Not a choice, no unsubscribe link.
+
+**Recovery by e-mail** (band leader's answers, H16): signed out, Ik →
+Account → Account herstellen → *Via e-mail*. The request answers the same at
+once for every address (the mail goes in the background). A confirmed
+address gets a link valid 30 minutes, single use, at most one per 15 minutes
+and three a day; its page shows a button and the POST (same origin only)
+signs the device in to the account, all bands, without waiting or
+approvals. Credentials are untouched; old sessions stay signed in and get a
+security notice (*Mijn apparaten* signs them out) and the address gets a
+security mail.
+
+**Logs.** `slog` lines carry the kind, the account id and the outcome class;
+`mail_sent` keeps kind and outcome for 30 days. Never an address, subject,
+token or the relay's answer. The audit log records `mail_relay` (what
+changed, never values), `mail_test` (the outcome class) and `mail` (the
+switch).
+
+**Test instances.** `-fake-smtp-dir DIR` writes every mail as an `.eml`
+file instead of sending it, with waits of seconds and no quiet hours
+(`test/e2e/mail.mjs`, `mailrecover.mjs`).
 
 ### 10.2b Band transitions (built Dec 2026)
 

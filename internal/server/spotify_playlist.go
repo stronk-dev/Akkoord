@@ -1,0 +1,312 @@
+package server
+
+// Naar Spotify: a setlist, or the member's werklijst, as a private playlist
+// in the member's own Spotify account (DESIGN §7.0c). The server resolves the
+// songs' Spotify track links itself and never takes track ids from the
+// client. Spotify receives the playlist name the member saw, a fixed
+// description and track URIs already in the band's songs; nothing else.
+//
+//	GET  /api/spotify/playlist?kind=setlist&id=N|kind=werklijst  what would be sent, the playlist made before
+//	POST /api/spotify/playlist {kind, id, name, new}              make or update; → {id, url, count} or {relink|consent|gone|…}
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// A song's Spotify track: the first open.spotify.com/track link on a line of
+// its own or after a link key (song.meta.link, web/src/song/parse.ts).
+// Album, playlist and episode links do not count: a playlist holds tracks.
+var spotifyLine = regexp.MustCompile(`(?i)^\s*(?:(?:link|links|url|spotify|youtube|luister|listen)\s*:\s*)?(https?://\S+)\s*$`)
+var spotifyTrackID = regexp.MustCompile(`^[A-Za-z0-9]{10,40}$`)
+
+func spotifyTrackOf(body string) string {
+	for _, line := range strings.Split(body, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "[") {
+			break // the header ends at the first section
+		}
+		m := spotifyLine.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		u, err := url.Parse(m[1])
+		if err != nil || u.User != nil || strings.TrimPrefix(u.Hostname(), "www.") != "open.spotify.com" {
+			continue
+		}
+		var parts []string
+		for _, p := range strings.Split(u.Path, "/") {
+			if p != "" && p != "embed" && !strings.HasPrefix(p, "intl-") {
+				parts = append(parts, p)
+			}
+		}
+		if len(parts) >= 2 && parts[0] == "track" && spotifyTrackID.MatchString(parts[1]) {
+			return parts[1]
+		}
+	}
+	return ""
+}
+
+type playlistSong struct {
+	Song  int64  `json:"song"`
+	Title string `json:"title"`
+	Track string `json:"track"` // "" when the song has no Spotify track link
+}
+
+type playlistList struct {
+	kind  string
+	id    int64
+	name  string // the default playlist name
+	songs []playlistSong
+}
+
+// spotifyList resolves the list in the member's own band, or ErrNotFound.
+func (s *server) spotifyList(ctx context.Context, m store.Member, kind string, id int64) (playlistList, error) {
+	out := playlistList{kind: kind, id: id}
+	var ids []int64
+	switch kind {
+	case "setlist":
+		sl, err := s.st.Setlist(ctx, m.Workspace.ID, id)
+		if err != nil {
+			return out, err
+		}
+		var b setBody
+		if err := json.Unmarshal(sl.Body, &b); err != nil {
+			return out, err
+		}
+		for _, it := range b.Items {
+			if it.Song <= 0 {
+				continue
+			}
+			ids = append(ids, it.Song)
+		}
+		name := strings.TrimSpace(sl.Name)
+		if name == "" {
+			name = "Setlijst"
+		}
+		out.name = "Akkoord · " + name
+		if d, err := time.Parse("2006-01-02", b.Date); err == nil {
+			out.name += " · " + strconv.Itoa(d.Day()) + " " + monthsShort[d.Month()-1]
+		}
+	case "werklijst":
+		out.id = m.ID
+		rows, err := s.st.DB.QueryContext(ctx, `SELECT song_id FROM work_items WHERE member_id=? AND workspace_id=? AND done_at IS NULL ORDER BY pos, id`, m.ID, m.Workspace.ID)
+		if err != nil {
+			return out, err
+		}
+		seen := map[int64]bool{}
+		for rows.Next() {
+			var sid int64
+			if rows.Scan(&sid) == nil && !seen[sid] {
+				seen[sid] = true
+				ids = append(ids, sid)
+			}
+		}
+		rows.Close()
+		out.name = "Akkoord · Werklijst"
+	default:
+		return out, store.ErrNotFound
+	}
+	for _, sid := range ids {
+		doc, err := s.st.Song(ctx, m.Workspace.ID, sid)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return out, err
+		}
+		out.songs = append(out.songs, playlistSong{Song: sid, Title: doc.Title, Track: spotifyTrackOf(doc.Body)})
+	}
+	if out.songs == nil {
+		out.songs = []playlistSong{}
+	}
+	return out, nil
+}
+
+func (l playlistList) tracks() []string {
+	var t []string
+	for _, s := range l.songs {
+		if s.Track != "" {
+			t = append(t, s.Track)
+		}
+	}
+	return t
+}
+
+type madePlaylist struct {
+	ID     string   `json:"id"`
+	URL    string   `json:"url"`
+	Tracks []string `json:"tracks"`
+	At     int64    `json:"updated_at"`
+}
+
+func (s *server) madePlaylist(ctx context.Context, acct int64, kind string, id int64) *madePlaylist {
+	var p madePlaylist
+	var tracks string
+	if s.st.DB.QueryRowContext(ctx, `SELECT playlist_id, tracks, updated_at FROM provider_playlists WHERE account_id=? AND provider='spotify' AND list_kind=? AND list_id=?`,
+		acct, kind, id).Scan(&p.ID, &tracks, &p.At) != nil {
+		return nil
+	}
+	p.URL, p.Tracks = "https://open.spotify.com/playlist/"+p.ID, strings.Fields(tracks)
+	if p.Tracks == nil {
+		p.Tracks = []string{}
+	}
+	return &p
+}
+
+func listRequest(kind, rawID string) (string, int64, bool) {
+	if kind == "werklijst" {
+		return kind, 0, true
+	}
+	id, err := strconv.ParseInt(rawID, 10, 64)
+	return kind, id, kind == "setlist" && err == nil && id > 0
+}
+
+func (s *server) spotifyPlaylistPreview(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if c, _ := s.spotifyConfig(ctx); !c.On {
+		writeErr(w, 404, "not found")
+		return
+	}
+	kind, id, ok := listRequest(r.URL.Query().Get("kind"), r.URL.Query().Get("id"))
+	if !ok {
+		writeErr(w, 400, "bad list")
+		return
+	}
+	m := member(r)
+	l, err := s.spotifyList(ctx, m, kind, id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, 404, "not found")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"name": l.name, "songs": l.songs, "state": s.spotifyState(ctx, m.Account),
+		"playlist": s.madePlaylist(ctx, m.Account, l.kind, l.id)})
+}
+
+func (s *server) spotifyPlaylistSave(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if c, _ := s.spotifyConfig(ctx); !c.On {
+		writeErr(w, 404, "not found")
+		return
+	}
+	var req struct {
+		Kind string `json:"kind"`
+		ID   int64  `json:"id"`
+		Name string `json:"name"`
+		New  bool   `json:"new"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	kind, id, ok := listRequest(req.Kind, strconv.FormatInt(req.ID, 10))
+	if !ok {
+		writeErr(w, 400, "bad list")
+		return
+	}
+	m := member(r)
+	// The list first: no Spotify call for a list this member cannot open.
+	l, err := s.spotifyList(ctx, m, kind, id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, 404, "not found")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	tracks := l.tracks()
+	if len(tracks) == 0 {
+		writeJSON(w, 400, map[string]any{"error": "no spotify tracks", "empty": true})
+		return
+	}
+	row := s.spotifyRow(ctx, m.Account)
+	if !row.linked {
+		writeJSON(w, 409, map[string]any{"error": "not linked", "relink": true})
+		return
+	}
+	if !hasScope(row.scopes, scopePlaylists) {
+		writeJSON(w, 409, map[string]any{"error": "needs consent", "consent": true})
+		return
+	}
+	name := cleanName(req.Name, 100)
+	if name == "" {
+		name = l.name
+	}
+	acct := m.Account
+	made := s.madePlaylist(ctx, acct, l.kind, l.id)
+	created := false
+	pid := ""
+	if made != nil && !req.New {
+		// Still there? A playlist removed in Spotify asks before a new one.
+		if _, err := s.spotifyCall(ctx, acct, "GET", "/v1/playlists/"+url.PathEscape(made.ID)+"?fields=id", nil, nil); err != nil {
+			s.spotifyFailed(w, acct, err)
+			return
+		}
+		pid = made.ID
+	} else {
+		var p struct {
+			ID string `json:"id"`
+		}
+		if _, err := s.spotifyCall(ctx, acct, "POST", "/v1/me/playlists", map[string]any{"name": name, "public": false, "description": "Gemaakt met Akkoord"}, &p); err != nil {
+			s.spotifyFailed(w, acct, err)
+			return
+		}
+		if !spotifyTrackID.MatchString(p.ID) {
+			s.spotifyFailed(w, acct, spDown)
+			return
+		}
+		pid, created = p.ID, true
+	}
+	// Replace with the first hundred, then add the rest in hundreds.
+	path := "/v1/playlists/" + url.PathEscape(pid) + "/items"
+	for i := 0; i < len(tracks); i += 100 {
+		uris := []string{}
+		for _, t := range tracks[i:min(i+100, len(tracks))] {
+			uris = append(uris, "spotify:track:"+t)
+		}
+		method := "POST"
+		if i == 0 {
+			method = "PUT"
+		}
+		if _, err := s.spotifyCall(ctx, acct, method, path, map[string]any{"uris": uris}, nil); err != nil {
+			s.spotifyFailed(w, acct, err)
+			return
+		}
+	}
+	now := time.Now().Unix()
+	if _, err := s.st.DB.ExecContext(ctx, `INSERT INTO provider_playlists(account_id,provider,list_kind,list_id,playlist_id,tracks,updated_at)
+ VALUES(?,'spotify',?,?,?,?,?) ON CONFLICT(account_id,provider,list_kind,list_id) DO UPDATE SET playlist_id=excluded.playlist_id,
+ tracks=excluded.tracks, updated_at=excluded.updated_at`, acct, l.kind, l.id, pid, strings.Join(tracks, " "), now); err != nil {
+		serverErr(w, err)
+		return
+	}
+	slog.Info("spotify playlist saved", "account", acct, "kind", l.kind, "tracks", len(tracks), "created", created)
+	writeJSON(w, 200, map[string]any{"id": pid, "url": "https://open.spotify.com/playlist/" + pid, "count": len(tracks), "created": created})
+}
+
+// spotifyFailed answers with what the member can do; never Spotify's text.
+func (s *server) spotifyFailed(w http.ResponseWriter, acct int64, err error) {
+	var e errSpotify
+	if !errors.As(err, &e) {
+		e = spDown
+	}
+	slog.Info("spotify call failed", "account", acct, "cause", string(e))
+	code := map[errSpotify]int{spRelink: 409, spConsent: 409, spGone: 409, spPlek: 403, spQuota: 429}[e]
+	if code == 0 {
+		code = 502
+	}
+	writeJSON(w, code, map[string]any{"error": string(e), string(e): true})
+}

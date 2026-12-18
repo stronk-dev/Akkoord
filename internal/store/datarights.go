@@ -110,6 +110,13 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	// Browser notifications (push.go): which device, which push service, which kinds; never the keys.
 	q("push_subscriptions", `SELECT device, substr(endpoint, 1, instr(substr(endpoint, 9), '/') + 7) AS push_service, kinds, created_at, last_ok_at
 		FROM push_subscriptions WHERE account_id = ? ORDER BY id`, acct)
+	// E-mail (mail.go): the address, when it was confirmed, the choices and
+	// what was sent in the last 30 days (kind and outcome); never a link token.
+	q("mail_address", `SELECT address, added_at, verified_at, kinds, digest FROM mail_addresses WHERE account_id = ?`, acct)
+	q("mail_sent", `SELECT kind, outcome, count(*) AS mails FROM mail_sent WHERE account_id = ? GROUP BY kind, outcome ORDER BY kind`, acct)
+	// A linked Spotify account (spotify.go): never the sealed token.
+	q("spotify", `SELECT scopes, linked_at, expires_at, ended_at, refresh_ct IS NOT NULL AS linked FROM provider_links WHERE account_id = ? AND provider = 'spotify'`, acct)
+	q("spotify_playlists", `SELECT list_kind, list_id, playlist_id, updated_at FROM provider_playlists WHERE account_id = ? ORDER BY list_kind, list_id`, acct)
 	// The prikbord (prikbord.go): posts I placed, my reactions, my band's Interesse I tapped, my saved searches.
 	q("prikbord_posts", `SELECT p.id, p.kind, coalesce(w.name, '') AS band, p.commitments, p.instruments_json AS instruments, p.region, p.genres_json AS genres, p.title, p.body,
 		p.rhythm, p.gigs, p.trial, p.visibility, p.federable, p.created_at, p.expires_at, p.closed_at, p.outcome
@@ -130,6 +137,8 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("gear_loans", `SELECT w.name AS band,i.name,l.first_day,l.last_day,l.state,l.changed_at FROM gear_loans l
   JOIN gear_items i ON i.id=l.item_id JOIN members m ON m.id=l.borrower JOIN workspaces w ON w.id=i.workspace_id
   WHERE m.account_id=? AND m.removed_at IS NULL AND m.tier='lid' ORDER BY l.id`, acct)
+	q("brings", `SELECT w.name AS band, b.role, b.kind FROM member_brings b JOIN members m ON m.id=b.member_id
+  JOIN workspaces w ON w.id=m.workspace_id WHERE m.account_id=? ORDER BY w.name, b.role, b.kind`, acct)
 	q("crew", `SELECT j.role,e.day,h.state FROM crew_helpers h JOIN crew_jobs j ON j.id=h.job_id
         JOIN events e ON e.id=j.event_id WHERE h.account_id=? ORDER BY e.day`, acct)
 	// A temporary rate limit, exported without the pool fingerprint.
@@ -281,6 +290,9 @@ func (s *Store) BandData(ctx context.Context, ws int64) (BandExport, error) {
 	q("gear_loans", `SELECT l.id,l.item_id,b.display_name AS borrower,l.first_day,l.last_day,l.state,a.display_name AS changed_by,l.changed_at
   FROM gear_loans l JOIN gear_items i ON i.id=l.item_id LEFT JOIN members b ON b.id=l.borrower
   LEFT JOIN members a ON a.id=l.actor WHERE i.workspace_id=? ORDER BY l.id`)
+	q("room_needs_profile", `SELECT body_json AS profile, rev, updated_at FROM band_needs WHERE workspace_id=?`)
+	q("room_needs", `SELECT e.day, e.part, n.body_json AS changes, coalesce(json_extract(n.asked_json,'$.text'),'') AS asked, n.updated_at
+  FROM event_needs n JOIN events e ON e.id=n.event_id WHERE n.workspace_id=? ORDER BY e.day, e.id`)
 	q("band", `SELECT name, coalesce(slug, '') AS slug, bio, created_at FROM workspaces WHERE id = ?`)
 	q("members", `SELECT m.display_name AS name, m.tier, m.instrument, coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id), '') AS roles,
 		coalesce((SELECT group_concat(role, ', ') FROM member_roles r WHERE r.member_id = m.id AND r.usual = 1), '') AS usual,
@@ -414,6 +426,9 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, orph
 			`DELETE FROM invites WHERE member_id IN ` + mine + ` OR created_by IN ` + mine,
 			`DELETE FROM member_avatars WHERE member_id IN ` + mine,
 			`DELETE FROM push_subscriptions WHERE account_id = ?`,
+			// A linked Spotify account and the playlist ids it made (spotify.go).
+			`DELETE FROM provider_links WHERE account_id = ?`,
+			`DELETE FROM provider_playlists WHERE account_id = ?`,
 			// The prikbord: my own person posts and saved searches go; a band post stays the band's.
 			`DELETE FROM prikbord_posts WHERE account_id = ? AND workspace_id IS NULL`,
 			`DELETE FROM prikbord_searches WHERE account_id = ?`,
@@ -429,6 +444,11 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, orph
 			`DELETE FROM jam_comparisons WHERE account_id = ?`,
 			`UPDATE prikbord_reactions SET state = 'withdrawn' WHERE account_id = ? AND state = 'open'`,
 			`DELETE FROM push_marks WHERE account_id = ?`,
+			// E-mail (mail.go): the address, its links, watermark and send log.
+			`DELETE FROM mail_tokens WHERE account_id = ?`,
+			`DELETE FROM mail_addresses WHERE account_id = ?`,
+			`DELETE FROM mail_marks WHERE account_id = ?`,
+			`DELETE FROM mail_sent WHERE account_id = ?`,
 			`DELETE FROM sessions WHERE account_id = ?`,
 			`DELETE FROM passkeys WHERE account_id = ?`,
 			`DELETE FROM pairings WHERE account_id = ?`,

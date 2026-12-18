@@ -18,12 +18,12 @@ recording_id_clock account_alerts account_settings accounts admin_claims admin_l
 band_blocks band_cells band_connections band_follows band_profiles band_requests
 capability_revisions cells contact_requests conversation_members conversation_reads conversation_votes
 conversations direct_pairs evening_asks evening_lines evening_requests event_rsvps event_takes fed_keys invaller_asks
-job_placement machine_ca machine_codes machines
+job_placement machine_ca machine_codes machines mail_addresses mail_marks mail_sent mail_tokens
 invaller_instruments invaller_optin invaller_requests jam_comparisons
 jam_instruments jam_pool jam_votes message_reactions messages mod_hidden mod_log
 moment_cards moment_mutes moment_off musician_cards pairings part_policy_revisions passkeys person_blocks
 plan_requests plans plein_held plein_joins plein_log plein_moderators plein_prefs pleinen
-prikbord_interest prikbord_posts prikbord_reactions prikbord_searches
+prikbord_interest prikbord_posts prikbord_reactions prikbord_searches provider_links provider_playlists
 problem_reports push_marks push_subscriptions reclaim_approvals reclaims reports
 room_bands room_bookings room_codes rooms samen_matches samen_pairs samen_rounds
 samen_ticks scene_digests scene_notices server_settings sessions shared_cost_bands
@@ -34,8 +34,8 @@ webauthn_challenges
 
 // Each row lives in the cell that owns its workspace_id.
 const bandTables = `
-agendas archived_nights availability band_agreements boekbaar band_page_gigs band_page_names
-band_page_takes band_pages band_parts band_rest calendar_feeds crew_jobs departures events
+agendas archived_nights availability band_needs band_agreements boekbaar band_page_gigs band_page_names
+band_page_takes band_pages band_parts band_rest calendar_feeds crew_jobs departures event_needs events
 gear_items hub_takes invites jobs learn_lists media media_nights members night_links part_policies planner_changes played
 pot_entries practice_log publish_batches recording_parts recording_policies recording_takes
 recordings reminder_days repertoire_band repertoire_lists required_roles rest_log rest_members
@@ -64,6 +64,7 @@ var bandChildren = map[string]bandKey{
 	"learn_items":           {"list_id", "learn_lists", "id"},
 	"member_avatars":        {"member_id", "members", "id"},
 	"member_roles":          {"member_id", "members", "id"},
+	"member_brings":         {"member_id", "members", "id"},
 	"notices":               {"member_id", "members", "id"},
 	"part_requests":         {"recording_id", "recordings", "id"},
 	"played_songs":          {"played_id", "played", "id"},

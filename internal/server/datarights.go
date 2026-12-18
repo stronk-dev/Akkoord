@@ -80,6 +80,8 @@ func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
 		"format": "akkoord-mijn-gegevens", "version": 1, "exported_at": time.Now().Unix(),
 		"account": first(x.Docs["account"]), "settings": first(x.Docs["settings"]),
 		"passkeys": x.Docs["passkeys"], "devices": x.Docs["devices"],
+		// A linked Spotify account: dates, permissions and the playlists Akkoord made; never a token.
+		"spotify": first(x.Docs["spotify"]), "spotify_playlists": x.Docs["spotify_playlists"],
 	})
 	o.json("bands.json", x.Docs["memberships"])
 	o.json("liedjes.json", songs)

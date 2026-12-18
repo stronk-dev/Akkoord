@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"time"
@@ -13,10 +14,57 @@ import (
 
 // Private server settings. Never return credentials, even to administrators,
 // and never include a credential, upstream error or query in the audit log.
+// The Spotify client secret is stored sealed under the provider key file
+// (internal/sealed); SpotifySecret holds it in memory only. A setting saved
+// before the key file existed carries it in plain text: sealLookupSecret
+// moves it under the key at start.
 type songLookupKeys struct {
-	Rev                                  int64
-	SpotifyID, SpotifySecret, YouTubeKey string
-	Deezer                               bool
+	Rev           int64
+	SpotifyID     string
+	SpotifySecret string `json:",omitempty"`
+	SpotifySealed []byte `json:",omitempty"`
+	YouTubeKey    string
+	Deezer        bool
+}
+
+const lookupSecretAAD = "song_lookup:spotify_secret"
+
+// storedKeys is the JSON to save: the secret sealed, never in plain text.
+func (s *server) storedKeys(k songLookupKeys) ([]byte, error) {
+	k.SpotifySealed = nil
+	if k.SpotifySecret != "" {
+		if s.box == nil {
+			return nil, errors.New("no provider key")
+		}
+		ct, err := s.box.Seal([]byte(k.SpotifySecret), lookupSecretAAD)
+		if err != nil {
+			return nil, err
+		}
+		k.SpotifySealed = ct
+	}
+	k.SpotifySecret = ""
+	return json.Marshal(k)
+}
+
+// sealLookupSecret: read old, write new. A plain-text secret from before
+// the key file is sealed in place; a concurrent save wins (compare and swap).
+func (s *server) sealLookupSecret(ctx context.Context) {
+	var raw string
+	if s.st.DB.QueryRowContext(ctx, "SELECT value FROM server_settings WHERE key='song_lookup'").Scan(&raw) != nil {
+		return
+	}
+	var k songLookupKeys
+	if json.Unmarshal([]byte(raw), &k) != nil || k.SpotifySecret == "" || len(k.SpotifySealed) > 0 {
+		return
+	}
+	next, err := s.storedKeys(k)
+	if err != nil {
+		slog.Warn("spotify client secret stays unsealed: no provider key")
+		return
+	}
+	if _, err := s.st.DB.ExecContext(ctx, `UPDATE server_settings SET value=? WHERE key='song_lookup' AND value=?`, string(next), raw); err == nil {
+		slog.Info("spotify client secret sealed under the provider key")
+	}
 }
 
 type songLookupStatus struct {
@@ -70,6 +118,21 @@ func (s *server) lookupKeys(ctx context.Context) (songLookupKeys, string, error)
 	}
 	if err == nil {
 		err = json.Unmarshal([]byte(raw), &keys)
+	}
+	if err == nil && len(keys.SpotifySealed) > 0 {
+		keys.SpotifySecret = ""
+		var plain []byte
+		if s.box != nil {
+			plain, err = s.box.Open(keys.SpotifySealed, lookupSecretAAD)
+		}
+		if s.box == nil || err != nil {
+			// The key file is gone or another: Spotify counts as not set up
+			// until an administrator enters the pair again.
+			keys.SpotifyID, err = "", nil
+		} else {
+			keys.SpotifySecret = string(plain)
+		}
+		keys.SpotifySealed = nil
 	}
 	return keys, raw, err
 }
@@ -155,7 +218,11 @@ func (s *server) adminSongLookup(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	keys.Rev++
-	next, _ := json.Marshal(keys)
+	next, err := s.storedKeys(keys)
+	if err != nil {
+		writeErr(w, 500, "configuration not saved")
+		return
+	}
 	tx, err := s.st.DB.BeginTx(ctx, nil)
 	if err != nil {
 		serverErr(w, err)

@@ -302,3 +302,49 @@ will be. A chart + lyrics without timing cannot know where a chord falls
 inside a line; about half the chords still need a drag, which is why they
 are striped. One existing unit expectation (`import.test.ts`, repeat markers)
 changed with the new untimed placement.
+
+### 7.1 Stresses and one tempo (Dec 2026)
+
+Chord lists and charts with an LRC were the weak styles. Before is the old
+placement on the same seven truths (with Dutch pronouns as pickups). A seventh song,
+*Kitchen Radio* (original), was written after the rules below were set and
+serves as a held-out check. 197 chords now.
+
+| Style | Before | After | Kitchen Radio alone |
+| --- | ---: | ---: | ---: |
+| compact | 51.8 | 70.6 | 63 → 81 |
+| lrc | 51.3 | 70.6 | 63 → 81 |
+| lrc-words | 68.0 | 87.3 | 70 → 100 |
+
+The other styles are unchanged (mono, inline, tabs 100; arial 99.0; times 96.4).
+
+- **`stress.ts`**: which syllables carry a beat. Short function words
+  (articles, prepositions, auxiliaries, pronouns) are weak; a content word is
+  stressed on its first syllable, or the one after an unstressed prefix
+  (*re-MEM-ber*, *with-OUT*, *be-*, *ge-*, *ver-*); long words get a second
+  beat two syllables later (*ki-lo-ME-ter*); the last word of a line always
+  counts. Without word times chord *k* of *n* goes on the stressed syllable
+  at *k/n* of the line's beats, and the last of three or more on the last
+  beat (`respace.ts` for chord lists, `place.ts` for a chart plus line
+  times).
+- **Pickups**: a subject pronoun at the start of a line (*We*, *I*, *You*,
+  *ik*, *ze*, *hij*) is a pickup, the first chord goes on the word after it
+  (the band's convention; the Dutch truth charts follow it). An unstressed
+  prefix of the first word is a pickup too.
+- **One tempo** (`place.ts` `barLength`, chart plus enhanced LRC): the song
+  has one bar length. It is the one at which the chord changes of all lines
+  (one bar per chord, from a first chord after a short pickup) fall on sung
+  syllables, preferring stressed ones, with the words fitting the bars and
+  the bars ending by the next line. Each chord then goes on the syllable
+  sung a whole number of bars after the first, and a last chord more than
+  half a bar after the words goes after them. A song that fits no steady
+  grid (average miss over 0.3 per change) falls back to the share of the
+  line. A unit test checks other tempos (1.0 and 2.4 s bars) and word times
+  off by up to 60 ms; both stay above 75%.
+
+Limits: the rules for Dutch stress are crude (*pa-PIER* gets the stress on
+*pa*), and a lone chord that changes late in its line (the waltz
+*Clementine*) still lands on the first beat. The lrc-words gain depends on
+chords changing on the bar; a song with half-bar changes gets the old
+placement. The share of the line, with and without word times, remains the
+fallback.

@@ -34,6 +34,9 @@ var lookupIntervals = map[string]time.Duration{
 
 type lookupClient struct {
 	transport http.RoundTripper
+	// intervals overrides lookupIntervals (the member-link client paces its
+	// own hosts apart from search); nil uses the shared table.
+	intervals map[string]time.Duration
 	mu        sync.Mutex
 	next      map[string]time.Time
 }
@@ -43,7 +46,11 @@ var errProvider = errors.New("source unavailable")
 // Bound contention instead of building a queue of searches. Check the clock
 // again after every wait, so a concurrent Retry-After also holds earlier waiters.
 func (c *lookupClient) pace(ctx context.Context, host string) error {
-	interval, ok := lookupIntervals[host]
+	table := lookupIntervals
+	if c.intervals != nil {
+		table = c.intervals
+	}
+	interval, ok := table[host]
 	if !ok {
 		return errProvider
 	}
@@ -89,20 +96,7 @@ func (c *lookupClient) fetch(req *http.Request, release string) ([]byte, error) 
 		return nil, errProvider
 	}
 	defer res.Body.Close()
-	if res.StatusCode == 429 || res.StatusCode == 503 {
-		retry := time.Now().Add(time.Minute)
-		value := res.Header.Get("Retry-After")
-		if n, err := strconv.Atoi(value); err == nil && n > 0 && n <= 86400 {
-			retry = time.Now().Add(time.Duration(n) * time.Second)
-		} else if date, err := http.ParseTime(value); err == nil {
-			retry = date
-		}
-		c.mu.Lock()
-		if retry.After(c.next[host]) {
-			c.next[host] = retry
-		}
-		c.mu.Unlock()
-	}
+	c.backoff(host, res)
 	limit := 1 << 20
 	if release != "" {
 		limit = 96 << 10
@@ -116,6 +110,54 @@ func (c *lookupClient) fetch(req *http.Request, release string) ([]byte, error) 
 	}
 	return body, nil
 }
+
+// backoff holds the host until its Retry-After (a minute without one).
+func (c *lookupClient) backoff(host string, res *http.Response) {
+	if res.StatusCode != 429 && res.StatusCode != 503 {
+		return
+	}
+	retry := time.Now().Add(time.Minute)
+	value := res.Header.Get("Retry-After")
+	if n, err := strconv.Atoi(value); err == nil && n > 0 && n <= 86400 {
+		retry = time.Now().Add(time.Duration(n) * time.Second)
+	} else if date, err := http.ParseTime(value); err == nil {
+		retry = date
+	}
+	c.mu.Lock()
+	if c.next == nil {
+		c.next = make(map[string]time.Time)
+	}
+	if retry.After(c.next[host]) {
+		c.next[host] = retry
+	}
+	c.mu.Unlock()
+}
+
+// send is fetch for calls whose status matters (a member's own Spotify):
+// the same host gate, pacing and agent, no redirects, any status returned.
+func (c *lookupClient) send(req *http.Request) (int, []byte, error) {
+	host := req.URL.Host
+	if req.URL.Scheme != "https" || req.URL.User != nil || c.pace(req.Context(), host) != nil {
+		return 0, nil, errProvider
+	}
+	req.Header.Set("User-Agent", lookupAgent)
+	cl := http.Client{Timeout: 8 * time.Second, Transport: c.transport, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	res, err := cl.Do(req)
+	if err != nil {
+		return 0, nil, errProvider
+	}
+	defer res.Body.Close()
+	c.backoff(host, res)
+	const limit = 1 << 20
+	body, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+	if err != nil || len(body) > limit {
+		return res.StatusCode, nil, errProvider
+	}
+	return res.StatusCode, body, nil
+}
+
 func (c *lookupClient) json(ctx context.Context, endpoint string, params url.Values, headers http.Header, target any) error {
 	var req *http.Request
 	var err error

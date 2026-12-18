@@ -3,10 +3,12 @@ import { type Song, arranged, fmtClock, headerName, parseClock, parseSong } from
 import { isChordLine } from './chord.ts';
 import { looksLikeChordPro, fromChordPro } from './chordpro.ts';
 
-import { align, boundaries, refrain, sung, weight, type Cue } from './alignment.ts';
+import { align, barEvidence, boundaries, refrain, sung, weight, type Cue } from './alignment.ts';
+import { barLength } from './place.ts';
 import { restoreWords, wordField } from './wordtimes.ts';
 import { enrichTiming } from './lyricsfile.ts';
 import { respace } from './respace.ts';
+import { english } from './syllable.ts';
 export interface Imported { metadataOnly?: boolean; title: string; artist: string; duration: string; cues: Cue[]; body: string; format: string }
 const tag = /\[(\d{1,4}:[0-5]?\d(?:\.\d+)?)\]/g;
 const single = (s: unknown) => typeof s === 'string' ? s.replace(/\s+/g,' ').trim() : '';
@@ -294,7 +296,10 @@ export function planImport(original:string,data:Imported,opts:MergeOptions={}) {
   if (!song.meta.duration && data.duration) meta.splice(0,0,'Duration: '+data.duration);
   meta.splice(meta.findLastIndex(l=>!!l.trim())+1,0,...timingFields(data.cues));
   const sections:string[]=[];
+  const en=english(data.cues.map(c=>c.text));
   const mapping=voices.map((v,i)=>({...joins[i],name:v.name,end:joins[i+1]?.start??data.cues.length}));
+  // One tempo for the whole song, from the word times of every vocal section.
+  const bar=barLength(voices.flatMap((v,i)=>barEvidence(v.p.grid,data.cues.slice(mapping[i].start,mapping[i].end),data.cues[mapping[i].end]?.at)),en);
   let seq=0, expanded=0;
   for (const {p,name,occ,at} of play) {
     if (!p.vocal) {
@@ -308,7 +313,7 @@ export function planImport(original:string,data:Imported,opts:MergeOptions={}) {
     const time=(opts.useTimes===false || opts.starts?.[seq]!==undefined ? chunk[0].at??at : at??chunk[0].at);
     const header='['+name+(time===undefined?'':' @'+fmtClock(time))+']';
     if (header.length>62) fail('Een sectienaam is te lang voor een tijdcode.');
-    sections.push(header,...align(p.grid,chunk,data.cues[end]?.at),'');
+    sections.push(header,...align(p.grid,chunk,data.cues[end]?.at,en,bar),'');
     seq++;
   }
   if (song.order.length) {

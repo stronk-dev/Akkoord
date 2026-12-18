@@ -76,6 +76,7 @@ func main() {
 			return nil
 		})
 		fakeParts := flag.Bool("fake-parts", false, "TEST INSTANCES ONLY: split small PCM WAV fixtures into synthetic frequency bands")
+		fakeSpotify := flag.Bool("fake-spotify", false, "TEST INSTANCES ONLY: a stand-in for Spotify's consent page, token endpoint and Web API on this origin")
 		fakeCatalogue := flag.Bool("fake-catalogue-worker", false, "TEST INSTANCES ONLY: an in-process storage worker that offers the catalogue, with synthetic dataset downloads")
 		ffprobe := flag.String("ffprobe", "", `ffprobe for recording metadata (default: "ffprobe" on PATH; "none" disables)`)
 		mediaDir := flag.String("media", "", "directory for session photos and videos (default: media/ next to the database)")
@@ -86,6 +87,10 @@ func main() {
 		publicURL := flag.String("public-url", os.Getenv("AKKOORD_PUBLIC_URL"), "the address people use, e.g. https://akkoord.example (passkeys need it)")
 		presenceGrace := flag.Duration("presence-grace", 0, `how long a member whose page dropped shows as "net nog hier" (default 10m)`)
 		presenceAway := flag.Duration("presence-away", 0, "how long a hidden page counts as here after it was last visible (default 1h)")
+		smtpURL := flag.String("smtp", os.Getenv("AKKOORD_SMTP"), "optional e-mail relay set on the server instead of in Beheer: smtps://user@host:465 or smtp+starttls://user@host:587 (TLS required) or smtp://localhost:25 (a relay on this machine), with ?from=address&name=Akkoord")
+		smtpPassword := flag.String("smtp-password-file", os.Getenv("AKKOORD_SMTP_PASSWORD_FILE"), "file with the relay password (kept out of the database and its backups)")
+		smtpCA := flag.String("smtp-ca", os.Getenv("AKKOORD_SMTP_CA"), "optional PEM file with the CA of a private relay")
+		fakeSMTP := flag.String("fake-smtp-dir", "", "TEST INSTANCES ONLY: write every mail as an .eml file in DIR instead of sending it; notice mails wait seconds, not minutes, and quiet hours are off")
 		publicPages := flag.Bool("public-pages", true, "allow bands to switch on a public band page at /p/{slug} (false: every such page answers 404)")
 		flag.Parse()
 		if *protocols {
@@ -137,6 +142,11 @@ func main() {
 			if *fakeParts {
 				slog.Warn("fake parts separator enabled, test instances only")
 			}
+			spotifyStandIn := server.Option(nil)
+			if *fakeSpotify {
+				slog.Warn("fake Spotify enabled, test instances only")
+				spotifyStandIn = server.WithFakeSpotify()
+			}
 			catalogueStandIn := server.Option(nil)
 			if *fakeCatalogue {
 				slog.Warn("fake catalogue worker enabled, test instances only")
@@ -148,6 +158,14 @@ func main() {
 					os.Exit(1)
 				}
 			}
+			if *fakeSMTP != "" {
+				slog.Warn("fake mail sink enabled, test instances only")
+			}
+			mailOpt, e := server.WithMail(server.MailEnv{URL: *smtpURL, PasswordFile: *smtpPassword, CAFile: *smtpCA, FakeDir: *fakeSMTP})
+			if e != nil {
+				slog.Error("invalid e-mail configuration", "err", e)
+				os.Exit(1)
+			}
 			stems, e := server.ScopedStemsOption(*stemsListen, *stemsToken, *fakeParts, stemsWorkspace)
 			if e != nil {
 				slog.Error("invalid Partijen configuration", "err", e)
@@ -155,7 +173,7 @@ func main() {
 			}
 			err = serve(*addr, *dataPath, stemsWorkspace, stems, server.WithFakeParts(*fakeParts), server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20),
 				server.WithRecordingReserve(reserve), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
-				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), catalogueStandIn, server.WithMachines(machineAddrs))
+				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), catalogueStandIn, server.WithMachines(machineAddrs), mailOpt, spotifyStandIn)
 		}
 	}
 	if err != nil {
@@ -206,7 +224,7 @@ func serve(addr, dataPath string, stemsWorkspace int64, opts ...server.Option) e
 	if dir := os.Getenv("AKKOORD_STORAGE_DIR"); dir != "" {
 		opts = append(opts, server.WithStorageWorker(dir))
 	}
-	opts = append(opts, server.WithCatalogue(dataPath))
+	opts = append(opts, server.WithCatalogue(dataPath), server.WithProviderKey(dataPath))
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           server.New(conn, opts...),

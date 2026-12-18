@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -49,6 +50,8 @@ type Room struct {
 	Name     string     `json:"name"`
 	Rent     int64      `json:"rent"` // cents a month
 	Note     string     `json:"note"`
+	Gear     []NeedItem `json:"gear"` // what stands in the room (needs.go), shared by its bands
+	GearRev  int64      `json:"gear_rev"`
 	Bands    []RoomBand `json:"bands"`
 	Bookings []Booking  `json:"bookings,omitempty"`
 }
@@ -123,8 +126,12 @@ func (s *Store) Room(ctx context.Context, m Member, id int64, from, to string) (
 		return Room{}, err
 	}
 	r := Room{ID: id, Bands: []RoomBand{}}
-	if err := s.DB.QueryRowContext(ctx, `SELECT name, rent, note FROM rooms WHERE id = ?`, id).Scan(&r.Name, &r.Rent, &r.Note); err != nil {
+	var gear string
+	if err := s.DB.QueryRowContext(ctx, `SELECT name, rent, note, gear_json, gear_rev FROM rooms WHERE id = ?`, id).Scan(&r.Name, &r.Rent, &r.Note, &gear, &r.GearRev); err != nil {
 		return Room{}, ErrNotFound
+	}
+	if err := json.Unmarshal([]byte(gear), &r.Gear); err != nil || r.Gear == nil {
+		r.Gear = []NeedItem{}
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT b.workspace_id, w.name, b.share, b.joined_by, b.joined_at FROM room_bands b JOIN workspaces w ON w.id = b.workspace_id
 		WHERE b.room_id = ? ORDER BY b.workspace_id`, id)

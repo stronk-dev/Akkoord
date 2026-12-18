@@ -3,6 +3,7 @@ package server
 
 import (
 	"context"
+	"crypto/x509"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -20,7 +21,9 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/fed"
+	"github.com/stronk-dev/akkoord/internal/mail"
 	"github.com/stronk-dev/akkoord/internal/recstore"
+	"github.com/stronk-dev/akkoord/internal/sealed"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/version"
 	"github.com/stronk-dev/akkoord/internal/webauthn"
@@ -44,15 +47,15 @@ type server struct {
 	probeBase   func(host string) string
 	probing     sync.Mutex
 
-	catRoute      catalogueRoute
-	leads         stageLeads
-	presenting    bandSessions
-	st            *store.Store
-	app           []byte
-	build         string // the bundle's identity (about.go buildID), in the page and /api/status
-	assets        *assets
-	hub           liveFanout
-	streams       *hub // local SSE connections and shutdown signal
+	catRoute   catalogueRoute
+	leads      stageLeads
+	presenting bandSessions
+	st         *store.Store
+	app        []byte
+	build      string // the bundle's identity (about.go buildID), in the page and /api/status
+	assets     *assets
+	hub        liveFanout
+	streams    *hub // local SSE connections and shutdown signal
 	// recordings (recordings.go): "" disables them
 	recDir   string
 	remote   recstore.Storage
@@ -111,6 +114,19 @@ type server struct {
 	machineAddrs []netip.AddrPort
 	machines     *machineLink
 	machineTimes *[2]time.Duration
+	// e-mail (mail.go): the mailer; the relay from the server's environment,
+	// extra trusted roots, and for tests the sender, clock and short waits
+	mail      *mailer
+	mailEnv   *mailSettings
+	mailRoots *x509.CertPool
+	mailSend  func(context.Context, mail.Config, mail.Message) error
+	mailNow   func() time.Time
+	mailFast  bool
+	mailDNS   txtResolver // Domein controleren (mail_domain.go); nil = the system resolver
+	// provider secrets at rest (internal/sealed): the key file next to the
+	// database; a member's own Spotify link (spotify.go)
+	box     *sealed.Box
+	spotify spotifyLink
 }
 
 // Handler is the app; Close ends open live streams and running ffmpeg jobs so
@@ -147,6 +163,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 			o(s)
 		}
 	}
+	s.initSpotify()
 	s.jobs = newJobRunner(s)
 	if s.recDir != "" && s.remote != nil {
 		s.transfers = newJobRunner(s)
@@ -166,6 +183,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 		s.startParts()
 	}
 	s.push = newPusher(s)
+	s.mail = newMailer(s)
 	s.startDecisions()
 	if s.transfers != nil {
 		s.transfers.wg.Add(1)
@@ -316,7 +334,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("DELETE /api/songs/{id}/files/{fid}", s.auth(s.deleteSongFile))
 	mux.Handle("POST /api/planner/feed", s.auth(s.createFeed))
 	mux.Handle("DELETE /api/planner/feed", s.auth(s.deleteFeed))
-	s.potRoutes(mux) // pot.go: the band pot, shared costs, shared rooms
+	s.potRoutes(mux)   // pot.go: the band pot, shared costs, shared rooms
+	s.needsRoutes(mux) // needs.go: what the band needs from a rehearsal room
 	mux.Handle("POST /api/members/{id}/merge", s.auth(s.mergeMember))
 	mux.Handle("GET /api/played/rehearsal/{id}/review", s.auth(s.reviewRehearsal))
 	mux.Handle("POST /api/played/rehearsal/{id}/review", s.auth(s.reviewRehearsal))
@@ -332,6 +351,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("POST /api/chord-search", s.auth(searchChords))
 	s.catalogueRoutes(mux)
 	s.songLookupRoutes(mux)
+	s.spotifyRoutes(mux)
 	mux.Handle("POST /api/songs", s.auth(s.createSong))
 	mux.Handle("POST /api/songs/samples", s.auth(s.addSamples))      // samples.go
 	mux.Handle("DELETE /api/songs/samples", s.auth(s.removeSamples)) // samples.go
@@ -394,6 +414,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.repertoireRoutes(mux) // repertoire answers: the band's opt-in, Nummers die ik ken (repertoire.go)
 	s.momentRoutes(mux)     // moment cards (moments.go)
 	s.planRoutes(mux)       // the band's plan and use, asking for another plan (plans.go)
+	s.mailRoutes(mux, limits) // e-mail (mail.go)
 	go s.sweepReclaims()
 
 	return Handler{Handler: securityHeaders(bandPrefix(csrf(mux))), hub: s.streams, jobs: s.jobs, push: s.push}
