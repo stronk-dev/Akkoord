@@ -47,6 +47,7 @@ func (s *server) publicRoutes(mux *http.ServeMux, proxy netip.Addr) {
 	mux.HandleFunc("GET /p/{slug}/logo", lim.wrap(s.publicLogo))
 	mux.HandleFunc("GET /p/{slug}/take/{id}", lim.wrap(s.publicTake))
 	s.publicAgendaRoutes(mux, lim) // the public agenda (publicagenda.go)
+	s.fanRoutes(mux, lim)          // Aanhang worden (fanrequests.go)
 }
 
 // rateLimit counts every request per client address and for the server, per minute.

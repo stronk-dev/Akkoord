@@ -834,3 +834,29 @@ internal/server/admin.go        memoriam
 internal/store/admin_pages.go   memoriam
 internal/store/credentials.go   memoriam
 test/e2e/memoriam.mjs           SELF
+
+# ---- a home without a band, Niet meer volgen, Aanhang worden (PERSONAS §2.4–2.6) ----
+internal/store/home.go           thuis tiers prikbord invaller gesprek profile
+internal/server/fanrequests.go   thuis profile
+internal/server/home_test.go     NONE
+internal/db/fan_requests_test.go NONE
+web/src/app/fanjoin.ts           thuis
+web/src/app/bands.ts             thuis
+web/src/app/tiers.ts             thuis
+web/src/app/lineup.ts            thuis
+web/src/app/links.ts             thuis
+web/src/app/muzikant.ts          thuis
+web/src/app/sceneview.ts         thuis
+web/src/app/talkview.ts          thuis
+web/src/app/prikbord.ts          thuis
+internal/server/tiers.go         thuis
+internal/store/tiers.go          thuis
+internal/server/prikbord.go      thuis
+internal/server/invaller.go      thuis tiers
+internal/server/publicposter.go  thuis
+internal/store/muzikant.go       thuis
+internal/store/prikbord.go       thuis
+internal/store/invaller.go       thuis
+internal/store/gesprekken.go     thuis
+internal/store/trust.go          thuis
+internal/store/conversations.go  thuis

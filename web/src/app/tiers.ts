@@ -4,7 +4,9 @@
 //     Overleg, Scene (its agenda), Agenda, Opnames and Ik; someone waiting only Ik;
 //   - Agenda (/agenda): aanhang's list of gigs with the setlist's titles;
 //   - the waiting screen for a member whose invite still needs a second lid;
-//   - an oud-lid gets only their farewell page (/afscheid, lineup.ts) and Ik;
+//   - an oud-lid gets their farewell page (/afscheid, lineup.ts), Ik and
+//     their home without a band: Scene → Prikbord and Muzikanten, and
+//     Overleg → Gesprekken (the server's homeRoutes);
 //   - when my tier changes (live), the page reloads into the new shape.
 import { $, api, app, esc, on, tier, TIER_NAME, type Me, type Tier } from './core.ts';
 import { onLive } from './live.ts';
@@ -13,6 +15,7 @@ import { t } from './i18n.ts';
 const AS: Partial<Record<Tier, string>> = { lid: 'invite.asLid', invaller: 'invite.asInvaller', aanhang: 'invite.asAanhang' };
 const HINT: Partial<Record<Tier, string>> = { lid: 'tier.lid', invaller: 'tier.invaller', aanhang: 'tier.aanhang' };
 import { crewButton } from './crew.ts';
+import { leaveCurrent } from './bands.ts';
 
 interface Gig { id: number; state: string; day: string; part: string; start: string; place: string; setlist_name?: string; setlist_titles?: string[] }
 
@@ -21,10 +24,10 @@ const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString('nl-NL'
 
 /** Views aanhang may open; anything else goes to Overleg (a planner link to Agenda). */
 export function tierView<V extends string>(v: V): V | 'overleg' | 'agenda' | 'wacht' | 'afscheid' {
-  if (!app.me || v === 'beheer' || v === 'aanvragen' || v === 'over' || v === 'avond' || v === 'bemiddeling') return v; // the account's, not the band's (the server checks)
+  if (!app.me || v === 'beheer' || v === 'aanvragen' || v === 'aanhang' || v === 'over' || v === 'avond' || v === 'bemiddeling') return v; // the account's, not the band's (the server checks)
   const t = tier();
-  if (t === 'wacht') return v === 'ik' ? v : 'wacht';
-  if (t === 'oud-lid') return v === 'ik' ? v : 'afscheid';
+  if (t === 'wacht' || t === 'geen') return v === 'ik' ? v : 'wacht'; // geen: the empty home (showWait)
+  if (t === 'oud-lid') return v === 'ik' || v === 'scene' || v === 'overleg' ? v : 'afscheid';
   if (t === 'aanhang') {
     if (v === 'planner' || v === 'repetitie') return 'agenda';
     return ['overleg', 'scene', 'opnames', 'agenda', 'ik'].includes(v) ? v : 'overleg';
@@ -73,13 +76,24 @@ export async function showAgenda() {
 /** The waiting screen: in the band, but a second lid has not approved yet. */
 export async function showWait() {
   document.title = t('wait.docTitle');
-  const r = await api<{ tier: Tier; asker?: string }[]>('GET', '/api/approvals');
+  if (tier() === 'geen') { // signed in, in no band: Ik, and how to get back
+    $('waitWrap').innerHTML = `<akkoord-mascot follow></akkoord-mascot>
+      <h2 id="waitTitle" data-none>${t('wait.noneTitle')}</h2>
+      <p>${t('wait.noneBody')}</p>
+      <p class="small" id="waitBack">${t('wait.noneBack')}</p>
+      <p><a class="btn pri" href="/ik" id="waitIk">Ik</a></p>`;
+    return;
+  }
+  const r = await api<{ tier: Tier; asker?: string; via?: string }[]>('GET', '/api/approvals');
   const q = r.ok ? r.j[0] : undefined;
+  const band = esc(app.me?.workspace.name ?? t('wait.theBand'));
   $('waitWrap').innerHTML = `<akkoord-mascot follow></akkoord-mascot>
     <h2 id="waitTitle">${t('wait.title')}</h2>
-    <p>${t('wait.body', { band: esc(app.me?.workspace.name ?? t('wait.theBand')), as: q ? t(AS[q.tier] ?? 'invite.asLid') : '', by: q?.asker ? t('wait.by', { name: esc(q.asker) }) : '' })}</p>
+    <p>${q?.via === 'page' ? t('wait.bodyAsked', { band }) : t('wait.body', { band, as: q ? t(AS[q.tier] ?? 'invite.asLid') : '', by: q?.asker ? t('wait.by', { name: esc(q.asker) }) : '' })}</p>
     ${q && HINT[q.tier] ? `<p class="small">${esc(t(HINT[q.tier]!))}</p>` : ''}
-    <p class="small">${t('wait.leave')}</p>`;
+    <p class="small">${t('wait.leave')}</p>
+    <p><button type="button" id="waitWithdraw">${t('wait.withdraw')}</button></p>`;
+  $('waitWithdraw').onclick = () => leaveCurrent();
 }
 
 async function gigBadge() {

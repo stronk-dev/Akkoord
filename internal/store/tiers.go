@@ -33,7 +33,9 @@ import (
 // Switching the setting on is immediate; switching it off needs another lid's
 // OK the same way (a tier_requests row of kind 'one_lid'), unless no other lid
 // exists. When it goes off, the open requests are approved: the band chose
-// that one lid is enough, and each was asked by one. Lowering a tier (and
+// that one lid is enough, and each was asked by one. A request from the
+// public band page (via 'page', store/home.go) was asked by no lid: it stays
+// until a lid decides it. Lowering a tier (and
 // inviting aanhang) needs nobody's OK. A band always keeps at least one lid.
 
 var (
@@ -159,16 +161,18 @@ type TierRequest struct {
 	Joining   bool   `json:"joining,omitempty"`
 	Kind      string `json:"kind"` // tier | one_lid (switch "Een tweede lid keurt goed" off; Member is the asker)
 	At        int64  `json:"at"`
-	CanDecide bool   `json:"can_decide"` // the viewer may approve or reject it
-	Mine      bool   `json:"mine"`       // the viewer asked (may withdraw)
+	Via       string `json:"via,omitempty"`  // page: asked on the public band page (Aanhang worden)
+	Note      string `json:"note,omitempty"` // what they wrote for the lids (via page)
+	CanDecide bool   `json:"can_decide"`     // the viewer may approve or reject it
+	Mine      bool   `json:"mine"`           // the viewer asked (may withdraw)
 }
 
-const tierReqCols = `SELECT q.id, q.member_id, m.display_name, m.tier, q.tier, coalesce(q.asked_by, 0), coalesce(a.display_name, ''), q.joining, q.kind, q.created_at
+const tierReqCols = `SELECT q.id, q.member_id, m.display_name, m.tier, q.tier, coalesce(q.asked_by, 0), coalesce(a.display_name, ''), q.joining, q.kind, q.created_at, q.via, q.note
 	FROM tier_requests q JOIN members m ON m.id = q.member_id AND m.removed_at IS NULL LEFT JOIN members a ON a.id = q.asked_by`
 
 func scanTierReq(row interface{ Scan(...any) error }) (TierRequest, error) {
 	var r TierRequest
-	err := row.Scan(&r.ID, &r.Member, &r.Name, &r.From, &r.Tier, &r.AskedBy, &r.Asker, &r.Joining, &r.Kind, &r.At)
+	err := row.Scan(&r.ID, &r.Member, &r.Name, &r.From, &r.Tier, &r.AskedBy, &r.Asker, &r.Joining, &r.Kind, &r.At, &r.Via, &r.Note)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -349,7 +353,7 @@ func oneLid(ctx context.Context, tx *sql.Tx, ws int64) ([]int64, error) {
 	if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET second_lid = 0 WHERE id = ?`, ws); err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `DELETE FROM tier_requests WHERE workspace_id = ? RETURNING member_id, tier, kind`, ws)
+	rows, err := tx.QueryContext(ctx, `DELETE FROM tier_requests WHERE workspace_id = ? AND via != 'page' RETURNING member_id, tier, kind`, ws)
 	if err != nil {
 		return nil, err
 	}

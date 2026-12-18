@@ -46,16 +46,19 @@ const SIGNED_OUT: IkTab[] = ['account', 'instellingen'];
 let tab: IkTab = 'profiel';
 
 export function showIk(t: IkTab) {
+  // In no band (tier geen): only the account and this device's settings.
+  const none = app.me?.tier === 'geen';
+  if (none && !SIGNED_OUT.includes(t)) { history.replaceState(null, '', '/ik/account'); t = 'account' }
   tab = t;
   for (const [k, id] of Object.entries(PANES)) $(id).hidden = k !== t;
   // Signed out only Instellingen (this device) and Account (herstellen) work here.
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#ikTabs a')) {
     const on = a.dataset.tab === t; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
-    a.hidden = !app.me && !SIGNED_OUT.includes(a.dataset.tab as IkTab);
+    a.hidden = (!app.me || none) && !SIGNED_OUT.includes(a.dataset.tab as IkTab);
   }
   fitTabs($('ikTabs'));
   document.title = TITLES[t] + ' · Akkoord';
-  $('ikCrew').hidden = !app.me || !['profiel', 'agenda'].includes(t);
+  $('ikCrew').hidden = !app.me || none || !['profiel', 'agenda'].includes(t);
   if (t === 'profiel') { showProfile(); if (app.me) crewInbox() }
   if (t === 'instellingen') {
     spotifyReturn();
@@ -76,7 +79,7 @@ const active = () => $('vIk').classList.contains('active');
 export function whoMenu(anchor: HTMLElement, at?: { x: number; y: number }) {
   const me = app.me, news = hasNews();
   const items: CtxItem[] = me ? [
-    { label: `${me.name}${(me.bands?.length ?? 1) > 1 ? ` · ${me.bands!.length} bands` : ' · ' + me.workspace.name}` },
+    { label: `${me.name}${(me.bands?.length ?? 1) > 1 ? ` · ${me.bands!.length} bands` : me.workspace.name ? ' · ' + me.workspace.name : ''}` },
     { label: t('menu.account'), icon: 'key', hint: t('menu.accountHint'), run: () => nav('/ik/account') },
     { label: t('menu.settings'), icon: 'sliders', hint: t('menu.settingsHint'), run: () => nav('/ik/instellingen') },
     { label: t('menu.problem'), icon: 'flag', hint: t('menu.problemHint'), run: () => reportProblem() },

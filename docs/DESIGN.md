@@ -1093,6 +1093,54 @@ adds it on purpose. On the allowed routes the data is filtered:
   download) is simply not in the aanhang list. The service worker drops a
   band's cache when `/api/me` reports a tier other than lid or invaller.
 
+**A home without a band** (band leader's decision, 18 Dec 2026). People
+already on the server keep a home that depends on the account, not on the
+open band's tier: the Muzikantkaart (read and edit), the Muzikanten list,
+the Prikbord as the person (reading, own posts, reactions, saved searches,
+answering interest), the invallerlijst opt-in and asks, and Gesprekken
+(direct pairs only). `homeRoutes` in `internal/server/tiers.go` lists them;
+`auth` lets such a route through for a member whose tier refuses it when the
+account has any live membership other than `wacht` (`store.HasHome`), and
+then runs the handler with tier `thuis` and no band (`homeMember`). A
+conversation or message route additionally needs a direct pair of that
+account. In the home a person speaks as themselves: labels carry no band,
+no band post or *interest* in a band, no jam call, no *Met onze bands* pair,
+and only lid/invaller bands appear on a card. Newcomers still come only by
+invitation. The Afscheid page links to the home, and an oud-lid's rail shows
+Overleg and Scene.
+
+**Leaving and withdrawing** (`POST /api/band/leave`, in `personalRoutes`).
+Aanhang stop following (*Niet meer volgen*, band menu) and someone waiting
+withdraws (*Verzoek intrekken*, waiting screen and band menu): the member
+row is removed like any non-player (no oud-lid, no afscheid), open tier
+requests go with it. Lids and invallers get 409 and leave through the
+Overdracht (§10.2b).
+
+**In no band at all** (band leader's decision, 18 Dec 2026). When that was
+the account's last membership, its devices stay signed in with an empty
+home: `SessionMemberBand` answers `ErrNoMembership` (a member with only the
+account and tier `geen`), `auth` lets only `bandlessRoutes` through (who am
+I, sign-in and devices, the recovery code, linking accounts, settings with
+e-mail, notifications and Spotify, Probleem melden, export, deleting the
+account; 403 for the rest; the header has no search or bell) and `/api/me` carries no band. The app shows Ik and a page that says
+how to get back: an invite link from a lid, or *Aanhang worden* on a band's
+public page. An invite or a page request joins the same account. A lid
+removing someone's last membership still signs them out.
+
+**Aanhang worden** (the public band page, §6.6). The public page's fans
+section has a button to `/aanhang/{slug}` (`web/src/app/fanjoin.ts`); `GET
+/api/fan-requests/form?band=` and `POST /api/fan-requests`
+(`internal/server/fanrequests.go`) carry the same guards as Band aanvragen
+(§6.4): proof of work with a minimum age, a hidden field, three requests per
+client a day, plus at most 20 open page requests per band. A closed join
+(paused, growth refused, invite review) answers 423 with the reason. Signed
+out, the request makes an account and signs the browser in; signed in, the
+account gets a member in the band. Either way the member is `wacht` with a
+`tier_requests` row (`via = 'page'`, the person's note, no asker; migration
+0100). Any one lid approves or rejects it in Band → Leden; switching four
+eyes off does not auto-approve page requests. Unknown, off and refused pages
+answer the same 404; an existing member gets 409 only when signed in.
+
 `TestAanhangNeverGetsLyrics` walks every `/api` route registered in the
 server (parsed from the source, ids 1–8) as an aanhang member of a band
 whose songs, setlist notes, gig notes, messages and cards carry marker

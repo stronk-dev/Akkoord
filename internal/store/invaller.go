@@ -155,7 +155,8 @@ func (s *Store) SaveInvalOptIn(ctx context.Context, acct int64, in InvalOptIn) (
 }
 
 // invalHat: the member acct is asked and talks as: the chosen one while it
-// is an active lid or invaller profile, else their first such profile.
+// is an active lid or invaller profile, else their first such profile; with
+// none, their home membership (aanhang or oud-lid: the person without a band).
 func (s *Store) invalHat(ctx context.Context, acct, want int64) (Member, bool) {
 	ms, _ := s.AccountMembers(ctx, acct)
 	var first Member
@@ -171,7 +172,10 @@ func (s *Store) invalHat(ctx context.Context, acct, want int64) (Member, bool) {
 			first = m
 		}
 	}
-	return first, first.ID != 0
+	if first.ID == 0 {
+		return s.homeHat(ctx, acct) // no band of their own: as themselves (store/home.go)
+	}
+	return first, true
 }
 
 // ---------- who is free ----------
@@ -212,9 +216,9 @@ func (s localCells) freeOn(ctx context.Context, acct int64, day, part string) bo
 // invalTargets: whom a request asks. Opted in for one of insts, card
 // region region (and last_minute when lastMinute), adults off probation
 // and not frozen, not in band ws, no person block with anyone in ws and no
-// band block, free on day/part, with a lid or invaller profile; minus
-// skip. Shuffled (no ranking, no distance), at most InvalAskMax.
-func (s *Store) invalTargets(ctx context.Context, ws int64, insts []string, region, day, part string, lastMinute bool, skip map[int64]bool) []int64 {
+// band block, free on day/part, with a home (a jam: a lid or invaller
+// profile); minus skip. Shuffled (no ranking, no distance), at most InvalAskMax.
+func (s *Store) invalTargets(ctx context.Context, ws int64, insts []string, region, day, part string, lastMinute, jam bool, skip map[int64]bool) []int64 {
 	if region == "" || len(insts) == 0 {
 		return nil
 	}
@@ -244,8 +248,8 @@ func (s *Store) invalTargets(ctx context.Context, ws int64, insts []string, regi
 		if skip[a] || s.memberOf(ctx, a, ws) || s.InMemoriam(ctx, a) || s.ProbationUntil(ctx, a) != 0 || s.FrozenUntil(ctx, a) != 0 {
 			continue
 		}
-		if _, ok := s.invalHat(ctx, a, 0); !ok {
-			continue
+		if hat, ok := s.invalHat(ctx, a, 0); !ok || jam && !Full(hat.Tier) {
+			continue // a jam's meespelen is for lid and invaller profiles (CheckCategory)
 		}
 		blocked := s.bandBlockedAny(ctx, a, ws)
 		for _, b := range band {
@@ -383,7 +387,7 @@ func (s *Store) AskInvallers(ctx context.Context, m Member, id int64, in InvalAs
 		if lm {
 			what = "lastminute"
 		}
-		for _, a := range s.invalTargets(ctx, m.Workspace.ID, []string{x}, in.Region, ev.Day, ev.Part, lm, nil) {
+		for _, a := range s.invalTargets(ctx, m.Workspace.ID, []string{x}, in.Region, ev.Day, ev.Part, lm, false, nil) {
 			if _, err := s.DB.ExecContext(ctx, `INSERT INTO invaller_asks(request_id, account_id) VALUES (?, ?)`, rid, a); err == nil {
 				s.invalNotice(ctx, a, rid, ev.ID, what+":"+x, m.Workspace.Name, ev.Day)
 			}
@@ -647,7 +651,7 @@ func (s *Store) InvalQuestions(ctx context.Context, acct int64) ([]InvalQuestion
 		if s.bandBlockedAny(ctx, acct, x.ws) {
 			continue
 		}
-		q.As = hat.DisplayName + " · " + hat.Workspace.Name
+		q.As = PairLabel(hat)
 		out = append(out, q)
 	}
 	return out, nil
@@ -771,7 +775,7 @@ func (s *Store) CallJam(ctx context.Context, m Member, e SceneEvent, inst, regio
 			skip[r.Account] = true // removed ones too
 		}
 	}
-	for _, a := range s.invalTargets(ctx, m.Workspace.ID, match, region, e.Day, e.Part, false, skip) {
+	for _, a := range s.invalTargets(ctx, m.Workspace.ID, match, region, e.Day, e.Part, false, true, skip) {
 		if _, err := s.DB.ExecContext(ctx, `INSERT INTO invaller_asks(request_id, account_id) VALUES (?, ?)`, id, a); err == nil {
 			s.invalNotice(ctx, a, id, e.ID, "jam:"+inst, m.Workspace.Name, e.Day)
 		}

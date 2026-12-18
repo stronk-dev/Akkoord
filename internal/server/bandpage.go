@@ -357,7 +357,7 @@ func (s *server) getCard(w http.ResponseWriter, r *http.Request) {
 	bs, _ := s.st.Bands(r.Context(), m.Account)
 	bands := []store.CardBand{}
 	for _, b := range bs {
-		if b.Tier != store.TierWacht {
+		if store.Full(b.Tier) { // the bands they play in (not aanhang or oud-lid)
 			bands = append(bands, store.CardBand{ID: b.ID, Name: b.Name})
 		}
 	}
@@ -413,7 +413,7 @@ func (s *server) listCards(w http.ResponseWriter, r *http.Request) {
 
 // cardPhoto: the picture of a Muzikantkaart that is on with "Foto tonen":
 // the member avatar of the first band shown on it. For whoever may see the
-// cards (lid and invaller), never to someone who blocked that person.
+// cards (anyone with a home: tiers.go homeRoutes), never to someone who blocked that person.
 func (s *server) cardPhoto(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {

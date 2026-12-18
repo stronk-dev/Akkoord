@@ -15,8 +15,10 @@ import (
 
 // The prikbord (DESIGN §10.9, UX §4v, docs/DISCOVERY.md §2.1–2.2): Overleg →
 // Scene → Prikbord. The data rules are store/prikbord.go; this file holds the
-// trust levels (docs/DISCOVERY.md) and the routes. Lid and invaller only
-// (not on aanhangRoutes: the tier gate refuses aanhang and wacht).
+// trust levels (docs/DISCOVERY.md) and the routes. Lid and invaller, and
+// anyone else with a home on the server as the person (store.TierHome,
+// tiers.go homeRoutes): their own posts, reactions and searches, never a
+// band's. Someone only waiting gets 403.
 //
 //	GET    /api/prikbord?kind=&commitment=&instrument=&region=&genre=   {posts, can, lists}
 //	GET    /api/prikbord/mine                      my band's posts and my own, also closed or expired
@@ -79,8 +81,12 @@ func prikDate(unix int64) string {
 // prikMay: may m do this on the prikbord? what: band (place a band post),
 // person (place a person post), react, interest, search.
 func (s *server) prikMay(ctx context.Context, m store.Member, what string) prikCan {
-	if !store.Full(m.Tier) {
+	home := m.Tier == store.TierHome // the person, without a band (store/home.go)
+	if !store.Full(m.Tier) && !home {
 		return refuse("tier", "Het prikbord is er voor leden en invallers.")
+	}
+	if home && (what == "band" || what == "interest") {
+		return refuse("band", "Dat doe je namens een band waarin je speelt. Als jezelf kun je plaatsen en reageren.")
 	}
 	if s.st.FrozenUntil(ctx, m.Account) != 0 {
 		return refuse("frozen", reachMessage(errFrozen))

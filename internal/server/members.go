@@ -150,7 +150,7 @@ func (s *server) signedInAccount(r *http.Request) int64 {
 		return 0
 	}
 	m, err := s.st.SessionMember(r.Context(), c.Value)
-	if err != nil {
+	if err != nil && !errors.Is(err, store.ErrNoMembership) { // in no band: still this account
 		return 0
 	}
 	return m.Account
@@ -184,6 +184,10 @@ func (s *server) joinedBand(w http.ResponseWriter, r *http.Request, acct, id int
 func (s *server) signedIn(w http.ResponseWriter, r *http.Request, tok string) {
 	setSession(w, r, tok)
 	m, _, err := s.st.SessionMemberRefresh(r.Context(), tok, deviceLabel(r.UserAgent()))
+	if errors.Is(err, store.ErrNoMembership) { // signed in to an account in no band
+		writeJSON(w, http.StatusOK, s.bandlessMe(r, m))
+		return
+	}
 	if err == nil {
 		m, err = s.st.Profile(r.Context(), m)
 	}
@@ -239,7 +243,24 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	return out
 }
 
+// bandlessMe is /api/me for an account in no band (store.TierNone): no
+// member, no band, the account's own flags only.
+func (s *server) bandlessMe(r *http.Request, m store.Member) map[string]any {
+	out := map[string]any{"id": 0, "name": m.DisplayName, "workspace": store.Workspace{}, "account": m.Account, "bands": []store.Band{}, "tier": store.TierNone}
+	if s.st.IsAdmin(r.Context(), m.Account) {
+		out["admin"] = true
+	}
+	if !s.st.ShowWhere(r.Context(), m.Account) {
+		out["hide_where"] = true
+	}
+	return out
+}
+
 func (s *server) getMe(w http.ResponseWriter, r *http.Request) {
+	if member(r).Tier == store.TierNone {
+		writeJSON(w, http.StatusOK, s.bandlessMe(r, member(r)))
+		return
+	}
 	m, err := s.st.Profile(r.Context(), member(r))
 	if err != nil {
 		serverErr(w, err)

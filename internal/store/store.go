@@ -199,7 +199,7 @@ func (s *Store) SessionMemberBand(ctx context.Context, token, label, slug string
 			var any bool
 			s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE account_id = ? AND removed_at IS NULL)`, m.Account).Scan(&any)
 			if !any {
-				return m, false, ErrNotFound
+				return s.bandless(ctx, m)
 			}
 			return m, false, ErrNoBand
 		}
@@ -207,7 +207,7 @@ func (s *Store) SessionMemberBand(ctx context.Context, token, label, slug string
 		err = s.DB.QueryRowContext(ctx, cols+` ORDER BY m.workspace_id = ? DESC, m.id LIMIT 1`, m.Account, lastWS.Int64).
 			Scan(&m.ID, &m.DisplayName, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug, &m.Tier)
 		if errors.Is(err, sql.ErrNoRows) {
-			return m, false, ErrNotFound
+			return s.bandless(ctx, m)
 		}
 	}
 	if err != nil {
@@ -315,6 +315,12 @@ func (s *Store) NameTaken(ctx context.Context, token, name string) (bool, error)
 // RemoveMember ends all sessions of a member and blocks future logins. Their
 // name stays on revisions they wrote.
 func (s *Store) RemoveMember(ctx context.Context, workspaceID, memberID int64) error {
+	return s.removeMember(ctx, workspaceID, memberID, true)
+}
+
+// removeMember: signOut ends the account's sessions when it has no band
+// left (a lid removing someone); leaving oneself keeps them (LeaveBand).
+func (s *Store) removeMember(ctx context.Context, workspaceID, memberID int64, signOut bool) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -328,9 +334,10 @@ func (s *Store) RemoveMember(ctx context.Context, workspaceID, memberID int64) e
 	if err != nil {
 		return err
 	}
-	// The person keeps their other bands; with none left, their devices are signed out.
-	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE account_id = ? AND NOT EXISTS (
-		SELECT 1 FROM members WHERE account_id = ? AND removed_at IS NULL)`, acct.Int64, acct.Int64); err != nil {
+	// The person keeps their other bands; with none left, their devices are
+	// signed out, unless they left on their own (an empty home, ErrNoMembership).
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE ? AND account_id = ? AND NOT EXISTS (
+		SELECT 1 FROM members WHERE account_id = ? AND removed_at IS NULL)`, signOut, acct.Int64, acct.Int64); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM invites WHERE member_id = ? OR created_by = ?`, memberID, memberID); err != nil {

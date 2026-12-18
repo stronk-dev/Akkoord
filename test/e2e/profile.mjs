@@ -119,7 +119,7 @@ try {
   const pageText = await V.ev(`return document.body.innerText`);
   check(/folk uit de polder/.test(pageText) && /Utrecht e\.o\./.test(pageText) && /Café De Kroeg/.test(pageText) && /Lantaarn/.test(pageText), 'bio, region, the public gig and the take are on it', pageText);
   check(await V.ev(`return !!document.querySelector('a[href="https://open.spotify.com/artist/abc"]')&&/Muzikant\\? Log in/.test(document.body.textContent)&&document.querySelector('meta[name=robots]')?.content.includes('noindex')&&!!document.querySelector('meta[property="og:title"]')`), 'the Spotify link, "Muzikant? Log in", noindex and OpenGraph tags');
-  check(await V.ev(`return !document.querySelector('form, [href^="/i/"], [href^="/aanvragen"]')&&document.querySelector('#aanhang').textContent.includes('op uitnodiging')&&!!document.querySelector('.art .label')&&!document.querySelector('a[href*="instagram"]')`),'invitation-only Aanhang and initials with no unpublished links');
+  check(await V.ev(`return !document.querySelector('form, [href^="/i/"], [href^="/aanvragen"]')&&document.querySelector('#aanhang #fanJoin')?.getAttribute('href')?.startsWith('/aanhang/')&&!!document.querySelector('.art .label')&&!document.querySelector('a[href*="instagram"]')`),'Aanhang worden as the only way in, initials, no unpublished links');
   check(await V.ev(`return document.querySelector('meta[property="og:image"]').content.startsWith(location.origin+'/')&&document.querySelector('meta[property="og:description"]').content.includes('folk uit de polder')`),'local share preview uses public information');
   for (const w of [1440,390]) {
     await V.size(w,w===390?844:1000);

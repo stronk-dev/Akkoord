@@ -36,8 +36,8 @@ import { initPrefs } from './prefs.ts';
 import { avatar, rememberAvatars, setAvatarBase } from './avatar.ts';
 
 import { showToday, startToday } from './today.ts';
-type View = 'vandaag' | 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'sessies' | 'repetitie' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'over' | 'avond' | 'bemiddeling';
-const VIEWS: Record<View, string> = { vandaag:'vToday', liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', sessies:'vSessies', repetitie:'vRec', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', scene: 'vScene', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', over: 'vOver', avond: 'vAvond', bemiddeling: 'vMed' };
+type View = 'vandaag' | 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'sessies' | 'repetitie' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'aanhang' | 'over' | 'avond' | 'bemiddeling';
+const VIEWS: Record<View, string> = { vandaag:'vToday', liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', sessies:'vSessies', repetitie:'vRec', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', scene: 'vScene', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', aanhang: 'vFan', over: 'vOver', avond: 'vAvond', bemiddeling: 'vMed' };
 import { initSecurity } from './security.ts';
 import { initMail } from './mail.ts';
 import { initReclaims } from './reclaim.ts';
@@ -56,6 +56,7 @@ import { initPills } from './takepills.ts';
 import { initBeheer, showBeheer } from './beheer.ts';
 import { initReport } from './report.ts';
 import { showAanvraag } from './aanvraag.ts';
+import { showFanJoin } from './fanjoin.ts';
 import { showAvond } from './avond.ts';
 import { showBemiddeling } from './bemiddeling.ts';
 import { refusedText } from './badges.ts';
@@ -95,6 +96,7 @@ async function route(following?:()=>boolean) {
   else if (/^\/afscheid\/?$/.test(p)) v = 'afscheid';
   else if (/^\/beheer\/?$/.test(p)) v = 'beheer';
   else if (/^\/aanvragen\/?$/.test(p)) v = 'aanvragen';
+  else if (/^\/aanhang\/[a-z0-9-]+\/?$/.test(p)) v = 'aanhang'; // Aanhang worden from a public band page (fanjoin.ts)
   else if (/^\/avond(\/[A-Za-z0-9-]+)?\/?$/.test(p)) v = 'avond';
   else if (/^\/bemiddeling\/?$/.test(p)) v = 'bemiddeling';
   else if ((m = /^\/(over|afspraken|nieuw)\/?$/.exec(p))) { v = 'over'; sub = m[1] }
@@ -157,6 +159,7 @@ async function route(following?:()=>boolean) {
   if (v === 'afscheid') await showAfscheid();
   if (v === 'beheer') await showBeheer();
   if (v === 'aanvragen') await showAanvraag(); // a full page: no Inloggen dialog over it
+  if (v === 'aanhang') await showFanJoin(); // a full page, signed in or out
   if (v === 'avond') await showAvond(); // the organiser's public page (no account)
   if (v === 'bemiddeling') await showBemiddeling(); // mediators only (the server 404s anyone else)
   if (v === 'over') await showOver(sub as OverTab, !!following); // readable signed out (/over, /afspraken, /nieuw)
@@ -434,7 +437,7 @@ addEventListener('keydown', e => { if (!e.defaultPrevented && !document.querySel
 // Old URLs (no /b/{band}): an object link opens in the band that has it,
 // anything else in the band this device used last.
 const OLD_OBJ: [RegExp, string][] = [[/^\/(?:liedjes|songs)\/(\d+)/, 'song'], [/^\/setlijsten\/(\d+)/, 'setlist'], [/^\/repetitie\/(\d+)/, 'event']];
-const PUBLIC = /^\/(i|d|s|ruimte|koppel)\/|^\/aanvragen\/?$|^\/avond(\/|$)/;
+const PUBLIC = /^\/(i|d|s|ruimte|koppel|aanhang)\/|^\/aanvragen\/?$|^\/avond(\/|$)/;
 onBandLost(slug => bandGone(slug));
 
 (async () => {

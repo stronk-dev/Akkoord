@@ -93,7 +93,7 @@ function changed() { if (role === 'follower') post({ t: 'state', s: myState() })
 
 /** Join the stream of this member on this device (a new member: a new group). */
 function join() {
-  const key = app.me ? `akkoord-live-${app.me.id}` : '';
+  const key = app.me && app.me.tier !== 'geen' ? `akkoord-live-${app.me.id}` : ''; // geen: no band to follow
   if (key === chanKey && !leaving) { if (role === 'follower') post({ t: 'state', s: myState() }); else sync(true); return }
   part();
   chanKey = key;

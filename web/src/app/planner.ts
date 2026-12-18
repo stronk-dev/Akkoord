@@ -121,7 +121,7 @@ async function load(visit = false) {
 // ---------- rail badge: changes by others since my last visit ----------
 function setBadge(n: number) { const b = $('planBadge'); b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n) }
 async function refreshBadge() {
-  if (!app.me) { setBadge(0); return }
+  if (!app.me || app.me.tier === 'geen') { setBadge(0); return } // geen: in no band
   if ($('vPlan').classList.contains('active')) return;
   const r = await api<{ count: number }>('GET', '/api/planner/unseen', undefined, true);
   if (r.ok) setBadge(r.j.count);

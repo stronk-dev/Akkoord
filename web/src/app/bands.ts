@@ -4,7 +4,8 @@ import { commitmentLabel, commitmentPath, type Commitment } from './destinations
 // joining another one with a code, the read-only agenda over all bands,
 // linking two accounts, and copying a song to another band of yours.
 
-import { $, esc, api, app, band, menu, modal, toast, mascot, account, setSetting, TIER_NAME, type CtxItem, type MyBand } from './core.ts';
+import { $, esc, api, app, band, menu, modal, toast, mascot, account, setSetting, tier, TIER_NAME, type CtxItem, type MyBand } from './core.ts';
+import { t } from './i18n.ts';
 import { icon } from './icons.ts';
 import { codePath } from './links.ts';
 import { clearOffline } from './offline.ts';
@@ -81,6 +82,9 @@ export function bandMenu(anchor: HTMLElement) {
     { label: 'Agenda van al je bands', icon: 'calendar', run: () => { history.pushState(null, '', '/ik/agenda'); dispatchEvent(new PopStateEvent('popstate')) } },
     { label: 'Bij een andere band aansluiten', icon: 'link', hint: 'Met een uitnodigingscode', run: joinOther },
     { label: 'Nieuwe band beginnen', icon: 'plus', run: newBand });
+  // Aanhang stop following; someone waiting withdraws (lid and invaller leave through Overdracht).
+  if (tier() === 'aanhang') items.push('-', { label: `${app.me?.workspace.name ?? 'Deze band'} niet meer volgen…`, icon: 'leave', danger: true, run: leaveCurrent });
+  if (tier() === 'wacht') items.push('-', { label: t('wait.withdraw') + '…', icon: 'x', danger: true, run: leaveCurrent });
   menu(anchor, items, 'Je bands');
 }
 
@@ -107,6 +111,25 @@ async function newBand() {
   if (!r.ok) { toast(refusedText(r.j) ?? 'Band beginnen lukte niet.', 8000, 'shake'); return }
   sessionStorage.setItem('akkoord.hello', `Welkom in ${name}! Nodig je bandleden uit onder Leden.`);
   switchTo(r.j.slug, '/band/leden');
+}
+
+/** Niet meer volgen (aanhang) or Verzoek intrekken (waiting): out of this band
+ *  only, after a confirmation. With no band left, the devices are signed out. */
+export async function leaveCurrent() {
+  const name = app.me?.workspace.name ?? 'deze band', waiting = tier() === 'wacht';
+  const others = otherBands().length;
+  const ok = await modal(waiting
+    ? { title: t('wait.withdrawAsk', { band: name }), icon: 'x', note: t('wait.withdrawNote'), ok: t('wait.withdraw') }
+    : { title: `${name} niet meer volgen?`, icon: 'leave', ok: 'Niet meer volgen',
+      note: `Je ziet dan niets meer van ${esc(name)}: geen optredens, kanaal of opnames. ${others ? 'Je andere bands blijven zoals ze zijn.' : 'Je zit verder in geen band. Je blijft ingelogd en houdt Ik: je account, instellingen en gegevens.'} Terugkomen kan met een nieuwe uitnodiging of via de bandpagina.` });
+  if (!ok) return;
+  const r = await api<{ bandless: boolean }>('POST', '/api/band/leave');
+  if (!r.ok) { toast(r.status === 409 ? 'Uit de band gaan doe je met Overdracht (Band → Leden).' : 'Dat lukte niet. Probeer het zo opnieuw.', 6000, 'shake'); return }
+  const slug = band();
+  if (localStorage.getItem('akkoord.band') === slug) localStorage.removeItem('akkoord.band');
+  clearOffline(slug); dropDrafts(slug); dropBandCollecties(slug);
+  sessionStorage.setItem('akkoord.hello', waiting ? t('wait.withdrawn') : `Je volgt ${name} niet meer.`);
+  location.replace('/liedjes'); // bare: the server picks a band of mine, or the empty home
 }
 
 /** This tab's band is not mine (any more): wipe what this device kept of it, go to another. */

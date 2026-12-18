@@ -163,29 +163,29 @@ journeys per persona (§4), each ending with its exit.
 3. **Pain points.**
    - Gig info in a Facebook event nobody updates.
    - Fans are not allowed in the band chat, yet the band wants them close.
-   - On the platform: invitation only, no way to ask to join.
-   - Cannot leave a band's aanhang on their own (see 10).
+   - On the platform: invitation only, no way to ask to join (now *Aanhang worden*, see 6).
+   - Could not leave a band's aanhang on their own (now *Niet meer volgen*, see 10).
 4. **Current solutions outside Akkoord.** Instagram, a Facebook event, a separate WhatsApp "fans" group, word of mouth.
 5. **What Akkoord offers today.**
    - Aanhang tier: the Aanhang channel, gigs with setlist titles, takes marked *Voor aanhang*, nights marked for aanhang, the scene agenda, pleinen open to aanhang, RSVP as publiek, Wie betaalde wat for events they attended (`aanhangRoutes`, `tiers.go:80`; DESIGN §10.2, UX §4i). Built.
    - `TestAanhangNeverGetsLyrics` guards the lyric boundary.
    - Crew Taken at a gig are open to aanhang (`GET/POST /api/crew` in `aanhangRoutes`).
 6. **How we can improve.**
-   1. *Niet meer volgen*: let aanhang leave a band themselves.
-   2. An optional *Aanhang aanvragen* from the public band page, approved by a lid (today deliberately refused, DESIGN §6.6).
+   1. *Niet meer volgen*: let aanhang leave a band themselves. Built: the band menu, `POST /api/band/leave` (`server/tiers.go`, `store/home.go` `LeaveBand`).
+   2. *Aanhang worden* on the public band page, approved by a lid. Built: `/p/{slug}` button, `/aanhang/{slug}` (`web/src/app/fanjoin.ts`), `server/fanrequests.go`, `store/home.go` `RequestAanhang`; proof of work, three requests per client a day, at most 20 open per band, no answer that tells a member from a stranger; the lid sees it in Band → Leden with the note.
    3. Fan-friendly notices (new gig only) by e-mail for people without the app.
-7. **Entry points.** An aanhang invite from a lid (admits at once after the number check, DESIGN §10.2). No public way in.
+7. **Entry points.** An aanhang invite from a lid (admits at once after the number check, DESIGN §10.2). *Aanhang worden* on the public band page: a request a lid approves (built).
 8. **Rights and limits.**
    - Never lyrics, rehearsals, notes or other members' answers. The server filters each allowed route (DESIGN §10.2).
-   - Cannot see Prikbord, Muzikantkaart or the directory.
+   - Has the account's home as themselves: Muzikantkaart, Prikbord (no band posts), invallerlijst and Gesprekken (`homeRoutes`, `server/tiers.go`; built).
    - Can start a band of their own (`store/admin.go:926`).
 9. **Interactions.**
    - The band: the Aanhang channel, gigs, takes.
    - Other aanhang and scene: pleinen, scene events.
    - Hosts: crew Taken.
 10. **Exit.**
-    - **Missing:** no self-service way to leave one band. `POST /api/departures` is not in `aanhangRoutes`, so the server answers 403.
-    - The only exits are a lid removing them or deleting the whole account.
+    - *Niet meer volgen* in the band menu (built): out of that band only, other bands untouched. With no band left they stay signed in with an empty home: Ik and how to get back into a band.
+    - A lid can still remove them, or they delete the whole account.
     - Personal export works (`personalRoutes`).
 11. **Open questions.** Is a fan a band member at all, or a follower of a band? Should following ever be public?
 
@@ -200,13 +200,13 @@ journeys per persona (§4), each ending with its exit.
    - The page opens by itself once approved (UX §4i).
    - Lids get an approval notice.
 6. **How we can improve.**
-   1. *Verzoek intrekken* for the waiting person.
+   1. *Verzoek intrekken* for the waiting person. Built: a button on the waiting screen and in the band menu (`POST /api/band/leave`).
    2. A visible "asked on…, by…" line and an automatic expiry with a neutral notice.
    3. A reminder to the other lids after 3 days.
 7. **Entry points.** An invaller or lid invite in a band with *Een tweede lid keurt goed*. Joining with an approval invite (`/api/claim`, `links.go:24`).
 8. **Rights and limits.** Nothing of the band: Ik, devices, privacy, export and delete only. Cannot start a band (`store/admin.go:928`) unless he is approved somewhere else.
 9. **Interactions.** Lids of the band (approval). Nobody else.
-10. **Exit.** Rejection removes him. Missing: withdraw himself. He can delete the account.
+10. **Exit.** Rejection removes him. He withdraws himself with *Verzoek intrekken* (built); with no other band he stays signed in with an empty home (Ik). He can delete the account.
 11. **Open questions.** How long may a wait last before it lapses?
 
 ### 2.6 Musician without a band
@@ -225,20 +225,17 @@ journeys per persona (§4), each ending with its exit.
    - Open jams. Built: DESIGN §7.0.2.
    - "Nog eens samen spelen?" Built: `samen.go:23`.
    - Contact requests. Built: `trust.go:169`.
-   - **All of these need a lid or invaller membership somewhere.**
-     - Muzikantkaart reading is lid or invaller (DESIGN §6.6), and `PUT /api/me/muzikantkaart` is not in `personalRoutes` or `oudLidRoutes`.
-     - Prikbord is not in `aanhangRoutes`.
-     - Invallerlijst is refused for other tiers (`invaller.go:49`).
-   - A brand-new bandless musician has **no entry** except someone inviting her, or requesting a band of her own.
+   - **A home without a band** (built, band leader's decision 18 Dec 2026): anyone already on the server with a live membership in any tier but wacht (aanhang, oud-lid included) keeps the Muzikantkaart (editable), Prikbord as herself, the invallerlijst and Gesprekken. The server grants these on the account, not on the open band's tier (`homeRoutes`, `homeMember`, `server/tiers.go`). She speaks as herself: no band labels, no band posts, no jam calls. The Afscheid page links to the home.
+   - A brand-new bandless musician still has **no entry** except someone inviting her, asking to become aanhang on a band page, or requesting a band of her own (newcomers by invitation only).
 6. **How we can improve.**
-   1. A personal "solo" membership: every account keeps a minimal home where the Muzikantkaart, Prikbord, invallerlijst and Gesprekken stay usable without a band.
+   1. A personal "solo" membership: every account keeps a minimal home where the Muzikantkaart, Prikbord, invallerlijst and Gesprekken stay usable without a band. Built for accounts that keep any membership (oud-lid, aanhang).
    2. An invite type "Muzikant op deze server" that a lid or an operator gives, without band access.
-   3. Keep the Muzikantkaart and Gesprekken working for someone whose bands all ended.
+   3. Keep the Muzikantkaart and Gesprekken working for someone whose bands all ended. Built (as oud-lid).
 7. **Entry points.** Today:
    - an invaller or aanhang invite from a band she met elsewhere;
    - a jam host's invite;
    - starting a one-person band through *Band aanvragen* (a workaround).
-8. **Rights and limits.** Depends entirely on her tier in some band. As oud-lid only: personal routes plus the afscheidsmap, and she can still start a band.
+8. **Rights and limits.** In a band, her tier there. As oud-lid only: personal routes, the afscheidsmap, and her home (Muzikantkaart, Prikbord, invallerlijst, Gesprekken); she can still start a band. A card photo needs a lid or invaller band.
 9. **Interactions.**
    - Bands looking for players: Prikbord, invallerlijst.
    - Other musicians: Muzikantkaart, Gesprekken, jams.
@@ -683,7 +680,7 @@ symmetric, so each pair is listed once. Missing and designed paths are marked.
 | Lid | Lid | Everything in the band; four-eyes approvals, proposals, Bandafspraken votes, rest votes (built) |
 | Lid | Invaller | Invite, Leerlijst, planner, Overleg except *Alleen leden*, pot lines (built) |
 | Lid | Aanhang | Aanhang invite, Aanhang channel, gigs, *Voor aanhang* takes and nights (built) |
-| Lid | Waiting member | Approval in Band → Leden (built); reminders and withdraw (missing) |
+| Lid | Waiting member | Approval in Band → Leden (built); withdraw (built); reminders (missing) |
 | Lid | Ex-member | Overdracht, afscheidsmap, Kroniek, waking (built) |
 | Lid | Crew helper | Taken with one-use invitations (built) |
 | Lid | Sound engineer | Podiumplan link (built) |
@@ -693,7 +690,7 @@ symmetric, so each pair is listed once. Missing and designed paths are marked.
 | Lid | Other band's lid | Directory, connections, spaces, shared costs, shared rooms, pleinen (built) |
 | Lid | Operator | Band aanvragen, plan requests, Contact met beheer, read-only states (built) |
 | Invaller | Bands looking for a stand-in | Invallerlijst, Invaller zoeken, jam call (built) |
-| Musician without a band | Bands | Muzikantkaart, Prikbord, Gesprekken (built, but only while lid or invaller somewhere) |
+| Musician without a band | Bands | Muzikantkaart, Prikbord, invallerlijst, Gesprekken (built, with any membership but wacht, oud-lid included) |
 | Musician | Musician | Contact request, Gesprekken, "Nog eens samen spelen?" (built) |
 | Aanhang | Scene | Scene agenda, RSVP as publiek, pleinen open to aanhang (built) |
 | Any member | Operator | Probleem melden, Melden, moderation statements (built) |
@@ -734,18 +731,19 @@ Short numbered flows. Each ends with how the person leaves.
 1. Gets an aanhang link from a lid and joins at once.
 2. Sees gigs and setlist titles, listens to takes marked *Voor aanhang*, chats in the Aanhang channel, RSVPs to scene events.
 3. Helps at a gig through Taken.
-4. Exit: missing as a self-service action. A lid removes them, or they delete the account.
+4. Or asks on the public band page (*Aanhang worden*) and waits until a lid approves.
+5. Exit: *Niet meer volgen* in the band menu. A lid removes them, or they delete the account.
 
 **Waiting member.**
 1. Opens an invite in a four-eyes band and waits on *Wacht op goedkeuring*.
 2. Approved: the page reloads into the band. Rejected: removed.
-3. Exit: cannot withdraw (gap). Can delete the account.
+3. Exit: *Verzoek intrekken*. Can delete the account.
 
 **Musician without a band.**
-1. Today she needs some band membership first (an invite or her own requested band).
-2. As lid or invaller somewhere: fills in the Muzikantkaart, opts into the invallerlijst, posts on Prikbord, saves a search.
+1. She needs some band membership first (an invite, *Aanhang worden* on a band page, or her own requested band).
+2. With any membership but wacht: fills in the Muzikantkaart, opts into the invallerlijst, posts on Prikbord, saves a search.
 3. A match leads to a contact request, a Gesprek, a trial invaller invite.
-4. Exit: deletes the account. If all her bands end, the card and board close on her (gap).
+4. Exit: deletes the account. If all her bands end, she keeps her home as oud-lid.
 
 **Multi-band musician.**
 1. Joins a second band while signed in. The band switcher shows both with tier pills.
