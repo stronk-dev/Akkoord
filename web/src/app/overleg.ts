@@ -352,6 +352,8 @@ async function onClick(e: MouseEvent) {
     if(action==='home')return songRoles(th.decision!.target);
     const review=Number(control.closest<HTMLElement>('[data-review]')?.dataset.review);
     const identity=owner();
+    if(action==='revisit'&&th.decision!.state==='stale'&&!th.decision!.before)
+      return songRoles(th.decision!.target,undefined,true,{revisit:th.decision!.after});
     if(action==='assign')return songRoles(th.decision!.target,undefined,false,{key:th.decision!.after.key,volunteers:th.decision!.volunteers??[]});
     if(action==='apply'||action==='reject'){
       if(review!==th.decision!.review){draw(true);return}

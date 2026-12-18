@@ -2,10 +2,14 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -35,6 +39,7 @@ type decisionRecord struct {
 	After                SongPart
 	EditKey              string // empty creates a new part
 	Base                 string
+	PartBase             string   // absent on older proposals, which still require an exact Base
 	Undo                 RoleEdit // restore just the explicit override, or remove it
 }
 type PartProposal struct {
@@ -76,6 +81,28 @@ func decisionPlan(ctx context.Context, tx *sql.Tx, m Member, t SongRoleTarget) (
 	return p, err
 }
 
+// A decision approves one change. Preserve the target and eligible roster,
+// the part as reviewed (including inheritance), its raw override for undo,
+// and any existing namesakes. Other assignments can advance independently.
+func (p *rolePlan) decisionBase(r SongRoles, d decisionRecord) string {
+	h := sha256.New()
+	fmt.Fprintln(h, r.SongRoleTarget, p.songs[r.Song].band, p.eventRev, p.setRev)
+	for _, m := range p.members {
+		fmt.Fprintln(h, m.ID, m.Tier)
+	}
+	enc := json.NewEncoder(h)
+	for _, part := range r.Parts {
+		if part.Key == d.EditKey || strings.EqualFold(part.Label, d.After.Label) {
+			_ = enc.Encode(part)
+		}
+	}
+	overrides := p.snapshots[r.SongRoleTarget].parts
+	if i := indexPart(overrides, d.EditKey); i >= 0 {
+		_ = enc.Encode(overrides[i])
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
 func (s *Store) ProposePart(ctx context.Context, m Member, q PartProposal) (Conv, error) {
 	var id int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
@@ -97,6 +124,7 @@ func (s *Store) ProposePart(ctx context.Context, m Member, q PartProposal) (Conv
 			return err
 		}
 		d := decisionRecord{Target: t, EditKey: e.Key, Base: e.Base, After: candidate.parts[indexPart(candidate.parts, candidate.key)]}
+		d.PartBase = p.decisionBase(r, d)
 		if i := indexPart(r.Parts, e.Key); i >= 0 {
 			d.Before = &r.Parts[i]
 		}
@@ -104,10 +132,9 @@ func (s *Store) ProposePart(ctx context.Context, m Member, q PartProposal) (Conv
 		if i := indexPart(prev, e.Key); i >= 0 {
 			d.Undo.Part = &prev[i]
 		}
-		// Only one pending proposal against a given revision. Applying one
-		// would invalidate another based on the same roster.
+		// The editor links one pending discussion per scope, even after a direct edit.
 		var duplicate bool
-		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM conversations WHERE workspace_id=? AND song_id=? AND decision_state='pending' AND json_extract(decision_json,'$.Base')=?)`, m.Workspace.ID, t.Song, e.Base).Scan(&duplicate); err != nil {
+		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM conversations WHERE workspace_id=? AND song_id=? AND version_id IS nullif(?,0) AND setlist_id IS nullif(?,0) AND event_id IS nullif(?,0) AND decision_state='pending')`, m.Workspace.ID, t.Song, t.Version, t.Set, t.Event).Scan(&duplicate); err != nil {
 			return err
 		}
 		if duplicate {
@@ -385,7 +412,14 @@ func resolveDecision(ctx context.Context, tx *sql.Tx, id, at int64, method strin
 	if method != "reject" && (!objection || method == "apply") {
 		p, err := decisionPlan(ctx, tx, author, d.Target)
 		if err == nil {
-			err = p.change(ctx, tx, writer, p.resolve(d.Target), RoleEdit{Base: d.Base, Key: d.EditKey, Part: &d.After})
+			r := p.resolve(d.Target)
+			base := d.Base
+			if base != r.Base && d.PartBase != "" && d.PartBase == p.decisionBase(r, d) {
+				// Append to the latest snapshot under the same writer lock. Never
+				// restore the rest of the lineup from the proposal's original base.
+				base = r.Base
+			}
+			err = p.change(ctx, tx, writer, r, RoleEdit{Base: base, Key: d.EditKey, Part: &d.After})
 		}
 		switch {
 		case errors.Is(err, ErrNotFound), errors.Is(err, ErrStale), errors.Is(err, ErrBadChoice), errors.Is(err, ErrForbidden):

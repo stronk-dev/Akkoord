@@ -6,7 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
-- Bezetting proposals apply on the final unanimous vote or at the existing no-objection deadline. Full members can explicitly apply or reject early. `POST /api/threads/{id}/decision` accepts `apply`, `reject`, `volunteer` and `retract` with the latest `review` number. A concurrent response requires reviewing the change again. Resolution metadata and volunteers live in the existing decision JSON. No migration or deployment setting is required.
+- Bezetting proposals apply on the final unanimous vote or at the existing no-objection deadline. Full members can explicitly apply or reject early. `POST /api/threads/{id}/decision` accepts `apply`, `reject`, `volunteer` and `retract` with the latest `review` number. A concurrent response requires reviewing the change again. Resolution metadata, volunteers and a per-part revision check live in the existing decision JSON. New proposals survive unrelated lineup edits. Earlier pending proposals still require the exact original revision. No migration or deployment setting is required.
 
 - Beheer brings compute and storage diagnostics together, with registration, trust, work queues and recovery actions. Older workers can omit version or model information.
 - Preview a managed deployment with `make deploy-plan`. App, compute and storage now report separate results. A failed role returns a nonzero status even after another role succeeds. See [retry and compatibility](../deploy/ROLES.md#deploy-and-retry).

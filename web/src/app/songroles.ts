@@ -233,8 +233,10 @@ export function roleSummary(box:HTMLElement,set:number,event?:number){
   void refresh();
 }
 
-export async function songRoles(target:Target, fallback?:SongRoles, proposing=false, assign?:{key:string;volunteers:number[]}){
+export async function songRoles(target:Target, fallback?:SongRoles, proposing=false, action?:{key:string;volunteers:number[]}|{revisit:SongPart}){
   if(!app.me||!full())return;
+  const assign=action&&'key' in action?action:undefined;
+  const revisit=action&&'revisit' in action?action.revisit:undefined;
   const ticket=++opening;
   const me=app.me.id, identity=owner();
   const canEdit=tier()==='lid', volunteer=canEdit||!!(target.event||target.set);
@@ -348,6 +350,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
     const later=new Date(Date.now()+48*3600000);
     const local=new Date(+later-later.getTimezoneOffset()*60000).toISOString().slice(0,16);
     body.innerHTML=`<form>
+      ${revisit&&initial===revisit?'<p class="small">Controleer de partij uit het eerdere voorstel. Kies direct opslaan of begin een nieuw voorstel zonder de oude stemmen.</p>':''}
       <label class="dlgf">Partij<input name="label" maxlength="60" required value="${esc(p.label)}" placeholder="Bijv. Tweede stem hoog"></label>
       <label class="dlgf">Instrument<input name="instrument" list="srInstruments" maxlength="60" value="${esc(p.instrument)}" placeholder="Bijv. Zang"></label>
       <datalist id="srInstruments">${[...new Set(r.members.flatMap(m=>m.roles??[]))].map(s=>`<option value="${esc(s)}"></option>`).join('')}</datalist>
@@ -364,7 +367,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
       }).join('')}</div>
       <label class="dlgf" data-empty>Geen spelers<select name="empty"><option value="open">Open</option><option value="skip" ${p.state==='skip'?'selected':''}>Niet nodig</option></select></label>
       ${reset?'<button type="button" class="sm" data-role="reset">Deze wijziging weghalen</button>':''}
-      ${pending?'':r.decision_id?'<p class="small">Er loopt een voorstel. Als je nu opslaat, kan dat voorstel niet meer automatisch doorgaan.</p>':`<div class="srDecide" role="radiogroup" aria-label="Hoe wil je dit afspreken?">
+      ${pending?'':r.decision_id?'<p class="small">Er loopt een voorstel. Als je dezelfde partij wijzigt, kan het voorstel niet meer automatisch doorgaan.</p>':`<div class="srDecide" role="radiogroup" aria-label="Hoe wil je dit afspreken?">
         <label><input type="radio" name="mode" value="now" ${!proposing?'checked':''}>Direct opslaan</label>
         <label><input type="radio" name="mode" value="later" ${proposing?'checked':''}>Voorstellen</label>
       </div>
@@ -465,6 +468,15 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
   };
   draw();
   d.showModal();
+  if(revisit&&canEdit&&!pending){
+    if(!result.ok)return draw('Maak verbinding om de huidige bezetting te controleren.');
+    if(r.parts.some(part=>part.label.toLowerCase()===revisit.label.toLowerCase()))
+      return draw('Deze partij staat al in de bezetting. Controleer de bestaande afspraak.');
+    if(r.decision_id)return draw('Er loopt al een nieuw voorstel. Bekijk dit eerst in Overleg.');
+    if(revisit.players.some(player=>!r.members.some(m=>m.id===player.id)))
+      return draw('Een voorgestelde speler is niet meer beschikbaar. Kies opnieuw uit de huidige bezetting.');
+    return edit(revisit,'');
+  }
   if(assign&&canEdit&&!pending){
     const current=r.parts.find(part=>part.key===assign.key);
     if(current?.state==='open'&&result.ok)edit(current);
