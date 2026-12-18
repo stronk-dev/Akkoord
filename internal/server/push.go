@@ -132,7 +132,7 @@ func alertOf(n store.BandNotice) *Alert {
 		tier := map[bool]string{true: "invaller", false: "lid"}[n.Tier == store.TierInvaller]
 		if n.OneLid {
 			a.Body = n.Subject + " wil dat één lid weer genoeg is voor nieuwe leden en invallers: keur je het goed?"
-			a.Kind, a.Path = "requests", "/band/instellingen"
+			a.Kind, a.Path = "requests", "/band/instellingen#toegang"
 			break
 		}
 		if n.Joining && n.Tier == store.TierAanhang { // asked on the public band page (fanrequests.go)

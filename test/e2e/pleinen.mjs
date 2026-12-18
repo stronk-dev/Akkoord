@@ -209,7 +209,7 @@ try {
   await S.go(`/overleg/plein/${dr.id}`);
   await post(S, 'Welke stokken gebruiken jullie?'); // Sanne wrote here: someone Drummers can be handed to
   await K.send('Page.bringToFront');
-  await K.go('/band/instellingen');
+  await K.go('/band/instellingen#rusten');
   check(await K.until(`return document.getElementById('rustPleinen')?.textContent.includes('Drummers')`, 12000), 'rusten: names the plein the band runs before it rests', await K.ev(`return document.getElementById('rustBox')?.textContent.slice(0,400)`));
   const rv = await call(K, 'POST', '/api/rust/vote');
   check(rv.status === 200 && rv.j?.changed, 'rusten: Koperkapel rests', rv);

@@ -635,7 +635,7 @@ try {
   check(await D.ev(`return [...document.querySelectorAll('#scatView .ak-c')].map(c=>c.textContent).join(' ')`) === 'Am F C G', 'scat: chords on the sheet',
     await D.ev(`return [...document.querySelectorAll('#scatView .ak-c')].map(c=>c.textContent)`));
   check((await D.text('#scatView .bar')).includes('Gedeelde versie zonder songtekst') && await D.ev(`return !document.getElementById('src').value.includes('Zonnebloemen')`), 'scat: banner, no editor content');
-  await A.go('/band/instellingen');
+  await A.go('/band/leden#uitnodigen');
   const revoke = await A.until(`return [...document.querySelectorAll('#activeLinks .grant')].find(g=>g.textContent.includes('Zonder tekst'))?.querySelector('[data-revoke]')?.dataset.revoke`);
   check(!!revoke, 'scat: listed under Actieve links');
   await A.click(`[data-revoke="${revoke}"]`); await A.click(`[data-revoke="${revoke}"]`);

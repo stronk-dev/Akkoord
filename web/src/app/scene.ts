@@ -342,7 +342,7 @@ function hostHtml(p: Page) {
 function publicHtml(p: Page) {
   const e = p.event;
   if (!p.public_agenda || e.state !== 'bevestigd') return '';
-  return `${p.page_gig ? '<p class="small" id="scPageGig">Ook openbaar via de <a href="/band#bPageBox">bandpagina</a>. Pas daar de publicatie aan om het optreden te verbergen.</p>' : ''}
+  return `${p.page_gig ? '<p class="small" id="scPageGig">Ook openbaar via de <a href="/band/bandpagina">bandpagina</a>. Pas daar de publicatie aan om het optreden te verbergen.</p>' : ''}
     <div id="scPublic"${e.visibility === 'hub' ? '' : ' hidden'}><label class="check"><input type="checkbox" name="public"${e.public ? ' checked' : ''}> <span>Openbaar
       <span class="small">Ook zichtbaar voor mensen zonder account, op de <a href="/uitagenda" target="_blank" rel="noopener">openbare agenda</a> van deze server. Met soort, band, dag, regio en de tekst; nooit het adres of wie er komen.</span></span></label>
     </div>`;

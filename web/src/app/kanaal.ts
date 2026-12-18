@@ -89,6 +89,9 @@ export async function bandChannel(el: HTMLElement, band: number): Promise<{ name
     </section>`;
   el.append(...rel.childNodes);
   if (may_post) wireComposer(el, band);
+  // From Band → Bandpagina: Bericht plaatsen lands on the composer, Kanaal bekijken on the posts.
+  const at = location.hash === '#knCompose' && may_post ? el.querySelector<HTMLElement>('#knCompose') : location.hash === '#knChannel' ? el.querySelector<HTMLElement>('#knChannel') : null;
+  if (at) requestAnimationFrame(() => { at.scrollIntoView({ block: 'start' }); at.querySelector<HTMLElement>('textarea')?.focus({ preventScroll: true }) });
   return who;
 }
 

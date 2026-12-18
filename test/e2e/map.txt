@@ -123,7 +123,7 @@ web/src/app/reclaim.ts          signin band
 web/src/app/links.ts            band bands signin trust tiers prikbord
 web/src/app/bands.ts            bands band signin availability admin widescreen
 web/src/app/badges.ts           bands admin social signin tiers lineup plans
-web/src/app/band.ts             band bands tiers social played admin signin trust profile pot lineup datarights gig prikbord repertoire widescreen plans
+web/src/app/band.ts             band bands tiers social played admin signin trust profile pot lineup datarights gig prikbord repertoire widescreen plans release bemiddeling songs pleinen
 web/src/app/ik.ts               spotify i18n band bands offline embed signin admin signedout about trust profile datarights gig wbw notify widescreen offlinenext
 web/src/app/profile.ts          band bands social review
 web/src/app/camera.ts           band
@@ -1013,7 +1013,7 @@ web/src/app/security.ts          shutdown
 test/e2e/shutdown.mjs            SELF
 
 # ---- a band's channel: posts and replies (DESIGN §7.0.5, P3) --------------------
-web/src/app/kanaal.ts            kanaal
+web/src/app/kanaal.ts            kanaal band
 internal/server/posts.go         kanaal release
 internal/server/posts_test.go    NONE
 internal/store/posts.go          kanaal
