@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+## v2026.12.18.2 (2026-12-18)
+
 - Migration 0085 adds deadline decisions to internal conversations and per-member muting to read state. A bounded server task checks due proposals on startup and every five seconds. No external scheduler or worker configuration is required.
 - Members propose a part through `POST /api/threads/part`, use the existing vote endpoint to respond and `POST /api/threads/{id}/decision` to withdraw, undo or change mute state. Repertoire vote semantics are unchanged.
 
