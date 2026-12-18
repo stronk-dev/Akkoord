@@ -166,7 +166,7 @@ function dutyRow(m:OvMachine, r:OvRow) {
     ${why?`<p class="small" data-why>${esc(why)}</p>`:''}</div>`;
 }
 
-function card(m:OvMachine, o:Overview, extra:(m:OvMachine)=>string) {
+function card(m:OvMachine, o:Overview, extra:(m:OvMachine,o:Overview)=>string) {
   const [label,warn]=statusLabel[m.status];
   const paused=m.state!=='revoked'&&!!m.paused;
   const offers:Offers=m.offers||{};
@@ -204,14 +204,14 @@ function card(m:OvMachine, o:Overview, extra:(m:OvMachine)=>string) {
         ${m.allow_from&&m.state!=='revoked'?fact('Vanaf',esc(m.allow_from)):''}
         ${m.builtin?'':fact('Gekoppeld',esc(date(m.created)+(m.created_by?' · code van '+m.created_by:'')))}
         ${typicals}</dl>
-      ${extra(m)}</details>
+      ${extra(m,o)}</details>
     ${!m.builtin&&m.state!=='revoked'?`<div class="admacts"><button type="button" class="sm${paused?' pri':''}" data-machine-pause="${esc(m.id)}" data-on="${paused?'':'1'}">${icon(paused?'play':'pause')} ${paused?'Hervatten':'Pauzeren'}</button><button type="button" class="sm" data-machine-retire="${esc(m.id)}">Uitfaseren</button><button type="button" class="sm" data-machine-revoke="${esc(m.id)}">Toegang intrekken</button></div>`:''}
   </article>`;
 }
 
 export interface PageHooks {
   /** Extra details in a card (the Partijen devices), as HTML. */
-  extra:(m:OvMachine)=>string;
+  extra:(m:OvMachine,o:Overview)=>string;
   /** After every draw: mount what extra() left room for. */
   drawn:(o:Overview)=>void;
   /** After a change: refresh the boxes that read the same state. */
