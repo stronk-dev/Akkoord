@@ -196,7 +196,6 @@ export interface SourcesHost {
   /** Saves one revision with this change and label; '' when saved, else a message. */
   commit(change: (body: string) => string, label: string): Promise<string>;
   revisions(): Promise<RevLabel[]>;
-  play(url: string): void;
   /** Lyrics and chords stay in the importer (LRCLIB is not a slot). */
   importText(): void;
   /** "Zoek karaoke op YouTube ↗" for the YouTube slot, or ''. */
@@ -228,7 +227,6 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
         if (isLinkSlot(v.id)) body = v.links.map(l => {
           const { url, label } = linkParts(l);
           return `<div class="bron-l"><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(linkText(url))}${label ? ' · ' + esc(label) : ''} ↗</a>
-            ${v.id !== 'deezer' ? `<button class="sm" data-act="play" data-url="${esc(url)}">${icon('metro')} Meespelen</button>` : ''}
             <button class="sm" data-act="unlink" data-slot="${v.id}" data-url="${esc(url)}"${dis}>Ontkoppelen</button></div>`;
         }).join('') + `<div class="row"><button class="sm" data-act="change" data-slot="${v.id}"${dis}>Wijzigen</button></div>`;
         else if (v.id === 'musicbrainz') body = `<div class="bron-l"><a href="${esc(mbLink(v.value))}" target="_blank" rel="noopener noreferrer">Opname ${esc(v.value.slice(0, 8))}… ↗</a>${v.isrc ? `<span class="small">ISRC ${esc(v.isrc)}</span>` : ''}</div>
@@ -317,7 +315,6 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
     if (!t || t.disabled) return;
     const act = t.dataset.act!, slot = t.dataset.slot as SlotId, song = parseSong(host.body());
     const v = slotsOf(song, suggestions, dismissed()).find(x => x.id === slot);
-    if (act === 'play') { host.play(t.dataset.url!); return }
     if (act === 'text') { host.importText(); return }
     if (act === 'ids') { void cascade(); return }
     if (act === 'dismiss' && v?.suggestion) { store(dkey, [...dismissed(), dismissKey(v.suggestion)].slice(-200)); draw(); return }

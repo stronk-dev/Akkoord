@@ -1419,7 +1419,6 @@ function sourcesCard(into: HTMLElement) {
       const r = await api<RevInfo[]>('GET', `/api/songs/${docId(c)}/revisions`, undefined, true);
       return r.ok && Array.isArray(r.j) ? r.j : [];
     },
-    play(url) { closeInspector(); void playLink(url).then(ok => { if (!ok) toast('Open het liedje opnieuw om deze link te gebruiken.') }) },
     importText() { closeInspector(); startImport(true,undefined,undefined,true) },
     karaoke: () => karaokeLink(song.title, song.artist),
   }, into);

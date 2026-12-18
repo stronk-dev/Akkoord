@@ -40,7 +40,8 @@ this order:
    favourites, then the song's tracks (Sporen).
 2. **Koppelen**: where the song comes from. One slot per service
    (YouTube, Spotify, Deezer, MusicBrainz, cover, chords), suggestions,
-   own song (never look up) and text import.
+   own song (never look up) and text import. Koppelen links, changes and
+   unlinks; it plays nothing. Playing stays under Luisteren.
 
 Two buttons at the top jump to either part. The panel opens at
 Luisteren from the song bar, the compact phone header and the song menu.

@@ -148,6 +148,19 @@ try {
   // A link to the song can open Bronnen at Koppelen.
   await A.go('/liedjes/' + id + '?bronnen=koppelen');
   check(await A.until(`const h=document.getElementById('bronPK')?.getBoundingClientRect(),b=document.getElementById('inspB').getBoundingClientRect();return !!h&&document.getElementById('inspB').scrollTop>0&&h.top<b.top+120&&!location.search.includes('bronnen')`), '?bronnen=koppelen opens the panel at Koppelen');
+  // Playing happens under Luisteren only: Koppelen links, changes and unlinks.
+  check(await A.until(`return document.querySelector('#inspB .bron[data-slot=spotify]')?.dataset.state==='linked'`) && await A.ev(`return !document.querySelector('#inspB .bron-card [data-act=play]') && !/Meespelen/.test(document.querySelector('#inspB .bron-card').textContent) && !!document.querySelector('#inspB .bron[data-slot=spotify] [data-act=unlink]')`), 'Koppelen has no Meespelen, only link, change and unlink');
+  // A setlist row with nothing to play: its Bronnen link lands on Koppelen.
+  const post = (url, b) => A.ev(`return (await (await fetch(${JSON.stringify(url)},{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify(${JSON.stringify(b)})})).json()).id`);
+  const bare = +(await post('/api/songs', { body: 'Title: Zonder link\n\n[Couplet]\nC\nLa la\n' }));
+  const set = +(await post('/api/setlists', { name: 'Proefset', items: [{ song: bare }] }));
+  await A.go('/setlijsten/' + set);
+  await A.until(`return document.querySelector('#lMain [data-a=listen]')`);
+  await A.click('#lMain [data-a=listen]');
+  check(await A.until(`const a=document.querySelector('#lItems .listen-via a[href*="bronnen="]');return a&&a.textContent==='Bronnen'&&a.getAttribute('href').includes('bronnen=koppelen')`), 'a setlist row without a take or link offers Bronnen at Koppelen',
+    await A.ev(`return document.querySelector('#lItems .listen-via')?.outerHTML`));
+  await A.click('#lItems .listen-via a[href*="bronnen="]');
+  check(await A.until(`const h=document.getElementById('bronPK')?.getBoundingClientRect(),b=document.getElementById('inspB').getBoundingClientRect();return location.pathname.endsWith('/liedjes/${bare}')&&document.getElementById('inspT').textContent==='Bronnen van Zonder link'&&!!h&&h.top<b.top+120`), 'the setlist row\'s Bronnen opens the song at Koppelen');
   // A bandmate sees the same card, and no notice.
   await B.go('/liedjes/' + id);
   await B.until(`return document.querySelector('#src')?.value.includes('Fietspad')`);
