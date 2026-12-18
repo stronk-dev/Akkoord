@@ -459,9 +459,10 @@ func (s *server) spotifyCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil || code != 200 {
-		slog.Info("spotify link failed", "account", p.account, "step", "probe", "status", code, "spotify", spotifyErrorText(body))
-		back("fout")
-		return
+		// Spotify answers some development-mode apps a bare 403 here. Only
+		// its own "not registered" stops the link; anything else is logged
+		// and the first real action reports what Spotify says then.
+		slog.Info("spotify link probe refused, linking anyway", "account", p.account, "status", code, "spotify", spotifyErrorText(body))
 	}
 	if !s.spotifyRow(ctx, p.account).linked && s.spotifySeatsUsed(ctx) >= cfg.Seats {
 		back("vol")
