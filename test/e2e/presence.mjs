@@ -4,7 +4,10 @@
 // (she navigates away): "net nog hier", then gone after the grace. A hidden
 // tab past the away limit stops counting. With Ik → Privacy off Bas sees
 // "heeft Akkoord open", and the hidden state reveals nothing more. At 1440
-// and 390. The server runs with a short grace and away limit (runner.mjs).
+// and 390. Anna's second tab shares the first one's stream: one stream for
+// the device, the band sees the tab she looks at, and closing the leading tab
+// hands the stream over without "net nog hier". The server runs with a short
+// grace and away limit (runner.mjs).
 // usage: node test/e2e/presence.mjs <baseURL> <invite1> <invite2>
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, INV1, INV2] = process.argv.slice(2);
@@ -13,7 +16,10 @@ const GRACE = 8000, AWAY = 14000; // the runner's -presence-grace and -presence-
 
 // Anna's tab can be hidden and shown like a real tab switch.
 const INIT = `let H=false;Object.defineProperty(Document.prototype,'hidden',{get:()=>H});Object.defineProperty(Document.prototype,'visibilityState',{get:()=>H?'hidden':'visible'});
-window.__hide=v=>{H=v;document.dispatchEvent(new Event('visibilitychange'))};`;
+window.__hide=v=>{H=v;document.dispatchEvent(new Event('visibilitychange'))};
+window.__es=[];const E=window.EventSource;window.EventSource=class extends E{constructor(...a){super(...a);__es.push(this)}};`;
+const streams = p => p.ev(`return (window.__es||[]).filter(e=>e.readyState!==2).length`);
+const role = p => p.ev(`return document.documentElement.dataset.live||''`);
 // Anna as Bas sees her: the top bar's dot, or on a phone (where Samen takes
 // the dots' place) her line in the Samen menu, opened and closed again.
 const dot = `const d=[...document.querySelectorAll('#here .hdot')].find(d=>d.dataset.tip.startsWith('Anna'));`;
@@ -89,6 +95,28 @@ try {
   await A.ev(`__hide(false)`);
   check(await waitAnna(B, a => a && a.tip === 'Anna heeft Akkoord open'), 'privacy off, shown again: still no place', await anna(B));
   await A.ev(`await fetch('/api/me/privacy',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({show_where:true})})`);
+
+  // One stream per device: a second tab follows the first one's stream.
+  await B.size(1440, 900); await B.go('/liedjes');
+  await A.go('/planner');
+  const A2 = await A.newTab();
+  await A2.send('Page.addScriptToEvaluateOnNewDocument', { source: INIT });
+  await A2.size(1440, 900); await A2.go('/liedjes');
+  check(await A.until(`return document.documentElement.dataset.live==='leader'`) && await A2.until(`return document.documentElement.dataset.live==='follower'`), 'two tabs: one leads, the other follows', [await role(A), await role(A2)]);
+  check(await A.until(`return (window.__es||[]).filter(e=>e.readyState===1).length===1`) && await streams(A2) === 0, 'two tabs: one stream for the device', [await streams(A), await streams(A2)]);
+  check(await waitAnna(B, a => a && a.tip.startsWith('Anna · Liedjes') && !/away|left/.test(a.cls)), 'two tabs: Bas sees the tab Anna looked at last', await anna(B));
+  check(await A2.until(`return [...document.querySelectorAll('#here .hdot')].some(d=>d.dataset.tip.startsWith('Bas'))`), 'two tabs: the following tab hears the band too');
+  await A2.ev(`__hide(true)`);
+  check(await waitAnna(B, a => a && a.tip === 'Anna · Planner' && !/away|left/.test(a.cls)), 'two tabs: one hidden, the device shows the visible one', await anna(B));
+  await A.ev(`__hide(true)`);
+  check(await waitAnna(B, a => a && a.cls.includes('away')), 'two tabs: both hidden, Anna is away', await anna(B));
+  await A2.ev(`__hide(false)`);
+  check(await waitAnna(B, a => a && a.tip.startsWith('Anna · Liedjes') && !/away|left/.test(a.cls)), 'two tabs: the follower shown again, Anna is back', await anna(B));
+  check(await streams(A2) === 0, 'two tabs: still one stream', [await streams(A), await streams(A2)]);
+  await A.closeTab();
+  check(await A2.until(`return document.documentElement.dataset.live==='leader'&&(window.__es||[]).some(e=>e.readyState===1)`), 'leader closed: the other tab takes the stream', [await role(A2), await streams(A2)]);
+  await sleep(GRACE / 2);
+  check(await waitAnna(B, a => a && a.tip.startsWith('Anna · Liedjes') && !/away|left/.test(a.cls)), 'leader closed: no "net nog hier", Anna stays', await anna(B));
   finish();
 } catch (e) {
   finish(e);

@@ -1,4 +1,4 @@
-.PHONY: hooks e2e-remote verify-remote web run build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean samples screenshots screenshots-remote release corpus deploy deploy-plan test-roles stems stems-setup test-stems storage storage-setup test-storage invite admin clean
+.PHONY: hooks e2e-remote verify-remote load-remote web run build build-linux notices test test-go test-web vet e2e e2e-changed e2e-clean samples screenshots screenshots-remote release corpus deploy deploy-plan test-roles stems stems-setup test-stems storage storage-setup test-storage invite admin clean
 
 BIN := bin/akkoord
 DATA ?= akkoord.db
@@ -99,6 +99,11 @@ e2e-remote:
 
 verify-remote:
 	bash test/e2e/remote.sh verify
+
+# The live-stream and API load test (test/load) on the disposable runner:
+# make load-remote LOAD=-bands,100,-members,6,-devices,4
+load-remote:
+	bash test/e2e/remote.sh load
 
 # Only the scripts test/e2e/map.txt picks for the changes since BASE.
 BASE ?= master

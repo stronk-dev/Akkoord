@@ -17,6 +17,15 @@ run_job() {
   go version
   go mod download
   go mod verify
+  if [[ "$3" == load ]]; then
+    # The load test (test/load): its own server on a fresh database, loopback
+    # only, inside the same caps. Arguments come comma-separated.
+    local args=()
+    [[ -n "${4-}" ]] && IFS=, read -ra args <<<"$4"
+    export CGO_ENABLED=0 GOPROXY=off
+    unshare --user --map-current-user --net --keep-caps bash -ec 'ip link set lo up; exec go run ./test/load "$@"' bash "${args[@]}"
+    return
+  fi
   local chrome=159.0.8154.107
   curl -fsSL --retry 2 --max-time 120 \
     "https://storage.googleapis.com/chrome-for-testing-public/$chrome/linux64/chrome-linux64.zip" -o /work/chrome.zip
@@ -89,7 +98,11 @@ only=${ONLY-}
 shots=${REMOTE_SHOTS:-0}
 mode=${1:-browser}
 checks=${REMOTE_GO_TESTS-}
-if [[ -n "$checks" ]] && [[ "$mode" != browser || ! "$checks" =~ ^Test[A-Za-z0-9_]+(,Test[A-Za-z0-9_]+)*$ ]]; then
+if [[ "$mode" == load ]]; then
+  # make load-remote LOAD=-bands,100,-devices,4 (commas between arguments)
+  checks=${LOAD-}
+  [[ "$checks" =~ ^[-a-zA-Z0-9=.,]*$ && -z "$only" ]] || { echo 'LOAD takes comma-separated test/load arguments; ONLY does not apply' >&2; exit 2; }
+elif [[ -n "$checks" ]] && [[ "$mode" != browser || ! "$checks" =~ ^Test[A-Za-z0-9_]+(,Test[A-Za-z0-9_]+)*$ ]]; then
   echo 'REMOTE_GO_TESTS takes comma-separated server/store Go test names with e2e-remote' >&2
   exit 2
 fi
@@ -97,7 +110,7 @@ if [[ "$mode" == verify && -n "$only" ]]; then
   echo 'verify-remote requires the full suite. Use e2e-remote for a selection.' >&2
   exit 2
 fi
-[[ "$mode" == verify || "$mode" == browser || "$mode" == gallery ]] || exit 2
+[[ "$mode" == verify || "$mode" == browser || "$mode" == gallery || "$mode" == load ]] || exit 2
 [[ "$pool" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*(:[1-9])?(,[a-zA-Z0-9_][a-zA-Z0-9_.@-]*(:[1-9])?)*$ && "$only" =~ ^[a-zA-Z0-9_,]*$ && "$shots" =~ ^[01]$ ]] ||
   { echo 'Invalid REMOTE, ONLY or REMOTE_SHOTS' >&2; exit 2; }
 if [[ "$mode" == gallery ]]; then
