@@ -944,25 +944,41 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 		coalesce(n.request_id, 0), coalesce(w.name, ''), coalesce(w.slug, ''),
 		coalesce(n.workspace_id, 0), coalesce(mc.id, 0), coalesce(n.release_id, 0), n.detail,
 		EXISTS (SELECT 1 FROM band_follows f WHERE f.account_id = n.account_id AND f.workspace_id = n.workspace_id)
-			OR EXISTS (SELECT 1 FROM card_follows f WHERE f.account_id = n.account_id AND f.card_account_id = n.owner_account)
+			OR EXISTS (SELECT 1 FROM card_follows f WHERE f.account_id = n.account_id AND f.card_account_id = n.owner_account),
+		coalesce(n.conversation_id, 0), coalesce(n.message_id, 0), coalesce(am.display_name, msg.author_label, ''), coalesce(msg.body, ''),
+		coalesce(msg.deleted, 0) OR msg.hidden_at IS NOT NULL OR coalesce(msg.mod_hidden, 0)
 		FROM scene_notices n LEFT JOIN invaller_requests q ON q.id = n.request_id LEFT JOIN workspaces w ON w.id = q.workspace_id
 		LEFT JOIN musician_cards mc ON mc.account_id = n.owner_account
+		LEFT JOIN messages msg ON msg.id = n.message_id LEFT JOIN members am ON am.id = msg.author_id
 		WHERE n.account_id = ? AND `+sceneNoticeShown+` ORDER BY n.id DESC LIMIT 60`, acct)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := []BandNotice{}
+	own := false // a notice about the person's own conversation: checked below
 	for rows.Next() {
 		var n Notice
 		var home, slug, detail string
 		var release int64
-		var following bool
+		var following, gone bool
 		if err := rows.Scan(&n.ID, &n.Kind, &n.At, &n.Read, &n.Event, &n.What, &n.Count, &n.Day, &n.Band, &n.Post, &n.Request, &home, &slug,
-			&n.FollowBand, &n.FollowCard, &release, &detail, &following); err != nil {
+			&n.FollowBand, &n.FollowCard, &release, &detail, &following, &n.Conv, &n.Message, &n.By, &n.Excerpt, &gone); err != nil {
+			rows.Close()
 			return nil, err
 		}
 		n.ID = -n.ID
+		if n.Conv != 0 { // a mention, reply or opening in a Gesprek or a plein
+			if gone {
+				n.Excerpt = ""
+			}
+			if r := []rune(n.Excerpt); len(r) > 120 {
+				n.Excerpt = string(r[:120]) + "…"
+			}
+			own = true
+			out = append(out, BandNotice{Notice: n})
+			continue
+		}
+		n.By, n.Excerpt = "", ""
 		switch n.Kind {
 		case "release", "post": // a band or musician you follow (following.go): the release's page, and Niet meer volgen
 			n.Following, n.Release, n.detail = following, release, detail
@@ -986,6 +1002,7 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 		out = append(out, b)
 	}
 	if err := rows.Err(); err != nil {
+		rows.Close()
 		return nil, err
 	}
 	rows.Close()
@@ -1000,7 +1017,24 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 			n.Page = "/scene/bands/" + strconv.FormatInt(n.FollowBand, 10) + "/r/" + strconv.FormatInt(n.Release, 10)
 		}
 	}
-	return out, nil
+	if !own {
+		return out, nil
+	}
+	// The audience rule, as for every notice: only a conversation the
+	// person can still read (no band needed for a Gesprek).
+	viewer := s.personViewer(ctx, acct)
+	keep := out[:0]
+	for _, b := range out {
+		if b.Conv != 0 {
+			c, err := s.Conv(ctx, viewer, b.Conv)
+			if err != nil {
+				continue
+			}
+			b.ConvTitle = c.Title
+		}
+		keep = append(keep, b)
+	}
+	return keep, nil
 }
 
 // SceneUnread: a person's unread scene notices.

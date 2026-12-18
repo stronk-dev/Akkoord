@@ -434,7 +434,7 @@ func (s *server) postReply(w http.ResponseWriter, r *http.Request, c store.Conv,
 		storeErr(w, err)
 		return
 	}
-	s.pingNotices(r, s.st.NotifyMessage(ctx, m, c, out, nil))
+	s.pingTold(r, s.st.NotifyMessage(ctx, m, c, out, nil))
 	s.postChanged(r, c.Band(), c.ID)
 	writeJSON(w, http.StatusCreated, out)
 }

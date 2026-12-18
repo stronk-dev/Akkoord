@@ -1020,3 +1020,14 @@ internal/store/notices.go        kanaal
 internal/server/push.go          kanaal
 internal/server/tiers.go         kanaal
 test/e2e/kanaal.mjs              SELF
+# ---- Messages without a band (U34, ownership step 3) ----
+internal/store/gesprekken.go    bandclose
+internal/store/messages.go      bandclose notify
+internal/store/conversations.go bandclose
+internal/store/social.go        notify
+internal/store/pleinen.go       notify
+internal/server/gesprekken.go   bandclose
+internal/server/talk.go         bandclose
+web/src/app/conv.ts             bandclose
+web/src/app/tiers.ts            bandclose
+web/src/app/overleg.ts          bandclose

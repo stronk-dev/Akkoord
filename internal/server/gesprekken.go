@@ -10,36 +10,18 @@ import (
 )
 
 // Gesprekken (DESIGN §10.10): 1-on-1 conversations across bands. The
-// conversation endpoints of talk.go serve them; this file adds the list,
-// "Met onze bands verder", and asHat, which makes every conversation and
-// message endpoint act as the person's hat in a 1-on-1 (the member they
-// speak as there), so authorship, reads and notices are the same in every
-// band the person is in.
+// conversation endpoints of talk.go serve them; this file adds the list and
+// "Met onze bands verder". A Gesprek is the person's (store/gesprekken.go):
+// authorship, reads and notices are the account's, so they are the same in
+// every band the person is in, and someone in no band keeps it
+// (tiers.go bandlessGesprek).
 //
 //	GET  /api/gesprekken               my 1-on-1s, newest first (each as a conversation: other, unread, last)
 //	POST /api/gesprekken/{id}/bands    "Met onze bands verder": open (or use) a space between our bands → {space, conv}
 
 func (s *server) gesprekRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/gesprekken", s.auth(s.listGesprekken))
-	mux.Handle("POST /api/gesprekken/{id}/bands", s.auth(s.asHat(s.gesprekBands, false)))
-}
-
-// asHat: on a 1-on-1 (by conversation id, or by message id with byMessage),
-// the request's member becomes the person's hat there. Anything else passes
-// as it is; the store's audience rule still decides.
-func (s *server) asHat(h http.HandlerFunc, byMessage bool) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if id, err := strconv.ParseInt(r.PathValue("id"), 10, 64); err == nil && id > 0 {
-			conv := id
-			if byMessage {
-				conv = s.st.MessageConv(r.Context(), id)
-			}
-			if hat, ok := s.st.DirectHat(r.Context(), conv, member(r).Account); ok {
-				r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, hat))
-			}
-		}
-		h(w, r)
-	}
+	mux.Handle("POST /api/gesprekken/{id}/bands", s.auth(s.gesprekBands))
 }
 
 func (s *server) listGesprekken(w http.ResponseWriter, r *http.Request) {
@@ -51,9 +33,9 @@ func (s *server) listGesprekken(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, cs)
 }
 
-// gesprekBands: either person takes the 1-on-1 to their bands. Spaces are
-// lid and invaller business (403 otherwise); the trust layer applies as for
-// any first contact.
+// gesprekBands: either person takes the 1-on-1 to their bands: the band
+// they have open and one the other plays in. Spaces are lid and invaller
+// business (403 otherwise); the trust layer applies as for any first contact.
 func (s *server) gesprekBands(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -85,7 +67,7 @@ func (s *server) gesprekBands(w http.ResponseWriter, r *http.Request) {
 	}
 	s.pingPair(ctx, p)
 	s.pingConv(r, c)
-	writeJSON(w, http.StatusOK, map[string]any{"space": p.Space, "conv": p.Conv, "mode": p.Mode, "band": m.Workspace.Slug})
+	writeJSON(w, http.StatusOK, map[string]any{"space": p.Space, "conv": p.Conv, "mode": p.Mode})
 }
 
 // pingPair: an accepted first contact went somewhere. A space: its bands

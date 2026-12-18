@@ -7,6 +7,8 @@
 //   - an oud-lid gets their farewell page (/afscheid, lineup.ts), Ik and
 //     their home without a band: Scene → Prikbord and Muzikanten, and
 //     Overleg → Gesprekken (the server's homeRoutes);
+//   - someone in no band at all (geen) keeps Ik and Overleg → Gesprekken
+//     (the server's gesprekRoutes), and the empty home for anything else;
 //   - when my tier changes (live), the page reloads into the new shape.
 import { $, api, app, esc, on, tier, type Me, type Tier } from './core.ts';
 import { onLive } from './live.ts';
@@ -26,7 +28,8 @@ const longDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString(locale(
 export function tierView<V extends string>(v: V): V | 'overleg' | 'agenda' | 'wacht' | 'afscheid' {
   if (!app.me || v === 'beheer' || v === 'aanvragen' || v === 'aanhang' || v === 'over' || v === 'avond' || v === 'bemiddeling') return v; // the account's, not the band's (the server checks)
   const t = tier();
-  if (t === 'wacht' || t === 'geen') return v === 'ik' ? v : 'wacht'; // geen: the empty home (showWait)
+  if (t === 'geen') return v === 'ik' || v === 'overleg' ? v : 'wacht'; // geen: Ik and their own Gesprekken; else the empty home (showWait)
+  if (t === 'wacht') return v === 'ik' ? v : 'wacht';
   if (t === 'oud-lid') return v === 'ik' || v === 'scene' || v === 'overleg' ? v : 'afscheid';
   if (t === 'aanhang') {
     if (v === 'planner' || v === 'repetitie') return 'agenda';

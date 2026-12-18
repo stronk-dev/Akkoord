@@ -39,10 +39,12 @@ const (
 // lastActiveSQL: an account's last sign of use, for an accounts row a. The
 // authored part is one index lookup per member of the account (migration
 // 0104): messages (chat, comments, notes; unix ms), song revisions and
-// recordings it uploaded.
+// recordings it uploaded; and messages written as the person (a Gesprek
+// or a plein, also from no band: author_account, migration 0108).
 const lastActiveSQL = `max(a.created_at, coalesce(a.password_at, 0),
  coalesce((SELECT max(max(x.last_seen_at, coalesce(x.seen, 0))) FROM sessions x WHERE x.account_id=a.id), 0),
  coalesce((SELECT max(k.last_used_at) FROM passkeys k WHERE k.account_id=a.id), 0),
+ coalesce((SELECT max(g.created_at) FROM messages g WHERE g.author_account=a.id), 0)/1000,
  coalesce((SELECT max(max(
    coalesce((SELECT max(g.created_at) FROM messages g WHERE g.author_id=mm.id), 0)/1000,
    coalesce((SELECT max(v.created_at) FROM revisions v WHERE v.author_id=mm.id), 0),

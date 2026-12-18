@@ -432,10 +432,8 @@ func (s *Store) SamenContact(ctx context.Context, e SceneEvent, acct, member int
 		return Pair{}, err
 	}
 	if went.Conv != 0 {
-		if hat, ok := s.DirectHat(ctx, went.Conv, acct); ok {
-			if _, err := s.Conv(ctx, hat, went.Conv); err == nil {
-				return went, nil
-			}
+		if _, err := s.Conv(ctx, Member{Account: acct}, went.Conv); err == nil {
+			return went, nil
 		}
 	}
 	if went.Space != 0 {

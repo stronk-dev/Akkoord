@@ -40,6 +40,8 @@ import (
 //     band: homeMember), so aanhang and a former member keep them. A route
 //     of a conversation or message passes only for the account's own
 //     Gesprek. Someone only waiting gets none of it.
+//   - in no band at all (store.TierNone): Ik (bandlessRoutes), and the
+//     person's own Gesprekken (bandlessGesprekRoutes), which need no band.
 //
 //	POST /api/band/leave                 aanhang: Niet meer volgen; wacht: Verzoek intrekken → {signed_out}
 
@@ -246,9 +248,42 @@ var (
 	lidGate     = gateMux(lidOnly)
 	oudLidGate  = gateMux(personalRoutes, adminRoutes, mediatorRoutes, oudLidRoutes)
 	homeGate    = gateMux(homeRoutes)
-	// An account in no band at all (store.TierNone): only Ik.
+	// An account in no band at all (store.TierNone): only Ik, and its Gesprekken.
 	bandlessGate = gateMux(bandlessRoutes)
+	gesprekGate  = gateMux(bandlessGesprekRoutes)
 )
+
+// bandlessGesprekRoutes: what an account in no band keeps besides Ik (route C,
+// ownership step 3): its Gesprekken, read and written as the person, with
+// the counts behind their dots and the bell (store.TalkCounts and
+// AccountNotices need no band). A conversation or message route passes
+// only for the account's own Gesprek (ownGesprek); reacting is a band
+// member's (the store refuses it).
+var bandlessGesprekRoutes = []string{
+	"GET /api/gesprekken", "GET /api/convs/counts", "GET /api/notices", "POST /api/notices/seen",
+	"GET /api/convs/{id}", "GET /api/convs/{id}/messages", "GET /api/convs/{id}/people", "POST /api/convs/{id}/seen", "POST /api/convs/{id}/messages",
+	"GET /api/messages/{id}", "PUT /api/messages/{id}", "DELETE /api/messages/{id}",
+}
+
+// bandlessGesprek: r is one of bandlessGesprekRoutes, for account acct's own Gesprek.
+func (s *server) bandlessGesprek(r *http.Request, acct int64) bool {
+	_, pat := gesprekGate.Handler(r)
+	return pat != "" && s.ownGesprek(r, pat, acct)
+}
+
+// ownGesprek: a route of pattern pat that names a conversation or message
+// passes only for a Gesprek (1-on-1) of account acct; any other pattern passes.
+func (s *server) ownGesprek(r *http.Request, pat string, acct int64) bool {
+	msg := strings.Contains(pat, "/api/messages/{id}")
+	if !msg && !strings.Contains(pat, "/api/convs/{id}") {
+		return true
+	}
+	conv, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if msg {
+		conv = s.st.MessageConv(r.Context(), conv)
+	}
+	return conv > 0 && s.st.IsDirectOf(r.Context(), conv, acct)
+}
 
 // bandlessRoutes: what an account in no band may call (it stopped
 // following its last band, or withdrew its only request, and stays signed
@@ -278,17 +313,8 @@ var bandlessRoutes = []string{
 // conversation or message route passes only for the account's own Gesprek.
 func (s *server) homeMember(r *http.Request, m store.Member) (store.Member, bool) {
 	_, pat := homeGate.Handler(r)
-	if pat == "" || !s.st.HasHome(r.Context(), m.Account) {
+	if pat == "" || !s.st.HasHome(r.Context(), m.Account) || !s.ownGesprek(r, pat, m.Account) {
 		return m, false
-	}
-	if msg := strings.Contains(pat, "/api/messages/"); msg || strings.Contains(pat, "/api/convs/") {
-		conv, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		if msg {
-			conv = s.st.MessageConv(r.Context(), conv)
-		}
-		if conv <= 0 || !s.st.IsDirectOf(r.Context(), conv, m.Account) {
-			return m, false
-		}
 	}
 	m.Tier, m.Workspace = store.TierHome, store.Workspace{}
 	return m, true

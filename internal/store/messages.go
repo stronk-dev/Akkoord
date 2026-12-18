@@ -33,35 +33,38 @@ type Quote struct {
 // the stored reference ({"kind":"song","id":3}); the server package resolves
 // it for the viewer into CardOut.
 type Message struct {
-	ID         int64           `json:"id"`
-	Conv       int64           `json:"conv"`
-	Song       int64           `json:"song,omitempty"`
-	SongTitle  string          `json:"song_title,omitempty"`
-	Section    string          `json:"section,omitempty"`
-	Event      int64           `json:"event,omitempty"`
-	EventDay   string          `json:"event_day,omitempty"`
-	Item       string          `json:"item,omitempty"`
-	Author     int64           `json:"author"`
-	AuthorName string          `json:"author_name"`
-	Band       string          `json:"band,omitempty"` // the author's band, in a space
-	BandID     int64           `json:"band_id,omitempty"`
-	Body       string          `json:"body"`
-	Card       json.RawMessage `json:"-"`
-	CardOut    any             `json:"card,omitempty"`
-	Parent     int64           `json:"parent,omitempty"`
-	Quote      *Quote          `json:"quote,omitempty"`
-	Replies    int             `json:"replies,omitempty"`
-	At         *float64        `json:"at,omitempty"`
-	End        *float64        `json:"end,omitempty"`
-	Deleted    bool            `json:"deleted,omitempty"`
-	Hidden     bool            `json:"hidden,omitempty"`  // hidden by a moderator: after a report (trust.go) or by a plein's moderator (pleinen.go)
-	Moderated  bool            `json:"moderated,omitempty"` // Hidden by beheer after a report: nobody sees the body
-	Blocked    bool            `json:"blocked,omitempty"`   // its author is a member the viewer blocked
-	Reactions  []Reaction      `json:"reactions,omitempty"`
-	Promoted   int64           `json:"promoted,omitempty"` // revision id
-	CreatedAt  int64           `json:"created_at"`         // unix ms
-	EditedAt   int64           `json:"edited_at,omitempty"`
-	UpdatedAt  int64           `json:"updated_at"`
+	ID         int64  `json:"id"`
+	Conv       int64  `json:"conv"`
+	Song       int64  `json:"song,omitempty"`
+	SongTitle  string `json:"song_title,omitempty"`
+	Section    string `json:"section,omitempty"`
+	Event      int64  `json:"event,omitempty"`
+	EventDay   string `json:"event_day,omitempty"`
+	Item       string `json:"item,omitempty"`
+	Author     int64  `json:"author"`
+	AuthorName string `json:"author_name"`
+	// Mine: the viewer wrote it (the same person, whatever band they wrote
+	// from, or none: a Gesprek is the person's, not a band's).
+	Mine      bool            `json:"mine"`
+	Band      string          `json:"band,omitempty"` // the author's band, in a space
+	BandID    int64           `json:"band_id,omitempty"`
+	Body      string          `json:"body"`
+	Card      json.RawMessage `json:"-"`
+	CardOut   any             `json:"card,omitempty"`
+	Parent    int64           `json:"parent,omitempty"`
+	Quote     *Quote          `json:"quote,omitempty"`
+	Replies   int             `json:"replies,omitempty"`
+	At        *float64        `json:"at,omitempty"`
+	End       *float64        `json:"end,omitempty"`
+	Deleted   bool            `json:"deleted,omitempty"`
+	Hidden    bool            `json:"hidden,omitempty"`    // hidden by a moderator: after a report (trust.go) or by a plein's moderator (pleinen.go)
+	Moderated bool            `json:"moderated,omitempty"` // Hidden by beheer after a report: nobody sees the body
+	Blocked   bool            `json:"blocked,omitempty"`   // its author is a member the viewer blocked
+	Reactions []Reaction      `json:"reactions,omitempty"`
+	Promoted  int64           `json:"promoted,omitempty"` // revision id
+	CreatedAt int64           `json:"created_at"`         // unix ms
+	EditedAt  int64           `json:"edited_at,omitempty"`
+	UpdatedAt int64           `json:"updated_at"`
 	// Pleinen (pleinen.go): posted as the band (lid only; then the author
 	// is only sent to the author), or hidden by a moderator (others get no
 	// body; the author sees it with the reason).
@@ -79,42 +82,46 @@ type Comment = Message
 // messages loads messages for viewer m. where uses the aliases m (message) and v (conversation).
 func (s *Store) messages(ctx context.Context, viewer Member, where string, args ...any) ([]Message, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.conversation_id, coalesce(v.song_id, 0), coalesce(sg.title, ''), m.section, coalesce(m.event_id, 0), coalesce(e.day, ''),
-		m.item, coalesce(m.author_id, 0), coalesce(am.display_name, ''), m.workspace_id, coalesce(w.name, ''),
+		m.item, coalesce(m.author_id, 0), coalesce(am.display_name, nullif(m.author_label, ''), ''), coalesce(m.workspace_id, am.workspace_id, 0), coalesce(w.name, ''),
 		CASE WHEN EXISTS(SELECT 1 FROM direct_pairs dp WHERE dp.conversation_id = v.id) THEN 'direct' ELSE v.scope END, m.body, m.card_json,
 		coalesce(m.parent_id, 0), m.at, m.at_end, m.deleted, coalesce(m.promoted_rev, 0), m.created_at, coalesce(m.edited_at, 0), m.updated_at,
-		coalesce(pm.display_name, ''), CASE WHEN p.mod_hidden THEN '' ELSE coalesce(p.body, '') END, coalesce(p.deleted, 0), p.id IS NOT NULL,
+		coalesce(pm.display_name, nullif(p.author_label, ''), ''), CASE WHEN p.mod_hidden THEN '' ELSE coalesce(p.body, '') END, coalesce(p.deleted, 0), p.id IS NOT NULL,
 		(SELECT count(*) FROM messages r WHERE r.parent_id = m.id AND r.deleted = 0), m.mod_hidden,
 		m.as_band, m.hidden_at IS NOT NULL, m.hidden_reason, coalesce(p.as_band, 0), p.hidden_at IS NOT NULL, coalesce(pw.name, ''),
-		coalesce(am.tier, '')
+		coalesce(am.tier, ''), coalesce(m.author_account, 0)
 		FROM messages m JOIN conversations v ON v.id = m.conversation_id LEFT JOIN songs sg ON sg.id = v.song_id
-		LEFT JOIN events e ON e.id = m.event_id LEFT JOIN members am ON am.id = m.author_id LEFT JOIN workspaces w ON w.id = m.workspace_id
+		LEFT JOIN events e ON e.id = m.event_id LEFT JOIN members am ON am.id = m.author_id LEFT JOIN workspaces w ON w.id = coalesce(m.workspace_id, am.workspace_id)
 		LEFT JOIN messages p ON p.id = m.parent_id LEFT JOIN members pm ON pm.id = p.author_id LEFT JOIN workspaces pw ON pw.id = p.workspace_id
 		WHERE `+where+` ORDER BY m.id`, args...)
 	if err != nil {
 		return nil, err
 	}
 	out := []Message{}
-	blocked := s.BlockedMembers(ctx, viewer.Account)
+	me := s.accountOf(ctx, viewer)
+	blocked := s.BlockedMembers(ctx, me)
+	pairs := map[int64]directRow{} // a Gesprek: who wrote is the person, named as the pair knows them
 	for rows.Next() {
 		var c Message
 		var scope, card, qa, qb string
 		var at, end sql.NullFloat64
 		var qdel, hasParent, qBand, qHidden, modHidden, plHidden bool
 		var qBandName, authorTier string
+		var authorAcct int64
 		if err := rows.Scan(&c.ID, &c.Conv, &c.Song, &c.SongTitle, &c.Section, &c.Event, &c.EventDay, &c.Item, &c.Author, &c.AuthorName, &c.BandID, &c.Band, &scope,
 			&c.Body, &card, &c.Parent, &at, &end, &c.Deleted, &c.Promoted, &c.CreatedAt, &c.EditedAt, &c.UpdatedAt, &qa, &qb, &qdel, &hasParent, &c.Replies, &modHidden,
-			&c.AsBand, &plHidden, &c.HiddenReason, &qBand, &qHidden, &qBandName, &authorTier); err != nil {
+			&c.AsBand, &plHidden, &c.HiddenReason, &qBand, &qHidden, &qBandName, &authorTier, &authorAcct); err != nil {
 			rows.Close()
 			return nil, err
 		}
+		c.Mine = me != 0 && authorAcct == me
 		if c.AsBand {
 			c.AuthorName = c.Band // "De Wolven": which member wrote it is the band's business
-			if c.Author != viewer.ID {
+			if !c.Mine {
 				c.Author = 0
 			}
 		}
 		c.Hidden, c.Moderated = modHidden || plHidden, modHidden
-		if plHidden && c.Author != viewer.ID {
+		if plHidden && !c.Mine {
 			c.Body, card, c.HiddenReason = "", "", "" // hidden by a plein's moderator: the author alone sees what and why
 		}
 		if qBand {
@@ -133,8 +140,27 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
 		case scope != ScopeSpace: // a 1-on-1 too: its header names the other, nothing names a band of theirs
 			c.Band, c.BandID = "", 0
 		}
+		if scope == ScopeDirect && authorAcct != 0 {
+			// Written from any band (or none): the person's side of the pair,
+			// so no member of another band of theirs shows.
+			d, ok := pairs[c.Conv]
+			if !ok {
+				d, _ = s.directByConv(ctx, c.Conv)
+				pairs[c.Conv] = d
+			}
+			if hat, _, _, _, ok := d.side(authorAcct); ok {
+				label := d.aLabel
+				if authorAcct == d.bAcct {
+					label = d.bLabel
+				}
+				c.Author = hat
+				if name, _, _ := strings.Cut(label, " · "); name != "" {
+					c.AuthorName = name
+				}
+			}
+		}
 		// Hidden by a moderator, or by the viewer's own block: a stub.
-		c.Blocked = blocked[c.Author] && !c.Deleted
+		c.Blocked = c.Author != 0 && blocked[c.Author] && !c.Deleted
 		if modHidden || c.Blocked { // after a report the author gets a statement of reasons instead
 			c.Body, card = "", ""
 		}
@@ -173,7 +199,8 @@ func (s *Store) addReactions(ctx context.Context, viewer Member, ms []Message) e
 		idx[m.ID] = i
 		ph[i], args[i] = "?", m.ID
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT r.message_id, r.reaction, r.member_id, coalesce(mm.display_name, '') FROM message_reactions r
+	me := s.accountOf(ctx, viewer)
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.message_id, r.reaction, r.member_id, coalesce(r.account_id, 0), coalesce(mm.display_name, '') FROM message_reactions r
 		LEFT JOIN members mm ON mm.id = r.member_id WHERE r.message_id IN (`+strings.Join(ph, ",")+`) ORDER BY r.at, r.member_id`, args...)
 	if err != nil {
 		return err
@@ -181,9 +208,9 @@ func (s *Store) addReactions(ctx context.Context, viewer Member, ms []Message) e
 	defer rows.Close()
 	seen := map[string]bool{}
 	for rows.Next() {
-		var id, who int64
+		var id, who, acct int64
 		var key, name string
-		if err := rows.Scan(&id, &key, &who, &name); err != nil {
+		if err := rows.Scan(&id, &key, &who, &acct, &name); err != nil {
 			return err
 		}
 		if e, ok := LegacyReactions[key]; ok {
@@ -206,7 +233,7 @@ func (s *Store) addReactions(ctx context.Context, viewer Member, ms []Message) e
 			j = len(m.Reactions) - 1
 		}
 		m.Reactions[j].Who = append(m.Reactions[j].Who, name)
-		if who == viewer.ID {
+		if who == viewer.ID && viewer.ID != 0 || acct != 0 && acct == me {
 			m.Reactions[j].Mine = true
 		}
 
@@ -396,8 +423,23 @@ func (s *Store) AddMessage(ctx context.Context, m Member, c Message) (Message, e
 	if c.End != nil {
 		endv = *c.End
 	}
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO messages(conversation_id, workspace_id, author_id, parent_id, body, card_json, at, at_end, section, event_id, item, created_at, updated_at, as_band)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, c.Conv, m.Workspace.ID, m.ID, nullable(c.Parent), c.Body, string(c.Card), atv, endv, c.Section, nullable(c.Event), c.Item, at, at, c.AsBand && (conv.Scope == ScopePlein || conv.Scope == ScopeKanaal))
+	asBand := c.AsBand && (conv.Scope == ScopePlein || conv.Scope == ScopeKanaal)
+	// The band context: a band's own conversation, a space, a post as the
+	// band and anything with a card (band material). A Gesprek and a
+	// person's own plein post have none (route C): they stay the person's
+	// when the band they wrote from goes, and need no band to be written.
+	// A channel post and its replies always keep the band written from.
+	var ws any = nullable(m.Workspace.ID)
+	if personScope(conv.Scope) && !asBand && len(c.Card) == 0 {
+		ws = nil
+	}
+	acct := s.accountOf(ctx, m)
+	label := m.DisplayName
+	if label == "" && conv.Scope == ScopeDirect {
+		label = s.directName(ctx, conv.ID, acct)
+	}
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO messages(conversation_id, workspace_id, author_id, author_account, author_label, parent_id, body, card_json, at, at_end, section, event_id, item, created_at, updated_at, as_band)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, c.Conv, ws, nullable(m.ID), nullable(acct), label, nullable(c.Parent), c.Body, string(c.Card), atv, endv, c.Section, nullable(c.Event), c.Item, at, at, asBand)
 	if err != nil {
 		return Message{}, err
 	}
@@ -423,7 +465,7 @@ func (s *Store) own(ctx context.Context, m Member, id int64) (Message, error) {
 	if err != nil {
 		return c, err
 	}
-	if c.Author != m.ID || c.Deleted {
+	if !c.Mine || c.Deleted {
 		if c.Deleted {
 			return c, ErrNotFound
 		}
@@ -462,6 +504,7 @@ func (s *Store) DeleteMessage(ctx context.Context, m Member, id int64) (Message,
 	}
 	s.DB.ExecContext(ctx, `DELETE FROM message_reactions WHERE message_id = ?`, id)
 	s.DB.ExecContext(ctx, `DELETE FROM notices WHERE message_id = ?`, id)
+	s.DB.ExecContext(ctx, `DELETE FROM scene_notices WHERE message_id = ?`, id)
 	// A reply that goes makes its parent go too when that was deleted and has no replies left.
 	if c.Parent != 0 {
 		s.DB.ExecContext(ctx, `UPDATE messages SET updated_at = ? WHERE id = ? AND deleted = 1`, at, c.Parent)
@@ -484,9 +527,14 @@ func (s *Store) React(ctx context.Context, m Member, id int64, key string, on bo
 	if c.Deleted {
 		return c, ErrNotFound
 	}
+	if m.ID == 0 {
+		return c, ErrForbidden // a reaction is a band member's (someone in no band reads and writes only)
+	}
 	at := nowMS()
-	if on {
-		_, err = s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO message_reactions(message_id, member_id, reaction, at) VALUES (?,?,?,?)`, id, m.ID, key, at)
+	acct := s.accountOf(ctx, m)
+	if on { // once per person, whichever band they react from
+		_, err = s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO message_reactions(message_id, member_id, account_id, reaction, at)
+			SELECT ?1, ?2, ?3, ?4, ?5 WHERE NOT EXISTS (SELECT 1 FROM message_reactions WHERE message_id = ?1 AND reaction = ?4 AND account_id = ?3)`, id, m.ID, nullable(acct), key, at)
 	} else {
 		old := key
 		for k, e := range LegacyReactions {
@@ -494,7 +542,7 @@ func (s *Store) React(ctx context.Context, m Member, id int64, key string, on bo
 				old = k
 			}
 		}
-		_, err = s.DB.ExecContext(ctx, `DELETE FROM message_reactions WHERE message_id = ? AND member_id = ? AND reaction IN (?, ?)`, id, m.ID, key, old)
+		_, err = s.DB.ExecContext(ctx, `DELETE FROM message_reactions WHERE message_id = ? AND (member_id = ? OR account_id = ?) AND reaction IN (?, ?)`, id, m.ID, acct, key, old)
 	}
 	if err != nil {
 		return c, err

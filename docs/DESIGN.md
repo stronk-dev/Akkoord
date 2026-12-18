@@ -1455,8 +1455,10 @@ home: `SessionMemberBand` answers `ErrNoMembership` (a member with only the
 account and tier `geen`), `auth` lets only `bandlessRoutes` through (who am
 I, sign-in and devices, the recovery code, linking accounts, settings with
 e-mail, notifications and Spotify, Probleem melden, export, deleting the
-account; 403 for the rest; the header has no search or bell) and `/api/me` carries no band. The app shows Ik and a page that says
-how to get back: an invite link from a lid, or *Aanhang worden* on a band's
+account), and the person's own Gesprekken with their counts and the bell
+(`bandlessGesprekRoutes`, §10.10); 403 for the rest; the header has no search, and
+`/api/me` carries no band. The app shows Ik, Overleg with only the
+Gesprekken, and a page that says how to get back: an invite link from a lid, or *Aanhang worden* on a band's
 public page. An invite or a page request joins the same account. A lid
 removing someone's last membership still signs them out.
 
@@ -2162,20 +2164,29 @@ bands**. One chooser (`web/src/app/gesprek.ts`), one line per option.
 **Model (migration 0055).** A Gesprek is a channel with scope `direct`,
 stored the plein way: a `spaces` row with no `space_bands`, read as its own
 scope. `direct_pairs` has one row per account pair (`a_account < b_account`,
-unique): the conversation, each side's *hat* member (the member they act as:
-authorship, reads and notices hang on it, so unread and mentions are the
-same in every band) and each side's label "Naam · Band" as it was when it
-opened (the other person's other bands never show). If a hat member leaves
-its band, `DirectHat` moves that person to another live member of theirs and
-copies the read mark. `band_space` remembers the space of "Met onze bands
-verder".
+unique): the conversation, each side's member they met as and each side's
+label "Naam · Band" as it was when it opened (the other person's other bands
+never show). `band_space` remembers the space of "Met onze bands verder".
+
+**The person's, not a band's (ownership step 3, migration 0116; route C).**
+Authorship, reads and notices of a Gesprek and of a plein are the
+account's: a message carries `author_account` and `author_label` (the name
+it was written under) and no band (`messages.workspace_id` NULL; a message
+with a card always has a band, a trigger refuses otherwise), read marks
+are `account_reads`, and mentions, replies and the `dm` notice are
+account notices (`scene_notices` with a conversation and message, in the
+same bell list as the band's). So unread and mentions are the same in every
+band, the message says `mine` for its writer from any band, and posting from
+another band still shows "Kees" of the pair. Someone in **no band at all**
+keeps their Gesprekken: the server lets an account without a membership reach
+`GET /api/gesprekken`, the counts, the bell and the conversation and message
+routes of its own Gesprekken (`bandlessGesprekRoutes`, `ownGesprek`); reacting needs a
+band membership (403). A Gesprek ends for the other only when the account is
+deleted.
 
 - **Who reads:** exactly the two accounts (`CanSeeConversation`), in every
-  band they are in (any tier but a member still waiting). The server swaps the request's member
-  for the hat on every `/api/convs/{id}…` and `/api/messages/{id}…` route
-  (`asHat`), so posting from another band is still "Kees · Kraaien".
-  Messages of a Gesprek carry no band. Search and the band's lists never
-  hold it; bandmates get 404.
+  band they are in (any tier but a member still waiting) and from no band.
+  Search and the band's lists never hold it; bandmates get 404.
 - **Side list:** Overleg → *Gesprekken* (`GET /api/gesprekken`), "Naam ·
   Band" of the other, newest first, an unread dot (`counts.directs`), also
   for aanhang members who have one. Rename, archive and delete: 403.
@@ -2186,7 +2197,8 @@ verder".
   share link pasted as text is the way to show a song (and a link needs
   the account off probation, as in spaces). No `at`/`end`.
 - **Met onze bands verder** (`POST /api/gesprekken/{id}/bands`, lid or
-  invaller): opens (or reuses) the space between the two hats' bands via
+  invaller): opens (or reuses) the space between the bands the two met in
+  (or, when one left it, a band they play in as lid or invaller) via
   `openPair(…, bands)`, posts a short system note in the Gesprek, and links
   to it from then on. The Gesprek stays theirs.
 - **Blocks:** the blocker no longer sees it (list, 404); the other keeps it
@@ -2832,9 +2844,9 @@ column and fails on any row left, and on any recording or media file.
 |---|---|
 | lids and invallers | their account; the band is gone from their list. With no other band they stay signed in with an empty home (§10.2). Their own data (private recordings included) they download beforehand under Ik → Account |
 | aanhang | the band is gone from their list |
-| other bands in a shared space | the space stays; the closing band's lines and the items it shared go |
+| other bands in a shared space | the space stays; the items the closing band shared and its notes as the band go. Its members' lines stay under the writer's name, without the band (route C, choice 4) |
 | other bands' copies of a song | stay theirs |
-| Gesprekken and own plein posts | move to the author's other band; someone in no other band loses them. Only these move: lines in a shared space or the band's own channels go |
+| Gesprekken and own plein posts | stay the person's, also for someone in no other band, who still reads and writes their Gesprekken (§10.10). The band's own channels go |
 | person blocks on its members | stay: a block holds for the account (`blocked_member` becomes NULL; Ik → Privacy lists it under the name it was made with and lifts it by its id) |
 | contact requests | an open one from a member goes on from their other band; one from someone in no other band, or to a member of the band, goes |
 | RSVPs and *samen spelen* pairs of its members | go |

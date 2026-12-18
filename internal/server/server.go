@@ -575,10 +575,11 @@ func (s *server) auth(h http.HandlerFunc) http.Handler {
 			return
 		}
 		m, refreshed, err := s.st.SessionMemberBand(r.Context(), c.Value, deviceLabel(r.UserAgent()), bandOf(r))
-		// Signed in, but in no band at all (tiers.go bandlessRoutes): Ik only.
+		// Signed in, but in no band at all (tiers.go bandlessRoutes): Ik,
+		// and the person's own Gesprekken (bandlessGesprekRoutes).
 		bandless := errors.Is(err, store.ErrNoMembership)
 		if bandless {
-			if !gateHas(bandlessGate, r) {
+			if !gateHas(bandlessGate, r) && !s.bandlessGesprek(r, m.Account) {
 				writeJSON(w, http.StatusForbidden, map[string]any{"error": "not in a band", "tier": store.TierNone})
 				return
 			}

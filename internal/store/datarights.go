@@ -167,7 +167,7 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	// 1-on-1s across bands (gesprekken.go): each conversation is the
 	// person's own, so it comes whole: with whom, and every message in it.
 	q("gesprekken", `SELECT d.conversation_id AS gesprek, CASE WHEN d.a_account = ?1 THEN d.b_label ELSE d.a_label END AS met, d.created_at AS begonnen,
-		m.created_at, CASE WHEN m.author_account = ?1 THEN 'ik' ELSE coalesce(am.display_name, '') END AS van, m.body, m.edited_at
+		m.created_at, CASE WHEN m.author_account = ?1 THEN 'ik' ELSE coalesce(am.display_name, nullif(m.author_label, ''), '') END AS van, m.body, m.edited_at
 		FROM direct_pairs d JOIN messages m ON m.conversation_id = d.conversation_id LEFT JOIN members am ON am.id = m.author_id
 		WHERE (d.a_account = ?1 OR d.b_account = ?1) AND m.deleted = 0 ORDER BY d.conversation_id, m.id`, acct)
 	q("availability", `SELECT w.name AS band, a.day, a.part, a.answer, a.updated_at FROM availability a JOIN workspaces w ON w.id = a.workspace_id

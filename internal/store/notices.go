@@ -84,6 +84,33 @@ func (s *Store) addNotice(ctx context.Context, member int64, kind string, by int
 	}
 }
 
+// addAccountNotice: a notice about a person's own conversation (a Gesprek or
+// a plein) for account acct, in their account's bell (scene_notices): the
+// same in every band, and also without one. kind: mention | reply | dm.
+// Nothing when acct muted the conversation.
+func (s *Store) addAccountNotice(ctx context.Context, acct int64, kind string, conv, msg int64) bool {
+	if acct == 0 {
+		return false
+	}
+	var muted bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM account_reads WHERE conversation_id = ? AND account_id = ? AND muted = 1)`, conv, acct).Scan(&muted); err != nil || muted {
+		return false
+	}
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO scene_notices(account_id, kind, conversation_id, message_id, created_at) VALUES (?,?,?,?,?)`,
+		acct, kind, conv, nullable(msg), nowMS()); err != nil {
+		return false
+	}
+	s.noticed(acct, 0, 0)
+	return true
+}
+
+// Told is who got a notice: band members, and people (accounts) for the
+// notices of their own conversations. The server pings both live.
+type Told struct {
+	Members  []int64
+	Accounts []int64
+}
+
 // notifyWorkspace notifies every active lid and invaller of band ws (spaces
 // and connections between bands are not aanhang's business).
 func (s *Store) notifyWorkspace(ctx context.Context, ws int64, kind string, by int64, refs map[string]int64) {
@@ -119,22 +146,18 @@ func (s *Store) notifyBands(ctx context.Context, space int64, m Member, kind str
 // NotifyMessage records the notices a new message causes: mentions of people
 // who can read it, a reply to someone else's message, and in a space a shared
 // card for the other bands. Returns who got one (for live pings).
-func (s *Store) NotifyMessage(ctx context.Context, m Member, c Conv, msg Message, people []Person) []int64 {
+func (s *Store) NotifyMessage(ctx context.Context, m Member, c Conv, msg Message, people []Person) Told {
 	if c.Scope == ScopeKanaal {
-		return s.notifyChannelReply(ctx, m, c, msg) // posts.go
+		return Told{Members: s.notifyChannelReply(ctx, m, c, msg)} // posts.go
+	}
+	if c.Scope == ScopeDirect {
+		return s.notifyDirect(ctx, m, c, msg)
 	}
 	refs := map[string]int64{"conversation_id": c.ID, "message_id": msg.ID}
 	if c.Space != 0 {
 		refs["space_id"] = c.Space
 	}
 	done := map[int64]bool{m.ID: true}
-	if c.Scope == ScopeDirect { // a 1-on-1: someone who blocked the writer no longer has it (gesprekken.go)
-		for _, p := range people {
-			if a := s.MemberAccount(ctx, p.ID); a != 0 && s.BlockedBy(ctx, a, m.Account) {
-				done[p.ID] = true
-			}
-		}
-	}
 	var out []int64
 	for _, id := range Mentions(msg.Body, people) {
 		if !done[id] {
@@ -189,7 +212,32 @@ func (s *Store) NotifyMessage(ctx context.Context, m Member, c Conv, msg Message
 			}
 		}
 	}
-	return out
+	return Told{Members: out}
+}
+
+// notifyDirect: a message in a Gesprek reaches the other person's bell
+// when it mentions them or answers their message (not when they blocked
+// the writer: then they no longer have it).
+func (s *Store) notifyDirect(ctx context.Context, m Member, c Conv, msg Message) Told {
+	me := s.accountOf(ctx, m)
+	other := c.DirectOther(me)
+	if other == 0 || s.BlockedBy(ctx, other, me) {
+		return Told{}
+	}
+	kind := ""
+	if Mentions(msg.Body, []Person{{ID: other, Name: s.directName(ctx, c.ID, other)}}) != nil {
+		kind = "mention"
+	} else if msg.Parent != 0 {
+		var author sql.NullInt64
+		s.DB.QueryRowContext(ctx, `SELECT author_account FROM messages WHERE id = ?`, msg.Parent).Scan(&author)
+		if author.Int64 == other {
+			kind = "reply"
+		}
+	}
+	if kind == "" || !s.addAccountNotice(ctx, other, kind, c.ID, msg.ID) {
+		return Told{}
+	}
+	return Told{Accounts: []int64{other}}
 }
 
 // Notices lists m's newest notices (at most 60), dropping any whose
@@ -365,8 +413,12 @@ func (s *Store) SeenNotices(ctx context.Context, m Member, ids []int64) error {
 	return nil
 }
 
-// SeenConvNotices marks m's notices about a conversation read (opening it reads them).
+// SeenConvNotices marks m's notices about a conversation read (opening it
+// reads them), the person's own (a Gesprek, a plein) included.
 func (s *Store) SeenConvNotices(ctx context.Context, m Member, conv int64) error {
+	if _, err := s.DB.ExecContext(ctx, `UPDATE scene_notices SET read_at = ? WHERE account_id = ? AND conversation_id = ? AND read_at IS NULL`, nowMS(), s.accountOf(ctx, m), conv); err != nil {
+		return err
+	}
 	_, err := s.DB.ExecContext(ctx, `UPDATE notices SET read_at = ? WHERE member_id = ? AND conversation_id = ? AND read_at IS NULL`, nowMS(), m.ID, conv)
 	return err
 }

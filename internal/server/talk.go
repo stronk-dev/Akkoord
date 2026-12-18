@@ -25,23 +25,23 @@ func (s *server) talkRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.Handle("GET /api/convs/counts", s.auth(s.talkCounts))
 	mux.Handle("POST /api/convs", s.auth(s.createConv))
 	mux.Handle("POST /api/recordings/{id}/conv", s.auth(s.recordingConv))
-	mux.Handle("GET /api/convs/{id}", s.auth(s.asHat(s.getConv, false)))
-	mux.Handle("GET /api/convs/{id}/messages", s.auth(s.asHat(s.listMessages, false)))
-	mux.Handle("GET /api/convs/{id}/people", s.auth(s.asHat(s.convPeople, false)))
-	mux.Handle("PUT /api/convs/{id}", s.auth(s.asHat(s.renameConv, false)))
-	mux.Handle("PUT /api/convs/{id}/archived", s.auth(s.asHat(s.archiveConv, false)))
-	mux.Handle("DELETE /api/convs/{id}", s.auth(s.asHat(s.deleteConv, false)))
-	mux.Handle("POST /api/convs/{id}/seen", s.auth(s.asHat(s.seenConv, false)))
+	mux.Handle("GET /api/convs/{id}", s.auth(s.getConv))
+	mux.Handle("GET /api/convs/{id}/messages", s.auth(s.listMessages))
+	mux.Handle("GET /api/convs/{id}/people", s.auth(s.convPeople))
+	mux.Handle("PUT /api/convs/{id}", s.auth(s.renameConv))
+	mux.Handle("PUT /api/convs/{id}/archived", s.auth(s.archiveConv))
+	mux.Handle("DELETE /api/convs/{id}", s.auth(s.deleteConv))
+	mux.Handle("POST /api/convs/{id}/seen", s.auth(s.seenConv))
 	mux.Handle("POST /api/convs/seen", s.auth(s.seenAllConvs))
-	mux.Handle("POST /api/convs/{id}/messages", s.auth(s.asHat(s.postMessage, false)))
-	mux.Handle("POST /api/convs/{id}/vote", s.auth(s.asHat(s.vote, false)))
-	mux.Handle("POST /api/convs/{id}/apply", s.auth(s.asHat(s.applyProposal, false)))
-	mux.Handle("POST /api/convs/{id}/close", s.auth(s.asHat(s.closeProposal, false)))
-	mux.Handle("GET /api/messages/{id}", s.auth(s.asHat(s.getMessage, true)))
-	mux.Handle("PUT /api/messages/{id}", s.auth(s.asHat(s.editMessage, true)))
-	mux.Handle("DELETE /api/messages/{id}", s.auth(s.asHat(s.deleteMessage, true)))
-	mux.Handle("POST /api/messages/{id}/reactions", s.auth(s.asHat(s.react, true)))
-	mux.Handle("POST /api/messages/{id}/promoted", s.auth(s.asHat(s.promoted, true)))
+	mux.Handle("POST /api/convs/{id}/messages", s.auth(s.postMessage))
+	mux.Handle("POST /api/convs/{id}/vote", s.auth(s.vote))
+	mux.Handle("POST /api/convs/{id}/apply", s.auth(s.applyProposal))
+	mux.Handle("POST /api/convs/{id}/close", s.auth(s.closeProposal))
+	mux.Handle("GET /api/messages/{id}", s.auth(s.getMessage))
+	mux.Handle("PUT /api/messages/{id}", s.auth(s.editMessage))
+	mux.Handle("DELETE /api/messages/{id}", s.auth(s.deleteMessage))
+	mux.Handle("POST /api/messages/{id}/reactions", s.auth(s.react))
+	mux.Handle("POST /api/messages/{id}/promoted", s.auth(s.promoted))
 	mux.Handle("GET /api/reminders", s.auth(s.reminderSettings))
 	mux.Handle("PUT /api/reminders", s.auth(s.reminderSettings))
 	mux.Handle("POST /api/reminders", s.auth(s.remind))
@@ -89,6 +89,15 @@ func (s *server) pingConv(r *http.Request, c store.Conv) {
 func (s *server) pingNotices(r *http.Request, ids []int64) {
 	if len(ids) > 0 {
 		s.hub.publishMembers(ids, liveEvent{Type: "changed", Topic: "notices", Client: clientID(r)})
+	}
+}
+
+// pingTold tells who got a notice (members, and people for the notices of
+// their own conversations) that their notice list changed.
+func (s *server) pingTold(r *http.Request, t store.Told) {
+	s.pingNotices(r, t.Members)
+	for _, a := range t.Accounts {
+		s.hub.publishAccount(a, liveEvent{Type: "changed", Topic: "notices", Client: clientID(r)})
 	}
 }
 
@@ -303,7 +312,11 @@ func (s *server) createConv(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) allowPost(w http.ResponseWriter, m store.Member) bool {
-	if s.posts.allow(m.ID) {
+	key := m.ID
+	if key == 0 { // someone in no band (their Gesprek): by account
+		key = -m.Account
+	}
+	if s.posts.allow(key) {
 		return true
 	}
 	w.Header().Set("Retry-After", "5")
@@ -540,7 +553,7 @@ func (s *server) seenAllConvs(w http.ResponseWriter, r *http.Request) {
 		}
 		s.st.SeenConvNotices(r.Context(), m, id)
 	}
-	// The person's 1-on-1s too, each as its hat (gesprekken.go).
+	// The person's 1-on-1s too (gesprekken.go).
 	ds, err := s.st.Directs(r.Context(), m)
 	if err != nil {
 		serverErr(w, err)
@@ -550,10 +563,8 @@ func (s *server) seenAllConvs(w http.ResponseWriter, r *http.Request) {
 		if c.Unread == 0 {
 			continue
 		}
-		if hat, ok := s.st.DirectHat(r.Context(), c.ID, m.Account); ok {
-			s.st.MarkRead(r.Context(), hat, c.ID)
-			s.st.SeenConvNotices(r.Context(), hat, c.ID)
-		}
+		s.st.MarkRead(r.Context(), m, c.ID)
+		s.st.SeenConvNotices(r.Context(), m, c.ID)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -699,7 +710,7 @@ func (s *server) postMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	people, _ := s.st.People(r.Context(), m, c)
-	s.pingNotices(r, s.st.NotifyMessage(r.Context(), m, c, out, people))
+	s.pingTold(r, s.st.NotifyMessage(r.Context(), m, c, out, people))
 	s.pingConv(r, c)
 	ms := []store.Message{out}
 	s.cards(r, c, ms)

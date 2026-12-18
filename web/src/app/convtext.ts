@@ -189,16 +189,16 @@ export function dayLabel(ms: number, now = Date.now()): string {
 
 /** Does m continue prev's group (same author, same day, within 5 minutes,
  *  not a reply, neither deleted)? Grouped messages hide avatar and name. */
-export function continues(prev: { author: number; created_at: number; deleted?: boolean } | undefined, m: { author: number; created_at: number; parent?: number; deleted?: boolean }): boolean {
-  return !!prev && !prev.deleted && !m.deleted && !m.parent && prev.author === m.author
+export function continues(prev: { author: number; created_at: number; deleted?: boolean; mine?: boolean } | undefined, m: { author: number; created_at: number; parent?: number; deleted?: boolean; mine?: boolean }): boolean {
+  return !!prev && !prev.deleted && !m.deleted && !m.parent && prev.author === m.author && !!prev.mine === !!m.mine
     && m.created_at - prev.created_at < 5 * 60e3 && dayKey(prev.created_at) === dayKey(m.created_at);
 }
 
 /** Index of the first message after readAt by someone else (the "Nieuw"
- *  line goes above it), or -1. */
-export function firstUnread(list: { author: number; created_at: number }[], readAt: number, me: number): number {
+ *  line goes above it), or -1. mine, when given, decides who wrote it. */
+export function firstUnread(list: { author: number; created_at: number; mine?: boolean }[], readAt: number, me: number): number {
   if (!readAt) return -1;
-  return list.findIndex(m => m.created_at > readAt && m.author !== me);
+  return list.findIndex(m => m.created_at > readAt && !(m.mine ?? m.author === me));
 }
 
 /** The "@…" being typed before the caret, for autocomplete; null when none. */
