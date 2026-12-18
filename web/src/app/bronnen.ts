@@ -6,7 +6,7 @@
 import { api, esc, inspector, load, store, undoToast } from './core.ts';
 import { icon } from './icons.ts';
 import { discover, progressionBody } from './songfind.ts';
-import { chartParts, creditParts, keyCheck, matchText, partLabel, placeProgression } from '../song/progression.ts';
+import { chartParts, creditParts, keyCheck, matchText, partLabel, placeLoop, placeProgression } from '../song/progression.ts';
 import { fmtClock, linkParts, parseSong, type Song } from '../song/parse.ts';
 import { mediaOf } from '../song/media.ts';
 import { coverURL, deezerID, deezerURL, isrcOf, mbidOf, noLookup, safeURL, trackURL, type Hit, type Progression } from '../song/discovery.ts';
@@ -87,6 +87,8 @@ interface SheetOptions {
   pick: (p: Picked) => void | Promise<void>; back: () => void; budget?: (left: number) => void;
   /** The chords search: the song's own Spotify link and chart ids rejected for this song. */
   spotify?: string; rejected?: Set<string>; auto?: boolean;
+  /** When the chords search finds nothing: type them in the editor or build a loop. */
+  none?: { type: () => void; loop: () => void };
 }
 /** One slot's own search: one service, once per tap, artist and title prefilled; pasting always works. */
 export function searchSheet(el: HTMLElement, o: SheetOptions) {
@@ -112,10 +114,31 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
       ${why ? `<p class="small" data-why>${esc(why)}</p>` : `<p class="small">${o.slot === 'chords' ? 'Zoekt alleen op deze server.' : 'Stuurt alleen artiest en titel naar ' + esc(name) + '.'}</p>`}` :
       o.slot === 'cover' ? '<p class="small">De hoes komt uit MusicBrainz: koppel eerst de opname, of plak een link uit het Cover Art Archive.</p>' : ''}
     <ul class="bron-hits" data-hits></ul>
+    <div class="bron-none" data-none hidden></div>
     ${canPaste ? `<form data-paste class="row"><label>Plak een ${o.slot === 'musicbrainz' ? 'MusicBrainz-opname' : o.slot === 'cover' ? 'hoeslink' : name + '-link'}<input name="url" type="url" maxlength="2048" autocomplete="off"></label><button class="sm">Koppelen</button></form>` : ''}
     ${SEARCH_TAB[o.slot] ? `<div class="row"><a target="_blank" rel="noopener noreferrer" href="${esc(SEARCH_TAB[o.slot](q))}">Zelf zoeken op ${esc(name)} in een nieuw tabblad ↗</a>${o.extra || ''}</div>` : ''}
     <p class="small" role="status" data-msg></p></div>`;
-  const msg = el.querySelector<HTMLElement>('[data-msg]')!, list = el.querySelector<HTMLElement>('[data-hits]')!;
+  const msg = el.querySelector<HTMLElement>('[data-msg]')!, list = el.querySelector<HTMLElement>('[data-hits]')!, noneBox = el.querySelector<HTMLElement>('[data-none]')!;
+  /** Nothing in the open datasets: say so plainly, say why, and offer the next step at once. */
+  const none = (why: string) => {
+    noneBox.hidden = false;
+    noneBox.innerHTML = `<p><b>Geen akkoorden in de open datasets voor dit nummer.</b></p>
+      ${why ? `<p class="small" data-why-none>${esc(why)}</p>` : ''}
+      <div class="row">${o.none ? `<button type="button" class="sm pri" data-none-act="type">Zelf akkoorden typen</button>
+        <button type="button" class="sm" data-none-act="loop">Akkoordenloop bouwen</button>` : ''}
+        <button type="button" class="sm" data-none-act="other">Andere versie zoeken</button></div>`;
+    noneBox.onclick = e => {
+      const act = (e.target as Element).closest<HTMLElement>('[data-none-act]')?.dataset.noneAct;
+      if (act === 'type') o.none?.type();
+      else if (act === 'loop') o.none?.loop();
+      else if (act === 'other') {
+        // Another recording of the same song (live, a cover, the original) may be in the datasets.
+        const t = form?.querySelector<HTMLInputElement>('[name=title]'), a = form?.querySelector<HTMLInputElement>('[name=artist]');
+        msg.textContent = 'Probeer de originele artiest, een coverversie of de titel zonder toevoeging zoals (Live) of (Remastered).';
+        (a?.value ? a : t)?.select(); (a?.value ? a : t)?.focus();
+      }
+    };
+  };
   el.querySelector<HTMLElement>('[data-back]')!.onclick = () => o.back();
   let hits: { value: string; hit?: Hit; chart?: Progression }[] = [];
   let lastCharts: Progression[] = [];
@@ -126,7 +149,7 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
     if (go.disabled) return;
     const artist = form.querySelector<HTMLInputElement>('[name=artist]')!.value.trim(), title = form.querySelector<HTMLInputElement>('[name=title]')!.value.trim();
     if (!title) { msg.textContent = 'Vul een titel in.'; return }
-    go.disabled = true; msg.textContent = 'Zoeken…'; list.replaceChildren();
+    go.disabled = true; msg.textContent = 'Zoeken…'; list.replaceChildren(); noneBox.hidden = true;
     try {
       if (o.slot === 'chords') {
         // Every proven path: the own link, MusicBrainz and Spotify by title and artist, ChoCo by title.
@@ -134,7 +157,8 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
         const no = (c: Progression) => o.rejected?.has(c.id) ? 1 : 0;
         hits = (r.charts || []).filter(c => progressionBody(c)).sort((a, b) => no(a) - no(b)).map(c => ({ value: c.id, chart: c }));
         lastCharts = hits.map(h => h.chart!);
-        msg.textContent = hits.length ? '' : [...(r.warnings || []), r.chart_note || 'Geen schema gevonden voor deze titel.'].join(' ');
+        msg.textContent = hits.length ? '' : (r.warnings || []).join(' ');
+        if (!hits.length) none(r.chart_note || '');
       } else {
         const r = await api<{ results: Hit[]; warnings?: string[]; youtube_remaining?: number }>('POST', '/api/song-lookup', { service: slot.service, artist, title }, true);
         const results = r.ok && r.j ? r.j.results || [] : [];
@@ -211,6 +235,12 @@ export interface SourcesHost {
   importText(): void;
   /** "Zoek karaoke op YouTube ↗" for the YouTube slot, or ''. */
   karaoke(): string;
+  /** Chart ids the band turned down for this song (shared by every member), or null offline. */
+  rejections(): Promise<string[] | null>;
+  /** Turn a chart down for the whole band, or take that back; '' when saved. */
+  reject(chart: string, on: boolean): Promise<string>;
+  /** Close the card and put the cursor in the editor at the song's first section. */
+  typeChords(): void;
 }
 
 /** The Bronnen card for an open band song, in the inspector. */
@@ -221,11 +251,13 @@ export function openSources(host: SourcesHost) {
   let preview: { chart: Progression; others: Progression[] } | null = null;
   const b = inspector('Bronnen', () => { closed = true });
   const dkey = 'akkoord.bronnen.niet.' + host.key;
-  const dismissed = () => new Set(load<string[]>(dkey, []));
+  /** Charts the band turned down for this song: on the server, the same for every member. */
+  let band = new Set<string>();
+  const dismissed = () => new Set([...load<string[]>(dkey, []), ...[...band].map(id => 'chords|' + id)]);
   const when = (t: number) => new Date(t * (t < 1e12 ? 1000 : 1)).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
   function draw() {
     // An open search keeps its results: a late lookup never redraws it.
-    if (closed || sheet || preview) return;
+    if (closed || sheet || preview || loop) return;
     const song = parseSong(host.body()), off = noLookup(song), ro = host.readonly();
     const slots = slotsOf(song, off ? [] : suggestions, dismissed());
     // Chords always go through their preview, never with the other sources at once.
@@ -285,6 +317,7 @@ export function openSources(host: SourcesHost) {
       slot: s.slot, artist: song.artist, title: song.title, status, replacing: !!s.replace, off: noLookup(song),
       spotify: cascadeIDs(song)?.spotify ? 'https://open.spotify.com/track/' + cascadeIDs(song)!.spotify : undefined,
       rejected: rejected(), auto: s.auto,
+      none: host.readonly() ? undefined : { type: () => host.typeChords(), loop: () => { sheet = null; loop = { verse: '', chorus: '' }; drawLoop() } },
       extra: s.slot === 'youtube' ? host.karaoke() : '',
       back: () => { sheet = null; draw() },
       budget: left => { if (status) status.youtube_remaining = left },
@@ -296,9 +329,64 @@ export function openSources(host: SourcesHost) {
       },
     });
   }
-  /** Chart ids rejected for this song on this device ("Niet deze", "Klopt niet"). */
+  /** Chart ids the band turned down for this song ("Niet dit schema", "Klopt niet"), plus older ones kept on this device. */
   const rejected = () => new Set([...dismissed()].filter(k => k.startsWith('chords|')).map(k => k.slice(7)));
-  const reject = (id: string) => { if (id) store(dkey, [...dismissed(), 'chords|' + id].slice(-200)) };
+  /** Turn a chart down for the whole band, with an undo; '' when saved. */
+  async function reject(id: string) {
+    if (!id) return '';
+    const err = await host.reject(id, true);
+    if (err) return err;
+    band.add(id);
+    undoToast('Schema afgewezen voor de hele band', async () => {
+      const back = await host.reject(id, false);
+      if (back) throw new Error(back);
+      band.delete(id); draw();
+    });
+    return '';
+  }
+  /** The band's own chord loop: one for the verses, optionally one for the refreinen, through the same preview. */
+  let loop: { verse: string; chorus: string } | null = null;
+  function drawLoop() {
+    const l = loop!, ro = host.readonly();
+    const chords = (v: string) => v.trim().split(/[\s|,]+/).filter(Boolean);
+    let placed: ReturnType<typeof placeLoop> | null = null, err = '';
+    if (l.verse.trim()) try { placed = placeLoop(host.body(), chords(l.verse), chords(l.chorus)) } catch (e) { err = (e as Error).message.replace('Dit schema heeft', 'Deze loop heeft') + ' Bijvoorbeeld Am F C G.' }
+    b.innerHTML = `<div class="bron-sheet" data-loop>
+      <div class="row"><button type="button" class="sm" data-lp="back">‹ Bronnen</button><b>Akkoordenloop bouwen</b></div>
+      <p class="small">Typ de akkoorden die steeds terugkomen. Akkoord zet ze over de regels van elke sectie; je ziet eerst waar ze komen.</p>
+      <form data-loop-form class="row">
+        <label>Couplet en de rest<input name="verse" value="${esc(l.verse)}" maxlength="160" autocomplete="off" placeholder="Am F C G" required></label>
+        <label>Refrein (leeg: dezelfde)<input name="chorus" value="${esc(l.chorus)}" maxlength="160" autocomplete="off" placeholder="F G C"></label>
+        <button class="sm">Voorbeeld bekijken</button></form>
+      ${err ? `<p class="small bron-warn" data-loop-err>${esc(err)}</p>` : ''}
+      ${placed ? `<ul class="bron-plan">${placed.plan.map(r => `<li data-row="${esc(r.section)}"><b>${esc(r.section)}</b><span>${r.part ? `← <span class="bron-ch">${r.part.chords.map(esc).join(' ')}</span> · ` : ''}${r.action === 'over' ? `over ${r.lines} ${r.lines === 1 ? 'regel' : 'regels'}` : r.action === 'inserted' ? 'als akkoordregels' : r.action === 'kept' ? 'heeft al akkoorden, blijft staan' : 'blijft leeg'}</span></li>`).join('')}</ul>
+      <details><summary>Tekst na toevoegen</summary><pre class="bron-text">${esc(placed.body)}</pre></details>` : ''}
+      ${ro ? `<p class="small" role="note">${esc(ro)}</p>` : ''}
+      <div class="row"><button type="button" class="pri" data-lp="apply"${!placed || ro || working ? ' disabled' : ''}>In de tekst zetten</button></div>
+      <p class="small" role="status" data-msg></p></div>`;
+    const f = b.querySelector<HTMLFormElement>('[data-loop-form]')!;
+    f.onsubmit = e => { e.preventDefault(); loop = { verse: f.querySelector<HTMLInputElement>('[name=verse]')!.value, chorus: f.querySelector<HTMLInputElement>('[name=chorus]')!.value }; drawLoop() };
+    (placed ? b.querySelector<HTMLElement>('[data-lp=apply]') : f.querySelector<HTMLInputElement>('[name=verse]'))?.focus();
+    b.onclick = async e => {
+      const t = (e.target as Element).closest<HTMLButtonElement>('[data-lp]');
+      if (!t || t.disabled) return;
+      if (t.dataset.lp === 'back') { loop = null; restore(); draw(); return }
+      t.disabled = true;
+      const before = host.body(), v = chords(l.verse), c = chords(l.chorus);
+      let after = '';
+      const msg = await host.commit(body => (after = placeLoop(body, v, c).body), 'Akkoordenloop in de tekst gezet');
+      if (msg) { t.disabled = false; const m = b.querySelector('[data-msg]'); if (m) m.textContent = msg; return }
+      revs = await host.revisions();
+      loop = null; restore();
+      note = 'Akkoordenloop in de tekst gezet. Schuif de akkoorden in de editor op hun plek.';
+      draw();
+      undoToast('Akkoordenloop in de tekst gezet', async () => {
+        const back = await host.commit(body => body === after ? before : body, 'Akkoordenloop ongedaan gemaakt');
+        if (back || host.body() !== before) throw new Error(back || 'changed');
+        revs = await host.revisions(); note = 'Akkoordenloop weer weggehaald.'; draw();
+      });
+    };
+  }
   /** The chart's preview: where each part goes, how sure the match is, the key check, then one explicit tap. */
   function drawPreview() {
     const { chart, others } = preview!, before = host.body();
@@ -327,7 +415,11 @@ export function openSources(host: SourcesHost) {
       const act = t.dataset.pv;
       if (act === 'back') { preview = null; restore(); draw(); return }
       if (act === 'other') { preview = null; restore(); sheet = { slot: 'chords' }; drawSheet(); return }
-      if (act === 'no') { reject(chart.id); preview = null; restore(); note = 'Dit schema komt niet meer als voorstel voor dit liedje.'; draw(); return }
+      if (act === 'no') {
+        const err = await reject(chart.id);
+        if (err) { const msg = b.querySelector('[data-msg]'); if (msg) msg.textContent = err; return }
+        preview = null; restore(); note = 'Dit schema komt voor niemand in de band meer als voorstel voor dit liedje.'; draw(); return;
+      }
       t.disabled = true;
       const label = sourceLabel(['chords'], 'gekoppeld', chart.via);
       let after = '';
@@ -388,7 +480,12 @@ export function openSources(host: SourcesHost) {
     if (act === 'play') { host.play(t.dataset.url!); return }
     if (act === 'text') { host.importText(); return }
     if (act === 'ids') { void cascade(); return }
-    if (act === 'dismiss' && v?.suggestion) { store(dkey, [...dismissed(), dismissKey(v.suggestion)].slice(-200)); draw(); return }
+    if (act === 'dismiss' && v?.suggestion) {
+      // A chart is turned down for the whole band; other suggestions only on this device.
+      if (slot === 'chords') { const err = await reject(v.suggestion.value); note = err || 'Dit schema komt voor niemand in de band meer als voorstel voor dit liedje.' }
+      else store(dkey, [...load<string[]>(dkey, []), dismissKey(v.suggestion)].slice(-200));
+      draw(); return;
+    }
     if (act === 'search' || act === 'change') { sheet = { slot, replace: act === 'change' ? (v?.links[0] || v?.value) : undefined }; drawSheet(); return }
     if (act === 'take' && v?.suggestion?.chart) { preview = { chart: v.suggestion.chart, others: [] }; drawPreview(); return }
     if (act === 'chart-other') { sheet = { slot: 'chords', auto: true }; drawSheet(); return }
@@ -400,10 +497,13 @@ export function openSources(host: SourcesHost) {
     }
     if (act === 'chart-unlink' || act === 'chart-wrong') {
       const view = slotsOf(song, []).find(x => x.id === 'chords')!;
-      if (act === 'chart-wrong') reject(creditParts(view.value).id);
+      if (act === 'chart-wrong') {
+        const err = await reject(creditParts(view.value).id);
+        if (err) { note = err; draw(); return }
+      }
       const err = await save([{ slot: 'chords', remove: true }], sourceLabel(['chords'], 'ontkoppeld'));
       if (!err) {
-        note = (act === 'chart-wrong' ? 'Dit schema komt niet meer als voorstel voor dit liedje. ' : 'Akkoorden ontkoppeld. ') +
+        note = (act === 'chart-wrong' ? 'Dit schema komt voor niemand in de band meer als voorstel voor dit liedje. ' : 'Akkoorden ontkoppeld. ') +
           (song.chords.length ? 'De akkoorden zelf staan nog in de tekst: haal ze weg in de editor of zet een eerdere versie terug via Geschiedenis.' : '');
         draw();
       }
@@ -435,8 +535,8 @@ export function openSources(host: SourcesHost) {
   const main = b.onclick;
   restore = () => { b.onclick = main };
   draw();
-  void Promise.all([lookupStatus(), host.revisions()]).then(([s, r]) => {
-    status = s; revs = r;
+  void Promise.all([lookupStatus(), host.revisions(), host.rejections()]).then(([s, r, no]) => {
+    status = s; revs = r; if (no) band = new Set(no);
     if (!closed) void local();
   });
 }

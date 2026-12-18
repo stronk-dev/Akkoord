@@ -110,9 +110,27 @@ export const creditOf = (p: Progression) => [p.source, p.id, p.license].join(' Â
  */
 export function placeProgression(body: string, chart: Progression): Placement {
   const parts = chartParts(chart);
-  const ok = parts.every(p => p.chords.length && p.chords.every(c => parseChord(c)));
+  return place(applySource(body, { slot: 'chords', source: creditOf(chart) }), parts, secs => {
+    const named = secs.some(s => s.kind && pick(parts, s.kind, s.n));
+    const ordered = parts.filter(p => p.kind !== 'intro');
+    return (s, i) => named ? (s.kind ? pick(parts, s.kind, s.n) : undefined) : ordered[i] ?? parts[i];
+  });
+}
+
+/**
+ * Place the band's own chord loop: every refrein gets the chorus loop (the
+ * verse loop when there is none), every other section the verse loop, by
+ * the same rule as a chart. No "Chord source:" line: the chords are the band's.
+ */
+export function placeLoop(body: string, verse: string[], chorus: string[] = []): Placement {
+  const main: Part = { kind: 'verse', n: 1, chords: verse }, hook: Part = { kind: 'chorus', n: 1, chords: chorus.length ? chorus : verse };
+  const parts = chorus.length ? [main, hook] : [main];
+  return place(body, parts, () => s => s.kind === 'chorus' ? hook : main);
+}
+
+function place(text: string, parts: Part[], chooser: (secs: SectionAt[]) => (s: SectionAt, i: number) => Part | undefined): Placement {
+  const ok = parts.every(p => p.chords.length && p.chords.length <= 1024 && p.chords.every(c => parseChord(c)));
   if (!ok || !parts.length) throw new Error('Dit schema heeft geen bruikbare akkoorden.');
-  const text = applySource(body, { slot: 'chords', source: creditOf(chart) });
   const lines = text.split('\n');
   const secs = sections(lines);
   const plan: PlanRow[] = [], used = new Set<Part>();
@@ -139,11 +157,10 @@ export function placeProgression(body: string, chart: Progression): Placement {
     }
     return { body: lines.join('\n') + '\n', plan, unused: [] };
   }
-  const named = secs.some(s => s.kind && pick(parts, s.kind, s.n));
-  const ordered = parts.filter(p => p.kind !== 'intro');
+  const choose = chooser(secs);
   const out: string[] = lines.slice(0, secs[0].head);
   secs.forEach((s, i) => {
-    const part = named ? (s.kind ? pick(parts, s.kind, s.n) : undefined) : ordered[i] ?? parts[i];
+    const part = choose(s, i);
     const own = lines.slice(s.head, s.end);
     const lyric = own.filter(lyricLine).length;
     if (!part) { out.push(...own); plan.push({ section: s.name, action: 'none', lines: lyric }); return }

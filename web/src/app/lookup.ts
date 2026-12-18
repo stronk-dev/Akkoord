@@ -99,13 +99,14 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
     label.className='small';
     label.textContent=catalogue.length && !list.length ? 'Gevonden in de akkoordencatalogus. Kies een schema voor het voorbeeld.' :
       !result ? 'Zoeken naar akkoorden mislukt. Controleer je verbinding en probeer opnieuw.' :
-      !list.length ? (result.available ? 'Geen schema gevonden voor deze titel. ' : '')+(cat.chart_note || (cat.warnings||[]).join(' ') ||
+      !list.length ? 'Geen akkoorden in de open datasets voor dit nummer. '+(cat.chart_note || (cat.warnings||[]).join(' ') ||
         (result.available ? 'Probeer een kortere titel.' : 'Deze server heeft geen akkoordencatalogus. Je kunt ook tekst plakken of een bestand kiezen via Tekst.')) :
       exact.length ? 'Artiest en titel komen overeen. '+(only?'Controleer de uitvoering.':'Kies een tekst om de akkoorden te combineren.') :
       requested ? 'Geen schema van deze artiest. Controleer of dit hetzelfde liedje is.' :
       'Kies de juiste artiest en uitvoering.';
     panel.replaceChildren(label);
-    if (!exact.length && !catalogue.length) manual.textContent='Zelf schema invullen';
+    // Nothing found: the next step at once, a schema of your own (with the loop builder) or another version.
+    if (!exact.length && !catalogue.length) { manual.textContent='Zelf schema invullen'; if(result) label.textContent+=' Of zoek een andere versie: de originele artiest, of de titel zonder (Live).' }
     function group(charts:Chart[], heading:string, collapsed:boolean) {
       if (!charts.length) return;
       const rows=document.createElement('div');
