@@ -179,9 +179,11 @@ ${partPolicyCSS}
 .admplacement{margin-block:12px}
 .admplace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:8px 16px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .admplace select{min-height:40px;max-width:100%}
+.admplace select[hidden]{display:block;visibility:hidden}
 @container admin (max-width:740px){
  .admplace{grid-template-columns:minmax(0,1fr)}
  .admplace select{min-height:44px;width:100%}
+ .admplace select[hidden]{display:none}
 }
 .admjob{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 9em 10em;gap:8px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .admjob .admpill{justify-self:start}
