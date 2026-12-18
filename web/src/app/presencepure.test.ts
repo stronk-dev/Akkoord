@@ -48,3 +48,31 @@ test('a hidden page and one that just left say so, never where', () => {
   assert.equal(stateLine('Anna', 'away'), 'Anna · op de achtergrond');
   assert.equal(stateLine('Anna', 'left'), 'Anna · net nog hier');
 });
+
+test('device: tabs share one view of where the device is', async () => {
+  const { deviceView, streamMode, retryDelay } = await import('./presencepure.ts');
+  const tab = (id: string, o: Partial<import('./presencepure.ts').TabState>) => ({ id, vis: false, since: 0, bg: false, where: '', doing: '', seen: 0, at: 1000, ...o });
+  // A hidden leader and a visible follower: the device is visible, where the follower is.
+  let d = deviceView([tab('a', { since: 500, where: '/planner' }), tab('b', { vis: true, where: '/liedjes', seen: 900 })], 1000);
+  assert.deepEqual(d, { vis: true, since: 0, bg: false, where: '/liedjes', doing: '' });
+  assert.equal(streamMode(d, false), 'vis');
+  // Two visible tabs: the busiest wins, then the one looked at last.
+  d = deviceView([tab('a', { vis: true, where: '/planner', seen: 990 }), tab('b', { vis: true, where: '/liedjes/3', doing: 'edit', seen: 10 })], 1000);
+  assert.equal(d.where, '/liedjes/3'); assert.equal(d.doing, 'edit');
+  d = deviceView([tab('a', { vis: true, where: '/planner', seen: 10 }), tab('b', { vis: true, where: '/liedjes', seen: 990 })], 1000);
+  assert.equal(d.where, '/liedjes');
+  // All hidden: away since the last tab went to the background; withheld places stay empty.
+  d = deviceView([tab('a', { since: 300 }), tab('b', { since: 700, bg: true })], 1000);
+  assert.deepEqual(d, { vis: false, since: 700, bg: true, where: '', doing: '' });
+  assert.equal(streamMode(d, false), 'away:700');
+  assert.equal(streamMode(d, true), 'bg');
+  assert.equal(streamMode({ ...d, bg: false }, true), '');
+  // A tab not heard from in a while no longer counts; the leader's own state always does.
+  d = deviceView([tab('a', { since: 300, at: 0 }), tab('b', { vis: true, where: '/x', at: 0 })], 500_000);
+  assert.equal(d.vis, false);
+  // Retries double up to a minute, spread around the nominal delay.
+  assert.equal(retryDelay(0, 0.5), 2000);
+  assert.equal(retryDelay(1, 0), 2000);
+  assert.equal(retryDelay(10, 0.5), 60_000);
+  assert.ok(retryDelay(3, 0) < retryDelay(3, 0.99));
+});

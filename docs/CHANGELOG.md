@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- The live hub is indexed by band, member, person and device session: a publish visits only the streams it is for (was every open stream under one lock) and takes a read lock. New flag `-live-max` (default 5000, `-1` no limit) replaces the fixed cap of 400; past it `GET /api/live` answers 503 with `Retry-After`. Each stream asks for its own `retry:` delay (2 to 10 s, spread over 4 ms per open stream when that is wider) and ends after 12 to 15 minutes instead of exactly 15, so a restart does not bring every page back at once. The tabs of one member on one device share one stream (leader tab by Web Lock, events passed on over BroadcastChannel; `live.ts`, `presencepure.ts` `deviceView`); a stream that fails outright is retried after a spread delay doubling to a minute. SELFHOST.md documents the reverse-proxy settings the stream needs. New load test `test/load` (`go run ./test/load`, `make load-remote LOAD=…` on the disposable runner): synthetic bands, live streams per device, an API mix, SQLite writer wait and a restart storm; numbers in docs/SCALE.md §1.4. No migration.
+
 ## v2026.12.18.3 (2026-12-18)
 
 - SQLite temp files (catalogue index sorts) now go to `<data dir>/tmp` for the whole app process (`SQLITE_TMPDIR`, created 0700 and emptied at start), and to `<catalogue_dir>/tmp` in the storage worker's catalogue service, instead of the system `/tmp`, which may be a RAM-backed tmpfs. `admin refresh-index` uses the same folder. Make sure the data disk has room; no other configuration.

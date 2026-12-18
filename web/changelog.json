@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-18-live-per-apparaat",
+    "date": "2026-12-18",
+    "title": "Eén live verbinding per apparaat",
+    "items": [
+      "Heb je Akkoord in meer tabbladen open, dan delen die nu één verbinding met de server. Je band ziet je één keer: op de plek van het tabblad dat zichtbaar is, of waar je het laatst naar keek. Sluit je dat tabblad, dan neemt een ander het ongemerkt over.",
+      "Na een herstart van de server komen open pagina's vanzelf terug, verspreid over een paar seconden in plaats van allemaal tegelijk. Lukt verbinden niet, dan probeert de pagina het later opnieuw, steeds iets minder vaak."
+    ]
+  },
+  {
     "id": "2026-12-18-catalogus-voortgang",
     "date": "2026-12-18",
     "title": "Muziekcatalogus: zien hoe ver hij is, en waarom iets niet lukt",

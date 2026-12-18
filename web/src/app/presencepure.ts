@@ -81,3 +81,42 @@ export function goTarget(where: string | undefined, title?: string | null): stri
   if (s.kind) return title ? where!.split(/[?#]/)[0] : s.root;
   return s.root ? where!.split(/[?#]/)[0] : '';
 }
+
+// ---------- one stream per device ----------
+// The tabs of one device in one band share a live stream (live.ts): the
+// leader tab holds it and tells the band what the device shows. Each tab
+// reports its state; the device is visible when any tab is, says where its
+// busiest visible tab is (the most recently looked at on a tie), and counts
+// as hidden since its last tab went to the background.
+
+/** One tab's state as its leader hears it (where and doing already withheld when they must be). */
+export interface TabState { id: string; vis: boolean; since: number; bg: boolean; where: string; doing: string; seen: number; at: number }
+export interface DeviceView { vis: boolean; since: number; bg: boolean; where: string; doing: string }
+
+const busy = (d: string) => { const i = DOING_ORDER.indexOf(d); return i < 0 ? DOING_ORDER.length : i };
+
+/** What the device as a whole shows; tabs not heard from since stale are left out (never the leader's own, the first). */
+export function deviceView(tabs: TabState[], now: number, stale = 180_000): DeviceView {
+  const all = tabs.filter((t, i) => i === 0 || now - t.at < stale);
+  const shown = all.filter(t => t.vis);
+  const pool = shown.length ? shown : all;
+  const best = [...pool].sort((a, b) => busy(a.doing) - busy(b.doing) || b.seen - a.seen)[0];
+  return {
+    vis: shown.length > 0,
+    since: shown.length ? 0 : Math.max(...all.map(t => t.since || now)),
+    bg: all.some(t => t.bg),
+    where: best?.where ?? '', doing: best?.doing ?? '',
+  };
+}
+
+/** The stream the device needs: '' none, 'vis', 'away:<since>' or 'bg' (awayDone: the server ended its time as "here"). */
+export function streamMode(d: DeviceView, awayDone: boolean): string {
+  if (d.vis) return 'vis';
+  if (awayDone) return d.bg ? 'bg' : '';
+  return 'away:' + d.since;
+}
+
+/** Delay before trying again after the stream failed n times in a row: doubling from 2 s to a minute, spread by rnd (0..1). */
+export function retryDelay(n: number, rnd: number): number {
+  return Math.round(Math.min(60_000, 2000 * 2 ** n) * (0.5 + rnd));
+}

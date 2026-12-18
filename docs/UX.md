@@ -1070,8 +1070,19 @@ whom it is.
   POSTs upstream. The same channel later carries presence and stage follow.
 - Ink is band-only, like lyrics: never in public or scat views.
 
-Live channel (built): `GET /api/live` is an SSE stream per visible page
-(in-memory hub per band, 25 s heartbeats, streams recycle after 15 min). The
+Live channel (built): `GET /api/live` is an SSE stream per device and band
+(in-memory hub indexed by band, 25 s heartbeats that renew the reconnect delay, streams recycle after 12 to
+15 min, each asks for its own reconnect delay of 2 to 10 s, spread wider
+with many streams open: about 250 a second come back after a restart). The tabs of one
+member on one device share it: a Web Lock elects the leader tab, which holds
+the EventSource and passes every event on over a BroadcastChannel; the other
+tabs report whether they are visible, where they are and what they do, and the
+leader announces the device as one page (visible when any tab is; the busiest
+visible tab's place, else the one looked at last). Closing the leader hands
+the lock and the stream to another tab. Browsers without Web Locks or
+BroadcastChannel keep a stream per tab. A stream that fails outright (503 at
+the server's `-live-max`, a proxy error during a restart) is retried after a
+random delay that doubles up to a minute. The
 server publishes `changed {topic, path, by}` after every successful mutating
 API call, so open pages refresh at once; `POST /api/live` relays ephemeral data
 (`{data}`) and page location (`{where}`, plus `{doing}`) for presence. Pages identify
