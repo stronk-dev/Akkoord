@@ -42,7 +42,9 @@ const ACCENT: Record<string, string> = { a: 'á', e: 'é', i: 'ï', o: 'ö', u: 
 export function pseudo(s: string): string {
   const out = s.split(/(\{\w+\}|<[^>]*>|&\w+;)/).map((part, i) => i % 2 ? part : part.replace(/[A-Za-z]/g, c => ACCENT[c] ?? c)).join('');
   const text = s.replace(/\{\w+\}|<[^>]*>|&\w+;/g, '');
-  return '[' + out + ' ' + '~'.repeat(Math.max(1, Math.ceil(text.length * 0.4))) + ']';
+  // Padding in word-sized chunks: long like German compounds, but breakable like real text.
+  const pad = '~'.repeat(Math.max(1, Math.ceil(text.length * 0.4))).replace(/(~{12})(?=~)/g, '$1 ');
+  return '[' + out + ' ' + pad + ']';
 }
 
 /** The message for key in the first dictionary that has it. */

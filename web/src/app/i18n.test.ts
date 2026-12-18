@@ -94,6 +94,7 @@ test('pseudo-locale: accented, padded and bracketed, placeholders and tags intac
   assert.ok(p.includes('<b>{name}</b>'));
   assert.ok(!/[a-z]{3}/.test(p.replace(/<[^>]*>|\{\w+\}/g, '')), p);
   assert.ok(p.length >= 'Inloggen als '.length * 1.4);
+  assert.ok(!/~{13}/.test(pseudo('woord '.repeat(40))), 'padding breaks like words');
 });
 
 test('plural keys follow CLDR: French 0 and 1 are one, the others two forms', () => {
