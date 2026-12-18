@@ -113,6 +113,8 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 		FROM push_subscriptions WHERE account_id = ? ORDER BY id`, acct)
 	// E-mail (mail.go): the address, when it was confirmed, the choices and
 	// what was sent in the last 30 days (kind and outcome); never a link token.
+	// The personal agenda feed (agendafeed.go): whether there is one; never the link.
+	q("agenda_feed", `SELECT created_at FROM account_feeds WHERE account_id = ?`, acct)
 	q("mail_address", `SELECT address, added_at, verified_at, kinds, digest FROM mail_addresses WHERE account_id = ?`, acct)
 	q("mail_sent", `SELECT kind, outcome, count(*) AS mails FROM mail_sent WHERE account_id = ? GROUP BY kind, outcome ORDER BY kind`, acct)
 	// A linked Spotify account (spotify.go): never the sealed token.
@@ -524,6 +526,8 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			`DELETE FROM invites WHERE member_id IN ` + mine + ` OR created_by IN ` + mine,
 			`DELETE FROM member_avatars WHERE member_id IN ` + mine,
 			`DELETE FROM push_subscriptions WHERE account_id = ?`,
+			// The personal agenda feed (agendafeed.go): its link stops.
+			`DELETE FROM account_feeds WHERE account_id = ?`,
 			// A linked Spotify account and the playlist ids it made (spotify.go).
 			`DELETE FROM provider_links WHERE account_id = ?`,
 			`DELETE FROM provider_playlists WHERE account_id = ?`,

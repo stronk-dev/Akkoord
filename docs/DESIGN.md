@@ -385,6 +385,17 @@ optional `state`. The rules (docs/BANDS.md §13):
 - **Band page.** `GET /api/directory/{id}` serves another band's card to a band that shares a
   person with it, a space, or (listed and not blocked) the directory; `POST /api/connections`
   also accepts a band that shares a person.
+- **Personal feed** (U18, migration `0106_account_feeds`, `server/agendafeed.go`,
+  `store/agendafeed.go`). Ik → Agenda → *Abonneren*: one secret `.ics` link per account
+  (`account_feeds`, only the token hash; `POST /api/me/agenda/feed` replaces it, `DELETE`
+  revokes it, `GET` says whether there is one). Served on `/cal/<token>.ics` like a band feed
+  (a token is either a band's or an account's). It renders every band of the account with the
+  band feed's renderer, each as the account's tier there allows (`AccountFeedEvents`): lid and
+  invaller as the band feed; aanhang confirmed gigs only, without note, setlist or the private
+  gig details; wacht, oud-lid and a removed member nothing; proposals never. Scene RSVPs,
+  invalbeurten and followed bands' public events are not in it: the public agenda and the
+  band pages have their own `.ics`. The token is in no export (only `created_at`), notice or
+  log; deleting the account drops it.
 
 ### 7.0.2 Social events and open jams (built Dec 2026, docs/social/BUILD.md agent E)
 
@@ -1365,7 +1376,7 @@ adds it on purpose. On the allowed routes the data is filtered:
 - *Planner*: aanhang gets gigs (`optreden`) only, no note, no availability
   grid, no other members' answers, and `setlist_titles` (titles, never a
   song body or setlist note); the unseen badge counts gigs only; `MyAgenda`
-  (Ik) likewise.
+  (Ik) likewise, and the personal `.ics` feed carries only their confirmed gigs (§7.0.1).
 - *Recordings*: `visibleSQL` / `CanSee` give aanhang only band takes marked
   `for_aanhang` (set with `PUT /api/recordings/{id}/aanhang` by the uploader
   or a lid); no sources, rounds, drafts or condensed children.

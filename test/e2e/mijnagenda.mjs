@@ -1,0 +1,82 @@
+// Browser test of the personal agenda feed (Ik → Agenda → Abonneren,
+// DESIGN §7.0.1): Anna is lid of De Wolven and aanhang of Koperkapel. She
+// makes one secret .ics link for both bands: De Wolven's rehearsal and optie
+// are in it, of Koperkapel only the confirmed gig (no optie, no rehearsal, no
+// note), never a proposal. The link is shown once; a new link stops the old
+// one, and Intrekken gives 404.
+// usage: node test/e2e/mijnagenda.mjs <baseURL> <newWolven> <newKoperkapel> <directKoperkapel> <db>   (see run.sh)
+import { execFileSync } from 'node:child_process';
+import { page as newPage, check, finish, sleep } from './cdp.mjs';
+const [BASE, NEW_W, NEW_K, DIRECT_K, DB] = process.argv.slice(2);
+const page = () => newPage(BASE);
+const sql = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' });
+const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+// The calendar app: no session, from outside the browser.
+const fetchText = async path => { const r = await fetch(BASE + path); return { status: r.status, type: r.headers.get('content-type') ?? '', t: await r.text() } };
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const DAY = iso(new Date(Date.now() + 5 * 864e5));
+const plan = async (p, slug, kind, state, place, note = '') =>
+  check((await call(p, 'POST', `/api/b/${slug}/planner/events`, { day: DAY, part: 'avond', kind, state, place, note, start: '20:00' })).status === 201, `setup: ${kind} ${state} at ${place}`);
+const openFeed = async A => {
+  await A.go('/b/de-wolven/ik/agenda');
+  check(await A.until(`return !!document.getElementById('agFeed')`), 'Ik → Agenda shows Abonneren');
+  await A.ev(`document.querySelector('#agFeed summary').click()`);
+  return A.until(`return document.querySelector('#agFeedB [data-af=new]')?.textContent`);
+};
+
+try {
+  const K = await page(), A = await page();
+  await K.join(NEW_K, 'Karel');
+  await A.join(NEW_W, 'Anna');
+  await A.go(DIRECT_K.replace(BASE, ''));
+  check(await A.until(`return document.getElementById('inbT')?.textContent.includes('Meedoen als')`), 'signed in: joins Koperkapel as herself');
+  await A.age16(); await A.click('#inbA .pri');
+  check(await A.until(`return location.pathname.startsWith('/b/koperkapel/')`), 'Anna is in Koperkapel too');
+  sql(`UPDATE members SET tier = 'aanhang' WHERE display_name = 'Anna' AND workspace_id = (SELECT id FROM workspaces WHERE slug = 'koperkapel')`);
+
+  await plan(A, 'de-wolven', 'repetitie', 'bevestigd', 'Oefenhok Noord', 'Wolvennotitie');
+  await plan(A, 'de-wolven', 'optreden', 'optie', 'Wolvenoptie');
+  await plan(A, 'de-wolven', 'optreden', 'voorstel', 'Wolvenvoorstel');
+  await plan(K, 'koperkapel', 'optreden', 'bevestigd', 'Paradiso Zaal', 'Geheime notitie');
+  await plan(K, 'koperkapel', 'optreden', 'optie', 'Koperoptie');
+  await plan(K, 'koperkapel', 'repetitie', 'bevestigd', 'Koperhok');
+
+  // ---------- make the link ----------
+  check(await openFeed(A) === 'Link maken', 'no link yet: Link maken');
+  await A.click('#agFeedB [data-af=new]');
+  const url = await A.until(`return document.getElementById('agFeedUrl')?.value`);
+  check(/^https?:\/\/[^/]+\/cal\/[\w-]+\.ics$/.test(url || ''), 'the link is shown once', url);
+  check(await A.ev(`return document.querySelector('#agFeedB a[href^="webcal://"]')?.getAttribute('href').endsWith(new URL(${JSON.stringify(url)}).pathname)`), 'Openen in agenda-app (webcal)');
+  if (process.env.SHOTS) {
+    for (const [w, h] of [[1440, 1000], [390, 844]]) { await A.size(w, h); await sleep(250); await A.shot(`${process.env.SHOTS}/mijnagenda-${w}.png`) }
+    await A.size(1440, 1000);
+  }
+  const path = new URL(url).pathname;
+  let r = await fetchText(path);
+  check(r.status === 200 && r.type.startsWith('text/calendar'), 'the feed is a calendar', r.status, r.type);
+  for (const w of ['Oefenhok Noord', 'Wolvennotitie', 'Wolvenoptie', 'STATUS:TENTATIVE', 'Paradiso Zaal', '· De Wolven', '· Koperkapel'])
+    check(r.t.includes(w), `feed has ${w}`);
+  for (const w of ['Wolvenvoorstel', 'Koperoptie', 'Koperhok', 'Geheime notitie'])
+    check(!r.t.includes(w), `feed leaves out ${w}`);
+
+  // ---------- a reload: the link is not shown again ----------
+  check(await openFeed(A) === 'Nieuwe link maken', 'after a reload: an active link, Nieuwe link maken');
+  check(await A.ev(`return !document.getElementById('agFeedUrl')&&document.getElementById('agFeedB').textContent.includes('Er is een actieve agenda-link')`), 'the old link is not shown again');
+  // A new link (two taps) stops the old one.
+  await A.click('#agFeedB [data-af=new]');
+  check(await A.until(`return document.querySelector('#agFeedB [data-af=new]')?.textContent==='Oude link stopt. Zeker?'`), 'a new link asks once more');
+  await A.click('#agFeedB [data-af=new]');
+  const url2 = await A.until(`return document.getElementById('agFeedUrl')?.value`);
+  check(url2 && url2 !== url, 'a new link');
+  check((await fetchText(path)).status === 404, 'the old link stops');
+  const path2 = new URL(url2).pathname;
+  check((await fetchText(path2)).status === 200, 'the new link works');
+
+  // ---------- Intrekken ----------
+  await A.click('#agFeedB [data-af=revoke]');
+  await A.click('#agFeedB [data-af=revoke]');
+  check(await A.until(`return document.getElementById('agFeedB').textContent.includes('Er is nog geen agenda-link')`), 'Intrekken: no link');
+  check((await fetchText(path2)).status === 404, 'a revoked link gives 404');
+  check((await call(A, 'GET', '/api/me/agenda/feed')).j?.on === false, 'state: off');
+  finish();
+} catch (e) { finish(e) }

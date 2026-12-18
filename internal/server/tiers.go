@@ -67,6 +67,8 @@ func gateMux(patterns ...[]string) *http.ServeMux {
 // band's name and logo (the waiting screen).
 var personalRoutes = []string{
 	"GET /api/me", "PATCH /api/me", "GET /api/me/settings", "PUT /api/me/settings", "GET /api/me/agenda",
+	// The personal agenda feed (agendafeed.go): the account's own link; each band filters by its tier.
+	"GET /api/me/agenda/feed", "POST /api/me/agenda/feed", "DELETE /api/me/agenda/feed",
 	"GET /api/account", "DELETE /api/devices/{ref}", "POST /api/devices", "POST /api/account/preview", "POST /api/account/activate",
 	"POST /api/account/link-code", "POST /api/account/link", "POST /api/pair/approve", "POST /api/logout",
 	"GET /api/bands", "POST /api/bands", "GET /api/live", "POST /api/live", "GET /api/band", "GET /api/band/logo",

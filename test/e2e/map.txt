@@ -860,3 +860,9 @@ internal/store/invaller.go       thuis
 internal/store/gesprekken.go     thuis
 internal/store/trust.go          thuis
 internal/store/conversations.go  thuis
+
+# ---- the personal agenda feed (Ik → Agenda → Abonneren) ----------------------
+internal/server/agendafeed.go    mijnagenda
+internal/store/agendafeed.go     mijnagenda
+internal/server/planner.go       mijnagenda
+web/src/app/bands.ts             mijnagenda

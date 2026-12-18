@@ -451,7 +451,8 @@ func (s *server) deleteFeed(w http.ResponseWriter, r *http.Request) {
 }
 
 // calendar serves the band's events as iCalendar. Public: the unguessable
-// token is the credential. Only event data, never song text.
+// token is the credential. Only event data, never song text. A token that
+// is not a band's may be an account's personal feed (agendafeed.go).
 func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 	tok, ok := strings.CutSuffix(r.PathValue("file"), ".ics")
 	if !ok || tok == "" || len(tok) > 64 {
@@ -460,7 +461,7 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 	}
 	ws, err := s.st.Feed(r.Context(), tok)
 	if errors.Is(err, store.ErrNotFound) {
-		writeErr(w, http.StatusNotFound, "not found")
+		s.personalCalendar(w, r, tok) // agendafeed.go
 		return
 	}
 	if err != nil {
@@ -505,6 +506,12 @@ func fold(line string) string {
 // ics renders events in floating local time (the band's own time zone); a
 // day part without a start time becomes an all-day entry.
 func ics(band, host string, evs []store.Event, now time.Time) string {
+	return icsCalendar(band, host, []store.FeedBand{{Name: band, Events: evs}})
+}
+
+// icsCalendar renders one calendar from the events of one or more bands
+// (the personal feed, agendafeed.go), each summary naming its band.
+func icsCalendar(name, host string, bands []store.FeedBand) string {
 	var b strings.Builder
 	add := func(l string) { b.WriteString(fold(l)) }
 	add("BEGIN:VCALENDAR")
@@ -512,60 +519,63 @@ func ics(band, host string, evs []store.Event, now time.Time) string {
 	add("PRODID:-//Akkoord//Planner//NL")
 	add("CALSCALE:GREGORIAN")
 	add("METHOD:PUBLISH")
-	add("X-WR-CALNAME:" + icsText(band))
+	add("X-WR-CALNAME:" + icsText(name))
 	add("REFRESH-INTERVAL;VALUE=DURATION:PT1H")
 	if host == "" {
 		host = "akkoord"
 	}
-	for _, e := range evs {
-		d, err := time.Parse("2006-01-02", e.Day)
-		if err != nil || e.State == "voorstel" {
-			continue // a candidate date is not in anyone's calendar yet
-		}
-		add("BEGIN:VEVENT")
-		add(fmt.Sprintf("UID:event-%d@%s", e.ID, icsText(host)))
-		add("DTSTAMP:" + time.Unix(e.UpdatedAt, 0).UTC().Format("20060102T150405Z"))
-		add(fmt.Sprintf("SEQUENCE:%d", e.Rev-1))
-		title := kindName[e.Kind] + " (" + e.Part + ")"
-		if e.Start != "" {
-			start, _ := time.Parse("2006-01-02 15:04", e.Day+" "+e.Start)
-			add("DTSTART:" + start.Format("20060102T150405"))
-			add("DURATION:PT3H")
-			title = kindName[e.Kind]
-		} else {
-			add("DTSTART;VALUE=DATE:" + d.Format("20060102"))
-			add("DTEND;VALUE=DATE:" + d.AddDate(0, 0, 1).Format("20060102"))
-			add("TRANSP:TRANSPARENT")
-		}
-		switch e.State {
-		case "optie":
-			add("STATUS:TENTATIVE")
-			title += " (optie)"
-		case "geschrapt":
-			add("STATUS:CANCELLED")
-			title += " (geschrapt)"
-		default:
-			add("STATUS:CONFIRMED")
-		}
-		add("SUMMARY:" + icsText(title+" · "+band))
-		if e.Place != "" {
-			add("LOCATION:" + icsText(e.Place))
-		}
-		desc := e.Note
-		if e.SetlistName != "" {
-			desc = strings.TrimSpace("Setlijst: " + e.SetlistName + "\n" + desc)
-		}
-		if e.Details != nil {
-			// The feed URL travels (shared calendars, partners): only the
-			// times, address and parking, never the contact person or phone.
-			if t := detailsText(e.Details.Public()); t != "" {
-				desc = strings.TrimSpace(t + "\n" + desc)
+	for _, fb := range bands {
+		band := fb.Name
+		for _, e := range fb.Events {
+			d, err := time.Parse("2006-01-02", e.Day)
+			if err != nil || e.State == "voorstel" {
+				continue // a candidate date is not in anyone's calendar yet
 			}
+			add("BEGIN:VEVENT")
+			add(fmt.Sprintf("UID:event-%d@%s", e.ID, icsText(host)))
+			add("DTSTAMP:" + time.Unix(e.UpdatedAt, 0).UTC().Format("20060102T150405Z"))
+			add(fmt.Sprintf("SEQUENCE:%d", e.Rev-1))
+			title := kindName[e.Kind] + " (" + e.Part + ")"
+			if e.Start != "" {
+				start, _ := time.Parse("2006-01-02 15:04", e.Day+" "+e.Start)
+				add("DTSTART:" + start.Format("20060102T150405"))
+				add("DURATION:PT3H")
+				title = kindName[e.Kind]
+			} else {
+				add("DTSTART;VALUE=DATE:" + d.Format("20060102"))
+				add("DTEND;VALUE=DATE:" + d.AddDate(0, 0, 1).Format("20060102"))
+				add("TRANSP:TRANSPARENT")
+			}
+			switch e.State {
+			case "optie":
+				add("STATUS:TENTATIVE")
+				title += " (optie)"
+			case "geschrapt":
+				add("STATUS:CANCELLED")
+				title += " (geschrapt)"
+			default:
+				add("STATUS:CONFIRMED")
+			}
+			add("SUMMARY:" + icsText(title+" · "+band))
+			if e.Place != "" {
+				add("LOCATION:" + icsText(e.Place))
+			}
+			desc := e.Note
+			if e.SetlistName != "" {
+				desc = strings.TrimSpace("Setlijst: " + e.SetlistName + "\n" + desc)
+			}
+			if e.Details != nil {
+				// The feed URL travels (shared calendars, partners): only the
+				// times, address and parking, never the contact person or phone.
+				if t := detailsText(e.Details.Public()); t != "" {
+					desc = strings.TrimSpace(t + "\n" + desc)
+				}
+			}
+			if desc != "" {
+				add("DESCRIPTION:" + icsText(desc))
+			}
+			add("END:VEVENT")
 		}
-		if desc != "" {
-			add("DESCRIPTION:" + icsText(desc))
-		}
-		add("END:VEVENT")
 	}
 	add("END:VCALENDAR")
 	return b.String()
