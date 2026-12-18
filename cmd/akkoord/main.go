@@ -91,6 +91,7 @@ func main() {
 		smtpPassword := flag.String("smtp-password-file", os.Getenv("AKKOORD_SMTP_PASSWORD_FILE"), "file with the relay password (kept out of the database and its backups)")
 		smtpCA := flag.String("smtp-ca", os.Getenv("AKKOORD_SMTP_CA"), "optional PEM file with the CA of a private relay")
 		fakeSMTP := flag.String("fake-smtp-dir", "", "TEST INSTANCES ONLY: write every mail as an .eml file in DIR instead of sending it; notice mails wait seconds, not minutes, and quiet hours are off")
+		liveMax := flag.Int("live-max", server.DefaultLiveMax, "most live streams open at once, about one per device with Akkoord open (-1: no limit)")
 		publicPages := flag.Bool("public-pages", true, "allow bands to switch on a public band page at /p/{slug} (false: every such page answers 404)")
 		flag.Parse()
 		if *protocols {
@@ -173,7 +174,7 @@ func main() {
 			}
 			err = serve(*addr, *dataPath, stemsWorkspace, stems, server.WithFakeParts(*fakeParts), server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20),
 				server.WithRecordingReserve(reserve), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
-				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), catalogueStandIn, server.WithMachines(machineAddrs), mailOpt, spotifyStandIn)
+				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), server.WithLiveMax(*liveMax), catalogueStandIn, server.WithMachines(machineAddrs), mailOpt, spotifyStandIn)
 		}
 	}
 	if err != nil {
