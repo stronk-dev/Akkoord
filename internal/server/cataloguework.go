@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/catalogue"
+	"github.com/stronk-dev/akkoord/internal/recstore"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/vaultlink"
 )
@@ -130,6 +131,12 @@ func remoteCall[T any](ctx context.Context, r remoteCatalogue, op string, in any
 		return out, err
 	}
 	b, err := r.Catalogue(ctx, op, body)
+	if errors.Is(err, recstore.ErrUnavailable) {
+		// The link's "temporarily unavailable" is about recordings
+		// storage; for the catalogue it only means the machine did not
+		// answer this time.
+		return out, errUnreachable
+	}
 	if err != nil {
 		return out, err
 	}
@@ -247,6 +254,7 @@ func (s *server) startCatalogueSync() {
 		ctx := s.jobs.ctx
 		t := time.NewTicker(s.catalogueTick)
 		defer t.Stop()
+		last := ""
 		for {
 			select {
 			case <-ctx.Done():
@@ -254,8 +262,24 @@ func (s *server) startCatalogueSync() {
 			case <-s.catalogueSync:
 			case <-t.C:
 			}
-			if err := s.catalogueStep(ctx); err != nil && ctx.Err() == nil && !errors.Is(err, errUnreachable) {
-				slog.Warn("catalogue move step failed", "err", err)
+			state, err := s.catalogueStep(ctx)
+			if err != nil && ctx.Err() == nil {
+				if errors.Is(err, errUnreachable) {
+					state = "catalogue machine unreachable"
+				} else {
+					state = "catalogue move step failed: " + err.Error()
+				}
+			}
+			// One line per change of state, not one per step.
+			if state != last {
+				last = state
+				switch {
+				case state == "":
+				case err != nil && !errors.Is(err, errUnreachable):
+					slog.Warn("catalogue move step failed", "err", err)
+				default:
+					slog.Info(state)
+				}
 			}
 		}
 	}()
@@ -352,57 +376,88 @@ func (s *server) localStatus(ctx context.Context) []catalogue.Dataset {
 	return s.catalogueManager().Status(ctx)
 }
 
-// catalogueStep is one pass of the sync loop.
-func (s *server) catalogueStep(ctx context.Context) error {
+// waitingFor names the first enabled dataset a move still waits for and
+// what it does: its build phase, "failed: <cause>" or "queued".
+func waitingFor(c catalogue.Config, ds []catalogue.Dataset) (id, what string) {
+	for _, d := range ds {
+		if !c.Enabled(d.ID) {
+			continue
+		}
+		switch {
+		case d.Running && d.Progress != nil:
+			return d.ID, d.Progress.Phase
+		case d.Running:
+			return d.ID, "building"
+		case d.Error != "":
+			return d.ID, "failed: " + d.Cause
+		case d.Rows < 1 || d.Last == 0:
+			return d.ID, "queued"
+		}
+	}
+	return "", ""
+}
+
+// catalogueStep is one pass of the sync loop. It returns a short state for
+// the log, which logs it only when it changes.
+func (s *server) catalogueStep(ctx context.Context) (string, error) {
 	c, err := s.st.Catalogue(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	l, err := s.st.CatalogueLocation(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	usesWorker := l.Where == "worker" || l.Pending == "worker"
 	if !usesWorker || s.cataloguePaused() {
-		return nil
+		return "", nil
 	}
 	ws, err := s.workerStatus(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if ws, err = s.configureWorker(ctx, c, ws); err != nil {
-		return err
+		return "", err
 	}
 	switch l.Pending {
 	case "worker":
 		if !ready(c, ws.Datasets) {
-			return nil
+			id, what := waitingFor(c, ws.Datasets)
+			return "catalogue move waiting for target build: " + id + " " + what, nil
 		}
 		hits, _, err := s.runProbes(ctx, "worker", c, l.Probes)
-		if err != nil || hits < len(l.Probes) {
-			return err
+		if err != nil {
+			return "", err
+		}
+		if hits < len(l.Probes) {
+			return "catalogue move waiting for canary queries on the target", nil
 		}
 		next := store.CatalogueLocation{Where: "worker", Probes: l.Probes, Since: time.Now().Unix()}
-		return s.st.MoveCatalogue(ctx, system, l, next, "location worker")
+		return "catalogue moved to the machine", s.st.MoveCatalogue(ctx, system, l, next, "location worker")
 	case "local":
 		if !ready(c, s.localStatus(ctx)) {
-			return nil
+			id, what := waitingFor(c, s.localStatus(ctx))
+			return "catalogue move waiting for target build: " + id + " " + what, nil
 		}
 		probes := l.Probes
 		if len(probes) == 0 {
 			probes = catalogue.Probes(ctx, s.catalogueDir, c)
 		}
 		hits, _, err := s.runProbes(ctx, "local", c, probes)
-		if err != nil || hits < len(probes) {
-			return err
+		if err != nil {
+			return "", err
+		}
+		if hits < len(probes) {
+			return "catalogue move waiting for canary queries on the target", nil
 		}
 		next := store.CatalogueLocation{Where: "local", Since: time.Now().Unix()}
 		if err = s.st.MoveCatalogue(ctx, system, l, next, "location local"); err != nil {
-			return err
+			return "", err
 		}
 		s.dropOnWorker(ctx)
+		return "catalogue moved to this server", nil
 	}
-	return nil
+	return "", nil
 }
 
 // dropOnWorker asks the worker to stop serving and remove each dataset.
@@ -433,7 +488,9 @@ func (s *server) localCatalogueBytes() int64 {
 // ---------- Beheer ----------
 
 type catalogueLocationReport struct {
-	Where   string            `json:"where"`
+	Where string `json:"where"`
+	// Machine names the machine with the catalogue duty, if any.
+	Machine string            `json:"machine,omitempty"`
 	Pending string            `json:"pending,omitempty"`
 	Offered bool              `json:"offered"`
 	Paired  bool              `json:"paired"`
@@ -448,7 +505,7 @@ type catalogueLocationReport struct {
 func (s *server) catalogueLocationReport(ctx context.Context) catalogueLocationReport {
 	l := s.catalogueWhere(ctx)
 	rep := catalogueLocationReport{Where: l.Where, Pending: l.Pending, Offered: s.catalogueOffered(), Paired: s.catalogueRemote() != nil,
-		Local: s.localCatalogueBytes(), Probes: len(l.Probes)}
+		Local: s.localCatalogueBytes(), Probes: len(l.Probes), Machine: s.catalogueMachineName(ctx)}
 	if rep.Offered {
 		if ws, err := s.workerStatus(ctx); err == nil {
 			rep.Worker = &ws
@@ -458,6 +515,103 @@ func (s *server) catalogueLocationReport(ctx context.Context) catalogueLocationR
 	}
 	rep.P50, rep.P95 = s.catRoute.percentiles()
 	return rep
+}
+
+// catalogueMachineName is the name of the machine with the catalogue duty.
+func (s *server) catalogueMachineName(ctx context.Context) string {
+	id := s.classHolder("catalogue")
+	if id == "" {
+		return ""
+	}
+	ms, err := s.st.Machines(ctx)
+	if err != nil {
+		return ""
+	}
+	for _, m := range ms {
+		if m.ID == id {
+			return m.Name
+		}
+	}
+	return ""
+}
+
+// catalogueOnWorker: the datasets Beheer shows and builds are the
+// machine's. A pending move decides; otherwise where the index serves.
+func (s *server) catalogueOnWorker(ctx context.Context) bool {
+	l := s.catalogueWhere(ctx)
+	return l.Pending == "worker" || l.Pending == "" && l.Where == "worker"
+}
+
+// workerRefresh asks the machine for a pass: every due dataset, all of
+// them (Force) or one (ID). A machine from before the retry operation
+// gets a forced refresh instead.
+func (s *server) workerRefresh(ctx context.Context, req catalogue.Request) error {
+	r := s.catalogueRemote()
+	if r == nil || s.cataloguePaused() || !r.HasCatalogue() {
+		return errUnreachable
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if req.ID != "" {
+		_, err := remoteCall[struct {
+			Busy bool `json:"busy"`
+		}](ctx, r, "retry", map[string]string{"id": req.ID})
+		if !errors.Is(err, vaultlink.ErrIntegrity) {
+			return err
+		}
+	}
+	_, err := remoteCall[struct{}](ctx, r, "refresh", map[string]bool{"force": true})
+	return err
+}
+
+// POST /api/admin/catalogue/retry {id}: Opnieuw proberen for one dataset.
+// It starts that dataset now, on whichever side builds it, whatever its
+// schedule or backoff. A build already running is left alone.
+func (s *server) adminCatalogueRetry(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		ID string `json:"id"`
+	}
+	if !readJSON(w, r, &q) {
+		return
+	}
+	if !catalogue.Known(q.ID) {
+		writeErr(w, 400, "unknown dataset")
+		return
+	}
+	ctx := r.Context()
+	c, err := s.st.Catalogue(ctx)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	if !c.Enabled(q.ID) {
+		writeErr(w, 400, "dataset not enabled")
+		return
+	}
+	if s.catalogueOnWorker(ctx) {
+		if err := s.workerRefresh(ctx, catalogue.Request{ID: q.ID}); err != nil {
+			writeErr(w, 503, "catalogue machine unreachable")
+			return
+		}
+	} else {
+		if s.catalogueDir == "" || s.catalogueWake == nil {
+			writeErr(w, 503, "catalogue scheduler unavailable")
+			return
+		}
+		if s.catalogueManager().Busy(ctx, q.ID) {
+			writeErr(w, 409, "already running")
+			return
+		}
+		if !s.wakeCatalogue(catalogue.Request{ID: q.ID}) {
+			writeErr(w, 409, "refresh pending")
+			return
+		}
+	}
+	if err := s.st.LogCatalogue(ctx, s.actor(r), "retry", q.ID); err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, 202, map[string]bool{"queued": true})
 }
 
 // POST /api/admin/catalogue/location {where}: start a move, or cancel one.
@@ -531,10 +685,7 @@ func (s *server) adminCatalogueLocation(w http.ResponseWriter, r *http.Request) 
 		go s.dropOnWorker(s.jobs.ctx)
 	}
 	if next.Pending == "local" || next.Where == "local" && l.Where == "off" {
-		select {
-		case s.catalogueWake <- false:
-		default:
-		}
+		s.wakeCatalogue(catalogue.Request{})
 	}
 	s.wakeCatalogueSync()
 	s.adminChanged()

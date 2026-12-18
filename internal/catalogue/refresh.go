@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -32,6 +33,10 @@ type Dataset struct {
 	Host     string    `json:"host,omitempty"`
 	Failed   int64     `json:"failed,omitempty"`
 	Progress *Progress `json:"progress,omitempty"`
+	// Attempts counts the failed builds in a row (a restart not included).
+	// Next is when the next automatic attempt starts, for a failed dataset.
+	Attempts int   `json:"attempts,omitempty"`
+	Next     int64 `json:"next,omitempty"`
 }
 type snapshot struct {
 	Dataset
@@ -140,23 +145,125 @@ func (m Manager) lock(ctx context.Context, id string) (func(), error) {
 func (m Manager) Status(ctx context.Context) []Dataset {
 	out := make([]Dataset, 0, len(datasets))
 	for _, id := range datasets {
-		d := m.state(id).Dataset
-		if d.Running {
+		s := m.state(id)
+		d := s.Dataset
+		d.Next = 0
+		switch {
+		case d.Running:
 			if unlock, err := m.lock(ctx, id); err == nil {
+				// The process that built it is gone: the next pass resumes it.
 				unlock()
 				d.Running = false
 				d.Cause, _, d.Error = explain(context.Canceled, "", 0)
+				d.Next = m.now().Unix()
 			}
+		case d.Error != "":
+			d.Next = s.Checked + int64(retryAfter(d.Cause, d.Attempts)/time.Second)
 		}
 		out = append(out, d)
 	}
 	return out
 }
 
+// Known reports whether id names a dataset.
+func Known(id string) bool { return slices.Contains(datasets, id) }
+
+// Busy reports whether a build of the dataset runs now, here or in
+// another process.
+func (m Manager) Busy(ctx context.Context, id string) bool {
+	if m.Dir == "" {
+		return false
+	}
+	unlock, err := m.lock(ctx, id)
+	if err != nil {
+		return true
+	}
+	unlock()
+	return false
+}
+
+// retryAfter is the wait after a failed build. A restart resumes within a
+// minute. A cause that may pass by itself (a stall, the network, a host)
+// retries after 5 minutes, 15 minutes, an hour, then every 6 hours. A cause
+// that needs someone to act (disk space, settings, the dataset's format or
+// a corrupt download) waits 12 hours, or for Opnieuw proberen in Beheer.
+func retryAfter(cause string, attempts int) time.Duration {
+	switch cause {
+	case causeInterrupted:
+		return time.Minute
+	case causeSpace, causePolicy, causeFormat, causeChecksum:
+		return 12 * time.Hour
+	}
+	backoff := []time.Duration{5 * time.Minute, 15 * time.Minute, time.Hour, 6 * time.Hour}
+	return backoff[min(max(attempts, 1), len(backoff))-1]
+}
+
+// scopeOf is the index scope a dataset's build follows: the MusicBrainz
+// scope with its index format, or a chord set's index format.
+func scopeOf(c Config, id string) string {
+	switch id {
+	case "musicbrainz":
+		// The index format rides along: an index built before every
+		// Spotify link was kept rebuilds once at its next refresh.
+		return c.Scope + ":" + musicbrainzFormat
+	case "chordonomicon":
+		// An index built before part tags were kept rebuilds once from
+		// the same pinned release.
+		return chordonomiconFormat
+	}
+	return ""
+}
+
+// due is when a dataset's next automatic build starts. A build whose
+// process died is due at once; a failure waits its backoff; a changed
+// scope is due at once; otherwise the configured cadence.
+func due(c Config, s snapshot) time.Time {
+	switch {
+	case s.Running:
+		return time.Time{}
+	case s.Error != "":
+		return time.Unix(s.Checked, 0).Add(retryAfter(s.Cause, s.Attempts))
+	case s.Scope != scopeOf(c, s.ID):
+		return time.Time{}
+	}
+	cadence := 30 * 24 * time.Hour
+	if c.Cadence == "weekly" {
+		cadence = 7 * 24 * time.Hour
+	}
+	return time.Unix(s.Checked, 0).Add(cadence)
+}
+
+// Due reports whether an enabled dataset that is not building is due.
+func (m Manager) Due(ctx context.Context) bool {
+	c, err := m.Config(ctx)
+	if err != nil || m.Dir == "" {
+		return false
+	}
+	for _, id := range datasets {
+		if c.Enabled(id) && !m.now().Before(due(c, m.state(id))) && !m.Busy(ctx, id) {
+			return true
+		}
+	}
+	return false
+}
+
 // Refresh starts every enabled dataset that is due, each as its own job,
 // and waits for the ones it started. A dataset already building (here or
 // in another process) is left alone and reported as busy.
 func (m Manager) Refresh(ctx context.Context, force bool) error {
+	return m.refresh(ctx, force, "")
+}
+
+// Retry starts one enabled dataset now, whatever its schedule, and waits
+// for it. It reports errBusy when that dataset is already building.
+func (m Manager) Retry(ctx context.Context, id string) error {
+	if !Known(id) {
+		return errors.New("unknown dataset")
+	}
+	return m.refresh(ctx, true, id)
+}
+
+func (m Manager) refresh(ctx context.Context, force bool, only string) error {
 	c, err := m.Config(ctx)
 	if err != nil {
 		return err
@@ -176,7 +283,10 @@ func (m Manager) Refresh(ctx context.Context, force bool) error {
 	errs := make([]error, len(datasets))
 	var wg sync.WaitGroup
 	for i, id := range datasets {
-		if !c.Enabled(id) {
+		if !c.Enabled(id) || only != "" && id != only {
+			if id == only {
+				errs[i] = fmt.Errorf("%s: not enabled", id)
+			}
 			continue
 		}
 		unlock, err := m.lock(ctx, id)
@@ -212,31 +322,14 @@ func policy(c Config, id string) string {
 // job runs one dataset under its lock.
 func (m Manager) job(ctx context.Context, c Config, id string, force bool) error {
 	s := m.state(id)
-	scope := ""
-	if id == "musicbrainz" {
-		// The index format rides along: an index built before every
-		// Spotify link was kept rebuilds once at its next refresh.
-		scope = c.Scope + ":" + musicbrainzFormat
-	}
-	if id == "chordonomicon" {
-		// The index format: an index built before part tags were kept
-		// rebuilds once from the same pinned release.
-		scope = chordonomiconFormat
-	}
-	cadence := 30 * 24 * time.Hour
-	if c.Cadence == "weekly" {
-		cadence = 7 * 24 * time.Hour
-	}
-	if s.Error != "" {
-		cadence = 12 * time.Hour
-	}
-	if !force && !s.Running && s.Scope == scope && m.now().Sub(time.Unix(s.Checked, 0)) < cadence {
+	scope := scopeOf(c, id)
+	if !force && m.now().Before(due(c, s)) {
 		return nil
 	}
 	t := newTracker(id, m.now)
 	t.phase("resolve", 0, 0)
 	var mu sync.Mutex
-	s.Running, s.Error, s.Cause, s.Host, s.Failed = true, "", "", "", 0
+	s.Running, s.Error, s.Cause, s.Host, s.Failed, s.Next = true, "", "", "", 0, 0
 	p := t.snapshot()
 	s.Progress = &p
 	if err := m.save(s); err != nil {
@@ -264,9 +357,18 @@ func (m Manager) job(ctx context.Context, c Config, id string, force bool) error
 	if err != nil {
 		s.Cause, s.Host, s.Error = explain(err, p.Phase, m.stall())
 		s.Failed = s.Checked
-		slog.Warn("catalogue dataset failed", "dataset", id, "phase", p.Phase, "cause", s.Cause, "err", err)
+		if s.Cause != causeInterrupted {
+			s.Attempts++
+		}
+		if s.Cause == causeInterrupted {
+			slog.Info("catalogue dataset interrupted", "dataset", id, "phase", p.Phase)
+		} else {
+			slog.Warn("catalogue dataset failed", "dataset", id, "phase", p.Phase, "cause", s.Cause, "attempt", s.Attempts,
+				"retry_in", retryAfter(s.Cause, s.Attempts).String(), "err", err)
+		}
 	} else {
 		s.Progress = nil
+		s.Attempts = 0
 	}
 	if saveErr := m.save(s); saveErr != nil {
 		return saveErr

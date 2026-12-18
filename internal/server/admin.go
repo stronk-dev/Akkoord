@@ -55,7 +55,7 @@ import (
 
 var adminRoutes = []string{
 	"GET /api/admin/catalogue", "PUT /api/admin/catalogue", "POST /api/admin/catalogue/refresh",
-	"POST /api/admin/catalogue/location", "POST /api/admin/catalogue/check", "POST /api/admin/catalogue/remove-local", // cataloguework.go
+	"POST /api/admin/catalogue/location", "POST /api/admin/catalogue/check", "POST /api/admin/catalogue/remove-local", "POST /api/admin/catalogue/retry", // cataloguework.go
 	"GET /api/admin/song-lookup", "PUT /api/admin/song-lookup", "POST /api/admin/network-check", // netcheck.go
 	"GET /api/admin/bands/{id}", "GET /api/admin/moderation",
 	"GET /api/admin", "PUT /api/admin/pauses/{what}", "PUT /api/admin/access", "PUT /api/admin/numbers",
@@ -97,7 +97,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.HandleFunc("GET /b/{slug}/beheer", s.adminPage)
 	h := map[string]http.HandlerFunc{
 		"GET /api/admin/catalogue": s.adminCatalogue, "PUT /api/admin/catalogue": s.adminCatalogue, "POST /api/admin/catalogue/refresh": s.adminCatalogue,
-		"POST /api/admin/catalogue/location": s.adminCatalogueLocation, "POST /api/admin/catalogue/check": s.adminCatalogueCheck, "POST /api/admin/catalogue/remove-local": s.adminCatalogueRemoveLocal, "POST /api/admin/network-check": s.adminNetworkCheck,
+		"POST /api/admin/catalogue/location": s.adminCatalogueLocation, "POST /api/admin/catalogue/check": s.adminCatalogueCheck, "POST /api/admin/catalogue/remove-local": s.adminCatalogueRemoveLocal, "POST /api/admin/catalogue/retry": s.adminCatalogueRetry, "POST /api/admin/network-check": s.adminNetworkCheck,
 		"GET /api/admin/parts-policy": s.adminPartsPolicy, "POST /api/admin/parts-policy": s.adminPartsPolicy, "PUT /api/admin/parts-policy": s.adminPartsPolicy,
 		"GET /api/admin/storage": s.adminStorage, "PUT /api/admin/storage": s.adminStorage,
 		"GET /api/admin/storage/derived": s.adminDerived, "POST /api/admin/storage/derived": s.adminDerived,

@@ -81,7 +81,11 @@ func explain(err error, phase string, stall time.Duration) (cause, host, text st
 	case errors.Is(err, errPolicy):
 		return causePolicy, "", "Gestopt: de instellingen voor deze bron veranderden tijdens het bijwerken."
 	case errors.Is(err, context.Canceled):
-		return causeInterrupted, "", "Onderbroken door een herstart. De volgende poging gaat verder met de download."
+		switch phase {
+		case "", "resolve", "verify", "download":
+			return causeInterrupted, "", "Onderbroken door een herstart. De volgende poging gaat verder met de download."
+		}
+		return causeInterrupted, "", "Onderbroken door een herstart tijdens " + phaseNames[phase] + ". De download blijft staan; de volgende poging begint het " + phaseNames[phase] + " opnieuw."
 	case errors.Is(err, errChecksum):
 		return causeChecksum, "", "Download beschadigd (controlesom klopt niet). De volgende poging begint opnieuw."
 	case errors.Is(err, errFormat), errors.As(err, &structural), errors.As(err, &parse),

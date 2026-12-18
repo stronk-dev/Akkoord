@@ -58,29 +58,29 @@ func (s *server) catalogueRoutes(mux *http.ServeMux) {
 	if s.catalogueDir == "" {
 		return
 	}
-	s.catalogueWake = make(chan bool, 1)
+	s.catalogueWake = make(chan catalogue.Request, 8)
+	// Each pass starts the datasets that are due and not already building;
+	// each dataset is its own job. Refresh logs failures.
+	m := s.catalogueManager()
 	s.jobs.wg.Add(1)
 	go func() {
 		defer s.jobs.wg.Done()
-		m := s.catalogueManager()
-		ctx := s.jobs.ctx
-		t := time.NewTicker(time.Hour)
-		defer t.Stop()
-		// Every wake starts the datasets that are due and not already
-		// building; each dataset is its own job. Refresh logs failures.
-		for {
-			var force bool
-			select {
-			case <-ctx.Done():
-				return
-			case force = <-s.catalogueWake:
-			case <-t.C:
-			}
-			s.jobs.wg.Add(1)
-			go func() { defer s.jobs.wg.Done(); _ = m.Refresh(ctx, force) }()
-		}
+		catalogue.Loop(s.jobs.ctx, s.catalogueWake, func() (catalogue.Manager, bool) { return m, true }, &s.jobs.wg)
 	}()
-	s.catalogueWake <- false
+}
+
+// wakeCatalogue asks the local builder for a pass; false when the queue
+// is full.
+func (s *server) wakeCatalogue(r catalogue.Request) bool {
+	if s.catalogueWake == nil {
+		return false
+	}
+	select {
+	case s.catalogueWake <- r:
+		return true
+	default:
+		return false
+	}
 }
 
 // catalogueResults feeds song lookup. An unreachable worker yields nothing
@@ -238,10 +238,7 @@ func (s *server) adminCatalogue(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.adminChanged()
-		select {
-		case s.catalogueWake <- false:
-		default:
-		}
+		s.wakeCatalogue(catalogue.Request{})
 		s.wakeCatalogueSync()
 	}
 	c, err := s.st.Catalogue(ctx)
@@ -254,6 +251,19 @@ func (s *server) adminCatalogue(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 400, "select at least one source")
 			return
 		}
+		if s.catalogueOnWorker(ctx) {
+			// Alles nu bijwerken reaches the machine that builds the index.
+			if err := s.workerRefresh(ctx, catalogue.Request{Force: true}); err != nil {
+				writeErr(w, 503, "catalogue machine unreachable")
+				return
+			}
+			if err := s.st.LogCatalogueRefresh(ctx, s.actor(r)); err != nil {
+				serverErr(w, err)
+				return
+			}
+			writeJSON(w, 202, map[string]bool{"queued": true})
+			return
+		}
 		if s.catalogueWake == nil {
 			writeErr(w, 503, "catalogue scheduler unavailable")
 			return
@@ -262,9 +272,7 @@ func (s *server) adminCatalogue(w http.ResponseWriter, r *http.Request) {
 			serverErr(w, err)
 			return
 		}
-		select {
-		case s.catalogueWake <- true:
-		default:
+		if !s.wakeCatalogue(catalogue.Request{Force: true}) {
 			writeErr(w, 409, "refresh pending")
 			return
 		}
