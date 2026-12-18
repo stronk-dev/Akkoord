@@ -575,10 +575,12 @@ Band leader's decisions, 18 Dec 2026 (docs/SOCIAL.md §6, *Publishing and follow
 or a musician publishes a take as a **release** with its own page, writes **posts** on its own
 **channel** that signed-in people answer, and is **followed** by people who are told about
 both, without an algorithm and without public counts. This section is the design. Built so far:
-a band's release and its signed-in page (migration 0102, `internal/server/releases.go`), and
-following that tells you: Volgen on band cards, releases and Muzikantkaarten, the bell, push and
-e-mail kind *volgen* and the digest lines (migration 0113, `internal/server/following.go`); the
-musician's own releases, posts, public pages, feeds and numbers are not built yet. It extends §6.6 (band page, public band page, Muzikantkaart), §7.0.2 (following),
+a band's release and its signed-in page (migration 0102, `internal/server/releases.go`), the
+band's channel with posts and replies (migration 0114, `internal/server/posts.go`,
+`internal/store/posts.go`, `web/src/app/kanaal.ts`), and following that tells you: Volgen on band
+cards, releases and Muzikantkaarten, the bell, push and e-mail kind *volgen* and the digest lines
+(migration 0113, `internal/server/following.go`); the musician's own releases and posts, public
+pages, feeds and numbers are not built yet. It extends §6.6 (band page, public band page, Muzikantkaart), §7.0.2 (following),
 §10.4–10.5 (moderation, trust, *Melden*), §10.8 (push) and §10.15 (e-mail). The journeys are in
 [PERSONAS.md](PERSONAS.md) §4, *Publishing and following*.
 
@@ -615,9 +617,14 @@ person's answer under a post. A *follower* is an account that ticked *Volgen*.
   chapters, takes or sessions: one file is one recording, trimmed with the existing skip editor.
   Private to the account until released.
 - **Posts reuse the conversation model** (§10). A post is a conversation of kind `post` with the
-  new scope `kanaal`, owned by the band (`conversations.workspace_id`) or the account
-  (`conversations.owner_account`), with a `post_audience` (`aanhang | scene | public`), a
+  new scope `kanaal`, owned by the band (`conversations.workspace_id`) or, later, the account
+  (a column of its own: `conversations.owner_account` already holds the creator's account since
+  migration 0108), with a `post_audience` (`aanhang | scene | public`), a
   `replies` mode (`on | aanhang | off`; `aanhang` only for a band) and an optional `release_id`.
+  Built for bands (migration 0114: the scope and kind CHECKs widened in place, no rebuild).
+  `replies = off` still lets the band's own lids and invallers answer; a post that announces a
+  release shows only while the release is live, and never beyond the release's audience. The
+  lids' hides, undos, replies switches and removed posts go into `channel_log`.
   Its first message is the post (by a lid, shown as the band, `as_band`, or as "Naam · Band"; on
   a musician's channel as the person); replies are messages with `parent` = the post. So the
   composer, edit, delete, unread, live sync, person blocks, *Melden* (kind `message`) and the

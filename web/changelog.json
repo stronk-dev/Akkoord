@@ -1,5 +1,18 @@
 [
   {
+    "id": "2026-12-18-kanaal",
+    "date": "2026-12-18",
+    "title": "Kanaal: de band schrijft berichten, iedereen die is ingelogd reageert",
+    "items": [
+      "Op de bandpagina (Scene → Bands) staat nu Kanaal. Leden schrijven daar korte berichten, als de band of met hun eigen naam, voor iedereen die is ingelogd of alleen voor de band en de aanhang.",
+      "Wie een bericht mag zien, kan meteen reageren, ook met een nieuw account. Links in een reactie kunnen pas na de eerste twee weken.",
+      "De band houdt het netjes: een lid verbergt een reactie (anderen zien ‘Verborgen door de band’, de schrijver ziet nog zijn eigen tekst), zet reacties met één tik op iedereen, alleen aanhang of uit, en kan iemand blokkeren. Wat er gebeurde staat in het logboek van het kanaal.",
+      "Elk bericht en elke reactie kun je melden; beheer ziet alleen wat je meestuurt.",
+      "Bij Uitbrengen staat ‘Aankondigen op het kanaal’ aan: de band zet er dan een bericht bij met een link naar de uitgave. Trek je de uitgave in, dan verdwijnt dat bericht mee.",
+      "Leden horen het in de bel als iemand reageert, hooguit één keer per uur per bericht. Nergens staan tellers: niemand ziet hoeveel reacties, lezers of volgers er zijn."
+    ]
+  },
+  {
     "id": "2026-12-18-volgen",
     "date": "2026-12-18",
     "title": "Volgen: hoor het als een band of muzikant iets uitbrengt",

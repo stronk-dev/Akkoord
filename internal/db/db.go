@@ -274,6 +274,16 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_channel_posts.sql") {
+		// A band's channel: a post is a conversation of kind post in scope
+		// kanaal (store/posts.go).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"conversations", `'private', 'space')`, `'private', 'space', 'kanaal')`},
+			{"conversations", `'add', 'drop')`, `'add', 'drop', 'post')`},
+		}); err != nil {
+			return err
+		}
+	}
 	body, err := migrationFS.ReadFile(path.Join("migrations", name))
 	if err != nil {
 		return err

@@ -18,8 +18,8 @@ import { switchTo, rightsOnce } from './bands.ts';
 import { icon } from './icons.ts';
 import { volHtml } from './listen.ts';
 import { LINKS } from './bandpage.ts';
-import { bandReleases } from './releases.ts';
 import { followButton, setFollow } from './volgen.ts';
+import { bandChannel } from './kanaal.ts';
 import { onLive } from './live.ts';
 import { ago } from './quorum.ts';
 import { mountConv, cardHtml, type ConvInfo, type Card, type Person } from './conv.ts';
@@ -454,9 +454,9 @@ async function showBandCard(main: HTMLElement, id: number) {
   const r = await api<Profile>('GET', `/api/directory/${id}`, undefined, !full());
   if (!r.ok) {
     // Aanhang and a former member have no band directory, but may see a
-    // band's releases (releases.ts): its name and Uitgaven only.
+    // band's channel (kanaal.ts): its name, posts and Uitgaven only.
     const box = document.createElement('div');
-    const ch = await bandReleases(box, id);
+    const ch = await bandChannel(box, id);
     if (ch && box.innerHTML) {
       document.title = `${ch.name} · Akkoord`;
       main.innerHTML = `<header>${full() ? `<a class="sm btn tkback" href="/scene/bands" aria-label="Terug naar de bands">${icon('back')}</a>` : ''}${icon('people')}<h2 id="tCardName">${esc(ch.name)}</h2></header><div class="tkpanel tkcard" id="tCardReleasesBox"></div>`;
@@ -500,7 +500,7 @@ async function showBandCard(main: HTMLElement, id: number) {
       <div id="tCardPeople"></div>
       ${own ? '' : `<p class="small tkcardrep">${reportButton('band', p.band).replace('class="ctxi"', 'class="sm"')}</p>`}
     </div>`;
-  void bandReleases($('tCardReleasesBox'), id);
+  void bandChannel($('tCardReleasesBox'), id);
   if (!own) drawPeople(id, p.name);
 }
 

@@ -11,6 +11,7 @@ test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'invaller', what:'self', day:'2027-01-02'}), '/band/leden');
   assert.equal(noticePath({kind:'release', what:'aanhang', page:'/scene/bands/2/r/9'}), '/scene/bands/2/r/9');
   assert.equal(noticePath({kind:'release', what:'aanhang'}), '/band#uitgaven');
+  assert.equal(noticePath({kind:'reply', conv:7, message:3, page:'/scene/bands/2/bericht/7'}), '/scene/bands/2/bericht/7');
   assert.equal(noticePath({kind:'scene-inval',what:'kan',day:'2027-01-03',event:4,request:7}), '/planner/2027-01?event=4&vraag=7');
   assert.equal(noticePath({kind:'scene-inval',what:'ask',request:2}), '/ik/muzikantkaart?vraag=2');
   assert.equal(noticePath({kind:'event',day:'2027-01-02'}), '/planner/2027-01');
