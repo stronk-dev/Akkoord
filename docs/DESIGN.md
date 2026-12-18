@@ -386,6 +386,19 @@ optional `state`. The rules (docs/BANDS.md §13):
 - **Band page.** `GET /api/directory/{id}` serves another band's card to a band that shares a
   person with it, a space, or (listed and not blocked) the directory; `POST /api/connections`
   also accepts a band that shares a person.
+- **Personal feed** (U18, migration `0106_account_feeds`, `server/agendafeed.go`,
+  `store/agendafeed.go`). Ik → Agenda → *Abonneren*: one secret `.ics` link per account
+  (`account_feeds`, only the token hash; `POST /api/me/agenda/feed` replaces it, `DELETE`
+  revokes it, `GET` says whether there is one). Served on `/cal/<token>.ics` like a band feed
+  (a token is either a band's or an account's). It renders every band of the account with the
+  band feed's renderer, each as the account's tier there allows (`AccountFeedEvents`): lid and
+  invaller as the band feed; aanhang confirmed gigs only, without note, setlist or the private
+  gig details; wacht, oud-lid and a removed member nothing; proposals never. Then, as in
+  Ik → Agenda, the scene events the person answered *going* (kind, band, day, part, start,
+  state; never the host's place or note) and the invalbeurten they accepted (instrument,
+  band, day, part, start, place, state). Followed bands' public events are not in it: the
+  public agenda and the band pages have their own `.ics`. The token is in no export (only `created_at`), notice or
+  log; deleting the account drops it.
 
 ### 7.0.2 Social events and open jams (built Dec 2026, docs/social/BUILD.md agent E)
 
@@ -396,7 +409,8 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
 
 - **Visibility** `band | aanhang | hub`. *band*: the band (its aanhang still sees gigs in the
   planner, as before). *aanhang*: also the band's aanhang, any kind. *hub*: everyone signed in
-  (any band, any tier but wacht). Only a `bevestigd` event can be set to hub (409 `hub_state`),
+  (any band, any tier but wacht). Aanhang see an *aanhang* event only once it is
+  `bevestigd`. Only a `bevestigd` event can be set to hub (409 `hub_state`),
   and on every read a hub event that is no longer bevestigd counts as aanhang
   (`EffectiveVisibility`). Someone with an answer keeps seeing the event (also cancelled).
   `SceneVisible(vis, state, hostTier, rsvp)` is the one rule; a hidden event is a 404.
@@ -1364,10 +1378,12 @@ the routes each tier may call (`aanhangRoutes`, `personalRoutes` for
 for any other route, so a new endpoint is closed to aanhang until someone
 adds it on purpose. On the allowed routes the data is filtered:
 
-- *Planner*: aanhang gets gigs (`optreden`) only, no note, no availability
+- *Planner*: aanhang gets confirmed gigs (`optreden`, `bevestigd`) only, never an optie or
+  voorstel (band leader's decision, 18 Dec 2026; also their changes, the unseen badge and
+  search), no note, no availability
   grid, no other members' answers, and `setlist_titles` (titles, never a
   song body or setlist note); the unseen badge counts gigs only; `MyAgenda`
-  (Ik) likewise.
+  (Ik) likewise, and the personal `.ics` feed carries only their confirmed gigs (§7.0.1).
 - *Recordings*: `visibleSQL` / `CanSee` give aanhang only band takes marked
   `for_aanhang` (set with `PUT /api/recordings/{id}/aanhang` by the uploader
   or a lid); no sources, rounds, drafts or condensed children.

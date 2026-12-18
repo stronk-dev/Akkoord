@@ -282,11 +282,12 @@ func (s *Store) searchEvents(ctx context.Context, ws int64, m Member, q string) 
 	return out, rows.Err()
 }
 
-// searchGigs: the band's gigs by place or day (aanhang; never notes or rehearsals).
+// searchGigs: the band's confirmed gigs by place or day (aanhang; never notes,
+// rehearsals, opties or voorstellen).
 func (s *Store) searchGigs(ctx context.Context, ws int64, m Member, q string) ([]SearchHit, error) {
 	like := likeArg(q)
 	rows, err := s.DB.QueryContext(ctx, `SELECT id, day, part, coalesce(start, ''), place FROM events
-		WHERE workspace_id = ? AND kind = 'optreden' AND (lower(place) LIKE ?2 ESCAPE '\' OR day LIKE ?2 ESCAPE '\')
+		WHERE workspace_id = ? AND kind = 'optreden' AND state = 'bevestigd' AND (lower(place) LIKE ?2 ESCAPE '\' OR day LIKE ?2 ESCAPE '\')
 		ORDER BY day DESC LIMIT ?3`, ws, like, SearchLimit)
 	if err != nil {
 		return nil, err

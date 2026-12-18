@@ -63,12 +63,13 @@ func TestSceneRules(t *testing.T) {
 		{"band", "bevestigd", "invaller", false, true},
 		{"band", "bevestigd", "aanhang", false, false},
 		{"band", "bevestigd", "", false, false},
-		{"aanhang", "voorstel", "aanhang", false, true},
+		{"aanhang", "voorstel", "aanhang", false, false}, // aanhang see confirmed events only
+		{"aanhang", "bevestigd", "aanhang", false, true},
 		{"aanhang", "bevestigd", "", false, false},
 		{"hub", "bevestigd", "", false, true},
 		{"hub", "bevestigd", "aanhang", false, true},
 		{"hub", "optie", "", false, false},
-		{"hub", "optie", "aanhang", false, true},
+		{"hub", "optie", "aanhang", false, false},
 		{"hub", "geschrapt", "", false, false},
 		{"hub", "geschrapt", "", true, true}, // you keep seeing what you signed up for
 		{"hub", "bevestigd", "wacht", false, false},

@@ -299,7 +299,7 @@ func (s *Store) Unseen(ctx context.Context, m Member) (int, error) {
 	return n, err
 }
 
-// UnseenGigs: Unseen for aanhang, who see only gigs change.
+// UnseenGigs: Unseen for aanhang, who see only confirmed gigs change.
 func (s *Store) UnseenGigs(ctx context.Context, m Member) (int, error) {
 	since, err := s.lastSeen(ctx, m.ID)
 	if err != nil {
@@ -307,7 +307,8 @@ func (s *Store) UnseenGigs(ctx context.Context, m Member) (int, error) {
 	}
 	var n int
 	err = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM planner_changes c JOIN members mb ON mb.id = c.member_id
-		WHERE c.workspace_id = ? AND c.member_id != ? AND c.at > ? AND mb.removed_at IS NULL AND c.event_kind = 'optreden'`, m.Workspace.ID, m.ID, since).Scan(&n)
+		WHERE c.workspace_id = ? AND c.member_id != ? AND c.at > ? AND mb.removed_at IS NULL AND c.event_kind = 'optreden'
+		AND EXISTS (SELECT 1 FROM events e WHERE e.workspace_id = c.workspace_id AND e.day = c.day AND e.part = c.part AND e.kind = 'optreden' AND e.state = 'bevestigd')`, m.Workspace.ID, m.ID, since).Scan(&n)
 	return n, err
 }
 

@@ -335,7 +335,8 @@ has more than one band ("Plaatsen in De Wolven").
   - What band B is told: only her answer (*kan niet*), never the reason or the
     other band. An optional pre-fill sets *kan niet* in B for days with a
     confirmed gig in A, as a suggestion she confirms (§10 Q7).
-  - A personal combined `.ics` feed (account token) is a follow-up.
+  - A personal combined `.ics` feed (account token, Ik → Agenda → *Abonneren*), each band's
+    tier applied (DESIGN §7.0.1, *Personal feed*).
 - **Unread and new per band**: dots on the chip menu rows
   (`GET /api/bands`).
 - **Pleinen (DESIGN §10.4) are per account, spoken per band.** Joining,

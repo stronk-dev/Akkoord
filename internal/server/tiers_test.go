@@ -584,3 +584,56 @@ func TestAanhangNeverGetsLyrics(t *testing.T) {
 	t.Logf("%d requests walked", n)
 	_ = io.EOF
 }
+
+// Aanhang get confirmed gigs only: an optie or voorstel gig never reaches
+// them through the planner, its changes and badge, Ik → Agenda or search.
+func TestTierConfirmedGigsOnly(t *testing.T) {
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(context.Background(), "Een")
+	a := joined(t, ts, st, ws, "Anna")
+	g := newClient(t, ts.URL)
+	inviteAs(t, a, a, g, "aanhang", "Groupie")
+	for _, e := range []map[string]any{
+		{"day": "2026-06-20", "part": "avond", "kind": "optreden", "place": "Paradiso Zaal", "state": "bevestigd"},
+		{"day": "2026-06-21", "part": "avond", "kind": "optreden", "place": "Optie Zaal", "state": "optie"},
+		{"day": "2026-06-22", "part": "avond", "kind": "optreden", "place": "Voorstel Zaal", "state": "voorstel"},
+	} {
+		want(t, a.do("POST", "/api/planner/events", e, nil), 201)
+	}
+	var p store.Planner
+	want(t, g.do("GET", "/api/planner?from=2026-06-01&to=2026-06-30", nil, &p), 200)
+	if len(p.Events) != 1 || p.Events[0].Place != "Paradiso Zaal" {
+		t.Fatalf("aanhang planner events = %+v", p.Events)
+	}
+	for _, c := range p.Changes {
+		if c.Day != "2026-06-20" {
+			t.Fatalf("aanhang sees a change of an optie or voorstel: %+v", p.Changes)
+		}
+	}
+	var un struct{ Count int }
+	want(t, g.do("GET", "/api/planner/unseen", nil, &un), 200)
+	if un.Count != 1 {
+		t.Fatalf("aanhang unseen = %d, want 1 (the confirmed gig)", un.Count)
+	}
+	var ag []store.MyEvent
+	want(t, g.do("GET", "/api/me/agenda?from=2026-06-01&to=2026-06-30", nil, &ag), 200)
+	if len(ag) != 1 || ag[0].Place != "Paradiso Zaal" {
+		t.Fatalf("aanhang's own agenda = %+v", ag)
+	}
+	_, raw, _ := g.raw("GET", "/api/search?q=zaal", nil, nil)
+	if !strings.Contains(string(raw), "Paradiso") || strings.Contains(string(raw), "Optie Zaal") || strings.Contains(string(raw), "Voorstel Zaal") {
+		t.Fatalf("aanhang search = %s", raw)
+	}
+	// Confirming the optie brings it in.
+	a.do("GET", "/api/planner?from=2026-06-01&to=2026-06-30", nil, &p)
+	for _, e := range p.Events {
+		if e.State == "optie" {
+			want(t, a.do("PUT", "/api/planner/events/"+itoa(e.ID)+"/state", map[string]any{"state": "bevestigd", "rev": e.Rev}, nil), 200)
+		}
+	}
+	ag = nil
+	g.do("GET", "/api/me/agenda?from=2026-06-01&to=2026-06-30", nil, &ag)
+	if len(ag) != 2 {
+		t.Fatalf("after confirming: %+v", ag)
+	}
+}

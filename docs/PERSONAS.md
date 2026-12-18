@@ -264,7 +264,7 @@ journeys per persona (§4), each ending with its exit.
    - Muzikantkaart shows only the bands she ticks (BANDS §20).
 6. **How we can improve.**
    1. A combined notice inbox across bands with per-band muting.
-   2. A personal `.ics` feed across bands with each band's tier applied (band feeds exist, `planner.go:455`).
+   2. A personal `.ics` feed across bands with each band's tier applied (built: Ik → Agenda → *Abonneren*, DESIGN §7.0.1).
 7. **Entry points.** Each band invites her separately. Signing in once opens every band (BANDS §15, §18).
 8. **Rights and limits.** Per band, never mixed. Band reclaim moves one membership, never the account (BANDS §18).
 9. **Interactions.** All bands she is in. Other bands only ever learn "busy", not where.

@@ -84,11 +84,15 @@ func TestSocialEventsAndJam(t *testing.T) {
 	if _, code, _ := sceneOf(t, sanne, ev.ID); code != 404 {
 		t.Fatalf("aanhang event, other band = %d", code)
 	}
-	if _, code, _ := sceneOf(t, joris, ev.ID); code != 200 {
-		t.Fatalf("aanhang event, own aanhang = %d", code)
+	// Aanhang see confirmed events only: not this optie, until it is confirmed.
+	if _, code, _ := sceneOf(t, joris, ev.ID); code != 404 {
+		t.Fatalf("aanhang event (optie), own aanhang = %d, want 404", code)
 	}
 	if code := setState(t, lars, sw, &ev, "bevestigd"); code != 200 {
 		t.Fatal(code)
+	}
+	if _, code, _ := sceneOf(t, joris, ev.ID); code != 200 {
+		t.Fatalf("aanhang event (bevestigd), own aanhang = %d", code)
 	}
 	if code := put(lars, map[string]any{"visibility": "hub"}); code != 200 {
 		t.Fatalf("hub on a bevestigd event = %d", code)

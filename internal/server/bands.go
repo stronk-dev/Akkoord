@@ -19,6 +19,9 @@ func (s *server) bandRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.Handle("POST /api/bands", s.auth(s.createBand))
 	mux.Handle("GET /api/bands/resolve", s.auth(s.resolveBand))
 	mux.Handle("GET /api/me/agenda", s.auth(s.myAgenda))
+	mux.Handle("GET /api/me/agenda/feed", s.auth(s.agendaFeedState)) // agendafeed.go
+	mux.Handle("POST /api/me/agenda/feed", s.auth(s.createAgendaFeed))
+	mux.Handle("DELETE /api/me/agenda/feed", s.auth(s.deleteAgendaFeed))
 	mux.Handle("POST /api/account/link-code", s.auth(s.linkCode))
 	mux.Handle("POST /api/account/link", s.auth(limits.limit(s.linkAccount))) // a phrase can be guessed: public limits
 	mux.Handle("POST /api/sheets/{id}/band", s.auth(s.sheetToBand))
