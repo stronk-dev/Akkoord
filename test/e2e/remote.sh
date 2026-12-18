@@ -21,9 +21,9 @@ run_job() {
   go mod verify
   if [[ "$3" == load ]]; then
     # The load test (test/load): its own server on a fresh database, loopback
-    # only, inside the same caps. Arguments come comma-separated.
+    # only, inside the same caps. Arguments come comma-separated (checks).
     local args=()
-    [[ -n "${4-}" ]] && IFS=, read -ra args <<<"$4"
+    [[ -n "${5-}" ]] && IFS=, read -ra args <<<"$5"
     export CGO_ENABLED=0 GOPROXY=off
     unshare --user --map-current-user --net --keep-caps bash -ec 'ip link set lo up; exec go run ./test/load "$@"' bash "${args[@]}"
     return
@@ -139,7 +139,9 @@ defslots=${REMOTE_SLOTS:-3}
 [[ "$defslots" =~ ^[1-9]$ ]] || { echo 'REMOTE_SLOTS must be 1 to 9' >&2; exit 2; }
 host= slot= lanes=2
 wide=0
-[[ -n "$full" && -z "$only" && "$mode" != gallery ]] && wide=1
+# The load test takes a small slot with two lanes, never the wide one.
+[[ -n "$full" && -z "$only" && "$mode" != gallery && "$mode" != load ]] && wide=1
+[[ "$mode" != load || -n "$pool" ]] || { echo 'make load-remote needs a small slot: set REMOTE or E2E_REMOTE' >&2; exit 2; }
 for t in $(seq 80); do
   if ((wide)); then
     ssh -T -o BatchMode=yes -o ConnectTimeout=10 "$full" "! systemctl is-active -q akkoord-e2e-full" </dev/null 2>/dev/null &&
