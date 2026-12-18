@@ -13,7 +13,7 @@ import tempfile
 
 HERE = Path(__file__).parent
 ACTIONS = ('status', 'plan', 'setup', 'pause', 'resume', 'upgrade', 'follow', 'preview',
-           'rotate', 'renew', 'rollback', 'revoke', 'uninstall')
+           'rotate', 'renew', 'rollback', 'revoke', 'uninstall', 'catalogue-setup')
 
 
 def require(ok, message):
@@ -98,6 +98,8 @@ def operate(action):
     require(action in ACTIONS, 'unknown action. Choose ' + ', '.join(ACTIONS))
     if action in ('setup', 'plan'):
         options('')  # reject incomplete plans before connecting
+    if action == 'catalogue-setup':
+        catalogue = dict(path=setting('CATALOGUE_DIR'), budget_mib=amount('CATALOGUE_BUDGET_MIB', 51200))
     app_host, worker_host = os.getenv('DEPLOY_HOST'), os.getenv('STORAGE_HOST')
     with session(app_host, 'app', action) as (app, server):
         print('App:', json.dumps(server, sort_keys=True))
@@ -153,6 +155,15 @@ def operate(action):
                 require(server['enabled'] and client['installed'], 'run setup first')
             if action == 'pause':
                 worker('pause')
+                return
+            if action == 'catalogue-setup':
+                print('Catalogue:', json.dumps(worker('catalogue', **catalogue), sort_keys=True))
+                if client['paused']:
+                    print('Worker remains paused. Resume it to start serving the catalogue.')
+                    return
+                worker('start')
+                print('Registration:', app('wait'))
+                print('Choose "Bij de opslagwerker" under Beheer > Server > Liedjes to move the index.')
                 return
             rotate = action in ('setup', 'rotate') or (
                 action in ('upgrade', 'follow', 'preview', 'resume', 'renew') and (server['expiring'] or client['expiring']))

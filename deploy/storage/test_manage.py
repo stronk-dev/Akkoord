@@ -319,6 +319,34 @@ ACTION=uninstall
         self.assertEqual(text(a / 'config.json'), cfg)
         self.assertEqual({p.name:p.read_bytes() for p in (a / 'keys').iterdir()}, keys)
 
+    def test_catalogue_setup(self):
+        self.assertIn('set STORAGE_CATALOGUE_DIR', self.run_action('catalogue-setup', fail=True))
+        catalogue = self.root / 'mount/catalogue'
+        self.assertIn('identity mismatch', self.run_action('catalogue-setup', fail=True,
+                      STORAGE_CATALOGUE_DIR=str(catalogue)))
+        self.run_action('setup')
+        before = text(self.pool / 'config.json')
+        for bad in (str(self.root / 'mount/data/index'), str(self.root / 'mount'), 'relative', str(self.root / 'x y')):
+            self.run_action('catalogue-setup', fail=True, STORAGE_CATALOGUE_DIR=bad)
+        self.run_action('catalogue-setup', fail=True, STORAGE_CATALOGUE_DIR=str(catalogue), STORAGE_CATALOGUE_BUDGET_MIB='10')
+        self.assertEqual(text(self.pool / 'config.json'), before)
+        dropin = self.root / 'pool/units/akkoord-storage.service.d/80-catalogue.conf'
+        self.assertFalse(catalogue.exists() or dropin.exists())
+        out = self.run_action('catalogue-setup', LIVE_PULSE='1', STORAGE_CATALOGUE_DIR=str(catalogue))
+        self.assertIn('Bij de opslagwerker', out)
+        cfg = text(self.pool / 'config.json')
+        self.assertEqual(cfg, dict(before, catalogue_dir=str(catalogue), catalogue_budget_mib=51200))
+        self.assertTrue(catalogue.is_dir() and catalogue.stat().st_mode & 0o777 == 0o700)
+        unit = dropin.read_text()
+        self.assertIn('ReadWritePaths=' + str(catalogue), unit)
+        self.assertIn('IPAddressAllow=any', unit)
+        # The object pool's own config is untouched on the app side.
+        self.assertNotIn('catalogue_dir', text(self.app / 'config.json'))
+        self.run_action('catalogue-setup', LIVE_PULSE='1', STORAGE_CATALOGUE_DIR=str(catalogue),
+                        STORAGE_CATALOGUE_BUDGET_MIB='2048')
+        self.assertEqual(text(self.pool / 'config.json')['catalogue_budget_mib'], 2048)
+        self.run_action('uninstall')
+        self.assertFalse(dropin.exists())
 
 if __name__ == '__main__':
     if sys.argv[1:] and sys.argv[1] == 'ssh':

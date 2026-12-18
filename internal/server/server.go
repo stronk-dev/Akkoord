@@ -32,6 +32,13 @@ const sessionCookie = "ak_s"
 type server struct {
 	catalogueDir  string
 	catalogueWake chan bool
+	// The catalogue on the storage worker (cataloguework.go).
+	catalogueSync chan struct{}
+	catalogueTick time.Duration
+	catalogueHTTP *http.Client
+	catalogueFree func(string) (uint64, bool)
+	catRemote     remoteCatalogue
+	catRoute      catalogueRoute
 	leads         stageLeads
 	presenting    bandSessions
 	st            *store.Store
@@ -118,7 +125,9 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.recReserve, s.recFree = diskReserve, diskFree
 	s.app = []byte(strings.Replace(string(a.rewrite(page)), "__BUILD__", s.build, 1))
 	for _, o := range opts {
-		o(s)
+		if o != nil {
+			o(s)
+		}
 	}
 	s.jobs = newJobRunner(s)
 	if s.recDir != "" && s.remote != nil {

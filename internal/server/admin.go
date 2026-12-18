@@ -48,6 +48,7 @@ import (
 
 var adminRoutes = []string{
 	"GET /api/admin/catalogue", "PUT /api/admin/catalogue", "POST /api/admin/catalogue/refresh",
+	"POST /api/admin/catalogue/location", "POST /api/admin/catalogue/check", "POST /api/admin/catalogue/remove-local", // cataloguework.go
 	"GET /api/admin/song-lookup", "PUT /api/admin/song-lookup",
 	"GET /api/admin/bands/{id}", "GET /api/admin/moderation",
 	"GET /api/admin", "PUT /api/admin/pauses/{what}", "PUT /api/admin/access", "PUT /api/admin/numbers",
@@ -72,6 +73,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.HandleFunc("GET /b/{slug}/beheer", s.adminPage)
 	h := map[string]http.HandlerFunc{
 		"GET /api/admin/catalogue": s.adminCatalogue, "PUT /api/admin/catalogue": s.adminCatalogue, "POST /api/admin/catalogue/refresh": s.adminCatalogue,
+		"POST /api/admin/catalogue/location": s.adminCatalogueLocation, "POST /api/admin/catalogue/check": s.adminCatalogueCheck, "POST /api/admin/catalogue/remove-local": s.adminCatalogueRemoveLocal,
 		"GET /api/admin/parts-policy": s.adminPartsPolicy, "POST /api/admin/parts-policy": s.adminPartsPolicy, "PUT /api/admin/parts-policy": s.adminPartsPolicy,
 		"GET /api/admin/storage": s.adminStorage, "PUT /api/admin/storage": s.adminStorage, "POST /api/admin/storage/revoke": s.revokeStorageWorker,
 		"GET /api/admin/jobs": s.adminJobs, "POST /api/admin/jobs/{id}/retry": s.adminRetryJob,

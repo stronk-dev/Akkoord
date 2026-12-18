@@ -216,6 +216,7 @@ func (s *server) revokeStorageWorker(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	s.catalogueRevoked(r.Context())
 	s.adminChanged()
 	w.WriteHeader(204)
 }

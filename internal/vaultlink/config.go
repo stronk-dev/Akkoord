@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -41,7 +42,15 @@ type WorkerConfig struct {
 	Mount     string   `json:"mount"`
 	Backing   []string `json:"backing"`
 	BudgetMiB int64    `json:"budget_mib"`
+	// The host's own opt-in to the catalogue. Empty refuses every
+	// catalogue operation, whatever the app asks.
+	CatalogueDir       string `json:"catalogue_dir,omitempty"`
+	CatalogueBudgetMiB int64  `json:"catalogue_budget_mib,omitempty"`
 }
+
+// DefaultCatalogueBudgetMiB is the catalogue's own budget when the host
+// opted in without one. It is never shared with the object pool.
+const DefaultCatalogueBudgetMiB = 50 << 10
 
 func load(dir string, c any) error {
 	b, err := os.ReadFile(filepath.Join(dir, "config.json"))
@@ -91,12 +100,29 @@ func ReadWorker(dir string) (WorkerConfig, error) {
 	if !address(w.Server) || !validID.MatchString(w.ID) || !filepath.IsAbs(w.Root) || w.BudgetMiB <= 0 || w.BudgetMiB > 1<<40 {
 		return w, errConfig
 	}
+	if w.CatalogueDir != "" {
+		if w.CatalogueBudgetMiB == 0 {
+			w.CatalogueBudgetMiB = DefaultCatalogueBudgetMiB
+		}
+		if !filepath.IsAbs(w.CatalogueDir) || w.CatalogueBudgetMiB < 1<<10 || w.CatalogueBudgetMiB > 1<<40 ||
+			within(w.CatalogueDir, w.Root) || within(w.Root, w.CatalogueDir) {
+			return w, errConfig
+		}
+	} else if w.CatalogueBudgetMiB != 0 {
+		return w, errConfig
+	}
 	// The no-mount mode is for an isolated pair on the loopback interface.
 	addr, _ := netip.ParseAddrPort(w.Server)
 	if !addr.Addr().IsLoopback() && (w.Mount == "" || len(w.Backing) == 0) {
 		return w, errConfig
 	}
 	return w, nil
+}
+
+// The catalogue lives outside the object root and its inventory.
+func within(path, root string) bool {
+	rel, err := filepath.Rel(filepath.Clean(root), filepath.Clean(path))
+	return err == nil && (rel == "." || rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
 }
 func credentials(dir string, server bool) (*tls.Config, time.Time, error) {
 	return loadCredentials(dir, server, nil)

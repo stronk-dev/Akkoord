@@ -32,6 +32,9 @@ type Manager struct {
 	Config func(context.Context) (Config, error)
 	Free   func(string) (uint64, bool)
 	HTTP   *http.Client
+	// Releases supplied by the app to a remote builder. Empty means the
+	// ones compiled into this build.
+	Pinned map[string]Source
 }
 
 var datasets = []string{"musicbrainz", "chordonomicon", "choco"}
@@ -197,7 +200,7 @@ func (m Manager) update(parent context.Context, c Config, scope string, s *snaps
 	if h == nil {
 		h = client()
 	}
-	r, err := resolve(ctx, h, id)
+	r, err := m.resolve(ctx, h, id)
 	if err != nil {
 		return err
 	}
