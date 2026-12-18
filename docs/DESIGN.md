@@ -1547,7 +1547,10 @@ Migration 0032.
   blocker ever learning which they are. Effects: their messages show as
   "Bericht van iemand die je hebt geblokkeerd" (body blanked on the server),
   no contact requests either way, pending ones are closed. The blocked
-  person is never told.
+  person is never told. A block outlives the membership it was made on
+  (migration 0103: `blocked_member` is SET NULL on delete, the block keeps
+  its `blocked_account`; a detached one is lifted with
+  `DELETE /api/person-blocks/0?blok={id}`).
 - **Melden** (`reports`): on a message (also member and band; other
   features register kinds in `reportKinds`). The reporter picks a category
   (spam, oplichting, intimidatie, onwettig, anders), a note, and which of
@@ -2725,11 +2728,14 @@ column and fails on any row left, and on any recording or media file.
 | aanhang | the band is gone from their list |
 | other bands in a shared space | the space stays; the closing band's lines and the items it shared go |
 | other bands' copies of a song | stay theirs |
-| Gesprekken and own plein posts | move to the author's other band; someone in no other band loses them |
+| Gesprekken and own plein posts | move to the author's other band; someone in no other band loses them. Only these move: lines in a shared space or the band's own channels go |
+| person blocks on its members | stay: a block holds for the account (`blocked_member` becomes NULL; Ik → Privacy lists it under the name it was made with and lifts it by its id) |
+| contact requests | an open one from a member goes on from their other band; one from someone in no other band, or to a member of the band, goes |
+| RSVPs and *samen spelen* pairs of its members | go |
 | shared costs, rooms | the other bands' lines and rooms stay; the band's own share goes |
 | crew helpers from other bands | get the generic "ended" notice |
 
-Tests: `TestBandClose`, `TestBandCloseFromRest`; e2e `bandclose.mjs`.
+Tests: `TestBandClose`, `TestBandCloseFromRest`, `TestBandCloseWipeKeeps`; e2e `bandclose.mjs`.
 
 ## 13. Gig pack data (Dec 2026)
 

@@ -383,3 +383,137 @@ func bandLeftovers(t *testing.T, db *sql.DB, ws int64, members []int64) []string
 	}
 	return left
 }
+
+// What a wipe keeps of the people. A member's words move to their other
+// band only in a plein and a 1-on-1 (never a shared space or the band's own
+// channel); a person block holds for the account even when the blocked
+// membership goes, and can still be lifted; an open contact request goes
+// on from the requester's other band. RSVPs and samen pairs of the wiped
+// memberships go with them.
+func TestBandCloseWipeKeeps(t *testing.T) {
+	srv, st, _, _, later, ts := closeClock(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Wolven")
+	vossen, _ := st.CreateWorkspace(ctx, "Vossen")
+	kraaien, _ := st.CreateWorkspace(ctx, "Kraaien")
+	a := joined(t, ts, st, ws, "Anna")
+	b := joined(t, ts, st, ws, "Bas")
+	c := joined(t, ts, st, vossen, "Carla")
+	joined(t, ts, st, kraaien, "Dirk")
+	want(t, joinWith(t, b, st, vossen, "Bas"), 200)
+	exec := func(q string, args ...any) int64 {
+		t.Helper()
+		res, err := st.DB.Exec(q, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, _ := res.LastInsertId()
+		return id
+	}
+	who := func(w int64, name string) (id, acct int64) {
+		t.Helper()
+		if err := st.DB.QueryRow(`SELECT id, account_id FROM members WHERE workspace_id = ? AND display_name = ?`, w, name).Scan(&id, &acct); err != nil {
+			t.Fatal(name, err)
+		}
+		return
+	}
+	aid, aAcct := who(ws, "Anna")
+	bid, bAcct := who(ws, "Bas")
+	bVossen, _ := who(vossen, "Bas")
+	_, cAcct := who(vossen, "Carla")
+	did, dAcct := who(kraaien, "Dirk")
+
+	// Bas (as Wolven) writes in a plein, a space shared with Vossen and the band channel.
+	pl := exec(`INSERT INTO spaces(name, created_at) VALUES ('Plein Noord', 1)`)
+	exec(`INSERT INTO pleinen(space_id, title, kind, owner_ws, created_at) VALUES (?, 'Noord', 'regio', ?, 1)`, pl, kraaien)
+	plConv := exec(`INSERT INTO conversations(scope, space_id, kind, title, created_at, last_at) VALUES ('space', ?, 'channel', 'Noord', 1, 1)`, pl)
+	sp := exec(`INSERT INTO spaces(name, created_by_ws, created_by, created_at) VALUES ('Wolven & Vossen', ?, ?, 1)`, ws, aid)
+	exec(`INSERT INTO space_bands(space_id, workspace_id, joined_at) VALUES (?, ?, 1), (?, ?, 1)`, sp, ws, sp, vossen)
+	spConv := exec(`INSERT INTO conversations(scope, space_id, kind, title, created_at, last_at) VALUES ('space', ?, 'channel', 'Algemeen', 1, 1)`, sp)
+	bandConv := exec(`INSERT INTO conversations(scope, workspace_id, kind, title, created_at, last_at) VALUES ('band', ?, 'channel', 'Band', 1, 1)`, ws)
+	msg := func(conv int64) int64 {
+		return exec(`INSERT INTO messages(conversation_id, workspace_id, author_id, body, created_at, updated_at) VALUES (?, ?, ?, 'regel', 1, 1)`, conv, ws, bid)
+	}
+	plMsg, spMsg, bandMsg := msg(plConv), msg(spConv), msg(bandConv)
+
+	// Carla blocks Bas (seen as Wolven) and Anna; Bas and Anna asked Dirk
+	// for contact, Dirk asked Bas (as Wolven).
+	exec(`INSERT INTO person_blocks(account_id, blocked_member, blocked_account, name, created_at) VALUES (?, ?, ?, 'Bas · Wolven', 1), (?, ?, ?, 'Anna · Wolven', 2)`, cAcct, bid, bAcct, cAcct, aid, aAcct)
+	contact := func(fm, fa, tm, ta int64) int64 {
+		return exec(`INSERT INTO contact_requests(from_member, from_account, to_member, to_account, body, created_at) VALUES (?,?,?,?,'hallo',1)`, fm, fa, tm, ta)
+	}
+	basAsks, annaAsks, dirkAsks := contact(bid, bAcct, did, dAcct), contact(aid, aAcct, did, dAcct), contact(did, dAcct, bid, bAcct)
+
+	// Bas (as Wolven) going to a Kraaien jam, and a samen pair with Dirk.
+	ev := exec(`INSERT INTO events(workspace_id, day, part, kind, place) VALUES (?, '2026-12-20', 'avond', 'optreden', 'Hal')`, kraaien)
+	exec(`INSERT INTO event_rsvps(event_id, account_id, member_id, category, status, created_at, updated_at) VALUES (?, ?, ?, 'publiek', 'going', 1, 1)`, ev, bAcct, bid)
+	lo, hi, lm, hm := bAcct, dAcct, bid, did
+	if lo > hi {
+		lo, hi, lm, hm = hi, lo, hm, lm
+	}
+	exec(`INSERT INTO samen_pairs(event_id, a, a_member, b, b_member) VALUES (?, ?, ?, ?, ?)`, ev, lo, lm, hi, hm)
+
+	a.raw("GET", "/api/band/export", nil, nil)
+	want(t, a.do("POST", "/api/band/opheffen", nil, nil), 200)
+	want(t, b.do("POST", "/api/b/"+slugOf(t, st, ws)+"/band/opheffen", nil, nil), 200)
+	later(store.CloseWait + time.Hour)
+	srv.runCloseSweep(ctx)
+	if st.Closing(ctx, ws) {
+		t.Fatal("not wiped")
+	}
+
+	// Only the plein line moved; the shared-space and band lines are gone.
+	var author, wsOf int64
+	if err := st.DB.QueryRow(`SELECT author_id, workspace_id FROM messages WHERE id = ?`, plMsg).Scan(&author, &wsOf); err != nil || author != bVossen || wsOf != vossen {
+		t.Fatalf("plein line: %v %d %d", err, author, wsOf)
+	}
+	for _, id := range []int64{spMsg, bandMsg} {
+		var n int
+		st.DB.QueryRow(`SELECT count(*) FROM messages WHERE id = ?`, id).Scan(&n)
+		if n != 0 {
+			t.Fatalf("message %d moved instead of going with the band", id)
+		}
+	}
+	var vossenLines int
+	st.DB.QueryRow(`SELECT count(*) FROM messages WHERE workspace_id = ?`, vossen).Scan(&vossenLines)
+	if vossenLines != 1 {
+		t.Fatalf("Vossen got %d lines, want only the plein line", vossenLines)
+	}
+
+	// Both blocks hold, detached from the gone memberships.
+	if !st.BlockedBy(ctx, cAcct, bAcct) || !st.BlockedBy(ctx, cAcct, aAcct) {
+		t.Fatal("wiping the band lifted a block")
+	}
+	var priv struct {
+		Blocks []store.PersonBlock
+	}
+	want(t, c.do("GET", "/api/me/privacy", nil, &priv), 200)
+	if len(priv.Blocks) != 2 || priv.Blocks[0].Member != 0 || priv.Blocks[0].Name != "Anna · Wolven" || priv.Blocks[0].ID == 0 {
+		t.Fatalf("blocks after = %+v", priv.Blocks)
+	}
+	want(t, c.do("DELETE", "/api/person-blocks/0?blok="+itoa(priv.Blocks[0].ID), nil, nil), 204)
+	if st.BlockedBy(ctx, cAcct, aAcct) || !st.BlockedBy(ctx, cAcct, bAcct) {
+		t.Fatal("lifting the detached block")
+	}
+	want(t, c.do("DELETE", "/api/person-blocks/0", nil, nil), 404)
+
+	// Bas's request goes on from Vossen; Anna's and the one to Bas's Wolven go.
+	var from int64
+	if err := st.DB.QueryRow(`SELECT from_member FROM contact_requests WHERE id = ?`, basAsks).Scan(&from); err != nil || from != bVossen {
+		t.Fatalf("Bas's request: %v from %d", err, from)
+	}
+	for _, id := range []int64{annaAsks, dirkAsks} {
+		var n int
+		st.DB.QueryRow(`SELECT count(*) FROM contact_requests WHERE id = ?`, id).Scan(&n)
+		if n != 0 {
+			t.Fatalf("request %d kept", id)
+		}
+	}
+	// RSVPs and samen pairs of the wiped membership go.
+	var rsvps, pairs int
+	st.DB.QueryRow(`SELECT count(*) FROM event_rsvps WHERE event_id = ?`, ev).Scan(&rsvps)
+	st.DB.QueryRow(`SELECT count(*) FROM samen_pairs WHERE event_id = ?`, ev).Scan(&pairs)
+	if rsvps != 0 || pairs != 0 {
+		t.Fatalf("rsvps %d, pairs %d", rsvps, pairs)
+	}
+}

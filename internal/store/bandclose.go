@@ -382,8 +382,14 @@ func (s *Store) WipeBand(ctx context.Context, ws int64) (Wiped, error) {
 				SELECT o.workspace_id, o.id FROM members a JOIN members o ON o.account_id = a.account_id AND o.workspace_id != ?1
 				WHERE a.id = messages.author_id ORDER BY o.removed_at IS NOT NULL, o.tier = 'wacht', o.id LIMIT 1)
 			WHERE workspace_id = ?1 AND as_band = 0 AND author_id IS NOT NULL
-			AND conversation_id IN (SELECT conversation_id FROM direct_pairs UNION SELECT conversation_id FROM pleinen WHERE conversation_id IS NOT NULL)
+			AND conversation_id IN (SELECT conversation_id FROM direct_pairs UNION SELECT c.id FROM conversations c JOIN pleinen p ON p.space_id = c.space_id)
 			AND EXISTS (SELECT 1 FROM members a JOIN members o ON o.account_id = a.account_id AND o.workspace_id != ?1 WHERE a.id = messages.author_id)`,
+			// An open contact request keeps going from the requester's other band.
+			`UPDATE contact_requests SET from_member = (
+				SELECT o.id FROM members a JOIN members o ON o.account_id = a.account_id AND o.workspace_id != ?1
+				WHERE a.id = contact_requests.from_member ORDER BY o.removed_at IS NOT NULL, o.tier = 'wacht', o.id LIMIT 1)
+			WHERE from_member IN (SELECT id FROM members WHERE workspace_id = ?1)
+			AND EXISTS (SELECT 1 FROM members a JOIN members o ON o.account_id = a.account_id AND o.workspace_id != ?1 WHERE a.id = contact_requests.from_member)`,
 			// Crew jobs end first, so helpers from other bands get their
 			// generic "ended" notice and none goes to a member being deleted.
 			`DELETE FROM crew_helpers WHERE job_id IN (SELECT id FROM crew_jobs WHERE workspace_id = ?1) AND member_id IN (SELECT id FROM members WHERE workspace_id = ?1)`,
