@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"html"
-	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -80,32 +79,29 @@ func (c *lookupClient) oEmbed(ctx context.Context, id string) (lookupResult, boo
 	return lookupResult{Source: "YouTube", YouTube: link, Title: title, Artist: artist}, err == nil && title != "" && utf8.RuneCountInString(title) <= 160 && utf8.RuneCountInString(artist) <= 160
 }
 
-// Do not pass an API key in the URL or store search responses. Only try a
-// video search after explicit selection if MusicBrainz has no linked video.
-func (c *lookupClient) youtube(ctx context.Context, q lookupQuery, key string) string {
+// Do not pass an API key in the URL or store search responses. Only call
+// this for a member's explicit YouTube search: it spends the daily budget.
+func (c *lookupClient) youtube(ctx context.Context, q lookupQuery, key string) ([]lookupResult, error) {
 	var resp struct {
 		Items []struct {
 			ID      struct{ VideoID string }
 			Snippet struct{ Title, ChannelTitle string }
 		}
 	}
-	params := url.Values{"q": {q.Artist + " " + q.Title}, "type": {"video"}, "part": {"snippet"}, "videoEmbeddable": {"true"}, "maxResults": {"5"}}
-	if c.json(ctx, "https://www.googleapis.com/youtube/v3/search", params, http.Header{"X-Goog-Api-Key": {key}}, &resp) != nil {
-		return ""
+	params := url.Values{"q": {strings.TrimSpace(q.Artist + " " + q.Title)}, "type": {"video"}, "part": {"snippet"}, "videoEmbeddable": {"true"}, "maxResults": {"5"}}
+	if err := c.json(ctx, "https://www.googleapis.com/youtube/v3/search", params, http.Header{"X-Goog-Api-Key": {key}}, &resp); err != nil {
+		return nil, err
 	}
-	normalize := func(s string) string {
-		return strings.Join(strings.Fields(strings.ToLower(html.UnescapeString(s))), " ")
-	}
+	var rows []lookupResult
 	for _, item := range resp.Items {
-		title := normalize(item.Snippet.Title)
-		if !strings.Contains(title, normalize(q.Title)) || !strings.Contains(title+" "+normalize(item.Snippet.ChannelTitle), normalize(q.Artist)) {
+		title, channel := lookupText(html.UnescapeString(item.Snippet.Title)), lookupText(html.UnescapeString(item.Snippet.ChannelTitle))
+		link := videoLink(item.ID.VideoID)
+		if link == "" || title == "" || utf8.RuneCountInString(title) > 160 || utf8.RuneCountInString(channel) > 160 {
 			continue
 		}
-		if link := videoLink(item.ID.VideoID); link != "" {
-			return link
-		}
+		rows = append(rows, lookupResult{Source: "YouTube", Title: title, Artist: channel, YouTube: link})
 	}
-	return ""
+	return rows, nil
 }
 
 type spotifyTrack struct {
@@ -141,6 +137,10 @@ func (c *lookupClient) spotify(ctx context.Context, k songLookupKeys, q lookupQu
 			Tracks struct{ Items []spotifyTrack }
 		}
 		term := strings.TrimSpace(q.Artist + " " + q.Title)
+		if q.ISRC != "" {
+			// An id lookup: the code alone, never a title.
+			term = "isrc:" + q.ISRC
+		}
 		if utf8.RuneCountInString(term) > 250 {
 			return nil, errProvider
 		}
@@ -159,30 +159,32 @@ func (c *lookupClient) spotify(ctx context.Context, k songLookupKeys, q lookupQu
 	return rows, nil
 }
 
-func (c *lookupClient) selected(ctx context.Context, q lookupQuery, k songLookupKeys, spend func(context.Context) bool) lookupResponse {
+// deezerTrack fetches one Deezer track by its id or by "isrc:<code>".
+func (c *lookupClient) deezerTrack(ctx context.Context, ref string) (lookupResult, bool) {
+	var track deezerTrack
+	if c.json(ctx, "https://api.deezer.com/track/"+ref, nil, nil, &track) != nil || track.ID <= 0 || track.ID >= 1<<53 {
+		return lookupResult{}, false
+	}
+	if !validISRC.MatchString(track.ISRC) {
+		track.ISRC = ""
+	}
+	return lookupResult{Source: "Deezer", Title: lookupText(track.Title), Artist: lookupText(track.Artist.Name), Album: lookupText(track.Album.Title),
+		Year: releaseYear(track.ReleaseDate), Duration: track.Duration, ISRC: track.ISRC, Deezer: track.ID}, true
+}
+
+// selected enriches a picked recording through ids and MusicBrainz. It never
+// searches YouTube: that is a separate, explicit request (service "youtube").
+func (c *lookupClient) selected(ctx context.Context, q lookupQuery, k songLookupKeys) lookupResponse {
 	out := lookupResponse{Results: []lookupResult{}}
 	if q.ISRC == "" && q.Deezer != 0 && k.Deezer {
-		var track deezerTrack
-		if c.json(ctx, "https://api.deezer.com/track/"+strconv.FormatInt(q.Deezer, 10), nil, nil, &track) == nil && track.ID == q.Deezer &&
-			lookupMatch(track.Title, q.Title) && lookupMatch(track.Artist.Name, q.Artist) && validISRC.MatchString(track.ISRC) {
+		if track, ok := c.deezerTrack(ctx, strconv.FormatInt(q.Deezer, 10)); ok && track.Deezer == q.Deezer &&
+			lookupMatch(track.Title, q.Title) && lookupMatch(track.Artist, q.Artist) && track.ISRC != "" {
 			q.ISRC = track.ISRC
 		}
 	}
 	item, release, err := c.mbEnrich(ctx, q)
 	if err != nil {
 		out.Warnings = append(out.Warnings, "MusicBrainz tijdelijk niet beschikbaar.")
-	}
-	if item.YouTube == "" && k.YouTubeKey != "" && q.Artist != "" && ctx.Err() == nil {
-		if !spend(ctx) {
-			out.Warnings = append(out.Warnings, "Het dagelijkse YouTube-budget is op of niet beschikbaar.")
-		} else if link := c.youtube(ctx, q, k.YouTubeKey); link != "" {
-			if item.Title == "" {
-				item = lookupResult{Title: q.Title, Artist: q.Artist, Duration: int(math.Round(q.Duration)), ISRC: q.ISRC, Source: "YouTube"}
-			} else {
-				item.Source += " + YouTube"
-			}
-			item.YouTube = link
-		}
 	}
 	if item.Title != "" {
 		c.artwork(ctx, release, &item)
