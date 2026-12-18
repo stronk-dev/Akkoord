@@ -12,7 +12,7 @@ export type TrackKind = 'home' | 'original' | 'backing' | 'karaoke' | 'stem';
 export interface Track {
   id: number; name: string; kind: TrackKind; song: number | null;
   stem_group: string | null; stem_label: string | null; own_work: boolean;
-  day?: string; duration?: number; parts_ready?: boolean;
+  day?: string; duration?: number; parts_ready?: boolean; rev?: number;
 }
 export const KIND_NAME: Record<TrackKind, string> = { original: 'Origineel', backing: 'Instrumentaal', karaoke: 'Karaoke', home: 'Thuisopname', stem: 'Stem' };
 const KINDS = Object.keys(KIND_NAME) as TrackKind[];
@@ -24,7 +24,7 @@ export function toTrack(r: any): Track | null {
   return {
     id: r.id, name: String(r.name ?? ''), kind: r.kind, song,
     stem_group: r.stem_group || null, stem_label: r.stem_label || null, own_work: !!r.own_work,
-    day: r.day, parts_ready: full() && !!r.parts_ready, duration: typeof r.duration === 'number' ? r.duration : undefined,
+    day: r.day, rev: typeof r.rev === 'number' ? r.rev : undefined, parts_ready: full() && !!r.parts_ready, duration: typeof r.duration === 'number' ? r.duration : undefined,
   };
 }
 /** The response ({home: [...], original: [...], …}, each newest first), flattened. */

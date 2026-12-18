@@ -27,7 +27,7 @@ try {
   const {source,signature,song_rev,rev}=(await A.ev(req('GET',timingPath))).j.items[0];
   check((await A.ev(req('PUT',timingPath,{source,signature,song_rev,rev,blocks:[{seq:0,start:4}]}))).status===200,'setup: confirm source timing');
   const GIG = day(5), REP = day(2), PAST = day(-3);
-  const set = (await A.ev(req('POST', '/api/setlists', { name: 'Café de Zon', date: GIG, place: 'Utrecht', items: [{ song: s1 }, { break: true, note: '15 min' }, { song: s2 }] }))).j;
+  const set = (await A.ev(req('POST', '/api/setlists', { name: 'Café de Zon', date: GIG, place: 'Utrecht', items: [{ song: s1, bpm: 107 }, { break: true, note: '15 min' }, { song: s2 }] }))).j;
   const old = (await A.ev(req('POST', '/api/setlists', { name: 'Vorige week', date: PAST, items: [{ song: s3 }] }))).j;
   const gig = (await A.ev(req('POST', '/api/planner/events', { day: GIG, part: 'avond', kind: 'optreden', start: '21:00', place: 'Café de Zon', setlist: set.id, details: { load_in: '18:00', address: 'Markt 1, Utrecht' } }))).j;
   const rep = (await A.ev(req('POST', '/api/planner/events', { day: REP, part: 'avond', kind: 'repetitie', start: '20:00', place: 'Oefenhok' }))).j;
@@ -117,6 +117,7 @@ try {
     await A.ev(`return document.querySelector('#lMain [data-off]')?.outerHTML`));
   if (SHOTS) { await sleep(300); await A.shot(`${SHOTS}/offline-setlist-offline-1440.png`) }
   await A.click('[data-a=playall]');
+  check(await A.until("return stage.textContent.includes('107 bpm')"), 'offline Podium uses the packaged set tempo');
   check(await A.until(`return !document.getElementById('stage').hidden&&document.getElementById('stage').textContent.includes('lente')`, 8000), 'offline: Podium plays the first song');
   check(await A.until(`return document.getElementById('stageQ').textContent.includes('volgende: Tweede ronde')`), 'offline: Podium knows the next song', await A.ev(`return document.getElementById('stageQ').textContent`));
   await A.click('#stageX');

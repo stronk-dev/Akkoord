@@ -12,7 +12,7 @@
 // Media elements can loop a section and slow down with the pitch kept; stems
 // get a mixer (mute/solo/volume); Meezingen (sing.ts) scrolls the lyrics.
 
-import { $, app, on, owner, esc, api, load, settings, store, toast, bp, full } from './core.ts';
+import { $, app, on, owner, esc, api, load, settings, store, removeStored, toast, bp, full } from './core.ts';
 import * as P from './recplayer.ts';
 import { mountAlong, unmountAlong, listenAlong, expand, collapse } from './nowplaying.ts';
 import { icon } from './icons.ts';
@@ -20,6 +20,7 @@ import { parseSong, arranged, fmtClock, type Song } from '../song/parse.ts';
 import { timeline, spanAt, type TimelineOpts, type Span } from '../song/timeline.ts';
 import { linkSources, songSources, timingLabel } from './sources.ts';
 import { mediaOf, karaokeSearch, type Media } from '../song/media.ts';
+import { tempoKey } from '../song/tempo.ts';
 import { parseMeter, parseTempo, tapTempo, clampBpm, type Meter } from '../music/beat.ts';
 import { audio, run, countInOnly, setVolume, getVolume, type Run } from './metronome.ts';
 import { audioSource, urlSource, chapterSource, manualClock, youtubeSource, spotifySource, stemsSource, type Source, type EmbedProblem } from './player.ts';
@@ -30,17 +31,18 @@ import { openSing, closeSing, singOpen, sungLines } from './sing.ts';
 import { PARTS, PRESETS, type PartPreset } from '../music/parts.ts';
 import { onLive, onLiveOpen, setDoing } from './live.ts';
 import { editTiming, dismissTiming } from './performance.ts';
-import { toR } from '../music/playline.ts';
+import { toR, toV } from '../music/playline.ts';
 import { corrected, estimated, legacy, performanceSpans, performanceLines, validBlocks, type Alignment, type Block } from '../song/performance.ts';
 import { volHtml } from './listen.ts';
 import { setPitchTarget } from './pitch.ts';
 import { drawSpeed } from './speed.ts';
 
 /** song: the band song's id (for its reference take and tracks); semis: the sheet is shown transposed by this much (stage, set). */
-export interface Shown { key: string; body: string; editable: boolean; song?: number; semis?: number; rev?: number; version?: number; dirty?: boolean }
+export interface Shown { bpm?:number; occurrence?:string; key: string; body: string; editable: boolean; song?: number; semis?: number; rev?: number; version?: number; dirty?: boolean }
 export interface FollowHooks {
   /** The song on screen (the open song, or the stage's set entry); null on a set break. */
   shown(): Shown | null;
+  saveTempo(value:number):Promise<void>;
   addLink(anchor: HTMLElement): void;
   /** Show this section (index in play order) on stage: page turn or scroll. */
   stageFollow(seq: number): void;
@@ -60,6 +62,8 @@ let mode: 'none' | 'media' | 'metro' = 'none';
 let media: Source | null = null, mediaId = '';
 let metro: Run | null = null, metroPos = 0;
 let countOn = load('akkoord.play.countin', true);
+let lastTempoRev:number|undefined;
+let tempoScope='', slotBpm:number|undefined, pendingTempo:number|undefined;
 let bpm = 100, bpmSet = false, meter: Meter = { beats: 4, unit: 4 }, taps: number[] = [];
 let key = '', body = '', song: Song = parseSong(''), tl: Span[] = [];
 let cur = -1, staged = -1, timer = 0, busy = false;
@@ -295,10 +299,29 @@ async function loadTracks(want: number) {
   pendingStart?.();
 }
 function sync(s = shownSource()): boolean {
-  if (!s) return false;
+  if (!s) {
+    if (tempoScope) {
+      tempoScope=''; bpmSet=false; taps=[]; pendingTempo=undefined; slotBpm=undefined;
+      cancelCount();
+      if (mode==='metro') stopAll();
+      if (dock) { drawSources(); updateTransport(); drawTempo() }
+    }
+    return false;
+  }
+  const scope=tempoKey(s), changed=scope!==tempoScope;
+  if (changed) {
+    tempoScope=scope; taps=[]; bpmSet=false; pendingTempo=undefined;
+    cancelCount();
+    if (mode==='metro') { metro?.stop(); metro=null; wantPlay=false; metroPos=0 }
+    if (s.song && s.editable && owner()) {
+      const draft=load<{value:number;base:number}|null>(`akkoord.tempo.${owner()}.${s.version || s.song}`,null);
+      if (draft) pendingTempo=draft.value;
+    }
+  }
+  slotBpm=s.bpm;
   if (key && refFor && refFor === s.song) key = s.key; // same song on stage
   if (s.key !== key || refFor !== (s.song ?? 0)) { // another song: start over
-    stopAll(); key = s.key; cur = -1; staged = -1; bpmSet = false;
+    stopAll(); key = s.key; cur = -1; staged = -1;
     takes = []; refFor = s.song ?? 0; tracks = []; loop = null; sourcesLoaded = false;
     void loadTracks(refFor);
     if (dock) { drawSources(); drawPractice() }
@@ -326,17 +349,26 @@ function sync(s = shownSource()): boolean {
         }
       }
     }
-    if (!bpmSet) bpm = parseTempo(song.meta.tempo) ?? 100;
+
     if (dock) drawSources(); // the links may have changed
     // A link added from "YouTube of Spotify…" plays at once.
     if (dock && awaitLink >= 0) { const n = mediaLinks().length; if (n > awaitLink) { awaitLink = -1; void choose('m' + (n - 1), true) } }
   }
+  const previous=bpm;
+  if (!bpmSet) bpm = slotBpm ?? parseTempo(song.meta.tempo) ?? 100;
+  if (previous!==bpm && metro) {
+    const t=metro.time(); metro.stop(); metro=run(t,bpm,meter,{clicks:true});
+  }
+  if (dock && (changed || previous!==bpm || s.rev!==lastTempoRev)) {
+    lastTempoRev=s.rev;
+    drawTempo();
+  }
   // Without stamps, section lengths follow the tempo: the metronome's own, or the song's Tempo:.
   const duration = media?.duration() || 0;
-  const tk = [mode, mediaId, mapChange, s.rev, s.dirty, duration, bpm, meter.beats, body].join('|');
+  const tk = [mode, tempoScope, slotBpm, mediaId, mapChange, s.rev, s.dirty, duration, bpm, meter.beats, body].join('|');
   if (tk === timelineKey) return true;
   timelineKey = tk;
-  bindMap({ bpm: mode === 'metro' ? bpm : parseTempo(song.meta.tempo), beats: meter.beats },duration);
+  bindMap({ bpm: mode === 'metro' ? bpm : slotBpm ?? parseTempo(song.meta.tempo), beats: meter.beats },duration);
   return true;
 }
 function mediaLinks() { return linkSources(song.meta.link) }
@@ -402,7 +434,7 @@ function tick() {
   const shown = shownSource();
   const independent=detached();
   if (!independent && shown && shown.semis !== shownSteps) practicePitch(shown.semis);
-  if (!independent && !sync(shown)) { $('dkSec').textContent = 'Pauze'; P.tickFollow(); return }
+  if ((!independent || mode==='metro' || !shown) && !sync(shown)) { $('dkSec').textContent = 'Pauze'; P.tickFollow(); return }
   const t = now(), i = mode === 'none' ? -1 : spanAt(tl, t);
   if (i !== cur) { cur = i; paint() }
   // The loop: back to its start at its end (the media's own seek: no tick from inside a tick).
@@ -498,13 +530,27 @@ const TRACK_TIP: Record<TrackSource['kind'], string> = {
   'no-vocals': 'Het origineel zonder zang, met dezelfde tijdlijn.',
   stems: 'De partijen los (stems): zet er een uit of speel er een alleen.',
 };
+function drawTempo() {
+  if (!dock) return;
+  $('dkBpm').textContent = tempoScope ? String(bpm) : '–';
+  const target=shownSource();
+  const inherited=slotBpm ?? parseTempo(song.meta.tempo);
+  $('dkTempoFrom').textContent = !tempoScope ? 'Pauze' : bpmSet ? 'Tijdelijk' : slotBpm ? 'Settempo' : inherited ? 'Liedtempo' : 'Startwaarde';
+  const reset=dock.querySelector<HTMLButtonElement>('[data-a=tempo-reset]')!;
+  reset.hidden=!bpmSet;
+  reset.textContent='Herstel '+(inherited??100);
+  const save=dock.querySelector<HTMLButtonElement>('[data-a=tempo-save]')!;
+  save.hidden=!(target?.editable && target.song && full() && app.me?.band_status?.state!=='readonly' && (bpmSet || pendingTempo));
+  dock.querySelector<HTMLButtonElement>('[data-a=tempo-forget]')!.hidden=save.hidden || !pendingTempo;
+  save.textContent=!bpmSet && pendingTempo ? `Controleer ${pendingTempo} bpm…` : 'Als liedtempo bewaren…';
+  $('dkMeter').textContent = `${meter.beats}/${meter.unit}`;
+}
 function draw() {
   if (!dock) return;
   drawSources();
   drawPractice();
   $('dkCount').setAttribute('aria-pressed', String(countOn));
-  $('dkBpm').textContent = String(Math.round(bpm));
-  $('dkMeter').textContent = `${meter.beats}/${meter.unit}`;
+  drawTempo();
   $('dkHint').hidden = !(mode === 'media' && media && !media.synced);
   const emb = mode === 'media' && (media?.kind === 'youtube' || media?.kind === 'spotify');
   dock.classList.toggle('dk-emb', emb);
@@ -585,7 +631,7 @@ function sing() {
   const on = tracks.find(t => t.id === mediaId);
   if (!manualSelection && !activeMap?.blocks.length && !activeTake && k && !(on && (on.kind === 'karaoke' || on.kind === 'backing' || on.kind === 'no-vocals'))) void choose(k.id);
   openSing({
-    song: () => song, bpm: () => (mode === 'metro' ? bpm : parseTempo(song.meta.tempo)), beats: () => meter.beats,
+    song: () => song, bpm: () => (mode === 'metro' ? bpm : slotBpm ?? parseTempo(song.meta.tempo)), beats: () => meter.beats,
     time: () => Math.max(0, now()), playing: () => playing() || busy,
     toggle: P.toggle, seek: P.seek,
     source: () => sourceName(),
@@ -747,6 +793,7 @@ function useFile(f: File) {
 }
 
 function setBpm(b: number) {
+  if (!tempoScope) return;
   bpm = clampBpm(b); bpmSet = true;
   if (metro) { const t = metro.time(); metro.stop(); metro = run(t, bpm, meter, { clicks: true }) }
   draw();
@@ -757,6 +804,20 @@ export function openDock(o: { pickOnly?:boolean; min?: boolean; play?: boolean; 
   if(detached())closeDock();
   if (dock) { if (!o.min) { expand(); draw() } dock.querySelector<HTMLElement>('#dkPlay')?.focus({ preventScroll: true }); return }
   P.beginFollow({
+    clickContext() {
+      const audio = rack?.querySelector<HTMLAudioElement>('#plAudio');
+      if (mode !== 'media' || media?.kind !== 'audio' || !audio) return null;
+      const t = activeTake, line = t && takeLine(t);
+      const track = tracks.find(x => x.id === mediaId);
+      const source = t ? [specific(t), t.audio_rev, t.start, t.end, t.skips] :
+        track ? track.tracks.map(x => [x.id, x.rev]) : ['local', gen];
+      const shown = shownSource();
+      return {
+        audio, key: JSON.stringify([key, shown?.occurrence, source]), bpm: shown?.bpm ?? parseTempo(song.meta.tempo),
+        meter, time: now, start: () => loop?.a ?? 0, end: () => loop?.b ?? media?.duration() ?? 0,
+        edges: line?.gaps.map(g => toV(line, g.start)) ?? [], toggle: P.toggle,
+      };
+    },
     waveforms: () => waveforms,
     time: now, playing: playingOrPending, play, pause, seek,
     speed: () => media?.videoRates?.current() ?? (media?.setRate ? rate : 1),
@@ -828,6 +889,28 @@ export function openDock(o: { pickOnly?:boolean; min?: boolean; play?: boolean; 
         break;
       }
       case 'count': countOn = !countOn; store('akkoord.play.countin', countOn); draw(); break;
+      case 'tempo-forget': {
+        const s=shownSource();
+        if (s?.editable && s.song && owner() && pendingTempo) {
+          removeStored(`akkoord.tempo.${owner()}.${s.version || s.song}`);
+          pendingTempo=undefined; drawTempo();
+        }
+        break;
+      }
+      case 'tempo-reset':
+        setBpm(slotBpm ?? parseTempo(song.meta.tempo) ?? 100); bpmSet=false; taps=[]; sync(); draw(); break;
+      case 'tempo-save': {
+        const scope=tempoScope;
+        void hooks.saveTempo(!bpmSet && pendingTempo ? pendingTempo : bpm).then(()=>{
+          if (scope!==tempoScope || !dock) return;
+          const s=shownSource();
+          if (!s) return;
+          pendingTempo=load<{value:number}|null>(`akkoord.tempo.${owner()}.${s.version || s.song}`,null)?.value;
+          if (!slotBpm && parseTempo(parseSong(s.body).meta.tempo)===bpm) bpmSet=false;
+          sync();draw();
+        });
+        break;
+      }
       case 'slower': setBpm(bpm - 1); break;
       case 'faster': setBpm(bpm + 1); break;
       case 'tap': {
@@ -916,6 +999,7 @@ export function closeDock() { if (dock) P.closePlayer() }
 function unmount() {
   if (!dock) return;
   setSource = null;
+  tempoScope='';bpmSet=false;taps=[];pendingTempo=undefined;
   stageAudio(false);
   rack.remove();
   stopAll(); clearInterval(timer); watch.disconnect(); if (singOpen()) closeSing(); setDoing('play', false);
@@ -1008,7 +1092,7 @@ export function initFollow(h: FollowHooks) {
   sb.after(ss, opts);
 }
 
-// Lend the actual rate and tuning controls to the compact bar. Keep
+// Lend the rate, tuning and personal click controls to the compact bar. Keep
 // their handlers, provider restrictions and selected values on one node.
 function stageAudio(show: boolean) {
   const box = $('stageAudio');
@@ -1017,7 +1101,8 @@ function stageAudio(show: boolean) {
   if (!rate || !home) return;
   if (show) {
     const pitch = $('dkPrac').querySelector<HTMLElement>('[data-pitch]')!;
-    box.append(rate, pitch);
+    const pulse = $('dkPrac').querySelector<HTMLElement>('[data-audio-click]')!;
+    box.append(rate, pitch, pulse);
   } else home.before(...Array.from(box.children));
   box.hidden = !show;
 }
@@ -1039,7 +1124,7 @@ function drawStage() {
   }
   stageAudio(stageOpen() && !!dock?.classList.contains('np-folded') && mode === 'media' && !!media?.synced && !detached());
   if (!stageOpen() || (!dock && !sync())) { ss.hidden = true; return }
-  const name = sourceName();
+  const name = mode==='metro' ? `Metronoom · ${bpm} bpm` : sourceName();
   ss.hidden = !name;
   if (!name) return;
   const p = playingOrPending(), live = !!dock && mode !== 'none';
@@ -1052,4 +1137,7 @@ function drawStage() {
   nb.dataset.tip = shown ? `${name}: speler inklappen (blijft spelen)` : `${name}: de speler tonen`;
 }
 /** Called when the stage draws (another song, opened): refresh the source control. */
-export const stageSource = () => drawStage();
+export const stageSource = () => {
+  if (dock && (!detached() || mode==='metro' || !hooks.shown())) sync(hooks.shown());
+  drawStage();
+};

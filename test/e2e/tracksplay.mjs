@@ -149,9 +149,37 @@ try {
   await A.ev('plAudio.pause();plAudio.currentTime=0;window.releaseTracks()');
   await A.size(1440,900); await sleep(230);
   check(await A.until(`return !recNow.hidden && !!recNow.querySelector(':scope > .np-ctl [data-n=play]') && !!recNow.querySelector('.np-wave[aria-valuemax="16"]')`),'Meespelen uses Nu speelt and the shared scrubber');
-  await A.ev('window.stageRateNode=dkRate;window.stagePitchNode=dkPrac.querySelector("[data-pitch]")');
+  // The personal click reads the active media clock. It must leave the
+  // recording, player speed and song metadata alone.
+  const clickSlot = '#dkPrac [data-audio-click]:not([hidden])';
+  await tap(clickSlot);
+  check(await A.until("return document.querySelector('#audioClick[open] #acBpm')?.value==='120'"), 'personal click starts from the song tempo');
+  await tap('#acTap');
+  check(await A.ev("return !acStatus.textContent.includes('accent')&&!acStop.disabled"), 'first tap sets phase without a downbeat');
+  await tap('#acOne');
+  await tap('#acHalf');
+  check(await A.ev("return acBpm.value==='60'"), 'half the pulse, not the recording');
+  await tap('#acDouble');
+  await A.ev("acOffset.value='80';acOffset.dispatchEvent(new Event('input',{bubbles:true}))");
+  check(await A.ev("return acStatus.textContent.includes('accent')&&acShift.textContent==='80 ms later'&&plAudio.currentTime===0&&plAudio.playbackRate===1"), 'explicit accent and delay leave the track untouched');
+  for (const [w,h] of [[390,844],[1440,900]]) {
+    await A.size(w,h); await sleep(220);
+    check(await A.ev(`const r=acClose.getBoundingClientRect(),body=audioClick.querySelector('.acBody');
+      return r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&body.scrollWidth<=body.clientWidth+1&&acBpm.value==='120'`),
+      'personal click keeps its controls and close button in view at '+w);
+    await shot('click-'+w);
+  }
+  await A.ev(`window.pulses=[];window.realStart=OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start=function(at){pulses.push(at);return realStart.call(this,at)};
+    plAudio.playbackRate=0.75;await plAudio.play()`);
+  check(await A.until('return pulses.length>=2'), 'active click schedules over the playing track');
+  await tap('#acReset');
+  check(await A.ev("return acStop.disabled&&acOffset.value==='0'&&!plAudio.paused&&plAudio.playbackRate===0.75"), 'reset clears phase and stops only the pulse');
+  await A.ev(`OscillatorNode.prototype.start=realStart;plAudio.pause();plAudio.currentTime=0;plAudio.playbackRate=1`);
+  await tap('#acClose');
+  await A.ev('window.stageClickNode=dkPrac.querySelector("[data-audio-click]");window.stageRateNode=dkRate;window.stagePitchNode=dkPrac.querySelector("[data-pitch]")');
   await A.click('#sStage');
-  check(await A.until("return stageAudio.contains(stageRateNode)&&stageAudio.contains(stagePitchNode)&&!stagePlay.querySelector('svg')"),'Podium uses the actual player controls and distinguishes page turning');
+  check(await A.until("return stageAudio.contains(stageClickNode)&&stageAudio.contains(stageRateNode)&&stageAudio.contains(stagePitchNode)&&!stagePlay.querySelector('svg')"),'Podium uses the actual player controls and distinguishes page turning');
   check(await A.ev(`return stageTune.offsetWidth>0&&stageRateNode.offsetWidth>0&&stagePitchNode.offsetWidth>0&&
     stageTools.scrollWidth<=stageTools.clientWidth+1&&stageTune.getBoundingClientRect().right<=stageX.getBoundingClientRect().left`),
     'desktop stage keeps the tuning, rate and pitch controls clear of Close');
@@ -159,7 +187,7 @@ try {
   await A.ev("dkRate.value='0.75';dkRate.dispatchEvent(new Event('change'))");
   check(await A.until("return plAudio.playbackRate===0.75&&stageSpd.textContent==='100%'"),'stage player speed changes audio only');
   await A.click('#stageX');
-  check(await A.until("return dkPrac.contains(stageRateNode)&&dkPrac.contains(stagePitchNode)&&dkRate.value==='0.75'"),'same controls and rate return to Meespelen');
+  check(await A.until("return dkPrac.contains(stageClickNode)&&dkPrac.contains(stageRateNode)&&dkPrac.contains(stagePitchNode)&&dkRate.value==='0.75'"),'same controls and rate return to Meespelen');
   await A.ev("dkRate.value='1';dkRate.dispatchEvent(new Event('change'))");
   // A real waveform has opaque peaks away from the centre line. The
   // coloured chapter bands alone are translucent and cannot satisfy this.

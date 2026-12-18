@@ -3,6 +3,7 @@
 // that favour songs not played for a while.
 
 import { parseSong, parseClock } from '../song/parse.ts';
+import { parseTempo } from '../music/beat.ts';
 import { parseTuning } from '../music/tuning.ts';
 
 export interface SongFacts { tuning: string; tuningName: string; capo: number; tempo: number | null; duration: number }
@@ -10,17 +11,17 @@ export interface SongFacts { tuning: string; tuningName: string; capo: number; t
 /** The bits of a song text the setlist hints need. */
 export function facts(body: string): SongFacts {
   const m = parseSong(body).meta, t = parseTuning(m.tuning || '');
-  const tempo = parseFloat(m.tempo || '');
+  const tempo = parseTempo(m.tempo);
   return {
     tuning: t.id === 'custom' ? 'custom:' + t.midi.join() : t.id,
     tuningName: t.id === 'std' ? 'standaard' : t.name,
     capo: parseInt(m.capo || '0', 10) || 0,
-    tempo: tempo > 0 ? tempo : null,
+    tempo,
     duration: Math.round(parseClock(m.duration || '') ?? 0),
   };
 }
 
-export interface HintItem { song?: number; break?: boolean; capo?: number }
+export interface HintItem { song?: number; version?: number; bpm?:number; break?: boolean; capo?: number }
 /** A tempo change at least this big (BPM) between two songs is flagged. */
 export const TEMPO_JUMP = 40;
 
@@ -33,7 +34,8 @@ export function transitions(items: HintItem[], factsOf: (id: number) => SongFact
   let prev: { f: SongFacts; capo: number } | null = null;
   items.forEach((it, i) => {
     if (it.break || !it.song) { prev = null; return }
-    const f = factsOf(it.song);
+    const selected = factsOf(it.version || it.song);
+    const f = selected && it.bpm != null ? { ...selected, tempo: it.bpm } : selected;
     if (!f) { prev = null; return }
     const capo = it.capo ?? f.capo;
     if (prev) {

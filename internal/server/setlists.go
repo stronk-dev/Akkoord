@@ -17,6 +17,7 @@ type SetItem struct {
 	Version   int64  `json:"version,omitempty"` // pinned to this version of the song (0: the Bandversie)
 	Break     bool   `json:"break,omitempty"`
 	Transpose int    `json:"transpose,omitempty"`
+	BPM       *int   `json:"bpm,omitempty"`  // nil inherits the selected song version
 	Capo      *int   `json:"capo,omitempty"` // nil: the song's own capo; 0: none
 	Note      string `json:"note,omitempty"`
 }
@@ -53,6 +54,9 @@ func (q *setReq) validate() (string, []byte, string) {
 		}
 		if it.Transpose < -11 || it.Transpose > 11 || (it.Capo != nil && (*it.Capo < 0 || *it.Capo > 12)) {
 			return "", nil, "transpose or capo out of range"
+		}
+		if it.BPM != nil && (it.Break || *it.BPM < 30 || *it.BPM > 300) {
+			return "", nil, "song tempo must be 30 to 300 BPM"
 		}
 		it.Note = cleanName(it.Note, 200)
 		b.Items = append(b.Items, it)

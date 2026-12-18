@@ -43,12 +43,14 @@ import { toShort, toLong } from '../music/export.ts';
 import { loopTarget, type Range } from '../music/recmarks.ts';
 import { makeLine, toV, toR, nudge, stepMarkV, clampLoop, type Line } from '../music/playline.ts';
 import { dbToGain, gainToDb, chapterDb } from '../music/levels.ts';
+import { initAudioClick, setAudioClick, type ClickSource } from './audioClick.ts';
 import { initPitch, setPitchTarget } from './pitch.ts';
 import { listenCtx, listenResume, mediaNode, busIn, manage, volHtml } from './listen.ts';
 
 /** baked: rendered by the server, chapter gains and normalising are in the audio. */
 export interface PShort { id: number; duration: number; cuts: Span[]; baked?: boolean }
 export interface PRec {
+  rev?: number;
   id: number; name: string; day: string; duration: number; chapters: (Chapter & { gain?: number; id?: string; marks?: { t: number; label: string }[] })[]; skips: Span[]; short?: PShort | null;
   proxy?: boolean; // the server made a light, normalised listening copy
   gain?: number; // the whole recording's volume, dB
@@ -85,6 +87,7 @@ export interface WaveSource {
   line?: Line;
 }
 export interface PlayAlong {
+  clickContext(): ClickSource | null;
   waveforms(): WaveSource[];
   time(): number;
   playing(): boolean;
@@ -172,7 +175,18 @@ function recordingPitch() {
     recording: rec.id, key: 'r' + rec.id, audio: au, gig: queue[qi]?.gig ?? (rec as QItem).gig,
   } : null);
 }
+function refreshClick() {
+  if (follow) return setAudioClick(follow.clickContext());
+  if (!rec || rec.id <= 0 || preview || edit || plan || srcOverride) return setAudioClick(null);
+  const l = line();
+  const edges = [...l.gaps.map(g => toV(l, g.start)), ...rec.chapters.flatMap(c => [toV(l,c.start), toV(l,c.end)])];
+  setAudioClick({
+    audio: au, recording: rec.id, key: JSON.stringify([rec.id, rec.rev, qi, l.lo, l.hi, edges, l.gaps, shortOn && rec.short?.id]),
+    time: () => toV(l,pos()), start: () => loop ? toV(l,loop.start) : 0, end: () => loop ? toV(l,loop.end) : l.length, edges, toggle,
+  });
+}
 const emit = (e: Ev) => {
+  if (e === 'state') refreshClick();
   if (e === 'state') recordingPitch();
   for (const f of subs) f(e);
 };
@@ -327,6 +341,7 @@ export function sync(r: PRec) {
   rec = r;
   if (wantSrc(r)) setSrc(t);
   applyGain();
+  refreshClick();
   media(); drawMini();
 }
 
@@ -735,7 +750,7 @@ const CSS = `
 @media print{#recMini{display:none!important}}`;
 
 export function initPlayer() {
-  initPitch();
+  initPitch(); initAudioClick();
   au = document.createElement('audio');
   au.id = 'recAudio'; au.preload = 'metadata';
   document.body.append(au);
@@ -783,5 +798,5 @@ function bindAudio(el: HTMLAudioElement) {
   bind('timeupdate', tick);
   bind('seeked', mediaPosition);
   bind('ratechange', mediaPosition);
-  bind('loadedmetadata', () => { if (pending !== null) seekAudio(pending); emit('tick'); mediaPosition() });
+  bind('loadedmetadata', () => { if (pending !== null) seekAudio(pending); refreshClick(); emit('tick'); mediaPosition() });
 }

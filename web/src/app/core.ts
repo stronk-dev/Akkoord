@@ -565,14 +565,14 @@ export function menu(anchor: HTMLElement, items: CtxItem[], label: string, align
 /** A small modal: a title, a note (trusted HTML), optionally one field. Resolves
  *  with the field's value (or true without a field), or null when cancelled.
  *  Focus goes back to where it was. A bottom sheet on a phone. */
-export function modal(o: { title: string; icon?: string; note?: string; field?: { label: string; value?: string; type?: string }; ok: string; cancel?: string }): Promise<string | true | null> {
+export function modal(o: { title: string; icon?: string; note?: string; field?: { label: string; value?: string; type?: string; optional?:boolean; min?:number; max?:number }; ok: string; cancel?: string }): Promise<string | true | null> {
   const back = document.activeElement as HTMLElement | null;
   return new Promise(resolve => {
     const d = document.createElement('dialog');
     const id = 'dlg' + uid();
     d.className = 'dlg'; d.setAttribute('aria-labelledby', id);
     d.innerHTML = `<form method="dialog"><h2 id="${id}">${o.icon ? icon(o.icon) : ''}<span>${esc(o.title)}</span></h2>
-      ${o.field ? `<label class="dlgf"><span>${esc(o.field.label)}</span><input name="v" required maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(o.field.value ?? '')}"${o.field.type ? ` type="${o.field.type}"` : ''}></label>` : ''}
+      ${o.field ? `<label class="dlgf"><span>${esc(o.field.label)}</span><input name="v" ${o.field.optional ? '' : 'required'} maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(o.field.value ?? '')}"${o.field.type ? ` type="${o.field.type}"` : ''}></label>` : ''}
       ${o.note ? `<p class="small">${o.note}</p>` : ''}
       <div class="dlga"><button type="button" value="">${esc(o.cancel ?? 'Annuleren')}</button><button class="pri" value="ok">${esc(o.ok)}</button></div></form>`;
     document.body.append(d);
@@ -581,11 +581,15 @@ export function modal(o: { title: string; icon?: string; note?: string; field?: 
     const end = (v: string | true | null) => { if (done) return; done = true; if (d.open) d.close(); d.remove(); back?.focus?.({ preventScroll: true }); resolve(v) };
     const f = d.querySelector('form')!, inp = f.querySelector('input');
     f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = () => end(null);
-    f.onsubmit = e => { e.preventDefault(); if (!inp) { end(true); return } const v = inp.value.trim(); if (v) end(v) };
+    f.onsubmit = e => { e.preventDefault(); if (!inp) { end(true); return } const v = inp.value.trim(); if (v || o.field?.optional) end(v) };
     d.onclose = () => end(null);
     d.addEventListener('pointerdown', e => { if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) end(null) } });
     d.showModal();
-    if (inp) { inp.focus(); inp.select() } else f.querySelector<HTMLButtonElement>('.pri')!.focus();
+    if (inp) {
+      if (o.field?.min != null) inp.min = String(o.field.min);
+      if (o.field?.max != null) inp.max = String(o.field.max);
+      inp.focus(); inp.select()
+    } else f.querySelector<HTMLButtonElement>('.pri')!.focus();
   });
 }
 /** Hooks a context menu on root: build(target) returns items for what was clicked, or null for the browser's own menu.

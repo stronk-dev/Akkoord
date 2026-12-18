@@ -17,6 +17,9 @@ Keep the music work independent of the storage destination. A field check can wa
 | Implemented | Prepare for rehearsal | Bezetting inherits band roles through song, arrangement, set and rehearsal. The [private worklist](PRACTICE.md) supports parts, changes, collections, sessions and offline edits. |
 | Implemented | Try a new band member | Take a permanent-member match through an explicit Invaller link to promotion. Show the pending joins and promotions before switching off second approval. |
 | Implemented | Practise a particular performance | Meespelen offers a reference, latest shared take, personal favourite and specific permitted chapters. Boundaries, skips, rate and loops carry across available Partijen. |
+| Implemented | Play a set at the intended tempo | Slot tempo follows the selected chart by default. Podium, day sheet, printed set and offline reader use the saved value. Personal taps need explicit review to become a song revision. |
+| Implemented | Describe how the set went | Gespeeld preserves notes, energy and transitions for each actual occurrence. |
+| Field check | Play to a recording with a click | Exercise the local audio click on phone speakers, wired output and Bluetooth. Recheck alignment after a route change. |
 | Implemented | Follow one rehearsal through Gespeeld | Preview the next set and private work, order agenda occurrences and compare completed songs with the actual log. Append selected additions only. [Design and identities](DESIGN.md#rehearsal-plan-and-played-history). |
 | Implemented | Catch up before playing | Rehearsal checks open the source of each issue. Vandaag keeps relevant changes until explicitly marked read. |
 | Implemented | Practise with a linked video | [Nu speelt](PLAYER-SURFACES.md) uses the rates the YouTube iframe advertises. Spotify keeps its own rate. Blocked embeds retain a manual clock. |
@@ -81,9 +84,7 @@ The demo also powers `walkthrough.mjs`. It checks Band and Ik initials, the sess
 
 ## Decided work and remaining product choices
 
-- **Tempo.** A song can carry tempo and the device can tap it. Setlist items still have a text note. Define per-item BPM and reset to the song value, an explicit action to save taps as a revision, and a beat offset for click alongside a recording. [UX §4b](UX.md) currently overstates set-item support.
 - **Rehearsal and practice.** A musician can assign a song or section, practise it and carry open agenda items forward. Proposal reminders and chat mentions are separate actions. See [Practice §10](PRACTICE.md) and [Journeys](JOURNEYS.md).
-- **Played history.** Add per-song notes, energy and segues to frozen performances while preserving repeats and skipped songs. Recording ratings must never rewrite the played log.
 - **Portability and runners.** The next step in [TOPOLOGY §11](TOPOLOGY.md) is a verified band import and relocation rehearsal with rollback. Existing export and local routing do not move a live band. Decide the rule 5 boundary before T2 remote server runners. T3 adds band and personal workers. Keep the self-hosted application complete and local by default.
 
 ## Parked until there is a specific need

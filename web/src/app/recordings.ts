@@ -2,6 +2,7 @@ import { appointment, sessionGroups, type SessionGroups, mountSession, resolveNi
 import { parseNight } from './mediapure.ts';
 import { loadNights } from './media.ts';
 import { fmtSteps } from '../song/chord.ts';
+import { audioClickSlot } from './audioClick.ts';
 import { pitchSlot } from './pitch.ts';
 import { initJudge, loadJudge, judgeButton, judged, ratingLine, suggestions, revealButton, openJudge, JUDGE_CSS } from './judge.ts';
 import { shareCard } from './spaceshare.ts';
@@ -208,7 +209,7 @@ export const recTitle = (r: { name: string; day: string }) => r.name || `Opname 
 const shortOf = (r: Rec) => r.short && r.short.state !== 'uploading' ? { id: r.short.id, duration: r.short.duration, cuts: r.short.cuts ?? [], baked: !!r.short.probed } : null;
 // While editing, the whole recording plays (the condensed version is what you are changing).
 // The player names chapters as the band does (takename.ts); the pills ride along for the mini player.
-const toP = (r: Rec): P.PRec => ({ id: r.id, name: takeLine(nameOf(r)), pills: r.take || r.visibility === 'band' ? pillsOf(r, ['kept', 'faved', 'uploader']) : '',
+const toP = (r: Rec): P.PRec => ({ id: r.id, rev: r.rev, name: takeLine(nameOf(r)), pills: r.take || r.visibility === 'band' ? pillsOf(r, ['kept', 'faved', 'uploader']) : '',
   day: r.day, duration: r.duration, chapters: r.chapters.map((c, i) => ({ ...c, title: takeLine(chName(c, `Nummer ${i + 1}`)) })), skips: r.skips, short: editing && r === cur ? null : shortOf(r), proxy: !!r.proxy,
   gain: r.gain ?? 0, recNorm: r.norm !== false, normDb: recNormDb(r),
   uploadedBy: r.uploaded_by, band: r.visibility === 'band', take: !!r.take, song: r.song, part: r.part, event: r.event, peaks: r.peaks });
@@ -1116,7 +1117,7 @@ function playerHtml(r: Rec) {
       <b id="rTime" class="rtime">${clock(t)} / ${clock(dur())}</b>
       <span id="rSamen" class="small" hidden></span><span id="rNow" class="small"></span>
       <span class="sp"></span>
-      ${speedPicker('rSpeed',P.recordingSpeed())} ${pitchSlot(r.id)}
+      ${speedPicker('rSpeed',P.recordingSpeed())} ${pitchSlot(r.id)} ${audioClickSlot(r.id)}
       ${volHtml({ id: 'rVol' })}
       <button class="sm" data-a="loop" aria-pressed="${!!loop}" data-tip="Herhalen (R): het hoofdstuk dat speelt, of sleep over de golfvorm om een stuk te kiezen (het springt naar hoofdstukranden en markeringen)">${repeatLabel(loop)}</button>
       <button class="sm" data-a="mark" data-tip="Markering op de afspeelpositie, bv. “solo begint” (M); [ en ] springen ernaartussen">${icon('flag')} Markering</button>

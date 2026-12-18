@@ -10,6 +10,7 @@ import { icon } from './icons.ts';
 import { batch } from './batch.ts';
 import { fmtDay } from './played.ts';
 import { parseSong, parseClock } from '../song/parse.ts';
+import { parseTempo } from '../music/beat.ts';
 import { plan as mkPlan, dayLines, clockAt, overCurfew, mins, type PlanIn } from './settimes.ts';
 import { playSet, type SetEntry } from './songs.ts';
 
@@ -47,22 +48,27 @@ export function timesLine(d: Details) {
   return TIMES.filter(([k]) => d[k]).map(([k, l]) => `${l} ${d[k]}`).join(' · ') + (d.address ? `${TIMES.some(([k]) => d[k]) ? ' · ' : ''}${d.address}` : '');
 }
 
+function dayTitle(e:SetEntry) {
+  if (e.kind==='break') return '';
+  const bpm=e.bpm ?? parseTempo(parseSong(e.body).meta.tempo);
+  return e.title + (bpm ? ' · '+bpm+' bpm' : '');
+}
 interface Loaded { entries: SetEntry[]; ins: PlanIn[]; source?: { id:number; rev:number } }
 async function loadSet(id: number): Promise<Loaded | null> {
-  const r = await api<{ rev:number; items: { song?: number; version?: number; break?: boolean; transpose?: number; capo?: number; note?: string }[] }>('GET', `/api/setlists/${id}`);
+  const r = await api<{ rev:number; items: { bpm?:number; song?: number; version?: number; break?: boolean; transpose?: number; capo?: number; note?: string }[] }>('GET', `/api/setlists/${id}`);
   if (!r.ok) return null;
   const who = owner(), ids = [...new Set(r.j.items.flatMap(i => i.song ? [i.version || i.song] : []))];
   const my = await api<{ song:number; semis:number; capo:number|null }[]>('GET','/api/myviews',undefined,true);
   const views = new Map((my.ok ? my.j : []).map(v=>[v.song,v]));
-  const docs = new Map<number, { title: string; body: string; sheet?: { chords: any[] } }>();
+  const docs = new Map<number, { rev:number; title: string; body: string; sheet?: { chords: any[] } }>();
   await batch(ids, async id => { const d = await api<any>('GET', `/api/songs/${id}`); if (d.ok) docs.set(id, d.j) }, () => owner() === who);
   const entries: SetEntry[] = [], ins: PlanIn[] = [];
-  for (const it of r.j.items) {
+  for (const [index,it] of r.j.items.entries()) {
     if (it.break) { entries.push({ kind: 'break', note: it.note ?? '' }); ins.push({ song: false, note: it.note }); continue }
     const d = docs.get(it.version || it.song!);
     if (!d) continue;
     const s = parseSong(d.body);
-    entries.push({ kind: 'song', id: it.song, title: s.title || 'Naamloos', body: d.body, chords: d.sheet?.chords ?? [], mine: views.get(it.song!), transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '' });
+    entries.push({ kind: 'song', id: it.song, rev:d.rev,version:it.version,bpm:it.bpm,occurrence:`${id}:${r.j.rev}:${index}`, title: s.title || 'Naamloos', body: d.body, chords: d.sheet?.chords ?? [], mine: views.get(it.song!), transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '' });
     ins.push({ song: true, title: s.title || 'Naamloos', seconds: Math.round(parseClock(s.meta.duration || '') ?? 0) });
   }
   return { entries, ins, source: entries.length===r.j.items.length ? {id,rev:r.j.rev} : undefined };
@@ -82,7 +88,7 @@ export async function openDaySheet(ev: Ev) {
   let songNo = 0;
   const songs = p && set ? p.items.map((it, i) => it.kind === 'break'
     ? `<li class="brk"><span class="t">${start ? clockAt(start, it.at) : ''}</span><i>Pauze ${mins(it.dur)}</i></li>`
-    : `<li value="${++songNo}"><span class="t">${start ? clockAt(start, it.at) : ''}</span>${esc(set.entries[i].kind === 'song' ? (set.entries[i] as any).title : '')}${it.guessed ? ' <span class="small">(~4 min)</span>' : ''}</li>`).join('') : '';
+    : `<li value="${++songNo}"><span class="t">${start ? clockAt(start, it.at) : ''}</span>${esc(dayTitle(set.entries[i]))}${it.guessed ? ' <span class="small">(~4 min)</span>' : ''}</li>`).join('') : '';
   const facts: [string, string][] = [['Plaats', ev.place], ['Adres', d.address ?? ''], ['Parkeren', d.parking ?? ''], ['Catering', d.catering ?? '']];
   const body = `
     <p class="small">${esc(fmtDay(ev.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}${ev.setlist_name ? ` · setlijst ${esc(ev.setlist_name)}` : ''}</p>

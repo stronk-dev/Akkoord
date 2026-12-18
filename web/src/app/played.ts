@@ -4,11 +4,11 @@
 // the pure logic lives in playlog.ts and sethints.ts.
 
 import { fmtSteps } from '../song/chord.ts';
-import { $, esc, api, app, toast, arm, on, inspector, closeInspector, full } from './core.ts';
+import { $, esc, api, app, toast, arm, modal, on, inspector, closeInspector, full } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { isoLocal } from './quorum.ts';
-import { songHistory, staleSongs, lastPlayed, type Played, type Kind, type SongLite } from './playlog.ts';
+import { songHistory, staleSongs, lastPlayed, energyLabels, changedTransitions, performanceText, unplayed, type PerformanceDetail, type PlayedItem, type Played, type Kind, type SongLite } from './playlog.ts';
 import { facts, fillTo, type Candidate, type SongFacts } from './sethints.ts';
 import { playQueue, type PRec } from './recplayer.ts';
 
@@ -55,12 +55,12 @@ export async function songBodies(ids: number[]): Promise<Map<number, string>> {
   return bodies;
 }
 function initPlayed() {
-  on('me', () => { log = null; songs = null; bodies.clear() });
+  on('me', () => { detailDialog()?.close(); log = null; songs = null; bodies.clear() });
   onLive(e => {
     if (e.type !== 'changed') return;
     if (e.topic === 'played') { log = null; changed() }
     // A recording tagged, shared or published can change a night's entry (derived on the server).
-    if (e.topic === 'recordings') { log = null; changed(); if (draft?.event && !busy && !$('inspB').contains(document.activeElement)) reopen() }
+    if (e.topic === 'recordings') { log = null; changed(); if (draft?.event && !busy && !detailDialog() && !$('inspB').contains(document.activeElement)) reopen() }
     if (e.topic === 'songs') { songs = null; const id = /\/api\/songs\/(\d+)/.exec(e.path ?? '')?.[1]; if (id) bodies.delete(+id) }
   });
   if (!document.getElementById('playedCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'playedCss', textContent: CSS }));
@@ -79,15 +79,15 @@ export function goStats() {
 // at once and marks it "aangepast" until "Terug naar opname". Without an
 // event (a setlist, or by hand from Statistiek) it is a small form that is
 // saved with Vastleggen, after which it works the same way.
-interface Row { song: number; title: string; transpose?: number; capo?: number; take?: number; gone?: boolean; version?: number }
+interface Row extends PlayedItem { gone?: boolean }
 interface Draft {
   id?: number; rev?: number; day: string; kind: Kind; place: string; note: string; setlist: number; setName: string; event: number;
   rows: Row[]; auto: boolean; recorded: number;
-  plan: { song: number; title: string }[]; // the setlist's songs, to show what was not played
+  plan: Row[]; // the setlist's songs, to show what was not played
 }
 let draft: Draft | null = null, busy = false;
 
-const rowsOf = (items: Played['items']): Row[] => items.map(i => ({ song: i.song, title: i.title, transpose: i.transpose, capo: i.capo, version: i.version, take: i.take }));
+const rowsOf = (items: Played['items']): Row[] => items.map(i => ({ song: i.song, title: i.title, transpose: i.transpose, capo: i.capo, version: i.version, take: i.take, performance: i.performance }));
 function fromEntry(e: Played, base: Partial<Draft> = {}): Draft {
   return { plan: [], ...base, id: e.id, rev: e.rev, day: e.day, kind: e.kind, place: e.place, note: e.note, setlist: e.setlist ?? 0,
     setName: e.setlist_name || base.setName || '', event: e.event ?? 0, rows: rowsOf(e.items), auto: !!e.auto, recorded: e.recorded ?? 0 };
@@ -100,7 +100,7 @@ export async function markPlayed(src: { setlist?: SetLike; event?: EventLike; en
   let { setlist, event } = src;
   if (src.entry?.event && !event) event = { id: src.entry.event, day: src.entry.day, kind: src.entry.kind, place: src.entry.place, setlist: src.entry.setlist };
   if (event?.setlist && !setlist) { const r = await api<SetLike>('GET', `/api/setlists/${event.setlist}`); if (r.ok) setlist = r.j }
-  const plan = (setlist?.items ?? []).flatMap(it => it.song ? [{ song: it.song, title: title(it.song) ?? 'Verwijderd liedje' }] : []);
+  const plan = (setlist?.items ?? []).flatMap(it => it.song ? [{ song: it.song, transpose: it.transpose, capo: it.capo, version: it.version, title: title(it.song) ?? 'Verwijderd liedje' }] : []);
   let entry = src.entry;
   if (event) {
     const r = await api<Played[]>('GET', `/api/played?event=${event.id}`, undefined, true);
@@ -115,7 +115,7 @@ export async function markPlayed(src: { setlist?: SetLike; event?: EventLike; en
     // Marking a setlist as played starts from the set; an event starts empty (its recording fills it).
     rows: event ? [] : (setlist?.items ?? []).flatMap(it => it.song && title(it.song) ? [{ song: it.song, title: title(it.song)!, transpose: it.transpose, capo: it.capo, version: it.version }] : []),
   };
-  const b = inspector('Gespeeld', () => { draft = null });
+  const b = inspector('Gespeeld', () => { detailDialog()?.close(); draft = null });
   b.onclick = formClick; b.onchange = formChange; b.oninput = formInput; b.onkeydown = formKey;
   b.onsubmit = ev => { ev.preventDefault(); save() };
   drawForm();
@@ -124,14 +124,13 @@ export async function markPlayed(src: { setlist?: SetLike; event?: EventLike; en
 /** Saved already (or an event, which saves on the first change): every change is stored at once. */
 const live = (d: Draft) => !!d.id || !!d.event;
 const trOf = (r: Row) => [r.transpose ? fmtSteps(r.transpose) : '', r.capo !== undefined && r.capo !== null ? (r.capo ? `capo ${r.capo}` : 'geen capo') : ''].filter(Boolean).join(' · ');
-const keyOf = (r: { song: number; title: string }) => r.song ? `#${r.song}` : `t:${r.title.trim().toLowerCase()}`;
+const detailDialog = () => document.querySelector<HTMLDialogElement>('#pfDetail[open]');
 
 function drawForm() {
   const d = draft, b = $('inspB');
   if (!d) return;
   const keep = document.activeElement?.id === 'pfAdd' ? ($('pfAdd') as HTMLInputElement).value : null;
-  const played = new Set(d.rows.map(keyOf));
-  const notPlayed = d.plan.filter((p, i) => !played.has(keyOf(p)) && d.plan.findIndex(q => q.song === p.song) === i);
+  const notPlayed = unplayed(d.plan, d.rows);
   const takes = d.rows.filter(r => r.take).length;
   const head = d.event
     ? `<p class="pfev">${icon('calendar')} <b>${KIND_NL[d.kind]}</b> <span>${esc([fmtDay(d.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), d.place].filter(Boolean).join(' · '))}</span>${d.setName ? `<span class="small">Setlijst: ${d.setlist ? `<a href="/setlijsten/${d.setlist}">${esc(d.setName)}</a>` : esc(d.setName)}</span>` : ''}</p>`
@@ -149,9 +148,10 @@ function drawForm() {
     <ol class="pfitems" id="pfItems">${d.rows.map((r, i) => `<li data-i="${i}"${r.song ? '' : ' class="los"'}>
       ${r.take ? `<button type="button" class="sm pfplay" data-a="play" aria-label="${esc(r.title)} afspelen" data-tip="Take van deze avond afspelen">${icon('play')}</button>` : `<span class="pfn" aria-hidden="true">${i + 1}</span>`}
       <span class="pft">${r.take ? `<a href="/opnames/${r.take}">${esc(r.title || 'Naamloos')}</a>` : r.song ? `<a href="/liedjes/${r.song}">${esc(r.title || 'Naamloos')}</a>` : esc(r.title)}${r.song ? '' : ' <span class="pfbadge">los nummer</span>'}${trOf(r) ? ` <span class="small">${esc(trOf(r))}</span>` : ''}${r.song ? '' : `<button type="button" class="pfadopt" data-a="adopt" data-tip="Een liedje van de band maken (status uitzoeken)">${icon('plus')} Maak er een liedje van</button>`}</span>
-      <span class="pfact"><button type="button" class="sm" data-a="up" aria-label="Omhoog"${i ? '' : ' disabled'}>${icon('up')}</button><button type="button" class="sm" data-a="dn" aria-label="Omlaag"${i < d.rows.length - 1 ? '' : ' disabled'}>${icon('down')}</button><button type="button" class="sm" data-a="rm" aria-label="${esc(r.title)} weghalen" data-tip="Niet gespeeld">${icon('x')}</button></span></li>`).join('')}</ol>
+      <span class="pfact"><button type="button" class="sm" data-a="detail" aria-label="Details van ${i + 1}. ${esc(r.title)}" data-tip="Bandnotitie, energie en overgang">${icon('pencil')}</button><button type="button" class="sm" data-a="up" aria-label="Omhoog"${i ? '' : ' disabled'}>${icon('up')}</button><button type="button" class="sm" data-a="dn" aria-label="Omlaag"${i < d.rows.length - 1 ? '' : ' disabled'}>${icon('down')}</button><button type="button" class="sm" data-a="rm" aria-label="${esc(r.title)} weghalen" data-tip="Niet gespeeld">${icon('x')}</button></span>
+      ${r.performance ? `<div class="pfObservation">${esc(performanceText(r, d.rows[i+1]))}</div>` : ''}</li>`).join('')}</ol>
     ${d.rows.length ? '' : `<p class="small pfempty">Nog geen liedjes.${notPlayed.length ? ' Tik + bij wat jullie van de setlijst speelden, of zoek hieronder.' : ' Zoek hieronder een liedje of typ een titel.'}</p>`}
-    ${notPlayed.length ? `<ul class="pfitems pfnot" aria-label="Niet gespeeld van de setlijst">${notPlayed.map(p => `<li data-song="${p.song}"><span class="pft">${esc(p.title)}</span><span class="small">niet gespeeld</span><button type="button" class="sm" data-a="addplan" aria-label="${esc(p.title)} toch gespeeld" data-tip="Toch gespeeld">${icon('plus')}</button></li>`).join('')}</ul>` : ''}
+    ${notPlayed.length ? `<ul class="pfitems pfnot" aria-label="Niet gespeeld van de setlijst">${notPlayed.map(p => `<li data-song="${p.song}" data-plan="${d.plan.indexOf(p)}"><span class="pft">${esc(p.title)}</span><span class="small">niet gespeeld</span><button type="button" class="sm" data-a="addplan" aria-label="${esc(p.title)} toch gespeeld" data-tip="Toch gespeeld">${icon('plus')}</button></li>`).join('')}</ul>` : ''}
     <div class="pfadd"><input id="pfAdd" autocomplete="off" maxlength="120" placeholder="Liedje toevoegen: zoek of typ een titel" aria-label="Liedje toevoegen" aria-controls="pfSug" aria-autocomplete="list"><div id="pfSug" class="pfsug" role="listbox" hidden></div></div>
     <textarea name="note" maxlength="1000" rows="2" placeholder="Notitie, bv. geluid was matig" aria-label="Notitie">${esc(d.note)}</textarea>
     <div class="row">${live(d)
@@ -209,7 +209,82 @@ function formKey(e: KeyboardEvent) {
   else if (e.key === 'Enter') { e.preventDefault(); const s = sugs[sugAt]; if (s) addRow({ song: s.song, title: s.title }) }
   else if (e.key === 'Escape') { e.stopPropagation(); (t as HTMLInputElement).value = ''; suggest() }
 }
-function formClick(e: MouseEvent) {
+// A segue describes a pair, not just the first song. Confirm before
+// losing that observation, even if the two titles are identical.
+async function replaceRows(d: Draft, rows: Row[]) {
+  const edges = changedTransitions(d.rows, rows);
+  const removal = d.rows.some(r => r.performance && !rows.includes(r));
+  if (removal || edges.length) {
+    const note = [removal && 'De details van dit liedje gaan verloren.',
+      edges.length && 'Een overgang naar een ander liedje klopt dan niet meer. We wissen de gewijzigde overgangen.'].filter(Boolean).join(' ');
+    if (!await modal({ title: 'Details wissen?', note, ok: 'Doorgaan' })) return false;
+  }
+  if (draft !== d || busy) return false;
+  for (const r of edges) {
+    const { note, energy } = r.performance!;
+    r.performance = note || energy ? { note, energy } : undefined;
+  }
+  d.rows = rows;
+  return true;
+}
+
+function openDetails(d: Draft, i: number) {
+  const row = d.rows[i], next = d.rows[i+1], old = row.performance;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'dlg'; dialog.id = 'pfDetail'; dialog.setAttribute('aria-labelledby', 'pfTitle');
+  dialog.innerHTML = `<header><h2 id="pfTitle">${i+1}. ${esc(row.title)}</h2><button type="button" aria-label="Sluiten" autofocus>${icon('x')}</button></header>
+    <form>
+      <label class="dlgf">Bandnotitie<textarea rows="3" maxlength="300" name="note" placeholder="Hoe ging deze uitvoering?">${esc(old?.note ?? '')}</textarea></label>
+      <label class="dlgf">Energie<select name="energy"><option value="">Niet ingevuld</option>
+        ${Object.entries(energyLabels).map(([v,label]) => `<option value="${v}"${v === old?.energy ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
+      ${next ? `<label class="dlgf">Overgang naar ${esc(next.title)}<select name="segue">
+        <option value="">Niet ingevuld</option><option value="door"${old?.segue === 'door' ? ' selected' : ''}>Meteen door</option>
+        <option value="stop"${old?.segue === 'stop' ? ' selected' : ''}>Eerst stoppen</option></select></label>` : ''}
+      <p class="small">Zichtbaar voor de band, alleen bij deze uitvoering.${d.auto ? ' Na opslaan staat de lijst op Aangepast en volgt deze de opname niet meer.' : ''}</p>
+      <p role="alert" hidden></p>
+      <div class="dlga"><button type="button">Annuleren</button><button type="submit" class="pri">${live(d) ? 'Opslaan' : 'Toepassen'}</button></div>
+    </form>`;
+  document.body.append(dialog);
+  const form = dialog.querySelector('form')!, save = form.querySelector<HTMLButtonElement>('[type=submit]')!;
+  const error = form.querySelector<HTMLElement>('[role=alert]')!;
+  const close = () => { if (!busy) dialog.close() };
+  for (const b of dialog.querySelectorAll<HTMLButtonElement>('[type=button]')) b.onclick = close;
+  dialog.oncancel = e => { if (busy) e.preventDefault() };
+  dialog.onclose = () => dialog.remove();
+  dialog.onkeydown = e => e.stopPropagation();
+  form.onsubmit = async ev => {
+    ev.preventDefault();
+    if (busy || save.disabled || draft !== d) return;
+    const values = new FormData(form);
+    const note = String(values.get('note')).trim();
+    const energy = values.get('energy') || undefined, segue = values.get('segue') || undefined;
+    if (note === (old?.note ?? '') && energy === old?.energy && segue === old?.segue) { close(); return }
+    const performance = note || energy || segue ? { note, energy, segue } as PerformanceDetail : undefined;
+    const rows = d.rows.slice(); rows[i] = { ...row, performance };
+    if (live(d)) {
+      save.disabled = true;
+      form.inert = true;
+      const r = await writePlayed({ ...d, rows });
+      form.inert = false;
+      if (draft !== d || !dialog.open) return;
+      if (!r.ok) {
+        const stale = r.status === 409 || r.status === 404;
+        error.textContent = stale ? 'De avond is gewijzigd. Kopieer je notitie, sluit dit venster en kies de juiste uitvoering opnieuw.' : 'Opslaan lukte niet. Probeer het opnieuw.';
+        error.hidden = false; error.scrollIntoView({ block: 'nearest' });
+        save.disabled = stale;
+        if (stale) refreshConflict(d, r.j.current);
+        return;
+      }
+      draft = fromEntry(r.j, d);
+      refreshPlayed();
+    } else d.rows = rows;
+    close(); drawForm();
+    document.querySelector<HTMLElement>(`#pfItems [data-i="${i}"] [data-a="detail"]`)?.focus({ preventScroll: true });
+  };
+  dialog.showModal();
+}
+
+async function formClick(e: MouseEvent) {
   const t = e.target as HTMLElement, d = draft;
   if (!d) return;
   const k = t.closest<HTMLElement>('[data-kind]');
@@ -220,24 +295,33 @@ function formClick(e: MouseEvent) {
   if (!b) return;
   const i = +(b.closest<HTMLElement>('[data-i]')?.dataset.i ?? -1);
   switch (b.dataset.a) {
+    case 'detail': if (!busy) openDetails(d, i); break;
     case 'up': case 'dn': {
       const j = i + (b.dataset.a === 'up' ? -1 : 1);
       if (j < 0 || j >= d.rows.length) return;
-      [d.rows[i], d.rows[j]] = [d.rows[j], d.rows[i]]; drawForm();
+      const rows = d.rows.slice();
+      [rows[i], rows[j]] = [rows[j], rows[i]];
+      if (!await replaceRows(d, rows)) return;
+      drawForm();
       document.querySelector<HTMLElement>(`#pfItems [data-i="${j}"] [data-a="${b.dataset.a}"]`)?.focus();
       if (live(d)) persist(); break;
     }
-    case 'rm': d.rows.splice(i, 1); drawForm(); if (live(d)) persist(); break;
+    case 'rm':
+      if (!await replaceRows(d, d.rows.filter((_, n) => n !== i))) return;
+      drawForm(); if (live(d)) persist(); break;
     case 'addplan': {
-      const song = +b.closest<HTMLElement>('[data-song]')!.dataset.song!, p = d.plan.find(x => x.song === song);
-      if (p) addRow({ song, title: p.title }); break;
+      const p = d.plan[+b.closest<HTMLElement>('[data-plan]')!.dataset.plan!];
+      if (p) addRow({ ...p }); break;
     }
     case 'play': case 'playall': playTakes(b.dataset.a === 'play' ? d.rows[i].take! : 0); break;
     case 'adopt': adopt(i, b); break;
-    case 'reset': reset(); break;
+    case 'reset':
+      if (d.rows.some(r => r.performance)) arm(b, 'Ook de details per liedje wissen?', reset);
+      else reset();
+      break;
     case 'cancel': closeInspector(); break;
-    case 'del': arm(b, 'Echt uit het logboek?', async () => {
-      const r = await api('DELETE', `/api/played/${d.id}`);
+    case 'del': arm(b, d.rows.some(r => r.performance) ? 'Ook de details per liedje wissen?' : 'Echt uit het logboek?', async () => {
+      const r = await api('DELETE', `/api/played/${d.id}?rev=${d.rev}`);
       if (!r.ok && r.status !== 404) { toast('Verwijderen lukte niet.', 5000, 'shake'); return }
       log = null; changed(); toast('Uit het logboek gehaald.');
       if (d.event) reopen(); else closeInspector();
@@ -258,7 +342,7 @@ async function reopen() {
   const d = draft;
   if (!d?.event) return;
   const r = await api<Played[]>('GET', `/api/played?event=${d.event}`, undefined, true);
-  if (!r.ok || draft !== d) return;
+  if (!r.ok || draft !== d || detailDialog()) return;
   const e = r.j[0];
   draft = e ? fromEntry(e, d) : { ...d, id: undefined, rev: undefined, rows: [], auto: false, recorded: 0 };
   drawForm();
@@ -266,7 +350,7 @@ async function reopen() {
 async function reset() {
   const d = draft;
   if (!d?.id) return;
-  const r = await api<Played>('POST', `/api/played/${d.id}/reset`);
+  const r = await api<Played>('POST', `/api/played/${d.id}/reset?rev=${d.rev}`);
   if (!r.ok) { toast('Terugzetten lukte niet.', 5000, 'shake'); return }
   log = null; changed();
   if (r.status === 204 || draft !== d) { reopen(); return }
@@ -294,7 +378,25 @@ async function adopt(i: number, b: HTMLElement) {
 
 function body(d: Draft) {
   return { day: d.day, kind: d.kind, place: d.place, note: d.note, setlist: d.setlist, event: d.event, rev: d.rev,
-    items: d.rows.filter(r => !r.gone).map(r => r.song ? { song: r.song, transpose: r.transpose ?? 0, capo: r.capo ?? null, ...(r.version ? { version: r.version } : {}) } : { title: r.title }) };
+    reviewed_performance: true,
+    items: d.rows.filter(r => !r.gone).map(r => ({ performance: r.performance, ...(r.song ? { song: r.song, transpose: r.transpose ?? 0, capo: r.capo ?? null, ...(r.version ? { version: r.version } : {}) } : { title: r.title }) })) };
+}
+async function writePlayed(d: Draft) {
+  busy = true;
+  try {
+    return await api<Played & { current?: Played }>(d.id ? 'PUT' : 'POST', d.id ? `/api/played/${d.id}` : '/api/played', body(d));
+  } finally { busy = false }
+}
+function refreshConflict(d: Draft, current?: Played) {
+  refreshPlayed();
+  if (draft !== d) return;
+  if (current) { draft = fromEntry(current, d); drawForm(); return }
+  // If the entry was removed, keep any open detail editor available
+  // until the user can copy their unsaved text.
+  const dialog = detailDialog();
+  if (dialog) dialog.addEventListener('close', () => { if (draft === d) closeInspector() });
+  else if (d.event) reopen();
+  else closeInspector();
 }
 /** Store the open entry now (a saved entry, or an event's first change). */
 async function persist() {
@@ -302,17 +404,16 @@ async function persist() {
   if (!d || busy) return;
   if (!d.rows.length) {
     if (d.id) { // nothing left: the night is not in the log
-      const r = await api('DELETE', `/api/played/${d.id}`);
-      if (r.ok) { log = null; changed() }
-      if (d.event) reopen();
+      const r = await api('DELETE', `/api/played/${d.id}?rev=${d.rev}`);
+      if (!r.ok && r.status !== 404) { toast('Verwijderen lukte niet. Controleer het logboek opnieuw.', 5000, 'shake'); refreshConflict(d); return }
+      refreshPlayed();
+      if (draft === d) { if (d.event) reopen(); else closeInspector() }
     }
     return;
   }
   if (!d.day) { toast('Kies een datum.', 4000, 'shake'); return }
-  busy = true;
-  const r = await api<Played>(d.id ? 'PUT' : 'POST', d.id ? `/api/played/${d.id}` : '/api/played', body(d));
-  busy = false;
-  if (r.status === 409) { toast('Iemand anders heeft dit intussen aangepast; dit is de nieuwe stand.', 6000, 'shake'); log = null; changed(); reopen(); return }
+  const r = await writePlayed(d);
+  if (r.status === 409) { toast('Iemand anders heeft dit intussen aangepast. Controleer het logboek opnieuw.', 6000, 'shake'); refreshConflict(d, r.j.current); return }
   if (!r.ok) { toast('Opslaan lukte niet.', 5000, 'shake'); return }
   log = null; changed();
   if (draft !== d) return;
@@ -340,7 +441,7 @@ export async function playedInto(el: HTMLElement, id: number) {
   el.innerHTML = `<h3>Gespeeld</h3>` + (total ? `
     <p class="pfcount"><b>${total}× gespeeld</b> <span class="small">${[h.gigs ? `${h.gigs}× live` : '', h.rehearsals ? `${h.rehearsals}× op repetitie` : ''].filter(Boolean).join(', ')}</span></p>
     <p class="small">Laatst: ${esc([fmtDay(h.last!.day), h.last!.place].filter(Boolean).join(', '))}${h.lastGig && h.lastGig !== h.last ? ` · laatste optreden ${esc(fmtDay(h.lastGig.day))}` : ''}</p>
-    <details class="pfocc"><summary>Alle keren</summary><ul>${h.occurrences.map(o => `<li>${o.event?`<a href="/repetitie/${o.event}?deel=gespeeld">${esc(fmtDay(o.day))}</a>`:`<span>${esc(fmtDay(o.day))}</span>`} <span class="small">${esc([KIND_NL[o.kind], o.place, o.setlist_name].filter(Boolean).join(' · '))}</span></li>`).join('')}</ul></details>`
+    <details class="pfocc"><summary>Alle keren</summary><ul>${h.occurrences.map(o => `<li>${o.event?`<a href="/repetitie/${o.event}?deel=gespeeld">${esc(fmtDay(o.day))}</a>`:`<span>${esc(fmtDay(o.day))}</span>`} <span class="small">${esc([KIND_NL[o.kind], o.place, o.setlist_name].filter(Boolean).join(' · '))}</span>${o.details.map(s => `<div class="pfObservation">${esc(s)}</div>`).join('')}</li>`).join('')}</ul></details>`
     : '<p class="small">Nog niet gespeeld. Leg de nummers vast via Sessies of Setlijsten.</p>') +
     `<p><button class="sm" data-stats>Statistiek van de band</button></p>`;
   el.querySelector<HTMLElement>('[data-stats]')!.onclick = e => { e.stopPropagation(); closeInspector(); goStats() };
@@ -401,7 +502,16 @@ const CSS = `
 .pfsrc[data-src=auto]>.ic{color:var(--acc)}.pfsrc[data-src=none]>span{display:block}
 .pfh{display:flex;align-items:center;gap:8px;margin-top:6px}.pfh h3{flex:1}
 .pfitems{list-style:none;margin:0;padding:0;display:grid;gap:3px}
-.pfitems li{display:flex;align-items:center;gap:6px;padding:3px 6px;border:1px solid var(--line);border-radius:9px;background:var(--card);min-height:40px}
+.pfObservation{flex-basis:100%;font-size:13px;color:var(--mut);overflow-wrap:anywhere;white-space:pre-wrap}
+.pfitems .pfObservation{padding:0 6px 6px 38px}
+#pfDetail[open]{display:flex;flex-direction:column;overflow:hidden}
+#pfDetail header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);flex:none}
+#pfDetail header h2{flex:1;min-width:0;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pfDetail header button{width:44px;height:44px}
+#pfDetail form{overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+#pfDetail :is(select,textarea){width:100%;min-width:0;font:inherit;font-weight:400;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
+#pfDetail button,#pfDetail select{min-height:44px}
+.pfitems li{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:3px 6px;border:1px solid var(--line);border-radius:9px;background:var(--card);min-height:40px}
 .pfitems button{min-height:32px;padding:0 6px;flex:none}
 .pfn{flex:none;width:32px;text-align:center;font-variant-numeric:tabular-nums;color:var(--mut);font-size:13px}
 .pfplay{width:32px;justify-content:center;color:var(--acc)}

@@ -310,7 +310,7 @@ try {
   // persistent edits to the plan during the unplanned performance.
   const plays=()=>a.ev("return JSON.stringify(await (await fetch('/api/played')).json())");
   const originalPlays=await plays();
-  const plan=await add(a,'/api/setlists',{name:'Herhaling',items:[{song:first.id},{song:first.id},{break:true,note:'Water'},{song:song.id}]});
+  const plan=await add(a,'/api/setlists',{name:'Herhaling',items:[{song:first.id,bpm:92},{song:first.id,bpm:118},{break:true,note:'Water'},{song:song.id}]});
   await a.go('/setlijsten/'+plan.id);
   await a.until("return document.querySelectorAll('#lMain [data-a=play]').length>=2");
   await a.ev("document.querySelectorAll('#lMain [data-a=play]')[1].click()");
@@ -318,6 +318,7 @@ try {
   check(await status(b,'Lars leidt'),'a fresh set can be followed');
   await action(b,'Volgen');
   check(await b.until("return !stage.hidden&&stageQ.textContent.startsWith('2/4')"),'start from the second occurrence');
+  for(const p of [a,b]) check(await p.until("return stage.textContent.includes('118 bpm')"),'both readers get the saved tempo of the second occurrence');
   const pick=async(p,title)=>{
     await action(p,'Tussendoor');
     if(!await p.until("return !!document.querySelector('#tussendoor [data-id]')"))throw Error('missing picker');

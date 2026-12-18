@@ -240,31 +240,70 @@ func nightItems(ctx context.Context, q queryer, ws int64, e nightEvent) ([]Playe
 		}
 	}
 
-	// The gig's transpose and capo from the event's setlist.
+	// Only the gig arrangement can come from the setlist. Its instructions
+	// are not observations about the performance.
 	if e.Setlist > 0 {
 		var body string
 		if err := q.QueryRowContext(ctx, `SELECT body_json FROM setlists WHERE workspace_id = ? AND id = ?`, ws, e.Setlist).Scan(&body); err == nil {
 			var sl struct {
-				Items []struct {
-					Song      int64 `json:"song"`
-					Transpose int   `json:"transpose"`
-					Capo      *int  `json:"capo"`
-				} `json:"items"`
+				Items []nightArrangement `json:"items"`
 			}
-			json.Unmarshal([]byte(body), &sl)
-			for i := range items {
-				for _, x := range sl.Items {
-					if x.Song > 0 && x.Song == items[i].Song {
-						items[i].Transpose, items[i].Capo = x.Transpose, x.Capo
-						break
-					}
-				}
+			if json.Unmarshal([]byte(body), &sl) == nil {
+				applyNightPlan(items, sl.Items)
 			}
 		} else if err != sql.ErrNoRows {
 			return nil, err
 		}
 	}
 	return items, nil
+}
+
+type nightArrangement struct {
+	Song      int64 `json:"song"`
+	Version   int64 `json:"version"`
+	Transpose int   `json:"transpose"`
+	Capo      *int  `json:"capo"`
+}
+
+// Pair repeats of the same song in playing order. When there are missing
+// or extra takes, use only a single unambiguous arrangement.
+func applyNightPlan(items []PlayedItem, plan []nightArrangement) {
+	positions := map[int64][]int{}
+	for i, it := range items {
+		if it.Song > 0 {
+			positions[it.Song] = append(positions[it.Song], i)
+		}
+	}
+	bySong := map[int64][]nightArrangement{}
+	for _, x := range plan {
+		bySong[x.Song] = append(bySong[x.Song], x)
+	}
+	for song, indices := range positions {
+		choices := bySong[song]
+		if len(choices) == 0 {
+			continue
+		}
+		if len(choices) != len(indices) {
+			first := choices[0]
+			ambiguous := false
+			for _, x := range choices[1:] {
+				if first.Version != x.Version || first.Transpose != x.Transpose || (first.Capo == nil) != (x.Capo == nil) || (first.Capo != nil && *first.Capo != *x.Capo) {
+					ambiguous = true
+					break
+				}
+			}
+			if ambiguous {
+				continue
+			}
+		}
+		for n, i := range indices {
+			x := choices[0]
+			if len(choices) == len(indices) {
+				x = choices[n]
+			}
+			items[i].Version, items[i].Transpose, items[i].Capo = x.Version, x.Transpose, x.Capo
+		}
+	}
 }
 
 // reconcile writes event e's entry: created from its recording, rewritten

@@ -15,7 +15,7 @@ export const clampBpm = (b: number) => Math.max(MIN_BPM, Math.min(MAX_BPM, Math.
 
 /** "92", "92 bpm", "ca. 120", "♩=96" -> beats per minute, or null. */
 export function parseTempo(s = ''): number | null {
-  const m = /(\d{2,3}(?:[.,]\d+)?)/.exec(s);
+  const m = /(?:^|[^\d])(\d{2,3}(?:[.,]\d+)?)(?!\d)/.exec(s);
   if (!m) return null;
   const b = parseFloat(m[1].replace(',', '.'));
   return b >= MIN_BPM && b <= MAX_BPM ? b : null;

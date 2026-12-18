@@ -213,6 +213,29 @@ function balance(c: Candidate, breaks?: Map<Block, Break>) {
   }
 }
 
+// Some tabs run straight from the lowest string into the next staff.
+// Trust only complete, repeated tuning sequences, never a fixed line count.
+function staffStarts(lines: Line[]) {
+  const starts = new Set<number>();
+  for (let i = 0; i < lines.length;) {
+    if (lines[i].kind !== 'tab') { i++; continue }
+    const tuning: string[] = [], start = i;
+    while (i < lines.length) {
+      const l = lines[i];
+      if (l.kind !== 'tab') break;
+      tuning.push(l.text.split('|', 1)[0].trim());
+      i++;
+    }
+    if (tuning.length < 8 || tuning.some(t => !t) || new Set(tuning).size < 2) continue;
+    for (let n = 4; n <= 8 && n * 2 <= tuning.length; n++) {
+      if (tuning.length % n || !tuning.every((t, j) => t === tuning[j % n])) continue;
+      for (let j = n; j < tuning.length; j += n) starts.add(start + j);
+      break;
+    }
+  }
+  return starts;
+}
+
 export function stageFit(
   sections: Section[],
   frame: StageFrame,
@@ -221,10 +244,20 @@ export function stageFit(
   extra?: Extra,
   n: Notation = PLAIN,
 ): StageFit {
+  return splitFit(sections, frame, o, scroll, extra, n, false)!;
+}
+
+// The screen can always fall back to scrolling. Paper cannot, so use the
+// same measured line breaks only after the normal stanza rules fail.
+function splitFit(
+  sections: Section[], frame: StageFrame, o: FitOptions, scroll: boolean,
+  extra: Extra | undefined, n: Notation, print: boolean,
+): StageFit | null {
   const source = blocks(sections),
     shapes = shapesOf(sections, n);
   const width = frame.width - 2 * frame.margin;
-  const floor = Math.ceil(o.readable * 0.85);
+  const floor = print ? o.minFont : Math.ceil(o.readable * 0.85);
+  const staves = source.map(b => staffStarts(b.section.lines));
   const midpoints = source.map(b => scroll ? 0 : repeatBreak(b.section.lines));
   const breaks = new Map<Block, Break>();
   function trySize(font: number, columns: number, collect = false): Candidate | null {
@@ -232,7 +265,7 @@ export function stageFit(
     const cap = Math.max(1, Math.floor(col / (font * o.charWidth)));
     if (columns > 1 && cap < 24) return null;
     const row = font * o.lineHeight;
-    const later = (frame.height - 2 * frame.margin - 46) / row;
+    const later = (frame.height - 2 * frame.margin - (print ? 0 : 46)) / row;
     const head = stageHeader(frame, row) / row;
     const first = later - head;
     const flow: Flow = new Map();
@@ -243,6 +276,7 @@ export function stageFit(
       y = 0,
       wraps = 0,
       compressed = 0,
+      smallest = font,
       count = 0;
     for (const [index, b] of source.entries()) {
       const lines = b.section.lines;
@@ -254,6 +288,7 @@ export function stageFit(
         flow.set(l, parts);
         count++;
         wraps += parts.length - 1;
+        if (print) for (const p of parts) smallest = Math.min(smallest, font * p.scale);
         compressed += parts.reduce((sum, p) => sum + 1 - p.scale, 0);
         return parts.reduce((sum, p) => sum + (p.chordRow ? 2 : 1), 0);
       });
@@ -278,7 +313,7 @@ export function stageFit(
           for (let i = from; i < lines.length; i++) {
             used += sizes[i];
             if (used + above > limit) break;
-            if (lines[i].kind === 'tab' && lines[i + 1]?.kind === 'tab') continue;
+            if (lines[i].kind === 'tab' && lines[i + 1]?.kind === 'tab' && !staves[index].has(i + 1)) continue;
             const distance = (!part && i + 1 === midpoints[index] ? -3 : 0) + Math.abs(used - target) - (lines[i].kind === 'blank' ? 2 : 0);
             if (distance < best) {
               best = distance;
@@ -337,9 +372,9 @@ export function stageFit(
       flow,
       first,
       later,
-      over: false,
+      over: print && pages > (o.maxPages ?? Infinity),
       split: bs.length > source.length,
-      cost,
+      cost: print ? paperCost(pages, smallest, o) : cost,
     };
   }
   if (scroll) {
@@ -353,6 +388,7 @@ export function stageFit(
       if (c && (!best || c.cost < best.cost)) best = c;
     }
   }
+  if (!best && print) return null;
   if (!best) {
     for (let font = floor - 1; font >= o.minFont - 1e-6; font -= o.step) {
       const c = trySize(font, 1);
@@ -369,6 +405,10 @@ export function stageFit(
   if (best.columns > 1 && midpoints.some(Boolean)) best = trySize(best.font, best.columns, true)!;
   balance(best, breaks);
   return best;
+}
+
+function paperCost(pages: number, font: number, o: FitOptions) {
+  return (pages > (o.maxPages ?? Infinity) ? 10000 : 0) + (font < o.readable ? 1000 : 0) + pages * 100 - font;
 }
 
 // Keep print's normal fit, including its stanza and paper-size rules. Try
@@ -427,12 +467,19 @@ export function paperFit(
         first = later - stageHeader(frame, row) / row;
       // Prefer readable type, falling below the target only to meet maxPages.
       const over = o.maxPages !== undefined && pages > o.maxPages;
-      const cost = (over ? 10000 : 0) + (font < o.readable ? 1000 : 0) + pages * 100 - font;
+      const cost = paperCost(pages, font, o);
       if (!best || cost < best.cost)
         best = { blocks: bs, placed, font, columns, pages, height: frame.height, flow, first, later, over, split: false, cost };
     }
   }
-  if (!best) return normal;
+  if (!best) {
+    // An unsplittable stanza can leave a title-only page or overflow the
+    // minimum-font fallback. An extra page is preferable to missing music.
+    if (normal.placed[0]?.page > 0 || (normal.over && !pack(normal.blocks, frame, normal.font, normal.columns, o, extra))) {
+      return splitFit(sections, frame, o, false, extra, n, true) ?? normal;
+    }
+    return normal;
+  }
   balance(best);
   return best;
 }

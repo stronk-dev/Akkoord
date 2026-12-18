@@ -90,7 +90,7 @@ try {
   const s1 = await mk('Title: Een\nKey: C\nDuration: 4:00\n\n[Couplet]\nC G\nla la\n');
   const s2 = await mk('Title: Twee\nKey: D\nDuration: 3:00\n\n[Couplet]\nD A\nla la\n');
   const s3 = await mk('Title: Drie\nKey: E\nDuration: 5:00\n\n[Couplet]\nE B\nla la\n');
-  const set = (await A.ev(req('POST', '/api/setlists', { name: 'Winterset', items: [{ song: s1 }, { song: s2 }, { break: true, note: '15 min' }, { song: s3 }] }))).j;
+  const set = (await A.ev(req('POST', '/api/setlists', { name: 'Winterset', items: [{ song: s1, bpm: 107 }, { song: s2 }, { break: true, note: '15 min' }, { song: s3 }] }))).j;
   const ev = (await A.ev(req('POST', '/api/planner/events', { day: DAY, part: 'avond', kind: 'optreden', start: '20:30', place: 'De Kroeg', setlist: set.id }))).j;
   await A.go('/planner/' + DAY.slice(0, 7));
   await A.click(`.pday[data-day="${DAY}"] .dn`);
@@ -117,6 +117,7 @@ try {
   // ---------- stage: set clock, volgende, Podiumlicht ----------
   await A.click('#gigSheet [data-g=stage]');
   check(await A.until(`return !document.getElementById('stage').hidden&&!document.getElementById('stageClock').hidden`), 'the set on stage with the set clock');
+  check(await A.ev("return gigSheet.textContent.includes('107 bpm') && stage.textContent.includes('107 bpm')"), 'saved slot tempo reaches the day sheet and Podium');
   check(await A.until(`return /nog 7 min tot pauze · op schema/.test(document.getElementById('stageClock').textContent)`), 'set clock: nog 7 min tot pauze, on schedule', await A.ev(`return document.getElementById('stageClock').textContent`));
   check(await A.until(`const n=document.getElementById('stageNext');return !n.hidden&&/Twee/.test(n.textContent)&&/D/.test(n.querySelector('.sn-key')?.textContent||'')&&n.querySelector('.sn-first b')?.textContent==='D'`), 'volgende card: the next song, its key and first chord', await A.ev(`return document.getElementById('stageNext').textContent`));
   await A.ev(`const real=Date.now.bind(Date);window.__dn=real;Date.now=()=>real()+5*60000`);

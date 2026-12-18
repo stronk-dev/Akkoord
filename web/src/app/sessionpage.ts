@@ -9,7 +9,7 @@ import { roleSummary } from './songroles.ts';
 import { markPlayed, type EventLike, onPlayed } from './played.ts';
 import { costsSlot, fillCosts } from './wbw.ts';
 import { makeAppointment } from './sessies.ts';
-import type { Played } from './playlog.ts';
+import { performanceText, type Played } from './playlog.ts';
 
 export interface Appointment extends EventLike {
   part:string; start:string; state:string; note?:string; setlist_name?:string;
@@ -59,7 +59,7 @@ async function playedSummary(){
   if(!el.isConnected||owner()!==who)return;
   const rows=r.ok?r.j[0]?.items:undefined;
   el.innerHTML=!r.ok?'Logboek niet bereikbaar.':!rows?'Nog niet vastgelegd.':!rows.length?'Geen liedjes gespeeld.':
-    `<ol>${rows.map(i=>`<li>${i.song?`<a href="/liedjes/${i.song}">${esc(i.title)}</a>`:esc(i.title)}${i.take?` · <a href="/opnames/${i.take}">Take</a>`:''}</li>`).join('')}</ol>`;
+    `<ol>${rows.map((i,k)=>`<li>${i.song?`<a href="/liedjes/${i.song}">${esc(i.title)}</a>`:esc(i.title)}${i.take?` · <a href="/opnames/${i.take}">Take</a>`:''}${i.performance?`<div class="pfObservation">${esc(performanceText(i,rows[k+1]))}</div>`:''}</li>`).join('')}</ol>`;
 }
 export function initSessionPage(){
   onPlayed(()=>{ if($('vRec').classList.contains('active')) void playedSummary() });

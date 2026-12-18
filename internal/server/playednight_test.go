@@ -161,6 +161,23 @@ func TestPlayedFromRecording(t *testing.T) {
 		t.Fatalf("note only: %+v", noted)
 	}
 
+	// Observing a specific play must freeze the list. Only an explicit,
+	// current reset can drop it and resume following the recording.
+	noted.Items[0].Performance = store.Performance{Note: "Scherpe inzet", Segue: "stop"}
+	var annotated store.Played
+	want(t, b.do("PUT", path, map[string]any{"day": noted.Day, "kind": noted.Kind, "place": noted.Place,
+		"note": noted.Note, "event": ev.ID, "rev": noted.Rev, "items": noted.Items, "reviewed_performance": true}, &annotated), 200)
+	if annotated.Auto || annotated.Items[0].Performance != noted.Items[0].Performance {
+		t.Fatalf("details did not freeze order: %+v", annotated)
+	}
+	want(t, b.do("POST", path+"/reset", nil, nil), 409)
+	want(t, b.do("POST", path+"/reset?rev="+itoa(noted.Rev), nil, nil), 409)
+	var reset store.Played
+	want(t, b.do("POST", path+"/reset?rev="+itoa(annotated.Rev), nil, &reset), 200)
+	if !reset.Auto || reset.Items[0].Performance != (store.Performance{}) || reset.Note != noted.Note {
+		t.Fatalf("reset annotations: %+v", reset)
+	}
+
 	// "Maak er een liedje van": a band song (uitzoeken), the entry relinked,
 	// still from the recording (the segment's title now matches the song).
 	var adopted struct {

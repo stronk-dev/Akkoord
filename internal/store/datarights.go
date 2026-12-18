@@ -283,7 +283,8 @@ func (s *Store) BandData(ctx context.Context, ws int64) (BandExport, error) {
 	q("events", `SELECT e.id, e.day, e.part, e.kind, e.state, e.start, e.place, e.note, e.setlist_id, coalesce(m.display_name, '') AS created_by, e.created_at, e.updated_at
 		FROM events e LEFT JOIN members m ON m.id = e.created_by WHERE e.workspace_id = ? ORDER BY e.day, e.part`)
 	q("played", `SELECT p.id, p.day, p.kind, p.place, p.note, p.setlist_name, p.event_id,
-		(SELECT json_group_array(json_object('title', ps.title, 'artist', ps.artist, 'key', ps.key, 'song', ps.song_id)) FROM (SELECT * FROM played_songs WHERE played_id = p.id ORDER BY pos) ps) AS songs_json
+		(SELECT json_group_array(json_object('title', ps.title, 'artist', ps.artist, 'key', ps.key, 'song', ps.song_id,
+         'performance',json_object('note',ps.play_note,'energy',ps.energy,'segue',ps.segue))) FROM (SELECT * FROM played_songs WHERE played_id = p.id ORDER BY pos) ps) AS songs_json
 		FROM played p WHERE p.workspace_id = ? ORDER BY p.day`)
 	q("recordings", `SELECT r.id, r.name, r.day, r.part, r.event_id, coalesce(m.display_name, '') AS uploaded_by, r.ext, r.mime, r.size, r.duration, r.state,
 		r.chapters_json, r.skips_json, r.source_id AS take_of, r.source_chapter AS take_chapter, r.for_aanhang, r.created_at

@@ -22,7 +22,7 @@ export function setVolume(v: number) { volume = Math.max(0, Math.min(1, v)); if 
 export const getVolume = () => volume;
 
 /** One click at audio time t: short, high on beat 1. */
-function click(t: number, accent: boolean) {
+export function click(t: number, accent: boolean) {
   const a = audio(), o = a.createOscillator(), g = a.createGain();
   o.type = 'square'; o.frequency.value = accent ? 1760 : 1175;
   g.gain.setValueAtTime(0.0001, t);
