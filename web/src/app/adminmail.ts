@@ -42,14 +42,15 @@ function state(s: MailStatus) {
   return s.test_ok ? 'Aan' : 'Nog niet getest';
 }
 
-let styled = false;
+let styled = false, last: { at: number; html: string } | null = null;
 export async function drawMailAdmin(box: HTMLElement, adm: Fetch, saved: (r: ApiRes, ok?: string) => boolean) {
   if (!styled) { styled = true; const st = document.createElement('style'); st.textContent = mailStyle; document.head.append(st) }
   const r = await adm<MailStatus>('GET', '/api/admin/mail');
   if (!box.isConnected) return;
   if (!r.ok) { box.innerHTML = '<section class="admcard"><p class="small">E-mail laden lukte niet.</p></section>'; return }
   let s = r.j;
-  const draw = (result = '') => {
+  // A redraw of the tab (live admin events) keeps the last test's answer.
+  const draw = (result = last && last.at === s.test_at ? last.html : '') => {
     const day = s.test_at ? new Date(s.test_at * 1000).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
     const relay = s.env
       ? `<p class="small">${icon('lock')} <b>Ingesteld op de server</b> (-smtp): ${esc(s.host)}:${s.port} · ${esc(MODES.find(m => m[0] === s.mode)?.[1] ?? s.mode)} · afzender ${esc(s.from)}. Wijzigen doe je daar.</p>`
@@ -106,7 +107,8 @@ export async function drawMailAdmin(box: HTMLElement, adm: Fetch, saved: (r: Api
       b.disabled = false;
       if (!res.ok) { out.textContent = res.j?.invalid ? 'Vul een e-mailadres in (of bevestig eerst je eigen adres onder Ik → Account).' : 'Testen lukte niet.'; return }
       s = res.j.status;
-      draw(res.j.ok ? icon('check') + ' Verzonden. Kijk ook in je spam.' : icon('warn') + ' ' + esc(MAIL_CLASS[res.j.class] ?? res.j.class));
+      last = { at: s.test_at, html: res.j.ok ? icon('check') + ' Verzonden. Kijk ook in je spam.' : icon('warn') + ' ' + esc(MAIL_CLASS[res.j.class] ?? res.j.class) };
+      draw(last.html);
     });
     const use = box.querySelector<HTMLFormElement>('#admMailUse');
     use?.addEventListener('change', e => {
