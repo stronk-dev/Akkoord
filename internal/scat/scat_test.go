@@ -259,3 +259,23 @@ func TestParserParity(t *testing.T) {
 		t.Error("chord lines")
 	}
 }
+
+// Provider ids, the lookup switch and link labels are band-only metadata:
+// scat drops them, and alignment sees a labelled link by its URL alone.
+func TestSourceKeysStayInTheBand(t *testing.T) {
+	src := "Valse Wals\nISRC: NLXYZ2600001\nMusicBrainz: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\nBronnen: geen\n" +
+		"Link: https://www.youtube.com/watch?v=abcdefghijk · live\nhttps://www.deezer.com/track/77 · studio\n\n[Couplet]\nC     G\nla la la\n"
+	out := Render(src, 7)
+	for _, leak := range []string{"NLXYZ", "aaaaaaaa", "geen", "deezer", "youtube", "live", "studio", "Bronnen", "ISRC"} {
+		if strings.Contains(out, leak) {
+			t.Fatalf("scat carries %q:\n%s", leak, out)
+		}
+	}
+	if !strings.HasPrefix(out, "Title: Valse Wals\n") {
+		t.Fatal(out)
+	}
+	_, links := AlignmentShape(src)
+	if strings.Join(links, " ") != "https://www.youtube.com/watch?v=abcdefghijk https://www.deezer.com/track/77" {
+		t.Fatal(links)
+	}
+}

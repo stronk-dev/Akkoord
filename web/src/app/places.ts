@@ -81,20 +81,30 @@ export function placeHits(q: string, list: Place[] = [...BASE, ...extra], max = 
   return scored.sort((a, b) => a[0] - b[0] || a[1].title.length - b[1].title.length).slice(0, max).map(x => x[1]);
 }
 
-/** After going to a place: scroll to its spot and highlight it for a moment. */
+/** After going to a place: scroll to its spot and highlight it for a moment.
+ * The page may still redraw itself after it first shows (Instellingen does
+ * once its server switches arrive), replacing the field; keep the field in
+ * view and highlighted until the moment is over, whichever node holds it. */
 export function land(p: Place) {
   const sel = p.at ?? (p.href.includes('#') ? '' : '');
   if (!sel) return;
   const t0 = Date.now();
+  let box: HTMLElement | null = null, until = 0;
+  const find = () => { const el = document.querySelector<HTMLElement>(sel); return el?.closest<HTMLElement>('.field') ?? el };
   const tick = () => {
-    const el = document.querySelector<HTMLElement>(sel);
-    const box = el?.closest<HTMLElement>('.field') ?? el;
-    if (box && box.offsetParent) {
-      box.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      box.classList.add('plflash'); setTimeout(() => box.classList.remove('plflash'), 2200);
-      return;
+    const now = Date.now();
+    if (box?.isConnected) { if (now >= until) { box.classList.remove('plflash'); return } }
+    else {
+      const b = find();
+      if (b && b.offsetParent) {
+        b.scrollIntoView({ block: 'center', behavior: box ? 'auto' : 'smooth' });
+        b.classList.add('plflash');
+        if (!box) until = now + 2200;
+        box = b;
+      } else if (!box && now - t0 >= 3000) return;
+      else if (box && now >= until) return;
     }
-    if (Date.now() - t0 < 3000) setTimeout(tick, 100);
+    setTimeout(tick, 100);
   };
   setTimeout(tick, 50);
 }
