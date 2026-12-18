@@ -224,7 +224,7 @@ try {
   check(await A.ev(`return ${slot('chords')}==='empty'`), 'chords: a song without chords shows Niet gekoppeld');
   await openChordSearch('the search sheet opens');
   check(await A.until(`return document.querySelectorAll('#inspB [data-sheet=chords] [data-pick]').length===2`), 'chords: the search lists the charts found by title and artist');
-  check(await A.ev(`const q=chordAsks.at(-1);return q.wide===true && q.title==='Dijkweg' && q.artist==='Voorbeeld' && q.spotify==='${SPOTIFY}'`), 'chords: the search sends artist, title and the own link to the own catalogue', await A.ev('return chordAsks'));
+  check(await A.ev(`const q=chordAsks.findLast(x=>x.wide);return !!q&&q.wide===true && q.title==='Dijkweg' && q.artist==='Voorbeeld' && q.spotify==='${SPOTIFY}'`), 'chords: the search sends artist, title and the own link to the own catalogue', await A.ev('return chordAsks'));
   check(await A.ev(`const t=document.querySelector('#inspB [data-sheet=chords] [data-hits]').textContent;return t.includes('Waarschijnlijk · via MusicBrainz')&&t.includes('Twijfel · alleen dezelfde titel')&&t.includes('Couplet 1, Refrein 1')`), 'chords: every result says how it was matched and how sure', await A.ev(`return document.querySelector('#inspB [data-hits]').innerText`));
   const n0 = await A.ev(`return (await (await fetch('/api/songs/${cid}/revisions')).json()).length`);
   await A.click('#inspB [data-sheet=chords] [data-pick="0"]');
