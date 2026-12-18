@@ -183,8 +183,8 @@ func TestCardPhoto(t *testing.T) {
 	if code, cc := getPic(t, b, cs[0].Photo); code != 200 || cc != "private, max-age=300" {
 		t.Fatalf("photo = %d %q", code, cc)
 	}
-	if code, _ := getPic(t, c, cs[0].Photo); code != 403 {
-		t.Fatalf("aanhang gets a card photo = %d", code)
+	if code, _ := getPic(t, c, cs[0].Photo); code != 200 { // the cards are the account's home (tiers.go homeRoutes)
+		t.Fatalf("aanhang sees a card photo = %d", code)
 	}
 	want(t, b.do("POST", "/api/person-blocks", map[string]any{"member": aid}, nil), 201)
 	if cs = cards(); len(cs) == 1 && cs[0].Photo != "" {

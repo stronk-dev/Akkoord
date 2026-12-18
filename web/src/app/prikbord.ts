@@ -15,7 +15,7 @@ import { viewSwitch } from './regionmap.ts';
 // may do what and trims every answer (internal/server/prikbord.go); this file
 // only draws and sends.
 
-import { $, esc, api, app, toast, menu, tier, here, type CtxItem } from './core.ts';
+import { $, esc, api, app, toast, menu, tier, here, type CtxItem, full } from './core.ts';
 import { icon } from './icons.ts';
 import { loadRegions, regionOptions, type Region } from './regions.ts';
 import { openReport, blockPerson } from './report.ts';
@@ -321,8 +321,8 @@ async function showMine(main: HTMLElement) {
   const list = (xs: Post[]) => `<ul class="pklist">${xs.map(p => `<li>${card(p)}</li>`).join('')}</ul>`;
   main.innerHTML = `<header>${back('/scene/prikbord', 'Terug naar het prikbord')}${icon('list')}<h2>Van mij</h2></header>
     <div class="pkwrap" id="pkMineList">
-      <h3>${esc(app.me?.workspace.name ?? 'De band')}</h3>
-      ${band.length ? list(band) : `<p class="small">Jullie band heeft nog niets geplaatst.${tier() === 'lid' ? ' <a href="/scene/prikbord/nieuw?soort=gezocht">Gezocht plaatsen</a>' : ''}</p>`}
+      ${full() ? `<h3>${esc(app.me?.workspace.name ?? 'De band')}</h3>
+      ${band.length ? list(band) : `<p class="small">Jullie band heeft nog niets geplaatst.${tier() === 'lid' ? ' <a href="/scene/prikbord/nieuw?soort=gezocht">Gezocht plaatsen</a>' : ''}</p>`}` : ''}
       <h3>Jij</h3>
       ${own.length ? list(own) : '<p class="small">Je hebt zelf nog niets geplaatst. <a href="/scene/prikbord/nieuw?soort=beschikbaar">Beschikbaar plaatsen</a></p>'}
     </div>`;

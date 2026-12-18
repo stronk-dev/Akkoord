@@ -190,7 +190,7 @@ func (s *Store) openDirect(ctx context.Context, from, to Member, body string) (i
 	if conv == 0 {
 		at := nowMS()
 		err := s.tx(ctx, func(tx *sql.Tx) error {
-			title := cut(aM.DisplayName+" · "+aM.Workspace.Name+" & "+bM.DisplayName+" · "+bM.Workspace.Name, 120)
+			title := cut(PairLabel(aM)+" & "+PairLabel(bM), 120)
 			res, err := tx.ExecContext(ctx, `INSERT INTO spaces(name, created_by, created_at) VALUES (?,?,?)`, title, from.ID, at)
 			if err != nil {
 				return err
@@ -203,7 +203,7 @@ func (s *Store) openDirect(ctx context.Context, from, to Member, body string) (i
 			}
 			conv, _ = res.LastInsertId()
 			_, err = tx.ExecContext(ctx, `INSERT INTO direct_pairs(space_id, conversation_id, a_account, a_member, a_label, b_account, b_member, b_label, created_at)
-				VALUES (?,?,?,?,?,?,?,?,?)`, sp, conv, a, aM.ID, cut(aM.DisplayName+" · "+aM.Workspace.Name, 80), b, bM.ID, cut(bM.DisplayName+" · "+bM.Workspace.Name, 80), at)
+				VALUES (?,?,?,?,?,?,?,?,?)`, sp, conv, a, aM.ID, cut(PairLabel(aM), 80), b, bM.ID, cut(PairLabel(bM), 80), at)
 			return err
 		})
 		if err != nil {

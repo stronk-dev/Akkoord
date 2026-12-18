@@ -80,7 +80,7 @@ let pairing: { ticket: string; stop: boolean } | null = null;
  *  (docs/UX.md §3): invite, device and space links, share links, /aanvragen,
  *  the chord library (share-code imports land there) and Ik → Instellingen /
  *  Account (device settings, Account herstellen). */
-export const OPEN = /^\/(i|d|s|p|ruimte|koppel)\/|^\/(aanvragen|over|afspraken|nieuw|grepen|ik\/instellingen|ik\/account)\/?$|^\/avond(\/|$)/;
+export const OPEN = /^\/(i|d|s|p|ruimte|koppel|aanhang)\/|^\/(aanvragen|over|afspraken|nieuw|grepen|ik\/instellingen|ik\/account)\/?$|^\/avond(\/|$)/;
 const shareHash = () => /^#(ak2|AK1)/.test(decodeURIComponent(location.hash));
 /** Signed out at `/`: the landing page (landing.ts); the dialog only when asked for. */
 export const landing = () => !app.me && here() === '/' && !shareHash();

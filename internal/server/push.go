@@ -132,7 +132,9 @@ func alertOf(n store.BandNotice) *Alert {
 			a.Kind, a.Path = "requests", "/band/instellingen"
 			break
 		}
-		if n.Joining {
+		if n.Joining && n.Tier == store.TierAanhang { // asked on the public band page (fanrequests.go)
+			a.Body = n.Subject + " wil aanhang worden: keur je het goed?"
+		} else if n.Joining {
 			a.Body = n.Subject + " wil erbij als " + tier + ": keur je het goed?"
 		} else {
 			a.Body = n.Subject + " wordt " + tier + ": keur je het goed?"

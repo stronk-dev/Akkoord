@@ -515,7 +515,7 @@ func TestAanhangNeverGetsLyrics(t *testing.T) {
 	a.do("POST", "/api/live", map[string]any{"data": map[string]any{"follow": "vlinderkoorts in de stille straat"}}, nil)
 
 	skip := map[string]bool{"POST /api/logout": true, "DELETE /api/devices/{ref}": true, "POST /api/account/activate": true,
-		"POST /api/account/link": true, "GET /api/live": true, "POST /api/bands": true}
+		"POST /api/account/link": true, "GET /api/live": true, "POST /api/bands": true, "POST /api/band/leave": true}
 	n := 0
 	for _, rt := range apiRoutes(t) {
 		method, pattern := rt[0], rt[1]
@@ -544,7 +544,7 @@ func TestAanhangNeverGetsLyrics(t *testing.T) {
 				t.Errorf("%s %s (%d) leaks %q: %.200s", method, path, code, w, got)
 			}
 			req, _ := http.NewRequest(method, path, nil)
-			if rt[2] == "auth" && !tierAllows(store.TierAanhang, req) && code != 403 {
+			if rt[2] == "auth" && !tierAllows(store.TierAanhang, req) && !gateHas(homeGate, req) && code != 403 { // home: the person's (home_test.go)
 				t.Errorf("%s %s = %d, want 403 for aanhang", method, path, code)
 			}
 		}

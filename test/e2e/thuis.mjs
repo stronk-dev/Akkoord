@@ -1,0 +1,133 @@
+// Browser test of a home without a band and the ways in and out of one
+// (docs/PERSONAS.md §2.4–2.6; tiers.go homeRoutes, fanrequests.go):
+//   - aanhang stops following their only band from the band menu (Niet meer
+//     volgen): out of the band and signed out;
+//   - a lid leaves through the Overdracht: as oud-lid the Afscheid page offers
+//     her home; she edits her Muzikantkaart, opens the Prikbord and Gesprekken,
+//     and nothing of the band;
+//   - a stranger asks on the public band page to become aanhang, waits, and
+//     withdraws; another asks and a lid approves in Band → Leden.
+// At 1440 and 390 px (E2E_SHOTS for screenshots).
+// usage: node test/e2e/thuis.mjs <baseURL> <invite> <direct1> <direct2> <invite2>   (see run.sh)
+import { page as newPage, check, finish, sleep } from './cdp.mjs';
+import { mkdirSync } from 'node:fs';
+const [BASE, INV, D1, D2, INV2] = process.argv.slice(2);
+const page = () => newPage(BASE);
+const SHOTS = process.env.E2E_SHOTS;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+const path = `return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
+const tierOf = async p => (await call(p, 'GET', '/api/me')).j?.tier;
+const railShown = p => p.ev(`return [...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>getComputedStyle(a).display!=='none').map(a=>a.dataset.nav)`);
+const shot = async (p, name) => { if (SHOTS) { await sleep(300); await p.shot(`${SHOTS}/thuis-${name}.png`) } };
+// Both widths: a shot each, and nothing wider than the screen at 390.
+async function both(p, name, sel) {
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await p.size(w, h);
+    await sleep(250);
+    if (w === 390) check(await p.ev(`return document.documentElement.scrollWidth<=392`), `${name}: no sideways scroll at 390`, await p.ev(`return document.documentElement.scrollWidth`));
+    if (sel) check(await p.ev(`const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.right<=innerWidth+1`), `${name}: ${sel} fits at ${w}`);
+    await shot(p, `${name}-${w}`);
+  }
+  await p.size(1440, 900);
+}
+// A page outside the app (the public band page has no app to wait for).
+async function open(p, url) {
+  await p.send('Page.bringToFront');
+  await p.send('Page.navigate', { url: BASE + url });
+  await sleep(300);
+  await p.until(`return document.readyState === 'complete'`);
+}
+const menuItem = (p, text) => p.until(`const b=[...document.querySelectorAll('[role=menuitem]')].find(b=>b.textContent.includes(${JSON.stringify(text)}));if(b){b.click();return true}`);
+const confirm = p => p.until(`const b=document.querySelector('dialog[open] .pri');if(b){b.click();return true}`);
+
+try {
+  const A = await page(), S = await page(), J = await page(), K = await page();
+  await A.join(INV, 'Anna');
+  await S.join(D1, 'Sanne');
+  await J.join(D2, 'Joris');
+  await K.join(INV2, 'Kees');
+  const joris = (await call(J, 'GET', '/api/me')).j.id;
+
+  // ---- aanhang stops following their only band (U10) ----
+  check((await call(A, 'PUT', `/api/members/${joris}/tier`, { tier: 'aanhang' })).status === 200, 'Joris becomes aanhang');
+  await J.size(390, 844);
+  await J.go('/agenda');
+  check(await tierOf(J) === 'aanhang', 'aanhang: Joris');
+  // A lid cannot use it (the server says Overdracht).
+  check((await call(A, 'POST', '/api/band/leave')).status === 409, 'leave: a lid gets 409 (Overdracht)');
+  await J.click('#bandBtn');
+  check(await menuItem(J, 'niet meer volgen'), 'aanhang: the band menu offers Niet meer volgen');
+  check(await J.until(`return document.querySelector('dialog[open]')?.textContent.includes('uitgelogd')`), 'aanhang: the confirmation says it is the last band (signed out)');
+  await shot(J, 'nietmeervolgen-390');
+  await confirm(J);
+  check(await J.until(`return (await fetch('/api/me')).status===401`, 9000), 'aanhang: left the only band and signed out');
+  const ms = (await call(A, 'GET', '/api/members')).j;
+  check(!ms.some(m => m.id === joris), 'the lid no longer sees Joris in the band', ms.map(m => m.name));
+
+  // ---- a lid leaves; as oud-lid she keeps her home (U09) ----
+  const d = (await call(S, 'POST', '/api/departures', {})).j;
+  check((await call(A, 'POST', `/api/departures/${d.id}/finish`, { afscheid: false })).status === 200, 'Overdracht finished by a lid');
+  await S.go('/liedjes');
+  check(await S.until(`${path}==='/afscheid'&&!!document.getElementById('byeHome')`), 'oud-lid: the Afscheid page offers the home', await S.ev(path));
+  const rail = await railShown(S);
+  check(['overleg', 'scene', 'ik'].every(n => rail.includes(n)) && !rail.includes('liedjes'), 'oud-lid: the rail has Overleg, Scene and Ik, no band pages', rail);
+  await both(S, 'afscheid', '#byeHome');
+  await S.click('#byeCard');
+  check(await S.until(`${path}==='/ik/muzikantkaart'&&!!document.getElementById('mkForm')`), 'oud-lid: Mijn Muzikantkaart opens the editor');
+  check(await S.ev(`return document.querySelectorAll('#mkForm [name=band]').length`) === 0, 'oud-lid: the card offers no band she left');
+  await S.ev(`const f=document.getElementById('mkForm');document.getElementById('mkOn').checked=true;f.elements.namedItem('instruments').value='bas, zang';f.elements.namedItem('availability').value='doordeweeks';f.querySelector('.pri').click()`);
+  check(await K.until(`const r=await fetch('/api/muzikanten');const c=r.ok?await r.json():[];return c.some(x=>x.name==='Sanne'&&x.availability==='doordeweeks'&&!x.bands.length)`), 'oud-lid: the edited card is on for others, without a band');
+  check(await S.until(`return !document.getElementById('ivOptIn').hidden`), 'oud-lid: the invallerlijst opt-in shows on the card page');
+  await both(S, 'muzikantkaart', '#mkForm');
+  await S.go('/scene/prikbord');
+  check(await S.until(`return !!document.getElementById('pkMine')&&location.pathname.endsWith('/scene/prikbord')`), 'oud-lid: the Prikbord opens', await S.ev(path));
+  check(await S.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab||'').join(',')`) === 'prikbord,muzikanten', 'oud-lid: Scene shows Prikbord and Muzikanten only');
+  await both(S, 'prikbord', '#pkBoard');
+  await S.go('/overleg/inbox');
+  check(await S.until(`return !!document.querySelector('#vTalk .tkside')&&(!!document.getElementById('tNoDirects')||!!document.querySelector('#vTalk [data-direct]'))`), 'oud-lid: Overleg opens with her Gesprekken');
+  check(await S.ev(`return !document.querySelector('#vTalk .tkside a[href^="/overleg/"][data-conv]:not([data-direct])')`), 'oud-lid: no band channel in the side list');
+  check((await call(S, 'GET', '/api/songs')).status === 403 && (await call(S, 'GET', '/api/convs')).status === 403, 'oud-lid: the band stays closed');
+  await S.go('/planner');
+  check(await S.until(`${path}==='/afscheid'`), 'oud-lid: a band page leads to Afscheid');
+
+  // ---- Aanhang worden from the public band page (U21), withdraw (U10) ----
+  const pg = (await call(A, 'PUT', '/api/band/page', { public: { on: true } })).j;
+  check(!!pg?.public?.slug, 'the band page is public', pg);
+  const V = await page();
+  await V.size(390, 844);
+  await open(V, `/p/${pg.public.slug}`);
+  check(await V.until(`return document.getElementById('fanJoin')?.getAttribute('href')==='/aanhang/${pg.public.slug}'`), 'public page: Aanhang worden');
+  await shot(V, 'bandpagina-390');
+  await V.click('#fanJoin');
+  check(await V.until(`return !!document.getElementById('fjForm')`, 9000), 'Aanhang worden: the form opens signed out');
+  await both(V, 'aanhangworden', '#fjForm');
+  await V.type('#fjName', 'Lotte');
+  await V.type('#fjNote', 'Ik kom naar elk optreden.');
+  await V.click('#fjSend');
+  check(await V.until(`return !!document.getElementById('waitTitle')&&!!document.getElementById('waitWithdraw')`, 20000), 'Aanhang worden: sent, signed in and waiting', await V.ev(`return location.pathname`));
+  check(await V.ev(`return document.getElementById('waitWrap').textContent.includes('aanhang')`), 'waiting: the screen says what was asked');
+  await both(V, 'wacht', '#waitWithdraw');
+  await A.size(1440, 900);
+  await A.go('/band/leden');
+  check(await A.until(`const g=document.querySelector('#approvals [data-page], [data-page]');return g&&g.textContent.includes('Lotte')&&g.textContent.includes('elk optreden')`), 'lid: the request with its note under Wacht op goedkeuring');
+  await V.click('#waitWithdraw');
+  await confirm(V);
+  check(await V.until(`return (await fetch('/api/me')).status===401`, 9000), 'waiting: withdrawn, signed out (no other band)');
+  check(await A.until(`return !document.querySelector('[data-page]')`, 9000), 'lid: the withdrawn request is gone');
+
+  const W = await page();
+  await W.size(1440, 900);
+  await W.go(`/aanhang/${pg.public.slug}`);
+  await W.until(`return !!document.getElementById('fjForm')`, 9000);
+  await W.type('#fjName', 'Femke');
+  await W.click('#fjSend');
+  check(await W.until(`return !!document.getElementById('waitTitle')`, 20000), 'second visitor: waiting');
+  await A.go('/band/leden');
+  await A.until(`return !!document.querySelector('[data-page] [data-tapprove]')`);
+  await A.click('[data-page] [data-tapprove]');
+  check(await W.until(`return (await (await fetch('/api/me')).json()).tier==='aanhang'`, 9000), 'a lid approves: Femke is aanhang');
+  await W.go('/agenda');
+  check(await W.until(`return !document.getElementById('waitTitle')&&location.pathname.endsWith('/agenda')`), 'approved: the band opens as aanhang', await W.ev(path));
+} catch (e) { finish(e); process.exit() }
+finish();

@@ -9,11 +9,12 @@
 //   /scene/bands                the band directory (talkview.ts)
 //   /scene/bands/{id}           another band's card (talkview.ts)
 //
-// Aanhang get the Agenda only (the prikbord and the directories are for
-// lids and invallers; the server refuses them anyway). The old routes under
+// Aanhang get the Agenda, the Prikbord and Muzikanten; a former member
+// (oud-lid) the Prikbord and Muzikanten: their home without a band (the
+// server's homeRoutes). The band directory is for lids and invallers. The old routes under
 // /overleg redirect here (scenePath), so links in old notices keep working.
 
-import { $, esc, app, full, fitTabs, here } from './core.ts';
+import { $, esc, app, full, fitTabs, here, tier } from './core.ts';
 import { icon } from './icons.ts';
 import { showScene } from './scene.ts';
 import { showPrikbord, prikRoute, type PrikRoute } from './prikbord.ts';
@@ -85,16 +86,21 @@ export async function showSceneView() {
   if (!app.me) { v.innerHTML = '<div class="scpage"><p>De scene is er voor wie in een band zit. Vraag een bandlid om een uitnodigingslink.</p></div>'; return }
   if (!v.querySelector('#scMain')) v.innerHTML = `<div class="scpage"><nav class="tabs" id="scTabs" aria-label="Scene">${TABS.map(([k, href, ic, label]) => `<a href="${href}" data-tab="${k}">${icon(ic)} ${esc(label)}</a>`).join('')}<a href="/overleg/pleinen">${icon('globe')} Pleinen</a></nav><section class="tkmain" id="scMain"></section></div>`;
   let r = parse(here());
-  // Aanhang: the agenda and its events only.
-  if (!full() && r.kind !== 'scene' && r.kind !== 'sceneEvent') { go('/scene'); return }
+  // Aanhang: the agenda, the prikbord and the cards; a former member: the prikbord and the cards.
+  const oud = tier() === 'oud-lid', home = ['prikbord', 'prikPost', 'muzikanten'].includes(r.kind);
+  if (oud && !home) { go('/scene/prikbord'); return }
+  if (!full() && !oud && !home && r.kind !== 'scene' && r.kind !== 'sceneEvent') { go('/scene'); return }
   const tab = tabOf(r), bar = $('scTabs');
-  bar.hidden = !full();
+  for (const a of bar.querySelectorAll<HTMLAnchorElement>('a')) {
+    const k = a.dataset.tab;
+    a.hidden = !full() && (!k || k === 'bands' || oud && k === 'agenda'); // Pleinen and Bands: lid and invaller
+  }
   for (const a of bar.querySelectorAll<HTMLAnchorElement>('a')) {
     const on = a.dataset.tab === tab;
     a.classList.toggle('on', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
-  if (full()) fitTabs(bar);
+  fitTabs(bar);
   // A fresh pane per page: no handlers of the previous page linger.
   const old = $('scMain'), main = old.cloneNode(false) as HTMLElement;
   old.replaceWith(main);

@@ -13,8 +13,9 @@ import (
 // Invaller zoeken, the invallerlijst and the jam-oproep (DESIGN §10.11, UX
 // §4x, docs/DISCOVERY.md §2 items 3 and 7). The data rules (who is asked,
 // the limits, what is kept) are store/invaller.go; this file holds the
-// trust levels (docs/DISCOVERY.md) and the routes. Lid and invaller only
-// (not on aanhangRoutes).
+// trust levels (docs/DISCOVERY.md) and the routes. Asking: lid and invaller.
+// The list and its questions: also anyone with a home as the person
+// (store.TierHome, tiers.go homeRoutes).
 //
 //	GET  /api/me/invaller                         my opt-in {optin, instruments, regions, hats, can}
 //	PUT  /api/me/invaller   {instruments, last_minute, member, region}
@@ -45,7 +46,7 @@ func (s *server) invallerRoutes(mux *http.ServeMux) {
 
 // invalMay: may m ask (what "ask") or switch on the list (what "list")?
 func (s *server) invalMay(ctx context.Context, m store.Member, what string) prikCan {
-	if !store.Full(m.Tier) {
+	if !store.Full(m.Tier) && !(m.Tier == store.TierHome && what == "list") { // the list is the person's (store/home.go)
 		return refuse("tier", "Invallers zoeken en de invallerlijst zijn er voor leden en invallers.")
 	}
 	if s.st.FrozenUntil(ctx, m.Account) != 0 {

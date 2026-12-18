@@ -45,7 +45,7 @@ const list = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean);
 export async function showCardEditor() {
   const el = $('ikCard');
   const [r] = await Promise.all([api<{ card: MyCard; bands: { id: number; name: string }[] }>('GET', '/api/me/muzikantkaart'), loadRegions()]);
-  if (!r.ok) { el.innerHTML = '<h2>Muzikantkaart</h2><p class="small">De Muzikantkaart is er voor leden en invallers.</p>'; return }
+  if (!r.ok) { el.innerHTML = '<h2>Muzikantkaart</h2><p class="small">Je Muzikantkaart komt er zodra een band je heeft toegelaten.</p>'; return }
   const c = r.j.card, bands = r.j.bands;
   el.innerHTML = `<section id="ivQuestions" hidden></section><h2>Muzikantkaart</h2>
     <p class="small">Eén kaart voor jou, los van je bands: wat je speelt, waar en wanneer je kunt. Andere muzikanten op deze server (ingelogd) zien hem onder Scene → Muzikanten. Standaard staat hij uit. Hij toont je beginletters (of je foto, als je dat aanvinkt) en alleen de bands die je hieronder aanvinkt.</p>

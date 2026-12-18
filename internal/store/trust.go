@@ -457,6 +457,9 @@ func (s *Store) openPair(ctx context.Context, fromMember, toMember int64, body, 
 	if err != nil {
 		return Pair{}, err
 	}
+	if mode == PairBands && (!Full(from.Tier) || !Full(to.Tier)) {
+		mode = PairOnly // someone without a band to bring (aanhang or a former member): only the two of them
+	}
 	switch mode {
 	case "", PairOnly:
 		conv, err := s.openDirect(ctx, from, to, body)
