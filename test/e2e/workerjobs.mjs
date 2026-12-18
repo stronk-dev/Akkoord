@@ -106,7 +106,7 @@ try {
     return !!r.short&&c.ok&&(c.headers.get('Content-Type')||'').includes('webm')`), 'Anna has the short and the chapter download', await A.ev(`return (await fetch('/api/recordings/1')).json()`));
   check(await B.ev(`return (await fetch('/api/recordings/1/render/${ch?.[0]}')).status===404&&(await Promise.all(${JSON.stringify(takes)}.map(id=>fetch('/api/recordings/'+id)))).every(r=>r.ok)`),
     'Bas hears the published takes but not the private source or its chapter');
-  check(await B.ev(`return window.__jobs.every(e=>!/recordings\/1(\/|$)/.test(e.path||''))`), 'Bas got no job events of the private round', await B.ev(`return window.__jobs`));
+  check(await B.ev(`return window.__jobs.every(e=>!/recordings\\/1(\\/|$)/.test(e.path||''))`), 'Bas got no job events of the private round', await B.ev(`return window.__jobs`));
   if (process.env.E2E_SHOTS) { await A.size(1440, 900); await A.go('/opnames/1'); await sleep(800); await A.shot(process.env.E2E_SHOTS + '/workerjobs-renders-1440.png'); await A.size(390, 844); await A.shot(process.env.E2E_SHOTS + '/workerjobs-renders-390.png') }
 
   // Changing a kind saves with its revision.
