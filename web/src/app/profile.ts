@@ -33,7 +33,8 @@ export async function showProfile() {
   if (!app.me) return;
   const [me, ms] = await Promise.all([api('GET', '/api/me'), api<{ id: number; avatar?: number; roles?: string[] }[]>('GET', '/api/members')]);
   if(request!==profileRequest||member!==app.me?.id||writingRoles)return;
-  if (me.ok && app.me && me.j.id === app.me.id) app.me = { ...app.me, ...me.j };
+  // In place: the other groups of Instellingen compare app.me by identity while they load (account.ts).
+  if (me.ok && app.me && me.j.id === app.me.id) Object.assign(app.me, me.j);
   if (ms.ok) { rememberAvatars(ms.j as any); bandRoles = [...new Set(ms.j.flatMap(m => m.roles ?? []))] }
   draw();
   if(document.getElementById('prBrings'))void showBrings($('prBrings'));
