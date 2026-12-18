@@ -27,6 +27,8 @@ The app checks membership and recording visibility, selects eligible work, lease
 
 ## Diagnose in order
 
+Open **Beheer → Overzicht**. Follow **Partijen** or **Opslagwerker** to the corresponding card on **Server**. Each card links to its own job queue. Check the last contact and release before deciding whether to retry. An older worker can omit a release or model status. Host commands in the cards are for the management machine.
+
 1. **App.** Check the app health probe and sign in. Open a known accessible recording and seek. Check the effective server default and band overrides in Beheer. A healthy app can still have pending transfers or an idle compute service.
 2. **Processing.** Run `make stems` on the management machine. Check installed release, intended enable or pause state, listener and registration, provider, scope, model readiness and available space. The app expires the reported status after 90 seconds. Compare the eligible backlog with leased and failed work in Verwerking. No pending eligible work is a normal idle state. If registration is stale, check the service and loopback access before retrying a job. Verify with a playable result from an eligible test recording.
 3. **Storage.** Run `make storage`. Compare the worker fingerprint over SSH with Beheer → Server → Opslag, check both expiry dates and confirm the intended disks. A heartbeat less than 16 seconds old can still report an unhealthy mount. Wait for fresh inventory before deletion. Compare verified originals and Partijen with pending copies. Recheck discrepancies at idle. Preserve unknown files. A metadata audit cannot establish content integrity.

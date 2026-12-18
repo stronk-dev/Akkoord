@@ -218,8 +218,8 @@ def ready(scope, connected=False):
         conn.close()
 
 
-def wait_for(probe, message):
-    for _ in range(20):
+def wait_for(probe, message, attempts=20):
+    for _ in range(attempts):
         try:
             if probe():
                 return
@@ -241,10 +241,16 @@ def restart_app(args, scope):
                  'Check local traffic restrictions on akkoord.service and its parent slice.')
 
 
+def wait_registration(scope):
+    # A running worker reports every 30 seconds. An unchanged worker
+    # should get a whole period after an app restart before we fail.
+    wait_for(lambda: running() and ready(scope, True), 'Worker failed to register', attempts=45)
+
+
 def start(scope):
     require(ready(scope), 'Listener unavailable')
     system('enable', '--now', UNIT)
-    wait_for(lambda: running() and ready(scope, True), 'Worker failed to register')
+    wait_registration(scope)
 
 
 def render(release, scope):
@@ -451,7 +457,7 @@ def operate(args):
                      and unit.read_bytes() == render(current, scope)[0])
         if unchanged:
             if active and action == 'follow':
-                wait_for(lambda: running() and ready(scope, True), 'Worker failed to register')
+                wait_registration(scope)
             print('Partijen unchanged. No restart.')
             return
         if action == 'preview':
@@ -468,7 +474,7 @@ def operate(args):
             candidate = prepare(args.devices or (current and current['devices']) or 'cpu')
         if candidate == current and unit.exists() and unit.read_bytes() == render(candidate, scope)[0]:
             if args.action == 'follow' and running():
-                wait_for(lambda: running() and ready(scope, True), 'Worker failed to register')
+                wait_registration(scope)
             print('Worker already current')
             return
         with changing(args, config.get('scope')):
