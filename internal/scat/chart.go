@@ -137,3 +137,6 @@ func TransposeChart(text string, n int, flat bool) string {
 	}
 	return strings.Join(lines, "\n")
 }
+
+// IsChord reports whether sym is a chord symbol ("Am7", "D/F#", "(G)").
+func IsChord(sym string) bool { return isChord(sym) }

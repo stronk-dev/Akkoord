@@ -2872,7 +2872,18 @@ UX in docs/UX.md §4k.
   and capo and tempo as set on the setlist, the chord chart (`scat.Chart`:
   section headers and chord lines, no sung line) or, when ticked, the scat
   sheet (`scat.Sheet`, seeded per link and song), transposed in Go, and the
-  song's grips per instrument (left out when transposed). Recordings: only
+  song's grips per instrument. For a song the setlist transposes, the grips
+  in the lesson key come from the teacher's browser: the panel moves each
+  picked shape with the music modules (`web/src/song/lessongrips.ts`; a
+  shape with open strings becomes the library's first grip on that
+  instrument) and sends them with the link (`grips_json`, per song and
+  transpose); the server checks shape and size only (`sheetReq` limits,
+  names must be chord symbols). When the setlist's key changes, *Bijwerken*
+  (`PUT /api/setlists/{id}/lesbrief/{ref}`) sends them again; until then the
+  page says the grips for the new key are not there yet. A *Probleem melden*
+  link goes to the signed-out report form (`/melden?lesbrief=<report_id>`,
+  an opaque id, never the token or the ref), only when the server serves
+  that form. Recordings: only
   the maker's own complete uploads, each marked *docent* (their practice
   take) or *les* (a recording of the lesson); a *les* recording needs the
   maker's confirmation that the parents consented, stored as `consent_by`

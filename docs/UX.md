@@ -2025,11 +2025,16 @@ For bands that play out. The set, clock and page controls work locally. Live fol
      Bandklas di 15u*, when and where, the confirmed planner dates of this
      setlist, then each song with key, capo, tempo, the chord chart per
      section (no sung line) and the grips per instrument (guitar, bass,
-     ukulele…; left out for a transposed song, with a line saying so), then
+     ukulele…), also for a song he transposed: the panel works those out in
+     his browser when he makes the link, then
      the recordings labelled *Oefenopname van de docent* or *Opname van de
      les* with the day only. No member or pupil names, no setlist or
-     recording names, no notes, no script.
-  6. At the end of term it stops by itself; earlier, *Intrekken* stops the
+     recording names, no notes, no script. At the bottom, *Probleem melden*
+     opens the signed-out report form (when the server has one).
+  6. When he later transposes a song on the setlist, the page says the grips
+     for the new key are not there yet; *Bijwerken* at the link in the panel
+     sends them again.
+  7. At the end of term it stops by itself; earlier, *Intrekken* stops the
      page and its audio at once ("Deze link werkt niet meer").
 - **Samen.** Open Planner and choose *Samen → Sessie starten*. Even
   without songs, a set or a second member online, *Jij leidt* identifies

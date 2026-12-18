@@ -297,6 +297,8 @@ web/src/app/brief.ts            brief
 internal/server/brief.go        brief
 internal/store/brief.go         brief
 web/src/app/lesbrief.ts         lesbrief
+web/src/song/lessongrips.ts     lesbrief
+web/src/song/lessongrips.test.ts NONE
 web/src/app/setlists.ts         lesbrief
 internal/server/lesbrief.go     lesbrief
 internal/store/lesbrief.go      lesbrief

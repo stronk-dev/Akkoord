@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"time"
 )
@@ -35,6 +36,10 @@ type LessonBrief struct {
 	ConsentAt int64        `json:"consent_at,omitempty"`
 	By        string       `json:"by"`
 	CreatedAt int64        `json:"created_at"`
+	// Grips: the lesson-key grips of transposed songs, from the teacher's
+	// browser (server/lesbrief.go checks their shape).
+	Grips    json.RawMessage `json:"-"`
+	ReportID string          `json:"-"` // opaque id for Probleem melden
 }
 
 var (
@@ -66,9 +71,13 @@ func (s *Store) NewLessonBrief(ctx context.Context, m Member, b LessonBrief, con
 		return "", "", ErrNoConsent
 	}
 	tok, h := NewToken()
-	rb := make([]byte, 12)
+	rb := make([]byte, 24)
 	rand.Read(rb)
-	ref = hex.EncodeToString(rb)
+	ref, report := hex.EncodeToString(rb[:12]), hex.EncodeToString(rb[12:])
+	grips := string(b.Grips)
+	if grips == "" {
+		grips = "[]"
+	}
 	var cBy, cAt any
 	if les {
 		cBy, cAt = m.ID, time.Now().Unix()
@@ -78,8 +87,8 @@ func (s *Store) NewLessonBrief(ctx context.Context, m Member, b LessonBrief, con
 		return "", "", err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO lesson_brief_links(token_hash, ref, workspace_id, setlist_id, times, place, scat, expires_at, consent_by, consent_at, created_by)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?)`, h, ref, ws, b.Setlist, b.Times, b.Place, b.Scat, b.Expires, cBy, cAt, m.ID); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO lesson_brief_links(token_hash, ref, workspace_id, setlist_id, times, place, scat, grips_json, report_id, expires_at, consent_by, consent_at, created_by)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, h, ref, ws, b.Setlist, b.Times, b.Place, b.Scat, grips, report, b.Expires, cBy, cAt, m.ID); err != nil {
 		return "", "", err
 	}
 	for i, t := range b.Takes {
@@ -91,14 +100,29 @@ func (s *Store) NewLessonBrief(ctx context.Context, m Member, b LessonBrief, con
 	return tok, ref, tx.Commit()
 }
 
-const lessonBriefCols = `l.ref, l.setlist_id, l.times, l.place, l.scat, l.expires_at, coalesce(cb.display_name, ''), coalesce(l.consent_at, 0),
+const lessonBriefCols = `l.ref, l.setlist_id, l.times, l.place, l.scat, l.grips_json, l.report_id, l.expires_at, coalesce(cb.display_name, ''), coalesce(l.consent_at, 0),
 	coalesce(c.display_name, ''), l.created_at FROM lesson_brief_links l
 	LEFT JOIN members c ON c.id = l.created_by LEFT JOIN members cb ON cb.id = l.consent_by`
 
 func scanLessonBrief(row interface{ Scan(...any) error }) (LessonBrief, error) {
 	var b LessonBrief
-	err := row.Scan(&b.Ref, &b.Setlist, &b.Times, &b.Place, &b.Scat, &b.Expires, &b.ConsentBy, &b.ConsentAt, &b.By, &b.CreatedAt)
+	var grips string
+	err := row.Scan(&b.Ref, &b.Setlist, &b.Times, &b.Place, &b.Scat, &grips, &b.ReportID, &b.Expires, &b.ConsentBy, &b.ConsentAt, &b.By, &b.CreatedAt)
+	b.Grips = json.RawMessage(grips)
 	return b, err
+}
+
+// SetLessonGrips replaces the lesson-key grips of a Lesbrief link
+// ("Lesbrief bijwerken" after the setlist's keys changed).
+func (s *Store) SetLessonGrips(ctx context.Context, ws, setlist int64, ref string, grips []byte) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE lesson_brief_links SET grips_json = ? WHERE workspace_id = ? AND setlist_id = ? AND ref = ?`, string(grips), ws, setlist, ref)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func (s *Store) lessonTakes(ctx context.Context, ref string) ([]LessonTake, error) {

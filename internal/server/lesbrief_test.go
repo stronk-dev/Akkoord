@@ -56,6 +56,12 @@ func TestLessonBriefLink(t *testing.T) {
 	want(t, a.do("POST", base, map[string]any{"takes": []any{map[string]any{"recording": own, "kind": "leerling"}}}, nil), 400)
 	want(t, a.do("POST", base, map[string]any{"takes": []any{map[string]any{"recording": lesson, "kind": "les"}}}, nil), 409)
 	want(t, a.do("POST", base, map[string]any{"days": 400}, nil), 400)
+	// Lesson-key grips from the browser: shape only, and a grip name must be a chord.
+	gripsFor := func(name string) []any {
+		return []any{map[string]any{"song": other, "transpose": 2, "chords": []any{map[string]any{"n": name, "b": 1, "f": []int{-1, -1, 0, 2, 3, 2}, "g": []int{0, 0, 0, 1, 3, 2}}}}}
+	}
+	want(t, a.do("POST", base, map[string]any{"grips": gripsFor("vlinderkoorts")}, nil), 400)
+	want(t, a.do("POST", base, map[string]any{"grips": []any{map[string]any{"song": other, "transpose": 0, "chords": []any{}}}}, nil), 400)
 
 	type link struct {
 		Ref, Path, URL string
@@ -63,7 +69,7 @@ func TestLessonBriefLink(t *testing.T) {
 	}
 	var full, bare link
 	want(t, a.do("POST", base, map[string]any{"times": "Dinsdag 15:00-16:00", "place": "Muziekschool, lokaal 3", "days": 30,
-		"takes": []any{map[string]any{"recording": own, "kind": "docent"}, map[string]any{"recording": lesson, "kind": "les"}}, "consent": true}, &full), 201)
+		"takes": []any{map[string]any{"recording": own, "kind": "docent"}, map[string]any{"recording": lesson, "kind": "les"}}, "consent": true, "grips": gripsFor("D")}, &full), 201)
 	want(t, a.do("POST", base, map[string]any{"scat": true}, &bare), 201)
 	if !strings.HasPrefix(full.Path, "/lesbrief/") || !strings.HasSuffix(full.URL, full.Path) || full.Ref == "" || full.Expires < time.Now().AddDate(0, 0, 29).Unix() {
 		t.Fatalf("link = %+v", full)
@@ -104,7 +110,7 @@ func TestLessonBriefLink(t *testing.T) {
 	}
 	for _, w := range []string{"Lesbrief · Bandklas", "Dinsdag 15:00-16:00", "Muziekschool, lokaal 3", "les of repetitie · 15:00 · Lokaal 3", "Kadelicht", "De Voorbeelden", "Toonsoort G", "Tempo 96 bpm",
 		"G  D", "Em  C", "[Refrein]", "Gitaar:", "C x32010", "Ukelele:", "G 0232",
-		"Tweede Liedje", "Toonsoort D", "D  G", "Getransponeerd", // transposed two up: C F → D G, grips left out
+		"Tweede Liedje", "Toonsoort D", "D  G", "Gitaar:</b> D xx0232", // transposed two up: C F → D G, grips in the lesson key
 		"Oefenopname van de docent", "Opname van de les", full.Path + "/opname/1", full.Path + "/opname/2", "toestemming"} {
 		if !strings.Contains(page, w) {
 			t.Fatalf("page lacks %q:\n%s", w, page)
@@ -114,6 +120,9 @@ func TestLessonBriefLink(t *testing.T) {
 		if strings.Contains(page, no) {
 			t.Fatalf("page leaks %q:\n%s", no, page)
 		}
+	}
+	if strings.Contains(page, "bijwerken") || strings.Contains(page, "Probleem melden") { // no report form on this server
+		t.Fatalf("page:\n%s", page)
 	}
 	// The scat link: syllables under the chords, still no lyrics.
 	code, page, _ = get(bare.Path)
@@ -127,6 +136,17 @@ func TestLessonBriefLink(t *testing.T) {
 	}
 	if !strings.ContainsAny(page, "-") || !(strings.Contains(page, "da") || strings.Contains(page, "doo") || strings.Contains(page, "ba")) {
 		t.Fatalf("scat page has no scat:\n%s", page)
+	}
+
+	// Without lesson-key grips the page says so; Lesbrief bijwerken adds them.
+	if !strings.Contains(page, "De docent kan de lesbrief bijwerken") || strings.Contains(page, "D xx0232") {
+		t.Fatalf("bare page grips:\n%s", page)
+	}
+	want(t, inv.do("PUT", base+"/"+bare.Ref, map[string]any{"grips": gripsFor("D")}, nil), 403)
+	want(t, a.do("PUT", base+"/"+bare.Ref, map[string]any{"grips": gripsFor("da doo")}, nil), 400)
+	want(t, a.do("PUT", base+"/"+bare.Ref, map[string]any{"grips": gripsFor("D")}, nil), 204)
+	if _, page, _ = get(bare.Path); !strings.Contains(page, "D xx0232") || strings.Contains(page, "bijwerken") {
+		t.Fatalf("updated grips:\n%s", page)
 	}
 
 	// The audio: the n-th take, nothing past the list.
@@ -157,6 +177,31 @@ func TestLessonBriefLink(t *testing.T) {
 	}
 	if code, _, _ := get(bare.Path); code != 404 {
 		t.Fatalf("expired = %d", code)
+	}
+}
+
+// Probleem melden: a plain link to the signed-out report form with an opaque
+// id, never the token or the ref (which seeds the scat); left out when the
+// server has no report form.
+func TestLessonBriefReportLink(t *testing.T) {
+	page := lessonPage(lessonView{Band: "B", Until: "x", Report: "/melden?lesbrief=abc123"}, "/lesbrief/tok")
+	if !strings.Contains(page, `<a href="/melden?lesbrief=abc123">Probleem melden</a>`) {
+		t.Fatalf("report link missing:\n%s", page)
+	}
+	if page := lessonPage(lessonView{Band: "B", Until: "x"}, "/lesbrief/tok"); strings.Contains(page, "melden") {
+		t.Fatalf("report link without a form:\n%s", page)
+	}
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(context.Background(), "Bandklas")
+	a := joined(t, ts, st, ws, "Docentnaam")
+	var sl struct{ ID int64 }
+	want(t, a.do("POST", "/api/setlists", map[string]any{"name": "S", "items": []any{}}, &sl), 201)
+	var l struct{ Ref string }
+	want(t, a.do("POST", "/api/setlists/"+itoa(sl.ID)+"/lesbrief", map[string]any{}, &l), 201)
+	var rid string
+	st.DB.QueryRow(`SELECT report_id FROM lesson_brief_links WHERE ref = ?`, l.Ref).Scan(&rid)
+	if len(rid) != 24 || rid == l.Ref {
+		t.Fatalf("report id = %q (ref %q)", rid, l.Ref)
 	}
 }
 

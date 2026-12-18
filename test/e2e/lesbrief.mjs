@@ -5,7 +5,9 @@
 // made and the list shows who confirmed it. A signed-out browser at 390 px
 // (a pupil or parent) sees the times, place, chord charts and grips per
 // instrument and two players, and never lyrics, member or pupil names, the
-// setlist's name or notes, or recording names. Revoking stops the page.
+// setlist's name or notes, or recording names. A transposed song shows its
+// grips in the lesson key; after the key changes, Bijwerken updates them.
+// Revoking stops the page.
 // usage: node test/e2e/lesbrief.mjs <baseURL> <invite> [screenshot dir]
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV] = process.argv.slice(2), SHOTS = process.argv[4] || process.env.E2E_SHOTS;
@@ -27,7 +29,9 @@ try {
   await A.go('/setlijsten');
   const song = (await A.ev(req('POST', '/api/songs', { body: 'Title: Kadelicht\nArtist: De Voorbeelden\nKey: G\nTempo: 96\n\n[Couplet]\nG        D\nvlinderkoorts in de stille straat\nEm   C\nmaanlicht over het plein\n' }))).j.id;
   await A.ev(req('POST', `/api/songs/${song}/sheet`, { chords: [{ n: 'G', b: 1, f: [3, 2, 0, 0, 0, 3], g: [2, 1, 0, 0, 0, 3] }, { n: 'G', b: 1, f: [0, 2, 3, 2], g: [0, 1, 3, 2], i: 'ukulele' }] }));
-  const set = (await A.ev(req('POST', '/api/setlists', { name: 'Winterset', place: 'Lokaal 3', items: [{ song, note: 'Mila zingt het refrein' }] }))).j;
+  const song2 = (await A.ev(req('POST', '/api/songs', { body: 'Title: Tweede Liedje\nKey: C\n\n[Couplet]\nC   F\nnachtvlinder danst\n' }))).j.id;
+  await A.ev(req('POST', `/api/songs/${song2}/sheet`, { chords: [{ n: 'C', b: 3, f: [-1, 3, 5, 5, 5, 3], g: [0, 1, 2, 3, 4, 1] }] }));
+  const set = (await A.ev(req('POST', '/api/setlists', { name: 'Winterset', place: 'Lokaal 3', items: [{ song, note: 'Mila zingt het refrein' }, { song: song2, transpose: 2 }] }))).j;
   const own = await A.ev(wav('Oefentake Kadelicht')), lesson = await A.ev(wav('Les met Mila en Daan'));
   check(set?.id && own > 0 && lesson > 0, 'a song with grips, a setlist and two own recordings', [set, own, lesson]);
 
@@ -68,13 +72,32 @@ try {
   check(/Lesbrief · Bandklas/.test(view) && /Dinsdag 15:00-16:00/.test(view) && /Lokaal 3/.test(view), 'signed out: when and where', view);
   check(/Kadelicht/.test(view) && /Toonsoort G/.test(view) && /Tempo 96 bpm/.test(view) && /G {2}D/.test(view) && /Em {2}C/.test(view), 'the song with key, tempo and its chord chart', view);
   check(/Gitaar: G 320003/.test(view) && /Ukelele: G 0232/.test(view), 'grips per instrument', view);
+  check(/Toonsoort D/.test(view) && /D {2}G/.test(view) && /Gitaar: D x57775/.test(view), 'a transposed song: chords and grips in the lesson key, computed in the teacher\'s browser', view);
+  const report = await O.ev(`return document.querySelector('a[href*="melden"]')?.getAttribute('href')||''`);
+  check(!report || (/^\/melden\?lesbrief=[0-9a-f]{24}$/.test(report) && !url.includes(report.split('=')[1])), 'Probleem melden, when this server has the form, carries only an opaque id', report);
   check(/Oefenopname van de docent/.test(view) && /Opname van de les/.test(view) && /toestemming/.test(view) && await O.ev(`return document.querySelectorAll('audio').length===2`), 'two players, labelled by kind, with the consent line');
-  check(!/vlinderkoorts|stille straat|maanlicht|plein|Mila|Daan|Joost|Winterset|Oefentake|Les met/.test(view), 'no lyrics, member or pupil names, setlist, note or recording names', view);
+  check(!/vlinderkoorts|stille straat|maanlicht|plein|nachtvlinder|Mila|Daan|Joost|Winterset|Oefentake|Les met/.test(view), 'no lyrics, member or pupil names, setlist, note or recording names', view);
   check(!(await O.ev(`return !!document.querySelector('script')||!!document.querySelector('img')`)) && await O.ev(`return document.querySelector('meta[name=robots]')?.content==='noindex'`), 'no script, no images, noindex');
   check(await O.ev(`return document.documentElement.scrollWidth<=390`), 'the Lesbrief fits a phone');
   if (SHOTS) await O.shot(SHOTS + '/lesbrief-public-390.png');
   const audio = new URL(url).pathname + '/opname/1';
   check(await A.ev(`const r=await fetch(${JSON.stringify(audio)},{credentials:'omit'});return r.status===200&&(r.headers.get('content-type')||'').startsWith('audio/')`), 'the practice take plays without an account');
+
+  // ---------- the key changes: Bijwerken ----------
+  const cur = (await A.ev(req('GET', `/api/setlists/${set.id}`))).j;
+  cur.items[1].transpose = 3;
+  check((await A.ev(req('PUT', `/api/setlists/${set.id}`, { name: cur.name, place: cur.place, items: cur.items, rev: cur.rev }))).status === 200, 'the teacher moves the second song up another half tone');
+  await O.send('Page.navigate', { url }); await sleep(800);
+  check(/De docent kan de lesbrief bijwerken/.test(await O.ev(`return document.body.innerText`)), 'the page says the grips for the new key are not there yet');
+  await A.go('/setlijsten/' + set.id);
+  await A.until(`return document.querySelector('[data-a=options]')`);
+  if (!(await A.ev(`return !!document.querySelector('[data-a=lesbrief]')&&!document.getElementById('lOptions').hidden`))) await A.click('[data-a=options]');
+  await A.click('[data-a=lesbrief]');
+  await A.until(`return document.querySelector('#lbLinks [data-b=update]')`, 8000);
+  await A.click('#lbLinks [data-b=update]');
+  let view3 = '';
+  for (let i = 0; i < 8 && !/x68886/.test(view3); i++) { await sleep(500); await O.send('Page.navigate', { url }); await sleep(500); view3 = await O.ev(`return document.body.innerText`) }
+  check(/Toonsoort Eb/.test(view3) && /Gitaar: Eb x68886/.test(view3) && !/bijwerken/.test(view3), 'Bijwerken puts the grips in the new key', view3);
 
   // ---------- revoke ----------
   await A.go('/setlijsten/' + set.id);

@@ -9,6 +9,12 @@
 -- consent_by/consent_at: the teacher confirmed that parents gave consent for
 -- recordings of the lesson (kind 'les'); required before such a recording
 -- may be attached, recorded with who ticked it and when.
+--
+-- grips_json: grips in the lesson key for the transposed songs, computed in
+-- the teacher's browser by the music modules when the link is made or
+-- updated: [{"song", "transpose", "chords": [grip…]}]. Shape-checked only.
+-- report_id: the opaque id a "Probleem melden" link carries (never the
+-- token or the ref, which seeds the scat).
 CREATE TABLE lesson_brief_links (
   token_hash   BLOB    PRIMARY KEY,
   ref          TEXT    NOT NULL UNIQUE,
@@ -17,6 +23,8 @@ CREATE TABLE lesson_brief_links (
   times        TEXT    NOT NULL DEFAULT '',
   place        TEXT    NOT NULL DEFAULT '',
   scat         INTEGER NOT NULL DEFAULT 0 CHECK (scat IN (0, 1)),
+  grips_json   TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(grips_json)),
+  report_id    TEXT    NOT NULL UNIQUE,
   expires_at   INTEGER NOT NULL,
   consent_by   INTEGER REFERENCES members(id) ON DELETE SET NULL,
   consent_at   INTEGER,

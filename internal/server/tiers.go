@@ -181,7 +181,7 @@ var lidOnly = []string{
 	// Event brief links (brief.go): what leaves the band about a gig is a lid's call.
 	"GET /api/planner/events/{id}/briefs", "POST /api/planner/events/{id}/briefs", "DELETE /api/planner/events/{id}/briefs/{ref}",
 	// Lesbrief links (lesbrief.go): a teacher shares a setlist with pupils and parents.
-	"GET /api/setlists/{id}/lesbrief", "POST /api/setlists/{id}/lesbrief", "DELETE /api/setlists/{id}/lesbrief/{ref}",
+	"GET /api/setlists/{id}/lesbrief", "POST /api/setlists/{id}/lesbrief", "PUT /api/setlists/{id}/lesbrief/{ref}", "DELETE /api/setlists/{id}/lesbrief/{ref}",
 	// What the band needs from a room (needs.go): a substitute reads the list
 	// and sets only what they bring.
 	"PUT /api/planner/events/{id}/needs", "POST /api/planner/events/{id}/needs/asked", "PUT /api/needs/profile",

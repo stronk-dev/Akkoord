@@ -33,6 +33,7 @@ import (
 const sessionCookie = "ak_s"
 
 type server struct {
+	reportForm    bool // the signed-out report form (/melden) is served: Lesbrief links to it
 	catalogueDir  string
 	catalogueWake chan bool
 	// The catalogue on the storage worker (cataloguework.go).
@@ -332,6 +333,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("DELETE /api/planner/events/{id}/briefs/{ref}", s.auth(s.revokeBriefLink))
 	mux.Handle("GET /api/setlists/{id}/lesbrief", s.auth(s.lessonBriefs))
 	mux.Handle("POST /api/setlists/{id}/lesbrief", s.auth(s.createLessonBrief))
+	mux.Handle("PUT /api/setlists/{id}/lesbrief/{ref}", s.auth(s.putLessonGrips))
 	mux.Handle("DELETE /api/setlists/{id}/lesbrief/{ref}", s.auth(s.revokeLessonBrief))
 	mux.Handle("GET /api/stageplot", s.auth(s.getStagePlot))
 	mux.Handle("PUT /api/stageplot", s.auth(s.putStagePlot))
@@ -430,6 +432,11 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.invallerEndRoutes(mux)
 	go s.sweepReclaims()
 
+	// A Lesbrief links to the signed-out report form only where it exists.
+	if rq, err := http.NewRequest("GET", "/melden", nil); err == nil {
+		_, pat := mux.Handler(rq)
+		s.reportForm = pat != "" && pat != "/"
+	}
 	return Handler{Handler: securityHeaders(s.closedGate(bandPrefix(csrf(mux)))), hub: s.streams, jobs: s.jobs, push: s.push}
 }
 
