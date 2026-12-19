@@ -99,6 +99,9 @@ export const JOURNEYS = c => {
       steps: [nav('oefenen')], goal: see('werklijst', { in: '.view.active' }) }),
     J('lid-chart', 'lid', 'daily', 'phone', 'Open the chart of a song', { home: 'Liedjes → song',
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sStage' }),
+    // P55: with an Apple Pencil the sheet taps and long-presses as with a finger; drawing starts from Tekenen (pen.mjs drives the pen itself).
+    J('lid-pen-ink', 'lid', 'weekly', 'phone', 'Write a note on the sheet with a pencil (P55)', { home: 'Song → Tekenen (the pencil above the sheet; ⋯ → Tekenen op het blad on a phone)', act: true,
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pInk', { opt: true, vp: 1440 }), objMore, sheetItem('^Tekenen op het blad', { vp: 390 })], goal: '#inkBar' }),
     J('lid-chart-search', 'lid', 'daily', 'desk', 'Find a song by typing its name', { home: 'Liedjes (search field) or Zoeken',
       // Enter opens the first song the search leaves (U70).
       steps: [...songs, type('#sFind', 'zomer', { enter: true })], alts: [[...songs, type('#sFind', 'zomer'), T('Zomerregen', { sel: '[data-k]' })]], goal: '#sStage' }),
