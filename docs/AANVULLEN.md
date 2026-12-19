@@ -1,7 +1,11 @@
 # Aanvullen: complete a sheet from a source or tool
 
 P30 · designed 18 December 2026, revised the same day after the band leader's
-answers · design only, nothing here is built yet.
+answers. Built so far: A1 and A3 (P37, pure modules) and A2 and A4 (P38: the
+proposal, its review in the editor and bars without audio). Not built yet in
+A2: *Aanpassen* (editing a change in place) and *Bron* per group, which wait
+for a second source (A6 onwards); the review list is the diff in the editor
+pane at both widths, with the sheet beside or below it showing the result.
 
 A band rarely starts from nothing and rarely has everything. Usually it has
 words and chords but no bar lines in the instrumental parts. Sometimes it has
