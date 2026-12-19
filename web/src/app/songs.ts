@@ -2737,11 +2737,11 @@ function bind() {
    * first, then this section's own steps, its grips (folded without a chord instrument),
    * and moving the boundary. Every item says in a few words what it does.
    */
-  const sectionCtx = (sh: HTMLElement, s: string, extra: CtxItem[]): CtxItem[] => {
-    const hr = +sh.dataset.hr!, ed = edHost.editable();
+  const sectionCtx = (sh: HTMLElement | null, s: string, extra: CtxItem[], kt?: CtxItem[]): CtxItem[] => {
+    const ed = edHost.editable();
     const si = song.sections.findIndex(x => x.name === s);
-    const ln = sh.closest<HTMLElement>('[data-sec]')?.querySelector<HTMLElement>('.ak-cl[data-ln]')?.dataset.ln;
-    const items: CtxItem[] = [{ label: s }, ...kantItems(hr, true)];
+    const ln = (sh?.closest<HTMLElement>('[data-sec]') ?? document.querySelector<HTMLElement>(`#pages [data-sec="${CSS.escape(s)}"]`))?.querySelector<HTMLElement>('.ak-cl[data-ln]')?.dataset.ln;
+    const items: CtxItem[] = [{ label: s }, ...(kt ?? (sh ? kantItems(+sh.dataset.hr!, true) : []))];
     const own: CtxItem[] = [
       ...(si >= 0 && ed ? [{ label: `Aanvullen in ${s}…`, icon: 'fill', hint: 'Ontbrekende akkoorden of tekst voor alleen deze sectie laten voorstellen', run: () => void fillStart({ sections: [si] }) }] : []),
       ...(ln !== undefined && ed ? [{ label: 'Uitlijnen…', icon: 'align', hint: 'Akkoorden van deze sectie op de juiste lettergreep zetten', run: () => openAlign(edHost, +ln) }] : []),
@@ -2772,9 +2772,10 @@ function bind() {
       return [...chordCtx(c.sym, c.sec), ...(el && ln !== undefined && edHost.editable() ? ['-' as const, ...chordItems(edHost, +ln, +el.dataset.t!)] : []), ...(extra.length ? ['-' as const, ...extra] : []), '-', ...kt];
     }
     if (!s) return null;
-    const ln = t.closest<HTMLElement>('[data-sec]')?.querySelector<HTMLElement>('.ak-cl[data-ln]')?.dataset.ln;
-    const align: CtxItem[] = ln !== undefined && edHost.editable() ? [{ label: 'Uitlijnen…', icon: 'align', hint: 'Akkoorden op de juiste lettergreep zetten', run: () => openAlign(edHost, +ln) }] : [];
-    return [{ label: s }, ...kt, ...(extra.length ? ['-' as const, ...extra] : []), ...(align.length ? ['-' as const, ...align] : [])];
+    // A long press in a section's body (a lyric line or between lines): the section's own
+    // menu, with the line's Kanttekening in place of the header's.
+    const head = t.closest<HTMLElement>('[data-sec]')?.querySelector<HTMLElement>('.ak-sh[data-hr]') ?? null;
+    return sectionCtx(head, s, extra, row !== undefined ? kt : undefined);
   };
   onCtx($('pages'), pagesCtx, 'Blad', { sheet: true });
   onCtx($('gm'), matrixCtx);
