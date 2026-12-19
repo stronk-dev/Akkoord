@@ -23,7 +23,8 @@ var (
 	reRule   = regexp.MustCompile(`^[\s\-=_*~#.]+$`)
 	reBy     = regexp.MustCompile(`(?i)^(.*?)\s+(?:chords|tab|tabs|akkoorden)?\s*(?:by|door|van)\s+(.+)$`)
 	reDash   = regexp.MustCompile(`^(.*?)\s+[-–—]\s+(.+)$`)
-	reGrip   = regexp.MustCompile(`^\s*\S+\s*[=:]?\s+(?:[xX\d]{6}|(?:(?:[xX]|\d{1,2})[\s-]){5}(?:[xX]|\d{1,2}))\s*$`)
+	// A grip line, with or without suggested versieringen ("Am  x02210  + B3", "Am  + B3"; DESIGN §4).
+	reGrip = regexp.MustCompile(`^\s*\S+\s*[=:]?\s+(?:(?:[xX\d]{6}|(?:(?:[xX]|\d{1,2})[\s-]){5}(?:[xX]|\d{1,2}))(?:\s+\+\s*[EADGBe]\d{1,2}(?:[\s,]+[EADGBe]\d{1,2})*)?|\+\s*[EADGBe]\d{1,2}(?:[\s,]+[EADGBe]\d{1,2})*)\s*$`)
 )
 
 // ExtractMeta mirrors the metadata rules of web/src/song/parse.ts closely

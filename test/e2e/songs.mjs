@@ -65,6 +65,40 @@ try {
   await B.ev(`document.getElementById('vSongs').dataset.strip==='1' || document.getElementById('pStrip').click()`);
   check(await B.until(`return document.querySelector('#strip [data-sym="C"]')?.classList.contains('src-song')`), 'member B sees the chosen grips');
 
+  // Versieringen (P52): a tick suggests one for this chord in this song, written in the grip
+  // table of the text ("Am7  x02010  + B3"); the grip stays. The strip, the sheet and paper draw it
+  // as a blue ring with a legend; bandmates see it. The row's action replaces the grip, with undo.
+  {
+    const before = await srcVal(A);
+    await A.click('#strip [data-sym="Am7"]');
+    await A.until(`return document.getElementById('inspT').textContent==='Am7' && document.querySelector('#inspB details.orn [data-o]')`);
+    check(await A.ev(`const b=document.getElementById('inspB');return !b.textContent.includes('↗') && [...b.querySelectorAll('[data-ou]')].every(x=>x.textContent==='Als greep gebruiken' && /Vervangt de greep/.test(x.title)) && /alleen bekijken/.test(b.querySelector('[data-ornall]').textContent)`),
+      'versiering: labelled "Als greep gebruiken" (no bare arrow), "Alles op diagram" says preview only');
+    await A.click('#inspB details.orn summary');
+    await A.click('#inspB [data-o="0"]');
+    const line = await A.until(`const l=document.getElementById('src').value.split('\\n').find(l=>l.startsWith('Am7'));return /^Am7\\s+x02010  \\+ [EADGBe]\\d+$/.test(l)&&l`);
+    check(line, 'versiering: the tick writes "+ note" on the grip line in the text', await A.ev(`return document.getElementById('src').value.split('\\n').slice(0,8)`));
+    check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes(${JSON.stringify(line)})`), 'versiering: saved with the song text (a revision)');
+    check(await A.until(`const b=document.querySelector('#inspB [data-o="0"]');return b?.getAttribute('aria-pressed')==='true' && /voorgesteld in dit liedje/.test(b.textContent) && /1 voorgesteld/.test(document.querySelector('#inspB details.orn summary').textContent)`),
+      'versiering: the panel shows it as suggested in this song');
+    check(await A.until(`const s=document.querySelector('#strip [data-sym="Am7"]');return s?.dataset.orn==='1' && s.querySelector('svg').innerHTML.includes('var(--sup)') && /Blauwe ring = versiering/.test(document.querySelector('#strip .ornleg')?.textContent||'')`),
+      'versiering: blue ring on the strip diagram, with the legend');
+    check(await A.until(`return !!document.querySelector('#pages .ak-dg[data-sym="Am7"][data-orn] svg') && /Blauwe ring = versiering \\(hammer-on\\/pull-off\\)/.test(document.querySelector('#pages .ak-orn')?.textContent||'')`),
+      'versiering: on the sheet too, with the legend');
+    check(await A.ev(`return document.querySelector('#strip [data-sym="Am7"]').classList.contains('src-text')`), 'versiering: the grip itself is unchanged');
+    check(await B.until(`return document.querySelector('#strip [data-sym="Am7"]')?.dataset.orn==='1'`, 8000), 'versiering: a bandmate sees the suggestion');
+    // Untick: the "+" part goes, the text is as before.
+    await A.click('#inspB [data-o="0"]');
+    check(await A.until(`return document.getElementById('src').value===${JSON.stringify(before)} && !document.querySelector('#strip [data-sym="Am7"]').dataset.orn`), 'versiering: untick removes it from the text');
+    // "Als greep gebruiken" makes the embellished shape the grip, with an undo.
+    await A.click('#inspB [data-ou="0"]');
+    check(await A.until(`const d=await (await fetch('/api/songs/${id}')).json();return d.sheet.chords.some(g=>g.n==='Am7'&&!g.s)`), 'versiering: "Als greep gebruiken" picks the embellished grip');
+    check(await A.until(`return /versiering als greep gebruikt/.test(document.getElementById('toast').textContent)`), 'versiering: the toast says so, with undo');
+    await A.ev(`[...document.querySelectorAll('#toast button.undo')].find(b=>/Ongedaan/.test(b.textContent)).click()`);
+    check(await A.until(`const d=await (await fetch('/api/songs/${id}')).json();return !d.sheet.chords.some(g=>g.n==='Am7')`), 'versiering: undo puts the grip back');
+    await A.ev(`document.getElementById('inspX')?.click()`);
+  }
+
   // Status.
   await A.click('#sState');
   check(await A.until(`const m=document.querySelector('.smenu'),x=m?.querySelector('.popDismiss button')?.getBoundingClientRect(),t=m?.querySelector('.popDismiss b')?.getBoundingClientRect();return !!x&&!!t&&x.width<60&&x.left>=t.right`), 'status menu: the close button sits beside its title');

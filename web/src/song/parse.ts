@@ -47,6 +47,13 @@ export const kantRowOf = new WeakMap<Section, number>();
 
 /** A grip from the metadata table, e.g. "C#m  x46654". Frets low E..high e, -1 = muted. */
 export interface GripDef { name: string; frets: number[] }
+/**
+ * A versiering suggested for a chord in this song: an extra note on string
+ * `s` (0 = low E .. 5 = high e) at fret `f`, played as a hammer-on or
+ * pull-off on top of the chord's grip. Written in the grip table after a
+ * "+": "Am  x02210  + B3" or, without frets, "Am  + B3 G0" (DESIGN §4).
+ */
+export interface OrnNote { s: number; f: number }
 
 /**
  * Source row (0-based, in the text split at newlines) of each line the
@@ -68,6 +75,8 @@ export interface Song {
   order: string[]; // from "Order:", section names in play order
   chords: string[]; // distinct chord symbols in order of first use
   warnings: string[];
+  /** Versieringen suggested per chord name ("Am  + B3"); only when the song has any. */
+  orn?: Record<string, OrnNote[]>;
   /** Labels after a link ("Link: https://… · live"), by URL; only when a link has one. */
   linkLabels?: Record<string, string>;
 }
@@ -152,7 +161,24 @@ export function headerName(raw: string): { name: string; times: number[] } {
   return times.every(t => t !== null) ? { name: m[1].trim(), times: times as number[] } : { name: raw.trim(), times: [] };
 }
 const KV = /^\s*([A-Za-z][A-Za-z ]{0,19}?)\s*:\s*(.*?)\s*$/;
-const GRIP = /^\s*(\S+)\s*[=:]?\s+([x\dX]{6}|(?:(?:x|X|\d{1,2})[\s-]){5}(?:x|X|\d{1,2}))\s*$/;
+// A grip table line: "C#m  x46654", optionally followed by versieringen ("+ B3 G0");
+// or versieringen alone, on whatever grip the song uses ("Am  + B3").
+const ORN_NOTES = '\\+\\s*[EADGBe]\\d{1,2}(?:[\\s,]+[EADGBe]\\d{1,2})*';
+export const GRIP = new RegExp(`^\\s*(\\S+)\\s*[=:]?\\s+([x\\dX]{6}|(?:(?:x|X|\\d{1,2})[\\s-]){5}(?:x|X|\\d{1,2}))(?:\\s+(${ORN_NOTES}))?\\s*$`);
+export const ORN_LINE = new RegExp(`^\\s*(\\S+)\\s*[=:]?\\s+(${ORN_NOTES})\\s*$`);
+/** Guitar strings as the versiering notes name them, low to high. */
+export const ORN_STRINGS = ['E', 'A', 'D', 'G', 'B', 'e'];
+/** "+ B3, G0" -> [{s:4,f:3},{s:3,f:0}] */
+export function ornNotes(s: string): OrnNote[] {
+  const out: OrnNote[] = [];
+  for (const m of s.matchAll(/([EADGBe])(\d{1,2})/g)) {
+    const n = { s: ORN_STRINGS.indexOf(m[1]), f: +m[2] };
+    if (n.f <= 22 && !out.some(o => o.s === n.s && o.f === n.f)) out.push(n);
+  }
+  return out;
+}
+/** [{s:4,f:3}] -> "B3" */
+export const ornToken = (n: OrnNote) => ORN_STRINGS[n.s] + n.f;
 // Section headers without brackets ("Verse 1:", "Chorus"), only used when a file has no [headers].
 const BARE_HEADER = /^\s*((?:intro|verse|couplet|pre-?chorus|chorus|refrein|bridge|brug|outro|solo|instrumental|interlude|break|coda|end(?:ing)?)(?:\s+\d+)?)\s*:?\s*$/i;
 // Staff line body: dashes (also typed as em or en dashes), frets, techniques,
@@ -206,6 +232,13 @@ export const KANT = /^\s*(?:>>\s?(.*?)|\{(?:c|comment|ci|comment_italic|cb|comme
 const RULE = /^[\s\-=_*~#.]+$/;
 const LABEL = /^\s*(?:solo|intro|outro|riff|bridge|instrumental|interlude|break|coda|fill|tag|ending|refrein|couplet|tussenspel|herhaal|repeat)\b[^a-z]*$/i;
 
+function addOrn(song: Song, name: string, notes: string) {
+  const add = ornNotes(notes);
+  if (!add.length) return;
+  const have = ((song.orn ??= {})[name] ??= []);
+  for (const n of add) if (!have.some(o => o.s === n.s && o.f === n.f)) have.push(n);
+}
+
 function gripFrets(s: string): number[] | null {
   const parts = /\s|-/.test(s.trim()) ? s.trim().split(/[\s-]+/) : [...s];
   if (parts.length !== 6) return null;
@@ -229,7 +262,7 @@ export function metaEnd(lines: string[]): number {
   let first = lines.findIndex(l => (bracketed ? HEADER : BARE_HEADER).test(l));
   if (first < 0) {
     first = 0;
-    while (first < lines.length && (lines[first].trim() === '' || KV.test(lines[first]))) first++;
+    while (first < lines.length && (lines[first].trim() === '' || KV.test(lines[first]) || ORN_LINE.test(lines[first]))) first++;
   }
   return first;
 }
@@ -255,8 +288,10 @@ export function parseSong(src: string): Song {
     const g = GRIP.exec(l);
     if (g && parseChord(g[1])) {
       const frets = gripFrets(g[2]);
-      if (frets) { song.grips.push({ name: g[1], frets }); continue }
+      if (frets) { song.grips.push({ name: g[1], frets }); if (g[3]) addOrn(song, g[1], g[3]); continue }
     }
+    const o = ORN_LINE.exec(l);
+    if (o && parseChord(o[1])) { addOrn(song, o[1], o[2]); continue }
     const kv = KV.exec(l);
     if (kv && !/^https?$/i.test(kv[1])) {
       const name = kv[1].trim().toLowerCase().replace(/\s+/g, ' '), f = ALIAS.get(name), k = f?.key ?? name;
@@ -383,13 +418,15 @@ export function lineKinds(src: string): LineKind[] {
   const bracketed = lines.some(l => HEADER.test(l));
   const isHeader = (l: string) => (bracketed ? HEADER : BARE_HEADER).test(l);
   let first = lines.findIndex(isHeader);
-  if (first < 0) { first = 0; while (first < lines.length && (lines[first].trim() === '' || KV.test(lines[first]))) first++ }
+  if (first < 0) { first = 0; while (first < lines.length && (lines[first].trim() === '' || KV.test(lines[first]) || ORN_LINE.test(lines[first]))) first++ }
   const tabs = tabRows(lines.map(l => l.replace(/\t/g, '    ').replace(/\s+$/, '')));
   return lines.map((l, i): LineKind => {
     if (!l.trim()) return { kind: 'blank' };
     if (i < first) {
       const g = GRIP.exec(l);
       if (g && parseChord(g[1]) && gripFrets(g[2])) return { kind: 'grip' };
+      const o = ORN_LINE.exec(l);
+      if (o && parseChord(o[1])) return { kind: 'grip' };
       if (/^\s*https?:\/\/\S+\s*$/.test(l) || LABELLED.test(l.trim())) return { kind: 'link' };
       const kv = KV.exec(l);
       if (kv && !/^https?$/i.test(kv[1])) { const k = kv[1].trim().toLowerCase().replace(/\s+/g, ' '); return { kind: 'kv', key: kv[1], known: ALIAS.has(k) } }

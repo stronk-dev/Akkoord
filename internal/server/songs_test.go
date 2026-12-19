@@ -116,7 +116,8 @@ func TestExtractMeta(t *testing.T) {
 		"Hotel California chords by Eagles\nTuning: E A D G B E\nKey: Bm\n[Verse]\n": {Title: "Hotel California", Artist: "Eagles", Key: "Bm"},
 		"-----\n   Eels - Rags to Rags\n-----\nTempo: 80\n[Intro]\n":                 {Title: "Rags to Rags", Artist: "Eels"},
 		"Bm7 = x24232\nTitle: X\nCapo: 3\n":                                          {Title: "X", Capo: 3},
-		"":                                                                           {},
+		"Am  + B3\nAm  x02210  + G0\nLied - Band\n[Verse]\n":                         {Title: "Band", Artist: "Lied"},
+		"": {},
 	} {
 		if got := store.ExtractMeta(in); got != want {
 			t.Errorf("ExtractMeta(%q) = %+v, want %+v", in, got, want)
