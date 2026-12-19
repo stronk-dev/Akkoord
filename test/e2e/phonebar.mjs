@@ -1,14 +1,18 @@
-// Browser test of the phone bar and the chat landing (U50, UX §4ae):
+// Browser test of the phone bar and the chat landing (U50, U85, UX §3):
 //   - Bram (lid) sees "3 nieuwe berichten in Algemeen" in Te doen; the row
 //     opens Algemeen at the first unread message, and reading clears it;
 //   - at 390 the Overleg tab lands in the channel with unread messages, the
 //     back button shows the channel list (/overleg/kanalen), and with nothing
 //     unread the tab lands in the channel used last;
-//   - the bottom bar per tier: lid Vandaag, Liedjes, Planner, Overleg + Meer;
-//     invaller Vandaag, Liedjes, Oefenen (leerlijst count), Planner + Meer,
-//     with a dot on Meer for unread chat; aanhang Vandaag, Overleg, Agenda,
-//     Opnames + Meer (Scene, Ik). Setlijsten is two taps away under Meer;
-//   - at 1440 the rail keeps every tab and has no Meer.
+//   - the bottom bar by the loop (U85): lid and invaller Vandaag, Liedjes,
+//     Oefenen, Agenda, Overleg + Meer (Terugluisteren: Opnames, Sessies;
+//     Scene; Band); aanhang Vandaag, Agenda, Opnames, Overleg, Scene and no
+//     Meer. Agenda opens Komend (what is next, its set, Kom je?) with Maand
+//     and Setlijsten one tap away, and is lit on /planner and /setlijsten;
+//   - the badge counts only what needs you: a day part waiting for your
+//     answer, never someone else's change; answering in Agenda clears it;
+//   - Ik is the avatar (the name row opens Ik), Grepen is on Oefenen;
+//   - at 1440 the rail keeps every tab and has no Meer or Agenda.
 // usage: node test/e2e/phonebar.mjs <baseURL> <newBand> <direct1> <direct2> <direct3> <db>
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -69,15 +73,47 @@ try {
   // ---- the bottom bar per tier ----
   await B.size(390, 844); await sleep(300);
   const lid = await bar(B);
-  check(JSON.stringify(lid) === JSON.stringify(['vandaag', 'liedjes', 'planner', 'overleg', 'meer']), 'lid 390: Vandaag, Liedjes, Planner, Overleg, Meer', lid);
+  check(JSON.stringify(lid) === JSON.stringify(['vandaag', 'liedjes', 'oefenen', 'agenda', 'overleg', 'meer']), 'lid 390: Vandaag, Liedjes, Oefenen, Agenda, Overleg, Meer', lid);
+  check(await B.ev(`return [...document.querySelectorAll('nav.rail a[data-nav],#railMore')].filter(a=>getComputedStyle(a).display!=='none').every(a=>{const r=a.getBoundingClientRect();return r.width>=56&&r.height>=44&&r.right<=innerWidth+1&&a.scrollWidth<=a.clientWidth+1})`), 'lid 390: six slots fit, each at least 56×44, labels not cut');
   const lidMenu = await menuItems(B);
-  check(['Setlijsten', 'Grepen', 'Oefenen', 'Opnames', 'Band', 'Ik'].every(x => lidMenu.some(m => m.startsWith(x))) && !lidMenu.some(m => /^(Agenda|Liedjes|Planner|Overleg)/.test(m)), 'lid 390: Meer has Setlijsten, Grepen, Oefenen, Opnames, Band and Ik, nothing from the bar', lidMenu);
+  check(JSON.stringify(lidMenu.map(m => m.split(' ')[0])) === JSON.stringify(['Opnames', 'Sessies', 'Scene', 'Band']), 'lid 390: Meer has only Opnames, Sessies, Scene and Band (no Setlijsten, Grepen, Planner, Oefenen or Ik)', lidMenu);
   await B.click('#railMore');
+  check(await B.until(`return document.querySelector('[role=menu] .ctxh')?.textContent==='Terugluisteren'`), 'lid 390: Meer heads Opnames and Sessies with Terugluisteren');
+  await B.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(b=>b.textContent.trim().startsWith('Opnames')).click()`);
+  check(await B.until(`return location.pathname.endsWith('/opnames')&&document.getElementById('railMore').classList.contains('on')`), 'lid 390: Meer → Opnames in two taps, Meer lit');
+  // Agenda: Komend first, Maand and Setlijsten one tap away; Agenda lit on all three.
+  await B.click('nav.rail a[data-nav=agenda]');
+  check(await B.until(`return location.pathname.endsWith('/agenda')&&document.getElementById('vAgenda').classList.contains('active')&&!!document.querySelector('#vAgenda .agseg [data-agseg=komend][aria-selected=true]')&&document.querySelector('nav.rail a[data-nav=agenda]').classList.contains('on')`), 'lid 390: Agenda opens Komend, lit', await B.ev(path));
+  await shot(B, 'agenda-komend-390');
+  await B.click('#vAgenda [data-agseg=sets]');
+  check(await B.until(`return location.pathname.endsWith('/setlijsten')&&document.querySelector('nav.rail a[data-nav=agenda]').classList.contains('on')&&!document.getElementById('railMore').classList.contains('on')&&!!document.querySelector('#vSets .agseg [data-agseg=sets][aria-selected=true]')`), 'lid 390: Setlijsten from Agenda, Agenda lit, Meer not');
+  await B.click('#vSets [data-agseg=maand]');
+  check(await B.until(`return location.pathname.endsWith('/planner')&&document.querySelector('nav.rail a[data-nav=agenda]').classList.contains('on')&&!!document.querySelector('#plHead .agseg [data-agseg=maand][aria-selected=true]')`), 'lid 390: Maand (the Planner) from Agenda, Agenda lit');
+  await shot(B, 'agenda-maand-390');
+  // The badge: only what needs Bram. Anna plans a rehearsal (asks Bram), then answers it herself (not Bram's to-do).
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const ask = new Date(); ask.setDate(ask.getDate() + 3);
+  const askDay = iso(ask);
+  const ev = (await call(A, 'POST', '/api/planner/events', { day: askDay, part: 'avond', kind: 'repetitie', place: 'Oefenhok' })).j;
+  check(ev?.id, 'setup: Anna plans a rehearsal', ev);
+  check((await call(A, 'PUT', '/api/planner/availability', { day: askDay, part: 'avond', answer: 'kan' })).status === 204, 'setup: Anna answers it herself');
+  await B.go('/liedjes');
+  await B.until(`return document.getElementById('vSongs').classList.contains('active')`);
+  check(await B.until(`const b=document.getElementById('gigBadge');return !b.hidden&&b.textContent==='1'&&getComputedStyle(b).display!=='none'`, 12000), 'lid 390: Agenda counts 1 day part waiting for Bram’s answer', await B.ev(`return document.getElementById('gigBadge').outerHTML`));
+  await B.click('nav.rail a[data-nav=agenda]');
+  const row = await B.until(`const r=document.querySelector('#agList [data-gig="${ev?.id}"]');if(!r)return false;const b=r.querySelector('.agask [data-ans=kan]');return b&&{text:r.textContent,inView:b.getBoundingClientRect().bottom<=document.querySelector('nav.rail').getBoundingClientRect().top}`);
+  check(row && row.text.includes('Repetitie') && row.text.includes('Oefenhok') && row.text.includes('Kom je?') && row.inView, 'lid 390: Komend shows the rehearsal with Kom je? above the fold', row);
+  await B.click(`#agList [data-gig="${ev?.id}"] [data-ans=kan]`);
+  check(await B.until(`return document.querySelector('#agList [data-gig="${ev?.id}"] .agmine')?.textContent.includes('kan')&&document.getElementById('gigBadge').hidden`), 'lid 390: Kan in place, the badge clears');
+  // Ik is the avatar; Grepen is on Oefenen.
+  await B.click('#whoBtn');
   await B.until(`return document.querySelectorAll('[role=menu] [role=menuitem]').length>0`);
-  await B.ev(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(b=>b.textContent.trim().startsWith('Setlijsten')).click()`);
-  check(await B.until(`return location.pathname.endsWith('/setlijsten')&&document.getElementById('railMore').classList.contains('on')`), 'lid 390: Meer → Setlijsten in two taps, Meer lit');
-  await B.go('/planner');
-  check(await B.until(`return document.querySelector('nav.rail a[data-nav=planner]').classList.contains('on')&&!document.getElementById('railMore').classList.contains('on')`), 'lid 390: Planner lit in the bar, Meer not');
+  await B.ev(`document.querySelector('[role=menu] [role=menuitem]').click()`);
+  check(await B.until(`return location.pathname.endsWith('/ik')&&document.getElementById('vIk').classList.contains('active')`), 'lid 390: the avatar’s name row opens Ik', await B.ev(path));
+  await B.click('nav.rail a[data-nav=oefenen]');
+  await B.until(`return !!document.getElementById('prGrips')`);
+  await B.click('#prGrips');
+  check(await B.until(`return location.pathname.endsWith('/grepen')&&document.getElementById('vGrepen').classList.contains('active')`), 'lid 390: Oefenen → Grepen', await B.ev(path));
 
   // ---- Overleg at 390: unread first, the list one tap back, else the last used ----
   check((await call(A, 'POST', `/api/convs/${kroeg}/messages`, { text: 'Wie gaat er mee na afloop?' })).status === 201, 'setup: Anna writes in Kroeg');
@@ -105,12 +141,13 @@ try {
   await V.go('/');
   await ready(V);
   const inv = await bar(V);
-  check(JSON.stringify(inv) === JSON.stringify(['vandaag', 'liedjes', 'oefenen', 'planner', 'meer']), 'invaller 390: Vandaag, Liedjes, Oefenen, Planner, Meer', inv);
+  check(JSON.stringify(inv) === JSON.stringify(['vandaag', 'liedjes', 'oefenen', 'agenda', 'overleg', 'meer']), 'invaller 390: Vandaag, Liedjes, Oefenen, Agenda, Overleg, Meer', inv);
   check(await V.until(`const b=document.getElementById('learnBadge');return !b.hidden&&b.textContent==='1'&&getComputedStyle(b).display!=='none'`), 'invaller 390: Oefenen counts 1 song to learn');
   check((await call(A, 'POST', `/api/convs/${alg}/messages`, { text: 'Vera, lukt zaterdag?' })).status === 201, 'setup: Anna writes to the band');
-  check(await V.until(`return document.getElementById('railMore').classList.contains('unread')`, 9000), 'invaller 390: unread chat puts a dot on Meer');
+  check(await V.until(`return document.querySelector('nav.rail a[data-nav=overleg]').classList.contains('tkunread')`, 9000) && !(await V.ev(`return document.getElementById('railMore').classList.contains('unread')`)), 'invaller 390: unread chat shows on Overleg in the bar, not on Meer');
+  check(await V.until(`const b=document.getElementById('gigBadge');return !b.hidden&&b.textContent==='1'`, 9000), 'invaller 390: Agenda counts the rehearsal waiting for her answer');
   const invMenu = await menuItems(V);
-  check(invMenu.some(m => m.startsWith('Overleg')) && invMenu.some(m => m.startsWith('Setlijsten')), 'invaller 390: Overleg and Setlijsten under Meer', invMenu);
+  check(JSON.stringify(invMenu.map(m => m.split(' ')[0])) === JSON.stringify(['Opnames', 'Sessies', 'Scene', 'Band']), 'invaller 390: Meer has Opnames, Sessies, Scene and Band', invMenu);
   await shot(V, 'invaller-bar-390');
   await V.size(1440, 900); await sleep(200);
   check(await V.ev(`return getComputedStyle(document.getElementById('learnBadge')).display==='none'`), 'invaller 1440: the rail stays as it was (no new badge)');
@@ -121,16 +158,16 @@ try {
   await J.until(`return document.body.dataset.tier==='aanhang'&&document.body.dataset.ready==='1'`, 9000);
   await sleep(300);
   const fan = await bar(J);
-  check(JSON.stringify(fan) === JSON.stringify(['vandaag', 'overleg', 'agenda', 'opnames', 'meer']), 'aanhang 390: Vandaag, Overleg, Agenda, Opnames, Meer', fan);
-  const fanMenu = await menuItems(J);
-  check(fanMenu.length === 2 && fanMenu[0].startsWith('Scene') && fanMenu[1].startsWith('Ik'), 'aanhang 390: Meer has Scene and Ik only', fanMenu);
+  check(JSON.stringify(fan) === JSON.stringify(['vandaag', 'agenda', 'opnames', 'overleg', 'scene']), 'aanhang 390: Vandaag, Agenda, Opnames, Overleg, Scene, no Meer', fan);
+  check(await J.ev(`return document.getElementById('gigBadge').hidden`), 'aanhang 390: no count on Agenda (nothing there needs a fan)');
   check(await J.ev(`return document.documentElement.scrollWidth<=392`), 'aanhang 390: no sideways scroll');
   await shot(J, 'aanhang-bar-390');
 
   // ---- desktop: every tab in the rail, no Meer ----
   await B.size(1440, 900); await sleep(300);
   const desk = await bar(B);
-  check(['vandaag', 'liedjes', 'setlijsten', 'grepen', 'oefenen', 'planner', 'sessies', 'opnames', 'overleg', 'scene', 'band', 'ik'].every(x => desk.includes(x)) && !desk.includes('meer'), 'lid 1440: the rail keeps every tab, no Meer', desk);
+  check(['vandaag', 'liedjes', 'setlijsten', 'grepen', 'oefenen', 'planner', 'sessies', 'opnames', 'overleg', 'scene', 'band', 'ik'].every(x => desk.includes(x)) && !desk.includes('meer') && !desk.includes('agenda'), 'lid 1440: the rail keeps every tab, no Meer or Agenda', desk);
+  check(await B.until(`const b=document.getElementById('planBadge');return b.hidden`), 'lid 1440: no count on Planner once Bram answered (changes by others never count)');
   await shot(B, 'rail-1440');
   finish();
 } catch (e) { finish(e) }

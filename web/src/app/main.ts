@@ -42,7 +42,7 @@ const VIEWS: Record<View, string> = { vandaag:'vToday', liedjes: 'vSongs', setli
 import { initSecurity } from './security.ts';
 import { initMail } from './mail.ts';
 import { initReclaims } from './reclaim.ts';
-import { initTiers, tierView, showAgenda, showWait } from './tiers.ts';
+import { initTiers, tierView, showAgenda, showWait, moreTabs } from './tiers.ts';
 import { showAfscheid } from './lineup.ts';
 import { initRehearsal } from './repetitie.ts';
 import { initSessies, showSessies } from './sessies.ts';
@@ -141,9 +141,10 @@ async function route(following?:()=>boolean) {
     if (a.classList.toggle('on', a.dataset.nav === selected)) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
+  // Agenda (the phone bar's, U85) is the Planner and Setlijsten together: lit on either.
+  if (['planner', 'setlijsten'].includes(selected)) document.querySelector('nav.rail [data-nav=agenda]')?.classList.add('on');
   // Meer is on when the page's own tab is folded into it (which tabs the bottom bar shows depends on the tier).
-  const tab = document.querySelector<HTMLElement>(`nav.rail [data-nav="${selected}"]`);
-  $('railMore').classList.toggle('on', !!tab && !tab.hidden && !tab.offsetWidth);
+  $('railMore').classList.toggle('on', moreTabs().some(a => a.dataset.nav === selected));
   closeInspector();
   if (skel) { skeleton(v); return }
   $('vSkel').classList.remove('active'); $('vSkel').replaceChildren(); drawLogin();
@@ -412,7 +413,7 @@ document.addEventListener('click', e => {
   const mine = '/b/' + band();
   let h = a.getAttribute('href')!;
   if (band() && (h === mine || h.startsWith(mine + '/'))) h = h.slice(mine.length) || '/liedjes';
-  if (!a.hasAttribute('data-nav') && !/^\/(vandaag|liedjes|setlijsten|oefenen|opnames|sessies|planner|repetitie|overleg|scene|band|ik|agenda|beheer|bemiddeling|aanvragen|avond|over|afspraken|nieuw)(\/|$|\?|#)/.test(h)) return;
+  if (!a.hasAttribute('data-nav') && !/^\/(vandaag|liedjes|setlijsten|grepen|oefenen|opnames|sessies|planner|repetitie|overleg|scene|band|ik|agenda|beheer|bemiddeling|aanvragen|avond|over|afspraken|nieuw)(\/|$|\?|#)/.test(h)) return;
   e.preventDefault();
   if (here() + location.search + location.hash !== h) history.pushState(null, '', h);
   route();
@@ -432,15 +433,20 @@ addEventListener('popstate', async e => {
 $('inspX').onclick = closeInspector;
 $('railMore').onclick = () => {
   const b = $('railMore');
-  // The tabs the bottom bar folds away, only those the tier opens (an aanhang's Liedjes or a lid's Agenda are no tab of theirs).
-  const links = [...document.querySelectorAll<HTMLAnchorElement>('nav.rail [data-nav]')].filter(a => !a.offsetWidth && !a.hidden && tierView(a.dataset.nav!) === a.dataset.nav && (a.dataset.nav !== 'sessies' || ['lid','invaller'].includes(document.body.dataset.tier??'')) && (a.dataset.nav !== 'vandaag' || !!app.me));
+  const links = moreTabs();
   const text = (a: HTMLElement) => [...a.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('').trim();
-  // The band's work first, then talk and the scene, Band; Ik (yours) apart at the bottom, as in the rail.
-  const group = (nav: string) => ['overleg','scene','bemiddeling'].includes(nav) ? 1 : nav === 'band' ? 2 : nav === 'ik' ? 3 : 0;
-  menu(b, links.flatMap((a, i): CtxItem[] => [...(i && group(a.dataset.nav!) !== group(links[i-1].dataset.nav!) ? ['-' as const] : []), {
-    label: [text(a), a.querySelector('span[id]:not([hidden])')?.textContent].filter(Boolean).join(' ') || a.dataset.nav!,
-    lead: a.dataset.nav === 'ik' ? a.querySelector('.railav')!.innerHTML : a.querySelector('svg')?.outerHTML, on: a.classList.contains('on'), run: () => a.click()
-  }]), t('rail.more'), 'end');
+  // By the loop (U85): Terugluisteren (Opnames, Sessies) under its own heading, then the scene and mediation, then Band;
+  // signed out, the band's work comes first and Ik sits apart at the bottom, as in the rail.
+  const group = (nav: string) => ['opnames', 'sessies'].includes(nav) ? 1 : ['overleg', 'scene', 'bemiddeling'].includes(nav) ? 2 : nav === 'band' ? 3 : nav === 'ik' ? 4 : 0;
+  links.sort((x, y) => group(x.dataset.nav!) - group(y.dataset.nav!) || +(x.dataset.nav === 'sessies') - +(y.dataset.nav === 'sessies')); // Opnames before Sessies
+  menu(b, links.flatMap((a, i): CtxItem[] => {
+    const g = group(a.dataset.nav!), prev = i ? group(links[i-1].dataset.nav!) : -1;
+    return [...(i && g !== prev ? ['-' as const] : []), ...(g === 1 && prev !== 1 ? [{ label: t('rail.terugluisteren') }] : []), {
+      label: [text(a), a.querySelector('span[id]:not([hidden])')?.textContent].filter(Boolean).join(' ') || a.dataset.nav!,
+      lead: a.dataset.nav === 'ik' ? a.querySelector('.railav')!.innerHTML : a.querySelector('svg')?.outerHTML ?? (a.querySelector('[data-ic]') as HTMLElement | null)?.innerHTML,
+      on: a.classList.contains('on'), run: () => a.click()
+    }];
+  }), t('rail.more'), 'end');
 };
 // The logo leads to the start page (UX §4ad), the mascot nods either way.
 $('logo').addEventListener('click', () => {

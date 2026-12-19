@@ -15,7 +15,7 @@ import { switchTo, joinWithCode } from './bands.ts';
 import { onLive } from './live.ts';
 import { nextEvents, plannerPath, type PEvent } from './offlineplan.ts';
 import { kop, dateBlock, tile, tiles, row, list, style, bindList, type Tile, type Kind } from './tiles.ts';
-import { layout, order, type TileIn, type Fill, type Urgency, type Place } from './tiling.ts';
+import { layout, order, quickRepeats, ribbonSide, type TileIn, type Fill, type Urgency, type Place } from './tiling.ts';
 import { readyShort, type Readiness } from './bandoverzicht.ts';
 
 type Shape = 'full' | 'aanhang' | 'home' | 'mixed' | 'wacht';
@@ -72,31 +72,39 @@ const RSVP: [string, string][] = [['ja', 'Ja, ik kom'], ['nee', 'Nee']];
 /** "Nee" to a Kom je? is kept on this device only: the scene RSVP has no "not coming". */
 const noKey = (id: number) => 'akkoord.rsvp.nee.' + id;
 
-/** The Straks tile: the next commitment large, two more on small lines. */
 /** Daarna: what comes after as real rows, a date block, the kind with its time, then the day, band and place. */
-function nextRows(items: { day: string; href: string; title: string; sub: string[] }[]): string {
-  if (!items.length) return '';
+function nextRows(items: { day: string; href: string; title: string; sub: string[] }[], ribbon = false, now = new Date()): string {
+  const rows = ribbon ? items.filter(e => ribbonSide(e.day, now) !== 'ribbon') : items;
+  if (!rows.length) return '';
+  const near = (e: typeof items[number]) => ribbon && ribbonSide(e.day, now) === 'phone';
   const row = (e: typeof items[number]) => {
     const d = new Date(e.day + 'T12:00'), wd = date.formatToParts(d).find(p => p.type === 'weekday')?.value.replace('.', '') ?? '';
-    return `<li><a class="tnrow" href="${esc(e.href)}" data-band-link><span class="tnday" aria-hidden="true"><small>${esc(wd.toUpperCase())}</small><b>${d.getDate()}</b></span>
+    return `<li${near(e) ? ' class="rib14"' : ''}><a class="tnrow" href="${esc(e.href)}" data-band-link><span class="tnday" aria-hidden="true"><small>${esc(wd.toUpperCase())}</small><b>${d.getDate()}</b></span>
       <span class="rt"><b>${esc(e.title)}</b><small>${esc([dayText(e.day), ...e.sub].filter(Boolean).join(' · '))}</small></span></a></li>`;
   };
-  return `<ul class="tnext" aria-label="Daarna"><li class="tnh" aria-hidden="true">Daarna</li>${items.map(row).join('')}</ul>`;
+  return `<ul class="tnext${rows.every(near) ? ' rib14' : ''}" aria-label="Daarna"><li class="tnh" aria-hidden="true">Daarna</li>${rows.map(row).join('')}</ul>`;
 }
+/** How many Daarna rows show at 1440 (for the tile's height estimate). */
+const deskRows = (days: string[], ribbon: boolean) => days.slice(0, 2).filter(d => !ribbon || ribbonSide(d) === 'both').length;
 
-function straks(next: Commitment[]): Tile {
+/** The line under Straks: the kind, whether it waits for your answer, the place and band. */
+const straksLine = (e: Commitment) => [commitmentLabel(e), e.waits ? `${e.state} · jij nog niet` : '', e.place, e.band].filter(Boolean).join(' · ');
+
+/** The Straks tile: the next commitment large, with its actions; what comes
+ * after only where the ribbon does not show it already. */
+function straks(next: Commitment[], ribbon = false): Tile {
   const [first, ...rest] = next;
   if (!first) return { id: 'tStraks', title: 'Straks', lines: [] };
   const rehearsal = first.slug === band() && !first.source && first.kind === 'repetitie' && full();
   return {
     id: 'tStraks', title: 'Straks', wide: true, accent: true, band: true,
     value: dayText(first.day) + (first.start ? ' · ' + first.start : ''),
-    lines: [[commitmentLabel(first), first.place, first.band].filter(Boolean).join(' · ')],
+    lines: [straksLine(first)],
     href: commitmentPath(first),
     // The set of what comes next, one tap from the start page (the gig pack's setlist, UX §4ad).
     extra: (rehearsal || first.setlist ? `<div class="row">${rehearsal ? `<a class="btn sm" href="/repetitie/${first.id}">Repetitie voorbereiden</a>` : ''}${first.setlist
       ? `<a class="btn sm" href="/b/${esc(first.slug)}/setlijsten/${first.setlist}" data-band-link data-setlist="${first.setlist}"${first.setlist_name ? ` aria-label="Setlijst: ${esc(first.setlist_name)}" data-tip="${esc(first.setlist_name)}"` : ''}>${icon('list')} Setlijst</a>` : ''}</div>` : '') +
-      nextRows(rest.slice(0, 2).map(e => ({ day: e.day, href: commitmentPath(e), title: cap(commitmentLabel(e)) + (e.start ? ' ' + e.start : ''), sub: [e.band, e.place ?? ''] }))),
+      nextRows(rest.slice(0, 2).map(e => ({ day: e.day, href: commitmentPath(e), title: cap(commitmentLabel(e)) + (e.start ? ' ' + e.start : ''), sub: [e.waits ? `${e.state} · jij nog niet` : '', e.band, e.place ?? ''] })), ribbon),
     more: { href: '/ik/agenda', label: 'Hele agenda' },
   };
 }
@@ -191,7 +199,18 @@ function fitRibbon(root: ParentNode = document) {
   root.querySelectorAll<HTMLElement>('#jdRibbon .kw').forEach(k => { k.classList.remove('nofit'); if (k.offsetWidth && k.scrollWidth > k.clientWidth + 1) k.classList.add('nofit') });
 }
 let fitT = 0;
-if (typeof window !== 'undefined') addEventListener('resize', () => { clearTimeout(fitT); fitT = window.setTimeout(() => fitRibbon(), 150) });
+if (typeof window !== 'undefined') addEventListener('resize', () => { clearTimeout(fitT); fitT = window.setTimeout(() => { fitRibbon(); quickTrim() }, 150) });
+
+/** Snel follows whatever the bar holds: hide its repeats, measured on the page as it is now. */
+function quickTrim(root: ParentNode = document) {
+  const box = root.querySelector<HTMLElement>('#wSnel');
+  if (!box) return;
+  const shown = [...document.querySelectorAll<HTMLAnchorElement>('nav.rail a[href]')].filter(a => a.getClientRects().length).map(a => a.getAttribute('href')!)
+    .concat([...root.querySelectorAll<HTMLAnchorElement>('#jdTiles a[href]')].filter(a => !box.contains(a)).map(a => a.getAttribute('href')!));
+  const bs = [...box.querySelectorAll<HTMLAnchorElement>('a[data-q]')];
+  quickRepeats(bs.map(b => b.getAttribute('href')!), shown).forEach((r, i) => { bs[i].hidden = r });
+  box.hidden = bs.every(b => b.hidden);
+}
 
 /** One widget as a tile: its HTML from the data, and what a flip may show. */
 function widgetTile(w: Widget, s: Start, attrs: string): string {
@@ -208,7 +227,7 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
     case 'straks': {
       const next = (d.next ?? []) as Commitment[];
       if (!next.length) return T({ id: 'tStraks', title: 'Straks', value: 'Nog niets gepland', lines: [], more: { href: '/planner', label: 'Beschikbaarheid invullen' } });
-      const t = straks(next), second = next[1], ready = d.ready as Readiness | undefined;
+      const rib = !!s.ribbon, t = straks(next, rib), second = next[1], ready = d.ready as Readiness | undefined;
       // The band's readiness for this gig (U45), the same figures as Band → Overzicht.
       if (ready) t.lines = [...(t.lines ?? []), readyShort(ready)];
       return T({ ...t, accent: false, back: second ? { q: 'Daarna', v: `${dayText(second.day)} · ${dayLabel(second)}` } : undefined });
@@ -220,7 +239,7 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
         id: 'tGigs', title: 'Optredens', band: true,
         value: dayText(g.day) + (g.start ? ' · ' + g.start : ''),
         lines: [[g.place, g.songs ? g.songs + (g.songs === 1 ? ' liedje' : ' liedjes') : '', s.bands.length > 1 ? g.band : ''].filter(Boolean).join(' · ')],
-        extra: nextRows(more.slice(0, 2).map(x => ({ day: x.day, href: `/b/${x.slug}/agenda?event=${x.id}&dag=${x.day}`, title: 'Optreden' + (x.start ? ' ' + x.start : ''), sub: [s.bands.length > 1 ? x.band : '', x.place ?? ''] }))),
+        extra: nextRows(more.slice(0, 2).map(x => ({ day: x.day, href: `/b/${x.slug}/agenda?event=${x.id}&dag=${x.day}`, title: 'Optreden' + (x.start ? ' ' + x.start : ''), sub: [s.bands.length > 1 ? x.band : '', x.place ?? ''] })), !!s.ribbon),
         href: `/b/${g.slug}/agenda?event=${g.id}&dag=${g.day}`,
         more: { href: `/b/${g.slug}/agenda`, label: 'Alle optredens' },
         back: more[0] ? { q: 'Daarna', v: date.format(new Date(more[0].day + 'T12:00')) + (more[0].place ? ' · ' + more[0].place : '') } : undefined,
@@ -275,6 +294,7 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
     case 'card': return T({ id: 'tKaart', title: 'Muzikantkaart', value: d.visible ? 'Zichtbaar' : 'Uit', lines: d.lines ?? [], href: '/ik/muzikantkaart' });
     case 'afscheid': return T({ id: 'tAfscheid', title: 'Afscheid', value: d.band, lines: ['sinds ' + date.format(new Date(d.since + 'T12:00')), 'Je afscheidsmap'], href: '/afscheid' });
     case 'quick': {
+      // Snel holds actions; a button that only opens a place the navigation or another tile already shows is dropped (quickTrim).
       const bs = (d.buttons ?? []) as { id: string; label: string; icon: string; href: string }[];
       return `<section class="tile tquick" id="wSnel" ${attrs}><span class="tq">Snel</span><div class="row">${bs.map(b => `<a class="btn" data-q="${esc(b.id)}" href="${esc(b.href)}">${icon(b.icon)} ${esc(b.label)}</a>`).join('')}</div></section>`;
     }
@@ -295,8 +315,10 @@ export function tiled(ws: Widget[], s: Start): string {
   const n = (w: Widget): TileIn['n'] => { const r = w.fill === 'rows' && Array.isArray(w.data?.rows) ? w.data.rows as Todo[] : null; if (!r) return undefined;
     const g = new Set(r.map(t => t.group)).size; return { rows: Math.min(8, r.length), groups: g > 1 ? g : 0 } };
   // Straks and Optredens: a headline, a line and a link (about 150 px), plus the Daarna rows.
-  const px = (w: Widget) => w.id === 'straks' ? 150 + (((w.data?.next ?? []) as unknown[]).length > 1 ? 35 + 62 * Math.min(2, (w.data!.next as unknown[]).length - 1) : 0)
-    : w.id === 'gigs' && !w.fill ? 150 + (((w.data?.gigs ?? []) as unknown[]).length > 1 ? 35 + 62 * Math.min(2, (w.data!.gigs as unknown[]).length - 1) : 0) : undefined;
+  // Daarna counts only the rows that show at 1440 (the ribbon has the first two weeks).
+  const after = (xs: { day: string }[] | undefined) => { const k = deskRows((xs ?? []).slice(1).map(x => x.day), !!s.ribbon); return k ? 35 + 62 * k : 0 };
+  const px = (w: Widget) => w.id === 'straks' ? 150 + after(w.data?.next)
+    : w.id === 'gigs' && !w.fill ? 150 + after(w.data?.gigs) : undefined;
   const ins: TileIn[] = ws.map(w => ({ id: w.id, u: w.u, b: w.b, d: w.d, fill: w.fill ?? '', quick: w.id === 'quick', n: n(w), px: px(w) }));
   const desk = new Map(layout(ins, 'desk').map(p => [p.id, p])), phone = new Map(layout(ins, 'phone').map(p => [p.id, p]));
   const master = order(ins.filter(w => !w.quick))[0]?.id;
@@ -333,6 +355,7 @@ function draw(root: HTMLElement, s: Start) {
   </div>`;
   root.querySelector('.tkop')?.classList.toggle('long', k.text.length > 60);
   fitRibbon(root);
+  quickTrim(root);
   root.querySelectorAll<HTMLElement>('.tlist .tgroup').forEach(h => h.classList.toggle('decide', h.closest('#jdDecide') !== null));
   bindList(root);
   // A widget changed band: say so, and move the tiles once with a small spring.

@@ -7,7 +7,9 @@ the editor and bars without audio), the engines of A8 and A9 (P41: `fill.ts`,
 §7.1), the take analysis and Meetikken of A6 and A7 (P40: `takeinputs.ts`,
 `takeanalysis.ts`, `meetikken.ts`) and the sources in the proposal (P47,
 §7.2): *Akkoorden erbij*, *Tekst erbij*, *Maatstrepen uit tellen*, *Bron* per
-section, the capo switch and *Aanpassen*. The review list is the diff in the
+section, the capo switch and *Aanpassen*; and the first four tools of A5
+(P39, §7.3): *Maatstrepen hier*, *Wissen*, *Transponeren hier* and
+*Uitlijnen*. The review list is the diff in the
 editor pane at both widths, with the sheet beside or below it showing the
 result.
 
@@ -868,6 +870,41 @@ only what `sheetGaps` reports missing, inside the scope.
   names what was used (`USED_LABEL`).
 - Labels name the sources: *Aangevuld: akkoorden · Couplet, Refrein · Capo: 2
   · uit Chordonomicon*.
+
+### 7.3 Gereedschap (P39)
+
+- **Place.** At a desk the palette sits in the editor toolbar right after the
+  Aanvullen icon, always visible while the text is open (no separate toggle:
+  that keeps a tool within the monthly budget, 4 taps from `/`); the options
+  line of the active tool appears under the toolbar. On a phone the palette
+  and its options line dock at the bottom of the editor pane, four
+  thumb-sized icon buttons. Each tool has a tooltip and a key (M, W, P, U).
+- **Taps.** While a tool is active the editor takes taps instead of typing or
+  dragging (no keyboard on a phone): a tap names the row under the finger, a
+  drag over lines (or *Op de selectie*) names those rows, Enter applies at the
+  caret. On the sheet and in an open review a tap on a row or a section header
+  names that spot. A section header takes its section; a chord line and its
+  lyric are one sung line (`tools.ts` `spotAt`).
+- **The four tools.** *Maatstrepen hier* uses `buildProposal` for the spot
+  (the text's times or counted) and refuses a sung line with "Zang krijgt geen
+  maatstrepen". *Wissen* takes away the chord rows (with their bars) or only
+  the bar marks; over words the columns stay, words are never touched.
+  *Transponeren hier* moves the chords and staves of the spot by half tones;
+  `Key:` stays. *Uitlijnen* opens the existing line view on the tapped sung
+  line.
+- **Review.** Outside a proposal a tool opens the review for that spot alone
+  (title "Wissen · Brug", Overnemen and Laten per change); the Proberen bar's
+  *Overnemen* saves one revision ("Gewist: akkoorden · Brug") with undo, and
+  the tool stays active for the next spot. Inside a proposal the tool's
+  changes join it, replace the changes they overlap and carry a margin marker
+  with the tool's name; *Alles overnemen* saves them with the rest.
+- **Esc** or *Klaar* puts the tool away (and leaves a tool's own review).
+  Without a tool, taps work as before: the section header keeps its menu with
+  *Kanttekening* (P44).
+- Not yet: the beat cells of one bar (*Maatstrepen hier* on a bar, with A7's
+  Meetikken loop), region markers on the sheet itself (the marker is in the
+  review), long-press selection on the sheet, and the tools *Akkoorden hier
+  opnieuw*, *Tekst hier ophalen* and *Tab invoegen*.
 
 Order: A1 → A3 → A2 → A4 (the common case with no audio) → A5 → A6 → A7 →
 A8 → A9 → A10 → A11. A8 needs P29; A10 needs P31 and P32.

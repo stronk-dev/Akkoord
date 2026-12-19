@@ -13,6 +13,7 @@ import { openLesbrief } from './lesbrief.ts';
 import { onLive } from './live.ts';
 import { offBadge } from './offline.ts';
 import { icon } from './icons.ts';
+import { agendaTabs } from './tiers.ts';
 import { avatarStack, type AvMember } from './avatar.ts';
 import { loadBandSongs, playSet, printSet, type SetEntry } from './songs.ts';
 import { playSetLink } from './follow.ts';
@@ -202,7 +203,7 @@ const titleOf = (it?: Item) => (it?.song ? songOf(it.song)?.title || 'Liedje' : 
 function drawList() {
   $('lList').innerHTML = app.me
     ? (sets.length ? `<ul>${sets.map(s => `<li><button data-id="${s.id}" class="${cur?.id === s.id ? 'cur' : ''}"><b>${esc(s.name || 'Naamloos')}${offBadge('set', s.id, true)}</b><span class="small">${esc([fmtDate(s.date), s.place, `${s.items.filter(i => i.song).length} liedjes`].filter(Boolean).join(' · '))}</span></button></li>`).join('')}</ul>`
-      : '<p class="small pad">Nog geen setlijsten.</p>')
+      : `<p class="small pad">Nog geen setlijsten. Een setlijst is de volgorde van de liedjes voor een optreden of repetitie. Begin er een met <b>Nieuwe setlijst</b>.</p>`)
     : '<p class="small pad">Setlijsten zijn van de band. Meld je aan met een uitnodiging (Band).</p>';
   $('lNew').hidden = !app.me;
 }
@@ -698,6 +699,8 @@ export function setBusy(id?:number){
   return !!(dirty || saving || conflict || (id && load<SetDoc|null>(draftKey(id),null)));
 }
 export async function showSets(id: number | null, following?:()=>boolean) {
+  // Agenda on a phone (U85): Komend, Maand and Setlijsten switch above the list.
+  if (!document.querySelector('#vSets .slist .agseg')) $('lNew').insertAdjacentHTML('beforebegin', agendaTabs('sets'));
   await refresh();
   if(following && !following())return;
   openRows.clear();

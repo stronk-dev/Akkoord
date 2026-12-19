@@ -1,0 +1,161 @@
+// Browser test of Gereedschap (AANVULLEN.md §5.3, A5): the tool palette next
+// to the Aanvullen icon in the text editor (docked at the bottom on a phone),
+// four tools with an icon, a tooltip and a key: Maatstrepen hier (M), Wissen
+// (W), Transponeren hier (P), Uitlijnen (U). Pick a tool, tap a line or a
+// section header: the result opens as a review for that spot only, with
+// Overnemen and Laten; nothing is saved before Overnemen, which saves one
+// labelled revision with undo. The tool stays active until Esc or Klaar.
+// Inside an open Aanvullen proposal a tool's change joins it and replaces
+// what it overlaps. Without a tool the section header keeps its menu
+// (Kanttekening, P44). Fictional songs only.
+// usage: node test/e2e/aanvullentools.mjs <baseURL> <invite>
+import { page, check, finish, sleep } from './cdp.mjs';
+const [base, invite] = process.argv.slice(2);
+
+const SONG = ['Title: Gereedschap', 'Artist: De Testband', 'Tempo: 96', 'Time: 4/4', 'Key: Am', '',
+  '[Intro]', 'Am F C G', '',
+  '[Couplet]', 'Am               F', 'De lantaarn knippert in de straat', 'C                G', 'de fiets staat scheef tegen het hek', '',
+  '[Brug]', 'Dm          E7', 'we wachten op de laatste tram', '',
+  '[Solo]', 'Am F C G Am F G G', ''].join('\n');
+
+const p = await page(base);
+const shots = process.env.E2E_SHOTS;
+const shot = async n => { if (shots) await p.shot(shots + '/aanvullentools-' + n + '.png') };
+const api = (method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+const make = async body => (await api('POST', '/api/songs', { body })).j.id;
+const doc = async id => (await api('GET', `/api/songs/${id}`)).j;
+const revs = async id => (await api('GET', `/api/songs/${id}/revisions`)).j;
+const src = () => p.ev(`return document.getElementById('src').value`);
+const rowOf = async start => (await src()).split('\n').findIndex(l => l.startsWith(start));
+const ids = () => p.ev(`return [...document.querySelectorAll('#fillPane .fch')].map(b=>b.dataset.id)`);
+const toolOn = () => p.ev(`return document.querySelector('#toolPal [aria-pressed=true]')?.dataset.tool ?? null`);
+const key = k => p.ev(`(document.activeElement||document.body).dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(k)},bubbles:true,cancelable:true}))`);
+// A tap on a row of the editor's text (the point under the finger, caret collapsed there).
+const tapRow = row => p.ev(`const ta=document.getElementById('src'),cs=getComputedStyle(ta),lh=parseFloat(cs.lineHeight);ta.scrollTop=Math.max(0,${row}*lh-40);
+  const r=ta.getBoundingClientRect(),y=r.top+parseFloat(cs.paddingTop)+(${row}+.5)*lh-ta.scrollTop,x=r.left+parseFloat(cs.paddingLeft)+12;
+  ta.focus();const at=ta.value.split('\\n').slice(0,${row}).join('\\n').length+1;ta.setSelectionRange(at,at);ta.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:x,clientY:y}))`);
+const reviewOpen = () => p.until(`return !!document.querySelector('#fillPane .fch') && !document.getElementById('tryBar').hidden`, 4000);
+const reviewGone = () => p.until(`return !document.getElementById('fillPane') && document.getElementById('tryBar').hidden`, 6000);
+
+async function openSong(id) {
+  await p.go('/liedjes/' + id);
+  await p.until(`return !!document.getElementById('src') && document.querySelectorAll('#pages .ak-c').length>0`, 8000);
+}
+async function bewerken() {
+  await p.ev(`document.getElementById('vSongs').dataset.edit==='1' || document.getElementById('pEdit').click()`);
+  await p.ev(`document.querySelector('.ptabs [data-tab=text]')?.click()`);
+  return p.until(`return document.getElementById('toolPal')?.offsetWidth>0`, 4000);
+}
+
+try {
+  await p.join(invite, 'Mila');
+  await p.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({sheet:'screen',edit:false,prev:true}))");
+
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await p.size(w, h); await sleep(250);
+    const S = SONG.replace('Title: Gereedschap', `Title: Gereedschap ${w}`);
+    const id = await make(S);
+    await openSong(id);
+
+    // ---- the palette: next to the Aanvullen icon, docked at the bottom on a phone ----
+    check(await bewerken(), 'Bewerken shows the tool palette at ' + w);
+    const pal = await p.ev(`const pal=document.getElementById('toolPal'),fill=document.getElementById('edFill'),pane=document.getElementById('textPane').getBoundingClientRect(),r=pal.getBoundingClientRect();
+      return {inBar:pal.parentElement.id==='edTools'&&pal.previousElementSibling===fill,docked:pal.closest('#toolDock')!==null,bottom:r.bottom,paneBottom:pane.bottom,vh:innerHeight,
+        tools:[...pal.querySelectorAll('[data-tool]')].map(b=>({t:b.dataset.tool,label:b.getAttribute('aria-label'),tip:b.dataset.tip,icon:!!b.querySelector('svg'),hit:Math.min(b.offsetWidth,b.offsetHeight)})),
+        head:pal.querySelector('.tph')?.dataset.tip}`);
+    check(pal.tools.map(t => t.t).join(' ') === 'bars erase transpose align', 'four tools: Maatstrepen hier, Wissen, Transponeren hier, Uitlijnen', pal.tools);
+    check(pal.tools.every(t => t.icon && t.tip && /\([MWPU]\)$/.test(t.label)), 'each tool has an icon, a tooltip and its key', pal.tools);
+    check(pal.head?.startsWith('Gereedschap: één plek op het blad verbeteren'), 'the palette says what it is for', pal.head);
+    if (w === 1440) check(pal.inBar, 'at a desk the palette sits right after the Aanvullen icon in the toolbar', pal);
+    else check(pal.docked && pal.bottom <= pal.vh + 1 && pal.paneBottom - pal.bottom < 4 && pal.tools.every(t => t.hit >= 40), 'on a phone it docks at the bottom of the editor, thumb-sized', pal);
+    const n0 = (await revs(id)).length;
+
+    // ---- J5 · Wissen on the Brug: tool, header, Overnemen ----
+    await p.click('#toolPal [data-tool=erase]');
+    const mode = await p.ev(`const ta=document.getElementById('src');return {on:document.querySelector('#toolPal [data-tool=erase]').getAttribute('aria-pressed'),opt:!document.getElementById('toolOpt').hidden&&document.getElementById('toolOpt').textContent,cls:ta.classList.contains('tooling'),im:ta.getAttribute('inputmode')}`);
+    check(mode.on === 'true' && mode.opt.includes('Wissen') && mode.opt.includes('De tekst blijft staan') && mode.cls && mode.im === 'none', 'picking Wissen: the options line, tool taps in the editor, no keyboard', mode);
+    await shot('palette-' + w);
+    await tapRow(await rowOf('[Brug]'));
+    check(await reviewOpen(), 'a tap on the Brug header opens the review for that spot at ' + w);
+    const tr = await p.ev(`return {title:document.querySelector('#fillPane .fttl b')?.textContent,apply:document.getElementById('tryApply').textContent,tool:document.querySelectorAll('#fillPane .fch.ftool').length,gone:!!document.querySelector('#fillPane .fgone'),scope:!!document.getElementById('fScope')}`);
+    check(tr.title === 'Wissen · Brug' && tr.apply === 'Overnemen' && tr.tool === 1 && tr.gone && !tr.scope, 'the review shows the one spot, its tool and Overnemen', tr);
+    let t = await src();
+    check(!t.includes('Dm          E7') && t.includes('we wachten op de laatste tram'), 'the preview erases the chords and keeps the words');
+    check((await revs(id)).length === n0, 'nothing is saved before Overnemen');
+    const fit = await p.ev(`return document.scrollingElement.scrollWidth<=innerWidth+1`);
+    check(fit, 'no sideways scroll at ' + w);
+    await shot('wissen-' + w);
+    await p.click('#tryApply');
+    check(await reviewGone(), 'Overnemen closes the review at ' + w);
+    let d = await doc(id), rl = await revs(id);
+    check(!d.body.includes('Dm          E7') && d.body.includes('we wachten op de laatste tram') && d.body.includes('Am               F'), 'saved: only the Brug chords are gone', d.body);
+    check(rl.length === n0 + 1 && rl.some(r => r.label === 'Gewist: akkoorden · Brug'), 'one labelled revision', rl.map(r => r.label));
+    check(await p.until(`return !!document.querySelector('#toast:not([hidden]) .undo')`, 3000), 'with an undo toast');
+    check((await toolOn()) === 'erase', 'the tool stays active after Overnemen');
+
+    // ---- Maatstrepen hier: refused on a sung line; Esc leaves ----
+    await key('m');
+    check((await toolOn()) === 'bars', 'the key M picks Maatstrepen hier');
+    await tapRow(await rowOf('De lantaarn'));
+    check(await p.until(`return document.getElementById('toolMsg')?.textContent==='Zang krijgt geen maatstrepen.'`, 3000) && !(await p.ev(`return !!document.getElementById('fillPane')`)), 'a sung line gets no bar lines, and says why');
+    await tapRow(await rowOf('Am F C G'));
+    check(await reviewOpen(), 'a chord row gets a review of its bar lines');
+    check((await src()).split('\n').some(l => l.startsWith('| Am | F | C | G |')), 'the preview shows the bars', await src());
+    await key('Escape');
+    check(await reviewGone(), 'Esc leaves the review');
+    check((await toolOn()) === null && !(await p.ev(`return document.getElementById('src').classList.contains('tooling')`)), 'and puts the tool away: typing again');
+    check((await revs(id)).length === n0 + 1 && (await doc(id)).body === d.body, 'Esc saves nothing');
+
+    // ---- Transponeren hier by key, +1, on the Solo ----
+    await p.ev(`document.getElementById('src').blur()`);
+    await key('p');
+    check((await toolOn()) === 'transpose', 'the key P picks Transponeren hier');
+    await p.click('#toolOpt [data-semis="1"]');
+    check((await p.text('#toolSemis')) === '+1', 'the options line steps by a half tone', await p.text('#toolSemis'));
+    await tapRow(await rowOf('[Solo]'));
+    check(await reviewOpen(), 'a tap on the Solo header opens its transposition');
+    await p.click('#tryApply');
+    check(await reviewGone(), 'Overnemen saves it');
+    d = await doc(id); rl = await revs(id);
+    check(d.body.includes('Bm G D A Bm G A A') && d.body.includes('[Intro]\nAm F C G') && d.body.includes('Key: Am'), 'only the Solo moved; Key: stays', d.body);
+    check(rl.some(r => r.label === 'Getransponeerd +1 · Solo'), 'labelled with the tool and the part', rl.map(r => r.label));
+
+    // ---- inside an open proposal: the tool's change joins it ----
+    await p.click('#toolOpt [data-tool-off]');
+    check((await toolOn()) === null, 'Klaar puts the tool away');
+    await p.click('#edFill');
+    check(await reviewOpen(), 'Aanvullen opens the proposal');
+    const before = await ids();
+    check(before.some(x => x.startsWith('bars:')) && (await p.ev(`return document.getElementById('toolPal').offsetWidth>0`)), 'the palette stays at hand in the proposal', before);
+    // Focus sits on the proposal's Deel select, so the palette is tapped here, not keyed.
+    await p.click('#toolPal [data-tool=erase]');
+    check((await toolOn()) === 'erase', 'a tool can be picked while the proposal is open');
+    const soloRow = await rowOf('[Solo]');
+    if (w === 1440) await p.ev(`[...document.querySelectorAll('#pages .ak-sh[data-hr]')].find(h=>h.textContent.startsWith('Solo')).click()`);
+    else await p.ev(`[...document.querySelectorAll('#fillPane pre[data-row]')].find(x=>x.textContent.startsWith('[Solo]')).click()`);
+    const after = await p.until(`const l=[...document.querySelectorAll('#fillPane .fch')].map(b=>b.dataset.id);return l.some(x=>x.startsWith('tool:erase:'))&&l`, 3000);
+    check(after && !after.includes(`bars:${soloRow + 1}`) && after.includes(`tool:erase:${soloRow + 1}`) && after.includes(before.find(x => x.startsWith('bars:') && x !== `bars:${soloRow + 1}`)),
+      `a tap on the Solo ${w === 1440 ? 'on the sheet' : 'in the review'} replaces its bar lines with the erase, the rest stays`, { before, after });
+    check((await p.text('#tryApply')) === 'Alles overnemen' && (await p.ev(`return document.querySelectorAll('#fillPane .fch.ftool .ftl').length`)) === 1, 'the proposal keeps Alles overnemen; the tool change carries its marker');
+    await shot('proposal-tool-' + w);
+    await p.click('#tryBack');
+    check(await reviewGone(), 'Terug leaves the proposal');
+    check((await revs(id)).length === rl.length, 'and saves nothing');
+
+    // ---- Uitlijnen opens the line view on the tapped sung line ----
+    await key('u');
+    check((await toolOn()) === 'align', 'the key U picks Uitlijnen');
+    await tapRow(await rowOf('de fiets'));
+    check(await p.until(`return !!document.querySelector('#alignDlg[open]')`, 3000), 'a tap on a sung line opens Uitlijnen');
+    await p.ev(`document.getElementById('alignDlg').close();document.getElementById('alignDlg').remove()`);
+    await p.click('#toolOpt [data-tool-off]');
+
+    if (w === 1440) {
+      // ---- P44: without a tool the section header keeps its menu ----
+      await p.ev(`[...document.querySelectorAll('#pages .ak-sh[data-hr]')].find(h=>h.textContent.startsWith('Couplet')).click()`);
+      check(await p.until(`return [...document.querySelectorAll('.ctx button')].some(b=>b.textContent.includes('Kanttekening'))`, 3000), 'without a tool a tap on a header still offers Kanttekening');
+      await p.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+    }
+  }
+  finish();
+} catch (e) { finish(e) }

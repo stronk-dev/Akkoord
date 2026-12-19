@@ -162,10 +162,10 @@ try {
   await a.click(`#rnSession .sessionActions a[href*="${raw}"]`);
   check(await a.until("return rnRec.textContent.includes('Bandronde')"),'switch groups without changing membership');
   await a.size(390,844);
-  // U56 #15: on a phone the collapsed recording still shows its chapter waveform; the bar opens the rest.
+  // U90: on a phone the player comes first, open (its waveform and transport), with the Afronden line above it.
   await a.go('/opnames/sessie/'+raw);
   check(await a.until(`const n=document.querySelector('.rnight'),c=document.querySelector('#rnBody .rwave canvas'),t=document.querySelector('#rnBody .rtrans');
-    return n&&!n.classList.contains('rec-open')&&c&&c.offsetHeight>60&&t&&!t.offsetHeight&&document.querySelector('#rnCheck:not([hidden])')`), 'phone: chapter waveform and Afronden checklist without opening the recording');
+    return n&&n.classList.contains('rec-open')&&c&&c.offsetHeight>60&&t&&t.offsetHeight&&document.querySelector('#rnCheck:not([hidden])')`), 'phone: the recording opens first with its waveform and transport, Afronden at hand');
   await shot(a,390,'phone-wave','#rnRec');
   await a.size(1440,900);
   await a.go('/sessies');

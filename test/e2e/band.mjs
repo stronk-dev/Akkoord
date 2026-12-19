@@ -178,7 +178,7 @@ try {
     if (process.env.E2E_SHOTS && w === 390) await B.shot(`${process.env.E2E_SHOTS}/band-secties-390.png`);
   }
   await B.ev(`document.querySelector('#bSecs a[data-tab=spullen]').click()`);
-  const sec = await B.until(`return location.pathname.endsWith('/band/spullen')&&document.getElementById('bBack')?.offsetWidth&&!document.getElementById('bSecs').offsetWidth?{title:document.querySelector('#bBack h2').textContent,back:document.querySelector('#bBack a').textContent.trim(),head:document.querySelector('#bBand .bhead').offsetWidth,gear:!!document.querySelector('#bGear #gearNew')}:null`, 8000);
+  const sec = await B.until(`return location.pathname.endsWith('/band/spullen')&&document.getElementById('bBack')?.offsetWidth&&!document.getElementById('bSecs').offsetWidth&&document.querySelector('#bGear #gearNew')?{title:document.querySelector('#bBack h2').textContent,back:document.querySelector('#bBack a').textContent.trim(),head:document.querySelector('#bBand .bhead').offsetWidth,gear:!!document.querySelector('#bGear #gearNew')}:null`, 8000);
   check(sec && sec.title === 'Spullen' && sec.back === 'Band' && sec.head === 0 && sec.gear, 'band 390px: a row opens its section with "‹ Band", the header folded', sec);
   { const x = await B.ev(sideways); check(x === true, 'band 390px: Spullen scrolls nowhere sideways', x) }
   await B.click('#bBack a');
@@ -280,6 +280,24 @@ try {
   await B.go('/planner/' + day.slice(0, 7));
   check(await B.until(`return document.querySelector(${JSON.stringify(cell + ' .cnt')})?.textContent==='1/2'`), 'planner: B sees that A can', await B.ev(`return document.querySelector(${JSON.stringify(cell)})?.textContent`));
   check(!(await B.ev(`return document.querySelector(${JSON.stringify(cell)}).classList.contains('ok')`)), 'planner: not everyone can, not green');
+  // U80: Bas's first planner visit. Anna's tap is history from before it, so
+  // there is no change list and no highlight; the header is the month, its
+  // arrows and one folded Rollen en rooster line (Statistiek lives in Band,
+  // the agenda link in Ik → Agenda). Hints follow the pointer.
+  check(await B.ev(`return !document.querySelector('.plchg')&&!document.querySelector('#plGrid .pp.new')`), 'planner: a first visit shows no change list', await B.ev(`return document.querySelector('.plchg')?.textContent`));
+  const plCount = `const g=document.getElementById('plGrid').getBoundingClientRect().top;return [...document.querySelectorAll('#vPlan :is(button,a[href],summary,input,select)')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom<=g+1}).map(e=>(e.getAttribute('aria-label')||e.textContent).trim().slice(0,20))`;
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await B.size(w, h); await sleep(250);
+    const c = await B.ev(plCount);
+    check(c.length === 4 && !(await B.ev(`return !!document.querySelector('#plHead :is([data-a=stats],[data-a=feed])')||document.querySelector('.plrolesd').open`)), `planner ${w}: ${c.length} controls above the grid, roles folded, no Statistiek or Agenda`, c.join(' | '));
+  }
+  await B.size(1280, 900);
+  const pointer = fine => B.ev(`window.__mm??=window.matchMedia;window.matchMedia=q=>q==='(hover:hover) and (pointer:fine)'?{matches:${fine},media:q,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){}}:window.__mm.call(window,q);document.querySelector('#plHead [data-a=prev]').click();document.querySelector('#plHead [data-a=next]').click()`);
+  await pointer(false);
+  check(await B.until(`const l=document.querySelector(${JSON.stringify(cell)})?.getAttribute('aria-label')||'';return l.includes('tik nog eens')&&!/rechtsklik/i.test(l+document.querySelector('.dn').dataset.tip)`), 'planner, touch: "tik nog eens", no right-click hint', await B.ev(`return document.querySelector(${JSON.stringify(cell)})?.getAttribute('aria-label')`));
+  await pointer(true);
+  check(await B.until(`return (document.querySelector(${JSON.stringify(cell)})?.getAttribute('aria-label')||'').includes('rechtsklik voor het vorige')`), 'planner, mouse: right-click stays a shortcut');
+  await B.ev(`window.matchMedia=window.__mm`);
   await A.send('Page.bringToFront');
   // Roles live in the profile (header name); the planner shows them read-only.
   check(!(await A.ev(`return !!document.querySelector('#plHead [data-role]')`)), 'planner: own roles are not edited here');
@@ -350,6 +368,7 @@ try {
     await A.ev(`return document.querySelector(${JSON.stringify(cell)})?.innerHTML.slice(0,400)`));
   // One button confirms the whole schedule, any time.
   check(await A.ev(`return document.querySelector('#plHead [data-a=confirmAll]')?.textContent.includes('Mijn rooster bevestigen')&&document.getElementById('plConfAt').textContent.includes('nog nooit')`), 'planner: confirm button always there');
+  await A.ev(`document.querySelector('.plrolesd').open=true`); // folded by default (U80)
   await A.click('#plHead [data-a=confirmAll]');
   check(await A.until(`return document.getElementById('plConfAt')?.textContent.includes('laatst bevestigd')`), 'planner: shows when last confirmed', await A.ev(`return document.getElementById('plConfAt')?.textContent`));
   await A.click('[data-req="zang"]');
@@ -380,7 +399,8 @@ try {
   check(await B.until(`const c=document.querySelector(${JSON.stringify(cell)});return c.classList.contains('ok')&&c.querySelector('.evb')?.textContent.includes('Optreden 20:30')`), 'planner: B sees green and the gig', await B.ev(`return document.querySelector(${JSON.stringify(cell)})?.outerHTML.slice(0,300)`));
   await B.click(cell);
   check(await B.until(`return document.querySelector(${JSON.stringify(cell + ' .cnt')})?.textContent==='2/2'`), 'planner: B taps, 2/2');
-  await B.click('[data-a=feed]'); await B.click('#inspB [data-f=new]');
+  await B.ev(`document.querySelector('#plLegend .plexpl').open=true`); // the band's link sits under Uitleg (U80)
+  await B.click('#plLegend [data-a=feed]'); await B.click('#inspB [data-f=new]');
   const feed = await B.until(`return document.getElementById('plFeedUrl')?.value`);
   const ics = await B.ev(`const r=await fetch(new URL(${JSON.stringify(feed || '')}).pathname);return r.headers.get('content-type')+'|'+await r.text()`);
   check(ics.startsWith('text/calendar') && ics.includes('LOCATION:Café de Zon'), 'planner: calendar feed', ics.slice(0, 200));
@@ -389,10 +409,11 @@ try {
   // B's tap after A's visit: A gets a badge, and the cell + list are highlighted on reopening.
   await A.send('Page.bringToFront');
   await A.go('/liedjes');
-  check(await A.until(`return document.getElementById('planBadge').textContent==='1'&&!document.getElementById('planBadge').hidden`), 'planner: badge counts B\'s change', await A.ev(`return document.getElementById('planBadge').outerHTML`));
+  // The badge counts only what needs A (U85): B's tap is a change, not A's to-do (both answered the gig).
+  await sleep(400);
+  check(await A.ev(`return document.getElementById('planBadge').hidden`), 'planner: no badge for B\'s change (only open answers count)', await A.ev(`return document.getElementById('planBadge').outerHTML`));
   await A.click('[data-nav=planner]');
   check(await A.until(`return document.querySelector(${JSON.stringify(cell)}).classList.contains('new')&&document.querySelector('.plchg')?.textContent.includes('Bas')`), 'planner: change since last visit highlighted', await A.ev(`return document.querySelector('.plchg')?.textContent`));
-  check(await A.ev(`return document.getElementById('planBadge').hidden`), 'planner: badge cleared on visit');
   // The change list (U51): one row per day part, the names in it; on a phone the folded line stays one line.
   check(await A.ev(`const li=[...document.querySelectorAll('.plchg li')];return li.length===1&&li[0].textContent.includes('Bas')&&/avond:/.test(li[0].textContent)`), 'planner: changes grouped per day part', await A.ev(`return document.querySelector('.plchg ul')?.textContent`));
   await A.size(390, 844); await sleep(250);

@@ -11,6 +11,8 @@ export interface Commitment {
   band: string; slug: string; state?: string; source?: string; request?: number; tier?: string;
   /** The linked setlist (a lid's or invaller's own band event only). */
   setlist?: number; setlist_name?: string;
+  /** A voorstel or optie whose day part you have not answered yet. */
+  waits?: boolean;
 }
 export function commitmentPath(e: Commitment) {
   if (e.source === 'scene') return '/scene/' + e.id;
