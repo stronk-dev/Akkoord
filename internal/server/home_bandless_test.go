@@ -86,6 +86,9 @@ func TestHomeInNoBand(t *testing.T) {
 		t.Fatalf("card = %+v", card)
 	}
 	want(t, v.do("PUT", "/api/me/muzikantkaart", map[string]any{"on": true, "name": "Vera", "instruments": []string{"bas"}, "region": "utrecht", "availability": "weekends"}, nil), 200)
+	// Nummers die ik ken under the card is hers too.
+	want(t, v.do("POST", "/api/me/repertoire", map[string]any{"songs": []map[string]string{{"title": "Zomerregen", "artist": "De Kraaien"}}}, nil), 200)
+	want(t, v.do("GET", "/api/me/repertoire", nil, nil), 200)
 	var cards []store.PublicCard
 	want(t, k.do("GET", "/api/muzikanten", nil, &cards), 200)
 	if len(cards) != 1 || cards[0].Availability != "weekends" || len(cards[0].Bands) != 0 {

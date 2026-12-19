@@ -272,15 +272,10 @@ async function fixture() {
   await call(people.Femke, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Femke', instruments: ['gitaar'], region: 'utrecht', genres: ['folk'] });
   const dep = await must(people.Femke, 'POST', '/api/departures', {});
   await must(S, 'POST', `/api/departures/${dep.id}/finish`, { afscheid: true });
-  // On the invallerlijst; Koperkapel (Anna) asks for a guitarist: Vandaag's Te doen (U35, nob-asked).
+  // On the invallerlijst; Bemiddelband (Marit, her only band) asks for a guitarist: Vandaag's Te doen (U35, nob-asked).
   await call(people.Femke, 'PUT', '/api/me/invaller', { instruments: ['gitaar'], region: 'utrecht' });
-  // Anna's page reloads when her tier in the demo band changes: retry a call that meets the reload.
-  const steady = async (...a) => { for (let i = 0; ; i++) { try { return await call(...a) } catch (e) { if (i > 8) throw e; await sleep(500) } } };
-  const koper = ((await steady(A, 'GET', '/api/bands')).j ?? []).find(b => b.name === 'Koperkapel')?.slug;
-  if (koper) {
-    const kev = await steady(A, 'POST', `/api/b/${koper}/planner/events`, { day: day(10), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '20:30', place: 'De Kade' });
-    if (kev.j?.id) await steady(A, 'POST', `/api/b/${koper}/planner/events/${kev.j.id}/invaller`, { instruments: ['gitaar'], region: 'utrecht' });
-  }
+  const kev = await call(M, 'POST', '/api/planner/events', { day: day(10), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '20:30', place: 'De Kade' });
+  if (kev.j?.id) await call(M, 'POST', `/api/planner/events/${kev.j.id}/invaller`, { instruments: ['gitaar'], region: 'utrecht' });
   // A recording she keeps without a band (ownership step 5; step 6 will move her own rounds there on departure).
   sql(`INSERT INTO recordings(workspace_id, owner_account, name, day, size, received, state, visibility, ext, mime)
     VALUES (NULL, ${acct('Femke')}, 'Eigen ronde thuis', '2026-11-20', 1000, 1000, 'draft', 'private', 'mp3', 'audio/mpeg')`);

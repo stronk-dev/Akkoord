@@ -1539,8 +1539,8 @@ adds it on purpose. On the allowed routes the data is filtered:
 already on the server keep a home that depends on the account, not on the
 open band's tier: the Muzikantkaart (read and edit), the Muzikanten list,
 the Prikbord as the person (reading, own posts, reactions, saved searches,
-answering interest), the invallerlijst opt-in and asks, contact requests
-to the person, Gesprekken (direct pairs only) with reactions, and the
+answering interest), the invallerlijst opt-in and asks, *Nummers die ik ken*,
+contact requests to the person, Gesprekken (direct pairs only) with reactions, and the
 pleinen open to everyone (as for aanhang). `homeRoutes` in
 `internal/server/tiers.go` lists them; `auth` lets such a route through for
 a member whose tier refuses it, and for an account in no band at all, when

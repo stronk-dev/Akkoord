@@ -109,6 +109,9 @@ var personalRoutes = []string{
 var homeRoutes = []string{
 	// The Muzikantkaart (bandpage.go).
 	"GET /api/me/muzikantkaart", "PUT /api/me/muzikantkaart", "GET /api/muzikanten", "GET /api/muzikanten/{id}/photo",
+	// Nummers die ik ken under the card (per account; its overlap rides on the
+	// invaller and prikbord answers the home gives).
+	"GET /api/me/repertoire", "POST /api/me/repertoire", "DELETE /api/me/repertoire/{id}", "DELETE /api/me/repertoire",
 	"GET /api/muzikanten/{id}", // the page per musician (U65): the card, its sample and the bands' posts, as the person
 	// Own recordings on the card (cardrec.go, U71): the person's own, and Zo klinkt het by the card's rule.
 	"GET /api/me/opnames", "POST /api/me/opnames", "PUT /api/me/opnames/{id}", "DELETE /api/me/opnames/{id}",
