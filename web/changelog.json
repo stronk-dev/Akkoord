@@ -38,6 +38,34 @@
     ]
   },
   {
+    "id": "2026-12-19-planner-jouw-antwoord",
+    "date": "2026-12-19",
+    "title": "Planner: waar moet je nog antwoorden?",
+    "items": [
+      "Bovenaan de Planner staat welke dagen nog jouw antwoord vragen, bijvoorbeeld Nog jouw antwoord: do 24, za 26 dec. Eén tik opent die dag op het dagdeel waar het om gaat.",
+      "Heb je overal geantwoord, dan is de regel weg."
+    ]
+  },
+  {
+    "id": "2026-12-19-planner-beslissen",
+    "date": "2026-12-19",
+    "title": "Planner: eerst beslissen",
+    "items": [
+      "Open je een dag met een voorstel of optie, dan staat bovenaan wat het is, hoeveel er kunnen en Bevestigen. Ook op de telefoon zonder te scrollen.",
+      "De wijzigingen sinds je vorige bezoek staan per dagdeel bij elkaar: één regel per dag, met wie wat antwoordde."
+    ]
+  },
+  {
+    "id": "2026-12-19-band-overzicht",
+    "date": "2026-12-19",
+    "title": "Band: klaar voor het optreden?",
+    "items": [
+      "Band → Overzicht begint met Klaar voor vr 20 dec?: hoeveel liedjes van de setlijst op Klaar staan, welke nog niet, wie kan komen en welke taken nog open zijn. Eén tik opent die dag in de Planner.",
+      "Daaronder Leden met wie er online is, Dit jaar (optredens, repetities en gespeelde liedjes) en voor leden Uitgaven en Plan en opslag. Alleen cijfers van de hele band, nooit per persoon.",
+      "Op Vandaag zegt Straks hetzelfde in één regel, zolang het optreden deze week is."
+    ]
+  },
+  {
     "id": "2026-12-19-aanvullen-bronnen",
     "date": "2026-12-19",
     "title": "Aanvullen: akkoorden of tekst erbij",

@@ -195,10 +195,10 @@ try {
   check((await call(V, 'PUT', `/api/planner/events/${gig.id}/state`, { state: 'geschrapt', rev: gig.rev })).status === 403, 'gig sheet: the server refuses Schrappen to an invaller');
   check((await call(V, 'DELETE', `/api/planner/events/${gig.id}`)).status === 403, 'gig sheet: the server refuses Verwijderen to an invaller');
   check((await call(V, 'PUT', `/api/scene/events/${gig.id}`, { visibility: 'aanhang', rev: gig.rev })).status === 403, 'gig sheet: the server refuses Zichtbaarheid to an invaller');
-  // A rehearsal Vera proposes herself is hers to edit, move and delete (not to share).
+  // A rehearsal Vera proposes herself is hers to edit, move (the decision on top of the sheet, U51) and delete (not to share).
   const own = (await call(V, 'POST', '/api/planner/events', { day: day(12), part: 'avond', kind: 'repetitie', state: 'voorstel', place: 'Oefenhok' })).j;
   await V.go(`/planner/${own.day.slice(0, 7)}?event=${own.id}`);
-  const o = await V.until(`const c=document.querySelector('.plev[data-ev="${own.id}"]');return c&&{moves:!!c.querySelector('.plmoves [data-to=optie]'),edit:!!c.querySelector('[data-a=edit]'),del:!!c.querySelector('[data-a=del]'),vis:!!c.querySelector('[data-scene]')}`, 15000);
+  const o = await V.until(`const c=document.querySelector('.plev[data-ev="${own.id}"]');return c&&{moves:!!document.querySelector('.pldecide[data-decide="${own.id}"] .plmoves [data-to=optie]'),edit:!!c.querySelector('[data-a=edit]'),del:!!c.querySelector('[data-a=del]'),vis:!!c.querySelector('[data-scene]')}`, 15000);
   check(o && o.moves && o.edit && o.del && !o.vis, 'gig sheet: on her own proposal Vera has Optie nemen, Bewerken and Verwijderen, not Zichtbaarheid', o);
   check((await call(V, 'PUT', `/api/planner/events/${own.id}/state`, { state: 'optie', rev: own.rev })).status === 200, 'gig sheet: the server lets Vera move her own proposal');
   await A.send('Page.bringToFront');

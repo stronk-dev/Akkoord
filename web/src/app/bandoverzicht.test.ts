@@ -1,0 +1,58 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readyDay, summaryLine, readyShort, readyTile, yearTile, overviewTiles, type Readiness } from './bandoverzicht.ts';
+import { tile } from './tiles.ts';
+
+const now = new Date('2026-12-16T10:00:00'); // a Wednesday
+const gig: Readiness = {
+  event: { id: 7, day: '2026-12-18', part: 'avond', kind: 'optreden', state: 'bevestigd', start: '21:30', place: 'Café De Ruif', setlist: 3, setlist_name: 'Winter' },
+  songs: { total: 14, klaar: 12, oefenen: 2, uitzoeken: 0, open: [{ id: 1, title: 'Avondrood', status: 'oefenen' }, { id: 2, title: 'Zwerver', status: 'oefenen' }] },
+  avail: { kan: 4, misschien: 0, niet: 0, open: 1 },
+  crew_open: ['sound'],
+};
+
+test('the day in the question: vandaag, morgen, else the short date', () => {
+  assert.equal(readyDay('2026-12-16', now), 'vandaag');
+  assert.equal(readyDay('2026-12-17', now), 'morgen');
+  assert.equal(readyDay('2026-12-18', now), 'vr 18 dec');
+});
+
+test('the Kop says how ready the band is, in words', () => {
+  assert.equal(summaryLine(gig, now), 'Klaar voor vrijdag: 12 van 14 liedjes op Klaar. Nog één antwoord open.');
+  assert.equal(summaryLine({ ...gig, songs: undefined, avail: { kan: 5, misschien: 0, niet: 0, open: 0 }, event: { ...gig.event, kind: 'repetitie', start: '19:30' } }, now),
+    'Klaar voor vrijdag: Repetitie om 19:30. Iedereen heeft geantwoord.');
+  assert.equal(summaryLine(undefined, now), '');
+});
+
+test('Klaar voor: the set as a bar with counts in words, the open titles, answers and crew', () => {
+  const html = tile(readyTile(gig, now));
+  assert.match(html, /Klaar voor vr 18 dec\?/);
+  assert.match(html, /12 van 14 klaar/);
+  assert.match(html, /Optreden · 21:30 · Café De Ruif · “Winter”/);
+  assert.match(html, /12 klaar.*2 oefenen.*0 uitzoeken/s);
+  assert.match(html, /Avondrood.*Zwerver/s);
+  assert.match(html, /4 kunnen · 1 open/);
+  assert.match(html, /Taken open:<\/b> geluid/);
+  assert.match(html, /href="\/planner\/2026-12\?event=7"/);
+  // Nothing planned: one plain line to the Planner, never an empty tile.
+  assert.match(tile(readyTile(undefined, now)), /Nog niets gepland/);
+});
+
+test('Dit jaar: band totals, the most played only when played more than once', () => {
+  assert.deepEqual(yearTile({ year: 2026, gigs: 23, sessions: 40, songs: 61, top: 'Hotel Zuid', top_n: 9 }).lines, ['40 repetities · 61 liedjes gespeeld', 'meest: Hotel Zuid']);
+  assert.equal(yearTile({ year: 2026, gigs: 0, sessions: 0, songs: 0 }).value, 'Nog niets gespeeld');
+});
+
+test('the order, and the lid-only tiles only with their figures', () => {
+  const leden = { gallery: '<li class="mcard">A</li>', lid: 4, invaller: 1, aanhang: 0, online: 2 };
+  const ov = { ready: gig, year: { year: 2026, gigs: 1, sessions: 2, songs: 3 }, waiting: 2, releases: { live: 3, public: 1 }, plan: { label: 'Basis', storage: 3.2e9, storage_max: 20e9, members: 5, max_members: 8 } };
+  assert.deepEqual(overviewTiles(ov, leden, now).map(t => t.id), ['bReady', 'bLedenTile', 'bYear', 'bRelTile', 'bPlanTile']);
+  const inv = overviewTiles({ ready: gig, year: ov.year }, leden, now);
+  assert.deepEqual(inv.map(t => t.id), ['bReady', 'bLedenTile', 'bYear']);
+  assert.deepEqual(overviewTiles(null, leden, now).map(t => t.id), ['bLedenTile']);
+  assert.deepEqual(overviewTiles(ov, leden, now)[1].lines, ['2 online', '2 wachten op jullie']);
+});
+
+test('the start page line: songs, answers and open tasks in one line', () => {
+  assert.equal(readyShort(gig), 'Klaar: 12 van 14 liedjes · 4 kunnen · 1 open · 1 taak open');
+});

@@ -446,6 +446,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.invallerEndRoutes(mux)
 	s.startRoutes(mux) // the start page, Vandaag (start.go)
 	s.overzichtRoutes(mux) // Ik → Overzicht (overzicht.go)
+	s.bandOverzichtRoutes(mux) // Band → Overzicht (bandoverzicht.go)
 	s.api = bandPrefix(mux)
 	go s.sweepReclaims()
 
