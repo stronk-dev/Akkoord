@@ -250,18 +250,22 @@ try {
     await T.closeTab();
   }
 
-  // ----- phone: takes first, the recording one line, expanding; editing the full window -----
+  // ----- phone: the recording first, folding to one line; editing the full window -----
   await B.send('Page.bringToFront');
   await B.size(390, 844);
   await B.go(`/opnames/sessie/${NIGHT}`);
-  // U56 #15: collapsed, the recording keeps only its chapter waveform (no transport, no chapter list) above the takes.
+  // U90: the player comes first, open; its bar folds it to one line plus the chapter waveform (U56 #15), above the takes.
+  check(await B.until(`const bar=document.querySelector('#rnRec .rn-tog'),body=document.getElementById('rnBody');
+    return bar&&bar.getAttribute('aria-expanded')==='true'&&getComputedStyle(body).display!=='none'&&document.getElementById('rCanvas')?.getBoundingClientRect().width>300&&document.querySelector('#rnBody .rtrans').offsetHeight>0`),
+    'phone: the recording opens first, with its waveform and transport');
+  check(await B.ev(`const t=document.querySelector('#rnRec .rn-tog').textContent;return /2:10/.test(t)&&/2 hoofdstukken/.test(t)`), 'phone: the bar names the length and the chapter count');
+  await B.click('#rnRec .rn-tog');
   check(await B.until(`const bar=document.querySelector('#rnRec .rn-tog'),body=document.getElementById('rnBody'),t=document.getElementById('rnTakes'),w=body?.querySelector('.rwave');
-    return bar&&bar.offsetParent&&w&&w.offsetHeight>0&&w.offsetHeight<100&&[...body.children].every(e=>e===w||!e.offsetHeight)&&t.getBoundingClientRect().top>w.getBoundingClientRect().bottom&&bar.getBoundingClientRect().height<70&&bar.getAttribute('aria-expanded')==='false'`),
-    'phone: the recording is one collapsed line plus its waveform, above the takes', await B.ev(`return [document.querySelector('#rnRec .rn-tog')?.getBoundingClientRect().height, document.getElementById('rnTakes').getBoundingClientRect().top]`));
-  check(await B.ev(`const t=document.querySelector('#rnRec .rn-tog').textContent;return /2:10/.test(t)&&/2 hoofdstukken/.test(t)&&!!document.querySelector('#rnRec .rn-play').offsetParent`), 'phone: the line has play, the length and the chapter count');
+    return bar&&bar.offsetParent&&w&&w.offsetHeight>0&&w.offsetHeight<100&&[...body.children].every(e=>e===w||!e.offsetHeight)&&t.getBoundingClientRect().top>w.getBoundingClientRect().bottom&&bar.getBoundingClientRect().height<70&&bar.getAttribute('aria-expanded')==='false'&&!!document.querySelector('#rnRec .rn-play').offsetParent`),
+    'phone: folded, the recording is one line with play plus its waveform, above the takes', await B.ev(`return [document.querySelector('#rnRec .rn-tog')?.getBoundingClientRect().height, document.getElementById('rnTakes').getBoundingClientRect().top]`));
   if (SHOTS) await B.shot(`${SHOTS}/night-390.png`);
   await B.click('#rnRec .rn-tog');
-  check(await B.until(`const body=document.getElementById('rnBody');return getComputedStyle(body).display!=='none'&&document.getElementById('rCanvas')?.getBoundingClientRect().width>300&&document.querySelector('#rnRec .rn-tog').getAttribute('aria-expanded')==='true'`), 'phone: tapping it expands the waveform');
+  check(await B.until(`const body=document.getElementById('rnBody');return getComputedStyle(body).display!=='none'&&document.getElementById('rCanvas')?.getBoundingClientRect().width>300&&document.querySelector('#rnRec .rn-tog').getAttribute('aria-expanded')==='true'`), 'phone: tapping it opens the waveform again');
   if (SHOTS) await B.shot(`${SHOTS}/night-open-390.png`);
   check(await B.ev(`const visible=sel=>[...document.querySelectorAll(sel)].filter(e=>e.offsetWidth).length;
     return visible('#rNight [data-m=add]')===1 && visible('#rnHead [data-sa=edit],#rnBody [data-a=edit]')===1 &&

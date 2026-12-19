@@ -58,7 +58,7 @@ Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid
 `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-stage`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `inv-chart`, `leider-lesbrief`, `les-songs`, `les-chords`,
 `les-when`. Terugluisteren: `lid-session`, `lid-take`,
-`lid-take-song`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`,
+`lid-take-song`, `lid-take-werklijst`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`,
 `lid-lately`, `lid-upload`, `lid-record`, `lid-record-vandaag`.
 
 **Flows.** *Lid* 2 (songs, recordings), *Invaller* 2–3 (the leerlijst,
@@ -73,6 +73,9 @@ starts from a take here (step 6) and goes on in domain 4.
 - **What a member sees first follows their part in the loop**: a drummer
   needs the setlist, the tempo and the takes before grips and tunings. Nothing
   is removed; the rest folds behind one Meer in its group.
+- **A take leads back to step 3.** A take of a song carries *Op mijn
+  werklijst* as a visible action: the song goes on the member's own werklijst
+  in Oefenen (see [Object pages on a phone](#4aj-object-pages-on-a-phone-u90-built-19-dec-2026)).
 - **Tools serve a step.** Grepen and the drill are tools of steps 2 and 3,
   reached from the song and from Oefenen. So are the tuner, Meetikken,
   Samen (one member leads the screen at a rehearsal) and the Lesbrief.
@@ -5451,6 +5454,81 @@ tap did nothing, and a long press showed only the grip and practice items.
 
 **A comment after the header** (`[Refrein] fuzz aan`) is a separate, smaller
 thing: a word or two after the name in quieter type, typed in the text.
+
+## 4aj. Object pages on a phone (U90, built 19 Dec 2026)
+
+**Decision (band leader, 19 Dec 2026).** On an object page (a song, a
+setlist, a session, a take) the phone drops the global top bar for a back
+button, and the header collapses on scroll. The phone bar stays. From 701 px
+wide nothing changes: the top bar, the page's own header and its links stay.
+
+**One mechanism for every object page** (`web/src/app/objectpage.ts`):
+
+- `objectHead(host, { back, backLabel, title, sub, more, moreLabel })`
+  mounts or refreshes a compact header as the first child of `host`, which
+  sits at the top of the page's scroll area. Cheap to call on every redraw.
+  - **Back** (‹, 44 px) returns to where you came from when the previous
+    history entry is the app's own (core.ts stamps every entry it pushes);
+    opened from outside (a link, a notice, a reload) it goes to `back`, the
+    parent page (`backLabel` names it in the tooltip).
+  - **Title** on one line, **sub** (the meta line) under it.
+  - **⋯** (44 px) calls `more()` and opens its items as a bottom sheet
+    (core.ts `menu(…, { sheet: true })`, `CtxItem` headings for groups).
+    Without `more` there is no ⋯.
+- **The header is the flag.** While the active view holds an `.objhead`, CSS
+  hides `header.top` at 700 px and below (`body:has(.view.active .objhead)`).
+  Leaving the view, or redrawing it without a header (a list, a form), gives
+  the top bar back without bookkeeping.
+- **Collapse.** The header is sticky; once its scroll area scrolls past 24 px
+  it gets `.min` and keeps only its title row. Back at the top the meta line
+  returns.
+- `proxyItem(el)` turns one of the page's own controls into a sheet item (its
+  label, icon and pressed state; tapping it taps the control). A page hides
+  its secondary controls on a phone and lists them through `more`, so every
+  action keeps one implementation.
+- `dropObjectHead(host)` removes the header when a host stays but stops being
+  an object page.
+- The page's own CSS hides what the header replaces on a phone (its title
+  block, back links) and sets the header's offset (`top`, negative margins)
+  to its scroll area's padding.
+
+Built for the session and the take (U90). The song page (U86) and the
+setlist (U89) use the same call.
+
+**Session and take on a phone.** From top to bottom:
+
+1. The object header. A session: the date and kind (*do 17 dec 2026 ·
+   Repetitie*), with part, setlist and what it holds under it; back to
+   Sessies (Opnames for a night without an appointment, and for aanhang).
+   A take: its name (*Zomerregen*), with *Take · do 10 dec 2026 · Optreden*;
+   back to its session.
+2. The session's tabs (Repetitie or Afspraak, Opnames, Afronden), the only
+   control row, and on Opnames the folded Afronden line.
+3. **The player**, open: the waveform with its chapter lanes, play and the
+   transport, the position, then the chapters. Its bar (*Hele opname · 1:20 ·
+   4 hoofdstukken*) folds it to one line with play and the chapter waveform.
+   A take shows no bar: its name is the header.
+4. Under the transport of a take: **Op mijn werklijst** (step 6 back to
+   step 3) and Favoriet. The source recording keeps its primary Bewerken.
+5. The takes, then the night's photos and videos.
+
+The ⋯ sheet holds the rest, grouped: **Take** or **Opname** (Referentie,
+Bewaard, A/B vergelijken, Take bewerken, Downloaden, Delen met andere band,
+Uit de band halen, Bron …), then **Sessie** (Takes beoordelen, Alles
+afspelen, Bron bewerken, Archiveren, Opname toevoegen, Ook voor aanhang).
+Gone from the phone: the night's header block, *‹ Opnames* and *‹ Sessies*
+(two back links), and the inline Meer row.
+
+**Journeys** (taps from the natural trigger; shares measured by
+`test/e2e/objectpage.mjs` on the demo band):
+
+| Journey | Before 390 | After 390 | 1440 |
+|---|---|---|---|
+| Listen back to the last rehearsal: the session's player (`lid-session`) | session page; from the waveform down to the phone bar 25% of the screen (6% at 360), folded | same taps; 64% (60% at 360), open with play and the position | unchanged |
+| Hear a take (`lid-take`) | take page; waveform to phone bar 28% (12% at 360) | same taps; the waveform right under the header, 78% (75% at 360) | unchanged |
+| A take's song on my werklijst (`lid-take-werklijst`) | take page → ⋯ → Op mijn werklijst: 2 taps | take page → Op mijn werklijst: 1 tap | 1 tap (was 2) |
+| Archive the session, or mark it for aanhang | 1 tap, on the first screen | ⋯ → Archiveren / Ook voor aanhang: 2 taps | unchanged |
+| Back from a take to its session | ‹ Opnames went to the library | ‹ returns to the session it came from | unchanged |
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 

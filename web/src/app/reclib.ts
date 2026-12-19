@@ -845,6 +845,8 @@ export function nightHtml(n: Night, extra = ''): string {
     </div>`;
 }
 /** The night page's takes: grouped by who published them, with their line; hi: the group to highlight (a batch id). */
+/** A night's line for headers: what it holds (takes, recordings, length, who). */
+export const nightMeta = (n: Night) => sessMeta(n.g, n.key);
 export function nightTakesHtml(n: Night, cur: number, hi = 0): string {
   return `<div class="rl-acc rl-nbody" data-key="${esc(n.key)}">${bodyHtml(n.key, cur, n.rows, n.g, false, hi)}</div>`;
 }
