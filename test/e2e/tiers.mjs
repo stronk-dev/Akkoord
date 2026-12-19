@@ -242,7 +242,7 @@ try {
   await VT.go('/liedjes/' + song.id); // Vera reads the song, in front, while Anna lowers her
   await A.ev(`document.querySelector('[data-tier-of="${vid}"] [data-tier="aanhang"]').click()`);
   check(await A.until(`return document.getElementById('toast').textContent.includes('is nu aanhang')`), 'change tier: lowering is immediate');
-  check(await A.until(`return [...document.querySelectorAll('#bLeden .members li')].find(l=>l.textContent.includes('Vera'))?.querySelector('select')?.dataset.value==='aanhang'`), 'change tier: Leden shows the new tier');
+  check(await A.until(`return [...document.querySelectorAll('#bLeden .members li')].find(l=>l.textContent.includes('Vera'))?.querySelector('[data-tier-of]')?.dataset.value==='aanhang'`), 'change tier: Leden shows the new tier');
   check(await VT.until(`return document.body.dataset.tier==='aanhang'`, 15000), 'change tier: Vera\'s open page reloads as aanhang');
   check(await VT.until(`${path}.startsWith('/overleg')`) && !(await VT.ev(`return document.body.innerText.toLowerCase().includes('vlinderkoorts')`)), 'change tier: the lowered member no longer sees the song');
   // Pills: the band page marks invallers and aanhang.

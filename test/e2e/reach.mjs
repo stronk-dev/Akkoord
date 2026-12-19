@@ -119,7 +119,8 @@ async function locate(p, spec, ms = 4000) {
 }
 async function act(p, spec, how, value) {
   return inPage(p, `const e=find(${JSON.stringify(spec)});if(!e)return false;let scrolled=false;
-    if(!inView(e)){e.scrollIntoView({block:'center',inline:'nearest'});scrolled=true}
+    if(!inView(e)){e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});scrolled=true}
+    ${how === 'ctx' ? `if(scrolled)await new Promise(r=>setTimeout(r,250));` : ''}
     ${how === 'type' ? `e.focus();e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));`
     : how === 'ctx' ? `const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));`
     : `e.click();`}

@@ -367,8 +367,8 @@ function ledenPane(me: NonNullable<typeof app.me>) {
         <p class="small">Een uitnodiging is 14 dagen geldig. Elke aanvraag laat een lid toe door het nummer te vergelijken. ${band?.second_lid
           ? 'Aanhang is dan meteen binnen; een invaller of lid wacht nog op het akkoord van een tweede lid (niet jij), hierboven onder Wacht op jullie. In een band met één lid beslis je alleen.'
           : 'Dan is iedereen meteen binnen.'} Je eigen apparaten koppel je onder <a href="/ik/instellingen#apparaten">Ik → Instellingen → Apparaten</a>.</p>
+        <p class="small lntoegang" id="lnToegang">Wie laat iemand toe: <b>${band?.second_lid ? 'Een tweede lid keurt goed' : 'Wie uitnodigt, beslist'}</b> · <a href="/band/instellingen#toegang">Wijzigen</a></p>
       </details>
-      <p class="small lntoegang" id="lnToegang">Wie laat iemand toe: <b>${band?.second_lid ? 'Een tweede lid keurt goed' : 'Wie uitnodigt, beslist'}</b> · <a href="/band/instellingen#toegang">Wijzigen</a></p>
       <div id="bMsg" class="msgbox" role="status" hidden></div></div></div>` : ''}
     <ul class="members">${memberRows(me.id)}</ul></section>
     <section id="links" aria-labelledby="linksH"><h3 id="linksH">${icon('link')} ${lid ? 'Links en zoeken' : 'Iemand zoeken'}</h3>
