@@ -485,10 +485,10 @@ try {
     await p.click('#pLayBar [data-lt=screen]');
     await p.until("return !!document.querySelector('#pages.screen .ak-page .ak-b')");
     await p.click('#pLpScreen [data-ps=screenMargin][data-v=wide]');
-    await p.until("return document.querySelector('#pages.screen .ak-page .ak-b')?.style.left==='36.00px'");
+    await p.until("return parseFloat(document.querySelector('#pages.screen .ak-page .ak-b')?.style.left)===36");
     const scr = await p.ev(`const b=document.querySelector('#pages .ak-page .ak-b');
       return {left:b?.style.left, screen:!!document.querySelector('#pages.screen'), on:document.querySelector('#pLpScreen [data-ps=screenMargin].on')?.dataset.v, dev:JSON.parse(localStorage.getItem('akkoord.settings.device')||'{}').screenMargin, acct:JSON.parse(localStorage.getItem('akkoord.settings')||'{}').screenMargin}`);
-    check(scr && scr.left==='36.00px' && scr.dev==='wide' && scr.acct!=='wide', 'Scherm → Rand gives the sheet room on this device only', scr);
+    check(scr && parseFloat(scr.left)===36 && scr.dev==='wide' && scr.acct!=='wide', 'Scherm → Rand gives the sheet room on this device only', scr);
     await p.click('#pLpScreen [data-ps=screenMargin][data-v=normal]');
     // A set double-sided: the running order, a blank back, then every song on a new sheet.
     const set3 = await post('/api/setlists',{name:'Map',items:[{song:nacht.id},{song:trap.id}]});
