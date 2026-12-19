@@ -57,6 +57,8 @@ export interface Change {
   dropsBars?: boolean;
   /** `after` with the bar marks kept, for a person who leaves that group out. */
   withBars?: string[];
+  /** A tool's change (Gereedschap, song/tools.ts): the label part of its tool ("Gewist: akkoorden", "Getransponeerd +2"). */
+  tool?: string;
 }
 
 /** A chord chart the person brought in: a catalogue chart or a pasted one. */
@@ -189,7 +191,7 @@ function textChanges(src: string, scope: Scope, s: NonNullable<Sources['text']>)
   return { changes, info: { unused } };
 }
 
-const overlaps = (a: Change, b: Change) => a.to > a.from && b.to > b.from ? a.from < b.to && b.from < a.to : a.from === a.to && b.from === b.to && a.from === b.from && a.section === b.section;
+export const overlaps = (a: Change, b: Change) => a.to > a.from && b.to > b.from ? a.from < b.to && b.from < a.to : a.from === a.to && b.from === b.to && a.from === b.from && a.section === b.section;
 
 /** One proposal for the song or the part in `scope`, from the text and the sources the person brought in. */
 export function buildProposal(src: string, scope: Scope = {}, sources: Sources = {}): Proposal {
@@ -278,7 +280,14 @@ export function unsure(c: Change): Map<number, Set<number>> {
 
 /** The label of the revision: what was filled in and where ("Aangevuld: maatstrepen · Intro, Solo · Time: 4/4"). */
 export function proposalLabel(p: Proposal, chosen: ReadonlyMap<string, boolean> = new Map()): string {
-  const on = p.changes.filter(c => taken(c, chosen));
+  const all = p.changes.filter(c => taken(c, chosen));
+  const on = all.filter(c => !c.tool);
+  // A tool's changes name the tool and the parts it worked on ("Gewist: akkoorden · Brug").
+  const tools: string[] = [];
+  for (const t of [...new Set(all.flatMap(c => (c.tool ? [c.tool] : [])))]) {
+    const names = [...new Set(all.filter(c => c.tool === t).map(c => c.where || 'zonder naam'))];
+    tools.push(`${t} · ${names.length > 3 ? `${names.slice(0, 3).join(', ')} +${names.length - 3}` : names.join(', ')}`);
+  }
   const parts: string[] = [];
   const bars = on.filter(c => c.kind === 'bars');
   if (bars.length) {
@@ -298,7 +307,45 @@ export function proposalLabel(p: Proposal, chosen: ReadonlyMap<string, boolean> 
   for (const c of on) if (c.kind === 'field') parts.push(c.after[0].replace(/\r$/, ''));
   const from = [...new Set(on.flatMap(c => (c.source ? [c.source] : [])))];
   if (from.length) parts.push('uit ' + from.join(', '));
-  return parts.length ? `Aangevuld: ${parts.join(' · ')}` : '';
+  return [...(parts.length ? [`Aangevuld: ${parts.join(' · ')}`] : []), ...tools].join(' · ');
+}
+
+/**
+ * The proposal with a tool's changes (Gereedschap): they replace the changes
+ * they overlap, so one spot has one version. The tool's changes are computed
+ * on the same base.
+ */
+export function withTool(p: Proposal, tool: readonly Change[]): Proposal {
+  if (!tool.length) return p;
+  const changes = [...p.changes.filter(c => !tool.some(t => overlaps(t, c) || (t.to > t.from && c.from === c.to && c.from > t.from && c.from < t.to))), ...tool];
+  changes.sort((a, b) => a.from - b.from || (a.from === a.to ? 0 : 1) - (b.from === b.to ? 0 : 1));
+  return { ...p, changes };
+}
+
+/** A proposal of a tool alone (used from the editor without an open proposal). */
+export function toolProposal(base: string, tool: readonly Change[]): Proposal {
+  return {
+    base, changes: [...tool].sort((a, b) => a.from - b.from), kept: [], source: 'count',
+    meter: { beats: 4, unit: 4, conf: 0, given: false } as BarResult['meter'], used: [], later: [], cards: [],
+  };
+}
+
+/**
+ * The row of the base text that a row of the shown text (the base with the
+ * taken changes) came from. A row inside a change maps to that change's first
+ * row.
+ */
+export function baseRow(p: Proposal, chosen: ReadonlyMap<string, boolean>, row: number, edited?: ReadonlyMap<string, string[]>): number {
+  let shift = 0;
+  const order = [...p.changes].sort((a, b) => a.from - b.from || (a.from === a.to ? 0 : 1) - (b.from === b.to ? 0 : 1));
+  for (const c of order) {
+    if (!taken(c, chosen)) continue;
+    const start = c.from + shift, n = written(c, chosen, edited).length;
+    if (row < start) break;
+    if (row < start + n) return c.from;
+    shift += n - (c.to - c.from);
+  }
+  return row - shift;
 }
 
 /** The order Volgende walks: changes not decided yet, Nakijken first, then top to bottom. */

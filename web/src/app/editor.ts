@@ -35,6 +35,8 @@ export interface EditorHooks {
   fromCollectie?(): void;
   /** A section header's "Aanvullen in …": the Aanvullen proposal narrowed to the section at this header row. */
   fillIn?(row: number): void;
+  /** A tool of the Gereedschap is active and a row (or the rows [row, end)) was tapped. */
+  toolTap?(row: number, end?: number): void;
 }
 
 const QUALS = ['', 'm', '7', 'm7', 'maj7', 'sus4', 'sus2', 'add9', '6', 'm6', '9', 'dim', 'aug', '5', '7sus4', 'm7b5'];
@@ -49,6 +51,23 @@ let active = ''; // chord highlighted everywhere (hovered or clicked)
 let pop: HTMLElement | null = null, popKind: '' | 'hover' | 'click' | 'ac' = '';
 let ac: { items: string[]; i: number; moved: boolean; from: number; to: number } | null = null;
 let hoverT = 0, hoverKey = '';
+// Gereedschap (aanvullen tools): while a tool is active a tap names a spot; nothing is dragged or typed.
+let toolOn = false;
+/** Switch the editor to tool taps (a tool of the Gereedschap is active) or back to typing. */
+export function setToolMode(on: boolean) {
+  toolOn = on;
+  if (!ta) return;
+  closePop();
+  ta.classList.toggle('tooling', on);
+  // No keyboard on a phone while a tap only names a spot.
+  if (on) ta.setAttribute('inputmode', 'none'); else ta.removeAttribute('inputmode');
+}
+/** The source rows [from, to) of the editor's selection, or null without one. */
+export function selectedRows(): [number, number] | null {
+  if (!ta || ta.selectionStart === ta.selectionEnd) return null;
+  const v = ta.value, a = v.slice(0, ta.selectionStart).split('\n').length - 1, b = v.slice(0, ta.selectionEnd).split('\n').length;
+  return [a, b];
+}
 
 // ---------- highlight ----------
 // Proberen (docs/UX.md §4b3 (edit model)): the text before a tried change. Changed chords
@@ -406,6 +425,7 @@ function nudge(d: number): boolean {
 }
 /** Drift protection: an edit inside a lyric line under chords moves the chords along. */
 function followInput(e: InputEvent): void {
+  if (toolOn) { e.preventDefault(); return }
   if (!follow || applying || e.isComposing || ta.readOnly) return;
   const type = e.inputType;
   let data = '';
@@ -493,6 +513,7 @@ function grabAt(x: number, y: number): Pick<EdDrag, 'kind' | 'row' | 'tok' | 'co
 }
 
 function dragStart(e: MouseEvent) {
+  if (toolOn) return;
   if (e.button !== 0 || e.detail > 1 || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey || ta.readOnly) return;
   const g = grabAt(e.clientX, e.clientY);
   if (!g) return;
@@ -575,6 +596,7 @@ function dragEnd(e: MouseEvent) {
 
 // Touch: a long press picks a chord, bar or header up; a short tap stays a tap (caret, chord panel).
 function touchStart(e: PointerEvent) {
+  if (toolOn) return;
   if (e.pointerType === 'mouse' || ta.readOnly) return;
   const g = grabAt(e.clientX, e.clientY);
   if (!g) return;
@@ -741,6 +763,12 @@ export function initEditor(h: EditorHooks) {
   ta.addEventListener('scroll', () => { hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft; if (popKind === 'hover') closePop() });
   ta.addEventListener('input', () => { if (popKind !== 'ac') closePop(); highlight(); suggest() });
   ta.addEventListener('keydown', e => {
+    if (toolOn && e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      const sel = selectedRows();
+      if (sel && sel[1] - sel[0] > 1) hooks.toolTap?.(sel[0], sel[1]); else hooks.toolTap?.(ta.value.slice(0, ta.selectionStart).split('\n').length - 1);
+      return;
+    }
     if (ac && pop && popKind === 'ac') {
       const n = ac.items.length;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); ac.i = (ac.i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; ac.moved = true; pop.querySelectorAll('.acl button').forEach((b, i) => b.classList.toggle('on', i === ac!.i)); return }
@@ -775,7 +803,7 @@ export function initEditor(h: EditorHooks) {
   addEventListener('mousemove', dragMove);
   addEventListener('mouseup', dragEnd);
   ta.addEventListener('mousemove', e => {
-    if (e.buttons) return;
+    if (e.buttons || toolOn) return;
     const { row, col } = cellAt(e.clientX, e.clientY), c = chordAt(row, col);
     // A chord is a control: show it (click opens the grip panel, drag moves it). So are bars and headers (drag moves them).
     const b = c || ta.readOnly ? -1 : barAt(row, col), hd = !c && b < 0 && !ta.readOnly && headAt(row, col);
@@ -803,6 +831,13 @@ export function initEditor(h: EditorHooks) {
   });
   ta.addEventListener('mouseleave', () => { clearTimeout(hoverT); ta.classList.remove('on-chord', 'on-bar', 'on-head'); setHot('hover', null); if (popKind === 'hover') closePop() });
   ta.addEventListener('click', e => {
+    if (toolOn) {
+      // A tool names the spot: a drag over lines selects them, a tap takes the row under the finger.
+      const sel = selectedRows();
+      if (sel) hooks.toolTap?.(sel[0], sel[1] - sel[0] > 1 ? sel[1] : undefined);
+      else hooks.toolTap?.(cellAt(e.clientX, e.clientY).row);
+      return;
+    }
     if (dragged || Date.now() < eatUntil) { dragged = false; return }
     if (ta.selectionStart !== ta.selectionEnd) return;
     const { row, col } = cellAt(e.clientX, e.clientY);
