@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-19-overleg-levendiger",
+    "date": "2026-12-19",
+    "title": "Overleg: wie schreef wat, en stemmen vanuit de lijst",
+    "items": [
+      "Alle gesprekken laat per gesprek zien wie het laatst schreef, met gezichtje, de eerste regel, hoe laat en hoeveel nieuwe berichten er zijn. Het nieuwste staat bovenaan.",
+      "Een voorstel heeft in de lijst een balk met hoeveel ja, nee en maakt niet uit, de gezichtjes van wie nog niet stemde en de knoppen om meteen te stemmen.",
+      "Pleinen tonen hoe levendig ze zijn en, als je meedoet, het laatste bericht. Een plein voorstellen zit achter één knop; stille uren en het weekoverzicht staan nu bij Ik → Instellingen → Meldingen."
+    ]
+  },
+  {
     "id": "2026-12-19-bandpagina-gezichten",
     "date": "2026-12-19",
     "title": "Bandpagina met gezichten",

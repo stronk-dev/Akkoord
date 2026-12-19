@@ -93,6 +93,25 @@ try {
   check(bp && bp.name === 'De Wolven' && picRe.test(bp.src), 'other band: a post als band shows the band logo', bp);
   if (process.env.PLEIN_SHOT) await K.shot(process.env.PLEIN_SHOT); // a look at the pictures (optional)
 
+  // ---- the overview as rows with activity (U56 #20): words, never a count;
+  // the last line only for a joined plein; proposing folded; Rust in Instellingen ----
+  await S.send('Page.bringToFront');
+  await S.go('/overleg/pleinen');
+  const rows = await S.until(`const r=id=>{const c=document.querySelector('#plAll .plcard[data-plein="'+id+'"]');return c&&{act:c.querySelector('.plact')?.textContent.trim(),last:c.querySelector('.tklast')?.textContent,text:c.textContent}};const g=r(${gear.id}),u=r(${utrecht.id});return g&&u&&{g,u}`);
+  check(rows && /^Vandaag actief/.test(rows.g.act) && rows.g.last === 'De Wolven: De Wolven zoeken een oefenruimte' && rows.u.act === 'Nog stil' && !/\d+ (leden|berichten|members)/.test(rows.g.text + rows.u.text), 'overview: activity in words, the last line of a joined plein, no counts', rows);
+  check(await S.ev(`const d=document.getElementById('plProposeBox');return !!d&&!d.open&&!!d.querySelector('#plPropose')&&!document.getElementById('plPrefs')&&!!document.querySelector('#plRustLink a[href="/ik/instellingen#plRustH"]')`), 'overview: proposing behind Plein voorstellen, quiet hours moved to Instellingen');
+  if (SHOTS) { for (const [w, h] of [[390, 844], [1440, 900]]) { await S.size(w, h); await sleep(300); await S.shot(`${SHOTS}/u60-pleinen-${w}.png`) } await S.size(1280, 900) }
+  await S.click('#plRustLink a');
+  check(await S.until(`return !!document.querySelector('#ikGroups [data-group=meldingen] [data-row=pleinrust]')`), 'Instellingen: Meldingen has the pleinen row');
+  check(await S.ev(`return document.querySelector('[data-row=pleinrust] .srv')?.textContent.includes('Stil 23:00')`), 'Instellingen: the row says the quiet hours in words', await S.ev(`return document.querySelector('[data-row=pleinrust]')?.textContent`));
+  await S.click('[data-unfold=pleinrust]');
+  await S.until(`return !document.querySelector('#sre-pleinrust').hidden`);
+  await S.ev(`const c=document.querySelector('#plPrefs [name=digest]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await S.until(`return document.querySelector('[data-row=pleinrust] .srv')?.textContent.includes('weekoverzicht')&&(await (await fetch('/api/pleinen')).json()).prefs.digest===true`), 'Instellingen: switching on the weekly overview saves and shows in the row');
+  if (SHOTS) { for (const [w, h] of [[390, 844], [1440, 900]]) { await S.size(w, h); await sleep(300); await S.ev(`document.querySelector('[data-row=pleinrust]').scrollIntoView({block:'center'})`); await S.shot(`${SHOTS}/u60-pleinrust-${w}.png`) } await S.size(1280, 900) }
+  await S.go('/overleg/pleinen');
+  check(await S.until(`return !!document.getElementById('plDigest')`), 'overview: the weekly overview shows once switched on');
+
   // ---- aanhang: only the iedereen plein, and posts there ----
   await A.send('Page.bringToFront');
   const inv = await call(A, 'POST', '/api/invites', { tier: 'aanhang' });

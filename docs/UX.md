@@ -1795,7 +1795,12 @@ to the conversation. They do not notify people who have yet to vote.
 - **Proposals.** Votes exist only for the repertoire. *Voorstel: nieuw liedje*:
   title, artist, optional link, optionally an existing song in *Suggestie*.
   *Voorstel: liedje eruit*: a song. Each is a thread (its discussion) with
-  *Ja / Nee / Maakt niet uit*; the tally shows who voted what (avatars). A vote
+  *Ja / Nee / Maakt niet uit*; the tally shows who voted what (avatars). In
+  the Onderwerpen list (and a song's list) an open proposal's row carries a
+  tally bar with each choice and *Nog niet* in words and counts (never the
+  colour alone), the faces of the lids who have not voted yet ("Nog niet
+  gestemd: Bas, jij"), and for a lid the three vote buttons, so voting needs
+  no extra tap. A vote
   can change until the proposal is closed. *Aangenomen* once ja beats nee even
   if everyone who has not voted says nee; *Verworpen* once ja can no longer beat
   nee (a tie, or nobody for it). Nothing happens by itself: any member applies
@@ -1818,6 +1823,13 @@ to the conversation. They do not notify people who have yet to vote.
   with its channels; *Nieuwe ruimte met een andere band*; the directory moved
   to Scene → Bands). Right: the open conversation or page. Under 700 px the two panes
   alternate with a back button.
+- **Alle gesprekken** (`/overleg/inbox`): every conversation the person may
+  read in one list, newest first, with filters (*Alles, Ongelezen*, then the
+  kinds present) and a search. Each row: the face of who wrote last (an icon
+  when there is none), the title, bold with the unread count when unread (a
+  plein: *Nieuw*, never a number), the short time (*14:05*, *gisteren*, a
+  weekday, a date), the first line of the last message ("Bas: …") and where
+  it lives. A message from someone you blocked shows no line.
 - **A conversation** (everywhere the same: a channel, a thread in the
   inspector, a shared item's discussion) follows the chat conventions below
   (§4f). Messages oldest to newest, grouped per author (same person, same
@@ -4333,13 +4345,18 @@ landing page:
   (`/overleg/pleinen`). Aanhang see the section too, with only the pleinen
   open to aanhang.
 - **The overview** lists pleinen by kind (Regio's, Genres, Instrumenten,
-  Onderwerpen) with who it is for, the owner band and its moderators, and
-  *Meedoen* / *Meegedaan*. It says who you speak as ("Sanne · De Wolven").
-  A lid finds *Een plein voorstellen* (name, kind, region, about, for whom;
-  while it waits, *Bewerken* on the proposal changes any of it):
-  it waits for the admin; a rejection shows the admin's note. *Rust*: quiet
-  hours (from–to) and the weekly *Uit je pleinen* digest, shown at the top
-  of the page when on. No numbers anywhere.
+  Onderwerpen) as rows, joined ones first, then the liveliest: who it is
+  for, how lively it is in words (*Vandaag actief*, *Deze week actief*,
+  *Nog stil*; never a count), for a joined plein *Nieuw* and the last line
+  ("Naam · Band: …", as the digest shows it), the owner band and its
+  moderators, and *Meedoen* / *Meegedaan*. It says who you speak as
+  ("Sanne · De Wolven"). A lid opens *Plein voorstellen* (name, kind,
+  region, about, for whom; while it waits, *Bewerken* on the proposal
+  changes any of it): it waits for the admin; a rejection shows the
+  admin's note. The weekly *Uit je pleinen* digest shows at the top of the
+  page when on. Quiet hours (from–to) and the digest switch live in Ik →
+  Instellingen → Meldingen (*Pleinen: stille uren en weekoverzicht*); the
+  overview links there. No numbers anywhere.
 - **A plein** (`/overleg/plein/{id}`) is an Overleg conversation: the header
   has the title, who it is for, *Meedoen*; for moderators *Langzaam* (slow
   mode) and *Logboek*; for the owner band's lids *Moderatoren* and
