@@ -11,19 +11,56 @@
 import { api, copy, owner, esc, toast, tier, app } from './core.ts';
 import { icon } from './icons.ts';
 import { regionOptions, regionName, loadRegions } from './regions.ts';
+import { avatarColor, initials } from './avatar.ts';
 
 interface Links { spotify?: string; bandcamp?: string; youtube?: string; instagram?: string; website?: string }
 interface PublicPage { on: boolean; slug?: string; bio: boolean; links: boolean; logo: boolean; gigs: boolean; takes: boolean; indexable: boolean }
 interface Page { region: string; genres: string[]; links: Links; public: PublicPage }
 interface Gig { event: number; day: string; part: string; start?: string; place?: string; shared: boolean; public: boolean }
 interface Take { id: number; name: string; subtitle?: string; day: string; pinned: boolean; public: boolean; own_work: boolean }
-interface Doc { page: Page; gigs: Gig[]; takes: Take[]; names: { member: number; name: string }[]; my_name: boolean; public_allowed: boolean; public_refused: string; public_url?: string }
+interface Doc { page: Page; gigs: Gig[]; takes: Take[]; names: { member: number; name: string }[]; my_name: boolean; my_photo: boolean; has_avatar: boolean; public_allowed: boolean; public_refused: string; public_url?: string }
 
 export const LINKS: [keyof Links, string, string][] = [
   ['spotify', 'Spotify', 'https://open.spotify.com/artist/…'], ['bandcamp', 'Bandcamp', 'https://jullieband.bandcamp.com'],
   ['youtube', 'YouTube', 'https://www.youtube.com/@…'], ['instagram', 'Instagram', 'https://www.instagram.com/…'], ['website', 'Website', 'https://…'],
 ];
 const SHOW: [keyof PublicPage, string][] = [['bio', 'Over de band'], ['logo', 'Logo'], ['links', 'Links'], ['gigs', 'Optredens die openbaar zijn (met een .ics)'], ['takes', 'Takes die Openbaar zijn']];
+
+/** A service's line icon (drawn here: Akkoord loads nothing from the service). */
+const LINK_ICON: Record<keyof Links, string> = {
+  spotify: '<circle cx="12" cy="12" r="9"/><path d="M7.5 9.6c3-1 6.6-.7 9.1.8M8 12.7c2.5-.7 5.3-.4 7.4.8M8.6 15.6c2-.5 4.1-.3 5.7.6"/>',
+  bandcamp: '<path d="M3 17.5 8.5 6.5h12.5l-5.5 11Z"/>',
+  youtube: '<rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="m10 9 5 3-5 3Z"/>',
+  instagram: '<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17 7h.01"/>',
+  website: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.7 5.7 3.7 9s-1.2 6.3-3.7 9c-2.5-2.7-3.7-5.7-3.7-9S9.5 5.7 12 3Z"/>',
+};
+
+/** The band's links as pills with the service's icon. */
+export function linkPills(links: Record<string, string | undefined> | undefined, id = '') {
+  const l = LINKS.filter(([k]) => links?.[k]);
+  return l.length ? `<p class="bppills"${id ? ` id="${id}"` : ''}>${l.map(([k, label]) => `<a href="${esc(links![k])}" target="_blank" rel="noopener nofollow" data-kind="${k}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${LINK_ICON[k]}</svg>${esc(label)}</a>`).join('')}</p>` : '';
+}
+
+/** Region and genres as chips. */
+export const factChips = (items: string[], id = '') => items.length ? `<p class="bpchips"${id ? ` id="${id}"` : ''}>${items.map(x => `<span>${esc(x)}</span>`).join('')}</p>` : '';
+
+/** Upcoming gigs as a timeline: a date block, the place and the time. */
+export function gigTimeline(gigs: { day: string; part: string; start?: string; place?: string }[], id = '') {
+  return `<ol class="bptl"${id ? ` id="${id}"` : ''}>${gigs.map(g => {
+    const d = new Date(g.day + 'T12:00');
+    const wd = d.toLocaleDateString('nl-NL', { weekday: 'short' }), mon = d.toLocaleDateString('nl-NL', { month: 'short' }).replace('.', '');
+    return `<li><time datetime="${esc(g.day)}"><small>${esc(wd)}</small><b>${d.getDate()}</b><small>${esc(mon)}</small></time>
+      <span class="grow"><b>${esc(g.place || 'Optreden')}</b><br><span class="small">${esc(day(g.day))} · ${esc(g.start || g.part)}</span></span></li>`;
+  }).join('')}</ol>`;
+}
+
+/** Who plays: members who show their name on the band page, with their picture when they ticked it. */
+export function faceList(names: { member: number; name: string; roles?: string[]; photo?: string }[], id = '') {
+  return names.length ? `<ul class="bpfaces"${id ? ` id="${id}"` : ''}>${names.map(n => `<li data-member="${n.member}">${n.photo
+    ? `<img class="av" src="${esc(n.photo)}" alt="" width="48" height="48" style="--s:48px" decoding="async" draggable="false">`
+    : `<span class="av" aria-hidden="true" style="--s:48px;--av:${avatarColor(n.member)}">${esc(initials(n.name))}</span>`}
+    <span><b>${esc(n.name)}</b>${n.roles?.length ? `<br><span class="small">${esc(n.roles.join(', '))}</span>` : ''}</span></li>`).join('')}</ul>` : '';
+}
 
 let doc: Doc | null = null;
 let pageRead = 0;
@@ -103,7 +140,7 @@ function draw(el: HTMLElement) {
     : `<p class="small" id="bpNoTakes">Nog geen takes op de bandpagina. Kies een gepubliceerde take, of zet er een op vanuit Opnames (het menu van de take).</p>`)
     + (lid ? `<div class="row bptakeadd"><button type="button" class="sm" data-bp="tpick">${icon('plus')} Take kiezen…</button></div>` : '');
   const pub = !d.public_allowed ? `<p class="small" id="bpOff">${icon('lock')} ${d.public_refused === 'plan' ? 'Jullie plan heeft geen openbare bandpagina.' : 'Openbare bandpagina’s staan op deze server uit.'}</p>`
-    : `<label class="check"><input type="checkbox" id="bpOn"${p.public.on ? ' checked' : ''}${lid ? '' : ' disabled'}><span>Openbare bandpagina<span class="small">Voor mensen zonder account, op een eigen adres. Nooit teksten, akkoorden, setlijsten of namen van leden (behalve wie dat zelf aanzet).</span></span></label>
+    : `<label class="check"><input type="checkbox" id="bpOn"${p.public.on ? ' checked' : ''}${lid ? '' : ' disabled'}><span>Openbare bandpagina<span class="small">Voor mensen zonder account, op een eigen adres. Nooit teksten, akkoorden, setlijsten, of namen en foto's van leden (behalve wie dat zelf aanzet bij Wie spelen er).</span></span></label>
       ${p.public.on ? `<div id="bpUrl">${d.public_url ? `<a href="${esc(d.public_url)}" target="_blank" rel="noopener" data-band-link>${icon('eye')} Bandpagina bekijken</a>
         <button type="button" class="sm" data-bp="copy">${icon('copy')} Link kopiëren</button>
         <span class="small">${esc(location.origin + d.public_url)}</span>` : ''}</div>
@@ -122,8 +159,10 @@ function draw(el: HTMLElement) {
     </form>
     <h3>Optredens op de bandpagina</h3>${gigs}
     <h3>Takes op de bandpagina</h3>${takes}
-    <div class="bpPublic"><h3>${icon('globe')} Openbaar</h3>${pub}
-    <label class="check" id="bpMine"><input type="checkbox" id="bpName"${d.my_name ? ' checked' : ''}><span>Mijn naam${app.me ? ` (${esc(app.me.name)})` : ''} op de openbare pagina<span class="small">Alleen jij zet dit aan of uit, met je rollen erbij.</span></span></label></div>`;
+    <h3 id="bpWho">${icon('users')} Wie spelen er</h3>
+    <div id="bpMine"><label class="check"><input type="checkbox" id="bpName"${d.my_name ? ' checked' : ''}><span>Mijn naam${app.me ? ` (${esc(app.me.name)})` : ''} op de bandpagina<span class="small">Bij <i>Wie spelen er</i>, met je rollen: voor andere bands op deze server en op de openbare pagina als die aan staat. Alleen jij zet dit aan of uit.</span></span></label>
+    <label class="check" id="bpPhotoRow"><input type="checkbox" id="bpPhoto"${d.my_name && d.my_photo ? ' checked' : ''}${d.my_name ? '' : ' disabled'}><span>Mijn foto erbij<span class="small">${!d.my_name ? 'Eerst je naam aanzetten.' : d.has_avatar ? 'Je foto uit deze band. Uit: je beginletters.' : 'Je hebt in deze band nog geen foto. <a href="/ik/profiel" id="bpPhotoSet">Foto kiezen of maken</a>; tot dan je beginletters.'}</span></span></label></div>
+    <div class="bpPublic"><h3>${icon('globe')} Openbaar</h3>${pub}</div>`;
 }
 
 async function savePage(patch: Partial<Page> & { public?: PublicPage }) {
@@ -172,9 +211,12 @@ export function initBandPage(el: HTMLElement) {
   el.addEventListener('change', async e => {
     const t = e.target as HTMLInputElement, d = doc;
     if (!d) return;
-    if (t.id === 'bpName') {
-      const r = await api('PUT', '/api/band/page/name', { on: t.checked });
-      if (!r.ok) { t.checked = !t.checked; toast('Lukte niet.') } else toast(t.checked ? 'Je naam staat op de openbare pagina.' : 'Je naam staat er niet meer op.', 3000);
+    if (t.id === 'bpName' || t.id === 'bpPhoto') {
+      const photo = t.id === 'bpPhoto', body = photo ? { on: true, photo: t.checked } : { on: t.checked };
+      const r = await api('PUT', '/api/band/page/name', body);
+      if (!r.ok) { t.checked = !t.checked; toast('Lukte niet.'); return }
+      toast(photo ? (t.checked ? 'Je foto staat bij je naam op de bandpagina.' : 'Je foto staat er niet meer bij.') : t.checked ? 'Je naam staat op de bandpagina.' : 'Je naam en foto staan er niet meer op.', 3000);
+      reload();
       return;
     }
     if (t.id === 'bpOn' || t.dataset.show) {
