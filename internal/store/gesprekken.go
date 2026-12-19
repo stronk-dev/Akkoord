@@ -233,19 +233,19 @@ func (s *Store) openDirect(ctx context.Context, from, to Member, body string) (i
 		at := nowMS()
 		err := s.tx(ctx, func(tx *sql.Tx) error {
 			title := cut(PairLabel(aM)+" & "+PairLabel(bM), 120)
-			res, err := tx.ExecContext(ctx, `INSERT INTO spaces(name, created_by, created_at) VALUES (?,?,?)`, title, from.ID, at)
+			res, err := tx.ExecContext(ctx, `INSERT INTO spaces(name, created_by, created_at) VALUES (?,?,?)`, title, nullable(from.ID), at)
 			if err != nil {
 				return err
 			}
 			sp, _ := res.LastInsertId()
 			res, err = tx.ExecContext(ctx, `INSERT INTO conversations(scope, space_id, kind, title, created_by, created_at, last_at) VALUES ('space', ?, 'channel', ?, ?, ?, ?)`,
-				sp, title, from.ID, at, at)
+				sp, title, nullable(from.ID), at, at)
 			if err != nil {
 				return err
 			}
 			conv, _ = res.LastInsertId()
 			_, err = tx.ExecContext(ctx, `INSERT INTO direct_pairs(space_id, conversation_id, a_account, a_member, a_label, b_account, b_member, b_label, created_at)
-				VALUES (?,?,?,?,?,?,?,?,?)`, sp, conv, a, aM.ID, cut(PairLabel(aM), 80), b, bM.ID, cut(PairLabel(bM), 80), at)
+				VALUES (?,?,?,?,?,?,?,?,?)`, sp, conv, a, nullable(aM.ID), cut(PairLabel(aM), 80), b, nullable(bM.ID), cut(PairLabel(bM), 80), at)
 			return err
 		})
 		if err != nil {

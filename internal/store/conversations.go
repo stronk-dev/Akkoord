@@ -81,7 +81,7 @@ func TierSees(scope, tier string) bool {
 	case ScopePrivate:
 		return Full(tier) || tier == TierAanhang // explicitly added people (never someone still waiting)
 	case ScopePlein:
-		return Full(tier) || tier == TierAanhang // and then the plein's audience (CanSeeConversation)
+		return Full(tier) || tier == TierAanhang || tier == TierHome // and then the plein's audience (CanSeeConversation); thuis: the person, like aanhang
 	case ScopeKanaal:
 		return Full(tier) || tier == TierAanhang || tier == TierOudLid || tier == TierHome // and then the post's audience (posts.go)
 	case ScopeDirect:

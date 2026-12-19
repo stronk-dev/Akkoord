@@ -35,13 +35,16 @@ import (
 ////   - the home (store/home.go): homeRoutes are the account's, not the
 //     band's: the Muzikantkaart, the Prikbord, the person's side of the
 //     invallerlijst and Gesprekken. Lid and invaller reach them as before;
-//     anyone else whose account has a home (a live membership that is not
-//     waiting, in any band) reaches them as the person (store.TierHome, no
+//     anyone else whose account has a home (ever let in: a membership in
+//     any tier but wacht, now or before) reaches them as the person (store.TierHome, no
 //     band: homeMember), so aanhang and a former member keep them. A route
 //     of a conversation or message passes only for the account's own
-//     Gesprek. Someone only waiting gets none of it.
+//     Gesprek or a plein. Someone who only ever waited gets none of it.
+//     The pleinen open to everyone are part of the home (as for aanhang).
 //   - in no band at all (store.TierNone): Ik (bandlessRoutes), and the
-//     person's own Gesprekken (bandlessGesprekRoutes), which need no band.
+//     person's own Gesprekken (bandlessGesprekRoutes), which need no band;
+//     an account ever let in (store.HasHome: accounts.let_in_at) also keeps
+//     the whole home, as the person with no member id (homeMember).
 //
 //	POST /api/band/leave                 aanhang: Niet meer volgen; wacht: Verzoek intrekken → {signed_out}
 
@@ -106,6 +109,9 @@ var personalRoutes = []string{
 var homeRoutes = []string{
 	// The Muzikantkaart (bandpage.go).
 	"GET /api/me/muzikantkaart", "PUT /api/me/muzikantkaart", "GET /api/muzikanten", "GET /api/muzikanten/{id}/photo",
+	// Nummers die ik ken under the card (per account; its overlap rides on the
+	// invaller and prikbord answers the home gives).
+	"GET /api/me/repertoire", "POST /api/me/repertoire", "DELETE /api/me/repertoire/{id}", "DELETE /api/me/repertoire",
 	"GET /api/muzikanten/{id}", // the page per musician (U65): the card, its sample and the bands' posts, as the person
 	// Own recordings on the card (cardrec.go, U71): the person's own, and Zo klinkt het by the card's rule.
 	"GET /api/me/opnames", "POST /api/me/opnames", "PUT /api/me/opnames/{id}", "DELETE /api/me/opnames/{id}",
@@ -133,6 +139,15 @@ var homeRoutes = []string{
 	// A band's channel (posts.go): reading a post as the person. Replying
 	// goes through POST /api/convs/{id}/messages from a band the person is in.
 	"GET /api/posts/{id}",
+	// Contact requests to the person (trust.go): the list and the answer
+	// (a request from a musician's page reaches a card holder in no band).
+	"GET /api/contact", "POST /api/contact/{id}",
+	// Pleinen (pleinen.go): those open to everyone, as the person (store.pleinVisible
+	// and TierSees treat thuis as aanhang); reading and writing go through the
+	// conversation routes above. No proposing, moderating or cards.
+	"GET /api/pleinen", "POST /api/pleinen/{id}/join", "GET /api/pleinen/prefs", "PUT /api/pleinen/prefs", "GET /api/pleinen/digest",
+	"GET /api/pleinen/{id}/messages/{msg}/scat", "GET /api/pleinen/{id}/messages/{msg}/audio",
+	"GET /api/pleinen/{id}/messages/{msg}/avatar",
 }
 
 // aanhangRoutes: what aanhang may call besides personalRoutes. Every one of
@@ -295,15 +310,29 @@ func (s *server) bandlessGesprek(r *http.Request, acct int64) bool {
 // ownGesprek: a route of pattern pat that names a conversation or message
 // passes only for a Gesprek (1-on-1) of account acct; any other pattern passes.
 func (s *server) ownGesprek(r *http.Request, pat string, acct int64) bool {
+	conv, ok := patConv(r, pat, s)
+	return !ok || conv > 0 && s.st.IsDirectOf(r.Context(), conv, acct)
+}
+
+// homeTalk: like ownGesprek, or a plein's conversation (the home's pleinen:
+// the handlers check the plein's audience for tier thuis).
+func (s *server) homeTalk(r *http.Request, pat string, acct int64) bool {
+	conv, ok := patConv(r, pat, s)
+	return !ok || conv > 0 && (s.st.IsDirectOf(r.Context(), conv, acct) || s.st.PleinOfConv(r.Context(), conv) != 0)
+}
+
+// patConv: the conversation a route of pattern pat names (a conversation or
+// a message route), and whether it names one.
+func patConv(r *http.Request, pat string, s *server) (int64, bool) {
 	msg := strings.Contains(pat, "/api/messages/{id}")
 	if !msg && !strings.Contains(pat, "/api/convs/{id}") {
-		return true
+		return 0, false
 	}
 	conv, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if msg {
 		conv = s.st.MessageConv(r.Context(), conv)
 	}
-	return conv > 0 && s.st.IsDirectOf(r.Context(), conv, acct)
+	return conv, true
 }
 
 // bandlessRoutes: what an account in no band may call (it stopped
@@ -327,14 +356,18 @@ var bandlessRoutes = []string{
 	"GET /api/push", "PUT /api/push", "DELETE /api/push", "GET /api/push/devices", "DELETE /api/push/devices/{id}",
 	"GET /api/spotify", "POST /api/spotify/link", "DELETE /api/spotify/link",
 	"GET /api/me/momenten", "PUT /api/me/momenten", "POST /api/problems",
+	// The live channel (live.go): only what is sent to the account itself
+	// (its Gesprekken, notices, bands list); no band, no presence.
+	"GET /api/live",
 }
 
-// homeMember: m's tier refused r; when r is a home route and m's account
-// has a home, the request goes on as the person (TierHome, no band). A
-// conversation or message route passes only for the account's own Gesprek.
+// homeMember: m's tier refused r (or m is in no band); when r is a home
+// route and m's account has a home, the request goes on as the person
+// (TierHome, no band; in no band also no member id). A conversation or
+// message route passes only for the account's own Gesprek or a plein.
 func (s *server) homeMember(r *http.Request, m store.Member) (store.Member, bool) {
 	_, pat := homeGate.Handler(r)
-	if pat == "" || !s.st.HasHome(r.Context(), m.Account) || !s.ownGesprek(r, pat, m.Account) {
+	if pat == "" || !s.st.HasHome(r.Context(), m.Account) || !s.homeTalk(r, pat, m.Account) {
 		return m, false
 	}
 	m.Tier, m.Workspace = store.TierHome, store.Workspace{}

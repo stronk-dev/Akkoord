@@ -1540,13 +1540,22 @@ adds it on purpose. On the allowed routes the data is filtered:
 already on the server keep a home that depends on the account, not on the
 open band's tier: the Muzikantkaart (read and edit), the Muzikanten list,
 the Prikbord as the person (reading, own posts, reactions, saved searches,
-answering interest), the invallerlijst opt-in and asks, and Gesprekken
-(direct pairs only). `homeRoutes` in `internal/server/tiers.go` lists them;
-`auth` lets such a route through for a member whose tier refuses it when the
-account has any live membership other than `wacht` (`store.HasHome`), and
-then runs the handler with tier `thuis` and no band (`homeMember`). A
-conversation or message route additionally needs a direct pair of that
-account. In the home a person speaks as themselves: labels carry no band,
+answering interest), the invallerlijst opt-in and asks, *Nummers die ik ken*,
+contact requests to the person, Gesprekken (direct pairs only) with reactions, and the
+pleinen open to everyone (as for aanhang). `homeRoutes` in
+`internal/server/tiers.go` lists them; `auth` lets such a route through for
+a member whose tier refuses it, and for an account in no band at all, when
+the account was ever let in (`store.HasHome`: `accounts.let_in_at`, set by
+any membership in a tier but `wacht` and never cleared, migration 0130;
+U32 choice 3), and then runs the handler with tier `thuis` and no band
+(`homeMember`; in no band also no member id). A conversation or message
+route additionally needs a direct pair of that account or a plein. A
+person without a band can be asked from the invallerlijst, picked, accepted
+from a prikbord reaction or reached from their card: such a first contact
+opens a Gesprek of the two people only (`pairSide`, `openPairPeople`), the
+person named by their name alone. Reactions are per account
+(`message_reactions.member_id` optional, with the name it was given under);
+a member row that goes leaves the reaction under the person. In the home a person speaks as themselves: labels carry no band,
 no band post or *interest* in a band, no jam call, no *Met onze bands* pair,
 and only lid/invaller bands appear on a card. Newcomers still come only by
 invitation. The Afscheid page links to the home, and an oud-lid's rail shows
@@ -1565,10 +1574,13 @@ home: `SessionMemberBand` answers `ErrNoMembership` (a member with only the
 account and tier `geen`), `auth` lets only `bandlessRoutes` through (who am
 I, sign-in and devices, the recovery code, linking accounts, settings with
 e-mail, notifications and Spotify, Probleem melden, export, deleting the
-account), and the person's own Gesprekken with their counts and the bell
-(`bandlessGesprekRoutes`, §10.10); 403 for the rest; the header has no search, and
-`/api/me` carries no band. The app shows Ik, Overleg with only the
-Gesprekken, and a page that says how to get back: an invite link from a lid, or *Aanhang worden* on a band's
+account), the person's own Gesprekken with their counts and the bell
+(`bandlessGesprekRoutes`, §10.10), and a live stream of what is sent to the
+account itself (no band, no presence); for an account ever let in also the
+whole home above (`/api/me` says `home`); 403 for the rest; the header has no search, and
+`/api/me` carries no band. The app shows Ik, Overleg with the Gesprekken
+(and the pleinen, with a home), Scene and Ik → Muzikantkaart with a home,
+and a page that says how to get back: an invite link from a lid, or *Aanhang worden* on a band's
 public page. An invite or a page request joins the same account. A lid
 removing someone's last membership still signs them out.
 
@@ -2290,8 +2302,8 @@ band, the message says `mine` for its writer from any band, and posting from
 another band still shows "Kees" of the pair. Someone in **no band at all**
 keeps their Gesprekken: the server lets an account without a membership reach
 `GET /api/gesprekken`, the counts, the bell and the conversation and message
-routes of its own Gesprekken (`bandlessGesprekRoutes`, `ownGesprek`); reacting needs a
-band membership (403). A Gesprek ends for the other only when the account is
+routes of its own Gesprekken (`bandlessGesprekRoutes`, `ownGesprek`); reacting
+is for an account ever let in (the home, §10.2), as the person. A Gesprek ends for the other only when the account is
 deleted.
 
 - **Who reads:** exactly the two accounts (`CanSeeConversation`), in every
