@@ -365,12 +365,12 @@ export const JUDGE_CSS = `
 .jline button.sm{max-width:100%;padding:4px 6px;font-size:12px;background:transparent;color:inherit;white-space:normal;gap:5px;border:1px solid var(--line);border-radius:8px;justify-content:flex-start}
 .jline button.sm:hover,.jline button.sm:focus-visible{color:var(--ink);border-color:var(--acc)}
 .jline .avs{display:none}.jline button:is(:hover,:focus-visible) .avs{display:inline-flex}
-.jbarline button.sm{flex:1 1 100%;display:grid;grid-template-columns:repeat(3,auto) 1fr;column-gap:10px;row-gap:4px;align-items:center}
-.jbar{grid-column:1/-1;display:flex;height:6px;border-radius:3px;overflow:hidden;background:var(--line);gap:2px}
+.jbarline button.sm{flex:1 1 100%;display:flex;flex-wrap:wrap;column-gap:10px;row-gap:4px;align-items:center}
+.jbar{flex:1 0 100%;display:flex;height:6px;border-radius:3px;overflow:hidden;background:var(--line);gap:2px}
 .jbar i{display:block;min-width:4px}.jb1{background:#2f9e44}.jb2{background:#d9a400}.jb3{background:#c92a2a}
 .jbarline .jcount::before{content:"";width:8px;height:8px;border-radius:2px;margin-right:2px}
 .jbarline .jc1::before{background:#2f9e44}.jbarline .jc2::before{background:#d9a400}.jbarline .jc3::before{background:#c92a2a}
-.jbarline .avs{display:inline-flex;justify-self:end}
+.jbarline .avs{display:inline-flex;margin-left:auto}
 .jcount{gap:3px;white-space:nowrap;flex-wrap:nowrap;font-size:12px}.jcount b{font-variant-numeric:tabular-nums;color:var(--ink)}
 .jmine{color:var(--acc);font-weight:bold}.jmine svg{width:13px;height:13px}
 .jexcerpt{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
