@@ -456,6 +456,7 @@ internal/store/library.go       recordings recedit recformats recordingdates rec
 internal/server/ffmpeg.go       recordings recedit recformats recnoff photos songrecs workerjobs
 internal/mediaproc/*_test.go    NONE
 internal/mediaproc/**           recordings recedit recformats songrecs photos workerjobs
+internal/wavmeta/**             recordingdates
 internal/server/media.go        photos procview
 internal/server/workjobs.go     workerjobs jobs recordings recnoff
 internal/server/workjobs_test.go NONE

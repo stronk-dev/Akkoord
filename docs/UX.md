@@ -59,7 +59,7 @@ Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid
 `lid-print`, `leider-setbinder`, `inv-chart`, `leider-lesbrief`, `les-songs`, `les-chords`,
 `les-when`. Terugluisteren: `lid-session`, `lid-take`,
 `lid-take-song`, `lid-take-werklijst`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`,
-`lid-lately`, `lid-upload`, `lid-record`, `lid-record-vandaag`.
+`lid-lately`, `lid-upload`, `lid-recorder-marks`, `lid-record`, `lid-record-vandaag`.
 
 **Flows.** *Lid* 2 (songs, recordings), *Invaller* 2–3 (the leerlijst,
 the gig), *Band founder* 3 (the first songs); *Lid publishes a release*
@@ -2328,6 +2328,20 @@ to the conversation. They do not notify people who have yet to vote.
   Progress for upload and analysis side by side; the page asks before closing during an upload;
   a broken-off upload shows "onderbroken". After file selection the client
   verifies every received byte in blocks before sending the remainder.
+- **A field recorder's file (U97a).** The bass player recorded the whole rehearsal on a handheld
+  recorder and pressed MARK between songs and where something went wrong. The next day he
+  uploads the long WAV the usual way (Opnames → *Opname toevoegen* → file → *Uploaden*: 2 taps
+  and the file picker, at 390 and at 1440; nothing new to tap). When the upload completes,
+  the MARK presses are markers on the chapters, exactly where a browser recording's
+  *Markering* presses land: named by the recorder's own label, else *Markering 1, 2…*; a mark
+  in a stretch the analysis skipped gets a chapter of its own, and on a recording that already
+  has chapters they arrive with the proposal. When the file carries a Broadcast WAV start time
+  that fits the night (not a factory date, within two days of the chosen day or the upload),
+  the recording's clock uses it, so photos of the evening land in the right place on the
+  waveform and *Foto's op de tijdlijn* says the start came from the recording device; a reset
+  clock or a DAW export keeps the file's time. Nothing else changes on screen, and the
+  recording stays in the uploader's own round until shared (DESIGN §9, *Recorder markers and
+  start*).
 - **Eigen ronde, Meekijken, Hele bron delen.** A new upload or browser recording is only yours
   ("Eigen ronde" badge, a note above the editor saying who sees it): edit it in peace.
   *Meekijken* lets named bandmates view and edit it. Under *Meer*, *Hele bron delen*

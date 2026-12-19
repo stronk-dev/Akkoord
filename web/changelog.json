@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-19-recorder-markeringen",
+    "date": "2026-12-19",
+    "title": "Markeringen van je recorder komen mee",
+    "items": [
+      "Upload je een WAV van een recorder waarop je MARK hebt ingedrukt, dan staan die momenten meteen als markeringen op de opname, met de naam die de recorder eraan gaf of als Markering 1, 2 en verder.",
+      "Schrijft de recorder zijn eigen starttijd in het bestand, dan begint de opname op die tijd, zodat foto's van de avond op de goede plek staan. Een verkeerd gezette klok wordt genegeerd."
+    ]
+  },
+  {
     "id": "2026-12-19-blad-papier",
     "date": "2026-12-19",
     "title": "Opmaak: scherm en papier op één plek, ook voor je map",
