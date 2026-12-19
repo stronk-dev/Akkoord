@@ -171,14 +171,20 @@ func (f *fakeSpotify) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fakeJSON(w, 429, map[string]any{"error": map[string]any{"status": 429, "message": "API rate limit exceeded"}})
 		return
 	}
+	// Spotify's February 2026 change removed these for development-mode
+	// apps: they answer as unknown before any user-list check.
+	if fakeSpotifyRemoved(r.URL.Path) {
+		fakeJSON(w, 404, map[string]any{"error": map[string]any{"status": 404, "message": "Service not found"}})
+		return
+	}
 	if f.notRegistered {
 		fakeJSON(w, 403, map[string]any{"error": map[string]any{"status": 403, "message": "Check settings on developer.spotify.com/dashboard, the user may not be registered."}})
 		return
 	}
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	switch {
-	case r.Method == "GET" && r.URL.Path == "/v1/markets":
-		fakeJSON(w, 200, map[string]any{"markets": []string{"NL"}})
+	case r.Method == "GET" && len(parts) == 3 && parts[0] == "v1" && parts[1] == "tracks":
+		fakeJSON(w, 200, map[string]any{"id": parts[2], "type": "track", "uri": "spotify:track:" + parts[2]})
 	case strings.HasPrefix(r.URL.Path, "/v1/me/player"):
 		f.playerAPI(w, r, body)
 	case r.Method == "GET" && r.URL.Path == "/v1/me/playlists":
@@ -231,6 +237,21 @@ func (f *fakeSpotify) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		fakeJSON(w, 404, map[string]any{"error": map[string]any{"status": 404, "message": "Service not found"}})
 	}
+}
+
+// fakeSpotifyRemoved lists Web API calls Spotify removed in February 2026
+// that Akkoord once used or might reach for: the market list, multi-id
+// catalogue reads, other users' profiles and playlists, and the old
+// playlist track routes (now /items, and POST /v1/me/playlists).
+func fakeSpotifyRemoved(path string) bool {
+	switch {
+	case path == "/v1/markets", path == "/v1/tracks", path == "/v1/albums", path == "/v1/artists",
+		strings.HasPrefix(path, "/v1/users/"), strings.HasPrefix(path, "/v1/browse/"):
+		return true
+	case strings.HasPrefix(path, "/v1/playlists/") && strings.HasSuffix(path, "/tracks"):
+		return true
+	}
+	return false
 }
 
 func (f *fakeSpotify) token(w http.ResponseWriter, r *http.Request) {
