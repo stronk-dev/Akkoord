@@ -288,10 +288,10 @@
    "takes c1+4 r9+1 strip"
   ],
   "1440": [
-   "gigs c1+6 r1+4 xl",
-   "crew c7+6 r1+1 strip",
-   "chat c7+6 r2+2 l",
-   "takes c7+6 r4+1 strip"
+   "gigs c1+6 r1+3 l",
+   "crew c7+6 r1+2 l",
+   "chat c7+6 r3+2 l",
+   "takes c1+6 r4+1 strip"
   ],
   "widgets": [
    {
@@ -338,8 +338,8 @@
    "join c7+6 r1+2 l",
    "dm c7+6 r3+2 l",
    "afscheid c7+6 r5+1 strip",
-   "card c1+6 r4+2 l",
-   "quick c1+12 r6+1 strip"
+   "card c1+6 r4+1 strip",
+   "quick c1+6 r5+1 strip"
   ],
   "widgets": [
    {

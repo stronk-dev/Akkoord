@@ -68,15 +68,20 @@ const RSVP: [string, string][] = [['ja', 'Ja, ik kom'], ['nee', 'Nee']];
 const noKey = (id: number) => 'akkoord.rsvp.nee.' + id;
 
 /** The Straks tile: the next commitment large, two more on small lines. */
+/** Daarna: what comes after as real rows, a date block, the kind with its time, then the day, band and place. */
+function nextRows(items: { day: string; href: string; title: string; sub: string[] }[]): string {
+  if (!items.length) return '';
+  const row = (e: typeof items[number]) => {
+    const d = new Date(e.day + 'T12:00'), wd = date.formatToParts(d).find(p => p.type === 'weekday')?.value.replace('.', '') ?? '';
+    return `<li><a class="tnrow" href="${esc(e.href)}" data-band-link><span class="tnday" aria-hidden="true"><small>${esc(wd.toUpperCase())}</small><b>${d.getDate()}</b></span>
+      <span class="rt"><b>${esc(e.title)}</b><small>${esc([dayText(e.day), ...e.sub].filter(Boolean).join(' · '))}</small></span></a></li>`;
+  };
+  return `<ul class="tnext" aria-label="Daarna"><li class="tnh" aria-hidden="true">Daarna</li>${items.map(row).join('')}</ul>`;
+}
+
 function straks(next: Commitment[]): Tile {
   const [first, ...rest] = next;
   if (!first) return { id: 'tStraks', title: 'Straks', lines: [] };
-  // Daarna: real rows, a date block, the kind with its time, the band and place.
-  const sub = (e: Commitment) => {
-    const d = new Date(e.day + 'T12:00'), wd = date.formatToParts(d).find(p => p.type === 'weekday')?.value.replace('.', '') ?? '';
-    return `<li><a class="tnrow" href="${esc(commitmentPath(e))}" data-band-link><span class="tnday" aria-hidden="true"><small>${esc(wd.toUpperCase())}</small><b>${d.getDate()}</b></span>
-      <span class="rt"><b>${esc(cap(commitmentLabel(e)) + (e.start ? ' ' + e.start : ''))}</b><small>${esc([dayText(e.day), e.band, e.place].filter(Boolean).join(' · '))}</small></span></a></li>`;
-  };
   const rehearsal = first.slug === band() && !first.source && first.kind === 'repetitie' && full();
   return {
     id: 'tStraks', title: 'Straks', wide: true, accent: true, band: true,
@@ -84,7 +89,7 @@ function straks(next: Commitment[]): Tile {
     lines: [[commitmentLabel(first), first.place, first.band].filter(Boolean).join(' · ')],
     href: commitmentPath(first),
     extra: (rehearsal ? `<a class="btn sm" href="/repetitie/${first.id}">Repetitie voorbereiden</a>` : '') +
-      (rest.length ? `<ul class="tnext" aria-label="Daarna"><li class="tnh" aria-hidden="true">Daarna</li>${rest.slice(0, 2).map(sub).join('')}</ul>` : ''),
+      nextRows(rest.slice(0, 2).map(e => ({ day: e.day, href: commitmentPath(e), title: cap(commitmentLabel(e)) + (e.start ? ' ' + e.start : ''), sub: [e.band, e.place ?? ''] }))),
     more: { href: '/ik/agenda', label: 'Hele agenda' },
   };
 }
@@ -199,8 +204,8 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
       return T({
         id: 'tGigs', title: 'Optredens', band: true,
         value: dayText(g.day) + (g.start ? ' · ' + g.start : ''),
-        lines: [[g.place, g.songs ? g.songs + (g.songs === 1 ? ' liedje' : ' liedjes') : '', s.bands.length > 1 ? g.band : ''].filter(Boolean).join(' · '),
-          ...more.slice(0, 2).map(x => 'Daarna: ' + date.format(new Date(x.day + 'T12:00')) + (x.place ? ' · ' + x.place : ''))],
+        lines: [[g.place, g.songs ? g.songs + (g.songs === 1 ? ' liedje' : ' liedjes') : '', s.bands.length > 1 ? g.band : ''].filter(Boolean).join(' · ')],
+        extra: nextRows(more.slice(0, 2).map(x => ({ day: x.day, href: `/b/${x.slug}/agenda?event=${x.id}&dag=${x.day}`, title: 'Optreden' + (x.start ? ' ' + x.start : ''), sub: [s.bands.length > 1 ? x.band : '', x.place ?? ''] }))),
         href: `/b/${g.slug}/agenda?event=${g.id}&dag=${g.day}`,
         more: { href: `/b/${g.slug}/agenda`, label: 'Alle optredens' },
         back: more[0] ? { q: 'Daarna', v: date.format(new Date(more[0].day + 'T12:00')) + (more[0].place ? ' · ' + more[0].place : '') } : undefined,
@@ -267,7 +272,10 @@ export function tiled(ws: Widget[], s: Start): string {
   // A list tells the tiling how many rows and band headings it shows, so it gets the room it fills.
   const n = (w: Widget): TileIn['n'] => { const r = w.fill === 'rows' && Array.isArray(w.data?.rows) ? w.data.rows as Todo[] : null; if (!r) return undefined;
     const g = new Set(r.map(t => t.group)).size; return { rows: Math.min(8, r.length), groups: g > 1 ? g : 0 } };
-  const ins: TileIn[] = ws.map(w => ({ id: w.id, u: w.u, b: w.b, d: w.d, fill: w.fill ?? '', quick: w.id === 'quick', n: n(w) }));
+  // Straks and Optredens: a headline, a line and a link (about 150 px), plus the Daarna rows.
+  const px = (w: Widget) => w.id === 'straks' ? 150 + (((w.data?.next ?? []) as unknown[]).length > 1 ? 35 + 62 * Math.min(2, (w.data!.next as unknown[]).length - 1) : 0)
+    : w.id === 'gigs' && !w.fill ? 150 + (((w.data?.gigs ?? []) as unknown[]).length > 1 ? 35 + 62 * Math.min(2, (w.data!.gigs as unknown[]).length - 1) : 0) : undefined;
+  const ins: TileIn[] = ws.map(w => ({ id: w.id, u: w.u, b: w.b, d: w.d, fill: w.fill ?? '', quick: w.id === 'quick', n: n(w), px: px(w) }));
   const desk = new Map(layout(ins, 'desk').map(p => [p.id, p])), phone = new Map(layout(ins, 'phone').map(p => [p.id, p]));
   const master = order(ins.filter(w => !w.quick))[0]?.id;
   const area = (p?: Place) => p ? `${p.c}/span ${p.cs}` : 'auto';
