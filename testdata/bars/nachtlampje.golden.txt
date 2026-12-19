@@ -1,0 +1,52 @@
+source analysis · meter 4/4 (geschat 0.75)
+--- text
+Title: Nachtlampje
+Artist: De Testband
+Tempo: 92
+Order: Intro, Couplet, Refrein, Solo, Refrein, Outro
+
+[Intro]
+E7 | Am7 | Dmaj7 | Am7 | E7sus4 |
+
+[Couplet]
+Am7              Dmaj7
+de straat is leeg, de lamp is aan
+Am7              E7
+ik wacht hier tot de bus weer gaat
+| E7 |
+
+[Refrein]
+F                G
+nachtlampje, nachtlampje
+Am7              E7
+brand maar door tot morgenvroeg
+| F | G |
+
+[Solo]
+| Am7 | Dmaj7 | Am7 | E7sus4 | % |
+
+[Outro]
+| Am7 . . F | E7 | Am7 |
+
+--- edits
+rows 6-6 chords Waarschijnlijk · weinig houvast voor tel 1
+  0:3 @1.00 Waarschijnlijk 0.53 weinig houvast voor tel 1
+  0:9 @3.61 Waarschijnlijk 0.53 weinig houvast voor tel 1
+  0:17 @6.22 Waarschijnlijk 0.53 weinig houvast voor tel 1
+  0:23 @8.83 Waarschijnlijk 0.53 weinig houvast voor tel 1
+rows 13-13 chords Nakijken (niet aangevinkt) · hier lijkt een maat korter of langer
+  0:0 @21.87 Nakijken 0.32 hier lijkt een maat korter of langer
+rows 20-20 chords Zeker · akkoordwissel op tel 1
+  0:0 @33.61 Zeker 0.80 akkoordwissel op tel 1
+  0:4 @36.22 Zeker 0.80 akkoordwissel op tel 1
+rows 23-23 chords Waarschijnlijk · uit de analyse
+  0:0 @38.83 Zeker 0.83 akkoordwissel op tel 1
+  0:6 @41.43 Zeker 0.83 akkoordwissel op tel 1
+  0:14 @44.04 Zeker 0.83 akkoordwissel op tel 1
+  0:20 @46.65 Zeker 0.83 akkoordwissel op tel 1
+  0:29 @49.26 Waarschijnlijk 0.72 uit de analyse
+rows 26-26 chords Waarschijnlijk · weinig houvast voor tel 1
+  0:0 @65.72 Waarschijnlijk 0.62 weinig houvast voor tel 1
+  0:12 @68.02 Waarschijnlijk 0.62 weinig houvast voor tel 1
+  0:17 @70.33 Waarschijnlijk 0.62 weinig houvast voor tel 1
+--- notes

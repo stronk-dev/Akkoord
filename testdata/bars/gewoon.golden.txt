@@ -1,0 +1,31 @@
+source count · meter 4/4 (geschat 0.00)
+--- text
+Tempo: 92
+
+[Intro]
+| Am7 | Dmaj7 | Am7 | E7sus4 |
+
+[Couplet 1]
+Am7               Dmaj7
+De stoep is warm, de lucht is grijs
+   Am7             E7sus4
+ik tel de druppels op de ruit
+
+[Solo]
+| Am7 | Dmaj7 | Am7 | E7sus4 | Am7 | Dmaj7 | E7sus4 |
+
+--- edits
+rows 3-3 chords Nakijken (niet aangevinkt) · zonder tijden geteld
+  0:0 Nakijken 0.30 zonder tijden geteld
+  0:6 Nakijken 0.30 zonder tijden geteld
+  0:14 Nakijken 0.30 zonder tijden geteld
+  0:20 Nakijken 0.30 zonder tijden geteld
+rows 12-12 chords Nakijken (niet aangevinkt) · zonder tijden geteld
+  0:0 Nakijken 0.30 zonder tijden geteld
+  0:6 Nakijken 0.30 zonder tijden geteld
+  0:14 Nakijken 0.30 zonder tijden geteld
+  0:20 Nakijken 0.30 zonder tijden geteld
+  0:29 Nakijken 0.30 zonder tijden geteld
+  0:35 Nakijken 0.30 zonder tijden geteld
+  0:43 Nakijken 0.30 zonder tijden geteld
+--- notes
