@@ -75,8 +75,7 @@ akkoord-mascot{display:inline-block;width:64px}
 .emptyl{display:grid;justify-items:center;gap:6px;padding:24px 8px;text-align:center;color:var(--mut);font-size:14px}
 .emptyl akkoord-mascot,.empty akkoord-mascot{width:76px}
 .smp{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;border-radius:20px;padding:0 7px;background:color-mix(in srgb,var(--sup) 18%,var(--card));color:var(--ink);vertical-align:middle;white-space:nowrap;line-height:1.6}
-.emptyl .row{justify-content:center;gap:6px}
-.emptyl :is([data-smp],[data-empty]){margin-top:6px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-weight:600}
+.emptyl [data-smp]{margin-top:6px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-weight:600}
 #sLinks a.kar,#dkSrc a.kar{display:inline-flex;align-items:center;gap:4px;min-height:26px}#dkSrc a.kar{color:var(--acc);text-decoration:none;font-weight:600;font-size:13px;padding:0 6px}
 .smp-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 6px;margin:0;border-top:1px solid var(--line)}.smp-row .smp{margin:0}
 .empty p{margin:6px 0 0}
@@ -595,22 +594,7 @@ textarea#src[readonly]{caret-color:transparent}
 .edtools #edFollow[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .edtools #edFill[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 #edFill .fbadge{min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#d9a400;color:#1a1300;font-size:11px;font-weight:700;line-height:17px;text-align:center}#edFill .fbadge[hidden]{display:none}
-#textPane.filling .edwrap,#textPane.filling #edWarn,#textPane.filling #edTools>:not(#edFill,#toolPal){display:none}
-.toolpal{display:inline-flex;align-items:center;gap:2px;padding-left:6px;margin-left:2px;border-left:1px solid var(--line)}
-.toolpal .tph{display:inline-flex;align-items:center;gap:4px;color:var(--mut);font-size:12px;padding:0 4px}.toolpal .tph .ic{width:16px;height:16px;color:#a67d00}.toolpal .tpn{display:none}
-.toolpal button{min-width:34px;justify-content:center}.toolpal .tpl,.toolopt .tpl{display:none}
-.toolpal button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.toolopt{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid var(--line);background:color-mix(in srgb,#d9a400 9%,var(--bg));font-size:13px}.toolopt[hidden]{display:none}
-.toolopt .toh{display:inline-flex;gap:5px;align-items:center}.toolopt .toh .ic{width:16px;height:16px;color:#a67d00}.toolopt .sp{flex:1}.toolopt .tohint{color:var(--mut)}
-.toolopt button{min-height:32px;display:inline-flex;align-items:center;gap:4px}.toolopt .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.toolopt .tps b{min-width:2.6em;text-align:center;display:inline-block}.toolopt .tomsg{flex-basis:100%;margin:0;color:light-dark(#7a5a00,#f0c64a)}.toolopt .tomsg:empty{display:none}
-textarea#src.tooling{cursor:crosshair;caret-color:transparent}
-#vSongs.tooling #pages .ak-b>div,#vSongs.tooling .fillpane [data-row]:not(.fch){cursor:crosshair}
-#vSongs.tooling #pages .ak-b>div:hover,#vSongs.tooling .fillpane pre[data-row]:hover{background:color-mix(in srgb,#d9a400 16%,transparent);border-radius:3px}
-.tooldock{order:10;border-top:1px solid var(--line);background:var(--bg)}.tooldock .toolopt{border-bottom:1px solid var(--line)}
-.tooldock .toolpal{display:flex;border-left:0;margin:0;padding:4px 6px;gap:4px}.tooldock .toolpal button{flex:1;min-height:44px}.tooldock .toolpal button .ic{width:20px;height:20px}
-.fillpane .fch.ftool{box-shadow:inset 3px 0 0 var(--sup,#7a5cff)}.fillpane .ftl{display:inline-flex;gap:3px;align-items:center;font-size:11.5px;font-weight:700;color:var(--sup,#7a5cff)}.fillpane .ftl .ic{width:13px;height:13px}
-.fillpane .fgone{margin:2px 0 0;display:flex;gap:4px;align-items:center;color:var(--mut)}.fillpane .fgone .ic{width:14px;height:14px}
+#textPane.filling .edwrap,#textPane.filling #edWarn,#textPane.filling #edTools>:not(#edFill){display:none}
 .fillpane{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;font-size:13.5px}
 .fillpane .fhd{position:sticky;top:0;z-index:2;background:var(--bg);padding:8px 12px 6px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
 .fillpane .fttl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.fillpane .fttl .ic{width:18px;height:18px;color:#a67d00}.fillpane .fttl .sp,.fillpane .fnav .sp,.fillpane .fbar .sp{flex:1}
@@ -779,7 +763,7 @@ textarea#src:focus-visible{outline:none}
 /* ---- planner ---- */
 #vPlan{overflow:auto;width:100%}
 .plwrap{padding:14px 18px 40px;max-width:1200px;width:100%;margin-inline:auto;box-sizing:border-box}
-.plhead{display:grid;gap:8px;margin-bottom:10px}.plhead .agseg{margin:0}
+.plhead{display:grid;gap:8px;margin-bottom:10px}
 .plnav h2{text-transform:capitalize;margin-right:8px}
 .plnav button{display:inline-flex;align-items:center;gap:4px}
 .plroles{display:grid;gap:6px}.plroles .row{gap:6px}.plk{width:86px;flex:none;cursor:help}
@@ -952,8 +936,8 @@ textarea#src:focus-visible{outline:none}
 #gName{font-family:Archivo,sans-serif;font-weight:700;font-size:18px;width:min(300px,100%)}
 
 /* ---- band ---- */
-[data-nav="band"],[data-nav="planner"],[data-nav="opnames"],[data-nav="overleg"],[data-nav="agenda"]{position:relative}
-#requestBadge,#planBadge,#recBadge,#gigBadge{position:absolute;text-align:center;top:3px;right:6px;border-radius:20px;min-width:20px;line-height:20px;background:var(--acc);color:white}
+[data-nav="band"],[data-nav="planner"],[data-nav="opnames"],[data-nav="overleg"]{position:relative}
+#requestBadge,#planBadge,#recBadge{position:absolute;text-align:center;top:3px;right:6px;border-radius:20px;min-width:20px;line-height:20px;background:var(--acc);color:white}
 #bBand,#ikAccount,#inbT{overflow-wrap:anywhere}
 #bBand p,#ikAccount p,#ikProfile p,#ikSettings p{margin:0}
 #codeForm input{flex:1;min-width:130px}
@@ -1581,35 +1565,15 @@ body[data-tier=oud-lid] nav.rail a:is([data-nav=overleg],[data-nav=scene]){displ
 body[data-tier=geen] nav.rail a[data-nav=overleg]{display:flex}
 body:is([data-tier=aanhang],[data-tier=oud-lid],[data-tier=geen]) nav.rail a[data-nav=vandaag]{display:flex}
 body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) #railMore{display:none!important}
-/* The bottom bar on a phone (U85, UX §3), arranged around the band's loop.
-   lid and invaller: Vandaag, Liedjes, Oefenen, Agenda (Planner and Setlijsten), Overleg, then Meer
-   (Opnames, Sessies, Scene, Band). aanhang: Vandaag, Agenda, Opnames, Overleg, Scene, without Meer.
-   Ik is the avatar; Grepen is reached from the song and Oefenen. The desktop rail keeps every tab. */
+/* The bottom bar on a phone (U50, UX §4ae): four tabs per tier by daily use, then Meer.
+   lid: Vandaag, Liedjes, Planner, Overleg. invaller: Vandaag, Liedjes, Oefenen, Planner.
+   aanhang: Vandaag, Overleg, Agenda, Opnames. The desktop rail keeps every tab. */
 @media(max-width:700px){
-  body:is([data-tier=lid],[data-tier=invaller],[data-tier=aanhang]) nav.rail a:is([data-nav=setlijsten],[data-nav=grepen],[data-nav=planner],[data-nav=oefenen],[data-nav=sessies],[data-nav=opnames],[data-nav=overleg],[data-nav=scene],[data-nav=bemiddeling],[data-nav=band],[data-nav=ik]){display:none}
-  body:is([data-tier=lid],[data-tier=invaller]) nav.rail a:is([data-nav=oefenen],[data-nav=agenda],[data-nav=overleg]){display:flex}
-  body:is([data-tier=lid],[data-tier=invaller]) nav.rail [data-nav=overleg]{order:1}body:is([data-tier=lid],[data-tier=invaller]) #railMore{order:2}
-  body[data-tier=aanhang] nav.rail a:is([data-nav=agenda],[data-nav=opnames],[data-nav=overleg],[data-nav=scene]){display:flex}
-  body[data-tier=aanhang] nav.rail [data-nav=agenda]{order:1}body[data-tier=aanhang] nav.rail [data-nav=opnames]{order:2}body[data-tier=aanhang] nav.rail [data-nav=overleg]{order:3}body[data-tier=aanhang] nav.rail [data-nav=scene]{order:4}
-  body[data-tier=aanhang] #railMore{display:none}
+  body:is([data-tier=lid],[data-tier=invaller],[data-tier=aanhang]) nav.rail a:is([data-nav=setlijsten],[data-nav=grepen],[data-nav=oefenen],[data-nav=sessies],[data-nav=opnames],[data-nav=overleg],[data-nav=scene],[data-nav=bemiddeling],[data-nav=band],[data-nav=ik]){display:none}
+  body[data-tier=lid] nav.rail a[data-nav=overleg],body[data-tier=invaller] nav.rail a[data-nav=oefenen],body[data-tier=aanhang] nav.rail a:is([data-nav=overleg],[data-nav=opnames]){display:flex}
+  body[data-tier=aanhang] nav.rail [data-nav=overleg]{order:1}body[data-tier=aanhang] nav.rail [data-nav=agenda]{order:2}body[data-tier=aanhang] nav.rail [data-nav=opnames]{order:3}body[data-tier=aanhang] #railMore{order:4}
   nav.rail a[data-nav=oefenen]{position:relative}
 }
-/* Agenda (U85): Komend, Maand and Setlijsten as one place; the strip shows on a phone, and on /agenda. */
-.agseg{display:none;gap:2px;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--bg);margin:0 0 10px}
-.agseg a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:9px;color:var(--mut);text-decoration:none;font-weight:600;font-size:14px}
-.agseg a[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
-body:is([data-tier=lid],[data-tier=invaller]) #vAgenda .agseg{display:flex}
-@media(max-width:700px){body:is([data-tier=lid],[data-tier=invaller]) .agseg{display:flex}#vSets .slist .agseg{margin:0}}
-#vAgenda h2{margin:4px 0 6px}
-#agAsks{display:flex;align-items:center;gap:6px;margin:0 0 10px}
-.agrow{display:grid;gap:8px}
-.agrow .agwhen{color:inherit;text-decoration:none;display:grid;gap:2px}
-.agrow .agset{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:10px;background:var(--bg);color:inherit;text-decoration:none;font-weight:600;justify-self:start;max-width:100%}
-.agrow .agset span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.agrow .agset svg{width:18px;height:18px;flex:none}
-.agask{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.agask b{margin-right:auto}
-.agask button{min-height:44px;padding:0 12px}
 #learnBadge{display:none}
 @media(max-width:700px){body[data-tier=invaller] #learnBadge:not([hidden]){display:block;position:absolute;text-align:center;top:3px;right:6px;border-radius:20px;min-width:20px;line-height:20px;background:var(--acc);color:white}}
 body[data-tier]:not([data-tier=lid]) .lidonly{display:none!important}

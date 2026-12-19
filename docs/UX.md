@@ -48,18 +48,18 @@ musician (2.7); low-tech members (2.23) through print and offline.
 
 **Measured by.** Kiezen: `lid-vote`, `lid-topic`, `lid-songs-state`,
 `drummer-status`. Uitzoeken: `lid-addsong`, `lid-editsong`, `lid-tab-new`,
-`lid-chordsize`, `lid-kant`, `lid-aanvullen`, `lid-aanvullen-tool`,
+`lid-chordsize`, `lid-kant`, `lid-aanvullen`,
 `lid-aanvullen-bron`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
 `lid-history`, `lid-transpose`. Oefenen: `lid-practise`, `lid-playalong`,
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`. Klaar: `lid-songstatus`, `lid-song-facts`.
-Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`,
+Spelen: `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`,
 `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-stage`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `inv-chart`, `leider-lesbrief`, `les-songs`, `les-chords`,
 `les-when`. Terugluisteren: `lid-session`, `lid-take`,
-`lid-take-song`, `lid-take-werklijst`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`,
-`lid-lately`, `lid-upload`, `lid-record`, `lid-record-vandaag`.
+`lid-take-song`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`,
+`lid-lately`, `lid-upload`, `lid-record`.
 
 **Flows.** *Lid* 2 (songs, recordings), *Invaller* 2–3 (the leerlijst,
 the gig), *Band founder* 3 (the first songs); *Lid publishes a release*
@@ -73,9 +73,6 @@ starts from a take here (step 6) and goes on in domain 4.
 - **What a member sees first follows their part in the loop**: a drummer
   needs the setlist, the tempo and the takes before grips and tunings. Nothing
   is removed; the rest folds behind one Meer in its group.
-- **A take leads back to step 3.** A take of a song carries *Op mijn
-  werklijst* as a visible action: the song goes on the member's own werklijst
-  in Oefenen (see [Object pages on a phone](#4aj-object-pages-on-a-phone-u90-built-19-dec-2026)).
 - **Tools serve a step.** Grepen and the drill are tools of steps 2 and 3,
   reached from the song and from Oefenen. So are the tuner, Meetikken,
   Samen (one member leads the screen at a rehearsal) and the Lesbrief.
@@ -140,7 +137,7 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 | 6. Ingrijpen | Hide a message, slow mode, the plein log; Melden to the admin. | The plein's menu; *Melden* on any message |
 
 **Measured by.** `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-topic`,
-`lid-vote`, `lid-first`, `lid-missed`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `mod-plein`,
+`lid-vote`, `lid-first`, `lid-missed`, `lid-inbox`, `lid-dm`, `lid-search`, `mod-plein`,
 `mod-slow`, `mod-rust`.
 
 **Flows.** *Lid* 2–3 (Overleg, proposals, Bandafspraken, Melden),
@@ -287,7 +284,7 @@ member (2.23), the non-Dutch speaker (2.24), next of kin (2.25).
 | 6. Hulp | What is new, a problem for the admin, the house rules. | Avatar menu → *Wat is nieuw*, *Probleem melden*; Over Akkoord |
 
 **Measured by.** `new-first`, `new-roles`, `new-recovery`, `new-next`,
-`new-install`, `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`,
+`new-install`, `new-start`, `new-invite-landing`, `new-invite-planner`,
 `new-invite-learn`, `new-invite-set`, `vis-login`, `lid-me`, `lid-recovery`,
 `lid-passkey`, `lid-otherdevice`, `lid-photo`, `lid-theme`, `lid-offline`,
 `lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-spotify-playlist`, `lid-notify`, `lid-push`,
@@ -344,7 +341,6 @@ map replaces).
 | Grepen | 1.2, 1.3 (a tool) |
 | Oefenen | 1.3; 2.3 (the invaller's leerlijst) |
 | Planner | 1.3, 1.5; 2.4, 2.5; 6.3 |
-| Agenda (lid, invaller; the phone bar) | 1.5; 2.4: *Komend*, then the Planner (*Maand*) and Setlijsten |
 | Sessies | 1.6 |
 | Opnames | 1.6; 4.2, 4.3 |
 | Overleg | 3.1–3.6; 1.1 |
@@ -369,16 +365,11 @@ map replaces).
 **Places that serve no step.** Measured on master 8151f6fd (U76) unless
 noted.
 - **Grepen as a rail destination.** The loop reaches grips from the song
-  and from Oefenen; a rail item of its own serves no step. Off the phone
-  bar and Meer since U85; the desktop rail keeps it for now.
+  and from Oefenen; a rail item of its own serves no step.
 - **Planner header *Statistiek* and *Agenda koppelen*.** Step 2.7 and 5.5
-  have their homes; these buttons served no planner step. Removed in U80:
-  the band-wide agenda link stays under the legend's *Uitleg*, next to a
-  link to Ik → Agenda.
-- **Vandaag *Snel* → *Beschikbaarheid* and *Oefenen*.** Each repeated a
-  rail or bar item. Since U83 Snel hides any button that only opens a place
-  the navigation in view (phone bar or rail) or another tile already links
-  to; actions such as *Opnemen* stay.
+  have their homes; these buttons serve no planner step.
+- **Vandaag *Snel* → *Beschikbaarheid* and *Oefenen*.** Each repeats a
+  rail or bar item.
 - **A founder's empty start page** offers *Beheerder worden* (7.1, for the first account
   on a fresh server) and *Opnemen* before anything of steps 2.2 or 1.1.
 - **Band → Statistiek and Kroniek** answer a question but end no cycle;
@@ -390,11 +381,8 @@ noted.
 - 1.6 *Record a rehearsal*: Vandaag *Opnemen*, Opnames *Opname toevoegen*,
   Sessies *Sessie vastleggen* (D2).
 - 2.4 *Answer availability*: Planner and Vandaag *Beschikbaarheid* (D4).
-  Since U83 *Beschikbaarheid* shows only while the bar has no Planner or
-  Agenda (which holds the Planner as its Maand tab), and
-  Straks marks a proposal that waits for you: "voorstel · jij nog niet".
-- 2.7 *How did the band do*: Band → Statistiek and the Planner header (D6; the header button went in U80).
-- 5.5 *Subscribe to my calendar*: Ik → Agenda and the Planner header (D7; the header button went in U80).
+- 2.7 *How did the band do*: Band → Statistiek and the Planner header (D6).
+- 5.5 *Subscribe to my calendar*: Ik → Agenda and the Planner header (D7).
 - 1.2 *Meespelen* and *Bezetting*: the song header and Liedacties (D8, D9).
 - 2.9 *Leave the band*: Ik → Instellingen → *Ingrijpend* is the home; it
   still lives in the menu of your own Leden row (`lid-leave`,
@@ -665,26 +653,12 @@ and also browsable on its own.
   reviewed set across devices for this membership. Vandaag is redesigned in
   §4ad (U40b): now and next for you across all your bands, tailored per role,
   and `/` becomes the start page for everyone signed in (no opt-in). Explicit links always win. On phones the bottom
-  bar follows the band's loop (U85, band leader's decision, 19 Dec 2026;
-  it replaced U50's bar by daily use). A lid, the leader and an invaller get
-  Vandaag, Liedjes, Oefenen (an invaller's with the count of leerlijst songs
-  to go), **Agenda** and Overleg, then Meer with Terugluisteren (Opnames,
-  Sessies), Scene and Band. Aanhang get Vandaag, Agenda, Opnames, Overleg and
-  Scene, without Meer. **Ik is the avatar** on every tier (its name row opens
-  Ik → Overzicht); **Grepen** is a tool of steps 2 and 3, reached from the
-  song and from Oefenen (*Grepen* next to *Stemmen*), not from the bar or
-  Meer. Meer gets a dot when a tab inside it has something new.
-  **Agenda** is one place with two views and no routes of its own besides
-  `/agenda`: *Komend* (`/agenda`, the first screen) answers "what's next and
-  its set": each rehearsal and gig of the coming months with its setlist one
-  tap away and, while it waits for your answer, *Kom je?* with Kan ·
-  Misschien · Kan niet in place; *Maand* is the Planner (`/planner`) and
-  *Setlijsten* the list of sets (`/setlijsten`). A strip on top of all three
-  switches between them on a phone, and the Agenda tab is lit on each.
-  Aanhang keep their own Agenda (gigs with the setlist's titles).
-  **Badges count only what needs you**, never changes since your last
-  visit: Planner (rail) and Agenda (phone) count the day parts in the coming
-  30 days that still need your answer (`GET /api/planner/open`). Overleg opens in the channel
+  bar has four tabs per tier, chosen by daily use, then Meer with the rest
+  (U50): a lid Vandaag, Liedjes, Planner and Overleg; an invaller Vandaag,
+  Liedjes, Oefenen (with the count of leerlijst songs to go) and Planner;
+  aanhang Vandaag, Overleg, Agenda and Opnames (Meer: Scene, Ik). Meer gets
+  a dot when a tab inside it has something new. Setlijsten is two taps away
+  under Meer, or through the gig in Straks on Vandaag. Overleg opens in the channel
   with unread messages, else the one used last; its back button shows the
   channel list (`/overleg/kanalen`). The desktop rail keeps every tab.
   Overleg includes the band's own talk and spaces with other bands (§4n).
@@ -694,9 +668,7 @@ and also browsable on its own.
   the bottom of the rail after a thin divider, with your own small picture as its
   icon (a ring in the accent colour when lit) and the label *Ik*. It opens `/ik`
   and is lit on every `/ik/*` route. On a phone it is the last row of *Meer*,
-  after a separator, with the same picture (Meer is lit on Ik). Since U85 a
-  phone reaches Ik through the avatar only: the name row of its menu opens
-  `/ik`. Signed out it
+  after a separator, with the same picture (Meer is lit on Ik). Signed out it
   shows a person icon and points at Ik → Instellingen (this device). The slim
   rails (aanhang, waiting, oud-lid) keep Ik; for waiting and oud-lid it is the only
   item and sits at the top.
@@ -1027,7 +999,7 @@ and also browsable on its own.
   revision id, gig transpose/capo, setlist name), so later edits never rewrite
   history. `/api/played`; logic in `app/playlog.ts`, UI in `app/played.ts`.
 
-**Statistiek** (`/band/statistiek`, from Band; no rail item; the Planner header button went in U80)
+**Statistiek** (`/band/statistiek`, from Band and the Planner header; no rail item)
 - Akkoord-jaar card with the mascot (gigs, rehearsals, songs, places, most
   played) and three quiet milestones (eerste optreden, 10 optredens, 50 liedjes).
 - Gigs per month (inline SVG, one hue, labeled axes, tooltip per bar, table
@@ -1097,14 +1069,6 @@ link to the shared space.
   list has one row per day part ("do 24 dec, avond: Noor kan, Finn kan
   niet"), four on a phone and eight at a desk; an event card's recent
   changes show the latest two on a phone (U51).
-- **First visit and a quiet header** (U80). The change list starts on the
-  second visit: a first visit has no "since your last visit", so it shows
-  neither the list nor highlighted cells. Above the grid: the month, its
-  arrows and *Vandaag*, *Nog jouw antwoord* when something asks, and
-  *Rollen en rooster* folded at every width. *Statistiek* lives in Band and
-  the agenda subscription in Ik → Agenda; the band-wide agenda link sits
-  under *Uitleg*. Grid hints name right-click only with a mouse; on touch
-  they say "tik nog eens".
 - **Decide first** (U51). For whoever may move it (a lid, or the invaller
   who planned it), each *Voorstel* or *Optie* of the day opens the day
   inspector as a decision: what and when, the answers in words ("4 kunnen ·
@@ -1346,7 +1310,7 @@ The model and its server rules are in DESIGN §10.2. In the app:
   no cards), Scene (the scene agenda and its event pages only: no tabs, no
   prikbord or directories, which the server keeps for lids and invallers),
   **Agenda** (`/agenda`: upcoming and past gigs with the setlist's
-  song titles; no count since U85, as nothing there needs a fan), Opnames (only takes marked *Voor
+  song titles, a badge for new gigs), Opnames (only takes marked *Voor
   aanhang*; no uploading, no Mijn bronnen) and Ik (no roles, no offline
   download). Any other link (a song, setlist, the planner) lands on Overleg
   or Agenda, never on an error page.
@@ -4968,16 +4932,7 @@ ribbon**, so "when" is always answered.
   one-row strip. At 390 quiet tiles are half-width squares, always in
   pairs; an odd one becomes a strip.
 - **Snel** is a row of buttons; on a phone it follows the urgent tiles and
-  *Opnemen* comes first. It holds actions only: a button that opens a place
-  the bar, the rail or another tile already shows is hidden (U83).
-- **One owner per event (U83).** The ribbon owns the coming days (14 at
-  1440, 7 on a phone); Straks owns the next event with its actions. Straks's
-  *Daarna* rows list only events the ribbon does not show at that width.
-- **Empty pages name the first step (U83).** No search, filters or view
-  switches over nothing: an empty Liedjes shows *+ Liedje*, *Importeren* and
-  (lid) *Voorbeeldliedjes toevoegen*; an empty Opnames only *Opname
-  toevoegen* and one line on how to start; an empty Setlijsten says what a
-  setlist is for.
+  *Opnemen* comes first.
 
 **Allocation.** Weight `w = U × (1.4 − 0.1·b)` with `U` = 8 (Nu), 4
 (Binnenkort), 2 (Wacht op je), 1 (Rustig) and `b` the base priority. Each
@@ -5454,81 +5409,6 @@ tap did nothing, and a long press showed only the grip and practice items.
 
 **A comment after the header** (`[Refrein] fuzz aan`) is a separate, smaller
 thing: a word or two after the name in quieter type, typed in the text.
-
-## 4aj. Object pages on a phone (U90, built 19 Dec 2026)
-
-**Decision (band leader, 19 Dec 2026).** On an object page (a song, a
-setlist, a session, a take) the phone drops the global top bar for a back
-button, and the header collapses on scroll. The phone bar stays. From 701 px
-wide nothing changes: the top bar, the page's own header and its links stay.
-
-**One mechanism for every object page** (`web/src/app/objectpage.ts`):
-
-- `objectHead(host, { back, backLabel, title, sub, more, moreLabel })`
-  mounts or refreshes a compact header as the first child of `host`, which
-  sits at the top of the page's scroll area. Cheap to call on every redraw.
-  - **Back** (‹, 44 px) returns to where you came from when the previous
-    history entry is the app's own (core.ts stamps every entry it pushes);
-    opened from outside (a link, a notice, a reload) it goes to `back`, the
-    parent page (`backLabel` names it in the tooltip).
-  - **Title** on one line, **sub** (the meta line) under it.
-  - **⋯** (44 px) calls `more()` and opens its items as a bottom sheet
-    (core.ts `menu(…, { sheet: true })`, `CtxItem` headings for groups).
-    Without `more` there is no ⋯.
-- **The header is the flag.** While the active view holds an `.objhead`, CSS
-  hides `header.top` at 700 px and below (`body:has(.view.active .objhead)`).
-  Leaving the view, or redrawing it without a header (a list, a form), gives
-  the top bar back without bookkeeping.
-- **Collapse.** The header is sticky; once its scroll area scrolls past 24 px
-  it gets `.min` and keeps only its title row. Back at the top the meta line
-  returns.
-- `proxyItem(el)` turns one of the page's own controls into a sheet item (its
-  label, icon and pressed state; tapping it taps the control). A page hides
-  its secondary controls on a phone and lists them through `more`, so every
-  action keeps one implementation.
-- `dropObjectHead(host)` removes the header when a host stays but stops being
-  an object page.
-- The page's own CSS hides what the header replaces on a phone (its title
-  block, back links) and sets the header's offset (`top`, negative margins)
-  to its scroll area's padding.
-
-Built for the session and the take (U90). The song page (U86) and the
-setlist (U89) use the same call.
-
-**Session and take on a phone.** From top to bottom:
-
-1. The object header. A session: the date and kind (*do 17 dec 2026 ·
-   Repetitie*), with part, setlist and what it holds under it; back to
-   Sessies (Opnames for a night without an appointment, and for aanhang).
-   A take: its name (*Zomerregen*), with *Take · do 10 dec 2026 · Optreden*;
-   back to its session.
-2. The session's tabs (Repetitie or Afspraak, Opnames, Afronden), the only
-   control row, and on Opnames the folded Afronden line.
-3. **The player**, open: the waveform with its chapter lanes, play and the
-   transport, the position, then the chapters. Its bar (*Hele opname · 1:20 ·
-   4 hoofdstukken*) folds it to one line with play and the chapter waveform.
-   A take shows no bar: its name is the header.
-4. Under the transport of a take: **Op mijn werklijst** (step 6 back to
-   step 3) and Favoriet. The source recording keeps its primary Bewerken.
-5. The takes, then the night's photos and videos.
-
-The ⋯ sheet holds the rest, grouped: **Take** or **Opname** (Referentie,
-Bewaard, A/B vergelijken, Take bewerken, Downloaden, Delen met andere band,
-Uit de band halen, Bron …), then **Sessie** (Takes beoordelen, Alles
-afspelen, Bron bewerken, Archiveren, Opname toevoegen, Ook voor aanhang).
-Gone from the phone: the night's header block, *‹ Opnames* and *‹ Sessies*
-(two back links), and the inline Meer row.
-
-**Journeys** (taps from the natural trigger; shares measured by
-`test/e2e/objectpage.mjs` on the demo band):
-
-| Journey | Before 390 | After 390 | 1440 |
-|---|---|---|---|
-| Listen back to the last rehearsal: the session's player (`lid-session`) | session page; from the waveform down to the phone bar 25% of the screen (6% at 360), folded | same taps; 64% (60% at 360), open with play and the position | unchanged |
-| Hear a take (`lid-take`) | take page; waveform to phone bar 28% (12% at 360) | same taps; the waveform right under the header, 78% (75% at 360) | unchanged |
-| A take's song on my werklijst (`lid-take-werklijst`) | take page → ⋯ → Op mijn werklijst: 2 taps | take page → Op mijn werklijst: 1 tap | 1 tap (was 2) |
-| Archive the session, or mark it for aanhang | 1 tap, on the first screen | ⋯ → Archiveren / Ook voor aanhang: 2 taps | unchanged |
-| Back from a take to its session | ‹ Opnames went to the library | ‹ returns to the session it came from | unchanged |
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 
