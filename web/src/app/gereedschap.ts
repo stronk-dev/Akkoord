@@ -67,13 +67,26 @@ export function initTools(host: ToolHost): ToolsCtl {
   dock.id = 'toolDock';
   dock.className = 'tooldock';
 
+  // On a short phone screen the dock would leave too little room to type: it folds
+  // behind one brush button in the toolbar (CSS), and opens while a tool is on.
+  const unfold = document.createElement('button');
+  unfold.type = 'button';
+  unfold.id = 'toolUnfold';
+  unfold.className = 'sm';
+  unfold.setAttribute('aria-expanded', 'false');
+  unfold.setAttribute('aria-label', 'Gereedschap');
+  unfold.dataset.tip = 'Gereedschap: één plek op het blad verbeteren';
+  unfold.innerHTML = icon('brush');
+  unfold.addEventListener('mousedown', e => e.preventDefault());
+  unfold.addEventListener('click', () => { const open = !dock.classList.contains('open'); dock.classList.toggle('open', open); unfold.setAttribute('aria-expanded', String(open)); if (!open) pick(null, true) });
+
   // At a desk the palette sits next to the Aanvullen icon and the options line under the toolbar; on a phone both dock at the bottom.
   const phone = matchMedia(PHONE);
   function place() {
     const bar = document.getElementById('edTools'), fill = document.getElementById('edFill'), pane = document.getElementById('textPane');
     if (!bar || !pane) return;
-    if (phone.matches) { pane.append(dock); dock.append(opt, pal) }
-    else { (fill ?? bar.lastElementChild)?.after(pal); bar.after(opt); dock.remove() }
+    if (phone.matches) { pane.append(dock); dock.append(opt, pal); (fill ?? bar.lastElementChild)?.after(unfold) }
+    else { (fill ?? bar.lastElementChild)?.after(pal); bar.after(opt); dock.remove(); unfold.remove() }
   }
   phone.addEventListener('change', place);
   place();
@@ -94,8 +107,9 @@ export function initTools(host: ToolHost): ToolsCtl {
       `<p class="small tomsg" role="status" id="toolMsg">${esc(msg)}</p>`;
   }
 
-  function pick(t: ToolId | null) {
+  function pick(t: ToolId | null, keepFold = false) {
     tool = t === tool ? null : t;
+    if (tool && !keepFold) { dock.classList.add('open'); unfold.setAttribute('aria-expanded', 'true') }
     msg = '';
     // body.tooling: a header tap names the tool's spot, so the section panel (secbar.ts) stays shut.
     document.body.classList.toggle('tooling', !!tool);
