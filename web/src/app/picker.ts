@@ -2,11 +2,12 @@
 // grip grid (families), detail (big diagram, notes, embellishments) and the fret editor.
 
 import { NOTES, QUAL, IVN, ivName, rootOf, sufOf } from '../music/theory.ts';
-import { tuningOf, blankGrip, stringNames, instById } from '../music/instrument.ts';
+import { tuningOf, blankGrip, stringNames, instById, instOf } from '../music/instrument.ts';
 import { grips, slashGrips, chartGrip, norm, FAM } from '../music/grips.ts';
 import { dia } from '../music/diagram.ts';
 import { embell, nameSet, pcsOf } from '../music/embellish.ts';
-import { esc, look, settings, setSetting } from './core.ts';
+import { esc, look, settings, setSetting, toast } from './core.ts';
+import { icon } from './icons.ts';
 import type { Grip } from '../song/resolve.ts';
 
 export const cpGrip = (g: Grip): Grip => ({ n: g.n, b: g.b, f: g.f.slice(), g: g.g.slice(), ...(g.s ? { s: g.s } : {}), ...(g.i ? { i: g.i } : {}) });
@@ -59,14 +60,37 @@ function notesHtml(c: Grip): string {
 }
 
 /**
+ * How the Versieringen list behaves. In the library (Grepen) a tick only
+ * previews a versiering on the big diagram. In a song (`song`) a tick
+ * suggests it for this chord in the song: it is written in the song's text
+ * (DESIGN §4) and drawn as a blue ring wherever the chord's diagram shows.
+ */
+export interface DetailOpts {
+  song?: {
+    /** Keys ("s/f") of the versieringen this song suggests for the chord. */
+    saved: () => Set<string>;
+    /** Suggested notes ("B3") that do not fit the grip shown. */
+    stale: () => string[];
+    /** '' when this member may change the band's text, else why not (Dutch). */
+    lock: () => string;
+    toggle: (n: { s: number; f: number }) => void;
+  };
+  /** The labelled action of a row: "Als greep gebruiken" (song), "Openen als eigen greep" (library). */
+  open?: { label: string; hint: string };
+}
+
+// The list stays open across redraws once a member opened it.
+let ornOpen = false;
+
+/**
  * Detail: big diagram, notes and embellishments for one grip.
- * onOpen(grip) is called when an embellishment is opened as a grip of its own.
+ * onOpen(grip) is called with the embellished grip when a row's action is used.
  */
 export class Detail {
   el: HTMLElement; g: Grip; emb: any[] = []; pin = new Set<number>(); hov = -1; all = false;
-  onOpen: (g: Grip) => void;
-  constructor(el: HTMLElement, g: Grip, onOpen: (g: Grip) => void) {
-    this.el = el; this.g = g; this.onOpen = onOpen;
+  onOpen: (g: Grip) => void; o: DetailOpts;
+  constructor(el: HTMLElement, g: Grip, onOpen: (g: Grip) => void, o: DetailOpts = {}) {
+    this.el = el; this.g = g; this.onOpen = onOpen; this.o = o;
     el.addEventListener('click', e => {
       const t = e.target as HTMLElement;
       const u = t.closest<HTMLElement>('[data-ou]');
@@ -76,13 +100,22 @@ export class Detail {
         c.n = nameSet(rootOf(this.g.n), pcsOf(c.f)) || `${this.g.n}(add${String(o.iv).replace(/^b(?=\d)|^#/, '')})`;
         norm(c); this.onOpen(c); return;
       }
+      const rm = t.closest<HTMLElement>('[data-ornrm]');
+      if (rm && this.o.song) { const [s, f] = rm.dataset.ornrm!.split('/').map(Number); this.o.song.toggle({ s, f }); return }
       const p = t.closest<HTMLElement>('[data-o]');
       if (p) {
-        const i = +p.dataset.o!; this.pin.has(i) ? this.pin.delete(i) : this.pin.add(i);
+        const i = +p.dataset.o!;
+        if (this.inSong()) {
+          const why = this.o.song!.lock();
+          if (why) { toast(why, 5000); return }
+          this.o.song!.toggle({ s: this.emb[i].s, f: this.emb[i].f }); return;
+        }
+        this.pin.has(i) ? this.pin.delete(i) : this.pin.add(i);
         this.draw(); this.el.querySelector<HTMLElement>(`[data-o="${i}"]`)?.focus({ preventScroll: true }); return;
       }
       if (t.closest('[data-ornall]')) { this.all = !this.all; this.draw() }
     });
+    el.addEventListener('toggle', e => { const d = e.target as HTMLDetailsElement; if (d.matches?.('details.orn')) ornOpen = d.open }, true);
     el.addEventListener('focusin', e => {
       const row = (e.target as HTMLElement).closest<HTMLElement>('[data-o]');
       this.hov = row ? +row.dataset.o! : -1; this.drawDia();
@@ -97,19 +130,33 @@ export class Detail {
     });
     this.set(g);
   }
+  /** Ticks write to the song: a song panel on a guitar grip (the text's grip table is guitar). */
+  inSong() { return !!this.o.song && instOf(this.g) === 'guitar' && this.g.f.length === 6 }
+  on(i: number) { return this.inSong() ? this.o.song!.saved().has(`${this.emb[i].s}/${this.emb[i].f}`) : this.pin.has(i) }
   set(g: Grip) { this.g = g; this.emb = embell(g); this.pin.clear(); this.hov = -1; this.draw() }
-  ghosts() { return this.emb.filter((_, i) => this.all || this.pin.has(i) || this.hov === i) }
+  ghosts() { return this.emb.filter((_, i) => this.all || this.on(i) || this.hov === i) }
   drawDia() { const d = this.el.querySelector('.bigdia'); if (d) d.innerHTML = dia(this.g, { ...look(), title: false, ghost: this.ghosts() }) }
   draw() {
+    const song = this.inSong(), lock = song ? this.o.song!.lock() : '', open = this.o.open ?? { label: 'Openen als eigen greep', hint: 'Opent de greep met deze noot erbij als een greep op zich.' };
+    const n = this.emb.filter((_, i) => this.on(i)).length, stale = song ? this.o.song!.stale() : [];
+    const intro = song
+      ? (lock ? `Voorgesteld in dit liedje staat aangevinkt. ${esc(lock)}`
+        : 'Vink een versiering aan om hem voor te stellen bij dit akkoord in dit liedje. De greep blijft; de extra noot staat als blauwe ring op het blad, het podium en papier.')
+      : this.o.song ? 'Aanvinken laat hem alleen hier op het diagram zien: versieringen voorstellen in een liedje kan voor gitaar.'
+      : 'Aanvinken laat hem op het diagram hierboven zien (alleen bekijken).';
     this.el.innerHTML = `<div class="bigdia"></div><div class="nts">${notesHtml(this.g)}</div>` +
-      (this.emb.length ? `<details class="orn"><summary>Versieringen <span class="small">(${this.emb.length})</span></summary>
-        <button class="sm${this.all ? ' on' : ''}" data-ornall aria-pressed="${this.all}">Alles op diagram</button>
-        <div class="ornl">${this.emb.map((e, i) => `<div class="oi${this.pin.has(i) ? ' pin' : ''}"><button type="button" style="text-align:left;white-space:normal;flex:1" data-o="${i}" aria-pressed="${this.pin.has(i)}"><b>${esc(e.lab)}</b><span class="small">${esc(e.txt)}</span></button><button class="sm" data-ou="${i}" title="Als eigen greep openen">↗</button></div>`).join('')}</div>
-        <p class="small">Blauwe ring = extra noot via hammer-on of pull-off.</p></details>` : '');
-    const d = this.el.querySelector('details'); if (d && (this.pin.size || this.all)) d.open = true;
+      (this.emb.length || stale.length ? `<details class="orn"><summary>Versieringen <span class="small">(${this.emb.length}${song && n ? ` · ${n} voorgesteld` : ''})</span></summary>
+        <p class="small">${intro}</p>
+        <button class="sm${this.all ? ' on' : ''}" data-ornall aria-pressed="${this.all}" title="Laat alle versieringen op het diagram hierboven zien. Alleen bekijken: er wordt niets opgeslagen.">Alles op diagram <span class="small">(alleen bekijken)</span></button>
+        <div class="ornl">${this.emb.map((e, i) => { const on = this.on(i); return `<div class="oi${on ? ' pin' : ''}"><button type="button" style="text-align:left;white-space:normal;flex:1" data-o="${i}" aria-pressed="${on}"${song && lock ? ' aria-disabled="true"' : ''}><b>${on ? icon('check') + ' ' : ''}${esc(e.lab)}</b>${song && on ? ' <span class="small" style="color:var(--sup)">voorgesteld in dit liedje</span>' : ''}<span class="small">${esc(e.txt)}</span></button>` +
+          (song && lock ? '' : `<button class="sm" data-ou="${i}" title="${esc(open.hint)}">${esc(open.label)}</button>`) + `</div>` }).join('')}</div>` +
+        (stale.length ? `<p class="small">Voorgesteld, maar past niet bij deze greep: ${stale.map(x => `<b>${esc(x)}</b>`).join(', ')}.${lock ? '' : ` ${stale.map(x => `<button class="sm" data-ornrm="${esc(staleKey(x))}">${esc(x)} weghalen</button>`).join(' ')}`}</p>` : '') +
+        `<p class="small">Blauwe ring = versiering: een extra noot via hammer-on of pull-off.${song && !lock ? ` ${esc(open.hint)}` : ''}</p></details>` : '');
+    const d = this.el.querySelector('details'); if (d && (ornOpen || n || this.all || stale.length)) d.open = true;
     this.drawDia();
   }
 }
+const staleKey = (tok: string) => `${['E', 'A', 'D', 'G', 'B', 'e'].indexOf(tok[0])}/${tok.slice(1)}`;
 
 const FN: [number, string, string][] = [[0, '–', 'geen'], [1, '1', 'wijsvinger'], [2, '2', 'middelvinger'], [3, '3', 'ringvinger'], [4, '4', 'pink'], [5, 'Duim', 'duim']];
 

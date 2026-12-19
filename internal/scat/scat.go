@@ -218,6 +218,9 @@ func metadata(lines []string) []string {
 			grips = append(grips, g[1]+"  "+strings.TrimSpace(g[2]))
 			continue
 		}
+		if o := reOrn.FindStringSubmatch(l); o != nil && isChord(o[1]) { // suggested versieringen: band text, dropped
+			continue
+		}
 		if kv := reKV.FindStringSubmatch(l); kv != nil && !strings.EqualFold(kv[1], "http") && !strings.EqualFold(kv[1], "https") {
 			name := strings.Join(strings.Fields(strings.ToLower(kv[1])), " ")
 			if k, ok := alias[name]; ok {

@@ -30,7 +30,7 @@ func LyricLines(src string) []string {
 			continue
 		}
 		head = false
-		if reHeader.MatchString(t) || reBareHeader.MatchString(t) || tabs[i] != 0 || reGrip.MatchString(t) ||
+		if reHeader.MatchString(t) || reBareHeader.MatchString(t) || tabs[i] != 0 || reGrip.MatchString(t) || reOrn.MatchString(t) ||
 			reNote.MatchString(t) || reRule.MatchString(t) || reURL.MatchString(t) || reLabel.MatchString(t) || isChordLine(t) {
 			continue
 		}

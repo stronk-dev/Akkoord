@@ -13,6 +13,7 @@ import { instrument, instOf } from '../music/instrument.ts';
 import { grips, slashGrips, firstGrip, norm, finger } from '../music/grips.ts';
 import { tokenize, bareToken } from './chord.ts';
 import type { Song, Section } from './parse.ts';
+import { songOrn, type Orn } from './versiering.ts';
 
 // dropped: library grips only, never saved: the chord tones a simplified grip leaves out (Dutch names).
 // nobass: a guitar slash chord whose bass note no playable shape puts lowest (the written note). Never saved either.
@@ -95,20 +96,26 @@ export function sectionChords(s: Section): string[] {
   return out;
 }
 
-export interface StripItem extends Resolved { section: string | null }
+/** ghost: the song's versieringen for this chord that fit its grip (blue rings on the diagram). */
+export interface StripItem extends Resolved { section: string | null; ghost?: Orn[] }
+
+export const withOrn = (song: Song, i: StripItem): StripItem => {
+  const fit = songOrn(song, i.sym, i.grip).fit;
+  return fit.length ? { ...i, ghost: fit } : i;
+};
 
 /**
  * The chord strip: every chord once, song-wide; plus an extra entry for each
  * section that overrides it.
  */
 export function chordStrip(song: Song, sheet: Grip[]): StripItem[] {
-  const out: StripItem[] = song.chords.map(sym => ({ ...resolve(sym, null, sheet, song), section: null }));
+  const out: StripItem[] = song.chords.map(sym => withOrn(song, { ...resolve(sym, null, sheet, song), section: null }));
   for (const sec of song.sections) {
     if (!sec.name) continue;
     for (const sym of sectionChords(sec)) {
       const r = resolve(sym, sec.name, sheet, song);
       if (r.source === 'section' && !out.some(o => o.sym === sym && o.section === sec.name))
-        out.push({ ...r, section: sec.name });
+        out.push(withOrn(song, { ...r, section: sec.name }));
     }
   }
   return out;

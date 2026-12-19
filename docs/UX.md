@@ -50,7 +50,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `drummer-status`. Uitzoeken: `lid-addsong`, `lid-editsong`, `lid-tab-new`,
 `lid-chordsize`, `lid-kant`, `lid-section`, `lid-aanvullen`, `lid-aanvullen-tool`,
 `lid-aanvullen-bron`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
-`lid-history`, `lid-transpose`. Oefenen: `lid-practise`, `lid-playalong`,
+`lid-history`, `lid-transpose`, `lid-versiering`. Oefenen: `lid-practise`, `lid-playalong`,
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`. Klaar: `lid-songstatus`, `lid-song-facts`.

@@ -5,6 +5,9 @@ import type { StripItem } from './resolve.ts';
 export interface DiaLook { lefty: boolean; lab: string }
 
 const RATIO = 182 / 148; // dia() viewBox with title
+/** The legend under a strip whose diagrams carry a suggested versiering. */
+export const ORN_LEGEND = 'Blauwe ring = versiering (hammer-on/pull-off)';
+const SUP = '#1f45c7';
 
 /**
  * Strip HTML sized for a sheet: diagrams `w` wide (frame units) in rows within `width`.
@@ -22,17 +25,20 @@ export function sheetStrip(items: StripItem[], look: DiaLook, width: number, w: 
   const rows = Math.ceil(shown.length / per);
   const attr = (x: string) => x.replace(/[&<>"]/g, '');
   const html = shown.map(i => {
-    const svg = i.grip ? dia({ ...i.grip, n: i.sym }, { lefty: look.lefty, lab: look.lab, ink: '#141210', bg: '#ffffff', acc: '#e2462c' })
+    const svg = i.grip ? dia({ ...i.grip, n: i.sym }, { lefty: look.lefty, lab: look.lab, ink: '#141210', bg: '#ffffff', acc: '#e2462c', sup: SUP, ghost: i.ghost })
       .replace('<svg ', `<svg width="${w}${unit === 'pt' ? 'pt' : ''}" style="width:${w}${unit}" `)
       : `<div class="ak-nog" style="height:${w * RATIO}${unit};border:${w * 0.012}${unit} dashed #b9b2a8;border-radius:${w * 0.06}${unit};display:flex;flex-direction:column;justify-content:center;gap:${w * 0.04}${unit};padding:${w * 0.05}${unit}">` +
         `<b style="font:700 ${w * 0.115}${unit}/1.1 Inter,system-ui,sans-serif;color:#141210;overflow-wrap:anywhere">${attr(i.sym)}</b><span>Geen greep gevonden</span>` +
         (o.make ? `<span data-make="1" style="color:#e2462c;font-weight:600">Zelf een greep maken</span>` : '') + `</div>`;
     const notes = [i.grip?.dropped?.length ? `vereenvoudigd, zonder ${i.grip.dropped.join(' en ')}` : '', i.grip?.nobass ? `zonder basnoot ${i.grip.nobass}` : ''].filter(Boolean);
     const tip = notes.length ? ` title="${attr(i.sym)}: ${attr(notes.join(' · '))}"` : '';
-    return `<div class="ak-dg" data-sym="${attr(i.sym)}" data-sec="${attr(i.section ?? '')}"${tip} style="width:${w}${unit};text-align:center;font:${cap * 0.75}${unit}/1 Inter,system-ui,sans-serif;color:#6b645c">${svg}${i.section ? `<div>${i.section.replace(/[&<>"]/g, '')}</div>` : ''}</div>`;
+    const orn = i.ghost?.length ? ` data-orn="${i.ghost.length}"` : '';
+    return `<div class="ak-dg" data-sym="${attr(i.sym)}" data-sec="${attr(i.section ?? '')}"${orn}${tip} style="width:${w}${unit};text-align:center;font:${cap * 0.75}${unit}/1 Inter,system-ui,sans-serif;color:#6b645c">${svg}${i.section ? `<div>${i.section.replace(/[&<>"]/g, '')}</div>` : ''}</div>`;
   }).join('');
   // The gap sits only between diagrams (not after the last of a row), so the
   // browser wraps them exactly at `per` a row and draws the height counted here.
-  const wrapped = `<div class="ak-gw" style="display:flex;flex-wrap:wrap;align-content:flex-start;gap:${gap}${unit};width:100%">${html}</div>`;
-  return { html: wrapped, width: Math.ceil(shown.length * (w + gap)) + 1, height: rows * cellH + (rows - 1) * gap + gap };
+  const orn = shown.some(i => i.ghost?.length);
+  const legend = orn ? `<div class="ak-orn" style="flex-basis:100%;font:${cap * 0.75}${unit}/1.2 Inter,system-ui,sans-serif;color:${SUP}">${ORN_LEGEND}</div>` : '';
+  const wrapped = `<div class="ak-gw" style="display:flex;flex-wrap:wrap;align-content:flex-start;gap:${gap}${unit};width:100%">${html}${legend}</div>`;
+  return { html: wrapped, width: Math.ceil(shown.length * (w + gap)) + 1, height: rows * cellH + (rows - 1) * gap + gap + (orn ? cap * 0.9 + gap : 0) };
 }

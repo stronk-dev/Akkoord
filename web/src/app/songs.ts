@@ -15,8 +15,9 @@ import { renderPages, headInfo, notesSection, PAGE_CSS } from '../song/render.ts
 import { strokeFloor } from '../song/staff.ts';
 import { transposeSource, NEW_SONG } from '../song/edit.ts';
 import { FILL } from '../song/anchor.ts';
-import { chordStrip, renamedPicks, resolve, pick, transposeSheet, sectionChords, type Grip, type StripItem } from '../song/resolve.ts';
-import { sheetStrip } from '../song/strip.ts';
+import { chordStrip, renamedPicks, resolve, pick, transposeSheet, sectionChords, withOrn, type Grip, type StripItem } from '../song/resolve.ts';
+import { sheetStrip, ORN_LEGEND } from '../song/strip.ts';
+import { songOrn, toggleOrn, ornGrip, ornKey } from '../song/versiering.ts';
 import { bindImport, importDialog } from './import.ts';
 import { bindChordProPaste, chordProButtons, chordProAction } from './chordpro.ts';
 import { useTuning, parseTuning } from '../music/tuning.ts';
@@ -336,7 +337,7 @@ function sectionGrips(v: View): Map<string, StripItem[]> {
       const r = resolve(sym, sec.name || null, v.chords, v.song);
       // A chord without a grip still shows, once, as a placeholder (never left out).
       const k = r.grip ? r.grip.b + ':' + r.grip.f.join() : '-';
-      if (shown.get(sym) !== k) { items.push({ ...r, section: null }); shown.set(sym, k) }
+      if (shown.get(sym) !== k) { items.push(withOrn(v.song, { ...r, section: null })); shown.set(sym, k) }
     }
     out.set(sec.name, items);
   }
@@ -527,6 +528,17 @@ function placeLayBar() {
   const prev = document.querySelector<HTMLElement>('#vSongs .prev')!;
   const mode = matchMedia('(max-width:700px)').matches ? 'sheet' : prev.clientWidth >= 820 ? 'side' : 'top';
   if (prev.dataset.lay !== mode) prev.dataset.lay = mode;
+}
+/**
+ * Whether a versiering may be suggested now: '' when it may, else why not.
+ * Like the layout it is band text, so whoever may edit the band's text may tick;
+ * like a kanttekening it never touches chords or lyrics.
+ */
+function ornLock(): string {
+  const why = layBlocked() || kantLock();
+  if (why) return why;
+  if (cur?.kind === 'band' && !edHost.editable() && $('vSongs').classList.contains('transformed')) return 'Je bekijkt je eigen weergave; versieringen stel je voor in de bandtoonsoort.';
+  return '';
 }
 /** Who may save the open song's layout, or why not. */
 function layBlocked(): string {
@@ -747,10 +759,11 @@ function drawStrip(v?: View) {
   // My view (Bekijken) shows its own chords and grips; else the band's.
   const items = v && (mineOn()||sheetGig()) && !trying ? chordStrip(v.song, v.chords) : strip();
   $('strip').innerHTML = items.length ? items.map(i => {
-    const g = i.grip ? dia({ ...i.grip, n: showChord(i.sym, notation()) }, { ...look() }) : noGrip(showChord(i.sym, notation()));
-    const tip = `${i.sym}: ${i.grip ? SRC_LABEL[i.source] : 'geen greep gevonden, tik om hem zelf te maken'}${simpleTip(i.grip)}`;
-    return `<button class="sc src-${i.source}${i.grip?.dropped ? ' simpl' : ''}" data-sym="${esc(i.sym)}" data-sec="${esc(i.section ?? '')}" title="${esc(tip)}">${g}<span class="cap">${i.section ? esc(i.section) : i.grip?.dropped ? 'vereenvoudigd' : SRC_LABEL[i.source]}</span></button>`;
-  }).join('') : '<p class="small">Nog geen akkoorden in dit liedje.</p>';
+    const g = i.grip ? dia({ ...i.grip, n: showChord(i.sym, notation()) }, { ...look(), ghost: i.ghost }) : noGrip(showChord(i.sym, notation()));
+    const orn = i.ghost?.length ? ` · versiering: ${i.ghost.map(o => o.lab).join(', ')}` : '';
+    const tip = `${i.sym}: ${i.grip ? SRC_LABEL[i.source] : 'geen greep gevonden, tik om hem zelf te maken'}${simpleTip(i.grip)}${orn}`;
+    return `<button class="sc src-${i.source}${i.grip?.dropped ? ' simpl' : ''}" data-sym="${esc(i.sym)}" data-sec="${esc(i.section ?? '')}"${i.ghost?.length ? ` data-orn="${i.ghost.length}"` : ''} title="${esc(tip)}">${g}<span class="cap">${i.section ? esc(i.section) : i.grip?.dropped ? 'vereenvoudigd' : SRC_LABEL[i.source]}</span></button>`;
+  }).join('') + (items.some(i => i.ghost?.length) ? `<span class="ornleg small" style="flex:0 0 7em;align-self:center;color:var(--sup);white-space:normal">${ORN_LEGEND}</span>` : '') : '<p class="small">Nog geen akkoorden in dit liedje.</p>';
 }
 
 /** The "−2 · alleen voor jou ×" chip, Toepassen voor de band, the Proberen bar and the paused editor. */
@@ -1305,7 +1318,7 @@ function drawMatrix() {
       : r.source === 'library' ? `${sym}: voorstel uit de bibliotheek, nog niet gekozen. Klik om een greep te kiezen.`
       : r.source === 'text' ? `${sym}: uit de greeptabel in de tekst. Klik om een andere te kiezen.`
       : r.source === 'none' ? `${sym}: geen greep gevonden. Klik om hem zelf te maken.` : `${sym}: gekozen voor het hele liedje. Klik om te wijzigen.`;
-    const g = r.grip ? dia({ ...r.grip, n: '' }, { ...lk }) : noGrip(showChord(sym, n));
+    const g = r.grip ? dia({ ...r.grip, n: '' }, { ...lk, ghost: songOrn(song, sym, r.grip).fit }) : noGrip(showChord(sym, n));
     return `<button class="cell src-${r.source}" data-sym="${esc(sym)}" data-sec="${esc(sec ?? '')}" data-force="${sec ? 1 : ''}" data-tip="${esc(tip)}">${g}<span class="cap">${esc(label)}</span>` +
       (r.source === 'section' ? `<span class="x" role="button" data-reset aria-label="Terug naar hele liedje">${icon('x')}</span>` : '') + `</button>`;
   };
@@ -1615,11 +1628,33 @@ function chordPanel(sym: string, section: string | null, force = false, targets?
       `<details class="lookc"><summary>Weergave</summary>${lookControls()}</details>`;
     const det = body.querySelector<HTMLElement>('.detail')!;
     if (editing) { editing = new FretEditor(det, draft ?? r.grip ?? blankGrip(sym), g => { draft = g }) }
-    else if (r.grip) new Detail(det, { ...r.grip, n: showChord(sym, notation()) }, g => use({ ...g, n: sym }));
+    else if (r.grip) {
+      // Versieringen are suggestions on this chord's grip, kept in the song text (DESIGN §4);
+      // the row's action is the one way to make the embellished shape the grip, with undo.
+      const grip = r.grip, now = () => parseSong(src().value);
+      new Detail(det, { ...grip, n: showChord(sym, notation()) }, g => use({ ...g, n: sym }, `${sym}: versiering als greep gebruikt`), {
+        song: {
+          saved: () => new Set(songOrn(now(), sym, grip).fit.map(ornKey)),
+          stale: () => songOrn(now(), sym, grip).stale.map(n => ['E', 'A', 'D', 'G', 'B', 'e'][n.s] + n.f),
+          lock: ornLock,
+          toggle: n => {
+            const before = src().value, cur0 = cur, after = toggleOrn(before, now(), sym, n);
+            if (after === before) return;
+            const on = after.length > before.length;
+            textEdit(after); draw();
+            undoToast(on ? `Versiering voorgesteld bij ${sym}` : `Versiering bij ${sym} weggehaald`, () => {
+              if (cur !== cur0 || src().value !== after) { toast('Kan niet meer: de tekst is intussen veranderd.'); return }
+              textEdit(before); chordRedraw?.();
+            }, 6000);
+          },
+        },
+        open: { label: 'Als greep gebruiken', hint: 'Vervangt de greep van dit akkoord door deze greep met de extra noot. Ongedaan maken kan.' },
+      });
+    }
     else det.innerHTML = '';
   };
-  const use = (g: Grip) => {
-    saveSheet(chords => (multi ?? [scope]).reduce((c, t) => pick(c, sym, g, t), chords), `${sym}: greep gekozen in ${multi ? multi.length + ' kolommen' : scope ? scope : 'dit liedje'}.`);
+  const use = (g: Grip, label?: string) => {
+    saveSheet(chords => (multi ?? [scope]).reduce((c, t) => pick(c, sym, g, t), chords), `${label ?? `${sym}: greep gekozen`} in ${multi ? multi.length + ' kolommen' : scope ? scope : 'dit liedje'}.`);
     if (multi) { gmSel = null; gmPaint() }
     editing = null; draft = null; draw();
   };
@@ -1644,6 +1679,8 @@ function chordPanel(sym: string, section: string | null, force = false, targets?
   chordRedraw = draw;
 }
 let chordRedraw: (() => void) | null = null;
+/** One edit of the band's text from a panel, in the sheet's and editor's undo history (set in init). */
+let textEdit: (next: string) => void = next => applySource(next);
 
 // While a chord is being edited the sheet isn't needed: the chord panel takes
 // the sheet pane's place (wide screens, sheet pane shown); otherwise it stays a side panel.
@@ -2715,7 +2752,8 @@ function bind() {
   initEditor({
     grip(sym, sec) {
       const r = resolve(sym, sec, sheet.chords, song);
-      return r.grip ? { svg: dia({ ...r.grip, n: showChord(sym, notation()) }, { ...look() }), label: (r.source === 'section' ? `gekozen voor ${sec}` : SRC_LABEL[r.source]) + simpleTip(r.grip) } : null;
+      const orn = songOrn(song, sym, r.grip).fit;
+      return r.grip ? { svg: dia({ ...r.grip, n: showChord(sym, notation()) }, { ...look(), ghost: orn }), label: (r.source === 'section' ? `gekozen voor ${sec}` : SRC_LABEL[r.source]) + simpleTip(r.grip) + (orn.length ? ` · blauwe ring = versiering` : '') } : null;
     },
     pick: (sym, sec, force) => chordPanel(sym, sec, force),
     sectionGrips(sec) { view.focus = sec; setMode('grips') },
@@ -3000,7 +3038,7 @@ function bind() {
     native: editorNative,
     history: editorHistory,
   });
-  sheetItems = drag.items; sheetEdit = drag.edit;
+  sheetItems = drag.items; sheetEdit = drag.edit; textEdit = drag.edit;
   bindChordProPaste(src());
   onPresence(drawCoEdit);
   src().addEventListener('input', () => {
