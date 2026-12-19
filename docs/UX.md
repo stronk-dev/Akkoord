@@ -446,6 +446,14 @@ and also browsable on its own.
 **Setlijsten**
 - *Podium* opens the set on stage. *Luisteren* queues band audio and shows playable links per row.
   *Meer* expands in place for *Gespeeld*, *Oefenen*, *Afdrukken* and *Verwijderen*.
+- **The running order reads first** (U62): per row the number, title (artist,
+  version and note below), the faces of whose Leerlijst it is on, the key as
+  played ("Am → Bm" when the set moves it, "capo 2" when set), the tempo and
+  the duration. A tap on the row (or its chevron) opens its controls under it:
+  −½/+½, versie, capo, note, *Vanaf hier* (stage from this song), up/down and
+  *Weghalen*, with one line on the gig scope. The title still opens the song.
+  The handle drags a row (mouse, or a finger on a phone) and moves it one
+  place with the arrow keys. *Vul aan tot* sits under the list.
 - Each song has its own transpose, capo, note and tempo. Click its BPM to override the selected version for this slot. Clear the number to follow the chart. A dash means unknown.
 - A personal tempo survives rotation and pauses. The next slot starts fresh, even on a repeat. Open the saved song itself for *Als liedtempo bewaren*. Review the song, version and old and new values. A disconnected save offers review on return.
 - *Klik bij de opname* follows a playable audio source. Tap to align, mark beat one for accents, then adjust the offset. After a cut, tap again. The click leaves speed and lyric cues alone.
@@ -1255,12 +1263,24 @@ Start at the song's actions or context menu. A fixed lineup needs no edits. Chan
 - **No scheduling.** A first version had SM-2 style ratings and a computed
   "Vandaag" queue; its defaults and weights were untuned guesses, so it was
   replaced (Dec 2026) by a plain list the member controls.
+- **Klaar voor** (U62): a ring per upcoming gig with a setlist (up to three,
+  nearest first; the first one large, with *Start sessie* beside it): "2 van 7
+  klaar voor vr 25 dec", place, setlist and days to go. It counts only the
+  member's own ticks for that gig, never compared with anyone: a song is klaar
+  when it is ticked on the Leerlijst, or when every werklijst item on it is
+  done. When the member's Leerlijst is for that day, the ring counts the
+  Leerlijst; otherwise every song on the setlist. A tap on the ring lists the
+  songs with their state in words (klaar, op je leerlijst, op je werklijst,
+  nog niet afgevinkt) and *Klaar* for a song not ticked yet (a done item on
+  the werklijst, reopened under *Klaar*).
 - **Oefensessie** starts from the filtered list, the next gig or both. *Verder* returns to the current exercise in this tab. Skipping and pausing leave the list untouched. A running timer is never restored.
 - **Werklijst** (`/oefenen`): synced collections, individual changes, songs or song sections (`''` = the whole song)
   that need work, each with an optional short note ("bridge: wissel naar F#m",
   "tempo 100 halen"), in the member's own order (up/down). Added from the song
   bar (list button: a small bar with section and note), from a section's
-  context menu, from the list itself, or in one click from a weak drill.
+  context menu, from the list itself (one search field over songs and
+  collecties; picking one opens part, section, note and *Op werklijst*), or
+  in one click from a weak drill.
   Adding an existing target reuses its open item. Different parts of one song stay separate. Offline edits replay in order and conflicts require a choice. Tick an item off and it moves
   to *Klaar* with the date; it can be reopened (back at the end) or deleted
   (two clicks). Songs on the next gig's setlist get the label "optreden over
@@ -2078,9 +2098,11 @@ For bands that play out. The set, clock and page controls work locally. Live fol
      *Intrekken*.
   5. Mila (15) and her mother open it on a phone, signed out: *Lesbrief ·
      Bandklas di 15u*, when and where, the confirmed planner dates of this
-     setlist, then each song with key, capo, tempo, the chord chart per
-     section (no sung line) and the grips per instrument (guitar, bass,
-     ukulele…), also for a song he transposed: the panel works those out in
+     setlist as date tiles with *Les of repetitie* or *Optreden* in words,
+     then each song with key, capo, tempo, the chord chart per section as
+     rows of bars (no sung line; repeat marks beside them) and the grips per
+     instrument as small diagrams (guitar, bass, ukulele…), also for a song
+     he transposed: the panel works those out in
      his browser when he makes the link, then
      the recordings labelled *Oefenopname van de docent* or *Opname van de
      les* with the day only. No member or pupil names, no setlist or

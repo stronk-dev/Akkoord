@@ -217,7 +217,7 @@ func (s *server) publicLesson(w http.ResponseWriter, r *http.Request) {
 	if evs, err := s.st.AllEvents(ctx, ws.ID, today); err == nil {
 		for _, e := range evs {
 			if e.Setlist == sl.ID && e.State == "bevestigd" && e.Day >= today && e.Day <= until && len(v.Dates) < 12 {
-				v.Dates = append(v.Dates, lessonDate{Day: nlDate(e.Day), Kind: e.Kind, Start: e.Start, Place: e.Place})
+				v.Dates = append(v.Dates, lessonDate{ISO: e.Day, Day: nlDate(e.Day), Kind: e.Kind, Start: e.Start, Place: e.Place})
 			}
 		}
 	}
@@ -287,20 +287,26 @@ func (s *server) lessonSong(d store.SongDoc, it SetItem, b store.LessonBrief) le
 			}
 		}
 	}
-	by := map[string][]string{}
+	by := map[string]*lessonGrips{}
 	for _, g := range c {
 		if !scat.IsChord(g.N) {
 			continue
 		}
 		x := g.N + " " + fretText(g.F)
+		sec := ""
 		if g.S != "" && strings.Contains(sheet, "["+g.S+"]") { // only a section the chart shows
+			sec = g.S
 			x += " (" + g.S + ")"
 		}
-		by[g.I] = append(by[g.I], x)
+		if by[g.I] == nil {
+			by[g.I] = &lessonGrips{Instrument: instrumentNames[g.I]}
+		}
+		by[g.I].Grips = append(by[g.I].Grips, x)
+		by[g.I].Shapes = append(by[g.I].Shapes, lessonShape{Grip: g, Section: sec})
 	}
 	for _, inst := range instrumentOrder {
-		if gs := by[inst]; len(gs) > 0 {
-			sv.Grips = append(sv.Grips, lessonGrips{Instrument: instrumentNames[inst], Grips: gs})
+		if gs := by[inst]; gs != nil {
+			sv.Grips = append(sv.Grips, *gs)
 		}
 	}
 	return sv
@@ -424,7 +430,7 @@ type lessonView struct {
 	Report                    string // Probleem melden: the signed-out report form, when this server has one
 }
 
-type lessonDate struct{ Day, Kind, Start, Place string }
+type lessonDate struct{ ISO, Day, Kind, Start, Place string }
 
 type lessonSongView struct {
 	Title, Artist, Key string
@@ -437,7 +443,13 @@ type lessonSongView struct {
 
 type lessonGrips struct {
 	Instrument string
-	Grips      []string
+	Grips      []string      // "C x32010 (Refrein)": the text of each grip
+	Shapes     []lessonShape // the same grips, drawn
+}
+
+type lessonShape struct {
+	Grip
+	Section string // the chart's section this grip is for, "" for the whole song
 }
 
 type lessonTakeView struct {
@@ -454,10 +466,19 @@ func lessonPage(v lessonView, base string) string {
 	sb.WriteString(`<title>Lesbrief · ` + e(v.Band) + `</title><style>` + plotCSS + `
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 0 14px}dt{color:#6b645c}dd{margin:0}
 h2{font:700 18px Archivo,Inter,system-ui,sans-serif;margin:18px 0 6px}h3{font:700 16px Archivo,Inter,system-ui,sans-serif;margin:0}
-.song{border-top:1px solid #d8d2ca;padding:10px 0}.meta{color:#6b645c;margin:2px 0 6px}
+.song{border-top:1px solid #d8d2ca;padding:14px 0}.meta{color:#6b645c;margin:2px 0 8px}
 pre{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;background:#f6f3ef;border-radius:6px;padding:8px 10px;margin:6px 0;overflow-x:auto;white-space:pre}
-.grips{margin:4px 0 0;padding-left:0;list-style:none}.grips li{margin:2px 0}.grips b{font-weight:600}
-.take{margin:8px 0}.take audio{display:block;width:100%;margin-top:4px}ul.dates{padding-left:1.2em;margin:0 0 10px}
+.facts-k{display:inline-block;font-size:12px;font-weight:700;background:#f6f3ef;border-radius:6px;padding:1px 7px;margin-right:4px}
+.dates{list-style:none;padding:0;margin:0 0 12px;display:grid;gap:8px}.dates li{display:flex;gap:12px;align-items:center}
+.tile{flex:none;width:52px;border:1px solid #d8d2ca;border-radius:10px;text-align:center;line-height:1.1;padding:4px 0;background:#fff}
+.tile small{display:block;font-size:11px;color:#6b645c;text-transform:uppercase;letter-spacing:.04em}.tile b{display:block;font:800 20px Archivo,Inter,system-ui,sans-serif}
+.dates .gig .tile{border-color:#e2462c;background:#fdf1ee}.dates .what{font-weight:700}.dates .gig .what{color:#b8321c}
+.sec{margin:8px 0}.sec h4{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#6b645c;margin:0 0 3px}
+.bars{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 4px}.bar{min-width:64px;flex:0 1 auto;border-left:2px solid #141210;padding:4px 10px 4px 8px;background:#f6f3ef;border-radius:0 6px 6px 0;font-weight:650;white-space:nowrap}
+.bar+.bar{border-left-color:#d8d2ca}.rep{align-self:center;font-size:12px;font-weight:700;color:#6b645c;padding:0 4px}.ln{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow-x:auto;margin:2px 0;color:#6b645c}
+.grips{margin:10px 0 0}.grips h4{font-size:13px;margin:6px 0 4px}.dgs{display:flex;flex-wrap:wrap;gap:6px 10px;margin:0;padding:0;list-style:none}
+.dgs li{width:64px;text-align:center;font-size:12px;color:#6b645c}.dgs li b{display:block;font-size:14px;color:#141210}.dgs svg{display:block;width:64px;height:auto}
+.take{margin:8px 0}.take audio{display:block;width:100%;margin-top:4px}
 </style></head><body>`)
 	sb.WriteString(`<h1>Lesbrief · ` + e(v.Band) + `</h1><p class="sub">Voor leerlingen en ouders. Werkt tot en met ` + e(v.Until) + `.</p>`)
 	var facts []string
@@ -474,16 +495,7 @@ pre{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;background:#f6f3ef;bord
 		if len(v.Dates) > 0 {
 			sb.WriteString(`<ul class="dates">`)
 			for _, d := range v.Dates {
-				x := d.Day
-				if k := map[string]string{"repetitie": "les of repetitie", "optreden": "optreden"}[d.Kind]; k != "" {
-					x += " · " + k
-				}
-				for _, y := range []string{d.Start, d.Place} {
-					if y != "" {
-						x += " · " + y
-					}
-				}
-				sb.WriteString(`<li>` + e(x) + `</li>`)
+				sb.WriteString(lessonDateHTML(d))
 			}
 			sb.WriteString(`</ul>`)
 		}
@@ -509,14 +521,22 @@ pre{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;background:#f6f3ef;bord
 				sb.WriteString(`<p class="meta">` + strings.Join(meta, " · ") + `</p>`)
 			}
 			if strings.TrimSpace(x.Sheet) != "" {
-				sb.WriteString(`<pre class="chart">` + e(x.Sheet) + `</pre>`)
+				sb.WriteString(chartHTML(x.Sheet))
 			}
 			if len(x.Grips) > 0 {
-				sb.WriteString(`<ul class="grips">`)
+				sb.WriteString(`<div class="grips">`)
 				for _, g := range x.Grips {
-					sb.WriteString(`<li><b>` + e(g.Instrument) + `:</b> ` + e(strings.Join(g.Grips, " · ")) + `</li>`)
+					sb.WriteString(`<h4>` + e(g.Instrument) + `</h4><ul class="dgs">`)
+					for i, sh := range g.Shapes {
+						sb.WriteString(`<li>` + gripSVG(sh.Grip, g.Grips[i]) + `<b>` + e(sh.N) + `</b>`)
+						if sh.Section != "" {
+							sb.WriteString(e(sh.Section))
+						}
+						sb.WriteString(`</li>`)
+					}
+					sb.WriteString(`</ul>`)
 				}
-				sb.WriteString(`</ul>`)
+				sb.WriteString(`</div>`)
 			} else if x.Transposed && !x.Moved {
 				sb.WriteString(`<p class="meta">Getransponeerd: de grepen in deze toonsoort staan er nog niet op. De docent kan de lesbrief bijwerken.</p>`)
 			}
@@ -547,4 +567,171 @@ pre{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;background:#f6f3ef;bord
 	}
 	sb.WriteString(`</body></html>`)
 	return sb.String()
+}
+
+var lessonMonths = [...]string{"jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"}
+
+// lessonDateHTML: a date tile (weekday, day, month) and what happens, in words.
+func lessonDateHTML(d lessonDate) string {
+	e := html.EscapeString
+	what := map[string]string{"repetitie": "Les of repetitie", "optreden": "Optreden"}[d.Kind]
+	if what == "" {
+		what = "Afspraak"
+	}
+	tile := e(d.Day)
+	if t, err := time.Parse("2006-01-02", d.ISO); err == nil {
+		tile = `<small>` + nlDays[t.Weekday()] + `</small><b>` + strconv.Itoa(t.Day()) + `</b><small>` + lessonMonths[t.Month()-1] + `</small>`
+	}
+	var rest []string
+	for _, y := range []string{d.Start, d.Place} {
+		if y != "" {
+			rest = append(rest, e(y))
+		}
+	}
+	cls := ""
+	if d.Kind == "optreden" {
+		cls = ` class="gig"`
+	}
+	return `<li` + cls + `><span class="tile" aria-hidden="true">` + tile + `</span><span><span class="what">` + what + `</span> · ` + e(d.Day) +
+		`<br><span class="meta">` + strings.Join(rest, " · ") + `</span></span></li>`
+}
+
+// chartHTML draws a chord chart (scat.Chart's output, or the scat sheet) as
+// sections of bars: a bar per "| … |" on a chord line, else a cell per chord,
+// with repeat marks ("x2") beside them. Other lines (the scat syllables, tab)
+// stay as they are, monospaced.
+func chartHTML(sheet string) string {
+	e := html.EscapeString
+	var sb strings.Builder
+	open := false
+	for _, l := range strings.Split(sheet, "\n") {
+		t := strings.TrimSpace(l)
+		switch {
+		case t == "":
+			continue
+		case strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]"):
+			if open {
+				sb.WriteString(`</div>`)
+			}
+			sb.WriteString(`<div class="sec"><h4>` + e(strings.Trim(t, "[]")) + `</h4>`)
+			open = true
+			continue
+		}
+		if !open {
+			sb.WriteString(`<div class="sec">`)
+			open = true
+		}
+		bars, rep, ok := chordBars(t)
+		if !ok {
+			sb.WriteString(`<div class="ln">` + e(l) + `</div>`)
+			continue
+		}
+		sb.WriteString(`<div class="bars">`)
+		for _, b := range bars {
+			sb.WriteString(`<span class="bar">` + e(strings.Join(b, "  ")) + `</span>`)
+		}
+		if rep != "" {
+			sb.WriteString(`<span class="rep">` + e(rep) + `</span>`)
+		}
+		sb.WriteString(`</div>`)
+	}
+	if open {
+		sb.WriteString(`</div>`)
+	}
+	return sb.String()
+}
+
+// chordBars splits a chord line into bars. ok is false for anything that is
+// not only chords, bar marks and a repeat mark.
+func chordBars(line string) (bars [][]string, rep string, ok bool) {
+	barred := strings.Contains(line, "|")
+	var cur []string
+	flush := func() {
+		if len(cur) > 0 {
+			bars = append(bars, cur)
+			cur = nil
+		}
+	}
+	for _, tok := range strings.Fields(line) {
+		if isRepeat(tok) {
+			rep = strings.Replace(strings.ToLower(tok), "x", "×", 1)
+			continue
+		}
+		core := strings.Trim(tok, "|:")
+		lead, trail := len(tok)-len(strings.TrimLeft(tok, "|:")) > 0, len(tok)-len(strings.TrimRight(tok, "|:")) > 0
+		if lead {
+			flush()
+		}
+		if core != "" {
+			if !scat.IsChord(strings.TrimRight(core, "*")) && core != "%" && core != "-" {
+				return nil, "", false
+			}
+			cur = append(cur, core)
+			if !barred {
+				flush()
+			}
+		}
+		if trail {
+			flush()
+		}
+	}
+	flush()
+	return bars, rep, len(bars) > 0
+}
+
+func isRepeat(tok string) bool {
+	t := strings.ToLower(strings.Trim(tok, "()"))
+	if len(t) < 2 || (t[0] != 'x' && !strings.HasPrefix(t, "×")) {
+		return false
+	}
+	_, err := strconv.Atoi(strings.TrimPrefix(strings.TrimPrefix(t, "x"), "×"))
+	return err == nil
+}
+
+// gripSVG draws one grip as a small chord box (strings low to high, five
+// frets from the grip's base fret), without script or external parts. label
+// is its text, for screen readers.
+func gripSVG(g Grip, label string) string {
+	n := len(g.F)
+	if n == 0 {
+		return ""
+	}
+	base := g.B
+	if base < 1 {
+		base = 1
+	}
+	const ml, sx, top, sy = 12.0, 10.0, 14.0, 12.0
+	w := ml*2 + sx*float64(n-1)
+	h := top + sy*5 + 4
+	x := func(s int) float64 { return ml + float64(s)*sx }
+	var b strings.Builder
+	fmt.Fprintf(&b, `<svg viewBox="0 0 %g %g" role="img" aria-label="%s" fill="none" stroke="#141210">`, w, h, html.EscapeString(label))
+	for s := 0; s < n; s++ {
+		fmt.Fprintf(&b, `<line x1="%g" y1="%g" x2="%g" y2="%g"/>`, x(s), top, x(s), top+sy*5)
+	}
+	for r := 0; r <= 5; r++ {
+		sw := 1.0
+		if r == 0 && base == 1 {
+			sw = 3.5
+		}
+		fmt.Fprintf(&b, `<line x1="%g" y1="%g" x2="%g" y2="%g" stroke-width="%g"/>`, ml, top+float64(r)*sy, x(n-1), top+float64(r)*sy, sw)
+	}
+	if base > 1 {
+		fmt.Fprintf(&b, `<text x="%g" y="%g" font-size="9" text-anchor="end" fill="#6b645c" stroke="none">%d</text>`, ml-4, top+sy/2+3, base)
+	}
+	for s, f := range g.F {
+		cx := x(s)
+		switch {
+		case f < 0:
+			fmt.Fprintf(&b, `<path d="M%g %gL%g %gM%g %gL%g %g" stroke-width="1.3"/>`, cx-3, top-9, cx+3, top-3, cx+3, top-9, cx-3, top-3)
+		case f == 0:
+			fmt.Fprintf(&b, `<circle cx="%g" cy="%g" r="3" stroke-width="1.3"/>`, cx, top-6)
+		default:
+			if row := f - base; row >= 0 && row < 5 {
+				fmt.Fprintf(&b, `<circle cx="%g" cy="%g" r="4.2" fill="#141210" stroke="none"/>`, cx, top+float64(row)*sy+sy/2)
+			}
+		}
+	}
+	b.WriteString(`</svg>`)
+	return b.String()
 }

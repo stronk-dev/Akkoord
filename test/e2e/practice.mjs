@@ -1,6 +1,8 @@
 // Browser test of Oefenen: put a song and sections on the personal work list
 // from the song view (song bar and section context menu) and from the list
-// itself, reorder, tick off, reopen and delete; the next gig cue; another
+// itself (one search field that opens part, section and note), reorder,
+// tick off, reopen and delete; the next gig cue; a readiness ring per
+// upcoming gig that counts only my own ticks and ticks a song off; another
 // member sees nothing; the Wisseltrainer ranks the hardest change first and a
 // weak drill goes onto the list in one click.
 // usage: node test/e2e/practice.mjs <baseURL> <invite> <invite for a second member>
@@ -34,6 +36,18 @@ try {
   const sl = await A.ev(post('/api/setlists', { name: 'Kerst', items: [{ song: song.id }] }));
   const gigDay = await A.ev(`const d=new Date();d.setDate(d.getDate()+3);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')`);
   await A.ev(post('/api/planner/events', { day: gigDay, part: 'avond', kind: 'optreden', setlist: sl.id }));
+  // A later gig with another song: a second, smaller ring.
+  const derde = await A.ev(post('/api/songs', { body: 'Title: Derde\n' }));
+  const slNy = await A.ev(post('/api/setlists', { name: 'Nieuwjaarsconcert in de grote zaal', items: [{ song: derde.id }] }));
+  const gig2 = await A.ev(`const d=new Date();d.setDate(d.getDate()+10);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')`);
+  await A.ev(post('/api/planner/events', { day: gig2, part: 'avond', kind: 'optreden', setlist: slNy.id }));
+  // Add from the list: type in the one search field, pick, then part, section and note.
+  const pickAdd = async (v, q) => {
+    await A.type('#prAddQ', q);
+    await A.until(`return !!document.querySelector('#prAddRes [data-addpick="${v}"]')`);
+    await A.click(`#prAddRes [data-addpick="${v}"]`);
+    await A.until(`return !document.querySelector('#prAdd .prAddMore').hidden`);
+  };
 
   // Song bar: put the Refrein on the list with a note.
   await A.go(`/liedjes/${song.id}`);
@@ -69,7 +83,27 @@ try {
   await A.go('/oefenen');
   let l = await A.until(`return document.querySelectorAll('#prWork li').length===2 && 1`) && await list();
   check(l && l[0] === 'Wissel|Refrein|wissel naar Bm|optreden over 3 dagen' && l[1].startsWith('Wissel|Couplet||'), 'werklijst: both items, note and gig cue', l);
-  check(await A.until(`return /Volgende optreden/.test(document.querySelector('#prLijst .prgig')?.textContent)`), 'next gig line');
+  // Klaar voor: a ring per upcoming gig, only my own ticks; the first beside Start sessie.
+  check(await A.until(`const g=[...document.querySelectorAll('#prReady .prGig')];return g.length===2&&/^0 van 1 klaar voor /.test(g[0].querySelector('.prGigT b').textContent)&&/setlijst Kerst/.test(g[0].textContent)&&!!g[0].querySelector('#prStart')&&/^0 van 1 klaar voor /.test(g[1].querySelector('.prGigT b').textContent)&&!g[1].querySelector('#prStart')`), 'two gigs, two rings: 0 van 1 klaar, Start sessie beside the first',
+    await A.ev(`return document.getElementById('prReady')?.innerText`));
+  await A.click('#prReady .prGig.first [data-ring]');
+  check(await A.until(`const li=document.querySelector('#prReady .prGig.first .prReadyL:not([hidden]) li');return li&&li.dataset.state==='werk'&&/op je werklijst/.test(li.textContent)&&!li.querySelector('[data-tickready]')`), 'the ring opens its songs: Wissel is on my werklijst');
+  await A.click('#prReady .prGig:not(.first) [data-ring]');
+  await A.click(`#prReady [data-tickready="${derde.id}"]`);
+  check(await A.until(`const g=document.querySelectorAll('#prReady .prGig')[1];return g&&/^1 van 1 klaar voor /.test(g.querySelector('.prGigT b').textContent)&&g.querySelector('li[data-state=klaar]')`), 'Klaar on a song: 1 van 1 klaar, and it is under Klaar on the werklijst',
+    await A.ev(`return document.getElementById('prReady')?.innerText`));
+  check(await A.ev(`return /Derde/.test(document.querySelector('#prDone')?.textContent)`), 'the tick is a done item of my own');
+  for (const w of [390, 1440]) {
+    await A.size(w, w > 700 ? 900 : 844); await sleep(250);
+    check(await A.ev(`const r=document.querySelector('#prReady .prGig.first .prRingN').getBoundingClientRect(),s=document.getElementById('prStart').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&s.bottom<=innerHeight&&document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('#prReady .prGig')].every(g=>g.scrollWidth<=g.clientWidth+1)`), `ring and Start sessie above the fold at ${w}`);
+    if (process.env.E2E_SHOTS || process.env.SHOT_DIR) await A.shot(`${process.env.E2E_SHOTS || process.env.SHOT_DIR}/oefenen-ring-${w}.png`);
+  }
+  await A.size(1280, 800);
+  // Delete that tick again where it lives (under Klaar: two clicks), so the rest starts as before.
+  const derdeDone = `#prDone li:has(a[href^="/liedjes/${derde.id}?"]) [data-del]`;
+  await A.click(derdeDone); await A.click(derdeDone);
+  check(await A.until(`return !document.querySelector('#prDone')&&document.querySelectorAll('#prWork li').length===2`), 'the tick deleted under Klaar',
+    JSON.stringify([await A.ev(`return [document.querySelector('#prDone')?.innerHTML.slice(0,400), document.getElementById('toast')?.textContent, localStorage.length && Object.keys(localStorage).filter(k=>/work|practi/i.test(k)).map(k=>k+'='+localStorage[k].slice(0,200))]`), (await import('./cdp.mjs')).errors]).replace(/\n/g, ' '));
 
   // Move the Couplet up; the order is kept.
   await A.click('#prWork li:nth-child(2) [data-more]');
@@ -80,7 +114,8 @@ try {
   check(l && l[0].startsWith('Wissel|Couplet') && l[1].startsWith('Wissel|Refrein'), 'reordered and kept', l);
 
   // Add from the list itself: the other song, whole, with a note.
-  await A.type('#prAddSong', String(other.id));
+  check(await A.ev(`return !document.getElementById('prAddSong')&&document.querySelector('#prAdd .prAddMore').hidden&&!!document.getElementById('prAddQ')`), 'adding starts as one search field');
+  await pickAdd(String(other.id), 'and');
   await A.type('#prAddNote', 'tempo 100 halen');
   await A.click('#prAddGo');
   l = await A.until(`return document.querySelectorAll('#prWork li').length===3 && 1`) && await list();
@@ -270,7 +305,7 @@ try {
   check(await A.until(`return document.querySelector('#prDrill .prdtitle')?.textContent.includes('${transition.change}')`),'single change returns to the saved grips');
   await A.click('#vPrac [data-tab="lijst"]');
   const add=async part=>{
-    await A.type('#prAddSong',String(song.id));
+    await pickAdd(String(song.id),'Wissel');
     await A.until(`return [...document.querySelectorAll('#prAddSec option')].some(o=>o.value==='Refrein')`);
     await A.type('#prAddSec','Refrein');
     await A.type('#prAddPart','role:'+part);
@@ -285,7 +320,7 @@ try {
   await A.type('#prFilter','');
   await A.click(`#prWork [data-id="${roles[0].id}"] [data-done]`);
   check(await A.until(`return !!document.querySelector('#prDone [data-id="${roles[0].id}"]')&&!!document.querySelector('#prWork [data-id="${roles[1].id}"]')`),'ticking bass leaves vocals open');
-  await A.type('#prAddSong','c'+snap.id);
+  await pickAdd('c'+snap.id,'Hoog');
   await A.click('#prAddGo');
   check(await A.until(`return document.querySelector('#prWork .fresh')?.textContent.includes('Grepen uit Hoog')`),'personal collection on worklist');
   const dir=process.env.STUDY_SHOTS||process.env.SHOT_DIR;
@@ -314,7 +349,7 @@ try {
 
   // Drop only the work endpoint, then replay an add with a dependent edit.
   await A.ev(`window.workFetch=window.fetch;window.fetch=(url,...args)=>String(url).endsWith('/practice/work/sync')?Promise.reject(new TypeError('offline')):window.workFetch(url,...args)`);
-  await A.type('#prAddSong',String(other.id));
+  await pickAdd(String(other.id),'Ander');
   await A.type('#prAddNote','Offline oefenen');
   await A.click('#prAddGo');
   check(await A.until(`return document.querySelector('#prWork [data-id^="-"]')?.textContent.includes('Offline oefenen')`),'offline addition appears locally');

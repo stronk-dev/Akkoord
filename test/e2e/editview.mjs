@@ -109,6 +109,8 @@ try {
   const set = (await call(A, 'POST', '/api/setlists', { name: 'Kroeg', items: [{ song: id }] })).j;
   await A.go(`/setlijsten/${set.id}`);
   await A.until(`return !!document.querySelector('#lItems [data-a=up]')`);
+  check(await A.ev(`return document.querySelector('#lItems .led').hidden&&document.querySelector('#lItems [data-a=expand]').getAttribute('aria-expanded')==='false'`), 'setlist row reads first: its controls are closed');
+  await A.click('#lItems [data-a=expand]');
   check(await A.ev(`const note=document.querySelector('.lcolhelp');
     const buttons=[...document.querySelectorAll('#lItems .tr button')];
     return note?.offsetHeight>0 && note.textContent.includes('voor dit optreden en voor de hele band') &&

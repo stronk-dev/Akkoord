@@ -123,6 +123,8 @@ async function run() {
   check(await p.ev(`return document.querySelectorAll('${li}').length===2`),'rehearsal song and earlier section coexist on the work list');
   await focus(li+' [data-note]');
   await enter();
+  if (!await p.until(`return !!document.querySelector('.prnote-in')?.getClientRects().length`, 3000))
+    console.log('FAIL diag note editor ' + JSON.stringify([await p.ev(`return [document.activeElement?.outerHTML?.slice(0,200), document.getElementById('toast')?.textContent, location.pathname]`), (await import('./cdp.mjs')).errors]).replace(/\n/g, ' '));
   await visible('.prnote-in');
   check(await nativeMenu('.prnote-in'),'work note keeps native editing');
   await key(p,'Escape');
