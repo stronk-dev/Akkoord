@@ -476,7 +476,10 @@ try {
   check(Math.max(...bar.acts) - Math.min(...bar.acts) < 6 && Math.max(...bar.facts) - Math.min(...bar.facts) < 6 && bar.facts[0] > bar.acts[0] + 20 && bar.hidden.every(w => !w),
     'song bar: one row of actions, then the facts; the rest under ⋯', bar);
   await A.click('#sInfo');
-  check(await A.until(`return [...document.querySelectorAll('#inspB [data-song-moved] [data-a]')].map(b=>b.dataset.a).join()==='print,train,practice'`), 'Liedacties offers Afdrukken, Oefenen and Werklijst', await A.ev(`return document.querySelector('#inspB [data-song-moved]')?.outerHTML`));
+  // U77: Liedacties has the row menu's groups minus what the song bar owns (status chip, Podium, Bewerken, Bronnen, Bezetting).
+  const insp = await A.until(`const g=[...document.querySelectorAll('#inspB [data-group]')];return g.length&&{groups:g.map(x=>x.dataset.group).join(),acts:[...document.querySelectorAll('#inspB [data-a]')].map(b=>b.dataset.a)}`);
+  check(insp && /^play,(prepare,practise|practise,prepare),share,manage$/.test(insp.groups) && ['print', 'train', 'practice', 'setlist', 'merge', 'del'].every(a => insp.acts.includes(a)) && !['sources', 'stage', 'edit'].some(a => insp.acts.includes(a)),
+    'Liedacties: grouped by the loop, Spelen first, Afdrukken, Grepen oefenen and Werklijst inside, nothing the song bar has', insp);
   await A.ev(`document.getElementById('inspX').click()`);
   // Header Bronnen: Koppelen's YouTube slot, paste.
   await A.click('#sRecBtn');
@@ -501,6 +504,39 @@ try {
   await A.ev(`document.querySelector('#recNow.np-along [data-a=close]')?.click()`); await sleep(200);
   await A.go('/ik/instellingen'); await A.until(`return document.querySelector('[data-set=embeds][data-v=true]')`);
   await A.click('[data-set=embeds][data-v=true]');
+  await A.go('/liedjes/' + id); await A.until(`return document.querySelector('#sLinks a[data-inapp]')`);
+  // U77: a second song for the row menu: status set in one tap from the list, without leaving the open song.
+  const other = await A.ev(`return (await (await fetch('/api/songs',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({body:'Title: Rijtjeshuis\\n\\n[Couplet]\\nC   G\\nla la la'})})).json()).id`);
+  await A.go('/liedjes/' + id); await A.until(`return document.querySelector('#sList [data-song-menu="${other}"]')`);
+  await A.click(`#sList [data-song-menu="${other}"]`);
+  const heads = await A.until(`const m=document.querySelector('.pop.ctx');return m&&[...m.querySelectorAll('.ctxh')].map(h=>h.textContent).join()`);
+  check(heads === 'Status,Spelen,Voorbereiden,Oefenen,Delen,Beheren', 'row menu: Status first, then Spelen (Podium), Voorbereiden and Oefenen (the loop), Delen, Beheren', heads);
+  check(await A.ev(`return document.querySelector('.pop.ctx [role=menuitem]')?.textContent.startsWith('Suggestie')`), 'row menu: the first item is a status');
+  await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.startsWith('Klaar')).click()`);
+  check(await A.until(`return (await (await fetch('/api/songs/${other}')).json()).status==='klaar'`), 'row menu: Klaar in one tap');
+  check(await A.until(`return document.querySelector('#sList [data-k="b${other}"] .stw')?.dataset.st==='klaar' && location.pathname.endsWith('/liedjes/${id}')`), 'row menu: the row says Klaar and the open song stays open');
+  // The status word on the row is a shortcut too: tap it, pick Oefenen, then back to Klaar.
+  await A.click(`#sList [data-k="b${other}"] .stw`);
+  check(await A.until(`const b=[...document.querySelectorAll('.pop.ctx [role=menuitem]')];return b.length===4&&b.find(x=>x.classList.contains('on'))?.textContent.startsWith('Klaar')`), 'row status word: a menu of the four statuses, Klaar ticked');
+  await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.startsWith('Oefenen')).click()`);
+  check(await A.until(`return (await (await fetch('/api/songs/${other}')).json()).status==='oefenen' && location.pathname.endsWith('/liedjes/${id}')`), 'row status word: Oefenen in one tap, the open song stays');
+  await A.until(`return document.querySelector('#sList [data-k="b${other}"] .stw')?.dataset.st==='oefenen'`);
+  await A.ev(`await fetch('/api/songs/${other}',{method:'PATCH',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({status:'klaar'})})`);
+  await A.go('/liedjes/' + id); await A.until(`return document.querySelector('#sList [data-song-menu="${other}"]')`);
+  // A ready song's menu puts Oefenen before Voorbereiden; Spelen stays right after the status.
+  await A.click(`#sList [data-song-menu="${other}"]`);
+  check(await A.until(`return [...document.querySelectorAll('.pop.ctx .ctxh')].map(h=>h.textContent).slice(0,4).join()==='Status,Spelen,Oefenen,Voorbereiden'`), 'row menu: a ready song: Spelen, then Oefenen before Voorbereiden');
+  await A.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(200);
+  // A drummer (Ik → Profiel) finds the grips and the tuner under one Meer in Oefenen, one tap away.
+  await A.ev(`await fetch('/api/planner/roles',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({roles:['drums']})})`);
+  await A.go('/liedjes/' + id); await A.until(`return document.querySelector('#sList [data-song-menu="${other}"]')`);
+  await A.click(`#sList [data-song-menu="${other}"]`);
+  const fold = await A.until(`const b=[...document.querySelectorAll('.pop.ctx [role=menuitem]')];return b.length&&{grips:b.some(x=>x.textContent.startsWith('Grepen oefenen')),meer:b.find(x=>x.textContent.startsWith('Meer'))?.textContent}`);
+  check(fold && !fold.grips && /Grepen oefenen.*Stemmen/.test(fold.meer || ''), 'drummer: Grepen oefenen and Stemmen under Meer', fold);
+  await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.startsWith('Meer')).click()`);
+  check(await A.until(`return document.activeElement?.closest('.pop.ctx')&&document.activeElement.textContent.startsWith('Grepen oefenen')`), 'drummer: Meer opens them in place, focus on Grepen oefenen');
+  await A.ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(200);
+  await A.ev(`await fetch('/api/planner/roles',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({roles:[]})});await fetch('/api/songs/${other}',{method:'DELETE',headers:{'X-Akkoord':'1'}})`);
   await A.go('/liedjes/' + id); await A.until(`return document.querySelector('#sLinks a[data-inapp]')`);
   // Right click on a song in the list: "Op setlijst…" appends it to a setlist.
   const ctxSet = await A.ev(`return (await (await fetch('/api/setlists',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({name:'Ctx set',items:[]})})).json()).id`);

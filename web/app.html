@@ -672,6 +672,18 @@ body>.pop:is(.wide,.cvpop,.smenu,.linkpop,.ctx){max-width:min(var(--pop-max,100v
 .ctx .mi-b{background:var(--acc);color:#fff;border-radius:9px;min-width:18px;padding:0 5px;line-height:17px;text-align:center;font-weight:600;font-size:11px}
 .ctx .ctxi{display:grid;grid-template-columns:20px minmax(0,1fr);column-gap:10px;align-items:center;padding:6px 8px;min-height:32px;font-size:13px;font-weight:500;color:var(--ink)}
 .ctx hr{border:0;border-top:1px solid var(--line);margin:3px 2px}.ctx .ctxh{font-size:11px;color:var(--mut);padding:5px 8px 2px;font-weight:600}
+/* Liedacties (songs.ts infoPanel): the same groups as the row menu, one button per line with a hint for jargon. */
+.sacts{display:grid;gap:6px;margin-bottom:6px}.sacts h3{margin:6px 0 0}
+.sa-list{display:grid;gap:2px}
+.sa-list button{display:grid;grid-template-columns:20px minmax(0,1fr);column-gap:10px;align-items:center;text-align:left;border:0;background:none;padding:6px 8px;border-radius:8px;min-height:36px;font-weight:500}
+.sa-list button:hover{background:color-mix(in srgb,var(--acc) 12%,var(--card))}
+.sa-list .small{display:block;font-weight:400;color:var(--mut)}
+.sa-i{display:grid;place-items:center;color:var(--mut)}.sa-i .ic{width:16px;height:16px}
+.sa-list button.danger{display:block;color:light-dark(#a11e18,#ff9789)}
+.sa-more>summary{cursor:pointer;padding:6px 8px;border-radius:8px;min-height:36px;display:flex;gap:8px;align-items:baseline;font-weight:500}
+/* A grouped menu (song actions, songactions.ts) as a bottom sheet on a phone, with its section headings. */
+@media(max-width:700px){body>.pop.ctx.sheet{left:var(--safe-l);right:var(--safe-r);top:auto;bottom:var(--safe-end);width:auto;max-width:none;max-height:calc(var(--safe-h) - 48px);border-radius:16px 16px 0 0;border-bottom:0;padding:6px 8px 10px;box-shadow:0 -8px 30px rgba(0,0,0,.25)}
+  .ctx.sheet button{min-height:44px;font-size:14px}.ctx.sheet .ctxh{font-size:12.5px;padding:10px 8px 3px;color:var(--ink);font-weight:650}.ctx.sheet hr{display:none}}
 /* One small modal (core.ts modal): a bottom sheet on a phone. */
 dialog.dlg{position:fixed;inset:0;margin:auto;width:min(440px,calc(var(--safe-w) - 24px));max-width:none;max-height:calc(var(--safe-h) - 24px);overflow:auto;overscroll-behavior:contain;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0006}
 dialog.dlg::backdrop{background:#15100c88}
@@ -1767,7 +1779,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
 #sList li button[data-k]{padding-left:10px}
 .sl-meta{display:flex;flex-wrap:wrap;align-items:center;gap:1px 10px;margin-top:3px;font-size:12px;line-height:18px;color:var(--mut)}
 .sl-meta .ic{width:14px;height:14px;flex:none}
-.stw{display:inline-flex;align-items:center;gap:3px;font-weight:600;color:var(--ink)}
+.stw{display:inline-flex;align-items:center;gap:3px;font-weight:600;color:var(--ink);cursor:pointer;border-radius:6px;padding:0 3px;margin:0 -3px}#sList .stw:hover{background:color-mix(in srgb,var(--acc) 14%,transparent)}
 .stw[data-st=klaar] .ic{color:#2f9e44}.stw[data-st=oefenen] .ic{color:var(--sup)}.stw[data-st=suggestie] .ic{color:#b88a00}.stw[data-st=uitzoeken] .ic{color:var(--mut)}
 .sl-learn{display:inline-flex;align-items:center;gap:3px}.sl-learn.done{color:var(--ink)}.sl-learn.done .ic{color:#2f9e44}
 .plpermalink{color:inherit;text-decoration:none}
