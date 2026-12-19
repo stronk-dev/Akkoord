@@ -30,6 +30,7 @@ import { levelFor, range as peakRange, coarse, onPeaks } from './recpeaks.ts';
 import type { Sensitivity, Region } from '../music/segment.ts';
 import { takeName, takeLine, subtitleOf } from '../music/takename.ts';
 import { songFacts } from './takepills.ts';
+import { verb, byPointer } from './touch.ts';
 
 type Chapter = T.TChapter;
 export interface StudioRec {
@@ -311,7 +312,7 @@ function shell(): string {
       <div class="re-waves">
         <canvas id="reOv" class="re-ov" aria-label="Overzicht van de hele opname: sleep het kader om te schuiven, klik om ernaartoe te gaan"></canvas>
         <div class="re-mainwrap"><canvas id="reMain" class="re-main" aria-label="Golfvorm: klik om te spoelen, sleep de achtergrond om te schuiven, sleep een rand om een segment aan te passen, sleep de afspeellijn om te scrubben"></canvas></div>
-        <p class="small re-legend">${icon('scissors')} Sleep een rand (Alt: precies). Scrollen schuift, Ctrl/Cmd + scrollen of knijpen zoomt. Klik op een rand en gebruik ← → om hem te verschuiven.</p>
+        <p class="small re-legend">${icon('scissors')} Sleep een rand (Alt: precies). Scrollen schuift, Ctrl/Cmd + scrollen of knijpen zoomt. ${byPointer('Klik op een rand en gebruik ← → om hem te verschuiven.', '')}</p>
       </div>
       <aside class="re-side" id="reSide" aria-label="Segment en niveau"></aside>
     </div>
@@ -354,7 +355,7 @@ function drawTools() {
     pb.dataset.tip = !host.canPublish() ? 'Alleen wie de opname uploadde, publiceert voor de band.' : busy ? 'De takes worden gemaakt…'
       : upd ? 'Bijwerken: wat je na het publiceren veranderde (randen, knippen, volume, titel) naar de band; gesprek en favorieten blijven'
       : n ? 'De gekozen liedjes publiceren: elk wordt een eigen take voor de band. Deze opname en het geluid ervan blijven privé.'
-      : 'Selectie publiceren: kies welke nummers elk een eigen take voor de band worden (Shift- of Cmd-klik kiest liedjes hier). Deze opname blijft privé.';
+      : `Selectie publiceren: kies welke nummers elk een eigen take voor de band worden${byPointer(' (Shift- of Cmd-klik kiest liedjes hier)', '')}. Deze opname blijft privé.`;
   }
   if (pl) pl.textContent = busy ? 'Takes worden gemaakt…' : upd ? 'Bijwerken' : 'Selectie publiceren';
   if (pn) pn.textContent = n ? `(${n})` : upd ? `(${changedN()})` : '';
@@ -414,7 +415,7 @@ async function showChapterVersions(slot: HTMLElement) {
 
 function segHtml(): string {
   const r = rec()!, ss = segs(), i = selIdx(ss), s = ss[i];
-  if (!s) return `<section class="re-card"><h3>Segment</h3><p class="small">Klik op een segment in de golfvorm of in de lijst hieronder.</p></section>`;
+  if (!s) return `<section class="re-card"><h3>Segment</h3><p class="small">${verb('click')} op een segment in de golfvorm of in de lijst hieronder.</p></section>`;
   const c = s.kind === 'song' ? r.chapters[s.ch] : null;
   const nudger = (edge: 'start' | 'end') => {
     const b = edge === 'start' ? i - 1 : i, fixed = b < 0 || b >= ss.length - 1;
@@ -971,7 +972,7 @@ function ctxItems(t: number): CtxItem[] {
     { label: 'Koppelen aan liedje…', icon: 'link', hint: 'Enter', run: () => run('link') },
     s.kind === 'pause' ? { label: 'Liedje maken', icon: 'plus', hint: 'N', run: () => run('song') } : { label: 'Verwijderen (wordt pauze)', icon: 'x', hint: 'Del', danger: true, run: () => run('remove') },
     '-',
-    s.kind === 'song' ? { label: isPicked(s) ? 'Uit de selectie halen' : 'Kiezen voor een eigen opname', icon: 'share', hint: 'Shift-klik', on: isPicked(s), run: () => togglePick(s) } : '-',
+    s.kind === 'song' ? { label: isPicked(s) ? 'Uit de selectie halen' : 'Kiezen voor een eigen opname', icon: 'share', hint: byPointer('Shift-klik', ''), on: isPicked(s), run: () => togglePick(s) } : '-',
     { label: 'Segment passend in beeld', hint: 'F', run: () => { view = V.fit(s, dur()); drawCanvas() } },
     { label: 'Knip beluisteren', icon: 'hop', hint: 'A', off: !rec()!.skips.length, run: audition },
   ];

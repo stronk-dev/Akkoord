@@ -18,6 +18,7 @@ import { loadBandSongs, addGripToSong } from './songs.ts';
 import { coveragePanel } from './practice.ts';
 import { findPanel, seedPanel } from './reeks.ts';
 import type { Grip } from '../song/resolve.ts';
+import { verb } from './touch.ts';
 
 // loc: only on this device (signed out, or from before joining). own: a
 // personal collectie, synced to the account but seen by nobody else (docs/
@@ -331,7 +332,7 @@ export function initGrepen() {
     st.sets = st.sets.filter(x => x.id !== s.id);
     if (!st.sets.length) st.sets.push({ id: uid(), name: 'Nieuwe collectie', chords: [] });
     st.cur = st.sets[0].id; persist(); drawColl();
-    toast(`“${s.name || 'Naamloos'}” is verwijderd. Per ongeluk? Klik “Ongedaan maken”.`, 8000);
+    toast(`“${s.name || 'Naamloos'}” is verwijderd. Per ongeluk? ${verb('click')} op “Ongedaan maken”.`, 8000);
   });
   $('gUndo').onclick = () => {
     const h = undoStack.pop(); if (!h) return;

@@ -13,6 +13,7 @@ import { onLive } from './live.ts';
 import { renderBody } from './convtext.ts';
 import { replaceCodes } from './emoji.ts';
 import type { Msg } from './conv.ts';
+import { verb, byPointer } from './touch.ts';
 
 export interface Cm { id: number; parent?: number; at?: number; body: string; deleted?: boolean; member: number; name: string; created_at: number; edited?: boolean }
 interface Host { recId(): number; seek(t: number): void; now(): number; clock(t: number): string; redraw(): void }
@@ -139,10 +140,10 @@ export function listHtml(): string {
   if (!general || !timed) timedOnly = false;
   const t = top();
   return `<h3>${icon('chat')} Opmerkingen <span class="small">${t.length || ''}</span></h3>
-    ${composer && !composer.parent && !composer.edit ? formHtml(composer.at) : `<span class="row"><button class="sm" data-a="cmnew" data-tip="Een opmerking bij de afspeelpositie (toets C). Of klik in de strook onder de golfvorm.">${icon('chat')} Opmerking hier</button>
+    ${composer && !composer.parent && !composer.edit ? formHtml(composer.at) : `<span class="row"><button class="sm" data-a="cmnew" data-tip="Een opmerking bij de afspeelpositie (toets C). Of ${verb('clickLow')} in de strook onder de golfvorm.">${icon('chat')} Opmerking hier</button>
       <button class="sm" data-a="cmgeneral" data-tip="Een opmerking over de hele opname, zonder tijd">Algemene opmerking</button>
       ${general && timed ? `<button class="sm${timedOnly ? ' on' : ''}" data-a="cmtimed" aria-pressed="${timedOnly}">Alleen op tijd</button>` : ''}</span>`}
-    <ul class="rcms">${t.map(c => itemHtml(c)).join('') || '<li class="small pad">Nog geen opmerkingen. Klik in de strook onder de golfvorm of druk op C.</li>'}</ul>`;
+    <ul class="rcms">${t.map(c => itemHtml(c)).join('') || `<li class="small pad">Nog geen opmerkingen. ${byPointer('Klik in de strook onder de golfvorm of druk op C.', 'Tik in de strook onder de golfvorm.')}</li>`}</ul>`;
 }
 
 function redrawList() {

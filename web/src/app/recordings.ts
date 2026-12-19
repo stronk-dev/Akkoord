@@ -77,6 +77,7 @@ import { KIND_NL, kindChip, kindPicker, isLoose, otherArtists, ownWorkKind, mayL
 import * as V from '../music/viewport.ts';
 import { markTake } from './bandpage.ts';
 import { releaseDialog, releaseOptions } from './releases.ts';
+import { verb } from './touch.ts';
 
 type State = 'uploading' | 'draft' | 'published';
 type RChapter = Chapter & { id?: string; marks?: Mark[]; gain?: number; omit?: boolean; keep?: boolean; version?: number };
@@ -996,7 +997,7 @@ function votesFor(c: RChapter): TakeVote[] {
 function favHtml(c: RChapter, labelled = false) {
   if (!c.song) return '';
   const vs = votesFor(c), me = vs.some(v => v.member === app.me?.id);
-  return `<button class="${labelled ? '' : 'sm '}rfav" data-a="fav"${labelled ? ' data-i="0"' : ''} aria-pressed="${me}" aria-label="Mijn favoriete take" data-tip="${me ? 'Jouw favoriete take van dit liedje (klik om weg te halen)' : 'Kies dit als jouw favoriete take van dit liedje'}${vs.length ? ': ' + esc(vs.map(v => v.name).join(', ')) : ''}">${icon('star')}${labelled ? ' Favoriet' : ''}${vs.length ? ` ${avatarStack(vs.map(v => ({ id: v.member, name: v.name })), 16, 3)}` : ''}</button>`;
+  return `<button class="${labelled ? '' : 'sm '}rfav" data-a="fav"${labelled ? ' data-i="0"' : ''} aria-pressed="${me}" aria-label="Mijn favoriete take" data-tip="${me ? 'Jouw favoriete take van dit liedje (' + verb('clickLow') + ' om weg te halen)' : 'Kies dit als jouw favoriete take van dit liedje'}${vs.length ? ': ' + esc(vs.map(v => v.name).join(', ')) : ''}">${icon('star')}${labelled ? ' Favoriet' : ''}${vs.length ? ` ${avatarStack(vs.map(v => ({ id: v.member, name: v.name })), 16, 3)}` : ''}</button>`;
 }
 function marksHtml(c: RChapter, i: number) {
   const ms = c.marks ?? [], form = markFor?.ch === i;
@@ -1065,8 +1066,8 @@ function playerHtml(r: Rec) {
   // A loose recording (a home take, a track of a song): the take's listening page, plus publishing it and what it is.
   const looseActs = `${practice}${r.visibility === 'private' && isMine(r) ? `<button class="pri" data-a="lshare" data-tip="Iedereen in de band hoort hem dan${otherArtists(r.kind) ? ' (alleen binnen de band: een nummer van een andere artiest gaat nooit verder)' : ''}">${icon('users')} Publiceren voor de band</button>` : ''}
         ${song && ch0 ? favHtml(ch0, true) : ''}
-        ${r.visibility === 'band' && song ? `<button data-a="ref" aria-pressed="${!!r.reference}" data-tip="${r.reference ? 'De referentie van de band voor dit liedje (klik om weg te halen)' : 'Maak dit de referentie van de band voor dit liedje: de versie om mee te spelen en naar te luisteren'}">${icon('flag')} Referentie</button>` : ''}
-        <button data-a="keep" aria-pressed="${!!r.kept}" data-tip="${r.kept ? 'Bewaard (klik om weg te halen)' : 'Bewaren'}">${icon('heart')} Bewaard</button>
+        ${r.visibility === 'band' && song ? `<button data-a="ref" aria-pressed="${!!r.reference}" data-tip="${r.reference ? 'De referentie van de band voor dit liedje (' + verb('clickLow') + ' om weg te halen)' : 'Maak dit de referentie van de band voor dit liedje: de versie om mee te spelen en naar te luisteren'}">${icon('flag')} Referentie</button>` : ''}
+        <button data-a="keep" aria-pressed="${!!r.kept}" data-tip="${r.kept ? 'Bewaard (' + verb('clickLow') + ' om weg te halen)' : 'Bewaren'}">${icon('heart')} Bewaard</button>
         ${r.visibility === 'band' && mayLeave(r) ? `<button data-a="xshare" data-tip="In een gedeelde ruimte met een andere band zetten (eigen werk)">${icon('space')} Delen met andere band…</button>` : ''}
         ${helps ? `<button data-a="ltrack" data-tip="Naam, soort, liedje, partij en eigen werk">${icon('sliders')} Soort en liedje…</button>` : ''}
         ${r.read_only ? '' : `<button data-a="edit" data-tip="De editor: inkorten, hoofdstukken, het volume">${icon('pencil')} Bewerken</button>`}`;
@@ -1074,18 +1075,18 @@ function playerHtml(r: Rec) {
   const actions = loose ? looseActs : src ? `${edit}<button data-a="export" aria-pressed="${exportOpen}" data-tip="Een ingekorte versie (zonder de overgeslagen stukken) downloaden">${icon('download')} Downloaden</button>`
     : r.take && !full() ? '' // aanhang listens; nothing to change
     : r.take ? `${practice}${song && ch0 ? favHtml(ch0, true) : ''}
-        ${r.visibility === 'band' && song ? `<button data-a="ref" aria-pressed="${!!r.reference}" data-tip="${r.reference ? 'De referentie van de band voor dit liedje (klik om weg te halen)' : 'Maak dit de referentie van de band voor dit liedje: de versie om mee te spelen en naar te luisteren'}">${icon('flag')} Referentie</button>` : ''}
-        <button data-a="keep" aria-pressed="${!!r.kept}" data-tip="${r.kept ? 'Bewaard (klik om weg te halen)' : 'Bewaren: deze take gaat nooit naar het archief'}">${icon('heart')} Bewaard</button>
+        ${r.visibility === 'band' && song ? `<button data-a="ref" aria-pressed="${!!r.reference}" data-tip="${r.reference ? 'De referentie van de band voor dit liedje (' + verb('clickLow') + ' om weg te halen)' : 'Maak dit de referentie van de band voor dit liedje: de versie om mee te spelen en naar te luisteren'}">${icon('flag')} Referentie</button>` : ''}
+        <button data-a="keep" aria-pressed="${!!r.kept}" data-tip="${r.kept ? 'Bewaard (' + verb('clickLow') + ' om weg te halen)' : 'Bewaren: deze take gaat nooit naar het archief'}">${icon('heart')} Bewaard</button>
         ${song ? `<button data-a="ab" data-tip="Alle takes van dit liedje op een tijdlijn; kies er twee en wissel op dezelfde plek (A/B)">${icon('listen')} A/B vergelijken</button>` : ''}
         ${edit}`
     : `${edit}${r.visibility === 'band' && r.state === 'draft' ? `<button data-a="publish" data-tip="Iedereen in de band ziet de opname zonder concept-label">${icon('check')} Publiceren</button>` : ''}
-        <button data-a="keep" aria-pressed="${!!r.kept}" data-tip="${r.kept ? 'Bewaard (klik om weg te halen)' : 'Bewaren: deze opname gaat nooit naar het archief'}">${icon('heart')} Bewaard</button>
+        <button data-a="keep" aria-pressed="${!!r.kept}" data-tip="${r.kept ? 'Bewaard (' + verb('clickLow') + ' om weg te halen)' : 'Bewaren: deze opname gaat nooit naar het archief'}">${icon('heart')} Bewaard</button>
         <button data-a="export" aria-pressed="${exportOpen}" data-tip="Een ingekorte versie (zonder de overgeslagen stukken) downloaden, van alles of van één hoofdstuk">${icon('download')} Downloaden</button>`;
   const marks = (r.take || loose) && ch0 ? marksHtml(ch0, 0) : '';
   // A take leads with its waveform and play (U56 #7): listen first, then decide who may hear it.
   const waveFirst = !!r.take;
   const wave = `<div class="rwave" data-lv-scope><canvas id="rCanvas" aria-label="Golfvorm. ${waveHint}"></canvas>
-      <div class="rcl" id="rCl" data-tip="Klik hier om een opmerking op dat moment te plaatsen"></div></div>`;
+      <div class="rcl" id="rCl" data-tip="${verb('click')} hier om een opmerking op dat moment te plaatsen"></div></div>`;
   return `
     <div class="rhead">
       <div class="rc-badge"></div>
@@ -2365,7 +2366,7 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
       <span class="rl-when"><a href="${esc(sessieHref(h.r))}" data-tip="Naar de sessie van die dag">${dayShort(h)}</a>${h.r.part ? `<span>${esc(h.r.part)}</span>` : ''}${flags}${timing}${panel?.along('take:' + key(h)) ?? ''}</span>
       <span class="sr-i"><a class="sr-o" href="/opnames/${h.r.id}?t=${h.c.start}" data-tip="${esc(tip)}">${what || '<span class="rl-kind">Take</span>'}${sub ? ` <span class="tsub">${esc(sub)}</span>` : ''}</a>${verTag(songId, (h.c as RChapter).version)}${badges}${pills}</span>
       <span class="small rtime">${clock(h.c.end - h.c.start)}</span>
-      <span class="sr-a">${canRef(h) ? `<button class="sm" data-rr="${i}" aria-pressed="${isRef}" aria-label="Referentie" data-tip="${isRef ? 'De referentie van de band (klik om weg te halen)' : 'Maak dit de referentie van de band: de versie om mee te spelen'}">${icon('flag')}</button>` : '<span></span>'}${h.chapter ? `<button class="sm rfav" data-rf="${i}" aria-pressed="${mine}" aria-label="Mijn favoriete take" data-tip="${mine ? 'Jouw favoriete take (klik om weg te halen)' : 'Kies dit als jouw favoriete take (alleen voor jou)'}${vs.length ? ': ' + esc(vs.map(v => v.name).join(', ')) : ''}">${icon('star')}${n ? `<b>${n}</b>` : ''}</button>` : '<span></span>'}<button class="sm" data-ab="${i}" aria-pressed="${ab.includes(key(h))}" data-tip="Vergelijken: kies twee versies (A/B)">${ab[0] === key(h) ? 'A' : ab[1] === key(h) ? 'B' : 'A/B'}</button><button class="sm" data-rl="${i}" aria-pressed="${isL}" aria-label="Herhalen" data-tip="Herhalen om mee te oefenen">${icon('repeat')}</button></span>
+      <span class="sr-a">${canRef(h) ? `<button class="sm" data-rr="${i}" aria-pressed="${isRef}" aria-label="Referentie" data-tip="${isRef ? 'De referentie van de band (' + verb('clickLow') + ' om weg te halen)' : 'Maak dit de referentie van de band: de versie om mee te spelen'}">${icon('flag')}</button>` : '<span></span>'}${h.chapter ? `<button class="sm rfav" data-rf="${i}" aria-pressed="${mine}" aria-label="Mijn favoriete take" data-tip="${mine ? 'Jouw favoriete take (' + verb('clickLow') + ' om weg te halen)' : 'Kies dit als jouw favoriete take (alleen voor jou)'}${vs.length ? ': ' + esc(vs.map(v => v.name).join(', ')) : ''}">${icon('star')}${n ? `<b>${n}</b>` : ''}</button>` : '<span></span>'}<button class="sm" data-ab="${i}" aria-pressed="${ab.includes(key(h))}" data-tip="Vergelijken: kies twee versies (A/B)">${ab[0] === key(h) ? 'A' : ab[1] === key(h) ? 'B' : 'A/B'}</button><button class="sm" data-rl="${i}" aria-pressed="${isL}" aria-label="Herhalen" data-tip="Herhalen om mee te oefenen">${icon('repeat')}</button></span>
       <span class="sr-wave" data-wk="${esc(key(h))}" aria-hidden="true">${waveHtml(h)}</span>
       ${(info => info ? `<details class="sr-det"><summary>Details</summary>${info}</details>` : '')(panel?.takeInfo('take:' + key(h)) ?? '')}
       ${ratingLine(judged(h.recording, h.chapter), true)}</li>

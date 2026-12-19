@@ -12,6 +12,7 @@ import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { stepOf, stateNL, reasonNL, etaNL, type Work } from './work.ts';
 import { nightKey, parseNight, isTonight, jpegTaken, movTaken, clampView, zoomAt, swipeDir, swipeClose, type View } from './mediapure.ts';
+import { verb } from './touch.ts';
 
 export { nightKey, isTonight };
 
@@ -551,7 +552,7 @@ export function marksLaneHtml(rec: number, a: number, b: number): string {
   if (!m) { void loadMarks(rec); return '' }
   if (m === 'loading') return '';
   const w = b - a || 1;
-  return m.marks.filter(k => k.t >= a && k.t <= b).map(k => `<button class="mmk" style="left:${((k.t - a) / w) * 100}%" data-mm="${k.id}" data-rec="${rec}" aria-label="${k.kind === 'video' ? 'Video' : 'Foto'} bij ${clock(k.t)}" data-tip="${k.kind === 'video' ? 'Video' : 'Foto'} bij ${clock(k.t)}: klik om te bekijken">${k.thumb ? `<img src="${esc(srcOf(k.thumb))}" alt="">` : icon(k.kind === 'video' ? 'video' : 'camera')}</button>`).join('');
+  return m.marks.filter(k => k.t >= a && k.t <= b).map(k => `<button class="mmk" style="left:${((k.t - a) / w) * 100}%" data-mm="${k.id}" data-rec="${rec}" aria-label="${k.kind === 'video' ? 'Video' : 'Foto'} bij ${clock(k.t)}" data-tip="${k.kind === 'video' ? 'Video' : 'Foto'} bij ${clock(k.t)}: ${verb('clickLow')} om te bekijken">${k.thumb ? `<img src="${esc(srcOf(k.thumb))}" alt="">` : icon(k.kind === 'video' ? 'video' : 'camera')}</button>`).join('');
 }
 async function openMark(rec: number, id: number) {
   const m = marks.get(rec);

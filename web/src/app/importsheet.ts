@@ -8,6 +8,7 @@ import { sectionsOf } from '../song/realign.ts';
 import { esc } from './core.ts';
 import { icon } from './icons.ts';
 import { openAlign, type AlignHost } from './uitlijnen.ts';
+import { verb } from './touch.ts';
 
 /**
  * Chord-line rows whose placement is a guess: rows the review flags (chords
@@ -42,7 +43,7 @@ export function drawImportSheet(root: HTMLElement, host: AlignHost) {
   if (root.hidden) { root.replaceChildren(); return }
   const doubt = host.doubt?.() ?? new Set<number>();
   const n = [...doubt].length;
-  root.innerHTML = `<div class="row"><b>Akkoorden op de tekst</b><span class="small">${n ? `${n} ${n === 1 ? 'regel is' : 'regels zijn'} geschat (gestreept). Klik op een regel om de akkoorden te slepen of te verschuiven.` : 'Klik op een regel om de akkoorden te slepen of te verschuiven.'}</span></div>` +
+  root.innerHTML = `<div class="row"><b>Akkoorden op de tekst</b><span class="small">${n ? `${n} ${n === 1 ? 'regel is' : 'regels zijn'} geschat (gestreept). ${verb('click')} op een regel om de akkoorden te slepen of te verschuiven.` : `${verb('click')} op een regel om de akkoorden te slepen of te verschuiven.`}</span></div>` +
     secs.map(s => `<div class="imSec">${s.name ? `<span class="small">${esc(s.name)}</span>` : ''}${s.pairs.map(p => {
       let c = '', at = 0;
       for (const t of tokenize(p.chords)) { c += esc(p.chords.slice(at, t.col)) + `<b>${esc(t.text)}</b>`; at = t.col + t.text.length }

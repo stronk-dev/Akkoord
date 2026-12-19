@@ -5,6 +5,7 @@ import { revealRequest } from './core.ts';
 import { $, api, app, arm, copy, esc, on, toast, onCtx, tier, TIER_NAME, TIER_HINT, type Tier } from './core.ts';
 import { pairCode, grouped } from './login.ts';
 import { refusedText } from './badges.ts';
+import { verb } from './touch.ts';
 
 interface Request { id: number; device: boolean; name: string; check: string; expires: number; tier?: Tier }
 /** A raise to invaller or lid waiting for a second lid (store/tiers.go). */
@@ -195,7 +196,7 @@ export function initAccess(onMembers: () => void) {
     const btn = g.querySelector<HTMLElement>('[data-revoke]')!;
     return [{ label: `${types[l.kind]}${l.name ? ' · ' + l.name : ''}` }, '-',
       { label: 'Kenmerk kopiëren', icon: 'copy', hint: 'De link zelf is alleen te zien bij het maken', run: async () => toast(await copy(l.ref.slice(0, 4)) ? 'Kenmerk gekopieerd.' : 'Kopiëren lukte niet.') },
-      { label: 'Intrekken', icon: 'x', danger: true, hint: 'Klik daarna nog een keer op Intrekken', run: () => { revoke(btn, l.ref); btn.focus() } }];
+      { label: 'Intrekken', icon: 'x', danger: true, hint: `${verb('click')} daarna nog een keer op Intrekken`, run: () => { revoke(btn, l.ref); btn.focus() } }];
   });
   root.addEventListener('submit', e => {
     if ((e.target as HTMLElement).id !== 'codeForm') return;
