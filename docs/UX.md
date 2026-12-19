@@ -3897,6 +3897,10 @@ row family that today hides inside *Te doen*. *Pri* is `base`.
 
 ### Layout
 
+*Superseded by §4ag (weighted tiles on a day ribbon). The two-column
+layout and the sketches below stay as the record of U54; the widget
+catalogue, urgency bands, order and personalisation above still hold.*
+
 **390: one column**, in composer order. Lead first, then a *Nu strip* of
 up to two urgent rows, then everything else in order. No half-width
 tiles. Lists show three rows and *Alles tonen*.
@@ -4152,6 +4156,75 @@ inline answers and play, U54d practise and quick actions, U54e money,
 storage, followers, jubilee, U54f hide and pin, U54g performance and
 partial live refresh. U54g lands right after U54a, before the widgets
 multiply. Each item has its own browser test.
+
+## 4ag. Start page layout: weighted tiles on a day ribbon (U56, designed 19 Dec 2026)
+
+Replaces the two-column layout of §4af. The widgets, urgency bands, order,
+hide and pin of §4af stay; this section decides only how the ordered
+widgets share the space.
+
+Band leader, 19 Dec 2026: the whole app is already cards and columns; give
+space the way a tiling window manager does, rich but above all practical.
+
+**Principle.** Space follows urgency. The page is a master-stack tiling,
+as in dwm or awesome: the most urgent widget gets the largest tile, the
+next few stack beside it, the rest flow below in smaller tiles. There are
+no holes and no lonely half-width tiles. Above the tiles runs a **day
+ribbon**, so "when" is always answered.
+
+**Parts.**
+- **Kop as a headline.** One sentence; larger when something is *Nu*.
+- **Day ribbon.** 14 days at 1440, 7 at 390, today marked. Each event is
+  a shape plus a word in the band's colour (filled square: gig; outline:
+  rehearsal; dashed: availability ask; triangle: deadline). At 390 a one-line
+  summary follows ("vandaag … · morgen …"). It replaces the *Deze week*
+  widget. Tier gates as *Straks*.
+- **Master tile.** The first widget in order. 5 to 8 of 12 columns at
+  1440, by weight; full width and 2 to 4 rows at 390, by urgency.
+- **Stack.** Up to three next widgets beside the master at 1440, heights
+  by weight. Spare rows under a short master go to the next widget (one
+  dwindle step, as in bspwm).
+- **Flow.** The rest in rows of 12 columns, in order. Leftover columns go
+  to the row's heaviest tiles. A quiet widget alone in a row becomes a
+  one-row strip. At 390 quiet tiles are half-width squares, always in
+  pairs; an odd one becomes a strip.
+- **Snel** is a row of buttons; on a phone it follows the urgent tiles and
+  *Opnemen* comes first.
+
+**Allocation.** Weight `w = U × (1.4 − 0.1·b)` with `U` = 8 (Nu), 4
+(Binnenkort), 2 (Wacht op je), 1 (Rustig) and `b` the base priority. Each
+widget declares a minimum footprint from its content (a checklist needs
+4 columns × 3 rows; faces, a quote or two buttons need 4 × 2; else 3 × 1).
+The hero block is 4 rows when the master is *Nu*, else 3, grown to fit the
+stack's minimums. Master columns = `clamp(round(12 × w_master / Σw_hero), 5, 8)`.
+Stack heights and leftover columns are split by weight with largest
+remainder; ties by order. The layout is a pure function of the ordered
+widgets and the width class, computed in the browser (`tiling.ts`), with
+CSS grid placement and no text measuring. It changes only when a widget
+enters or leaves a band (§4af stability rules).
+
+**Type and colour.** A tile's size sets its type: large tiles get a 46 px
+headline and show all their parts; small tiles show a kicker, a headline
+and one line; a strip shows them inline with its first button. Colour is
+spent once: only the master gets a solid accent fill, and only when it is
+*Nu*. Other *Nu* tiles are tinted with an accent edge; *Binnenkort* tiles
+are dark (wood) with light text; *Wacht op je* tiles use the card colour;
+*Rustig* tiles are white with a hairline and the ⋯ menu. Every tile names
+its urgency in words (kicker and accessible name), never by colour alone.
+
+**Motion.** None needed to understand the page. Tiles never flip or
+rotate their content. A widget that becomes urgent moves once, with a
+short fade that respects reduced motion.
+
+**Considered and not chosen.** Metro live tiles (kept the typography and
+fixed sizes, not the flipping), treemaps (area by weight, but no stable
+reading order), bento grids (hand-curated), Smart Stack (hidden rotation),
+zoomable UIs (gestures, orientation), and a two-column act/glance split
+(§4af). The runner-up is a **timeline with lanes**: days as columns, a
+lane per band and one for the person, a playhead at "now", like a DAW
+arrangement view. It answers "when" for two bands very well but leaves
+undated things (chat, takes, money) in a plain list. Its lanes are
+proposed for Ik → Agenda and the Planner instead.
 
 ## 4k. Over Akkoord, Onze afspraken, Wat is nieuw and the bars (built Dec 2026)
 
