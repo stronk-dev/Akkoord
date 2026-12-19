@@ -3,7 +3,7 @@
 
 import { NOTES, QUAL, IVN, ivName, rootOf, sufOf } from '../music/theory.ts';
 import { tuningOf, blankGrip, stringNames, instById } from '../music/instrument.ts';
-import { grips, norm, FAM } from '../music/grips.ts';
+import { grips, slashGrips, chartGrip, norm, FAM } from '../music/grips.ts';
 import { dia } from '../music/diagram.ts';
 import { embell, nameSet, pcsOf } from '../music/embellish.ts';
 import { esc, look, settings, setSetting } from './core.ts';
@@ -40,8 +40,11 @@ export function gridHtml(items: LibItem[], fam: string, selected: Grip | null, r
   return h + (last ? '</div>' : '');
 }
 
-export function library(root: number, q: string): LibItem[] {
-  return grips(root, q).map((x: any) => ({ fam: x.fam, grp: x.grp, cap: x.cap, c: x.c }));
+/** The library for a chord; with a slash bass, the shapes with that note lowest come first (guitar). */
+export function library(root: number, q: string, bass?: number): LibItem[] {
+  const slash = bass === undefined ? [] : slashGrips(root, q, bass), chart = chartGrip(root, q);
+  const rest = grips(root, q).filter((x: any) => !chart || x.c.f.join() !== chart.c.f.join());
+  return [...slash, ...(chart ? [chart] : []), ...rest].map((x: any) => ({ fam: x.fam, grp: x.grp, cap: x.cap, c: x.c }));
 }
 
 function notesHtml(c: Grip): string {

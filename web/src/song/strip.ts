@@ -27,7 +27,8 @@ export function sheetStrip(items: StripItem[], look: DiaLook, width: number, w: 
       : `<div class="ak-nog" style="height:${w * RATIO}${unit};border:${w * 0.012}${unit} dashed #b9b2a8;border-radius:${w * 0.06}${unit};display:flex;flex-direction:column;justify-content:center;gap:${w * 0.04}${unit};padding:${w * 0.05}${unit}">` +
         `<b style="font:700 ${w * 0.115}${unit}/1.1 Inter,system-ui,sans-serif;color:#141210;overflow-wrap:anywhere">${attr(i.sym)}</b><span>Geen greep gevonden</span>` +
         (o.make ? `<span data-make="1" style="color:#e2462c;font-weight:600">Zelf een greep maken</span>` : '') + `</div>`;
-    const tip = i.grip?.dropped?.length ? ` title="${attr(i.sym)}: vereenvoudigd, zonder ${attr(i.grip.dropped.join(' en '))}"` : '';
+    const notes = [i.grip?.dropped?.length ? `vereenvoudigd, zonder ${i.grip.dropped.join(' en ')}` : '', i.grip?.nobass ? `zonder basnoot ${i.grip.nobass}` : ''].filter(Boolean);
+    const tip = notes.length ? ` title="${attr(i.sym)}: ${attr(notes.join(' · '))}"` : '';
     return `<div class="ak-dg" data-sym="${attr(i.sym)}" data-sec="${attr(i.section ?? '')}"${tip} style="width:${w}${unit};margin-right:${gap}${unit};text-align:center;font:${cap * 0.75}${unit}/1 Inter,system-ui,sans-serif;color:#6b645c">${svg}${i.section ? `<div>${i.section.replace(/[&<>"]/g, '')}</div>` : ''}</div>`;
   }).join('');
   return { html, width: Math.ceil(shown.length * (w + gap)) + 1, height: rows * cellH + (rows - 1) * gap + gap };

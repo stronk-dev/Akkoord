@@ -14,7 +14,7 @@ function findChord(t){const m=/^\s*([A-Ga-g])([b#♭♯]?)\s*(.*?)\s*$/.exec(t);
   // Added after the port: a slash bass, and any suffix the chord-name parser
   // understands (Cm7add4, C7sus4add9, CΔ#11). The key is then the suffix itself;
   // grips() reads it with qualityOf.
-  const sl=/^(.*?)\/([A-Ga-g][b#♭♯]?)$/.exec(suf),b=sl?rootOf(sl[2].toUpperCase()):null;if(sl)suf=sl[1].trim();
+  const sl=/^(.*?)\/([A-Ga-g][b#♭♯]?)$/.exec(suf),b=sl?rootOf(sl[2][0].toUpperCase()+sl[2].slice(1)):null;if(sl)suf=sl[1].trim();
   const p=qualityOf(suf.replace(/\s/g,''));const k2=table(suf)||(p&&(tableKey(p)||p.suf));
   return k2?(b===null?{r,k:k2}:{r,k:k2,bass:b}):null}
 

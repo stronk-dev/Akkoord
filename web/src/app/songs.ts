@@ -577,7 +577,7 @@ const SRC_LABEL: Record<string, string> = { section: 'gekozen voor sectie', song
 /** A chord without a grip: its name, and the way to make one (the chord panel opens its fret editor). */
 const noGrip = (name: string) => `<div class="nog"><b>${esc(name)}</b><span class="small">Geen greep gevonden</span><span class="small make">${icon('pencil')} Zelf een greep maken</span></div>`;
 /** ", vereenvoudigd: zonder kwint" for a library grip that leaves tones out. */
-const simpleTip = (g: Grip | null) => g?.dropped?.length ? ` · vereenvoudigd, zonder ${g.dropped.join(' en ')}` : '';
+const simpleTip = (g: Grip | null) => (g?.dropped?.length ? ` · vereenvoudigd, zonder ${g.dropped.join(' en ')}` : '') + (g?.nobass ? ` · zonder basnoot ${g.nobass}` : '');
 function drawStrip(v?: View) {
   // My view (Bekijken) shows its own chords and grips; else the band's.
   const items = v && (mineOn()||sheetGig()) && !trying ? chordStrip(v.song, v.chords) : strip();
@@ -1286,8 +1286,9 @@ function chordPanel(sym: string, section: string | null, force = false, targets?
   const multi = targets && targets.length > 1 ? targets : null;
   let scope: string | null = section && (force || sheet.chords.some(g => g.n === sym && g.s === section)) ? section : null;
   let editing: FretEditor | null = null, draft: Grip | null = null;
-  const fc = findChord(sym.replace(/\/[A-G][#b♯♭]?$/, ''));
-  const lib = fc ? library(fc.r, fc.k) : [];
+  // A slash chord lists the shapes with its bass note lowest first.
+  const fc = findChord(sym) ?? findChord(sym.replace(/\/[A-G][#b♯♭]?$/, ''));
+  const lib = fc ? library(fc.r, fc.k, (fc as any).bass) : [];
   let fam = 'Alle';
   const body = inspector(sym, () => { chordRedraw = null; dockInsp(false) });
   dockInsp(true);
@@ -1298,7 +1299,8 @@ function chordPanel(sym: string, section: string | null, force = false, targets?
     const srcTxt = r.source === 'section' ? `Gekozen voor ${scope}.` : r.source === 'song' ? 'Gekozen voor dit liedje.'
       : r.source === 'text' ? 'Uit de greeptabel in de tekst. Kies hieronder om hem vast te leggen.' : r.source === 'library' ? 'Voorstel: nog niet gekozen. Tik hieronder een greep.'
       : fc ? 'Geen greep gevonden. Maak hem hieronder zelf: tik de snaren en fretten aan.' : 'Dit akkoord ken ik niet. Maak de greep hieronder zelf: tik de snaren en fretten aan.';
-    const simple = r.grip?.dropped?.length ? ` Vereenvoudigd: zonder ${r.grip.dropped.map(esc).join(' en ')}.` : '';
+    const simple = (r.grip?.dropped?.length ? ` Vereenvoudigd: zonder ${r.grip.dropped.map(esc).join(' en ')}.` : '') +
+      (r.grip?.nobass ? ` Zonder basnoot ${esc(r.grip.nobass)}: geen speelbare greep met die noot onderin.` : '');
     inspTitle(showChord(sym, notation()) + (multi ? ` · ${multi.length} kolommen` : scope ? ` · ${scope}` : ''));
     body.innerHTML = (multi ? `<p class="small">Geldt voor: ${multi.map(t => esc(t ?? 'hele liedje')).join(', ')}.</p>` : section ? `<div class="seg" role="group" aria-label="Geldt voor"><button class="${!scope ? 'on' : ''}" data-scope="">Hele liedje</button><button class="${scope ? 'on' : ''}" data-scope="1">Alleen ${esc(section)}</button></div>` : '') +
       `<p class="small">${srcTxt}${simple}</p><div class="detail"></div>` +
