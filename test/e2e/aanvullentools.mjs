@@ -127,7 +127,9 @@ try {
     check(await reviewOpen(), 'Aanvullen opens the proposal');
     const before = await ids();
     check(before.some(x => x.startsWith('bars:')) && (await p.ev(`return document.getElementById('toolPal').offsetWidth>0`)), 'the palette stays at hand in the proposal', before);
-    await key('w');
+    // Focus sits on the proposal's Deel select, so the palette is tapped here, not keyed.
+    await p.click('#toolPal [data-tool=erase]');
+    check((await toolOn()) === 'erase', 'a tool can be picked while the proposal is open');
     const soloRow = await rowOf('[Solo]');
     if (w === 1440) await p.ev(`[...document.querySelectorAll('#pages .ak-sh[data-hr]')].find(h=>h.textContent.startsWith('Solo')).click()`);
     else await p.ev(`[...document.querySelectorAll('#fillPane pre[data-row]')].find(x=>x.textContent.startsWith('[Solo]')).click()`);

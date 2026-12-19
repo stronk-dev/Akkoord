@@ -138,8 +138,8 @@ export function initTools(host: ToolHost): ToolsCtl {
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
-    const target = e.target as HTMLElement;
-    const typing = target.matches('input,select,textarea,[contenteditable=true]') && !(target.id === 'src' && tool);
+    const target = e.target;
+    const typing = target instanceof Element && target.matches('input,select,textarea,[contenteditable=true]') && !(target.id === 'src' && tool);
     if (typing) return;
     const k = ORDER.find(t => KEY[t] === e.key.toUpperCase());
     if (k) { e.preventDefault(); pick(k) }
