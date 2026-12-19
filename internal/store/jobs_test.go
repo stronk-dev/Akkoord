@@ -212,3 +212,64 @@ func TestJobMediaPriorityAndScope(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The Taken views split the list by state; Klaar vandaag stops at the start
+// of the day, storage transfers stay out unless asked for by kind, and a
+// row names only the kind of subject.
+func TestAdminJobViews(t *testing.T) {
+	ctx := context.Background()
+	s, _, _ := jobFixture(t)
+	if _, err := s.DB.Exec(`INSERT INTO media(workspace_id,day,kind,size,created_at,updated_at) VALUES(1,'2026-01-02','video',42,1,1)`); err != nil {
+		t.Fatal(err)
+	}
+	day := int64(1_000_000)
+	set := func(spec JobSpec, q string, args ...any) int64 {
+		j := mustJob(t, s, spec)
+		if _, err := s.DB.Exec(`UPDATE jobs SET `+q+` WHERE id=?`, append(args, j.ID)...); err != nil {
+			t.Fatal(err)
+		}
+		return j.ID
+	}
+	running := set(JobSpec{Workspace: 1, Recording: 1, Kind: "peaks"}, `state='leased',attempt=2,failures=1,started_at=?,runner_id='m_1'`, day+5)
+	queued := set(JobSpec{Workspace: 1, Recording: 1, Kind: "proxy"}, `state='queued',not_before=?`, nowMS()+60_000)
+	failed := set(JobSpec{Workspace: 1, Media: 1, Kind: "mstream"}, `state='failed',attempt=3,failures=3,reason='timeout'`)
+	today := set(JobSpec{Workspace: 1, Recording: 2, Kind: "peaks"}, `state='done',attempt=1,ran_ms=4000,updated_at=?`, day+10)
+	set(JobSpec{Workspace: 1, Recording: 2, Kind: "proxy"}, `state='done',updated_at=?`, day-10)
+	set(JobSpec{Workspace: 1, Recording: 2, Kind: "storage"}, `state='queued'`)
+	if _, err := s.DB.Exec(`UPDATE workspaces SET cap_overrides='{"video":1}' WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
+	one := func(view, kind string) []AdminJob {
+		t.Helper()
+		rows, err := s.AdminJobList(ctx, JobFilter{View: view, Kind: kind, Since: day})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	if r := one("running", ""); len(r) != 1 || r[0].ID != running || r[0].Started != day+5 || r[0].Failures != 1 || r[0].Class != "recording" {
+		t.Fatal("running", r)
+	}
+	if r := one("queued", ""); len(r) != 1 || r[0].ID != queued || r[0].Next == 0 {
+		t.Fatal("queued without the transfer, with its next attempt", r)
+	}
+	if r := one("queued", "storage"); len(r) != 1 || r[0].Kind != "storage" {
+		t.Fatal("transfers by kind", r)
+	}
+	if r := one("failed", ""); len(r) != 1 || r[0].ID != failed || r[0].Class != "video" || r[0].Reason != "timeout" {
+		t.Fatal("failed", r)
+	}
+	if r := one("today", ""); len(r) != 1 || r[0].ID != today || r[0].RanMS != 4000 {
+		t.Fatal("today", r)
+	}
+	c, err := s.AdminJobCounts(ctx, JobFilter{Since: day})
+	if err != nil || c["running"] != 1 || c["queued"] != 1 || c["failed"] != 1 || c["today"] != 1 {
+		t.Fatal(c, err)
+	}
+	if c, _ := s.AdminJobCounts(ctx, JobFilter{Since: day, Runners: []string{"m_1"}}); c["running"] != 1 || c["queued"]+c["failed"]+c["today"] != 0 {
+		t.Fatal("by machine", c)
+	}
+	if all, _ := s.AdminJobs(ctx); len(all) != 6 {
+		t.Fatal("no view lists everything", len(all))
+	}
+}

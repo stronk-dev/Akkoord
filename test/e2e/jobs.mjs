@@ -93,18 +93,19 @@ try {
     (!${ff}||document.querySelector('#admJobs [data-parts-wait]')?.textContent==='Wacht')`),'connection clears offline labels in both queue views');
   await p.ev(`document.querySelector('#secAlerts [data-kind=admin_granted] [data-seen]')?.click()`);
   const jobs = await p.ev(`return (await fetch('/api/admin/jobs')).json()`);
-  check(Array.isArray(jobs)&&jobs.every(j=>Object.keys(j).every(k=>['id','kind','band','state','since','attempt','retry','runner','ran_ms','reason','cancel'].includes(k))) && !JSON.stringify(jobs).includes('Secret'), 'admin gets only operational metadata', jobs);
+  check(Array.isArray(jobs)&&jobs.every(j=>Object.keys(j).every(k=>['id','kind','class','band','state','since','updated','started','next','attempt','failures','retry','runner','ran_ms','reason','cancel'].includes(k))) && !JSON.stringify(jobs).includes('Secret'), 'admin gets only operational metadata', jobs);
   if (ff) check(await p.until(`const j=document.querySelector('.admjob');return j?.textContent.includes('Testband')&&j.textContent.includes('Mislukt')&&!!j.querySelector('[data-retry]')`), 'failed tasks first with retry');
   else check(!jobs.length,'no ffmpeg, no encoder jobs');
   for(const kind of ['parts','storage']){
     await p.go(`/beheer?tab=server&focus=admJobs&kind=${kind}`);
-    check(await p.until(`return document.querySelector('#admJobs select')?.value==='${kind}'&&document.activeElement?.id==='admJobs'`),'open the '+kind+' queue');
-    check(await p.ev(`const rows=await (await fetch('/api/admin/jobs?kind=${kind}')).json();
-      return rows.length===document.querySelectorAll('#admJobs .admjob').length&&rows.every(j=>j.kind==='${kind}')&&
-        rows.length===${jobs.filter(j=>j.kind===kind).length}`),'only jobs for '+kind);
+    check(await p.until(`return document.querySelector('#admJobs [data-filter=kind]')?.value==='${kind}'&&document.activeElement?.id==='admJobs'`),'open the '+kind+' queue');
+    // The open view lists this kind only; the view counts add up to all of it.
+    check(await p.ev(`const box=document.querySelector('#admJobs'),rows=await (await fetch('/api/admin/jobs?kind=${kind}&view='+box.dataset.view)).json();
+      const sum=[...box.querySelectorAll('[data-view]')].reduce((n,b)=>n+Number(b.dataset.n),0);
+      return rows.length===box.querySelectorAll('.admjob').length&&rows.every(j=>j.kind==='${kind}')&&sum===${jobs.filter(j=>j.kind===kind).length}`),'only jobs for '+kind);
   }
-  await p.ev(`const s=document.querySelector('#admJobs select');s.value='';s.dispatchEvent(new Event('change'))`);
-  check(await p.until(`return document.querySelectorAll('#admJobs .admjob').length===${jobs.length}`),'all jobs restored');
+  await p.ev(`const s=document.querySelector('#admJobs [data-filter=kind]');s.value='';s.dispatchEvent(new Event('change'))`);
+  check(await p.until(`return document.querySelector('#admJobs [data-filter=kind]')?.value===''&&[...document.querySelectorAll('#admJobs [data-view]')].reduce((n,b)=>n+Number(b.dataset.n),0)===${jobs.filter(j=>j.kind!=='storage').length}`),'all jobs restored, copies left to their own kind');
   const choose = (key,v)=>p.ev(`const s=document.querySelector('#admPartPolicy [name=${key}]');
     s.value=${JSON.stringify(String(v))};s.dispatchEvent(new Event('change',{bubbles:true}))`);
   const policy = `(await (await fetch('/api/admin/parts-policy')).json())`;
@@ -245,8 +246,8 @@ try {
     const j=jobs.find(j=>j.kind==='proxy');
     await p.click('#admJobs [data-retry]');
     check(await p.until(`const j=(await (await fetch('/api/admin/jobs')).json()).find(x=>x.id===${j.id});return j.state==='done'&&j.attempt===${j.attempt}+1`,15000),'same task succeeds on retry');
-    await p.click('#admJobs [data-refresh]');
-    check(await p.until(`return !document.querySelector('#admJobs [data-retry]') && document.querySelector('#admJobs').textContent.includes('Poging 2')`),'successful task cannot be retried');
+    await p.click('#admJobs [data-view=today]');
+    check(await p.until(`const r=document.querySelector('#admJobs .admjob[data-job="${j.id}"]');return !!r&&!r.querySelector('[data-retry]')&&r.querySelector('[data-tries]')?.textContent==='Poging 2'`),'successful task is in Klaar vandaag, on its second attempt, and cannot be retried');
     check(sql("SELECT count(*) FROM admin_log WHERE action='job_retry'")==='1','retry audited');
     // Restart the disposable server with an expired lease. Both bands
     // have pending work, plus a stale worker that must back off.

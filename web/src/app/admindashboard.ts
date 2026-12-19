@@ -25,7 +25,7 @@ function tasks(o: Attention) {
     {n:o.held_invites,title:'Uitnodigingen controleren',url:path('mensen',{view:'uitnodigingen'})},
     {n:o.open_reports,title:'Meldingen beoordelen',url:path('moderatie',{view:'meldingen',category:'open'})},
     {n:o.open_problems,title:'Problemen uitzoeken',url:path('moderatie',{view:'problemen',category:'open'})},
-    {n:a?.failed_jobs,title:'Mislukte taken',url:path('server',{focus:'admJobs'})},
+    {n:a?.failed_jobs,title:'Mislukte taken',url:path('machines',{focus:'admRuns',jobs:'failed'})},
     ...(a?.offline_workers || []).map(k=>({n:1,title:(k==='storage'?'Opslagmachine':'Machine voor Partijen')+' controleren',url:path('machines',{focus:'admMachSummary'})})),
     {n:a?.stale_backup?1:0,title:'Back-up controleren',url:path('server',{focus:'admBackup'})},
     ...(a?.disks || []).map(k=>({n:1,title:'Schijf boven 80% · '+(disks[k]||k),url:path('server',{focus:'admDisk-'+k})})),

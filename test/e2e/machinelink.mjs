@@ -187,14 +187,19 @@ try {
   check(resumed.status === 200 && sql(`SELECT count(*) FROM jobs WHERE runner_id='${sid}' AND state='leased'`) === '1', 'after Hervatten the machine leases the waiting job', resumed.status + ' ' + resumed.body);
   // Its Partijen lane counts as the same place.
   sql(`INSERT INTO jobs (workspace_id,recording_id,kind,spec_json,state,runner_id,created_at,updated_at)
-    SELECT workspace_id,recording_id,'chapter','{}','done','${sid}:parts',1,1 FROM jobs WHERE id=${job}`);
-  // The job list's Plaats filter lists the linked machine and finds its run.
+    SELECT workspace_id,recording_id,'chapter','{}','done','${sid}:parts',${Date.now()},${Date.now()} FROM jobs WHERE id=${job}`);
+  // Taken's Machine filter lists the linked machine and finds its runs.
   await p.go('/beheer?tab=machines&focus=admRuns');
   check(await p.until(`return [...document.querySelectorAll('#admRunList [data-filter=machine] option')].some(o=>o.value==='${sid}'&&o.textContent==='schuur')`, 10000),
-    'Plaats lists schuur', await p.ev(`return [...document.querySelectorAll('#admRunList [data-filter=machine] option')].map(o=>o.value+'='+o.textContent).join()`));
+    'Machine lists schuur', await p.ev(`return [...document.querySelectorAll('#admRunList [data-filter=machine] option')].map(o=>o.value+'='+o.textContent).join()`));
   await p.ev(`const s=document.querySelector('#admRunList [data-filter=machine]');s.value='${sid}';s.dispatchEvent(new Event('change'))`);
-  check(await p.until(`const rows=[...document.querySelectorAll('#admRunList .admjob')];return rows.length>=2&&rows.some(r=>r.querySelector('b')?.textContent==='Hoofdstuk exporteren')&&rows.every(r=>r.querySelector('[data-runner]')?.textContent==='schuur')`, 8000),
-    'filter by place: the runs on schuur, both lanes', await p.ev(`return document.querySelector('#admRunList')?.textContent`));
+  await p.until(`return document.querySelector('#admRunList [data-filter=machine]')?.value==='${sid}'`);
+  await p.click('#admRunList [data-view=running]');
+  check(await p.until(`const b=document.querySelector('#admRunList [data-view=running]'),rows=[...document.querySelectorAll('#admRunList .admjob')];return document.querySelector('#admRunList').dataset.view==='running'&&b?.dataset.n==='1'&&rows.length===1&&rows[0].querySelector('[data-runner]')?.textContent==='schuur'&&/bezig sinds/.test(rows[0].querySelector('[data-took]')?.textContent||'')`, 8000),
+    'filter by machine: Bezig on schuur, how long it runs', await p.ev(`return document.querySelector('#admRunList')?.textContent`));
+  await p.click('#admRunList [data-view=today]');
+  check(await p.until(`const rows=[...document.querySelectorAll('#admRunList .admjob')];return rows.some(r=>r.querySelector('b')?.textContent==='Hoofdstuk exporteren')&&rows.every(r=>r.querySelector('[data-runner]')?.textContent==='schuur')`, 8000),
+    'Klaar vandaag on schuur: its Partijen lane counts as the same machine', await p.ev(`return document.querySelector('#admRunList')?.textContent`));
   schuur.drop('job:peaks');
   await p.go('/beheer?tab=machines');
   check(await p.until(`return [...document.querySelectorAll('${others}')].length>=3`, 10000), 'back on Machines');

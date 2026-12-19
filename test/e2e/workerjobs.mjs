@@ -83,7 +83,9 @@ try {
     await A.size(w, h);
     await A.go('/beheer?tab=server');
     await A.ev(`document.getElementById('admJobs')?.scrollIntoView({block:'start',behavior:'instant'})`);
-    check(await A.until(`const j=document.getElementById('admJobs');return j&&[...j.querySelectorAll('.admjob [data-runner]')].some(e=>e.textContent==='verwerker')`, 10000), 'Beheer → Verwerking names the machine at ' + w);
+    await A.until(`return !!document.querySelector('#admJobs [data-view=today]')`, 10000);
+    await A.click('#admJobs [data-view=today]');
+    check(await A.until(`const j=document.getElementById('admJobs');return j&&j.dataset.view==='today'&&[...j.querySelectorAll('.admjob [data-runner]')].some(e=>e.textContent==='verwerker')`, 10000), 'Beheer → Verwerking names the machine at ' + w);
     check(await A.ev(`return [...document.querySelectorAll('#admJobs .admjob b')].every(b=>b.title.length>10)`), 'job rows carry an explanation as tooltip at ' + w);
     if (process.env.E2E_SHOTS) await A.shot(process.env.E2E_SHOTS + '/workerjobs-jobs-' + w + '.png');
     await A.go('/beheer?tab=machines');

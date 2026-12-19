@@ -205,7 +205,7 @@ function card(m:OvMachine, o:Overview, extra:(m:OvMachine,o:Overview)=>string) {
         ${m.builtin?'':fact('Gekoppeld',esc(date(m.created)+(m.created_by?' · code van '+m.created_by:'')))}
         ${typicals}</dl>
       ${extra(m,o)}</details>
-    ${!m.builtin&&m.state!=='revoked'?`<div class="admacts"><button type="button" class="sm${paused?' pri':''}" data-machine-pause="${esc(m.id)}" data-on="${paused?'':'1'}">${icon(paused?'play':'pause')} ${paused?'Hervatten':'Pauzeren'}</button><button type="button" class="sm" data-machine-retire="${esc(m.id)}">Uitfaseren</button><button type="button" class="sm" data-machine-revoke="${esc(m.id)}">Toegang intrekken</button></div>`:''}
+    ${m.state!=='revoked'?`<div class="admacts"><button type="button" class="sm" data-machine-jobs="${esc(m.id)}">${icon('list')} Taken</button>${m.builtin?'':`<button type="button" class="sm${paused?' pri':''}" data-machine-pause="${esc(m.id)}" data-on="${paused?'':'1'}">${icon(paused?'play':'pause')} ${paused?'Hervatten':'Pauzeren'}</button><button type="button" class="sm" data-machine-retire="${esc(m.id)}">Uitfaseren</button><button type="button" class="sm" data-machine-revoke="${esc(m.id)}">Toegang intrekken</button>`}</div>`:''}
   </article>`;
 }
 
