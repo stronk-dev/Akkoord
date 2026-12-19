@@ -247,7 +247,7 @@ compose.yaml has HTTPS with Caddy and database backups with Litestream ready to 
 | [docs/ANCHORING.md](docs/ANCHORING.md) | How chords stay on their syllables |
 | [docs/IMPORT.md](docs/IMPORT.md) | Song import |
 | [docs/TAKES.md](docs/TAKES.md), [docs/TRACKS.md](docs/TRACKS.md), [docs/SESSION_PHOTOS.md](docs/SESSION_PHOTOS.md) | Recordings, takes, tracks, photos and videos |
-| [docs/SCALE.md](docs/SCALE.md), [docs/SOCIAL.md](docs/SOCIAL.md), [docs/META.md](docs/META.md) | Scale, the social hub, the project around the app |
+| [docs/SCALE.md](docs/SCALE.md), [docs/SOCIAL.md](docs/SOCIAL.md) | Scale and the social hub |
 | [test/e2e/README.md](test/e2e/README.md) | The browser tests |
 
 ## Contributing
