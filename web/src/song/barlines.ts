@@ -522,7 +522,9 @@ function writeRow(ctx: Ctx, line: string, x: Item, bars: ClockBar[] | null): { a
   let placed: Placed[], even: boolean;
   if (clock) {
     const first = clock[0], barLenS = first.end - first.t;
-    const ch = matchChanges(ctx.changes, rc.toks, first.t - barLenS, clock[B - 1].end);
+    // A pickup sounds less than a bar before the first bar, and after the item
+    // before this row: a change sung on the line above is that line's chord.
+    const ch = matchChanges(ctx.changes, rc.toks, Math.max(first.t - barLenS, x.a - barLenS / 2), clock[B - 1].end);
     ({ placed, even } = placeChords(rc.toks, clock, m, ch));
     // A pickup is less than a bar before the first bar start.
     for (const p of placed) if (p.bar < 0 && p.t !== undefined && p.t < first.t - barLenS) return { note: 'akkoord ver voor de eerste maat', level: 'Nakijken' };

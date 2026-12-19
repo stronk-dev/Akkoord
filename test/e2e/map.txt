@@ -1132,3 +1132,12 @@ web/src/app/needs.ts             needs
 
 # ---- the page per musician, Vragen om in te vallen from a card (U65) ----------
 internal/db/migrations/0121_musician_page.sql profile invaller samenspelen volgen trust
+
+# ---- Aanvullen A6+A7: take analysis and Meetikken (P40) ----
+web/src/app/meetikken.ts         meetikken
+web/src/app/follow.ts            meetikken
+web/src/app/nowplaying.ts        meetikken
+web/src/song/takeinputs.ts       meetikken
+web/src/song/takeinputs.test.ts  NONE
+web/src/app/takeanalysis.ts      NONE
+test/e2e/meetikken.mjs           SELF

@@ -1,6 +1,6 @@
 // Local beat grids for sustained tempo changes. Use positive energy changes rather than
 // waveform amplitude, so sustained notes don't vote for a beat.
-interface Pulse { bpm:number; phase:number }
+export interface Pulse { bpm:number; phase:number }
 export interface TempoSpan extends Pulse { start:number; end:number }
 
 export class PulseDetector {
@@ -23,30 +23,42 @@ export class PulseDetector {
       }
     }
   }
+  /** Onset strength, 64 values per second (ONSET_RATE): positive energy changes. */
+  get onsets():readonly number[] { return this.onset }
   finish():Pulse | undefined {
-    const x=this.onset;
-    this.spans=[];
-    if (x.length<64*6) return;
-    const best=periodOf(x);
-    const local=localTempos(x);
-    if (local.length>=2) {
-      this.spans=local;
-      return;
-    }
-    if (!best) return;
-    // Do not impose one pulse if separate passages disagree but there
-    // isn't enough evidence to place a reliable change.
-    const windows=Math.floor(x.length/(64*12));
-    let agree=0, disagree=0;
-    for (let i=0;windows>=2 && i<windows;i++) {
-      const part=periodOf(x.slice(i*x.length/windows,(i+1)*x.length/windows));
-      if (!part) continue;
-      if (related(part.bpm,best.bpm)) agree++;
-      else disagree++;
-    }
-    if (disagree && disagree*2>=agree) return;
-    return {bpm:best.bpm,phase:phaseOf(x,best.bpm,0,x.length)};
+    const t=tempoOf(this.onset);
+    this.spans=t.spans;
+    return t.steady;
   }
+}
+
+/** Values per second of an onset curve (128 samples at 8192 Hz). */
+export const ONSET_RATE=64;
+
+/**
+ * Tempo from an onset curve at ONSET_RATE: local spans when the tempo changes
+ * audibly, else one steady pulse when the passages agree. Any curve of
+ * positive energy changes works: the detector's own, or one from a recording's
+ * server peaks (song/takeinputs.ts).
+ */
+export function tempoOf(x:readonly number[]):{steady?:Pulse; spans:TempoSpan[]} {
+  if (x.length<64*6) return {spans:[]};
+  const best=periodOf(x as number[]);
+  const local=localTempos(x as number[]);
+  if (local.length>=2) return {spans:local};
+  if (!best) return {spans:[]};
+  // Do not impose one pulse if separate passages disagree but there
+  // isn't enough evidence to place a reliable change.
+  const windows=Math.floor(x.length/(64*12));
+  let agree=0, disagree=0;
+  for (let i=0;windows>=2 && i<windows;i++) {
+    const part=periodOf(x.slice(i*x.length/windows,(i+1)*x.length/windows));
+    if (!part) continue;
+    if (related(part.bpm,best.bpm)) agree++;
+    else disagree++;
+  }
+  if (disagree && disagree*2>=agree) return {spans:[]};
+  return {spans:[],steady:{bpm:best.bpm,phase:phaseOf(x as number[],best.bpm,0,x.length)}};
 }
 
 function related(a:number,b:number) {
