@@ -281,8 +281,10 @@ export async function showCardEditor() {
   const v = (n: string) => (f0.elements.namedItem(n) as HTMLInputElement).value;
   const ticked = () => [...f0.querySelectorAll<HTMLInputElement>('[name=band]:checked')].map(x => +x.value);
   // Niveau per instrument: one row per instrument on the card, optional.
+  let shownInsts = '';
   const drawLevels = () => {
-    const insts = list(v('instruments'));
+    shownInsts = v('instruments');
+    const insts = list(shownInsts);
     $('mkLevels').innerHTML = insts.length ? `<legend>Niveau per instrument <span class="small">(niet verplicht, in woorden)</span></legend>${insts.map(x => `<div class="mklvrow" data-lvinst="${esc(x)}"><b>${esc(x)}</b>
       <select data-lv="step" aria-label="Niveau ${esc(x)}"><option value="">Niet invullen</option>${STEPS.map(([k, w]) => `<option value="${k}"${levels[x]?.step === k ? ' selected' : ''}>${esc(w)}</option>`).join('')}</select>
       <input data-lv="line" maxlength="60" aria-label="Over ${esc(x)}" placeholder="bv. tweede stem, alleen akoestisch" value="${esc(levels[x]?.line ?? '')}"${levels[x]?.step ? '' : ' hidden'}></div>`).join('')}` : '';
@@ -305,7 +307,7 @@ export async function showCardEditor() {
   f0.addEventListener('input', e => {
     const t = e.target as HTMLInputElement, row = t.closest<HTMLElement>('.mklvrow');
     if (row) { const x = row.dataset.lvinst!; if (t.dataset.lv === 'line' && levels[x]) levels[x].line = t.value }
-    if (t.name === 'instruments') drawLevels();
+    if (!row && v('instruments') !== shownInsts) drawLevels();
     preview();
   });
   f0.addEventListener('change', e => {
@@ -316,6 +318,7 @@ export async function showCardEditor() {
       line.hidden = !t.value;
     }
     if (t.name === 'band') drawSample(+v('sample'));
+    if (!row && v('instruments') !== shownInsts) drawLevels();
     preview();
   });
   preview();
