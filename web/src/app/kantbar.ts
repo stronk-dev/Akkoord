@@ -19,6 +19,7 @@
 import { addKant, editKant, kantByRow, kantSpans, removeKant, respanKant, sectionRange, sheetLineCount, kantEnd, type KantSpan } from '../song/kant.ts';
 import { esc, toast } from './core.ts';
 import { icon } from './icons.ts';
+import { verb } from './touch.ts';
 
 export interface KantHost {
   /** The band's song text (source of truth). */
@@ -93,12 +94,11 @@ export function bindKant(h: KantHost) {
   };
   const draw = () => {
     if (!sel) { bar.hidden = true; return }
-    const touch = matchMedia('(pointer: coarse)').matches;
     bar.innerHTML = `<div class="kb-h">${icon('pencil')}<span data-kb-what>Kanttekening ${esc(lines(sel))}</span>
       <button type="button" class="sm kb-x" data-kb="x" aria-label="Annuleren">${icon('x')}</button></div>
       <form data-kb-form><input name="t" maxlength="200" autocomplete="off" placeholder="Bv. fuzz aan · rustig opbouwen" aria-label="Kanttekening" value="${esc(sel.text)}">
       <button class="pri" type="submit">Bewaren</button>${sel.row !== undefined ? `<button type="button" class="danger" data-kb="rm">Weghalen</button>` : ''}</form>
-      <p class="small">${touch ? 'Tik' : 'Klik'} op een andere regel om tot daar te nemen. In de kantlijn van het blad, op het podium en op papier; alleen voor de band.</p>`;
+      <p class="small">${verb('click')} op een andere regel om tot daar te nemen. In de kantlijn van het blad, op het podium en op papier; alleen voor de band.</p>`;
     bar.hidden = false;
   };
   const refreshWhat = () => { const w = bar.querySelector('[data-kb-what]'); if (w && sel) w.textContent = 'Kanttekening ' + lines(sel) };

@@ -48,7 +48,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 
 **Measured by.** Kiezen: `lid-vote`, `lid-topic`, `lid-songs-state`,
 `drummer-status`. Uitzoeken: `lid-addsong`, `lid-editsong`, `lid-tab-new`,
-`lid-chordsize`, `lid-kant`, `lid-section`, `lid-aanvullen`, `lid-aanvullen-tool`,
+`lid-chordsize`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-aanvullen`, `lid-aanvullen-tool`,
 `lid-aanvullen-bron`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
 `lid-history`, `lid-transpose`. Oefenen: `lid-practise`, `lid-playalong`,
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,

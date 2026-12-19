@@ -31,6 +31,7 @@ import {
   type Answer, type Part, type QMember, PARTS, SUGGESTED_ROLES,
   nextAnswer, prevAnswer, coverage, countLabel, monthGrid, addMonths, parseMonth, isoLocal, isStale, effective, ageLabel, ago,
 } from './quorum.ts';
+import { finePointer } from './touch.ts';
 
 type EvState = 'voorstel' | 'optie' | 'bevestigd' | 'geschrapt';
 interface Ev { id: number; day: string; part: Part; kind: 'repetitie' | 'optreden'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; details?: Details; mediated?: number }
@@ -108,8 +109,8 @@ const changeText = (c: Change) => c.event_kind ? `${KIND_NL[c.event_kind]} ${WHA
 const cov = (day: string, part: Part) => coverage(plan.members, answerOf(day, part), plan.required);
 const eventsOf = (day: string, part?: Part) => plan.events.filter(e => e.day === day && (!part || e.part === part));
 /** A mouse (or trackpad) is the main pointer: right-click hints may show. On
- *  touch the hints say what a finger does instead. */
-const mouse = () => matchMedia('(hover:hover) and (pointer:fine)').matches;
+ *  touch the hints say what a finger does instead (touch.ts, shared). */
+const mouse = finePointer;
 const fmtDay = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', o);
 
 // Quiet cells, my answer's word, the folded changes line, role slots, the

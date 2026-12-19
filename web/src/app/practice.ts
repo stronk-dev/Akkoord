@@ -26,6 +26,7 @@ import { claimPlayback } from './playback.ts';
 import { filterHtml, practiceParts, partSelect } from './workparts.ts';
 import { snapshot as partSnapshot, plan, partOf, matches, resolveEntry, visibleWork, reorderWork, type Session, type PracticeParts, type SetItem, type SetSource } from '../music/workplan.ts';
 import { gigLabel, gigCue, daysBetween, dayKey, splitWork, readiness, type WorkItem, type Drill, type PGig, type Ready } from '../music/practice.ts';
+import { verb } from './touch.ts';
 
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -440,7 +441,7 @@ function drawList() {
       <button id="prAddGo" class="pri">${icon('plus')} Op werklijst</button></div></form>
     ${options||spot?`<div class="jhead"><span class="small">${open.length} te oefenen</span>${options}${spot}</div>`:''}
     ${open.length ? `<ol class="prq" id="prWork">${open.map((w, i) => itemHtml(w, i, open.length)).join('')}</ol>`
-    : filter?`<p class="small">Geen open oefeningen met deze partij.</p>`: `<div class="empty"><akkoord-mascot></akkoord-mascot><p>Je werklijst is leeg.</p><p class="small">Zet hier een liedje of een stuk op. In een liedje kan het ook: met ${icon('list')} in de balk, of rechtsklik op een sectie. En vanuit de Wisseltrainer.</p></div>`}
+    : filter?`<p class="small">Geen open oefeningen met deze partij.</p>`: `<div class="empty"><akkoord-mascot></akkoord-mascot><p>Je werklijst is leeg.</p><p class="small">Zet hier een liedje of een stuk op. In een liedje kan het ook: met ${icon('list')} in de balk, of ${verb('clickLow')} op een sectiekop. En vanuit de Wisseltrainer.</p></div>`}
     ${done.length ? `<details id="prDone"><summary>Klaar (${done.length})</summary><ul class="prlog">${done.map(w => `<li data-id="${w.id}"><span class="small">${esc(day(w.done!))}</span>
       <a ${linked(w)?`href="${workHref(w)}"`:""}>${esc(workTitle(w))}</a>${targetText(w)?` <span class="prsec">${esc(targetText(w))}</span>`:""}${w.section ? ` <span class="prsec">${esc(w.section)}</span>` : ''}${w.note ? ` <span class="small">${esc(w.note)}</span>` : ''}
       <span class="sp"></span><button class="sm" data-reopen="${w.id}">${icon('undo')} Heropenen</button><button class="sm" data-del="${w.id}" aria-label="Verwijderen">${icon('x')}</button></li>`).join('')}</ul></details>` : ''}

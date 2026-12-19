@@ -1,6 +1,7 @@
 import { esc } from './core.ts';
 import { arranged, fmtClock, headerLine, headerName, parseSong } from '../song/parse.ts';
 import { vocalNames, planImport, type Imported, type MergeOptions } from '../song/import.ts';
+import { verb } from './touch.ts';
 
 type Plan = ReturnType<typeof planImport>;
 
@@ -93,7 +94,7 @@ export function arrange(root:HTMLElement, original:string, data:Imported, output
     try {
       plan=planImport(original,data,opts);
       notice.textContent=local && !timed ? 'Geen regeltijden bewaard. Controleer de indeling en markeer de juiste tijden bij het afspelen.' :
-        'Verplaats de eerste regel met −1 of +1. Klik op een sectie om erheen te gaan.';
+        `Verplaats de eerste regel met −1 of +1. ${verb('click')} op een sectie om erheen te gaan.`;
       const long=plan.mapping.find(part=>part.end-part.start>=10 && plan!.mapping.some(other=>
         other.name.replace(/ \d+$/,'')===part.name.replace(/ \d+$/,'') && part.end-part.start>2*(other.end-other.start)));
       if (long) {

@@ -7,6 +7,7 @@
 import { $, esc, api, toast, undoToast, menu, inspector, closeInspector, modal, arm, load, store, tier, band as bandSlug, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { dupeGroups, dupeKey, type DupeGroup } from './dupes.ts';
+import { verb } from './touch.ts';
 
 export interface Version { id: number; name: string; band: boolean; old?: number; rev: number; title: string; key: string; updated_at: number; updated_by: string; fork_of?: number; fork_rev?: number; created_at: number }
 export interface Merge { id: number; song: number; from: number; name: string; by: string; at: number; undoable: boolean }
@@ -58,7 +59,7 @@ export function drawVersions() {
     chip.classList.toggle('alt', alt);
     chip.innerHTML = `${icon('branch')}<span><span class="k">Versie: </span>${esc(v.name)}</span>${icon('down')}`;
     chip.setAttribute('aria-label', `Versie: ${v.name}. Andere versie kiezen`);
-    chip.dataset.tip = alt ? `Je bekijkt ${v.name}; de bandversie is ${bandName()}. Klik voor de andere versies.` : `${v.name} is de bandversie. Klik voor de andere versies.`;
+    chip.dataset.tip = alt ? `Je bekijkt ${v.name}; de bandversie is ${bandName()}. ${verb('click')} voor de andere versies.` : `${v.name} is de bandversie. ${verb('click')} voor de andere versies.`;
   }
   $('edFork').hidden = !c;
   let html = '';

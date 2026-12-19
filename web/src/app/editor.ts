@@ -17,6 +17,7 @@ import { aroundHead, freeCol, moveBarAt, moveBoundary, snapBar, stepBarAt, type 
 import { $, esc, placePopup, ctxMenu, toast, settings, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { dividerItems, dividerCss, headName, type DivAt } from './sheetdrag.ts';
+import { verb } from './touch.ts';
 
 export interface EditorHooks {
   /** Diagram SVG and a short label for a chord as resolved in a section. */
@@ -187,7 +188,7 @@ function chordPop(sym: string, row: number, col: number, kind: 'hover' | 'click'
   const p = pointOf(row + 1, col);
   active = sym; highlight();
   openPop(`<b>${esc(sym)}${sec ? ` <span class="small">· ${esc(sec)}</span>` : ''}</b>` + (g ? g.svg + `<span class="small">${esc(g.label)}</span>` : '<span class="small">Geen greep gevonden</span>') +
-    (g ? '<span class="small">Klik om de greep te kiezen</span>' : '<span class="small">Klik om zelf een greep te maken</span>'),
+    (g ? `<span class="small">${verb('click')} om de greep te kiezen</span>` : `<span class="small">${verb('click')} om zelf een greep te maken</span>`),
     p.x, p.y + 4, kind);
 }
 function headerPop(row: number) {
@@ -742,7 +743,7 @@ function acceptAc(i: number) {
 export function fieldsHelp(x: number, y: number) {
   // (a wide list; place() keeps it on screen)
   const have = new Set(kinds.filter(k => k.kind === 'kv').map(k => k.key!.trim().toLowerCase()));
-  openPop(`<b>Velden bovenaan</b><span class="small">Klik om toe te voegen. Nederlandse en Engelse namen werken allebei.</span><div class="plist">` +
+  openPop(`<b>Velden bovenaan</b><span class="small">${verb('click')} om toe te voegen. Nederlandse en Engelse namen werken allebei.</span><div class="plist">` +
     FIELDS.map(f => `<button data-a="field" data-k="${f.key}"><b>${esc(f.label)}${f.names.some(n => have.has(n)) ? ' ' + icon('check', 'staat er al') : ''}</b><span class="small">${esc(f.hint)} Bv. <code>${esc(f.example)}</code></span></button>`).join('') + `</div>`,
     x, y, 'click').classList.add('wide');
 }
@@ -768,7 +769,7 @@ export function initEditor(h: EditorHooks) {
   $('edField').onclick = e => { const r = (e.target as HTMLElement).getBoundingClientRect(); fieldsHelp(r.left, r.bottom + 4) };
   $('edHelp').onclick = e => {
     const r = (e.target as HTMLElement).getBoundingClientRect();
-    openPop(`<b>Zo schrijf je een liedje</b><span class="small">Bovenaan velden (<code>Titel: …</code>). Dan secties tussen haken: <code>[Refrein]</code>. Akkoorden op een eigen regel, precies boven de lettergreep. Greep vastleggen in de tekst: <code>F  133211</code> bovenaan. Tabregels (<code>e|--3--</code>) mogen ook. Notities voor de band: een regel met <code>&gt; allemaal stil</code>. Een kanttekening in de kantlijn: <code>&gt;&gt; fuzz aan</code> direct onder een [sectie] of een regel (of tik op het blad op een sectiekop).</span><span class="small">Klik op een akkoord voor zijn greep, op een [sectie] voor dupliceren en verplaatsen. Typ een akkoord en kies met Tab.</span><span class="small">Een streepje in de tekst wijst de lettergreep van elk akkoord aan. Akkoord verschuiven: slepen (ook op het blad), of Alt+pijltje. Met Volgen aan schuiven akkoorden mee als je de tekst eronder aanpast.</span><span class="small">Maatstrepen (<code>|</code>, <code>||</code>, <code>|:</code>, <code>:|</code>) en [secties] verplaats je ook zo: sleep een maatstreep opzij of een sectiekop omhoog of omlaag (Esc breekt af; op een tablet eerst even vasthouden). Toetsen, met de cursor erop: Alt+←/→ zet een maatstreep een plek verder (Alt+Shift: een letter), de akkoorden blijven staan; Alt+↑/↓ op een sectiekop laat de sectie een regel eerder of later beginnen. Rechtsklik: maatstreep invoegen of weghalen. Ctrl+Z maakt het ongedaan, net als typen.</span>`, r.left - 180, r.bottom + 4, 'click');
+    openPop(`<b>Zo schrijf je een liedje</b><span class="small">Bovenaan velden (<code>Titel: …</code>). Dan secties tussen haken: <code>[Refrein]</code>. Akkoorden op een eigen regel, precies boven de lettergreep. Greep vastleggen in de tekst: <code>F  133211</code> bovenaan. Tabregels (<code>e|--3--</code>) mogen ook. Notities voor de band: een regel met <code>&gt; allemaal stil</code>. Een kanttekening in de kantlijn: <code>&gt;&gt; fuzz aan</code> direct onder een [sectie] of een regel (of tik op het blad op een sectiekop).</span><span class="small">${verb('click')} op een akkoord voor zijn greep, op een [sectie] voor dupliceren en verplaatsen. Typ een akkoord en kies met Tab.</span><span class="small">Een streepje in de tekst wijst de lettergreep van elk akkoord aan. Akkoord verschuiven: slepen (ook op het blad), of Alt+pijltje. Met Volgen aan schuiven akkoorden mee als je de tekst eronder aanpast.</span><span class="small">Maatstrepen (<code>|</code>, <code>||</code>, <code>|:</code>, <code>:|</code>) en [secties] verplaats je ook zo: sleep een maatstreep opzij of een sectiekop omhoog of omlaag (Esc breekt af; op een tablet eerst even vasthouden). Toetsen, met de cursor erop: Alt+←/→ zet een maatstreep een plek verder (Alt+Shift: een letter), de akkoorden blijven staan; Alt+↑/↓ op een sectiekop laat de sectie een regel eerder of later beginnen. ${verb('context')}: maatstreep invoegen of weghalen. Ctrl+Z maakt het ongedaan, net als typen.</span>`, r.left - 180, r.bottom + 4, 'click');
   };
   $('edWarn').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-a=fields]')) { const r = $('edWarn').getBoundingClientRect(); fieldsHelp(r.left + 10, r.top - 8) } });
 

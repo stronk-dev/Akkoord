@@ -31,6 +31,7 @@
 import { load, store, toast, anchorPopup, esc } from './core.ts';
 import { icon } from './icons.ts';
 import * as V from '../music/volume.ts';
+import { verb, byPointer } from './touch.ts';
 
 const LS = 'akkoord.listen';
 const saved = load<{ v?: unknown; m?: unknown }>(LS, {});
@@ -206,8 +207,8 @@ function tipOf(el: HTMLElement): string {
   const now = `Volume: ${V.volText(capped(el), muted)}`;
   const cap = el.dataset.lvCap ? ` ${el.dataset.lvCap}` : '';
   return isPop(el) && !el.classList.contains('vc-in')
-    ? `${now}. Klik voor de schuif; dubbelklik of lang indrukken: terug naar 100 %.${cap}`
-    : `${now}. Klik: ${muted ? 'geluid aan' : 'geluid uit'}; dubbelklik of lang indrukken: terug naar 100 %.${cap}`;
+    ? `${now}. ${verb('click')} voor de schuif; ${byPointer('dubbelklik of lang indrukken', 'lang drukken')}: terug naar 100 %.${cap}`
+    : `${now}. ${verb('click')}: ${muted ? 'geluid aan' : 'geluid uit'}; ${byPointer('dubbelklik of lang indrukken', 'lang drukken')}: terug naar 100 %.${cap}`;
 }
 const capped = (el: HTMLElement) => (el.dataset.lvCap ? Math.min(1, vol) : vol);
 
