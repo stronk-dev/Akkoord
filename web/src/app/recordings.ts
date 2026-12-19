@@ -2262,8 +2262,7 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
       void api<Rec>('GET', `/api/recordings/${h.r.id}`, undefined, true).then(g => {
         waves.set(k, g.ok && g.j.peaks?.length && g.j.duration > 0 ? { peaks: g.j.peaks, duration: g.j.duration } : null);
         for (const x of hits) if (`${x.r.id}:${x.r.rev}` === k) {
-          const slot = box.querySelector<HTMLElement>(`.sr-wave[data-wk="${CSS.escape(key(x))}"]`);
-          if (slot) slot.innerHTML = waveHtml(x);
+          for (const slot of box.querySelectorAll<HTMLElement>('.sr-wave[data-wk]')) if (slot.dataset.wk === key(x)) slot.innerHTML = waveHtml(x);
         }
       });
     }

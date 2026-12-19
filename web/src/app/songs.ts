@@ -740,7 +740,17 @@ let rowExtra: { takes: Map<number, number>; learn: Map<number, boolean> } | null
 async function loadRowExtra() {
   const [takes, l] = await Promise.all([songTakeCounts(), api<{ items?: { song: number; done: boolean }[] }>('GET', '/api/leerlijst', undefined, true)]);
   rowExtra = { takes, learn: new Map((l.ok ? l.j.items ?? [] : []).map(i => [i.song, i.done])) };
-  drawList();
+  drawMeta();
+}
+/** Late data (played log, takes, leerlijst) updates the rows' quiet lines in place, so a row's menu stays open. */
+function drawMeta() {
+  const played = app.me && full() ? playedSummary(drawMeta) : null;
+  for (const m of $('sList').querySelectorAll<HTMLElement>('button[data-k^="b"] .sl-meta')) {
+    const id = +m.parentElement!.dataset.k!.slice(1), st = band.find(b => b.id === id)?.status;
+    if (!st) continue;
+    const html = rowMeta(id, st, played);
+    if (m.outerHTML !== html) m.outerHTML = html;
+  }
 }
 const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', ...(d.slice(0, 4) === String(new Date().getFullYear()) ? {} : { year: 'numeric' }) });
 function rowMeta(id: number, st: string, played: Map<number, { n: number; last: string; stale: boolean }> | null) {
@@ -753,7 +763,7 @@ function rowMeta(id: number, st: string, played: Map<number, { n: number; last: 
 function drawList() {
   const q = $<HTMLInputElement>('sFind').value.trim().toLowerCase();
   const match = (t: string) => !q || t.toLowerCase().includes(q);
-  const played = app.me && full() ? playedSummary(drawList) : null;
+  const played = app.me && full() ? playedSummary(drawMeta) : null;
   const item = (key: string, title: string, sub: string, on: boolean, st = '', sample = false, versions = 0) =>
     `<li><button data-k="${key}" class="${on ? 'cur' : ''}"><b>${esc(title || tr('songs.untitled'))}${sample ? samplePill() : ''}${versions > 1 ? `<span class="vercount" title="${tn('songs.versionsOf', versions)}">${tn('songs.versions', versions)}</span>` : ''}</b><span class="small">${esc(sub)}</span>${st ? rowMeta(+key.slice(1), st, played) : ''}</button>${key.startsWith('b') ? `<button class="songMenu" data-song-menu="${key.slice(1)}" aria-haspopup="menu" aria-label="${tr('songs.actionsFor', { title: esc(title) })}">${icon('dots')}</button>` : ''}</li>`;
   let h = '';

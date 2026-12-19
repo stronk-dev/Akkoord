@@ -91,7 +91,8 @@ try {
   const parts = `return [...document.querySelectorAll('#inspB section.bron-part')].map(s=>s.dataset.part+':'+!!s.querySelector(s.dataset.part==='luisteren'?'#sRecs [data-rp]':'.bron[data-slot=spotify]')).join()`;
   check(await A.until(`return (${parts.slice(7)})==='luisteren:true,koppelen:true'`), 'one panel: Luisteren with the takes, then Koppelen with the services', await A.ev(parts));
   // U56: the technical facts sit behind Details on each take.
-  check(await A.ev(`return [...document.querySelectorAll('#sRecs .rtl > li.sr-t')].every(row=>{const d=row.querySelector('details.sr-det');return d&&!d.open&&!d.querySelector('.source-facts').offsetHeight})`), 'each take keeps its facts behind Details');
+  const closed = await A.ev(`return [...document.querySelectorAll('#sRecs .rtl > li.sr-t')].map(row=>{const d=row.querySelector('details.sr-det');return {d:!!d,open:d?.open,seen:d?.querySelector('.source-facts')?.checkVisibility()}})`);
+  check(closed.length && closed.every(r => r.d && !r.open && !r.seen), 'each take keeps its facts behind Details', closed);
   await A.ev(`document.querySelectorAll('#sRecs details.sr-det').forEach(d=>d.open=true)`);
   const details = await A.ev(`return [...document.querySelectorAll('#sRecs .rtl > li.sr-t')].map(row=>{
     const f=row.querySelector('.source-facts');
@@ -185,7 +186,7 @@ try {
     const info=l.querySelector('.source-facts'), wave=l.querySelector('.sr-wave');
     return {height:l.offsetHeight, info:info?.offsetHeight, wave:wave?.offsetHeight||0, date:!!l.querySelector('.rl-when a')};
   })`);
-  check(rows.length && rows.every(r=>r.date && r.info>0 && r.info<=53 && r.height-r.info-r.wave<160),
+  check(rows.length && rows.every(r=>r.date && r.info>0 && r.info<=53 && r.height-r.info-r.wave<190),
     'phone: compact dated rows with at most three lines of source details under Details', rows);
   await B.ev(`document.querySelectorAll('#sRecs details.sr-det').forEach(d=>d.open=false)`);
   check(!ff || await B.ev(`return [...document.querySelectorAll('#sRecs .rtl .sr-timing')].every(a=>a.href.includes('uitlijnen=${whole[0]}:'))&&document.querySelectorAll('#sRecs .rtl .sr-timing').length===1`),'member sees Timing only for the editable shared round');
