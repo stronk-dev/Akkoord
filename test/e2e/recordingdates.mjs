@@ -114,7 +114,9 @@ try {
     'the recorder\'s MARK presses are markers on the chapters (Markering 1, then its own label)', marked || await A.ev(`return (await (await fetch('/api/recordings/${zid}')).json()).chapters`));
   const clock = await A.until(`const m=await (await fetch('/api/media/marks?recording=${zid}')).json();return m.clock?.src==='start'&&m.clock`, 8000);
   check(clock && clock.start === await A.ev(`return new Date('${night}T20:03:15').getTime()`), 'the recording starts at the recorder\'s BWF time, not the file time', clock);
-  await A.go('/opnames/'+zid);
-  check(await A.until(`const ms=[...document.querySelectorAll('#rMain .rmk')].map(e=>e.textContent);return ms.some(t=>t.includes('Markering 1'))&&ms.some(t=>t.includes('Brug mis'))`, 10000), 'the recording page lists both markers', await A.ev(`return [...document.querySelectorAll('#rMain .rmk')].map(e=>e.textContent)`));
+  // The editor lists them under the song segment's Markeringen, as it does for a browser recording.
+  await A.go('/opnames/'+zid+'/bewerken');
+  await A.until(`const b=[...document.querySelectorAll('#reSide .re-segs [data-si]')].find(b=>!/Pauze/.test(b.textContent));if(b)b.click();return !!document.querySelector('.re-seg .re-marks')`, 15000);
+  check(await A.until(`const ms=[...document.querySelectorAll('.re-seg .re-marks .rmk')].map(e=>e.textContent);return ms.some(t=>t.includes('Markering 1'))&&ms.some(t=>t.includes('Brug mis'))`, 8000), 'the editor lists both markers under the segment', await A.ev(`return [...document.querySelectorAll('.re-seg .re-marks .rmk')].map(e=>e.textContent)`));
   finish();
 } catch (e) { finish(e) }
