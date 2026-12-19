@@ -1,0 +1,57 @@
+source Chordonomicon · 9002 · CC BY-NC 4.0
+check getransponeerd · shift 2 · capo 2
+--- text (taken)
+Title: Fietsenrek
+Key: A
+
+[Couplet]
+   A             D
+de fietsen staan te glimmen
+   E          A
+de goot zingt met ons mee
+
+[Refrein]
+F#m     D
+rijden, rijden
+E       A
+tot het ochtend wordt
+
+--- edits
+rows 4-4 chords Couplet Waarschijnlijk · plek op de lettergreep geschat
+  |    A             D
+  | de fietsen staan te glimmen
+  0:3 Waarschijnlijk 0.65 plek op de lettergreep geschat
+  0:17 Waarschijnlijk 0.65 plek op de lettergreep geschat
+rows 5-5 chords Couplet Waarschijnlijk · plek op de lettergreep geschat
+  |    E          A
+  | de goot zingt met ons mee
+  0:3 Waarschijnlijk 0.65 plek op de lettergreep geschat
+  0:14 Waarschijnlijk 0.65 plek op de lettergreep geschat
+rows 8-8 chords Refrein Waarschijnlijk · plek op de lettergreep geschat
+  | F#m     D
+  | rijden, rijden
+  0:0 Waarschijnlijk 0.65 plek op de lettergreep geschat
+  0:8 Waarschijnlijk 0.65 plek op de lettergreep geschat
+rows 9-9 chords Refrein Waarschijnlijk · plek op de lettergreep geschat
+  | E       A
+  | tot het ochtend wordt
+  0:0 Waarschijnlijk 0.65 plek op de lettergreep geschat
+  0:8 Waarschijnlijk 0.65 plek op de lettergreep geschat
+--- notes
+--- Vormen met Capo: 2
+Title: Fietsenrek
+Key: A
+Capo: 2
+
+[Couplet]
+   G             C
+de fietsen staan te glimmen
+   D          G
+de goot zingt met ons mee
+
+[Refrein]
+Em      C
+rijden, rijden
+D       G
+tot het ochtend wordt
+

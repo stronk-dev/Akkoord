@@ -1,0 +1,15 @@
+Title: Lantaarnpaal
+Artist: De Voorbeeldband
+Order: Couplet 1, Refrein, Couplet 2, Refrein
+
+[Couplet 1]
+| Am | F | C | G |
+| Am | F | E | E |
+
+[Refrein]
+F   G   Am
+F   G   C   E
+
+[Couplet 2]
+| Am | F | C | G |
+| Am | F | E | % |
