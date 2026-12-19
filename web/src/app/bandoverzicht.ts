@@ -183,7 +183,8 @@ export function gearSum(items: { retired: boolean; loans: { state: string }[] | 
 /** Bandpagina: what others see, from the releases the lid's Overzicht counts. */
 export function paginaSum(r: BandOverzicht['releases'] | undefined): string {
   if (!r?.live) return 'Wat anderen van de band zien';
-  return `${plural(r.live, 'uitgave', 'uitgaven')} · ${r.public ? `${r.public} openbaar` : 'niets openbaar'}`;
+  // The Uitgaven tile steps aside on a phone, so this line carries its week's plays (U29).
+  return [`${plural(r.live, 'uitgave', 'uitgaven')}`, r.public ? `${r.public} openbaar` : 'niets openbaar', weekTileLine(r.week_plays)].filter(Boolean).join(' · ');
 }
 
 /** Bandinstellingen: the plan and storage for a lid, else what the tab holds. */
