@@ -179,8 +179,11 @@ function search(root,need,allow,bass){const N=BASE.length,all=[];
       const pcs=new Set(snd.map(s=>(TUN[s]+acc[s])%12));for(const p of need)if(!pcs.has(p))return;
       const mn=Math.min(...fr),at=snd.filter(s=>acc[s]===mn);let fingers=fr.length;
       if(at.length>1){let ok=true;for(let s=at[0];s<=at[at.length-1];s++)if(!(acc[s]>=mn))ok=false;if(ok)fingers-=at.length-1}
+      // A second small barre at the top fret on the highest strings (ring or little finger).
+      const mx=Math.max(...fr),top=[];for(let s=snd[snd.length-1];s>=0&&acc[s]===mx;s--)top.push(s);
+      if(fingers>4&&mx>mn&&top.length>1)fingers-=top.length-1;
       if(fingers>4)return;
-      const mx=Math.max(...fr),pos=acc.includes(0)&&mx<=4?0:mn;
+      const pos=acc.includes(0)&&mx<=4?0:mn;
       all.push({f:acc.slice(),pos,k:[gaps,bp===root?0:1,pos,-snd.length,fingers]})};
     const rec=s=>{if(s===N){leaf();return}for(const f of opts[s]){acc.push(f);rec(s+1);acc.pop()}};
     rec(0)}
@@ -200,19 +203,24 @@ function simplified(x,root,p){const pcs=new Set(x.c.f.map((f,s)=>f>=0?(TUN[s]+f)
  * alteration. The table chord that plays it without only optional tones
  * (Cm7add4: m11) follows. Empty when nothing is playable.
  */
-function anyGrips(root,p){const q=[p.suf,p.suf,ivsOf(p),'Eigen'],name=NOTES[root]+p.suf;
-  if(instrument().kind==='bass')return bassGrips(root,q);
+function anyGrips(root,p){const q=[p.suf,p.suf,ivsOf(p),'Eigen'],name=NOTES[root]+p.suf,alt=/alt/.test(p.suf);
+  // Bass plays an altered dominant as a dominant: root, fifth, octave.
+  if(instrument().kind==='bass')return bassGrips(root,alt?QUAL.find(x=>x[0]==='7'):q);
   const levels=[...Array(DROP.length+1)].map((_,n)=>needAt(p,n).map(t=>t.iv).sort((a,b)=>a-b)).filter((v,i,a)=>!i||v.join()!==a[i-1].join());
   let out=[];
   if(BASE.length<6){for(const iv of levels){out=smallGrips(root,[p.suf,p.suf,iv,'Eigen']);if(out.length)break}}
   else{const allow=new Set(p.tones.map(t=>(root+t.iv)%12));let lv=0;
-    for(const iv of levels){const need=new Set(iv.map(i=>(root+i)%12));let r=search(root,need,allow,root);if(!r.length)r=search(root,need,allow,null);
+    for(const iv of levels){const need=new Set(iv.map(i=>(root+i)%12));let r=search(root,need,allow,root);if(!r.length&&!(alt&&!lv))r=search(root,need,allow,null);
       const seen=new Set(out.map(x=>x.c.f.join()));
       for(const x of r)if(!seen.has(x.f.join()))out.push({fam:'Gangbaar',grp:lv?'Vereenvoudigd':'Gangbaar',set:'',c:tag(norm({n:name,b:1,f:x.f,g:finger(x.f)})),cap:(x.pos?'':'open · ')+capOf(p.suf,root,x.f),pos:x.pos});
       // A few complete shapes are enough; with fewer, offer simpler ones after them.
+      // An altered chord leaves out its b9 before it turns to an inversion.
       if(out.length>=3)break;lv++}
     const near=nearKey(p);
     if(near){const seen=new Set(out.map(x=>x.c.f.join()));for(const x of grips(root,near))if(!seen.has(x.c.f.join()))out.push({...x,c:{...x.c,n:name}})}}
+  // An altered dominant offers the 7#9 grip second, as the familiar alternative.
+  if(alt){const h=firstGrip(root,'7#9');
+    if(h){const k=h.c.f.join();out=out.filter(x=>x.c.f.join()!==k);out.splice(Math.min(1,out.length),0,{...h,cap:'alternatief 7#9 · '+h.cap,c:{...h.c,n:name}})}}
   return out.map(x=>simplified(x,root,p))}
 
 // ---------- Added after the port: slash chords with their bass note lowest ----------
