@@ -51,7 +51,7 @@ let ac: { items: string[]; i: number; moved: boolean; from: number; to: number }
 let hoverT = 0, hoverKey = '';
 
 // ---------- highlight ----------
-// Proberen (docs/EDITING.md): the text before a tried change. Changed chords
+// Proberen (docs/UX.md §4b3 (edit model)): the text before a tried change. Changed chords
 // (and other changed lines) are marked against it until it is cleared.
 let diffBase: string[] | null = null;
 export function setDiff(before: string | null) { diffBase = before === null ? null : before.split('\n'); highlight() }

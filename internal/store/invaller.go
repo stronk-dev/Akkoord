@@ -11,7 +11,7 @@ import (
 )
 
 // Invaller zoeken, the invallerlijst and the jam-oproep (DESIGN §10.11,
-// docs/DISCOVERY.md §2 items 3 and 7, Decision 1).
+// docs/SOCIAL.md §8.3 and §8.7, Decision 1).
 //
 //   - The invallerlijst: a person switches on "Beschikbaar als invaller" per
 //     instrument (Ik → Muzikantkaart), off by default, optionally "Ook

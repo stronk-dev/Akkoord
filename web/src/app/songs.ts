@@ -164,7 +164,7 @@ const edHost: AlignHost = {
 function status(t: string, warn = false) { const s = $('sStatus'); s.textContent = t; s.classList.toggle('warn', warn) }
 const text = () => (viewing ? viewing.body : src().value);
 
-// ---------- Bekijken and Proberen (docs/EDITING.md) ----------
+// ---------- Bekijken and Proberen (docs/UX.md §4b3 (edit model)) ----------
 /**
  * Bekijken: my own view of the open song, remembered per member per song in
  * the account (GET/PUT /api/songs/{id}/myview). semis moves the sounding pitch,
@@ -766,7 +766,7 @@ async function tryApply() {
     undoToast(`${label} op dit apparaat.`, () => { if (cur !== c || src().value !== t.after) { toast('Kan niet meer: het liedje is intussen veranderd.'); return } src().value = t.before; dirty = true; sheet.chords = beforeChords; void save(); setMine({ semis: t.semis, capo: keep }) });
     return;
   }
-  // Text and grips as one revision (kind transpose), atomically (docs/EDITING.md decision 3).
+  // Text and grips as one revision (kind transpose), atomically (docs/UX.md §4b3 (edit model), decision 3).
   const r = await commitBand({ body: t.after, chords: t.chords, kind: 'transpose', label });
   if (!r.ok) { if (r.status === 409 && r.current) showConflict(r.current); else toast('Opslaan lukte niet (offline?).', 5000, 'shake'); drawMine(); return }
   // Saved for the band: my view is in the song now, so it goes back to 0 even
@@ -1138,7 +1138,7 @@ async function saveSheet(change: (chords: Grip[]) => Grip[], undoLabel?: string)
 /**
  * One band change: the text and (optionally) the grips as one revision of
  * the open band song, on its base (or base), with a kind and label
- * (docs/EDITING.md decision 3). Waits for a save in flight; typing not yet
+ * (docs/UX.md §4b3 (edit model), decision 3). Waits for a save in flight; typing not yet
  * saved stays pending and is saved after it.
  */
 export async function commitBand(o: { body: string; chords?: Grip[]; kind: 'text' | 'transpose' | 'grips' | 'status' | 'restore' | 'import'; label?: string; base?: number }):
@@ -1836,7 +1836,7 @@ function infoPanel() {
   };
 }
 
-// ---------- history: labelled revisions, compare, restore (docs/EDITING.md decision 3) ----------
+// ---------- history: labelled revisions, compare, restore (docs/UX.md §4b3 (edit model), decision 3) ----------
 type RevInfo = { id: number; author: string; created_at: number; kind: string; label: string; grips: boolean };
 type RevDoc = { body: string; chords: Grip[] | null };
 const KIND_NL: Record<string, string> = { text: 'Tekst', transpose: 'Getransponeerd', grips: 'Grepen', status: 'Status', restore: 'Teruggezet', import: 'Import', fork: 'Nieuwe versie', version: 'Versie', merge: 'Samengevoegd' };
