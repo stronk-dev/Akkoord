@@ -289,6 +289,7 @@ func (s *server) listContacts(w http.ResponseWriter, r *http.Request) {
 func (s *server) sendContact(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		To   int64  `json:"to"`
+		Card int64  `json:"card"` // from a musician's page (U65): the card's holder, named as on the card
 		Text string `json:"text"`
 	}
 	if !readJSON(w, r, &req) {
@@ -305,7 +306,20 @@ func (s *server) sendContact(w http.ResponseWriter, r *http.Request) {
 	}
 	m := member(r)
 	ctx := r.Context()
-	if !s.st.KnowsMember(ctx, m.Account, req.To) {
+	cardName := ""
+	if req.Card > 0 { // a card that is on is seen by everyone signed in: knowing it is enough
+		c, err := s.st.CardOf(ctx, m.Account, req.Card)
+		if err != nil {
+			writeErr(w, http.StatusNotFound, "not found")
+			return
+		}
+		hat, ok := s.st.CardHat(ctx, c.Acct)
+		if !ok {
+			writeErr(w, http.StatusNotFound, "not found")
+			return
+		}
+		req.To, cardName = hat.ID, c.Name
+	} else if !s.st.KnowsMember(ctx, m.Account, req.To) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
@@ -342,7 +356,12 @@ func (s *server) sendContact(w http.ResponseWriter, r *http.Request) {
 	if deliver && hasLink(text) && !s.allowReach(w, r, to, "link") {
 		return
 	}
-	c, err := s.st.CreateContact(ctx, m, req.To, text, deliver)
+	var c store.Contact
+	if cardName != "" {
+		c, err = s.st.CreateCardContact(ctx, m, req.To, cardName, text, deliver)
+	} else {
+		c, err = s.st.CreateContact(ctx, m, req.To, text, deliver)
+	}
 	switch {
 	case errors.Is(err, store.ErrRate):
 		w.Header().Set("Retry-After", "3600")

@@ -283,6 +283,12 @@ Band leader's decision, 16 Dec 2026: Akkoord stays a walled garden for signed-in
 - Gigs marked *Openbaar* here are also on the server's public agenda `/uitagenda` (§7.0.3), with the band page's region instead of the place.
 
 **The Muzikantkaart.** One per account (`musician_cards`), off by default, edited in Ik → Muzikantkaart (`/ik/muzikantkaart`, `web/src/app/muzikant.ts`): a name, instruments, region (the same list), genres, availability *typed by the person* (nothing from the planner), a short text, and the bands to show (default none; a band the account left disappears). Others see it only signed in, as lid or invaller (`GET /api/muzikanten`), in Bands zoeken → *Muzikanten* and anywhere that calls `musicianCard()`: initials on a colour, and never a band that was not ticked. Ik → Muzikantkaart previews the card as others see it while it is edited (U57). *Foto tonen* (`show_photo`, migration 0036, off by default) shows the member avatar of the first band shown on the card instead, through `GET /api/muzikanten/{id}/photo` (lid/invaller, not to someone who blocked the person, `private, max-age=300`); never an account-level picture. Designed 18 Dec 2026 (not built yet): a card can also hold the person's own recordings, releases and posts, be followed, and have an opt-in public page `/muzikant/{slug}` (§7.0.5); the person alone sees the follower total, nobody sees who.
+
+**The page per musician** (U65, band leader's decisions 19 Dec 2026; migration `0121_musician_page`). `/scene/muzikanten/{id}` in Scene, for whoever may see the cards, never public: the card (from `GET /api/muzikanten/{id}`, the same card and the same rules as the list: on, not in memoriam, only ticked bands, the picture not to someone who blocked the holder), the bands on it, the open prikbord posts of those bands that the viewer may see (a person's own *Beschikbaar* stays anonymous, §10.9, so it never shows here), *Volgen*, *Melden*, and:
+- **Niveau per instrument** (`levels_json`, optional, empty by default): per instrument on the card one of four steps in words, *Aan het leren*, *Speelt mee*, *Speelt op podia*, *Ervaren* (stored as `leert|speelt|podium|ervaren`, never a number), and a line of its own (≤ 60, "tweede stem"). The list shows the step as dots beside the instrument, the page the words.
+- **Zo klinkt het** (`sample_release`): one live release of a band on the card (lid or invaller there) whose audience, as the release rule reads it now, is scene or public. Played through `/api/releases/{id}/audio`, so the release rule (§7.0.5) decides per viewer; it disappears when the release is withdrawn or hidden, its audience narrows, or the band leaves the card. Musicians' own recordings (`card_recordings`) are not built yet; until then the choice is a band release.
+- **Contact** (lid and invaller: `POST /api/contact` is a player's route): `{card, text}` goes to the holder's invallerlijst profile (else their first lid or invaller profile, else their home) with every rule of a contact request (closed, blocks dropped silently, rate, already in touch). The sender sees the card's name (`contact_requests.to_label`), never the band behind that profile.
+- **Vragen om in te vallen** (a lid of the viewer's band, §10.11) on the page and on every card in the list.
 ### 6.7 Data rights and operator pages (Dec 2026)
 
 Decided 16 Dec 2026 (docs/META.md): *everything stays, only the login goes*; policy pages from the real data flows; Probleem melden to the admin; server health in /beheer.
@@ -453,7 +459,10 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   "jam-signup")`; `errProbation` turns a signup into one the host approves.
 - **Wie komt er.** Counts (going per category, waitlist) for everyone who sees the event;
   names only of people who ticked *Laat mijn naam zien*, and only to the host and to fellow
-  attendees who show theirs. The host gets the whole list with status.
+  attendees who show theirs. The host gets the whole list with status. The agenda tile follows
+  the same rule (U65): up to four faces (initials) of those names, to the same people; everyone
+  else sees the count. The tile also carries *Ik kom* (an RSVP as publiek, name hidden; a jam's
+  meespelen and the house rules stay on the event page) and, once going, *In je agenda*.
 - **Open jam.** The pool (`jam_pool`): host songs (added at once; the host may tick *eigen
   nummer*), suggestions by accepted players (a song of their own band, or a title; the host takes
   them in). Players vote (`jam_votes`, 3 each, the host may close voting). Pool, songs, line-up
@@ -2266,6 +2275,13 @@ card), an optional note (200, no links). One request per instrument
 (`invaller_requests`); a second open one for the same instrument is 409
 `open`. Who gets the question (`invalTargets`), at most **8 per
 instrument**, shuffled (no ranking):
+
+*Vragen om in te vallen* on a Muzikantkaart (U65, a lid only) opens the
+same request in a dialog: the band's next bevestigd gigs and rehearsals
+(soonest first), the card's instruments mapped to the list, the card's
+region. It sends `card`: that person goes first among the people below,
+only when every rule below lets them be asked at all; nobody, the band
+included, learns whether they were.
 
 - on the list for that instrument, in that region (last-minute: only those
   who ticked it);

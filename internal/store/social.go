@@ -848,6 +848,33 @@ type AgendaItem struct {
 	Mine     string `json:"mine,omitempty"` // my answer's status
 	Going    int    `json:"going"`          // how many go (everyone sees the count)
 	Host     bool   `json:"host,omitempty"` // my band hosts it
+	// Faces: who comes, by their own tick (show_name), only where the event
+	// page would name them to me: I host, or I go and show my own name (U65).
+	Faces []Face `json:"faces,omitempty"`
+}
+
+// Face is someone going, as their initials on a colour.
+type Face struct {
+	ID   int64  `json:"id"` // the answer (a colour seed, nothing to look up)
+	Name string `json:"name"`
+}
+
+// sceneFaces: up to four people going to ev who show their name.
+func (s *Store) sceneFaces(ctx context.Context, ev int64) []Face {
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, m.display_name FROM event_rsvps r JOIN members m ON m.id = r.member_id
+		WHERE r.event_id = ? AND r.status = 'going' AND r.show_name = 1 ORDER BY r.created_at, r.id LIMIT 4`, ev)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []Face
+	for rows.Next() {
+		var f Face
+		if rows.Scan(&f.ID, &f.Name) == nil {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // SceneAgenda: the events acct may see on the scene from day `from` on
@@ -864,8 +891,9 @@ func (s *Store) SceneAgenda(ctx context.Context, acct int64, from string) ([]Age
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+sceneCols+`,
 		(SELECT count(*) FROM event_rsvps r WHERE r.event_id = e.id AND r.status = 'going'),
-		coalesce((SELECT r.status FROM event_rsvps r WHERE r.event_id = e.id AND r.account_id = ?), '')`+sceneFrom+`
-		WHERE se.visibility IN ('aanhang', 'hub') AND e.day >= ? AND e.state != 'geschrapt' ORDER BY e.day, e.part = 'avond', coalesce(e.start, ''), e.id LIMIT 1000`, acct, from)
+		coalesce((SELECT r.status FROM event_rsvps r WHERE r.event_id = e.id AND r.account_id = ?1), ''),
+		coalesce((SELECT r.show_name FROM event_rsvps r WHERE r.event_id = e.id AND r.account_id = ?1), 0)`+sceneFrom+`
+		WHERE se.visibility IN ('aanhang', 'hub') AND e.day >= ?2 AND e.state != 'geschrapt' ORDER BY e.day, e.part = 'avond', coalesce(e.start, ''), e.id LIMIT 1000`, acct, from)
 	if err != nil {
 		return nil, err
 	}
@@ -874,9 +902,10 @@ func (s *Store) SceneAgenda(ctx context.Context, acct int64, from string) ([]Age
 	for rows.Next() {
 		var a AgendaItem
 		var e SceneEvent
+		var showMine bool
 		err := rows.Scan(&e.ID, &e.Band, &e.BandName, &e.Day, &e.Part, &e.Start, &e.PlanKind, &e.State, &e.Visibility, &e.Kind,
 			&e.Region, &e.Address, &e.Blurb, &e.Approval, &e.GuestCap, &e.PlayCap, &e.Rules, &e.ShareLyrics, &e.VotesLocked, &e.SharedAt, &e.HostAccount, &e.Public, &e.Rev, &e.SceneRev,
-			&a.Going, &a.Mine)
+			&a.Going, &a.Mine, &showMine)
 		if err != nil {
 			return nil, err
 		}
@@ -892,10 +921,19 @@ func (s *Store) SceneAgenda(ctx context.Context, acct int64, from string) ([]Age
 		}
 		e.Address = ""
 		a.SceneEvent, a.Followed, a.Host = e, follows[e.Band], Full(t)
+		if !a.Host && !(a.Mine == "going" && showMine) {
+			a.Faces = []Face{} // a count only; nil: faces below, once the rows are read
+		}
 		out = append(out, a)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
+	}
+	rows.Close()
+	for i := range out {
+		if out[i].Faces == nil && out[i].Going > 0 {
+			out[i].Faces = s.sceneFaces(ctx, out[i].ID)
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Followed && !out[j].Followed })
 	if len(out) > 200 {
