@@ -75,6 +75,7 @@ const JOBS = {
   social:         { est: 33, setup: c => [c.newBand('Sociaalband'), c.direct(1), c.newBand('Buurband')] },
   align:          { est: 60, setup: c => [c.newBand('Uitlijnband')] },
   tempo:          { est: 12, setup: c => [c.newBand('De Maten')] },
+  meetikken:      { est: 14, setup: c => [c.newBand('De Tikkers')] },
   layout:         { est: 16, setup: c => [c.newBand('De Maten')] },
   tabedit:        { est: 15, setup: c => [c.newBand('Tabband')] },
   kant:           { est: 8,  setup: c => [c.newBand('Kantlijnband')] },
