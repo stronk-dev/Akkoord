@@ -90,4 +90,6 @@ test('a master with an estimated height keeps only the rows it fills', () => {
   const l = layout(ws, 'desk');
   assert.equal(l.find(p => p.id === 'straks')!.rs, 2);
   assert.equal(l.find(p => p.id === 'quick')!.r, 3);
+  // The estimate is for 1440 only; the phone places the same tiles as before.
+  assert.deepEqual(describe(layout(ws, 'phone')), ['straks c1+4 r1+3 l', 'mediation c1+4 r4+2 m', 'account c1+4 r6+2 m', 'quick c1+4 r8+1 strip']);
 });

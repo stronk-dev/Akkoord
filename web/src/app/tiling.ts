@@ -51,7 +51,6 @@ export function minDesk(w: TileIn): [number, number] {
 /** Minimum rows of 64 px at 390. */
 export function minPhone(w: TileIn): number {
   if (w.fill === 'checks') return 4;
-  if (w.px) return [w.fill === 'checks' || w.fill === 'faces' || w.fill === 'quote' || w.fill === 'buttons' ? 4 : 3, clamp(Math.ceil((w.px + 10) / 96), 1, 5)];
   if (w.fill === 'faces' && w.bar) return 3;
   return 2;
 }
