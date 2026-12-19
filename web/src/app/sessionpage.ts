@@ -74,8 +74,11 @@ function refillChecklist(){
 
 // Afronden (U56 #15): what is left to do for a past session, the same at 390
 // and 1440: takes rated, photos, costs, Gespeeld. Each open item links to
-// where it is done; nothing is done from here.
-const checklistSlot=(key:string,night:string)=>`<section class="rnCheck" id="rnCheck" data-key="${esc(key)}" data-night="${esc(night)}" aria-labelledby="rnCheckH" hidden></section>`;
+// where it is done; nothing is done from here. On a phone (U72) the plan and
+// Opnames parts fold it to one line ('Nog 3 dingen · Afronden', or 'Afgerond')
+// so the takes stay on the first screen; the Afronden part keeps it open.
+const checklistSlot=(key:string,night:string,fold=true)=>`<section class="rnCheck" id="rnCheck" data-key="${esc(key)}" data-night="${esc(night)}"${fold?' data-fold':''} aria-labelledby="rnCheckH" hidden></section>`;
+const phone=()=>matchMedia('(max-width:700px)').matches;
 let checkSeq=0;
 async function fillChecklist(el:HTMLElement,key:string,night:string){
   const who=owner(), seq=++checkSeq;
@@ -94,9 +97,14 @@ async function fillChecklist(el:HTMLElement,key:string,night:string){
   items.push(r.open?.includes('gespeeld')?{done:false,text:'Gespeeld nog niet ingevuld',act:go('gespeeld','Invullen')}
     :{done:true,text:r.played?`Gespeeld · ${n(r.played,'liedje','liedjes')}`:'Gespeeld ingevuld'});
   if(r.open?.includes('opnames'))items.push({done:false,text:'Een opname is nog in bewerking',act:go('opnames','Openen')});
-  const done=items.filter(i=>i.done).length;
-  el.innerHTML=`<div class="rnCheckH"><h3 id="rnCheckH">Afronden</h3><span class="small">${done===items.length?'Alles klaar':`${done} van ${items.length} klaar`}</span></div>
-    <ul>${items.map(i=>`<li class="${i.done?'done':'open'}">${icon(i.done?'check':'right')}<span>${esc(i.text)}</span>${i.act??''}</li>`).join('')}</ul>`;
+  const done=items.filter(i=>i.done).length, left=items.length-done;
+  const list=`<ul>${items.map(i=>`<li class="${i.done?'done':'open'}">${icon(i.done?'check':'right')}<span>${esc(i.text)}</span>${i.act??''}</li>`).join('')}</ul>`;
+  if(el.dataset.fold!==undefined&&phone()){
+    // Keep the member's own open/closed choice through live refills.
+    const open=el.querySelector('details')?.open??false;
+    el.innerHTML=`<details class="rnCheckFold"${open?' open':''}><summary class="rnCheckH">${icon('right')}<h3 id="rnCheckH">${left?`Nog ${n(left,'ding','dingen')} · Afronden`:'Afgerond'}</h3></summary>${list}</details>`;
+  }else el.innerHTML=`<div class="rnCheckH"><h3 id="rnCheckH">Afronden</h3><span class="small">${left?`${done} van ${items.length} klaar`:'Alles klaar'}</span></div>${list}`;
+  el.classList.toggle('allDone',!left);
   el.hidden=false;
   el.querySelector<HTMLButtonElement>('[data-check-media]')?.addEventListener('click',()=>{
     const m=document.getElementById('rnMedia');
@@ -179,7 +187,7 @@ export function mountSession(box:HTMLElement,raw:string,section:string,ev?:Appoi
   }
   const played=`<section class="rnLog"><div class="sessionInfo"><h3>Gespeeld</h3><button class="sm" data-a="played" data-id="${ev.id}">${icon('pencil')} Gespeeld bijwerken</button></div><div class="small" id="rnPlayed" data-event="${ev.id}">Laden…</div></section>`;
   const costs=ev.state==='geschrapt'?'':costsSlot(ev.id,'h3');
-  box.insertAdjacentHTML('beforeend',checklistSlot(key,raw)+(section==='kosten'?costs+played:played+costs));
+  box.insertAdjacentHTML('beforeend',checklistSlot(key,raw,false)+(section==='kosten'?costs+played:played+costs));
   void fillChecklist(box.querySelector<HTMLElement>('#rnCheck')!,key,raw);
   box.querySelector('[data-a=played]')!.addEventListener('click',()=>void markPlayed({event:ev}));
   fillCosts(box);void playedSummary();
