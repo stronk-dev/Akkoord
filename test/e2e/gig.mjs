@@ -185,6 +185,17 @@ try {
   await A.ev(`document.getElementById('tunerDlg').close()`);
 
   // ---------- stage plot + the read-only link, signed out ----------
+  // An empty plan starts from the members' fixed roles: one tap puts the line-up on the stage.
+  const rolesBefore = await A.ev(`const me=await (await fetch('/api/me')).json();const ms=await (await fetch('/api/members')).json();const m=ms.find(x=>x.id===me.id);return m?{roles:m.roles??[],usual:m.usual??m.roles??[]}:null`);
+  check((await A.ev(req('PUT', '/api/planner/roles', { roles: ['zang', 'gitaar'], usual: ['zang', 'gitaar'] }))).status < 300, 'fixed roles for the plot');
+  await A.go("/band/podium");
+  check(await A.until(`return document.querySelector('#ppStart [data-p=fill]')&&document.getElementById('ppStart').textContent.includes('Begin met jullie bezetting')`), 'Podium: an empty plan offers Begin met jullie bezetting');
+  await A.click('#ppStart [data-p=fill]');
+  const filled = await A.until(`const p=await (await fetch('/api/stageplot')).json();return p.rev>0&&p.body.items.length>=2&&p.body`, 8000);
+  check(filled && filled.items.some(i => i.k === 'zang' && i.l) && filled.items.some(i => i.k === 'gitaar') && !(await A.ev(`return !!document.getElementById('ppStart')`)), 'the line-up stands on the stage, named, and the offer is gone', filled);
+  const cur = (await A.ev(req('GET', '/api/stageplot'))).j;
+  check((await A.ev(req('PUT', '/api/stageplot', { body: { items: [], inputs: [] }, rev: cur.rev }))).status === 200, 'plot emptied again');
+  if (rolesBefore) await A.ev(req('PUT', '/api/planner/roles', rolesBefore));
   await A.go("/band/podium");
   check(await A.until(`return document.getElementById('bPlot')&&!document.getElementById('bPlot').hidden&&document.querySelector('[data-add=zang]')`), 'the Podium tab: stage plot and input list');
   await A.click('[data-add=zang]'); await sleep(100);

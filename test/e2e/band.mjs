@@ -93,6 +93,11 @@ try {
   check(await A.ev(`return document.querySelector('#gGrid .gb svg')?.getAttribute('viewBox')?.startsWith('0 0 148 ')`), 'guitar: library back to 6 strings');
 
   await A.go('/band/leden');
+  // Leden: Uitnodigen is the first row, above the members, with the tier as a chip; picking one says what it grants.
+  check(await A.until(`const u=document.getElementById('uitnodigen'),l=document.querySelector('#bLeden .members');return u&&l&&!u.hidden&&u.offsetHeight>0&&u.compareDocumentPosition(l)&Node.DOCUMENT_POSITION_FOLLOWING&&!!u.querySelector('.lninvrow [data-b=inv]')`), 'leden: Uitnodigen is the first row, the link one tap away');
+  await A.ev(`document.querySelector('input[name=invTier][value=aanhang]').click()`);
+  check(await A.until(`return document.querySelector('#invTier label.on input')?.value==='aanhang'&&document.getElementById('invHint').textContent.includes('Nooit teksten')`), 'leden: the tier chip says what aanhang gets');
+  await A.ev(`document.querySelector('input[name=invTier][value=lid]').click()`);
   await A.click('[data-b=inv]');
   const invite = await A.until(`return document.querySelector('#bMsg .plate')?.textContent`);
   check(/^testband\/[a-z]+-\d\d-[a-z]+-\d\d$/.test(invite), 'invite: readable band code');

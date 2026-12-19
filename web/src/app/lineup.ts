@@ -20,6 +20,7 @@ import { practiceParts, filterHtml } from './workparts.ts';
 import { matches } from '../music/workplan.ts';
 import { $, esc, api, app, toast, arm, inspector, closeInspector, nav, bp, tier, emit } from './core.ts';
 import { icon } from './icons.ts';
+import { sparkBars, monthName } from './minibars.ts';
 
 export interface Departure { id: number; member: number; name: string; starter?: string; prev_tier: string; part: string; afscheid: boolean; done_at?: number;
   items: { song: number; title: string; strokes: number; choice: Choice }[] }
@@ -296,21 +297,75 @@ export async function afsprakenPane(box: HTMLElement) {
 
 // ---------- Bandkroniek ----------
 
-const CHRON_ICON: Record<string, string> = { start: 'star', song: 'note', join: 'user', leave: 'leave', gig: 'mic', session: 'rec', afspraken: 'check', rest: 'pause', wake: 'play' };
+const CHRON_ICON: Record<string, string> = { start: 'star', first: 'people', song: 'note', join: 'user', leave: 'leave', gig: 'mic', release: 'share', jubilee: 'heart', session: 'rec', afspraken: 'check', rest: 'pause', wake: 'play' };
+/** Milestones (U56): the start, the first rehearsal, gigs, new members, releases and jubilea. Never a number per person. */
+const MILESTONE = new Set(['start', 'first', 'gig', 'join', 'release', 'jubilee']);
+interface ChronMonth { month: string; gigs: number; sessions: number }
+const shortDay = (s: string) => new Date(s + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
 
-/** The Kroniek, oldest first. With limit, only the latest entries and an
- *  "Alles tonen" button (#kronAll; the page that shows it handles the click). */
+/** Two sparklines for the band as a whole: gigs and rehearsals per month, the last twelve months. */
+function kronSpark(ms: ChronMonth[]) {
+  if (!ms.length) return '';
+  const range = `${monthName(ms[0].month)} ${ms[0].month.slice(0, 4)} – ${monthName(ms[ms.length - 1].month)} ${ms[ms.length - 1].month.slice(0, 4)}`;
+  const one = (label: string, one: string, many: string, vs: number[]) => {
+    const n = vs.reduce((a, b) => a + b, 0);
+    return `<figure class="kspark"><figcaption><b>${n}</b> <span class="small">${n === 1 ? one : many}</span></figcaption>${sparkBars(ms.map(m => m.month), vs, label)}</figure>`;
+  };
+  return `<div class="ksparks" aria-label="De band per maand">${one('Optredens', 'optreden', 'optredens', ms.map(m => m.gigs))}${one('Repetities', 'repetitie', 'repetities', ms.map(m => m.sessions))}
+    <p class="small">${range} · voor de band samen</p></div>`;
+}
+
+/** The Kroniek as a timeline per year, oldest first: milestones on the line
+ *  with their icon, the rest as quiet lines between. With limit, only the
+ *  latest entries and an "Alles tonen" button (#kronAll; the page that shows
+ *  it handles the click). */
 export async function kroniekPane(box: HTMLElement, limit = 0) {
-  const r = await api<{ band: string; entries: Chron[]; resting: boolean }>('GET', '/api/kroniek');
+  kronCss();
+  const r = await api<{ band: string; entries: Chron[]; months?: ChronMonth[]; resting: boolean }>('GET', '/api/kroniek');
   if (!r.ok) { box.innerHTML = '<p class="small">De kroniek is nu niet te laden.</p>'; return }
   const all = r.j.entries, shown = limit && all.length > limit ? all.slice(-limit) : all;
   const years = new Map<string, Chron[]>();
   for (const e of shown) { const y = e.day.slice(0, 4); years.set(y, [...(years.get(y) ?? []), e]) }
-  box.innerHTML = `<p class="small">Gemaakt van wat er al is: het eerste liedje, wie erbij kwam en vertrok, de optredens uit Gespeeld, opgenomen sessies, afspraken, rusten en wekken.</p>
+  const item = (e: Chron) => {
+    const big = MILESTONE.has(e.kind);
+    return `<li data-kind="${esc(e.kind)}"${big ? ' data-milestone' : ''}><span class="kdot">${big ? icon(CHRON_ICON[e.kind] ?? 'flag') : ''}</span>
+      <span class="ktext"><time class="small" datetime="${esc(e.day)}">${esc(shortDay(e.day))}</time> ${big ? `<b>${esc(e.text)}</b>` : esc(e.text)}</span></li>`;
+  };
+  box.innerHTML = `${kronSpark(r.j.months ?? [])}
+    <p class="small">Gemaakt van wat er al is: de eerste repetitie, wie erbij kwam en vertrok, de optredens uit Gespeeld, uitgaven, jubilea, opgenomen sessies, afspraken, rusten en wekken.</p>
     ${shown.length < all.length ? `<p class="small">De laatste ${shown.length} van ${all.length}.</p>` : ''}
-    ${all.length ? [...years].map(([y, es]) => `<h4>${esc(y)}</h4><ol class="kroniek">${es.map(e => `<li data-kind="${esc(e.kind)}">${icon(CHRON_ICON[e.kind] ?? 'flag')}<span><span class="small">${esc(longDay(e.day))}</span> ${esc(e.text)}</span></li>`).join('')}</ol>`).join('')
+    ${all.length ? `<div class="ktimeline">${[...years].map(([y, es]) => `<section class="kyear" aria-label="${esc(y)}"><h4>${esc(y)}</h4><ol class="kroniek">${es.map(item).join('')}</ol></section>`).join('')}</div>`
       : '<p>Nog niets te vertellen.</p>'}
     ${shown.length < all.length ? `<div class="row"><button class="sm" id="kronAll">Alles tonen (${all.length})</button></div>` : ''}`;
+}
+
+let kronStyled = false;
+function kronCss() {
+  if (kronStyled) return;
+  kronStyled = true;
+  document.head.append(Object.assign(document.createElement('style'), { textContent: `
+.ksparks{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:flex-end;margin:4px 0 10px}
+.ksparks p{flex-basis:100%;margin:0}
+.kspark{margin:0;display:grid;gap:4px}
+.kspark figcaption b{font:600 20px/1 Archivo,Inter,sans-serif}
+.spark rect{fill:var(--accent-text,var(--acc));opacity:.75}
+.spark rect.z{fill:var(--line);opacity:1}
+.ktimeline{display:grid;gap:6px}
+.kyear{display:grid;grid-template-columns:56px minmax(0,1fr);gap:0 10px;align-items:start}
+.kyear>h4{margin:6px 0 0;font:600 17px/1.2 Archivo,Inter,sans-serif;color:var(--mut)}
+.ktimeline .kroniek{gap:0}
+.ktimeline .kroniek li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;align-items:center;border-left:0;margin:0;padding:3px 0;position:relative}
+.ktimeline .kroniek li::before{content:"";position:absolute;left:13px;top:0;bottom:0;width:2px;background:var(--line)}
+.ktimeline .kdot{position:relative;display:grid;place-items:center;width:28px;height:28px}
+.ktimeline .kdot:empty::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--bg);box-shadow:inset 0 0 0 2px var(--line)}
+.ktimeline [data-milestone] .kdot{border-radius:50%;background:var(--card);box-shadow:0 0 0 3px var(--bg)}
+.ktimeline .kroniek li .kdot .ic{width:16px;height:16px;margin:0;color:var(--accent-text);background:none}
+.ktimeline [data-kind=jubilee] .kdot{background:color-mix(in srgb,var(--acc) 14%,var(--bg))}
+.ktimeline .ktext{line-height:1.35}
+.ktimeline li:not([data-milestone]) .ktext{color:var(--mut);font-size:14px}
+.ktimeline time{display:inline-block;min-width:52px}
+@media (max-width:560px){.kyear{grid-template-columns:minmax(0,1fr)}.kyear>h4{margin:8px 0 2px}}
+` }));
 }
 
 // ---------- Rusten and Wekken (Bandinstellingen) ----------

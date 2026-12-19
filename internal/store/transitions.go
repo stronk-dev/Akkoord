@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -1382,10 +1383,13 @@ type ChronEntry struct {
 }
 
 // Kroniek builds the band's timeline from what exists: the start, the first
-// song, line-up changes, gigs played (Gespeeld), recorded sessions the band
-// sees, the agreement, resting and waking. Nothing is stored for it.
+// song, the first rehearsal, line-up changes, gigs played (Gespeeld), the
+// band's releases, recorded sessions the band sees, the agreement, resting
+// and waking, and the band's jubilea (years in Akkoord, the 10th, 25th, …
+// gig). Nothing is stored for it, and nothing counts per person.
 func (s *Store) Kroniek(ctx context.Context, ws int64) ([]ChronEntry, error) {
 	var out []ChronEntry
+	gigs := 0
 	day := func(ms int64) string { return time.UnixMilli(ms).Format("2006-01-02") }
 	add := func(ms int64, kind, text string) {
 		out = append(out, ChronEntry{Day: day(ms), Kind: kind, Text: text, at: ms})
@@ -1430,8 +1434,16 @@ func (s *Store) Kroniek(ctx context.Context, ws int64) ([]ChronEntry, error) {
 			}
 			add(r.ms, "leave", t)
 		}},
-		{`SELECT CAST(strftime('%s', day || ' 12:00') AS INTEGER) * 1000, place, setlist_name FROM played WHERE workspace_id = ?1 AND kind = 'optreden'`, func(r row) {
+		{`SELECT ms, 'Eerste repetitie', '' FROM (SELECT CAST(strftime('%s', day || ' 12:00') AS INTEGER) * 1000 AS ms FROM events
+			WHERE workspace_id = ?1 AND kind = 'repetitie' AND state = 'bevestigd' AND day <= date('now', 'localtime')
+			UNION ALL SELECT CAST(strftime('%s', day || ' 12:00') AS INTEGER) * 1000 FROM played WHERE workspace_id = ?1 AND kind = 'repetitie')
+			ORDER BY ms LIMIT 1`, func(r row) { add(r.ms, "first", r.a) }},
+		{`SELECT CAST(strftime('%s', day || ' 12:00') AS INTEGER) * 1000, place, setlist_name FROM played WHERE workspace_id = ?1 AND kind = 'optreden' ORDER BY day, id`, func(r row) {
+			gigs++
 			t := "Optreden"
+			if gigs == 1 {
+				t = "Eerste optreden"
+			}
 			if r.a != "" {
 				t += " in " + r.a
 			}
@@ -1439,6 +1451,12 @@ func (s *Store) Kroniek(ctx context.Context, ws int64) ([]ChronEntry, error) {
 				t += " (setlijst " + r.b + ")"
 			}
 			add(r.ms, "gig", t)
+			if slices.Contains([]int{10, 25, 50, 100, 150, 200, 250, 300, 400, 500}, gigs) {
+				add(r.ms+1, "jubilee", fmt.Sprintf("%de optreden", gigs))
+			}
+		}},
+		{`SELECT CAST(strftime('%s', day || ' 12:00') AS INTEGER) * 1000, title, '' FROM releases WHERE workspace_id = ?1 AND state = 'live' AND mod_hidden = 0`, func(r row) {
+			add(r.ms, "release", "Uitgebracht: "+r.a)
 		}},
 		{`SELECT CAST(strftime('%s', day || ' 12:00') AS INTEGER) * 1000, CAST(count(*) AS TEXT), '' FROM recordings
 			WHERE workspace_id = ?1 AND parent_id IS NULL AND visibility = 'band' AND state != 'uploading' AND source_rev = 0 GROUP BY day`, func(r row) {
@@ -1466,6 +1484,22 @@ func (s *Store) Kroniek(ctx context.Context, ws int64) ([]ChronEntry, error) {
 			return nil, err
 		}
 	}
+	// Years in Akkoord, counted from the band's start up to today.
+	var created int64
+	if err := s.DB.QueryRowContext(ctx, `SELECT created_at FROM workspaces WHERE id = ?`, ws).Scan(&created); err == nil {
+		start, now := time.Unix(created, 0), time.Now()
+		for n := 1; n <= 100; n++ {
+			at := start.AddDate(n, 0, 0)
+			if at.After(now) {
+				break
+			}
+			t := "1 jaar samen in Akkoord"
+			if n > 1 {
+				t = fmt.Sprintf("%d jaar samen in Akkoord", n)
+			}
+			add(at.UnixMilli(), "jubilee", t)
+		}
+	}
 	slices.SortStableFunc(out, func(a, b ChronEntry) int {
 		if a.Day != b.Day {
 			return strings.Compare(a.Day, b.Day)
@@ -1476,4 +1510,45 @@ func (s *Store) Kroniek(ctx context.Context, ws int64) ([]ChronEntry, error) {
 		out = []ChronEntry{}
 	}
 	return out, nil
+}
+
+// ChronMonth counts what the band did in one month: gigs played (Gespeeld)
+// and rehearsals that took place (confirmed, in the past). Band totals only.
+type ChronMonth struct {
+	Month    string `json:"month"` // YYYY-MM
+	Gigs     int    `json:"gigs"`
+	Sessions int    `json:"sessions"`
+}
+
+// KroniekMonths returns the last n months up to this one, oldest first.
+func (s *Store) KroniekMonths(ctx context.Context, ws int64, n int) ([]ChronMonth, error) {
+	now := time.Now()
+	first := time.Date(now.Year(), now.Month(), 1, 12, 0, 0, 0, time.Local).AddDate(0, 1-n, 0)
+	out := make([]ChronMonth, n)
+	at := map[string]int{}
+	for i := range out {
+		m := first.AddDate(0, i, 0).Format("2006-01")
+		out[i].Month, at[m] = m, i
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT substr(day, 1, 7), 'gig' FROM played WHERE workspace_id = ?1 AND kind = 'optreden' AND day >= ?2
+		UNION ALL SELECT substr(day, 1, 7), 'session' FROM events WHERE workspace_id = ?1 AND kind = 'repetitie' AND state = 'bevestigd'
+			AND day >= ?2 AND day <= date('now', 'localtime')`, ws, first.Format("2006-01")+"-01")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var m, k string
+		if err := rows.Scan(&m, &k); err != nil {
+			return nil, err
+		}
+		if i, ok := at[m]; ok {
+			if k == "gig" {
+				out[i].Gigs++
+			} else {
+				out[i].Sessions++
+			}
+		}
+	}
+	return out, rows.Err()
 }

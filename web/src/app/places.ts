@@ -33,7 +33,7 @@ function base(): Place[] {
     { title: 'Leden', where: 'Band', href: '/band/leden', words: 'members rollen invallers aanhang' },
     { title: 'Wacht op jullie', where: 'Band → Leden', href: '/band/leden#wacht', words: 'aanvragen goedkeuren toelaten vertrek in memoriam wachten' },
     { title: 'Iemand uitnodigen', where: 'Band → Leden', href: '/band/leden#uitnodigen', words: 'uitnodiging link invite lid invaller aanhang toevoegen' },
-    { title: 'Actieve links', where: 'Band → Leden', href: '/band/leden#uitnodigen', at: '#activeLinks', words: 'links intrekken uitnodigingen deellinks apparaatcodes' },
+    { title: 'Actieve links', where: 'Band → Leden', href: '/band/leden#links', at: '#activeLinks', words: 'links intrekken uitnodigingen deellinks apparaatcodes' },
     { title: 'Bandpagina', where: 'Band', href: '/band/bandpagina', words: 'bandpagina openbaar logo bio over de band regio genres links profiel' },
     { title: 'Uitgaven', where: 'Band → Bandpagina', href: '/band/bandpagina#uitgaven', words: 'uitgaven releases uitgebracht' },
     { title: 'Vermelding in de bandgids', where: 'Band → Bandpagina', href: '/band/bandpagina#bandgids', words: 'bandgids vindbaar directory listing gevonden worden' },

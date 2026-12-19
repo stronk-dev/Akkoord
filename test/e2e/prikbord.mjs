@@ -73,7 +73,7 @@ try {
   // ---- Anna places a Gezocht: vast bandlid with expectations ----
   await A.go('/scene/prikbord/nieuw?soort=gezocht');
   await A.until(`return !!document.getElementById('pkForm')&&!document.getElementById('pkFormWhy')`);
-  check(await A.ev(`return document.querySelector('[name=commit]:checked')?.value==='vast'&&[...document.querySelectorAll('[name=commit]')][0].value==='vast'&&!document.getElementById('pkExpect').hidden`), 'form: Vast bandlid is the default and first, with its expectations', await A.ev(`return document.querySelector('.tkmain')?.innerText.slice(0,600)`));
+  check(await A.ev(`return document.querySelector('[name=commit]:checked')?.dataset.value==='vast'&&[...document.querySelectorAll('[name=commit]')][0].value==='vast'&&!document.getElementById('pkExpect').hidden`), 'form: Vast bandlid is the default and first, with its expectations', await A.ev(`return document.querySelector('.tkmain')?.innerText.slice(0,600)`));
   await A.ev(`document.querySelector('[name=inst][value=basgitaar]').click()`);
   await A.ev(`const s=document.querySelector('[name=region]');s.value='utrecht';s.dispatchEvent(new Event('change',{bubbles:true}))`);
   await A.type('[name=genres]', 'folk, americana');
@@ -161,7 +161,7 @@ try {
   await shots(K, 'interest-person');
   await K.ev(`document.querySelector('#pkInterests [data-answer]').click()`);
   // The person picks how to go on (gesprek.ts): "Alleen wij tweeën" is chosen; Kees takes "Met onze bands".
-  check(await K.until(`return document.querySelector('.pairdlg .pairpick input:checked')?.value==='pair'`), 'Ook interesse: the chooser opens with "Alleen wij tweeën" chosen');
+  check(await K.until(`return document.querySelector('.pairdlg .pairpick input:checked')?.dataset.value==='pair'`), 'Ook interesse: the chooser opens with "Alleen wij tweeën" chosen');
   await shots(K, 'interest-chooser');
   await K.ev(`document.querySelector('.pairdlg input[value=bands]').click();document.querySelector('.pairdlg form').requestSubmit()`);
   check(await K.until(`return document.querySelector('#pkInterests [data-interest]')?.textContent.includes('Wolven')&&!!document.querySelector('#pkInterests a[href^="/overleg/ruimte/"]')`), 'mutual: Kees now sees Wolven (Anna) and a space');
@@ -254,7 +254,7 @@ try {
   check(!!pathTrial&&await A.ev(`return !!document.querySelector('#trialResult a[href="/overleg/${dc}"]')`),'link ready to share privately in the existing conversation');
   const before=await K.ev(`return (await (await fetch('/api/me')).json()).account`);
   await K.go(pathTrial);
-  check(await K.until(`return document.querySelector('#inbT')?.textContent.includes('als invaller')&&document.querySelector('#inbName')?.value==='Kees'`),'musician sees role and joins as himself');
+  check(await K.until(`return document.querySelector('#inbT')?.textContent.includes('als invaller')&&document.querySelector('#inbName')?.dataset.value==='Kees'`),'musician sees role and joins as himself');
   await K.age16(); await K.click('#inbA .pri');
   const number=await K.until(`return document.querySelector('#inbT .plate')?.textContent`);
   await A.go('/band/leden');
@@ -265,8 +265,8 @@ try {
   const trial=await K.ev(`return await (await fetch('/api/b/wolven/me')).json()`);
   check(trial.account===before&&trial.bands?.length===2&&trial.tier==='invaller','existing membership and identity survive the trial');
   await A.go('/band/leden');
-  await A.until(`return document.querySelector('[data-tier-of="${trial.id}"]')?.value==='invaller'`);
-  await A.ev(`const s=document.querySelector('[data-tier-of="${trial.id}"]');s.value='lid';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  await A.until(`return document.querySelector('[data-tier-of="${trial.id}"]')?.dataset.value==='invaller'`);
+  await A.ev(`document.querySelector('[data-tier-of="${trial.id}"] [data-tier="lid"]').click()`);
   check(await K.until(`const m=await (await fetch('/api/b/wolven/me')).json();return m.id===${trial.id}&&m.tier==='lid'&&m.bands.length===2`),'permanent membership uses the same musician and both bands');
 } catch (e) { finish(e) }
 finish();

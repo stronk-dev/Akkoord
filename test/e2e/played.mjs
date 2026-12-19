@@ -106,6 +106,10 @@ try {
   check(await B.until(`const s=document.getElementById('bStats');return s&&[...s.querySelectorAll('.stlist li')].some(l=>l.textContent.includes('Valerie')&&l.textContent.includes('los nummer'))`), 'stats: Valerie counted as a los nummer');
   check(await B.ev(`const l=document.querySelectorAll('#bStats .stlog li');return l.length===1&&l[0].textContent.includes('4 liedjes')`), 'stats: the gig in the log');
   check(!(await B.ev(`return /toegift/i.test(document.getElementById('bStats').innerHTML)`)), 'no Toegift on the stats page');
+  // The Kroniek: a timeline per year with the gig as a milestone, and the band's months as two sparklines.
+  await B.go('/band#kroniek');
+  const kron = await B.until(`const k=document.getElementById('bKron');const g=k?.querySelector('.ktimeline li[data-milestone][data-kind=gig]');const s=[...(k?.querySelectorAll('.ksparks svg.spark')??[])].map(x=>x.getAttribute('aria-label'));return g&&s.length===2&&{gig:g.textContent.replace(/\\s+/g,' '),icon:!!g.querySelector('.kdot .ic'),s}`);
+  check(kron && kron.gig.includes('Eerste optreden in Café de Zon') && kron.icon && kron.s[0].startsWith('Optredens per maand: ') && kron.s[1].startsWith('Repetities per maand: '), 'kroniek: the first gig a milestone on the timeline, gigs and rehearsals per month', kron);
   // A rehearsal with three run-throughs of Twee (as a recording with three tagged takes fills it):
   // Meest gespeeld counts every run-through, and says on how many nights.
   const P = { song: 0, title: 'Probeerlied' };

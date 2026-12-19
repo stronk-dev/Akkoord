@@ -120,7 +120,7 @@ try {
   check(!(await J.ev(`return document.documentElement.outerHTML.includes(${JSON.stringify(SECRET)})`)), 'after the end date: no lyric in the page');
   await A.send('Page.bringToFront');
   await A.go('/band/leden');
-  check(await A.until(`const r=${row('Jesse')};return !!r&&r.querySelector('[data-tier-of]')?.value==='aanhang'&&!r.querySelector('[data-until-of]')`), 'leden: Jesse is aanhang, without a date');
+  check(await A.until(`const r=${row('Jesse')};return !!r&&r.querySelector('[data-tier-of]')?.dataset.value==='aanhang'&&!r.querySelector('[data-until-of]')`), 'leden: Jesse is aanhang, without a date');
   const ended = (await invallerNotices(A)).filter(n => n.what === 'ended');
   check(ended.length === 1 && ended[0].subject === 'Jesse' && ended[0].tier === 'aanhang' && ended[0].alert?.body === 'Jesse is nu aanhang'
     && ended[0].alert.kind === 'requests', 'notice: the lid hears once that Jesse is now aanhang', ended);

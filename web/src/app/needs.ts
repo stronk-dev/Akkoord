@@ -8,8 +8,9 @@ import { api, app, esc, tier, full, owner, toast, copy, modal } from './core.ts'
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { roleIcon } from './roleicon.ts';
+import { avatarStack } from './avatar.ts';
 import { nightKey } from './mediapure.ts';
-import { amount, andList, noun, roomText, sameLine, status, type NeedChanges, type NeedLine, type NeedsOp } from './needstext.ts';
+import { amount, andList, noun, roomText, sameLine, status, type NeedChanges, type NeedLine, type NeedsOp, type NeedWho } from './needstext.ts';
 
 interface Attendee { id?: number; name: string; answer: string; counts: boolean; maybe?: boolean; override?: boolean; guest?: boolean }
 interface Asked { at: number; by: number; name: string; text: string }
@@ -261,11 +262,43 @@ async function onClick(e: Event) {
 let profileTurn = 0;
 export async function showNeedsProfile(box: HTMLElement) {
   const n = ++profileTurn, who = owner();
-  const r = await api<ProfileView>('GET', '/api/needs/profile', undefined, true);
+  const [r, up] = await Promise.all([api<ProfileView>('GET', '/api/needs/profile', undefined, true), api<NeedsView[]>('GET', '/api/needs/upcoming', undefined, true)]);
   if (n !== profileTurn || who !== owner() || !box.isConnected) return;
   if (!r.ok) { box.innerHTML = ''; return }
+  upcoming.set(box, up.ok ? up.j : []);
   drawProfile(box, r.j);
-  if (location.hash === '#needs' && !box.dataset.scrolled) { box.dataset.scrolled = '1'; box.scrollIntoView({ block: 'start' }) }
+  if (location.hash === '#needs' && !box.dataset.scrolled) { box.dataset.scrolled = '1'; box.querySelector('#needs')?.scrollIntoView({ block: 'start' }) }
+}
+
+// ---------- Band → Spullen: who brings what to the next rehearsals ----------
+
+const upcoming = new WeakMap<HTMLElement, NeedsView[]>();
+/** Who takes a line along: the member set for it, else who brings their own. */
+function bringers(v: NeedsView, l: NeedLine): NeedWho[] {
+  if (l.who) { const m = v.members.find(x => x.id === l.who); return m ? [{ id: l.who, name: m.name }] : [] }
+  return l.brought;
+}
+function nightCard(v: NeedsView) {
+  const coming = v.attendees.filter(a => a.counts);
+  const row = (l: NeedLine) => {
+    const who = bringers(v, l), open = l.open > 0;
+    const state = who.length && !open ? `${avatarStack(who.map(w => ({ id: w.id ?? 0, name: w.name })), 22, 4)}<span>${esc(andList(who.map(w => w.name)))}</span>` : `<span>${esc(status(l))}</span>`;
+    return `<li data-key="${esc(l.key)}" data-open="${open}"><span class="ndMark">${icon(open ? 'open' : 'check')}</span>
+      <span class="ndWhat">${esc(l.n ? amount(l, l.n) : 'Misschien ' + amount(l, l.maybe ?? 0))}</span><span class="ndWho2">${state}</span></li>`;
+  };
+  return `<article class="ndNight" data-event="${v.event}">
+    <a class="ndNightHead" href="${needsHref(v.day, v.part, v.event)}"><span class="ndDate"><b>${esc(fmtDay(v.day))}</b><span class="small">${esc(v.start || (v.part === 'middag' ? 'middag' : 'avond'))}</span></span>
+      <span class="ndComing">${avatarStack(coming.map(a => ({ id: a.id ?? 0, name: a.name })), 24, 6)}<span class="small">${coming.length} ${coming.length === 1 ? 'komt' : 'komen'}</span></span>
+      ${v.lines.length ? `<span class="ndBadge" data-open="${v.open > 0}">${v.open ? v.open + ' regelen' : 'Geregeld'}</span>` : ''}</a>
+    ${v.lines.length ? `<ul class="ndCheck">${v.lines.map(row).join('')}</ul>` : `<p class="small">${v.profile ? 'Niets nodig voor deze avond.' : 'Nog niet ingesteld wat elke rol nodig heeft: zie hieronder.'}</p>`}
+  </article>`;
+}
+function upcomingHtml(box: HTMLElement) {
+  const list = upcoming.get(box) ?? [];
+  return `<section class="ndUp" id="wieneemtwat" aria-labelledby="ndUpH"><h3 id="ndUpH">${icon('equipment')} Wie neemt wat mee</h3>
+    ${list.length ? `<p class="small">De komende repetities: wat er nodig is voor wie komt, en wie het meeneemt. Tik een avond aan om het te regelen.</p>
+      <div class="ndNights">${list.map(nightCard).join('')}</div>`
+      : '<p class="small">Geen repetitie in de komende twee weken. Zodra er een in de planner staat, zie je hier wie wat meeneemt.</p>'}</section>`;
 }
 
 const profiles = new WeakMap<HTMLElement, ProfileView>();
@@ -280,8 +313,11 @@ function drawProfile(box: HTMLElement, p: ProfileView) {
       ${edit ? `<button type="button" class="sm" data-np="edit">${items ? 'Aanpassen' : 'Instellen'}</button>` : ''}<div class="ndEditor" hidden></div></li>`;
   };
   const plot = p.plot;
-  box.innerHTML = `<section class="ndProfile" id="needs"><h3>Wat we meestal nodig hebben</h3>
+  const open = Object.keys(p.suggest);
+  box.innerHTML = `${upcomingHtml(box)}<section class="ndProfile" id="needs"><h3>Wat we meestal nodig hebben</h3>
     <p class="small">Geldt voor elke repetitie: per rol wat iemand nodig heeft die komt. Per avond pas je het aan in de sessie. Eén microfoon per persoon met zang of backings, één drumstel per avond.</p>
+    ${edit && open.length ? `<div class="ndSuggest" role="group" aria-label="Voorstellen"><span><b>${open.length === 1 ? '1 rol' : open.length + ' rollen'} nog niet ingesteld</b><span class="small"> · ${esc(andList(open))}. Neem de voorstellen over en pas daarna aan wat anders is.</span></span>
+      <button type="button" class="sm pri" data-np="suggested">${icon('check')} Voorstellen overnemen</button></div>` : ''}
     <h4>Per rol</h4>${p.roles.length ? `<ul class="ndRoles">${p.roles.map(roleRow).join('')}</ul>` : '<p class="small">Nog geen rollen in de band. Leden zetten hun rollen bij Mijn profiel.</p>'}
     <h4>Altijd erbij</h4><ul class="ndRoles"><li class="ndRole" data-role="" data-set="true"><span class="ndRoleName">Vast</span><span class="small">${esc(p.profile.extras.map(i => itemText(i, ks)).join(', ') || 'Niets vast, bijv. monitors of een stekkerdoos.')}</span>
       ${edit ? '<button type="button" class="sm" data-np="edit">Aanpassen</button>' : ''}<div class="ndEditor" hidden></div></li></ul>
@@ -304,17 +340,18 @@ const readItems = (f: HTMLElement): Item[] => [...f.querySelectorAll<HTMLElement
   l: row.querySelector<HTMLInputElement>('[name=l]')!.value.trim() || undefined,
 }));
 
-async function saveProfile(box: HTMLElement, body: Record<string, unknown>, part: (p: ProfileView) => unknown) {
+async function saveProfile(box: HTMLElement, body: Record<string, unknown>, part: (p: ProfileView) => unknown): Promise<boolean> {
   const p = profiles.get(box)!;
   let r = await api<ProfileView & { current?: ProfileView }>('PUT', '/api/needs/profile', { ...body, rev: p.rev });
   if (r.status === 409 && r.j?.current) {
     const cur = r.j.current;
     if (JSON.stringify(part(p) ?? null) === JSON.stringify(part(cur) ?? null)) r = await api('PUT', '/api/needs/profile', { ...body, rev: cur.rev });
-    else { drawProfile(box, cur); toast('Iemand anders paste dit net aan. Bekijk het en sla opnieuw op.', 6000, 'shake'); return }
+    else { drawProfile(box, cur); toast('Iemand anders paste dit net aan. Bekijk het en sla opnieuw op.', 6000, 'shake'); return false }
   }
-  if (!r.ok) { toast(r.status === 400 ? 'Controleer de regels: elke regel een soort en een aantal.' : 'Opslaan lukte niet.', 5000, 'shake'); return }
+  if (!r.ok) { toast(r.status === 400 ? 'Controleer de regels: elke regel een soort en een aantal.' : 'Opslaan lukte niet.', 5000, 'shake'); return false }
   kindCache = null;
   if (box.isConnected) drawProfile(box, r.j);
+  return true;
 }
 
 function onProfileClick(e: Event) {
@@ -337,6 +374,7 @@ function onProfileClick(e: Event) {
     case 'del': b.closest('.ndItem')?.remove(); break;
     case 'cancel': drawProfile(box, p); break;
     case 'plot': void saveProfile(box, { plot: true }, x => x.profile.extras); break;
+    case 'suggested': void saveProfile(box, { suggested: true }, x => x.profile.roles).then(ok => ok && toast('Voorstellen overgenomen. Pas per rol aan wat bij jullie anders is.', 5000, 'nod')); break;
   }
 }
 
@@ -452,7 +490,7 @@ export function initNeeds() {
     const box = document.querySelector<HTMLElement>('.ndBox');
     if (box && !box.dataset.saving && !document.querySelector('dialog.ndSheet')) void showNeeds(box);
     const prof = document.querySelector<HTMLElement>('#bNeeds');
-    if (prof && !prof.hidden && !prof.querySelector('.ndEditor:not([hidden])') && (e.topic === 'needs' || e.topic === 'members' || e.topic === 'stageplot')) void showNeedsProfile(prof);
+    if (prof && !prof.hidden && !prof.querySelector('.ndEditor:not([hidden])') && ['needs', 'members', 'stageplot', 'planner', 'agenda', 'songroles'].includes(e.topic ?? '')) void showNeedsProfile(prof);
   });
 }
 
@@ -491,6 +529,24 @@ const styles = `
 .ndCount output{min-width:2ch;text-align:center;font-weight:700;font-size:18px}
 .ndCount button{min-width:44px;min-height:44px}
 #bNeeds{scroll-margin-top:70px}
+.ndUp{display:grid;gap:8px;padding-bottom:14px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+.ndUp h3{margin:0;display:flex;align-items:center;gap:8px}
+.ndUp p{margin:0}
+.ndNights{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.ndNight{border:1px solid var(--line);border-radius:12px;background:var(--bg);overflow:hidden}
+.ndNightHead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;color:inherit;text-decoration:none;border-bottom:1px solid var(--line);min-height:48px}
+.ndNightHead:hover{background:var(--card)}
+.ndDate{display:grid;line-height:1.2;min-width:84px}
+.ndComing{display:flex;align-items:center;gap:6px;flex:1}
+.ndCheck{list-style:none;margin:0;padding:4px 12px 8px;display:grid}
+.ndCheck li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;min-height:38px;border-bottom:1px dashed var(--line)}
+.ndCheck li:last-child{border-bottom:0}
+.ndCheck .ndMark .ic{width:16px;height:16px}
+.ndCheck [data-open=true] .ndMark,.ndCheck [data-open=true] .ndWho2{color:var(--accent-text)}
+.ndCheck [data-open=false] .ndMark{color:light-dark(#216036,#91e8a9)}
+.ndWho2{display:flex;align-items:center;gap:6px;font-size:14px;text-align:right;justify-content:flex-end}
+.ndSuggest{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+.ndSuggest button{min-height:44px}
 .ndProfile{display:grid;gap:8px;padding-bottom:12px;border-bottom:1px solid var(--line)}
 .ndProfile h4{margin:6px 0 0}
 .ndRoles{list-style:none;margin:0;padding:0;display:grid;gap:6px}
@@ -512,5 +568,5 @@ const styles = `
 .plneeds{display:inline-flex;align-items:center;gap:4px}
 .plneeds[data-open=true]{color:var(--accent-text);font-weight:600}
 @container (max-width:520px){.ndLine{grid-template-columns:auto minmax(0,1fr)}.ndState{grid-column:2;text-align:left;font-weight:600}}
-@media (max-width:560px){.ndItem{grid-template-columns:minmax(0,1fr) 64px auto}.ndItem [name=l]{grid-column:1/-1;order:3}.ndRole{grid-template-columns:1fr auto}.ndRole>.small{grid-column:1/-1;order:3}.ndEditor{order:4}}
+@media (max-width:560px){.ndNights{grid-template-columns:minmax(0,1fr)}.ndItem{grid-template-columns:minmax(0,1fr) 64px auto}.ndItem [name=l]{grid-column:1/-1;order:3}.ndRole{grid-template-columns:1fr auto}.ndRole>.small{grid-column:1/-1;order:3}.ndEditor{order:4}}
 `;
