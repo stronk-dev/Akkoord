@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-19-machines-taken",
+    "date": "2026-12-19",
+    "title": "Voor beheerders: Taken per machine",
+    "items": [
+      "Onder Machines staat Taken nu in vier lijsten: Bezig, Wachtend, Mislukt en Klaar vandaag, elk met een teller. De lijst opent op wat aandacht vraagt.",
+      "Elke taak zegt wat hij maakt en van wat (een opname, foto of video), op welke machine hij draait, hoe lang hij al bezig is en de hoeveelste poging het is. Een mislukte taak probeer je met Opnieuw.",
+      "Taken op de kaart van een machine toont alleen het werk van die machine; Mislukte taken in het Overzicht brengt je meteen naar Mislukt."
+    ]
+  },
+  {
     "id": "2026-12-19-aanvullen-bronnen",
     "date": "2026-12-19",
     "title": "Aanvullen: akkoorden of tekst erbij",

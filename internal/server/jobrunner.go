@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -390,17 +391,36 @@ func placeRunners(place string) []string {
 	return []string{place, place + ":parts"}
 }
 
-// adminJobs lists jobs without subjects: ?kind=, ?place= (app or a machine
-// id), ?runner= (comma-separated runners of the last attempt) and
-// ?failed=1 narrow it.
-func (s *server) adminJobs(w http.ResponseWriter, r *http.Request) {
+// jobFilter reads the job list's filter: ?kind=, ?place= (app or a
+// machine id), ?runner= (comma-separated runners of the last attempt),
+// ?failed=1, ?view= (running, queued, failed, today) and ?since= (the
+// start of the admin's day in ms; this server's midnight without it).
+func jobFilter(r *http.Request) (store.JobFilter, bool) {
 	q := r.URL.Query()
-	f := store.JobFilter{Kind: q.Get("kind"), Failed: q.Get("failed") == "1"}
+	f := store.JobFilter{Kind: q.Get("kind"), Failed: q.Get("failed") == "1", View: q.Get("view")}
+	if f.View != "" && !slices.Contains(store.JobViews, f.View) {
+		return f, false
+	}
 	if v := q.Get("runner"); v != "" {
 		f.Runners = strings.Split(v, ",")
 	}
 	if v := q.Get("place"); v != "" {
 		f.Runners = append(f.Runners, placeRunners(v)...)
+	}
+	now := time.Now()
+	f.Since = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).UnixMilli()
+	if v, err := strconv.ParseInt(q.Get("since"), 10, 64); err == nil && v > now.Add(-48*time.Hour).UnixMilli() && v <= now.UnixMilli() {
+		f.Since = v
+	}
+	return f, true
+}
+
+// adminJobs lists jobs without subjects, filtered by jobFilter.
+func (s *server) adminJobs(w http.ResponseWriter, r *http.Request) {
+	f, ok := jobFilter(r)
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "unknown view")
+		return
 	}
 	rows, err := s.st.AdminJobList(r.Context(), f)
 	if err != nil {
@@ -419,6 +439,18 @@ func (s *server) adminJobs(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, rows)
+}
+
+// adminJobCounts counts the Taken views (running, queued, failed, today)
+// under the same kind, place and day as the list.
+func (s *server) adminJobCounts(w http.ResponseWriter, r *http.Request) {
+	f, _ := jobFilter(r)
+	c, err := s.st.AdminJobCounts(r.Context(), f)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, c)
 }
 
 func (s *server) adminRetryJob(w http.ResponseWriter, r *http.Request) {

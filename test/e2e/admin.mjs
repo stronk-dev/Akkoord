@@ -494,7 +494,7 @@ try {
         attention:{failed_jobs:6,offline_workers:['parts','storage'],stale_backup:true,disks:['db','recordings','media']}});
     }`});
   await A.go('/beheer');
-  const expected=['view=aanvragen','view=uitnodigingen','view=meldingen','view=problemen','focus=admJobs','focus=admMachSummary','focus=admBackup','focus=admDisk-db','focus=admDisk-recordings','focus=admDisk-media'];
+  const expected=['view=aanvragen','view=uitnodigingen','view=meldingen','view=problemen','jobs=failed','focus=admMachSummary','focus=admBackup','focus=admDisk-db','focus=admDisk-recordings','focus=admDisk-media'];
   check(await A.until(`const links=[...document.querySelectorAll('.admattention a')];return ${JSON.stringify(expected)}.every(s=>links.some(a=>a.href.includes(s)))`),'every attention link targets its specific queue, the machines summary, a disk or the backup');
   check(await A.until(`const l=document.querySelector('#admSummary [data-machines-line]');return l?.textContent.includes('Alles draait op deze server.')&&l.querySelector('a[href*="tab=machines"][href*="admMachSummary"]')`),
     'Overzicht: the machines summary line, linking to Machines', await A.ev(`return document.querySelector('#admSummary')?.textContent`));
@@ -502,6 +502,12 @@ try {
     return on('opnames','Back-up') && on('publiek','Naam en contact') && document.querySelector('#admSetup [data-journey=publiek]').dataset.state==='aan'`),'healthy backup and contact read on in their journeys');
   check(await A.ev(`return !!document.getElementById('admSetup') && !!document.querySelector('.admattention a')`),'setup journeys and warnings show together');
   check(await A.ev(`return document.getElementById('admWrap').offsetWidth===${adminWidth} && ${adminWidth}===1024`),'dashboard and log share the desktop width');
+  // Mislukte taken opens Machines → Taken on Mislukt.
+  await A.click('.admattention [href*="jobs=failed"]');
+  check(await A.until(`const l=document.getElementById('admRunList');return location.search.includes('tab=machines')&&document.activeElement?.id==='admRuns'&&l?.dataset.view==='failed'&&l.querySelector('[data-view=failed]')?.getAttribute('aria-pressed')==='true'`, 10000),
+    'Mislukte taken lands on Machines → Taken, view Mislukt', await A.ev(`return location.search+' '+document.activeElement?.id+' '+document.getElementById('admRunList')?.dataset.view`));
+  await A.go('/beheer');
+  await A.until(`return !!document.querySelector('.admattention [href*="admBackup"]')`);
   await A.click('.admattention [href*="admBackup"]');
   check(await A.until(`return document.activeElement?.id==='admBackup'`),'attention link focuses the backup rather than opening a generic server page');
   check(await A.until(`const s=document.querySelector('#admBackup .admstrip');return s?.dataset.state==='ok'&&s.textContent.includes('In orde')&&s.textContent.includes('geleden')`),'Server: the backup is a status strip, a state word and the last run', await A.ev(`return document.querySelector('#admBackup')?.textContent`));

@@ -1,0 +1,35 @@
+// Beheer → Machines → Taken in words: the views, a run's length and its
+// attempts. Pure, so the sentences are tested.
+
+export type RunView = 'running'|'queued'|'failed'|'today';
+/** The Taken views, in the order the page shows them. */
+export const runViews:[RunView,string][] = [['running','Bezig'],['queued','Wachtend'],['failed','Mislukt'],['today','Klaar vandaag']];
+/** What kind of subject a job works on; never which one. */
+export const classLabels:Record<string,string> = { recording:'opname', photo:'foto', video:'video' };
+
+/** The view a list opens on: what needs attention first, then what moves. */
+export function firstView(c:Partial<Record<RunView,number>>):RunView {
+  return (['failed','running','queued'] as RunView[]).find(v=>(c[v]||0)>0)||'today';
+}
+
+/** A run's length in words: "4 s", "2 min", "1,5 uur". */
+export function duration(ms:number) {
+  const s=ms/1000;
+  if(s<1)return '< 1 s';
+  if(s<90)return `${Math.round(s)} s`;
+  if(s<5400)return `${Math.round(s/60)} min`;
+  return `${(s/3600).toLocaleString('nl-NL',{maximumFractionDigits:1})} uur`;
+}
+
+export interface JobTimes { state:string; since:number; updated?:number; started?:number; next?:number; attempt:number; ran_ms?:number }
+/** How long a job has taken, which attempt it is on and when a waiting
+ *  retry starts, each '' when there is nothing to say. */
+export function jobTimes(j:JobTimes, now:number) {
+  const took=j.state==='leased'&&j.started?`bezig sinds ${duration(now-j.started)}`
+    :j.state==='queued'?`wacht ${duration(now-(j.updated||j.since))}`
+    :j.state==='done'&&j.ran_ms?`duurde ${duration(j.ran_ms)}`
+    :j.state==='failed'&&j.ran_ms?`stopte na ${duration(j.ran_ms)}`:'';
+  const tries=j.attempt>1?`Poging ${j.attempt}`:'';
+  const next=j.state==='queued'&&j.next&&j.next>now?`${j.attempt>0?'volgende poging':'begint'} over ${duration(j.next-now)}`:'';
+  return {took,tries,next};
+}

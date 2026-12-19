@@ -2654,8 +2654,8 @@ Replaces the Machines tab as built by M06–M09 and the storage and catalogue
 location parts of §4j/§4k below. Rules and API in DESIGN §9 (*Machines*,
 *One machines page*). M10a built the summary line, the overview, the cards
 with their checklist and Deze server as a machine. Until M10c the storage
-and catalogue boxes stay under *Verplaatsen* below the cards; the job list
-keeps its filters until M10b.
+and catalogue boxes stay under *Verplaatsen* below the cards. M13 built the
+job list views (*Taken*).
 
 **What was wrong.** The tab stacked nine blocks from three generations: a
 *Deze server* card, the old *Bewerkingen op machines* and *Opslag op een
@@ -2902,13 +2902,21 @@ each folder with *Budget wijzigen* and, when nothing is kept there,
   "Altijd hier: haalt locatiegegevens weg voordat iets deze server
   verlaat", "Altijd hier: leest een nieuwe upload, die altijd eerst hier
   binnenkomt". The ⓘ in the overview opens the same sentence.
-- **Taken** opens on *Aandacht*: failures of the last 7 days and jobs
-  waiting longer than their reserve delay, newest first. *Bezig* and
-  *Wachtrij* show live counts. *Klaar* is the only tab with finished jobs,
-  limited to 50 and grouped by kind. Copying transfers are not in the list.
-  They belong to their storage row; *Soort: Kopiëren* shows them on request.
-  *Taken ›* on a card opens the list filtered to that machine. The machine
-  filter lists the registry, Deze server included, never runner ids.
+- **Taken** (built in M13) has four views with live counts: *Bezig*,
+  *Wachtend*, *Mislukt* and *Klaar vandaag* (finished since the admin's
+  midnight). It opens on *Mislukt* when something failed, else on the first
+  view that has jobs. Each view lists at most 50, newest first (*Wachtend*
+  in the order they will run). A row names the kind and the kind of subject
+  (opname, foto, video) with the band, never a title, file name or path;
+  then the machine, how long it has run, waited or took, the attempt
+  (*Poging 2*) and when a waiting job starts. *Opnieuw* appears on a failed
+  job wherever a retry is allowed, *Annuleren* on a waiting or running one.
+  Copying transfers are not in the views; they belong to their storage row
+  and *Soort: Opname kopiëren en controleren* shows them on request. *Taken*
+  on a card filters the list to that machine. The machine filter lists the
+  registry, Deze server included, never runner ids. Overzicht's *Mislukte
+  taken* opens *Mislukt*. The list refreshes every 10 s while it is on
+  screen and nothing in it has focus.
 
 ### The page at 390
 
@@ -4715,14 +4723,15 @@ landing page:
   estimated additional or avoided bytes and counts unknown durations.
   *Annuleren* discards the preview. *Toepassen* checks its revision and
   reloads the choices on a concurrent edit.
-  *Verwerking* shows up to 50 jobs, failures first. Each row gives the operation,
-  band, age, state, attempt, the machine that ran it and how long a finished run
-  took. Filters narrow it to one task, one machine or only failures. *Vernieuwen*
-  refreshes just the list. *Opnieuw proberen* queues a failed task again if the
-  encoder is available; *Annuleren* (after a confirm) stops a waiting or running
-  task. The same list sits under Machines → *Wat draait waar*. The list
-  leaves out recording titles, media links and diagnostics. On phones the state
-  stays next to the operation, with retry beside the timing below.
+  *Verwerking* shows the same job list as Machines → *Taken* (§4ac): the
+  views *Bezig*, *Wachtend*, *Mislukt* and *Klaar vandaag* with counts, the
+  filters *Machine* and *Soort*, at most 50 rows. Each row gives the
+  operation, the kind of subject and band, the state, the machine, how long
+  it runs, waited or took, and the attempt. *Vernieuwen* refreshes just the
+  list. *Opnieuw* queues a failed task again if the encoder is available;
+  *Annuleren* (after a confirm) stops a waiting or running task. The list
+  leaves out recording titles, media links, paths and diagnostics. On phones
+  the state stays next to the operation, with the buttons below.
 
 ## 4l. Trust: Privacy, contact, Melden, Meldingen (built Dec 2026)
 

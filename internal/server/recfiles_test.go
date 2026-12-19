@@ -249,6 +249,19 @@ func TestAdminCancelJob(t *testing.T) {
 	if len(rows) != 1 || rows[0].ID != jobID || rows[0].Reason != "cancelled" || rows[0].Runner != "machine:kelder" || rows[0].Cancel || !rows[0].Retry {
 		t.Fatalf("cancelled row = %+v", rows)
 	}
+	// Taken: the Mislukt view and its count, by machine; members get nothing.
+	rows = nil
+	want(t, a.do("GET", "/api/admin/jobs?view=failed&place="+w.id, nil, &rows), 200)
+	if len(rows) != 1 || rows[0].ID != jobID || rows[0].Class != "recording" {
+		t.Fatalf("Mislukt on kelder = %+v", rows)
+	}
+	var counts map[string]int
+	want(t, a.do("GET", "/api/admin/jobs/counts?place="+w.id, nil, &counts), 200)
+	if counts["failed"] != 1 || counts["running"] != 0 {
+		t.Fatalf("counts = %v", counts)
+	}
+	want(t, a.do("GET", "/api/admin/jobs?view=elsewhere", nil, nil), 400)
+	want(t, b.do("GET", "/api/admin/jobs/counts", nil, nil), 404)
 	var n int
 	s.st.DB.QueryRow(`SELECT count(*) FROM admin_log WHERE action='job_cancel' AND target=?`, itoa(jobID)).Scan(&n)
 	if n != 1 {
