@@ -227,7 +227,7 @@ export async function showAgenda(root: HTMLElement) {
     const head = days.map(d => `<span class="agld" role="columnheader">${esc(new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric' }))}</span>`).join('');
     const rows = names.map(n => `<span class="agln" role="rowheader">${esc(n)}</span>${days.map(d => `<span class="aglc" role="cell">${es.filter(e => e.band === n && e.day === d).map(e => {
       const st = e.state ?? 'bevestigd', clash = clashOf(e);
-      return `<a class="aglchip st-${st}${clash ? ' clash' : ''}" href="${esc(commitmentPath(e))}" ${e.source ? '' : 'data-band-link'} title="${esc(`${commitmentLabel(e)} · ${STATE[st] ?? st}${clash ? ' · ' + t('agenda.clashWith', { bands: clashBands(e) }) : ''}`)}">${clash ? icon('warn') : ''}<b>${esc(e.start || PARTS[e.part] || e.part)}</b> ${esc(commitmentLabel(e))}</a>`;
+      return `<a class="aglchip st-${st}${clash ? ' clash' : ''}" href="${esc(commitmentPath(e))}" ${e.source ? '' : 'data-band-link'} title="${esc(`${commitmentLabel(e)} · ${STATE[st] ?? st}${clash ? ' · ' + t('agenda.clashWith', { bands: clashBands(e) }) : ''}`)}">${clash ? icon('warn') : ''}<b>${esc(commitmentLabel(e))}</b> ${esc(e.start || PARTS[e.part] || e.part)}</a>`;
     }).join('')}</span>`).join('')}`).join('');
     return `<div class="aglanes" role="table" aria-label="${esc(weekName(w))}" style="--n:${names.length}"><span role="columnheader"></span>${head}${rows}</div>`;
   };
