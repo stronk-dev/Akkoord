@@ -238,6 +238,7 @@ export function mountAlong(folded:boolean) {
         <button class="sm" id="dkLoop" data-a="loop"></button>
       </div>
       <button class="sm" id="dkSing" data-a="sing" data-tip="De tekst groot in beeld, regel voor regel met de opname mee" hidden>${icon('mic')} Meezingen</button>
+      <button class="sm" id="dkTap" data-a="meetikken" data-tip="Tik de 1 van elke maat terwijl het liedje speelt; Akkoord maakt er maatstrepen van" hidden>${icon('metro')} Meetikken</button>
       <span id="dkMus"></span>`,
     extra:`<div id="dkTools" class="np-song-tools">
       <div class="dk-row dk-tr">
@@ -702,7 +703,7 @@ body>#recNow #dkSources,#playerFull #dkSources{display:flex;align-items:center;j
 #recNow.np-along .np-opts button{min-height:40px}
 #recNow.np-along #dkPrac:not([hidden]){display:contents}
 body>#recNow #dkMus{margin-left:auto}
-body>#recNow #dkLoop[aria-pressed=false],body>#recNow #dkSing{order:1}
+body>#recNow #dkLoop[aria-pressed=false],body>#recNow #dkSing,body>#recNow #dkTap{order:1}
 /* Timing details can wrap to several rows. Keep them out of the way
    of the waveform and play button once the source has been chosen. */
 body>#recNow .np-source:has(#dkSrc[hidden]){order:1}
