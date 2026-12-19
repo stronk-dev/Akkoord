@@ -50,7 +50,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `drummer-status`. Uitzoeken: `lid-addsong`, `lid-editsong`, `lid-tab-new`,
 `lid-chordsize`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-aanvullen`, `lid-aanvullen-tool`,
 `lid-aanvullen-bron`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
-`lid-history`, `lid-transpose`, `lid-versiering`. Oefenen: `lid-practise`, `lid-playalong`,
+`lid-history`, `lid-transpose`, `lid-versiering`. Oefenen: `lid-practise`, `lid-playalong`, `lid-vorige-keer`,
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`. Klaar: `lid-songstatus`, `lid-song-facts`.
@@ -2562,6 +2562,29 @@ to the conversation. They do not notify people who have yet to vote.
 - **Afterwards.** *Samenvatting* (open by default once the day has passed): done,
   still open, moved, notes. *Naar volgende repetitie* appends the open items to
   the next planned rehearsal (not twice) and marks them moved here.
+- **Vorige keer (U97b).** *Who and when.* Thursday, the band walks into the
+  rehearsal room. Last week several lids typed short notes under agenda items
+  between songs ("brug te snel" under *Zomerregen · Refrein*) and someone moved
+  the open items on with *Naar volgende repetitie*. Every lid writes for
+  themselves; nobody is the appointed note-keeper. Now one of them, phone on
+  the music stand and hands free before the first song, opens tonight's agenda
+  to start where they stopped, as bands do with a "last time" round. *What
+  answers it.* The agenda itself, no new screen or bar: a carried item (*doorgeschoven*)
+  carries a folded *Vorige keer · do 12 dec · 2 notities* under its title; one tap
+  unfolds the notes written under that item at the rehearsal(s) it came from,
+  each with who wrote it and that rehearsal's day, the latest rehearsal first
+  (an item carried twice brings both evenings). They are read only here; they
+  stay in the song's *Repetitienotities* thread in Overleg, where they were
+  written. Above the list one quiet line repeats the last rehearsal's
+  *Samenvatting*: *Vorige keer, do 12 dec: 4 van 6 gedaan · 2 doorgeschoven ·
+  3 notities*, its day linking to that rehearsal. The line shows only when that
+  rehearsal had an agenda; the fold only when the item has notes. *Reach.*
+  Vandaag → *Repetitie voorbereiden* → *Vorige keer*: 3 taps at 390 and at
+  1440; from the open rehearsal 1 tap (`lid-vorige-keer`). *Visibility.* The
+  notes are the band's messages and follow their rules: whoever reads the
+  agenda and the song thread (lids and invallers of that band) sees them; aanhang
+  and other bands never do, and a carried item finds notes only in its own
+  band's earlier agendas. Deleted notes do not travel. Podium is unchanged.
 - **Threads.** A subject thread (*Intro tempo*, *Wie zingt het tweede
   couplet*) has an optional anchor: a song (optionally one section), a setlist,
   a rehearsal, or nothing (band-wide). Anyone may rename a subject; the starter
