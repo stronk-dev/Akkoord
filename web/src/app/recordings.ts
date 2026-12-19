@@ -2705,7 +2705,7 @@ const CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}
   .rnight.take-open #rnBody>.rtrans{margin-bottom:8px}
   /* Collapsed on a phone, the recording still shows its chapter waveform (U56 #15); the rest opens with the bar. */
   #vRec .rnight:not(.rec-open) .rn-body>:not(.rwave),.rnight.rec-open .rn-play{display:none}
-  .rnight:not(.rec-open) .rn-body>.rwave{margin-top:0}.rnight:not(.rec-open) .rn-body>.rwave canvas{height:72px}
+  .rnight:not(.rec-open) .rn-body>.rwave{margin-top:0}.rnight:not(.rec-open) .rn-body>.rwave canvas{height:72px}.rnight:not(.rec-open) .rn-body>.rwave .rcl{display:none}
   #vRec.has-rec #rMain>:first-child,#vRec.has-rec #rMain>.rnhead>h2{margin-right:0}
   .rnight .malb{margin:0;padding:0}
   .rnight .malb-h{margin:0;gap:4px 8px}
