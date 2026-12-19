@@ -2624,7 +2624,8 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
   if (id === null && !await flushRecording()) return;
   if (id === null && q.get('dag')) { cur = null; nightCur = null; newForm = { day: q.get('dag')!, event: Number(q.get('event')), manualEvent: q.has('event'), file: null, kind: 'session', song: 0 }; void checkPend() }
   // From a song's panel (/opnames?nieuw=home&liedje=5): that song preset, the kind asked (or preset by a Sporen button).
-  else if (id === null && q.has('nieuw')) {
+  // Vandaag → Snel → Opnemen (/opnames?microfoon=1): the same form, its record button focused (drawMain).
+  else if (id === null && (q.has('nieuw') || q.has('microfoon'))) {
     const k = q.get('nieuw') as Kind;
     cur = null; nightCur = null;
     if (!newForm || newForm.song !== +(q.get('liedje') ?? 0)) newForm = { day: isoDay(Date.now()), file: null, kind: LOOSE_KINDS.includes(k) ? k : '', song: +(q.get('liedje') ?? 0) || 0 };
