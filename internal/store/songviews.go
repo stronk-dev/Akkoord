@@ -6,7 +6,7 @@ import (
 	"errors"
 )
 
-// SongView is a member's personal view of a song (Bekijken, docs/EDITING.md):
+// SongView is a member's personal view of a song (Bekijken, docs/UX.md §4b3 (edit model)):
 // a transpose in semitones of sounding pitch and an optional capo. It never
 // changes the band's song; only that member sees it.
 type SongView struct {

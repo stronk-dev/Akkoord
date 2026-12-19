@@ -19,7 +19,7 @@ import (
 //	POST /api/recordings/{id}/share     {band: true|false}   uploader only
 //	PUT  /api/recordings/{id}/helpers   {members: [id...]}   uploader only
 //	POST /api/recordings/{id}/seen                            the unread marker
-//	GET  /api/recordings/unread         {count}
+//	GET  /api/recordings/unread         {count, latest: [{id, name, day}] (the newest two)}
 //
 // Every check goes through s.recording (404 for what you may not see, so a
 // private round's existence does not leak) or the store's SQL filter.
@@ -171,5 +171,12 @@ func (s *server) unreadRecordings(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"count": n})
+	latest := []store.UnreadRecording{}
+	if n > 0 {
+		if latest, err = s.st.LatestUnreadRecordings(r.Context(), m.Workspace.ID, m.ID, 2); err != nil {
+			serverErr(w, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"count": n, "latest": latest})
 }

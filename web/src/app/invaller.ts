@@ -1,7 +1,7 @@
 import { offerTrial } from './trialinvite.ts';
 import { revealRequest } from './core.ts';
 // Invaller zoeken, the invallerlijst and the jam-oproep (DESIGN §10.11,
-// UX §4x, docs/DISCOVERY.md §2 items 3 and 7). Four places, one module:
+// UX §4x, docs/SOCIAL.md §8.3 and §8.7). Four places, one module:
 //
 //   - Ik → Muzikantkaart: the questions I was asked (Kan / Kan niet) on top,
 //     and the invallerlijst: a switch per instrument, last-minute, region.

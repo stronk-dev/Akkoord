@@ -406,11 +406,10 @@ func (s *server) postRelease(w http.ResponseWriter, r *http.Request) {
 	v := s.releaseOut(ctx, c, m.Workspace.Name)
 	if postBody != "" && bandPostLimit.allow(m.Workspace.ID, postsPerDay, 24*time.Hour) {
 		// The release announces itself on the channel, as the band, for the
-		// audience it reaches (a public release: everyone signed in until
-		// the public pages come).
+		// audience it reaches (a public release: also on the public page).
 		aud := store.AudScene
-		if c.aud == store.AudAanhang {
-			aud = store.AudAanhang
+		if c.aud == store.AudAanhang || c.aud == store.AudPublic {
+			aud = c.aud
 		}
 		if id, err := s.st.CreateChannelPost(ctx, m, store.ChannelPostIn{Body: postBody, Audience: aud, Replies: x.Replies, Release: x.ID, AsBand: true}); err == nil {
 			v.Post = store.PostPage(m.Workspace.ID, id)
@@ -723,8 +722,15 @@ func (s *server) bandChannel(w http.ResponseWriter, r *http.Request) {
 	}
 	follows, _ := s.st.Follows(ctx, m.Account)
 	// may_post: a lid of this band, signed in as that band (Kanaal's composer).
+	// public_page: the band's public page slug, for the composer's
+	// "Iedereen, ook zonder account" ("" while off; only to the band's lids).
+	mayPost := tier == store.TierLid && m.Workspace.ID == id
+	pub := ""
+	if mayPost {
+		pub = s.publicSlug(ctx, id)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"band": id, "name": b.Name, "releases": out, "posts": posts, "lid": tier == store.TierLid,
-		"followed": follows[id], "own": store.Full(tier), "may_post": tier == store.TierLid && m.Workspace.ID == id})
+		"followed": follows[id], "own": store.Full(tier), "may_post": mayPost, "public_page": pub})
 }
 
 // adminReleaseCovers {on}: Covers uitbrengen binnen de server (Beheer →

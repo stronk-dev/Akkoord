@@ -88,8 +88,9 @@ type startTodo struct {
 	Vote   *struct {
 		Thread int64 `json:"thread"`
 	} `json:"vote,omitempty"`
-	Ask  *startAsk  `json:"ask,omitempty"`
-	RSVP *startRSVP `json:"rsvp,omitempty"`
+	Ask   *startAsk   `json:"ask,omitempty"`
+	RSVP  *startRSVP  `json:"rsvp,omitempty"`
+	Avail *startAvail `json:"avail,omitempty"`
 }
 type startAsk struct {
 	Ask json.RawMessage `json:"ask"`
@@ -117,6 +118,7 @@ type startPractice struct {
 	Hint  string `json:"hint,omitempty"`
 	Href  string `json:"href"`
 }
+
 // startLearn: the tab band's Leerlijst while songs on it are open, for the
 // Leren voor {gig} tile with a tick box per song (UX §4ae, the invaller).
 type startLearn struct {
@@ -154,13 +156,8 @@ type startOut struct {
 	Practice []startPractice   `json:"practice"`
 	Learn    *startLearn       `json:"learn,omitempty"`
 	Gigs     []startGig        `json:"gigs"`
-	NewTakes *struct {
-		Slug   string   `json:"slug"`
-		Band   string   `json:"band"`
-		Count  int      `json:"count"`
-		Titles []string `json:"titles"`
-	} `json:"new_takes,omitempty"`
-	Channel *struct {
+	NewTakes *startNewTakes    `json:"new_takes,omitempty"`
+	Channel  *struct {
 		Slug  string `json:"slug"`
 		Band  string `json:"band"`
 		Count int    `json:"count"`
@@ -168,6 +165,11 @@ type startOut struct {
 	} `json:"channel,omitempty"`
 	Home   *startHome    `json:"home,omitempty"`
 	Missed []startMissed `json:"missed"`
+	// Begin hier (startbegin.go): a newcomer's first-week rows, or a
+	// founder's setup rows, for the tab's band; and "Zo staat de band ervoor"
+	// for someone who has no roles there yet (Gemist would read empty).
+	Begin     *startBegin     `json:"begin,omitempty"`
+	BandState *startBandState `json:"band_state,omitempty"`
 	// The widget page (UX §4af, §4ag): the Kop, the day ribbon and the
 	// widgets in composer order. The fields above stay one release for
 	// older offline copies.
@@ -176,9 +178,10 @@ type startOut struct {
 	Widgets []startWidget `json:"widgets"`
 	Late    []string      `json:"late,omitempty"` // providers past the deadline
 
-	missedHere int         // Gemist in the tab's band
-	chats      []startChat // unread channels, for the Kanaal preview
-	attention  bool        // the server needs its admin now
+	missedHere int              // Gemist in the tab's band
+	chats      []startChat      // unread channels, for the Kanaal preview
+	attention  bool             // the server needs its admin now
+	ready      *store.Readiness // the band's readiness for Next[0] (a gig within a week)
 }
 type startHome struct {
 	Card *struct {
@@ -342,6 +345,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 			}
 			if b.Slug == tab {
 				s.startPractice(rc, b, o)
+				s.startBegin(rc, b, o, now)
 				if s.sub(rc, b.Slug, "/api/catchup", &c) == http.StatusOK {
 					o.missedHere = len(c.Items)
 				}
@@ -376,6 +380,19 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		out.merge(&parts[i])
+	}
+	// Klaar voor (U45): the band's readiness for the first commitment when
+	// it is one of the band's gigs within a week; computed by the band route
+	// (bandoverzicht.go) through the same gates.
+	if len(out.Next) > 0 {
+		if e := out.Next[0]; e.Source == "" && e.Kind == "optreden" && store.Full(e.Tier) && startDays(e.Day, now) <= 7 {
+			var k struct {
+				Ready *store.Readiness `json:"ready"`
+			}
+			if s.sub(r, e.Slug, "/api/band/klaar", &k) == http.StatusOK && k.Ready != nil && k.Ready.Event.ID == e.ID {
+				out.ready = k.Ready
+			}
+		}
 	}
 	// Sub-requests remember their band as this device's: put the tab's back.
 	if tab != "" {
@@ -437,6 +454,12 @@ func (o *startOut) merge(p *startOut) {
 	}
 	if p.Home != nil {
 		o.Home = p.Home
+	}
+	if o.Begin == nil {
+		o.Begin = p.Begin
+	}
+	if o.BandState == nil {
+		o.BandState = p.BandState
 	}
 	o.Missed = append(o.Missed, p.Missed...)
 	o.missedHere += p.missedHere
@@ -516,6 +539,18 @@ func (s *server) startRoles(r *http.Request, acct string, out *startOut) {
 			}
 		}
 	}
+}
+
+// startNoRoles: a member who joined in the last 30 days and has not said what
+// they play yet (UX §4ad, *Jij in {band}*). Older memberships without roles
+// are left alone: someone who plays nothing (a manager, the sound) is not
+// asked again and again.
+func (s *server) startNoRoles(r *http.Request, member int64, now time.Time) bool {
+	var since int64
+	var has bool
+	err := s.st.DB.QueryRowContext(r.Context(), `SELECT m.created_at, EXISTS(SELECT 1 FROM member_roles x WHERE x.member_id = m.id)
+		FROM members m WHERE m.id = ? AND m.removed_at IS NULL AND m.tier IN ('lid', 'invaller')`, member).Scan(&since, &has)
+	return err == nil && !has && now.Sub(time.Unix(since, 0)) < 30*24*time.Hour
 }
 
 // startAccount: the account's own rows (Voor jou).
@@ -781,6 +816,9 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 		t.Group, t.Band = b.Slug, b.Name
 		out.Todo = append(out.Todo, t)
 	}
+	if s.startNoRoles(r, b.Member, now) {
+		add(startTodo{Kind: "roles", Icon: "user", Title: "Kies je rollen in " + b.Name, Hint: "Wat je speelt: de planner en de partijen rekenen ermee.", Href: "/ik/profiel"})
+	}
 	// Beslissen (lids): who wants in, who waits for a second lid, reclaims, departures, In memoriam.
 	var reqs []struct {
 		ID     int64  `json:"id"`
@@ -971,6 +1009,8 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 			}
 		}
 	}
+	// Nieuw om te horen: what the band shared since this person last listened.
+	s.startUnread(r, b, out)
 }
 
 // startChan: a band channel as GET /api/convs?kind=channel gives it.
@@ -1120,6 +1160,49 @@ func (s *server) songTitle(r *http.Request, ws, id int64) string {
 	return t
 }
 
+// startNewTakes: Nieuw om te horen, the recordings nobody opened yet for
+// this person; the tile opens the newest (a lid's last rehearsal, an
+// aanhang's new take).
+type startNewTakes struct {
+	Slug   string   `json:"slug"`
+	Band   string   `json:"band"`
+	Count  int      `json:"count"`
+	Titles []string `json:"titles"`
+	Latest int64    `json:"latest,omitempty"`
+}
+
+// startUnread adds a band's unread recordings to Nieuw om te horen, through
+// the band's own route (its tier gate decides what the person may hear).
+func (s *server) startUnread(r *http.Request, b store.MyBand, out *startOut) {
+	var unread struct {
+		Count  int                     `json:"count"`
+		Latest []store.UnreadRecording `json:"latest"`
+	}
+	if s.sub(r, b.Slug, "/api/recordings/unread", &unread) != http.StatusOK || unread.Count == 0 {
+		return
+	}
+	if out.NewTakes == nil {
+		out.NewTakes = &startNewTakes{Slug: b.Slug, Band: b.Name, Titles: []string{}}
+	}
+	out.NewTakes.Count += unread.Count
+	if out.NewTakes.Slug != b.Slug {
+		return
+	}
+	for _, u := range unread.Latest {
+		if out.NewTakes.Latest == 0 {
+			out.NewTakes.Latest = u.ID
+		}
+		if b.Tier == store.TierAanhang {
+			continue // aanhang's start page names no songs (UX §4ad)
+		}
+		title := u.Name
+		if title == "" {
+			title = "Opname van " + dayNL(u.Day, time.Now())
+		}
+		out.NewTakes.Titles = append(out.NewTakes.Titles, title)
+	}
+}
+
 // startFan: a band the person follows as aanhang: the next gigs (titles
 // count only, never text), new takes for aanhang, the Aanhang channel, and
 // an RSVP for a gig the band shared with aanhang.
@@ -1162,20 +1245,7 @@ func (s *server) startFan(r *http.Request, b store.MyBand, out *startOut, now ti
 			}
 		}
 	}
-	var unread struct {
-		Count int `json:"count"`
-	}
-	if s.sub(r, b.Slug, "/api/recordings/unread", &unread) == http.StatusOK && unread.Count > 0 {
-		if out.NewTakes == nil {
-			out.NewTakes = &struct {
-				Slug   string   `json:"slug"`
-				Band   string   `json:"band"`
-				Count  int      `json:"count"`
-				Titles []string `json:"titles"`
-			}{b.Slug, b.Name, 0, []string{}}
-		}
-		out.NewTakes.Count += unread.Count
-	}
+	s.startUnread(r, b, out)
 	var convs []struct {
 		ID       int64  `json:"id"`
 		Kind     string `json:"kind"`

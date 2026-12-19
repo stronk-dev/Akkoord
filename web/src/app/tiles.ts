@@ -170,6 +170,7 @@ const CSS = `
 .trow .rt{flex:1;min-width:0}
 .trow .rb{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .trow .rb .bkreq{flex-basis:100%}
+.jcard .trow a.rl{flex:1;min-width:0;display:flex;align-items:center;gap:12px;color:var(--ink);text-decoration:none}.jcard .trow a.rl:hover,.jcard .trow a.rl:focus-visible{color:var(--accent-text)}
 .tlist .tall{justify-self:start;margin-top:6px}
 .tfoot{color:var(--mut);font-size:14px}
 .toff{display:flex;gap:10px;align-items:center;padding:10px 14px;border:1px dashed var(--line);border-radius:12px;color:var(--mut)}

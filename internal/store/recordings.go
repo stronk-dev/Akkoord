@@ -300,6 +300,34 @@ func (s *Store) UnreadRecordings(ctx context.Context, ws, viewer int64) (int, er
 	return n, err
 }
 
+// UnreadRecording: one recording the viewer has not opened yet.
+type UnreadRecording struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	Day  string `json:"day"`
+}
+
+// LatestUnreadRecordings: the newest recordings the viewer may hear and has
+// not opened yet, most recently shared first (the start page's Nieuw om te
+// horen tile opens the first).
+func (s *Store) LatestUnreadRecordings(ctx context.Context, ws, viewer int64, limit int) ([]UnreadRecording, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, coalesce(r.name, ''), coalesce(r.day, '') FROM recordings r WHERE r.workspace_id = ?1 AND r.parent_id IS NULL AND `+
+		visibleSQL("?2")+` AND `+unreadSQL+` ORDER BY coalesce(r.shared_at, r.created_at) DESC, r.id DESC LIMIT ?3`, ws, viewer, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []UnreadRecording{}
+	for rows.Next() {
+		var u UnreadRecording
+		if err := rows.Scan(&u.ID, &u.Name, &u.Day); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
 // MarkRecordingSeen records that the member opened the recording.
 func (s *Store) MarkRecordingSeen(ctx context.Context, m Member, id int64) error {
 	_, err := s.DB.ExecContext(ctx, `INSERT INTO recording_seen(member_id, recording_id, seen_at) VALUES (?,?,?)

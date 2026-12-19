@@ -4,10 +4,12 @@
 // (machineName), never runner ids.
 import { esc, toast, modal, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
+import { duration, jobTimes, firstView, runViews, classLabels, type RunView } from './jobsview.ts';
+export { duration };
 
 type Adm = <T = any>(method: string, path: string, body?: unknown) => Promise<ApiRes<T>>;
 
-export interface AdminJob { id:number; kind:string; state:string; band:string; since:number; attempt:number; retry:boolean; cancel?:boolean; runner?:string; ran_ms?:number; reason?:string }
+export interface AdminJob { id:number; kind:string; class?:string; state:string; band:string; since:number; updated?:number; started?:number; next?:number; attempt:number; failures?:number; retry:boolean; cancel?:boolean; runner?:string; ran_ms?:number; reason?:string }
 
 // Runner ids the queue records for this server, and for a processing
 // machine from before the machine link. The job list shows a linked
@@ -48,14 +50,6 @@ export const jobHelp:Record<string,string> = {
 };
 const reasonLabels:Record<string,string> = { decode:'bestand kon niet gelezen worden', input:'bestand kon niet gelezen worden', encode:'kopie maken mislukte', gpu:'videokaart', disk:'schijf vol', timeout:'duurde te lang', cancelled:'geannuleerd' };
 const states:Record<string,string> = { failed: 'Mislukt', queued: 'Wacht', leased: 'Bezig', done: 'Klaar' };
-/** A run's length in words: "4 s", "2 min", "1,5 uur". */
-export function duration(ms:number) {
-  const s=ms/1000;
-  if(s<1)return '< 1 s';
-  if(s<90)return `${Math.round(s)} s`;
-  if(s<5400)return `${Math.round(s/60)} min`;
-  return `${(s/3600).toLocaleString('nl-NL',{maximumFractionDigits:1})} uur`;
-}
 /** "± 45 s per uur opname" or "± 6 s" from the medians, '' without runs. */
 export function typical(p:{p50_ms?:number;p50_hour_ms?:number}) {
   if(p.p50_hour_ms)return `± ${duration(p.p50_hour_ms)} per uur opname`;
@@ -64,9 +58,15 @@ export function typical(p:{p50_ms?:number;p50_hour_ms?:number}) {
 
 export const runsCSS=`
 .admruns{display:grid;gap:12px}
+.admrunviews{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.admrunviews button{min-height:44px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:0;padding:6px 10px;text-align:left;line-height:1.2}
+.admrunviews button b{font-size:18px;font-variant-numeric:tabular-nums}
+.admrunviews button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.admrunviews button[data-view=failed][data-n]:not([data-n="0"]) b{color:var(--accent-text)}
+.admrunviews button[data-view=failed][aria-pressed=true][data-n]:not([data-n="0"]) b{color:inherit}
 .admrunfilters{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
-.admrunfilters select{min-height:40px;max-width:100%}
-.admrunfilters label:has(input){display:inline-flex;align-items:center;gap:6px;min-height:40px}
+.admrunfilters label{display:inline-flex;align-items:center;gap:6px;min-height:40px;white-space:nowrap;max-width:100%}
+.admrunfilters select{min-height:40px;max-width:100%;min-width:0}
 .admjob{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 9em 10em;gap:8px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .admjob .admpill{justify-self:start}
 .admjob .admjobacts{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
@@ -78,6 +78,11 @@ export const runsCSS=`
  .admjob .admjobacts{grid-column:1/-1;justify-content:flex-start}
  .admjob button,.admrunfilters select{min-height:44px}
 }
+@container admin (max-width:460px){
+ .admrunviews{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .admrunfilters label{flex:1 1 100%}
+ .admrunfilters select{flex:1}
+}
 `;
 
 export interface RunsOptions {
@@ -86,43 +91,67 @@ export interface RunsOptions {
   after?:(box:HTMLElement)=>void; // runs after every draw (queue notes)
 }
 
-// The job list: newest problems first, at most 50, filtered by kind,
-// machine and failures. Rows carry no subject, only the band.
+const emptyView:Record<RunView,string> = { running:'Er loopt nu niets.', queued:'Er wacht niets.', failed:'Niets mislukt.', today:'Vandaag is nog niets klaar.' };
+
+/** The facts of one row, in words: where, how long, which attempt. */
+export function jobFacts(j:AdminJob, now:number):string[] {
+  const where=machineName(j.runner);
+  const {took,tries,next}=jobTimes(j,now);
+  return [where?`<span data-runner>${esc(where)}</span>`:'', took?`<span data-took${j.state==='done'?' data-ran':''}>${esc(took)}</span>`:'',
+    tries?`<span data-tries>${esc(tries)}</span>`:'', next?`<span data-next>${esc(next)}</span>`:''].filter(Boolean);
+}
+
+/** Midnight of the admin's own day, for Klaar vandaag. */
+const today=()=>{const d=new Date();d.setHours(0,0,0,0);return d.getTime()};
+
+// The job list (Beheer → Machines → Taken, Server → Verwerking): one view
+// at a time (Bezig, Wachtend, Mislukt, Klaar vandaag) with live counts,
+// filtered by machine and kind; at most 50 rows. Rows carry no subject,
+// only its kind (opname, foto, video) and the band.
 export async function drawRuns(box:HTMLElement, o:RunsOptions, kind=box.dataset.kind||'') {
   box.dataset.kind=kind;
-  const machine=box.dataset.machine||'', failed=box.dataset.failed==='1';
+  const machine=box.dataset.machine||'';
   const q=new URLSearchParams();
   if(kind)q.set('kind',kind);
   if(machine)q.set('place',machine);
-  if(failed)q.set('failed','1');
-  const [r, reg] = await Promise.all([o.adm<AdminJob[]>('GET', '/api/admin/jobs'+(q.toString()?'?'+q:'')),
+  q.set('since',String(today()));
+  const [counts, reg] = await Promise.all([o.adm<Record<RunView,number>>('GET','/api/admin/jobs/counts?'+q),
     o.adm<{machines:{id:string;name:string;state:string}[]}>('GET', '/api/admin/machines')]);
+  let view=box.dataset.view as RunView|undefined;
+  if(!view||!runViews.some(([v])=>v===view))view=firstView(counts.ok?counts.j:{});
+  q.set('view',view);
+  const r = await o.adm<AdminJob[]>('GET', '/api/admin/jobs?'+q);
   const places = placeOptions(reg.ok?reg.j.machines||[]:[]);
-  if (!box.isConnected||box.dataset.kind!==kind||(box.dataset.machine||'')!==machine||(box.dataset.failed==='1')!==failed) return;
+  if (!box.isConnected||box.dataset.kind!==kind||(box.dataset.machine||'')!==machine||(box.dataset.view&&box.dataset.view!==view)) return;
+  box.dataset.view=view;
+  const now=Date.now();
   const rows = r.ok ? r.j.map(j => {
-    const where=machineName(j.runner);
-    const facts=[j.attempt?`Poging ${j.attempt}`:'', where?`<span data-runner>${esc(where)}</span>`:'', j.state==='done'&&j.ran_ms?`<span data-ran>duurde ${esc(duration(j.ran_ms))}</span>`:''].filter(Boolean);
+    const facts=jobFacts(j,now);
+    const at=j.state==='done'||j.state==='failed'?`${o.ago(Math.max(0, Math.floor((now - (j.updated||j.since))/1000)))} geleden`
+      :'';
     return `<div class="admjob" data-job="${j.id}" data-state="${esc(j.state)}">
-    <div><b${jobHelp[j.kind]?` title="${esc(jobHelp[j.kind])}"`:''}>${esc(jobLabels[j.kind] || j.kind)}</b><span class="small">${esc(j.band)}</span></div>
-    <div class="small">${o.ago(Math.max(0, Math.floor((Date.now() - j.since)/1000)))} geleden${facts.length?`<span class="small">${facts.join(' · ')}</span>`:''}</div>
+    <div><b${jobHelp[j.kind]?` title="${esc(jobHelp[j.kind])}"`:''}>${esc(jobLabels[j.kind] || j.kind)}</b><span class="small">${j.class&&classLabels[j.class]?`<span data-class>${esc(classLabels[j.class])}</span> · `:''}${esc(j.band)}</span></div>
+    <div class="small">${at?esc(at):''}${facts.length?`<span class="small">${facts.join(' · ')}</span>`:''}</div>
     <span${j.state==='queued' && j.kind==='parts'?' data-parts-wait':''} class="admpill${j.state === 'failed' ? ' warn' : ''}">${esc(states[j.state] || j.state)}${j.state==='failed'&&j.reason&&reasonLabels[j.reason]?` · ${esc(reasonLabels[j.reason])}`:''}</span>
-    <span class="admjobacts">${j.retry ? `<button type="button" class="sm" data-retry="${j.id}">Opnieuw proberen</button>` : ''}${j.cancel ? `<button type="button" class="sm" data-cancel="${j.id}">Annuleren</button>` : ''}</span>
+    <span class="admjobacts">${j.retry ? `<button type="button" class="sm" data-retry="${j.id}">${icon('redo')} Opnieuw</button>` : ''}${j.cancel ? `<button type="button" class="sm" data-cancel="${j.id}">Annuleren</button>` : ''}</span>
   </div>`;}).join('') : '';
   const kinds=Object.keys(jobLabels);
+  const n=(v:RunView)=>counts.ok?counts.j[v]||0:0;
   box.innerHTML = `<div class="admrow"><h3 class="grow">${icon('list')} ${esc(o.title)}</h3><button class="sm" data-refresh>Vernieuwen</button></div>
+    <div class="admrunviews" role="group" aria-label="Taken tonen">${runViews.map(([v,l])=>`<button type="button" class="sm" data-view="${v}" data-n="${n(v)}" aria-pressed="${v===view}"><b>${counts.ok?n(v):'–'}</b><span>${l}</span></button>`).join('')}</div>
     <div class="admrunfilters">
-      <select aria-label="Taken tonen" data-filter="kind"><option value="">Alle taken</option>${kinds.map(k=>`<option value="${k}">${esc(jobLabels[k])}</option>`).join('')}</select>
-      <select aria-label="Plaats" data-filter="machine"><option value="">Alle plaatsen</option>${places.map(p=>`<option value="${esc(p.value)}">${esc(p.label)}</option>`).join('')}</select>
-      <label class="small"><input type="checkbox" data-filter="failed"${failed?' checked':''}> Alleen mislukt</label>
+      <label class="small">Machine <select data-filter="machine"><option value="">Alle machines</option>${places.map(p=>`<option value="${esc(p.value)}">${esc(p.label)}</option>`).join('')}</select></label>
+      <label class="small">Soort <select data-filter="kind"><option value="">Alle soorten</option>${kinds.map(k=>`<option value="${k}">${esc(jobLabels[k])}</option>`).join('')}</select></label>
     </div>
-    <div aria-live="polite" class="admruns">${rows || `<p class="small">${r.ok ? (kind||machine||failed?'Geen taken met deze keuze.':'Nog geen taken.') : 'Laden lukte niet.'}</p>`}</div>
-    ${r.ok && r.j.length === 50 ? '<p class="small">Maximaal 50 taken. Mislukte taken staan bovenaan.</p>' : ''}`;
+    <div aria-live="polite" class="admruns">${rows || `<p class="small" data-empty>${r.ok ? (kind||machine?'Geen taken met deze keuze.':emptyView[view]) : 'Laden lukte niet.'}</p>`}</div>
+    ${r.ok && r.j.length === 50 ? `<p class="small">De nieuwste 50 van ${n(view)}.</p>` : ''}`;
   o.after?.(box);
-  const [kindSel, machineSel] = box.querySelectorAll<HTMLSelectElement>('select');
+  const kindSel=box.querySelector<HTMLSelectElement>('[data-filter=kind]')!, machineSel=box.querySelector<HTMLSelectElement>('[data-filter=machine]')!;
   kindSel.value=kind; machineSel.value=machine;
   kindSel.onchange=()=>void drawRuns(box,o,kindSel.value);
   machineSel.onchange=()=>{box.dataset.machine=machineSel.value;void drawRuns(box,o)};
-  box.querySelector<HTMLInputElement>('[data-filter=failed]')!.onchange=e=>{box.dataset.failed=(e.target as HTMLInputElement).checked?'1':'';void drawRuns(box,o)};
+  box.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b=>b.onclick=()=>{box.dataset.view=b.dataset.view;void drawRuns(box,o)});
+  live(box,o);
   box.querySelectorAll<HTMLButtonElement>('button[data-retry],button[data-cancel],button[data-refresh]').forEach(btn => {
     btn.onclick = async () => {
       if (btn.dataset.cancel) {
@@ -135,13 +164,26 @@ export async function drawRuns(box:HTMLElement, o:RunsOptions, kind=box.dataset.
       box.querySelectorAll<HTMLButtonElement>('button[data-retry],button[data-cancel],button[data-refresh]').forEach(b => b.disabled = true);
       if (btn.dataset.retry) {
         const res = await o.adm('POST', '/api/admin/jobs/'+btn.dataset.retry+'/retry', {});
-        toast(res.ok ? 'Taak opnieuw ingepland.' : 'Opnieuw starten lukte niet. Controleer of de taak nog actueel is.');
+        toast(res.ok ? 'Taak opnieuw ingepland. Je vindt hem bij Wachtend.' : 'Opnieuw starten lukte niet. Controleer of de taak nog actueel is.');
       }
       if (btn.dataset.cancel) {
         const res = await o.adm('POST', '/api/admin/jobs/'+btn.dataset.cancel+'/cancel', {});
-        toast(res.ok ? 'Taak geannuleerd.' : 'Annuleren lukte niet: de taak is al klaar of gestopt.');
+        toast(res.ok ? 'Taak geannuleerd. Je vindt hem bij Mislukt.' : 'Annuleren lukte niet: de taak is al klaar of gestopt.');
       }
       await drawRuns(box,o);
     };
   });
+}
+
+// Counts and rows refresh every 10 s while the list is on screen, unless
+// a dialog is open or something in the list has focus.
+const ticking=new WeakSet<HTMLElement>();
+function live(box:HTMLElement, o:RunsOptions) {
+  if(ticking.has(box))return;
+  ticking.add(box);
+  const timer=setInterval(()=>{
+    if(!box.isConnected){clearInterval(timer);ticking.delete(box);return}
+    if(document.hidden||document.querySelector('dialog[open]')||box.contains(document.activeElement)&&document.activeElement!==document.body)return;
+    void drawRuns(box,o);
+  },10000);
 }

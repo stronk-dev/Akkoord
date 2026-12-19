@@ -2,7 +2,7 @@
 
 How one binary serves an official instance and self-hosted ones, how heavy work and storage
 can move off the app server, and how the app would scale beyond one node. Read with SCALE.md
-(growth stages, storage, plans, decisions §7), FEDERATION.md and docs/federation/CONTRACT.md,
+(growth stages, storage, plans, decisions §7), §12 (federation),
 DESIGN §9 (recordings, ffmpeg) and §9b (media), BANDS.md §5 (what spans bands). Decisions
 are in §11.
 
@@ -242,7 +242,7 @@ Before allowing a second home in `cells`, build and test these pieces together.
 
 ## 7. Relation to federation
 
-| Piece | Runners | Cells | Federation (CONTRACT.md) |
+| Piece | Runners | Cells | Federation (§12.2) |
 |---|---|---|---|
 | Ed25519 node key + rotation | runner key | cell key | server key |
 | RFC 9421 signed requests (`Sign`/`Verify`) | yes | yes | yes |
@@ -273,11 +273,11 @@ built.
 | Phase | Build | Status |
 |---|---|---|
 | **T0** | Persisted `jobs` table, `Runner` interface, local runner, per-band fairness, fencing by attempt, /beheer queue view | Built |
-| **T0** | Recording storage with local, S3 and storage-worker placement | Built (DESIGN §9) |
+| **T0** | Recording storage with local, S3 and linked-machine placement | Built (DESIGN §9) |
 | **T0** | Table-scope test and local routing | Built (§6.3) |
 | **T1** | F0 core: Ed25519 key, `Sign`/`Verify`, identity document | Built; enrolment open |
 | **T1** | Band import + *Verhuisd naar* tombstone; round-trip e2e | Not built |
-| **T2** | Remote runner protocol, server runners only | Loopback Partijen runner only |
+| **T2** | Remote runner protocol, server runners only | Covered by linked machines: processing duties over the machine link (mutual TLS, `/m/v1/jobs/`, DESIGN §9 *Machines*) |
 | **T3** | Band and personal runners, scopes, *Bewerkingen* provenance, opt-outs | Not built |
 | **Later** | Cells with a global node; band-owned storage | Not built |
 
@@ -291,7 +291,7 @@ built.
 2. **Federation order: F0 now, F1/F2 later.** The F0 core (node key, RFC 9421 signatures,
    `.well-known`) is merged and used by runners first. F1 (register, peering) and F2
    (cross-server spaces) wait until after band runners (T3). This overrides "full
-   cross-server spaces now" (FEDERATION.md).
+   cross-server spaces now" (§12.1).
 3. **Scale-out: prepare cells now.** Split per-band and global data and keep a band-to-node
    map ahead of a trigger: the table-scope test, the global/cell boundary for the cross-band
    features of §6.2, and routing by band. One node runs everything until cells are switched
@@ -337,3 +337,84 @@ Steps 1–4 now run on one node. Federation remains off by default.
 5. Band import + *Verhuisd naar* (moving bands between shapes and later between cells).
 6. T2/T3: remote runners (server, band, personal), with the rule 5 decision.
 7. F1/F2 after T3.
+
+---
+
+## 12. Federation
+
+Federation between self-hosted servers is long-term work; only the F0 identity core is built (§7, §11 decision 2, DESIGN §7.0a).
+
+### 12.1 Synthesis (16 Dec 2026)
+
+#### Where both agree
+- **No global master that everyone must reach.** Being *listed* in a registry is separate from being *peered* with a server.
+  - The registry signs attestations that expire after 30 days ("exists, signed the covenant, in good standing").
+  - Each server keeps its own list of peers and subscribes to registries; ours is the default.
+  - If our server is down, existing links keep working; only new admissions wait.
+- **The registry starts as a mode of the same binary** (hub / `-registry`) with its own key, in its own Go package, so it can split into a separate service later.
+- **Phase 0, without network calls:** an Ed25519 server key; `/.well-known/akkoord` (version, protocols, key, operator, `federation: off`); global band names (`band@domain`); band export and import with a signed *Verhuisd naar* record; and tagged, versioned releases, which federation needs first.
+- **Phase 1:**
+  - The registry, and opted-in band directory cards that travel only between listed servers.
+  - Contact requests go straight to the band's server, signed (RFC 9421).
+  - No person and no lyrics cross servers. An e2e proves that nothing leaks.
+- **Phase 2:** guests. Someone signs in with their own Akkoord to join jams and events on another server; the host's trust layer applies and nothing is copied. Passkeys stay at home, and the home server acts for the person.
+- **Phase 3:** shared spaces across servers, only between servers that both allowed each other (the signed protocol in SCALE §3.3).
+- **Ruled out for private data:** ActivityPub, Nostr and AT Protocol style designs. A read-only ActivityPub actor for public band profiles remains a separate idea.
+- **The full server list is not public.** In July 2024 some countries used chatmail's public relay list as a block list.
+- **Rule 5 needs an amendment:** federation requests may go only to registries or peers the admin has entered.
+
+#### Decisions
+- **Re-sequenced (16 Dec 2026, TOPOLOGY.md §11):** only the F0 core (node key, signatures) is merged now and reused by runners; F1/F2 wait until after band runners. See DESIGN §7.0a. The original band-move prototype stays in commit 32538d9. F1 remains parked on the federation/f1 branch.
+Dialog, 16 Dec 2026:
+- **Register as a mode of the same binary:** fine. Open at the time: how peers of peers work, whether every server would depend on one registry, and how each server keeps its own peer list. Answered in §Topology.
+- **Admission:** approval plus the covenant plus 90 days' probation; a vouch shortens it.
+- **First scope: full cross-server spaces now**, not just the directory and guests. This overrides the researchers' phasing.
+- **Cut-off and minors:** evidence stays on the host, marked "(server niet meer verbonden)", with 7 days' notice. The `beschermd` bit crosses servers and honouring it is a covenant duty.
+
+#### Topology (peers of peers)
+- **The register is a notary, not a switchboard.** It signs "server X is admitted, valid 30 days". Traffic never goes through it.
+- **Servers talk directly.**
+  - Koperkapel (Utrecht) and the Zwolle school both carry an attestation from your register, so they talk to each other directly. Your server is not involved and sees nothing.
+  - A server's "peer list" is mostly automatic: every server with a valid attestation from a register it trusts, minus its own blocks, plus servers it has allowed by hand. It is cached, so a week of register downtime breaks nothing (attestations last 30 days).
+- **Trust is not transitive.** A server trusts registers, not its peers' peers. A scene can run its own register; a server trusts the registers in its settings (yours by default).
+- **A cross-server space lives on one host,** the server where it was made, which holds the authoritative copy. Members on other servers read and post through their own server, which signs for them; the host applies its trust rules. No full replication, unlike Matrix. If the host disappears, the members' servers keep a read-only copy of what they saw.
+
+- **Topology confirmed (dialog):** build it as described. Phase 0, register mode, direct peering and host-owned cross-server spaces, all behind *federation off* by default. Build contract: §12.2.
+
+### 12.2 Build contract: F0 identity (16 Dec 2026)
+
+The implemented scope is the identity subset of F0 (TOPOLOGY §11, DESIGN §7.0a).
+Other entries below describe future work. There is no outgoing client, global
+naming, band transfer, register, peer setting or change to rule 5 in this phase.
+
+The signature profile checks [RFC 9421](https://www.rfc-editor.org/rfc/rfc9421.html#appendix-B.2.6)
+and [RFC 9530](https://www.rfc-editor.org/rfc/rfc9530.html#appendix-D) vectors.
+An Akkoord signature uses Ed25519 and tag akkoord-v1. Verification checks the
+method, target URI, SHA-256 content digest, date and host, a five-minute window,
+the host and key ID through the caller's trusted lookup and a single-use nonce
+for writes. No incoming app route accepts these signatures as user authorization.
+
+#### Shared primitives (F0 owns; F1 codes against them)
+- **Package `internal/fed`:**
+  - `ServerKey`: Ed25519, generated on first start and stored in the DB (`fed_keys`: id, public, private, created, retired_at). Rotation: a new key is signed by the old one.
+  - `Sign(req *http.Request, key)` / `Verify(req) (host string, keyID string, err)`: RFC 9421 HTTP Message Signatures over `@method`, `@target-uri`, `content-digest`, `date` (±5 min) and `host`.
+  - `Fetch(ctx, url)`: the ONLY outgoing federation HTTP client. It refuses anything when federation is off, refuses hosts not allowed by the peer policy, enforces timeouts and a size cap, and never sends cookies.
+- **`GET /.well-known/akkoord`** (JSON):
+  `{ "software":"akkoord", "version":"…", "protocols":["akkoord-fed/0"], "keys":[{"id":"…","ed25519":"base64","created":"…"}], "operator":{"name":"…","contact":"…"}, "federation":"off|on", "register": false|true }`
+- **Global names:** `band@domain` (band slug) and an opaque `p_<random>@domain` per person per host. No global person handles.
+- **Settings** (/beheer, admin only):
+  - `federation` off/on (default off);
+  - `register_urls` (list; default empty; in production docs, the main instance's URL — never commit a hostname: an empty default with documentation);
+  - `register_mode` off/on;
+  - `blocked_servers`, `extra_peers`.
+- **Rule 5 amendment** (F0 edits AGENTS.md): "Federation (off by default): signed server-to-server requests only to registers and peers the admin allowed (docs/TOPOLOGY.md §12)."
+
+#### Migrations
+
+The identity schema uses 0059_node_identity.sql. Further work takes the
+next available number at integration.
+
+#### Tests
+
+- internal/fed uses two in-process HTTP servers to verify signed requests through rotation.
+- test/e2e/identity.mjs checks the public response and persistence over two successive real server processes.

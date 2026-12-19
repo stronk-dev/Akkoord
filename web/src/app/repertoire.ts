@@ -1,4 +1,4 @@
-// Repertoire answers (DESIGN §10.12, UX §4y, docs/DISCOVERY.md §2 item 4):
+// Repertoire answers (DESIGN §10.12, UX §4y, docs/SOCIAL.md §8.4):
 //
 //   - Bandinstellingen: "Overlap tonen bij invallers, prikbord en jams", a lid switches it (bandRepertoire).
 //   - Ik → Muzikantkaart: "Nummers die ik ken", a private list (tunebook).

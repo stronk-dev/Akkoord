@@ -23,15 +23,19 @@ import { reportButton, reportContext, blockPerson } from './report.ts';
 
 export interface Post {
   id: number; band: number; band_name: string; message: number; author: string; as_band?: boolean; body: string; hidden?: boolean;
-  at: number; edited_at?: number; audience: 'aanhang' | 'scene'; replies: 'on' | 'aanhang' | 'off'; may_reply: boolean; lid?: boolean;
+  at: number; edited_at?: number; audience: 'aanhang' | 'scene' | 'public'; replies: 'on' | 'aanhang' | 'off'; may_reply: boolean; lid?: boolean;
   release?: { id: number; title: string; page: string }; page: string;
+  /** Its page without an account (/p/{slug}/bericht/{id}), while it shows there. */
+  public?: string;
 }
 export interface Reply {
   id: number; member?: number; author: string; body: string; at: number; edited_at?: number; mine?: boolean;
   hidden?: boolean; reason?: string; moderated?: boolean; blocked?: boolean;
 }
 
-const AUD: Record<string, string> = { aanhang: 'Band en aanhang', scene: 'Iedereen die is ingelogd' };
+const AUD: Record<string, string> = { aanhang: 'Band en aanhang', scene: 'Iedereen die is ingelogd', public: 'Iedereen, ook zonder account' };
+const PUBLIC_ON = 'Ook op jullie openbare bandpagina en in jullie RSS-feed, zonder reacties. Reageren kan alleen wie is ingelogd.';
+const PUBLIC_OFF = 'Jullie openbare bandpagina staat uit (Band → Bandpagina). Tot die aan staat, zien alleen ingelogde mensen dit bericht.';
 const REPLIES: [Post['replies'], string, string][] = [
   ['on', 'Iedereen', 'Iedereen die het bericht ziet kan reageren'],
   ['aanhang', 'Aanhang', 'Alleen jullie band en jullie aanhang'],
@@ -75,15 +79,15 @@ const clip = (s: string, n: number) => [...s].length > n ? [...s].slice(0, n).jo
  *  when nothing of the band is visible. */
 export async function bandChannel(el: HTMLElement, band: number): Promise<{ name: string; followed?: boolean; own?: boolean } | null> {
   css();
-  const r = await api<{ name: string; posts: Post[]; may_post: boolean; followed?: boolean; own?: boolean }>('GET', `/api/directory/${band}/channel`, undefined, true);
+  const r = await api<{ name: string; posts: Post[]; may_post: boolean; followed?: boolean; own?: boolean; public_page?: string }>('GET', `/api/directory/${band}/channel`, undefined, true);
   if (!r.ok) { el.innerHTML = ''; return null }
-  const { posts, may_post } = r.j;
+  const { posts, may_post } = r.j, pubPage = r.j.public_page ?? '';
   const rel = document.createElement('div');
   await bandReleases(rel, band);
   const who = { name: r.j.name, followed: r.j.followed, own: r.j.own };
   if (!posts.length && !may_post && !rel.innerHTML) { el.innerHTML = ''; return who }
   el.innerHTML = `<section id="knChannel" aria-labelledby="knH"><h3 id="knH">${icon('chat')} Kanaal</h3>
-    ${may_post ? composerHtml() : ''}
+    ${may_post ? composerHtml(pubPage) : ''}
     ${posts.length ? `<ul class="knlist" id="knPosts">${posts.map(postItem).join('')}</ul>` : `<p class="small" id="knNone">${may_post ? 'Nog geen berichten. Wat jullie hier schrijven zien jullie volgers en wie jullie bandpagina opent.' : 'Nog geen berichten.'}</p>`}
     ${may_post ? '<details class="knlog" id="knLog"><summary class="small">Logboek van het kanaal</summary><div class="small">Laden…</div></details>' : ''}
     </section>`;
@@ -95,26 +99,29 @@ export async function bandChannel(el: HTMLElement, band: number): Promise<{ name
   return who;
 }
 
-function composerHtml() {
+function composerHtml(pubPage: string) {
   return `<form class="kncompose" id="knCompose" novalidate>
     <label class="dlgf"><span>Nieuw bericht van de band</span><textarea name="body" maxlength="2000" rows="3" placeholder="Een optreden, een vraag, nieuws uit de oefenruimte…" required></textarea>
       <span class="small">Geen songtekst. Iedereen die het mag zien kan reageren, tenzij je dat hieronder uitzet.</span></label>
     <div class="row">
-      <label class="small">Voor <select name="audience"><option value="scene">${AUD.scene}</option><option value="aanhang">${AUD.aanhang}</option></select></label>
+      <label class="small">Voor <select name="audience" id="knAudience"><option value="scene">${AUD.scene}</option><option value="aanhang">${AUD.aanhang}</option><option value="public">${AUD.public}</option></select></label>
       <label class="small">Reacties <select name="replies">${REPLIES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
       <label class="check small"><input type="checkbox" name="as_band" checked> Als de band (zonder je naam)</label>
       <button class="pri sm" id="knSend">${icon('send')} Plaatsen</button>
-    </div></form>`;
+    </div>
+    <p class="small" id="knPublicNote" data-on="${pubPage ? '1' : ''}" hidden>${icon(pubPage ? 'globe' : 'lock')} ${pubPage ? PUBLIC_ON : PUBLIC_OFF}</p></form>`;
 }
 
 function postItem(p: Post) {
   return `<li data-post="${p.id}"><span class="knmeta small"><b>${esc(p.author)}</b> · ${esc(when(p.at))}${p.audience === 'aanhang' ? ` · ${icon('eye')} ${AUD.aanhang}` : ''}${p.replies === 'off' ? ' · Reacties uit' : ''}</span>
     ${p.hidden ? '<p class="knbody small"><i>Verborgen door beheer</i></p>' : `<p class="knbody">${esc(clip(p.body, 280))}</p>`}
-    <span class="knmeta small">${p.release ? `<a href="${esc(p.release.page)}">${icon('send')} ${esc(p.release.title)}</a>` : ''}<a href="${esc(p.page)}" class="knopen">${icon('reply')} ${p.may_reply ? 'Lezen en reageren' : 'Lezen'}</a></span></li>`;
+    <span class="knmeta small">${p.release ? `<a href="${esc(p.release.page)}">${icon('send')} ${esc(p.release.title)}</a>` : ''}${p.public ? `<a href="${esc(p.public)}" class="knpublic" target="_blank" rel="noopener">${icon('globe')} Openbaar</a>` : ''}<a href="${esc(p.page)}" class="knopen">${icon('reply')} ${p.may_reply ? 'Lezen en reageren' : 'Lezen'}</a></span></li>`;
 }
 
 function wireComposer(el: HTMLElement, band: number) {
   const f = el.querySelector<HTMLFormElement>('#knCompose')!;
+  const aud = f.elements.namedItem('audience') as HTMLSelectElement, note = f.querySelector<HTMLElement>('#knPublicNote')!;
+  aud.onchange = () => { note.hidden = aud.value !== 'public' };
   f.onsubmit = async e => {
     e.preventDefault();
     const body = (f.elements.namedItem('body') as HTMLTextAreaElement).value.trim();
@@ -127,10 +134,10 @@ function wireComposer(el: HTMLElement, band: number) {
     });
     btn.disabled = false;
     if (!r.ok) {
-      toast(r.j?.message ?? (r.j?.limit ? 'Genoeg berichten voor vandaag. Morgen weer.' : 'Plaatsen lukte niet.'), 6000, 'shake');
+      toast(r.j?.message ?? (r.j?.lyrics ? 'Geen songtekst in een openbaar bericht.' : r.j?.limit ? 'Genoeg berichten voor vandaag. Morgen weer.' : 'Plaatsen lukte niet.'), 6000, 'shake');
       return;
     }
-    toast('Geplaatst.', 3000, 'nod');
+    toast(r.j.public ? 'Geplaatst, ook op jullie openbare bandpagina.' : 'Geplaatst.', 3000, 'nod');
     bandChannel(el, band);
   };
   const log = el.querySelector<HTMLDetailsElement>('#knLog');
@@ -168,6 +175,7 @@ export async function showPost(main: HTMLElement, band: number, id: number) {
       <p class="knmeta small"><b id="knAuthor">${esc(p.author)}</b> · ${esc(when(p.at))}${p.edited_at ? ' · bewerkt' : ''} · ${icon('eye')} ${esc(AUD[p.audience] ?? p.audience)}</p>
       ${p.hidden ? '<p class="knbody small"><i>Verborgen door beheer</i></p>' : `<p class="knbody" id="knBody">${esc(p.body)}</p>`}
       ${p.release ? `<p class="small"><a href="${esc(p.release.page)}" id="knRelease">${icon('send')} ${esc(p.release.title)}</a></p>` : ''}
+      ${p.public ? `<p class="small"><a href="${esc(p.public)}" id="knPublic" target="_blank" rel="noopener">${icon('globe')} Openbare pagina van dit bericht</a> · zonder reacties, voor iedereen</p>` : ''}
       <div class="knacts">${p.lid ? `<span class="small">Reacties</span><span class="knseg" role="group" aria-label="Wie mag reageren" id="knReplies">${REPLIES.map(([k, l, tip]) => `<button type="button" data-replies="${k}" aria-pressed="${p.replies === k}" data-tip="${esc(tip)}">${l}</button>`).join('')}</span>
         <button type="button" class="sm" data-a="edit">${icon('pencil')} Bewerken</button><button type="button" class="sm" data-a="delete">${icon('x')} Verwijderen</button>`
         : reportButton('message', p.message).replace('class="ctxi"', 'class="sm"')}</div>

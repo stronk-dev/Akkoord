@@ -175,12 +175,18 @@ type MyEvent struct {
 	Band    string `json:"band"`
 	Slug    string `json:"slug"`
 	State   string `json:"state"` // voorstel | optie | bevestigd | geschrapt
+	// Setlist: the linked setlist, only on a lid's or invaller's own band event
+	// (the start page's Straks links to it).
+	Setlist     int64  `json:"setlist,omitempty"`
+	SetlistName string `json:"setlist_name,omitempty"`
 }
 
 func (s localCells) bandAgenda(ctx context.Context, acct int64, from, to string) ([]MyEvent, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, coalesce(e.start, ''), e.place, w.name, coalesce(w.slug, ''), e.state,m.tier
+	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, coalesce(e.start, ''), e.place, w.name, coalesce(w.slug, ''), e.state,m.tier,
+		CASE WHEN m.tier IN ('lid', 'invaller') THEN coalesce(l.id, 0) ELSE 0 END, CASE WHEN m.tier IN ('lid', 'invaller') THEN coalesce(l.name, '') ELSE '' END
 		FROM events e JOIN workspaces w ON w.id = e.workspace_id
 		JOIN members m ON m.workspace_id = e.workspace_id AND m.account_id = ? AND m.removed_at IS NULL
+		LEFT JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id
 		WHERE e.day BETWEEN ? AND ? AND (m.tier IN ('lid', 'invaller') OR m.tier = 'aanhang' AND e.kind = 'optreden' AND e.state = 'bevestigd') ORDER BY e.day, e.part = 'avond', e.start, w.name`, acct, from, to)
 	if err != nil {
 		return nil, err
@@ -189,7 +195,7 @@ func (s localCells) bandAgenda(ctx context.Context, acct int64, from, to string)
 	out := []MyEvent{}
 	for rows.Next() {
 		var a MyEvent
-		if err := rows.Scan(&a.ID, &a.Day, &a.Part, &a.Kind, &a.Start, &a.Place, &a.Band, &a.Slug, &a.State, &a.Tier); err != nil {
+		if err := rows.Scan(&a.ID, &a.Day, &a.Part, &a.Kind, &a.Start, &a.Place, &a.Band, &a.Slug, &a.State, &a.Tier, &a.Setlist, &a.SetlistName); err != nil {
 			return nil, err
 		}
 		out = append(out, a)

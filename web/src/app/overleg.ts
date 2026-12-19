@@ -518,7 +518,7 @@ async function apply(t: Thread) {
   draw(true); reloadBand(); refreshCounts();
 }
 /** Keep a "Status:" line in the song text in step, as a normal revision on its base. */
-async function syncStatusLine(id: number, st: string) {
+export async function syncStatusLine(id: number, st: string) {
   for (let i = 0; i < 2; i++) {
     const d = await api<SongDoc>('GET', `/api/songs/${id}`);
     if (!d.ok) return;

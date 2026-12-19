@@ -417,6 +417,8 @@ export async function openSet(id: number | null, push = true) {
   document.title = `${cur ? cur.name || 'Setlijst' : 'Setlijsten'} · Akkoord`;
   $('vSets').classList.toggle('has-set', !!cur);
   drawList(); drawMain();
+  // Opened: a newcomer's Begin hier on Vandaag drops "De set voor …" (startbegin.go).
+  if (cur && app.me && full()) void api('POST', `/api/setlists/${cur.id}/seen`, undefined, true);
   if (cur) { await loadDocs(itemDocs(cur.items)); drawMain() }
 }
 
