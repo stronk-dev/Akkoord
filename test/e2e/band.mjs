@@ -199,6 +199,16 @@ try {
       toegang:g('lnToegang')?.textContent.includes('Wie uitnodigt, beslist')&&g('lnToegang').querySelector('a')?.getAttribute('href').endsWith('/band/instellingen#toegang'),fits:${fitsNow}}`, 8000);
   check(ln && ln.wacht === 'none' && ln.chip === 'none' && ln.chips.join() === 'Leden,Links en zoeken,Afspraken,Leerlijst' && ln.order && ln.links && ln.toegang && ln.fits,
     'leden (390): nothing waits so no Wacht op jullie; chips to Leden, Links en zoeken, Afspraken, Leerlijst; Uitnodigen above the members, active links under Links en zoeken; a Toegang line', ln);
+  // U81: each member row is one tap target (face, name, roles, tier as a word); the tier chip and Uit de band halen live in the member's card.
+  const rows = await B.until(`const l=[...document.querySelectorAll('#bLeden .members li')];if(l.length<2)return null;
+    return {n:l.length,ctl:l.map(li=>li.querySelectorAll('button,a,input,select').length),words:l.every(li=>!!li.querySelector('.mtier .tierpill,.mtier [data-memoriam]')),
+      inline:document.querySelectorAll('#bLeden .members [data-tier],#bLeden .members [data-rm],#bLeden .members [data-until-of]').length,fits:l.every(li=>li.getBoundingClientRect().right<=innerWidth+1)}`);
+  check(rows && rows.ctl.every(n => n === 1) && rows.words && !rows.inline && rows.fits, 'leden (390): one tap target per member, the tier as a word, no inline tier or remove controls', rows);
+  await B.ev(`[...document.querySelectorAll('#bLeden .members [data-person]')].find(b=>b.textContent.includes('Anna')).click()`);
+  const crd = await B.until(`const b=document.getElementById('inspB');if(!b.querySelector('.mcardp'))return null;
+    return {title:document.getElementById('inspT').textContent,tiers:b.querySelectorAll('[data-tier-seg] [data-tier]').length,rm:!!b.querySelector('[data-rm]'),leave:[...b.querySelectorAll('[data-ci]')].some(x=>x.textContent.includes('Anna vertrekt')),fits:b.scrollWidth<=b.clientWidth+1}`);
+  check(crd && crd.title === 'Anna' && crd.tiers === 3 && crd.rm && crd.leave && crd.fits, 'leden (390): the row opens the card with Soort lid, Anna vertrekt… and Uit de band halen', crd);
+  await B.ev(`document.getElementById('inspX').click()`);
   await B.go('/band/instellingen');
   const set = await B.until(`const j=[...document.querySelectorAll('#bJump a')];if(!j.length)return null;return {jump:j.filter(a=>a.offsetParent).map(a=>a.dataset.jump).join(),groups:[...document.querySelectorAll('#bGroups .sgroup')].filter(g=>g.offsetParent).length,fits:${fitsNow}}`);
   check(set && set.jump === 'band,toegang,plan,gegevens,ingrijpend' && set.groups === 0 && set.fits, 'instellingen (390): a list of five groups, Ingrijpend last', set);
@@ -546,8 +556,12 @@ try {
   await D.click('#discard');
   await D.size(1280,900);
   // Bas removes Anna (two clicks): her other device is logged out too.
-  await B.go('/band/leden'); await B.until(`return document.querySelector('[data-rm]')`);
-  await B.click('[data-rm]'); await B.click('[data-rm]');
+  // The row opens Anna's card; Uit de band halen sits there (U81), armed by a second tap.
+  await B.go('/band/leden'); await B.until(`return !!document.querySelector('#bLeden [data-person="${dme.id}"]')`);
+  check(!(await B.ev(`return !!document.querySelector('#bLeden .members [data-rm]')`)), 'remove member: no remove button on the rows');
+  await B.ev(`document.querySelector('#bLeden [data-person="${dme.id}"]').click()`);
+  await B.until(`return document.querySelector('#inspB [data-rm="${dme.id}"]')`);
+  await B.click('#inspB [data-rm]'); await B.click('#inspB [data-rm]');
   check(await D.until(`return (await fetch('/api/me')).status===401`), 'remove member: their devices are logged out');
 
   // ---------- Band → Overzicht: Klaar voor {dag}? (U45) ----------
