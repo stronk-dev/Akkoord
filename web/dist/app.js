@@ -6968,7 +6968,7 @@ Repeteren
 .tribbon .today{background:var(--card)}.tribbon .today .dn{color:var(--accent-text)}
 .tribbon .we{background:color-mix(in srgb,var(--card) 50%,transparent)}
 .tribbon .rev{display:flex;align-items:flex-start;gap:4px;margin-top:3px;font-size:11.5px;font-weight:600;line-height:1.2;color:var(--ink);text-decoration:none;min-width:0}
-.tribbon .rev span{overflow:hidden;min-width:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.tribbon .rev span{overflow:hidden;min-width:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow-wrap:break-word;hyphens:auto}
 .tribbon .ws{display:none}
 .tribbon .rev small{display:block;color:var(--mut);font-weight:500;overflow:hidden;text-overflow:ellipsis}
 .tribbon .rev:hover span{text-decoration:underline}
