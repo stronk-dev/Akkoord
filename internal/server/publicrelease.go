@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -30,7 +31,7 @@ import (
 //	GET /p/{slug}/r/{rid}/download?e=&t=    the take as a file, only while download and eigen werk
 //	GET /p/{slug}/r/{rid}/cover             the cover picture (or the band's logo when chosen)
 //	GET /p/{slug}/r/{rid}/embed             the player alone, for an iframe on another site
-//	GET /p/{slug}/feed.rss                  RSS 2.0 of the public releases, with enclosures
+//	GET /p/{slug}/feed.rss                  RSS 2.0 of the public releases, with enclosures, and public posts
 //
 // Unknown, off, withdrawn, hidden, cover and not-public all give the same 404.
 
@@ -41,7 +42,8 @@ func (s *server) publicReleaseRoutes(mux *http.ServeMux, lim *rateLimit) {
 	mux.HandleFunc("GET /p/{slug}/r/{rid}/cover", lim.wrap(s.pubReleaseCover))
 	mux.HandleFunc("GET /p/{slug}/r/{rid}/embed", lim.wrap(s.pubReleaseEmbed))
 	mux.HandleFunc("GET /p/{slug}/feed.rss", lim.wrap(s.pubFeed))
-	s.noticeRoutes(mux, lim) // Melden without an account (publicnotice.go)
+	mux.HandleFunc("GET /p/{slug}/bericht/{pid}", lim.wrap(s.pubPostPage))
+	s.noticeRoutes(mux, lim) // Melden without an account (publicnotice.go); the post page is publicpost.go
 }
 
 const feedURLLife = 7 * 24 * time.Hour
@@ -352,8 +354,8 @@ type podEnclosed struct {
 	Type   string `xml:"type,attr"`
 }
 
-// pubFeed: RSS 2.0 of the band's public releases, for podcast apps and feed
-// readers. Each item's enclosure is a signed audio URL valid at least 7
+// pubFeed: RSS 2.0 of the band's public releases and posts, for podcast
+// apps and feed readers, newest first. Each item's enclosure is a signed audio URL valid at least 7
 // days, renewed on every poll. Nothing about the reader is stored.
 func (s *server) pubFeed(w http.ResponseWriter, r *http.Request) {
 	ws, p, ok := s.publicBand(w, r)
@@ -367,7 +369,7 @@ func (s *server) pubFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	base, slug := s.baseURL(r), p.Public.Slug
-	desc := "Uitgaven van " + b.Name + " op Akkoord."
+	desc := "Uitgaven en berichten van " + b.Name + " op Akkoord."
 	if p.Public.Bio && strings.TrimSpace(b.Bio) != "" {
 		desc = b.Bio
 	}
@@ -382,15 +384,32 @@ func (s *server) pubFeed(w http.ResponseWriter, r *http.Request) {
 	if host == "" {
 		host = "akkoord"
 	}
+	type dated struct {
+		at time.Time
+		it podItem
+	}
+	var items []dated
 	for _, c := range s.publicReleases(ctx, ws) {
 		page := base + "/p/" + slug + "/r/" + strconv.FormatInt(c.x.ID, 10)
+		at := releasePubDate(c.x)
 		it := podItem{Title: c.x.Title, Link: page, Description: c.x.Note,
 			GUID:    rssGUID{Value: fmt.Sprintf("release-%d@%s", c.x.ID, host)},
-			PubDate: releasePubDate(c.x).Format(time.RFC1123Z)}
+			PubDate: at.Format(time.RFC1123Z)}
 		if s.recDir != "" {
 			it.Enclosure = &podEnclosed{URL: base + s.relURL(slug, ws, c.x.ID, "f"), Length: c.rec.Size, Type: c.rec.Mime}
 		}
-		doc.Channel.Items = append(doc.Channel.Items, it)
+		items = append(items, dated{at, it})
+	}
+	// Public posts (publicpost.go): text items without an enclosure; a post
+	// that announces a release is that release's item already.
+	for _, p := range s.publicPosts(ctx, ws, publicPostsInFeed, true) {
+		at := time.UnixMilli(p.At).UTC()
+		items = append(items, dated{at, podItem{Title: postTitle(p.Body, 80), Link: base + "/p/" + slug + "/bericht/" + strconv.FormatInt(p.ID, 10),
+			Description: p.Body, GUID: rssGUID{Value: fmt.Sprintf("post-%d@%s", p.ID, host)}, PubDate: at.Format(time.RFC1123Z)}})
+	}
+	sort.SliceStable(items, func(i, j int) bool { return items[i].at.After(items[j].at) })
+	for _, d := range items {
+		doc.Channel.Items = append(doc.Channel.Items, d.it)
 	}
 	out, err := xml.MarshalIndent(doc, "", "  ")
 	if err != nil {

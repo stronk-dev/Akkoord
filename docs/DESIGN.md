@@ -607,8 +607,13 @@ public page, player, download, embed, RSS feed and the signed-out notice form `/
 row); the band's channel with posts and replies (migration 0114, `internal/server/posts.go`,
 `internal/store/posts.go`, `web/src/app/kanaal.ts`); and following that tells you: Volgen on band
 cards, releases and Muzikantkaarten, the bell, push and e-mail kind *volgen* and the digest lines
-(migration 0113, `internal/server/following.go`). The musician's own releases and posts, public
-posts (and so `/p/{slug}/bericht/{pid}`), posts in the public feed and numbers are not built yet. It extends §6.6 (band page, public band page, Muzikantkaart), §7.0.2 (following),
+(migration 0113, `internal/server/following.go`); and public posts (U47): a post with audience
+*Iedereen, ook zonder account* gets `/p/{slug}/bericht/{pid}`, a line under *Berichten* on
+`/p/{slug}` and an item in the band's feed, without replies, while the band page is on
+(`internal/server/publicpost.go`; a signed-out notice on one is `public_notices.target_kind`
+`post`, migration 0122; a public post may hold no line of any of the band's songs; a band that
+beheer hid after a report loses its public pages). The musician's own releases and posts and
+numbers are not built yet. It extends §6.6 (band page, public band page, Muzikantkaart), §7.0.2 (following),
 §10.4–10.5 (moderation, trust, *Melden*), §10.8 (push) and §10.15 (e-mail). The journeys are in
 [PERSONAS.md](PERSONAS.md) §4, *Publishing and following*.
 
@@ -2503,6 +2508,26 @@ composes it from bands that opted in. Migration 0092, `store/mediation.go`,
   agreement card. Answers: *Zo is het goed*, *Ik wil iets anders* (a note),
   *Toch niet* (cancels). The organiser sees the proposed bands' names and
   public pages, never members, setlists, planners or other asked bands.
+  *Aanvraag verwijderen* (U39, migration 0123) asks first and says what goes
+  (name, organisation, phone, wishes, the place name, the code); an evening
+  still ahead is cancelled as with *Toch niet*, then those fields, how they
+  heard of it, the coarse network and the mediator's call note are erased
+  (`store/erase.go`: secure_delete on, the WAL checkpointed and truncated)
+  and the code stops working. The row stays without them, `deleted_at` set:
+  bands that answered *Interesse* see *Verwijderd door de organisator*, bands
+  that never answered no longer see it, the mediator sees the request
+  without the organiser. A visitor's question (*Vraag het de band*) removed
+  with *Nu weghalen* or after 90 days is erased the same way.
+  *Retention* (U73, migration 0124): a request that simply passes or
+  expires is purged by the minute sweep `store.EveningKeepDays` (90) days
+  after the evening date; one that never got a date counts from its expiry
+  or its last activity (call, proposal, answer, ask, card line), whichever
+  is later. The purge erases the same fields as the organiser's delete, the
+  same way, sets `deleted_at` and `purged_at` and stops the code; it cancels
+  nothing, so the bands' gigs, card lines and fees stay. Bands that
+  answered see *Verlopen; gegevens gewist* (and can still open the card);
+  the mediator sees the same state. The privacy template states the term
+  (`{{avonddagen}}`, filled from the constant).
 - **Band**: *Boekbaar* in Bandinstellingen (lid, off by default; kinds,
   region, for fun, minimum fee per musician, own sound, set length, contact
   person). The calm request shows in Vandaag → *Te

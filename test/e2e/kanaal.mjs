@@ -3,7 +3,9 @@
 // on probation, replies at once (a link waits); the other lid hears of it in
 // the bell, hides the reply (others see "Verborgen door de band", its writer
 // the text) and switches replies off in one tap; the aanhang reply while it
-// is on and report the post (Melden). No counts in the channel's JSON.
+// is on and report the post (Melden). No counts in the channel's JSON. A post
+// for "Iedereen, ook zonder account" gets a public page once the band page is
+// on (U47), and opens signed out without script.
 // Screenshots at 1440 and 390.
 // usage: node test/e2e/kanaal.mjs <baseURL> <invite (new band)> <invite2 (same band, direct)> <invite3 (another band)>
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
@@ -135,5 +137,31 @@ try {
   await A.until(`return document.querySelector('#knLog summary')`, 8000);
   await A.click('#knLog summary');
   check(await A.until(`return /verborg een reactie/.test(document.getElementById('knLog').textContent)&&/reacties uit/.test(document.getElementById('knLog').textContent)`, 6000), 'the channel log lists the hide and the switch');
+
+  // ----- a post for everyone, also without an account (U47) -----
+  await A.go('/scene/bands/1');
+  await A.until(`return document.querySelector('#knCompose textarea')`, 8000);
+  await A.ev(`const s=document.querySelector('#knCompose [name=audience]');s.value='public';s.dispatchEvent(new Event('change'))`);
+  check(await A.ev(`const n=document.getElementById('knPublicNote');return !n.hidden&&/staat uit/.test(n.textContent)`), 'with the public page off, the composer says only signed-in people see it');
+  await A.type('#knCompose textarea', 'Nieuwe datum: 9 januari in de Kade.');
+  await A.click('#knSend');
+  check(await A.until(`return document.querySelector('#knPosts li')?.textContent.includes('9 januari')`, 8000), 'the public post is on the channel');
+  const pub = await A.ev(`return +document.querySelector('#knPosts li').dataset.post`);
+  check(!(await A.ev(`return !!document.querySelector('#knPosts li .knpublic')`)), 'no public link while the page is off');
+  const on = await A.ev(req('PUT', '/api/band/page', { public: { on: true } }));
+  check(on.status === 200 && on.j?.public?.slug, 'the band switches its public page on', on);
+  await A.go('/scene/bands/1');
+  const href = await A.until(`return document.querySelector('#knPosts li[data-post="${pub}"] .knpublic')?.getAttribute('href')`, 8000);
+  check(href === `/p/${on.j.public.slug}/bericht/${pub}`, 'the post links its public page', href);
+  await A.click(`#knPosts li[data-post="${pub}"] .knopen`);
+  check(await A.until(`return document.getElementById('knPublic')?.getAttribute('href')===${JSON.stringify(href)}`, 8000), 'the post page links it too');
+  await shot(A, 'public');
+  const V = await newPage(BASE);
+  await V.send('Page.setBypassCSP', { enabled: true });
+  await V.send('Page.navigate', { url: BASE + href });
+  await V.until(`return document.readyState==='complete'&&!!document.getElementById('body')`, 8000);
+  check(await V.ev(`return (await fetch('/api/me')).status===401&&/9 januari/.test(document.getElementById('body').textContent)&&!document.querySelector('script,form')`), 'signed out, the post opens as a server page without script or reply form');
+  const feed = await V.ev(`return await (await fetch('/p/${on.j.public.slug}/feed.rss')).text()`);
+  check(feed.includes(`/bericht/${pub}</link>`) && !feed.includes('open repetitie'), 'the feed has the public post, not the post for signed-in people', feed.slice(0, 500));
   finish();
 } catch (e) { finish(e) }

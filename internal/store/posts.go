@@ -104,7 +104,7 @@ func (s *Store) MayReply(ctx context.Context, c Conv, acct int64) bool {
 // CreateChannelPost writes a post on m's band's channel. Body, audience and
 // replies are checked by the caller; a release must be the band's.
 func (s *Store) CreateChannelPost(ctx context.Context, m Member, p ChannelPostIn) (int64, error) {
-	if p.Audience != AudAanhang && p.Audience != AudScene {
+	if !ValidAudience(p.Audience) {
 		return 0, ErrBadChoice
 	}
 	if !ValidReplies(p.Replies) {
@@ -310,6 +310,65 @@ func (s *Store) ChannelLog(ctx context.Context, ws int64) ([]ChannelLogEntry, er
 	return out, rows.Err()
 }
 
+// PublicPost is a post as the public band page shows it (U47): the text,
+// when, and who wrote it. Never replies, readers or any count.
+type PublicPost struct {
+	ID       int64
+	Body     string
+	At       int64 // unix ms
+	Edited   int64 // unix ms, 0: never
+	AsBand   bool
+	Author   int64  // the writing member (0: gone)
+	Label    string // the name kept with the message
+	Release  int64  // the release it announces (0: none)
+	Audience string
+}
+
+// publicPostWhere: a band's post with audience public whose own message is
+// there, not removed, not hidden by beheer after a report nor by the band.
+const publicPostWhere = `c.scope = 'kanaal' AND c.kind = 'post' AND c.post_audience = 'public'
+	AND m.id = (SELECT min(r.id) FROM messages r WHERE r.conversation_id = c.id AND r.parent_id IS NULL)
+	AND m.deleted = 0 AND m.mod_hidden = 0 AND m.hidden_at IS NULL
+	AND NOT EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind = 'message' AND h.target_id = m.id)`
+
+const publicPostCols = `c.id, m.body, m.created_at, coalesce(m.edited_at, 0), m.as_band, coalesce(m.author_id, 0), m.author_label, coalesce(c.release_id, 0), c.post_audience`
+
+func scanPublicPost(sc interface{ Scan(...any) error }) (PublicPost, error) {
+	var p PublicPost
+	err := sc.Scan(&p.ID, &p.Body, &p.At, &p.Edited, &p.AsBand, &p.Author, &p.Label, &p.Release, &p.Audience)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return p, err
+}
+
+// PublicPostOf: post conv of band ws while its audience is public and its
+// message is shown (ErrNotFound otherwise). Whether the band's public page
+// is on, and a linked release public, is the caller's to check.
+func (s *Store) PublicPostOf(ctx context.Context, ws, conv int64) (PublicPost, error) {
+	return scanPublicPost(s.DB.QueryRowContext(ctx, `SELECT `+publicPostCols+` FROM conversations c JOIN messages m ON m.conversation_id = c.id
+		WHERE c.id = ? AND c.workspace_id = ? AND `+publicPostWhere, conv, ws))
+}
+
+// PublicPosts: band ws's public posts, newest first, at most limit.
+func (s *Store) PublicPosts(ctx context.Context, ws int64, limit int) ([]PublicPost, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+publicPostCols+` FROM conversations c JOIN messages m ON m.conversation_id = c.id
+		WHERE c.workspace_id = ? AND `+publicPostWhere+` ORDER BY c.id DESC LIMIT ?`, ws, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []PublicPost
+	for rows.Next() {
+		p, err := scanPublicPost(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
 // PostPage is the in-app path of post conv of band ws.
 func PostPage(ws, conv int64) string {
 	return "/scene/bands/" + strconv.FormatInt(ws, 10) + "/bericht/" + strconv.FormatInt(conv, 10)
@@ -346,4 +405,22 @@ func (s *Store) notifyChannelReply(ctx context.Context, m Member, c Conv, msg Me
 		s.addNotice(ctx, id, "reply", m.ID, refs)
 	}
 	return ids
+}
+
+// SongBodies: the current text of every song of band ws (also archived
+// ones and versions), for the lyrics guard on a public post.
+func (s *Store) SongBodies(ctx context.Context, ws int64) []string {
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.body FROM songs s JOIN revisions r ON r.id = s.head_revision_id WHERE s.workspace_id = ? AND s.deleted_at IS NULL`, ws)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var b string
+		if rows.Scan(&b) == nil {
+			out = append(out, b)
+		}
+	}
+	return out
 }

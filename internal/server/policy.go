@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
 )
 
 // The operator's policy pages (/privacy, /huisregels, /cookies): readable
@@ -27,6 +29,10 @@ var policyTitles = map[string]string{
 // inactiveToken in a policy text shows the Lang niet gebruikt threshold
 // in months (store/inactive.go), so the privacy text follows the setting.
 const inactiveToken = "{{maanden}}"
+
+// eveningKeepToken shows how long an evening request keeps the organiser's
+// details (store.EveningKeepDays), so the text follows the term.
+const eveningKeepToken = "{{avonddagen}}"
 
 func policyTemplate(key string) string {
 	switch key {
@@ -58,10 +64,11 @@ Akkoord is vrije software (publiek domein). Deze server is van de beheerder, nie
 - **IP-adressen**: alleen in het geheugen, tegen misbruik (te veel pogingen). Bij een openbare *Band aanvragen* bewaren we een grof deel (de eerste drie getallen) 30 dagen.
 - **Meldingen zonder account** (/melden, over een openbare pagina): wat je invult, met je naam en contactgegevens om je over de beslissing te laten weten. Alleen de beheerder ziet naam en contact, de band nooit. Naam en contact gaan 6 maanden na de beslissing weg; de melding zelf en de beslissing blijven.
 - **Vragen aan een band via de openbare bandpagina** (*Vraag het de band*): je naam, hoe de band je bereikt (telefoon of e-mail), wanneer en je vraag. Alleen de leden en invallers van die band zien het, in hun eigen kanaal; het staat nooit op de pagina. Weg na 90 dagen, of eerder als de band het weghaalt. We bewaren er geen IP-adres of apparaat bij.
+- **Een avond aanvragen zonder account** (/avond): je naam, organisatie en telefoonnummer, je wensen, de naam van de plek, hoe je van ons hoorde en een grof deel van je IP-adres, zodat de bemiddelaar je kan bellen. Alleen de bemiddelaar ziet naam en telefoon, de bands nooit. Weg {{avonddagen}} dagen na de avond (zonder datum: na het verlopen of de laatste activiteit), of meteen met *Aanvraag verwijderen*. De datum, het soort avond en de plaats blijven, zodat bands hun optreden en gage houden.
 - **Probleemmeldingen**: wat je zelf invult, de pagina (zonder band of nummers), de versie en het soort browser. Alleen de beheerder ziet ze.
 
 ## Wat we niet verzamelen
-- geen telefoonnummer, en geen e-mailadres tenzij je dat zelf toevoegt of bij een vraag aan een band achterlaat
+- geen telefoonnummer en geen e-mailadres, tenzij je dat zelf toevoegt of bij een vraag aan een band of een avondaanvraag achterlaat
 - geen locatie
 - geen statistieken, analytics of tracking
 - geen advertenties, en we verkopen niets door
@@ -211,6 +218,7 @@ func (s *server) policyPage(key string) http.HandlerFunc {
 		// The Lang niet gebruikt threshold (Beheer → Mensen), also in the
 		// operator's own text while it keeps the {{maanden}} fill-in.
 		text = strings.ReplaceAll(text, inactiveToken, strconv.Itoa(s.st.InactiveMonths(r.Context())))
+		text = strings.ReplaceAll(text, eveningKeepToken, strconv.Itoa(store.EveningKeepDays))
 		var nav strings.Builder
 		for _, k := range []string{"privacy", "huisregels", "cookies"} {
 			if k == key {

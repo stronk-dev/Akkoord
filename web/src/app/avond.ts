@@ -5,7 +5,10 @@
 // calls the organiser before anything happens. The status page shows
 // Ontvangen, In behandeling, then one composed proposal with the agreement
 // card (afspraken.ts): the organiser answers Zo is het goed, Ik wil iets
-// anders or Toch niet, and confirms its own line.
+// anders or Toch niet, and confirms its own line. Aanvraag verwijderen
+// (U39) asks first, saying what goes, then deletes the request with the
+// organiser's details; the bands that answered see "Verwijderd door de
+// organisator".
 //
 // /avond/<code> opens a code from a link and then drops it from the address.
 import { $, api, esc, toast, mascot, copy } from './core.ts';
@@ -40,6 +43,8 @@ const CSS = `
 .avsteps{display:flex;gap:6px;flex-wrap:wrap;font-size:13px}
 .avsteps span{padding:3px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mut)}
 .avsteps span.on{border-color:var(--accent-text);color:var(--accent-text);font-weight:700}
+.avdel ul{margin:0;padding-left:20px;display:grid;gap:2px}
+.avdel button.danger{color:light-dark(#a11e18,#ff9789);border-color:currentColor}
 @media(max-width:700px){.avwrap{padding:8px}.avcode{font-size:19px}}
 ${CARD_CSS}`;
 let styled = false;
@@ -171,6 +176,7 @@ async function drawStatus(root: HTMLElement, code: string, again?: Status) {
   if (r.status === 404) { keep(''); await drawForm(root); toast('Die code kennen we niet (meer).', 6000, 'shake'); return }
   if (!r.ok) { root.innerHTML = `<section><p>${r.status === 429 ? 'Te veel pogingen. Wacht een minuut.' : 'Geen verbinding. Probeer het zo opnieuw.'}</p></section>`; return }
   const s = r.j, c = s.card;
+  const ahead = !['afgezegd', 'afgewezen'].includes(s.state) && s.day >= new Date().toISOString().slice(0, 10);
   const at = STEPS.findIndex(x => x[0] === s.state);
   const head = `${esc(KIND[s.kind] ?? s.kind)} · ${esc(eveningDay(s.day))} · ${esc(s.start)}–${esc(s.end)} · ${esc(s.town)}`;
   const steps = s.state === 'afgezegd' || s.state === 'afgewezen' ? '' : `<div class="avsteps" aria-label="Stappen">${STEPS.map(([k, l], i) => `<span class="${i === at ? 'on' : ''}"${i === at ? ' aria-current="step"' : ''}>${esc(l)}</span>`).join('')}</div>`;
@@ -190,7 +196,13 @@ async function drawStatus(root: HTMLElement, code: string, again?: Status) {
   root.innerHTML = `<section><h2 id="avH">${icon('calendar')} Avond aanvragen</h2><p class="small">${head}</p>${steps}${body}
     ${s.answer === 'anders' ? '<p class="small">Je vroeg om iets anders. De bemiddelaar past het voorstel aan of belt je.</p>' : ''}</section>
     ${card}${answer ? `<section>${answer}</section>` : ''}
-    <section><div id="avMsg" role="alert"></div><div class="avrow"><button data-q="again">Opnieuw kijken</button>${s.state === 'afgewezen' || s.state === 'afgezegd' ? '<button data-q="new">Nieuwe aanvraag</button>' : ''}<button data-q="forget">Code vergeten op dit apparaat</button></div></section>`;
+    <section><div id="avMsg" role="alert"></div><div class="avrow"><button data-q="again">Opnieuw kijken</button>${s.state === 'afgewezen' || s.state === 'afgezegd' ? '<button data-q="new">Nieuwe aanvraag</button>' : ''}<button data-q="forget">Code vergeten op dit apparaat</button><button data-q="delete">${icon('x')} Aanvraag verwijderen</button></div></section>
+    <section class="avdel" id="avDelete" hidden aria-labelledby="avDelH"><h3 id="avDelH">Aanvraag verwijderen?</h3>
+      <p>Dit gaat meteen en voorgoed weg:</p>
+      <ul><li>je naam, organisatie en telefoonnummer</li><li>je wensen en de naam van de plek</li><li>je code: daarmee kom je hier niet meer terug</li></ul>
+      ${ahead ? '<p>De avond gaat dan niet door. Bands die al ja zeiden halen de datum uit hun planner.</p>' : ''}
+      <p class="small">Bands die al reageerden zien “Verwijderd door de organisator”. Zonder jouw gegevens blijven alleen de datum, het soort avond en de plaats over, zodat zij weten waarom het niet doorgaat.</p>
+      <div class="avrow"><button class="danger" data-q="delyes">${icon('x')} Ja, verwijderen</button><button data-q="delno">Laten staan</button></div></section>`;
   const post = async (path: string, b: object) => {
     const x = await api<Status>('POST', path, { code, ...b }, true);
     if (x.ok) { mascot('nod'); await drawStatus(root, code, x.j); return }
@@ -210,4 +222,16 @@ async function drawStatus(root: HTMLElement, code: string, again?: Status) {
   root.querySelector('[data-q=again]')!.addEventListener('click', () => drawStatus(root, code));
   root.querySelector('[data-q=new]')?.addEventListener('click', () => { keep(''); drawForm(root) });
   root.querySelector('[data-q=forget]')!.addEventListener('click', () => { keep(''); drawForm(root) });
+  root.querySelector('[data-q=delete]')!.addEventListener('click', () => { const d = $('avDelete'); d.hidden = false; d.scrollIntoView({ block: 'nearest' }); d.querySelector<HTMLButtonElement>('[data-q=delno]')!.focus() });
+  root.querySelector('[data-q=delno]')!.addEventListener('click', () => { $('avDelete').hidden = true });
+  root.querySelector('[data-q=delyes]')!.addEventListener('click', async () => {
+    const x = await api<{ state: string }>('POST', '/api/avond/delete', { code }, true);
+    if (!x.ok && x.status !== 404) { $('avMsg').textContent = x.status === 429 ? 'Te veel pogingen. Wacht een minuut.' : 'Verwijderen lukte niet. Probeer het zo opnieuw.'; mascot('shake'); return }
+    keep('');
+    mascot('nod');
+    root.innerHTML = `<section><h2 id="avH">${icon('calendar')} Avond aanvragen</h2><p id="avState" class="avstate" data-state="verwijderd">Verwijderd</p>
+      <p>Je aanvraag en je gegevens zijn weg. Bands die al reageerden zien dat jij hem verwijderde.</p>
+      <div class="avrow"><button data-q="new">Nieuwe aanvraag</button></div></section>`;
+    root.querySelector('[data-q=new]')!.addEventListener('click', () => drawForm(root));
+  });
 }

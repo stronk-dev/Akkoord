@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/stronk-dev/akkoord/internal/scat"
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
@@ -100,6 +101,7 @@ type postView struct {
 	Lid      bool        `json:"lid,omitempty"` // a lid of the band: edit, hide, switch replies
 	Release  *postRelRef `json:"release,omitempty"`
 	Page     string      `json:"page"`
+	Public   string      `json:"public,omitempty"` // its page without an account, while it is public there (publicpost.go)
 }
 
 type postRelRef struct {
@@ -138,6 +140,9 @@ func (s *server) postOut(ctx context.Context, m store.Member, c store.Conv, root
 		MayReply: s.st.MayReply(ctx, c, m.Account), Page: store.PostPage(c.Band(), c.ID)}
 	if root.AsBand {
 		v.Author = bandName
+	}
+	if c.PostAudience == store.AudPublic {
+		v.Public = s.publicPostPath(ctx, c.Band(), c.ID)
 	}
 	if c.Release != 0 {
 		if x, err := s.st.ReleaseByID(ctx, c.Release); err == nil {
@@ -183,15 +188,20 @@ func (s *server) lidPost(w http.ResponseWriter, r *http.Request) (int64, bool) {
 }
 
 // postText checks a post's text: length, the trust layer (frozen posts
-// nothing, a new account no links) and, for a post that announces a
-// release, no line of the take's song.
-func (s *server) postText(w http.ResponseWriter, r *http.Request, raw string, release int64) (string, bool) {
+// nothing, a new account no links), for a post that announces a release no
+// line of the take's song, and for a public post no line of any of the
+// band's songs (lyrics are never public).
+func (s *server) postText(w http.ResponseWriter, r *http.Request, raw string, release int64, public bool) (string, bool) {
 	body, ok := cleanText(raw, store.PostMax)
 	if !ok {
 		writeErr(w, http.StatusBadRequest, "text required, at most 2000 characters")
 		return "", false
 	}
 	if !s.allowSocialText(w, r, body) {
+		return "", false
+	}
+	if public && s.quotesAnySong(r.Context(), member(r).Workspace.ID, body) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "no song text in a post", "lyrics": true})
 		return "", false
 	}
 	if release != 0 {
@@ -224,7 +234,7 @@ func (s *server) createPost(w http.ResponseWriter, r *http.Request) {
 	if req.Replies == "" {
 		req.Replies = store.RepliesOn
 	}
-	body, ok := s.postText(w, r, req.Body, req.Release)
+	body, ok := s.postText(w, r, req.Body, req.Release, req.Audience == store.AudPublic)
 	if !ok {
 		return
 	}
@@ -234,7 +244,7 @@ func (s *server) createPost(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := s.st.CreateChannelPost(ctx, m, store.ChannelPostIn{Body: body, Audience: req.Audience, Replies: req.Replies, Release: req.Release, AsBand: req.AsBand})
 	if errors.Is(err, store.ErrBadChoice) {
-		writeErr(w, http.StatusBadRequest, "audience aanhang|scene, replies on|aanhang|off")
+		writeErr(w, http.StatusBadRequest, "audience aanhang|scene|public, replies on|aanhang|off")
 		return
 	}
 	if err != nil {
@@ -284,7 +294,7 @@ func (s *server) putPost(w http.ResponseWriter, r *http.Request) {
 			storeErr(w, err)
 			return
 		}
-		body, ok := s.postText(w, r, *req.Body, c.Release)
+		body, ok := s.postText(w, r, *req.Body, c.Release, c.PostAudience == store.AudPublic)
 		if !ok {
 			return
 		}
@@ -402,6 +412,20 @@ func (s *server) hideReply(w http.ResponseWriter, r *http.Request) {
 	}
 	s.postChanged(r, m.Workspace.ID, id)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// quotesAnySong: does text hold a line (four words or more) of any of band
+// ws's songs?
+func (s *server) quotesAnySong(ctx context.Context, ws int64, text string) bool {
+	if strings.TrimSpace(text) == "" {
+		return false
+	}
+	for _, b := range s.st.SongBodies(ctx, ws) {
+		if scat.QuotesLyrics(text, b, 4) {
+			return true
+		}
+	}
+	return false
 }
 
 // postReply: a reply under post c through POST /api/convs/{id}/messages.

@@ -374,7 +374,7 @@ Decided 18 Dec 2026: Akkoord is for people of 16 and older (DESIGN §10.5a). The
 7. **Entry points.** Planned: an "ask this band" link on a public page (only for bands that opted in), a link under the public agenda, a partner's link.
 8. **Rights and limits.** Planned: her own request, the composed proposal, the agreement card lines for her, the run sheet. Scat and titles only, never lyrics.
 9. **Interactions.** Mediator (planned). Bands (through the mediator). Sound engineer and venue (outside Akkoord).
-10. **Exit.** Planned: the request expires, or the evening ends. Missing: deletion of a request and its contact details by the organiser.
+10. **Exit.** The request expires, or the evening ends. *Aanvraag verwijderen* on the status page deletes the request and the contact details she gave (U39); bands that already answered see *Verwijderd door de organisator*.
 11. **Open questions.** Must she verify by e-mail, by phone with the mediator, or both?
 
 ### 2.13 Mediator
