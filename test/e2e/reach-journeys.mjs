@@ -442,8 +442,9 @@ export const JOURNEYS = c => {
       steps: [], goal: '#vToday' }),
     // U80: the first planner visit opens on the month and "Nog jouw antwoord",
     // not on a change list or the roles block (both start folded or absent).
-    J('new-planner-first', 'nieuw', 'once', 'phone', 'First planner visit: which days need me?', { home: 'Planner → Nog jouw antwoord (no change list on a first visit)',
-      steps: [nav('planner')], goal: '#plAsk [data-askday]' }),
+    J('new-planner-first', 'nieuw', 'once', 'phone', 'First planner visit: which days need me?', { home: 'Planner (Agenda → Maand on a phone) → Nog jouw antwoord (no change list on a first visit)',
+      // On a phone the Planner is Agenda → Maand (U85).
+      steps: [...month], goal: '#plAsk [data-askday]' }),
 
     // ---------------- a newcomer from the invite link (Mila, U79) ----------------
     // The fixture follows a fresh invite link and checks that it lands on
