@@ -129,7 +129,8 @@ const CSS = `
 @media (prefers-reduced-motion:reduce){.plchg summary::before{transition:none}}
 .plfaces{display:inline-flex;flex-wrap:wrap;gap:4px 10px;align-items:center}.plfaces .pname{flex-direction:column;gap:1px;font-size:11.5px;color:var(--mut);max-width:64px;text-align:center}
 .plfaces .plfn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:64px}
-.plwho dd [data-remind]{margin-inline-start:auto;align-self:center}
+.plwait{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;border-radius:10px;background:color-mix(in srgb,var(--sup) 7%,var(--card))}
+.plwait [data-remind]{margin-inline-start:auto}.plwaitf .avs{display:inline-flex}
 /* The band's required roles as slots: face, mark and word; a dashed one has its own Invaller zoeken. */
 .plslots{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:6px}
 .plslot{display:grid;gap:3px;align-content:start;padding:7px 8px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:13px;min-width:0}
@@ -360,6 +361,12 @@ function slotStrip(day: string, part: Part, ev?: Ev) {
   const short = plan.required.filter(role => { const r = norm(role); return !plan.members.some(m => m.roles.some(x => norm(x) === r) && ans(m.id) === 'kan') }).length;
   return `<ul class="plslots" aria-label="Bezetting: ${short ? `${short} van de ${plan.required.length} rollen nog niet gedekt` : 'alle rollen gedekt'}">${slots}</ul>`;
 }
+/** On the event card: who has not answered yet, as faces, with Herinner
+ *  for whoever may edit the event (once a day per day part). */
+function waitLine(open: QMember[], e: Ev, may: boolean) {
+  const others = open.filter(m => m.id !== me());
+  return `<div class="plwait"><span class="plwaitf">${avatarStack(others, 22, 6)}</span><span class="small"><b>${others.length}</b> ${others.length === 1 ? 'heeft' : 'hebben'} nog niet geantwoord</span>${reminderButton(e.id, false, may)}</div>`;
+}
 function partHtml(day: string, part: Part) {
   // A lid manages every event; an invaller only one they planned (edit,
   // state moves, delete: store.MayManageEvent). Zichtbaarheid and Invaller
@@ -384,6 +391,7 @@ function partHtml(day: string, part: Part) {
       ${e.setlist ? `<div class="small">Setlijst: <a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${esc(e.setlist_name || 'setlijst')}</a></div>` : ''}
       ${learnLine(e)}
       ${e.state !== 'geschrapt' ? slotStrip(day, part, e) : ''}
+      ${question?.id === e.id ? waitLine(c.by.geen, e, manage(e)) : ''}
       ${invalFor(e, today()) ? invalSlot(e.id, c.missing) : ''}
       ${e.kind === 'repetitie' && e.state !== 'geschrapt' ? `<a class="small plneeds" data-needs="${e.id}" href="${needsHref(e.day, e.part, e.id)}" hidden></a>` : ''}
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
@@ -403,7 +411,7 @@ function partHtml(day: string, part: Part) {
     ${evs}
     <h4 class="plwhoh">Wie kan er?</h4>
     ${eventsOf(day, part).some(e => e.state !== 'geschrapt') ? '' : slotStrip(day, part)}
-    <dl class="plwho">${(['kan', 'misschien', 'niet', 'geen'] as const).filter(a => c.by[a].length).map(a => `<dt class="a-${a}">${icon(ANSWER_IC[a])} ${a === 'geen' ? 'Nog geen antwoord' : ANSWER_NL[a]}</dt><dd>${a === 'geen' ? `<span class="plfaces">${c.by.geen.map(m => `<span class="pname" data-tip="${esc(m.name)}">${avatar(m, 26)}<span class="plfn">${esc(m.name)}${m.id === me() ? ' (jij)' : ''}</span></span>`).join('')}</span>${question ? reminderButton(question.id, false, manage(question)) : ''}` : names(c.by[a], day, part)}</dd>`).join('')}</dl>
+    <dl class="plwho">${(['kan', 'misschien', 'niet', 'geen'] as const).filter(a => c.by[a].length).map(a => `<dt class="a-${a}">${icon(ANSWER_IC[a])} ${a === 'geen' ? 'Nog geen antwoord' : ANSWER_NL[a]}</dt><dd>${a === 'geen' ? `<span class="plfaces">${c.by.geen.map(m => `<span class="pname" data-tip="${esc(m.name)}">${avatar(m, 26)}<span class="plfn">${esc(m.name)}${m.id === me() ? ' (jij)' : ''}</span></span>`).join('')}</span>` : names(c.by[a], day, part)}</dd>`).join('')}</dl>
     ${editing && !editing.ev.id && editing.ev.part === part ? formHtml() : `<button class="sm" data-a="plan" data-tip="Een repetitie of optreden op deze ${part} zetten; iedereen ziet het, ook in de agenda-link">${icon('plus')} Plannen</button>`}
   </section>`;
 }
@@ -686,8 +694,9 @@ function dayClick(e: MouseEvent) {
   const t = e.target as HTMLElement, d = openDay;
   const reminder = t.closest<HTMLElement>('[data-remind]');
   if (reminder) {
-    const part = reminder.closest<HTMLElement>('[data-part]')!.dataset.part!;
-    void sendReminder(reminder, { event: +reminder.dataset.remind!, day: d, part });
+    // The card may sit above its day part (a link to the event): ask the event.
+    const id = +reminder.dataset.remind!, part = plan.events.find(x => x.id === id)?.part ?? reminder.closest<HTMLElement>('[data-part]')!.dataset.part!;
+    void sendReminder(reminder, { event: id, day: d, part });
     return;
   }
   const all = t.closest<HTMLElement>('[data-all]');

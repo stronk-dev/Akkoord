@@ -215,7 +215,8 @@ try {
   check((await call(Kp, 'POST', `/api/b/${K}/planner/events`, { day: quietDay, part: 'avond', kind: 'repetitie' })).status === 201, 'De Kraaien plan a rehearsal the day after');
   await Kp.go(`/b/${K}/planner/${quietDay.slice(0, 7)}`);
   await openDay(Kp, quietDay);
-  check(await Kp.until(`const dd=document.querySelector('#inspB .plpart[data-part=avond] .plwho dt.a-geen')?.nextElementSibling;return dd&&dd.querySelector('.plfaces')?.textContent.includes('Sanne')&&!!dd.querySelector('[data-remind]')`), 'day panel: who has not answered as one face row, with Herinner', await who(Kp, 'geen'));
+  check(await Kp.until(`const dd=document.querySelector('#inspB .plpart[data-part=avond] .plwho dt.a-geen')?.nextElementSibling;return dd&&dd.querySelector('.plfaces')?.textContent.includes('Sanne')`), 'day panel: who has not answered as one face row', await who(Kp, 'geen'));
+  check(await Kp.until(`const w=document.querySelector('#inspB .plpart[data-part=avond] .plev .plwait');return w&&w.textContent.includes('1 heeft nog niet geantwoord')&&!!w.querySelector('[data-remind]')`), 'event card: "1 heeft nog niet geantwoord" with Herinner, beside the roles', await Kp.ev(`return document.querySelector('#inspB .plev .plwait')?.textContent`));
 
   // ---------- phone ----------
   await Kp.size(390, 844);
