@@ -3,7 +3,7 @@
 
 import { NOTES, QUAL, IVN, ivName, rootOf, sufOf } from '../music/theory.ts';
 import { tuningOf, blankGrip, stringNames, instById } from '../music/instrument.ts';
-import { grips, norm, FAM } from '../music/grips.ts';
+import { grips, slashGrips, chartGrip, norm, FAM } from '../music/grips.ts';
 import { dia } from '../music/diagram.ts';
 import { embell, nameSet, pcsOf } from '../music/embellish.ts';
 import { esc, look, settings, setSetting } from './core.ts';
@@ -18,7 +18,9 @@ export interface LibItem { fam: string; grp: string; cap: string; c: Grip }
 export function chooserHtml(root: number, q: string): string {
   return `<div class="chips" data-roots>${NOTES.map((n: string, i: number) => `<button data-r="${i}" class="${i === root ? 'on' : ''}" aria-pressed="${i === root}">${n}</button>`).join('')}</div>
   <div class="quals">${[...new Set(QUAL.map((x: any) => x[3]))].map(cat => `<div class="qcat"><span class="small">${cat}</span>${QUAL.filter((x: any) => x[3] === cat).map((x: any) =>
-    `<button data-q="${esc(x[0])}" class="${x[0] === q ? 'on' : ''}" aria-pressed="${x[0] === q}">${esc(NOTES[root] + x[1])}</button>`).join('')}</div>`).join('')}</div>`;
+    `<button data-q="${esc(x[0])}" class="${x[0] === q ? 'on' : ''}" aria-pressed="${x[0] === q}">${esc(NOTES[root] + x[1])}</button>`).join('')}</div>`).join('')}` +
+    // A searched name outside the table (Cm7add4) gets its own chip.
+    (QUAL.some((x: any) => x[0] === q) ? '' : `<div class="qcat"><span class="small">Gezocht</span><button data-q="${esc(q)}" class="on" aria-pressed="true">${esc(NOTES[root] + q)}</button></div>`) + `</div>`;
 }
 
 /** Grip grid with family tabs. Returns the items; clicks come back via data-i / data-fm. */
@@ -32,13 +34,17 @@ export function gridHtml(items: LibItem[], fam: string, selected: Grip | null, r
     if (fam !== 'Alle' && x.fam !== fam) return;
     if (x.grp !== last) { h += (last ? '</div>' : '') + `<div class="grp">${esc(x.grp)}</div><div class="hs">`; last = x.grp }
     const c = rename ? { ...x.c, n: rename } : x.c;
-    h += `<button class="gb${sameShape(x.c, selected) ? ' cur' : ''}" data-i="${i}" aria-label="${esc(c.n)}, ${esc(x.grp)}, ${esc(x.cap)}">${dia(c, { ...look(), title: false })}<span class="cap">${esc(x.cap)}</span></button>`;
+    const simple = x.c.dropped?.length ? `vereenvoudigd, zonder ${x.c.dropped.join(' en ')}` : '';
+    h += `<button class="gb${sameShape(x.c, selected) ? ' cur' : ''}" data-i="${i}"${simple ? ` title="${esc(simple)}"` : ''} aria-label="${esc(c.n)}, ${esc(x.grp)}, ${esc(simple || x.cap)}">${dia(c, { ...look(), title: false })}<span class="cap">${esc(x.cap)}</span></button>`;
   });
   return h + (last ? '</div>' : '');
 }
 
-export function library(root: number, q: string): LibItem[] {
-  return grips(root, q).map((x: any) => ({ fam: x.fam, grp: x.grp, cap: x.cap, c: x.c }));
+/** The library for a chord; with a slash bass, the shapes with that note lowest come first (guitar). */
+export function library(root: number, q: string, bass?: number): LibItem[] {
+  const slash = bass === undefined ? [] : slashGrips(root, q, bass), chart = chartGrip(root, q);
+  const rest = grips(root, q).filter((x: any) => !chart || x.c.f.join() !== chart.c.f.join());
+  return [...slash, ...(chart ? [chart] : []), ...rest].map((x: any) => ({ fam: x.fam, grp: x.grp, cap: x.cap, c: x.c }));
 }
 
 function notesHtml(c: Grip): string {

@@ -296,6 +296,14 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_learn_notices.sql") {
+		// Songs put on your Leerlijst (store/transitions.go, NotifyLearn).
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"notices", `'opheffen', 'plein')`, `'opheffen', 'plein', 'leerlijst')`},
+		}); err != nil {
+			return err
+		}
+	}
 	body, err := migrationFS.ReadFile(path.Join("migrations", name))
 	if err != nil {
 		return err

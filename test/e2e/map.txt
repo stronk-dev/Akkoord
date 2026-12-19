@@ -103,7 +103,8 @@ test/e2e/screenshots.mjs        NONE
 test/e2e/gallery.mjs            NONE
 
 # ---- the scripts and their helpers -------------------------------------------
-test/e2e/demo-band.mjs          walkthrough
+test/e2e/demo-band.mjs          walkthrough reach
+test/e2e/reach-journeys.mjs     reach
 test/e2e/*.mjs                  SELF
 test/e2e/menus.mjs              bands walkthrough
 test/e2e/mobile-overlays.mjs    review
@@ -122,7 +123,7 @@ web/src/app/reclaim.ts          signin band
 web/src/app/links.ts            band bands signin trust tiers prikbord
 web/src/app/bands.ts            bands band signin availability admin widescreen
 web/src/app/badges.ts           bands admin social signin tiers lineup plans
-web/src/app/band.ts             band bands tiers social played admin signin trust profile pot lineup datarights gig prikbord repertoire widescreen plans
+web/src/app/band.ts             band bands tiers social played admin signin trust profile pot lineup datarights gig prikbord repertoire widescreen plans release bemiddeling songs pleinen
 web/src/app/ik.ts               spotify i18n band bands offline embed signin admin signedout about trust profile datarights gig wbw notify widescreen offlinenext
 web/src/app/profile.ts          band bands social review
 web/src/app/camera.ts           band
@@ -191,7 +192,8 @@ internal/store/datarights.go    datarights admin notify samenspelen gesprek inva
 # ---- songs, sheets, chords ---------------------------------------------------
 web/src/song/**                 songs align anchor chords import play embed practice reeks tracksplay gig history samples sources bulksources
 web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player tracksplay gig history editview samples versions widescreen sources bulksources
-web/src/app/editor.ts           songs align anchor chords player editview
+web/src/app/editor.ts           songs align anchor chords player editview tabedit
+web/src/app/tabedit.ts          tabedit
 internal/samples/**             samples
 internal/server/samples.go      samples
 internal/store/samples.go       samples
@@ -217,6 +219,8 @@ internal/server/fakespotify.go  spotify
 internal/sealed/**              spotify
 web/src/app/spotify*.ts         spotify
 web/src/song/playlist.ts        spotify
+web/src/song/plausible.ts       sources import chords
+web/src/song/plausible.test.ts  NONE
 internal/server/catalogue.go    admin import chords catworker
 internal/server/cataloguework.go catworker admin
 internal/server/fakecatalogue.go catworker
@@ -282,7 +286,8 @@ web/src/music/vorm.ts           practice
 web/src/music/diagram.ts        chords reeks practice songs
 web/src/music/embellish.ts      chords
 web/src/music/find.ts           chords songs
-web/src/music/grips.ts          chords reeks practice
+web/src/music/grips.ts          chords reeks practice songs
+web/src/music/chordname.ts      chords reeks practice songs
 web/src/music/theory.ts         chords reeks practice songs
 web/src/music/instrument.ts     chords reeks practice songs band
 web/src/music/tuning.ts         chords practice songs gig
@@ -745,7 +750,11 @@ web/src/app/audioClick.ts         tracksplay player
 web/src/music/clickgrid.ts        tracksplay player
 web/src/song/stage.ts             layout
 web/src/song/layout.ts            layout
+web/src/song/staff.ts             layout tabedit
+web/src/song/tabgrid.ts           tabedit
 web/src/song/render.ts            layout
+web/src/song/sheetlayout.ts       layout
+web/src/app/sheetdrag.ts          layout
 
 # Deadline decisions in Overleg and Bezetting
 internal/server/decision.go      consent
@@ -1010,7 +1019,7 @@ web/src/app/security.ts          shutdown
 test/e2e/shutdown.mjs            SELF
 
 # ---- a band's channel: posts and replies (DESIGN §7.0.5, P3) --------------------
-web/src/app/kanaal.ts            kanaal
+web/src/app/kanaal.ts            kanaal band
 internal/server/posts.go         kanaal release
 internal/server/posts_test.go    NONE
 internal/store/posts.go          kanaal
@@ -1043,6 +1052,10 @@ web/src/app/overleg.ts          bandclose
 web/src/app/settingsui.ts       ik notify i18n spotify signedout thuis search band
 web/src/app/settingsui.test.ts  NONE
 web/src/app/ik.ts               ik
+web/src/app/ikoverzicht.ts      ik thuis tiers band crew
+web/src/app/profile.ts          ik band needs songroles tiers walkthrough
+internal/server/overzicht.go    ik thuis tiers
+internal/store/mystorage.go     ik
 web/src/app/account.ts          ik
 web/src/app/privacy.ts          ik
 web/src/app/reminders.ts        ik
@@ -1052,9 +1065,37 @@ web/src/app/talkview.ts         ik
 web/src/app/lineup.ts           ik
 
 # ---- the start page, Vandaag (UX §4ad, start.go, tiles.ts) ----
-internal/server/start.go         vandaag thuis tiers offline install journeys catchup gear needs bemiddeling
+internal/server/start.go         vandaag thuis tiers offline install journeys catchup gear needs bemiddeling phonebar
 internal/server/start_test.go    NONE
 web/src/app/today.ts             vandaag thuis offline wbw crew invaller practice trust admin
 web/src/app/tiles.ts             vandaag thuis
 web/src/app/tiles.test.ts        NONE
 test/e2e/vandaag.mjs             SELF
+
+# ---- journey reachability (U46): the shell and the start, Ik and Band pages it walks
+web/src/app/today.ts            reach
+web/src/app/ik.ts               reach
+web/src/app/band.ts             reach
+web/src/app/tiers.ts            reach
+
+# ---- The invaller learns (U48): leerlijst notice, ticks where you learn, Op leerlijst van… ----
+internal/store/transitions.go    leren lineup
+internal/store/notices.go        leren
+internal/server/lineup.go        leren lineup
+internal/server/push.go          leren notify
+internal/server/start.go         leren vandaag
+internal/db/migrations/0118_learn_notices.sql leren
+web/src/app/today.ts             leren vandaag
+web/src/app/tiles.ts             leren vandaag
+web/src/app/practice.ts          leren practice
+web/src/app/talkview.ts          leren
+web/src/app/setlists.ts          leren
+web/src/app/songs.ts             leren
+web/src/app/destinations.ts      leren
+test/e2e/leren.mjs               SELF
+
+# ---- the phone bar per tier and the chat landing (U50) ----
+test/e2e/phonebar.mjs            SELF
+web/src/app/talkview.ts          phonebar
+web/src/app/tiers.ts             phonebar
+web/src/app/main.ts              phonebar

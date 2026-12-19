@@ -495,7 +495,7 @@ func (s *server) mailVerify(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, store.ErrMailTaken):
 		renderMailPage(w, 409, mailPageData{Title: "Dit adres is al in gebruik", State: "taken",
-			Lines: []string{"Dit adres hoort al bij een ander Akkoord-account op deze server. Verwijder het daar eerst onder Ik → Account."}})
+			Lines: []string{"Dit adres hoort al bij een ander Akkoord-account op deze server. Verwijder het daar eerst onder Ik → Instellingen → Account."}})
 		return
 	case err != nil:
 		renderMailPage(w, 404, expiredLink)
@@ -547,7 +547,7 @@ func (s *server) mailUnsubPage(w http.ResponseWriter, r *http.Request) {
 		btns = append(btns, pageButton{"alles", "Helemaal geen mail meer", true})
 	}
 	renderMailPage(w, 200, mailPageData{Title: "Geen mail meer over " + unsubWhat(kind) + "?", State: "ask", Buttons: btns,
-		Small: "Beveiligingsmeldingen blijven komen zolang je adres bij je account staat. Verwijderen kan in Akkoord onder Ik → Account."})
+		Small: "Beveiligingsmeldingen blijven komen zolang je adres bij je account staat. Verwijderen kan in Akkoord onder Ik → Instellingen → Account."})
 }
 
 // mailUnsub: a form button, or a mail program's one-click POST (RFC 8058,
@@ -586,7 +586,7 @@ func (s *server) mailUnsub(w http.ResponseWriter, r *http.Request) {
 	}
 	s.hub.publishAccount(a.Account, liveEvent{Type: "changed", Topic: "mail"})
 	renderMailPage(w, 200, mailPageData{Title: "Uitgezet", State: "off",
-		Lines: []string{"Je krijgt geen mail meer over " + unsubWhat(kind) + ". Weer aanzetten kan in Akkoord onder Ik → Instellingen → Meldingen per e-mail."},
+		Lines: []string{"Je krijgt geen mail meer over " + unsubWhat(kind) + ". Weer aanzetten kan in Akkoord onder Ik → Instellingen → Meldingen → Per e-mail."},
 		Small: "Beveiligingsmeldingen blijven komen zolang je adres bij je account staat.", Link: "/ik/instellingen#meldingen", LinkText: "Naar Instellingen"})
 }
 

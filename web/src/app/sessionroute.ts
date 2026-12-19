@@ -3,7 +3,7 @@
 const pages: Record<string,string> = {
   sessies:'Sessies', vandaag:'Vandaag', liedjes:'Liedjes', setlijsten:'Setlijsten', oefenen:'Oefenen', opnames:'Opnames',
   band:'Band', 'band/statistiek':'Statistiek', 'band/podium':'Podium', 'band/podiumplan':'Podiumplan',
-  'band/leden':'Leden', 'band/leerlijst':'Leerlijst', 'band/afspraken':'Bandafspraken',
+  'band/leden':'Leden', 'band/bandpagina':'Bandpagina', 'band/leerlijst':'Leerlijst', 'band/afspraken':'Bandafspraken',
   'band/kroniek':'Kroniek', 'band/pot':'Bandpot',
   scene:'Scene', 'scene/prikbord':'Prikbord', 'scene/muzikanten':'Muzikanten', 'scene/bands':'Bands',
   over:'Over Akkoord', afspraken:'Afspraken', nieuw:'Wat is er nieuw?',

@@ -6,7 +6,7 @@ package server
 // SMTP relay (Beheer → Server → E-mail, or -smtp on the server); Akkoord
 // connects only to that host, with TLS required (internal/mail).
 //
-// Opt-in per person with a confirmed address (Ik → Account → E-mailadres):
+// Opt-in per person with a confirmed address (Ik → Instellingen → Account → E-mailadres):
 //   - notices by kind, the same kinds and the same text as Web Push, never
 //     lyrics or the text of a message; only when the notice is still unread
 //     after a while, at most one mail per person per gap, never at night;
@@ -589,12 +589,12 @@ func (m *mailer) security(acct int64, kind, to string) {
 			}
 			to = a.Address
 		}
-		const other = "Was jij dit niet? Log onbekende apparaten uit en controleer je inloggegevens onder Ik → Account:"
+		const other = "Was jij dit niet? Log onbekende apparaten uit en controleer je inloggegevens onder Ik → Instellingen → Apparaten en Account:"
 		p := m.securityPage(st, "Beveiliging van je account", mailSecurityReason)
 		p.Preheader, p.Paras, p.Notes = line, []string{line}, []string{strings.TrimSuffix(other, ":") + "."}
-		p.Action = &mail.Link{Label: "Naar Ik → Account", URL: m.origin(st) + "/ik/account"}
+		p.Action = &mail.Link{Label: "Naar Ik → Instellingen → Apparaten", URL: m.origin(st) + "/ik/instellingen#apparaten"}
 		m.deliver(ctx, st, acct, "security", to, mail.Message{Subject: "Akkoord: beveiliging van je account",
-			Body: line + "\n\n" + other + "\n" + m.origin(st) + "/ik/account\n", Page: p})
+			Body: line + "\n\n" + other + "\n" + m.origin(st) + "/ik/instellingen#apparaten\n", Page: p})
 	}()
 }
 
@@ -663,7 +663,7 @@ func (m *mailer) verifyMail(acct int64, address string, lookup []byte, taken boo
 		}
 		if taken {
 			paras := []string{"Iemand wilde dit adres toevoegen aan een Akkoord-account op " + m.origin(st) + ".",
-				"Dit adres hoort al bij een ander Akkoord-account op deze server. Wil je het bij een ander account gebruiken? Verwijder het daar eerst onder Ik → Account."}
+				"Dit adres hoort al bij een ander Akkoord-account op deze server. Wil je het bij een ander account gebruiken? Verwijder het daar eerst onder Ik → Instellingen → Account."}
 			note := "Was jij dit niet? Dan hoef je niets te doen."
 			p := m.securityPage(st, "Je e-mailadres voor Akkoord", mailAskedReason)
 			p.Paras, p.Notes = paras, []string{note}

@@ -84,6 +84,7 @@ type Event struct {
 	// SetlistTitles: the linked setlist's song titles (aanhang's planner only, tiers.go).
 	SetlistTitles []string `json:"setlist_titles,omitempty"`
 	CreatedBy     string   `json:"created_by"`
+	Creator       int64    `json:"creator,omitempty"` // the member who planned it (MayManageEvent)
 	Rev           int64    `json:"rev"`
 	UpdatedAt     int64    `json:"updated_at"`
 	State         string   `json:"state"`    // voorstel | optie | bevestigd | geschrapt
@@ -92,6 +93,12 @@ type Event struct {
 	Details *GigDetails `json:"details,omitempty"`
 	// Mediated: the mediated evening (mediation.go) this gig came from.
 	Mediated int64 `json:"mediated,omitempty"`
+}
+
+// MayManageEvent: may m edit, move or delete e? A lid any event of the
+// band; an invaller only one they planned themselves (U49).
+func MayManageEvent(m Member, e Event) bool {
+	return m.Tier == TierLid || m.Tier == TierInvaller && e.Creator != 0 && e.Creator == m.ID
 }
 
 // Event states and the moves between them. Releasing an optie (vrijgeven)
@@ -431,7 +438,7 @@ func (s *Store) SetRequiredRoles(ctx context.Context, ws int64, roles []string) 
 
 func (s *Store) events(ctx context.Context, where string, args ...any) ([]Event, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, coalesce(e.start, ''), e.place, e.note,
-		coalesce(e.setlist_id, 0), coalesce(l.name, ''), coalesce(c.display_name, ''), e.rev, e.updated_at, e.state, e.state_at, e.details,
+		coalesce(e.setlist_id, 0), coalesce(l.name, ''), coalesce(c.display_name, ''), coalesce(e.created_by, 0), e.rev, e.updated_at, e.state, e.state_at, e.details,
 		coalesce((SELECT a.request_id FROM evening_asks a WHERE a.event_id = e.id LIMIT 1), 0)
 		FROM events e LEFT JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id
 		LEFT JOIN members c ON c.id = e.created_by
@@ -444,7 +451,7 @@ func (s *Store) events(ctx context.Context, where string, args ...any) ([]Event,
 	for rows.Next() {
 		var e Event
 		var details string
-		if err := rows.Scan(&e.ID, &e.Day, &e.Part, &e.Kind, &e.Start, &e.Place, &e.Note, &e.Setlist, &e.SetlistName, &e.CreatedBy, &e.Rev, &e.UpdatedAt, &e.State, &e.StateAt, &details, &e.Mediated); err != nil {
+		if err := rows.Scan(&e.ID, &e.Day, &e.Part, &e.Kind, &e.Start, &e.Place, &e.Note, &e.Setlist, &e.SetlistName, &e.CreatedBy, &e.Creator, &e.Rev, &e.UpdatedAt, &e.State, &e.StateAt, &details, &e.Mediated); err != nil {
 			return nil, err
 		}
 		e.Details = parseDetails(details)

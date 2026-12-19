@@ -325,7 +325,7 @@ func NLDate(d string) string {
 	return fmt.Sprintf("%d %s %d", t.Day(), nlMonthNames[t.Month()-1], t.Year())
 }
 
-const downloadHow = "Ik → Account → Mijn gegevens downloaden, en als lid ook Band → Bandinstellingen → Exporteren."
+const downloadHow = "Ik → Instellingen → Je gegevens en hulp → Mijn gegevens downloaden, en als lid ook Band → Bandinstellingen → Exporteren."
 
 // ShutdownReminder is the text of one reminder stage.
 func ShutdownReminder(sd *Shutdown, stage string) string {

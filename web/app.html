@@ -515,7 +515,10 @@ ak-preview[data-current] button[data-listen]{color:var(--acc);border-color:curre
 #strip .src-library,#strip .src-text{opacity:.82}
 #strip .src-library .cap{color:var(--acc)}
 #strip .src-song .cap,#strip .src-section .cap{color:var(--ink);font-weight:600}
-#strip .nog{display:grid;place-items:center;height:96px;font-weight:700}
+#strip .nog{height:96px}
+.nog{display:grid;place-content:center;justify-items:center;gap:2px;min-height:64px;padding:4px;border:1.5px dashed var(--line);border-radius:8px;text-align:center;line-height:1.2}
+.nog b{font-weight:700;overflow-wrap:anywhere}.nog .make{color:var(--acc);font-weight:600}.nog .make svg{width:12px;height:12px;vertical-align:-2px}
+#strip .simpl .cap{font-style:italic}
 .sbody{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr)}
 #vSongs[data-edit="1"][data-prev="1"] .sbody{grid-template-columns:minmax(240px,var(--sl,1fr)) 6px minmax(240px,var(--sr,1fr))}
 .split{display:none;cursor:col-resize;background:var(--line);opacity:.5}.split:hover,.split:focus-visible,.split.drag{opacity:1;background:var(--acc);outline:none}
@@ -613,8 +616,8 @@ dialog.dlg::backdrop{background:#15100c88}
 .dlga{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:2px}
 @media(max-width:700px){dialog.dlg{inset:auto 0 var(--safe-end) var(--safe-l);margin:0;width:var(--safe-w);max-height:calc(var(--safe-h) - 40px);border-radius:16px 16px 0 0;border-bottom:0;box-shadow:0 -8px 30px rgba(0,0,0,.25)}
   .dlg form{padding:18px 16px calc(16px + var(--safe-b))}.dlga button{flex:1}}
-.smenu{width:300px}.smenu button:focus-visible{outline:2px solid var(--acc)}.smenu button{flex:none;display:grid;align-items:center;grid-template-columns:auto 1fr;gap:1px 8px;text-align:left;white-space:normal;padding:6px 9px;width:100%}
-.smenu button .ic{grid-row:span 2;color:var(--sti);width:20px;height:20px;align-self:center}
+.smenu{width:300px}.smenu button:focus-visible{outline:2px solid var(--acc)}.smenu button[data-status]{flex:none;display:grid;align-items:center;grid-template-columns:auto 1fr;gap:1px 8px;text-align:left;white-space:normal;padding:6px 9px;width:100%}
+.smenu button[data-status] .ic{grid-row:span 2;color:var(--sti);width:20px;height:20px;align-self:center}
 .smenu button.on{background:color-mix(in srgb,var(--acc) 14%,var(--card));border-color:var(--acc);color:var(--ink)}
 .smenu .small{font-size:11.5px}
 .pop .popDismiss{display:flex;align-items:center;justify-content:space-between;position:sticky;top:-8px;margin:-8px -8px 0;padding:4px 8px;z-index:2;background:var(--card);border-bottom:1px solid var(--line)}
@@ -1272,11 +1275,14 @@ dialog.pdfsplit:not([open]){display:none}
   .sbar:has(#sActions[aria-expanded=true]) #pEdit::after{content:"Bewerken"}
   .sbar:has(#sActions[aria-expanded=false]) #sFiles{display:none}
   .sbar:has(#sActions[aria-expanded=false]):has(#sRecBtn[data-audio=true]) #sLinks{display:flex;grid-area:3/1/4/8;margin:0}
+  /* The band song's status stays in the header on a phone: one tap opens the choice. */
+  .sbar:has(#sActions[aria-expanded=false]) #sState{grid-area:3/1/4/4;min-height:32px;justify-content:flex-start;font-size:13px}
+  .sbar:has(#sActions[aria-expanded=false]):has(#sRecBtn[data-audio=true]):has(#sState:not([hidden])) #sLinks{grid-area:3/4/4/8}
   .sbar:has(#sActions[aria-expanded=false]) #sLinks>:not([data-play]){display:none}
   .sbar:has(#sActions[aria-expanded=false]) #sLinks [data-play]{min-height:36px;width:100%;margin:0;justify-content:center}
   #sLinks{grid-column:1/5;grid-row:4}
   #sLinks a{white-space:normal;overflow-wrap:anywhere;min-height:30px}
-  .sbar:has(#sActions[aria-expanded=false]) :is(#sLinks,#sState,#sInfo,#sTrain,#sPractice,#sPrint,#sRoles,#sMineParts){display:none}
+  .sbar:has(#sActions[aria-expanded=false]) :is(#sLinks,#sInfo,#sTrain,#sPractice,#sPrint,#sRoles,#sMineParts,#sLearnOf){display:none}
   #strip{padding:4px 6px}
   #strip .sc{width:min(70px,var(--dia-w,86px))}
   .sbody{flex:1 0 250px}
@@ -1341,6 +1347,15 @@ dialog.pdfsplit:not([open]){display:none}
 #pOptions{display:inline-flex;align-items:center;gap:6px;margin-left:auto}
 #pOptions[aria-expanded=true] .ic{transform:rotate(180deg)}
 #pOptions[aria-expanded=false]+.pctl{display:none}
+.pinfo:has(#pLay[aria-expanded=false]) #pLayBar{display:none}
+#pLay{display:inline-flex;align-items:center;gap:6px}#pLay[aria-expanded=true]{background:var(--sel,var(--line))}
+.laybar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;flex-basis:100%;padding:4px 0}
+.laybar .lg{display:inline-flex;align-items:center;gap:4px}.laybar .ll{color:var(--mut)}
+.laybar .lg button{min-width:32px;min-height:32px;padding:0;font-size:15px}
+.laybar .lg b{min-width:4.2em;text-align:center;font-weight:600;color:var(--fg,inherit);font-variant-numeric:tabular-nums}
+.laybar>button,.laybar .lact button{min-height:32px;font-size:12.5px;padding:0 10px}
+.laybar .lact{display:inline-flex;gap:6px}.laybar .lact[hidden]{display:none}
+#pLayNote{flex-basis:100%;color:var(--mut)}#pLayNote:empty{display:none}
 #pControls{justify-content:flex-start;flex-basis:100%;gap:6px}
 #pControls .seg button,#pControls>button{min-height:32px}
 #pInfo{flex:1;min-width:0}
@@ -1420,7 +1435,18 @@ body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) nav.rail a[data-
 body[data-tier=oud-lid] nav.rail a:is([data-nav=overleg],[data-nav=scene]){display:flex}
 body[data-tier=geen] nav.rail a[data-nav=overleg]{display:flex}
 body:is([data-tier=aanhang],[data-tier=oud-lid],[data-tier=geen]) nav.rail a[data-nav=vandaag]{display:flex}
-body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) #railMore{display:none!important}
+body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) #railMore{display:none!important}
+/* The bottom bar on a phone (U50, UX §4ae): four tabs per tier by daily use, then Meer.
+   lid: Vandaag, Liedjes, Planner, Overleg. invaller: Vandaag, Liedjes, Oefenen, Planner.
+   aanhang: Vandaag, Overleg, Agenda, Opnames. The desktop rail keeps every tab. */
+@media(max-width:700px){
+  body:is([data-tier=lid],[data-tier=invaller],[data-tier=aanhang]) nav.rail a:is([data-nav=setlijsten],[data-nav=grepen],[data-nav=oefenen],[data-nav=sessies],[data-nav=opnames],[data-nav=overleg],[data-nav=scene],[data-nav=bemiddeling],[data-nav=band],[data-nav=ik]){display:none}
+  body[data-tier=lid] nav.rail a[data-nav=overleg],body[data-tier=invaller] nav.rail a[data-nav=oefenen],body[data-tier=aanhang] nav.rail a:is([data-nav=overleg],[data-nav=opnames]){display:flex}
+  body[data-tier=aanhang] nav.rail [data-nav=overleg]{order:1}body[data-tier=aanhang] nav.rail [data-nav=agenda]{order:2}body[data-tier=aanhang] nav.rail [data-nav=opnames]{order:3}body[data-tier=aanhang] #railMore{order:4}
+  nav.rail a[data-nav=oefenen]{position:relative}
+}
+#learnBadge{display:none}
+@media(max-width:700px){body[data-tier=invaller] #learnBadge:not([hidden]){display:block;position:absolute;text-align:center;top:3px;right:6px;border-radius:20px;min-width:20px;line-height:20px;background:var(--acc);color:white}}
 body[data-tier]:not([data-tier=lid]) .lidonly{display:none!important}
 body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) .fullonly{display:none!important}
 .tierpill{display:inline-block;border-radius:20px;padding:0 8px;font-size:11.5px;font-weight:700;line-height:18px;vertical-align:1px;background:var(--bg);color:var(--mut);box-shadow:inset 0 0 0 1px var(--line);white-space:nowrap}
@@ -1477,7 +1503,6 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 .gig.past{opacity:.7}
 /* Gig tasks stay inside a single modal. Only the body scrolls. */
 .gig [data-crew-event]{margin-top:8px;background:var(--bg);display:flex;align-items:center;gap:6px;min-height:40px}
-#ikCrew{justify-self:start;min-height:40px}
 #crewDialog[open]{inset:calc(var(--safe-y) + 10px) calc(var(--safe-r) + 10px) calc(var(--safe-end) + 10px) calc(var(--safe-l) + 10px);margin:auto;width:min(596px,calc(var(--safe-w) - 20px));max-height:calc(var(--safe-h) - 20px);display:flex;flex-direction:column;overflow:hidden;overflow-wrap:anywhere;border-radius:16px;border:1px solid var(--line);font-size:14px}
 #crewDialog header,.crewHead,.crewActions,.crewPerson{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 #crewDialog header{flex:none;padding:10px 12px 10px 16px;justify-content:space-between;border-bottom:1px solid var(--line);flex-wrap:nowrap}
@@ -1520,7 +1545,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 @media(max-width:600px){
   #crewBody{padding:12px}
   #crewBody article{padding:12px}
-  #crewBody button,#ikCrew,.gig [data-crew-event]{min-height:44px}
+  #crewBody button,.gig [data-crew-event]{min-height:44px}
   .crewPerson span{flex-basis:100%}
   .crewActions button,.crewPerson button{flex:1 1 auto}
 }
@@ -1642,7 +1667,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
   <a href="/liedjes" data-nav="liedjes" data-i18n="rail.liedjes"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Liedjes</a>
   <a href="/setlijsten" data-nav="setlijsten" data-i18n="rail.setlijsten"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg>Setlijsten</a>
   <a href="/grepen" data-nav="grepen" data-i18n="rail.grepen"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M5 8h14M9.7 3v18M14.3 3v18M5 13h14"/><circle cx="12" cy="10.5" r="1.4" fill="currentColor"/></svg>Grepen</a>
-  <a href="/oefenen" data-nav="oefenen" data-i18n="rail.oefenen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>Oefenen</a>
+  <a href="/oefenen" data-nav="oefenen" data-i18n="rail.oefenen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>Oefenen<span id="learnBadge" hidden></span></a>
   <a href="/planner" data-nav="planner" data-i18n="rail.planner"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 15l2 2 4-4"/></svg>Planner<span id="planBadge" hidden></span></a>
   <a href="/sessies" data-nav="sessies" data-i18n="rail.sessies"><svg viewBox="0 0 24 24"><path d="M3 5h18v16H3zM7 3v4M17 3v4M3 10h18M10 13l4 2.5-4 2.5z"/></svg>Sessies</a>
   <a href="/opnames" data-nav="opnames" data-i18n="rail.opnames"><svg viewBox="0 0 24 24"><path d="M3 12h1M6.5 8v8M10 4v16M13.5 7v10M17 10v4M20.5 11.5v1"/></svg>Opnames<span id="recBadge" hidden></span></a>
@@ -1703,6 +1728,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
         <button id="sPrint" class="sm" data-tip="Afdrukken of als PDF bewaren, precies zoals het blad hier" data-i18n="songs.print" data-i18n-tip="songs.printTip">Afdrukken</button></div>
           <div class="song-job" role="group" aria-label="Samen" id="sTogether">
         <button id="sRoles" class="sm" hidden aria-haspopup="dialog" aria-describedby="sMineParts" data-i18n="songs.roles"><span data-ic="users"></span> Bezetting</button><small id="sMineParts" hidden></small>
+        <button id="sLearnOf" class="sm" hidden aria-haspopup="dialog" data-tip="Op wiens leerlijst dit liedje staat (alleen leden zien dit). Klik om het op een leerlijst te zetten"></button>
         <button id="sInfo" aria-label="Liedacties: geschiedenis, blad, delen, verwijderen" data-tip="Meer: geschiedenis, bladopties, delen, verwijderen" data-i18n-tip="songs.moreTip" data-i18n-label="songs.moreLabel"><span data-ic="dots"></span></button></div>
         </div>
       </div>
@@ -1733,13 +1759,22 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
           <div class="gm" role="tabpanel" aria-labelledby="gripTab" id="gm" aria-label="Grepen per sectie"></div>
         </div>
         <div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Breedte van de panelen" tabindex="0" data-tip="Sleep om de breedte te verdelen (dubbelklik: gelijk)"></div>
-        <div class="prev"><div class="pinfo"><span id="pInfo"></span><button id="pInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad: pen, markeerstift, aanwijzen (stylus of muis). Blijft bij de juiste regel, in elke indeling."></button><button class="sm" id="pOptions" aria-controls="pControls" aria-expanded="false">Bladopties <span data-ic="down"></span></button><span class="pctl" id="pControls">
+        <div class="prev"><div class="pinfo"><span id="pInfo"></span><button id="pInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad: pen, markeerstift, aanwijzen (stylus of muis). Blijft bij de juiste regel, in elke indeling."></button><button class="sm" id="pLay" aria-controls="pLayBar" aria-expanded="false" data-tip="Opmaak van dit liedje: pagina's, tekst, akkoorden en kolommen. Voor de hele band, ook bij afdrukken van een setlijst."><span data-ic="layout"></span> Opmaak</button><button class="sm" id="pOptions" aria-controls="pControls" aria-expanded="false">Bladopties <span data-ic="down"></span></button><span class="pctl" id="pControls">
           <span class="seg" role="group" aria-label="Weergave"><button data-sv="screen" data-tip="Schermindeling: bladeren of doorlopend lezen (alleen op dit apparaat)">Scherm</button><button data-sv="paper" data-tip="Papier: zoals het afgedrukt wordt (alleen op dit apparaat)">Papier</button></span>
           <select id="pLayout" aria-label="Podiumindeling" data-tip="Auto: scrollen in een smal venster en bladeren op een breed scherm"><option value="auto">Auto</option><option value="pages">Pagina’s</option><option value="scroll">Scrollen</option></select>
           <span class="seg" role="group" aria-label="Pagina's in beeld" id="pFit"><button data-pf="page" data-tip="Eén hele pagina in beeld; bladeren met de pijltjes of het scrollwiel (alleen op dit apparaat)">Pagina</button><button data-pf="all" data-tip="Alle pagina's naast elkaar in beeld (alleen op dit apparaat)">Alles</button><button data-pf="width" data-tip="Paginabreedte; scrollen door de pagina's (alleen op dit apparaat)">Breedte</button></span>
           <span class="seg" role="group" aria-label="Grepen op het blad"><button data-sg="top" data-tip="Alle grepen bovenaan het blad">Boven</button><button data-sg="sections" data-tip="Elke greep bij de sectie waar hij voor het eerst klinkt, en opnieuw waar een sectie hem anders speelt">Per sectie</button><button data-sg="off" data-tip="Geen grepen op het blad">Geen</button></span>
           <label class="dsz" data-tip="Grootte van de grepen (overal)"><span data-ic="chords"></span><input type="range" id="pDia" min="0.5" max="3" step="0.05" aria-label="Grootte van de grepen"></label>
-          <span role="group" aria-label="Lettergrootte" class="seg"><button data-ts="-1" aria-label="Kleinere letters" data-tip="Kleinere letters">A−</button><button data-ts="1" aria-label="Grotere letters" data-tip="Grotere letters">A+</button></span></span></div><div id="pages"></div></div>
+          <span role="group" aria-label="Lettergrootte" class="seg"><button data-ts="-1" aria-label="Kleinere letters" data-tip="Je eigen lettergrootte, voor alle liedjes; de opmaak van het liedje blijft">A−</button><button data-ts="1" aria-label="Grotere letters" data-tip="Je eigen lettergrootte, voor alle liedjes; de opmaak van het liedje blijft">A+</button></span></span>
+          <div class="laybar" id="pLayBar" role="group" aria-label="Opmaak van dit liedje">
+            <span class="lg" data-lg="pages"><span class="ll">Pagina's</span><button data-ly="pages" data-d="-1" aria-label="Minder pagina's">−</button><b data-lv="pages"></b><button data-ly="pages" data-d="1" aria-label="Meer pagina's">+</button></span>
+            <span class="lg"><span class="ll">Tekst</span><button data-ly="text" data-d="-1" aria-label="Kleinere tekst">−</button><b data-lv="text"></b><button data-ly="text" data-d="1" aria-label="Grotere tekst">+</button></span>
+            <span class="lg"><span class="ll">Akkoorden</span><button data-ly="chords" data-d="-1" aria-label="Kleinere akkoorden">−</button><b data-lv="chords"></b><button data-ly="chords" data-d="1" aria-label="Grotere akkoorden">+</button></span>
+            <span class="lg"><span class="ll">Kolommen</span><button data-ly="columns" data-d="-1" aria-label="Minder kolommen">−</button><b data-lv="columns"></b><button data-ly="columns" data-d="1" aria-label="Meer kolommen">+</button></span>
+            <button data-ly="auto" data-tip="Geen eigen opmaak: het blad past zichzelf in">Automatisch</button>
+            <span class="lact"><button class="pri" data-ly="save">Bewaren</button><button data-ly="undo">Terug</button></span>
+            <span class="small" id="pLayNote" role="status"></span>
+          </div></div><div id="pages"></div></div>
       </div>
     </section>
   </div>
@@ -1802,14 +1837,13 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
   </div></div>
   <div class="view" id="vIk"><div class="pagewrap">
     <nav class="tabs" id="ikTabs" aria-label="Ik" data-i18n-label="rail.ik">
-      <a href="/ik" data-tab="profiel" data-i18n="ik.tabProfiel"><span data-ic="user"></span> Profiel</a>
+      <a href="/ik" data-tab="overzicht" data-i18n="ik.tabOverzicht"><span data-ic="user"></span> Overzicht</a>
       <a href="/ik/agenda" data-tab="agenda" data-i18n="rail.agenda"><span data-ic="calendar"></span> Agenda</a>
       <a href="/ik/wiebetaaldwat" data-tab="wiebetaaldwat" data-i18n="ik.tabWbw"><span data-ic="euro"></span> Wie betaalde wat</a>
       <a href="/ik/muzikantkaart" data-tab="muzikantkaart" data-i18n="ik.tabCard"><span data-ic="note"></span> Muzikantkaart</a>
       <a href="/ik/instellingen" data-tab="instellingen" data-i18n="menu.settings"><span data-ic="sliders"></span> Instellingen</a>
     </nav>
-    <button class="sm" id="ikCrew" hidden data-i18n="ik.crew"><span data-ic="people"></span> Mijn taken bij optredens</button>
-    <section id="ikProfile" class="ikpane"></section>
+    <section id="ikOverview" class="ikpane"></section>
     <section id="ikSettings" class="ikpane" hidden></section>
     <section id="ikAgenda" class="ikpane" hidden></section>
     <section id="ikCard" class="ikpane" hidden></section>

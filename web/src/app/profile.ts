@@ -1,63 +1,78 @@
-import { roleIcon } from './roleicon.ts';
-// Ik → Mijn profiel (/ik): name, picture and roles. A page of its own, opened
-// from the menu behind your picture in the header. Only your own profile can
-// be changed. The picture pipeline (shrink + upload) is shared with the band logo.
+// Jij in {band} (Ik → Instellingen, /ik/profiel; UX §4ad): your name,
+// picture, roles and what you bring, as your bandmates see you in this band.
+// Rows in the Instellingen pattern (settingsui.ts); each Wijzigen unfolds its
+// editor. Only your own profile can be changed. The picture pipeline (shrink +
+// upload) is shared with the band logo.
 
-import { $, esc, api, app, emit, toast, clientId, mascot, nav, owner } from './core.ts';
+import { $, esc, api, app, emit, toast, clientId, mascot, nav, owner, band, tier } from './core.ts';
 import { icon } from './icons.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
 import { SUGGESTED_ROLES } from './quorum.ts';
 import { takePhoto, captureInput, takeButton } from './camera.ts';
 import { showBrings } from './needs.ts';
+import { roleIcon } from './roleicon.ts';
+import { row, setOpen } from './settingsui.ts';
+import { t } from './i18n.ts';
 
 export const SIDE = 256; // stored picture size (px, square)
 export const TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 let writingRoles=false, profileRequest=0;
 let bandRoles: string[] = []; // roles others in the band use, offered as chips
 
-/** Open Mijn profiel (kept for callers such as the planner's "aanpassen in profiel"). */
-export function openProfile() { nav('/ik') }
+/** Open Jij in {band} (kept for callers such as the planner's "aanpassen in profiel"). */
+export function openProfile() { nav('/ik/profiel') }
 
-/** Called by ik.ts when /ik is shown. */
+/** The rows of Jij in {band}: unfolded when the person came to edit them (/ik/profiel). */
+export const JIJ_ROWS = ['jij-name', 'jij-photo', 'jij-roles', 'jij-brings'];
+export function unfoldProfile() { for (const id of JIJ_ROWS) setOpen(id, true) }
+
+/** Called by ik.ts when Instellingen shows the group Jij in {band}. */
 export async function showProfile() {
   const request=++profileRequest, member=app.me?.id;
   draw();
   if (!app.me) return;
   const [me, ms] = await Promise.all([api('GET', '/api/me'), api<{ id: number; avatar?: number; roles?: string[] }[]>('GET', '/api/members')]);
   if(request!==profileRequest||member!==app.me?.id||writingRoles)return;
-  if (me.ok && app.me && me.j.id === app.me.id) app.me = { ...app.me, ...me.j };
+  // In place: the other groups of Instellingen compare app.me by identity while they load (account.ts).
+  if (me.ok && app.me && me.j.id === app.me.id) Object.assign(app.me, me.j);
   if (ms.ok) { rememberAvatars(ms.j as any); bandRoles = [...new Set(ms.j.flatMap(m => m.roles ?? []))] }
   draw();
   if(document.getElementById('prBrings'))void showBrings($('prBrings'));
-  if(location.hash==='#prRoles'&&$('vIk').classList.contains('active'))$('prRoles')?.scrollIntoView({block:'center'});
 }
 
 const roles = () => app.me?.roles ?? [];
 type MeT = NonNullable<typeof app.me>;
+const plays = () => tier() === 'lid' || tier() === 'invaller';
+
+/** "Vast: bas · Soms: zang": the roles row's value. */
+function rolesValue(me: MeT): string {
+  const usual = me.usual ?? [], some = (me.roles ?? []).filter(r => !usual.includes(r));
+  return [usual.length ? `${t('set.rolesUsual')}: ${usual.map(esc).join(', ')}` : '', some.length ? `${t('set.rolesSome')}: ${some.map(esc).join(', ')}` : ''].filter(Boolean).join(' · ') || t('set.rolesNone');
+}
 
 function draw() {
-  const me = app.me, root = $('ikProfile');
-  if (!me) {
-    root.innerHTML = `<h2>Mijn profiel</h2><p>Je bent niet aangemeld bij een band. Je profiel (naam, foto, rollen) hoort bij je bandaccount.</p>
-      <p class="row"><a class="btn" href="/band">Naar Band</a><a class="btn" href="/ik/account">Account herstellen</a></p>`;
-    return;
-  }
+  const me = app.me, root = document.getElementById('ikProfile');
+  if (!root || !me) return;
   if (root.querySelector('#prName') && root.querySelector('#prName:focus, #prRoleNew:focus')) {
     // Keep the field being typed in; refresh the rest.
-    root.querySelector('.prhead')!.outerHTML = head(me); fillRoles(me); return;
+    root.querySelector('.prhead')!.outerHTML = head(me); fillRoles(me);
+    const v = root.querySelector('[data-row="jij-roles"] .srv'); if (v) v.innerHTML = rolesValue(me);
+    return;
   }
-  root.innerHTML = `<h2>Mijn profiel</h2><p class="small">Zo zien je bandleden je: in de ledenlijst, de planner, bij aantekeningen en wie er meekijkt.</p><div class="prof">
-    ${head(me)}
-    <label class="small" for="prName">Naam</label><input id="prName" maxlength="40" value="${esc(me.name)}">
-    <div class="fullonly"><h3>Mijn rollen</h3>
-    <p class="small">Alleen <b>Vast</b> telt automatisch mee in Bezetting en Planner. Met <b>Soms</b> kun je per liedje, set of avond inspringen.</p>
-    <div id="prRoles"></div>
-    <form id="prRoleAdd" class="row"><input id="prRoleNew" maxlength="30" placeholder="Andere rol…" aria-label="Andere rol toevoegen" required><button class="sm" type="submit" value="usual">+ Vast</button><button class="sm" type="submit" value="sometimes">+ Soms</button></form>
-    <div id="prBrings"></div></div>
-  </div>`;
-  fillRoles(me);
+  const others = (me.bands ?? []).filter(b => b.slug !== band());
+  root.innerHTML = row({ id: 'jij-name', label: t('set.name'), value: esc(me.name), words: 'naam name',
+      editor: `<input id="prName" maxlength="40" value="${esc(me.name)}" aria-label="${esc(t('set.name'))}">` })
+    + row({ id: 'jij-photo', label: t('set.photo'), value: `${avatar(me, 24)} ${me.avatar ? t('set.photoOwn') : t('set.photoInitials')}`, words: 'foto avatar camera', editor: head(me) })
+    + (plays() ? row({ id: 'jij-roles', label: t('set.roles'), value: rolesValue(me), words: 'rollen instrumenten vast soms zang', attrs: 'id="jijRoles"',
+        editor: `<p class="small">Alleen <b>Vast</b> telt automatisch mee in Bezetting en Planner. Met <b>Soms</b> kun je per liedje, set of avond inspringen.</p>
+        <div id="prRoles"></div>
+        <form id="prRoleAdd" class="row"><input id="prRoleNew" maxlength="30" placeholder="Andere rol…" aria-label="Andere rol toevoegen" required><button class="sm" type="submit" value="usual">+ Vast</button><button class="sm" type="submit" value="sometimes">+ Soms</button></form>` })
+      + row({ id: 'jij-brings', label: t('set.brings'), words: 'meenemen spullen versterker', editor: '<div id="prBrings"></div>' }) : '')
+    + (others.length ? `<p class="small">${t('set.otherBands', { bands: others.map(b => esc(b.name)).join(', ') })} ${others.map(b => `<a href="/b/${esc(b.slug)}/ik/instellingen#jij" data-band-link>${t('set.toBand', { band: esc(b.name) })}</a>`).join(' · ')}</p>` : '');
+  if (plays()) fillRoles(me);
 }
 function fillRoles(me: MeT) {
+  if (!document.getElementById('prRoles')) return;
   const all = [...new Set([...SUGGESTED_ROLES,...(me.roles??[]),...bandRoles])];
   const main=me.usual??roles();
   const options=[['off','Niet'],['sometimes','Soms'],['usual','Vast']];
@@ -108,6 +123,7 @@ async function saveRoles(role:string, choice:string) {
   else if($<HTMLInputElement>('prRoleNew')?.value.trim().toLowerCase()===role)$<HTMLInputElement>('prRoleNew').value='';
   if(box.isConnected&&$('vIk').classList.contains('active')){
     fillRoles(app.me);
+    const v=document.querySelector('[data-row="jij-roles"] .srv'); if(v) v.innerHTML=rolesValue(app.me);
     const group=[...box.querySelectorAll<HTMLButtonElement>('[data-instrument]')].find(el=>el.dataset.instrument===role&&el.getAttribute('aria-pressed')==='true');
     group?.focus({preventScroll:true});
   }
@@ -198,8 +214,8 @@ function submit(e: SubmitEvent) {
   if(v) void saveRoles(v,(e.submitter as HTMLButtonElement)?.value||'sometimes');
 }
 
-export function initProfile() {
-  const root = $('ikProfile');
+/** Events on the settings page (ik.ts): the rows are redrawn inside it. */
+export function initProfile(root: HTMLElement) {
   root.addEventListener('click', click);
   root.addEventListener('change', change);
   root.addEventListener('submit', submit);

@@ -72,12 +72,12 @@ try {
   check(Object.keys(prof.profile.roles).length === 6, 'every role set up');
 
   // ---------- what members bring ----------
-  await C.go('/ik');
+  await C.go('/ik/profiel');
   check(await C.until(`return document.querySelector('#prBrings .ndBring[data-role=bas] input[value="versterker:bas"]')`, 10000), 'Ik: Wat neem je zelf mee? per role');
   await C.ev(`const i=document.querySelector('#prBrings .ndBring[data-role=bas] input');i.checked=true;i.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await C.until(`return (await (await fetch('/api/needs/brings')).json())[0].brings[0]==='versterker:bas'`), 'Cas brings his own bass amp');
   await shots(C, 'brings', '#prBrings', '#vIk');
-  await B.go('/ik');
+  await B.go('/ik/profiel');
   await B.until(`return document.querySelector('#prBrings .ndBring[data-role=drums] input[value=snare]')`, 10000);
   await B.ev(`for(const v of ['bekkens','snare']){const i=document.querySelector('#prBrings .ndBring[data-role=drums] input[value='+v+']');i.checked=true;i.dispatchEvent(new Event('change',{bubbles:true}))}`);
   check(await B.until(`return (await (await fetch('/api/needs/brings')).json())[0].brings.length===2`), 'Bram brings cymbals and snare');
@@ -191,7 +191,7 @@ try {
   await B.go(session);
   check(await B.until(`return document.querySelector('.ndBox [data-key="drumstel"]')`, 20000), 'stand-in sees the list');
   // The tier change also arrives live and may redraw the page: wait for the settled view.
-  check(await B.until(`const l=document.querySelector('.ndBox .ndLine');return !!l && l.disabled && !document.querySelector('.ndBox [data-nd=copy]') && !!document.querySelector('.ndBox a[href="/ik#prBrings"]')`, 10000), 'read-only, with a link to what they bring');
+  check(await B.until(`const l=document.querySelector('.ndBox .ndLine');return !!l && l.disabled && !document.querySelector('.ndBox [data-nd=copy]') && !!document.querySelector('.ndBox a[href$="/ik/profiel#prBrings"]')`, 10000), 'read-only, with a link to what they bring');
   check((await call(B, 'PUT', path, { rev: 99, op: { op: 'remove', key: 'di' } })).status === 403, 'stand-in cannot change the evening');
 
   // ---------- Podiumplan: preview first, Overnemen changes the profile ----------

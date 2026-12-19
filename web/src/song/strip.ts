@@ -6,20 +6,30 @@ export interface DiaLook { lefty: boolean; lab: string }
 
 const RATIO = 182 / 148; // dia() viewBox with title
 
-/** Strip HTML sized for a sheet: diagrams `w` wide (frame units) in rows within `width`. */
-export function sheetStrip(items: StripItem[], look: DiaLook, width: number, w: number, unit: string): { html: string; height: number; width: number } {
-  const shown = items.filter(i => i.grip);
+/**
+ * Strip HTML sized for a sheet: diagrams `w` wide (frame units) in rows within `width`.
+ * A chord without a grip is never left out: it gets a placeholder of the same
+ * size with its name and "Geen greep gevonden"; with `make` (the app, not paper
+ * or a public page) also "Zelf een greep maken", which opens the chord panel.
+ */
+export function sheetStrip(items: StripItem[], look: DiaLook, width: number, w: number, unit: string, o: { make?: boolean } = {}): { html: string; height: number; width: number } {
+  const shown = items;
   if (!shown.length) return { html: '', height: 0, width: 0 };
   const gap = w * 0.12, cap = w * 0.22;
   const per = Math.max(1, Math.floor((width + gap) / (w + gap)));
   const hasCap = shown.some(i => i.section);
   const cellH = w * RATIO + (hasCap ? cap : 0);
   const rows = Math.ceil(shown.length / per);
+  const attr = (x: string) => x.replace(/[&<>"]/g, '');
   const html = shown.map(i => {
-    const svg = dia({ ...i.grip!, n: i.sym }, { lefty: look.lefty, lab: look.lab, ink: '#141210', bg: '#ffffff', acc: '#e2462c' })
-      .replace('<svg ', `<svg width="${w}${unit === 'pt' ? 'pt' : ''}" style="width:${w}${unit}" `);
-    const attr = (x: string) => x.replace(/[&<>"]/g, '');
-    return `<div class="ak-dg" data-sym="${attr(i.sym)}" data-sec="${attr(i.section ?? '')}" style="width:${w}${unit};margin-right:${gap}${unit};text-align:center;font:${cap * 0.75}${unit}/1 Inter,system-ui,sans-serif;color:#6b645c">${svg}${i.section ? `<div>${i.section.replace(/[&<>"]/g, '')}</div>` : ''}</div>`;
+    const svg = i.grip ? dia({ ...i.grip, n: i.sym }, { lefty: look.lefty, lab: look.lab, ink: '#141210', bg: '#ffffff', acc: '#e2462c' })
+      .replace('<svg ', `<svg width="${w}${unit === 'pt' ? 'pt' : ''}" style="width:${w}${unit}" `)
+      : `<div class="ak-nog" style="height:${w * RATIO}${unit};border:${w * 0.012}${unit} dashed #b9b2a8;border-radius:${w * 0.06}${unit};display:flex;flex-direction:column;justify-content:center;gap:${w * 0.04}${unit};padding:${w * 0.05}${unit}">` +
+        `<b style="font:700 ${w * 0.115}${unit}/1.1 Inter,system-ui,sans-serif;color:#141210;overflow-wrap:anywhere">${attr(i.sym)}</b><span>Geen greep gevonden</span>` +
+        (o.make ? `<span data-make="1" style="color:#e2462c;font-weight:600">Zelf een greep maken</span>` : '') + `</div>`;
+    const notes = [i.grip?.dropped?.length ? `vereenvoudigd, zonder ${i.grip.dropped.join(' en ')}` : '', i.grip?.nobass ? `zonder basnoot ${i.grip.nobass}` : ''].filter(Boolean);
+    const tip = notes.length ? ` title="${attr(i.sym)}: ${attr(notes.join(' · '))}"` : '';
+    return `<div class="ak-dg" data-sym="${attr(i.sym)}" data-sec="${attr(i.section ?? '')}"${tip} style="width:${w}${unit};margin-right:${gap}${unit};text-align:center;font:${cap * 0.75}${unit}/1 Inter,system-ui,sans-serif;color:#6b645c">${svg}${i.section ? `<div>${i.section.replace(/[&<>"]/g, '')}</div>` : ''}</div>`;
   }).join('');
   return { html, width: Math.ceil(shown.length * (w + gap)) + 1, height: rows * cellH + (rows - 1) * gap + gap };
 }

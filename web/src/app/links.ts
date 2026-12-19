@@ -1,7 +1,7 @@
 import { revealRequest } from './core.ts';
 // Band access, pairing and revocable collection links.
 // Band → Leden shows people asking to join and makes invites; Band →
-// Bandinstellingen lists the active links; Ik → Account pairs your own devices.
+// Band → Leden lists the active links; Ik → Instellingen → Apparaten pairs your own devices.
 import { $, api, app, arm, copy, esc, on, toast, onCtx, tier, TIER_NAME, TIER_HINT, type Tier } from './core.ts';
 import { pairCode, grouped } from './login.ts';
 import { refusedText } from './badges.ts';

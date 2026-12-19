@@ -12,6 +12,7 @@
 
 import { sameHead, type Section, type Song } from './parse.ts';
 import { spread, unfill } from './anchor.ts';
+import type { Token } from './chord.ts';
 
 export const ROWS = { header: 1.15, pair: 2, line: 1, blank: 0.5, gap: 0.7 };
 
@@ -55,10 +56,25 @@ export function noteRows(len: number, font: number, colW: number, charWidth: num
   return Math.max(1, Math.ceil(((len + 3) * charWidth * font * 0.95) / Math.max(colW, 1)));
 }
 
-function lineChars(l: Section['lines'][number]): number {
+/**
+ * A chord name with room for drawing it k times the text size: trailing
+ * spaces the spread keeps free, so a bigger chord never runs into the next.
+ * The renderer draws the name in a box of the widened length.
+ */
+export function roomy(show: (t: Token) => string, k = 1): (t: Token) => string {
+  if (k <= 1) return show;
+  return t => { const s = show(t); return t.chord ? s + ' '.repeat(Math.ceil(s.length * (k - 1) - 1e-9)) : s };
+}
+/** Spread width including the room after the last chord. */
+export function spreadWidth(chords: string, lyric: string, show: (t: Token) => string = t => t.text, k = 1): number {
+  const sp = spread(chords, lyric, roomy(show, k));
+  return Math.max(sp.width, ...sp.chords.map(c => c.col + c.text.length));
+}
+
+function lineChars(l: Section['lines'][number], k: number): number {
   switch (l.kind) {
-    case 'pair': return spread(l.chords, l.lyric).width; // as rendered: chords never overlap
-    case 'chords': return l.chords.length;
+    case 'pair': return spreadWidth(l.chords, l.lyric, undefined, k); // as rendered: chords never overlap
+    case 'chords': return k === 1 ? l.chords.length : spreadWidth(l.chords, '', undefined, k);
     case 'lyric': return l.lyric.length;
     case 'label': case 'tab': return l.text.length;
     case 'note': return 0; // wraps
@@ -66,11 +82,12 @@ function lineChars(l: Section['lines'][number]): number {
   }
 }
 
-function lineRows(l: Section['lines'][number]): number {
-  return l.kind === 'pair' ? ROWS.pair : l.kind === 'blank' ? ROWS.blank : ROWS.line;
+/** Rows of a line; a chord row is k rows high when chords are drawn k times the text size. */
+function lineRows(l: Section['lines'][number], k: number): number {
+  return l.kind === 'pair' ? ROWS.pair - 1 + k : l.kind === 'chords' ? k : l.kind === 'blank' ? ROWS.blank : ROWS.line;
 }
 
-function measure(section: Section, lines: Section['lines'], part: number, keys?: Map<Section['lines'][number], string>): Block {
+function measure(section: Section, lines: Section['lines'], part: number, keys?: Map<Section['lines'][number], string>, k = 1): Block {
   const header = section.name ? (part ? `${section.name} (vervolg)` : section.name) : '';
   return {
     section: part ? { ...section, name: header, lines } : sameHead(section, { ...section, name: header, lines }),
@@ -79,17 +96,17 @@ function measure(section: Section, lines: Section['lines'], part: number, keys?:
     name: section.name,
     keys: keys ? lines.map(l => keys.get(l) ?? '') : lineKeys(lines),
     notes: lines.flatMap(l => (l.kind === 'note' ? [l.text.length] : [])),
-    rows: (header ? ROWS.header : 0) + lines.reduce((a, l) => a + lineRows(l), 0),
-    chars: Math.max(header.length, ...lines.map(lineChars), 1),
+    rows: (header ? ROWS.header : 0) + lines.reduce((a, l) => a + lineRows(l, k), 0),
+    chars: Math.max(header.length, ...lines.map(l => lineChars(l, k)), 1),
   };
 }
 
-export function blocks(sections: Section[], splitStanzas = false): Block[] {
+export function blocks(sections: Section[], splitStanzas = false, chordScale = 1): Block[] {
   const out: Block[] = [], plays = new Map<Section, number>();
   for (const [seq, s] of sections.entries()) {
     const n0 = out.length;
-    if (splitStanzas) splitInto(out, s);
-    else out.push(measure(s, s.lines, 0));
+    if (splitStanzas) splitInto(out, s, chordScale);
+    else out.push(measure(s, s.lines, 0, undefined, chordScale));
     for (let i = n0; i < out.length; i++) out[i].seq = seq;
     const k = plays.get(s) ?? 0, at = k ? s.reps?.[k - 1] : s.at;
     plays.set(s, k + 1);
@@ -103,14 +120,14 @@ export function blocks(sections: Section[], splitStanzas = false): Block[] {
   return out;
 }
 /** A section as stanza blocks (split at blank lines). */
-function splitInto(out: Block[], s: Section) {
+function splitInto(out: Block[], s: Section, k: number) {
   const ks = lineKeys(s.lines), keys = new Map(s.lines.map((l, i) => [l, ks[i]] as const));
   let cur: Section['lines'] = [], part = 0;
   for (const l of s.lines) {
-    if (l.kind === 'blank') { if (cur.length) out.push(measure(s, cur, part++, keys)); cur = []; continue }
+    if (l.kind === 'blank') { if (cur.length) out.push(measure(s, cur, part++, keys, k)); cur = []; continue }
     cur.push(l);
   }
-  if (cur.length || !part) out.push(measure(s, cur, part, keys));
+  if (cur.length || !part) out.push(measure(s, cur, part, keys, k));
 }
 
 /** Fixed extra height inside a block (e.g. a grip strip), in frame units, for a column width. */
@@ -134,6 +151,8 @@ export interface FitOptions {
   charWidth: number; // advance of one monospace char, in em (≈0.6)
   lineHeight: number; // row height, in em
   maxPages?: number; // soft cap: reported via `over`, never violated by splitting mid-stanza
+  fill?: boolean; // use up to maxPages when that makes the text larger (a song's own page count)
+  chordScale?: number; // chord names k times the text size (a song's own layout); 1 = same
 }
 
 export const PRINT: FitOptions = { minFont: 7, readable: 10, maxPages: 2, maxFont: 16, step: 0.25, columns: [1, 2], charWidth: 0.6, lineHeight: 1.2 };
@@ -184,7 +203,7 @@ const pagesOf = (p: Placed[]) => (p.length ? p[p.length - 1].page + 1 : 1);
 
 export function fit(sections: Section[], frame: Frame, o: FitOptions = PRINT, extra?: Extra): Fit {
   for (const split of [false, true]) {
-    const bs = blocks(sections, split);
+    const bs = blocks(sections, split, o.chordScale ?? 1);
     const fewest = (font: number) => {
       let b = Infinity;
       for (const n of o.columns) {
@@ -197,6 +216,8 @@ export function fit(sections: Section[], frame: Frame, o: FitOptions = PRINT, ex
     let best = fewest(Math.max(o.readable, o.minFont));
     if (!Number.isFinite(best) || (o.maxPages !== undefined && best > o.maxPages)) best = Math.min(best, fewest(o.minFont));
     if (!Number.isFinite(best)) continue;
+    // A song's own page count: fill those pages, as large as they allow.
+    if (o.fill && o.maxPages !== undefined && best < o.maxPages) best = o.maxPages;
     // Largest font that keeps that page count, per column count.
     let pick: Fit | null = null;
     for (const n of o.columns) {
@@ -212,7 +233,7 @@ export function fit(sections: Section[], frame: Frame, o: FitOptions = PRINT, ex
     if (pick) { pick.over = o.maxPages !== undefined && pick.pages > o.maxPages; return pick }
   }
   // Even stanzas don't fit (absurdly long lines): one column at min font, let it overflow.
-  const bs = blocks(sections, true);
+  const bs = blocks(sections, true, o.chordScale ?? 1);
   return { font: o.minFont, columns: 1, pages: bs.length, split: true, over: true,
     placed: bs.map((_, i) => ({ block: i, page: i, col: 0, y: 0 })), blocks: bs };
 }

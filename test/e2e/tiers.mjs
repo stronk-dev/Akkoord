@@ -13,7 +13,10 @@ const SONG = 'Title: Nachtvlucht\nKey: C\n\n[Couplet]\nC        G\nvlinderkoorts
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
 const day = n => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
 const path = `return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
-const tierOf = async p => (await call(p, 'GET', '/api/me')).j?.tier;
+// A tier change reloads that member's open page (tiers.ts): a read in that
+// moment loses its page, so it is asked again.
+const steady = async f => { for (let i = 0; ; i++) { try { return await f() } catch (e) { if (i > 20 || !/navigated|closed|context/i.test(e.message)) throw e; await sleep(300) } } };
+const tierOf = p => steady(async () => (await call(p, 'GET', '/api/me')).j?.tier);
 // Every /api response the page reads, recorded before the app starts.
 const SPY = `(()=>{const f=window.fetch;window.__net=[];window.fetch=async(...a)=>{const r=await f(...a);try{const u=String(a[0]&&a[0].url||a[0]);if(u.includes('/api/'))r.clone().text().then(t=>window.__net.push([u,r.status,t])).catch(()=>{})}catch{}return r}})()`;
 const leak = p => p.ev(`const w=${JSON.stringify(SECRET)};const hit=s=>w.find(x=>String(s).toLowerCase().includes(x));
@@ -54,7 +57,8 @@ try {
   // The band's material, with lyric words that must never reach aanhang.
   const song = (await call(A, 'POST', '/api/songs', { body: SONG })).j;
   const sl = (await call(A, 'POST', '/api/setlists', { name: 'Zomertour', items: [{ song: song.id, note: 'vlinderkoorts intro' }] })).j;
-  await call(A, 'POST', '/api/planner/events', { day: day(10), part: 'avond', kind: 'optreden', place: 'Paradiso', note: 'maanlichtdans als toegift', setlist: sl.id });
+  const gig = (await call(A, 'POST', '/api/planner/events', { day: day(10), part: 'avond', kind: 'optreden', place: 'Paradiso', note: 'maanlichtdans als toegift', setlist: sl.id,
+    details: { soundcheck: '18:30', address: 'Weteringschans 6' } })).j;
   await call(A, 'POST', '/api/planner/events', { day: day(8), part: 'avond', kind: 'repetitie', place: 'Oefenhok', note: 'zilverspoor oefenen' });
   const chans = (await call(A, 'GET', '/api/convs?kind=channel')).j;
   const alg = chans.find(c => c.title === 'Algemeen'), aan = chans.find(c => c.title === 'Aanhang');
@@ -103,8 +107,10 @@ try {
   await G.go('/opnames');
   check(await G.until(`return document.getElementById('vRec').classList.contains('active')&&!!document.querySelector('#vRec .rl-top')`), 'aanhang: Opnames opens');
   check(await G.ev(`const b=document.getElementById('rNew');return !b||getComputedStyle(b).display==='none'`), 'aanhang: no "Opname toevoegen"');
+  await G.go('/ik/profiel');
+  check(await G.until(`return document.getElementById('vIk').classList.contains('active')&&document.getElementById('prName')?.offsetWidth>0&&!document.querySelector('#ikProfile [data-row=jij-roles],#prRoles')`), 'aanhang: Jij in {band} without roles');
   await G.go('/ik');
-  check(await G.until(`return document.getElementById('vIk').classList.contains('active')&&getComputedStyle(document.querySelector('#ikProfile .fullonly')).display==='none'`), 'aanhang: Ik without roles');
+  check(await G.until(`const b=[...document.querySelectorAll('#ovBands .ovband')];return b.length===1&&/aanhang/.test(b[0].textContent)&&/Aanhang van/.test(document.querySelector('#ikOverview .tkctx').textContent)`), 'aanhang: Ik → Overzicht names the band as aanhang');
   // Search (⌘K) by a lyric word finds nothing of the songs.
   check((await forbidden(G)).length === 0, 'aanhang: the app asks for nothing it may not have', await forbidden(G));
   const sr = await call(G, 'GET', '/api/search?q=vlinder');
@@ -120,10 +126,10 @@ try {
   await invite(A, A, B, 'lid', 'Bas');
   check(await tierOf(B) === 'lid', 'invite lid in a one-lid band: in at once');
 
-  // ---- the setting: Bandinstellingen → Nieuwe leden en invallers ----
+  // ---- the setting: Band → Instellingen → Toegang → Nieuwe leden en invallers ----
   await A.send('Page.bringToFront');
   await A.size(1440, 900);
-  await A.go('/band/instellingen');
+  await A.go('/band/instellingen#nieuweLeden');
   const set0 = await A.until(`const f=document.getElementById('secondLid');return f&&{off:f.querySelector('input[value="0"]').checked,text:f.textContent}`);
   check(set0 && set0.off && set0.text.includes('Wie uitnodigt, beslist') && set0.text.includes('overgenomen account'), 'setting: default is "Wie uitnodigt, beslist", each choice explained', set0);
   await A.ev(`document.getElementById('nieuweLeden').scrollIntoView()`);
@@ -166,6 +172,39 @@ try {
   await V.go('/liedjes/' + song.id);
   check(await V.until(`return document.getElementById('vSongs').textContent.includes('vlinderkoorts')`), 'invaller: reads the lyrics');
   check(!(await railShown(V)).includes('agenda'), 'invaller: the full rail (planner, not Agenda)');
+
+  // ---- the invaller's gig sheet (U49): the gig pack first, her leerlijst, no band management ----
+  const veraId = (await call(V, 'GET', '/api/me')).j.id;
+  check((await call(A, 'POST', '/api/leerlijsten', { member: veraId, song: song.id })).status === 204, 'gig sheet: the lid puts the set\'s song on Vera\'s leerlijst');
+  const gigUrl = `/planner/${gig.day.slice(0, 7)}?event=${gig.id}`;
+  const sheet = `const c=document.querySelector('.plev[data-ev="${gig.id}"]');if(!c||!c.querySelector('.pltimes'))return false;
+    const at=s=>{const e=c.querySelector(s);return e?[...c.querySelectorAll('*')].indexOf(e):-1};const t=c.textContent;
+    return {moves:!!c.querySelector('.plmoves'),edit:!!c.querySelector('[data-a=edit]'),del:!!c.querySelector('[data-a=del]'),inval:!!c.querySelector('[data-inval]'),vis:!!c.querySelector('[data-scene]'),
+      session:!!c.querySelector('[data-session]'),learn:c.querySelector('a.pllearn')?.textContent.trim()||'',href:c.querySelector('a.pllearn')?.getAttribute('href')||'',
+      first:at('.pltimes')>=0&&at('.pltimes')<at('.plactions')&&at('a[href^="/setlijsten/"]')<at('.plactions')&&at('a.pllearn')<at('.plactions'),soundcheck:t.includes('Soundcheck 18:30')&&t.includes('Weteringschans 6')}`;
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await V.size(w, h);
+    await V.go(gigUrl);
+    const v = await V.until(sheet, 15000);
+    check(v && !v.moves && !v.edit && !v.del && !v.inval && !v.vis && v.session, `gig sheet ${w}: on the band's gig an invaller sees no Schrappen, Terug naar optie, Bewerken, Verwijderen, Zichtbaarheid or Invaller zoeken`, v);
+    check(v && v.learn.includes('Leren voor dit optreden · 1 te gaan') && v.href === '/oefenen', `gig sheet ${w}: Leren voor dit optreden · 1 te gaan, to Mijn leerlijst`, v);
+    check(v && v.first && v.soundcheck, `gig sheet ${w}: times, address, setlist and leerlijst before the actions`, v);
+  }
+  await V.click(`.plev[data-ev="${gig.id}"] a.pllearn`);
+  check(await V.until(`${path}==='/oefenen'&&document.getElementById('prLearn')?.textContent.includes('Mijn leerlijst · 1 te gaan')`, 10000), 'gig sheet: the link opens Mijn leerlijst on Oefenen');
+  check((await call(V, 'PUT', `/api/planner/events/${gig.id}/state`, { state: 'geschrapt', rev: gig.rev })).status === 403, 'gig sheet: the server refuses Schrappen to an invaller');
+  check((await call(V, 'DELETE', `/api/planner/events/${gig.id}`)).status === 403, 'gig sheet: the server refuses Verwijderen to an invaller');
+  check((await call(V, 'PUT', `/api/scene/events/${gig.id}`, { visibility: 'aanhang', rev: gig.rev })).status === 403, 'gig sheet: the server refuses Zichtbaarheid to an invaller');
+  // A rehearsal Vera proposes herself is hers to edit, move and delete (not to share).
+  const own = (await call(V, 'POST', '/api/planner/events', { day: day(12), part: 'avond', kind: 'repetitie', state: 'voorstel', place: 'Oefenhok' })).j;
+  await V.go(`/planner/${own.day.slice(0, 7)}?event=${own.id}`);
+  const o = await V.until(`const c=document.querySelector('.plev[data-ev="${own.id}"]');return c&&{moves:!!c.querySelector('.plmoves [data-to=optie]'),edit:!!c.querySelector('[data-a=edit]'),del:!!c.querySelector('[data-a=del]'),vis:!!c.querySelector('[data-scene]')}`, 15000);
+  check(o && o.moves && o.edit && o.del && !o.vis, 'gig sheet: on her own proposal Vera has Optie nemen, Bewerken and Verwijderen, not Zichtbaarheid', o);
+  check((await call(V, 'PUT', `/api/planner/events/${own.id}/state`, { state: 'optie', rev: own.rev })).status === 200, 'gig sheet: the server lets Vera move her own proposal');
+  await A.send('Page.bringToFront');
+  await A.go(gigUrl);
+  const a = await A.until(`const c=document.querySelector('.plev[data-ev="${gig.id}"]');return c&&{moves:!!c.querySelector('.plmoves [data-to=geschrapt]'),edit:!!c.querySelector('[data-a=edit]'),del:!!c.querySelector('[data-a=del]'),learn:!!c.querySelector('a.pllearn')}`, 15000);
+  check(a && a.moves && a.edit && a.del && !a.learn, 'gig sheet: the lid keeps Schrappen, Bewerken and Verwijderen (no leerlijst of her own)', a);
 
   // ---- invite a lid, rejected by the second lid ----
   await invite(A, A, W, 'lid', 'Wim').catch(() => {});
@@ -221,7 +260,7 @@ try {
 
   // ---- switching the setting off needs the other lid ----
   await A.size(1440, 900);
-  await A.go('/band/instellingen');
+  await A.go('/band/instellingen#nieuweLeden');
   await A.until(`return !!document.querySelector('#secondLid input[value="0"]')`);
   await A.ev(`document.querySelector('#secondLid input[value="0"]').click()`);
   check(await A.until(`return document.getElementById('toast').textContent.includes('Zodra een ander lid')`), 'setting off: asks the other lid');
@@ -232,9 +271,9 @@ try {
   await B.click('#noticeBtn');
   check(await B.until(`return document.getElementById('inspB').textContent.includes('één lid weer genoeg')`), 'setting off: a notice in the other lid\'s bell', await B.ev(`return document.getElementById('inspB').textContent.slice(0,600)`));
   await B.ev(`[...document.querySelectorAll('#inspB [data-n]')].find(b=>b.textContent.includes('één lid weer genoeg')).click()`);
-  check(await B.until(`${path}==='/band/instellingen'&&!!document.querySelector('#oneLidReq [data-tapprove]')`), 'setting off: the notice opens Bandinstellingen with Goedkeuren');
+  check(await B.until(`${path}==='/band/instellingen'&&!!document.querySelector('#oneLidReq [data-tapprove]')`), 'setting off: the notice opens Band → Instellingen → Toegang with Goedkeuren');
   await B.size(390, 844);
-  await B.go('/band/instellingen');
+  await B.go('/band/instellingen#nieuweLeden');
   await B.until(`return !!document.querySelector('#oneLidReq [data-tapprove]')`);
   await B.ev(`document.getElementById('nieuweLeden').scrollIntoView()`);
   const fit = await B.ev(`const f=document.getElementById('secondLid');return f.getBoundingClientRect().right<=innerWidth+1&&document.scrollingElement.scrollWidth<=innerWidth+1`);
@@ -243,7 +282,7 @@ try {
   check(await B.until(`const x=document.querySelector('#oneLidReq [data-pending-tiers]');return x?.textContent.includes('Jolien · nieuw als invaller')&&x.textContent.includes('Groupie · van invaller naar lid')&&x.getBoundingClientRect().right<=innerWidth+1`),'decision names both pending changes on mobile');
   await B.click('#oneLidReq [data-tapprove]');
   check(await B.until(`return document.getElementById('toast').textContent.includes('wie uitnodigt, beslist weer')`), 'setting off: the other lid approves');
-  check(await B.until(`return document.getElementById('oneLidReq').hidden&&document.querySelector('#secondLid input[value="0"]').checked`), 'setting off: Bandinstellingen shows one lid deciding');
+  check(await B.until(`return document.getElementById('oneLidReq').hidden&&document.querySelector('#secondLid input[value="0"]').checked`), 'setting off: Toegang shows one lid deciding');
   check((await call(A, 'GET', '/api/band')).j?.second_lid === false, 'setting off: off for the band');
   check(await tierOf(J)==='invaller' && await tierOf(G)==='lid','one decision admits the joiner and promotes the existing player');
   await B.go('/band/leden');
@@ -265,7 +304,7 @@ try {
   await V.go('/agenda');
   const phone = await V.until(`const r=[...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>getComputedStyle(a).display!=='none');const rail=document.querySelector('nav.rail').getBoundingClientRect();
     return document.querySelector('#gigsNext .gig')&&{n:r.length,fit:r.every(a=>{const b=a.getBoundingClientRect();return b.left>=rail.left-1&&b.right<=rail.right+1&&b.width>40}),more:getComputedStyle(document.getElementById('railMore')).display,wide:document.scrollingElement.scrollWidth<=innerWidth+1}`);
-  check(phone && phone.n === 6 && phone.fit && phone.more === 'none' && phone.wide, 'phone: aanhang rail of six (Vandaag first, with Scene), Agenda fits', phone);
+  check(phone && phone.n === 4 && phone.fit && phone.more !== 'none' && phone.wide, 'phone: aanhang bar of four and Meer (Scene and Ik under Meer), Agenda fits', phone);
   await A.size(390, 844);
   await A.go('/band/leden');
   const leden = await A.until(`const s=[...document.querySelectorAll('#bLeden [data-tier-of]')];return s.length>=3&&{fit:s.every(x=>x.getBoundingClientRect().right<=innerWidth+1),wide:document.scrollingElement.scrollWidth<=innerWidth+1,radios:document.querySelectorAll('input[name=invTier]').length}`);

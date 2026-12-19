@@ -101,7 +101,7 @@ function draw(box: HTMLElement, v: NeedsView) {
     ${edit ? `<div class="row ndActions"><button type="button" class="sm" data-nd="extra">${icon('plus')} Extra</button>
       ${v.lines.length ? `<button type="button" class="sm pri" data-nd="copy">${icon('copy')} Lijst voor de ruimte kopiëren</button>` : ''}</div>
       <div class="ndAsk" role="status" hidden>Gekopieerd. Gevraagd aan de ruimte? <button type="button" class="sm" data-nd="asked">Ja, gevraagd</button></div>` :
-      '<p class="small">Wat je zelf meeneemt, zet je bij <a href="/ik#prBrings">Mijn profiel</a>.</p>'}
+      '<p class="small">Wat je zelf meeneemt, zet je bij <a href="/ik/profiel#prBrings">Mijn profiel</a>.</p>'}
     ${v.asked ? `<p class="small ndAsked">Gevraagd op ${esc(asked)} door ${esc(v.asked.name)}.</p>` : ''}
     ${v.lines.length ? `<details class="ndPreview"><summary>Voorbeeld van de tekst</summary><pre class="ndText">${esc(text)}</pre></details>` : ''}`;
 }

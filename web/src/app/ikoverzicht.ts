@@ -1,0 +1,151 @@
+// Ik → Overzicht (/ik, UX §4ad): you as a person. Your bands and roles, your
+// own figures (Wie betaalde wat, storage, the Muzikantkaart), the state of
+// your account and one line to Vandaag with its count. No task list: what
+// waits for you lives on the start page. The figures come from
+// GET /api/me/overzicht (internal/server/overzicht.go); the sentences are
+// written here, in the interface language. Opening it marks nothing read.
+import { api, app, band, esc, nav } from './core.ts';
+import { t, tn } from './i18n.ts';
+import { icon } from './icons.ts';
+import { avatar } from './avatar.ts';
+import { euro } from './potmoney.ts';
+import { bytes } from './units.ts';
+import { notifySummary } from './notify.ts';
+import { switchTo, joinWithCode } from './bands.ts';
+import { crewInbox } from './crew.ts';
+import { kop, tiles, style, bindList, type Tile, type Kind } from './tiles.ts';
+
+export interface OvBand { slug: string; name: string; tier: string; logo?: number; roles: string[]; unread: number; until?: string; after?: string }
+export interface Overzicht {
+  bands: OvBand[];
+  money?: { total: number; owed_by: string[]; owe_to: string[]; check: number };
+  storage?: { bytes: number; private: number };
+  card?: { on: boolean; instruments: string[]; region?: string; invallerlijst?: boolean };
+  account: { recovery: boolean; password: boolean; passkeys: number; mail?: '' | 'none' | 'unconfirmed' | 'confirmed'; devices: number; missing: number };
+  todo_count: number;
+}
+
+const short = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short' });
+/** "t/m 30 dec, daarna aanhang": an invaller's last day and what follows. */
+export const untilLine = (b: Pick<OvBand, 'until' | 'after'>) => b.until
+  ? t('ov.until', { day: short.format(new Date(b.until + 'T12:00')).replace('.', ''), after: t(b.after === 'oud-lid' ? 'ov.afterOud' : 'ov.afterAanhang') }) : '';
+const names = (ns: string[]) => ns.length <= 2 ? ns.join(` ${t('ov.and')} `) : `${ns.slice(0, 2).join(', ')} +${ns.length - 2}`;
+
+/** The Kop's line: who you are in each band ("Bas in De Wolven · Invaller in Koperkapel t/m 30 dec, daarna aanhang"). */
+export function contextLine(bands: OvBand[]): string {
+  if (!bands.length) return t('ov.noBand');
+  return bands.map(b => {
+    const roles = b.roles.join(', ');
+    switch (b.tier) {
+      case 'invaller': return [t('ov.ctxInvaller', { band: b.name }), untilLine(b)].filter(Boolean).join(' ');
+      case 'aanhang': return t('ov.ctxAanhang', { band: b.name });
+      case 'wacht': return t('ov.ctxWacht', { band: b.name });
+      default: return roles ? t('ov.ctxRoles', { roles: roles[0].toUpperCase() + roles.slice(1), band: b.name }) : t('ov.ctxLid', { band: b.name });
+    }
+  }).join(' · ');
+}
+
+/** The summary: the account first, then your balance when it is not zero. */
+export function summaryOf(o: Overzicht): { text: string; kind: Kind } {
+  const parts = [o.account.missing ? tn('ov.sumMissing', o.account.missing) : t('ov.sumOk')];
+  const m = o.money;
+  if (m && m.total > 0) parts.push(tn('ov.sumOwed', m.owed_by.length, { amount: euro(m.total) }));
+  if (m && m.total < 0) parts.push(tn('ov.sumOwe', m.owe_to.length, { amount: euro(-m.total) }));
+  return { text: parts.join(' '), kind: o.account.missing ? 'waiting' : 'calm' };
+}
+
+const TIER: Record<string, string> = { lid: 'ov.tierLid', invaller: 'ov.tierInvaller', aanhang: 'ov.tierAanhang', wacht: 'ov.tierWacht' };
+/** The home of a band row: the band page for a player, the start page otherwise. */
+const bandHome = (b: OvBand) => b.tier === 'lid' || b.tier === 'invaller' ? '/band' : '/vandaag';
+
+function bandsTile(o: Overzicht): Tile {
+  const rows = o.bands.map(b => {
+    const bits = [t(TIER[b.tier] ?? 'ov.tierLid'), b.roles.join(', '), untilLine(b), b.unread ? t('ov.unread', { n: b.unread }) : ''].filter(Boolean).join(' · ');
+    return `<a class="tsub ovband" href="/b/${esc(b.slug)}${bandHome(b)}" data-band-link data-switch="${esc(b.slug)}" data-path="${bandHome(b)}"><b>${esc(b.name)}</b> <small>${esc(bits)}</small></a>`;
+  }).join('');
+  return {
+    id: 'ovBands', title: t('ov.bands'), wide: true, accent: true,
+    extra: `${rows}<button type="button" class="tsub ovjoin" data-code>${icon('plus')} ${t('ov.join')}</button>`,
+  };
+}
+
+function moneyTile(m: NonNullable<Overzicht['money']>): Tile {
+  const value = m.total > 0 ? '+ ' + euro(m.total) : m.total < 0 ? '− ' + euro(-m.total) : euro(0);
+  return {
+    id: 'ovMoney', title: t('ov.money'), value, href: '/ik/wiebetaaldwat',
+    lines: [
+      m.total > 0 ? t('ov.from', { names: names(m.owed_by) }) : m.total < 0 ? t('ov.to', { names: names(m.owe_to) }) : t('ov.even'),
+      m.check ? tn('ov.check', m.check) : '',
+    ].filter(Boolean),
+  };
+}
+
+function accountTile(a: Overzicht['account']): Tile {
+  const tick = (ok: boolean, label: string) => `<span class="ovchk${ok ? ' ok' : ''}">${icon(ok ? 'check' : 'warn')} ${esc(label)}</span>`;
+  const href = !a.recovery ? '/ik/instellingen#personal' : !a.password && !a.passkeys ? '/ik/instellingen#signinH' : a.mail === 'unconfirmed' ? '/ik/instellingen#aMail' : '/ik/instellingen#account';
+  const signin = a.passkeys ? t('ov.passkey') : a.password ? t('ov.password') : t('ov.signin');
+  return {
+    id: 'ovAccount', title: t('ov.account'), wide: true, href,
+    value: a.missing ? tn('ov.accMissing', a.missing) : t('ov.accOk'),
+    lines: [[tn('ov.devices', a.devices), t('ov.push', { v: notifySummary().toLowerCase() })].join(' · ')],
+    extra: `<p class="ovchks">${tick(a.recovery, t('ov.recovery'))}${tick(a.password || a.passkeys > 0, signin)}${a.mail ? tick(a.mail === 'confirmed', t(a.mail === 'none' ? 'ov.mailNone' : 'ov.mail')) : ''}</p>`,
+  };
+}
+
+export function tilesOf(o: Overzicht): Tile[] {
+  const out: Tile[] = [bandsTile(o)];
+  if (o.money) out.push(moneyTile(o.money));
+  if (o.storage) out.push({
+    id: 'ovStorage', title: t('ov.storage'), value: bytes(o.storage.bytes), href: '/opnames',
+    lines: [t('ov.storageWhat'), o.storage.private ? t('ov.storagePrivate', { size: bytes(o.storage.private) }) : ''].filter(Boolean),
+  });
+  if (o.card) out.push({
+    id: 'ovCard', title: t('ik.tabCard'), value: t(o.card.on ? 'ov.cardOn' : 'ov.cardOff'), href: '/ik/muzikantkaart',
+    lines: [[o.card.instruments.join(', '), o.card.region ?? ''].filter(Boolean).join(' · '), o.card.invallerlijst ? t('ov.cardInvaller') : ''].filter(Boolean),
+  });
+  out.push(accountTile(o.account));
+  return out;
+}
+
+const CSS = `
+#ikOverview{display:grid;gap:18px;max-width:1080px}
+#ikOverview .ovpic{display:block;border-radius:50%}
+#ikOverview .ovband{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line)}
+#ikOverview .ovband:first-of-type{border-top:0}
+#ikOverview .ovband b{font-weight:700}
+#ikOverview .ovjoin{background:none;border:0;padding:6px 0;color:var(--accent-text);font:inherit;font-size:14px;font-weight:600;cursor:pointer;justify-self:start;display:inline-flex;gap:6px;align-items:center;min-height:40px}
+#ikOverview .ovjoin svg{width:16px;height:16px}
+#ikOverview .ovchks{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0;font-size:14px}
+#ikOverview .ovchk{display:inline-flex;gap:4px;align-items:center;color:var(--accent-text)}
+#ikOverview .ovchk.ok{color:var(--ink)}
+#ikOverview .ovchk svg{width:16px;height:16px}
+#ikOverview .ovwait{margin:0;font-size:16px}
+#ikOverview .ovwait a{font-weight:600}
+`;
+let styled = false;
+let render = 0;
+
+/** Draw Ik → Overzicht into root. */
+export async function showOverview(root: HTMLElement) {
+  style();
+  if (!styled) { styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
+  const me = app.me;
+  if (!me) return;
+  crewInbox(); // /ik#crew=… and /ik?crew=… open the crew board, as before
+  const turn = ++render;
+  const pic = `<a class="ovpic" href="/ik/profiel" aria-label="${esc(t('ov.editProfile'))}" data-tip="${esc(t('ov.editProfile'))}">${avatar(me, 64)}</a>`;
+  if (!root.querySelector('.tkop')) root.innerHTML = kop({ pic, title: me.name, context: '', summary: t('common.loading') });
+  const r = await api<Overzicht>('GET', '/api/me/overzicht', undefined, true);
+  if (turn !== render || me.id !== app.me?.id || root.hidden) return;
+  if (!r.ok) { root.innerHTML = kop({ pic, title: me.name, summary: t('ov.unavailable') }); return }
+  const o = r.j, sum = summaryOf(o);
+  const wait = `<p class="ovwait" id="ovWait"><a href="/vandaag">${o.todo_count ? tn('ov.waits', o.todo_count) : t('ov.waitsNone')} · ${t('ov.toToday')} ›</a></p>`;
+  root.innerHTML = kop({ pic, title: me.name, context: contextLine(o.bands), summary: sum.text, kind: sum.kind }) + tiles(tilesOf(o)) + wait;
+  bindList(root);
+  root.querySelector<HTMLButtonElement>('[data-code]')?.addEventListener('click', () => void joinWithCode());
+  root.querySelectorAll<HTMLAnchorElement>('a[data-switch]').forEach(a => a.onclick = e => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    if (a.dataset.switch === band()) nav(a.dataset.path!); else switchTo(a.dataset.switch!, a.dataset.path!);
+  });
+}

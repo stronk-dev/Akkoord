@@ -28,6 +28,7 @@ import (
 //	PUT    /api/leerlijst/items/{song} {done}    tick off (private)
 //	PUT    /api/leerlijst/share {on}             let the band see "klaar voor de gig: N van M"
 //	GET    /api/leerlijsten                      the band's lists (counts only when shared)
+//	GET    /api/leerlijsten/liedjes              a lid: {song: [names]} whose list each song is on
 //	POST   /api/leerlijsten {member, predecessor} a lid makes (or remakes) one
 //	DELETE /api/leerlijsten/{member}             a lid
 //	GET    /api/rust                             resting state and votes
@@ -55,6 +56,7 @@ func (s *server) lineupRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/leerlijst/items/{song}", s.auth(s.tickLeerlijst))
 	mux.Handle("PUT /api/leerlijst/share", s.auth(s.shareLeerlijst))
 	mux.Handle("GET /api/leerlijsten", s.auth(s.listLeerlijsten))
+	mux.Handle("GET /api/leerlijsten/liedjes", s.auth(s.learnSongOwners))
 	mux.Handle("POST /api/leerlijsten", s.auth(s.makeLeerlijst))
 	mux.Handle("DELETE /api/leerlijsten/{id}", s.auth(s.deleteLeerlijst))
 	mux.Handle("GET /api/rust", s.auth(s.getRust))
@@ -383,6 +385,15 @@ func (s *server) listLeerlijsten(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, v)
 }
 
+func (s *server) learnSongOwners(w http.ResponseWriter, r *http.Request) {
+	v, err := s.st.LearnSongOwners(r.Context(), member(r).Workspace.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
 func (s *server) makeLeerlijst(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Member      int64  `json:"member"`
@@ -393,13 +404,19 @@ func (s *server) makeLeerlijst(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Song != nil {
-		if err := s.st.AssignLearnSong(r.Context(), member(r), req.Member, *req.Song); err != nil {
+		added, err := s.st.AssignLearnSong(r.Context(), member(r), req.Member, *req.Song)
+		if err != nil {
 			if errors.Is(err, store.ErrNotFound) {
 				writeErr(w, 404, "unknown song or member")
 			} else {
 				serverErr(w, err)
 			}
 			return
+		}
+		if added { // the member's bell (and push or mail), named for the list's gig
+			if l, err := s.st.LearnListOf(r.Context(), member(r).Workspace.ID, req.Member); err == nil {
+				s.pingNotices(r, s.st.NotifyLearn(r.Context(), member(r), req.Member, 1, false, l.Event, l.EventDay))
+			}
 		}
 		s.lineupChanged(r)
 		w.WriteHeader(http.StatusNoContent)
@@ -420,6 +437,7 @@ func (s *server) makeLeerlijst(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	s.pingNotices(r, s.st.NotifyLearn(r.Context(), member(r), req.Member, l.Total, true, l.Event, l.EventDay))
 	s.lineupChanged(r)
 	l.Items = nil // the newcomer's own; the lid sees the outline
 	if !l.Share {

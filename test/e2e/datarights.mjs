@@ -88,8 +88,8 @@ try {
   check(members.j?.length === 1 && members.j[0].name === 'Bas', 'Bas: Anna is no longer a member', members.j);
 
   // ---- Band → Exporteren ----
-  await B.go('/band/instellingen');
-  check(await B.until(`return !!document.getElementById('bExport')`), 'Band → Bandinstellingen: Exporteren (lid)');
+  await B.go('/band/instellingen#gegevens');
+  check(await B.until(`return !!document.getElementById('bExport')`), 'Band → Instellingen → Je gegevens: Exporteren (lid)');
   const band = await download(B, '#bExport');
   check(band?.status === 200 && band.pk && /akkoord-[a-z0-9-]+-\d{4}-\d\d-\d\d\.zip/.test(band.disp) && band.text.includes('index.json') && band.text.includes('README.txt') && /versies\/\d+\.txt/.test(band.text),
     'the band export downloads: index.json, README.txt and every version', band && { ...band, text: undefined });

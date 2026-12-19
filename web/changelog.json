@@ -1,5 +1,74 @@
 [
   {
+    "id": "2026-12-18-dichterbij",
+    "date": "2026-12-18",
+    "title": "Stemmen, status en avond aanvragen dichterbij",
+    "items": [
+      "Stemmen staat nu bovenaan in Oefenen, niet meer diep in Instellingen.",
+      "Op je telefoon zie je de status van een liedje (zoals Oefenen of Klaar) meteen bovenaan, en verander je hem met één tik.",
+      "Wie een avond met live muziek wil, vindt Avond aanvragen op de uitagenda en op de openbare pagina van een band die boekbaar is."
+    ]
+  },
+  {
+    "id": "2026-12-18-ik-overzicht",
+    "date": "2026-12-18",
+    "title": "Ik: eerst een overzicht van jou",
+    "items": [
+      "Ik opent nu op Overzicht: je bands en wat je daarin speelt, wat je nog krijgt of moet betalen in Wie betaalde wat, je eigen opslag, je Muzikantkaart en of je account in orde is. Onderaan staat hoeveel dingen er op Vandaag op je wachten.",
+      "Val je in, dan zie je bij je band tot wanneer: bijvoorbeeld t/m 30 dec, daarna aanhang. Dat staat ook bovenaan Vandaag.",
+      "Je naam, foto, rollen en wat je zelf meeneemt pas je aan bij Ik → Instellingen → Jij in je band. Tik op je foto in het overzicht om er te komen."
+    ]
+  },
+  {
+    "id": "2026-12-18-band-indeling",
+    "date": "2026-12-18",
+    "title": "Band opnieuw ingedeeld: Bandpagina, Leden en Instellingen",
+    "items": [
+      "Nieuw tabblad Bandpagina: alles wat anderen van jullie zien op één plek. Bovenaan staat of de pagina openbaar is, met Bekijken en Link kopiëren. Daaronder het Kanaal van de band, met Bericht plaatsen, en jullie Uitgaven; dan Over de band (logo en stukje), Op de bandpagina en Gevonden worden: de bandgids, repertoire-overlap en Boekbaar.",
+      "Leden begint met Wacht op jullie: aanvragen, goedkeuringen, vertrek en In memoriam, alleen als er iets wacht. Daarna de leden, dan Uitnodigen en zoeken met de actieve links (die stonden eerst bij Bandinstellingen) en daarna de afspraken en de leerlijst. Knoppen bovenaan springen naar elk deel.",
+      "Instellingen van de band werkt zoals Ik → Instellingen: vijf groepen (Band, Toegang, Plan en gebruik, Je gegevens en Ingrijpend), elke instelling op één regel met Wijzigen. Rusten en opheffen staan onderaan onder Ingrijpend."
+    ]
+  },
+  {
+    "id": "2026-12-18-leren",
+    "date": "2026-12-18",
+    "title": "Leren voor het optreden: een melding, en afvinken waar je oefent",
+    "items": [
+      "Zet een lid liedjes op je leerlijst, dan krijg je een melding: wie, hoeveel liedjes en voor welk optreden. Op je telefoon of per e-mail als je dat aan hebt staan bij Vragen aan jou.",
+      "Leren voor (de datum van het optreden) staat bovenaan Vandaag en bovenaan Oefenen, met een vinkje per liedje. Afvinken kan daar meteen.",
+      "Leden zien op de setlijst en bij het liedje op wiens leerlijst het staat, en zetten het er vanaf de setlijst op."
+    ]
+  },
+  {
+    "id": "2026-12-18-optreden-invaller",
+    "date": "2026-12-18",
+    "title": "Een optreden in de planner: eerst wat je nodig hebt",
+    "items": [
+      "Open je een optreden of repetitie, dan zie je eerst de tijden, het adres en de setlijst, en wat je nog moet leren: Leren voor dit optreden · 2 te gaan, met een link naar je leerlijst op Oefenen.",
+      "Als invaller zie je alleen wat voor jou is: Sessie openen, Draaiboek, Taken en Overleg. Een afspraak die je zelf voorstelde, pas je zelf aan of haal je weg; de rest, wie het ziet en een invaller zoeken doet een lid van de band."
+    ]
+  },
+  {
+    "id": "2026-12-18-telefoonbalk",
+    "date": "2026-12-18",
+    "title": "Op je telefoon: Overleg onderaan, en nieuwe berichten op Vandaag",
+    "items": [
+      "Onderaan je telefoon staan nu Vandaag, Liedjes, Planner en Overleg, en de rest onder Meer. Speel je als invaller mee, dan staat Oefenen er, met het aantal liedjes dat je nog moet leren; aanhang ziet Vandaag, Overleg, Agenda en Opnames. Op een groot scherm verandert er niets.",
+      "Op Vandaag staat bij Te doen bijvoorbeeld 3 nieuwe berichten in Algemeen. Tik erop en je leest verder bij het eerste nieuwe bericht.",
+      "Open je Overleg, dan zit je meteen in het kanaal met nieuwe berichten, of anders in het kanaal waar je het laatst was. Met de pijl terug zie je alle kanalen."
+    ]
+  },
+  {
+    "id": "2026-12-18-tabraster",
+    "date": "2026-12-18",
+    "title": "Tabs bewerken in een raster",
+    "items": [
+      "Tik in de teksteditor op een tabregel en kies Tab bewerken: elke snaar is een rij, elke maat heeft vaste plekken. Typ een fret, de rest lijnt vanzelf uit.",
+      "Een maat kopiëren, een noot een plek opschuiven, een plek leegmaken en terug: met één tik. Een maat zegt het als hij vol is of over.",
+      "Met Tab in de editor voeg je een nieuwe balk toe in de stemming van het liedje. Op je telefoon met een cijferblok."
+    ]
+  },
+  {
     "id": "2026-12-18-tabbalk",
     "date": "2026-12-18",
     "title": "Tabs als echte notenbalk",
@@ -7,6 +76,16 @@
       "Een tab die je zelf typt (e|--3--|) staat nu als notenbalk op het blad: lijnen voor de snaren, de fretnummers erop, maatstrepen van boven tot onder en tekens voor hammer-on, bend, slide, demping en vibrato.",
       "Het werkt ook zonder snaarnamen of met spaties en lange streepjes, op het podium, bij Meespelen en op papier. Een akkoord erboven staat boven zijn noot.",
       "Op je telefoon breekt een lange balk af bij een maatstreep, dus nooit meer opzij schuiven."
+    ]
+  },
+  {
+    "id": "2026-12-18-opmaak",
+    "date": "2026-12-18",
+    "title": "Elk liedje zijn eigen opmaak",
+    "items": [
+      "Naast het blad staat Opmaak: kies per liedje het aantal pagina's, de grootte van de tekst en van de akkoorden, en de kolommen. Je ziet het meteen; Bewaren geldt voor de hele band.",
+      "Zonder eigen opmaak past het blad zichzelf in, zo groot als het kan. Met 2 pagina's vult een lang liedje die twee pagina's met grotere letters.",
+      "Een setlijst afdrukken gebruikt de opmaak van elk liedje. Je eigen lettergrootte en podiumgrootte in Instellingen blijven daarbovenop."
     ]
   },
   {

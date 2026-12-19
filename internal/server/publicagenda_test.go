@@ -123,11 +123,11 @@ func TestPublicAgenda(t *testing.T) {
 	}
 
 	// Not Openbaar yet: the page is there, the event is not.
-	if code, body := page(""); code != 200 || strings.Contains(body, "De Wolven") || !strings.Contains(body, `id="empty"`) {
+	if code, body := page(""); code != 200 || strings.Contains(body, "De Wolven") || !strings.Contains(body, `id="empty"`) || !strings.Contains(body, `href="/avond?via=uitagenda"`) {
 		t.Fatalf("before Openbaar: %d %s", code, body)
 	}
 
-	// ---- tiers: only lids and invallers of the host band ----
+	// ---- tiers: only lids of the host band (Zichtbaarheid is lidOnly, U49) ----
 	if code := put(joris, jam.ID, jamSettings, map[string]any{"public": true}); code != 403 {
 		t.Fatalf("aanhang ticks Openbaar = %d", code)
 	}
@@ -137,8 +137,11 @@ func TestPublicAgenda(t *testing.T) {
 	if p, _, _ := sceneOf(t, lars, jam.ID); p.Event.Public {
 		t.Fatal("public after refused ticks")
 	}
-	if code := put(ivo, jam.ID, jamSettings, map[string]any{"public": true}); code != 200 {
+	if code := put(ivo, jam.ID, jamSettings, map[string]any{"public": true}); code != 403 {
 		t.Fatalf("invaller ticks Openbaar = %d", code)
+	}
+	if code := put(lars, jam.ID, jamSettings, map[string]any{"public": true}); code != 200 {
+		t.Fatalf("lid ticks Openbaar = %d", code)
 	}
 	var raw json.RawMessage
 	lars.do("GET", "/api/scene/events/"+itoa(jam.ID), nil, &raw)

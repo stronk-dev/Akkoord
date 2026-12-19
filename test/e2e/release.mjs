@@ -4,7 +4,7 @@
 // refused. A bandmate and an aanhang member see it on the band page and on
 // its own page; a musician of another band gets the 404 page until the
 // release goes to the scene; a band the lids blocked and a visitor without an
-// account never see it. Band → Profiel → Uitgaven edits and withdraws it; a
+// account never see it. Band → Bandpagina → Uitgaven edits and withdraws it; a
 // withdrawn release is gone for everyone. Screenshots at 1440 and 390.
 // usage: node test/e2e/release.mjs <baseURL> <invite (new band)> <invite2 (same band, direct)> <invite3 (another band)> <invite4 (a band to block)>
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
@@ -122,9 +122,9 @@ try {
   check(await X.until(`return document.getElementById('relGone')`, 8000), 'another band gets the not-found page');
   check((await X.ev(req('GET', `/api/releases/${rel.id}`))).status === 404, 'and a 404 from the server');
 
-  // ----- Band → Profiel → Uitgaven: to the scene -----
-  await A.go('/band');
-  check(await A.until(`return document.querySelector('#bRelList [data-release="${rel.id}"]')&&!document.getElementById('uitgaven').hidden`, 8000), 'Band → Profiel lists the release');
+  // ----- Band → Bandpagina → Uitgaven: to the scene -----
+  await A.go('/band/bandpagina');
+  check(await A.until(`return document.querySelector('#bRelList [data-release="${rel.id}"]')&&!document.getElementById('uitgaven').hidden`, 8000), 'Band → Bandpagina lists the release');
   await shot(A, 'uitgaven', '#uitgaven');
   await A.click(`#bRelList [data-release="${rel.id}"] [data-rel=edit]`);
   await A.until(`return document.getElementById('relDlg')?.open`);
@@ -150,7 +150,7 @@ try {
   check((await V.ev(`return (await fetch('/p/uitgaveband/r/${rel.id}')).status`)) === 404, 'no public page for it');
 
   // ----- withdraw: gone for everyone -----
-  await A.go('/band');
+  await A.go('/band/bandpagina');
   await A.until(`return document.querySelector('#bRelList [data-release="${rel.id}"] [data-rel=withdraw]')`, 8000);
   await A.click(`#bRelList [data-release="${rel.id}"] [data-rel=withdraw]`);
   await A.click(`#bRelList [data-release="${rel.id}"] [data-rel=withdraw]`);

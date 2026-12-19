@@ -148,6 +148,8 @@ func init() {
 		"credits":  {"credits", "writer", "writers", "composer", "componist", "tekst", "muziek", "auteur", "schrijver"},
 		"status":   {"status", "stand"},
 		"link":     {"link", "links", "url", "youtube", "spotify", "deezer", "luister", "listen"},
+		// The band's sheet layout: known, so it is no free text, but never in scat.
+		"layout": {"opmaak", "layout"},
 		// Provider ids and the lookup switch: band-only, never in scat.
 		"isrc":        {"isrc"},
 		"musicbrainz": {"musicbrainz", "mbid"},

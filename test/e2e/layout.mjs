@@ -187,6 +187,77 @@ try {
   await p.click('#pEditX');
   check(await p.until("return !!document.querySelector('#pages.screen:not(.scroll)')"),'Auto returns to pages when the pane expands');
 
+  // P33. A song's own layout: the long song should print on more pages with
+  // bigger chords, saved for the band as an "Opmaak" revision; a set prints
+  // every song with its own layout; the stage follows the chord size.
+  {
+    // Eight verses of long lines: automatic is one page of small, wrapped text.
+    const verse = n => Array.from({length:4},(_,i)=>'Am          F           C          G\nWe lopen langs de haven en het water is nog stil '+n+i+'\n').join('');
+    const long = { title:'Lange avond', chords:128 }, info = () => p.text('#pInfo');
+    long.id = await post('/api/songs',{body:'Title: Lange avond\nKey: Am\n\n'+Array.from({length:8},(_,i)=>'[Couplet '+(i+1)+']\n'+verse(i)).join('\n')});
+    const set2 = await post('/api/setlists',{name:'Lange set',items:[{song:long.id},{song:charts[0].id}]});
+    await open(long);
+    await p.click('#pLay');
+    check(await p.until("return !!document.getElementById('pLayBar').offsetWidth && /Auto/.test(document.querySelector('[data-lv=pages]').textContent)"),'Opmaak opens a layout bar next to the sheet, automatic at first');
+    // The automatic paper fit first (Bladopties → Papier), then one page more.
+    await p.click('.pctl [data-sv=paper]');
+    const auto = await p.until("const m=/^(\\d+) pagina.*?([\\d.]+)pt/.exec(document.getElementById('pInfo').textContent);return m && {pages:+m[1],font:+m[2]}");
+    await p.click('.pctl [data-sv=screen]');
+    await p.until("return !!document.querySelector('#pages.screen')");
+    await p.click('[data-ly=pages][data-d="1"]');
+    check(await p.until("return !document.querySelector('#pages.screen') && !!document.querySelector('#pages .ak-page')"),'a page count shows the paper');
+    const target = auto.pages+1;
+    const more = await p.until(`const m=/^(\\d+) pagina.*?([\\d.]+)pt/.exec(document.getElementById('pInfo').textContent);return m && +m[2]>${auto.font} && {pages:+m[1],font:+m[2],shown:document.querySelector('[data-lv=pages]').textContent}`);
+    check(more && more.pages<=target && more.shown===String(target), 'one more page makes the text larger', {auto, more, info: await info()});
+    await p.click('[data-ly=chords][data-d="1"]'); await p.click('[data-ly=chords][data-d="1"]');
+    const rows = await p.until(`const pg=document.querySelector('#pages .ak-page.ak-ck');if(!pg)return;
+      const c=pg.querySelector('.ak-cl').getBoundingClientRect().height, l=pg.querySelector('.ak-ly').getBoundingClientRect().height;
+      return {c,l,chords:document.querySelector('[data-lv=chords]').textContent}`);
+    check(rows && rows.c>rows.l*1.15 && rows.chords==='120%','chords 120% get taller chord rows on the live preview',rows);
+    check(await p.ev("return !document.getElementById('pLayBar').querySelector('.lact').hidden && /Nog niet bewaard/.test(pLayNote.textContent)"),'the tried layout says it is not saved yet');
+    await shot('opmaak-1440');
+    await p.click('[data-ly=save]');
+    const saved = await p.until(`const s=await (await fetch('/api/songs/${long.id}')).json();
+      const r=await (await fetch('/api/songs/${long.id}/revisions')).json();
+      return /\\nOpmaak: ${target} pagina's · akkoorden 120%\\n/.test(s.body) && r[0]?.label==='Opmaak' && {rev:r[0].label}`,8000);
+    check(saved,'Bewaren writes the Opmaak line as a revision labelled Opmaak',saved);
+    check(await p.until("return document.getElementById('pLayBar').querySelector('.lact').hidden && /Opmaak van dit liedje/.test(pLayNote.textContent) && pLay.classList.contains('own')"),'after saving the bar shows the song layout');
+    // The stage uses the song's chord size too.
+    await p.click('#sStage');
+    check(await p.until("return !!document.querySelector('#stage:not([hidden]) .ak-page.ak-ck')"),'the stage draws the song with its chord size');
+    await inspect('#stage',long);
+    await p.click('#stageX');
+    await p.until("return document.getElementById('stage').hidden");
+    // A set prints every song with its own layout.
+    await p.go('/setlijsten/'+set2);
+    await p.until("return !!document.querySelector('#lMain [data-a=print]')");
+    await p.ev("window.print=()=>{};document.querySelector('#lMain [data-a=print]').click()");
+    const printed = await p.until(`const pages=[...document.querySelectorAll('#print .ak-page:not(.ak-cover)')];
+      if(!pages.length)return;
+      const t=pages.map(pg=>pg.querySelector('.ak-t')?.textContent||'');
+      return {own:pages.filter(pg=>pg.classList.contains('ak-ck')).length, plain:pages.filter(pg=>!pg.classList.contains('ak-ck')).length, titles:t.filter(Boolean)}`);
+    check(printed && printed.own>=1 && printed.own<=target && printed.plain===1 && printed.titles.join()==='Lange avond,Een trap','the set print keeps each song its own layout',printed);
+    // Automatisch takes the line out again.
+    await open(long);
+    await p.until("return !!document.getElementById('pLay')");
+    if (await p.ev("return pLay.getAttribute('aria-expanded')!=='true'")) await p.click('#pLay');
+    await p.click('[data-ly=auto]');
+    await p.click('[data-ly=save]');
+    check(await p.until(`const s=await (await fetch('/api/songs/${long.id}')).json();return !/Opmaak:/.test(s.body)`,8000),'Automatisch removes the layout line');
+    // The phone: the bar wraps within the screen.
+    await resize(390,844);
+    await open(long);
+    if (await p.ev("return pLay.getAttribute('aria-expanded')!=='true'")) await p.click('#pLay');
+    const phone = await p.until(`const b=document.getElementById('pLayBar'), r=b.getBoundingClientRect();
+      return r.width>0 && {fits:r.right<=innerWidth+1 && r.left>=-1 && b.scrollWidth<=b.clientWidth+1,
+        small:[...b.querySelectorAll('button')].filter(x=>x.offsetWidth && x.getBoundingClientRect().height<31).length}`);
+    check(phone?.fits && phone.small===0,'the layout bar fits a phone with full-size buttons',phone);
+    await shot('opmaak-390');
+    await p.click('#pLay');
+    await p.click('.pctl [data-sv=screen]');
+    await resize(...sizes[0]);
+  }
+
   await p.go('/setlijsten/'+set);
   await p.until("return !!document.querySelector('#lMain [data-a=playall]')");
   await p.click('#lMain [data-a=playall]');

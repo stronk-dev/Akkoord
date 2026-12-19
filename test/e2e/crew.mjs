@@ -67,7 +67,7 @@ try {
   check(await g.ev(`return (await (await fetch('/api/bands')).json()).length===1 && !JSON.stringify(localStorage).includes('Daan bij de bar')`),'no new membership or browser storage');
   await g.ev("window.dispatchEvent(new Event('offline'))");
   check(await g.ev("return !document.querySelector('#crewDialog')"),'losing connectivity clears sensitive content');
-  await g.click('#ikCrew');
+  await g.go('/ik?crew='+id);
   await wait(g,'.crewBrief');
   await h.send('Page.bringToFront');
   await wait(h,action('remove'));

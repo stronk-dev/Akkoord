@@ -123,6 +123,17 @@ func TestPublicPageFilters(t *testing.T) {
 		t.Errorf("headers %v", h)
 	}
 
+	// Boekbaar: an organiser reaches Avond aanvragen from the page, only when the band is bookable.
+	if strings.Contains(html, "/avond") {
+		t.Error("a band that is not Boekbaar links to /avond")
+	}
+	if code := a.do("PUT", "/api/band/boekbaar", boek([]string{"feest"}, "utrecht", false, 0), nil); code != 200 {
+		t.Fatalf("boekbaar = %d", code)
+	}
+	if _, bk, _ := pubGet(t, pub, nil); !strings.Contains(bk, `id="avond" href="/avond?via=One"`) {
+		t.Error("a Boekbaar band's page lacks Avond aanvragen")
+	}
+
 	// The take: a signed URL, Range requests; tampered or expired URLs fail.
 	src := regexp.MustCompile(`<audio[^>]* src="([^"]+)"`).FindStringSubmatch(html)
 	if src == nil {
