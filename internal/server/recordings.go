@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
+	"github.com/stronk-dev/akkoord/internal/wavmeta"
 )
 
 // Session recordings: audio files on disk, metadata in SQLite, band-only.
@@ -521,6 +522,7 @@ type recView struct {
 	Hub        bool         `json:"hub,omitempty"`       // a take the band put in the hub (pleinen.go): plein cards may carry it
 	BandPage   string       `json:"band_page,omitempty"` // a published take on the band page (bandpage.go): "bands" (signed in) or "public"
 	Release    int64        `json:"release,omitempty"`   // its live release (releases.go), for the band's lids and invallers
+	File       *fileMeta    `json:"file_meta,omitempty"` // what the recorder wrote in the file, only in the uploader's /complete answer
 }
 
 // takeRef names a take or a take's source.
@@ -1007,7 +1009,9 @@ func (s *server) completeRecording(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
 	if rec.State != "uploading" { // already done: idempotent
 		s.recAudience(w, r, rec)
-		writeJSON(w, http.StatusOK, s.captureView(rec, m.ID))
+		v := s.captureView(rec, m.ID)
+		v.File = s.fileMeta(rec, m.ID) // a retry after a lost answer still gets the markers
+		writeJSON(w, http.StatusOK, v)
 		return
 	}
 	if rec.Uploader != m.ID {
@@ -1088,7 +1092,44 @@ func (s *server) completeRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recAudience(w, r, rec)
-	writeJSON(w, http.StatusOK, s.captureView(rec, m.ID))
+	v := s.captureView(rec, m.ID)
+	v.File = s.fileMeta(rec, m.ID)
+	writeJSON(w, http.StatusOK, v)
+}
+
+// fileMeta is what a recorder wrote in an uploaded WAV that the editor uses:
+// its marker presses (they become markers on the chapters, as the browser
+// recorder's do) and its start time when plausible (the uploader's browser
+// sets the clock from it, in its own time zone). Only for the uploader of a
+// complete source upload; nothing of it is stored here, and the rest of the
+// header is never read.
+type fileMeta struct {
+	Marks []wavmeta.Mark `json:"marks,omitempty"`
+	Start string         `json:"start,omitempty"` // local wall-clock time, no zone
+}
+
+func (s *server) fileMeta(rec store.Recording, viewer int64) *fileMeta {
+	if rec.Uploader != viewer || rec.Take || rec.Parent != 0 || rec.Ext != "wav" || rec.State == "uploading" {
+		return nil
+	}
+	f, err := os.Open(s.audioPath(rec.ID, rec.Ext))
+	if err != nil {
+		return nil // stored elsewhere already, or gone: the upload stands without it
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil
+	}
+	wm := wavmeta.Read(f, info.Size())
+	out := &fileMeta{Marks: wm.Marks}
+	if wavmeta.Plausible(wm.Origin, rec.Day, time.Now()) {
+		out.Start = wm.Origin
+	}
+	if len(out.Marks) == 0 && out.Start == "" {
+		return nil
+	}
+	return out
 }
 
 // putRecording needs the rev the client last saw; a stale rev gets 409 + current.

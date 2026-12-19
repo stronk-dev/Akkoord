@@ -333,6 +333,10 @@ export const JOURNEYS = c => {
       steps: [nav('scene'), T('^Muzikanten$', { sel: '[data-tab=muzikanten]' })], goal: '[data-mk=inval]' }),
     J('lid-upload', 'lid', 'weekly', 'desk', 'Upload a rehearsal recording', { home: 'Opnames → Opname toevoegen', act: true,
       steps: [nav('opnames')], goal: '#rNew' }),
+    // U97a: the next day, at home with the recorder's SD card. The upload form is the whole journey: the
+    // MARK presses and the BWF start are read on upload and need no tap of their own.
+    J('lid-recorder-marks', 'lid', 'weekly', 'desk', "Upload the recorder's WAV; its MARK presses arrive as markers (U97a)", { home: 'Opnames → Opname toevoegen → bestand → Uploaden', act: true,
+      steps: [nav('opnames'), tap('#rNew')], goal: '#rForm' }),
     J('lid-record', 'lid', 'weekly', 'phone', 'Record the rehearsal on my phone', { home: 'Sessies → Sessie vastleggen', act: true,
       steps: [nav('sessies')], goal: '#snNew' }),
     // Snel keeps the actions the bar has no place for (U83): Opnemen opens the recorder form.
