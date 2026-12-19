@@ -13,7 +13,7 @@ import { createECDH, randomBytes } from 'node:crypto';
 import { page as newPage, check, finish, sleep, browserSend } from './cdp.mjs';
 const [BASE, NEW_W, DIR_W, BIN, DB] = process.argv.slice(2);
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
-const SHOTS = process.env.NOTIFY_SHOTS || process.env.SHOTS;
+const SHOTS = process.env.NOTIFY_SHOTS || process.env.SHOTS || process.env.E2E_SHOTS;
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
 const b64 = b => b.toString('base64url');
 // A real P-256 key, so the server accepts the stubbed subscription.
