@@ -87,9 +87,9 @@ test('a master with an estimated height keeps only the rows it fills', () => {
     { id: 'account', u: 3, b: 6, d: 99, fill: 'rows', n: { rows: 2 } },
     { id: 'quick', u: 4, b: 8, d: 99, fill: 'buttons', quick: true },
   ];
-  const l = layout(ws, 'desk');
-  assert.equal(l.find(p => p.id === 'straks')!.rs, 2);
-  assert.equal(l.find(p => p.id === 'quick')!.r, 3);
+  // Straks needs 2 rows: the hero is 2 rows with Bemiddeling beside it, and
+  // Voor jou (3 rows) goes to the flow rather than stretch the hero to 5.
+  assert.deepEqual(describe(layout(ws, 'desk')), ['straks c1+8 r1+2 l', 'mediation c9+4 r1+2 m', 'account c1+12 r3+3 xl', 'quick c1+12 r6+1 strip']);
   // The estimate is for 1440 only; the phone places the same tiles as before.
   assert.deepEqual(describe(layout(ws, 'phone')), ['straks c1+4 r1+3 l', 'mediation c1+4 r4+2 m', 'account c1+4 r6+2 m', 'quick c1+4 r8+1 strip']);
 });

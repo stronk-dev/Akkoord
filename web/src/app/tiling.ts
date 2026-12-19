@@ -85,7 +85,8 @@ function desk(all: TileIn[]): Raw[] {
     // The master never grows past what it holds: the spare rows under it go to
     // the next widgets that fit (dwindle), then to Snel. Of the stack sizes
     // that fit, the one leaving the fewest empty rows wins; ties to the larger.
-    const base = o[0].u === 1 ? 4 : 3, m = o[0];
+    // A master with an estimated height sets the base itself (Nu stays at 4).
+    const m = o[0], base = m.u === 1 ? 4 : m.px ? Math.max(2, minDesk(m)[1]) : 3;
     const maxRows = m.fill === 'checks' ? 5 : m.fill === 'faces' && m.bar ? 4 : 3;
     const plan = (k: number) => {
       const need = o.slice(1, 1 + k).reduce((s, w) => s + minDesk(w)[1], 0);
