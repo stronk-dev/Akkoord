@@ -378,6 +378,9 @@ try {
     await p.go('/setlijsten/'+set2);
     await p.until("return !!document.querySelector('#lMain [data-a=print]')");
     await p.ev("window.print=()=>{};document.querySelector('#lMain [data-a=print]').click()");
+    // P56: Afdrukken first shows my paper (the Papier rows), then prints.
+    check(await p.until("return !!document.querySelector('dialog #setPaper [data-ps=punch].on')"),'the set print asks with the Papier rows, showing my choices');
+    await p.click('dialog[open] .pri');
     const printed = await p.until(`const pages=[...document.querySelectorAll('#print .ak-page:not(.ak-cover)')];
       if(!pages.length)return;
       const t=pages.map(pg=>pg.querySelector('.ak-t')?.textContent||'');
@@ -415,7 +418,7 @@ try {
       const rows = await p.ev(`const bar=document.getElementById('pLayBar'),br=bar.getBoundingClientRect();
         return {fits:br.width>0 && br.left>=-1 && br.right<=innerWidth+1 && bar.scrollWidth<=bar.clientWidth+1,
           small:[...bar.querySelectorAll('button')].filter(x=>x.offsetWidth && x.getBoundingClientRect().height<31).length,
-          rows:[...bar.querySelectorAll('.lg')].map(g=>{const l=g.querySelector('.ll').getBoundingClientRect(),c=g.lastElementChild.getBoundingClientRect();
+          rows:[...bar.querySelectorAll('.lg')].filter(g=>g.offsetWidth).map(g=>{const l=g.querySelector('.ll').getBoundingClientRect(),c=g.lastElementChild.getBoundingClientRect();
             return {label:g.querySelector('.ll').firstChild.textContent.trim(),value:(g.querySelector('[data-lv]')||g.querySelector('.on'))?.textContent,
               oneRow:Math.abs((l.top+l.bottom)/2-(c.top+c.bottom)/2)<14 && c.left>=l.right-1}})}`);
       check(rows.fits && rows.small===0 && rows.rows.map(r=>r.label).join()==="Passend op,Kolommen,Tekst,Akkoorden" && rows.rows.every(r=>r.oneRow && r.value),
@@ -434,6 +437,80 @@ try {
     }
     await p.click('.pctl [data-sv=screen]');
     await resize(...sizes[0]);
+  }
+
+  // P56. Blad → Papier and Scherm: paper size, margins, binder holes and
+  // double-sided printing in the layout, the preview, the print tree and the
+  // PDF; the room around the sheet on this screen only; a set double-sided
+  // starts every song on a new sheet.
+  {
+    // Long lines in many sections: one column, more than one page.
+    const line = n => 'Am            F             C             G\nWe lopen samen langs de haven en het water blijft nog lang heel stil '+n+'\n';
+    const nacht = { title:'Lange map' }, trap = charts[0];
+    nacht.id = await post('/api/songs',{body:'Title: Lange map\nKey: Am\nOpmaak: 3 pagina\'s\n\n'+Array.from({length:14},(_,i)=>'[Couplet '+(i+1)+']\n'+Array.from({length:8},(_,j)=>line(i*8+j)).join('')).join('\n')});
+    await resize(1440,900);
+    await open(nacht);
+    if (await p.ev("return pLay.getAttribute('aria-expanded')!=='true'")) await p.click('#pLay');
+    await p.click('#pLayBar [data-lt=paper]');
+    check(await p.until("return !document.querySelector('#pages.screen') && !!document.querySelector('#pages .ak-page') && !!document.querySelector('#pLpPaper [data-ps=punch]')?.offsetWidth"),'Papier opens the paper rows and shows the paper preview');
+    for (const [k,v] of [['paper','letter'],['margin','normal'],['punch','4'],['duplex','true'],['printFoot','true']]) await p.click(`#pLpPaper [data-ps=${k}][data-v="${v}"]`);
+    await p.until("const pg=document.querySelectorAll('#pages .ak-page');return pg.length>1 && pg[0].style.width==='612.00pt' && !!pg[0].querySelector('.ak-holes')");
+    const prev = await p.ev(`const pg=[...document.querySelectorAll('#pages .ak-page')];if(!pg.length)return {none:true, info:pInfo.textContent};
+      const holes=pg.map(x=>[...x.querySelectorAll('.ak-holes i')].map(i=>i.style.left?'L':'R'));
+      return {n:pg.length, w:pg[0].style.width, info:pInfo.textContent, h0:holes[0].join(''), h1:(holes[1]||[]).join(''), hint:document.querySelector('#pLpPaper [data-sideshint]').textContent,
+        acct:JSON.parse(localStorage.getItem('akkoord.settings')||'{}')}`);
+    check(prev && prev.h0==='LLLL' && prev.h1==='RRRR' && /voorkant/.test(prev.hint) && prev.acct.punch==='4' && prev.acct.duplex===true && prev.acct.paper==='letter',
+      'the preview is Letter with four holes left on the front and right on the back, and the choices follow the account', prev);
+    // Print this song from the panel.
+    await p.ev("window.print=()=>{};document.querySelector('#pLayBar [data-ly=print]').click()");
+    const g = Math.round(22*72/25.4-36);
+    const tree = await p.until(`const pg=[...document.querySelectorAll('#print .ak-page')];if(pg.length<2)return;
+      const lefts=pg.map(x=>Math.min(...[...x.querySelectorAll('.ak-b')].map(b=>parseFloat(b.style.left))));
+      const foot=pg.map(x=>{const f=x.querySelector('.ak-pn');return f?(f.style.left?'L':'R')+':'+f.textContent:''});
+      return {n:pg.length, lefts, foot, holes:document.querySelectorAll('#print .ak-holes').length, rule:document.getElementById('pageRule')?.textContent}`);
+    check(tree && tree.lefts[0]===36+g && tree.lefts[1]===36 && tree.holes===0 && tree.rule==='@page{size:letter portrait;margin:0}',
+      'the print tree: binding gutter left on page 1 and right on page 2, no holes drawn, @page sets Letter', {tree, g});
+    check(tree && /^R:1\//.test(tree.foot[0]) && tree.foot[1].startsWith('L:Lange map · 2/'), 'the footer sits in the outer corner, with the title from page 2', tree);
+    // The PDF: one Letter page per sheet page, and the content box where the print tree put it.
+    await p.send('Emulation.setEmulatedMedia',{media:'print',features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    const box = await p.ev(`return [...document.querySelectorAll('#print .ak-page')].map(pg=>{const r=pg.getBoundingClientRect(),k=72/96;
+      const bs=[...pg.querySelectorAll('.ak-b')].map(b=>b.getBoundingClientRect());
+      return {w:Math.round(r.width*k), left:Math.round((Math.min(...bs.map(b=>b.left))-r.left)*k), right:Math.round((r.right-Math.max(...bs.map(b=>b.right)))*k)}})`);
+    const pdf = Buffer.from((await p.send('Page.printToPDF',{preferCSSPageSize:true,printBackground:true})).data,'base64').toString('latin1');
+    await p.send('Emulation.setEmulatedMedia',{media:'',features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    const pdfPages = (pdf.match(/\/Type\s*\/Page(?!s)/g)||[]).length, boxes = [...pdf.matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/g)].map(m=>Math.round(+m[1])+'x'+Math.round(+m[2]));
+    check(pdfPages===tree?.n && boxes.length>=pdfPages && boxes.every(b=>b==='612x792'), 'the PDF has one Letter page per sheet page', {pdfPages, boxes:[...new Set(boxes)], n:tree?.n});
+    check(box.length>=2 && box[0].w===612 && box[0].left===36+g && box[1].left===36 && box[1].right>=36+g-1, 'printed, the content box keeps the margins and the binding gutter on alternate sides', box);
+    // Scherm: the room around the sheet, on this device only.
+    await p.click('#pLayBar [data-lt=screen]');
+    await p.until("return !!document.querySelector('#pages.screen .ak-page .ak-b')");
+    await p.click('#pLpScreen [data-ps=screenMargin][data-v=wide]');
+    await p.until("return parseFloat(document.querySelector('#pages.screen .ak-page .ak-b')?.style.left)===36");
+    const scr = await p.ev(`const b=document.querySelector('#pages .ak-page .ak-b');
+      return {left:b?.style.left, screen:!!document.querySelector('#pages.screen'), on:document.querySelector('#pLpScreen [data-ps=screenMargin].on')?.dataset.v, dev:JSON.parse(localStorage.getItem('akkoord.settings.device')||'{}').screenMargin, acct:JSON.parse(localStorage.getItem('akkoord.settings')||'{}').screenMargin}`);
+    check(scr && parseFloat(scr.left)===36 && scr.dev==='wide' && scr.acct!=='wide', 'Scherm → Rand gives the sheet room on this device only', scr);
+    await p.click('#pLpScreen [data-ps=screenMargin][data-v=normal]');
+    // A set double-sided: the running order, a blank back, then every song on a new sheet.
+    const set3 = await post('/api/setlists',{name:'Map',items:[{song:nacht.id},{song:trap.id}]});
+    await p.go('/setlijsten/'+set3);
+    await p.until("return !!document.querySelector('#lMain [data-a=print]')");
+    await p.ev("window.print=()=>{};document.querySelector('#lMain [data-a=print]').click()");
+    await p.until("return !!document.querySelector('dialog #setPaper [data-ps=duplex][data-v=true].on')");
+    await p.click('dialog[open] .pri');
+    const set = await p.until(`const pg=[...document.querySelectorAll('#print .ak-page')];if(!pg.some(x=>x.querySelector('.ak-t')?.textContent==='Een trap'))return;
+      return pg.map((x,i)=>({i:i+1, kind:x.classList.contains('ak-cover')?'index':x.classList.contains('ak-blank')?'blank':x.querySelector('.ak-t')?.textContent||'',
+        left:Math.min(...[...x.querySelectorAll('.ak-b')].map(b=>parseFloat(b.style.left))), pad:x.style.paddingLeft}))`);
+    const starts = (set||[]).filter(x=>x.kind && !['index','blank'].includes(x.kind));
+    check(set && set[0].kind==='index' && set[0].pad===(36+g)+'pt' && set[1].kind==='blank' && starts.map(x=>x.kind).join()==='Lange map,Een trap' && starts.every(x=>x.i%2===1 && x.left===36+g),
+      'double-sided, the set starts every song on a front with the gutter on the punched side', set);
+    // Back to the defaults for the rest of the script.
+    await open(nacht);
+    if (await p.ev("return pLay.getAttribute('aria-expanded')!=='true'")) await p.click('#pLay');
+    await p.click('#pLayBar [data-lt=paper]');
+    for (const [k,v] of [['paper','a4'],['punch','none'],['duplex','false']]) await p.click(`#pLpPaper [data-ps=${k}][data-v="${v}"]`);
+    await p.click('#pLayBar [data-lt=song]');
+    await p.click('[data-ly=close]');
+    await p.click('#pOptions'); await p.click('.pctl [data-sv=screen]'); await p.click('#pOptions');
   }
 
   // P36. Two columns on paper end at about the same height: a short song set

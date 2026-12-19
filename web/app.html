@@ -1532,7 +1532,7 @@ dialog.pdfsplit:not([open]){display:none}
   #vSongs .song:has(>.objhead) .sbar #sTalk:not([hidden]){order:4;min-width:44px;min-height:44px}
   #vSongs .song:has(>.objhead) .sbar #pEdit{display:inline-flex;align-items:center;justify-content:center;order:5;flex:none;width:44px;min-height:44px;padding:0}
   #vSongs .song:has(>.objhead) .sbar :is(#sMine,#sApply):not([hidden]){order:6}
-  /* The sheet's own options row comes back only while Bladopties (from ⋯) is open. */
+  /* The sheet's own options row comes back only while Weergave (from ⋯) is open. */
   /* Too narrow for Meespelen's word next to Podium, Overleg and Bewerken: its icon alone (it says Meespelen to a screen reader). */
   @media(max-width:419px){
     #vSongs .song:has(>.objhead) .sbar #sLinks [data-play]{width:44px;padding:0}
@@ -1576,11 +1576,16 @@ dialog.pdfsplit:not([open]){display:none}
 .laybar .lfoot button{min-height:32px;font-size:12.5px;padding:0 10px;display:inline-flex;align-items:center;gap:6px}
 .laybar .lact{display:inline-flex;gap:6px}.laybar .lact[hidden]{display:none}
 #pLayNote{color:var(--mut)}#pLayNote:empty{display:none}.laybar .lmine{color:var(--mut)}
-.prev[data-lay=top] .pinfo{order:0}.prev[data-lay=top] #pLayBar{order:1;margin:0 12px 6px;flex:none;max-height:min(40dvh,300px)}.prev[data-lay=top] .lsub{display:none}.prev[data-lay=top] #pages{order:2;min-height:min(36dvh,260px)}
+.laybar .ltabs{display:flex;width:100%}.laybar .ltabs button{flex:1;min-height:36px;font-weight:600}
+.laybar .lpane{display:grid;gap:8px}.laybar:not([data-tab=song]) [data-lpane=song],.laybar:not([data-tab=screen]) [data-lpane=screen],.laybar:not([data-tab=paper]) [data-lpane=paper]{display:none}
+.laybar .lpane>.lsub{color:var(--mut);font-size:12px}
+.laybar .lg.lwrap{flex-wrap:wrap}.laybar .lg.lwrap .seg{flex:1 1 auto;display:flex;flex-wrap:wrap}.laybar .lg.lwrap .seg button{flex:1}
+.laybar .lfoot .lmine{flex:1 1 180px}
+.prev[data-lay=top] .pinfo{order:0}.prev[data-lay=top] #pLayBar{order:1;margin:0 12px 6px;flex:none;max-height:min(40dvh,300px)}.prev[data-lay=top] .lhead .lsub{display:none}.prev[data-lay=top] #pages{order:2;min-height:min(36dvh,260px)}
 .prev[data-lay=side]:has(#pLay[aria-expanded=true]){display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 400px}
 .prev[data-lay=side] .pinfo{grid-column:1/-1}.prev[data-lay=side] #pages{grid-area:2/1}.prev[data-lay=side] #pLayBar{grid-area:2/2;margin:0 12px 12px 0;max-height:calc(100% - 12px)}
 .prev[data-lay=sheet] #pLayBar{flex:none;max-height:min(38dvh,330px);gap:6px;border-radius:16px 16px 0 0;border-bottom:0;box-shadow:0 -6px 24px rgba(0,0,0,.14);padding:8px 12px}
-.prev[data-lay=sheet] .lsub{display:none}.prev[data-lay=sheet] .laybar .lg,.prev[data-lay=sheet] .laybar .lfoot{padding-top:6px}.prev[data-lay=sheet] .laybar .lnow{padding:5px 8px}
+.prev[data-lay=sheet] .lhead .lsub{display:none}.prev[data-lay=sheet] .laybar .lg,.prev[data-lay=sheet] .laybar .lfoot{padding-top:6px}.prev[data-lay=sheet] .laybar .lnow{padding:5px 8px}
 #pControls{justify-content:flex-start;flex-basis:100%;gap:6px}
 #pControls .seg button,#pControls>button{min-height:32px}
 #pInfo{flex:1;min-width:0}
@@ -2050,23 +2055,37 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
           <div class="gm" role="tabpanel" aria-labelledby="gripTab" id="gm" aria-label="Grepen per sectie"></div>
         </div>
         <div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Breedte van de panelen" tabindex="0" data-tip="Sleep om de breedte te verdelen (dubbelklik: gelijk)"></div>
-        <div class="prev"><div class="pinfo"><span id="pInfo"></span><button id="pInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad: pen, markeerstift, aanwijzen (stylus of muis). Blijft bij de juiste regel, in elke indeling."></button><button class="sm" id="pLay" aria-controls="pLayBar" aria-expanded="false" data-tip="Opmaak van dit liedje: pagina's, kolommen, tekst en greepdiagrammen. Voor de hele band, ook op het podium en bij afdrukken."><span data-ic="layout"></span> Opmaak</button><button class="sm" id="pOptions" aria-controls="pControls" aria-expanded="false">Bladopties <span data-ic="down"></span></button><span class="pctl" id="pControls">
+        <div class="prev"><div class="pinfo"><span id="pInfo"></span><button id="pInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad: pen, markeerstift, aanwijzen (stylus of muis). Blijft bij de juiste regel, in elke indeling."></button><button class="sm" id="pLay" aria-controls="pLayBar" aria-expanded="false" data-tip="Blad: de opmaak van dit liedje voor de band, jouw scherm en jouw papier (marges, gaten voor de map, dubbelzijdig)"><span data-ic="layout"></span> Blad</button><button class="sm" id="pOptions" aria-controls="pControls" aria-expanded="false" data-tip="Hoe je het blad nu bekijkt: als scherm of als papier, bladeren of scrollen">Weergave <span data-ic="down"></span></button><span class="pctl" id="pControls">
           <span class="seg" role="group" aria-label="Weergave"><button data-sv="screen" data-tip="Schermindeling: bladeren of doorlopend lezen (alleen op dit apparaat)">Scherm</button><button data-sv="paper" data-tip="Papier: zoals het afgedrukt wordt (alleen op dit apparaat)">Papier</button></span>
           <select id="pLayout" aria-label="Podiumindeling" data-tip="Auto: scrollen in een smal venster en bladeren op een breed scherm"><option value="auto">Auto</option><option value="pages">Pagina’s</option><option value="scroll">Scrollen</option></select>
           <span class="seg" role="group" aria-label="Pagina's in beeld" id="pFit"><button data-pf="page" data-tip="Eén hele pagina in beeld; bladeren met de pijltjes of het scrollwiel (alleen op dit apparaat)">Pagina</button><button data-pf="all" data-tip="Alle pagina's naast elkaar in beeld (alleen op dit apparaat)">Alles</button><button data-pf="width" data-tip="Paginabreedte; scrollen door de pagina's (alleen op dit apparaat)">Breedte</button></span>
-          <span class="seg" role="group" aria-label="Grepen op het blad"><button data-sg="top" data-tip="Alle grepen bovenaan het blad">Boven</button><button data-sg="sections" data-tip="Elke greep bij de sectie waar hij voor het eerst klinkt, en opnieuw waar een sectie hem anders speelt">Per sectie</button><button data-sg="off" data-tip="Geen grepen op het blad">Geen</button></span>
-          <span role="group" aria-label="Lettergrootte" class="seg"><button data-ts="-1" aria-label="Kleinere letters" data-tip="Je eigen lettergrootte, voor alle liedjes; de opmaak van het liedje blijft">A−</button><button data-ts="1" aria-label="Grotere letters" data-tip="Je eigen lettergrootte, voor alle liedjes; de opmaak van het liedje blijft">A+</button></span></span></div>
+          </span></div>
         <div id="pages"></div>
         <div class="laybar" id="pLayBar" role="group" aria-labelledby="pLayT">
-          <div class="lhead"><b id="pLayT">Opmaak van dit liedje</b><button class="sm lx" data-ly="close" aria-label="Opmaak sluiten"><span data-ic="x"></span></button><span class="lsub">Voor de hele band: op papier, op het podium en in een setlijst.</span></div>
+          <div class="lhead"><b id="pLayT">Blad</b><button class="sm lx" data-ly="close" aria-label="Blad sluiten"><span data-ic="x"></span></button></div>
+          <div class="seg ltabs" role="tablist" aria-label="Waarvoor"><button role="tab" data-lt="song" aria-controls="pLpSong">Liedje</button><button role="tab" data-lt="screen" aria-controls="pLpScreen">Scherm</button><button role="tab" data-lt="paper" aria-controls="pLpPaper">Papier</button></div>
           <p class="lnow" id="pLayNow" aria-live="polite"></p>
+          <div class="lpane" id="pLpSong" role="tabpanel" data-lpane="song">
+          <p class="lsub">Voor de hele band, bewaard in het liedje: op elk scherm, op het podium en op papier.</p>
           <div class="lg" data-lg="pages"><span class="ll" id="pLlPages">Passend op<small>pagina's op papier</small></span><span class="seg" role="group" aria-labelledby="pLlPages"><button data-lp="pages" data-n="">Automatisch</button><button data-lp="pages" data-n="1" aria-label="1 pagina">1</button><button data-lp="pages" data-n="2" aria-label="2 pagina's">2</button><button data-lp="pages" data-n="3" aria-label="3 pagina's">3</button><button data-lp="pages" data-n="4" aria-label="4 pagina's">4</button></span></div>
           <div class="lg" data-lg="columns"><span class="ll" id="pLlCols">Kolommen<small>naast elkaar</small></span><span class="seg" role="group" aria-labelledby="pLlCols"><button data-lp="columns" data-n="">Automatisch</button><button data-lp="columns" data-n="1">1</button><button data-lp="columns" data-n="2">2</button><button data-lp="columns" data-n="3">3</button></span></div>
           <div class="lg" data-lg="text"><span class="ll" id="pLlText">Tekst<small>liedtekst en akkoordnamen</small></span><span class="lstep" role="group" aria-labelledby="pLlText"><button data-ly="text" data-d="-1" aria-label="Tekst kleiner">−</button><b data-lv="text"></b><button data-ly="text" data-d="1" aria-label="Tekst groter">+</button></span></div>
           <div class="lg" data-lg="chords"><span class="ll" id="pLlChords">Akkoorden<small>greepdiagrammen</small></span><span class="lstep" role="group" aria-labelledby="pLlChords"><button data-ly="chords" data-d="-1" aria-label="Greepdiagrammen kleiner (tot uit)">−</button><b data-lv="chords"></b><button data-ly="chords" data-d="1" aria-label="Greepdiagrammen groter">+</button></span></div>
           <div class="lfoot"><button data-ly="auto"><span data-ic="undo"></span> Terug naar automatisch</button><span class="lact"><button data-ly="undo">Niet bewaren</button><button class="pri" data-ly="save">Bewaren</button></span></div>
           <p class="small" id="pLayNote" role="status"></p>
-          <p class="small lmine">Je eigen lettergrootte, de grootte van de grepen en waar ze staan gelden voor al je liedjes: <a href="/ik/instellingen">Instellingen</a>.</p>
+          </div>
+          <div class="lpane" id="pLpScreen" role="tabpanel" data-lpane="screen">
+          <p class="lsub">Alleen op dit apparaat: hier op het blad en op het podium.</p>
+          <div class="lg"><span class="ll" id="pLlScale">Letters<small>jouw zoom op dit scherm</small></span><span class="lstep" role="group" aria-labelledby="pLlScale"><button data-pstep="stageScale" data-d="-1" aria-label="Letters kleiner">−</button><b data-pv="stageScale"></b><button data-pstep="stageScale" data-d="1" aria-label="Letters groter">+</button></span></div>
+          <div class="lg"><span class="ll" id="pLlRand">Rand<small>ruimte rond het blad</small></span><span class="seg" role="group" aria-labelledby="pLlRand"><button data-ps="screenMargin" data-v="narrow">Smal</button><button data-ps="screenMargin" data-v="normal">Normaal</button><button data-ps="screenMargin" data-v="wide">Ruim</button></span></div>
+          <div class="lg"><span class="ll" id="pLlGrips">Grepen<small>waar de diagrammen staan, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlGrips"><button data-ps="grips" data-v="top">Boven</button><button data-ps="grips" data-v="sections">Per sectie</button><button data-ps="grips" data-v="off">Geen</button></span></div>
+          <div class="lg"><span class="ll" id="pLlTabs">Tabs<small>notenbalken met fretnummers, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlTabs"><button data-ps="hideTabs" data-v="false">Tonen</button><button data-ps="hideTabs" data-v="true">Verbergen</button></span></div>
+          </div>
+          <div class="lpane" id="pLpPaper" role="tabpanel" data-lpane="paper">
+          <p class="lsub">Voor jou, op al je apparaten: bij afdrukken van een liedje en van een setlijst.</p>
+          <div class="paperrows" id="pPaperRows"></div>
+          <div class="lfoot"><span class="small lmine">Afdrukken van je browser: kies daar geen extra marges en "Werkelijke grootte".</span><button class="pri" data-ly="print"><span data-ic="page"></span> Afdrukken</button></div>
+          </div>
         </div></div>
       </div>
     </section>

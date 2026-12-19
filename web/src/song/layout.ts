@@ -174,6 +174,19 @@ export interface Frame {
   headRows: number; // rows reserved on the first page for title/meta (0 = none)
   headExtra?: number; // extra fixed space under the title on page 1 (grip strip), in frame units
   kant?: number; // margin for kanttekeningen on the right of each column, in characters (0 = none)
+  binding?: number; // paper: extra room on the punched (inner) side for binder holes, beyond margin (paper.ts)
+  duplex?: boolean; // paper: the inner side alternates, left on fronts (odd pages) and right on backs
+  pageBase?: number; // paper: pages printed before this frame's first page (its parity decides front or back)
+}
+
+/** Width between the margins (and the binding gutter): what the text and columns may use. */
+export const contentWidth = (f: Frame) => f.width - 2 * f.margin - (f.binding ?? 0);
+/** Whether page i of the frame is a front (an odd page of the print, its inner side on the left). */
+export const isFront = (f: Frame, i: number) => ((f.pageBase ?? 0) + i) % 2 === 0;
+/** Left edge of the content on page i: the binding gutter is on the left of a front, on the right of a back. */
+export function pageLeft(f: Frame, i: number): number {
+  const b = f.binding ?? 0;
+  return f.margin + (b && (!f.duplex || isFront(f, i)) ? b : 0);
 }
 
 export interface FitOptions {
@@ -210,7 +223,7 @@ export function pack(bs: Block[], frame: Frame, font: number, ncols: number, o: 
 interface Packed { placed: Placed[]; rows: number[]; cap: (page: number) => number }
 
 function packRows(bs: Block[], frame: Frame, font: number, ncols: number, o: FitOptions, extra?: Extra): Packed | null {
-  const full = (frame.width - 2 * frame.margin - (ncols - 1) * frame.gutter) / ncols, colW = textWidth(full, font, o.charWidth, frame);
+  const full = (contentWidth(frame) - (ncols - 1) * frame.gutter) / ncols, colW = textWidth(full, font, o.charWidth, frame);
   const rowH = o.lineHeight * font;
   const colRows = (frame.height - 2 * frame.margin) / rowH;
   const headRows = frame.headRows; // head rows are sized relative to the body font too

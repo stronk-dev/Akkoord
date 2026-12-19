@@ -171,15 +171,9 @@ function settingsList(): [string, Field[]][] {
       ['lab', t('set.dots'), [['g', t('set.dotsFingers')], ['i', t('set.dotsIntervals')], ['n', t('set.dotsNotes')], ['-', t('set.dotsNone')]]],
       ['diaSize', t('set.diaSize'), 'range:0.5:3:0.05', t('set.diaSizeHint')],
     ]],
-    [t('songs.sheetLabel'), [
-      ['grips', t('set.grips'), [['top', t('set.gripsTop')], ['sections', t('set.gripsSections')], ['off', t('common.off')]], t('set.gripsHint')],
-      ['textSize', t('set.textSize'), [['compact', t('set.compact')], ['normal', normal], ['large', large], ['xl', xl]], t('set.textSizeHint')],
-      ['maxPages', t('set.maxPages'), [[1, '1'], [2, '2'], [3, '3'], [4, '4']]],
-      ['columns', t('set.columns'), [['auto', auto], ['1', '1'], ['2', '2']]],
-      ['hideTabs', t('set.hideTabs'), YN],
-      ['paper', t('set.paper'), [['a4', 'A4'], ['letter', 'Letter']]],
-      ['margin', t('set.margin'), [['narrow', t('set.narrow')], ['normal', normal], ['wide', t('set.wide')]]],
-    ]],
+    // The sheet's settings (text size, grips, tabs, paper, margins, binder
+    // holes, sides) live in the song's Blad panel (UX §4b4): one place, a link here.
+    [t('songs.sheetLabel'), []],
     [t('set.chords'), [
       ['accidentals', t('set.accidentals'), [['auto', t('set.asWritten')], ['sharp', t('set.alwaysSharp')], ['flat', t('set.alwaysFlat')]]],
       ['capoView', t('set.capo'), [['shapes', t('set.capoShapes')], ['sounding', t('set.capoSounding')]], t('set.capoHint')],
@@ -287,7 +281,7 @@ function drawSettings() {
   markJump(current);
   const sync = document.getElementById('ikSync'); if (sync) sync.innerHTML = syncLine();
   const [grepen, blad, akkoorden, podium, listen, whole] = settingsList();
-  fill('ikWeergave', languageHtml() + [grepen, blad, akkoorden, podium].map(([title, fields]) => sub(title) + fields.map(fieldRow).join('')).join(''));
+  fill('ikWeergave', languageHtml() + [grepen, blad, akkoorden, podium].map(([title, fields]) => sub(title) + (fields.length ? fields.map(fieldRow).join('') : sheetRow())).join(''));
   fill('ikLuisteren', listen[1].map(fieldRow).join('') + spotifyHtml() + (spotifyLinked() ? whole[1].filter(f => f[0] === 'spPlay' || settings.spPlay).map(fieldRow).join('') : ''));
   if (st !== 'out') fill('ikMeld', meldingenHtml());
   fill('ikDevice', deviceHtml());
@@ -299,6 +293,10 @@ function drawSettings() {
 }
 
 const screen = () => new Set<string>(SCREEN_KEYS);
+/** Blad: the sheet's settings moved to the song's Blad panel; this row only leads there. */
+const sheetRow = () => row({ id: 'blad', label: t('set.sheetRow'), hint: t('set.sheetRowHint'), words: SHEET_WORDS,
+  action: `<a class="sm btn" href="/liedjes" data-blad>${t('set.sheetRowOpen')} ›</a>` });
+const SHEET_WORDS = 'blad lettergrootte grepen tabs kolommen pagina papier a4 letter marges marge afdrukken printen map perforatie gaten ringen dubbelzijdig paginanummers';
 /** One display setting as a row: value in words, the segmented control unfolds. */
 function fieldRow([k, label, opts, hint]: Field): string {
   const local = k in device, v = settings[k];
@@ -456,6 +454,7 @@ function places(): Place[] {
   const own = (title: string, g: GroupId, at: string, words: string): Place => ({ title, where: P(groupInfo(g).title), href: '/ik/instellingen#' + g, at, words });
   return [
     ...[grepen, blad, akkoorden, podium].flatMap(x => fields(x, t('set.gWeergave'), 'weergave')),
+    { title: t('set.sheetRow'), where: [t('rail.liedjes'), 'Blad'].join(' → '), href: '/liedjes', words: SHEET_WORDS },
     ...fields([t('set.gLuisteren'), listen[1]], t('set.gLuisteren'), 'luisteren').map(p => ({ ...p, where: P(t('set.gLuisteren')) })),
     own(t('lang.h'), 'weergave', '#langField', 'taal language vertaling'),
     own(t('set.whereRow'), 'meldingen', '[data-row=soorten]', 'wat komt waar meldingen soorten e-mail apparaat standaard'),
