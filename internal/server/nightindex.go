@@ -43,6 +43,15 @@ func (s *server) nightIndex(w http.ResponseWriter, r *http.Request) {
 			*param.value = n
 		}
 	}
+	// key: one night only (the session page's Afronden checklist).
+	if k := p.Get("key"); k != "" {
+		n, ok := store.ParseNight(k)
+		if !ok {
+			writeErr(w, http.StatusBadRequest, "bad key")
+			return
+		}
+		q.Night, q.NightDay, q.NightPart, q.NightEv = true, n.Day, n.Part, n.Event
+	}
 	for k, v := range map[string]*string{"q": &q.Text, "song": &q.Song, "place": &q.Place, "who": &q.Who} {
 		*v = strings.TrimSpace(p.Get(k))
 		if len(*v) > 512 {
@@ -54,6 +63,23 @@ func (s *server) nightIndex(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		serverErr(w, err)
 		return
+	}
+	// The timeline's waveforms, from recordings the index chose for this member.
+	var ids []int64
+	for _, list := range [][]store.NightIndexRow{out.Next, out.Past} {
+		for _, row := range list {
+			if row.ThumbRec > 0 {
+				ids = append(ids, row.ThumbRec)
+			}
+		}
+	}
+	if len(ids) > 0 {
+		thumbs := s.thumbs(r.Context(), m.Workspace.ID, ids)
+		for _, list := range [][]store.NightIndexRow{out.Next, out.Past} {
+			for i := range list {
+				list[i].Thumb = thumbs[list[i].ThumbRec]
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

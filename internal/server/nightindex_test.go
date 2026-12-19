@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -191,5 +192,50 @@ func TestSessionGroups(t *testing.T) {
 	check(b, key, "")
 	if p := page(b, ""); len(p) != 2 {
 		t.Fatalf("unconfirmed event: %+v", p)
+	}
+}
+
+// The Sessies timeline: faces of who said "kan", the songs played and a
+// waveform thumbnail of a whole recording the viewer sees; ?key= narrows
+// to one night (the Afronden checklist). Another member's private round
+// never lends its waveform.
+func TestNightIndexTimeline(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "De sluis")
+	a, b := joined(t, ts, st, ws, "Anna"), joined(t, ts, st, ws, "Bas")
+	A, B := meID(a), meID(b)
+	ev := nightExec(t, st, `INSERT INTO events(workspace_id,day,part,kind,place,state) VALUES(?,'2026-12-10','avond','repetitie','Hal','bevestigd')`, ws)
+	nightExec(t, st, `INSERT INTO events(workspace_id,day,part,kind,place,state) VALUES(?,'2026-12-03','avond','repetitie','Hal','bevestigd')`, ws)
+	nightExec(t, st, "INSERT INTO availability(workspace_id,member_id,day,part,answer) VALUES(?,?,'2026-12-10','avond','kan')", ws, A)
+	nightExec(t, st, "INSERT INTO availability(workspace_id,member_id,day,part,answer) VALUES(?,?,'2026-12-10','avond','kan')", ws, B)
+	nightExec(t, st, `INSERT INTO recordings(workspace_id,day,part,event_id,uploaded_by,size,state,visibility,duration,peaks_json,chapters_json)
+ VALUES(?,'2026-12-10','avond',?,?,1,'published','private',99,'[-100,100,-100,100]','[]')`, ws, ev, A)
+	key := store.NightKey("2026-12-10", "avond", ev)
+	one := func(c *client) store.NightIndexRow {
+		t.Helper()
+		var p store.NightIndexPage
+		want(t, c.do("GET", "/api/sessions?today=2026-12-17&key="+key, nil, &p), 200)
+		if len(p.Past) != 1 || p.Past[0].Key != key {
+			t.Fatalf("one night: %+v", p)
+		}
+		return p.Past[0]
+	}
+	if r := one(b); r.Thumb != nil || !slices.Equal(r.Faces, []store.NightFace{{ID: A, Name: "Anna"}, {ID: B, Name: "Bas"}}) {
+		t.Fatalf("private round lent its waveform, or faces wrong: %+v", r)
+	}
+	if r := one(a); len(r.Thumb) != 2 {
+		t.Fatalf("own round: %+v", r)
+	}
+	nightExec(t, st, `INSERT INTO recordings(workspace_id,day,part,event_id,uploaded_by,size,state,visibility,duration,peaks_json,chapters_json)
+ VALUES(?,'2026-12-10','avond',?,?,1,'published','band',60,'[0,10,0,50,0,100,0,0]','[{"id":"a","title":"Blauwe lucht"}]')`, ws, ev, A)
+	if r := one(b); !slices.Equal(r.Thumb, []int{9, 49, 99, 0}) || len(r.Songs) != 1 || r.Songs[0].Title != "Blauwe lucht" {
+		t.Fatalf("band recording: %+v", r)
+	}
+	want(t, b.do("GET", "/api/sessions?key=nope", nil, nil), 400)
+	var all store.NightIndexPage
+	want(t, b.do("GET", "/api/sessions?today=2026-12-17", nil, &all), 200)
+	if len(all.Past) != 2 || all.Past[1].Faces != nil || all.Past[1].Thumb != nil {
+		t.Fatalf("whole index: %+v", all)
 	}
 }

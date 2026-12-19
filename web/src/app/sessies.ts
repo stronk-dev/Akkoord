@@ -5,6 +5,8 @@ import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { nightKey, parseNight, sessionDay } from './mediapure.ts';
 import { isoLocal } from './quorum.ts';
+import { avatarStack } from './avatar.ts';
+import { thumbSvg } from './thumbwave.ts';
 
 const actions = {kosten:'Open saldo bekijken', gespeeld:'Gespeeld invullen', opnames:'Opnames afmaken', notities:'Open agendapunten'};
 const pending = {kosten:'Open saldo', gespeeld:'Gespeeld ontbreekt', opnames:'Opname in bewerking', notities:'Open agendapunten'};
@@ -14,6 +16,7 @@ interface Row {
   title?:string; place?:string; time?:string;
   played:number; takes:number; recordings:number; photos:number; videos:number;
   costs:number; costs_open:boolean; open?:Task[];
+  faces?:{id:number;name:string}[]; songs?:{song?:number;title:string}[]; thumb?:number[];
 }
 interface Page { next: Row[]; past: Row[]; more:boolean }
 
@@ -35,21 +38,59 @@ function page(filters:URLSearchParams, offset:number, size:number) {
   return api<Page>('GET','/api/sessions?'+params,undefined,true);
 }
 
+/** One night's row of the index (the session page's Afronden checklist); undefined offline or unknown. */
+export async function sessionRow(key:string):Promise<{row:Row;upcoming:boolean}|undefined> {
+  const r=await page(new URLSearchParams({key}),0,1);
+  if(!r.ok)return;
+  const past=r.j.past[0], next=r.j.next[0];
+  return past?{row:past,upcoming:false}:next?{row:next,upcoming:true}:undefined;
+}
+export type SessionRow=Row;
+
 function facts(r:Row) {
   const n = (value:number,singular:string,plural:string) => value ? value+' '+(value===1 ? singular : plural) : '';
   return [n(r.played,'liedje gespeeld','liedjes gespeeld'),n(r.takes,'take','takes'),
     n(r.recordings,'opname','opnames'),n(r.photos,'foto',"foto’s"),n(r.videos,'video',"video’s"),
     r.costs ? (r.costs_open?n(r.costs,'uitgave','uitgaven'):'Kosten verrekend') : ''].filter(Boolean).join(' · ');
 }
+// A past session on the timeline (U56 #16): who said "kan" as faces, what
+// was played as chips, and a small waveform when it was recorded. Upcoming
+// sessions show their faces too ("kunnen"). Everything here is also said in
+// words; the faces and the waveform are extra.
+function faces(r:Row, upcoming:boolean) {
+  const f=r.faces??[];
+  if(!f.length)return '';
+  const label=`${upcoming?'Kunnen':'Zeiden ‘kan’'}: ${f.map(x=>x.name).join(', ')}`;
+  return `<span class="snFaces" role="img" aria-label="${esc(label)}" title="${esc(label)}">${avatarStack(f,22,5)}<small>${f.length} ${upcoming?(f.length===1?'kan':'kunnen'):'zeiden ‘kan’'}</small></span>`;
+}
+function songChips(r:Row) {
+  const s=r.songs??[];
+  if(!s.length)return '';
+  const rest=r.played-s.length;
+  return `<span class="snSongs">${s.map(x=>`<span class="snChip">${esc(x.title)}</span>`).join('')}${rest>0?`<span class="snChip more">+${rest}</span>`:''}</span>`;
+}
 function line(r:Row, upcoming=false) {
   const info=facts(r);
   const state=r.state==='voorstel'?'Voorstel':r.state==='optie'?'Optie':r.state==='geschrapt'?'Geschrapt':'';
   const flag=[state,...(upcoming?[]:r.open??[]).map(t=>pending[t])].filter(Boolean).join(' · ');
-  return `<a class="snLine" href="${href(r)}">
+  const extra=faces(r,upcoming)+(upcoming?'':songChips(r));
+  const wave=upcoming?'':thumbSvg(r.thumb,'snWave');
+  return `<a class="snLine${wave?' has-wave':''}" href="${href(r)}">
     <time datetime="${esc(r.day)}">${esc(timing(r))}</time>
-    <span><b>${esc(heading(r))}</b>${info?`<small>${esc(info)}</small>`:''}</span>
+    <span class="snBody"><b>${esc(heading(r))}</b>${info?`<small>${esc(info)}</small>`:''}${extra?`<span class="snExtra">${extra}</span>`:''}</span>
+    ${wave}
     ${flag?`<span class="snFlag">${esc(flag)}</span>`:''}
     ${icon('right')}</a>`;
+}
+const monthName=new Intl.DateTimeFormat('nl-NL',{month:'long',year:'numeric'});
+/** The past as a timeline: a month heading whenever the month changes. */
+function timeline(rows:Row[]) {
+  let month='';
+  return rows.map(r=>{
+    const m=r.day.slice(0,7), head=m!==month?`<h4 class="snMonth">${esc(monthName.format(new Date(r.day+'T12:00')))}</h4>`:'';
+    month=m;
+    return head+line(r);
+  }).join('');
 }
 
 const blank = () => ({q:'',song:'',place:'',who:'',open:false});
@@ -157,7 +198,7 @@ export async function showSessies() {
     result.innerHTML=`${!offset&&next.length?`<section><h3>Komende sessies</h3><div class="snNext">${next.map(r=>line(r,true)).join('')}</div></section>`:''}
       ${past.length?`<section><div class="jhead"><h3 id="snPast" tabindex="-1">Voorbij</h3>
         <span class="small">${offset+1}–${offset+past.length}</span></div>
-        <div class="snPast">${past.map(r=>line(r)).join('')}</div></section>`:''}
+        <div class="snPast">${timeline(past)}</div></section>`:''}
       ${offset||more?`<div class="snPager">
         <button id="snPrev" ${offset?'':'disabled'}>Vorige</button><span>Pagina ${1+offset/limit}</span>
         <button id="snMore" ${more?'':'disabled'}>Volgende</button></div>`:''}
@@ -321,6 +362,22 @@ const styles=`
 .snNext .snLine>.ic{grid-row:1/4}
 .snNext .snLine>span{grid-column:1}
 .snPager{display:flex;gap:10px;justify-content:space-between;align-items:center}
+/* The past as a timeline: a rail with a dot per session, month headings, faces, song chips, a small waveform. */
+.snPast{position:relative;padding-left:18px}
+.snPast::before{content:'';position:absolute;left:5px;top:8px;bottom:8px;width:2px;background:var(--line);border-radius:1px}
+.snPast .snLine{position:relative;grid-template-columns:minmax(0,150px) minmax(0,1fr) auto auto 18px}
+.snPast .snLine::before{content:'';position:absolute;left:-17px;top:20px;width:10px;height:10px;border-radius:50%;background:var(--bg);border:2px solid var(--mut)}
+.snPast .snLine.has-wave::before{border-color:var(--ink);background:var(--ink)}
+.snMonth{margin:14px 0 2px;font-size:13px;font-weight:650;color:var(--mut);text-transform:capitalize}
+.snMonth:first-child{margin-top:0}
+.snBody{min-width:0}
+.snExtra{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:6px}
+.snFaces{display:inline-flex;align-items:center;gap:6px}.snFaces small{margin:0}
+.snSongs{display:flex;flex-wrap:wrap;gap:4px}
+.snChip{font-size:12px;line-height:1.2;padding:3px 8px;border:1px solid var(--line);border-radius:20px;color:var(--ink);background:var(--bg);max-width:22ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.snChip.more{color:var(--mut)}
+.snWave{width:120px;height:28px;fill:color-mix(in srgb,var(--mut) 55%,transparent)}
+.snLine:hover .snWave{fill:var(--ink)}
 #jdWrapUp .snLatest{color:var(--accent-text);text-decoration:underline;text-underline-offset:3px}
 .snTasks{gap:0 20px}
 .snTasks .jdrow>.ic{flex:none}
@@ -332,10 +389,13 @@ const styles=`
   #vSessies input:not([type=checkbox]){font-size:16px}
   .snNext,#snFilters{grid-template-columns:1fr}
   .snLine{grid-template-columns:minmax(0,1fr) auto 18px;gap:4px 8px;padding:12px 0}
+  .snPast .snLine{grid-template-columns:minmax(0,1fr) auto 18px}
   .snPast .snLine>time{grid-column:1/3}
-  .snPast .snLine>span:first-of-type{grid-column:1/3;grid-row:2}
-  .snPast .snLine>.snFlag{max-width:none;grid-column:1/3;grid-row:3}
-  .snPast .snLine>.ic{grid-row:1/4}
+  .snPast .snLine>.snBody{grid-column:1/3;grid-row:2}
+  .snPast .snLine>.snWave{grid-column:1/3;grid-row:3;width:100%;max-width:260px}
+  .snPast .snLine>.snFlag{max-width:none;grid-column:1/3;grid-row:4}
+  .snPast .snLine>.ic{grid-row:1/5}
+  .snPast .snLine::before{top:16px}
 }
 @media(max-width:700px){.snTasks{grid-template-columns:1fr}}
 `;

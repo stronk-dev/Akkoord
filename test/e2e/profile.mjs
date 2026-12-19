@@ -230,9 +230,11 @@ try {
   await A.until(`return document.querySelector('#rMain [data-a=bpdel]')`);
   await A.click('#rMain [data-a=bpdel]');
   check(await A.until(`const d=await (await fetch('/api/band/page')).json();return d.takes.length===0&&!document.getElementById('rBandPage')`), 'Van de bandpagina halen: off the page');
-  if (!(await A.ev(`return !!document.querySelector('#rMain [data-a=bpadd]')`))) await A.click('#rMain [data-a=more]');
-  await A.until(`return document.querySelector('#rMain [data-a=bpadd]')`);
-  await A.click('#rMain [data-a=bpadd]');
+  // Wie hoort dit?: Bandpagina is a step of the ladder; it asks first, naming who can hear it.
+  await A.until(`return document.querySelector('#rMain .rladder [data-step=bandpagina]:not([disabled])')`);
+  await A.click('#rMain [data-step=bandpagina]');
+  check(await A.until(`return document.getElementById('ladAsk')?.open&&/ingelogde bands op jullie bandpagina/.test(ladAsk.textContent)&&/de aanhang/.test(ladAsk.textContent)`), 'the ladder asks before the band page and names who can hear it');
+  await A.click('#ladAsk [data-lad=ok]');
   check(await A.until(`const d=await (await fetch('/api/band/page')).json();const t=d.takes.find(t=>t.id===${take.id});return t?.pinned&&!t.public&&/Op de bandpagina/.test(document.getElementById('rBandPage')?.textContent)`), 'Op de bandpagina zetten: on it for signed-in bands');
   if (!(await A.ev(`return !!document.querySelector('#rMain [data-a=bppub]')`))) await A.click('#rMain [data-a=more]');
   await A.until(`return document.querySelector('#rMain [data-a=bppub]')`);
