@@ -19,8 +19,9 @@ import (
 //	PUT /api/band/page                   {region, genres, links, public{on, bio, links, logo, gigs, takes, indexable}} (lid)
 //	PUT /api/band/page/gigs/{id}         {shared, public}: a confirmed gig (lid)
 //	PUT /api/band/page/takes/{id}        {pinned?, public?, own_work?}: a published take (lid); public needs own_work
-//	PUT /api/band/page/name              {on}: my own name on the public page (me only)
+//	PUT /api/band/page/name              {on, photo?}: my own name (and picture) on the band page (me only)
 //	GET /api/directory/{id}/logo         another band's logo, when its card is visible
+//	GET /api/directory/{id}/members/{member}/photo  the picture of a member who shows it on the band page
 //	GET /api/directory/{id}/takes/{take}/audio  a take another band pinned (Range)
 //	GET /api/muzikanten/{id}/photo       a Muzikantkaart's picture, when "Foto tonen" is ticked
 //
@@ -34,6 +35,7 @@ func (s *server) bandPageRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/band/page/takes/{id}", s.auth(s.putPageTake))
 	mux.Handle("PUT /api/band/page/name", s.auth(s.putPageName))
 	mux.Handle("GET /api/directory/{id}/logo", s.auth(s.cardLogo))
+	mux.Handle("GET /api/directory/{id}/members/{member}/photo", s.auth(s.cardMemberPhoto))
 	mux.Handle("GET /api/directory/{id}/takes/{take}/audio", s.auth(s.cardTakeAudio))
 	mux.Handle("GET /api/me/muzikantkaart", s.auth(s.getCard))
 	mux.Handle("PUT /api/me/muzikantkaart", s.auth(s.putCard))
@@ -72,8 +74,9 @@ func (s *server) getBandPage(w http.ResponseWriter, r *http.Request) {
 	}
 	names, _ := s.st.PublicNames(ctx, ws)
 	refused := s.publicRefused(r, ws)
-	out := map[string]any{"page": p, "gigs": gigs, "takes": takes, "names": names, "my_name": s.st.ShowsName(ctx, m.ID),
-		"public_allowed": refused == "", "public_refused": refused}
+	myName, myPhoto := s.st.ShowsName(ctx, m.ID)
+	out := map[string]any{"page": p, "gigs": gigs, "takes": takes, "names": names, "my_name": myName, "my_photo": myPhoto,
+		"has_avatar": s.st.AvatarVersion(ctx, ws, m.ID) > 0, "public_allowed": refused == "", "public_refused": refused}
 	if p.Public.On && p.Public.Slug != "" && refused == "" {
 		out["public_url"] = "/p/" + p.Public.Slug
 	}
@@ -235,11 +238,19 @@ func (s *server) putPageTake(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) putPageName(w http.ResponseWriter, r *http.Request) {
-	var req struct{ On bool }
+	var req struct {
+		On    bool  `json:"on"`
+		Photo *bool `json:"photo"` // left out: keeps its value
+	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if err := s.st.SetPublicName(r.Context(), member(r), req.On); err != nil {
+	m := member(r)
+	_, photo := s.st.ShowsName(r.Context(), m.ID)
+	if req.Photo != nil {
+		photo = *req.Photo
+	}
+	if err := s.st.SetPublicName(r.Context(), m, req.On, req.On && photo); err != nil {
 		serverErr(w, err)
 		return
 	}
@@ -283,8 +294,35 @@ func (s *server) bandCardOut(r *http.Request, p store.Profile, extras bool) map[
 		}
 	}
 	out["bio"], out["logo"], out["region"], out["region_name"], out["genres"], out["links"] = b.Bio, b.Logo, pg.Region, regionName(pg.Region), pg.Genres, pg.Links
-	out["gigs"], out["takes"] = gigs, pinned
+	names, _ := s.st.PublicNames(ctx, p.Band)
+	people := []map[string]any{}
+	for _, n := range names { // members who show their name; a picture only when they also ticked it
+		x := map[string]any{"member": n.Member, "name": n.Name, "roles": n.Roles}
+		if n.Photo > 0 {
+			x["photo"] = "/api/directory/" + strconv.FormatInt(p.Band, 10) + "/members/" + strconv.FormatInt(n.Member, 10) + "/photo?v=" + strconv.FormatInt(n.Photo, 10)
+		}
+		people = append(people, x)
+	}
+	out["gigs"], out["takes"], out["names"] = gigs, pinned, people
 	return out
+}
+
+func (s *server) cardMemberPhoto(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	mid, err := strconv.ParseInt(r.PathValue("member"), 10, 64)
+	if _, shown := s.pageShown(r, id); err != nil || !shown {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	mime, b, v, err := s.st.PublicPhoto(r.Context(), id, mid)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "no photo")
+		return
+	}
+	serveSocialImage(w, r, mime, b, v) // short-lived: unticking takes effect soon
 }
 
 func (s *server) cardLogo(w http.ResponseWriter, r *http.Request) {
