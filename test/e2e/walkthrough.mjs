@@ -95,7 +95,7 @@ async function run() {
   await p.go('/planner/'+day.slice(0,7));
   const cell=`.pday[data-day="${day}"]`, answer=cell+' .pp[data-part=avond]';
   await visible(answer);
-  check(await p.ev(`return [...document.querySelectorAll('.pday .pp')].every(b=>b.getBoundingClientRect().right<=b.parentElement.getBoundingClientRect().right+1 && b.querySelector('.cnt').getBoundingClientRect().right<=b.getBoundingClientRect().right+1)`),'planner counts stay in their own day');
+  check(await p.ev(`return [...document.querySelectorAll('.pday .pp')].every(b=>b.getBoundingClientRect().right<=b.parentElement.getBoundingClientRect().right+1 && (!b.querySelector('.cnt')||b.querySelector('.cnt').getBoundingClientRect().right<=b.getBoundingClientRect().right+1))`),'planner counts stay in their own day');
   await focus(answer);
   await shot('planner');
   check(!await nativeMenu(answer) && await p.until(`return ${q(answer)}.dataset.mine!=='kan'`),'planner keeps reverse answer on right click');

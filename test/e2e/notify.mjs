@@ -167,7 +167,7 @@ try {
     await L.click(sel);
   }
   await J.go('/planner/' + day.slice(0, 7) + '?event=' + event.id);
-  await sendQuestion('.plpart[data-part=avond] [data-remind]', 'planner');
+  await sendQuestion(`#inspB .plev[data-ev="${event.id}"] .plwait [data-remind]`, 'planner'); // on the event card, beside its roles
   const [slot] = await reminders();
   check(slot?.event === event.id && slot?.day === day && slot.what === 'avond', 'only a slot reminder');
   check((await call(L, 'POST', '/api/reminders', question)).j.already, 'another sender cannot repeat the same question');
