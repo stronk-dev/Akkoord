@@ -197,10 +197,12 @@ const NOT_IN_MORE = ['ik', 'grepen', 'planner', 'setlijsten', 'agenda'];
 /** The tabs the phone bar folds into Meer, only those the tier opens (an
  *  aanhang's Liedjes or a lid's Sessies on another tier are no tab of theirs). */
 export function moreTabs() {
-  const full = ['lid', 'invaller'].includes(document.body.dataset.tier ?? '');
+  const t = document.body.dataset.tier ?? '', full = ['lid', 'invaller'].includes(t);
+  // Signed out, the bar is the old one: Meer keeps Grepen and Ik (Ik → Instellingen for this device).
+  const skip = full || t === 'aanhang' ? NOT_IN_MORE : ['agenda'];
   return [...document.querySelectorAll<HTMLAnchorElement>('nav.rail a[data-nav]')].filter(a => {
     const n = a.dataset.nav!;
-    return !a.offsetWidth && !a.hidden && !NOT_IN_MORE.includes(n) && tierView(n) === n && (n !== 'sessies' || full) && (n !== 'vandaag' || !!app.me);
+    return !a.offsetWidth && !a.hidden && !skip.includes(n) && tierView(n) === n && (n !== 'sessies' || full) && (n !== 'vandaag' || !!app.me);
   });
 }
 
