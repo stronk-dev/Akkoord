@@ -196,7 +196,6 @@ try {
   check(slot && slot.open && slot.find, 'day panel: drums as a dashed slot on the rehearsal, with its own Invaller zoeken', slot);
   await Kp.click('#inspB .plslot[data-role=drums] [data-a=findsub]');
   check(await Kp.until(`return !!document.querySelector('#inspB [data-inval] form.ivform')`, 8000), 'the slot\'s Invaller zoeken opens the ask form on that event');
-  check(await Kp.until(`const dd=document.querySelector('#inspB .plpart[data-part=avond] .plwho dt.a-geen')?.nextElementSibling;return dd&&dd.textContent.includes('Sanne')&&!!dd.querySelector('[data-remind]')`), 'day panel: who has not answered as one face row, with Herinner');
   check(await Kp.ev(`return ![...document.querySelectorAll('#inspB .plwho dd')].some(x=>x.textContent.trim()==='niemand')`), 'day panel: no empty "niemand" rows');
   const more = await Kp.ev(`const c=document.querySelector('#inspB .plpart[data-part=avond] .plev');const x=c.querySelector('.plextra');return {hidden:x.hidden,edit:!!x.querySelector('[data-a=edit]'),acts:c.querySelectorAll('.plactions>*').length}`);
   check(more.hidden && more.edit && more.acts <= 3, 'event card: Bewerken and the rest under Meer; at most three buttons in view', more);
@@ -212,6 +211,11 @@ try {
     await Kp.size(1280, 800);
   }
   await call(Kp, 'PUT', `/api/b/${K}/planner/required`, { roles: [] });
+  // A rehearsal Sanne has not answered for: her face in one row, with Herinner.
+  check((await call(Kp, 'POST', `/api/b/${K}/planner/events`, { day: quietDay, part: 'avond', kind: 'repetitie' })).status === 201, 'De Kraaien plan a rehearsal the day after');
+  await Kp.go(`/b/${K}/planner/${quietDay.slice(0, 7)}`);
+  await openDay(Kp, quietDay);
+  check(await Kp.until(`const dd=document.querySelector('#inspB .plpart[data-part=avond] .plwho dt.a-geen')?.nextElementSibling;return dd&&dd.querySelector('.plfaces')?.textContent.includes('Sanne')&&!!dd.querySelector('[data-remind]')`), 'day panel: who has not answered as one face row, with Herinner', await who(Kp, 'geen'));
 
   // ---------- phone ----------
   await Kp.size(390, 844);
