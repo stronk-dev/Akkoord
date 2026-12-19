@@ -3,12 +3,18 @@ package server
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/json"
 	"io"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stronk-dev/akkoord/internal/db"
+	"github.com/stronk-dev/akkoord/internal/recstore"
+	"github.com/stronk-dev/akkoord/internal/store"
 )
 
 // Own recordings on the Muzikantkaart (U71, DESIGN §7.0.5): private to the
@@ -239,5 +245,94 @@ func TestStrippedMP3(t *testing.T) {
 	io.ReadFull(r, part)
 	if !bytes.Equal(part, audio[4:8]) {
 		t.Fatal("seek in the stripped view")
+	}
+}
+
+// Mijn gegevens downloaden holds the person's own card recordings: each
+// original, wherever its placement keeps it, and eigen-opnames.json with
+// name, day, duration and which one is Zo klinkt het. Never someone
+// else's; an original that cannot be read now is marked missing.
+func TestMyExportCardRecordings(t *testing.T) {
+	conn, err := db.Open(t.Context(), filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	remoteDir := t.TempDir()
+	h := New(conn, WithRecordings(filepath.Join(t.TempDir(), "recordings"), 1<<20), func(s *server) {
+		s.remote = recstore.Local(remoteDir)
+		s.target = "private-fixture"
+	}).(Handler)
+	ts := httptest.NewServer(h)
+	t.Cleanup(func() { ts.Close(); h.Close() })
+	st := &store.Store{DB: conn}
+	ws1, _ := st.CreateWorkspace(t.Context(), "One")
+	ws2, _ := st.CreateWorkspace(t.Context(), "Two")
+	a := joined(t, ts, st, ws1, "Anna")
+	b := joined(t, ts, st, ws2, "Bas")
+
+	pcm := bytes.Repeat([]byte{3, 4}, 400)
+	local := testWav(pcm, "Thuis")
+	solo := cardUpload(t, a, "Thuis geoefend", local)
+	card := map[string]any{"on": true, "name": "Anna", "instruments": []string{"zang"}, "sample_rec": solo.ID}
+	want(t, a.do("PUT", "/api/me/muzikantkaart", card, nil), 200)
+
+	// The next one goes to the recordings target and leaves this server.
+	st.DB.Exec(`INSERT INTO server_settings(key, value) VALUES ('recording_storage', 's3')`)
+	placed := testWav(bytes.Repeat([]byte{5, 6}, 300), "Ver weg")
+	away := cardUpload(t, a, "Op de bucket", placed)
+	for i := 0; ; i++ {
+		c, _ := st.CardRecording(t.Context(), away.ID)
+		if c.Remote && !c.Local {
+			break
+		}
+		if i > 200 {
+			t.Fatalf("never placed: %+v", c)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	// One kept by a machine that is not linked now.
+	gone := cardUpload(t, a, "Op de machine", testWav(pcm, "M"))
+	st.DB.Exec(`UPDATE card_recordings SET object_key = 'k-m', target = 'worker-7', remote_ok = 1, local_ok = 0 WHERE id = ?`, gone.ID)
+	bas := testWav(bytes.Repeat([]byte{7, 8}, 200), "Bas")
+	cardUpload(t, b, "Bas solo", bas)
+
+	code, body, _ := a.raw("GET", "/api/account/export", nil, nil)
+	if code != 200 {
+		t.Fatalf("export = %d", code)
+	}
+	files := unzip(t, body)
+	var recs []map[string]any
+	if err := json.Unmarshal(files["eigen-opnames.json"], &recs); err != nil || len(recs) != 3 {
+		t.Fatalf("eigen-opnames.json: %s (%s)", files["eigen-opnames.json"], zipNames(files))
+	}
+	byName := map[string]map[string]any{}
+	for _, r := range recs {
+		byName[r["name"].(string)] = r
+	}
+	today := time.Now().Format("2006-01-02")
+	for name, data := range map[string][]byte{"Thuis geoefend": local, "Op de bucket": placed} {
+		r := byName[name]
+		path, _ := r["file"].(string)
+		if !strings.HasPrefix(path, "eigen-opnames/") || !strings.HasSuffix(path, ".wav") || !bytes.Equal(files[path], data) {
+			t.Fatalf("%s: file %v not the original (%s)", name, r["file"], zipNames(files))
+		}
+		if r["day"] != today || r["duration"].(float64) <= 0 || r["missing"] != nil {
+			t.Fatalf("%s: %v", name, r)
+		}
+	}
+	if byName["Thuis geoefend"]["zo_klinkt_het"] != true || byName["Op de bucket"]["zo_klinkt_het"] != false {
+		t.Fatalf("Zo klinkt het: %v", recs)
+	}
+	if m := byName["Op de machine"]; m["file"] != nil || m["missing"] != true {
+		t.Fatalf("unreadable original: %v", m)
+	}
+	for n, f := range files {
+		if bytes.Equal(f, bas) {
+			t.Fatalf("Bas's own recording in Anna's export: %s", n)
+		}
+	}
+	if !strings.Contains(string(files["README.txt"]), "eigen-opnames.json") {
+		t.Fatal("README does not explain eigen-opnames.json")
 	}
 }

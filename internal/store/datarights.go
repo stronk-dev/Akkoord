@@ -185,6 +185,12 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("recordings", `SELECT r.id, w.name AS band, coalesce(w.slug, '') AS band_slug, r.name, r.day, r.ext, r.mime, r.size, r.duration, r.visibility, r.state,
 		r.chapters_json, r.created_at FROM recordings r JOIN workspaces w ON w.id = r.workspace_id
 		WHERE r.owner_account = ? AND r.state != 'uploading' AND r.parent_id IS NULL ORDER BY r.id`, acct)
+	// Own recordings on the Muzikantkaart (cardrec.go): never a band's;
+	// zo_klinkt_het marks the one the card plays. created_at is unix ms.
+	q("card_recordings", `SELECT c.id, c.name, c.created_at, c.duration, c.ext, c.mime, c.size,
+		coalesce(mc.sample_recording = c.id, 0) AS zo_klinkt_het
+		FROM card_recordings c LEFT JOIN musician_cards mc ON mc.account_id = c.account_id
+		WHERE c.account_id = ? AND c.state = 'ready' ORDER BY c.id`, acct)
 	q("media", `SELECT m.id, w.name AS band, coalesce(w.slug, '') AS band_slug, m.name, m.kind, m.day, m.ext, m.mime, m.size, m.taken_at, m.shared_at IS NOT NULL AS shared, m.created_at
 		FROM media m JOIN workspaces w ON w.id = m.workspace_id WHERE m.owner_account = ? AND m.state = 'ready' ORDER BY m.id`, acct)
 	// "Nog eens samen spelen" (samen.go): the ticks this person made and the

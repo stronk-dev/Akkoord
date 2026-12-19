@@ -1,5 +1,13 @@
 [
   {
+    "id": "2026-12-19-eigen-opnames-download",
+    "date": "2026-12-19",
+    "title": "Je eigen opnames in je gegevens",
+    "items": [
+      "Mijn gegevens downloaden bevat nu ook de opnames op je Muzikantkaart, met naam, datum, duur en welke bij Zo klinkt het staat."
+    ]
+  },
+  {
     "id": "2026-12-19-eigen-opnames",
     "date": "2026-12-19",
     "title": "Eigen opnames op je Muzikantkaart",
