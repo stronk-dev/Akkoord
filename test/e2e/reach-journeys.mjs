@@ -346,7 +346,9 @@ export const JOURNEYS = c => {
     J('aan-listen', 'aanhang', 'monthly', 'phone', 'Is there anything new to hear?', { home: 'Opnames (takes Voor aanhang); Vandaag → Nieuw om te horen',
       steps: [nav('opnames')], goal: see('opnames|sessies', { in: '.view.active' }) }),
     J('aan-chat', 'aanhang', 'weekly', 'phone', 'Chat in the Aanhang channel', { home: 'Overleg → Aanhang',
-      steps: [nav('overleg')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), T('^Aanhang', { in: '.view.active', sel: 'a' })]], goal: 'textarea' }),
+      // On a phone Overleg lands in a channel only with unread messages or one used before on
+      // this device; the invite no longer opens the Aanhang channel first (U79), so else the list.
+      steps: [nav('overleg')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), T('^Aanhang', { in: '.view.active', sel: 'a' })], [nav('overleg'), T('^Aanhang', { in: '.view.active', sel: 'a', vp: 390 })]], goal: 'textarea' }),
     J('aan-crew', 'aanhang', 'rare', 'phone', 'Take a task at a gig', { home: 'the gig → Taken', act: true,
       steps: [nav('agenda')], goal: { t: 'Taken', sel: 'button[data-crew-event]' } }),
     J('aan-unfollow', 'aanhang', 'rare', 'desk', 'Stop following the band', { home: 'Ik → Instellingen → Ingrijpend (band menu keeps it)', now: 'band chip menu', act: true,
