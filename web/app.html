@@ -1462,7 +1462,7 @@ dialog.pdfsplit:not([open]){display:none}
 .laybar .lx{min-width:32px;min-height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center}
 .laybar .lnow{padding:7px 10px;border-radius:8px;background:var(--desk);font-weight:500}
 .laybar .lg{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:8px;border-top:1px solid var(--line)}
-.laybar .ll{display:flex;flex-direction:column;font-weight:600}.laybar .ll small{font-weight:400;color:var(--mut);font-size:11.5px}
+.laybar .ll{display:flex;flex-direction:column;font-weight:600;flex:1;min-width:0}.laybar .ll small{font-weight:400;color:var(--mut);font-size:11.5px}
 .laybar .seg{flex:none}.laybar .seg button{min-width:32px;min-height:32px;padding:0 8px;font-size:13px}
 .laybar .lstep{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:2px;gap:2px;flex:none}
 .laybar .lstep button{min-width:36px;min-height:32px;padding:0;font-size:17px;border:0;background:none}
@@ -1472,7 +1472,7 @@ dialog.pdfsplit:not([open]){display:none}
 .laybar .lact{display:inline-flex;gap:6px}.laybar .lact[hidden]{display:none}
 #pLayNote{color:var(--mut)}#pLayNote:empty{display:none}.laybar .lmine{color:var(--mut)}
 .prev[data-lay=top] .pinfo{order:0}.prev[data-lay=top] #pLayBar{order:1;margin:0 12px 6px}.prev[data-lay=top] #pages{order:2}
-.prev[data-lay=side]:has(#pLay[aria-expanded=true]){display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 330px}
+.prev[data-lay=side]:has(#pLay[aria-expanded=true]){display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 400px}
 .prev[data-lay=side] .pinfo{grid-column:1/-1}.prev[data-lay=side] #pages{grid-area:2/1}.prev[data-lay=side] #pLayBar{grid-area:2/2;margin:0 12px 12px 0;max-height:calc(100% - 12px)}
 .prev[data-lay=sheet] #pLayBar{flex:none;max-height:min(38dvh,330px);gap:6px;border-radius:16px 16px 0 0;border-bottom:0;box-shadow:0 -6px 24px rgba(0,0,0,.14);padding:8px 12px}
 .prev[data-lay=sheet] .lsub{display:none}.prev[data-lay=sheet] .laybar .lg,.prev[data-lay=sheet] .laybar .lfoot{padding-top:6px}.prev[data-lay=sheet] .laybar .lnow{padding:5px 8px}

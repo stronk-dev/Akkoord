@@ -504,7 +504,7 @@ function drawLayBar(v: View) {
   bar.querySelector<HTMLElement>('[data-lv=text]')!.textContent = `${l.text ?? 100}%`;
   bar.querySelector<HTMLElement>('[data-lv=chords]')!.textContent = chordsShown(l);
   // What the sheet shows now, in plain words: what automatic chose, or what the own layout gives.
-  const s = layShown, size = s.font ? `tekst ${+s.font.toFixed(1)} ${s.paper ? 'pt' : 'px'}` : '';
+  const s = layShown, size = s.font ? `tekst ${String(+s.font.toFixed(1)).replace('.', ',')} ${s.paper ? 'pt' : 'px'}` : '';
   const what = [s.paper ? nPages(s.pages) : '', nCols(s.columns), size].filter(Boolean).join(', ');
   const grips = v.grips === 'off' ? 'geen greepdiagrammen (Instellingen)' : l.chords === GRIPS_OFF ? 'geen greepdiagrammen' : '';
   $('pLayNow').textContent = `${isAuto(l) ? 'Automatisch koos' : 'Nu'}${s.paper ? '' : ' op dit scherm'}: ${[what, grips].filter(Boolean).join(', ')}.`;

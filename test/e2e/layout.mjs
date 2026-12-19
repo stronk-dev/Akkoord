@@ -205,7 +205,7 @@ try {
     // The automatic paper fit first (Bladopties → Papier), then one page more.
     await p.click('.pctl [data-sv=paper]');
     const auto = await p.until("const m=/^(\\d+) pagina.*?([\\d.]+)pt/.exec(document.getElementById('pInfo').textContent);return m && {pages:+m[1],font:+m[2],now:pLayNow.textContent}");
-    check(auto && auto.now.includes(auto.pages+' pagina') && Math.abs(parseFloat((/tekst ([\d.]+) pt/.exec(auto.now)||[])[1])-auto.font)<0.1,'Automatisch koos names the pages and text size the sheet shows',auto);
+    check(auto && auto.now.includes(auto.pages+' pagina') && Math.abs(parseFloat(((/tekst ([\d,]+) pt/.exec(auto.now)||[])[1]||'').replace(',','.'))-auto.font)<0.1,'Automatisch koos names the pages and text size the sheet shows',auto);
     const grip100 = await p.until(dg);
     await p.click('.pctl [data-sv=screen]');
     await p.until("return !!document.querySelector('#pages.screen')");
