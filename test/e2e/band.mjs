@@ -348,6 +348,11 @@ try {
   await A.click('[data-nav=planner]');
   check(await A.until(`return document.querySelector(${JSON.stringify(cell)}).classList.contains('new')&&document.querySelector('.plchg')?.textContent.includes('Bas')`), 'planner: change since last visit highlighted', await A.ev(`return document.querySelector('.plchg')?.textContent`));
   check(await A.ev(`return document.getElementById('planBadge').hidden`), 'planner: badge cleared on visit');
+  // The change list (U51): one row per day part, the names in it; on a phone the folded line stays one line.
+  check(await A.ev(`const li=[...document.querySelectorAll('.plchg li')];return li.length===1&&li[0].textContent.includes('Bas')&&/avond:/.test(li[0].textContent)`), 'planner: changes grouped per day part', await A.ev(`return document.querySelector('.plchg ul')?.textContent`));
+  await A.size(390, 844); await sleep(250);
+  check(await A.ev(`const s=document.querySelector('.plchg summary');return getComputedStyle(s.querySelector('.plsince')).display==='none'&&s.getBoundingClientRect().height<=48&&s.getBoundingClientRect().right<=innerWidth+1`), 'planner, phone: the change line is one line', await A.ev(`return Math.round(document.querySelector('.plchg summary').getBoundingClientRect().height)`));
+  await A.size(1280, 900);
   await A.click('[data-a=seen]');
   check(await A.until(`return !document.querySelector('.plchg')&&!document.querySelector('#plGrid .pp.new')`), 'planner: gezien clears the highlights');
 

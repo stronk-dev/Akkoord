@@ -560,7 +560,17 @@ link to the shared space.
   day per day part; each person who has not answered gets one ordinary
   notice. On a phone *Wijzigingen sinds je vorige bezoek* folds to one line
   ("9 wijzigingen · Gezien") and the roles and *Mijn rooster* rows to one
-  line *Rollen en rooster*, so the grid starts above the fold.
+  line *Rollen en rooster*, so the grid starts above the fold. Unfolded, the
+  list has one row per day part ("do 24 dec, avond: Noor kan, Finn kan
+  niet"), four on a phone and eight at a desk; an event card's recent
+  changes show the latest two on a phone (U51).
+- **Decide first** (U51). For whoever may move it (a lid, or the invaller
+  who planned it), each *Voorstel* or *Optie* of the day opens the day
+  inspector as a decision: what and when, the answers in words ("4 kunnen ·
+  1 misschien · 1 open", and the missing roles) and the moves with
+  *Bevestigen* first. The event card below keeps its details without a
+  second set of moves. On a phone *Bevestigen* is on screen when the day
+  opens.
 - **Event states.** Planning an event picks *Voorstel*, *Optie* or *Bevestigd*
   (default). The event card shows the state as a chip and offers the moves from
   it: voorstel → *Optie nemen* / *Bevestigen* / *Schrappen*; optie →

@@ -66,6 +66,8 @@ try {
   check(await L.until(`return document.querySelector('.pday[data-day="${DAY}"] .pp[data-part=avond]')?.classList.contains('st-voorstel')`), 'proposal: the grid shows it as a voorstel (dashed)');
   check(await L.until(`return document.querySelector('#inspB .plev .plst')?.textContent.includes('Voorstel')&&!!document.querySelector('#inspB [data-a=state][data-to=optie]')`), 'proposal: state chip and "Optie nemen"');
   check(await L.ev(`return getComputedStyle(document.querySelector('.pday[data-day="${DAY}"] .pp[data-part=avond] .evb')).outlineStyle`) === 'dashed', 'proposal: visual is dashed');
+  // Decide first (U51): the proposal, how the answers stand and Bevestigen open the day sheet; the card keeps no second set of moves.
+  check(await L.until(`const d=document.querySelector('#inspB .plday')?.firstElementChild;return d?.matches('.pldecide')&&d.querySelector('.plmoves button')?.dataset.to==='bevestigd'&&/open|kan|kunnen/.test(d.querySelector('.pldc').textContent)&&!document.querySelector('#inspB .plev .plmoves')`), 'proposal: the decision tops the day sheet, Bevestigen first', await L.ev(`return document.querySelector('#inspB .plday')?.firstElementChild?.outerHTML.slice(0,300)`));
 
   await Kp.go(`/b/${K}/planner/${MONTH}`);
   await openDay(Kp, DAY);
@@ -229,6 +231,8 @@ try {
   await openDay(L, DAY);
   check(await L.until(`const b=[...document.querySelectorAll('#inspB .plmoves button')];const w=document.documentElement.clientWidth;return b.length>=2&&b.every(x=>{const r=x.getBoundingClientRect();return r.right<=w+1&&r.height>=34})`), 'phone: state buttons fit and are touch sized');
   check(await L.ev(`return document.documentElement.scrollWidth<=document.documentElement.clientWidth+1`), 'phone: no sideways scroll');
+  check(await L.ev(`const b=document.querySelector('#inspB .pldecide [data-to=bevestigd]');if(!b)return false;const r=b.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight`), 'phone: Bevestigen is on screen when the day opens, no scrolling', await L.ev(`const b=document.querySelector('#inspB .pldecide [data-to=bevestigd]');return b&&[Math.round(b.getBoundingClientRect().top),innerHeight]`));
+  if (SHOTS) { await L.shot(`${SHOTS}/u51-decide-390.png`); await L.size(1440, 900); await sleep(300); await L.shot(`${SHOTS}/u51-decide-1440.png`); await L.size(390, 844) }
   await Kp.go(`/b/${K}/scene/bands/${wolvenId}`);
   check(await Kp.until(`const h=document.getElementById('tCardName');return h&&h.getBoundingClientRect().width>0&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+1`), 'phone: the band page fits');
   if (SHOTS) { await L.shot(`${SHOTS}/avail-states-phone.png`); await Kp.shot(`${SHOTS}/avail-card-phone.png`) }
