@@ -2501,6 +2501,12 @@ function bind() {
     if (b) { view.filter = b.dataset.f!; saveView(); drawList() }
   });
   $('sFind').addEventListener('input', drawList);
+  // Enter opens the first song the search leaves (typing a name is enough to open it, UX §4ae).
+  $('sFind').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.isComposing || !$<HTMLInputElement>('sFind').value.trim()) return;
+    const first = $('sList').querySelector<HTMLElement>('[data-k]');
+    if (first) { e.preventDefault(); first.click() }
+  });
   $('sNew').onclick = () => create(NEW_SONG);
   $('sAdd').onclick = () => menu($('sAdd'), addItems(), tr('songs.addLabel'));
   $('sBack').onclick = () => { showSong(false); history.pushState(null, '', '/liedjes') };

@@ -9,6 +9,8 @@ export function eventPath(day?: string, id?: number, request?: number) {
 export interface Commitment {
   id: number; day: string; part: string; kind: string; start?: string; place?: string;
   band: string; slug: string; state?: string; source?: string; request?: number; tier?: string;
+  /** The linked setlist (a lid's or invaller's own band event only). */
+  setlist?: number; setlist_name?: string;
 }
 export function commitmentPath(e: Commitment) {
   if (e.source === 'scene') return '/scene/' + e.id;

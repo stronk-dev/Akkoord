@@ -105,7 +105,8 @@ const settle = p => p.until(`const n=document.body.innerHTML.length;await new Pr
 //   nav(name)        the rail item, or Meer → the item on a phone
 //   tap(spec)        a click; spec is CSS or {t: regex, in: css, sel: css}
 //   ctx(spec)        a context menu (long press / right click)
-//   type(spec, text) one field, one interaction
+//   type(spec, text) one field, one interaction ({enter: true}: the field's
+//                    Enter is part of typing it, as on a phone keyboard's Ga)
 // Options on any step: vp: 390|1440 (only at that width), why: a label.
 // ---------------------------------------------------------------------------
 async function locate(p, spec, ms = 4000) {
@@ -121,7 +122,7 @@ async function act(p, spec, how, value) {
   return inPage(p, `const e=find(${JSON.stringify(spec)});if(!e)return false;let scrolled=false;
     // A person scrolls, then taps: let the scroll settle so it cannot close a menu the tap opens.
     if(!inView(e)){e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});scrolled=true;await new Promise(r=>setTimeout(r,300))}
-    ${how === 'type' ? `e.focus();e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));`
+    ${how === 'type' || how === 'enter' ? `e.focus();e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));${how === 'enter' ? `await new Promise(r=>setTimeout(r,120));e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));` : ''}`
     : how === 'ctx' ? `const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));`
     : `e.click();`}
     return {scrolled}`);
@@ -166,7 +167,7 @@ async function runStep(p, s, vp) {
     await settle(p);
     return rec;
   }
-  const r = await act(p, s.spec, s.op === 'type' ? 'type' : s.op === 'ctx' ? 'ctx' : 'click', s.text);
+  const r = await act(p, s.spec, s.op === 'type' ? (s.enter ? 'enter' : 'type') : s.op === 'ctx' ? 'ctx' : 'click', s.text);
   rec.scrolled = !!r?.scrolled;
   rec.ok = true;
   await settle(p);
@@ -271,6 +272,9 @@ async function fixture() {
   const alg = ((await call(S, 'GET', '/api/convs?kind=channel')).j ?? []).find(c => c.title === 'Algemeen' || c.name === 'Algemeen')?.id;
   let said = 0;
   const unread = async () => { if (alg) await must(S, 'POST', `/api/convs/${alg}/messages`, { text: `Wie neemt de versterker mee? (${++said})` }) };
+  // Nothing heard yet of what the band shared (again before each measurement, as opening a recording marks it heard).
+  const jules = acct('Jules');
+  const unheard = async () => { sql(`DELETE FROM recording_seen WHERE member_id IN (SELECT id FROM members WHERE account_id=${jules})`) };
   // Noor runs the server; a regional plein owned by the band, Finn moderates it.
   admin('grant', '-account', acct('Noor'));
   const pl = await must(people.Noor, 'POST', '/api/admin/pleinen', { title: '', kind: 'regio', region: 'utrecht', audience: 'iedereen' });
@@ -311,7 +315,7 @@ async function fixture() {
   people.Leerling = await person('Leerling');
   // Ten seconds of quiet so notices and live pushes settle.
   await sleep(500);
-  return { demo, slug, lesbrief, code, ws, prop: prop.id, veraDay, veraEv: veraEv.id, unread };
+  return { demo, slug, lesbrief, code, ws, prop: prop.id, veraDay, veraEv: veraEv.id, unread, unheard };
 }
 
 // ---------------------------------------------------------------------------
