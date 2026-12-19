@@ -1099,3 +1099,7 @@ test/e2e/phonebar.mjs            SELF
 web/src/app/talkview.ts          phonebar
 web/src/app/tiers.ts             phonebar
 web/src/app/main.ts              phonebar
+
+# ---- the page per musician, Vragen om in te vallen from a card (U65) ----------
+internal/db/migrations/0121_musician_page.sql profile invaller samenspelen volgen trust
+internal/db/migrations/0120_placeholder.sql NONE

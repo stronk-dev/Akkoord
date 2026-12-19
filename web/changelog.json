@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-19-muzikanten-scene",
+    "date": "2026-12-19",
+    "title": "Een eigen pagina per muzikant",
+    "items": [
+      "Tik in Scene → Muzikanten op een naam: je ziet de kaart van die muzikant, de bands, wat die bands op het prikbord zetten en een opname die de muzikant zelf koos (Zo klinkt het). Volgen en Contact staan erbij.",
+      "Zit je in een band als lid, dan staat Vragen om in te vallen op de kaart zelf. Je kiest de datum; instrument en regio staan al ingevuld.",
+      "Op je Muzikantkaart zet je per instrument hoe ver je bent, in woorden, met een korte zin erbij. In de Scene-agenda tik je Ik kom op een optreden zelf, en het prikbord toont je filters op één regel."
+    ]
+  },
+  {
     "id": "2026-12-19-bandpagina-gezichten",
     "date": "2026-12-19",
     "title": "Bandpagina met gezichten",

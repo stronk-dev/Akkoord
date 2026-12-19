@@ -153,5 +153,29 @@ try {
 
   // ---------- privacy: the export, and a closed request leaves nothing ----------
   check(sql(`SELECT count(*) FROM invaller_asks k JOIN invaller_requests q ON q.id = k.request_id WHERE q.kind='invaller' AND k.picked = 0`) === '0', 'only the picked ask is kept');
+
+  // ---------- Vragen om in te vallen, straight from Kees's card (U65) ----------
+  // Journey: Lars, Scene (1) → Muzikanten (2) → Vragen om in te vallen on Kees's card (3) → Vragen (4):
+  // the soonest gig, his instrument and region are filled in already.
+  const DAY2 = iso(new Date(Date.now() + 11 * 864e5));
+  const ev2 = (await call(L, 'POST', '/api/planner/events', { day: DAY2, part: 'avond', kind: 'optreden', start: '21:00', place: 'Het Hok', state: 'bevestigd' })).j;
+  check((await call(K, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Kees', instruments: ['bas'], region: 'utrecht', genres: ['funk'], levels: { bas: { step: 'podium', line: 'strak in de pocket' } } })).status === 200, 'Kees: card on, with a level for bas');
+  const kc = (await call(K, 'GET', '/api/me/muzikantkaart')).j.card.id;
+  await L.go('/scene/muzikanten');
+  check(await L.until(`return !!document.querySelector('#mkList [data-mk=inval][data-card="${kc}"]')`), 'a lid sees "Vragen om in te vallen" on the card');
+  check(await L.ev(`return document.querySelector('#mkList .mkcard[data-card="${kc}"] .mkdots i.on')!==null`), 'the card shows the level as dots next to the instrument');
+  await L.click(`#mkList [data-mk=inval][data-card="${kc}"]`);
+  check(await L.until(`const f=document.getElementById('mpInvalForm');return f&&f.querySelector('[data-chip=basgitaar]')?.getAttribute('aria-pressed')==='true'&&f.elements.region.value==='utrecht'&&f.elements.event.value==='${ev2.id}'`), 'the request is filled in: the soonest gig without a request, basgitaar, Utrecht',
+    await L.ev(`return document.getElementById('mpInvalForm')?.textContent.replace(/\\s+/g,' ').slice(0,300)`));
+  check(await L.ev(`return document.getElementById('mpInvalForm').textContent.includes('Kees als eerste')&&document.getElementById('mpInvalForm').textContent.includes('nooit wie bezet is')`), 'it says Kees goes first, and that nobody sees who is busy');
+  await shots(L, 'cardask', '#mpInvalForm');
+  await L.ev(`document.getElementById('mpInvalForm').requestSubmit()`);
+  check(await toast(L, /Gevraagd/), 'asked from the card');
+  check(await L.until(`return location.pathname.startsWith('/planner')`), 'on to the gig in the planner, where the answers come');
+  const asked2 = sql(`SELECT group_concat(m.display_name) FROM invaller_asks k JOIN invaller_requests q ON q.id = k.request_id JOIN members m ON m.account_id = k.account_id WHERE q.event_id = ${ev2.id}`);
+  check(asked2.split(',').includes('Kees'), 'Kees is asked', asked2);
+  // An invaller of a band sees no ask button (asking is a lid's).
+  await K.go('/scene/muzikanten');
+  check(await K.until(`return !!document.querySelector('#mkList .mkcard')`) && await K.ev(`return !document.querySelector('#mkList [data-mk=inval][data-card="${kc}"]')`), 'not on your own card');
   finish();
 } catch (e) { finish(e) }

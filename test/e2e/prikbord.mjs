@@ -113,10 +113,19 @@ try {
   await K.go('/scene/prikbord');
   const two = await K.until(`return document.querySelectorAll('#pkList .pkcard').length===2`);
   check(two && await K.ev(`return document.querySelector('#pkList [data-post="${gid}"]')?.textContent.includes('Wolven')`), 'board: the Gezocht shows with the band\'s name, Kees\'s own post too', await K.ev(`return [...document.querySelectorAll("#pkList .pkcard")].map(c=>c.dataset.post+":"+c.innerText.slice(0,80))`));
+  // The filters fold into one summary line (U65): "Alle berichten · Wijzigen" opens them.
+  check(await K.ev(`return document.getElementById('pkFilters').hidden&&/Alle berichten/.test(document.getElementById('pkSumBtn').textContent)&&/Wijzigen/.test(document.getElementById('pkSumBtn').textContent)`), 'filters: folded into one line by default');
+  await K.click('#pkSumBtn');
+  check(await K.until(`return !document.getElementById('pkFilters').hidden&&document.getElementById('pkSumBtn').getAttribute('aria-expanded')==='true'`), 'Wijzigen opens the filters');
   await K.ev(`document.querySelector('#pkFilters [data-f=kind][data-v=gezocht]').click()`);
   await K.until(`return document.querySelector('#pkFilters [data-f=kind][data-v=gezocht]')?.getAttribute('aria-pressed')==='true'`);
   await K.ev(`const s=document.querySelector('#pkFilters [name=instrument]');s.value='drums';s.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await K.until(`return document.getElementById('pkEmpty')?.textContent.includes('Niets met deze filters')`), 'filters: Gezocht + drums: nothing yet');
+  check(await K.ev(`return /Gezocht · drums/.test(document.getElementById('pkSumBtn').textContent)&&!!document.getElementById('pkClear')`), 'the summary line reads "Gezocht · drums", with Wissen');
+  if (SHOTS) for (const w of [390, 1440]) { await K.size(w, w === 390 ? 844 : 1000); await sleep(150); await K.shot(`${SHOTS}/prikbord-filters-open-${w}.png`) }
+  await K.click('#pkSumBtn');
+  if (SHOTS) for (const w of [390, 1440]) { await K.size(w, w === 390 ? 844 : 1000); await sleep(150); await K.shot(`${SHOTS}/prikbord-filters-${w}.png`) }
+  await K.size(1440, 900);
   await K.ev(`document.getElementById('pkSave').click()`);
   check(await toast(K, /Bewaard/), 'Laat me weten: the search is saved');
   check(await K.until(`return document.getElementById('pkSearchesLink')?.textContent.includes('1/5')`), 'board: Zoekopdrachten 1/5');
