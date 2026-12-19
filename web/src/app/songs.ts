@@ -411,7 +411,7 @@ function renderScreen(v: View) {
   const info = [`Scherm · ${scroll ? 'scrollen' : `${f.pages} scherm${f.pages > 1 ? 'en' : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''}`}`];
   if (f.over) info.push('te groot voor pagina’s');
   for (const x of song.warnings) info.push(`<b>${esc(x)}</b>`);
-  $('pInfo').innerHTML = info.join(' · ');
+  $('pInfo').innerHTML = sheetInfo(info);
   drawLayBar(v);
   highlight();
   drawMatrix();
@@ -465,11 +465,17 @@ function render() {
   else if (f.split) w.push('lange secties verdeeld');
   else if (f.font < o.readable) w.push('kleine letters door lange regels');
   for (const x of song.warnings) w.push(`<b>${esc(x)}</b>`);
-  $('pInfo').innerHTML = w.join(' · ');
+  $('pInfo').innerHTML = sheetInfo(w);
   drawLayBar(v);
   highlight();
   drawMatrix();
   if (!$('stage').hidden) stageRender();
+}
+/** The line above the sheet. Its first part (pages, columns, size) is what the open Opmaak
+ *  panel already says, so it hides while the panel is open; the warnings stay. */
+function sheetInfo(parts: string[]): string {
+  const [sum, ...rest] = parts;
+  return `<span class="psum">${sum}${rest.length ? ' · ' : ''}</span>${rest.join(' · ')}`;
 }
 // ---------- Opmaak: the song's own layout (sheetlayout.ts) ----------
 // The bar next to the sheet tries a layout live; Bewaren writes the song's
