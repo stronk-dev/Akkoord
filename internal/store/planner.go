@@ -144,10 +144,13 @@ type Planner struct {
 	Events       []Event        `json:"events"`
 	Feed         bool           `json:"feed"`
 	// LastSeen: when this member opened the planner before (unix ms).
-	LastSeen  int64    `json:"last_seen"`
-	Changes   []Change `json:"changes"`
-	StaleDays int      `json:"stale_days"`
-	MyStale   int      `json:"my_stale"` // my answers from today on that are stale
+	LastSeen int64 `json:"last_seen"`
+	// FirstVisit: this member never opened the planner before, so there is
+	// no "since your last visit" to show (the change list starts next time).
+	FirstVisit bool     `json:"first_visit,omitempty"`
+	Changes    []Change `json:"changes"`
+	StaleDays  int      `json:"stale_days"`
+	MyStale    int      `json:"my_stale"` // my answers from today on that are stale
 	// MyConfirmed: when I last confirmed my whole schedule (unix s, 0 = never).
 	MyConfirmed int64 `json:"my_confirmed"`
 	Now         int64 `json:"now"` // server time, unix ms
@@ -242,6 +245,9 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 		return p, err
 	}
 	if p.LastSeen, err = s.lastSeen(ctx, m.ID); err != nil {
+		return p, err
+	}
+	if err := s.DB.QueryRowContext(ctx, `SELECT planner_seen_at IS NULL FROM members WHERE id = ?`, m.ID).Scan(&p.FirstVisit); err != nil {
 		return p, err
 	}
 	since := min(p.LastSeen, p.Now-RecentChanges.Milliseconds())

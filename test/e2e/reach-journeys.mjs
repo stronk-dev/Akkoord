@@ -390,6 +390,10 @@ export const JOURNEYS = c => {
       none: 'the install row appears only when the browser offers installation, which a headless browser never does (not measured)' }),
     J('new-start', 'nieuw', 'once', 'phone', 'Open Vandaag when I start the app', { home: '`/` is Vandaag (designed, no setting)',
       steps: [], goal: '#vToday' }),
+    // U80: the first planner visit opens on the month and "Nog jouw antwoord",
+    // not on a change list or the roles block (both start folded or absent).
+    J('new-planner-first', 'nieuw', 'once', 'phone', 'First planner visit: which days need me?', { home: 'Planner → Nog jouw antwoord (no change list on a first visit)',
+      steps: [nav('planner')], goal: '#plAsk [data-askday]' }),
 
     // ---------------- a newcomer from the invite link (Mila, U79) ----------------
     // The fixture follows a fresh invite link and checks that it lands on

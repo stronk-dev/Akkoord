@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-19-planner-rustiger",
+    "date": "2026-12-19",
+    "title": "Een rustiger Planner",
+    "items": [
+      "De eerste keer dat je de Planner opent, staat er geen lijst met wijzigingen meer. Die lijst begint bij je volgende bezoek.",
+      "Bovenaan staan alleen de maand en de pijltjes; Rollen en rooster is ingeklapt. Statistiek vind je onder Band, je agenda-link onder Ik → Agenda.",
+      "Op een telefoon zegt de Planner wat je vinger doet: tik nog eens om je antwoord verder te wisselen."
+    ]
+  },
+  {
     "id": "2026-12-19-machines-taken",
     "date": "2026-12-19",
     "title": "Voor beheerders: Taken per machine",
