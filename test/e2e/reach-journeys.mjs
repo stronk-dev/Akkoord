@@ -143,6 +143,7 @@ export const JOURNEYS = c => {
     J('lid-embed', 'lid', 'rare', 'desk', 'Stop embedded YouTube/Spotify players', { home: 'Ik → Instellingen', act: true,
       steps: inst('luisteren', 'f-embeds'), goal: '[data-set=embeds]' }),
     J('lid-spotify', 'lid', 'rare', 'desk', 'Link my Spotify account', { home: 'Ik → Instellingen', none: 'switched off on this server (an admin enables it in Beheer); the row is absent' }),
+    J('lid-spotify-whole', 'lid', 'once', 'phone', 'Hear the whole song instead of a 30 s Spotify preview', { home: 'Meespelen (the 30 s note: Zet Hele nummers aan)', none: 'needs a linked Spotify, switched off on this server; covered by spotify.mjs (1 tap from the note, then Spotify\'s consent)' }),
     J('lid-addsong', 'lid', 'monthly', 'desk', 'Add a new song', { home: 'Liedjes → Liedje toevoegen', act: true,
       steps: [...songs], goal: '#sAdd' }),
     J('lid-editsong', 'lid', 'monthly', 'desk', 'Edit the chords of a song', { home: 'Song → Bewerken', act: true,

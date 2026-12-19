@@ -7,9 +7,16 @@
 // playlist (the sheet lists the missing one; Openen in Spotify points at the
 // stand-in's playlist id), updates the same playlist, and unlinks with a
 // confirm. Once at 1440 px, once at 390 px.
+// Then whole songs (U68, DESIGN §7.0c): linked again, the 30 s preview in
+// Meespelen offers Zet Hele nummers aan; the consent line, Spotify's consent
+// for the play scopes and back on the song. The Web Playback SDK (a stand-in
+// for sdk.scdn.co that follows the fake's player) plays the whole track in
+// this browser; Op mijn Spotify-app without an open Spotify says so with
+// Spotify openen, then plays on the woken device; no Premium falls back to the
+// embed with one line why.
 // usage: node test/e2e/spotify.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
 import { execFileSync } from 'node:child_process';
-import { page, check, finish, sleep } from './cdp.mjs';
+import { page, check, finish, sleep, listeners } from './cdp.mjs';
 const [BASE, INV, BIN, DB] = process.argv.slice(2);
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
@@ -19,8 +26,60 @@ const fits = (p, sel) => p.ev(`const c=document.querySelector(${JSON.stringify(s
 const into = (p, sel) => p.ev(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({block:'center'})`);
 const text = (p, sel) => p.ev(`return document.querySelector(${JSON.stringify(sel)})?.textContent||''`);
 
+// The Web Playback SDK: Spotify.Player({name, getOAuthToken}), connect() →
+// 'ready' {device_id}; its state follows the stand-in's player on this origin
+// (/fake-spotify/player), as the real one follows Spotify's.
+const SDK_STUB = `(function(){
+  var log = window.__sdk = { calls: [], token: '' };
+  function Player(o){ this.o=o; this.L={}; this.dev='sdkdev1'; log.calls.push('new:'+o.name) }
+  Player.prototype.addListener=function(n,f){ (this.L[n]=this.L[n]||[]).push(f); return true };
+  Player.prototype.removeListener=function(n){ delete this.L[n]; return true };
+  Player.prototype.emit=function(n,d){ (this.L[n]||[]).forEach(function(f){ f(d) }) };
+  Player.prototype.connect=function(){ var self=this; return new Promise(function(res){ self.o.getOAuthToken(function(t){ log.token=t; res(true);
+    setTimeout(function(){ self.emit('ready',{device_id:self.dev}); self.iv=setInterval(function(){ self.sync() },250) },30) }) }) };
+  Player.prototype.sync=function(){ var self=this; fetch('/fake-spotify/player').then(function(r){ return r.json() }).then(function(p){ if(p.device!==self.dev) return;
+    self.emit('player_state_changed',{paused:!p.playing,loading:false,position:p.position_ms,duration:p.duration_ms,track_window:{current_track:{id:p.track}}}) }) };
+  Player.prototype.cmd=function(q){ log.calls.push(q); return fetch('/fake-spotify/player?'+q,{method:'POST'}).then(function(){}) };
+  Player.prototype.pause=function(){ return this.cmd('cmd=pause') };
+  Player.prototype.resume=function(){ return this.cmd('cmd=resume') };
+  Player.prototype.seek=function(ms){ return this.cmd('cmd=seek&position_ms='+ms) };
+  Player.prototype.setVolume=function(v){ log.calls.push('vol:'+v); return Promise.resolve() };
+  Player.prototype.activateElement=function(){ log.calls.push('activate'); return Promise.resolve() };
+  Player.prototype.disconnect=function(){ log.calls.push('disconnect'); clearInterval(this.iv) };
+  window.Spotify={ Player: Player };
+  window.onSpotifyWebPlaybackSDKReady && window.onSpotifyWebPlaybackSDKReady();
+})();`;
+// The iFrame embed, playing a 30 s preview unless window.__spDur says otherwise.
+const EMBED_STUB = `(function(){
+  var log = window.__sp = { calls: [], uris: [] };
+  var api = { createController: function(el, o, cb){
+    log.uris.push(o.uri);
+    var f = document.createElement('iframe'); f.className = 'sp-stub'; el.replaceWith(f);
+    var L = {}, st = { pos: 0, paused: true, dur: window.__spDur || 30000 };
+    var emit = function(n, d){ (L[n] || []).forEach(function(fn){ fn({ data: d }) }) };
+    var upd = function(){ emit('playback_update', { isPaused: st.paused, isBuffering: false, position: st.pos, duration: st.dur }) };
+    cb({ addListener: function(n, fn){ (L[n] = L[n] || []).push(fn) },
+      play: function(){ log.calls.push('play'); st.paused = false; upd() }, resume: function(){ st.paused = false; upd() },
+      pause: function(){ st.paused = true; upd() }, seek: function(s){ st.pos = s * 1000; upd() }, destroy: function(){ f.remove() } });
+    setTimeout(function(){ emit('ready', {}); upd() }, 40);
+  } };
+  window.onSpotifyIframeApiReady && window.onSpotifyIframeApiReady(api);
+})();`;
+const fake = (p, q = '') => p.ev(`return (await fetch('/fake-spotify/player${q}',{method:${JSON.stringify(q ? 'POST' : 'GET')}})).json()`);
+
 try {
   const A = await page(BASE);
+  // Spotify's scripts: answered by the stand-ins above, every URL recorded.
+  const hits = [];
+  listeners.add(m => {
+    if (m.method !== 'Fetch.requestPaused' || m.sessionId !== A.sessionId) return;
+    const { requestId, request } = m.params, url = request.url;
+    if (!/spotify|scdn\.co/.test(new URL(url).hostname)) { A.send('Fetch.continueRequest', { requestId }).catch(() => {}); return }
+    hits.push(url);
+    const body = url.startsWith('https://sdk.scdn.co/spotify-player.js') ? SDK_STUB : url.startsWith('https://open.spotify.com/embed/iframe-api/v1') ? EMBED_STUB : '<!doctype html><title>stub</title>';
+    A.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: /\.js|iframe-api/.test(url) ? 'text/javascript' : 'text/html' }], body: Buffer.from(body).toString('base64') }).catch(() => {});
+  });
+  await A.send('Fetch.enable', { patterns: [{ urlPattern: '*spotify*' }, { urlPattern: '*scdn.co*' }] });
   await A.join(INV, 'Anna');
   const id = /^(\d+)\s/m.exec(cli('list', '-q', 'Anna').split('\n').slice(1).find(l => l.includes('Anna')) ?? '')?.[1];
   cli('grant', '-account', id);
@@ -67,6 +126,7 @@ try {
     await A.ev(`document.querySelector('[data-sp=link]').click()`);
     // Spotify's consent (the stand-in agrees at once), then back here.
     check(await A.until(`return location.pathname.endsWith('/ik/instellingen')&&!location.search.includes('spotify=')&&!!document.querySelector('[data-sp-state=linked]')`, 12000), `${w}: back in Instellingen, linked, the result gone from the address`, await A.ev(`return location.href`));
+    check(await A.ev(`const t=document.querySelector('[data-sp-play]')?.textContent||'';return t.startsWith('Hele nummers spelen via je eigen Spotify (Premium) als je dat aanzet.')&&!!document.querySelector('[data-sp-play] [data-sp=play]')`), `${w}: linked, Diensten offers whole songs through this Spotify (Zet Hele nummers aan)`, await text(A, '#ikSettings [data-field=spotify]'));
     check(await A.until(`return document.getElementById('toast').textContent.includes('Spotify gekoppeld')`, 4000), `${w}: toast Spotify gekoppeld`);
     const st = await call(A, 'GET', '/api/spotify');
     check(st.j.state === 'linked' && !JSON.stringify(st.j).includes('AQ') && !JSON.stringify(st.j).includes('BQ'), `${w}: linked, no token in the status`, st.j);
@@ -113,6 +173,90 @@ try {
     const after = await call(A, 'GET', '/api/spotify/playlist?kind=setlist&id=' + set.id);
     check(after.j.state === 'none' && after.j.playlist === null, `${w}: the playlist id is forgotten`, after.j);
   }
+
+  // ---- whole songs (U68) ----
+  await A.size(1440, 900);
+  await A.go('/ik/instellingen#luisteren');
+  await A.until(`return !!document.querySelector('[data-sp=link]')&&!document.querySelector('[data-sp=link]').disabled`, 8000);
+  await A.ev(`document.querySelector('[data-sp=link]').click()`);
+  check(await A.until(`return !!document.querySelector('[data-sp-state=linked]')&&!!document.querySelector('[data-sp=play]')`, 12000), 'linked again: Diensten offers Zet Hele nummers aan', await text(A, '#ikSettings [data-field=spotify]'));
+  check(await A.ev(`return !!document.querySelector('[data-field=spPlay]')&&document.querySelector('[data-set=spPlay][data-v=true]').classList.contains('on')&&!!document.querySelector('[data-set=spDevice][data-v=auto].on')&&!!document.querySelector('[data-set=spDevice][data-v=app]')`),
+    'Luisteren: Hele nummers afspelen via je Spotify (Premium) is on, Waar Spotify speelt is Automatisch', await text(A, '#ikLuisteren'));
+  check(hits.length === 0, 'nothing loaded from Spotify in Instellingen', hits);
+
+  // The preview offers whole songs; the consent line names what Spotify shows.
+  await A.go('/liedjes/' + zon);
+  await A.until(`return !!document.querySelector('#sLinks a.srcchip')`, 8000);
+  await A.click('#sLinks a.srcchip');
+  await A.until(`return window.__sp?.uris.length===1`, 10000);
+  await A.ev(`const b=document.getElementById('dkCount');if(b?.getAttribute('aria-pressed')==='true')b.click()`);
+  await A.click('#dkPlay');
+  check(await A.until(`const n=document.getElementById('dkNote');return !n.hidden&&n.textContent.includes('30 seconden')&&!!n.querySelector('[data-a=sp-whole]')`, 8000), 'the 30 s note offers Zet Hele nummers aan', await text(A, '#dkNote'));
+  if (shots) await A.shot(`${shots}/spotify-preview-offer.png`);
+  await A.click('#dkNote [data-a=sp-whole]');
+  check(await A.until(`const d=[...document.querySelectorAll('dialog.dlg')].find(d=>d.open&&d.textContent.includes('Hele nummers via je Spotify'));return !!d&&d.textContent.includes('naam en e-mailadres')&&d.textContent.includes('bewaart niets')`), 'the consent line says what Spotify will show and that nothing is kept');
+  await A.ev(`[...document.querySelectorAll('dialog.dlg')].find(d=>d.open&&d.textContent.includes('Hele nummers via je Spotify')).querySelector('.pri').click()`);
+  check(await A.until(`return location.pathname.endsWith('/liedjes/${zon}')&&!location.search&&document.getElementById('toast').textContent.includes('Hele nummers via je Spotify staan aan')`, 12000), 'back on the song after Spotify\'s consent, with a toast', await A.ev(`return location.href`));
+  const st = await call(A, 'GET', '/api/spotify');
+  check(st.j.features?.includes('play'), 'the play scopes are granted', st.j);
+
+  // In this browser: the SDK plays the whole track.
+  await A.click('#sLinks a.srcchip');
+  check(await A.until(`return window.__sdk?.token.startsWith('BQ')&&document.querySelector('#dkMedia [data-sp-via=sdk]')?.textContent==='Speelt via Spotify in deze browser'`, 10000), 'SDK: ready with the member\'s token; the dock says Speelt via Spotify in deze browser', hits);
+  check(hits.some(u => u.startsWith('https://sdk.scdn.co/spotify-player.js')), 'the SDK script comes from sdk.scdn.co', hits);
+  await A.ev(`const b=document.getElementById('dkCount');if(b?.getAttribute('aria-pressed')==='true')b.click()`);
+  await A.click('#dkPlay');
+  check(await A.until(`return document.getElementById('dkPlay').dataset.on==='true'`), 'SDK: play');
+  let fp = null;
+  for (let i = 0; i < 40 && !(fp?.playing && fp.position_ms > 1500); i++) { await sleep(150); fp = await fake(A) }
+  check(fp?.device === 'sdkdev1' && fp.track === '1111111111AAAAAAAAAAAA' && fp.playing, 'SDK: Spotify plays the song\'s track on this browser\'s device', fp);
+  check(await A.ev(`return window.__sdk.calls.includes('activate')`), 'SDK: the tap lets the browser play sound (activateElement)');
+  if (shots) await A.shot(`${shots}/spotify-whole-sdk.png`);
+  await A.click('#dkPlay');
+  check(await A.until(`return window.__sdk.calls.includes('cmd=pause')&&document.getElementById('dkPlay').dataset.on==='false'`), 'SDK: pause through the player');
+  await A.click('#recNow.np-along [data-a=close]');
+  check(await A.until(`return window.__sdk.calls.includes('disconnect')`), 'closing Meespelen disconnects the SDK player');
+
+  // Op mijn Spotify-app: no Spotify open, then the woken phone.
+  await fake(A, '?cmd=reset');
+  await A.go('/ik/instellingen#luisteren');
+  await A.until(`return !!document.querySelector('[data-set=spDevice][data-v=app]')`, 8000);
+  await A.ev(`const b=document.querySelector('[data-unfold=spDevice]');if(b?.getAttribute('aria-expanded')==='false')b.click()`);
+  await A.ev(`document.querySelector('[data-set=spDevice][data-v=app]').click()`);
+  check(await A.until(`return JSON.parse(localStorage.getItem('akkoord.settings')||'{}').spDevice==='app'`), 'Op mijn Spotify-app is stored');
+  await A.go('/liedjes/' + zon);
+  await A.until(`return !!document.querySelector('#sLinks a.srcchip')`, 8000);
+  await A.click('#sLinks a.srcchip');
+  await A.until(`return document.querySelector('#dkMedia [data-sp-via=connect]')`, 8000);
+  await A.ev(`const b=document.getElementById('dkCount');if(b?.getAttribute('aria-pressed')==='true')b.click()`);
+  await A.click('#dkPlay');
+  check(await A.until(`const n=document.getElementById('dkNote');return !n.hidden&&n.textContent.includes('geen Spotify open')&&!!n.querySelector('a[data-a=sp-open][href="https://open.spotify.com/track/1111111111AAAAAAAAAAAA"]')&&!!n.querySelector('[data-a=sp-retry]')`, 8000), 'Connect without an open Spotify: said plainly, with Spotify openen and Opnieuw', await text(A, '#dkNote'));
+  await fake(A, '?wake=Testtelefoon');
+  await A.click('#dkNote [data-a=sp-retry]');
+  check(await A.until(`return document.querySelector('#dkMedia [data-sp-via=connect]')?.textContent==='Speelt via Spotify op Testtelefoon'&&document.getElementById('dkPlay').dataset.on==='true'`, 8000), 'Connect: plays on the phone, the dock names it', await text(A, '#dkMedia'));
+  fp = await fake(A);
+  check(fp.device === 'phone1' && fp.playing && fp.track === '1111111111AAAAAAAAAAAA', 'Connect: the track plays on the member\'s own device', fp);
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await A.size(w, h); await sleep(300);
+    check(await A.ev(`const e=document.querySelector('#dkMedia [data-sp-via]');if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.left>=-1&&r.right<=innerWidth+1`), `${w}: the dock's Speelt via line fits`);
+    if (shots) await A.shot(`${shots}/spotify-whole-connect-${w}.png`);
+  }
+  await A.click('#dkPlay');
+  await A.until(`return document.getElementById('dkPlay').dataset.on==='false'`, 6000);
+  for (let i = 0; i < 20 && (fp = await fake(A)).playing; i++) await sleep(150);
+  check(!fp.playing && fp.position_ms > 0, 'Connect: pause on the phone', fp);
+
+  // No Premium: the embed takes over, with one line why.
+  await fake(A, '?cmd=premium&on=0');
+  await A.click('#dkPlay');
+  check(await A.until(`const n=document.getElementById('dkNote');return !!document.querySelector('#dkMedia iframe.sp-stub')&&!n.hidden&&n.textContent.includes('Premium')`, 10000), 'no Premium: the embed plays, the dock says why', await text(A, '#dkNote'));
+  await A.click('#recNow.np-along [data-a=close]');
+  await fake(A, '?cmd=reset');
+
+  // Unlinked: no token any more.
+  check((await call(A, 'DELETE', '/api/spotify/link')).status === 204, 'unlink');
+  const tk = await call(A, 'GET', '/api/spotify/play/token');
+  check(tk.status === 409 && tk.j?.relink, 'after unlinking, no token', tk);
 } catch (e) {
   check(false, 'exception: ' + (e?.stack || e));
 }

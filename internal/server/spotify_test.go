@@ -44,7 +44,7 @@ func consent(t *testing.T, c *client, authorize string) (int, string) {
 		if res.StatusCode != http.StatusSeeOther || loc == "" {
 			return res.StatusCode, next
 		}
-		if strings.HasPrefix(loc, "/ik/") {
+		if strings.HasPrefix(loc, "/ik/") || strings.HasPrefix(loc, "/liedjes/") {
 			if res.Header.Get("Cache-Control") != "no-store" || res.Header.Get("Referrer-Policy") != "no-referrer" {
 				t.Fatal("callback headers", res.Header)
 			}
