@@ -475,6 +475,7 @@
   "set.brings": "Was du selbst mitbringst",
   "set.otherBands": "In {bands} hast du einen eigenen Namen, ein Foto und Rollen.",
   "set.toBand": "Zu {band}",
+  "set.whereRow": "Was kommt wo an",
   "set.notifyRow": "Auf diesem Gerät",
   "set.notifyOn": "An · {n} von {all} Arten",
   "set.notifyBlocked": "Von deinem Browser blockiert",

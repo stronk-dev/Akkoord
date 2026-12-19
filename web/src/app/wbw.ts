@@ -280,8 +280,20 @@ let ikEl: HTMLElement | null = null;
 let ov: (Overview & { band: string; lid: boolean }) | null = null;
 let payFill: { other: number; i_pay: boolean; amount: number } | null = null;
 
-const balText = (c: number) => c > 0 ? `is jou ${euro(c)} schuldig` : `jij bent ${euro(-c)} schuldig`;
-const totalText = (c: number) => c === 0 ? 'Je staat met iedereen quitte.' : c > 0 ? `Je krijgt in totaal nog ${euro(c)}.` : `Je bent in totaal ${euro(-c)} schuldig.`;
+const balText = (c: number) => c > 0 ? `Jij krijgt nog ${euro(c)}` : `Jij geeft nog ${euro(-c)}`;
+const totalText = (c: number) => c === 0 ? 'Alles verrekend.' : c > 0 ? `Je krijgt in totaal nog ${euro(c)}.` : `Je geeft in totaal nog ${euro(-c)}.`;
+
+/** One person's row: who, which way the money goes in words, and a bar
+ *  from the middle (left: you give, right: you get), scaled to the largest. */
+function balRow(b: Balance, max: number) {
+  const pct = Math.max(4, Math.round(Math.abs(b.balance) / Math.max(max, 1) * 100));
+  const dir = b.balance > 0 ? 'gets' : 'gives';
+  return `<li data-m="${b.member}" class="${dir}${b.red ? ' red' : ''}"><span class="wbwwho2">${who(b)}</span>
+    <span class="wbwbar" aria-hidden="true"><span class="wbwbarl">${b.balance < 0 ? `<i style="width:${pct}%"></i>` : ''}</span><span class="wbwbarr">${b.balance > 0 ? `<i style="width:${pct}%"></i>` : ''}</span></span>
+    <span class="wbwsay">${balText(b.balance)}</span>
+    ${b.red ? `<span class="wbwflag">${icon('flag')} Ver in het rood bij jou</span>` : ''}
+    <button class="sm" data-w="fill" data-other="${b.member}" data-ipay="${b.balance < 0 ? 1 : 0}" data-amount="${Math.abs(b.balance)}">Betaling invullen</button></li>`;
+}
 
 /** Draw Ik → Wie betaalde wat into el. */
 export async function showWbw(el: HTMLElement) {
@@ -307,24 +319,22 @@ function drawIk() {
   const mineSug = o.suggestions.filter(s => s.from_me), theirSug = o.suggestions.filter(s => !s.from_me);
   const sugBtn = (s: Suggestion) => `<button class="sm" data-w="fill" data-other="${s.other.member}" data-ipay="${s.from_me ? 1 : 0}" data-amount="${s.amount}">${icon('check')} Betaling invullen</button>`;
   const pending = o.payments.filter(p => p.can_confirm && p.state === 'open');
+  const quits = o.total === 0 && !o.people.length;
+  const max = Math.max(0, ...o.people.map(b => Math.abs(b.balance)));
   el.innerHTML = `<h2>Wie betaalde wat</h2>
-    <p class="small">Wat je voor anderen voorschoot of met ze deelde, over alle avonden en bands heen. Uitgaven zet je bij de avond zelf, onder <b>Kosten</b> (Sessies of Scene). Niemand hoeft af te rekenen: de stand loopt door tot jullie zelf iets regelen.</p>
-    <p class="small">Een notitie, geen bank: Akkoord betaalt en int niets en stuurt geen betaalverzoeken. Alleen jij en de mensen in een uitgave zien hem.</p>
-    <section class="wbwcard" id="wbwTotal"><h3>${icon('euro')} Jouw stand</h3><p class="wbwtot ${o.total < 0 ? 'neg' : o.total > 0 ? 'pos' : ''}">${totalText(o.total)}</p>
+    <p class="small">Wat je voor anderen voorschoot of met ze deelde, over alle avonden en bands heen. Uitgaven zet je bij de avond zelf, onder <b>Kosten</b> (Sessies of Scene). Een notitie, geen bank: Akkoord betaalt en int niets. Alleen jij en de mensen in een uitgave zien hem.</p>
+    ${quits ? `<p class="wbwquits wbwwide" id="wbwTotal">${icon('check')} <b>Alles verrekend.</b> <span class="small">Met niemand iets open.</span></p>`
+    : `<section class="wbwcard wbwwide" id="wbwTotal"><h3>${icon('euro')} Jouw stand</h3><p class="wbwtot">${totalText(o.total)}</p>
       ${o.red ? `<div class="wbwred" id="wbwRed">${icon('warn')} <div><b>Je staat flink in het rood</b> (de rode vlag van ${esc(o.band)} staat op ${euro(o.threshold).replace(' ', '&nbsp;')}). Met zo min mogelijk betalingen:
         <ul class="wbwsug">${mineSug.map(s => `<li><span>Jij betaalt <b>${euro(s.amount)}</b> aan ${esc(whoTxt(s.other))}</span> ${sugBtn(s)}</li>`).join('')}</ul></div></div>` : ''}
-    </section>
-    ${pending.length ? `<section class="wbwcard" id="wbwConfirm"><h3>${icon('bell')} Klopt dit?</h3><ul class="wbwpays">${pending.map(payHtml).join('')}</ul></section>` : ''}
-    <section class="wbwcard" id="wbwPeople"><h3>${icon('people')} Per persoon</h3>
-      ${o.people.length ? `<ul class="wbwbal">${o.people.map(b => `<li data-m="${b.member}"${b.red ? ' class="red"' : ''}><span>${who(b)}</span><span class="${b.balance > 0 ? 'pos' : 'neg'}">${balText(b.balance)}</span>
-        ${b.red ? `<span class="wbwflag">${icon('flag')} Ver in het rood bij jou</span>` : ''}
-        <button class="sm" data-w="fill" data-other="${b.member}" data-ipay="${b.balance < 0 ? 1 : 0}" data-amount="${Math.abs(b.balance)}">Betaling invullen</button></li>`).join('')}</ul>` : '<p class="small">Met niemand iets open.</p>'}
+      ${o.people.length ? `<div class="wbwaxis small" aria-hidden="true"><span>jij geeft</span><span>jij krijgt</span></div><ul class="wbwbal" id="wbwPeople">${o.people.map(b => balRow(b, max)).join('')}</ul>` : ''}
       ${theirSug.length ? `<p class="small">Wie bij jou ver in het rood staat, kun je vragen om te betalen; zet het hier als Betaling als het gebeurd is.</p>` : ''}
-    </section>
-    <section class="wbwcard" id="wbwPay"><h3>${icon('check')} Betaling</h3>
-      ${o.people.length || payFill ? payForm(o) : '<p class="small">Een Betaling noteer je met iemand met wie je iets open hebt.</p>'}
+    </section>`}
+    ${pending.length ? `<section class="wbwcard" id="wbwConfirm"><h3>${icon('bell')} Klopt dit?</h3><ul class="wbwpays">${pending.map(payHtml).join('')}</ul></section>` : ''}
+    ${o.people.length || payFill || o.payments.some(p => !(p.can_confirm && p.state === 'open')) ? `<section class="wbwcard" id="wbwPay"><h3>${icon('check')} Betaling</h3>
+      ${o.people.length || payFill ? payForm(o) : ''}
       ${o.payments.length ? `<ul class="wbwpays">${o.payments.filter(p => !(p.can_confirm && p.state === 'open')).map(payHtml).join('')}</ul>` : ''}
-    </section>
+    </section>` : ''}
     <section class="wbwcard wbwwide" id="wbwList"><h3>${icon('list')} Uitgaven</h3>
       ${o.expenses.length ? `<ul class="wbwlist">${o.expenses.map(x => expenseHtml(x, false, true)).join('')}</ul>` : '<p class="small">Nog geen uitgaven met jou erin.</p>'}</section>
     ${o.lid ? `<details class="wbwcard wbwwide" id="wbwRedSet"><summary>Rode vlag voor ${esc(o.band)}: vanaf ${euro(o.threshold)}</summary>
@@ -434,8 +444,18 @@ const CSS = `
 .wbwtot{margin:0;font-size:18px}.pos{color:var(--ok,#2f7d4f)}.neg{color:var(--warn,#b3541e)}
 .wbwred{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--warn,#b3541e);border-radius:10px;padding:8px 10px;background:color-mix(in srgb,var(--warn,#b3541e) 8%,transparent)}
 .wbwsug li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:6px}.wbwred>div{display:grid;gap:2px}
-.wbwbal li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;border-bottom:1px solid var(--line);padding-bottom:8px}
-.wbwbal li:last-child{border-bottom:0}.wbwbal li button{justify-self:start}
+.wbwbal li{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(120px,1fr) minmax(0,1fr) auto;gap:4px 12px;align-items:center;border-top:1px solid var(--line);padding-top:8px}
+.wbwwho2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wbwsay{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wbwbar{display:grid;grid-template-columns:1fr 1fr;height:10px;position:relative}
+.wbwbar::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--mut)}
+.wbwbarl{display:flex;justify-content:flex-end}.wbwbarr{display:flex}
+.wbwbar i{display:block;height:100%;border-radius:3px;background:color-mix(in srgb,var(--ink) 30%,transparent)}
+.wbwbal li.gives .wbwbar i{background:color-mix(in srgb,var(--warn,#b3541e) 55%,transparent)}
+.wbwaxis{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(120px,1fr) minmax(0,1fr) auto;gap:12px;color:var(--mut);margin-bottom:-4px}
+.wbwaxis span{grid-column:2;grid-row:1}.wbwaxis span:last-child{justify-self:end}
+.wbwquits{margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 16px;border:1px solid var(--line);border-radius:16px;background:var(--card);font-size:17px}
+@media(max-width:560px){.wbwbal li{grid-template-columns:minmax(0,1fr) auto}.wbwbal li .wbwbar{grid-column:1/-1;grid-row:2}.wbwbal li button{grid-column:2;grid-row:1}.wbwbal li .wbwsay{grid-column:1/-1;grid-row:3}.wbwaxis{grid-template-columns:1fr}.wbwaxis span{grid-column:1}}
 .wbwflag{color:var(--warn,#b3541e);font-size:13px;display:flex;gap:4px;align-items:center}
 .wbwbal li .wbwflag{grid-column:1/-1}.wbwlist a{color:inherit}
 .wbwpays li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between}

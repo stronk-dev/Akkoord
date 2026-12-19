@@ -1989,9 +1989,9 @@ Rules in DESIGN §10.7. A ledger only: a line on every screen says Akkoord pays 
   - A lid also sees *Naar de pot van <band>*: a band cost, booked in Band → Pot instead.
   - People you blocked, or who blocked you, are not in the list.
 - **Ik → Wie betaalde wat.**
-  - *Jouw stand*: "Je krijgt in totaal nog € 16,00." / "Je bent in totaal € 8,00 schuldig." When you are at or below the band's red flag: a gentle box "Je staat flink in het rood", the suggested payments ("Jij betaalt € 8,00 aan Sanne · Koperkapel") with *Betaling invullen*.
+  - Square with everyone: one line, *Alles verrekend. Met niemand iets open.* (U67).
+  - Otherwise *Jouw stand*: "Je krijgt in totaal nog € 16,00." / "Je geeft in totaal nog € 8,00." When you are at or below the band's red flag: a gentle box "Je staat flink in het rood", the suggested payments ("Jij betaalt € 8,00 aan Sanne · Koperkapel") with *Betaling invullen*. Below it, per person: name, a bar from the middle (left *jij geeft*, right *jij krijgt*, scaled to the largest balance), the words "Jij krijgt nog € 8,00" / "Jij geeft nog € 8,00", "Ver in het rood bij jou" when they owe you at least the flag, and *Betaling invullen*.
   - *Klopt dit?*: Betalingen others recorded with you, *Klopt* / *Klopt niet*.
-  - *Per persoon*: everyone you have a balance with ("is jou € 8,00 schuldig" / "jij bent € 8,00 schuldig"), "Ver in het rood bij jou" when they owe you at least the flag, and *Betaling invullen*.
   - *Betaling*: *Ik betaalde* / *Ik kreeg geld*, the person, the amount and a note. The other side sees it and says whether it klopt; until then "wacht op de ander", a disputed one "klopt niet: telt niet mee".
   - *Uitgaven*: every expense you are in, with its event.
   - A lid: *Rode vlag voor <band>: vanaf € 30,00* (0 = off).
@@ -3507,7 +3507,7 @@ Group names and their one-liners:
 - *Jij in De Wolven*: "Zo zien je bandleden je."
 - *Weergave en muziek*: "Hoe liedjes, grepen en het podium eruitzien."
 - *Luisteren en diensten*: "Spelers en je eigen Spotify."
-- *Meldingen*: "Wat je hoort, waar en van wie."
+- *Meldingen*: "Wat je hoort, waar en van wie." It opens with *Wat komt waar* (U67), unfolded: the kinds down, the channels across (*Dit apparaat*, *E-mail* while the server sends notice mail), a *Zoals standaard* row on top that resets a column, and *Aanzetten* in the device column while it is off. The bell always lists everything.
 - *Privacy*: "Wie jou kan bereiken en wat je band ziet."
 - *Account*: "Inloggen, herstellen en je e-mailadres."
 - *Apparaten*: "Waar je bent ingelogd."

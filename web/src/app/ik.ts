@@ -36,7 +36,7 @@ import { languageHtml, wireLanguage } from './language.ts';
 import { t } from './i18n.ts';
 import { drawMailSettings } from './mail.ts';
 import { refreshTalk } from './overleg.ts';
-import { notifyHtml, notifySummary, wireNotify, pushDevicesHtml, pushDevicesSummary, loadPushDevices } from './notify.ts';
+import { notifyHtml, notifySummary, wireNotify, pushDevicesHtml, pushDevicesSummary, loadPushDevices, notifyGridHtml, gridSummary } from './notify.ts';
 import { hasNews } from './about.ts';
 import { registerPlaces, type Place } from './places.ts';
 import { spotifyHtml, loadSpotify, wireSpotify, spotifyReturn } from './spotify.ts';
@@ -249,9 +249,12 @@ function fieldRow([k, label, opts, hint]: Field): string {
     editor: `${control}${hint ? `<span class="small">${hint}</span>` : ''}${screen().has(k) ? `<label class="small devonly"><input type="checkbox" data-devonly="${k}"${local ? ' checked' : ''}> ${t('set.deviceOnly')}</label>` : ''}` });
 }
 
-/** Meldingen: this device, the other devices, e-mail, reminders per band, tips. */
+/** Meldingen: what reaches me where (kinds × channels, unfolded), this
+ *  device's switch, the other devices, e-mail, reminders per band, tips. */
 function meldingenHtml(): string {
-  return row({ id: 'notify', label: t('set.notifyRow'), labelId: 'ntHead', value: notifySummary(), device: true, words: 'meldingen notificaties push browser dit apparaat', editor: `<div id="ikNotify">${notifyHtml()}</div>` })
+  const grid = notifyGridHtml();
+  return row({ id: 'soorten', label: t('set.whereRow'), value: esc(gridSummary()), open: true, words: 'meldingen soorten kanalen apparaat e-mail mail push standaard raster wat komt waar', editor: `<div id="ntGridBox" data-html="${esc(grid)}">${grid}</div>` })
+    + row({ id: 'notify', label: t('set.notifyRow'), labelId: 'ntHead', value: notifySummary(), device: true, words: 'meldingen notificaties push browser dit apparaat', editor: `<div id="ikNotify">${notifyHtml()}</div>` })
     + row({ id: 'pushdevs', label: t('set.pushDevices'), value: pushDevicesSummary(), more: t('set.view'), words: 'pushdienst apparaten meldingen verwijderen', editor: pushDevicesHtml() })
     + '<div id="ikMailRow"></div>'
     + remindersRow()
@@ -394,6 +397,7 @@ function places(): Place[] {
     ...[grepen, blad, akkoorden, podium].flatMap(x => fields(x, t('set.gWeergave'), 'weergave')),
     ...fields([t('set.gLuisteren'), listen[1]], t('set.gLuisteren'), 'luisteren').map(p => ({ ...p, where: P(t('set.gLuisteren')) })),
     own(t('lang.h'), 'weergave', '#langField', 'taal language vertaling'),
+    own(t('set.whereRow'), 'meldingen', '[data-row=soorten]', 'wat komt waar meldingen soorten e-mail apparaat standaard'),
     own(t('set.notifyRow'), 'meldingen', '[data-row=notify]', 'meldingen op dit apparaat notificaties push browser'),
     own(t('set.pushDevices'), 'meldingen', '[data-row=pushdevs]', 'pushdienst apparaten meldingen'),
     own(t('set.remindersRow'), 'meldingen', '[data-row=reminders]', 'herinneringen herinneren stemmen beschikbaarheid'),

@@ -16,6 +16,7 @@ import { t } from './i18n.ts';
 import { api, app, band, here, nav, load, store, on, esc, toast } from './core.ts';
 import { onLive, keepInBackground, reopenLive } from './live.ts';
 import { icon } from './icons.ts';
+import { mailColumn, saveMailKinds, onMailInfo, MAIL_DEFAULT } from './mail.ts';
 
 /** The kinds a device can switch on: [key, label, hint]. */
 export const NOTIFY_KINDS: [string, string, string][] = [
@@ -33,9 +34,11 @@ interface Alert { kind: string; title: string; body: string; path: string; tag: 
 interface PushInfo { push: boolean; key: string; subscribed: boolean; kinds: string[] }
 
 const KEY = 'akkoord.notify';
+/** What a device starts with: everything but reminders and follows (off until chosen). */
+export const DEVICE_DEFAULT = NOTIFY_KINDS.map(k => k[0]).filter(k => k !== 'reminders' && k !== 'volgen');
 export const pref = (): Pref => {
   const p = load<Partial<Pref>>(KEY, {});
-  return { on: !!p.on, kinds: Array.isArray(p.kinds) ? p.kinds : NOTIFY_KINDS.map(k => k[0]).filter(k => k !== 'reminders' && k !== 'volgen') }; // volgen: off until chosen
+  return { on: !!p.on, kinds: Array.isArray(p.kinds) ? p.kinds : DEVICE_DEFAULT.slice() };
 };
 const setPref = (p: Pref) => store(KEY, p);
 
@@ -120,6 +123,11 @@ export async function setNotifyKind(kind: string, onNow: boolean) {
   const p = pref();
   const kinds = NOTIFY_KINDS.map(k => k[0]).filter(k => k === kind ? onNow : p.kinds.includes(k));
   setPref({ ...p, kinds });
+  await syncPush();
+}
+/** Back to what a new device gets. */
+async function resetNotifyKinds() {
+  setPref({ ...pref(), kinds: DEVICE_DEFAULT.slice() });
   await syncPush();
 }
 
@@ -216,8 +224,59 @@ export function notifyHtml(): string {
   return `<div class="ntbox" id="ntBox">
     <label class="ntsw"><input type="checkbox" id="ntOn"${on ? ' checked' : ''}> <span><b>Meldingen van je browser</b><br><span class="small">Standaard uit; geldt alleen voor deze browser op dit apparaat.</span></span></label>
     <p class="small" id="ntNote" data-admin-off="${info && !info.push ? 1 : 0}">${note}</p>
-    <div class="ntkinds" id="ntKinds"${on ? '' : ' hidden'}>${NOTIFY_KINDS.map(([k, l, h]) => `<label class="ntsw"><input type="checkbox" data-ntkind="${k}"${p.kinds.includes(k) ? ' checked' : ''}> <span>${esc(l)}${h ? `<br><span class="small">${esc(h)}</span>` : ''}</span></label>`).join('')}
-    <p class="small">Nooit: momentkaarten, weekoverzichten of reclame.</p></div></div>`;
+    <p class="small">Welke soorten komen, kies je bij <b>Wat komt waar</b>. Nooit: momentkaarten, weekoverzichten of reclame.</p></div>`;
+}
+
+// ---------- Wat komt waar: kinds × channels ----------
+// One table for "what reaches me where": the kinds down, the channels across
+// (this device: open tab and push share one choice; e-mail per account),
+// with "Zoals standaard" on top. The bell itself always lists everything.
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every(k => b.includes(k));
+const short: Record<string, string> = { talk: 'vermeldingen', requests: 'verzoeken', events: 'verplaatst', reminders: 'herinneringen', wbw: 'wie betaalde wat', volgen: 'volgen' };
+
+/** The value of the Wat komt waar row: "Dit apparaat 4 · e-mail 2". */
+export function gridSummary(): string {
+  if (!app.me) return '';
+  const p = pref(), m = mailColumn();
+  const dev = !supported() ? 'apparaat kan niet' : p.on && permission() === 'granted' ? `dit apparaat ${p.kinds.length}` : 'dit apparaat uit';
+  const mail = !m ? '' : !m.verified ? 'e-mail: geen adres' : `e-mail ${m.kinds.length}`;
+  return [dev, mail].filter(Boolean).join(' · ');
+}
+
+/** The grid itself (ik.ts puts it in Meldingen, unfolded). */
+export function notifyGridHtml(): string {
+  if (!app.me) return '';
+  const p = pref(), m = mailColumn();
+  const devOn = supported() && p.on && permission() === 'granted';
+  const devHead = !supported() ? '<span class="small">kan niet in deze browser</span>'
+    : devOn ? '<span class="small">aan</span>'
+    : `<span class="small">uit</span> <button type="button" class="sm" data-ntgo>Aanzetten</button>`;
+  const mailHead = !m ? '' : m.verified ? `<span class="small ntaddr" title="${esc(m.address)}">${esc(m.address)}</span>` : '<a class="small" href="/ik/account#aMail">Adres toevoegen</a>';
+  const std = (col: 'device' | 'mail', ok: boolean, can: boolean) => ok ? `<span class="ntstd">${icon('check')} ja</span>`
+    : `<button type="button" class="sm" data-ntstd="${col}"${can ? '' : ' disabled'} aria-label="Terug naar standaard ${col === 'device' ? 'op dit apparaat' : 'per e-mail'}">Herstel</button>`;
+  const cell = (attr: string, k: string, l: string, on: boolean, can: boolean, where: string) =>
+    `<td><input type="checkbox" ${attr}="${k}"${on ? ' checked' : ''}${can ? '' : ' disabled'} aria-label="${esc(l)} ${where}"></td>`;
+  return `<table class="ntgrid" id="ntGrid"${devOn ? '' : ' data-devoff="1"'}>
+    <thead><tr><th scope="col" class="ntk"><span class="small">Soort</span></th><th scope="col">Dit apparaat<br>${devHead}</th>${m ? `<th scope="col">E-mail<br>${mailHead}</th>` : ''}</tr></thead>
+    <tbody><tr class="ntdef"><th scope="row" class="ntk">Zoals standaard<span class="small">Apparaat: alles behalve ${short.reminders} en ${short.volgen}.${m ? ' E-mail: verplaatst en vragen aan jou.' : ''}</span></th>
+      <td>${std('device', sameSet(p.kinds, DEVICE_DEFAULT), supported())}</td>${m ? `<td>${std('mail', sameSet(m.kinds, MAIL_DEFAULT), m.verified)}</td>` : ''}</tr>
+    ${NOTIFY_KINDS.map(([k, l, h]) => `<tr data-ntrow="${k}"><th scope="row" class="ntk">${esc(l)}${h ? `<span class="small">${esc(h)}</span>` : ''}</th>
+      ${cell('data-ntkind', k, l, p.kinds.includes(k), supported(), 'op dit apparaat')}${m ? cell('data-mailkind', k, l, m.kinds.includes(k), m.verified, 'per e-mail') : ''}</tr>`).join('')}</tbody></table>
+    <p class="small ntfoot">${icon('bell')} De bel in Akkoord toont altijd alles. ${devOn ? '' : 'Dit apparaat staat uit: je keuzes blijven bewaard tot je het aanzet.'}</p>`;
+}
+
+/** Draw the grid again where it is (after a change, or once mail loaded). */
+function redrawGrid() {
+  const box = document.getElementById('ntGridBox');
+  if (!box || box.contains(document.activeElement) && (document.activeElement as HTMLElement).matches('input')) { syncGridValues(); return }
+  const html = notifyGridHtml();
+  if (box.dataset.html !== html) { box.dataset.html = html; box.innerHTML = html }
+  syncGridValues();
+}
+/** Keep the "Herstel" cells and the row value in step without redrawing focus away. */
+function syncGridValues() {
+  const v = document.querySelector('[data-row=soorten] .srv');
+  if (v) v.textContent = gridSummary();
 }
 
 // The devices that get notifications through a push service (they moved
@@ -247,15 +306,49 @@ export function wireNotify(root: HTMLElement, redraw: () => void) {
     css = true;
     const s = document.createElement('style');
     s.textContent = `.ntsw{display:flex;gap:10px;align-items:flex-start;margin:6px 0}.ntsw input{flex:none;width:20px;height:20px;margin-top:2px}
-.ntkinds{border-left:2px solid var(--line);padding-left:10px;margin-top:4px}#ntNote{overflow-wrap:anywhere}`;
+#ntNote{overflow-wrap:anywhere}
+.ntgrid{width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed}
+.ntgrid th,.ntgrid td{padding:8px 4px;border-top:1px solid var(--line);vertical-align:middle;text-align:center}
+.ntgrid thead th{border-top:0;font-weight:600;vertical-align:bottom;width:104px;line-height:1.3}
+.ntgrid .ntk{text-align:left;font-weight:500;width:auto;padding-left:0}
+.ntgrid .ntk .small{display:block;font-weight:400;margin-top:2px}
+.ntgrid input{width:22px;height:22px;margin:0}
+.ntgrid .ntdef{background:color-mix(in srgb,var(--line) 35%,transparent)}.ntgrid .ntdef .ntk{padding-left:6px}
+.ntgrid .ntstd{display:inline-flex;gap:3px;align-items:center;color:var(--mut);font-size:13px}
+.ntgrid .ntaddr{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400}
+.ntgrid[data-devoff] td:nth-child(2) input{opacity:.45}
+.ntgrid thead button{margin-top:4px}
+.ntfoot{display:flex;gap:6px;align-items:flex-start;margin:8px 0 0}
+@media(max-width:480px){.ntgrid thead th{width:82px;font-size:13px}.ntgrid{font-size:13px}}`;
     document.head.append(s);
   }
   root.addEventListener('change', async e => {
     const t = e.target as HTMLInputElement;
     if (t.id === 'ntOn') { t.disabled = true; await setNotify(t.checked); redraw() }
-    else if (t.dataset.ntkind) await setNotifyKind(t.dataset.ntkind, t.checked);
+    else if (t.dataset.ntkind) { await setNotifyKind(t.dataset.ntkind, t.checked); redrawStd() }
+    else if (t.dataset.mailkind && t.closest('#ntGrid')) {
+      const kinds = [...root.querySelectorAll<HTMLInputElement>('#ntGrid [data-mailkind]')].filter(c => c.checked).map(c => c.dataset.mailkind!);
+      toast(await saveMailKinds(kinds) ? 'Opgeslagen.' : 'Opslaan lukte niet.', 2000, 'nod');
+      redrawStd();
+    }
   });
+  // Only the "Zoals standaard" row and the value change after a tick: the
+  // ticked box keeps its focus.
+  const redrawStd = () => {
+    const fresh = document.createElement('div'); fresh.innerHTML = notifyGridHtml();
+    const now = root.querySelector('#ntGrid .ntdef'), next = fresh.querySelector('.ntdef');
+    if (now && next) now.replaceWith(next);
+    const box = document.getElementById('ntGridBox'); if (box) box.dataset.html = notifyGridHtml();
+    syncGridValues();
+  };
   root.addEventListener('click', async e => {
+    const go = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-ntgo],[data-ntstd]');
+    if (go) {
+      if (go.hasAttribute('data-ntgo')) { go.disabled = true; await setNotify(true); redraw() }
+      else if (go.dataset.ntstd === 'device') { await resetNotifyKinds(); redrawGrid(); toast('Dit apparaat staat weer zoals standaard.', 2500, 'nod') }
+      else { if (await saveMailKinds(MAIL_DEFAULT.slice())) toast('E-mail staat weer zoals standaard.', 2500, 'nod'); redrawGrid() }
+      return;
+    }
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-pushdel]');
     if (!b) return;
     const r = await api('DELETE', `/api/push/devices/${b.dataset.pushdel}`);
@@ -265,5 +358,6 @@ export function wireNotify(root: HTMLElement, redraw: () => void) {
   });
   onLive(e => { if (e.type === 'changed' && e.topic === 'push' && root.isConnected && !root.hidden) void loadPushDevices(redraw) });
   onNotifyChange(redraw);
+  onMailInfo(() => { if (root.isConnected) redrawGrid() });
   if (app.me && !info) pushInfo().then(() => redraw());
 }
