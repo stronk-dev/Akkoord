@@ -103,6 +103,8 @@ try {
   await A.size(390, 844);
   check(await A.until(`const s=document.querySelector('.ritem[data-id="${nid}"] details.rprev summary');return s&&s.getBoundingClientRect().height>=44&&document.documentElement.scrollWidth<=390`), 'phone: the fold is a 44 px target and nothing overflows');
   await A.send('Emulation.clearDeviceMetricsOverride');
+  // Bas has read those rehearsal threads (the band-thread checks below count his unread rows).
+  for (const c of new Set([...(await call(A, 'GET', `/api/agenda/${ev.id}`)).j.notes, ...(await call(A, 'GET', `/api/agenda/${ev2.id}`)).j.notes].map(n => n.conv))) await call(B, 'POST', `/api/convs/${c}/seen`);
 
   // Song threads: B starts one on a section; A gets an unread dot in the songs list.
   await A.go(`/liedjes/${song.id}`);
