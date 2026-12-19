@@ -69,9 +69,6 @@ type server struct {
 	target   string
 	recMax   int64
 	recLocks recLocks
-	// a musician's own recordings on the card (cardrec.go)
-	cardLocks recLocks
-	cardWork  chan int64
 	// Recording space admission (recording_space.go).
 	recReserve   uint64
 	recFree      func(string) (uint64, bool)
@@ -192,7 +189,6 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	}
 	if s.recDir != "" {
 		s.startFileMaintenance()
-		s.startCardWork()
 		s.startParts()
 	}
 	s.push = newPusher(s)
@@ -327,7 +323,6 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/setlists/{id}", s.auth(s.getSetlist))
 	mux.Handle("PUT /api/setlists/{id}", s.auth(s.putSetlist))
 	mux.Handle("DELETE /api/setlists/{id}", s.auth(s.deleteSetlist))
-	mux.Handle("POST /api/setlists/{id}/seen", s.auth(s.seenSetlist))
 	s.crewRoutes(mux)
 	mux.Handle("GET /api/gear", s.auth(s.gear))
 	mux.Handle("POST /api/gear", s.auth(s.gear))
@@ -426,7 +421,6 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	s.bandRoutes(mux, limits)
 	s.bandPageRoutes(mux)
-	s.cardRecRoutes(mux)
 	s.releaseRoutes(mux) // releases (releases.go)
 	s.postRoutes(mux)    // a band's channel: posts and replies (posts.go)
 	s.publicRoutes(mux, proxy)
@@ -452,7 +446,6 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.invallerEndRoutes(mux)
 	s.startRoutes(mux) // the start page, Vandaag (start.go)
 	s.overzichtRoutes(mux) // Ik → Overzicht (overzicht.go)
-	s.bandOverzichtRoutes(mux) // Band → Overzicht (bandoverzicht.go)
 	s.api = bandPrefix(mux)
 	go s.sweepReclaims()
 

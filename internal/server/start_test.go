@@ -47,12 +47,9 @@ type startView struct {
 		Afscheid *struct{ Band, Since string }
 	}
 	Kop struct {
-		Title, Text string
-		Urgent      bool
+		Text   string
+		Urgent bool
 	}
-	BandState *struct {
-		Lines []struct{ Text, Href string }
-	} `json:"band_state"`
 	Ribbon []struct {
 		Day, Kind, Mark, Slug, State string
 	}

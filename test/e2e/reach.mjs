@@ -105,8 +105,7 @@ const settle = p => p.until(`const n=document.body.innerHTML.length;await new Pr
 //   nav(name)        the rail item, or Meer → the item on a phone
 //   tap(spec)        a click; spec is CSS or {t: regex, in: css, sel: css}
 //   ctx(spec)        a context menu (long press / right click)
-//   type(spec, text) one field, one interaction ({enter: true}: the field's
-//                    Enter is part of typing it, as on a phone keyboard's Ga)
+//   type(spec, text) one field, one interaction
 // Options on any step: vp: 390|1440 (only at that width), why: a label.
 // ---------------------------------------------------------------------------
 async function locate(p, spec, ms = 4000) {
@@ -122,7 +121,7 @@ async function act(p, spec, how, value) {
   return inPage(p, `const e=find(${JSON.stringify(spec)});if(!e)return false;let scrolled=false;
     // A person scrolls, then taps: let the scroll settle so it cannot close a menu the tap opens.
     if(!inView(e)){e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});scrolled=true;await new Promise(r=>setTimeout(r,300))}
-    ${how === 'type' || how === 'enter' ? `e.focus();e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));${how === 'enter' ? `await new Promise(r=>setTimeout(r,120));e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));` : ''}`
+    ${how === 'type' ? `e.focus();e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));`
     : how === 'ctx' ? `const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));`
     : `e.click();`}
     return {scrolled}`);
@@ -167,7 +166,7 @@ async function runStep(p, s, vp) {
     await settle(p);
     return rec;
   }
-  const r = await act(p, s.spec, s.op === 'type' ? (s.enter ? 'enter' : 'type') : s.op === 'ctx' ? 'ctx' : 'click', s.text);
+  const r = await act(p, s.spec, s.op === 'type' ? 'type' : s.op === 'ctx' ? 'ctx' : 'click', s.text);
   rec.scrolled = !!r?.scrolled;
   rec.ok = true;
   await settle(p);
@@ -272,9 +271,6 @@ async function fixture() {
   const alg = ((await call(S, 'GET', '/api/convs?kind=channel')).j ?? []).find(c => c.title === 'Algemeen' || c.name === 'Algemeen')?.id;
   let said = 0;
   const unread = async () => { if (alg) await must(S, 'POST', `/api/convs/${alg}/messages`, { text: `Wie neemt de versterker mee? (${++said})` }) };
-  // Nothing heard yet of what the band shared (again before each measurement, as opening a recording marks it heard).
-  const jules = acct('Jules');
-  const unheard = async () => { sql(`DELETE FROM recording_seen WHERE member_id IN (SELECT id FROM members WHERE account_id=${jules})`) };
   // Noor runs the server; a regional plein owned by the band, Finn moderates it.
   admin('grant', '-account', acct('Noor'));
   const pl = await must(people.Noor, 'POST', '/api/admin/pleinen', { title: '', kind: 'regio', region: 'utrecht', audience: 'iedereen' });
@@ -284,8 +280,6 @@ async function fixture() {
   // The public band page.
   await call(S, 'PUT', '/api/band/page', { public: { on: true, bio: true, takes: true } });
   const slug = (await call(S, 'GET', '/api/band/page')).j?.page?.public?.slug || '';
-  // A post for everyone, also without an account (U47): under Berichten on the public page.
-  await call(S, 'POST', '/api/band/posts', { body: 'Zaterdag spelen we in de Kade. Kom langs!', audience: 'public', as_band: true });
   // A Lesbrief from the setlist (the teacher's path, as lesbrief.mjs).
   let lesbrief = '';
   try {
@@ -311,26 +305,11 @@ async function fixture() {
     code = await O.until(`return document.getElementById('avCode')?.textContent`, 15000) || '';
   } catch (e) { console.log('note: no evening request', e.message) }
   people.Olga = O;
-  // The established members joined weeks ago; Kees, Vera and Mila are new (a newcomer's Vandaag, UX §4ad).
-  // Their read marks stay where joining put them (unread chat and planner changes count from the join).
-  const est = `SELECT id FROM members WHERE display_name NOT IN ('Kees','Vera')`;
-  sql(`INSERT OR IGNORE INTO conversation_reads(member_id, conversation_id, seen_at) SELECT m.id, c.id, m.created_at*1000 FROM members m JOIN conversations c ON c.workspace_id=m.workspace_id WHERE m.id IN (${est})`);
-  sql(`UPDATE members SET planner_seen_at=coalesce(planner_seen_at, created_at*1000), created_at=created_at-30*86400 WHERE id IN (${est})`);
-  // Mila follows a fresh invite link on a phone: the invite lands on Vandaag, which welcomes her (U79).
-  const L = await person('Mila');
-  await L.size(390, 844);
-  await L.join(direct(ws), 'Mila');
-  const landing = await L.until(`return location.pathname.endsWith('/vandaag')&&document.querySelector('#vToday .tkop h2')?.textContent.startsWith('Welkom in')&&!!document.querySelector('#jdBegin')&&location.pathname`, 15000);
-  check(!!landing, 'fixture: the invite link lands on Vandaag with Welkom and Begin hier', await L.ev(`return [location.pathname, document.querySelector('#vToday .tkop')?.textContent.trim().slice(0, 120)]`));
-  admin('trust', '-account', acct('Mila'), '-lift-probation');
-  for (const k of ['zomerregen', 'nachtbus']) await must(S, 'POST', '/api/leerlijsten', { member: +id('Mila'), song: demo.ids[k] });
-  const mila = memberId('Mila', ws);
-  const unseen = async () => { sql(`DELETE FROM setlist_seen WHERE member_id=${mila}`) };
   people.Bezoeker = await person('Bezoeker');
   people.Leerling = await person('Leerling');
   // Ten seconds of quiet so notices and live pushes settle.
   await sleep(500);
-  return { demo, slug, lesbrief, code, ws, prop: prop.id, veraDay, veraEv: veraEv.id, unread, unheard, unseen };
+  return { demo, slug, lesbrief, code, ws, prop: prop.id, veraDay, veraEv: veraEv.id, unread };
 }
 
 // ---------------------------------------------------------------------------
@@ -339,7 +318,7 @@ try {
   check(!!fx.demo.set && !!fx.slug, 'fixture: the demo band, personas, a public page', { slug: fx.slug, lesbrief: fx.lesbrief, code: fx.code });
   const ctx = { ...fx, day, ids: fx.demo.ids };
   const journeys = JOURNEYS(ctx).filter(j => !ONLY.length || ONLY.includes(j.id));
-  const PERSONA = { leider: 'Sanne', lid: 'Jules', nieuw: 'Kees', uitgenodigd: 'Mila', invaller: 'Vera', aanhang: 'Joris', zonderband: 'Femke', tweebands: 'Anna', admin: 'Noor', moderator: 'Finn', bemiddelaar: 'Marit', organisator: 'Olga', bezoeker: 'Bezoeker', leerling: 'Leerling' };
+  const PERSONA = { leider: 'Sanne', lid: 'Jules', nieuw: 'Kees', invaller: 'Vera', aanhang: 'Joris', zonderband: 'Femke', tweebands: 'Anna', admin: 'Noor', moderator: 'Finn', bemiddelaar: 'Marit', organisator: 'Olga', bezoeker: 'Bezoeker', leerling: 'Leerling' };
 
   if (EXPLORE) {
     const dump = {};
