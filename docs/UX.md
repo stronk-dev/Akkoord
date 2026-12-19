@@ -160,14 +160,14 @@ visitor and audience (2.18).
 | Step | What happens | Where |
 |---|---|---|
 | 1. Laten zien | The band page and the public page, a group photo, *Gevonden worden* (bandgids, repertoire answers). | Band → Bandpagina; `/p/{slug}` |
-| 2. Uitbrengen | A take's audience (band, aanhang, server, public); a release with its page; posts on the band's channel. | Opnames → take → *Wie hoort dit?*; Band → Bandpagina → *Uitgaven*, channel |
+| 2. Uitbrengen | A take's audience (band, aanhang, server, public); a release with its page; posts on the band's channel. | Opnames → take → *Wie hoort dit?*; Band → Bandpagina → *Uitgaven* (with the lids' numbers: plays per week, followers, never who), channel |
 | 3. Aanhang | Aanhang join by link or ask on the public page; they see gigs, takes *Voor aanhang*, RSVP, help. | Vandaag (aanhang start page) → *Optredens*; Agenda; Opnames |
 | 4. Volgen | Follow a band or musician; feed, RSS, `.ics`, the weekly digest. | Scene → Bands → *Volgen*; `/p/{slug}` feeds |
 | 5. De scene | The hub agenda, event pages with RSVP, open jams with signups and a song pool, *Nog eens samen spelen?*, the Prikbord. | Scene → Agenda, Prikbord, Bands, Muzikanten; `/uitagenda` |
 | 6. Melden | Report a post, reply or release, also without an account. | *Melden*; the public report form, `/melden/{code}` |
 
 **Measured by.** `leider-bandpage`, `leider-bandphoto`, `leider-audience`,
-`leider-release`, `leider-releases`, `leider-post`, `aan-next`,
+`leider-release`, `leider-releases`, `lid-cijfers`, `leider-post`, `aan-next`,
 `aan-listen`, `aan-rsvp`, `aan-unfollow`, `vis-fan`, `vis-post`, `vis-gig`, `vis-ics`,
 `vis-uitagenda`, `vis-share`, `vis-report`, `lid-follow`, `lid-scene`,
 `lid-prikbord`.
@@ -3461,11 +3461,30 @@ Vandaag.
   she decides.
 - Band → Overzicht's *Leden* tile meanwhile reads "4 leden · 1 invaller ·
   12 aanhang · 2 wachten op jullie", without a list.
-- The *Uitgaven* tile (lids only) reads "3 uitgaven · 1 openbaar". It adds
-  "41 volgers" once DESIGN §7.0.5 counts exist. It opens Band →
-  Bandpagina → Uitgaven.
+- The *Uitgaven* tile (lids only) reads "3 uitgaven · 1 openbaar" and, in a
+  week with plays, "12 keer beluisterd deze week". It opens Band →
+  Bandpagina → Uitgaven, where the follower total stands (J3a).
 - *Plan en opslag* reads "3,2 GB van 20 GB", with an amber bar from 80 %.
   It opens Band → Instellingen → Plan en gebruik.
+
+**J3a. A lid wonders whether anyone listened (U29, built 19 Dec 2026;
+reach `lid-cijfers`).** Jules (lid) put a take out on Friday. On Tuesday
+he wonders whether anyone played it.
+- At 1440: Band in the rail (1), the *Uitgaven* tile, which already reads
+  "5 keer beluisterd deze week" (2). On a phone where Band is not on the
+  bar: Meer → Band (2), the tile (3). Within the monthly budget either way,
+  and the tile answers the question before the last tap.
+- He lands on Band → Bandpagina → *Uitgaven*. Above the list, two figures:
+  "41 volgers" and "5 keer beluisterd deze week". Each release's row adds a
+  quiet line, "30 keer beluisterd · 5 deze week", and a strip of twelve
+  small bars, one per week, with the counts in its label for a screen
+  reader. One line says what is counted: a start of the file by someone
+  outside the band, once per listener per hour, without keeping who; the
+  band's own listening does not count; who follows is never shown.
+- Invallers and the aanhang see none of it: no figures, no tile line, and
+  the endpoint refuses them (DESIGN §7.0.5, *The owner's numbers*).
+- Nothing else changes: no notice when the count moves, no counts on the
+  release page, the band page or anywhere public.
 
 **J4. Changing notifications.** Bram gets too many pings. He opens the
 bell, then *Meldingen instellen* at its foot, which leads to Ik →
@@ -3923,9 +3942,10 @@ into a list. Example: `⚙ Beheer · 2 bandaanvragen · 1 melding ›` and
   - *Leden* (lid, invaller): faces with presence, the count per tier and,
     for lids, "n wachten op jullie". It opens Leden.
   - *Dit jaar*: it opens Statistiek.
-  - *Uitgaven* (lid): live releases and how many are public; never
-    follower or play counts (followers are never shown). It opens
-    Bandpagina → Uitgaven.
+  - *Uitgaven* (lid): live releases, how many are public and, in a week
+    with plays, how often they were played this week (a count, never who;
+    U29). It opens Bandpagina → Uitgaven, where the follower total and the
+    plays per week stand.
   - *Plan en opslag* (lid): it opens Instellingen → Plan en gebruik.
 - **Kroniek.** The newest six entries of the band's timeline. The full
   timeline is at `/band#kroniek` (*Hele kroniek*). This is the band's
@@ -4287,7 +4307,7 @@ may see. All three are `no-store` and mark nothing read.
   - `members`: counts per tier, the first eight faces, who is new, and,
     for lids, `waiting`;
   - `year`: gigs, distinct songs, the most played;
-  - for lids only, `releases {count, public, followers?}` and `plan`.
+  - for lids only, `releases {live, public, week_plays}` and `plan`.
   The Kroniek keeps `GET /api/kroniek` (the client keeps six, as
   `kroniekPane` does). Presence stays client-side.
 - **Reused as they are:**
@@ -4556,7 +4576,7 @@ row family that today hides inside *Te doen*. *Pri* is `base`.
 | `missed` | Gemist | lid, invaller | What changed since I was here? | Rustig | card, list | **hide at zero** | 1 → the list in place | 5 | built |
 | `money` | Geld | anyone with Wie betaalde wat | Do I owe anyone? | Wacht: a *Klopt dit?* check; Rustig: a balance | card, row | hide at zero balance and no checks | 1 → Ik → Wie betaalde wat | 5 | from Te doen + Ik tile |
 | `storage` | Opslag | lid | Are we running out of space? | Wacht ≥ 85 %; Nu ≥ 98 % | row, card | hide below 85 % | 1 → Band → Instellingen → Plan en gebruik | 4 | new |
-| `followers` | De bandpagina | lid, band public | What did we release; how many follow us? | Rustig; only when changed this week | card | hide | 1 → Band → Bandpagina → Uitgaven | 7 | new (needs follow counts, DESIGN §7.0.5) |
+| `followers` | De bandpagina | lid, band public | What did we release; how many follow us? | Rustig; only when changed this week | card | hide | 1 → Band → Bandpagina → Uitgaven | 7 | new (the counts are built, U29: `GET /api/band/numbers`) |
 | `plein` | Op het prikbord | card on, or a plein joined | Are bands looking for someone like me? | Rustig; Binnenkort for a reply to you | card, row | hide | 1 → Prikbord filtered | 6 | built for no band; new for others |
 | `join` | Erbij komen | no band | How do I get into a band? | always first for no band | lead, wide | always shown | 1 *Code invullen*; 1 → `/aanvragen` | 1 | built |
 | `card` | Muzikantkaart | no band; invaller list | Can others find me? | Rustig | card | hide without a card | 1 → Ik → Muzikantkaart | 5 | built |

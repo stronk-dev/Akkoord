@@ -153,7 +153,7 @@ func (s *server) pubReleaseAudio(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("X-Robots-Tag", "noindex")
-	s.serveTakeFile(w, r, c.rec)
+	s.servePlay(w, r, c, 0) // counts a play (numbers.go)
 }
 
 func (s *server) pubReleaseDownload(w http.ResponseWriter, r *http.Request) {

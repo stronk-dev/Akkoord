@@ -104,6 +104,7 @@ type server struct {
 	// the public limiter and the password backoff
 	rp      *webauthn.RP
 	limits  *attempts
+	plays   playMemo // the "counted this hour" set of release plays, memory only (numbers.go)
 	pwFails backoff
 	// Band aanvragen (bandrequests.go): used challenges, requests per client
 	reqGuard requestGuard

@@ -95,6 +95,8 @@ const JOBS = {
   profile:        { est: 40, setup: c => [c.newBand('Profielband'), c.direct(1), c.newBand('Andereband')] },
   // A band release (releases.go): band 1 releases, band 2 looks on, band 3 is blocked.
   release:        { est: 35, setup: c => [c.newBand('Uitgaveband'), c.direct(1), c.newBand('Buurband'), c.newBand('Blokband')] },
+  // The band's own numbers (numbers.go): band 1 releases, band 2 listens and follows; an invaller and aanhang see nothing.
+  cijfers:        { est: 40, setup: c => [c.newBand('Cijferband'), c.newBand('Buurband')] },
   // Following tells you (following.go): band 1 releases, band 2 follows; mail as .eml files.
   volgen:         { est: 45, server: c => ['-fake-smtp-dir', c.db + '.mail'], setup: c => [c.newBand('De Wolven'), c.direct(1), c.newBand('Buurband'), c.bin, c.db, c.db + '.mail'] },
   // A band's channel (posts.go): band 1 posts and moderates, band 2 replies.

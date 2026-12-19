@@ -8,6 +8,7 @@
 import { type Tile } from './tiles.ts';
 import { eventPath } from './destinations.ts';
 import { bytes } from './units.ts';
+import { weekTileLine } from './cijfers.ts';
 
 export interface Readiness {
   event: { id: number; day: string; part: string; kind: string; state: string; start?: string; place?: string; setlist?: number; setlist_name?: string };
@@ -19,7 +20,7 @@ export interface BandOverzicht {
   ready?: Readiness;
   year: { year: number; gigs: number; sessions: number; songs: number; top?: string; top_n?: number };
   waiting?: number;
-  releases?: { live: number; public: number };
+  releases?: { live: number; public: number; week_plays?: number };
   plan?: { label: string; storage: number; storage_max: number; members: number; max_members: number };
 }
 
@@ -117,12 +118,12 @@ export function yearTile(y: BandOverzicht['year']): Tile {
   };
 }
 
-/** *Uitgaven* (lid): what the band released. Never follower or play counts. */
+/** *Uitgaven* (lid): what the band released and, when played this week, how often (never who). */
 export function releasesTile(x: NonNullable<BandOverzicht['releases']>): Tile {
   return {
     id: 'bRelTile', title: 'Uitgaven', href: '/band/bandpagina#uitgaven',
     value: x.live ? plural(x.live, 'uitgave', 'uitgaven') : 'Nog niets uitgebracht',
-    lines: [x.live ? (x.public ? `${x.public} openbaar` : 'niets openbaar') : 'Breng een take uit voor aanhang of de scene.'],
+    lines: [x.live ? (x.public ? `${x.public} openbaar` : 'niets openbaar') : 'Breng een take uit voor aanhang of de scene.', weekTileLine(x.week_plays)].filter(Boolean),
   };
 }
 
