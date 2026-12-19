@@ -36,11 +36,12 @@ const CSS = `
 .agld{font-weight:600;color:var(--mut);text-transform:capitalize;padding:2px 4px}
 .agln{font-weight:600;padding:6px 4px;align-self:start}
 .aglc{min-height:40px;background:var(--card);border-radius:8px;padding:3px;display:grid;gap:3px;align-content:start}
-.aglchip{display:flex;gap:3px;align-items:center;border-radius:6px;padding:2px 5px;background:color-mix(in srgb,#2f9e44 14%,var(--card));color:inherit;text-decoration:none;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-left:3px solid #2f9e44}
+.aglchip{display:block;min-width:0;border-radius:6px;padding:2px 5px;background:color-mix(in srgb,#2f9e44 14%,var(--card));color:inherit;text-decoration:none;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-left:3px solid #2f9e44}
+.aglchip b{margin-right:4px}.aglchip .ic{vertical-align:-2px;margin-right:3px}
 .aglchip.st-voorstel{background:transparent;border:1.5px dashed var(--sup)}
 .aglchip.st-optie{border-left-color:#b88a00;background:color-mix(in srgb,#b88a00 12%,var(--card))}
 .aglchip.st-geschrapt{opacity:.6;text-decoration:line-through;border-left-color:var(--mut)}
-.aglchip.clash{outline:2px solid var(--acc)}.aglchip .ic{width:13px;height:13px;color:var(--accent-text);flex:none}
+.aglchip.clash{outline:2px solid var(--acc);outline-offset:-1px}.aglchip .ic{width:13px;height:13px;color:var(--accent-text)}
 .agList .agw{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;min-width:0}
 .agList .agst{font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;background:#2f9e44;color:#fff;flex:none}
 .agList .agst.st-voorstel{background:transparent;color:var(--sup);outline:1.5px dashed var(--sup);outline-offset:-1.5px}

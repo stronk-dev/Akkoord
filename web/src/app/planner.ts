@@ -113,6 +113,7 @@ const fmtDay = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'long', da
 const CSS = `
 /* Quiet until someone answered; my own answer as icon and word. */
 .pp.quiet .pn{opacity:.6}.pp .me:empty{display:none}
+.pp.quiet:not(.has-ev,.new,.chg,.stale,[data-mine=kan],[data-mine=misschien],[data-mine=niet]){border-color:transparent;background:color-mix(in srgb,var(--line) 32%,transparent)}
 .pp[data-mine] .pn{font-weight:600}.pp[data-mine=kan] .pn{color:#2f9e44}.pp[data-mine=misschien] .pn{color:#9a7300}.pp[data-mine=niet] .pn{color:var(--accent-text)}
 .pp.ok[data-mine] .pn{color:#fff}.pp[data-mine=""] .pn{font-weight:400;color:var(--mut)}
 .pp:not(.ok):hover{border-color:color-mix(in srgb,var(--sup) 45%,var(--line))}
@@ -264,7 +265,7 @@ function partCell(day: string, part: Part) {
   // answer is an icon (and, where the cell is wide enough, its word).
   const counted = c.can > 0 || c.maybe > 0;
   return `<button class="pp${c.green ? ' ok' : ''}${counted ? '' : ' quiet'}${ev ? ' has-ev ev-' + ev.kind + ' st-' + ev.state : ''}${old ? ' stale' : ''}${isNew ? ' new' : recent ? ' chg' : ''}" data-part="${part}" data-mine="${mine ?? ''}" style="--lv:${Math.round(lv * 100)}%" aria-label="${esc(label)}">
-    <span class="me a-${mine ?? 'geen'}${isAuto ? ' auto' : ''}">${mine ? icon(ANSWER_IC[mine]) : ''}</span><span class="pn">${mine ? CELL_WORD[mine] : part === 'middag' ? 'mid' : 'av'}</span>${avatarStack(who, 16, 4) || '<span class="avs"></span>'}${counted ? `<span class="cnt">${c.can}/${c.total}${c.maybe ? ` <span>+${c.maybe}?</span>` : ''}</span>` : ''}
+    <span class="me a-${mine ?? 'geen'}${isAuto ? ' auto' : ''}">${mine ? icon(ANSWER_IC[mine]) : ''}</span><span class="pn">${mine ? CELL_WORD[mine] : part === 'middag' ? 'mid' : 'av'}</span>${avatarStack(who, 16, 4) || '<span class="avs"></span>'}${counted ? `<span class="cnt">${c.can ? `${c.can}/${c.total}` : ''}${c.maybe ? ` <span>${c.can ? '+' : ''}${c.maybe}?</span>` : ''}</span>` : ''}
     ${ev ? `<span class="evb">${ev.state !== 'bevestigd' ? `<i>${esc(STATE_NL[ev.state])}</i> ` : ''}${esc(KIND_NL[ev.kind])}${ev.start ? ' ' + esc(ev.start) : ''}${ev.mediated ? ' · bemiddeling' : ''}${evs.length > 1 ? ` +${evs.length - 1}` : ''}</span>` : ''}</button>`;
 }
 function drawGrid() {
