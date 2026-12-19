@@ -1,4 +1,4 @@
-// Browser test of the prikbord (docs/DESIGN.md §10.9, UX §4v, docs/DISCOVERY.md
+// Browser test of the prikbord (docs/DESIGN.md §10.9, UX §4v, docs/SOCIAL.md §8
 // §2.1–2.2) and the Scene rail item (UX §4n): Scene after Overleg in the rail,
 // tabs Agenda | Prikbord | Muzikanten | Bands, the old /overleg routes
 // redirecting, the scene gone from Overleg's side list; a lid places a

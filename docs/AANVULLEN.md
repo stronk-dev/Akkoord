@@ -25,8 +25,8 @@ the proposal, not as the way in.
 
 Read with [DESIGN §4](DESIGN.md#4-song-source-format) (the format, bar marks,
 tab staves, `Tempo:`, `Time:`, `Line times`, `Word times`, `Tempo map`),
-[IMPORT.md](IMPORT.md), [ANCHORING.md](ANCHORING.md), [ALIGNMENT.md](ALIGNMENT.md),
-[PERFORMANCE.md](PERFORMANCE.md), [CATALOGUE.md](CATALOGUE.md),
+[IMPORT.md](IMPORT.md), [ANCHORING.md](ANCHORING.md),
+[TRACKS.md, *Timing a performance*](TRACKS.md#timing-a-performance), [CATALOGUE.md](CATALOGUE.md),
 [STEMS.md](STEMS.md), [PRACTICE.md §9](PRACTICE.md) and [UX.md](UX.md) (§4ad, §4ae and
 *Bekijken, Proberen and band changes*). The tab staff editor itself is P31
 (rendering) and P32 (editing); Aanvullen hands off to it.
@@ -381,7 +381,7 @@ interface BarInputs {
 }
 ```
 
-All times are playable seconds of one clock (ALIGNMENT.md *Which clock?*).
+All times are playable seconds of one clock (TRACKS.md *Which clock?*).
 Line and word times come from the take's saved Timing when the source is a take,
 else from `Line times` and `Word times` in the text (the Origineel). Chord
 change times come from analysis of the same audio, or are derived from the
@@ -508,7 +508,7 @@ maatstrepen wijken af van de tellen", "opmerking op de regel: zelf indelen",
    Spotify link (whose time bar gives the clock; a blocked player uses the
    manual clock) and taps *1* on each first beat, by key (space) or a big
    button. It reuses the Timing editor's transport and tap handling
-   (PERFORMANCE.md). Taps give the bars directly; the meter is asked once
+   (TRACKS.md, *The timing editor*). Taps give the bars directly; the meter is asked once
    (*4/4*, *3/4*, *6/8*) unless `Time:` says it.
 
 ### 4.7 Confidence per bar

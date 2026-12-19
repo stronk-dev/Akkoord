@@ -7,7 +7,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-// Decision 3 (docs/EDITING.md): grips in revisions, kinds and labels,
+// Decision 3 (docs/UX.md §4b3 (edit model)): grips in revisions, kinds and labels,
 // restore with the grips. The song's text and grips are one revision.
 
 type gripDoc struct {

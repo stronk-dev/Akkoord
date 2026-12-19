@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// The prikbord (DESIGN §10.9, docs/DISCOVERY.md §2.1–2.2, Decisions 3 and 5).
+// The prikbord (DESIGN §10.9, docs/SOCIAL.md §8.1–8.2, Decisions 3 and 5).
 //
 //   - Bands post, people are asked. A band post (Gezocht, Support, Ruimte te
 //     delen; Te leen and Les may be either) names the band. A person post

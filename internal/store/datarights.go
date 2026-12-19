@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// Data rights and operator pages (docs/META.md, DESIGN §6.7): the person's
+// Data rights and operator pages (DESIGN §6.5 and §6.7): the person's
 // own data (Mijn gegevens downloaden), Account verwijderen ("everything
 // stays, only the login goes"), the band export's index, policy texts,
 // problem reports and the numbers of the health panel. The server streams

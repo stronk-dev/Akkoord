@@ -1,4 +1,4 @@
-// Browser test of the edit model (docs/EDITING.md, E1): the song head's −½/+½
+// Browser test of the edit model (docs/UX.md §4b3 (edit model), E1): the song head's −½/+½
 // is Bekijken (a personal view, remembered per member per song, no revision),
 // Podium and a setlist start from it (gig plus personal), Toepassen voor de
 // band goes through the Proberen bar and saves one labelled revision with an

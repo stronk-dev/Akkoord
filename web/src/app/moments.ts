@@ -1,4 +1,4 @@
-// Moment cards (DESIGN §10.13, UX §4z, docs/DISCOVERY.md §2 item 5): one
+// Moment cards (DESIGN §10.13, UX §4z, docs/SOCIAL.md §8.5): one
 // calm card at the top of the Liedjes list that suggests the right
 // discovery tool a day after a moment called for it. In-app only: never
 // the bell, never a push, never a modal. The server decides which card (if

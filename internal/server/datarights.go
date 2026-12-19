@@ -16,7 +16,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-// Data rights and operator pages (docs/META.md decisions, DESIGN §6.7).
+// Data rights and operator pages (DESIGN §6.5 decisions, §6.7).
 //
 //	GET  /api/account/export   Mijn gegevens downloaden: a zip of the person's own data
 //	GET  /api/account/delete   what Account verwijderen would do (bands where you are the last lid; per band the farewell choices)

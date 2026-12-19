@@ -1,5 +1,5 @@
 -- "Nog eens samen spelen?" after an open jam or open rehearsal (DESIGN
--- §7.0.3, docs/DISCOVERY.md §2 item 6). The day after the event, each
+-- §7.0.3, docs/SOCIAL.md §8.6). The day after the event, each
 -- accepted player sees the people they shared a line-up with and may tick,
 -- privately, "Nog eens samen spelen". Only a mutual tick is ever revealed. No
 -- ratings, no counts.

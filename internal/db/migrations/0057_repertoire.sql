@@ -1,4 +1,4 @@
--- Repertoire answers: "kent 9 van de 14" (DESIGN §10.12, docs/DISCOVERY.md
+-- Repertoire answers: "kent 9 van de 14" (DESIGN §10.12, docs/SOCIAL.md §8
 -- §2 item 4, Decision 2).
 --
 -- workspaces.repertoire: Bandinstellingen → "Repertoire-overlap tonen bij
