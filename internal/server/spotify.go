@@ -508,9 +508,12 @@ func (s *server) spotifyCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Prove the account is on the app's user list with one cheap call that
-	// needs no scope (the market list; nothing about the person): an app in
+	// needs no scope and says nothing about the person: a single catalogue
+	// track (Spotify's own example id, never a band's song). An app in
 	// development mode answers 403 for anyone the operator did not add.
-	req, _ := http.NewRequestWithContext(ctx, "GET", spotifyAPI+"/v1/markets", nil)
+	// GET /v1/markets did this until Spotify removed it in February 2026;
+	// single-item catalogue reads stayed for development-mode apps.
+	req, _ := http.NewRequestWithContext(ctx, "GET", spotifyAPI+"/v1/tracks/"+spotifyProbeTrack, nil)
 	req.Header.Set("Authorization", "Bearer "+t.Access)
 	code, body, err := l.http.send(req)
 	if code == 403 && strings.Contains(strings.ToLower(spotifyErrorText(body)), "regist") {
@@ -552,6 +555,10 @@ func (s *server) spotifyCallback(w http.ResponseWriter, r *http.Request) {
 	slog.Info("spotify linked", "account", p.account, "scopes", scopes)
 	back("gekoppeld")
 }
+
+// spotifyProbeTrack is the track the link check reads: the example id of
+// Spotify's Get Track reference, a fixed public catalogue item.
+const spotifyProbeTrack = "11dFghVXANMlKmJXsNCbNl"
 
 // ---------- calls as the member ----------
 
