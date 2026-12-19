@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-19-leden-kaart",
+    "date": "2026-12-19",
+    "title": "Leden: rustiger rijen, alles in de kaart",
+    "items": [
+      "Onder Band → Leden staat per persoon alleen nog gezicht, naam, rollen, soort lid en of iemand online is.",
+      "Tik op iemand voor de kaart met alles wat je met die persoon kunt doen: soort lid wijzigen, einddatum als invaller, vertrek, leerlijst of uit de band halen. Ingedrukt houden of rechts klikken werkt ook."
+    ]
+  },
+  {
     "id": "2026-12-19-machines-taken",
     "date": "2026-12-19",
     "title": "Voor beheerders: Taken per machine",

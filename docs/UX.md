@@ -352,8 +352,6 @@ noted.
 - 2.7 *How did the band do*: Band → Statistiek and the Planner header (D6).
 - 5.5 *Subscribe to my calendar*: Ik → Agenda and the Planner header (D7).
 - 1.2 *Meespelen* and *Bezetting*: the song header and Liedacties (D8, D9).
-- 2.3 *Change a tier, remove a member*: inline on every Leden row and in
-  the row's menu (D12).
 - 2.9 *Leave the band*: Ik → Instellingen → *Ingrijpend* is the home; it
   still lives in the menu of your own Leden row (`lid-leave`,
   `inv-leave`) and, for aanhang, the band chip (`aan-unfollow`).
@@ -1053,12 +1051,18 @@ holds *Statistiek*, the gallery and the Kroniek.
   (omitted when empty): departures, In memoriam asks, pending requests (compare the four digits, then
   *Toelaten*; the request names the tier), *Wacht op goedkeuring* (a tier that
   needs a second lid: *Goedkeuren* / *Afwijzen*, or *Intrekken* for who asked),
-  the member list with roles, online state and the tier (a select for lids, a
-  pill otherwise, "→ invaller?" while a raise waits), *Uitnodigen als* (Lid /
+  the member list (U81): each row is one tap target with the face, name,
+  roles, online state and the tier as a word ("→ invaller?" while a raise
+  waits, an invaller's end date); the row opens the member's card, which
+  holds every action on that member: *Soort lid* (Lid / Invaller / Aanhang,
+  for lids), *Einddatum* for an invaller, *… vertrekt*, *Leerlijst maken*,
+  *In memoriam*, *Lid terugkoppelen* and *Uit de band halen*. Every lid gets
+  the same card; nothing is hidden per person, the controls only moved off
+  the row. Long press or right click gives the same actions as a menu, *Uitnodigen als* (Lid /
   Invaller / Aanhang, each with one line of what it means) and
   *Uitnodigingslink* under *Uitnodigen en zoeken*, with *Actieve links*
   (revoke), *Iemand zoeken* and one line "Wie laat iemand toe: … · Wijzigen"
-  to Instellingen → Toegang; remove (two clicks, lids only). The tab shows the number
+  to Instellingen → Toegang; remove (in the card, two taps, lids only). The tab shows the number
   of open requests and approvals. See §4i.
 - **Instellingen** (`/band/instellingen`): the row pattern of Ik → Instellingen
   in five groups: *Band* (the name), *Toegang* (lid), *Plan en gebruik* (lid,
@@ -1076,7 +1080,8 @@ holds *Statistiek*, the gallery and the Kroniek.
   signed-out Band page.
 - Right click (long press) on a member card or row: *Profiel bekijken*,
   *Naam kopiëren*; for yourself *Mijn profiel en rollen bewerken*; for others
-  *Uit de band halen…* (confirmed on the row's button). Roles are only set by
+  the tier (*Maak invaller* and so on) and *Uit de band halen…* (confirmed
+  in the member's card). Roles are only set by
   the member themself. A lid also gets *Lid terugkoppelen…* (DESIGN §6.3): a
   dialog says what moves (only this band's place) and what needs to happen
   (a second lid, the code, 72 hours). Open reclaims, their code and the audit
@@ -1296,7 +1301,7 @@ Rules in DESIGN §10.2b. In the app:
   open the parent tab scrolled to the section. No tab bar is ever cut off:
   one that does not fit scrolls sideways, fades at the edge that has more
   and keeps the current tab in view.
-- **Vertrek.** On a member's row in Leden, the right-click menu has
+- **Vertrek.** In a member's card from Leden (and the row's right-click menu), there is
   *Sanne vertrekt…* for a lid, and *Ik vertrek…* on your own row. It opens
   the Overdracht in the side panel. The leaver sees each song with their ink
   and a three-way choice (*Bewaren als partij*, *Aan de band geven*,
@@ -3850,8 +3855,8 @@ header stays on every tab.
 - **Leden** starts with *Wacht op jullie*: departures, In memoriam asks,
   requests, approvals and reclaims, in today's components. The block is
   omitted when empty. Then *Leden*: for a lid the first row is *Uitnodigen*,
-  which unfolds the invite form, and each row's tier is a segmented chip
-  (U66). Then *Links en zoeken*: *Actieve links* (moved from Bandinstellingen),
+  which unfolds the invite form, and each row shows the tier as a word and
+  opens the member's card, where the tier chip lives (U66, U81). Then *Links en zoeken*: *Actieve links* (moved from Bandinstellingen),
   *Iemand zoeken* (prikbord) and one line "Wie laat iemand toe: Wie
   uitnodigt, beslist · Wijzigen", which links to Instellingen → Toegang.
   Then *Afspraken* and *Leerlijst*. A chip row under the slim header jumps

@@ -11,6 +11,13 @@ const page = () => newPage(BASE);
 const SECRET = ['vlinderkoorts', 'maanlichtdans', 'zilverspoor'];
 const SONG = 'Title: Nachtvlucht\nKey: C\n\n[Couplet]\nC        G\nvlinderkoorts in de stille straat\nAm       F\nmaanlichtdans tot de ochtend gaat\n\n[Refrein]\nzilverspoor\n';
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+// Leden's rows carry no controls (U81): the row opens the member's card, which has the tier chip.
+const pickTier = async (P, id, t) => {
+  await P.until(`return !!document.querySelector('#bLeden [data-person="${id}"]')`);
+  await P.ev(`document.querySelector('#bLeden [data-person="${id}"]').click()`);
+  await P.until(`return !!document.querySelector('#inspB [data-tier-seg="${id}"] [data-tier="${t}"]')`);
+  await P.ev(`document.querySelector('#inspB [data-tier-seg="${id}"] [data-tier="${t}"]').click()`);
+};
 const day = n => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
 const path = `return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
 // A tier change reloads that member's open page (tiers.ts): a read in that
@@ -221,8 +228,8 @@ try {
   await A.send('Page.bringToFront');
   await A.go('/band/leden');
   const gid = (await call(G, 'GET', '/api/me')).j.id, vid = (await call(V, 'GET', '/api/me')).j.id;
-  await A.until(`return !!document.querySelector('[data-tier-of="${gid}"]')`);
-  await A.ev(`document.querySelector('[data-tier-of="${gid}"] [data-tier="invaller"]').click()`);
+  check(!(await A.ev(`return !!document.querySelector('#bLeden .members [data-tier]')`)), 'change tier: no tier buttons on the rows');
+  await pickTier(A, gid, 'invaller');
   check(await A.until(`return document.getElementById('toast').textContent.includes('zodra een ander lid')`), 'change tier: a raise waits for another lid');
   check(await tierOf(G) === 'aanhang', 'change tier: still aanhang meanwhile');
   await B.send('Page.bringToFront');
@@ -240,7 +247,7 @@ try {
   await A.until(`return document.querySelector('[data-tier-of="${vid}"]')?.dataset.value==='invaller'`);
   await VT.closeTab(); VT = await V.newTab();
   await VT.go('/liedjes/' + song.id); // Vera reads the song, in front, while Anna lowers her
-  await A.ev(`document.querySelector('[data-tier-of="${vid}"] [data-tier="aanhang"]').click()`);
+  await pickTier(A, vid, 'aanhang');
   check(await A.until(`return document.getElementById('toast').textContent.includes('is nu aanhang')`), 'change tier: lowering is immediate');
   check(await A.until(`return [...document.querySelectorAll('#bLeden .members li')].find(l=>l.textContent.includes('Vera'))?.querySelector('[data-tier-of]')?.dataset.value==='aanhang'`), 'change tier: Leden shows the new tier');
   check(await VT.until(`return document.body.dataset.tier==='aanhang'`, 15000), 'change tier: Vera\'s open page reloads as aanhang');
@@ -255,7 +262,7 @@ try {
   check(await tierOf(J)==='wacht','pending join waits for the second member');
   await A.go('/band/leden');
   await A.until(`return document.querySelector('[data-tier-of="${gid}"]')?.dataset.value==='invaller'`);
-  await A.ev(`document.querySelector('[data-tier-of="${gid}"] [data-tier="lid"]').click()`);
+  await pickTier(A, gid, 'lid');
   check(await A.until(`return document.querySelectorAll('#approvals [data-approval]').length===2`) && await tierOf(G)==='invaller','promotion and join are both pending');
 
   // ---- switching the setting off needs the other lid ----
@@ -308,7 +315,11 @@ try {
   await A.size(390, 844);
   await A.go('/band/leden');
   const leden = await A.until(`const s=[...document.querySelectorAll('#bLeden [data-tier-of]')];return s.length>=3&&{fit:s.every(x=>x.getBoundingClientRect().right<=innerWidth+1),wide:document.scrollingElement.scrollWidth<=innerWidth+1,radios:document.querySelectorAll('input[name=invTier]').length}`);
-  check(leden && leden.fit && leden.wide && leden.radios === 3, 'phone: Leden tier controls fit', leden);
+  check(leden && leden.fit && leden.wide && leden.radios === 3, 'phone: Leden tier words fit', leden);
+  await A.ev(`document.querySelector('#bLeden [data-person="${gid}"]').click()`);
+  const seg = await A.until(`const s=document.querySelector('#inspB [data-tier-seg="${gid}"]');return s&&s.getClientRects().length&&{fit:s.getBoundingClientRect().right<=innerWidth+1,n:s.querySelectorAll('[data-tier]').length}`);
+  check(seg && seg.fit && seg.n === 3, 'phone: the card\'s tier chip fits', seg);
+  await A.ev(`document.getElementById('inspX')?.click()`);
   check(await tierOf(V)==='aanhang' && await V.ev('return window.__net?.length>0'), 'phone: trace captured the downgraded session');
   check((await call(V, 'GET', `/api/songs/${song.id}`)).status===403, 'phone: demotion revokes API access to the previously opened song');
   lk = await leak(V);
