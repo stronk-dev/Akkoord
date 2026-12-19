@@ -282,7 +282,8 @@ member (2.23), the non-Dutch speaker (2.24), next of kin (2.25).
 | 6. Hulp | What is new, a problem for the admin, the house rules. | Avatar menu → *Wat is nieuw*, *Probleem melden*; Over Akkoord |
 
 **Measured by.** `new-first`, `new-roles`, `new-recovery`, `new-next`,
-`new-install`, `new-start`, `vis-login`, `lid-me`, `lid-recovery`,
+`new-install`, `new-start`, `new-invite-landing`, `new-invite-planner`,
+`new-invite-learn`, `new-invite-set`, `vis-login`, `lid-me`, `lid-recovery`,
 `lid-passkey`, `lid-otherdevice`, `lid-photo`, `lid-theme`, `lid-offline`,
 `lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-notify`, `lid-push`,
 `lid-mail`, `lid-export`, `lid-delete`, `lid-news`.
