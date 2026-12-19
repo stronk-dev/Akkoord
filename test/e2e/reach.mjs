@@ -107,6 +107,7 @@ const settle = p => p.until(`const n=document.body.innerHTML.length;await new Pr
 //   ctx(spec)        a context menu (long press / right click)
 //   type(spec, text) one field, one interaction ({enter: true}: the field's
 //                    Enter is part of typing it, as on a phone keyboard's Ga)
+//   hover(spec)      the mouse over it (desk only; no tap, counts 0)
 // Options on any step: vp: 390|1440 (only at that width), why: a label.
 // ---------------------------------------------------------------------------
 async function locate(p, spec, ms = 4000) {
@@ -164,6 +165,12 @@ async function runStep(p, s, vp) {
   if (s.op === 'pick') {
     await inPage(p, `const e=find(${JSON.stringify(s.spec)});e.value=${JSON.stringify(s.value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))`);
     Object.assign(rec, { taps: 2, ok: true, where: 'select' });
+    await settle(p);
+    return rec;
+  }
+  if (s.op === 'hover') {
+    await inPage(p, `const e=find(${JSON.stringify(s.spec)});const r=e.getBoundingClientRect();e.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse',clientX:r.left+r.width/2,clientY:r.top+r.height/2}))`);
+    Object.assign(rec, { taps: 0, ok: true, where: 'hover' });
     await settle(p);
     return rec;
   }

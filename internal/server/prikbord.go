@@ -13,9 +13,9 @@ import (
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-// The prikbord (DESIGN §10.9, UX §4v, docs/DISCOVERY.md §2.1–2.2): Overleg →
+// The prikbord (DESIGN §10.9, UX §4v, docs/SOCIAL.md §8.1–8.2): Overleg →
 // Scene → Prikbord. The data rules are store/prikbord.go; this file holds the
-// trust levels (docs/DISCOVERY.md) and the routes. Lid and invaller, and
+// trust levels (docs/SOCIAL.md §8) and the routes. Lid and invaller, and
 // anyone else with a home on the server as the person (store.TierHome,
 // tiers.go homeRoutes): their own posts, reactions and searches, never a
 // band's. Someone only waiting gets 403.

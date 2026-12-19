@@ -1,10 +1,10 @@
 # Personas, stakeholders and journeys
 
-Status: **design reference, 18 Dec 2026.** This is the one place that lists every
+Status: **design reference, 18 Dec 2026; statuses checked against the code on 19 Dec 2026.** This is the one place that lists every
 kind of person or party around a band on an Akkoord server. It covers how they
 arrive, what they may do, who they deal with and how they leave. It describes
 existing rules and does not replace them. The rules live in [DESIGN.md](DESIGN.md),
-[UX.md](UX.md), [BANDS.md](BANDS.md) and the code. Where this file and the code
+[UX.md](UX.md) (its workflow map places each flow of §4 under a domain), [BANDS.md](BANDS.md) and the code. Where this file and the code
 disagree, the code wins and this file is wrong.
 
 Names are fictional. *De Wolven* and *Koperkapel* are the example bands used across the docs.
@@ -41,7 +41,7 @@ journeys per persona (§4), each ending with its exit.
 - **The tier is per band** (`members.tier`, DESIGN §10.2, BANDS §17). One person can be *lid* in one band, *invaller* in another and *aanhang* in a third. The server denies by default: `internal/server/tiers.go:57` (`personalRoutes`), `:80` (`aanhangRoutes`), `:117` (`oudLidRoutes`), `:131` (`lidOnly`).
 - **Lyrics never leave a band unauthenticated** (AGENTS rule 1). Every public or cross-band surface gets scat or titles only.
 - **Everything stays, only the login goes** (DESIGN §6.7). Leaving or deleting keeps the band's history attributed. Personal and band exports exist.
-- **Dutch UI.** Other languages are designed and in review (see Non-Dutch speaker).
+- **Dutch first.** The interface also speaks English, German and French: onboarding and the shell first, the rest area by area (DESIGN §14; see Non-Dutch speaker).
 
 ---
 
@@ -95,12 +95,12 @@ journeys per persona (§4), each ending with its exit.
    - Gig pack and Podiumplan (DESIGN §13).
    - Offline text library (DESIGN §9d).
    - Browser notifications (DESIGN §10.8).
-   - Room needs per rehearsal: designed, build active.
+   - Room needs per rehearsal, one copyable list for the room with counts and no names. Built: DESIGN §10.6b, `web/src/app/needs.ts`.
+   - E-mail notices and the *Weekoverzicht* for members who opt in with a confirmed address. Built: DESIGN §10.15.
+   - Vandaag as the start page for everyone signed in. Built: UX §4ad.
 6. **How we can improve.**
-   1. Room needs per rehearsal with one copyable list for the room (in progress).
-   2. E-mail notices for members who do not install the app (designed, build in review).
-   3. A calm weekly digest.
-   4. Make Vandaag the default landing for members who only "check in".
+   1. Vandaag as weighted tiles per person (UX §4af, §4ag; designed).
+   2. Reminders for a member who waits for approval (missing, §3).
 7. **Entry points.** A lid invite (`POST /api/invites`, `members.go:290`), a raise from invaller (`PUT /api/members/{id}/tier`, `server.go:255`), approval by a second lid when the band chose four eyes (DESIGN §10.2), or waking a resting band.
 8. **Rights and limits.**
    - Everything in the band, including invites, approvals, tiers, removal, settings, money, the band page and the band export (`lidOnly`, `tiers.go:131`).
@@ -364,17 +364,17 @@ Decided 18 Dec 2026: Akkoord is for people of 16 and older (DESIGN §10.5a). The
 4. **Current solutions outside Akkoord.** Booking sites, friends of friends, Instagram DMs, e-mail, spreadsheets.
 5. **What Akkoord offers today.**
    - Public band pages `/p/{slug}` and the public agenda `/uitagenda` with `.ics` and RSS. Built: `publicpage.go:45-48`, `publicagenda.go:34-36`.
-   - No contact path from them on purpose (DESIGN §6.6: no anonymous requests).
-   - The mediated evening (request form, mediator screen, *Boekbaar*, the evening's agreement card, run sheet, handoff to each band's planner) is designed and its first synthetic build is in review, not on master.
-   - E-mail for organisers is designed (H15), build in review.
+   - No direct contact path to a band on purpose (DESIGN §6.6: no anonymous requests); *Vraag het de band* on a public page only where the band opted in (`publicpage.go`, `POST /p/{slug}/vraag`).
+   - The mediated evening, first slice. Built: DESIGN §10.14, `server/mediation.go`, `web/src/app/avond.ts`. The public form `/avond` with proof of work, a private request code and a status page; the proposal and the agreement card (*Afspraken van de avond*), where she confirms her own line, answers *Zo is het goed*, *Ik wil iets anders* or *Toch niet*.
+   - Not in the slice: organiser e-mail, organiser accounts, the run sheet, rooms and gear columns.
 6. **How we can improve.**
-   1. Ship the request form with a private status code (same pattern as Band aanvragen).
+   1. E-mail to the organiser (the `notifyOrganiser` hook exists).
    2. An organisation that survives a board change.
    3. A run sheet she can open without an account.
-7. **Entry points.** Planned: an "ask this band" link on a public page (only for bands that opted in), a link under the public agenda, a partner's link.
-8. **Rights and limits.** Planned: her own request, the composed proposal, the agreement card lines for her, the run sheet. Scat and titles only, never lyrics.
-9. **Interactions.** Mediator (planned). Bands (through the mediator). Sound engineer and venue (outside Akkoord).
-10. **Exit.** The request expires, or the evening ends. *Aanvraag verwijderen* on the status page deletes the request and the contact details she gave (U39); bands that already answered see *Verwijderd door de organisator*.
+7. **Entry points.** `/avond` (built); planned: a link under the public agenda, a partner's link.
+8. **Rights and limits.** Her own request through its code, the composed proposal (band names and public pages, never members, setlists or planners), her line on the agreement card. Scat and titles only, never lyrics.
+9. **Interactions.** Mediator (built). Bands (through the mediator). Sound engineer and venue (outside Akkoord).
+10. **Exit.** *Toch niet* cancels; the request expires, or the evening ends. *Aanvraag verwijderen* on the status page deletes the request and the contact details she gave (U39); bands that already answered see *Verwijderd door de organisator*.
 11. **Open questions.** Must she verify by e-mail, by phone with the mediator, or both?
 
 ### 2.13 Mediator
@@ -383,15 +383,15 @@ Decided 18 Dec 2026: Akkoord is for people of 16 and older (DESIGN §10.5a). The
 2. **Goals.** See requests with what is missing. Find fitting and free bands, rooms, gear and crew. Compose one proposal and follow it to confirmation.
 3. **Pain points.** He calls ten bands to find two that are free. Availability changes. Cancellations late.
 4. **Current solutions outside Akkoord.** Phone, WhatsApp, a spreadsheet of bands.
-5. **What Akkoord offers today.** Designed, first build in review: request queue, side-by-side composer, Boekbaar bands that fit and are free (busy or free only, never where), agreement card, run sheet, backfill. Reuses Invaller zoeken's "ask only who is free" (`invaller.go:252`), Gesprekken, the pot. Today he can only use Scene, the directory and Gesprekken as any member.
+5. **What Akkoord offers today.** Built, first slice (DESIGN §10.14, `/bemiddeling`, `web/src/app/bemiddeling.ts`, `boekbaar.ts`): the request queue with what is missing, the evening's places (bands, Plek, Geluid, Techniek, Podium), *Gebeld* before any band is asked, Boekbaar bands that fit and have nothing that day part (busy or free only, never where or why), the proposal with a reservelijst, the agreement card and *Reservelijst vragen* after a cancellation. Limits: 8 bands per request, 3 requests per band per 7 days. Not yet: the run sheet, rooms, gear and crew.
 6. **How we can improve.**
-   1. Ship the synthetic first evening.
-   2. A "mediator" role that is neither a tier nor the server admin, scoped to requests.
-   3. A private "would you ask them again?" note.
-7. **Entry points.** Planned: the operator grants the mediator role to an account.
-8. **Rights and limits.** Planned: only Boekbaar bands, only their free/busy for the requested date, never band content. The role is not a server admin.
-9. **Interactions.** Organisers, Boekbaar bands' lids, venues and crew.
-10. **Exit.** Planned: the role is revoked. Open requests are handed to another mediator.
+   1. Rooms, gear and crew as places he can fill.
+   2. A private "would you ask them again?" note.
+   3. A handover of open requests to another mediator.
+7. **Entry points.** An admin switches the *Bemiddelaar* role on for an account in Beheer → Mensen (built). It is neither a tier nor admin.
+8. **Rights and limits.** Only Boekbaar bands, only their free/busy for the requested date, never band content. `/bemiddeling` answers 404 to anyone else.
+9. **Interactions.** Organisers, Boekbaar bands' lids; venues and crew outside Akkoord.
+10. **Exit.** The admin switches the role off. Missing: handing open requests to another mediator.
 11. **Open questions.** Who may become a mediator on a server, and is it one person or several?
 
 ### 2.14 Venue or rehearsal-room owner and staff
@@ -403,12 +403,11 @@ Decided 18 Dec 2026: Akkoord is for people of 16 and older (DESIGN §10.5a). The
 5. **What Akkoord offers today.**
    - No venue account or role. Missing by design so far.
    - Bands record a room as a shared room among bands (`pot.go:47-56`, DESIGN §10.6 *Shared rehearsal rooms*), or as a place on a planner event.
-   - Room needs ("Wat we nodig hebben", one copyable list with counts, no names): designed, build active.
+   - Room needs ("Wat we nodig hebben", one copyable list with counts, no names). Built: DESIGN §10.6b.
    - A listing and booking handoff pilot is designed. It is on hold until a venue consents.
 6. **How we can improve.**
-   1. The copyable room list (in progress).
-   2. A consenting-venue listing with only approved contact details.
-   3. Much later: a venue's read-only view of bookings made through bands.
+   1. A consenting-venue listing with only approved contact details.
+   2. Much later: a venue's read-only view of bookings made through bands.
 7. **Entry points.** None in the product. Only as a contact detail that bands type in.
 8. **Rights and limits.** None. A room record holds no venue identity beyond what bands type.
 9. **Interactions.** Bands, outside Akkoord (phone, mail), through the copied list.
@@ -425,18 +424,17 @@ Decided 18 Dec 2026: Akkoord is for people of 16 and older (DESIGN §10.5a). The
    - a cross-band room joined with a single-use code;
    - weights, Huur verdelen, slot bookings (`pot.go:47-56`, DESIGN §10.6);
    - shared costs between bands that share a space.
-   Designed (room needs): a shared "Wat staat er" list that every band in the room sees and edits.
+   - the shared *Wat staat er* list that every band in the room sees and any of their lids edits (`PUT /api/rooms/{id}/gear`, DESIGN §10.6b).
    Gear loans stay inside one band (G07 decision, DESIGN *Equipment loans*).
 6. **How we can improve.**
-   1. The shared room inventory.
-   2. Slot clash warnings across member bands.
-   3. A link from a planner rehearsal to its room slot.
+   1. Slot clash warnings across member bands.
+   2. A link from a planner rehearsal to its room slot.
 7. **Entry points.** A lid of a member band gives a room code to a lid of another band (`pot.go:581`).
 8. **Rights and limits.**
    - Lids manage the room (`lidOnly`), and invallers book slots (DESIGN §10.6).
    - Other bands never see each other's pot or members beyond the room record.
    - Blocked bands cannot join.
-9. **Interactions.** Lids of the other room bands: rent, slots, (planned) inventory.
+9. **Interactions.** Lids of the other room bands: rent, slots, the room list.
 10. **Exit.** `POST /api/rooms/{id}/leave` (`pot.go:53`). Accepted shares stay in each band's pot.
 11. **Open questions.** What happens to the room when its last band leaves?
 
@@ -525,13 +523,13 @@ Decided 18 Dec 2026: Akkoord is for people of 16 and older (DESIGN §10.5a). The
    - every action also in the CLI (`cmd/akkoord/admin.go:157-487`);
    - bootstrap through a setup link or `admin claim`;
    - shutdown terms on Over Akkoord (`store.DefaultShutdown`);
-   - an orphaned band gets an admin log entry.
-   E-mail (SMTP relay, off by default) is designed, build in review.
+   - an orphaned band gets an admin log entry;
+   - the *Je bent de enige beheerder* nudge on Overzicht, and *Overdragen of stoppen* (hand the server over, or announce a shutdown with read-only and a last day) in Beheer → Server, each with a CLI twin (`web/src/app/adminlifecycle.ts`, `server/shutdown.go`);
+   - e-mail through one SMTP relay, off by default (DESIGN §10.15);
+   - Beheer → Machines (UX §4ac, `web/src/app/adminmachines.ts`).
 6. **How we can improve.**
-   1. A second-admin nudge when only one exists.
-   2. An "inactive accounts" view with a retention rule the operator writes into the privacy text.
-   3. A guided shutdown (read-only all bands, export reminder) from Beheer.
-   4. A Machines page (designed).
+   1. An "inactive accounts" view with a retention rule the operator writes into the privacy text.
+   2. *Lid aanwijzen* in Beheer when a band's only lid is gone (CLI only today, §2.25).
 7. **Entry points.** Installs the binary. First account through a setup link. `admin claim` on a running server.
 8. **Rights and limits.**
    - Admin is per account, invisible to bands (BANDS §19).
@@ -542,30 +540,29 @@ Decided 18 Dec 2026: Akkoord is for people of 16 and older (DESIGN §10.5a). The
    - Band founders: requests.
    - Lids: plans, band state, Contact met beheer.
    - Reporters and the reported: moderation statements.
-   - Machine operators: pairing.
+   - Machine operators: enrolment and duties.
    - Providers: keys.
 10. **Exit.**
     - Revoke own admin. The last admin cannot be removed (409).
     - Server shutdown follows the published terms: notice, read-only, download until the last day.
-    - Hand-over of the server to another operator is missing (documentation only).
-11. **Open questions.** Is "hand the server to someone else" a product journey or an ops runbook?
+    - Hand-over of the server to another operator: *Overdragen* in Beheer → Server with `akkoord admin handover-check`, `export-settings` and `handover` (built).
+11. **Open questions.** None.
 
 ### 2.20 Machine operator
 
 1. **Who.** Yusuf, a member who owns a NAS with a GPU and lends it to the server for storage and processing.
 2. **Goals.** Help the band with disk and compute, keep control, stop any time.
-3. **Pain points.** Two kinds of workers with different setup. Unclear what runs where.
+3. **Pain points.** Unclear what runs where, and what still sits on the machine before it can go.
 4. **Current solutions outside Akkoord.** None for this. Cloud storage otherwise.
 5. **What Akkoord offers today.**
-   - Built: a storage worker with mutual TLS on a private listener (opaque, by default encrypted objects; optional catalogue, AGENTS rule 5), processing workers for Partijen, recordings and alignment, worker cards in Beheer.
-   - Designed: one program, one link and one Machines page with enrollment by a one-time code.
+   - Built: one program (`akkoord machine`), one link (mutual TLS to a private listener) and one Machines page, with enrolment by a single-use join code (AGENTS rule 5, DESIGN §9 *Machines*, UX §4ac). Duties: recordings (opaque, by default encrypted objects), backups, catalogue and processing (Partijen, waveform, listening copy, renders, alignment, photo and video).
+   - *Uitfaseren* checks what still depends on the machine and refuses until recordings and the catalogue are moved back; *Pauzeren* and *Toegang intrekken* (`adminmachines.ts`).
 6. **How we can improve.**
-   1. Machines page.
-   2. A clean "retire this machine" flow that moves objects back before unpairing.
-7. **Entry points.** The operator pairs the machine. The machine operator opts into each role on that host.
+   1. A guided drain: one button that moves everything back before *Uitfaseren* (today the admin sets each band to local storage by hand and waits).
+7. **Entry points.** The operator makes a join code; the machine enrols once and offers what its self-check passed. It does nothing until an admin gives it duties.
 8. **Rights and limits.** Holds opaque objects. No browser access, song text, member or band data (AGENTS rule 5).
 9. **Interactions.** The operator only.
-10. **Exit.** Unpair. Missing: a guided drain before unpairing.
+10. **Exit.** *Uitfaseren* or *Toegang intrekken*; its duties return to the app host. Missing: a guided drain before retiring.
 11. **Open questions.** None.
 
 ### 2.21 Outside contributor
@@ -582,7 +579,7 @@ Decided 18 Dec 2026: Akkoord is for people of 16 and older (DESIGN §10.5a). The
 6. **How we can improve.**
    1. Add a first-issue list and the hard rules in five lines to CONTRIBUTING.md.
    2. A stable `data-tour` anchor convention.
-   3. Translator workflow (designed with the language pilot).
+   3. A translator workflow beyond *Vertaling verbeteren* (suggestions reach the admin today, DESIGN §14).
 7. **Entry points.** The public repository.
 8. **Rights and limits.** Code review by the maintainer. No production access, no real band data. Fixtures are fictional.
 9. **Interactions.** Maintainer, and through the product every persona.
@@ -600,8 +597,8 @@ Decided 18 Dec 2026: Akkoord is for people of 16 and older (DESIGN §10.5a). The
    - only artist, title or id sent;
    - player embeds only signed in and on play, switchable off;
    - push payloads encrypted;
-   - licences on `/licenties` (AGENTS rule 5, DESIGN §6.5, §10.8).
-   SMTP is designed (relay only, opt-in per person).
+   - licences on `/licenties` (AGENTS rule 5, DESIGN §6.5, §10.8);
+   - e-mail through one operator-configured SMTP relay, opt-in per person (DESIGN §10.15).
 6. **How we can improve.** A Beheer page that lists every outside host the server talked to in the last 30 days, with counts only.
 7. **Entry points.** Configured by code (fixed hosts) or by the operator (keys).
 8. **Rights and limits.** They receive only what rule 5 allows.
@@ -620,12 +617,12 @@ Decided 18 Dec 2026: Akkoord is for people of 16 and older (DESIGN §10.5a). The
    - the offline library (DESIGN §9d);
    - the band calendar feed (`planner.go:455`);
    - a device code to sign in on another device (BANDS §15);
-   - a recovery phrase to print (DESIGN §6.2).
-   E-mail notices are designed. Nothing exists for SMS or phone.
+   - a recovery phrase to print (DESIGN §6.2);
+   - e-mail notices and the *Weekoverzicht* once a bandmate helps him confirm an address (DESIGN §10.15).
+   Nothing exists for SMS or phone.
 6. **How we can improve.**
-   1. E-mail notices (in review).
-   2. A *Voor iemand anders printen* pack for the next gig (charts plus times) that a bandmate prints.
-   3. A larger text setting.
+   1. A *Voor iemand anders printen* pack for the next gig (charts plus times) that a bandmate prints.
+   2. A larger text setting.
 7. **Entry points.** An invite opened by a bandmate on his phone.
 8. **Rights and limits.** As his tier.
 9. **Interactions.** A helping bandmate.
@@ -636,12 +633,12 @@ Decided 18 Dec 2026: Akkoord is for people of 16 and older (DESIGN §10.5a). The
 
 1. **Who.** Lucas, a French exchange student who joins as invaller for a semester.
 2. **Goals.** Understand the app well enough to find songs and dates.
-3. **Pain points.** The UI is Dutch only. Notices are in Dutch.
+3. **Pain points.** Parts of the app are still Dutch. Notices are in Dutch.
 4. **Current solutions outside Akkoord.** Browser translation, asking bandmates.
-5. **What Akkoord offers today.** Dutch only on master. A four-language onboarding slice (nl, en, de, fr) is designed and in review. Shell translation is queued next.
+5. **What Akkoord offers today.** Built: Dutch, English, German and French (DESIGN §14). Automatic from the browser or chosen in Ik → Instellingen → Taal; onboarding and the shell are translated, the rest follows area by area; machine-drafted translations are marked and *Vertaling verbeteren* sends a suggestion to the admin. Recovery words exist per language.
 6. **How we can improve.**
-   1. Land onboarding and shell translation.
-   2. Notices and policy pages in the member's language.
+   1. Translate the remaining areas.
+   2. Notices, e-mail and policy pages in the member's language.
 7. **Entry points.** As his tier.
 8. **Rights and limits.** As his tier.
 9. **Interactions.** As his tier.
@@ -685,9 +682,9 @@ symmetric, so each pair is listed once. Missing and designed paths are marked.
 | Lid | Ex-member | Overdracht, afscheidsmap, Kroniek, waking (built) |
 | Lid | Crew helper | Taken with one-use invitations (built) |
 | Lid | Sound engineer | Podiumplan link (built) |
-| Lid | Organiser | Boekbaar, agreement card, run sheet (designed); public page and agenda one way (built) |
-| Lid | Mediator | Calm request, Interesse, Gesprekken (designed) |
-| Lid | Venue | Copyable room list (designed, in progress); phone outside Akkoord |
+| Lid | Organiser | Boekbaar and the agreement card through the mediator (built); run sheet (missing); public page, agenda and *Vraag het de band* (built) |
+| Lid | Mediator | Calm request in Vandaag, Interesse, agreement card (built) |
+| Lid | Venue | Copyable room list (built); phone outside Akkoord |
 | Lid | Other band's lid | Directory, connections, spaces, shared costs, shared rooms, pleinen (built) |
 | Lid | Operator | Band aanvragen, plan requests, Contact met beheer, read-only states (built) |
 | Invaller | Bands looking for a stand-in | Invallerlijst, Invaller zoeken, jam call (built) |
@@ -697,9 +694,9 @@ symmetric, so each pair is listed once. Missing and designed paths are marked.
 | Any member | Operator | Probleem melden, Melden, moderation statements (built) |
 | Plein moderator | Plein members | Hide, slow mode, log (built) |
 | Public visitor | Band | `/p/{slug}`, `/uitagenda`, `.ics`, RSS, share links with scat (built) |
-| Shared-room band | Shared-room band | Room code, slots, rent split (built); room inventory (designed) |
-| Operator | Machine operator | Storage worker pairing (built); Machines page (designed) |
-| Operator | Providers | Operator keys for lookup (built); SMTP relay (designed) |
+| Shared-room band | Shared-room band | Room code, slots, rent split, the shared room list (built) |
+| Operator | Machine operator | Join code, duties and the Machines page (built); guided drain (missing) |
+| Operator | Providers | Operator keys for lookup, SMTP relay (built) |
 | Member | Providers | Song lookup on request, embedded players on play, push (built) |
 | Contributor | Maintainer | Repository, review (outside the product) |
 
@@ -768,17 +765,17 @@ Short numbered flows. Each ends with how the person leaves.
 1. Receives the Podiumplan link, opens it without an account and prints.
 2. Exit: the band revokes the link.
 
-**Organiser (designed).**
-1. Asks through the request form and keeps a private status code.
-2. The mediator composes one proposal. She confirms her lines on the agreement card.
-3. Opens the run sheet on the day.
-4. Exit: the request expires or the evening ends.
+**Organiser.**
+1. Asks through `/avond` and keeps a private request code.
+2. The mediator composes one proposal. She answers it and confirms her line on the agreement card.
+3. Opens the run sheet on the day (missing).
+4. Exit: *Toch niet*, or the evening ends.
 
-**Mediator (designed).**
-1. Gets the role from the operator.
-2. Reads the queue, composes from Boekbaar bands that are free, rooms, gear and crew.
-3. Follows confirmations, backfills cancellations.
-4. Exit: the role is revoked and open requests are handed over.
+**Mediator.**
+1. Gets the *Bemiddelaar* role from an admin.
+2. Reads the queue, calls the organiser, asks Boekbaar bands that are free (rooms, gear and crew are not in the slice yet).
+3. Follows confirmations on the agreement card, asks the reservelijst after a cancellation.
+4. Exit: the role is switched off (handing over open requests is missing).
 
 **Venue staff.**
 1. A band calls with the copied room list.
@@ -806,19 +803,22 @@ Short numbered flows. Each ends with how the person leaves.
 3. Exit: announces shutdown per the terms. Bands go read-only and download until the last day.
 
 **Machine operator.**
-1. Pairs the worker with the operator and opts into roles.
-2. Exit: unpairs (a guided drain is missing).
+1. Enrols the machine with a join code; the admin gives it duties.
+2. Exit: *Uitfaseren* once nothing depends on it (a guided drain is missing).
 
 **Outside contributor.**
 1. Reads CONTRIBUTING.md and AGENTS.md, takes one queued item, opens a PR.
 2. Exit: stops contributing. Their name stays in the contributors list.
 
 **After a death.**
-1. A lid removes the member or starts Overdracht for them.
-2. If no lid is left, the operator issues a lid invite to a remaining member.
-3. Exit: history stays under the name. No memorial state exists (gap).
+1. A lid asks *In memoriam* from the member's row; a second lid confirms (DESIGN §10.2d).
+2. The member becomes oud-lid with a quiet *in memoriam*; nothing asks them anything any more. Next of kin ask the admin to delete the account.
+3. If no lid is left, the operator issues a lid invite to a remaining member.
+4. Exit: history stays under the name.
 
-### Publishing and following (designed, DESIGN §7.0.5)
+### Publishing and following (partly built, DESIGN §7.0.5)
+
+Built: a band's release with its pages, feed, download and embed, the band's channel with posts and replies, following with the bell, push, e-mail and digest, and the signed-out notice form. Not built: a musician's own recordings, releases, posts and public page, public posts and the owner's numbers (step 6 of the first flow, the third flow).
 
 **Lid publishes a release.** Anna, lid of De Wolven, after a rehearsal where three takes of their own song *Nachtbus* were published in the band.
 1. In Opnames she opens the best take and picks *Uitbrengen…*.

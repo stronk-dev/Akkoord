@@ -1,7 +1,7 @@
 // A member's own Spotify (DESIGN §7.0c), shown only while the administrator
 // offers it (Beheer → Zoekdiensten → Spotify):
 //   Ik → Instellingen → Diensten   link, unlink, expiry (this file: spotifyHtml/wireSpotify)
-//   Setlijst → Meer, Werklijst     Naar Spotify: a private playlist (openSpotifyPlaylist)
+//   Setlijst → Meer, Werklijst     Naar Spotify: a playlist off the profile (openSpotifyPlaylist)
 //   Meespelen                      whole songs (askWholeSongs; player.ts, spotifyplay.ts)
 // The server keeps the refresh token and talks to Spotify; the page sees
 // dates, states, the playlist's public link and, for the Web Playback SDK
@@ -97,7 +97,7 @@ export function spotifyHtml(): string {
   style();
   const seats = s.seats ? `${Math.max(0, s.seats.total - s.seats.used)} van ${s.seats.total} vrij` : '';
   const share = `<details class="spshare"><summary class="small">Wat deelt Akkoord met Spotify?</summary>
-    <p class="small">Alleen de naam van een afspeellijst die jij ziet en kiest, de Spotify-nummers die al bij jullie liedjes staan en, bij hele nummers, waar in het nummer je bent. Nooit teksten, akkoorden, bandnamen of leden. Akkoord bewaart je koppeling versleuteld, kan alleen privé-afspeellijsten maken en bewaart niets van wat Spotify terugstuurt (geen naam, e-mailadres of apparaten).</p></details>`;
+    <p class="small">Alleen de naam van een afspeellijst die jij ziet en kiest, de Spotify-nummers die al bij jullie liedjes staan en, bij hele nummers, waar in het nummer je bent. Nooit teksten, akkoorden, bandnamen of leden. Akkoord bewaart je koppeling versleuteld, zet afspeellijsten niet op je profiel en bewaart niets van wat Spotify terugstuurt (geen naam, e-mailadres of apparaten).</p></details>`;
   let body: string;
   if (s.state === 'linked') {
     const left = s.expires_at ? Math.ceil((s.expires_at - Date.now() / 1000) / 86400) : 99;
@@ -113,7 +113,7 @@ export function spotifyHtml(): string {
     const full = !!s.seats && s.seats.used >= s.seats.total;
     body = `${s.state === 'expired' ? `<p data-sp-state="expired"><b>Verlopen</b> <span class="small">op ${esc(day(s.ended_at))}. Spotify vraagt elk half jaar opnieuw toestemming.</span></p>`
         : '<p data-sp-state="none"><b>Niet gekoppeld</b></p>'}
-      <p class="small">Koppel je eigen Spotify om setlijsten en je werklijst als privé-afspeellijst op te slaan. Akkoord krijgt alleen toegang tot wat je hier gebruikt. Ontkoppelen kan altijd.</p>
+      <p class="small">Koppel je eigen Spotify om setlijsten en je werklijst als afspeellijst in je Spotify op te slaan, niet op je profiel. Akkoord krijgt alleen toegang tot wat je hier gebruikt. Ontkoppelen kan altijd.</p>
       ${share}
       <div class="row"><button class="pri" data-sp="link"${full || !s.ready ? ' disabled' : ''}>${s.state === 'expired' ? 'Opnieuw koppelen' : 'Spotify koppelen'}</button><span class="small">${!s.ready ? 'Spotify is op deze server nu niet beschikbaar.' : full ? 'Alle plekken zijn bezet. Vraag de beheerder.' : 'Plekken: ' + seats}</span></div>`;
   }
@@ -154,7 +154,7 @@ export function wireSpotify(root: HTMLElement, redraw: () => void) {
 // ---------- Naar Spotify ----------
 
 interface Preview { name: string; songs: PlaylistSong[]; state: string; playlist: { id: string; url: string; tracks: string[] } | null }
-type SaveRes = { id: string; url: string; count: number; created: boolean } & Record<string, unknown>;
+type SaveRes = { id: string; url: string; count: number; created: boolean; profile?: boolean } & Record<string, unknown>;
 
 const MSG: Record<string, string> = {
   relink: 'Je Spotify-koppeling is verlopen. Opnieuw koppelen?',
@@ -165,7 +165,15 @@ const MSG: Record<string, string> = {
   empty: 'Geen van deze liedjes heeft een Spotify-link.',
 };
 
-/** A setlist (kind 'setlist', its id) or the werklijst as a private playlist. */
+// Spotify's `public` flag is only the profile listing; who can open the
+// playlist (anyone with its link) only the Spotify app changes. Said plainly.
+const VIS = {
+  preview: 'Komt niet op je profiel. Wie de link heeft, kan hem wel openen: helemaal privé maken kan alleen in Spotify.',
+  saved: 'Niet op je profiel. Helemaal privé? In Spotify bij de lijst: ⋯ → Privé maken.',
+  listed: 'Spotify zet hem toch op je profiel. Haal hem eraf in Spotify bij de lijst: ⋯ → Verwijderen uit profiel.',
+};
+
+/** A setlist (kind 'setlist', its id) or the werklijst as a playlist off the member's profile. */
 export async function openSpotifyPlaylist(kind: 'setlist' | 'werklijst', id = 0) {
   const q = kind === 'setlist' ? `?kind=setlist&id=${id}` : '?kind=werklijst';
   const r = await api<Preview>('GET', '/api/spotify/playlist' + q);
@@ -184,7 +192,7 @@ export async function openSpotifyPlaylist(kind: 'setlist' | 'werklijst', id = 0)
       <p class="small">Zet een Spotify-link bij het liedje (bij Bronnen of als <i>Link:</i>) om het mee te nemen.</p>` : ''}
     ${!linked ? `<p class="small" data-sp-msg>${p.state === 'expired' ? MSG.relink : 'Koppel eerst je eigen Spotify. Dat kan ook in Ik → Instellingen → Diensten.'}</p>`
       : made ? `<p class="small" data-sp-diff>Al opgeslagen in Spotify · nu: ${esc(change)}. <a href="${esc(made.url)}" target="_blank" rel="noopener noreferrer">Openen in Spotify ${icon('open')}</a></p>`
-      : `<label class="dlgf"><span>Naam</span><input name="name" maxlength="100" value="${esc(p.name)}"></label><p class="small">Privé-afspeellijst: alleen jij ziet hem in Spotify.</p>`}
+      : `<label class="dlgf"><span>Naam</span><input name="name" maxlength="100" value="${esc(p.name)}"></label><p class="small" data-sp-vis>${VIS.preview}</p>`}
     <p class="small" role="status" data-sp-result></p>
     <div class="dlga"><button type="button" data-sp-close>Sluiten</button>
       ${!linked ? `<button type="button" class="pri" data-sp-link>${p.state === 'expired' ? 'Opnieuw koppelen' : 'Spotify koppelen'}</button>`
@@ -216,8 +224,8 @@ export async function openSpotifyPlaylist(kind: 'setlist' | 'werklijst', id = 0)
     if (!d.isConnected) return;
     if (btn) btn.disabled = false;
     if (res.ok) {
-      out.innerHTML = `${res.j.created ? 'Afspeellijst opgeslagen in Spotify' : 'Afspeellijst bijgewerkt in Spotify'} (${res.j.count} nummer${res.j.count === 1 ? '' : 's'}). <a data-sp-open href="${esc(res.j.url)}" target="_blank" rel="noopener noreferrer">Openen in Spotify ${icon('open')}</a>`;
-      toast(res.j.created ? 'Afspeellijst opgeslagen in Spotify.' : 'Afspeellijst bijgewerkt in Spotify.', 4000, 'sing');
+      out.innerHTML = `${res.j.created ? 'Afspeellijst opgeslagen in Spotify' : 'Afspeellijst bijgewerkt in Spotify'} (${res.j.count} nummer${res.j.count === 1 ? '' : 's'}). <a data-sp-open href="${esc(res.j.url)}" target="_blank" rel="noopener noreferrer">Openen in Spotify ${icon('open')}</a><br><span data-sp-vis>${res.j.profile ? VIS.listed : VIS.saved}</span>`;
+      toast(res.j.profile ? 'Opgeslagen in Spotify, maar hij staat op je profiel.' : res.j.created ? 'Afspeellijst opgeslagen in Spotify.' : 'Afspeellijst bijgewerkt in Spotify.', res.j.profile ? 7000 : 4000, res.j.profile ? 'nod' : 'sing');
       // Done: what is left is opening it in Spotify or closing the sheet.
       d.querySelector('[data-sp-save]')?.remove();
       d.querySelector('label.dlgf')?.remove();

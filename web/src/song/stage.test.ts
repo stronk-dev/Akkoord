@@ -5,6 +5,7 @@ import { stageFit, stageHeader, paperFit } from './stage.ts';
 import { pairHtml, renderPages } from './render.ts';
 import { lineKeys, a4, fit, PRINT } from './layout.ts';
 import { STAFF_CSS, STAFF_READABLE, strokeFloor } from './staff.ts';
+import { sheetStrip } from './strip.ts';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,8 +30,8 @@ test('wide tab scales as one staff without dictating the width of every verse', 
   assert.equal(new Set(parts).size, 1);
   assert.ok(f.flow.get(tab.lines[0])!.every(p => p.scale >= STAFF_READABLE));
   for (const p of f.placed) {
-    const row = f.font * opts.lineHeight;
-    const bottom = wide.margin + (p.page ? 0 : stageHeader(wide, row)) + (p.y + f.blocks[p.block].rows) * row;
+    const row = f.font * opts.lineHeight, colW = (wide.width - 2 * wide.margin - (f.columns - 1) * wide.gutter) / f.columns, x0 = p.col * (colW + wide.gutter);
+    const bottom = wide.margin + (p.page ? 0 : stageHeader(wide, row, x0, x0 + colW)) + (p.y + f.blocks[p.block].rows) * row;
     assert.ok(bottom <= wide.height - 60);
   }
 });
@@ -210,4 +211,69 @@ test('golden: a staff with bars only at its ends wraps at rests on a phone and s
   const gf = join(dirname(fileURLToPath(import.meta.url)), '../../../testdata/staff/fade.phone.golden.txt');
   if (process.env.UPDATE || !existsSync(gf)) writeFileSync(gf, out);
   assert.equal(out, readFileSync(gf, 'utf8'), 'fade.phone.golden.txt differs (UPDATE=1 to accept)');
+});
+
+// P51. A short chart with a drawn staff under a big grip strip (testdata/stage/vamp.txt).
+const vamp = () => parseSong(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../testdata/stage/vamp.txt'), 'utf8'));
+// The strip as songs.ts builds it for six diagrams at 160% (sheetStrip's sizes), beside the title when there is room.
+function stripFrame(width: number, height: number) {
+  const w = Math.min(width, height) / 11 * 1.6, gap = w * 0.12, room = width - 36;
+  const per = Math.max(1, Math.floor((room + gap) / (w + gap))), rows = Math.ceil(6 / per);
+  const span = Math.ceil(6 * (w + gap)) + 1, inline = room - span >= Math.max(360, width * 0.4);
+  return { width, height, margin: 18, gutter: 32, headRows: 3.2, headExtra: rows * w * 182 / 148 + rows * gap, stripWidth: inline ? span : 0, stripSpan: span };
+}
+
+test('golden: a short chart under a big grip strip flows without blank bands on screen', () => {
+  const song = vamp();
+  let out = '';
+  for (const [w, h] of [[1440, 844], [1024, 712], [1512, 926]] as const) {
+    const frame = stripFrame(w, h), f = stageFit(song.sections, frame, opts, false), row = f.font * opts.lineHeight;
+    const colW = (frame.width - 2 * frame.margin - (f.columns - 1) * frame.gutter) / f.columns;
+    out += `== ${w}x${h} font ${f.font} columns ${f.columns} pages ${f.pages}\n`;
+    for (const p of f.placed) out += `p${p.page} c${p.col} y ${p.y.toFixed(2)} rows ${f.blocks[p.block].rows.toFixed(2)} ${f.blocks[p.block].section.name}\n`;
+    assert.equal(f.pages, 1, `one screen at ${w}`);
+    for (let c = 0; c < f.columns; c++) {
+      const x0 = c * (colW + frame.gutter), mine = f.placed.filter(p => p.col === c && p.page === 0);
+      // A column clear of the diagrams starts right under the title.
+      const clear = frame.stripWidth ? x0 + colW <= frame.width - 2 * frame.margin - frame.stripWidth : x0 >= frame.stripSpan;
+      assert.equal(stageHeader(frame, row, x0, x0 + colW), frame.headRows * row + (clear ? 0 : frame.stripWidth ? Math.max(0, frame.headExtra - frame.headRows * row) : frame.headExtra));
+      // Blocks follow each other at the usual gap: no blank band inside a column.
+      for (let i = 1; i < mine.length; i++) {
+        const prev = mine[i - 1], gap = mine[i].y - prev.y - f.blocks[prev.block].rows;
+        assert.ok(gap <= 0.7 + 1e-6, `gap ${gap} at ${w} column ${c}`);
+      }
+      // Every block fits under the head of its own column.
+      for (const p of mine) assert.ok((stageHeader(frame, row, x0, x0 + colW) / row + p.y + f.blocks[p.block].rows) * row <= h - 2 * frame.margin - 46 + 1e-6);
+    }
+    // The staff never splits: whole six-string systems in every block.
+    for (const b of f.blocks) assert.equal(b.section.lines.filter(l => l.kind === 'tab').length % 6, 0);
+    const html = renderPages(song, f, frame, opts, 'px', { flow: f.flow });
+    assert.equal((html.match(/class="ak-b /g) ?? []).length + (html.match(/class="ak-b"/g) ?? []).length, f.placed.length);
+  }
+  const gf = join(dirname(fileURLToPath(import.meta.url)), '../../../testdata/stage/vamp.golden.txt');
+  if (process.env.UPDATE || !existsSync(gf)) writeFileSync(gf, out);
+  assert.equal(out, readFileSync(gf, 'utf8'), 'vamp.golden.txt differs (UPDATE=1 to accept)');
+});
+
+test('a section that does not fit what is left of a column continues in the next one, on the same screen', () => {
+  // The strip leaves a short first screen: the staff and its verse cannot sit whole under the intro.
+  const f = stageFit(vamp().sections, stripFrame(1024, 712), opts, false);
+  const a = f.blocks.findIndex(b => b.section.name === 'A'), next = f.blocks[a + 1];
+  assert.equal(next.section.name, 'A (vervolg)');
+  const pa = f.placed.find(p => p.block === a)!, pn = f.placed.find(p => p.block === a + 1)!;
+  assert.deepEqual([pa.page, pa.col + 1, pn.y], [pn.page, pn.col, 0], 'the continuation opens the next column of the same screen');
+  assert.ok(f.blocks[a].section.lines.slice(0, 6).every(l => l.kind === 'tab'), 'the staff stays with the heading');
+  // A song that fits whole keeps its sections whole.
+  const whole = stageFit(vamp().sections, { ...wide, headExtra: 0, stripWidth: 0 }, opts, false);
+  assert.ok(!whole.blocks.some(b => /vervolg/.test(b.section.name)));
+});
+
+test('the grip strip wraps exactly where it counts: the gap sits only between diagrams', () => {
+  const items = Array.from({ length: 6 }, (_, i) => ({ sym: 'X' + i, grip: null, source: 'none' as const, section: null }));
+  // Six diagrams of 100 with a gap of 12 need 6 * 100 + 5 * 12 = 660: one row in 660, two in 659.
+  const one = sheetStrip(items, { lefty: false, lab: 'g' }, 660, 100, 'px'), two = sheetStrip(items, { lefty: false, lab: 'g' }, 659, 100, 'px');
+  const cell = 100 * 182 / 148;
+  assert.ok(Math.abs(one.height - (cell + 12)) < 1e-6 && Math.abs(two.height - (2 * cell + 24)) < 1e-6, `${one.height} ${two.height}`);
+  assert.match(one.html, /^<div class="ak-gw" style="display:flex;flex-wrap:wrap;align-content:flex-start;gap:12px/);
+  assert.doesNotMatch(one.html, /margin-right/);
 });

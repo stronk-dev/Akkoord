@@ -23,7 +23,7 @@ func AlignmentWeights(body string) [][]int {
 }
 func alignmentShape(body string, weighted bool) (counts []int, links []string, weights [][]int) {
 	lines := strings.Split(strings.NewReplacer("\r\n", "\n", "\r", "\n", "\t", "    ").Replace(body), "\n")
-	header := reBareHeader
+	var header lineMatcher = reBareHeader
 	for i, l := range lines {
 		lines[i] = strings.TrimRightFunc(l, unicode.IsSpace)
 		if reHeader.MatchString(lines[i]) {

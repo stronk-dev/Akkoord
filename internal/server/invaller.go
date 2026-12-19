@@ -11,9 +11,9 @@ import (
 )
 
 // Invaller zoeken, the invallerlijst and the jam-oproep (DESIGN §10.11, UX
-// §4x, docs/DISCOVERY.md §2 items 3 and 7). The data rules (who is asked,
+// §4x, docs/SOCIAL.md §8.3 and §8.7). The data rules (who is asked,
 // the limits, what is kept) are store/invaller.go; this file holds the
-// trust levels (docs/DISCOVERY.md) and the routes. Asking: lid and invaller.
+// trust levels (docs/SOCIAL.md §8) and the routes. Asking: lid and invaller.
 // The list and its questions: also anyone with a home as the person
 // (store.TierHome, tiers.go homeRoutes).
 //

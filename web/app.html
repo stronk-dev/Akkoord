@@ -38,6 +38,12 @@ html,body{height:var(--app-h,100%)}
   body{padding:0 var(--safe-r,0px) var(--safe-b,0px) var(--safe-l,0px)}
   body>.top{padding-top:calc(8px + var(--safe-t,0px))}
 }
+/* iOS/iPadOS 26+ draw a Liquid Glass scroll-edge blur under the status bar of
+   a Home Screen web app unless a full-width fixed or sticky box sits at the top;
+   WebKit then fills the status bar with that box's background colour instead.
+   Sticky at top:0 changes nothing else: the body never scrolls. No z-index, so
+   the header's popovers keep their stacking. */
+body>.top{position:sticky;top:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;display:grid;grid-template-columns:88px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);overflow:hidden}
 body.insp-open{grid-template-columns:88px minmax(0,1fr) var(--panel-side,var(--iw,400px))}
 h1,h2,h3{font-family:Archivo,Inter,sans-serif;line-height:1.15;margin:0}
@@ -675,7 +681,7 @@ body>.pop:is(.wide,.cvpop,.smenu,.linkpop,.ctx){max-width:min(var(--pop-max,100v
 /* Liedacties (songs.ts infoPanel): the same groups as the row menu, one button per line with a hint for jargon. */
 .sacts{display:grid;gap:6px;margin-bottom:6px}.sacts h3{margin:6px 0 0}
 .sa-list{display:grid;gap:2px}
-.sa-list button{display:grid;grid-template-columns:20px minmax(0,1fr);column-gap:10px;align-items:center;text-align:left;border:0;background:none;padding:6px 8px;border-radius:8px;min-height:36px;font-weight:500}
+.sa-list button{display:grid;grid-template-columns:20px minmax(0,1fr);column-gap:10px;align-items:center;text-align:left;border:0;background:none;padding:6px 8px;border-radius:8px;min-height:36px;font-weight:500;white-space:normal}
 .sa-list button:hover{background:color-mix(in srgb,var(--acc) 12%,var(--card))}
 .sa-list .small{display:block;font-weight:400;color:var(--mut)}
 .sa-i{display:grid;place-items:center;color:var(--mut)}.sa-i .ic{width:16px;height:16px}
@@ -1484,7 +1490,7 @@ dialog.pdfsplit:not([open]){display:none}
 .laybar .lfoot button{min-height:32px;font-size:12.5px;padding:0 10px;display:inline-flex;align-items:center;gap:6px}
 .laybar .lact{display:inline-flex;gap:6px}.laybar .lact[hidden]{display:none}
 #pLayNote{color:var(--mut)}#pLayNote:empty{display:none}.laybar .lmine{color:var(--mut)}
-.prev[data-lay=top] .pinfo{order:0}.prev[data-lay=top] #pLayBar{order:1;margin:0 12px 6px}.prev[data-lay=top] #pages{order:2}
+.prev[data-lay=top] .pinfo{order:0}.prev[data-lay=top] #pLayBar{order:1;margin:0 12px 6px;flex:none;max-height:min(40dvh,300px)}.prev[data-lay=top] .lsub{display:none}.prev[data-lay=top] #pages{order:2;min-height:min(36dvh,260px)}
 .prev[data-lay=side]:has(#pLay[aria-expanded=true]){display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 400px}
 .prev[data-lay=side] .pinfo{grid-column:1/-1}.prev[data-lay=side] #pages{grid-area:2/1}.prev[data-lay=side] #pLayBar{grid-area:2/2;margin:0 12px 12px 0;max-height:calc(100% - 12px)}
 .prev[data-lay=sheet] #pLayBar{flex:none;max-height:min(38dvh,330px);gap:6px;border-radius:16px 16px 0 0;border-bottom:0;box-shadow:0 -6px 24px rgba(0,0,0,.14);padding:8px 12px}

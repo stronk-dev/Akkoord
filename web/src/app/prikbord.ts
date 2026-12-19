@@ -1,7 +1,7 @@
 import { offerTrial } from './trialinvite.ts';
 import { viewSwitch } from './regionmap.ts';
 // The prikbord (Scene → Prikbord; DESIGN §10.9, UX §4v,
-// docs/DISCOVERY.md §2.1–2.2). Routes under Scene (sceneview.ts):
+// docs/SOCIAL.md §8.1–8.2). Routes under Scene (sceneview.ts):
 //
 //   /scene/prikbord                  the board with filters and "Laat me weten"
 //   /scene/prikbord/mijn             my band's posts and my own (renew, close)

@@ -423,7 +423,7 @@ function drawList() {
   const { open, done } = splitWork(data.work.filter(visible));
   const options=filterHtml(available,'prFilter',filter);
   // Naar Spotify (spotify.ts): only while the admin offers a member's own Spotify.
-  const spot=app.me.spotify&&open.length?`<button class="sm" data-spotify-werk data-tip="Je werklijst als privé-afspeellijst in je eigen Spotify">${icon('listen')} Naar Spotify</button>`:'';
+  const spot=app.me.spotify&&open.length?`<button class="sm" data-spotify-werk data-tip="Je werklijst als afspeellijst in je eigen Spotify, niet op je profiel">${icon('listen')} Naar Spotify</button>`:'';
   const sheets=collecties().filter(c=>c.sid&&!c.loc&&c.chords.length);
   const sync=workState();
   $('prLijst').innerHTML = `${sync.count?`<div class="prSession" role="status">${sync.conflict?`
@@ -1006,8 +1006,8 @@ export function practiceSong(id: number | null, sections: () => string[]) {
 export function practiceCtx(section: string): CtxItem[] {
   if (!barSong || !app.me) return [];
   const song = barSong;
-  return [{ label: 'Op mijn werklijst', icon: 'list', run: () => openBar(section) },
-    { label: 'Oefen de reeks van deze sectie', icon: 'repeat', run: () => nav(`/oefenen?bron=song:${song}&sectie=${encodeURIComponent(section)}&oefening=reeks`) }];
+  return [{ label: 'Op mijn werklijst', icon: 'list', hint: 'Voor jezelf: deze sectie moet je nog oefenen', run: () => openBar(section) },
+    { label: 'Oefen de reeks van deze sectie', icon: 'repeat', hint: 'De akkoordwissels van deze sectie trainen', run: () => nav(`/oefenen?bron=song:${song}&sectie=${encodeURIComponent(section)}&oefening=reeks`) }];
 }
 
 function scrollTo(sec: string, tries = 12) {

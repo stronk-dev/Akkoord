@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Moment cards (DESIGN §10.13, docs/DISCOVERY.md §2 item 5, Decision 4): a
+// Moment cards (DESIGN §10.13, docs/SOCIAL.md §8.5, Decision 4): a
 // calm card at the top of Liedjes that suggests the right discovery tool
 // when a moment calls for it. The band leader's rules:
 //
