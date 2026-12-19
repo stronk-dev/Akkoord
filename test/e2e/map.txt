@@ -1155,3 +1155,9 @@ web/src/song/takeinputs.ts       meetikken aanvullentake
 web/src/song/takeinputs.test.ts  NONE
 web/src/app/takeanalysis.ts      NONE
 test/e2e/meetikken.mjs           SELF
+
+# ---- public channel posts: /p/{slug}/bericht/{pid}, posts in the feed (U47) ----
+internal/server/publicpost.go      kanaal profile publicrelease
+internal/server/publicpost_test.go NONE
+internal/server/publicnotice.go    profile
+internal/db/migrations/0122_public_post_notices.sql publicrelease profile

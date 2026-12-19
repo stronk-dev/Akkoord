@@ -138,8 +138,9 @@ type noticeTarget struct {
 	Snapshot                []store.SnapItem
 }
 
-// resolveNoticePath: the public item at path u (/p/{slug} or
-// /p/{slug}/r/{id}, also its embed), if it is public now.
+// resolveNoticePath: the public item at path u (/p/{slug},
+// /p/{slug}/r/{id}, also its embed, or /p/{slug}/bericht/{id}), if it is
+// public now.
 func (s *server) resolveNoticePath(ctx context.Context, u string) (noticeTarget, bool) {
 	if pu, err := url.Parse(strings.TrimSpace(u)); err == nil {
 		u = pu.Path
@@ -184,6 +185,20 @@ func (s *server) resolveNoticePath(ctx context.Context, u string) (noticeTarget,
 		}
 		return noticeTarget{Kind: "release", ID: id, WS: ws, Band: b.Name, Path: "/p/" + slug + "/r/" + parts[3], Label: c.x.Title + " · " + b.Name,
 			Snapshot: []store.SnapItem{{ID: id, Who: b.Name, Text: text, Reported: true}}}, true
+	case len(parts) == 4 && parts[2] == "bericht":
+		// A public post (publicpost.go): the report is about its message,
+		// so Verbergen in Beheer hides it everywhere.
+		id, err := strconv.ParseInt(parts[3], 10, 64)
+		if err != nil {
+			return noticeTarget{}, false
+		}
+		x, ok := s.publicPost(ctx, ws, id)
+		if !ok {
+			return noticeTarget{}, false
+		}
+		msg := s.st.PostRoot(ctx, x.ID)
+		return noticeTarget{Kind: "post", ID: msg, WS: ws, Band: b.Name, Path: "/p/" + slug + "/bericht/" + parts[3], Label: "Bericht van " + b.Name,
+			Snapshot: []store.SnapItem{{ID: msg, Who: b.Name, Text: "Openbaar bericht: " + x.Body, Reported: true}}}, true
 	}
 	return noticeTarget{}, false
 }
@@ -339,7 +354,7 @@ func (s *server) postNotice(w http.ResponseWriter, r *http.Request) {
 		role := map[string]string{"rechthebbende": "de rechthebbende", "namens": "namens de rechthebbende"}[v.Role]
 		note = "Werk: " + work + " (melder is " + role + ")\n\n" + explanation
 	}
-	kind := map[string]string{"release": "release", "page": "band", "lesbrief": "lesbrief"}[t.Kind]
+	kind := map[string]string{"release": "release", "page": "band", "lesbrief": "lesbrief", "post": "message"}[t.Kind]
 	n, err := s.st.AddPublicNotice(ctx, store.PublicNotice{TargetKind: t.Kind, TargetID: t.ID, Category: cat, Explanation: explanation,
 		Work: work, Role: v.Role, Name: v.Name, Contact: v.Contact},
 		store.Report{Kind: kind, Target: t.ID, TargetWS: t.WS, TargetLabel: t.Label, Reporter: "Melding zonder account", Note: note, Snapshot: t.Snapshot})

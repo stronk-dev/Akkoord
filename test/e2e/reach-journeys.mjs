@@ -441,6 +441,8 @@ export const JOURNEYS = c => {
       steps: [], goal: '#lndAanvraag' }),
     J('vis-share', 'bezoeker', 'rare', 'phone', 'Open a shared song link', { home: '/s/{token} (scat)',
       start: c.demo.share, steps: [], goal: see('Zomerregen', { sel: 'h1,h2,h3,b,strong,div' }) }),
+    J('vis-post', 'bezoeker', 'rare', 'phone', "Read the band's news without an account (U47)", { home: '/p/{slug} → Berichten → the post',
+      start: `/p/${c.slug}`, steps: [T('Lees het bericht', { sel: 'a' })], goal: '#body' }),
     J('vis-report', 'bezoeker', 'rare', 'desk', 'Report a public page without an account', { home: '/p/{slug} → Melden', act: true,
       start: `/p/${c.slug}`, steps: [], goal: '#melden' }),
 

@@ -280,6 +280,8 @@ async function fixture() {
   // The public band page.
   await call(S, 'PUT', '/api/band/page', { public: { on: true, bio: true, takes: true } });
   const slug = (await call(S, 'GET', '/api/band/page')).j?.page?.public?.slug || '';
+  // A post for everyone, also without an account (U47): under Berichten on the public page.
+  await call(S, 'POST', '/api/band/posts', { body: 'Zaterdag spelen we in de Kade. Kom langs!', audience: 'public', as_band: true });
   // A Lesbrief from the setlist (the teacher's path, as lesbrief.mjs).
   let lesbrief = '';
   try {

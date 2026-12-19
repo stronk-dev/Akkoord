@@ -607,8 +607,13 @@ public page, player, download, embed, RSS feed and the signed-out notice form `/
 row); the band's channel with posts and replies (migration 0114, `internal/server/posts.go`,
 `internal/store/posts.go`, `web/src/app/kanaal.ts`); and following that tells you: Volgen on band
 cards, releases and Muzikantkaarten, the bell, push and e-mail kind *volgen* and the digest lines
-(migration 0113, `internal/server/following.go`). The musician's own releases and posts, public
-posts (and so `/p/{slug}/bericht/{pid}`), posts in the public feed and numbers are not built yet. It extends §6.6 (band page, public band page, Muzikantkaart), §7.0.2 (following),
+(migration 0113, `internal/server/following.go`); and public posts (U47): a post with audience
+*Iedereen, ook zonder account* gets `/p/{slug}/bericht/{pid}`, a line under *Berichten* on
+`/p/{slug}` and an item in the band's feed, without replies, while the band page is on
+(`internal/server/publicpost.go`; a signed-out notice on one is `public_notices.target_kind`
+`post`, migration 0122; a public post may hold no line of any of the band's songs; a band that
+beheer hid after a report loses its public pages). The musician's own releases and posts and
+numbers are not built yet. It extends §6.6 (band page, public band page, Muzikantkaart), §7.0.2 (following),
 §10.4–10.5 (moderation, trust, *Melden*), §10.8 (push) and §10.15 (e-mail). The journeys are in
 [PERSONAS.md](PERSONAS.md) §4, *Publishing and following*.
 

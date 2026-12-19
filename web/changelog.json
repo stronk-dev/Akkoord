@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-19-openbare-berichten",
+    "date": "2026-12-19",
+    "title": "Berichten voor iedereen",
+    "items": [
+      "Een bericht in jullie Kanaal kan nu ook voor iedereen zijn, ook zonder account. Het staat dan op jullie openbare bandpagina onder Berichten, met een eigen pagina om te delen.",
+      "Wie jullie volgt in een RSS-lezer of podcast-app krijgt die berichten er ook bij. Reacties blijven binnen Akkoord, en tellers zijn er nergens.",
+      "Staat er een regel uit een van jullie liedjes in, dan plaatst Akkoord het niet openbaar: songteksten blijven binnen de band."
+    ]
+  },
+  {
     "id": "2026-12-19-aanvullen-bronnen",
     "date": "2026-12-19",
     "title": "Aanvullen: akkoorden of tekst erbij",
