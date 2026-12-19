@@ -31,9 +31,11 @@ import { modal, nav, pagePath, actToast, $, esc, placePopup, api, app, owner, cl
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop, refitAfterInk } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
-import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, insertBlock, editorHistory, editorNative } from './editor.ts';
+import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, insertBlock, editorHistory, editorNative, setToolMode, selectedRows } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
-import { openFill, closeFill, fillButton, fillBadge, tapSource, type FillCtl } from './aanvullen.ts';
+import { openFill, closeFill, fillButton, fillBadge, tapSource, type FillCtl, type ToolRun } from './aanvullen.ts';
+import { initTools, type ToolsCtl } from './gereedschap.ts';
+import { alignRow, runTool, spotAt, spotName, TOOL_NAME, type EraseWhat, type ToolId } from '../song/tools.ts';
 import type { Scope as FillScope, Sources as FillSources } from '../song/proposal.ts';
 import { coverURL } from '../song/discovery.ts';
 import { mediaOf } from '../song/media.ts';
@@ -639,7 +641,10 @@ function drawMine() {
   $('sApply').textContent = tr(cur?.kind === 'band' ? 'songs.applyBand' : 'songs.applySong');
   $('tryBar').hidden = !trying;
   $('vSongs').classList.toggle('trying', !!trying);
-  if (trying?.fill) {
+  if (trying?.fill?.isTool()) {
+    $('tryT').textContent = 'Gereedschap · nog niets bewaard.';
+    $('tryApply').textContent = 'Overnemen';
+  } else if (trying?.fill) {
     $('tryT').textContent = 'Voorstel · nog niets bewaard.';
     $('tryApply').textContent = 'Alles overnemen';
   } else if (trying) {
@@ -750,7 +755,7 @@ async function tryApply() {
  * Nothing is saved until Alles overnemen (the Proberen bar); Terug or Esc
  * leaves it. A selection of lines in the editor is offered as a part.
  */
-async function fillStart(scope: FillScope = {}, sources?: FillSources) {
+async function fillStart(scope: FillScope = {}, sources?: FillSources, tool?: ToolRun) {
   if (!cur || trying) return;
   if (viewing || sheetGig() || !edHost.editable()) { toast('Aanvullen werkt op de tekst van de band. Die staat nu op slot (een oude versie, je eigen weergave of de set).', 6000); return }
   if (!await flush() || dirty || conflict) return;
@@ -763,11 +768,38 @@ async function fillStart(scope: FillScope = {}, sources?: FillSources) {
   if (!view.edit || view.tab !== 'text') { trial.panes = { edit: view.edit, prev: view.prev, tab: view.tab }; setPanes({ edit: true, tab: 'text' }) }
   closeEditorPop();
   trial.fill = openFill($('textPane'), before, {
-    scope, selection, sources, ...(cur.kind === 'band' ? { song: cur.id } : {}),
+    scope, selection, sources, ...(cur.kind === 'band' ? { song: cur.id } : {}), ...(tool ? { tool } : {}),
+    rowTap: row => tools?.tap(row) ?? false,
     show: next => { if (trying !== trial) return; trial.after = next; src().value = next; rerender() },
   });
   rerender(); drawMine();
   $('fillPane')?.querySelector<HTMLElement>('[data-take],[data-nav],#fScope')?.focus({ preventScroll: true });
+}
+// ---------- Gereedschap (docs/AANVULLEN.md §5.3) ----------
+let tools: ToolsCtl | null = null;
+/**
+ * A tool on a spot of the band's text: `row` (or the rows [row, end)) of the
+ * base text. Its changes join an open proposal, or open the review for that
+ * spot alone, where Overnemen saves them at once. Uitlijnen opens the line
+ * view instead.
+ */
+function toolApply(tool: ToolId, row: number, end: number | undefined, o: { erase: EraseWhat; semis: number }) {
+  if (!cur || !tools) return;
+  if (trying && !trying.fill) { tools.say('Rond eerst het transponeren af: Terug of Toepassen.'); return }
+  if (!trying && (viewing || sheetGig() || !edHost.editable())) { tools.say('Gereedschap werkt op de tekst van de band. Die staat nu op slot (een oude versie, je eigen weergave of de set).'); return }
+  const base = trying?.fill ? trying.before : src().value;
+  const spot = spotAt(base, row, end);
+  if (!spot) { tools.say('Tik een regel met akkoorden of tekst, of een sectiekop.'); return }
+  if (tool === 'align') {
+    if (trying) { tools.say('Uitlijnen kan weer na Overnemen of Terug.'); return }
+    const r = alignRow(base, spot);
+    if ('note' in r) tools.say(r.note); else openAlign(edHost, r.row);
+    return;
+  }
+  const r = runTool(base, spot, tool, o);
+  if (!r.changes.length) { tools.say(r.note ?? 'Hier valt niets te doen.'); return }
+  const run: ToolRun = { title: `${TOOL_NAME[tool]} · ${spotName(spot)}`, changes: r.changes };
+  if (trying?.fill) trying.fill.tool(run); else void fillStart({}, undefined, run);
 }
 /** Alles overnemen: the taken changes as one labelled revision, with one undo. A stale base keeps the proposal. */
 async function fillApply() {
@@ -1357,6 +1389,8 @@ function drawPanes() {
   for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-pf]')) b.classList.toggle('on', b.dataset.pf === view.fit);
   for (const b of document.querySelectorAll<HTMLElement>('.pctl button.on,.pctl [data-sg],.pctl [data-sv],.pctl [data-pf]')) b.setAttribute('aria-pressed', String(b.classList.contains('on')));
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.tabIndex = b.dataset.tab === view.tab ? 0 : -1;
+  // A tool works in the text editor: leaving it puts the tool away.
+  if (!showEdit || view.tab !== 'text') tools?.off();
   transposeScope();
   $('split').setAttribute('aria-valuenow', String(Math.round(view.split * 100)));
   const pd = $<HTMLInputElement>('pDia'); if (document.activeElement !== pd) pd.value = String(settings.diaSize);
@@ -2486,6 +2520,7 @@ function bind() {
     chordMenu: (row, tok, x, y, extra) => ctxMenu(x, y, [{ label: tokenize(src().value.split('\n')[row])[tok]?.text ?? '' }, ...chordItems(edHost, row, tok), ...(extra.length ? ['-' as const, ...extra] : [])]),
     fromCollectie: () => insertPanel({ names: song.sections.map(x => x.name).filter(Boolean), insert: insertBlock, addPicks: change => { void saveSheet(change) } }),
     fillIn: row => { const s = parseSong(src().value), i = s.sections.findIndex(x => headRow.get(x) === row); void fillStart(i >= 0 ? { sections: [i] } : {}) },
+    toolTap: (row, end) => { tools?.tap(row, end) },
   });
   // Uitlijnen from the editor toolbar: the line under the caret (or its section's first line).
   const alignBtn = document.createElement('button');
@@ -2499,6 +2534,31 @@ function bind() {
   fillBtn.onmousedown = e => e.preventDefault();
   fillBtn.onclick = () => { if (trying?.fill) tryEnd(); else void fillStart() };
   alignBtn.after(fillBtn);
+  // Gereedschap (AANVULLEN.md §5.3): the palette next to the Aanvullen icon; a tool, then a tap on a line or header.
+  tools = initTools({
+    apply: toolApply,
+    selection: selectedRows,
+    mode: on => { setToolMode(on); $('vSongs').classList.toggle('tooling', on) },
+    leave: () => { if (trying?.fill?.isTool()) tryEnd() },
+  });
+  // A tap on the sheet names the spot while a tool is active (the sheet shows the text as it would be saved).
+  const sheetRow = (t: HTMLElement): number | undefined => {
+    const h = t.closest<HTMLElement>('.ak-sh[data-hr]')?.dataset.hr;
+    if (h !== undefined) return +h;
+    const el = t.closest<HTMLElement>('.ak-b > div');
+    if (!el) return undefined;
+    const own = el.dataset.r ?? el.dataset.ln ?? (el.classList.contains('ak-ly') ? (el.previousElementSibling as HTMLElement | null)?.dataset.ln : undefined);
+    return own !== undefined ? +own : undefined;
+  };
+  // While a tool is active the sheet does not drag chords or bars.
+  for (const ev of ['pointerdown', 'mousedown', 'touchstart'] as const) $('pages').addEventListener(ev, e => { if (tools?.active()) e.stopPropagation() }, { capture: true, passive: true });
+  $('pages').addEventListener('click', e => {
+    if (!tools?.active()) return;
+    e.preventDefault(); e.stopPropagation();
+    const r = sheetRow(e.target as HTMLElement);
+    if (r === undefined) { tools.say('Tik een regel of sectiekop op het blad.'); return }
+    tools.tap(trying?.fill ? trying.fill.baseRow(r) : r);
+  }, true);
   // On a phone, keep at most one extra toolbar between the player and the sheet.
   const toolbars = [$('sActions'), $('pOptions'), $('pLay'), $('edMore')];
   for (const button of toolbars) button.onclick = () => {

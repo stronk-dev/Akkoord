@@ -588,7 +588,22 @@ textarea#src[readonly]{caret-color:transparent}
 .edtools #edFollow[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .edtools #edFill[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 #edFill .fbadge{min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#d9a400;color:#1a1300;font-size:11px;font-weight:700;line-height:17px;text-align:center}#edFill .fbadge[hidden]{display:none}
-#textPane.filling .edwrap,#textPane.filling #edWarn,#textPane.filling #edTools>:not(#edFill){display:none}
+#textPane.filling .edwrap,#textPane.filling #edWarn,#textPane.filling #edTools>:not(#edFill,#toolPal){display:none}
+.toolpal{display:inline-flex;align-items:center;gap:2px;padding-left:6px;margin-left:2px;border-left:1px solid var(--line)}
+.toolpal .tph{display:inline-flex;align-items:center;gap:4px;color:var(--mut);font-size:12px;padding:0 4px}.toolpal .tph .ic{width:16px;height:16px;color:#a67d00}.toolpal .tpn{display:none}
+.toolpal button{min-width:34px;justify-content:center}.toolpal .tpl,.toolopt .tpl{display:none}
+.toolpal button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.toolopt{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid var(--line);background:color-mix(in srgb,#d9a400 9%,var(--bg));font-size:13px}.toolopt[hidden]{display:none}
+.toolopt .toh{display:inline-flex;gap:5px;align-items:center}.toolopt .toh .ic{width:16px;height:16px;color:#a67d00}.toolopt .sp{flex:1}.toolopt .tohint{color:var(--mut)}
+.toolopt button{min-height:32px;display:inline-flex;align-items:center;gap:4px}.toolopt .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.toolopt .tps b{min-width:2.6em;text-align:center;display:inline-block}.toolopt .tomsg{flex-basis:100%;margin:0;color:light-dark(#7a5a00,#f0c64a)}.toolopt .tomsg:empty{display:none}
+textarea#src.tooling{cursor:crosshair;caret-color:transparent}
+#vSongs.tooling #pages .ak-b>div,#vSongs.tooling .fillpane [data-row]:not(.fch){cursor:crosshair}
+#vSongs.tooling #pages .ak-b>div:hover,#vSongs.tooling .fillpane pre[data-row]:hover{background:color-mix(in srgb,#d9a400 16%,transparent);border-radius:3px}
+.tooldock{order:10;border-top:1px solid var(--line);background:var(--bg)}.tooldock .toolopt{border-bottom:1px solid var(--line)}
+.tooldock .toolpal{display:flex;border-left:0;margin:0;padding:4px 6px;gap:4px}.tooldock .toolpal button{flex:1;min-height:44px}.tooldock .toolpal button .ic{width:20px;height:20px}
+.fillpane .fch.ftool{box-shadow:inset 3px 0 0 var(--sup,#7a5cff)}.fillpane .ftl{display:inline-flex;gap:3px;align-items:center;font-size:11.5px;font-weight:700;color:var(--sup,#7a5cff)}.fillpane .ftl .ic{width:13px;height:13px}
+.fillpane .fgone{margin:2px 0 0;display:flex;gap:4px;align-items:center;color:var(--mut)}.fillpane .fgone .ic{width:14px;height:14px}
 .fillpane{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;font-size:13.5px}
 .fillpane .fhd{position:sticky;top:0;z-index:2;background:var(--bg);padding:8px 12px 6px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
 .fillpane .fttl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.fillpane .fttl .ic{width:18px;height:18px;color:#a67d00}.fillpane .fttl .sp,.fillpane .fnav .sp,.fillpane .fbar .sp{flex:1}
