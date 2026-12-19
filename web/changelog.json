@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-19-scherm-zonder-gaten",
+    "date": "2026-12-19",
+    "title": "Scherm: geen lege stroken meer",
+    "items": [
+      "Naast de greepdiagrammen begint de tekst meteen onder de titel, in plaats van een lege strook onder de titel.",
+      "Past een sectie niet meer onder de vorige, dan loopt ze door in de volgende kolom van hetzelfde scherm. Zo past een kort liedje met een tab vaker op één scherm.",
+      "Met Opmaak open op een smal scherm blijft het blad onder het paneel leesbaar."
+    ]
+  },
+  {
     "id": "2026-12-19-opmaak-paneel",
     "date": "2026-12-19",
     "title": "Opmaak: duidelijke knoppen, kleinere grepen",

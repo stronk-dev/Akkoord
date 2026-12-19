@@ -1471,7 +1471,7 @@ dialog.pdfsplit:not([open]){display:none}
 .laybar .lfoot button{min-height:32px;font-size:12.5px;padding:0 10px;display:inline-flex;align-items:center;gap:6px}
 .laybar .lact{display:inline-flex;gap:6px}.laybar .lact[hidden]{display:none}
 #pLayNote{color:var(--mut)}#pLayNote:empty{display:none}.laybar .lmine{color:var(--mut)}
-.prev[data-lay=top] .pinfo{order:0}.prev[data-lay=top] #pLayBar{order:1;margin:0 12px 6px}.prev[data-lay=top] #pages{order:2}
+.prev[data-lay=top] .pinfo{order:0}.prev[data-lay=top] #pLayBar{order:1;margin:0 12px 6px;flex:none;max-height:min(40dvh,300px)}.prev[data-lay=top] .lsub{display:none}.prev[data-lay=top] #pages{order:2;min-height:min(36dvh,260px)}
 .prev[data-lay=side]:has(#pLay[aria-expanded=true]){display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 400px}
 .prev[data-lay=side] .pinfo{grid-column:1/-1}.prev[data-lay=side] #pages{grid-area:2/1}.prev[data-lay=side] #pLayBar{grid-area:2/2;margin:0 12px 12px 0;max-height:calc(100% - 12px)}
 .prev[data-lay=sheet] #pLayBar{flex:none;max-height:min(38dvh,330px);gap:6px;border-radius:16px 16px 0 0;border-bottom:0;box-shadow:0 -6px 24px rgba(0,0,0,.14);padding:8px 12px}

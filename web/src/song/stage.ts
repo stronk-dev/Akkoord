@@ -17,11 +17,29 @@ export type Flow = Map<Line, Slice[]>;
 // On wide screens a single strip can share the title row.
 export interface StageFrame extends Frame {
   stripWidth?: number;
+  /** How wide the grip diagrams under the title really are (a short strip leaves the columns beside it free). */
+  stripSpan?: number;
 }
-export function stageHeader(frame: StageFrame, row: number) {
+/**
+ * Height of the first page's head above a column spanning [x0, x1) of the
+ * content width: the title, plus the grip strip only where the strip lies over
+ * that column. A column beside the strip starts right under the title, so a
+ * short or inline strip never leaves a blank band across the whole page.
+ */
+export function stageHeader(frame: StageFrame, row: number, x0 = 0, x1 = Infinity) {
   const title = frame.headRows * row,
     grips = frame.headExtra ?? 0;
+  if (!grips) return title;
+  const width = frame.width - 2 * frame.margin;
+  const from = frame.stripWidth ? width - frame.stripWidth : 0,
+    to = frame.stripWidth ? width : Math.min(width, frame.stripSpan ?? width);
+  const over = x0 < to - 0.5 && x1 > from + 0.5;
+  if (!over) return title;
   return frame.stripWidth ? Math.max(title, grips) : title + grips;
+}
+/** Rows the first page leaves for each of `columns` columns of width `col`. */
+export function firstRows(frame: StageFrame, row: number, later: number, columns: number, col: number): number[] {
+  return Array.from({ length: columns }, (_, c) => later - stageHeader(frame, row, c * (col + frame.gutter), c * (col + frame.gutter) + col) / row);
 }
 
 // Allow space for the pencil, padded inline backgrounds and word breaks.
@@ -132,9 +150,12 @@ export function slices(s: Shape, cap: number): Slice[] {
 }
 
 interface Candidate extends StageFit {
-  first: number;
+  firsts: number[]; // rows per column on the first page
   later: number;
   cost: number;
+  /** Continuations of a section split to fill a column: they open a column, never a page. */
+  glued?: Set<Block>;
+  fill?: boolean;
 }
 
 // A repeat is a musical break, even if the lyric and chord spacing differ.
@@ -184,7 +205,7 @@ function balance(c: Candidate, breaks?: Map<Block, Break>) {
   let costs = [0];
   const cuts: number[][] = [];
   for (let slot = 0; slot < slots; slot++) {
-    const cap = slot < c.columns ? c.first : c.later;
+    const cap = slot < c.columns ? c.firsts[slot] : c.later;
     const next = Array(n + 1).fill(Infinity), cut: number[] = [];
     for (let i = 0; i < costs.length; i++) {
       if (!Number.isFinite(costs[i])) continue;
@@ -192,13 +213,15 @@ function balance(c: Candidate, breaks?: Map<Block, Break>) {
       for (let j = i; j <= n; j++) {
         if (j > i) {
           const b = bs[j - 1], mid = breaks?.get(b);
+          // A piece split off to fill a column keeps opening its own column.
+          if (j > i + 1 && c.glued?.has(b) && !continuation.has(j - 1)) break;
           if (continuation.has(j - 1)) h += b.rows - mid!.rows + (j === i + 1 && b.section.name ? ROWS.header : 0);
           else h += (mid?.rows ?? b.rows) + (j > i + 1 ? ROWS.gap : 0);
         }
         if (h > cap + 1e-6) break;
         if (j === i && i < n && (slot >= c.columns || bs[i].rows <= cap)) continue;
         // A voluntary split stays on the same screen, even during page turns.
-        if (continuation.has(j) && (slot + 1) % c.columns === 0) continue;
+        if ((continuation.has(j) || (j < n && c.glued?.has(bs[j]))) && (slot + 1) % c.columns === 0) continue;
         const cost = costs[i] + (cap - h) ** 2 + (continuation.has(j) ? (cap * .32) ** 2 : 0);
         if (cost < next[j]) { next[j] = cost; cut[j] = i }
       }
@@ -282,14 +305,19 @@ function splitFit(
   const staves = source.map(b => staffStarts(b.section.lines));
   const midpoints = source.map(b => scroll ? 0 : repeatBreak(b.section.lines));
   const breaks = new Map<Block, Break>();
-  function trySize(font: number, columns: number, collect = false): Candidate | null {
+  // fill: a section that does not fit what is left of a column may split there
+  // (at a blank line, between pairs, never inside a staff) so the column is used
+  // instead of left blank; its continuation opens the next column of the same screen.
+  function trySize(font: number, columns: number, collect = false, fill = false): Candidate | null {
     const col = (width - (columns - 1) * frame.gutter) / columns, tcol = textWidth(col, font, o.charWidth, frame);
     const cap = Math.max(1, Math.floor(tcol / (font * o.charWidth)));
     if (columns > 1 && cap < 24) return null;
     const row = font * o.lineHeight;
     const later = (frame.height - 2 * frame.margin - (print ? 0 : 46)) / row;
     const head = stageHeader(frame, row) / row;
-    const first = later - head;
+    const firsts = firstRows(frame, row, later, columns, col);
+    const firstAt = (c: number) => firsts[c] ?? firsts[0];
+    const glued = new Set<Block>();
     const flow: Flow = new Map();
     const bs: Block[] = [],
       placed: Placed[] = [];
@@ -321,11 +349,17 @@ function splitFit(
       const strip = extra ? extra(b, col) / row : 0;
       let from = 0,
         part = 0,
+        gluedNext = false,
         remaining = sizes.reduce((a, h) => a + h, 0);
       do {
         const above = heading + (part ? 0 : strip);
         let to = lines.length,
-          h = remaining + above;
+          h = remaining + above,
+          filled = false;
+        const first = firstAt(column);
+        // Where a section may break: never inside a staff or between a chord line and its staff.
+        const breakable = (i: number) => !(lines[i].kind === 'tab' && lines[i + 1]?.kind === 'tab' && !staves[index].has(i + 1)) &&
+          !(lines[i].kind === 'chords' && lines[i + 1]?.kind === 'tab');
         // Split sections too tall for the screen under the header. Balance the
         // pieces, keeping chord/lyric pairs and tab staves together.
         if (!scroll && (h > later || (!page && h > first && first >= above + 4 && lines.length > 1))) {
@@ -338,8 +372,7 @@ function splitFit(
           for (let i = from; i < lines.length; i++) {
             used += sizes[i];
             if (used + above > limit) break;
-            if (lines[i].kind === 'tab' && lines[i + 1]?.kind === 'tab' && !staves[index].has(i + 1)) continue;
-            if (lines[i].kind === 'chords' && lines[i + 1]?.kind === 'tab') continue;
+            if (!breakable(i)) continue;
             const distance = (!part && i + 1 === midpoints[index] ? -3 : 0) + Math.abs(used - target) - (lines[i].kind === 'blank' ? 2 : 0);
             if (distance < best) {
               best = distance;
@@ -352,8 +385,24 @@ function splitFit(
             to = lines.length;
           }
         }
+        const room = (page ? later : first) - y - (y ? ROWS.gap : 0);
+        if (fill && !scroll && !print && y && h > room && column + 1 < columns && room >= above + 3) {
+          // Fill what is left of this column: the longest piece that fits, a blank line counting as two rows more.
+          let used = 0, best = -Infinity, cut = 0, tail = 0;
+          for (let i = from; i < to - 1; i++) {
+            used += sizes[i];
+            if (above + used > room) break;
+            // At least two rows on each side of the break.
+            if (!breakable(i) || used < 2 || remaining - used < 2) continue;
+            const score = used + (lines[i].kind === 'blank' ? 2 : 0);
+            if (score > best) { best = score; cut = i + 1; tail = used }
+          }
+          if (cut) { to = cut; h = above + tail; filled = true }
+        }
         if (!scroll && y + (y ? ROWS.gap : 0) + h > (page ? later : first)) {
-          if (++column >= columns || (!page && h > first)) {
+          column++;
+          while (!page && column < columns && h > firstAt(column)) column++;
+          if (column >= columns) {
             column = 0;
             page++;
           }
@@ -368,6 +417,8 @@ function splitFit(
         }, section = part ? cut : sameHead(b.section, cut);
         placed.push({ block: bs.length, page, col: column, y });
         bs.push({ ...b, section, rows: h, keys: b.keys?.slice(from, to), part, inkOcc: b.occ, at: part ? undefined : b.at });
+        if (gluedNext) glued.add(bs[bs.length - 1]);
+        gluedNext = filled;
         const mid = midpoints[index];
         if (collect && mid && !part && to === lines.length) {
           breaks.set(bs[bs.length - 1], { line: mid, rows: above + sizes.slice(0, mid).reduce((a, v) => a + v, 0) });
@@ -387,7 +438,7 @@ function splitFit(
       pages *
       Math.pow(o.readable / Math.min(font, o.readable), 1.55) *
       Math.pow(o.readable / Math.max(font, o.readable), 0.58) *
-      (1 + density * 0.65 + (bs.length - source.length) * 0.035);
+      (1 + density * 0.65 + (bs.length - source.length) * 0.035 + glued.size * 0.12);
     return {
       blocks: bs,
       placed,
@@ -396,8 +447,10 @@ function splitFit(
       pages,
       height,
       flow,
-      first,
+      firsts,
       later,
+      glued,
+      fill,
       over: print && pages > (o.maxPages ?? Infinity),
       split: bs.length > source.length,
       // A song's own page count (fill) prefers whole lines over larger, wrapped ones.
@@ -413,6 +466,9 @@ function splitFit(
     for (let font = o.maxFont; font >= floor - 1e-6; font -= o.step) {
       const c = trySize(font, columns);
       if (c && (!best || c.cost < best.cost)) best = c;
+      // The same size with sections split to fill their columns, when that wins.
+      const f = !print && columns > 1 ? trySize(font, columns, false, true) : null;
+      if (f?.glued?.size && (!best || f.cost < best.cost)) best = f;
     }
   }
   if (!best && print) return null;
@@ -429,7 +485,7 @@ function splitFit(
     const fallback = stageFit(sections, frame, o, true, extra, n);
     return { ...fallback, over: true };
   }
-  if (best.columns > 1 && midpoints.some(Boolean)) best = trySize(best.font, best.columns, true)!;
+  if (best.columns > 1 && midpoints.some(Boolean)) best = trySize(best.font, best.columns, true, best.fill)!;
   balance(best, breaks);
   return best;
 }
@@ -496,12 +552,12 @@ export function paperFit(
       if (o.fill && !normal.over) continue;
       if (pages === normal.pages && !(normal.over && normal.split) && (font <= normal.font || normal.font >= o.readable)) continue;
       const later = (frame.height - 2 * frame.margin) / row,
-        first = later - stageHeader(frame, row) / row;
+        firsts = firstRows(frame, row, later, columns, col);
       // Prefer readable type, falling below the target only to meet maxPages.
       const over = o.maxPages !== undefined && pages > o.maxPages;
       const cost = paperCost(pages, font, o);
       if (!best || cost < best.cost)
-        best = { blocks: bs, placed, font, columns, pages, height: frame.height, flow, first, later, over, split: false, cost };
+        best = { blocks: bs, placed, font, columns, pages, height: frame.height, flow, firsts, later, over, split: false, cost };
     }
   }
   if (!best) {
