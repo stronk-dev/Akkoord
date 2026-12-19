@@ -1,0 +1,39 @@
+source Geplakt
+--- text (taken)
+Title: Zolderkamer
+
+[Couplet 1]
+C                 F
+het stof danst in de zon
+G                 C
+de dakpan tikt een maat
+
+[Couplet 2]
+C            F
+er staat een doos met brieven
+G           C
+die niemand meer leest
+
+[Refrein]
+Am    F      G      C
+zolderkamer, hou je stil
+
+--- edits
+rows 9-9 lyrics Couplet 2 Waarschijnlijk · strofe op volgorde gekozen
+  | C            F
+  | er staat een doos met brieven
+  0:0 Waarschijnlijk 0.70 strofe op volgorde gekozen
+  0:13 Waarschijnlijk 0.70 strofe op volgorde gekozen
+rows 10-10 lyrics Couplet 2 Waarschijnlijk · strofe op volgorde gekozen
+  | G           C
+  | die niemand meer leest
+  0:0 Waarschijnlijk 0.70 strofe op volgorde gekozen
+  0:12 Waarschijnlijk 0.70 strofe op volgorde gekozen
+rows 13-13 lyrics Refrein Waarschijnlijk · strofe op volgorde gekozen
+  | Am    F      G      C
+  | zolderkamer, hou je stil
+  0:0 Waarschijnlijk 0.70 strofe op volgorde gekozen
+  0:6 Waarschijnlijk 0.70 strofe op volgorde gekozen
+  0:13 Waarschijnlijk 0.70 strofe op volgorde gekozen
+  0:20 Waarschijnlijk 0.70 strofe op volgorde gekozen
+--- notes

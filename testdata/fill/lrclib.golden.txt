@@ -1,0 +1,65 @@
+source LRCLIB
+--- text (taken)
+Title: Lantaarnpaal
+Artist: De Voorbeeldband
+Order: Couplet 1, Refrein, Couplet 2, Refrein
+
+[Couplet 1]
+   Am       F        C        G
+De stoep is warm, de lucht is grijs
+   Am     F              E
+ik tel de druppels op de ruit
+
+[Refrein]
+F        G Am
+Onder de lantaarnpaal
+F             G C E
+wachten we op niets
+
+[Couplet 2]
+   Am     F          C       G
+De bakker veegt zijn drempel schoon
+    Am       F             E
+een hond die blaft naar de wind
+
+--- edits
+rows 5-5 lyrics Couplet 1 Waarschijnlijk · strofe op volgorde gekozen · maatstrepen boven zang weg
+  |    Am       F        C        G
+  | De stoep is warm, de lucht is grijs
+  0:3 Waarschijnlijk 0.70 strofe op volgorde gekozen
+  0:12 Waarschijnlijk 0.70 strofe op volgorde gekozen
+  0:21 Waarschijnlijk 0.70 strofe op volgorde gekozen
+  0:30 Waarschijnlijk 0.70 strofe op volgorde gekozen
+rows 6-6 lyrics Couplet 1 Waarschijnlijk · strofe op volgorde gekozen · maatstrepen boven zang weg
+  |    Am     F              E
+  | ik tel de druppels op de ruit
+  0:3 Waarschijnlijk 0.70 strofe op volgorde gekozen
+  0:10 Waarschijnlijk 0.70 strofe op volgorde gekozen
+  0:25 Waarschijnlijk 0.70 strofe op volgorde gekozen
+rows 9-9 lyrics Refrein Zeker · herhaling klopt
+  | F        G Am
+  | Onder de lantaarnpaal
+  0:0 Zeker 0.85 herhaling klopt
+  0:9 Zeker 0.85 herhaling klopt
+  0:11 Zeker 0.85 herhaling klopt
+rows 10-10 lyrics Refrein Zeker · herhaling klopt
+  | F             G C E
+  | wachten we op niets
+  0:0 Zeker 0.85 herhaling klopt
+  0:14 Zeker 0.85 herhaling klopt
+  0:16 Zeker 0.85 herhaling klopt
+  0:18 Zeker 0.85 herhaling klopt
+rows 13-13 lyrics Couplet 2 Waarschijnlijk · strofe op volgorde gekozen · maatstrepen boven zang weg
+  |    Am     F          C       G
+  | De bakker veegt zijn drempel schoon
+  0:3 Waarschijnlijk 0.70 strofe op volgorde gekozen
+  0:10 Waarschijnlijk 0.70 strofe op volgorde gekozen
+  0:21 Waarschijnlijk 0.70 strofe op volgorde gekozen
+  0:29 Waarschijnlijk 0.70 strofe op volgorde gekozen
+rows 14-14 lyrics Couplet 2 Waarschijnlijk · strofe op volgorde gekozen · maatstrepen boven zang weg
+  |     Am       F             E
+  | een hond die blaft naar de wind
+  0:4 Waarschijnlijk 0.70 strofe op volgorde gekozen
+  0:13 Waarschijnlijk 0.70 strofe op volgorde gekozen
+  0:27 Waarschijnlijk 0.70 strofe op volgorde gekozen
+--- notes

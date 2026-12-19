@@ -1,0 +1,100 @@
+source Chordonomicon · 9001 · CC BY-NC 4.0
+check past · shift 0
+--- text (taken)
+Title: Lantaarnpaal
+Artist: De Voorbeeldband
+Key: Am
+Order: Couplet 1, Refrein, Couplet 2, Refrein
+
+[Couplet 1]
+   Am             F
+De stoep is warm, de lucht is grijs
+   C          G
+ik tel de druppels op de ruit
+   Am          F
+de tram komt later dan beloofd
+   G           Am
+en niemand die het ons verwijt
+
+[Refrein]
+F        G
+Onder de lantaarnpaal
+Am      Am
+wachten we op niets
+F        G
+onder de lantaarnpaal
+C      Am
+zingen we het zachtst
+
+[Couplet 2]
+   Am           F
+De bakker veegt zijn drempel schoon
+    C              G
+een hond die blaft naar de wind
+   Am          F
+de krant ligt open op de bank
+   G         Am
+en alles wat er niet in staat
+
+--- edits
+rows 6-6 chords Couplet 1 Waarschijnlijk · plek op de lettergreep geschat
+  |    Am             F
+  | De stoep is warm, de lucht is grijs
+  0:3 Waarschijnlijk 0.65 plek op de lettergreep geschat
+  0:18 Waarschijnlijk 0.65 plek op de lettergreep geschat
+rows 7-7 chords Couplet 1 Waarschijnlijk · plek op de lettergreep geschat
+  |    C          G
+  | ik tel de druppels op de ruit
+  0:3 Waarschijnlijk 0.65 plek op de lettergreep geschat
+  0:14 Waarschijnlijk 0.65 plek op de lettergreep geschat
+rows 8-8 chords Couplet 1 Waarschijnlijk · plek op de lettergreep geschat
+  |    Am          F
+  | de tram komt later dan beloofd
+  0:3 Waarschijnlijk 0.65 plek op de lettergreep geschat
+  0:15 Waarschijnlijk 0.65 plek op de lettergreep geschat
+rows 9-9 chords Couplet 1 Waarschijnlijk · plek op de lettergreep geschat
+  |    G           Am
+  | en niemand die het ons verwijt
+  0:3 Waarschijnlijk 0.65 plek op de lettergreep geschat
+  0:15 Waarschijnlijk 0.65 plek op de lettergreep geschat
+rows 12-12 chords Refrein Waarschijnlijk · plek op de lettergreep geschat
+  | F        G
+  | Onder de lantaarnpaal
+  0:0 Waarschijnlijk 0.65 plek op de lettergreep geschat
+  0:9 Waarschijnlijk 0.65 plek op de lettergreep geschat
+rows 13-13 chords Refrein Waarschijnlijk · plek op de lettergreep geschat
+  | Am      Am
+  | wachten we op niets
+  0:0 Waarschijnlijk 0.65 plek op de lettergreep geschat
+  0:8 Waarschijnlijk 0.65 plek op de lettergreep geschat
+rows 14-14 chords Refrein Waarschijnlijk · plek op de lettergreep geschat
+  | F        G
+  | onder de lantaarnpaal
+  0:0 Waarschijnlijk 0.65 plek op de lettergreep geschat
+  0:9 Waarschijnlijk 0.65 plek op de lettergreep geschat
+rows 15-15 chords Refrein Waarschijnlijk · plek op de lettergreep geschat
+  | C      Am
+  | zingen we het zachtst
+  0:0 Waarschijnlijk 0.65 plek op de lettergreep geschat
+  0:7 Waarschijnlijk 0.65 plek op de lettergreep geschat
+rows 18-18 chords Couplet 2 Waarschijnlijk · plek op de lettergreep geschat
+  |    Am           F
+  | De bakker veegt zijn drempel schoon
+  0:3 Waarschijnlijk 0.65 plek op de lettergreep geschat
+  0:16 Waarschijnlijk 0.65 plek op de lettergreep geschat
+rows 19-19 chords Couplet 2 Waarschijnlijk · plek op de lettergreep geschat
+  |     C              G
+  | een hond die blaft naar de wind
+  0:4 Waarschijnlijk 0.65 plek op de lettergreep geschat
+  0:19 Waarschijnlijk 0.65 plek op de lettergreep geschat
+rows 20-20 chords Couplet 2 Waarschijnlijk · plek op de lettergreep geschat
+  |    Am          F
+  | de krant ligt open op de bank
+  0:3 Waarschijnlijk 0.65 plek op de lettergreep geschat
+  0:15 Waarschijnlijk 0.65 plek op de lettergreep geschat
+rows 21-21 chords Couplet 2 Waarschijnlijk · plek op de lettergreep geschat
+  |    G         Am
+  | en alles wat er niet in staat
+  0:3 Waarschijnlijk 0.65 plek op de lettergreep geschat
+  0:13 Waarschijnlijk 0.65 plek op de lettergreep geschat
+--- notes
