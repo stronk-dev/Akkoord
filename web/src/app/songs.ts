@@ -515,7 +515,7 @@ function drawLayBar(v: View) {
   $('pLay').classList.toggle('own', !isAuto(saved));
   $('pLayNote').textContent = changed
     ? (blocked || `Nog niet bewaard. Bewaren geldt voor de hele band${cur?.kind === 'local' ? '' : ' (een nieuwe versie)'}.`)
-    : isAuto(saved) ? '' : `Bewaard voor de band: ${fmtLayout(saved)}.`;
+    : isAuto(saved) ? 'Geen eigen opmaak: het blad past zichzelf in.' : `Bewaard voor de band: ${fmtLayout(saved)}.`;
 }
 /** A page count is for paper: show the paper while it changes. */
 function layPaper() { if (view.sheet !== 'paper') { view.sheet = 'paper'; saveView(); drawPanes(); render() } }

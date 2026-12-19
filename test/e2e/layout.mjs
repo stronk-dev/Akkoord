@@ -194,10 +194,11 @@ try {
   {
     // Eight verses of long lines: automatic is one page of small, wrapped text.
     const verse = n => Array.from({length:4},(_,i)=>'Am          F           C          G\nWe lopen langs de haven en het water is nog stil '+n+i+'\n').join('');
-    const long = { title:'Lange avond' }, info = () => p.text('#pInfo');
+    const long = { title:'Lange avond', chords:128 }, info = () => p.text('#pInfo');
     long.id = await post('/api/songs',{body:'Title: Lange avond\nKey: Am\n\n'+Array.from({length:8},(_,i)=>'[Couplet '+(i+1)+']\n'+verse(i)).join('\n')});
     const set2 = await post('/api/setlists',{name:'Lange set',items:[{song:long.id},{song:charts[0].id}]});
-    const dg = "const d=document.querySelector('#pages .ak-page .ak-grips .ak-dg');return d && d.getBoundingClientRect().width";
+    // A diagram's width as a share of its page: the preview's own scale drops out.
+    const dg = "const d=document.querySelector('#pages .ak-page .ak-grips .ak-dg');return d && d.getBoundingClientRect().width/d.closest('.ak-page').getBoundingClientRect().width";
     await open(long);
     await p.click('#pLay');
     check(await p.until("return !!document.getElementById('pLayBar').offsetWidth && document.querySelector('[data-lp=pages][data-n=\"\"]').classList.contains('on') && /^Automatisch koos/.test(pLayNow.textContent)"),'Opmaak opens a panel next to the sheet that says what automatic chose');
@@ -221,7 +222,7 @@ try {
     await p.click('[data-ly=save]');
     const saved = await p.until(`const s=await (await fetch('/api/songs/${long.id}')).json();
       const r=await (await fetch('/api/songs/${long.id}/revisions')).json();
-      return /\nOpmaak: ${target} pagina's · akkoorden 120%\n/.test(s.body) && r[0]?.label==='Opmaak' && {rev:r[0].label}`,8000);
+      return /\\nOpmaak: ${target} pagina's · akkoorden 120%\\n/.test(s.body) && r[0]?.label==='Opmaak' && {rev:r[0].label}`,8000);
     check(saved,'Bewaren writes the Opmaak line as a revision labelled Opmaak',saved);
     check(await p.until("return document.getElementById('pLayBar').querySelector('.lact').hidden && /Bewaard voor de band/.test(pLayNote.textContent) && pLay.classList.contains('own')"),'after saving the panel shows the song layout');
     // The stage draws the song's diagrams at its size too.
