@@ -587,7 +587,7 @@
   "songs.learnTodo": "to learn",
   "songs.learnDone": "learned",
   "songs.nothingFound": "Nothing found.",
-  "songs.emptyFirst": "No songs yet. Make the first one!",
+  "songs.emptyFirst": "No songs yet. Add your first song: look it up with + Song, or import a text or file.",
   "songs.samplesAdd": "Add sample songs",
   "songs.samplesAddTip": "A few public-domain songs, with chords, a generated backing to play and sing along with, and a sample session in Recordings. Removed again with one click.",
   "songs.samplesNote": "Sample songs from the public domain.",

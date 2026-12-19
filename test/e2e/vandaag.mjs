@@ -84,6 +84,8 @@ try {
   const gig = (await call(B, 'POST', '/api/b/de-wolven/planner/events', { day: DAY(2), part: 'avond', kind: 'optreden', state: 'bevestigd', place: 'Café De Ruif', start: '21:30', setlist: set })).j;
   check(!!gig?.id, 'setup: the gig', gig);
   check((await call(K, 'POST', '/api/b/koperkapel/planner/events', { day: DAY(4), part: 'avond', kind: 'repetitie', state: 'bevestigd', place: 'Oefenhok' })).status === 201, 'setup: a Koperkapel rehearsal');
+  // A proposed rehearsal in ten days that Bram has not answered: past the phone's ribbon, inside the desktop's.
+  check((await call(K, 'POST', '/api/b/koperkapel/planner/events', { day: DAY(10), part: 'avond', kind: 'repetitie', state: 'voorstel', place: 'Zolder' })).status === 201, 'setup: a Koperkapel proposal in ten days');
   const vote = (await call(B, 'POST', '/api/b/de-wolven/threads', { kind: 'drop', song, title: 'Avondrood eraf?' })).j;
   check(!!vote?.id, 'setup: a proposal to vote on', vote);
   await ask(B, 'de-wolven', 'Lotte');
@@ -92,8 +94,28 @@ try {
   // ---- `/` is the start page; the URL reads /vandaag ----
   await B.go('/b/de-wolven/');
   check(await ready(B) && await B.ev(path) === '/vandaag', 'lid: / opens Vandaag', await B.ev(path));
-  check(await B.until(`const t=document.querySelector('#tStraks');return t&&t.textContent.includes('Café De Ruif')&&t.textContent.includes('Koperkapel')`), 'lid: Straks has the gig, then Koperkapel’s rehearsal');
-  check(await B.ev(`const r=document.querySelector('#tStraks .tnext .tnrow');return !!r&&!!r.querySelector('.tnday b')&&/Repetitie/.test(r.textContent)&&/Koperkapel/.test(r.textContent)`), 'lid: Daarna as rows with a date block, the kind and the band', await B.ev(`return document.getElementById('tStraks').textContent`));
+  check(await B.until(`const t=document.querySelector('#tStraks');return t&&t.textContent.includes('Café De Ruif')`), 'lid: Straks has the gig');
+  // One owner per event (U83): the ribbon has the coming week, Straks what is next with its actions.
+  // The rehearsal in four days is on the ribbon only; the proposal in ten days is a Daarna row on a phone
+  // (its ribbon stops at 7 days), marked as waiting for Bram, and not at 1440 (its ribbon has 14).
+  check(await B.ev(`return ![...document.querySelectorAll('#tStraks .tnrow')].some(r=>/Oefenhok/.test(r.textContent))`), 'lid: Daarna does not repeat the rehearsal on the ribbon', await B.ev(`return document.getElementById('tStraks').textContent`));
+  const daarna = async w => { await B.size(w, w > 700 ? 900 : 844); await sleep(300); return B.ev(`return [...document.querySelectorAll('#tStraks .tnrow')].filter(r=>r.getClientRects().length).map(r=>r.textContent.replace(/\\s+/g,' ').trim())`) };
+  const d390 = await daarna(390), d1440 = await daarna(1440);
+  check(d390.length === 1 && /Repetitie/.test(d390[0]) && /voorstel · jij nog niet/.test(d390[0]) && /Koperkapel/.test(d390[0]), 'lid (390): Daarna has the proposal past the ribbon, with its date block, marked "voorstel · jij nog niet"', d390);
+  check(d1440.length === 0 && await B.ev(`return !![...document.querySelectorAll('#jdRibbon .rd')][10]?.querySelector('.mk-ask')`), 'lid (1440): no Daarna rows; the proposal is on the 14-day ribbon as an ask', d1440);
+  // Snel holds actions, never a place the navigation in view already has (U83, D4/D5).
+  const snel = () => B.ev(`return [...document.querySelectorAll('#wSnel [data-q]')].filter(b=>b.getClientRects().length).map(b=>b.dataset.q)`);
+  const bar = () => B.ev(`return [...document.querySelectorAll('nav.rail a[href]')].filter(a=>a.getClientRects().length).map(a=>a.getAttribute('href').replace(/^\\/b\\/[^/]+/,''))`);
+  check(JSON.stringify(await snel()) === '["record"]', 'lid (1440): Snel keeps only Opnemen; the rail has Planner and Oefenen', await snel());
+  await B.size(390, 844); await sleep(400);
+  const s390 = await snel(), b390 = await bar(), hrefs = await B.ev(`return Object.fromEntries([...document.querySelectorAll('#wSnel [data-q]')].map(b=>[b.dataset.q,b.getAttribute('href')]))`);
+  check(s390.includes('record') && s390.every(q => q === 'record' || !b390.includes(hrefs[q])), 'lid (390): Snel has Opnemen and nothing the phone bar holds', { s390, b390 });
+  // Controls above the fold, page only (U76's measure): logged for the report.
+  const fold = w => B.ev(`const v=document.getElementById('vToday');const c=[...v.querySelectorAll('a[href],button,input,select,textarea')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'&&!e.closest('[hidden],.tback')});return {above:c.filter(e=>e.getBoundingClientRect().top<innerHeight).length,total:c.length,w:${w}}`);
+  console.log('controls', JSON.stringify(await fold(390)));
+  await B.size(1440, 900); await sleep(300);
+  console.log('controls', JSON.stringify(await fold(1440)));
+  await B.size(1280, 900); await sleep(200);
   check(await B.ev(`return document.querySelector('.tkctx').textContent.includes('De Wolven en Koperkapel')`), 'lid: the Kop names both bands');
   const groups = await B.ev(`return [...document.querySelectorAll('#jdDecide .tgroup')].map(h=>h.textContent)`);
   check(groups[0] === 'De Wolven' && groups[1] === 'Koperkapel', 'lid: Beslissen per band, the tab’s first', groups);

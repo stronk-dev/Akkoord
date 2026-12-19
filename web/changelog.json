@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-19-vandaag-rustiger",
+    "date": "2026-12-19",
+    "title": "Vandaag zonder dubbelingen, lege pagina’s met een eerste stap",
+    "items": [
+      "Vandaag noemt elke afspraak één keer: de dagenbalk toont de komende week, Straks wat er nu aankomt. Wacht een voorstel nog op jouw antwoord, dan staat er “voorstel · jij nog niet”.",
+      "Snel toont alleen wat de balk onderin niet al heeft, zoals Opnemen.",
+      "Een lege lijst met liedjes, opnames of setlijsten zegt wat je als eerste doet, zonder zoekveld en filters boven niets. Hernoemen en Archiveren van een kanaal staan nu onder ⋯."
+    ]
+  },
+  {
     "id": "2026-12-19-machines-taken",
     "date": "2026-12-19",
     "title": "Voor beheerders: Taken per machine",

@@ -57,7 +57,7 @@ Spelen: `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`,
 `lid-print`, `inv-chart`, `leider-lesbrief`, `les-songs`, `les-chords`,
 `les-when`. Terugluisteren: `lid-session`, `lid-take`,
 `lid-take-song`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`,
-`lid-lately`, `lid-upload`, `lid-record`.
+`lid-lately`, `lid-upload`, `lid-record`, `lid-record-vandaag`.
 
 **Flows.** *Lid* 2 (songs, recordings), *Invaller* 2–3 (the leerlijst,
 the gig), *Band founder* 3 (the first songs); *Lid publishes a release*
@@ -135,7 +135,7 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 | 6. Ingrijpen | Hide a message, slow mode, the plein log; Melden to the admin. | The plein's menu; *Melden* on any message |
 
 **Measured by.** `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-topic`,
-`lid-vote`, `lid-first`, `lid-missed`, `lid-inbox`, `lid-dm`, `lid-search`, `mod-plein`,
+`lid-vote`, `lid-first`, `lid-missed`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `mod-plein`,
 `mod-slow`, `mod-rust`.
 
 **Flows.** *Lid* 2–3 (Overleg, proposals, Bandafspraken, Melden),
@@ -336,8 +336,10 @@ noted.
   and from Oefenen; a rail item of its own serves no step.
 - **Planner header *Statistiek* and *Agenda koppelen*.** Step 2.7 and 5.5
   have their homes; these buttons serve no planner step.
-- **Vandaag *Snel* → *Beschikbaarheid* and *Oefenen*.** Each repeats a
-  rail or bar item.
+- **Vandaag *Snel* → *Beschikbaarheid* and *Oefenen*.** Each repeated a
+  rail or bar item. Since U83 Snel hides any button that only opens a place
+  the navigation in view (phone bar or rail) or another tile already links
+  to; actions such as *Opnemen* stay.
 - **A founder's empty start page** offers *Beheerder worden* (7.1, for the first account
   on a fresh server) and *Opnemen* before anything of steps 2.2 or 1.1.
 - **Band → Statistiek and Kroniek** answer a question but end no cycle;
@@ -349,6 +351,8 @@ noted.
 - 1.6 *Record a rehearsal*: Vandaag *Opnemen*, Opnames *Opname toevoegen*,
   Sessies *Sessie vastleggen* (D2).
 - 2.4 *Answer availability*: Planner and Vandaag *Beschikbaarheid* (D4).
+  Since U83 *Beschikbaarheid* shows only while the bar has no Planner, and
+  Straks marks a proposal that waits for you: "voorstel · jij nog niet".
 - 2.7 *How did the band do*: Band → Statistiek and the Planner header (D6).
 - 5.5 *Subscribe to my calendar*: Ik → Agenda and the Planner header (D7).
 - 1.2 *Meespelen* and *Bezetting*: the song header and Liedacties (D8, D9).
@@ -4709,7 +4713,16 @@ ribbon**, so "when" is always answered.
   one-row strip. At 390 quiet tiles are half-width squares, always in
   pairs; an odd one becomes a strip.
 - **Snel** is a row of buttons; on a phone it follows the urgent tiles and
-  *Opnemen* comes first.
+  *Opnemen* comes first. It holds actions only: a button that opens a place
+  the bar, the rail or another tile already shows is hidden (U83).
+- **One owner per event (U83).** The ribbon owns the coming days (14 at
+  1440, 7 on a phone); Straks owns the next event with its actions. Straks's
+  *Daarna* rows list only events the ribbon does not show at that width.
+- **Empty pages name the first step (U83).** No search, filters or view
+  switches over nothing: an empty Liedjes shows *+ Liedje*, *Importeren* and
+  (lid) *Voorbeeldliedjes toevoegen*; an empty Opnames only *Opname
+  toevoegen* and one line on how to start; an empty Setlijsten says what a
+  setlist is for.
 
 **Allocation.** Weight `w = U × (1.4 − 0.1·b)` with `U` = 8 (Nu), 4
 (Binnenkort), 2 (Wacht op je), 1 (Rustig) and `b` the base priority. Each

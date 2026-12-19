@@ -587,7 +587,7 @@
   "songs.learnTodo": "zu lernen",
   "songs.learnDone": "gelernt",
   "songs.nothingFound": "Nichts gefunden.",
-  "songs.emptyFirst": "Noch keine Songs. Mach den ersten!",
+  "songs.emptyFirst": "Noch keine Songs. Füg deinen ersten Song hinzu: such ihn mit + Song, oder importiere einen Text oder eine Datei.",
   "songs.samplesAdd": "Beispielsongs hinzufügen",
   "songs.samplesAddTip": "Ein paar gemeinfreie Songs mit Akkorden, einer erzeugten Begleitung zum Mitspielen und Mitsingen und einer Beispielsession in Aufnahmen. Mit einem Klick wieder weg.",
   "songs.samplesNote": "Gemeinfreie Beispielsongs.",
