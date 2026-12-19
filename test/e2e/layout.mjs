@@ -447,16 +447,17 @@ try {
     // Long lines in many sections: one column, more than one page.
     const line = n => 'Am            F             C             G\nWe lopen samen langs de haven en het water blijft nog lang heel stil '+n+'\n';
     const nacht = { title:'Lange map' }, trap = charts[0];
-    nacht.id = await post('/api/songs',{body:'Title: Lange map\nKey: Am\n\n'+Array.from({length:14},(_,i)=>'[Couplet '+(i+1)+']\n'+Array.from({length:8},(_,j)=>line(i*8+j)).join('')).join('\n')});
+    nacht.id = await post('/api/songs',{body:'Title: Lange map\nKey: Am\nOpmaak: 3 pagina\'s\n\n'+Array.from({length:14},(_,i)=>'[Couplet '+(i+1)+']\n'+Array.from({length:8},(_,j)=>line(i*8+j)).join('')).join('\n')});
     await resize(1440,900);
     await open(nacht);
     if (await p.ev("return pLay.getAttribute('aria-expanded')!=='true'")) await p.click('#pLay');
     await p.click('#pLayBar [data-lt=paper]');
     check(await p.until("return !document.querySelector('#pages.screen') && !!document.querySelector('#pages .ak-page') && !!document.querySelector('#pLpPaper [data-ps=punch]')?.offsetWidth"),'Papier opens the paper rows and shows the paper preview');
     for (const [k,v] of [['paper','letter'],['margin','normal'],['punch','4'],['duplex','true'],['printFoot','true']]) await p.click(`#pLpPaper [data-ps=${k}][data-v="${v}"]`);
-    const prev = await p.until(`const pg=[...document.querySelectorAll('#pages .ak-page')];if(pg.length<2||pg[0].style.width!=='612.00pt')return;
+    await p.until("const pg=document.querySelectorAll('#pages .ak-page');return pg.length>1 && pg[0].style.width==='612.00pt' && !!pg[0].querySelector('.ak-holes')");
+    const prev = await p.ev(`const pg=[...document.querySelectorAll('#pages .ak-page')];if(!pg.length)return {none:true, info:pInfo.textContent};
       const holes=pg.map(x=>[...x.querySelectorAll('.ak-holes i')].map(i=>i.style.left?'L':'R'));
-      return {n:pg.length, h0:holes[0].join(''), h1:holes[1].join(''), hint:document.querySelector('#pLpPaper [data-sideshint]').textContent,
+      return {n:pg.length, w:pg[0].style.width, info:pInfo.textContent, h0:holes[0].join(''), h1:(holes[1]||[]).join(''), hint:document.querySelector('#pLpPaper [data-sideshint]').textContent,
         acct:JSON.parse(localStorage.getItem('akkoord.settings')||'{}')}`);
     check(prev && prev.h0==='LLLL' && prev.h1==='RRRR' && /voorkant/.test(prev.hint) && prev.acct.punch==='4' && prev.acct.duplex===true && prev.acct.paper==='letter',
       'the preview is Letter with four holes left on the front and right on the back, and the choices follow the account', prev);
@@ -484,9 +485,10 @@ try {
     await p.click('#pLayBar [data-lt=screen]');
     await p.until("return !!document.querySelector('#pages.screen .ak-page .ak-b')");
     await p.click('#pLpScreen [data-ps=screenMargin][data-v=wide]');
-    const scr = await p.until(`const b=document.querySelector('#pages .ak-page:not([hidden]) .ak-b, #pages .ak-page .ak-b');if(b?.style.left!=='36.00px')return;
-      return {left:b.style.left, dev:JSON.parse(localStorage.getItem('akkoord.settings.device')||'{}').screenMargin, acct:JSON.parse(localStorage.getItem('akkoord.settings')||'{}').screenMargin}`);
-    check(scr && scr.dev==='wide' && scr.acct!=='wide', 'Scherm → Rand gives the sheet room on this device only', scr);
+    await p.until("return document.querySelector('#pages.screen .ak-page .ak-b')?.style.left==='36.00px'");
+    const scr = await p.ev(`const b=document.querySelector('#pages .ak-page .ak-b');
+      return {left:b?.style.left, screen:!!document.querySelector('#pages.screen'), on:document.querySelector('#pLpScreen [data-ps=screenMargin].on')?.dataset.v, dev:JSON.parse(localStorage.getItem('akkoord.settings.device')||'{}').screenMargin, acct:JSON.parse(localStorage.getItem('akkoord.settings')||'{}').screenMargin}`);
+    check(scr && scr.left==='36.00px' && scr.dev==='wide' && scr.acct!=='wide', 'Scherm → Rand gives the sheet room on this device only', scr);
     await p.click('#pLpScreen [data-ps=screenMargin][data-v=normal]');
     // A set double-sided: the running order, a blank back, then every song on a new sheet.
     const set3 = await post('/api/setlists',{name:'Map',items:[{song:nacht.id},{song:trap.id}]});
