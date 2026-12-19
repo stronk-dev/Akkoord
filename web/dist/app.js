@@ -4981,7 +4981,7 @@ a.btn{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 1
   .rnight.take-open #rnBody{display:grid;grid-template-columns:minmax(0,1fr)}
   .rnight.take-open #rnBody>.rtrans{margin-bottom:8px}
   /* Collapsed on a phone, the recording still shows its chapter waveform (U56 #15); the rest opens with the bar. */
-  .rnight:not(.rec-open) .rn-body>:not(.rwave),.rnight.rec-open .rn-play{display:none}
+  #vRec .rnight:not(.rec-open) .rn-body>:not(.rwave),.rnight.rec-open .rn-play{display:none}
   .rnight:not(.rec-open) .rn-body>.rwave{margin-top:0}.rnight:not(.rec-open) .rn-body>.rwave canvas{height:72px}
   #vRec.has-rec #rMain>:first-child,#vRec.has-rec #rMain>.rnhead>h2{margin-right:0}
   .rnight .malb{margin:0;padding:0}
