@@ -291,7 +291,8 @@ try {
   check(/^Am\s+F\s*$/.test(LL[LL.indexOf('Op de dijk staat de wind') - 1] || '') && /^F\s+G\s*$/.test(LL[LL.indexOf('We gaan naar huis') - 1] || '') && !looped.includes('Chord source:'),
     'chords: the loop goes over the lines of each section, without a source line', looped);
   check((await A.ev(`return (await (await fetch('/api/songs/${cid}/revisions')).json())[0].label`)) === 'Akkoordenloop in de tekst gezet', 'chords: the loop is one labelled revision');
-  await A.ev(`[...document.querySelectorAll('#toast button')].find(b=>b.textContent.includes('Ongedaan maken'))?.click()`);
+  // The toast follows the save's response: wait for its button (under load it can trail the server body).
+  await A.until(`const b=[...document.querySelectorAll('#toast button')].find(b=>b.textContent.includes('Ongedaan maken'));if(b)b.click();return !!b`);
   check(await A.until(`return !/^Am\\s/m.test((await (await fetch('/api/songs/${cid}')).json()).body)`), 'chords: Ongedaan maken takes the loop out again');
   await openCard();
   await A.ev('window.noCharts=true');
