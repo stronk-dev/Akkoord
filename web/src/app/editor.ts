@@ -33,6 +33,8 @@ export interface EditorHooks {
   chordMenu?(row: number, tok: number, x: number, y: number, extra: CtxItem[]): void;
   /** "+ Sectie" → "Uit collectie…": a chord-only section from a collectie (reeks.ts). */
   fromCollectie?(): void;
+  /** A section header's "Aanvullen in …": the Aanvullen proposal narrowed to the section at this header row. */
+  fillIn?(row: number): void;
 }
 
 const QUALS = ['', 'm', '7', 'm7', 'maj7', 'sus4', 'sus2', 'add9', '6', 'm6', '9', 'dim', 'aug', '5', '7sus4', 'm7b5'];
@@ -172,7 +174,7 @@ function headerPop(row: number) {
   const p = pointOf(row + 1, 0);
   openPop(`<b>[${esc(name)}]${times.length ? ` <span class="small">${times.map(fmtClock).join(' · ')}</span>` : ''}</b><div class="row">
     <button data-a="secGrips" data-sec="${esc(name)}" data-tip="Welke grepen deze sectie gebruikt, en waar ze afwijken">Grepen van deze sectie</button>
-    <button data-a="dup" data-row="${row}" data-tip="Kopie van de hele sectie eronder">Dupliceren</button>
+    <button data-a="dup" data-row="${row}" data-tip="Kopie van de hele sectie eronder">Dupliceren</button>${hooks.fillIn && !ta.readOnly ? `<button data-a="fillIn" data-row="${row}" data-tip="Een voorstel voor alleen deze sectie: maatstrepen en wat verder ontbreekt">${icon('fill')} Aanvullen in ${esc(name)}…</button>` : ''}
     <button data-a="up" data-row="${row}" data-tip="Wissel met de sectie erboven" aria-label="Omhoog">${icon('up')}</button><button data-a="down" data-row="${row}" data-tip="Wissel met de sectie eronder" aria-label="Omlaag">${icon('down')}</button></div>`, p.x, p.y + 4, 'click');
 }
 function onPopClick(e: MouseEvent) {
@@ -186,6 +188,7 @@ function onPopClick(e: MouseEvent) {
   if (a === 'dup' || a === 'up' || a === 'down') { moveSection(+b.dataset.row!, a); closePop() }
   if (a === 'field') { insertField(b.dataset.k!); closePop() }
   if (a === 'tabEdit') { closePop(); editTabAt(+b.dataset.row!) }
+  if (a === 'fillIn') { closePop(); hooks.fillIn?.(+b.dataset.row!) }
 }
 
 // ---------- tab staves (the tab editor, tabedit.ts) ----------

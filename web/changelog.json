@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-19-aanvullen",
+    "date": "2026-12-19",
+    "title": "Aanvullen: maatstrepen in één keer",
+    "items": [
+      "In Bewerken staat een nieuwe knop Aanvullen. Die stelt maatstrepen voor op de akkoordregels van je intro, solo en outro, nooit boven de zang. Het getal op de knop zegt hoeveel voorstellen er zijn.",
+      "Je ziet eerst het hele voorstel: oud doorgestreept, nieuw ernaast. Per regel kies je Overnemen of Laten; regels met een vraagteken zijn onzeker en neemt Akkoord niet vanzelf over.",
+      "Alles overnemen bewaart alles als één wijziging, en Ongedaan maken zet het in één keer terug. Wil je maar één sectie, kies dan Alleen een deel of Aanvullen in de sectiekop."
+    ]
+  },
+  {
     "id": "2026-12-18-dichterbij",
     "date": "2026-12-18",
     "title": "Stemmen, status en avond aanvragen dichterbij",

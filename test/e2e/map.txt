@@ -190,9 +190,11 @@ internal/server/policy.go       datarights
 internal/store/datarights.go    datarights admin notify samenspelen gesprek invaller repertoire
 
 # ---- songs, sheets, chords ---------------------------------------------------
-web/src/song/**                 songs align anchor chords import play embed practice reeks tracksplay gig history samples sources bulksources
-web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player tracksplay gig history editview samples versions widescreen sources bulksources
-web/src/app/editor.ts           songs align anchor chords player editview tabedit
+web/src/song/**                 songs align anchor chords import play embed practice reeks tracksplay gig history samples sources bulksources aanvullen
+web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player tracksplay gig history editview samples versions widescreen sources bulksources aanvullen
+web/src/app/editor.ts           songs align anchor chords player editview tabedit aanvullen
+web/src/app/aanvullen.ts        aanvullen
+web/src/song/proposal.ts        aanvullen
 web/src/app/tabedit.ts          tabedit
 internal/samples/**             samples
 internal/server/samples.go      samples

@@ -71,6 +71,8 @@ const P: Record<string, string> = {
   devok: '<rect x="6" y="2.5" width="12" height="19" rx="2"/><path d="M9.25 12.25l2 2 3.5-4"/>',
   devdl: '<rect x="6" y="2.5" width="12" height="19" rx="2"/><path d="M12 7.5v6.5M9.5 11.5L12 14l2.5-2.5"/>',
   devpart: '<rect x="6" y="2.5" width="12" height="19" rx="2"/><path d="M12 8v4.5"/><path d="M12 16h.01"/>',
+  // Aanvullen: a wand with a sparkle and a plus (not bulb, not pencil).
+  fill: '<path d="M4 20L14.5 9.5"/><path d="M13 8l3 3"/><path d="M17.5 2.5v5M15 5h5"/><path d="M19.5 12v3M18 13.5h3"/><path d="M8.5 3.5v2.5M7.25 4.75h2.5"/>',
   // Chords over a lyric with a guide: the Uitlijnen mode.
   align: '<rect x="4" y="4" width="5" height="5" rx="1"/><rect x="14" y="4" width="5" height="5" rx="1"/><path d="M6.5 9v5M16.5 9v5"/><path d="M3 18h18"/>',
   redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
