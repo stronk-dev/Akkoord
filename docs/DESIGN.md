@@ -357,7 +357,7 @@ the operator details already public on Over Akkoord. It always reports federatio
 off and register false. There is no outgoing federation client, enrolment,
 peering, band move or admin switch. Local signing and verification are for
 future runner requests. The caller supplies trusted key lookups and reuses a
-verifier across requests for nonce protection. See [contract](federation/CONTRACT.md).
+verifier across requests for nonce protection. See [contract](TOPOLOGY.md#122-build-contract-f0-identity-16-dec-2026).
 
 ### 7.0 Accounts, members and the band per request
 
