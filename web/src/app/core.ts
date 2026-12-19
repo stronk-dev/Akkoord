@@ -300,7 +300,7 @@ export function toast(t: string, ms = 5000, mood?: Mood, background=false) {
 }
 /**
  * A band change just happened: say what, for whom, with one "Ongedaan maken"
- * (docs/EDITING.md). undo must not rewrite history: it saves the previous
+ * (docs/UX.md §4b3 (edit model)). undo must not rewrite history: it saves the previous
  * state as a new change (a new revision, the old value back through the API).
  * 8 s like the sheet-drag undo; it waits while the pointer is on it.
  */
