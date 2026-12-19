@@ -193,6 +193,8 @@ try {
   await A.click('#ppStart [data-p=fill]');
   const filled = await A.until(`const p=await (await fetch('/api/stageplot')).json();return p.rev>0&&p.body.items.length>=2&&p.body`, 8000);
   check(filled && filled.items.some(i => i.k === 'zang' && i.l) && filled.items.some(i => i.k === 'gitaar') && !(await A.ev(`return !!document.getElementById('ppStart')`)), 'the line-up stands on the stage, named, and the offer is gone', filled);
+  if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await A.size(w, h); await sleep(400); await A.ev(`document.querySelector('#bPlot')?.scrollIntoView({block:'start'})`); await sleep(250); await A.shot(`${process.env.E2E_SHOTS}/u66-podium-${w}.png`) }
+  await A.size(1280, 860);
   const cur = (await A.ev(req('GET', '/api/stageplot'))).j;
   check((await A.ev(req('PUT', '/api/stageplot', { body: { items: [], inputs: [] }, rev: cur.rev }))).status === 200, 'plot emptied again');
   if (rolesBefore) await A.ev(req('PUT', '/api/planner/roles', rolesBefore));

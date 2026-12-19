@@ -110,6 +110,8 @@ try {
   await B.go('/band#kroniek');
   const kron = await B.until(`const k=document.getElementById('bKron');const g=k?.querySelector('.ktimeline li[data-milestone][data-kind=gig]');const s=[...(k?.querySelectorAll('.ksparks svg.spark')??[])].map(x=>x.getAttribute('aria-label'));return g&&s.length===2&&{gig:g.textContent.replace(/\\s+/g,' '),icon:!!g.querySelector('.kdot .ic'),s}`);
   check(kron && kron.gig.includes('Eerste optreden in Café de Zon') && kron.icon && kron.s[0].startsWith('Optredens per maand: ') && kron.s[1].startsWith('Repetities per maand: '), 'kroniek: the first gig a milestone on the timeline, gigs and rehearsals per month', kron);
+  if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await B.size(w, h); await sleep(400); await B.ev(`document.querySelector('#kroniek')?.scrollIntoView({block:'start'})`); await sleep(250); await B.shot(`${process.env.E2E_SHOTS}/u66-kroniek-${w}.png`) }
+  await B.size(1280, 900);
   // A rehearsal with three run-throughs of Twee (as a recording with three tagged takes fills it):
   // Meest gespeeld counts every run-through, and says on how many nights.
   const P = { song: 0, title: 'Probeerlied' };
