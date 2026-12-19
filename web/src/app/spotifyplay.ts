@@ -1,0 +1,105 @@
+// Which way a Spotify track plays along (band leader's decision, 19 Dec 2026;
+// DESIGN §7.0b, §7.0c). With the member's own Spotify linked and whole songs
+// granted, a track plays whole:
+//   sdk      the Web Playback SDK: this page is a Spotify Connect device
+//   connect  remote control of the member's own active Spotify app
+// and otherwise, or when both fail, in the embedded iFrame player:
+//   embed    a 30 s preview unless the browser lets Spotify's cookies through
+// Pure: follow.ts and player.ts do the playing, this file only decides.
+
+export type Way = 'sdk' | 'connect' | 'embed';
+export type DevicePref = 'auto' | 'browser' | 'app';
+/** Why a way stopped: the server's error keys, the SDK's error events, or a load failure. */
+export type Reason = 'premium' | 'consent' | 'relink' | 'plek' | 'device' | 'quota' | 'down' | 'sdk' | 'unknown';
+
+export interface PlayCtx {
+  /** The member's Spotify is linked (app.me.spotify === 'linked'). */
+  linked: boolean;
+  /** The whole-songs scopes were granted (GET /api/spotify features has 'play'). */
+  granted: boolean;
+  /** Ik → Instellingen: "Hele nummers afspelen via je Spotify (Premium)". */
+  on: boolean;
+  pref: DevicePref;
+  /** A phone or tablet: the SDK does not support mobile browsers well. */
+  mobile: boolean;
+  /** A track link (albums and playlists play in the embed). */
+  track: boolean;
+}
+
+/** The ways to try, in order; the embed always comes last. */
+export function plan(c: PlayCtx): Way[] {
+  if (!c.track || !c.linked || !c.on || !c.granted) return ['embed'];
+  if (c.pref === 'app') return ['connect', 'embed'];
+  if (c.pref === 'browser') return ['sdk', 'connect', 'embed'];
+  return c.mobile ? ['connect', 'embed'] : ['sdk', 'connect', 'embed'];
+}
+
+/**
+ * The ways left after `way` stopped for `reason`. No Premium, no consent or no
+ * link stops every whole-song way at once; a missing device is not a failure
+ * (the member opens Spotify and tries again), so nothing changes then.
+ */
+export function next(ways: Way[], way: Way, reason: Reason): Way[] {
+  if (reason === 'device' && way === 'connect') return ways;
+  const rest = ways.slice(ways.indexOf(way) + 1);
+  if (reason === 'premium' || reason === 'consent' || reason === 'relink' || reason === 'plek') return rest.filter(w => w === 'embed');
+  return rest.length ? rest : ['embed'];
+}
+
+/** What the dock says when whole songs stop and the embed takes over. */
+export function fallbackNote(reason: Reason): string {
+  switch (reason) {
+    case 'premium': return 'Hele nummers via je Spotify vragen om Spotify Premium. Je hoort nu het fragment.';
+    case 'consent': return 'Akkoord mag je Spotify-speler nog niet bedienen. Je hoort nu het fragment.';
+    case 'relink': return 'Je Spotify-koppeling is verlopen. Koppel opnieuw in Ik → Instellingen. Je hoort nu het fragment.';
+    case 'plek': return 'Je Spotify-account staat nog niet op de lijst van de beheerder. Je hoort nu het fragment.';
+    case 'quota': return 'Spotify remt deze server even af. Je hoort nu het fragment.';
+    default: return 'Spotify speelt hier nu geen hele nummers. Je hoort het fragment.';
+  }
+}
+
+/** The dock's line for what plays: "Speelt via Spotify in deze browser" or "op <apparaat>". */
+export function viaLine(way: Way, device = ''): string {
+  if (way === 'sdk') return 'Speelt via Spotify in deze browser';
+  if (way === 'connect') return device ? `Speelt via Spotify op ${device}` : 'Speelt via je Spotify-app';
+  return '';
+}
+
+/** A server answer's error key, as a Reason. */
+export function reasonOf(j: unknown, status: number): Reason {
+  const o = (j ?? {}) as Record<string, unknown>;
+  for (const k of ['premium', 'consent', 'relink', 'plek', 'device', 'quota'] as const) if (o[k]) return k;
+  return status === 0 ? 'down' : 'unknown';
+}
+
+/** The SDK's error events, as a Reason. */
+export function sdkReason(event: string): Reason {
+  return event === 'account_error' ? 'premium' : event === 'authentication_error' ? 'consent' : 'sdk';
+}
+
+/** What the 30 s note offers instead of the cookie hint: turn whole songs on, link Spotify, or nothing. */
+export function previewOffer(s: { enabled: boolean; state: string; granted: boolean; on: boolean; track: boolean }): 'switch' | 'grant' | 'link' | '' {
+  if (!s.enabled || !s.track) return '';
+  if (s.state !== 'linked') return 'link';
+  if (!s.on) return 'switch';
+  if (!s.granted) return 'grant';
+  return '';
+}
+
+/**
+ * Connect gives a position only when polled: between polls the clock runs on
+ * from the last answer, and a new answer wins unless it is older than a seek
+ * the member just made.
+ */
+export class Interp {
+  pos = 0; at = 0; playing = false; private hold = 0; private clock: () => number;
+  constructor(clock: () => number) { this.clock = clock }
+  time(): number { return this.playing ? this.pos + (this.clock() - this.at) / 1000 : this.pos }
+  /** The member moved: trust this until the next poll after `ms`. */
+  set(pos: number, playing: boolean, ms = 1500) { this.pos = pos; this.playing = playing; this.at = this.clock(); this.hold = this.at + ms }
+  /** A poll's answer, sent at `sent` (the clock when it was asked). */
+  poll(pos: number, playing: boolean, sent: number) {
+    if (sent < this.hold) return;
+    this.pos = pos; this.playing = playing; this.at = this.clock();
+  }
+}

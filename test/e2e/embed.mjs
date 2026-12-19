@@ -326,6 +326,7 @@ try {
   await A.until(`return window.__sp.uris.length===3`);
   await countOff(); await A.click('#dkPlay');
   check(await A.until(`const n=document.getElementById('dkNote');return !n.hidden&&n.textContent.includes('30 seconden')&&!!n.querySelector('a[target=_blank][href*="${SP_ID}"]')`), 'Spotify preview (30 s): said plainly, with Openen in nieuw tabblad');
+  check(await A.ev(`const t=document.getElementById('dkNote').textContent;return t.includes('cookies van Spotify')&&/In (Brave|Chrome|Edge|Firefox|Safari)/.test(t)&&!t.includes('Meld je aan in de speler')`), 'Spotify preview: the cookie condition and one hint for this browser', await A.ev(`return document.getElementById('dkNote').textContent`));
   await A.click('#recNow.np-along [data-a=close]');
   await A.ev(`delete window.__spDur`);
 
@@ -364,6 +365,7 @@ try {
   await A.until(`return document.querySelector('[data-set=ytHost][data-v=youtube]')`);
   check(await A.ev(`const f=document.querySelector('[data-field=ytHost]');return f.textContent.includes('YouTube-speler laden via')&&f.textContent.includes('Premium')&&document.querySelector('[data-set=ytHost][data-v=nocookie]').classList.contains('on')`), 'Instellingen: "YouTube-speler laden via", youtube-nocookie.com by default, Premium explained');
   check(await A.ev(`return /Spotify Premium/.test(document.querySelector('[data-field=embeds]').textContent)&&/computer/.test(document.querySelector('[data-field=embeds]').textContent)`), 'Instellingen: Spotify full tracks only on a desktop browser with Premium, said plainly');
+  check(await A.ev(`const t=document.querySelector('[data-field=embeds]').textContent;return t.includes('cookies van Spotify')&&t.includes('Brave')&&t.includes('hele nummers via je Spotify (Premium)')`), 'Instellingen: the embeds explanation names cookie blocking and whole songs through a linked Spotify');
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     // Instellingen folds each row (UX §4ad); the row's own anchor opens its group and unfolds it.
     await A.size(w, h); await A.go('/ik/instellingen#sre-f-ytHost');

@@ -23,7 +23,10 @@ import { mediaOf, karaokeSearch, type Media } from '../song/media.ts';
 import { tempoKey } from '../song/tempo.ts';
 import { parseMeter, parseTempo, tapTempo, clampBpm, type Meter } from '../music/beat.ts';
 import { audio, run, countInOnly, setVolume, getVolume, type Run } from './metronome.ts';
-import { audioSource, urlSource, chapterSource, manualClock, youtubeSource, spotifySource, stemsSource, type Source, type EmbedProblem } from './player.ts';
+import { audioSource, urlSource, chapterSource, manualClock, youtubeSource, spotifySource, spotifySdkSource, spotifyConnectSource, stemsSource, type Source, type EmbedProblem } from './player.ts';
+import { plan, next, fallbackNote, previewOffer, type Way, type Reason } from './spotifyplay.ts';
+import { spotifyStatus, playGranted, askWholeSongs, startSpotifyLink } from './spotify.ts';
+import { previewNote, cookieHint, thisBrowser } from './embedhint.ts';
 import { aliases, practiceKey, specific, takeLine, isTakePick, takeFor, sameTake, type PracticeTake } from '../music/practicetake.ts';
 import { songTracks, type TrackSource } from './trackplay.ts';
 import { loopJump, type Loop } from '../music/stems.ts';
@@ -563,7 +566,7 @@ const volKind = () => (mode === 'media' && media ? media.volume ?? 'full' : 'ful
 export function volFor(k: 'full' | 'capped' | 'none', label?: string, kind: 'auto' | 'pop' = 'auto') {
   return volHtml({
     label, kind,
-    cap: k === 'capped' ? 'YouTube kan niet harder dan 100 %.' : undefined,
+    cap: k === 'capped' ? (media?.kind === 'spotify' ? 'Spotify kan niet harder dan 100 %.' : 'YouTube kan niet harder dan 100 %.') : undefined,
     off: k === 'none' ? (media?.kind === 'spotify' ? 'Spotify laat het volume niet instellen: gebruik het volume in de Spotify-speler of op je apparaat.' : 'De muziek speelt buiten Akkoord: zet het volume daar.') : undefined,
   });
 }
@@ -760,14 +763,16 @@ async function choose(id: string, pick = false) {
   if (!navigator.onLine) { external(l, `Geen internet: ${l.label} kan hier niet spelen.`, false); draw(); return }
   const g = gen, box = $('dkMedia');
   box.innerHTML = `<span class="small">${esc(l.label)} laden…</span>`;
-  const problem = (p: EmbedProblem) => {
+  const problem = (p: EmbedProblem & { open?: string }) => {
     if (g !== gen || !dock) return;
+    if (p.preview) { void previewHint(l, g); return }
+    if (p.open) { spotifyNote(`${esc(p.msg)} <a href="${esc(p.open)}" target="_blank" rel="noopener noreferrer" data-a="sp-open">${icon('open')} Spotify openen</a> <button type="button" class="sm" data-a="sp-retry">Opnieuw</button>`); return }
     if (!p.fatal) { note(`${icon('warn')} <span>${esc(p.msg)} ${tabLink(l.m.url)}</span>`); expand(); draw(); return }
     media?.destroy(); media = null;
     external(l, p.msg, false); draw();
   };
   try {
-    const src = l.m.kind === 'youtube' ? await youtubeSource(l.m, l.label, box, problem, settings.ytHost) : await spotifySource(l.m, l.label, box, problem);
+    const src = l.m.kind === 'youtube' ? await youtubeSource(l.m, l.label, box, problem, settings.ytHost) : await spotifyAlong(l, box, problem, g, id);
     if (g !== gen || !dock) { src.destroy(); return }
     if (media) { src.destroy(); return } // a fatal problem arrived while loading: the fallback stands
     media = src; mode = 'media';
@@ -780,6 +785,70 @@ async function choose(id: string, pick = false) {
     external(l, `${l.label} laadt niet: geen verbinding, of de browser houdt de speler tegen.`, false); draw();
   }
 }
+// ---------- whole Spotify songs (spotifyplay.ts decides, player.ts plays) ----------
+/** Ways still open per link on this page, after one stopped (SDK → Connect → embed). */
+const spotifyLeft = new Map<string, { ways: Way[]; why: Reason }>();
+/** No Premium, no consent: whole songs stay off for this page. */
+let spotifyOff: Reason | null = null;
+type SpotifyLink = { m: Extract<Media, { kind: 'spotify' }>; label: string };
+
+async function spotifyAlong(l: { m: Media; label: string }, box: HTMLElement, problem: (p: EmbedProblem & { open?: string }) => void, g: number, id: string): Promise<Source> {
+  const m = (l as SpotifyLink).m;
+  const s = app.me?.spotify === 'linked' && settings.spPlay && m.type === 'track' && !spotifyOff ? await spotifyStatus() : null;
+  const left = spotifyLeft.get(m.url);
+  let ways = left?.ways ?? plan({ linked: s?.state === 'linked', granted: playGranted(s), on: settings.spPlay, pref: settings.spDevice,
+    mobile: thisBrowser() === 'mobile', track: m.type === 'track' });
+  let why: Reason | null = left?.why ?? spotifyOff;
+  for (;;) {
+    if (g !== gen) throw new Error('moved on');
+    const way = ways[0];
+    // A whole-song way that stops later (no Premium after all, consent gone):
+    // the next way takes over on the same spot.
+    const stop = (r: Reason) => {
+      if (g !== gen || !dock) return;
+      if (r === 'premium' || r === 'consent' || r === 'relink' || r === 'plek') spotifyOff = r;
+      spotifyLeft.set(m.url, { ways: next(ways, way, r), why: r });
+      const at = now(), was = playing();
+      stopAll(); wantPlay = was;
+      void choose(id).then(() => { if (at && media) media.seek(at) });
+    };
+    if (way === 'embed') {
+      const src = await spotifySource(m, l.label, box, problem);
+      if (why && g === gen) queueMicrotask(() => spotifyNote(esc(fallbackNote(why!))));
+      return src;
+    }
+    try {
+      return way === 'sdk' ? await spotifySdkSource(m.id, l.label, box, problem, stop) : spotifyConnectSource(m.id, l.label, box, problem, stop);
+    } catch (e) {
+      why = typeof e === 'string' ? e as Reason : 'sdk';
+      if (why === 'premium' || why === 'consent' || why === 'relink' || why === 'plek') spotifyOff = why;
+      ways = next(ways, way, why);
+    }
+  }
+}
+/** A note in the dock with its own buttons (Spotify openen, Opnieuw, Zet Hele nummers aan). */
+function spotifyNote(html: string) {
+  if (!dock) return;
+  note(`${icon('warn')} <span>${html}</span>`);
+  const n = $('dkNote');
+  n.querySelector('[data-a=sp-retry]')?.addEventListener('click', () => { note(''); void play() });
+  n.querySelector('[data-a=sp-whole]')?.addEventListener('click', () => void askWholeSongs());
+  n.querySelector('[data-a=sp-link]')?.addEventListener('click', () => void startSpotifyLink('play', location.pathname));
+  expand(); draw();
+}
+/** The 30 s preview: offer whole songs first (link, switch, consent), the browser's cookie hint last. */
+async function previewHint(l: { m: Media; label: string }, g: number) {
+  const m = (l as SpotifyLink).m;
+  const s = app.me?.spotify ? await spotifyStatus() : null;
+  if (g !== gen) return;
+  const offer = previewOffer({ enabled: !!s?.enabled && !!s.ready, state: s?.state ?? 'none', granted: playGranted(s), on: settings.spPlay, track: m.type === 'track' });
+  const b = thisBrowser();
+  const last = `<span class="small">${esc(cookieHint(b))}</span> ${tabLink(m.url)}`;
+  if (offer === 'link') spotifyNote(`Spotify speelt hier alleen een fragment van 30 seconden. Koppel je eigen Spotify (Premium) om hele nummers te horen. <button type="button" class="sm pri" data-a="sp-link">Spotify koppelen</button> ${last}`);
+  else if (offer === 'switch' || offer === 'grant') spotifyNote(`Spotify speelt hier alleen een fragment van 30 seconden. Via je eigen Spotify (Premium) hoor je het hele nummer. <button type="button" class="sm pri" data-a="sp-whole">Zet Hele nummers aan</button> ${last}`);
+  else spotifyNote(`${esc(previewNote(b))} ${tabLink(m.url)}`);
+}
+
 function startWanted() {
   if (!wantPlay) return;
   wantPlay = false;

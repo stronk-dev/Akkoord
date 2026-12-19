@@ -40,7 +40,7 @@ import { refreshTalk } from './overleg.ts';
 import { notifyHtml, notifySummary, wireNotify, pushDevicesHtml, pushDevicesSummary, loadPushDevices } from './notify.ts';
 import { hasNews } from './about.ts';
 import { registerPlaces, type Place } from './places.ts';
-import { spotifyHtml, loadSpotify, wireSpotify, spotifyReturn } from './spotify.ts';
+import { spotifyHtml, loadSpotify, wireSpotify, spotifyReturn, spotifyLinked } from './spotify.ts';
 import { row, sub, group, jumpList, filterRows, toggleRow, reveal, settingsCss, type Group } from './settingsui.ts';
 import { openSearch } from './search.ts';
 
@@ -144,6 +144,11 @@ function settingsList(): [string, Field[]][] {
       ['embeds', t('set.embeds'), YN, t('set.embedsHint')],
       ['ytHost', t('set.ytHost'), [['nocookie', 'youtube-nocookie.com'], ['youtube', 'youtube.com']], t('set.ytHostHint')],
     ]],
+    // Shown once the member's Spotify is linked (spotifyLinked).
+    [t('set.spPlay'), [
+      ['spPlay', t('set.spPlay'), YN, t('set.spPlayHint')],
+      ['spDevice', t('set.spDevice'), [['auto', t('set.spAuto')], ['browser', t('set.spBrowser')], ['app', t('set.spApp')]], t('set.spDeviceHint')],
+    ]],
   ];
 }
 
@@ -228,9 +233,9 @@ function drawSettings() {
   $('ikJump').innerHTML = jumpList(groupsFor(st).map(groupInfo));
   markJump(current);
   const sync = document.getElementById('ikSync'); if (sync) sync.innerHTML = syncLine();
-  const [grepen, blad, akkoorden, podium, listen] = settingsList();
+  const [grepen, blad, akkoorden, podium, listen, whole] = settingsList();
   fill('ikWeergave', languageHtml() + [grepen, blad, akkoorden, podium].map(([title, fields]) => sub(title) + fields.map(fieldRow).join('')).join(''));
-  fill('ikLuisteren', listen[1].map(fieldRow).join('') + spotifyHtml());
+  fill('ikLuisteren', listen[1].map(fieldRow).join('') + spotifyHtml() + (spotifyLinked() ? whole[1].filter(f => f[0] === 'spPlay' || settings.spPlay).map(fieldRow).join('') : ''));
   if (st !== 'out') fill('ikMeld', meldingenHtml());
   fill('ikDevice', deviceHtml());
   if (st !== 'out') fill('ikDanger', dangerHtml());
