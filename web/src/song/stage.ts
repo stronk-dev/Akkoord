@@ -1,6 +1,6 @@
 // Layout for the stage and for print sheets that need wrapping. Keep the original Line objects (ink keys, source rows
 // and chord token indices) even when a row needs several visual lines.
-import { blocks, fit, pack, roomy, ROWS, textWidth, kantOver, type Block, type Extra, type Fit, type FitOptions, type Frame, type Placed } from './layout.ts';
+import { blocks, fit, pack, roomy, ROWS, textWidth, kantOver, contentWidth, type Block, type Extra, type Fit, type FitOptions, type Frame, type Placed } from './layout.ts';
 import { spread, retext, type Spread } from './anchor.ts';
 import { showChord, PLAIN, type Notation } from './display.ts';
 import { tokenize, bareToken } from './chord.ts';
@@ -30,7 +30,7 @@ export function stageHeader(frame: StageFrame, row: number, x0 = 0, x1 = Infinit
   const title = frame.headRows * row,
     grips = frame.headExtra ?? 0;
   if (!grips) return title;
-  const width = frame.width - 2 * frame.margin;
+  const width = contentWidth(frame);
   const from = frame.stripWidth ? width - frame.stripWidth : 0,
     to = frame.stripWidth ? width : Math.min(width, frame.stripSpan ?? width);
   const over = x0 < to - 0.5 && x1 > from + 0.5;
@@ -300,7 +300,7 @@ function splitFit(
   const k = o.chordScale ?? 1,
     source = blocks(sections, false, k),
     shapes = shapesOf(sections, n, k);
-  const width = frame.width - 2 * frame.margin;
+  const width = contentWidth(frame);
   const floor = print ? o.minFont : Math.ceil(o.readable * 0.85);
   const staves = source.map(b => staffStarts(b.section.lines));
   const midpoints = source.map(b => scroll ? 0 : repeatBreak(b.section.lines));
@@ -509,7 +509,7 @@ export function paperFit(
   const k = o.chordScale ?? 1,
     source = blocks(sections, false, k),
     shapes = shapesOf(sections, n, k);
-  const width = frame.width - 2 * frame.margin;
+  const width = contentWidth(frame);
   const floor = normal.over ? o.minFont : Math.min(o.readable, normal.font);
   let best: Candidate | undefined;
   for (const columns of o.columns) {

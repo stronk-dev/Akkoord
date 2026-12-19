@@ -149,8 +149,15 @@ export interface Settings {
   hideTabs: boolean;
   maxPages: number;
   columns: 'auto' | '1' | '2';
+  // paper (Blad → Papier; paper.ts): follows the account, it is about my printer and binder
   paper: 'a4' | 'letter';
   margin: 'narrow' | 'normal' | 'wide';
+  punch: 'none' | '2' | '4' | '23'; // binder holes: none, 2 or 4 holes (ISO 838), 23 rings
+  duplex: boolean; // double-sided: the punched side alternates, each song of a set starts on a new sheet
+  printFoot: boolean; // page number (and the title from page 2 on) at the bottom
+  setIndex: boolean; // a setlist prints its running order first
+  // screen (Blad → Scherm): the room around the sheet on this screen and on stage
+  screenMargin: 'narrow' | 'normal' | 'wide';
   // chords
   accidentals: 'auto' | 'sharp' | 'flat';
   capoView: 'shapes' | 'sounding'; // with a capo: the shapes you play, or what sounds
@@ -174,9 +181,9 @@ export interface Settings {
 const LS_SET = 'akkoord.settings'; // the account's document (before Dec 2026: this device's settings)
 const LS_DEV = 'akkoord.settings.device'; // device-only overrides, key -> value
 export const DEFAULTS: Readonly<Settings> = { instrument: 'guitar', lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, maxPages: 2, columns: 'auto',
-  paper: 'a4', margin: 'normal', accidentals: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto', stageLight: 'normal', embeds: true, ytHost: 'nocookie', spPlay: true, spDevice: 'auto', lang: '' };
+  paper: 'a4', margin: 'normal', punch: 'none', duplex: false, printFoot: true, setIndex: true, screenMargin: 'normal', accidentals: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto', stageLight: 'normal', embeds: true, ytHost: 'nocookie', spPlay: true, spDevice: 'auto', lang: '' };
 /** Settings that may differ per device (they depend on the screen, or on what this browser is signed in to). */
-export const SCREEN_KEYS: (keyof Settings)[] = ['diaSize', 'textSize', 'maxPages', 'columns', 'stageLayout', 'stageScale', 'stageLight', 'theme', 'embeds', 'ytHost', 'spDevice'];
+export const SCREEN_KEYS: (keyof Settings)[] = ['diaSize', 'textSize', 'maxPages', 'columns', 'screenMargin', 'stageLayout', 'stageScale', 'stageLight', 'theme', 'embeds', 'ytHost', 'spDevice'];
 function loadAccount(): Doc {
   const d: Doc = {};
   const old = load<any>('akkoordkaart.v1', null)?.view; // the original app's view settings

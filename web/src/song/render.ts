@@ -4,7 +4,7 @@
 import { tokenize, bareToken, isBarMark } from './chord.ts';
 import { fmtClock, rowOf, headRow, sectionKants, kantsOn, type Song, type Section } from './parse.ts';
 import { spread, fillRuns, retext, sourceCol } from './anchor.ts';
-import { ROWS, noteRows, roomy, kantRows, KANT_SIZE, type Fit, type FitOptions, type Block } from './layout.ts';
+import { ROWS, noteRows, roomy, kantRows, KANT_SIZE, contentWidth, pageLeft, isFront, type Fit, type FitOptions, type Block } from './layout.ts';
 import { stageHeader, stageNoteRows, type StageFrame, type Flow, type Slice } from './stage.ts';
 import { showChord, PLAIN, type Notation } from './display.ts';
 import { staffGroups, staffRowHtml, STAFF_CSS, type StaffGroup } from './staff.ts';
@@ -220,32 +220,37 @@ export interface RenderOpts {
   notation?: Notation;
   sectionStrip?: (b: Block, colW: number) => { html: string; height: number };
   seqBase?: number; // added to a block's seq for data-seq (e.g. -1 when a notes block leads)
+  /** Paper footer in the outer corner: the page number, and the title from page 2 on; false: none.
+   *  Unset: the screen's plain "1/2" in the right corner. */
+  foot?: { title: string } | false;
+  /** Paper preview: where the binder holes go (paper.ts holes()); never printed. */
+  holes?: { inset: number; r: number; at: number[] } | null;
 }
 
 export function renderPages(song: Song, f: Fit, frame: StageFrame, o: FitOptions, unit: 'pt' | 'px', ro: RenderOpts = {}): string {
   const head = ro.head ?? headInfo(song), strip = ro.strip ?? '', n = ro.notation ?? PLAIN;
   const row = o.lineHeight * f.font;
-  const colW = (frame.width - 2 * frame.margin - (f.columns - 1) * frame.gutter) / f.columns;
+  const colW = (contentWidth(frame) - (f.columns - 1) * frame.gutter) / f.columns;
   const u = (n: number) => `${n.toFixed(2)}${unit}`;
   const stripW = frame.stripWidth ?? 0;
   // Chords at another size than the text (a song's own layout).
   const ck = o.chordScale ?? 1, cw = ck === 1 ? '' : `;--ak-ck:${ck}`;
-  const titleW = frame.width - 2 * frame.margin - stripW;
+  const titleW = contentWidth(frame) - stripW, x00 = pageLeft(frame, 0);
   const pages: string[] = Array.from({ length: f.pages }, () => '');
   if (frame.headRows > 0 && pages.length) {
     const hh = frame.headRows * row;
-    pages[0] += `<header class="ak-head" style="left:${u(frame.margin)};top:${u(frame.margin)};width:${u(titleW)};height:${u(hh)}">` +
+    pages[0] += `<header class="ak-head" style="left:${u(x00)};top:${u(frame.margin)};width:${u(titleW)};height:${u(hh)}">` +
       `<div class="ak-t" style="font-size:${u(f.font * 1.7)};line-height:${u(row * 1.7)}">${esc(head.title || 'Naamloos')}</div>` +
       `<div class="ak-s" style="font-size:${u(f.font)};line-height:${u(row)}">${esc(head.sub)}</div>` +
       (head.notes ?? []).map(t => `<div class="ak-n" style="font-size:${u(f.font * 0.95)};line-height:${u(row)}">${esc(t)}</div>`).join('') + `</header>`;
   }
   if (strip && frame.headExtra && pages.length)
-    pages[0] += `<div class="ak-grips" style="left:${u(frame.margin + (stripW ? titleW : 0))};top:${u(frame.margin + (stripW ? 0 : frame.headRows * row))};width:${u(stripW || titleW)};height:${u(frame.headExtra)}">${strip}</div>`;
+    pages[0] += `<div class="ak-grips" style="left:${u(x00 + (stripW ? titleW : 0))};top:${u(frame.margin + (stripW ? 0 : frame.headRows * row))};width:${u(stripW || titleW)};height:${u(frame.headExtra)}">${strip}</div>`;
   for (const p of f.placed) {
     const b = f.blocks[p.block];
     const x0 = p.col * (colW + frame.gutter);
     const top = frame.margin + (p.page === 0 ? stageHeader(frame, row, x0, x0 + colW) : 0) + p.y * row;
-    const left = frame.margin + x0;
+    const left = pageLeft(frame, p.page) + x0;
     const seq = b.seq !== undefined ? ` data-seq="${b.seq + (ro.seqBase ?? 0)}"` : '';
     const kch = frame.kant ?? 0, kv = kch ? { ch: kch, cw: o.charWidth, first: !b.part } : undefined;
     const tcol = colW - kch * o.charWidth * f.font, pad = kch ? `;padding-right:${(kch * o.charWidth).toFixed(3)}em` : '';
@@ -253,7 +258,24 @@ export function renderPages(song: Song, f: Fit, frame: StageFrame, o: FitOptions
   }
   return pages.map((h, i) =>
     `<div class="ak-page${ck === 1 ? '' : ' ak-ck'}" data-page="${i + 1}" style="width:${u(frame.width)};height:${u(frame.height)};font-size:${u(f.font)}${cw}">${h}` +
-    (f.pages > 1 ? `<div class="ak-pn" style="right:${u(frame.margin)};bottom:${u(frame.margin / 2)}">${i + 1}/${f.pages}</div>` : '') + `</div>`).join('');
+    pageFoot(frame, i, f.pages, ro.foot, u) + pageHoles(frame, i, ro.holes, u) + `</div>`).join('');
+}
+
+/** The page number (and on paper the title from page 2 on), in the outer corner of the page. */
+function pageFoot(frame: StageFrame, i: number, n: number, foot: RenderOpts['foot'], u: (n: number) => string): string {
+  if (foot === false) return '';
+  const label = foot ? (i ? `${esc(foot.title || 'Naamloos')} · ${i + 1}/${n}` : n > 1 ? `1/${n}` : '') : n > 1 ? `${i + 1}/${n}` : '';
+  if (!label) return '';
+  // Inside the bottom margin, on the side away from the binding.
+  const side = !frame.duplex || isFront(frame, i) ? 'right' : 'left';
+  return `<div class="ak-pn" style="${side}:${u(frame.margin)};bottom:${u(Math.max(frame.margin / 2, foot ? 10 : 0))}">${label}</div>`;
+}
+
+/** The binder holes on the punched side of page i (preview only: hidden in print). */
+function pageHoles(frame: StageFrame, i: number, h: RenderOpts['holes'], u: (n: number) => string): string {
+  if (!h) return '';
+  const side = !frame.duplex || isFront(frame, i) ? 'left' : 'right';
+  return `<div class="ak-holes" aria-hidden="true">${h.at.map(y => `<i style="${side}:${u(h.inset - h.r)};top:${u(y - h.r)};width:${u(2 * h.r)};height:${u(2 * h.r)}"></i>`).join('')}</div>`;
 }
 
 /** Shared CSS for rendered pages (screen and print). */
@@ -292,5 +314,7 @@ ${STAFF_CSS}.ak-f{color:#a29a90}
 .ak-at{font:600 .55em/1 Inter,system-ui,sans-serif;color:#6b645c;background:#6b645c14;border-radius:.6em;padding:.15em .45em;vertical-align:.15em}
 .ak-b.ak-now{outline:.18em solid var(--ak-now,#e2462c55);outline-offset:.25em;border-radius:.2em;background:var(--ak-now-bg,#e2462c0d)}
 @media print{.ak-at{display:none}.ak-b.ak-now{outline:0;background:none}}
-.ak-pn{position:absolute;color:#a29a90;font-size:9pt;font-family:Inter,system-ui,sans-serif}
+.ak-pn{position:absolute;color:#a29a90;font-size:9pt;font-family:Inter,system-ui,sans-serif;white-space:nowrap}
+.ak-holes i{position:absolute;border-radius:50%;background:#d8d2ca;box-shadow:inset 0 1px 2px #0003}
+@media print{.ak-holes{display:none}}
 `;
