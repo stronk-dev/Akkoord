@@ -254,8 +254,10 @@ try {
   await B.send('Page.bringToFront');
   await B.size(390, 844);
   await B.go(`/opnames/sessie/${NIGHT}`);
-  check(await B.until(`const bar=document.querySelector('#rnRec .rn-tog'),body=document.getElementById('rnBody'),t=document.getElementById('rnTakes');return bar&&bar.offsetParent&&getComputedStyle(body).display==='none'&&t.getBoundingClientRect().top<844&&bar.getBoundingClientRect().height<70&&bar.getAttribute('aria-expanded')==='false'`),
-    'phone: the recording is one collapsed line above the takes, the takes in view', await B.ev(`return [document.querySelector('#rnRec .rn-tog')?.getBoundingClientRect().height, document.getElementById('rnTakes').getBoundingClientRect().top]`));
+  // U56 #15: collapsed, the recording keeps only its chapter waveform (no transport, no chapter list) above the takes.
+  check(await B.until(`const bar=document.querySelector('#rnRec .rn-tog'),body=document.getElementById('rnBody'),t=document.getElementById('rnTakes'),w=body?.querySelector('.rwave');
+    return bar&&bar.offsetParent&&w&&w.offsetHeight>0&&w.offsetHeight<100&&[...body.children].every(e=>e===w||!e.offsetHeight)&&t.getBoundingClientRect().top>w.getBoundingClientRect().bottom&&bar.getBoundingClientRect().height<70&&bar.getAttribute('aria-expanded')==='false'`),
+    'phone: the recording is one collapsed line plus its waveform, above the takes', await B.ev(`return [document.querySelector('#rnRec .rn-tog')?.getBoundingClientRect().height, document.getElementById('rnTakes').getBoundingClientRect().top]`));
   check(await B.ev(`const t=document.querySelector('#rnRec .rn-tog').textContent;return /2:10/.test(t)&&/2 hoofdstukken/.test(t)&&!!document.querySelector('#rnRec .rn-play').offsetParent`), 'phone: the line has play, the length and the chapter count');
   if (SHOTS) await B.shot(`${SHOTS}/night-390.png`);
   await B.click('#rnRec .rn-tog');

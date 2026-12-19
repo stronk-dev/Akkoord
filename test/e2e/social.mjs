@@ -289,8 +289,11 @@ try {
   // Directory: off by default; Xena's band opts in; Anna asks; Xena accepts.
   await A.go('/scene/bands');
   check(await A.until(`return document.querySelector('#tDir')?.textContent.includes('Nog geen andere bands')`), 'directory: nobody listed by default');
+  // The listing lives on Bandpagina → Gevonden worden; Scene → Bands links there.
   await X.go('/scene/bands');
-  await X.until(`return !!document.querySelector('#tProfile [name=listed]')`);
+  check(await X.until(`return !document.querySelector('#tProfile')&&/\\/band\\/bandpagina#bandgids$/.test(document.getElementById('tDirLink')?.getAttribute('href')||'')`), 'directory: Scene → Bands points to Bandpagina for the listing');
+  await X.click('#tDirLink');
+  await X.until(`return !!document.querySelector('#gevonden #tProfile [name=listed]')`);
   await X.ev(`document.querySelector('#tProfile [name=listed]').checked=true`);
   await X.type('#tProfile [name=city]', 'Zwolle');
   await X.type('#tProfile [name=style]', 'Folk');
@@ -353,10 +356,6 @@ try {
   await A.go(`/overleg/nieuw/${sp}`);
   await A.until(`return !!document.querySelector('#tNew [name=title]')`);
   await formOk(A, 'new space channel');
-  await A.go('/scene/bands');
-  await A.until(`return !!document.querySelector('#tProfile [name=listed]')`);
-  await formOk(A, 'directory listing');
-  await A.shot(`${process.env.SHOTS || '/tmp'}/form-bands-phone.png`).catch(() => {});
   await A.go('/overleg/ruimte/nieuw');
   await A.until(`return !!document.querySelector('#tNewSp [data-a=newspace]')`);
   await A.click('#tNewSp [data-a=newspace]');

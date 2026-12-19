@@ -143,3 +143,35 @@ func TestReminderVotes(t *testing.T) {
 	want(t, b.do("POST", "/api/person-blocks", map[string]any{"member": memberID(t, a)}, nil), 201)
 	reminderCount(t, b, 0)
 }
+
+// Whoever may edit an event may remind for it: a lid, and the invaller who
+// planned it (store.MayManageEvent); still once a day per slot.
+func TestReminderByInvallerWhoPlanned(t *testing.T) {
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(context.Background(), "Band")
+	a, b := joined(t, ts, st, ws, "Anna"), joined(t, ts, st, ws, "Bas")
+	inv := joined(t, ts, st, ws, "Inv")
+	setTierDB(t, st, inv, store.TierInvaller)
+	day := time.Now().AddDate(0, 0, 6).Format(time.DateOnly)
+	theirs := mkEvent(t, a, day, "middag", "repetitie")
+	mine := mkEvent(t, inv, day, "avond", "repetitie")
+	const path = "/api/reminders"
+	want(t, inv.do("POST", path, store.Reminder{Event: theirs.ID, Day: day, Part: "middag"}, nil), 403)
+	var out struct{ Already bool }
+	want(t, inv.do("POST", path, store.Reminder{Event: mine.ID, Day: day, Part: "avond"}, &out), 200)
+	if out.Already {
+		t.Fatal("first reminder discarded")
+	}
+	reminderCount(t, a, 1)
+	reminderCount(t, b, 1)
+	reminderCount(t, inv, 0)
+	// A lid on the same slot the same day: already sent, nobody gets a second.
+	want(t, a.do("POST", path, store.Reminder{Event: mine.ID, Day: day, Part: "avond"}, &out), 200)
+	if !out.Already {
+		t.Fatal("a second sender bypassed the slot's daily limit")
+	}
+	reminderCount(t, b, 1)
+	// The invaller becomes aanhang: the notice no longer stands.
+	setTierDB(t, st, inv, store.TierAanhang)
+	reminderCount(t, b, 0)
+}

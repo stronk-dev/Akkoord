@@ -12,7 +12,7 @@ import { cardMediaHtml } from './media.ts';
 import { takePills, songFacts, type TakeCtx, type SongFacts } from './takepills.ts';
 
 export interface Card {
-  kind: 'song' | 'setlist' | 'event' | 'recording' | 'sessie'; gone?: boolean; unshared?: boolean; id?: number; item?: number; space?: number;
+  kind: 'song' | 'setlist' | 'event' | 'recording' | 'sessie' | 'vraag'; gone?: boolean; unshared?: boolean; id?: number; item?: number; space?: number;
   band?: string; mine?: boolean; view?: string; href?: string; title?: string; artist?: string; key?: string; capo?: number; tempo?: number; status?: string;
   songs?: number; titles?: string[]; event_kind?: string; day?: string; part?: string; start?: string; place?: string; rsvp?: boolean; answer?: string;
   answers?: Record<string, number>; duration?: number; audio?: string; wave?: number[]; chapter?: { id: string; title: string; start: number; end: number }; take?: boolean;
@@ -20,10 +20,11 @@ export interface Card {
   media?: string[]; media_count?: number; night?: string; // a sessie: up to 4 thumbnails of the night's photos (only what the viewer may see)
   subtitle?: string; ctx?: TakeCtx; song_meta?: SongFacts; // a recording: its subtitle, context pills (band cards only) and its song's key facts
   promo?: boolean; // a plein: the band's promo (one a week)
+  contact?: string; period?: string; body?: string; at?: number; until?: number; may_delete?: boolean; // vraag: a visitor's question from the public band page
 }
 
-export const KIND_ICON: Record<Card['kind'], string> = { song: 'note', setlist: 'list', event: 'calendar', recording: 'listen', sessie: 'wave' };
-export const KIND_LABEL: Record<Card['kind'], string> = { song: 'Liedje', setlist: 'Setlijst', event: 'Afspraak', recording: 'Opname', sessie: 'Sessie' };
+export const KIND_ICON: Record<Card['kind'], string> = { song: 'note', setlist: 'list', event: 'calendar', recording: 'listen', sessie: 'wave', vraag: 'chat' };
+export const KIND_LABEL: Record<Card['kind'], string> = { song: 'Liedje', setlist: 'Setlijst', event: 'Afspraak', recording: 'Opname', sessie: 'Sessie', vraag: 'Vraag via de bandpagina' };
 export const EVENT_KIND: Record<string, string> = { repetitie: 'Repetitie', optreden: 'Optreden', anders: 'Afspraak' };
 const STATUS: Record<string, string> = { suggestie: 'Suggestie', uitzoeken: 'Uitzoeken', oefenen: 'Oefenen', klaar: 'Klaar' };
 const ANSWERS: [string, string][] = [['kan', 'Kan'], ['misschien', 'Misschien'], ['niet', 'Kan niet']];
@@ -47,6 +48,7 @@ export function cardFacts(c: Card): string[] {
     case 'setlist': return [`${c.songs ?? 0} ${c.songs === 1 ? 'liedje' : 'liedjes'}`];
     case 'event': return [c.day ? longDay(c.day) : '', c.start || c.part || '', c.place ?? ''].filter(Boolean);
     case 'sessie': return [c.day ? shortDay(c.day) : '', `${c.takes?.length ?? 0} ${c.takes?.length === 1 ? 'take' : 'takes'}`, c.by ? `door ${c.by}` : ''].filter(Boolean);
+    case 'vraag': return [c.period ? `Wanneer: ${c.period}` : '', c.at ? `binnen op ${shortDay(new Date(c.at).toISOString().slice(0, 10))}` : ''].filter(Boolean);
     case 'recording': return [c.take ? 'take' : '', c.day ? shortDay(c.day) : '', c.chapter ? `${clock(c.chapter.start)}–${clock(c.chapter.end)}` : c.duration ? clock(c.duration) : '', songFacts(c.song_meta)].filter(Boolean);
   }
 }
@@ -80,6 +82,14 @@ export function cardHtml(c: Card, conv: { scope: string }): string {
       side = `<button type="button" class="cvplay" data-a="cardplay" aria-label="${esc(`${c.title || 'Opname'} afspelen`)}" data-tip="Afspelen">${icon('play')}</button>`;
       more = `${c.wave?.length ? waveSvg(c.wave) : ''}${c.chapter ? `<span class="small">${icon('marker')} ${esc(c.chapter.title || 'Fragment')}</span>` : ''}${c.comments && c.href ? `<a class="small cvcm-n" href="${esc(c.href)}">${icon('chat')} ${c.comments} ${c.comments === 1 ? 'opmerking' : 'opmerkingen'}</a>` : ''}${c.ctx ? takePills(c.ctx) : ''}`;
       break;
+    case 'vraag': {
+      // A visitor's question: how to reach them (a link to call or write), the question, until when it is kept.
+      const ct = c.contact ?? '', mail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ct), tel = ct.replace(/[^\d+]/g, '');
+      const href = mail ? `mailto:${ct}` : tel.length >= 6 ? `tel:${tel}` : '';
+      more = `<span class="cvcf">${href ? `<a href="${esc(href)}" data-vraag-contact>${esc(ct)}</a>` : esc(ct)}</span>${c.body ? `<span class="cvq" style="display:block;white-space:pre-line;margin:4px 0">${esc(c.body)}</span>` : ''}
+        <span class="small">Bewaard tot ${esc(c.until ? shortDay(new Date(c.until).toISOString().slice(0, 10)) : '')}; alleen jullie band ziet dit.${c.may_delete ? ` <button type="button" class="lnk" data-vraag-del="${c.id}">Nu weghalen</button>` : ''}</span>`;
+      break;
+    }
     case 'sessie':
       side = `<button type="button" class="cvplay" data-a="cardplay" aria-label="Alle takes afspelen" data-tip="Alles afspelen">${icon('play')}</button>`;
       more = `<ol class="cvcl cvtakes">${(c.takes ?? []).map((t, i) => `<li><button type="button" class="lnk" data-a="cardtake" data-k="${i}" aria-label="${esc(t.title)} afspelen">${icon('play')}</button> <a href="/opnames/${t.id}">${esc(t.title || 'Take')}${t.subtitle ? ` <span class="tsub">${esc(t.subtitle)}</span>` : ''}</a> <span class="small">${clock(t.duration)}${t.comments ? ` · ${t.comments} ${t.comments === 1 ? 'opmerking' : 'opmerkingen'}` : ''}</span></li>`).join('')}</ol>${cardMediaHtml(c)}`;
@@ -121,3 +131,14 @@ export async function viewCard(c: Card) {
   if (r.j.kind === 'scat') { showScat(r.j, () => document.getElementById('scatView')?.remove()); return }
   toast(`${r.j.title || 'Setlijst'}: ${(r.j.songs ?? []).map((s: any) => s.title).join(', ') || 'leeg'}`, 9000);
 }
+
+// "Nu weghalen" on a visitor's question (a lid): removed for the whole band; the card says it is gone.
+document.addEventListener('click', async e => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-vraag-del]');
+  if (!b) return;
+  b.disabled = true;
+  const r = await api('DELETE', `/api/band/vragen/${b.dataset.vraagDel}`);
+  if (!r.ok) { b.disabled = false; toast('Weghalen lukte niet.', 4000, 'shake'); return }
+  b.closest('.cvcard')?.replaceWith(Object.assign(document.createElement('div'), { innerHTML: cardHtml({ kind: 'vraag', gone: true }, { scope: 'band' }) }).firstElementChild!);
+  toast('De vraag is weggehaald.', 3000);
+});

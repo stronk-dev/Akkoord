@@ -71,6 +71,7 @@ type Practice struct {
 	Work   []WorkItem      `json:"work"` // open items in the member's order, then done ones, latest first
 	Drills []PracticeEntry `json:"drills"`
 	Gig    *Gig            `json:"gig"`
+	Gigs   []Gig           `json:"gigs"` // the next few performances with a setlist (the readiness rings); Gigs[0] is Gig
 }
 
 // PracticeSong reports whether a song belongs to the band and is not deleted.
@@ -234,7 +235,10 @@ func (s *Store) Practice(ctx context.Context, m Member, today string, since int6
 	}
 	p.Drills = append(p.Drills, other...)
 	sort.SliceStable(p.Drills, func(i, j int) bool { return p.Drills[i].At < p.Drills[j].At })
-	p.Gig, err = s.NextGig(ctx, m.Workspace.ID, today)
+	p.Gigs, err = s.UpcomingGigs(ctx, m.Workspace.ID, today, 3)
+	if len(p.Gigs) > 0 {
+		p.Gig = &p.Gigs[0]
+	}
 	return p, err
 }
 
@@ -261,33 +265,47 @@ func (s localCells) otherDrills(ctx context.Context, acct, exclude, since int64)
 // NextGig is the nearest performance (optreden) from today on that has a
 // setlist, with the setlist's songs in order; nil when there is none.
 func (s *Store) NextGig(ctx context.Context, ws int64, today string) (*Gig, error) {
-	var g Gig
-	var start sql.NullString
-	var body string
-	err := s.DB.QueryRowContext(ctx, `SELECT e.day, e.start, e.place, l.id, l.name, l.body_json FROM events e JOIN setlists l ON l.id = e.setlist_id
-		WHERE e.workspace_id = ? AND l.workspace_id = ? AND e.kind = 'optreden' AND e.day >= ?
-		ORDER BY e.day, e.part = 'avond', coalesce(e.start, ''), e.id LIMIT 1`, ws, ws, today).
-		Scan(&g.Day, &start, &g.Place, &g.Setlist, &g.Name, &body)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
+	gs, err := s.UpcomingGigs(ctx, ws, today, 1)
+	if err != nil || len(gs) == 0 {
+		return nil, err
 	}
+	return &gs[0], nil
+}
+
+// UpcomingGigs: the next n performances (optreden) from today on that have a
+// setlist, nearest first, each with the setlist's songs in order.
+func (s *Store) UpcomingGigs(ctx context.Context, ws int64, today string, n int) ([]Gig, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT e.day, e.start, e.place, l.id, l.name, l.body_json FROM events e JOIN setlists l ON l.id = e.setlist_id
+		WHERE e.workspace_id = ? AND l.workspace_id = ? AND e.kind = 'optreden' AND e.day >= ?
+		ORDER BY e.day, e.part = 'avond', coalesce(e.start, ''), e.id LIMIT ?`, ws, ws, today, n)
 	if err != nil {
 		return nil, err
 	}
-	g.Start = start.String
-	var b struct {
-		Items []struct {
-			Song int64 `json:"song"`
-		} `json:"items"`
-	}
-	json.Unmarshal([]byte(body), &b)
-	g.Songs = []int64{}
-	for _, it := range b.Items {
-		if it.Song > 0 {
-			g.Songs = append(g.Songs, it.Song)
+	defer rows.Close()
+	gigs := []Gig{}
+	for rows.Next() {
+		var g Gig
+		var start sql.NullString
+		var body string
+		if err := rows.Scan(&g.Day, &start, &g.Place, &g.Setlist, &g.Name, &body); err != nil {
+			return nil, err
 		}
+		g.Start = start.String
+		var b struct {
+			Items []struct {
+				Song int64 `json:"song"`
+			} `json:"items"`
+		}
+		json.Unmarshal([]byte(body), &b)
+		g.Songs = []int64{}
+		for _, it := range b.Items {
+			if it.Song > 0 {
+				g.Songs = append(g.Songs, it.Song)
+			}
+		}
+		gigs = append(gigs, g)
 	}
-	return &g, nil
+	return gigs, rows.Err()
 }
 
 func addWork(ctx context.Context, tx *sql.Tx, m Member, src WorkSource, note string, onlyNew bool, id *int64, created *bool) error {

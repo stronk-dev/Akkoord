@@ -38,9 +38,10 @@ try {
       rnSession.textContent.includes('Studio Noord')`), 'same session has plan, set, agenda and discussion at '+width);
     await shot(a, width, 'plan', '#rNight');
 
+    check(await a.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&/Nog geen foto/.test(c.textContent)&&/Gespeeld nog niet ingevuld/.test(c.textContent)`), 'the past plan says what is left (Afronden checklist) at '+width);
     await a.click('#rnSession a[href$="?deel=gespeeld"]');
     check(await a.until(`return !!document.querySelector('#rnSession [data-wbw="${id}"] [data-w=new]')&&
-      !!document.querySelector('#rnSession [data-a=played][data-id="${id}"]')`), 'Afronden opens costs and log together');
+      !!document.querySelector('#rnSession [data-a=played][data-id="${id}"]')&&!!document.querySelector('#rnCheck:not([hidden]) a[href$="?deel=gespeeld"]')`), 'Afronden opens the checklist, costs and log together');
     await a.click('#rnSession [data-w=new]');
     await a.type('#rnSession [name=description]', 'Zaalhuur');
     await a.type('#rnSession [name=amount]', '36');
@@ -60,6 +61,9 @@ try {
       document.querySelector('#rnSession .wbwx')?.textContent.includes('Zaalhuur')&&
       document.querySelectorAll('#rnSession .wbwx').length===1`), 'both edits survive a direct link to costs');
     await shot(a, width, 'played', '#rnSession .rnLog');
+    check(await a.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&/Gespeeld · 1 liedje/.test(c.textContent)&&/Kosten · open saldo/.test(c.textContent)&&/1 van 3 klaar/.test(c.textContent)`),
+      'the checklist follows: Gespeeld done, costs still open, at '+width, await a.ev(`return document.getElementById('rnCheck')?.textContent`));
+    await shot(a, width, 'checklist', '#rnCheck');
     await a.go('/ik/wiebetaaldwat');
     const back=`#wbwList a[href="/repetitie/${id}?deel=kosten"]`;
     check(await a.until(`return !!document.querySelector('${back}')`),'own expense links to session costs');
@@ -102,11 +106,12 @@ try {
   const plan=await api(a,'/api/planner/events',{day:rehearsal,part:'middag',kind:'repetitie',state:'bevestigd',start:'15:00',place:'De Schuur'});
   const target='n'+rehearsal+'_middag_'+plan.id;
   const seed=sql=>execFileSync('sqlite3',[db,'.timeout 3000',sql]);
-  seed(`INSERT INTO recordings(workspace_id,day,part,uploaded_by,name,size,received,state,visibility,chapters_json)
-    SELECT workspace_id,'${rehearsal}','middag',id,'Bandronde',64,64,'published','band','[{"id":"t","title":"Zomerregen"}]' FROM members WHERE id=${me.id}`);
+  const peaks=JSON.stringify(Array.from({length:400},(_,i)=>i%2?Math.round(30+60*Math.abs(Math.sin(i/9))):-Math.round(30+60*Math.abs(Math.sin(i/9)))));
+  seed(`INSERT INTO recordings(workspace_id,day,part,uploaded_by,name,size,received,state,visibility,duration,peaks_json,chapters_json)
+    SELECT workspace_id,'${rehearsal}','middag',id,'Bandronde',64,64,'published','band',60,'${peaks}','[{"id":"t","title":"Zomerregen","start":0,"end":60}]' FROM members WHERE id=${me.id}`);
   await a.go('/sessies');
   check(await a.until(`const rows=[...document.querySelectorAll('.snPast .snLine')].filter(e=>e.href.includes('n${rehearsal}_'));
-    return rows.length===1 && rows[0].textContent.includes('1 liedje gespeeld · 1 opname')`),'one rehearsal with played count and matching audio');
+    return rows.length===1 && rows[0].textContent.includes('1 liedje gespeeld · 1 opname')&&rows[0].querySelector('svg.snWave rect')&&rows[0].querySelector('.snChip')?.textContent==='Zomerregen'`),'one rehearsal with played count, matching audio, its waveform and its song');
   await a.click(`.snPast a[href*="${target}"]`);
   await a.until("return !!document.querySelector('#rnSession [data-discuss]')");
   await a.click('#rnSession a[href$="?deel=opnames"]');
@@ -123,5 +128,19 @@ try {
   }
   await a.click(`#rnSession .sessionActions a[href*="${raw}"]`);
   check(await a.until("return rnRec.textContent.includes('Bandronde')"),'switch groups without changing membership');
+  await a.size(390,844);
+  // U56 #15: on a phone the collapsed recording still shows its chapter waveform; the bar opens the rest.
+  await a.go('/opnames/sessie/'+raw);
+  check(await a.until(`const n=document.querySelector('.rnight'),c=document.querySelector('#rnBody .rwave canvas'),t=document.querySelector('#rnBody .rtrans');
+    return n&&!n.classList.contains('rec-open')&&c&&c.offsetHeight>60&&t&&!t.offsetHeight&&document.querySelector('#rnCheck:not([hidden])')`), 'phone: chapter waveform and Afronden checklist without opening the recording');
+  await shot(a,390,'phone-wave','#rnRec');
+  await a.size(1440,900);
+  await a.go('/sessies');
+  await a.until(`return document.querySelector('.snPast svg.snWave')`);
+  if (process.env.E2E_SHOTS) await a.shot(process.env.E2E_SHOTS+'/sessions-timeline-1440.png');
+  await a.size(390,844);
+  await sleep(200);
+  if (process.env.E2E_SHOTS) await a.shot(process.env.E2E_SHOTS+'/sessions-timeline-390.png');
+  await a.size(1440,900);
   finish();
 } catch (e) { finish(e) }

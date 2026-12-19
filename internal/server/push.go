@@ -200,6 +200,10 @@ func alertOf(n store.BandNotice) *Alert {
 			a.Body += " voor het optreden van " + nlDay(n.Day)
 		}
 		a.Kind, a.Path = "requests", "/oefenen"
+	case "vraag":
+		// A visitor's question from the public band page (bandquestions.go):
+		// only that one came in, never the visitor's name or text.
+		a.Kind, a.Body, a.Path = "requests", "Een vraag via jullie bandpagina", conv
 	case "opheffen":
 		// Band opheffen (bandclose.go): only that it was proposed; the title
 		// is the band. Gone once this lid answered or the proposal ended.

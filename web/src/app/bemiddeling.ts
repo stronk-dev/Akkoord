@@ -43,6 +43,14 @@ const CSS = `
 .medcompose .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .medcompose input{min-height:36px;font-size:15px}
 .medcompose input.t{width:90px}.medcompose input.f{width:100px}.medcompose input.n{flex:1;min-width:120px}
+.medslots{display:grid;gap:6px}.medslotsum{margin:0}
+.medslots ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr));gap:8px}
+.medslot{display:grid;gap:2px;align-content:start;padding:8px 10px;border:1px dashed var(--line);border-radius:10px;min-width:0}
+.medslot b{overflow-wrap:anywhere;display:flex;gap:4px;align-items:center}.medslot b .ic{flex:none;width:15px;height:15px}
+.medslot.fill{border-style:solid;background:var(--bg)}
+.medslot.maybe{border-style:dashed;border-color:var(--mut)}
+.medslotl{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.medslotopen{color:var(--mut);font-weight:600}
 .medfacts{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:14px}
 .medfacts dt{color:var(--mut)}.medfacts dd{margin:0}
 @media(max-width:900px){.medwrap{grid-template-columns:1fr;padding:8px}.medcols{grid-template-columns:1fr}}
@@ -54,6 +62,62 @@ const STATE: Record<string, string> = { nieuw: 'Nieuw', gebeld: 'Gebeld', voorst
 let regions: Record<string, string> = {};
 let current = 0, live = false;
 const sel = new Set<number>();
+
+// What the evening still needs, as places to fill: one per band asked for,
+// then a place, sound, someone for the sound and a stage. A place is filled
+// by the organiser (already there), a band (a card line, chosen, or
+// Interesse while nothing is chosen) or a production line on the card.
+interface Slot { key: string; label: string; by?: string; who?: 'band' | 'organisator' | 'productie'; tentative?: boolean; note?: string }
+const PROD: [string, string, RegExp][] = [
+  ['techniek', 'Techniek', /techn|geluidsman|geluidsvrouw|mixer|licht/i],
+  ['geluid', 'Geluid', /\bpa\b|geluid|speaker|versterk/i],
+  ['podium', 'Podium', /podium|stage/i],
+];
+function slotsOf(q: Req, asks: Ask[], card?: EveningCard): Slot[] {
+  const bands: Slot[] = [];
+  const lines = (card?.lines ?? []).filter(l => !l.cancelled_at);
+  const onCard = lines.filter(l => l.party === 'band');
+  for (const l of onCard) bands.push({ key: 'band', label: 'Band', by: l.label, who: 'band', note: l.confirmed_at ? 'bevestigd' : 'wacht op bevestiging' });
+  for (const a of asks.filter(a => a.role === 'gekozen' && !onCard.some(l => l.band === a.band))) bands.push({ key: 'band', label: 'Band', by: a.name, who: 'band', note: 'in het voorstel' });
+  const keen = asks.filter(a => a.answer === 'interesse' && a.role !== 'gekozen' && a.role !== 'reserve' && !onCard.some(l => l.band === a.band));
+  const waiting = asks.filter(a => !a.answer && !a.role).length;
+  const want = Math.max(q.bands, 1);
+  while (bands.length < want) {
+    const k = keen.shift();
+    bands.push(k ? { key: 'band', label: 'Band', by: k.name, who: 'band', tentative: true, note: 'heeft interesse' }
+      : { key: 'band', label: 'Band', note: waiting ? `${waiting} gevraagd` : undefined });
+  }
+  bands.forEach((b, i) => { if (want > 1) b.label = `Band ${i + 1}` });
+  const prod = lines.filter(l => l.party === 'productie');
+  const used = new Set<number>();
+  const fromProd = (key: string) => {
+    const re = PROD.find(p => p[0] === key)![2];
+    const l = prod.find(x => !used.has(x.id) && re.test(x.label));
+    if (l) used.add(l.id);
+    return l;
+  };
+  const other = (key: string, label: string, present: string, org: string): Slot => {
+    if (q.present.includes(present)) return { key, label, by: org, who: 'organisator' };
+    const l = fromProd(key);
+    return l ? { key, label, by: l.label, who: 'productie', note: l.confirmed_at ? 'bevestigd' : 'wacht op bevestiging' } : { key, label };
+  };
+  // Techniek first: "Geluidsman" is a person for the sound, not the PA.
+  const tech = other('techniek', 'Techniek', 'technicus', 'Organisator regelt het');
+  return [...bands,
+    q.has_place ? { key: 'plek', label: 'Plek', by: q.place || 'Eigen plek van de organisator', who: 'organisator' } : { key: 'plek', label: 'Plek' },
+    other('geluid', 'Geluid', 'pa', 'Organisator heeft een PA'), tech, other('podium', 'Podium', 'podium', 'Organisator heeft een podium')];
+}
+
+function slotsHtml(slots: Slot[]): string {
+  const open = slots.filter(s => !s.by || s.tentative).length;
+  const by: Record<string, string> = { band: 'band', organisator: 'organisator', productie: 'productie' };
+  return `<div class="medslots" id="medSlots" aria-label="Plekken van de avond">
+    <p class="small medslotsum">${open ? `Nog ${open} van ${slots.length} plekken open` : `Alle ${slots.length} plekken gevuld`}</p>
+    <ul>${slots.map(s => `<li class="medslot${s.by && !s.tentative ? ' fill' : s.tentative ? ' maybe' : ''}" data-slot-key="${s.key}">
+      <span class="medslotl">${esc(s.label)}</span>
+      ${s.by ? `<b>${s.tentative ? '' : icon('check') + ' '}${esc(s.by)}</b>` : '<b class="medslotopen">Nog open</b>'}
+      <span class="small">${[s.who ? by[s.who] : '', s.note ?? ''].filter(Boolean).map(esc).join(' · ')}</span></li>`).join('')}</ul></div>`;
+}
 
 const stateOf = (r: Req) => r.cancelled_at ? 'Afgezegd' : r.replace_needed ? 'Vervanging nodig' : r.state === 'gebeld' && r.asked ? 'Vragen uit' : r.state === 'afspraken' ? `Afspraken ${r.confirmed}/${r.lines}` : STATE[r.state] ?? r.state;
 
@@ -143,7 +207,8 @@ async function detail() {
         <button class="sm" id="medCancel">Avond afzeggen (na overleg)</button></div>`}
       ${q.answer === 'anders' && q.answer_note ? `<p><b>De organisator wil iets anders:</b> “${esc(q.answer_note)}”</p>` : ''}</section>` : '';
   box.innerHTML = `<section><h2>${esc(KIND[q.kind] ?? q.kind)} · ${esc(eveningDay(q.day))} · ${esc(q.town)}</h2>
-      <div class="medchips" aria-label="Ontbreekt">${q.missing.map(m => `<span class="miss">${esc(m)}</span>`).join('')}<span>${esc(stateOf(q))}</span>${c ? `<span>${esc(cardState(c))}</span>` : ''}</div>
+      <div class="medchips"><span>${esc(stateOf(q))}</span>${c ? `<span>${esc(cardState(c))}</span>` : ''}</div>
+      ${closed ? '' : slotsHtml(slotsOf(q, asks, c))}
       <dl class="medfacts">${facts.map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join('')}</dl>
       ${closed ? '' : `<div style="display:grid;gap:6px"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="medCalled"${q.called ? ' checked disabled' : ''}> <b>Gebeld</b> ${q.called ? `<span class="small">door ${esc(q.mediator ?? '')}, ${esc(new Date(q.called * 1000).toLocaleDateString('nl-NL'))}</span>` : '<span class="small">Pas na een gesprek kun je bands vragen.</span>'}</label>
         <input id="medCallNote" maxlength="600" placeholder="Notitie bij het gesprek (alleen voor bemiddelaars)" value="${esc(q.call_note ?? '')}" style="min-height:40px">

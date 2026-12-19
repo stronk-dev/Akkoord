@@ -93,6 +93,11 @@ try {
   check(await A.ev(`return document.querySelector('#gGrid .gb svg')?.getAttribute('viewBox')?.startsWith('0 0 148 ')`), 'guitar: library back to 6 strings');
 
   await A.go('/band/leden');
+  // Leden: Uitnodigen is the first row, above the members, with the tier as a chip; picking one says what it grants.
+  check(await A.until(`const u=document.getElementById('uitnodigen'),l=document.querySelector('#bLeden .members');return u&&l&&!u.hidden&&u.offsetHeight>0&&u.compareDocumentPosition(l)&Node.DOCUMENT_POSITION_FOLLOWING&&!!u.querySelector('.lninvrow [data-b=inv]')`), 'leden: Uitnodigen is the first row, the link one tap away');
+  await A.ev(`document.querySelector('input[name=invTier][value=aanhang]').click()`);
+  check(await A.until(`return document.querySelector('#invTier label.on input')?.value==='aanhang'&&document.getElementById('invHint').textContent.includes('Nooit teksten')`), 'leden: the tier chip says what aanhang gets');
+  await A.ev(`document.querySelector('input[name=invTier][value=lid]').click()`);
   await A.click('[data-b=inv]');
   const invite = await A.until(`return document.querySelector('#bMsg .plate')?.textContent`);
   check(/^testband\/[a-z]+-\d\d-[a-z]+-\d\d$/.test(invite), 'invite: readable band code');
@@ -174,12 +179,12 @@ try {
   check(await B.until(`return ${rel}==='/band/bandpagina'&&document.querySelector('#bTabs a.on')?.dataset.tab==='bandpagina'&&!document.getElementById('bPageBox').hidden`), 'bandpagina: the old /band#bPageBox opens the Bandpagina tab');
   await B.go('/band/bandpagina'); // a fresh visit, not scrolled to an anchor
   const bp = await B.until(`const s=document.getElementById('bpState');if(!s||s.hidden||!document.getElementById('opdebandpagina'))return null;
-    const order=['bpState','kanaal','uitgaven','overdeband','bPageBox','gevonden'].map(id=>document.getElementById(id));
+    const order=['bpState','kanaal','uitgaven','bPageBox','gevonden'].map(id=>document.getElementById(id));
     const k=document.getElementById('kanaal'),post=k?.querySelector('#bPost'),kr=k?.getBoundingClientRect();
-    return {state:s.textContent.trim(),edit:!!document.querySelector('#overdeband [data-b=edit]'),
+    return {state:s.textContent.trim(),edit:!!document.querySelector('#bPageBox #overdeband [data-bp=edit][data-blk=hero]'),
       post:post?.textContent.trim()==='Bericht plaatsen'&&post.getAttribute('href').includes('/scene/bands/')&&post.getAttribute('href').endsWith('#knCompose'),kanaalTop:kr&&kr.top<innerHeight,order:order.every((e,i)=>!i||order[i-1].compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING),
       gids:!!document.querySelector('#gevonden #bGids'),fits:${fitsNow}}`, 8000);
-  check(bp && /Alleen voor ingelogde bands/.test(bp.state) && bp.edit && bp.post && bp.kanaalTop && bp.order && bp.gids && bp.fits, 'bandpagina (390): state line, Kanaal with Bericht plaatsen above the fold, Uitgaven, Over de band, Op de bandpagina, Gevonden worden, fitting', bp);
+  check(bp && /Alleen voor ingelogde bands/.test(bp.state) && bp.edit && bp.post && bp.kanaalTop && bp.order && bp.gids && bp.fits, 'bandpagina (390): state line, Kanaal with Bericht plaatsen above the fold, Uitgaven, the page edited in place with a pencil on its hero, Gevonden worden, fitting', bp);
   // Bericht plaatsen leads to the band's own channel with the composer ready.
   await B.click('#bPost');
   check(await B.until(`return /^\\/scene\\/bands\\/\\d+$/.test(${rel})&&document.activeElement?.closest('#knCompose')!=null`, 8000), 'bandpagina: Bericht plaatsen opens the channel with the composer focused');
@@ -188,12 +193,12 @@ try {
   if (process.env.E2E_SHOTS) await B.shot(`${process.env.E2E_SHOTS}/bandpagina-390.png`);
   await B.go('/band/leden');
   const ln = await B.until(`const g=id=>document.getElementById(id);if(!g('ledenlijst')||!g('activeLinks'))return null;
-    const order=['ledenlijst','uitnodigen','afspraken','leerlijst'].map(g);
+    const order=['ledenlijst','uitnodigen','links','afspraken','leerlijst'].map(g);
     return {wacht:getComputedStyle(g('wacht')).display,chip:getComputedStyle(document.querySelector('.lnjump a[href$="#wacht"]')).display,chips:[...document.querySelectorAll('.lnjump a')].filter(a=>a.offsetParent).map(a=>a.textContent.trim()),
-      order:order.every((e,i)=>!i||order[i-1].compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING),links:!!g('uitnodigen').contains(g('activeLinks')),
+      order:order.every((e,i)=>!i||order[i-1].compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING),links:!!g('links').contains(g('activeLinks'))&&g('ledenlijst').contains(g('uitnodigen'))&&g('uitnodigen').compareDocumentPosition(document.querySelector('#ledenlijst .members'))&Node.DOCUMENT_POSITION_FOLLOWING,
       toegang:g('lnToegang')?.textContent.includes('Wie uitnodigt, beslist')&&g('lnToegang').querySelector('a')?.getAttribute('href').endsWith('/band/instellingen#toegang'),fits:${fitsNow}}`, 8000);
-  check(ln && ln.wacht === 'none' && ln.chip === 'none' && ln.chips.join() === 'Leden,Uitnodigen en zoeken,Afspraken,Leerlijst' && ln.order && ln.links && ln.toegang && ln.fits,
-    'leden (390): nothing waits so no Wacht op jullie; chips to Leden, Uitnodigen en zoeken, Afspraken, Leerlijst; active links under Uitnodigen; a Toegang line', ln);
+  check(ln && ln.wacht === 'none' && ln.chip === 'none' && ln.chips.join() === 'Leden,Links en zoeken,Afspraken,Leerlijst' && ln.order && ln.links && ln.toegang && ln.fits,
+    'leden (390): nothing waits so no Wacht op jullie; chips to Leden, Links en zoeken, Afspraken, Leerlijst; Uitnodigen above the members, active links under Links en zoeken; a Toegang line', ln);
   await B.go('/band/instellingen');
   const set = await B.until(`const j=[...document.querySelectorAll('#bJump a')];if(!j.length)return null;return {jump:j.filter(a=>a.offsetParent).map(a=>a.dataset.jump).join(),groups:[...document.querySelectorAll('#bGroups .sgroup')].filter(g=>g.offsetParent).length,fits:${fitsNow}}`);
   check(set && set.jump === 'band,toegang,plan,gegevens,ingrijpend' && set.groups === 0 && set.fits, 'instellingen (390): a list of five groups, Ingrijpend last', set);
@@ -449,20 +454,21 @@ try {
   await A.send('Page.bringToFront');
   await A.click('[data-set=lefty][data-v="false"]');
 
-  // Band profile: bio and logo (any member) under Bandpagina → Over de band, band name under Instellingen → Band; B sees it.
+  // Band profile: bio and logo (a lid) in the band page's hero (the pencil), band name under Instellingen → Band; B sees it.
   await A.go('/band/bandpagina');
-  await A.click('[data-b=edit]');
+  await A.click('#overdeband [data-bp=edit][data-blk=hero]');
+  await A.until(`return document.getElementById('bBio')`);
   await A.ev(`document.getElementById('bBio').value='Wij spelen op vrijdag.\\nVooral eigen werk.'`);
   await A.ev(`const c=document.createElement('canvas');c.width=500;c.height=300;const g=c.getContext('2d');g.fillStyle='#1f45c7';g.fillRect(0,0,500,300);
     const b=await new Promise(r=>c.toBlob(r,'image/png'));const dt=new DataTransfer();dt.items.add(new File([b],'logo.png',{type:'image/png'}));
     const i=document.getElementById('bLogoFile');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await A.until(`const i=document.querySelector('.bhead img.blogo');return i&&i.complete&&i.naturalWidth===256`), 'band profile: logo uploaded (256 px)');
   // Foto maken for the band logo: the back camera on a phone, the webcam window here.
-  check(await A.ev(`const b=document.querySelector('#bEdit [data-b=takelogo]'),i=document.getElementById('bLogoCam');return b?.textContent.trim()==='Foto maken'&&i?.getAttribute('capture')==='environment'&&i.accept==='image/*'`), 'camera: Foto maken for the band logo, with a back-camera capture input');
+  check(await A.ev(`const b=document.querySelector('#bEdit [data-bp=takelogo]'),i=document.getElementById('bLogoCam');return b?.textContent.trim()==='Foto maken'&&i?.getAttribute('capture')==='environment'&&i.accept==='image/*'`), 'camera: Foto maken for the band logo, with a back-camera capture input');
   await shots(A, 'camera-bandlogo');
   const logo0 = await A.ev(`return (await (await fetch('/api/band')).json()).logo`);
-  await A.click('#bEdit [data-b=takelogo]');
-  check(await A.until(CAM_OPEN, 10000) && await A.ev(`return document.querySelector('#camDlg h2').textContent.includes('Bandfoto maken')&&!document.querySelector('#camDlg .camv').classList.contains('mirror')`), 'camera: the band photo window (not mirrored)');
+  await A.click('#bEdit [data-bp=takelogo]');
+  check(await A.until(CAM_OPEN, 10000) && await A.ev(`return document.querySelector('#camDlg h2').textContent.includes('Logo maken')&&!document.querySelector('#camDlg .camv').classList.contains('mirror')`), 'camera: the band photo window (not mirrored)');
   await A.click('#camDlg [data-c=snap]');
   await A.until(CAM_SHOT);
   await A.click('#camDlg [data-c=use]');

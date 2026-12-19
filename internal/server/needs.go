@@ -30,6 +30,7 @@ func (s *server) needsRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/needs/brings", s.auth(s.getBrings))
 	mux.Handle("PUT /api/needs/brings", s.auth(s.putBrings))
 	mux.Handle("GET /api/needs/tasks", s.auth(s.needsTasks))
+	mux.Handle("GET /api/needs/upcoming", s.auth(s.needsUpcoming))
 	mux.Handle("PUT /api/rooms/{id}/gear", s.auth(s.putRoomGear))
 }
 
@@ -112,6 +113,11 @@ func (s *server) putBrings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := s.st.SetBrings(r.Context(), member(r), q.Role, q.Kinds)
+	needsOut(w, v, err)
+}
+
+func (s *server) needsUpcoming(w http.ResponseWriter, r *http.Request) {
+	v, err := s.st.NeedsUpcoming(r.Context(), member(r))
 	needsOut(w, v, err)
 }
 

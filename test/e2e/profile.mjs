@@ -50,34 +50,60 @@ try {
   const take = await A.until(`const l=await (await fetch('/api/recordings')).json();return l.find(r=>r.take&&r.state!=='uploading')`, 30000);
   check(take?.id > 0, 'the take exists', take);
 
-  // ----- Band → Bandpagina: bio, region, genres, links -----
+  // ----- Band → Bandpagina, edited in the page itself: a pencil per block (band leader, 19 Dec) -----
   await A.go('/band/bandpagina');
-  await A.until(`return document.querySelector('[data-b=edit]')`);
-  await A.click('[data-b=edit]');
+  check(await A.until(`return document.querySelector('#bpEditor .bpview #overdeband [data-bp=edit][data-blk=hero]')&&!document.getElementById('bpForm')`, 8000), 'Band → Bandpagina shows the page with a pencil on its hero, not a form');
+  if (SHOTS) for (const w of [390, 1440]) { await A.size(w, w === 390 ? 844 : 1000); await sleep(150); await A.shot(`${SHOTS}/bp-editor-empty-${w}.png`) }
+  await A.size(1280, 900);
+  await A.click('#overdeband [data-bp=edit][data-blk=hero]');
   await A.until(`return document.getElementById('bBio')`);
   await A.type('#bBio', 'Wij spelen folk uit de polder.');
+  await A.ev(`const f=document.getElementById('bEdit');f.region.value='utrecht';f.genres.value='folk, americana'`);
+  // A group photo next to the logo: picked in the hero, shown at once.
+  await A.ev(`const c=document.createElement('canvas');c.width=800;c.height=500;const g=c.getContext('2d');g.fillStyle='#c4572b';g.fillRect(0,0,800,500);g.fillStyle='#1f3b37';g.fillRect(120,120,560,260);
+    const b=await new Promise(r=>c.toBlob(r,'image/jpeg'));const dt=new DataTransfer();dt.items.add(new File([b],'groep.jpg',{type:'image/jpeg'}));
+    const i=document.getElementById('bPhotoFile');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await A.until(`const i=document.getElementById('bpPhotoImg');return i&&i.complete&&i.naturalWidth===800&&document.getElementById('bBio')?.value.includes('polder')`, 8000), 'the band photo shows in the hero (not cropped), the bio being typed stays');
   await A.ev(`document.querySelector('#bEdit .pri').click()`);
-  check(await A.until(`return document.querySelector('#bHeadBox .bbio')?.textContent.includes('folk uit de polder')`), 'the bio is saved');
-  check(await A.until(`return document.querySelector('#bpForm select[name=region]')`, 8000), 'Band → Bandpagina has the band page form');
-  await A.ev(`const f=document.getElementById('bpForm');f.region.value='utrecht';f.genres.value='folk, americana';f.spotify.value='https://open.spotify.com/artist/abc';f.website.value='https://profielband.example/';f.querySelector('.pri').click()`);
-  check(await A.until(`return /Utrecht e\\.o\\. · folk, americana/.test(document.getElementById('bFacts')?.textContent)&&document.querySelector('#bFacts a[href^="https://open.spotify.com"]')`), 'the header shows region, genres and the Spotify link');
-  await A.ev(`const f=document.getElementById('bpForm');f.instagram.value='https://evil.example/x';f.querySelector('.pri').click()`);
+  check(await A.until(`return document.querySelector('#bHeadBox .bbio')?.textContent.includes('folk uit de polder')&&!document.getElementById('bEdit')&&document.getElementById('bpBio')?.textContent.includes('polder')`), 'the hero saves bio, region and genres in one go');
+  check(await A.until(`return /Utrecht e\\.o\\. · folk, americana/.test(document.getElementById('bFacts')?.textContent)&&[...document.querySelectorAll('#bpChips span')].map(x=>x.textContent).join('|')==='Utrecht e.o.|folk|americana'`), 'the header and the hero show region and genres');
+  // Links: the pencil opens the fields in the block; "+ Instagram" opens them at that field.
+  await A.click('#bpLinksBlk [data-bp=edit]');
+  await A.until(`return document.getElementById('bpLinks')`);
+  await A.ev(`const f=document.getElementById('bpLinks');f.spotify.value='https://open.spotify.com/artist/abc';f.website.value='https://profielband.example/';f.querySelector('.pri').click()`);
+  check(await A.until(`return document.querySelector('#bFacts a[href^="https://open.spotify.com"]')&&document.querySelector('#bpLinkPills a[data-kind=spotify]')&&!document.getElementById('bpLinks')`), 'the links are saved and show as pills in the block');
+  await A.click('#bpLinksBlk [data-focus=instagram]');
+  check(await A.until(`return document.activeElement?.name==='instagram'`), '"+ Instagram" opens the link fields at Instagram');
+  await A.ev(`const f=document.getElementById('bpLinks');f.instagram.value='https://evil.example/x';f.querySelector('.pri').click()`);
   check(await A.until(`return /instagram-link klopt niet/.test(document.getElementById('toast')?.textContent)`), 'an Instagram link elsewhere is refused');
-  await A.ev(`document.getElementById('bpForm').instagram.value=''`);
+  await A.ev(`document.getElementById('bpLinks').instagram.value=''`);
 
-  // A confirmed gig: Openbaar.
-  check(await A.until(`return document.querySelector('#bpGigs [data-gig="${gig.j.id}"]')`), 'the confirmed gig is listed');
-  await A.ev(`document.querySelector('#bpGigs [data-gig="${gig.j.id}"] [data-bp=gpub]').click()`);
+  // A confirmed gig: per gig Niet erop / Alleen bands / Openbaar.
+  check(await A.until(`return document.querySelector('#bpGigs [data-gig="${gig.j.id}"] [data-bp=gstate][data-v=off].on')`), 'the confirmed gig is listed, not on the page yet');
+  await A.click(`#bpGigs [data-gig="${gig.j.id}"] [data-bp=gstate][data-v=public]`);
   check(await A.until(`const d=await (await fetch('/api/band/page')).json();return d.gigs.find(g=>g.event===${gig.j.id})?.public`), 'the gig is public');
 
   // The public page on.
   await A.until(`return document.getElementById('bpOn')`);
-  await A.type('#bpForm input[name=instagram]', 'https://instagram.com/voorbeeld');
+  await A.type('#bpLinks input[name=instagram]', 'https://instagram.com/voorbeeld');
   await A.click('#bpOn');
   const url = await A.until(`return document.querySelector('#bpUrl a')?.getAttribute('href')`);
   check(/^\/p\/[a-z0-9-]+$/.test(url ?? ''), 'switched on: the page has its address', url);
 
-  check(await A.ev(`return document.querySelector('#bpForm [name=instagram]').value==='https://instagram.com/voorbeeld'&&!!document.querySelector('#bpUrl [data-bp=copy]')`), 'publishing keeps unsaved links separate and offers a copy action');
+  check(await A.ev(`return document.querySelector('#bpLinks [name=instagram]')?.value==='https://instagram.com/voorbeeld'&&!!document.querySelector('#bpUrl [data-bp=copy]')`), 'publishing keeps unsaved links separate and offers a copy action');
+  await A.click('#bpLinks [data-bp=noedit]');
+  // A second confirmed gig, not public: "1 optreden niet openbaar · Alle bevestigde tonen".
+  const gig2 = await A.ev(req('POST', '/api/planner/events', { day: '2099-04-03', part: 'avond', kind: 'optreden', start: '20:30', place: 'Podium Oost' }));
+  await A.go('/band/bandpagina');
+  check(await A.until(`return /1 optreden niet openbaar/.test(document.getElementById('bpGigsHidden')?.textContent)&&document.querySelector('[data-bp=view][data-v=public].on')`, 8000), 'the editor says how many gigs are not public, looking as a visitor');
+  check(await A.ev(`return getComputedStyle(document.querySelector('#bpGigs [data-gig="${gig2.j.id}"]')).opacity<1&&getComputedStyle(document.querySelector('#bpGigs [data-gig="${gig.j.id}"]')).opacity==='1'`), 'as a visitor, the hidden gig is dimmed');
+  await A.click('[data-bp=view][data-v=bands]');
+  check(await A.until(`return document.querySelector('.bpview[data-view=bands]')&&getComputedStyle(document.querySelector('#bpGigs [data-gig="${gig2.j.id}"]')).opacity==='1'`), 'Bekijken als ingelogde bands: nothing dimmed');
+  await A.click('[data-bp=view][data-v=public]');
+  await A.click('[data-bp=gall]');
+  check(await A.until(`const d=await (await fetch('/api/band/page')).json();return d.gigs.every(g=>g.public)&&!document.getElementById('bpGigsHidden')`), 'Alle bevestigde tonen: every confirmed gig public in one tap');
+  await A.click(`#bpGigs [data-gig="${gig2.j.id}"] [data-bp=gstate][data-v=off]`);
+  check(await A.until(`const d=await (await fetch('/api/band/page')).json();const g=d.gigs.find(g=>g.event===${gig2.j.id});return g&&!g.public&&!g.shared`), 'and one back off the page');
   await A.ev(`Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.bpCopied=text}},configurable:true});document.querySelector('#bpUrl [data-bp=copy]').click()`);
   check(await A.until(`return window.bpCopied===location.origin+'${url}'`),'copy uses the public address without a band or invite token');
   await A.ev(`delete navigator.clipboard`);
@@ -119,13 +145,36 @@ try {
   const pageText = await V.ev(`return document.body.innerText`);
   check(/folk uit de polder/.test(pageText) && /Utrecht e\.o\./.test(pageText) && /Café De Kroeg/.test(pageText) && /Lantaarn/.test(pageText), 'bio, region, the public gig and the take are on it', pageText);
   check(await V.ev(`return !!document.querySelector('a[href="https://open.spotify.com/artist/abc"]')&&/Muzikant\\? Log in/.test(document.body.textContent)&&document.querySelector('meta[name=robots]')?.content.includes('noindex')&&!!document.querySelector('meta[property="og:title"]')`), 'the Spotify link, "Muzikant? Log in", noindex and OpenGraph tags');
-  check(await V.ev(`return !document.querySelector('form, [href^="/i/"], [href^="/aanvragen"]')&&document.querySelector('#aanhang #fanJoin')?.getAttribute('href')?.startsWith('/aanhang/')&&!!document.querySelector('.art .label')&&!document.querySelector('a[href*="instagram"]')`),'Aanhang worden as the only way in, initials, no unpublished links');
+  check(await V.ev(`return !document.querySelector('form:not(#askForm), [href^="/i/"], [href^="/aanvragen"]')&&document.querySelector('#aanhang #fanJoin')?.getAttribute('href')?.startsWith('/aanhang/')&&!!document.querySelector('.art .label')&&!document.querySelector('a[href*="instagram"]')`),'Aanhang worden as the only way in, initials, no unpublished links');
+  check(await V.ev(`const i=document.getElementById('bandPhoto');return !!i&&i.complete&&i.naturalWidth>0&&i.src.includes('/photo?v=')&&document.querySelector('meta[property="og:image"]').content.includes('/photo?v=')`), 'the group photo is the hero next to the initials, and the share preview');
   check(await V.ev(`return document.querySelector('meta[property="og:image"]').content.startsWith(location.origin+'/')&&document.querySelector('meta[property="og:description"]').content.includes('folk uit de polder')`),'local share preview uses public information');
   for (const w of [1440,390]) {
     await V.size(w,w===390?844:1000);
     check(await V.ev(`return document.documentElement.scrollWidth<=innerWidth && ['#takes','#gigs'].every(id=>document.querySelector('a[href="'+id+'"]')&&document.querySelector(id)) && document.querySelector('audio').offsetWidth>220 && document.querySelector('.calendar').href.endsWith('/agenda.ics')`), 'public poster, featured audio and calendar fit at '+w);
     if (SHOTS) { await sleep(120); await V.shot(`${SHOTS}/poster-${w}.png`) }
   }
+  // Vraag het de band: a form on the page, no e-mail address; it lands in Algemeen as a card for the band.
+  check(await V.ev(`return !!document.querySelector('#vraag #askForm [name=contact]')&&document.querySelector('#askJump')?.getAttribute('href')==='#vraag'&&!/[\\w.+-]+@[\\w-]+\\.[a-z]{2,}/i.test(document.body.innerText)`), 'the page asks a question without showing an e-mail address');
+  await V.ev(`const f=document.getElementById('askForm');f.name.value='Mila Voorbeeld';f.contact.value='mila@example.org';f.period.value='zaterdag 14 maart';f.body.value='Spelen jullie op ons buurtfeest?'`);
+  if (SHOTS) for (const w of [390, 1440]) { await V.size(w, w === 390 ? 844 : 1000); await V.ev(`document.getElementById('vraag').scrollIntoView({block:'start'})`); await sleep(150); await V.shot(`${SHOTS}/poster-ask-${w}.png`) }
+  await sleep(4200); // the form's token is at least 4 seconds old (no script, no captcha)
+  await V.ev(`document.getElementById('askForm').submit()`);
+  check(await V.until(`return location.search.includes('vraag=verstuurd')&&!!document.getElementById('askSent')`, 8000), 'sent: the page says Verstuurd');
+  await A.send('Page.bringToFront');
+  const alg = await A.until(`const l=await (await fetch('/api/convs')).json();return l.find(c=>c.title==='Algemeen')?.id`);
+  await A.go(`/overleg/${alg}`);
+  check(await A.until(`const c=document.querySelector('.cvcard.k-vraag');return c&&/Mila Voorbeeld/.test(c.textContent)&&c.querySelector('a[href="mailto:mila@example.org"]')&&/buurtfeest/.test(c.textContent)&&/zaterdag 14 maart/.test(c.textContent)`, 10000), 'the question lands in Algemeen as a card: name, a mail link, when and the question');
+  check(await A.ev(`return (await (await fetch('/api/notices')).json()).some(n=>n.kind==='vraag'&&n.conv===${alg})`), 'every lid gets a notice');
+  if (SHOTS) for (const w of [390, 1440]) { await A.size(w, w === 390 ? 844 : 1000); await A.ev(`document.querySelector('.cvcard.k-vraag').scrollIntoView({block:'center'})`); await sleep(150); await A.shot(`${SHOTS}/vraag-card-${w}.png`) }
+  await A.size(1280, 900);
+  await A.click('.cvcard.k-vraag [data-vraag-del]');
+  check(await A.until(`return document.querySelector('.cvcard.k-vraag.gone')&&!document.querySelector('a[href="mailto:mila@example.org"]')`), 'Nu weghalen: the card says it is gone');
+  await A.go('/band/bandpagina');
+  await A.until(`return document.getElementById('bpAskBlk')`, 8000);
+  if (SHOTS) for (const w of [390, 1440]) { await A.size(w, w === 390 ? 844 : 1000); await A.ev(`scrollTo(0,0);document.getElementById('bPageBox').scrollIntoView({block:'start'})`); await sleep(200); await A.shot(`${SHOTS}/bp-editor-${w}.png`) }
+  await A.size(1280, 900);
+  await V.send('Page.bringToFront');
+  await visit(V, url);
   const html = await V.ev(`return await (await fetch(location.href)).text()`);
   check(!html.includes(LYRIC) && !html.includes('geheime regel') && !html.includes('Geheime notitie') && !html.includes('Anna') && !html.includes('Bas'), 'the raw HTML has no lyrics, notes or member names');
   await V.send('Page.bringToFront');
@@ -200,13 +249,13 @@ try {
   await A.click(`#bpTakes [data-take="${take.id}"] [data-bp=tbands]`);
   check(await A.until(`const d=await (await fetch('/api/band/page')).json();const t=d.takes.find(t=>t.id===${take.id});return t?.public===false&&t.pinned`), 'Openbaar off: back to signed-in bands only');
   check(await V.ev(`return (await fetch(${JSON.stringify(audioSrc)})).status`) === 404, 'the revoked take\'s URL is gone (404)');
-  for (const key of ['gigs','bio','links']) {
+  for (const key of ['gigs','bio','links','ask']) {
     await A.until(`return !!document.querySelector('#bpOn:enabled')`);
     await A.ev(`document.querySelector('[data-show="${key}"]').click()`);
     check(await A.until(`return !!document.querySelector('[data-show="${key}"]:enabled:not(:checked)') && !(await (await fetch('/api/band/page')).json()).page.public.${key}`),'visibility saved for '+key);
   }
   await visit(V,url);
-  check(await V.ev(`return !document.querySelector('.program,.actions,.links,#bio,audio')&&!document.documentElement.outerHTML.includes('folk uit de polder')&&!!document.querySelector('#aanhang')`),'sparse profile omits disabled sections and private preview fields');
+  check(await V.ev(`return !document.querySelector('.program,.actions,.links,#bio,audio,#askForm')&&!document.documentElement.outerHTML.includes('folk uit de polder')&&!!document.querySelector('#aanhang')`),'sparse profile omits disabled sections and private preview fields');
   for (const w of [390,1440]) {
     await V.size(w,w===390?844:1000);
     check(await V.ev(`return document.documentElement.scrollWidth<=innerWidth&&!!document.querySelector('h1')`),'sparse poster fits at '+w);
@@ -230,9 +279,11 @@ try {
   await A.until(`return document.querySelector('#rMain [data-a=bpdel]')`);
   await A.click('#rMain [data-a=bpdel]');
   check(await A.until(`const d=await (await fetch('/api/band/page')).json();return d.takes.length===0&&!document.getElementById('rBandPage')`), 'Van de bandpagina halen: off the page');
-  if (!(await A.ev(`return !!document.querySelector('#rMain [data-a=bpadd]')`))) await A.click('#rMain [data-a=more]');
-  await A.until(`return document.querySelector('#rMain [data-a=bpadd]')`);
-  await A.click('#rMain [data-a=bpadd]');
+  // Wie hoort dit?: Bandpagina is a step of the ladder; it asks first, naming who can hear it.
+  await A.until(`return document.querySelector('#rMain .rladder [data-step=bandpagina]:not([disabled])')`);
+  await A.click('#rMain [data-step=bandpagina]');
+  check(await A.until(`return document.getElementById('ladAsk')?.open&&/ingelogde bands op jullie bandpagina/.test(ladAsk.textContent)&&/de aanhang/.test(ladAsk.textContent)`), 'the ladder asks before the band page and names who can hear it');
+  await A.click('#ladAsk [data-lad=ok]');
   check(await A.until(`const d=await (await fetch('/api/band/page')).json();const t=d.takes.find(t=>t.id===${take.id});return t?.pinned&&!t.public&&/Op de bandpagina/.test(document.getElementById('rBandPage')?.textContent)`), 'Op de bandpagina zetten: on it for signed-in bands');
   if (!(await A.ev(`return !!document.querySelector('#rMain [data-a=bppub]')`))) await A.click('#rMain [data-a=more]');
   await A.until(`return document.querySelector('#rMain [data-a=bppub]')`);
@@ -256,6 +307,12 @@ try {
   check(await A.until(`const p=document.getElementById('mkPreview');return p&&/staat uit/.test(p.textContent)&&[...p.querySelectorAll('.mkchips span')].map(x=>x.textContent).join('|')==='bas|zang|Utrecht e.o.'&&p.querySelector('.mkav')?.textContent==='AK'&&!p.querySelector('[data-volg]')`), 'the editor previews the card as others see it, and says it is off');
   await A.ev(`const f=document.getElementById('mkForm');document.getElementById('mkOn').checked=true;f.dispatchEvent(new Event('change'))`);
   check(await A.until(`return /Zo zien andere muzikanten/.test(document.getElementById('mkPreview').textContent)`), 'on: the preview says others see it');
+  // Niveau per instrument (U65): optional, four steps in words, a short line; never a number.
+  check(await A.until(`const r=document.querySelector('#mkLevels .mklvrow[data-lvinst=bas]');return r&&r.querySelector('[data-lv=step]').value===''&&r.querySelector('[data-lv=line]').hidden&&!!document.querySelector('#mkLevels .mklvrow[data-lvinst=zang]')`), 'levels: a row per instrument, empty by default');
+  check(await A.ev(`return [...document.querySelectorAll('#mkLevels [data-lvinst=bas] [data-lv=step] option')].map(o=>o.textContent).join('|')==='Niet invullen|Aan het leren|Speelt mee|Speelt op podia|Ervaren'`), 'levels: four steps in words');
+  await A.ev(`const s=document.querySelector('#mkLevels [data-lvinst=bas] [data-lv=step]');s.value='podium';s.dispatchEvent(new Event('change',{bubbles:true}));const l=document.querySelector('#mkLevels [data-lvinst=bas] [data-lv=line]');l.value='tweede stem';l.dispatchEvent(new Event('input',{bubbles:true}))`);
+  check(await A.until(`const c=document.querySelector('#mkPreview .mkchips span');return c&&c.querySelectorAll('.mkdots i.on').length===3&&c.textContent==='bas'`), 'the preview shows the level as dots beside bas');
+  check(await A.ev(`return /Vink de band|zodra een band/.test(document.getElementById('mkSampleHint').textContent)&&document.getElementById('mkSample').options.length===1`), 'Zo klinkt het: nothing to pick without a release, and it says why');
   if (SHOTS) for (const w of [390, 1440]) { await A.size(w, w === 390 ? 844 : 1000); await sleep(150); await A.shot(`${SHOTS}/muzikantkaart-editor-${w}.png`) }
   await A.size(1280, 900);
   await A.ev(`document.querySelector('#mkForm .pri').click()`);
@@ -263,6 +320,25 @@ try {
   await X.go('/scene/muzikanten');
   check(await X.until(`const l=document.getElementById('mkList');return l&&/Anna K/.test(l.textContent)&&[...l.querySelectorAll('.mkchips span')].map(x=>x.textContent).join('|')==='bas|zang|Utrecht e.o.'&&/di-avond/.test(l.textContent)&&!l.querySelector('img')&&l.querySelector('.mkav')?.textContent==='AK'`), 'another band sees the card: instruments, region, availability, initials, no photo');
   check(await X.ev(`return !/Profielband/.test(document.getElementById('mkList').textContent)`), 'no bands on it unless ticked');
+  check((await A.ev(`return (await (await fetch('/api/me/muzikantkaart')).json()).card.levels.bas`))?.step === 'podium', 'the level is saved in words');
+  // The page per musician (U65): Scene (1) → Muzikanten (2) → the name (3).
+  await X.click('#mkList .mkcard a.mkname');
+  check(await X.until(`return /^\\/scene\\/muzikanten\\/\\d+$/.test(location.pathname.replace(/^\\/b\\/[^/]+/,''))&&document.getElementById('mpTitle')?.textContent==='Anna K'&&document.querySelector('#scTabs a.on')?.dataset.tab==='muzikanten'`), 'the name opens her page in Scene, under Muzikanten');
+  check(await X.ev(`const l=document.querySelector('#mpPage .mklevels li');return l&&/bas/.test(l.textContent)&&/Speelt op podia · tweede stem/.test(l.textContent)&&!/\\d/.test(l.textContent)`), 'her page: the level in words with her own line, no number');
+  check(await X.ev(`return !!document.getElementById('mpContact')&&!!document.querySelector('#mpPage [data-volg=card]')&&!document.getElementById('mpBands')&&!document.getElementById('mpSample')`), 'her page: Contact and Volgen; no band and no sample unless she chose them');
+  if (SHOTS) for (const w of [390, 1440]) { await X.size(w, w === 390 ? 844 : 1000); await sleep(150); await X.shot(`${SHOTS}/muzikant-page-${w}.png`) }
+  await X.size(1280, 900);
+  await X.click('#mpContact');
+  check(await X.until(`return document.getElementById('mpContactForm')?.closest('dialog')?.open`), 'Contact: one message in a dialog');
+  if (SHOTS) for (const w of [390, 1440]) { await X.size(w, w === 390 ? 844 : 1000); await sleep(150); await X.shot(`${SHOTS}/muzikant-contact-${w}.png`) }
+  await X.size(1280, 900);
+  await X.ev(`document.querySelector('#mpContactForm [type=button]').click()`);
+  await A.go('/scene/muzikanten/' + (await A.ev(`return (await (await fetch('/api/me/muzikantkaart')).json()).card.id`)));
+  check(await A.until(`return !!document.querySelector('#mpPage a[href="/ik/muzikantkaart"]')&&!document.getElementById('mpContact')`), 'her own page: a link to edit it, no Contact');
+  await A.go('/ik/muzikantkaart');
+  await A.until(`return !!document.getElementById('mkPhoto')`);
+  await X.go('/scene/muzikanten');
+  await X.until(`return !!document.querySelector('#mkList .mkcard')`);
   // "Foto tonen": off by default (initials, above); on, the picture of the first band on the card.
   check(await A.ev(`const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');g.fillStyle='#2f9e44';g.fillRect(0,0,64,64);
     const b=await new Promise(r=>c.toBlob(r,'image/png'));const me=await (await fetch('/api/me')).json();

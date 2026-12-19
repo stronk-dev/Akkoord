@@ -42,12 +42,24 @@ func (s *server) reminderSettings(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) remind(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
-	if m.Tier != store.TierLid {
+	if m.Tier != store.TierLid && m.Tier != store.TierInvaller {
 		writeErr(w, http.StatusForbidden, "only for lids")
 		return
 	}
 	var q store.Reminder
-	if !readJSON(w, r, &q) || !s.allowPost(w, m) {
+	if !readJSON(w, r, &q) {
+		return
+	}
+	// An invaller may remind only on an event they planned (store.MayManageEvent);
+	// a vote stays a lid's. Remind checks the event's creator again.
+	if m.Tier == store.TierInvaller {
+		e, err := s.st.Event(r.Context(), m.Workspace.ID, q.Event)
+		if q.Conv != 0 || q.Event <= 0 || err != nil || !store.MayManageEvent(m, e) {
+			writeErr(w, http.StatusForbidden, "only for lids")
+			return
+		}
+	}
+	if !s.allowPost(w, m) {
 		return
 	}
 	ids, already, err := s.st.Remind(r.Context(), m, q)

@@ -30,23 +30,27 @@ try {
   }
   for (const [w, p, m] of out) console.log('WIDE', w, p, JSON.stringify(m));
   for (const [w, p, m] of out) check(m && m.right - m.left < Math.max(200, m.width * 0.15), `${p} at ${w}: not a column hugging the left (left ${m?.left}px, right ${m?.right}px empty)`, m);
-  // An open setlist: on a desktop every song row is one line (no × or arrows
-  // wrapping onto a line of their own), on a tablet or phone no row is wider than the screen.
+  // An open setlist reads first: on a desktop every row is one line with the
+  // title, key, tempo, duration and the open button in aligned columns; on a
+  // tablet or phone no row is wider than the screen. A tapped row opens its
+  // controls under it, inside the row.
   const post = (p, o) => A.ev(`return (await fetch('${p}',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify(${JSON.stringify(o)})})).json()`);
   const ids = [];
   for (const t of ['Nachtlijn', 'In de regen met de allerlaatste tram naar huis', 'Koele wind'])
     ids.push((await post('/api/songs', { body: 'Station Zuid en de Nachtbrakers - ' + t + '\nKey: Am\n\n[Couplet]\nAm F\nla la' })).id);
   const sl = await post('/api/setlists', { name: 'Breedset', items: [{ song: ids[0] }, { song: ids[1], transpose: 2, capo: 2, note: '90 BPM' }, { break: true }, { song: ids[2] }] });
-  for (const [w, h] of [[1366, 768], [1536, 864], [1920, 1080], [1024, 768], [390, 844]]) {
+  for (const [w, h] of [[1366, 768], [1440, 900], [1536, 864], [1920, 1080], [1024, 768], [390, 844]]) {
     await A.size(w, h); await A.go('/setlijsten/' + sl.id);
     const r = await A.until(`const li=[...document.querySelectorAll('#lItems>li[data-i]')];if(li.length!==4)return null;
-      const one=li.every(x=>{const t=x.querySelector('.t,.n').getBoundingClientRect(),rm=x.querySelector('.rm').getBoundingClientRect();return Math.abs((rm.top+rm.bottom)-(t.top+t.bottom))<8});
+      const one=li.every(x=>{const t=x.querySelector('.n').getBoundingClientRect(),lx=x.querySelector('.lx').getBoundingClientRect();return Math.abs((lx.top+lx.bottom)-(t.top+t.bottom))<10});
       const t=li[1].querySelector('.t b');
-      const cols=['.key','.tr','.cp','[data-a=play]','.rm'].map(c=>new Set(li.filter(x=>!x.classList.contains('brk')).map(x=>Math.round(x.querySelector(c).getBoundingClientRect().left))).size);
+      const cols=['.key','.slotTempo','.dur','.lx'].map(c=>new Set(li.filter(x=>!x.classList.contains('brk')).map(x=>Math.round(x.querySelector(c).getBoundingClientRect().left))).size);
       return {one,aligned:cols.every(n=>n===1),cols,fit:li.every(x=>x.getBoundingClientRect().right<=innerWidth+1)&&document.documentElement.scrollWidth<=innerWidth+1,title:t.scrollWidth<=t.clientWidth+1||t.clientWidth>=110}`);
     if (w >= 1366) check(r && r.one && r.title && r.aligned, `setlist at ${w}: every row on one line in aligned columns, the title keeps room`, r);
     else check(r && r.fit, `setlist at ${w}: rows fit the screen`, r);
-    if (process.env.SHOT_DIR) await A.shot(`${process.env.SHOT_DIR}/wide-set-${w}.png`);
+    await A.click('#lItems [data-i="1"] [data-a=expand]');
+    check(await A.until(`const li=document.querySelector('#lItems [data-i="1"]'),p=li.querySelector('.led');return !p.hidden&&p.getBoundingClientRect().right<=li.getBoundingClientRect().right+1&&document.documentElement.scrollWidth<=innerWidth+1`), `setlist at ${w}: an opened row keeps its controls inside the row`);
+    if (process.env.E2E_SHOTS || process.env.SHOT_DIR) await A.shot(`${process.env.E2E_SHOTS || process.env.SHOT_DIR}/wide-set-${w}.png`);
   }
 } catch (e) { finish(e) }
 finish();

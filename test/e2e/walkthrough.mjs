@@ -95,7 +95,7 @@ async function run() {
   await p.go('/planner/'+day.slice(0,7));
   const cell=`.pday[data-day="${day}"]`, answer=cell+' .pp[data-part=avond]';
   await visible(answer);
-  check(await p.ev(`return [...document.querySelectorAll('.pday .pp')].every(b=>b.getBoundingClientRect().right<=b.parentElement.getBoundingClientRect().right+1 && b.querySelector('.cnt').getBoundingClientRect().right<=b.getBoundingClientRect().right+1)`),'planner counts stay in their own day');
+  check(await p.ev(`return [...document.querySelectorAll('.pday .pp')].every(b=>b.getBoundingClientRect().right<=b.parentElement.getBoundingClientRect().right+1 && (!b.querySelector('.cnt')||b.querySelector('.cnt').getBoundingClientRect().right<=b.getBoundingClientRect().right+1))`),'planner counts stay in their own day');
   await focus(answer);
   await shot('planner');
   check(!await nativeMenu(answer) && await p.until(`return ${q(answer)}.dataset.mine!=='kan'`),'planner keeps reverse answer on right click');
@@ -123,6 +123,8 @@ async function run() {
   check(await p.ev(`return document.querySelectorAll('${li}').length===2`),'rehearsal song and earlier section coexist on the work list');
   await focus(li+' [data-note]');
   await enter();
+  if (!await p.until(`return !!document.querySelector('.prnote-in')?.getClientRects().length`, 3000))
+    console.log('FAIL diag note editor ' + JSON.stringify([await p.ev(`return [document.activeElement?.outerHTML?.slice(0,200), document.getElementById('toast')?.textContent, location.pathname]`), (await import('./cdp.mjs')).errors]).replace(/\n/g, ' '));
   await visible('.prnote-in');
   check(await nativeMenu('.prnote-in'),'work note keeps native editing');
   await key(p,'Escape');

@@ -8,7 +8,8 @@ import { showRehearsal, rehearsalPanel } from './repetitie.ts';
 import { roleSummary } from './songroles.ts';
 import { markPlayed, type EventLike, onPlayed } from './played.ts';
 import { costsSlot, fillCosts } from './wbw.ts';
-import { makeAppointment } from './sessies.ts';
+import { makeAppointment, sessionRow } from './sessies.ts';
+import { judgeProgress } from './judge.ts';
 import { needsSlot, showNeeds } from './needs.ts';
 import { performanceText, type Played } from './playlog.ts';
 
@@ -63,7 +64,45 @@ async function playedSummary(){
     `<ol>${rows.map((i,k)=>`<li>${i.song?`<a href="/liedjes/${i.song}">${esc(i.title)}</a>`:esc(i.title)}${i.take?` · <a href="/opnames/${i.take}">Take</a>`:''}${i.performance?`<div class="pfObservation">${esc(performanceText(i,rows[k+1]))}</div>`:''}</li>`).join('')}</ol>`;
 }
 export function initSessionPage(){
-  onPlayed(()=>{ if($('vRec').classList.contains('active')) void playedSummary() });
+  onPlayed(()=>{ if($('vRec').classList.contains('active')) { void playedSummary(); refillChecklist() } });
+  addEventListener('judgechange',refillChecklist);
+}
+function refillChecklist(){
+  const el=document.querySelector<HTMLElement>('#vRec.active #rnCheck');
+  if(el)void fillChecklist(el,el.dataset.key!,el.dataset.night!);
+}
+
+// Afronden (U56 #15): what is left to do for a past session, the same at 390
+// and 1440: takes rated, photos, costs, Gespeeld. Each open item links to
+// where it is done; nothing is done from here.
+const checklistSlot=(key:string,night:string)=>`<section class="rnCheck" id="rnCheck" data-key="${esc(key)}" data-night="${esc(night)}" aria-labelledby="rnCheckH" hidden></section>`;
+let checkSeq=0;
+async function fillChecklist(el:HTMLElement,key:string,night:string){
+  const who=owner(), seq=++checkSeq;
+  const found=await sessionRow(key);
+  if(!el.isConnected||owner()!==who||seq!==checkSeq)return;
+  if(!found||found.upcoming){el.hidden=true;el.replaceChildren();return}
+  const r=found.row, j=judgeProgress(night);
+  const go=(part:string,label:string)=>`<a class="btn sm" href="${sessionHref(key,part)}">${label}</a>`;
+  const n=(v:number,one:string,many:string)=>`${v} ${v===1?one:many}`;
+  const items:{done:boolean;text:string;act?:string}[]=[];
+  if(j.total)items.push({done:j.rated>=j.total,text:`Takes beoordeeld · ${j.rated} van ${j.total}`,
+    act:j.rated<j.total?`<button class="sm" data-judge-night="${esc(night)}">Beoordelen</button>`:''});
+  const media=r.photos+r.videos;
+  items.push(media?{done:true,text:`Foto’s en video’s · ${media}`}:{done:false,text:'Nog geen foto’s of video’s',act:'<button class="sm" data-check-media>Toevoegen</button>'});
+  items.push(!r.costs?{done:true,text:'Geen kosten ingevoerd'}:r.costs_open?{done:false,text:'Kosten · open saldo',act:go('kosten','Bekijken')}:{done:true,text:'Kosten verrekend'});
+  items.push(r.open?.includes('gespeeld')?{done:false,text:'Gespeeld nog niet ingevuld',act:go('gespeeld','Invullen')}
+    :{done:true,text:r.played?`Gespeeld · ${n(r.played,'liedje','liedjes')}`:'Gespeeld ingevuld'});
+  if(r.open?.includes('opnames'))items.push({done:false,text:'Een opname is nog in bewerking',act:go('opnames','Openen')});
+  const done=items.filter(i=>i.done).length;
+  el.innerHTML=`<div class="rnCheckH"><h3 id="rnCheckH">Afronden</h3><span class="small">${done===items.length?'Alles klaar':`${done} van ${items.length} klaar`}</span></div>
+    <ul>${items.map(i=>`<li class="${i.done?'done':'open'}">${icon(i.done?'check':'right')}<span>${esc(i.text)}</span>${i.act??''}</li>`).join('')}</ul>`;
+  el.hidden=false;
+  el.querySelector<HTMLButtonElement>('[data-check-media]')?.addEventListener('click',()=>{
+    const m=document.getElementById('rnMedia');
+    m?.scrollIntoView({block:'start',behavior:'smooth'});
+    m?.querySelector<HTMLElement>('[data-m=add]')?.focus({preventScroll:true});
+  });
 }
 
 // Keep editors mounted through playback ticks, live library updates and resizing.
@@ -107,6 +146,8 @@ export function mountSession(box:HTMLElement,raw:string,section:string,ev?:Appoi
   const upload=`<a class="btn sm" href="/opnames?dag=${ev.day}&amp;event=${ev.id}">${icon('upload')} Opname toevoegen</a>`;
   if(!plan&&!wrap){
     if(section==='opnames')box.insertAdjacentHTML('beforeend',`<div class="sessionActions">${upload}</div>`);
+    box.insertAdjacentHTML('beforeend',checklistSlot(key,raw));
+    void fillChecklist(box.querySelector<HTMLElement>('#rnCheck')!,key,raw);
     return;
   }
   const set=ev.setlist?`<a href="/setlijsten/${ev.setlist}?event=${ev.id}">${esc(ev.setlist_name||'Setlijst')}</a>`:'';
@@ -114,6 +155,9 @@ export function mountSession(box:HTMLElement,raw:string,section:string,ev?:Appoi
     <a class="small" href="${eventPath(ev.day,ev.id)}">${icon('calendar')} In Planner</a></div>`;
   box.insertAdjacentHTML('beforeend',info);
   if(plan){
+    // A past session's plan also says what is left (the checklist hides itself before the night).
+    box.insertAdjacentHTML('beforeend',checklistSlot(key,raw));
+    void fillChecklist(box.querySelector<HTMLElement>('#rnCheck')!,key,raw);
     box.insertAdjacentHTML('beforeend',`<div class="sessionActions">${upload}<button class="sm" data-discuss>${icon('chat')} Overleg</button>
       ${ev.setlist?`<a class="btn sm" href="/oefenen?bron=setlist:${ev.setlist}">Setlijst oefenen</a>`:''}</div>
       ${ev.note?`<p class="small plnote">${esc(ev.note)}</p>`:''}`);
@@ -135,7 +179,8 @@ export function mountSession(box:HTMLElement,raw:string,section:string,ev?:Appoi
   }
   const played=`<section class="rnLog"><div class="sessionInfo"><h3>Gespeeld</h3><button class="sm" data-a="played" data-id="${ev.id}">${icon('pencil')} Gespeeld bijwerken</button></div><div class="small" id="rnPlayed" data-event="${ev.id}">Laden…</div></section>`;
   const costs=ev.state==='geschrapt'?'':costsSlot(ev.id,'h3');
-  box.insertAdjacentHTML('beforeend',section==='kosten'?costs+played:played+costs);
+  box.insertAdjacentHTML('beforeend',checklistSlot(key,raw)+(section==='kosten'?costs+played:played+costs));
+  void fillChecklist(box.querySelector<HTMLElement>('#rnCheck')!,key,raw);
   box.querySelector('[data-a=played]')!.addEventListener('click',()=>void markPlayed({event:ev}));
   fillCosts(box);void playedSummary();
 }

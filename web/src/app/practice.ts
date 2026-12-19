@@ -25,12 +25,13 @@ import { changeWork, overlay, syncWork, workState } from './workqueue.ts';
 import { claimPlayback } from './playback.ts';
 import { filterHtml, practiceParts, partSelect } from './workparts.ts';
 import { snapshot as partSnapshot, plan, partOf, matches, resolveEntry, visibleWork, reorderWork, type Session, type PracticeParts, type SetItem, type SetSource } from '../music/workplan.ts';
-import { gigLabel, gigCue, daysBetween, dayKey, splitWork, type WorkItem, type Drill, type PGig } from '../music/practice.ts';
+import { gigLabel, gigCue, daysBetween, dayKey, splitWork, readiness, type WorkItem, type Drill, type PGig, type Ready } from '../music/practice.ts';
 
 const now = () => Math.floor(Date.now() / 1000);
 
 // ---------- data ----------
-interface Data { work: WorkItem[]; drills: Drill[]; gig: (PGig & { setlist?: number }) | null }
+type Gig = PGig & { setlist?: number };
+interface Data { work: WorkItem[]; drills: Drill[]; gig: Gig | null; gigs?: Gig[] }
 let data: Data = { work: [], drills: [], gig: null };
 
 let songs: { id: number; title: string; status: string }[] = [];
@@ -132,11 +133,11 @@ function saveSession() {
     else sessionStorage.removeItem(sessionKey());
   } catch { /* usable until navigation */ }
 }
-function sessionHtml(open:WorkItem[]) {
+function sessionHtml(open:WorkItem[], inline=false) {
   const count=plan(open,gigSet(),includeGig).entries.length;
   if (!count&&!session) return '';
   const mine=open.some(linked), next=gigSet()?.items.some(i=>i.song&&includeGig(i.song));
-  return `<div class="prSession">
+  return `<div class="prSession${inline?' inline':''}">
     ${session?`<span><b>Oefensessie</b> · ${session.pos+1} van ${session.entries.length}</span>
       <button class="sm" id="prEnd">Beëindigen</button><button class="sm pri" id="prResume">${icon('play')} Verder</button>`:
     `<label class="small" for="prSource">Oefensessie</label>
@@ -216,6 +217,13 @@ export function initPractice() {
     if(t.closest('#prTune')){openTuner();return}
     if(sessionClick(t))return;
     if(t.closest('[data-spotify-werk]')){void openSpotifyPlaylist('werklijst');return}
+    const rg=t.closest<HTMLElement>('#prReady button[data-ring]');
+    if(rg){const k=rg.dataset.ring!,o=!openRings.has(k);if(o)openRings.add(k);else openRings.delete(k);rg.setAttribute('aria-expanded',String(o));document.getElementById(rg.getAttribute('aria-controls')!)?.toggleAttribute('hidden',!o);return}
+    const rd=t.closest<HTMLButtonElement>('#prReady button[data-tickready]');
+    if(rd){void tickReady(rd);return}
+    const pk=t.closest<HTMLElement>('#prAddRes [data-addpick]');
+    if(pk){pick(pk.dataset.addpick!);return}
+    if(t.closest('#prAddX')){unpick();return}
     const tb = t.closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab | undefined;
     if (tb) { setTab(tb); return }
     const w = t.closest<HTMLElement>('[data-wissel]')?.dataset.wissel;
@@ -232,16 +240,26 @@ export function initPractice() {
     if ((t as HTMLElement).dataset.learnTick) { void tickLearn(t as unknown as HTMLInputElement); return }
     if(t.id==='prFilter'){filter=t.value;drawList();$('prFilter')?.focus();return}
     if (t.id === 'prBron') { focusWork=undefined; gigItem=undefined; bronSel = t.value; bronSec = undefined; stopDrill(false); drawWissel() }
-    if (t.id === 'prAddSong') fillTarget();
   });
-  v.addEventListener('submit', e => { e.preventDefault(); if ((e.target as HTMLElement).id === 'prAdd') submitAdd() });
+  v.addEventListener('submit', e => { e.preventDefault(); if ((e.target as HTMLElement).id === 'prAdd' && addPick) submitAdd() });
+  v.addEventListener('input', e => { if ((e.target as HTMLElement).id === 'prAddQ') { if (addPick) { addPick = ''; $('prAdd').classList.remove('picked'); $('prAdd').querySelector<HTMLElement>('.prAddMore')!.hidden = true; document.getElementById('prAddX')?.remove() } drawPicks() } });
+  v.addEventListener('focusin', e => { if ((e.target as HTMLElement).id === 'prAddQ' && !addPick) drawPicks() });
+  v.addEventListener('focusout', e => { if ((e.target as HTMLElement).id === 'prAddQ') setTimeout(() => { const b = document.getElementById('prAddRes'); if (b && !b.contains(document.activeElement) && document.activeElement?.id !== 'prAddQ') b.hidden = true }, 150) });
+  v.addEventListener('mousedown', e => { if ((e.target as HTMLElement).closest('#prAddRes')) e.preventDefault() });
+  v.addEventListener('keydown', e => {
+    if ((e.target as HTMLElement).id !== 'prAddQ' || addPick) return;
+    const bs = [...document.querySelectorAll<HTMLElement>('#prAddRes [data-addpick]')], i = bs.findIndex(b => b.classList.contains('on'));
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const j = (i + (e.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length; bs.forEach((b, k) => b.classList.toggle('on', k === j)); bs[j]?.scrollIntoView({ block: 'nearest' }) }
+    if (e.key === 'Enter') { e.preventDefault(); if (bs[i]) pick(bs[i].dataset.addpick!) }
+    if (e.key === 'Escape') $('prAddRes').hidden = true;
+  });
   let loadedFor='';
   on('route',()=>{if(!$('vPrac').classList.contains('active')){stopDrill(false);inSession=false;gigItem=undefined;focusWork=undefined}});
   on('me', () => {
     if(owner()!==loadedFor){
       stopDrill(false);
       loadedFor=owner(); data={work:[],drills:[],gig:null}; docs.clear();rekeyed.clear();
-      parts.clear();filter='';songs=[];setlists=[];session=null; inSession=false;gigItem=undefined;focusWork=undefined;bronSel='';bron=null;
+      parts.clear();filter='';songs=[];setlists=[];addPick='';openRings.clear();learn=null;session=null; inSession=false;gigItem=undefined;focusWork=undefined;bronSel='';bron=null;
       $('prLijst').replaceChildren();$('prWissel').replaceChildren();$('prLearn').replaceChildren();
     }
     pending = app.me ? load<Pending[]>(pendingKey(), []).filter(p => p.path === '/api/practice/drills') : []; if ($('vPrac').classList.contains('active')) showPractice() });
@@ -302,7 +320,9 @@ interface Learn { event_day?: string; total: number; items?: { song: number; tit
  *  (UX §4ae): ticking here is the same private tick as on Band → Leden. A
  *  song ticked now stays in view (struck) until the next visit, so a slip can
  *  be undone. */
+let learn: Learn | null = null;
 function drawLearn(l: Learn | null) {
+  learn = l;
   const items = l?.items ?? [], todo = items.filter(it => !it.done);
   if (!todo.length) { $('prLearn').replaceChildren(); return }
   const day = l!.event_day && l!.event_day >= dayKey(now()) ? new Date(l!.event_day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
@@ -321,6 +341,7 @@ async function tickLearn(t: HTMLInputElement) {
   t.disabled = false;
   if (!r.ok) { t.checked = !t.checked; toast('Afvinken lukte niet.', 4000, 'shake'); return }
   t.closest('li')?.classList.toggle('done', t.checked);
+  learn = r.j; drawReady();
   const left = (r.j.items ?? []).filter(i => !i.done).length;
   const el = document.getElementById('prLearnLeft');
   if (el) el.textContent = left ? `${left} te gaan` : 'alles geleerd';
@@ -328,13 +349,57 @@ async function tickLearn(t: HTMLInputElement) {
 }
 
 // ---------- Werklijst ----------
-function gigLine(): string {
-  const g = data.gig;
-  if (!g) return '';
-  const d = daysBetween(dayKey(now()), g.day);
-  const when = new Date(g.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
-  const mine = splitWork(data.work).open.filter(w => g.songs.includes(w.song)).length;
-  return `<p class="prgig">${icon('flag')} <span>Volgende optreden: <b>${esc(when)}</b>${g.place ? ' · ' + esc(g.place) : ''} · setlijst <b>${esc(g.setlist_name ?? '')}</b> <span class="small">(${gigLabel(d).replace('optreden ', '')}${mine ? `, ${mine} op je werklijst` : ''})</span></span></p>`;
+// Klaar voor het optreden: one ring per upcoming gig, counting only this
+// member's own ticks for it (the Leerlijst for that day when there is one,
+// else every song on its setlist); never compared with anyone.
+const READY: Record<Ready, string> = { klaar: 'klaar', leren: 'op je leerlijst', werk: 'op je werklijst', open: 'nog niet afgevinkt' };
+const gigDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
+const openRings = new Set<string>();
+function gigReady(g: Gig) {
+  const items = learn?.items ?? [];
+  const forDay = !!items.length && learn!.event_day === g.day;
+  return { forDay, rows: readiness(forDay ? items.map(i => i.song) : g.songs, data.work, items.map(i => ({ song: i.song, done: i.done }))) };
+}
+function ring(done: number, total: number, size: number) {
+  const r = size / 2 - 4, c = 2 * Math.PI * r, f = total ? done / total : 0;
+  return `<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" class="rt"/>${f ? `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" class="rf" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>` : ''}</svg>`;
+}
+function readyHtml(open: WorkItem[]): string {
+  const gigs = (data.gigs?.length ? data.gigs : data.gig ? [data.gig] : []).filter(g => daysBetween(dayKey(now()), g.day) >= 0);
+  if (!gigs.length) return sessionHtml(open);
+  return `<section id="prReady" class="prReady" aria-label="Klaar voor de optredens">${gigs.map((g, n) => {
+    const { forDay, rows } = gigReady(g), done = rows.filter(r => r.state === 'klaar').length, key = g.day + ':' + g.setlist;
+    const d = daysBetween(dayKey(now()), g.day), opened = openRings.has(key), id = 'prRing' + n;
+    const label = rows.length ? `${done} van ${rows.length} klaar voor ${gigDay(g.day)}` : `Optreden ${gigDay(g.day)}`;
+    const sub = [g.place, g.setlist_name ? 'setlijst ' + g.setlist_name : '', gigLabel(d).replace('optreden ', '')].filter(Boolean).join(' · ');
+    const list = !forDay && rows.length ? `<ul class="prReadyL" id="${id}"${opened ? '' : ' hidden'}>${rows.map(r => `<li data-state="${r.state}">
+        <span class="prst" aria-hidden="true">${icon(r.state === 'klaar' ? 'check' : r.state === 'open' ? 'maybe' : 'list')}</span>
+        <a href="/liedjes/${r.song}">${esc(songTitle(r.song))}</a><span class="small">${READY[r.state]}</span>
+        ${r.state === 'open' || r.state === 'leren' ? `<button class="sm" data-tickready="${r.song}" data-state="${r.state}" aria-label="Klaar: ${esc(songTitle(r.song))}">${icon('check')} Klaar</button>` : ''}</li>`).join('')}</ul>` : '';
+    const ringEl = `<span class="prRingN">${ring(done, rows.length, n ? 40 : 60)}<b>${done}/${rows.length}</b></span>`;
+    return `<div class="prGig${n ? '' : ' first'}">
+      ${list ? `<button class="prRing" data-ring="${key}" aria-expanded="${opened}" aria-controls="${id}">${ringEl}<span class="prGigT"><b>${esc(label)}</b><span class="small">${esc(sub)}</span></span></button>`
+        : `<div class="prRing">${ringEl}<span class="prGigT"><b>${esc(label)}</b><span class="small">${esc(sub)}${forDay ? ' · je leerlijst' : ''}</span></span></div>`}
+      ${n ? '' : sessionHtml(open, true)}${list}</div>`;
+  }).join('')}</section>`;
+}
+function drawReady() {
+  const el = document.getElementById('prReady');
+  if (el) el.outerHTML = readyHtml(splitWork(data.work).open.filter(visible));
+}
+async function tickReady(b: HTMLButtonElement) {
+  const song = +b.dataset.tickready!;
+  b.disabled = true;
+  if (b.dataset.state === 'leren') {
+    const r = await api<Learn>('PUT', `/api/leerlijst/items/${song}`, { done: true });
+    if (!r.ok) { b.disabled = false; toast('Afvinken lukte niet.', 4000, 'shake'); return }
+    drawLearn(r.j);
+  } else {
+    // Not on any list yet: a done item for the whole song, so it shows under Klaar and can be reopened there.
+    const it = await addWork(song, '', '');
+    if (!it || !await setDone(it.id, true)) { b.disabled = false; return }
+  }
+  drawList();
 }
 const day = (t: number) => new Date(t * 1000).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
 function itemHtml(w: WorkItem, i: number, n: number): string {
@@ -360,19 +425,18 @@ function drawList() {
   // Naar Spotify (spotify.ts): only while the admin offers a member's own Spotify.
   const spot=app.me.spotify&&open.length?`<button class="sm" data-spotify-werk data-tip="Je werklijst als privé-afspeellijst in je eigen Spotify">${icon('listen')} Naar Spotify</button>`:'';
   const sheets=collecties().filter(c=>c.sid&&!c.loc&&c.chords.length);
-  const prevSong = $<HTMLSelectElement>('prAddSong')?.value;
   const sync=workState();
   $('prLijst').innerHTML = `${sync.count?`<div class="prSession" role="status">${sync.conflict?`
     <span>Je werklijst is veranderd of de bron ontbreekt. ${sync.draft?'Je notitie · '+esc(sync.draft):''}</span>
     <button class="sm" id="prDiscard">Lokale wijziging laten vallen</button>`:`<span>Nog te versturen · ${sync.count}</span>`}
-    <button class="sm" id="prRetry">Opnieuw proberen</button></div>`:''}${gigLine()}
-    ${sessionHtml(open)}
-    <form id="prAdd" class="row pradd"><select id="prAddSong" aria-label="Liedje of collectie"><optgroup label="Liedjes">${songs.map(s => `<option value="${s.id}">${esc(s.title)}</option>`).join('')}</optgroup>
-      ${sheets.length?`<optgroup label="Collecties">${sheets.map(c=>`<option value="c${c.sid}">${esc(c.name||'Naamloos')}</option>`).join('')}</optgroup>`:''}</select>
-      <select id="prAddPart" hidden aria-label="Partij"></select>
+    <button class="sm" id="prRetry">Opnieuw proberen</button></div>`:''}${readyHtml(open)}
+    <form id="prAdd" class="pradd${addPick ? ' picked' : ''}" role="search"><div class="prAddQ">${icon('search')}<input id="prAddQ" autocomplete="off" placeholder="Iets op je werklijst zetten: liedje of collectie" aria-label="Liedje of collectie zoeken" aria-controls="prAddRes" value="${esc(addPick ? pickTitle(addPick) : '')}"${songs.length||sheets.length ? '' : ' disabled'}>
+      ${addPick ? `<button type="button" class="sm" id="prAddX" aria-label="Andere kiezen">${icon('x')}</button>` : ''}</div>
+      <div id="prAddRes" class="prAddRes" role="listbox" hidden></div>
+      <div class="prAddMore"${addPick ? '' : ' hidden'}><select id="prAddPart" hidden aria-label="Partij"></select>
       <select id="prAddSec" aria-label="Welk stuk"><option value="">het hele liedje</option></select>
       <input id="prAddNote" maxlength="200" placeholder="Notitie, bv. bridge: wissel naar F#m" aria-label="Notitie">
-      <button id="prAddGo"${songs.length||sheets.length ? '' : ' disabled'}>${icon('plus')} Op werklijst</button></form>
+      <button id="prAddGo" class="pri">${icon('plus')} Op werklijst</button></div></form>
     ${options||spot?`<div class="jhead"><span class="small">${open.length} te oefenen</span>${options}${spot}</div>`:''}
     ${open.length ? `<ol class="prq" id="prWork">${open.map((w, i) => itemHtml(w, i, open.length)).join('')}</ol>`
     : filter?`<p class="small">Geen open oefeningen met deze partij.</p>`: `<div class="empty"><akkoord-mascot></akkoord-mascot><p>Je werklijst is leeg.</p><p class="small">Zet hier een liedje of een stuk op. In een liedje kan het ook: met ${icon('list')} in de balk, of rechtsklik op een sectie. En vanuit de Wisseltrainer.</p></div>`}
@@ -380,12 +444,42 @@ function drawList() {
       <a ${linked(w)?`href="${workHref(w)}"`:""}>${esc(workTitle(w))}</a>${targetText(w)?` <span class="prsec">${esc(targetText(w))}</span>`:""}${w.section ? ` <span class="prsec">${esc(w.section)}</span>` : ''}${w.note ? ` <span class="small">${esc(w.note)}</span>` : ''}
       <span class="sp"></span><button class="sm" data-reopen="${w.id}">${icon('undo')} Heropenen</button><button class="sm" data-del="${w.id}" aria-label="Verwijderen">${icon('x')}</button></li>`).join('')}</ul></details>` : ''}
     <p class="small">Alleen jij ziet je werklijst.</p>`;
-  const sel = $<HTMLSelectElement>('prAddSong');
-  if (prevSong && [...sel.options].some(o=>o.value===prevSong)) sel.value = prevSong;
+  if (addPick) fillTarget();
+}
+// Adding: one search field over the songs and collecties; picking one opens
+// its part, section and note, and Op werklijst.
+let addPick = '';
+const sheetList = () => collecties().filter(c => c.sid && !c.loc && c.chords.length);
+const pickTitle = (v: string) => v.startsWith('c') ? sheetList().find(c => 'c' + c.sid === v)?.name || 'Collectie' : songTitle(+v);
+const fold = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function drawPicks() {
+  const q = fold($<HTMLInputElement>('prAddQ').value.trim()), box = $('prAddRes');
+  const all = [...songs.map(s => ({ v: String(s.id), t: s.title, k: 'Liedje' })), ...sheetList().map(c => ({ v: 'c' + c.sid, t: c.name || 'Naamloos', k: 'Collectie' }))];
+  const hits = q ? all.filter(x => fold(x.t).includes(q)).slice(0, 12) : all.slice(0, 8);
+  box.hidden = !hits.length || addPick !== '';
+  box.innerHTML = hits.map((x, i) => `<button type="button" role="option" data-addpick="${x.v}" class="${i ? '' : 'on'}"><b>${esc(x.t)}</b><span class="small">${x.k}</span></button>`).join('');
+}
+function pick(v: string) {
+  addPick = v;
+  const form = $('prAdd');
+  form.classList.add('picked');
+  $<HTMLInputElement>('prAddQ').value = pickTitle(v);
+  $('prAddRes').hidden = true;
+  form.querySelector<HTMLElement>('.prAddMore')!.hidden = false;
+  if (!document.getElementById('prAddX')) form.querySelector('.prAddQ')!.insertAdjacentHTML('beforeend', `<button type="button" class="sm" id="prAddX" aria-label="Andere kiezen">${icon('x')}</button>`);
   fillTarget();
+  $('prAddNote').focus();
+}
+function unpick() {
+  addPick = '';
+  const form = $('prAdd');
+  form.classList.remove('picked');
+  form.querySelector<HTMLElement>('.prAddMore')!.hidden = true;
+  document.getElementById('prAddX')?.remove();
+  const q = $<HTMLInputElement>('prAddQ'); q.value = ''; q.focus(); drawPicks();
 }
 function fillTarget() {
-  const song=+$<HTMLSelectElement>('prAddSong').value;
+  const song=addPick.startsWith('c')?0:+addPick;
   const sec=$<HTMLSelectElement>('prAddSec');
   partSelect($('prAddPart'),parts.get(song)??[],app.me!.id);
   sec.hidden=!song;sec.value='';
@@ -395,20 +489,21 @@ function fillTarget() {
 /** Fill a section select with a song's sections. */
 async function fillSections(sel: HTMLSelectElement, song: number, want: string) {
   const d = await songDoc(song);
-  if(!sel.isConnected||+$<HTMLSelectElement>('prAddSong').value!==song)return;
+  if(!sel.isConnected||+addPick!==song)return;
   const secs = [...new Set((d?.song.sections ?? []).map(s => s.name).filter(Boolean))];
   if (want && !secs.includes(want)) secs.push(want);
   sel.innerHTML = `<option value="">het hele liedje</option>${secs.map(s => `<option${s === want ? ' selected' : ''}>${esc(s)}</option>`).join('')}`;
 }
 
 async function submitAdd() {
-  const song = +$<HTMLSelectElement>('prAddSong').value, section = $<HTMLSelectElement>('prAddSec').value, note = $<HTMLInputElement>('prAddNote').value.trim();
-  const sheet=Number($<HTMLSelectElement>('prAddSong').value.slice(1));
+  const song = addPick.startsWith('c') ? 0 : +addPick, section = $<HTMLSelectElement>('prAddSec').value, note = $<HTMLInputElement>('prAddNote').value.trim();
+  const sheet=addPick.startsWith('c')?Number(addPick.slice(1)):0;
   if(!song&&!sheet)return;
   const part=parts.get(song)?.find(p=>p.key===$<HTMLSelectElement>('prAddPart').value);
   const it=await addWork(song||0,song?section:'',note,song?partSnapshot(part):{sheet});
   if(it&&!visible(it)) filter='';
   if (!it) return;
+  addPick = '';
   drawList();
   $('prWork')?.querySelector(`[data-id="${it.id}"]`)?.classList.add('fresh');
 }
@@ -994,8 +1089,6 @@ const CSS = `
 .prSession span,.prSession label{margin-right:auto;overflow-wrap:anywhere}
 .prSession progress{width:100%;height:6px;accent-color:var(--acc)}
 .prSession select,.pradd select,#prBar select,#prBron,.prwrap section,.prwrap .jhead,.prq-a .t{min-width:0;max-width:100%}
-.pradd select{flex:1 1 124px}
-.pradd select:first-child{flex-basis:160px}
 .prq-a .t,.prlog{overflow-wrap:anywhere}
 #prWissel>.prSession{margin-bottom:10px}
 @media(max-width:700px){
@@ -1014,8 +1107,25 @@ const CSS = `
 .prwrap{padding:14px 18px 40px;max-width:920px;width:100%;margin-inline:auto;display:grid;gap:14px;align-content:start}
 #prLijst{display:grid;gap:14px;align-content:start}#prLijst>p.small{margin:0}
 .prhead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
-.prgig{display:flex;gap:8px;align-items:center;margin:0;background:color-mix(in srgb,var(--acc) 10%,var(--card));border-radius:10px;padding:8px 10px}
-.prgig .ic{color:var(--acc);flex:none}
+.prReady{display:grid;gap:8px}
+.prGig{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;background:color-mix(in srgb,#2f9e44 6%,var(--card));border:1px solid color-mix(in srgb,#2f9e44 22%,var(--line));border-radius:14px;padding:10px 12px}
+.prGig:not(.first){background:var(--card);border-color:var(--line);padding:6px 12px}
+.prRing{display:flex;align-items:center;gap:12px;min-width:0;max-width:100%;white-space:normal;justify-content:flex-start;min-height:0;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit}
+button.prRing{cursor:pointer}button.prRing:hover .prGigT>b{text-decoration:underline}
+.prRingN{position:relative;display:grid;place-items:center;flex:none}.prRingN svg{display:block}
+.prRingN b{position:absolute;font-size:13px;font-variant-numeric:tabular-nums}.prGig:not(.first) .prRingN b{font-size:11px}
+.prRingN .rt{fill:none;stroke:color-mix(in srgb,var(--ink) 12%,transparent);stroke-width:5}.prRingN .rf{fill:none;stroke:#2f9e44;stroke-width:5;stroke-linecap:round}
+.prGigT{display:grid;gap:1px;min-width:0}.prGigT>b{font-size:16px}.prGig:not(.first) .prGigT>b{font-size:14px;font-weight:600}.prGigT .small{overflow-wrap:anywhere}
+.prSession.inline{padding:0;background:none;border:0;justify-content:flex-end}.prSession.inline label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.prReadyL{grid-column:1/-1;list-style:none;margin:0;padding:6px 0 0;border-top:1px solid var(--line);display:grid}
+.prReadyL li{display:flex;align-items:center;gap:8px;padding:4px 0;min-height:36px}.prReadyL li a{color:inherit;font-weight:600}.prReadyL li .small{margin-right:auto}
+.prReadyL .prst{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--mut)}.prReadyL .prst .ic{width:13px;height:13px}
+.prReadyL [data-state=klaar] .prst{background:#2f9e44;color:#fff}
+.prAddQ{display:flex;align-items:center;gap:6px;flex:1 1 100%;min-width:0}.prAddQ>.ic{color:var(--mut);flex:none;margin-left:4px}.prAddQ input{flex:1;min-width:0;border:0;background:none;min-height:38px;font-size:15px}.prAddQ input:focus{outline:none}
+.pradd:focus-within{border-color:var(--mut)}.pradd.picked .prAddQ input{font-weight:650}
+.prAddRes[hidden]{display:none}.prAddRes{flex:1 0 100%;display:grid;max-height:280px;overflow:auto;border-top:1px solid var(--line);padding-top:4px}
+.prAddRes button{display:flex;justify-content:space-between;gap:10px;border:0;background:none;text-align:left;min-height:38px;padding:4px 8px;border-radius:8px}.prAddRes button.on,.prAddRes button:hover{background:var(--bg)}
+.prAddMore{display:flex;flex-wrap:wrap;gap:6px;flex:1 0 100%;border-top:1px solid var(--line);padding-top:8px}.prAddMore[hidden]{display:none}.prAddMore select{flex:1 1 124px}.prAddMore input{flex:1 1 200px;min-width:0}
 .prq{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .prq li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 8px 6px 6px}
 .prq li:hover{border-color:var(--mut)}
@@ -1035,9 +1145,10 @@ const CSS = `
  .prq li{gap:4px}
  .prq-a{flex:1 1 0}
  .prbtns button,.prtick,.prExtra button{min-width:44px;min-height:44px}
- #prAdd{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
- #prAdd select,#prAdd input,#prAdd button{width:100%;min-width:0}
- #prAdd:has(#prAddPart:not([hidden])) #prAddSong,#prAdd:has(#prAddSec[hidden]) #prAddSong{grid-column:1/-1}
+ .prAddMore{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .prAddMore select,.prAddMore input,.prAddMore button{width:100%;min-width:0}
+ .prAddMore input,.prAddMore button{grid-column:1/-1}
+ .prGig{grid-template-columns:minmax(0,1fr)}.prSession.inline{justify-content:stretch}.prSession.inline select,.prSession.inline button{flex:1 1 45%}
  #prWissel:has(>.prProgress) .prbig .prnow{width:min(185px,36vw)}
 }
 #prLijst,.prq,.prq li{min-width:0}.prwrap{box-sizing:border-box}.prbtns .armed,.prlog .armed{color:var(--acc);border-color:var(--acc)}

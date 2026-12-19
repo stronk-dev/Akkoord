@@ -504,6 +504,8 @@ try {
   check(await A.ev(`return document.getElementById('admWrap').offsetWidth===${adminWidth} && ${adminWidth}===1024`),'dashboard and log share the desktop width');
   await A.click('.admattention [href*="admBackup"]');
   check(await A.until(`return document.activeElement?.id==='admBackup'`),'attention link focuses the backup rather than opening a generic server page');
+  check(await A.until(`const s=document.querySelector('#admBackup .admstrip');return s?.dataset.state==='ok'&&s.textContent.includes('In orde')&&s.textContent.includes('geleden')`),'Server: the backup is a status strip, a state word and the last run', await A.ev(`return document.querySelector('#admBackup')?.textContent`));
+  check(await A.ev(`const m=[...document.querySelectorAll('#admDisks .admmeter')];return m.map(x=>x.id).join()==='admDisk-db,admDisk-recordings,admDisk-media'&&m.every(x=>/\\d/.test(x.querySelector('.admmeternum').textContent)&&(x.querySelector('[role=meter]')?.getAttribute('aria-valuenow')!=null||x.textContent.includes('onbekend')))`),'Server: disk use as three labelled meters with numbers', await A.ev(`return document.querySelector('#admDisks')?.textContent.replace(/\\s+/g,' ')`));
   await A.send('Page.removeScriptToEvaluateOnNewDocument',{identifier});
   await A.size(390,844);
   await A.go('/beheer?tab=beheerders');
