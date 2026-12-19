@@ -247,7 +247,7 @@ func TestThreads(t *testing.T) {
 
 	// A band-wide thread, a song+section thread, a setlist thread.
 	band := mkThread(t, a, map[string]any{"title": "Wie zingt het tweede couplet", "text": "Ik wil wel"})
-	if band.Kind != "topic" || band.Messages != 1 || band.Creator != "Anna" || band.Unread != 0 || band.LastBody != "Ik wil wel" || band.LastBy != "Anna" {
+	if band.Kind != "topic" || band.Messages != 1 || band.Creator != "Anna" || band.Unread != 0 || band.LastBody != "Ik wil wel" || band.LastBy != "Anna" || band.LastMember != band.CreatedBy {
 		t.Fatalf("band thread = %+v", band)
 	}
 	time.Sleep(2 * time.Millisecond)
@@ -388,6 +388,17 @@ func TestProposals(t *testing.T) {
 	if code != 200 || len(got.Votes) != 1 || got.Votes[0].Choice != "ja" || got.Votes[0].Name != "Anna" || got.Result != "open" {
 		t.Fatalf("changed vote = %d %+v", code, got)
 	}
+	// Who has not voted yet: the other lids, by name, for everyone in the band.
+	if len(got.Waiting) != 2 || got.Waiting[0].Name != "Bas" || got.Waiting[1].Name != "Cor" {
+		t.Fatalf("waiting = %+v", got.Waiting)
+	}
+	var listed []store.Thread
+	c.do("GET", "/api/threads", nil, &listed)
+	for _, l := range listed {
+		if l.ID == add.ID && len(l.Waiting) != 2 {
+			t.Fatalf("waiting in the list = %+v", l.Waiting)
+		}
+	}
 	if code := c.do("POST", "/api/threads/"+itoa(add.ID)+"/apply", nil, nil); code != 409 {
 		t.Fatalf("apply before accepted = %d", code)
 	}
@@ -415,6 +426,9 @@ func TestProposals(t *testing.T) {
 	}
 	if code, _ := vote(c, add, "nee"); code != 409 {
 		t.Fatalf("vote on a closed proposal = %d", code)
+	}
+	if ap.Waiting != nil {
+		t.Fatalf("a closed proposal waits on nobody: %+v", ap.Waiting)
 	}
 
 	// Add an existing suggestion: applying moves it to uitzoeken.
