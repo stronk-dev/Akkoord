@@ -54,7 +54,9 @@ try {
 
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await p.size(w, h); await sleep(250);
-    const id = await make(SONG);
+    // A title per width, so the second song is not offered as a version of the first.
+    const S = SONG.replace('Title: Stoeplied', `Title: Stoeplied ${w}`);
+    const id = await make(S);
     await openSong(id);
 
     // ---- the entry: Bewerken, then the icon in the editor toolbar ----
@@ -80,7 +82,7 @@ try {
     check(await p.ev(`return document.querySelector('#fillPane .fch[data-id="bars:8"] del').textContent==='Am7 Dmaj7 Am7 E7sus4' && document.querySelector('#fillPane .fch[data-id="bars:8"] ins').textContent==='${INTRO}'`), 'old struck through, new inline');
     let t = await src();
     check(row(t, INTRO) && t.includes('Am7 Dmaj7 Am7 E7sus4 Am7 Dmaj7 E7sus4') && !t.includes('Time:'), 'the sheet shows the song as it would be saved');
-    check(JSON.stringify(sung(t)) === JSON.stringify(sung(SONG)), 'sung lines are untouched');
+    check(JSON.stringify(sung(t)) === JSON.stringify(sung(S)), 'sung lines are untouched');
     const fit = await p.ev(`const f=document.getElementById('fillPane');return {page:document.scrollingElement.scrollWidth<=innerWidth+1,pane:f.scrollWidth<=f.clientWidth+1}`);
     check(fit.page && fit.pane, 'no sideways scroll at ' + w, fit);
     await shot('proposal-' + w);
@@ -108,7 +110,7 @@ try {
       // Terug: nothing saved, the text is back.
       await p.click('#tryBack');
       check(await p.until(`return !document.getElementById('fillPane') && document.getElementById('tryBar').hidden`), 'Terug closes the proposal');
-      check((await src()) === SONG && (await revs(id)).length === n0, 'Terug saves nothing and gives the text back');
+      check((await src()) === S && (await revs(id)).length === n0, 'Terug saves nothing and gives the text back');
       // The header's menu in the editor: Aanvullen in Solo….
       await p.ev(`const ta=document.getElementById('src'),row=ta.value.split('\\n').findIndex(l=>l.startsWith('[Solo'));ta.scrollTop=Math.max(0,row*parseFloat(getComputedStyle(ta).lineHeight)-40);
         const cs=getComputedStyle(ta),r=ta.getBoundingClientRect(),lh=parseFloat(cs.lineHeight),y=r.top+parseFloat(cs.paddingTop)+(row+.5)*lh-ta.scrollTop,x=r.left+parseFloat(cs.paddingLeft)+12;
@@ -133,18 +135,18 @@ try {
     const want = w === 390 ? 'Aangevuld: maatstrepen · Intro, Solo' : 'Aangevuld: maatstrepen · Intro';
     check(row(d.body, INTRO) && (w === 390) === row(d.body, SOLO) && !d.body.includes('Time:'), 'saved: taken rows written, Nakijken rows left unless taken at ' + w, d.body);
     check(rl.length === n0 + 1 && rl.some(r => r.label === want), 'one labelled revision at ' + w, rl.map(r => r.label));
-    check(JSON.stringify(sung(d.body)) === JSON.stringify(sung(SONG)), 'no bar line on a sung line or the chord line above it');
+    check(JSON.stringify(sung(d.body)) === JSON.stringify(sung(S)), 'no bar line on a sung line or the chord line above it');
     await shot('saved-' + w);
     // Undo: one step back, as a new revision.
     check(await p.until(`return !!document.querySelector('#toast:not([hidden]) .undo')`, 3000), 'an undo toast follows');
     await p.click('#toast .undo');
-    check(await p.until(`return (await (await fetch('/api/songs/${id}')).json()).body===${JSON.stringify(SONG)}`, 6000), 'undo takes the whole step back at ' + w);
+    check(await p.until(`return (await (await fetch('/api/songs/${id}')).json()).body===${JSON.stringify(S)}`, 6000), 'undo takes the whole step back at ' + w);
     check((await revs(id)).some(r => r.label === 'Ongedaan: ' + want), 'undo is a revision too');
   }
 
   // ---- a stale base keeps the proposal ----
   await p.size(1440, 900); await sleep(200);
-  const sid = await make(SONG);
+  const sid = await make(SONG.replace('Title: Stoeplied', 'Title: Stoeplied wissel'));
   await openSong(sid);
   await bewerken();
   await p.click('#edFill');
@@ -164,7 +166,7 @@ try {
   // ---- counted bars without any times: all Nakijken, nothing taken silently ----
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await p.size(w, h); await sleep(200);
-    const cid = await make(COUNTED);
+    const cid = await make(COUNTED.replace('Telliedje', `Telliedje ${w}`));
     await openSong(cid);
     await bewerken();
     await p.click('#edFill');

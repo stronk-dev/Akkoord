@@ -90,6 +90,8 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   const song = parseSong(base);
   const secAt = new Map(song.sections.flatMap((s, i) => headRow.has(s) ? [[headRow.get(s)!, i] as [number, number]] : []));
   const rows = base.split('\n').map(l => l.replace(/\r$/, ''));
+  // Context rows: a long field (Word times) is cut short, the sheet shows it all.
+  const ctxRow = (i: number) => { const l = rows[i]; return esc(l.length > 56 && /^\s*[\p{L} ]+:/u.test(l) ? l.slice(0, 52) + ' …' : l) || ' ' };
 
   const root = document.createElement('div');
   root.id = 'fillPane';
@@ -114,7 +116,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
 
   function plan(): string {
     const m = p.meter, used = p.used.join(' · ');
-    const meter = p.changes.length || m.given ? ` Maatsoort ${m.given ? 'uit Time:' : 'geschat'}: ${m.beats}/${m.unit}${m.given ? '' : ` (${m.conf >= 0.8 ? 'zeker' : m.conf >= 0.5 ? 'waarschijnlijk' : 'nakijken'})`}.` : '';
+    const meter = p.changes.length || m.given ? ` Maatsoort ${m.given ? 'uit Time' : 'geschat'}: ${m.beats}/${m.unit}${m.given ? '' : ` (${m.conf >= 0.8 ? 'zeker' : m.conf >= 0.5 ? 'waarschijnlijk' : 'nakijken'})`}.` : '';
     const counted = p.source === 'count' && p.changes.some(c => c.kind === 'bars') ? ' Zonder tijden geteld: elke maat is nakijken.' : '';
     const later = p.later.length ? ` Niet in dit voorstel: ${esc(p.later.join(', '))}.` : '';
     return `Gebruikt: ${esc(used)}.${meter}${counted}${later}`;
@@ -154,7 +156,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     const flush = () => {
       if (!gap.length) return;
       const key = gap[0];
-      if (shown.has(key) || gap.length <= 2) h += gap.map(i => `<pre class="fctx">${esc(rows[i]) || ' '}</pre>`).join('');
+      if (shown.has(key) || gap.length <= 2) h += gap.map(i => `<pre class="fctx">${ctxRow(i)}</pre>`).join('');
       else h += `<button class="fgap" data-gap="${key}">${icon('dots')} ${gap.length} regels zonder wijziging</button>`;
       gap = [];
     };
@@ -170,7 +172,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
         h += `<div class="fhdr"><pre class="fctx">${esc(rows[i])}</pre>${mine.length > 1 ? `<span class="seg" role="group" aria-label="Alles in ${esc(song.sections[sec]?.name ?? '')}"><button class="sm" data-sec-take="${sec}">Sectie overnemen</button><button class="sm" data-sec-leave="${sec}">Laten</button></span>` : ''}</div>`;
         continue;
       }
-      if (near.has(i)) { flush(); h += `<pre class="fctx">${esc(rows[i]) || ' '}</pre>` } else gap.push(i);
+      if (near.has(i)) { flush(); h += `<pre class="fctx">${ctxRow(i)}</pre>` } else gap.push(i);
     }
     flush();
     return h;
@@ -186,11 +188,11 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     const n = counts(p);
     root.innerHTML =
       `<div class="fhd"><div class="fttl">${icon('fill')}<b>Voorstel</b><span class="small" id="fSum">${summary()}</span><span class="sp"></span>` +
-      `<label class="fscope"><span class="small">Alleen een deel</span><select id="fScope" aria-label="Alleen een deel">${scopeOptions()}</select></label></div>` +
+      `<label class="fscope"><span class="small">Deel</span><select id="fScope" aria-label="Alleen een deel">${scopeOptions()}</select></label></div>` +
       (staleNote ? `<div class="banner fstale" role="alert">${icon('warn')} Iemand anders heeft dit liedje intussen aangepast. Er is niets bewaard. <button class="sm pri" data-retry>Opnieuw op de nieuwste versie</button></div>` : '') +
       `<p class="small fplan">${plan()}</p>` +
       (n.all ? `<div class="fnav"><span class="fchips" role="group" aria-label="Soort wijziging">${chip('all', 'Alles', n.all)}${chip('bars', 'Maatstrepen', n.bars)}${chip('field', 'Velden', n.field)}${chip('check', 'Nakijken', n.check)}</span><span class="sp"></span>` +
-        `<button class="sm" data-nav="-1" aria-label="Vorige wijziging">${icon('up')} Vorige</button><button class="sm" data-nav="1" aria-label="Volgende wijziging">${icon('down')} Volgende</button></div>` : '') +
+        `<button class="sm fstep" data-nav="-1" aria-label="Vorige wijziging" data-tip="Vorige wijziging (K)">${icon('up')}</button><button class="sm fstep" data-nav="1" aria-label="Volgende wijziging" data-tip="Volgende wijziging, eerst wat je moet nakijken (J)">${icon('down')}</button></div>` : '') +
       `</div><div class="fdoc">${doc()}</div>${keptList()}`;
   }
 
