@@ -3,6 +3,7 @@ import { shareCard } from './spaceshare.ts';
 import { roleSummary } from './songroles.ts';
 import { discuss } from './overleg.ts';
 import { batch } from './batch.ts';
+import { objectHead, dropObjectHead, proxyItem } from './objectpage.ts';
 // Setlijsten: ordered songs and breaks for a gig or rehearsal. Each item can
 // be transposed or capo'd for this gig only; the song itself never changes.
 // Play goes through the whole set on stage; print makes one bundle.
@@ -58,6 +59,8 @@ const learnFaces = (song?: number) => {
 };
 let saveT = 0, saving: Promise<void> | null = null, serial = 0, opening = 0, dirty = false, conflict: SetDoc | null = null;
 let optionsOpen = false;
+/** Phone (U89): the set reads first; "Volgorde aanpassen" shows the handles, the add field and the row's move and remove. */
+let arrange = false;
 let listenRequest = 0;
 let listening = new Map<Item, string>();
 // Listening skips missing takes and breaks. Keep occurrence identity even
@@ -260,6 +263,7 @@ function drawMain() {
   const m = $('lMain');
   if (!cur) {
     m.innerHTML = `<div class="lempty"><akkoord-mascot follow></akkoord-mascot><p>${app.me ? 'Kies een setlijst of maak een nieuwe.' : 'Setlijsten zijn van de band.'}</p></div>`;
+    head();
     return;
   }
   const c = cur;
@@ -280,6 +284,7 @@ function drawMain() {
         ${app.me ? `<button data-a="listen" aria-label="Luisteren: band-takes" data-tip="De opnames van de band achter elkaar beluisteren: per liedje de referentie-take (zonder referentie: de nieuwste take), in de speler onderin. Per liedje zie je wat speelt en welke links je apart kunt openen.">${icon('listen')} <span>Luisteren<span class="listen-label">: band-takes</span></span></button>` : ''}
         ${logNow ? logButton : ''}
         <button data-a="options" aria-expanded="${optionsOpen}" aria-controls="lOptions">${optionsOpen ? 'Minder' : 'Meer'} ${icon('down')}</button>
+        <button class="pri lklaar" data-a="arrangedone" data-tip="Klaar met aanpassen: terug naar de setlijst om te lezen">${icon('check')} Klaar</button>
         </div>
       </div>
       <div id="lOptions" ${optionsOpen ? '' : 'hidden'}>
@@ -312,7 +317,62 @@ function drawMain() {
     ${fillSugg ? `<div class="lsugg">${fillSugg.length ? fillSugg.map(f => `<button class="sm" data-add="${f.id}" data-tip="${esc(f.last ? 'Laatst gespeeld ' + fmtDate(f.last) : 'Nog nooit gespeeld')}">${icon('plus')} ${esc(f.title || 'Naamloos')} <span class="small">${Math.floor(f.duration / 60)}:${String(f.duration % 60).padStart(2, '0')}</span></button>`).join('') + `<button class="sm" data-a="fillall">Alles toevoegen</button>` : '<span class="small">Niets voor te stellen: de set is al zo lang, of er zijn geen Klaar-liedjes met een Duur: die er nog niet op staan.</span>'}<button class="sm" data-a="fillx" aria-label="Voorstellen sluiten">${icon('x')}</button></div>` : ''}
     <p id="lMoveHelp" hidden>Pijltje omhoog of omlaag verplaatst het nummer één plek.</p>`;
   drawPoint();
+  head();
   if (app.me&&count&&!dirty) roleSummary($('lRoles'),c.id,fromEvent||undefined);
+}
+/**
+ * The page's object header on a phone (objectpage.ts, U89): the set's name, its gig line (date · place · songs ·
+ * minutes), back to where you came from (else Setlijsten), and ⋯ with everything that is not reading or playing,
+ * grouped by step. From 701 px the header is not shown and the page keeps its own head and Meer row.
+ */
+function head() {
+  const host = $('vSets').querySelector<HTMLElement>('.setl')!, c = cur;
+  if (!c) { dropObjectHead(host); host.classList.remove('arrange'); return }
+  const count = c.items.filter(i => i.song).length, total = c.items.reduce((a, it) => a + duration(it.song), 0);
+  host.classList.toggle('arrange', arrange || !c.items.length);
+  host.classList.toggle('can-done', arrange && !!c.items.length);
+  objectHead(host, {
+    title: c.name || 'Setlijst', back: '/setlijsten', backLabel: 'Setlijsten', more: sheetItems, moreLabel: 'Meer bij deze setlijst',
+    sub: [fmtDate(c.date), c.place, count + ' liedje' + (count === 1 ? '' : 's'), total ? Math.round(total / 60) + ' min' : ''].filter(Boolean).join(' · '),
+  });
+}
+function setArrange(on: boolean) {
+  arrange = on;
+  if (!on) document.getElementById('lAddRes')?.setAttribute('hidden', '');
+  head();
+}
+/** The ⋯ sheet: Spelen, Voorbereiden, Aanpassen, Delen, Beheren; each taps the page's own control where it has one. */
+function sheetItems(): CtxItem[] {
+  const c = cur;
+  if (!c) return [];
+  const out: CtxItem[] = [];
+  // Gespeeld sits in the bottom bar on the day itself (or opened from the appointment); else here.
+  const px = (a: string, ic: string, label?: string): CtxItem | null => {
+    const el = document.querySelector<HTMLElement>(`#lMain ${a === 'played' ? '#lOptions ' : ''}[data-a=${a}]`);
+    if (!el) return null;
+    const it = proxyItem(el, label) as Exclude<CtxItem, '-'>;
+    return it.lead ? it : { ...it, lead: undefined, icon: ic };
+  };
+  const group = (label: string, items: (CtxItem | null)[]) => { const xs = items.filter((x): x is CtxItem => !!x); if (xs.length) out.push({ label }, ...xs) };
+  group('Spelen', [px('played', 'check', 'Gespeeld')]);
+  group('Voorbereiden', [px('train', 'repeat', 'Oefenen'), px('sources', 'link', 'Bronnen aanvullen')]);
+  group('Aanpassen', [
+    { label: 'Volgorde aanpassen', icon: 'move', hint: 'Slepen, weghalen, pauzes', on: arrange, run: () => setArrange(!arrange) },
+    { label: 'Liedje toevoegen', icon: 'plus', run: () => { setArrange(true); const a = $<HTMLInputElement>('lAdd'); a.scrollIntoView({ block: 'center' }); a.focus() } },
+    { label: 'Pauze toevoegen', icon: 'pause', run: () => { setArrange(true); document.querySelector<HTMLElement>('#lMain [data-a=brk]')?.click() } },
+    { label: 'Naam, datum en plaats', icon: 'pencil', run: () => { setArrange(true); const n = $<HTMLInputElement>('lName'); n.scrollIntoView({ block: 'center' }); n.focus() } },
+  ]);
+  group('Delen', [px('lesbrief', 'link', 'Lesbrief'), px('space', 'space', 'Met andere band delen'), px('spotify', 'listen', 'Naar Spotify'), px('print', 'page', 'Afdrukken'), px('discuss', 'chat', 'Overleg')]);
+  if (app.me) group('Beheren', [{ label: 'Verwijderen', icon: 'x', hint: 'De liedjes blijven', danger: true, run: () => void confirmRemove(c) }]);
+  return out;
+}
+async function removeSet(c: SetDoc) {
+  if (!(await api('DELETE', `/api/setlists/${c.id}`)).ok) { toast('Verwijderen mislukt.'); return }
+  removeStored(draftKey(c.id)); sets = sets.filter(s => s.id !== c.id); dirty = false; await openSet(null); toast('Setlijst verwijderd.');
+}
+async function confirmRemove(c: SetDoc) {
+  if (!await modal({ title: 'Setlijst verwijderen?', icon: 'x', note: `${c.name || 'Deze setlijst'} verdwijnt voor de hele band. De liedjes zelf blijven.`, ok: 'Verwijderen' })) return;
+  if (cur === c) await removeSet(c);
 }
 /** Lower case, no accents: "Café" finds "cafe". */
 const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -400,7 +460,7 @@ export async function openSet(id: number | null, push = true) {
   if (seq !== opening || (dirty && cur && !checkpoint(cur))) return;
   clearTimeout(saveT);
   dirty = false; conflict = null; fillSugg = null;
-  if (cur?.id !== id) { optionsOpen = false; openRows.clear() }
+  if (cur?.id !== id) { optionsOpen = false; arrange = false; openRows.clear() }
   cur = id ? sets.find(s => s.id === id) ?? null : null;
   if (id && !cur && app.me) { const r = await api<SetDoc>('GET', `/api/setlists/${id}`); if (seq !== opening) return; if (r.ok) cur = r.j }
   if (cur && app.me) {
@@ -641,10 +701,8 @@ function bind() {
       case 'lesbrief': void openLesbrief(c); break;
       case 'spotify': if (c.id) void openSpotifyPlaylist('setlist', c.id); break;
       case 'print': printSet(c.name, [fmtDate(c.date), c.place].filter(Boolean).join(' · '), await entries()); break;
-      case 'del': arm(b, 'Echt verwijderen?', async () => {
-        if (!(await api('DELETE', `/api/setlists/${c.id}`)).ok) { toast('Verwijderen mislukt.'); return }
-        removeStored(draftKey(c.id)); sets = sets.filter(s => s.id !== c.id); dirty = false; await openSet(null); toast('Setlijst verwijderd.');
-      }); break;
+      case 'del': arm(b, 'Echt verwijderen?', () => void removeSet(c)); break;
+      case 'arrangedone': setArrange(false); break;
       case 'theirs': if (conflict) { removeStored(draftKey(c.id)); Object.assign(c, conflict); conflict = null; dirty = false; drawMain(); drawList() } break;
       case 'mine': if (conflict) {
         const other = conflict;
@@ -713,6 +771,7 @@ export async function showSets(id: number | null, following?:()=>boolean) {
   }
 }
 export function initSets() {
+  document.head.append(Object.assign(document.createElement('style'), { id: 'setPhoneCss', textContent: PHONE_CSS }));
   bind();
   onPlayer(e=>{if(e==='state'&&(listenPlan||linkCue))queueMicrotask(listenStep)});
   on('me', () => { ++opening; clearTimeout(saveT); dirty = false; conflict = null; localRow=sharedRow=listenPlan=linkCue=undefined; cur = null; sets = []; docs.clear(); vers.clear(); drawList(); drawMain() });
@@ -729,3 +788,44 @@ export function initSets() {
   addEventListener('visibilitychange', pull);
   onLive(e => { if (e.type === 'changed' && (e.topic === 'setlists' || e.topic === 'songs')) pull(e.topic) });
 }
+
+/* The setlist on a phone (U89, UX "Object pages on a phone"): the object header replaces the top bar, the back
+   button and the name, date and place fields; the running order comes first, readable at arm's length, with the
+   duration strip and the save state under it; Podium and Luisteren (and Gespeeld on the day) stick to the bottom. Everything else is in ⋯.
+   "Volgorde aanpassen" (.arrange, also for an empty set) shows the fields, the handles, the add row and the row's
+   move and remove, with Klaar at the bottom. From 701 px nothing here applies. */
+const PHONE_CSS = `
+.lplay .lklaar{display:none}
+@media(max-width:700px){
+  #vSets:has(.setl>.objhead) #lBack{display:none}
+  .setl:has(>.objhead){display:flex;flex-direction:column;padding-bottom:0}
+  .setl>.objhead{margin:-8px -10px 4px;top:-8px;padding-inline:8px}
+  .setl:has(>.objhead) #lMain{flex:1 0 auto;display:flex;flex-direction:column}
+  .setl:has(>.objhead) #lMain>*{order:3}
+  .setl:has(>.objhead) :is(.lhead,.lhead>.row){display:contents}
+  .setl:has(>.objhead) .banner{order:0}
+  .setl:has(>.objhead) :is(#lName,#lDate,#lPlace){order:1;margin-bottom:6px;flex:none;min-height:44px}
+  .setl:has(>.objhead) #lItems{order:2}
+  .setl:has(>.objhead) :is(.ladd,.lfill,.lsugg){order:4;margin-bottom:8px}
+  .setl:has(>.objhead) .setTimes{order:5}
+  .setl:has(>.objhead) .lhead>p{order:6;margin:6px 0}
+  .setl:has(>.objhead) #lOptions,.setl:has(>.objhead) .lplay [data-a=options]{display:none}
+  .setl:has(>.objhead) .lplay{order:99;margin-top:auto;position:sticky;bottom:0;z-index:5;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-columns:none;gap:8px;
+    margin-inline:-10px;padding:8px 10px calc(8px + var(--safe-b,0px));background:var(--bg);border-top:1px solid var(--line)}
+  main.player-float .setl:has(>.objhead) .lplay{bottom:var(--player-overlap,0px)}
+  .setl:has(>.objhead) .lplay button{min-height:48px;font-size:16px;white-space:nowrap;width:auto;padding:0 10px}
+  .setl:has(>.objhead) .lplay:not(:has([data-a=played])) [data-a=playall]{grid-column:span 2}
+  .setl.can-done .lplay>:not(.lklaar){display:none}
+  .setl.can-done .lplay .lklaar{display:inline-flex}
+  /* Read mode: number, title, key, tempo and length; notes under the title. */
+  .setl:not(.arrange) :is(#lName,#lDate,#lPlace,.ladd,.lfill,.lsugg){display:none}
+  .setl:not(.arrange) .litems{grid-template-columns:1.4em minmax(0,1fr) auto;column-gap:8px}
+  .setl:not(.arrange) .litems :is(.hd,.lx){display:none}
+  .setl:not(.arrange) .litems .led :is(.mv,.rm){display:none}
+  .setl:not(.arrange) .litems>li[data-i]{min-height:52px;padding:6px 8px}
+  .setl:not(.arrange) .litems .n{font-size:16px}
+  .setl:not(.arrange) .litems .t b{font-size:17px;line-height:22px}
+  .setl:not(.arrange) .litems .lsub{font-size:14px}
+  .setl:not(.arrange) .litems .lmeta .key{font-size:16px}
+}
+`;

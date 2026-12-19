@@ -55,7 +55,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`. Klaar: `lid-songstatus`, `lid-song-facts`.
 Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`,
-`lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-screen-flow`, `drummer-play`,
+`lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `inv-chart`, `leider-lesbrief`, `les-songs`, `les-chords`,
 `les-when`. Terugluisteren: `lid-session`, `lid-take`,
 `lid-take-song`, `lid-take-werklijst`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`,
@@ -996,6 +996,8 @@ and also browsable on its own.
 **Setlijsten**
 - *Podium* opens the set on stage. *Luisteren* queues band audio and shows playable links per row.
   *Meer* expands in place for *Gespeeld*, *Oefenen*, *Afdrukken* and *Verwijderen*.
+  On a phone the set opens in read mode instead, with Podium stuck to the
+  bottom and the rest behind ⋯ ([Object pages on a phone](#4aj-object-pages-on-a-phone-u90-built-19-dec-2026), U89).
 - **The running order reads first** (U62): per row the number, title (artist,
   version and note below), the faces of whose Leerlijst it is on, the key as
   played ("Am → Bm" when the set moves it, "capo 2" when set), the tempo and
@@ -5579,8 +5581,8 @@ wide nothing changes: the top bar, the page's own header and its links stay.
   block, back links) and sets the header's offset (`top`, negative margins)
   to its scroll area's padding.
 
-Built for the session and the take (U90) and the song page (U86). The
-setlist (U89) uses the same call. Two options came with the song page:
+Built for the session and the take (U90), the song page (U86) and the
+setlist (U89). Two options came with the song page:
 `chip` (a small button on the title row: the song's status) and `scroll`
 (an inner scroller, the song's sheet, that collapses the header too).
 
@@ -5655,6 +5657,58 @@ and the sheet's options row (it returns while Bladopties is open).
 | Open Bronnen (`lid-sources`) | 1 tap (an icon in the title row) | ⋯ → Bronnen: 2 taps | unchanged |
 | Opmaak (`lid-chordsize`) | 1 tap on the options row | ⋯ → Opmaak: 2 taps | unchanged |
 | Back to Liedjes | ‹ in the page, the top bar above it | ‹ in the header returns where you came from | unchanged |
+
+**The setlist on a phone (U89, band leader's decision 19 Dec 2026).** Step 5
+(Spelen): on gig day the set is read and played, not edited. It opens in
+**read mode**:
+
+1. The object header: the set's name, with *date · place · N liedjes · M
+   min* under it; back to where you came from (else Setlijsten). The name,
+   date and place fields, the page's own back button and the inline Meer
+   row are gone.
+2. **The running order**, readable at arm's length: number, title (17 px),
+   artist and the note under it, the key as played, the tempo and the
+   length. No drag handles or chevrons; a tap on a row (or its key) still
+   opens its gig controls (−½/+½, versie, capo, note, *Vanaf hier*), without
+   move and *Weghalen*.
+3. Under the order: *Bezetting*, the duration strip and the save state.
+4. **Podium** (primary) and **Luisteren** stick to the bottom, above the
+   phone bar and the floating player. Opened from the appointment or on the
+   day itself, **Gespeeld** joins them.
+
+⋯ opens a bottom sheet grouped by step: **Spelen** (Gespeeld, when it is not
+in the bar), **Voorbereiden** (Oefenen, Bronnen aanvullen), **Aanpassen**
+(Volgorde aanpassen, Liedje toevoegen, Pauze toevoegen, Naam, datum en
+plaats), **Delen** (Lesbrief, Met andere band delen, Naar Spotify,
+Afdrukken, Overleg), **Beheren** (Verwijderen, which asks first).
+
+**Volgorde aanpassen** is an explicit mode (`.arrange` on the page; an empty
+set starts in it): the name, date and place fields, the drag handles and
+chevrons, the row's up/down and *Weghalen*, the add row with *Pauze* and *Vul
+aan tot*. The bottom bar becomes **Klaar**, which returns to read mode.
+*Liedje toevoegen*, *Pauze toevoegen* and *Naam, datum en plaats* enter the
+mode at that field. Long press on a row keeps its menu in both modes. From
+701 px nothing changes.
+
+Shares measured by `test/e2e/setphone.mjs` on the demo band (before: U78's
+audit, same fixture).
+
+| | Before 390 / 360 | After 390 / 360 |
+|---|---|---|
+| Chrome rows above the order | 8 | 1 (the object header) |
+| Order from its first row to the phone bar | 48% / 41% | 85% / 83% (77% / 74% above the Podium bar) |
+| Rows of the order on the first screen | | 8 of 8 / 7 of 8 (with the break) |
+
+| Journey | Before 390 | After 390 | 1440 |
+|---|---|---|---|
+| Open the set for Friday and start Podium (`lid-set-podium`) | Vandaag → Straks → Setlijst → Podium: 2 taps; Podium in the head row, gone once you scroll | same 2 taps; Podium always at the bottom | unchanged |
+| What do we play, in which key (`lid-setkey`) | the order starts under the fields and the Meer row | the order starts under the header | unchanged |
+| Move a song half a tone for this gig (`lid-setgigkey`) | the key, then +½: 2 taps | same | unchanged |
+| Reorder the set | drag the handle: no extra taps, handles always shown | ⋯ → Volgorde aanpassen, drag, Klaar: 3 taps more | unchanged |
+| Add a song | scroll to the add row, then the field | ⋯ → Liedje toevoegen: 2 taps, the field focused | unchanged |
+| Afdrukken, Met andere band delen, Lesbrief | Meer → the action: 2 taps | ⋯ → the action: 2 taps | unchanged |
+| Verwijderen | Meer → Verwijderen → Echt verwijderen?: 3 taps, in the first Meer row | ⋯ → Verwijderen → Verwijderen in a dialog: 3 taps, last in the sheet | unchanged |
+| Gespeeld after the gig | 1 tap from the appointment, else Meer → Gespeeld | same | unchanged |
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 
