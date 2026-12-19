@@ -528,7 +528,7 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
     };
     m.oncontextmenu = e => e.preventDefault();
     m.onpointerover = e => {
-      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-ci]'); if (!b || (e as PointerEvent).pointerType === 'touch') return;
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-ci]'); if (!b || byPress(e as PointerEvent)) return;
       clearTimeout(hoverT);
       const it = its[+b.dataset.ci!] as Exclude<CtxItem, '-'>;
       hoverT = window.setTimeout(() => {
@@ -601,8 +601,12 @@ export function modal(o: { title: string; icon?: string; note?: string; field?: 
     } else f.querySelector<HTMLButtonElement>('.pri')!.focus();
   });
 }
+/** A finger or a stylus (Apple Pencil, S Pen): a press on the screen rather than a mouse.
+ *  iPadOS sends the pencil as pointerType 'pen' and fires no contextmenu on a long press,
+ *  so every touch-only gesture (long press, press for a tip, native pan) must take the pen too. */
+export const byPress = (e: { pointerType?: string }) => e.pointerType === 'touch' || e.pointerType === 'pen';
 /** Hooks a context menu on root: build(target) returns items for what was clicked, or null for the browser's own menu.
- *  Keyboard: Shift+F10 or Context Menu on the focused item. Touch: a long press (500 ms without moving) opens it too. */
+ *  Keyboard: Shift+F10 or Context Menu on the focused item. Touch or pen: a long press (500 ms without moving) opens it too. */
 export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number; y: number }) => CtxItem[] | null, label?: string, opts?: MenuOpts) {
   const editable = 'input,textarea,select,[contenteditable]';
   root.addEventListener('keydown', e => {
@@ -619,21 +623,22 @@ export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number;
     if (e.defaultPrevented) return;
     const t = e.target as HTMLElement;
     if (t.closest(editable)) return;
+    if (Date.now() - firedAt < 1000) { e.preventDefault(); return } // the long press below already opened it
     const items = build(t, { x: e.clientX, y: e.clientY });
     if (!items) return;
     e.preventDefault(); ctxMenu(e.clientX, e.clientY, items, label, opts);
   });
-  let lp = 0, sx = 0, sy = 0, fired = false;
+  let lp = 0, sx = 0, sy = 0, fired = false, firedAt = 0;
   root.addEventListener('pointerdown', e => {
     clearTimeout(lp);
     fired = false;
     const t = e.target as HTMLElement;
-    if (e.pointerType !== 'touch' || !e.isPrimary || t.closest(editable)) return;
+    if (!byPress(e) || !e.isPrimary || t.closest(editable)) return;
     sx = e.clientX; sy = e.clientY;
     lp = window.setTimeout(() => {
       if (!t.isConnected || !t.getClientRects().length) return;
       const items = build(t, { x: sx, y: sy });
-      if (items) { fired = true; tipHide(); navigator.vibrate?.(10); ctxMenu(sx, sy, items, label, opts) }
+      if (items) { fired = true; firedAt = Date.now(); tipHide(); navigator.vibrate?.(10); ctxMenu(sx, sy, items, label, opts) }
     }, 500);
   });
   const cancel = (e: PointerEvent) => { if (e.type !== 'pointermove' || Math.hypot(e.clientX - sx, e.clientY - sy) > 8) clearTimeout(lp) };
@@ -729,13 +734,13 @@ export function initTips() {
   document.addEventListener('focusout', tipHide);
   document.addEventListener('pointerdown', e => {
     tipHide();
-    if ((e as PointerEvent).pointerType !== 'touch') return;
+    if (!byPress(e as PointerEvent)) return;
     const el = target(e); if (el) tipT = window.setTimeout(() => tipShow(el), 550);
   });
   document.addEventListener('pointerup', () => clearTimeout(tipT));
   document.addEventListener('click', tipHide, true);
   document.addEventListener('pointercancel', tipHide);
-  document.addEventListener('pointermove', e => { if (e.pointerType === 'touch') tipHide() });
+  document.addEventListener('pointermove', e => { if (byPress(e) && e.buttons) tipHide() }); // a hovering pencil is no drag
   addEventListener('scroll', tipHide, true);
   addEventListener('keydown', e => { if (e.key === 'Escape') tipHide() });
 }

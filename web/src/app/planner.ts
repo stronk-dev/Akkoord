@@ -14,7 +14,7 @@ import { eventPath } from './destinations.ts';
 // ("Bezet bij <band>", docs/BANDS.md §13); a hand answer given after it wins.
 
 import { detailsForm, detailsOf, timesLine, openDaySheet, type Details } from './draaiboek.ts';
-import { $, esc, api, app, tier, emit, toast, arm, on, copy, inspector, inspectorOpen, closeInspector, here } from './core.ts';
+import { $, esc, api, app, tier, emit, toast, arm, on, copy, inspector, inspectorOpen, closeInspector, here, byPress } from './core.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
@@ -754,7 +754,7 @@ export function initPlanner() {
   // presses on touch screens keep their own meaning (the tooltip).
   $('plGrid').addEventListener('contextmenu', e => {
     const t = e.target as HTMLElement, day = t.closest<HTMLElement>('[data-day]')?.dataset.day;
-    if ((e as PointerEvent).pointerType === 'touch') return;
+    if (byPress(e as PointerEvent)) return;
     const pp = t.closest<HTMLElement>('.pp');
     if (day && pp) { e.preventDefault(); const p = pp.dataset.part as Part; setAnswer(day, p, prevAnswer(answers.get(key(me(), day, p)))); return }
     if (openDay) { e.preventDefault(); closeInspector() }

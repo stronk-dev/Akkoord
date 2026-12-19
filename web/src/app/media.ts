@@ -7,7 +7,7 @@ import { claimPlayback } from './playback.ts';
 // clock nudge in the editor. Everything the server sends is already filtered
 // to what this member may see; nothing here hides anything.
 
-import { api, app, bp, esc, toast, actToast, on, load, store, owner, clientId, nav, full, arm } from './core.ts';
+import { api, app, bp, esc, toast, actToast, on, load, store, owner, clientId, nav, full, arm, byPress } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { stepOf, stateNL, reasonNL, etaNL, type Work } from './work.ts';
@@ -524,7 +524,7 @@ function gestures(el: HTMLElement) {
     const d = swipeDir(dx, dy, dt, zoomed);
     if (d) { step(d); return }
     if (swipeClose(dx, dy, zoomed)) { lb!.close(); return }
-    if (Math.abs(dx) < 6 && Math.abs(dy) < 6 && e.pointerType === 'touch') { const now = performance.now(); if (now - lastTap < 300) { if (view.scale > 1) { view = { scale: 1, x: 0, y: 0 }; applyView() } else zoomBy(2.5) } lastTap = now }
+    if (Math.abs(dx) < 6 && Math.abs(dy) < 6 && byPress(e)) { const now = performance.now(); if (now - lastTap < 300) { if (view.scale > 1) { view = { scale: 1, x: 0, y: 0 }; applyView() } else zoomBy(2.5) } lastTap = now }
   };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
 }

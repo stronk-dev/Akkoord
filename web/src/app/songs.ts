@@ -33,7 +33,7 @@ import { tempoText } from '../song/tempo.ts';
 import { parseTempo, parseMeter } from '../music/beat.ts';
 import { run as runClick } from './metronome.ts';
 import { parseLayout, gripScale, GRIPS_OFF, pickLayout, withLayout, setLayoutLine, fmtLayout, stepLayout, isAuto, sameLayout, type SheetLayout } from '../song/sheetlayout.ts';
-import { modal, nav, pagePath, actToast, $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, tier } from './core.ts';
+import { modal, nav, pagePath, actToast, $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, tier, byPress } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop, refitAfterInk } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
@@ -1429,7 +1429,7 @@ function bindMatrixDrag() {
     const t = e.target as HTMLElement;
     if (e.button === 2 || t.closest('button,a,input,select,[data-reset]')) return;
     const td = t.closest<HTMLElement>('td[data-r]');
-    const touch = e.pointerType === 'touch';
+    const touch = byPress(e); // a pencil pans natively like a finger
     const mode: Mode = e.button === 1 ? 'pan'
       : e.altKey && td && t.closest('.cell svg') ? 'copy'
       : e.shiftKey && td ? 'select' : 'pan';
@@ -1450,7 +1450,7 @@ function bindMatrixDrag() {
     lx = e.clientX; ly = e.clientY;
     if (!gmDragged) {
       if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;
-      if (e.pointerType === 'touch' && start.mode === 'pan') { clearTimeout(press); start = null; return } // the browser pans
+      if (byPress(e) && start.mode === 'pan') { clearTimeout(press); start = null; return } // the browser pans
       begin(start.mode);
     }
     if (start.mode === 'pan') { gm.scrollLeft = start.sx - (e.clientX - start.x); gm.scrollTop = start.sy - (e.clientY - start.y) }
