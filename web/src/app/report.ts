@@ -114,6 +114,6 @@ export function initReport() {
 /** Optional context for a reportButton() rendered as HTML (its earlier messages). */
 export function reportContext(kind: string, id: number, o: ReportOpts) { pending.set(kind + ':' + id, o) }
 
-// Other modules may call reportButton without importing it (BUILD.md:
+// Other modules may call reportButton without importing it (the 16 Dec social build,
 // guarded with `typeof reportButton === 'function'`).
 (globalThis as Record<string, unknown>).reportButton = reportButton;

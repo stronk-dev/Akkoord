@@ -271,7 +271,7 @@ Anubis's difficulty counts leading zeros (default 4, about 16 bits), the same or
 
 ### 6.6 The band page, the public band page and the Muzikantkaart (Dec 2026)
 
-Band leader's decision, 16 Dec 2026: Akkoord stays a walled garden for signed-in people, with a few opt-in public features such as a band's public profile with chosen recordings and streaming links (docs/SOCIAL.md §6). Agent P of docs/social/BUILD.md. Migration `0033_band_page.sql`.
+Band leader's decision, 16 Dec 2026: Akkoord stays a walled garden for signed-in people, with a few opt-in public features such as a band's public profile with chosen recordings and streaming links (docs/SOCIAL.md §6). Agent P of the social build, docs/SOCIAL.md §9. Migration `0033_band_page.sql`.
 
 **The band page (signed in).** Band → Profiel, under the members (`web/src/app/bandpage.ts`). Next to the bio (`workspaces.bio`) and the directory entry (`band_profiles`): a **region** from the one fixed list of 37 Dutch city regions (`internal/server/regions.go`, served at `GET /api/regions` and read by `web/src/app/regions.ts`, which keeps no copy; the same list for band pages, the Muzikantkaart, pleinen and scene events; `TestOneRegionList`), up to 6 **genres**, and **links** (Spotify, Bandcamp, YouTube, Instagram, website): http(s) only, a named service only on its own host, never fetched, embedded or previewed. A lid picks **confirmed** gigs (*Op de bandpagina*, optionally *Openbaar*; a voorstel or optie never leaves the band) and published takes (on the page for signed-in bands, optionally *Openbaar*): the editor lists only the takes on the page; *Take kiezen…* searches the rest (`GET /api/band/page/takes?q=&limit=`, lid only, the band's published takes only), and a take's own menu in Opnames puts it on or off (`band_page` on the recording). Other bands see it on `/scene/bands/{id}` (Scene → Bands) when the band is listed in the directory or shares a space with them (not when blocked): bio, region, genres, links, shared gigs, pinned takes (played through `GET /api/directory/{id}/takes/{take}/audio`, which re-checks the card, the pin and that the take is still published) and the admin badges, and *Wie spelen er*: the members who show their name (below). Lid-only: `PUT /api/band/page`, `/gigs/{id}`, `/takes/{id}`, `GET /api/band/page/takes`; every member decides on their own name and picture (`PUT /api/band/page/name`).
 
@@ -435,7 +435,7 @@ optional `state`. The rules (docs/BANDS.md §13):
   public agenda and the band pages have their own `.ics`. The token is in no export (only `created_at`), notice or
   log; deleting the account drops it.
 
-### 7.0.2 Social events and open jams (built Dec 2026, docs/social/BUILD.md agent E)
+### 7.0.2 Social events and open jams (built Dec 2026, docs/SOCIAL.md §9)
 
 Migration `0034_social_events` (self-contained). A planner event gets an optional scene side
 (`social_events`); without a row it is band-only, as before. Code: `store/social.go` (rules
@@ -506,10 +506,10 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   (`aanhangRoutes`); nothing that carries songs. Live: `changed/scene` with the event path, to
   the host band and every account with an answer.
 
-### 7.0.3 "Nog eens samen spelen?" after a jam (built Dec 2026, DISCOVERY §2 item 6)
+### 7.0.3 "Nog eens samen spelen?" after a jam (built Dec 2026, SOCIAL §8.6)
 
 Migration `0053_samen_spelen`. Code: `store/samen.go`, `server/samen.go` (routes at its top),
-`web/src/app/samen.ts`. The rules in DISCOVERY's decisions
+`web/src/app/samen.ts`. The rules in SOCIAL §8's decisions
 apply: no ratings, no counts, mutual only, in-app only.
 
 - **Who.** Players of a scene event of kind `jam` or `open` (an accepted *meespelen* answer),
@@ -2011,7 +2011,7 @@ the account). Turning it on calls `Notification.requestPermission()` on that
 tap only. Four kinds, all on once switched on: *talk* (a mention or a reply;
 no direct-message notices: only @mentions, band leader's decision 16 Dec 2026), *requests* (a tier approval, someone wanting to come to
 your jam; later the invaller requests and availability questions of
-docs/DISCOVERY.md), *events* (a planned optie/bevestigd gig or rehearsal of
+docs/SOCIAL.md §8), *events* (a planned optie/bevestigd gig or rehearsal of
 the band moved or cancelled, a scene event you answered moved or
 cancelled), *wbw* (an expense with you, a Betaling to confirm or answered),
 and *volgen* (*Nieuw van wie je volgt*, §7.0.5: a band or musician you follow
@@ -2106,7 +2106,7 @@ e2e `notify.mjs`.
 e-mail, per account rather than per device, for people who confirmed an
 address and chose those kinds (§10.15).
 
-### 10.9 Prikbord and Bewaarde zoekopdracht (built Dec 2026; DISCOVERY §2.1–2.2)
+### 10.9 Prikbord and Bewaarde zoekopdracht (built Dec 2026; SOCIAL §8.1–8.2)
 
 Scene (a rail item, UX §4n) has the agenda and the **prikbord** as tabs. Bands look for
 musicians, musicians look for a band, and a few more kinds of notes that
@@ -2141,7 +2141,7 @@ reactions and 10 Interesse a day.
 
 **Visibility.** Every post records `visibility` (`server` now) and
 `federable`; the schema allows `peers`/`federable=1` only for band posts,
-so a person post can never travel to a peer server (DISCOVERY Decision 4).
+so a person post can never travel to a peer server (SOCIAL §8, Decision 4).
 Person posts are shown without name, band or photo, and never to the
 author's own bandmates (05 §6.13). Blocks hold both
 ways (person blocks and band blocks). A post someone reported is hidden
@@ -2258,9 +2258,9 @@ Tests: Go `TestGesprekPrivacyAndLife`, `TestGesprekFromPrikbordAndSamen`;
 e2e `gesprek.mjs` (and the chooser in `trust.mjs`, `prikbord.mjs`,
 `samenspelen.mjs`).
 
-### 10.11 Invaller zoeken, the invallerlijst and the jam-oproep (built Dec 2026; DISCOVERY §2.3, §2.7)
+### 10.11 Invaller zoeken, the invallerlijst and the jam-oproep (built Dec 2026; SOCIAL §8.3, §8.7)
 
-Band leader's decision (16 Dec 2026, DISCOVERY Decisions 1): the planner is
+Band leader's decision (16 Dec 2026, SOCIAL §8, Decisions 1): the planner is
 used for **opted-in invallers only**; free/busy on that one date decides who
 is asked; the band sees only people who tapped *Kan*, never "bezet" or which
 band; at most 3 dates per band per week. Code: `internal/store/invaller.go`,
@@ -2351,9 +2351,9 @@ Tests: Go `TestInvallerAskFreeBusyAndPrivacy`, `TestInvallerTrust`,
 `TestJamOproep`, `TestInvallerExportAndDeletion`, `TestFreeOnAcrossBands`;
 e2e `invaller.mjs`.
 
-### 10.12 Repertoire answers (built Dec 2026; DISCOVERY §2.4, Decision 2)
+### 10.12 Repertoire answers (built Dec 2026; SOCIAL §8.4, Decision 2)
 
-Band leader's decision (16 Dec 2026, DISCOVERY Decisions 2): outside an
+Band leader's decision (16 Dec 2026, SOCIAL §8, Decisions 2): outside an
 accepted space the overlap is **a fraction only**, never titles or which
 band, and only from bands that opted in. Code: `internal/store/repertoire.go`,
 `internal/server/repertoire.go`, `web/src/app/repertoire.ts` (+ the pure
@@ -2449,7 +2449,7 @@ Migration 0070 adds preparation checks to the existing moment switch, dismissal 
 
 Vandaag uses a separate per-membership receipt. The baseline is the migration or membership start. Restoring membership resets the baseline. The server projects applied decisions, role changes and shared audio for assigned songs. No private recordings or private practice activity enter that list. A visit never advances it. The member expands any remaining rows and acknowledges the visible set. Concurrent changes invalidate the receipt and force a refresh. This is independent of notification and conversation read state.
 
-### 10.13 Moment cards (built Dec 2026; DISCOVERY §2.5, Decision 4)
+### 10.13 Moment cards (built Dec 2026; SOCIAL §8.5, Decision 4)
 
 A calm card that suggests the right discovery tool when a moment calls for
 it, instead of a search page nobody visits. Rules (the band leader's):

@@ -1,5 +1,5 @@
 -- Invaller zoeken, the invallerlijst and the jam-oproep (DESIGN §10.11,
--- docs/DISCOVERY.md §2 items 3 and 7, Decision 1).
+-- docs/SOCIAL.md §8.3 and §8.7, Decision 1).
 --
 -- invaller_optin: a person is on the invallerlijst (Ik → Muzikantkaart),
 -- off by default. Their region is the one on their Muzikantkaart (the one

@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// "Nog eens samen spelen?" (DESIGN §7.0.3, docs/DISCOVERY.md §2 item 6).
+// "Nog eens samen spelen?" (DESIGN §7.0.3, docs/SOCIAL.md §8.6).
 // The day after an open jam or open rehearsal, each accepted player sees the
 // people they shared a line-up with and may tick, privately, "Nog eens samen
 // spelen". A tick is never shown, counted or exported to anyone but its

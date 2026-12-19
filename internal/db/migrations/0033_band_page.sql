@@ -1,5 +1,5 @@
 -- The band page and the opt-in public band page (docs/SOCIAL.md §6, agent P
--- of docs/social/BUILD.md, DESIGN §6.5), and the Muzikantkaart.
+-- of the social build, docs/SOCIAL.md §9, DESIGN §6.5), and the Muzikantkaart.
 
 -- The band page's extras next to workspaces.bio and band_profiles (the
 -- directory entry): a region from the fixed list (regions.go), genres, links
