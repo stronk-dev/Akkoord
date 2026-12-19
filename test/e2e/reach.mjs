@@ -270,10 +270,11 @@ async function fixture() {
   await call(people.Vera, 'PUT', '/api/planner/roles', { roles: ['drums'] });
   // Femke: a Muzikantkaart, then she leaves; the demo band was her only band.
   await call(people.Femke, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Femke', instruments: ['gitaar'], region: 'utrecht', genres: ['folk'] });
+  // On the invallerlijst too (before she leaves: her page reloads when the departure is done).
+  await call(people.Femke, 'PUT', '/api/me/invaller', { instruments: ['gitaar'], region: 'utrecht' });
   const dep = await must(people.Femke, 'POST', '/api/departures', {});
   await must(S, 'POST', `/api/departures/${dep.id}/finish`, { afscheid: true });
   // On the invallerlijst; Bemiddelband (Marit, her only band) asks for a guitarist: Vandaag's Te doen (U35, nob-asked).
-  await call(people.Femke, 'PUT', '/api/me/invaller', { instruments: ['gitaar'], region: 'utrecht' });
   const kev = await call(M, 'POST', '/api/planner/events', { day: day(10), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '20:30', place: 'De Kade' });
   if (kev.j?.id) await call(M, 'POST', `/api/planner/events/${kev.j.id}/invaller`, { instruments: ['gitaar'], region: 'utrecht' });
   // A recording she keeps without a band (ownership step 5; step 6 will move her own rounds there on departure).
