@@ -34,7 +34,7 @@ import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook }
 import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, insertBlock, editorHistory, editorNative } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { openFill, closeFill, fillButton, fillBadge, type FillCtl } from './aanvullen.ts';
-import type { Scope as FillScope } from '../song/proposal.ts';
+import type { Scope as FillScope, Sources as FillSources } from '../song/proposal.ts';
 import { coverURL } from '../song/discovery.ts';
 import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag } from './sheetdrag.ts';
@@ -750,7 +750,7 @@ async function tryApply() {
  * Nothing is saved until Alles overnemen (the Proberen bar); Terug or Esc
  * leaves it. A selection of lines in the editor is offered as a part.
  */
-async function fillStart(scope: FillScope = {}) {
+async function fillStart(scope: FillScope = {}, sources?: FillSources) {
   if (!cur || trying) return;
   if (viewing || sheetGig() || !edHost.editable()) { toast('Aanvullen werkt op de tekst van de band. Die staat nu op slot (een oude versie, je eigen weergave of de set).', 6000); return }
   if (!await flush() || dirty || conflict) return;
@@ -763,7 +763,7 @@ async function fillStart(scope: FillScope = {}) {
   if (!view.edit || view.tab !== 'text') { trial.panes = { edit: view.edit, prev: view.prev, tab: view.tab }; setPanes({ edit: true, tab: 'text' }) }
   closeEditorPop();
   trial.fill = openFill($('textPane'), before, {
-    scope, selection,
+    scope, selection, sources,
     show: next => { if (trying !== trial) return; trial.after = next; src().value = next; rerender() },
   });
   rerender(); drawMine();
@@ -807,12 +807,12 @@ async function fillApply() {
 function fillRetry(current: Doc) {
   const t = trying;
   if (!t?.fill || cur?.kind !== 'band') return;
-  const scope = t.fill.scope(), panes = t.panes;
+  const scope = t.fill.scope(), sources = t.fill.sources(), panes = t.panes;
   sheet = current.sheet ?? { id: null, rev: 0, chords: [] };
   cur.rev = current.rev;
   setText(current.body);
   if (panes) setPanes(panes);
-  void fillStart(scope);
+  void fillStart(scope, sources);
 }
 
 // ---------- list ----------
