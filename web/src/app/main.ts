@@ -438,7 +438,7 @@ $('railMore').onclick = () => {
   // By the loop (U85): Terugluisteren (Opnames, Sessies) under its own heading, then the scene and mediation, then Band;
   // signed out, the band's work comes first and Ik sits apart at the bottom, as in the rail.
   const group = (nav: string) => ['opnames', 'sessies'].includes(nav) ? 1 : ['overleg', 'scene', 'bemiddeling'].includes(nav) ? 2 : nav === 'band' ? 3 : nav === 'ik' ? 4 : 0;
-  links.sort((x, y) => group(x.dataset.nav!) - group(y.dataset.nav!));
+  links.sort((x, y) => group(x.dataset.nav!) - group(y.dataset.nav!) || +(x.dataset.nav === 'sessies') - +(y.dataset.nav === 'sessies')); // Opnames before Sessies
   menu(b, links.flatMap((a, i): CtxItem[] => {
     const g = group(a.dataset.nav!), prev = i ? group(links[i-1].dataset.nav!) : -1;
     return [...(i && g !== prev ? ['-' as const] : []), ...(g === 1 && prev !== 1 ? [{ label: t('rail.terugluisteren') }] : []), {
