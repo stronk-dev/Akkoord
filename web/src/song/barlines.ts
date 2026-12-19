@@ -83,7 +83,8 @@ export interface Bar {
 
 /** A rewritten row (or staff, with the chord row above it): one change for the proposal. */
 export interface RowEdit {
-  kind: 'chords' | 'staff';
+  /** chords and staff: bar lines (this module); lyrics and field: Aanvullen A8/A9 (fill.ts). */
+  kind: 'chords' | 'staff' | 'lyrics' | 'field';
   /** Index in song.sections. */
   section: number;
   /** Source rows [from, to) replaced by `after`. */
