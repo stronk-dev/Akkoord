@@ -62,7 +62,7 @@ const SET_AT: Record<string, [SetGroup, string?]> = {
 /** The sections of a tab: an anchor opens the tab it lives on (old URLs and moved sections land there). */
 const SECTION_TAB: Record<string, BandTab> = {
   kroniek: 'overzicht',
-  wacht: 'leden', ledenlijst: 'leden', uitnodigen: 'leden', afspraken: 'leden', leerlijst: 'leden',
+  wacht: 'leden', ledenlijst: 'leden', uitnodigen: 'leden', links: 'leden', afspraken: 'leden', leerlijst: 'leden',
   kanaal: 'bandpagina', overdeband: 'bandpagina', bPageBox: 'bandpagina', uitgaven: 'bandpagina', gevonden: 'bandpagina', bGids: 'bandpagina', bandgids: 'bandpagina', boekbaar: 'bandpagina',
   ...Object.fromEntries(Object.keys(SET_AT).map(k => [k, 'instellingen' as BandTab])),
 };
@@ -78,7 +78,7 @@ let editing = false;
 let section = ''; // the section to scroll to once its tab has loaded (kroniek, afspraken, leerlijst)
 let kronAll = false; // the whole Kroniek, not only the latest entries
 let draftBio: string | null = null; // the bio being edited survives redraws (a logo upload)
-const NEW_DAYS = 14; // members who joined this recently get a "nieuw" badge
+const NEW_DAYS = 7; // members in their first week get a "nieuw" badge
 const open = () => $('vBand').classList.contains('active');
 
 const podium = () => document.getElementById('bPodium');
@@ -236,14 +236,14 @@ async function saveUntil(id: number, until: string, after: string) {
   await refreshMembers(true);
 }
 
-/** The tier of a member: a pill, and for a lid a select to change it. */
+/** The tier of a member: a pill, and for a lid a segmented chip to change it in place. */
 function tierControl(m: Member) {
   const t = m.tier ?? 'lid', asked = openApprovals().find(a => a.member === m.id);
   const wait = asked && !asked.joining ? ` <span class="small" data-tip="Wacht op een tweede lid">→ ${esc(TIER_NAME[asked.tier].toLowerCase())}?</span>` : '';
   if (m.memoriam) return memoriamMark;
   if (tier() !== 'lid' || t === 'wacht' || t === 'oud-lid') return tierPill(t, true) + wait;
-  return `<select data-tier-of="${m.id}" aria-label="Soort lid van ${esc(m.name)}" data-tip="${esc(TIER_HINT[t])}">${(['lid', 'invaller', 'aanhang'] as Tier[]).map(x =>
-    `<option value="${x}"${x === t ? ' selected' : ''}>${TIER_NAME[x]}</option>`).join('')}</select>${wait}`;
+  return `<span class="seg tierseg" role="radiogroup" aria-label="Soort lid van ${esc(m.name)}" data-tier-of="${m.id}" data-value="${t}">${(['lid', 'invaller', 'aanhang'] as Tier[]).map(x =>
+    `<button type="button" role="radio" class="${x === t ? 'on' : ''}" aria-checked="${x === t}" data-tier="${x}" data-tip="${esc(TIER_HINT[x])}">${TIER_NAME[x]}</button>`).join('')}</span>${wait}`;
 }
 
 const TIER_CHOICES: [Tier, string][] = [
@@ -252,12 +252,13 @@ const TIER_CHOICES: [Tier, string][] = [
   ['aanhang', 'Partners, crew, fans: het kanaal Aanhang, de optredens met de titels van de setlijst en opnames die je voor aanhang markeert. Nooit teksten.'],
 ];
 
-async function setTier(sel: HTMLSelectElement) {
-  const id = +sel.dataset.tierOf!, m = members.find(x => x.id === id), t = sel.value as Tier;
-  if (!m) return;
-  sel.disabled = true;
+async function setTier(id: number, t: Tier) {
+  const m = members.find(x => x.id === id);
+  if (!m || (m.tier ?? 'lid') === t) return;
+  const seg = document.querySelector<HTMLElement>(`#bLeden [data-tier-of="${id}"]`);
+  seg?.setAttribute('aria-busy', 'true');
   const r = await api('PUT', `/api/members/${id}/tier`, { tier: t });
-  sel.disabled = false;
+  seg?.removeAttribute('aria-busy');
   if (r.status === 202) toast(`${m.name} wordt ${TIER_NAME[t].toLowerCase()} zodra een ander lid het goedkeurt.`, 6000, 'nod');
   else if (r.ok) { m.tier = t; toast(`${m.name} is nu ${TIER_NAME[t].toLowerCase()}.`, 4000, 'nod') }
   else toast(r.j?.last_lid ? 'De band houdt minstens één lid.' : r.j?.pending ? 'Beslis eerst over de openstaande goedkeuring.' : 'Wijzigen lukte niet.', 5000, 'shake');
@@ -335,7 +336,7 @@ function ledenPane(me: NonNullable<typeof app.me>) {
   return `<nav class="jlinks lnjump" aria-label="Naar een deel van Leden">
       <a class="btn sm" href="/band/leden#wacht">Wacht op jullie</a>
       <a class="btn sm" href="/band/leden#ledenlijst">Leden</a>
-      <a class="btn sm" href="/band/leden#uitnodigen">${lid ? 'Uitnodigen en zoeken' : 'Iemand zoeken'}</a>
+      <a class="btn sm" href="/band/leden#links">${lid ? 'Links en zoeken' : 'Iemand zoeken'}</a>
       <a class="btn sm" href="/band/leden#afspraken">Afspraken</a>
       <a class="btn sm" href="/band/leden#leerlijst">Leerlijst</a>
     </nav>
@@ -346,28 +347,32 @@ function ledenPane(me: NonNullable<typeof app.me>) {
       <div id="reclaims" aria-live="polite" hidden></div>
     </section>
     <section id="ledenlijst" aria-labelledby="ledenlijstH"><h3 id="ledenlijstH">${icon('people')} Leden</h3>
-    <p class="small">Open een profiel via de naam. Houd ingedrukt of klik rechts voor meer acties.${lid ? ' Kies per lid de soort: lid, invaller of aanhang.' : ''}</p>
+    <p class="small">Open een profiel via de naam. Houd ingedrukt of klik rechts voor meer acties.${lid ? ' Tik per lid de soort aan: lid, invaller of aanhang.' : ''}</p>
+    ${lid ? `<div class="lninv" id="uitnodigen"><div id="lnInvite">
+      <div class="lninvrow"><span class="lnplus" aria-hidden="true">${icon('plus')}</span><b id="invLabel">Uitnodigen als</b>
+        <span class="seg lninvseg" role="radiogroup" aria-labelledby="invLabel" id="invTier">${TIER_CHOICES.map(([t]) =>
+          `<label class="${t === 'lid' ? 'on' : ''}"><input type="radio" name="invTier" value="${t}"${t === 'lid' ? ' checked' : ''}>${TIER_NAME[t]}</label>`).join('')}</span>
+        <button class="pri sm" data-b="inv">${icon('link')} Uitnodigingslink</button></div>
+      <p class="small" id="invHint">${esc(TIER_CHOICES[0][1])}</p>
+      <div id="invUntil" class="invuntil" hidden>
+        <label class="small" for="invUntilDate">Speelt mee tot en met (mag leeg blijven)</label>
+        <input type="date" id="invUntilDate" min="${localDay()}">
+        <fieldset class="tiersel" id="invAfter"><legend class="small">Daarna</legend>
+          <label><input type="radio" name="invAfter" value="aanhang" checked><b>Aanhang</b><span class="small">Blijft erbij als aanhang. Geen teksten.</span></label>
+          <label><input type="radio" name="invAfter" value="oud-lid"><b>Oud-lid</b><span class="small">Vertrekt, zoals bij Overdracht.</span></label>
+        </fieldset>
+        <p class="small">Leeg: invaller zonder einddatum. Later aanpassen kan bij de naam onder Leden.</p>
+      </div>
+      <details class="lninvmore"><summary class="small">Hoe uitnodigen werkt</summary>
+        <p class="small">Een uitnodiging is 14 dagen geldig. Elke aanvraag laat een lid toe door het nummer te vergelijken. ${band?.second_lid
+          ? 'Aanhang is dan meteen binnen; een invaller of lid wacht nog op het akkoord van een tweede lid (niet jij), hierboven onder Wacht op jullie. In een band met één lid beslis je alleen.'
+          : 'Dan is iedereen meteen binnen.'} Je eigen apparaten koppel je onder <a href="/ik/instellingen#apparaten">Ik → Instellingen → Apparaten</a>.</p>
+        <p class="small lntoegang" id="lnToegang">Wie laat iemand toe: <b>${band?.second_lid ? 'Een tweede lid keurt goed' : 'Wie uitnodigt, beslist'}</b> · <a href="/band/instellingen#toegang">Wijzigen</a></p>
+      </details>
+      <div id="bMsg" class="msgbox" role="status" hidden></div></div></div>` : ''}
     <ul class="members">${memberRows(me.id)}</ul></section>
-    <section id="uitnodigen" aria-labelledby="uitnodigenH"><h3 id="uitnodigenH">${icon('plus')} ${lid ? 'Uitnodigen en zoeken' : 'Iemand zoeken'}</h3>
-    ${lid ? `<div class="lnblock" id="lnInvite"><h4>Iemand uitnodigen</h4>
-    <fieldset class="tiersel" id="invTier"><legend class="small">Uitnodigen als</legend>${TIER_CHOICES.map(([t, hint]) =>
-      `<label><input type="radio" name="invTier" value="${t}"${t === 'lid' ? ' checked' : ''}><b>${TIER_NAME[t]}</b><span class="small">${esc(hint)}</span></label>`).join('')}</fieldset>
-    <div id="invUntil" class="invuntil" hidden>
-      <label class="small" for="invUntilDate">Speelt mee tot en met (mag leeg blijven)</label>
-      <input type="date" id="invUntilDate" min="${localDay()}">
-      <fieldset class="tiersel" id="invAfter"><legend class="small">Daarna</legend>
-        <label><input type="radio" name="invAfter" value="aanhang" checked><b>Aanhang</b><span class="small">Blijft erbij als aanhang. Geen teksten.</span></label>
-        <label><input type="radio" name="invAfter" value="oud-lid"><b>Oud-lid</b><span class="small">Vertrekt, zoals bij Overdracht.</span></label>
-      </fieldset>
-      <p class="small">Leeg: invaller zonder einddatum. Later aanpassen kan bij de naam onder Leden.</p>
-    </div>
-    <p class="small">Een uitnodiging is 14 dagen geldig. Elke aanvraag laat een lid toe door het nummer te vergelijken. ${band?.second_lid
-      ? 'Aanhang is dan meteen binnen; een invaller of lid wacht nog op het akkoord van een tweede lid (niet jij), hierboven onder Wacht op jullie. In een band met één lid beslis je alleen.'
-      : 'Dan is iedereen meteen binnen.'} Je eigen apparaten koppel je onder <a href="/ik/instellingen#apparaten">Ik → Instellingen → Apparaten</a>.</p>
-    <p class="small lntoegang" id="lnToegang">Wie laat iemand toe: <b>${band?.second_lid ? 'Een tweede lid keurt goed' : 'Wie uitnodigt, beslist'}</b> · <a href="/band/instellingen#toegang">Wijzigen</a></p>
-    <div class="row"><button class="pri" data-b="inv">${icon('link')} Uitnodigingslink</button></div>
-    <div id="bMsg" class="msgbox" role="status" hidden></div></div>
-    <div class="lnblock" id="lnLinks"><h4>Actieve links</h4>
+    <section id="links" aria-labelledby="linksH"><h3 id="linksH">${icon('link')} ${lid ? 'Links en zoeken' : 'Iemand zoeken'}</h3>
+    ${lid ? `<div class="lnblock" id="lnLinks"><h4>Actieve links</h4>
     <p class="small">Uitnodigingen, deellinks en apparaatcodes die nog werken. Intrekken blokkeert de link en openstaande aanvragen. Bestaande leden blijven ingelogd.</p>
     <div id="activeLinks"></div></div>` : ''}
     <section id="lnPrikbord" class="lnprik" hidden></section></section>`;
@@ -555,7 +560,24 @@ function bandCss() {
 #bBand:not(:has(#wacht > div:not([hidden]))) #wacht,#bBand:not(:has(#wacht > div:not([hidden]))) .lnjump a[href$="#wacht"]{display:none}
 #bBand .lnwacht{border:1px solid var(--line);border-radius:14px;padding:4px 14px 12px;margin-bottom:14px;background:color-mix(in srgb,var(--sup) 6%,transparent)}
 #bBand .lnwacht > div > h3{font-size:15px;margin:12px 0 4px}
-#bBand #ledenlijst,#bBand #uitnodigen{scroll-margin-top:8px}
+#bBand #ledenlijst,#bBand #uitnodigen,#bBand #links{scroll-margin-top:8px}
+#bBand .lninv{border:1px dashed var(--line);border-radius:12px;padding:8px 10px;margin:4px 0 8px;display:grid;gap:4px}
+#bBand .lninvrow{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap}
+#bBand .lnplus{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--card);color:var(--accent-text,var(--acc));flex:none}
+#bBand .lnplus .ic{width:18px;height:18px}
+#bBand .lninvseg label{display:inline-flex;align-items:center;min-height:32px;padding:0 10px;border-radius:8px;font-size:14px;cursor:pointer}
+#bBand .lninvseg label:has(input:focus-visible){outline:2px solid var(--sup);outline-offset:1px}
+#bBand .lninvseg input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+#bBand .lninv p,#bBand .lninv details{margin:0}
+#bBand .lninvrow .pri{margin-left:auto}
+#bBand .tierseg button{min-height:32px;padding:0 9px;font-size:13px;color:var(--mut)}
+#bBand .tierseg button.on,#bBand .lninvseg label.on{background:var(--bg);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--line)}
+#bBand .tierseg[aria-busy=true]{opacity:.6}
+@media (max-width:560px){
+  #bBand .members li:not(.lninv){grid-template-columns:minmax(0,1fr) auto}
+  #bBand .members li:not(.lninv) .mtier{grid-column:1/-1;grid-row:2;justify-self:start;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  #bBand .tierseg button{min-height:38px}
+}
 #bBand .lnblock{display:grid;gap:6px;margin:6px 0 16px}
 #bBand .lnblock > h4{margin:6px 0 0}
 #bBand .babout{display:flex;gap:14px;align-items:flex-start}
@@ -642,8 +664,7 @@ export function initBand() {
         ...memberLineupItems(m),
         ...(tier() === 'lid' && m.tier !== 'wacht' && m.tier !== 'oud-lid' ? (['lid', 'invaller', 'aanhang'] as Tier[]).filter(t => t !== (m.tier ?? 'lid')).map(t => ({ label: `Maak ${TIER_NAME[t].toLowerCase()}`, icon: 'users', hint: TIER_HINT[t], run: () => {
           if (tab !== 'leden') nav('/band/leden');
-          const sel = document.querySelector<HTMLSelectElement>(`#bLeden [data-tier-of="${m.id}"]`);
-          if (sel) { sel.value = t; setTier(sel) }
+          setTier(m.id, t);
         } })) : []),
         ...(tier() === 'lid' && m.tier !== 'wacht' ? [{ label: 'Lid terugkoppelen…', icon: 'key', hint: 'Toegang kwijt? Na 72 uur gaat de plek naar een nieuw account', run: () => {
           if (tab !== 'leden') nav('/band/leden');
@@ -681,6 +702,8 @@ export function initBand() {
     if (card) { const m = members.find(x => x.id === +card.dataset.mid!); if (m) memberPanel(m); return }
     const rm = t.closest<HTMLElement>('[data-rm]');
     if (rm) { removeMember(rm); return }
+    const ts = t.closest<HTMLElement>('[data-tier-of] [data-tier]');
+    if (ts) { setTier(+ts.closest<HTMLElement>('[data-tier-of]')!.dataset.tierOf!, ts.dataset.tier as Tier); return }
     const uo = t.closest<HTMLElement>('[data-until-of]');
     if (uo) { untilOpen = untilOpen === +uo.dataset.untilOf! ? 0 : +uo.dataset.untilOf!; draw(); if (untilOpen) $('untilDate')?.focus(); return }
     const uf = t.closest<HTMLFormElement>('[data-until-form]');
@@ -712,8 +735,12 @@ export function initBand() {
   });
   root.addEventListener('change', async e => {
     const t = e.target as HTMLInputElement;
-    if (t.matches('[data-tier-of]')) { setTier(t as unknown as HTMLSelectElement); return }
-    if (t.name === 'invTier') { $('invUntil').hidden = t.value !== 'invaller'; return }
+    if (t.name === 'invTier') {
+      $('invUntil').hidden = t.value !== 'invaller';
+      $('invHint').textContent = TIER_CHOICES.find(([x]) => x === t.value)?.[1] ?? '';
+      for (const l of document.querySelectorAll('#invTier label')) l.classList.toggle('on', !!l.querySelector('input:checked'));
+      return;
+    }
     if (t.name === 'secondLid') { saveSecondLid(t.value === '1'); return }
     if (t.id === 'bNameIn') { if (await saveBand({ name: t.value })) { toast('Bandnaam opgeslagen.'); draw() } return }
     if (t.id === 'bLogoFile' || t.id === 'bLogoCam') {

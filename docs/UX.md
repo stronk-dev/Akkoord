@@ -742,7 +742,8 @@ The model and its server rules are in DESIGN §10.2. In the app:
 
 - **Pills.** Invallers and aanhang carry a small pill (*Invaller*, *Aanhang*)
   in the gallery, the member card and Leden; a lid has none.
-- **Inviting.** Band → Leden → *Uitnodigen als*: Lid, Invaller or Aanhang
+- **Inviting.** Band → Leden → the first row *Uitnodigen* (U66; open while
+  the band has one member) → *Uitnodigen als*: Lid, Invaller or Aanhang
   with a one-line explanation each; the link's message says what it grants
   and whether a second lid must approve. Only lids see this.
 - **Approvals.** The other lids get a bell notice ("Vera wil erbij als
@@ -866,7 +867,13 @@ Rules in DESIGN §10.2b. In the app:
 
 - **Band tabs** (since U40d, §4ad): Overzicht, Leden, Bandpagina, Pot,
   Podiumplan, Spullen and Instellingen. Bandpagina, Pot and Podiumplan are for
-  lid and invaller. Spullen is for lid only.
+  lid and invaller. Spullen is for lid only. Since U66: Spullen opens with
+  *Wie neemt wat mee* (the next rehearsals within two weeks as checklists,
+  with faces of who brings a line) above the band profile, which offers
+  *Voorstellen overnemen* for every role not set up; an empty Podiumplan
+  offers *Begin met jullie bezetting* (one named position per member and
+  kind from fixed roles); Pot shows *Per maand* (income up, costs down, the
+  month's result) and links a line to its evening.
   The line-up pages are sections, each with a heading and an
   anchor: **Kroniek** at the bottom of Overzicht (`/band#kroniek`; the latest
   eight entries, *Alles tonen* for the rest), **Bandafspraken** and
@@ -903,8 +910,13 @@ Rules in DESIGN §10.2b. In the app:
   and *Ja* / *Nee* for lids, and a form (pre-filled with prompts for naam,
   opnames, geld, vertrekken and repeteren) to propose a new version. A
   conflicting edit keeps your text and shows the newer version.
-- **Kroniek.** A timeline per year with a line icon per kind (start, first
-  song, joins, departures, gigs, sessions, agreements, rest, wake).
+- **Kroniek.** A timeline per year (U66). Milestones sit on the line with
+  their icon: the start, the first rehearsal, gigs (the first one named so),
+  new members, releases and jubilea (years in Akkoord, the 10th, 25th, …
+  gig). The rest (first song, departures, sessions, agreements, rest, wake)
+  are quiet lines between. Above it two sparklines: gigs and rehearsals per
+  month over the last twelve months, for the band as a whole. Never a number
+  per person.
 - **Bandinstellingen.** *Exporteren* (one band export, lids only; it keeps
   working while the band rests), then *De band laten
   rusten*: who wants it ("1 van 2 nodig") and *Ik wil de band laten rusten*
@@ -2654,7 +2666,7 @@ line or a link to the home, never a second copy.
 | lid, invaller | Is the band ready for the gig? | **Band** → Overzicht → *Klaar voor …?* | — |
 | band leader (lid) | Who still has to answer for that day? | **Planner** (the day part) | Band's gig tile: "4 ja · 1 open" |
 | band leader | Who wants in, and who waits for a second lid? | **Band → Leden** → *Wacht op jullie* | Vandaag → Te doen (one row each); Band's *Leden* tile ("2 wachten") |
-| band leader | How do I invite someone or revoke a link? | **Band → Leden** → *Uitnodigen en zoeken* | — |
+| band leader | How do I invite someone or revoke a link? | **Band → Leden** → *Uitnodigen* (first row); links under *Links en zoeken* | — |
 | band leader | What did we release, and how many follow us? | **Band → Bandpagina** → *Uitgaven* | Band's *Uitgaven* tile (lid, totals) |
 | band leader | Are we running out of space? | **Band → Instellingen** → *Plan en gebruik* | Band's *Plan en opslag* tile (lid) |
 | band leader | What do others see of us? | **Band → Bandpagina** | — |
@@ -3379,8 +3391,9 @@ header stays on every tab.
 
 - **Leden** starts with *Wacht op jullie*: departures, In memoriam asks,
   requests, approvals and reclaims, in today's components. The block is
-  omitted when empty. Then *Leden* (today's rows). Then *Uitnodigen en
-  zoeken*: the invite form, *Actieve links* (moved from Bandinstellingen),
+  omitted when empty. Then *Leden*: for a lid the first row is *Uitnodigen*,
+  which unfolds the invite form, and each row's tier is a segmented chip
+  (U66). Then *Links en zoeken*: *Actieve links* (moved from Bandinstellingen),
   *Iemand zoeken* (prikbord) and one line "Wie laat iemand toe: Wie
   uitnodigt, beslist · Wijzigen", which links to Instellingen → Toegang.
   Then *Afspraken* and *Leerlijst*. A chip row under the slim header jumps
@@ -3478,9 +3491,9 @@ today.
 | Kroniek | Profiel bottom | full | rare | **B → Overzicht → Kroniek** (newest six; full list at `#kroniek`) |
 | Departures, In memoriam asks, requests, approvals, reclaims | Leden top | full / lid | weekly | **B → Leden → Wacht op jullie**; V · D; B · *Leden* tile count |
 | Members with tier, end date, remove | Leden | lid edits | weekly | **B → Leden** (rows unchanged) |
-| Iemand zoeken, Iemand uitnodigen | Leden | full / lid | rare | **B → Leden → Uitnodigen en zoeken** |
+| Iemand zoeken, Iemand uitnodigen | Leden | full / lid | rare | **B → Leden**: *Uitnodigen* is the first row; Iemand zoeken under *Links en zoeken* |
 | Uitnodigingen en goedkeuring text | Bandinstellingen | full | — | **merged** into Leden's invite text |
-| Actieve links | Bandinstellingen | lid, invaller | rare | **B → Leden → Uitnodigen en zoeken** (moved) |
+| Actieve links | Bandinstellingen | lid, invaller | rare | **B → Leden → Links en zoeken** (moved) |
 | Bandafspraken, Leerlijst | Leden | full | rare | **B → Leden**; V · D for an open vote; the newcomer's own list at the top of Oefenen (decided, C9) |
 | Pot, Podiumplan, Spullen | tabs | as today | per gig | unchanged; Spullen and Pot rows in V · D |
 | Bandnaam | Bandinstellingen | lid edits | once | **B· Band** |

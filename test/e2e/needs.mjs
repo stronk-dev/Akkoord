@@ -67,9 +67,12 @@ try {
   check((await call(B, 'PUT', '/api/needs/profile', { rev: p0.rev, role: 'drums', items: [{ k: 'drumstel', n: 1 }] })).status === 200, 'Bram sets the drums');
   await A.ev(`document.querySelector('#bNeeds .ndRole[data-role=gitaar] button[value=save]').click()`);
   check(await A.until(`return document.querySelector('#bNeeds .ndRole[data-role=gitaar]')?.dataset.set==='true'&&document.querySelector('#bNeeds .ndRole[data-role=drums]')?.dataset.set==='true'`), 'stale profile save re-applied: guitar and drums both kept');
+  // Voorstellen overnemen: the four roles left take their suggestion in one tap.
+  check(await A.until(`return document.querySelector('#bNeeds .ndSuggest')?.textContent.includes('4 rollen nog niet ingesteld')`), 'Spullen: four roles not set up, one button for all');
+  await A.click('#bNeeds [data-np=suggested]');
+  check(await A.until(`return !document.querySelector('#bNeeds .ndSuggest')&&[...document.querySelectorAll('#bNeeds .ndRole[data-role]')].filter(r=>r.dataset.role).every(r=>r.dataset.set==='true')`), 'Voorstellen overnemen: every role set, the button gone');
   let prof = (await call(A, 'GET', '/api/needs/profile')).j;
-  for (const r of ['zang', 'backings', 'bas', 'toetsen']) prof = (await call(A, 'PUT', '/api/needs/profile', { rev: prof.rev, role: r, items: prof.suggest[r] })).j;
-  check(Object.keys(prof.profile.roles).length === 6, 'every role set up');
+  check(Object.keys(prof.profile.roles).length === 6 && prof.profile.roles.bas?.[0]?.k === 'versterker:bas', 'every role set up', prof.profile.roles);
 
   // ---------- what members bring ----------
   await C.go('/ik/profiel');
@@ -90,6 +93,13 @@ try {
   check((await lineText(A, 'mic:zang')).includes('2 zangmicrofoons op de PA'), 'two vocal mics', await lineText(A, 'mic:zang'));
   check((await lineText(A, 'versterker:bas')).includes('Cas neemt mee'), 'bass amp: Cas brings it');
   check((await lineText(A, 'drumstel')).includes('drumstel zonder bekkens en snare'), 'kit without cymbals and snare');
+  // Band → Spullen: the coming rehearsal as a who-brings-what checklist, with faces.
+  await A.go('/band/spullen');
+  const night = await A.until(`const n=document.querySelector('#wieneemtwat .ndNight[data-event="${ev.id}"]');const bas=n?.querySelector('[data-key="versterker:bas"]');return bas&&{bas:bas.textContent.replace(/\\s+/g,' '),face:!!bas.querySelector('.avs .av'),open:bas.dataset.open,coming:n.querySelector('.ndComing').textContent.replace(/\\s+/g,' '),href:n.querySelector('.ndNightHead').getAttribute('href')}`, 10000);
+  check(night && night.bas.includes('Cas') && night.face && night.open === 'false' && night.coming.includes('4 komen') && night.href.includes(`_avond_${ev.id}`) && night.href.endsWith('#needs'), 'Spullen: Wie neemt wat mee, Cas with his face on the bass amp, four coming, a tap to the evening', night);
+  await shots(A, 'wieneemtwat', '#wieneemtwat', '#vBand');
+  await A.go(session);
+  await A.until(`return document.querySelector('.ndBox [data-key="drumstel"]')`, 10000);
   // Live: Eva says she cannot; the block updates without a reload.
   await answer(E, 'niet');
   check(await A.until(`return document.querySelector('.ndBox')?.textContent.includes('4 kunnen ·')&&!document.querySelector('.ndBox [data-key="versterker:gitaar"]')?.textContent.includes('misschien')`, 10000), 'a changed answer updates the block live');
