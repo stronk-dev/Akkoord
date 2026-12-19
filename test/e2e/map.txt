@@ -1161,3 +1161,8 @@ internal/server/publicpost.go      kanaal profile publicrelease
 internal/server/publicpost_test.go NONE
 internal/server/publicnotice.go    profile
 internal/db/migrations/0122_public_post_notices.sql publicrelease profile
+
+# ---- the organiser deletes a request; erased, not only unlinked (U39) ----
+internal/store/erase.go            bemiddeling profile
+internal/server/organiserdelete_test.go NONE
+internal/db/migrations/0123_evening_request_delete.sql bemiddeling

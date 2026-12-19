@@ -2508,6 +2508,16 @@ composes it from bands that opted in. Migration 0092, `store/mediation.go`,
   agreement card. Answers: *Zo is het goed*, *Ik wil iets anders* (a note),
   *Toch niet* (cancels). The organiser sees the proposed bands' names and
   public pages, never members, setlists, planners or other asked bands.
+  *Aanvraag verwijderen* (U39, migration 0123) asks first and says what goes
+  (name, organisation, phone, wishes, the place name, the code); an evening
+  still ahead is cancelled as with *Toch niet*, then those fields, how they
+  heard of it, the coarse network and the mediator's call note are erased
+  (`store/erase.go`: secure_delete on, the WAL checkpointed and truncated)
+  and the code stops working. The row stays without them, `deleted_at` set:
+  bands that answered *Interesse* see *Verwijderd door de organisator*, bands
+  that never answered no longer see it, the mediator sees the request
+  without the organiser. A visitor's question (*Vraag het de band*) removed
+  with *Nu weghalen* or after 90 days is erased the same way.
 - **Band**: *Boekbaar* in Bandinstellingen (lid, off by default; kinds,
   region, for fun, minimum fee per musician, own sound, set length, contact
   person). The calm request shows in Vandaag → *Te

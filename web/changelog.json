@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-19-aanvraag-verwijderen",
+    "date": "2026-12-19",
+    "title": "Een avondaanvraag zelf verwijderen",
+    "items": [
+      "Wie via Avond aanvragen bands zocht, kan de aanvraag nu zelf verwijderen. Eerst staat er wat er weggaat: naam, organisatie, telefoonnummer, wensen en de code.",
+      "Bands die al reageerden zien dan \u201cVerwijderd door de organisator\u201d, en een avond die nog moest komen gaat niet door.",
+      "Haalt een lid een vraag via de bandpagina weg, dan zijn de naam en het contact van de bezoeker echt weg, ook uit de opslag."
+    ]
+  },
+  {
     "id": "2026-12-19-openbare-berichten",
     "date": "2026-12-19",
     "title": "Berichten voor iedereen",

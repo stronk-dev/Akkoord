@@ -15,7 +15,7 @@ interface Req {
   id: number; state: string; kind: string; day: string; start: string; end: string; recurring: boolean; has_place: boolean; place: string; town: string; region: string;
   indoor: boolean; guests: number; present: string[]; style: string; bands: number; budget: number; for_fun: boolean; wishes: string; name: string; org: string; phone: string;
   via: string; created: number; called?: number; call_note?: string; mediator?: string; answer?: string; answer_note?: string; missing: string[]; asked: number; interest: number;
-  same_client: number; confirmed: number; lines: number; replace_needed?: boolean; cancelled_at?: number;
+  same_client: number; confirmed: number; lines: number; replace_needed?: boolean; cancelled_at?: number; deleted_at?: number;
 }
 interface Cand { band: number; name: string; region: string; kinds: string[]; for_fun: boolean; min_fee: number; own_pa: number; set_length: string; musicians: number; fee_low: number; fee_high: number; wider?: boolean }
 interface Ask { band: number; name: string; public_slug?: string; asked_at: number; deadline: number; answer: string; note?: string; role?: string; fee_low: number; fee_high: number; again?: boolean }
@@ -119,7 +119,7 @@ function slotsHtml(slots: Slot[]): string {
       <span class="small">${[s.who ? by[s.who] : '', s.note ?? ''].filter(Boolean).map(esc).join(' · ')}</span></li>`).join('')}</ul></div>`;
 }
 
-const stateOf = (r: Req) => r.cancelled_at ? 'Afgezegd' : r.replace_needed ? 'Vervanging nodig' : r.state === 'gebeld' && r.asked ? 'Vragen uit' : r.state === 'afspraken' ? `Afspraken ${r.confirmed}/${r.lines}` : STATE[r.state] ?? r.state;
+const stateOf = (r: Req) => r.deleted_at ? 'Verwijderd door de organisator' : r.cancelled_at ? 'Afgezegd' : r.replace_needed ? 'Vervanging nodig' : r.state === 'gebeld' && r.asked ? 'Vragen uit' : r.state === 'afspraken' ? `Afspraken ${r.confirmed}/${r.lines}` : STATE[r.state] ?? r.state;
 
 export async function showBemiddeling() {
   style();
@@ -182,7 +182,7 @@ async function detail() {
     ['Avond', `${KIND[q.kind] ?? q.kind}${q.style ? ' · ' + q.style : ''} · ${q.bands} band${q.bands > 1 ? 's' : ''}`],
     ['Budget', q.for_fun ? 'Voor de lol: eten en drinken' : euro(q.budget) + ' voor alle muziek'],
     ['Wensen', q.wishes ? q.wishes.split('\n').join(' · ') : '–'],
-    ['Organisator', `${q.name}${q.org ? ' (' + q.org + ')' : ''} · ${q.phone}${q.via ? ' · via ' + q.via : ''}${q.same_client > 1 ? ` · ${q.same_client} aanvragen van dit netwerk in 30 dagen` : ''}`],
+    ['Organisator', q.deleted_at ? 'Verwijderd door de organisator: naam, telefoon en wensen zijn weg.' : `${q.name}${q.org ? ' (' + q.org + ')' : ''} · ${q.phone}${q.via ? ' · via ' + q.via : ''}${q.same_client > 1 ? ` · ${q.same_client} aanvragen van dit netwerk in 30 dagen` : ''}`],
   ];
   const asks = v.asks, interest = asks.filter(a => a.answer === 'interesse');
   const askedLeft = v.ask_max - q.asked;

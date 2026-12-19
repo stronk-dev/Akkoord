@@ -25,6 +25,7 @@ import (
 //	POST /api/avond/status  {code}          the organiser's view: state, proposal, card
 //	POST /api/avond/answer  {code, answer, note}   goed | anders | niet
 //	POST /api/avond/confirm {code, line, rev}       the organiser's own line
+//	POST /api/avond/delete  {code}          delete the request and its contact details (U39)
 //
 // The mediator (an account with the Bemiddelaar role; everyone else a 404):
 //
@@ -60,6 +61,7 @@ func (s *server) mediationRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.HandleFunc("POST /api/avond/status", limits.limit(s.eveningStatus))
 	mux.HandleFunc("POST /api/avond/answer", limits.limit(s.eveningAnswer))
 	mux.HandleFunc("POST /api/avond/confirm", limits.limit(s.eveningConfirm))
+	mux.HandleFunc("POST /api/avond/delete", limits.limit(s.eveningDelete))
 
 	for p, h := range map[string]http.HandlerFunc{
 		"GET /api/bemiddeling":                            s.medQueue,
@@ -381,6 +383,31 @@ func (s *server) eveningConfirm(w http.ResponseWriter, r *http.Request) {
 	s.mediatorsChanged()
 	s.mediationChanged(r, s.cardBands(id)...)
 	s.organiserOut(w, r, id)
+}
+
+// eveningDelete: the organiser deletes their own request (U39). An evening
+// still ahead is cancelled; the organiser's details are erased and the code
+// stops working. The bands that answered see "Verwijderd door de
+// organisator"; the mediator sees the request without the details.
+func (s *server) eveningDelete(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Code string `json:"code"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	id, ok := s.organiserRequest(w, r, req.Code)
+	if !ok {
+		return
+	}
+	bands, err := s.st.DeleteEveningRequest(r.Context(), id)
+	if err != nil {
+		mediationErr(w, err)
+		return
+	}
+	s.mediatorsChanged()
+	s.mediationChanged(r, bands...)
+	writeJSON(w, http.StatusOK, map[string]string{"state": "verwijderd"})
 }
 
 // ---------- the mediator ----------

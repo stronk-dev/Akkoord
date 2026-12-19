@@ -244,13 +244,14 @@ type EveningRequest struct {
 	Rond        int64    `json:"rond_at,omitempty"`
 	Cancelled   int64    `json:"cancelled_at,omitempty"`
 	Replace     bool     `json:"replace_needed,omitempty"`
-	Missing     []string `json:"missing"`        // Ontbreekt: what the mediator still has to find
-	Asked       int      `json:"asked"`          // bands asked so far
-	Interest    int      `json:"interest"`       // answered Interesse
-	SameClient  int      `json:"same_client"`    // requests from the same network in 30 days
-	Confirmed   int      `json:"confirmed"`      // card lines confirmed
-	Lines       int      `json:"lines"`          // card lines (not cancelled)
-	Part        string   `json:"part,omitempty"` // middag | avond (derived)
+	Deleted     int64    `json:"deleted_at,omitempty"` // the organiser deleted it: their details are gone (U39)
+	Missing     []string `json:"missing"`              // Ontbreekt: what the mediator still has to find
+	Asked       int      `json:"asked"`                // bands asked so far
+	Interest    int      `json:"interest"`             // answered Interesse
+	SameClient  int      `json:"same_client"`          // requests from the same network in 30 days
+	Confirmed   int      `json:"confirmed"`            // card lines confirmed
+	Lines       int      `json:"lines"`                // card lines (not cancelled)
+	Part        string   `json:"part,omitempty"`       // middag | avond (derived)
 }
 
 // DayPart: the planner's day part for a start time.
@@ -263,14 +264,14 @@ func DayPart(start string) string {
 
 const reqCols = `id, state, kind, day, start, end_time, recurring, has_place, place, town, region, indoor, guests, present, style, bands, budget, for_fun, wishes,
 	name, org, phone, via, client, created_at, coalesce(called_at, 0), call_note, mediator_name, coalesce(proposal_at, 0), answer, answer_note, buma, cancel_terms,
-	card_rev, coalesce(rond_at, 0), coalesce(cancelled_at, 0), replace_needed`
+	card_rev, coalesce(rond_at, 0), coalesce(cancelled_at, 0), replace_needed, coalesce(deleted_at, 0)`
 
 func scanRequest(sc interface{ Scan(...any) error }) (EveningRequest, error) {
 	var r EveningRequest
 	var present string
 	err := sc.Scan(&r.ID, &r.State, &r.Kind, &r.Day, &r.Start, &r.End, &r.Recurring, &r.HasPlace, &r.Place, &r.Town, &r.Region, &r.Indoor, &r.Guests, &present, &r.Style,
 		&r.Bands, &r.Budget, &r.ForFun, &r.Wishes, &r.Name, &r.Org, &r.Phone, &r.Via, &r.Client, &r.Created, &r.Called, &r.CallNote, &r.Mediator, &r.ProposalAt,
-		&r.Answer, &r.AnswerNote, &r.Buma, &r.CancelTerms, &r.CardRev, &r.Rond, &r.Cancelled, &r.Replace)
+		&r.Answer, &r.AnswerNote, &r.Buma, &r.CancelTerms, &r.CardRev, &r.Rond, &r.Cancelled, &r.Replace, &r.Deleted)
 	if err != nil {
 		return r, err
 	}
@@ -687,7 +688,7 @@ type BandAsk struct {
 	Role        string   `json:"role,omitempty"`
 	Again       bool     `json:"again,omitempty"`
 	Event       int64    `json:"event,omitempty"`
-	State       string   `json:"state"` // open | wacht | gekozen | reserve | gesloten
+	State       string   `json:"state"` // open | wacht | gekozen | reserve | gesloten | verwijderd (by the organiser)
 	EveningCard bool     `json:"card"`  // a card to open
 	Wishes      []string `json:"wishes,omitempty"`
 	FeeState    string   `json:"fee_state,omitempty"`
@@ -697,9 +698,9 @@ type BandAsk struct {
 // deadline), and those it answered Interesse to.
 func (s *Store) BandAsks(ctx context.Context, m Member) ([]BandAsk, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, r.kind, r.day, r.start, r.end_time, r.town, r.place, r.indoor, r.guests, r.present, r.for_fun, a.fee_low, a.fee_high,
-		a.deadline, a.answer, a.answer_note, a.role, a.again, coalesce(a.event_id, 0), r.state, r.proposal_at IS NOT NULL, r.wishes, a.fee_state
+		a.deadline, a.answer, a.answer_note, a.role, a.again, coalesce(a.event_id, 0), r.state, r.proposal_at IS NOT NULL, r.wishes, a.fee_state, r.deleted_at IS NOT NULL
 		FROM evening_asks a JOIN evening_requests r ON r.id = a.request_id
-		WHERE a.workspace_id = ?1 AND ((a.answer = '' AND a.deadline > ?2) OR a.answer = 'interesse') AND r.state <> 'afgewezen'
+		WHERE a.workspace_id = ?1 AND ((a.answer = '' AND a.deadline > ?2 AND r.deleted_at IS NULL) OR a.answer = 'interesse') AND r.state <> 'afgewezen'
 		ORDER BY r.day, r.id`, m.Workspace.ID, s.clock())
 	if err != nil {
 		return nil, err
@@ -709,9 +710,9 @@ func (s *Store) BandAsks(ctx context.Context, m Member) ([]BandAsk, error) {
 	for rows.Next() {
 		var a BandAsk
 		var present, state, wishes string
-		var proposed bool
+		var proposed, deleted bool
 		if err := rows.Scan(&a.Request, &a.Kind, &a.Day, &a.Start, &a.End, &a.Town, &a.Place, &a.Indoor, &a.Guests, &present, &a.ForFun, &a.FeeLow, &a.FeeHigh,
-			&a.Deadline, &a.Answer, &a.Note, &a.Role, &a.Again, &a.Event, &state, &proposed, &wishes, &a.FeeState); err != nil {
+			&a.Deadline, &a.Answer, &a.Note, &a.Role, &a.Again, &a.Event, &state, &proposed, &wishes, &a.FeeState, &deleted); err != nil {
 			return nil, err
 		}
 		json.Unmarshal([]byte(present), &a.Present)
@@ -719,6 +720,8 @@ func (s *Store) BandAsks(ctx context.Context, m Member) ([]BandAsk, error) {
 			a.Present = []string{}
 		}
 		switch {
+		case deleted:
+			a.State, a.EveningCard, a.Again = "verwijderd", false, false
 		case state == "afgezegd":
 			a.State = "gesloten"
 		case a.Role == "gekozen":
@@ -1329,23 +1332,68 @@ func (s *Store) CancelEvening(ctx context.Context, id int64, by string) error {
 		if r.Cancelled != 0 || r.State == "afgewezen" {
 			return ErrEveningState
 		}
+		return s.cancelTx(ctx, tx, id, by)
+	})
+}
+
+// cancelTx strikes every asked band's gig of request id and marks it afgezegd.
+func (s *Store) cancelTx(ctx context.Context, tx *sql.Tx, id int64, by string) error {
+	asks, err := s.asks(ctx, tx, id, true)
+	if err != nil {
+		return err
+	}
+	for _, a := range asks {
+		if a.Event != 0 {
+			if err := moveEvent(ctx, tx, askMember(ctx, tx, id, a.Band), a.Event, "geschrapt"); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE evening_asks SET fee_state = '' WHERE request_id = ? AND fee_state = 'voorstel'`, id); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE evening_requests SET state = 'afgezegd', cancelled_at = ?, decision_note = ?, card_rev = card_rev + 1 WHERE id = ?`, s.clock(), by, id)
+	return err
+}
+
+// DeleteEveningRequest: the organiser deletes their own request (U39). An
+// evening still ahead is cancelled first, as Toch niet does (the asked
+// bands' gigs are struck); one that already took place keeps the bands'
+// gigs and gage. Then everything the organiser gave that names or reaches
+// them is erased (name, organisation, phone, wishes, the place name, how
+// they heard of it, the coarse network, the mediator's call note and the
+// organiser's own notes), and the status code stops working. The row stays,
+// without those, so the bands that answered see "Verwijderd door de
+// organisator". It returns the bands that were asked.
+func (s *Store) DeleteEveningRequest(ctx context.Context, id int64) ([]int64, error) {
+	var bands []int64
+	err := s.erase(ctx, func(tx *sql.Tx) error {
+		r, err := s.request(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if r.Deleted != 0 {
+			return ErrNotFound
+		}
 		asks, err := s.asks(ctx, tx, id, true)
 		if err != nil {
 			return err
 		}
 		for _, a := range asks {
-			if a.Event != 0 {
-				if err := moveEvent(ctx, tx, askMember(ctx, tx, id, a.Band), a.Event, "geschrapt"); err != nil {
-					return err
-				}
+			bands = append(bands, a.Band)
+		}
+		ahead := r.Day >= time.Unix(s.clock(), 0).Format(time.DateOnly)
+		if r.Cancelled == 0 && r.State != "afgewezen" && ahead {
+			if err := s.cancelTx(ctx, tx, id, "verwijderd"); err != nil {
+				return err
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE evening_asks SET fee_state = '' WHERE request_id = ? AND fee_state = 'voorstel'`, id); err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, `UPDATE evening_requests SET state = 'afgezegd', cancelled_at = ?, decision_note = ?, card_rev = card_rev + 1 WHERE id = ?`, s.clock(), by, id)
+		_, err = tx.ExecContext(ctx, `UPDATE evening_requests SET name = '', org = '', phone = '', wishes = '', place = '', via = '', client = '',
+			call_note = '', answer_note = '', decision_note = CASE WHEN state = 'afgezegd' THEN 'verwijderd' ELSE '' END, deleted_at = ?, expires_at = 0,
+			card_rev = card_rev + 1 WHERE id = ?`, s.clock(), id)
 		return err
 	})
+	return bands, err
 }
 
 // CancelBandLine: a lid of a picked band taps Afzeggen. Its gig is struck,

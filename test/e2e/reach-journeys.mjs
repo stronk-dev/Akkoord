@@ -425,6 +425,8 @@ export const JOURNEYS = c => {
       start: '/uitagenda', steps: [tap('#avond')], goal: '#avH' }),
     J('org-status', 'organisator', 'weekly', 'phone', 'How is my request doing?', { home: '/avond with the code on this device',
       start: '/avond', steps: [], goal: see('Ontvangen') }),
+    J('org-delete', 'organisator', 'rare', 'phone', 'Delete my request and my contact details (U39)', { home: '/avond → Aanvraag verwijderen', act: true,
+      start: '/avond', steps: [tap('[data-q=delete]')], goal: '[data-q=delyes]' }),
 
     // ---------------- signed-out visitor ----------------
     J('vis-gig', 'bezoeker', 'rare', 'phone', "When does the band play next? (from the poster's QR)", { home: '/p/{slug}',
