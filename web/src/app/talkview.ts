@@ -179,16 +179,13 @@ const redo = () => host && (route.kind === 'bands' || route.kind === 'band') ? s
 
 /** Show the Overleg area for the current URL. */
 const lastKey = () => 'akkoord.overleg.last.' + band();
-/** Where Overleg lands: on a phone with two or more unread conversations the
- * inbox ('inbox', U93: it says who wrote, one tap from each); else the channel
- * (or 1-on-1) with the latest unread message, else the one used last on this
- * device, else the only conversation there is, else on a desktop the first
- * channel (0: the list). */
-function landing(desk: boolean): number | 'inbox' {
+/** Where Overleg lands: the channel (or 1-on-1) with the latest unread
+ * message, else the one used last on this device, else the only
+ * conversation there is, else on a desktop the first channel (0: the list). */
+function landing(desk: boolean): number {
   const open = chans.filter(c => !c.archived_at), mine = directs.filter(c => !c.archived_at);
   const unread = [...open.filter(c => (counts?.channels?.[c.id] ?? c.unread) > 0), ...mine.filter(c => (counts?.directs?.[c.id] ?? c.unread) > 0)]
     .sort((a, b) => (b.last_at || 0) - (a.last_at || 0));
-  if (!desk && unread.length > 1) return 'inbox';
   if (unread[0]) return unread[0].id;
   const last = load<number>(lastKey(), 0);
   if (last && [...open, ...mine].some(c => c.id === last)) return last;
@@ -216,8 +213,7 @@ export async function showTalk() {
     // channel list itself, and with nothing to land in the list shows.
     const desk = matchMedia('(min-width:701px)').matches;
     const id = here() === '/overleg/kanalen' && !desk ? 0 : landing(desk);
-    if (id === 'inbox') { history.replaceState(null, '', '/overleg/inbox'); route = { kind: 'inbox' } }
-    else if (id) { history.replaceState(null, '', `/overleg/${id}`); route = { kind: 'conv', id } }
+    if (id) { history.replaceState(null, '', `/overleg/${id}`); route = { kind: 'conv', id } }
   }
   v.classList.toggle('open', route.kind !== 'home');
   drawSide();

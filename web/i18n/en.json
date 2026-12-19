@@ -374,7 +374,7 @@
   "set.diaSize": "Size of the diagrams",
   "set.diaSizeHint": "Applies everywhere: sheet, stage, lists. Can also be dragged above the sheet.",
   "set.sheetRow": "Sheet and printing",
-  "set.sheetRowHint": "Text size, grips, tabs, margins, paper, binder holes and double-sided are set at a song: open it and tap Blad.",
+  "set.sheetRowHint": "Text size, grips, tabs, margins, paper, binder holes and double-sided are set at a song: open it and tap Opmaak.",
   "set.sheetRowOpen": "Go to Songs",
   "set.chords": "Chords",
   "set.accidentals": "♯ or ♭",

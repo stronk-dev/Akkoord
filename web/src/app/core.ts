@@ -149,14 +149,14 @@ export interface Settings {
   hideTabs: boolean;
   maxPages: number;
   columns: 'auto' | '1' | '2';
-  // paper (Blad → Papier; paper.ts): follows the account, it is about my printer and binder
+  // paper (Opmaak → Papier; paper.ts): follows the account, it is about my printer and binder
   paper: 'a4' | 'letter';
   margin: 'narrow' | 'normal' | 'wide';
   punch: 'none' | '2' | '4' | '23'; // binder holes: none, 2 or 4 holes (ISO 838), 23 rings
   duplex: boolean; // double-sided: the punched side alternates, each song of a set starts on a new sheet
   printFoot: boolean; // page number (and the title from page 2 on) at the bottom
   setIndex: boolean; // a setlist prints its running order first
-  // screen (Blad → Scherm): the room around the sheet on this screen and on stage
+  // screen (Opmaak → Scherm): the room around the sheet on this screen and on stage
   screenMargin: 'narrow' | 'normal' | 'wide';
   // chords
   accidentals: 'auto' | 'sharp' | 'flat';

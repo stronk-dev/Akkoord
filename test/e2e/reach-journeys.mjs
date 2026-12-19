@@ -128,17 +128,17 @@ export const JOURNEYS = c => {
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '[data-play]' }),
     J('lid-transpose', 'lid', 'weekly', 'phone', 'See a song half a tone lower', { home: 'Song → −½', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sDn' }),
-    J('lid-chordsize', 'lid', 'monthly', 'desk', 'Make a song\'s grip diagrams smaller so it fits on fewer pages', { home: 'Song → Blad → Liedje → Akkoorden', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pLay', { vp: 1440 }), objMore, sheetItem('^Blad', { vp: 390 }), tap('[data-ly=chords][data-d="-1"]')], goal: '#pLayBar [data-lg=chords]',
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pLay', { vp: 1440 }), objMore, sheetItem('^Blad', { vp: 390 }), tap('[data-ly=chords][data-d="-1"]')] } }),
+    J('lid-chordsize', 'lid', 'monthly', 'desk', 'Make a song\'s grip diagrams smaller so it fits on fewer pages', { home: 'Song → Opmaak → Liedje → Akkoorden', act: true,
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pLay', { vp: 1440 }), objMore, sheetItem('^Opmaak', { vp: 390 }), tap('[data-ly=chords][data-d="-1"]')], goal: '#pLayBar [data-lg=chords]',
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pLay', { vp: 1440 }), objMore, sheetItem('^Opmaak', { vp: 390 }), tap('[data-ly=chords][data-d="-1"]')] } }),
     J('lid-take', 'lid', 'weekly', 'desk', "Find last rehearsal's take of a song", { home: 'Opnames → Per liedje (or the song\'s Bronnen)',
       act: true, prep: c.unheard, steps: [nav('opnames'), T('Per liedje', { sel: '[data-mode=liedjes]', opt: true })], alts: [[newRec]], goal: see('Zomerregen', { in: '.view.active' }) }),
     J('lid-take-song', 'lid', 'weekly', 'desk', "Hear the band's take from the song page", { home: 'Song → Bronnen',
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sRecBtn', { vp: 1440 }), objMore, sheetItem('^Bronnen', { vp: 390 })], goal: see('Repetitie|opname|take', { in: '#insp,.pop,.view.active' }) }),
     // P56: the room around the sheet on this tablet, from the song page.
-    J('lid-screenmargin', 'lid', 'monthly', 'desk', 'Give the sheet more room from the tablet edge (P56)', { home: 'Song → Blad → Scherm → Rand', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pLay', { vp: 1440 }), objMore, sheetItem('^Blad', { vp: 390 }), tap('#pLayBar [data-lt=screen]')], goal: '#pLayBar [data-ps=screenMargin][data-v=wide]',
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pLay', { vp: 1440 }), objMore, sheetItem('^Blad', { vp: 390 }), tap('#pLayBar [data-lt=screen]')] } }),
+    J('lid-screenmargin', 'lid', 'monthly', 'desk', 'Give the sheet more room from the tablet edge (P56)', { home: 'Song → Opmaak → Scherm → Rand', act: true,
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pLay', { vp: 1440 }), objMore, sheetItem('^Opmaak', { vp: 390 }), tap('#pLayBar [data-lt=screen]')], goal: '#pLayBar [data-ps=screenMargin][data-v=wide]',
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pLay', { vp: 1440 }), objMore, sheetItem('^Opmaak', { vp: 390 }), tap('#pLayBar [data-lt=screen]')] } }),
     // U90: from a take back to step 3 (Oefenen): its song on my own werklijst, a visible action on the take page.
     J('lid-take-werklijst', 'lid', 'weekly', 'phone', "Put a take's song on my werklijst", { home: 'The take → Op mijn werklijst (U90)', act: true,
       steps: [nav('opnames'), T('Per liedje', { sel: '[data-mode=liedjes]', opt: true }), T('^Zomerregen', { in: '.view.active', sel: 'b,strong,span,div,summary,button' }), tap('.view.active .rl-t[data-id]:not(.rl-rec)')],
@@ -267,9 +267,6 @@ export const JOURNEYS = c => {
     J('lid-songstatus-row', 'lid', 'weekly', 'phone', 'Set a song\'s status from the list (U93)', { home: 'Liedjes → the status word on the row', act: true,
       steps: [...songs, tap('#sList button[data-k] .stw')], goal: { t: '^Klaar', in: '.pop', sel: '[role=menuitem]' },
       trigger: { kind: 'Liedjes (already open)', path: '/liedjes', steps: [tap('#sList button[data-k] .stw')] } }),
-    // U93: with two or more unread conversations a phone opens the inbox (one unread opens that one).
-    J('lid-inbox-several', 'lid', 'daily', 'phone', 'Several people wrote: who? (U93)', { home: 'Overleg → Inbox (opens by itself on a phone with 2+ unread)',
-      none: 'needs two unread conversations; covered by overleg.mjs: 1 tap at 390 (Overleg opens the inbox), at 1440 Overleg opens the newest and the inbox is in the side list' }),
     // U77: Finn plays drums (Ik → Profiel). From the list, the row menu starts with the status (one tap) and
     // leads with playing; grips and the tuner fold under Meer for him.
     J('drummer-status', 'moderator', 'weekly', 'phone', 'A drummer sets a song to Suggestie from the list', { home: 'Song row menu → Status (song page: the status chip)', act: true,
