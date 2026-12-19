@@ -238,7 +238,7 @@ try {
     // The rail at four widths (Meer open on the phone), and every Scene tab at 1440 and 390.
     for (const [w, h] of [[1440, 900], [1280, 800], [820, 1180], [390, 844]]) {
       await A.size(w, h); await A.go('/scene'); await A.until(`return !!document.getElementById('scAgenda')`); await sleep(300);
-      if (w === 390) { await A.click('#railMore'); await A.until(`return document.querySelectorAll('[role=menu] [role=menuitem]').length>=3`); await sleep(200) }
+      if (w === 390) { await A.click('#railMore'); await A.until(`return document.querySelectorAll('[role=menu] [role=menuitem]').length>=7`); await sleep(200) }
       await A.shot(`${SHOTS}/scene-rail-${w}.png`);
     }
     for (const [tab, ready] of [['agenda', 'scAgenda'], ['prikbord', 'pkFilters'], ['muzikanten', 'mkList'], ['bands', 'tDir']]) {
@@ -275,10 +275,7 @@ try {
   check(trial.account===before&&trial.bands?.length===2&&trial.tier==='invaller','existing membership and identity survive the trial');
   await A.go('/band/leden');
   await A.until(`return document.querySelector('[data-tier-of="${trial.id}"]')?.dataset.value==='invaller'`);
-  // The row opens the member's card; the tier chip lives there (U81).
-  await A.ev(`document.querySelector('#bLeden [data-person="${trial.id}"]').click()`);
-  await A.until(`return !!document.querySelector('#inspB [data-tier-seg="${trial.id}"] [data-tier="lid"]')`);
-  await A.ev(`document.querySelector('#inspB [data-tier-seg="${trial.id}"] [data-tier="lid"]').click()`);
+  await A.ev(`document.querySelector('[data-tier-of="${trial.id}"] [data-tier="lid"]').click()`);
   check(await K.until(`const m=await (await fetch('/api/b/wolven/me')).json();return m.id===${trial.id}&&m.tier==='lid'&&m.bands.length===2`),'permanent membership uses the same musician and both bands');
 } catch (e) { finish(e) }
 finish();
