@@ -37,7 +37,7 @@ export function parseQuality(suf: string): Quality | null {
   let fam: 'maj' | 'min' | 'dim' | 'half' | 'aug' | 'pow' = 'maj', majSeven = false, seven = false, six = false, top = 0;
   const eat = (re: RegExp) => { const m = re.exec(s); if (!m) return null; s = s.slice(m[0].length); return m[0] };
   const sus: number[] = [], adds: [number, string][] = [], alts: number[] = [];
-  let no3 = false, no5 = false;
+  let no3 = false, no5 = false, alt = false;
   // family
   let delta = false, t: string | null;
   if ((t = eat(/^(?:maj|Maj|MAJ|ma(?=\d)|M(?![a-z])|Δ|\^)/))) { majSeven = true; delta = t === 'Δ' || t === '^' }
@@ -65,7 +65,8 @@ export function parseQuality(suf: string): Quality | null {
     if ((m = eat(/^add(?:b9|#9|#11|#4|b13|b6|13|11|9|6|4|2)/))) { adds.push(ADD[m.slice(3)]); continue }
     if (eat(/^(?:no|omit)3(?:rd)?/)) { no3 = true; continue }
     if (eat(/^(?:no|omit)5(?:th)?/)) { no5 = true; continue }
-    if (eat(/^alt/)) { seven = true; alts.push(1, 3, 8); continue }
+    // alt: b9, #9 and b13; the b13 takes the fifth's place.
+    if (eat(/^alt/)) { seven = true; alt = true; no5 = true; alts.push(1, 3, 8); continue }
     if ((m = eat(/^(?:maj7|Maj7|M7|Δ7?)/))) { majSeven = true; seven = true; continue }
     if ((m = eat(/^(?:b5|-5|#5|\+5|b9|-9|#9|\+9|#11|\+11|b13|-13|b6|#4)/))) { alts.push(ALT[m]); continue }
     if ((m = eat(/^(?:13|11|9|7|6|4|2)(?!\d)/))) {
@@ -111,6 +112,8 @@ export function parseQuality(suf: string): Quality | null {
     put(a, 'alt', LAB[a]);
   }
   for (const [iv, lab] of adds) put(iv, 'add', lab);
+  // An altered grip keeps #9 and b13; the b9 is the one it may leave out.
+  if (alt) for (const t of tones) if (t.iv === 1 && t.role === 'alt') t.role = 'ext';
   if (tones.length < 2) return null;
   return { suf, tones };
 }

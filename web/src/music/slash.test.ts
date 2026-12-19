@@ -8,7 +8,7 @@ import { findChord } from './find.ts';
 import { parseQuality, toneName } from './chordname.ts';
 import { useInstrument } from './instrument.ts';
 import { libraryGrip } from '../song/resolve.ts';
-import { SLASH, slashGrips } from './grips.ts';
+import { SLASH, slashGrips, grips } from './grips.ts';
 
 const gold = join(dirname(fileURLToPath(import.meta.url)), '../../../testdata/music');
 function golden(name: string, value: unknown) {
@@ -79,9 +79,26 @@ test('exotic chords get a sensible grip', () => {
     const pcs = new Set(g.f.map((x, s) => x >= 0 ? (TUN[s] + x) % 12 : -1));
     assert.equal(lowest(g.f), f.r, `${sym}: root lowest`);
     const miss = p.tones.filter(t => !pcs.has((f.r + t.iv) % 12));
-    // 7alt is the table's 7#9 (a common alt voicing); otherwise no alteration, third or seventh is ever missing.
-    if (sym !== 'D7alt') assert.deepEqual(miss.filter(t => t.role !== 'fifth' && t.role !== 'ext'), [], `${sym} keeps its alterations`);
+    // No alteration, third or seventh is ever missing (an alt chord may leave out its b9).
+    assert.deepEqual(miss.filter(t => t.role !== 'fifth' && t.role !== 'ext'), [], `${sym} keeps its alterations`);
     out[sym] = `${shape(g.f)} · ${miss.length ? 'zonder ' + miss.map(toneName).join(', ') : 'volledig'}`;
   }
   golden('exotic.golden.json', out);
+});
+
+test('an altered dominant is voiced with b9, #9 and b13, the 7#9 grip second', () => {
+  for (const sym of ['D7alt', 'A7alt']) {
+    const f = findChord(sym)!;
+    assert.equal(f.k, '7alt');
+    const g = grips(f.r, f.k), pcs = new Set(g[0].c.f.map((x, s) => x >= 0 ? (TUN[s] + x) % 12 : -1));
+    for (const iv of [0, 4, 10, 1, 3, 8]) assert.ok(pcs.has((f.r + iv) % 12), `${sym} ${shape(g[0].c.f)} holds ${iv}`);
+    assert.match(g[1].cap, /alternatief 7#9/);
+    assert.equal(shape(g[1].c.f), shape(grips(f.r, '7#9').find(x => lowest(x.c.f) === f.r)!.c.f));
+  }
+  try {
+    useInstrument('bass');
+    assert.deepEqual(libraryGrip('D7alt')!.f, libraryGrip('D7')!.f, 'bass plays it as a dominant');
+    useInstrument('ukulele');
+    assert.ok(libraryGrip('D7alt'), 'ukulele gets a grip');
+  } finally { useInstrument('guitar') }
 });
