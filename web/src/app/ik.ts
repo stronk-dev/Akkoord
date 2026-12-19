@@ -12,14 +12,18 @@
 // Your picture in the header is a short menu of quick things (whoMenu).
 // Settings follow the account (prefs.ts); screen-dependent ones can be set
 // "alleen op dit apparaat".
+// On a phone (up to 700 px, U92) the tabs give way to a section list under
+// Overzicht's Kop, and a section opens with "‹ Ik".
 
 import { momentSwitchHtml, wireMomentSwitch, loadMomentSwitch } from './moments.ts';
 import { openPedal } from './stagepack.ts';
-import { $, app, on, esc, band, here, tier, settings, setSetting, setDeviceOnly, device, toast, ctxMenu, menu, nav, load, store, fitTabs, type Settings, type CtxItem, type MyBand, SCREEN_KEYS } from './core.ts';
+import { $, app, api, on, esc, band, here, tier, settings, setSetting, setDeviceOnly, device, toast, ctxMenu, menu, nav, load, store, fitTabs, type Settings, type CtxItem, type MyBand, SCREEN_KEYS } from './core.ts';
 import { INSTRUMENTS } from '../music/instrument.ts';
 import { icon } from './icons.ts';
 import { showProfile, initProfile, unfoldProfile } from './profile.ts';
-import { showOverview } from './ikoverzicht.ts';
+import { showOverview, ikSums, accountHref, type Overzicht } from './ikoverzicht.ts';
+import { secListHtml, setSums, secPhone, type SecRow } from './seclist.ts';
+import { type Commitment } from './destinations.ts';
 import { showAccount, initAccount, logout, accountRowsHtml, devicesRowsHtml } from './account.ts';
 import { syncStatus, onSync } from './prefs.ts';
 import { clearOffline, autoOn, setAuto, offlineSummary, onOfflineChange, refreshNext } from './offline.ts';
@@ -72,13 +76,46 @@ export function showIk(want: IkTab) {
   }
   fitTabs($('ikTabs'));
   document.title = TITLES[want === 'profiel' || at ? want : pane]() + ' · Akkoord';
-  if (pane === 'overzicht') void showOverview($('ikOverview'));
+  const back = document.getElementById('ikBack');
+  if (back) back.hidden = pane === 'overzicht' || !allowed('overzicht');
+  if (pane === 'overzicht') { void showOverview($('ikOverview'), ikList); void loadAgendaSum() }
   if (pane === 'instellingen') showSettings(at);
   if (pane === 'agenda') showAgenda($('ikAgenda'));
   if (pane === 'muzikantkaart') showCardEditor();
   if (pane === 'wiebetaaldwat') showWbw($('ikWbw'));
 }
 const active = () => $('vIk').classList.contains('active');
+
+// ---------- the phone's section list (U92, seclist.ts) ----------
+// Up to 700 px the tab strip gives way: Overzicht lists Agenda, Wie betaalde wat,
+// Muzikantkaart and Instellingen under the Kop, each with a summary; a section
+// opens with "‹ Ik" (#ikBack in app.html).
+let agendaSum: { who: number; text: string; at: number } | null = null;
+function ikList(o?: Overzicht): string {
+  if (!app.me) return '';
+  const none = app.me.tier === 'geen', s = o ? ikSums(o) : null;
+  const rows: SecRow[] = none ? [] : [
+    { tab: 'agenda', href: '/ik/agenda', icon: 'calendar', name: t('rail.agenda'), sum: agendaSum?.who === app.me.id ? agendaSum.text : '' },
+    { tab: 'wiebetaaldwat', href: '/ik/wiebetaaldwat', icon: 'euro', name: t('ik.tabWbw'), sum: s?.wiebetaaldwat ?? '' },
+    { tab: 'muzikantkaart', href: '/ik/muzikantkaart', icon: 'note', name: t('ik.tabCard'), sum: s?.muzikantkaart ?? '' },
+  ];
+  rows.push({ tab: 'instellingen', href: o?.account.missing ? accountHref(o.account) : '/ik/instellingen', icon: 'sliders', name: t('menu.settings'), sum: s?.instellingen ?? '' });
+  return secListHtml('ikSecs', t('ik.secsLabel'), rows);
+}
+/** Agenda's line: the next thing in any of your bands (the same list as Ik → Agenda). */
+async function loadAgendaSum() {
+  const me = app.me;
+  if (!me || me.tier === 'geen' || !secPhone() || (agendaSum?.who === me.id && Date.now() - agendaSum.at < 30_000)) return;
+  const d = new Date(), to = new Date(); to.setDate(to.getDate() + 90);
+  const iso = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+  const r = await api<Commitment[]>('GET', `/api/me/agenda?from=${iso(d)}&to=${iso(to)}`, undefined, true);
+  if (!r.ok || app.me?.id !== me.id) return;
+  const next = r.j.filter(e => e.state !== 'geschrapt').sort((a, b) => a.day.localeCompare(b.day) || (a.start ?? '').localeCompare(b.start ?? ''))[0];
+  const day = next && new Date(next.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
+  agendaSum = { who: me.id, at: Date.now(), text: next ? t('ik.secNext', { when: [day, next.band].filter(Boolean).join(' · ') }) : t('agenda.nothing') };
+  const list = document.getElementById('ikSecs');
+  if (list) setSums(list, { agenda: agendaSum.text });
+}
 
 // ---------- header: your picture opens a short menu of quick things ----------
 // The rest of Ik is its rail item; Beheer is the header lock; Over Akkoord is

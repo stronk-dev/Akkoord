@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readyDay, summaryLine, readyShort, readyTile, yearTile, overviewTiles, type Readiness } from './bandoverzicht.ts';
+import { readyDay, summaryLine, readyShort, readyTile, yearTile, overviewTiles, ledenSum, potSum, podiumSum, gearSum, paginaSum, instSum, type Readiness } from './bandoverzicht.ts';
 import { tile } from './tiles.ts';
 
 const now = new Date('2026-12-16T10:00:00'); // a Wednesday
@@ -55,4 +55,21 @@ test('the order, and the lid-only tiles only with their figures', () => {
 
 test('the start page line: songs, answers and open tasks in one line', () => {
   assert.equal(readyShort(gig), 'Klaar: 12 van 14 liedjes · 4 kunnen · 1 open · 1 taak open');
+});
+
+test('the phone section list: one line per Band tab, band totals only (U92)', () => {
+  assert.equal(ledenSum({ lid: 5, invaller: 2, aanhang: 0, waiting: 1 }), '5 leden · 2 invallers · 1 wacht');
+  assert.equal(ledenSum({ lid: 1, invaller: 0, aanhang: 3 }), '1 lid · 3 aanhang');
+  assert.equal(potSum({ kas: 4500, balances: [{ member: 2, balance: 1200 }] }, 2), 'In kas € 45,00');
+  // An invaller's Pot shows only their own balance, and so does the line; never someone else's.
+  assert.equal(potSum({ kas: 0, limited: true, balances: [{ member: 2, balance: 1200 }, { member: 3, balance: -500 }] }, 2), 'Jij krijgt nog € 12,00');
+  assert.equal(potSum({ kas: 0, limited: true, balances: [] }, 2), 'Jij staat quitte');
+  assert.equal(podiumSum(null), 'Nog leeg: zet de opstelling klaar');
+  assert.equal(podiumSum({ items: [1, 2, 3], inputs: [1] }), '3 dingen op het podium · 1 input');
+  assert.equal(gearSum([{ retired: false, loans: [{ state: 'out' }] }, { retired: false, loans: null }, { retired: true, loans: null }]), '2 dingen · 1 uitgeleend');
+  assert.equal(gearSum([]), 'Nog niets: zet gear in de lijst');
+  assert.equal(paginaSum(undefined), 'Wat anderen van de band zien');
+  assert.equal(paginaSum({ live: 2, public: 1 }), '2 uitgaven · 1 openbaar');
+  assert.equal(instSum(undefined), 'Naam, toegang en je gegevens');
+  assert.match(instSum({ label: 'Basis', storage: 3.2e9, storage_max: 20e9, members: 5, max_members: 8 }), /^Basis · .+ van .+$/);
 });

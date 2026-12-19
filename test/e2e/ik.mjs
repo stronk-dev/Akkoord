@@ -164,5 +164,31 @@ try {
   check(await A.until(`return !!document.querySelector('#ovBands .ovband')&&document.getElementById('ovBands').getBoundingClientRect().bottom<=innerHeight`), '390: Mijn bands above the fold');
   check(await fits(A), '390: Overzicht fits');
   await shot(A, 'overzicht-390');
+  // U92 (U78 M8): on a phone no tab strip; Overzicht lists the sections under the Kop, a line each.
+  const l = await A.until(`const n=document.getElementById('ikSecs');if(!n?.offsetWidth)return null;const sum=k=>n.querySelector('[data-sum='+k+']')?.textContent||'';
+    if(!sum('agenda')||!sum('instellingen'))return null;
+    return {strip:document.getElementById('ikTabs').offsetWidth,back:document.getElementById('ikBack').offsetWidth,rows:[...n.querySelectorAll('a.secrow')].map(r=>r.dataset.tab).join(),
+      agenda:sum('agenda'),wbw:sum('wiebetaaldwat'),inst:sum('instellingen'),instHref:n.querySelector('[data-tab=instellingen]').getAttribute('href'),
+      h:Math.min(...[...n.querySelectorAll('a.secrow')].map(r=>r.offsetHeight)),after:n.compareDocumentPosition(document.querySelector('#ikOverview .tkop'))&Node.DOCUMENT_POSITION_PRECEDING,
+      tiles:[...document.querySelectorAll('#ikOverview .tile')].filter(t=>t.offsetWidth).map(t=>t.id).join()}`, 10000);
+  check(l && l.strip === 0 && l.back === 0 && l.rows === 'agenda,wiebetaaldwat,muzikantkaart,instellingen' && l.h >= 44 && l.after, '390: a section list under the Kop instead of the tab strip', l);
+  check(l && /^(Volgende: |Niets gepland)/.test(l.agenda) && /^Je account: nog 2 dingen$/.test(l.inst) && l.instHref.endsWith('/ik/instellingen#personal'), '390: live lines: the next date, the account (it opens what is missing)', l);
+  check(l && !/ovMoney|ovCard|ovAccount/.test(l.tiles) && /ovBands/.test(l.tiles), '390: the tiles the list answers step aside; Mijn bands stays', l?.tiles);
+  await A.ev(`document.querySelector('#ikSecs a[data-tab=wiebetaaldwat]').click()`);
+  check(await A.until(`return location.pathname==='/b/de-wolven/ik/wiebetaaldwat'&&document.getElementById('ikBack').offsetWidth>0&&!document.getElementById('ikSecs')?.offsetWidth&&!!document.querySelector('#ikWbw h2')`), '390: a row opens its section with "‹ Ik"');
+  check(await fits(A), '390: Wie betaalde wat fits');
+  await A.click('#ikBack a');
+  check(await A.until(`return location.pathname==='/b/de-wolven/ik'&&document.getElementById('ikSecs')?.offsetWidth>0`), '390: ‹ Ik returns to the list');
+  for (const [w, path] of [[360, '/b/de-wolven/ik/agenda'], [360, '/b/de-wolven/ik/muzikantkaart'], [360, '/b/de-wolven/ik/instellingen']]) {
+    await A.size(w, 780); await A.go(path);
+    check(await A.until(`return document.getElementById('ikBack').offsetWidth>0&&!document.getElementById('ikTabs').offsetWidth`, 8000), `${w}px: ${path.split('/').pop()} opens directly, with "‹ Ik"`);
+    await sleep(300);
+    check(await fits(A), `${w}px: ${path.split('/').pop()} fits`);
+  }
+  // In a group of Instellingen the group's own back leads; "‹ Ik" steps aside so there is one way back.
+  await A.click('#ikJump a[data-jump=weergave]');
+  check(await A.until(`return document.getElementById('ikSet').dataset.at==='weergave'&&!document.getElementById('ikBack').offsetWidth`), '360: inside a settings group only the group\'s back');
+  await A.size(1440, 900); await A.go('/b/de-wolven/ik');
+  check(await A.until(`return document.getElementById('ikTabs').offsetWidth>0&&!document.getElementById('ikSecs')?.offsetWidth&&!document.getElementById('ikBack').offsetWidth`), '1440: the tabs stay, no list or back row');
 } catch (e) { check(false, 'script error: ' + (e?.stack || e)) }
 finish();

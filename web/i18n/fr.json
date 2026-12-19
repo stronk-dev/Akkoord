@@ -289,6 +289,8 @@
   "ik.tabCard": "Carte de musicien",
   "ik.tabPrivacy": "Confidentialité",
   "ik.tabOverzicht": "Aperçu",
+  "ik.secsLabel": "Rubriques de Moi",
+  "ik.secNext": "Prochain : {when}",
   "ov.bands": "Mes groupes",
   "ov.join": "Rejoindre avec un code",
   "ov.tierLid": "membre",

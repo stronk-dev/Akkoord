@@ -202,6 +202,14 @@ try {
   check((await call(V, 'PUT', `/api/planner/events/${gig.id}/state`, { state: 'geschrapt', rev: gig.rev })).status === 403, 'gig sheet: the server refuses Schrappen to an invaller');
   check((await call(V, 'DELETE', `/api/planner/events/${gig.id}`)).status === 403, 'gig sheet: the server refuses Verwijderen to an invaller');
   check((await call(V, 'PUT', `/api/scene/events/${gig.id}`, { visibility: 'aanhang', rev: gig.rev })).status === 403, 'gig sheet: the server refuses Zichtbaarheid to an invaller');
+  // U92: on a phone Band opens on a section list. An invaller's rows are the tabs she has (no Spullen),
+  // and the Pot line is her own balance, as her Pot shows; never the band's cash or anyone else's figure.
+  await V.size(390, 844);
+  await V.go('/band');
+  const vs = await V.until(`const n=document.getElementById('bSecs');const pot=n?.querySelector('[data-sum=pot]')?.textContent||'';
+    return n?.offsetWidth&&/^Jij /.test(pot)?{rows:[...n.querySelectorAll('a.secrow')].map(r=>r.dataset.tab).join(),pot}:null`, 10000);
+  check(vs && vs.rows === 'leden,bandpagina,pot,podium,instellingen' && !/kas/i.test(vs.pot), 'phone: an invaller\'s Band list has her tabs, the Pot line is her own balance', vs);
+  await V.size(1440, 900);
   // A rehearsal Vera proposes herself is hers to edit, move (the decision on top of the sheet, U51) and delete (not to share).
   const own = (await call(V, 'POST', '/api/planner/events', { day: day(12), part: 'avond', kind: 'repetitie', state: 'voorstel', place: 'Oefenhok' })).j;
   await V.go(`/planner/${own.day.slice(0, 7)}?event=${own.id}`);
