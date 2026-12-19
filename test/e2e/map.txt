@@ -217,6 +217,13 @@ web/src/app/editor.ts           songs align anchor chords player editview tabedi
 web/src/app/aanvullen.ts        aanvullen aanvullentake meetikken
 web/src/song/proposal.ts        aanvullen aanvullentake
 test/e2e/aanvullentake.mjs     SELF
+web/src/app/gereedschap.ts      aanvullentools
+web/src/song/tools.ts           aanvullentools aanvullen
+web/src/app/aanvullen.ts        aanvullentools
+web/src/song/proposal.ts        aanvullentools
+web/src/app/editor.ts           aanvullentools
+web/src/app/songs.ts            aanvullentools
+test/e2e/aanvullentools.mjs     SELF
 web/src/app/tabedit.ts          tabedit
 internal/samples/**             samples
 internal/server/samples.go      samples
