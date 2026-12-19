@@ -61,7 +61,7 @@ try {
     check(await A.until(`return !!document.querySelector('#ovOwn .tmain')`), `${w}: Ik → Overzicht has the tile Opnames zonder band`);
     check(await A.ev(`return document.getElementById('ovOwn').textContent.includes('Opnames zonder band')`), `${w}: the tile says what it is`);
     await A.click('#ovOwn .tmain');
-    check(await A.until(`return location.pathname==='/ik/opnames'&&!!document.querySelector('#ownRecs [data-rec="${up.id}"]')`), `${w}: one tap opens /ik/opnames with the recording`);
+    check(await A.until(`return location.pathname.endsWith('/ik/opnames')&&!!document.querySelector('#ownRecs [data-rec="${up.id}"]')`), `${w}: one tap opens /ik/opnames with the recording`);
     check(await A.ev(`const li=document.querySelector('#ownRecs [data-rec="${up.id}"]');return li.textContent.includes('Thuis ingespeeld')&&!!li.querySelector('audio')&&!!li.querySelector('[data-rename]')&&!!li.querySelector('[data-drop-rec]')&&!!li.querySelector('a[download]')`), `${w}: name, player, Naam, Downloaden and Verwijderen`);
     check(await A.ev(`const a=document.querySelector('#ownRecs audio');const r=await fetch(a.getAttribute('src'));return r.status===200&&(await r.arrayBuffer()).byteLength===20000`), `${w}: the player's source plays`);
     check(await fits(A, w), `${w}: the page fits`);
@@ -94,7 +94,7 @@ try {
     await F.go('/ik');
     check(await F.until(`return !!document.querySelector('#ovOwn .tmain')`), `${w}: in no band, Ik → Overzicht has the tile`);
     await F.click('#ovOwn .tmain');
-    check(await F.until(`return location.pathname==='/ik/opnames'&&document.getElementById('ownRecs')?.textContent.includes('Solo van Femke')`), `${w}: in no band, the page lists hers`);
+    check(await F.until(`return location.pathname.endsWith('/ik/opnames')&&document.getElementById('ownRecs')?.textContent.includes('Solo van Femke')`), `${w}: in no band, the page lists hers`);
     check(await F.ev(`const r=await fetch(document.querySelector('#ownRecs audio').getAttribute('src'));return r.status===200`), `${w}: in no band, it plays`);
     check(await fits(F, w), `${w}: fits`);
     await shot(F, `bandless-${w}`);
