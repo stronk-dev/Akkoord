@@ -204,7 +204,7 @@ async function arrive(p, j, vp, from, tag, all) {
     for (const s of steps) {
       const r = await runStep(p, s, vp);
       out.steps.push(r);
-      if (!r.ok) { out.error = `step ${out.steps.length}: ${r.error}`; break }
+      if (!r.ok) { out.error = `step ${out.steps.length}: ${r.error}`; if (r.seen) out.seen = r.seen; break }
       out.taps += r.taps;
     }
     if (!out.error) {
