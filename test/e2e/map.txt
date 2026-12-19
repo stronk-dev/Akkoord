@@ -194,7 +194,7 @@ web/src/song/**                 songs align anchor chords import play embed prac
 web/src/app/songs.ts            songs align anchor chords import play embed practice reeks offline search tiers bands player tracksplay gig history editview samples versions widescreen sources bulksources aanvullen kant
 web/src/song/miniwave.ts        songrecs
 web/src/app/editor.ts           songs align anchor chords player editview tabedit aanvullen
-web/src/app/aanvullen.ts        aanvullen aanvullentake
+web/src/app/aanvullen.ts        aanvullen aanvullentake meetikken
 web/src/song/proposal.ts        aanvullen aanvullentake
 test/e2e/aanvullentake.mjs     SELF
 web/src/app/tabedit.ts          tabedit
