@@ -84,6 +84,10 @@ export const JOURNEYS = c => {
       steps: [nav('setlijsten'), T('Live aan de kade', { sel: '[data-id],button' })], alts: [[straksSet]], goal: { sel: '[data-a=playall]' } }),
     J('lid-stage', 'lid', 'weekly', 'phone', 'Play the set on stage (Podium)', { home: 'Setlijst → Podium', act: true,
       steps: [nav('setlijsten'), T('Live aan de kade', { sel: '[data-id],button' })], alts: [[straksSet]], goal: '[data-a=playall]' }),
+    // U89: on a phone the set reads first and Podium sticks to the bottom: from Vandaag's Straks, the set for the next night, then Podium.
+    J('lid-set-podium', 'lid', 'weekly', 'phone', "Open the setlist for Friday and start Podium (U89)", { home: 'Vandaag → Straks → Setlijst, then the sticky Podium', act: true,
+      steps: [nav('vandaag'), straksSet], alts: [[nav('setlijsten'), T('Live aan de kade', { sel: '[data-id],button' })]], goal: '.setl .lplay [data-a=playall]',
+      trigger: { kind: 'Vandaag (already open)', path: '/vandaag', steps: [straksSet] } }),
     J('lid-setkey', 'lid', 'weekly', 'phone', 'What do we play at the gig, in which key? (U62)', { home: 'Setlijst → the running order',
       steps: [nav('setlijsten'), T('Live aan de kade', { sel: '[data-id],button' })], alts: [[straksSet]], goal: '#lItems li[data-i] .key' }),
     // Wide: −½ / +½ sit inline in the read row; phone: the key chip opens the row on the step.
@@ -318,8 +322,9 @@ export const JOURNEYS = c => {
       steps: [nav('band'), T('Bandinstellingen', { sel: '[data-tab=instellingen]' })], goal: see('^Plan') }),
     J('leider-remove', 'leider', 'rare', 'desk', 'Remove a member', { home: 'Band → Leden (row)', act: true,
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: '[data-rm]' }),
-    J('leider-lesbrief', 'leider', 'rare', 'desk', 'Make a Lesbrief link for pupils', { home: 'Setlijst → Meer → Lesbrief…', act: true,
-      steps: [nav('setlijsten'), T('Live aan de kade', { sel: '[data-id],button' }), tap('[data-a=options]')], goal: '[data-a=lesbrief]' }),
+    J('leider-lesbrief', 'leider', 'rare', 'desk', 'Make a Lesbrief link for pupils', { home: 'Setlijst → Meer → Lesbrief… (phone: ⋯ → Lesbrief, U89)', act: true,
+      steps: [nav('setlijsten'), T('Live aan de kade', { sel: '[data-id],button' }), tap('[data-a=options]', { vp: 1440 }), tap('.view.active .objhead .objmore', { vp: 390 })],
+      goal: { t: '^Lesbrief', sel: '[data-a=lesbrief],.pop [role=menuitem]' } }),
     J('leider-podiumplan', 'leider', 'rare', 'desk', 'Send the stage plot to the sound engineer', { home: 'Band → Podiumplan → link', act: true,
       steps: [nav('band'), T('Podiumplan', { sel: '[data-tab=podium]' })], goal: see('Podiumplan|link', { in: '.view.active', sel: 'button,h2,h3' }) }),
     J('leider-podiumfill', 'leider', 'rare', 'desk', 'Start the stage plot from our line-up', { home: 'Band → Podiumplan → Begin met jullie bezetting', act: true,

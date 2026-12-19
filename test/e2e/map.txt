@@ -763,6 +763,9 @@ web/src/app/recordings.ts                objectpage
 web/src/app/sessionpage.ts               objectpage
 web/src/app/reclib.ts                    objectpage
 test/e2e/objectpage.mjs                  SELF
+web/src/app/setlists.ts                  setphone reach
+web/src/app/objectpage.ts                setphone
+test/e2e/setphone.mjs                    SELF
 
 # Gig assignments and manual participation reminders
 internal/server/crew*.go         crew tiers availability
