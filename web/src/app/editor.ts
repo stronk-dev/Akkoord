@@ -35,6 +35,8 @@ export interface EditorHooks {
   fromCollectie?(): void;
   /** A section header's "Aanvullen in …": the Aanvullen proposal narrowed to the section at this header row. */
   fillIn?(row: number): void;
+  /** A click on a section header: open the section panel (UX §4ai) clear of `rect`, the section's rows on screen. False: the small popover. */
+  sectionMenu?(row: number, rect: () => DOMRect | null): boolean;
 }
 
 const QUALS = ['', 'm', '7', 'm7', 'maj7', 'sus4', 'sus2', 'add9', '6', 'm6', '9', 'dim', 'aug', '5', '7sus4', 'm7b5'];
@@ -271,6 +273,16 @@ function sectionSpan(row: number) {
   let end = row + 1;
   while (end < lines.length && kinds[end]?.kind !== 'header') end++;
   return { lines, start: row, end };
+}
+/** Where the section at a header row is on screen (its written rows, clipped to the editor), or null when scrolled away. */
+function sectionRect(row: number): DOMRect | null {
+  if (!ta.isConnected || !ta.getClientRects().length) return null;
+  const { lines, start, end } = sectionSpan(row);
+  let last = end - 1; while (last > start && !lines[last].trim()) last--;
+  const box = ta.getBoundingClientRect(), a = pointOf(start, 0), z = pointOf(last + 1, 0);
+  const wide = Math.max(...lines.slice(start, last + 1).map(l => l.length));
+  const top = Math.max(box.top, a.y), bottom = Math.min(box.bottom, z.y), right = Math.min(box.right, a.x + wide * cw + 4);
+  return bottom <= top ? null : new DOMRect(box.left, top, right - box.left, bottom - top);
 }
 function moveSection(row: number, how: 'dup' | 'up' | 'down') {
   const { lines, start, end } = sectionSpan(row);
@@ -808,7 +820,7 @@ export function initEditor(h: EditorHooks) {
     const { row, col } = cellAt(e.clientX, e.clientY);
     const c = chordAt(row, col);
     if (c) { closePop(); hooks.pick(c.sym, secOf(row), false); return } // straight to the grip panel
-    if (kinds[row]?.kind === 'header' && col < lineAt(row).trimEnd().length) { headerPop(row); return }
+    if (kinds[row]?.kind === 'header' && col < lineAt(row).trimEnd().length) { closePop(); if (!hooks.sectionMenu?.(row, () => sectionRect(row))) headerPop(row); return }
     if (kinds[row]?.kind === 'tab' && !ta.readOnly) { tabPop(row); return }
     if (popKind) closePop();
   });

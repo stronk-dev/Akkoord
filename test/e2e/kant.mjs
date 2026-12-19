@@ -1,9 +1,10 @@
-// P44, P50. Kanttekeningen: a note in the margin beside a passage, a brace
+// P44, P50, P53. Kanttekeningen: a note in the margin beside a passage, a brace
 // spanning exactly the lines it covers (one line, a run, or the whole
 // section), kept in the song text (">> text" under a header or line, ">> text {"
 // … ">> }" around a run). Added from the sheet: "+ Kanttekening" in the margin
-// (mouse over a header or line), the section header's menu (Kanttekening
-// first, then grouped items), or Liedacties → Voorbereiden. Works in a
+// (mouse over a header or line), the section panel a header tap opens (P53:
+// Kanttekening first; the full grouped menu on a right click or long press), or
+// Liedacties → Voorbereiden. Works in a
 // transposed view. Shown in the margin at 1440 (and on stage and paper), with
 // the brace and a marker at 390. A comment after a header ("[Couplet 1] rustig")
 // shows quietly after the name. The scat drops all of it (Go: internal/scat).
@@ -104,14 +105,34 @@ try {
   check(await p.until("return [...document.querySelectorAll('#pages .ak-kt')].some(n=>n.textContent==='stop op 4')", 3000), 'and it shows in the transposed sheet');
   await p.click('#sMineX'); await p.until("return !document.getElementById('vSongs').classList.contains('transformed')", 3000);
 
-  // The section header menu: Kanttekening first, then grouped items, each with a plain hint.
+  // P53: a tap on a header opens the section panel (not the generic menu): the name as title,
+  // its kanttekening under it, four tiles, the rest in labelled groups; it stands clear of the section.
   await p.ev(`${header('Refrein')}.click()`);
+  const pan = await p.until(`const b=document.getElementById('secBar'); if(!b||b.hidden) return;
+    const sec=document.querySelector('#pages .ak-ssel'), r=sec?.getBoundingClientRect(), q=b.getBoundingClientRect();
+    return {ctx:!!document.querySelector('.ctx'), name:b.querySelector('.sb-n')?.textContent, note:b.querySelector('.sb-k')?.textContent,
+      tiles:[...b.querySelectorAll('.sb-tile')].map(t=>t.textContent.trim()), groups:[...b.querySelectorAll('.sb-gh')].map(g=>g.textContent),
+      lit:sec?.dataset.sec, clear:!!r && (q.right<=r.left||q.left>=r.right||q.bottom<=r.top||q.top>=r.bottom), emoji:/\p{Extended_Pictographic}/u.test(b.textContent), svgs:b.querySelectorAll('svg').length}`, 3000);
+  check(pan && !pan.ctx && pan.name === 'Refrein' && pan.note === 'Fuzz aan · ingetogen, bouwt op' && pan.tiles.join('|') === 'Kanttekening|Werklijst|Oefenen|Grepen'
+    && ['Deze sectie', 'Verplaatsen'].every(g => pan.groups.includes(g)) && pan.lit === 'Refrein' && pan.clear && !pan.emoji && pan.svgs >= 8,
+    'at 1440 a header tap opens the section panel: title, note, four tiles, groups, line icons; the section is lit and not covered', pan);
+  console.log('section panel at 1440:', JSON.stringify(pan));
+  await shot('panel-1440');
+  await p.ev(`const h=${header('Refrein')};h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'mouse'}));h.click()`);
+  check(await p.until("return document.getElementById('secBar').hidden && !document.querySelector('#pages .ak-ssel')", 2000), 'a second tap on the header closes it');
+  // A right click on the header still gives the full grouped menu (P50), from the same items.
+  await p.ev(`const h=${header('Refrein')},r=h.getBoundingClientRect();h.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:r.left+5,clientY:r.top+5}))`);
   const m = await p.until(`const c=document.querySelector('.ctx'); if(!c) return;
     const kids=[...c.children], heads=kids.filter(k=>k.classList.contains('ctxh')).map(k=>k.textContent), btns=kids.filter(k=>k.tagName==='BUTTON');
     return {heads, first:btns[0]?.querySelector('.mi-l').firstChild.textContent, noHint:btns.filter(b=>!b.classList.contains('danger')&&!b.querySelector('.small')).map(b=>b.textContent), sheet:c.classList.contains('sheet'), items:btns.map(b=>b.querySelector('.mi-l').firstChild.textContent)}`, 3000);
-  check(m && m.heads[0] === 'Refrein' && m.first === 'Kanttekening bewerken' && ['Deze sectie', 'Grepen'].every(h => m.heads.includes(h)) && !m.noHint.length && !m.sheet,
-    'at 1440 a tap on a header opens a compact grouped menu: Kanttekening first, Deze sectie, Grepen, every item with a hint', m);
-  console.log('section menu at 1440:', JSON.stringify(m));
+  check(m && m.heads[0] === 'Refrein' && m.first === 'Kanttekening bewerken' && ['Deze sectie', 'Grepen'].every(h => m.heads.includes(h)) && !m.noHint.length && !m.sheet
+    && ['Op mijn werklijst', 'Oefen de reeks van deze sectie', 'Grepen in de tabel'].every(x => m.items.includes(x)),
+    'a right click on a header still opens the full grouped menu: Kanttekening first, Deze sectie, Grepen, every item with a hint', m);
+  await p.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))"); await sleep(200);
+  // A long press (here: right click) in the section's body keeps the section's own menu (P50 regression).
+  await p.ev(`const l=${lyric('Laat maar komen')},r=l.getBoundingClientRect();l.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:r.left+5,clientY:r.top+5}))`);
+  const bm = await p.until(`const c=document.querySelector('.ctx'); if(!c) return; return [...c.querySelectorAll('button .mi-l')].map(b=>b.firstChild.textContent)`, 3000);
+  check(['Kanttekening', 'Op mijn werklijst', 'Oefen de reeks van deze sectie', 'Grepen in de tabel'].every(x => bm?.includes(x)), 'a long press in a section body keeps the section menu with Werklijst, Oefen de reeks and grips', bm);
   await p.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))"); await sleep(200);
 
   // Editing: tap the note, change it in the bar; the undo bar comes along.
@@ -151,10 +172,13 @@ try {
     'at 390 the section note rides on its header, a run has its brace and a marker; nothing scrolls sideways', phone);
   await shot('sheet-390');
   await p.ev(`${header('Couplet 1')}.click()`);
-  const sm = await p.until(`const c=document.querySelector('.ctx.sheet'); if(!c) return; return {heads:[...c.querySelectorAll('.ctxh')].map(h=>h.textContent), first:c.querySelector('button .mi-l').firstChild.textContent}`, 3000);
-  check(sm?.first === 'Kanttekening' && sm.heads.includes('Deze sectie'), 'at 390 a header tap opens a bottom sheet with headings, Kanttekening first', sm);
-  await shot('menu-390');
-  check(await pick('Kanttekening'), 'Kanttekening in the sheet');
+  const sm = await p.until(`const b=document.getElementById('secBar'); if(!b||b.hidden) return; const sec=document.querySelector('#pages .ak-ssel'), r=sec?.getBoundingClientRect(), q=b.getBoundingClientRect(), hd=sec?.querySelector('.ak-sh').getBoundingClientRect();
+    return {ctx:!!document.querySelector('.ctx'), sheet:b.classList.contains('sheet'), name:b.querySelector('.sb-n')?.firstChild.textContent, first:b.querySelector('.sb-tile')?.textContent.trim(), wide:q.width>=380, headClear:!!hd&&(hd.bottom<=q.top||hd.top>=q.bottom), side:document.documentElement.scrollWidth>innerWidth}`, 3000);
+  check(sm && !sm.ctx && sm.sheet && sm.name === 'Couplet 1' && sm.first === 'Kanttekening' && sm.wide && sm.headClear && !sm.side,
+    'at 390 a header tap opens the section panel as a sheet, titled with the section, Kanttekening first, the header still in view', sm);
+  await shot('panel-390');
+  check(await p.until("const b=[...document.querySelectorAll('#secBar .sb-tile')].find(x=>x.textContent.trim()==='Kanttekening');if(b){b.click();return true}", 3000), 'Kanttekening in the panel');
+  check(await p.until("return document.getElementById('secBar').hidden", 2000), 'the panel closes when a tool opens');
   await answer('zacht beginnen');
   check(await saved(id, '[Couplet 1] rustig\n>> zacht beginnen\n>> rustig opbouwen {'), 'a section note at 390 in two taps and the typed note');
   await p.ev(`[...document.querySelectorAll('#pages .ak-kd')].find(x=>x.getAttribute('aria-label')==='Kanttekening: rustig opbouwen').click()`);
@@ -163,5 +187,34 @@ try {
   await p.ev("document.querySelector('#kantBar [data-kb=rm]').click()");
   check(await p.until(`const b=(await (await fetch('/api/songs/${id}')).json()).body;return !b.includes('rustig opbouwen') && !b.includes('>> }')`, 8000), 'Weghalen removes both markers of the run');
   check((await body(id)).includes('>> Fuzz aan'), 'the other notes stay');
+
+  // P53: rename, repeat and move a section from its panel (1440), each one undoable sheet edit.
+  await p.size(1440, 900); await sleep(400);
+  const panelBtn = label => `[...document.querySelectorAll('#secBar:not([hidden]) button')].find(b=>b.textContent.trim()===${JSON.stringify(label)})`;
+  await p.ev(`${header('Couplet 1')}.click()`);
+  check(await p.until("const b=document.querySelector('#secBar [data-sb=name]');if(b){b.click();return true}", 3000), 'the panel offers Naam en opmerking');
+  await p.ev(`const f=document.querySelector('#secBar form');f.n.value='Couplet';f.r.value='zacht';f.requestSubmit(f.querySelector('.pri'))`);
+  check(await saved(id, '[Couplet] zacht\n>> zacht beginnen'), 'renaming writes the header with its new name and comment');
+  await p.until(`return !!${header('Couplet')}`, 3000);
+  await p.ev(`${header('Couplet')}.click()`);
+  check(await p.until(`const b=${panelBtn('Sectie omlaag')};if(b){b.click();return true}`, 3000), 'the panel offers Sectie omlaag');
+  check(await p.until(`const b=(await (await fetch('/api/songs/${id}')).json()).body;return b.indexOf('[Refrein]')<b.indexOf('[Couplet]')`, 8000), 'Sectie omlaag puts it after the chorus');
+  await p.until(`return !!${header('Refrein')}`, 3000);
+  await p.ev(`${header('Refrein')}.click()`);
+  check(await p.until(`const b=${panelBtn('Herhalen')};if(b){b.click();return true}`, 3000), 'the panel offers Herhalen');
+  check(await p.until(`const b=(await (await fetch('/api/songs/${id}')).json()).body;return b.split('[Refrein]').length===3`, 8000), 'Herhalen adds an empty repeat header after the chorus');
+
+  // P53: in Bewerken a click on a header line in the text opens the same panel, not the small popover.
+  await p.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({sheet:'screen',edit:true,prev:true}))");
+  await p.go('/liedjes/' + id);
+  await p.until("return !!document.getElementById('src')?.value.includes('[Couplet]')", 6000);
+  await p.ev(`const ta=document.getElementById('src'),row=ta.value.split('\\n').findIndex(l=>l.startsWith('[Couplet'));ta.scrollTop=Math.max(0,row*parseFloat(getComputedStyle(ta).lineHeight)-40);
+    const cs=getComputedStyle(ta),r=ta.getBoundingClientRect(),lh=parseFloat(cs.lineHeight),y=r.top+parseFloat(cs.paddingTop)+(row+.5)*lh-ta.scrollTop,x=r.left+parseFloat(cs.paddingLeft)+12;
+    ta.focus();const at=ta.value.split('\\n').slice(0,row).join('\\n').length+2;ta.setSelectionRange(at,at);ta.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:x,clientY:y}))`);
+  const ed = await p.until(`const b=document.getElementById('secBar');if(!b||b.hidden)return;return {name:b.querySelector('.sb-n')?.firstChild.textContent, pop:!!document.querySelector('body>.pop:not(.ctx):not(#secBar)'), dup:!!${panelBtn('Dupliceren')}, caret:document.activeElement?.id}`, 3000);
+  check(ed?.name === 'Couplet' && !ed.pop && ed.dup && ed.caret === 'src', 'in Bewerken a header click opens the section panel (with Dupliceren); the caret stays in the text', ed);
+  await shot('panel-edit-1440');
+  await p.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+  check(await p.until("return document.getElementById('secBar').hidden", 2000), 'Esc closes the panel');
   finish();
 } catch (e) { finish(e) }

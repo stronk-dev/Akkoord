@@ -5374,8 +5374,8 @@ beside the first two lines of the verse.
   section. 2 taps from the open song (the press, the typed note). For a few
   lines: press *+ Kanttekening* beside the first and drag down, or tap the
   last line while the bar is open (3).
-- *390.* A tap on the header opens its menu as a bottom sheet with
-  *Kanttekening* first; tap it, type, Enter (3). A tap on a lyric line shows
+- *390.* A tap on the header opens its section panel (below) as a bottom
+  sheet with *Kanttekening* as the first tile; tap it, type, Enter (3). A tap on a lyric line shows
   *+ Kanttekening* beside it for a few seconds (3). The brace stays in the
   narrow margin; a tinted pencil marker (a chip on the header for a section
   note) opens the note.
@@ -5404,6 +5404,63 @@ tap did nothing, and a long press showed only the grip and practice items.
 
 **A comment after the header** (`[Refrein] fuzz aan`) is a separate, smaller
 thing: a word or two after the name in quieter type, typed in the text.
+
+### The section panel: what a tap on a header does (P53, 19 Dec 2026)
+
+**Trigger.** P50 regrouped the header's items, but a tap still opened the
+generic right-click menu under the header: a small list at 1440 that looked
+like nothing, and on a phone a sheet that covered the very section it was
+about. In Bewerken a click on a header line in the text opened yet another
+popover (a bold `[Refrein]` and a row of plain text buttons). A context menu
+was doing the job of a visible element's main action.
+
+**Journey.** A guitarist is going through the band's sheet, in the normal view
+or in Bewerken, and the chorus needs work: a better name, a note, played
+twice, earlier in the song, other grips, and practice at home.
+- *Tap the header* (on the sheet, or the header line in Bewerken's text). The
+  section panel opens and the section is lit. Title: the section's name, its
+  comment in quiet type, its kanttekening under it with the pencil. Four
+  tiles with line icons for what a player does most: **Kanttekening**,
+  **Werklijst** (Op mijn werklijst), **Oefenen** (the section's chord
+  changes) and **Grepen** (the grip table for this section; folded under
+  *Grepen → Meer* without a chord instrument). Below, small labelled groups:
+  *Deze sectie* (Herhalen, Dupliceren, Aanvullen in …, Uitlijnen…),
+  *Verplaatsen* (Sectie omhoog, Sectie omlaag, the boundary a line earlier
+  or later). Every item has a hint.
+- *Rename or comment.* The pencil beside the title turns it into two fields,
+  *Naam* and *Opmerking achter de kop*; Bewaren writes `[Chorus] vol gas`.
+  Repeats of the same section and `Order:` follow the new name.
+- *Repeat.* *Herhalen* plays it again right after: an empty `[Refrein]` repeat
+  header (with `Order:`, a second entry there). *Dupliceren* writes a full
+  copy to change, such as a second verse.
+- *Move.* *Sectie omhoog/omlaag* swaps it with its neighbour, notes included.
+- Each is one sheet edit: *Ongedaan maken* undoes it.
+- *Taps.* From the open song: rename 3 (header, pencil, the typed name),
+  repeat or move 2, a kanttekening 3, on the werklijst 2-3, practice 2. The
+  same at 390 and at 1440.
+
+**Where it stands.** It never covers its section. At 1440 it stands beside
+the page when there is room, else above or below the section (in Bewerken,
+clear of the section's rows in the text, and the caret stays in the text).
+On a phone it is a bottom sheet titled with the section, the section scrolled
+up above it; when the section cannot move it opens from the top. It closes
+with ×, Esc, a second tap on the header, a tap elsewhere, or by running an
+item.
+
+**A reader without edit rights** (or a transposed, capo or old view) gets the
+same panel without the editing items: Werklijst, Oefenen and Grepen work,
+Kanttekening is greyed with the reason in plain Dutch, there is no pencil and
+no *Verplaatsen* group.
+
+**The full menu stays.** A right click, a long press on the header or a long
+press in the section's body opens the grouped menu of P50, built from the
+same items (`secMenu` in `secbar.ts`); in the body, the line's Kanttekening
+takes the header's place. While an editing tool of Bewerken is on, a header
+tap belongs to that tool and opens no panel.
+
+Before: a header tap showed the generic context menu under the header (a
+bottom sheet over the section on a phone); in the text editor a separate
+popover with Grepen van deze sectie, Dupliceren, Aanvullen and two arrows.
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 
