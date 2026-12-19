@@ -258,6 +258,23 @@ try {
     await resize(...sizes[0]);
   }
 
+  // P36. Two columns on paper end at about the same height: a short song set
+  // to two columns prints two sections in each, not four in the first.
+  {
+    const body = Array.from({length:4},(_,i)=>'[Couplet '+(i+1)+']\n'+'C       F\nWe zingen op de kade '+i+'\n'.repeat(1)+'G       C\nTot de lichten aangaan\n'.repeat(3)).join('\n');
+    const two = { title:'Twee kolommen' };
+    two.id = await post('/api/songs',{body:'Title: Twee kolommen\nKey: C\nOpmaak: 2 kolommen\n\n'+body});
+    await open(two);
+    await p.ev("window.print=()=>{};document.getElementById('sPrint').click()");
+    const cols = await p.until(`const pg=document.querySelector('#print .ak-page');if(!pg)return;
+      const bs=[...pg.querySelectorAll('.ak-b')];if(bs.length!==4)return;
+      const lefts=[...new Set(bs.map(b=>b.style.left))];
+      const per=lefts.map(l=>bs.filter(b=>b.style.left===l).map(b=>b.dataset.sec));
+      return {lefts:lefts.length, per}`);
+    check(cols?.lefts===2 && cols.per[0].join()==='Couplet 1,Couplet 2' && cols.per[1].join()==='Couplet 3,Couplet 4',
+      'a two-column print shares the sections over both columns, in order and whole', cols);
+  }
+
   await p.go('/setlijsten/'+set);
   await p.until("return !!document.querySelector('#lMain [data-a=playall]')");
   await p.click('#lMain [data-a=playall]');
