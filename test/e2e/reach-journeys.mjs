@@ -79,8 +79,9 @@ export const JOURNEYS = c => {
       steps: [nav('setlijsten'), T('Live aan de kade', { sel: '[data-id],button' })], goal: '[data-a=playall]' }),
     J('lid-setkey', 'lid', 'weekly', 'phone', 'What do we play at the gig, in which key? (U62)', { home: 'Setlijst → the running order',
       steps: [nav('setlijsten'), T('Live aan de kade', { sel: '[data-id],button' })], goal: '#lItems li[data-i] .key' }),
-    J('lid-setgigkey', 'lid', 'weekly', 'phone', 'Move a song half a tone for this gig (U62)', { home: 'Setlijst → tap the row → −½ / +½', act: true,
-      steps: [nav('setlijsten'), T('Live aan de kade', { sel: '[data-id],button' }), tap('#lItems li[data-i] [data-a=expand]')], goal: '#lItems li.open [data-a=up]' }),
+    // Wide: −½ / +½ sit inline in the read row; phone: the key chip opens the row on the step.
+    J('lid-setgigkey', 'lid', 'weekly', 'phone', 'Move a song half a tone for this gig (U62)', { home: 'Setlijst → −½ / +½ in the row (phone: tap the key)', act: true,
+      steps: [nav('setlijsten'), T('Live aan de kade', { sel: '[data-id],button' }), tap('#lItems li[data-i] [data-a=keyopen]', { vp: 390 })], goal: '#lItems li[data-i] .ktr [data-a=up],#lItems li.open .led [data-a=up]' }),
     J('lid-ready', 'lid', 'daily', 'phone', 'How far am I for the next gig? (U62)', { home: 'Oefenen → the ring beside Start sessie',
       steps: [nav('oefenen')], goal: '#prReady .prRingN' }),
     J('lid-playalong', 'lid', 'weekly', 'desk', 'Play along with a song (Meespelen)', { home: 'Song → Meespelen', act: true,

@@ -237,7 +237,7 @@ function rowHtml(it: Item, i: number, n: number) {
   const status = s ? `<i class="dot st-${s.status}" aria-hidden="true"></i><span class="vh">${STATUS[s.status] ?? ''}</span>` : '';
   return `<li class="${open ? 'open' : ''}" draggable="true" data-i="${i}">${handle}<span class="n">${n}</span>
     <span class="tw"><span class="tl"><a class="t" href="/liedjes/${it.song}" data-tip="Open het liedje">${status}<b>${esc(s?.title || 'Verwijderd liedje')}</b></a>${learnFaces(it.song)}</span><span class="small lsub">${esc(s?.artist ?? '')}${it.version ? ` · <span class="vertag">${icon('branch')}${esc(vs.find(v => v.id === it.version)?.name ?? 'versie')}</span>` : ''}${noteLine ? (s?.artist || it.version ? ' · ' : '') + noteLine : ''}</span></span>
-    <span class="lmeta"><span class="key slotKey" data-tip="Toonsoort bij dit optreden">${keyFor(it) || '<span class="small">–</span>'}${it.capo ? ` <span class="small">capo ${it.capo}</span>` : ''}</span>${tempoButton(it)}<span class="dur" data-tip="Duur">${sec ? clock(sec) : '–:–'}</span></span>${toggle}
+    <span class="lmeta"><span class="ktr" data-tip="Halve toon voor dit optreden, voor de hele band"><button type="button" data-a="dn" aria-label="Halve toon omlaag voor dit optreden: ${esc(s?.title || 'liedje')}">−½</button><button type="button" data-a="up" aria-label="Halve toon omhoog voor dit optreden: ${esc(s?.title || 'liedje')}">+½</button></span><button type="button" class="key slotKey" data-a="keyopen" aria-controls="lEd${i}" data-tip="Toonsoort bij dit optreden; tik om te transponeren">${keyFor(it) || '<span class="small">–</span>'}${it.capo ? ` <span class="small">capo ${it.capo}</span>` : ''}</button>${tempoButton(it)}<span class="dur" data-tip="Duur">${sec ? clock(sec) : '–:–'}</span></span>${toggle}
     <div class="led" id="lEd${i}"${open ? '' : ' hidden'}>
       <span class="tr" data-tip="Voor dit optreden transponeren, voor de hele band; het liedje zelf blijft zoals het is. Op het podium komt jouw eigen weergave van het liedje erbovenop."><button data-a="dn" aria-label="Halve toon omlaag voor dit optreden">−½</button><b data-tip="${tr ? `${Math.abs(tr)} halve ${Math.abs(tr) === 1 ? 'toon' : 'tonen'} ${tr > 0 ? 'hoger' : 'lager'}` : 'Originele toonsoort'}">${tr ? fmtSteps(tr) : 'orig'}</b><button data-a="up" aria-label="Halve toon omhoog voor dit optreden">+½</button></span>
       ${ver}<label class="cp" data-tip="Capo voor dit optreden (de grepen schuiven mee)">capo <select data-a="capo"><option value="">liedje</option>${[0, 1, 2, 3, 4, 5, 6, 7].map(c => `<option value="${c}"${it.capo === c ? ' selected' : ''}>${c === 0 ? 'geen' : c}</option>`).join('')}</select></label>
@@ -534,6 +534,8 @@ function bind() {
     const li = b.closest<HTMLElement>('[data-i]'), i = li ? +li.dataset.i! : -1, it = c.items[i];
     switch (b.dataset.a) {
       case 'expand': if (li) toggleRow(li); break;
+      // The key in the read row opens the row's controls with the half-tone step focused (U62).
+      case 'keyopen': if (li) { if (!openRows.has(i)) toggleRow(li); li.querySelector<HTMLElement>('.led [data-a=up]')?.focus() } break;
       case 'grab': break;
       case 'tempo': {
         const original = factsOf(it.version || it.song!)?.tempo;
@@ -568,7 +570,9 @@ function bind() {
       case 'up': case 'dn': {
         const n = Math.max(-11, Math.min(11, (it.transpose ?? 0) + (b.dataset.a === 'up' ? 1 : -1)));
         bandEdit(`${titleOf(it)}: ${n ? `${fmtSteps(n)} (${(k => k ? 'in ' + k : Math.abs(n) + ' halve ' + (Math.abs(n) === 1 ? 'toon' : 'tonen'))(songOf(it.song)?.key ? transposeKey(songOf(it.song)!.key, n) : '')})` : 'originele toonsoort'} voor dit optreden.`, c => { const x = c.items[i]; x.transpose = n; if (!x.transpose) delete x.transpose });
-        document.querySelector<HTMLElement>(`#lItems [data-i="${i}"] [data-a="${b.dataset.a}"]`)?.focus(); break;
+        // Keep focus on the step that was tapped: inline in the read row (wide) or in the open row.
+        const inline = !!b.closest('.ktr');
+        document.querySelector<HTMLElement>(`#lItems [data-i="${i}"] ${inline ? '.ktr' : '.led'} [data-a="${b.dataset.a}"]`)?.focus(); break;
       }
       case 'mvup': case 'mvdn': { const j = i + (b.dataset.a === 'mvup' ? -1 : 1); if (!moveRow(i, j)) return; const f = document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] [data-a="${b.dataset.a}"]`); (f && !(f as HTMLButtonElement).disabled ? f : document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] [data-a=expand]`))?.focus(); break }
       case 'rm': openRows.clear(); bandEdit(`${titleOf(it)} van de setlijst gehaald.`, c => { c.items.splice(i, 1) }); break;
