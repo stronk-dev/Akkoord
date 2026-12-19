@@ -227,6 +227,8 @@ export const JOURNEYS = c => {
       steps: [nav('scene'), T('^Bands$', { sel: '[data-tab=bands]' })], goal: see('Volgen|bands', { in: '.view.active' }) }),
     J('lid-musician', 'lid', 'monthly', 'desk', 'What does that musician play, and how well?', { home: 'Scene → Muzikanten → their page (U65)',
       steps: [nav('scene'), T('^Muzikanten$', { sel: '[data-tab=muzikanten]' }), tap('#mkList a.mkname')], goal: '#mpPage' }),
+    J('lid-own-recording', 'lid', 'rare', 'phone', 'Put a solo recording of mine on my Muzikantkaart (U71)', { home: 'Ik → Muzikantkaart → Eigen opnames → Opname toevoegen', act: true,
+      steps: [...ik, T('Muzikantkaart', { in: '#ikTabs' })], goal: '#mkOwnAdd' }),
     J('leider-ask-card', 'leider', 'monthly', 'phone', 'Ask a musician to stand in, from their card', { home: 'Scene → Muzikanten → Vragen om in te vallen (U65)', act: true,
       steps: [nav('scene'), T('^Muzikanten$', { sel: '[data-tab=muzikanten]' })], goal: '[data-mk=inval]' }),
     J('lid-upload', 'lid', 'weekly', 'desk', 'Upload a rehearsal recording', { home: 'Opnames → Opname toevoegen', act: true,

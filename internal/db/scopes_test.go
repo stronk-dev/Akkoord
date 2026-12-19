@@ -15,7 +15,7 @@ import (
 // which need not own the conversation.
 const globalTables = `
 recording_id_clock account_alerts account_reads account_feeds account_settings accounts admin_claims admin_log band_badges
-band_blocks band_cells band_connections band_follows band_profiles band_requests card_follows
+band_blocks band_cells band_connections band_follows band_profiles band_requests card_follows card_recordings
 capability_revisions cells contact_requests conversation_members conversation_reads conversation_votes
 conversations db_backup_requests db_backups direct_pairs evening_asks evening_lines evening_requests event_rsvps event_takes fed_keys invaller_asks
 machine_ca machine_codes machines mail_addresses mail_marks mail_sent mail_tokens placement placement_machines

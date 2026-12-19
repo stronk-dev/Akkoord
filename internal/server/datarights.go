@@ -230,6 +230,7 @@ func (s *server) deleteErr(w http.ResponseWriter, acct int64, err error) bool {
 // and its bands refetch their members. Returns how many bands it was in.
 func (s *server) accountGone(acct int64, d store.Deleted) int {
 	s.hub.disconnectAccount(acct)
+	s.sweepCardFiles(s.jobs.ctx) // own recordings on the card: their files go now (cardrec.go)
 	bands := map[int64]bool{}
 	for id, ws := range d.Members {
 		s.hub.disconnect(id)

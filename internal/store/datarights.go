@@ -524,6 +524,11 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 		if _, err := tx.ExecContext(ctx, `UPDATE members SET removed_at = coalesce(removed_at, ?), recovery_hash = NULL WHERE account_id = ?`, at, acct); err != nil {
 			return err
 		}
+		// Own recordings on the Muzikantkaart (cardrec.go): no band keeps
+		// them; their remote copies are retired, the server sweeps the files.
+		if err := retireCardCopies(ctx, tx, `account_id = ?`, acct); err != nil {
+			return err
+		}
 		for _, q := range []string{
 			// As when a lid removes a member: their invite links and picture go.
 			`DELETE FROM invites WHERE member_id IN ` + mine + ` OR created_by IN ` + mine,

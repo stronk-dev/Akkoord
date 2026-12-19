@@ -521,6 +521,8 @@ internal/store/bandpage.go      profile
 internal/store/bandquestions.go profile
 internal/server/publicquestion.go profile
 internal/store/muzikant.go      profile samenspelen
+internal/server/cardrec.go      profile thuis
+internal/store/cardrec.go       profile thuis
 
 # ---- social events and open jams ----------------------------------------------
 web/src/app/scene.ts            repertoire jam wbw samenspelen prikbord invaller widescreen
