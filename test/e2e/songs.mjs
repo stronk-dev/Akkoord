@@ -197,10 +197,19 @@ try {
   check(await A.until(`return document.querySelector('#strip svg')`) && (await A.ev(`return document.querySelector('#strip svg').outerHTML`)) !== before, 'left-handed applies to song grips');
 
   // Long song: columns/pages, never a split section.
+  // A mark on the last of ten equal sections is drawn once, on its own page:
+  // never a phantom copy on an earlier page that holds the same section name.
+  await A.ev(`const l=await (await fetch('/api/ink/${id}')).json(),me=l.find(x=>x.name==='Anna');
+    const st={id:'phantom1',tool:'pen',w:2,s:'Extra',o:9,k:'',p:[[0,0],[4,0]]},st2={id:'phantom2',tool:'pen',w:2,s:'Refrein',o:1,k:'',p:[[0,0],[4,0]]};
+    const r=await fetch('/api/ink/${id}/'+me.layer,{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({base:me.rev,strokes:[...me.strokes,st,st2]})});
+    if(!r.ok)throw Error('ink put '+r.status)`);
+  await A.go(`/liedjes/${id}`); await sleep(600);
   await A.ev(`document.getElementById('vSongs').dataset.edit==='1' || document.getElementById('pEdit').click()`); await A.click('.ptabs [data-tab=text]');
-  const long = song.replace(/^Order:.*\r?\n/m, '').replace(/\[Outro\][^]*$/, '') + Array.from({ length: 10 }, (_, i) => `[Extra ${i}]\nAm7    Dmaj7\nla la la la la\nC   G\nla la la\n`).join('\n');
+  const long = song.replace(/^Order:.*\r?\n/m, '').replace(/\[Outro\][^]*$/, '') + Array.from({ length: 10 }, (_, i) => `[Extra]\nAm7    Dmaj7\nla la la la la ${i}\nC   G\nla la la\n`).join('\n');
   await setSrc(A, long); await sleep(400);
   check(/2 kolommen|2 pagina/.test(await A.text('#pInfo')), 'long song uses columns/pages', await A.text('#pInfo'));
+  const ph = await A.until(`const pg=[...document.querySelectorAll('#pages .ak-page')];const on=pg.filter(p=>p.querySelector('svg.ak-ink path[data-id=phantom1]'));const own=pg.filter(p=>[...p.querySelectorAll('.ak-b')].some(b=>b.dataset.s==='Extra'&&b.dataset.o==='9'));const ex=pg.filter(p=>[...p.querySelectorAll('.ak-b')].some(b=>b.dataset.s==='Extra'));return on.length&&{pages:pg.length,on:on.map(p=>pg.indexOf(p)),own:own.map(p=>pg.indexOf(p)),extra:ex.map(p=>pg.indexOf(p))}`, 5000);
+  check(ph && ph.on.length === 1 && ph.own.includes(ph.on[0]), 'ink: a mark on a repeated section is drawn once, on its own page', ph);
   // Stage: swipe the page to turn it; a tap in the middle does nothing.
   await A.click('#sStage'); await sleep(500);
   await A.size(900, 420); await sleep(400); // a small landscape stage: the song needs several pages
@@ -208,6 +217,8 @@ try {
   for (let i = 0; i < 3 && (await A.text('#stageLay')) !== 'Pagina’s'; i++) { await A.click('#stageLay'); await sleep(300) }
   await A.ev(`document.getElementById('toast').hidden=true`);
   check(/^1\/\d/.test(await A.text('#stageP')), 'stage: the test song has several pages', [await A.text('#stageP'), await A.text('#stageLay')]);
+  const ph2 = await A.ev(`return [...document.querySelectorAll('#stage .ak-page')].map(p=>({own:[...p.querySelectorAll('.ak-b')].some(b=>b.dataset.s==='Refrein'&&b.dataset.o==='1'),first:[...p.querySelectorAll('.ak-b')].some(b=>b.dataset.s==='Refrein'&&b.dataset.o==='0'),n:p.querySelectorAll('svg.ak-ink path[data-id=phantom2]').length}))`);
+  check(ph2.some(p => p.first && !p.own) && ph2.every(p => p.n === (p.own ? 1 : 0)) && !ph2.some(p => p.first && !p.own && p.n), 'ink: a mark on the second chorus never shows on the page of the first', ph2);
   if (/^1\/\d/.test(await A.text('#stageP'))) {
     const sm = (type, x, y) => A.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
     const W = await A.ev(`return innerWidth`), H = await A.ev(`return innerHeight`);
