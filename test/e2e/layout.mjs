@@ -428,7 +428,9 @@ try {
       if (w===390) await shot('opmaak-390');
       await p.click('[data-ly=close]');
       check(await p.until("return pLay.getAttribute('aria-expanded')==='false' && !pLayBar.offsetWidth"),'the close button folds the panel away at '+w);
-      check(await p.ev("return !!document.querySelector('#pInfo .psum')?.getClientRects().length"),'the line above the sheet names pages and columns again once the panel is closed at '+w);
+      // On a phone the song page keeps the sheet's line folded behind ⋯ → Bladopties (U86): open it to read the line.
+      if (w===390 && await p.ev("return pOptions.getAttribute('aria-expanded')!=='true'")) await p.click('#pOptions');
+      check(await p.until("return !!document.querySelector('#pInfo .psum')?.getClientRects().length"),'the line above the sheet names pages and columns again once the panel is closed at '+w);
     }
     await p.click('.pctl [data-sv=screen]');
     await resize(...sizes[0]);
