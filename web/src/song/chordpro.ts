@@ -6,7 +6,8 @@
 // Fields ChordPro has no directive for (notes, order, tuning, ...) travel as
 // {meta: name value}, so a round trip keeps them.
 
-import { FIELDS, parseSong, kantOf, type Line, type Section } from './parse.ts';
+import { FIELDS, parseSong, isHeaderLine, type Line, type Section } from './parse.ts';
+import { kantMarks } from './kant.ts';
 import { isChordLine, parseChord, tokenize } from './chord.ts';
 import { layoutPair } from './anchor.ts';
 
@@ -244,8 +245,14 @@ export function toChordPro(text: string): string {
     if (!s.lines.length && kind === 'chorus' && seen.has(s.name.toLowerCase())) { out.push(`{chorus: ${s.name}}`); continue }
     seen.add(s.name.toLowerCase());
     out.push(s.name ? `{start_of_${kind}: ${s.name}}` : `{start_of_${kind}}`);
+    if (s.remark) out.push(`{comment: ${s.remark}}`); // the comment after its header
     if (s.kant) out.push(`{comment: >> ${s.kant}}`);
-    for (const l of s.lines) { out.push(lineOut(l)); const k = kantOf.get(l); if (k) out.push(`{comment: >> ${k}}`) }
+    const km = kantMarks(s.lines);
+    for (const l of s.lines) {
+      for (const k of km.before.get(l) ?? []) out.push(`{comment: >> ${k}}`);
+      out.push(lineOut(l));
+      for (const k of km.after.get(l) ?? []) out.push(`{comment: >> ${k}}`);
+    }
     out.push(`{end_of_${kind}}`);
   }
   return out.join('\n').replace(/^\n+/, '') + '\n';
@@ -265,7 +272,7 @@ export function looksLikeChordPro(text: string): boolean {
       if (DIRECTIVE[n] || ENV[n] || /^(?:start|end)_of_/.test(n) || n === 'chorus' || n === 'define' || n === 'meta') return true;
       continue;
     }
-    if (/^\s*\[[^\]]+\]\s*$/.test(l)) continue; // an Akkoord [Section] header
+    if (isHeaderLine(l)) continue; // an Akkoord [Section] header
     let chord = false;
     for (const m of l.matchAll(INLINE)) if (parseChord(m[1].trim())) chord = true;
     if (chord && /[A-Za-z]{2}/.test(l.replace(INLINE, ''))) inl++;

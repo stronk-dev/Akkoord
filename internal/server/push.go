@@ -238,7 +238,7 @@ func alertOf(n store.BandNotice) *Alert {
 		a.Body = n.Band + " " + what
 	case "scene-prikbord":
 		// Saved-search matches are quiet: a bell notice, never a push
-		// (DISCOVERY decision 4). The rest falls under "requests". Never the
+		// (SOCIAL §8, Decision 4). The rest falls under "requests". Never the
 		// text of a post or a reaction; the title comes from typed fields.
 		body := map[string]string{"reaction": "Nieuwe reactie op jullie bericht", "interest": "Een band heeft interesse in je bericht",
 			"mutual": "Jullie hebben allebei interesse", "accepted": "Een band wil kennismaken na je reactie"}[n.What]

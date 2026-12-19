@@ -19,7 +19,7 @@ SESSION_PHOTOS.md §8. Decisions are in §7.
    private storage worker placement (DESIGN §9). Photos and videos are stored locally.
 4. **Federation is not needed to scale.** Data is already per band; a single server plus
    object storage carries many bands. Server-to-server links are a social choice, and only
-   the F0 node identity is built (FEDERATION.md).
+   the F0 node identity is built (TOPOLOGY §12).
 5. **Plans are limits, not payments.** The admin assigns each band a plan with limits and
    capabilities. Akkoord has no billing code.
 6. **The band export** is the piece every path needs: data portability, leaving a server,
@@ -172,8 +172,8 @@ the cold copy in the backup.
 ## 3. Federation
 
 Only the F0 core is built: an Ed25519 node key, RFC 9421 signatures and
-`/.well-known/akkoord` (`internal/fed`). Federation is off. FEDERATION.md and
-docs/federation/CONTRACT.md hold the plan and the implemented contract; TOPOLOGY §7 explains
+`/.well-known/akkoord` (`internal/fed`). Federation is off. TOPOLOGY §12 holds the plan and the
+implemented contract; TOPOLOGY §7 explains
 how the same primitives serve runners and cells.
 
 What may cross servers follows the hard rules: lyrics never (a remote server only receives

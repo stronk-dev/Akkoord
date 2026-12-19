@@ -1,4 +1,4 @@
--- Social events and open jams (docs/social/BUILD.md agent E, docs/DESIGN.md §7.0.2).
+-- Social events and open jams (docs/SOCIAL.md §9, docs/DESIGN.md §7.0.2).
 -- Self-contained: depends on nothing of 0032/0033/0035.
 --
 -- social_events  the scene side of a planner event (one row, or none = band only).

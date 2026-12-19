@@ -67,7 +67,7 @@ func prikNotices(t *testing.T, c *client) []store.Notice {
 	return out
 }
 
-// Who may do what (docs/DISCOVERY.md): aanhang only as the person, wacht nothing;
+// Who may do what (docs/SOCIAL.md §8): aanhang only as the person, wacht nothing;
 // probation reads only; a band post needs a lid of a band ≥ 14 days old; a
 // person post needs the Muzikantkaart; an old under-16 mark changes nothing; the
 // kinds, commitments and expectations are checked; visibility is recorded.

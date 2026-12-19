@@ -50,7 +50,7 @@ test('Liedacties leaves out what the song page shows elsewhere; lid-only items f
   assert.deepEqual(ids(g), [
     'play: setlist print',
     'practise: practice tune',
-    'prepare: lyrics',
+    'prepare: kant lyrics',
     'manage: merge versions fork hist del',
   ]);
 });

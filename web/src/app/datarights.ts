@@ -1,4 +1,4 @@
-// Data rights and help (docs/META.md decisions, DESIGN §6.7): in Ik → Account
+// Data rights and help (DESIGN §6.5 decisions, §6.7): in Ik → Account
 // "Je gegevens" (Mijn gegevens downloaden, Account verwijderen) and "Hulp"
 // (Probleem melden, the policy pages). Probleem melden is also in the Ik
 // menu. A small in-memory ring keeps the page's last errors, which a report

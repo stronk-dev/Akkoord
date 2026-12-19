@@ -9,6 +9,26 @@
     ]
   },
   {
+    "id": "2026-12-19-kantlijn-haakje",
+    "date": "2026-12-19",
+    "title": "Kanttekeningen naast een stuk van het blad",
+    "items": [
+      "Zet een kanttekening naast een stuk van het blad, zoals fuzz aan of rustig opbouwen: beweeg over een sectiekop of regel en kies + Kanttekening, of tik op de sectiekop. Een haakje in de kantlijn loopt precies langs de regels die je kiest: een regel, een paar regels of de hele sectie.",
+      "Het werkt ook als je het liedje in je eigen toonsoort of met capo bekijkt. Tik op een kanttekening om de tekst of de regels te veranderen, of om hem weg te halen.",
+      "Een woordje achter de sectienaam mag ook: [Refrein] fuzz aan staat dan klein achter Refrein."
+    ]
+  },
+  {
+    "id": "2026-12-19-scherm-zonder-gaten",
+    "date": "2026-12-19",
+    "title": "Scherm: geen lege stroken meer",
+    "items": [
+      "Naast de greepdiagrammen begint de tekst meteen onder de titel, in plaats van een lege strook onder de titel.",
+      "Past een sectie niet meer onder de vorige, dan loopt ze door in de volgende kolom van hetzelfde scherm. Zo past een kort liedje met een tab vaker op één scherm.",
+      "Met Opmaak open op een smal scherm blijft het blad onder het paneel leesbaar."
+    ]
+  },
+  {
     "id": "2026-12-19-machines-taken",
     "date": "2026-12-19",
     "title": "Voor beheerders: Taken per machine",

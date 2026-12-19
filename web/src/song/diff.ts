@@ -1,4 +1,4 @@
-// History compare (docs/EDITING.md decision 3): a line diff of two song
+// History compare (docs/UX.md §4b3 (edit model), decision 3): a line diff of two song
 // texts with the chord changes marked, and the changes between two grip
 // sheets. Pure and dependency-free; a small LCS, trimmed to the changed
 // middle first, so a typical edit compares only a few lines.
