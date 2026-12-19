@@ -186,14 +186,21 @@ try {
         return {page:+pf.toFixed(2), row:+rf.toFixed(2), zoom:+zoom.toFixed(3), sw, string:sl?+(px(sl,'borderTopWidth')*zoom).toFixed(2):0, bar:sb?+(px(sb,'borderLeftWidth')*zoom).toFixed(2):0}};
       const all=rows.map(one);
       return {rows:rows.length, strings:rows.every(r=>r.querySelector('.ak-sl')), worst:all.reduce((a,b)=>Math.min(b.string,b.bar)<Math.min(a.string,a.bar)?b:a),
-        weight:all.every(x=>Math.abs(x.row*x.sw/x.page-1)<0.02)}`);
+        weight:all.every(x=>Math.abs(x.row*x.sw/x.page-1)<0.02), frets:+Math.min(...all.map(x=>x.row/x.page)).toFixed(3),
+        pieces:rows.filter(r=>!r.dataset.r).length/6+1, tails:document.querySelectorAll('${sel} .ak-page:not([hidden]) .ak-st2').length}`);
     // At least one screen pixel, and a shrunk row draws its strokes at the page's text weight.
-    const sturdy = (m, label) => check(m && m.strings && m.rows>=6 && m.worst.string>=0.95 && m.worst.bar>=0.95 && m.weight,
-      'a shrunk or scaled staff keeps whole-pixel strings and bars in '+label, m);
+    // Frets at 85% of the page's text or more: a staff that would shrink further wraps at a rest.
+    const sturdy = (m, label) => {
+      check(m && m.strings && m.rows>=6 && m.worst.string>=0.95 && m.worst.bar>=0.95 && m.weight,
+        'a shrunk or scaled staff keeps whole-pixel strings and bars in '+label, m);
+      check(m && m.frets>=0.85 && m.rows===6*m.pieces, 'the staff stays readable, wrapped into whole pieces of six strings, in '+label, m);
+    };
     for (const [w,h] of [[390,844],[1440,900]]) {
       await resize(w,h);
       await p.until(`return !!document.querySelector('#pages .ak-st')`);
-      sturdy(await strokes('#pages'), 'the sheet at '+w);
+      const sheet = await strokes('#pages');
+      sturdy(sheet, 'the sheet at '+w);
+      if (w===390) check(sheet?.pieces>=2 && sheet.tails===1, 'on a phone the staff wraps at a rest instead of shrinking, the count with the last piece', sheet);
       // The repeat count reads after the closing bar, clear of the notes.
       const tail = await p.ev(`const t=document.querySelector('#pages .ak-st2');
         if(!t) return null;
@@ -215,7 +222,9 @@ try {
       await p.click('#sStage');
       await p.until("return !!document.querySelector('#stage:not([hidden]) .ak-st')");
       await sleep(300);
-      sturdy(await strokes('#stage'), 'the stage at '+w);
+      const stage = await strokes('#stage');
+      sturdy(stage, 'the stage at '+w);
+      if (w===390) check(stage?.pieces>=2, 'Podium wraps the staff on a phone too', stage);
       await shot('fade-stage-'+w);
       await p.click('#stageX');
       await p.until("return document.getElementById('stage').hidden");
