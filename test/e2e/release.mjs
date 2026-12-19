@@ -77,10 +77,12 @@ try {
 
   // ----- Uitbrengen… from the take's menu -----
   await A.go(`/opnames/${take.id}`);
-  await A.until(`return document.querySelector('#rMain [data-a=more]')`, 10000);
-  if (!(await A.ev(`return !!document.querySelector('#rMain [data-a=release]')`))) await A.click('#rMain [data-a=more]');
-  check(await A.until(`return document.querySelector('#rMain [data-a=release]')`), 'the take menu offers Uitbrengen…');
-  await A.click('#rMain [data-a=release]');
+  check(await A.until(`const w=document.querySelector('#rMain .rwave'),l=document.querySelector('#rMain .rladder');return w&&l&&!!(w.compareDocumentPosition(l)&Node.DOCUMENT_POSITION_FOLLOWING)&&document.querySelector('#rMain .lad-step.here')?.dataset.step==='band'`, 10000),
+    'the take leads with its waveform; Wie hoort dit? stands at Band');
+  check(await A.until(`return document.querySelector('#rMain [data-step=release]:not([disabled])')`), 'the ladder offers Uitgebracht');
+  await A.click('#rMain [data-step=release]');
+  check(await A.until(`return document.getElementById('ladAsk')?.open&&/wie de uitgave kan openen/.test(ladAsk.textContent)`), 'Uitbrengen asks first, naming who can hear it');
+  await A.click('#ladAsk [data-lad=ok]');
   check(await A.until(`const d=document.getElementById('relDlg');return d?.open&&d.querySelector('[name=title]').value==='Lantaarn'&&d.querySelector('[name=aud][value=aanhang]').checked&&!d.querySelector('[name=down]').checked&&d.querySelector('[name=down]').disabled`),
     'the form: the song title, Band en aanhang, no download (not eigen werk)');
   await A.ev(`const f=document.querySelector('#relDlg form');f.title.value='Lantaarn (live)';f.note.value='Live in de oefenruimte. ${LYRIC.toUpperCase()}!'`);
@@ -95,9 +97,9 @@ try {
   await A.ev(`document.querySelector('#relDlg form').note.value='Live in de oefenruimte, december.'`);
   await A.click('#relSave');
   check(await A.until(`return !document.getElementById('relDlg')&&/Uitgebracht/.test(${toast.slice(7)})`, 10000), 'released', await A.ev(toast));
-  if (!(await A.ev(`return !!document.getElementById('rReleased')`))) await A.click('#rMain [data-a=more]');
-  check(await A.until(`return document.getElementById('rReleased')&&!document.querySelector('#rMain [data-a=release]')`), 'the take menu says it is released',
-    await A.ev(`return [(await (await fetch('/api/recordings/${take.id}')).json()).release,document.querySelector('#rMain [data-a=more]')?.getAttribute('aria-expanded'),[...document.querySelectorAll('#rMain .rmore > *')].map(e=>e.textContent.trim())]`));
+  check(await A.until(`const r=await (await fetch('/api/recordings/${take.id}')).json();return document.getElementById('rReleased')?.getAttribute('aria-current')==='step'&&!document.querySelector('#rMain button[data-step=release]')&&r.aanhang&&r.hub&&r.band_page==='bands'`), 'the ladder stands at Uitgebracht, with every step below it on',
+    await A.ev(`return [(await (await fetch('/api/recordings/${take.id}')).json()),[...document.querySelectorAll('#rMain .lad-step')].map(e=>e.outerHTML)]`));
+  check(await A.ev(`return [...document.querySelectorAll('#rMain button.lad-step')].every(b=>b.disabled)`), 'below a release the steps wait until it is withdrawn');
   const rel = (await A.ev(req('GET', '/api/band/releases'))).j?.releases?.[0];
   check(rel?.title === 'Lantaarn (live)' && rel.cover === 'image' && rel.audience === 'aanhang', 'stored: title, image cover, aanhang', rel);
   const page = `/scene/bands/1/r/${rel?.id}`;
@@ -160,8 +162,6 @@ try {
   await G.go('/scene/bands/1');
   check(await G.until(`return document.getElementById('tCardName')||document.querySelector('.tkpanel')`, 8000) && !(await G.ev(`return !!document.querySelector('#tCardReleases')`)), 'and from the band page for the aanhang');
   await A.go(`/opnames/${take.id}`);
-  await A.until(`return document.querySelector('#rMain [data-a=more]')`, 10000);
-  if (!(await A.ev(`return !!document.querySelector('#rMain [data-a=release]')`))) await A.click('#rMain [data-a=more]');
-  check(await A.until(`return document.querySelector('#rMain [data-a=release]')&&!document.getElementById('rReleased')`), 'the take can be released again');
+  check(await A.until(`return document.querySelector('#rMain button[data-step=release]:not([disabled])')&&!document.getElementById('rReleased')`, 10000), 'the take can be released again');
   finish();
 } catch (e) { finish(e) }

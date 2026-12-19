@@ -68,6 +68,10 @@ try{
   check(await a.until("return snStatus.textContent.includes('Geen sessies gevonden')"),'unknown attendance is not a yes');
   await a.type('#snFilters [name=who]','Pim');
   check(await count(1),'positive availability filter');
+  // U56 #16: the timeline row shows who said "kan" as faces (named in words) and the songs played as chips.
+  check(await a.until(`const r=document.querySelector('.snPast .snLine'),f=r?.querySelector('.snFaces');
+    return f&&/Pim/.test(f.getAttribute('aria-label'))&&f.querySelectorAll('.av').length===1&&[...r.querySelectorAll('.snChip')].map(c=>c.textContent).join('|')==='Zomerregen|Zomerregen'&&document.querySelector('.snPast .snMonth')`),
+    'timeline: faces of who said kan, played songs as chips, a month heading');
   await shots(a,'sessions-filters','#vSessies');
   await a.click('#snForm [name=open]');
   check(await a.until("return snStatus.textContent.includes('Geen sessies gevonden')"),'open points excludes a completed night');

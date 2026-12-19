@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -491,5 +493,56 @@ func TestNightArchive(t *testing.T) {
 	}
 	if l := listed(b); len(l) != 2 || l[t1] || l[t2] {
 		t.Fatalf("back: %+v", l)
+	}
+}
+
+// Take strips draw a waveform thumbnail from the take's stored peaks; the
+// library hands it out only with rows it already lists for that member.
+func TestLibraryThumbs(t *testing.T) {
+	f := newTakeFixture(t)
+	a, b := f.a, f.b
+	var res publishResult
+	if code := a.do("POST", f.path+"/publish", map[string]any{"rev": f.src.Rev}, &res); code != 200 {
+		t.Fatalf("publish = %d", code)
+	}
+	f.jobs.waitIdle()
+	take := f.takes(t)[f.src.Chapters[0].ID].Take
+	if _, err := f.st.DB.Exec(`UPDATE recordings SET peaks_json='[0,20,0,40]' WHERE id IN (?,?)`, take, f.src.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, raw := lib(t, b, "kind=alles&group=flat&limit=500")
+	var d struct {
+		Rows []struct {
+			ID    int64
+			Thumb []int
+		}
+	}
+	json.Unmarshal([]byte(raw), &d)
+	found := false
+	for _, r := range d.Rows {
+		if r.ID == f.src.ID {
+			t.Fatal("the private source is listed")
+		}
+		if r.ID == take {
+			found = len(r.Thumb) == 2 && r.Thumb[0] == 49 && r.Thumb[1] == 99
+		}
+	}
+	if !found {
+		t.Fatalf("take thumb missing: %s", raw)
+	}
+	// A take the server rendered has no overview: the coarsest peak file stands in.
+	if _, err := f.st.DB.Exec(`UPDATE recordings SET peaks_json='[]', peak_rate=8000 WHERE id=?`, take); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(f.dir, itoa(take)+".peaks.4096"), []byte{0x00, 0x20, 0xc0, 0x00}, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, raw = lib(t, b, "kind=alles&group=flat&limit=500")
+	d.Rows = nil
+	json.Unmarshal([]byte(raw), &d)
+	for _, r := range d.Rows {
+		if r.ID == take && (len(r.Thumb) != 2 || r.Thumb[0] != 49 || r.Thumb[1] != 99) {
+			t.Fatalf("thumb from the peak file: %v", r.Thumb)
+		}
 	}
 }

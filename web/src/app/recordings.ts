@@ -1040,14 +1040,12 @@ function playerHtml(r: Rec) {
     if (r.visibility === 'band' && isMine(r)) more.push('<button class="sm" data-a="unshare" data-tip="Alleen jij (en wie meekijkt) hoort hem dan weer; de band niet meer">Terug naar eigen ronde</button>');
   } else if (r.take) {
     more.push(`<button class="sm" data-a="export">${icon('download')} Downloaden</button>`);
-    if (r.visibility === 'band' && tier() === 'lid') {
-      more.push(r.release ? `<a class="btn sm" id="rReleased" href="/band/bandpagina#uitgaven" data-tip="Deze take is uitgebracht: bewerken of intrekken onder Band → Bandpagina">${icon('send')} Uitgebracht</a>`
-        : `<button class="sm" data-a="release" data-tip="Een eigen pagina met hoes, titel en toelichting, voor jullie aanhang of iedereen die is ingelogd">${icon('send')} Uitbrengen…</button>`);
-      if (!r.band_page) more.push(`<button class="sm" data-a="bpadd" data-tip="Andere bands op deze server (ingelogd) kunnen hem afspelen op jullie bandpagina">${icon('globe')} Op de bandpagina zetten</button>`);
-      else {
-        if (r.band_page !== 'public') more.push(`<button class="sm" data-a="bppub" data-tip="Ook op de openbare bandpagina: iedereen met de link, zonder account">${icon('globe')} Openbaar op de bandpagina…</button>`);
-        more.push(`<button class="sm" data-a="bpdel" data-tip="Andere bands${r.band_page === 'public' ? ' en bezoekers zonder account' : ''} zien hem niet meer op jullie bandpagina">${icon('x')} Van de bandpagina halen</button>`);
-      }
+    // Who hears it is the ladder (ladderHtml); the menu keeps the finer choices.
+    if (r.visibility === 'band' && full()) more.push(`<button class="sm" data-a="xshare" data-tip="Deze take in een gedeelde ruimte met een andere band zetten (alleen de take, nooit de bron)">${icon('space')} Delen met andere band…</button>`);
+    if (r.visibility === 'band' && full() && r.event) more.push(`<a class="btn sm" href="/scene/${r.event}?take=${r.id}">Met deelnemers…</a>`);
+    if (r.visibility === 'band' && tier() === 'lid' && r.band_page) {
+      if (r.band_page !== 'public') more.push(`<button class="sm" data-a="bppub" data-tip="Ook op de openbare bandpagina: iedereen met de link, zonder account">${icon('globe')} Openbaar op de bandpagina…</button>`);
+      if (!r.release) more.push(`<button class="sm" data-a="bpdel" data-tip="Andere bands${r.band_page === 'public' ? ' en bezoekers zonder account' : ''} zien hem niet meer op jullie bandpagina">${icon('x')} Van de bandpagina halen</button>`);
     }
     if (isMine(r) && r.visibility === 'band') more.push(`<button class="sm" data-a="unshare" data-tip="De band ziet deze take niet meer; hij blijft bewaard met zijn gesprek en komt terug als je hem opnieuw publiceert">Uit de band halen</button>`);
   } else {
@@ -1082,11 +1080,16 @@ function playerHtml(r: Rec) {
         <button data-a="keep" aria-pressed="${!!r.kept}" data-tip="${r.kept ? 'Bewaard (klik om weg te halen)' : 'Bewaren: deze opname gaat nooit naar het archief'}">${icon('heart')} Bewaard</button>
         <button data-a="export" aria-pressed="${exportOpen}" data-tip="Een ingekorte versie (zonder de overgeslagen stukken) downloaden, van alles of van één hoofdstuk">${icon('download')} Downloaden</button>`;
   const marks = (r.take || loose) && ch0 ? marksHtml(ch0, 0) : '';
+  // A take leads with its waveform and play (U56 #7): listen first, then decide who may hear it.
+  const waveFirst = !!r.take;
+  const wave = `<div class="rwave" data-lv-scope><canvas id="rCanvas" aria-label="Golfvorm. ${waveHint}"></canvas>
+      <div class="rcl" id="rCl" data-tip="Klik hier om een opmerking op dat moment te plaatsen"></div></div>`;
   return `
     <div class="rhead">
       <div class="rc-badge"></div>
       <h2>${nameHtml(nameOf(r), 'span')}${loose ? ` ${kindChip(r)}${r.visibility === 'private' ? ' <span class="rbadge own">Eigen ronde</span>' : ''}${r.own_work ? ' <span class="rchip" data-tip="Eigen werk: de band maakte dit zelf">Eigen werk</span>' : ''}` : src ? ` <span class="rbadge own">${icon('lock')} Privé bron</span>` : r.state === 'draft' && r.visibility === 'band' && !r.take ? ' <span class="rbadge">Concept</span>' : r.take && r.visibility === 'private' ? ' <span class="rbadge own">Uit de band</span>' : ''}${r.take && r.aanhang && full() ? ' <span class="rbadge" id="rAanhang">Voor aanhang</span>' : ''}${r.take && r.band_page ? ` <span class="rbadge" id="rBandPage" data-tip="Staat op de bandpagina (Band, Profiel)">${r.band_page === 'public' ? 'Openbaar op de bandpagina' : 'Op de bandpagina'}</span>` : ''}</h2>
       <p class="small">${meta.map(m => m.startsWith('<') ? m : esc(m)).join(' · ')}</p>
+      ${waveFirst ? `</div>${wave}${transHtml(r, playingHere, loop, sh)}<div class="rhead rhead-after">` : ''}
       ${loose ? `<p class="small">${r.song ? `${icon('note')} Hoort bij <a href="/liedjes/${r.song}">${esc(songTitle(r.song) || r.song_title || 'het liedje')}</a>` : 'Nog bij geen liedje.'}${factsOf(r.song) ? ` · ${esc(factsOf(r.song))}` : ''}</p>` : ''}
       ${loose && otherArtists(r.kind) ? `<p class="small rnote rights">${icon('lock')} ${esc(RIGHTS_NOTE)}</p>` : ''}
       ${loose && r.visibility === 'private' ? `<p class="rnote small">${icon('eye')} Eigen ronde: ${isMine(r) ? 'alleen jij hoort deze opname' : `van ${esc(r.uploaded_by || 'een bandlid')}; jij kijkt mee`}, tot ${isMine(r) ? 'je hem publiceert' : 'die hem publiceert'} voor de band.</p>` : ''}
@@ -1099,16 +1102,10 @@ function playerHtml(r: Rec) {
       ${loose ? '' : src ? summaryHtml(r) : publishedHtml(r)}
       <div class="row rbar">
         ${actions}
-        ${more.length ? `<button class="sm" data-a="more" aria-expanded="${moreOpen}" aria-label="Meer opties" data-tip="Meer: ${loose ? 'downloaden, eigen ronde' : src ? 'meekijken, delen, verwijderen' : r.take ? `downloaden, ${tier() === 'lid' && r.visibility === 'band' ? 'uitbrengen, bandpagina, ' : ''}uit de band halen` : 'concept, eigen ronde, verwijderen'}">${icon('dots')}</button>` : ''}
+        ${more.length ? `<button class="sm" data-a="more" aria-expanded="${moreOpen}" aria-label="Meer opties" data-tip="Meer: ${loose ? 'downloaden, eigen ronde' : src ? 'meekijken, delen, verwijderen' : r.take ? `downloaden, ${r.visibility === 'band' ? 'delen met andere band, ' : ''}uit de band halen` : 'concept, eigen ronde, verwijderen'}">${icon('dots')}</button>` : ''}
         <span class="small" id="rState">${dirty ? 'Niet opgeslagen…' : ''}</span>
       </div>
-      ${r.take && full() && r.visibility === 'band' ? `<div class="row rbar rshare" role="group" aria-label="Take delen">
-        <b class="small">Delen</b>
-        ${r.visibility === 'band' && (isMine(r) || tier() === 'lid') ? `<button data-a="aanhang" aria-pressed="${!!r.aanhang}" data-tip="${r.aanhang ? 'De aanhang (partners, crew, fans) kan deze take beluisteren. Klik om dat terug te nemen.' : 'Ook laten horen aan de aanhang van de band (partners, crew, fans). Zij zien geen teksten, alleen deze take.'}">${icon('users')} Voor aanhang</button>` : ''}
-        ${r.visibility === 'band' && (isMine(r) || tier() === 'lid') ? `<button data-a="hub" aria-pressed="${!!r.hub}" data-tip="${r.hub ? 'In de hub: je band kan deze take als kaart in een plein zetten (alleen ingelogde muzikanten). Klik om hem eruit te halen; kaarten spelen dan niet meer af.' : 'In de hub zetten: dan kan je band deze take als kaart in een plein delen, met muzikanten van andere bands. Gezongen woorden zijn te horen.'}">${icon('globe')} In de hub</button>` : ''}
-        ${r.visibility === 'band' ? `<button data-a="xshare" data-tip="Deze take in een gedeelde ruimte met een andere band zetten (alleen de take, nooit de bron)">${icon('space')} Delen met andere band…</button>` : ''}
-        ${r.event ? `<a class="btn sm" href="/scene/${r.event}?take=${r.id}">Met deelnemers…</a>` : ''}
-      </div>` : ''}
+      ${r.take && full() && r.visibility === 'band' ? ladderHtml(r) : ''}
       ${moreOpen && more.length ? `<div class="row rmore">${more.join('')}</div>` : ''}
       ${helpersOpen && isMine(r) ? helpersHtml(r) : ''}
       <div class="small" id="rJobs">${jobsHtml(r)}</div>
@@ -1120,8 +1117,16 @@ function playerHtml(r: Rec) {
       <p class="small" id="rAnTxt"></p>
       ${exportOpen ? `<div id="rExport" class="rexport">${exportHtml(exRec(r))}</div>` : ''}
     </div>
-    <div class="rwave" data-lv-scope><canvas id="rCanvas" aria-label="Golfvorm. ${waveHint}"></canvas>
-      <div class="rcl" id="rCl" data-tip="Klik hier om een opmerking op dat moment te plaatsen"></div></div>
+    ${waveFirst ? '' : wave + transHtml(r, playingHere, loop, sh)}
+    ${marks ? `<div class="rtmarks" data-i="0">${marks}</div>` : ''}
+    ${!r.take && !src && !loose ? `<h3>Hoofdstukken</h3>
+    <ol class="rchaps" id="rChaps">${r.chapters.map((c, i) => chapterRow(c, i, t)).join('') || `<li class="small pad">Geen hoofdstukken. Zet ze in Bewerken.</li>`}</ol>` : ''}
+    <section id="rCms" class="rcmsec">${commentsHtml()}</section>`;
+}
+/** The transport under the waveform: play, time, speed, loop, markers, volume, zoom. */
+function transHtml(r: Rec, playingHere: boolean, loop: ReturnType<typeof P.currentLoop>, sh: ReturnType<typeof shortOf>) {
+  const t = now();
+  return `
     <div class="rtrans" data-lv-scope>
       ${transport(r.chapters.length > 1 ? 'hoofdstuk' : '', playingHere, 'inline')}
       <b id="rTime" class="rtime">${clock(t)} / ${clock(dur())}</b>
@@ -1139,11 +1144,7 @@ function playerHtml(r: Rec) {
       </span>
       ${r.state !== 'uploading' ? partsSlot(r.id, 'rParts') : ''}
       <span class="seg"><button data-a="zout" aria-label="Uitzoomen" data-tip="Uitzoomen (Ctrl + scrollen zoomt waar de muis staat)">−</button><button data-a="zin" aria-label="Inzoomen" data-tip="Inzoomen rond de afspeelpositie. Schuif met het scrolwiel, Shift + slepen of twee vingers.">+</button></span>
-    </div>
-    ${marks ? `<div class="rtmarks" data-i="0">${marks}</div>` : ''}
-    ${!r.take && !src && !loose ? `<h3>Hoofdstukken</h3>
-    <ol class="rchaps" id="rChaps">${r.chapters.map((c, i) => chapterRow(c, i, t)).join('') || `<li class="small pad">Geen hoofdstukken. Zet ze in Bewerken.</li>`}</ol>` : ''}
-    <section id="rCms" class="rcmsec">${commentsHtml()}</section>`;
+    </div>`;
 }
 /** A source's summary: what was published from it and the room it takes (the editor has the details). */
 function summaryHtml(r: Rec) {
@@ -1152,6 +1153,107 @@ function summaryHtml(r: Rec) {
     : pub.length ? `${pub.length} ${pub.length === 1 ? 'nummer' : 'nummers'} gepubliceerd${changed ? `, ${changed} gewijzigd sinds publicatie` : ''}`
     : songs ? `${songs} ${songs === 1 ? 'nummer' : 'nummers'}, nog niets gepubliceerd` : 'Nog geen nummers gevonden';
   return `<p class="small rsum reds">${icon('share')} <span>${esc(what)}${r.disk ? ` · neemt ${fmtBytes(r.disk)} in` : ''}.</span> <span class="rsum-h">${pub.length ? 'In Bewerken zie je per nummer wat de band heeft.' : 'Kies in Bewerken welke nummers de band krijgt.'}</span></p>`;
+}
+// ---------- Wie hoort dit? (U56 #7) ----------
+// A take's audience as one ladder: band → aanhang → hub → bandpagina →
+// uitgebracht. Each step also reaches everyone on the steps below it. Any
+// step can be chosen directly (the batch's recommendation); the bandpagina
+// and uitbrengen ask first, naming who can hear it afterwards. Every change
+// still goes through its own endpoint, which checks who may do it.
+type Step = 'band' | 'aanhang' | 'hub' | 'bandpagina' | 'release';
+const STEPS: { k: Step; label: string; icon: string }[] = [
+  { k: 'band', label: 'Band', icon: 'users' }, { k: 'aanhang', label: 'Aanhang', icon: 'heart' }, { k: 'hub', label: 'Hub', icon: 'space' },
+  { k: 'bandpagina', label: 'Bandpagina', icon: 'globe' }, { k: 'release', label: 'Uitgebracht', icon: 'send' },
+];
+const stepOn = (r: Rec, k: Step) => k === 'band' ? true : k === 'aanhang' ? !!r.aanhang : k === 'hub' ? !!r.hub : k === 'bandpagina' ? !!r.band_page : !!r.release;
+const stepAt = (r: Rec) => STEPS.reduce((top, s, i) => stepOn(r, s.k) ? i : top, 0);
+/** Who hears a take with these steps on, in words. */
+function hearers(on: (k: Step) => boolean, pub: boolean): string {
+  const w = ['de band'];
+  if (on('aanhang')) w.push('de aanhang');
+  if (on('hub')) w.push('muzikanten in pleinen');
+  if (on('bandpagina')) w.push(pub ? 'iedereen met de link van jullie bandpagina' : 'ingelogde bands op jullie bandpagina');
+  if (on('release')) w.push('wie de uitgave kan openen');
+  return w.length > 1 ? `${w.slice(0, -1).join(', ')} en ${w[w.length - 1]}` : w[0];
+}
+interface LadderOp { k: Exclude<Step, 'band'>; on: boolean }
+/** What choosing step i changes, or null when it cannot be chosen here (and why). */
+function ladderPlan(r: Rec, i: number): { ops: LadderOp[]; why?: string } {
+  if (r.release && i < 4) return { ops: [], why: 'Uitgebracht: intrekken doe je onder Band → Bandpagina → Uitgaven' };
+  const ops: LadderOp[] = [];
+  for (const [j, k] of [[1, 'aanhang'], [2, 'hub'], [3, 'bandpagina']] as const) if ((j <= i) !== stepOn(r, k)) ops.push({ k, on: j <= i });
+  if (i === 4 && !r.release) ops.push({ k: 'release', on: true });
+  const lid = tier() === 'lid', mayShare = isMine(r) || lid;
+  if (ops.some(o => o.k === 'bandpagina' || o.k === 'release') && !lid) return { ops: [], why: 'Alleen een lid zet een take op de bandpagina of brengt hem uit' };
+  if (!mayShare && ops.length) return { ops: [], why: 'Alleen wie de take publiceerde of een lid kan dit' };
+  return { ops };
+}
+function ladderHtml(r: Rec) {
+  const at = stepAt(r), pub = r.band_page === 'public';
+  const steps = STEPS.map((s, i) => {
+    const on = stepOn(r, s.k), here = i === at, plan = here ? { ops: [] } : ladderPlan(r, i);
+    const label = s.k === 'bandpagina' && pub ? 'Bandpagina, openbaar' : s.label;
+    const cls = `lad-step${on ? ' on' : ''}${here ? ' here' : ''}`;
+    if (s.k === 'release' && r.release) return `<a class="btn sm ${cls}" id="rReleased" href="/band/bandpagina#uitgaven"${here ? ' aria-current="step"' : ''} data-tip="Uitgebracht: bewerken of intrekken onder Band → Bandpagina">${icon(on ? 'check' : s.icon)} ${label}</a>`;
+    const tip = here ? `Nu: ${hearers(k => stepOn(r, k), pub)}` : plan.why ?? `Kiezen: daarna voor ${hearers(k => STEPS.findIndex(x => x.k === k) <= i, pub && i >= 3)}`;
+    return `<button type="button" class="sm ${cls}" data-a="ladder" data-step="${s.k}"${here ? ' aria-current="step"' : ''}${!here && plan.why ? ' disabled' : ''} data-tip="${esc(tip)}">${icon(on ? 'check' : s.icon)} ${label}</button>`;
+  }).join('<span class="lad-sep" aria-hidden="true"></span>');
+  return `<div class="rladder" role="group" aria-labelledby="rLadH">
+    <div class="lad-h"><b id="rLadH">Wie hoort dit?</b> <span class="small" id="rLadNow">Nu: ${esc(hearers(k => stepOn(r, k), pub))}.</span></div>
+    <div class="lad-steps">${steps}</div>
+  </div>`;
+}
+/** Confirm a ladder step that reaches outside the band's own circle, naming who can hear it afterwards. */
+function askLadder(r: Rec, i: number): Promise<boolean> {
+  const back = document.activeElement as HTMLElement | null, s = STEPS[i];
+  const who = hearers(k => STEPS.findIndex(x => x.k === k) <= i, r.band_page === 'public' && i >= 3);
+  return new Promise(resolve => {
+    const d = document.createElement('dialog');
+    d.className = 'dlg'; d.id = 'ladAsk'; d.setAttribute('aria-labelledby', 'ladAskT');
+    d.innerHTML = `<form method="dialog"><h2 id="ladAskT">${icon(s.icon)}<span>${s.k === 'release' ? 'Uitbrengen' : 'Op de bandpagina zetten'}</span></h2>
+      <p>Daarna kunnen <b>${esc(who)}</b> ${esc(takeLine(nameOf(r)))} horen. Gezongen woorden zijn te horen.</p>
+      ${s.k === 'release' ? '<p class="small">Hierna kies je hoes, titel en voor wie de uitgave is.</p>' : '<p class="small">Een stap terug op de ladder kan altijd.</p>'}
+      <div class="dlga"><button type="button" data-lad="no">Annuleren</button><button class="pri" data-lad="ok">${s.k === 'release' ? 'Verder' : 'Op de bandpagina'}</button></div></form>`;
+    document.body.append(d);
+    let done = false;
+    const end = (v: boolean) => { if (done) return; done = true; if (d.open) d.close(); d.remove(); back?.focus?.({ preventScroll: true }); resolve(v) };
+    d.querySelector<HTMLButtonElement>('[data-lad=no]')!.onclick = () => end(false);
+    d.querySelector('form')!.onsubmit = e => { e.preventDefault(); end(true) };
+    d.onclose = () => end(false);
+    d.showModal();
+    d.querySelector<HTMLButtonElement>('[data-lad=ok]')!.focus();
+  });
+}
+/** Choose a step: release first (its dialog can still be cancelled), then the other steps up or down. */
+async function chooseStep(c: Rec, k: Step) {
+  const i = STEPS.findIndex(s => s.k === k), plan = ladderPlan(c, i);
+  if (plan.why) { toast(plan.why + '.', 4500); return }
+  if (!plan.ops.length) return;
+  if (plan.ops.some(o => o.on && (o.k === 'bandpagina' || o.k === 'release')) && !await askLadder(c, i)) return;
+  if (plan.ops.some(o => o.k === 'release') && !await releaseTake(c)) return;
+  for (const o of plan.ops) {
+    if (o.k === 'release') continue;
+    if (o.k === 'bandpagina') {
+      if (!await markTake(c.id, o.on ? 'bands' : '', takeLine(nameOf(c)))) break;
+      c.band_page = o.on ? 'bands' : '';
+      continue;
+    }
+    const r = await api<Record<string, boolean>>('PUT', `/api/recordings/${c.id}/${o.k}`, { on: o.on });
+    if (!r.ok) { toast(r.status === 403 ? 'Alleen wie de take publiceerde of een lid kan dat.' : 'Dat lukte niet.'); break }
+    if (o.k === 'aanhang') { c.aanhang = !!r.j.aanhang; const l = list.find(x => x.id === c.id); if (l) l.aanhang = c.aanhang }
+    else c.hub = !!r.j.hub;
+  }
+  toast(`${plan.ops.some(o => o.k === 'release') ? 'Uitgebracht. ' : ''}Deze take is nu voor ${hearers(x => stepOn(c, x), c.band_page === 'public')}.`, 4500, stepAt(c) >= i ? 'nod' : undefined);
+  drawMain();
+}
+/** Uitbrengen…: the release dialog; true once released. */
+async function releaseTake(c: Rec) {
+  const opts = await releaseOptions();
+  const rel = await releaseDialog({ id: c.id, name: takeLine(nameOf(c)), day: c.day, own_work: !!c.own_work || c.band_page === 'public' }, undefined, opts.covers, opts.publicPage);
+  if (!rel) return false;
+  c.release = rel.id;
+  if (cur && cur.id === c.id) cur.release = rel.id; // the library may have reloaded meanwhile
+  return true;
 }
 /** A take's place as the band's reference for its song: who picked it and when. */
 function refHtml(r: Rec) {
@@ -1244,15 +1346,20 @@ export async function openNight(key: string, push = true, o: { edit?: boolean; r
   if (groupHi) requestAnimationFrame(() => document.querySelector('#rnTakes .rl-bg.hi')?.scrollIntoView({ block: 'center' }));
 }
 /** Play recordings as a queue (Alles afspelen, ▶ on a take line). */
-async function playIds(ids: number[], start: number) {
+async function playIds(ids: number[], start: number, at = 0) {
   if (!ids.length) return;
   const q = P.queueState();
-  if (q.at >= 0 && q.items.join() === ids.join() && q.items[q.at] === ids[start]) { P.toggle(); drawMain(); return }
+  if (q.at >= 0 && q.items.join() === ids.join() && q.items[q.at] === ids[start]) {
+    if (at > 0) { const d = P.duration(); if (d > 0) P.seek(at * d); if (!P.isPlaying()) P.toggle() } else P.toggle();
+    drawMain(); return;
+  }
   let all = await listCached();
   if (ids.some(id => !all.some(r => r.id === id))) { listAt = 0; all = await listCached() }
   const recs = ids.map(id => all.find(r => r.id === id)).filter((r): r is Rec => !!r && playable(r));
   if (!recs.length) { toast('Niets om af te spelen.'); return }
-  P.playQueue(recs.map(toP), Math.max(0, recs.findIndex(r => r.id === ids[start])));
+  const first = Math.max(0, recs.findIndex(r => r.id === ids[start]));
+  P.playQueue(recs.map(toP), first);
+  if (at > 0 && recs[first].duration > 0) P.seek(at * recs[first].duration);
   drawMain();
 }
 const canPublishSel = (r: Rec) => isMine(r) && !r.take && r.state !== 'uploading';
@@ -1432,7 +1539,7 @@ function recBarHtml(r: Rec, n: Night | null) {
   const facts = [what, r.duration ? clock(r.duration) : '', chs, r.channels ? (r.channels===1?'1 ingangskanaal':r.channels+' ingangskanalen') : ''].filter(Boolean).join(' · ');
   const pick = whole.length > 1 || (r.take && whole.length) ? `<span class="rn-pick" role="group" aria-label="De opnames van deze avond">${whole.map(x => `<button class="sm" data-a="npick" data-id="${x.id}" aria-pressed="${x.id === r.id}" data-tip="${esc(x.name || 'Opname')}">${icon(isSource(x) ? 'wave' : 'listen')} ${isSource(x) ? 'Bron' : 'Hele opname'}${whole.length > 1 ? `: ${esc(x.name || 'Opname')}` : ''}</button>`).join('')}</span>` : '';
   return `<div class="rn-bar"><button class="sm rn-play" data-a="play" aria-label="Afspelen of pauzeren">${icon(mine() && P.isPlaying() ? 'pause' : 'play')}</button>
-    <button class="rn-tog" data-a="nrec" aria-expanded="${recOpen}" data-tip="${recOpen ? 'Inklappen' : 'De golfvorm en hoofdstukken tonen'}"><span class="rn-what"><b>${esc(facts)}</b> <span class="small">${esc(takeLine(nameOf(r)))}</span></span>${icon('down')}</button>${pick}</div>`;
+    <button class="rn-tog" data-a="nrec" aria-expanded="${recOpen}" data-tip="${recOpen ? 'Inklappen' : 'De speler en de hoofdstukken tonen'}"><span class="rn-what"><b>${esc(facts)}</b> <span class="small">${esc(takeLine(nameOf(r)))}</span></span>${icon('down')}</button>${pick}</div>`;
 }
 /** Redraw after the open recording's data changed elsewhere (save result, live). */
 function redraw() { if (cur) P.sync(toP(cur)); drawMain(); studioChanged() }
@@ -1970,31 +2077,9 @@ async function action(b: HTMLElement, a: string, i: number) {
     case 'srcdel': arm(b, `Bron definitief wissen${c.disk ? ` (${fmtBytes(c.disk)})` : ''}? De gepubliceerde nummers blijven.`, () => deleteRec(c)); break;
     case 'edpub': await publishSelection(c); break;
     case 'pubupd': await publishSelection(c, false); break;
-    case 'aanhang': {
-      const r = await api<{ aanhang: boolean }>('PUT', `/api/recordings/${c.id}/aanhang`, { on: !c.aanhang });
-      if (!r.ok) { toast(r.status === 403 ? 'Alleen wie de take publiceerde of een lid kan dat.' : 'Dat lukte niet.'); return }
-      c.aanhang = r.j.aanhang;
-      const l = list.find(x => x.id === c.id); if (l) l.aanhang = c.aanhang;
-      toast(c.aanhang ? 'De aanhang kan deze take nu beluisteren.' : 'Niet meer voor de aanhang.', 3500, c.aanhang ? 'nod' : undefined);
-      drawMain(); break;
-    }
-    case 'hub': {
-      const r = await api<{ hub: boolean }>('PUT', `/api/recordings/${c.id}/hub`, { on: !c.hub });
-      if (!r.ok) { toast(r.status === 403 ? 'Alleen wie de take publiceerde of een lid kan dat.' : 'Dat lukte niet.'); return }
-      c.hub = r.j.hub;
-      toast(c.hub ? 'In de hub: je kunt deze take nu in een plein delen.' : 'Uit de hub: kaarten in pleinen spelen hem niet meer af.', 3500, c.hub ? 'nod' : undefined);
-      drawMain(); break;
-    }
-    case 'release': {
-      const opts = await releaseOptions();
-      const rel = await releaseDialog({ id: c.id, name: takeLine(nameOf(c)), day: c.day, own_work: !!c.own_work || c.band_page === 'public' }, undefined, opts.covers, opts.publicPage);
-      if (!rel) return;
-      c.release = rel.id;
-      if (cur && cur.id === c.id) cur.release = rel.id; // the library may have reloaded meanwhile
-      drawMain(); break;
-    }
-    case 'bpadd': case 'bppub': case 'bpdel': {
-      const to = a === 'bpadd' ? 'bands' : a === 'bppub' ? 'public' : '';
+    case 'ladder': await chooseStep(c, b.dataset.step as Step); break;
+    case 'bppub': case 'bpdel': {
+      const to = a === 'bppub' ? 'public' : '';
       if (!await markTake(c.id, to, takeLine(nameOf(c)))) return;
       c.band_page = to;
       drawMain(); break;
@@ -2507,6 +2592,7 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
   drawList(); drawMain();
   if (q.get('delen')==='1' && id && cur?.id===id && cur.visibility==='band' && (cur.take || isLoose(cur) && mayLeave(cur))) {
     history.replaceState(history.state,'','/opnames/'+id);
+    if (cur.take && !moreOpen) { moreOpen = true; drawMain() } // a take keeps Delen met andere band under ⋯
     const anchor = document.querySelector<HTMLElement>('#rMain [data-a=xshare]');
     if (anchor) void shareToSpace(anchor,cur);
   }
@@ -2580,6 +2666,15 @@ const CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}
 .sessionInfo a:not(.btn),.sessionLinks>a,#rnPlayed a{color:var(--accent-text)}
 .rnLog,#rnSession .wbwcosts{background:var(--card);border-radius:12px;padding:14px;border:1px solid var(--line);margin:0}
 #rnPlayed ol{display:grid;gap:6px;padding-left:22px}
+/* Afronden checklist (sessionpage.ts): done items ticked in ink, open ones with their one action. */
+.rnCheck{border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--bg)}
+.rnCheckH{display:flex;align-items:baseline;gap:8px;justify-content:space-between}.rnCheckH h3{margin:0;font-size:15px}.rnCheckH .small{color:var(--mut)}
+.rnCheck ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:2px}
+.rnCheck li{display:flex;align-items:center;gap:8px;min-height:38px;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+.rnCheck li>span{flex:1;min-width:0;overflow-wrap:anywhere}.rnCheck li .ic{width:15px;height:15px;flex:none}
+.rnCheck li.done{color:var(--mut)}.rnCheck li.done .ic{color:var(--ink)}
+.rnCheck li.open{font-weight:600}.rnCheck li.open .ic{color:var(--mut)}
+.rnCheck li :is(.btn,button){min-height:34px;flex:none}
 @media(max-width:700px){
   .sessionLinks>div{flex:1 1 270px;gap:4px}
   .sessionLinks>div a{justify-content:center;flex:auto;padding-inline:5px}
@@ -2605,9 +2700,10 @@ const CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}
   .rnight.take-open #rnMedia{order:1}
   .rnight.take-open #rnTakes{order:2}
   .rnight.take-open #rnBody{display:grid;grid-template-columns:minmax(0,1fr)}
-  .rnight.take-open #rnBody>.rwave{order:-2;margin-top:4px}
-  .rnight.take-open #rnBody>.rtrans{order:-1;margin-bottom:8px}
-  .rnight:not(.rec-open) .rn-body,.rnight.rec-open .rn-play{display:none}
+  .rnight.take-open #rnBody>.rtrans{margin-bottom:8px}
+  /* Collapsed on a phone, the recording still shows its chapter waveform (U56 #15); the rest opens with the bar. */
+  .rnight:not(.rec-open) .rn-body>:not(.rwave),.rnight.rec-open .rn-play{display:none}
+  .rnight:not(.rec-open) .rn-body>.rwave{margin-top:0}
   #vRec.has-rec #rMain>:first-child,#vRec.has-rec #rMain>.rnhead>h2{margin-right:0}
   .rnight .malb{margin:0;padding:0}
   .rnight .malb-h{margin:0;gap:4px 8px}
@@ -2619,9 +2715,18 @@ const CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}
 @media (max-width:700px){#vRec.has-rec #rClose{display:none!important}#vRec.active.has-rec{grid-template-columns:minmax(0,1fr)}#vRec.active.has-rec>.rlib{display:none}#vRec.active.has-rec>.recm{display:block}#rBack{display:inline-flex;gap:4px;align-items:center;margin-bottom:8px}}
 .rtmarks{margin:6px 0 0}.rtmarks .rmks{padding-left:0}
 .rsum{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}.rsum .ic{vertical-align:-3px}.rsum-h{color:var(--mut)}
-.rshare{border-top:1px solid var(--line);margin-top:8px;padding-top:8px;flex-wrap:wrap}
-.rshare :is(button,.btn){justify-content:center;min-height:40px}
-@media(max-width:600px){.rshare b{width:100%}.rshare :is(button,.btn){flex:1 1 130px}}
+/* Wie hoort dit?: one ladder, the current step in ink, the steps below it ticked; calm, no colour fields. */
+.rladder{display:grid;gap:6px;border-top:1px solid var(--line);margin-top:8px;padding-top:8px;max-width:820px}
+.lad-h{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}.lad-h .small{color:var(--mut)}
+.lad-steps{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0}
+.lad-step{display:inline-flex;align-items:center;gap:5px;min-height:38px;justify-content:center;background:var(--bg);color:var(--mut)}
+.lad-step.on{color:var(--ink)}.lad-step .ic{width:14px;height:14px}
+.lad-step.here{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.lad-step[disabled]{opacity:.55}
+.lad-sep{width:14px;height:1px;background:var(--line);flex:none}
+.rhead-after{margin-top:4px}
+@media(max-width:600px){.lad-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}.lad-sep{display:none}
+  .lad-step{flex-direction:column;gap:2px;min-height:48px;padding:4px 2px;font-size:11.5px;white-space:normal;overflow-wrap:anywhere;line-height:1.15}}
 .rbar .rfav .avs{margin-left:4px}
 .rpills{margin:2px 0 4px}.rpills .tpills{margin:0}
 .rhead h2 .tname{font-weight:inherit}.rhead h2 .tsub{font-size:.7em}
@@ -2835,7 +2940,7 @@ export function initRecordings() {
       if (k && nightCur?.key === k && cur?.id === id) { nightUrl = true; if (!editing) enterEditor(); return }
       void (k ? openNight(k, true, { edit: true, rec: id }) : openRec(id, true, undefined, true));
     },
-    play: (ids, start) => { void playIds(ids, start) },
+    play: (ids, start, at) => { void playIds(ids, start, at) },
     current: () => ({ id: cur?.id ?? 0, night: nightCur?.key ?? '' }),
     badge: r => badge(r),
     songs: () => songs, sets: () => sets, members: () => members,
