@@ -75,8 +75,9 @@ try {
   check(revs1.length === revs0 + 1 && revs1[0].author === 'Anna', 'promote: one new revision by Anna', revs1);
   check(await A.until(`return document.querySelector('.ritem[data-id="${i1}"] .rin')?.textContent.includes('in het liedje')`), 'promote: note marked as in the song');
 
-  // After the rehearsal: carry the open topic to the next one; Bas's note under it goes along (U97b).
-  check((await call(B, 'POST', `/api/agenda/${ev.id}/notes`, { item: i2, text: 'eerst de opener kiezen' })).status === 201, 'note under the open topic');
+  // After the rehearsal: carry the open topic to the next one; Anna's note under it goes along (U97b).
+  // (Anna writes it: a note by Bas would leave the topic unread for Anna, which the Overleg dots below count.)
+  check((await call(A, 'POST', `/api/agenda/${ev.id}/notes`, { item: i2, text: 'eerst de opener kiezen' })).status === 201, 'note under the open topic');
   const ev2 = (await call(A, 'POST', '/api/planner/events', { day: day(10), part: 'avond', kind: 'repetitie' })).j;
   await A.go(`/repetitie/${ev.id}`);
   await A.ev(`document.getElementById('rSum').open=true`);
@@ -92,12 +93,13 @@ try {
   const nid = nx.items[0].id;
   check(await A.until(`const d=document.querySelector('.ritem[data-id="${nid}"] details.rprev');return !!d&&!d.open&&/^Vorige keer · .* · 1 notitie$/.test(d.querySelector('summary').textContent.trim())`), 'next rehearsal: the carried item has a folded "Vorige keer" with its note count', await A.ev(`return document.querySelector('.ritem[data-id="${nid}"]')?.textContent`));
   await A.click(`.ritem[data-id="${nid}"] details.rprev summary`);
-  check(await A.until(`const d=document.querySelector('.ritem[data-id="${nid}"] details.rprev');return d.open&&d.textContent.includes('eerst de opener kiezen')&&d.querySelector('li b')?.textContent==='Bas'&&!d.querySelector('button,input')`), 'next rehearsal: one tap shows the note, by Bas, read only');
+  check(await A.until(`const d=document.querySelector('.ritem[data-id="${nid}"] details.rprev');return d.open&&d.textContent.includes('eerst de opener kiezen')&&d.querySelector('li b')?.textContent==='Anna'&&!d.querySelector('button,input')`), 'next rehearsal: one tap shows the note, by Anna, read only');
   check(await A.ev(`return document.getElementById('rPrev')?.textContent.trim()`) === `Vorige keer, ${await A.ev(`return new Date(${JSON.stringify(day(3))}+'T12:00').toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short'})`)}: 1 van 2 gedaan · 1 doorgeschoven · 2 notities`, 'next rehearsal: the "vorige keer" line at the top', await A.text('#rPrev'));
   check(await A.ev(`return document.querySelector('#rPrev a')?.getAttribute('href')`) === `/repetitie/${ev.id}`, 'vorige keer: links to that rehearsal');
-  // A live redraw keeps the fold open.
-  await call(B, 'POST', `/api/agenda/${ev2.id}/notes`, { item: nid, text: 'gekozen: Zon' });
-  check(await A.until(`const r=document.querySelector('.ritem[data-id="${nid}"]');return r.querySelector(':scope .rmain>.rnotes')?.textContent.includes('gekozen: Zon')&&r.querySelector('details.rprev').open`), 'live: a new note arrives and the fold stays open');
+  // Tonight's note goes under it as usual; the redraw keeps the fold open.
+  await A.type(`.rnote[data-id="${nid}"] input`, 'gekozen: Zon');
+  await A.ev(`document.querySelector('.rnote[data-id="${nid}"]').requestSubmit()`);
+  check(await A.until(`const r=document.querySelector('.ritem[data-id="${nid}"]');return r.querySelector(':scope .rmain>.rnotes')?.textContent.includes('gekozen: Zon')&&r.querySelector('details.rprev').open`), 'a new note goes under the item and the fold stays open');
   await A.size(390, 844);
   check(await A.until(`const s=document.querySelector('.ritem[data-id="${nid}"] details.rprev summary');return s&&s.getBoundingClientRect().height>=44&&document.documentElement.scrollWidth<=390`), 'phone: the fold is a 44 px target and nothing overflows');
   await A.send('Emulation.clearDeviceMetricsOverride');
