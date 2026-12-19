@@ -48,7 +48,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 
 **Measured by.** Kiezen: `lid-vote`, `lid-topic`, `lid-songs-state`,
 `drummer-status`. Uitzoeken: `lid-addsong`, `lid-editsong`, `lid-tab-new`,
-`lid-chordsize`, `lid-kant`, `lid-section`, `lid-aanvullen`, `lid-aanvullen-tool`,
+`lid-chordsize`, `lid-screenmargin`, `lid-kant`, `lid-section`, `lid-aanvullen`, `lid-aanvullen-tool`,
 `lid-aanvullen-bron`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
 `lid-history`, `lid-transpose`, `lid-versiering`. Oefenen: `lid-practise`, `lid-playalong`,
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
@@ -56,7 +56,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `inv-reference`, `inv-tick`. Klaar: `lid-songstatus`, `lid-song-facts`.
 Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`,
 `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
-`lid-print`, `inv-chart`, `leider-lesbrief`, `les-songs`, `les-chords`,
+`lid-print`, `leider-setbinder`, `inv-chart`, `leider-lesbrief`, `les-songs`, `les-chords`,
 `les-when`. Terugluisteren: `lid-session`, `lid-take`,
 `lid-take-song`, `lid-take-werklijst`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`,
 `lid-lately`, `lid-upload`, `lid-record`, `lid-record-vandaag`.
@@ -1754,14 +1754,15 @@ On a phone, the default song player is one row. Play, source, Meer and close rem
 
 ## 4b2. Sheet view — Scherm and Papier (Dec 2026)
 
-*Bladopties* opens the display controls, including grip placement, diagram
-size and text size. *Tekenen* stays beside the disclosure. *Podium* opens
+*Weergave* (Bladopties until P56) opens the display controls: Scherm or
+Papier, the stage layout and how pages fit the pane. Grip placement, text
+size and margins are in *Blad* (§4b4). *Tekenen* stays beside the disclosure. *Podium* opens
 the full-screen stage.
 
 **Scherm** shares Auto, Pagina’s and Scrollen with the full-screen stage.
 Auto uses a continuous column on a tall screen or in a tall editor pane.
 A paged preview scales the stage screen into the pane so the page turns
-match. A− and A+ select the stage size here and the print size in Papier.
+match. Blad → Scherm → Letters selects the stage size, Blad → Papier → Letters the print size.
 
 The stage measures one to three columns and reserves space for the controls.
 A row may wrap at word boundaries with its chord anchors. A tab staff has a
@@ -1777,6 +1778,65 @@ shows one whole page, Alles shows them side by side and Breedte fits the
 width. When the regular layout would waste pages or require small type,
 the fitter also tries wrapping individual rows while keeping sections
 together. Neither layout rewrites the song text.
+
+## 4b4. Blad: the sheet's settings in one panel (P56, 19 Dec 2026)
+
+Before P56 the knobs that shape a sheet sat in four places: the song's
+Opmaak panel (pages, columns, text, grip diagrams, for the band), Bladopties
+on the sheet (grip placement, A−/A+), Ik → Instellingen → Blad (grip
+placement, text size, pages, columns, tabs, paper, margins) and Podium
+(stage size). Margins and paper hid in Instellingen, far from the sheet they
+change, and nothing knew about a binder.
+
+**Journeys.**
+- **(a) A guitarist sets up a song for the tablet.** On the song page he
+  taps *Blad*. *Liedje* holds the band's layout: *Tekst +* makes the text
+  bigger for everyone (2 taps). For himself he opens *Scherm*: *Letters* is
+  his zoom here, *Rand* gives the sheet room from the tablet's edge (*Ruim*:
+  Blad → Scherm → Ruim, 3 taps at 1440, ⋯ → Blad → Scherm → Ruim, 4 at 390).
+  The preview switches to the screen layout, so he sees it change. *Scherm*
+  stays on this tablet; his phone keeps its own.
+- **(b) The band leader prints the set for the binder.** In the setlist,
+  *Meer* (phone: ⋯) → *Afdrukken* opens *Setlijst afdrukken* with the Papier
+  rows: he picks *4 gaten* and *Dubbelzijdig* and taps *Afdrukken* (5 taps
+  the first time, 3 after: the choices stay with his account). The punched
+  side gets the binding gutter: left on page 1, right on its back, and so on;
+  the page number and title move to the outer corner. Every song starts on a
+  new sheet (a blank back where needed), so a song can be moved in the
+  binder. Single-sided, the holes are always left. The running order prints
+  first, unless *Setlijst* is off.
+- **(c) Someone prints one song single-sided.** *Liedacties* (phone: ⋯) →
+  *Afdrukken* (2 taps) prints with their Papier settings; *Blad → Papier*
+  shows the same page with the holes drawn in the preview and has its own
+  *Afdrukken*.
+
+**One panel, three scopes.** *Blad* (the old Opmaak button) opens one panel
+with three tabs, each saying for whom it is:
+
+| Tab | For whom, where | Knobs |
+|---|---|---|
+| Liedje | the band, saved in the song's `Opmaak:` line (a revision): every screen, Podium, paper, setlists | pages on paper, columns, text, grip diagrams |
+| Scherm | this device only: the sheet here and Podium | Letters (stage size), Rand (8, 18 or 36 px), and for me everywhere: Grepen (Boven, Per sectie, Geen) and Tabs |
+| Papier | me, on all my devices: printing a song and a setlist | Formaat (A4, Letter), Letters (text size), Hoogstens (pages per song unless the song sets its own), Marges, Map (geen gaten, 2 gaten, 4 gaten, 23 ringen), Enkel- of dubbelzijdig, Onderaan (page number, the title from page 2), Setlijst (the running order first) |
+
+Opening *Scherm* or *Papier* switches the preview to that view, so every
+knob changes what is on screen. *Weergave* (the old Bladopties) keeps only
+how you look at the sheet now: Scherm or Papier, Auto/Pagina's/Scrollen,
+and Pagina/Alles/Breedte. Ik → Instellingen keeps one row, *Blad en
+afdrukken*, that says where these went and leads to Liedjes; the search
+finds it by marges, papier, gaten, dubbelzijdig and the rest.
+
+**Binding.** The holes need room beyond the margin: text starts 22 mm from
+the punched edge for 2 and 4 holes (ISO 838: 12 mm in, 80 mm apart) and
+18 mm for 23 rings. The binding gutter is what is left after the margin
+(none when the margin already clears it). The fit counts it: pages are
+narrower by the gutter, so a song may get smaller text or another page,
+and the preview shows that before printing. The page carries its own
+margins and gutter; `@page` only sets the paper size with no margin of its
+own. A browser's `:left`/`:right` page margins would follow the browser's
+idea of the first page, not the set's sheets with their blank backs, and
+would shift the ink drawn on the sheet; the pages already know whether
+they are a front or a back.
 
 ## 4b3. Bekijken, Proberen and band changes (built Dec 2026)
 
@@ -5641,12 +5701,12 @@ U77's grouped song actions (§4ah). From top to bottom:
 Op setlijst, Afdrukken), Voorbereiden (Bewerken, Bronnen with the recordings
 count, Aanvullen, Bezetting), Oefenen (Meespelen, Op mijn werklijst, Grepen
 oefenen, Stemmen), Delen, Beheren; then **Dit blad** (the version, the click
-at the song's tempo, Grepenbalk, Tekenen, Opmaak, Bladopties; each taps the
+at the song's tempo, Grepenbalk, Tekenen, Blad, Weergave; each taps the
 page's own control) and *Alle liedacties…* (the Liedacties panel: history,
 sharing, a new version, delete). The status is not in the sheet: the chip
 owns it. Gone from the phone: the top bar, ‹ Terug naar de lijst, the
 Meer toggle with its inline groups, the facts row that scrolled sideways,
-and the sheet's options row (it returns while Bladopties is open).
+and the sheet's options row (it returns while Weergave is open).
 
 | Journey | Before 390 | After 390 | 1440 |
 |---|---|---|---|
@@ -5655,7 +5715,7 @@ and the sheet's options row (it returns while Bladopties is open).
 | Mark a song ready (`lid-songstatus`) | the status in the third row: 2 taps | the chip beside the title: 2 taps | unchanged |
 | Put the open song on a setlist (`lid-song-setlist`) | Meer → Liedacties → Op setlijst: 3 taps | ⋯ → Op setlijst: 2 taps | Liedacties → Op setlijst: 2 taps |
 | Open Bronnen (`lid-sources`) | 1 tap (an icon in the title row) | ⋯ → Bronnen: 2 taps | unchanged |
-| Opmaak (`lid-chordsize`) | 1 tap on the options row | ⋯ → Opmaak: 2 taps | unchanged |
+| Blad (`lid-chordsize`; Opmaak until P56) | 1 tap on the options row | ⋯ → Blad: 2 taps | unchanged |
 | Back to Liedjes | ‹ in the page, the top bar above it | ‹ in the header returns where you came from | unchanged |
 
 **The setlist on a phone (U89, band leader's decision 19 Dec 2026).** Step 5

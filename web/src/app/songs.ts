@@ -9,9 +9,10 @@ import { bindKant } from './kantbar.ts';
 import { openSecBar, closeSecBar, secBarJustClosed, secMenu, type SecModel, type SecItem } from './secbar.ts';
 import { renameSection, repeatSection, moveSection, duplicateSection } from '../song/sectionedit.ts';
 import { stageFit, paperFit, type StageFrame } from '../song/stage.ts';
-import { paper, headRows, PRINT, hasKant, KANT_SIDE, kantMargin, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
+import { headRows, PRINT, pageLeft, contentWidth, hasKant, KANT_SIDE, kantMargin, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
 import { showChord } from '../song/display.ts';
-import { renderPages, headInfo, notesSection, PAGE_CSS } from '../song/render.ts';
+import { renderPages, headInfo, notesSection, PAGE_CSS, type RenderOpts } from '../song/render.ts';
+import { paperFrame, holes, setSheets, pageRule, bindingGutter } from '../song/paper.ts';
 import { strokeFloor } from '../song/staff.ts';
 import { transposeSource, NEW_SONG } from '../song/edit.ts';
 import { FILL } from '../song/anchor.ts';
@@ -33,7 +34,7 @@ import { tempoText } from '../song/tempo.ts';
 import { parseTempo, parseMeter } from '../music/beat.ts';
 import { run as runClick } from './metronome.ts';
 import { parseLayout, gripScale, GRIPS_OFF, pickLayout, withLayout, setLayoutLine, fmtLayout, stepLayout, isAuto, sameLayout, type SheetLayout } from '../song/sheetlayout.ts';
-import { modal, nav, pagePath, actToast, $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, tier } from './core.ts';
+import { modal, nav, pagePath, actToast, $, esc, placePopup, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, tier } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop, refitAfterInk } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
@@ -239,13 +240,27 @@ export function initSongs() {
 // [smallest readable, largest] in pt. The fit keeps the fewest pages first and then
 // grows the text, so a short song fills its page instead of a top-left corner.
 const TEXT = { compact: [9, 18], normal: [10, 26], large: [12, 32], xl: [14, 40] } as const;
-const MARGIN = { narrow: 24, normal: 36, wide: 54 } as const;
+/** Room around the sheet on a screen and on stage (Blad → Scherm), in px. */
+const SCREEN_MARGIN = { narrow: 8, normal: 18, wide: 36 } as const;
 /** Paper fit options: my text size and page defaults, then the song's own layout (sheetlayout.ts). */
 function printOpts(v: View): FitOptions {
   const [readable, maxFont] = TEXT[settings.textSize] ?? TEXT.normal;
   return withLayout({ ...PRINT, readable, maxFont, charWidth: CW, maxPages: settings.maxPages, columns: settings.columns === 'auto' ? [1, 2] : [+settings.columns] }, layOf(v), true);
 }
-const printFrame = (v: View) => paper(settings.paper, MARGIN[settings.margin] ?? 36, headRows(v.song));
+/** My paper (Blad → Papier): size, margins, binder holes, double-sided. pageBase: pages before it in a set. */
+const paperPrefs = () => ({ paper: settings.paper, margin: settings.margin, punch: settings.punch, duplex: settings.duplex });
+const printFrame = (v: View, pageBase = 0) => paperFrame(paperPrefs(), headRows(v.song), pageBase);
+/** Paper's footer and (in the preview) the binder holes. */
+const paperRo = (v: View, preview: boolean): Pick<RenderOpts, 'foot' | 'holes'> => ({
+  foot: settings.printFoot ? { title: v.song.title } : false,
+  holes: preview ? holes(settings.punch, printFrame(v).height) : null,
+});
+/** The @page rule follows my paper size (the pages carry their own margins and binding gutter). */
+function usePaperRule() {
+  let el = document.getElementById('pageRule');
+  if (!el) { el = document.createElement('style'); el.id = 'pageRule'; document.head.append(el) }
+  el.textContent = pageRule(settings.paper);
+}
 function strip(): StripItem[] { return chordStrip(song, sheet.chords) }
 
 /**
@@ -345,7 +360,7 @@ function sectionGrips(v: View): Map<string, StripItem[]> {
 }
 
 /** Pages for a frame, with grips on top / per section / not at all. */
-function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: number, scroll = false) {
+function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: number, scroll = false, paperOpts: Pick<RenderOpts, 'foot' | 'holes'> = {}) {
   // The song's Akkoorden (Opmaak) sizes the grip diagrams, or leaves them off;
   // the strip's real height counts in the fit, so smaller diagrams free room for text.
   const k = gripScale(layOf(v)), place = k ? v.grips : 'off';
@@ -354,8 +369,8 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
   let fr: StageFrame = frame, topHtml = '';
   let secStrip: ((b: Block, colW: number) => { html: string; height: number }) | undefined;
   if (place === 'top') {
-    const st = sheetStrip(named(chordStrip(v.song, v.chords)), settings, frame.width - 2 * frame.margin, w, unit, { make: unit === 'px' });
-    const inline = unit === 'px' && frame.width - 2 * frame.margin - st.width >= Math.max(360, frame.width * .4);
+    const cw = contentWidth(frame), st = sheetStrip(named(chordStrip(v.song, v.chords)), settings, cw, w, unit, { make: unit === 'px' });
+    const inline = unit === 'px' && cw - st.width >= Math.max(360, frame.width * .4);
     // On screen a strip narrower than the page leaves the columns beside it free (stageHeader).
     fr = { ...frame, headExtra: st.height, stripWidth: inline ? st.width : 0, stripSpan: unit === 'px' ? st.width : undefined }; topHtml = st.html;
   } else if (place === 'sections') {
@@ -376,7 +391,7 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
   if (screen) fr = { ...fr, height: screen.height };
   const head = headInfo(v.song);
   if (v.note) head.sub = [head.sub, v.note].filter(Boolean).join(' · ');
-  return { f, frame: fr, html: renderPages(v.song, f, fr, o, unit, { flow: f.flow, head, strip: topHtml, notation: n, sectionStrip: secStrip, seqBase: nsec ? -1 : 0 }) };
+  return { f, frame: fr, html: renderPages(v.song, f, fr, o, unit, { flow: f.flow, head, strip: topHtml, notation: n, sectionStrip: secStrip, seqBase: nsec ? -1 : 0, ...paperOpts }) };
 }
 
 let last: { f: Fit; frame: Frame; o: FitOptions } | null = null;
@@ -393,7 +408,7 @@ function stageSize() {
   };
 }
 function stageLayout(v: View, scroll: boolean, width: number, height: number) {
-  const frame: Frame = { width, height, margin: 18, gutter: 32, headRows: headRows(v.song) };
+  const frame: Frame = { width, height, margin: SCREEN_MARGIN[settings.screenMargin] ?? 18, gutter: 32, headRows: headRows(v.song) };
   const k = settings.stageScale;
   // Pages: fill each screen (columns as needed). Scroll: one column at a steady size, read top to bottom.
   // The song's own text, chord and column choices apply; its page count is for paper only.
@@ -465,7 +480,7 @@ function render() {
   $('vSongs').classList.toggle('transformed', v.semis !== 0);
   drawMine();
   if (view.sheet === 'screen') return renderScreen(v);
-  const { f, frame, html } = layout(v, printFrame(v), o, 'pt', 40);
+  const { f, frame, html } = layout(v, printFrame(v), o, 'pt', 40, false, paperRo(v, true));
   last = { f, frame, o };
   const box = $('pages');
   box.classList.remove('screen', 'scroll');
@@ -563,19 +578,97 @@ function drawLayBar(v: View) {
   // What the sheet shows now, in plain words: what automatic chose, or what the own layout gives.
   const s = layShown, size = s.font ? `tekst ${String(+s.font.toFixed(1)).replace('.', ',')} ${s.paper ? 'pt' : 'px'}` : '';
   const what = [s.paper ? nPages(s.pages) : '', nCols(s.columns), size].filter(Boolean).join(', ');
-  const grips = v.grips === 'off' ? 'geen greepdiagrammen (Instellingen)' : l.chords === GRIPS_OFF ? 'geen greepdiagrammen' : '';
+  const grips = v.grips === 'off' ? 'geen greepdiagrammen (Blad → Scherm)' : l.chords === GRIPS_OFF ? 'geen greepdiagrammen' : '';
   $('pLayNow').textContent = `${isAuto(l) ? 'Automatisch koos' : 'Nu'}${s.paper ? '' : ' op dit scherm'}: ${[what, grips].filter(Boolean).join(', ')}.`;
   const changed = !!draft && !sameLayout(draft, saved), blocked = layBlocked();
   bar.querySelector<HTMLElement>('.lact')!.hidden = !changed;
   bar.querySelector<HTMLButtonElement>('[data-ly=save]')!.disabled = !!blocked;
   bar.querySelector<HTMLButtonElement>('[data-ly=auto]')!.disabled = isAuto(l);
   $('pLay').classList.toggle('own', !isAuto(saved));
+  drawLayPrefs();
   $('pLayNote').textContent = changed
     ? (blocked || `Nog niet bewaard. Bewaren geldt voor de hele band${cur?.kind === 'local' ? '' : ' (een nieuwe versie)'}.`)
     : isAuto(saved) ? 'Geen eigen opmaak: het blad past zichzelf in.' : `Bewaard voor de band: ${fmtLayout(saved)}.`;
 }
 /** A page count is for paper: show the paper while it changes. */
-function layPaper() { if (view.sheet !== 'paper') { view.sheet = 'paper'; saveView(); drawPanes(); render() } }
+function layPaper() { layShow('paper') }
+function layShow(sheet: 'paper' | 'screen') { if (view.sheet !== sheet) { view.sheet = sheet; saveView(); drawPanes(); render() } }
+// ---------- Blad: one panel, three scopes (UX §4b4) ----------
+// Liedje: the band's layout in the song text (above). Scherm: this device's
+// room around the sheet and zoom, plus where grips go and tabs. Papier: my
+// printing (paper, margins, binder holes, sides, footer, setlist index),
+// following my account. Opening Scherm or Papier shows that preview.
+type LayTab = 'song' | 'screen' | 'paper';
+let layTab: LayTab = 'song';
+/** Steps of the two zoom steppers, with what they say. */
+const STEPS = {
+  stageScale: [[0.8, '80%'], [1, '100%'], [1.25, '125%'], [1.5, '150%']],
+  textSize: [['compact', 'Compact'], ['normal', 'Normaal'], ['large', 'Groot'], ['xl', 'Extra groot']],
+} as const;
+/** Settings the Scherm group changes only on this device. */
+const HERE_ONLY = new Set<string>(['screenMargin', 'stageScale']);
+/**
+ * The Papier rows: one implementation for the Blad panel and the setlist's
+ * print dialog (`id` keeps their labels apart). Each choice is a setting of
+ * my account, so the next print starts from it.
+ */
+export function paperRowsHtml(id: string): string {
+  const seg = (k: string, label: string, hint: string, opts: [string, string][], wrap = false) =>
+    `<div class="lg${wrap ? ' lwrap' : ''}"><span class="ll" id="${id}${k}">${label}${hint ? `<small${k === 'duplex' ? ` data-sideshint` : ''}>${hint}</small>` : ''}</span><span class="seg" role="group" aria-labelledby="${id}${k}">${opts.map(([v, l]) => `<button type="button" data-ps="${k}" data-v="${v}">${l}</button>`).join('')}</span></div>`;
+  return seg('paper', 'Formaat', '', [['a4', 'A4'], ['letter', 'Letter']])
+    + `<div class="lg"><span class="ll" id="${id}Size">Letters<small>jouw grootte op papier</small></span><span class="lstep" role="group" aria-labelledby="${id}Size"><button type="button" data-pstep="textSize" data-d="-1" aria-label="Letters kleiner">−</button><b data-pv="textSize"></b><button type="button" data-pstep="textSize" data-d="1" aria-label="Letters groter">+</button></span></div>`
+    + seg('maxPages', 'Hoogstens', "pagina's per liedje, tenzij het liedje een eigen aantal heeft", [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']])
+    + seg('margin', 'Marges', 'rondom', [['narrow', 'Smal'], ['normal', 'Normaal'], ['wide', 'Ruim']])
+    + seg('punch', 'Map', 'extra ruimte aan de kant van de gaten', [['none', 'Geen gaten'], ['2', '2 gaten'], ['4', '4 gaten'], ['23', '23 ringen']], true)
+    + seg('duplex', 'Afdrukken', ' ', [['false', 'Enkelzijdig'], ['true', 'Dubbelzijdig']], true)
+    + seg('printFoot', 'Onderaan', 'paginanummer, en de titel vanaf pagina 2', [['true', 'Aan'], ['false', 'Uit']])
+    + seg('setIndex', 'Setlijst', 'eerst een pagina met de volgorde', [['true', 'Aan'], ['false', 'Uit']]);
+}
+function setLayTab(tab: LayTab) {
+  layTab = tab;
+  $('pLayBar').dataset.tab = tab;
+  if (tab !== 'song') layShow(tab);
+  drawLayPrefs();
+}
+function drawLayPrefs() {
+  const bar = $('pLayBar');
+  bar.dataset.tab = layTab;
+  if (!$('pPaperRows').firstChild) $('pPaperRows').innerHTML = paperRowsHtml('pLp');
+  for (const b of bar.querySelectorAll<HTMLElement>('[data-lt]')) { const on = b.dataset.lt === layTab; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1 }
+  drawPaperRows(bar);
+  for (const d of document.querySelectorAll<HTMLElement>('dialog .paperrows')) drawPaperRows(d);
+}
+/** The chosen values of the Blad controls inside root. */
+function drawPaperRows(root: HTMLElement) {
+  for (const b of root.querySelectorAll<HTMLElement>('[data-ps]')) {
+    const on = String(settings[b.dataset.ps as keyof typeof settings]) === b.dataset.v;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+  }
+  for (const [k, steps] of Object.entries(STEPS)) {
+    const v = settings[k as keyof typeof STEPS];
+    const out = root.querySelector<HTMLElement>(`[data-pv=${k}]`);
+    if (out) out.textContent = (steps as readonly (readonly [unknown, string])[]).find(([x]) => x === v)?.[1] ?? String(v);
+  }
+  const g = bindingGutter(settings.margin, settings.punch), mm = Math.round(g * 25.4 / 72);
+  const hint = settings.punch === 'none'
+    ? (settings.duplex ? 'paginanummers buiten; elk liedje van een setlijst op een nieuw vel' : 'elke pagina op een eigen vel')
+    : settings.duplex ? `gaten links op de voorkant, rechts op de achterkant${mm ? ` (${mm} mm extra)` : ''}; elk liedje van een setlijst op een nieuw vel`
+    : `gaten altijd links${mm ? ` (${mm} mm extra)` : ''}`;
+  for (const h of root.querySelectorAll<HTMLElement>('[data-sideshint]')) h.textContent = hint;
+}
+function layPref(k: string, raw: string) {
+  const was = settings[k as keyof typeof settings];
+  const v = typeof was === 'boolean' ? raw === 'true' : typeof was === 'number' ? +raw : raw;
+  if (HERE_ONLY.has(k) && !(k in device)) setDeviceOnly(k as keyof typeof settings, true);
+  prevPage = 0;
+  setSetting(k as keyof typeof settings, v as never);
+  drawLayPrefs();
+}
+function layPrefStep(k: keyof typeof STEPS, d: number) {
+  const steps = STEPS[k] as readonly (readonly [unknown, string])[], i = steps.findIndex(([x]) => x === settings[k]) + d;
+  if (i < 0 || i >= steps.length) { toast(d < 0 ? 'Kleiner gaat niet.' : 'Groter gaat niet.'); return }
+  layPref(k, String(steps[i][0]));
+}
 function layTry(next: SheetLayout) { layDraft = { key: songKeyOpen(), l: next }; prevPage = 0; rerender() }
 function layStep(what: 'text' | 'chords', d: number) {
   const base = layHere() ?? parseLayout(song.meta.layout).layout;
@@ -608,15 +701,30 @@ function bindLayBar() {
       layTry(pickLayout(layHere() ?? parseLayout(song.meta.layout).layout, what, pick.dataset.n ? +pick.dataset.n : undefined));
       return;
     }
+    const tab = t.closest<HTMLElement>('[data-lt]');
+    if (tab) { setLayTab(tab.dataset.lt as LayTab); return }
+    const ps = t.closest<HTMLElement>('[data-ps]');
+    if (ps) { layPref(ps.dataset.ps!, ps.dataset.v!); return }
+    const st = t.closest<HTMLElement>('[data-pstep]');
+    if (st) { layPrefStep(st.dataset.pstep as keyof typeof STEPS, +(st.dataset.d || 0)); return }
     const b = t.closest<HTMLButtonElement>('button[data-ly]'); if (!b) return;
     const what = b.dataset.ly!;
     if (what === 'close') { $('pLay').click(); return }
+    if (what === 'print') { doPrint(); return }
     if (what === 'save') { void laySave(); return }
     if (what === 'undo') { layDraft = null; rerender(); return }
     if (what === 'auto') { layTry({}); return }
     layStep(what as 'text' | 'chords', +(b.dataset.d || 0));
   });
   addEventListener('resize', () => placeLayBar());
+  // The setlist's print dialog carries the same Papier rows.
+  document.addEventListener('click', e => {
+    const t = e.target as HTMLElement;
+    if (!t.closest?.('dialog .paperrows')) return;
+    const ps = t.closest<HTMLElement>('[data-ps]'), st = t.closest<HTMLElement>('[data-pstep]');
+    if (ps) { e.preventDefault(); layPref(ps.dataset.ps!, ps.dataset.v!) }
+    else if (st) { e.preventDefault(); layPrefStep(st.dataset.pstep as keyof typeof STEPS, +(st.dataset.d || 0)) }
+  });
 }
 
 // Next frame, or soon anyway: background tabs get no frames but must stay current.
@@ -736,8 +844,8 @@ function songSheet(from: HTMLElement, wide: ReadonlySet<GroupId> = new Set()): C
   add(bpm, bpm ? 'Klik op ' + bpm.textContent!.trim() : '');
   add($('pStrip'), 'Grepenbalk');
   add($('pInk'), 'Tekenen op het blad');
-  add($('pLay'), 'Opmaak');
-  add($('pOptions'), 'Bladopties');
+  add($('pLay'), 'Blad');
+  add($('pOptions'), 'Weergave');
   if (view.length) items.push(...(items.length ? ['-' as const] : []), { label: 'Dit blad' }, ...view);
   items.push('-', { label: 'Alle liedacties…', icon: 'dots', hint: 'Geschiedenis, delen, nieuwe versie, verwijderen', run: infoPanel });
   return items;
@@ -1525,10 +1633,9 @@ function drawPanes() {
   v.style.setProperty('--sl', view.split + 'fr'); v.style.setProperty('--sr', (1 - view.split) + 'fr');
   for (const [id, on] of [['pStrip', view.strip], ['pList', showList], ['pEdit', showEdit], ['pPrev', showPrev]] as const) $(id).setAttribute('aria-pressed', String(on));
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === view.tab));
-  for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-sg]')) b.classList.toggle('on', b.dataset.sg === settings.grips);
   for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-sv]')) b.classList.toggle('on', b.dataset.sv === view.sheet);
   for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-pf]')) b.classList.toggle('on', b.dataset.pf === view.fit);
-  for (const b of document.querySelectorAll<HTMLElement>('.pctl button.on,.pctl [data-sg],.pctl [data-sv],.pctl [data-pf]')) b.setAttribute('aria-pressed', String(b.classList.contains('on')));
+  for (const b of document.querySelectorAll<HTMLElement>('.pctl button.on,.pctl [data-sv],.pctl [data-pf]')) b.setAttribute('aria-pressed', String(b.classList.contains('on')));
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.tabIndex = b.dataset.tab === view.tab ? 0 : -1;
   // A tool works in the text editor: leaving it puts the tool away.
   if (!showEdit || view.tab !== 'text') tools?.off();
@@ -1560,19 +1667,8 @@ function bindPanes() {
   };
   document.querySelector('.pctl')!.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return;
-    if (b.dataset.sg) setSetting('grips', b.dataset.sg as any);
     if (b.dataset.sv) { view.sheet = b.dataset.sv as 'paper' | 'screen'; saveView(); drawPanes(); rerender() }
     if (b.dataset.pf) { view.fit = b.dataset.pf as typeof view.fit; prevPage = 0; saveView(); drawPanes(); rerender() }
-    if (b.dataset.ts && view.sheet === 'screen') {
-      const scales = [0.8, 1, 1.25, 1.5], scale = scales[scales.indexOf(settings.stageScale) + +b.dataset.ts];
-      if (scale) setSetting('stageScale', scale);
-      else toast(+b.dataset.ts < 0 ? 'Kleiner gaat niet.' : 'Groter gaat niet.');
-      return;
-    }
-    if (b.dataset.ts) {
-      const order = ['compact', 'normal', 'large', 'xl'] as const, i = order.indexOf(settings.textSize) + +b.dataset.ts;
-      if (i >= 0 && i < order.length) setSetting('textSize', order[i]); else toast(i < 0 ? 'Kleiner gaat niet.' : 'Groter gaat niet; meer pagina’s toestaan kan onder ⋯ → Blad.');
-    }
   });
   $('pEdit').onclick = () => { setPanes({ edit: !view.edit, ...(view.edit ? { prev: true } : {}) }); if (view.edit && view.tab === 'text') src().focus() };
   $('pPrev').onclick = () => setPanes({ prev: !view.prev, ...(view.prev ? { edit: true } : {}) });
@@ -2125,7 +2221,8 @@ async function applyRestore() {
 function doPrint() {
   render();
   const v = makeView(), o = printOpts(v);
-  $('print').innerHTML = layout(v, printFrame(v), o, 'pt', 40).html;
+  usePaperRule();
+  $('print').innerHTML = layout(v, printFrame(v), o, 'pt', 40, false, paperRo(v, false)).html;
   inkPrint($('print'), cur?.kind === 'band' ? cur.id : null);
   print();
 }
@@ -2238,17 +2335,42 @@ export function playSet(entries: SetEntry[], i = 0, anchor?: number, source?: { 
   stageOpen(source,remote);
   clockStart(entries.map(e => e.kind === 'break' ? { song: false as const, note: e.note } : { song: true as const, title: e.title, seconds: facts(e.body).duration }), qi, anchor);
 }
-/** Print a set: an overview page, then every song (with its gig transpose and capo). */
-export function printSet(name: string, sub: string, entries: SetEntry[]) {
-  const fr0 = paper(settings.paper, MARGIN[settings.margin] ?? 36, 0);
-  let n = 0;
-  const rows = entries.map(e => e.kind === 'break'
-    ? `<li class="brk">Pauze${e.note ? ' · ' + esc(e.note) : ''}</li>`
-    : `<li><b>${++n}. ${esc(e.title || 'Naamloos')}</b>${(e.bpm ?? facts(e.body).tempo) ? ` <span>${e.bpm ?? facts(e.body).tempo} bpm</span>` : ''}${e.transpose ? ` <span>${fmtSteps(e.transpose)}</span>` : ''}${e.capo ? ` <span>capo ${e.capo}</span>` : ''}${e.note ? ` <i>${esc(e.note)}</i>` : ''}</li>`).join('');
-  let html = `<div class="ak-page ak-cover" style="width:${fr0.width}pt;height:${fr0.height}pt;padding:${fr0.margin}pt"><h1>${esc(name || 'Setlijst')}</h1><p>${esc(sub)}</p><ol>${rows}</ol></div>`;
+/**
+ * Print a set with my paper (Blad → Papier): the running order first (unless
+ * switched off), then every song with its own layout and its gig transpose and
+ * capo. Double-sided, every song starts on a new sheet (a blank back fills in),
+ * so songs can be moved in the binder, and the punched side follows the sheet.
+ */
+export async function printSet(name: string, sub: string, entries: SetEntry[]) {
+  // My paper first, the same rows as Blad → Papier: the binder is set up here too.
+  const asked = modal({ title: 'Setlijst afdrukken', icon: 'page', ok: 'Afdrukken',
+    note: `<span class="small">Voor jou, op al je apparaten; ook bij Blad → Papier van elk liedje.</span><div class="laybar paperrows" id="setPaper">${paperRowsHtml('sp')}</div>` });
+  drawLayPrefs();
+  if (!await asked) return;
+  const pp = paperPrefs(), songs = entries.filter((e): e is Extract<SetEntry, { kind: 'song' }> => e.kind === 'song');
+  const views = songs.map(e => entryView(e, 0, false));
+  const fits = views.map(v => layout(v, printFrame(v), printOpts(v), 'pt', 40, false, paperRo(v, false)).f.pages);
+  const parts = settings.setIndex ? [1, ...fits] : fits;
+  const { base, blankAfter } = setSheets(parts, pp.duplex);
+  const fr0 = paperFrame(pp, 0, 0);
+  const blank = `<div class="ak-page ak-blank" style="width:${fr0.width}pt;height:${fr0.height}pt"></div>`;
+  let html = '', k = 0;
+  if (settings.setIndex) {
+    let n = 0;
+    const rows = entries.map(e => e.kind === 'break'
+      ? `<li class="brk">Pauze${e.note ? ' · ' + esc(e.note) : ''}</li>`
+      : `<li><b>${++n}. ${esc(e.title || 'Naamloos')}</b>${(e.bpm ?? facts(e.body).tempo) ? ` <span>${e.bpm ?? facts(e.body).tempo} bpm</span>` : ''}${e.transpose ? ` <span>${fmtSteps(e.transpose)}</span>` : ''}${e.capo ? ` <span>capo ${e.capo}</span>` : ''}${e.note ? ` <i>${esc(e.note)}</i>` : ''}</li>`).join('');
+    const pad = `padding:${fr0.margin}pt ${fr0.width - pageLeft(fr0, 0) - contentWidth(fr0)}pt ${fr0.margin}pt ${pageLeft(fr0, 0)}pt`;
+    html += `<div class="ak-page ak-cover" style="width:${fr0.width}pt;height:${fr0.height}pt;${pad}"><h1>${esc(name || 'Setlijst')}</h1><p>${esc(sub)}</p><ol>${rows}</ol></div>`;
+    if (blankAfter[k++]) html += blank;
+  }
   // Each song with its own layout (Opmaak), so every song keeps its own fit.
-  for (const e of entries) if (e.kind === 'song') { const v = entryView(e, 0, false); html += layout(v, printFrame(v), printOpts(v), 'pt', 40).html }
+  views.forEach((v, i) => {
+    html += layout(v, printFrame(v, base[k]), printOpts(v), 'pt', 40, false, paperRo(v, false)).html;
+    if (blankAfter[k++]) html += blank;
+  });
   render(); // back to this device's open song (tuning etc.)
+  usePaperRule();
   $('print').innerHTML = html;
   print();
 }
