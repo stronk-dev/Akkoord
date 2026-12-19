@@ -22,7 +22,7 @@ import (
 //	GET  /api/invaller/vragen                     the questions I was asked (open, or picked)
 //	POST /api/invaller/vragen/{id} {answer}       kan | niet (a jam-oproep's kan signs me up)
 //	GET  /api/planner/events/{id}/invaller        the band's requests on an event, the limits, may I
-//	POST /api/planner/events/{id}/invaller {instruments, region, note, card}   ask (one request per instrument; card: from a Muzikantkaart, that person first)
+//	POST /api/planner/events/{id}/invaller {instruments, region, note}   ask (one request per instrument)
 //	POST /api/invaller/verzoeken/{id}/pick  {ask, text, mode}  pick someone who can: openPair (1-on-1 by default)
 //	POST /api/invaller/verzoeken/{id}/close                 no longer needed
 //	POST /api/scene/events/{id}/oproep {instrument}  the host of an open jam calls for an instrument
@@ -260,7 +260,6 @@ func (s *server) invalAsk(w http.ResponseWriter, r *http.Request) {
 		Instruments []string `json:"instruments"`
 		Region      string   `json:"region"`
 		Note        string   `json:"note"`
-		Card        int64    `json:"card"` // Vragen om in te vallen from a Muzikantkaart: ask that person first
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -293,11 +292,7 @@ func (s *server) invalAsk(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "no links", "code": "link", "message": "Een link kan niet in de vraag. Stuur hem in het gesprek daarna."})
 		return
 	}
-	var first int64
-	if req.Card > 0 {
-		first, _ = s.st.CardAccount(ctx, req.Card) // off or gone: asked like any request
-	}
-	rs, err := s.st.AskInvallers(ctx, m, id, store.InvalAsk{Instruments: insts, Region: req.Region, Note: note, First: first})
+	rs, err := s.st.AskInvallers(ctx, m, id, store.InvalAsk{Instruments: insts, Region: req.Region, Note: note})
 	if err != nil {
 		invalErr(w, err)
 		return

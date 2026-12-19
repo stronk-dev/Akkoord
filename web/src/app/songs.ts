@@ -2607,9 +2607,9 @@ function bind() {
     const ln = t.closest<HTMLElement>('[data-sec]')?.querySelector<HTMLElement>('.ak-cl[data-ln]')?.dataset.ln;
     const align: CtxItem[] = ln !== undefined && edHost.editable() ? [{ label: 'Uitlijnen…', icon: 'align', hint: 'Akkoorden op de lettergrepen zetten', run: () => openAlign(edHost, +ln) }] : [];
     const fromColl: CtxItem = { label: 'Grepen uit collectie…', icon: 'layers', hint: 'Een collectie waarvan de volgorde in deze sectie zit', run: () => sectionPanel({ title: song.title, song, section: s!, write: openSheetWrite() }) };
-    const kt = kantItems(t);
     const si = s ? song.sections.findIndex(x => x.name === s) : -1;
     const fillIn: CtxItem[] = si >= 0 && view.edit && edHost.editable() ? [{ label: `Aanvullen in ${s}…`, icon: 'fill', hint: 'Een voorstel voor alleen deze sectie', run: () => void fillStart({ sections: [si] }) }] : [];
+    const kt = kantItems(t);
     return s ? [{ label: s }, ...kt, ...(kt.length ? ['-' as const] : []), ...extra, ...(extra.length ? ['-' as const] : []), ...fillIn, { label: 'Toon in de grepen-tabel', icon: 'layout', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } }, fromColl, ...align, ...practiceCtx(s)] : null;
   };
   onCtx($('pages'), pagesCtx);

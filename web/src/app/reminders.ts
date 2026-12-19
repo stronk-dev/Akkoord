@@ -5,12 +5,10 @@ import { icon } from './icons.ts';
 
 type Question = { conv: number } | { event: number; day: string; part: string };
 
-/** may: who may remind (a lid; for an event also whoever may edit it,
- *  store.MayManageEvent; the server checks the same). */
-export function reminderButton(id: number, vote = false, may = tier() === 'lid') {
-  if (!may) return '';
+export function reminderButton(id: number, vote = false) {
+  if (tier() !== 'lid') return '';
   const label = vote ? 'Herinner leden die nog niet hebben gestemd' : 'Herinner wie nog geen beschikbaarheid heeft ingevuld';
-  return `<button type="button" class="sm" data-a="remind" data-remind="${id}" aria-label="${label}" data-tip="${label}. Eén keer per dag; ieder krijgt dan één gewone melding.">${icon('bell')} Herinner</button>`;
+  return `<button type="button" class="sm" data-a="remind" data-remind="${id}" aria-label="${label}" data-tip="${label}. Eén keer per dag voor de hele band.">${icon('bell')} Herinner</button>`;
 }
 
 export async function sendReminder(button: HTMLElement, question: Question) {

@@ -1,15 +1,5 @@
 [
   {
-    "id": "2026-12-19-setlijst-oefenen",
-    "date": "2026-12-19",
-    "title": "Setlijst, Oefenen en lesbrief rustiger",
-    "items": [
-      "Een setlijst leest nu als een speellijst: nummer, titel, toonsoort, tempo en duur, met de gezichten van wie het nummer nog leert. Tik op een nummer voor transponeren, capo, notitie en verplaatsen.",
-      "Oefenen toont per optreden een ring: hoeveel nummers jij al hebt afgevinkt. Alleen jouw eigen vinkjes, nooit vergeleken met anderen. Iets op je werklijst zetten begint met één zoekveld.",
-      "De lesbrief toont data als kaartjes, akkoorden per stuk in maten en de grepen als plaatjes per instrument."
-    ]
-  },
-  {
     "id": "2026-12-19-aanvullen",
     "date": "2026-12-19",
     "title": "Aanvullen: maatstrepen in één keer",
@@ -17,84 +7,6 @@
       "In Bewerken staat een nieuwe knop Aanvullen. Die stelt maatstrepen voor op de akkoordregels van je intro, solo en outro, nooit boven de zang. Het getal op de knop zegt hoeveel voorstellen er zijn.",
       "Je ziet eerst het hele voorstel: oud doorgestreept, nieuw ernaast. Per regel kies je Overnemen of Laten; regels met een vraagteken zijn onzeker en neemt Akkoord niet vanzelf over.",
       "Alles overnemen bewaart alles als één wijziging, en Ongedaan maken zet het in één keer terug. Wil je maar één sectie, kies dan Alleen een deel of Aanvullen in de sectiekop."
-    ]
-  },
-  {
-    "id": "2026-12-19-meetikken",
-    "date": "2026-12-19",
-    "title": "Meetikken: maatstrepen door mee te tikken",
-    "items": [
-      "In Meespelen staat nu Meetikken. Speel het liedje af (een take, een bestand of de YouTube- of Spotify-link) en tik op de 1 van elke maat, met de grote knop of de spatiebalk.",
-      "Staat de maatsoort niet in het blad, dan kies je eerst 4/4, 3/4 of 6/8. Een tik die misging haal je met Laatste tik weg terug.",
-      "Akkoord maakt van je tikken maatstrepen voor de akkoordregels zonder zang; ze staan klaar om na te kijken, er verandert nog niets aan het liedje."
-    ]
-  },
-  {
-    "id": "2026-12-19-muzikanten-scene",
-    "date": "2026-12-19",
-    "title": "Een eigen pagina per muzikant",
-    "items": [
-      "Tik in Scene → Muzikanten op een naam: je ziet de kaart van die muzikant, de bands, wat die bands op het prikbord zetten en een opname die de muzikant zelf koos (Zo klinkt het). Volgen en Contact staan erbij.",
-      "Zit je in een band als lid, dan staat Vragen om in te vallen op de kaart zelf. Je kiest de datum; instrument en regio staan al ingevuld.",
-      "Op je Muzikantkaart zet je per instrument hoe ver je bent, in woorden, met een korte zin erbij. In de Scene-agenda tik je Ik kom op een optreden zelf, en het prikbord toont je filters op één regel."
-    ]
-  },
-  {
-    "id": "2026-12-19-bandpagina-bewerken",
-    "date": "2026-12-19",
-    "title": "De bandpagina bewerk je op de pagina zelf",
-    "items": [
-      "Bij Band → Bandpagina zie je de pagina zoals anderen hem zien. Met het potlood bij een blok pas je dat deel aan, en per blok zet je het aan of uit. Optredens die nog niet openbaar zijn, zet je met één knop allemaal op de pagina.",
-      "Zet een groepsfoto van de band naast jullie logo. Waar de foto gemaakt is, halen we er bij het uploaden af.",
-      "Op de openbare pagina kan iemand jullie nu een vraag sturen, bijvoorbeeld om te boeken, zonder dat jullie e-mailadres erop staat. De vraag komt in Algemeen en alleen jullie band ziet hem."
-    ]
-  },
-  {
-    "id": "2026-12-19-opnames-sessies",
-    "date": "2026-12-19",
-    "title": "Opnames en sessies: eerst luisteren, dan delen",
-    "items": [
-      "Een take begint met de golfvorm en de afspeelknop. Daaronder kies je bij Wie hoort dit? met één tik wie hem mag horen: band, aanhang, hub, bandpagina of uitgebracht. Voor de bandpagina en uitbrengen vraagt Akkoord eerst wie hem daarna kan horen.",
-      "In Opnames staat bij elke take een kleine golfvorm, het gezicht van wie hem deelde en de beoordeling. Tik op de golfvorm om vanaf die plek te luisteren.",
-      "Sessies is een tijdlijn: per avond wie er ‘kan’ zei, welke liedjes jullie speelden en een golfvorm als er een opname is. Op de pagina van een voorbije sessie staat wat er nog moet gebeuren, ook op je telefoon."
-    ]
-  },
-  {
-    "id": "2026-12-19-planner-rustiger",
-    "date": "2026-12-19",
-    "title": "Planner rustiger, de dag duidelijker, je agenda per week",
-    "items": [
-      "In de planner staat in een vakje pas iets als iemand kan. Je eigen antwoord zie je als teken en woord; tik je vakje om te wisselen: kan, misschien, kan niet, weer leeg. Op de telefoon staan de wijzigingen en je rollen elk op één regel, zodat het rooster meteen in beeld is.",
-      "Op een repetitie of optreden zie je per vereiste rol wie die speelt en of die kan. Is een rol nog open, dan vraag je daar meteen een invaller. Wie nog niet antwoordde staat op één rij gezichtjes met Herinner; ook een invaller kan herinneren bij een afspraak die hij zelf plande.",
-      "Mijn agenda is per week ingedeeld en zegt per week of je bands botsen. Op een groot scherm kun je een week ook als rij per band bekijken."
-    ]
-  },
-  {
-    "id": "2026-12-19-bandtabs",
-    "date": "2026-12-19",
-    "title": "Band: wie neemt wat mee, de kroniek als tijdlijn",
-    "items": [
-      "Bij Band → Spullen zie je per komende repetitie wie wat meeneemt, met gezichtjes, en wat er nog geregeld moet worden. Rollen die nog niet zijn ingesteld neem je in één keer over met Voorstellen overnemen.",
-      "Leden begint met Uitnodigen, en de soort (lid, invaller, aanhang) tik je per lid direct aan. Een leeg podiumplan zet je met één tik neer vanuit jullie vaste rollen.",
-      "De Kroniek is een tijdlijn per jaar met mijlpalen, zoals de eerste repetitie, optredens, nieuwe leden, uitgaven en jubilea, plus optredens en repetities per maand. De Pot laat per maand zien wat er in- en uitging, en een gage linkt naar het optreden."
-    ]
-  },
-  {
-    "id": "2026-12-19-ik-beheer-rustiger",
-    "date": "2026-12-19",
-    "title": "Geld, meldingen en de server in één oogopslag",
-    "items": [
-      "Wie betaalde wat zegt meteen Alles verrekend als je met niemand iets open hebt. Anders zie je per persoon Jij krijgt of Jij geeft, met een balkje dat laat zien welke kant het op gaat.",
-      "Ik → Instellingen → Meldingen begint met Wat komt waar: elke soort melding op een regel, met een vinkje voor dit apparaat en voor e-mail, en bovenaan Zoals standaard om alles in één tik terug te zetten.",
-      "Bemiddelaars zien bij een aanvraag welke plekken de avond nog nodig heeft (bands, plek, geluid, techniek, podium) en wie ze al vult. Beheerders zien de back-up als één statusregel en de schijfruimte als meters met getallen."
-    ]
-  },
-  {
-    "id": "2026-12-19-kolommen",
-    "date": "2026-12-19",
-    "title": "Kolommen op papier even lang",
-    "items": [
-      "Druk je een liedje af in twee kolommen, dan worden de stukken nu over beide kolommen verdeeld, zodat ze ongeveer even lang zijn. Een stuk wordt daarbij nooit doorgeknipt."
     ]
   },
   {

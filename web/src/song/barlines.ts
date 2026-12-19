@@ -83,8 +83,7 @@ export interface Bar {
 
 /** A rewritten row (or staff, with the chord row above it): one change for the proposal. */
 export interface RowEdit {
-  /** chords and staff: bar lines (this module); lyrics and field: Aanvullen A8/A9 (fill.ts). */
-  kind: 'chords' | 'staff' | 'lyrics' | 'field';
+  kind: 'chords' | 'staff';
   /** Index in song.sections. */
   section: number;
   /** Source rows [from, to) replaced by `after`. */
@@ -522,9 +521,7 @@ function writeRow(ctx: Ctx, line: string, x: Item, bars: ClockBar[] | null): { a
   let placed: Placed[], even: boolean;
   if (clock) {
     const first = clock[0], barLenS = first.end - first.t;
-    // A pickup sounds less than a bar before the first bar, and after the item
-    // before this row: a change sung on the line above is that line's chord.
-    const ch = matchChanges(ctx.changes, rc.toks, Math.max(first.t - barLenS, x.a - barLenS / 2), clock[B - 1].end);
+    const ch = matchChanges(ctx.changes, rc.toks, first.t - barLenS, clock[B - 1].end);
     ({ placed, even } = placeChords(rc.toks, clock, m, ch));
     // A pickup is less than a bar before the first bar start.
     for (const p of placed) if (p.bar < 0 && p.t !== undefined && p.t < first.t - barLenS) return { note: 'akkoord ver voor de eerste maat', level: 'Nakijken' };

@@ -106,7 +106,6 @@ var personalRoutes = []string{
 var homeRoutes = []string{
 	// The Muzikantkaart (bandpage.go).
 	"GET /api/me/muzikantkaart", "PUT /api/me/muzikantkaart", "GET /api/muzikanten", "GET /api/muzikanten/{id}/photo",
-	"GET /api/muzikanten/{id}", // the page per musician (U65): the card, its sample and the bands' posts, as the person
 	// Volgen (following.go): a musician or a band, as the person; private.
 	"PUT /api/muzikanten/{id}/follow", "PUT /api/scene/follow/{id}",
 	// The Prikbord (prikbord.go): the person's side (prikMay refuses band actions).
@@ -219,8 +218,6 @@ var lidOnly = []string{
 	// The band page and its public version (bandpage.go). My own name on it
 	// (PUT /api/band/page/name), reading it and the Muzikantkaart are lid and invaller.
 	"PUT /api/band/page", "PUT /api/band/page/gigs/{id}", "PUT /api/band/page/takes/{id}", "GET /api/band/page/takes",
-	// The group photo next to the logo, and a visitor's question from the public page (Weghalen).
-	"PUT /api/band/photo", "DELETE /api/band/photo", "DELETE /api/band/vragen/{id}",
 	// Releases (releases.go): only lids release, edit and withdraw for the band.
 	"GET /api/band/releases", "POST /api/band/releases", "PUT /api/band/releases/{id}", "PUT /api/band/releases/{id}/cover",
 	// The band's channel (posts.go): only lids post, edit, switch replies and hide.

@@ -134,8 +134,7 @@ try {
   await A.go(`/oefenen?bron=coll:${lid}`);
   check(await A.until(`const b=document.getElementById('prFind');return b&&!b.hidden`, 10000), 'trainer on a collectie: Waar zit deze reeks?');
   await A.click('#prFind');
-  check(await A.until(`return /Waar zit “Vier”/.test(document.getElementById('inspT').textContent) && document.querySelectorAll('#rkList .rkm').length>=2`, 10000), 'trainer: the same panel with matches',
-    JSON.stringify([await A.ev(`return [document.getElementById('inspT')?.textContent, document.getElementById('rkList')?.textContent.slice(0,200), document.getElementById('toast')?.textContent]`), (await import('./cdp.mjs')).errors]).replace(/\n/g, ' '));
+  check(await A.until(`return /Waar zit “Vier”/.test(document.getElementById('inspT').textContent) && document.querySelectorAll('#rkList .rkm').length>=2`, 10000), 'trainer: the same panel with matches');
 
   // ---------- C: a new song from the collectie ----------
   await A.go('/grepen');
