@@ -99,14 +99,15 @@ try {
   check(await a.ev(`const b=document.querySelector('[data-sv=paper]'),r=b.getBoundingClientRect();
     return r.width>0 && b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))`),'paper toggle reachable on phone');
   await a.click('#railMore');
-  check(await a.ev("const b=[...document.querySelectorAll('.ctx button')].map(x=>x.textContent.trim());return b.length>=4&&b.at(-1).startsWith('Band')&&!b.some(t=>/^(Ik|Grepen|Setlijsten)/.test(t))"),'Meer holds Terugluisteren, Scene and Band (U85): Band last, no Ik, Grepen or Setlijsten');
+  check(await a.ev("return document.querySelectorAll('.ctx button').length>=6&&document.querySelector('.ctx button:last-of-type')?.textContent.trim().endsWith('Ik')"),'all secondary routes available under Meer, Ik last');
 
   await a.size(320,640);
   await a.go('/band/leden');
   check(await a.until(`const n=document.querySelector('.members .mname b');
     return n && n.offsetHeight<=parseFloat(getComputedStyle(n).fontSize)*2 && n.offsetWidth>=30`),'phone: member name stays on one line beside role controls');
   await a.go('/ik/account');
-  check(await a.until(`return document.querySelector('#ikTabs a.on')?.dataset.tab==='instellingen'&&!document.getElementById('ikTabs').offsetWidth&&document.getElementById('ikSet')?.dataset.at==='account'&&document.querySelector('.sgroup.sgat .sgback')?.offsetWidth>0&&document.scrollingElement.scrollWidth<=innerWidth+1`),'phone: no personal tab strip (U92); /ik/account opens the Account group with its own back');
+  check(await a.until(`const tabs=document.querySelector('#ikTabs'),on=tabs.querySelector('a.on'),r=on?.getBoundingClientRect();
+    return on?.dataset.tab==='instellingen'&&r.left>=0&&r.right<=innerWidth&&(tabs.scrollWidth<=tabs.clientWidth+1||tabs.matches('.fade-l,.fade-r'))`),'phone: the personal tabs scroll (with a fade), Instellingen (with Account) in view');
   await a.go(song);
   // The third row, when there is one, is the band song's status with the play link beside it (U52), nothing below.
   check(await a.until(`const b=document.querySelector('#sRecBtn'), title=document.querySelector('#sTitle'), bar=document.querySelector('.sbar'), st=document.querySelector('#sState');

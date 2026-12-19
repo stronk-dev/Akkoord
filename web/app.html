@@ -75,8 +75,7 @@ akkoord-mascot{display:inline-block;width:64px}
 .emptyl{display:grid;justify-items:center;gap:6px;padding:24px 8px;text-align:center;color:var(--mut);font-size:14px}
 .emptyl akkoord-mascot,.empty akkoord-mascot{width:76px}
 .smp{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;border-radius:20px;padding:0 7px;background:color-mix(in srgb,var(--sup) 18%,var(--card));color:var(--ink);vertical-align:middle;white-space:nowrap;line-height:1.6}
-.emptyl .row{justify-content:center;gap:6px}
-.emptyl :is([data-smp],[data-empty]){margin-top:6px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-weight:600}
+.emptyl [data-smp]{margin-top:6px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-weight:600}
 #sLinks a.kar,#dkSrc a.kar{display:inline-flex;align-items:center;gap:4px;min-height:26px}#dkSrc a.kar{color:var(--acc);text-decoration:none;font-weight:600;font-size:13px;padding:0 6px}
 .smp-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 6px;margin:0;border-top:1px solid var(--line)}.smp-row .smp{margin:0}
 .empty p{margin:6px 0 0}
@@ -595,24 +594,7 @@ textarea#src[readonly]{caret-color:transparent}
 .edtools #edFollow[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .edtools #edFill[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 #edFill .fbadge{min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#d9a400;color:#1a1300;font-size:11px;font-weight:700;line-height:17px;text-align:center}#edFill .fbadge[hidden]{display:none}
-#textPane.filling .edwrap,#textPane.filling #edWarn,#textPane.filling #edTools>:not(#edFill,#toolPal,#toolUnfold){display:none}
-.toolpal{display:inline-flex;align-items:center;gap:2px;padding-left:6px;margin-left:2px;border-left:1px solid var(--line)}
-.toolpal .tph{display:inline-flex;align-items:center;gap:4px;color:var(--mut);font-size:12px;padding:0 4px}.toolpal .tph .ic{width:16px;height:16px;color:#a67d00}.toolpal .tpn{display:none}
-.toolpal button{min-width:34px;justify-content:center}.toolpal .tpl,.toolopt .tpl{display:none}
-.toolpal button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.toolopt{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid var(--line);background:color-mix(in srgb,#d9a400 9%,var(--bg));font-size:13px}.toolopt[hidden]{display:none}
-.toolopt .toh{display:inline-flex;gap:5px;align-items:center}.toolopt .toh .ic{width:16px;height:16px;color:#a67d00}.toolopt .sp{flex:1}.toolopt .tohint{color:var(--mut)}
-.toolopt button{min-height:32px;display:inline-flex;align-items:center;gap:4px}.toolopt .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.toolopt .tps b{min-width:2.6em;text-align:center;display:inline-block}.toolopt .tomsg{flex-basis:100%;margin:0;color:light-dark(#7a5a00,#f0c64a)}.toolopt .tomsg:empty{display:none}
-textarea#src.tooling{cursor:crosshair;caret-color:transparent}
-#vSongs.tooling #pages .ak-b>div,#vSongs.tooling .fillpane [data-row]:not(.fch){cursor:crosshair}
-#vSongs.tooling #pages .ak-b>div:hover,#vSongs.tooling .fillpane pre[data-row]:hover{background:color-mix(in srgb,#d9a400 16%,transparent);border-radius:3px}
-.tooldock{order:10;border-top:1px solid var(--line);background:var(--bg)}.tooldock .toolopt{border-bottom:1px solid var(--line)}
-.tooldock .toolpal{display:flex;border-left:0;margin:0;padding:4px 6px;gap:4px}.tooldock .toolpal button{flex:1;min-height:44px}.tooldock .toolpal button .ic{width:20px;height:20px}
-#toolUnfold{display:none}#toolUnfold[aria-expanded=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-@media (max-width:700px) and (max-height:640px){#toolUnfold{display:inline-flex}.tooldock:not(.open){display:none}}
-.fillpane .fch.ftool{box-shadow:inset 3px 0 0 var(--sup,#7a5cff)}.fillpane .ftl{display:inline-flex;gap:3px;align-items:center;font-size:11.5px;font-weight:700;color:var(--sup,#7a5cff)}.fillpane .ftl .ic{width:13px;height:13px}
-.fillpane .fgone{margin:2px 0 0;display:flex;gap:4px;align-items:center;color:var(--mut)}.fillpane .fgone .ic{width:14px;height:14px}
+#textPane.filling .edwrap,#textPane.filling #edWarn,#textPane.filling #edTools>:not(#edFill){display:none}
 .fillpane{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;font-size:13.5px}
 .fillpane .fhd{position:sticky;top:0;z-index:2;background:var(--bg);padding:8px 12px 6px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
 .fillpane .fttl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.fillpane .fttl .ic{width:18px;height:18px;color:#a67d00}.fillpane .fttl .sp,.fillpane .fnav .sp,.fillpane .fbar .sp{flex:1}
@@ -781,7 +763,7 @@ textarea#src:focus-visible{outline:none}
 /* ---- planner ---- */
 #vPlan{overflow:auto;width:100%}
 .plwrap{padding:14px 18px 40px;max-width:1200px;width:100%;margin-inline:auto;box-sizing:border-box}
-.plhead{display:grid;gap:8px;margin-bottom:10px}.plhead .agseg{margin:0}
+.plhead{display:grid;gap:8px;margin-bottom:10px}
 .plnav h2{text-transform:capitalize;margin-right:8px}
 .plnav button{display:inline-flex;align-items:center;gap:4px}
 .plroles{display:grid;gap:6px}.plroles .row{gap:6px}.plk{width:86px;flex:none;cursor:help}
@@ -954,8 +936,8 @@ textarea#src:focus-visible{outline:none}
 #gName{font-family:Archivo,sans-serif;font-weight:700;font-size:18px;width:min(300px,100%)}
 
 /* ---- band ---- */
-[data-nav="band"],[data-nav="planner"],[data-nav="opnames"],[data-nav="overleg"],[data-nav="agenda"]{position:relative}
-#requestBadge,#planBadge,#recBadge,#gigBadge{position:absolute;text-align:center;top:3px;right:6px;border-radius:20px;min-width:20px;line-height:20px;background:var(--acc);color:white}
+[data-nav="band"],[data-nav="planner"],[data-nav="opnames"],[data-nav="overleg"]{position:relative}
+#requestBadge,#planBadge,#recBadge{position:absolute;text-align:center;top:3px;right:6px;border-radius:20px;min-width:20px;line-height:20px;background:var(--acc);color:white}
 #bBand,#ikAccount,#inbT{overflow-wrap:anywhere}
 #bBand p,#ikAccount p,#ikProfile p,#ikSettings p{margin:0}
 #codeForm input{flex:1;min-width:130px}
@@ -983,29 +965,6 @@ textarea#src:focus-visible{outline:none}
 .tabs.fade-l{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 32px),transparent)}
 .tabs.fade-l.fade-r{-webkit-mask-image:linear-gradient(to right,transparent,#000 32px,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to right,transparent,#000 32px,#000 calc(100% - 32px),transparent)}
 .tabs .tshort{display:none}
-/* Band and Ik on a phone (U92, seclist.ts): a section list instead of the tab strip, a back row on a section */
-.seclist,.secback{display:none}
-@media(max-width:700px){
-  #bTabs,#ikTabs{display:none}
-  .seclist:not([hidden]){display:block;border:1px solid var(--line);border-radius:14px;overflow:hidden}
-  .seclist ul{list-style:none;margin:0;padding:0}
-  .seclist li+li{border-top:1px solid var(--line)}
-  .secrow{display:grid;grid-template-columns:22px minmax(0,1fr) 18px;gap:12px;align-items:center;min-height:60px;padding:8px 14px;color:var(--ink);text-decoration:none}
-  .secrow:active{background:color-mix(in srgb,var(--ink) 6%,transparent)}
-  .secrow>.ic{width:20px;height:20px;color:var(--accent-text)}
-  .secrow>.ic:last-child{width:18px;height:18px;color:var(--mut)}
-  .sectx{display:grid;min-width:0}
-  .sectx b{font-weight:650;font-size:16px}
-  .sectx small{color:var(--mut);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .sectx small:empty{display:none}
-  .secback:not([hidden]){display:flex;align-items:center;gap:8px;min-width:0}
-  .secback a{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding-right:8px;font-weight:600;color:var(--accent-text);text-decoration:none;flex:none}
-  .secback a .ic{width:18px;height:18px}
-  .secback h2{margin:0;font-size:18px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  #bBand .bhead.bsub,#bConf .iksethead h2{display:none}
-  #vBand:has(#bConf:not([hidden]) .ikset:not(.filtering):not([data-at=""])) #bBack,#vIk:has(#ikSettings:not([hidden]) .ikset:not(.filtering):not([data-at=""])) #ikBack{display:none}
-  #bProf #bRelTile,#bProf #bPlanTile,#ikOverview #ovMoney,#ikOverview #ovCard,#ikOverview #ovAccount{display:none}
-}
 /* Band: sections that were tabs once (Kroniek on Profiel, Afspraken and Leerlijst on Leden) */
 .bsec{border-top:1px solid var(--line);padding-top:10px;margin-top:6px;scroll-margin-top:12px}
 .bsec>h3{display:flex;align-items:center;gap:6px;margin:0}.bsec>h3 .ic{width:18px;height:18px;color:var(--accent-text)}
@@ -1496,29 +1455,6 @@ dialog.pdfsplit:not([open]){display:none}
   #imLoop label,#imSource label{min-width:0;max-width:100%;overflow-wrap:anywhere}
   #imRaw,#imBody,#imLookup input{font-size:16px}
 }
-/* The song page on a phone (U86, UX "Object pages on a phone"): the object header (objectpage.ts)
-   holds back, the title with the status chip, the subtitle and facts as one line, and ⋯ (U77's grouped
-   song actions). Under it one row: your own key (−½ +½), Podium big, Meespelen with a recording, Overleg.
-   Everything else is in the ⋯ sheet; nothing scrolls sideways. */
-@media(max-width:700px){
-  #vSongs .song>.objhead{margin:0}
-  #vSongs .song:has(>.objhead) .sbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px}
-  #vSongs .song:has(>.objhead) :is(.song-tools,.song-job,.stitle){display:contents}
-  #vSongs .song:has(>.objhead) .sbar :is(#sBack,.strow,#sActions,#sState,.panes,#pEdit,.sbreak,#sFacts,#sRecBtn,#sFiles,#sPrint,#sRoles,#sMineParts,#sLearnOf,#sPractice,#sTrain,#sInfo,#sLinks,.sp){display:none}
-  #vSongs .song:has(>.objhead) .sbar .ssub{display:none}
-  #vSongs .song:has(>.objhead) .sbar .ssub:has(.warn),#vSongs[data-edit="1"] .song:has(>.objhead) .sbar .ssub{display:block;order:9;flex:1 1 100%;margin:0}
-  #vSongs .song:has(>.objhead) .sbar #sTranspose{display:flex;order:1;flex:none;gap:4px;min-width:0}
-  #vSongs .song:has(>.objhead) .sbar #sTranspose button{width:44px;min-height:44px;flex:none}
-  #vSongs .song:has(>.objhead) .sbar #sStage{order:2;flex:1 1 72px;min-width:0;min-height:44px;font-size:16px;font-weight:700}
-  #vSongs .song:has(>.objhead) .sbar:has(#sRecBtn[data-audio=true]) #sLinks{display:flex;order:3;flex:1 1 72px;min-width:0;margin:0}
-  #vSongs .song:has(>.objhead) .sbar #sLinks>:not([data-play]){display:none}
-  #vSongs .song:has(>.objhead) .sbar #sLinks [data-play]{min-height:44px;width:100%;min-width:0;margin:0;justify-content:center;white-space:nowrap;overflow:hidden}
-  #vSongs .song:has(>.objhead) .sbar #sTalk:not([hidden]){order:4;min-width:44px;min-height:44px}
-  #vSongs .song:has(>.objhead) .sbar :is(#sMine,#sApply):not([hidden]){order:5}
-  /* The sheet's own options row comes back only while Bladopties (from ⋯) is open. */
-  #vSongs .song:has(>.objhead) .prev .pinfo:not(:has(#pOptions[aria-expanded=true])){display:none}
-  .objchip.stat .ic:first-child{color:var(--sti)}
-}
 @media(max-width:360px){
   #sState .k,#edFollow .ic,#edAlign .ic{display:none}
   .edtools button{padding-inline:7px}
@@ -1606,7 +1542,7 @@ dialog.pdfsplit:not([open]){display:none}
   .lres{width:calc(var(--safe-w,100vw) - 30px);max-height:40dvh}
   .lres button{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;white-space:normal;overflow-wrap:anywhere;min-height:42px;padding-block:6px}
   nav.rail a,#railMore{font-size:clamp(10px,2.95vw,12px);padding:5px 0;min-height:50px}
-  nav.rail a:is([data-nav=sessies],[data-nav=oefenen],[data-nav=overleg],[data-nav=scene],[data-nav=band],[data-nav=ik]){display:none}
+  nav.rail a:is([data-nav=sessies],[data-nav=oefenen],[data-nav=overleg],[data-nav=scene],[data-nav=grepen],[data-nav=band],[data-nav=ik]){display:none}
   nav.rail a[data-nav=ik]{margin-top:0}nav.rail a[data-nav=ik]::before{display:none}
   #railMore{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;flex:1;background:none;color:var(--mut);border:0;font-weight:600;position:relative}
   #railMore svg{width:24px;height:24px}
@@ -1621,7 +1557,7 @@ dialog.pdfsplit:not([open]){display:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 /* ---- tiers (docs/UX.md §Tiers): aanhang gets a slim rail, someone waiting only Ik ---- */
 nav.rail a[data-nav=agenda]{display:none}
-body[data-tier=aanhang] nav.rail a:is([data-nav=liedjes],[data-nav=setlijsten],[data-nav=planner],[data-nav=oefenen],[data-nav=band]){display:none}
+body[data-tier=aanhang] nav.rail a:is([data-nav=liedjes],[data-nav=setlijsten],[data-nav=planner],[data-nav=oefenen],[data-nav=grepen],[data-nav=band]){display:none}
 body[data-tier=aanhang] nav.rail a:is([data-nav=overleg],[data-nav=scene],[data-nav=opnames],[data-nav=agenda],[data-nav=ik]){display:flex}
 body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) nav.rail a{display:none}
 body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) nav.rail a[data-nav=ik]{display:flex}
@@ -1629,35 +1565,15 @@ body[data-tier=oud-lid] nav.rail a:is([data-nav=overleg],[data-nav=scene]){displ
 body[data-tier=geen] nav.rail a[data-nav=overleg]{display:flex}
 body:is([data-tier=aanhang],[data-tier=oud-lid],[data-tier=geen]) nav.rail a[data-nav=vandaag]{display:flex}
 body:is([data-tier=wacht],[data-tier=oud-lid],[data-tier=geen]) #railMore{display:none!important}
-/* The bottom bar on a phone (U85, UX §3), arranged around the band's loop.
-   lid and invaller: Vandaag, Liedjes, Oefenen, Agenda (Planner and Setlijsten), Overleg, then Meer
-   (Opnames, Sessies, Scene, Band). aanhang: Vandaag, Agenda, Opnames, Overleg, Scene, without Meer.
-   Ik is the avatar; Grepen is reached from the song and Oefenen. The desktop rail keeps every tab. */
+/* The bottom bar on a phone (U50, UX §4ae): four tabs per tier by daily use, then Meer.
+   lid: Vandaag, Liedjes, Planner, Overleg. invaller: Vandaag, Liedjes, Oefenen, Planner.
+   aanhang: Vandaag, Overleg, Agenda, Opnames. The desktop rail keeps every tab. */
 @media(max-width:700px){
-  body:is([data-tier=lid],[data-tier=invaller],[data-tier=aanhang]) nav.rail a:is([data-nav=setlijsten],[data-nav=planner],[data-nav=oefenen],[data-nav=sessies],[data-nav=opnames],[data-nav=overleg],[data-nav=scene],[data-nav=bemiddeling],[data-nav=band],[data-nav=ik]){display:none}
-  body:is([data-tier=lid],[data-tier=invaller]) nav.rail a:is([data-nav=oefenen],[data-nav=agenda],[data-nav=overleg]){display:flex}
-  body:is([data-tier=lid],[data-tier=invaller]) nav.rail [data-nav=overleg]{order:1}body:is([data-tier=lid],[data-tier=invaller]) #railMore{order:2}
-  body[data-tier=aanhang] nav.rail a:is([data-nav=agenda],[data-nav=opnames],[data-nav=overleg],[data-nav=scene]){display:flex}
-  body[data-tier=aanhang] nav.rail [data-nav=agenda]{order:1}body[data-tier=aanhang] nav.rail [data-nav=opnames]{order:2}body[data-tier=aanhang] nav.rail [data-nav=overleg]{order:3}body[data-tier=aanhang] nav.rail [data-nav=scene]{order:4}
-  body[data-tier=aanhang] #railMore{display:none}
+  body:is([data-tier=lid],[data-tier=invaller],[data-tier=aanhang]) nav.rail a:is([data-nav=setlijsten],[data-nav=grepen],[data-nav=oefenen],[data-nav=sessies],[data-nav=opnames],[data-nav=overleg],[data-nav=scene],[data-nav=bemiddeling],[data-nav=band],[data-nav=ik]){display:none}
+  body[data-tier=lid] nav.rail a[data-nav=overleg],body[data-tier=invaller] nav.rail a[data-nav=oefenen],body[data-tier=aanhang] nav.rail a:is([data-nav=overleg],[data-nav=opnames]){display:flex}
+  body[data-tier=aanhang] nav.rail [data-nav=overleg]{order:1}body[data-tier=aanhang] nav.rail [data-nav=agenda]{order:2}body[data-tier=aanhang] nav.rail [data-nav=opnames]{order:3}body[data-tier=aanhang] #railMore{order:4}
   nav.rail a[data-nav=oefenen]{position:relative}
 }
-/* Agenda (U85): Komend, Maand and Setlijsten as one place; the strip shows on a phone, and on /agenda. */
-.agseg{display:none;gap:2px;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--bg);margin:0 0 10px}
-.agseg a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:9px;color:var(--mut);text-decoration:none;font-weight:600;font-size:14px}
-.agseg a[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
-body:is([data-tier=lid],[data-tier=invaller]) #vAgenda .agseg{display:flex}
-@media(max-width:700px){body:is([data-tier=lid],[data-tier=invaller]) .agseg{display:flex}#vSets .slist .agseg{margin:0}}
-#vAgenda h2{margin:4px 0 6px}
-#agAsks{display:flex;align-items:center;gap:6px;margin:0 0 10px}
-.agrow{display:grid;gap:8px}
-.agrow .agwhen{color:inherit;text-decoration:none;display:grid;gap:2px}
-.agrow .agset{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:10px;background:var(--bg);color:inherit;text-decoration:none;font-weight:600;justify-self:start;max-width:100%}
-.agrow .agset span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.agrow .agset svg{width:18px;height:18px;flex:none}
-.agask{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.agask b{margin-right:auto}
-.agask button{min-height:44px;padding:0 12px}
 #learnBadge{display:none}
 @media(max-width:700px){body[data-tier=invaller] #learnBadge:not([hidden]){display:block;position:absolute;text-align:center;top:3px;right:6px;border-radius:20px;min-width:20px;line-height:20px;background:var(--acc);color:white}}
 body[data-tier]:not([data-tier=lid]) .lidonly{display:none!important}
@@ -1886,6 +1802,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
   <a href="/vandaag" data-nav="vandaag" data-i18n="rail.vandaag"><span data-ic="star"></span>Vandaag</a>
   <a href="/liedjes" data-nav="liedjes" data-i18n="rail.liedjes"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Liedjes</a>
   <a href="/setlijsten" data-nav="setlijsten" data-i18n="rail.setlijsten"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg>Setlijsten</a>
+  <a href="/grepen" data-nav="grepen" data-i18n="rail.grepen"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M5 8h14M9.7 3v18M14.3 3v18M5 13h14"/><circle cx="12" cy="10.5" r="1.4" fill="currentColor"/></svg>Grepen</a>
   <a href="/oefenen" data-nav="oefenen" data-i18n="rail.oefenen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>Oefenen<span id="learnBadge" hidden></span></a>
   <a href="/planner" data-nav="planner" data-i18n="rail.planner"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 15l2 2 4-4"/></svg>Planner<span id="planBadge" hidden></span></a>
   <a href="/sessies" data-nav="sessies" data-i18n="rail.sessies"><svg viewBox="0 0 24 24"><path d="M3 5h18v16H3zM7 3v4M17 3v4M3 10h18M10 13l4 2.5-4 2.5z"/></svg>Sessies</a>
@@ -2059,7 +1976,6 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
     <div id="ovBody" class="ovbody"></div>
   </div></div>
   <div class="view" id="vIk"><div class="pagewrap">
-    <nav class="secback" id="ikBack" aria-label="Ik" data-i18n-label="rail.ik" hidden><a href="/ik" data-secback data-i18n="rail.ik"><span data-ic="left"></span> Ik</a></nav>
     <nav class="tabs" id="ikTabs" aria-label="Ik" data-i18n-label="rail.ik">
       <a href="/ik" data-tab="overzicht" data-i18n="ik.tabOverzicht"><span data-ic="user"></span> Overzicht</a>
       <a href="/ik/agenda" data-tab="agenda" data-i18n="rail.agenda"><span data-ic="calendar"></span> Agenda</a>

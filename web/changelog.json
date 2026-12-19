@@ -1,98 +1,11 @@
 [
   {
-    "id": "2026-12-19-liedje-telefoon",
-    "date": "2026-12-19",
-    "title": "Een liedje op je telefoon: meer blad, Podium groot",
-    "items": [
-      "Op je telefoon begint een liedje met terug, de titel en de status ernaast. Tik op de status om hem te veranderen. Toonsoort, tempo en duur staan op één rustige regel eronder.",
-      "Daaronder alleen −½, +½, een grote Podium-knop en Meespelen. Zo begint het blad veel hoger op je scherm.",
-      "Alles wat je verder met het liedje doet, staat onder ⋯, gegroepeerd zoals de band werkt: Spelen, Voorbereiden, Oefenen."
-    ]
-  },
-  {
-    "id": "2026-12-19-sectiepaneel",
-    "date": "2026-12-19",
-    "title": "Een sectiekop opent het sectiepaneel",
-    "items": [
-      "Tik op een sectiekop, op het blad of in Bewerken: een paneel met de naam van de sectie en vier tegels, Kanttekening, Werklijst, Oefenen en Grepen. Het staat naast de sectie, nooit eroverheen.",
-      "In hetzelfde paneel geef je de sectie een andere naam of een opmerking achter de kop, laat je haar nog een keer spelen of zet je haar een plek omhoog of omlaag.",
-      "Rechtsklikken of lang drukken geeft nog steeds het volledige menu."
-    ]
-  },
-  {
-    "id": "2026-12-19-grepen-via-oefenen",
-    "date": "2026-12-19",
-    "title": "Grepen via Oefenen",
-    "items": [
-      "Grepen staat niet meer in de balk links. Je vindt het bij Oefenen, naast Stemmen, en natuurlijk bij elk liedje."
-    ]
-  },
-  {
-    "id": "2026-12-19-band-ik-lijst",
-    "date": "2026-12-19",
-    "title": "Band en Ik op je telefoon: een lijst in plaats van tabbladen",
-    "items": [
-      "Op je telefoon openen Band en Ik met een lijst van onderdelen, met per onderdeel één regel: hoeveel leden er zijn en wie wacht, wat er in de pot zit, je volgende afspraak of je saldo.",
-      "Tik op een regel om dat onderdeel te openen, en op ‹ Band of ‹ Ik om terug te gaan. Niets meer dat opzij schuift of buiten beeld valt.",
-      "Op een groter scherm blijven de tabbladen zoals ze waren."
-    ]
-  },
-  {
     "id": "2026-12-19-sessie-telefoon",
     "date": "2026-12-19",
     "title": "Sessies en takes op je telefoon: eerst luisteren",
     "items": [
       "Op een sessie of een take begint je telefoon met de speler: de golfvorm, afspelen, waar je bent en de hoofdstukken. Bovenaan staan alleen nog terug, de naam en ⋯ voor de rest.",
       "Bij een take van een liedje zet Op mijn werklijst dat liedje meteen op je werklijst in Oefenen."
-    ]
-  },
-  {
-    "id": "2026-12-19-gereedschap",
-    "date": "2026-12-19",
-    "title": "Gereedschap: één plek verbeteren",
-    "items": [
-      "Naast Aanvullen in Bewerken staat nu Gereedschap: Maatstrepen hier, Wissen, Transponeren hier en Uitlijnen. Op je telefoon staan ze onderaan, binnen bereik van je duim.",
-      "Kies een gereedschap en tik een regel of sectiekop. Je ziet eerst wat er verandert; Overnemen bewaart het, met Ongedaan maken. De tekst zelf wist Akkoord nooit.",
-      "Het gereedschap blijft aan tot je Klaar tikt of Esc drukt, zodat je meteen de volgende plek kunt doen. Met een open voorstel voegt het zich bij dat voorstel."
-    ]
-  },
-  {
-    "id": "2026-12-19-leden-kaart",
-    "date": "2026-12-19",
-    "title": "Leden: rustiger rijen, alles in de kaart",
-    "items": [
-      "Onder Band → Leden staat per persoon alleen nog gezicht, naam, rollen, soort lid en of iemand online is.",
-      "Tik op iemand voor de kaart met alles wat je met die persoon kunt doen: soort lid wijzigen, einddatum als invaller, vertrek, leerlijst of uit de band halen. Ingedrukt houden of rechts klikken werkt ook."
-    ]
-  },
-  {
-    "id": "2026-12-19-vandaag-rustiger",
-    "date": "2026-12-19",
-    "title": "Vandaag zonder dubbelingen, lege pagina’s met een eerste stap",
-    "items": [
-      "Vandaag noemt elke afspraak één keer: de dagenbalk toont de komende week, Straks wat er nu aankomt. Wacht een voorstel nog op jouw antwoord, dan staat er “voorstel · jij nog niet”.",
-      "Snel toont alleen wat de balk onderin niet al heeft, zoals Opnemen.",
-      "Een lege lijst met liedjes, opnames of setlijsten zegt wat je als eerste doet, zonder zoekveld en filters boven niets. Hernoemen en Archiveren van een kanaal staan nu onder ⋯."
-    ]
-  },
-  {
-    "id": "2026-12-19-planner-eerste-keer",
-    "date": "2026-12-19",
-    "title": "Een rustiger Planner",
-    "items": [
-      "De eerste keer dat je de Planner opent, staat er geen lijst met wijzigingen meer. Die lijst begint bij je volgende bezoek.",
-      "Bovenaan staan alleen de maand en de pijltjes; Rollen en rooster is ingeklapt. Statistiek vind je onder Band, je agenda-link onder Ik → Agenda.",
-      "Op een telefoon zegt de Planner wat je vinger doet: tik nog eens om je antwoord verder te wisselen."
-    ]
-  },
-  {
-    "id": "2026-12-19-telefoonbalk",
-    "date": "2026-12-19",
-    "title": "De balk op je telefoon volgt het liedje",
-    "items": [
-      "Onderaan staan nu Vandaag, Liedjes, Oefenen, Agenda en Overleg. Agenda opent met wat er komt: elke repetitie en elk optreden met de set erbij, en Kom je? beantwoord je meteen. Maand en Setlijsten zitten er bovenin.",
-      "Onder Meer staan alleen nog Terugluisteren (Opnames en Sessies), Scene en Band. Ik open je via je foto bovenin, Grepen via Oefenen.",
-      "Het getal bij Agenda en Planner telt alleen wat nog op jouw antwoord wacht, niet meer wat anderen veranderden."
     ]
   },
   {

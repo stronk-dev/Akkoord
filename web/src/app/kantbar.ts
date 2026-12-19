@@ -1,4 +1,4 @@
-// Kanttekeningen on the sheet (DESIGN §4, UX §4ai): pick the lines, type the
+// Kanttekeningen on the sheet (DESIGN §4, UX §4aj): pick the lines, type the
 // note, and a brace in the margin spans them. The text is the source of truth:
 // every change is one edit of the song text (kant.ts), undoable like any
 // sheet edit, saved as a revision.
