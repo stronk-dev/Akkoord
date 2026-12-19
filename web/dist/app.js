@@ -5932,7 +5932,7 @@ input.ivtg:disabled{opacity:.45;cursor:not-allowed}
    behind its ⋯ as one grouped bottom sheet. From 701 px nothing changes. */
 .plkom{display:none}
 @media (max-width:700px){
-  #inspB .plkom{display:grid;gap:8px;position:sticky;top:0;z-index:3;margin:-12px -16px 12px;padding:10px 16px 12px;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 6px 12px -10px #0005}
+  #inspB .plkom{display:grid;gap:8px;position:sticky;top:-12px;z-index:3;margin:-12px -16px 12px;padding:10px 16px 12px;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 6px 12px -10px #0005}
   .plkh{display:flex;align-items:center;gap:8px;min-width:0}
   .plkh .plkt{flex:1;min-width:0;display:grid}
   .plkh .plkt>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
