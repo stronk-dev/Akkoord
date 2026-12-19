@@ -75,6 +75,7 @@ var bandChildren = map[string]bandKey{
 	"recording_review_seen": {"recording_id", "recordings", "id"},
 	"recording_revisions":   {"recording_id", "recordings", "id"},
 	"recording_seen":        {"recording_id", "recordings", "id"},
+	"setlist_seen":          {"setlist_id", "setlists", "id"},
 	"revisions":             {"song_id", "songs", "id"},
 	"song_views":            {"song_id", "songs", "id"},
 }
