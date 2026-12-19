@@ -79,3 +79,15 @@ test('a list is given the rows it fills, and the spare rows under the master go 
   assert.deepEqual(minDesk(ws[2]), [4, 3]);
   assert.deepEqual(describe(layout(ws, 'desk')), ['straks c1+6 r1+3 l', 'decide c7+6 r1+4 xl', 'quick c1+6 r4+1 strip', 'account c1+12 r5+3 xl']);
 });
+
+test('a master with an estimated height keeps only the rows it fills', () => {
+  const ws: TileIn[] = [
+    { id: 'straks', u: 2, b: 2, d: 2, px: 150 },
+    { id: 'mediation', u: 3, b: 2, d: 99, fill: 'rows' },
+    { id: 'account', u: 3, b: 6, d: 99, fill: 'rows', n: { rows: 2 } },
+    { id: 'quick', u: 4, b: 8, d: 99, fill: 'buttons', quick: true },
+  ];
+  const l = layout(ws, 'desk');
+  assert.equal(l.find(p => p.id === 'straks')!.rs, 2);
+  assert.equal(l.find(p => p.id === 'quick')!.r, 3);
+});

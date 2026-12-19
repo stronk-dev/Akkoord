@@ -23,6 +23,8 @@ export interface TileIn {
   quick?: boolean;
   /** For a list: its rows and group headings, so the tile is given the rows it fills. */
   n?: { rows: number; groups?: number };
+  /** Else an estimate of its content height at 1440, in px, so it is not given rows it cannot fill. */
+  px?: number;
 }
 export type Size = 'xl' | 'l' | 'm' | 's' | 'strip';
 export interface Place { id: string; c: number; cs: number; r: number; rs: number; size: Size }
@@ -42,12 +44,14 @@ export function minDesk(w: TileIn): [number, number] {
   if (w.fill === 'checks') return [4, 3];
   // A list: about 50 px of title, 75 per row and 35 per group heading, in rows of 84 + 12 gap.
   if (w.fill === 'rows' && w.n) return [4, clamp(Math.ceil((62 + 75 * w.n.rows + (w.n.groups ?? 0) * 35) / 96), 2, 5)];
+  if (w.px) return [w.fill === 'checks' || w.fill === 'faces' || w.fill === 'quote' || w.fill === 'buttons' ? 4 : 3, clamp(Math.ceil((w.px + 10) / 96), 1, 5)];
   if (w.fill === 'faces' || w.fill === 'quote' || w.fill === 'rows' || w.fill === 'buttons') return [4, 2];
   return [3, 1];
 }
 /** Minimum rows of 64 px at 390. */
 export function minPhone(w: TileIn): number {
   if (w.fill === 'checks') return 4;
+  if (w.px) return [w.fill === 'checks' || w.fill === 'faces' || w.fill === 'quote' || w.fill === 'buttons' ? 4 : 3, clamp(Math.ceil((w.px + 10) / 96), 1, 5)];
   if (w.fill === 'faces' && w.bar) return 3;
   return 2;
 }
@@ -79,38 +83,55 @@ function desk(all: TileIn[]): Raw[] {
   if (o.length) {
     // Master and stack: up to three widgets beside the master; the hero block is
     // 4 rows when the master is Nu, else 3, grown to fit the stack (at most 5).
-    const base = o[0].u === 1 ? 4 : 3;
-    let k = Math.min(3, o.length - 1), H = base;
-    for (; k > 0; k--) {
-      const need = o.slice(1, 1 + k).reduce((s, w) => s + minDesk(w)[1], 0);
-      if (need <= 5) { H = Math.max(base, need, minDesk(o[0])[1]); break }
-    }
-    const hero = o.slice(0, 1 + k), m = hero[0];
-    const sumW = hero.reduce((s, w) => s + weight(w), 0);
-    const mcols = k ? clamp(Math.round(12 * weight(m) / sumW), 5, 8) : 12;
-    // The master never grows past what it holds; spare rows under it go to the
-    // next widget (one dwindle step), so a short master leaves no dead block.
+    // The master never grows past what it holds: the spare rows under it go to
+    // the next widgets that fit (dwindle), then to Snel. Of the stack sizes
+    // that fit, the one leaving the fewest empty rows wins; ties to the larger.
+    const base = o[0].u === 1 ? 4 : 3, m = o[0];
     const maxRows = m.fill === 'checks' ? 5 : m.fill === 'faces' && m.bar ? 4 : 3;
-    const mrows = k ? Math.min(H, Math.max(maxRows, minDesk(m)[1])) : Math.max(3, minDesk(m)[1]);
-    let rest = o.slice(1 + k);
-    // The spare rows go to the first widget that fits in them, else to Snel;
-    // with neither, the master keeps them (no hole).
-    const spare = H - mrows;
-    let under: TileIn | undefined;
-    if (k && spare >= 1) {
-      under = rest.find(w => minDesk(w)[1] <= spare) ?? quick[0];
-      if (under) { rest = rest.filter(w => w !== under); if (under.quick) quick.splice(0, 1) }
+    const plan = (k: number) => {
+      const need = o.slice(1, 1 + k).reduce((s, w) => s + minDesk(w)[1], 0);
+      if (k && need > 5) return null;
+      const H = k ? Math.max(base, need, minDesk(m)[1]) : base;
+      const hero = o.slice(0, 1 + k), sumW = hero.reduce((s, w) => s + weight(w), 0);
+      const mcols = k ? clamp(Math.round(12 * weight(m) / sumW), 5, 8) : 12;
+      const mrows = k ? Math.min(H, m.px ? minDesk(m)[1] : Math.max(maxRows, minDesk(m)[1])) : Math.max(3, minDesk(m)[1]);
+      let left = k ? H - mrows : 0, pool = o.slice(1 + k), q = quick.length > 0;
+      const under: { w: TileIn; rs: number }[] = [];
+      while (left > 0) {
+        const w = pool.find(x => minDesk(x)[1] <= left);
+        if (w) { const rs = minDesk(w)[1]; under.push({ w, rs }); left -= rs; pool = pool.filter(x => x !== w); continue }
+        if (q) { const rs = Math.min(left, mcols >= 7 ? 1 : 2); under.push({ w: quick[0], rs }); left -= rs; q = false; continue }
+        break;
+      }
+      // Leftover rows: to the last widget under the master, unless that is
+      // Snel; else the master keeps them (no hole).
+      const last = under[under.length - 1];
+      let mr = mrows;
+      if (left && last && !last.w.quick) last.rs += left;
+      else if (left) mr += left;
+      const waste = (last && !last.w.quick ? 0 : mr - mrows) + (left && last && !last.w.quick ? left : 0);
+      return { k, H, hero, mcols, mr, under, rest: pool, waste };
+    };
+    let best: NonNullable<ReturnType<typeof plan>> | null = null;
+    for (let k = Math.min(3, o.length - 1); k >= 0; k--) {
+      const p = plan(k);
+      if (!p || (k === 0 && best)) continue;
+      if (!best || p.waste < best.waste) best = p;
     }
-    out.push({ id: m.id, c: 1, cs: mcols, r: 1, rs: k && !under ? H : mrows });
+    const { k, H, hero, mcols, mr, under } = best!;
+    let rest = best!.rest;
+    if (under.some(u => u.w.quick)) quick.splice(0, 1);
+    out.push({ id: m.id, c: 1, cs: mcols, r: 1, rs: mr });
     if (k) {
       const hs = share(H, hero.slice(1).map(weight), hero.slice(1).map(w => minDesk(w)[1]));
       let r = 1;
       hero.slice(1).forEach((w, i) => { out.push({ id: w.id, c: mcols + 1, cs: 12 - mcols, r, rs: hs[i] }); r += hs[i] });
     }
-    if (under) out.push({ id: under.id, c: 1, cs: mcols, r: mrows + 1, rs: spare });
+    let ur = mr + 1;
+    for (const u of under) { out.push({ id: u.w.id, c: 1, cs: mcols, r: ur, rs: u.rs }); ur += u.rs }
     // Flow: rows of 12 columns in order; leftover columns go to the row's
     // heaviest tiles. A quiet tile alone in its row becomes a one-row strip.
-    r0 = 1 + (k ? H : mrows);
+    r0 = 1 + (k ? H : mr);
     let row: { w: TileIn; cs: number }[] = [], used = 0;
     const want = (w: TileIn) => Math.max(minDesk(w)[0], w.u <= 3 ? 6 : 3);
     const flush = () => {
