@@ -32,6 +32,7 @@ import { row } from './settingsui.ts';
 import { mountConv, type Msg } from './conv.ts';
 import { PLEIN_KINDS, AUDIENCE, SLOW, slowLabel, byKind, hat } from './pleinregions.ts';
 import type { Region } from './regions.ts';
+import { verb } from './touch.ts';
 
 export interface Plein {
   id: number; conv: number; title: string; kind: string; region?: string; about?: string; audience: string; state: string; owner: string; owner_id: number;
@@ -105,7 +106,7 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
         <p class="small"><span class="plact">${p.joined && p.unread ? `${icon('chat')} Nieuw · ` : ''}${esc(activity(p.last_at, now))}${p.last_at ? ` <time>(${esc(ago(now - p.last_at))})</time>` : ''}</span></p>
         ${p.joined && p.last_body ? `<span class="small tklast">${esc(p.last_by || '?')}: ${esc(p.last_body)}</span>` : p.about ? `<span class="small tklast">${esc(p.about)}</span>` : ''}
         <span class="small">${p.owner ? `Van ${esc(p.owner)} · ` : ''}${p.orphan ? '<b>geen moderator</b>' : `moderatie: ${esc(mods(p) || 'nog niemand')}`}</span>${p.offer_mine ? ` <span class="small"><b>Aan jou overgedragen: neem je het aan?</b></span>` : ''}</div>
-      <span class="acts">${p.joined ? `<button class="sm on" data-pa="join" data-id="${p.id}" data-on="0" aria-pressed="true" data-tip="Je doet mee: een stip bij nieuwe berichten. Klik om te verlaten.">${icon('check')} Meegedaan</button>`
+      <span class="acts">${p.joined ? `<button class="sm on" data-pa="join" data-id="${p.id}" data-on="0" aria-pressed="true" data-tip="Je doet mee: een stip bij nieuwe berichten. ${verb('click')} om te verlaten.">${icon('check')} Meegedaan</button>`
         : `<button class="sm" data-pa="join" data-id="${p.id}" data-on="1" aria-pressed="false" data-tip="Meedoen: dit plein in je lijst, met een stip bij nieuwe berichten">${icon('plus')} Meedoen</button>`}</span></li>`;
   // Joined pleinen first, then the liveliest: within each kind.
   const order = (ps: Plein[]) => [...ps].sort((a, b) => Number(!!b.joined) - Number(!!a.joined) || (b.last_at ?? 0) - (a.last_at ?? 0));

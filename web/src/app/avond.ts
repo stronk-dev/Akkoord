@@ -15,6 +15,7 @@ import { $, api, esc, toast, mascot, copy } from './core.ts';
 import { icon } from './icons.ts';
 import { solve } from './pow.ts';
 import { cardHtml, CARD_CSS, KIND, eveningDay, type EveningCard } from './afspraken.ts';
+import { verb } from './touch.ts';
 
 const KEY = 'akkoord.avond';
 interface Form { bits: number; challenge: string; min_seconds: number; kinds: [string, string][]; present: [string, string][]; regions: { id: string; name: string }[] }
@@ -186,7 +187,7 @@ async function drawStatus(root: HTMLElement, code: string, again?: Status) {
   else if (s.state === 'afgewezen') body = `<p id="avState" class="avstate" data-state="afgewezen">Afgewezen</p>${s.note ? `<p>“${esc(s.note)}”</p>` : ''}`;
   else if (s.state === 'afgezegd') body = '<p id="avState" class="avstate" data-state="afgezegd">Afgezegd</p><p>De avond gaat niet door. Wat de afspraken zeggen over annuleren staat hieronder; afrekenen gaat buiten Akkoord.</p>';
   else body = `<p id="avState" class="avstate" data-state="${esc(s.state)}">${s.state === 'voorstel' ? 'Je voorstel' : s.state === 'rond' ? 'Rond: alle partijen bevestigd' : 'Afspraken'}</p>
-    ${s.state === 'voorstel' ? '<p>Dit is wat de bemiddelaar voorstelt. Klik een band aan voor haar openbare pagina.</p>' : ''}`;
+    ${s.state === 'voorstel' ? `<p>Dit is wat de bemiddelaar voorstelt. ${verb('click')} op een band voor haar openbare pagina.</p>` : ''}`;
   const card = c ? cardHtml(c, { mine: l => l.party === 'organisator', canConfirm: l => l.party === 'organisator' && s.answer === 'goed', links: true }) : '';
   const answer = c && !c.cancelled_at && s.state !== 'rond' ? `<div class="avrow" id="avAnswer">
       ${s.answer !== 'goed' ? `<button class="pri" data-a="goed">${icon('check')} Zo is het goed</button>` : ''}

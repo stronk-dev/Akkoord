@@ -32,6 +32,7 @@ import { waveGestures, waveHint } from './wavegesture.ts';
 import { transport } from './playercontrols.ts';
 import { PRESETS } from '../music/parts.ts';
 import { fullscreen, FULL_CSS, canMovePlayer } from './playerfull.ts';
+import { byPointer } from './touch.ts';
 
 const clock = P.clock;
 /** The keys, for the help in the panel (and docs/UX.md). */
@@ -134,7 +135,7 @@ type Panel = {
 function markup(p:Panel) {
   return `<div class="np-grab" aria-hidden="true"></div>
     <header class="np-h">
-      <button type="button" class="sm np-move" aria-label="Speler verplaatsen" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home" data-tip="Sleep of gebruik de pijltjestoetsen. Klik om van kant te wisselen. Home zet de speler terug.">${icon('move')}</button>
+      <button type="button" class="sm np-move" aria-label="Speler verplaatsen" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home" data-tip="${byPointer('Sleep of gebruik de pijltjestoetsen. Klik om van kant te wisselen. Home zet de speler terug.', 'Sleep om te verplaatsen. Tik om van kant te wisselen.')}">${icon('move')}</button>
       <div class="np-t">${p.context}<b class="np-title">${esc(p.title)}</b>${p.pills?`<span class="np-pills">${p.pills}</span>`:''}</div>
       <button class="sm" data-n="full" aria-keyshortcuts="F" aria-label="Vergroten" data-tip="Vergroten (F)">${icon('fullscreen')}<span>Vergroten</span></button>
       ${p.song?'':`<button class="sm np-q" data-n="keys" aria-label="Sneltoetsen" aria-expanded="${help}" data-tip="Sneltoetsen">?</button>`}

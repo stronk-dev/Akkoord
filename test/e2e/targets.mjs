@@ -1,0 +1,138 @@
+// Browser test of touch targets on a phone (U88, U78 M4, WCAG 2.5.5):
+//   - at 390×844 with touch emulation (pointer:coarse, hover:none), walk the
+//     main phone pages of the demo band as a lid: Vandaag, Liedjes, a song,
+//     Oefenen, Agenda, Overleg, Opnames, a take, Band and Ik;
+//   - every visible button, link, summary, select, tab and checkbox must own
+//     a 44×44 square that takes its taps: either its own box is that big, or
+//     a hit-area expansion (padding, ::before/::after, a wrapping label)
+//     makes it so. The page around each control is sampled every 2 px with
+//     elementFromPoint, so a neighbour that covers part of the square counts
+//     against it. Past the screen edge counts as the control's (the glass
+//     stops a finger too);
+//   - the hints a phone user reads say "tik" and "lang drukken", never
+//     "rechtsklik" (the empty werklijst says "tik op een sectiekop"; the
+//     song page and Oefenen carry no "rechtsklik" anywhere).
+//
+// Allowlist (documented, kept small):
+//   - inline text links inside prose (an inline <a> in a sentence), as
+//     WCAG 2.5.8 exempts them;
+//   - controls that are not in the page flow on a phone: the skip link and
+//     anything inside a closed or inert part;
+//   - ALLOW below: selectors with a reason each.
+// TARGETS_OUT=<dir> writes targets.json with every control measured.
+// usage: node test/e2e/targets.mjs <baseURL> <newDemoband> <bin> <db>
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { page, check, finish, sleep } from './cdp.mjs';
+import { seedDemo } from './demo-band.mjs';
+
+const [base, invite, bin, db] = process.argv.slice(2);
+const OUT = process.env.TARGETS_OUT || process.env.E2E_SHOTS;
+
+// Each entry: a selector and why it may stay under 44 px on a phone.
+const ALLOW = [
+  ['#bReady .brline a', 'Band → readiness names the songs still to practise inline in one line ("Nog oefenen: A, B"), like text links in a sentence'],
+];
+
+const MEASURE = `
+  const ALLOW = ${JSON.stringify(ALLOW.map(a => a[0]))};
+  const SEL = 'button,a[href],summary,select,[role=button],[role=tab],[role=menuitem],input[type=checkbox],input[type=radio]';
+  document.getElementById('tip')?.setAttribute('hidden','');
+  const label = el => (el.getAttribute('aria-label') || el.textContent || el.title || el.id || el.name || el.localName).replace(/\\s+/g,' ').trim().slice(0,40);
+  const path = el => { const p=[]; for(let e=el;e&&e!==document.body&&p.length<4;e=e.parentElement){ p.unshift(e.id?'#'+e.id:e.localName+(e.classList[0]?'.'+e.classList[0]:'')); if(e.id)break } return p.join('>') };
+  // An inline link inside a sentence: text of its own around it (WCAG 2.5.8 exempts it).
+  const prose = el => {
+    if (el.localName!=='a' || getComputedStyle(el).display!=='inline') return false;
+    return [...(el.parentElement?.childNodes ?? [])].some(n => n.nodeType === 3 && /\\p{L}{2}/u.test(n.textContent));
+  };
+  const shown = el => {
+    if (!el.getClientRects().length || el.disabled || el.closest('[inert],[hidden],[aria-hidden=true]')) return false;
+    const cs = getComputedStyle(el);
+    if (cs.visibility==='hidden' || cs.pointerEvents==='none' || +cs.opacity===0) return false;
+    if (el.matches('input') && cs.opacity < 0.05) return false;
+    return true;
+  };
+  const owns = (el, h) => {
+    if (!h) return false;
+    if (h===el || el.contains(h)) return true;
+    const l = h.closest('label'); if (l && (l.control===el || l.contains(el))) return true;
+    return false;
+  };
+  const rows = [];
+  for (const el of document.querySelectorAll(SEL)) {
+    if (!shown(el)) continue;
+    // A checkbox inside its label: the label is the target.
+    if (el.matches('input') && el.closest('label')?.matches(SEL)) continue;
+    const allowed = ALLOW.find(s => el.matches(s)) || (prose(el) ? 'prose link' : '');
+    el.scrollIntoView({ block: 'center', inline: 'nearest' });
+    const r = el.getBoundingClientRect();
+    if (r.right <= 0 || r.left >= innerWidth || r.bottom <= 0 || r.top >= innerHeight) continue; // off screen (skip link)
+    // Sample 44 px around the control every 2 px and look for a 44×44 square that is all its own
+    // (22 samples in a row: 42 px between the first and the last, so a 44 px area always holds them).
+    const S = 2, P = 44, K = 22, nx = Math.floor((r.width + 2*P) / S) + 1, ny = Math.floor((r.height + 2*P) / S) + 1;
+    let best = 0; const foreign = new Map();
+    if (r.width >= 43.5 && r.height >= 43.5) best = K;
+    else {
+      const dp = new Uint16Array(nx * ny);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        const x = r.left - P + i*S, y = r.top - P + j*S;
+        let o = true;
+        if (x >= 0 && y >= 0 && x < innerWidth && y < innerHeight) { // past the screen edge counts as the control's
+          const h = document.elementFromPoint(x, y);
+          o = owns(el, h);
+          if (!o) { const k = h ? path(h).split('>').slice(-2).join('>') : 'none'; foreign.set(k, (foreign.get(k) ?? 0) + 1) }
+        }
+        const v = o ? 1 + Math.min(j ? dp[(j-1)*nx+i] : 0, i ? dp[j*nx+i-1] : 0, i && j ? dp[(j-1)*nx+i-1] : 0) : 0;
+        dp[j*nx+i] = v; if (v > best) best = v;
+      }
+    }
+    const lost = [...foreign].sort((a, b) => b[1] - a[1]).slice(0, 3).map(f => f[0]);
+    rows.push({ label: label(el), path: path(el), w: Math.round(r.width), h: Math.round(r.height), side: Math.min(44, (best - 1) * S), lost, ok: best >= K, allowed });
+  }
+  return rows;
+`;
+
+async function run() {
+  const p = await page(base);
+  const { song } = await seedDemo(p, base, invite, bin, db);
+  const take = (await p.ev(`return (await (await fetch('/api/recordings')).json())`)).find(r => r.take && r.song === song)?.id;
+  check(take, 'setup: a published take of the song', take);
+  await p.size(390, 844);
+  await p.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'pointer', value: 'coarse' }, { name: 'hover', value: 'none' }, { name: 'any-pointer', value: 'coarse' }, { name: 'any-hover', value: 'none' }] });
+  const pages = [
+    ['Vandaag', '/', `return document.getElementById('vToday').classList.contains('active')&&!!document.querySelector('#vToday .tkop')`],
+    ['Liedjes', '/liedjes', `return document.getElementById('vSongs').classList.contains('active')&&!!document.querySelector('#vSongs .song, #vSongs [data-id]')`],
+    ['Liedje', `/liedjes/${song}`, `return document.getElementById('vSongs').classList.contains('active')&&!!document.getElementById('sTitle')?.textContent.trim()&&!!document.querySelector('#pages *')`],
+    ['Oefenen', '/oefenen', `return !!document.getElementById('prGrips')`],
+    ['Agenda', '/agenda', `return document.getElementById('vAgenda').classList.contains('active')&&!!document.querySelector('#agList')`],
+    ['Overleg', '/overleg', `return !!document.querySelector('#tConv li[data-c], #vTalk .tkside .tch')`],
+    ['Opnames', '/opnames', `return !!document.querySelector('#rList .rl-sh, #rList li')`],
+    ['Take', `/opnames/${take}`, `return document.getElementById('vRec')?.classList.contains('active')&&!!document.querySelector('#vRec button')`],
+    ['Band', '/band', `return document.getElementById('vBand')?.classList.contains('active')&&!!document.querySelector('#vBand button, #vBand a')`],
+    ['Ik', '/ik', `return document.getElementById('vIk').classList.contains('active')&&!!document.querySelector('#vIk button, #vIk a')`],
+  ];
+  const all = {};
+  for (const [name, path, ready] of pages) {
+    await p.go(path);
+    check(await p.until(ready, 9000), `${name}: the page opens at 390`, await p.ev(`return location.pathname`));
+    await sleep(500);
+    const rows = await p.ev(MEASURE);
+    all[name] = rows;
+    const bad = rows.filter(r => !r.ok && !r.allowed);
+    // One line per control that is too small, so a long list stays readable.
+    for (const r of bad) check(false, `${name}: ${r.path} “${r.label}” ${r.w}×${r.h}, at most ${r.side}×${r.side} its own (next to ${r.lost.join(', ')})`);
+    check(rows.length > 3 && bad.length === 0, `${name}: every control takes a 44×44 tap (${rows.length} measured, ${rows.filter(r => r.allowed).length} allowed, ${bad.length} too small)`);
+    if (name === 'Oefenen' || name === 'Liedje') {
+      const said = await p.ev(`return [...document.querySelectorAll('[data-tip]')].map(e=>e.dataset.tip).concat(document.querySelector('.view.active')?.innerText??'').join(' ')`);
+      check(!/rechtsklik/i.test(said), `${name}: no "rechtsklik" for a phone user`, said.match(/.{0,40}rechtsklik.{0,40}/i)?.[0]);
+    }
+  }
+  // The empty werklijst speaks touch (U78: "of rechtsklik op een sectie").
+  const work = (await p.ev(`return (await (await fetch('/api/practice')).json())`))?.work ?? [];
+  for (const w of work.filter(w => !w.done)) await p.ev(`await fetch('/api/practice/work/${w.id}',{method:'DELETE',headers:{'X-Akkoord':'1'}})`);
+  await p.go('/oefenen');
+  const empty = await p.until(`return document.querySelector('#vPrac .empty')?.textContent`, 6000);
+  check(empty && /tik op een sectiekop/i.test(empty) && !/rechtsklik/i.test(empty), 'Oefenen: the empty werklijst says "tik op een sectiekop" on touch (the header opens the section panel with Werklijst)', empty);
+  if (OUT) { mkdirSync(OUT, { recursive: true }); writeFileSync(`${OUT}/targets.json`, JSON.stringify(all, null, 1)) }
+}
+try { await run(); finish() } catch (e) { finish(e) }

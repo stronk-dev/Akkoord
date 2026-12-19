@@ -1875,6 +1875,53 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
 .plpermalink{color:inherit;text-decoration:none}
 .plpermalink:hover{text-decoration:underline}
 [data-revealed]:focus,.plev[tabindex]:focus{outline:2px solid var(--acc);outline-offset:-2px;scroll-margin:10px}
+/* ---- Touch targets on a phone (U88, WCAG 2.5.5; test/e2e/targets.mjs walks the main pages) ----
+   Every control takes a tap in a 44×44 square around its centre. The look stays: a transparent
+   ::after grows the hit area of a smaller control (the position rule has no weight, so a control
+   that is already positioned keeps its own). Rows and the top bar, where neighbours sit closer
+   than 44 px, grow the control itself. Controls with their own ::after use ::before. */
+@media (max-width:700px){
+  :where(#bandBtn,button.sm,a.btn,button.btn,a.tmore,a.tmain,a.tsub,button.tsub,.fchip,.seg>button,#sFilter button,summary,
+    #sBack,#sActions,#sDn,#sUp,#sRecBtn,#sState,#pStrip,#pPrev,#sStage,#sLinks button,#pInk,#pLay,#pOptions,#sAdd,#prFilter,
+    #rSpeed,#rlFiltBtn,#rNew,#pEdit,#sTalk,#ovWait>a,.bhtext a,.tribbon .rev:only-of-type){position:relative}
+  :is(#bandBtn,button.sm,a.btn,button.btn,a.tmore,a.tmain,a.tsub,button.tsub,.fchip,.seg>button,#sFilter button,summary,
+    #sBack,#sActions,#sDn,#sUp,#sRecBtn,#sState,#pStrip,#pPrev,#sStage,#sLinks button,#pInk,#pLay,#pOptions,#sAdd,#prFilter,
+    #rSpeed,#rlFiltBtn,#rNew,#ovWait>a,.bhtext a):not(#pEdit,#sTalk,#sInfo,#sPractice,#sTrain,.alChip,#bGear summary,#stageDots button,#stageX,#inspB,#railMore,#samenGroup button)::after,
+  :is(#pEdit,#sTalk)::before{
+    content:"";position:absolute;top:min(0px,calc(50% - 22px));bottom:min(0px,calc(50% - 22px));left:min(0px,calc(50% - 22px));right:min(0px,calc(50% - 22px))}
+  /* A day in the ribbon is the link to its one event. */
+  html .tribbon .rd:has(.rev:only-of-type){position:relative}
+  html .tribbon .rev:only-of-type{position:static}
+  html .tribbon .rev:only-of-type::after{content:"";position:absolute;inset:0}
+  /* The top bar: 44 px icons, the Samen pill and the avatar. */
+  body>.top :is(#admBtn,#srchBtn,#noticeBtn){width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+  body>.top #whoBtn{min-width:44px;min-height:44px;justify-content:center}
+  body>.top #samenGroup button{min-height:44px}
+  /* Rows: the control is a full row of at least 44 px. */
+  body #sList li:has(.songMenu){grid-template-columns:minmax(0,1fr) 44px}
+  body #sList li button.songMenu{min-width:44px;min-height:44px}
+  /* A select draws no ::after: it grows itself. */
+  body :is(#rSpeed,#prFilter){min-height:44px}
+  body #agList a.agwhen,body #vTalk .tkside a.tch,body #vTalk .tkside :is(#tTopics,#tNewSpace,#tPleinen){min-height:44px}
+  body #ikFoot a{display:inline-flex;align-items:center;min-height:44px}
+  body #ovBands .tsub{min-height:44px}
+  /* Chips that wrap: 36 px with 8 px between the rows, so each owns 44 px. */
+  body #sFilter{row-gap:8px;margin-bottom:4px}body #sFilter button{min-height:36px}
+  /* The song header on a 44 px pitch: 38 px controls, 6 px apart. */
+  body .sbar{gap:8px;padding-bottom:10px}body .sbar #sTranspose{gap:8px}
+  body .sbar:has(#sActions) :is(#sState,#sLinks button,.fchip){min-height:38px}
+  /* The facts strip scrolls sideways, which clips: it gets the room the chips' hit areas need. */
+  body .sbar .facts{padding:3px 2px;margin:-3px -2px}
+  body :is(#pInk,#pLay,#pOptions){z-index:1}
+  /* Small buttons side by side grow to 44 px wide; a row of them gets air. */
+  body :is(.prbtns,#vTalk .tkside h4,.rl-sa,.rtrans,.rtrans .np-ctl,.rtrans .seg) :is(button,a).sm,
+  body .rtrans .np-ctl button,body .rtrans .seg button,body #rVol>button,body .rl-top .seg button{min-width:44px}
+  body #vTalk .tkside h4 :is(button,a).sm{min-height:44px}
+  body .rl-sa{row-gap:8px}
+  body :is(#vRec.has-rec,#vRec:not(.has-rec)) .rl-top{row-gap:12px}
+  body #rnBody .rtrans .np-ctl button{min-width:44px}
+  body #rnBody .rhead p.small a{display:inline-flex;align-items:center;min-height:44px}
+}
 </style>
 </head>
 <body>
@@ -1949,7 +1996,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
         <button id="sPrint" class="sm" data-tip="Afdrukken of als PDF bewaren, precies zoals het blad hier" data-i18n="songs.print" data-i18n-tip="songs.printTip">Afdrukken</button></div>
           <div class="song-job" role="group" aria-label="Samen" id="sTogether">
         <button id="sRoles" class="sm" hidden aria-haspopup="dialog" aria-describedby="sMineParts"><span data-ic="users"></span> Bezetting</button><small id="sMineParts" hidden></small>
-        <button id="sLearnOf" class="sm" hidden aria-haspopup="dialog" data-tip="Op wiens leerlijst dit liedje staat (alleen leden zien dit). Klik om het op een leerlijst te zetten"></button>
+        <button id="sLearnOf" class="sm" hidden aria-haspopup="dialog" data-tip="Op wiens leerlijst dit liedje staat (alleen leden zien dit). Kies hier om het op een leerlijst te zetten"></button>
         <button id="sInfo" aria-label="Liedacties: geschiedenis, blad, delen, verwijderen" data-tip="Meer: geschiedenis, bladopties, delen, verwijderen" data-i18n-tip="songs.moreTip" data-i18n-label="songs.moreLabel"><span data-ic="dots"></span></button></div>
         </div>
       </div>
@@ -1959,7 +2006,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
       <div class="trybar" id="tryBar" role="region" aria-label="Proberen" hidden><button id="tryBack" data-i18n="login.back"><span data-ic="back"></span> Terug</button><span id="tryT"></span><button id="tryApply" class="pri" data-i18n="songs.tryApplyBand">Toepassen voor de band</button></div>
       <div class="note" id="mineNote" hidden></div>
       <div class="note coedit" id="coEdit" role="status" hidden></div>
-      <div id="strip" aria-label="Grepen in dit liedje" data-tip="Alle grepen in dit liedje. Klik er een om een andere te kiezen; onder Bewerken → Grepen zie je ook de afwijkingen per sectie."></div>
+      <div id="strip" aria-label="Grepen in dit liedje" data-tip="Alle grepen in dit liedje. Kies er een om een andere greep te nemen; onder Bewerken → Grepen zie je ook de afwijkingen per sectie."></div>
       <div class="sbody">
         <div class="left">
           <div class="ptabs">

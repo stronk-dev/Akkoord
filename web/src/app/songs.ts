@@ -219,6 +219,7 @@ const bandKind = () => cur?.kind === 'band' && !!app.me;
 const MONO = 'ui-monospace,Menlo,Consolas,"Courier New",monospace';
 let CW = 0.6;
 import { initSongRoles, songRoles, showMyParts } from './songroles.ts';
+import { verb } from './touch.ts';
 export function initSongs() {
   initSongRoles();
   const c = document.createElement('canvas').getContext('2d')!;
@@ -639,7 +640,7 @@ function drawHead() {
   const chip = (l: string) => esc(linkName(l) + (song.linkLabels?.[l] ? ' · ' + song.linkLabels[l] : ''));
   $('sLinks').innerHTML = links.map(l => mediaOf(l)
     ? `<a href="${esc(l)}" class="srcchip" data-link="${esc(l)}" data-inapp data-tip="${emb ? `Speelt ${esc(linkName(l))} hier in Meespelen; het blad volgt de speler.` : `Opent ${esc(linkName(l))} apart. Start de klok op het blad zelf.`} Rechtsklik: in nieuw tabblad, kopiëren, verwijderen">${icon('listen')} ${chip(l)}${emb ? ' ▸' : ' ↗'}</a>`
-    : `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-link="${esc(l)}" data-tip="Opent ${esc(linkName(l))} in een nieuw tabblad. Rechtsklik: meer">${icon('listen')} ${chip(l)} ↗</a>`).join(' ') +
+    : `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-link="${esc(l)}" data-tip="Opent ${esc(linkName(l))} in een nieuw tabblad. ${verb('context')}: meer">${icon('listen')} ${chip(l)} ↗</a>`).join(' ') +
     (coverURL(song.meta.cover||'')?`<a href="${esc(song.meta.cover)}" target="_blank" rel="noopener noreferrer">Hoes ↗</a>`:'')+playButton();
   // A band song keeps Bronnen while an older version is shown (Luisteren; Koppelen says why it is read-only).
   $('sRecBtn').hidden = !!viewing && !(cur?.kind === 'band' && app.me);
@@ -1314,10 +1315,10 @@ function drawMatrix() {
   const cell = (sym: string, sec: string | null) => {
     const r = resolve(sym, sec, sheet.chords, song);
     const label = r.source === 'section' ? 'alleen hier' : SRC_LABEL[r.source];
-    const tip = r.source === 'section' ? `${sym} wordt in ${sec} anders gespeeld. Klik om te wijzigen; het kruisje zet hem terug naar de greep van het hele liedje.`
-      : r.source === 'library' ? `${sym}: voorstel uit de bibliotheek, nog niet gekozen. Klik om een greep te kiezen.`
-      : r.source === 'text' ? `${sym}: uit de greeptabel in de tekst. Klik om een andere te kiezen.`
-      : r.source === 'none' ? `${sym}: geen greep gevonden. Klik om hem zelf te maken.` : `${sym}: gekozen voor het hele liedje. Klik om te wijzigen.`;
+    const tip = r.source === 'section' ? `${sym} wordt in ${sec} anders gespeeld. ${verb('click')} om te wijzigen; het kruisje zet hem terug naar de greep van het hele liedje.`
+      : r.source === 'library' ? `${sym}: voorstel uit de bibliotheek, nog niet gekozen. ${verb('click')} om een greep te kiezen.`
+      : r.source === 'text' ? `${sym}: uit de greeptabel in de tekst. ${verb('click')} om een andere te kiezen.`
+      : r.source === 'none' ? `${sym}: geen greep gevonden. ${verb('click')} om hem zelf te maken.` : `${sym}: gekozen voor het hele liedje. ${verb('click')} om te wijzigen.`;
     const g = r.grip ? dia({ ...r.grip, n: '' }, { ...lk, ghost: songOrn(song, sym, r.grip).fit }) : noGrip(showChord(sym, n));
     return `<button class="cell src-${r.source}" data-sym="${esc(sym)}" data-sec="${esc(sec ?? '')}" data-force="${sec ? 1 : ''}" data-tip="${esc(tip)}">${g}<span class="cap">${esc(label)}</span>` +
       (r.source === 'section' ? `<span class="x" role="button" data-reset aria-label="Terug naar hele liedje">${icon('x')}</span>` : '') + `</button>`;
@@ -1336,9 +1337,9 @@ function drawMatrix() {
       const inherited=resolve(sym,x.name,sheet.chords,song);
       if (inherited.source==='section' && inherited.grip?.s!==x.name) {
         const from=esc(inherited.grip?.s);
-        return `<td${f}><button class="inh" data-sym="${esc(sym)}" data-sec="${esc(x.name)}" data-force="1" data-tip="Zelfde greep als in ${from}. Klik voor een eigen greep.">= ${from}</button></td>`;
+        return `<td${f}><button class="inh" data-sym="${esc(sym)}" data-sec="${esc(x.name)}" data-force="1" data-tip="Zelfde greep als in ${from}. ${verb('click')} voor een eigen greep.">= ${from}</button></td>`;
       }
-      return `<td${f}><button class="inh" data-sym="${esc(sym)}" data-sec="${esc(x.name)}" data-force="1" data-tip="Zelfde greep als in het hele liedje. Klik om in ${esc(x.name)} een andere te kiezen.">=</button></td>`;
+      return `<td${f}><button class="inh" data-sym="${esc(sym)}" data-sec="${esc(x.name)}" data-force="1" data-tip="Zelfde greep als in het hele liedje. ${verb('click')} om in ${esc(x.name)} een andere te kiezen.">=</button></td>`;
     }).join('') + `</tr>`).join('') + `</tbody></table>`;
   if (gmSel && (gmSel.r1 >= syms.length || gmSel.c1 > secs.length)) gmSel = null;
   gmPaint();
