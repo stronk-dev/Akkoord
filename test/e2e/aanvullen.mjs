@@ -33,6 +33,8 @@ const src = () => p.ev(`return document.getElementById('src').value`);
 const blocks = () => p.ev(`return [...document.querySelectorAll('#fillPane .fch')].map(b=>({id:b.dataset.id,on:b.classList.contains('on'),level:[...b.classList].find(c=>c.startsWith('lv-')),q:!!b.querySelector('.fq'),qb:b.querySelectorAll('.fqb').length,dim:b.classList.contains('dim')}))`);
 const tapIn = (id, which) => p.click(`#fillPane [data-id="${id}"] [data-${which}]`);
 // The sung lines and the chord line above each.
+// A whole row of the text (the solo's bars start like the intro's).
+const row = (t, r) => t.split('\n').includes(r);
 const sung = t => { const L = t.split('\n'); return L.flatMap((l, i) => /\b[a-z]{4,}\b/.test(l) && !/^\w[\w ]*:/.test(l) && !/^\[/.test(l) ? [L[i - 1], l] : []) };
 
 async function openSong(id) {
@@ -77,7 +79,7 @@ try {
     check(plan.includes('Gebruikt: Tempo · regeltijden') && plan.includes('4/4'), 'the plan line says what was used', plan);
     check(await p.ev(`return document.querySelector('#fillPane .fch[data-id="bars:8"] del').textContent==='Am7 Dmaj7 Am7 E7sus4' && document.querySelector('#fillPane .fch[data-id="bars:8"] ins').textContent==='${INTRO}'`), 'old struck through, new inline');
     let t = await src();
-    check(t.includes(INTRO) && t.includes('Am7 Dmaj7 Am7 E7sus4 Am7 Dmaj7 E7sus4') && !t.includes('Time:'), 'the sheet shows the song as it would be saved');
+    check(row(t, INTRO) && t.includes('Am7 Dmaj7 Am7 E7sus4 Am7 Dmaj7 E7sus4') && !t.includes('Time:'), 'the sheet shows the song as it would be saved');
     check(JSON.stringify(sung(t)) === JSON.stringify(sung(SONG)), 'sung lines are untouched');
     const fit = await p.ev(`const f=document.getElementById('fillPane');return {page:document.scrollingElement.scrollWidth<=innerWidth+1,pane:f.scrollWidth<=f.clientWidth+1}`);
     check(fit.page && fit.pane, 'no sideways scroll at ' + w, fit);
@@ -95,7 +97,7 @@ try {
       // Overnemen and Laten per change; the sheet follows.
       await tapIn('bars:17', 'take'); await tapIn('bars:8', 'leave');
       t = await src();
-      check(t.includes(SOLO) && !t.includes(INTRO), 'Overnemen and Laten change the sheet at once');
+      check(row(t, SOLO) && !row(t, INTRO), 'Overnemen and Laten change the sheet at once');
       check((await p.text('#fSum')).includes('1 overgenomen'), 'the summary counts what is taken', await p.text('#fSum'));
       // Alleen een deel: Solo only, the rest locked.
       await p.type('#fScope', 's2');
@@ -129,7 +131,7 @@ try {
     check(await p.until(`return !document.getElementById('fillPane') && document.getElementById('tryBar').hidden`, 6000), 'Alles overnemen closes the proposal at ' + w);
     const d = await doc(id), rl = await revs(id);
     const want = w === 390 ? 'Aangevuld: maatstrepen · Intro, Solo' : 'Aangevuld: maatstrepen · Intro';
-    check(d.body.includes(INTRO) && (w === 390) === d.body.includes(SOLO) && !d.body.includes('Time:'), 'saved: taken rows written, Nakijken rows left unless taken at ' + w, d.body);
+    check(row(d.body, INTRO) && (w === 390) === row(d.body, SOLO) && !d.body.includes('Time:'), 'saved: taken rows written, Nakijken rows left unless taken at ' + w, d.body);
     check(rl.length === n0 + 1 && rl.some(r => r.label === want), 'one labelled revision at ' + w, rl.map(r => r.label));
     check(JSON.stringify(sung(d.body)) === JSON.stringify(sung(SONG)), 'no bar line on a sung line or the chord line above it');
     await shot('saved-' + w);
