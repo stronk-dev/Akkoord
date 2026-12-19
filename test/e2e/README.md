@@ -10,6 +10,7 @@ Each `test/e2e/<name>.mjs` drives headless Chromium (or Chrome/Brave, `CHROME=â€
 | `make e2e ARGS=--rerun-failed` | afterwards, rerun the failed scripts once alone; a pass then is reported as FLAKY |
 | `make e2e-clean` | kill headless browsers and servers left behind by e2e runs that are gone |
 | `test/e2e/run.sh --changed master --list` | print the selection without running it |
+| `test/e2e/run.sh --changed master --head claude/x --list` | the selection for a committed branch, without checking it out (`--plain`: map.txt alone) |
 
 **Landing rule.** Before landing on master, run a full `make e2e` and keep it green. While iterating, `make e2e-changed` is enough.
 
@@ -52,6 +53,18 @@ Run `node --test --test-concurrency=1 test/e2e/browser.test.mjs` to exercise the
 ## Choosing by changes: map.txt
 
 `map.txt` maps source globs to the scripts that cover them. The map was built from the pages each script visits and the `/api` routes it calls. Shared core files (`core.ts`, `main.ts`, `app.html`, `server.go`, `internal/db/**`, `cdp.mjs`, `run.sh`, `go.mod`, â€¦) select ALL scripts. Docs and unit-test files select NONE, and an e2e script selects itself. If a changed file matches no line, ALL scripts run and a warning names the file: add a line for it. `go test ./test/e2e/` checks that every script appears in the map and that every name in the map is a script.
+
+Unit tests (`*_test.go`, `*.test.ts`) select nothing, whatever broader line matches them.
+
+**Narrowing shared files (select.mjs).** A few shared files stay `ALL` in the map, but the selection reads their diff and narrows it when the change is one of these. Anything else in those files still selects ALL.
+
+- `runner.mjs`: only job lines of the `JOBS` table (and comments) changed: those scripts. A new script runs alone.
+- `web/i18n/nl.json`: only added keys: `i18n` plus the scripts of the files that use a new key as a string, or complete one of its prefixes (`'rail.' + view`). A changed or removed key selects ALL.
+- A new `internal/db/migrations/NNNN_*.sql`: the scripts of the Go files outside `internal/db` that name a table it creates, alters, indexes or writes. A table in a shared file (`store.go`), an edited migration, `db.go` or a statement it cannot read selects ALL. A placeholder of only `SELECT` statements selects nothing.
+- `web/app.html`: each changed CSS rule maps to the rarest class or id in its selector, from the TS files that name it in quotes. An id in the markup, or a class only the markup carries, uses the element's position. Each changed markup line maps to the rarest id on or around it (by indentation). Inside a view (`<div class="view" id="vSongs">`) the view's own scripts count, not the shell that switches views. The head, inline scripts, the shell around the views, `:root`, `@font-face`, `@keyframes`, element-only selectors and classes found nowhere select ALL. Generic class names (`.song`, `.row`) often select ALL because shared files name them.
+- `web/src/app/icons.ts`: only new icons: the scripts of the files that name one in quotes. A changed icon selects ALL.
+
+`go test ./test/e2e/` runs `select.test.mjs` for these rules. The full `make e2e` before landing on master remains the safety net.
 
 Example: after a change to `web/src/app/reclib.ts`, `make e2e-changed` prints
 
