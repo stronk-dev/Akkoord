@@ -117,6 +117,19 @@ try {
   check(tw && /4×/.test(tw) && /op 2 avonden/.test(tw), 'stats: Meest gespeeld counts each run-through (4×, op 2 avonden)', tw);
   await B.ev(req('DELETE', `/api/played/${reh.j.id}`)); await B.ev(req('DELETE', `/api/played/${reh2.j.id}`));
 
+  // Liedjes (U56): each row says how often and when the band played it, its takes, and "lang niet gespeeld" after three months.
+  const old = await B.ev(req('POST', '/api/played', { day: '2026-06-01', kind: 'optreden', items: [{ song: vier }] }));
+  await B.go('/liedjes');
+  const row = t => `return [...document.querySelectorAll('#sList li button[data-k]')].find(b=>b.querySelector('b')?.textContent==='${t}')?.querySelector('.sl-meta')?.textContent||''`;
+  check(await B.until(`const t=(${row('Een').replace('return ', '')});return /1× gespeeld · 12 dec/.test(t)&&t.includes('Uitzoeken')&&(${!ff}||/1 take/.test(t))`), 'Liedjes row: status word, 1× gespeeld · 12 dec and the take', await B.ev(row('Een')));
+  check(await B.until(`return (${row('Vier').replace('return ', '')}).includes('lang niet gespeeld')`), 'Liedjes row: lang niet gespeeld after three months', await B.ev(row('Vier')));
+  await B.go('/liedjes/' + een);
+  check(await B.until(`return document.querySelector('#sFacts [data-fact=played]')?.textContent.includes('1× gespeeld')`), 'song bar: a played chip', await B.ev(`return document.getElementById('sFacts').innerHTML`));
+  await B.click('#sFacts [data-fact=played]');
+  check(await B.until(`return document.querySelector('#insp [data-played] .pfcount')?.textContent.includes('1× gespeeld')`), 'the played chip opens the history');
+  await B.ev(`document.getElementById('inspX')?.click()`);
+  await B.ev(req('DELETE', `/api/played/${old.j.id}`));
+
   // ----- Terug naar opname -----
   await B.go('/planner/' + DAY.slice(0, 7));
   await B.click(`.pday[data-day="${DAY}"] .dn`);

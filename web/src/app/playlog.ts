@@ -91,6 +91,18 @@ export function lastPlayed(log: Played[]): Map<number, string> {
   return m;
 }
 
+/** Song id -> on how many nights it was played and the last day: the quiet line under each Liedjes row. */
+export function playSummary(log: Played[]): Map<number, { n: number; last: string }> {
+  const m = new Map<number, { n: number; last: string }>();
+  for (const p of log) for (const song of new Set(p.items.map(i => i.song).filter(Boolean))) {
+    const x = m.get(song) ?? { n: 0, last: '' };
+    m.set(song, { n: x.n + 1, last: x.last < p.day ? p.day : x.last });
+  }
+  return m;
+}
+/** Whether a song last played on `last` counts as "lang niet gespeeld" on `today`. */
+export const longAgo = (last: string, today: string, months: number) => monthsBetween(last, today) >= months;
+
 /**
  * "Lang niet gespeeld": songs last played `months` or more ago, plus Klaar
  * songs never played. Never-played first, then the longest ago.

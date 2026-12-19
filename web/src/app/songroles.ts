@@ -4,6 +4,7 @@ import { roleIcon } from './roleicon.ts';
 import { api, app, esc, full, load, nav, on, owner, removeStored, store, tier, toast } from './core.ts';
 import { avatar, avatarStack } from './avatar.ts';
 import { icon } from './icons.ts';
+import { t as tr } from './i18n.ts';
 import { practiceLater } from './prepare.ts';
 import { onLive } from './live.ts';
 
@@ -156,12 +157,22 @@ let activeOwner='';
 let refreshSummary:(()=>void)|undefined;
 let activeSong='', songSeq=0;
 let refreshSong:(()=>void)|undefined;
+/** The song bar's Bezetting as a fact chip (U56): "Jij: Bas", else "Bezetting"; the facts strip copies it on a phone. */
+function rolesChip(parts:string[],open:number){
+  const b=document.getElementById('sRoles'), box=document.getElementById('sMineParts');
+  if(!b||!box)return;
+  const label=parts.length?'Jij: '+parts.join(', ')+(open?' · '+open+' open':''):'';
+  b.innerHTML=icon('users')+' '+esc(label||tr('songs.roles'));
+  box.dataset.chip=label;
+  box.dispatchEvent(new Event('chip'));
+}
 export function showMyParts(target?:Target) {
   const box=document.getElementById('sMineParts')!;
   const id=target && full()?owner()+'/'+songRolesPath(target):'';
   if(activeSong===id)return;
   activeSong=id;
   box.hidden=true;box.textContent='';
+  rolesChip([],0);
   refreshSong=undefined;
   if(!id||!target)return;
   refreshSong=async()=>{
@@ -176,6 +187,7 @@ export function showMyParts(target?:Target) {
     box.textContent=[parts.length?'Jij speelt '+parts.join(', '):'',open&&open+' open',
       offers&&offers+' aangeboden',review&&review+' opnieuw kiezen'].filter(Boolean).join(' · ');
     box.hidden=!box.textContent;
+    rolesChip(parts,open);
   };
   refreshSong();
 }

@@ -12,12 +12,22 @@ and availability remain readable without the symbol.
 
 ## Song jobs and playback modes · 17 December 2026
 
-**Spelen** groups Meespelen, listening links and Podium. **Voorbereiden**
-groups editing, transpose, Bronnen, Link, files, chord drills and printing.
-**Samen** groups Bezetting, Overleg, Werklijst and song actions. A member can
-read their assigned parts on Bezetting. Offers remain separate. On a phone,
-Meer expands these groups and lets the subtitle wrap. The compact header
-keeps shortcuts to the sheet, edit mode, transpose, Podium, Bronnen and chat.
+**The song bar (U56 B3).** On a wide screen it is two rows. The first is
+the actions: Podium, Meespelen with the listening links, Bewerken, Overleg
+and ⋯ (Liedacties). The second is the facts, each a chip that acts: the key
+between −½ and +½, the tempo (a tap starts the click), the duration, how
+often the band played it (a tap opens that history), Bronnen with its count,
+my part ("Jij: Bas", a tap opens Bezetting) and the leerlijst. Afdrukken,
+Oefen deze grepen and Op mijn werklijst sit in Liedacties. A member can read
+their assigned parts on Bezetting. Offers remain separate. On a phone the
+compact header keeps shortcuts to the sheet, edit mode, transpose, Podium,
+Bronnen and chat, with the facts as one row of chips below; Meer expands the
+groups (Spelen, Over dit liedje, Samen) and lets the subtitle wrap.
+
+**Liedjes rows.** Each row shows the status as icon and word (never colour
+alone), then a quiet line: "4× gespeeld · 17 dec" or "lang niet gespeeld"
+(three months without a Gespeeld, the same rule as the filter), the number
+of takes and the viewer's own leerlijst tick (te leren, geleerd).
 
 | Name | What it identifies |
 |---|---|
@@ -37,7 +47,11 @@ this order:
 1. **Luisteren**: what can be played. The source context (song key,
    automatic timing), the linked YouTube and Spotify players with
    Meespelen and Timing, then references, takes, chapters, A/B and
-   favourites, then the song's tracks (Sporen).
+   favourites, then the song's tracks (Sporen). Each take shows a mini
+   waveform with the song's sections behind it (its own timing, else
+   estimated, drawn dashed) and its rating as a labelled bar (Goed, Matig,
+   Weg ermee); the sheet key, source key and timing state sit behind
+   *Details*.
 2. **Koppelen**: where the song comes from. One slot per service
    (YouTube, Spotify, Deezer, MusicBrainz, cover, chords), suggestions,
    own song (never look up) and text import. Koppelen links, changes and
@@ -481,7 +495,7 @@ and also browsable on its own.
   the log itself (aanpassen, two-click verwijderen).
 - A song's *Meer* panel shows "N× gespeeld" (live vs repetitie), the last time
   and every occurrence; the Liedjes list has a *Lang niet gespeeld* filter
-  (Klaar and never played, or not played for 6 months; oldest first).
+  (Klaar and never played, or not played for 3 months; oldest first).
 
 **Mijn agenda** (`/ik/agenda`, Ik → Agenda) brings together band events over
 the next three months, confirmed Scene attendance and selected substitute jobs.
