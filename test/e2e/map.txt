@@ -1182,7 +1182,7 @@ internal/db/migrations/0124_evening_request_purge.sql bemiddeling
 internal/db/migrations/0125_card_recordings.sql profile thuis
 
 # ---- the setlist a member has not seen yet, on Vandaag (U79) ----
-internal/db/migrations/0126_setlist_seen.sql vandaag setlists reach
+internal/db/migrations/0126_setlist_seen.sql vandaag reach songs
 
 # Band → Overzicht (U45): Klaar voor {dag}?, Dit jaar, the lid's tiles; the readiness is shared with the start page's Straks.
 web/src/app/bandoverzicht.ts     band tiers reach vandaag
