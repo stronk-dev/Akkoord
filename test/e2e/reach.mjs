@@ -339,7 +339,9 @@ async function fixture() {
   people.Leerling = await person('Leerling');
   // Ten seconds of quiet so notices and live pushes settle.
   await sleep(500);
-  return { demo, slug, lesbrief, code, ws, prop: prop.id, veraDay, veraEv: veraEv.id, unread, unheard, unseen };
+  // The song page with the sheet shown (an earlier journey may have left a phone on the editor).
+  const sheetShown = async () => { await people.Jules.ev(`const v=JSON.parse(localStorage.getItem('akkoord.songs.view')||'{}');v.edit=false;v.prev=true;localStorage.setItem('akkoord.songs.view',JSON.stringify(v))`) };
+  return { demo, slug, lesbrief, code, ws, prop: prop.id, veraDay, veraEv: veraEv.id, unread, unheard, unseen, sheetShown };
 }
 
 // ---------------------------------------------------------------------------
