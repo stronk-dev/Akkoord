@@ -103,6 +103,16 @@
     ]
   },
   {
+    "id": "2026-12-19-opmaak-paneel",
+    "date": "2026-12-19",
+    "title": "Opmaak: duidelijke knoppen, kleinere grepen",
+    "items": [
+      "Opmaak opent nu een paneel naast het blad (op een telefoon onder het blad). Elke keuze heeft een eigen regel met naam en waarde: Passend op, Kolommen, Tekst en Akkoorden. Bovenaan staat in gewone woorden wat Akkoord nu kiest.",
+      "Akkoorden gaat over de greepdiagrammen: kleiner, groter of uit. Kleinere grepen laten meer ruimte voor de tekst, en vaak past het liedje dan op minder pagina's. De akkoordnamen boven de tekst gaan mee met Tekst.",
+      "Een liedje dat al een eigen akkoordgrootte had, krijgt die nu als grootte van zijn grepen."
+    ]
+  },
+  {
     "id": "2026-12-19-aanvullen-bronnen",
     "date": "2026-12-19",
     "title": "Aanvullen: akkoorden of tekst erbij",
