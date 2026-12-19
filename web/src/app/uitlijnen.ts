@@ -79,10 +79,11 @@ const CSS = `
 #alignDlg .alMsg{min-height:1.2em}
 @media(max-width:600px){
   #alignDlg .grp{min-width:0;max-width:100%;margin:0;padding:0;flex-wrap:wrap}
-  #alignDlg .grp:first-child{width:100%;display:grid;grid-template-columns:36px 36px minmax(0,1fr) auto 36px}
+  #alignDlg .grp:first-child{width:100%;display:grid;grid-template-columns:44px 44px minmax(0,1fr) auto 44px}
   #alignDlg .grp:first-child b{grid-column:1/-1}
   #alignDlg .grp b{overflow-wrap:anywhere}
-  #alignDlg .grp button{min-width:36px;min-height:36px;justify-content:center;padding-inline:5px}
+  /* 44 px wide (U88 touch targets): the hit area then stays inside the button's own width. */
+  #alignDlg .grp button{min-width:44px;min-height:36px;justify-content:center;padding-inline:5px}
   #alignDlg .grp input.alName{width:100%;min-width:0;font-size:16px;padding-inline:6px}
   #alignDlg .alLines{grid-template-columns:minmax(0,1fr)}
   #alignDlg .alFoot{gap:4px}

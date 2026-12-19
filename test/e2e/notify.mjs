@@ -149,6 +149,17 @@ try {
     check(await J.until(`return !!document.querySelector('${selector}')`), name + ': Herinner beside the unanswered question');
     for (const w of [1440, 390]) {
       await J.size(w, w === 390 ? 844 : 960);
+      if (w === 390 && name === 'planner') {
+        // The day sheet on a phone (U87): Herinner sits behind ⋯ in Kom je?, in the Mensen group of one sheet.
+        check(await J.until(`return !!document.querySelector('#inspB .plkom [data-a=manage]')`), name + ': ⋯ in Kom je? at 390');
+        await J.click('#inspB .plkom [data-a=manage]');
+        const item = await J.until(`const m=document.querySelector('.pop.ctx.sheet');const b=m&&[...m.querySelectorAll('[role=menuitem]')].find(x=>x.textContent.includes('Herinner'));if(!b)return false;const r=b.getBoundingClientRect();return r.width>0&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&document.documentElement.scrollWidth<=innerWidth+1`);
+        check(item, name + ': reminder fits at 390 (the ⋯ sheet)');
+        await J.ev(`document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+        await J.until(`return !document.querySelector('.pop.ctx')`);
+        await J.size(1440, 960);
+        continue;
+      }
       await J.ev(`document.querySelector('${selector}').scrollIntoView({block:'center',behavior:'instant'})`);
       const fits = await J.until(`const r=document.querySelector('${selector}')?.getBoundingClientRect();return r&&r.width>0&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&document.documentElement.scrollWidth<=innerWidth+1`);
       check(fits, name + ': reminder fits at ' + w);
