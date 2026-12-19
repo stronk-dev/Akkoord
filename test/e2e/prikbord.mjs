@@ -275,7 +275,10 @@ try {
   check(trial.account===before&&trial.bands?.length===2&&trial.tier==='invaller','existing membership and identity survive the trial');
   await A.go('/band/leden');
   await A.until(`return document.querySelector('[data-tier-of="${trial.id}"]')?.dataset.value==='invaller'`);
-  await A.ev(`document.querySelector('[data-tier-of="${trial.id}"] [data-tier="lid"]').click()`);
+  // The row opens the member's card; the tier chip lives there (U81).
+  await A.ev(`document.querySelector('#bLeden [data-person="${trial.id}"]').click()`);
+  await A.until(`return !!document.querySelector('#inspB [data-tier-seg="${trial.id}"] [data-tier="lid"]')`);
+  await A.ev(`document.querySelector('#inspB [data-tier-seg="${trial.id}"] [data-tier="lid"]').click()`);
   check(await K.until(`const m=await (await fetch('/api/b/wolven/me')).json();return m.id===${trial.id}&&m.tier==='lid'&&m.bands.length===2`),'permanent membership uses the same musician and both bands');
 } catch (e) { finish(e) }
 finish();

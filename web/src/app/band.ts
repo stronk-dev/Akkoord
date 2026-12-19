@@ -20,13 +20,13 @@
 // Everything personal (my profile, settings, account) lives under Ik (ik.ts).
 // Slots for the band directory (city, style, "vindbaar in de bandgids") are
 // marked data-slot. Membership tiers (Lid / Invaller / Aanhang, store/tiers.go):
-// a pill on every member, a lid changes it in Leden (a raise waits for a
+// a pill on every member, a lid changes it in the member's card from Leden (a raise waits for a
 // second lid, links.ts shows the approvals), invites pick a tier.
 
 import { showGear, initGear } from './gear.ts';
 import { showNeedsProfile } from './needs.ts';
 import { refreshReclaims, redrawReclaims, startReclaim } from './reclaim.ts';
-import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, TIER_NAME, TIER_HINT, full, fitTabs, type Tier } from './core.ts';
+import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, TIER_NAME, TIER_HINT, full, fitTabs, closeInspector, inspectorOpen, type Tier, type CtxItem } from './core.ts';
 import { initAccess, enterCode, refreshAccess, openApprovals, setSecondLid } from './links.ts';
 import { row, group, jumpList, toggleRow, settingsCss, type Group } from './settingsui.ts';
 import { icon } from './icons.ts';
@@ -198,12 +198,31 @@ function gallery(id: number) {
   </li>`).join('');
 }
 
+/** Leden's rows (U81): one tap target each, the face, name, roles, presence and the tier as a word.
+ *  The row opens the member's card (memberPanel), where the actions live; long press or right click gives the same as a menu. */
 function memberRows(id: number) {
   const on = online();
-  return members.map(m => `<li data-mid="${m.id}"><button type="button" class="mem" data-person="${m.id}" aria-label="Profiel van ${esc(m.name)}">${avatar(m, 32)}<span><span class="mname"><b>${esc(m.name)}</b>${m.id === id ? '<span class="small">(jij)</span>' : ''}${isNew(m) ? '<span class="badge">nieuw</span>' : ''}</span>
-      <span class="small mroles">${roleText(m)}${on.has(m.id) ? ' · online' : ''}</span></span></button>
-    <span class="mtier" data-slot="tier">${tierControl(m)}${untilControl(m)}</span>
-    ${m.id === id ? `<a class="btn sm" href="/ik/profiel" data-tip="Naam, foto en rollen">Mijn profiel</a>` : `<button class="sm lidonly" data-rm="${m.id}" aria-label="${esc(m.name)} uit de band halen" data-tip="Uit de band halen">×</button>`}${untilOpen === m.id ? untilForm(m) : ''}</li>`).join('');
+  return members.map(m => `<li data-mid="${m.id}"><button type="button" class="mem" data-person="${m.id}" aria-label="${esc(m.name)}${m.id === id ? ' (jij)' : ''}: profiel en acties">${avatar(m, 32)}<span><span class="mname"><b>${esc(m.name)}</b>${m.id === id ? '<span class="small">(jij)</span>' : ''}${isNew(m) ? '<span class="badge">nieuw</span>' : ''}</span>
+      <span class="small mroles">${roleText(m)}${on.has(m.id) ? ' · online' : ''}</span></span>
+    <span class="mtier" data-slot="tier">${tierWord(m)}</span>${icon('right')}</button></li>`).join('');
+}
+
+/** Presence changed: patch each row's line in place, so a tap that is landing on a row is never lost to a redraw. */
+function presenceRows() {
+  const on = online();
+  for (const li of document.querySelectorAll<HTMLElement>('#bLeden .members li[data-mid]')) {
+    const m = members.find(x => x.id === +li.dataset.mid!), line = li.querySelector('.mroles');
+    if (m && line) line.innerHTML = roleText(m) + (on.has(m.id) ? ' · online' : '');
+  }
+}
+
+/** The tier as a word on the row: the pill (Lid too), an invaller's end date, a raise that waits. */
+function tierWord(m: Member) {
+  if (m.memoriam) return memoriamMark;
+  const t = m.tier ?? 'lid', asked = openApprovals().find(a => a.member === m.id);
+  const wait = asked && !asked.joining ? ` <span class="small" data-tip="Wacht op een tweede lid">→ ${esc(TIER_NAME[asked.tier].toLowerCase())}?</span>` : '';
+  const text = (t === 'invaller' || t === 'wacht') ? untilText(m) : '';
+  return `<span data-tier-of="${m.id}" data-value="${t}">${tierPill(t, true)}</span>${text ? `<span class="small muntil" data-until="${m.id}">${esc(text)}</span>` : ''}${wait}`;
 }
 
 // ---------- an invaller until a date (store/invallerend.go) ----------
@@ -213,15 +232,14 @@ const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL'
 const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const untilText = (m: Member) => m.invaller_until ? `t/m ${shortDay(m.invaller_until)}, daarna ${m.invaller_after === 'oud-lid' ? 'oud-lid' : 'aanhang'}` : '';
 
-/** An invaller's end date: the date for the invaller and the lids, and for a lid a button to set it. */
+/** In the card: for a lid, the button that opens the end date form of an invaller. */
 function untilControl(m: Member) {
-  if (m.tier !== 'invaller' && !(m.tier === 'wacht' && m.invaller_until)) return '';
+  if (tier() !== 'lid' || m.tier !== 'invaller') return '';
   const text = untilText(m);
-  if (tier() !== 'lid' || m.tier !== 'invaller') return text ? `<span class="small muntil" data-until="${m.id}">${esc(text)}</span>` : '';
   return `<button type="button" class="sm muntil" data-until-of="${m.id}" aria-expanded="${untilOpen === m.id}" data-tip="Tot wanneer speelt ${esc(m.name)} mee als invaller?">${icon('calendar')} ${text ? esc(text) : 'Einddatum'}</button>`;
 }
 
-/** The form under an invaller's row: the last day and what they become afterwards. */
+/** The form in an invaller's card: the last day and what they become afterwards. */
 function untilForm(m: Member) {
   const after = m.invaller_after ?? 'aanhang';
   return `<form class="muntilform" data-until-form="${m.id}">
@@ -248,13 +266,12 @@ async function saveUntil(id: number, until: string, after: string) {
   await refreshMembers(true);
 }
 
-/** The tier of a member: a pill, and for a lid a segmented chip to change it in place. */
+/** In the card: for a lid a segmented chip to change the tier; otherwise nothing (the pill is in the head). */
 function tierControl(m: Member) {
   const t = m.tier ?? 'lid', asked = openApprovals().find(a => a.member === m.id);
-  const wait = asked && !asked.joining ? ` <span class="small" data-tip="Wacht op een tweede lid">→ ${esc(TIER_NAME[asked.tier].toLowerCase())}?</span>` : '';
-  if (m.memoriam) return memoriamMark;
-  if (tier() !== 'lid' || t === 'wacht' || t === 'oud-lid') return tierPill(t, true) + wait;
-  return `<span class="seg tierseg" role="radiogroup" aria-label="Soort lid van ${esc(m.name)}" data-tier-of="${m.id}" data-value="${t}">${(['lid', 'invaller', 'aanhang'] as Tier[]).map(x =>
+  if (m.memoriam || tier() !== 'lid' || t === 'wacht' || t === 'oud-lid') return '';
+  const wait = asked && !asked.joining ? `<p class="small" data-tip="Wacht op een tweede lid">Wordt ${esc(TIER_NAME[asked.tier].toLowerCase())} zodra een ander lid het goedkeurt.</p>` : '';
+  return `<h3 id="mTierH">Soort lid</h3><span class="seg tierseg" role="radiogroup" aria-labelledby="mTierH" data-tier-seg="${m.id}" data-value="${t}">${(['lid', 'invaller', 'aanhang'] as Tier[]).map(x =>
     `<button type="button" role="radio" class="${x === t ? 'on' : ''}" aria-checked="${x === t}" data-tier="${x}" data-tip="${esc(TIER_HINT[x])}">${TIER_NAME[x]}</button>`).join('')}</span>${wait}`;
 }
 
@@ -267,7 +284,7 @@ const TIER_CHOICES: [Tier, string][] = [
 async function setTier(id: number, t: Tier) {
   const m = members.find(x => x.id === id);
   if (!m || (m.tier ?? 'lid') === t) return;
-  const seg = document.querySelector<HTMLElement>(`#bLeden [data-tier-of="${id}"]`);
+  const seg = document.querySelector<HTMLElement>(`#inspB [data-tier-seg="${id}"]`);
   seg?.setAttribute('aria-busy', 'true');
   const r = await api('PUT', `/api/members/${id}/tier`, { tier: t });
   seg?.removeAttribute('aria-busy');
@@ -336,7 +353,7 @@ function ledenPane(me: NonNullable<typeof app.me>) {
       <div id="reclaims" aria-live="polite" hidden></div>
     </section>
     <section id="ledenlijst" aria-labelledby="ledenlijstH"><h3 id="ledenlijstH">${icon('people')} Leden</h3>
-    <p class="small">Open een profiel via de naam. Houd ingedrukt of klik rechts voor meer acties.${lid ? ' Tik per lid de soort aan: lid, invaller of aanhang.' : ''}</p>
+    <p class="small">Tik op iemand voor het profiel en wat je kunt doen${lid ? ': soort lid, einddatum, vertrek of uit de band halen' : ''}.</p>
     ${lid ? `<div class="lninv" id="uitnodigen"><div id="lnInvite">
       <div class="lninvrow"><span class="lnplus" aria-hidden="true">${icon('plus')}</span><b id="invLabel">Uitnodigen als</b>
         <span class="seg lninvseg" role="radiogroup" aria-labelledby="invLabel" id="invTier">${TIER_CHOICES.map(([t]) =>
@@ -464,6 +481,7 @@ function draw() {
   put($('bProf'), overviewPane(me));
   put($('kanaal'), kanaalPane(me));
   put($('bLeden'), ledenPane(me));
+  redrawCard();
   redrawReclaims();
   if (!document.activeElement?.matches('#bNameIn')) put(document.getElementById('bgBand'), nameRow());
   put(document.getElementById('bgToegang'), tier() === 'lid' ? secondLidRow() : '');
@@ -571,14 +589,21 @@ function bandCss() {
 #bBand .lninvseg input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
 #bBand .lninv p,#bBand .lninv details{margin:0}
 #bBand .lninvrow .pri{margin-left:auto}
-#bBand .tierseg button{min-height:32px;padding:0 9px;font-size:13px;color:var(--mut)}
-#bBand .tierseg button.on,#bBand .lninvseg label.on{background:var(--bg);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--line)}
-#bBand .tierseg[aria-busy=true]{opacity:.6}
-@media (max-width:560px){
-  #bBand .members li:not(.lninv){grid-template-columns:minmax(0,1fr) auto}
-  #bBand .members li:not(.lninv) .mtier{grid-column:1/-1;grid-row:2;justify-self:start;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-  #bBand .tierseg button{min-height:38px}
-}
+#inspB .tierseg button{min-height:38px;padding:0 12px;font-size:14px;color:var(--mut)}
+#inspB .tierseg button.on,#bBand .lninvseg label.on{background:var(--bg);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--line)}
+#inspB .tierseg[aria-busy=true]{opacity:.6}
+#bBand .members li:not(.lninv){display:block;padding:0;min-height:0;background:none}
+#bBand .members button.mem{display:flex;width:100%;align-items:center;gap:9px;min-height:48px;padding:6px 8px;margin:0;background:var(--bg);border:0;border-radius:10px;text-align:left;white-space:normal;color:inherit;font:inherit;justify-content:flex-start}
+#bBand .members button.mem:hover{background:var(--card)}
+#bBand .members .mem>span:not(.mtier){flex:1;display:grid;min-width:0}
+#bBand .members .mem .mtier{flex:none;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;justify-content:flex-end;margin:0 0 0 auto;max-width:45%;text-align:right}
+#bBand .members .mem .muntil{white-space:normal}
+#bBand .members .mem>.ic{flex:none;width:16px;height:16px;color:var(--mut)}
+#inspB .mcardp .muntilbox{display:grid;gap:6px;margin:10px 0 0}#inspB .mcardp .muntilbox>.muntil{justify-self:start;display:inline-flex;align-items:center;gap:4px}
+#inspB .mcardp .muntilform{display:grid;gap:6px}#inspB .mcardp .muntilform input[type=date]{max-width:220px}
+#inspB .mcardp .macts{display:grid;gap:6px;margin-top:16px}
+#inspB .mcardp .macts .btn{justify-content:flex-start;gap:8px;min-height:42px}
+#inspB .mcardp .macts .mrm{color:light-dark(#a11e18,#ff9789)}
 #bBand .lnblock{display:grid;gap:6px;margin:6px 0 16px}
 #bBand .lnblock > h4{margin:6px 0 0}
 #bBand .babout{display:flex;gap:14px;align-items:flex-start}
@@ -603,28 +628,76 @@ async function refreshMembers(force = false) {
   draw();
 }
 
-// ---------- a member's card in the inspector (read-only; your own links to Ik) ----------
-function memberPanel(m: Member) {
-  const b = inspector(m.name);
-  const me = app.me?.id === m.id, on = online().has(m.id);
-  b.innerHTML = `<div class="prof"><div class="prhead">${avatar(m, 96, 'prav')}<b>${esc(m.name)}</b>
-    <span class="small">${on ? 'Heeft Akkoord nu open' : 'Nu niet online'}${m.joined ? ' · lid sinds ' + date(m.joined) : ''}</span>${tierPill(m.tier, true)}</div>
+// ---------- a member's card in the inspector: the profile and every action on that member (U81) ----------
+let cardOf = 0; // the member whose card is open
+
+/** The actions on a member, one list for the card and the row's menu (long press, right click).
+ *  Every lid gets the same ones: the controls moved here from the row, nothing is hidden per person. */
+function memberActions(m: Member): CtxItem[] {
+  const me = m.id === app.me?.id, lid = tier() === 'lid';
+  const out: CtxItem[] = me ? [{ label: 'Mijn profiel en rollen bewerken', icon: 'pencil', run: () => nav('/ik/profiel') }] : [];
+  out.push(...memberLineupItems(m));
+  if (!me && lid && m.tier !== 'wacht') out.push({ label: 'Lid terugkoppelen…', icon: 'key', hint: 'Toegang kwijt? Na 72 uur gaat de plek naar een nieuw account', run: () => {
+    if (tab !== 'leden') nav('/band/leden');
+    startReclaim(m);
+  } });
+  return out;
+}
+const canRemove = (m: Member) => m.id !== app.me?.id && tier() === 'lid';
+
+function memberPanel(m: Member, focus?: string) {
+  const keep = untilOpen; // inspector() closes the previous card first, which resets it
+  const b = inspector(m.name, () => { cardOf = 0; untilOpen = 0 });
+  cardOf = m.id; untilOpen = keep;
+  const on = online().has(m.id), acts = memberActions(m);
+  const btn = (it: CtxItem, i: number) => it === '-' ? '' : `<button type="button" class="btn" data-ci="${i}"${it.hint ? ` data-tip="${esc(it.hint)}"` : ''}>${it.icon ? icon(it.icon) : ''} ${esc(it.label)}</button>`;
+  b.innerHTML = `<div class="prof mcardp" data-card="${m.id}"><div class="prhead">${avatar(m, 96, 'prav')}<b>${esc(m.name)}</b>
+    <span class="small">${on ? 'Heeft Akkoord nu open' : 'Nu niet online'}${m.joined ? ' · lid sinds ' + date(m.joined) : ''}</span>${m.memoriam ? memoriamMark : tierPill(m.tier, true)}</div>
     <p class="small">${esc(TIER_HINT[m.tier ?? 'lid'])}</p>
-    ${m.invaller_until ? `<p class="small" data-until-panel>Invaller tot en met ${esc(longDay(m.invaller_until))}; daarna ${m.invaller_after === 'oud-lid' ? 'oud-lid' : 'aanhang'}.</p>` : ''}
     <h3>Rollen</h3><p>${roleText(m)}</p>
-    <div class="jlinks">
-      ${me ? '<a class="btn" href="/ik/profiel">Mijn profiel bewerken</a>' : ''}
-      ${tier()==='lid' && (!m.tier || ['lid','invaller'].includes(m.tier)) ? `<a class="btn" href="/band/leden?voor=${m.id}#leerlijst">Leerlijst maken</a>` : ''}
-    </div></div>`;
-  b.onclick = e => { if ((e.target as HTMLElement).closest('a[href="/ik"]')) { e.preventDefault(); nav('/ik') } };
-  b.onchange = null; b.onsubmit = null; b.oninput = null;
+    ${tierControl(m)}
+    ${m.invaller_until && !untilControl(m) ? `<p class="small" data-until-panel>Invaller tot en met ${esc(longDay(m.invaller_until))}; daarna ${m.invaller_after === 'oud-lid' ? 'oud-lid' : 'aanhang'}.</p>` : ''}
+    ${untilControl(m) ? `<div class="muntilbox">${untilControl(m)}${untilOpen === m.id ? untilForm(m) : ''}</div>` : ''}
+    ${acts.length || canRemove(m) ? `<div class="macts">${acts.map(btn).join('')}${canRemove(m) ? `<button type="button" class="btn mrm" data-rm="${m.id}" data-tip="Al die apparaten worden uitgelogd">${icon('x')} Uit de band halen</button>` : ''}</div>` : ''}</div>`;
+  b.onclick = e => {
+    const t = e.target as HTMLElement;
+    const ci = t.closest<HTMLElement>('[data-ci]');
+    if (ci) { const it = acts[+ci.dataset.ci!]; if (it !== '-' && it?.run && !it.off) { closeInspector(); it.run() } return }
+    const rm = t.closest<HTMLElement>('[data-rm]');
+    if (rm) { removeMember(rm); return }
+    const ts = t.closest<HTMLElement>('[data-tier-seg] [data-tier]');
+    if (ts) { setTier(m.id, ts.dataset.tier as Tier); return }
+    const uo = t.closest<HTMLElement>('[data-until-of]');
+    if (uo) { untilOpen = untilOpen === m.id ? 0 : m.id; memberPanel(m, untilOpen ? '#untilDate' : '[data-until-of]'); return }
+    if (t.closest('[data-until-cancel]')) { untilOpen = 0; memberPanel(m, '[data-until-of]'); return }
+    if (t.closest('[data-until-clear]')) { saveUntil(m.id, '', 'aanhang'); return }
+  };
+  b.onsubmit = e => {
+    const f = e.target as HTMLFormElement;
+    if (!f.matches('[data-until-form]')) return;
+    e.preventDefault();
+    saveUntil(m.id, (f.elements.namedItem('until') as HTMLInputElement).value, (f.querySelector<HTMLInputElement>('input[name=after]:checked')?.value ?? 'aanhang'));
+  };
+  b.onchange = null; b.oninput = null;
+  if (focus) b.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
+}
+
+/** The open card follows the member list (a tier changed, an end date saved, someone left). */
+function redrawCard() {
+  if (!cardOf || !inspectorOpen() || !document.querySelector(`#inspB [data-card="${cardOf}"]`)) return;
+  const inForm = !!document.activeElement?.closest('#inspB [data-until-form]');
+  if (document.querySelector('#inspB [data-armed]') || (untilOpen && inForm)) return; // mid-confirm or typing a date
+  const m = members.find(x => x.id === cardOf);
+  if (!m) { closeInspector(); return }
+  const f = document.activeElement?.closest('#inspB [data-tier-seg]') ? '[data-tier-seg] .on' : inForm ? '[data-until-of]' : undefined;
+  memberPanel(m, f);
 }
 
 function removeMember(rm: HTMLElement) {
   const id = +rm.dataset.rm!;
-  arm(rm, 'Echt verwijderen?', async () => {
+  arm(rm, 'Echt uit de band halen?', async () => {
     const r = await api('DELETE', '/api/members/' + id);
-    if (r.ok) { members = members.filter(m => m.id !== id); draw(); toast('Uit de band gehaald; al die apparaten zijn uitgelogd.', 5000, 'nod') }
+    if (r.ok) { members = members.filter(m => m.id !== id); if (cardOf === id) closeInspector(); draw(); toast('Uit de band gehaald; al die apparaten zijn uitgelogd.', 5000, 'nod') }
     else toast(r.j?.last_lid ? 'De band houdt minstens één lid.' : 'Verwijderen lukte niet.');
   });
 }
@@ -659,25 +732,16 @@ export function initBand() {
     return [{ label: m.name },
       { label: 'Profiel bekijken', icon: 'user', run: () => memberPanel(m) },
       { label: 'Naam kopiëren', icon: 'copy', run: async () => toast(await copy(m.name) ? 'Naam gekopieerd.' : 'Kopiëren lukte niet.') },
-      ...(me ? [{ label: 'Mijn profiel en rollen bewerken', icon: 'pencil', run: () => nav('/ik/profiel') }, ...memberLineupItems(m)] : [
-        '-' as const,
-        { label: 'Rollen', icon: 'pencil', hint: 'Iedereen kiest zijn eigen rollen (Ik → Instellingen → Jij in je band)', off: true, run: () => {} },
-        ...memberLineupItems(m),
-        ...(tier() === 'lid' && m.tier !== 'wacht' && m.tier !== 'oud-lid' ? (['lid', 'invaller', 'aanhang'] as Tier[]).filter(t => t !== (m.tier ?? 'lid')).map(t => ({ label: `Maak ${TIER_NAME[t].toLowerCase()}`, icon: 'users', hint: TIER_HINT[t], run: () => {
-          if (tab !== 'leden') nav('/band/leden');
-          setTier(m.id, t);
-        } })) : []),
-        ...(tier() === 'lid' && m.tier !== 'wacht' ? [{ label: 'Lid terugkoppelen…', icon: 'key', hint: 'Toegang kwijt? Na 72 uur gaat de plek naar een nieuw account', run: () => {
-          if (tab !== 'leden') nav('/band/leden');
-          startReclaim(m);
-        } }] : []),
-        ...(tier() === 'lid' ? [{ label: 'Uit de band halen…', icon: 'x', danger: true, hint: 'Daarna bevestigen onder Leden', run: () => {
-          if (tab !== 'leden') nav('/band/leden');
-          const rm = document.querySelector<HTMLElement>(`#bLeden [data-rm="${m.id}"]`);
-          if (rm) { removeMember(rm); rm.focus() }
-        } }] : []),
-      ]),
-    ];
+      '-',
+      ...(me ? [] : [{ label: 'Rollen', icon: 'pencil', hint: 'Iedereen kiest zijn eigen rollen (Ik → Instellingen → Jij in je band)', off: true, run: () => {} }]),
+      ...memberActions(m),
+      ...(!me && tier() === 'lid' && !m.memoriam && m.tier !== 'wacht' && m.tier !== 'oud-lid' ? (['lid', 'invaller', 'aanhang'] as Tier[]).filter(t => t !== (m.tier ?? 'lid')).map(t => ({ label: `Maak ${TIER_NAME[t].toLowerCase()}`, icon: 'users', hint: TIER_HINT[t], run: () => setTier(m.id, t) })) : []),
+      ...(canRemove(m) ? [{ label: 'Uit de band halen…', icon: 'x', danger: true, hint: 'Daarna bevestigen in de kaart', run: () => {
+        memberPanel(m);
+        const rm = document.querySelector<HTMLElement>(`#inspB [data-rm="${m.id}"]`);
+        if (rm) { removeMember(rm); rm.focus() }
+      } }] : []),
+    ] as CtxItem[];
   });
   root.addEventListener('keydown', e => {
     const card = (e.target as HTMLElement).closest<HTMLElement>('.mcard');
@@ -701,25 +765,11 @@ export function initBand() {
     const person = (e.target as Element).closest<HTMLElement>('[data-person]');
     if (person) { const m = members.find(x=>x.id===Number(person.dataset.person)); if (m) memberPanel(m); return }
     if (card) { const m = members.find(x => x.id === +card.dataset.mid!); if (m) memberPanel(m); return }
-    const rm = t.closest<HTMLElement>('[data-rm]');
-    if (rm) { removeMember(rm); return }
-    const ts = t.closest<HTMLElement>('[data-tier-of] [data-tier]');
-    if (ts) { setTier(+ts.closest<HTMLElement>('[data-tier-of]')!.dataset.tierOf!, ts.dataset.tier as Tier); return }
-    const uo = t.closest<HTMLElement>('[data-until-of]');
-    if (uo) { untilOpen = untilOpen === +uo.dataset.untilOf! ? 0 : +uo.dataset.untilOf!; draw(); if (untilOpen) $('untilDate')?.focus(); return }
-    const uf = t.closest<HTMLFormElement>('[data-until-form]');
-    if (uf && t.closest('[data-until-cancel]')) { untilOpen = 0; draw(); document.querySelector<HTMLElement>(`[data-until-of="${uf.dataset.untilForm}"]`)?.focus(); return }
-    if (uf && t.closest('[data-until-clear]')) { saveUntil(+uf.dataset.untilForm!, '', 'aanhang'); return }
     const a = t.closest<HTMLElement>('[data-b]')?.dataset.b;
     if (a === 'stats') { goStats(); return }
   });
   root.addEventListener('submit', async e => {
     const f = e.target as HTMLFormElement;
-    if (f.matches('[data-until-form]')) {
-      e.preventDefault();
-      saveUntil(+f.dataset.untilForm!, (f.elements.namedItem('until') as HTMLInputElement).value, (f.querySelector<HTMLInputElement>('input[name=after]:checked')?.value ?? 'aanhang'));
-      return;
-    }
     if (f.id === 'tProfile') { e.preventDefault(); await saveDirectory(f); return }
   });
   root.addEventListener('change', async e => {
@@ -743,7 +793,7 @@ export function initBand() {
   on('band', () => { if (open()) lineupPane() });
   // The band page's hero (bandpage.ts) changed the bio, logo or photo: the header follows.
   on('band', () => { if (open() && tab === 'bandpagina') void api<Band>('GET', '/api/band').then(r => { if (r.ok && app.me) { band = r.j; put($('bHeadBox'), header(app.me)); fillFacts() } }) });
-  onPresence(() => { if (open() && app.me) { put($('bGallery'), gallery(app.me.id)); const l = document.querySelector('#bLeden .members'); if (l && !l.querySelector('[data-armed],[data-until-form]')) l.innerHTML = memberRows(app.me.id) } });
+  onPresence(() => { if (open() && app.me) { put($('bGallery'), gallery(app.me.id)); presenceRows() } });
   on('profile', () => { if (open()) load() });
   // A typed or followed section anchor on the Band page (#kroniek, #afspraken, #plan, …): that section's tab, scrolled there.
   addEventListener('hashchange', () => { const h = location.hash.slice(1), t = SECTION_TAB[h]; if (!open() || !t) return;
