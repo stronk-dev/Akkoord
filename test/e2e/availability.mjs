@@ -54,9 +54,11 @@ async function phoneDay(L, w, h) {
   check(top.inline === 0 && top.wide, `phone ${w}: no management inline, no sideways scroll`, top);
   await L.ev(`document.getElementById('inspB').scrollTop=600`); await sleep(150);
   check(await L.ev(`const k=document.querySelector('#inspB .plkom'),b=document.getElementById('inspB');return b.scrollTop>0&&Math.abs(k.getBoundingClientRect().top-b.getBoundingClientRect().top)<=2`), `phone ${w}: Kom je? stays on top while the sheet scrolls`);
+  // A voorstel: Bevestigen stays in view in the bar for whoever may confirm (2 taps from the grid).
+  check(await L.ev(`const b=document.querySelector('#inspB .plkom [data-a=state][data-to=bevestigd]');if(!b)return false;const r=b.getBoundingClientRect();return r.height>=44&&r.top>=0&&r.bottom<=innerHeight&&r.right<=document.documentElement.clientWidth+1`), `phone ${w}: Bevestigen in view in Kom je? for the leader's voorstel`);
   await L.click('#inspB .plkom [data-a=manage]');
   const sheet = await L.until(`const m=document.querySelector('.pop.ctx.sheet');if(!m)return false;return {heads:[...m.querySelectorAll('.ctxh')].map(x=>x.textContent),items:[...m.querySelectorAll('[role=menuitem]')].map(x=>x.querySelector('.mi-l').firstChild.textContent.trim())}`);
-  check(sheet && sheet.heads.join('|') === ['Status', 'Mensen', 'Regelen', 'Beheren'].filter(x => sheet.heads.includes(x)).join('|') && ['Status', 'Regelen', 'Beheren'].every(x => sheet.heads.includes(x)) && sheet.items[0] === 'Bevestigen' && ['Overleg', 'Bewerken', 'Verwijderen'].every(x => sheet.items.includes(x)), `phone ${w}: ⋯ opens one grouped sheet: Status (Bevestigen first), Regelen, Beheren`, sheet);
+  check(sheet && sheet.heads.join('|') === ['Status', 'Mensen', 'Regelen', 'Beheren'].filter(x => sheet.heads.includes(x)).join('|') && ['Status', 'Regelen', 'Beheren'].every(x => sheet.heads.includes(x)) && !sheet.items.includes('Bevestigen') && ['Optie nemen', 'Schrappen', 'Overleg', 'Bewerken', 'Verwijderen'].every(x => sheet.items.includes(x)), `phone ${w}: ⋯ opens one grouped sheet: Status (without Bevestigen, which is in the bar), Regelen, Beheren`, sheet);
   await L.ev(`document.querySelector('.pop.ctx')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   await L.until(`return !document.querySelector('.pop.ctx')`);
   // Kan in the bar, then the same again clears it.

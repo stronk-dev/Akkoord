@@ -691,8 +691,10 @@ and also browsable on its own.
   the first that still waits for your answer, else the first that goes
   ahead), Kan · Misschien · Kan niet as 44 px buttons (the same answer again
   clears it) and how the answers stand ("3 kunnen · 1 open", the roles still
-  missing). Management sits in one place, the ⋯ beside it: a grouped bottom
-  sheet (*Status*, Bevestigen first; *Mensen*: Herinner, Invaller zoeken;
+  missing). While it is a voorstel, *Bevestigen* stays in the bar for whoever
+  may confirm (band leader's decision, 19 Dec 2026: the day, then Bevestigen).
+  The rest of management sits in one place, the ⋯ beside it: a grouped bottom
+  sheet (*Status*, without the Bevestigen the bar shows; *Mensen*: Herinner, Invaller zoeken;
   *Regelen*: Oefenruimte boeken, Draaiboek, Overleg, Zichtbaarheid;
   *Beheren*: Bewerken, Verwijderen), the same for every lid, by the same
   rules as before (an invaller manages only what she planned). Nothing of it

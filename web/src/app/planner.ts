@@ -174,6 +174,7 @@ const CSS = `
   .plkh .plkt>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .plkh .plkmore{flex:none;min-width:44px;min-height:44px;padding:0;display:inline-grid;place-items:center}
   .plkc{margin:0;overflow-wrap:anywhere}
+  .plkconf{min-height:44px;width:100%;justify-content:center}
   .plkans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
   .plkans button{min-height:44px;padding:4px 6px;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .plkans button.on[data-ans=kan]{background:#2f9e44;border-color:#2f9e44;color:#fff}
@@ -560,6 +561,10 @@ function komEvent(d: string): Ev | undefined {
   const live = evs.filter(e => e.state !== 'geschrapt');
   return evs.find(e => e.id === target) ?? live.find(e => !answers.has(key(me(), d, e.part))) ?? live[0] ?? evs[0];
 }
+/** Who may move an event's state (store.MayManageEvent): a lid, or the invaller who planned it. */
+const mayManage = (e: Ev) => tier() === 'lid' || (tier() === 'invaller' && !!e.creator && e.creator === me());
+/** A voorstel keeps Bevestigen in the bar for whoever may confirm (band leader's decision, 19 Dec 2026). */
+const komConfirm = (e: Ev) => e.state === 'voorstel' && mayManage(e) && !editing && deleting?.id !== e.id;
 /** Kom je? asks only a member, for an appointment that still goes ahead, from today on. */
 const komAsks = (e: Ev) => e.state !== 'geschrapt' && e.day >= today() && plan.members.some(m => m.id === me()) && !editing;
 function komHtml(e: Ev, ask: boolean) {
@@ -571,6 +576,7 @@ function komHtml(e: Ev, ask: boolean) {
     <div class="plkh"><span class="plkt">${ask ? `<b>Kom je?</b><span class="small">${esc(what)} · ${esc(when)}</span>` : `<b>${esc(what)}</b><span class="small">${esc(when)}</span>`}</span>
       ${n ? `<button type="button" class="plkmore" data-a="manage" aria-haspopup="menu" aria-label="Meer voor deze dag: status, mensen, regelen, beheren" data-tip="Status, herinneren, invaller, bewerken: alles op één plek">${icon('dots')}</button>` : ''}</div>
     ${ask ? `<div class="plkans">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button type="button" class="${mine === a ? 'on' : ''}" data-ans="${a}" aria-pressed="${mine === a}"${mine === a ? ' data-tip="Nog eens tikken wist je antwoord"' : ''}>${icon(ANSWER_IC[a])} ${ANSWER_NL[a]}</button>`).join('')}</div>` : ''}
+    ${komConfirm(e) ? `<button type="button" class="pri plkconf" data-a="state" data-to="bevestigd" data-id="${e.id}" data-tip="Het gaat door">${icon('check')} Bevestigen</button>` : ''}
     ${e.state !== 'geschrapt' ? `<p class="plkc small"><b>${esc(decideCounts(c))}</b>${plan.required.length ? ` · ${c.green ? 'alle rollen gedekt' : 'mist: ' + esc(c.missing.join(', '))}` : ''}</p>` : ''}
   </div>`;
 }
@@ -583,7 +589,9 @@ function manageItems(d: string): CtxItem[] {
   for (const e of evs) {
     const may = manage(e), c = cov(d, e.part);
     const group = (head: string, items: CtxItem[]) => { if (items.length) out.push({ label: evs.length > 1 ? `${head} · ${KIND_NL[e.kind].toLowerCase()} ${e.start || e.part}` : head }, ...items) };
-    group('Status', may ? [...MOVES[e.state]].sort((a, b) => +(b[0] === 'bevestigd') - +(a[0] === 'bevestigd')).map(([to, l, tip]): CtxItem => ({
+    // Bevestigen of the bar's voorstel is in the bar itself, not twice.
+    const shown = komConfirm(e) && komEvent(d)?.id === e.id;
+    group('Status', may ? [...MOVES[e.state]].filter(([to]) => !(shown && to === 'bevestigd')).sort((a, b) => +(b[0] === 'bevestigd') - +(a[0] === 'bevestigd')).map(([to, l, tip]): CtxItem => ({
       label: l, hint: tip, icon: STATE_IC[to], danger: to === 'geschrapt',
       run: () => {
         const sure = e.kind === 'optreden' && e.state === 'bevestigd' ? (to === 'optie' ? 'Terug naar optie en taken wissen?' : 'Ook taken schrappen?') : to === 'geschrapt' ? 'Echt schrappen?' : '';

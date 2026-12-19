@@ -324,7 +324,8 @@ export const JOURNEYS = c => {
       steps: [...daySheet(prop, c.prop), manage], goal: { t: 'Herinner', in: '#insp,.pop', sel: 'button' },
       trigger: { kind: 'push', path: `/planner/${m}?event=${c.prop}`, steps: [manage] } }),
     J('leider-confirm', 'leider', 'weekly', 'desk', 'Confirm a proposed rehearsal (U51: the decision tops the day sheet)', { home: 'Planner → the day → Bevestigen', act: true,
-      steps: [...daySheet(prop, c.prop), manage], goal: { t: 'Bevestig', in: '#insp .pldecide,.pop', sel: 'button' } }),
+      // On a phone Bevestigen of a voorstel stays in Kom je? on top (band leader's decision, 19 Dec 2026).
+      steps: daySheet(prop, c.prop), goal: { t: 'Bevestig', in: '#insp .pldecide,#inspB .plkom', sel: 'button' } }),
     J('leider-invite', 'leider', 'monthly', 'desk', 'Invite a new member', { home: 'Band → Leden → Uitnodigen (the first row)', act: true,
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: '[data-b=inv]' }),
     // U81: Leden's rows carry no controls; the row opens the member's card with every action on that member.
