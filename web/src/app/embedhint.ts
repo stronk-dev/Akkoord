@@ -1,8 +1,9 @@
 // Why the Spotify embed plays 30-second previews, told for the browser at hand.
 // The iFrame embed plays a whole track only in a desktop browser that is signed
 // in at open.spotify.com with Premium and lets Spotify's frame use its own
-// cookies (third-party cookies here). The member's Spotify link in Diensten is
-// for playlists only and changes nothing for playback (DESIGN §7.0b, §7.0c).
+// cookies (third-party cookies here). With the member's own Spotify linked,
+// whole songs play through that account instead (spotifyplay.ts, DESIGN
+// §7.0c); the dock offers that first and this hint last.
 // Pure: the browser is read from the user agent and Brave's own marker, never
 // by asking Spotify anything.
 
