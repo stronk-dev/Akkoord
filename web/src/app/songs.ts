@@ -931,10 +931,13 @@ function drawList() {
     if (!q && !view.filter) h += dupeHint();
     if (bare && full()) h += bareBar(bs.length);
     h += `<ul>` + (bs.map((s, i) => item('b' + s.id, s.title, [s.artist, s.key, stale?.[i].sub].filter(Boolean).join(' · '), cur?.kind === 'band' && cur.id === s.id, s.status, s.sample, s.versions ?? 0)).join('') ||
-      (bare && bareLoading() ? `<li class="small pad">${tr('songs.checking')}</li>` : band.length ? `<li class="small pad">${tr('songs.nothingFound')}</li>` : `<li class="emptyl"><akkoord-mascot follow></akkoord-mascot><span>${tr('songs.emptyFirst')}</span>${tier() === 'lid' ? `<button class="sm" data-smp="add" data-tip="${tr('songs.samplesAddTip')}">${icon('plus')} ${tr('songs.samplesAdd')}</button>` : ''}</li>`)) + '</ul>';
+      (bare && bareLoading() ? `<li class="small pad">${tr('songs.checking')}</li>` : band.length ? `<li class="small pad">${tr('songs.nothingFound')}</li>` : `<li class="emptyl"><akkoord-mascot follow></akkoord-mascot><span>${tr('songs.emptyFirst')}</span><span class="row"><button class="sm" data-empty="import" data-tip="${tr('songs.importTip')}">${icon('upload')} ${tr('songs.import')}</button>${tier() === 'lid' ? `<button class="sm" data-smp="add" data-tip="${tr('songs.samplesAddTip')}">${icon('plus')} ${tr('songs.samplesAdd')}</button>` : ''}</span></li>`)) + '</ul>';
     // Samples: one click takes them all out again (lid only, like adding).
+    // An empty band: no search or status filters over nothing; the empty state names the first step.
+    $('sFilter').hidden = !band.length;
+    $('sFind').hidden = !band.length && !local.length;
     if (band.some(s => s.sample) && tier() === 'lid') h += `<p class="small smp-row">${samplePill()} ${tr('songs.samplesNote')} <button class="sm" data-smp="remove" data-tip="${tr('songs.samplesRemoveTip')}">${tr('songs.samplesRemove')}</button></p>`;
-  } else $('sFilter').innerHTML = '';
+  } else { $('sFilter').innerHTML = ''; $('sFind').hidden = false }
   const ls = local.filter(s => match(s.body.slice(0, 200)));
   if (ls.length || !app.me) {
     h += `<h3>${tr('songs.onDevice')}</h3><ul>` + (ls.map(s => {
@@ -2589,6 +2592,7 @@ function bind() {
     if (stw && sk?.[0] === 'b' && full()) { e.preventDefault(); e.stopPropagation(); menu(stw, statusCtx(+sk.slice(1)), tr('songs.status')); return }
     const sb = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-smp]');
     if (sb) { samples(sb.dataset.smp as 'add' | 'remove', sb); return }
+    if ((e.target as HTMLElement).closest('[data-empty=import]')) { $('sImport').click(); return }
     if (dupeClick(e.target as HTMLElement)) return;
     if ((e.target as Element).closest('[data-bulk-sources]')) {
       const q = $<HTMLInputElement>('sFind').value.trim().toLowerCase();

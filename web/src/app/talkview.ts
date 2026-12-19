@@ -12,7 +12,7 @@ import { batch } from './batch.ts';
 // (sceneview.ts calls showDirectory).
 // Every conversation renders with conv.ts; the server decides who sees what.
 
-import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier, load, store } from './core.ts';
+import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier, load, store, menu, modal } from './core.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { switchTo, rightsOnce } from './bands.ts';
 import { icon } from './icons.ts';
@@ -333,8 +333,7 @@ async function showConv(main: HTMLElement, id: number) {
   main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a>${icon(a[0])}<h2 class="tkh">${esc(c.title)}</h2>
       <span class="small${sp ? ' tkspace' : ''}"${tip ? ` data-tip="${tip}"` : ''}>${sp ? `${esc(sp.name)}: ${esc(sp.bands.map(b => b.name).join(` ${tr('talk.and')} `))}` : esc(a[1])}</span><span class="sp"></span>
       <span class="tkacts"><button class="sm" data-a="people" aria-label="${tr('talk.readers')}">${icon('people')}<span class="lbl"> ${tr('talk.readers')}</span></button>
-      <button class="sm" data-a="rename" data-id="${c.id}" aria-label="${tr('talk.rename')}">${icon('pencil')}<span class="lbl"> ${tr('talk.rename')}</span></button>
-      <button class="sm" data-a="archive" data-id="${c.id}" data-on="${c.archived_at ? 0 : 1}" aria-label="${arch}">${icon('archive')}<span class="lbl"> ${arch}</span></button></span></header>
+      <button class="sm" data-a="chmore" data-id="${c.id}" data-on="${c.archived_at ? 0 : 1}" aria-haspopup="menu" aria-label="Meer voor dit kanaal: ${tr('talk.rename')}, ${arch}" data-tip="${tr('talk.rename')}, ${arch}">${icon('dots')}</button></span></header>
     <div class="tkpanel" id="tConv"></div>`;
   mountConv($('tConv'), id, { seen: () => { c.unread = 0; refreshTalk(); drawSide() }, changed: () => { refreshTalk() }, empty: tr('talk.emptyStart') });
 
@@ -631,6 +630,22 @@ async function click(e: MouseEvent) {
       const r = await api('PUT', `/api/convs/${id}/archived`, { archived: b.dataset.on === '1' });
       if (!r.ok) toast('Lukte niet.'); else showTalk();
     }); return;
+    // The channel's ⋯: Hernoemen and Archiveren (or Terughalen), out of the way of reading and writing.
+    case 'chmore': {
+      const on = b.dataset.on === '1', c = [...chans, ...Object.values(spaceChans).flat()].find(x => x.id === id);
+      menu(b, [
+        { label: tr('talk.rename'), icon: 'pencil', run: () => ask('Nieuwe naam', c?.title ?? '', async title => {
+          const r = await api('PUT', `/api/convs/${id}`, { title });
+          if (!r.ok) toast('Hernoemen lukte niet.'); else showTalk();
+        }) },
+        { label: tr(on ? 'talk.archive' : 'talk.restore'), icon: 'archive', danger: on, hint: on ? 'Het kanaal verdwijnt uit de lijst; terughalen kan altijd' : undefined, run: async () => {
+          if (on && await modal({ title: 'Kanaal archiveren?', note: `<b>${esc(c?.title ?? '')}</b> verdwijnt uit de lijst van kanalen. Terughalen kan altijd.`, ok: tr('talk.archive') }) !== true) return;
+          const r = await api('PUT', `/api/convs/${id}/archived`, { archived: on });
+          if (!r.ok) toast('Lukte niet.'); else showTalk();
+        } },
+      ], 'Meer voor dit kanaal', 'end');
+      return;
+    }
     case 'newspace': {
       ask('Naam van de nieuwe ruimte (bv. "Wij & De Buren")', '', async name => {
         const r = await api<Space>('POST', '/api/spaces', { name });

@@ -211,7 +211,8 @@ const CSS = `
 .tile.flipped .tback{display:grid}
 .tile.flipped .tmain>:not(.tback){visibility:hidden}
 .tquick{display:flex!important;align-items:center;gap:12px;flex-wrap:wrap}.tquick .row{gap:8px}
-.tquick [data-q=record]{order:9}
+.tquick [data-q=record]{order:9}.tquick[hidden]{display:none!important}
+@media(min-width:701px){.tile .tnext .rib14,.tile .tnext.rib14{display:none}}
 /* Colour, "rustig": one solid tile (the most urgent), the rest in calm fields. */
 [data-colour=rustig] .tiled>[data-u="1"]{background:color-mix(in srgb,var(--action) 11%,var(--bg));border-color:transparent;box-shadow:inset 4px 0 0 var(--action)}
 [data-colour=rustig] .tiled>[data-u="1"] .tu{color:var(--accent-text)}
