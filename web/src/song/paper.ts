@@ -1,4 +1,4 @@
-// Paper: how a member prints songs (the Papier group of the sheet's Blad
+// Paper: how a member prints songs (the Papier group of the sheet's Opmaak
 // panel, UX §4b4). Pure: the page frame for a paper size, margin and binder
 // punching, the holes to draw in the preview, and how a set's pages line up
 // on sheets for double-sided printing.

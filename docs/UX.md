@@ -140,7 +140,7 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 | 6. Ingrijpen | Hide a message, slow mode, the plein log; Melden to the admin. | The plein's menu; *Melden* on any message |
 
 **Measured by.** `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-topic`,
-`lid-vote`, `lid-first`, `lid-missed`, `lid-inbox`, `lid-inbox-several`, `lid-dm`, `lid-search`, `lid-channel-rename`, `mod-plein`,
+`lid-vote`, `lid-first`, `lid-missed`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `mod-plein`,
 `mod-slow`, `mod-rust`.
 
 **Flows.** *Lid* 2–3 (Overleg, proposals, Bandafspraken, Melden),
@@ -1819,15 +1819,15 @@ On a phone, the default song player is one row. Play, source, Meer and close rem
 
 ## 4b2. Sheet view — Scherm and Papier (Dec 2026)
 
-*Weergave* (Bladopties until P56) opens the display controls: Scherm or
+*Bladopties* opens the display controls: Scherm or
 Papier, the stage layout and how pages fit the pane. Grip placement, text
-size and margins are in *Blad* (§4b4). *Tekenen* stays beside the disclosure. *Podium* opens
+size and margins are in *Opmaak* (§4b4). *Tekenen* stays beside the disclosure. *Podium* opens
 the full-screen stage.
 
 **Scherm** shares Auto, Pagina’s and Scrollen with the full-screen stage.
 Auto uses a continuous column on a tall screen or in a tall editor pane.
 A paged preview scales the stage screen into the pane so the page turns
-match. Blad → Scherm → Letters selects the stage size, Blad → Papier → Letters the print size.
+match. Opmaak → Scherm → Letters selects the stage size, Opmaak → Papier → Letters the print size.
 
 The stage measures one to three columns and reserves space for the controls.
 A row may wrap at word boundaries with its chord anchors. A tab staff has a
@@ -1844,7 +1844,7 @@ width. When the regular layout would waste pages or require small type,
 the fitter also tries wrapping individual rows while keeping sections
 together. Neither layout rewrites the song text.
 
-## 4b4. Blad: the sheet's settings in one panel (P56, 19 Dec 2026)
+## 4b4. Opmaak: the sheet's settings in one panel (P56, 19 Dec 2026)
 
 Before P56 the knobs that shape a sheet sat in four places: the song's
 Opmaak panel (pages, columns, text, grip diagrams, for the band), Bladopties
@@ -1855,10 +1855,10 @@ change, and nothing knew about a binder.
 
 **Journeys.**
 - **(a) A guitarist sets up a song for the tablet.** On the song page he
-  taps *Blad*. *Liedje* holds the band's layout: *Tekst +* makes the text
+  taps *Opmaak*. *Liedje* holds the band's layout: *Tekst +* makes the text
   bigger for everyone (2 taps). For himself he opens *Scherm*: *Letters* is
   his zoom here, *Rand* gives the sheet room from the tablet's edge (*Ruim*:
-  Blad → Scherm → Ruim, 3 taps at 1440, ⋯ → Blad → Scherm → Ruim, 4 at 390).
+  Opmaak → Scherm → Ruim, 3 taps at 1440, ⋯ → Opmaak → Scherm → Ruim, 4 at 390).
   The preview switches to the screen layout, so he sees it change. *Scherm*
   stays on this tablet; his phone keeps its own.
 - **(b) The band leader prints the set for the binder.** In the setlist,
@@ -1871,12 +1871,13 @@ change, and nothing knew about a binder.
   binder. Single-sided, the holes are always left. The running order prints
   first, unless *Setlijst* is off.
 - **(c) Someone prints one song single-sided.** *Liedacties* (phone: ⋯) →
-  *Afdrukken* (2 taps) prints with their Papier settings; *Blad → Papier*
+  *Afdrukken* (2 taps) prints with their Papier settings; *Opmaak → Papier*
   shows the same page with the holes drawn in the preview and has its own
   *Afdrukken*.
 
-**One panel, three scopes.** *Blad* (the old Opmaak button) opens one panel
-with three tabs, each saying for whom it is:
+**One panel, three scopes.** *Opmaak* opens one panel with three tabs, each
+saying for whom it is. The names stay: members just learned *Opmaak* and
+*Bladopties*, so only the inside changes.
 
 | Tab | For whom, where | Knobs |
 |---|---|---|
@@ -1885,7 +1886,7 @@ with three tabs, each saying for whom it is:
 | Papier | me, on all my devices: printing a song and a setlist | Formaat (A4, Letter), Letters (text size), Hoogstens (pages per song unless the song sets its own), Marges, Map (geen gaten, 2 gaten, 4 gaten, 23 ringen), Enkel- of dubbelzijdig, Onderaan (page number, the title from page 2), Setlijst (the running order first) |
 
 Opening *Scherm* or *Papier* switches the preview to that view, so every
-knob changes what is on screen. *Weergave* (the old Bladopties) keeps only
+knob changes what is on screen. *Bladopties* keeps only
 how you look at the sheet now: Scherm or Papier, Auto/Pagina's/Scrollen,
 and Pagina/Alles/Breedte. Ik → Instellingen keeps one row, *Blad en
 afdrukken*, that says where these went and leads to Liedjes; the search
@@ -5542,7 +5543,7 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
 | Group | Row menu | Liedacties |
 |---|---|---|
 | Status | Suggestie, Uitzoeken, Oefenen, Klaar (one tap, current ticked) | – (the status chip owns it) |
-| Spelen (step 5) | Op het podium, Op setlijst…, Afdrukken | Op setlijst…, Afdrukken, the Blad options, how often it was played |
+| Spelen (step 5) | Op het podium, Op setlijst…, Afdrukken | Op setlijst…, Afdrukken, the Opmaak options, how often it was played |
 | Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Kanttekening… (asks for the section, §4ai), Tekst importeren |
 | Oefenen (step 3) | Meespelen, Op mijn werklijst, Op leerlijst van… (lid), Grepen oefenen, Stemmen | Op mijn werklijst, Op leerlijst van…, Grepen oefenen, Stemmen |
 | Delen | Link kopiëren, Kopie naar ▸ | Naar de band, Kopie naar, other band, ChordPro, Delen zonder tekst |
@@ -5788,12 +5789,12 @@ U77's grouped song actions (§4ah). From top to bottom:
 Op setlijst, Afdrukken), Voorbereiden (Bronnen with the recordings
 count, Aanvullen, Bezetting; Bewerken is in the row since U93), Oefenen (Meespelen, Op mijn werklijst, Grepen
 oefenen, Stemmen), Delen, Beheren; then **Dit blad** (the version, the click
-at the song's tempo, Grepenbalk, Tekenen, Blad, Weergave; each taps the
+at the song's tempo, Grepenbalk, Tekenen, Opmaak, Bladopties; each taps the
 page's own control) and *Alle liedacties…* (the Liedacties panel: history,
 sharing, a new version, delete). The status is not in the sheet: the chip
 owns it. Gone from the phone: the top bar, ‹ Terug naar de lijst, the
 Meer toggle with its inline groups, the facts row that scrolled sideways,
-and the sheet's options row (it returns while Weergave is open).
+and the sheet's options row (it returns while Bladopties is open).
 
 | Journey | Before 390 | After 390 | 1440 |
 |---|---|---|---|
@@ -5802,16 +5803,16 @@ and the sheet's options row (it returns while Weergave is open).
 | Mark a song ready (`lid-songstatus`) | the status in the third row: 2 taps | the chip beside the title: 2 taps | unchanged |
 | Put the open song on a setlist (`lid-song-setlist`) | Meer → Liedacties → Op setlijst: 3 taps | ⋯ → Op setlijst: 2 taps | Liedacties → Op setlijst: 2 taps |
 | Open Bronnen (`lid-sources`) | 1 tap (an icon in the title row) | ⋯ → Bronnen: 2 taps | unchanged |
-| Blad (`lid-chordsize`; Opmaak until P56) | 1 tap on the options row | ⋯ → Blad: 2 taps | unchanged |
+| Opmaak (`lid-chordsize`) | 1 tap on the options row | ⋯ → Opmaak: 2 taps | unchanged |
 | Back to Liedjes | ‹ in the page, the top bar above it | ‹ in the header returns where you came from | unchanged |
 
 **Phone polish (U93, U78 M9).** Bewerken joins the song's row (above).
 Liedjes: search and + (Liedje toevoegen) share one row, then the status
 chips with a Filter chip for *Lang niet gespeeld* and *Zonder bronnen*; the
 status word on a row is a chip that opens the song page's status sheet
-without opening the song. Overleg on a phone opens the inbox when two or
-more conversations are unread (one unread still opens that one), and the
-inbox puts *Contactverzoeken* and *Nieuwe ruimte* under +. Scene → Agenda
+without opening the song. Overleg keeps its landing (the latest unread
+conversation; where it should land is a separate design item); on a phone
+the inbox puts *Contactverzoeken* and *Nieuwe ruimte* under +. Scene → Agenda
 on a phone: Filter (Lijst/Kaart, Regio), ⓘ (the intro) and ⋯ (Mijn
 agenda, Openbare uitagenda) in the header, so the tabs and one row of kinds
 come before the list. Grepen, a tool of Oefenen, has the object header
@@ -5823,7 +5824,6 @@ with back to Oefenen.
 | Aanvullen from the song (`lid-aanvullen`) | 4 taps (6 from `/`) | 3 taps (5 from `/`) | 3 (5 from `/`) |
 | A tool from the song (`lid-aanvullen-tool`) | 4 taps (6 from `/`) | 3 taps (5 from `/`) | 3 (5 from `/`) |
 | Set a status from Liedjes (`lid-songstatus-row`) | open the song, then the chip: 3 taps | the row's status: 2 taps | 2 taps |
-| Several people wrote (`lid-inbox-several`) | Overleg → ‹ → Inbox: 3 taps | Overleg: 1 tap | Overleg opens the newest; Inbox in the side list |
 
 **The setlist on a phone (U89, band leader's decision 19 Dec 2026).** Step 5
 (Spelen): on gig day the set is read and played, not edited. It opens in

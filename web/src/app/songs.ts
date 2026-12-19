@@ -241,14 +241,14 @@ export function initSongs() {
 // [smallest readable, largest] in pt. The fit keeps the fewest pages first and then
 // grows the text, so a short song fills its page instead of a top-left corner.
 const TEXT = { compact: [9, 18], normal: [10, 26], large: [12, 32], xl: [14, 40] } as const;
-/** Room around the sheet on a screen and on stage (Blad → Scherm), in px. */
+/** Room around the sheet on a screen and on stage (Opmaak → Scherm), in px. */
 const SCREEN_MARGIN = { narrow: 8, normal: 18, wide: 36 } as const;
 /** Paper fit options: my text size and page defaults, then the song's own layout (sheetlayout.ts). */
 function printOpts(v: View): FitOptions {
   const [readable, maxFont] = TEXT[settings.textSize] ?? TEXT.normal;
   return withLayout({ ...PRINT, readable, maxFont, charWidth: CW, maxPages: settings.maxPages, columns: settings.columns === 'auto' ? [1, 2] : [+settings.columns] }, layOf(v), true);
 }
-/** My paper (Blad → Papier): size, margins, binder holes, double-sided. pageBase: pages before it in a set. */
+/** My paper (Opmaak → Papier): size, margins, binder holes, double-sided. pageBase: pages before it in a set. */
 const paperPrefs = () => ({ paper: settings.paper, margin: settings.margin, punch: settings.punch, duplex: settings.duplex });
 const printFrame = (v: View, pageBase = 0) => paperFrame(paperPrefs(), headRows(v.song), pageBase);
 /** Paper's footer and (in the preview) the binder holes. */
@@ -579,7 +579,7 @@ function drawLayBar(v: View) {
   // What the sheet shows now, in plain words: what automatic chose, or what the own layout gives.
   const s = layShown, size = s.font ? `tekst ${String(+s.font.toFixed(1)).replace('.', ',')} ${s.paper ? 'pt' : 'px'}` : '';
   const what = [s.paper ? nPages(s.pages) : '', nCols(s.columns), size].filter(Boolean).join(', ');
-  const grips = v.grips === 'off' ? 'geen greepdiagrammen (Blad → Scherm)' : l.chords === GRIPS_OFF ? 'geen greepdiagrammen' : '';
+  const grips = v.grips === 'off' ? 'geen greepdiagrammen (Opmaak → Scherm)' : l.chords === GRIPS_OFF ? 'geen greepdiagrammen' : '';
   $('pLayNow').textContent = `${isAuto(l) ? 'Automatisch koos' : 'Nu'}${s.paper ? '' : ' op dit scherm'}: ${[what, grips].filter(Boolean).join(', ')}.`;
   const changed = !!draft && !sameLayout(draft, saved), blocked = layBlocked();
   bar.querySelector<HTMLElement>('.lact')!.hidden = !changed;
@@ -594,7 +594,7 @@ function drawLayBar(v: View) {
 /** A page count is for paper: show the paper while it changes. */
 function layPaper() { layShow('paper') }
 function layShow(sheet: 'paper' | 'screen') { if (view.sheet !== sheet) { view.sheet = sheet; saveView(); drawPanes(); render() } }
-// ---------- Blad: one panel, three scopes (UX §4b4) ----------
+// ---------- Opmaak: one panel, three scopes (UX §4b4) ----------
 // Liedje: the band's layout in the song text (above). Scherm: this device's
 // room around the sheet and zoom, plus where grips go and tabs. Papier: my
 // printing (paper, margins, binder holes, sides, footer, setlist index),
@@ -609,7 +609,7 @@ const STEPS = {
 /** Settings the Scherm group changes only on this device. */
 const HERE_ONLY = new Set<string>(['screenMargin', 'stageScale']);
 /**
- * The Papier rows: one implementation for the Blad panel and the setlist's
+ * The Papier rows: one implementation for the Opmaak panel and the setlist's
  * print dialog (`id` keeps their labels apart). Each choice is a setting of
  * my account, so the next print starts from it.
  */
@@ -639,7 +639,7 @@ function drawLayPrefs() {
   drawPaperRows(bar);
   for (const d of document.querySelectorAll<HTMLElement>('dialog .paperrows')) drawPaperRows(d);
 }
-/** The chosen values of the Blad controls inside root. */
+/** The chosen values of the Opmaak controls inside root. */
 function drawPaperRows(root: HTMLElement) {
   for (const b of root.querySelectorAll<HTMLElement>('[data-ps]')) {
     const on = String(settings[b.dataset.ps as keyof typeof settings]) === b.dataset.v;
@@ -846,8 +846,8 @@ function songSheet(from: HTMLElement, wide: ReadonlySet<GroupId> = new Set()): C
   add(bpm, bpm ? 'Klik op ' + bpm.textContent!.trim() : '');
   add($('pStrip'), 'Grepenbalk');
   add($('pInk'), 'Tekenen op het blad');
-  add($('pLay'), 'Blad');
-  add($('pOptions'), 'Weergave');
+  add($('pLay'), 'Opmaak');
+  add($('pOptions'), 'Bladopties');
   if (view.length) items.push(...(items.length ? ['-' as const] : []), { label: 'Dit blad' }, ...view);
   items.push('-', { label: 'Alle liedacties…', icon: 'dots', hint: 'Geschiedenis, delen, nieuwe versie, verwijderen', run: infoPanel });
   return items;
@@ -2345,15 +2345,15 @@ export function playSet(entries: SetEntry[], i = 0, anchor?: number, source?: { 
   clockStart(entries.map(e => e.kind === 'break' ? { song: false as const, note: e.note } : { song: true as const, title: e.title, seconds: facts(e.body).duration }), qi, anchor);
 }
 /**
- * Print a set with my paper (Blad → Papier): the running order first (unless
+ * Print a set with my paper (Opmaak → Papier): the running order first (unless
  * switched off), then every song with its own layout and its gig transpose and
  * capo. Double-sided, every song starts on a new sheet (a blank back fills in),
  * so songs can be moved in the binder, and the punched side follows the sheet.
  */
 export async function printSet(name: string, sub: string, entries: SetEntry[]) {
-  // My paper first, the same rows as Blad → Papier: the binder is set up here too.
+  // My paper first, the same rows as Opmaak → Papier: the binder is set up here too.
   const asked = modal({ title: 'Setlijst afdrukken', icon: 'page', ok: 'Afdrukken',
-    note: `<span class="small">Voor jou, op al je apparaten; ook bij Blad → Papier van elk liedje.</span><div class="laybar paperrows" id="setPaper">${paperRowsHtml('sp')}</div>` });
+    note: `<span class="small">Voor jou, op al je apparaten; ook bij Opmaak → Papier van elk liedje.</span><div class="laybar paperrows" id="setPaper">${paperRowsHtml('sp')}</div>` });
   drawLayPrefs();
   if (!await asked) return;
   const pp = paperPrefs(), songs = entries.filter((e): e is Extract<SetEntry, { kind: 'song' }> => e.kind === 'song');

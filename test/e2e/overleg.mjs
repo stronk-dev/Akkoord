@@ -212,32 +212,15 @@ try {
   await A.go('/overleg/inbox');
   const ix = await A.until(`const r=document.querySelector('#talkIndex .jdrow.tkix');return r&&r.textContent.includes('Algemeen')&&{face:!!r.querySelector('.av'),n:r.querySelector('.tkixn')?.textContent,line:r.querySelector('.tkixl')?.textContent,time:r.querySelector('time')?.textContent,unread:r.classList.contains('unread')}`);
   check(ix && ix.face && ix.n === '1' && ix.line === 'Bas: zonder vermelding' && ix.time && ix.unread, 'inbox: face, unread count, first line and time on the newest row', ix);
-  // U93: on a phone Overleg opens the inbox when two or more conversations are unread
-  // (one unread still opens that conversation); at 1440 it opens the newest unread one.
-  const rep = (await call(A, 'POST', '/api/convs', { kind: 'channel', title: 'Repetities' })).j;
-  check(rep?.id, 'setup: a second channel', rep);
-  await call(B, 'POST', `/api/convs/${rep.id}/messages`, { text: 'Wie heeft de sleutel?' });
-  const unreadN = `const c=await (await fetch('/api/convs/counts')).json();return Object.values(c.channels||{}).filter(n=>n>0).length`;
-  check(await A.until(`return (async()=>{${unreadN}})().then(n=>n===2)`), 'landing: two channels unread');
+  // U93: on a phone the inbox's Contactverzoeken and Nieuwe ruimte sit under + in its header.
+  // Overleg's landing is unchanged (the latest unread conversation, at every width).
   await A.size(390, 844);
-  await A.go('/overleg');
-  check(await A.until(`return location.pathname.endsWith('/overleg/inbox')&&!!document.querySelector('#talkIndex .jdrow.tkix.unread')`), '390: two unread conversations: Overleg opens the inbox', await A.ev(`return location.pathname+' '+JSON.stringify(await (await fetch('/api/convs?kind=channel')).json().then(l=>l.map(c=>[c.id,c.title,c.unread,c.last_at])))`));
+  await A.go('/overleg/inbox');
+  await A.until(`return !!document.querySelector('#talkIndex .jdrow.tkix')`);
   check(await A.ev(`return !document.querySelector('#talkIndex .tkinlinks').checkVisibility()&&document.getElementById('tkInboxAdd').checkVisibility()&&document.getElementById('tkInboxAdd').getBoundingClientRect().height>=44`), '390: inbox: Contactverzoeken and Nieuwe ruimte sit under +');
   await A.click('#tkInboxAdd');
   check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&/Contactverzoeken/.test(m.textContent)&&/Nieuwe ruimte/.test(m.textContent)`), '390: inbox: + opens a sheet with Contactverzoeken and Nieuwe ruimte');
   await A.ev(`document.querySelector('.pop.sheet [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
-  await A.go(`/overleg/${rep.id}`);
-  check(await A.until(`return (async()=>{${unreadN}})().then(n=>n===1)`), 'landing: reading Repetities leaves one unread');
-  await A.go('/overleg');
-  check(await A.until(`return location.pathname.endsWith('/overleg/${alg}')&&!!document.querySelector('#vTalk textarea')`), '390: one unread conversation: Overleg opens it directly', await A.ev('return location.pathname'));
-  await call(B, 'POST', `/api/convs/${rep.id}/messages`, { text: 'Ik heb hem.' });
-  await A.until(`return (async()=>{${unreadN}})().then(n=>n===1)`);
-  await A.go('/vandaag');
-  check(await A.until(`return (async()=>{${unreadN}})().then(n=>n===1)`), 'landing: Repetities unread again');
-  await call(B, 'POST', `/api/convs/${alg}/messages`, { text: 'nog een' });
-  await A.size(1440, 900);
-  await A.go('/overleg');
-  check(await A.until(`return location.pathname.endsWith('/overleg/${alg}')`), '1440: several unread: Overleg opens the newest unread conversation, as before', await A.ev('return location.pathname'));
   await A.go('/overleg/inbox');
   await A.until(`return !!document.querySelector('#talkIndex .jdrow.tkix')`);
   await A.size(1280, 900);

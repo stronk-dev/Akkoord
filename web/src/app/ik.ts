@@ -172,7 +172,7 @@ function settingsList(): [string, Field[]][] {
       ['diaSize', t('set.diaSize'), 'range:0.5:3:0.05', t('set.diaSizeHint')],
     ]],
     // The sheet's settings (text size, grips, tabs, paper, margins, binder
-    // holes, sides) live in the song's Blad panel (UX §4b4): one place, a link here.
+    // holes, sides) live in the song's Opmaak panel (UX §4b4): one place, a link here.
     [t('songs.sheetLabel'), []],
     [t('set.chords'), [
       ['accidentals', t('set.accidentals'), [['auto', t('set.asWritten')], ['sharp', t('set.alwaysSharp')], ['flat', t('set.alwaysFlat')]]],
@@ -293,7 +293,7 @@ function drawSettings() {
 }
 
 const screen = () => new Set<string>(SCREEN_KEYS);
-/** Blad: the sheet's settings moved to the song's Blad panel; this row only leads there. */
+/** Blad: the sheet's settings moved to the song's Opmaak panel; this row only leads there. */
 const sheetRow = () => row({ id: 'blad', label: t('set.sheetRow'), hint: t('set.sheetRowHint'), words: SHEET_WORDS,
   action: `<a class="sm btn" href="/liedjes" data-blad>${t('set.sheetRowOpen')} ›</a>` });
 const SHEET_WORDS = 'blad lettergrootte grepen tabs kolommen pagina papier a4 letter marges marge afdrukken printen map perforatie gaten ringen dubbelzijdig paginanummers';
@@ -454,7 +454,7 @@ function places(): Place[] {
   const own = (title: string, g: GroupId, at: string, words: string): Place => ({ title, where: P(groupInfo(g).title), href: '/ik/instellingen#' + g, at, words });
   return [
     ...[grepen, blad, akkoorden, podium].flatMap(x => fields(x, t('set.gWeergave'), 'weergave')),
-    { title: t('set.sheetRow'), where: [t('rail.liedjes'), 'Blad'].join(' → '), href: '/liedjes', words: SHEET_WORDS },
+    { title: t('set.sheetRow'), where: [t('rail.liedjes'), 'Opmaak'].join(' → '), href: '/liedjes', words: SHEET_WORDS },
     ...fields([t('set.gLuisteren'), listen[1]], t('set.gLuisteren'), 'luisteren').map(p => ({ ...p, where: P(t('set.gLuisteren')) })),
     own(t('lang.h'), 'weergave', '#langField', 'taal language vertaling'),
     own(t('set.whereRow'), 'meldingen', '[data-row=soorten]', 'wat komt waar meldingen soorten e-mail apparaat standaard'),

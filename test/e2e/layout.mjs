@@ -439,7 +439,7 @@ try {
     await resize(...sizes[0]);
   }
 
-  // P56. Blad → Papier and Scherm: paper size, margins, binder holes and
+  // P56. Opmaak → Papier and Scherm: paper size, margins, binder holes and
   // double-sided printing in the layout, the preview, the print tree and the
   // PDF; the room around the sheet on this screen only; a set double-sided
   // starts every song on a new sheet.
