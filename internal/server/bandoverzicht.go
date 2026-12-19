@@ -24,8 +24,9 @@ func (s *server) bandOverzichtRoutes(mux *http.ServeMux) {
 }
 
 type bovReleases struct {
-	Live   int `json:"live"`
-	Public int `json:"public"`
+	Live      int `json:"live"`
+	Public    int `json:"public"`
+	WeekPlays int `json:"week_plays"` // all the band's releases this ISO week (numbers.go)
 }
 type bovPlan struct {
 	Label      string `json:"label"`
@@ -108,6 +109,7 @@ func (s *server) bandOverzicht(w http.ResponseWriter, r *http.Request) {
 					x.Public++
 				}
 			}
+			x.WeekPlays = s.st.BandWeekPlays(ctx, m.Workspace.ID, now)
 			out.Releases = x
 		}
 		if p, err := s.st.BandPlanOf(ctx, m.Workspace.ID, s.mediaQuota); err == nil {

@@ -818,7 +818,7 @@ Short numbered flows. Each ends with how the person leaves.
 
 ### Publishing and following (partly built, DESIGN §7.0.5)
 
-Built: a band's release with its pages, feed, download and embed, the band's channel with posts and replies, following with the bell, push, e-mail and digest, and the signed-out notice form. Not built: a musician's own recordings, releases, posts and public page, public posts and the owner's numbers (step 6 of the first flow, the third flow).
+Built: a band's release with its pages, feed, download and embed, the band's channel with posts and replies, following with the bell, push, e-mail and digest, and the signed-out notice form. Not built: a musician's own recordings, releases, posts, public page and numbers (the third flow). The band's own numbers (step 6 of the first flow) are built (U29).
 
 **Lid publishes a release.** Anna, lid of De Wolven, after a rehearsal where three takes of their own song *Nachtbus* were published in the band.
 1. In Opnames she opens the best take and picks *Uitbrengen…*.
@@ -826,7 +826,7 @@ Built: a band's release with its pages, feed, download and embed, the band's cha
 3. The take is ticked *eigen werk*, so *Iedereen* and *Downloaden toestaan* are offered. She picks *Iedereen*, leaves downloads off and replies on.
 4. A preview shows the public page as an outsider sees it: cover, title, band, date, note, player. No member names, no setlist, no other takes.
 5. *Uitbrengen*. The release gets its page in the app and on `/p/de-wolven/r/…`, a post on the band's channel, an item in the band's RSS feed, and one notice per follower.
-6. A week later Band → Profiel → *Uitgaven* shows her the plays per week and the follower total. It never shows who.
+6. A week later Band's *Uitgaven* tile reads "5 keer beluisterd deze week"; it opens Band → Bandpagina → *Uitgaven*, with the plays per week and the follower total. It never shows who.
 7. Edge: a cover take offers only *Aanhang* and *Iedereen op deze server*, with one sentence why and a link to the huisregels.
 8. Exit: *Intrekken* takes the page, the feed item and the post down. The take stays in the band.
 

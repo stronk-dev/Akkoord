@@ -367,7 +367,7 @@ const channelPath = (me: NonNullable<typeof app.me>) => `/scene/bands/${me.works
 /** Bandpagina → Kanaal: what the channel is, and the ways to write and read it. */
 function kanaalPane(me: NonNullable<typeof app.me>) {
   return `<h3 id="kanaalH">${icon('chat')} Kanaal</h3>
-    <p class="small">Korte berichten van de band, voor wie jullie volgt, jullie aanhang en wie de bandpagina opent. Nooit tellers.</p>
+    <p class="small">Korte berichten van de band, voor wie jullie volgt, jullie aanhang en wie de bandpagina opent. Berichten tonen nooit tellers.</p>
     <div class="row">${tier() === 'lid' ? `<a class="btn pri sm" id="bPost" href="${channelPath(me)}#knCompose">${icon('send')} Bericht plaatsen</a>` : ''}
       <a class="btn sm" id="bChannel" href="${channelPath(me)}#knChannel">Kanaal bekijken</a></div>`;
 }
