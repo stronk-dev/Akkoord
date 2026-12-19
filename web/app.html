@@ -595,6 +595,19 @@ textarea#src[readonly]{caret-color:transparent}
 .fillpane .fnone{display:flex;gap:6px;align-items:center;color:var(--mut)}
 .fillpane .fkept{padding:0 12px 12px;color:var(--mut)}.fillpane .fkept ul{margin:4px 0;padding-left:18px}
 .fillpane .fstale{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fillpane .fsrcs{display:flex;flex-direction:column;gap:8px;padding:8px 12px 0}
+.fillpane .fsrc{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card);display:flex;flex-direction:column;gap:6px}
+.fillpane .fsrch{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.fillpane .fsrch .ic{width:17px;height:17px;color:#a67d00}.fillpane .fsrch .sp{flex:1}.fillpane .fsrch .small{color:var(--mut)}
+.fillpane .fsrc p{margin:0}.fillpane .fused{display:flex;flex-direction:column;gap:4px}
+.fillpane .fopt{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.fillpane .fopt .seg button[aria-pressed=true],.fillpane .fopt>button[aria-pressed=true],.fillpane .ftabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.fillpane .fsrcf{display:flex;gap:6px;flex-wrap:wrap}.fillpane .fsrcf input{flex:1 1 140px;min-width:0;min-height:34px}
+.fillpane .fpaste,.fillpane .fedit{width:100%;box-sizing:border-box;font:13px/1.5 var(--mono,ui-monospace,Menlo,monospace);resize:vertical}
+.fillpane .fnote,.fillpane .fmsg{color:var(--mut)}.fillpane .fmsg:empty{display:none}
+.fillpane .fhits{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}.fillpane .fhits li{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}.fillpane .fhits li>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.fillpane .bron-v .ic{width:14px;height:14px;vertical-align:-2px}.fillpane .fverdict[data-verdict="twijfelachtig"],.fillpane .fverdict[data-verdict="past niet"]{color:light-dark(#7a5a00,#f0c64a)}
+.fillpane .fbron{display:inline-flex;align-items:center;gap:4px}.fillpane .fbron select{max-width:200px;min-height:30px}
+.fillpane .fdrop{margin:4px 0 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:var(--mut)}.fillpane .fdrop button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.fillpane .fedit{margin-top:2px}
 .ed-ghost{position:fixed;z-index:50;pointer-events:none;white-space:pre;color:var(--editor-chord,var(--accent-text));font-weight:var(--ak-chord-w,700);border-left:1.5px solid var(--editor-chord,var(--accent-text));padding-left:0;background:color-mix(in srgb,var(--acc) 12%,transparent);border-radius:0 3px 3px 0}
 body.ed-dragging,body.ed-dragging *{cursor:grabbing!important;user-select:none}
 #akSecGo.ed span{left:auto;right:0;bottom:auto;top:.2em}
@@ -1366,7 +1379,7 @@ dialog.pdfsplit:not([open]){display:none}
   #edMore[aria-expanded=true]{background:var(--ink);color:var(--bg)}
   #edTools :is(#edSec,#edAlign,#edFill,#edFollow,#edMore){order:-1}
   #edFill .efl{display:none}
-  .fillpane .fhd{position:static;padding:6px 8px;gap:4px}.fillpane .fdoc{padding:6px 8px 12px}.fillpane .fscope select{max-width:150px}.fillpane .fbar .seg button{min-height:38px}.fillpane .fstep{min-height:36px}
+  .fillpane .fsrcs{padding:6px 8px 0}.fillpane .fel{display:none}.fillpane .fsrcf button,.fillpane .fhits button{min-height:38px}.fillpane .fhd{position:static;padding:6px 8px;gap:4px}.fillpane .fdoc{padding:6px 8px 12px}.fillpane .fscope select{max-width:150px}.fillpane .fbar .seg button{min-height:38px}.fillpane .fstep{min-height:36px}
   .ptabs [role=tablist]{gap:0;flex-wrap:nowrap}
   #edTools:has(#edMore[aria-expanded=false]) :is(#edNote,#edField){display:none}
   textarea#src,#srcHl{font-size:16px;padding:8px}
