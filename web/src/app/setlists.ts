@@ -288,7 +288,7 @@ function drawMain() {
         <button data-a="train" data-tip="De grepen van deze setlijst oefenen, met de transpose en capo van het optreden: wissels, reeksen of door elkaar">${icon('repeat')} Oefenen</button>
         ${app.me && tier() === 'lid' && c.id ? `<button data-a="lesbrief" data-tip="Voor de leerlingen en ouders van je lesband, zonder account: tijden, plaats, akkoorden per instrument en je oefenopnames. Nooit songteksten of namen.">${icon('link')} Lesbrief…</button>` : ''}
         <button data-a="print" data-tip="Overzicht en alle liedjes in één keer afdrukken (met de transpose en capo van deze setlijst)">Afdrukken</button>
-        ${app.me?.spotify && c.id ? `<button data-a="spotify" data-tip="Deze setlijst als privé-afspeellijst in je eigen Spotify, in deze volgorde. Nog een keer werkt dezelfde lijst bij.">${icon('listen')} Naar Spotify</button>` : ''}
+        ${app.me?.spotify && c.id ? `<button data-a="spotify" data-tip="Deze setlijst als afspeellijst in je eigen Spotify (niet op je profiel), in deze volgorde. Nog een keer werkt dezelfde lijst bij.">${icon('listen')} Naar Spotify</button>` : ''}
         <button data-a="del" data-tip="Setlijst verwijderen (de liedjes blijven)">Verwijderen</button>
       </div>
       ${count > 1 && known ? `<div class="setTimes" role="group" aria-label="Spring naar een nummer op de setlijst">${c.items.map((it,i)=>{

@@ -423,7 +423,7 @@ function drawList() {
   const { open, done } = splitWork(data.work.filter(visible));
   const options=filterHtml(available,'prFilter',filter);
   // Naar Spotify (spotify.ts): only while the admin offers a member's own Spotify.
-  const spot=app.me.spotify&&open.length?`<button class="sm" data-spotify-werk data-tip="Je werklijst als privé-afspeellijst in je eigen Spotify">${icon('listen')} Naar Spotify</button>`:'';
+  const spot=app.me.spotify&&open.length?`<button class="sm" data-spotify-werk data-tip="Je werklijst als afspeellijst in je eigen Spotify, niet op je profiel">${icon('listen')} Naar Spotify</button>`:'';
   const sheets=collecties().filter(c=>c.sid&&!c.loc&&c.chords.length);
   const sync=workState();
   $('prLijst').innerHTML = `${sync.count?`<div class="prSession" role="status">${sync.conflict?`
