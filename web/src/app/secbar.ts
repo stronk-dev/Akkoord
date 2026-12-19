@@ -37,8 +37,9 @@ export function secMenu(m: SecModel): CtxItem[] {
 }
 
 const CSS = `
-#secBar{position:fixed;z-index:62;width:min(340px,calc(100vw - 16px));max-height:calc(var(--safe-h,100dvh) - 16px);overflow:auto;display:grid;gap:10px;padding:12px;border-radius:14px;background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:0 10px 34px rgba(0,0,0,.24);font:14px/1.35 Inter,system-ui,sans-serif}
+#secBar{position:fixed;z-index:62;width:min(364px,calc(100vw - 16px));max-height:calc(var(--safe-h,100dvh) - 16px);overflow:auto;display:grid;gap:10px;padding:12px;border-radius:14px;background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:0 10px 34px rgba(0,0,0,.24);font:14px/1.35 Inter,system-ui,sans-serif}
 #secBar[hidden]{display:none}
+#secBar:focus{outline:none}
 #secBar .sb-h{display:flex;align-items:flex-start;gap:8px}
 #secBar .sb-t{flex:1;min-width:0}
 #secBar .sb-n{font:700 18px/1.2 Archivo,Inter,system-ui,sans-serif;overflow-wrap:anywhere}
@@ -47,7 +48,7 @@ const CSS = `
 #secBar .sb-k svg{width:14px;height:14px;flex:none}
 #secBar .sb-h>button{flex:none}
 #secBar .sb-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(68px,1fr));gap:6px}
-#secBar .sb-tile{display:grid;justify-items:center;align-content:center;gap:5px;min-height:64px;padding:8px 4px;border-radius:11px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 12.5px/1.15 Inter,system-ui,sans-serif;text-align:center;cursor:pointer}
+#secBar .sb-tile{display:grid;justify-items:center;align-content:center;gap:5px;min-height:64px;padding:8px 4px;border-radius:11px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 12px/1.15 Inter,system-ui,sans-serif;text-align:center;cursor:pointer;overflow-wrap:anywhere}
 #secBar .sb-tile svg{width:20px;height:20px;color:var(--accent-text)}
 #secBar .sb-tile:hover:not([disabled]),#secBar .sb-tile:focus-visible{border-color:var(--acc)}
 #secBar .sb-tile[disabled]{opacity:.5;cursor:default}
@@ -226,6 +227,6 @@ export function openSecBar(m: SecModel, find: () => HTMLElement | null, key: str
   addEventListener('keydown', onKey, true);
   addEventListener('resize', again); addEventListener('scroll', onScroll, true);
   setTimeout(() => { if (!b.hidden) document.addEventListener('pointerdown', onDown, true) });
-  // From the sheet the first tile takes the focus; in the text editor the caret stays.
-  if (!rect) b.querySelector<HTMLButtonElement>('.sb-tile:not([disabled]),.sb-chip:not([disabled])')?.focus({ preventScroll: true });
+  // From the sheet the panel takes the focus (Tab reaches the tiles, Esc goes back); in the text editor the caret stays.
+  if (!rect) { b.tabIndex = -1; b.focus({ preventScroll: true }) }
 }
