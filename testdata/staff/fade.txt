@@ -1,0 +1,33 @@
+Title: Lege kamer
+Artist: De Voorbeeldband
+Key: Am
+Tempo: 112
+
+[Intro]
+| Am | Am7 | Am6 | Am |
+e|----------------------------------------------------------------5-------|
+B|-------5-----------------------5---------5----------------------5-------|
+G|----5------7-----------------5-----7----------------------------2-------|
+D|-7--------------5---7----7-----------------------5----7---------2-------| x4
+A|--------------7------------------------------7------------------x-------|
+E|----------------------------------------------------------------5-------|
+
+[Vers 1]
+Am          D        Am   D      Am          F            A
+De deur staat aan en niemand zegt waar ze is gebleven nu
+             D       Dm7        Am                    Em7                Am
+Ik vraag het aan de buren en ze schudden langzaam van nee, het licht is uit
+             D      Dm7       C                    E7
+En op de tafel ligt een briefje dat ik niet kan lezen
+
+[Refrein]
+                                       Am7       D   D              Am7      F  
+Het is een lege kamer en ik wacht hier tot de ochtend weer begint te
+F          Am7
+lopen
+D   D                 Am7    F   F                Am7       D   D         A
+Ze is er niet, ze is er niet, maar iedereen blijft zeggen dat ze komt
+
+[Slot]
+Am  N.C.    Am   N.C.     Am     N.C.     Am  C    D  E
+Nog een keer en dan is het stil, nog een keer en dan

@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSong, tabRows, lineKinds } from './parse.ts';
-import { staffGroups, staffSlices, staffRowHtml, parseStaff, type Mark } from './staff.ts';
+import { staffGroups, staffSlices, staffRowHtml, parseStaff, STAFF_CSS, type Mark } from './staff.ts';
 import { transposeTabLines } from './tabs.ts';
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '../../../testdata/staff');
@@ -63,7 +63,7 @@ test('wrapping cuts at shared bars and repeats the names', () => {
   assert.deepEqual(staffSlices(st, 10), [{ start: 0, end: 10, width: 10 }, { start: 9, end: 18, width: 10 }]);
   assert.deepEqual(staffSlices(st, 40), [{ start: 0, end: 18, width: 18 }]);
   const piece = staffRowHtml(st, 0, 9, 18);
-  assert.match(piece, /class="ak-sn"[^>]*>e</, 'a wrapped piece repeats the string name');
+  assert.match(piece, /class="ak-sn"[^>]*><span>e</, 'a wrapped piece repeats the string name');
   assert.match(piece, /class="ak-sr">e\|-0-\|-1-\|-2-\|-3-\|</, 'the original line is the text alternative');
   assert.doesNotMatch(piece, />0</, 'frets of the first piece stay out');
 });
@@ -87,4 +87,21 @@ test('transposing a nameless staff keeps its form', () => {
   assert.equal(r.lines.length, 6);
   assert.equal(r.lines[0], '|-----2-----|');
   assert.equal(r.lines[4], '|-5---------|');
+});
+
+test('a repeat count, names and palm mute keep their column at their smaller size', () => {
+  // The count sits after the closing bar; positions are ch of the row, so the
+  // smaller text goes in an inner span instead of shrinking the ch unit.
+  const fixture = readFileSync(join(dir, 'fade.txt'), 'utf8');
+  const [g] = staffGroups(parseSong(fixture).sections[0].lines);
+  const d = g.staff!.rows.findIndex(r => r.tail);
+  assert.equal(g.staff!.rows[d].tail!.col, 76);
+  const html = staffRowHtml(g.staff!, d);
+  assert.match(html, /<span class="ak-st2" style="left:76ch;width:2ch"><span>×4<\/span><\/span>/);
+  for (const cls of ['ak-st2', 'ak-sa', 'ak-sn']) {
+    assert.match(STAFF_CSS, new RegExp(`\\.${cls}>span\\{font-size:`), cls);
+    assert.doesNotMatch(STAFF_CSS, new RegExp(`\\.${cls}\\{[^}]*font-size`), cls);
+  }
+  const pm = parseStaff(['  PM----', 'e|--3--|', 'B|--1--|'], [2, 1, 1])!;
+  assert.match(staffRowHtml(pm, 0), /class="ak-sa" style="left:2ch;width:2ch"><span>PM</);
 });
