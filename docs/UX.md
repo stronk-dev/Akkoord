@@ -55,7 +55,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`. Klaar: `lid-songstatus`, `lid-song-facts`.
 Spelen: `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`,
-`lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-stage`, `drummer-play`,
+`lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-stage`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `inv-chart`, `leider-lesbrief`, `les-songs`, `les-chords`,
 `les-when`. Terugluisteren: `lid-session`, `lid-take`,
 `lid-take-song`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`,
@@ -287,7 +287,7 @@ member (2.23), the non-Dutch speaker (2.24), next of kin (2.25).
 `new-install`, `new-start`, `new-invite-landing`, `new-invite-planner`,
 `new-invite-learn`, `new-invite-set`, `vis-login`, `lid-me`, `lid-recovery`,
 `lid-passkey`, `lid-otherdevice`, `lid-photo`, `lid-theme`, `lid-offline`,
-`lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-notify`, `lid-push`,
+`lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-spotify-playlist`, `lid-notify`, `lid-push`,
 `lid-mail`, `lid-export`, `lid-delete`, `lid-news`.
 
 **Flows.** Every flow's exit by account deletion (*Lid* 5, *Multi-band
