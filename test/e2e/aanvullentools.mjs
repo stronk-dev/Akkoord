@@ -6,7 +6,7 @@
 // Overnemen and Laten; nothing is saved before Overnemen, which saves one
 // labelled revision with undo. The tool stays active until Esc or Klaar.
 // Inside an open Aanvullen proposal a tool's change joins it and replaces
-// what it overlaps. Without a tool the section header keeps its menu
+// what it overlaps. Without a tool the section header opens its panel (P53)
 // (Kanttekening, P44). Fictional songs only.
 // usage: node test/e2e/aanvullentools.mjs <baseURL> <invite>
 import { page, check, finish, sleep } from './cdp.mjs';
@@ -77,6 +77,7 @@ try {
     await shot('palette-' + w);
     await tapRow(await rowOf('[Brug]'));
     check(await reviewOpen(), 'a tap on the Brug header opens the review for that spot at ' + w);
+    check(await p.ev(`const b=document.getElementById('secBar');return document.body.classList.contains('tooling')&&(!b||b.hidden)`), 'with a tool on, the header tap selects the section and the section panel stays shut at ' + w);
     const tr = await p.ev(`return {title:document.querySelector('#fillPane .fttl b')?.textContent,apply:document.getElementById('tryApply').textContent,tool:document.querySelectorAll('#fillPane .fch.ftool').length,gone:!!document.querySelector('#fillPane .fgone'),scope:!!document.getElementById('fScope')}`);
     check(tr.title === 'Wissen · Brug' && tr.apply === 'Overnemen' && tr.tool === 1 && tr.gone && !tr.scope, 'the review shows the one spot, its tool and Overnemen', tr);
     let t = await src();
@@ -151,9 +152,10 @@ try {
     await p.click('#toolOpt [data-tool-off]');
 
     if (w === 1440) {
-      // ---- P44: without a tool the section header keeps its menu ----
+      // ---- P53: without a tool a tap on the section header opens the section panel ----
+      check(!await p.ev(`return document.body.classList.contains('tooling')`), 'Klaar clears body.tooling');
       await p.ev(`[...document.querySelectorAll('#pages .ak-sh[data-hr]')].find(h=>h.textContent.startsWith('Couplet')).click()`);
-      check(await p.until(`return [...document.querySelectorAll('.ctx button')].some(b=>b.textContent.includes('Kanttekening'))`, 3000), 'without a tool a tap on a header still offers Kanttekening');
+      check(await p.until(`const b=document.getElementById('secBar');return !!b&&!b.hidden&&[...b.querySelectorAll('button')].some(x=>x.textContent.includes('Kanttekening'))`, 3000), 'without a tool a tap on a header opens the section panel with Kanttekening');
       await p.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
     }
   }
