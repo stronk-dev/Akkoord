@@ -103,7 +103,7 @@ try {
   // The library: sessions; the uploader's own private source is a session row of its own (only hers), "Eigen ronde", with Bewerken.
   check(await A.until(`const s=${sessOf(id)};return document.querySelector('#rLib [data-mode=sessies][aria-pressed=true]')&&s&&s.querySelector('.rbadge.own')&&s.querySelector('[data-sa=edit][data-id="${id}"]')&&!s.classList.contains('open')`), 'library v2: the private source is the uploader\'s own session row (collapsed, Eigen ronde, Bewerken)');
   await A.click('#rLib [data-mode=bronnen]');
-  check(await A.until(`const s=${sessOf(id)};return s&&s.querySelector('.rbadge.own')&&!document.querySelector('#rMain [data-a=share]')&&!document.querySelector('[data-a=publish]')`), 'the uploader sees the private round under Mijn bronnen, without an exposed full-source action');
+  check(await A.until(`const s=${sessOf(id)};return s&&s.querySelector('.rbadge.own')&&!document.querySelector('#rMain [data-a=share]')?.checkVisibility()&&!document.querySelector('[data-a=publish]')`), 'the uploader sees the private round under Mijn bronnen, without an exposed full-source action');
   // Opening a source from the library (its session's Bewerken) lands in its editor (the session's workspace).
   await A.ev(`${sessOf(id)}.querySelector('[data-sa=edit]').click()`);
   check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/sessie/n${DAY}_avond_${ev.id}/bewerken'&&!document.getElementById('recEd').hidden&&document.getElementById('recEd').parentElement.id==='rnRec'`), 'Bewerken on a session in the library: its night page in edit mode, for its uploader');
@@ -323,7 +323,7 @@ try {
   await B.click('#rMain [data-step=band]');
   check(await B.until(`const r=await (await fetch('/api/recordings/${take.id}')).json();return !r.aanhang&&!r.hub&&document.querySelector('#rMain .lad-step.here')?.dataset.step==='band'`), 'back to Band in one tap');
   // Delen met andere band… now sits under ⋯.
-  check(!(await B.ev(`return !!document.querySelector('#rMain [data-a=xshare]')`)), 'Delen met andere band is not on the page itself');
+  check(!(await B.ev(`return !!document.querySelector('#rMain [data-a=xshare]')?.checkVisibility()`)), 'Delen met andere band is not on the page itself');
   await B.click('#rMain [data-a=more]');
   await B.until(`return document.querySelector('#rMain [data-a=xshare]')`);
   await B.click('#rMain [data-a=xshare]');
@@ -966,8 +966,9 @@ try {
     check(await A.until(`const f=document.getElementById('rlFilters').getBoundingClientRect();return f.height>100&&f.bottom>=innerHeight-90&&f.left>=-1&&f.right<=innerWidth+1`), 'phone: the filters open as a sheet');
     await A.click('#rLib [data-lf=close]');
     await A.click(`#rList .rl-t[data-id="${take.id}"]`);
-    check(await A.until(`return getComputedStyle(document.getElementById('rLib')).display==='none'&&document.getElementById('rBack').offsetParent&&document.documentElement.scrollWidth<=innerWidth+1`), 'phone: the detail is a full page with a way back');
-    await A.click('#rBack');
+    // U90: an object page on a phone: its own header with back replaces the top bar and the Opnames link.
+    check(await A.until(`return getComputedStyle(document.getElementById('rLib')).display==='none'&&document.querySelector('#rMain .objhead .objback')?.offsetParent&&!document.getElementById('rBack').offsetParent&&document.documentElement.scrollWidth<=innerWidth+1`), 'phone: the detail is a full page with a way back');
+    await A.click('#rMain .objhead .objback');
     check(await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames'&&document.querySelector('#rList .rl-s')`), 'phone: back to the library');
     await A.size(1400, 900);
   }

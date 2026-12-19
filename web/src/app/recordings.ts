@@ -36,6 +36,8 @@ import { eventPath } from './destinations.ts';
 import { $, esc, api, app, owner, emit, toast, actToast, undoToast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, tier, full, dragWidth, nav } from './core.ts';
 import { versionList } from './versions.ts';
 import { icon } from './icons.ts';
+import { objectHead, proxyItem, type ObjectHead } from './objectpage.ts';
+import type { CtxItem } from './core.ts';
 import { transport } from './playercontrols.ts';
 import { speedPicker } from './speed.ts';
 import { initParts, partsSlot, partsNote } from './recparts.ts';
@@ -61,7 +63,7 @@ import { History, snapQuiet, shuttle, maxZoom, normGain, type Shuttle } from '..
 import { onPeaks, drawPeaks, envelope, forgetPeaks, levelsOf, coarse } from './recpeaks.ts';
 import { takeName, takeLine, type TakeName } from '../music/takename.ts';
 import { takePills, nameHtml, songFacts, sessieHref, type PillKind } from './takepills.ts';
-import { initLibrary, drawRatings, drawLibrary, reloadLibrary, markLibrary, patchRow, isSource, focusLibrarySearch, focusLibraryRow, libraryRows, libQS, syncLibraryUrl, loadNight, nightHtml, nightTakesHtml, nightTitle, sessionClick, LIB_CSS, type LibRow, type Night } from './reclib.ts';
+import { initLibrary, drawRatings, drawLibrary, reloadLibrary, markLibrary, patchRow, isSource, focusLibrarySearch, focusLibraryRow, libraryRows, libQS, syncLibraryUrl, loadNight, nightHtml, nightTakesHtml, nightTitle, nightMeta, sessionClick, LIB_CSS, type LibRow, type Night } from './reclib.ts';
 import { reviewEdition, browserTake, onEditionRequest, PUB_NL, EDITION_CSS, type ChapterPub } from './edition.ts';
 import { initStudio, openStudio, closeStudio, studioOpen, studioChanged, studioState, studioHint, type Proposal } from './recstudio.ts';
 import { albumHtml, mountAlbums, albumPageHtml, mountAlbumPage, marksLaneHtml, onMarks, setClock, nightKey, fillChips, shotButton, isTonight } from './media.ts';
@@ -1035,6 +1037,8 @@ function playerHtml(r: Rec) {
   const loose = isLoose(r), src = isSource(r) && !loose, song = r.take || r.kind === 'home' ? takeSong(r) : 0, ch0 = r.chapters[0];
   const pub = (r.published ?? []).filter(p => p.state !== 'withdrawn');
   const edit = r.read_only ? '' : `<button${src || !r.take ? ' class="pri"' : ''} data-a="edit" data-tip="${src ? 'De editor: de nummers en pauzes, wat de band overslaat, het volume, en welke nummers je publiceert' : 'De editor: segmenten, wat de band overslaat, het volume'}">${icon('pencil')} ${r.take ? 'Take bewerken' : 'Bewerken'}</button>`;
+  // Back to step 3 (Oefenen): the take's song on my own werklijst, a visible action, not under Meer (U90).
+  const practice = song && full() ? `<button data-a="practiceTake" data-tip="Het liedje van deze take op je eigen werklijst in Oefenen">${icon('list')} Op mijn werklijst</button>` : '';
   const more: string[] = [];
   if (loose) {
     more.push(`<button class="sm" data-a="export">${icon('download')} Downloaden</button>`);
@@ -1059,20 +1063,17 @@ function playerHtml(r: Rec) {
   else if (r.visibility === 'band' || isMine(r)) more.push('<button class="sm" data-a="del">Verwijderen</button>');
   const helps = isMine(r) || r.helpers.includes(app.me?.id ?? 0);
   // A loose recording (a home take, a track of a song): the take's listening page, plus publishing it and what it is.
-  const looseActs = `${r.visibility === 'private' && isMine(r) ? `<button class="pri" data-a="lshare" data-tip="Iedereen in de band hoort hem dan${otherArtists(r.kind) ? ' (alleen binnen de band: een nummer van een andere artiest gaat nooit verder)' : ''}">${icon('users')} Publiceren voor de band</button>` : ''}
+  const looseActs = `${practice}${r.visibility === 'private' && isMine(r) ? `<button class="pri" data-a="lshare" data-tip="Iedereen in de band hoort hem dan${otherArtists(r.kind) ? ' (alleen binnen de band: een nummer van een andere artiest gaat nooit verder)' : ''}">${icon('users')} Publiceren voor de band</button>` : ''}
         ${song && ch0 ? favHtml(ch0, true) : ''}
         ${r.visibility === 'band' && song ? `<button data-a="ref" aria-pressed="${!!r.reference}" data-tip="${r.reference ? 'De referentie van de band voor dit liedje (klik om weg te halen)' : 'Maak dit de referentie van de band voor dit liedje: de versie om mee te spelen en naar te luisteren'}">${icon('flag')} Referentie</button>` : ''}
         <button data-a="keep" aria-pressed="${!!r.kept}" data-tip="${r.kept ? 'Bewaard (klik om weg te halen)' : 'Bewaren'}">${icon('heart')} Bewaard</button>
         ${r.visibility === 'band' && mayLeave(r) ? `<button data-a="xshare" data-tip="In een gedeelde ruimte met een andere band zetten (eigen werk)">${icon('space')} Delen met andere band…</button>` : ''}
         ${helps ? `<button data-a="ltrack" data-tip="Naam, soort, liedje, partij en eigen werk">${icon('sliders')} Soort en liedje…</button>` : ''}
         ${r.read_only ? '' : `<button data-a="edit" data-tip="De editor: inkorten, hoofdstukken, het volume">${icon('pencil')} Bewerken</button>`}`;
-  if (song && full()) {
-    more.unshift(`<button class="sm" data-a="practiceTake">${icon('repeat')} Op mijn werklijst</button>`);
-    if (tier()==='lid') more.push(`<button class="sm" data-a="assignTake">Op leerlijst van…</button>`);
-  }
+  if (song && full() && tier()==='lid') more.push(`<button class="sm" data-a="assignTake">Op leerlijst van…</button>`);
   const actions = loose ? looseActs : src ? `${edit}<button data-a="export" aria-pressed="${exportOpen}" data-tip="Een ingekorte versie (zonder de overgeslagen stukken) downloaden">${icon('download')} Downloaden</button>`
     : r.take && !full() ? '' // aanhang listens; nothing to change
-    : r.take ? `${song && ch0 ? favHtml(ch0, true) : ''}
+    : r.take ? `${practice}${song && ch0 ? favHtml(ch0, true) : ''}
         ${r.visibility === 'band' && song ? `<button data-a="ref" aria-pressed="${!!r.reference}" data-tip="${r.reference ? 'De referentie van de band voor dit liedje (klik om weg te halen)' : 'Maak dit de referentie van de band voor dit liedje: de versie om mee te spelen en naar te luisteren'}">${icon('flag')} Referentie</button>` : ''}
         <button data-a="keep" aria-pressed="${!!r.kept}" data-tip="${r.kept ? 'Bewaard (klik om weg te halen)' : 'Bewaren: deze take gaat nooit naar het archief'}">${icon('heart')} Bewaard</button>
         ${song ? `<button data-a="ab" data-tip="Alle takes van dit liedje op een tijdlijn; kies er twee en wissel op dezelfde plek (A/B)">${icon('listen')} A/B vergelijken</button>` : ''}
@@ -1107,7 +1108,7 @@ function playerHtml(r: Rec) {
         <span class="small" id="rState">${dirty ? 'Niet opgeslagen…' : ''}</span>
       </div>
       ${r.take && full() && r.visibility === 'band' ? ladderHtml(r) : ''}
-      ${moreOpen && more.length ? `<div class="row rmore">${more.join('')}</div>` : ''}
+      ${more.length ? `<div class="row rmore"${moreOpen ? '' : ' hidden'}>${more.join('')}</div>` : ''}
       ${helpersOpen && isMine(r) ? helpersHtml(r) : ''}
       <div class="small" id="rJobs">${jobsHtml(r)}</div>
       ${mayRetry(r) && r.state !== 'uploading' ? `<div class="small" id="rFiles">${filesHtml('/api/recordings/' + r.id)}</div>` : ''}
@@ -1336,7 +1337,8 @@ export async function openNight(key: string, push = true, o: { edit?: boolean; r
   nightEvent=ev; nightMatch=match;
   nightSection=n&&(!planning||ev)?section:'';
   nightCur = n; nightUrl = !!n; groupHi = n ? o.group ?? 0 : 0;
-  recOpen = !!o.rec || !!o.edit || nightSection==='opnames';
+  // Open: the player comes first (U90); on a phone the bar above it folds it to one line.
+  recOpen = true;
   await loadCur(n ? o.rec || wholeOf(n, !!o.edit) || null : null, !!o.edit, o.t, o.following,current);
   if(o.following && !o.following())return;
   if (!current())return;
@@ -1500,6 +1502,7 @@ function drawNight(m: HTMLElement) {
   const section=nightUrl&&!editing ? nightSection : '';
   const planning=section && section!=='opnames';
   pg.classList.toggle('session-plan',!!planning);
+  objectHead(pg, headSpec());
   mountSession($('rnSession'),editing?'':nightCur?.key||'',section,nightEvent,nightMatch);
   drawNightParts();
   // The night's photo album (media.ts) under its header: mounted once per night, so redraws keep it.
@@ -1517,6 +1520,42 @@ function drawNight(m: HTMLElement) {
   tickUI();
   paintRecordingPoint();
   const mf = m.querySelector<HTMLInputElement>('[data-mkf] input'); if (mf) mf.focus();
+}
+/**
+ * The page's object header on a phone (objectpage.ts): the session or the take as its title, back to where you
+ * came from (else the session, Sessies or Opnames), and ⋯ with what the phone folds away: the session's actions
+ * (Takes beoordelen, Alles afspelen, Bron bewerken, Archiveren, Opname toevoegen, Ook voor aanhang) and the
+ * recording's or take's own (Bewerken, Bewaard, Downloaden, Referentie, A/B, Meer).
+ */
+function headSpec(): ObjectHead {
+  const n = nightCur, r = cur;
+  const when = (g: { day?: string; event_kind?: string }) => nightTitle({ day: g.day, part: '', event_kind: g.event_kind, setlist_name: '' });
+  const take = !!r && (r.take || !n || r.id !== wholeOf(n, editing));
+  const more = () => sheetItems(take);
+  if (take && r) return {
+    title: takeLine(nameOf(r)), sub: [r.take ? 'Take' : '', n ? when(n.g) : fmtDay(r.day, { day: 'numeric', month: 'short', year: 'numeric' })].filter(Boolean).join(' · '),
+    back: n ? `/opnames/sessie/${n.key}` : '/opnames', backLabel: n ? 'de sessie' : 'Opnames', more, moreLabel: r.take ? 'Meer bij deze take' : 'Meer bij deze opname',
+  };
+  if (n) return {
+    title: when(n.g), sub: [PARTS[n.g.part ?? ''], n.g.setlist_name, nightMeta(n)].filter(Boolean).join(' · '),
+    back: parseNight(n.key)?.event && full() ? '/sessies' : '/opnames', backLabel: parseNight(n.key)?.event && full() ? 'Sessies' : 'Opnames', more, moreLabel: 'Meer bij deze sessie',
+  };
+  return { title: r ? takeLine(nameOf(r)) : 'Opname', back: '/opnames', backLabel: 'Opnames', more, moreLabel: 'Meer bij deze opname' };
+}
+/** The sheet: the controls the phone hides, grouped, each tapping the page's own control. */
+function sheetItems(take: boolean): CtxItem[] {
+  const out: CtxItem[] = [], seen = new Set<string>();
+  const q = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)];
+  const group = (label: string, els: HTMLElement[], extra: CtxItem[] = []) => {
+    const items = [...els.map(e => proxyItem(e)), ...extra].filter(i => i !== '-' && i.label && !seen.has(i.label) && !!seen.add(i.label));
+    if (items.length) out.push({ label }, ...items);
+  };
+  const recording = [...q('#rnBody .rbar > :is(button,a):not([data-a=more],[data-a=practiceTake],.rfav,.pri)'), ...q('#rnBody .rmore > :is(button,a)')];
+  group(take ? (cur?.take ? 'Take' : 'Opname') : 'Opname', take ? [...recording, ...q('#rnRec .rn-pick > button')] : recording);
+  const aanhang = document.querySelector<HTMLInputElement>('#rnMedia input[data-m=aanhang]');
+  group('Sessie', [...q('#rnHead .rbar > :is(button,a):not(.rn-same-edit)'), ...q('#rnSession .sessUpload > :is(a,button)')],
+    aanhang ? [{ label: 'Ook voor aanhang', icon: 'heart', on: aanhang.checked, run: () => aanhang.click() }] : []);
+  return out;
 }
 /** The header and the takes (the player's state changed, the night was published to): the recording stays as it is. */
 function drawNightParts() {
@@ -2749,8 +2788,24 @@ const CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}
 .rn-pick{display:flex;flex-wrap:wrap;gap:4px}.rn-pick [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .rn-h{margin:0 0 4px;font-size:15px}.rn-takes .rl-nbody{margin-top:0}
 @media (max-width:700px){
-  .rnight.take-open #rnMedia{order:1}
-  .rnight.take-open #rnTakes{order:2}
+  /* An object page on a phone (U90, objectpage.ts): the compact header replaces the top bar, the night's header
+     and both back links; the recording comes first, then the takes, then the photos. The session's and the
+     recording's secondary actions live in the header's ⋯ sheet. */
+  .rnight>.objhead{order:-2;margin:-8px 0 0;top:-8px;box-shadow:-10px 0 var(--bg),10px 0 var(--bg)}
+  #vRec:has(.rnight>.objhead) #rBack,.rnight #rnHead,.rnight .sessBack,.rnight .sessUpload,.rnight .maanh{display:none}
+  .rnight #rnRec{order:1}.rnight #rnTakes{order:2}.rnight #rnMedia{order:3}
+  .rnight.has-night .rn-rec:not(:has(#recEd)){border-top:0;padding-top:0}
+  .rnight .sessionLinks{border-bottom:0;padding-bottom:0}
+  .rnight .sessionLinks>div{flex-basis:100%}
+  .rnight.rec-open:not(.editing) #rnBody{display:flex;flex-direction:column}
+  #rnBody>.rhead{order:6}#rnBody>.rwave{order:1;margin-top:0}#rnBody>.rtrans{order:2}#rnBody>.rhead-after{order:3}
+  #rnBody>.rtmarks{order:4}#rnBody>h3,#rnBody>#rChaps{order:5}#rnBody>#rCms{order:7}
+  #rnBody .rbar>:not([data-a=practiceTake],.rfav,.pri,#rState),#rnBody .rmore{display:none}
+  #rnBody .rbar:not(:has(>[data-a=practiceTake],>.rfav,>.pri)){display:none}
+  #rnBody .rhead-after>.rbar{order:-1}
+  #rnBody .rbar>[data-a=practiceTake]{flex:1 1 auto;justify-content:center;min-height:44px}
+  #rnBody .rbar>.rfav{min-height:44px}
+  .rnight.take-open .rn-bar,.rnight.take-open #rnBody>.rhead:first-child>:is(h2,p.small){display:none}
   .rnight.take-open #rnBody{display:grid;grid-template-columns:minmax(0,1fr)}
   .rnight.take-open #rnBody>.rtrans{margin-bottom:8px}
   /* Collapsed on a phone, the recording still shows its chapter waveform (U56 #15); the rest opens with the bar. */

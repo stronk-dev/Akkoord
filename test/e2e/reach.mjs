@@ -330,7 +330,9 @@ async function fixture() {
   people.Leerling = await person('Leerling');
   // Ten seconds of quiet so notices and live pushes settle.
   await sleep(500);
-  return { demo, slug, lesbrief, code, ws, prop: prop.id, veraDay, veraEv: veraEv.id, unread, unheard, unseen };
+  // A published take of Zomerregen (the take page's own journeys, U90).
+  const take = ((await call(S, 'GET', '/api/recordings')).j ?? []).find(r => r.take && r.song === demo.ids.zomerregen)?.id ?? 0;
+  return { demo, slug, lesbrief, code, ws, prop: prop.id, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take };
 }
 
 // ---------------------------------------------------------------------------

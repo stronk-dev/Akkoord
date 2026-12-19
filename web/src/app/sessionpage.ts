@@ -127,7 +127,7 @@ export function mountSession(box:HTMLElement,raw:string,section:string,ev?:Appoi
   if(!key||!app.me||!full())return;
   const night=parseNight(key);
   if(!night)return;
-  const back=`<a class="small" href="/sessies">${icon('back')} Sessies</a>`;
+  const back=`<a class="small sessBack" href="/sessies">${icon('back')} Sessies</a>`;
   if(!night.event){
     box.innerHTML=`<div class="sessionLinks">${back}${app.me.band_status?.state!=='readonly'?' <button class="sm" data-link-night>Afspraak maken</button>':''}</div>`;
     box.querySelector<HTMLButtonElement>('[data-link-night]')?.addEventListener('click',()=>makeAppointment(key));
@@ -153,7 +153,7 @@ export function mountSession(box:HTMLElement,raw:string,section:string,ev?:Appoi
   if(!ev)return;
   const upload=`<a class="btn sm" href="/opnames?dag=${ev.day}&amp;event=${ev.id}">${icon('upload')} Opname toevoegen</a>`;
   if(!plan&&!wrap){
-    if(section==='opnames')box.insertAdjacentHTML('beforeend',`<div class="sessionActions">${upload}</div>`);
+    if(section==='opnames')box.insertAdjacentHTML('beforeend',`<div class="sessionActions sessUpload">${upload}</div>`);
     box.insertAdjacentHTML('beforeend',checklistSlot(key,raw));
     void fillChecklist(box.querySelector<HTMLElement>('#rnCheck')!,key,raw);
     return;
