@@ -238,16 +238,11 @@ compose.yaml has HTTPS with Caddy and database backups with Litestream ready to 
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Setup, tests, conventions, the public-domain dedication |
 | [SECURITY.md](SECURITY.md) | Reporting a vulnerability privately; what counts as critical |
 | [AGENTS.md](AGENTS.md) | The hard rules and the stack, for people and coding agents |
+| [docs/README.md](docs/README.md) | Every design doc in one line each, starting with the workflow map |
+| [docs/UX.md](docs/UX.md) | The workflow map (the index of what Akkoord does), the app shell and every screen |
 | [docs/DESIGN.md](docs/DESIGN.md) | The design: domain model, song format, privacy and scat, sign-in, recordings |
 | [docs/RESEARCH.md](docs/RESEARCH.md) | Why the rules are what they are |
-| [docs/UX.md](docs/UX.md) | The workflow map (the index of what Akkoord does), the app shell and every screen |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | Changes for developers and admins |
-| [docs/BANDS.md](docs/BANDS.md) | One person in several bands |
-| [docs/PRACTICE.md](docs/PRACTICE.md) | Practice, collections and grips |
-| [docs/ANCHORING.md](docs/ANCHORING.md) | How chords stay on their syllables |
-| [docs/IMPORT.md](docs/IMPORT.md) | Song import |
-| [docs/TAKES.md](docs/TAKES.md), [docs/TRACKS.md](docs/TRACKS.md), [docs/SESSION_PHOTOS.md](docs/SESSION_PHOTOS.md) | Recordings, takes, tracks, photos and videos |
-| [docs/SCALE.md](docs/SCALE.md), [docs/SOCIAL.md](docs/SOCIAL.md) | Scale and the social hub |
 | [test/e2e/README.md](test/e2e/README.md) | The browser tests |
 
 ## Contributing
