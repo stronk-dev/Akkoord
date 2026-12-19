@@ -65,8 +65,8 @@ export const runsCSS=`
 .admrunviews button[data-view=failed][data-n]:not([data-n="0"]) b{color:var(--accent-text)}
 .admrunviews button[data-view=failed][aria-pressed=true][data-n]:not([data-n="0"]) b{color:inherit}
 .admrunfilters{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
-.admrunfilters label{display:inline-flex;align-items:center;gap:6px;min-height:40px}
-.admrunfilters select{min-height:40px;max-width:100%}
+.admrunfilters label{display:inline-flex;align-items:center;gap:6px;min-height:40px;white-space:nowrap;max-width:100%}
+.admrunfilters select{min-height:40px;max-width:100%;min-width:0}
 .admjob{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 9em 10em;gap:8px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .admjob .admpill{justify-self:start}
 .admjob .admjobacts{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
@@ -128,10 +128,10 @@ export async function drawRuns(box:HTMLElement, o:RunsOptions, kind=box.dataset.
   const rows = r.ok ? r.j.map(j => {
     const facts=jobFacts(j,now);
     const at=j.state==='done'||j.state==='failed'?`${o.ago(Math.max(0, Math.floor((now - (j.updated||j.since))/1000)))} geleden`
-      :`${o.ago(Math.max(0, Math.floor((now - j.since)/1000)))} geleden ingepland`;
+      :'';
     return `<div class="admjob" data-job="${j.id}" data-state="${esc(j.state)}">
     <div><b${jobHelp[j.kind]?` title="${esc(jobHelp[j.kind])}"`:''}>${esc(jobLabels[j.kind] || j.kind)}</b><span class="small">${j.class&&classLabels[j.class]?`<span data-class>${esc(classLabels[j.class])}</span> · `:''}${esc(j.band)}</span></div>
-    <div class="small">${esc(at)}${facts.length?`<span class="small">${facts.join(' · ')}</span>`:''}</div>
+    <div class="small">${at?esc(at):''}${facts.length?`<span class="small">${facts.join(' · ')}</span>`:''}</div>
     <span${j.state==='queued' && j.kind==='parts'?' data-parts-wait':''} class="admpill${j.state === 'failed' ? ' warn' : ''}">${esc(states[j.state] || j.state)}${j.state==='failed'&&j.reason&&reasonLabels[j.reason]?` · ${esc(reasonLabels[j.reason])}`:''}</span>
     <span class="admjobacts">${j.retry ? `<button type="button" class="sm" data-retry="${j.id}">${icon('redo')} Opnieuw</button>` : ''}${j.cancel ? `<button type="button" class="sm" data-cancel="${j.id}">Annuleren</button>` : ''}</span>
   </div>`;}).join('') : '';
