@@ -670,6 +670,8 @@ export function meetikken(done?: (r: DockTaps) => void) {
   }
   const s = shownSource();
   if (!s) return;
+  // Read the sheet as shown now, not as of the last tick (a proposal just left with Terug).
+  if (!detached()) sync(s);
   const sheet = body, gen0 = gen, source = sourceName(), blocks = passesReal ? passes : [];
   void openMeetikken({
     time: now, playing, toggle: P.toggle, source, title: song.title || 'Liedje',
