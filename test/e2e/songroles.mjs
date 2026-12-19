@@ -41,12 +41,14 @@ try{
   for(const [w,h] of [[1440,900],[390,844]]){
     await a.size(w,h);
     await sleep(180);
+    // U56: my part is a fact chip, "Jij: …"; on a phone also in the facts row under the header.
+    check(await a.until(`return sRoles.textContent.includes('Jij: ')&&(innerWidth>700||document.querySelector('#sFacts [data-fact=roles]')?.offsetWidth>0)`),'my part as a chip at '+w,await a.ev(`return [sRoles.textContent,sFacts.innerHTML]`));
     if(w===390)await a.click('#sActions');
     check(await a.ev(`const bar=document.querySelector('.sbar'), sub=document.querySelector('.ssub');
       return bar.scrollWidth<=bar.clientWidth+1&&sRoles.offsetWidth&&sTogether.contains(sPractice)&&sPrepare.contains(sRecBtn)&&sPrepare.contains(pEdit)
         && (innerWidth>700||sub.scrollWidth<=sub.clientWidth+1)`),'song toolbar fits and groups shortcuts at '+w);
     check(await a.ev(`const b=sRoles.getBoundingClientRect(), hint=sMineParts.getBoundingClientRect(), status=sState.getBoundingClientRect(),panes=document.querySelector('.sbar .panes').getBoundingClientRect();
-      return hint.height>0&&hint.top>=b.bottom-1&&b.width<155&&(innerWidth<701||Math.abs(panes.left-status.right)<20)`),'compact Bezetting, role below, status by view controls at '+w);
+      return (innerWidth>700?b.width<200:hint.height>0&&hint.top>=b.bottom-1&&b.width<155)&&(innerWidth<701||Math.abs(panes.left-status.right)<20)`),'compact Bezetting chip, status by view controls at '+w);
     check(await a.ev(`return pEdit.offsetWidth>0&&getComputedStyle(pEdit,'::after').content.includes('Bewerken')`),'editor toggle has a visible label at '+w);
     if(process.env.E2E_SHOTS)await a.shot(process.env.E2E_SHOTS+'/song-tools-'+w+'.png');
     if(w===390)await a.click('#sActions');

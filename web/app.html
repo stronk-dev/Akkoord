@@ -417,14 +417,12 @@ ak-preview[data-current] button[data-listen]{color:var(--acc);border-color:curre
 .song-job{display:contents}
 .song-job #sRecBtn{white-space:nowrap;flex:none}
 #sRecBtn .tkn{display:inline-flex;align-items:baseline;gap:3px}
-@media(min-width:701px){.song-tools #sRecBtn .tkn .tkl{display:inline}}
-.song-job #sInfo{gap:5px}
+@media(min-width:701px){.song-tools #sRecBtn .tkn .tkl{display:inline}#sRoles,#pEdit{display:inline-flex;align-items:center;gap:4px}#pEdit::after{content:"Bewerken"}}
 #sRoles{justify-content:center}
 #sRoles[hidden]+#sMineParts{display:none}
 #sMineParts{order:10;flex:1 0 100%;width:0;min-width:0;color:var(--mut);font-weight:500;line-height:1.35;font-size:12px;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #vReh .rwrap>:empty{display:none}
 #pEdit[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-@media(min-width:701px){.song-job:first-child{max-width:100%}#sRoles,#pEdit{display:inline-flex;align-items:center;gap:4px}#pEdit::after{content:"Bewerken"}}
 
 #sFiles:empty{display:none}
 #sFiles,#sFiles button{max-width:100%;overflow-wrap:anywhere;white-space:normal}
@@ -434,31 +432,39 @@ ak-preview[data-current] button[data-listen]{color:var(--acc);border-color:curre
 #sTranspose button{min-width:36px;min-height:36px}
 #sTranspose.selection button{background:var(--ink);color:var(--bg);padding-bottom:10px}
 #sTranspose.selection::after{content:"selectie";position:absolute;inset:auto 8px 0;text-align:center;background:var(--ink);color:var(--bg);pointer-events:none;font-size:11px;line-height:14px;font-weight:600}
+/* The song bar on a wide screen (U56): one row of actions (Podium, Meespelen,
+   Bewerken, Overleg, ⋯), then a row of facts that act (key with −½/+½, bpm,
+   duration, played, Bronnen, my part, leerlijst). The rest sits under ⋯. */
+.sbreak{display:none}
+.facts:empty{display:none}
+.fchip{display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font-size:13px;font-weight:500;white-space:nowrap}
+.fchip .ic{width:15px;height:15px;color:var(--mut)}
+button.fchip[aria-pressed=true]{background:var(--ink);color:var(--bg)}button.fchip[aria-pressed=true] .ic{color:var(--bg)}
+.fchip .k{color:var(--mut)}
 @media(min-width:701px){
   .song{container:song / inline-size}
   .stitle{flex-basis:125px}
-  #sLinks{flex:1 1 144px;min-width:0}
-  .song-tools{flex-wrap:wrap}
-  .song-job{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0;max-width:100%;position:relative;padding-top:16px}
-  .song-job::before{content:attr(aria-label);position:absolute;inset:0 auto auto 0;color:var(--mut);font-weight:650;font-size:11px}
-  .song-tools{gap:6px 16px;align-items:flex-start}
-  .song-job #sLinks{margin:0;flex:0 1 auto}
+  .song-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+  .song-job{display:contents}
+  #sStage{order:1}#sLinks{order:2;display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}#pEdit{order:3}
   #sLinks [data-play]{order:-1}
-  #sTogether:not(:has(#sTalk:not([hidden])))::before{content:"Meer"}
+  #sTalk{order:5;margin-left:auto}#sInfo{order:6}
+  .sbar:has(#sTalk[hidden]) #sInfo,.sbar:not(:has(#sTalk)) #sInfo{margin-left:auto}
+  .sbreak{display:block;order:9;flex-basis:100%;height:0}
+  #sTranspose{order:10}.facts{order:11}#sRecBtn{order:12}#sFiles{order:13}#sRoles{order:14}#sLearnOf{order:15}
+  .facts{display:inline-flex;flex-wrap:wrap;gap:6px}
+  .facts [data-fact=key],.facts [data-fact=roles]{display:none}
+  /* Under ⋯ (Liedacties) on a wide screen; on a phone under Meer. */
+  .song-tools :is(#sPrint,#sTrain,#sPractice){display:none}
+  #sMineParts{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .song-tools :is(#sRecBtn,#sRoles,#sLearnOf,#sFiles button){border-radius:999px;min-height:30px;font-size:13px;padding:0 10px;display:inline-flex;align-items:center;gap:5px;font-weight:500}
+  #sTranspose{align-items:center;gap:0;border:1px solid var(--line);border-radius:999px;background:var(--card);padding:0 2px;min-height:30px}
+  #sTranspose button{min-width:30px;min-height:28px;border:0;background:none;padding:0 6px;border-radius:999px}
+  #sTranspose button:hover{background:var(--bg)}
+  .fkey{font-weight:700;font-size:13px;padding:0 2px;white-space:nowrap}.fkey:empty{display:none}
+  .song-tools #sInfo{gap:5px}
   @container song (max-width:720px){
     .sbar:has(#sRecBtn:not([hidden])) #sLinks a[data-link]{display:none}
-    #sPrint{font-size:12px}
-    .song-tools{column-gap:9px}
-  }
-  .song-tools button:not(.lnk){padding:0 10px}
-  .song-tools #sPractice,.song-tools #sTrain{gap:5px;align-items:center;display:inline-flex}
-  @container song (min-width:830px) and (max-width:1200px){
-    .song-tools{column-gap:12px}
-    .song-tools button:not(.lnk){padding-inline:6px}
-    .song-tools #sPractice .ic,.song-tools #sTrain .ic{display:none}
-  }
-  @container song (min-width:830px){
-    #sPractice::after{content:"Werklijst"}#sTrain::after{content:"Oefenen"}
   }
   @container song (max-width:729px){
     .sbar .stat .k,#sTalk .tkl,#sRecBtn .tkl{display:none}
@@ -466,12 +472,10 @@ ak-preview[data-current] button[data-listen]{color:var(--acc);border-color:curre
     .sbar{gap:4px;padding-inline:7px}
     #sStage,#sState{padding-inline:7px}
   }
-  .song-tools #sInfo{margin-left:3px}
   .sbar .panes{margin-inline:4px}
 }
 @media(min-width:701px) and (max-width:1150px){
   .sbar .stat .k{display:none}
-  #sLinks{flex-basis:160px}
 }
 #sTitle{font-size:19px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .strow{display:flex;align-items:center;gap:8px;min-width:0}
@@ -1250,6 +1254,13 @@ dialog.pdfsplit:not([open]){display:none}
   #sActions .ic{width:16px;height:16px}
   #sActions[aria-expanded=true] [data-ic]{transform:rotate(180deg)}
   #sTranspose{grid-area:2/1/3/3;gap:4px;min-width:80px}#sTranspose button{flex:1;padding:0;min-width:0;min-height:38px}
+  #sKeyT{display:none}
+  /* The facts as one quiet row of chips under the header (U56); with Meer open they join its group. */
+  .sbar .facts{grid-area:4/1/5/-1;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;min-width:0;margin:0 -2px;padding:0 2px}
+  .sbar .facts::-webkit-scrollbar{display:none}
+  .sbar .fchip{min-height:30px;font-size:12.5px;padding:0 9px;flex:none}
+  .sbar:has(#sActions[aria-expanded=true]) .facts{flex-wrap:wrap;overflow:visible;flex:1 0 100%}
+  .sbar:has(#sActions[aria-expanded=true]) .facts [data-fact=roles]{display:none}
   #pEdit{grid-area:2/5}
   .sbar .panes{grid-area:2/3/3/5}.sbar .panes button{min-width:0;flex:1;padding:0}
   #sStage{grid-area:2/6/3/8;font-size:14px}
@@ -1652,6 +1663,13 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
 #sList li:has(.songMenu){display:grid;grid-template-columns:minmax(0,1fr) 40px;align-items:center}
 #sList li button.songMenu{padding:0;display:grid;place-items:center;min-height:42px;color:var(--mut)}
 #sList li button[data-k]{min-height:42px;overflow-wrap:anywhere}
+/* A row's quiet line (U56): status as icon and word, played, takes, my leerlijst. */
+#sList li button[data-k]{padding-left:10px}
+.sl-meta{display:flex;flex-wrap:wrap;align-items:center;gap:1px 10px;margin-top:3px;font-size:12px;line-height:18px;color:var(--mut)}
+.sl-meta .ic{width:14px;height:14px;flex:none}
+.stw{display:inline-flex;align-items:center;gap:3px;font-weight:600;color:var(--ink)}
+.stw[data-st=klaar] .ic{color:#2f9e44}.stw[data-st=oefenen] .ic{color:var(--sup)}.stw[data-st=suggestie] .ic{color:#b88a00}.stw[data-st=uitzoeken] .ic{color:var(--mut)}
+.sl-learn{display:inline-flex;align-items:center;gap:3px}.sl-learn.done{color:var(--ink)}.sl-learn.done .ic{color:#2f9e44}
 .plpermalink{color:inherit;text-decoration:none}
 .plpermalink:hover{text-decoration:underline}
 [data-revealed]:focus,.plev[tabindex]:focus{outline:2px solid var(--acc);outline-offset:-2px;scroll-margin:10px}
@@ -1719,15 +1737,17 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
         </div>
         <div class="song-tools">
           <div class="song-job" role="group" aria-label="Spelen"><button class="pri" id="sStage" data-tip="Volledig scherm om van te spelen: grote letters, bladeren met pijltjes of automatisch" data-i18n="songs.stage" data-i18n-tip="songs.stageTip">Podium</button><span id="sLinks"></span></div>
-          <div class="song-job" role="group" aria-label="Voorbereiden" id="sPrepare">
+          <div class="song-job" role="group" aria-label="Over dit liedje" id="sPrepare">
+          <span class="sbreak" aria-hidden="true"></span>
           <button id="pEdit" aria-pressed="false" aria-label="Bewerken" data-tip="Bewerken tonen of verbergen: tekst en grepen (alleen op dit apparaat)" data-i18n-tip="songs.editTip" data-i18n-label="songs.editLabel"><span data-ic="editor"></span></button>
         <div id="sTranspose" role="group" aria-label="Transponeren">
-        <button id="sDn" class="sm" data-tip="Bekijk het liedje een halve toon lager, alleen voor jou. Het liedje van de band verandert niet." aria-label="Halve toon omlaag bekijken (alleen voor jou)" data-i18n-tip="songs.downTip" data-i18n-label="songs.downLabel">−½</button><button id="sUp" class="sm" data-tip="Bekijk het liedje een halve toon hoger, alleen voor jou. Het liedje van de band verandert niet." aria-label="Halve toon omhoog bekijken (alleen voor jou)" data-i18n-tip="songs.upTip" data-i18n-label="songs.upLabel">+½</button>
+        <button id="sDn" class="sm" data-tip="Bekijk het liedje een halve toon lager, alleen voor jou. Het liedje van de band verandert niet." aria-label="Halve toon omlaag bekijken (alleen voor jou)" data-i18n-tip="songs.downTip" data-i18n-label="songs.downLabel">−½</button><span id="sKeyT" class="fkey"></span><button id="sUp" class="sm" data-tip="Bekijk het liedje een halve toon hoger, alleen voor jou. Het liedje van de band verandert niet." aria-label="Halve toon omhoog bekijken (alleen voor jou)" data-i18n-tip="songs.upTip" data-i18n-label="songs.upLabel">+½</button>
         </div>
+        <span id="sFacts" class="facts" role="group" aria-label="Feiten"></span>
         <button id="sRecBtn" class="sm" aria-label="Bronnen van dit liedje" data-tip="Bronnen · luisteren en koppelen" data-i18n-tip="songs.sourcesTip" data-i18n-label="songs.sourcesLabel"><span data-ic="wave"></span><span class="tkl" data-i18n="songs.sources"> Bronnen</span></button><span id="sFiles"></span>
         <button id="sPrint" class="sm" data-tip="Afdrukken of als PDF bewaren, precies zoals het blad hier" data-i18n="songs.print" data-i18n-tip="songs.printTip">Afdrukken</button></div>
           <div class="song-job" role="group" aria-label="Samen" id="sTogether">
-        <button id="sRoles" class="sm" hidden aria-haspopup="dialog" aria-describedby="sMineParts" data-i18n="songs.roles"><span data-ic="users"></span> Bezetting</button><small id="sMineParts" hidden></small>
+        <button id="sRoles" class="sm" hidden aria-haspopup="dialog" aria-describedby="sMineParts"><span data-ic="users"></span> Bezetting</button><small id="sMineParts" hidden></small>
         <button id="sLearnOf" class="sm" hidden aria-haspopup="dialog" data-tip="Op wiens leerlijst dit liedje staat (alleen leden zien dit). Klik om het op een leerlijst te zetten"></button>
         <button id="sInfo" aria-label="Liedacties: geschiedenis, blad, delen, verwijderen" data-tip="Meer: geschiedenis, bladopties, delen, verwijderen" data-i18n-tip="songs.moreTip" data-i18n-label="songs.moreLabel"><span data-ic="dots"></span></button></div>
         </div>

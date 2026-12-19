@@ -186,6 +186,13 @@ export const JOURNEYS = c => {
       steps: [nav('overleg'), tap('a[href="/overleg/inbox"]')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('a[href="/overleg/inbox"]')]], goal: see('Gesprek|gesprekken', { in: '.view.active' }) }),
     J('lid-crewtasks', 'lid', 'monthly', 'phone', 'My tasks at gigs', { home: 'Vandaag → Te doen', act: true,
       none: 'not measurable here: the fixture gives Jules no crew task; with one, Vandaag → Te doen lists it (Ik lost its Mijn taken button in U43)' }),
+    // U56 batch B3: the Liedjes rows, the song bar's facts and Bronnen's takes.
+    J('lid-songs-state', 'lid', 'daily', 'phone', 'Which songs are ready, which need work, which have we not played in a while?', { home: 'Liedjes (each row: status word, played, takes, my leerlijst)',
+      steps: [...songs], goal: '#sList .sl-meta .stw' }),
+    J('lid-song-facts', 'lid', 'daily', 'phone', "A song's key, tempo, how often we played it and my part", { home: 'Song → the facts row under the header',
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sFacts .fchip' }),
+    J('lid-source-pick', 'lid', 'weekly', 'desk', 'Which take do we learn from?', { home: 'Song → Bronnen (the reference on top, each take a mini waveform with its rating)',
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sRecBtn')], goal: '#sRecs li.sr-t .sr-wave svg, #sRecs li.sr-t .jbar' }),
     J('lid-sources', 'lid', 'weekly', 'desk', "Open a song's YouTube or Spotify source", { home: 'Song → Bronnen',
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sRecBtn')], goal: see('Bron|YouTube|Spotify|opnames', { in: '#insp,.pop' }) }),
     J('lid-follow', 'lid', 'rare', 'desk', 'Follow another band', { home: 'Scene → Bands → Volgen', act: true,
