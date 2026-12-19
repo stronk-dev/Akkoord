@@ -1152,7 +1152,7 @@ export const karaokeLink = (title: string, artist: string) => app.me && full() &
   : '';
 
 /** The "Meespelen" button next to the song's links. */
-export const playButton = () => `<button class="sm lnk" data-play data-tip="Meespelen met een opname of de metronoom; de secties lichten mee op">${icon('metro')} Meespelen</button>`;
+export const playButton = () => `<button class="sm lnk" data-play aria-label="Meespelen" data-tip="Meespelen met een opname of de metronoom; de secties lichten mee op">${icon('metro')}<span class="lbl"> Meespelen</span></button>`;
 
 export function initFollow(h: FollowHooks) {
   hooks = h;
