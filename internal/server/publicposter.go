@@ -55,18 +55,27 @@ svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .sleeve:before{content:"";position:absolute;width:135%;aspect-ratio:1;left:-51%;top:6%;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 3%,#fff8e99e 3.2% 3.6%);mask:radial-gradient(black 66%,transparent 66.3%)}
 .label{width:59%;aspect-ratio:1;position:relative;display:grid;place-items:center;border-radius:50%;color:var(--cream);background:var(--ink);font-size:clamp(32px,5.5vw,74px);font-weight:900;letter-spacing:-.055em;line-height:1}
 .sleeve img{position:relative;width:76%;height:auto;max-height:90%;object-fit:contain;filter:drop-shadow(0 3px 9px #0003)}
-.links{column-gap:24px;padding-block:11px;border-bottom:1px solid var(--line)}
-.links a{text-decoration:none;min-height:40px}
-.links svg{width:15px;height:15px}
-.links a:hover{text-decoration:underline}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:-2px 0 18px}
+.chips li{border:1px solid #79928a;border-radius:20px;padding:3px 12px;font-size:14px;font-weight:650;color:#e1e9e0}
+.faces{display:inline-flex;margin-top:22px;text-decoration:none;padding-left:8px}
+.faces img,.faces span{width:40px;height:40px;border-radius:50%;margin-left:-8px;border:2px solid #152c29;object-fit:cover;display:grid;place-items:center;font-size:14px;font-weight:800;color:#fff;background:hsl(var(--h) 52% 40%)}
+.links{gap:10px;padding-block:14px;border-bottom:1px solid var(--line)}
+.links a{text-decoration:none;min-height:44px;padding:0 16px 0 12px;border:1px solid var(--line);border-radius:24px;background:#fffdf6}
+.links a:hover,.links a:focus-visible{border-color:var(--ink)}
+.links svg{width:20px;height:20px}
 .program{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,395px),1fr));gap:clamp(32px,5vw,68px);align-items:start}
 section{min-width:0;scroll-margin-top:16px}
 .program>section{margin-top:clamp(28px,4vw,48px)}
 h2{font-size:clamp(24px,2.4vw,32px);letter-spacing:-.045em;line-height:1.18}
 .live h2,.players h2,.names h2{margin-bottom:20px}
-.show{border-top:1px solid var(--line);padding-block:18px;display:grid;gap:4px}
-.show:first-child{border-top:3px solid var(--ink)}
-.show b{font-size:20px;letter-spacing:-.03em}
+.timeline{list-style:none;padding:0;margin:0;position:relative}
+.timeline:before{content:"";position:absolute;left:31px;top:12px;bottom:12px;border-left:2px dashed var(--line)}
+.show{position:relative;display:grid;grid-template-columns:64px 1fr;gap:16px;align-items:center;padding-block:10px}
+.show>div{display:grid;gap:2px;min-width:0}
+.when{display:grid;justify-items:center;width:64px;padding:6px 0;border-radius:12px;background:var(--ink);color:var(--cream);line-height:1.1;position:relative}
+.show:first-child .when{background:var(--orange);color:#151c19}
+.when b{font-size:24px;letter-spacing:-.04em}.when small{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+.show>div b{font-size:20px;letter-spacing:-.03em}
 .show span,.muted{color:#4d5e59}
 .calendar{display:inline-flex;gap:9px;align-items:center;font-weight:650;min-height:44px}
 .recording{padding:16px 0;border-top:1px solid var(--line)}
@@ -75,9 +84,13 @@ h2{font-size:clamp(24px,2.4vw,32px);letter-spacing:-.045em;line-height:1.18}
 .track{display:flex;align-items:baseline;gap:6px 16px;flex-wrap:wrap;justify-content:space-between;margin-bottom:12px}
 .track b{font-size:20px;letter-spacing:-.03em}
 audio{display:block;width:100%;min-width:0;height:44px}
+.wave{display:block;width:100%;height:44px;margin-bottom:10px;fill:#4d5e59}
+.recording:first-child .wave{fill:var(--mint)}
 .names{margin-top:42px}
 .names ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,224px),1fr));gap:20px}
-.names li{display:grid;gap:3px;border-top:1px solid var(--line);padding-top:12px}
+.names li{display:flex;gap:14px;align-items:center;border-top:1px solid var(--line);padding-top:12px}
+.names li div{display:grid;gap:2px;min-width:0}
+.face{width:64px;height:64px;border-radius:50%;object-fit:cover;flex:none;display:grid;place-items:center;font-size:22px;font-weight:850;color:#fff;background:hsl(var(--h) 52% 40%)}
 .rels{display:grid;gap:10px}.rel{display:flex;gap:14px;align-items:center;border-top:1px solid var(--line);padding-top:10px}
 .rel img,.rel .ini{width:64px;height:64px;border-radius:10px;object-fit:cover;flex:none;display:grid;place-items:center;background:var(--ink);color:var(--cream);font-weight:900}
 .rel a{font-weight:700;font-size:18px}.rel span{display:block;color:#4d5e59;font-size:14px}
@@ -103,32 +116,36 @@ audio{display:block;width:100%;min-width:0;height:44px}
 <body>
 <header class="poster"><div class="wrap hero">
 <div class="copy">
-{{if or .Region .Genres}}<p class="kicker">{{.Region}}{{if and .Region .Genres}} · {{end}}{{range $i, $g := .Genres}}{{if $i}}, {{end}}{{$g}}{{end}}</p>{{end}}
+{{if .Region}}<p class="kicker">{{.Region}}</p>{{end}}
 <h1>{{.Name}}</h1>
+{{if .Genres}}<ul class="chips" aria-label="Genres">{{range .Genres}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if .Bio}}<p class="bio" id="bio">{{.Bio}}</p>{{end}}
 {{if or .Takes .Gigs .Boekbaar}}<nav class="actions" aria-label="Op deze pagina">
 {{if .Takes}}<a class="btn" href="#takes"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4v16l13-8z"/></svg>Luisteren</a>{{end}}
 {{if .Gigs}}<a class="btn" href="#gigs"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>Optredens</a>{{end}}
 {{if .Boekbaar}}<a class="btn" id="avond" href="/avond?via={{.Name}}" title="Een bemiddelaar belt je en vraagt deze band en andere bands die passen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Avond aanvragen</a>{{end}}
-</nav>{{end}}</div>
+</nav>{{end}}
+{{if .Names}}<a class="faces" href="#names" aria-label="Wie spelen er">{{range .Names}}{{if .Photo}}<img src="{{.Photo}}" alt="" width="40" height="40">{{else}}<span style="--h:{{.Hue}}">{{.Initials}}</span>{{end}}{{end}}</a>{{end}}</div>
 <div class="art" aria-hidden="true"><div class="vinyl"></div><div class="sleeve">{{if .Logo}}<img src="/p/{{.Slug}}/logo" alt="">{{else}}<span class="label">{{.Initials}}</span>{{end}}</div></div>
 </div></header>
 <main class="wrap">
-{{if .Links}}<nav class="links" aria-label="Links">{{range .Links}}<a href="{{index . 1}}" rel="noopener noreferrer nofollow" target="_blank">{{index . 0}}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg></a>{{end}}</nav>{{end}}
+{{if .Links}}<nav class="links" aria-label="Links">{{range .Links}}<a href="{{.Href}}" rel="noopener noreferrer nofollow" target="_blank" data-kind="{{.Kind}}">{{template "linkicon" .Kind}}<span>{{.Label}}</span></a>{{end}}</nav>{{end}}
 {{if .Releases}}<section id="uitgaven" class="releases program-full" style="margin-top:clamp(28px,4vw,48px)"><h2 style="margin-bottom:16px">Uitgaven</h2><ul class="rels">{{range .Releases}}<li class="rel">
 {{if .Cover}}<img src="{{.Cover}}" alt="" width="64" height="64">{{else}}<span class="ini" aria-hidden="true">{{$.Initials}}</span>{{end}}
 <div><a href="{{.Href}}">{{.Title}}</a><span>{{.Date}}</span></div></li>{{end}}</ul>
 <a class="calendar" id="feedLink" href="/p/{{.Slug}}/feed.rss"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19h.01M5 12a7 7 0 0 1 7 7M5 5a14 14 0 0 1 14 14"/></svg>Volgen in je podcast-app of RSS-lezer</a></section>{{end}}
 {{if or .Gigs .Takes}}<div class="program">
 {{if .Takes}}<section id="takes" class="players"><h2>Opnames</h2><ul>{{range .Takes}}<li class="recording">
-<div class="track"><b>{{.Name}}</b><span class="stamp">{{.Date}}</span></div>
+<div class="track"><b>{{.Name}}</b><span class="stamp">{{.Date}}{{if .Length}} · {{.Length}}{{end}}</span></div>
+{{if .Bars}}<svg class="wave" aria-hidden="true" viewBox="0 0 64 24" preserveAspectRatio="none">{{range .Bars}}<rect x="{{.X}}" y="{{.Y}}" width=".7" height="{{.H}}" rx=".35"/>{{end}}</svg>{{end}}
 <audio controls preload="none" aria-label="Luister naar {{.Name}}" src="{{.Src}}"></audio></li>{{end}}</ul></section>{{end}}
-{{if .Gigs}}<section id="gigs" class="live"><h2>Optredens</h2><ul>{{range .Gigs}}<li class="show">
-<b>{{if .Place}}{{.Place}}{{else}}{{.Date}}{{end}}</b>
-<span>{{if .Place}}{{.Date}} · {{end}}{{.Time}}</span></li>{{end}}</ul>
+{{if .Gigs}}<section id="gigs" class="live"><h2>Optredens</h2><ol class="timeline">{{range .Gigs}}<li class="show">
+<time class="when" aria-hidden="true"><small>{{.Weekday}}</small><b>{{.Day}}</b><small>{{.Month}}</small></time>
+<div><b>{{if .Place}}{{.Place}}{{else}}Optreden{{end}}</b>
+<span>{{.Date}} · {{.Time}}</span></div></li>{{end}}</ol>
 <a class="calendar" href="/p/{{.Slug}}/agenda.ics"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>In je agenda zetten (.ics)</a></section>{{end}}
 </div>{{end}}
-{{if .Names}}<section class="names" id="names"><h2>Wie spelen er</h2><ul>{{range .Names}}<li><b>{{.Name}}</b>{{if .Roles}}<span class="muted">{{range $i, $r := .Roles}}{{if $i}}, {{end}}{{$r}}{{end}}</span>{{end}}</li>{{end}}</ul></section>{{end}}
+{{if .Names}}<section class="names" id="names"><h2>Wie spelen er</h2><ul>{{range .Names}}<li>{{if .Photo}}<img class="face" src="{{.Photo}}" alt="" width="64" height="64">{{else}}<span class="face" style="--h:{{.Hue}}" aria-hidden="true">{{.Initials}}</span>{{end}}<div><b>{{.Name}}</b>{{if .Roles}}<span class="muted">{{.Roles}}</span>{{end}}</div></li>{{end}}</ul></section>{{end}}
 <section class="fans" id="aanhang"><svg aria-hidden="true" viewBox="0 0 40 40"><path d="M20 33 5 18C-3 7 12-1 20 10 28-1 43 7 35 18Z"/><path d="M8 19h7l3-6 4 12 3-6h7"/></svg>
 <div><h2>Dichter bij de band</h2><p>Als Aanhang praat je mee, volg je optredens en hoor je opnames die de band met je deelt. Vraag het hier: een lid van de band keurt je aanvraag goed.</p>
 <p class="fanact"><a class="btn fanbtn" id="fanJoin" href="/aanhang/{{.Slug}}">Aanhang worden</a></p></div></section>
@@ -136,4 +153,5 @@ audio{display:block;width:100%;min-width:0;height:44px}
 <footer class="wrap foot"><span class="brand"><img src="/brand/akkoord-logo.svg" alt="">Akkoord</span>
 {{if .Agenda}}<a href="/uitagenda">Uitagenda</a>{{end}}<a href="/melden?u=/p/{{.Slug}}" id="melden" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/" id="login">Muzikant? Log in</a></footer>
 </body></html>
+{{define "linkicon"}}<svg aria-hidden="true" viewBox="0 0 24 24">{{if eq . "spotify"}}<circle cx="12" cy="12" r="9"/><path d="M7.5 9.6c3-1 6.6-.7 9.1.8M8 12.7c2.5-.7 5.3-.4 7.4.8M8.6 15.6c2-.5 4.1-.3 5.7.6"/>{{else if eq . "bandcamp"}}<path d="M3 17.5 8.5 6.5h12.5l-5.5 11Z"/>{{else if eq . "youtube"}}<rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="m10 9 5 3-5 3Z"/>{{else if eq . "instagram"}}<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17 7h.01"/>{{else}}<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.7 5.7 3.7 9s-1.2 6.3-3.7 9c-2.5-2.7-3.7-5.7-3.7-9S9.5 5.7 12 3Z"/>{{end}}</svg>{{end}}
 `))

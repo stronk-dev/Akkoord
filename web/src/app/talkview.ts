@@ -17,7 +17,8 @@ import { badgePills, type Badge } from './badges.ts';
 import { switchTo, rightsOnce } from './bands.ts';
 import { icon } from './icons.ts';
 import { volHtml } from './listen.ts';
-import { LINKS } from './bandpage.ts';
+import { linkPills, factChips, gigTimeline, faceList } from './bandpage.ts';
+import { avatarColor, initials } from './avatar.ts';
 import { followButton, setFollow } from './volgen.ts';
 import { bandChannel } from './kanaal.ts';
 import { onLive } from './live.ts';
@@ -37,7 +38,8 @@ interface SpaceItem extends Card { shared_by: string; created_at: number; copyab
 interface Profile { band: number; name: string; listed: boolean; city: string; style: string; about: string; state?: string; connection?: number; shared?: boolean; space?: number; badges?: Badge[]; contact?: boolean; followed?: boolean;
   // The band page (bandpage.ts), when the band lets us see it.
   bio?: string; logo?: number; region?: string; region_name?: string; genres?: string[]; links?: Record<string, string>;
-  gigs?: { event: number; day: string; part: string; start?: string; place?: string }[]; takes?: { id: number; name: string; day: string; audio: string; duration: number }[] }
+  gigs?: { event: number; day: string; part: string; start?: string; place?: string }[]; takes?: { id: number; name: string; day: string; audio: string; duration: number }[];
+  names?: { member: number; name: string; roles?: string[]; photo?: string }[] }
 interface ContactPerson { member: number; name: string; instrument?: string; state?: string }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
 export interface Notice { night?: string; expense?: number; event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; request?: number; post?: number; instrument?: string; plan_label?: string; page?: string; plein?: number; plein_title?: string; follow_band?: number; follow_card?: number; following?: boolean; lines?: { owner: string; title: string; page: string }[] }
@@ -509,17 +511,19 @@ async function showBandCard(main: HTMLElement, id: number) {
   const place = [sameArea ? '' : p.city, p.region_name].filter(Boolean).join(' · ');
   const genres = [...(p.genres ?? [])];
   if (p.style && !genres.some(g => key(g) === key(p.style))) genres.unshift(p.style);
-  const facts = [place, genres.join(', ')].filter(Boolean).join(' · ');
-  main.innerHTML = `<header><a class="sm btn tkback" href="/scene/bands" aria-label="Terug naar de bands">${icon('back')}</a>${p.logo ? `<img class="blogo" src="${esc(bp(`/api/directory/${p.band}/logo`))}?v=${p.logo}" alt="" width="32" height="32" style="--s:32px">` : icon('people')}<h2 id="tCardName">${esc(p.name)}</h2></header>
+  const chips = [place, ...genres].filter(Boolean);
+  main.innerHTML = `<header><a class="sm btn tkback" href="/scene/bands" aria-label="Terug naar de bands">${icon('back')}</a>${icon('people')}<h2 id="tCardName">${esc(p.name)}</h2></header>
     <div class="tkpanel tkcard">
       ${p.badges?.length ? `<p id="tCardBadges">${badgePills(p.badges)}</p>` : ''}
       ${p.contact ? `<p class="small">${icon('key')} De band van de beheerders van deze server. Vraag hier een kanaal aan voor vragen aan de beheerders.</p>` : ''}
-      ${facts ? `<p class="small" id="tCardFacts">${esc(facts)}</p>` : ''}
+      <div class="bphero">${p.logo ? `<img class="blogo" src="${esc(bp(`/api/directory/${p.band}/logo`))}?v=${p.logo}" alt="" width="72" height="72">` : `<span class="bpini" aria-hidden="true" style="background:${avatarColor(-p.band)}">${esc(initials(p.name))}</span>`}
+        <div>${factChips(chips, 'tCardFacts')}${p.names?.length ? `<a class="avs" href="#tCardNames" aria-label="Wie spelen er">${p.names.slice(0, 6).map(n => n.photo ? `<img class="av" src="${esc(bp(n.photo))}" alt="" width="28" height="28" style="--s:28px">` : `<span class="av" style="--s:28px;--av:${avatarColor(n.member)}">${esc(initials(n.name))}</span>`).join('')}</a>` : ''}</div></div>
       ${p.bio ? `<p class="bbio" id="tCardBio">${esc(p.bio)}</p>` : ''}
       ${p.about ? `<p>${esc(p.about)}</p>` : ''}
-      ${p.links && LINKS.some(([k]) => p.links![k]) ? `<p class="small" id="tCardLinks">${LINKS.filter(([k]) => p.links![k]).map(([k, l]) => `<a href="${esc(p.links![k])}" target="_blank" rel="noopener nofollow">${esc(l)}</a>`).join(' · ')}</p>` : ''}
-      ${p.gigs?.length ? `<h3>Optredens</h3><ul class="bplist" id="tCardGigs">${p.gigs.map(g => `<li><span class="grow"><b>${esc(new Date(g.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long' }))}</b> · ${esc(g.start || g.part)}${g.place ? `<br><span class="small">${esc(g.place)}</span>` : ''}</span></li>`).join('')}</ul>` : ''}
-      ${p.takes?.length ? `<div class="vcrow" data-lv-scope><h3>Vastgepinde takes</h3>${volHtml()}</div><ul class="bplist" id="tCardTakes">${p.takes.map(t => `<li><span class="grow"><b>${esc(t.name)}</b> <span class="small">${esc(t.day)}</span></span>${previewHtml(bp(t.audio), t.name, p.name, t.duration)}</li>`).join('')}</ul>` : ''}
+      ${linkPills(p.links, 'tCardLinks')}
+      ${p.takes?.length ? `<div class="vcrow" data-lv-scope><h3>Luisteren</h3>${volHtml()}</div><ul class="bplist" id="tCardTakes">${p.takes.map(t => `<li><span class="grow"><b>${esc(t.name)}</b> <span class="small">${esc(t.day)}</span></span>${previewHtml(bp(t.audio), t.name, p.name, t.duration)}</li>`).join('')}</ul>` : ''}
+      ${p.gigs?.length ? `<h3>Optredens</h3>${gigTimeline(p.gigs, 'tCardGigs')}` : ''}
+      ${p.names?.length ? `<h3 id="tCardNames">Wie spelen er</h3>${faceList(p.names.map(n => ({ ...n, photo: n.photo && bp(n.photo) })), 'tCardFaces')}` : ''}
       <div id="tCardReleasesBox"></div>
       ${p.shared ? `<p class="small">${icon('users')} Iemand van jullie speelt ook in ${esc(p.name)}. Daarom zien jullie in de planner soms <i>Bezet bij ${esc(p.name)}</i>: alleen de bandnaam en of het een optie is, nooit wat, waar of hoe laat.</p>` : ''}
       ${own ? '' : `<p id="tCardFollow">${followButton('band', p.band, !!p.followed, p.name)} <span class="small">Volgen is privé: ${esc(p.name)} ziet niet wie volgt.</span></p>`}
