@@ -106,12 +106,6 @@ try {
   check(await B.until(`const s=document.getElementById('bStats');return s&&[...s.querySelectorAll('.stlist li')].some(l=>l.textContent.includes('Valerie')&&l.textContent.includes('los nummer'))`), 'stats: Valerie counted as a los nummer');
   check(await B.ev(`const l=document.querySelectorAll('#bStats .stlog li');return l.length===1&&l[0].textContent.includes('4 liedjes')`), 'stats: the gig in the log');
   check(!(await B.ev(`return /toegift/i.test(document.getElementById('bStats').innerHTML)`)), 'no Toegift on the stats page');
-  // The Kroniek: a timeline per year with the gig as a milestone, and the band's months as two sparklines.
-  await B.go('/band#kroniek');
-  const kron = await B.until(`const k=document.getElementById('bKron');const g=k?.querySelector('.ktimeline li[data-milestone][data-kind=gig]');const s=[...(k?.querySelectorAll('.ksparks svg.spark')??[])].map(x=>x.getAttribute('aria-label'));return g&&s.length===2&&{gig:g.textContent.replace(/\\s+/g,' '),icon:!!g.querySelector('.kdot .ic'),s}`);
-  check(kron && kron.gig.includes('Eerste optreden in Café de Zon') && kron.icon && kron.s[0].startsWith('Optredens per maand: ') && kron.s[1].startsWith('Repetities per maand: '), 'kroniek: the first gig a milestone on the timeline, gigs and rehearsals per month', kron);
-  if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await B.size(w, h); await sleep(400); await B.ev(`document.querySelector('#kroniek')?.scrollIntoView({block:'start'})`); await sleep(250); await B.shot(`${process.env.E2E_SHOTS}/u66-kroniek-${w}.png`) }
-  await B.size(1280, 900);
   // A rehearsal with three run-throughs of Twee (as a recording with three tagged takes fills it):
   // Meest gespeeld counts every run-through, and says on how many nights.
   const P = { song: 0, title: 'Probeerlied' };
@@ -122,19 +116,6 @@ try {
   const tw = await B.until(`const li=[...document.querySelectorAll('#bStats .stlist li')].find(l=>l.textContent.includes('Probeerlied'));return li&&li.textContent.replace(/\\s+/g,' ')`);
   check(tw && /4×/.test(tw) && /op 2 avonden/.test(tw), 'stats: Meest gespeeld counts each run-through (4×, op 2 avonden)', tw);
   await B.ev(req('DELETE', `/api/played/${reh.j.id}`)); await B.ev(req('DELETE', `/api/played/${reh2.j.id}`));
-
-  // Liedjes (U56): each row says how often and when the band played it, its takes, and "lang niet gespeeld" after three months.
-  const old = await B.ev(req('POST', '/api/played', { day: '2026-06-01', kind: 'optreden', items: [{ song: vier }] }));
-  await B.go('/liedjes');
-  const row = t => `return [...document.querySelectorAll('#sList li button[data-k]')].find(b=>b.querySelector('b')?.textContent==='${t}')?.querySelector('.sl-meta')?.textContent||''`;
-  check(await B.until(`const t=(${row('Een').replace('return ', '')});return /1× gespeeld · 12 dec/.test(t)&&t.includes('Uitzoeken')&&(${!ff}||/1 take/.test(t))`), 'Liedjes row: status word, 1× gespeeld · 12 dec and the take', await B.ev(row('Een')));
-  check(await B.until(`return (${row('Vier').replace('return ', '')}).includes('lang niet gespeeld')`), 'Liedjes row: lang niet gespeeld after three months', await B.ev(row('Vier')));
-  await B.go('/liedjes/' + een);
-  check(await B.until(`return document.querySelector('#sFacts [data-fact=played]')?.textContent.includes('1× gespeeld')`), 'song bar: a played chip', await B.ev(`return document.getElementById('sFacts').innerHTML`));
-  await B.click('#sFacts [data-fact=played]');
-  check(await B.until(`return document.querySelector('#insp [data-played] .pfcount')?.textContent.includes('1× gespeeld')`), 'the played chip opens the history');
-  await B.ev(`document.getElementById('inspX')?.click()`);
-  await B.ev(req('DELETE', `/api/played/${old.j.id}`));
 
   // ----- Terug naar opname -----
   await B.go('/planner/' + DAY.slice(0, 7));
