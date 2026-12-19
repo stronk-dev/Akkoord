@@ -50,16 +50,14 @@ try {
   await A.go('/liedjes/' + id);
   await A.until(`return document.querySelector('#src')?.value.includes('Fietspad')`);
   await A.ev(STUB);
-  // The song's actions: Bronnen, next to Tekst importeren.
+  // Bronnen has one owner on the song page: its button in the song bar (U77; Liedacties no longer repeats it).
   await A.click('#sInfo');
-  check(await A.until(`const b=document.querySelector('#inspB [data-a=sources]');return b&&b.textContent.trim()==='Bronnen'&&!!document.querySelector('#inspB [data-a=lyrics]')`), 'Liedacties: Bronnen next to Tekst importeren');
-  await A.click('#inspB [data-a=sources]');
+  check(await A.until(`return !!document.querySelector('#inspB [data-a=lyrics]') && !document.querySelector('#inspB [data-a=sources]')`), 'Liedacties: Tekst importeren, no second Bronnen');
+  await A.click('#sRecBtn');
   check(await A.until(`return document.getElementById('inspT').textContent==='Bronnen van Fietspad' && document.querySelectorAll('#inspB .bron').length===6`), 'the card has one slot per source: YouTube, Spotify, Deezer, MusicBrainz, Hoes, Akkoorden',
     await A.ev(`return [...document.querySelectorAll('#inspB .bron')].map(s=>s.dataset.slot).join()`));
-  // One panel, two parts: Luisteren first, Koppelen below; Liedacties lands on Koppelen.
+  // One panel, two parts: Luisteren first, Koppelen below.
   check(await A.ev(`return [...document.querySelectorAll('#inspB section.bron-part')].map(s=>s.dataset.part).join()==='luisteren,koppelen' && !!document.querySelector('#inspB [data-part=luisteren] #sRecs') && !!document.querySelector('#inspB [data-part=koppelen] .bron')`), 'one Bronnen panel: Luisteren, then Koppelen with the slots');
-  check(await A.until(`const h=document.getElementById('bronPK').getBoundingClientRect(),b=document.getElementById('inspB').getBoundingClientRect();return document.getElementById('inspB').scrollTop>0&&h.top>=b.top-1&&h.top<b.top+120`), 'Liedacties → Bronnen opens scrolled to Koppelen',
-    await A.ev(`return [document.getElementById('inspB').scrollTop,document.getElementById('bronPK').getBoundingClientRect().top,document.getElementById('inspB').getBoundingClientRect().top]`));
   // Opening asks only this server's own index; the services wait for a tap.
   check(await A.until(`return ${slot('musicbrainz')}==='suggested' && local.length===1`), 'opening suggests MusicBrainz from the own index by the Spotify track');
   await sleep(400);

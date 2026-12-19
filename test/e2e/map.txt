@@ -1155,3 +1155,4 @@ web/src/song/takeinputs.ts       meetikken aanvullentake
 web/src/song/takeinputs.test.ts  NONE
 web/src/app/takeanalysis.ts      NONE
 test/e2e/meetikken.mjs           SELF
+web/src/app/songactions.ts       songs reach bands sources

@@ -48,7 +48,8 @@ and ⋯ (Liedacties). The second is the facts, each a chip that acts: the key
 between −½ and +½, the tempo (a tap starts the click), the duration, how
 often the band played it (a tap opens that history), Bronnen with its count,
 my part ("Jij: Bas", a tap opens Bezetting) and the leerlijst. Afdrukken,
-Oefen deze grepen and Op mijn werklijst sit in Liedacties. A member can read
+Grepen oefenen and Op mijn werklijst sit in Liedacties (grouped by the loop
+since U77, §4ah). A member can read
 their assigned parts on Bezetting. Offers remain separate. On a phone the
 compact header keeps shortcuts to the sheet, edit mode, transpose, Podium,
 Bronnen and chat, with the facts as one row of chips below; Meer expands the
@@ -89,7 +90,7 @@ this order:
 
 Two buttons at the top jump to either part. The panel opens at
 Luisteren from the song bar, the compact phone header and the song menu.
-It opens at Koppelen from Liedacties (next to Tekst importeren) and from
+It opens at Koppelen from
 a setlist row that has no recording or playable link. A URL can open
 either part: `?bronnen=1` (Luisteren) and `?bronnen=koppelen`. A shared
 session cue opens the same panel. A member who may only read the song
@@ -101,8 +102,8 @@ button.
 *Journey.* A member opens a song and wants to play along. They tap
 Bronnen: the reference and the YouTube link are on top, with Meespelen.
 Later they want to link the Spotify track. They tap Bronnen again and
-then Koppelen, or open Liedacties → Bronnen, which lands on Koppelen.
-One name, one place.
+then Koppelen. One name, one place: since U77 Liedacties no longer repeats
+Bronnen (§4ah).
 
 Meespelen counts playable chapters, including permitted
 private ones. A session can have many chapters. The comparison list folds
@@ -4671,6 +4672,64 @@ landing page:
 - **Ik → Instellingen → Tips** (under *Meldingen* after U40a, §4ad). *Tips op het juiste moment* Ja / Nee
   (account-wide, saved at once) with one line on what it does and that it
   never notifies.
+
+## 4ah. Song actions grouped by the loop, aware of your part (U77, 19 Dec 2026)
+
+**Trigger.** A drummer who is not technical wanted to set a song to
+Suggestie. He tapped ⋯ on its row and got a flat list of about twelve items
+(Openen, Bewerken, Op het podium, Afdrukken, Stemmen, Bronnen, Grepen
+oefenen, Bezetting, Op mijn werklijst, Op leerlijst van…, Op setlijst…,
+Link kopiëren, Samenvoegen met…), with no status and words he did not know.
+
+**Journeys.**
+- *Drummer, from the list.* Sets where a song stands after a band chat;
+  plays it from the stage; plays along with a take; sees who plays what;
+  puts it on his werklijst. Grips and the tuner mean nothing to him.
+  Status: ⋯ → Suggestie, 2 taps from Liedjes at 390 and 1440.
+- *Singer.* The same, plus the key (the facts row) and the text (Bewerken).
+  No grips, no tuner.
+- *Guitarist.* Also Grepen oefenen and Stemmen, and Greep kiezen on a chord
+  of the sheet. Nothing folds for her.
+- *Leader.* Status, Op setlijst…, Op leerlijst van… for a new member,
+  Bezetting, Bronnen, and on the song page versions, Samenvoegen met… and
+  Verwijderen.
+
+**One model** (`web/src/app/songactions.ts`) feeds both the Liedjes row
+menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
+
+| Group | Row menu | Liedacties |
+|---|---|---|
+| Status | Suggestie, Uitzoeken, Oefenen, Klaar (one tap, current ticked) | – (the status chip owns it) |
+| Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Tekst importeren |
+| Oefenen (step 3) | Meespelen, Op mijn werklijst, Op leerlijst van… (lid), Grepen oefenen, Stemmen | Op mijn werklijst, Op leerlijst van…, Grepen oefenen, Stemmen |
+| Spelen (step 5) | Op het podium, Op setlijst…, Afdrukken | Op setlijst…, Afdrukken, the Blad options, how often it was played |
+| Delen | Link kopiëren, Kopie naar ▸ | Naar de band, Kopie naar, other band, ChordPro, Delen zonder tekst |
+| Beheren | Samenvoegen met…, Versies | Samenvoegen met…, Versies, Nieuwe versie, Geschiedenis, Liedje verwijderen |
+
+- **Status first** (the loop position, "The band's way of working").
+  The three step groups follow in the order that suits the song's status:
+  a Suggestie or Uitzoeken song leads with Voorbereiden, an Oefenen song
+  with Oefenen, a Klaar song with Spelen. Delen and Beheren come last.
+- **One owner** (§4ad). What the song page already shows has no second entry
+  in Liedacties: the status chip, Podium, Meespelen, Bewerken, Bronnen and
+  Bezetting. The row menu keeps them as shortcuts because its journey starts
+  in the list, without opening the song (setting a status there leaves the
+  open song as it is). Openen left the row menu: tapping the row opens it.
+  Verwijderen stays on the song page, where you see what you delete.
+- **Your part folds, never hides.** From the member's roles in Ik → Profiel:
+  without a chord instrument (gitaar, ukelele, banjo) Grepen oefenen, and
+  Greep kiezen on a chord of the sheet, fold; without an instrument you tune
+  (those, or bas) Stemmen folds. Folded items sit behind one *Meer* at the
+  end of their group, whose hint names them; Meer opens them in place, focus
+  on the first. No roles, or a role Akkoord cannot place, folds nothing.
+  There is no simple mode.
+- **Words.** Plain labels; a short hint line only for jargon (Stemmen:
+  "Stemming van je instrument"; Bronnen, Aanvullen, Bezetting, Meespelen,
+  Op het podium, the statuses). Line icons.
+- **Sizes.** At 1440 a compact menu with group headings. On a phone (≤700 px)
+  the row menu is a bottom sheet with section headings and 44 px rows; a
+  submenu (Kopie naar) opens above its row. Keyboard: arrows, Home/End,
+  type-ahead, Esc; Shift+F10 or the Context Menu key on a row.
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 

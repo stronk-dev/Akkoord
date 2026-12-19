@@ -1,0 +1,56 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { playsFrom, songGroups, folded, SONG_GROUPS } from './songactions.ts';
+
+const ids = (g: ReturnType<typeof songGroups>) => g.map(x => `${x.id}: ${x.acts.map(a => a.id).join(' ')}${x.more.length ? ' | meer: ' + x.more.map(a => a.id).join(' ') : ''}`);
+
+test('the row menu starts with status, then the loop steps, then share and manage', () => {
+  const g = songGroups('row', { lid: true, plays: playsFrom(['gitaar']), status: 'suggestie' });
+  assert.deepEqual(ids(g), [
+    'status: st:suggestie st:uitzoeken st:oefenen st:klaar',
+    'prepare: edit sources fill roles',
+    'practise: along practice learn train tune',
+    'play: stage setlist print',
+    'share: link',
+    'manage: merge versions',
+  ]);
+});
+
+test('the next step in the loop comes first after the status', () => {
+  const order = (status: string) => songGroups('row', { lid: true, plays: playsFrom([]), status }).map(g => g.id).join(' ');
+  assert.equal(order('uitzoeken'), 'status prepare practise play share manage');
+  assert.equal(order('oefenen'), 'status practise play prepare share manage');
+  assert.equal(order('klaar'), 'status play practise prepare share manage');
+});
+
+test('a drummer gets the grips and the tuner under Meer, never hidden', () => {
+  const p = playsFrom(['drums']);
+  assert.deepEqual(p, { known: true, chords: false, tuning: false });
+  const g = songGroups('row', { lid: true, plays: p }).find(g => g.id === 'practise')!;
+  assert.deepEqual(g.acts.map(a => a.id), ['along', 'practice', 'learn']);
+  assert.deepEqual(g.more.map(a => a.id), ['train', 'tune']);
+});
+
+test('a bass player tunes but has no grips; a singer gets neither', () => {
+  const bas = songGroups('row', { lid: true, plays: playsFrom(['Basgitaar']) }).find(g => g.id === 'practise')!;
+  assert.deepEqual(bas.more.map(a => a.id), ['train']);
+  const zang = songGroups('page', { lid: true, plays: playsFrom(['zang']) }).find(g => g.id === 'practise')!;
+  assert.deepEqual(zang.more.map(a => a.id), ['train', 'tune']);
+});
+
+test('no roles or one we cannot place folds nothing; a guitarist sees all', () => {
+  for (const roles of [[], ['theremin'], ['zang', 'percussie'], ['drums', 'slaggitaar']]) {
+    const p = playsFrom(roles);
+    assert.ok(SONG_GROUPS.every(g => g.acts.every(a => !folded(a, p))), roles.join());
+  }
+});
+
+test('Liedacties leaves out what the song page shows elsewhere; lid-only items follow the tier', () => {
+  const g = songGroups('page', { lid: false, plays: playsFrom([]), status: 'klaar', has: id => id !== 'train' });
+  assert.deepEqual(ids(g), [
+    'play: setlist print',
+    'practise: practice tune',
+    'prepare: lyrics',
+    'manage: merge versions fork hist del',
+  ]);
+});
