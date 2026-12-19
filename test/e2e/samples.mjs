@@ -22,10 +22,13 @@ try {
   // ---- an empty band: the offer ----
   await A.go('/liedjes');
   check(await A.until(`return !!document.querySelector('#sList .emptyl [data-smp=add]')?.offsetWidth`), 'an empty band sees Voorbeeldliedjes toevoegen');
+  // The empty state names the first step, without a search field or status chips over nothing (U83).
+  check(await A.ev(`return !!document.querySelector('#sList .emptyl [data-empty=import]')?.offsetWidth&&!document.getElementById('sFind').getClientRects().length&&!document.getElementById('sFilter').getClientRects().length&&!!document.getElementById('sAdd').offsetWidth`), 'an empty band: + Liedje, Importeren and the samples; no search or filters');
   if (SHOTS) await A.shot(`${SHOTS}/samples-empty.png`);
   check(!(await A.ev(`return !!document.querySelector('#sLinks a[data-karaoke]')`)), 'no karaoke search for the unsaved placeholder song');
   await tap('#sList [data-smp=add]');
   const titles = await A.until(`const t=[...document.querySelectorAll('#sList li button[data-k]')].map(b=>b.querySelector('b')?.textContent||'');return t.length>=4&&t`, 15000);
+  check(await A.ev(`return !!document.getElementById('sFind').getClientRects().length&&!!document.getElementById('sFilter').getClientRects().length`), 'with songs the search field and filters are back');
   check(titles && ['Amazing Grace', 'Altijd is Kortjakje ziek', 'Oh! Susanna', 'Auld Lang Syne'].every(t => titles.some(x => x.startsWith(t))), 'adding gives the sample songs', titles);
   check(await A.ev(`return [...document.querySelectorAll('#sList li button[data-k]')].every(b=>b.querySelector('.smp')?.textContent==='Voorbeeld')`), 'each sample song has a Voorbeeld pill');
   check(await A.ev(`return !!document.querySelector('#sList [data-smp=remove]')&&!document.querySelector('#sList .emptyl')`), 'Voorbeelden verwijderen is offered, the empty state is gone');

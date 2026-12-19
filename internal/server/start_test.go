@@ -484,3 +484,32 @@ func TestStartDeadline(t *testing.T) {
 		t.Fatalf("late providers = %s", raw)
 	}
 }
+
+// Straks marks a proposed rehearsal that still waits for your answer
+// ("voorstel · jij nog niet"); answering the day part clears it.
+func TestStartNextWaits(t *testing.T) {
+	ts, st := setup(t)
+	een, _ := st.CreateWorkspace(context.Background(), "Een")
+	anna := joined(t, ts, st, een, "Anna")
+	kees := newClient(t, ts.URL)
+	inviteAs(t, anna, anna, kees, "lid", "Kees")
+	slug := bandSlug(t, kees, "Een")
+	day := time.Now().AddDate(0, 0, 4).Format("2006-01-02")
+	want(t, anna.do("POST", "/api/planner/events", map[string]any{"day": day, "part": "avond", "kind": "repetitie", "state": "voorstel"}, nil), 201)
+	next := func() store.MyEvent {
+		t.Helper()
+		var v struct{ Next []store.MyEvent }
+		want(t, kees.do("GET", "/api/b/"+slug+"/me/start", nil, &v), 200)
+		if len(v.Next) == 0 {
+			t.Fatal("no next event")
+		}
+		return v.Next[0]
+	}
+	if e := next(); e.State != "voorstel" || !e.Waits {
+		t.Fatalf("unanswered proposal = %+v, want waits", e)
+	}
+	want(t, kees.do("PUT", "/api/planner/availability", map[string]string{"day": day, "part": "avond", "answer": "niet"}, nil), 204)
+	if e := next(); e.Waits {
+		t.Fatalf("answered proposal still waits: %+v", e)
+	}
+}

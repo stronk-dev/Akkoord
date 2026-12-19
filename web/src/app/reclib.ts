@@ -29,7 +29,7 @@
 // it (from a take: back to its session), Enter or Space opens, Home/End,
 // PgUp/PgDn, / searches.
 
-import { esc, api, load, store, app, toast, onCtx } from './core.ts';
+import { esc, api, load, store, app, toast, onCtx, full } from './core.ts';
 import { judged, ratingLine, revealButton } from './judge.ts';
 import { rankTakes } from '../music/recmarks.ts';
 import { icon } from './icons.ts';
@@ -347,8 +347,14 @@ function drawBody() {
   const resume = unfinished.length ? `<details class="rl-resume"><summary>Verder werken · ${unfinished.length} in deze selectie</summary>
     ${unfinished.map(r=>`<a href="/opnames/${r.id}${r.state === 'uploading' ? '' : '/bewerken'}"><span>${esc(r.name)} · ${esc(r.day)}</span>${host.badge(r)}</a>`).join('')}</details>` : '';
   el.innerHTML = `${noticeHtml()}${resume}${head}<div id="rlItems" class="${gridOn() ? 'rl-grid' : 'rl-acc'}"></div><div id="rlArchive"></div>`;
+  // Nothing at all (Sessies holds the member's own sources too): no search,
+  // views or filters over nothing; the empty state names the first step.
+  const bare = empty && !filtered() && !q && !archN && o.mode === 'sessies';
+  root.classList.toggle('rl-bare', bare);
   if (empty) {
-    el.querySelector('#rlItems')!.innerHTML = `<div class="rl-empty"><p>${filtered() ? 'Niets gevonden met deze filters.' : o.mode === 'bronnen' ? 'Je hebt geen eigen opnames. Voeg er een toe: hij blijft privé tot je er nummers uit publiceert.' : archN ? 'Alles staat in het archief (hieronder).' : 'Nog geen opnames van de band.'}</p>${filtered() ? '<button class="sm" data-lf="clear">Filters wissen</button>' : ''}</div>`;
+    el.querySelector('#rlItems')!.innerHTML = `<div class="rl-empty"><p>${filtered() ? 'Niets gevonden met deze filters.' : o.mode === 'bronnen' ? 'Je hebt geen eigen opnames. Voeg er een toe: hij blijft privé tot je er nummers uit publiceert.' : archN ? 'Alles staat in het archief (hieronder).'
+      : !bare ? 'Nog geen opnames van de band.' : full() ? 'Nog geen opnames. Neem de volgende repetitie op met je telefoon of voeg een bestand toe met <b>Opname toevoegen</b>. Een opname blijft privé tot je er nummers uit deelt.'
+      : 'De band heeft nog geen opnames met je gedeeld. Ze verschijnen hier zodra dat gebeurt.'}</p>${filtered() ? '<button class="sm" data-lf="clear">Filters wissen</button>' : ''}</div>`;
   }
   appendItems(0);
   restoreRow(focus);
@@ -848,6 +854,7 @@ export const LIB_CSS = `
 .rl-top{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:12px 16px 8px}
 .rl-h{margin:0;font-size:20px;display:flex;gap:8px;align-items:baseline;margin-right:auto}.rl-h .small{font-weight:400;color:var(--mut)}
 .rl-hide{display:none;min-height:30px;padding:0 6px;align-self:center}
+.rlib.rl-bare :is(.rl-q,.rmode,.rl-view,.rl-fb,.rl-filters){display:none!important}
 .rl-q{display:flex;align-items:center;gap:6px;flex:1 1 260px;max-width:460px;border:1px solid var(--line);border-radius:9px;padding:0 0 0 10px;background:var(--bg)}
 .rl-q .ic{width:16px;height:16px;color:var(--mut);flex:none}.rl-q input{border:0;flex:1;min-width:0;background:none;padding-left:0}.rl-q:focus-within{outline:3px solid var(--sup);outline-offset:1px}.rl-q input:focus-visible{outline:0}
 .rlib .rmode,.rlib .rl-view{display:inline-flex;margin:0}.rlib .rmode button,.rlib .rl-view button{flex:none}

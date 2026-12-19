@@ -125,6 +125,9 @@ export const JOURNEYS = c => {
       prep: c.unread, steps: [nav('vandaag'), T('nieuwe? berichte?n? in Algemeen', { in: '.view.active' })], goal: 'textarea' }),
     J('lid-chat', 'lid', 'daily', 'phone', 'Read and answer the band chat', { home: 'Overleg → Algemeen',
       steps: [nav('overleg')], alts: [[nav('overleg'), T('^Algemeen', { in: '.view.active', sel: 'a', vp: 390 })]], goal: 'textarea' }),
+    // Hernoemen and Archiveren sit in the channel's ⋯ (U83), out of the way of reading and writing.
+    J('lid-channel-rename', 'lid', 'rare', 'desk', 'Rename a channel (U83)', { home: 'Overleg → the channel → ⋯ → Hernoemen', act: true,
+      steps: [nav('overleg'), tap('[data-a=chmore]'), menu('Hernoemen')], goal: '.tkask input' }),
     J('lid-missed', 'lid', 'weekly', 'phone', 'What changed since I was last here?', { home: 'Vandaag → Wat heb ik gemist?',
       steps: [nav('vandaag')], goal: see('gemist|nieuw', { in: '.view.active' }) }),
     J('lid-wrapup', 'lid', 'weekly', 'desk', 'Wrap up the rehearsal: rate the takes', { home: 'Vandaag → Afronden; the session page\'s Afronden checklist (U56 #15)',
@@ -286,6 +289,9 @@ export const JOURNEYS = c => {
       steps: [nav('opnames')], goal: '#rNew' }),
     J('lid-record', 'lid', 'weekly', 'phone', 'Record the rehearsal on my phone', { home: 'Sessies → Sessie vastleggen', act: true,
       steps: [nav('sessies')], goal: '#snNew' }),
+    // Snel keeps the actions the bar has no place for (U83): Opnemen opens the recorder form.
+    J('lid-record-vandaag', 'lid', 'weekly', 'phone', 'Start recording the rehearsal from Vandaag (U83)', { home: 'Vandaag → Snel → Opnemen', act: true,
+      steps: [nav('vandaag'), tap('#wSnel [data-q=record]')], goal: '[data-a=record]' }),
 
     // ---------------- band leader (Sanne, a lid) ----------------
     J('leider-who-open', 'leider', 'weekly', 'desk', 'Who still has to answer for that day?', { home: 'Planner (the day part)',
