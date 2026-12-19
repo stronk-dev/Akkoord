@@ -4,6 +4,10 @@ import { parseSong, type Section } from './parse.ts';
 import { stageFit, stageHeader, paperFit } from './stage.ts';
 import { pairHtml, renderPages } from './render.ts';
 import { lineKeys, a4, fit, PRINT } from './layout.ts';
+import { STAFF_CSS, strokeFloor } from './staff.ts';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const wide = { width: 1440, height: 900, margin: 18, gutter: 32, headRows: 3.2, headExtra: 108, stripWidth: 450 };
 const phone = { ...wide, width: 390, height: 844, stripWidth: 0 };
@@ -148,4 +152,31 @@ test('a run of adjacent tab staves breaks only between complete tunings', () => 
     assert.equal(f.blocks.flatMap(b => b.section.lines).length, 96);
     for (const b of f.blocks) assert.equal(b.section.lines.length % 6, 0);
   }
+});
+
+test('a staff shrunk to fit a phone keeps the stroke weight of the page text', () => {
+  // Bars only at its ends: the staff cannot wrap, so the stage shrinks it.
+  const fixture = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../testdata/staff/fade.txt'), 'utf8');
+  const song = parseSong(fixture);
+  const f = stageFit(song.sections, phone, scroll, true);
+  const tab = song.sections[0].lines.find(l => l.kind === 'tab')!;
+  const [slice] = f.flow.get(tab)!;
+  assert.ok(slice.scale < 0.6, `the staff is shrunk (${slice.scale})`);
+  const html = renderPages(song, f, phone, scroll, 'px', { flow: f.flow });
+  const rows = html.match(/<div class="ak-tb ak-st"[^>]*>/g) ?? [];
+  assert.equal(rows.length, 6);
+  for (const r of rows) {
+    const size = /font-size:([\d.]+)%/.exec(r), sw = /--ak-sw:([\d.]+)/.exec(r);
+    assert.ok(size && sw, r);
+    assert.ok(Math.abs(+size[1] / 100 * +sw[1] - 1) < 0.01, 'strokes scale back to the page font: ' + r);
+  }
+  // The chord line over the staff and the lyrics carry no stroke factor.
+  assert.equal((html.match(/--ak-sw/g) ?? []).length, 6);
+  // Strings, bars and signs read the factor.
+  for (const cls of ['ak-sl', 'ak-sb', 'ak-sbh', 'ak-sv', 'ak-sm']) assert.match(STAFF_CSS, new RegExp(`\\.${cls}[^}]*max\\(var\\(--ak-px,0px\\),calc\\(var\\(--ak-sw,1\\)`), cls);
+  // A page drawn smaller on screen keeps its staff lines a whole screen pixel.
+  assert.equal(strokeFloor(0.5), '2px');
+  assert.equal(strokeFloor(0.746), '2px');
+  assert.equal(strokeFloor(0.357), '3px');
+  assert.equal(strokeFloor(1.25), '1px');
 });

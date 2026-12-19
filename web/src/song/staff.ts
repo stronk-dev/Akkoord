@@ -318,22 +318,33 @@ export function staffRowHtml(st: Staff, r: number, start = 0, end = st.width): s
   return `<span class="ak-sr">${esc(row.text)}</span><span class="ak-sd" aria-hidden="true">${h}</span>`;
 }
 
-/** Styles for drawn staves; shared by the sheet, the stage and print (paper colours: pages are white in every theme). */
+/**
+ * The least stroke width for a page drawn at scale s on screen: whole CSS pixels
+ * (browsers round a border down to them) that stay at least one screen pixel, so
+ * a staff line never fades out.
+ */
+export const strokeFloor = (s: number) => `${Math.max(1, Math.ceil(1 / Math.max(s, 0.05) - 1e-3))}px`;
+
+/**
+ * Styles for drawn staves; shared by the sheet, the stage and print (paper colours: pages are white in every theme).
+ * Strokes scale with --ak-sw: a staff shrunk to fit a narrow column sets it so its lines keep the weight of the page's text.
+ * --ak-px is the least stroke: a page drawn smaller on screen (a CSS scale) sets it (strokeFloor) so a line stays a whole pixel.
+ */
 export const STAFF_CSS = `
 .ak-st{position:relative}
 .ak-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:pre}
 .ak-sd>*{position:absolute;top:0;height:100%;display:block;text-align:center}
 .ak-sn{color:#6b645c;text-align:left!important;font-size:.85em}
-.ak-sl{top:50%!important;height:0!important;border-top:.075em solid #8f877d}
-.ak-sb{width:0!important;border-left:.09em solid #141210}.ak-sbh{border-left-width:.22em}
+.ak-sl{top:50%!important;height:0!important;border-top:max(var(--ak-px,0px),calc(var(--ak-sw,1) * .075em)) solid #8f877d}
+.ak-sb{width:0!important;border-left:max(var(--ak-px,0px),calc(var(--ak-sw,1) * .09em)) solid #141210}.ak-sbh{border-left-width:max(var(--ak-px,0px),calc(var(--ak-sw,1) * .22em))}
 .ak-sf{color:#141210;font-weight:600}
 .ak-sk>span{position:relative;top:-.05em;font-size:.6em;font-style:italic;color:#6b645c}
 .ak-sg2{color:#6b645c}
 .ak-sp::after{content:"";position:absolute;left:50%;top:50%;width:.22em;height:.22em;margin:-.11em;border-radius:50%;background:#141210}
-.ak-sv{overflow:visible;fill:none;stroke:#141210;stroke-width:.075em;stroke-linecap:round;stroke-linejoin:round}
+.ak-sv{overflow:visible;fill:none;stroke:#141210;stroke-width:max(var(--ak-px,0px),calc(var(--ak-sw,1) * .075em));stroke-linecap:round;stroke-linejoin:round}
 .ak-sv path{vector-effect:non-scaling-stroke}
-.ak-sx{top:0;height:100%}.ak-sx path{stroke-width:.1em}
+.ak-sx{top:0;height:100%}.ak-sx path{stroke-width:max(var(--ak-px,0px),calc(var(--ak-sw,1) * .1em))}
 .ak-st2{font-size:.8em;font-style:italic;color:#6b645c;text-align:left!important}
 .ak-sa{font-size:.7em;font-style:italic;color:#6b645c;text-align:left!important}
-.ak-sm{top:55%!important;height:0!important;border-top:.07em dashed #8f877d}
+.ak-sm{top:55%!important;height:0!important;border-top:max(var(--ak-px,0px),calc(var(--ak-sw,1) * .07em)) dashed #8f877d}
 `;
