@@ -1242,3 +1242,5 @@ web/src/app/ik.ts                ownrec
 web/src/app/ikoverzicht.ts       ownrec
 internal/server/overzicht.go     ownrec
 internal/store/mystorage.go      ownrec
+# The whole home in no band (U35, ownership step 4): let_in_at, reactions per account, account-only pairs.
+internal/db/migrations/0129_home_let_in.sql thuis bandclose gesprek pleinen prikbord invaller

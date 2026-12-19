@@ -244,9 +244,13 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 }
 
 // bandlessMe is /api/me for an account in no band (store.TierNone): no
-// member, no band, the account's own flags only.
+// member, no band, the account's own flags only. home: it was ever let in
+// and keeps the whole home (tiers.go homeRoutes, ownership step 4).
 func (s *server) bandlessMe(r *http.Request, m store.Member) map[string]any {
 	out := map[string]any{"id": 0, "name": m.DisplayName, "workspace": store.Workspace{}, "account": m.Account, "bands": []store.Band{}, "tier": store.TierNone}
+	if s.st.HasHome(r.Context(), m.Account) {
+		out["home"] = true
+	}
 	if s.st.IsAdmin(r.Context(), m.Account) {
 		out["admin"] = true
 	}

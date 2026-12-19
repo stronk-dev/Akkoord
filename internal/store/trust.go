@@ -329,18 +329,26 @@ type Contact struct {
 // CreateContact stores a request from member from to member to. deliver
 // false: stored as dropped (a block; the sender cannot tell).
 func (s *Store) CreateContact(ctx context.Context, from Member, to int64, body string, deliver bool) (Contact, error) {
-	return s.createContact(ctx, from, to, "", body, deliver)
+	return s.createContact(ctx, from, to, 0, "", body, deliver)
 }
 
 // CreateCardContact: a contact request from a musician's page (U65) to
 // member to, the hat of the card holder (CardHat). The sender sees the
-// card's name, never the band behind the hat.
-func (s *Store) CreateCardContact(ctx context.Context, from Member, to int64, cardName, body string, deliver bool) (Contact, error) {
-	return s.createContact(ctx, from, to, cardName, body, deliver)
+// card's name, never the band behind the hat. to 0: the holder is in no
+// band, and the request goes to their account toAcct (the person).
+func (s *Store) CreateCardContact(ctx context.Context, from Member, to, toAcct int64, cardName, body string, deliver bool) (Contact, error) {
+	return s.createContact(ctx, from, to, toAcct, cardName, body, deliver)
 }
 
-func (s *Store) createContact(ctx context.Context, from Member, to int64, toLabel, body string, deliver bool) (Contact, error) {
-	label, toAcct, _, err := s.MemberLabel(ctx, to)
+func (s *Store) createContact(ctx context.Context, from Member, to, person int64, toLabel, body string, deliver bool) (Contact, error) {
+	var label string
+	var toAcct int64
+	var err error
+	if to == 0 && person != 0 && toLabel != "" && s.HasHome(ctx, person) {
+		toAcct = person
+	} else {
+		label, toAcct, _, err = s.MemberLabel(ctx, to)
+	}
 	if err != nil || toAcct == 0 {
 		return Contact{}, ErrNotFound
 	}
@@ -354,8 +362,8 @@ func (s *Store) createContact(ctx context.Context, from Member, to int64, toLabe
 		return Contact{}, ErrRate
 	}
 	var dup bool
-	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM contact_requests WHERE from_account = ? AND to_member = ? AND state IN ('pending', 'ignored', 'dropped', 'blocked') AND created_at > ?)`,
-		from.Account, to, now-contactQuiet).Scan(&dup)
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM contact_requests WHERE from_account = ? AND (to_member = ? OR to_member IS NULL AND ? = 0 AND to_account = ?) AND state IN ('pending', 'ignored', 'dropped', 'blocked') AND created_at > ?)`,
+		from.Account, to, to, toAcct, now-contactQuiet).Scan(&dup)
 	if dup {
 		return Contact{}, ErrConflict
 	}
@@ -364,7 +372,7 @@ func (s *Store) createContact(ctx context.Context, from Member, to int64, toLabe
 		state = "dropped"
 	}
 	res, err := s.DB.ExecContext(ctx, `INSERT INTO contact_requests(from_member, from_account, to_member, to_account, body, state, created_at, to_label) VALUES (?,?,?,?,?,?,?,?)`,
-		from.ID, from.Account, to, toAcct, body, state, now, toLabel)
+		from.ID, from.Account, nullable(to), toAcct, body, state, now, toLabel)
 	if err != nil {
 		return Contact{}, err
 	}
@@ -447,11 +455,9 @@ func (s *Store) DecideContact(ctx context.Context, acct, id int64, action, mode 
 	default:
 		return Pair{}, ErrBadChoice
 	}
-	if fromMember == 0 || toMember == 0 {
-		return Pair{}, ErrNotFound // the sender left that band meanwhile
-	}
-	_ = fromAcct
-	p, err := s.openPair(ctx, fromMember, toMember, body, mode)
+	// A side whose member went (left that band) still counts while that
+	// person has a home without a band (ownership step 4).
+	p, err := s.openPairPeople(ctx, fromMember, fromAcct, toMember, acct, body, mode)
 	if err != nil {
 		return Pair{}, err
 	}
@@ -488,6 +494,38 @@ func (s *Store) openPair(ctx context.Context, fromMember, toMember int64, body, 
 	if err != nil {
 		return Pair{}, err
 	}
+	return s.openPairWith(ctx, from, to, body, mode)
+}
+
+// pairSide: one person of a first contact: their live member when one is
+// named, else (member 0) the person alone when the account has a home
+// without a band (ownership step 4: PersonOf). ok false: neither.
+func (s *Store) pairSide(ctx context.Context, member, acct int64) (Member, bool) {
+	if member != 0 {
+		return s.liveMember(ctx, member)
+	}
+	if acct == 0 || s.InMemoriam(ctx, acct) || !s.HasHome(ctx, acct) {
+		return Member{}, false
+	}
+	return s.PersonOf(ctx, acct), true
+}
+
+// openPairPeople is openPair for two sides of which either may be a person
+// without a band (pairSide); such a pair is always only the two of them.
+func (s *Store) openPairPeople(ctx context.Context, fromMember, fromAcct, toMember, toAcct int64, body, mode string) (Pair, error) {
+	if fromMember != 0 && toMember != 0 {
+		return s.openPair(ctx, fromMember, toMember, body, mode)
+	}
+	from, ok1 := s.pairSide(ctx, fromMember, fromAcct)
+	to, ok2 := s.pairSide(ctx, toMember, toAcct)
+	if !ok1 || !ok2 {
+		return Pair{}, ErrNotFound
+	}
+	return s.openPairWith(ctx, from, to, body, mode)
+}
+
+func (s *Store) openPairWith(ctx context.Context, from, to Member, body, mode string) (Pair, error) {
+	fromMember := from.ID
 	if mode == PairBands && (!Full(from.Tier) || !Full(to.Tier)) {
 		mode = PairOnly // someone without a band to bring (aanhang or a former member): only the two of them
 	}

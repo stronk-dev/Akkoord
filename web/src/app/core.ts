@@ -13,6 +13,8 @@ export type Tier = 'lid' | 'invaller' | 'aanhang' | 'wacht' | 'oud-lid' | 'geen'
 export interface MyBand { id: number; name: string; slug: string; logo?: number; member: number; instrument?: string; unread: number; tier?: Tier }
 export interface Me { id: number; name: string; workspace: { id: number; name: string; slug?: string }; avatar?: number; roles?: string[]; usual?: string[];
   account?: number; bands?: MyBand[]; instrument?: string; tier?: Tier;
+  /** In no band (tier geen): ever let in, so the whole home stays (Muzikantkaart, Scene, invallerlijst, pleinen; ownership step 4). */
+  home?: boolean;
   /** Server admin (only ever sent to the admin), the one-time offer, a band paused by the admin (DESIGN §6.4). */
   admin?: boolean; admin_offer?: boolean; /** The Bemiddelaar role (the mediated evening). */ mediator?: boolean; /** Ik → Privacy: don't show the band where I am (presence detail). */ hide_where?: boolean; /** A member's own Spotify link (spotify.ts), only while the admin offers it. */ spotify?: 'none' | 'linked' | 'expired'; band_status?: { state: 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend' | 'opheffen' | 'shutdown'; note?: string; /** unix ms: the band is being closed and is deleted then (bandclose.ts) */ closes?: number } }
 
@@ -267,6 +269,8 @@ export const owner = () => app.me ? `${app.me.workspace.id}.${app.me.id}` : '';
 export const tier = (): Tier => app.me?.tier ?? 'lid';
 /** Lid or invaller: sees the band's songs, setlists, rehearsals and practice. The server enforces it; this only keeps the UI from asking. */
 export const full = () => tier() === 'lid' || tier() === 'invaller';
+/** The home without a band only (UX §4q3): an oud-lid, or someone in no band who was ever let in. */
+export const homeOnly = () => tier() === 'oud-lid' || (tier() === 'geen' && !!app.me?.home);
 export const TIER_NAME: Record<Tier, string> = { lid: 'Lid', invaller: 'Invaller', aanhang: 'Aanhang', wacht: 'Wacht op goedkeuring', 'oud-lid': 'Oud-lid', geen: 'Geen band' };
 export const TIER_HINT: Record<Tier, string> = {
   lid: 'Volwaardig lid: ziet en doet alles, ook uitnodigen en goedkeuren.',

@@ -201,10 +201,10 @@ ex-member (2.8), invaller looking for work (2.3).
 | 3. Gevraagd worden | A band asks you to stand in from your card or a list; you answer. | Scene → Muzikanten → *Vragen om in te vallen*; Vandaag → *Te doen* |
 | 4. Eigen werk | Upload, release and post as yourself; a public musician page. | Ik → Muzikantkaart → *Opnames*; `/muzikant/{slug}` |
 | 5. Meerdere bands | One availability answer, clashes marked, switch band. | Vandaag (day ribbon, across bands); Ik → Agenda; band chip |
-| 6. Na een band | Oud-lid: the takeaway and the afscheidsmap; your own recordings and photos of no band (§4q2). | `/afscheid`; Vandaag → *Afscheid* tile; Ik → Overzicht → *Opnames zonder band* |
+| 6. Na een band | Oud-lid: the takeaway and the afscheidsmap; your own recordings and photos of no band (§4q2). In no band at all, the whole home stays for anyone ever let in (§4q3). | `/afscheid`; Vandaag → *Afscheid* tile; Ik → Overzicht → *Opnames zonder band* |
 
 **Measured by.** `nob-join`, `nob-card`, `nob-prikbord`,
-`nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-own-recordings`, `lid-musician`,
+`nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-own-recordings`, `nob-asked`, `lid-musician`,
 `lid-own-recording`,
 `leider-ask-card`, `two-week`, `two-clash`, `two-answer`, `two-switch`,
 `two-roles`, `lid-agenda`, `lid-ics`.
@@ -1584,6 +1584,84 @@ screen which rounds go with them, and that line will link here.
 link, space or live event names them; band routes answer 404 even to the owner.
 They count in *Opslag* as private. Mijn gegevens downloaden carries them without
 a band folder.
+
+## 4q3. The whole home without a band (U35, ownership step 4, built 19 Dec 2026)
+
+DESIGN §10.2 *A home without a band*; U32 choice 3. Anyone the server ever let
+in (an approved membership in any tier but *wacht*, at any time) keeps the
+same home when no band is left: the Muzikantkaart with its own recordings,
+Scene → Prikbord and Muzikanten, the invallerlijst and its questions,
+Overleg → Gesprekken with reactions, the pleinen open to everyone, Opnames
+zonder band, live updates and the bell. Someone who only ever waited for
+approval keeps what they had: Ik, their Gesprekken (if anyone wrote) and the
+ways in. No new chrome: the rail of a person in no band gains Scene, exactly
+as an oud-lid's; Ik's tabs at 1440 and its section list on a phone (U92)
+gain Muzikantkaart.
+
+**What a bandless account saw before U35** (`thuis.mjs`, from code and its
+checks at 390 and 1440): the rail Vandaag, Overleg, Ik; Vandaag said "Je zit
+nu in geen band" with *Erbij komen* only (the card, Prikbord and Gesprek rows
+of §4ad stayed empty because their routes answered 403); Ik had Overzicht and
+Instellingen (plus Opnames zonder band, U36); Overleg showed the Gesprekken
+without reactions and without live updates; Scene was not reachable.
+
+**Journey 1 · someone who left their band (2.6, 2.8).** Sanne, drummer.
+De Wolven closed for good last month (or she was aanhang and tapped *Niet meer
+volgen*): she is in no band at all. Monday evening, opening Akkoord.
+1. `/` opens **Vandaag**: "Je zit nu in geen band", then *Erbij komen*, her
+   **Muzikantkaart** tile (Zichtbaar · drums · Utrecht · op de
+   invallerlijst) and **Te doen** ("Gesprek met Kees · 1 nieuw", "2 reacties
+   op je bericht op het prikbord"). 0 taps to see it.
+2. Card: tap the tile → Ik → Muzikantkaart, edit and save: 2 taps at 1440
+   and 390 (tile, Opslaan). Before U35: impossible.
+3. Prikbord: *Erbij komen* → *Prikbord* (or Scene in the rail at 1440 / the
+   bar at 390) → the board with *Plaatsen* as herself: 1 tap to read.
+4. A conversation: the Te doen row opens the Gesprek: 1 tap; she reacts with
+   an emoji (2 taps: hold or ⋯, the emoji); replies arrive live.
+5. Her own recordings: Ik → Overzicht → *Opnames zonder band* (§4q2): 2 taps
+   at 1440, 3 at 390 (avatar, Ik, row); the card's own recordings: Ik →
+   Muzikantkaart → *Opnames*.
+
+**Journey 2 · an invaller between gigs (2.3).** Vera, bass. She stood in
+for Koperkapel; after the gig a lid took her out of the band (*Uit de band
+halen*), so she is signed out and signs in again with her passkey: no band.
+Her card is on and she is on the invallerlijst.
+1. Wednesday a lid of De Wolven asks the invallerlijst for a bass on
+   za 11 jan. Natural trigger: the bell (and a push, if she switched it on)
+   "De Wolven vraagt: kun je op za 11 jan invallen (bas)?".
+2. One tap on the notice (or the **Te doen** row on Vandaag) opens the
+   question; **Kan** is the act: 2 taps from the bell, 1 from Vandaag.
+3. The lid picks her: a **Gesprek** with that lid opens under her name only
+   ("Vera", no band), in Overleg and as a Te doen row; she writes back from
+   no band. Before U35 she was not asked at all (no home), and could not
+   have been picked.
+4. Between gigs she keeps the invallerlijst opt-in up to date: Ik →
+   Muzikantkaart → *Invallerlijst*: 2 taps at 1440 (Ik, tab), 3 at 390
+   (avatar, Ik, row).
+
+**Journey 3 · a musician invited once who never joined (2.5).** Lotte
+opened an invite link (or asked *Aanhang worden* on a band page), waited
+for a second lid, and withdrew (or was not approved). She was never let in.
+1. `/` opens **Vandaag** with *Erbij komen* (a code, *Band aanvragen*) and
+   nothing else; Ik has Overzicht and Instellingen; Overleg only if someone
+   wrote to her. No Muzikantkaart, Prikbord, invallerlijst or pleinen:
+   newcomers still come in by invitation (DESIGN §6.4), and the server
+   answers 403 there.
+2. A new invite link brings the same account in; once approved her home
+   stays hers from then on, also when she leaves again.
+
+Tap counts are within budget: weekly journeys (Prikbord, replies, answering
+a question) ≤ 3, monthly (card) ≤ 4, rare (own recordings, invallerlijst)
+≤ 6. Measured by `nob-card`, `nob-prikbord`, `nob-invallerlijst`,
+`nob-replies`, `nob-own-recordings` (Femke) and `nob-asked` (the invaller
+question from Vandaag).
+
+**Rules.** In the home a person speaks as themselves: no band label, no
+band post or *Interesse*, no jam call, no *Met onze bands* pair. A plein
+shows to them only when it is open to everyone (as for aanhang). Live
+updates reach only their own pages (a Gesprek, a notice, their bands
+list); nobody sees them as "here". "Ever let in" is kept on the account
+(`accounts.let_in_at`), so a closed band does not take it away.
 
 ## 4j. Foto's en video's of a night (built Dec 2026)
 

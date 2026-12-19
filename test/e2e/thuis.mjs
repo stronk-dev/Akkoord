@@ -2,12 +2,14 @@
 // (docs/PERSONAS.md §2.4–2.6; tiers.go homeRoutes, fanrequests.go):
 //   - aanhang stops following their only band from the band menu (Niet meer
 //     volgen): out of the band, still signed in with the no-band start page (Ik, own
-//     Gesprekken under Overleg, the bell and how to get back into a band);
+//     Gesprekken under Overleg, the bell and how to get back into a band) and,
+//     let in once, the whole home (U35: Scene → Prikbord, Ik → Muzikantkaart);
 //   - a lid leaves through the Overdracht: as oud-lid the Afscheid page offers
 //     her home; she edits her Muzikantkaart, opens the Prikbord and Gesprekken,
 //     and nothing of the band;
 //   - a stranger asks on the public band page to become aanhang, waits, and
-//     withdraws; another asks and a lid approves in Band → Leden.
+//     withdraws: never let in, so no home (no Scene, no Prikbord); another asks
+//     and a lid approves in Band → Leden.
 // At 1440 and 390 px (E2E_SHOTS for screenshots).
 // usage: node test/e2e/thuis.mjs <baseURL> <invite> <direct1> <direct2> <invite2>   (see run.sh)
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
@@ -67,15 +69,31 @@ try {
   await confirm(J);
   check(await J.until(`return document.getElementById('vToday').classList.contains('active')&&!!document.querySelector('#tErbij [data-code]')&&!!document.querySelector('#tErbij a[href="/aanvragen"]')&&document.querySelector('.tkctx')?.textContent.includes('geen band')`, 9000), 'aanhang: left the only band, the no-band start page shows the ways back in', await J.ev(`return location.pathname`));
   check(await tierOf(J) === 'geen', 'aanhang: still signed in, in no band');
-  check((await call(J, 'GET', '/api/account')).status === 200 && (await call(J, 'GET', '/api/songs')).status === 403 && (await call(J, 'GET', '/api/prikbord')).status === 403, 'no band: the account answers, nothing else');
-  // Their own Gesprekken stay theirs in no band (route C): Ik and Overleg, and the bell.
-  check(JSON.stringify(await railShown(J)) === '["vandaag","overleg","ik"]', 'no band: Vandaag, Overleg (own Gesprekken) and Ik in the rail', await railShown(J));
+  check((await call(J, 'GET', '/api/account')).status === 200 && (await call(J, 'GET', '/api/songs')).status === 403 && (await call(J, 'GET', '/api/members')).status === 403, 'no band: the account answers, nothing of the band');
+  check((await call(J, 'GET', '/api/me')).j?.home === true && (await call(J, 'GET', '/api/prikbord')).status === 200 && (await call(J, 'GET', '/api/me/muzikantkaart')).status === 200, 'no band, let in once: the home answers (card, Prikbord)');
+  // Their own Gesprekken stay theirs in no band (route C), and the home (U35): Ik, Overleg, Scene, and the bell.
+  check(JSON.stringify(await railShown(J)) === '["vandaag","overleg","scene","ik"]', 'no band: Vandaag, Overleg (own Gesprekken), Scene and Ik in the rail', await railShown(J));
   check(await J.ev(`return document.getElementById('srchBtn')?.hidden!==false&&!document.getElementById('noticeBtn').hidden`), 'no band: no search, but the bell in the header');
   await both(J, 'geenband', '#tErbij');
   await J.click('nav.rail a[data-nav=ik]');
   // The same Ik as anyone's (UX §4ad): Overzicht, without a band; the ways back in stay on the start page.
   check(await J.until(`return location.pathname==='/ik'&&document.querySelector('#ikTabs a.on')?.dataset.tab==='overzicht'&&/geen band/.test(document.querySelector('#ikOverview .tkctx')?.textContent||'')&&!!document.getElementById('ovAccount')`), 'no band: Ik opens on Overzicht, who you are and your account', await J.ev(`return location.pathname`));
-  check(await J.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join(',')`) === 'overzicht,instellingen', 'no band: Ik has Overzicht and Instellingen');
+  check(await J.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join(',')`) === 'overzicht,muzikantkaart,instellingen', 'no band: Ik has Overzicht, Muzikantkaart and Instellingen');
+  // The home in no band (U35): the card editor, and Scene → Prikbord as themselves.
+  await refused();
+  await J.click('#ikTabs a[data-tab=muzikantkaart]');
+  check(await J.until(`return location.pathname==='/ik/muzikantkaart'&&!!document.getElementById('mkForm')`), 'no band: Ik → Muzikantkaart opens the editor', await J.ev(path));
+  await J.ev(`const f=document.getElementById('mkForm');document.getElementById('mkOn').checked=true;f.elements.namedItem('instruments').value='gitaar';f.querySelector('.pri').click()`);
+  check(await A.until(`const r=await fetch('/api/muzikanten');const c=r.ok?await r.json():[];return c.some(x=>x.name==='Joris'&&!x.bands.length)`), 'no band: the card is on for others, without a band');
+  check(await J.until(`return !document.getElementById('ivOptIn').hidden`), 'no band: the invallerlijst opt-in shows on the card page');
+  await both(J, 'geenband-kaart', '#mkForm');
+  await J.click('nav.rail a[data-nav=scene]');
+  check(await J.until(`return location.pathname.endsWith('/scene/prikbord')&&!!document.getElementById('pkMine')`), 'no band: Scene opens on the Prikbord', await J.ev(path));
+  check(await J.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab||'').join(',')`) === 'prikbord,muzikanten', 'no band: Scene shows Prikbord and Muzikanten only');
+  await both(J, 'geenband-prikbord', '#pkBoard');
+  check((await refused()).length === 0, 'no band: the card and the Prikbord ask nothing the server refuses');
+  await J.click('nav.rail a[data-nav=ik]');
+  await J.until(`return location.pathname==='/ik'`);
   await J.click('#ikTabs a[data-tab=instellingen]');
   check(await J.until(`return location.pathname==='/ik/instellingen'&&!!document.querySelector('#ikAccount #personal')`), 'no band: Instellingen, with Account');
   check(await J.ev(`const g=[...document.querySelectorAll('#ikGroups .sgroup')].map(g=>g.dataset.group);return !g.includes('jij')&&!g.includes('privacy')&&g.includes('account')&&g.includes('ingrijpend')`), 'no band: Instellingen without Jij in de band or Privacy');
@@ -153,6 +171,9 @@ try {
   await V.click('#waitWithdraw');
   await confirm(V);
   check(await V.until(`return !!document.querySelector('#vToday.active #tErbij')`, 9000), 'waiting: withdrawn, still signed in with the no-band start page');
+  // Never let in: no home (U35): no Scene, no Muzikantkaart tab, the home's routes refused.
+  check(!(await call(V, 'GET', '/api/me')).j?.home && (await call(V, 'GET', '/api/prikbord')).status === 403 && (await call(V, 'GET', '/api/me/muzikantkaart')).status === 403, 'never let in: no home on the server');
+  check(!(await V.ev(`return [...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>getComputedStyle(a).display!=='none').map(a=>a.dataset.nav)`)).includes('scene'), 'never let in: no Scene in the bar');
   check(await A.until(`return !document.querySelector('#approvals [data-page]')`, 9000), 'lid: the withdrawn request is gone (live)', await A.ev(`return document.getElementById('approvals')?.textContent.slice(0,300)`));
 
   const W = await page();

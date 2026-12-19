@@ -508,6 +508,9 @@ export const JOURNEYS = c => {
       steps: [...ik, tap('#ovOwn .tmain', { vp: 1440 }), tap('#ikSecs [data-tab=opnames]', { vp: 390 })], goal: '#ownRecs audio' }),
     J('nob-request', 'zonderband', 'rare', 'desk', 'Start a band of my own', { home: 'Vandaag → Erbij komen → Band aanvragen', now: 'band chip → Nieuwe band beginnen', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'Nieuwe band', in: '.pop', sel: '[role=menuitem],button' } }),
+    J('nob-asked', 'zonderband', 'weekly', 'phone', 'A band asks me to stand in: can I? (U35)', { home: 'Vandaag → Te doen → the question with Kan', act: true,
+      steps: [tap('#vToday [data-kind=invaller] a')], goal: '[data-iv=kan]',
+      trigger: { kind: 'the Te doen row on Vandaag', path: '/', steps: [tap('#vToday [data-kind=invaller] a')] } }),
     J('nob-replies', 'zonderband', 'weekly', 'phone', 'Did anyone answer my card or post?', { home: 'Vandaag → Te doen', now: 'Overleg → Inbox',
       steps: [nav('overleg')], alts: [[T('Gesprekken', { in: '.view.active', sel: 'a' })]], goal: see('gesprek|Inbox|Alle', { in: '.view.active' }) }),
 
