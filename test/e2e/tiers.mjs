@@ -222,7 +222,7 @@ try {
   await A.go('/band/leden');
   const gid = (await call(G, 'GET', '/api/me')).j.id, vid = (await call(V, 'GET', '/api/me')).j.id;
   await A.until(`return !!document.querySelector('[data-tier-of="${gid}"]')`);
-  await A.ev(`const s=document.querySelector('[data-tier-of="${gid}"]');s.value='invaller';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  await A.ev(`document.querySelector('[data-tier-of="${gid}"] [data-tier="invaller"]').click()`);
   check(await A.until(`return document.getElementById('toast').textContent.includes('zodra een ander lid')`), 'change tier: a raise waits for another lid');
   check(await tierOf(G) === 'aanhang', 'change tier: still aanhang meanwhile');
   await B.send('Page.bringToFront');
@@ -237,12 +237,12 @@ try {
   check(gt === 'invaller', 'change tier: approved, Groupie is invaller', gt);
   await A.send('Page.bringToFront');
   await A.go('/band/leden');
-  await A.until(`return document.querySelector('[data-tier-of="${vid}"]')?.value==='invaller'`);
+  await A.until(`return document.querySelector('[data-tier-of="${vid}"]')?.dataset.value==='invaller'`);
   await VT.closeTab(); VT = await V.newTab();
   await VT.go('/liedjes/' + song.id); // Vera reads the song, in front, while Anna lowers her
-  await A.ev(`const s=document.querySelector('[data-tier-of="${vid}"]');s.value='aanhang';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  await A.ev(`document.querySelector('[data-tier-of="${vid}"] [data-tier="aanhang"]').click()`);
   check(await A.until(`return document.getElementById('toast').textContent.includes('is nu aanhang')`), 'change tier: lowering is immediate');
-  check(await A.until(`return [...document.querySelectorAll('#bLeden .members li')].find(l=>l.textContent.includes('Vera'))?.querySelector('select')?.value==='aanhang'`), 'change tier: Leden shows the new tier');
+  check(await A.until(`return [...document.querySelectorAll('#bLeden .members li')].find(l=>l.textContent.includes('Vera'))?.querySelector('[data-tier-of]')?.dataset.value==='aanhang'`), 'change tier: Leden shows the new tier');
   check(await VT.until(`return document.body.dataset.tier==='aanhang'`, 15000), 'change tier: Vera\'s open page reloads as aanhang');
   check(await VT.until(`${path}.startsWith('/overleg')`) && !(await VT.ev(`return document.body.innerText.toLowerCase().includes('vlinderkoorts')`)), 'change tier: the lowered member no longer sees the song');
   // Pills: the band page marks invallers and aanhang.
@@ -254,8 +254,8 @@ try {
   await invite(A,A,J,'invaller','Jolien');
   check(await tierOf(J)==='wacht','pending join waits for the second member');
   await A.go('/band/leden');
-  await A.until(`return document.querySelector('[data-tier-of="${gid}"]')?.value==='invaller'`);
-  await A.ev(`const s=document.querySelector('[data-tier-of="${gid}"]');s.value='lid';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  await A.until(`return document.querySelector('[data-tier-of="${gid}"]')?.dataset.value==='invaller'`);
+  await A.ev(`document.querySelector('[data-tier-of="${gid}"] [data-tier="lid"]').click()`);
   check(await A.until(`return document.querySelectorAll('#approvals [data-approval]').length===2`) && await tierOf(G)==='invaller','promotion and join are both pending');
 
   // ---- switching the setting off needs the other lid ----
@@ -286,7 +286,7 @@ try {
   check((await call(A, 'GET', '/api/band')).j?.second_lid === false, 'setting off: off for the band');
   check(await tierOf(J)==='invaller' && await tierOf(G)==='lid','one decision admits the joiner and promotes the existing player');
   await B.go('/band/leden');
-  check(await B.until(`const a=await (await fetch('/api/approvals')).json();return !a.length && document.querySelector('#approvals')?.hidden && document.querySelector('[data-tier-of="${gid}"]')?.value==='lid'`),'approval queue clears and the new role is visible');
+  check(await B.until(`const a=await (await fetch('/api/approvals')).json();return !a.length && document.querySelector('#approvals')?.hidden && document.querySelector('[data-tier-of="${gid}"]')?.dataset.value==='lid'`),'approval queue clears and the new role is visible');
   await J.go('/liedjes/'+song.id);
   check(await J.until(`return document.body.dataset.tier==='invaller' && document.getElementById('vSongs')?.textContent.includes('vlinderkoorts')`),'admitted musician can open the band song');
   await B.size(1280, 860);

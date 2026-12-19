@@ -93,6 +93,11 @@ try {
   check(await A.ev(`return document.querySelector('#gGrid .gb svg')?.getAttribute('viewBox')?.startsWith('0 0 148 ')`), 'guitar: library back to 6 strings');
 
   await A.go('/band/leden');
+  // Leden: Uitnodigen is the first row, above the members, with the tier as a chip; picking one says what it grants.
+  check(await A.until(`const u=document.getElementById('uitnodigen'),l=document.querySelector('#bLeden .members');return u&&l&&!u.hidden&&u.offsetHeight>0&&u.compareDocumentPosition(l)&Node.DOCUMENT_POSITION_FOLLOWING&&!!u.querySelector('.lninvrow [data-b=inv]')`), 'leden: Uitnodigen is the first row, the link one tap away');
+  await A.ev(`document.querySelector('input[name=invTier][value=aanhang]').click()`);
+  check(await A.until(`return document.querySelector('#invTier label.on input')?.value==='aanhang'&&document.getElementById('invHint').textContent.includes('Nooit teksten')`), 'leden: the tier chip says what aanhang gets');
+  await A.ev(`document.querySelector('input[name=invTier][value=lid]').click()`);
   await A.click('[data-b=inv]');
   const invite = await A.until(`return document.querySelector('#bMsg .plate')?.textContent`);
   check(/^testband\/[a-z]+-\d\d-[a-z]+-\d\d$/.test(invite), 'invite: readable band code');
@@ -188,12 +193,12 @@ try {
   if (process.env.E2E_SHOTS) await B.shot(`${process.env.E2E_SHOTS}/bandpagina-390.png`);
   await B.go('/band/leden');
   const ln = await B.until(`const g=id=>document.getElementById(id);if(!g('ledenlijst')||!g('activeLinks'))return null;
-    const order=['ledenlijst','uitnodigen','afspraken','leerlijst'].map(g);
+    const order=['ledenlijst','uitnodigen','links','afspraken','leerlijst'].map(g);
     return {wacht:getComputedStyle(g('wacht')).display,chip:getComputedStyle(document.querySelector('.lnjump a[href$="#wacht"]')).display,chips:[...document.querySelectorAll('.lnjump a')].filter(a=>a.offsetParent).map(a=>a.textContent.trim()),
-      order:order.every((e,i)=>!i||order[i-1].compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING),links:!!g('uitnodigen').contains(g('activeLinks')),
+      order:order.every((e,i)=>!i||order[i-1].compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING),links:!!g('links').contains(g('activeLinks'))&&g('ledenlijst').contains(g('uitnodigen'))&&g('uitnodigen').compareDocumentPosition(document.querySelector('#ledenlijst .members'))&Node.DOCUMENT_POSITION_FOLLOWING,
       toegang:g('lnToegang')?.textContent.includes('Wie uitnodigt, beslist')&&g('lnToegang').querySelector('a')?.getAttribute('href').endsWith('/band/instellingen#toegang'),fits:${fitsNow}}`, 8000);
-  check(ln && ln.wacht === 'none' && ln.chip === 'none' && ln.chips.join() === 'Leden,Uitnodigen en zoeken,Afspraken,Leerlijst' && ln.order && ln.links && ln.toegang && ln.fits,
-    'leden (390): nothing waits so no Wacht op jullie; chips to Leden, Uitnodigen en zoeken, Afspraken, Leerlijst; active links under Uitnodigen; a Toegang line', ln);
+  check(ln && ln.wacht === 'none' && ln.chip === 'none' && ln.chips.join() === 'Leden,Links en zoeken,Afspraken,Leerlijst' && ln.order && ln.links && ln.toegang && ln.fits,
+    'leden (390): nothing waits so no Wacht op jullie; chips to Leden, Links en zoeken, Afspraken, Leerlijst; Uitnodigen above the members, active links under Links en zoeken; a Toegang line', ln);
   await B.go('/band/instellingen');
   const set = await B.until(`const j=[...document.querySelectorAll('#bJump a')];if(!j.length)return null;return {jump:j.filter(a=>a.offsetParent).map(a=>a.dataset.jump).join(),groups:[...document.querySelectorAll('#bGroups .sgroup')].filter(g=>g.offsetParent).length,fits:${fitsNow}}`);
   check(set && set.jump === 'band,toegang,plan,gegevens,ingrijpend' && set.groups === 0 && set.fits, 'instellingen (390): a list of five groups, Ingrijpend last', set);

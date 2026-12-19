@@ -92,6 +92,13 @@ try {
   check(csv.includes('Datum;Soort;Categorie') && csv.includes('300,00') && csv.includes('80 x 0,21') && csv.includes('Sanne -> Jan') && csv.split('\r\n').filter(Boolean).length === 5, 'CSV: a header and four rows, Dutch decimals', csv.slice(0, 400));
   const sum = await S.ev(`const s=document.getElementById('potSum');return s&&{t:s.textContent.replace(/\\s+/g,' '),href:s.querySelector('a[href*="belastingdienst.nl"]')?.href}`);
   check(sum && /Inkomsten\s*€ 300,00/.test(sum.t) && /Resultaat\s*€ 243,20/.test(sum.t) && sum.t.includes('80 km') && sum.t.includes('Geen belastingadvies') && /bron-van-inkomen$/.test(sum.href ?? ''), 'year summary: income, costs, result, km and the Belastingdienst page', sum);
+  // Per maand: January's money as bars (in up, costs down), the totals in words; the gage links to its gig.
+  const months = await S.ev(`const m=document.getElementById('potMonths');return m&&{t:m.textContent.replace(/\\s+/g,' '),jan:!!m.querySelector('g[data-month="${YEAR}-01"] .in')&&!!m.querySelector('g[data-month="${YEAR}-01"] .out'),label:m.querySelector('svg').getAttribute('aria-label')}`);
+  check(months && months.jan && months.t.includes('In € 300,00') && months.t.includes('Saldo') && months.label.startsWith('Per maand: jan in € 300,00'), 'Per maand: January in and out as bars, in words too', months);
+  const link = await S.ev(`return [...document.querySelectorAll('#potList > li')].find(l=>l.textContent.includes('Gage'))?.querySelector('a[data-pot-event]')?.getAttribute('href')??''`);
+  check(link.startsWith(`/opnames/sessie/n${DAY}_avond_${ev.id}`), 'gage: linked to its gig', link);
+  if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await S.size(w, h); await sleep(400); await S.ev(`document.querySelector('#potBal')?.scrollIntoView({block:'start'})`); await sleep(250); await S.shot(`${process.env.E2E_SHOTS}/u66-pot-${w}.png`) }
+  await S.size(1440, 900);
 
   // Eva (lid) sees the same; nothing for another band.
   await openPot(E);

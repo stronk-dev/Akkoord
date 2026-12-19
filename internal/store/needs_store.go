@@ -423,14 +423,16 @@ type NeedsPlot struct {
 }
 
 // NeedsProfileChange sets one role's items, or the fixed extras, or takes
-// over the Podiumplan's surplus as extras.
+// over the Podiumplan's surplus as extras, or takes over every suggestion
+// for the roles not set up yet (Suggested) in one revision.
 type NeedsProfileChange struct {
-	Rev    int64       `json:"rev"`
-	Role   string      `json:"role,omitempty"`
-	Items  []NeedItem  `json:"items,omitempty"`
-	Clear  bool        `json:"clear,omitempty"` // role back to "not set up"
-	Extras *[]NeedItem `json:"extras,omitempty"`
-	Plot   bool        `json:"plot,omitempty"`
+	Rev       int64       `json:"rev"`
+	Suggested bool        `json:"suggested,omitempty"`
+	Role      string      `json:"role,omitempty"`
+	Items     []NeedItem  `json:"items,omitempty"`
+	Clear     bool        `json:"clear,omitempty"` // role back to "not set up"
+	Extras    *[]NeedItem `json:"extras,omitempty"`
+	Plot      bool        `json:"plot,omitempty"`
 }
 
 func plotKey(k, label string) string {
@@ -556,6 +558,26 @@ func (s *Store) ChangeNeedsProfile(ctx context.Context, m Member, q NeedsProfile
 			p.Roles = map[string][]NeedItem{}
 		}
 		switch {
+		case q.Suggested:
+			members, err := s.needsMembers(ctx, ws)
+			if err != nil {
+				return err
+			}
+			n := 0
+			for _, x := range members {
+				for _, r := range x.roles {
+					if _, ok := p.Roles[r]; ok || len(p.Roles) >= 40 {
+						continue
+					}
+					if sug := SuggestNeeds(r); sug != nil {
+						p.Roles[r] = sug
+						n++
+					}
+				}
+			}
+			if n == 0 {
+				return ErrBadChoice
+			}
 		case q.Plot:
 			members, err := s.needsMembers(ctx, ws)
 			if err != nil {
@@ -770,6 +792,38 @@ func (s *Store) NeedsTasks(ctx context.Context, m Member) ([]NeedsTask, error) {
 		}
 		if v.Open > 0 {
 			out = append(out, NeedsTask{Event: id, Day: v.Day, Part: v.Part, Open: v.Open})
+		}
+	}
+	return out, nil
+}
+
+// NeedsUpcoming: the lists of the next rehearsals within two weeks (at most
+// three), for Band → Spullen's who-brings-what checklist (full members).
+func (s *Store) NeedsUpcoming(ctx context.Context, m Member) ([]NeedsView, error) {
+	out := []NeedsView{}
+	if !Full(m.Tier) {
+		return out, ErrForbidden
+	}
+	now := time.Now()
+	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM events WHERE workspace_id = ? AND kind = 'repetitie' AND state != 'geschrapt'
+		AND day BETWEEN ? AND ? ORDER BY day, CASE part WHEN 'middag' THEN 0 ELSE 1 END, id LIMIT 3`,
+		m.Workspace.ID, now.Format(time.DateOnly), now.AddDate(0, 0, 14).Format(time.DateOnly))
+	if err != nil {
+		return out, err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return out, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	for _, id := range ids {
+		if v, err := s.Needs(ctx, m, id); err == nil {
+			out = append(out, v)
 		}
 	}
 	return out, nil

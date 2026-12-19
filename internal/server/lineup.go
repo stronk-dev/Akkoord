@@ -35,7 +35,7 @@ import (
 //	POST   /api/rust/vote · DELETE /api/rust/vote a lid votes to rest (or withdraws)
 //	PUT    /api/rust/directory {listed}          a lid: a resting band in the directory or not
 //	POST   /api/rust/wake                        a former lid votes to wake
-//	GET    /api/kroniek                          the Bandkroniek (oud-lid: while the band rests)
+//	GET    /api/kroniek                          the Bandkroniek and gigs and rehearsals per month (oud-lid: while the band rests)
 //	GET    /api/afspraken                        Bandafspraken
 //	PUT    /api/afspraken {base, body}           a lid proposes a version
 //	POST   /api/afspraken/{id}/vote {choice}     a lid: ja | nee
@@ -586,7 +586,12 @@ func (s *server) getKroniek(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"band": m.Workspace.Name, "entries": v, "resting": s.st.Resting(r.Context(), m.Workspace.ID)})
+	months, err := s.st.KroniekMonths(r.Context(), m.Workspace.ID, 12)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"band": m.Workspace.Name, "entries": v, "months": months, "resting": s.st.Resting(r.Context(), m.Workspace.ID)})
 }
 
 // ---------- Bandafspraken ----------

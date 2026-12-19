@@ -265,8 +265,8 @@ try {
   const trial=await K.ev(`return await (await fetch('/api/b/wolven/me')).json()`);
   check(trial.account===before&&trial.bands?.length===2&&trial.tier==='invaller','existing membership and identity survive the trial');
   await A.go('/band/leden');
-  await A.until(`return document.querySelector('[data-tier-of="${trial.id}"]')?.value==='invaller'`);
-  await A.ev(`const s=document.querySelector('[data-tier-of="${trial.id}"]');s.value='lid';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  await A.until(`return document.querySelector('[data-tier-of="${trial.id}"]')?.dataset.value==='invaller'`);
+  await A.ev(`document.querySelector('[data-tier-of="${trial.id}"] [data-tier="lid"]').click()`);
   check(await K.until(`const m=await (await fetch('/api/b/wolven/me')).json();return m.id===${trial.id}&&m.tier==='lid'&&m.bands.length===2`),'permanent membership uses the same musician and both bands');
 } catch (e) { finish(e) }
 finish();
