@@ -71,7 +71,7 @@ const CSS = `
 .scph{display:none}
 @media(max-width:700px){
   #scAgenda .scph,.tkmain>header .scph{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:44px;min-height:44px}
-  #scFilt{margin-left:auto}
+  #scFilt[aria-pressed=true]{background:var(--ink);color:var(--bg)}
   #scInfoBtn[aria-expanded=true]{background:var(--sel,var(--line))}
   .tkmain:has(#scInfoBtn[aria-expanded=false]) #scIntro,#scLinks,#scRegionL,#scAgenda #scViews .rmtools{display:none}
 }
@@ -146,7 +146,7 @@ async function showAgenda(main: HTMLElement) {
   const draw = () => {
     const shown = items.filter(i => (!kindFilter || i.kind === kindFilter) && (!regionFilter || i.region === regionFilter));
     viewSwitch(wrap.querySelector<HTMLElement>('#scViews')!, shown, (mode, region) => {
-      wrap.querySelector('#scFilt')?.setAttribute('aria-pressed', String(!!regionFilter || mode === 'kaart'));
+      main.querySelector('#scFilt')?.setAttribute('aria-pressed', String(!!regionFilter || mode === 'kaart'));
       const local = region ? shown.filter(i => i.region === region) : shown;
       const followed = local.filter(i => i.followed), rest = local.filter(i => !i.followed);
       const li = (i: Item) => `<li data-item="${i.id}"><a href="/scene/${i.id}" data-ev="${i.id}">
@@ -160,15 +160,14 @@ async function showAgenda(main: HTMLElement) {
     });
     for (const b of wrap.querySelectorAll<HTMLElement>('[data-sk]')) b.setAttribute('aria-pressed', String(b.dataset.sk === kindFilter));
   };
-  // On a phone (U93): the intro behind ⓘ, the links under ⋯, and Regio and the map under Filter, so the
-  // tabs and one filter row come before the list.
-  main.innerHTML = `<header>${icon('calendar')}<h2>Scene-agenda</h2><span class="sp"></span><button type="button" class="sm scph" id="scInfoBtn" aria-expanded="false" aria-controls="scIntro" aria-label="Wat is de scene-agenda?" data-tip="Wat is de scene-agenda?">${icon('info')}</button><button type="button" class="sm scph" id="scMore" aria-haspopup="menu" aria-label="Meer: Mijn agenda, Openbare uitagenda">${icon('dots')}</button></header>
+  // On a phone (U93): Filter (Regio and the map), ⓘ (the intro) and ⋯ (the links) in the header, so the
+  // tabs and one row of kinds come before the list.
+  main.innerHTML = `<header>${icon('calendar')}<h2>Scene-agenda</h2><span class="sp"></span><button type="button" class="sm scph" id="scFilt" aria-haspopup="menu" aria-label="Filter: weergave en regio" data-tip="Filter: lijst of kaart, en regio">${icon('sliders')}</button><button type="button" class="sm scph" id="scInfoBtn" aria-expanded="false" aria-controls="scIntro" aria-label="Wat is de scene-agenda?" data-tip="Wat is de scene-agenda?">${icon('info')}</button><button type="button" class="sm scph" id="scMore" aria-haspopup="menu" aria-label="Meer: Mijn agenda, Openbare uitagenda">${icon('dots')}</button></header>
     <div class="tkpanel scwrap" id="scAgenda">
       <p class="small" id="scIntro">Wat bands op deze server delen: optredens, open jams en open repetities. Alleen voor wie is ingelogd. Bands die je volgt staan bovenaan; niemand ziet wie wie volgt.</p>
       <nav class="jlinks" id="scLinks"><a href="/ik/agenda">Mijn agenda</a><a href="/uitagenda" target="_blank" rel="noopener">Openbare uitagenda ↗</a></nav>
       <div class="scfilter" role="group" aria-label="Soort">
         ${[['', 'Alles'], ['gig', 'Optredens'], ['jam', 'Jams'], ['open', 'Open repetities']].map(([k, l]) => `<button class="sm" data-sk="${k}" aria-pressed="false">${l}</button>`).join('')}
-        <button type="button" class="sm scph" id="scFilt" aria-haspopup="menu">${icon('sliders')} Filter</button>
         ${regions.length ? `<label class="small" id="scRegionL">Regio <select id="scRegion"><option value="">Overal</option>${regions.map(x => `<option value="${esc(x.id)}"${x.id === regionFilter ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : ''}
       </div>
       <div id="scViews"></div><div id="scList"></div>
@@ -177,7 +176,7 @@ async function showAgenda(main: HTMLElement) {
   const info = main.querySelector<HTMLElement>('#scInfoBtn')!, more = main.querySelector<HTMLElement>('#scMore')!;
   info.onclick = () => info.setAttribute('aria-expanded', String(info.getAttribute('aria-expanded') !== 'true'));
   more.onclick = () => menu(more, [...wrap.querySelectorAll<HTMLAnchorElement>('#scLinks a')].map(a => ({ label: a.textContent!.replace(' ↗', ''), icon: a.target ? 'open' : 'calendar', run: () => a.click() })), 'Scene-agenda', 'end', { sheet: true });
-  const filt = wrap.querySelector<HTMLElement>('#scFilt')!;
+  const filt = main.querySelector<HTMLElement>('#scFilt')!;
   filt.onclick = () => {
     const modes = [...wrap.querySelectorAll<HTMLElement>('#scViews [data-mode]')];
     const sel = wrap.querySelector<HTMLSelectElement>('#scRegion');

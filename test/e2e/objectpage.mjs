@@ -210,8 +210,8 @@ try {
     // U93: Scene on a phone: the intro behind ⓘ, the links under ⋯, Regio and the map under Filter.
     await A.go('/scene');
     check(await A.until(`return !!document.getElementById('scInfoBtn')?.checkVisibility()`, 9000), `${w}: Scene: ⓘ in the header`);
-    const sc = await A.ev(`const v=id=>!!document.getElementById(id)?.checkVisibility();return {intro:v('scIntro'),links:v('scLinks'),more:v('scMore'),filt:v('scFilt'),seg:!!document.querySelector('#scViews .rmtools')?.checkVisibility(),list:Math.round(document.getElementById('scViews').getBoundingClientRect().top)}`);
-    check(!sc.intro && !sc.links && sc.more && sc.filt && !sc.seg, `${w}: Scene: tabs and one filter row before the list`, sc);
+    const sc = await A.ev(`const v=id=>!!document.getElementById(id)?.checkVisibility();return {intro:v('scIntro'),links:v('scLinks'),more:v('scMore'),filt:v('scFilt'),seg:!!document.querySelector('#scViews .rmtools')?.checkVisibility(),rows:new Set([...document.querySelectorAll('#scAgenda [data-sk]')].map(b=>Math.round(b.getBoundingClientRect().top))).size,list:Math.round(document.getElementById('scViews').getBoundingClientRect().top)}`);
+    check(!sc.intro && !sc.links && sc.more && sc.filt && !sc.seg && (w < 390 || sc.rows === 1), `${w}: Scene: tabs and one filter row before the list`, sc);
     await A.click('#scInfoBtn');
     check(await A.until(`return document.getElementById('scIntro').checkVisibility()`), `${w}: Scene: ⓘ shows the intro`);
     await A.click('#scMore');
