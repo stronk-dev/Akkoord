@@ -104,7 +104,7 @@ try {
   await tiling(B, 'lid');
   // The ribbon: the gig in two days (filled) and Koperkapel's rehearsal (outline), in words at 1440.
   await B.size(1440, 900); await sleep(300);
-  check(await B.ev(`const d=[...document.querySelectorAll('#jdRibbon .rd')].filter(x=>getComputedStyle(x).display!=='none');return d.length===14&&d[2].querySelector('.mk.gig')&&d[2].textContent.includes('Optreden 21:30')&&d[4].querySelector('.mk.reh')&&d[4].textContent.includes('Koperkapel')`), 'lid: the ribbon, 14 days, the gig and the rehearsal with their shapes and words');
+  check(await B.ev(`const d=[...document.querySelectorAll('#jdRibbon .rd')].filter(x=>getComputedStyle(x).display!=='none');return d.length===14&&d[2].querySelector('.mk-gig')&&d[2].textContent.includes('Optreden 21:30')&&d[4].querySelector('.mk-reh')&&d[4].textContent.includes('Koperkapel')`), 'lid: the ribbon, 14 days, the gig and the rehearsal with their shapes and words');
   check(await B.ev(`return getComputedStyle(document.getElementById('jdRibbonNext')).display==='none'`), 'lid: no summary line at 1440');
   await B.size(390, 844); await sleep(300);
   check(await B.ev(`const d=[...document.querySelectorAll('#jdRibbon .rd')].filter(x=>getComputedStyle(x).display!=='none');const n=document.getElementById('jdRibbonNext');return d.length===7&&getComputedStyle(n).display!=='none'&&/optreden 21:30/.test(n.textContent)`), 'lid: 7 days at 390 and the summary line', await B.ev(`return document.getElementById('jdRibbonNext').textContent`));
@@ -162,7 +162,7 @@ try {
   check((await railShown(J)).includes('vandaag'), 'aanhang: Vandaag in the rail');
   await both(J, 'aanhang', '#tGigs');
   await tiling(J, 'aanhang');
-  check(await J.ev(`return ![...document.querySelectorAll('#jdRibbon .rd')].some(d=>/repetitie/i.test(d.textContent))&&!!document.querySelector('#jdRibbon .mk.gig')`), 'aanhang: the ribbon has the gig, never a rehearsal');
+  check(await J.ev(`return ![...document.querySelectorAll('#jdRibbon .rd')].some(d=>/repetitie/i.test(d.textContent))&&!!document.querySelector('#jdRibbon .mk-gig')`), 'aanhang: the ribbon has the gig, never a rehearsal');
   check(await J.until(`return !!document.querySelector('#jdTodo .trow[data-rsvp="${gig.id}"]')`), 'aanhang: Kom je? in Te doen');
   await J.ev(`document.querySelector('#jdTodo .trow[data-rsvp="${gig.id}"] [data-r=ja]').click()`);
   check(await toast(J, /op de lijst/), 'aanhang: Ja answered in place');

@@ -171,6 +171,7 @@ const CSS = `
 #vToday .tkop h2{font-size:15px;color:var(--mut);font-weight:700}
 #vToday .tksum{font:800 30px/1.08 Archivo,Inter,sans-serif;letter-spacing:-.01em;text-wrap:balance;margin:2px 0 0}
 #vToday .tkop.urgent .tksum{font-size:40px}
+#vToday .tkop.long .tksum{font-size:24px}
 .tribbon ol{list-style:none;margin:0;padding:8px 0 0;border-top:2px solid var(--ink);display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px}
 .tribbon .rd{min-height:62px;padding:3px 4px;border-radius:6px;min-width:0}
 .tribbon .wd{display:block;font-size:11px;color:var(--mut);text-transform:uppercase;font-weight:700}
@@ -178,14 +179,15 @@ const CSS = `
 .tribbon .today{background:var(--card)}.tribbon .today .dn{color:var(--accent-text)}
 .tribbon .we{background:color-mix(in srgb,var(--card) 50%,transparent)}
 .tribbon .rev{display:flex;align-items:flex-start;gap:4px;margin-top:3px;font-size:11.5px;font-weight:600;line-height:1.2;color:var(--ink);text-decoration:none;min-width:0}
-.tribbon .rev span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.tribbon .rev span{overflow:hidden;min-width:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.tribbon .ws{display:none}
 .tribbon .rev small{display:block;color:var(--mut);font-weight:500;overflow:hidden;text-overflow:ellipsis}
 .tribbon .rev:hover span{text-decoration:underline}
 .mk{flex:none;width:10px;height:10px;margin-top:2px;border-radius:2px;border:2px solid var(--c)}
-.mk.gig{background:var(--c)}
-.mk.ask{border-style:dashed}
-.mk.jam{border-radius:50%}
-.mk.other{border-radius:50%;background:var(--c);width:8px;height:8px}
+.mk-gig{background:var(--c)}
+.mk-ask{border-style:dashed}
+.mk-jam{border-radius:50%}
+.mk-other{border-radius:50%;background:var(--c);width:8px;height:8px}
 .rnext{display:none;margin:-6px 0 0;font-size:13.5px;color:var(--mut)}.rnext b{color:var(--ink)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .tgrid.tiled{grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:minmax(84px,auto);gap:10px}
@@ -205,13 +207,15 @@ const CSS = `
 [data-colour=rustig] .tiled>[data-u="1"][data-master] .tu{color:#fff}
 [data-colour=rustig] .tiled>[data-u="1"][data-master] :is(button.pri,a.btn.pri){background:#fff;color:var(--action);border-color:#fff}
 [data-colour=rustig] .tiled>[data-u="2"]{background:var(--wood);border-color:#4b3a2f;color:#f1ede8;--ink:#f1ede8;--mut:#cdbfb2;--line:#4b3a2f;--accent-text:#ffb4a3;--card:#3a2a20}
+[data-colour=rustig] .tiled>[data-u="2"] :is(button,a.btn,a.btn.sm){background:#3a2a20;border-color:#5a4638;color:#f1ede8}
+[data-colour=rustig] .tiled>[data-u="2"] :is(button.pri,a.btn.pri){background:var(--action);border-color:var(--action);color:#fff}
 [data-colour=rustig] .tiled>[data-u="3"]{background:var(--card)}
 [data-colour=rustig] .tiled>[data-u="4"]{background:var(--bg)}
 .tiled :is(button,a.btn){color:var(--ink)}
 .tiled .tile .tmore,.tiled .tile .tsub{color:var(--accent-text)}
 /* Size classes: type and how much shows (xl, l, m, s, strip). */
 .tiled>[data-sd=xl] .tv{font-size:46px}.tiled>[data-sd=l] .tv{font-size:34px}.tiled>[data-sd=m] .tv{font-size:24px}.tiled>[data-sd=s] .tv{font-size:22px}
-.tiled>:is([data-sd=s],[data-sd=strip]) :is(.tmore,.tsub,.tl~.tl){display:none}
+.tiled>:is([data-sd=s],[data-sd=strip]) :is(.tmore,.tsub,.tl~.tl),.tiled>:is([data-sd=s],[data-sd=strip])>.tl{display:none}
 .tiled>.tile[data-sd=strip]:not(.tlist){display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .tiled>.tile[data-sd=strip] .tmain{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;flex:1}
 .tiled>.tile[data-sd=strip] .tv{font-size:18px}
@@ -227,8 +231,10 @@ const CSS = `
   .tiled>*{grid-column:var(--pc);grid-row:var(--pr)}
   .tiled>[data-sd] .tv{font-size:22px}
   .tiled>[data-sp=xl] .tv{font-size:34px}.tiled>[data-sp=l] .tv{font-size:28px}.tiled>[data-sp=s] .tv{font-size:20px}
-  .tiled>:is([data-sd=s],[data-sd=strip]) :is(.tmore,.tsub,.tl~.tl){display:revert}
-  .tiled>:is([data-sp=s],[data-sp=strip]) :is(.tmore,.tsub,.tl~.tl){display:none}
+  .tiled>:is([data-sd=s],[data-sd=strip]) :is(.tmore,.tsub,.tl~.tl),.tiled>:is([data-sd=s],[data-sd=strip])>.tl{display:revert}
+  .tiled>:is([data-sp=s],[data-sp=strip]) :is(.tmore,.tsub,.tl~.tl),.tiled>:is([data-sp=s],[data-sp=strip])>.tl{display:none}
+  .tribbon .wl{display:none}.tribbon .ws{display:inline}.tribbon .today .ws{color:var(--accent-text)}
+  #vToday .tkop.long .tksum{font-size:20px}
   .tiled>.tile[data-sd=strip]:not(.tlist){display:grid}
   .tiled>.tile[data-sp=strip]:not(.tlist){display:flex;align-items:center;gap:12px;flex-wrap:wrap}
   .tiled>.tile[data-sp=strip] .tmain{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;flex:1}

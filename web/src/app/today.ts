@@ -149,9 +149,9 @@ export function ribbon(days: Day[], bands: { slug: string; name: string }[], now
   let cells = '';
   for (let i = 0; i < 14; i++) {
     const d = new Date(+base + i * 864e5), iso = isoLocal(d), evs = days.filter(e => e.day === iso), we = d.getDay() === 0 || d.getDay() === 6;
-    const when = i === 0 ? 'vandaag' : i === 1 ? 'morgen' : wd.format(d).replace('.', '');
-    const items = evs.map(e => `<a class="rev" href="${esc(commitmentPath(e))}" data-band-link style="--c:${colour(e.slug)}" aria-label="${esc([long.format(d), dayLabel(e), e.place, e.band].filter(Boolean).join(' · '))}"><i class="mk ${e.mark}" aria-hidden="true"></i><span>${esc(dayLabel(e))}${multi ? `<small>${esc(e.band)}</small>` : ''}</span></a>`).join('');
-    cells += `<li class="rd${i === 0 ? ' today' : ''}${we ? ' we' : ''}${i >= 7 ? ' far' : ''}"${evs.length ? '' : ` aria-label="${esc(long.format(d))}: niets"`}><span class="wd">${esc(when)}</span><b class="dn">${d.getDate()}</b>${items}</li>`;
+    const short = wd.format(d).replace('.', ''), when = i === 0 ? 'vandaag' : i === 1 ? 'morgen' : short;
+    const items = evs.map(e => `<a class="rev" href="${esc(commitmentPath(e))}" data-band-link style="--c:${colour(e.slug)}" aria-label="${esc([long.format(d), dayLabel(e), e.place, e.band].filter(Boolean).join(' · '))}"><i class="mk mk-${e.mark}" aria-hidden="true"></i><span>${esc(dayLabel(e))}${multi ? `<small>${esc(e.band)}</small>` : ''}</span></a>`).join('');
+    cells += `<li class="rd${i === 0 ? ' today' : ''}${we ? ' we' : ''}${i >= 7 ? ' far' : ''}"${evs.length ? '' : ` aria-label="${esc(long.format(d))}: niets"`}><span class="wd"><span class="wl">${esc(when)}</span><span class="ws" aria-hidden="true">${esc(short)}</span></span><b class="dn">${d.getDate()}</b>${items}</li>`;
   }
   const soon = days.filter(e => { const n = Math.round((+new Date(e.day + 'T12:00') - +base) / 864e5); return n >= 0 && n < 7 }).slice(0, 2);
   const say = (e: Commitment) => { const n = Math.round((+new Date(e.day + 'T12:00') - +base) / 864e5); return `<b>${n === 0 ? 'vandaag' : n === 1 ? 'morgen' : esc(wd.format(new Date(e.day + 'T12:00')).replace('.', ''))}</b> ${esc(dayLabel(e).toLowerCase())}${multi ? ' · ' + esc(e.band) : ''}` };
@@ -282,6 +282,7 @@ function draw(root: HTMLElement, s: Start) {
     ${bandFull ? `<section id="jdWrapUp" class="jcard" aria-live="polite" hidden></section>
     <section id="jdCatchup" aria-live="polite"></section>` : ''}
   </div>`;
+  root.querySelector('.tkop')?.classList.toggle('long', k.text.length > 60);
   root.querySelectorAll<HTMLElement>('.tlist .tgroup').forEach(h => h.classList.toggle('decide', h.closest('#jdDecide') !== null));
   bindList(root);
   // A widget changed band: say so, and move the tiles once with a small spring.
