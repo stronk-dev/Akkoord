@@ -1,0 +1,141 @@
+// P55. A stylus (Apple Pencil, S Pen) is a first-class input: the browser sends it as
+// PointerEvents with pointerType 'pen', and iPadOS fires no contextmenu on a long
+// press. Journey: a guitarist on a tablet, pencil in hand, taps a chord (grips),
+// taps a section header (the section panel), long-presses a line and a header
+// (their menus), draws with Tekenen (pressure sets the width; a resting hand does
+// nothing while the pen draws; the page claims the touches so iPadOS Scribble cannot
+// swallow the stroke), and turns pages on Podium by swiping or tapping the edge.
+// Every pen event here is CDP Input.dispatchMouseEvent with pointerType 'pen'.
+import { page, check, finish, sleep } from './cdp.mjs';
+const [base, invite] = process.argv.slice(2);
+const p = await page(base);
+const shot = async name => { if (process.env.E2E_SHOTS) await p.shot(process.env.E2E_SHOTS + '/pen-' + name + '.png') };
+const song = `Title: Potlood
+Key: Am
+
+[Couplet 1]
+Am        F
+Regen op het dak
+C         G
+valt zacht op straat
+
+[Refrein]
+F         G
+Laat maar komen
+Am        F
+alles wat er komt
+` + Array.from({ length: 14 }, (_, i) => `\n[Coda ${i}]\nAm7    Dmaj7\nla la la la la la la\nC   G   F\nla la la la\n`).join('');
+
+const pen = (type, x, y, o = {}) => p.send('Input.dispatchMouseEvent', {
+  type, x, y, pointerType: 'pen', clickCount: 1,
+  button: o.hover ? 'none' : 'left', buttons: o.hover || type === 'mouseReleased' ? 0 : 1,
+  force: o.hover || type === 'mouseReleased' ? 0 : (o.force ?? 0.5),
+});
+const penTap = async (x, y) => { await pen('mouseMoved', x, y, { hover: true }); await pen('mousePressed', x, y); await sleep(60); await pen('mouseReleased', x, y) };
+const penHold = async (x, y, ms = 750) => { await pen('mouseMoved', x, y, { hover: true }); await pen('mousePressed', x, y); await sleep(ms); await pen('mouseReleased', x, y) };
+// The element in view, then a point inside it (dx from its left edge, or its middle).
+const at = (el, dx) => p.until(`const e=${el};if(!e)return;e.scrollIntoView({block:'center'});
+  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+  const r=e.getBoundingClientRect();if(!r.height)return;return {x:r.left+${dx == null ? 'r.width/2' : dx},y:r.top+r.height/2}`, 3000);
+const esc = async () => { await p.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))"); await sleep(250) };
+// A tap beside an open menu closes it (a menu opened by a press has no keyboard focus for Esc).
+const outside = async () => { await p.ev(`document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'pen'}))`); await sleep(250) };
+const header = name => `[...document.querySelectorAll('#pages .ak-sh[data-hr]')].find(h=>h.textContent.startsWith(${JSON.stringify(name)}))`;
+const lyric = text => `[...document.querySelectorAll('#pages .ak-ly')].find(x=>x.textContent.includes(${JSON.stringify(text)}))`;
+const chordF = `[...document.querySelectorAll('#pages [data-sec="Refrein"] .ak-c')].find(c=>c.dataset.c==='F')`;
+
+try {
+  await p.join(invite, 'Noor');
+  await p.size(1024, 768); await sleep(250);
+  const id = await p.ev(`const r=await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:${JSON.stringify(song)}})});return (await r.json()).id`);
+  await p.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({sheet:'screen',edit:false,prev:true}));localStorage.removeItem('akkoord.penHint')");
+  await p.go('/liedjes/' + id);
+  check(await p.until(`return !!${header('Refrein')}`), 'the sheet is drawn');
+  await p.ev(`window.__pt=[];addEventListener('pointerdown',e=>__pt.push(e.pointerType),true)`);
+
+  // 1. A pen tap on a chord opens its grips, the same as a finger or a click.
+  let pt = await at(chordF);
+  await penTap(pt.x, pt.y);
+  check((await p.ev('return __pt')).includes('pen'), 'the browser reports the stylus as pointerType pen', await p.ev('return __pt'));
+  check(await p.until(`return !!document.querySelector('#inspB [data-scope]')`, 3000), 'a pen tap on a chord opens its grips');
+  check(await p.until(`return /Tekenen met je pen/.test(document.getElementById('toast').textContent)&&!document.getElementById('toast').hidden`, 2000),
+    'the first pen touch outside Tekenen says once where drawing starts', await p.ev(`return document.getElementById('toast').textContent`));
+  await esc(); await p.ev(`document.getElementById('toast').hidden=true;if(!document.getElementById('insp').hidden)document.getElementById('inspX').click()`); await sleep(200);
+
+  // 2. A pen tap on a section header opens the section panel.
+  pt = await at(header('Refrein'), 10);
+  await penTap(pt.x, pt.y);
+  const pan = await p.until(`const b=document.getElementById('secBar');return b&&!b.hidden&&b.querySelector('.sb-n')?.textContent`, 3000);
+  check(pan === 'Refrein', 'a pen tap on a section header opens its section panel', pan);
+  await shot('section-1024');
+  await esc();
+  if (!(await p.ev(`return document.getElementById('secBar').hidden`))) { pt = await at(header('Refrein'), 10); await penTap(pt.x, pt.y); await sleep(200) }
+
+  // 3. A pen long press on a line opens the sheet's menu (iPadOS gives the pencil no contextmenu), and its release does not also tap.
+  pt = await at(lyric('Laat maar komen'), 6);
+  await penHold(pt.x, pt.y);
+  const lm = await p.until(`const c=document.querySelector('.ctx');if(!c)return;return [...c.querySelectorAll('button .mi-l')].map(b=>b.firstChild.textContent)`, 3000);
+  check(lm && ['Op mijn werklijst', 'Grepen in de tabel'].every(x => lm.includes(x)), 'a pen long press on a line opens its menu', lm);
+  await sleep(300);
+  check(await p.ev(`return document.querySelectorAll('.ctx').length===1`), 'the release that ends the long press leaves the one menu open');
+  await outside();
+
+  // 4. A pen long press on a header: the grouped section menu, as with a finger.
+  pt = await at(header('Refrein'), 10);
+  await penHold(pt.x, pt.y);
+  const hm = await p.until(`const c=document.querySelector('.ctx');if(!c)return;return [...c.children].filter(k=>k.classList.contains('ctxh')).map(k=>k.textContent)`, 3000);
+  check(hm && hm[0] === 'Refrein', 'a pen long press on a header opens the section menu', hm);
+  await outside();
+  if (!(await p.ev(`return document.getElementById('secBar').hidden`))) await esc();
+  const left = await p.ev(`return [...document.querySelectorAll('.ctx')].map(c=>c.textContent.slice(0,60))`);
+  check(!left.length, 'a tap beside it closes the menu, and the long press opened only one', left);
+
+  // 5. Tekenen: the pen draws, pressure sets the width, the page claims the touches (Scribble), a resting palm does nothing.
+  await p.click('#pInk');
+  check(await p.until(`return !document.getElementById('inkBar').hidden&&document.body.classList.contains('inking')`, 2000), 'Tekenen is on');
+  // Wait until the pen bar's room is reserved and the sheet refitted, then aim at a live line.
+  await p.until(`const bar=document.getElementById('inkBar'),r=parseFloat(getComputedStyle(document.querySelector('body>main')).getPropertyValue('--reserved'));return bar.offsetHeight&&r>=bar.offsetHeight`, 3000);
+  await sleep(300);
+  pt = await p.until(`const e=${lyric('Regen op het dak')};if(!e)return;e.scrollIntoView({block:'center'});
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const r=e.getBoundingClientRect(),x=r.left+4,y=r.top+r.height/2,h=document.elementFromPoint(x,y);window.__hit=h&&(h.id||h.className)+' in '+(h.closest('[id]')?.id);if(!e.isConnected||!r.height||!h?.closest('#pages .ak-page'))return;return {x,y}`, 3000);
+  check(!!pt, 'a line of the sheet is in reach of the pen', await p.ev(`return [window.__hit, document.getElementById('insp')?.hidden, document.getElementById('secBar')?.hidden, !!document.querySelector('.ctx')]`));
+  await p.ev(`window.__ev=[];for(const t of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'])addEventListener(t,e=>{if(__ev.length<40)__ev.push(t+':'+e.pointerType+':'+(e.target.className?.baseVal??e.target.className))},true)`);
+  const scrollEl = `(()=>{for(let e=document.querySelector('#pages .ak-page');e;e=e.parentElement){const o=getComputedStyle(e).overflowY;if((o==='auto'||o==='scroll')&&e.scrollHeight>e.clientHeight)return e}return document.scrollingElement})()`;
+  await pen('mouseMoved', pt.x, pt.y, { hover: true });
+  await pen('mousePressed', pt.x, pt.y, { force: 0.9 });
+  for (let i = 1; i <= 6; i++) await pen('mouseMoved', pt.x + i * 14, pt.y + (i % 2 ? 3 : -3), { force: 0.9 });
+  const palm = await p.ev(`const pg=document.querySelector('#pages .ak-page'),s=${scrollEl},y0=s.scrollTop;
+    const o={bubbles:true,cancelable:true,pointerType:'touch',pointerId:77,isPrimary:false,clientX:${pt.x + 30},clientY:${pt.y + 120}};
+    pg.dispatchEvent(new PointerEvent('pointerdown',o));pg.dispatchEvent(new PointerEvent('pointermove',{...o,clientY:${pt.y - 80}}));pg.dispatchEvent(new PointerEvent('pointerup',o));
+    let claimed=null;if(typeof TouchEvent==='function'){const t=new TouchEvent('touchmove',{bubbles:true,cancelable:true});pg.dispatchEvent(t);claimed=t.defaultPrevented}
+    return {moved:s.scrollTop-y0,claimed}`);
+  await pen('mouseReleased', pt.x + 84, pt.y);
+  check(palm.moved === 0, 'while the pen draws, a resting hand neither scrolls nor draws', palm);
+  check(palm.claimed !== false, 'in Tekenen the page claims touch moves, so iPadOS Scribble cannot take the pencil', palm);
+  const ink = await p.until(`const l=await (await fetch('/api/ink/${id}')).json();return l.length&&l[0].strokes.length&&l`, 5000);
+  const st = ink?.[0]?.strokes;
+  check(st?.length === 1 && st[0].tool === 'pen', 'the pen stroke is saved (one stroke, the palm added none)', { st, pt, ev: await p.ev('return __ev') });
+  check(st?.[0]?.w > 0.15, 'a firm pencil draws a wider line than the default (pressure)', st?.[0]?.w);
+  await shot('ink-1024');
+  await p.click('#inkBar [data-a=close]'); await sleep(200);
+
+  // 6. Podium: a pen swipe turns the page, a pen tap at the outer quarter turns, one in the middle does not.
+  await p.size(900, 420); await sleep(300);
+  await p.click('#sStage'); await sleep(500);
+  for (let i = 0; i < 3 && (await p.text('#stageLay')) !== 'Pagina’s'; i++) { await p.click('#stageLay'); await sleep(300) }
+  await p.ev(`document.getElementById('toast').hidden=true`);
+  const pg = () => p.text('#stageP');
+  check(/^1\/\d/.test(await pg()), 'Podium: the song has several pages', await pg());
+  const W = await p.ev('return innerWidth'), H = await p.ev('return innerHeight');
+  await pen('mouseMoved', W * 0.6, H / 2, { hover: true }); await pen('mousePressed', W * 0.6, H / 2);
+  for (let x = W * 0.6; x >= W * 0.25; x -= 30) await pen('mouseMoved', x, H / 2 + 3);
+  await pen('mouseReleased', W * 0.25, H / 2 + 3); await sleep(600);
+  check((await pg()).startsWith('2/'), 'Podium: a pen swipe turns the page', await pg());
+  await penTap(W / 2, H / 2); await sleep(400);
+  check((await pg()).startsWith('2/'), 'Podium: a pen tap in the middle does not turn', await pg());
+  await penTap(W * 0.9, H / 2); await sleep(600);
+  check((await pg()).startsWith('3/'), 'Podium: a pen tap at the right edge turns to the next page', await pg());
+  await esc();
+  finish();
+} catch (e) { finish(e) }

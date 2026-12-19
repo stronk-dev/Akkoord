@@ -235,7 +235,7 @@ export function inkPrint(root: HTMLElement, id: number | null) {
 }
 
 // ---------- input ----------
-let drawing: { page: HTMLElement; pid: number; a: { s: string; o: number; k: string; x0: number; y0: number }; row: number; pts: number[][]; st: Stroke; el: SVGPathElement | null; lastSend: number } | null = null;
+let drawing: { page: HTMLElement; pid: number; pen: boolean; a: { s: string; o: number; k: string; x0: number; y0: number }; row: number; pts: number[][]; st: Stroke; el: SVGPathElement | null; lastSend: number } | null = null;
 let panning: { pid: number; y: number; x: number; el: HTMLElement } | null = null;
 
 function scroller(el: HTMLElement): HTMLElement {
@@ -267,9 +267,12 @@ function bindPage(page: HTMLElement) {
   if (page.dataset.inkBound) return;
   page.dataset.inkBound = '1';
   page.addEventListener('pointerdown', e => {
+    if (!on_ && e.pointerType === 'pen' && songId != null && app.me) penHint();
     if (!on_ || songId == null) return;
     if (e.pointerType === 'pen') penSeen = true;
-    // With a stylus around, fingers keep scrolling (palm rejection).
+    // Palm rejection: while the pen draws, a resting hand does nothing at all.
+    if (e.pointerType === 'touch' && drawing?.pen) { e.preventDefault(); return }
+    // With a stylus around, fingers keep scrolling.
     if (e.pointerType === 'touch' && penSeen) { panning = { pid: e.pointerId, y: e.clientY, x: e.clientX, el: scroller(page) }; page.setPointerCapture(e.pointerId); e.preventDefault(); return }
     if (e.button > 0 && e.pointerType === 'mouse') return;
     e.preventDefault(); e.stopPropagation();
@@ -281,7 +284,7 @@ function bindPage(page: HTMLElement) {
     if (!a) return;
     const row = rowOf(page);
     const st: Stroke = { id: uid(), tool: t === 'hl' ? 'hl' : 'pen', color: t === 'hl' ? HL : color, w: t === 'hl' ? 0.8 : 0.09, s: a.s, o: a.o, k: a.k, p: [], t: Math.floor(Date.now() / 1000) };
-    drawing = { page, pid: e.pointerId, a, row, pts: [], st, el: null, lastSend: 0 };
+    drawing = { page, pid: e.pointerId, pen: e.pointerType === 'pen', a, row, pts: [], st, el: null, lastSend: 0 };
     addPoint(e);
   });
   page.addEventListener('pointermove', e => {
@@ -299,6 +302,20 @@ function bindPage(page: HTMLElement) {
   page.addEventListener('pointerup', end);
   page.addEventListener('pointercancel', end);
   page.addEventListener('lostpointercapture', end);
+  // iPadOS Scribble reads an Apple Pencil on the page as handwriting and swallows its
+  // pointer events (WebKit bug 217430), so a stroke drew nothing. A non-passive touch
+  // listener that claims the touches while drawing keeps them with the page.
+  const claim = (e: TouchEvent) => { if (on_ && songId != null && e.cancelable) e.preventDefault() };
+  page.addEventListener('touchstart', e => { if ([...e.touches].some(t => (t as Touch & { touchType?: string }).touchType === 'stylus')) claim(e) }, { passive: false });
+  page.addEventListener('touchmove', claim, { passive: false });
+}
+
+// A pencil on the sheet outside Tekenen taps, scrolls and long-presses like a finger.
+// Say once where drawing starts, so the pen does not seem to do nothing.
+const PEN_HINT = 'akkoord.penHint';
+function penHint() {
+  try { if (localStorage.getItem(PEN_HINT)) return; localStorage.setItem(PEN_HINT, '1') } catch { return }
+  toast('Tekenen met je pen? Kies eerst Tekenen (het potlood). Verder werkt de pen zoals je vinger.', 7000);
 }
 
 function addPoint(e: PointerEvent) {
