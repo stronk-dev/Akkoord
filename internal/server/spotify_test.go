@@ -152,6 +152,23 @@ func TestSpotifyLinkAndPlaylist(t *testing.T) {
 	if tokenCalls != 1 {
 		t.Fatal("token calls", tokenCalls)
 	}
+	// The user-list check reads one catalogue track: a call Spotify kept for
+	// development-mode apps after February 2026, no scope, nothing personal.
+	probes := 0
+	for _, r := range f.calls() {
+		if r.Host != "api.spotify.com" {
+			continue
+		}
+		if r.Path == "/v1/markets" || r.Path == "/v1/me" || strings.HasPrefix(r.Path, "/v1/users/") {
+			t.Fatal("removed or profile endpoint called", r.Path)
+		}
+		if r.Path == "/v1/tracks/"+spotifyProbeTrack && r.Method == "GET" {
+			probes++
+		}
+	}
+	if probes != 1 {
+		t.Fatal("link check calls", probes)
+	}
 	var refresh string
 	for k := range f.refreshes {
 		refresh = k
