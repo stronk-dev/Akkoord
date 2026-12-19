@@ -207,6 +207,15 @@ function memberRows(id: number) {
     <span class="mtier" data-slot="tier">${tierWord(m)}</span>${icon('right')}</button></li>`).join('');
 }
 
+/** Presence changed: patch each row's line in place, so a tap that is landing on a row is never lost to a redraw. */
+function presenceRows() {
+  const on = online();
+  for (const li of document.querySelectorAll<HTMLElement>('#bLeden .members li[data-mid]')) {
+    const m = members.find(x => x.id === +li.dataset.mid!), line = li.querySelector('.mroles');
+    if (m && line) line.innerHTML = roleText(m) + (on.has(m.id) ? ' · online' : '');
+  }
+}
+
 /** The tier as a word on the row: the pill (Lid too), an invaller's end date, a raise that waits. */
 function tierWord(m: Member) {
   if (m.memoriam) return memoriamMark;
@@ -784,7 +793,7 @@ export function initBand() {
   on('band', () => { if (open()) lineupPane() });
   // The band page's hero (bandpage.ts) changed the bio, logo or photo: the header follows.
   on('band', () => { if (open() && tab === 'bandpagina') void api<Band>('GET', '/api/band').then(r => { if (r.ok && app.me) { band = r.j; put($('bHeadBox'), header(app.me)); fillFacts() } }) });
-  onPresence(() => { if (open() && app.me) { put($('bGallery'), gallery(app.me.id)); const l = document.querySelector('#bLeden .members'); if (l) l.innerHTML = memberRows(app.me.id) } });
+  onPresence(() => { if (open() && app.me) { put($('bGallery'), gallery(app.me.id)); presenceRows() } });
   on('profile', () => { if (open()) load() });
   // A typed or followed section anchor on the Band page (#kroniek, #afspraken, #plan, …): that section's tab, scrolled there.
   addEventListener('hashchange', () => { const h = location.hash.slice(1), t = SECTION_TAB[h]; if (!open() || !t) return;
