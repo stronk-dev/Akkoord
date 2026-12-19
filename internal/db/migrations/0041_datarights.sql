@@ -1,4 +1,4 @@
--- Data rights and operator pages (docs/META.md, decided 16 Dec 2026).
+-- Data rights and operator pages (DESIGN §6.5 and §6.7, decided 16 Dec 2026).
 
 -- Account verwijderen: "everything stays, only the login goes". The band
 -- keeps every song, revision, message and recording under the member's name;

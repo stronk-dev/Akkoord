@@ -1,5 +1,6 @@
 // T08. Original charts only. Check both the rendered preview and the actual
 // print tree, including off-screen pages that a screenshot would miss.
+import { readFileSync } from 'node:fs';
 import { page, check, finish, sleep } from './cdp.mjs';
 const [base, invite] = process.argv.slice(2);
 const sizes = [[1440,900], [1024,768], [390,844]];
@@ -167,6 +168,147 @@ try {
     await p.click('#stageX');
     await p.until("return document.getElementById('stage').hidden");
   }
+  // P48. A staff with bars only at its ends cannot wrap, so a narrow column
+  // shrinks it to fit. Its strings and bars keep the stroke weight of the
+  // page's text instead of thinning out to faint lines, in the sheet, the
+  // paper preview, the stage and print, at 390 and 1440.
+  {
+    const fade = { title:'Lege kamer' };
+    fade.id = await post('/api/songs',{body:readFileSync(new URL('../../testdata/staff/fade.txt', import.meta.url),'utf8')});
+    await open(fade);
+    // Per drawn string row: its stroke widths on screen (a scaled preview
+    // included) and, for a row shrunk below the page's text, the stroke factor.
+    const strokes = sel => p.ev(`const rows=[...document.querySelectorAll('${sel} .ak-st:not(.ak-pm)')].filter(r=>r.closest('.ak-page:not([hidden])')||r.closest('#print'));
+      if(!rows.length) return null;
+      const px=(el,prop)=>parseFloat(getComputedStyle(el)[prop]);
+      const one=r=>{const page=r.closest('.ak-page'), pf=px(page,'fontSize'), rf=px(r,'fontSize'), sl=r.querySelector('.ak-sl'), sb=r.querySelector('.ak-sb');
+        const zoom=page.offsetWidth?page.getBoundingClientRect().width/page.offsetWidth:1, sw=parseFloat(getComputedStyle(r).getPropertyValue('--ak-sw'))||1;
+        return {page:+pf.toFixed(2), row:+rf.toFixed(2), zoom:+zoom.toFixed(3), sw, string:sl?+(px(sl,'borderTopWidth')*zoom).toFixed(2):0, bar:sb?+(px(sb,'borderLeftWidth')*zoom).toFixed(2):0}};
+      const all=rows.map(one);
+      return {rows:rows.length, strings:rows.every(r=>r.querySelector('.ak-sl')), worst:all.reduce((a,b)=>Math.min(b.string,b.bar)<Math.min(a.string,a.bar)?b:a),
+        weight:all.every(x=>Math.abs(x.row*x.sw/x.page-1)<0.02), frets:+Math.min(...all.map(x=>x.row/x.page)).toFixed(3),
+        pieces:rows.filter(r=>!r.dataset.r).length/6+1, tails:document.querySelectorAll('${sel} .ak-page:not([hidden]) .ak-st2').length}`);
+    // At least one screen pixel, and a shrunk row draws its strokes at the page's text weight.
+    // Frets at 85% of the page's text or more: a staff that would shrink further wraps at a rest.
+    const sturdy = (m, label) => {
+      check(m && m.strings && m.rows>=6 && m.worst.string>=0.95 && m.worst.bar>=0.95 && m.weight,
+        'a shrunk or scaled staff keeps whole-pixel strings and bars in '+label, m);
+      check(m && m.frets>=0.85 && m.rows===6*m.pieces, 'the staff stays readable, wrapped into whole pieces of six strings, in '+label, m);
+    };
+    for (const [w,h] of [[390,844],[1440,900]]) {
+      await resize(w,h);
+      await p.until(`return !!document.querySelector('#pages .ak-st')`);
+      const sheet = await strokes('#pages');
+      sturdy(sheet, 'the sheet at '+w);
+      if (w===390) check(sheet?.pieces>=2 && sheet.tails===1, 'on a phone the staff wraps at a rest instead of shrinking, the count with the last piece', sheet);
+      // The repeat count reads after the closing bar, clear of the notes.
+      const tail = await p.ev(`const t=document.querySelector('#pages .ak-st2');
+        if(!t) return null;
+        const row=t.closest('.ak-st'), r=t.getBoundingClientRect(), x=v=>Math.round(v);
+        const bar=Math.max(...[...row.querySelectorAll('.ak-sb')].map(b=>b.getBoundingClientRect().right));
+        const note=Math.max(...[...row.querySelectorAll('.ak-sf')].map(b=>b.getBoundingClientRect().right));
+        return {text:t.textContent, left:x(r.left), bar:x(bar), note:x(note)}`);
+      check(tail?.text==='×4' && tail.left>=tail.bar-1 && tail.left>tail.note, 'the repeat count sits after the closing bar at '+w, tail);
+      await shot('fade-sheet-'+w);
+      await p.click('#pOptions');
+      await p.click('.pctl [data-sv=paper]');
+      await p.until("return !document.querySelector('#pages.screen') && !!document.querySelector('#pages .ak-st')");
+      await sleep(200);
+      sturdy(await strokes('#pages'), 'the paper preview at '+w);
+      await shot('fade-paper-'+w);
+      await p.click('.pctl [data-sv=screen]');
+      await p.click('#pOptions');
+      await p.until("return !!document.querySelector('#pages.screen .ak-st')");
+      await p.click('#sStage');
+      await p.until("return !!document.querySelector('#stage:not([hidden]) .ak-st')");
+      await sleep(300);
+      const stage = await strokes('#stage');
+      sturdy(stage, 'the stage at '+w);
+      if (w===390) check(stage?.pieces>=2, 'Podium wraps the staff on a phone too', stage);
+      await shot('fade-stage-'+w);
+      await p.click('#stageX');
+      await p.until("return document.getElementById('stage').hidden");
+    }
+    await p.ev("window.print=()=>{};document.getElementById('sPrint').click()");
+    await p.until("return !!document.querySelector('#print .ak-st')");
+    sturdy(await strokes('#print'), 'print');
+  }
+  // P51. A short chart with a drawn staff and big grip diagrams (a member's
+  // Instellingen at 160%) flows without blank bands in Scherm and on Podium:
+  // a column beside the strip starts under the title, a section that does not
+  // fit what is left of a column continues in the next one instead of leaving
+  // it empty, and the strip wraps exactly as counted. Paper keeps its rules.
+  {
+    const vamp = { title:'Meneer Mist' };
+    vamp.id = await post('/api/songs',{body:readFileSync(new URL('../../testdata/stage/vamp.txt', import.meta.url),'utf8')});
+    await p.ev(`delete document.documentElement.dataset.theme;localStorage.setItem('akkoord.settings.device',JSON.stringify({diaSize:1.6}))`);
+    // Vertical gaps between what a page draws, in rows of its text: from the head
+    // (title, or the diagrams over that column) to the first block, and between blocks.
+    const bands = sel => p.ev(`const out=[];
+      for (const pg of document.querySelectorAll('${sel} .ak-page')) {
+        if (pg.closest('[hidden]') || !pg.offsetWidth) continue;
+        const pr=pg.getBoundingClientRect(), z=pr.width/pg.offsetWidth, row=parseFloat(getComputedStyle(pg).fontSize)*1.2*z;
+        const rel=r=>({l:r.left-pr.left,r:r.right-pr.left,t:(r.top-pr.top)/row,b:(r.bottom-pr.top)/row});
+        const head=[...pg.querySelectorAll('.ak-head .ak-t,.ak-head .ak-s,.ak-grips .ak-dg')].map(e=>rel(e.getBoundingClientRect()));
+        const cols=new Map();
+        for (const b of pg.querySelectorAll('.ak-b')) { const r=rel(b.getBoundingClientRect()); const k=Math.round(r.l); if(!cols.has(k)) cols.set(k,[]); cols.get(k).push(r) }
+        const gaps=[];
+        for (const [k,bs] of cols) {
+          bs.sort((a,b)=>a.t-b.t);
+          const over=head.filter(h=>h.l<bs[0].r-1 && h.r>bs[0].l+1);
+          const top=over.length?Math.max(...over.map(h=>h.b)):bs[0].t;
+          gaps.push({col:k,from:'head',rows:+(bs[0].t-top).toFixed(2)});
+          for (let i=1;i<bs.length;i++) gaps.push({col:k,from:i,rows:+(bs[i].t-bs[i-1].b).toFixed(2)});
+        }
+        const fill=[...cols.values()].map(bs=>+(Math.max(...bs.map(b=>b.b))/(pr.height/row)).toFixed(2));
+        out.push({page:+pg.dataset.page, worst:gaps.reduce((a,g)=>g.rows>a.rows?g:a,{rows:0}), fill});
+      }
+      const pageN=out.length, wrap=[...document.querySelectorAll('${sel} .ak-grips')].every(g=>{const d=[...g.querySelectorAll('.ak-dg')], r=g.getBoundingClientRect();
+        return d.every(x=>{const q=x.getBoundingClientRect();return q.bottom<=r.bottom+1 && q.right<=r.right+1})});
+      return {pages:out, pageN, wrap}`);
+    const flows = (m, label) => {
+      check(m && m.pageN && m.pages.every(pg=>pg.worst.rows<=1.5), 'no blank band over 1.5 rows between blocks in '+label, m);
+      check(m && m.wrap, 'every grip diagram of the strip is drawn inside it in '+label, m);
+      // A column is never left mostly empty while the song goes on on the next screen.
+      check(m && m.pages.slice(0,-1).every(pg=>pg.fill.every(f=>f>=0.5)), 'no screen leaves a column empty before the next in '+label, m);
+    };
+    for (const [w,h] of sizes) {
+      await resize(w,h);
+      await open(vamp);
+      await p.until("return !!document.querySelector('#pages.screen .ak-st')");
+      flows(await bands('#pages'), 'Scherm at '+w);
+      await shot('vamp-screen-'+w);
+      if (w===1024) {
+        // The Opmaak panel above the sheet leaves a page that can be read.
+        if (await p.ev("return pLay.getAttribute('aria-expanded')!=='true'")) await p.click('#pLay');
+        await p.until("return !!document.getElementById('pLayBar').offsetWidth");
+        await sleep(300);
+        const pv = await p.ev(`const pg=document.querySelector('#pages .ak-page:not([hidden])'), r=pg?.getBoundingClientRect();
+          return r && {h:Math.round(r.height), zoom:+(r.width/pg.offsetWidth).toFixed(3), lay:document.querySelector('#vSongs .prev').dataset.lay}`);
+        check(pv && pv.h>=150 && pv.zoom>=0.2, 'with the Opmaak panel open the sheet stays readable beside it at 1024', pv);
+        flows(await bands('#pages'), 'Scherm with Opmaak at 1024');
+        await shot('vamp-opmaak-1024');
+        await p.click('[data-ly=close]');
+      }
+      await p.click('#sStage');
+      await p.until("return !!document.querySelector('#stage:not([hidden]) .ak-st')");
+      await sleep(300);
+      flows(await bands('#stage'), 'Podium at '+w);
+      await inspect('#stage', { ...vamp, chords:14, tabs:6 });
+      await shot('vamp-stage-'+w);
+      await p.click('#stageX');
+      await p.until("return document.getElementById('stage').hidden");
+    }
+    await resize(1440,900);
+    await p.click('#pOptions');
+    await p.click('.pctl [data-sv=paper]');
+    await p.until("return !document.querySelector('#pages.screen') && !!document.querySelector('#pages .ak-st')");
+    const paper = await bands('#pages');
+    check(paper?.pageN && paper.pages.every(pg=>pg.worst.rows<=1.5), 'paper has no blank band over 1.5 rows either', paper);
+    await p.click('.pctl [data-sv=screen]');
+    await p.click('#pOptions');
+    await p.ev("localStorage.removeItem('akkoord.settings.device')");
+  }
   await p.ev(`delete document.documentElement.dataset.theme`);
   await resize(...sizes[0]);
   await open(charts[0]);
@@ -202,6 +344,7 @@ try {
     await open(long);
     await p.click('#pLay');
     check(await p.until("return !!document.getElementById('pLayBar').offsetWidth && document.querySelector('[data-lp=pages][data-n=\"\"]').classList.contains('on') && /^Automatisch koos/.test(pLayNow.textContent)"),'Opmaak opens a panel next to the sheet that says what automatic chose');
+    check(await p.ev("const s=document.querySelector('#pInfo .psum');return !!s && !s.getClientRects().length"),'the line above the sheet drops its pages and columns while the panel says them');
     // The automatic paper fit first (Bladopties → Papier), then one page more.
     await p.click('.pctl [data-sv=paper]');
     const auto = await p.until("const m=/^(\\d+) pagina.*?([\\d.]+)pt/.exec(document.getElementById('pInfo').textContent);return m && {pages:+m[1],font:+m[2],now:pLayNow.textContent}");
@@ -285,6 +428,7 @@ try {
       if (w===390) await shot('opmaak-390');
       await p.click('[data-ly=close]');
       check(await p.until("return pLay.getAttribute('aria-expanded')==='false' && !pLayBar.offsetWidth"),'the close button folds the panel away at '+w);
+      check(await p.ev("return !!document.querySelector('#pInfo .psum')?.getClientRects().length"),'the line above the sheet names pages and columns again once the panel is closed at '+w);
     }
     await p.click('.pctl [data-sv=screen]');
     await resize(...sizes[0]);

@@ -73,5 +73,28 @@ try {
   await a.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile' });
   await a.go('/liedjes');
   check(!await a.ev(card), 'iOS standalone flag also suppresses the tip');
+  // iOS/iPadOS 26+ Home Screen app (U94): WebKit hit-tests the top centre 4px
+  // down and walks up to the first fixed or sticky box; one that is at least
+  // 90% wide (minus 8px) and opaque fills the status bar with its colour and
+  // hides the scroll-edge blur. Without one, the blur covers the header.
+  const topEdge = `const el = document.elementFromPoint(innerWidth / 2, 4);
+    let n = el; while (n && n !== document.documentElement && !/^(fixed|sticky)$/.test(getComputedStyle(n).position)) n = n.parentElement;
+    if (!n || n === document.documentElement) return 'none';
+    const r = n.getBoundingClientRect(), cs = getComputedStyle(n);
+    return [n.matches('body>.top'), r.top === 0, r.width >= innerWidth * 0.9 - 8, cs.backgroundColor, cs.backdropFilter || 'none'].join('|')`;
+  for (const [w, h] of [[390, 844], [820, 1180]]) {
+    await a.size(w, h);
+    await a.go('/liedjes');
+    const edge = await a.ev(topEdge);
+    check(edge === 'true|true|true|rgb(42, 29, 22)|none', `top edge at ${w}: the sticky header is the solid edge iOS colours the status bar with`, edge);
+  }
+  // A covered status bar: the header grows under it and keeps its content below.
+  const inset = await a.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47 } }).then(() => true, () => false);
+  if (inset) {
+    await a.go('/liedjes');
+    check(await a.ev(`const t = document.querySelector('body>.top'); const c = [...t.children].filter(e => e.offsetHeight);
+      return t.getBoundingClientRect().top === 0 && c.length && c.every(e => e.getBoundingClientRect().top >= 47)`), 'header reaches under the status bar with its content below it');
+    await a.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
+  }
   finish();
 } catch (e) { finish(e) }

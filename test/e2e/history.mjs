@@ -1,4 +1,4 @@
-// Browser test of the song history (docs/EDITING.md decision 3): grips are
+// Browser test of the song history (docs/UX.md §4b3 (edit model), decision 3): grips are
 // part of each revision, revisions carry a kind and a label, the history
 // compares two versions (text with chord changes, and the grips), and
 // restoring goes through the Proberen bar and leaves an undo toast.

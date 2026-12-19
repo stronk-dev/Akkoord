@@ -47,7 +47,7 @@ These come from [AGENTS.md](AGENTS.md); read it for the full list.
 - **Test songs must be original or public domain.** Never commit copyrighted lyrics, not even a line, not even in a test or a comment. For real band files use `make corpus DIR=…`, which prints structure only.
 - **Language: Dutch UI, English code.** Everything the user sees is Dutch. Code, comments, commit messages, docs and issues are English. Bands are Dutch musicians; please match the existing tone of the app's text (short, plain, *je*-form).
 - **No frameworks, no npm dependencies.** TypeScript without a framework, bundled by esbuild through Go. Go uses the standard library plus SQLite; a new dependency needs a very good reason.
-- **Small PRs, one thing each**, ideally one item from [docs/ROADMAP.md](docs/ROADMAP.md). Read [docs/DESIGN.md](docs/DESIGN.md) before changing anything structural.
+- **Small PRs, one thing each**, ideally one step of a workflow in [the map](docs/UX.md#the-bands-way-of-working--19-december-2026). Read [docs/DESIGN.md](docs/DESIGN.md) before changing anything structural.
 - Mutating API calls need the `X-Akkoord: 1` header (the CSRF guard).
 - Keep public documentation, code comments, test names and commit messages focused on product decisions, user journeys, architecture and contracts. Use fictional names for examples and fixtures. Keep chat quotations, real member names, profanity, production details, deployment hostnames, research, finances and strategy out of public files and commit history. Keep project context in private notes.
 - Never commit hostnames, secrets or databases. Local deploy settings go in the gitignored `deploy/deploy.env`.

@@ -1187,11 +1187,26 @@ async function drawMachines(panel:HTMLElement) {
     },
     changed:()=>{ void drawStorage($('admStorage')) },
   };
+  // Taken: ?jobs= opens a view, ?machine= a machine (links from Overzicht);
+  // Taken on a card filters the list to that machine.
+  const jobsBox=$('admRunList'), params=route().params;
+  const pick=params.get('jobs'), only=params.get('machine');
+  if(pick)jobsBox.dataset.view=pick;
+  if(only)jobsBox.dataset.machine=only;
+  root.addEventListener('click',e=>{
+    const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-machine-jobs]');
+    if(!b)return;
+    jobsBox.dataset.machine=b.dataset.machineJobs;
+    delete jobsBox.dataset.view;
+    void drawRuns(jobsBox,{...runs(),title:'Taken'}).then(()=>{
+      const box=$('admRuns'); box.tabIndex=-1; box.focus({preventScroll:true}); box.scrollIntoView({block:'start'});
+    });
+  });
   await readHealth();
   const first=await drawMachineCards(root,adm,hooks);
   current=first;
   await Promise.all([drawStorage($('admStorage'),0,false,p=>{ placement=p; if(current){ root.querySelectorAll('[data-parts-state],[data-parts-hint]').forEach(e=>e.remove()); paintParts(current) } }),
-    drawRuns($('admRunList'),{...runs(),title:'Taken'}),
+    drawRuns(jobsBox,{...runs(),title:'Taken'}),
     catalogueWhere($('admCatWhere'),adm,saved,()=>{})]);
   // Live: a fresh snapshot every 5 s while the page is visible. Cards are
   // redrawn only when something changed and nothing in them has focus.

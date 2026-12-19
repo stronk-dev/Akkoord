@@ -2,7 +2,7 @@
 
 Akkoord is a private collaboration tool for a band: chord grips, voicing sheets, songs (lyrics + chords + sections), setlists and share links. Self-hosted as a single Go binary.
 
-Read `docs/DESIGN.md` before changing anything structural. `docs/RESEARCH.md` explains *why* the rules below exist. `docs/ROADMAP.md` is the work queue.
+Read `docs/DESIGN.md` before changing anything structural. `docs/RESEARCH.md` explains *why* the rules below exist. The workflow map at the top of `docs/UX.md` is the index of what Akkoord does; the work queue is kept privately.
 
 ## Hard rules
 1. **Lyrics are never public.** Song text lives only inside a band workspace. Public/share-without-login views of a song may only ever receive the *scat* rendering (see DESIGN.md §6), generated server-side. Never ship real lyrics to an unauthenticated client and hide them with CSS/JS.

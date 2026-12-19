@@ -1,5 +1,5 @@
 // Beats, meter and the first beat of the bar from times alone, pure: no text,
-// no DOM, no audio. Inputs are seconds on one clock (ALIGNMENT.md, "Which
+// no DOM, no audio. Inputs are seconds on one clock (docs/TRACKS.md, "Which
 // clock?"): tempo spans from analysis (pulse.ts), taps on first beats, chord
 // change times, section starts, stressed line starts. song/barlines.ts turns
 // the result into bar lines on chord rows and tab staves (AANVULLEN.md §4).

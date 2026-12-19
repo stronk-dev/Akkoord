@@ -18,7 +18,7 @@ var (
 func TestFrontDoorLinks(t *testing.T) {
 	root := ".."
 	files := []string{"README.md", "CONTRIBUTING.md", "SECURITY.md", "SELFHOST.md",
-		"docs/CHANGELOG.md", ".github/PULL_REQUEST_TEMPLATE.md", ".github/CODE_OF_CONDUCT.md"}
+		"docs/CHANGELOG.md", "docs/README.md", ".github/PULL_REQUEST_TEMPLATE.md", ".github/CODE_OF_CONDUCT.md"}
 	images := 0
 	for _, f := range files {
 		raw, err := os.ReadFile(filepath.Join(root, f))

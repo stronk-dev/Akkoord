@@ -33,6 +33,7 @@ import (
 //	POST /p/{slug}/vraag          Vraag het de band: a visitor's question (publicquestion.go)
 //	GET /p/{slug}/take/{id}?e=&t= a take marked Openbaar: a signed URL that expires, Range requests
 //	GET /p/{slug}/member/{id}/photo the picture of a member who shows their name and photo
+//	GET /p/{slug}/bericht/{pid}   a public post (publicpost.go)
 //
 // Every path is under its own rate limiter (publicPerIP a minute per client,
 // publicGlobal for the server), counting every request.
@@ -105,7 +106,7 @@ func (s *server) publicBand(w http.ResponseWriter, r *http.Request) (int64, stor
 		return 0, store.BandPage{}, false
 	}
 	p, err := s.st.BandPageOf(r.Context(), ws)
-	if err != nil || !p.Public.On {
+	if err != nil || !p.Public.On || s.st.ModHidden(r.Context(), "band", ws) { // beheer hid the band after a report: its public pages go too
 		notFoundPage(w)
 		return 0, store.BandPage{}, false
 	}
@@ -144,6 +145,7 @@ type publicView struct {
 	Gigs                                                []publicGig
 	Takes                                               []publicTake
 	Releases                                            []publicRel
+	Posts                                               []publicPostLine
 	Names                                               []publicMember
 }
 
@@ -154,6 +156,7 @@ type publicTake struct {
 	Bars                    []waveBar
 }
 type publicRel struct{ Title, Date, Href, Cover string }
+type publicPostLine struct{ Author, Date, Text, Href string }
 
 // publicMember: a member who ticked their own name (and maybe their photo).
 type publicMember struct {
@@ -288,6 +291,10 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 		v.Releases = append(v.Releases, rel)
 	}
 	names, _ := s.st.PublicNames(ctx, ws)
+	for _, x := range s.publicPosts(ctx, ws, publicPostsOnPage, true) { // public posts (publicpost.go)
+		v.Posts = append(v.Posts, publicPostLine{Author: postAuthor(x, b.Name, names), Date: nlDate(msDay(x.At)), Text: clipRunes(x.Body, 280),
+			Href: "/p/" + p.Public.Slug + "/bericht/" + strconv.FormatInt(x.ID, 10)})
+	}
 	for _, n := range names {
 		pm := publicMember{Name: n.Name, Roles: strings.Join(n.Roles, ", "), Initials: bandInitials(n.Name), Hue: int(math.Round(math.Mod(float64(n.Member)*137.508, 360)))} // the app's avatar colour (avatar.ts)
 		if n.Photo > 0 {

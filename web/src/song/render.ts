@@ -107,7 +107,9 @@ function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (
   for (const g of staffGroups(s.lines)) if (g.staff) groups.set(g.from, g);
   const one = (l: Section['lines'][number], i: number, slice: Slice | undefined, g?: StaffGroup) => {
       const key = keys[i] && !slice?.start ? ` data-k="${esc(keys[i])}"` : '';
-      const scale=slice && slice.scale<1?'font-size:'+(slice.scale*100).toFixed(3)+'%;':'';
+      // A shrunk staff keeps the stroke weight of the page's text (--ak-sw), so its strings and bars never thin out to nothing.
+      const shrunk = slice && slice.scale < 1;
+      const scale = (shrunk ? 'font-size:' + (slice.scale * 100).toFixed(3) + '%;' : '') + (shrunk && g?.staff && l.kind === 'tab' ? `--ak-sw:${(1 / slice.scale).toFixed(3)};` : '');
       // Every source line carries its row (data-r; a chord line over a lyric: data-ln) so the sheet can edit the text.
       const sr = l.kind !== 'pair' && l.kind !== 'blank' ? rowOf.get(l) : undefined, r0 = sr !== undefined && !slice?.start ? ` data-r="${sr}"` : '';
       const ln = (cls: string, html: string, rows = 1) => { y += rows; return `<div class="${cls}"${key}${r0} style="${scale}height:${r(rows)};line-height:${r(rows)}">${html}</div>` };
@@ -241,8 +243,9 @@ export function renderPages(song: Song, f: Fit, frame: StageFrame, o: FitOptions
     pages[0] += `<div class="ak-grips" style="left:${u(frame.margin + (stripW ? titleW : 0))};top:${u(frame.margin + (stripW ? 0 : frame.headRows * row))};width:${u(stripW || titleW)};height:${u(frame.headExtra)}">${strip}</div>`;
   for (const p of f.placed) {
     const b = f.blocks[p.block];
-    const top = frame.margin + (p.page === 0 ? stageHeader(frame, row) : 0) + p.y * row;
-    const left = frame.margin + p.col * (colW + frame.gutter);
+    const x0 = p.col * (colW + frame.gutter);
+    const top = frame.margin + (p.page === 0 ? stageHeader(frame, row, x0, x0 + colW) : 0) + p.y * row;
+    const left = frame.margin + x0;
     const seq = b.seq !== undefined ? ` data-seq="${b.seq + (ro.seqBase ?? 0)}"` : '';
     const kch = frame.kant ?? 0, kv = kch ? { ch: kch, cw: o.charWidth, first: !b.part } : undefined;
     const tcol = colW - kch * o.charWidth * f.font, pad = kch ? `;padding-right:${(kch * o.charWidth).toFixed(3)}em` : '';

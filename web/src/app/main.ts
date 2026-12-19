@@ -227,10 +227,12 @@ function leave() {
 interface Pending { ticket: string; check: string; expires: number; device: boolean }
 const waitingKey = 'akkoord.pending';
 function welcome(me: Me) {
-  // A fresh page in the band just joined (also when signed in to other bands).
+  // A fresh page in the band just joined (also when signed in to other bands),
+  // on Vandaag: for every tier the start page names the first things to do
+  // (a newcomer's Begin hier, aanhang's gigs), UX §4ad.
   sessionStorage.setItem('akkoord.hello', t('invite.welcome', { band: me.workspace.name, name: me.name }));
-  if (me.workspace.slug) { location.assign('/b/' + me.workspace.slug + '/liedjes'); return }
-  app.me = me; emit('me'); leave(); hello();
+  if (me.workspace.slug) { location.assign('/b/' + me.workspace.slug + '/'); return }
+  app.me = me; emit('me'); closeBanner(); history.replaceState(null, '', '/'); route(); hello();
 }
 
 // Keep the random claim ticket out of the URL and scope it to this tab.

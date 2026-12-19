@@ -1,4 +1,4 @@
--- Moment cards (DESIGN §10.12, docs/DISCOVERY.md §2 item 5, Decision 4): a
+-- Moment cards (DESIGN §10.12, docs/SOCIAL.md §8.5, Decision 4): a
 -- calm in-app card at the top of Liedjes that suggests the right discovery
 -- tool a day after a moment calls for it. In-app only, never a push.
 --

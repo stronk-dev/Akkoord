@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -318,18 +319,24 @@ func (s *Store) RecordingJobs(ctx context.Context, id, after int64) ([]Job, erro
 
 // AdminJob deliberately omits the subject, its title, paths, editor and
 // even its error (ffmpeg diagnostics can identify a private recording).
+// Class names only the kind of subject: recording, photo or video.
 type AdminJob struct {
-	ID      int64  `json:"id"`
-	Band    string `json:"band"`
-	Kind    string `json:"kind"`
-	State   string `json:"state"`
-	Since   int64  `json:"since"`
-	Attempt int64  `json:"attempt"`
-	Retry   bool   `json:"retry"`
-	Runner  string `json:"runner,omitempty"` // the machine that ran the last attempt: local | worker | stems | storage | fake-parts
-	RanMS   int64  `json:"ran_ms,omitempty"`
-	Reason  string `json:"reason,omitempty"`
-	Cancel  bool   `json:"cancel,omitempty"` // waiting or running, and not a storage transfer
+	ID       int64  `json:"id"`
+	Band     string `json:"band"`
+	Kind     string `json:"kind"`
+	Class    string `json:"class"`
+	State    string `json:"state"`
+	Since    int64  `json:"since"`
+	Updated  int64  `json:"updated"`
+	Started  int64  `json:"started,omitempty"`
+	Next     int64  `json:"next,omitempty"` // a queued retry waits until then
+	Attempt  int64  `json:"attempt"`
+	Failures int64  `json:"failures,omitempty"`
+	Retry    bool   `json:"retry"`
+	Runner   string `json:"runner,omitempty"` // the machine that ran the last attempt: local | worker | stems | storage | fake-parts
+	RanMS    int64  `json:"ran_ms,omitempty"`
+	Reason   string `json:"reason,omitempty"`
+	Cancel   bool   `json:"cancel,omitempty"` // waiting or running, and not a storage transfer
 }
 
 func (s *Store) AdminJobs(ctx context.Context) ([]AdminJob, error) {
@@ -342,28 +349,69 @@ func (s *Store) AdminJobsByKind(ctx context.Context, kind string) ([]AdminJob, e
 
 // JobFilter narrows the admin job list: one kind, one machine (the runner
 // of the last attempt; jobs no machine took yet have none), only failures.
+// View picks one of the Taken views: running, queued, failed or today
+// (done since Since, a Unix time in ms). A view without a kind leaves the
+// storage transfers out: they are the progress of the recordings copy.
 type JobFilter struct {
 	Kind    string
 	Runners []string
 	Failed  bool
+	View    string
+	Since   int64
+}
+
+// JobViews are the Taken views in the order the page shows them.
+var JobViews = []string{"running", "queued", "failed", "today"}
+
+const adminJobsFrom = ` FROM jobs j JOIN workspaces w ON w.id=j.workspace_id
+ WHERE (?1='' OR j.kind=?1) AND (?2='[]' OR j.runner_id IN (SELECT value FROM json_each(?2)))
+ AND (j.state IN ('leased','done') OR ` + "%s" + `)`
+
+func (f JobFilter) args() (string, []any) {
+	runners, _ := json.Marshal(f.Runners)
+	if f.Runners == nil {
+		runners = []byte("[]")
+	}
+	return fmt.Sprintf(adminJobsFrom, jobPermitted("j")), []any{f.Kind, string(runners)}
+}
+
+// viewSQL is the condition of one view; ?3 is the start of today.
+func viewSQL(view string) string {
+	switch view {
+	case "running":
+		return `j.state='leased'`
+	case "queued":
+		return `j.state='queued'`
+	case "failed":
+		return `j.state='failed'`
+	case "today":
+		return `j.state='done' AND j.updated_at>=?3`
+	}
+	return `1`
 }
 
 // AdminJobList filters before the shared limit so a busy queue cannot hide
 // another role.
 func (s *Store) AdminJobList(ctx context.Context, f JobFilter) ([]AdminJob, error) {
-	runners, _ := json.Marshal(f.Runners)
-	if f.Runners == nil {
-		runners = []byte("[]")
+	from, args := f.args()
+	cond := viewSQL(f.View)
+	if f.Failed {
+		cond = viewSQL("failed")
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT j.id,w.name,j.kind,j.state,j.created_at,j.attempt,j.runner_id,j.ran_ms,j.reason,
+	if f.View != "" && f.Kind == "" {
+		cond += ` AND j.kind!='storage'`
+	}
+	order := `CASE j.state WHEN 'failed' THEN 0 WHEN 'leased' THEN 1 WHEN 'queued' THEN 2 ELSE 3 END,j.updated_at DESC,j.id DESC`
+	if f.View == "queued" {
+		order = `j.priority DESC,j.created_at,j.id` // the order they will run in
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT j.id,w.name,j.kind,
+ CASE WHEN j.media_id IS NOT NULL THEN coalesce((SELECT CASE WHEN md.kind='video' THEN 'video' ELSE 'photo' END FROM media md WHERE md.id=j.media_id),'photo') ELSE 'recording' END,
+ j.state,j.created_at,j.updated_at,j.started_at,CASE WHEN j.state='queued' AND j.not_before>?4 THEN j.not_before ELSE 0 END,j.attempt,j.failures,j.runner_id,j.ran_ms,j.reason,
  j.state='failed' AND (coalesce(json_extract(j.spec_json,'$.rev'),0)=0 OR
  EXISTS(SELECT 1 FROM recordings WHERE id=j.recording_id AND rev=json_extract(j.spec_json,'$.rev'))),
- j.state IN ('queued','leased') AND j.kind!='storage'
- FROM jobs j JOIN workspaces w ON w.id=j.workspace_id
- WHERE (?1='' OR j.kind=?1) AND (?2='[]' OR j.runner_id IN (SELECT value FROM json_each(?2))) AND (?3=0 OR j.state='failed')
- AND (j.state IN ('leased','done') OR `+jobPermitted("j")+`)
- ORDER BY CASE j.state WHEN 'failed' THEN 0 WHEN 'leased' THEN 1 WHEN 'queued' THEN 2 ELSE 3 END,j.updated_at DESC,j.id DESC LIMIT 50`,
-		f.Kind, string(runners), f.Failed)
+ j.state IN ('queued','leased') AND j.kind!='storage'`+from+` AND `+cond+`
+ ORDER BY `+order+` LIMIT 50`, append(args, f.Since, nowMS())...)
 	if err != nil {
 		return nil, err
 	}
@@ -371,12 +419,37 @@ func (s *Store) AdminJobList(ctx context.Context, f JobFilter) ([]AdminJob, erro
 	js := []AdminJob{}
 	for rows.Next() {
 		var j AdminJob
-		if err := rows.Scan(&j.ID, &j.Band, &j.Kind, &j.State, &j.Since, &j.Attempt, &j.Runner, &j.RanMS, &j.Reason, &j.Retry, &j.Cancel); err != nil {
+		if err := rows.Scan(&j.ID, &j.Band, &j.Kind, &j.Class, &j.State, &j.Since, &j.Updated, &j.Started, &j.Next, &j.Attempt, &j.Failures, &j.Runner, &j.RanMS, &j.Reason, &j.Retry, &j.Cancel); err != nil {
 			return nil, err
+		}
+		if j.State != "leased" && j.State != "done" && j.State != "failed" {
+			j.Started = 0
 		}
 		js = append(js, j)
 	}
 	return js, rows.Err()
+}
+
+// AdminJobCounts counts each view under the same filter (kind, machine,
+// start of today) as AdminJobList, without its limit.
+func (s *Store) AdminJobCounts(ctx context.Context, f JobFilter) (map[string]int, error) {
+	from, args := f.args()
+	noCopy := `1`
+	if f.Kind == "" {
+		noCopy = `j.kind!='storage'`
+	}
+	var c [4]int
+	err := s.DB.QueryRowContext(ctx, `SELECT
+ coalesce(sum(`+viewSQL("running")+`),0),coalesce(sum(`+viewSQL("queued")+`),0),
+ coalesce(sum(`+viewSQL("failed")+`),0),coalesce(sum(`+viewSQL("today")+`),0)`+from+` AND `+noCopy, append(args, f.Since)...).Scan(&c[0], &c[1], &c[2], &c[3])
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]int{}
+	for i, v := range JobViews {
+		out[v] = c[i]
+	}
+	return out, nil
 }
 
 // CancelJob stops one waiting or running job for the admin: it fails with

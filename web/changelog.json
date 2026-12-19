@@ -10,13 +10,116 @@
     ]
   },
   {
-    "id": "2026-12-19-liedacties",
+    "id": "2026-12-19-scherm-zonder-gaten",
     "date": "2026-12-19",
-    "title": "Liedacties per stap",
+    "title": "Scherm: geen lege stroken meer",
     "items": [
-      "De status van een liedje zet je nu vanuit de lijst: tik op het statuswoord of op de drie puntjes en kies Suggestie, Uitzoeken, Oefenen of Klaar, zonder het liedje te openen.",
-      "In het menu staat de rest in groepjes: Spelen (met Podium), Voorbereiden, Oefenen, Delen en Beheren.",
-      "Speel je volgens je profiel geen gitaar, dan staat Grepen oefenen onder Meer, en zonder snaren ook Stemmen. Op een telefoon opent het menu als blad van onderen."
+      "Naast de greepdiagrammen begint de tekst meteen onder de titel, in plaats van een lege strook onder de titel.",
+      "Past een sectie niet meer onder de vorige, dan loopt ze door in de volgende kolom van hetzelfde scherm. Zo past een kort liedje met een tab vaker op één scherm.",
+      "Met Opmaak open op een smal scherm blijft het blad onder het paneel leesbaar."
+    ]
+  },
+  {
+    "id": "2026-12-19-machines-taken",
+    "date": "2026-12-19",
+    "title": "Voor beheerders: Taken per machine",
+    "items": [
+      "Onder Machines staat Taken nu in vier lijsten: Bezig, Wachtend, Mislukt en Klaar vandaag, elk met een teller. De lijst opent op wat aandacht vraagt.",
+      "Elke taak zegt wat hij maakt en van wat (een opname, foto of video), op welke machine hij draait, hoe lang hij al bezig is en de hoeveelste poging het is. Een mislukte taak probeer je met Opnieuw.",
+      "Taken op de kaart van een machine toont alleen het werk van die machine; Mislukte taken in het Overzicht brengt je meteen naar Mislukt."
+    ]
+  },
+  {
+    "id": "2026-12-19-avond-verlopen",
+    "date": "2026-12-19",
+    "title": "Oude avondaanvragen ruimen zichzelf op",
+    "items": [
+      "Een avondaanvraag die voorbij is, verliest 90 dagen na de avond vanzelf de naam en het telefoonnummer van de organisator. Bands die reageerden zien dan “Verlopen; gegevens gewist”; jullie optreden en gage blijven staan."
+    ]
+  },
+  {
+    "id": "2026-12-19-aanvraag-verwijderen",
+    "date": "2026-12-19",
+    "title": "Een avondaanvraag zelf verwijderen",
+    "items": [
+      "Wie via Avond aanvragen bands zocht, kan de aanvraag nu zelf verwijderen. Eerst staat er wat er weggaat: naam, organisatie, telefoonnummer, wensen en de code.",
+      "Bands die al reageerden zien dan “Verwijderd door de organisator”, en een avond die nog moest komen gaat niet door.",
+      "Haalt een lid een vraag via de bandpagina weg, dan zijn de naam en het contact van de bezoeker echt weg, ook uit de opslag."
+    ]
+  },
+  {
+    "id": "2026-12-19-openbare-berichten",
+    "date": "2026-12-19",
+    "title": "Berichten voor iedereen",
+    "items": [
+      "Een bericht in jullie Kanaal kan nu ook voor iedereen zijn, ook zonder account. Het staat dan op jullie openbare bandpagina onder Berichten, met een eigen pagina om te delen.",
+      "Wie jullie volgt in een RSS-lezer of podcast-app krijgt die berichten er ook bij. Reacties blijven binnen Akkoord, en tellers zijn er nergens.",
+      "Staat er een regel uit een van jullie liedjes in, dan plaatst Akkoord het niet openbaar: songteksten blijven binnen de band."
+    ]
+  },
+  {
+    "id": "2026-12-19-planner-jouw-antwoord",
+    "date": "2026-12-19",
+    "title": "Planner: waar moet je nog antwoorden?",
+    "items": [
+      "Bovenaan de Planner staat welke dagen nog jouw antwoord vragen, bijvoorbeeld Nog jouw antwoord: do 24, za 26 dec. Eén tik opent die dag op het dagdeel waar het om gaat.",
+      "Heb je overal geantwoord, dan is de regel weg."
+    ]
+  },
+  {
+    "id": "2026-12-19-planner-beslissen",
+    "date": "2026-12-19",
+    "title": "Planner: eerst beslissen",
+    "items": [
+      "Open je een dag met een voorstel of optie, dan staat bovenaan wat het is, hoeveel er kunnen en Bevestigen. Ook op de telefoon zonder te scrollen.",
+      "De wijzigingen sinds je vorige bezoek staan per dagdeel bij elkaar: één regel per dag, met wie wat antwoordde."
+    ]
+  },
+  {
+    "id": "2026-12-19-band-overzicht",
+    "date": "2026-12-19",
+    "title": "Band: klaar voor het optreden?",
+    "items": [
+      "Band → Overzicht begint met Klaar voor vr 20 dec?: hoeveel liedjes van de setlijst op Klaar staan, welke nog niet, wie kan komen en welke taken nog open zijn. Eén tik opent die dag in de Planner.",
+      "Daaronder Leden met wie er online is, Dit jaar (optredens, repetities en gespeelde liedjes) en voor leden Uitgaven en Plan en opslag. Alleen cijfers van de hele band, nooit per persoon.",
+      "Op Vandaag zegt Straks hetzelfde in één regel, zolang het optreden deze week is."
+    ]
+  },
+  {
+    "id": "2026-12-19-eigen-opnames-download",
+    "date": "2026-12-19",
+    "title": "Je eigen opnames in je gegevens",
+    "items": [
+      "Mijn gegevens downloaden bevat nu ook je Muzikantkaart en de opnames erop, met naam, datum, duur en welke bij Zo klinkt het staat."
+    ]
+  },
+  {
+    "id": "2026-12-19-eigen-opnames",
+    "date": "2026-12-19",
+    "title": "Eigen opnames op je Muzikantkaart",
+    "items": [
+      "Onder Ik → Muzikantkaart zet je nu een solo- of oefenopname van jezelf, los van je bands. Alleen jij hoort hem.",
+      "Kies hem bij Zo klinkt het, dan horen andere ingelogde muzikanten hem op je pagina in Scene. Gegevens in het bestand, zoals titel en artiest, gaan er eerst uit.",
+      "Met Kaart verwijderen gaan je kaart en je eigen opnames weg."
+    ]
+  },
+  {
+    "id": "2026-12-19-afronden-telefoon",
+    "date": "2026-12-19",
+    "title": "Sessie op de telefoon: eerst de takes",
+    "items": [
+      "Op de telefoon staat Afronden bij een voorbije sessie nu op één regel, zoals 'Nog 3 dingen · Afronden'. Tik erop voor de lijst; de takes staan weer meteen in beeld.",
+      "Is alles gedaan, dan staat er Afgerond."
+    ]
+  },
+  {
+    "id": "2026-12-19-tabs-leesbaar",
+    "date": "2026-12-19",
+    "title": "Tabs blijven leesbaar op je telefoon",
+    "items": [
+      "Een lange tab wordt op een smal scherm niet meer piepklein: hij loopt verder op een nieuwe regel, op een plek waar geen noot staat, met de snaarnamen er weer voor.",
+      "De snaren en maatstrepen blijven duidelijke lijnen, ook in het kleinere voorbeeld van het blad.",
+      "Een herhaling als ×4 staat weer achter de laatste maatstreep in plaats van tussen de noten."
     ]
   },
   {
@@ -27,6 +130,36 @@
       "Opmaak opent nu een paneel naast het blad (op een telefoon onder het blad). Elke keuze heeft een eigen regel met naam en waarde: Passend op, Kolommen, Tekst en Akkoorden. Bovenaan staat in gewone woorden wat Akkoord nu kiest.",
       "Akkoorden gaat over de greepdiagrammen: kleiner, groter of uit. Kleinere grepen laten meer ruimte voor de tekst, en vaak past het liedje dan op minder pagina's. De akkoordnamen boven de tekst gaan mee met Tekst.",
       "Een liedje dat al een eigen akkoordgrootte had, krijgt die nu als grootte van zijn grepen."
+    ]
+  },
+  {
+    "id": "2026-12-19-welkom",
+    "date": "2026-12-19",
+    "title": "Nieuw in de band: Vandaag zegt waar je begint",
+    "items": [
+      "Een uitnodigingslink brengt je nu meteen naar Vandaag, dat je welkom heet in de band.",
+      "De eerste twee weken staat bovenaan Begin hier: kun je op de volgende repetitie (Kan of Kan niet meteen), de set voor het optreden, de laatste repetitie om terug te luisteren en je rollen. Wat klaar is, verdwijnt.",
+      "Een nieuwe band krijgt drie stappen: bandleden uitnodigen, de eerste liedjes erin en de eerste repetitie plannen."
+    ]
+  },
+  {
+    "id": "2026-12-19-vandaag-dichterbij",
+    "date": "2026-12-19",
+    "title": "Vanaf Vandaag sneller waar je heen wilt",
+    "items": [
+      "Straks heeft een knop naar de setlijst van wat er komt: één tik naar Podium of naar een liedje uit de set.",
+      "Nieuw om te horen staat nu ook voor leden op Vandaag en opent meteen de nieuwste opname, zoals de laatste repetitie. Het Kanaal heeft een link naar al je gesprekken.",
+      "Nieuw in de band? Vandaag vraagt welke rollen je speelt. In Liedjes opent Enter het eerste liedje dat je zoekt."
+    ]
+  },
+  {
+    "id": "2026-12-19-liedacties",
+    "date": "2026-12-19",
+    "title": "Liedacties per stap",
+    "items": [
+      "De status van een liedje zet je nu vanuit de lijst: tik op het statuswoord of op de drie puntjes en kies Suggestie, Uitzoeken, Oefenen of Klaar, zonder het liedje te openen.",
+      "In het menu staat de rest in groepjes: Spelen (met Podium), Voorbereiden, Oefenen, Delen en Beheren.",
+      "Speel je volgens je profiel geen gitaar, dan staat Grepen oefenen onder Meer, en zonder snaren ook Stemmen. Op een telefoon opent het menu als blad van onderen."
     ]
   },
   {

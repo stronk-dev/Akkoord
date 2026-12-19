@@ -1,0 +1,37 @@
+== 1440x844 font 25 columns 3 pages 1
+p0 c0 y 0.00 rows 2.15 Intro
+p0 c0 y 2.85 rows 18.65 A
+p0 c1 y 0.00 rows 4.15 B
+p0 c1 y 4.85 rows 7.15 A
+p0 c1 y 12.70 rows 5.30 B
+p0 c2 y 0.00 rows 1.15 Solo sax 2 rondes
+p0 c2 y 1.85 rows 3.30 Fluitje
+p0 c2 y 5.85 rows 1.15 Solo gitaar 2 rondes
+p0 c2 y 7.70 rows 2.15 A en B samen tot het slot
+p0 c2 y 10.55 rows 1.15 Solo piano 1 ronde
+p0 c2 y 12.40 rows 1.15 A en B samen tot het slot
+== 1024x712 font 17 columns 3 pages 1
+p0 c0 y 0.00 rows 2.15 Intro
+p0 c0 y 2.85 rows 13.65 A
+p0 c1 y 0.00 rows 6.15 A (vervolg)
+p0 c1 y 6.85 rows 4.15 B
+p0 c1 y 11.70 rows 7.15 A
+p0 c2 y 0.00 rows 5.30 B
+p0 c2 y 6.00 rows 1.15 Solo sax 2 rondes
+p0 c2 y 7.85 rows 3.30 Fluitje
+p0 c2 y 11.85 rows 1.15 Solo gitaar 2 rondes
+p0 c2 y 13.70 rows 2.15 A en B samen tot het slot
+p0 c2 y 16.55 rows 1.15 Solo piano 1 ronde
+p0 c2 y 18.40 rows 1.15 A en B samen tot het slot
+== 1512x926 font 22 columns 3 pages 1
+p0 c0 y 0.00 rows 2.15 Intro
+p0 c0 y 2.85 rows 18.65 A
+p0 c1 y 0.00 rows 4.15 B
+p0 c1 y 4.85 rows 7.15 A
+p0 c2 y 0.00 rows 5.30 B
+p0 c2 y 6.00 rows 1.15 Solo sax 2 rondes
+p0 c2 y 7.85 rows 3.30 Fluitje
+p0 c2 y 11.85 rows 1.15 Solo gitaar 2 rondes
+p0 c2 y 13.70 rows 2.15 A en B samen tot het slot
+p0 c2 y 16.55 rows 1.15 Solo piano 1 ronde
+p0 c2 y 18.40 rows 1.15 A en B samen tot het slot

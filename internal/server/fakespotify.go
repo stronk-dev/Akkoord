@@ -26,6 +26,7 @@ type fakeSpotify struct {
 	tokens    map[string]bool      // valid access tokens
 	lists     map[string][]string  // playlist id → uris
 	names     map[string]string
+	public    map[string]bool // playlist id → the profile flag (`public`)
 	n         int
 	reqs      []fakeSpotifyReq
 
@@ -37,6 +38,11 @@ type fakeSpotify struct {
 	limited       int  // the next n Web API calls answer 429 with Retry-After: 1
 	quota         bool // 429 QUOTA_EXCEEDED
 	noPremium     bool // player commands answer 403 PREMIUM_REQUIRED
+	// The profile flag, as Spotify has been seen to handle it: a new
+	// playlist comes out `public: true` despite `public: false`
+	// (forcePublic), Change Playlist Details answers 200 but leaves it on
+	// (stickyPublic), or answers 403 for want of a scope (detailsDenied).
+	forcePublic, stickyPublic, detailsDenied bool
 
 	// The member's Spotify player (whole songs, spotify_play.go): the
 	// active device and what it plays. No active device until the test
@@ -74,7 +80,7 @@ type fakeSpotifyReq struct {
 
 func newFakeSpotify() *fakeSpotify {
 	return &fakeSpotify{codes: map[string]fakeGrant{}, refreshes: map[string]string{}, tokens: map[string]bool{},
-		lists: map[string][]string{}, names: map[string]string{}}
+		lists: map[string][]string{}, names: map[string]string{}, public: map[string]bool{}}
 }
 
 // WithFakeSpotify is for TEST INSTANCES ONLY: Spotify's consent page,
@@ -199,14 +205,44 @@ func (f *fakeSpotify) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		id := f.next("pl")
-		f.lists[id], f.names[id] = []string{}, p.Name
-		fakeJSON(w, 201, map[string]any{"id": id, "name": p.Name, "public": false})
+		f.lists[id], f.names[id], f.public[id] = []string{}, p.Name, f.forcePublic
+		fakeJSON(w, 201, map[string]any{"id": id, "name": p.Name, "public": f.forcePublic})
 	case len(parts) == 3 && parts[0] == "v1" && parts[1] == "playlists" && r.Method == "GET":
 		if _, ok := f.lists[parts[2]]; !ok {
 			fakeJSON(w, 404, map[string]any{"error": map[string]any{"status": 404, "message": "Not found."}})
 			return
 		}
-		fakeJSON(w, 200, map[string]any{"id": parts[2]})
+		// Only the fields asked for, like Spotify's fields filter.
+		out := map[string]any{}
+		for _, k := range strings.Split(r.URL.Query().Get("fields"), ",") {
+			switch k {
+			case "id":
+				out["id"] = parts[2]
+			case "public":
+				out["public"] = f.public[parts[2]]
+			}
+		}
+		fakeJSON(w, 200, out)
+	case len(parts) == 3 && parts[0] == "v1" && parts[1] == "playlists" && r.Method == "PUT":
+		// Change Playlist Details: only the profile flag, and only off
+		// (Akkoord holds playlist-modify-private, never the public scope).
+		if _, ok := f.lists[parts[2]]; !ok {
+			fakeJSON(w, 404, map[string]any{"error": map[string]any{"status": 404, "message": "Not found."}})
+			return
+		}
+		var p map[string]any
+		if json.Unmarshal([]byte(body), &p) != nil || len(p) != 1 || p["public"] != false {
+			fakeJSON(w, 400, map[string]any{"error": map[string]any{"status": 400, "message": "bad details"}})
+			return
+		}
+		if f.detailsDenied {
+			fakeJSON(w, 403, map[string]any{"error": map[string]any{"status": 403, "message": "Insufficient client scope"}})
+			return
+		}
+		if !f.stickyPublic {
+			f.public[parts[2]] = false
+		}
+		w.WriteHeader(200)
 	case len(parts) == 4 && parts[0] == "v1" && parts[1] == "playlists" && parts[3] == "items":
 		items, ok := f.lists[parts[2]]
 		if !ok {
@@ -397,6 +433,13 @@ func (f *fakeSpotify) playerPage(w http.ResponseWriter, r *http.Request) {
 			f.noPremium = false
 		case q.Get("cmd") == "premium":
 			f.noPremium = q.Get("on") == "0"
+		case q.Get("cmd") == "profile": // e2e: new playlists come out listed; sticky: and stay so; all: list the existing ones
+			f.forcePublic, f.stickyPublic = q.Get("on") != "0", q.Get("sticky") == "1"
+			if q.Get("all") == "1" {
+				for id := range f.lists {
+					f.public[id] = true
+				}
+			}
 		}
 	}
 	fakeJSON(w, 200, map[string]any{"device": p.device, "name": p.name, "track": p.track, "playing": p.playing, "position_ms": p.now(), "duration_ms": 215000})

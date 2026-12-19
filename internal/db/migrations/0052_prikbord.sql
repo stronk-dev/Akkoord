@@ -1,4 +1,4 @@
--- The prikbord (DESIGN §10.9, docs/DISCOVERY.md §2.1–2.2): posts with
+-- The prikbord (DESIGN §10.9, docs/SOCIAL.md §8.1–8.2): posts with
 -- Interesse (double opt-in), reactions to band posts, and saved searches.
 --
 -- prikbord_posts: one post. A band post (gezocht, support, ruimte; teleen and
@@ -8,7 +8,7 @@
 -- hat it was placed from. commitments: comma list of vast, invaller, project,
 -- jammen (gezocht one, beschikbaar one or more, other kinds none). rhythm,
 -- gigs and trial are a Gezocht's expectations for a vast bandlid.
--- visibility and federable are recorded from the start (DISCOVERY §2.10):
+-- visibility and federable are recorded from the start (SOCIAL §8.10):
 -- only band posts may ever travel to peer servers; person posts never can,
 -- and the CHECKs keep it that way. Every post expires (expires_at, unix s);
 -- the owner renews it or closes it as gevonden or niet-nodig.

@@ -29,7 +29,10 @@ export function sheetStrip(items: StripItem[], look: DiaLook, width: number, w: 
         (o.make ? `<span data-make="1" style="color:#e2462c;font-weight:600">Zelf een greep maken</span>` : '') + `</div>`;
     const notes = [i.grip?.dropped?.length ? `vereenvoudigd, zonder ${i.grip.dropped.join(' en ')}` : '', i.grip?.nobass ? `zonder basnoot ${i.grip.nobass}` : ''].filter(Boolean);
     const tip = notes.length ? ` title="${attr(i.sym)}: ${attr(notes.join(' · '))}"` : '';
-    return `<div class="ak-dg" data-sym="${attr(i.sym)}" data-sec="${attr(i.section ?? '')}"${tip} style="width:${w}${unit};margin-right:${gap}${unit};text-align:center;font:${cap * 0.75}${unit}/1 Inter,system-ui,sans-serif;color:#6b645c">${svg}${i.section ? `<div>${i.section.replace(/[&<>"]/g, '')}</div>` : ''}</div>`;
+    return `<div class="ak-dg" data-sym="${attr(i.sym)}" data-sec="${attr(i.section ?? '')}"${tip} style="width:${w}${unit};text-align:center;font:${cap * 0.75}${unit}/1 Inter,system-ui,sans-serif;color:#6b645c">${svg}${i.section ? `<div>${i.section.replace(/[&<>"]/g, '')}</div>` : ''}</div>`;
   }).join('');
-  return { html, width: Math.ceil(shown.length * (w + gap)) + 1, height: rows * cellH + (rows - 1) * gap + gap };
+  // The gap sits only between diagrams (not after the last of a row), so the
+  // browser wraps them exactly at `per` a row and draws the height counted here.
+  const wrapped = `<div class="ak-gw" style="display:flex;flex-wrap:wrap;align-content:flex-start;gap:${gap}${unit};width:100%">${html}</div>`;
+  return { html: wrapped, width: Math.ceil(shown.length * (w + gap)) + 1, height: rows * cellH + (rows - 1) * gap + gap };
 }

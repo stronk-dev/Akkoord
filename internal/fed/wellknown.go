@@ -15,7 +15,7 @@ import (
 // WellKnownPath serves Document.
 const WellKnownPath = "/.well-known/akkoord"
 
-// Document is GET /.well-known/akkoord (docs/federation/CONTRACT.md).
+// Document is GET /.well-known/akkoord (docs/TOPOLOGY.md §12.2).
 type Document struct {
 	Software        string   `json:"software"`
 	Version         string   `json:"version"`

@@ -1,7 +1,7 @@
 # Implementation index
 
 Where each responsibility lives in the code. Architecture and contracts are in
-[DESIGN.md](../DESIGN.md), screens in [UX.md](../UX.md). Browser suites are
+[DESIGN.md](DESIGN.md), screens in [UX.md](UX.md). Browser suites are
 mapped to areas in `test/e2e/map.txt`. Unit tests sit next to their module as
 `*_test.go` or `*.test.ts`.
 
@@ -9,8 +9,7 @@ mapped to areas in `test/e2e/map.txt`. Unit tests sit next to their module as
 
 | Path | Responsibility |
 |---|---|
-| `cmd/akkoord` | The server and the admin CLI (`akkoord admin …`), flags, health check. |
-| `cmd/akkoord-stems` | Optional local Partijen worker: loopback client that drives the Python engine ([STEMS](../STEMS.md)). |
+| `cmd/akkoord` | The server, the admin CLI (`akkoord admin …`), `akkoord machine` (a linked operator machine, DESIGN §9 *Machines*), flags, health check. Partijen run on a machine with the duty `job:parts`, which drives the Python engine in `tools/stems` ([STEMS](STEMS.md)). |
 | `internal/procworker` | Processing on a linked machine (Partijen, waveform, listening copy, renders) over the jobs lane (DESIGN §9). |
 | `cmd/webbuild` | Bundles the frontend into `web/dist` with esbuild's Go API. |
 | `cmd/notices` | Writes the licence texts served at `/licenties` and the contributors list. |
@@ -26,9 +25,14 @@ mapped to areas in `test/e2e/map.txt`. Unit tests sit next to their module as
 | `internal/webauthn` | Passkey registration and sign-in verification. |
 | `internal/webpush` | Web Push payload encryption (RFC 8291) and VAPID. |
 | `internal/recstore` | Storage of complete recording originals (local, S3-compatible). |
-| `internal/vaultlink`, `vaultdisk`, `vaultcodec`, `vaulttest` | Private transport, object store and authenticated seekable format for the operator storage worker; test credentials. |
-| `internal/stemload` | Load sampling and weekly profile that decide when the stems worker may run. |
-| `internal/catalog` | Optional local index of separately licensed chord data. |
+| `internal/machine` | The link between the app and its enrolled machines: join codes, mutual TLS on the private listener, duties. |
+| `internal/procworker` | A machine's processing lane: Partijen, waveform, listening copy, renders, alignment (DESIGN §9). |
+| `internal/mediaproc` | The ffmpeg recipes for derived files, shared by the app and machines. |
+| `internal/vaultlink`, `vaultdisk`, `vaultcodec`, `vaulttest` | The objects and catalogue lanes of the machine link, the immutable object store on a machine, the authenticated seekable format; test credentials. |
+| `internal/dbbackup`, `sealed`, `sqlitetmp` | Sealed database backups on a machine; secrets encrypted at rest; SQLite temp files on the data disk. |
+| `internal/mail`, `netcheck` | The one SMTP relay (DESIGN §10.15); plain-words reasons for failed outbound requests. |
+| `internal/stemload` | Load sampling and weekly profile that decide when a Partijen machine may run. |
+| `internal/catalogue`, `catalog` | The catalogue index of public recording identifiers and chord sequences ([CATALOGUE](CATALOGUE.md)); the optional index of separately licensed LMD chord data (chord search). |
 | `internal/fed` | Node identity and HTTP message signatures (no transport). |
 | `internal/pot` | Pure money logic of the band pot. |
 | `internal/invite` | Pronounceable invite codes from a public Dutch word list. |
@@ -47,12 +51,15 @@ mapped to areas in `test/e2e/map.txt`. Unit tests sit next to their module as
 | Sets, planner, gigs | `setlists.go`, `planner.go`, `played.go`, `gig.go`, `practice.go`, `judge.go`, `publicagenda.go`, `publicpage.go`, `publicposter.go` |
 | Recordings | `recordings.go`, `recjobs.go`, `jobrunner.go`, `ffmpeg.go`, `takes.go`, `takefiles.go`, `tracks.go`, `recextra.go`, `recchanges.go`, `recprivacy.go`, `recording_space.go`, `library.go` |
 | Partijen | `parts.go`, `parts_policy.go`, `partstorage.go`, `stems.go`, `stemoutput.go`, `fakeparts.go` (tests only) |
-| Recording storage | `vault.go`, `placement.go`, `storageaudit.go` |
-| Photos and videos | `media.go`, `mediaimg.go`, `mediavideo.go`, `mediastore.go` ([SESSION_PHOTOS](../SESSION_PHOTOS.md)) |
+| Machines, storage and processing | `machines.go`, `machinelanes.go`, `machinesview.go`, `vault.go`, `placement.go`, `storageaudit.go`, `backup.go`, `procview.go`, `recfiles.go` |
+| Song lookup and catalogue | `songlookup*.go`, `catalogue.go`, `cataloguework.go`, `spotify*.go` |
+| Photos and videos | `media.go`, `mediaimg.go`, `mediavideo.go`, `mediastore.go` ([SESSION_PHOTOS](SESSION_PHOTOS.md)) |
 | Conversations and notices | `talk.go`, `overleg.go`, `gesprekken.go`, `cards.go`, `spaces.go`, `live.go`, `push.go`, `search.go` |
+| Publishing and following | `releases.go`, `publicrelease.go`, `posts.go`, `following.go`, `publicnotice.go` |
+| Mediated evening | `mediation.go` |
 | Social and scene | `social.go`, `trust.go`, `reportkinds.go`, `pleinen.go`, `prikbord.go`, `moments.go`, `repertoire.go`, `invaller.go`, `samen.go`, `regions.go` |
 | Money | `pot.go`, `wbw.go` |
-| Operator | `admin.go`, `admin_pages.go` (Beheer) |
+| Operator | `admin.go`, `admin_pages.go` (Beheer), `shutdown.go`, `mail*.go` |
 
 ## Frontend
 

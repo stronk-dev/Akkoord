@@ -11,6 +11,12 @@
 // planner, and the gage waits in Pot until Kees accepts it into the pot.
 // A change after Rond keeps the gigs bevestigd; only the changed line asks
 // again. Marit's role is switched on in Beheer → Mensen by the admin.
+// Then Olga deletes her request (U39): it asks first and says what goes; the
+// code stops working, her details are blank, De Kraaien and Marit see
+// "Verwijderd door de organisator".
+// Then the term passes (U73): the same request, marked as the purge marks it,
+// reads "Verlopen; gegevens gewist" for De Kraaien and for Marit. The purge
+// itself (when, what it erases) is pinned by eveningpurge_test.go.
 // Every screen is checked at 1440 and 390 for horizontal scroll.
 // SHOTS=<dir>: screenshots of S1–S4 and the handoff at both widths.
 // usage: node test/e2e/bemiddeling.mjs <baseURL> <newKraaien> <newBluesbus> <newBemiddel> <bin> <db>
@@ -192,5 +198,32 @@ try {
   check(await K.until(`return document.getElementById('potGage')?.hidden`), 'the proposal leaves Pot once accepted');
   const pe = sql(`SELECT amount || '|' || kind || '|' || category || '|' || description || '|' || (event_id IS NOT NULL) FROM pot_entries`);
   check(/^40000\|inkomst\|gage\|Gage via bemiddeling: Feest, Houten\|1$/.test(pe), 'the pot: a normal Gage line of €400 on the gig', pe);
+
+  // ---------- Olga deletes her request and her details (U39) ----------
+  await O.go('/avond');
+  check(await O.until(`return document.getElementById('avState')?.dataset.state==='rond'&&!!document.querySelector('[data-q=delete]')`, 8000), 'the status page offers Aanvraag verwijderen');
+  await O.click('[data-q=delete]');
+  const ask = await O.until(`const d=document.getElementById('avDelete');return !d.hidden&&d.textContent`);
+  check(/naam, organisatie en telefoonnummer/.test(ask) && /wensen/.test(ask) && /code/.test(ask) && /gaat dan niet door/.test(ask) && /Verwijderd door de organisator/.test(ask), 'it asks first and says what goes, and what bands see', ask);
+  await both(O, 'delete', '#avDelete', 'Aanvraag verwijderen');
+  await O.click('[data-q=delno]');
+  check(await O.ev(`return document.getElementById('avDelete').hidden`) && sql(`SELECT name FROM evening_requests`) === 'Olga', 'Laten staan: nothing happens');
+  await O.click('[data-q=delete]');
+  await O.click('[data-q=delyes]');
+  check(await O.until(`return document.getElementById('avState')?.dataset.state==='verwijderd'`, 8000), 'Verwijderd: the request and the details are gone');
+  check(await O.ev(`return !localStorage.getItem('akkoord.avond')`) && (await call(O, 'POST', '/api/avond/status', { code })).status === 404, 'the code no longer works, and this browser forgot it');
+  check(sql(`SELECT name || '|' || phone || '|' || place || '|' || wishes || '|' || (deleted_at IS NOT NULL) FROM evening_requests`) === '||||1', 'the stored name, phone, place and wishes are blank');
+  await K.go('/band/bandpagina#boekbaar');
+  check(await K.until(`return /Verwijderd door de organisator/.test(document.querySelector('#bkAsks [data-deleted]')?.textContent||'')`, 8000), 'De Kraaien: "Verwijderd door de organisator"');
+  await M.go('/bemiddeling');
+  check(await M.until(`return /Verwijderd door de organisator/.test(document.querySelector('.medq')?.textContent||'')&&!/06 1234 5678/.test(document.getElementById('medWrap').textContent)`, 8000), 'Bemiddeling: the request shows it, without the phone');
+
+  // ---------- the term passes: "Verlopen; gegevens gewist" (U73) ----------
+  sql(`UPDATE evening_requests SET purged_at = deleted_at`);
+  await K.go('/band/bandpagina#boekbaar');
+  check(await K.until(`return /Verlopen; gegevens gewist/.test(document.querySelector('#bkAsks [data-purged]')?.textContent||'')`, 8000), 'De Kraaien: "Verlopen; gegevens gewist"');
+  await both(K, 'purged', '#bkAsks', 'Boekbaar');
+  await M.go('/bemiddeling');
+  check(await M.until(`return /Verlopen; gegevens gewist/.test(document.querySelector('.medq')?.textContent||'')`, 8000), 'Bemiddeling: the request reads Verlopen; gegevens gewist');
   finish();
 } catch (e) { finish(e) }

@@ -7,8 +7,8 @@ installation and listening checks: [tools/stems/README.md](../tools/stems/README
 Akkoord can split a recording into parts so a member can practise along with,
 for example, the band without the vocals. In the Dutch UI they are called
 **Partijen** (never *Stemmen*, which already means the tuner and voting).
-Without a worker nothing changes: no parts and no Partijen UI on recordings.
-Previously installed sets keep playing while the worker is away.
+Without a Partijen machine nothing changes: no parts and no Partijen UI on recordings.
+Previously installed sets keep playing while the machine is away.
 
 Read with DESIGN §9 (recordings, ffmpeg, durable local jobs), TOPOLOGY §4.3,
 §4.4 and §11 (runners and scopes), TRACKS.md (song tracks, playing stems) and
@@ -16,10 +16,11 @@ UX §4b (the Partijen mixer).
 
 ## 1. Decisions
 
-1. **Packaging: a separate worker that acts as a runner.** `akkoord-stems`
-   (`cmd/akkoord-stems`, a Go client that drives the Python engine in
-   `tools/stems/worker.py`) runs as its own systemd unit or container with
-   the GPU access. It pulls `parts` jobs from the app. The main service stays
+1. **Packaging: a linked machine that acts as a runner.** A machine
+   (`akkoord machine`, `internal/procworker`, which drives the Python engine
+   in `tools/stems/worker.py`) runs as its own systemd unit or container with
+   the GPU access. It pulls `parts` jobs from the app over the machine link.
+   It replaced the separate `akkoord-stems` worker (M08). The main service stays
    pure Go and keeps its hardening (`PrivateDevices`, `MemoryDenyWriteExecute`),
    and never gets GPU device access.
 2. **Both models, one set.** A dedicated vocal model (Mel-Band RoFormer,
@@ -94,7 +95,7 @@ UX §4b (the Partijen mixer).
   cannot preempt instantly. A yield keeps progress and does not consume a
   retry; a four-hour attempt limit also yields.
 - **Admin view.** Beheer → Server shows load, the learned profile, progress
-  and why the worker waits. Status carries no recording names or worker logs.
+  and why the machine waits. Status carries no recording names or machine logs.
 
 ## 4. Data model and eligibility
 
@@ -109,7 +110,7 @@ UX §4b (the Partijen mixer).
   pending `parts` jobs in the same transaction (trigger `replace_parts`).
   Deleted bundles go to `part_retirements` and are swept later.
 - **Placement** follows the recording storage rules (local, S3 or the
-  operator's storage worker; DESIGN §9, TOPOLOGY §11).
+  machine holding recordings; DESIGN §9, TOPOLOGY §11).
 - **Policy** (migration 0067): a server default and per-band overrides,
   `all` or `takes`, revision-checked (Beheer → Mededeling en server →
   Partijen maken). With `takes`, only published takes with their own audio,
@@ -153,9 +154,9 @@ UX §4b (the Partijen mixer).
   unattended work.
 - Back up recordings and any configured bucket as usual. Exclude the worker's
   scratch and token.
-- Tests: `TestParts*` in `internal/server`, `go test ./cmd/akkoord-stems -run
-  TestStemsPipeline` (generated ONNX graphs, no weights), the Python unit tests
-  in `tools/stems`, and the `partijen` browser suite with a fake separator
+- Tests: `TestParts*` in `internal/server`, `go test ./internal/procworker`
+  (the processing lane), the Python unit tests in `tools/stems`
+  (`test_worker.py`, `test_trial.py`), and the `partijen` browser suite with a fake separator
   (`-fake-parts`, test instances only).
 - Quality: separation of a one-microphone room recording leaves audible
   bleed, especially in *Zonder zang*. Studio originals separate far better.
