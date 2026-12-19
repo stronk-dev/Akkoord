@@ -20,6 +20,7 @@ export interface Overzicht {
   bands: OvBand[];
   money?: { total: number; owed_by: string[]; owe_to: string[]; check: number };
   storage?: { bytes: number; private: number };
+  own?: { recordings: number; media: number; bytes: number };
   card?: { on: boolean; instruments: string[]; region?: string; invallerlijst?: boolean };
   account: { recovery: boolean; password: boolean; passkeys: number; mail?: '' | 'none' | 'unconfirmed' | 'confirmed'; devices: number; missing: number };
   todo_count: number;
@@ -99,6 +100,8 @@ export function tilesOf(o: Overzicht): Tile[] {
     id: 'ovStorage', title: t('ov.storage'), value: bytes(o.storage.bytes), href: '/opnames',
     lines: [t('ov.storageWhat'), o.storage.private ? t('ov.storagePrivate', { size: bytes(o.storage.private) }) : ''].filter(Boolean),
   });
+  // Recordings and media of no band (ownership step 5): yours alone, /ik/opnames.
+  if (o.own) out.push({ id: 'ovOwn', title: t('ov.own'), value: bytes(o.own.bytes), href: '/ik/opnames', lines: [t('ov.ownWhat')] });
   if (o.card) out.push({
     id: 'ovCard', title: t('ik.tabCard'), value: t(o.card.on ? 'ov.cardOn' : 'ov.cardOff'), href: '/ik/muzikantkaart',
     lines: [[o.card.instruments.join(', '), o.card.region ?? ''].filter(Boolean).join(' · '), o.card.invallerlijst ? t('ov.cardInvaller') : ''].filter(Boolean),

@@ -312,6 +312,8 @@
   "ov.storage": "Opslag",
   "ov.storageWhat": "eigen opnames en foto's",
   "ov.storagePrivate": "{size} privé",
+  "ov.own": "Opnames zonder band",
+  "ov.ownWhat": "alleen van jou, van geen band",
   "ov.cardOn": "Zichtbaar",
   "ov.cardOff": "Uit",
   "ov.cardInvaller": "op de invallerlijst",

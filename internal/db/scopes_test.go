@@ -36,13 +36,19 @@ webauthn_challenges
 const bandTables = `
 agendas archived_nights availability chart_rejections band_closure_votes band_closures band_exports band_needs band_agreements boekbaar band_page_gigs band_page_names
 band_page_takes band_pages band_parts band_rest calendar_feeds channel_log crew_jobs departures event_needs events
-gear_items hub_takes invites jobs learn_lists media media_nights members memoriam night_links part_policies planner_changes played
+gear_items hub_takes invites jobs learn_lists media_nights members memoriam night_links part_policies planner_changes played
 pot_entries practice_log publish_batches recording_parts recording_policies recording_takes
-recordings reminder_days repertoire_band repertoire_lists required_roles rest_log rest_members
+reminder_days repertoire_band repertoire_lists required_roles rest_log rest_members
 rest_votes setlists share_links song_alignment_proposals song_alignment_revisions song_files song_merges song_refs song_role_revisions songs
 event_brief_links lesson_brief_links lesson_brief_takes stage_plot_links stage_plots take_ratings tier_requests voicing_sheets work_items workspace_logos
 workspace_photos band_questions
 `
+
+// A row of these lives in the cell of its band when workspace_id is set,
+// and is its owner's (global, owner_account) when it is NULL: a recording
+// or photo without a band (route C, ownership step 5). Their children
+// follow the row.
+const ownedTables = `media recordings`
 
 // A band child inherits its owner's cell through a required foreign key.
 // The parent must itself have a direct workspace key.
@@ -94,6 +100,10 @@ func TestTableScopes(t *testing.T) {
 	for _, table := range strings.Fields(bandTables) {
 		direct[table] = true
 	}
+	owned := map[string]bool{}
+	for _, table := range strings.Fields(ownedTables) {
+		owned[table], direct[table] = true, true
+	}
 
 	rows, err := conn.Query(`SELECT name FROM sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*' ORDER BY name`)
 	if err != nil {
@@ -124,6 +134,8 @@ func TestTableScopes(t *testing.T) {
 			// Pending storage cleanup must retain its band id after
 			// deleting that band. This tombstone cannot use a cascading FK.
 			checkBandKey(t, conn, table, bandKey{column: "workspace_id"})
+		case owned[table]:
+			checkOwnedKey(t, conn, table)
 		case direct[table]:
 			checkBandKey(t, conn, table, bandKey{"workspace_id", "workspaces", "id"})
 		case child:
@@ -133,6 +145,21 @@ func TestTableScopes(t *testing.T) {
 			checkBandKey(t, conn, table, key)
 		default:
 			t.Errorf("%s needs an explicit band or global scope in scopes_test.go", table)
+		}
+	}
+}
+
+// checkOwnedKey: workspace_id points at the band (NULL: none) and
+// owner_account at the person.
+func checkOwnedKey(t *testing.T, conn *sql.DB, table string) {
+	t.Helper()
+	for _, k := range []bandKey{{"workspace_id", "workspaces", "id"}, {"owner_account", "accounts", "id"}} {
+		var valid bool
+		err := conn.QueryRow(`SELECT EXISTS (
+			SELECT 1 FROM pragma_foreign_key_list(?) WHERE "from"=? AND "table"=? AND "to"=?
+		)`, table, k.column, k.parent, k.target).Scan(&valid)
+		if err != nil || !valid {
+			t.Errorf("missing owner path %s.%s -> %s.%s (%v)", table, k.column, k.parent, k.target, err)
 		}
 	}
 }

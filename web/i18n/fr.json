@@ -314,6 +314,8 @@
   "ov.storage": "Stockage",
   "ov.storageWhat": "tes propres enregistrements et photos",
   "ov.storagePrivate": "{size} privé",
+  "ov.own": "Enregistrements sans groupe",
+  "ov.ownWhat": "à toi seul, sans groupe",
   "ov.cardOn": "Visible",
   "ov.cardOff": "Désactivée",
   "ov.cardInvaller": "sur la liste des remplaçants",
