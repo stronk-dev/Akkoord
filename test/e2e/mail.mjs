@@ -143,15 +143,16 @@ try {
   // ---------- Meldingen per e-mail ----------
   await L.size(1440, 1000);
   await L.go('/ik/instellingen');
-  check(await L.until(`return !!document.querySelector('#ikMail [data-mailkind=talk]')`), 'Ik → Instellingen → Meldingen per e-mail lists the kinds');
-  check(await L.ev(`const c=k=>document.querySelector('#ikMail [data-mailkind='+k+']').checked;return c('events')&&c('requests')&&!c('talk')`), 'events and requests on, conversations off by default');
+  check(await L.until(`return !!document.querySelector('#ntGrid [data-mailkind=talk]')`), 'Ik → Instellingen → Wat komt waar: an e-mail column with the kinds');
+  check(await L.ev(`const c=k=>document.querySelector('#ntGrid [data-mailkind='+k+']').checked;return c('events')&&c('requests')&&!c('talk')`), 'events and requests on, conversations off by default');
   check(await L.ev(`return /Nooit songteksten/.test(document.getElementById('ikMail').textContent)`), 'it says mails never hold lyrics or message text');
-  await L.ev(`const c=document.querySelector('#ikMail [data-mailkind=talk]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
+  await L.ev(`const c=document.querySelector('#ntGrid [data-mailkind=talk]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await L.until(`return (await (await fetch('/api/mail')).json()).kinds.includes('talk')`), 'Gesprekken switched on');
-  if (SHOTS) { await L.ev(`document.getElementById('ikMail').scrollIntoView()`); await L.shot(join(SHOTS, 'mail-settings-1440.png')) }
+  check(await L.until(`return !!document.querySelector('#ntGrid [data-ntstd=mail]')&&/e-mail 3/.test(document.querySelector('[data-row=soorten] .srv').textContent)`), 'not the default any more: Herstel for e-mail, the row says e-mail 3');
+  if (SHOTS) { await L.ev(`document.getElementById('ntGrid').scrollIntoView()`); await L.shot(join(SHOTS, 'mail-settings-1440.png')) }
   await L.size(390, 844); await sleep(300);
   check(await L.ev(`return document.documentElement.scrollWidth<=390`), 'Instellingen fits at 390 px');
-  if (SHOTS) { await L.ev(`document.getElementById('ikMail').scrollIntoView()`); await L.shot(join(SHOTS, 'mail-settings-390.png')) }
+  if (SHOTS) { await L.ev(`document.getElementById('ntGrid').scrollIntoView()`); await L.shot(join(SHOTS, 'mail-settings-390.png')) }
 
   // ---------- a mention by mail: the line, never the message ----------
   const algemeen = (await call(J, 'GET', '/api/convs')).j.find(c => c.title === 'Algemeen')?.id;

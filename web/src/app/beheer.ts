@@ -116,6 +116,31 @@ ${lifecycleCSS}
 .admswitch>.ic{flex:none;width:17px;height:17px}
 .admswitch .small{font-weight:400}
 .admcard.on{border-color:var(--acc)}
+.admgrid>.admwide{grid-column:1/-1}
+.admver{flex-direction:row!important;flex-wrap:wrap;align-items:baseline;gap:4px 14px!important}.admver p{margin:0}
+.admstrip{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+.admstripword{display:inline-flex;gap:6px;align-items:center;font-weight:700}
+.admstripword .ic{width:17px;height:17px;flex:none}
+.admstrip[data-state=ok] .admstripword{color:var(--ok,#2f7d4f)}
+.admstrip[data-state=warn]{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 8%,var(--bg))}
+.admstrip[data-state=warn] .admstripword{color:var(--accent-text)}
+.admstrip[data-state=none] .admstripword{color:var(--mut)}
+.admstriplast{font-variant-numeric:tabular-nums}
+.admmeters{display:grid;gap:14px 24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.admmeter{display:grid;gap:4px;align-content:start;min-width:0}
+.admmeter p{margin:0}
+.admmeterhead{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.admmeternum{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.admbar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:color-mix(in srgb,var(--line) 60%,transparent)}
+.admbar i,.admlegend i{display:block;height:100%}
+.admbar .mine,.admlegend .mine{background:color-mix(in srgb,var(--ink) 70%,transparent)}
+.admbar .rest,.admlegend .rest{background:color-mix(in srgb,var(--ink) 28%,transparent)}
+.admlegend .free{background:color-mix(in srgb,var(--line) 60%,transparent)}
+.admmeter.full .admbar .mine,.admmeter.full .admbar .rest{background:var(--acc)}
+.admmeter.full .admmeternum{color:var(--accent-text)}
+.admmeterhint .admpath{display:block;overflow-wrap:anywhere;color:var(--mut)}
+.admlegend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0}
+.admlegend span{display:inline-flex;gap:5px;align-items:center}.admlegend i{width:12px;height:8px;border-radius:2px}
 .admpedit{display:grid;gap:6px}.admpedit[hidden]{display:none}.admpedit label{display:grid;gap:2px;font-size:14px}.admpedit input,.admpedit textarea{width:100%;box-sizing:border-box}
 .admpill{font-size:11px;font-weight:700;padding:2px 7px;border-radius:9px;background:var(--line)}
 .admpill.warn{background:var(--action);color:#fff}
@@ -1326,19 +1351,35 @@ async function drawHealth(body: HTMLElement) {
   if(r.ok&&owner)healthSeen.set(owner,r.j);
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
   const h = r.j, b = h.backup;
-  const disk = (label: string, d: Disk, hint: string) => `<div class="admcard" id="admDisk-${d===h.db?'db':d===h.media?'media':'recordings'}"><h3>${esc(label)}</h3><p><b>${size(d.bytes)}</b>${d.path ? ` <span class="small">(${esc(d.path)})</span>` : ''}</p>
-    <p class="small">${d.free!=null ? `${size(d.free)} vrij op die schijf. ${d.total?Math.round((1-d.free/d.total)*100)+'% bezet. ':''}` : ''}${hint}</p></div>`;
+  // Disk use as labelled meters: this store, the rest of that disk, what is free.
+  const meter = (key: string, label: string, d: Disk, hint: string) => {
+    const known = d.total != null && d.total > 0 && d.free != null;
+    const total = known ? d.total! : 0, used = known ? total - d.free! : 0, pct = known ? Math.round(used / total * 100) : 0;
+    const mine = known ? Math.min(100, d.bytes / total * 100) : 0, rest = known ? Math.max(0, used / total * 100 - mine) : 0;
+    const level = pct >= 90 ? ' full' : '';
+    return `<div class="admmeter${level}" id="admDisk-${key}" role="group" aria-label="${esc(label)}">
+      <div class="admmeterhead"><b>${esc(label)}</b><span class="admmeternum">${size(d.bytes)}</span></div>
+      ${known ? `<div class="admbar" role="meter" aria-label="${esc(label)}: schijf ${pct}% bezet" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i class="mine" style="width:${mine.toFixed(1)}%"></i><i class="rest" style="width:${rest.toFixed(1)}%"></i></div>
+      <p class="small">${pct}% van die schijf bezet · <b>${size(d.free!)}</b> vrij van ${size(total)}${pct >= 90 ? ' · maak ruimte vrij' : ''}</p>` : '<p class="small">Vrije ruimte onbekend.</p>'}
+      <p class="small admmeterhint">${hint}${d.path ? ` <span class="admpath">${esc(d.path)}</span>` : ''}</p></div>`;
+  };
+  // The backup as a status strip: one word for the state, then the last run.
+  const strip = (state: 'ok' | 'warn' | 'none', word: string, last: string) => `<div class="admstrip" data-state="${state}"><span class="admstripword">${state === 'ok' ? icon('check') : icon('warn')} ${word}</span><span class="admstriplast">${last}</span></div>`;
   const backup = b.machine !== undefined ? `<div data-machine-backup><p class="small">Back-ups laden…</p></div>`
-    : !b.configured ? `<p>Niet ingesteld.</p><p class="small">Vink op de kaart van een gekoppelde machine <b>Back-ups van de database</b> aan bij ${link('Machines','machines')}: dan maakt Akkoord zelf elke 15 minuten een versleutelde back-up. Of start de server met <code>-backup-stamp /pad/naar/laatste-backup</code> en laat je eigen back-up (Litestream, rsync van opnames en media) dat bestand aanraken na elke geslaagde run (<code>touch</code>).</p>`
-    : b.missing ? `<p><b>${icon('warn')} Nog nooit</b></p><p class="small">Het stempelbestand bestaat (nog) niet. Draait de back-up wel?</p>`
-    : `<p><b>${b.stale ? icon('warn') + ' ' : ''}${ago(b.age ?? 0)} geleden</b> <span class="small">(${day(b.at)})</span></p>${b.stale ? `<p class="small">Ouder dan ${Math.round(b.stale_after / 3600)} uur: kijk of de back-up nog draait.</p>` : '<p class="small">In orde.</p>'}`;
+    : !b.configured ? `${strip('none', 'Niet ingesteld', 'Nog geen back-up bekend')}<p class="small">Vink op de kaart van een gekoppelde machine <b>Back-ups van de database</b> aan bij ${link('Machines','machines')}: dan maakt Akkoord zelf elke 15 minuten een versleutelde back-up. Of start de server met <code>-backup-stamp /pad/naar/laatste-backup</code> en laat je eigen back-up (Litestream, rsync van opnames en media) dat bestand aanraken na elke geslaagde run (<code>touch</code>).</p>`
+    : b.missing ? `${strip('warn', 'Nog nooit', 'Het stempelbestand bestaat (nog) niet')}<p class="small">Draait de back-up wel?</p>`
+    : `${strip(b.stale ? 'warn' : 'ok', b.stale ? 'Te oud' : 'In orde', `Laatste: <b>${ago(b.age ?? 0)} geleden</b> · ${day(b.at)}`)}${b.stale ? `<p class="small">Ouder dan ${Math.round(b.stale_after / 3600)} uur: kijk of de back-up nog draait.</p>` : ''}`;
   body.innerHTML = `<section><h3>${icon('device')} Server</h3><p class="small">Een momentopname; herlaad dit tabblad voor nieuwe cijfers. Er gaat niets naar buiten. Wat elke machine bewaart en maakt staat bij ${link('Machines','machines')}.</p></section>
     <div class="admgrid" id="admHealth">
-      <div class="admcard"><h3>Akkoord</h3><p>Versie <b id="admVersion">${esc(h.version)}</b></p><p class="small">Draait sinds ${day(h.started)} (${ago(h.uptime)}) · Go ${esc(h.go)} · ffmpeg ${h.ffmpeg ? 'aan' : 'uit'}</p></div>
-      <div class="admcard${b.configured && !b.stale ? '' : ' on'}" id="admBackup" data-stale="${!!b.stale}"><h3>${icon('archive')} Laatste back-up</h3>${backup}</div>
-      ${disk('Database', h.db, 'Met het WAL-bestand.')}
-      ${disk('Opnames', h.recordings, 'Originelen, afgeleide bestanden en takes.')}
-      ${disk("Foto's en video's", h.media, 'Originelen en afgeleide bestanden.')}
+      <div class="admcard admwide${b.configured && !b.stale ? '' : ' on'}" id="admBackup" data-stale="${!!b.stale}"><h3>${icon('archive')} Back-up</h3>${backup}</div>
+      <div class="admcard admwide" id="admDisks"><h3>Schijfruimte</h3>
+        <div class="admmeters">
+        ${meter('db', 'Database', h.db, 'Met het WAL-bestand.')}
+        ${meter('recordings', 'Opnames', h.recordings, 'Originelen, afgeleide bestanden en takes.')}
+        ${meter('media', "Foto's en video's", h.media, 'Originelen en afgeleide bestanden.')}
+        </div>
+        <p class="small admlegend"><span><i class="mine"></i> dit onderdeel</span><span><i class="rest"></i> de rest van die schijf</span><span><i class="free"></i> vrij</span></p></div>
+      <div class="admcard admwide admver"><p><b>Akkoord</b> versie <b id="admVersion">${esc(h.version)}</b></p><p class="small">Draait sinds ${day(h.started)} (${ago(h.uptime)}) · Go ${esc(h.go)} · ffmpeg ${h.ffmpeg ? 'aan' : 'uit'}</p></div>
     </div>
     <div id="admUsage" class="admrow"><span class="small grow">Verbruik van opnames en media per band, met de limieten van het plan.</span>${link('Bekijk per band','bands',{sort:'size'},'admjump')}</div>`;
   const mb = body.querySelector<HTMLElement>('[data-machine-backup]');

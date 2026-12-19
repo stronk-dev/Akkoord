@@ -14,7 +14,7 @@ const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { en
 const acct = name => /^(\d+)\s/m.exec(cli('list', '-q', name).split('\n').slice(1).find(l => l.includes(name)) ?? '')?.[1];
 const page = () => newPage(BASE);
 const W = 'de-wolven', K = 'koperkapel';
-const SHOTS = process.env.WBW_SHOTS || process.env.SHOTS;
+const SHOTS = process.env.WBW_SHOTS || process.env.SHOTS || process.env.E2E_SHOTS;
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const TODAY = iso(new Date());
@@ -80,13 +80,21 @@ try {
   const ns = (await call(Kp, 'GET', '/api/notices')).j ?? [];
   check(ns.some(n => n.kind === 'scene-wbw' && n.what === 'expense'), 'Kees: a bell notice for the expense', ns.map(n => n.kind));
   await Kp.go(`/b/${K}/ik/wiebetaaldwat`);
-  check(await Kp.until(`return document.querySelector('#ikTabs a[data-tab=wiebetaaldwat].on')&&document.querySelector('#wbwPeople li[data-m="${sanne}"]')?.textContent.includes('jij bent € 16,00 schuldig')`, 10000), 'Kees: Ik → Wie betaalde wat, he owes Sanne € 16,00');
-  check((await Kp.text('#wbwTotal')).includes('Je bent in totaal € 16,00 schuldig'), 'Kees: the overall total');
+  check(await Kp.until(`return document.querySelector('#ikTabs a[data-tab=wiebetaaldwat].on')&&document.querySelector('#wbwPeople li[data-m="${sanne}"]')?.textContent.includes('Jij geeft nog € 16,00')`, 10000), 'Kees: Ik → Wie betaalde wat, he gives Sanne € 16,00, in words');
+  check(await Kp.ev(`const li=document.querySelector('#wbwPeople li[data-m="${sanne}"]');return li.classList.contains('gives')&&!!li.querySelector('.wbwbarl i')&&!li.querySelector('.wbwbarr i')`), 'Kees: the bar for Sanne points to "jij geeft"');
+  check((await Kp.text('#wbwTotal')).includes('Je geeft in totaal nog € 16,00'), 'Kees: the overall total');
   check(await Kp.ev(`return !!document.querySelector('#wbwList a[href="/scene/${ev.id}"]')&&!document.querySelector('#wbwList a[href*="/repetitie/"]')`),'cross-band costs retain their Scene link');
   await Kp.click(`#wbwPeople li[data-m="${sanne}"] [data-w=fill]`);
   check(await Kp.until(`return document.querySelector('#wbwPayForm [name=amount]')?.value==='16,00'&&document.querySelector('#wbwPayForm [name=other]').value==='${sanne}'`), 'Kees: Betaling invullen prefills € 16,00 to Sanne');
   await Kp.ev(`document.getElementById('wbwPayForm').requestSubmit()`);
   check(await Kp.until(`return document.querySelector('#wbwPay [data-pay]')?.textContent.includes('wacht op de ander')&&!document.querySelector('#wbwPeople li[data-m="${sanne}"]')`), 'Kees: the Betaling waits for Sanne, and his balance is square');
+  check(await Kp.ev(`const t=document.getElementById('wbwTotal');return t?.tagName==='P'&&t.textContent.includes('Alles verrekend')&&!document.getElementById('wbwPeople')`), 'Kees: square with everyone is one line, "Alles verrekend"', await Kp.ev(`return document.getElementById('wbwTotal')?.outerHTML.slice(0,200)`));
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await Kp.size(w, h); await sleep(250);
+    check(await Kp.ev(`return document.scrollingElement.scrollWidth<=innerWidth+1`), `Kees: "Alles verrekend" fits at ${w}`);
+    if (SHOTS) await Kp.shot(`${SHOTS}/wbw-quits-${w}.png`);
+  }
+  await Kp.size(1280, 900);
 
   // ---------- Sanne confirms ----------
   await S.go(`/b/${K}/ik/wiebetaaldwat`);
@@ -95,7 +103,15 @@ try {
   await S.click('#wbwConfirm [data-w=klopt]');
   check(await S.until(`return !document.getElementById('wbwConfirm')&&document.querySelector('#wbwPay [data-pay]')?.textContent.includes('klopt')`), 'Sanne: klopt');
   const sb = await S.ev(`return [...document.querySelectorAll('#wbwPeople li')].map(l=>l.textContent.replace(/\\s+/g,' ').trim())`);
-  check(sb.length === 2 && sb.every(t => t.includes('is jou € 8,00 schuldig')), 'Sanne: Lars and Joris still owe € 8,00 each', sb);
+  check(sb.length === 2 && sb.every(t => t.includes('Jij krijgt nog € 8,00')), 'Sanne: she still gets € 8,00 from Lars and from Joris, in words', sb);
+  check(await S.ev(`return [...document.querySelectorAll('#wbwPeople li')].every(l=>l.classList.contains('gets')&&l.querySelector('.wbwbarr i'))`), 'Sanne: both bars point to "jij krijgt"');
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await S.size(w, h); await sleep(250);
+    await S.ev(`document.getElementById('wbwTotal')?.scrollIntoView({block:'start'})`);
+    check(await S.ev(`const b=document.querySelector('#wbwPeople li .wbwbar').getBoundingClientRect();return document.scrollingElement.scrollWidth<=innerWidth+1&&b.width>=100`), `Sanne: the rows and bars fit at ${w}`);
+    if (SHOTS) await S.shot(`${SHOTS}/wbw-people-${w}.png`);
+  }
+  await S.size(1280, 1500);
   const kn = (await call(Kp, 'GET', '/api/notices')).j ?? [];
   check(kn.some(n => n.kind === 'scene-wbw' && n.what === 'klopt'), 'Kees: a notice that it klopt');
 

@@ -2491,7 +2491,10 @@ composes it from bands that opted in. Migration 0092, `store/mediation.go`,
   the date in the planner as a *voorstel* at once (marked Bemiddeling);
   silence past the deadline is no, and no "no answer" state exists.
 - **Mediator** (`/bemiddeling`, a 404 for anyone else): the queue with
-  *Ontbreekt* chips; *Gebeld* (spoken to the organiser by phone) before any
+  what is missing; a request shows the evening's places (one per band asked
+  for, Plek, Geluid, Techniek, Podium), each filled by the organiser's own
+  kit, a band (card line, chosen, or Interesse) or a production line, or
+  *Nog open* (UX U67); *Gebeld* (spoken to the organiser by phone) before any
   band can be asked; only Boekbaar bands that fit and have no optie or
   bevestigd event that day part, never why others are absent. Limits: 8 bands
   per request, 3 requests per band per 7 days. The proposal picks Interesse

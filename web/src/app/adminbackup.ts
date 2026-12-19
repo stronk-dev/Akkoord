@@ -39,8 +39,10 @@ function render(box:HTMLElement, b:BackupStatus, adm:Adm, h:{ size:(n:number)=>s
   const now=Math.floor(Date.now()/1000);
   const p=b.policy;
   const health=!b.connected?`${icon('warn')} Niet verbonden`:b.error?`${icon('warn')} ${esc(reason(b.error))}`:b.running?'Back-up loopt…':'Gezond';
-  const last=b.good?`<p><b>${b.stale?icon('warn')+' ':''}${h.ago(Math.max(now-b.good,0))} geleden</b> <span class="small">(${h.day(b.good)})${b.last?' · '+h.size(b.last.bytes):''}</span></p>`
-    :`<p><b>${icon('warn')} Nog geen back-up</b></p>`;
+  // The status strip: one word for the state, then the last good run.
+  const [state,word]=!b.connected?['warn','Niet verbonden']:b.error?['warn','Mislukt']:!b.good?['warn','Nog geen back-up']:b.stale?['warn','Te oud']:b.running?['ok','Back-up loopt']:['ok','In orde'];
+  const when=b.good?`Laatste: <b>${h.ago(Math.max(now-b.good,0))} geleden</b> · ${h.day(b.good)}${b.last?' · '+h.size(b.last.bytes):''}`:'Nog geen geslaagde back-up';
+  const last=`<div class="admstrip" data-state="${state}" data-backup-strip><span class="admstripword">${state==='ok'?icon('check'):icon('warn')} ${word}</span><span class="admstriplast">${when}</span></div>`;
   const drill=b.drill?(b.drill.ok?`Gelukt ${h.day(b.drill.at)}: database heel, schema ${b.drill.schema}`:`${icon('warn')} Mislukt ${h.day(b.drill.at)}: ${esc(reason(b.drill.error))}`):'Nog niet gedaan';
   box.innerHTML=`${last}
     ${b.stale?`<p class="small" data-backup-stale>Ouder dan ${Math.round(b.stale_after/60)} minuten: kijk of de machine verbonden is.</p>`:''}

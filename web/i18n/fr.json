@@ -491,6 +491,7 @@
   "set.brings": "Ce que tu apportes toi-même",
   "set.otherBands": "Dans {bands}, tu as ton propre nom, ta photo et tes rôles.",
   "set.toBand": "Vers {band}",
+  "set.whereRow": "Quoi arrive où",
   "set.notifyRow": "Sur cet appareil",
   "set.notifyOn": "Activé · {n} types sur {all}",
   "set.notifyBlocked": "Bloqué par ton navigateur",
