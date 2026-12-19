@@ -214,7 +214,7 @@ What bands see in the app is not listed here.
 
 - SQLite write transactions reserve the writer before reading their base. This avoids a failed lock upgrade when background audio jobs run during a rating, song edit or rehearsal correction. Explicit read snapshots remain concurrent in WAL mode.
 
-- Migrations 0071–0074 add [performance timing](ALIGNMENT.md), [recording tuning](PITCH.md) and local mix and vocal timing proposals. The existing encoder handles available audio. No new provider or credentials. Back up the database before upgrading.
+- Migrations 0071–0074 add [performance timing](TRACKS.md#timing-a-performance), [recording tuning](TRACKS.md#pitch-tuning-and-speed) and local mix and vocal timing proposals. The existing encoder handles available audio. No new provider or credentials. Back up the database before upgrading.
 - Song alignment and recording tuning endpoints require current source access and a revision base. Timing history remains member-scoped. The service worker retains only confirmed band timings with offline text.
 - The web build now includes a content-hashed AudioWorklet. Playback falls back to original pitch when unavailable.
 
