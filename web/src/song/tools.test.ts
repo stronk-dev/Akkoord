@@ -102,3 +102,12 @@ test('a tool joins an open proposal: it replaces what it overlaps, keeps the res
   const added = withTool(toolProposal(SONG, []), [...buildProposal(SONG).changes.filter(c => c.kind === 'field'), ...t]);
   assert.equal(baseRow(added, new Map([['field:time', true]]), SOLO + 1), SOLO, 'an added field shifts the rows below it by one');
 });
+
+test('Maatstrepen hier on a staff that does not divide evenly hands off to the tab editor (A10)', () => {
+  const src = ['Title: Riff', 'Tempo: 96', 'Time: 4/4', '', '[Riff]', 'e|-----3-----5-----7-----8-----|', 'B|-------------------------------|',
+    'G|-------------------------------|', 'D|-------------------------------|', 'A|-------------------------------|', 'E|-------------------------------|', ''].join('\n');
+  const r = barsHere(src, spotAt(src, 7)!);
+  assert.equal(r.changes.length, 0);
+  assert.equal(r.tabEditor, 5);
+  assert.match(r.note!, /tab-editor/);
+});

@@ -224,6 +224,15 @@ web/src/song/proposal.ts        aanvullentools
 web/src/app/editor.ts           aanvullentools
 web/src/app/songs.ts            aanvullentools
 test/e2e/aanvullentools.mjs     SELF
+web/src/song/tabinsert.ts       aanvullentab
+web/src/app/gereedschap.ts      aanvullentab
+web/src/song/tools.ts           aanvullentab
+web/src/app/tabedit.ts          aanvullentab
+web/src/app/editor.ts           aanvullentab
+web/src/app/songs.ts            aanvullentab sources import
+web/src/app/aanvullen.ts        sources import
+web/src/app/bronnen.ts          sources
+test/e2e/aanvullentab.mjs       SELF
 web/src/app/tabedit.ts          tabedit
 internal/samples/**             samples
 internal/server/samples.go      samples

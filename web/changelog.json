@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-19-tab-op-een-plek",
+    "date": "2026-12-19",
+    "title": "Een tab onder je riff, en tekst aanvullen in de editor",
+    "items": [
+      "Bij Bewerken staat bij het gereedschap Tab invoegen: tik een akkoordregel en je krijgt een tab met een maat per maatstreep en de akkoorden erboven. Leeg, met de grepen van de band of geplakt.",
+      "Tekst importeren en Tekst of akkoorden zoeken bij Bronnen openen nu de editor met Aanvullen: je ziet per sectie wat erbij komt en neemt over wat klopt.",
+      "Een akkoordschema uit de catalogus kun je bij Bronnen ook per sectie nakijken in de editor."
+    ]
+  },
+  {
     "id": "2026-12-19-thuis-zonder-band",
     "date": "2026-12-19",
     "title": "Je eigen plek blijft, ook zonder band",

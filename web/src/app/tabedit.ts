@@ -23,6 +23,10 @@ export interface TabEditOpen {
   names: string[];
   /** The new text (chord line, palm-mute lines and strings). Not called without an edit. */
   done(lines: string[]): void;
+  /** A staff the person just asked for (Tab invoegen at a spot): Klaar writes it also without an edit. */
+  fresh?: boolean;
+  /** Where it goes, for the title ("Intro"). */
+  where?: string;
 }
 
 const RES: [Resolution, string][] = [[8, 'Achtsten'], [16, 'Zestienden'], [3, 'Triolen']];
@@ -62,7 +66,7 @@ export function openTabEditor(o: TabEditOpen) {
   const read = () => (o.lines.length ? readGrid(o.lines, o.chord, slots(), o.kinds) : null);
   let g: Grid = read() ?? { names: o.names, bare: false, slots: slots(), measures: [], tails: o.names.map(() => ''), open: '|', close: '|', above: [], below: [] };
   if (!g.measures.length) g = addMeasure(addMeasure(g));
-  const isNew = !o.lines.length;
+  const isNew = !o.lines.length || !!o.fresh;
   let dirty = isNew;
   const undo: Grid[] = [];
   let sel = { m: 0, s: 0, i: 0 }, typed = '';
@@ -90,7 +94,7 @@ export function openTabEditor(o: TabEditOpen) {
           <button type="button" data-a="del" data-m="${m}" aria-label="Maat ${m + 1} weghalen" data-tip="Maat weghalen">${icon('x')}</button></div>
         <div class="tgg" style="grid-template-columns:auto repeat(${n},minmax(0,1fr))">${cells}</div></section>`;
     }).join('');
-    d.innerHTML = `<div class="tgw"><h2 id="${id}">${icon('hash')}<span>${isNew ? 'Tab invoegen' : 'Tab bewerken'}</span></h2>
+    d.innerHTML = `<div class="tgw"><h2 id="${id}">${icon('hash')}<span>${isNew ? 'Tab invoegen' : 'Tab bewerken'}${o.where ? ` · ${esc(o.where)}` : ''}</span></h2>
       <div class="tgtop"><div class="seg" role="group" aria-label="Verdeling van een maat">${RES.map(([r, l]) => `<button type="button" data-res="${r}" class="${r === res ? 'on' : ''}" aria-pressed="${r === res}">${l}</button>`).join('')}</div>
         <span class="small">${esc(o.time || '4/4')} · ${g.slots} plekken per maat</span></div>
       <div class="tgms">${meas}</div>
@@ -156,8 +160,8 @@ export function openTabEditor(o: TabEditOpen) {
       res = +r.dataset.res! as Resolution;
       // A new resolution: a fresh staff starts over, an untouched one is read again as written,
       // an edited one is read back from its text so its notes keep their order.
-      if (isNew && !undo.length) g = addMeasure(addMeasure({ ...g, slots: slots(), measures: [] }));
-      else if (!dirty) g = read() ?? g;
+      if (!o.lines.length && !undo.length) g = addMeasure(addMeasure({ ...g, slots: slots(), measures: [] }));
+      else if (!dirty || (o.fresh && !undo.length)) g = read() ?? g;
       else {
         const out = writeGrid(g), chord = g.measures.some(m => m.chords.length);
         const body = chord ? out.slice(1) : out;

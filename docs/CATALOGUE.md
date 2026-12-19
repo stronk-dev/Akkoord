@@ -4,7 +4,7 @@ The catalogue is disabled on a fresh install. A signed-in musician can search an
 
 ## Finding a recording
 
-**Liedjes → Liedje zoeken** starts a sheet. **Voorbereiden → Aanvullen** works from the open song. **Meespelen → YouTube of Spotify…** searches for a playable link without a lyrics search. Opening these views does not contact a provider. **Alleen lokaal** queries Akkoord alone. File import, manual editing and on-device analysis remain independent.
+**Liedjes → Liedje zoeken** starts a sheet. On an open song, **Bewerken → Aanvullen** (also reached from *Tekst importeren* and Bronnen → *Tekst of akkoorden zoeken*) fills in missing chords and words per section. **Meespelen → YouTube of Spotify…** searches for a playable link without a lyrics search. Opening these views does not contact a provider. **Alleen lokaal** queries Akkoord alone. File import, manual editing and on-device analysis remain independent.
 
 **Opnames zoeken** asks the server for recording candidates. It uses exact local matches first, then iTunes and MusicBrainz when needed. The browser independently searches LRCLIB by artist and title for lyrics. Selecting a result can request further metadata, links and a small Cover Art Archive preview. An accepted cover is stored as a URL. An untimed chord sequence becomes an editable Schema section with source credit. Inspect it alongside a timed proposal when available. It does not infer a vocal alignment. No implicit downloads or automatic song changes follow a search.
 
