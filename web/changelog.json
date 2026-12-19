@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-19-ik-beheer-rustiger",
+    "date": "2026-12-19",
+    "title": "Geld, meldingen en de server in één oogopslag",
+    "items": [
+      "Wie betaalde wat zegt meteen Alles verrekend als je met niemand iets open hebt. Anders zie je per persoon Jij krijgt of Jij geeft, met een balkje dat laat zien welke kant het op gaat.",
+      "Ik → Instellingen → Meldingen begint met Wat komt waar: elke soort melding op een regel, met een vinkje voor dit apparaat en voor e-mail, en bovenaan Zoals standaard om alles in één tik terug te zetten.",
+      "Bemiddelaars zien bij een aanvraag welke plekken de avond nog nodig heeft (bands, plek, geluid, techniek, podium) en wie ze al vult. Beheerders zien de back-up als één statusregel en de schijfruimte als meters met getallen."
+    ]
+  },
+  {
     "id": "2026-12-19-kolommen",
     "date": "2026-12-19",
     "title": "Kolommen op papier even lang",

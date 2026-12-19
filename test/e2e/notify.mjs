@@ -13,7 +13,7 @@ import { createECDH, randomBytes } from 'node:crypto';
 import { page as newPage, check, finish, sleep, browserSend } from './cdp.mjs';
 const [BASE, NEW_W, DIR_W, BIN, DB] = process.argv.slice(2);
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
-const SHOTS = process.env.NOTIFY_SHOTS || process.env.SHOTS;
+const SHOTS = process.env.NOTIFY_SHOTS || process.env.SHOTS || process.env.E2E_SHOTS;
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
 const b64 = b => b.toString('base64url');
 // A real P-256 key, so the server accepts the stubbed subscription.
@@ -44,7 +44,11 @@ try {
   check(await L.until(`return !!document.getElementById('ntOn')`), 'Instellingen: a "Meldingen op dit apparaat" section');
   check(await L.ev(`return document.getElementById('ntHead').textContent==='Op dit apparaat'&&document.getElementById('ntHead').closest('[data-group]')?.dataset.group==='meldingen'`), 'the row says so, in the Meldingen group');
   check(await L.ev(`return document.querySelector('[data-row=notify] .srv').textContent==='Uit'`), 'the row says Uit');
-  check(await L.ev(`return !document.getElementById('ntOn').checked && document.getElementById('ntKinds').hidden`), 'off by default, the kinds hidden');
+  check(await L.ev(`return !document.getElementById('ntOn').checked && document.getElementById('ntGrid')?.dataset.devoff==='1'`), 'off by default; the grid says this device is off');
+  // Wat komt waar: one grid, kinds down, channels across, "Zoals standaard" on top, unfolded.
+  check(await L.ev(`const g=document.getElementById('ntGrid');const r=g?.closest('[data-row]');return r?.dataset.row==='soorten'&&!r.querySelector('.sred').hidden&&r.closest('[data-group]')?.dataset.group==='meldingen'
+    &&g.querySelector('thead').textContent.includes('Dit apparaat')&&g.querySelector('tbody tr').classList.contains('ntdef')&&g.querySelector('.ntdef').textContent.includes('Zoals standaard')
+    &&g.querySelectorAll('tbody [data-ntrow]').length===6&&!!g.querySelector('.ntdef .ntstd')&&!!g.querySelector('thead [data-ntgo]')`), 'Wat komt waar: a grid in Meldingen, unfolded, Zoals standaard on top, six kinds, this device off with Aanzetten');
   const note = await L.until(`const t=document.getElementById('ntNote')?.textContent??'';return t.includes('pushdienst')&&t`);
   check(!!note && note.includes('Google, Mozilla of Apple') && note.includes('niet wat'), 'one sentence on the push service: encrypted, sees that, not what', note);
   check((await call(L, 'GET', '/api/push')).j?.subscribed === false, 'nothing subscribed before the switch');
@@ -53,17 +57,17 @@ try {
   // ---------- on: permission on the tap, the subscription stored ----------
   await browserSend('Browser.grantPermissions', { origin: BASE, permissions: ['notifications'], browserContextId: L.ctx });
   await L.ev(`const c=document.getElementById('ntOn');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
-  check(await L.until(`return document.getElementById('ntOn')?.checked&&!document.getElementById('ntKinds').hidden`), 'switched on: the kinds show');
+  check(await L.until(`return document.getElementById('ntOn')?.checked&&!document.getElementById('ntGrid').dataset.devoff`), 'switched on: the device column is live');
   const kinds = await L.ev(`return [...document.querySelectorAll('[data-ntkind]')].map(c=>c.dataset.ntkind+':'+c.checked).join(',')`);
   check(kinds.split(',').sort().join(',') === 'events:true,reminders:false,requests:true,talk:true,volgen:false,wbw:true', 'existing kinds on; reminders and volgen opt-in', kinds);
-  const labels = await L.ev(`return document.getElementById('ntKinds').textContent`);
+  const labels = await L.ev(`return document.getElementById('ntGrid').textContent+document.getElementById('ntBox').textContent`);
   check(labels.includes('Vermeldingen en antwoorden') && labels.includes('Invalverzoeken en beschikbaarheidsvragen') && labels.includes('verplaatst of afgelast') && labels.includes('Wie betaalde wat'), 'labels: mentions and DMs, invaller and availability, changed gigs, Wie betaalde wat', labels);
   check(labels.includes('Nooit: momentkaarten, weekoverzichten of reclame'), 'says what never comes');
   const sub = await L.until(`const r=await fetch('/api/push');const j=await r.json();return j.subscribed&&j`, 8000);
   check(!!sub && sub.kinds.join(',') === 'talk,requests,events,wbw', 'the subscription is stored with its kinds', sub);
   check(JSON.parse(await L.ev(`return localStorage.getItem('akkoord.notify')`) ?? '{}').on === true, 'the choice is kept on this device');
   check(await L.until(`return /^Aan · 4 van 6/.test(document.querySelector('[data-row=notify] .srv').textContent)`), 'the row says Aan · 4 van 6 soorten');
-  if (SHOTS) { await L.ev(`const b=document.querySelector('[data-unfold=notify]');if(b.getAttribute('aria-expanded')==='false')b.click();document.getElementById('ntHead').scrollIntoView()`); await sleep(200); await L.shot(`${SHOTS}/notify-settings-1280.png`) }
+  if (SHOTS) { await L.ev(`document.getElementById('ntGrid').scrollIntoView()`); await sleep(200); await L.shot(`${SHOTS}/notify-settings-1280.png`) }
 
   // ---------- a mention: a local notification from the live channel ----------
   await L.go('/liedjes');
@@ -86,21 +90,31 @@ try {
   await L.until(`return !!document.querySelector('[data-ntkind=talk]')`);
   await L.ev(`const c=document.querySelector('[data-ntkind=talk]');c.checked=false;c.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await L.until(`const j=await (await fetch('/api/push')).json();return !j.kinds.includes('talk')&&j.kinds.length===3`), 'talk off: the subscription follows');
+  check(await L.until(`return !!document.querySelector('#ntGrid [data-ntstd=device]')&&/dit apparaat 3/.test(document.querySelector('[data-row=soorten] .srv').textContent)`), 'not the default any more: Herstel in Zoals standaard, the row says dit apparaat 3');
   await mention('@Lars hallo?');
   await sleep(2500);
   check((await notes(L)).length === 0, 'talk off: no notification for a mention');
-  await L.ev(`const c=document.querySelector('[data-ntkind=talk]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
-  await L.until(`const j=await (await fetch('/api/push')).json();return j.kinds.includes('talk')`);
+  await L.click('#ntGrid [data-ntstd=device]');
+  check(await L.until(`const j=await (await fetch('/api/push')).json();return j.kinds.includes('talk')&&j.kinds.length===4&&!!document.querySelector('#ntGrid .ntdef .ntstd')`), 'Herstel: back to the default, talk on again, the subscription follows');
 
   // Phone width: the section fits.
   await L.size(390, 844);
   await L.go('/ik/instellingen#meldingen');
   await L.until(`return !!document.getElementById('ntOn')`);
   check(await L.ev(`return document.getElementById('ntHead').offsetWidth>0&&!document.getElementById('ikJump').offsetWidth`), 'phone: #meldingen opens the group as its own page');
+  await L.ev(`document.getElementById('ntGrid').scrollIntoView()`);
+  check(await L.ev(`const g=document.getElementById('ntGrid').getBoundingClientRect();return g.right<=innerWidth+1&&g.width>300`), 'phone: the grid fits the width');
+  if (SHOTS) { await sleep(200); await L.shot(`${SHOTS}/notify-grid-390.png`) }
   await L.ev(`const b=document.querySelector('[data-unfold=notify]');if(b.getAttribute('aria-expanded')==='false')b.click();document.getElementById('ntHead').scrollIntoView()`);
   const wide = await L.ev(`return document.documentElement.scrollWidth - innerWidth`);
   check(wide <= 1, 'phone: no sideways scroll', wide);
   if (SHOTS) { await sleep(200); await L.shot(`${SHOTS}/notify-settings-390.png`) }
+  await L.size(1440, 900);
+  await L.go('/ik/instellingen#meldingen');
+  await L.until(`return !!document.getElementById('ntGrid')`);
+  await L.ev(`document.getElementById('ntGrid').scrollIntoView({block:'center'})`);
+  check(await L.ev(`return document.documentElement.scrollWidth-innerWidth<=1`), 'desk: no sideways scroll');
+  if (SHOTS) { await sleep(200); await L.shot(`${SHOTS}/notify-grid-1440.png`) }
   await L.size(1280, 1000);
 
   // ---------- Ik → Instellingen → Meldingen: the device, removable ----------

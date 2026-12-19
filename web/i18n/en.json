@@ -482,6 +482,7 @@
   "set.brings": "What you bring yourself",
   "set.otherBands": "In {bands} you have a name, photo and roles of your own.",
   "set.toBand": "To {band}",
+  "set.whereRow": "What reaches me where",
   "set.notifyRow": "On this device",
   "set.notifyOn": "On · {n} of {all} kinds",
   "set.notifyBlocked": "Blocked by your browser",

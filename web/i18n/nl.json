@@ -482,6 +482,7 @@
   "set.brings": "Wat neem je zelf mee",
   "set.otherBands": "In {bands} heb je een eigen naam, foto en rollen.",
   "set.toBand": "Naar {band}",
+  "set.whereRow": "Wat komt waar",
   "set.notifyRow": "Op dit apparaat",
   "set.notifyOn": "Aan · {n} van {all} soorten",
   "set.notifyBlocked": "Geblokkeerd door je browser",
