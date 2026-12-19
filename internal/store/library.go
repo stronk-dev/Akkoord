@@ -103,6 +103,7 @@ type LibRow struct {
 	OwnWork    bool    `json:"own_work,omitempty"`
 	Sample     bool    `json:"sample,omitempty"` // Voorbeeld (migration 0045)
 	Work       string  `json:"work,omitempty"`   // busy: the server still processes the original; failed: a step failed (uploader and helpers only)
+	Thumb      []int   `json:"thumb,omitempty"`  // a take's or loose recording's waveform thumbnail (ThumbOf), filled by the handler
 }
 
 // LibBatch is one member's publication inside a night: who and their line.

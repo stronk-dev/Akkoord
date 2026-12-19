@@ -37,6 +37,8 @@ import { nightChip, coverHtml } from './media.ts';
 import { takePills, nameHtml, sessieHref, type PillKind } from './takepills.ts';
 import type { TakeName } from '../music/takename.ts';
 import { kindChip, isLoose, KIND_SHORT, type Kind } from './tracks.ts';
+import { avatar } from './avatar.ts';
+import { thumbSvg } from './thumbwave.ts';
 
 export interface LibRow {
   id: number; name: string; subtitle?: string; song?: number; song_title?: string; day: string; part?: string;
@@ -47,6 +49,7 @@ export interface LibRow {
   kind?: Kind; stem_group?: string; stem_label?: string; own_work?: boolean; // what it is (tracks.ts)
   sample?: boolean; // Voorbeeld (Liedjes, Voorbeeldliedjes)
   work?: 'busy' | 'failed'; // the server still processes the original, or a step failed (uploader and helpers only)
+  thumb?: number[]; // a small waveform (store.ThumbOf), for the take strips
 }
 /** A recording of a night that is not a take (a source, or one shared whole), and what the band has of it. */
 export interface LibRec { id: number; name: string; visibility: string; chapters: number; sample?: boolean; edit?: boolean; published?: number; unpublished?: number; changed?: number }
@@ -66,8 +69,8 @@ export interface LibHost {
   edit(id: number, key: string): void;
   /** A night's detail next to the library (/opnames/sessie/{night}). */
   openNight(key: string): void;
-  /** Play these recordings as a queue from start. */
-  play(ids: number[], start: number): void;
+  /** Play these recordings as a queue from start (at: from that fraction of the first one). */
+  play(ids: number[], start: number, at?: number): void;
   /** The open recording and night (highlighted). */
   current(): { id: number; night: string };
   /** A session was archived (on) or brought back: lists that hold its takes are stale. */
@@ -509,12 +512,16 @@ function lineHtml(r: LibRow, i: number, k: string, cur: number, song: boolean) {
   const day = (song || loose) && r.day ? `${esc(fmtDay(r.day))}${r.part ? ` <span class="rl-part">${esc(PARTS[r.part] ?? r.part)}</span>` : ''}` : '';
   const when = !day ? '' : r.batch ? `<a class="small rl-when" href="${esc(sessieHref(r))}" data-tip="Naar de sessie: alle takes van die dag" tabindex="-1">${icon('calendar')} ${day}</a>` : `<span class="small rl-when">${icon('calendar')} ${day}</span>`;
   const pills = (loose ? kindChip(r) + (r.own_work ? '<span class="rchip" data-tip="Eigen werk">Eigen werk</span>' : '') : '') + takePills(r, song ? ['song', 'sessie', 'kept', 'faved', 'uploader'] : loose ? ['sessie', 'event', 'setlist', 'kept', 'faved'] : ['sessie', 'event', 'setlist', 'kept', 'faved', 'uploader']);
-  return `<div class="rl-t${r.id === cur ? ' cur' : ''}${found ? ' hit' : ''}" role="treeitem" tabindex="-1" data-id="${r.id}" data-key="${esc(k)}" data-i="${i}" aria-selected="${r.id === cur}">
+  // A take strip (U56 #13): who (face), when, a waveform to play from a spot, the rating.
+  const face = r.uploader ? `<span class="rl-face" role="img" aria-label="Door ${esc(r.uploaded_by || 'een bandlid')}" data-tip="Door ${esc(r.uploaded_by || 'een bandlid')}">${avatar({ id: r.uploader, name: r.uploaded_by || '?' }, 20)}</span>` : '';
+  const wave = r.thumb?.length ? `<button type="button" class="rl-wave" data-sa="at" tabindex="-1" aria-label="Afspelen vanaf deze plek" data-tip="Tik waar je wilt beginnen">${thumbSvg(r.thumb)}</button>` : '';
+  return `<div class="rl-t${r.id === cur ? ' cur' : ''}${found ? ' hit' : ''}${wave ? ' has-wave' : ''}" role="treeitem" tabindex="-1" data-id="${r.id}" data-key="${esc(k)}" data-i="${i}" aria-selected="${r.id === cur}">
     <button class="sm rl-play" data-sa="one" aria-label="Afspelen vanaf hier" tabindex="-1">${icon('play')}</button>
-    <span class="rl-tn">${nameHtml(rowName(r))}${host.badge(r)}${when}${h ? `<span class="small rl-hit">${icon('search')} ${esc(h.hit)}</span>` : ''}</span>
+    <span class="rl-tn">${face}${nameHtml(rowName(r))}${host.badge(r)}${when}${h ? `<span class="small rl-hit">${icon('search')} ${esc(h.hit)}</span>` : ''}</span>
     <span class="rl-tp">${pills}</span>
     <span class="small rtime">${r.duration ? host.clock(r.duration) : ''}</span>
     <span class="rl-tf">${flagsHtml(r)}</span>
+    ${wave}
     ${r.take ? ratingLine(judged(r.id)) : ''}
   </div>`;
 }
@@ -663,6 +670,11 @@ export function sessionClick(e: MouseEvent, scope: { rows(k: string): LibRow[] }
     switch (a.dataset.sa) {
       case 'all': host.play(takes.map(r => r.id), 0); break;
       case 'one': { const line = a.closest<HTMLElement>('.rl-t')!; const i = takes.findIndex(r => r.id === +line.dataset.id!); host.play(takes.map(r => r.id), Math.max(0, i)); break }
+      case 'at': { // the strip's waveform: play this take from where it was tapped
+        const line = a.closest<HTMLElement>('.rl-t')!, i = takes.findIndex(r => r.id === +line.dataset.id!), box = a.getBoundingClientRect();
+        const at = box.width > 0 && e.clientX ? Math.min(0.98, Math.max(0, (e.clientX - box.left) / box.width)) : 0;
+        host.play(takes.map(r => r.id), Math.max(0, i), at); break;
+      }
       case 'view': host.openNight(k); break;
       case 'edit': host.edit(+a.dataset.id!, a.dataset.key ?? ''); break;
       case 'arch': void archiveSession(k, true); break;
@@ -881,6 +893,9 @@ export const LIB_CSS = `
 .rl-tn{min-width:0;overflow-wrap:anywhere}.rl-kind{color:var(--mut);text-transform:uppercase;font-size:10px;letter-spacing:.04em}.rl-tn .tname{font-weight:600}.rl-tn .rl-nrs{display:block}
 .rl-tp{min-width:0}.rl-tp .tpills{margin:0}.rl-when{display:inline-flex;align-items:center;gap:3px;margin-left:6px;color:var(--mut);text-decoration:none;white-space:nowrap}a.rl-when:hover{color:var(--ink);text-decoration:underline}.rl-when svg{width:12px;height:12px}.rl-t .rtime{text-align:right;color:var(--mut)}
 .rl-tf{display:flex;gap:2px;align-items:center;justify-content:flex-end;min-width:20px}.rl-tf .sm{min-height:28px}
+.rl-face{display:inline-flex;vertical-align:-5px;margin-right:6px}.rl-face .av{flex:none}
+.rl-wave{grid-column:2/-1;display:block;width:100%;max-width:520px;height:30px;min-height:0;padding:3px 0;margin:0;border:0;border-radius:6px;background:none;color:color-mix(in srgb,var(--mut) 55%,transparent);cursor:pointer}
+.rl-wave:hover,.rl-wave:focus-visible,.rl-t.cur .rl-wave{color:var(--ink)}.rl-wave svg{display:block;width:100%;height:100%;fill:currentColor}
 .rchip{display:inline-block;margin-left:6px;font-size:11px;border:1px solid var(--line);border-radius:20px;padding:0 7px;color:var(--mut);white-space:nowrap}.rchip.warn{border-color:#d9a400;color:var(--ink)}
 .rbadge.arch{background:color-mix(in srgb,var(--mut) 25%,var(--card))}
 .rl-soon{color:var(--mut);display:flex;flex-wrap:wrap;gap:4px;align-items:center}.rl-soon .sm{min-height:26px;padding:0 8px}.rl-soon .ic{width:13px;height:13px}

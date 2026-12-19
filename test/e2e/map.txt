@@ -722,6 +722,9 @@ internal/server/alignment.go             performance offlinenext embed
 
 # Shared session detail, wrap-up and catalogue
 web/src/app/sessionpage.ts               sessies sessionpage
+web/src/app/thumbwave.ts                 recordings sessies sessionpage nightpage
+internal/server/thumbs.go                recordings sessies sessionpage songrecs
+internal/store/thumbs.go                 recordings sessies sessionpage songrecs
 web/src/app/sessies.ts                   sessies sessionpage
 web/src/app/repetitie.ts                 sessies sessionpage
 web/src/app/played.ts                    sessies sessionpage

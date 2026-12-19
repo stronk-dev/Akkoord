@@ -1,6 +1,10 @@
 package store
 
-import "context"
+import (
+	"context"
+	"database/sql"
+	"errors"
+)
 
 // NightIndexQuery uses the viewer's local calendar and hour. Offset and
 // Limit apply only to history. The planner owns the complete future calendar.
@@ -9,6 +13,12 @@ type NightIndexQuery struct {
 	Hour, Offset, Limit    int
 	Text, Song, Place, Who string
 	Open                   bool
+	// One night only (the session page's Afronden checklist): its day, part
+	// and event, from its key; Night is false for the whole index.
+	Night     bool
+	NightDay  string
+	NightPart string
+	NightEv   int64
 }
 
 type NightIndexRow struct {
@@ -29,6 +39,27 @@ type NightIndexRow struct {
 	Costs      int      `json:"costs"`
 	CostsOpen  bool     `json:"costs_open"`
 	Open       []string `json:"open"`
+	// The timeline's extras (nightExtras): who said "kan",
+	// what was played, and a waveform thumbnail of the night's whole
+	// recording when this member sees one.
+	Faces []NightFace `json:"faces,omitempty"`
+	Songs []NightSong `json:"songs,omitempty"`
+	Thumb []int       `json:"thumb,omitempty"`
+	// ThumbRec is the whole recording the thumbnail comes from (the
+	// server fills Thumb from it).
+	ThumbRec int64 `json:"-"`
+}
+
+// NightFace is a band member who said "kan" for that day part.
+type NightFace struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// NightSong is one song played that night, as the played log has it.
+type NightSong struct {
+	Song  int64  `json:"song,omitempty"`
+	Title string `json:"title"`
 }
 
 type NightIndexPage struct {
@@ -196,6 +227,7 @@ var nightIndexSQL = `WITH` + nightBalances + `
    FROM summary
    WHERE (?6='' OR recording_match OR instr(lower(day||' '||part||' '||kind||' '||title||' '||place||' '||titles||' '||names),lower(?6)))
      AND instr(lower(titles),lower(?7)) AND instr(lower(place),lower(?8)) AND instr(lower(names),lower(?9))
+     AND (NOT ?13 OR (day=?14 AND part=?15 AND ev=?16))
  ),
  future AS (
    SELECT * FROM filtered WHERE upcoming AND NOT ?10
@@ -209,7 +241,7 @@ var nightIndexSQL = `WITH` + nightBalances + `
 
 func (s *Store) NightIndex(ctx context.Context, m Member, q NightIndexQuery) (NightIndexPage, error) {
 	page := NightIndexPage{Next: []NightIndexRow{}, Past: []NightIndexRow{}}
-	rows, err := s.DB.QueryContext(ctx, nightIndexSQL, m.Workspace.ID, m.ID, m.Account, q.Today, q.Hour, q.Text, q.Song, q.Place, q.Who, q.Open, q.Limit+1, q.Offset)
+	rows, err := s.DB.QueryContext(ctx, nightIndexSQL, m.Workspace.ID, m.ID, m.Account, q.Today, q.Hour, q.Text, q.Song, q.Place, q.Who, q.Open, q.Limit+1, q.Offset, q.Night, q.NightDay, q.NightPart, q.NightEv)
 	if err != nil {
 		return page, err
 	}
@@ -244,5 +276,71 @@ func (s *Store) NightIndex(ctx context.Context, m Member, q NightIndexQuery) (Ni
 		}
 		page.Past = append(page.Past, r)
 	}
-	return page, rows.Err()
+	if err := rows.Err(); err != nil {
+		return page, err
+	}
+	rows.Close()
+	for _, list := range [][]NightIndexRow{page.Next, page.Past} {
+		for i := range list {
+			if err := s.nightExtras(ctx, m, &list[i]); err != nil {
+				return page, err
+			}
+		}
+	}
+	return page, nil
+}
+
+// maxNightSongs caps the played songs a timeline row carries.
+const maxNightSongs = 8
+
+// nightExtras fills a row's faces, songs and thumbnail. Faces are band
+// members who answered "kan" for the day part; songs come from the played
+// log (its automatic entries brought up to date, as /api/played does); the
+// thumbnail's recording is a whole recording of that night this member
+// sees, the band's before their own private round.
+func (s *Store) nightExtras(ctx context.Context, m Member, r *NightIndexRow) error {
+	ws := m.Workspace.ID
+	if r.Event > 0 {
+		rows, err := s.DB.QueryContext(ctx, `SELECT a.member_id, u.display_name FROM availability a JOIN members u ON u.id = a.member_id AND u.workspace_id = a.workspace_id
+			WHERE a.workspace_id = ? AND a.day = ? AND a.part = ? AND a.answer = 'kan' AND u.removed_at IS NULL ORDER BY a.updated_at, a.member_id`, ws, r.Day, r.Part)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var f NightFace
+			if err := rows.Scan(&f.ID, &f.Name); err != nil {
+				rows.Close()
+				return err
+			}
+			r.Faces = append(r.Faces, f)
+		}
+		rows.Close()
+		if r.Played > 0 {
+			ps, err := s.PlayedLog(ctx, ws, PlayedFilter{Event: r.Event})
+			if err != nil {
+				return err
+			}
+			for _, p := range ps {
+				for _, it := range p.Items {
+					if len(r.Songs) < maxNightSongs {
+						r.Songs = append(r.Songs, NightSong{Song: it.Song, Title: it.Title})
+					}
+				}
+			}
+		}
+	}
+	if r.Recordings == 0 && r.Takes == 0 {
+		return nil
+	}
+	var id int64
+	err := s.DB.QueryRowContext(ctx, `SELECT r.id FROM recordings r
+		WHERE r.workspace_id = ?1 AND r.kind = 'session' AND r.parent_id IS NULL AND r.source_rev = 0 AND r.state != 'uploading'
+		  AND (r.event_id = ?3 OR (r.event_id IS NULL AND r.day = ?4 AND (coalesce(r.part, '') = ?5 OR (?3 > 0 AND coalesce(r.part, '') = ''))))
+		  AND `+visibleSQL("?2")+`
+		ORDER BY r.visibility = 'band' DESC, r.duration DESC, r.id LIMIT 1`, ws, m.ID, r.Event, r.Day, r.Part).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	r.ThumbRec = id
+	return err
 }
