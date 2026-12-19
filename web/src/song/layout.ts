@@ -170,20 +170,29 @@ export interface Fit {
 
 /** Place blocks at a given font size and column count; null if something can't fit. */
 export function pack(bs: Block[], frame: Frame, font: number, ncols: number, o: FitOptions, extra?: Extra): Placed[] | null {
+  return packRows(bs, frame, font, ncols, o, extra)?.placed ?? null;
+}
+
+interface Packed { placed: Placed[]; rows: number[]; cap: (page: number) => number }
+
+function packRows(bs: Block[], frame: Frame, font: number, ncols: number, o: FitOptions, extra?: Extra): Packed | null {
   const colW = (frame.width - 2 * frame.margin - (ncols - 1) * frame.gutter) / ncols;
   const rowH = o.lineHeight * font;
   const colRows = (frame.height - 2 * frame.margin) / rowH;
   const headRows = frame.headRows; // head rows are sized relative to the body font too
   const placed: Placed[] = [];
+  const heights: number[] = [];
   let page = 0, col = 0, y = 0;
   const headEx = (frame.headExtra ?? 0) / rowH;
-  const avail = () => colRows - (page === 0 ? headRows + headEx : 0);
+  const cap = (p: number) => colRows - (p === 0 ? headRows + headEx : 0);
+  const avail = () => cap(page);
   for (let i = 0; i < bs.length; i++) {
     const b0 = bs[i];
     if (b0.chars * o.charWidth * font > colW) return null;
     const wrap = b0.notes.reduce((a, n) => a + noteRows(n, font, colW, o.charWidth) - 1, 0);
     const ex = (extra ? extra(b0, colW) / rowH : 0) + wrap;
     const b = ex ? { ...b0, rows: b0.rows + ex } : b0;
+    heights.push(b.rows);
     const gap = y > 0 ? ROWS.gap : 0;
     if (y + gap + b.rows > avail()) {
       col++; y = 0;
@@ -196,7 +205,60 @@ export function pack(bs: Block[], frame: Frame, font: number, ncols: number, o: 
     placed.push({ block: i, page, col, y: y + gap });
     y += gap + b.rows;
   }
-  return placed;
+  return { placed, rows: heights, cap };
+}
+
+/**
+ * Even out the columns of every page (P36): the blocks pack() put on a page
+ * keep their order and their page, whole sections stay whole, but they are
+ * spread so the columns end at about the same height instead of the first
+ * being full and the last nearly empty. Columns are only left empty at the
+ * end of a page with fewer blocks than columns.
+ */
+export function balanceColumns(placed: Placed[], rows: number[], ncols: number, cap: (page: number) => number): Placed[] {
+  if (ncols < 2) return placed;
+  const out: Placed[] = [];
+  for (let start = 0; start < placed.length;) {
+    const page = placed[start].page;
+    let end = start;
+    while (end < placed.length && placed[end].page === page) end++;
+    const items = placed.slice(start, end), m = items.length, c = cap(page);
+    // Height of items[i..j) stacked in one column.
+    const height = (i: number, j: number) => {
+      let h = 0;
+      for (let k = i; k < j; k++) h += rows[items[k].block] + (k > i ? ROWS.gap : 0);
+      return h;
+    };
+    // cost[k][i]: least squared slack putting items[i..] into columns k..ncols-1.
+    const cost: number[][] = Array.from({ length: ncols + 1 }, () => Array(m + 1).fill(Infinity));
+    const cut: number[][] = Array.from({ length: ncols + 1 }, () => Array(m + 1).fill(m));
+    cost[ncols][m] = 0;
+    for (let k = ncols - 1; k >= 0; k--) {
+      for (let i = m; i >= 0; i--) {
+        if (i === m) { cost[k][i] = (ncols - k) * c * c; cut[k][i] = m; continue } // the rest of the page stays empty
+        for (let j = i + 1; j <= m; j++) {
+          const h = height(i, j);
+          if (h > c + 1e-6) break;
+          const v = (c - h) ** 2 + cost[k + 1][j];
+          if (v <= cost[k][i] + 1e-9) { cost[k][i] = v; cut[k][i] = j } // a tie keeps the first column the taller one
+        }
+      }
+    }
+    if (!Number.isFinite(cost[0][0])) { out.push(...items); start = end; continue }
+    let i = 0;
+    for (let k = 0; k < ncols && i < m; k++) {
+      const j = cut[k][i];
+      let y = 0;
+      for (let t = i; t < j; t++) {
+        if (t > i) y += ROWS.gap;
+        out.push({ ...items[t], col: k, y });
+        y += rows[items[t].block];
+      }
+      i = j;
+    }
+    start = end;
+  }
+  return out;
 }
 
 const pagesOf = (p: Placed[]) => (p.length ? p[p.length - 1].page + 1 : 1);
@@ -222,10 +284,10 @@ export function fit(sections: Section[], frame: Frame, o: FitOptions = PRINT, ex
     let pick: Fit | null = null;
     for (const n of o.columns) {
       for (let f = o.maxFont; f >= o.minFont - 1e-9; f -= o.step) {
-        const p = pack(bs, frame, f, n, o, extra);
-        if (p && pagesOf(p) <= best) {
+        const r = packRows(bs, frame, f, n, o, extra), p = r?.placed;
+        if (r && p && pagesOf(p) <= best) {
           if (!pick || f > pick.font + 1e-9)
-            pick = { font: f, columns: n, pages: pagesOf(p), split, over: false, placed: p, blocks: bs };
+            pick = { font: f, columns: n, pages: pagesOf(p), split, over: false, placed: balanceColumns(p, r.rows, n, r.cap), blocks: bs };
           break;
         }
       }

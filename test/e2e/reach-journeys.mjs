@@ -166,6 +166,8 @@ export const JOURNEYS = c => {
       steps: [nav('grepen'), type('#gQ', 'F#m7')], goal: '#gQ' }),
     J('lid-drill', 'lid', 'weekly', 'phone', 'Drill the chord changes of a song', { home: 'Oefenen → Trainer (or song → Oefen deze grepen)', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), songMore], goal: '#sTrain' }),
+    J('lid-print', 'lid', 'monthly', 'desk', 'Print a song for the music stand, columns evened out (P36)', { home: 'Liedjes → song → Afdrukken', act: true,
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), songMore], goal: '#sPrint' }),
     J('lid-tuner', 'lid', 'weekly', 'phone', 'Tune my instrument', { home: 'Oefenen → Stemmen (U52)', act: true,
       steps: [nav('oefenen')], goal: '#prTune' }),
     J('lid-members', 'lid', 'monthly', 'desk', 'Who is in the band and who plays what?', { home: 'Band → Leden',
