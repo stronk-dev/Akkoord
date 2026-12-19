@@ -191,14 +191,15 @@ async function learnBadge() {
   b.hidden = !n; b.textContent = String(n);
 }
 
-/** Tabs never listed under Meer: Ik is the avatar, Grepen a tool reached
- *  from the song and Oefenen, and the Planner and Setlijsten are Agenda. */
-const NOT_IN_MORE = ['ik', 'grepen', 'planner', 'setlijsten', 'agenda'];
+/** Tabs never listed under Meer: Ik is the avatar, and the Planner and
+ *  Setlijsten are Agenda. (Grepen has no tab: a tool reached from the song
+ *  and Oefenen.) */
+const NOT_IN_MORE = ['ik', 'planner', 'setlijsten', 'agenda'];
 /** The tabs the phone bar folds into Meer, only those the tier opens (an
  *  aanhang's Liedjes or a lid's Sessies on another tier are no tab of theirs). */
 export function moreTabs() {
   const t = document.body.dataset.tier ?? '', full = ['lid', 'invaller'].includes(t);
-  // Signed out, the bar is the old one: Meer keeps Grepen and Ik (Ik → Instellingen for this device).
+  // Signed out, the bar is the old one: Meer keeps Ik (Ik → Instellingen for this device).
   const skip = full || t === 'aanhang' ? NOT_IN_MORE : ['agenda'];
   return [...document.querySelectorAll<HTMLAnchorElement>('nav.rail a[data-nav]')].filter(a => {
     const n = a.dataset.nav!;

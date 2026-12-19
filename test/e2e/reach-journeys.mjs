@@ -31,8 +31,8 @@ const see = (t, o = {}) => ({ t, sel: SEE, ...o });
 const BUDGET = { daily: 2, weekly: 3, monthly: 4, rare: 6, once: 3 };
 // Ik is the avatar on a phone (U85): its name row opens Ik.
 const ik = [nav('ik', { vp: 1440 }), tap('#whoBtn', { vp: 390 }), tap({ t: 'Jouw pagina', in: '.pop', sel: '[role=menuitem]' }, { vp: 390 })];
-// Grepen is a tool of the loop (U85): the rail at 1440, Oefenen → Grepen on a phone.
-const grepen = [nav('grepen', { vp: 1440 }), nav('oefenen', { vp: 390 }), tap('#prGrips', { vp: 390 })];
+// Grepen is a tool of the loop (U85; off the desktop rail too, 19 Dec 2026): Oefenen → Grepen at every width.
+const grepen = [nav('oefenen'), tap('#prGrips')];
 // Agenda on a phone (U85): the Planner and Setlijsten in one tab. Komend comes first (what is
 // next, its set, Kom je?); Maand and Setlijsten are one tap away.
 const agenda = nav('agenda', { vp: 390 });
