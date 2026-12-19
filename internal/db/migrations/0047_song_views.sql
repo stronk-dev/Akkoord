@@ -1,4 +1,4 @@
--- Bekijken (docs/EDITING.md): a member's personal view of a song, kept in
+-- Bekijken (docs/UX.md §4b3 (edit model)): a member's personal view of a song, kept in
 -- the account (every device), never part of the band's song. semis moves the
 -- sounding pitch; capo (optional) replaces the capo the member plays with.
 -- A setlist's gig transpose adds to semis on stage (gig plus personal).

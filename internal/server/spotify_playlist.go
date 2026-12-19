@@ -249,16 +249,24 @@ func (s *server) spotifyPlaylistSave(w http.ResponseWriter, r *http.Request) {
 	made := s.madePlaylist(ctx, acct, l.kind, l.id)
 	created := false
 	pid := ""
+	// What Spotify says about the profile flag: from the GET for an update,
+	// from the create answer for a new one (verified below).
+	public, verified := false, false
 	if made != nil && !req.New {
 		// Still there? A playlist removed in Spotify asks before a new one.
-		if _, err := s.spotifyCall(ctx, acct, "GET", "/v1/playlists/"+url.PathEscape(made.ID)+"?fields=id", nil, nil); err != nil {
+		var p struct {
+			Public *bool `json:"public"`
+		}
+		if _, err := s.spotifyCall(ctx, acct, "GET", "/v1/playlists/"+url.PathEscape(made.ID)+"?fields=id,public", nil, &p); err != nil {
 			s.spotifyFailed(w, acct, err)
 			return
 		}
 		pid = made.ID
+		public, verified = p.Public != nil && *p.Public, p.Public != nil
 	} else {
 		var p struct {
-			ID string `json:"id"`
+			ID     string `json:"id"`
+			Public *bool  `json:"public"`
 		}
 		if _, err := s.spotifyCall(ctx, acct, "POST", "/v1/me/playlists", map[string]any{"name": name, "public": false, "description": "Gemaakt met Akkoord"}, &p); err != nil {
 			s.spotifyFailed(w, acct, err)
@@ -269,6 +277,7 @@ func (s *server) spotifyPlaylistSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		pid, created = p.ID, true
+		public = p.Public != nil && *p.Public
 	}
 	// Replace with the first hundred, then add the rest in hundreds.
 	path := "/v1/playlists/" + url.PathEscape(pid) + "/items"
@@ -293,8 +302,48 @@ func (s *server) spotifyPlaylistSave(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	slog.Info("spotify playlist saved", "account", acct, "kind", l.kind, "tracks", len(tracks), "created", created)
-	writeJSON(w, 200, map[string]any{"id": pid, "url": "https://open.spotify.com/playlist/" + pid, "count": len(tracks), "created": created})
+	listed := s.spotifyOffProfile(ctx, acct, pid, public, verified)
+	slog.Info("spotify playlist saved", "account", acct, "kind", l.kind, "tracks", len(tracks), "created", created, "on_profile", listed)
+	writeJSON(w, 200, map[string]any{"id": pid, "url": "https://open.spotify.com/playlist/" + pid, "count": len(tracks), "created": created, "profile": listed})
+}
+
+// spotifyOffProfile keeps a playlist Akkoord made off the member's Spotify
+// profile and reports whether Spotify still lists it there. The Web API's
+// `public` flag is the profile listing ("Toevoegen aan profiel"), not who
+// can open the playlist: anyone with the link can, and only the Spotify app
+// makes a playlist private ("Privé maken"). Spotify has been seen to answer
+// `public: true` despite `public: false` on create, so the flag is read back
+// (Get Playlist, fields=public), set with Change Playlist Details when it is
+// on, and read back once more. Nothing of the answers is kept. A failure here
+// never undoes the saved playlist: the member is told to check instead.
+// public: what Spotify last said; verified: that came from a Get Playlist.
+func (s *server) spotifyOffProfile(ctx context.Context, acct int64, pid string, public, verified bool) bool {
+	path := "/v1/playlists/" + url.PathEscape(pid)
+	read := func() (bool, bool) {
+		var p struct {
+			Public *bool `json:"public"`
+		}
+		if _, err := s.spotifyCall(ctx, acct, "GET", path+"?fields=public", nil, &p); err != nil || p.Public == nil {
+			return false, false
+		}
+		return *p.Public, true
+	}
+	if !public && !verified {
+		got, ok := read()
+		if !ok {
+			return false // the save stands; nothing says it is listed
+		}
+		public = got
+	}
+	if !public {
+		return false
+	}
+	if _, err := s.spotifyCall(ctx, acct, "PUT", path, map[string]any{"public": false}, nil); err != nil {
+		slog.Info("spotify playlist still on profile", "account", acct, "step", "details")
+		return true
+	}
+	got, ok := read()
+	return !ok || got
 }
 
 // spotifyFailed answers with what the member can do; never Spotify's text.

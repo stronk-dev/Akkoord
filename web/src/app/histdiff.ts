@@ -1,4 +1,4 @@
-// History compare in the inspector (docs/EDITING.md decision 3): renders a
+// History compare in the inspector (docs/UX.md §4b3 (edit model), decision 3): renders a
 // diffSong / diffGrips result. The diff itself is pure (song/diff.ts).
 import { type LineDiff, type GripChange, shape } from '../song/diff.ts';
 import { esc } from './core.ts';

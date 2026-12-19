@@ -1,4 +1,4 @@
--- Labelled revisions with the grips (docs/EDITING.md decision 3, DESIGN §5).
+-- Labelled revisions with the grips (docs/UX.md §4b3 (edit model), decision 3, DESIGN §5).
 --
 -- kind:       what the change was: text, transpose, grips, status, restore or
 --             import. The 10-minute same-author merge only merges a save

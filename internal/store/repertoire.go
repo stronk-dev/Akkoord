@@ -13,7 +13,7 @@ import (
 	"unicode"
 )
 
-// Repertoire answers (DESIGN §10.12, UX §4y, docs/DISCOVERY.md §2 item 4,
+// Repertoire answers (DESIGN §10.12, UX §4y, docs/SOCIAL.md §8.4,
 // Decision 2): a band sees what fraction of a song
 // list a candidate knows ("kent 9 van de 14"), never which songs.
 //

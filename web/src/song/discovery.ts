@@ -1,7 +1,7 @@
 // Candidate matching is deliberately conservative. A title alone does not
 // identify a performance, and durations on compilations can be misleading.
 import { mediaOf } from './media.ts';
-import { parseSong, linkParts, type Song } from './parse.ts';
+import { parseSong, linkParts, isHeaderLine, type Song } from './parse.ts';
 export interface Hit {
   title:string; artist:string; source:string; album?:string; year?:number; duration?:number;
   isrc?:string; deezer?:number; spotify?:string; youtube?:string; cover?:string; art?:string;
@@ -96,7 +96,7 @@ export function addSources(body:string,links:string[],cover:string) {
   if(coverURL(cover)&&!song.meta.cover)rows.push('Cover: '+cover);
   if(!rows.length)return body;
   // Preserve the first (implicit title) line and the original source order.
-  const at=body.search(/^\s*\[[^\n]*\]\s*$/m);
+  const at=(()=>{let o=0;for(const l of body.split('\n')){if(/^\s*\[[^\n]*\]\s*$/.test(l)||isHeaderLine(l))return o;o+=l.length+1}return -1})();
   const head=at<0?body:body.slice(0,at), tail=at<0?'':body.slice(at);
   if(at<0)return rows.join('\n')+'\n'+body;
   return head+(head&&!head.endsWith('\n')?'\n':'')+rows.join('\n')+'\n'+tail;

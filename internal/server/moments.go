@@ -8,7 +8,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-// Moment cards (DESIGN §10.13, UX §4z, docs/DISCOVERY.md §2 item 5,
+// Moment cards (DESIGN §10.13, UX §4z, docs/SOCIAL.md §8.5,
 // Decision 4). The rules and what is stored are store/moments.go; this file
 // holds the routes and the trust gates (invalMay) the cards' actions need.
 // In-app only: nothing here records a notice or sends a push.

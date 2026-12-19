@@ -1,6 +1,8 @@
 # Akkoord app shell and journeys
 
-[Interface inventory and design directions](SURFACES.md)
+The workflow map below is the index of everything Akkoord does: every
+domain, step, persona flow and measured journey. The rest of this file and
+the other docs ([README](README.md)) are the detail behind it.
 
 **Usual roles.** Open *Mijn vaste rollen* from Bezetting or use *Ik → Mijn
 profiel*. Choose *Vast* for default assignments and automatic planner coverage,
@@ -46,14 +48,14 @@ musician (2.7); low-tech members (2.23) through print and offline.
 
 **Measured by.** Kiezen: `lid-vote`, `lid-topic`, `lid-songs-state`,
 `drummer-status`. Uitzoeken: `lid-addsong`, `lid-editsong`, `lid-tab-new`,
-`lid-chordsize`, `lid-aanvullen`,
+`lid-chordsize`, `lid-kant`, `lid-aanvullen`,
 `lid-aanvullen-bron`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
 `lid-history`, `lid-transpose`. Oefenen: `lid-practise`, `lid-playalong`,
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`. Klaar: `lid-songstatus`, `lid-song-facts`.
 Spelen: `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`,
-`lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-stage`, `drummer-play`,
+`lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-stage`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `inv-chart`, `leider-lesbrief`, `les-songs`, `les-chords`,
 `les-when`. Terugluisteren: `lid-session`, `lid-take`,
 `lid-take-song`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`,
@@ -285,7 +287,7 @@ member (2.23), the non-Dutch speaker (2.24), next of kin (2.25).
 `new-install`, `new-start`, `new-invite-landing`, `new-invite-planner`,
 `new-invite-learn`, `new-invite-set`, `vis-login`, `lid-me`, `lid-recovery`,
 `lid-passkey`, `lid-otherdevice`, `lid-photo`, `lid-theme`, `lid-offline`,
-`lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-notify`, `lid-push`,
+`lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-spotify-playlist`, `lid-notify`, `lid-push`,
 `lid-mail`, `lid-export`, `lid-delete`, `lid-news`.
 
 **Flows.** Every flow's exit by account deletion (*Lid* 5, *Multi-band
@@ -298,6 +300,36 @@ follows and gets told* 4–5 (push, e-mail).
 - **Off by default** for everything that leaves the server: push, e-mail,
   the Spotify link.
 - **Ingrijpend comes last**, with its own confirmation per action.
+
+### Rules across places
+
+These hold in every domain (from the 16 Dec journey checklist, which the
+map replaces).
+
+- **Start from the task, keep bookmarks.** Links, notifications, search and
+  browser history carry the id, filter, selected view and band; an old URL
+  still opens its place. Scroll is restored per history entry while the
+  shell lives; an older notification with no detail id opens the parent view.
+- **The server decides visibility.** A link names a destination and grants
+  no rights. Aanhang links open their own agenda. Substitute and Scene
+  commitments expose only their permitted details. Public and cross-band
+  song sharing keeps the scat boundary.
+- **Undo before commit.** Deleting a planner event waits through the undo
+  period; leaving before it commits keeps the event. Stale edits ask for a
+  fresh decision. The offline shell is installed from the app entry, so a
+  visit to Uitagenda cannot replace it.
+- **Maps without services.** Map and board modes reuse the visible result
+  set. Regional counts use 37 approximate anchors; unmatched locations stay
+  in the list. Chat spaces have no physical position. No location
+  permission, geocoder, external tiles or API key. The simplified outlines of
+  the European Netherlands in `web/src/app/netherlands.ts` use
+  [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/)
+  1:10m provinces and lakes from the
+  [vector data](https://github.com/nvkelso/natural-earth-vector/tree/master/geojson);
+  projection and layer names are in the file header.
+- **Narrow screens.** Beheer tabs become a native selector with the chosen
+  page in the URL; settings, access, recovery and moderation stay forms or
+  lists where accuracy matters.
 
 ### Where each place serves
 
@@ -380,6 +412,106 @@ noted.
   when a band's only lid is gone (2.9; CLI only), an organiser deleting
   her request (6.1), a plein moderator's handover when their band rests
   (3.6), a guided drain before unpairing a machine (7.3).
+
+## Surface review · 17 December 2026
+
+A design review by musician task. Start with the information
+that answers the question. Open a form when the musician chooses to change
+something. Each row describes a design direction, including what to keep.
+It is a code and journey inventory. Only the flows named in browser tests
+have a visual check. The sections below document the implemented controls.
+
+### First example · who plays this part?
+
+The song, version, set and rehearsal share [Bezetting](../web/src/app/songroles.ts).
+Read the lineup from the portraits, part names and commitments. A badge on a
+portrait represents the **part on this row**. A musician can appear twice.
+Names, offers, availability and scope stay readable in text. A dashed instrument
+marks an empty place. Initials work without a photo. Opening an assignment
+reveals player choices. Saving a person for one night leaves the underlying
+song untouched.
+
+[Role symbols](../web/src/app/roleicon.ts) are shared with the profile and
+planner. Free labels stay intact and unmatched instruments use a music note.
+The icon carries no matching or permission logic. A normal part and a skill
+someone can offer occasionally are separate choices for each band.
+
+### Rehearsal and music
+
+| Surface · source | What the musician needs | Visual treatment and stopping point |
+|---|---|---|
+| Vandaag, tips, notifications · today, moments, notify | What changed and where do I act? | Put the changed person, decision or take beside the destination. Group repeat changes per object. Keep one read action. |
+| Sessies and Afronden · sessies, sessionpage | Find a night and see unfinished work | Use date, venue and a short line of played, take and media counts. Show only outstanding items as actions. Never infer attendance from a recording. |
+| Planner month, day, availability · planner, quorum | Can we rehearse? | Keep the calendar grid. In the day panel pair missing instrument symbols with people who replied and a separate group for unknowns. Keep a text reason for the colour. |
+| Agenda, proposals, live rehearsal · repetitie, agendatools | What is next, and what can wait? | Highlight the current item and remaining time. Use a short running order with secondary setup under the pencil. Keep Nu, done and carry distinct. |
+| Bezetting, assignments and exceptions · songroles | Who covers this part tonight? | Portrait, instrument badge, name and status. Reuse those rows in open-parts summaries. Keep the scope above actions. |
+| Liedjes list, search and versions · songs, search, versions | Which chart should I open? | Put artist, key and current version next to the title. Show personal adjustments once. Keep dense keyboard search. |
+| Sheet, Papier, Podium, ink · songs, preview, sheetdrag, ink | Read from a stand | Spend the space on the chart. Show section, next entry and page progress only during navigation. Keep pointer, pedal and manual turn available. |
+| Chart editor, arranging and revisions · editor, arrange, histdiff | Which text or chord will change? | Show affected lines and chord anchors in the actual chart. Keep plain text editing and explicit conflict choices. |
+| Import, lookup, duplicates and review · import, bulkimport, lookup, importreview, dupes | Did the right arrangement come in? | Show one representative verse or instrumental section inside the signed-in preview. Flag unmatched sections. Never send text from the workspace to search providers. |
+| Grepen, fingering, collections · grepen, picker, choose | Can I play this grip? | Use the chord diagram as the choice. Keep fret number, tuning, alternate fingers and text equivalents visible. |
+| Set builder, estimates, gig sheet · setlists, settimes, draaiboek | What do we play and how long will it take? | Align start times beside songs and breaks. Emphasise the current occurrence and its effective key. Keep drag and keyboard reorder. |
+| Samen, Tussendoor, stage pack · bandsession, sessionpanes, tussendoor, stagepack | Who leads and can I return? | Show leader, shared item, paused state and one return action. A follower renders permitted data locally. Never mirror draft text or operate remote audio. |
+| Oefenen, parts, learning list · practice, prepare, workparts, workqueue | What should I practise next? | Combine the instrument mark, section, last attempt and play action in a row. A personal completion never signs off a band decision. |
+| Tuner, metronome and drill · tuner, metronome, practice | Am I in tune or in time? | Preserve the large needle, pulse and counts. Keep an accessible numeric readout and reduced motion. |
+| History and statistics · played, playlog, stats | What actually happened? | Separate plays from nights. A short sequence of dates can lead back to the original session. Keep exact values and correction history. |
+
+### Sound and media
+
+| Surface · source | What the musician needs | Visual treatment and stopping point |
+|---|---|---|
+| Capture, device choice, upload queue · capture, recrecord, recupload | Is the recording safe? | Prioritise input level, elapsed time, local copy and acknowledgement by the server. Separate pausing from discarding. |
+| Opnames, archived nights and takes · reclib, recordings, takepills | Which take was that? | Date, short waveform when peaks already exist, duration, reference and visibility. Keep text rows when no peaks exist. |
+| Editor, chapters and changes · recstudio, recchanges, reccomments | Find and correct one passage | Anchor markers and comments to time. Distinguish draft, saved and published segments. Keep numeric start and end inputs. |
+| Take review and comparison · judge | Which performance should we keep? | Put the two takes on equal footing with the same controls. Render member votes compactly. Changing the reference stays explicit. |
+| Sources, Meespelen, singing and alignment · sourcepanel, tracks, sing, uitlijnen | Can I start at this section? | Show the selected performance and clock. Mark timing gaps against that take. Do not imply that different solos share timing. |
+| Compact player, large player and queue · nowplaying, playercontrols, playerfull | Keep listening while working | One position, loop and transport. Reserve no whole-page overlay space for the floating player. Visualisations stay inside the large player. |
+| Partijen, processing and export · recparts, stemload, recexport | Is my part ready? | Instrument-labelled faders with mute and solo. Show progress and retry next to the affected item. Keep original playback available. |
+| Photos, video and camera · media, camera | Which memories did we share? | Use a thumbnail strip, uploader and visible audience. Separate the private tray, published album and unshared items. |
+
+### Band, people and public surfaces
+
+| Surface · source | What the musician needs | Visual treatment and stopping point |
+|---|---|---|
+| Band, members, departing and handover · band, lineup, tiers | Who is in the band and who has access? | Reuse authorized portraits with usual and occasional labels. Give permissions a separate control from instruments. Preserve confirmation for removal. |
+| Stage layout, equipment and inputs · plot, band | Where do we stand and plug in? | Reuse instrument symbols on the existing stage plan. Match numbered channels to the input list. Keep the printable list. |
+| Spullen · gear | Can I take this amp to rehearsal and who has it now? | Start with the booking day. Show open requests and current custody together. Separate reservation, pickup and confirmed return. |
+| Rooms, pot, expenses and payments · potrooms, pot, wbw | What is booked and who owes what? | Pair room and time. Show split totals beside names as weights change. Distinguish a running balance from a paid invoice. Keep precise entry forms. |
+| Overleg, direct messages, spaces and threads · talkview, conv, threads, gesprek | Which conversation and audience am I in? | Keep channel or person and audience in view. Use small context previews for songs, nights and takes. Never expose a private title through a preview. |
+| Proposals and agreements · overleg, convcards, lineup | Is this settled? | Put decision, deadline and objection state in a single readable card. Keep votes and edits explicit. |
+| Scene calendar, gigs, jams and pleinen · sceneview, scene, pleinen | Where can we meet? | Put date and area ahead of description. Offer a location view only where coordinates can be shown at their authorised precision. Keep a list for keyboard and offline use. |
+| Prikbord and saved searches · prikbord | Browse or find one match? | Keep dense filtering for intent-driven search and a board for browsing. Reuse the same result and privacy rules. Interest never exposes a name prematurely. |
+| Musicians, bands, invallers and repertoire · muzikant, invaller, repertoire, bands | Can we play together? | Instrument labels, availability and shared-song counts. Keep private repertoire out of public cards. Offer a clear path to one conversation. |
+| Public band, share links and waiting room · bandpage, spaceshare, tiers, scat | What may this visitor see? | Published band identity and authorised events only. Preserve server-side scat, curated media and invitation boundaries. Avoid anonymous queue actions. |
+
+### Account, support and infrastructure
+
+| Surface · source | What the musician needs | Visual treatment and stopping point |
+|---|---|---|
+| Shell, band switcher, search, sidebars · main, bottom, core, search | Where am I and how do I return? | Keep band identity visible and highlight the active destination. Restore the selected item as well as scroll. Phone close buttons remain inside safe areas. |
+| Profile and preferences · profile, ik, prefs | What applies to me here? | Show per-band role choices and immediate previews for appearance. Keep private preferences separate from public presence. |
+| Sign-in, joining, invitations, recovery and devices · login, passkey, account, reclaim, qr | Which identity or band am I granting access to? | Keep device, band, expiry and revoke actions explicit. Retain copyable codes and plain forms. No decorative urgency. |
+| Offline, install, conflicts and sync · offline, install, prefsync | Can I use this at rehearsal? | List what is available, pending or failed. Keep retry beside the affected item. A local save and a server acknowledgement must look different. |
+| Privacy, reports, blocks and exports · privacy, report, datarights, security | Who can see this and can I undo it? | Group by audience, show the consequence in words and keep confirmations simple. |
+| Beheer, applications, processing and storage · beheer, admindashboard, adminlists, aanvraag, partpolicy | Which service needs attention? | Separate current health from configuration. Show affected bands and last successful action before technical details. Keep exact limits, dates and audit tables. |
+| Landing, About, agreements, updates · landing, about | Is this for me and what changed? | Use a representative public-safe example and short release entries. Keep policy, credits and support searchable and plain. |
+
+### Order for a future pass
+
+1. Reuse the portrait and part vocabulary in the rehearsal gap list and
+   the day inspector. Prove a singer can tell a missing bass from a missing
+   reply without opening individual forms.
+2. Keep the reason for opening a sheet. Test a repeated set entry, a rehearsal
+   section and a chapter, including return after access is withdrawn.
+3. Compare two takes and resume the chosen passage from the player or practice
+   list. Reuse peaks already available. No extra processing job for decoration.
+4. Evaluate the venue and public discovery views against a real booking task
+   before adding another location surface.
+
+Stop when the person can identify the object, its current state, the scope of
+the change and the next action. Review keyboard focus, 390 and 1440 widths,
+long names, missing photos, high contrast, motion preferences and slow loads.
+Keep a text fallback. Reuse the same underlying authorisation and data source.
 
 ## Song jobs and playback modes · 17 December 2026
 
@@ -475,7 +607,8 @@ Each occurrence becomes a fresh agenda item in set order. Breaks, item
 notes, pinned arrangements and transposition stay in the set. Replaying a
 conflict must leave another member's populated agenda intact.
 
-See [bottom controls](BOTTOM.md), [timing](PERFORMANCE.md) and
+See [Nu speelt and the bottom controls](#4b4-nu-speelt-and-the-bottom-controls-built-dec-2026),
+[timing](TRACKS.md#timing-a-performance) and
 [server administration](BEHEER.md). The original design notes follow.
 
 ## Original app shell proposal
@@ -529,7 +662,7 @@ and also browsable on its own.
   with unread messages, else the one used last; its back button shows the
   channel list (`/overleg/kanalen`). The desktop rail keeps every tab.
   Overleg includes the band's own talk and spaces with other bands (§4n).
-  Scene covers discovery beyond the band. See [Journeys](JOURNEYS.md).
+  Scene covers discovery beyond the band. See [the workflow map](#the-bands-way-of-working--19-december-2026).
 - **Ik in the rail** (band leader's decision, 16 Dec 2026: the top right was too
   full). The band's work items first; *Ik* (yours, not the band's) sits at
   the bottom of the rail after a thin divider, with your own small picture as its
@@ -796,7 +929,7 @@ and also browsable on its own.
   carrying scrolls at the edges.
   *Blad* toggles the sheet preview. Close the editor to see just the sheet. The sheet lays pages side by side when the
   box is wide enough to keep them large, otherwise stacked.
-- **Geschiedenis** (*Meer → Geschiedenis*, docs/EDITING.md decision 3). Each
+- **Geschiedenis** (*Meer → Geschiedenis*, §4b3, the edit model, decision 3). Each
   revision row shows when, who and what: its label, else its kind (*Tekst*,
   *Getransponeerd*, *Grepen*, *Status*, *Teruggezet*, *Import*). Clicking a row
   shows that version read-only and a compare under the list: *‹versie› met
@@ -1441,7 +1574,7 @@ A ledger only (DESIGN §10.6). Akkoord pays and collects nothing. A line at the 
 - **Luisteren on a setlist** plays the band's own takes (reference, else the
   newest) in the mini player, labelled "Referentie-take van de band"; it never
   plays YouTube or Spotify. The button reads *Luisteren: band-takes*, shortened to *band-takes* on narrow screens.
-- **Timing** beside the source opens a separate [timing editor](PERFORMANCE.md).
+- **Timing** beside the source opens a separate [timing editor](TRACKS.md#timing-a-performance).
   Tap or drag entrances, skip or repeat a section, add an instrumental passage,
   then preview with the sheet. Saving changes this performance only. Uitlijnen
   in the song editor still arranges chords over lyrics.
@@ -1455,7 +1588,7 @@ A ledger only (DESIGN §10.6). Akkoord pays and collects nothing. A line at the 
   (play/pause, ±5 s, position, current section, Aftellen, tempo ± and Tik, click volume).
   A tilde marks estimated sections. Tapping the sheet seeks the source.
   Leaving the song folds playback into the mini player. Returning to the song
-  reopens the same controls. See [player surfaces](PLAYER-SURFACES.md).
+  reopens the same controls. See [§4b4](#4b4-nu-speelt-and-the-bottom-controls-built-dec-2026).
 
 ## 4b3. Playing with a song's tracks (built 16 Dec 2026, docs/TRACKS.md)
 
@@ -1477,7 +1610,7 @@ TRACKS.md for the data) are used in four ways, all in the Meespelen controls in 
   clock like any source.
 - **Practising.** Herhaal sectie loops the current occurrence. Slow down a track
   with pitch preserved or choose a supported YouTube rate. Spotify explains its
-  restriction. [Tuning and practice pitch](PITCH.md) apply to local media only.
+  restriction. [Tuning and practice pitch](TRACKS.md#pitch-tuning-and-speed) apply to local media only.
 - **Legacy stamps** such as `[Refrein @1:02 @2:30]` and imported lyric times
   belong to the Origineel or, in its absence, the first link. Begin vanaf…
   copies a timing to another source with an optional offset and a separate save.
@@ -1518,11 +1651,65 @@ TRACKS.md for the data) are used in four ways, all in the Meespelen controls in 
   metronome and count-in, its own slider). On YouTube the Muziek control goes
   up to 100 %; on Spotify it is shown disabled (see below).
 
-Not yet: the mixer in *Nu speelt* (the recordings player); stems on the stage
-bar beyond play/pause.
+The recordings player (*Nu speelt*) has the Partijen mixer too (STEMS §5,
+`partMixer` in `recplayer.ts`). Not yet: stems on the stage bar beyond
+play/pause.
 
 e2e: `test/e2e/tracksplay.mjs`. Unit: `song/linetime.test.ts`,
 `music/stems.test.ts`.
+
+## 4b4. Nu speelt and the bottom controls (built Dec 2026)
+
+### Layout per width
+
+The starting views had a transport inside a second song panel. At 390 px a take with four faders occupied almost the entire sheet. Full screen hid the song tools and showed a queue with a single placeholder. A musician should be able to check the selected take, start a loop, adjust a mix and read the sheet without changing the clock.
+
+| Width | Mini | Nu speelt | Full screen |
+|---|---|---|---|
+| 390 px phone | Source and title, time, play, short jumps and expand. The seek bar stays inside the safe area. | Bottom sheet with a sticky source/title and size controls. Open the source picker in place. Keep the sheet visible above the timeline and transport. Meer reveals timing, practice options, count-in and mix. Wrap long take names and let the panel scroll vertically. | Keep play and seek in the main view. The Meespelen button opens source, timing, count-in and mixer as a bottom sheet with its own close button. Escape dismisses the sheet first. |
+| 1024 px tablet | Keep the current source visible beside an open inspector. | Right panel up to 580 px. The inspector narrows it. Shorten the jumps group before squeezing buttons. | Transport and song timeline in the flexible column, a collapsible song tools column beside them. Keep at least 300 px for the tools. |
+| 1440 px desktop | Keep the same compact bar and keyboard controls. | Same panel width as tablet. Leave space for the song and inspector. | A larger visualisation or selected provider, section blocks, time, transport and speed. Use the right column for song tools or the recording queue, according to source. |
+
+Podium keeps its compact source name, clock and play button. Opening the panel from there and folding it back never takes over the page-turning keys.
+
+### Shared controls
+
+The player floats on every page, including while moving between Liedjes, Opnames, Setlijsten and Overleg. The page height is independent of the player height. The handle moves the expanded panel on larger screens. See *Bottom controls* below.
+
+The recording workspace and both modes of Nu speelt use the same transport and audio speed selector. Nu speelt uses the same seekable waveform, A–B range control and player position commands for recordings and practice audio. The recording workspace keeps its editing features including zoom, markers and timed comments. Meespelen adds section repeat, count-in and source selection.
+
+For uploaded tracks each authorized waveform comes from that recording’s peak data. Multiple stem tracks draw their envelopes on the same timeline. Partijen retain their source overview. A chapter maps back to the original audio through its start and skips. The player disregards late overview responses for a previous source. A device file, an embed or a metronome has no stored recording peaks. Keep the clock or progress control available according to source capability.
+
+### Interaction and lifetime
+
+- The mini bar reflects the session's source and song. Expanded and full views share the same Nu speelt header, seek bar, transport and options. Switching size keeps the active source, selection, loop, count-in, mix and speed.
+- Leaving the song folds Meespelen into the mini bar. On phones, switching to another view folds either panel and leaves playback running. Status messages clear the current player height and navigation.
+- On a phone Meespelen starts as one row. The picker opens on request. Expanding the mini bar opens the waveform and controls directly. Pressing play during the permission check waits for that selection. With no saved selection, uploaded track or external link, explicit playback prefers the reference and then the newest shared take. A private round requires explicit selection.
+- The source selector offers accessible tracks, take shortcuts and specific takes, a local file, supported links and the metronome. Once a choice is made the list folds, leaving the source and take details visible. Only that source's timing summary and entry to Uitlijnen belong here. Editing happens on its own screen.
+- For songs, previous and next refer to sections. Full screen keeps the same song controls, replacing the recording queue with Meespelen. Recording-only actions, votes, notes and requests do not apply to a song session. Manual clocks have no invented duration. An embedded player supplies its clock, never media bytes for analysis.
+- Closing full screen returns to the same control in Nu speelt. Closing the player releases its session. The compact view keeps a mounted iframe alive. Full screen may move that iframe only when the browser supports a state-preserving DOM move. Otherwise the embed stays in Nu speelt.
+- Browser coverage lives in `tracksplay.mjs`, `player.mjs`, `playerfull.mjs`, `play.mjs`, `followset.mjs`, `embed.mjs` and `partijen.mjs`. Physical mobile lock-screen behaviour still requires a device check.
+
+### Bottom controls
+
+Only navigation, drawing tools and sheet undo reserve space. Samen lives in the header and moves into the existing Podium toolbar. Both sizes of Nu speelt float above those rows on every page, for all playback sources. Toasts sit above the controls.
+
+#### Layout
+
+- The phone tabs already occupy a grid row. Podium has its own controls and page size. On stage the compact controls replace the tabs and mini. An explicitly opened panel sits above the stage controls.
+- `bottom.ts` measures rendered rows with one ResizeObserver. A hidden tool costs zero. An off-screen iframe does not create another player slot. An open full-screen player owns its own layout.
+- Each fixed row receives its distance from the bottom. The shell adds the safe inset once. Main content and the desktop inspector reserve only docked controls, excluding the tabs that the grid already accounts for. The sheet can fit the available height even in page mode. The player can scroll independently when its tools need more room. Tablet inspectors keep their full height beside the player. Opening a phone inspector folds playback. Expanding playback again overlays the sheet, whose contents can scroll clear of it.
+- A contextual row should be mounted once, toggle `hidden` with its state and register with the shared layout. Avoid adding offsets to individual pages. The observer only writes changed measurements on the next animation frame.
+
+#### Nu speelt over the page
+
+Opening, folding or resizing a player leaves the page viewport and scroll position stable. The measured overlap adds scroll room after the content of pages, split panes and the song sheet. Centered previews use an absolute spacer to keep the fitted page in place. Above 700 px, drag the move handle, click it to switch sides or use arrow keys. Home restores the bottom right corner. The position lasts for the current player session. CSS keeps the panel within the usable area as the inspector, viewport or contents change.
+
+On a phone, the default song player is one row. Play, source, Meer and close remain reachable. Selecting the source opens the picker. Meer opens the detailed controls including timing, speed, mix and the provider view. Minder returns to the row. Source problems remain readable with a way out. On phones leaving a view folds either player to the mini bar. Expanded panels are limited to 38% of the phone viewport or 48% on desktop, with scrolling inside the panel and a sticky header. All sizes keep the same clock, controls and mounted provider.
+
+#### Checks
+
+`followset.mjs` combines real live set and ink controls, a persistent test toast, the song row and mini at 390, 820, 1024 and 1440 px. `tracksplay.mjs` compares the shell, sheet dimensions and scroll position before and after opening, scrolls the last line clear, and checks the compact row, expanded options and real loop toast on navigation. `player.mjs` checks the inspector and a recording above the tabs. It opens and folds the player over sets, calendar, recordings, conversations, practice and settings on desktop and phone. Pass `E2E_SHOTS` for the bottom layout captures.
 
 ## 4b2. Sheet view — Scherm and Papier (Dec 2026)
 
@@ -1552,8 +1739,39 @@ together. Neither layout rewrites the song text.
 
 ## 4b3. Bekijken, Proberen and band changes (built Dec 2026)
 
-The edit model of docs/EDITING.md, first part (E1). Each change says for
-whom it is.
+**The edit model** (decided 16 Dec 2026). Research inventoried about 35
+kinds of change in the app; each lands on one of five levels:
+
+- **Bekijken:** a personal view, with a chip "… · alleen voor jou ×".
+- **Proberen:** a try-out bar, Terug on the left, *Toepassen voor de band* on the right.
+- **Concept:** a private draft (later).
+- **Voorstel:** a change others accept (existing threads).
+- **Bandwijziging:** a labelled revision plus an undo toast.
+
+Decided in the dialog:
+1. **Song page −½/+½ = Bekijken**, remembered per member per song (account
+   level) and also applied in Meespelen and Podium. *Toepassen voor de band*
+   opens Proberen, then saves one revision labelled "Getransponeerd −1" (text
+   and grips together) with an undo toast. Setlist ± stays per gig, labelled
+   "voor dit optreden".
+2. **Scope labels everywhere:** "voor de band", "alleen voor jou", "alleen op
+   dit apparaat". One shared undo toast for every band change (undo = a new
+   revision on the current state).
+3. **Grips in revisions:** the grip sheet is saved with the text in each
+   revision, in one transaction. Revisions are labelled by kind; the
+   10-minute merge stops when the kind changes. History compare shows a text
+   and chord diff, and restoring goes through a preview.
+4. **Versions (fork).** *Nieuwe versie* copies the text and grips on screen
+   into a new named version of the same song (DESIGN §4b). Its first revision
+   has kind `fork` and records the source version and revision; the
+   Bandversie is untouched. *Maak dit de bandversie*, Oude versies and
+   Samenvoegen als versies write labelled marks of kind `version` and `merge`
+   (same text). These three kinds are written by the server only; a client
+   cannot send them. Every step has an undo toast.
+
+Not chosen: Mijn greep and arrangementen; delete to archive and the gig freeze.
+
+The first part (E1) as built. Each change says for whom it is.
 
 - **Bekijken.** The song head's −½/+½ is my own view, never the band's song.
   - A chip next to them says *−1 · alleen voor jou ×*. × clears it.
@@ -5103,7 +5321,7 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
 |---|---|---|
 | Status | Suggestie, Uitzoeken, Oefenen, Klaar (one tap, current ticked) | – (the status chip owns it) |
 | Spelen (step 5) | Op het podium, Op setlijst…, Afdrukken | Op setlijst…, Afdrukken, the Blad options, how often it was played |
-| Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Tekst importeren |
+| Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Kanttekening… (asks for the section, §4ai), Tekst importeren |
 | Oefenen (step 3) | Meespelen, Op mijn werklijst, Op leerlijst van… (lid), Grepen oefenen, Stemmen | Op mijn werklijst, Op leerlijst van…, Grepen oefenen, Stemmen |
 | Delen | Link kopiëren, Kopie naar ▸ | Naar de band, Kopie naar, other band, ChordPro, Delen zonder tekst |
 | Beheren | Samenvoegen met…, Versies | Samenvoegen met…, Versies, Nieuwe versie, Geschiedenis, Liedje verwijderen |
@@ -5139,6 +5357,58 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
   type-ahead, Esc; Shift+F10 or the Context Menu key on a row. The sheet is
   the menu primitive's `sheet` option (`core.ts` `openMenu`), so the phone
   song page's ⋯ (U86) can open the same grouped sheet.
+
+## 4ai. Kanttekeningen on the sheet, and the section header's menu (P50, 19 Dec 2026)
+
+**Trigger.** The band leader asked for notes on a song. The first version
+(P44) hid *Kanttekening* behind conditions: it showed only when the band text
+was editable, so a transposed, capo or notation view, which most players
+use, left a tap on a section header with a bare popup of grip items and
+nothing about a note. It also pinned the note behind the header, while a
+kanttekening is a pencil note in the margin beside a passage, with a brace
+over exactly the lines it means. And at a pane narrower than 640 px (a small
+window, the sheet next to the Opmaak panel) the margin collapsed into a faint
+pencil marker without text.
+
+**Journey.** A member is looking at the band's sheet of a song (perhaps in
+their own key) and wants "fuzz aan" next to the chorus, or "rustig opbouwen"
+beside the first two lines of the verse.
+- *1440.* The mouse over the Refrein header shows *+ Kanttekening* in its
+  margin. Press: a bar opens at the bottom with the section lit and the field
+  focused. Type, Enter: the note stands in the margin with a brace down the
+  section. 2 taps from the open song (the press, the typed note). For a few
+  lines: press *+ Kanttekening* beside the first and drag down, or tap the
+  last line while the bar is open (3).
+- *390.* A tap on the header opens its menu as a bottom sheet with
+  *Kanttekening* first; tap it, type, Enter (3). A tap on a lyric line shows
+  *+ Kanttekening* beside it for a few seconds (3). The brace stays in the
+  narrow margin; a tinted pencil marker (a chip on the header for a section
+  note) opens the note.
+- *Editing.* A tap on a note opens the same bar: change the words, tap other
+  lines to re-span it (a drag on the first or last line moves that end), or
+  *Weghalen*. *Ongedaan maken* comes along like any sheet edit.
+- *Locked.* An old version, the set's gig sheet or a key try-out are
+  read-only: the menu item is greyed with the reason in plain Dutch, and a
+  tap on a note shows its text with that reason.
+- *Somewhere else.* Liedacties → Voorbereiden → *Kanttekening…* asks for the
+  section, then opens the bar on it.
+
+**The section header's menu** follows U77's grouped model (§4ah): a heading
+with the section's name, *Kanttekening* first (or *bewerken* and *weghalen*
+when it has one), then *Deze sectie* (Aanvullen in …, Uitlijnen…, Op mijn
+werklijst, Oefen de reeks), *Grepen* (Grepen in de tabel, Grepen uit
+collectie…; folded under *Meer* without a chord instrument) and *Verplaatsen*
+(the section boundary a line earlier or later). Every item has a plain hint.
+A compact menu at 1440, a bottom sheet with headings on a phone.
+
+Before (editable band text): Refrein · Kanttekening… · Sectie een regel
+eerder/later laten beginnen · Aanvullen in Refrein… (editor only) · Toon in
+de grepen-tabel · Grepen uit collectie… · Uitlijnen… · Op mijn werklijst ·
+Oefen de reeks van deze sectie, mostly without hints. In a transposed view a
+tap did nothing, and a long press showed only the grip and practice items.
+
+**A comment after the header** (`[Refrein] fuzz aan`) is a separate, smaller
+thing: a word or two after the name in quieter type, typed in the text.
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 
