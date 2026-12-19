@@ -148,7 +148,8 @@ web/src/app/adminlists.ts       machines admin about trust pleinen datarights jo
 web/src/app/admindashboard.ts   machines admin jobs datarights journeys plans
 web/src/app/serversetup.ts      machines admin spotify
 web/src/app/adminworkers.ts     machines machinelink jobs workerjobs catworker admin bestanden backups
-web/src/app/adminruns.ts        machines jobs workerjobs bestanden machinelink
+web/src/app/adminruns.ts        machines jobs workerjobs bestanden machinelink admin
+web/src/app/jobsview.ts         machines jobs workerjobs bestanden machinelink
 web/src/app/filespanel.ts       bestanden
 internal/server/recfiles.go     bestanden
 internal/server/recfiles_test.go NONE

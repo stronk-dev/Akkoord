@@ -57,6 +57,8 @@ try {
     'the old role cards, Wat draait waar and Gekoppelde machines are gone');
   check(await p.ev(`return !!document.querySelector('#admMove #admStorage [name=policy]')&&!!document.querySelector('#admMove #admCatWhere')&&!!document.querySelector('#admRuns #admRunList')`),
     'copies and the catalogue move under Verplaatsen; the job list stays');
+  check(await p.until(`return [...document.querySelectorAll('#admRunList [data-view]')].map(b=>b.dataset.view).join()==='running,queued,failed,today'&&!!document.querySelector('${card('app')} [data-machine-jobs=app]')`),
+    'Taken: four views, and Taken on Deze server\'s card');
   // The last holder of a kind cannot be unticked.
   check(await p.ev(`return (await (await fetch('/api/admin/machines/app/duties',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({subject:'job:peaks',on:false})})).json()).reason==='last'`),
     'the API refuses to take the last holder away');
