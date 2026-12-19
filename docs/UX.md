@@ -4186,7 +4186,8 @@ ribbon**, so "when" is always answered.
   1440, by weight; full width and 2 to 4 rows at 390, by urgency.
 - **Stack.** Up to three next widgets beside the master at 1440, heights
   by weight. Spare rows under a short master go to the next widget (one
-  dwindle step, as in bspwm), or to *Snel* when no other widget is left.
+  dwindle step, as in bspwm): the first widget that fits in them, else
+  *Snel*; with neither, the master keeps them.
   *Straks* lists what comes after as rows (a date block, the kind with its
   time, the band and the place).
 - **Flow.** The rest in rows of 12 columns, in order. Leftover columns go
@@ -4199,7 +4200,8 @@ ribbon**, so "when" is always answered.
 **Allocation.** Weight `w = U × (1.4 − 0.1·b)` with `U` = 8 (Nu), 4
 (Binnenkort), 2 (Wacht op je), 1 (Rustig) and `b` the base priority. Each
 widget declares a minimum footprint from its content (a checklist needs
-4 columns × 3 rows; faces, a quote or two buttons need 4 × 2; else 3 × 1).
+4 columns × 3 rows; a list asks for 2 to 5 rows by its rows and band
+headings; faces, a quote or two buttons need 4 × 2; else 3 × 1).
 The hero block is 4 rows when the master is *Nu*, else 3, grown to fit the
 stack's minimums. Master columns = `clamp(round(12 × w_master / Σw_hero), 5, 8)`.
 Stack heights and leftover columns are split by weight with largest
