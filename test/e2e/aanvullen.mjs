@@ -120,10 +120,12 @@ try {
       await p.ev(`const ta=document.getElementById('src'),row=ta.value.split('\\n').findIndex(l=>l.startsWith('[Solo'));ta.scrollTop=Math.max(0,row*parseFloat(getComputedStyle(ta).lineHeight)-40);
         const cs=getComputedStyle(ta),r=ta.getBoundingClientRect(),lh=parseFloat(cs.lineHeight),y=r.top+parseFloat(cs.paddingTop)+(row+.5)*lh-ta.scrollTop,x=r.left+parseFloat(cs.paddingLeft)+12;
         ta.focus();const at=ta.value.split('\\n').slice(0,row).join('\\n').length+2;ta.setSelectionRange(at,at);ta.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:x,clientY:y}))`);
-      const fillIn = await p.until(`return document.querySelector('.pop [data-a=fillIn]')?.textContent`, 3000);
+      // P53: the header opens the section panel, with Aanvullen in Solo… under Deze sectie.
+      const fillBtn = `[...document.querySelectorAll('#secBar:not([hidden]) button')].find(b=>b.textContent.startsWith('Aanvullen in'))`;
+      const fillIn = await p.until(`return ${fillBtn}?.textContent`, 3000);
       check(fillIn?.includes('Aanvullen in Solo'), 'the section header offers Aanvullen in Solo…', fillIn);
       if (fillIn) {
-        await p.click('.pop [data-a=fillIn]');
+        await p.ev(`${fillBtn}.click()`);
         check(await p.until(`return document.getElementById('fScope')?.value==='s2' && document.querySelectorAll('#fillPane .fch').length===2`), 'it opens the proposal narrowed to the Solo');
         await p.click('#tryBack');
         await p.until(`return !document.getElementById('fillPane')`);
