@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readyDay, summaryLine, readyShort, readyTile, yearTile, overviewTiles, ledenSum, potSum, podiumSum, gearSum, paginaSum, instSum, type Readiness } from './bandoverzicht.ts';
+import { readyDay, summaryLine, readyShort, readyTile, yearTile, overviewTiles, releasesTile, ledenSum, potSum, podiumSum, gearSum, paginaSum, instSum, type Readiness } from './bandoverzicht.ts';
 import { tile } from './tiles.ts';
 
 const now = new Date('2026-12-16T10:00:00'); // a Wednesday
@@ -51,6 +51,11 @@ test('the order, and the lid-only tiles only with their figures', () => {
   assert.deepEqual(inv.map(t => t.id), ['bReady', 'bLedenTile', 'bYear']);
   assert.deepEqual(overviewTiles(null, leden, now).map(t => t.id), ['bLedenTile']);
   assert.deepEqual(overviewTiles(ov, leden, now)[1].lines, ['2 online', '2 wachten op jullie']);
+});
+
+test('Uitgaven: how often it was played this week, only when it was', () => {
+  assert.deepEqual(releasesTile({ live: 3, public: 1 }).lines, ['1 openbaar']);
+  assert.deepEqual(releasesTile({ live: 3, public: 1, week_plays: 12 }).lines, ['1 openbaar', '12 keer beluisterd deze week']);
 });
 
 test('the start page line: songs, answers and open tasks in one line', () => {

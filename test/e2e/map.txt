@@ -971,6 +971,19 @@ internal/server/recordings.go    release
 internal/server/export.go        release
 internal/store/trust.go          release
 test/e2e/release.mjs             SELF
+# ---- the band's own numbers (DESIGN §7.0.5, P5, U29) --------------------------
+web/src/app/cijfers.ts           cijfers
+web/src/app/cijfers.test.ts      NONE
+web/src/app/releases.ts          cijfers
+web/src/app/bandoverzicht.ts     cijfers
+internal/server/numbers.go       cijfers release publicrelease
+internal/server/numbers_test.go  NONE
+internal/store/plays.go          cijfers
+internal/server/releases.go      cijfers
+internal/server/publicrelease.go cijfers
+internal/server/bandoverzicht.go cijfers
+internal/db/migrations/0128_release_plays.sql cijfers
+test/e2e/cijfers.mjs             SELF
 # ---- following tells you (DESIGN §7.0.5, P2) ----------------------------------
 web/src/app/volgen.ts            volgen release
 internal/server/following.go     volgen release

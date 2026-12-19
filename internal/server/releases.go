@@ -47,6 +47,8 @@ func (s *server) releaseRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/releases/{id}/cover", s.auth(s.releaseCoverImage))
 	mux.Handle("GET /api/releases/{id}/download", s.auth(s.releaseDownload))
 	s.followRoutes(mux) // following.go
+	// The band's own numbers (numbers.go).
+	s.numbersRoutes(mux)
 }
 
 const (
@@ -620,7 +622,7 @@ func (s *server) releaseAudio(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	s.serveTakeFile(w, r, c.rec)
+	s.servePlay(w, r, c, member(r).Account) // counts a play (numbers.go)
 }
 
 func (s *server) releaseDownload(w http.ResponseWriter, r *http.Request) {

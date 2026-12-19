@@ -4,11 +4,13 @@
 //   releaseDialog(take, rel?)   Uitbrengen… from a take's menu in Opnames, and Bewerken in Band → Profiel
 //   showRelease(main, band, id) the release page /scene/bands/{band}/r/{id}
 //   bandReleases(el, band)      Uitgaven on a band's page (what the viewer may see)
-//   showOwnReleases(el)         Band → Profiel → Uitgaven: the band's own list (lids)
+//   showOwnReleases(el)         Band → Bandpagina → Uitgaven: the band's own list (lids),
+//                               with plays per week and the follower total (cijfers.ts)
 //
 // The server decides who sees a release (store.ReleaseVisible) and refuses a
 // note with a line of the song's text; nothing of the song, the session or
-// the members is ever on a release, and nothing is counted.
+// the members is ever on a release. Plays are counted per release per week
+// for the band's lids only, never who (numbers.go).
 
 import { $, api, esc, toast, arm, bp, tier } from './core.ts';
 import { icon } from './icons.ts';
@@ -17,6 +19,7 @@ import { reportButton } from './report.ts';
 import { uploadPicture } from './profile.ts';
 import { followButton } from './volgen.ts';
 import { publicPageOn } from './bandpage.ts';
+import { lastWeeks, playsLine, summary, type BandNumbers } from './cijfers.ts';
 
 export interface Release {
   id: number; band: number; band_name: string; title: string; note?: string; day: string;
@@ -49,6 +52,12 @@ const CSS = `
 .rellist .grow{flex:1 1 auto;min-width:0}.rellist a.relt{font-weight:700;overflow-wrap:anywhere;color:inherit;text-underline-offset:2px}
 .rellist .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .rellist li.gone{opacity:.65}
+#relNums{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:baseline;margin:4px 0 10px}
+#relNums b{font:700 20px/1.1 var(--display,inherit)}
+.relplays{display:flex;gap:8px;align-items:flex-end;margin-top:2px}
+.relbars{display:inline-flex;gap:2px;align-items:flex-end;height:16px;flex:none}
+.relbars i{display:block;width:5px;min-height:2px;border-radius:2px;background:color-mix(in srgb,var(--ink) 22%,transparent)}
+.relbars i.on{background:var(--accent,#ff744e)}
 #relDlg form{display:grid;gap:12px}#relDlg textarea{width:100%;font:inherit;min-height:88px}
 #relDlg fieldset{border:0;padding:0;margin:0;display:grid;gap:4px}#relDlg legend{font-size:13px;font-weight:600;color:var(--mut);margin-bottom:4px}
 @media (max-width:700px){.relpage{grid-template-columns:1fr}.relpage .relcov{max-width:260px}.rellist li{flex-wrap:wrap}}
@@ -235,18 +244,32 @@ let ownCovers = true, ownPublicPage = '';
 export async function showOwnReleases(el: HTMLElement) {
   css();
   if (tier() !== 'lid') { el.innerHTML = ''; return }
-  const r = await api<{ releases: Release[]; covers: boolean; public_page?: string }>('GET', '/api/band/releases', undefined, true);
+  const [r, nr] = await Promise.all([
+    api<{ releases: Release[]; covers: boolean; public_page?: string }>('GET', '/api/band/releases', undefined, true),
+    api<BandNumbers>('GET', '/api/band/numbers', undefined, true)]);
   if (!r.ok) { el.innerHTML = ''; return }
+  const nums = nr.ok ? nr.j : null, now = new Date();
+  const plays = (x: Release) => {
+    if (!nums) return '';
+    const n = nums.releases.find(p => p.id === x.id);
+    if (!n && x.state === 'withdrawn') return '';
+    const weeks = lastWeeks(n?.weeks ?? [], now), top = Math.max(1, ...weeks.map(w => w.plays));
+    const label = `Beluisterd per week, de laatste 12 weken: ${weeks.map(w => w.plays).join(', ')}`;
+    return `<span class="relplays small" data-plays="${n?.total ?? 0}"><span class="relbars" role="img" aria-label="${esc(label)}">${weeks.map(w => `<i class="${w.plays ? 'on' : ''}" style="height:${Math.round(100 * w.plays / top)}%"></i>`).join('')}</span><span>${esc(playsLine(n, nums.week))}</span></span>`;
+  };
   ownList = r.j.releases; ownCovers = r.j.covers; ownPublicPage = r.j.public_page ?? '';
   const row = (x: Release) => {
     const gone = x.state === 'withdrawn';
     const why = x.hidden ? 'Verborgen door beheer' : gone ? (x.take_gone ? 'Ingetrokken: de take is niet meer van de band' : 'Ingetrokken') : AUD[x.audience] + (x.chosen && x.chosen !== x.audience ? ' (een cover blijft op deze server bij de aanhang)' : '');
     return `<li data-release="${x.id}" class="${gone ? 'gone' : ''}">${coverHtml(x, 48)}<span class="grow">${gone ? `<b>${esc(x.title)}</b>` : `<a class="relt" href="${esc(x.page)}">${esc(x.title)}</a>`}
-      <br><span class="small">${esc(longDay(x.day))} · ${esc(why)}${x.own_work ? ' · Eigen werk' : ' · Cover'}${x.updated && !gone ? ' · Bijgewerkt' : ''}${x.public_url && !gone ? ` · <a href="${esc(x.public_url)}" target="_blank" rel="noopener">Openbare pagina</a>` : ''}</span></span>
+      <br><span class="small">${esc(longDay(x.day))} · ${esc(why)}${x.own_work ? ' · Eigen werk' : ' · Cover'}${x.updated && !gone ? ' · Bijgewerkt' : ''}${x.public_url && !gone ? ` · <a href="${esc(x.public_url)}" target="_blank" rel="noopener">Openbare pagina</a>` : ''}</span>${plays(x)}</span>
       ${gone ? '' : `<span class="acts"><button type="button" class="sm" data-rel="edit">${icon('pencil')} Bewerken</button><button type="button" class="sm" data-rel="withdraw">${icon('x')} Intrekken</button></span>`}</li>`;
   };
+  const sum = nums && summary(nums);
   el.innerHTML = `<h3 id="uitgavenH">${icon('send')} Uitgaven</h3>
-    <p class="small">Takes die jullie uitbrachten, elk met een eigen pagina. Uitbrengen doe je in Opnames, in het menu van een gepubliceerde take. Nooit tellers: niemand ziet hoe vaak iets beluisterd is.</p>
+    <p class="small">Takes die jullie uitbrachten, elk met een eigen pagina. Uitbrengen doe je in Opnames, in het menu van een gepubliceerde take.</p>
+    ${sum ? `<div id="relNums" role="group" aria-label="Jullie cijfers"><span id="relFollowers">${icon('users')} <b>${esc(sum.followers)}</b></span><span id="relWeek">${icon('play')} <b>${esc(sum.week)}</b></span></div>
+    <p class="small" id="relNumsWhy">Alleen leden zien deze cijfers. Akkoord telt per week hoe vaak een uitgave werd gestart, zonder te bewaren wie; jullie eigen luisteren telt niet mee. Wie jullie volgt, zie je nooit.</p>` : ''}
     ${ownList.length ? `<ul class="rellist" id="bRelList">${ownList.map(row).join('')}</ul>` : '<p class="small" id="bRelNone">Nog niets uitgebracht.</p>'}`;
 }
 

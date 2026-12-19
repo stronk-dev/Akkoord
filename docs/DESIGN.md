@@ -495,7 +495,7 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   everyone on that instrument played once. The host attaches published takes of the night
   (`event_takes`); insiders stream them through `…/takes/{rid}/audio` while attached and still a
   published take.
-- **Following** (`band_follows`) is private: the band never sees who. Designed 18 Dec 2026 (§7.0.5): its lids will see the total, nobody else any count.
+- **Following** (`band_follows`) is private: the band never sees who. Its lids see the total (§7.0.5, *The owner's own numbers*, built U29), nobody else any count.
   The hub agenda (`GET /api/scene/agenda`) lists aanhang/hub events from today, followed bands
   first, with the going count and my status, never the address.
 - **App routes** (the Scene rail item, UX §4n; `web/src/app/sceneview.ts`): `/scene` (agenda),
@@ -631,8 +631,10 @@ cards, releases and Muzikantkaarten, the bell, push and e-mail kind *volgen* and
 `/p/{slug}` and an item in the band's feed, without replies, while the band page is on
 (`internal/server/publicpost.go`; a signed-out notice on one is `public_notices.target_kind`
 `post`, migration 0122; a public post may hold no line of any of the band's songs; a band that
-beheer hid after a report loses its public pages). The musician's own releases and posts and
-numbers are not built yet. It extends §6.6 (band page, public band page, Muzikantkaart), §7.0.2 (following),
+beheer hid after a report loses its public pages); and the band's own numbers (U29, migration
+`0128_release_plays`, `internal/server/numbers.go`): plays per release per week and the follower
+total in Band → Bandpagina → *Uitgaven* and a line on Band's *Uitgaven* tile, for lids only. The
+musician's own releases, posts and numbers are not built yet. It extends §6.6 (band page, public band page, Muzikantkaart), §7.0.2 (following),
 §10.4–10.5 (moderation, trust, *Melden*), §10.8 (push) and §10.15 (e-mail). The journeys are in
 [PERSONAS.md](PERSONAS.md) §4, *Publishing and following*.
 
@@ -655,12 +657,16 @@ person's answer under a post. A *follower* is an account that ticked *Volgen*.
 - **`release_covers`**: one image per release (JPEG, PNG or WebP, sniffed from the bytes, at most
   2 MB, re-encoded to a 1200 px square JPEG without metadata by the image path the band logo
   uses; `none` shows initials, `logo` the band's approved logo).
-- **`release_plays`**: `(release_id, week)` → `plays`, `week` an ISO week (`2026-W51`). A play is
-  counted on the audio route when a response serves the start of the file (no `Range`, or one
-  starting at byte 0) and the same client has not been counted for that release in the past
-  hour. The client key lives in memory only (the account id when signed in, else the address,
-  hashed with a salt that changes every hour) and is never written. Rows older than 53 weeks are
-  deleted. No row names a listener.
+- **`release_plays`** (built, U29, migration `0128_release_plays`): `(release_id, week)` →
+  `plays`, `week` an ISO week (`2026-W51`), nothing else. A play is counted on both audio routes
+  (`/api/releases/{id}/audio`, `/p/{slug}/r/{rid}/audio`) when a GET is served with 200 or 206
+  from the start of the file (no `Range`, or one starting at byte 0), the listener is not one of
+  the band's own lids or invallers, the User-Agent is not a known crawler, link previewer or
+  fetch tool, and the same client has not been counted for that release in this clock hour.
+  The client key lives in memory only (an HMAC of the account id when signed in, else the
+  address, with the release id, under a random key replaced every hour together with the set; at
+  most 100 000 entries an hour, past that nothing more counts until the hour turns) and is never
+  written. Rows older than 53 weeks are deleted when the hour turns. No row names a listener.
 - **`card_recordings`** (narrow slice built, U71, migration `0125_card_recordings`: upload, listening copy, placement, Zo klinkt het; §6.6 *Eigen opnames*): a musician's own uploads, outside every band: `id`, `account_id`,
   `name`, `day`, the file fields of `recordings` (`ext`, `mime`, `size`, `received`, `state`
   `uploading | ready`, `duration`, `peaks_json`), `own_work`, `created_at`. Stored under
@@ -763,7 +769,7 @@ GET    /api/band/releases                       the band's releases, with plays 
 POST   /api/band/releases                       {recording, title, note, day, audience, download, replies, post?}
 PUT    /api/band/releases/{id}                  the same fields; {state: withdrawn} = Intrekken
 PUT    /api/band/releases/{id}/cover            image body, or {cover: none|logo}
-GET    /api/band/numbers                        {followers, releases: [{id, weeks: [{week, plays}]}]} (lids)
+GET    /api/band/numbers                        {followers, week, releases: [{id, total, weeks: [{week, plays}]}]} (lids; built)
 POST   /api/band/posts                          {body, audience, replies, release?, as_band}
 PUT    /api/band/posts/{id}                     {body?, replies?}; DELETE removes the post and its replies
 GET    /api/me/opnames, POST /api/me/opnames    a musician's own recordings (chunked upload as /api/recordings; built, U71)
@@ -845,7 +851,11 @@ withdrawn, hidden and refused items all give the same 404.
 per release, plays per ISO week (the last 12 weeks shown, 53 kept). Nothing else: no listener,
 place, device, referrer, follower name or comparison with other owners. Invallers and aanhang do
 not get the numbers. Numbers never appear on any page someone else can see, in a feed or in an
-export of another account.
+export of another account. Built for bands (U29): the endpoint refuses everyone but a lid (403);
+Band → Bandpagina → *Uitgaven* shows the follower total, the plays this week, and per release the
+total, this week's plays and a strip of the last 12 weeks; Band's *Uitgaven* tile adds
+`week_plays` (`GET /api/band/overzicht`, lids) as "n keer beluisterd deze week" in a week with
+plays. No notice, push or digest line when a count moves.
 
 #### The public musician page
 
