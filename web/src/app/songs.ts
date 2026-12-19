@@ -33,13 +33,13 @@ import { inkAttach, inkPrint, inkStop, refitAfterInk } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
 import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, insertBlock, editorHistory, editorNative } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
-import { openFill, closeFill, fillButton, fillBadge, type FillCtl } from './aanvullen.ts';
-import type { Scope as FillScope } from '../song/proposal.ts';
+import { openFill, closeFill, fillButton, fillBadge, tapSource, type FillCtl } from './aanvullen.ts';
+import type { Scope as FillScope, Sources as FillSources } from '../song/proposal.ts';
 import { coverURL } from '../song/discovery.ts';
 import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag } from './sheetdrag.ts';
 import { leaveSheet, restoreSheet } from './nowplaying.ts';
-import { initFollow, alignTake, playButton, playLink, embedsAllowed, stageSource, karaokeLink } from './follow.ts';
+import { initFollow, alignTake, playButton, playLink, embedsAllowed, stageSource, karaokeLink, onMeetikken } from './follow.ts';
 import { openSources } from './bronnen.ts';
 import { openBulkSources, bareChip, bareList, bareBar, bareLoading } from './bulkbronnen.ts';
 import { shareCard } from './spaceshare.ts';
@@ -750,7 +750,7 @@ async function tryApply() {
  * Nothing is saved until Alles overnemen (the Proberen bar); Terug or Esc
  * leaves it. A selection of lines in the editor is offered as a part.
  */
-async function fillStart(scope: FillScope = {}) {
+async function fillStart(scope: FillScope = {}, sources?: FillSources) {
   if (!cur || trying) return;
   if (viewing || sheetGig() || !edHost.editable()) { toast('Aanvullen werkt op de tekst van de band. Die staat nu op slot (een oude versie, je eigen weergave of de set).', 6000); return }
   if (!await flush() || dirty || conflict) return;
@@ -763,7 +763,7 @@ async function fillStart(scope: FillScope = {}) {
   if (!view.edit || view.tab !== 'text') { trial.panes = { edit: view.edit, prev: view.prev, tab: view.tab }; setPanes({ edit: true, tab: 'text' }) }
   closeEditorPop();
   trial.fill = openFill($('textPane'), before, {
-    scope, selection,
+    scope, selection, sources, ...(cur.kind === 'band' ? { song: cur.id } : {}),
     show: next => { if (trying !== trial) return; trial.after = next; src().value = next; rerender() },
   });
   rerender(); drawMine();
@@ -807,12 +807,12 @@ async function fillApply() {
 function fillRetry(current: Doc) {
   const t = trying;
   if (!t?.fill || cur?.kind !== 'band') return;
-  const scope = t.fill.scope(), panes = t.panes;
+  const scope = t.fill.scope(), sources = t.fill.sources(), panes = t.panes;
   sheet = current.sheet ?? { id: null, rev: 0, chords: [] };
   cur.rev = current.rev;
   setText(current.body);
   if (panes) setPanes(panes);
-  void fillStart(scope);
+  void fillStart(scope, sources);
 }
 
 // ---------- list ----------
@@ -2210,7 +2210,7 @@ function shownSong() {
   if (e?.kind === 'break') return null;
   const st = !$('stage').hidden ? viewSemis : 0; // stage shift, separate from personal chord shapes and capo
   if (e) return { key: songKey(), bpm:e.bpm, occurrence:e.occurrence, body: e.body, editable: false, song: e.id, version:e.version,rev:e.rev, semis: e.transpose + st };
-  return { key: songKeyOpen(), bpm:sheetGig()?.bpm, occurrence:sheetGig()?.occurrence, body: text(), editable: !viewing && !trying && !sheetGig(), version:cur?.kind==='band'?cur.v:undefined,rev:cur?.kind==='band'?cur.rev:undefined,dirty,song: cur?.kind === 'band' ? cur.id : undefined, semis: (sheetGig()?.transpose??0) + st || undefined };
+  return { key: songKeyOpen(), bpm:sheetGig()?.bpm, occurrence:sheetGig()?.occurrence, body: text(), editable: !viewing && !trying && !sheetGig(), tap: !viewing && !sheetGig() && (!trying || !!trying.fill), version:cur?.kind==='band'?cur.v:undefined,rev:cur?.kind==='band'?cur.rev:undefined,dirty,song: cur?.kind === 'band' ? cur.id : undefined, semis: (sheetGig()?.transpose??0) + st || undefined };
 }
 /** Show section seq (play order) on stage: turn to its page, or scroll it near the top. */
 function stageFollow(seq: number, progress=0) {
@@ -2607,9 +2607,9 @@ function bind() {
     const ln = t.closest<HTMLElement>('[data-sec]')?.querySelector<HTMLElement>('.ak-cl[data-ln]')?.dataset.ln;
     const align: CtxItem[] = ln !== undefined && edHost.editable() ? [{ label: 'Uitlijnen…', icon: 'align', hint: 'Akkoorden op de lettergrepen zetten', run: () => openAlign(edHost, +ln) }] : [];
     const fromColl: CtxItem = { label: 'Grepen uit collectie…', icon: 'layers', hint: 'Een collectie waarvan de volgorde in deze sectie zit', run: () => sectionPanel({ title: song.title, song, section: s!, write: openSheetWrite() }) };
-    const kt = kantItems(t);
     const si = s ? song.sections.findIndex(x => x.name === s) : -1;
     const fillIn: CtxItem[] = si >= 0 && view.edit && edHost.editable() ? [{ label: `Aanvullen in ${s}…`, icon: 'fill', hint: 'Een voorstel voor alleen deze sectie', run: () => void fillStart({ sections: [si] }) }] : [];
+    const kt = kantItems(t);
     return s ? [{ label: s }, ...kt, ...(kt.length ? ['-' as const] : []), ...extra, ...(extra.length ? ['-' as const] : []), ...fillIn, { label: 'Toon in de grepen-tabel', icon: 'layout', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } }, fromColl, ...align, ...practiceCtx(s)] : null;
   };
   onCtx($('pages'), pagesCtx);
@@ -2639,6 +2639,14 @@ function bind() {
     chordPanel(c.sym, c.sec);
   });
   bindImport(startImport);
+  // Meetikken (follow.ts) hands its taps to Aanvullen: an open proposal takes them
+  // as its bar-line source, else the proposal opens with them.
+  onMeetikken(r => {
+    if (cur?.kind !== 'band' || r.song !== cur.id) return;
+    if (trying?.fill) { trying.fill.taps(r); return }
+    if (trying) return;
+    void fillStart({}, { bars: tapSource(r) });
+  });
   // Drag a chord on the sheet to another syllable: rewrites the text (a normal edit).
   // Bar lines and section headers move the same way (sheetdrag.ts, bars.ts).
   // Tapping a kanttekening shows all of it (on a phone it is a marker); a band sheet offers editing.

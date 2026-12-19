@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { applyProposal, buildProposal, counts, proposalLabel, reviewOrder, taken, unsure } from './proposal.ts';
+import { applyProposal, buildProposal, counts, dropping, editedRows, proposalLabel, reviewOrder, taken, unsure, type Sources } from './proposal.ts';
+import { chartFromPaste, chartFromProgression } from './fill.ts';
+import type { Progression } from './discovery.ts';
 import { parseSong } from './parse.ts';
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '../../../testdata/bars');
@@ -86,11 +88,119 @@ test('Volgende walks Nakijken first, then top to bottom, skipping decided change
   const p = buildProposal(song('zangtijden'));
   assert.deepEqual(reviewOrder(p, new Map()).map(c => c.id), ['field:time', 'bars:17', 'bars:8']);
   assert.deepEqual(reviewOrder(p, new Map([['field:time', true]])).map(c => c.id), ['bars:17', 'bars:8']);
-  assert.deepEqual(counts(p), { all: 3, bars: 2, field: 1, check: 2 });
+  assert.deepEqual(counts(p), { all: 3, bars: 2, field: 1, chords: 0, lyrics: 0, check: 2 });
 });
 
 test('carriage returns survive', () => {
   const src = song('gewoon').replace(/\n/g, '\r\n'), p = buildProposal(src);
   const out = applyProposal(p, new Map(p.changes.map(c => [c.id, true])));
   assert.ok(out.split('\n').slice(0, -1).every(l => l.endsWith('\r')));
+});
+
+// ---------- sources: chords and words the person brought in (A8, A9) ----------
+
+const fill = join(dirname(fileURLToPath(import.meta.url)), '../../../testdata/fill');
+const fillSong = (name: string) => readFileSync(join(fill, name + '.txt'), 'utf8');
+const catalogue = (name: string): Progression => JSON.parse(readFileSync(join(fill, name + '.json'), 'utf8')).catalogue;
+const chordSrc = (id: string, label: string, p: Progression | string) => ({ id, label, chart: typeof p === 'string' ? chartFromPaste(p) : chartFromProgression(p) });
+
+test('source cards are offered only for what is missing', () => {
+  assert.deepEqual(buildProposal(fillSong('capo')).cards, ['chords']);
+  assert.deepEqual(buildProposal(fillSong('lrclib')).cards, ['lyrics']);
+  assert.deepEqual(buildProposal(song('zangtijden')).cards, []);
+  // A card is not listed as "later" too.
+  assert.ok(!buildProposal(fillSong('capo')).later.includes('akkoorden'));
+});
+
+test('a catalogue chart gives chord changes, its verdict, and the capo shapes as one switch', () => {
+  const src = fillSong('capo');
+  const sources: Sources = { chords: { list: [chordSrc('c', 'Chordonomicon · 9002', catalogue('capo'))], pick: 'c' } };
+  const p = buildProposal(src, {}, sources);
+  assert.deepEqual(p.changes.map(c => [c.id, c.kind, c.take, c.source]), [
+    ['chords:4', 'chords', true, 'Chordonomicon'], ['chords:5', 'chords', true, 'Chordonomicon'],
+    ['chords:8', 'chords', true, 'Chordonomicon'], ['chords:9', 'chords', true, 'Chordonomicon']]);
+  assert.equal(p.chords?.checks[0].verdict, 'getransponeerd');
+  assert.deepEqual(p.chords?.shapes, { capo: 2, label: 'Vormen met Capo: 2', on: false });
+  assert.deepEqual(p.used, ['Chordonomicon']);
+  assert.equal(counts(p).chords, 4);
+  const out = applyProposal(p).split('\n');
+  assert.equal(out[4].trim(), 'A             D');
+  assert.equal(proposalLabel(p), 'Aangevuld: akkoorden · Couplet, Refrein · uit Chordonomicon');
+  // The shapes: the chart as written plus Capo: 2, one revision.
+  const q = buildProposal(src, {}, { chords: { ...sources.chords!, shapes: true } });
+  const shaped = applyProposal(q).split('\n');
+  assert.equal(shaped[2], 'Capo: 2');
+  assert.equal(shaped[5].trim(), 'G             C');
+  assert.equal(proposalLabel(q), 'Aangevuld: akkoorden · Couplet, Refrein · Capo: 2 · uit Chordonomicon');
+  // Words stay as they were.
+  assert.deepEqual(shaped.filter(l => /[a-z]{4}/.test(l) && !l.includes(':')), src.split('\n').filter(l => /[a-z]{4}/.test(l) && !l.includes(':')));
+});
+
+test('a doubtful chart makes every change Nakijken: nothing is taken', () => {
+  const src = 'Title: Twijfel\n\n[Couplet]\nC       F\nde fietsen staan te glimmen\nG       C\nde goot zingt met ons mee\n\n[Refrein]\nrijden, rijden\ntot het ochtend wordt\n';
+  for (const [chords, verdict] of [[['C', 'F', 'G', 'C', 'Ab', 'Bb', 'Eb', 'Ab'], 'twijfelachtig'], [['C#', 'F#m', 'Bb', 'Eb', 'A', 'D', 'B', 'E'], 'past niet']] as const) {
+    const chart: Progression = { id: 'x', source: 'ChoCo', artist: '', title: '', license: 'CC BY 4.0', chords: [...chords],
+      parts: [{ kind: 'verse', n: 1, chords: chords.slice(0, 4) }, { kind: 'chorus', n: 1, chords: chords.slice(4) }] };
+    const p = buildProposal(src, {}, { chords: { list: [chordSrc('x', 'ChoCo · x', chart)], pick: 'x' } });
+    assert.equal(p.chords?.checks[0].verdict, verdict);
+    assert.ok(p.chords?.checks[0].doubt);
+    assert.ok(p.changes.length >= 2 && p.changes.every(c => c.level === 'Nakijken' && !c.take), verdict);
+    assert.ok(p.changes.every(c => c.bars?.every(b => b.level === 'Nakijken')), verdict);
+    assert.equal(applyProposal(p), src);
+  }
+});
+
+test('words under a chord grid: bar marks go as their own group, bar lines are not proposed there', () => {
+  const src = fillSong('lrclib');
+  const before = buildProposal(src);
+  assert.ok(before.changes.some(c => c.id === 'bars:9'));
+  const lyrics = readFileSync(join(fill, 'lrclib.bron.json'), 'utf8');
+  const p = buildProposal(src, {}, { text: { list: [{ id: 'l', label: 'LRCLIB', lyrics }], pick: 'l' } });
+  assert.ok(!p.changes.some(c => c.kind === 'bars' || c.id === 'field:time'), 'no bar lines where words go');
+  const drops = p.changes.filter(c => c.dropsBars);
+  assert.deepEqual(drops.map(c => c.id), ['lyrics:5', 'lyrics:6', 'lyrics:13', 'lyrics:14']);
+  assert.ok(drops.every(c => dropping(c, new Map())));
+  const out = applyProposal(p).split('\n');
+  assert.ok(!out[5].includes('|'));
+  // Keeping the bars of one change: its version with bar marks.
+  const keep = new Map([['drop:lyrics:5', false]]);
+  assert.ok(!dropping(drops[0], keep));
+  const kept = applyProposal(p, keep).split('\n');
+  assert.ok(kept[5].includes('|') && !kept[7].includes('|'));
+  assert.equal(proposalLabel(p), 'Aangevuld: tekst · Couplet 1, Refrein, Couplet 2 · uit LRCLIB');
+});
+
+test('Bron per section: one section from another source, the rest from the group\'s', () => {
+  const src = fillSong('capo');
+  const other = '[Refrein]\nF#m D\nrijden, rijden\nB E\ntot het ochtend wordt\n';
+  const list = [chordSrc('c', 'Chordonomicon · 9002', catalogue('capo')), chordSrc('p', 'Geplakt', other)];
+  const all = buildProposal(src, {}, { chords: { list, pick: 'c' } });
+  const swapped = buildProposal(src, {}, { chords: { list, pick: 'c', bySection: { 1: 'p' } } });
+  assert.deepEqual(swapped.changes.map(c => [c.id, c.source]), [['chords:4', 'Chordonomicon'], ['chords:5', 'Chordonomicon'], ['chords:8', 'Geplakt'], ['chords:9', 'Geplakt']]);
+  assert.deepEqual(swapped.changes.slice(0, 2).map(c => c.after), all.changes.slice(0, 2).map(c => c.after));
+  assert.ok(applyProposal(swapped).split('\n')[12].trim().startsWith('B'));
+  assert.equal(proposalLabel(swapped), 'Aangevuld: akkoorden · Couplet, Refrein · uit Chordonomicon, Geplakt');
+  // Shapes are one switch only while every chart in use offers the same capo.
+  assert.equal(swapped.chords?.shapes, undefined);
+});
+
+test('Aanpassen: a typed edit replaces the change and keeps its line ends', () => {
+  const src = fillSong('capo').replace(/\n/g, '\r\n');
+  const p = buildProposal(src, {}, { chords: { list: [chordSrc('c', 'Chordonomicon · 9002', catalogue('capo'))], pick: 'c' } });
+  const c = p.changes[0];
+  const rows = editedRows(c, 'Bm               D\nde fietsen staan te glimmen\n');
+  assert.deepEqual(rows, ['Bm               D\r', 'de fietsen staan te glimmen\r']);
+  const out = applyProposal(p, new Map(), new Map([[c.id, rows]])).split('\r\n');
+  assert.equal(out[4], 'Bm               D');
+  assert.equal(out[5], 'de fietsen staan te glimmen');
+});
+
+test('bar lines from Meetikken (or a take): their inputs, their words on the plan line', () => {
+  const src = song('getikt'), j = JSON.parse(readFileSync(join(dir, 'getikt.json'), 'utf8')).inputs;
+  const p = buildProposal(src, {}, { bars: { inputs: { taps: j.taps, ...(j.sections ? { sections: j.sections } : {}) }, used: ['getikte maten'], label: 'Meetikken' } });
+  assert.equal(p.source, 'taps');
+  assert.deepEqual(p.used, ['Meetikken', 'getikte maten']);
+  assert.ok(p.changes.some(c => c.kind === 'bars'));
+  // Without the source the same text gives its own bars.
+  assert.notEqual(buildProposal(src).source, 'taps');
 });

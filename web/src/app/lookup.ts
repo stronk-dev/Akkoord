@@ -48,6 +48,29 @@ async function request(path: string, who: Me, signal: AbortSignal) {
   return result;
 }
 
+/**
+ * LRCLIB for Aanvullen (Tekst erbij): the importer's own signed-in request,
+ * the entered artist and title for the search, then the picked record's id.
+ */
+export interface LrcRecord { id:number; trackName:string; artistName:string; albumName:string; duration:number; instrumental:boolean; hasSyncedLyrics:boolean; hasPlainLyrics:boolean }
+export async function lrclibSearch(artist:string,title:string,duration:number|null,signal:AbortSignal):Promise<LrcRecord[]> {
+  if (!app.me) throw new Error('Meld je aan om te zoeken.');
+  const rows=await request('v2/search?'+new URLSearchParams({track_name:title,artist_name:artist}),app.me,signal);
+  if (!Array.isArray(rows)) throw new Error('Onverwacht antwoord van LRCLIB.');
+  return rows.filter((r:LrcRecord)=>r && Number.isSafeInteger(r.id) && r.id>0 && typeof r.trackName==='string' && typeof r.artistName==='string')
+    .sort((a:LrcRecord,b:LrcRecord)=>rank(b,title,artist,duration)-rank(a,title,artist,duration));
+}
+/** One LRCLIB record by id, as the importer reads it (readImport takes this JSON). */
+export async function lrclibGet(id:number,signal:AbortSignal):Promise<string> {
+  if (!app.me) throw new Error('Meld je aan om te zoeken.');
+  const record=await request('get/'+id,app.me,signal);
+  if (record?.id!==id || typeof record.trackName!=='string' || typeof record.artistName!=='string') throw new Error('Onverwacht antwoord van LRCLIB.');
+  const {trackName,artistName,duration,syncedLyrics,plainLyrics,instrumental}=record;
+  const timed=typeof syncedLyrics==='string' && syncedLyrics.trim();
+  if (instrumental || (!timed && !(typeof plainLyrics==='string' && plainLyrics.trim()))) throw new Error('Deze opname heeft geen tekst.');
+  return JSON.stringify({trackName,artistName,duration,...(timed?{syncedLyrics}:{plainLyrics})});
+}
+
 function rank(r:Recording,title:string,artist:string,duration:number|null) {
   return (match(r.trackName,title)?40:0)+(match(r.artistName,artist)?80:0)
     +(r.hasSyncedLyrics?15:0)+(r.hasWordSync?6:0)

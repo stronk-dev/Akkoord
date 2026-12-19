@@ -1,13 +1,15 @@
 # Aanvullen: complete a sheet from a source or tool
 
 P30 · designed 18 December 2026, revised the same day after the band leader's
-answers. Built so far: A1 and A3 (P37, pure modules: `gaps.ts`,
-`gridline.ts`, `downbeat.ts`, `barlines.ts`), A2 and A4 (P38: the proposal,
-its review in the editor and bars without audio) and the engines of A8 and A9
-(P41: `fill.ts`, §7.1). Not built yet in A2: *Aanpassen* (editing a change in
-place) and *Bron* per group, which wait for a second source (A6 onwards); the
-review list is the diff in the editor pane at both widths, with the sheet
-beside or below it showing the result.
+answers. Built so far: A1 and A3 (P37: `gaps.ts`, `gridline.ts`,
+`downbeat.ts`, `barlines.ts`), A2 and A4 (P38: the proposal, its review in
+the editor and bars without audio), the engines of A8 and A9 (P41: `fill.ts`,
+§7.1), the take analysis and Meetikken of A6 and A7 (P40: `takeinputs.ts`,
+`takeanalysis.ts`, `meetikken.ts`) and the sources in the proposal (P47,
+§7.2): *Akkoorden erbij*, *Tekst erbij*, *Maatstrepen uit tellen*, *Bron* per
+section, the capo switch and *Aanpassen*. The review list is the diff in the
+editor pane at both widths, with the sheet beside or below it showing the
+result.
 
 A band rarely starts from nothing and rarely has everything. Usually it has
 words and chords but no bar lines in the instrumental parts. Sometimes it has
@@ -830,9 +832,42 @@ only what `sheetGaps` reports missing, inside the scope.
   *Nakijken*. Bar marks over the words go (`dropsBars`, with `withBars` for
   the group "Maatstrepen boven zang weg"). A stanza no section takes is a new
   section, not ticked; a section without words in the source is a note.
-- Not yet: a take's analysis, a collectie or schema as source, the tools
-  *Akkoorden hier opnieuw* and *Tekst hier ophalen*, and *Regeltijden uit
-  LRCLIB*.
+- Not yet: a take's analysis as a chord source, a collectie or schema as
+  source, the tools *Akkoorden hier opnieuw* and *Tekst hier ophalen*, and
+  *Regeltijden uit LRCLIB*.
+
+### 7.2 The sources in the proposal (P47)
+
+- **Cards on top, only for what is missing.** `buildProposal(src, scope,
+  sources)` lists `cards`: *chords* and *lyrics* when `sheetGaps` reports them
+  missing or partial in scope. *Akkoorden erbij* searches the band server's
+  chord catalogue with the importer's own request (`POST
+  /api/catalogue/search`: artist, title and the song's Spotify track when it
+  has one), ranked by P29, or takes a pasted chart (`chartFromPaste`). *Tekst
+  erbij* searches LRCLIB with the importer's signed-in request (artist and
+  title, then `get/<id>`; `lookup.ts` `lrclibSearch`, `lrclibGet`) or takes
+  pasted words. Every found chart can then serve as a section's *Bron*.
+- **Mapping.** Each `FillEdit` becomes a change of kind `chords`, `lyrics` or
+  `field`, with its source name. A doubtful chart (*twijfelachtig*, *past
+  niet*) makes every one of its changes *Nakijken* and the card says so.
+  `shapes` is the one switch *Vormen met Capo: n* (only while every chart in
+  use offers the same capo). `dropsBars` changes form the group *Maatstrepen
+  boven zang weg*, with *Weghalen* / *Houden* for all of them and *Maatstrepen
+  houden* per change (`drop:<id>` in the choices, `withBars` when kept). Where
+  a source writes a row, no bar line is proposed for it; an empty sung section
+  takes the words first.
+- **Bron per section.** `sources.*.bySection` swaps a section's group to
+  another source (the engine runs once more on that section only).
+- **Aanpassen.** A change opens as text; the typed rows replace `after` and
+  the change is taken (`edited`, `editedRows`).
+- **Maatstrepen uit tellen.** On a band song the card offers *Uit de opname*
+  (`analyseTake`: the take's Timing and peaks, then the audio only after the
+  size prompt) and *Meetikken* (`follow.ts` `meetikken`; `onMeetikken` hands
+  the taps to an open proposal, or opens one). `sources.bars` replaces the
+  text's inputs (`withText` keeps `Time:` and `Tempo:`), and the plan line
+  names what was used (`USED_LABEL`).
+- Labels name the sources: *Aangevuld: akkoorden · Couplet, Refrein · Capo: 2
+  · uit Chordonomicon*.
 
 Order: A1 → A3 → A2 → A4 (the common case with no audio) → A5 → A6 → A7 →
 A8 → A9 → A10 → A11. A8 needs P29; A10 needs P31 and P32.

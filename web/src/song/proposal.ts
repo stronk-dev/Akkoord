@@ -5,11 +5,16 @@
 // changes is saved as one revision. The text stays the source of truth: the
 // proposal and its confidence never go into it.
 //
-// Fed today by the text alone (A4, §4.6): bar lines on chord-only rows and
-// tab staves from Tempo: plus the line and word times, or counted from Tempo:,
+// Fed by the text itself (A4, §4.6): bar lines on chord-only rows and tab
+// staves from Tempo: plus the line and word times, or counted from Tempo:,
 // Time: and Duration: (song/barlines.ts writeBars), and Time: when it is
-// missing. Later sources (a take, taps, the catalogue, LRCLIB) add changes of
-// their own kinds to the same list.
+// missing. And by the sources the person brought in (A8, A9, fill.ts): a
+// chord chart (the catalogue or pasted) for sections without chords, words
+// (LRCLIB or pasted) for sections without words. Each source kind is a group
+// whose source can be swapped per section; a chart that sounds higher offers
+// its shapes with Capo: as one switch; a doubtful chart makes every one of its
+// changes Nakijken. Where a source writes a row, bar lines for that row are
+// not proposed (words under a chord row make it a sung line).
 //
 // Band leader's decisions (18 Dec 2026): sung lines never get bar lines; a
 // change that is unsure (Nakijken) carries a "?" and is not taken unless the
@@ -18,9 +23,13 @@
 import { levelOf, type Level } from '../music/downbeat.ts';
 import { sheetGaps, type GapScope } from './gaps.ts';
 import { lineKinds, parseSong } from './parse.ts';
-import { textInputs, writeBars, type Bar, type BarResult, type BarScope, type BarSource } from './barlines.ts';
+import { textInputs, writeBars, type Bar, type BarInputs, type BarResult, type BarScope, type BarSource } from './barlines.ts';
+import { withText } from './takeinputs.ts';
+import { chordsIntoText, textIntoChords, type ChordChart, type FillEdit, type FillResult } from './fill.ts';
+import type { Imported } from './import.ts';
+import type { Verdict } from './plausible.ts';
 
-export type ChangeKind = 'bars' | 'field';
+export type ChangeKind = 'bars' | 'field' | 'chords' | 'lyrics';
 
 export interface Change {
   /** Stable within one proposal: the kind and the first source row. */
@@ -40,9 +49,41 @@ export interface Change {
   why: string;
   /** Taken unless the person leaves it: every change that is not Nakijken. */
   take: boolean;
-  /** The bars of a bar-line change, for the inline marks. */
+  /** The bars of a bar-line change, or a mark per placed chord or unsure line of a source change, for the inline marks. */
   bars?: Bar[];
+  /** Where a source change came from, short ("Chordonomicon", "LRCLIB", "Geplakt"). */
+  source?: string;
+  /** Words under a chord grid: its bar marks go (the group "Maatstrepen boven zang weg"). */
+  dropsBars?: boolean;
+  /** `after` with the bar marks kept, for a person who leaves that group out. */
+  withBars?: string[];
 }
+
+/** A chord chart the person brought in: a catalogue chart or a pasted one. */
+export interface ChordSource { id: string; label: string; chart: ChordChart }
+/** Words the person brought in: an LRCLIB record or pasted words. */
+export interface TextSource { id: string; label: string; lyrics: Imported | string }
+
+/**
+ * The sources of one proposal. `pick` is the source of the whole group;
+ * `bySection` swaps it for single sections (index in song.sections → id).
+ */
+export interface Sources {
+  /**
+   * Bar lines from a take (A6, takeanalysis.ts) or Meetikken (A7) instead of
+   * the text's own times: the inputs on that source's clock, what was used (the
+   * plan line's words) and the source's name ("Uit de opname · take 12 mei").
+   */
+  bars?: { inputs: BarInputs; used: string[]; label: string };
+  chords?: { list: ChordSource[]; pick: string; bySection?: Record<number, string>; shapes?: boolean };
+  text?: { list: TextSource[]; pick: string; bySection?: Record<number, string> };
+}
+
+/** P29's verdict on a chart in use. A doubtful chart makes every change of it Nakijken. */
+export interface ChartCheck { source: string; verdict: Verdict; text: string; shift: number; doubt: boolean }
+
+/** The piece a source card offers: shown only when sheetGaps says it is missing in scope. */
+export type Card = 'chords' | 'lyrics';
 
 /** A row left as it is, with its reason. */
 export interface Kept { section: number; where: string; row: number; level: Level; why: string }
@@ -59,6 +100,12 @@ export interface Proposal {
   used: string[];
   /** Pieces that are missing in scope but not in this proposal (A8 and later). */
   later: string[];
+  /** Source cards to offer: what is missing in scope and needs a source the person picks. */
+  cards: Card[];
+  /** The chord sources in use: P29's verdicts, the capo shapes (when every chart in use has the same), parts no section took. */
+  chords?: { checks: ChartCheck[]; shapes?: { capo: number; label: string; on: boolean }; unused: string[] };
+  /** The word sources in use: stanzas no section took. */
+  text?: { unused: string[] };
 }
 
 export type Scope = GapScope & BarScope;
@@ -84,16 +131,83 @@ function fieldRow(src: string): number {
   return (tempo >= 0 ? tempo : last) + 1;
 }
 
-/** One proposal for the song or the part in `scope`, from the text alone. */
-export function buildProposal(src: string, scope: Scope = {}): Proposal {
+const shortName = (label: string) => label.split(' · ')[0] || label;
+const DOUBT: ReadonlySet<Verdict> = new Set(['twijfelachtig', 'past niet']);
+
+/** A change of a source (fill.ts FillEdit); a doubtful chart makes it Nakijken. */
+function fromEdit(e: FillEdit, source: string, doubt: boolean): Change {
+  const level = doubt ? 'Nakijken' : e.level, take = doubt ? false : e.taken;
+  const id = e.kind === 'field' ? `field:${e.after[0].split(':')[0].trim().toLowerCase()}` : `${e.kind}:${e.from}${e.from === e.to ? '+' : ''}`;
+  const bars = doubt ? e.bars.map(b => ({ ...b, level: 'Nakijken' as Level })) : e.bars;
+  return {
+    id, kind: e.kind, section: e.section, where: e.where, from: e.from, to: e.to, before: e.before, after: e.after,
+    level, why: e.why, take, bars, source,
+    ...(e.dropsBars ? { dropsBars: true, withBars: e.withBars } : {}),
+  };
+}
+
+/** Runs of one source kind: the group's source, and a source per swapped section. */
+function runs<T extends { id: string }>(s: { list: T[]; pick: string; bySection?: Record<number, string> }, scope: Scope): { src: T; scope: Scope; skip: Set<number> }[] {
+  const find = (id: string) => s.list.find(x => x.id === id);
+  const swapped = Object.entries(s.bySection ?? {}).flatMap(([i, id]) => (id !== s.pick && find(id) ? [[+i, find(id)!] as [number, T]] : []));
+  const skip = new Set(swapped.map(x => x[0]));
+  const out: { src: T; scope: Scope; skip: Set<number> }[] = [];
+  const def = find(s.pick);
+  if (def) out.push({ src: def, scope, skip });
+  for (const [i, src] of swapped) if (!scope.sections || scope.sections.includes(i)) out.push({ src, scope: { ...scope, sections: [i] }, skip: new Set() });
+  return out;
+}
+
+function chordChanges(src: string, scope: Scope, s: NonNullable<Sources['chords']>): { changes: Change[]; info: NonNullable<Proposal['chords']> } {
+  const done = runs(s, scope).map(r => ({ ...r, res: chordsIntoText(src, r.src.chart, { scope: r.scope }) }));
+  const edits = (r: (typeof done)[number], list: FillEdit[]) => list.filter(e => e.kind === 'field' || !r.skip.has(e.section));
+  const active = done.filter(r => edits(r, r.res.edits).length);
+  // The capo shapes are one switch when every chart in use offers the same capo.
+  const capo = active[0]?.res.shapes?.capo;
+  const shapes = active.length && capo && active.every(r => r.res.shapes?.capo === capo) ? { capo, label: active[0].res.shapes!.label, on: !!s.shapes } : undefined;
+  const changes: Change[] = [], checks: ChartCheck[] = [];
+  let field = false;
+  for (const r of done) {
+    const c = r.res.check;
+    const doubt = !!c && DOUBT.has(c.verdict);
+    if (c && edits(r, r.res.edits).length) checks.push({ source: r.src.label, verdict: c.verdict, text: c.text, shift: c.shift, doubt });
+    const list = shapes?.on && r.res.shapes ? edits(r, r.res.shapes.edits).filter(e => e.kind !== 'field' || !field) : edits(r, r.res.edits);
+    for (const e of list) { if (e.kind === 'field') field = true; changes.push(fromEdit(e, shortName(r.src.label), doubt)) }
+  }
+  const unused = [...new Set(done.filter(r => r.src.id === s.pick).flatMap(r => r.res.unused))];
+  return { changes, info: { checks, shapes, unused } };
+}
+
+function textChanges(src: string, scope: Scope, s: NonNullable<Sources['text']>): { changes: Change[]; info: NonNullable<Proposal['text']> } {
+  const changes: Change[] = [];
+  let unused: string[] = [];
+  for (const r of runs(s, scope)) {
+    const res: FillResult = textIntoChords(src, r.src.lyrics, { scope: r.scope, source: shortName(r.src.label) });
+    for (const e of res.edits) if (!r.skip.has(e.section)) changes.push(fromEdit(e, shortName(r.src.label), false));
+    if (r.src.id === s.pick) unused = res.unused;
+  }
+  return { changes, info: { unused } };
+}
+
+const overlaps = (a: Change, b: Change) => a.to > a.from && b.to > b.from ? a.from < b.to && b.from < a.to : a.from === a.to && b.from === b.to && a.from === b.from && a.section === b.section;
+
+/** One proposal for the song or the part in `scope`, from the text and the sources the person brought in. */
+export function buildProposal(src: string, scope: Scope = {}, sources: Sources = {}): Proposal {
   const song = parseSong(src);
   const name = (i: number) => song.sections[i]?.name ?? '';
-  const inputs = textInputs(src);
+  const inputs = sources.bars ? withText(src, sources.bars.inputs) : textInputs(src);
   const bars = writeBars(src, inputs, scope);
+  // The sources first: words make a chord row a sung line, so no bar lines go there.
+  const ch = sources.chords?.list.length ? chordChanges(src, scope, sources.chords) : null;
+  const tx = sources.text?.list.length ? textChanges(src, scope, sources.text) : null;
+  const words = tx?.changes ?? [];
+  // An empty sung section takes the words first; its chords follow in a next round.
+  const chordList = (ch?.changes ?? []).filter(c => !words.some(w => overlaps(w, c)));
+  const filled = [...chordList, ...words];
   const changes: Change[] = bars.edits.map(e => ({
-    id: `bars:${e.from}`, kind: 'bars', section: e.section, where: name(e.section),
+    id: `bars:${e.from}`, kind: 'bars' as const, section: e.section, where: name(e.section),
     from: e.from, to: e.to, before: e.before, after: e.after, level: e.level, why: e.why, take: e.taken, bars: e.bars,
-  }));
+  })).filter(b => !filled.some(f => overlaps(f, b)));
   // Time: when it is missing and there are bars to go with it.
   if (!song.meta.time && changes.length) {
     const row = fieldRow(src), m = bars.meter;
@@ -104,25 +218,55 @@ export function buildProposal(src: string, scope: Scope = {}): Proposal {
       level, why: level === 'Nakijken' ? 'maatsoort geraden: weinig houvast' : 'maatsoort uit de akkoordwissels', take: level !== 'Nakijken',
     });
   }
+  changes.push(...filled);
+  changes.sort((a, b) => a.from - b.from || (a.from === a.to ? 0 : 1) - (b.from === b.to ? 0 : 1));
   const kept: Kept[] = bars.notes.map(n => ({ section: n.section, where: name(n.section), row: n.row, level: n.level, why: n.why }));
-  const used = bars.source === 'tempo' ? ['Tempo', inputs.lines?.length ? 'regeltijden' : 'sectietijden']
-    : bars.source === 'count' ? ['geteld uit ' + [inputs.bpm ? 'Tempo' : '', inputs.meter ? 'Maat' : '', inputs.duration ? 'Duur' : ''].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' en $1') || 'de akkoorden']
+  // What the bar lines came from: said when there are bar lines (or the person chose their source).
+  const barsUsed = sources.bars ? [sources.bars.label, ...sources.bars.used] : bars.source === 'tempo' ? ['Tempo', inputs.lines?.length ? 'regeltijden' : 'sectietijden']
+    : bars.source === 'count' ? ['geteld uit ' + ([inputs.bpm ? 'Tempo' : '', inputs.meter ? 'Maat' : '', inputs.duration ? 'Duur' : ''].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' en $1') || 'de akkoorden')]
     : [bars.source === 'taps' ? 'getikte tellen' : 'analyse'];
+  const used = changes.some(c => c.kind === 'bars') || sources.bars ? barsUsed : [];
+  for (const c of filled) if (c.source && !used.includes(c.source)) used.push(c.source);
   const gaps = sheetGaps(src, scope);
-  const later = gaps.open.filter(k => k !== 'bars' && !(k === 'tempo' && gaps.song.tempo.fields?.every(f => f === 'Time'))).map(k => PIECE_NL[k] ?? k);
-  return { base: src, changes, kept, source: bars.source, meter: bars.meter, used, later };
+  const cards: Card[] = [];
+  if (gaps.open.includes('chords')) cards.push('chords');
+  if (gaps.open.includes('lyrics')) cards.push('lyrics');
+  // A piece a card offers is not "later"; nor are chord positions while chords come from a source.
+  const later = gaps.open.filter(k => k !== 'bars' && !(k === 'tempo' && gaps.song.tempo.fields?.every(f => f === 'Time'))
+    && !cards.includes(k as Card) && !(k === 'positions' && (cards.includes('chords') || ch))).map(k => PIECE_NL[k] ?? k);
+  return {
+    base: src, changes, kept, source: bars.source, meter: bars.meter, used, later, cards,
+    ...(ch ? { chords: ch.info } : {}), ...(tx ? { text: tx.info } : {}),
+  };
 }
 
 /** Whether a change is taken: the person's choice, else its default. */
 export const taken = (c: Change, chosen: ReadonlyMap<string, boolean>) => chosen.get(c.id) ?? c.take;
 
+/** Whether the bar marks of a change over words go: yes, unless the person keeps them (key `drop:<id>`). */
+export const dropping = (c: Change, chosen: ReadonlyMap<string, boolean>) => !!c.dropsBars && (chosen.get('drop:' + c.id) ?? true);
+
+/** The rows a taken change writes: the person's own edit (Aanpassen), else the version with or without bar marks. */
+export function written(c: Change, chosen: ReadonlyMap<string, boolean>, edited?: ReadonlyMap<string, string[]>): string[] {
+  return edited?.get(c.id) ?? (c.dropsBars && c.withBars && !dropping(c, chosen) ? c.withBars : c.after);
+}
+
 /** The base text with the taken changes; rows outside them stay byte-identical. */
-export function applyProposal(p: Proposal, chosen: ReadonlyMap<string, boolean> = new Map()): string {
+export function applyProposal(p: Proposal, chosen: ReadonlyMap<string, boolean> = new Map(), edited?: ReadonlyMap<string, string[]>): string {
   const rows = p.base.split('\n');
   // Bottom up, so earlier rows keep their numbers; an added field (from === to) goes before a row edit at the same row.
   const order = [...p.changes].sort((a, b) => b.from - a.from || (a.from === a.to ? 1 : 0) - (b.from === b.to ? 1 : 0));
-  for (const c of order) if (taken(c, chosen)) rows.splice(c.from, c.to - c.from, ...c.after);
+  for (const c of order) if (taken(c, chosen)) rows.splice(c.from, c.to - c.from, ...written(c, chosen, edited));
   return rows.join('\n');
+}
+
+/**
+ * An edit typed in the review (Aanpassen) as rows for the text: the line ends
+ * of the change it replaces are kept.
+ */
+export function editedRows(c: Change, typed: string): string[] {
+  const cr = (c.after[0] ?? c.before[0] ?? '').endsWith('\r') ? '\r' : '';
+  return typed.replace(/\r/g, '').replace(/\n+$/, '').split('\n').map(l => l + cr);
 }
 
 /** The bars of a change Akkoord is unsure about: line in `after` → columns of their opening "|". */
@@ -141,7 +285,19 @@ export function proposalLabel(p: Proposal, chosen: ReadonlyMap<string, boolean> 
     const names = [...new Set(bars.map(c => c.where || 'zonder naam'))];
     parts.push('maatstrepen', names.length > 3 ? `${names.slice(0, 3).join(', ')} +${names.length - 3}` : names.join(', '));
   }
+  const named = (kind: ChangeKind, word: string) => {
+    const list = on.filter(c => c.kind === kind);
+    if (!list.length) return;
+    const names = [...new Set(list.filter(c => c.section >= 0).map(c => c.where || 'zonder naam'))];
+    const fresh = list.filter(c => c.section < 0).map(c => c.where);
+    const all = [...names, ...fresh.map(n => `${n} (nieuw)`)];
+    parts.push(word, all.length > 3 ? `${all.slice(0, 3).join(', ')} +${all.length - 3}` : all.join(', '));
+  };
+  named('chords', 'akkoorden');
+  named('lyrics', 'tekst');
   for (const c of on) if (c.kind === 'field') parts.push(c.after[0].replace(/\r$/, ''));
+  const from = [...new Set(on.flatMap(c => (c.source ? [c.source] : [])))];
+  if (from.length) parts.push('uit ' + from.join(', '));
   return parts.length ? `Aangevuld: ${parts.join(' · ')}` : '';
 }
 
@@ -153,11 +309,13 @@ export function reviewOrder(p: Proposal, chosen: ReadonlyMap<string, boolean>): 
 }
 
 /** Counts for the filter chips. */
-export function counts(p: Proposal): { all: number; bars: number; field: number; check: number } {
+export function counts(p: Proposal): { all: number; bars: number; field: number; chords: number; lyrics: number; check: number } {
   return {
     all: p.changes.length,
     bars: p.changes.filter(c => c.kind === 'bars').length,
     field: p.changes.filter(c => c.kind === 'field').length,
+    chords: p.changes.filter(c => c.kind === 'chords').length,
+    lyrics: p.changes.filter(c => c.kind === 'lyrics').length,
     check: p.changes.filter(c => c.level === 'Nakijken').length,
   };
 }

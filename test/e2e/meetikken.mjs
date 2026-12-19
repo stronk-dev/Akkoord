@@ -1,6 +1,6 @@
 // Meetikken (AANVULLEN.md A7): from the song's Meespelen dock the member taps
 // the first beat of every bar while a source plays; the taps become bar lines
-// for the chord rows, ready for Aanvullen. The meter is asked once unless
+// for the chord rows in Aanvullen's proposal. The meter is asked once unless
 // Time: gives it; nothing is saved to the song by tapping alone. Local,
 // silent audio: no network, nothing third-party loads.
 // usage: node test/e2e/meetikken.mjs <baseURL> <invite>
@@ -102,8 +102,12 @@ try {
   }
   await A.click('#meetikken [data-mt=done]');
   check(await A.until(`return !document.getElementById('meetikken')`), 'Klaar closes the screen');
-  check(await A.until(`return !toast.hidden&&toast.textContent.includes('13 maten getikt')&&toast.textContent.includes('2 akkoordregels')`), 'the result: bar lines for both chord rows, ready for Aanvullen', await A.text('#toast'));
+  // The taps open Aanvullen's proposal with them as the bar-line source (P47).
+  check(await A.until(`return document.querySelector('#fillPane .fplan')?.textContent.includes('Meetikken')&&document.querySelectorAll('#fillPane .fch.k-bars').length===2`), 'the result: the Aanvullen proposal opens with bar lines for both chord rows',
+    await A.ev(`return document.querySelector('#fillPane .fplan')?.textContent ?? 'no proposal'`));
   check(await A.ev(`return (await(await fetch('/api/songs/${song}')).json()).rev===${rev0}`), 'tapping alone saves nothing to the song');
+  await A.click('#tryBack');
+  check(await A.until(`return !document.getElementById('fillPane')`), 'Terug leaves the proposal without saving');
 
   // Cancel keeps nothing; Escape closes.
   await gesture('#dkTap');

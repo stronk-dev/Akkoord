@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-19-aanvullen-bronnen",
+    "date": "2026-12-19",
+    "title": "Aanvullen: akkoorden of tekst erbij",
+    "items": [
+      "Mist een liedje akkoorden, dan zoekt Aanvullen een schema in de akkoordencatalogus of neemt het een schema dat je plakt. Mist het tekst, dan haal je die bij LRCLIB of plak je hem zelf.",
+      "Je ziet eerst het voorstel. Speelt het schema met een capo, dan zet één tik het om naar die vormen met Capo erbij; twijfelt Akkoord, dan staat alles op nakijken.",
+      "Per sectie kun je een andere bron kiezen en elke wijziging zelf aanpassen. Maatstrepen kunnen nu ook uit de take van de band komen, of uit Meetikken."
+    ]
+  },
+  {
     "id": "2026-12-19-setlijst-oefenen",
     "date": "2026-12-19",
     "title": "Setlijst, Oefenen en lesbrief rustiger",

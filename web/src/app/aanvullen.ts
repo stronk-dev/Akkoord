@@ -6,11 +6,34 @@
 // Alleen een deel. The sheet beside it shows the song as it would be saved.
 // Saving (Alles overnemen in the Proberen bar), undo and a stale base belong
 // to songs.ts; this module only keeps the choices.
+//
+// Source cards (A8, A9): when sheetGaps says chords or words are missing, a
+// card on top offers them: *Akkoorden erbij* from the server's chord catalogue
+// (artist, title and the song's Spotify id, the importer's search) or a pasted
+// chart; *Tekst erbij* from LRCLIB (the importer's signed-in request: artist
+// and title, then the record id) or pasted words. Everything is worked out in
+// this browser (fill.ts); nothing is saved before Alles overnemen. A group's
+// source can be swapped per section (Bron), a chart in capo shapes is one
+// switch away, and a change can be edited in place (Aanpassen).
 
 import { esc } from './core.ts';
 import { icon } from './icons.ts';
-import { applyProposal, buildProposal, counts, proposalLabel, reviewOrder, taken, unsure, type Change, type Proposal, type Scope } from '../song/proposal.ts';
-import { headRow, parseSong } from '../song/parse.ts';
+import {
+  applyProposal, buildProposal, counts, dropping, editedRows, proposalLabel, reviewOrder, taken, unsure, written,
+  type Card, type Change, type ChordSource, type Proposal, type Scope, type Sources,
+} from '../song/proposal.ts';
+import { fmtClock, headRow, parseClock, parseSong } from '../song/parse.ts';
+import { sheetGaps } from '../song/gaps.ts';
+import { chartFromPaste, chartFromProgression } from '../song/fill.ts';
+import { plausibility, VERDICT_RANK, type Plausibility } from '../song/plausible.ts';
+import { chartParts, partLabel } from '../song/progression.ts';
+import { trackURL, type Progression } from '../song/discovery.ts';
+import { discover, progressionBody } from './songfind.ts';
+import { lrclibGet, lrclibSearch, type LrcRecord } from './lookup.ts';
+import { madeBy, verdictHtml } from './bronnen.ts';
+import { analyseTake, practiceTakes, type PracticeTake } from './takeanalysis.ts';
+import { meetikken, meetikkenFor, type DockTaps } from './follow.ts';
+import { USED_LABEL } from '../song/takeinputs.ts';
 
 export interface FillOptions {
   scope?: Scope;
@@ -18,6 +41,11 @@ export interface FillOptions {
   selection?: [number, number] | null;
   /** Show the text as it would be saved now (the sheet and the read-only editor). */
   show(text: string): void;
+  /** Sources brought in earlier (the proposal made again on the newest version). */
+  sources?: Sources;
+  /** The band song (and personal version), for bar lines from a take or Meetikken. */
+  song?: number;
+  version?: number;
 }
 
 export interface FillCtl {
@@ -26,12 +54,17 @@ export interface FillCtl {
   /** The revision label ("Aangevuld: …"), empty when nothing is taken. */
   label(): string;
   scope(): Scope;
+  /** The sources brought in, to make the proposal again on another base. */
+  sources(): Sources;
+  /** Bar lines from a Meetikken result (follow.ts onMeetikken). */
+  taps(r: DockTaps): void;
   /** The base changed on the server: say so, offer to start again on the newest version. */
   stale(retry: () => void): void;
   close(): void;
 }
 
-type Filter = 'all' | 'bars' | 'field' | 'check';
+type Filter = 'all' | 'bars' | 'chords' | 'lyrics' | 'field' | 'check';
+const WHAT: Record<Change['kind'], string> = { bars: 'Maatstrepen', field: 'Veld', chords: 'Akkoorden', lyrics: 'Tekst' };
 const LEVEL: Record<string, string> = { Zeker: 'Zeker', Waarschijnlijk: 'Waarschijnlijk', Nakijken: 'Nakijken' };
 const CONTEXT = 2; // unchanged rows shown around a change
 let open: FillCtl | null = null;
@@ -59,7 +92,8 @@ export function fillBadge(text: () => string, on: boolean) {
   if (!on) { n.hidden = true; return }
   badgeT = window.setTimeout(() => {
     let k = 0;
-    try { k = buildProposal(text()).changes.length } catch { k = 0 }
+    // Changes from the text, plus a source card per missing piece (chords, words).
+    try { const p = buildProposal(text()); k = p.changes.length + p.cards.length } catch { k = 0 }
     n.hidden = !k;
     n.textContent = String(k);
     document.getElementById('edFill')?.setAttribute('aria-label', `Aanvullen: ontbrekende akkoorden, maatstrepen, tekst of timing voorstellen${k ? ` (${k} voorstel${k > 1 ? 'len' : ''})` : ''}`);
@@ -78,12 +112,33 @@ function newLine(c: Change, i: number, line: string): string {
   return out;
 }
 
+interface CardState { open: boolean; tab: 'find' | 'paste'; artist: string; title: string; paste: string; msg: string; busy: boolean }
+const CARD: Record<Card, { title: string; ic: string; find: string; none: string; note: string; paste: string }> = {
+  chords: {
+    title: 'Akkoorden erbij', ic: 'chords', find: 'Catalogus', none: 'Nog zonder akkoorden',
+    note: 'Zoekt in de akkoordencatalogus van deze server, met artiest en titel', paste: 'Plak een akkoordschema: akkoorden boven de tekst, akkoordregels of ChordPro.',
+  },
+  lyrics: {
+    title: 'Tekst erbij', ic: 'file', find: 'LRCLIB', none: 'Nog zonder tekst',
+    note: 'Stuurt alleen artiest en titel naar LRCLIB, daarna het nummer van de opname die je kiest. De tekst blijft in de band.', paste: 'Plak de tekst, met lege regels tussen de coupletten.',
+  },
+};
+
+/** Bar-line source from a Meetikken result. */
+export const tapSource = (r: DockTaps): NonNullable<Sources['bars']> => ({ inputs: r.inputs, used: r.used.map(u => USED_LABEL[u]), label: `Meetikken · ${r.source}` });
+const takeName = (t: PracticeTake) => [t.reference ? 'Referentie' : '', t.title || t.name, t.day].filter(Boolean).join(' · ');
+
 /** Open the review in the editor pane. */
 export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillCtl {
   open?.close();
   let scope: Scope = o.scope ?? {};
-  let p: Proposal = buildProposal(base, scope);
+  let sources: Sources = o.sources ?? {};
+  let p: Proposal;
+  try { p = buildProposal(base, scope, sources) } catch { sources = {}; p = buildProposal(base, scope) }
   let chosen = new Map<string, boolean>();
+  /** Aanpassen: the person's own version of a change (rows as they go into the text). */
+  let edited = new Map<string, string[]>();
+  let editing: string | null = null;
   let filter: Filter = 'all';
   let shown = new Set<number>(); // collapsed runs opened by the person
   let staleNote: { retry: () => void } | null = null;
@@ -92,6 +147,18 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   const rows = base.split('\n').map(l => l.replace(/\r$/, ''));
   // Context rows: a long field (Word times) is cut short, the sheet shows it all.
   const ctxRow = (i: number) => { const l = rows[i]; return esc(l.length > 56 && /^\s*[\p{L} ]+:/u.test(l) ? l.slice(0, 52) + ' …' : l) || ' ' };
+  // The song's Spotify track, for the catalogue search (Chordonomicon by Spotify id).
+  const spotify = (song.meta.link || '').split('\n').map(l => trackURL(l.split(/\s+·\s+/)[0].trim())).find(l => l.startsWith('https://open.spotify.com/track/'));
+  const card = (): Record<Card, CardState> => ({
+    chords: { open: !sources.chords, tab: 'find', artist: song.artist, title: song.title, paste: '', msg: '', busy: false },
+    lyrics: { open: !sources.text, tab: 'find', artist: song.artist, title: song.title, paste: '', msg: '', busy: false },
+  });
+  const cs = card();
+  let chartHits: { chart: Progression; pl: Plausibility }[] = [];
+  let recHits: LrcRecord[] = [];
+  let lrc: AbortController | null = null;
+  // Bar lines from a take or Meetikken (A6, A7): the takes once loaded, the one picked, what the card says.
+  const bt = { takes: null as PracticeTake[] | null, pick: 0, msg: '', busy: false };
 
   const root = document.createElement('div');
   root.id = 'fillPane';
@@ -103,7 +170,26 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   document.getElementById('edFill')?.setAttribute('aria-pressed', 'true');
 
   const matches = (c: Change) => filter === 'all' || (filter === 'check' ? c.level === 'Nakijken' : c.kind === filter);
-  const push = () => o.show(applyProposal(p, chosen));
+  const now = () => applyProposal(p, chosen, edited);
+  const push = () => o.show(now());
+
+  /** A new proposal on the same base (other sources): choices stay for the changes that stayed the same. */
+  function adopt(q: Proposal) {
+    const same = (id: string) => { const a = p.changes.find(c => c.id === id), b = q.changes.find(c => c.id === id); return !!a && !!b && a.after.join('\n') === b.after.join('\n') && (a.withBars ?? []).join('\n') === (b.withBars ?? []).join('\n') };
+    for (const k of [...chosen.keys()]) if (!same(k.replace(/^drop:/, ''))) chosen.delete(k);
+    for (const k of [...edited.keys()]) if (!same(k)) edited.delete(k);
+    if (editing && !same(editing)) editing = null;
+    p = q; cursor = -1;
+    draw(); push();
+  }
+  /** Use other sources; a source that cannot be read says why on its card. */
+  function use(next: Sources, kind: Card): boolean {
+    let q: Proposal;
+    try { q = buildProposal(base, scope, next) } catch (e) { cs[kind].msg = (e as Error).message || 'Deze bron is niet te lezen.'; draw(); return false }
+    sources = next; cs[kind].msg = '';
+    adopt(q);
+    return true;
+  }
 
   function scopeOptions(): string {
     const cur = scope.sections?.length === 1 ? `s${scope.sections[0]}` : scope.rows ? 'sel' : '';
@@ -116,15 +202,16 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
 
   function plan(): string {
     const m = p.meter, used = p.used.join(' · ');
-    const meter = p.changes.length || m.given ? ` Maatsoort ${m.given ? 'uit Time' : 'geschat'}: ${m.beats}/${m.unit}${m.given ? '' : ` (${m.conf >= 0.8 ? 'zeker' : m.conf >= 0.5 ? 'waarschijnlijk' : 'nakijken'})`}.` : '';
-    const counted = p.source === 'count' && p.changes.some(c => c.kind === 'bars') ? ' Zonder tijden geteld: elke maat is nakijken.' : '';
+    const bars = p.changes.some(c => c.kind === 'bars');
+    const meter = bars || m.given ? ` Maatsoort ${m.given ? 'uit Time' : 'geschat'}: ${m.beats}/${m.unit}${m.given ? '' : ` (${m.conf >= 0.8 ? 'zeker' : m.conf >= 0.5 ? 'waarschijnlijk' : 'nakijken'})`}.` : '';
+    const counted = p.source === 'count' && bars ? ' Zonder tijden geteld: elke maat is nakijken.' : '';
     const later = p.later.length ? ` Niet in dit voorstel: ${esc(p.later.join(', '))}.` : '';
-    return `Gebruikt: ${esc(used)}.${meter}${counted}${later}`;
+    return `${used ? `Gebruikt: ${esc(used)}.` : ''}${meter}${counted}${later}`.trim();
   }
 
   function summary(): string {
     const n = counts(p), on = p.changes.filter(c => taken(c, chosen)).length;
-    if (!n.all) return 'niets aan te vullen';
+    if (!n.all) return p.cards.length ? 'kies een bron' : 'niets aan te vullen';
     return `${n.all} wijziging${n.all > 1 ? 'en' : ''} · ${on} overgenomen${n.check ? ` · ${n.check} nakijken` : ''}`;
   }
 
@@ -132,19 +219,115 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     return n || f === 'all' ? `<button class="sm${filter === f ? ' on' : ''}" data-ff="${f}" aria-pressed="${filter === f}">${label} <span class="small">${n}</span></button>` : '';
   }
 
+  // ---------- source cards ----------
+
+  /** The sections in scope that lack a piece, for the card's first line. */
+  function lacking(kind: Card): string {
+    const piece = kind === 'chords' ? 'chords' : 'lyrics';
+    const names = sheetGaps(base, scope).sections.filter(g => ['missing', 'partial'].includes(g.pieces[piece].state)).map(g => g.name || 'zonder naam');
+    return names.length ? `${CARD[kind].none}: ${names.length > 4 ? names.slice(0, 4).join(', ') + ` +${names.length - 4}` : names.join(', ')}.` : '';
+  }
+
+  function inUse(kind: Card): string {
+    if (kind === 'chords') {
+      const info = p.chords, s = sources.chords;
+      if (!s || !info) return '';
+      const label = s.list.find(x => x.id === s.pick)?.label ?? '';
+      const checks = info.checks.map(c => `<p class="small fverdict" data-verdict="${esc(c.verdict)}">${verdictHtml({ verdict: c.verdict, text: c.text } as Plausibility, `${c.source}: ${c.text}`)}${c.doubt ? ' <b>Elke wijziging is nakijken.</b>' : ''}</p>`).join('');
+      const shapes = info.shapes ? `<button class="sm" data-shapes aria-pressed="${info.shapes.on}" data-tip="Zet de akkoorden in de vormen van de bron en voeg Capo: ${info.shapes.capo} toe. Zonder: de klinkende akkoorden.">${icon('key')} ${esc(info.shapes.label)}</button>` : '';
+      const unused = info.unused.length ? `<p class="small">Niet gebruikt uit de bron: ${esc(info.unused.join(', '))}.</p>` : '';
+      return `<div class="fused"><p class="small">Uit <b>${esc(label)}</b>${counts(p).chords ? '' : ' · geen sectie kon akkoorden krijgen'}.</p>${checks}${shapes ? `<div class="fopt">${shapes}</div>` : ''}${unused}</div>`;
+    }
+    const s = sources.text, info = p.text;
+    if (!s || !info) return '';
+    const label = s.list.find(x => x.id === s.pick)?.label ?? '';
+    const drops = p.changes.filter(c => c.dropsBars);
+    const off = drops.filter(c => !dropping(c, chosen)).length;
+    const group = drops.length ? `<div class="fopt fdropg"><span class="small"><b>Maatstrepen boven zang weg</b> (${drops.length}): zangregels krijgen geen maatstrepen.</span><span class="seg" role="group" aria-label="Maatstrepen boven zang weg"><button class="sm" data-dropall="1" aria-pressed="${!off}">Weghalen</button><button class="sm" data-dropall="0" aria-pressed="${off === drops.length}">Houden</button></span></div>` : '';
+    const unused = info.unused.length ? `<p class="small">Nieuw uit de bron (niet aangevinkt): ${esc(info.unused.join(', '))}.</p>` : '';
+    return `<div class="fused"><p class="small">Uit <b>${esc(label)}</b>${counts(p).lyrics ? '' : ' · geen sectie kon tekst krijgen'}.</p>${group}${unused}</div>`;
+  }
+
+  function hitsHtml(kind: Card): string {
+    if (kind === 'chords') return chartHits.length ? `<ul class="fhits">${chartHits.slice(0, 6).map((h, i) => `<li><div><strong>${esc(h.chart.source)} · ${esc(h.chart.artist)} · ${esc(h.chart.title)}</strong>` +
+      `<div class="small" data-fit>${verdictHtml(h.pl)}</div><div class="small">${chartParts(h.chart).map(x => esc(partLabel(x))).join(', ')} · ${esc(madeBy(h.chart))} · ${esc(h.chart.license)}</div></div>` +
+      `<button type="button" class="sm pri" data-use-hit="${i}">Gebruiken</button></li>`).join('')}</ul>` : '';
+    return recHits.length ? `<ul class="fhits">${recHits.slice(0, 5).map((r, i) => `<li><div><strong>${esc(r.trackName)} · ${esc(r.artistName)}</strong>` +
+      `<div class="small">${esc([r.albumName, r.duration > 0 ? fmtClock(r.duration) : '', r.instrumental ? 'Instrumentaal' : r.hasSyncedLyrics ? 'Met tijdcodes' : r.hasPlainLyrics ? 'Zonder tijdcodes' : 'Geen tekst'].filter(Boolean).join(' · '))}</div></div>` +
+      `<button type="button" class="sm pri" data-use-rec="${i}"${r.instrumental || !(r.hasSyncedLyrics || r.hasPlainLyrics) ? ' disabled' : ''}>Gebruiken</button></li>`).join('')}</ul>` : '';
+  }
+
+  function cardHtml(kind: Card): string {
+    const st = cs[kind], c = CARD[kind], used = kind === 'chords' ? !!sources.chords : !!sources.text;
+    const note = kind === 'chords' ? `${c.note}${spotify ? ' en de Spotify-code van het liedje' : ''}. Er gaat geen tekst mee.` : c.note;
+    const body = !st.open ? '' :
+      `<div class="seg ftabs" role="group" aria-label="Bron"><button type="button" class="sm" data-card-tab="find" aria-pressed="${st.tab === 'find'}">${c.find}</button><button type="button" class="sm" data-card-tab="paste" aria-pressed="${st.tab === 'paste'}">Plakken</button></div>` +
+      (st.tab === 'find'
+        ? `<form class="fsrcf" data-find="${kind}"><input name="artist" placeholder="Artiest" aria-label="Artiest" value="${esc(st.artist)}" maxlength="200"><input name="title" placeholder="Titel" aria-label="Titel" value="${esc(st.title)}" maxlength="200"><button class="sm pri"${st.busy ? ' disabled' : ''}>${icon('search')} Zoeken</button></form><p class="small fnote">${esc(note)}</p>`
+        : `<textarea class="fpaste" data-paste="${kind}" rows="6" aria-label="${esc(c.paste)}" placeholder="${esc(c.paste)}">${esc(st.paste)}</textarea><div class="fopt"><button type="button" class="sm pri" data-use-paste="${kind}">Voorbeeld</button><span class="small">Blijft in deze browser tot je overneemt.</span></div>`) +
+      `<p class="small fmsg" role="status">${esc(st.msg)}</p>` + (st.tab === 'find' ? hitsHtml(kind) : '');
+    return `<section class="fsrc" data-card="${kind}" aria-label="${c.title}"><div class="fsrch">${icon(c.ic)}<b>${c.title}</b><span class="small">${esc(lacking(kind))}</span><span class="sp"></span>` +
+      (used ? `<button type="button" class="sm" data-card-toggle aria-expanded="${st.open}">${st.open ? 'Dicht' : 'Andere bron'}</button>` : '') + `</div>${inUse(kind)}${body}</section>`;
+  }
+
+  /** Maatstrepen uit tellen: bar lines from the band's take or from Meetikken instead of the text's times. */
+  function barsCard(): string {
+    if (!o.song) return '';
+    const open = sheetGaps(base, scope).open.includes('bars') || p.changes.some(c => c.kind === 'bars') || p.kept.length;
+    if (!open && !sources.bars) return '';
+    const last = meetikkenFor(o.song);
+    const lastOk = last && !sources.bars?.label.startsWith('Meetikken') ? last : null;
+    const takes = bt.takes && bt.takes.length > 1 ? `<label class="fbron"><span class="small">Take</span><select data-take-pick aria-label="Welke take">${bt.takes.map((t, i) => `<option value="${i}"${i === bt.pick ? ' selected' : ''}>${esc(takeName(t))}</option>`).join('')}</select></label>` : '';
+    return `<section class="fsrc" data-card="bars" aria-label="Maatstrepen uit tellen"><div class="fsrch">${icon('metro')}<b>Maatstrepen uit tellen</b><span class="small">Nu: ${esc(sources.bars?.label ?? 'uit de tekst (Tempo, Maat en tijden)')}.</span></div>` +
+      `<div class="fopt"><button type="button" class="sm" data-bars="take"${bt.busy ? ' disabled' : ''} data-tip="De tellen, secties en akkoordwissels van de take van de band. Voor de opname zelf vraagt Akkoord eerst hoe groot die is.">${icon('listen')} ${bt.takes && bt.takes.length > 1 ? 'Deze take gebruiken' : 'Uit de opname'}</button>${takes}` +
+      `<button type="button" class="sm" data-bars="tap" data-tip="Speel het liedje af in Meespelen en tik op de 1 van elke maat.">${icon('metro')} Meetikken</button>` +
+      (lastOk ? `<button type="button" class="sm" data-bars="last">Getikte maten gebruiken (${Math.max(0, lastOk.taps.length - 1)})</button>` : '') +
+      (sources.bars ? `<button type="button" class="sm" data-bars="text">Uit de tekst</button>` : '') + `</div>` +
+      `<p class="small fmsg" role="status" id="fBarsMsg">${esc(bt.msg)}</p></section>`;
+  }
+
+  function cardsHtml(): string {
+    const bars = barsCard();
+    const list = p.cards.filter(k => k === 'chords' || k === 'lyrics');
+    // A card stays while its source is in use, also when the piece is no longer missing in this part.
+    if (sources.chords && !list.includes('chords')) list.push('chords');
+    if (sources.text && !list.includes('lyrics')) list.push('lyrics');
+    return list.length || bars ? `<div class="fsrcs">${list.map(cardHtml).join('')}${bars}</div>` : '';
+  }
+
+  /** The Bron select of one section's group: another source for that section only. */
+  function bronSelect(kind: Card, sec: number): string {
+    const s = kind === 'chords' ? sources.chords : sources.text;
+    if (!s || s.list.length < 2) return '';
+    const cur = s.bySection?.[sec] ?? s.pick, name = song.sections[sec]?.name ?? '';
+    return `<label class="fbron"><span class="small">${kind === 'chords' ? 'Akkoorden' : 'Tekst'} uit</span><select data-bron="${kind}:${sec}" aria-label="Bron voor ${kind === 'chords' ? 'akkoorden' : 'tekst'} in ${esc(name)}">` +
+      s.list.map(x => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(x.label)}</option>`).join('') + `</select></label>`;
+  }
+
+  // ---------- the changes ----------
+
   function block(c: Change): string {
-    const on = taken(c, chosen), decided = chosen.has(c.id);
+    const on = taken(c, chosen), decided = chosen.has(c.id), own = edited.get(c.id);
     const old = c.before.map(l => `<del>${esc(l.replace(/\r$/, ''))}</del>`).join('\n');
-    const neu = c.after.map((l, i) => `<ins>${newLine(c, i, l.replace(/\r$/, ''))}</ins>`).join('\n');
-    const what = c.kind === 'field' ? 'Veld' : 'Maatstrepen';
-    return `<div class="fch ${on ? 'on' : 'off'}${decided ? ' decided' : ''}${matches(c) ? '' : ' dim'} lv-${c.level}" id="fc-${esc(c.id.replace(/:/g, '-'))}" data-id="${esc(c.id)}" tabindex="-1">` +
-      `<div class="fbar">${levelChip(c)}<span class="fwhat">${what}${c.where ? ` · ${esc(c.where)}` : ''}</span><span class="fwhy small">${esc(c.why)}</span><span class="sp"></span>` +
-      `<span class="seg" role="group" aria-label="${esc(what)}${c.where ? ' in ' + esc(c.where) : ''}"><button class="sm" data-take aria-pressed="${on}">${icon('check')} Overnemen</button><button class="sm" data-leave aria-pressed="${!on}">${icon('x')} Laten</button></span></div>` +
-      (old ? `<pre class="fold" aria-label="Was">${old}</pre>` : '') + `<pre class="fnew" aria-label="Wordt">${neu}</pre></div>`;
+    const lines = written(c, chosen, edited);
+    const neu = own ? lines.map(l => `<ins>${esc(l.replace(/\r$/, ''))}</ins>`).join('\n') : lines.map((l, i) => `<ins>${lines === c.after ? newLine(c, i, l.replace(/\r$/, '')) : esc(l.replace(/\r$/, ''))}</ins>`).join('\n');
+    const what = WHAT[c.kind] + (c.section < 0 && c.kind === 'lyrics' ? ' · nieuw' : '');
+    const from = c.source ? ` · uit ${esc(c.source)}` : '';
+    const edit = editing === c.id
+      ? `<textarea class="fedit" rows="${Math.min(12, lines.length + 1)}" aria-label="${esc(what)} aanpassen" spellcheck="false">${esc(lines.map(l => l.replace(/\r$/, '')).join('\n'))}</textarea><div class="fopt"><button type="button" class="sm pri" data-edit-done>Klaar</button><button type="button" class="sm" data-edit-cancel>Annuleren</button>${own ? '<button type="button" class="sm" data-edit-reset>Voorstel terug</button>' : ''}</div>`
+      : `<pre class="fnew" aria-label="Wordt">${neu}</pre>`;
+    const drop = c.dropsBars ? `<p class="small fdrop">${dropping(c, chosen) ? 'De maatstrepen boven deze zang gaan weg.' : 'De maatstrepen blijven staan.'} <button type="button" class="sm" data-keepbars aria-pressed="${!dropping(c, chosen)}">Maatstrepen houden</button></p>` : '';
+    return `<div class="fch ${on ? 'on' : 'off'}${decided ? ' decided' : ''}${matches(c) ? '' : ' dim'} lv-${c.level} k-${c.kind}" id="fc-${esc(c.id.replace(/[:+]/g, '-'))}" data-id="${esc(c.id)}" tabindex="-1">` +
+      `<div class="fbar">${levelChip(c)}<span class="fwhat">${what}${c.where ? ` · ${esc(c.where)}` : ''}${from}</span>${own ? '<span class="flv">aangepast</span>' : ''}<span class="fwhy small">${esc(c.why)}</span><span class="sp"></span>` +
+      `<span class="seg" role="group" aria-label="${esc(what)}${c.where ? ' in ' + esc(c.where) : ''}"><button class="sm" data-take aria-pressed="${on}">${icon('check')} Overnemen</button><button class="sm" data-leave aria-pressed="${!on}">${icon('x')} Laten</button>` +
+      `<button class="sm" data-adjust aria-label="Aanpassen" data-tip="Aanpassen: zelf de nieuwe regels typen">${icon('pencil')}<span class="fel"> Aanpassen</span></button></span></div>` +
+      (old ? `<pre class="fold" aria-label="Was">${old}</pre>` : '') + edit + drop + `</div>`;
   }
 
   function doc(): string {
-    if (!p.changes.length) return `<p class="fnone">${icon('check')} Niets aan te vullen${scope.sections || scope.rows ? ' in dit deel' : ''}: elke akkoordregel heeft al maatstrepen, of er is geen akkoordregel zonder zang.</p>`;
+    if (!p.changes.length) return p.cards.length && !sources.chords && !sources.text
+      ? `<p class="fnone">${icon('fill')} Kies hierboven een bron. Het voorstel verschijnt hier; niets wordt bewaard tot Alles overnemen.</p>`
+      : `<p class="fnone">${icon('check')} Niets aan te vullen${scope.sections || scope.rows ? ' in dit deel' : ''}: elke akkoordregel heeft al maatstrepen, of er is geen akkoordregel zonder zang.</p>`;
     const at = new Map<number, Change[]>();
     for (const c of p.changes) at.set(c.from, [...(at.get(c.from) ?? []), c]);
     // Rows worth showing: headers, and a few rows around each change.
@@ -161,15 +344,18 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
       gap = [];
     };
     for (let i = 0; i <= rows.length; i++) {
-      for (const c of at.get(i) ?? []) { flush(); h += block(c) }
-      const here = at.get(i)?.find(c => c.to > c.from);
-      if (here) { i = here.to - 1; continue }
+      // Insertions at this row first, then the change that replaces it.
+      const here = (at.get(i) ?? []).sort((a, b) => (a.from === a.to ? 0 : 1) - (b.from === b.to ? 0 : 1));
+      for (const c of here) { flush(); h += block(c) }
+      const repl = here.find(c => c.to > c.from);
+      if (repl) { i = repl.to - 1; continue }
       if (i === rows.length) break;
       const sec = secAt.get(i);
       if (sec !== undefined) {
         flush();
         const mine = perSection.get(sec) ?? [];
-        h += `<div class="fhdr"><pre class="fctx">${esc(rows[i])}</pre>${mine.length > 1 ? `<span class="seg" role="group" aria-label="Alles in ${esc(song.sections[sec]?.name ?? '')}"><button class="sm" data-sec-take="${sec}">Sectie overnemen</button><button class="sm" data-sec-leave="${sec}">Laten</button></span>` : ''}</div>`;
+        const bron = (mine.some(c => c.kind === 'chords') ? bronSelect('chords', sec) : '') + (mine.some(c => c.kind === 'lyrics') ? bronSelect('lyrics', sec) : '');
+        h += `<div class="fhdr"><pre class="fctx">${esc(rows[i])}</pre>${mine.length > 1 ? `<span class="seg" role="group" aria-label="Alles in ${esc(song.sections[sec]?.name ?? '')}"><button class="sm" data-sec-take="${sec}">Sectie overnemen</button><button class="sm" data-sec-leave="${sec}">Laten</button></span>` : ''}${bron}</div>`;
         continue;
       }
       if (near.has(i)) { flush(); h += `<pre class="fctx">${ctxRow(i)}</pre>` } else gap.push(i);
@@ -191,9 +377,9 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
       `<label class="fscope"><span class="small">Deel</span><select id="fScope" aria-label="Alleen een deel">${scopeOptions()}</select></label></div>` +
       (staleNote ? `<div class="banner fstale" role="alert">${icon('warn')} Iemand anders heeft dit liedje intussen aangepast. Er is niets bewaard. <button class="sm pri" data-retry>Opnieuw op de nieuwste versie</button></div>` : '') +
       `<p class="small fplan">${plan()}</p>` +
-      (n.all ? `<div class="fnav"><span class="fchips" role="group" aria-label="Soort wijziging">${chip('all', 'Alles', n.all)}${chip('bars', 'Maatstrepen', n.bars)}${chip('field', 'Velden', n.field)}${chip('check', 'Nakijken', n.check)}</span><span class="sp"></span>` +
+      (n.all ? `<div class="fnav"><span class="fchips" role="group" aria-label="Soort wijziging">${chip('all', 'Alles', n.all)}${chip('bars', 'Maatstrepen', n.bars)}${chip('chords', 'Akkoorden', n.chords)}${chip('lyrics', 'Tekst', n.lyrics)}${chip('field', 'Velden', n.field)}${chip('check', 'Nakijken', n.check)}</span><span class="sp"></span>` +
         `<button class="sm fstep" data-nav="-1" aria-label="Vorige wijziging" data-tip="Vorige wijziging (K)">${icon('up')}</button><button class="sm fstep" data-nav="1" aria-label="Volgende wijziging" data-tip="Volgende wijziging, eerst wat je moet nakijken (J)">${icon('down')}</button></div>` : '') +
-      `</div><div class="fdoc">${doc()}</div>${keptList()}`;
+      `</div>${cardsHtml()}<div class="fdoc">${doc()}</div>${keptList()}`;
   }
 
   function decide(ids: string[], v: boolean) {
@@ -214,16 +400,187 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     el?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     el?.querySelector<HTMLElement>(taken(c, chosen) ? '[data-take]' : '[data-leave]')?.focus({ preventScroll: true });
   }
+  const focusIn = (id: string, sel: string) => root.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"] ${sel}`)?.focus({ preventScroll: true });
+  /** After a source came in: the first change of it, else its card. */
+  function landOn(kind: Card) {
+    const first = p.changes.find(c => c.kind === kind);
+    if (first) { const el = root.querySelector<HTMLElement>(`[data-id="${CSS.escape(first.id)}"]`); el?.scrollIntoView({ block: 'nearest' }); focusIn(first.id, taken(first, chosen) ? '[data-take]' : '[data-leave]') }
+    else root.querySelector<HTMLElement>(`[data-card="${kind}"] button`)?.focus();
+  }
+
+  // ---------- sources ----------
+
+  async function findChords(artist: string, title: string) {
+    const st = cs.chords;
+    st.busy = true; st.msg = 'Zoeken in de akkoordencatalogus…'; chartHits = []; draw();
+    const r = await discover({ artist, title, ...(spotify ? { spotify } : {}), wide: true }, true) as Awaited<ReturnType<typeof discover>> & { chart_note?: string };
+    if (open !== ctl) return;
+    // Ranked as in Bronnen: what fits first, then by how well it fits the song.
+    chartHits = (r.charts || []).filter(c => progressionBody(c)).map(c => ({ chart: c, pl: plausibility(c, base) }))
+      .sort((a, b) => VERDICT_RANK[a.pl.verdict] - VERDICT_RANK[b.pl.verdict] || b.pl.score - a.pl.score);
+    st.busy = false;
+    st.msg = chartHits.length ? 'Kies een schema. Je ziet eerst het voorstel.' : [r.chart_note, ...(r.warnings || [])].filter(Boolean).join(' ') || 'Niets gevonden in de akkoordencatalogus. Probeer een kortere titel, of plak een schema.';
+    draw();
+    root.querySelector<HTMLElement>('[data-card=chords] [data-use-hit]')?.focus();
+  }
+
+  async function findText(artist: string, title: string) {
+    const st = cs.lyrics;
+    lrc?.abort();
+    const ac = lrc = new AbortController();
+    const timeout = setTimeout(() => ac.abort(), 18000);
+    st.busy = true; st.msg = 'Zoeken bij LRCLIB…'; recHits = []; draw();
+    try {
+      recHits = await lrclibSearch(artist, title, parseClock(song.meta.duration || '') ?? null, ac.signal);
+      st.msg = recHits.length ? 'Kies een opname op basis van album en duur.' : 'Niets gevonden bij LRCLIB. Probeer een kortere titel, of plak de tekst.';
+    } catch (e) {
+      st.msg = e instanceof TypeError || e instanceof DOMException || e instanceof SyntaxError ? 'Verbinding met LRCLIB mislukt. Probeer opnieuw of plak de tekst.' : (e as Error).message;
+    } finally { clearTimeout(timeout); if (lrc === ac) lrc = null }
+    if (open !== ctl) return;
+    st.busy = false; draw();
+    root.querySelector<HTMLElement>('[data-card=lyrics] [data-use-rec]:not([disabled])')?.focus();
+  }
+
+  async function useRecord(r: LrcRecord) {
+    const st = cs.lyrics;
+    lrc?.abort();
+    const ac = lrc = new AbortController();
+    st.busy = true; st.msg = 'Tekst ophalen…'; draw();
+    let json = '';
+    try { json = await lrclibGet(r.id, ac.signal) }
+    catch (e) { st.msg = e instanceof TypeError || e instanceof DOMException ? 'Verbinding met LRCLIB mislukt. Probeer opnieuw of plak de tekst.' : (e as Error).message }
+    finally { if (lrc === ac) lrc = null }
+    if (open !== ctl) return;
+    st.busy = false;
+    if (!json) { draw(); return }
+    const list = (sources.text?.list ?? []).filter(x => !x.id.startsWith('lrclib:'));
+    const id = `lrclib:${r.id}`;
+    list.unshift({ id, label: `LRCLIB · ${r.trackName} (${r.duration > 0 ? fmtClock(r.duration) : '#' + r.id})`, lyrics: json });
+    if (use({ ...sources, text: { list, pick: id, bySection: {} } }, 'lyrics')) { st.open = false; draw(); landOn('lyrics') }
+  }
+
+  function useChart(i: number) {
+    const hit = chartHits[i];
+    if (!hit) return;
+    // Every chart found can serve as a section's Bron; the picked one is the group's.
+    const keep = (sources.chords?.list ?? []).filter(x => x.id === 'paste');
+    const found: ChordSource[] = chartHits.map(h => ({ id: `cat:${h.chart.source}:${h.chart.id}`, label: `${h.chart.source} · ${h.chart.id}`, chart: chartFromProgression(h.chart) }));
+    const id = found[i].id;
+    if (use({ ...sources, chords: { list: [...found, ...keep], pick: id, bySection: {} } }, 'chords')) { cs.chords.open = false; draw(); landOn('chords') }
+  }
+
+  function usePaste(kind: Card) {
+    const st = cs[kind], text = st.paste;
+    if (!text.trim()) { st.msg = kind === 'chords' ? 'Plak eerst een akkoordschema.' : 'Plak eerst de tekst.'; draw(); return }
+    if (kind === 'chords') {
+      let chart;
+      try { chart = chartFromPaste(text) } catch (e) { st.msg = (e as Error).message; draw(); return }
+      const list = [...(sources.chords?.list ?? []).filter(x => x.id !== 'paste'), { id: 'paste', label: 'Geplakt', chart }];
+      if (use({ ...sources, chords: { list, pick: 'paste', bySection: {}, shapes: false } }, 'chords')) { st.open = false; draw(); landOn('chords') }
+      return;
+    }
+    const list = [...(sources.text?.list ?? []).filter(x => x.id !== 'paste'), { id: 'paste', label: 'Geplakt', lyrics: text }];
+    if (use({ ...sources, text: { list, pick: 'paste', bySection: {} } }, 'lyrics')) { st.open = false; draw(); landOn('lyrics') }
+  }
+
+  /** Bar lines from a source (a take, taps), or back to the text's own (null). */
+  function useBars(b: Sources['bars'] | null, msg = '') {
+    const next = { ...sources };
+    if (b) next.bars = b; else delete next.bars;
+    bt.msg = msg;
+    use(next, 'chords');
+    const first = p.changes.find(c => c.kind === 'bars');
+    if (first) focusIn(first.id, taken(first, chosen) ? '[data-take]' : '[data-leave]');
+    else root.querySelector<HTMLElement>('[data-card=bars] button')?.focus();
+  }
+  async function fromTake() {
+    if (!o.song || bt.busy) return;
+    bt.busy = true; bt.msg = 'Takes ophalen…'; draw();
+    try {
+      bt.takes ??= await practiceTakes(o.song);
+      if (open !== ctl) return;
+      const take = bt.takes[bt.pick] ?? bt.takes[0];
+      if (!take) { bt.msg = 'Dit liedje heeft nog geen take die je mag afspelen. Probeer Meetikken.'; return }
+      const say = (what: string) => { const m = root.querySelector('#fBarsMsg'); if (m) m.textContent = what };
+      const r = await analyseTake({ song: o.song, ...(o.version ? { version: o.version } : {}), take, audio: 'ask',
+        progress: (f, what) => say(what ? `${what} ${Math.round(f * 100)}%` : ''), cancelled: () => open !== ctl });
+      if (open !== ctl) return;
+      if (!r || !r.used.length) { bt.msg = ['Uit deze take kwam niets om maten mee te tellen.', ...(r?.notes ?? [])].join(' '); return }
+      bt.busy = false;
+      useBars({ inputs: r.inputs, used: r.used.map(u => USED_LABEL[u]), label: `Uit de opname · ${takeName(take)}` }, r.notes.join('. ') + (r.notes.length ? '.' : ''));
+      return;
+    } catch { bt.msg = 'De take kon niet worden gelezen.' }
+    finally { if (bt.busy) { bt.busy = false; if (open === ctl) draw() } }
+  }
+
+  root.addEventListener('submit', e => {
+    const f = (e.target as HTMLElement).closest<HTMLFormElement>('form[data-find]');
+    if (!f) return;
+    e.preventDefault();
+    const kind = f.dataset.find as Card, st = cs[kind];
+    if (st.busy) return;
+    st.artist = f.querySelector<HTMLInputElement>('[name=artist]')!.value.trim();
+    st.title = f.querySelector<HTMLInputElement>('[name=title]')!.value.trim();
+    if (!st.title) { st.msg = 'Vul een titel in.'; draw(); return }
+    void (kind === 'chords' ? findChords(st.artist, st.title) : findText(st.artist, st.title));
+  });
+  root.addEventListener('input', e => {
+    const t = e.target as HTMLInputElement | HTMLTextAreaElement;
+    const f = t.closest<HTMLElement>('[data-find]');
+    if (f && (t.name === 'artist' || t.name === 'title')) cs[f.dataset.find as Card][t.name] = t.value;
+    if (t.dataset.paste) cs[t.dataset.paste as Card].paste = t.value;
+  });
 
   root.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     const ch = t.closest<HTMLElement>('[data-id]');
-    if (t.closest('[data-take]') && ch) { decide([ch.dataset.id!], true); root.querySelector<HTMLElement>(`[data-id="${CSS.escape(ch.dataset.id!)}"] [data-take]`)?.focus({ preventScroll: true }); return }
-    if (t.closest('[data-leave]') && ch) { decide([ch.dataset.id!], false); root.querySelector<HTMLElement>(`[data-id="${CSS.escape(ch.dataset.id!)}"] [data-leave]`)?.focus({ preventScroll: true }); return }
+    if (t.closest('[data-take]') && ch) { decide([ch.dataset.id!], true); focusIn(ch.dataset.id!, '[data-take]'); return }
+    if (t.closest('[data-leave]') && ch) { decide([ch.dataset.id!], false); focusIn(ch.dataset.id!, '[data-leave]'); return }
+    if (t.closest('[data-adjust]') && ch) { editing = ch.dataset.id!; draw(); root.querySelector<HTMLTextAreaElement>('.fedit')?.focus(); return }
+    if (t.closest('[data-edit-cancel]') && ch) { editing = null; draw(); focusIn(ch.dataset.id!, '[data-adjust]'); return }
+    if (t.closest('[data-edit-reset]') && ch) { edited.delete(ch.dataset.id!); editing = null; draw(); push(); focusIn(ch.dataset.id!, '[data-adjust]'); return }
+    if (t.closest('[data-edit-done]') && ch) {
+      const id = ch.dataset.id!, c = p.changes.find(x => x.id === id), ta = ch.querySelector<HTMLTextAreaElement>('.fedit');
+      if (c && ta) {
+        const typed = editedRows(c, ta.value);
+        if (typed.join('\n') !== written(c, chosen).join('\n')) edited.set(id, typed); else edited.delete(id);
+        chosen.set(id, true);
+      }
+      editing = null; draw(); push(); focusIn(id, '[data-adjust]');
+      return;
+    }
+    if (t.closest('[data-keepbars]') && ch) { const c = p.changes.find(x => x.id === ch.dataset.id); if (c) { chosen.set('drop:' + c.id, !dropping(c, chosen)); draw(); push(); focusIn(c.id, '[data-keepbars]') } return }
+    const da = t.closest<HTMLElement>('[data-dropall]');
+    if (da) { for (const c of p.changes) if (c.dropsBars) chosen.set('drop:' + c.id, da.dataset.dropall === '1'); draw(); push(); root.querySelector<HTMLElement>(`[data-dropall="${da.dataset.dropall}"]`)?.focus(); return }
     const st = t.closest<HTMLElement>('[data-sec-take],[data-sec-leave]');
     if (st) {
       const sec = +(st.dataset.secTake ?? st.dataset.secLeave!);
       decide(p.changes.filter(c => c.section === sec).map(c => c.id), st.dataset.secTake !== undefined);
+      return;
+    }
+    const bb = t.closest<HTMLElement>('[data-bars]');
+    if (bb) {
+      const a = bb.dataset.bars;
+      if (a === 'take') void fromTake();
+      else if (a === 'tap') { bt.msg = 'Speel het liedje af in Meespelen en tik op de 1 van elke maat; daarna komt het voorstel hier terug.'; draw(); meetikken() }
+      else if (a === 'last' && o.song) { const r = meetikkenFor(o.song); if (r) useBars(tapSource(r)) }
+      else if (a === 'text') useBars(null);
+      return;
+    }
+    // Source cards.
+    const cardEl = t.closest<HTMLElement>('[data-card]'), kind = cardEl?.dataset.card as Card | undefined;
+    if (kind && t.closest('[data-card-toggle]')) { cs[kind].open = !cs[kind].open; draw(); root.querySelector<HTMLElement>(`[data-card="${kind}"] [data-card-toggle]`)?.focus(); return }
+    const tab = t.closest<HTMLElement>('[data-card-tab]');
+    if (kind && tab) { cs[kind].tab = tab.dataset.cardTab as 'find' | 'paste'; cs[kind].msg = ''; draw(); root.querySelector<HTMLElement>(`[data-card="${kind}"] ${cs[kind].tab === 'paste' ? 'textarea' : 'input[name=title]'}`)?.focus(); return }
+    const hit = t.closest<HTMLElement>('[data-use-hit]');
+    if (hit) { useChart(+hit.dataset.useHit!); return }
+    const rec = t.closest<HTMLElement>('[data-use-rec]');
+    if (rec) { const r = recHits[+rec.dataset.useRec!]; if (r && !cs.lyrics.busy) void useRecord(r); return }
+    const up = t.closest<HTMLElement>('[data-use-paste]');
+    if (up) { usePaste(up.dataset.usePaste as Card); return }
+    if (t.closest('[data-shapes]') && sources.chords) {
+      use({ ...sources, chords: { ...sources.chords, shapes: !sources.chords.shapes } }, 'chords');
+      root.querySelector<HTMLElement>('[data-shapes]')?.focus();
       return;
     }
     const f = t.closest<HTMLElement>('[data-ff]');
@@ -236,11 +593,21 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   });
   root.addEventListener('change', e => {
     const s = e.target as HTMLSelectElement;
+    if (s.matches('[data-take-pick]')) { bt.pick = +s.value; return }
+    if (s.dataset.bron) {
+      // Bron: one section's group from another source.
+      const [kind, sec] = s.dataset.bron.split(':'), k = kind === 'chords' ? 'chords' : 'text';
+      const cur = sources[k];
+      if (!cur) return;
+      use({ ...sources, [k]: { ...cur, bySection: { ...cur.bySection, [+sec]: s.value } } }, kind as Card);
+      root.querySelector<HTMLElement>(`[data-bron="${CSS.escape(s.dataset.bron)}"]`)?.focus();
+      return;
+    }
     if (s.id !== 'fScope') return;
     const v = s.value;
     scope = v.startsWith('s') ? { sections: [+v.slice(1)] } : v === 'sel' && (o.selection ?? scope.rows) ? { rows: (o.selection ?? scope.rows)! } : {};
-    p = buildProposal(base, scope);
-    chosen = new Map(); shown = new Set(); cursor = -1; filter = 'all';
+    try { p = buildProposal(base, scope, sources) } catch { p = buildProposal(base, scope) }
+    chosen = new Map(); edited = new Map(); editing = null; shown = new Set(); cursor = -1; filter = 'all';
     draw(); push();
     document.getElementById('fScope')?.focus();
   });
@@ -253,13 +620,16 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
 
   draw(); push();
   const ctl: FillCtl = {
-    text: () => applyProposal(p, chosen),
+    text: now,
     label: () => proposalLabel(p, chosen),
     scope: () => scope,
+    sources: () => sources,
+    taps(r) { useBars(tapSource(r), `${Math.max(0, r.taps.length - 1)} maten getikt.`) },
     stale(retry) { staleNote = { retry }; draw(); root.querySelector<HTMLElement>('[data-retry]')?.focus() },
     close() {
       if (open !== ctl) return;
       open = null;
+      lrc?.abort();
       root.remove();
       pane.classList.remove('filling');
       document.getElementById('edFill')?.setAttribute('aria-pressed', 'false');
