@@ -59,6 +59,9 @@ try {
     return {id:c.id,up:up.status,done:done.status}`);
   check(rec?.id && rec.up === 200 && rec.done === 200, 'Anna: an own recording on her Muzikantkaart', rec);
 
+  const mk = await call(A, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Anna', instruments: ['zang'], bands: [], sample_rec: rec?.id });
+  check(mk.status === 200, 'Anna: her Muzikantkaart, with the recording as Zo klinkt het', mk);
+
   // ---- Mijn gegevens downloaden ----
   await A.go('/ik/account');
   check(await A.until(`return !!document.getElementById('aExport')&&!!document.getElementById('aDelete')`), 'Ik → Account: Je gegevens (download and delete)');
@@ -66,6 +69,7 @@ try {
   check(mine?.status === 200 && mine.type === 'application/zip' && mine.pk && /akkoord-mijn-gegevens-/.test(mine.disp), 'Mijn gegevens downloaden: a zip', mine && { ...mine, text: undefined });
   check(['README.txt', 'account.json', 'bands.json', 'liedjes.json', 'berichten.json', 'beschikbaarheid.json'].every(n => mine?.text.includes(n)), 'the zip holds README.txt and the JSON files');
   check(/liedjes\/[^\n]*Annas-lied/.test(mine?.text ?? ''), 'the zip holds my song revision');
+  check(mine?.text.includes('muzikantkaart.json'), 'the zip holds my Muzikantkaart');
   check(mine?.text.includes('eigen-opnames.json') && new RegExp(`eigen-opnames/${rec?.id}-[^\\n]*\\.wav`).test(mine?.text ?? ''), 'the zip holds my own card recording and eigen-opnames.json');
 
   // ---- Account verwijderen ----

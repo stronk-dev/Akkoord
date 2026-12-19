@@ -214,6 +214,9 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	if err != nil {
 		return x, err
 	}
+	if x.Docs["musician_card"], err = s.myCard(ctx, acct); err != nil {
+		return x, err
+	}
 	for _, r := range x.Docs["recordings"].([]map[string]any) {
 		x.Recordings = append(x.Recordings, fileOf(r))
 	}
@@ -234,6 +237,44 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 		x.Avatars = append(x.Avatars, a)
 	}
 	return x, rows.Err()
+}
+
+// myCard is the person's own Muzikantkaart as they filled it in, with the
+// ticked bands and the chosen Zo klinkt het by name (nil when there is no
+// card). Never who follows it or who looked at it.
+func (s *Store) myCard(ctx context.Context, acct int64) (map[string]any, error) {
+	c, err := s.Card(ctx, acct)
+	if err != nil || c.ID == 0 {
+		return nil, err
+	}
+	var updated int64
+	if err := s.DB.QueryRowContext(ctx, `SELECT updated_at FROM musician_cards WHERE id = ?`, c.ID).Scan(&updated); err != nil {
+		return nil, err
+	}
+	bands := []map[string]any{}
+	for _, id := range c.Bands {
+		var name string
+		if s.DB.QueryRowContext(ctx, `SELECT name FROM workspaces WHERE id = ?`, id).Scan(&name) == nil {
+			bands = append(bands, map[string]any{"id": id, "name": name})
+		}
+	}
+	var sample any
+	if c.Sample != 0 {
+		var title, band string
+		if s.DB.QueryRowContext(ctx, `SELECT r.title, coalesce(w.name, '') FROM releases r LEFT JOIN workspaces w ON w.id = r.workspace_id WHERE r.id = ?`, c.Sample).Scan(&title, &band) == nil {
+			sample = map[string]any{"kind": "release", "id": c.Sample, "title": title, "band": band}
+		}
+	} else if c.SampleRec != 0 {
+		var name string
+		if s.DB.QueryRowContext(ctx, `SELECT name FROM card_recordings WHERE id = ? AND account_id = ?`, c.SampleRec, acct).Scan(&name) == nil {
+			sample = map[string]any{"kind": "eigen_opname", "id": c.SampleRec, "name": name}
+		}
+	}
+	return map[string]any{
+		"id": c.ID, "shown": c.On, "name": c.Name, "instruments": c.Instruments, "levels": c.Levels,
+		"region": c.Region, "genres": c.Genres, "availability": c.Availability, "about": c.About,
+		"bands": bands, "show_photo": c.Photo, "zo_klinkt_het": sample, "updated_at": updated,
+	}, nil
 }
 
 func fileOf(r map[string]any) ExportFile {

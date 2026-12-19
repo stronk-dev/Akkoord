@@ -274,25 +274,36 @@ func TestMyExportCardRecordings(t *testing.T) {
 	pcm := bytes.Repeat([]byte{3, 4}, 400)
 	local := testWav(pcm, "Thuis")
 	solo := cardUpload(t, a, "Thuis geoefend", local)
-	card := map[string]any{"on": true, "name": "Anna", "instruments": []string{"zang"}, "sample_rec": solo.ID}
+	card := map[string]any{"on": true, "name": "Anna", "instruments": []string{"zang"}, "sample_rec": solo.ID, "about": "Zingt graag tweede stem",
+		"levels": map[string]any{"zang": map[string]any{"step": "podium", "line": "alt"}}}
 	want(t, a.do("PUT", "/api/me/muzikantkaart", card, nil), 200)
+	// Bas follows her card: who follows it is never in her export.
+	want(t, b.do("PUT", "/api/muzikanten/"+itoa(cardID(t, a))+"/follow", map[string]any{"on": true}, nil), 200)
+	if n := 0; st.DB.QueryRow(`SELECT count(*) FROM card_follows`).Scan(&n) != nil || n != 1 {
+		t.Fatalf("Bas does not follow: %d", n)
+	}
 
 	// The next one goes to the recordings target and leaves this server.
 	st.DB.Exec(`INSERT INTO server_settings(key, value) VALUES ('recording_storage', 's3')`)
 	placed := testWav(bytes.Repeat([]byte{5, 6}, 300), "Ver weg")
 	away := cardUpload(t, a, "Op de bucket", placed)
-	for i := 0; ; i++ {
-		c, _ := st.CardRecording(t.Context(), away.ID)
-		if c.Remote && !c.Local {
-			break
+	placedAway := func(id int64) {
+		for i := 0; ; i++ {
+			c, _ := st.CardRecording(t.Context(), id)
+			if c.Remote && !c.Local {
+				return
+			}
+			if i > 200 {
+				t.Fatalf("never placed: %+v", c)
+			}
+			time.Sleep(20 * time.Millisecond)
 		}
-		if i > 200 {
-			t.Fatalf("never placed: %+v", c)
-		}
-		time.Sleep(20 * time.Millisecond)
 	}
-	// One kept by a machine that is not linked now.
+	placedAway(away.ID)
+	// One kept by a machine that is not linked now (moved there once the
+	// server's own placement is done, so it does not write over it).
 	gone := cardUpload(t, a, "Op de machine", testWav(pcm, "M"))
+	placedAway(gone.ID)
 	st.DB.Exec(`UPDATE card_recordings SET object_key = 'k-m', target = 'worker-7', remote_ok = 1, local_ok = 0 WHERE id = ?`, gone.ID)
 	bas := testWav(bytes.Repeat([]byte{7, 8}, 200), "Bas")
 	cardUpload(t, b, "Bas solo", bas)
@@ -332,7 +343,21 @@ func TestMyExportCardRecordings(t *testing.T) {
 			t.Fatalf("Bas's own recording in Anna's export: %s", n)
 		}
 	}
-	if !strings.Contains(string(files["README.txt"]), "eigen-opnames.json") {
+	// Her Muzikantkaart as she filled it in, with Zo klinkt het by name.
+	var mk map[string]any
+	if err := json.Unmarshal(files["muzikantkaart.json"], &mk); err != nil {
+		t.Fatalf("muzikantkaart.json: %s", files["muzikantkaart.json"])
+	}
+	lv, _ := mk["levels"].(map[string]any)["zang"].(map[string]any)
+	zk, _ := mk["zo_klinkt_het"].(map[string]any)
+	if mk["name"] != "Anna" || mk["shown"] != true || mk["about"] != "Zingt graag tweede stem" || lv["step"] != "podium" || lv["line"] != "alt" ||
+		zk["kind"] != "eigen_opname" || zk["name"] != "Thuis geoefend" || mk["updated_at"].(float64) <= 0 {
+		t.Fatalf("muzikantkaart.json: %v", mk)
+	}
+	if s := string(files["muzikantkaart.json"]); strings.Contains(s, "Bas") || strings.Contains(s, "follow") || strings.Contains(s, "volg") {
+		t.Fatalf("muzikantkaart.json tells who follows: %s", s)
+	}
+	if !strings.Contains(string(files["README.txt"]), "eigen-opnames.json") || !strings.Contains(string(files["README.txt"]), "muzikantkaart.json") {
 		t.Fatal("README does not explain eigen-opnames.json")
 	}
 }

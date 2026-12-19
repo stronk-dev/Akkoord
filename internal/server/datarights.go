@@ -100,6 +100,7 @@ func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
 	o.json("beoordelingen.json", x.Docs["take_ratings"])
 	o.json("fotos-en-videos.json", x.Docs["media"])
 	o.json("eigen-opnames.json", x.Docs["card_recordings"])
+	o.json("muzikantkaart.json", x.Docs["musician_card"])
 	o.json("samen-spelen.json", map[string]any{"aangevinkt": x.Docs["samen_spelen_ticks"], "allebei": x.Docs["samen_spelen_mutual"]})
 	o.json("invallen.json", map[string]any{"invallerlijst": first(x.Docs["invaller_optin"]), "antwoorden": x.Docs["invaller_answers"]})
 	o.json("nummers-die-ik-ken.json", x.Docs["tunebook"])
@@ -141,6 +142,12 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
                        onder opnames/.
   fotos-en-videos.json je eigen foto's en video's, originelen onder
                        fotos-en-videos/.
+  muzikantkaart.json   je Muzikantkaart zoals jij hem invulde: naam,
+                       instrumenten met niveau, regio, genres, wanneer je
+                       kunt, over jou, welke bands en of je foto erop staat,
+                       of hij aan staat, wat bij Zo klinkt het staat en
+                       wanneer je hem het laatst wijzigde. Wie je kaart
+                       volgt of bekeek, wordt niet meegegeven.
   eigen-opnames.json   je eigen opnames op je Muzikantkaart: naam, datum,
                        duur en welke "Zo klinkt het" is, met de originelen
                        onder eigen-opnames/.
