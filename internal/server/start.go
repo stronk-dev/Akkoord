@@ -172,10 +172,9 @@ type startOut struct {
 	Widgets []startWidget `json:"widgets"`
 	Late    []string      `json:"late,omitempty"` // providers past the deadline
 
-	missedHere int              // Gemist in the tab's band
-	chats      []startChat      // unread channels, for the Kanaal preview
-	attention  bool             // the server needs its admin now
-	ready      *store.Readiness // the band's readiness for Next[0] (a gig within a week)
+	missedHere int         // Gemist in the tab's band
+	chats      []startChat // unread channels, for the Kanaal preview
+	attention  bool        // the server needs its admin now
 }
 type startHome struct {
 	Card *struct {
@@ -373,19 +372,6 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		out.merge(&parts[i])
-	}
-	// Klaar voor (U45): the band's readiness for the first commitment when
-	// it is one of the band's gigs within a week; computed by the band route
-	// (bandoverzicht.go) through the same gates.
-	if len(out.Next) > 0 {
-		if e := out.Next[0]; e.Source == "" && e.Kind == "optreden" && store.Full(e.Tier) && startDays(e.Day, now) <= 7 {
-			var k struct {
-				Ready *store.Readiness `json:"ready"`
-			}
-			if s.sub(r, e.Slug, "/api/band/klaar", &k) == http.StatusOK && k.Ready != nil && k.Ready.Event.ID == e.ID {
-				out.ready = k.Ready
-			}
-		}
 	}
 	// Sub-requests remember their band as this device's: put the tab's back.
 	if tab != "" {

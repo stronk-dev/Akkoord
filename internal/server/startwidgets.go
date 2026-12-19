@@ -219,11 +219,7 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 	if playing {
 		if len(out.Next) > 0 {
 			d := startDays(out.Next[0].Day, f.now)
-			data := map[string]any{"next": out.Next}
-			if out.ready != nil {
-				data["ready"] = out.ready
-			}
-			add("straks", soon(d), d, data)
+			add("straks", soon(d), d, map[string]any{"next": out.Next})
 		} else if out.Shape == "full" {
 			add("straks", uCalm, 99, map[string]any{"next": []store.MyEvent{}})
 		}
