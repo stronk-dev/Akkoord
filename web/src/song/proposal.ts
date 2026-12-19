@@ -23,7 +23,8 @@
 import { levelOf, type Level } from '../music/downbeat.ts';
 import { sheetGaps, type GapScope } from './gaps.ts';
 import { lineKinds, parseSong } from './parse.ts';
-import { textInputs, writeBars, type Bar, type BarResult, type BarScope, type BarSource } from './barlines.ts';
+import { textInputs, writeBars, type Bar, type BarInputs, type BarResult, type BarScope, type BarSource } from './barlines.ts';
+import { withText } from './takeinputs.ts';
 import { chordsIntoText, textIntoChords, type ChordChart, type FillEdit, type FillResult } from './fill.ts';
 import type { Imported } from './import.ts';
 import type { Verdict } from './plausible.ts';
@@ -68,6 +69,12 @@ export interface TextSource { id: string; label: string; lyrics: Imported | stri
  * `bySection` swaps it for single sections (index in song.sections → id).
  */
 export interface Sources {
+  /**
+   * Bar lines from a take (A6, takeanalysis.ts) or Meetikken (A7) instead of
+   * the text's own times: the inputs on that source's clock, what was used (the
+   * plan line's words) and the source's name ("Uit de opname · take 12 mei").
+   */
+  bars?: { inputs: BarInputs; used: string[]; label: string };
   chords?: { list: ChordSource[]; pick: string; bySection?: Record<number, string>; shapes?: boolean };
   text?: { list: TextSource[]; pick: string; bySection?: Record<number, string> };
 }
@@ -188,7 +195,7 @@ const overlaps = (a: Change, b: Change) => a.to > a.from && b.to > b.from ? a.fr
 export function buildProposal(src: string, scope: Scope = {}, sources: Sources = {}): Proposal {
   const song = parseSong(src);
   const name = (i: number) => song.sections[i]?.name ?? '';
-  const inputs = textInputs(src);
+  const inputs = sources.bars ? withText(src, sources.bars.inputs) : textInputs(src);
   const bars = writeBars(src, inputs, scope);
   // The sources first: words make a chord row a sung line, so no bar lines go there.
   const ch = sources.chords?.list.length ? chordChanges(src, scope, sources.chords) : null;
@@ -214,11 +221,11 @@ export function buildProposal(src: string, scope: Scope = {}, sources: Sources =
   changes.push(...filled);
   changes.sort((a, b) => a.from - b.from || (a.from === a.to ? 0 : 1) - (b.from === b.to ? 0 : 1));
   const kept: Kept[] = bars.notes.map(n => ({ section: n.section, where: name(n.section), row: n.row, level: n.level, why: n.why }));
-  // What the bar lines came from: said when there are bar lines, or nothing else.
-  const barsUsed = bars.source === 'tempo' ? ['Tempo', inputs.lines?.length ? 'regeltijden' : 'sectietijden']
+  // What the bar lines came from: said when there are bar lines (or the person chose their source).
+  const barsUsed = sources.bars ? [sources.bars.label, ...sources.bars.used] : bars.source === 'tempo' ? ['Tempo', inputs.lines?.length ? 'regeltijden' : 'sectietijden']
     : bars.source === 'count' ? ['geteld uit ' + ([inputs.bpm ? 'Tempo' : '', inputs.meter ? 'Maat' : '', inputs.duration ? 'Duur' : ''].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' en $1') || 'de akkoorden')]
     : [bars.source === 'taps' ? 'getikte tellen' : 'analyse'];
-  const used = changes.some(c => c.kind === 'bars') || !filled.length ? barsUsed : [];
+  const used = changes.some(c => c.kind === 'bars') || sources.bars ? barsUsed : [];
   for (const c of filled) if (c.source && !used.includes(c.source)) used.push(c.source);
   const gaps = sheetGaps(src, scope);
   const cards: Card[] = [];

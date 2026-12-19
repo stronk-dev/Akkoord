@@ -194,3 +194,13 @@ test('Aanpassen: a typed edit replaces the change and keeps its line ends', () =
   assert.equal(out[4], 'Bm               D');
   assert.equal(out[5], 'de fietsen staan te glimmen');
 });
+
+test('bar lines from Meetikken (or a take): their inputs, their words on the plan line', () => {
+  const src = song('getikt'), j = JSON.parse(readFileSync(join(dir, 'getikt.json'), 'utf8')).inputs;
+  const p = buildProposal(src, {}, { bars: { inputs: { taps: j.taps, ...(j.sections ? { sections: j.sections } : {}) }, used: ['getikte maten'], label: 'Meetikken' } });
+  assert.equal(p.source, 'taps');
+  assert.deepEqual(p.used, ['Meetikken', 'getikte maten']);
+  assert.ok(p.changes.some(c => c.kind === 'bars'));
+  // Without the source the same text gives its own bars.
+  assert.notEqual(buildProposal(src).source, 'taps');
+});
