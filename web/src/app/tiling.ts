@@ -176,3 +176,26 @@ export function layout(ws: TileIn[], width: Width): Place[] {
 
 /** One line per tile, for golden tests and debugging: "id c1+8 r1+4 xl". */
 export const describe = (ps: Place[]) => ps.map(p => `${p.id} c${p.c}+${p.cs} r${p.r}+${p.rs} ${p.size}`);
+
+/** The day ribbon owns the coming days: 14 at 1440, 7 on a phone. Where a
+ * later event may show again as a Daarna row: never within the first week
+ * ('ribbon'), on a phone only in the second ('phone'), else at both widths. */
+export function ribbonSide(day: string, now = new Date()): 'ribbon' | 'phone' | 'both' {
+  const t = new Date(now); t.setHours(12, 0, 0, 0);
+  const n = Math.round((+new Date(day + 'T12:00') - +t) / 864e5);
+  return n < 7 ? 'ribbon' : n < 14 ? 'phone' : 'both';
+}
+
+/** A path without the band prefix (/b/{slug}/planner → /planner). */
+const bare = (path: string) => path.replace(/^\/b\/[^/]+(?=\/)/, '');
+/** Which Snel buttons repeat a place one tap away. A button without a query
+ * opens a place (an action carries one, as Opnemen's ?microfoon); it repeats
+ * when the navigation in view (the phone bar, the rail) or another tile
+ * already links to that path (or to a place that holds it as a tab, as
+ * Agenda holds the Planner). So Snel follows whatever the bar holds. */
+// The phone bar's Agenda holds the Planner (Maand) and Setlijsten as tabs.
+const HOLDS: Record<string, string[]> = { '/agenda': ['/planner', '/setlijsten'] };
+export function quickRepeats(buttons: string[], shown: string[]): boolean[] {
+  const have = new Set(shown.map(h => bare(h.split(/[?#]/)[0])).flatMap(p => [p, ...(HOLDS[p] ?? [])]));
+  return buttons.map(h => !/[?#]/.test(h) && have.has(bare(h)));
+}

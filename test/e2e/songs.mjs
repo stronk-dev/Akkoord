@@ -387,12 +387,13 @@ try {
         a.style.left===intro.style.left && a.style.left!==b.style.left &&
         [a,b].every(v=>v.querySelectorAll('.ak-c').length===8)`),'Scherm balances two cycles under the intro and two in the next column');
     if(w===390){
-      // The band song's status sits in the phone header; one tap opens the choice.
-      check(await A.ev(`const b=document.getElementById('sState'),r=b.getBoundingClientRect(),bar=document.querySelector('.sbar').getBoundingClientRect();
-        return document.getElementById('sActions').getAttribute('aria-expanded')==='false'&&r.width>0&&r.top>=bar.top&&r.bottom<=bar.bottom&&/Oefenen/.test(b.textContent)`), 'status chip in the song header at 390');
-      await A.click('#sState');
-      check(await A.until(`return !!document.querySelector('.smenu [data-status=klaar]')`), 'one tap on the status chip opens the choice at 390');
-      await A.ev(`document.querySelector('.smenu .popDismiss button').click()`);
+      // The band song's status is a chip beside the title in the phone's object header (U86); one tap opens the choice.
+      check(await A.ev(`const b=document.querySelector('.view.active .objhead [data-objchip]'),t=document.querySelector('.view.active .objhead .objtitle');
+        const r=b?.getBoundingClientRect(),q=t?.getBoundingClientRect();
+        return !!r&&r.width>0&&Math.abs((r.top+r.bottom)/2-(q.top+q.bottom)/2)<14&&/Oefenen/.test(b.textContent)`), 'status chip in the song header at 390');
+      await A.click('.view.active .objhead [data-objchip]');
+      check(await A.until(`return [...document.querySelectorAll('.pop.sheet [role=menuitem]')].some(b=>/Klaar/.test(b.textContent))`), 'one tap on the status chip opens the choice at 390');
+      await A.ev(`document.querySelector('.pop.sheet [role=menuitem]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
     }
     if(process.env.E2E_SHOTS) await A.shot(`${process.env.E2E_SHOTS}/verse-${w}.png`);
   }

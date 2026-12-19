@@ -73,6 +73,9 @@ const P: Record<string, string> = {
   devpart: '<rect x="6" y="2.5" width="12" height="19" rx="2"/><path d="M12 8v4.5"/><path d="M12 16h.01"/>',
   // Aanvullen: a wand with a sparkle and a plus (not bulb, not pencil).
   fill: '<path d="M4 20L14.5 9.5"/><path d="M13 8l3 3"/><path d="M17.5 2.5v5M15 5h5"/><path d="M19.5 12v3M18 13.5h3"/><path d="M8.5 3.5v2.5M7.25 4.75h2.5"/>',
+  // Gereedschap (Aanvullen tools): a brush that fixes one spot; bar lines on a row: Maatstrepen hier.
+  brush: '<path d="M19 3l-8.5 8.5"/><path d="M10.5 11.5l2 2"/><path d="M9 13c-2.2 0-4 1.8-4 4 0 1.4-.6 2.4-2 3 3.5.8 8-.3 8-4.5"/>',
+  bars: '<path d="M4 5v14M12 5v14M20 5v14"/><circle cx="8" cy="12" r="1"/><circle cx="16" cy="12" r="1"/>',
   // Chords over a lyric with a guide: the Uitlijnen mode.
   align: '<rect x="4" y="4" width="5" height="5" rx="1"/><rect x="14" y="4" width="5" height="5" rx="1"/><path d="M6.5 9v5M16.5 9v5"/><path d="M3 18h18"/>',
   redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',

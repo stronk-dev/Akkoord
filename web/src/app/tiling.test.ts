@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { layout, describe, order, share, weight, minDesk, type TileIn } from './tiling.ts';
+import { layout, describe, order, share, weight, minDesk, ribbonSide, quickRepeats, type TileIn } from './tiling.ts';
 
 // Golden layouts for the five scenarios of UX §4ag (fictional bands), at 390
 // and 1440: gig tomorrow, a quiet week, two bands, aanhang, no band.
@@ -92,4 +92,21 @@ test('a master with an estimated height keeps only the rows it fills', () => {
   assert.deepEqual(describe(layout(ws, 'desk')), ['straks c1+8 r1+2 l', 'mediation c9+4 r1+2 m', 'account c1+12 r3+3 xl', 'quick c1+12 r6+1 strip']);
   // The estimate is for 1440 only; the phone places the same tiles as before.
   assert.deepEqual(describe(layout(ws, 'phone')), ['straks c1+4 r1+3 l', 'mediation c1+4 r4+2 m', 'account c1+4 r6+2 m', 'quick c1+4 r8+1 strip']);
+});
+
+test('the ribbon owns the coming days: Daarna repeats none of them', () => {
+  const now = new Date('2026-12-19T10:00'), at = (n: number) => { const d = new Date('2026-12-19T12:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) };
+  assert.deepEqual([0, 6, 7, 13, 14, 40].map(n => ribbonSide(at(n), now)), ['ribbon', 'ribbon', 'phone', 'phone', 'both', 'both']);
+});
+
+test('Snel keeps actions and drops places the bar or a tile already shows', () => {
+  const buttons = ['/opnames?microfoon=1', '/planner', '/oefenen'];
+  // A phone bar with Planner: Beschikbaarheid goes, Oefenen stays.
+  assert.deepEqual(quickRepeats(buttons, ['/vandaag', '/liedjes', '/b/de-wolven/planner', '/overleg']), [false, true, false]);
+  // A bar with Oefenen, or the Oefenen tile on the page: Oefenen goes; Opnemen never.
+  // The phone bar's Agenda holds the Planner as its Maand tab: same answer.
+  assert.deepEqual(quickRepeats(buttons, ['/vandaag', '/liedjes', '/oefenen', '/b/de-wolven/agenda', '/overleg']), [false, true, true]);
+  assert.deepEqual(quickRepeats(buttons, ['/vandaag', '/oefenen', '/opnames']), [false, false, true]);
+  assert.deepEqual(quickRepeats(buttons, ['/oefenen?lijst=1']), [false, false, true]);
+  assert.deepEqual(quickRepeats(buttons, []), [false, false, false]);
 });

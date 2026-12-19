@@ -9,19 +9,23 @@
 // or redrawing it without a header, gives the top bar back without bookkeeping).
 // From 701 px wide the header is not shown and the page keeps its own layout.
 //
-//   objectHead(host, { back, backLabel, title, sub, more, moreLabel })
+//   objectHead(host, { back, backLabel, title, sub, chip, more, moreLabel, scroll })
 //
 // host: the element the header lives in (first in the page's scroll area);
 // back: the parent page, used when this page was opened from outside the app
 // (a link, a notification, a reload); otherwise back returns where you came from.
 // more: builds the sheet's items when ⋯ is tapped (core.ts CtxItem, with headings
-// for groups); without it there is no ⋯.
+// for groups); without it there is no ⋯. chip: a small button beside the title
+// on the same row (a song's status: the loop position, tap to change it).
+// scroll: an inner scroller below the header (a song's sheet) that collapses it too.
 import { esc, menu, nav, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 
 export interface ObjectHead {
   back: string; backLabel: string; title: string; sub?: string;
+  chip?: { label: string; icon?: string; tip?: string; run: (el: HTMLElement) => void };
   more?: () => CtxItem[]; moreLabel?: string;
+  scroll?: HTMLElement | null;
 }
 
 export const phoneWidth = () => matchMedia('(max-width:700px)').matches;
@@ -35,7 +39,9 @@ function scroller(el: HTMLElement): HTMLElement | null {
   for (let a = el.parentElement; a; a = a.parentElement) if (a.scrollTop > 0) return a;
   return null;
 }
-const collapse = (h: HTMLElement) => h.classList.toggle('min', (scroller(h)?.scrollTop ?? 0) > 24);
+const collapse = (h: HTMLElement) => h.classList.toggle('min', Math.max(scroller(h)?.scrollTop ?? 0, specs.get(h)?.scroll?.scrollTop ?? 0) > 24);
+/** An inner scroller (ObjectHead.scroll) and the header it collapses. */
+const follows = new WeakMap<HTMLElement, HTMLElement>();
 let listening = false;
 
 /** Mount or refresh the object header in host. Cheap to call on every redraw. */
@@ -45,7 +51,7 @@ export function objectHead(host: HTMLElement, o: ObjectHead): HTMLElement {
   if (!h) {
     h = document.createElement('header');
     h.className = 'objhead';
-    h.innerHTML = `<a class="objback btn" href=""></a><div class="objt"><h2 class="objtitle"></h2><p class="objsub small"></p></div><button type="button" class="objmore" aria-haspopup="menu" aria-expanded="false">${icon('dots')}</button>`;
+    h.innerHTML = `<a class="objback btn" href=""></a><div class="objt"><div class="objrow"><h2 class="objtitle"></h2><button type="button" class="objchip" data-objchip aria-haspopup="menu" hidden></button></div><p class="objsub small"></p></div><button type="button" class="objmore" aria-haspopup="menu" aria-expanded="false">${icon('dots')}</button>`;
     host.prepend(h);
     const back = h.querySelector<HTMLAnchorElement>('.objback')!;
     back.addEventListener('click', e => {
@@ -53,6 +59,8 @@ export function objectHead(host: HTMLElement, o: ObjectHead): HTMLElement {
       e.preventDefault(); e.stopPropagation();
       if (cameFromApp()) history.back(); else nav(specs.get(h!)!.back);
     });
+    const chip = h.querySelector<HTMLButtonElement>('.objchip')!;
+    chip.addEventListener('click', () => specs.get(h!)?.chip?.run(chip));
     const more = h.querySelector<HTMLButtonElement>('.objmore')!;
     more.addEventListener('click', () => {
       const s = specs.get(h!);
@@ -70,6 +78,15 @@ export function objectHead(host: HTMLElement, o: ObjectHead): HTMLElement {
   if (t.textContent !== o.title) t.textContent = o.title;
   const sub = h.querySelector<HTMLElement>('.objsub')!;
   sub.textContent = o.sub ?? ''; sub.hidden = !o.sub;
+  const chip = h.querySelector<HTMLButtonElement>('.objchip')!;
+  chip.hidden = !o.chip;
+  if (o.chip) {
+    const html = `${o.chip.icon ? icon(o.chip.icon) : ''}<span>${esc(o.chip.label)}</span>${icon('down')}`;
+    if (chip.innerHTML !== html) chip.innerHTML = html;
+    chip.setAttribute('aria-label', o.chip.tip ? `${o.chip.label}: ${o.chip.tip}` : o.chip.label);
+    if (o.chip.tip) chip.dataset.tip = o.chip.tip; else delete chip.dataset.tip;
+  }
+  if (o.scroll) follows.set(o.scroll, h);
   const more = h.querySelector<HTMLButtonElement>('.objmore')!;
   more.hidden = !o.more;
   more.setAttribute('aria-label', o.moreLabel ?? 'Meer');
@@ -78,7 +95,10 @@ export function objectHead(host: HTMLElement, o: ObjectHead): HTMLElement {
     // One listener for every page: a scroll anywhere collapses the headers inside the area that scrolled.
     document.addEventListener('scroll', e => {
       const t = e.target;
-      if (t instanceof HTMLElement) for (const x of t.querySelectorAll<HTMLElement>('.objhead')) x.classList.toggle('min', t.scrollTop > 24);
+      if (!(t instanceof HTMLElement)) return;
+      for (const x of t.querySelectorAll<HTMLElement>('.objhead')) x.classList.toggle('min', t.scrollTop > 24);
+      const f = follows.get(t);
+      if (f?.isConnected && specs.get(f)?.scroll === t) f.classList.toggle('min', t.scrollTop > 24);
     }, { capture: true, passive: true });
   }
   collapse(h);
@@ -111,7 +131,13 @@ const CSS = `
   .objhead .objback .ic,.objhead .objmore .ic{width:22px;height:22px}
   .objhead .objmore[hidden]{display:none}
   .objt{min-width:0}
-  .objtitle{font-size:17px;line-height:22px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .objrow{display:flex;align-items:center;gap:6px;min-width:0}
+  .objtitle{flex:0 1 auto;min-width:0;font-size:17px;line-height:22px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .objchip{flex:none;display:inline-flex;align-items:center;gap:3px;min-height:28px;max-width:52%;padding:0 6px 0 7px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:12.5px;font-weight:600;position:relative}
+  .objchip[hidden]{display:none}
+  .objchip::before{content:"";position:absolute;inset:-8px -4px}
+  .objchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .objchip .ic{width:14px;height:14px;flex:none}
   .objsub{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:18px}
   .objhead.min .objsub{display:none}
   .objhead.min{padding-bottom:2px}

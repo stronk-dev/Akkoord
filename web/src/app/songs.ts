@@ -3,9 +3,11 @@
 // strip and the sheet; tapping any chord opens the library for it in the inspector.
 
 import { t as tr, tn, locale } from './i18n.ts';
-import { parseSong, parseClock, arranged, sameHead, headRow, type Song } from '../song/parse.ts';
+import { parseSong, parseClock, arranged, sameHead, headRow, headerName, type Song } from '../song/parse.ts';
 import { kantByRow, removeKant, onlyKantChanged } from '../song/kant.ts';
 import { bindKant } from './kantbar.ts';
+import { openSecBar, closeSecBar, secBarJustClosed, secMenu, type SecModel, type SecItem } from './secbar.ts';
+import { renameSection, repeatSection, moveSection, duplicateSection } from '../song/sectionedit.ts';
 import { stageFit, paperFit, type StageFrame } from '../song/stage.ts';
 import { paper, headRows, PRINT, hasKant, KANT_SIDE, kantMargin, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
 import { showChord } from '../song/display.ts';
@@ -34,14 +36,17 @@ import { modal, nav, pagePath, actToast, $, esc, placePopup, api, app, owner, cl
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop, refitAfterInk } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
-import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative } from './editor.ts';
+import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
-import { openFill, closeFill, fillButton, fillBadge, tapSource, type FillCtl } from './aanvullen.ts';
+import { openFill, closeFill, fillButton, fillBadge, tapSource, type FillCtl, type ToolRun } from './aanvullen.ts';
+import { initTools, type ToolsCtl } from './gereedschap.ts';
+import { alignRow, runTool, spotAt, spotName, TOOL_NAME, type EraseWhat, type ToolId } from '../song/tools.ts';
 import type { Scope as FillScope, Sources as FillSources } from '../song/proposal.ts';
 import { coverURL } from '../song/discovery.ts';
 import { mediaOf } from '../song/media.ts';
-import { bindSheetDrag } from './sheetdrag.ts';
+import { bindSheetDrag, dividerItems } from './sheetdrag.ts';
 import { leaveSheet, restoreSheet } from './nowplaying.ts';
+import { objectHead, dropObjectHead, proxyItem } from './objectpage.ts';
 import { initFollow, alignTake, playButton, playLink, embedsAllowed, stageSource, karaokeLink, onMeetikken } from './follow.ts';
 import { openSources } from './bronnen.ts';
 import { openBulkSources, bareChip, bareList, bareBar, bareLoading } from './bulkbronnen.ts';
@@ -675,6 +680,55 @@ function drawFacts() {
     roles ? `<button class="fchip" data-fact="roles">${icon('users', '')}${esc(roles)}</button>` : '',
   ].join('');
   if (box.innerHTML !== html) box.innerHTML = html;
+  songHead();
+}
+
+// ---------- the song page on a phone (U86, UX "Object pages on a phone") ----------
+// The object header replaces the top bar and the page's own title row: back,
+// the title with the status chip beside it (the loop position, a tap changes
+// it), the subtitle and the facts as one quiet line, and ⋯ for U77's grouped
+// song actions as a bottom sheet. Podium stays a big button under it. From
+// 701 px the header is not shown and the page keeps its own head.
+function songHead() {
+  const host = document.querySelector<HTMLElement>('#vSongs .song');
+  if (!host) return;
+  if (!cur || !$('vSongs').classList.contains('has-song')) { dropObjectHead(host); return }
+  const info = cur.kind === 'band' ? band.find(b => b.id === (cur as { id: number }).id) : undefined;
+  const facts = [...$('sFacts').children].map(c => c.textContent!.trim()).filter(Boolean);
+  const h = objectHead(host, {
+    back: '/liedjes', backLabel: tr('rail.liedjes'), title: song.title || 'Naamloos',
+    sub: [$('sSub').textContent!.trim(), ...facts].filter(Boolean).join(' · '),
+    chip: info ? { label: statusName(info.status), icon: STATUS_IC[info.status], tip: 'Status: tik om te veranderen',
+      run: el => menu(el, statusCtx(info.id), tr('songs.status'), 'start', { sheet: true }) } : undefined,
+    more: () => songSheet(host.querySelector<HTMLElement>(':scope > .objhead .objmore')!), moreLabel: 'Liedacties',
+    scroll: $('pages'),
+  });
+  const chip = h.querySelector<HTMLElement>('.objchip')!;
+  chip.classList.add('stat');
+  if (info) chip.dataset.v = info.status; else delete chip.dataset.v;
+}
+/** ⋯ on the phone's song page: U77's groups (the chip owns the status), then
+ *  what the page shows (its controls, one implementation each), then Liedacties. */
+function songSheet(from: HTMLElement, wide: ReadonlySet<GroupId> = new Set()): CtxItem[] {
+  const items: CtxItem[] = cur?.kind === 'band'
+    ? songCtx(cur.id, from, wide, { skip: ['status'], reopen: (w, at) => menu(from, songSheet(from, w), 'Liedacties', 'end', { sheet: true, focus: at }) })
+    : [];
+  // Bronnen carries the band's recordings count, as the page's own Bronnen button does.
+  const n = $('sRecBtn').querySelector('.tkn')?.firstChild?.textContent?.trim();
+  if (n) for (const it of items) if (it !== '-' && it.label === 'Bronnen' && it.run) { it.badge = n; it.hint = `${n} ${n === '1' ? 'opname' : 'opnames'} van de band, en links om naar te luisteren` }
+  const view: CtxItem[] = [];
+  const add = (el: HTMLElement | null, label?: string) => { if (el && !el.hidden && !el.closest('[hidden]')) view.push(proxyItem(el, label)) };
+  if (cur?.kind !== 'band') add($('pEdit'), 'Bewerken');
+  add($('sVer'));
+  const bpm = document.querySelector<HTMLElement>('#sFacts [data-fact=bpm]');
+  add(bpm, bpm ? 'Klik op ' + bpm.textContent!.trim() : '');
+  add($('pStrip'), 'Grepenbalk');
+  add($('pInk'), 'Tekenen op het blad');
+  add($('pLay'), 'Opmaak');
+  add($('pOptions'), 'Bladopties');
+  if (view.length) items.push(...(items.length ? ['-' as const] : []), { label: 'Dit blad' }, ...view);
+  items.push('-', { label: 'Alle liedacties…', icon: 'dots', hint: 'Geschiedenis, delen, nieuwe versie, verwijderen', run: infoPanel });
+  return items;
 }
 
 function linkPop(anchor: HTMLElement) {
@@ -711,7 +765,10 @@ function drawMine() {
   $('sApply').textContent = tr(cur?.kind === 'band' ? 'songs.applyBand' : 'songs.applySong');
   $('tryBar').hidden = !trying;
   $('vSongs').classList.toggle('trying', !!trying);
-  if (trying?.fill) {
+  if (trying?.fill?.isTool()) {
+    $('tryT').textContent = 'Gereedschap · nog niets bewaard.';
+    $('tryApply').textContent = 'Overnemen';
+  } else if (trying?.fill) {
     $('tryT').textContent = 'Voorstel · nog niets bewaard.';
     $('tryApply').textContent = 'Alles overnemen';
   } else if (trying) {
@@ -822,7 +879,7 @@ async function tryApply() {
  * Nothing is saved until Alles overnemen (the Proberen bar); Terug or Esc
  * leaves it. A selection of lines in the editor is offered as a part.
  */
-async function fillStart(scope: FillScope = {}, sources?: FillSources) {
+async function fillStart(scope: FillScope = {}, sources?: FillSources, tool?: ToolRun) {
   if (!cur || trying) return;
   if (viewing || sheetGig() || !edHost.editable()) { toast('Aanvullen werkt op de tekst van de band. Die staat nu op slot (een oude versie, je eigen weergave of de set).', 6000); return }
   if (!await flush() || dirty || conflict) return;
@@ -835,11 +892,38 @@ async function fillStart(scope: FillScope = {}, sources?: FillSources) {
   if (!view.edit || view.tab !== 'text') { trial.panes = { edit: view.edit, prev: view.prev, tab: view.tab }; setPanes({ edit: true, tab: 'text' }) }
   closeEditorPop();
   trial.fill = openFill($('textPane'), before, {
-    scope, selection, sources, ...(cur.kind === 'band' ? { song: cur.id } : {}),
+    scope, selection, sources, ...(cur.kind === 'band' ? { song: cur.id } : {}), ...(tool ? { tool } : {}),
+    rowTap: row => tools?.tap(row) ?? false,
     show: next => { if (trying !== trial) return; trial.after = next; src().value = next; rerender() },
   });
   rerender(); drawMine();
   $('fillPane')?.querySelector<HTMLElement>('[data-take],[data-nav],#fScope')?.focus({ preventScroll: true });
+}
+// ---------- Gereedschap (docs/AANVULLEN.md §5.3) ----------
+let tools: ToolsCtl | null = null;
+/**
+ * A tool on a spot of the band's text: `row` (or the rows [row, end)) of the
+ * base text. Its changes join an open proposal, or open the review for that
+ * spot alone, where Overnemen saves them at once. Uitlijnen opens the line
+ * view instead.
+ */
+function toolApply(tool: ToolId, row: number, end: number | undefined, o: { erase: EraseWhat; semis: number }) {
+  if (!cur || !tools) return;
+  if (trying && !trying.fill) { tools.say('Rond eerst het transponeren af: Terug of Toepassen.'); return }
+  if (!trying && (viewing || sheetGig() || !edHost.editable())) { tools.say('Gereedschap werkt op de tekst van de band. Die staat nu op slot (een oude versie, je eigen weergave of de set).'); return }
+  const base = trying?.fill ? trying.before : src().value;
+  const spot = spotAt(base, row, end);
+  if (!spot) { tools.say('Tik een regel met akkoorden of tekst, of een sectiekop.'); return }
+  if (tool === 'align') {
+    if (trying) { tools.say('Uitlijnen kan weer na Overnemen of Terug.'); return }
+    const r = alignRow(base, spot);
+    if ('note' in r) tools.say(r.note); else openAlign(edHost, r.row);
+    return;
+  }
+  const r = runTool(base, spot, tool, o);
+  if (!r.changes.length) { tools.say(r.note ?? 'Hier valt niets te doen.'); return }
+  const run: ToolRun = { title: `${TOOL_NAME[tool]} · ${spotName(spot)}`, changes: r.changes };
+  if (trying?.fill) trying.fill.tool(run); else void fillStart({}, undefined, run);
 }
 /** Alles overnemen: the taken changes as one labelled revision, with one undo. A stale base keeps the proposal. */
 async function fillApply() {
@@ -931,10 +1015,13 @@ function drawList() {
     if (!q && !view.filter) h += dupeHint();
     if (bare && full()) h += bareBar(bs.length);
     h += `<ul>` + (bs.map((s, i) => item('b' + s.id, s.title, [s.artist, s.key, stale?.[i].sub].filter(Boolean).join(' · '), cur?.kind === 'band' && cur.id === s.id, s.status, s.sample, s.versions ?? 0)).join('') ||
-      (bare && bareLoading() ? `<li class="small pad">${tr('songs.checking')}</li>` : band.length ? `<li class="small pad">${tr('songs.nothingFound')}</li>` : `<li class="emptyl"><akkoord-mascot follow></akkoord-mascot><span>${tr('songs.emptyFirst')}</span>${tier() === 'lid' ? `<button class="sm" data-smp="add" data-tip="${tr('songs.samplesAddTip')}">${icon('plus')} ${tr('songs.samplesAdd')}</button>` : ''}</li>`)) + '</ul>';
+      (bare && bareLoading() ? `<li class="small pad">${tr('songs.checking')}</li>` : band.length ? `<li class="small pad">${tr('songs.nothingFound')}</li>` : `<li class="emptyl"><akkoord-mascot follow></akkoord-mascot><span>${tr('songs.emptyFirst')}</span><span class="row"><button class="sm" data-empty="import" data-tip="${tr('songs.importTip')}">${icon('upload')} ${tr('songs.import')}</button>${tier() === 'lid' ? `<button class="sm" data-smp="add" data-tip="${tr('songs.samplesAddTip')}">${icon('plus')} ${tr('songs.samplesAdd')}</button>` : ''}</span></li>`)) + '</ul>';
     // Samples: one click takes them all out again (lid only, like adding).
+    // An empty band: no search or status filters over nothing; the empty state names the first step.
+    $('sFilter').hidden = !band.length;
+    $('sFind').hidden = !band.length && !local.length;
     if (band.some(s => s.sample) && tier() === 'lid') h += `<p class="small smp-row">${samplePill()} ${tr('songs.samplesNote')} <button class="sm" data-smp="remove" data-tip="${tr('songs.samplesRemoveTip')}">${tr('songs.samplesRemove')}</button></p>`;
-  } else $('sFilter').innerHTML = '';
+  } else { $('sFilter').innerHTML = ''; $('sFind').hidden = false }
   const ls = local.filter(s => match(s.body.slice(0, 200)));
   if (ls.length || !app.me) {
     h += `<h3>${tr('songs.onDevice')}</h3><ul>` + (ls.map(s => {
@@ -990,6 +1077,7 @@ function showSong(on: boolean) {
   if (!on && view.matches('.active.has-song')) leaveSheet();
   view.classList.toggle('has-song', on);
   if (on) restoreSheet();
+  songHead();
 }
 
 export async function openBand(id: number, push = true, v?: number, following?:()=>boolean) {
@@ -1429,6 +1517,8 @@ function drawPanes() {
   for (const b of document.querySelectorAll<HTMLElement>('.pctl [data-pf]')) b.classList.toggle('on', b.dataset.pf === view.fit);
   for (const b of document.querySelectorAll<HTMLElement>('.pctl button.on,.pctl [data-sg],.pctl [data-sv],.pctl [data-pf]')) b.setAttribute('aria-pressed', String(b.classList.contains('on')));
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.tabIndex = b.dataset.tab === view.tab ? 0 : -1;
+  // A tool works in the text editor: leaving it puts the tool away.
+  if (!showEdit || view.tab !== 'text') tools?.off();
   transposeScope();
   $('split').setAttribute('aria-valuenow', String(Math.round(view.split * 100)));
 }
@@ -2463,7 +2553,8 @@ function showSongMenu(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = n
   else ctxMenu(from.x, from.y, items, 'Liedacties', { sheet: true, focus });
 }
 /** The row menu of a song in Liedjes: grouped by what you want to do, status first (one tap). */
-function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Set()): CtxItem[] {
+function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Set(),
+  o: { skip?: GroupId[]; reopen?: (wide: ReadonlySet<GroupId>, at: number) => void } = {}): CtxItem[] {
   const open = () => cur?.kind === 'band' && cur.id === id ? Promise.resolve() : openBand(id);
   const here = () => cur?.kind === 'band' && cur.id === id;
   const info = band.find(s => s.id === id);
@@ -2492,6 +2583,7 @@ function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Se
     return { label: a.label, icon: a.icon, hint: now || a.hint, danger: a.danger, run: run[a.id] };
   };
   for (const g of songGroups('row', { lid: tier() === 'lid', plays: myPlays(), status: info?.status, has: a => a.startsWith('st:') ? !!info && full() : a !== 'roles' || full() })) {
+    if (o.skip?.includes(g.id)) continue;
     if (items.length) items.push('-');
     items.push({ label: g.label });
     items.push(...g.acts.map(row));
@@ -2499,7 +2591,8 @@ function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Se
     if (!g.more.length) continue;
     if (wide.has(g.id)) { items.push(...g.more.map(row)); continue }
     const at = items.length;
-    items.push({ label: 'Meer', icon: 'dots', hint: g.more.map(a => a.label).join(', '), run: () => showSongMenu(id, from, new Set([...wide, g.id]), at) });
+    const w = new Set([...wide, g.id]);
+    items.push({ label: 'Meer', icon: 'dots', hint: g.more.map(a => a.label).join(', '), run: () => o.reopen ? o.reopen(w, at) : showSongMenu(id, from, w, at) });
   }
   return items;
 }
@@ -2589,6 +2682,7 @@ function bind() {
     if (stw && sk?.[0] === 'b' && full()) { e.preventDefault(); e.stopPropagation(); menu(stw, statusCtx(+sk.slice(1)), tr('songs.status')); return }
     const sb = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-smp]');
     if (sb) { samples(sb.dataset.smp as 'add' | 'remove', sb); return }
+    if ((e.target as HTMLElement).closest('[data-empty=import]')) { $('sImport').click(); return }
     if (dupeClick(e.target as HTMLElement)) return;
     if ((e.target as Element).closest('[data-bulk-sources]')) {
       const q = $<HTMLInputElement>('sFind').value.trim().toLowerCase();
@@ -2629,7 +2723,17 @@ function bind() {
     warnings: () => song.warnings,
     chordMenu: (row, tok, x, y, extra) => ctxMenu(x, y, [{ label: tokenize(src().value.split('\n')[row])[tok]?.text ?? '' }, ...chordItems(edHost, row, tok), ...(extra.length ? ['-' as const, ...extra] : [])]),
     fromCollectie: () => insertPanel({ names: song.sections.map(x => x.name).filter(Boolean), insert: insertBlock, addPicks: change => { void saveSheet(change) } }),
+    sectionMenu: (row, rect) => {
+      const name = headerName((/\[([^\]]+)\]/.exec(src().value.split('\n')[row] ?? '') ?? [])[1] ?? '').name;
+      if (document.body.classList.contains('tooling')) return true; // an editing tool owns the tap
+      if (!name || kant.open) return false;
+      if (secBarJustClosed(`ed|${row}`)) return true; // the second click closes it
+      const find = () => document.querySelector<HTMLElement>(`#pages .ak-sh[data-hr="${row}"]`)?.closest<HTMLElement>('[data-sec]') ?? null;
+      openSecBar(sectionModel(row, name, dividerItems(() => src().value, { kind: 'head', row }, next => sheetEdit(next))), find, `ed|${row}`, rect);
+      return true;
+    },
     fillIn: row => { const s = parseSong(src().value), i = s.sections.findIndex(x => headRow.get(x) === row); void fillStart(i >= 0 ? { sections: [i] } : {}) },
+    toolTap: (row, end) => { tools?.tap(row, end) },
   });
   // Uitlijnen from the editor toolbar: the line under the caret (or its section's first line).
   const alignBtn = document.createElement('button');
@@ -2643,6 +2747,31 @@ function bind() {
   fillBtn.onmousedown = e => e.preventDefault();
   fillBtn.onclick = () => { if (trying?.fill) tryEnd(); else void fillStart() };
   alignBtn.after(fillBtn);
+  // Gereedschap (AANVULLEN.md §5.3): the palette next to the Aanvullen icon; a tool, then a tap on a line or header.
+  tools = initTools({
+    apply: toolApply,
+    selection: selectedRows,
+    mode: on => { setToolMode(on); $('vSongs').classList.toggle('tooling', on) },
+    leave: () => { if (trying?.fill?.isTool()) tryEnd() },
+  });
+  // A tap on the sheet names the spot while a tool is active (the sheet shows the text as it would be saved).
+  const sheetRow = (t: HTMLElement): number | undefined => {
+    const h = t.closest<HTMLElement>('.ak-sh[data-hr]')?.dataset.hr;
+    if (h !== undefined) return +h;
+    const el = t.closest<HTMLElement>('.ak-b > div');
+    if (!el) return undefined;
+    const own = el.dataset.r ?? el.dataset.ln ?? (el.classList.contains('ak-ly') ? (el.previousElementSibling as HTMLElement | null)?.dataset.ln : undefined);
+    return own !== undefined ? +own : undefined;
+  };
+  // While a tool is active the sheet does not drag chords or bars.
+  for (const ev of ['pointerdown', 'mousedown', 'touchstart'] as const) $('pages').addEventListener(ev, e => { if (tools?.active()) e.stopPropagation() }, { capture: true, passive: true });
+  $('pages').addEventListener('click', e => {
+    if (!tools?.active()) return;
+    e.preventDefault(); e.stopPropagation();
+    const r = sheetRow(e.target as HTMLElement);
+    if (r === undefined) { tools.say('Tik een regel of sectiekop op het blad.'); return }
+    tools.tap(trying?.fill ? trying.fill.baseRow(r) : r);
+  }, true);
   // On a phone, keep at most one extra toolbar between the player and the sheet.
   const toolbars = [$('sActions'), $('pOptions'), $('pLay'), $('edMore')];
   for (const button of toolbars) button.onclick = () => {
@@ -2733,31 +2862,51 @@ function bind() {
     return [{ label: 'Kanttekening', icon: 'pencil', hint: head ? 'Een notitie in de kantlijn naast deze sectie: fuzz aan, rustig opbouwen' : 'Een notitie in de kantlijn naast deze regel; tik daarna op een andere regel voor meer', run: () => kant.start(row) }];
   };
   /**
-   * The section header's menu (UX §4aj), grouped like the song menus (U77): Kanttekening
-   * first, then this section's own steps, its grips (folded without a chord instrument),
-   * and moving the boundary. Every item says in a few words what it does.
+   * The section's tools (UX §4ai): Kanttekening first, then this section's own steps, its
+   * grips (folded without a chord instrument), and moving it. One model for both the panel
+   * a header tap opens (secbar.ts, P53: the four common ones as tiles) and the full menu of
+   * a long press or right click (P50's grouped menu). Every item says in a few words what it does.
    */
-  const sectionCtx = (sh: HTMLElement | null, s: string, extra: CtxItem[], kt?: CtxItem[]): CtxItem[] => {
+  const sectionModel = (head: HTMLElement | number | null, s: string, extra: CtxItem[], kt?: CtxItem[]): SecModel => {
     const ed = edHost.editable();
     const si = song.sections.findIndex(x => x.name === s);
+    const sh = typeof head === 'number' ? document.querySelector<HTMLElement>(`#pages .ak-sh[data-hr="${head}"]`) : head;
     const ln = (sh?.closest<HTMLElement>('[data-sec]') ?? document.querySelector<HTMLElement>(`#pages [data-sec="${CSS.escape(s)}"]`))?.querySelector<HTMLElement>('.ak-cl[data-ln]')?.dataset.ln;
-    const items: CtxItem[] = [{ label: s }, ...(kt ?? (sh ? kantItems(+sh.dataset.hr!, true) : []))];
-    const own: CtxItem[] = [
+    const hr = typeof head === 'number' ? head : sh ? +sh.dataset.hr! : undefined;
+    const kant0 = [...(kt ?? (hr !== undefined ? kantItems(hr, true) : []))] as SecItem[];
+    if (kant0[0] && kt === undefined) kant0[0] = { ...kant0[0], top: 'Kanttekening' };
+    const [work, drill] = practiceCtx(s) as SecItem[];
+    const own: SecItem[] = [
+      ...(work ? [{ ...work, top: 'Werklijst' }] : []),
+      ...(drill ? [{ ...drill, top: 'Oefenen' }] : []),
+      ...(hr !== undefined && ed ? [
+        { label: 'Herhalen', icon: 'repeat', hint: 'Direct erna nog een keer spelen, zonder de regels opnieuw te schrijven', run: () => { const n = repeatSection(src().value, hr); if (n) sheetEdit(n); else toast('Deze sectie kan hier niet herhaald worden.', 4000) } },
+        { label: 'Dupliceren', icon: 'copy', hint: 'Een kopie eronder om aan te passen, zoals een tweede couplet', run: () => { const n = duplicateSection(src().value, hr); if (n) sheetEdit(n) } },
+      ] : []),
       ...(si >= 0 && ed ? [{ label: `Aanvullen in ${s}…`, icon: 'fill', hint: 'Ontbrekende akkoorden of tekst voor alleen deze sectie laten voorstellen', run: () => void fillStart({ sections: [si] }) }] : []),
       ...(ln !== undefined && ed ? [{ label: 'Uitlijnen…', icon: 'align', hint: 'Akkoorden van deze sectie op de juiste lettergreep zetten', run: () => openAlign(edHost, +ln) }] : []),
-      ...practiceCtx(s),
     ];
-    if (own.length) items.push('-', { label: 'Deze sectie' }, ...own);
-    const grips: CtxItem[] = [
+    const grips: SecItem[] = [
       { label: 'Grepen in de tabel', icon: 'layout', hint: 'Per akkoord een andere greep kiezen voor deze sectie', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } },
       { label: 'Grepen uit collectie…', icon: 'layers', hint: 'Grepen uit een eigen collectie die bij deze akkoorden past', run: () => sectionPanel({ title: song.title, song, section: s, write: openSheetWrite() }) },
     ];
-    items.push('-', { label: 'Grepen' });
-    if (folded({ needs: 'chords' }, myPlays())) items.push({ label: 'Meer', icon: 'dots', hint: 'Grepen kiezen (voor gitaar)', sub: grips });
-    else items.push(...grips);
-    if (extra.length) items.push('-', { label: 'Verplaatsen' }, ...extra);
-    return items;
+    const fold = folded({ needs: 'chords' }, myPlays());
+    if (!fold) grips[0] = { ...grips[0], top: 'Grepen' };
+    const move = (dir: -1 | 1): SecItem[] => hr !== undefined && ed && moveSection(src().value, hr, dir) !== null
+      ? [{ label: dir < 0 ? 'Sectie omhoog' : 'Sectie omlaag', icon: dir < 0 ? 'up' : 'down', hint: dir < 0 ? 'Deze sectie voor de vorige zetten' : 'Deze sectie na de volgende zetten', run: () => { const n = moveSection(src().value, hr, dir); if (n) sheetEdit(n) } }] : [];
+    const sec = song.sections.find(x => headRow.get(x) === hr) ?? song.sections[si];
+    return {
+      name: s, remark: sec?.remark, note: hr !== undefined ? kant.ofHead(hr)?.text : undefined,
+      groups: [
+        { label: '', items: kant0 },
+        { label: 'Deze sectie', items: own },
+        { label: 'Grepen', items: fold ? [{ label: 'Meer', icon: 'dots', hint: 'Grepen kiezen (voor gitaar)', sub: grips }] : grips },
+        { label: 'Verplaatsen', items: [...move(-1), ...move(1), ...extra] },
+      ],
+      rename: hr !== undefined && ed ? (name, remark) => { const n = renameSection(src().value, hr, name, remark); if (n) sheetEdit(n) } : undefined,
+    };
   };
+  const sectionCtx = (sh: HTMLElement | null, s: string, extra: CtxItem[], kt?: CtxItem[]): CtxItem[] => secMenu(sectionModel(sh, s, extra, kt));
   const pagesCtx = (t: HTMLElement, at: { x: number; y: number }): CtxItem[] | null => {
     if (document.body.classList.contains('inking') || kant.open) return null; // drawing, or picking lines
     const extra = sheetItems(t, at);
@@ -2815,7 +2964,7 @@ function bind() {
   // Drag a chord on the sheet to another syllable: rewrites the text (a normal edit).
   // Bar lines and section headers move the same way (sheetdrag.ts, bars.ts).
   // Tapping a kanttekening opens it in the bar (edit, other lines, remove); read-only: its text and why.
-  // Tapping a section header opens its menu (Kanttekening first): a bottom sheet on a phone.
+  // Tapping a section header opens its panel (UX §4ai): tiles for the common steps, never over the section.
   document.addEventListener('click', e => {
     const t = e.target as HTMLElement, k = t.closest<HTMLElement>('#pages [data-kr], #pages [data-kh], #stage [data-kr], #stage [data-kh]');
     if (k) {
@@ -2829,10 +2978,16 @@ function bind() {
       return;
     }
     const sh = t.closest<HTMLElement>('#pages .ak-sh[data-hr]');
-    if (!sh || kant.open || e.defaultPrevented || document.body.classList.contains('inking')) return;
-    const items = pagesCtx(sh, { x: e.clientX, y: e.clientY }), r = sh.getBoundingClientRect();
-    if (items) ctxMenu(r.left, r.bottom + 4, items, sh.closest<HTMLElement>('[data-sec]')?.dataset.sec || 'Sectie', { sheet: true });
+    // An editing tool (body.tooling) takes a header tap as its target: no panel then.
+    if (!sh || kant.open || e.defaultPrevented || document.body.classList.contains('inking') || document.body.classList.contains('tooling')) return;
+    const box = sh.closest<HTMLElement>('[data-sec]'), s = box?.dataset.sec, hr = sh.dataset.hr!, key = `${hr}|${box?.dataset.o ?? ''}`;
+    if (!box || !s || secBarJustClosed(key)) return;
+    // A tap on a header opens its panel (secbar.ts); a second tap closes it.
+    const extra = sheetItems(sh, { x: e.clientX, y: e.clientY }).filter(x => x !== '-' && 'run' in x);
+    const find = () => [...document.querySelectorAll<HTMLElement>('#pages [data-sec]')].find(x => x.dataset.sec === s && x.dataset.o === box.dataset.o && x.querySelector(`.ak-sh[data-hr="${hr}"]`)) ?? null;
+    openSecBar(sectionModel(sh, s, extra), find, key);
   });
+  on('route', closeSecBar);
   const text0 = () => text();
   const drag = bindSheetDrag($('pages'), {
     can: () => edHost.editable(),
