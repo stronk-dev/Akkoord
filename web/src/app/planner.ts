@@ -126,6 +126,19 @@ const CSS = `
 .plchg summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;min-height:36px}.plchg summary::-webkit-details-marker{display:none}
 .plchg summary::before{content:"";width:7px;height:7px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(-45deg);flex:none;transition:transform .15s}.plchg[open] summary::before{transform:rotate(45deg)}
 .plchgs{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}.plchgs .avs{display:inline-flex}
+.plchg li .plcw{display:inline}
+.plrec span+span::before{content:" · ";color:var(--mut)}
+/* The days that still ask for my answer, one quiet line under the month (U74). */
+.plask{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:2px 0 8px;font-size:14px}.plask[hidden]{display:none}
+.plask>.ic{width:16px;height:16px;color:var(--sup);flex:none}.plask button{font-variant-numeric:tabular-nums}
+@media (max-width:700px){.plask button{min-height:36px}}
+/* The decision on top of the day sheet (U51): what, the answers, Bevestigen. */
+.pldecide{display:grid;gap:6px;padding:10px 12px;margin:0 0 10px;border:1px solid color-mix(in srgb,var(--action) 35%,var(--line));border-radius:12px;background:color-mix(in srgb,var(--action) 6%,var(--bg))}
+.pldecide .pldh{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.pldecide .pldc{margin:0;font-size:14.5px}
+.pldecide .plmoves{gap:6px;flex-wrap:wrap}
+.pldecide .plmoves .pri{min-width:120px}
+@media (max-width:700px){.plchgs .plsince{display:none}.plrec span:nth-child(n+3){display:none}.pldecide .plmoves button{min-height:40px}}
 @media (prefers-reduced-motion:reduce){.plchg summary::before{transition:none}}
 .plfaces{display:inline-flex;flex-wrap:wrap;gap:4px 10px;align-items:center}.plfaces .pname{flex-direction:column;gap:1px;font-size:11.5px;color:var(--mut);max-width:64px;text-align:center}
 .plfaces .plfn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:64px}
@@ -220,6 +233,7 @@ function drawHead() {
       <button data-a="stats" data-tip="Wat speelden we waar en hoe vaak; het jaar in het kort">Statistiek</button>
       <button data-a="feed" aria-label="Agenda koppelen" data-tip="Zet de repetities en optredens in je eigen agenda (Google, Apple, Outlook) via een geheime link">${icon('calendar')}<span class="plhide"> Agenda</span></button>
     </div>
+    <nav class="plask" id="plAsk" aria-label="Dagen die nog jouw antwoord vragen" hidden></nav>
     <details class="plrolesd"${matchMedia('(min-width:701px)').matches || rolesOpen ? ' open' : ''}><summary>${icon('people')} <b>Rollen en rooster</b> <span class="small">jij: ${mine.length ? esc(mine.join(', ')) : 'nog geen rollen'} · ${req.length ? `${req.length} vereist` : 'niets vereist'}</span></summary>
     <div class="plroles">
       <div class="row plmyroles"><span class="small plk" data-tip="Alleen je vaste rollen tellen mee voor de bezetting.">Vaste rollen</span>
@@ -236,16 +250,48 @@ function drawHead() {
     </div></details>${notesHtml()}`;
   document.title = `Planner · Akkoord`;
 }
+/** The days in view, from today, where a rehearsal or gig (not geschrapt)
+ *  asks for an answer and I have none yet, with the parts that ask. */
+function askDays() {
+  if (!plan.members.some(m => m.id === me())) return []; // aanhang: nobody asks them
+  const from = today();
+  return monthGrid(month).filter(d => d >= from).map(d => ({ day: d, parts: PARTS.filter(p => !answers.has(key(me(), d, p)) && eventsOf(d, p).some(e => e.state !== 'geschrapt')) })).filter(x => x.parts.length);
+}
+/** One quiet line on top: "Nog jouw antwoord: do 24, za 26, wo 30 dec".
+ *  Each day opens its day sheet on the part that asks; gone when none. */
+function drawAsk() {
+  const el = document.getElementById('plAsk');
+  if (!el) return;
+  const all = askDays(), shown = all.slice(0, 6);
+  el.hidden = !all.length;
+  if (!all.length) { el.innerHTML = ''; return }
+  const mon = (d: string) => fmtDay(d, { month: 'short' }).replace('.', '');
+  el.innerHTML = `${icon('open')} <b>Nog jouw antwoord:</b> ${shown.map((x, i) => {
+    const next = shown[i + 1], label = `${fmtDay(x.day, { weekday: 'short' }).replace('.', '')} ${+x.day.slice(8)}${!next || next.day.slice(0, 7) !== x.day.slice(0, 7) ? ' ' + mon(x.day) : ''}`;
+    const what = x.parts.map(p => { const e = eventsOf(x.day, p).find(e => e.state !== 'geschrapt')!; return `${KIND_NL[e.kind]}${e.state !== 'bevestigd' ? ` (${STATE_NL[e.state].toLowerCase()})` : ''}, ${p}` }).join('; ');
+    return `<button class="sm" data-askday="${x.day}" aria-label="${esc(fmtDay(x.day))}: ${esc(what)}" data-tip="${esc(what)}">${esc(label)}</button>`;
+  }).join('')}${all.length > shown.length ? ` <span class="small">en nog ${all.length - shown.length}</span>` : ''}`;
+}
+/** From the line to the answer: the day sheet open on the first part that asks. */
+function jumpToAsk(d: string) {
+  const part = askDays().find(x => x.day === d)?.parts[0];
+  openDayPanel(d);
+  if (matchMedia('(min-width:701px)').matches) document.querySelector(`.pday[data-day="${d}"]`)?.scrollIntoView({ block: 'nearest' });
+  const sec = part && $('inspB').querySelector<HTMLElement>(`.plpart[data-part="${part}"]`);
+  if (sec) { sec.tabIndex = -1; sec.focus({ preventScroll: true }); if (part !== PARTS[0]) sec.scrollIntoView({ block: 'start' }) }
+}
 function notesHtml() {
-  const shown = unseen.slice(0, 8);
+  // One row per day part ("do 24 dec, avond: Noor kan, Finn kan niet"), newest first; four on a phone.
+  const groups = [...unseen.reduce((m, c) => { const k = c.day + ' ' + c.part; m.set(k, [...(m.get(k) ?? []), c]); return m }, new Map<string, Change[]>()).values()];
+  const shown = groups.slice(0, matchMedia('(max-width:700px)').matches ? 4 : 8), rest = groups.slice(shown.length).reduce((n, g) => n + g.length, 0);
   // One line above the grid ("9 wijzigingen · Gezien"); the list unfolds on
   // a tap. Open by default where there is room beside the grid.
   const open = chgOpen ?? matchMedia('(min-width:701px)').matches;
   const faces = [...new Map(unseen.map(c => [c.member, { id: c.member, name: c.name }])).values()];
-  const changes = unseen.length ? `<details class="plchg" role="status"${open ? ' open' : ''}><summary><span class="plchgs">${icon('bulb')} <b>${unseen.length} ${unseen.length === 1 ? 'wijziging' : 'wijzigingen'}</b> <span class="small">sinds je vorige bezoek</span> ${avatarStack(faces, 18, 4)}</span><span class="sp"></span>
+  const changes = unseen.length ? `<details class="plchg" role="status"${open ? ' open' : ''}><summary><span class="plchgs">${icon('bulb')} <b>${unseen.length} ${unseen.length === 1 ? 'wijziging' : 'wijzigingen'}</b> <span class="small plsince">sinds je vorige bezoek</span> ${avatarStack(faces, 18, 4)}</span><span class="sp"></span>
       <button class="sm" data-a="seen" data-tip="Markeringen weghalen">Gezien</button></summary>
-    <ul>${shown.map(c => `<li><button class="sm" data-goday="${c.day}" data-tip="Open deze dag">${avatar({ id: c.member, name: c.name }, 18)} <b>${esc(c.name)}</b> ${esc(changeText(c))} · ${esc(fmtDay(c.day, { weekday: 'short', day: 'numeric', month: 'short' }))}, ${c.part} <span class="small">${esc(ago(nowMs() - c.at))}</span></button></li>`).join('')}</ul>
-    ${unseen.length > shown.length ? `<p class="small">en nog ${unseen.length - shown.length}</p>` : ''}</details>` : '';
+    <ul>${shown.map(g => `<li><button class="sm" data-goday="${g[0].day}" data-tip="Open deze dag">${avatarStack([...new Map(g.map(c => [c.member, { id: c.member, name: c.name }])).values()], 18, 3)} <b>${esc(fmtDay(g[0].day, { weekday: 'short', day: 'numeric', month: 'short' }))}, ${g[0].part}:</b> <span class="plcw">${esc(g.map(c => `${c.name} ${changeText(c)}`).join(', '))}</span> <span class="small">${esc(ago(nowMs() - g[0].at))}</span></button></li>`).join('')}</ul>
+    ${rest ? `<p class="small">en nog ${rest} ${rest === 1 ? 'wijziging' : 'wijzigingen'}</p>` : ''}</details>` : '';
   const n = plan.my_stale;
   const st = n ? `<div class="plstale"><span>${icon('warn')} ${n} van je antwoorden ${n === 1 ? 'is' : 'zijn'} al meer dan ${Math.round(plan.stale_days / 7)} weken niet bevestigd en ${n === 1 ? 'telt' : 'tellen'} daarom minder mee. Klopt het nog?</span>
       <span class="row"><button class="pri" data-a="confirm" data-tip="Al je antwoorden vanaf vandaag in één keer bevestigen (de rest van de band ziet dat niet als wijziging)">Mijn beschikbaarheid bevestigen</button><button data-a="confirmMonth" data-tip="Alleen je antwoorden in deze maand bevestigen">Alleen deze maand</button></span></div>` : '';
@@ -285,6 +331,7 @@ function drawGrid() {
     <button class="dn" data-a="day" aria-label="${esc(fmtDay(d))}: details en plannen" data-tip="Details: wie kan, welke rollen missen, repetitie of optreden plannen. Rechtsklik of Esc sluit de dag weer.">${+d.slice(8)}</button>
     ${PARTS.map(p => partCell(d, p)).join('')}</div>`).join('');
   markRecordingDays($('plGrid'));
+  drawAsk();
   if (back) $('plGrid').querySelector<HTMLElement>(back)?.focus({ preventScroll: true });
 }
 /** Arrow keys move between day parts like the grid reads: left and right a
@@ -390,7 +437,7 @@ function partHtml(day: string, part: Part) {
     <button class="pri" data-a="undoDel">${icon('undo')} Ongedaan maken</button></div>` : editing?.ev.id === e.id ? formHtml() : `
     <div class="plev ev-${e.kind} st-${e.state}" data-ev="${e.id}">
       <div><span class="plst st-${e.state}" data-tip="${esc(STATE_TIP[e.state])}">${icon(STATE_IC[e.state])} ${STATE_NL[e.state]}</span> <a class="plpermalink" href="${eventPath(e.day,e.id)}" data-tip="Link naar deze afspraak"><b>${icon('calendar')} ${KIND_NL[e.kind]}</b></a>${e.start ? ` <span>${esc(e.start)}</span>` : ''}${e.place ? ` · ${esc(e.place)}` : ''} ${offBadge('ev', e.id)}</div>
-      ${manage(e) ? `<div class="row plmoves" role="group" aria-label="Status">${MOVES[e.state].map(([to, l, tip]) => `<button class="sm${to === 'bevestigd' ? ' pri' : ''}" data-a="state" data-to="${to}" data-id="${e.id}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>` : ''}
+      ${manage(e) && !decideFirst(e) ? `<div class="row plmoves" role="group" aria-label="Status">${MOVES[e.state].map(([to, l, tip]) => `<button class="sm${to === 'bevestigd' ? ' pri' : ''}" data-a="state" data-to="${to}" data-id="${e.id}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>` : ''}
       ${e.details ? `<div class="small pltimes">${esc(timesLine(e.details))}</div>` : ''}
       ${e.setlist ? `<div class="small">Setlijst: <a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${esc(e.setlist_name || 'setlijst')}</a></div>` : ''}
       ${learnLine(e)}
@@ -411,13 +458,31 @@ function partHtml(day: string, part: Part) {
     ${mine && stale(me(), day, part) ? `<p class="plold">${icon('warn')} Jouw antwoord is al ${esc(ageLabel(nowMs() / 1000 - confirmedAt(me(), day, part)!))} niet bevestigd${mine === 'kan' ? ' en telt nu als misschien' : ''}. <button class="sm" data-ans="${mine}">Klopt nog</button></p>` : ''}
     ${myAutoHtml(day, part)}
     ${status}
-    ${changesOf(day, part).length ? `<p class="small plrec">${changesOf(day, part).slice(0, 4).map(x => `<span class="${x.at > lastSeen ? 'isnew' : ''}">${esc(x.name)}: ${esc(changeText(x))}, ${esc(ago(nowMs() - x.at))}</span>`).join(' · ')}</p>` : ''}
+    ${changesOf(day, part).length ? `<p class="small plrec">${changesOf(day, part).slice(0, 4).map(x => `<span class="${x.at > lastSeen ? 'isnew' : ''}">${esc(x.name)}: ${esc(changeText(x))}, ${esc(ago(nowMs() - x.at))}</span>`).join('')}</p>` : ''}
     ${evs}
     <h4 class="plwhoh">Wie kan er?</h4>
     ${eventsOf(day, part).some(e => e.state !== 'geschrapt') ? '' : slotStrip(day, part)}
     <dl class="plwho">${(['kan', 'misschien', 'niet', 'geen'] as const).filter(a => c.by[a].length).map(a => `<dt class="a-${a}">${icon(ANSWER_IC[a])} ${a === 'geen' ? 'Nog geen antwoord' : ANSWER_NL[a]}</dt><dd>${a === 'geen' ? `<span class="plfaces">${c.by.geen.map(m => `<span class="pname" data-tip="${esc(m.name)}">${avatar(m, 26)}<span class="plfn">${esc(m.name)}${m.id === me() ? ' (jij)' : ''}</span></span>`).join('')}</span>` : names(c.by[a], day, part)}</dd>`).join('')}</dl>
     ${editing && !editing.ev.id && editing.ev.part === part ? formHtml() : `<button class="sm" data-a="plan" data-tip="Een repetitie of optreden op deze ${part} zetten; iedereen ziet het, ook in de agenda-link">${icon('plus')} Plannen</button>`}
   </section>`;
+}
+/** A voorstel or optie this person may decide on: its Bevestigen sits on top of the day sheet (U51). */
+const decideFirst = (e: Ev) => (e.state === 'voorstel' || e.state === 'optie') && deleting?.id !== e.id && editing?.ev.id !== e.id
+  && (tier() === 'lid' || (tier() === 'invaller' && !!e.creator && e.creator === me()));
+/** "4 kunnen · 1 misschien · 1 open": the answers for the decision, in words. */
+function decideCounts(c: ReturnType<typeof cov>) {
+  return [c.can ? `${c.can} ${c.can === 1 ? 'kan' : 'kunnen'}` : '', c.maybe ? `${c.maybe} misschien` : '', c.no ? `${c.no} kan niet` : '', c.open ? `${c.open} open` : ''].filter(Boolean).join(' · ') || 'nog niemand geantwoord';
+}
+/** The decision first: per open voorstel or optie on this day, what it is, how the answers stand and the moves (Bevestigen first). */
+function decideHtml(d: string) {
+  return eventsOf(d).filter(decideFirst).map(e => {
+    const c = cov(d, e.part as Part);
+    return `<section class="pldecide st-${e.state}" data-decide="${e.id}" aria-label="Beslissen: ${esc(KIND_NL[e.kind])} ${esc(STATE_NL[e.state].toLowerCase())}">
+      <div class="pldh"><span class="plst st-${e.state}">${icon(STATE_IC[e.state])} ${STATE_NL[e.state]}</span> <b>${KIND_NL[e.kind]}</b>${e.start ? ` ${esc(e.start)}` : ''} <span class="small">${esc(PART_NL[e.part as Part].toLowerCase())}${e.place ? ' · ' + esc(e.place) : ''}</span></div>
+      <p class="pldc"><b>${esc(decideCounts(c))}</b>${plan.required.length ? ` <span class="small">${c.green ? '· alle rollen gedekt' : '· mist: ' + esc(c.missing.join(', '))}</span>` : ''}</p>
+      <div class="row plmoves" role="group" aria-label="Status">${[...MOVES[e.state]].sort((a, b) => +(b[0] === 'bevestigd') - +(a[0] === 'bevestigd')).map(([to, l, tip]) => `<button class="sm${to === 'bevestigd' ? ' pri' : ''}" data-a="state" data-to="${to}" data-id="${e.id}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>
+    </section>`;
+  }).join('');
 }
 /** My own answer here was filled in from another band, or I overrode that. */
 function myAutoHtml(day: string, part: Part) {
@@ -466,6 +531,7 @@ function drawDay() {
     b.querySelector('.plday')!.prepend(selected);
     selected.insertAdjacentHTML('afterbegin',`<span class="small">${esc(PART_NL[plan.events.find(e=>e.id===target)!.part])}</span>`);
   }
+  b.querySelector('.plday')!.insertAdjacentHTML('afterbegin', decideHtml(d));
   dayRecordings($('plRecs'), d);
   fillInval(b);
   void fillNeedsChips(b);
@@ -668,6 +734,8 @@ export function initPlanner() {
     if (a === 'seen') { e.preventDefault(); unseen = []; lastSeen = nowMs(); api('POST', '/api/planner/seen', undefined, true); drawAll() }
     if (a === 'confirm' || a === 'confirmAll' || a === 'confirmMonth') confirmMine(a === 'confirmMonth');
     if (a === 'profile') openProfile();
+    const ad = t.closest<HTMLElement>('[data-askday]')?.dataset.askday;
+    if (ad) { jumpToAsk(ad); return }
     const gd = t.closest<HTMLElement>('[data-goday]')?.dataset.goday;
     if (gd) { if (gd.slice(0, 7) !== month) { go(gd.slice(0, 7)); setTimeout(() => openDayPanel(gd), 0) } else openDayPanel(gd); return }
     const req = t.closest<HTMLElement>('[data-req]')?.dataset.req;

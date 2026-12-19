@@ -348,6 +348,11 @@ try {
   await A.click('[data-nav=planner]');
   check(await A.until(`return document.querySelector(${JSON.stringify(cell)}).classList.contains('new')&&document.querySelector('.plchg')?.textContent.includes('Bas')`), 'planner: change since last visit highlighted', await A.ev(`return document.querySelector('.plchg')?.textContent`));
   check(await A.ev(`return document.getElementById('planBadge').hidden`), 'planner: badge cleared on visit');
+  // The change list (U51): one row per day part, the names in it; on a phone the folded line stays one line.
+  check(await A.ev(`const li=[...document.querySelectorAll('.plchg li')];return li.length===1&&li[0].textContent.includes('Bas')&&/avond:/.test(li[0].textContent)`), 'planner: changes grouped per day part', await A.ev(`return document.querySelector('.plchg ul')?.textContent`));
+  await A.size(390, 844); await sleep(250);
+  check(await A.ev(`const s=document.querySelector('.plchg summary');return getComputedStyle(s.querySelector('.plsince')).display==='none'&&s.getBoundingClientRect().height<=48&&s.getBoundingClientRect().right<=innerWidth+1`), 'planner, phone: the change line is one line', await A.ev(`return Math.round(document.querySelector('.plchg summary').getBoundingClientRect().height)`));
+  await A.size(1280, 900);
   await A.click('[data-a=seen]');
   check(await A.until(`return !document.querySelector('.plchg')&&!document.querySelector('#plGrid .pp.new')`), 'planner: gezien clears the highlights');
 
@@ -523,6 +528,36 @@ try {
   await B.go('/band/leden'); await B.until(`return document.querySelector('[data-rm]')`);
   await B.click('[data-rm]'); await B.click('[data-rm]');
   check(await D.until(`return (await fetch('/api/me')).status===401`), 'remove member: their devices are logged out');
+
+  // ---------- Band → Overzicht: Klaar voor {dag}? (U45) ----------
+  // Bas leads the band now (the gig two days out comes before Café de Zon). From /band, one look answers "is the band ready for the gig?" and one tap opens the day.
+  await B.send('Page.bringToFront'); await B.size(1440, 1000);
+  const api = (method, path, body) => B.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
+  const s1 = (await api('POST', '/api/songs', { body: 'Title: Nachtbus\n\n[Couplet]\nde laatste bus rijdt door\n' })).j.id;
+  const s2 = (await api('POST', '/api/songs', { body: 'Title: Lantaarn\n\n[Couplet]\neen licht dat blijft\n' })).j.id;
+  await api('PATCH', '/api/songs/' + s1, { status: 'klaar' });
+  await api('PATCH', '/api/songs/' + s2, { status: 'oefenen' });
+  const wset = (await api('POST', '/api/setlists', { name: 'Winter', items: [{ song: s1 }, { song: s2 }] })).j.id;
+  const gd = new Date(Date.now() + 2 * 864e5), gday = `${gd.getFullYear()}-${String(gd.getMonth() + 1).padStart(2, '0')}-${String(gd.getDate()).padStart(2, '0')}`;
+  const gev = (await api('POST', '/api/planner/events', { day: gday, part: 'avond', kind: 'optreden', start: '21:30', place: 'Café De Ruif', setlist: wset, state: 'bevestigd' })).j;
+  await api('PUT', '/api/planner/availability', { day: gday, part: 'avond', answer: 'kan' });
+  await B.go('/band');
+  const ready = `const t=document.getElementById('bReady');return t&&t.textContent.replace(/\\s+/g,' ')`;
+  check(await B.until(`const t=document.getElementById('bReady')?.textContent||'';return /Klaar voor/.test(t)&&t.includes('1 van 2 klaar')&&t.includes('Lantaarn')&&t.includes('1 kan')&&t.includes('Café De Ruif')`), 'overzicht: Klaar voor {dag}? with the set, the open song and the answers', await B.ev(ready));
+  check(await B.ev(`return document.getElementById('bSum')?.textContent.startsWith('Klaar voor')&&document.getElementById('bSum').textContent.includes('1 van 2 liedjes op Klaar')`), 'overzicht: the Kop says how ready the band is', await B.ev(`return document.getElementById('bSum')?.textContent`));
+  check(await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`) === 'bReady,bLedenTile,bYear,bRelTile,bPlanTile', 'overzicht: Klaar voor, Leden, Dit jaar, Uitgaven, Plan en opslag', await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`));
+  check(await B.ev(`return document.querySelector('#bYear a.tmain')?.getAttribute('href')==='/band/statistiek'&&!!document.querySelector('#bLedenTile #bGallery .mcard')&&!document.getElementById('kroniek').hidden`), 'overzicht: Dit jaar opens Statistiek, the faces sit in Leden, the Kroniek follows');
+  check(!(await B.ev(`return /Bas|Anna/.test(document.getElementById('bReady').textContent+document.getElementById('bYear').textContent)`)), 'overzicht: band totals only, no names in Klaar voor or Dit jaar');
+  if (process.env.E2E_SHOTS) { await sleep(300); await B.shot(process.env.E2E_SHOTS + '/u45-band-overzicht-1440.png') }
+  await B.size(390, 844); await sleep(300);
+  check(await B.ev(`const r=document.getElementById('bReady').getBoundingClientRect();return r.top>=0&&r.top<innerHeight-120&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+1`), 'overzicht, phone: Klaar voor is on screen without scrolling and nothing runs sideways', await B.ev(`return Math.round(document.getElementById('bReady').getBoundingClientRect().top)`));
+  if (process.env.E2E_SHOTS) await B.shot(process.env.E2E_SHOTS + '/u45-band-overzicht-390.png');
+  await B.click('#bReady a.tmain');
+  check(await B.until(`return location.pathname.includes('/planner/')&&!!document.querySelector('#inspB .plev[data-ev="${gev.id}"]')`), 'overzicht: one tap opens the gig\'s day in the Planner', await B.ev(`return location.pathname+location.search`));
+  await B.size(1280, 900);
+  // The invaller's start page carries the same readiness on Straks (the gig is this week).
+  const st = await api('GET', '/api/me/start');
+  check(!!st.j?.widgets?.find(w => w.id === 'straks')?.data?.ready, 'start page: Straks carries the readiness of this week\'s gig');
   finish();
 } catch (e) {
   finish(e);

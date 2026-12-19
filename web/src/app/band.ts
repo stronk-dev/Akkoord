@@ -1,5 +1,6 @@
 // Band: the band as a whole (UX §4ad, U40d). Header (logo, name, bio) and tabs:
-//   /band                    Overzicht    members gallery, statistiek, and #kroniek: the band's timeline (lineup.ts)
+//   /band                    Overzicht    tiles (bandoverzicht.ts): Klaar voor {dag}?, Leden (the faces), Dit jaar,
+//                                         Uitgaven and Plan en opslag; then #kroniek: the band's timeline (lineup.ts)
 //   /band/leden              Leden        #wacht (departures, In memoriam, requests, approvals, reclaims),
 //                                         #ledenlijst, #uitnodigen (invite, active links, Iemand zoeken),
 //                                         #afspraken (Bandafspraken) and #leerlijst (lineup.ts)
@@ -44,6 +45,8 @@ import { boekbaarSettings } from './boekbaar.ts';
 import { ledenPrikbord } from './prikbord.ts';
 import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, memberLineupItems } from './lineup.ts';
 import { closePane } from './bandclose.ts';
+import { overviewTiles, summaryLine, type BandOverzicht } from './bandoverzicht.ts';
+import { tiles, style as tileStyle } from './tiles.ts';
 
 export interface Member { id: number; name: string; avatar?: number; roles?: string[]; usual?:string[]; joined?: number; tier?: Tier; invaller_until?: string; invaller_after?: 'aanhang' | 'oud-lid'; memoriam?: boolean }
 /** The quiet mark by the name of someone in memoriam (DESIGN §10.2d). */
@@ -74,6 +77,8 @@ let band: Band | null = null;
 let tab: BandTab = 'overzicht';
 let section = ''; // the section to scroll to once its tab has loaded (kroniek, afspraken, leerlijst)
 let kronAll = false; // the whole Kroniek, not only the latest entries
+let ov: BandOverzicht | null = null; // Overzicht's figures (GET /api/band/overzicht), players only
+let ovSeq = 0;
 const NEW_DAYS = 7; // members in their first week get a "nieuw" badge
 const open = () => $('vBand').classList.contains('active');
 
@@ -138,10 +143,20 @@ const KRON_SHOWN = 8; // Overzicht shows the latest entries of the Kroniek, Alle
 /** The sections drawn by lineup.ts: they load their own data when shown. */
 async function lineupPane() {
   if (!app.me || !open()) return;
-  if (tab === 'overzicht') await kroniekPane($('bKron'), kronAll ? 0 : KRON_SHOWN);
+  if (tab === 'overzicht') await Promise.all([loadOverview(), kroniekPane($('bKron'), kronAll ? 0 : KRON_SHOWN)]);
   if (tab === 'instellingen') await Promise.all([rustPane($('rustBox')), closePane($('closeBox'))]);
   if (tab === 'leden') await Promise.all([ledenExtras($('lnExtras')), afsprakenPane($('bAgree')),
     leerlijstPane($('bLearn'), members, +(new URLSearchParams(location.search).get('voor') ?? 0))]);
+}
+
+/** Overzicht's figures: readiness, the year and the lid's tiles (bandoverzicht.go). */
+async function loadOverview() {
+  const me = app.me, seq = ++ovSeq;
+  if (!me || !full()) { ov = null; return }
+  const r = await api<BandOverzicht>('GET', '/api/band/overzicht', undefined, true);
+  if (seq !== ovSeq || app.me?.id !== me.id) return;
+  ov = r.ok ? r.j : null;
+  draw();
 }
 
 async function load() {
@@ -172,12 +187,13 @@ function roleText(m:Member){
   return [esc(fixed.join(', ')),occasional.length?'soms '+esc(occasional.join(', ')):''].filter(Boolean).join(' · ');
 }
 
+/** The faces in Overzicht's Leden tile: name, presence, tier pill and nieuw; the roles live in Leden. */
 function gallery(id: number) {
   const on = online();
-  return members.map(m => `<li class="mcard" data-mid="${m.id}" tabindex="0" aria-label="${esc(m.name)}">
-    <span class="mav">${avatar(m, 64)}${on.has(m.id) ? `<i class="ondot" data-tip="${m.id === id ? 'Jij' : esc(m.name)} heeft Akkoord nu open"></i>` : ''}</span>
+  return members.map(m => `<li class="mcard" data-mid="${m.id}" tabindex="0" aria-label="${esc(m.name)}${m.roles?.length ? ', ' + esc(m.roles.join(', ')) : ''}">
+    <span class="mav">${avatar(m, 44)}${on.has(m.id) ? `<i class="ondot" data-tip="${m.id === id ? 'Jij' : esc(m.name)} heeft Akkoord nu open"></i>` : ''}</span>
     <b>${esc(m.name)}${m.id === id ? ' <span class="small">(jij)</span>' : ''}</b>
-    <span class="small">${roleText(m)}</span>${m.memoriam ? memoriamMark : tierPill(m.tier)}
+    ${m.memoriam ? memoriamMark : tierPill(m.tier)}
     ${isNew(m) ? '<span class="badge">nieuw</span>' : ''}
   </li>`).join('');
 }
@@ -269,6 +285,7 @@ function header(me: NonNullable<typeof app.me>) {
       ${b.bio ? `<p class="bbio">${esc(b.bio)}</p>` : `<p class="small">Nog geen beschrijving. ${tab === 'bandpagina' ? '' : '<a href="/band/bandpagina#overdeband">Schrijf er een</a>'}</p>`}
       <div class="bslot" data-slot="directory" id="bFacts" hidden></div><!-- region · genres · links (bandpage.ts) -->
       <span class="small">${members.length} ${members.length === 1 ? 'lid' : 'leden'}</span>
+      ${tab === 'overzicht' && ov?.ready ? `<p class="bsum" id="bSum" role="status">${esc(summaryLine(ov.ready))}</p>` : ''}
     </div></header>
     <nav class="tabs" id="bTabs" aria-label="Band">
       <a href="/band" data-tab="overzicht">${icon('mic')} Overzicht</a>
@@ -292,12 +309,13 @@ function kanaalPane(me: NonNullable<typeof app.me>) {
       <a class="btn sm" id="bChannel" href="${channelPath(me)}#knChannel">Kanaal bekijken</a></div>`;
 }
 
-/** Overzicht: Statistiek and the members gallery (the Kroniek follows in its own section). */
+/** Overzicht: the band's tiles (bandoverzicht.ts); the Kroniek follows in its own section. */
 function overviewPane(me: NonNullable<typeof app.me>) {
-  return `<div class="row"><button data-b="stats" data-tip="Wat speelden we waar, hoe vaak, en het jaar in het kort">Statistiek</button>
-      <a class="btn" href="${channelPath(me)}#knChannel" data-tip="Berichten van de band voor volgers en aanhang">${icon('chat')} Kanaal</a></div>
-    <h3>Leden</h3>
-    <ul class="gallery" id="bGallery">${gallery(me.id)}</ul>`;
+  tileStyle();
+  const on = online(), n = (t: Tier) => members.filter(m => (m.tier ?? 'lid') === t && !m.memoriam).length;
+  return tiles(overviewTiles(full() ? ov : null, {
+    gallery: gallery(me.id), lid: n('lid'), invaller: n('invaller'), aanhang: n('aanhang'), online: members.filter(m => on.has(m.id)).length,
+  }));
 }
 
 /** Bandpagina → Over de band: logo and bio, and the form to change them. */
@@ -523,6 +541,23 @@ function bandCss() {
   styled = true;
   document.head.append(Object.assign(document.createElement('style'), { textContent: `
 #bBand .lnjump{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+#bBand .bsum{margin:2px 0 0;font-size:15px;font-weight:600}
+#bProf .tgrid{margin:4px 0 6px}
+#bProf .bfaces{grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;margin-top:4px}
+#bProf .bfaces .mcard{padding:8px 4px 6px;border-radius:10px;gap:2px;font-size:13.5px}
+#bProf .bfaces .mcard b{font-weight:600;overflow-wrap:anywhere}
+#bProf .bfaces .mav{margin-bottom:2px}
+#bProf .bfaces .ondot{width:11px;height:11px;right:0;bottom:0}
+#bProf .bfaces .mcard .badge{top:3px;right:3px}
+#bReady .brrows{display:grid;gap:6px;margin-top:2px}
+#bReady .brbar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--line)}
+#bReady .brbar i,#bReady .brlegend i{display:block;background:var(--c)}
+#bReady .k{--c:#2f9e44}#bReady .o{--c:#d9a400}#bReady .u{--c:var(--mut)}
+#bReady .brlegend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;font-size:13.5px;color:var(--mut)}
+#bReady .brlegend span{display:inline-flex;align-items:center;gap:5px}
+#bReady .brlegend i{width:10px;height:10px;border-radius:2px}
+#bReady .brline{margin:0;font-size:14px;overflow-wrap:anywhere}
+#bReady .brline b{font-weight:600;color:var(--mut)}
 #bBand:not(:has(#wacht > div:not([hidden]))) #wacht,#bBand:not(:has(#wacht > div:not([hidden]))) .lnjump a[href$="#wacht"]{display:none}
 #bBand .lnwacht{border:1px solid var(--line);border-radius:14px;padding:4px 14px 12px;margin-bottom:14px;background:color-mix(in srgb,var(--sup) 6%,transparent)}
 #bBand .lnwacht > div > h3{font-size:15px;margin:12px 0 4px}
@@ -699,6 +734,8 @@ export function initBand() {
     if (t.id === 'bNameIn') { if (await saveBand({ name: t.value })) { toast('Bandnaam opgeslagen.'); draw() } return }
   });
   onLive(e => { if (e.type === 'changed' && (e.topic === 'band' || e.topic === 'members') && open()) load().then(lineupPane) });
+  // Klaar voor follows the planner, the songs' statuses, the setlists and Gespeeld.
+  onLive(e => { if (e.type === 'changed' && ['planner', 'songs', 'setlists', 'played', 'crew', 'releases'].includes(e.topic ?? '') && open() && tab === 'overzicht') void loadOverview() });
   onLive(e => {
     const plan = document.querySelector<HTMLElement>('#bConf [data-slot="plan-settings"][data-bound]');
     if (e.type === 'changed' && (e.topic === 'band' || e.topic === 'members' || e.topic === 'recordings' || e.topic === 'media') && plan && open() && tab === 'instellingen') bandPlanPane(plan).then(planValue);

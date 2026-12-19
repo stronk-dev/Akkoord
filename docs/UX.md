@@ -891,7 +891,17 @@ link to the shared space.
   day per day part; each person who has not answered gets one ordinary
   notice. On a phone *Wijzigingen sinds je vorige bezoek* folds to one line
   ("9 wijzigingen · Gezien") and the roles and *Mijn rooster* rows to one
-  line *Rollen en rooster*, so the grid starts above the fold.
+  line *Rollen en rooster*, so the grid starts above the fold. Unfolded, the
+  list has one row per day part ("do 24 dec, avond: Noor kan, Finn kan
+  niet"), four on a phone and eight at a desk; an event card's recent
+  changes show the latest two on a phone (U51).
+- **Decide first** (U51). For whoever may move it (a lid, or the invaller
+  who planned it), each *Voorstel* or *Optie* of the day opens the day
+  inspector as a decision: what and when, the answers in words ("4 kunnen ·
+  1 misschien · 1 open", and the missing roles) and the moves with
+  *Bevestigen* first. The event card below keeps its details without a
+  second set of moves. On a phone *Bevestigen* is on screen when the day
+  opens.
 - **Event states.** Planning an event picks *Voorstel*, *Optie* or *Bevestigd*
   (default). The event card shows the state as a chip and offers the moves from
   it: voorstel → *Optie nemen* / *Bevestigen* / *Schrappen*; optie →
@@ -3624,17 +3634,22 @@ into a list. Example: `⚙ Beheer · 2 bandaanvragen · 1 melding ›` and
   band (readiness, a resting band, a plan in grace). A soft wash of the
   band's colour (`avatarColor(-id)` at 8 %) sits behind it. The other tabs
   get a 56 px bar with the logo at 32 px and the name.
-- **Tiles**, filtered on the server by tier:
+- **Tiles** (built U45: `GET /api/band/overzicht`, `bandoverzicht.ts`), filtered on the server by tier:
   - *Klaar voor {dag}?* (wide, accent; lid and invaller). It shows the
     next gig, the set's readiness from its song statuses, the titles not
     yet Klaar, availability counts and open crew roles. It opens the
     Planner day. With no gig planned it shows the next rehearsal; with
-    neither, "Nog niets gepland · Planner ›". There is no personal
+    neither, "Nog niets gepland · Planner ›". Only optie and bevestigd
+    count as planned. The readiness is computed once (`store.Readiness`)
+    and also rides on the start page's *Straks* tile while the first
+    commitment is that band's gig within a week. There is no personal
     practice state (decided).
   - *Leden* (lid, invaller): faces with presence, the count per tier and,
     for lids, "n wachten op jullie". It opens Leden.
   - *Dit jaar*: it opens Statistiek.
-  - *Uitgaven* (lid): it opens Bandpagina → Uitgaven.
+  - *Uitgaven* (lid): live releases and how many are public; never
+    follower or play counts (followers are never shown). It opens
+    Bandpagina → Uitgaven.
   - *Plan en opslag* (lid): it opens Instellingen → Plan en gebruik.
 - **Kroniek.** The newest six entries of the band's timeline. The full
   timeline is at `/band#kroniek` (*Hele kroniek*). This is the band's

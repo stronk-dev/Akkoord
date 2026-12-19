@@ -1171,3 +1171,7 @@ internal/db/migrations/0123_evening_request_delete.sql bemiddeling
 # ---- an evening request past its term is purged (U73) ----
 internal/server/eveningpurge_test.go NONE
 internal/db/migrations/0124_evening_request_purge.sql bemiddeling
+# Band → Overzicht (U45): Klaar voor {dag}?, Dit jaar, the lid's tiles; the readiness is shared with the start page's Straks.
+web/src/app/bandoverzicht.ts     band tiers reach vandaag
+internal/server/bandoverzicht.go band reach vandaag
+internal/store/readiness.go      band reach vandaag
