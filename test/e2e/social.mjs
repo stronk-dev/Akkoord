@@ -368,11 +368,14 @@ try {
   await formOk(A, 'space with its invite link');
   await A.shot(`${process.env.SHOTS || '/tmp'}/form-space-phone.png`).catch(() => {});
   await A.go(`/overleg/${alg}`);
-  await A.until(`return !!document.querySelector('[data-a=rename]')`);
-  await A.click('[data-a=rename]');
+  // Hernoemen and Archiveren live in the channel's ⋯ menu (on screen at 390).
+  await A.until(`return !!document.querySelector('[data-a=chmore]')`);
+  check(await A.ev(`const b=document.querySelector('[data-a=chmore]');return b.offsetWidth>0&&b.getBoundingClientRect().right<=innerWidth&&!document.querySelector('.tkacts [data-a=rename],.tkacts [data-a=archive]')`), 'forms (390px): the channel ⋯ is on screen, no rename or archive buttons in the header');
+  await A.click('[data-a=chmore]');
+  check(await A.until(`const m=[...document.querySelectorAll('.pop.ctx [role=menuitem]')].map(x=>x.textContent.trim());return m.some(t=>/Hernoemen/.test(t))&&m.some(t=>/Archiveren/.test(t))`), 'channel ⋯: Hernoemen and Archiveren');
+  await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(x=>/Hernoemen/.test(x.textContent)).click()`);
   await A.until(`return !!document.querySelector('.tkask input')`);
   await formOk(A, 'channel rename');
-  check(await A.ev(`const b=document.querySelector('[data-a=archive]');return b.offsetWidth>0&&b.getBoundingClientRect().right<=innerWidth`), 'forms (390px): archive is on screen');
   await A.go('/band/bandpagina#bandgids');
   await A.until(`return !!document.querySelector('#gevonden #tProfile')`);
   await formOk(A, 'Bandpagina → Gevonden worden: directory opt-in');

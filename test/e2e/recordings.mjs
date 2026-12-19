@@ -94,6 +94,9 @@ try {
 
   // ----- the uploader's own round: nobody else sees it -----
   await B.go('/opnames');
+  // Nothing to show yet: no search, modes, views or filters over nothing; the first step in words (U83).
+  check(await B.until(`const l=document.getElementById('rLib');return l?.classList.contains('rl-bare')&&/Nog geen opnames\\. Neem/.test(l.querySelector('.rl-empty')?.textContent||'')`, 8000), 'empty Opnames names the first step', await B.ev(`return document.getElementById('rLib')?.textContent.slice(0,300)`));
+  check(await B.ev(`const l=document.getElementById('rLib');return ['#rlQ','.rmode','.rl-view','#rlFiltBtn'].every(s=>!l.querySelector(s)?.getClientRects().length)&&!!document.getElementById('rNew').getClientRects().length`), 'empty Opnames: only Opname toevoegen in the toolbar');
   check(await B.ev(`return (await fetch('/api/recordings/${id}')).status`) === 404, 'own round: another member gets 404 for the recording');
   check(await B.ev(`return (await fetch('/api/recordings/${id}/audio')).status`) === 404, 'own round: and for its audio');
   check(await B.ev(`return (await (await fetch('/api/recordings')).json()).length`) === 0, 'own round: not in the band\'s list');

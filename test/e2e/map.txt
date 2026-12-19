@@ -217,12 +217,20 @@ web/src/app/editor.ts           songs align anchor chords player editview tabedi
 web/src/app/aanvullen.ts        aanvullen aanvullentake meetikken
 web/src/song/proposal.ts        aanvullen aanvullentake
 test/e2e/aanvullentake.mjs     SELF
+web/src/app/gereedschap.ts      aanvullentools
+web/src/song/tools.ts           aanvullentools aanvullen
+web/src/app/aanvullen.ts        aanvullentools
+web/src/song/proposal.ts        aanvullentools
+web/src/app/editor.ts           aanvullentools
+web/src/app/songs.ts            aanvullentools
+test/e2e/aanvullentools.mjs     SELF
 web/src/app/tabedit.ts          tabedit
 internal/samples/**             samples
 internal/server/samples.go      samples
 internal/store/samples.go       samples
 web/src/app/sheetdrag.ts        songs align anchor kant
 web/src/app/kantbar.ts          kant songs editview
+web/src/app/secbar.ts           kant songs editview aanvullen practice reeks
 web/src/app/uitlijnen.ts        align songs import
 web/src/app/chordpro.ts         songs import
 web/src/app/import.ts           import align gig sources
@@ -1198,3 +1206,12 @@ internal/server/bandoverzicht.go band reach vandaag
 internal/store/readiness.go      band reach vandaag
 
 web/src/app/songactions.ts       songs reach bands sources
+
+# ---- The phone bar by the loop (U85): Agenda (Komend, Maand, Setlijsten), the badge for open answers ----
+web/src/app/tiers.ts             phonebar reach
+web/src/app/planner.ts           phonebar reach
+web/src/app/setlists.ts          phonebar reach
+web/src/app/practice.ts          phonebar reach
+web/src/app/ik.ts                phonebar about
+internal/server/planner.go       phonebar
+internal/store/planner.go        phonebar

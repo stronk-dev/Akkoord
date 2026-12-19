@@ -27,6 +27,9 @@ const tierOf = async p => (await call(p, 'GET', '/api/me')).j?.tier;
 const invallerNotices = async p => ((await call(p, 'GET', '/api/notices')).j || []).filter(n => n.kind === 'invaller');
 const bellItem = text => `[...document.querySelectorAll('.ntl li button')].find(b=>b.textContent.includes(${JSON.stringify(text)}))`;
 const row = name => `[...document.querySelectorAll('#bLeden .members li')].find(l=>l.querySelector('.mname b')?.textContent===${JSON.stringify(name)})`;
+// Leden's rows carry no controls (U81): the row opens the member's card, where a lid sets the end date.
+const card = name => `document.querySelector('#inspB .mcardp b')?.textContent===${JSON.stringify(name)}&&document.querySelector('#inspB .mcardp')`;
+const openCard = async (P, name) => { await P.until(`return !!${row(name)}`); await P.ev(`${row(name)}.querySelector('[data-person]').click()`); return P.until(`return !!(${card(name)})`) };
 
 // The lid lets the join in by comparing the number (Band → Leden).
 async function letIn(A, P, link, name) {
@@ -84,14 +87,19 @@ try {
   // ---- the lid moves the date from the member's row ----
   await A.send('Page.bringToFront');
   await A.go('/band/leden');
-  const btn = await A.until(`return ${row('Jesse')}?.querySelector('[data-until-of]')?.textContent.trim()`);
-  check(/^t\/m .+, daarna aanhang$/.test(btn), 'leden: the row shows the end date', btn);
-  check(!(await A.ev(`return !!${row('Anna')}?.querySelector('[data-until-of]')`)), 'leden: a lid has no end date');
-  await A.ev(`${row('Jesse')}.querySelector('[data-until-of]').click()`);
+  const word = await A.until(`return ${row('Jesse')}?.querySelector('[data-until]')?.textContent.trim()`);
+  check(/^t\/m .+, daarna aanhang$/.test(word), 'leden: the row shows the end date as words', word);
+  check(!(await A.ev(`return !!document.querySelector('#bLeden .members [data-until-of]')`)), 'leden: no end date button on the rows');
+  await openCard(A, 'Anna');
+  check(!(await A.ev(`return !!document.querySelector('#inspB [data-until-of]')`)), 'card: a lid has no end date');
+  await openCard(A, 'Jesse');
+  const btn = await A.until(`return document.querySelector('#inspB [data-until-of]')?.textContent.trim()`);
+  check(/^t\/m .+, daarna aanhang$/.test(btn), 'card: the end date button shows the date', btn);
+  await A.ev(`document.querySelector('#inspB [data-until-of]').click()`);
   check(await A.until(`return !!document.querySelector('[data-until-form] #untilDate')`), 'leden: the end date form opens');
   await shot(A, 'invallerend-form');
   await A.ev(`const f=document.querySelector('[data-until-form]');f.elements.until.value=${JSON.stringify(day(10))};f.requestSubmit()`);
-  check(await A.until(`return !document.querySelector('[data-until-form]')&&${row('Jesse')}?.querySelector('[data-until-of]')?.textContent.includes('daarna aanhang')`), 'leden: saved, the form closes');
+  check(await A.until(`return !document.querySelector('[data-until-form]')&&document.querySelector('#inspB [data-until-of]')?.textContent.includes('daarna aanhang')&&${row('Jesse')}?.querySelector('[data-until]')?.textContent.includes('daarna aanhang')`), 'leden: saved, the form closes; card and row follow');
   check(sql(`SELECT invaller_until FROM members WHERE display_name='Jesse'`) === day(10), 'leden: the new date is stored');
   check((await invallerNotices(J)).length === 0, 'notice: the old date says nothing any more');
   // Only a lid changes it.
@@ -100,13 +108,14 @@ try {
   // Phone: the row and the form fit.
   await A.size(390, 844);
   await A.go('/band/leden');
-  await A.until(`return !!${row('Jesse')}?.querySelector('[data-until-of]')`);
-  await A.ev(`${row('Jesse')}.querySelector('[data-until-of]').click()`);
+  await openCard(A, 'Jesse');
+  await A.ev(`document.querySelector('#inspB [data-until-of]').click()`);
   await A.until(`return !!document.querySelector('[data-until-form]')`);
   check(await A.ev(`return document.documentElement.scrollWidth<=innerWidth+1`), 'phone: no horizontal scroll with the form open');
   check(await A.ev(`const f=document.querySelector('[data-until-form]').getBoundingClientRect();return f.left>=0&&f.right<=innerWidth+1`), 'phone: the form fits');
   await shot(A, 'invallerend-phone');
   await A.ev(`document.querySelector('[data-until-cancel]').click()`);
+  await A.ev(`document.getElementById('inspX')?.click()`);
   await A.size(1440, 900);
 
   // ---- the day after the end: aanhang on the next request ----
@@ -120,7 +129,7 @@ try {
   check(!(await J.ev(`return document.documentElement.outerHTML.includes(${JSON.stringify(SECRET)})`)), 'after the end date: no lyric in the page');
   await A.send('Page.bringToFront');
   await A.go('/band/leden');
-  check(await A.until(`const r=${row('Jesse')};return !!r&&r.querySelector('[data-tier-of]')?.dataset.value==='aanhang'&&!r.querySelector('[data-until-of]')`), 'leden: Jesse is aanhang, without a date');
+  check(await A.until(`const r=${row('Jesse')};return !!r&&r.querySelector('[data-tier-of]')?.dataset.value==='aanhang'&&!r.querySelector('[data-until]')`), 'leden: Jesse is aanhang, without a date');
   const ended = (await invallerNotices(A)).filter(n => n.what === 'ended');
   check(ended.length === 1 && ended[0].subject === 'Jesse' && ended[0].tier === 'aanhang' && ended[0].alert?.body === 'Jesse is nu aanhang'
     && ended[0].alert.kind === 'requests', 'notice: the lid hears once that Jesse is now aanhang', ended);
@@ -140,11 +149,12 @@ try {
   check(await tierOf(K) === 'invaller', 'second invaller: no date, plain invaller');
   await A.send('Page.bringToFront');
   await A.go('/band/leden');
-  check(await A.until(`return ${row('Kees')}?.querySelector('[data-until-of]')?.textContent.trim()==='Einddatum'`), 'leden: an invaller without a date offers one');
-  await A.ev(`${row('Kees')}.querySelector('[data-until-of]').click()`);
+  await openCard(A, 'Kees');
+  check(await A.until(`return document.querySelector('#inspB [data-until-of]')?.textContent.trim()==='Einddatum'`), 'card: an invaller without a date offers one');
+  await A.ev(`document.querySelector('#inspB [data-until-of]').click()`);
   await A.until(`return !!document.querySelector('[data-until-form]')`);
   await A.ev(`const f=document.querySelector('[data-until-form]');f.elements.until.value=${JSON.stringify(day(20))};f.querySelector('input[name=after][value="oud-lid"]').click();f.requestSubmit()`);
-  check(await A.until(`return ${row('Kees')}?.querySelector('[data-until-of]')?.textContent.includes('daarna oud-lid')`), 'leden: Kees until a date, then oud-lid');
+  check(await A.until(`return ${row('Kees')}?.querySelector('[data-until]')?.textContent.includes('daarna oud-lid')`), 'leden: Kees until a date, then oud-lid');
   sql(`UPDATE members SET invaller_until='${day(-1)}' WHERE display_name='Kees'`);
   const kt = await steady(() => tierOf(K));
   check(kt === 'oud-lid', 'after the end date: oud-lid', kt);

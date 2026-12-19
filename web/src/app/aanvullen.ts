@@ -15,11 +15,16 @@
 // this browser (fill.ts); nothing is saved before Alles overnemen. A group's
 // source can be swapped per section (Bron), a chart in capo shapes is one
 // switch away, and a change can be edited in place (Aanpassen).
+//
+// Gereedschap (A5, gereedschap.ts, song/tools.ts): a tool's changes for one
+// spot join an open proposal (they replace what they overlap, with a margin
+// marker), or open this review on their own: then the Proberen bar's
+// Overnemen saves them at once as a revision with undo.
 
 import { esc } from './core.ts';
 import { icon } from './icons.ts';
 import {
-  applyProposal, buildProposal, counts, dropping, editedRows, proposalLabel, reviewOrder, taken, unsure, written,
+  applyProposal, baseRow, buildProposal, counts, dropping, editedRows, overlaps, proposalLabel, reviewOrder, taken, toolProposal, unsure, withTool, written,
   type Card, type Change, type ChordSource, type Proposal, type Scope, type Sources,
 } from '../song/proposal.ts';
 import { fmtClock, headRow, parseClock, parseSong } from '../song/parse.ts';
@@ -46,7 +51,14 @@ export interface FillOptions {
   /** The band song (and personal version), for bar lines from a take or Meetikken. */
   song?: number;
   version?: number;
+  /** A tool's changes on their own (Gereedschap used outside a proposal). */
+  tool?: ToolRun;
+  /** A row of the review was tapped (base row): true when a tool took the tap. */
+  rowTap?(row: number): boolean;
 }
+
+/** One run of a tool on one spot: its title ("Wissen · Brug") and its changes on the base. */
+export interface ToolRun { title: string; changes: Change[] }
 
 export interface FillCtl {
   /** The text with the taken changes. */
@@ -60,6 +72,12 @@ export interface FillCtl {
   taps(r: DockTaps): void;
   /** The base changed on the server: say so, offer to start again on the newest version. */
   stale(retry: () => void): void;
+  /** Whether this review holds a tool's changes alone (Overnemen saves them at once). */
+  isTool(): boolean;
+  /** A tool ran on a spot: its changes join the proposal, or replace the tool's earlier run. */
+  tool(run: ToolRun): void;
+  /** The base row of a row of the text as shown now. */
+  baseRow(row: number): number;
   close(): void;
 }
 
@@ -133,9 +151,15 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   open?.close();
   let scope: Scope = o.scope ?? {};
   let sources: Sources = o.sources ?? {};
+  // Gereedschap: the tool's changes, merged into every proposal made on this base.
+  const toolOnly = !!o.tool;
+  let extra: Change[] = o.tool?.changes ?? [];
+  let toolTitle = o.tool?.title ?? '';
+  const make = (sc: Scope, so: Sources = {}) => toolOnly ? toolProposal(base, extra) : withTool(buildProposal(base, sc, so), extra);
   let p: Proposal;
-  try { p = buildProposal(base, scope, sources) } catch { sources = {}; p = buildProposal(base, scope) }
-  let chosen = new Map<string, boolean>();
+  try { p = make(scope, sources) } catch { sources = {}; p = make(scope) }
+  // A tool on its own was asked for this spot: its changes are taken, also one to check.
+  let chosen = new Map<string, boolean>(toolOnly ? extra.map(c => [c.id, true] as [string, boolean]) : []);
   /** Aanpassen: the person's own version of a change (rows as they go into the text). */
   let edited = new Map<string, string[]>();
   let editing: string | null = null;
@@ -185,7 +209,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   /** Use other sources; a source that cannot be read says why on its card. */
   function use(next: Sources, kind: Card): boolean {
     let q: Proposal;
-    try { q = buildProposal(base, scope, next) } catch (e) { cs[kind].msg = (e as Error).message || 'Deze bron is niet te lezen.'; draw(); return false }
+    try { q = make(scope, next) } catch (e) { cs[kind].msg = (e as Error).message || 'Deze bron is niet te lezen.'; draw(); return false }
     sources = next; cs[kind].msg = '';
     adopt(q);
     return true;
@@ -201,6 +225,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   }
 
   function plan(): string {
+    if (toolOnly) return 'Alleen deze plek. Overnemen bewaart het meteen als nieuwe versie, met ongedaan maken.';
     const m = p.meter, used = p.used.join(' · ');
     const bars = p.changes.some(c => c.kind === 'bars');
     const meter = bars || m.given ? ` Maatsoort ${m.given ? 'uit Time' : 'geschat'}: ${m.beats}/${m.unit}${m.given ? '' : ` (${m.conf >= 0.8 ? 'zeker' : m.conf >= 0.5 ? 'waarschijnlijk' : 'nakijken'})`}.` : '';
@@ -287,6 +312,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   }
 
   function cardsHtml(): string {
+    if (toolOnly) return '';
     const bars = barsCard();
     const list = p.cards.filter(k => k === 'chords' || k === 'lyrics');
     // A card stays while its source is in use, also when the piece is no longer missing in this part.
@@ -310,15 +336,16 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     const on = taken(c, chosen), decided = chosen.has(c.id), own = edited.get(c.id);
     const old = c.before.map(l => `<del>${esc(l.replace(/\r$/, ''))}</del>`).join('\n');
     const lines = written(c, chosen, edited);
+    const gone = !lines.length;
     const neu = own ? lines.map(l => `<ins>${esc(l.replace(/\r$/, ''))}</ins>`).join('\n') : lines.map((l, i) => `<ins>${lines === c.after ? newLine(c, i, l.replace(/\r$/, '')) : esc(l.replace(/\r$/, ''))}</ins>`).join('\n');
     const what = WHAT[c.kind] + (c.section < 0 && c.kind === 'lyrics' ? ' · nieuw' : '');
     const from = c.source ? ` · uit ${esc(c.source)}` : '';
     const edit = editing === c.id
       ? `<textarea class="fedit" rows="${Math.min(12, lines.length + 1)}" aria-label="${esc(what)} aanpassen" spellcheck="false">${esc(lines.map(l => l.replace(/\r$/, '')).join('\n'))}</textarea><div class="fopt"><button type="button" class="sm pri" data-edit-done>Klaar</button><button type="button" class="sm" data-edit-cancel>Annuleren</button>${own ? '<button type="button" class="sm" data-edit-reset>Voorstel terug</button>' : ''}</div>`
-      : `<pre class="fnew" aria-label="Wordt">${neu}</pre>`;
+      : gone ? `<p class="small fgone">${icon('eraser')} De regel gaat weg.</p>` : `<pre class="fnew" aria-label="Wordt">${neu}</pre>`;
     const drop = c.dropsBars ? `<p class="small fdrop">${dropping(c, chosen) ? 'De maatstrepen boven deze zang gaan weg.' : 'De maatstrepen blijven staan.'} <button type="button" class="sm" data-keepbars aria-pressed="${!dropping(c, chosen)}">Maatstrepen houden</button></p>` : '';
-    return `<div class="fch ${on ? 'on' : 'off'}${decided ? ' decided' : ''}${matches(c) ? '' : ' dim'} lv-${c.level} k-${c.kind}" id="fc-${esc(c.id.replace(/[:+]/g, '-'))}" data-id="${esc(c.id)}" tabindex="-1">` +
-      `<div class="fbar">${levelChip(c)}<span class="fwhat">${what}${c.where ? ` · ${esc(c.where)}` : ''}${from}</span>${own ? '<span class="flv">aangepast</span>' : ''}<span class="fwhy small">${esc(c.why)}</span><span class="sp"></span>` +
+    return `<div class="fch ${on ? 'on' : 'off'}${decided ? ' decided' : ''}${matches(c) ? '' : ' dim'}${c.tool ? ' ftool' : ''} lv-${c.level} k-${c.kind}" id="fc-${esc(c.id.replace(/[:+]/g, '-'))}" data-id="${esc(c.id)}" data-row="${c.from}" tabindex="-1">` +
+      `<div class="fbar">${c.tool ? `<span class="ftl" title="Gereedschap">${icon('brush')} ${esc(c.tool)}</span>` : ''}${levelChip(c)}<span class="fwhat">${what}${c.where ? ` · ${esc(c.where)}` : ''}${from}</span>${own ? '<span class="flv">aangepast</span>' : ''}<span class="fwhy small">${esc(c.why)}</span><span class="sp"></span>` +
       `<span class="seg" role="group" aria-label="${esc(what)}${c.where ? ' in ' + esc(c.where) : ''}"><button class="sm" data-take aria-pressed="${on}">${icon('check')} Overnemen</button><button class="sm" data-leave aria-pressed="${!on}">${icon('x')} Laten</button>` +
       `<button class="sm" data-adjust aria-label="Aanpassen" data-tip="Aanpassen: zelf de nieuwe regels typen">${icon('pencil')}<span class="fel"> Aanpassen</span></button></span></div>` +
       (old ? `<pre class="fold" aria-label="Was">${old}</pre>` : '') + edit + drop + `</div>`;
@@ -339,7 +366,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     const flush = () => {
       if (!gap.length) return;
       const key = gap[0];
-      if (shown.has(key) || gap.length <= 2) h += gap.map(i => `<pre class="fctx">${ctxRow(i)}</pre>`).join('');
+      if (shown.has(key) || gap.length <= 2) h += gap.map(i => `<pre class="fctx" data-row="${i}">${ctxRow(i)}</pre>`).join('');
       else h += `<button class="fgap" data-gap="${key}">${icon('dots')} ${gap.length} regels zonder wijziging</button>`;
       gap = [];
     };
@@ -355,16 +382,17 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
         flush();
         const mine = perSection.get(sec) ?? [];
         const bron = (mine.some(c => c.kind === 'chords') ? bronSelect('chords', sec) : '') + (mine.some(c => c.kind === 'lyrics') ? bronSelect('lyrics', sec) : '');
-        h += `<div class="fhdr"><pre class="fctx">${esc(rows[i])}</pre>${mine.length > 1 ? `<span class="seg" role="group" aria-label="Alles in ${esc(song.sections[sec]?.name ?? '')}"><button class="sm" data-sec-take="${sec}">Sectie overnemen</button><button class="sm" data-sec-leave="${sec}">Laten</button></span>` : ''}${bron}</div>`;
+        h += `<div class="fhdr"><pre class="fctx" data-row="${i}">${esc(rows[i])}</pre>${mine.length > 1 ? `<span class="seg" role="group" aria-label="Alles in ${esc(song.sections[sec]?.name ?? '')}"><button class="sm" data-sec-take="${sec}">Sectie overnemen</button><button class="sm" data-sec-leave="${sec}">Laten</button></span>` : ''}${bron}</div>`;
         continue;
       }
-      if (near.has(i)) { flush(); h += `<pre class="fctx">${ctxRow(i)}</pre>` } else gap.push(i);
+      if (near.has(i)) { flush(); h += `<pre class="fctx" data-row="${i}">${ctxRow(i)}</pre>` } else gap.push(i);
     }
     flush();
     return h;
   }
 
   function keptList(): string {
+    if (toolOnly) return '';
     const k = p.kept.filter(x => x.level !== 'Zeker');
     if (!k.length) return '';
     return `<details class="fkept"><summary>Laten staan (${k.length})</summary><ul>${k.map(x => `<li>${esc(x.where || 'Regel ' + (x.row + 1))} · regel ${x.row + 1}: ${esc(x.why)}</li>`).join('')}</ul></details>`;
@@ -373,11 +401,12 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   function draw() {
     const n = counts(p);
     root.innerHTML =
-      `<div class="fhd"><div class="fttl">${icon('fill')}<b>Voorstel</b><span class="small" id="fSum">${summary()}</span><span class="sp"></span>` +
-      `<label class="fscope"><span class="small">Deel</span><select id="fScope" aria-label="Alleen een deel">${scopeOptions()}</select></label></div>` +
+      (toolOnly ? `<div class="fhd"><div class="fttl">${icon('brush')}<b>${esc(toolTitle)}</b><span class="small" id="fSum">${summary()}</span></div>`
+        : `<div class="fhd"><div class="fttl">${icon('fill')}<b>Voorstel</b><span class="small" id="fSum">${summary()}</span><span class="sp"></span>` +
+      `<label class="fscope"><span class="small">Deel</span><select id="fScope" aria-label="Alleen een deel">${scopeOptions()}</select></label></div>`) +
       (staleNote ? `<div class="banner fstale" role="alert">${icon('warn')} Iemand anders heeft dit liedje intussen aangepast. Er is niets bewaard. <button class="sm pri" data-retry>Opnieuw op de nieuwste versie</button></div>` : '') +
       `<p class="small fplan">${plan()}</p>` +
-      (n.all ? `<div class="fnav"><span class="fchips" role="group" aria-label="Soort wijziging">${chip('all', 'Alles', n.all)}${chip('bars', 'Maatstrepen', n.bars)}${chip('chords', 'Akkoorden', n.chords)}${chip('lyrics', 'Tekst', n.lyrics)}${chip('field', 'Velden', n.field)}${chip('check', 'Nakijken', n.check)}</span><span class="sp"></span>` +
+      (n.all && !toolOnly ? `<div class="fnav"><span class="fchips" role="group" aria-label="Soort wijziging">${chip('all', 'Alles', n.all)}${chip('bars', 'Maatstrepen', n.bars)}${chip('chords', 'Akkoorden', n.chords)}${chip('lyrics', 'Tekst', n.lyrics)}${chip('field', 'Velden', n.field)}${chip('check', 'Nakijken', n.check)}</span><span class="sp"></span>` +
         `<button class="sm fstep" data-nav="-1" aria-label="Vorige wijziging" data-tip="Vorige wijziging (K)">${icon('up')}</button><button class="sm fstep" data-nav="1" aria-label="Volgende wijziging" data-tip="Volgende wijziging, eerst wat je moet nakijken (J)">${icon('down')}</button></div>` : '') +
       `</div>${cardsHtml()}<div class="fdoc">${doc()}</div>${keptList()}`;
   }
@@ -533,6 +562,9 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
 
   root.addEventListener('click', e => {
     const t = e.target as HTMLElement;
+    // A tool is active: a tap on a row of the review names that spot.
+    const rowEl = o.rowTap && !t.closest('button,select,input,textarea,a,label,summary') ? t.closest<HTMLElement>('[data-row]') : null;
+    if (rowEl && o.rowTap!(+rowEl.dataset.row!)) return;
     const ch = t.closest<HTMLElement>('[data-id]');
     if (t.closest('[data-take]') && ch) { decide([ch.dataset.id!], true); focusIn(ch.dataset.id!, '[data-take]'); return }
     if (t.closest('[data-leave]') && ch) { decide([ch.dataset.id!], false); focusIn(ch.dataset.id!, '[data-leave]'); return }
@@ -606,7 +638,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     if (s.id !== 'fScope') return;
     const v = s.value;
     scope = v.startsWith('s') ? { sections: [+v.slice(1)] } : v === 'sel' && (o.selection ?? scope.rows) ? { rows: (o.selection ?? scope.rows)! } : {};
-    try { p = buildProposal(base, scope, sources) } catch { p = buildProposal(base, scope) }
+    try { p = make(scope, sources) } catch { p = make(scope) }
     chosen = new Map(); edited = new Map(); editing = null; shown = new Set(); cursor = -1; filter = 'all';
     draw(); push();
     document.getElementById('fScope')?.focus();
@@ -626,6 +658,29 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     sources: () => sources,
     taps(r) { useBars(tapSource(r), `${Math.max(0, r.taps.length - 1)} maten getikt.`) },
     stale(retry) { staleNote = { retry }; draw(); root.querySelector<HTMLElement>('[data-retry]')?.focus() },
+    isTool: () => toolOnly,
+    tool(run) {
+      if (toolOnly) {
+        // Another spot: the earlier run was not taken, so this one takes its place.
+        extra = run.changes; toolTitle = run.title;
+        chosen = new Map(extra.map(c => [c.id, true] as [string, boolean])); edited = new Map(); editing = null; shown = new Set();
+        p = make(scope, sources);
+      } else {
+        extra = [...extra.filter(x => !run.changes.some(r => overlaps(r, x))), ...run.changes];
+        for (const c of run.changes) { chosen.delete(c.id); edited.delete(c.id) }
+        let q: Proposal;
+        try { q = make(scope, sources) } catch { q = make(scope) }
+        // Choices stay for the changes that are still there.
+        for (const k of [...chosen.keys()]) if (!q.changes.some(c => c.id === k.replace(/^drop:/, ''))) chosen.delete(k);
+        p = q;
+      }
+      cursor = -1; draw(); push();
+      const first = run.changes[0];
+      const el = first && root.querySelector<HTMLElement>(`[data-id="${CSS.escape(first.id)}"]`);
+      el?.scrollIntoView({ block: 'nearest' });
+      if (first) focusIn(first.id, taken(first, chosen) ? '[data-take]' : '[data-leave]');
+    },
+    baseRow: row => baseRow(p, chosen, row, edited),
     close() {
       if (open !== ctl) return;
       open = null;

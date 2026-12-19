@@ -8,6 +8,7 @@
 import { type Tile } from './tiles.ts';
 import { eventPath } from './destinations.ts';
 import { bytes } from './units.ts';
+import { euro, balanceText } from './potmoney.ts';
 
 export interface Readiness {
   event: { id: number; day: string; part: string; kind: string; state: string; start?: string; place?: string; setlist?: number; setlist_name?: string };
@@ -144,4 +145,48 @@ export function overviewTiles(o: BandOverzicht | null, leden: Parameters<typeof 
   if (o?.releases) out.push(releasesTile(o.releases));
   if (o?.plan) out.push(planTile(o.plan));
   return out;
+}
+
+// ---------- The section list on a phone (U92, seclist.ts): one line per Band tab ----------
+// Band totals and what the tab itself shows the viewer: never a figure per person
+// beyond that (an invaller's Pot shows only their own balance, so their line does too).
+
+/** Leden: "5 leden · 2 invallers · 1 wacht" (wacht only for whoever sees what waits). */
+export function ledenSum(o: { lid: number; invaller: number; aanhang: number; waiting?: number }): string {
+  return [plural(o.lid, 'lid', 'leden'), o.invaller ? plural(o.invaller, 'invaller', 'invallers') : '', o.aanhang ? `${o.aanhang} aanhang` : '',
+    o.waiting ? `${o.waiting} ${o.waiting === 1 ? 'wacht' : 'wachten'}` : ''].filter(Boolean).join(' · ');
+}
+
+/** Pot: the band's cash for whoever sees the whole ledger, else the viewer's own balance. */
+export function potSum(p: { kas: number; limited?: boolean; balances: { member: number; balance: number }[] }, me: number): string {
+  if (!p.limited) return `In kas ${euro(p.kas)}`;
+  const b = p.balances.find(x => x.member === me)?.balance ?? 0;
+  return b === 0 ? 'Jij staat quitte' : `Jij ${balanceText(b)}`;
+}
+
+/** Podiumplan: what is on the stage plot and the input list. */
+export function podiumSum(b: { items?: unknown[]; inputs?: unknown[] } | null): string {
+  const i = b?.items?.length ?? 0, n = b?.inputs?.length ?? 0;
+  if (!i && !n) return 'Nog leeg: zet de opstelling klaar';
+  return [i ? plural(i, 'ding op het podium', 'dingen op het podium') : '', n ? plural(n, 'input', 'inputs') : ''].filter(Boolean).join(' · ');
+}
+
+/** Spullen: the band's gear and what is out on loan now. */
+export function gearSum(items: { retired: boolean; loans: { state: string }[] | null }[]): string {
+  const live = items.filter(i => !i.retired);
+  if (!live.length) return 'Nog niets: zet gear in de lijst';
+  const out = live.filter(i => (i.loans ?? []).some(l => l.state === 'out')).length;
+  return [plural(live.length, 'ding', 'dingen'), out ? `${out} uitgeleend` : ''].filter(Boolean).join(' · ');
+}
+
+/** Bandpagina: what others see, from the releases the lid's Overzicht counts. */
+export function paginaSum(r: BandOverzicht['releases'] | undefined): string {
+  if (!r?.live) return 'Wat anderen van de band zien';
+  return `${plural(r.live, 'uitgave', 'uitgaven')} · ${r.public ? `${r.public} openbaar` : 'niets openbaar'}`;
+}
+
+/** Bandinstellingen: the plan and storage for a lid, else what the tab holds. */
+export function instSum(p: BandOverzicht['plan'] | undefined): string {
+  if (!p) return 'Naam, toegang en je gegevens';
+  return `${p.label} · ${bytes(p.storage)}${p.storage_max ? ' van ' + bytes(p.storage_max) : ''}`;
 }

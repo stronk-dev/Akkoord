@@ -43,7 +43,10 @@ try {
   await p.go('/vandaag');
   await see('#tStraks a.tmain');
   await shot('today-phone');
-  await p.click(`#tStraks a[href*="event=${ev.id}"]`);
+  // Vandaag names each appointment once (U83): the evening rehearsal after the
+  // afternoon gig is on the day ribbon, Straks shows only the gig.
+  await see(`:is(#tStraks,#jdRibbon) a[href*="event=${ev.id}"]`);
+  await p.click(`:is(#tStraks,#jdRibbon) a[href*="event=${ev.id}"]`);
   await see(`.plev[data-ev="${ev.id}"]`);
   await shot('planner-phone');
   await p.click(`#inspB [data-session="${ev.id}"]`);
@@ -136,11 +139,12 @@ try {
   await p.click('#pkViews [data-mode=lijst]');
   check(await p.ev("return document.querySelectorAll('#pkList li').length===2"),'list restores all results');
   await p.go('/liedjes/'+song.id+'?sectie=Couplet');
-  await see('#sActions');
-  await p.click('#sActions');
-  await see('#sInfo');
+  // On a phone the song's ⋯ (object header, U86) holds the grouped actions; Alle liedacties opens the panel.
+  await see('.view.active .objhead .objmore');
+  await p.click('.view.active .objhead .objmore');
+  await see('.pop.sheet [role=menuitem]');
   await shot('song-tools');
-  await p.click('#sInfo');
+  await p.ev("[...document.querySelectorAll('.pop.sheet [role=menuitem]')].find(b=>/Alle liedacties/.test(b.textContent)).click()");
   await see('#inspB [data-a=space]');
   await p.click('#inspB [data-a=space]');
   await see('.rmake');
