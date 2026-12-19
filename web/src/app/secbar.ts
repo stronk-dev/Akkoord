@@ -141,20 +141,22 @@ export function openSecBar(m: SecModel, find: () => HTMLElement | null, key: str
     if (!area) { close(); return }
     const phone = matchMedia('(max-width:700px)').matches;
     b.classList.toggle('sheet', phone);
-    b.style.left = b.style.top = '';
+    b.style.left = b.style.top = b.style.maxHeight = '';
     if (phone) {
-      b.classList.add('bottom'); b.classList.remove('top');
-      const h = b.offsetHeight, room = innerHeight - h - 8;
+      b.classList.add('bottom'); b.classList.remove('top'); b.style.maxHeight = '';
+      const h = b.offsetHeight;
       let r = area;
-      const covered = (q: DOMRect) => q.top < 48 || Math.min(q.bottom, q.top + 120) > room;
-      if (!rect && sec && covered(r)) {
+      const head = (q: DOMRect) => q.top + Math.min(q.height, 120); // the header and its first lines
+      if (!rect && sec && (r.top < 56 || head(r) > innerHeight - h - 8)) {
         const sc = scroller(sec), doc = document.scrollingElement as HTMLElement | null;
         if (sc) sc.scrollBy({ top: r.top - Math.max(56, sc.getBoundingClientRect().top + 8) });
         else doc?.scrollBy({ top: r.top - 56 });
         r = sec.getBoundingClientRect();
       }
-      // Still under the sheet: it opens from the top instead.
-      if (Math.min(r.bottom, r.top + 120) > room) { b.classList.remove('bottom'); b.classList.add('top') }
+      // Below the section's start when it fits there (scrolling inside when it must), else from the top.
+      const below = innerHeight - head(r) - 8, above = r.top - 8, need = Math.min(h, 260);
+      if (below >= need || below >= above) { if (h > below) b.style.maxHeight = `${Math.max(200, Math.floor(below))}px` }
+      else { b.classList.remove('bottom'); b.classList.add('top'); if (h > above) b.style.maxHeight = `${Math.max(200, Math.floor(above))}px` }
       return;
     }
     b.classList.remove('bottom', 'top');
