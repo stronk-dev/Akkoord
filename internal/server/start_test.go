@@ -46,6 +46,38 @@ type startView struct {
 		Card     *struct{ Visible bool }
 		Afscheid *struct{ Band, Since string }
 	}
+	Kop struct {
+		Text   string
+		Urgent bool
+	}
+	Ribbon []struct {
+		Day, Kind, Mark, Slug, State string
+	}
+	Widgets []struct {
+		ID     string
+		U, B   int
+		Hidden bool
+		Data   json.RawMessage
+	}
+	Late []string
+}
+
+// ids: the widgets in composer order.
+func (v startView) ids() string {
+	var out []string
+	for _, w := range v.Widgets {
+		out = append(out, w.ID)
+	}
+	return strings.Join(out, ",")
+}
+
+func (v startView) widget(id string) (int, bool) {
+	for _, w := range v.Widgets {
+		if w.ID == id {
+			return w.U, true
+		}
+	}
+	return 0, false
 }
 
 func startOf(t *testing.T, c *client, slug string) (startView, string) {
@@ -142,6 +174,37 @@ func TestStartPage(t *testing.T) {
 	if len(a.Roles) != 0 {
 		t.Fatalf("lid without a role got role lines: %s", raw)
 	}
+	// Widgets (UX §4af): Beslissen and Voor jou split out of Te doen; the
+	// rehearsal in two days makes Straks Binnenkort; the new account's chores
+	// wait, below the band's things; Gemist hides at zero.
+	if u, ok := a.widget("decide"); !ok || u != 2 {
+		t.Fatalf("lid: Beslissen = %d %v in %s", u, ok, a.ids())
+	}
+	if u, ok := a.widget("straks"); !ok || u != 2 {
+		t.Fatalf("lid: Straks = %d %v in %s", u, ok, a.ids())
+	}
+	if u, _ := a.widget("account"); u != 3 || a.Widgets[0].ID == "account" || a.Kop.Urgent {
+		t.Fatalf("lid, new account: Voor jou waits below the band: %s", a.ids())
+	}
+	if _, ok := a.widget("missed"); ok {
+		t.Fatalf("lid: Gemist at zero: %s", a.ids())
+	}
+	if _, ok := a.widget("quick"); !ok {
+		t.Fatalf("lid: no Snel: %s", a.ids())
+	}
+	for _, w := range a.Widgets {
+		if w.ID == "todo" && strings.Contains(string(w.Data), `"kind":"request"`) {
+			t.Fatalf("lid: a Beslissen row left in Te doen: %s", w.Data)
+		}
+	}
+	// The ribbon: the rehearsal and the gig, each with its shape.
+	marks := map[string]string{}
+	for _, d := range a.Ribbon {
+		marks[d.Kind] = d.Mark
+	}
+	if marks["repetitie"] != "reh" || marks["optreden"] != "gig" {
+		t.Fatalf("lid ribbon = %+v", a.Ribbon)
+	}
 
 	// ---- invaller: no lid rows; Leren voor {gig} while songs are open ----
 	if b, raw := startOf(t, bram, sEen); b.Learn != nil {
@@ -170,6 +233,9 @@ func TestStartPage(t *testing.T) {
 			t.Fatalf("invaller got a lid row: %s", raw)
 		}
 	}
+	if _, ok := b.widget("decide"); ok && th.ID == 0 {
+		t.Fatalf("invaller got Beslissen: %s", b.ids())
+	}
 
 	// ---- aanhang: the gig and its song count; no lyrics, no rehearsals, no practice ----
 	j, raw := startOf(t, joris, sEen)
@@ -183,6 +249,18 @@ func TestStartPage(t *testing.T) {
 		if r.Vote != nil || r.Decide {
 			t.Fatalf("aanhang got a player's row: %s", raw)
 		}
+	}
+	// Aanhang: Optredens, never a player's widget; the ribbon has the gig only.
+	for _, id := range []string{"learn", "straks", "practise", "decide", "missed", "quick", "beheer"} {
+		if _, ok := j.widget(id); ok {
+			t.Fatalf("aanhang got %s: %s", id, j.ids())
+		}
+	}
+	if _, ok := j.widget("gigs"); !ok {
+		t.Fatalf("aanhang: no Optredens: %s", j.ids())
+	}
+	if len(j.Ribbon) != 1 || j.Ribbon[0].Mark != "gig" {
+		t.Fatalf("aanhang ribbon = %+v", j.Ribbon)
 	}
 
 	// ---- mixed: Anna also follows Twee as aanhang; Twee's rows follow Twee's rules ----
@@ -220,6 +298,9 @@ func TestStartPage(t *testing.T) {
 	if h.Shape != "home" || strings.Contains(raw, `"Een"`) || strings.Contains(raw, `"`+sEen+`"`) || strings.Contains(raw, "Ruif") {
 		t.Fatalf("after leaving = %s", raw)
 	}
+	if _, ok := h.widget("join"); !ok || len(h.Ribbon) != 0 {
+		t.Fatalf("no band: Erbij komen and an empty ribbon: %s", raw)
+	}
 
 	// ---- oud-lid: the ways in, her card and the farewell ----
 	sara := newClient(t, ts.URL)
@@ -242,6 +323,9 @@ func TestStartPage(t *testing.T) {
 	k, raw := startOf(t, kees, sTwee)
 	if len(k.Roles) != 1 || k.Roles[0].Role != "admin" || !strings.Contains(k.Roles[0].Text, "1 probleem") {
 		t.Fatalf("admin line = %s", raw)
+	}
+	if _, ok := k.widget("beheer"); !ok {
+		t.Fatalf("admin: no Beheer widget: %s", k.ids())
 	}
 	if a, raw := startOf(t, anna, sEen); len(a.Roles) != 0 {
 		t.Fatalf("non-admin got the admin line: %s", raw)
@@ -311,8 +395,21 @@ func TestStartChatRow(t *testing.T) {
 	if row == nil || row.Title != "3 nieuwe berichten in Algemeen" || row.Href != "/overleg/"+itoa(algemeen) {
 		t.Fatalf("chat row = %+v in %s", row, raw)
 	}
-	if strings.Contains(raw, "kabels") {
-		t.Fatalf("the start page carries message text: %s", raw)
+	// Kanaal (UX §4af): the sender and the first line of the latest unread
+	// message, signed in and behind the channel's own gate; nothing older.
+	var chat struct {
+		Previews []struct{ By, Line, Title string }
+	}
+	for _, w := range v.Widgets {
+		if w.ID == "chat" {
+			json.Unmarshal(w.Data, &chat)
+		}
+	}
+	if len(chat.Previews) != 1 {
+		t.Fatalf("chat previews = %s", raw)
+	}
+	if p := chat.Previews[0]; p.By != "Bram" || p.Line != "Wie heeft de setlijst?" || p.Title != "Algemeen" || strings.Contains(raw, "kabels") {
+		t.Fatalf("chat preview = %+v in %s", p, raw)
 	}
 	// The writer has nothing unread; reading clears the row.
 	if b, raw := startOf(t, bram, slug); strings.Contains(strings.Join(b.kinds(slug), ","), "chat") {
@@ -341,5 +438,46 @@ func TestChatTodos(t *testing.T) {
 	got = chatTodos(cs)
 	if len(got) != 3 || got[2].Title != "4 andere kanalen met nieuwe berichten" || got[2].Href != "/overleg/inbox?groep=Ongelezen" {
 		t.Fatalf("folded rows = %+v", got)
+	}
+}
+
+// Hide and pin (UX §4af): a hidden widget comes back only when it is Nu; a pin
+// orders only inside Rustig, never above anything urgent.
+func TestStartArrange(t *testing.T) {
+	ws := []startWidget{
+		{ID: "takes", U: uCalm, B: 4, D: 99, Hideable: true, order: 9},
+		{ID: "missed", U: uCalm, B: 5, D: 99, Hideable: true, order: 11},
+		{ID: "chat", U: uSoon, B: 3, D: 99, Hideable: true, order: 7},
+		{ID: "learn", U: uNu, B: 1, D: 2, Hideable: true, order: 2},
+		{ID: "todo", U: uWaits, B: 3, D: 99, order: 6},
+		{ID: "straks", U: uSoon, B: 2, D: 5, Hideable: true, order: 3},
+	}
+	got := arrange(append([]startWidget{}, ws...), startPrefs{Hidden: []string{"learn", "chat", "todo"}, Pinned: []string{"missed", "todo"}})
+	var ids []string
+	for _, w := range got {
+		ids = append(ids, w.ID)
+		if w.ID == "learn" && !w.Hidden {
+			t.Fatal("learn came back without the hidden mark")
+		}
+		if w.ID == "todo" && w.Pinned {
+			t.Fatal("a pin outside Rustig")
+		}
+	}
+	if strings.Join(ids, ",") != "learn,straks,todo,missed,takes" {
+		t.Fatalf("order = %v", ids)
+	}
+}
+
+// Late providers add nothing and are named; the page still answers.
+func TestStartDeadline(t *testing.T) {
+	ts, st := setup(t)
+	een, _ := st.CreateWorkspace(context.Background(), "Een")
+	anna := joined(t, ts, st, een, "Anna")
+	old := startDeadline
+	startDeadline = time.Nanosecond
+	defer func() { startDeadline = old }()
+	v, raw := startOf(t, anna, bandSlug(t, anna, "Een"))
+	if len(v.Late) == 0 || v.Shape != "full" {
+		t.Fatalf("late providers = %s", raw)
 	}
 }
