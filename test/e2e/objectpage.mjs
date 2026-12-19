@@ -191,7 +191,8 @@ try {
     await A.ev(`[...document.querySelectorAll('#sList li button[data-k]')].find(b=>/Zomerregen/.test(b.textContent)).querySelector('.stw').scrollIntoView({block:'center'})`);
     // The status word's hit area reaches 44 px: a point 7 px below it still lands on it.
     const stw = await A.ev(`const s=[...document.querySelectorAll('#sList li button[data-k]')].find(b=>/Zomerregen/.test(b.textContent)).querySelector('.stw'),r=s.getBoundingClientRect();
-      const hit=document.elementFromPoint(r.left+r.width/2,r.bottom+7);return {h:Math.round(r.height),below:!!hit&&s.contains(hit)}`);
+      const at=d=>{const e=document.elementFromPoint(r.left+r.width/2,r.bottom+d);return e?(s.contains(e)?'stw':e.tagName+'.'+e.className):'none'};
+      return {h:Math.round(r.height),bottom:Math.round(r.bottom),below:at(7)==='stw',at4:at(4),at7:at(7),pos:getComputedStyle(s).position,z:getComputedStyle(s).zIndex,before:getComputedStyle(s,'::before').inset}`);
     check(stw.h >= 28 && stw.below, `${w}: Liedjes: the row's status word is a 44 px target`, stw);
     await A.ev(`[...document.querySelectorAll('#sList li button[data-k]')].find(b=>/Zomerregen/.test(b.textContent)).querySelector('.stw').click()`);
     check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&m.querySelectorAll('[role=menuitem]').length===4&&!!m.querySelector('[aria-current=true]')&&!document.querySelector('#vSongs').classList.contains('has-song')`), `${w}: Liedjes: the row's status word opens the status sheet (the song stays closed)`, stw);
@@ -205,7 +206,7 @@ try {
     check(await A.until(`const o=document.querySelector('#vGrepen.active .objhead');return !!o&&o.checkVisibility()&&o.querySelector('.objtitle').textContent==='Grepen'&&getComputedStyle(document.querySelector('header.top')).display==='none'&&!document.querySelector('#vGrepen .ghead h2').checkVisibility()`, 9000), `${w}: Grepen: one object header titled Grepen, no top bar`);
     if (w === 390) await shot(A, 'grepen-390');
     await A.click('#vGrepen .objhead .objback');
-    check(await A.until(`return location.pathname.startsWith('/oefenen')`), `${w}: Grepen: back returns to Oefenen`, await A.ev('return location.pathname+" "+history.length+" "+JSON.stringify(history.state)'));
+    check(await A.until(`return /\\/oefenen\\/?$/.test(location.pathname)`), `${w}: Grepen: back returns to Oefenen`, await A.ev('return location.pathname+" "+history.length+" "+JSON.stringify(history.state)'));
     // U93: Scene on a phone: the intro behind ⓘ, the links under ⋯, Regio and the map under Filter.
     await A.go('/scene');
     check(await A.until(`return !!document.getElementById('scInfoBtn')?.checkVisibility()`, 9000), `${w}: Scene: ⓘ in the header`);
