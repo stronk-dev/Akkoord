@@ -27,7 +27,7 @@ import { choose } from './choose.ts';
 import { tempoText } from '../song/tempo.ts';
 import { parseTempo, parseMeter } from '../music/beat.ts';
 import { run as runClick } from './metronome.ts';
-import { parseLayout, withLayout, setLayoutLine, fmtLayout, stepLayout, isAuto, sameLayout, type SheetLayout } from '../song/sheetlayout.ts';
+import { parseLayout, gripScale, GRIPS_OFF, pickLayout, withLayout, setLayoutLine, fmtLayout, stepLayout, isAuto, sameLayout, type SheetLayout } from '../song/sheetlayout.ts';
 import { modal, nav, pagePath, actToast, $, esc, placePopup, api, app, owner, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, tier } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop, refitAfterInk } from './ink.ts';
@@ -310,15 +310,18 @@ function sectionGrips(v: View): Map<string, StripItem[]> {
 
 /** Pages for a frame, with grips on top / per section / not at all. */
 function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: number, scroll = false) {
-  const n = notation(), w = diaW * settings.diaSize;
+  // The song's Akkoorden (Opmaak) sizes the grip diagrams, or leaves them off;
+  // the strip's real height counts in the fit, so smaller diagrams free room for text.
+  const k = gripScale(layOf(v)), place = k ? v.grips : 'off';
+  const n = notation(), w = diaW * settings.diaSize * k;
   const named = (items: StripItem[]) => items.map(i => ({ ...i, sym: showChord(i.sym, n) }));
   let fr: StageFrame = frame, topHtml = '';
   let secStrip: ((b: Block, colW: number) => { html: string; height: number }) | undefined;
-  if (v.grips === 'top') {
+  if (place === 'top') {
     const st = sheetStrip(named(chordStrip(v.song, v.chords)), settings, frame.width - 2 * frame.margin, w, unit, { make: unit === 'px' });
     const inline = unit === 'px' && frame.width - 2 * frame.margin - st.width >= Math.max(360, frame.width * .4);
     fr = { ...frame, headExtra: st.height, stripWidth: inline ? st.width : 0 }; topHtml = st.html;
-  } else if (v.grips === 'sections') {
+  } else if (place === 'sections') {
     const per = sectionGrips(v), cache = new Map<string, { html: string; height: number }>();
     secStrip = (b, colW) => {
       if (b.part !== 0 || b.occ !== 0) return { html: '', height: 0 };
@@ -404,7 +407,7 @@ function renderScreen(v: View) {
   if (!scroll && n > 1) box.append(pageNav(n));
   box.scrollTop = top;
   inkAttach(box, cur?.kind === 'band' ? cur.id : null);
-  layShown = { pages: layShown.pages, columns: f.columns };
+  layShown = { pages: layShown.pages, columns: f.columns, font: f.font, paper: false };
   const info = [`Scherm · ${scroll ? 'scrollen' : `${f.pages} scherm${f.pages > 1 ? 'en' : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''}`}`];
   if (f.over) info.push('te groot voor pagina’s');
   for (const x of song.warnings) info.push(`<b>${esc(x)}</b>`);
@@ -416,6 +419,7 @@ function renderScreen(v: View) {
 }
 
 function render() {
+  placeLayBar();
   song = parseSong(text());
   useTuning(parseTuning(song.meta.tuning));
   drawHead();
@@ -455,7 +459,7 @@ function render() {
   if (fit === 'page' && n > 1) box.append(pageNav(n));
   box.scrollTop = fit === 'width' ? top : 0;
   inkAttach(box, cur?.kind === 'band' ? cur.id : null);
-  layShown = { pages: f.pages, columns: f.columns };
+  layShown = { pages: f.pages, columns: f.columns, font: f.font, paper: true };
   const w: string[] = [`${f.pages} pagina${f.pages > 1 ? "'s" : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''} · ${+f.font.toFixed(2)}pt`];
   if (f.over) w.push(`<b>past niet op ${o.maxPages} pagina${o.maxPages! > 1 ? "'s" : ''}</b>`);
   else if (f.split) w.push('lange secties verdeeld');
@@ -471,7 +475,17 @@ function render() {
 // The bar next to the sheet tries a layout live; Bewaren writes the song's
 // "Opmaak:" line as a normal revision (label "Opmaak"), so the band prints and
 // plays it the same way. My own zoom (Instellingen) stays on top.
-let layShown = { pages: 1, columns: 1 };
+let layShown = { pages: 1, columns: 1, font: 0, paper: false };
+/**
+ * Where the Opmaak panel sits: beside the sheet in a wide pane, above it in
+ * a narrow one, and docked under it like a sheet on a phone (the page above
+ * it shrinks so the live preview stays whole).
+ */
+function placeLayBar() {
+  const prev = document.querySelector<HTMLElement>('#vSongs .prev')!;
+  const mode = matchMedia('(max-width:700px)').matches ? 'sheet' : prev.clientWidth >= 820 ? 'side' : 'top';
+  if (prev.dataset.lay !== mode) prev.dataset.lay = mode;
+}
 /** Who may save the open song's layout, or why not. */
 function layBlocked(): string {
   if (!cur) return 'Open eerst een liedje.';
@@ -481,13 +495,22 @@ function layBlocked(): string {
   if (cur.kind === 'band' && (!app.me || !full() || app.me.band_status?.state === 'readonly')) return 'Alleen een voorbeeld: je kunt dit liedje niet wijzigen.';
   return '';
 }
+const nPages = (n: number) => `${n} pagina${n > 1 ? "'s" : ''}`, nCols = (n: number) => `${n} kolom${n > 1 ? 'men' : ''}`;
+const chordsShown = (l: SheetLayout) => l.chords === GRIPS_OFF ? 'Uit' : `${l.chords ?? 100}%`;
 function drawLayBar(v: View) {
   const bar = $('pLayBar'), saved = parseLayout(song.meta.layout).layout, l = layOf(v), draft = layHere();
-  const val = (k: string) => bar.querySelector<HTMLElement>(`[data-lv="${k}"]`)!;
-  val('pages').textContent = l.pages ? String(l.pages) : `Auto · ${layShown.pages}`;
-  val('text').textContent = `${l.text ?? 100}%`;
-  val('chords').textContent = `${l.chords ?? 100}%`;
-  val('columns').textContent = l.columns ? String(l.columns) : `Auto · ${layShown.columns}`;
+  for (const b of bar.querySelectorAll<HTMLButtonElement>('[data-lp]')) {
+    const want = b.dataset.n ? +b.dataset.n : undefined, have = l[b.dataset.lp as 'pages' | 'columns'];
+    const on = have === want || (b.dataset.n === '4' && (have ?? 0) > 4);
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+  }
+  bar.querySelector<HTMLElement>('[data-lv=text]')!.textContent = `${l.text ?? 100}%`;
+  bar.querySelector<HTMLElement>('[data-lv=chords]')!.textContent = chordsShown(l);
+  // What the sheet shows now, in plain words: what automatic chose, or what the own layout gives.
+  const s = layShown, size = s.font ? `tekst ${String(+s.font.toFixed(1)).replace('.', ',')} ${s.paper ? 'pt' : 'px'}` : '';
+  const what = [s.paper ? nPages(s.pages) : '', nCols(s.columns), size].filter(Boolean).join(', ');
+  const grips = v.grips === 'off' ? 'geen greepdiagrammen (Instellingen)' : l.chords === GRIPS_OFF ? 'geen greepdiagrammen' : '';
+  $('pLayNow').textContent = `${isAuto(l) ? 'Automatisch koos' : 'Nu'}${s.paper ? '' : ' op dit scherm'}: ${[what, grips].filter(Boolean).join(', ')}.`;
   const changed = !!draft && !sameLayout(draft, saved), blocked = layBlocked();
   bar.querySelector<HTMLElement>('.lact')!.hidden = !changed;
   bar.querySelector<HTMLButtonElement>('[data-ly=save]')!.disabled = !!blocked;
@@ -495,16 +518,16 @@ function drawLayBar(v: View) {
   $('pLay').classList.toggle('own', !isAuto(saved));
   $('pLayNote').textContent = changed
     ? (blocked || `Nog niet bewaard. Bewaren geldt voor de hele band${cur?.kind === 'local' ? '' : ' (een nieuwe versie)'}.`)
-    : isAuto(saved) ? 'Automatisch: het blad past zichzelf in. Je eigen lettergrootte (Instellingen) komt erbovenop.'
-    : `Opmaak van dit liedje: ${fmtLayout(saved)}.`;
+    : isAuto(saved) ? 'Geen eigen opmaak: het blad past zichzelf in.' : `Bewaard voor de band: ${fmtLayout(saved)}.`;
 }
-function layStep(what: 'pages' | 'text' | 'chords' | 'columns', d: number) {
-  const key = songKeyOpen(), base = layHere() ?? parseLayout(song.meta.layout).layout;
-  // A page count is for paper: show the paper while it changes, and step from its pages.
-  if (what === 'pages' && view.sheet !== 'paper') { view.sheet = 'paper'; saveView(); drawPanes(); render() }
+/** A page count is for paper: show the paper while it changes. */
+function layPaper() { if (view.sheet !== 'paper') { view.sheet = 'paper'; saveView(); drawPanes(); render() } }
+function layTry(next: SheetLayout) { layDraft = { key: songKeyOpen(), l: next }; prevPage = 0; rerender() }
+function layStep(what: 'text' | 'chords', d: number) {
+  const base = layHere() ?? parseLayout(song.meta.layout).layout;
   const next = stepLayout(base, what, d, layShown);
   if (sameLayout(next, base)) { toast(d < 0 ? 'Kleiner gaat niet.' : 'Groter gaat niet.'); return }
-  layDraft = { key, l: next }; prevPage = 0; rerender();
+  layTry(next);
 }
 async function laySave() {
   const l = layHere();
@@ -524,13 +547,22 @@ async function laySave() {
 }
 function bindLayBar() {
   $('pLayBar').addEventListener('click', e => {
-    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-ly]'); if (!b) return;
+    const t = e.target as HTMLElement, pick = t.closest<HTMLButtonElement>('button[data-lp]');
+    if (pick) {
+      const what = pick.dataset.lp as 'pages' | 'columns';
+      if (what === 'pages') layPaper();
+      layTry(pickLayout(layHere() ?? parseLayout(song.meta.layout).layout, what, pick.dataset.n ? +pick.dataset.n : undefined));
+      return;
+    }
+    const b = t.closest<HTMLButtonElement>('button[data-ly]'); if (!b) return;
     const what = b.dataset.ly!;
+    if (what === 'close') { $('pLay').click(); return }
     if (what === 'save') { void laySave(); return }
     if (what === 'undo') { layDraft = null; rerender(); return }
-    if (what === 'auto') { layDraft = { key: songKeyOpen(), l: {} }; prevPage = 0; rerender(); return }
-    layStep(what as 'pages' | 'text' | 'chords' | 'columns', +(b.dataset.d || 0));
+    if (what === 'auto') { layTry({}); return }
+    layStep(what as 'text' | 'chords', +(b.dataset.d || 0));
   });
+  addEventListener('resize', () => placeLayBar());
 }
 
 // Next frame, or soon anyway: background tabs get no frames but must stay current.
@@ -1362,7 +1394,6 @@ function drawPanes() {
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.tabIndex = b.dataset.tab === view.tab ? 0 : -1;
   transposeScope();
   $('split').setAttribute('aria-valuenow', String(Math.round(view.split * 100)));
-  const pd = $<HTMLInputElement>('pDia'); if (document.activeElement !== pd) pd.value = String(settings.diaSize);
 }
 function setPanes(p: Partial<Pick<typeof view, 'strip' | 'list' | 'edit' | 'prev' | 'tab'>>) {
   $('sActions').setAttribute('aria-expanded', 'false');
@@ -1387,7 +1418,6 @@ function bindPanes() {
     prevPage = 0;
     setSetting('stageLayout', $<HTMLSelectElement>('pLayout').value as typeof settings.stageLayout);
   };
-  $('pDia').addEventListener('input', () => setSetting('diaSize', +$<HTMLInputElement>('pDia').value));
   document.querySelector('.pctl')!.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return;
     if (b.dataset.sg) setSetting('grips', b.dataset.sg as any);
@@ -2507,7 +2537,7 @@ function bind() {
   for (const button of toolbars) button.onclick = () => {
     const expand = button.getAttribute('aria-expanded') !== 'true';
     for (const b of toolbars) b.setAttribute('aria-expanded', String(expand && b === button));
-    if (!view.edit) rerender();
+    if (!view.edit || button.id === 'pLay') rerender();
   };
   $('sState').onclick = () => statusMenu();
   setStatus = async (value: string, undoable = true) => {
