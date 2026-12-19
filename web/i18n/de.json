@@ -212,6 +212,7 @@
 
   "menu.account": "Konto",
   "menu.accountHint": "Anmelden, Geräte und Wiederherstellung",
+  "menu.ikHint": "Deine Seite: Übersicht, Kalender, Musikerkarte",
   "menu.settings": "Einstellungen",
   "menu.settingsHint": "Anzeige, Instrument, Blatt und Bühne",
   "menu.settingsHintDevice": "Gelten auf diesem Gerät",
@@ -280,6 +281,7 @@
   "rail.ikTip": "Ich: Profil, Kalender, Konto und Einstellungen",
   "rail.more": "Mehr",
   "rail.moreLabel": "Weitere Bereiche",
+  "rail.terugluisteren": "Nachhören",
 
   "places.page": "Seite",
 
@@ -654,6 +656,21 @@
   "agenda.aanhangIntro": "Du gehörst hier zum Umfeld: Du siehst die Auftritte mit den Songs auf der Setlist, den Kanal Umfeld und die Aufnahmen, die die Band mit dir teilt.",
   "agenda.noGigs": "Noch keine Auftritte geplant.",
   "agenda.earlier": "Früher",
+  "agenda.upcoming": "Demnächst",
+  "agenda.month": "Monat",
+  "agenda.rehearsal": "Probe",
+  "agenda.can": "Kann",
+  "agenda.maybe": "Vielleicht",
+  "agenda.cannot": "Kann nicht",
+  "agenda.noSet": "Noch keine Setliste",
+  "agenda.youAnswered": "Du: {answer}",
+  "agenda.comeAsk": "Kommst du?",
+  "agenda.nextTitle": "Was kommt",
+  "agenda.asks_one": "{n} Termin wartet auf deine Antwort",
+  "agenda.asks_other": "{n} Termine warten auf deine Antwort",
+  "agenda.planInMonth": "Im Monat planen",
+  "agenda.answerFailed": "Antworten hat nicht geklappt.",
+  "agenda.answered": "Notiert: {answer}.",
 
   "talk.audBand": "Die Band",
   "talk.audInternal": "Nur Mitglieder",

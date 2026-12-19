@@ -13,6 +13,7 @@ import { openLesbrief } from './lesbrief.ts';
 import { onLive } from './live.ts';
 import { offBadge } from './offline.ts';
 import { icon } from './icons.ts';
+import { agendaTabs } from './tiers.ts';
 import { avatarStack, type AvMember } from './avatar.ts';
 import { loadBandSongs, playSet, printSet, type SetEntry } from './songs.ts';
 import { playSetLink } from './follow.ts';
@@ -698,6 +699,8 @@ export function setBusy(id?:number){
   return !!(dirty || saving || conflict || (id && load<SetDoc|null>(draftKey(id),null)));
 }
 export async function showSets(id: number | null, following?:()=>boolean) {
+  // Agenda on a phone (U85): Komend, Maand and Setlijsten switch above the list.
+  if (!document.querySelector('#vSets .slist .agseg')) $('lNew').insertAdjacentHTML('beforebegin', agendaTabs('sets'));
   await refresh();
   if(following && !following())return;
   openRows.clear();

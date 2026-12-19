@@ -1191,3 +1191,12 @@ internal/server/bandoverzicht.go band reach vandaag
 internal/store/readiness.go      band reach vandaag
 
 web/src/app/songactions.ts       songs reach bands sources
+
+# ---- The phone bar by the loop (U85): Agenda (Komend, Maand, Setlijsten), the badge for open answers ----
+web/src/app/tiers.ts             phonebar reach
+web/src/app/planner.ts           phonebar reach
+web/src/app/setlists.ts          phonebar reach
+web/src/app/practice.ts          phonebar reach
+web/src/app/ik.ts                phonebar about
+internal/server/planner.go       phonebar
+internal/store/planner.go        phonebar

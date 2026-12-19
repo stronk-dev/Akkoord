@@ -212,6 +212,7 @@
 
   "menu.account": "Account",
   "menu.accountHint": "Signing in, devices and recovery",
+  "menu.ikHint": "Your page: overview, agenda, musician card",
   "menu.settings": "Settings",
   "menu.settingsHint": "Display, instrument, sheet and stage",
   "menu.settingsHintDevice": "Apply on this device",
@@ -280,6 +281,7 @@
   "rail.ikTip": "Me: profile, calendar, account and settings",
   "rail.more": "More",
   "rail.moreLabel": "More sections",
+  "rail.terugluisteren": "Listen back",
 
   "places.page": "Page",
 
@@ -654,6 +656,21 @@
   "agenda.aanhangIntro": "You're entourage here: you see the gigs with the songs on the setlist, the Entourage channel and the recordings the band shares with you.",
   "agenda.noGigs": "No gigs planned yet.",
   "agenda.earlier": "Earlier",
+  "agenda.upcoming": "Upcoming",
+  "agenda.month": "Month",
+  "agenda.rehearsal": "Rehearsal",
+  "agenda.can": "Can",
+  "agenda.maybe": "Maybe",
+  "agenda.cannot": "Can’t",
+  "agenda.noSet": "No setlist yet",
+  "agenda.youAnswered": "You: {answer}",
+  "agenda.comeAsk": "Coming?",
+  "agenda.nextTitle": "What’s next",
+  "agenda.asks_one": "{n} date waits for your answer",
+  "agenda.asks_other": "{n} dates wait for your answer",
+  "agenda.planInMonth": "Plan in the month",
+  "agenda.answerFailed": "Answering failed.",
+  "agenda.answered": "Noted: {answer}.",
 
   "talk.audBand": "The band",
   "talk.audInternal": "Members only",
