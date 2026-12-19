@@ -154,6 +154,8 @@ async function runStep(p, s, vp) {
   if (!d) {
     rec.error = 'not found: ' + JSON.stringify(s.spec);
     rec.seen = await inPage(p, `return [...document.querySelectorAll(CLICKABLE)].filter(e=>shown(e)&&inView(e)&&!e.closest('header.top,nav.rail')).slice(0,60).map(e=>txt(e).slice(0,40)).filter(Boolean)`).catch(() => []);
+    // A selector that matches only hidden elements says so.
+    if (typeof s.spec === 'string') rec.seen.unshift(await inPage(p, `const a=[...document.querySelectorAll(${JSON.stringify(s.spec)})];return a.length+' hidden match(es)'+(a[0]?' in '+(a[0].closest('[hidden]')?.id||a[0].closest('[hidden]')?.className||a[0].closest('[inert]')?.id||'?'):'')`).catch(() => '?'));
     rec.url = await p.ev('return location.pathname+location.search').catch(() => '');
     return rec;
   }

@@ -264,7 +264,7 @@ export const JOURNEYS = c => {
     // P52: a guitarist suggests a versiering (hammer-on/pull-off) on a chord of the open song:
     // tap the chord on the sheet, open Versieringen, tick one. It is saved with the song text.
     J('lid-versiering', 'lid', 'monthly', 'phone', 'Suggest a versiering (an extra hammer-on note) for a chord in the song (P52)', { home: 'Song → tap the chord → Versieringen → tick', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pages .ak-c[data-c="Am7"]'), tap('#inspB details.orn summary')], goal: '#inspB details.orn [data-o]',
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pages .ak-c[data-c="Am7"]'), tap('#inspB details.orn summary')], alts: [[...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pages .ak-c'), tap('#inspB details.orn summary')], [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#strip .sc'), tap('#inspB details.orn summary')]], goal: '#inspB details.orn [data-o]',
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pages .ak-c[data-c="Am7"]'), tap('#inspB details.orn summary')] } }),
     J('lid-musician', 'lid', 'monthly', 'desk', 'What does that musician play, and how well?', { home: 'Scene → Muzikanten → their page (U65)',
       steps: [nav('scene'), T('^Muzikanten$', { sel: '[data-tab=muzikanten]' }), tap('#mkList a.mkname')], goal: '#mpPage' }),
