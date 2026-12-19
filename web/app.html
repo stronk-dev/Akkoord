@@ -1261,6 +1261,8 @@ dialog.pdfsplit:not([open]){display:none}
   .sbar .fchip{min-height:30px;font-size:12.5px;padding:0 9px;flex:none}
   .sbar:has(#sActions[aria-expanded=true]) .facts{flex-wrap:wrap;overflow:visible;flex:1 1 100%;margin:0;padding:0;min-width:0}
   .sbar:has(#sActions[aria-expanded=true]) .facts [data-fact=roles]{display:none}
+  /* Editing on a phone needs the height for the text: the facts step aside, like the subtitle. */
+  #vSongs[data-edit="1"] .sbar:has(#sActions[aria-expanded=false]) .facts{display:none}
   #pEdit{grid-area:2/5}
   .sbar .panes{grid-area:2/3/3/5}.sbar .panes button{min-width:0;flex:1;padding:0}
   #sStage{grid-area:2/6/3/8;font-size:14px}
