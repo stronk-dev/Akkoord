@@ -9,7 +9,6 @@ import { stageFit, paperFit, type StageFrame } from '../song/stage.ts';
 import { paper, headRows, PRINT, hasKant, KANT_SIDE, KANT_DOT, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
 import { showChord } from '../song/display.ts';
 import { renderPages, headInfo, notesSection, PAGE_CSS } from '../song/render.ts';
-import { strokeFloor } from '../song/staff.ts';
 import { transposeSource, NEW_SONG } from '../song/edit.ts';
 import { FILL } from '../song/anchor.ts';
 import { chordStrip, renamedPicks, resolve, pick, transposeSheet, sectionChords, type Grip, type StripItem } from '../song/resolve.ts';
@@ -164,7 +163,7 @@ const edHost: AlignHost = {
 function status(t: string, warn = false) { const s = $('sStatus'); s.textContent = t; s.classList.toggle('warn', warn) }
 const text = () => (viewing ? viewing.body : src().value);
 
-// ---------- Bekijken and Proberen (docs/UX.md §4b3 (edit model)) ----------
+// ---------- Bekijken and Proberen (docs/EDITING.md) ----------
 /**
  * Bekijken: my own view of the open song, remembered per member per song in
  * the account (GET/PUT /api/songs/{id}/myview). semis moves the sounding pitch,
@@ -321,8 +320,7 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
   if (place === 'top') {
     const st = sheetStrip(named(chordStrip(v.song, v.chords)), settings, frame.width - 2 * frame.margin, w, unit, { make: unit === 'px' });
     const inline = unit === 'px' && frame.width - 2 * frame.margin - st.width >= Math.max(360, frame.width * .4);
-    // On screen a strip narrower than the page leaves the columns beside it free (stageHeader).
-    fr = { ...frame, headExtra: st.height, stripWidth: inline ? st.width : 0, stripSpan: unit === 'px' ? st.width : undefined }; topHtml = st.html;
+    fr = { ...frame, headExtra: st.height, stripWidth: inline ? st.width : 0 }; topHtml = st.html;
   } else if (place === 'sections') {
     const per = sectionGrips(v), cache = new Map<string, { html: string; height: number }>();
     secStrip = (b, colW) => {
@@ -402,7 +400,6 @@ function renderScreen(v: View) {
     w.hidden = !scroll && i !== prevPage;
     w.style.cssText = `width:${Math.floor(width * s)}px;height:${Math.floor(frame.height * s)}px`;
     p.style.transform = `scale(${s})`;
-    p.style.setProperty('--ak-px', strokeFloor(s));
     w.append(p);
     return w;
   }));
@@ -413,7 +410,7 @@ function renderScreen(v: View) {
   const info = [`Scherm · ${scroll ? 'scrollen' : `${f.pages} scherm${f.pages > 1 ? 'en' : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''}`}`];
   if (f.over) info.push('te groot voor pagina’s');
   for (const x of song.warnings) info.push(`<b>${esc(x)}</b>`);
-  $('pInfo').innerHTML = sheetInfo(info);
+  $('pInfo').innerHTML = info.join(' · ');
   drawLayBar(v);
   highlight();
   drawMatrix();
@@ -454,7 +451,6 @@ function render() {
     w.hidden = fit === 'page' && i !== prevPage;
     w.style.cssText = `width:${Math.floor(pageW * s)}px;height:${Math.floor(pageH * s)}px`;
     (p as HTMLElement).style.transform = `scale(${s})`;
-    (p as HTMLElement).style.setProperty('--ak-px', strokeFloor(s));
     w.append(p);
     return w;
   }));
@@ -467,17 +463,11 @@ function render() {
   else if (f.split) w.push('lange secties verdeeld');
   else if (f.font < o.readable) w.push('kleine letters door lange regels');
   for (const x of song.warnings) w.push(`<b>${esc(x)}</b>`);
-  $('pInfo').innerHTML = sheetInfo(w);
+  $('pInfo').innerHTML = w.join(' · ');
   drawLayBar(v);
   highlight();
   drawMatrix();
   if (!$('stage').hidden) stageRender();
-}
-/** The line above the sheet. Its first part (pages, columns, size) is what the open Opmaak
- *  panel already says, so it hides while the panel is open; the warnings stay. */
-function sheetInfo(parts: string[]): string {
-  const [sum, ...rest] = parts;
-  return `<span class="psum">${sum}${rest.length ? ' · ' : ''}</span>${rest.join(' · ')}`;
 }
 // ---------- Opmaak: the song's own layout (sheetlayout.ts) ----------
 // The bar next to the sheet tries a layout live; Bewaren writes the song's
@@ -767,7 +757,7 @@ async function tryApply() {
     undoToast(`${label} op dit apparaat.`, () => { if (cur !== c || src().value !== t.after) { toast('Kan niet meer: het liedje is intussen veranderd.'); return } src().value = t.before; dirty = true; sheet.chords = beforeChords; void save(); setMine({ semis: t.semis, capo: keep }) });
     return;
   }
-  // Text and grips as one revision (kind transpose), atomically (docs/UX.md §4b3 (edit model), decision 3).
+  // Text and grips as one revision (kind transpose), atomically (docs/EDITING.md decision 3).
   const r = await commitBand({ body: t.after, chords: t.chords, kind: 'transpose', label });
   if (!r.ok) { if (r.status === 409 && r.current) showConflict(r.current); else toast('Opslaan lukte niet (offline?).', 5000, 'shake'); drawMine(); return }
   // Saved for the band: my view is in the song now, so it goes back to 0 even
@@ -1139,7 +1129,7 @@ async function saveSheet(change: (chords: Grip[]) => Grip[], undoLabel?: string)
 /**
  * One band change: the text and (optionally) the grips as one revision of
  * the open band song, on its base (or base), with a kind and label
- * (docs/UX.md §4b3 (edit model), decision 3). Waits for a save in flight; typing not yet
+ * (docs/EDITING.md decision 3). Waits for a save in flight; typing not yet
  * saved stays pending and is saved after it.
  */
 export async function commitBand(o: { body: string; chords?: Grip[]; kind: 'text' | 'transpose' | 'grips' | 'status' | 'restore' | 'import'; label?: string; base?: number }):
@@ -1837,7 +1827,7 @@ function infoPanel() {
   };
 }
 
-// ---------- history: labelled revisions, compare, restore (docs/UX.md §4b3 (edit model), decision 3) ----------
+// ---------- history: labelled revisions, compare, restore (docs/EDITING.md decision 3) ----------
 type RevInfo = { id: number; author: string; created_at: number; kind: string; label: string; grips: boolean };
 type RevDoc = { body: string; chords: Grip[] | null };
 const KIND_NL: Record<string, string> = { text: 'Tekst', transpose: 'Getransponeerd', grips: 'Grepen', status: 'Status', restore: 'Teruggezet', import: 'Import', fork: 'Nieuwe versie', version: 'Versie', merge: 'Samengevoegd' };
@@ -2576,12 +2566,6 @@ function bind() {
     if (b) { view.filter = b.dataset.f!; saveView(); drawList() }
   });
   $('sFind').addEventListener('input', drawList);
-  // Enter opens the first song the search leaves (typing a name is enough to open it, UX §4ae).
-  $('sFind').addEventListener('keydown', e => {
-    if (e.key !== 'Enter' || e.isComposing || !$<HTMLInputElement>('sFind').value.trim()) return;
-    const first = $('sList').querySelector<HTMLElement>('[data-k]');
-    if (first) { e.preventDefault(); first.click() }
-  });
   $('sNew').onclick = () => create(NEW_SONG);
   $('sAdd').onclick = () => menu($('sAdd'), addItems(), tr('songs.addLabel'));
   $('sBack').onclick = () => { showSong(false); history.pushState(null, '', '/liedjes') };

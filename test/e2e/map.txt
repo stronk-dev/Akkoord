@@ -148,8 +148,7 @@ web/src/app/adminlists.ts       machines admin about trust pleinen datarights jo
 web/src/app/admindashboard.ts   machines admin jobs datarights journeys plans
 web/src/app/serversetup.ts      machines admin spotify
 web/src/app/adminworkers.ts     machines machinelink jobs workerjobs catworker admin bestanden backups
-web/src/app/adminruns.ts        machines jobs workerjobs bestanden machinelink admin
-web/src/app/jobsview.ts         machines jobs workerjobs bestanden machinelink
+web/src/app/adminruns.ts        machines jobs workerjobs bestanden machinelink
 web/src/app/filespanel.ts       bestanden
 internal/server/recfiles.go     bestanden
 internal/server/recfiles_test.go NONE
@@ -522,8 +521,6 @@ internal/store/bandpage.go      profile
 internal/store/bandquestions.go profile
 internal/server/publicquestion.go profile
 internal/store/muzikant.go      profile samenspelen
-internal/server/cardrec.go      profile thuis
-internal/store/cardrec.go       profile thuis
 
 # ---- social events and open jams ----------------------------------------------
 web/src/app/scene.ts            repertoire jam wbw samenspelen prikbord invaller widescreen
@@ -1102,10 +1099,6 @@ internal/server/start.go         vandaag thuis tiers offline install journeys ca
 internal/server/start_test.go    NONE
 # widgets, weighted tiles and the day ribbon (UX §4af, §4ag)
 internal/server/startwidgets.go  vandaag thuis tiers leren phonebar reach
-# Begin hier: a newcomer's and a founder's rows (U79)
-internal/server/startbegin.go    vandaag thuis leren reach journeys
-internal/server/startbegin_test.go NONE
-internal/store/begin.go          vandaag thuis leren reach
 web/src/app/tiling.ts            vandaag thuis leren reach
 web/src/app/tiling.test.ts       NONE
 web/src/app/today.ts             vandaag thuis offline wbw crew invaller practice trust admin
@@ -1162,31 +1155,4 @@ web/src/song/takeinputs.ts       meetikken aanvullentake
 web/src/song/takeinputs.test.ts  NONE
 web/src/app/takeanalysis.ts      NONE
 test/e2e/meetikken.mjs           SELF
-
-# ---- public channel posts: /p/{slug}/bericht/{pid}, posts in the feed (U47) ----
-internal/server/publicpost.go      kanaal profile publicrelease
-internal/server/publicpost_test.go NONE
-internal/server/publicnotice.go    profile
-internal/db/migrations/0122_public_post_notices.sql publicrelease profile
-
-# ---- the organiser deletes a request; erased, not only unlinked (U39) ----
-internal/store/erase.go            bemiddeling profile
-internal/server/organiserdelete_test.go NONE
-internal/db/migrations/0123_evening_request_delete.sql bemiddeling
-
-# ---- an evening request past its term is purged (U73) ----
-internal/server/eveningpurge_test.go NONE
-internal/db/migrations/0124_evening_request_purge.sql bemiddeling
-
-# ---- own recordings on the Muzikantkaart (U71) ----
-internal/db/migrations/0125_card_recordings.sql profile thuis
-
-# ---- the setlist a member has not seen yet, on Vandaag (U79) ----
-internal/db/migrations/0126_setlist_seen.sql vandaag reach songs
-
-# Band → Overzicht (U45): Klaar voor {dag}?, Dit jaar, the lid's tiles; the readiness is shared with the start page's Straks.
-web/src/app/bandoverzicht.ts     band tiers reach vandaag
-internal/server/bandoverzicht.go band reach vandaag
-internal/store/readiness.go      band reach vandaag
-
 web/src/app/songactions.ts       songs reach bands sources

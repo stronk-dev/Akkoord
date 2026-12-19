@@ -128,31 +128,19 @@ func (s *Store) BandQuestionOf(ctx context.Context, ws, id int64) (BandQuestion,
 	return q, err
 }
 
-// DeleteBandQuestion removes a question of band ws (a lid: "Nu weghalen");
-// its card then says it is gone. The visitor's name, contact, period and
-// question are erased from the database file, not only unlinked (erase).
+// DeleteBandQuestion removes a question of band ws (a lid: "Weghalen"); its card then says it is gone.
 func (s *Store) DeleteBandQuestion(ctx context.Context, ws, id int64) error {
-	return s.erase(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `DELETE FROM band_questions WHERE id = ? AND workspace_id = ?`, id, ws)
-		if err != nil {
-			return err
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return ErrNotFound
-		}
-		return nil
-	})
+	res, err := s.DB.ExecContext(ctx, `DELETE FROM band_questions WHERE id = ? AND workspace_id = ?`, id, ws)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
-// PurgeBandQuestions erases questions older than BandQuestionKeep.
+// PurgeBandQuestions deletes questions older than BandQuestionKeep.
 func (s *Store) PurgeBandQuestions(ctx context.Context) {
-	var n int
-	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM band_questions WHERE created_at <= ?`, nowMS()-BandQuestionKeep).Scan(&n)
-	if n == 0 {
-		return
-	}
-	s.erase(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `DELETE FROM band_questions WHERE created_at <= ?`, nowMS()-BandQuestionKeep)
-		return err
-	})
+	s.DB.ExecContext(ctx, `DELETE FROM band_questions WHERE created_at <= ?`, nowMS()-BandQuestionKeep)
 }

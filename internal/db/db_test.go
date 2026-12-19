@@ -608,7 +608,7 @@ func TestBandTransitionsWidenChecks(t *testing.T) {
 }
 
 // Revisions from before grips were kept: kind "text", no label, grips NULL
-// (unknown), so restoring them keeps the current grips (docs/UX.md §4b3 (edit model)).
+// (unknown), so restoring them keeps the current grips (docs/EDITING.md).
 func TestRevisionKindsMigration(t *testing.T) {
 	ctx := context.Background()
 	ms, err := migrations()

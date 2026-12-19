@@ -10,7 +10,6 @@ import { listenShots, MAKE_WAV } from './listenshots.mjs';
 // Another band (signed in) sees the band page with the pinned take. The Muzikantkaart: off by default,
 // opted in under Ik → Muzikantkaart, visible to another band's member under Bands zoeken, gone when off;
 // initials until "Foto tonen" is ticked, then the member picture through the card's own route.
-// A public post (U47) shows under Berichten, on its own page without script and in the feed, never with replies.
 // usage: node test/e2e/profile.mjs <baseURL> <invite (new band)> <invite2 (same band, direct)> <invite3 (another band)>
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1, INV2, INV3] = process.argv.slice(2);
@@ -187,27 +186,6 @@ try {
   const ics = await V.ev(`return await (await fetch('${url}/agenda.ics')).text()`);
   check(/BEGIN:VEVENT/.test(ics) && /Café De Kroeg/.test(ics) && !/Geheime/.test(ics), 'the public .ics has the gig, not its note');
 
-  // ----- a public post (U47): on the page under Berichten, its own page, the feed; never replies or song text -----
-  await A.send('Page.bringToFront');
-  const lyr = await A.ev(req('POST', '/api/band/posts', { body: 'Meezingen: ' + LYRIC, audience: 'public' }));
-  check(lyr.status === 400 && lyr.j?.lyrics, 'a public post with a line of a song is refused', lyr);
-  const pp = await A.ev(req('POST', '/api/band/posts', { body: 'Zaterdag spelen we in Café De Kroeg.\nKom langs!', audience: 'public', replies: 'on' }));
-  check(pp.status === 201 && pp.j?.public === `${url}/bericht/${pp.j.id}`, 'the post has its public page', pp);
-  await B.send('Page.bringToFront');
-  check((await B.ev(req('POST', `/api/convs/${pp.j.id}/messages`, { text: 'Ik neem de buren mee' }))).status === 201, 'a reply in the app');
-  await visit(V, url);
-  check(await V.ev(`const b=document.getElementById('berichten');return !!b&&/Café De Kroeg/.test(b.textContent)&&!!b.querySelector('a[href="${url}/bericht/${pp.j.id}"]')&&!!document.querySelector('link[type="application/rss+xml"]')`), 'Berichten on the public page, with a link and the feed');
-  await V.ev(`document.querySelector('#berichten a[href$="/bericht/${pp.j.id}"]').click()`);
-  await V.until(`return location.pathname.endsWith('/bericht/${pp.j.id}')&&document.readyState==='complete'`, 8000);
-  check(await V.ev(`return /Kom langs!/.test(document.getElementById('body')?.textContent||'')&&!document.querySelector('script')&&!/buren/.test(document.body.textContent)&&document.getElementById('author').textContent==='Profielband'&&document.getElementById('melden').getAttribute('href')==='/melden?u=${url}/bericht/${pp.j.id}'`), 'the post page: the text, the band, Melden; no script, no reply');
-  for (const w of [1440, 390]) {
-    await V.size(w, w === 390 ? 844 : 1000);
-    check(await V.ev(`return document.documentElement.scrollWidth<=innerWidth`), 'the public post fits at ' + w);
-    if (SHOTS) { await sleep(120); await V.shot(`${SHOTS}/public-post-${w}.png`) }
-  }
-  const feed = await V.ev(`return await (await fetch('${url}/feed.rss')).text()`);
-  check(/<guid[^>]*>post-/.test(feed) && /Zaterdag spelen we in Café De Kroeg\.<\/title>/.test(feed) && !/buren/.test(feed) && !feed.includes(LYRIC), 'the feed has the post, not its reply', feed.slice(0, 600));
-
   // ----- another band, signed in: the band page with the pinned take -----
   await A.ev(req('PUT', '/api/directory/profile', { listed: true, city: 'Utrecht', style: 'folk', about: '' }));
   const X = await newPage(BASE);
@@ -293,7 +271,6 @@ try {
   check(await A.until(`return !document.getElementById('bpUrl')`), 'the public page is off');
   await visit(V, url);
   check(await V.ev(`return (await fetch(location.href)).status`) === 404 && /bestaat niet/.test(await V.ev(`return document.body.textContent`)), 'signed out, /p/{slug} is now 404');
-  check(await V.ev(`return (await fetch('${url}/bericht/${pp.j.id}')).status`) === 404, 'and so is the public post');
 
   // ----- from the take itself: its menu in Opnames -----
   await A.go(`/opnames/${take.id}`);
@@ -376,34 +353,9 @@ try {
   if (SHOTS) for (const w of [390, 1440]) { await X.size(w, w === 390 ? 844 : 1000); await sleep(150); await X.shot(`${SHOTS}/muzikanten-${w}.png`) }
   await X.size(1280, 900);
   check(await A.until(`document.getElementById('mkForm').dispatchEvent(new Event('change'));return !!document.querySelector('#mkPreview img.mkav')`), 'the preview shows the picture once Foto tonen and the band are ticked');
-  // Own recordings on the card (U71): Ik → Muzikantkaart → Opname toevoegen; private until chosen as Zo klinkt het.
-  const annaCard = await A.ev(`return (await (await fetch('/api/me/muzikantkaart')).json()).card.id`);
-  check(await A.until(`return document.getElementById('mkOwnAdd')&&/Alleen jij hoort hem/.test(document.getElementById('mkOwn').textContent)`), 'Eigen opnames: an upload button, private until chosen');
-  await A.ev(`${MAKE_WAV}
-    const dt=new DataTransfer();dt.items.add(new File([b],'Oefenen thuis.wav',{type:'audio/wav'}));
-    const i=document.getElementById('mkOwnFile');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
-  const own = await A.until(`const d=await (await fetch('/api/me/opnames')).json();const r=d.recordings[0];return r&&r.state==='ready'&&!r.working&&r.shareable&&r.id`, 30000);
-  check(own, 'the recording is uploaded and ready to share');
-  check(await A.until(`return /Oefenen thuis/.test(document.getElementById('mkOwnList')?.textContent)&&!!document.querySelector('#mkSample option[value="o:${own}"]')&&!!document.querySelector('#mkOwnList audio')`, 8000), 'it is listed with a player and offered for Zo klinkt het');
-  check(await X.ev(`return (await fetch('/api/muzikanten/${annaCard}/opname')).status`) === 404, 'private: another band cannot play it before it is chosen');
-  if (SHOTS) for (const w of [390, 1440]) { await A.size(w, w === 390 ? 844 : 1000); await sleep(150); await A.ev(`document.getElementById('mkOwn').scrollIntoView({block:'start'})`); await sleep(100); await A.shot(`${SHOTS}/muzikantkaart-own-${w}.png`) }
-  await A.size(1280, 900);
-  await A.ev(`const s=document.getElementById('mkSample');s.value='o:${own}';s.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#mkForm .pri').click()`);
-  check(await A.until(`const d=await (await fetch('/api/me/muzikantkaart')).json();return d.card.sample_rec===${own}&&d.card.sample===0`), 'chosen as Zo klinkt het');
-  await X.go('/scene/muzikanten/' + annaCard);
-  check(await X.until(`const s=document.getElementById('mpSample');return s&&/Oefenen thuis/.test(s.textContent)&&/eigen opname/.test(s.textContent)&&s.querySelector('audio')?.getAttribute('src').endsWith('/muzikanten/${annaCard}/opname')&&!s.querySelector('a')`), 'her page plays her own recording as Zo klinkt het');
-  check(await X.ev(`return (await fetch('/api/muzikanten/${annaCard}/opname')).status`) === 200, 'another band hears it once chosen');
-  if (SHOTS) for (const w of [390, 1440]) { await X.size(w, w === 390 ? 844 : 1000); await sleep(150); await X.shot(`${SHOTS}/muzikant-own-sample-${w}.png`) }
-  await X.size(1280, 900);
   await A.ev(`document.getElementById('mkOn').checked=false;document.querySelector('#mkForm .pri').click()`);
   await A.until(`return /staat uit/.test(document.getElementById('toast')?.textContent)`);
   await X.go('/scene/muzikanten');
   check(await X.until(`return /Nog niemand/.test(document.getElementById('mkList')?.textContent)`), 'switched off: gone again');
-  check(await X.ev(`return (await fetch('/api/muzikanten/${annaCard}/opname')).status`) === 404, 'switched off: the own recording is not played either');
-  // Kaart verwijderen: the card and every own recording go.
-  await A.go('/ik/muzikantkaart');
-  await A.until(`return !!document.getElementById('mkDelete')`);
-  await A.ev(`window.confirm=()=>true;document.getElementById('mkDelete').click()`);
-  check(await A.until(`const d=await (await fetch('/api/me/muzikantkaart')).json();return !d.card.id&&d.own.recordings.length===0&&!document.getElementById('mkOwnList')`), 'Kaart verwijderen removes the card and the own recordings');
   finish();
 } catch (e) { finish(e) }
