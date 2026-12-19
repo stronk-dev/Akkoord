@@ -41,6 +41,12 @@ export interface Staff {
   head: number;
   /** Bar columns shared by every string: where a long staff may wrap. */
   cuts: number[];
+  /**
+   * Columns where every string has only a dash (and no chord above runs
+   * through): where a staff without enough bars may wrap so it keeps a
+   * readable size. A piece ends before the column; the next starts at it.
+   */
+  soft: number[];
 }
 
 const FILL = /[-—–= ]/;
@@ -175,7 +181,13 @@ export function parseStaff(lines: string[], kinds: number[] = lines.map(() => 1)
   const cuts = [...sets[0]].filter(c => c > head && sets.every(s => s.has(c))).sort((a, b) => a - b);
   // The closing bar is no place to wrap.
   const last = Math.max(...strings.map(r => r.end));
-  return { rows, width, head, cuts: cuts.filter(c => c < last - 1) };
+  // Rest columns: every string a dash, a palm-mute line blank or dashed there.
+  // Never within the last bar's reach of the end, so a repeat count stays with the last piece.
+  const soft: number[] = [];
+  const lo = Math.max(...strings.map(r => r.start)) + 2;
+  for (let c = lo; c < last - 4; c++)
+    if (rows.every(r => r.annot ? /^[-. ]?$/.test(r.text[c] ?? '') : /[-\u2014\u2013=]/.test(r.text[c] ?? ' ') && c < r.end)) soft.push(c);
+  return { rows, width, head, cuts: cuts.filter(c => c < last - 1), soft };
 }
 
 export interface StaffGroup {
@@ -205,25 +217,50 @@ export function staffGroups(lines: Line[]): StaffGroup[] {
     for (const [si, end] of ends.entries()) {
       const a = si ? ends[si - 1] : 0, b = si === ends.length - 1 ? texts.length : end;
       const chord = !si && i > 0 && lines[i - 1].kind === 'chords' ? i - 1 : undefined;
-      out.push({ from: chord ?? i + a, to: i + b, ...(chord !== undefined ? { chord } : {}), staff: parseStaff(texts.slice(a, b), kinds.slice(a, b)) });
+      const staff = parseStaff(texts.slice(a, b), kinds.slice(a, b));
+      // A chord name above is never cut in two.
+      if (staff && chord !== undefined) {
+        const over = (lines[chord] as { chords: string }).chords;
+        staff.soft = staff.soft.filter(c => !(/\S/.test(over[c - 1] ?? ' ') && /\S/.test(over[c] ?? ' ')));
+      }
+      out.push({ from: chord ?? i + a, to: i + b, ...(chord !== undefined ? { chord } : {}), staff });
     }
     i = j;
   }
   return out;
 }
 
-/** Where a long staff wraps: [start, end) column slices that fit cap columns with the names repeated. */
-export function staffSlices(s: Pick<Staff, 'width' | 'cuts' | 'head'>, cap: number): { start: number; end: number; width: number }[] {
+/** The least size a staff piece may shrink to before it wraps at a rest column: frets at 85% of the page's text. */
+export const STAFF_READABLE = 0.85;
+
+/**
+ * Where a long staff wraps: [start, end) column slices that fit cap columns
+ * with the names repeated. At bar lines, as before; only when that would
+ * leave a piece shrunk below STAFF_READABLE does it wrap at a rest column
+ * (soft) instead. Without one it shrinks, as before.
+ */
+export function staffSlices(s: Pick<Staff, 'width' | 'cuts' | 'head'> & { soft?: number[] }, cap: number): { start: number; end: number; width: number }[] {
   const out: { start: number; end: number; width: number }[] = [];
   let start = 0;
   for (;;) {
-    const lead = start ? s.head : 0;
-    if (s.width - start + lead <= cap) { out.push({ start, end: s.width, width: s.width - start + lead }); break }
-    const ok = s.cuts.filter(c => c > start && c + 1 - start + lead <= cap);
+    const lead = start ? s.head : 0, w = (end: number) => end - start + lead;
+    if (w(s.width) <= cap) { out.push({ start, end: s.width, width: w(s.width) }); break }
+    // A bar piece ends after its bar and the next repeats it.
+    const ok = s.cuts.filter(c => c > start && w(c + 1) <= cap);
     const c = ok.length ? ok[ok.length - 1] : s.cuts.find(c => c > start);
-    if (c === undefined) { out.push({ start, end: s.width, width: s.width - start + lead }); break }
-    out.push({ start, end: c + 1, width: c + 1 - start + lead });
-    start = c;
+    let piece = c === undefined ? { end: s.width, next: -1 } : { end: c + 1, next: c };
+    if (w(piece.end) * STAFF_READABLE > cap) {
+      // Too small to read: a rest piece ends before its column, the widest that fits, else the narrowest that still reads.
+      const rest = (s.soft ?? []).filter(r => r > start + 2);
+      const fits = rest.filter(r => w(r) <= cap), reads = rest.filter(r => w(r) * STAFF_READABLE <= cap);
+      // Leave a dash after the last note of a piece when that costs at most a few columns.
+      const calm = fits.filter(r => rest.includes(r - 1) && r >= fits[fits.length - 1] - 4);
+      const r = calm.length ? calm[calm.length - 1] : fits.length ? fits[fits.length - 1] : reads[0];
+      if (r !== undefined) piece = { end: r, next: r };
+    }
+    out.push({ start, end: piece.end, width: w(piece.end) });
+    if (piece.next < 0) break;
+    start = piece.next;
   }
   return out;
 }
@@ -248,10 +285,10 @@ export function staffRowHtml(st: Staff, r: number, start = 0, end = st.width): s
   const lead = start ? st.head : 0, x = (c: number) => c - start + lead;
   const inside = (c: number) => c >= start && c < end;
   let h = '';
-  if (row.name && (start === 0 || lead)) h += `<span class="ak-sn" style="${at(0, Math.max(1, st.head))}">${esc(row.name)}</span>`;
+  if (row.name && (start === 0 || lead)) h += `<span class="ak-sn" style="${at(0, Math.max(1, st.head))}"><span>${esc(row.name)}</span></span>`;
   if (row.annot) {
     for (const m of row.marks) {
-      if (m.k === 'glyph' && inside(m.col)) h += `<span class="ak-sa" style="${at(x(m.col), m.text.length)}">${esc(m.text)}</span>`;
+      if (m.k === 'glyph' && inside(m.col)) h += `<span class="ak-sa" style="${at(x(m.col), m.text.length)}"><span>${esc(m.text)}</span></span>`;
       if (m.k === 'vib') {
         const a = Math.max(m.col, start), b = Math.min(m.col + m.len, end);
         if (b > a) h += `<span class="ak-sm" style="${at(x(a) + 0.2, b - a - 0.4)}"></span>`;
@@ -269,13 +306,17 @@ export function staffRowHtml(st: Staff, r: number, start = 0, end = st.width): s
   holes.sort((a, b) => a[0] - b[0]);
   const barStart = row.marks.find(m => m.k === 'bar' && m.col === row.start);
   const barEnd = row.marks.find(m => m.k === 'bar' && m.col + m.len === row.end);
+  // A piece cut at a rest column (no bar there) opens with a system line and runs on to its end.
+  const barAt = (c: number) => row.marks.some(m => m.k === 'bar' && m.col <= c && c < m.col + m.len);
+  const restStart = start > row.start && !barAt(start), restEnd = end < row.end && !barAt(end - 1);
   let from = Math.max(start, barStart ? row.start + 0.5 : row.start);
-  const to = Math.min(end < row.end ? end - 0.5 : end, barEnd ? row.end - 0.5 : row.end); // a wrapped piece ends at its bar
+  const to = Math.min(end < row.end && !restEnd ? end - 0.5 : end, barEnd ? row.end - 0.5 : row.end); // a wrapped piece ends at its bar
   if (start > row.start) from = Math.max(from, start + 0.5); // a wrapped piece starts at its bar
   const seg = (a: number, b: number) => { if (b - a > 0.05) h += `<span class="ak-sl" style="${at(x(a), b - a)}"></span>` };
   for (const [a, b] of holes) { if (b <= from) continue; if (a >= to) break; seg(from, Math.min(a, to)); from = Math.max(from, b) }
   seg(from, to);
   const vert = first && last ? 'top:25%;height:50%' : first ? 'top:50%;height:50%' : last ? 'top:0;height:50%' : 'top:0;height:100%';
+  if (restStart) h += `<span class="ak-sb" style="left:${n2(x(start) + 0.5)}ch;${vert}"></span>`;
   for (const m of row.marks) {
     if (m.k === 'bar') {
       for (let c = m.col; c < m.col + m.len; c++) {
@@ -313,19 +354,32 @@ export function staffRowHtml(st: Staff, r: number, start = 0, end = st.width): s
       }
     }
   }
-  if (row.tail && row.tail.col >= start && row.tail.col < end + 4)
-    h += `<span class="ak-st2" style="${at(x(row.tail.col), row.tail.text.length)}">${esc(row.tail.text)}</span>`;
+  if (row.tail && row.tail.col >= start && end >= st.width) // with the last piece
+    h += `<span class="ak-st2" style="${at(x(row.tail.col), row.tail.text.length)}"><span>${esc(row.tail.text)}</span></span>`;
   return `<span class="ak-sr">${esc(row.text)}</span><span class="ak-sd" aria-hidden="true">${h}</span>`;
 }
 
-/** Styles for drawn staves; shared by the sheet, the stage and print (paper colours: pages are white in every theme). */
+/**
+ * The least stroke width for a page drawn at scale s on screen: whole CSS pixels
+ * (browsers round a border down to them) that stay at least one screen pixel, so
+ * a staff line never fades out.
+ */
+export const strokeFloor = (s: number) => `${Math.max(1, Math.ceil(1 / Math.max(s, 0.05) - 1e-3))}px`;
+
+/**
+ * Styles for drawn staves; shared by the sheet, the stage and print (paper colours: pages are white in every theme).
+ * The lines (strings, bars, palm mute) scale with --ak-sw: a staff shrunk to fit a narrow column sets it so they keep the
+ * weight of the page's text; signs drawn as SVG stay in proportion with the frets beside them.
+ * --ak-px is the least stroke: a page drawn smaller on screen (a CSS scale) sets it (strokeFloor) so a line stays a whole pixel.
+ * Positions are in ch of the row: smaller text (names, a repeat count, palm mute) sits in an inner span so it keeps its column.
+ */
 export const STAFF_CSS = `
 .ak-st{position:relative}
 .ak-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:pre}
 .ak-sd>*{position:absolute;top:0;height:100%;display:block;text-align:center}
-.ak-sn{color:#6b645c;text-align:left!important;font-size:.85em}
-.ak-sl{top:50%!important;height:0!important;border-top:.075em solid #8f877d}
-.ak-sb{width:0!important;border-left:.09em solid #141210}.ak-sbh{border-left-width:.22em}
+.ak-sn{color:#6b645c;text-align:left!important}.ak-sn>span{font-size:.85em}
+.ak-sl{top:50%!important;height:0!important;border-top:max(var(--ak-px,0px),calc(var(--ak-sw,1) * .075em)) solid #8f877d}
+.ak-sb{width:0!important;border-left:max(var(--ak-px,0px),calc(var(--ak-sw,1) * .09em)) solid #141210}.ak-sbh{border-left-width:max(var(--ak-px,0px),calc(var(--ak-sw,1) * .22em))}
 .ak-sf{color:#141210;font-weight:600}
 .ak-sk>span{position:relative;top:-.05em;font-size:.6em;font-style:italic;color:#6b645c}
 .ak-sg2{color:#6b645c}
@@ -333,7 +387,7 @@ export const STAFF_CSS = `
 .ak-sv{overflow:visible;fill:none;stroke:#141210;stroke-width:.075em;stroke-linecap:round;stroke-linejoin:round}
 .ak-sv path{vector-effect:non-scaling-stroke}
 .ak-sx{top:0;height:100%}.ak-sx path{stroke-width:.1em}
-.ak-st2{font-size:.8em;font-style:italic;color:#6b645c;text-align:left!important}
-.ak-sa{font-size:.7em;font-style:italic;color:#6b645c;text-align:left!important}
-.ak-sm{top:55%!important;height:0!important;border-top:.07em dashed #8f877d}
+.ak-st2{font-style:italic;color:#6b645c;text-align:left!important;white-space:pre}.ak-st2>span{font-size:.8em}
+.ak-sa{font-style:italic;color:#6b645c;text-align:left!important;white-space:pre}.ak-sa>span{font-size:.7em}
+.ak-sm{top:55%!important;height:0!important;border-top:max(var(--ak-px,0px),calc(var(--ak-sw,1) * .07em)) dashed #8f877d}
 `;

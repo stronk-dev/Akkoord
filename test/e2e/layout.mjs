@@ -1,5 +1,6 @@
 // T08. Original charts only. Check both the rendered preview and the actual
 // print tree, including off-screen pages that a screenshot would miss.
+import { readFileSync } from 'node:fs';
 import { page, check, finish, sleep } from './cdp.mjs';
 const [base, invite] = process.argv.slice(2);
 const sizes = [[1440,900], [1024,768], [390,844]];
@@ -166,6 +167,71 @@ try {
     await shot('staff-stage-'+w+'-'+t);
     await p.click('#stageX');
     await p.until("return document.getElementById('stage').hidden");
+  }
+  // P48. A staff with bars only at its ends cannot wrap, so a narrow column
+  // shrinks it to fit. Its strings and bars keep the stroke weight of the
+  // page's text instead of thinning out to faint lines, in the sheet, the
+  // paper preview, the stage and print, at 390 and 1440.
+  {
+    const fade = { title:'Lege kamer' };
+    fade.id = await post('/api/songs',{body:readFileSync(new URL('../../testdata/staff/fade.txt', import.meta.url),'utf8')});
+    await open(fade);
+    // Per drawn string row: its stroke widths on screen (a scaled preview
+    // included) and, for a row shrunk below the page's text, the stroke factor.
+    const strokes = sel => p.ev(`const rows=[...document.querySelectorAll('${sel} .ak-st:not(.ak-pm)')].filter(r=>r.closest('.ak-page:not([hidden])')||r.closest('#print'));
+      if(!rows.length) return null;
+      const px=(el,prop)=>parseFloat(getComputedStyle(el)[prop]);
+      const one=r=>{const page=r.closest('.ak-page'), pf=px(page,'fontSize'), rf=px(r,'fontSize'), sl=r.querySelector('.ak-sl'), sb=r.querySelector('.ak-sb');
+        const zoom=page.offsetWidth?page.getBoundingClientRect().width/page.offsetWidth:1, sw=parseFloat(getComputedStyle(r).getPropertyValue('--ak-sw'))||1;
+        return {page:+pf.toFixed(2), row:+rf.toFixed(2), zoom:+zoom.toFixed(3), sw, string:sl?+(px(sl,'borderTopWidth')*zoom).toFixed(2):0, bar:sb?+(px(sb,'borderLeftWidth')*zoom).toFixed(2):0}};
+      const all=rows.map(one);
+      return {rows:rows.length, strings:rows.every(r=>r.querySelector('.ak-sl')), worst:all.reduce((a,b)=>Math.min(b.string,b.bar)<Math.min(a.string,a.bar)?b:a),
+        weight:all.every(x=>Math.abs(x.row*x.sw/x.page-1)<0.02), frets:+Math.min(...all.map(x=>x.row/x.page)).toFixed(3),
+        pieces:rows.filter(r=>!r.dataset.r).length/6+1, tails:document.querySelectorAll('${sel} .ak-page:not([hidden]) .ak-st2').length}`);
+    // At least one screen pixel, and a shrunk row draws its strokes at the page's text weight.
+    // Frets at 85% of the page's text or more: a staff that would shrink further wraps at a rest.
+    const sturdy = (m, label) => {
+      check(m && m.strings && m.rows>=6 && m.worst.string>=0.95 && m.worst.bar>=0.95 && m.weight,
+        'a shrunk or scaled staff keeps whole-pixel strings and bars in '+label, m);
+      check(m && m.frets>=0.85 && m.rows===6*m.pieces, 'the staff stays readable, wrapped into whole pieces of six strings, in '+label, m);
+    };
+    for (const [w,h] of [[390,844],[1440,900]]) {
+      await resize(w,h);
+      await p.until(`return !!document.querySelector('#pages .ak-st')`);
+      const sheet = await strokes('#pages');
+      sturdy(sheet, 'the sheet at '+w);
+      if (w===390) check(sheet?.pieces>=2 && sheet.tails===1, 'on a phone the staff wraps at a rest instead of shrinking, the count with the last piece', sheet);
+      // The repeat count reads after the closing bar, clear of the notes.
+      const tail = await p.ev(`const t=document.querySelector('#pages .ak-st2');
+        if(!t) return null;
+        const row=t.closest('.ak-st'), r=t.getBoundingClientRect(), x=v=>Math.round(v);
+        const bar=Math.max(...[...row.querySelectorAll('.ak-sb')].map(b=>b.getBoundingClientRect().right));
+        const note=Math.max(...[...row.querySelectorAll('.ak-sf')].map(b=>b.getBoundingClientRect().right));
+        return {text:t.textContent, left:x(r.left), bar:x(bar), note:x(note)}`);
+      check(tail?.text==='×4' && tail.left>=tail.bar-1 && tail.left>tail.note, 'the repeat count sits after the closing bar at '+w, tail);
+      await shot('fade-sheet-'+w);
+      await p.click('#pOptions');
+      await p.click('.pctl [data-sv=paper]');
+      await p.until("return !document.querySelector('#pages.screen') && !!document.querySelector('#pages .ak-st')");
+      await sleep(200);
+      sturdy(await strokes('#pages'), 'the paper preview at '+w);
+      await shot('fade-paper-'+w);
+      await p.click('.pctl [data-sv=screen]');
+      await p.click('#pOptions');
+      await p.until("return !!document.querySelector('#pages.screen .ak-st')");
+      await p.click('#sStage');
+      await p.until("return !!document.querySelector('#stage:not([hidden]) .ak-st')");
+      await sleep(300);
+      const stage = await strokes('#stage');
+      sturdy(stage, 'the stage at '+w);
+      if (w===390) check(stage?.pieces>=2, 'Podium wraps the staff on a phone too', stage);
+      await shot('fade-stage-'+w);
+      await p.click('#stageX');
+      await p.until("return document.getElementById('stage').hidden");
+    }
+    await p.ev("window.print=()=>{};document.getElementById('sPrint').click()");
+    await p.until("return !!document.querySelector('#print .ak-st')");
+    sturdy(await strokes('#print'), 'print');
   }
   await p.ev(`delete document.documentElement.dataset.theme`);
   await resize(...sizes[0]);

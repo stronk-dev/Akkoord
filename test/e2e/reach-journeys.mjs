@@ -169,6 +169,8 @@ export const JOURNEYS = c => {
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#pEdit' }),
     J('lid-tab-new', 'lid', 'monthly', 'desk', 'Write a new tab staff in a grid (P32)', { home: 'Song → Bewerken → Tab', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#edTab')], goal: { t: 'Tab invoegen', in: 'dialog', sel: 'h2' } }),
+    J('lid-tab-read', 'lid', 'weekly', 'phone', 'Read a typed tab staff with clear strings on the sheet, the stage and the paper preview (P48)', { home: 'Song (the sheet), Song → Podium',
+      none: 'needs a song with a staff that has bars only at its ends; covered by layout.mjs: 0 taps from the song at 390 and 1440 (the sheet), 1 tap for the stage' }),
     J('lid-aanvullen', 'lid', 'monthly', 'desk', 'Fill in missing bar lines and take the proposal (Aanvullen J3, P38)', { home: 'Song → Bewerken → Aanvullen (editor toolbar)', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#edFill')], goal: { t: 'Alles overnemen', sel: '#tryApply' },
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), tap('#edFill')] } }),

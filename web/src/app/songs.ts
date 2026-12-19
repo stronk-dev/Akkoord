@@ -9,6 +9,7 @@ import { stageFit, paperFit, type StageFrame } from '../song/stage.ts';
 import { paper, headRows, PRINT, hasKant, KANT_SIDE, KANT_DOT, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
 import { showChord } from '../song/display.ts';
 import { renderPages, headInfo, notesSection, PAGE_CSS } from '../song/render.ts';
+import { strokeFloor } from '../song/staff.ts';
 import { transposeSource, NEW_SONG } from '../song/edit.ts';
 import { FILL } from '../song/anchor.ts';
 import { chordStrip, renamedPicks, resolve, pick, transposeSheet, sectionChords, type Grip, type StripItem } from '../song/resolve.ts';
@@ -399,6 +400,7 @@ function renderScreen(v: View) {
     w.hidden = !scroll && i !== prevPage;
     w.style.cssText = `width:${Math.floor(width * s)}px;height:${Math.floor(frame.height * s)}px`;
     p.style.transform = `scale(${s})`;
+    p.style.setProperty('--ak-px', strokeFloor(s));
     w.append(p);
     return w;
   }));
@@ -450,6 +452,7 @@ function render() {
     w.hidden = fit === 'page' && i !== prevPage;
     w.style.cssText = `width:${Math.floor(pageW * s)}px;height:${Math.floor(pageH * s)}px`;
     (p as HTMLElement).style.transform = `scale(${s})`;
+    (p as HTMLElement).style.setProperty('--ak-px', strokeFloor(s));
     w.append(p);
     return w;
   }));

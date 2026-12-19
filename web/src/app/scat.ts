@@ -4,6 +4,7 @@
 import { parseSong, arranged } from '../song/parse.ts';
 import { fit, paper, headRows, PRINT } from '../song/layout.ts';
 import { renderPages } from '../song/render.ts';
+import { strokeFloor } from '../song/staff.ts';
 import { chordStrip, type Grip } from '../song/resolve.ts';
 import { sheetStrip } from '../song/strip.ts';
 import { showChord } from '../song/display.ts';
@@ -65,6 +66,7 @@ export function showScat(s: Scat, close: () => void) {
       w.className = 'pw';
       w.style.cssText = `width:${pageW * k}px;height:${pageH * k}px`;
       (p as HTMLElement).style.transform = `scale(${k})`;
+      (p as HTMLElement).style.setProperty('--ak-px', strokeFloor(k));
       w.append(p);
       return w;
     }));
