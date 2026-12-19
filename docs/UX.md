@@ -53,7 +53,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `lid-history`, `lid-transpose`, `lid-versiering`. Oefenen: `lid-practise`, `lid-playalong`,
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
-`inv-reference`, `inv-tick`. Klaar: `lid-songstatus`, `lid-song-facts`.
+`inv-reference`, `inv-tick`, `inv-take-flat`. Klaar: `lid-songstatus`, `lid-song-facts`.
 Spelen: `lid-agenda-next`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`,
 `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `inv-chart`, `leider-lesbrief`, `les-songs`, `les-chords`,
@@ -609,7 +609,8 @@ missing private take to an external player.
 
 **Scope.** The text sets the song key. All pitch changes display tones (+½, +1, +1½). Stored steps remain semitones. Fine tuning uses cents. Set steps apply to that performance.
 Capo affects shapes. A personal sheet change does not edit band text or tune
-the recording. Use Toonhoogte for supported audio. Provider links retain
+the recording. One rule decides the key and the audio shift for every player
+([One way to play along](#4ak-one-way-to-play-along-pitch-cents-and-parts-u98-19-dec-2026)). Use Toonhoogte for supported audio. Provider links retain
 their own pitch. Never infer a recorded key from sheet metadata. Bezetting
 and Partijen refer to assignments and audio respectively. Uitlijnen places
 chords on text. Timing follows a particular recording or link. Meezingen
@@ -5793,6 +5794,113 @@ audit, same fixture).
 | Afdrukken, Met andere band delen, Lesbrief | Meer → the action: 2 taps | ⋯ → the action: 2 taps | unchanged |
 | Verwijderen | Meer → Verwijderen → Echt verwijderen?: 3 taps, in the first Meer row | ⋯ → Verwijderen → Verwijderen in a dialog: 3 taps, last in the sheet | unchanged |
 | Gespeeld after the gig | 1 tap from the appointment, else Meer → Gespeeld | same | unchanged |
+
+## 4ak. One way to play along: pitch, cents and parts (U98, 19 Dec 2026)
+
+**The problem.** A song sounds different depending on where it was opened.
+Transposing and correcting cents worked only in normal playback, the
+correction stopped at 100 cents, and the pitch, cents and Partijen did not
+come along into a setlist run or Podium. Akkoord has two playback engines
+(the recording player and Meespelen) and each screen kept its own personal
+key, speed and part choice. On stage the sheet showed gig + personal + stage
+while the audio played gig + stage: what you read was not what you heard.
+
+**Screens that already answer "in which key and mix does this play?"** No
+new place is added; these are the ones to improve:
+- the pitch chip and its dialog *Toonhoogte* (`pitch.ts`), on the take page,
+  in Nu speelt and, folded, in the stage bar;
+- Bekijken's −½ / +½ on the song page (my sheet key, `song_views.semis`);
+- the setlist row's key (the gig key, per entry) and Podium's ±½ (stage);
+- the Partijen chips and the speed picker of the take page and Meespelen.
+
+### The four layers, one rule
+
+| Layer | What | Who sets it | Kept |
+|---|---|---|---|
+| Recording | How this audio sounds against the sheet's base key at A = 440, in cents (−1200..1200) | uploader and helpers for the band; any member *Alleen voor mij* | server `recording_tuning` (revisioned); the member's own value on the device |
+| Moment | The setlist entry's gig key, plus the temporary stage ± | the band (setlist), the reader (stage) | setlist; stage ± in memory |
+| Member | My key for this song, my Partijen mix, my practice speed | the member | `song_views.semis`; mix and speed on the device |
+| Device | The A reference of this device | the member | the device |
+
+**Target key = moment if there is one, else member; the stage ± adds to
+it. Pitch played = correction + 100 × target key + A reference.** Capo only
+changes the shapes. A shift beyond ±7 semitones from stacked layers plays an
+octave closer (the same key, fewer artefacts) unless the member asked for
+that exact shift. YouTube and Spotify play outside Akkoord's audio: the
+result says plainly that they cannot be shifted or split and offers the key
+that is really heard. `web/src/music/playsettings.ts` (`resolvePlay`) is
+the rule; its golden file pins the four journeys below.
+
+**Provisional decisions (U98 D1–D4; the band leader may still change
+them).** D1: ±12 halve tonen plus a fine control of ±50 cent, stored as one
+total. D2: the band's correction is saved by the uploader and helpers, as
+before; every other member gets *Alleen voor mij*. D3: on Podium and in a
+setlist run the gig key replaces my own key for the sheet and the audio. D4:
+my own key (Bekijken) also moves the audio on the song page (wired in U98c).
+
+### J1 · Practising at home (Bram, lid, 2.2)
+
+*Moment:* Tuesday evening at home, bass on his lap, phone on the stand;
+both hands are busy once it plays. He sings "Zoutwater" a whole tone lower
+than the band and wants the take, the sheet and his own practice mix to
+agree.
+- *Now:* Liedjes → song (1) → Meespelen (2); on a YouTube source there is no
+  pitch control at all; switching to the band take and finding the chip
+  behind *Meer* is 5–7 taps, and the sheet stays in G.
+- *With the rule (U98c–d):* Liedjes → song (1) → Meespelen (2); the chip
+  reads **F (−1 jij) · Zonder gitaar, toetsen en de rest** from his saved
+  key and mix, so playing again is 2 taps at 390 and at 1440. On YouTube the
+  chip reads **F (−1 jij) · YouTube in G** with the plain note that YouTube
+  cannot be shifted.
+
+### J2 · The band runs the setlist in the studio (Noor, founder, 2.1)
+
+*Moment:* rehearsal room, everyone holding an instrument, one tablet on the
+keyboard running the set. Song 3 is a semitone down for this gig; the take
+of song 5 is 30 cents flat.
+- *Now:* Luisteren plays the takes in the gig key but the sheet does not
+  follow; Podium follows the sheet but stops the audio at every song, and
+  its stage bar shows the pitch chip only when the dock is folded.
+- *With the rule (U98c, U98f):* Setlijst → set (1) → Podium (2) → play (3);
+  each song comes with its own result, e.g. **Eb (−½ optreden) · +30 ct ·
+  Zonder drums**; the next song is one swipe and one play. 1440: the same
+  taps, the chip opens a popover.
+
+### J3 · A gig on Podium (Anna, multi-band musician, 2.7)
+
+*Moment:* on stage, low light, one hand free between songs. Mostly live,
+one song on a backing track.
+- *With the rule:* Setlijst → set (1) → Podium (2). The chip shows only what
+  differs from the sheet (**A (−1 optreden)**), nothing for songs in the
+  written key, so the stage stays quiet. Podium's ±½ writes the stage layer;
+  sheet, chip and backing track move together.
+
+### J4 · An older take that is 30 cents flat (Vera, invaller, 2.3) · built in U98b
+
+*Moment:* at home before her second gig with the band, sticks in hand,
+playing along to a rehearsal take from two years ago that sounds a little
+flat against her own band's recordings. She may not change the band's
+recording.
+- *Before:* only the uploader saw a cent control (±100); Vera had none.
+- *Now (U98b):* the take page (from Opnames or *Nieuw om te horen*) → play
+  (1) → the pitch chip (2) → *Stemming van de opname*: the fine slider ±50
+  cent with −/+ buttons of 1 cent, or a semitone more or less (3) → **Alleen
+  voor mij** (4). She hears each change at once. The chip then reads
+  **+30 ct (alleen jij)**; the value stays on her device for that take,
+  *Mijn correctie wissen* returns to the band's. The uploader or a helper
+  gets **Opslaan voor de band** in the same place. A take a semitone and 30
+  cents low is entered as +½ and +30 and kept as +130. 4 taps at 390 and at
+  1440 (monthly budget ≤ 4); measured by `inv-take-flat` (covered by
+  `pitch.mjs`).
+
+### Build steps
+
+U98a the rule (`playsettings.ts`, no UI) · U98b the range −1200..1200, the
+semitone + fine control and *Alleen voor mij* in the existing dialog · U98c
+one owner of the play state for both engines, gig removed from `pitch.ts`,
+my key from `song_views.semis` · U98d one *Toon en mix* sheet from a chip on
+every player · U98e one mix and one speed per member and song · U98f the
+Podium run-through.
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 

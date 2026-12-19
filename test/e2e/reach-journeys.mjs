@@ -419,6 +419,9 @@ export const JOURNEYS = c => {
       steps: [nav('oefenen')], goal: { t: 'Referentie', sel: 'a' } }),
     J('inv-tick', 'invaller', 'weekly', 'phone', 'Tick a song as learned', { home: 'Oefenen → Leren voor … (a tick box per song, U48)', act: true,
       steps: [nav('oefenen')], goal: '[data-learn-tick]' }),
+    // U98b: an older take sounds 30 cents flat against her tuned kit; she may not save it for the band, so it stays on her device.
+    J('inv-take-flat', 'invaller', 'monthly', 'phone', 'Correct an old take that sounds 30 cents flat, just for me (U98b)', { home: 'The take → play → the pitch chip → Stemming van de opname → Alleen voor mij',
+      none: 'needs a take that plays audio; covered by pitch.mjs: from the take page 4 taps at 390 and 1440 (play, the pitch chip, the fine slider, Alleen voor mij)' }),
     J('inv-drill', 'invaller', 'weekly', 'phone', 'Drill the chords of a song I am learning (U70)', { home: 'Vandaag → Leren voor … → Reeks (and Oefenen → Mijn leerlijst)',
       steps: [tap('#tLeren a[href*="oefening=reeks"]')], goal: '.view.active .prmodes' }),
     J('inv-plan', 'invaller', 'monthly', 'phone', 'Propose a rehearsal (U49)', { home: 'Planner → the day → Plannen', act: true,
