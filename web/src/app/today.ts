@@ -71,15 +71,20 @@ const noKey = (id: number) => 'akkoord.rsvp.nee.' + id;
 function straks(next: Commitment[]): Tile {
   const [first, ...rest] = next;
   if (!first) return { id: 'tStraks', title: 'Straks', lines: [] };
-  const sub = (e: Commitment) => `<a class="tsub" href="${esc(commitmentPath(e))}" data-band-link>${esc(dayText(e.day))} · ${esc(commitmentLabel(e))}<small> · ${esc(e.band)}</small></a>`;
+  // Daarna: real rows, a date block, the kind with its time, the band and place.
+  const sub = (e: Commitment) => {
+    const d = new Date(e.day + 'T12:00'), wd = date.formatToParts(d).find(p => p.type === 'weekday')?.value.replace('.', '') ?? '';
+    return `<li><a class="tnrow" href="${esc(commitmentPath(e))}" data-band-link><span class="tnday" aria-hidden="true"><small>${esc(wd.toUpperCase())}</small><b>${d.getDate()}</b></span>
+      <span class="rt"><b>${esc(cap(commitmentLabel(e)) + (e.start ? ' ' + e.start : ''))}</b><small>${esc([dayText(e.day), e.band, e.place].filter(Boolean).join(' · '))}</small></span></a></li>`;
+  };
   const rehearsal = first.slug === band() && !first.source && first.kind === 'repetitie' && full();
   return {
     id: 'tStraks', title: 'Straks', wide: true, accent: true, band: true,
     value: dayText(first.day) + (first.start ? ' · ' + first.start : ''),
     lines: [[commitmentLabel(first), first.place, first.band].filter(Boolean).join(' · ')],
     href: commitmentPath(first),
-    extra: (rest.length ? `<span class="tl">Daarna:</span>${rest.slice(0, 2).map(sub).join('')}` : '') +
-      (rehearsal ? `<a class="btn sm" href="/repetitie/${first.id}">Repetitie voorbereiden</a>` : ''),
+    extra: (rehearsal ? `<a class="btn sm" href="/repetitie/${first.id}">Repetitie voorbereiden</a>` : '') +
+      (rest.length ? `<ul class="tnext" aria-label="Daarna"><li class="tnh" aria-hidden="true">Daarna</li>${rest.slice(0, 2).map(sub).join('')}</ul>` : ''),
     more: { href: '/ik/agenda', label: 'Hele agenda' },
   };
 }
@@ -150,7 +155,11 @@ export function ribbon(days: Day[], bands: { slug: string; name: string }[], now
   for (let i = 0; i < 14; i++) {
     const d = new Date(+base + i * 864e5), iso = isoLocal(d), evs = days.filter(e => e.day === iso), we = d.getDay() === 0 || d.getDay() === 6;
     const short = wd.format(d).replace('.', ''), when = i === 0 ? 'vandaag' : i === 1 ? 'morgen' : short;
-    const items = evs.map(e => `<a class="rev" href="${esc(commitmentPath(e))}" data-band-link style="--c:${colour(e.slug)}" aria-label="${esc([long.format(d), dayLabel(e), e.place, e.band].filter(Boolean).join(' · '))}"><i class="mk mk-${e.mark}" aria-hidden="true"></i><span>${esc(dayLabel(e))}${multi ? `<small>${esc(e.band)}</small>` : ''}</span></a>`).join('');
+    // A shape for the kind (in the band's colour) and the time on one line; the
+    // kind's word only where it fits whole (fitRibbon); everything in words in
+    // the accessible name and the tooltip.
+    const items = evs.map(e => { const full = [long.format(d), dayLabel(e), e.place, e.band].filter(Boolean).join(' · ');
+      return `<a class="rev" href="${esc(commitmentPath(e))}" data-band-link style="--c:${colour(e.slug)}" aria-label="${esc(full)}" title="${esc(full)}"><span class="rl"><i class="mk mk-${e.mark}" aria-hidden="true"></i>${e.start ? `<span class="rt">${esc(e.start)}</span>` : ''}</span><span class="kw" aria-hidden="true">${esc(cap(commitmentLabel(e)))}</span></a>` }).join('');
     cells += `<li class="rd${i === 0 ? ' today' : ''}${we ? ' we' : ''}${i >= 7 ? ' far' : ''}"${evs.length ? '' : ` aria-label="${esc(long.format(d))}: niets"`}><span class="wd"><span class="wl">${esc(when)}</span><span class="ws" aria-hidden="true">${esc(short)}</span></span><b class="dn">${d.getDate()}</b>${items}</li>`;
   }
   const soon = days.filter(e => { const n = Math.round((+new Date(e.day + 'T12:00') - +base) / 864e5); return n >= 0 && n < 7 }).slice(0, 2);
@@ -158,6 +167,13 @@ export function ribbon(days: Day[], bands: { slug: string; name: string }[], now
   return `<nav class="tribbon" id="jdRibbon" aria-label="De komende dagen"><ol>${cells}</ol></nav>
     <p class="rnext" id="jdRibbonNext">${soon.length ? soon.map(say).join(' · ') : 'Niets gepland deze week.'}</p>`;
 }
+
+/** Ribbon words show only where they fit whole: never cut, never broken. */
+function fitRibbon(root: ParentNode = document) {
+  root.querySelectorAll<HTMLElement>('#jdRibbon .kw').forEach(k => { k.classList.remove('nofit'); if (k.offsetWidth && k.scrollWidth > k.clientWidth + 1) k.classList.add('nofit') });
+}
+let fitT = 0;
+if (typeof window !== 'undefined') addEventListener('resize', () => { clearTimeout(fitT); fitT = window.setTimeout(() => fitRibbon(), 150) });
 
 /** One widget as a tile: its HTML from the data, and what a flip may show. */
 function widgetTile(w: Widget, s: Start, attrs: string): string {
@@ -283,6 +299,7 @@ function draw(root: HTMLElement, s: Start) {
     <section id="jdCatchup" aria-live="polite"></section>` : ''}
   </div>`;
   root.querySelector('.tkop')?.classList.toggle('long', k.text.length > 60);
+  fitRibbon(root);
   root.querySelectorAll<HTMLElement>('.tlist .tgroup').forEach(h => h.classList.toggle('decide', h.closest('#jdDecide') !== null));
   bindList(root);
   // A widget changed band: say so, and move the tiles once with a small spring.

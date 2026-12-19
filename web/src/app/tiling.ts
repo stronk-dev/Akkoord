@@ -89,7 +89,9 @@ function desk(all: TileIn[]): Raw[] {
     const maxRows = m.fill === 'checks' ? 5 : m.fill === 'faces' && m.bar ? 4 : 3;
     const mrows = k ? Math.min(H, Math.max(maxRows, minDesk(m)[1])) : Math.max(3, minDesk(m)[1]);
     let rest = o.slice(1 + k);
-    // With nothing left to take the spare rows, the master keeps them (no hole).
+    // With no widget left for the spare rows, Snel takes them; with nothing at
+    // all, the master keeps them (no hole).
+    if (k && H - mrows >= 1 && !rest.length && quick.length) rest = [quick.shift()!];
     out.push({ id: m.id, c: 1, cs: mcols, r: 1, rs: k && !rest.length ? H : mrows });
     if (k) {
       const hs = share(H, hero.slice(1).map(weight), hero.slice(1).map(w => minDesk(w)[1]));

@@ -93,6 +93,7 @@ try {
   await B.go('/b/de-wolven/');
   check(await ready(B) && await B.ev(path) === '/vandaag', 'lid: / opens Vandaag', await B.ev(path));
   check(await B.until(`const t=document.querySelector('#tStraks');return t&&t.textContent.includes('Café De Ruif')&&t.textContent.includes('Koperkapel')`), 'lid: Straks has the gig, then Koperkapel’s rehearsal');
+  check(await B.ev(`const r=document.querySelector('#tStraks .tnext .tnrow');return !!r&&!!r.querySelector('.tnday b')&&/Repetitie/.test(r.textContent)&&/Koperkapel/.test(r.textContent)`), 'lid: Daarna as rows with a date block, the kind and the band', await B.ev(`return document.getElementById('tStraks').textContent`));
   check(await B.ev(`return document.querySelector('.tkctx').textContent.includes('De Wolven en Koperkapel')`), 'lid: the Kop names both bands');
   const groups = await B.ev(`return [...document.querySelectorAll('#jdDecide .tgroup')].map(h=>h.textContent)`);
   check(groups[0] === 'De Wolven' && groups[1] === 'Koperkapel', 'lid: Beslissen per band, the tab’s first', groups);
@@ -104,7 +105,9 @@ try {
   await tiling(B, 'lid');
   // The ribbon: the gig in two days (filled) and Koperkapel's rehearsal (outline), in words at 1440.
   await B.size(1440, 900); await sleep(300);
-  check(await B.ev(`const d=[...document.querySelectorAll('#jdRibbon .rd')].filter(x=>getComputedStyle(x).display!=='none');return d.length===14&&d[2].querySelector('.mk-gig')&&d[2].textContent.includes('Optreden 21:30')&&d[4].querySelector('.mk-reh')&&d[4].textContent.includes('Koperkapel')`), 'lid: the ribbon, 14 days, the gig and the rehearsal with their shapes and words');
+  check(await B.ev(`const d=[...document.querySelectorAll('#jdRibbon .rd')].filter(x=>getComputedStyle(x).display!=='none');const a=i=>d[i].querySelector('a.rev');return d.length===14&&d[2].querySelector('.mk-gig')&&a(2).querySelector('.rt').textContent==='21:30'&&/Optreden 21:30/.test(a(2).title)&&d[4].querySelector('.mk-reh')&&/Koperkapel/.test(a(4).getAttribute('aria-label'))`), 'lid: the ribbon, 14 days, the gig and the rehearsal with their shapes and times, in words for screen readers');
+  // A word in a day cell shows whole or not at all: never cut, never broken over lines.
+  check(await B.ev(`return [...document.querySelectorAll('#jdRibbon .rev')].every(a=>{const r=a.querySelector('.rl');const k=a.querySelector('.kw');return r.getClientRects().length===1&&r.getBoundingClientRect().height<20&&(!k.offsetHeight||k.scrollWidth<=k.clientWidth+1)})`), 'lid: ribbon words fit whole on one line or are left out', await B.ev(`return [...document.querySelectorAll('#jdRibbon .rev')].map(a=>a.innerText.replace(/\\n/g,'/')).join(' | ')`));
   check(await B.ev(`return getComputedStyle(document.getElementById('jdRibbonNext')).display==='none'`), 'lid: no summary line at 1440');
   await B.size(390, 844); await sleep(300);
   check(await B.ev(`const d=[...document.querySelectorAll('#jdRibbon .rd')].filter(x=>getComputedStyle(x).display!=='none');const n=document.getElementById('jdRibbonNext');return d.length===7&&getComputedStyle(n).display!=='none'&&/optreden 21:30/.test(n.textContent)`), 'lid: 7 days at 390 and the summary line', await B.ev(`return document.getElementById('jdRibbonNext').textContent`));

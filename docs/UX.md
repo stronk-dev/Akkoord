@@ -4175,15 +4175,20 @@ ribbon**, so "when" is always answered.
 **Parts.**
 - **Kop as a headline.** One sentence; larger when something is *Nu*.
 - **Day ribbon.** 14 days at 1440, 7 at 390, today marked. Each event is
-  a shape plus a word in the band's colour (filled square: gig; outline:
-  rehearsal; dashed: availability ask; triangle: deadline). At 390 a one-line
+  a shape in the band's colour (filled square: gig; outline: rehearsal;
+  dashed: availability ask; triangle: deadline) and its time on one line;
+  the kind's word shows below only where it fits whole (never cut,
+  hyphenated or broken), and the full event is in the accessible name and
+  the tooltip (decided 19 Dec 2026). At 390 a one-line
   summary follows ("vandaag … · morgen …"). It replaces the *Deze week*
   widget. Tier gates as *Straks*.
 - **Master tile.** The first widget in order. 5 to 8 of 12 columns at
   1440, by weight; full width and 2 to 4 rows at 390, by urgency.
 - **Stack.** Up to three next widgets beside the master at 1440, heights
   by weight. Spare rows under a short master go to the next widget (one
-  dwindle step, as in bspwm).
+  dwindle step, as in bspwm), or to *Snel* when no other widget is left.
+  *Straks* lists what comes after as rows (a date block, the kind with its
+  time, the band and the place).
 - **Flow.** The rest in rows of 12 columns, in order. Leftover columns go
   to the row's heaviest tiles. A quiet widget alone in a row becomes a
   one-row strip. At 390 quiet tiles are half-width squares, always in
@@ -4208,7 +4213,8 @@ headline and show all their parts; small tiles show a kicker, a headline
 and one line; a strip shows them inline with its first button. Colour is
 spent once: only the master gets a solid accent fill, and only when it is
 *Nu*. Other *Nu* tiles are tinted with an accent edge; *Binnenkort* tiles
-are dark (wood) with light text; *Wacht op je* tiles use the card colour;
+are light (the page colour) with an accent left edge, so an ordinary week
+has no heavy tiles (decided 19 Dec 2026); *Wacht op je* tiles use the card colour;
 *Rustig* tiles are white with a hairline and the ⋯ menu. Every tile names
 its urgency in words (kicker and accessible name), never by colour alone.
 
