@@ -304,7 +304,7 @@ try {
   await V.go('/agenda');
   const phone = await V.until(`const r=[...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>getComputedStyle(a).display!=='none');const rail=document.querySelector('nav.rail').getBoundingClientRect();
     return document.querySelector('#gigsNext .gig')&&{n:r.length,fit:r.every(a=>{const b=a.getBoundingClientRect();return b.left>=rail.left-1&&b.right<=rail.right+1&&b.width>40}),more:getComputedStyle(document.getElementById('railMore')).display,wide:document.scrollingElement.scrollWidth<=innerWidth+1}`);
-  check(phone && phone.n === 4 && phone.fit && phone.more !== 'none' && phone.wide, 'phone: aanhang bar of four and Meer (Scene and Ik under Meer), Agenda fits', phone);
+  check(phone && phone.n === 5 && phone.fit && phone.more === 'none' && phone.wide, 'phone: aanhang bar of five (Vandaag, Agenda, Opnames, Overleg, Scene), no Meer, Agenda fits', phone);
   await A.size(390, 844);
   await A.go('/band/leden');
   const leden = await A.until(`const s=[...document.querySelectorAll('#bLeden [data-tier-of]')];return s.length>=3&&{fit:s.every(x=>x.getBoundingClientRect().right<=innerWidth+1),wide:document.scrollingElement.scrollWidth<=innerWidth+1,radios:document.querySelectorAll('input[name=invTier]').length}`);

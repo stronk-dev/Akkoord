@@ -209,7 +209,8 @@ export function initPractice() {
   v.innerHTML = `<div class="prwrap"><div class="prhead"><h2>Oefenen</h2><div class="seg" role="tablist" aria-label="Oefenen">
     <button data-tab="lijst" data-tip="Jouw lijst van liedjes en stukken die nog werk nodig hebben. Vink af wat klaar is">Werklijst</button>
     <button data-tab="wissels" data-tip="Oefen de grepen van een liedje, setlijst, optreden, je werklijst of een collectie: wissels, reeksen of door elkaar">Trainer</button></div>
-    <button class="sm" id="prTune" data-tip="Stem je instrument met de microfoon van dit apparaat">${icon('note')} Stemmen</button></div>
+    <span class="prtools"><a class="btn sm" id="prGrips" href="/grepen" data-tip="Zoek op hoe je een akkoord grijpt">${icon('chords')} Grepen</a>
+    <button class="sm" id="prTune" data-tip="Stem je instrument met de microfoon van dit apparaat">${icon('note')} Stemmen</button></span></div>
     <div id="prLearn" hidden></div><section id="prLijst"></section><section id="prWissel" hidden></section></div>`;
   v.addEventListener('click', e => {
     const t = e.target as HTMLElement;
@@ -1107,6 +1108,7 @@ const CSS = `
 .prwrap{padding:14px 18px 40px;max-width:920px;width:100%;margin-inline:auto;display:grid;gap:14px;align-content:start}
 #prLijst{display:grid;gap:14px;align-content:start}#prLijst>p.small{margin:0}
 .prhead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.prtools{display:inline-flex;gap:6px}#prGrips{display:inline-flex;align-items:center;gap:4px}
 .prReady{display:grid;gap:8px}
 .prGig{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;background:color-mix(in srgb,#2f9e44 6%,var(--card));border:1px solid color-mix(in srgb,#2f9e44 22%,var(--line));border-radius:14px;padding:10px 12px}
 .prGig:not(.first){background:var(--card);border-color:var(--line);padding:6px 12px}

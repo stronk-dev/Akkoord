@@ -18,6 +18,7 @@ import { $, esc, api, app, tier, emit, toast, arm, on, copy, inspector, inspecto
 import { badgePills, type Badge } from './badges.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
+import { askBadge, agendaTabs } from './tiers.ts';
 import { offBadge } from './offline.ts';
 import { goStats } from './played.ts';
 import { dayRecordings, markRecordingDays } from './recordings.ts';
@@ -170,21 +171,15 @@ async function load(visit = false) {
   plan = r.j;
   skew = plan.now - Date.now();
   rememberAvatars(plan.members);
-  if (visit) { lastSeen = plan.last_seen; setBadge(0) }
+  if (visit) lastSeen = plan.last_seen;
   const seen = new Set(unseen.map(c => `${c.member} ${c.day} ${c.part} ${c.what} ${c.at}`));
   unseen = unseen.concat(plan.changes.filter(c => c.at > lastSeen && !seen.has(`${c.member} ${c.day} ${c.part} ${c.what} ${c.at}`))).sort((a, b) => b.at - a.at);
   answers.clear(); confirmed.clear(); autos.clear();
   for (const a of plan.availability) { const k = key(a.member, a.day, a.part); answers.set(k, a.answer); confirmed.set(k, a.confirmed_at); if (a.busy?.length) autos.set(k, a) }
 }
 
-// ---------- rail badge: changes by others since my last visit ----------
-function setBadge(n: number) { const b = $('planBadge'); b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n) }
-async function refreshBadge() {
-  if (!app.me || app.me.tier === 'geen') { setBadge(0); return } // geen: in no band
-  if ($('vPlan').classList.contains('active')) return;
-  const r = await api<{ count: number }>('GET', '/api/planner/unseen', undefined, true);
-  if (r.ok) setBadge(r.j.count);
-}
+// ---------- bar badge: the day parts that still need my answer (tiers.ts askBadge) ----------
+function refreshBadge() { void askBadge() }
 
 async function confirmMine(monthOnly: boolean) {
   const r = await api<{ confirmed: number }>('POST', '/api/planner/confirm', { today: today(), month: monthOnly ? month : '' });
@@ -202,6 +197,7 @@ async function setAnswer(day: string, part: Part, a: Answer | undefined) {
   drawGrid(); if (openDay === day) drawDay();
   ++loadSeq; // a refresh already on its way would bring back the old answer
   const r = await api('PUT', '/api/planner/availability', { day, part, answer: a ?? null }, true);
+  if (r.ok) refreshBadge();
   if (r.ok && !editing) { await load(); drawAll(); if (a) void refreshTalk() }
   if (!r.ok) {
     if (before) answers.set(k, before); else answers.delete(k);
@@ -223,7 +219,7 @@ function drawHead() {
   const [y, m] = month.split('-').map(Number);
   const title = new Date(y, m - 1, 15).toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' });
   const mine = myRoles(), req = plan.required;
-  $('plHead').innerHTML = `
+  $('plHead').innerHTML = `${agendaTabs('maand')}
     <div class="row plnav">
       <h2 id="plTitle">${esc(title)}</h2>
       <span class="sp"></span>
@@ -665,7 +661,6 @@ export async function showPlanner(m: string | null, following?:()=>boolean) {
   if (want !== month) { month = want; openDay = null }
   if (!m && here() !== '/planner') history.replaceState(null, '', '/planner');
   drawAll();
-  if (!following) setBadge(0);
   const url = location.href, q = new URLSearchParams(location.search);
   const target = Number(q.get('event'));
   await Promise.all([load(!following), loadSetlists(), loadLearn()]);

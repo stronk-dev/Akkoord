@@ -86,7 +86,8 @@ const active = () => $('vIk').classList.contains('active');
 export function whoMenu(anchor: HTMLElement, at?: { x: number; y: number }) {
   const me = app.me, news = hasNews();
   const items: CtxItem[] = me ? [
-    { label: `${me.name}${(me.bands?.length ?? 1) > 1 ? ` · ${me.bands!.length} bands` : me.workspace.name ? ' · ' + me.workspace.name : ''}` },
+    // Ik lives here on every width (U85): the name row opens Ik → Overzicht.
+    { label: `${me.name}${(me.bands?.length ?? 1) > 1 ? ` · ${me.bands!.length} bands` : me.workspace.name ? ' · ' + me.workspace.name : ''}`, icon: 'user', hint: t('menu.ikHint'), on: here().startsWith('/ik'), run: () => nav('/ik') },
     { label: t('menu.account'), icon: 'key', hint: t('menu.accountHint'), run: () => nav('/ik/account') },
     { label: t('menu.settings'), icon: 'sliders', hint: t('menu.settingsHint'), run: () => nav('/ik/instellingen') },
     { label: t('menu.problem'), icon: 'flag', hint: t('menu.problemHint'), run: () => reportProblem() },

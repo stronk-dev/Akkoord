@@ -212,6 +212,7 @@
 
   "menu.account": "Account",
   "menu.accountHint": "Inloggen, apparaten en herstel",
+  "menu.ikHint": "Jouw pagina: overzicht, agenda, muzikantkaart",
   "menu.settings": "Instellingen",
   "menu.settingsHint": "Weergave, instrument, blad en podium",
   "menu.settingsHintDevice": "Gelden op dit apparaat",
@@ -280,6 +281,7 @@
   "rail.ikTip": "Ik: profiel, agenda, account en instellingen",
   "rail.more": "Meer",
   "rail.moreLabel": "Meer onderdelen",
+  "rail.terugluisteren": "Terugluisteren",
 
   "places.page": "Pagina",
 
@@ -654,6 +656,21 @@
   "agenda.aanhangIntro": "Je bent hier aanhang: je ziet de optredens met de liedjes op de setlijst, het kanaal Aanhang en de opnames die de band met je deelt.",
   "agenda.noGigs": "Nog geen optredens gepland.",
   "agenda.earlier": "Eerder",
+  "agenda.upcoming": "Komend",
+  "agenda.month": "Maand",
+  "agenda.rehearsal": "Repetitie",
+  "agenda.can": "Kan",
+  "agenda.maybe": "Misschien",
+  "agenda.cannot": "Kan niet",
+  "agenda.noSet": "Nog geen setlijst",
+  "agenda.youAnswered": "Jij: {answer}",
+  "agenda.comeAsk": "Kom je?",
+  "agenda.nextTitle": "Wat komt er",
+  "agenda.asks_one": "{n} afspraak wacht op je antwoord",
+  "agenda.asks_other": "{n} afspraken wachten op je antwoord",
+  "agenda.planInMonth": "Plannen in de maand",
+  "agenda.answerFailed": "Antwoorden lukte niet.",
+  "agenda.answered": "Genoteerd: {answer}.",
 
   "talk.audBand": "De band",
   "talk.audInternal": "Alleen leden",

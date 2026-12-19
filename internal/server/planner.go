@@ -168,6 +168,29 @@ func (s *server) plannerUnseen(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]int{"count": n})
 }
 
+// plannerOpen: how many day parts still need my answer (the bar badge: only
+// what needs you, never changes since a visit). The client sends its own
+// today, so time zones can't shift it. Only full members are asked.
+func (s *server) plannerOpen(w http.ResponseWriter, r *http.Request) {
+	today := r.URL.Query().Get("today")
+	if today == "" {
+		today = time.Now().Format("2006-01-02")
+	}
+	if !validDay(today) {
+		writeErr(w, http.StatusBadRequest, "bad today")
+		return
+	}
+	n := 0
+	if store.Full(member(r).Tier) {
+		var err error
+		if n, err = s.st.OpenAsks(r.Context(), member(r), today); err != nil {
+			serverErr(w, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"count": n})
+}
+
 func (s *server) plannerSeen(w http.ResponseWriter, r *http.Request) {
 	if err := s.st.MarkPlannerSeen(r.Context(), member(r).ID); err != nil {
 		serverErr(w, err)

@@ -295,7 +295,13 @@ func (s *Store) changes(ctx context.Context, m Member, since int64, limit int) (
 }
 
 // Unseen counts changes by others since the member last opened the planner.
+// Before their first visit there is nothing to compare with: a newcomer
+// gets no count of everything changed since joining (U80, U85).
 func (s *Store) Unseen(ctx context.Context, m Member) (int, error) {
+	var visited bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT planner_seen_at IS NOT NULL FROM members WHERE id = ?`, m.ID).Scan(&visited); err != nil || !visited {
+		return 0, err
+	}
 	since, err := s.lastSeen(ctx, m.ID)
 	if err != nil {
 		return 0, err
@@ -303,6 +309,23 @@ func (s *Store) Unseen(ctx context.Context, m Member) (int, error) {
 	var n int
 	err = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM planner_changes c JOIN members mb ON mb.id = c.member_id
 		WHERE c.workspace_id = ? AND c.member_id != ? AND c.at > ? AND mb.removed_at IS NULL`, m.Workspace.ID, m.ID, since).Scan(&n)
+	return n, err
+}
+
+// OpenAsks counts the day parts from today through the next 30 days where a
+// rehearsal or gig (not geschrapt) asks for an answer and the member has
+// none yet: what the planner needs from them (the bar badge). Changes by
+// others are history, not a to-do, and never count here.
+func (s *Store) OpenAsks(ctx context.Context, m Member, today string) (int, error) {
+	d, err := time.Parse("2006-01-02", today)
+	if err != nil {
+		return 0, err
+	}
+	var n int
+	err = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT DISTINCT e.day, e.part FROM events e
+		WHERE e.workspace_id = ? AND e.state != 'geschrapt' AND e.day BETWEEN ? AND ?
+		AND NOT EXISTS (SELECT 1 FROM availability a WHERE a.member_id = ? AND a.day = e.day AND a.part = e.part))`,
+		m.Workspace.ID, today, d.AddDate(0, 0, 30).Format("2006-01-02"), m.ID).Scan(&n)
 	return n, err
 }
 

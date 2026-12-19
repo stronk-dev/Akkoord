@@ -335,6 +335,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("PUT /api/planner/availability", s.auth(s.putAvailability))
 	mux.Handle("POST /api/planner/confirm", s.auth(s.confirmAvailability))
 	mux.Handle("GET /api/planner/unseen", s.auth(s.plannerUnseen))
+	mux.Handle("GET /api/planner/open", s.auth(s.plannerOpen))
 	mux.Handle("POST /api/planner/seen", s.auth(s.plannerSeen))
 	mux.Handle("PUT /api/planner/roles", s.auth(s.putRoles(false)))
 	mux.Handle("PUT /api/planner/required", s.auth(s.putRoles(true)))
