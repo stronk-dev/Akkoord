@@ -49,7 +49,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 **Measured by.** Kiezen: `lid-vote`, `lid-topic`, `lid-songs-state`,
 `drummer-status`. Uitzoeken: `lid-addsong`, `lid-editsong`, `lid-tab-new`,
 `lid-chordsize`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-aanvullen`, `lid-aanvullen-tool`,
-`lid-aanvullen-bron`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
+`lid-aanvullen-bron`, `lid-aanvullen-tab`, `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
 `lid-history`, `lid-transpose`, `lid-versiering`. Oefenen: `lid-practise`, `lid-playalong`,
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
@@ -852,7 +852,10 @@ and also browsable on its own.
 - **Liedje zoeken** opens the importer for a new song. *Zelf schrijven*
   starts a blank chart. *Importeren* accepts pasted text or a file. The
   separate filter below these buttons searches the existing repertoire.
-  From an open chart, *Voorbereiden → Aanvullen* fills in title and artist.
+  On an open song, missing words or chords are filled in the editor:
+  *Liedacties → Tekst importeren* and Bronnen → *Tekst of akkoorden zoeken…*
+  open Bewerken with the Aanvullen proposal (AANVULLEN.md §7.5); the whole
+  importer is one tap from its words' card, titled *Tekst of akkoorden zoeken*.
   Opening the panel makes no provider request. *Opnames zoeken* combines
   recording metadata and, when artist and title are present, browser-side
   LRCLIB results. Compare album, timing and duration, expand other versions
@@ -5482,7 +5485,7 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
 |---|---|---|
 | Status | Suggestie, Uitzoeken, Oefenen, Klaar (one tap, current ticked) | – (the status chip owns it) |
 | Spelen (step 5) | Op het podium, Op setlijst…, Afdrukken | Op setlijst…, Afdrukken, the Blad options, how often it was played |
-| Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Kanttekening… (asks for the section, §4ai), Tekst importeren |
+| Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Kanttekening… (asks for the section, §4ai), Tekst importeren (opens Bewerken with the words' card, §4ak) |
 | Oefenen (step 3) | Meespelen, Op mijn werklijst, Op leerlijst van… (lid), Grepen oefenen, Stemmen | Op mijn werklijst, Op leerlijst van…, Grepen oefenen, Stemmen |
 | Delen | Link kopiëren, Kopie naar ▸ | Naar de band, Kopie naar, other band, ChordPro, Delen zonder tekst |
 | Beheren | Samenvoegen met…, Versies | Samenvoegen met…, Versies, Nieuwe versie, Geschiedenis, Liedje verwijderen |
@@ -5627,6 +5630,37 @@ tap belongs to that tool and opens no panel.
 Before: a header tap showed the generic context menu under the header (a
 bottom sheet over the section on a phone); in the text editor a separate
 popover with Grepen van deze sectie, Dupliceren, Aanvullen and two arrows.
+
+## 4ak. A tab staff at one spot, and the hand-offs into Aanvullen (P42, 19 Dec 2026)
+
+Domain 1, step 2 (Uitzoeken). Who: a lid who plays guitar or bass (PERSONAS
+§2.2), working out a song from the band's take. Full rules in AANVULLEN.md
+§7.4 and §7.5.
+
+**A staff for a riff (`lid-aanvullen-tab`, rare).** The sheet has the riff's
+chord row (`| E5 | G5 A5 | E5 | D5 C5 |`) but no staff. In Bewerken the
+Gereedschap palette has a fifth tool, *Tab invoegen* (key B, the Tab icon):
+pick it, tap the chord row on the sheet or in the text, and P32's tab editor
+opens on a staff with one measure per bar and the chords above their
+measures. *Klaar* puts the strings under the row as one undoable edit. The
+options line offers *Leeg*, *Uit de grepen* (the band's grips as columns) and
+*Plakken*. A tap on an existing staff opens it to edit. No new chrome: the
+palette and the tab editor already exist.
+
+| Width | From the song page | From `/` |
+|---|---|---|
+| 1440 | Bewerken, Tab invoegen, the row, Klaar: 4 | 6 |
+| 390 | Meer → Bewerken, Tab invoegen, the row, Klaar: 5 (4 from the list's row *Bewerken*) | 6 |
+
+**Words or chords from elsewhere (`lid-aanvullen-import`, monthly).**
+*Liedacties → Tekst importeren* opens Bewerken with the Aanvullen proposal,
+its *Tekst erbij* card first and the list filtered to Tekst; Bronnen →
+*Tekst of akkoorden zoeken…* opens it with both cards; Bronnen's chord
+preview has *Per sectie nakijken* next to *In de tekst zetten*. The importer
+(a file, audio, the whole text) is one tap from the words' card. A take that
+is missing for *Uit de opname* gives *Naar Bronnen*, and Bronnen has *‹
+Aanvullen* to come back. From the song page at 1440: Liedacties, Tekst
+importeren: 2 taps to the card; 5 to a saved revision.
 
 ## 4aj. Object pages on a phone (U90, built 19 Dec 2026)
 

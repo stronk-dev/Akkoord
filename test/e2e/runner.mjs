@@ -86,6 +86,7 @@ const JOBS = {
   aanvullen:      { est: 40, setup: c => [c.newBand('Aanvulband')] },
   aanvullentake:  { est: 15, setup: c => [c.newBand('Telband')] },
   aanvullentools: { est: 30, setup: c => [c.newBand('Gereedschapband')] },
+  aanvullentab:   { est: 30, setup: c => [c.newBand('Tabband')] },
   kant:           { est: 8,  setup: c => [c.newBand('Kantlijnband')] },
   followset:      { est: 16, setup: c => [c.newBand('Volgers'), c.direct(1)] },
   recedit:        { est: 29, setup: c => [c.newBand('Montageband')] },

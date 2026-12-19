@@ -258,6 +258,28 @@ try {
   if (SHOTS) await A.shot(`${SHOTS}/sources-chords-removed-1440.png`);
   await A.click('#inspB .bron[data-slot=chords] [data-act=chart-wrong]');
   check(await A.until(`return !(await (await fetch('/api/songs/${cid}')).json()).body.includes('Chord source:') && ${slot('chords')}==='empty'`), 'chords: Klopt niet unlinks the source');
+  // Hand-offs into the editor's Aanvullen proposal (AANVULLEN.md §7.5, A11).
+  await openCard();
+  await openChordSearch('the search opens for Per sectie nakijken');
+  await A.until(`return !!document.querySelector('#inspB [data-sheet=chords] [data-pick]')`);
+  await A.click('#inspB [data-sheet=chords] [data-pick="0"]');
+  check(await A.until(`return !!document.querySelector('#inspB [data-pv=review]') && !!document.querySelector('#inspB [data-pv=apply]')`), 'hand-off: the chord preview offers Per sectie nakijken next to In de tekst zetten');
+  const nh = await A.ev(`return (await (await fetch('/api/songs/${cid}/revisions')).json()).length`);
+  await A.click('#inspB [data-pv=review]');
+  check(await A.until(`return !!document.querySelector('#fillPane [data-card=chords]') && document.querySelector('#fillPane [data-ff=chords]')?.getAttribute('aria-pressed')==='true' && !document.querySelector('#inspB [data-preview]')`),
+    'hand-off: Per sectie nakijken opens the proposal in the editor, filtered to Akkoorden', await A.ev(`return document.getElementById('fillPane')?.innerText.slice(0,400)`));
+  check(await A.ev(`return document.querySelector('#fillPane [data-card=chords] .fused')?.textContent.includes('Chordonomicon') && document.querySelectorAll('#fillPane .fch').length>0`), 'hand-off: that chart is the chords\' source, with changes per section',
+    await A.ev(`return document.getElementById('fillPane')?.innerText.slice(0,600)`));
+  check((await A.ev(`return (await (await fetch('/api/songs/${cid}/revisions')).json()).length`)) === nh, 'hand-off: nothing is saved by opening it');
+  await A.click('#tryBack');
+  await A.until(`return !document.getElementById('fillPane')`);
+  await openCard();
+  await A.until(`return !!document.querySelector('#inspB [data-act=text]:not([disabled])')`);
+  await A.click('#inspB [data-act=text]');
+  check(await A.until(`return !!document.querySelector('#fillPane [data-card=chords]') && !!document.querySelector('#fillPane [data-card=lyrics] [data-full]')`), 'hand-off: Tekst of akkoorden zoeken opens the proposal with both cards; the words\' card says the words are there',
+    await A.ev(`return document.getElementById('fillPane')?.innerText.slice(0,400)`));
+  await A.click('#tryBack');
+  await A.until(`return !document.getElementById('fillPane')`);
   await openChordSearch('the search opens after Klopt niet');
   check(await A.until(`const li=[...document.querySelectorAll('#inspB [data-sheet=chords] [data-hits] li')];return li.length===2&&li[1].textContent.includes('Eerder afgewezen')&&li[1].textContent.includes('Chordonomicon')`), 'chords: a rejected chart is marked and ranked last, never shown as fine again');
   // Klopt niet holds for the whole band: on the server, and Bas sees it too.

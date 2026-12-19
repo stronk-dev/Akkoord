@@ -48,8 +48,15 @@ try {
       if(url.endsWith('/get/25')) return Response.json({...match,syncedLyrics:${JSON.stringify(lrc)}});
       return Response.json([match,{...match,id:26,instrumental:true}]);
     }`);
-  // Text lookup for an existing song: Tekst importeren → Zoeken (Bronnen is its own card).
-  await a.click('#sInfo'); await a.click('[data-a=lyrics]'); await a.click('#imTabs [data-tab=Lookup]');
+  // Tekst importeren on an existing song (A11): the editor's Aanvullen proposal with the words' card first,
+  // filtered to Tekst; the whole importer is one tap from that card.
+  await a.click('#sInfo'); await a.click('[data-a=lyrics]');
+  check(await a.until(`return document.querySelector('#fillPane .fsrc')?.dataset.card==='lyrics' && document.querySelector('#fillPane [data-ff=lyrics]')?.getAttribute('aria-pressed')==='true' && !document.querySelector('#songImport')`), 'Tekst importeren opens the proposal with Tekst erbij first, filtered to Tekst');
+  check(await a.ev(`return !calls.length && !!document.querySelector('#fillPane [data-card=lyrics] [data-full]')`), 'the card opens without a request and says the song has words already');
+  await a.click('#fillPane [data-importer]');
+  check(await a.until(`return !!document.querySelector('#songImport') && !document.getElementById('fillPane')`), 'Bestand, audio of hele tekst opens the importer and leaves the proposal');
+  await a.click('#imTabs [data-tab=Lookup]');
+  check(await a.ev(`return document.getElementById('imTitle').textContent==='Tekst of akkoorden zoeken'`), 'the importer on a song is titled Tekst of akkoorden zoeken, not Liedje aanvullen');
   check(await a.ev(`return !document.querySelector('#imLookup').hidden && document.querySelector('#imLookup [name=title]').value==='Fietspad' && !calls.length`),'lookup: prefilled, no automatic requests');
   await a.click('#imFind');
   check(await a.until(`return document.querySelectorAll('#imHits button').length===2 && !document.querySelector('#imHits button:last-child').disabled && !document.querySelector('#imHits img')`),'lookup: safe results, instrumental available');
