@@ -22,6 +22,9 @@ type pleinRes struct {
 	Unread     bool
 	Moderator  bool
 	Moderators []store.PleinPerson
+	LastAt     int64  `json:"last_at"`
+	LastBy     string `json:"last_by"`
+	LastBody   string `json:"last_body"`
 }
 
 type pleinMsg struct {
@@ -203,6 +206,25 @@ func TestPleinen(t *testing.T) {
 	if code, _, _ := pleinPost(t, inv, gear.Conv, map[string]any{"text": "x", "as_band": true}); code != 403 {
 		t.Fatalf("invaller posts as band = %d", code)
 	}
+	// Activity in the list: when, for everyone who sees it; who and the first
+	// line only once joined; never a count.
+	byID := func(ps []pleinRes, id int64) pleinRes {
+		for _, p := range ps {
+			if p.ID == id {
+				return p
+			}
+		}
+		t.Fatalf("plein %d not listed", id)
+		return pleinRes{}
+	}
+	if g := byID(listPleinen(t, inv), gear.ID); g.LastAt == 0 || g.LastBy != "" || g.LastBody != "" {
+		t.Fatalf("not joined: activity only = %+v", g)
+	}
+	want(t, inv.do("POST", "/api/pleinen/"+itoa(gear.ID)+"/join", map[string]bool{"on": true}, nil), 200)
+	if g := byID(listPleinen(t, inv), gear.ID); g.LastAt == 0 || g.LastBy != "De Wolven" || g.LastBody != "Wij zoeken een bassist." {
+		t.Fatalf("joined: the last line = %+v", g)
+	}
+	want(t, inv.do("POST", "/api/pleinen/"+itoa(gear.ID)+"/join", map[string]bool{"on": false}, nil), 200)
 	for _, m := range pleinMsgs(t, kees, gear.Conv) {
 		if m.ID == mb.ID && (m.Author != 0 || m.AuthorName != "De Wolven") {
 			t.Fatalf("as band reveals the member: %+v", m)

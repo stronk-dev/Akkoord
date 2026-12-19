@@ -96,8 +96,9 @@ export const JOURNEYS = c => {
       steps: [...sessions, T('Bekijken', { sel: '[data-sa=view]' })], goal: see('beoordel|Goed|Afronden|takes', { in: '.view.active' }) }),
     J('lid-inbox', 'lid', 'daily', 'phone', 'Who wrote to me?', { home: 'Overleg → Inbox',
       steps: [nav('overleg'), tap('a[href="/overleg/inbox"]')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('a[href="/overleg/inbox"]')]], goal: see('Algemeen|Onder de brug', { in: '.view.active' }) }),
-    J('lid-vote', 'lid', 'weekly', 'phone', 'Vote on an open proposal', { home: 'Overleg → Onderwerpen; Vandaag → Te doen',
-      steps: [nav('overleg'), tap('#tTopics')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tTopics')]], goal: see('Onder de brug', { in: '.view.active' }) }),
+    // U56 #12: the vote buttons sit on the proposal's row, so the vote is the last tap.
+    J('lid-vote', 'lid', 'weekly', 'phone', 'Vote on an open proposal', { home: 'Overleg → Onderwerpen; Vandaag → Te doen', act: true,
+      steps: [nav('overleg'), tap('#tTopics')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tTopics')]], goal: { sel: '#bTalk [data-thread][data-vote]' } }),
     J('lid-topic', 'lid', 'monthly', 'desk', 'Start a topic or proposal', { home: 'Overleg → Onderwerpen', act: true,
       steps: [nav('overleg'), tap('#tTopics')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tTopics')]], goal: see('Nieuw|onderwerp', { in: '.view.active', sel: 'button,a' }) }),
     J('lid-agenda', 'lid', 'weekly', 'desk', 'See all my appointments', { home: 'Ik → Agenda',
@@ -351,6 +352,9 @@ export const JOURNEYS = c => {
     // ---------------- plein moderator (Finn) ----------------
     J('mod-plein', 'moderator', 'weekly', 'desk', 'Open the plein I moderate', { home: 'Overleg → Pleinen',
       steps: [nav('overleg'), tap('#tPleinen')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tPleinen')]], goal: see('Utrecht', { in: '.view.active' }) }),
+    // U56 #20: the pleinen's quiet hours and weekly overview moved from the pleinen list to Instellingen.
+    J('mod-rust', 'moderator', 'rare', 'desk', 'Quiet hours for the pleinen', { home: 'Ik → Instellingen → Meldingen',
+      steps: inst('meldingen', 'pleinrust'), goal: '#plPrefs' }),
     J('mod-slow', 'moderator', 'rare', 'desk', 'Slow mode or the plein log', { home: 'the plein → its menu', act: true,
       steps: [nav('overleg'), tap('#tPleinen'), T('Utrecht', { in: '.view.active', sel: 'a,button' })], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tPleinen'), T('Utrecht', { in: '.view.active', sel: 'a,button' })]], goal: { sel: 'select', t: '30 seconden' } }),
 

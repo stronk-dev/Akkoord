@@ -22,7 +22,7 @@ import { promote, type Note } from './repetitie.ts';
 import { mountConv, type ConvView, type Msg } from './conv.ts';
 import { sectionNames } from './agenda.ts';
 import {
-  decisionLabel, type Thread, type Kind, type Choice, type Filter, CHOICES, KIND_LABEL, STATE_LABEL, byChoice, state, applyLabel, anchors, filterThreads, cleanLink, turnout,
+  decisionLabel, type Thread, type Kind, type Choice, type Filter, CHOICES, KIND_LABEL, STATE_LABEL, byChoice, state, applyLabel, anchors, filterThreads, cleanLink, turnout, tally,
 } from './threads.ts';
 
 interface Talk { threads: number; comments: number; unread: number; proposals: number }
@@ -100,18 +100,39 @@ function drawButton() {
 }
 
 // ---------- pieces ----------
-function rowHtml(t: Thread, withSong: boolean) {
-  const st = state(t), g = byChoice(t.votes);
+/** Faces of the lids who have not voted yet (the server's list), with their names in words. */
+function waitingHtml(t: Thread) {
+  const w = t.waiting ?? [];
+  if (!w.length || t.closed_at) return '';
+  const me = app.me?.id, names = w.map(v => v.member === me ? 'jij' : v.name);
+  return `<p class="small tkwait"><span class="tkfaces" aria-hidden="true">${w.slice(0, 8).map(v => avatar({ id: v.member, name: v.name }, 22)).join('')}</span><span class="tkwaitw">Nog niet gestemd: ${esc(names.join(', '))}</span></p>`;
+}
+/** A proposal's tally as a bar with its words and counts, the faces of who has
+ *  not voted, and (in a list) the vote buttons for a lid. */
+function pollHtml(t: Thread, buttons: boolean) {
+  const parts = tally(t), total = parts.reduce((n, p) => n + p.n, 0);
+  const words = parts.map(p => `${p.label} ${p.n}`).join(', ');
+  const mine = t.votes?.find(v => v.member === app.me?.id)?.choice;
+  const vote = buttons && !t.closed_at && tier() === 'lid'
+    ? `<div class="tkquick" role="group" aria-label="Stemmen op ${esc(t.title)}">${CHOICES.map(([c, l]) => `<button class="sm${mine === c ? ' on' : ''}" data-vote="${c}" data-thread="${t.id}" aria-pressed="${mine === c}">${l}</button>`).join('')}</div>` : '';
+  return `<div class="tkpoll" data-poll="${t.id}">
+    ${total ? `<div class="tkbar" role="img" aria-label="${esc(words)}">${parts.filter(p => p.n).map(p => `<i class="tb-${p.key}" style="flex:${p.n}"></i>`).join('')}</div>` : ''}
+    <p class="small tkbarw">${parts.map(p => `<span class="tw-${p.key}"><i aria-hidden="true"></i>${p.label} <b>${p.n}</b></span>`).join('')}</p>
+    ${waitingHtml(t)}${vote}</div>`;
+}
+function rowHtml(t: Thread, withSong: boolean, buttons = false) {
+  const st = state(t);
   const where = anchors(t, withSong).map(a => esc(a.label));
-  const tally = t.decision?`${esc(decisionLabel(t))} · ${deadlineText(t)}${t.decision.muted?' · Gedempt':''}`:st ? `<span class="tkst st-${st}">${STATE_LABEL[st]}</span> ${g.ja.length} ja · ${g.nee.length} nee · ${g.neutraal.length} maakt niet uit` : '';
-  return `<li><button class="tkrow${t.unread ? ' unread' : ''}" data-open="${t.id}">
+  const tally = t.decision?`${esc(decisionLabel(t))} · ${deadlineText(t)}${t.decision.muted?' · Gedempt':''}`:st ? `<span class="tkst st-${st}">${STATE_LABEL[st]}</span> ${turnout(t)}` : '';
+  const poll = !t.decision && st && !t.recording ? pollHtml(t, buttons) : '';
+  return `<li${poll ? ' class="tkpl"' : ''}><button class="tkrow${t.unread ? ' unread' : ''}" data-open="${t.id}">
     <span class="tki">${icon(t.decision?'users':kindIcon(t.kind, !!t.recording))}</span>
     <span class="tkm"><b>${t.decision?'Bezetting · ':t.kind !== 'topic' ? `<span class="small">${t.kind === 'add' ? 'Erbij' : 'Eruit'}:</span> ` : ''}${esc(t.title)}</b>${t.version_name ? ` <span class="vertag" title="Over de versie ${esc(t.version_name)}">${icon('branch')}${esc(t.version_name)}</span>` : ''}
       ${tally || where.length ? `<span class="small">${[tally, ...where].filter(Boolean).join(' · ')}</span>` : ''}
       ${t.last_body ? `<span class="small tklast">${esc(t.last_by || '?')}: ${esc(t.last_body)}</span>` : ''}</span>
     <span class="small tkago">${esc(ago(Date.now() - t.last_at))}${t.messages ? ` · ${t.messages}` : ''}</span>
     ${t.unread ? `<i class="udot" title="${t.unread} nieuw"></i>` : ''}
-  </button></li>`;
+  </button>${poll}</li>`;
 }
 
 function newButtons(song: SongDoc | null) {
@@ -161,6 +182,7 @@ function proposalHtml(t: Thread) {
     <div class="tkvotes" role="group" aria-label="Stemmen">${CHOICES.map(([c, l]) => `<div class="tkvote"><button data-vote="${c}" class="${mine === c ? 'on' : ''}" aria-pressed="${mine === c}" ${closed ? 'disabled' : ''}>${l} <span class="cnt">${g[c].length}</span></button>
       <span class="tkwho">${g[c].map(v => `<span class="tkav">${avatar({ id: v.member, name: v.name }, 20)}${esc(v.name)}</span>`).join('')}</span></div>`).join('')}</div>
     <p class="small"><b class="tkst st-${st}">${STATE_LABEL[st]}</b> · ${turnout(t)}${!closed && !mine ? ' · <b>jij hebt nog niet gestemd</b>' : ''}</p>
+    ${waitingHtml(t)}
     ${closed ? `<p class="small">${t.outcome === 'applied' ? `${icon('check')} Uitgevoerd door ${esc(t.closer || '?')}${t.kind === 'add' && t.song ? ` · <a href="/liedjes/${t.song}">naar het liedje</a>` : ''}` : `Afgesloten door ${esc(t.closer || '?')}`}</p>`
       : `<div class="row">${act ? `<button class="pri sm" data-a="apply">${icon('check')} ${act}</button>` : ''}${waiting ? reminderButton(t.id, true) : ''}<button class="sm" data-a="pclose" data-tip="Sluit het voorstel zonder er iets mee te doen">Afsluiten</button></div>
       <p class="small">De stemming doet niets vanzelf: is het aangenomen, dan voert iemand het uit met één klik.</p>`}
@@ -228,7 +250,7 @@ function songHtml(p: Extract<Pane, { kind: 'song' }>) {
   return `<div class="tk">
     ${s.archived_at ? `<p class="tkarchnote">${icon('warn')} Dit liedje staat in het archief: het hoort niet meer bij het repertoire. <button class="sm" data-restore="${s.id}">Terughalen</button></p>` : ''}
     ${newButtons(s)}
-    <ul class="tkl">${p.threads.map(t => rowHtml(t, false)).join('') || '<li class="small">Nog geen onderwerpen over dit nummer. Begin er een, bv. over het intro of wie wat zingt.</li>'}</ul>
+    <ul class="tkl">${p.threads.map(t => rowHtml(t, false, true)).join('') || '<li class="small">Nog geen onderwerpen over dit nummer. Begin er een, bv. over het intro of wie wat zingt.</li>'}</ul>
   </div>`;
 }
 
@@ -378,6 +400,11 @@ async function onClick(e: MouseEvent) {
     return;
   }
   const v = t.closest<HTMLElement>('[data-vote]');
+  if (v?.dataset.thread) {
+    const th = p.kind === 'song' ? p.threads.find(x => x.id === +v.dataset.thread!) : undefined;
+    if (th) { await castVote(th, v.dataset.vote as Choice); if (pane?.kind === 'song' && await loadSongPane(pane.song.id)) draw(true) }
+    return;
+  }
   if (v && p.kind === 'thread') { await castVote(p.thread, v.dataset.vote as Choice); return }
   const btn = t.closest<HTMLElement>('[data-a]');
   if (!btn) return;
@@ -466,9 +493,12 @@ async function castVote(t: Thread, choice: Choice) {
   if (!r.ok && (r.status !== 409 || !r.j?.current)) { toast(t.decision?'Je reactie is niet verstuurd. Controleer je verbinding en de deadline.':'Stemmen lukte niet.', 5000, 'shake'); return }
   const nt: Thread = r.ok ? r.j : r.j.current;
   if (pane?.kind === 'thread' && pane.thread.id === t.id) pane.thread = nt;
+  const i = bandThreads.findIndex(x => x.id === nt.id);
+  if (i >= 0) { bandThreads[i] = { ...nt, unread: bandThreads[i].unread }; drawBand() } // the list follows at once
   if (!r.ok) toast('Dit voorstel is al afgesloten.');
   else if(nt.decision?.state==='applied')toast('Iedereen akkoord. Bezetting bijgewerkt.',3500,'nod');
   else if (state(nt) === 'accepted' && state(t) !== 'accepted') toast('Aangenomen. Iemand kan het nu uitvoeren.', 6000, 'nod');
+  else if (!(pane?.kind === 'thread' && pane.thread.id === t.id)) toast(`Gestemd: ${CHOICES.find(c => c[0] === choice)?.[1] ?? choice}.`, 2500, 'nod');
   if(pane?.kind==='thread' && pane.thread.id===t.id){
     draw(true);
     if(t.decision&&r.ok&&choice==='nee')document.querySelector<HTMLTextAreaElement>('#inspB .cvf textarea')?.focus();
@@ -516,6 +546,9 @@ export async function bandTalk(el: HTMLElement) {
   if (!el.onclick) {
     el.onclick = e => {
       const t = e.target as HTMLElement;
+      // A vote straight from the list (a lid, an open proposal).
+      const v = t.closest<HTMLElement>('[data-vote][data-thread]');
+      if (v) { const th = bandThreads.find(x => x.id === +v.dataset.thread!); if (th) void castVote(th, v.dataset.vote as Choice); return }
       const open = t.closest<HTMLElement>('[data-open]');
       // A take's comments live with the take: open it there (its timed comments next to the waveform).
       const rt = open && bandThreads.find(x => x.id === +open.dataset.open!);
@@ -547,7 +580,7 @@ function drawBand() {
   el.innerHTML = `<p class="small">Bespreek een onderwerp, stel een bezetting voor of stem over het repertoire.</p>
     ${newButtons(null)}
     <div class="chips">${chips.map(([k, l]) => `<button class="sm${bandFilter === k ? ' on' : ''}" data-filter="${k}">${l}</button>`).join('')}</div>
-    <ul class="tkl">${shown.map(t => rowHtml(t, true)).join('') || `<li class="small">${bandFilter ? 'Niets hier.' : 'Nog geen onderwerpen. Begin er een.'}</li>`}</ul>
+    <ul class="tkl">${shown.map(t => rowHtml(t, true, true)).join('') || `<li class="small">${bandFilter ? 'Niets hier.' : 'Nog geen onderwerpen. Begin er een.'}</li>`}</ul>
     ${archived.length ? `<details class="tkdone"><summary>Archief (${archived.length})</summary><ul class="tkarch">${archived.map(s => `<li><a href="/liedjes/${s.id}">${esc(s.title || 'Naamloos')}</a>${s.artist ? ` <span class="small">${esc(s.artist)}</span>` : ''}<span class="sp"></span><button class="sm" data-restore="${s.id}">Terughalen</button></li>`).join('')}</ul></details>` : ''}`;
 }
 

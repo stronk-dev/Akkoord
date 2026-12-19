@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -146,6 +147,12 @@ type ThreadVote struct {
 	Choice string `json:"choice"`
 }
 
+// Voter is a lid who may still vote on an open proposal.
+type Voter struct {
+	Member int64  `json:"member"`
+	Name   string `json:"name"`
+}
+
 // Conv is a conversation as one member sees it.
 type Conv struct {
 	Decision      *Decision `json:"decision,omitempty"`
@@ -179,6 +186,7 @@ type Conv struct {
 	LastAt        int64     `json:"last_at"`    // unix ms
 	LastBy        string    `json:"last_by,omitempty"`
 	LastBody      string    `json:"last_body,omitempty"`
+	LastMember    int64     `json:"last_member,omitempty"` // who wrote the last message (for a face); 0 for a label or a blocked person
 	Messages      int       `json:"messages"`
 	Unread        int       `json:"unread"` // messages by others I have not read (1 for a new thread without any)
 	Archived      int64     `json:"archived_at,omitempty"`
@@ -189,6 +197,7 @@ type Conv struct {
 	Outcome  string       `json:"outcome,omitempty"` // applied | closed
 	Votes    []ThreadVote `json:"votes,omitempty"`
 	Members  int          `json:"members,omitempty"` // who can vote
+	Waiting  []Voter      `json:"waiting,omitempty"` // an open proposal: the lids who have not voted yet
 	Result   string       `json:"result,omitempty"`  // open | aangenomen | verworpen
 	// Pleinen only (pleinen.go): the plein; Space, Messages and Unread stay 0.
 	Plein int64 `json:"plein,omitempty"`
@@ -388,7 +397,7 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 		(SELECT count(*) FROM messages x WHERE x.conversation_id = c.id AND x.deleted = 0 AND `+others+` AND x.created_at > `+seen+`)
 			+ (c.kind != 'channel' AND coalesce(c.created_by, 0) != ?1 AND c.created_at > `+seen+`
 				AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.conversation_id = c.id AND x.deleted = 0)),
-		coalesce((SELECT coalesce(lm.display_name, x.author_label, '') || char(10) || x.body FROM messages x LEFT JOIN members lm ON lm.id = x.author_id
+		coalesce((SELECT coalesce(x.author_id, 0) || char(10) || coalesce(lm.display_name, x.author_label, '') || char(10) || x.body FROM messages x LEFT JOIN members lm ON lm.id = x.author_id
 			WHERE x.conversation_id = c.id AND x.deleted = 0 ORDER BY x.id DESC LIMIT 1), '')
 		FROM conversations c LEFT JOIN songs sg ON sg.id = c.song_id LEFT JOIN setlists sl ON sl.id = c.setlist_id LEFT JOIN events e ON e.id = c.event_id
 		LEFT JOIN recordings rc ON rc.id = c.recording_id LEFT JOIN spaces sp ON sp.id = c.space_id
@@ -404,6 +413,7 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 	}
 	all := []Conv{}
 	var directs []int
+	var blocked map[int64]bool // the viewer's person blocks: no preview of their last message
 	for rows.Next() {
 		var c Conv
 		var last string
@@ -451,10 +461,20 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 			// (SOCIAL §2.3; a post as the band names no member).
 			c.Messages, c.Unread, last, c.CreatedBy, c.Creator = 0, 0, "", 0, ""
 		}
-		if by, body, ok := strings.Cut(last, "\n"); ok {
+		if author, rest, ok := strings.Cut(last, "\n"); ok {
+			by, body, _ := strings.Cut(rest, "\n")
+			c.LastMember, _ = strconv.ParseInt(author, 10, 64)
 			c.LastBy, c.LastBody = by, body
 			if r := []rune(body); len(r) > 140 {
 				c.LastBody = string(r[:140]) + "…"
+			}
+			if c.LastMember != 0 {
+				if blocked == nil {
+					blocked = s.BlockedMembers(ctx, m.Account)
+				}
+				if blocked[c.LastMember] {
+					c.LastMember, c.LastBy, c.LastBody = 0, "", ""
+				}
 			}
 		}
 		if direct {
@@ -510,6 +530,7 @@ func (s *Store) convPeople(ctx context.Context, id int64) ([]int64, error) {
 func (s *Store) addVotes(ctx context.Context, m Member, cs []Conv) error {
 	n := -1
 	var names map[int64]string
+	var lids []Voter
 	for i := range cs {
 		c := &cs[i]
 		if c.Kind != KindAdd && c.Kind != KindDrop && c.Decision == nil {
@@ -568,8 +589,45 @@ func (s *Store) addVotes(ctx context.Context, m Member, cs []Conv) error {
 			continue
 		}
 		c.Result = ProposalResult(cnt["ja"], cnt["nee"], cnt["neutraal"], n)
+		if c.ClosedAt == 0 {
+			// Who has not voted yet: the band's lids, as everyone who reads the
+			// proposal already sees their names on the votes.
+			if lids == nil {
+				if lids, err = s.proposalLids(ctx, m.Workspace.ID); err != nil {
+					return err
+				}
+			}
+			voted := map[int64]bool{}
+			for _, v := range c.Votes {
+				voted[v.Member] = true
+			}
+			c.Waiting = []Voter{}
+			for _, l := range lids {
+				if !voted[l.Member] {
+					c.Waiting = append(c.Waiting, l)
+				}
+			}
+		}
 	}
 	return nil
+}
+
+// proposalLids: the band's lids, who vote on proposals, by name.
+func (s *Store) proposalLids(ctx context.Context, ws int64) ([]Voter, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, display_name FROM members WHERE workspace_id = ? AND removed_at IS NULL AND tier = 'lid' ORDER BY display_name COLLATE NOCASE, id`, ws)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Voter{}
+	for rows.Next() {
+		var v Voter
+		if err := rows.Scan(&v.Member, &v.Name); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
 }
 
 // Convs lists what m may read with filter f.
