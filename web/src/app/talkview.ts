@@ -179,12 +179,11 @@ const redo = () => host && (route.kind === 'bands' || route.kind === 'band') ? s
 
 /** Show the Overleg area for the current URL. */
 const lastKey = () => 'akkoord.overleg.last.' + band();
-/** Where Overleg lands: the channel (or 1-on-1) with the latest unread
- * message, else the one used last on this device, else the only
- * conversation there is, else on a desktop the first channel (0: the list). */
-/** Where Overleg lands: a conversation id, 0 for the list, or 'inbox' on a
- *  phone when two or more conversations are unread (U93): there the inbox
- *  says who wrote, one tap from each. With one unread it opens that one. */
+/** Where Overleg lands: on a phone with two or more unread conversations the
+ * inbox ('inbox', U93: it says who wrote, one tap from each); else the channel
+ * (or 1-on-1) with the latest unread message, else the one used last on this
+ * device, else the only conversation there is, else on a desktop the first
+ * channel (0: the list). */
 function landing(desk: boolean): number | 'inbox' {
   const open = chans.filter(c => !c.archived_at), mine = directs.filter(c => !c.archived_at);
   const unread = [...open.filter(c => (counts?.channels?.[c.id] ?? c.unread) > 0), ...mine.filter(c => (counts?.directs?.[c.id] ?? c.unread) > 0)]

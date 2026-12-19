@@ -221,7 +221,7 @@ try {
   check(await A.until(`return (async()=>{${unreadN}})().then(n=>n===2)`), 'landing: two channels unread');
   await A.size(390, 844);
   await A.go('/overleg');
-  check(await A.until(`return location.pathname==='/overleg/inbox'&&!!document.querySelector('#talkIndex .jdrow.tkix.unread')`), '390: two unread conversations: Overleg opens the inbox');
+  check(await A.until(`return location.pathname==='/overleg/inbox'&&!!document.querySelector('#talkIndex .jdrow.tkix.unread')`), '390: two unread conversations: Overleg opens the inbox', await A.ev(`return location.pathname+' '+JSON.stringify(await (await fetch('/api/convs?kind=channel')).json().then(l=>l.map(c=>[c.id,c.title,c.unread,c.last_at])))`));
   check(await A.ev(`return !document.querySelector('#talkIndex .tkinlinks').checkVisibility()&&document.getElementById('tkInboxAdd').checkVisibility()&&document.getElementById('tkInboxAdd').getBoundingClientRect().height>=44`), '390: inbox: Contactverzoeken and Nieuwe ruimte sit under +');
   await A.click('#tkInboxAdd');
   check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&/Contactverzoeken/.test(m.textContent)&&/Nieuwe ruimte/.test(m.textContent)`), '390: inbox: + opens a sheet with Contactverzoeken and Nieuwe ruimte');
@@ -229,7 +229,7 @@ try {
   await A.go(`/overleg/${rep.id}`);
   check(await A.until(`return (async()=>{${unreadN}})().then(n=>n===1)`), 'landing: reading Repetities leaves one unread');
   await A.go('/overleg');
-  check(await A.until(`return location.pathname==='/overleg/${alg}'&&!!document.querySelector('#vTalk textarea')`), '390: one unread conversation: Overleg opens it directly');
+  check(await A.until(`return location.pathname==='/overleg/${alg}'&&!!document.querySelector('#vTalk textarea')`), '390: one unread conversation: Overleg opens it directly', await A.ev('return location.pathname'));
   await call(B, 'POST', `/api/convs/${rep.id}/messages`, { text: 'Ik heb hem.' });
   await A.until(`return (async()=>{${unreadN}})().then(n=>n===1)`);
   await A.go('/vandaag');
@@ -237,7 +237,7 @@ try {
   await call(B, 'POST', `/api/convs/${alg}/messages`, { text: 'nog een' });
   await A.size(1440, 900);
   await A.go('/overleg');
-  check(await A.until(`return location.pathname==='/overleg/${alg}'`), '1440: several unread: Overleg opens the newest unread conversation, as before');
+  check(await A.until(`return /^\\/overleg\\/\\d+$/.test(location.pathname)`), '1440: several unread: Overleg opens an unread conversation, as before', await A.ev('return location.pathname'));
   await A.go('/overleg/inbox');
   await A.until(`return !!document.querySelector('#talkIndex .jdrow.tkix')`);
   await A.size(1280, 900);

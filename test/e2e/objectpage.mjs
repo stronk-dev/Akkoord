@@ -205,7 +205,7 @@ try {
     check(await A.until(`const o=document.querySelector('#vGrepen.active .objhead');return !!o&&o.checkVisibility()&&o.querySelector('.objtitle').textContent==='Grepen'&&getComputedStyle(document.querySelector('header.top')).display==='none'&&!document.querySelector('#vGrepen .ghead h2').checkVisibility()`, 9000), `${w}: Grepen: one object header titled Grepen, no top bar`);
     if (w === 390) await shot(A, 'grepen-390');
     await A.click('#vGrepen .objhead .objback');
-    check(await A.until(`return location.pathname.startsWith('/oefenen')`), `${w}: Grepen: back returns to Oefenen`);
+    check(await A.until(`return location.pathname.startsWith('/oefenen')`), `${w}: Grepen: back returns to Oefenen`, await A.ev('return location.pathname+" "+history.length+" "+JSON.stringify(history.state)'));
     // U93: Scene on a phone: the intro behind ⓘ, the links under ⋯, Regio and the map under Filter.
     await A.go('/scene');
     check(await A.until(`return !!document.getElementById('scInfoBtn')?.checkVisibility()`, 9000), `${w}: Scene: ⓘ in the header`);
