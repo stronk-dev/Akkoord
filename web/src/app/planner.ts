@@ -321,7 +321,11 @@ function autoNote(id: number, day: string, part: Part) {
     : ` <span class="plauto ov" data-tip="Zelf ingevuld, na de boeking in de andere band"><span class="plsrc">${icon('pencil')} zelf</span> ondanks ${busyHtml(a.busy).replace('Bezet', 'bezet')}</span>`;
 }
 function names(ms: QMember[], day: string, part: Part) {
-  return ms.length ? ms.map(m => `<span class="pname${autos.get(key(m.id, day, part))?.auto ? ' isauto' : ''}">${avatar(m, 20)} ${esc(m.name)}${m.id === me() ? ' (jij)' : ''}${m.roles.length ? ` <span class="small">${esc(m.roles.join(', '))}</span>` : ''}${staleNote(m.id, day, part)}${autoNote(m.id, day, part)}</span>`).join('') : '<span class="small">niemand</span>';
+  // The name on one line; a note (Bezet bij <band> (optie), not confirmed) on one line under it (U59).
+  return ms.length ? ms.map(m => {
+    const sub = staleNote(m.id, day, part) + autoNote(m.id, day, part);
+    return `<span class="pname${autos.get(key(m.id, day, part))?.auto ? ' isauto' : ''}${sub ? ' hassub' : ''}">${avatar(m, 20)}<span class="pnm">${esc(m.name)}${m.id === me() ? ' (jij)' : ''}${m.roles.length ? ` <span class="small">${esc(m.roles.join(', '))}</span>` : ''}</span>${sub ? `<span class="plsub" title="${sub.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()}">${sub.trim()}</span>` : ''}</span>`;
+  }).join('') : '<span class="small">niemand</span>';
 }
 /** "Leren voor dit optreden · 2 te gaan": my leerlijst's songs for this
  *  event (the list was made for it) or in its setlist, to Mijn leerlijst. */
@@ -644,9 +648,10 @@ function go(m: string) {
 
 export function initPlanner() {
   const style = document.createElement('style'); style.textContent = '.plev a.pllearn{display:inline-flex;align-items:center;gap:4px;color:var(--accent-text);font-weight:600}' + CSS; document.head.append(style);
-  $('plLegend').innerHTML = `<span class="pp ok"><span class="cnt">3/3</span></span> compleet · <span class="pp" style="--lv:50%"><span class="cnt">2/4</span></span> hoe voller, hoe meer kunnen (misschien telt half) ·
-    <span class="a-kan">${icon('check')}</span> kan · <span class="a-misschien">${icon('maybe')}</span> misschien · <span class="a-niet">${icon('x')}</span> kan niet · leeg: nog geen antwoord (een telling staat er pas als iemand kan). · <span class="pp new" style="--lv:0%"><span class="cnt">1/4</span></span> gewijzigd sinds je vorige bezoek (stip: door een ander in de laatste 3 dagen) · <span class="pp stale" style="--lv:0%"><span class="cnt">1/4</span></span> jouw antwoord is lang niet bevestigd · <span class="me a-misschien auto">${icon('maybe')}</span> automatisch, uit je andere band (bezet) ·
-    <span class="evb lg st-voorstel"><i>Voorstel</i></span> <span class="evb lg st-optie"><i>Optie</i></span> <span class="evb lg">Bevestigd</span> <span class="evb lg st-geschrapt"><i>Geschrapt</i></span> afspraken. Tik een dagdeel om je antwoord te wisselen: leeg, kan, misschien, kan niet, weer leeg (rechtsklik: terug naar het vorige; met het toetsenbord: pijltjes en spatie); tik de datum voor details en plannen. Rechtsklik op de geselecteerde dag of Esc sluit hem.`;
+  // A compact chip legend under the grid; the long explanation folds behind Uitleg.
+  $('plLegend').innerHTML = `<div class="plchips"><span class="a-kan">${icon('check')} kan</span><span class="a-misschien">${icon('maybe')} misschien</span><span class="a-niet">${icon('x')} kan niet</span><span><span class="pp ok"><span class="cnt">3/3</span></span> compleet</span><span><span class="pp new" style="--lv:0%"><span class="cnt">1/4</span></span> gewijzigd</span><span><span class="me a-misschien auto">${icon('maybe')}</span> automatisch</span><span class="evb lg st-voorstel"><i>Voorstel</i></span><span class="evb lg st-optie"><i>Optie</i></span><span class="evb lg">Bevestigd</span></div>
+    <details class="plexpl"><summary>Uitleg</summary><p><span class="pp" style="--lv:50%"><span class="cnt">2/4</span></span> hoe voller, hoe meer kunnen (misschien telt half); leeg: nog geen antwoord (een telling staat er pas als iemand kan). <span class="pp new" style="--lv:0%"><span class="cnt">1/4</span></span> gewijzigd sinds je vorige bezoek (stip: door een ander in de laatste 3 dagen). <span class="pp stale" style="--lv:0%"><span class="cnt">1/4</span></span> jouw antwoord is lang niet bevestigd. <span class="me a-misschien auto">${icon('maybe')}</span> automatisch, uit je andere band (bezet). <span class="evb lg st-geschrapt"><i>Geschrapt</i></span> afspraak gaat niet door.</p>
+    <p>Tik een dagdeel om je antwoord te wisselen: leeg, kan, misschien, kan niet, weer leeg (rechtsklik: terug naar het vorige; met het toetsenbord: pijltjes en spatie); tik de datum voor details en plannen. Rechtsklik op de geselecteerde dag of Esc sluit hem.</p></details>`;
   $('plHead').addEventListener('toggle', e => {
     const d = e.target as HTMLDetailsElement;
     if (d.matches?.('details.plchg')) chgOpen = d.open;
