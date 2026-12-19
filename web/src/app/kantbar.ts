@@ -148,27 +148,29 @@ export function bindKant(h: KantHost) {
     if (sectionRange(h.text(), sel.from)?.name !== sectionRange(h.text(), sel.to)?.name) sel = { ...sel, from: row, to: row };
     paint(); refreshWhat();
   };
-  let drag: { end: 'from' | 'to' } | null = null;
+  let drag: { end: 'from' | 'to'; moved: boolean } | null = null, skipClick = false;
   box.addEventListener('pointerdown', e => {
     if (!sel || e.button > 0) return;
     const r = lineRow(e.target as Element);
     if (r === undefined) return;
     const { lo } = span(sel);
-    if (r === lo || r === sel.to) { drag = { end: r === lo && r !== sel.to ? 'from' : 'to' }; e.preventDefault(); e.stopPropagation() }
+    if (r === lo || r === sel.to) { drag = { end: r === lo && r !== sel.to ? 'from' : 'to', moved: false }; e.preventDefault(); e.stopPropagation() }
   }, true);
   addEventListener('pointermove', e => {
     if (!sel || !drag) return;
     const r = lineRow(document.elementFromPoint(e.clientX, e.clientY));
     if (r === undefined || sectionRange(h.text(), r)?.head === r) return;
+    drag.moved = true;
     if (drag.end === 'from' && r <= sel.to) sel = { ...sel, from: r };
     else if (drag.end === 'to' && r >= sel.from) sel = { ...sel, to: r };
     paint(); refreshWhat();
   });
-  addEventListener('pointerup', () => { drag = null });
+  addEventListener('pointerup', () => { skipClick = !!drag?.moved; drag = null });
   box.addEventListener('click', e => {
     if (!sel) return;
     const r = lineRow(e.target as Element);
     e.preventDefault(); e.stopImmediatePropagation(); // no grips, no menus while picking
+    if (skipClick) { skipClick = false; return } // the click that ends a drag
     if (r !== undefined) take(r);
   }, true);
 

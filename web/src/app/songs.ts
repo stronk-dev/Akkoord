@@ -4,7 +4,7 @@
 
 import { t as tr, tn, locale } from './i18n.ts';
 import { parseSong, parseClock, arranged, sameHead, headRow, type Song } from '../song/parse.ts';
-import { kantByRow, removeKant } from '../song/kant.ts';
+import { kantByRow, removeKant, onlyKantChanged } from '../song/kant.ts';
 import { bindKant } from './kantbar.ts';
 import { stageFit, paperFit, type StageFrame } from '../song/stage.ts';
 import { paper, headRows, PRINT, hasKant, KANT_SIDE, kantMargin, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
@@ -33,7 +33,7 @@ import { modal, nav, pagePath, actToast, $, esc, placePopup, api, app, owner, cl
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop, refitAfterInk } from './ink.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
-import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, insertBlock, editorHistory, editorNative } from './editor.ts';
+import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { openFill, closeFill, fillButton, fillBadge, tapSource, type FillCtl } from './aanvullen.ts';
 import type { Scope as FillScope, Sources as FillSources } from '../song/proposal.ts';
@@ -171,7 +171,6 @@ function kantLock(): string {
   if (viewing) return 'Je bekijkt een oude versie, die verandert niet meer. Een kanttekening zet je op de huidige versie.';
   if (sheetGig()) return 'Je leest het blad uit de set van het optreden, dat staat vast. Open het liedje zelf om een kanttekening te zetten.';
   if (trying) return 'Je probeert een andere toonsoort. Kies eerst Terug of Toepassen.';
-  if (src().readOnly) return 'De tekst staat even op slot (een conflict of geen verbinding). Probeer het zo weer.';
   return '';
 }
 /** Start a kanttekening (kantbar.ts, bound with the sheet): on a header or line row, or ask for the section first. */
@@ -2822,7 +2821,8 @@ function bind() {
     can: () => edHost.editable(),
     move: (row, tok, to) => { moveChordAt(row, tok, to) },
     text: () => src().value,
-    apply: next => applySource(next),
+    // A kanttekening (and its undo) also lands while the editor is paused for my own key view.
+    apply: next => (!kantLock() && onlyKantChanged(src().value, next) ? applyNotes : applySource)(next),
     menu: (t, x, y) => { const items = pagesCtx(t, { x, y }); if (items) ctxMenu(x, y, items, 'Blad', { sheet: true }) },
     // One undo history with the editor when it is shown: Ctrl+Z on the sheet or in the text undoes either.
     native: editorNative,

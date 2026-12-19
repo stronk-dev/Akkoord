@@ -831,3 +831,11 @@ export function applySource(next: string) {
   const d = diffSpan(ta.value, next);
   replaceRange(d.from, d.to, d.text, d.from + d.text.length);
 }
+/** A change of kanttekeningen only, also while the editor is paused for my own key or
+ *  capo view: it never touches chords or words, so it stays the band's text (DESIGN §4). */
+export function applyNotes(next: string) {
+  if (!ta) return;
+  const ro = ta.readOnly;
+  ta.readOnly = false;
+  try { applySource(next) } finally { ta.readOnly = ro }
+}

@@ -215,3 +215,9 @@ export function kantMarks(lines: Line[]): { before: Map<Line, string[]>; after: 
   for (const k of [...ks].reverse()) if (k.run) push(after, k.to, '}'); // an inner run closes first
   return { before, after };
 }
+
+/** Whether two texts differ only in their kanttekening lines (">> …"). */
+export function onlyKantChanged(a: string, b: string): boolean {
+  const rest = (t: string) => t.split('\n').filter(l => !KANT.test(l)).join('\n');
+  return a !== b && rest(a) === rest(b);
+}
