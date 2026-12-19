@@ -49,6 +49,19 @@ try {
   const pw = await call(A, 'PUT', '/api/account/password', { username: 'anna', password: 'lang genoeg wachtwoord' });
   check(pw.status === 200, 'Anna: a password', pw);
 
+  // An own recording on her Muzikantkaart (a tiny wav, uploaded as the card editor does).
+  const rec = await A.ev(`const pcm=800,b=new Uint8Array(44+pcm),v=new DataView(b.buffer),s=(o,t)=>[...t].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+    s(0,'RIFF');v.setUint32(4,36+pcm,true);s(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,16000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);s(36,'data');v.setUint32(40,pcm,true);
+    const h={'Content-Type':'application/json','X-Akkoord':'1'};
+    const c=await (await fetch('/api/me/opnames',{method:'POST',headers:h,body:JSON.stringify({name:'Thuis geoefend',size:b.length})})).json();
+    const up=await fetch('/api/me/opnames/'+c.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+    const done=await fetch('/api/me/opnames/'+c.id+'/complete',{method:'POST',headers:h,body:JSON.stringify({duration:0.05})});
+    return {id:c.id,up:up.status,done:done.status}`);
+  check(rec?.id && rec.up === 200 && rec.done === 200, 'Anna: an own recording on her Muzikantkaart', rec);
+
+  const mk = await call(A, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Anna', instruments: ['zang'], bands: [], sample_rec: rec?.id });
+  check(mk.status === 200, 'Anna: her Muzikantkaart, with the recording as Zo klinkt het', mk);
+
   // ---- Mijn gegevens downloaden ----
   await A.go('/ik/account');
   check(await A.until(`return !!document.getElementById('aExport')&&!!document.getElementById('aDelete')`), 'Ik → Account: Je gegevens (download and delete)');
@@ -56,6 +69,8 @@ try {
   check(mine?.status === 200 && mine.type === 'application/zip' && mine.pk && /akkoord-mijn-gegevens-/.test(mine.disp), 'Mijn gegevens downloaden: a zip', mine && { ...mine, text: undefined });
   check(['README.txt', 'account.json', 'bands.json', 'liedjes.json', 'berichten.json', 'beschikbaarheid.json'].every(n => mine?.text.includes(n)), 'the zip holds README.txt and the JSON files');
   check(/liedjes\/[^\n]*Annas-lied/.test(mine?.text ?? ''), 'the zip holds my song revision');
+  check(mine?.text.includes('muzikantkaart.json'), 'the zip holds my Muzikantkaart');
+  check(mine?.text.includes('eigen-opnames.json') && new RegExp(`eigen-opnames/${rec?.id}-[^\\n]*\\.wav`).test(mine?.text ?? ''), 'the zip holds my own card recording and eigen-opnames.json');
 
   // ---- Account verwijderen ----
   await A.click('#aDelete');

@@ -74,6 +74,7 @@ func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
 	}
 	s.copyFiles(r, o, x.Docs["recordings"].([]map[string]any), x.Recordings, "opnames", false)
 	s.copyFiles(r, o, x.Docs["media"].([]map[string]any), x.Media, "fotos-en-videos", true)
+	s.cardFiles(r, o, x.Docs["card_recordings"].([]map[string]any))
 	for _, a := range x.Avatars {
 		ext := map[string]string{"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[a.Mime]
 		o.bytes("profiel/foto-"+zipName(a.Band, 40)+"."+ext, a.Bytes)
@@ -98,6 +99,8 @@ func (s *server) myExport(w http.ResponseWriter, r *http.Request) {
 	o.json("spullen.json", map[string]any{"beheer": x.Docs["gear"], "geleend": x.Docs["gear_loans"]})
 	o.json("beoordelingen.json", x.Docs["take_ratings"])
 	o.json("fotos-en-videos.json", x.Docs["media"])
+	o.json("eigen-opnames.json", x.Docs["card_recordings"])
+	o.json("muzikantkaart.json", x.Docs["musician_card"])
 	o.json("samen-spelen.json", map[string]any{"aangevinkt": x.Docs["samen_spelen_ticks"], "allebei": x.Docs["samen_spelen_mutual"]})
 	o.json("invallen.json", map[string]any{"invallerlijst": first(x.Docs["invaller_optin"]), "antwoorden": x.Docs["invaller_answers"]})
 	o.json("nummers-die-ik-ken.json", x.Docs["tunebook"])
@@ -139,6 +142,15 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
                        onder opnames/.
   fotos-en-videos.json je eigen foto's en video's, originelen onder
                        fotos-en-videos/.
+  muzikantkaart.json   je Muzikantkaart zoals jij hem invulde: naam,
+                       instrumenten met niveau, regio, genres, wanneer je
+                       kunt, over jou, welke bands en of je foto erop staat,
+                       of hij aan staat, wat bij Zo klinkt het staat en
+                       wanneer je hem het laatst wijzigde. Wie je kaart
+                       volgt of bekeek, wordt niet meegegeven.
+  eigen-opnames.json   je eigen opnames op je Muzikantkaart: naam, datum,
+                       duur en welke "Zo klinkt het" is, met de originelen
+                       onder eigen-opnames/.
   samen-spelen.json    "Nog eens samen spelen" na een jam: wie jij
                        aanvinkte, en met wie het van beide kanten kwam.
                        Nooit wie jou aanvinkte als jij dat niet deed.
@@ -161,6 +173,38 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
 Niet bewaard en dus ook niet hier: e-mail, telefoonnummer, locatie, IP-
 adressen, wachtwoorden (alleen een hash, die niet meegaat) en sleutels.
 `
+
+// cardFiles streams the originals of the person's own recordings on the
+// Muzikantkaart into the zip under eigen-opnames/, wherever their placement
+// keeps them (local, S3 or a machine: cardOriginal), and notes in each row
+// its zip path, its day and whether it is Zo klinkt het. An original that
+// cannot be read now is marked missing, as copyFiles does.
+func (s *server) cardFiles(r *http.Request, o *zipOut, rows []map[string]any) {
+	for _, row := range rows {
+		id, _ := row["id"].(int64)
+		name, _ := row["name"].(string)
+		ext, _ := row["ext"].(string)
+		created, _ := row["created_at"].(int64)
+		chosen, _ := row["zo_klinkt_het"].(int64)
+		row["zo_klinkt_het"] = chosen == 1
+		row["day"] = time.UnixMilli(created).Format("2006-01-02")
+		path := fmt.Sprintf("eigen-opnames/%d-%s", id, zipName(name, 60))
+		if ext != "" {
+			path = strings.TrimSuffix(path, "."+ext) + "." + zipName(ext, 8)
+		}
+		ok := false
+		if c, err := s.st.CardRecording(r.Context(), id); err == nil && s.recDir != "" {
+			if f, err := s.cardOriginal(r.Context(), c); err == nil {
+				ok = o.original(path, f)
+			}
+		}
+		if ok {
+			row["file"] = path
+		} else {
+			row["file"], row["missing"] = nil, true
+		}
+	}
+}
 
 // ---------- Account verwijderen ----------
 
@@ -230,6 +274,7 @@ func (s *server) deleteErr(w http.ResponseWriter, acct int64, err error) bool {
 // and its bands refetch their members. Returns how many bands it was in.
 func (s *server) accountGone(acct int64, d store.Deleted) int {
 	s.hub.disconnectAccount(acct)
+	s.sweepCardFiles(s.jobs.ctx) // own recordings on the card: their files go now (cardrec.go)
 	bands := map[int64]bool{}
 	for id, ws := range d.Members {
 		s.hub.disconnect(id)

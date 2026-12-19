@@ -522,6 +522,8 @@ internal/store/bandpage.go      profile
 internal/store/bandquestions.go profile
 internal/server/publicquestion.go profile
 internal/store/muzikant.go      profile samenspelen
+internal/server/cardrec.go      profile thuis
+internal/store/cardrec.go       profile thuis
 
 # ---- social events and open jams ----------------------------------------------
 web/src/app/scene.ts            repertoire jam wbw samenspelen prikbord invaller widescreen
@@ -1172,6 +1174,8 @@ internal/db/migrations/0123_evening_request_delete.sql bemiddeling
 internal/server/eveningpurge_test.go NONE
 internal/db/migrations/0124_evening_request_purge.sql bemiddeling
 
+# ---- own recordings on the Muzikantkaart (U71) ----
+internal/db/migrations/0125_card_recordings.sql profile thuis
 
 # Band → Overzicht (U45): Klaar voor {dag}?, Dit jaar, the lid's tiles; the readiness is shared with the start page's Straks.
 web/src/app/bandoverzicht.ts     band tiers reach vandaag
