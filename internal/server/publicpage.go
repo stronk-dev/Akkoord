@@ -29,6 +29,8 @@ import (
 //	GET /p/{slug}                 the page (noindex unless "vindbaar voor zoekmachines")
 //	GET /p/{slug}/agenda.ics      the public gigs
 //	GET /p/{slug}/logo            the logo, when shown
+//	GET /p/{slug}/photo           the group photo, when the logo is shown
+//	POST /p/{slug}/vraag          Vraag het de band: a visitor's question (publicquestion.go)
 //	GET /p/{slug}/take/{id}?e=&t= a take marked Openbaar: a signed URL that expires, Range requests
 //	GET /p/{slug}/member/{id}/photo the picture of a member who shows their name and photo
 //
@@ -48,6 +50,8 @@ func (s *server) publicRoutes(mux *http.ServeMux, proxy netip.Addr) {
 	mux.HandleFunc("GET /p/{slug}", lim.wrap(s.publicPage))
 	mux.HandleFunc("GET /p/{slug}/agenda.ics", lim.wrap(s.publicICS))
 	mux.HandleFunc("GET /p/{slug}/logo", lim.wrap(s.publicLogo))
+	mux.HandleFunc("GET /p/{slug}/photo", lim.wrap(s.publicPhoto))
+	mux.HandleFunc("POST /p/{slug}/vraag", lim.wrap(s.postQuestion)) // Vraag het de band (publicquestion.go)
 	mux.HandleFunc("GET /p/{slug}/take/{id}", lim.wrap(s.publicTake))
 	mux.HandleFunc("GET /p/{slug}/member/{id}/photo", lim.wrap(s.publicMemberPhoto))
 	s.publicAgendaRoutes(mux, lim)  // the public agenda (publicagenda.go)
@@ -135,6 +139,8 @@ type publicView struct {
 	Genres                                              []string
 	Links                                               []publicLink
 	Logo, Indexable, Agenda, Boekbaar                   bool
+	Photo                                               string // the group photo's URL, behind the logo's switch
+	Ask                                                 *publicAsk
 	Gigs                                                []publicGig
 	Takes                                               []publicTake
 	Releases                                            []publicRel
@@ -212,18 +218,31 @@ func (s *server) publicPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	var ask *publicAsk
+	if p.Public.Ask {
+		ask = &publicAsk{Token: s.askToken(time.Now().Unix()), Sent: r.URL.Query().Get("vraag") == "verstuurd"}
+	}
+	s.renderPublicPage(w, r, ws, p, http.StatusOK, ask)
+}
+
+// renderPublicPage: the page from the filtered lists only, with the question
+// form in the state ask gives (nil when the band switched it off).
+func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int64, p store.BandPage, status int, ask *publicAsk) {
 	ctx := r.Context()
 	b, err := s.st.Band(ctx, ws)
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
-	v := publicView{Name: b.Name, Slug: p.Public.Slug, Initials: bandInitials(b.Name), Region: regionName(p.Region), Genres: p.Genres, Indexable: p.Public.Indexable}
+	v := publicView{Ask: ask, Name: b.Name, Slug: p.Public.Slug, Initials: bandInitials(b.Name), Region: regionName(p.Region), Genres: p.Genres, Indexable: p.Public.Indexable}
 	if p.Public.Bio {
 		v.Bio = b.Bio
 	}
 	if p.Public.Logo && b.Logo != 0 {
 		v.Logo = true
+	}
+	if p.Public.Logo && b.Photo != 0 { // the group photo: behind the logo's switch
+		v.Photo = "/p/" + p.Public.Slug + "/photo?v=" + strconv.FormatInt(b.Photo, 10)
 	}
 	if p.Public.Links {
 		for _, l := range []publicLink{{"spotify", "Spotify", p.Links.Spotify}, {"bandcamp", "Bandcamp", p.Links.Bandcamp}, {"youtube", "YouTube", p.Links.YouTube}, {"instagram", "Instagram", p.Links.Instagram}, {"website", "Website", p.Links.Website}} {
@@ -288,7 +307,9 @@ func (s *server) publicPage(w http.ResponseWriter, r *http.Request) {
 		base = scheme + "://" + r.Host
 	}
 	v.URL = base + "/p/" + p.Public.Slug
-	if v.Logo {
+	if v.Photo != "" {
+		v.Image = base + v.Photo
+	} else if v.Logo {
 		v.Image = v.URL + "/logo?v=" + strconv.FormatInt(b.Logo, 10)
 	}
 	v.Agenda = s.publicAgendaOn(r)
@@ -311,10 +332,18 @@ func (s *server) publicPage(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-cache, no-transform")
-	h.Set("Content-Security-Policy", publicCSP("'none'"))
+	csp := publicCSP("'none'")
+	if ask != nil { // the question form posts to this page's own /vraag
+		csp = strings.Replace(csp, "form-action 'none'", "form-action 'self'", 1)
+	}
+	h.Set("Content-Security-Policy", csp)
 	if !v.Indexable {
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 	}
+	if ask != nil && (ask.Error != "" || ask.Sent) {
+		h.Set("X-Robots-Tag", "noindex, nofollow")
+	}
+	w.WriteHeader(status)
 	if err := publicTmpl.Execute(w, v); err != nil {
 		serverErr(w, err)
 	}
@@ -367,6 +396,24 @@ func (s *server) publicLogo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mime, b, v, err := s.st.BandLogo(r.Context(), ws)
+	if err != nil {
+		notFoundPage(w)
+		return
+	}
+	serveImage(w, r, mime, b, v)
+}
+
+// publicPhoto: the band's group photo, behind the logo's switch.
+func (s *server) publicPhoto(w http.ResponseWriter, r *http.Request) {
+	ws, p, ok := s.publicBand(w, r)
+	if !ok {
+		return
+	}
+	if !p.Public.Logo {
+		notFoundPage(w)
+		return
+	}
+	mime, b, v, err := s.st.BandPhoto(r.Context(), ws)
 	if err != nil {
 		notFoundPage(w)
 		return

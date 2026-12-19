@@ -106,6 +106,7 @@ type server struct {
 	reqGuard requestGuard
 	fanGuard requestGuard // Aanhang worden (fanrequests.go)
 	noticeGuard noticeGuard // Melden without an account (publicnotice.go)
+	askGuard    noticeGuard // Vraag het de band on the public page (publicquestion.go)
 	// Avond aanvragen (mediation.go): the same guard for the organiser form
 	eveGuard requestGuard
 	// public band pages (publicpage.go): -public-pages=false switches them off
@@ -293,6 +294,9 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/band/logo", s.auth(s.getBandLogo))
 	mux.Handle("PUT /api/band/logo", s.auth(s.putBandLogo))
 	mux.Handle("DELETE /api/band/logo", s.auth(s.deleteBandLogo))
+	mux.Handle("GET /api/band/photo", s.auth(s.getBandPhoto))
+	mux.Handle("PUT /api/band/photo", s.auth(s.putBandPhoto))
+	mux.Handle("DELETE /api/band/photo", s.auth(s.deleteBandPhoto))
 	mux.Handle("POST /api/logout", s.auth(s.logout))
 	mux.Handle("GET /api/members", s.auth(s.listMembers))
 	mux.Handle("POST /api/invites", s.auth(s.createInvite))

@@ -504,6 +504,8 @@ internal/server/publicpage.go   profile agenda
 internal/server/publicposter.go profile agenda
 internal/server/regions.go      profile pleinen jam
 internal/store/bandpage.go      profile
+internal/store/bandquestions.go profile
+internal/server/publicquestion.go profile
 internal/store/muzikant.go      profile samenspelen
 
 # ---- social events and open jams ----------------------------------------------

@@ -218,6 +218,8 @@ var lidOnly = []string{
 	// The band page and its public version (bandpage.go). My own name on it
 	// (PUT /api/band/page/name), reading it and the Muzikantkaart are lid and invaller.
 	"PUT /api/band/page", "PUT /api/band/page/gigs/{id}", "PUT /api/band/page/takes/{id}", "GET /api/band/page/takes",
+	// The group photo next to the logo, and a visitor's question from the public page (Weghalen).
+	"PUT /api/band/photo", "DELETE /api/band/photo", "DELETE /api/band/vragen/{id}",
 	// Releases (releases.go): only lids release, edit and withdraw for the band.
 	"GET /api/band/releases", "POST /api/band/releases", "PUT /api/band/releases/{id}", "PUT /api/band/releases/{id}/cover",
 	// The band's channel (posts.go): only lids post, edit, switch replies and hide.

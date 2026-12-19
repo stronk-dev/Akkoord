@@ -41,6 +41,7 @@ pot_entries practice_log publish_batches recording_parts recording_policies reco
 recordings reminder_days repertoire_band repertoire_lists required_roles rest_log rest_members
 rest_votes setlists share_links song_alignment_proposals song_alignment_revisions song_files song_merges song_refs song_role_revisions songs
 event_brief_links lesson_brief_links lesson_brief_takes stage_plot_links stage_plots take_ratings tier_requests voicing_sheets work_items workspace_logos
+workspace_photos band_questions
 `
 
 // A band child inherits its owner's cell through a required foreign key.
