@@ -268,6 +268,9 @@ body.insp-open.insp-dock{grid-template-columns:88px minmax(0,1fr)}
 .litems .lrnof{display:inline-flex;flex:none}.litems .lrnof .av+.av{margin-left:-5px;box-shadow:0 0 0 2px var(--card)}
 .litems .lmeta{display:flex;align-items:center;gap:6px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .litems .key{flex:none;width:122px;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:650}.litems .key b{color:var(--accent-text)}
+.litems button.key{background:none;border:1px solid transparent;border-radius:6px;padding:2px 4px;margin:0;color:inherit;font:inherit;font-size:14px;font-weight:650;text-align:left;white-space:nowrap;cursor:pointer;min-height:28px}.litems button.key:hover{border-color:var(--line)}
+.litems .ktr{display:none;flex:none;gap:2px}.litems .ktr button{min-height:28px;min-width:30px;padding:0 4px;font-size:12.5px;background:none;border:1px solid var(--line);border-radius:6px;color:var(--mut)}.litems .ktr button:hover{color:var(--ink);border-color:var(--ink)}
+@media (min-width:900px){.litems .ktr{display:inline-flex}.litems li.open .ktr{visibility:hidden}}
 .litems .slotTempo{flex:none;width:76px;text-align:left;font-size:13px;padding:2px 6px;color:var(--mut);background:none;border:1px solid transparent}.litems .slotTempo:hover{border-color:var(--line)}
 .litems .slotTempo[data-custom=true]{color:var(--accent-text);font-weight:650}
 .litems .dur{min-width:40px;text-align:right;font-size:13px;color:var(--mut)}
@@ -284,7 +287,7 @@ body.insp-open.insp-dock{grid-template-columns:88px minmax(0,1fr)}
 .litems .rm{color:var(--mut)}.litems .rm:hover{color:var(--accent-text)}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @container (max-width:560px){.litems{grid-template-columns:auto 1.25em minmax(0,1fr) auto auto;column-gap:6px}.litems>li[data-i]{column-gap:6px;padding:5px 6px}
-  .litems .lmeta{display:grid;grid-template-columns:auto auto;justify-items:end;gap:0 6px}.litems .lmeta .key{grid-column:1/-1;width:auto;min-width:0;text-align:right}
+  .litems .lmeta{display:grid;grid-template-columns:auto auto;justify-items:end;gap:0 6px}.litems .lmeta .key{grid-column:1/-1;width:auto;min-width:0;text-align:right}.litems .lmeta .ktr{grid-column:1/-1}
   .litems .slotTempo{width:auto;min-width:0;padding:0 2px;min-height:24px;font-size:12px}.litems .dur{min-width:0;font-size:12px}
   .litems .hd{min-width:24px}.litems .lx{min-width:30px;padding:0 4px}
   .litems .led button,.litems .cp select,.litems .lnote input{min-height:38px}.litems .lnote{flex-basis:100%}
