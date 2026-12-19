@@ -714,7 +714,8 @@ async function tryApply() {
  * leaves it. A selection of lines in the editor is offered as a part.
  */
 async function fillStart(scope: FillScope = {}) {
-  if (!cur || viewing || trying || sheetGig() || !edHost.editable()) return;
+  if (!cur || trying) return;
+  if (viewing || sheetGig() || !edHost.editable()) { toast('Aanvullen werkt op de tekst van de band. Die staat nu op slot (een oude versie, je eigen weergave of de set).', 6000); return }
   if (!await flush() || dirty || conflict) return;
   if (trying || !cur) return;
   const t = src(), before = t.value;
