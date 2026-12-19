@@ -77,7 +77,9 @@ export const JOURNEYS = c => {
   const day = d => `.pday[data-day="${d}"]`;
   // An event's day sheet: the Planner's day at 1440, the event's row in Agenda → Komend on a phone.
   const daySheet = (d, ev) => [nav('planner', { vp: 1440 }), tap(`${day(d)} [data-a=day]`, { vp: 1440 }), agenda, tap(`#agList [data-gig="${ev}"] .agwhen`, { vp: 390 })];
-  const answerGoal = `${day(prop)} [data-part=avond], #agList [data-gig="${c.prop}"] .agask [data-ans=kan]`;
+  const answerGoal = `#inspB .plkom [data-ans=kan], ${day(prop)} [data-part=avond], #agList [data-gig="${c.prop}"] .agask [data-ans=kan]`;
+  // The day sheet on a phone (U87): management sits behind ⋯ in Kom je? on top, one grouped sheet.
+  const manage = tap('#inspB .plkom [data-a=manage]', { vp: 390, opener: true });
   return [
     // ---------------- lid (Jules) ----------------
     J('lid-next', 'lid', 'daily', 'phone', 'When and where is my next rehearsal or gig?', { home: 'Vandaag → Straks',
@@ -88,6 +90,10 @@ export const JOURNEYS = c => {
       steps: [nav('planner', { vp: 1440 }), agenda], goal: '#plAsk [data-askday], #agList .agask' }),
     J('lid-answer', 'lid', 'weekly', 'phone', 'Answer availability for a proposed rehearsal', { home: 'Planner (the day part); Vandaag → Te doen lists it', act: true,
       steps: [nav('planner', { vp: 1440 }), agenda], goal: answerGoal,
+      trigger: { kind: 'push', path: `/planner/${m}?event=${c.prop}` } }),
+    // U87: on a phone the day sheet opens on Kom je? with how the answers stand; the names follow under Wie kan er?.
+    J('lid-day-who', 'lid', 'weekly', 'phone', 'Look at a day and see who comes (U87)', { home: 'Agenda → the row → the day sheet (Kom je? on top)',
+      steps: daySheet(prop, c.prop), goal: '#inspB .plkom .plkc, #inspB .plwho',
       trigger: { kind: 'push', path: `/planner/${m}?event=${c.prop}` } }),
     J('lid-practise', 'lid', 'weekly', 'phone', 'What should I practise?', { home: 'Oefenen (werklijst)',
       steps: [nav('oefenen')], goal: see('werklijst', { in: '.view.active' }) }),
@@ -331,10 +337,11 @@ export const JOURNEYS = c => {
     J('leider-who-open', 'leider', 'weekly', 'desk', 'Who still has to answer for that day?', { home: 'Planner (the day part)',
       steps: daySheet(prop, c.prop), goal: see('Sanne|Jules|antwoord', { in: '#insp' }) }),
     J('leider-remind', 'leider', 'weekly', 'desk', 'Nudge who has not answered for a rehearsal', { home: 'Planner (the day part) → Nog geen antwoord → Herinner', act: true,
-      steps: daySheet(prop, c.prop), goal: { t: 'Herinner', in: '#insp', sel: 'button' },
-      trigger: { kind: 'push', path: `/planner/${m}?event=${c.prop}` } }),
+      steps: [...daySheet(prop, c.prop), manage], goal: { t: 'Herinner', in: '#insp,.pop', sel: 'button' },
+      trigger: { kind: 'push', path: `/planner/${m}?event=${c.prop}`, steps: [manage] } }),
     J('leider-confirm', 'leider', 'weekly', 'desk', 'Confirm a proposed rehearsal (U51: the decision tops the day sheet)', { home: 'Planner → the day → Bevestigen', act: true,
-      steps: daySheet(prop, c.prop), goal: { t: 'Bevestig', in: '#insp .pldecide', sel: 'button' } }),
+      // On a phone Bevestigen of a voorstel stays in Kom je? on top (band leader's decision, 19 Dec 2026).
+      steps: daySheet(prop, c.prop), goal: { t: 'Bevestig', in: '#insp .pldecide,#inspB .plkom', sel: 'button' } }),
     J('leider-invite', 'leider', 'monthly', 'desk', 'Invite a new member', { home: 'Band → Leden → Uitnodigen (the first row)', act: true,
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: '[data-b=inv]' }),
     // U81: Leden's rows carry no controls; the row opens the member's card with every action on that member.
@@ -378,7 +385,7 @@ export const JOURNEYS = c => {
     J('leider-podiumfill', 'leider', 'rare', 'desk', 'Start the stage plot from our line-up', { home: 'Band → Podiumplan → Begin met jullie bezetting', act: true,
       steps: [nav('band'), T('Podiumplan', { sel: '[data-tab=podium]' })], goal: '#ppStart [data-p=fill]' }),
     J('leider-findsub', 'leider', 'rare', 'desk', 'Find a stand-in for a gig', { home: 'Planner → gig → Invaller zoeken', act: true,
-      steps: daySheet(gigDay, c.demo.jam), goal: { t: 'Invaller zoeken', in: '#insp', sel: 'button,a' } }),
+      steps: [...daySheet(gigDay, c.demo.jam), manage], goal: { t: 'Invaller zoeken', in: '#insp,.pop', sel: 'button,a' } }),
     J('leider-name', 'leider', 'rare', 'desk', "Change the band's name or logo", { home: 'Band → Instellingen', act: true,
       steps: [nav('band'), T('Bandinstellingen', { sel: '[data-tab=instellingen]' }), tap('[data-jump="band"]', { vp: 390 }), tap('[data-unfold="bandnaam"]')], goal: '#bNameIn' }),
     J('leider-export', 'leider', 'rare', 'desk', 'Download the band export', { home: 'Band → Instellingen', act: true,
@@ -411,8 +418,8 @@ export const JOURNEYS = c => {
     J('inv-plan', 'invaller', 'monthly', 'phone', 'Propose a rehearsal (U49)', { home: 'Planner → the day → Plannen', act: true,
       steps: [...month, tap(`${day(c.day(5))} [data-a=day]`)], goal: see('Repetitie|plannen|Afspraak', { in: '#insp', sel: 'button,h2,h3' }) }),
     J('inv-own-edit', 'invaller', 'rare', 'phone', 'Change or delete the rehearsal I proposed (U49)', { home: 'Planner → my event → Bewerken / Verwijderen', act: true,
-      steps: daySheet(c.veraDay, c.veraEv), goal: { t: 'Bewerken', in: '#insp', sel: 'button' },
-      trigger: { kind: 'my proposal (direct link)', path: `/planner/${c.veraDay.slice(0, 7)}?event=${c.veraEv}`, steps: [] } }),
+      steps: [...daySheet(c.veraDay, c.veraEv), manage], goal: { t: 'Bewerken', in: '#insp,.pop', sel: 'button' },
+      trigger: { kind: 'my proposal (direct link)', path: `/planner/${c.veraDay.slice(0, 7)}?event=${c.veraEv}`, steps: [manage] } }),
     J('inv-gig', 'invaller', 'weekly', 'phone', 'When and where is the gig, and what is the set?', { home: 'the event (gig pack); Vandaag → Straks',
       steps: [nav('vandaag'), T('optreden', { in: '.view.active', sel: 'a' })], goal: see('optreden|Live aan de kade', { in: '#insp' }) }),
     J('inv-until', 'invaller', 'rare', 'desk', 'Until when am I in this band?', { home: 'Band → Leden (my row); Ik Mijn bands tile',
