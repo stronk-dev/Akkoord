@@ -58,7 +58,7 @@ import { exportHtml, exportAction, exportChange, exportJobDone, EXPORT_CSS, type
 import { CHUNK, verifyPrefix } from './recupload.ts';
 import { withRecorderLock, captureToken, liveId, bulletin, continueHtml, loadRecorder, recoveryList, recorderHtml, recorderAction, recorderBusy, recorderForget, initRecorder, RECORD_CSS } from './recrecord.ts';
 import { History, snapQuiet, shuttle, maxZoom, normGain, type Shuttle } from '../music/recedit.ts';
-import { onPeaks, drawPeaks, envelope, forgetPeaks, levelsOf } from './recpeaks.ts';
+import { onPeaks, drawPeaks, envelope, forgetPeaks, levelsOf, coarse } from './recpeaks.ts';
 import { takeName, takeLine, type TakeName } from '../music/takename.ts';
 import { takePills, nameHtml, songFacts, sessieHref, type PillKind } from './takepills.ts';
 import { initLibrary, drawRatings, drawLibrary, reloadLibrary, markLibrary, patchRow, isSource, focusLibrarySearch, focusLibraryRow, libraryRows, libQS, syncLibraryUrl, loadNight, nightHtml, nightTakesHtml, nightTitle, sessionClick, LIB_CSS, type LibRow, type Night } from './reclib.ts';
@@ -2259,8 +2259,14 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
       const k = `${h.r.id}:${h.r.rev}`;
       if (waves.has(k)) continue;
       waves.set(k, 'loading');
-      void api<Rec>('GET', `/api/recordings/${h.r.id}`, undefined, true).then(g => {
-        waves.set(k, g.ok && g.j.peaks?.length && g.j.duration > 0 ? { peaks: g.j.peaks, duration: g.j.duration } : null);
+      // The stored overview, else the server's coarsest level (a take made on the server has only that).
+      void api<Rec>('GET', `/api/recordings/${h.r.id}`, undefined, true).then(async g => {
+        let w = g.ok && g.j.peaks?.length && g.j.duration > 0 ? { peaks: g.j.peaks, duration: g.j.duration } : null;
+        if (!w) {
+          const c = await coarse(h.r.id);
+          if (c?.amp.length) w = { peaks: Array.from(c.amp, a => [-a * 128, a * 128]).flat(), duration: c.amp.length * c.step };
+        }
+        waves.set(k, w);
         for (const x of hits) if (`${x.r.id}:${x.r.rev}` === k) {
           for (const slot of box.querySelectorAll<HTMLElement>('.sr-wave[data-wk]')) if (slot.dataset.wk === key(x)) slot.innerHTML = waveHtml(x);
         }
