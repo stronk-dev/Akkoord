@@ -97,6 +97,8 @@ export function initTools(host: ToolHost): ToolsCtl {
   function pick(t: ToolId | null) {
     tool = t === tool ? null : t;
     msg = '';
+    // body.tooling: a header tap names the tool's spot, so the section panel (secbar.ts) stays shut.
+    document.body.classList.toggle('tooling', !!tool);
     host.mode(!!tool);
     draw();
   }
