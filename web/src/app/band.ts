@@ -566,12 +566,12 @@ function bandCss() {
 #bBand .lnplus{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--card);color:var(--accent-text,var(--acc));flex:none}
 #bBand .lnplus .ic{width:18px;height:18px}
 #bBand .lninvseg label{display:inline-flex;align-items:center;min-height:32px;padding:0 10px;border-radius:8px;font-size:14px;cursor:pointer}
-#bBand .lninvseg label.on{background:var(--ink);color:var(--bg)}
 #bBand .lninvseg label:has(input:focus-visible){outline:2px solid var(--sup);outline-offset:1px}
 #bBand .lninvseg input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
 #bBand .lninv p,#bBand .lninv details{margin:0}
 #bBand .lninvrow .pri{margin-left:auto}
-#bBand .tierseg button{min-height:32px;padding:0 9px;font-size:13px}
+#bBand .tierseg button{min-height:32px;padding:0 9px;font-size:13px;color:var(--mut)}
+#bBand .tierseg button.on,#bBand .lninvseg label.on{background:var(--bg);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--line)}
 #bBand .tierseg[aria-busy=true]{opacity:.6}
 @media (max-width:560px){
   #bBand .members li:not(.lninv){grid-template-columns:minmax(0,1fr) auto}

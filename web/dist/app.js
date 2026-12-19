@@ -4163,9 +4163,9 @@ body.kb nav.rail{display:none}
     <a class="ndNightHead" href="${zR(e.day,e.part,e.event)}"><span class="ndDate"><b>${p(k0(e.day))}</b><span class="small">${p(e.start||(e.part==="middag"?"middag":"avond"))}</span></span>
       <span class="ndComing">${Ql(t.map(a=>({id:a.id??0,name:a.name})),24,6)}<span class="small">${t.length} ${t.length===1?"komt":"komen"}</span></span>
       ${e.lines.length?`<span class="ndBadge" data-open="${e.open>0}">${e.open?e.open+" regelen":"Geregeld"}</span>`:""}</a>
-    ${e.lines.length?`<ul class="ndCheck">${e.lines.map(n).join("")}</ul>`:`<p class="small">${e.profile?"Niets nodig voor deze avond.":"Nog niet ingesteld wat elke rol nodig heeft: zie hieronder."}</p>`}
+    ${e.lines.length?`<ul class="ndCheck">${e.lines.map(n).join("")}</ul>`:e.profile?'<p class="small ndNone">Niets nodig voor deze avond.</p>':""}
   </article>`}function oTe(e){let t=Ire.get(e)??[];return`<section class="ndUp" id="wieneemtwat" aria-labelledby="ndUpH"><h3 id="ndUpH">${b("equipment")} Wie neemt wat mee</h3>
-    ${t.length?`<p class="small">De komende repetities: wat er nodig is voor wie komt, en wie het meeneemt. Tik een avond aan om het te regelen.</p>
+    ${t.length?`<p class="small">${t.some(n=>n.profile)?"De komende repetities: wat er nodig is voor wie komt, en wie het meeneemt. Tik een avond aan om het te regelen.":"De komende repetities en wie er komt. Stel hieronder in wat elke rol nodig heeft; dan zie je hier per avond wie wat meeneemt."}</p>
       <div class="ndNights">${t.map(sTe).join("")}</div>`:'<p class="small">Geen repetitie in de komende twee weken. Zodra er een in de planner staat, zie je hier wie wat meeneemt.</p>'}</section>`}var CR=new WeakMap;function iH(e,t){CR.set(e,t);let n=ae()==="lid"&&!HR(),a=t.kinds,i=o=>{let l=t.profile.roles[o],d=t.suggest[o],c=l?l.length?l.map(u=>jj(u,a)).join(", "):"niets nodig":"nog niet ingesteld"+(d?` · voorstel: ${d.map(u=>jj(u,a)).join(", ")}`:"");return`<li class="ndRole" data-role="${p(o)}" data-set="${!!l}"><span class="ndRoleName">${jl(o)}${p(o)}</span><span class="small">${p(c)}</span>
       ${n?`<button type="button" class="sm" data-np="edit">${l?"Aanpassen":"Instellen"}</button>`:""}<div class="ndEditor" hidden></div></li>`},r=t.plot,s=Object.keys(t.suggest);e.innerHTML=`${oTe(e)}<section class="ndProfile" id="needs"><h3>Wat we meestal nodig hebben</h3>
     <p class="small">Geldt voor elke repetitie: per rol wat iemand nodig heeft die komt. Per avond pas je het aan in de sessie. Eén microfoon per persoon met zang of backings, één drumstel per avond.</p>
@@ -4224,7 +4224,9 @@ body.kb nav.rail{display:none}
 .ndUp p{margin:0}
 .ndNights{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
 .ndNight{border:1px solid var(--line);border-radius:12px;background:var(--bg);overflow:hidden}
-.ndNightHead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;color:inherit;text-decoration:none;border-bottom:1px solid var(--line);min-height:48px}
+.ndNightHead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;color:inherit;text-decoration:none;min-height:48px}
+.ndNightHead:not(:last-child){border-bottom:1px solid var(--line)}
+.ndNone{padding:8px 12px}
 .ndNightHead:hover{background:var(--card)}
 .ndDate{display:grid;line-height:1.2;min-width:84px}
 .ndComing{display:flex;align-items:center;gap:6px;flex:1}
@@ -6954,12 +6956,12 @@ Repeteren
 #bBand .lnplus{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--card);color:var(--accent-text,var(--acc));flex:none}
 #bBand .lnplus .ic{width:18px;height:18px}
 #bBand .lninvseg label{display:inline-flex;align-items:center;min-height:32px;padding:0 10px;border-radius:8px;font-size:14px;cursor:pointer}
-#bBand .lninvseg label.on{background:var(--ink);color:var(--bg)}
 #bBand .lninvseg label:has(input:focus-visible){outline:2px solid var(--sup);outline-offset:1px}
 #bBand .lninvseg input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
 #bBand .lninv p,#bBand .lninv details{margin:0}
 #bBand .lninvrow .pri{margin-left:auto}
-#bBand .tierseg button{min-height:32px;padding:0 9px;font-size:13px}
+#bBand .tierseg button{min-height:32px;padding:0 9px;font-size:13px;color:var(--mut)}
+#bBand .tierseg button.on,#bBand .lninvseg label.on{background:var(--bg);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--line)}
 #bBand .tierseg[aria-busy=true]{opacity:.6}
 @media (max-width:560px){
   #bBand .members li:not(.lninv){grid-template-columns:minmax(0,1fr) auto}

@@ -290,13 +290,14 @@ function nightCard(v: NeedsView) {
     <a class="ndNightHead" href="${needsHref(v.day, v.part, v.event)}"><span class="ndDate"><b>${esc(fmtDay(v.day))}</b><span class="small">${esc(v.start || (v.part === 'middag' ? 'middag' : 'avond'))}</span></span>
       <span class="ndComing">${avatarStack(coming.map(a => ({ id: a.id ?? 0, name: a.name })), 24, 6)}<span class="small">${coming.length} ${coming.length === 1 ? 'komt' : 'komen'}</span></span>
       ${v.lines.length ? `<span class="ndBadge" data-open="${v.open > 0}">${v.open ? v.open + ' regelen' : 'Geregeld'}</span>` : ''}</a>
-    ${v.lines.length ? `<ul class="ndCheck">${v.lines.map(row).join('')}</ul>` : `<p class="small">${v.profile ? 'Niets nodig voor deze avond.' : 'Nog niet ingesteld wat elke rol nodig heeft: zie hieronder.'}</p>`}
+    ${v.lines.length ? `<ul class="ndCheck">${v.lines.map(row).join('')}</ul>` : v.profile ? '<p class="small ndNone">Niets nodig voor deze avond.</p>' : ''}
   </article>`;
 }
 function upcomingHtml(box: HTMLElement) {
   const list = upcoming.get(box) ?? [];
   return `<section class="ndUp" id="wieneemtwat" aria-labelledby="ndUpH"><h3 id="ndUpH">${icon('equipment')} Wie neemt wat mee</h3>
-    ${list.length ? `<p class="small">De komende repetities: wat er nodig is voor wie komt, en wie het meeneemt. Tik een avond aan om het te regelen.</p>
+    ${list.length ? `<p class="small">${list.some(v => v.profile) ? 'De komende repetities: wat er nodig is voor wie komt, en wie het meeneemt. Tik een avond aan om het te regelen.'
+        : 'De komende repetities en wie er komt. Stel hieronder in wat elke rol nodig heeft; dan zie je hier per avond wie wat meeneemt.'}</p>
       <div class="ndNights">${list.map(nightCard).join('')}</div>`
       : '<p class="small">Geen repetitie in de komende twee weken. Zodra er een in de planner staat, zie je hier wie wat meeneemt.</p>'}</section>`;
 }
@@ -534,7 +535,9 @@ const styles = `
 .ndUp p{margin:0}
 .ndNights{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
 .ndNight{border:1px solid var(--line);border-radius:12px;background:var(--bg);overflow:hidden}
-.ndNightHead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;color:inherit;text-decoration:none;border-bottom:1px solid var(--line);min-height:48px}
+.ndNightHead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;color:inherit;text-decoration:none;min-height:48px}
+.ndNightHead:not(:last-child){border-bottom:1px solid var(--line)}
+.ndNone{padding:8px 12px}
 .ndNightHead:hover{background:var(--card)}
 .ndDate{display:grid;line-height:1.2;min-width:84px}
 .ndComing{display:flex;align-items:center;gap:6px;flex:1}
