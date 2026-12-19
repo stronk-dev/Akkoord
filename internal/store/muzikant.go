@@ -26,7 +26,26 @@ type MusicianCard struct {
 	About        string   `json:"about"`
 	Bands        []int64  `json:"bands"` // ticked bands (workspace ids)
 	Photo        bool     `json:"photo"` // "Foto tonen": the picture of the first band shown
+	// Levels: an optional level per instrument on the card, in words
+	// (LevelSteps), never a number (U65).
+	Levels map[string]Level `json:"levels"`
+	// Sample: "Zo klinkt het", one live release of a band shown on the card
+	// (0: none). The server checks it against SampleReleases.
+	Sample int64 `json:"sample"`
 }
+
+// Level is how far someone is on one instrument: a step in words and a
+// short line of their own ("tweede stem").
+type Level struct {
+	Step string `json:"step"`
+	Line string `json:"line,omitempty"`
+}
+
+// LevelSteps are the four steps, lowest first. The words live in the app.
+var LevelSteps = []string{"leert", "speelt", "podium", "ervaren"}
+
+// LevelLineMax is the most characters of a level's own line.
+const LevelLineMax = 60
 
 // CardBand is a band shown on a card.
 type CardBand struct {
@@ -50,21 +69,24 @@ type PublicCard struct {
 	Followed     bool       `json:"followed,omitempty"`    // the viewer follows this card (server, following.go)
 	// Photo: the card-scoped picture URL (server, bandpage.go), when the
 	// person ticked "Foto tonen" and has a picture there. Empty: initials.
-	Photo  string `json:"photo,omitempty"`
-	PhotoV int64  `json:"-"` // its version (0: none)
-	Acct   int64  `json:"-"` // for the server's block check; never sent
+	Photo  string           `json:"photo,omitempty"`
+	PhotoV int64            `json:"-"` // its version (0: none)
+	Acct   int64            `json:"-"` // for the server's block check; never sent
+	Levels map[string]Level `json:"levels,omitempty"`
+	Sample int64            `json:"-"` // the chosen release; the server checks it per viewer
 }
 
 func emptyCard() MusicianCard {
-	return MusicianCard{Instruments: []string{}, Genres: []string{}, Bands: []int64{}}
+	return MusicianCard{Instruments: []string{}, Genres: []string{}, Bands: []int64{}, Levels: map[string]Level{}}
 }
 
 // Card returns the account's card (empty and off when none saved).
 func (s *Store) Card(ctx context.Context, acct int64) (MusicianCard, error) {
 	c := emptyCard()
-	var inst, genres, bands string
-	err := s.DB.QueryRowContext(ctx, `SELECT id, shown, name, instruments_json, region, genres_json, availability, about, bands_json, show_photo FROM musician_cards WHERE account_id = ?`, acct).
-		Scan(&c.ID, &c.On, &c.Name, &inst, &c.Region, &genres, &c.Availability, &c.About, &bands, &c.Photo)
+	var inst, genres, bands, levels string
+	var sample sql.NullInt64
+	err := s.DB.QueryRowContext(ctx, `SELECT id, shown, name, instruments_json, region, genres_json, availability, about, bands_json, show_photo, levels_json, sample_release FROM musician_cards WHERE account_id = ?`, acct).
+		Scan(&c.ID, &c.On, &c.Name, &inst, &c.Region, &genres, &c.Availability, &c.About, &bands, &c.Photo, &levels, &sample)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, nil
 	}
@@ -74,6 +96,11 @@ func (s *Store) Card(ctx context.Context, acct int64) (MusicianCard, error) {
 	json.Unmarshal([]byte(inst), &c.Instruments)
 	json.Unmarshal([]byte(genres), &c.Genres)
 	json.Unmarshal([]byte(bands), &c.Bands)
+	json.Unmarshal([]byte(levels), &c.Levels)
+	if c.Levels == nil {
+		c.Levels = map[string]Level{}
+	}
+	c.Sample = sample.Int64
 	return c, nil
 }
 
@@ -95,11 +122,16 @@ func (s *Store) SaveCard(ctx context.Context, acct int64, c MusicianCard) (Music
 	inst, _ := json.Marshal(c.Instruments)
 	genres, _ := json.Marshal(c.Genres)
 	bands, _ := json.Marshal(keep)
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO musician_cards(account_id, shown, name, instruments_json, region, genres_json, availability, about, bands_json, show_photo, updated_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?)
+	if c.Levels == nil {
+		c.Levels = map[string]Level{}
+	}
+	levels, _ := json.Marshal(c.Levels)
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO musician_cards(account_id, shown, name, instruments_json, region, genres_json, availability, about, bands_json, show_photo, levels_json, sample_release, updated_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(account_id) DO UPDATE SET shown = excluded.shown, name = excluded.name, instruments_json = excluded.instruments_json, region = excluded.region,
-			genres_json = excluded.genres_json, availability = excluded.availability, about = excluded.about, bands_json = excluded.bands_json, show_photo = excluded.show_photo, updated_at = excluded.updated_at`,
-		acct, c.On, c.Name, string(inst), c.Region, string(genres), c.Availability, c.About, string(bands), c.Photo, nowMS())
+			genres_json = excluded.genres_json, availability = excluded.availability, about = excluded.about, bands_json = excluded.bands_json, show_photo = excluded.show_photo,
+			levels_json = excluded.levels_json, sample_release = excluded.sample_release, updated_at = excluded.updated_at`,
+		acct, c.On, c.Name, string(inst), c.Region, string(genres), c.Availability, c.About, string(bands), c.Photo, string(levels), nullable(c.Sample), nowMS())
 	if err != nil {
 		return c, err
 	}
@@ -133,7 +165,8 @@ func (s *Store) Cards(ctx context.Context, acct int64) ([]PublicCard, error) {
 }
 
 func (s *Store) publicCard(ctx context.Context, acct int64, c MusicianCard, mine bool) PublicCard {
-	p := PublicCard{ID: c.ID, Name: c.Name, Instruments: c.Instruments, Region: c.Region, Genres: c.Genres, Availability: c.Availability, About: c.About, Bands: []CardBand{}, Mine: mine, Acct: acct}
+	p := PublicCard{ID: c.ID, Name: c.Name, Instruments: c.Instruments, Region: c.Region, Genres: c.Genres, Availability: c.Availability, About: c.About, Bands: []CardBand{}, Mine: mine, Acct: acct,
+		Levels: c.Levels, Sample: c.Sample}
 	p.PhotoV = s.CardPhotoVersion(ctx, acct)
 	if len(c.Bands) > 0 {
 		bs, _ := s.Bands(ctx, acct)
@@ -203,4 +236,44 @@ func (s *Store) CardAccount(ctx context.Context, id int64) (int64, error) {
 		return 0, ErrNotFound
 	}
 	return a, err
+}
+
+// CardOf: card id as viewer acct sees it on the musician's page (U65): the
+// same card as in the list (it must be on; nobody asks someone in
+// memoriam). ErrNotFound otherwise.
+func (s *Store) CardOf(ctx context.Context, viewer, id int64) (PublicCard, error) {
+	a, err := s.CardAccount(ctx, id)
+	if err != nil {
+		return PublicCard{}, err
+	}
+	c, err := s.Card(ctx, a)
+	if err != nil {
+		return PublicCard{}, err
+	}
+	if !c.On || a != viewer && s.InMemoriam(ctx, a) {
+		return PublicCard{}, ErrNotFound
+	}
+	return s.publicCard(ctx, a, c, a == viewer), nil
+}
+
+// CardHat: the member a request to card holder acct goes to (a contact
+// request from their page): the profile they chose for the invallerlijst,
+// else their first lid or invaller profile, else their home membership.
+// What the sender sees is the card's name (contact_requests.to_label).
+func (s *Store) CardHat(ctx context.Context, acct int64) (Member, bool) {
+	return s.invalHat(ctx, acct, s.optinMember(ctx, acct))
+}
+
+// CardBandIDs: the bands shown on card holder acct's card now.
+func (s *Store) CardBandIDs(ctx context.Context, acct int64) []int64 {
+	c, err := s.Card(ctx, acct)
+	if err != nil || !c.On {
+		return nil
+	}
+	p := s.publicCard(ctx, acct, c, false)
+	out := []int64{}
+	for _, b := range p.Bands {
+		out = append(out, b.ID)
+	}
+	return out
 }

@@ -1,9 +1,12 @@
 package server
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,10 +22,14 @@ import (
 //	PUT /api/band/page                   {region, genres, links, public{on, bio, links, logo, gigs, takes, indexable}} (lid)
 //	PUT /api/band/page/gigs/{id}         {shared, public}: a confirmed gig (lid)
 //	PUT /api/band/page/takes/{id}        {pinned?, public?, own_work?}: a published take (lid); public needs own_work
-//	PUT /api/band/page/name              {on}: my own name on the public page (me only)
+//	PUT /api/band/page/name              {on, photo?}: my own name (and picture) on the band page (me only)
+//	DELETE /api/band/vragen/{id}         a visitor's question from the public page, before its 90 days (lid)
 //	GET /api/directory/{id}/logo         another band's logo, when its card is visible
+//	GET /api/directory/{id}/members/{member}/photo  the picture of a member who shows it on the band page
 //	GET /api/directory/{id}/takes/{take}/audio  a take another band pinned (Range)
 //	GET /api/muzikanten/{id}/photo       a Muzikantkaart's picture, when "Foto tonen" is ticked
+//	GET /api/muzikanten/{id}             the page per musician in Scene: card, Zo klinkt het, the bands' prikbord posts,
+//	                                     whether Contact and Vragen om in te vallen are offered (U65)
 //
 // The public page itself is publicpage.go.
 
@@ -33,12 +40,15 @@ func (s *server) bandPageRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/band/page/takes", s.auth(s.searchPageTakes))
 	mux.Handle("PUT /api/band/page/takes/{id}", s.auth(s.putPageTake))
 	mux.Handle("PUT /api/band/page/name", s.auth(s.putPageName))
+	mux.Handle("DELETE /api/band/vragen/{id}", s.auth(s.deleteQuestion))
 	mux.Handle("GET /api/directory/{id}/logo", s.auth(s.cardLogo))
+	mux.Handle("GET /api/directory/{id}/members/{member}/photo", s.auth(s.cardMemberPhoto))
 	mux.Handle("GET /api/directory/{id}/takes/{take}/audio", s.auth(s.cardTakeAudio))
 	mux.Handle("GET /api/me/muzikantkaart", s.auth(s.getCard))
 	mux.Handle("PUT /api/me/muzikantkaart", s.auth(s.putCard))
 	mux.Handle("GET /api/muzikanten", s.auth(s.listCards))
 	mux.Handle("GET /api/muzikanten/{id}/photo", s.auth(s.cardPhoto))
+	mux.Handle("GET /api/muzikanten/{id}", s.auth(s.cardPage))
 }
 
 // publicRefused: why this band may not have a public page ("" when it may).
@@ -72,8 +82,17 @@ func (s *server) getBandPage(w http.ResponseWriter, r *http.Request) {
 	}
 	names, _ := s.st.PublicNames(ctx, ws)
 	refused := s.publicRefused(r, ws)
-	out := map[string]any{"page": p, "gigs": gigs, "takes": takes, "names": names, "my_name": s.st.ShowsName(ctx, m.ID),
-		"public_allowed": refused == "", "public_refused": refused}
+	myName, myPhoto := s.st.ShowsName(ctx, m.ID)
+	b, err := s.st.Band(ctx, ws)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	unshown, _ := s.st.UnshownNames(ctx, ws)
+	// band: what the editor shows in the page's header (name, bio, logo, photo).
+	out := map[string]any{"page": p, "gigs": gigs, "takes": takes, "names": names, "my_name": myName, "my_photo": myPhoto, "unshown": unshown,
+		"band":       map[string]any{"name": b.Name, "bio": b.Bio, "logo": b.Logo, "photo": b.Photo},
+		"has_avatar": s.st.AvatarVersion(ctx, ws, m.ID) > 0, "public_allowed": refused == "", "public_refused": refused}
 	if p.Public.On && p.Public.Slug != "" && refused == "" {
 		out["public_url"] = "/p/" + p.Public.Slug
 	}
@@ -127,11 +146,24 @@ func cleanList(in []string, n, max int) []string {
 }
 
 func (s *server) putBandPage(w http.ResponseWriter, r *http.Request) {
+	var raw json.RawMessage
+	if !readJSON(w, r, &raw) {
+		return
+	}
 	var req store.BandPage
-	if !readJSON(w, r, &req) {
+	var has struct {
+		Public map[string]json.RawMessage `json:"public"`
+	}
+	if json.Unmarshal(raw, &req) != nil || json.Unmarshal(raw, &has) != nil {
+		writeErr(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
 	m := member(r)
+	if _, ok := has.Public["ask"]; !ok { // a client from before Vraag het de band keeps the band's choice
+		if cur, err := s.st.BandPageOf(r.Context(), m.Workspace.ID); err == nil {
+			req.Public.Ask = cur.Public.Ask
+		}
+	}
 	if req.Region != "" && regionName(req.Region) == "" {
 		writeErr(w, http.StatusBadRequest, "unknown region")
 		return
@@ -235,11 +267,19 @@ func (s *server) putPageTake(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) putPageName(w http.ResponseWriter, r *http.Request) {
-	var req struct{ On bool }
+	var req struct {
+		On    bool  `json:"on"`
+		Photo *bool `json:"photo"` // left out: keeps its value
+	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if err := s.st.SetPublicName(r.Context(), member(r), req.On); err != nil {
+	m := member(r)
+	_, photo := s.st.ShowsName(r.Context(), m.ID)
+	if req.Photo != nil {
+		photo = *req.Photo
+	}
+	if err := s.st.SetPublicName(r.Context(), m, req.On, req.On && photo); err != nil {
 		serverErr(w, err)
 		return
 	}
@@ -283,8 +323,35 @@ func (s *server) bandCardOut(r *http.Request, p store.Profile, extras bool) map[
 		}
 	}
 	out["bio"], out["logo"], out["region"], out["region_name"], out["genres"], out["links"] = b.Bio, b.Logo, pg.Region, regionName(pg.Region), pg.Genres, pg.Links
-	out["gigs"], out["takes"] = gigs, pinned
+	names, _ := s.st.PublicNames(ctx, p.Band)
+	people := []map[string]any{}
+	for _, n := range names { // members who show their name; a picture only when they also ticked it
+		x := map[string]any{"member": n.Member, "name": n.Name, "roles": n.Roles}
+		if n.Photo > 0 {
+			x["photo"] = "/api/directory/" + strconv.FormatInt(p.Band, 10) + "/members/" + strconv.FormatInt(n.Member, 10) + "/photo?v=" + strconv.FormatInt(n.Photo, 10)
+		}
+		people = append(people, x)
+	}
+	out["gigs"], out["takes"], out["names"] = gigs, pinned, people
 	return out
+}
+
+func (s *server) cardMemberPhoto(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	mid, err := strconv.ParseInt(r.PathValue("member"), 10, 64)
+	if _, shown := s.pageShown(r, id); err != nil || !shown {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	mime, b, v, err := s.st.PublicPhoto(r.Context(), id, mid)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "no photo")
+		return
+	}
+	serveSocialImage(w, r, mime, b, v) // short-lived: unticking takes effect soon
 }
 
 func (s *server) cardLogo(w http.ResponseWriter, r *http.Request) {
@@ -361,7 +428,52 @@ func (s *server) getCard(w http.ResponseWriter, r *http.Request) {
 			bands = append(bands, store.CardBand{ID: b.ID, Name: b.Name})
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"card": c, "bands": bands})
+	writeJSON(w, http.StatusOK, map[string]any{"card": c, "bands": bands, "samples": s.sampleOptions(r.Context(), m.Account), "steps": store.LevelSteps})
+}
+
+// sampleOption is a release the person may choose as "Zo klinkt het".
+type sampleOption struct {
+	ID       int64  `json:"id"`
+	Band     int64  `json:"band"`
+	BandName string `json:"band_name"`
+	Title    string `json:"title"`
+	Day      string `json:"day"`
+}
+
+// sampleOptions: the live releases of acct's bands (lid or invaller) that
+// reach everyone signed in (scene or public, as the release rule reads them
+// now), newest first. Only these can be "Zo klinkt het" on the card, and
+// the card shows one only while its band is ticked.
+func (s *server) sampleOptions(ctx context.Context, acct int64) []sampleOption {
+	out := []sampleOption{}
+	bs, _ := s.st.Bands(ctx, acct)
+	for _, b := range bs {
+		if !store.Full(b.Tier) {
+			continue
+		}
+		xs, _ := s.st.BandReleases(ctx, b.ID, true)
+		for _, x := range xs {
+			c, err := s.releaseContext(ctx, store.Member{}, x, map[int64]string{})
+			if err != nil || !c.visible() { // as someone outside the band sees it
+				continue
+			}
+			out = append(out, sampleOption{ID: x.ID, Band: b.ID, BandName: b.Name, Title: x.Title, Day: x.Day})
+		}
+	}
+	return out
+}
+
+// cleanLevels keeps the levels of instruments on the card, with a known
+// step; the line is trimmed. A level without a step is dropped.
+func cleanLevels(in map[string]store.Level, instruments []string) map[string]store.Level {
+	out := map[string]store.Level{}
+	for k, v := range in {
+		if !slices.Contains(instruments, k) || !slices.Contains(store.LevelSteps, v.Step) {
+			continue
+		}
+		out[k] = store.Level{Step: v.Step, Line: cleanName(v.Line, store.LevelLineMax)}
+	}
+	return out
 }
 
 func (s *server) putCard(w http.ResponseWriter, r *http.Request) {
@@ -385,6 +497,17 @@ func (s *server) putCard(w http.ResponseWriter, r *http.Request) {
 	if req.Bands == nil {
 		req.Bands = []int64{}
 	}
+	req.Levels = cleanLevels(req.Levels, req.Instruments)
+	if req.Sample != 0 {
+		ok := false
+		for _, o := range s.sampleOptions(r.Context(), m.Account) {
+			ok = ok || o.ID == req.Sample && slices.Contains(req.Bands, o.Band)
+		}
+		if !ok {
+			writeErr(w, http.StatusBadRequest, "not a release of a band on the card")
+			return
+		}
+	}
 	c, err := s.st.SaveCard(r.Context(), m.Account, req)
 	if err != nil {
 		serverErr(w, err)
@@ -403,14 +526,94 @@ func (s *server) listCards(w http.ResponseWriter, r *http.Request) {
 	played := s.st.PlayedWith(r.Context(), acct)      // "Speelde al met je" (samen.go)
 	follows, _ := s.st.CardFollows(r.Context(), acct) // Volgen (following.go): only my own follows
 	for i := range cs {
-		cs[i].RegionName = regionName(cs[i].Region)
-		cs[i].PlayedWith = played[cs[i].Acct]
-		cs[i].Followed = follows[cs[i].Acct]
-		if cs[i].PhotoV > 0 && !s.st.BlockedBy(r.Context(), acct, cs[i].Acct) {
-			cs[i].Photo = "/api/muzikanten/" + strconv.FormatInt(cs[i].ID, 10) + "/photo?v=" + strconv.FormatInt(cs[i].PhotoV, 10)
-		}
+		s.fillCard(r.Context(), acct, &cs[i], played, follows)
 	}
 	writeJSON(w, http.StatusOK, cs)
+}
+
+// fillCard adds what the server knows for viewer acct: the region's name,
+// "Speelde al met je", Volgen and the picture (not to someone who blocked the holder).
+func (s *server) fillCard(ctx context.Context, acct int64, c *store.PublicCard, played, follows map[int64]bool) {
+	c.RegionName = regionName(c.Region)
+	c.PlayedWith = played[c.Acct]
+	c.Followed = follows[c.Acct]
+	if c.PhotoV > 0 && !s.st.BlockedBy(ctx, acct, c.Acct) {
+		c.Photo = "/api/muzikanten/" + strconv.FormatInt(c.ID, 10) + "/photo?v=" + strconv.FormatInt(c.PhotoV, 10)
+	}
+}
+
+// cardSample is "Zo klinkt het" on a musician's page.
+type cardSample struct {
+	ID       int64  `json:"id"`
+	Title    string `json:"title"`
+	BandName string `json:"band_name"`
+	Day      string `json:"day"`
+	Audio    string `json:"audio"`
+	Page     string `json:"page"`
+	Duration int64  `json:"duration,omitempty"`
+}
+
+// cardPage: the page per musician in Scene (U65), for whoever may see the
+// cards. The card as in the list; "Zo klinkt het" only while its release is
+// live, of a band still on the card, and visible to the viewer by the
+// release rule; the open prikbord posts of the bands on the card that the
+// viewer may see (a person's own Beschikbaar stays anonymous, DESIGN
+// §10.9); Contact for lid and invaller (POST /api/contact {card}); Vragen
+// om in te vallen for a lid (POST /api/planner/events/{id}/invaller {card}).
+func (s *server) cardPage(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	ctx, m := r.Context(), member(r)
+	c, err := s.st.CardOf(ctx, m.Account, id)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	follows, _ := s.st.CardFollows(ctx, m.Account)
+	s.fillCard(ctx, m.Account, &c, s.st.PlayedWith(ctx, m.Account), follows)
+	out := map[string]any{"card": c, "posts": []store.Post{}}
+	shown := map[int64]bool{}
+	for _, b := range c.Bands {
+		shown[b.ID] = true
+	}
+	if c.Sample != 0 {
+		if x, err := s.st.ReleaseByID(ctx, c.Sample); err == nil && shown[x.Band] {
+			if rc, err := s.loadRelease(ctx, m, x.ID); err == nil && rc.visible() {
+				v := s.releaseOut(ctx, rc, bandName(c.Bands, x.Band))
+				out["sample"] = cardSample{ID: v.ID, Title: v.Title, BandName: v.BandName, Day: v.Day, Audio: v.Audio, Page: v.Page, Duration: int64(v.Duration)}
+			}
+		}
+	}
+	if len(shown) > 0 {
+		posts := []store.Post{}
+		all, _ := s.st.Board(ctx, m, store.PostFilter{})
+		for i := range all {
+			if all[i].Band != 0 && shown[all[i].Band] {
+				s.fillPost(&all[i])
+				posts = append(posts, all[i])
+			}
+		}
+		out["posts"] = posts
+	}
+	if !c.Mine {
+		out["contact"] = store.Full(m.Tier) // a contact request is a player's (tiers.go)
+		if m.Tier == store.TierLid {        // asking an invaller is a lid's (invalMay)
+			out["inval"] = map[string]any{"can": s.invalMay(ctx, m, "ask"), "events": s.st.InvalEvents(ctx, m.Workspace.ID), "band": m.Workspace.Name,
+				"instruments": store.PrikInstruments, "regions": regionList(), "region": c.Region, "ask_max": store.InvalAskMax}
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func bandName(bs []store.CardBand, id int64) string {
+	for _, b := range bs {
+		if b.ID == id {
+			return b.Name
+		}
+	}
+	return ""
 }
 
 // cardPhoto: the picture of a Muzikantkaart that is on with "Foto tonen":
@@ -431,4 +634,18 @@ func (s *server) cardPhoto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	serveSocialImage(w, r, mime, b, v)
+}
+
+func (s *server) deleteQuestion(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m := member(r)
+	if err := s.st.DeleteBandQuestion(r.Context(), m.Workspace.ID, id); err != nil {
+		storeErr(w, err)
+		return
+	}
+	s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "talk", Client: clientID(r)})
+	w.WriteHeader(http.StatusNoContent)
 }

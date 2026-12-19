@@ -147,6 +147,16 @@ func (s *server) library(w http.ResponseWriter, r *http.Request) {
 		}
 		page.Groups[k] = g
 	}
+	// A small waveform per row on this page (the take strips); only rows
+	// the library already lists for this member.
+	ids := make([]int64, 0, len(page.Rows))
+	for _, row := range page.Rows {
+		ids = append(ids, row.ID)
+	}
+	thumbs := s.thumbs(r.Context(), m.Workspace.ID, ids)
+	for i := range page.Rows {
+		page.Rows[i].Thumb = thumbs[page.Rows[i].ID]
+	}
 	// Where a search matched ("markering solo op 1:32"), for the rows on this page.
 	out := struct {
 		store.LibPage

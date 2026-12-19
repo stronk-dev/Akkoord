@@ -93,9 +93,28 @@ func TestRoomNeeds(t *testing.T) {
 	if cur := set(bram, 0, "drums", 409); cur.Rev != prof.Rev {
 		t.Fatal("stale profile save must return the current profile")
 	}
+	// Voorstellen overnemen: every role not set up takes its suggestion, in one revision.
+	want(t, ivo.do("PUT", "/api/needs/profile", map[string]any{"rev": prof.Rev, "suggested": true}, nil), 403)
+	rev0 := prof.Rev
+	prof = store.NeedsProfileView{}
+	want(t, anna.do("PUT", "/api/needs/profile", map[string]any{"rev": rev0, "suggested": true}, &prof), 200)
 	for _, r := range []string{"drums", "gitaar", "bas", "backings", "toetsen"} {
-		prof = set(anna, prof.Rev, r, 200)
+		if !slices.Equal(prof.Profile.Roles[r], store.SuggestNeeds(r)) {
+			t.Fatalf("suggested %s: %+v", r, prof.Profile.Roles[r])
+		}
 	}
+	if prof.Rev != rev0+1 || len(prof.Suggest) != 0 {
+		t.Fatalf("one revision, nothing left to suggest: %+v", prof)
+	}
+	want(t, anna.do("PUT", "/api/needs/profile", map[string]any{"rev": prof.Rev, "suggested": true}, nil), 400)
+	// The checklist on Band → Spullen: the next rehearsals with their lists.
+	var up []store.NeedsView
+	want(t, anna.do("GET", "/api/needs/upcoming", nil, &up), 200)
+	if len(up) != 1 || up[0].Event != ev.ID || len(up[0].Lines) == 0 {
+		t.Fatalf("upcoming %+v", up)
+	}
+	want(t, ivo.do("GET", "/api/needs/upcoming", nil, nil), 200)
+	want(t, fan.do("GET", "/api/needs/upcoming", nil, nil), 403)
 	want(t, anna.do("PUT", "/api/needs/profile", map[string]any{"rev": prof.Rev, "role": "zang", "items": []any{map[string]any{"k": "raket"}}}, nil), 400)
 
 	// Brings: each member only their own, and only what their role allows.

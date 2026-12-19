@@ -18,20 +18,33 @@ export interface MailInfo {
   address?: string; verified?: boolean; kinds: string[]; digest_on?: boolean; failing?: boolean;
 }
 
-const KINDS: [string, string, string][] = [
-  ['events', 'Optredens en repetities', 'Verplaatst of afgelast'],
-  ['requests', 'Vragen aan jou', 'Goedkeuren, invallen, meespelen'],
-  ['reminders', 'Herinneringen', 'Beschikbaarheid en stemmen'],
-  ['talk', 'Gesprekken', 'Genoemd, een antwoord, een bericht aan jou'],
-  ['wbw', 'Wie betaalde wat', ''],
-  ['volgen', 'Nieuw van wie je volgt', 'Een band of muzikant die je volgt brengt iets uit'],
-];
+/** The kinds mail starts with on a new address (migration 0093). */
+export const MAIL_DEFAULT = ['events', 'requests'];
 
 let info: MailInfo | null = null;
+const listeners: Array<() => void> = [];
+/** Called whenever the mail settings were (re)loaded or saved: the
+ *  Meldingen grid (notify.ts) draws its e-mail column from them. */
+export const onMailInfo = (f: () => void) => { listeners.push(f) };
+/** What the grid needs: null while mail is not offered for notices here. */
+export function mailColumn(): { verified: boolean; kinds: string[]; address: string } | null {
+  const i = info;
+  if (!app.me || !i || !i.available || !i.notices) return null;
+  return { verified: !!i.verified, kinds: i.kinds ?? [], address: i.address ?? '' };
+}
+/** Save the kinds that go by mail (the Weekoverzicht stays as it is). */
+export async function saveMailKinds(kinds: string[]): Promise<boolean> {
+  if (!info) return false;
+  const r = await api<MailInfo>('PUT', '/api/mail/prefs', { kinds, digest: !!info.digest_on });
+  if (r.ok) info = r.j;
+  for (const f of listeners) f();
+  return r.ok;
+}
 async function load(): Promise<MailInfo | null> {
   if (!app.me) { info = null; return null }
   const r = await api<MailInfo>('GET', '/api/mail', undefined, true);
   if (r.ok) info = r.j;
+  for (const f of listeners) f();
   return info;
 }
 
@@ -41,7 +54,6 @@ const CSS = `
 #aMail .mailaddr{font-weight:600;overflow-wrap:anywhere}
 #aMail .ok{color:var(--accent-text)}
 #ikMail .ntsw{display:flex;gap:10px;align-items:flex-start;margin:6px 0}#ikMail .ntsw input{flex:none;width:20px;height:20px;margin-top:2px}
-#ikMail .mailkinds{border-left:2px solid var(--line);padding-left:10px;margin-top:4px}
 #mailRecover form{display:flex;gap:8px;flex-wrap:wrap}
 `;
 let styled = false;
@@ -148,7 +160,8 @@ function settingsHtml(i: MailInfo): string {
   if (!i.available || !i.notices && !i.digest) return '';
   const head = '';
   if (!i.verified) return head + `<p class="small">Nog geen bevestigd e-mailadres. <a href="/ik/account#aMail">E-mailadres toevoegen</a></p>`;
-  const kinds = i.notices ? `<div class="mailkinds">${KINDS.map(([k, l, h]) => `<label class="ntsw"><input type="checkbox" data-mailkind="${k}"${i.kinds.includes(k) ? ' checked' : ''}> <span>${esc(l)}${h ? `<br><span class="small">${esc(h)}</span>` : ''}</span></label>`).join('')}</div>` : '';
+  // Which kinds go by mail is chosen in the grid above (Wat komt waar).
+  const kinds = i.notices ? `<p class="small">Welke soorten per mail komen, kies je hierboven bij <b>Wat komt waar</b>.</p>` : '';
   const digest = i.digest ? `<label class="ntsw"><input type="checkbox" id="mailDigest"${i.digest_on ? ' checked' : ''}> <span>Weekoverzicht<br><span class="small">Maandagochtend: je week per band en wat op je wacht. Alleen als er iets in staat.</span></span></label>` : '';
   return head + `<p class="small" id="mailSetNote">Naar <b>${esc(i.address ?? '')}</b> (<a href="/ik/account#aMail">wijzigen</a>). ${i.notices ? `Per account, niet per apparaat. Alleen als je het na 15 minuten nog niet in Akkoord zag; nooit tussen 23 en 8 uur. <span class="small" data-tip="Een open tabblad en meldingen op je apparaat komen eerst. Wat je binnen een kwartier leest, komt niet meer per mail. Meerdere meldingen gaan samen in één mail.">${icon('info')}</span>` : ''}</p>
     ${kinds}${digest}<p class="small">Nooit songteksten of de tekst van berichten. Beveiligingsmeldingen sturen we altijd.</p>`;
@@ -174,10 +187,11 @@ function settingsRow(i: MailInfo): string {
 
 async function savePrefs() {
   if (!info) return;
-  const kinds = [...document.querySelectorAll<HTMLInputElement>('#ikMail [data-mailkind]')].filter(c => c.checked).map(c => c.dataset.mailkind!);
+  const kinds = info.kinds ?? [];
   const digest = (document.getElementById('mailDigest') as HTMLInputElement | null)?.checked ?? !!info.digest_on;
   const r = await api<MailInfo>('PUT', '/api/mail/prefs', { kinds, digest });
   if (r.ok) { info = r.j; toast('Opgeslagen.', 2000, 'nod') } else toast('Opslaan lukte niet.', 4000, 'shake');
+  for (const f of listeners) f();
   drawMailSettings();
 }
 
@@ -227,7 +241,7 @@ export function initMail() {
   });
   document.addEventListener('change', e => {
     const t = e.target as HTMLInputElement;
-    if (t.closest('#ikMail') && (t.dataset.mailkind || t.id === 'mailDigest')) savePrefs();
+    if (t.closest('#ikMail') && t.id === 'mailDigest') savePrefs();
   });
   // Confirmed on another device, a setting changed elsewhere, the admin's switch.
   onLive(async ev => {

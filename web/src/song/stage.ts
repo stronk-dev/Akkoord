@@ -1,6 +1,6 @@
 // Layout for the stage and for print sheets that need wrapping. Keep the original Line objects (ink keys, source rows
 // and chord token indices) even when a row needs several visual lines.
-import { blocks, fit, pack, roomy, ROWS, type Block, type Extra, type Fit, type FitOptions, type Frame, type Placed } from './layout.ts';
+import { blocks, fit, pack, roomy, ROWS, textWidth, kantOver, type Block, type Extra, type Fit, type FitOptions, type Frame, type Placed } from './layout.ts';
 import { spread, retext, type Spread } from './anchor.ts';
 import { showChord, PLAIN, type Notation } from './display.ts';
 import { tokenize, bareToken } from './chord.ts';
@@ -281,8 +281,8 @@ function splitFit(
   const midpoints = source.map(b => scroll ? 0 : repeatBreak(b.section.lines));
   const breaks = new Map<Block, Break>();
   function trySize(font: number, columns: number, collect = false): Candidate | null {
-    const col = (width - (columns - 1) * frame.gutter) / columns;
-    const cap = Math.max(1, Math.floor(col / (font * o.charWidth)));
+    const col = (width - (columns - 1) * frame.gutter) / columns, tcol = textWidth(col, font, o.charWidth, frame);
+    const cap = Math.max(1, Math.floor(tcol / (font * o.charWidth)));
     if (columns > 1 && cap < 24) return null;
     const row = font * o.lineHeight;
     const later = (frame.height - 2 * frame.margin - (print ? 0 : 46)) / row;
@@ -302,7 +302,7 @@ function splitFit(
       const lines = b.section.lines;
       const sizes = lines.map((l) => {
         if (l.kind === 'blank') return ROWS.blank;
-        if (l.kind === 'note') return stageNoteRows(l.text, font, col, o.charWidth);
+        if (l.kind === 'note') return stageNoteRows(l.text, font, tcol, o.charWidth);
         const shape = shapes.get(l)!;
         const parts = flow.get(l) ?? slices(shape, cap);
         flow.set(l, parts);
@@ -313,6 +313,9 @@ function splitFit(
         return parts.reduce((sum, p) => sum + (p.chordRow ? 1 + k : l.kind === 'chords' ? k : 1), 0);
       });
       const heading = b.section.name ? ROWS.header : 0;
+      // Kanttekeningen that stack below the section's own text lengthen it.
+      const over = kantOver({ kants: b.kants, rows: heading + sizes.reduce((a, h) => a + h, 0) }, frame.kant ?? 0);
+      if (over && sizes.length) sizes[sizes.length - 1] += over;
       const strip = extra ? extra(b, col) / row : 0;
       let from = 0,
         part = 0,
@@ -455,8 +458,8 @@ export function paperFit(
     if (columns === 1 && !normal.over) continue;
     const col = (width - (columns - 1) * frame.gutter) / columns;
     for (let font = o.maxFont; font >= floor - 1e-6; font -= o.step) {
-      const row = font * o.lineHeight,
-        cap = Math.floor(col / (font * o.charWidth));
+      const row = font * o.lineHeight, tcol = textWidth(col, font, o.charWidth, frame),
+        cap = Math.floor(tcol / (font * o.charWidth));
       if (cap < 1) continue;
       const flow: Flow = new Map();
       let smallest = font;
@@ -468,7 +471,7 @@ export function paperFit(
             continue;
           }
           if (l.kind === 'note') {
-            rows += stageNoteRows(l.text, font, col, o.charWidth);
+            rows += stageNoteRows(l.text, font, tcol, o.charWidth);
             continue;
           }
           const parts = flow.get(l) ?? slices(shapes.get(l)!, cap);
@@ -479,7 +482,8 @@ export function paperFit(
           }
         }
         // pack() already knows the height of every wrapped line here.
-        return { ...b, rows: rows + (extra ? extra(b, col) / row : 0), notes: [], chars: b.section.name.length };
+        rows += kantOver({ kants: b.kants, rows }, frame.kant ?? 0);
+        return { ...b, rows: rows + (extra ? extra(b, col) / row : 0), notes: [], kants: [], chars: b.section.name.length };
       });
       if (smallest < o.minFont - 0.01 && !normal.over) continue;
       const placed = pack(bs, frame, font, columns, o);

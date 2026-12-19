@@ -261,6 +261,16 @@ func (s *server) bandCard(r *http.Request, c store.Conv, sc storedCard) map[stri
 		return out
 	case "sessie":
 		return s.batchCard(r, sc.ID)
+	case "vraag":
+		// A visitor's question from the public band page (bandquestions.go):
+		// only in the band's own channel, only while it is kept.
+		q, err := s.st.BandQuestionOf(ctx, ws, sc.ID)
+		if err != nil || c.Scope != store.ScopeBand {
+			return gone(sc.Kind)
+		}
+		t, _ := s.st.MemberTier(ctx, m)
+		return map[string]any{"kind": "vraag", "id": q.ID, "title": q.Name, "contact": q.Contact, "period": q.Period, "body": q.Body,
+			"at": q.At, "until": q.At + store.BandQuestionKeep, "may_delete": t == store.TierLid}
 	}
 	return gone(sc.Kind)
 }

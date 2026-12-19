@@ -4,7 +4,9 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/netip"
 	"strconv"
@@ -27,7 +29,10 @@ import (
 //	GET /p/{slug}                 the page (noindex unless "vindbaar voor zoekmachines")
 //	GET /p/{slug}/agenda.ics      the public gigs
 //	GET /p/{slug}/logo            the logo, when shown
+//	GET /p/{slug}/photo           the group photo, when the logo is shown
+//	POST /p/{slug}/vraag          Vraag het de band: a visitor's question (publicquestion.go)
 //	GET /p/{slug}/take/{id}?e=&t= a take marked Openbaar: a signed URL that expires, Range requests
+//	GET /p/{slug}/member/{id}/photo the picture of a member who shows their name and photo
 //
 // Every path is under its own rate limiter (publicPerIP a minute per client,
 // publicGlobal for the server), counting every request.
@@ -45,7 +50,10 @@ func (s *server) publicRoutes(mux *http.ServeMux, proxy netip.Addr) {
 	mux.HandleFunc("GET /p/{slug}", lim.wrap(s.publicPage))
 	mux.HandleFunc("GET /p/{slug}/agenda.ics", lim.wrap(s.publicICS))
 	mux.HandleFunc("GET /p/{slug}/logo", lim.wrap(s.publicLogo))
+	mux.HandleFunc("GET /p/{slug}/photo", lim.wrap(s.publicPhoto))
+	mux.HandleFunc("POST /p/{slug}/vraag", lim.wrap(s.postQuestion)) // Vraag het de band (publicquestion.go)
 	mux.HandleFunc("GET /p/{slug}/take/{id}", lim.wrap(s.publicTake))
+	mux.HandleFunc("GET /p/{slug}/member/{id}/photo", lim.wrap(s.publicMemberPhoto))
 	s.publicAgendaRoutes(mux, lim)  // the public agenda (publicagenda.go)
 	s.fanRoutes(mux, lim)           // Aanhang worden (fanrequests.go)
 	s.publicReleaseRoutes(mux, lim) // public releases, the feed and Melden (publicrelease.go)
@@ -129,19 +137,72 @@ func (s *server) takeURL(slug string, ws, id int64) string {
 type publicView struct {
 	Name, Slug, Bio, Initials, Region, Desc, URL, Image string
 	Genres                                              []string
-	Links                                               [][2]string
+	Links                                               []publicLink
 	Logo, Indexable, Agenda, Boekbaar                   bool
+	Photo                                               string // the group photo's URL, behind the logo's switch
+	Ask                                                 *publicAsk
 	Gigs                                                []publicGig
 	Takes                                               []publicTake
 	Releases                                            []publicRel
-	Names                                               []store.PublicName
+	Names                                               []publicMember
 }
 
-type publicGig struct{ Date, Time, Place string }
-type publicTake struct{ Name, Date, Src string }
+type publicLink struct{ Kind, Label, Href string }
+type publicGig struct{ Date, Day, Month, Weekday, Time, Place string }
+type publicTake struct {
+	Name, Date, Src, Length string
+	Bars                    []waveBar
+}
 type publicRel struct{ Title, Date, Href, Cover string }
 
+// publicMember: a member who ticked their own name (and maybe their photo).
+type publicMember struct {
+	Name, Roles, Initials, Photo string
+	Hue                          int
+}
+
+// waveBar: one bar of a take's static waveform (SVG units, viewBox 0 0 64 24).
+type waveBar struct{ X, Y, H string }
+
+const waveBars = 64
+
+// takeWave: a take's overview peaks (min/max int8 pairs) as waveBars bars,
+// drawn by the page without script. nil without peaks.
+func takeWave(raw json.RawMessage) []waveBar {
+	var p []int
+	if json.Unmarshal(raw, &p) != nil || len(p) < 2*waveBars {
+		return nil
+	}
+	pairs := len(p) / 2
+	lv := make([]float64, waveBars)
+	top := 0.0
+	for i := range lv {
+		for k := i * pairs / waveBars; k < (i+1)*pairs/waveBars; k++ {
+			lv[i] = math.Max(lv[i], math.Max(math.Abs(float64(p[2*k])), math.Abs(float64(p[2*k+1]))))
+		}
+		top = math.Max(top, lv[i])
+	}
+	if top == 0 {
+		return nil
+	}
+	out := make([]waveBar, waveBars)
+	for i, v := range lv {
+		h := math.Max(1.5, 24*v/top)
+		out[i] = waveBar{X: strconv.FormatFloat(float64(i)+0.15, 'f', 2, 64), Y: strconv.FormatFloat((24-h)/2, 'f', 2, 64), H: strconv.FormatFloat(h, 'f', 2, 64)}
+	}
+	return out
+}
+
+func clock(sec float64) string {
+	if sec <= 0 {
+		return ""
+	}
+	n := int(sec + 0.5)
+	return fmt.Sprintf("%d:%02d", n/60, n%60)
+}
+
 var nlDays = [...]string{"zo", "ma", "di", "wo", "do", "vr", "za"}
+var nlMon = [...]string{"jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"}
 var nlMonths = [...]string{"januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"}
 
 func nlDate(day string) string {
@@ -157,22 +218,35 @@ func (s *server) publicPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	var ask *publicAsk
+	if p.Public.Ask {
+		ask = &publicAsk{Token: s.askToken(time.Now().Unix()), Sent: r.URL.Query().Get("vraag") == "verstuurd"}
+	}
+	s.renderPublicPage(w, r, ws, p, http.StatusOK, ask)
+}
+
+// renderPublicPage: the page from the filtered lists only, with the question
+// form in the state ask gives (nil when the band switched it off).
+func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int64, p store.BandPage, status int, ask *publicAsk) {
 	ctx := r.Context()
 	b, err := s.st.Band(ctx, ws)
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
-	v := publicView{Name: b.Name, Slug: p.Public.Slug, Initials: bandInitials(b.Name), Region: regionName(p.Region), Genres: p.Genres, Indexable: p.Public.Indexable}
+	v := publicView{Ask: ask, Name: b.Name, Slug: p.Public.Slug, Initials: bandInitials(b.Name), Region: regionName(p.Region), Genres: p.Genres, Indexable: p.Public.Indexable}
 	if p.Public.Bio {
 		v.Bio = b.Bio
 	}
 	if p.Public.Logo && b.Logo != 0 {
 		v.Logo = true
 	}
+	if p.Public.Logo && b.Photo != 0 { // the group photo: behind the logo's switch
+		v.Photo = "/p/" + p.Public.Slug + "/photo?v=" + strconv.FormatInt(b.Photo, 10)
+	}
 	if p.Public.Links {
-		for _, l := range [][2]string{{"Spotify", p.Links.Spotify}, {"Bandcamp", p.Links.Bandcamp}, {"YouTube", p.Links.YouTube}, {"Instagram", p.Links.Instagram}, {"Website", p.Links.Website}} {
-			if l[1] != "" {
+		for _, l := range []publicLink{{"spotify", "Spotify", p.Links.Spotify}, {"bandcamp", "Bandcamp", p.Links.Bandcamp}, {"youtube", "YouTube", p.Links.YouTube}, {"instagram", "Instagram", p.Links.Instagram}, {"website", "Website", p.Links.Website}} {
+			if l.Href != "" {
 				v.Links = append(v.Links, l)
 			}
 		}
@@ -184,14 +258,22 @@ func (s *server) publicPage(w http.ResponseWriter, r *http.Request) {
 			if t == "" {
 				t = g.Part
 			}
-			v.Gigs = append(v.Gigs, publicGig{Date: nlDate(g.Day), Time: t, Place: g.Place})
+			pg := publicGig{Date: nlDate(g.Day), Time: t, Place: g.Place}
+			if d, err := time.Parse("2006-01-02", g.Day); err == nil {
+				pg.Day, pg.Month, pg.Weekday = strconv.Itoa(d.Day()), nlMon[d.Month()-1], nlDays[d.Weekday()]
+			}
+			v.Gigs = append(v.Gigs, pg)
 		}
 	}
 	if p.Public.Takes && s.recDir != "" {
 		takes, _ := s.st.PageTakes(ctx, ws, false)
 		for _, t := range takes {
 			if t.Public {
-				v.Takes = append(v.Takes, publicTake{Name: t.Name, Date: nlDate(t.Day), Src: s.takeURL(p.Public.Slug, ws, t.ID)})
+				pt := publicTake{Name: t.Name, Date: nlDate(t.Day), Src: s.takeURL(p.Public.Slug, ws, t.ID), Length: clock(t.Duration)}
+				if _, rec, err := s.st.PageTake(ctx, ws, t.ID); err == nil {
+					pt.Bars = takeWave(rec.Peaks)
+				}
+				v.Takes = append(v.Takes, pt)
 			}
 		}
 	}
@@ -205,7 +287,14 @@ func (s *server) publicPage(w http.ResponseWriter, r *http.Request) {
 		}
 		v.Releases = append(v.Releases, rel)
 	}
-	v.Names, _ = s.st.PublicNames(ctx, ws)
+	names, _ := s.st.PublicNames(ctx, ws)
+	for _, n := range names {
+		pm := publicMember{Name: n.Name, Roles: strings.Join(n.Roles, ", "), Initials: bandInitials(n.Name), Hue: int(math.Round(math.Mod(float64(n.Member)*137.508, 360)))} // the app's avatar colour (avatar.ts)
+		if n.Photo > 0 {
+			pm.Photo = fmt.Sprintf("/p/%s/member/%d/photo?v=%d", p.Public.Slug, n.Member, n.Photo)
+		}
+		v.Names = append(v.Names, pm)
+	}
 	// OpenGraph: an absolute URL when the server knows its address.
 	base := ""
 	if s.rp != nil {
@@ -218,7 +307,9 @@ func (s *server) publicPage(w http.ResponseWriter, r *http.Request) {
 		base = scheme + "://" + r.Host
 	}
 	v.URL = base + "/p/" + p.Public.Slug
-	if v.Logo {
+	if v.Photo != "" {
+		v.Image = base + v.Photo
+	} else if v.Logo {
 		v.Image = v.URL + "/logo?v=" + strconv.FormatInt(b.Logo, 10)
 	}
 	v.Agenda = s.publicAgendaOn(r)
@@ -241,10 +332,18 @@ func (s *server) publicPage(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-cache, no-transform")
-	h.Set("Content-Security-Policy", publicCSP("'none'"))
+	csp := publicCSP("'none'")
+	if ask != nil { // the question form posts to this page's own /vraag
+		csp = strings.Replace(csp, "form-action 'none'", "form-action 'self'", 1)
+	}
+	h.Set("Content-Security-Policy", csp)
 	if !v.Indexable {
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 	}
+	if ask != nil && (ask.Error != "" || ask.Sent) {
+		h.Set("X-Robots-Tag", "noindex, nofollow")
+	}
+	w.WriteHeader(status)
 	if err := publicTmpl.Execute(w, v); err != nil {
 		serverErr(w, err)
 	}
@@ -302,6 +401,44 @@ func (s *server) publicLogo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	serveImage(w, r, mime, b, v)
+}
+
+// publicPhoto: the band's group photo, behind the logo's switch.
+func (s *server) publicPhoto(w http.ResponseWriter, r *http.Request) {
+	ws, p, ok := s.publicBand(w, r)
+	if !ok {
+		return
+	}
+	if !p.Public.Logo {
+		notFoundPage(w)
+		return
+	}
+	mime, b, v, err := s.st.BandPhoto(r.Context(), ws)
+	if err != nil {
+		notFoundPage(w)
+		return
+	}
+	serveImage(w, r, mime, b, v)
+}
+
+// publicMemberPhoto: only for a member who ticked both their name and their photo.
+func (s *server) publicMemberPhoto(w http.ResponseWriter, r *http.Request) {
+	ws, _, ok := s.publicBand(w, r)
+	if !ok {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		notFoundPage(w)
+		return
+	}
+	mime, b, v, err := s.st.PublicPhoto(r.Context(), ws, id)
+	if err != nil {
+		notFoundPage(w)
+		return
+	}
+	w.Header().Set("X-Robots-Tag", "noindex")
+	serveSocialImage(w, r, mime, b, v) // short-lived: unticking takes effect soon
 }
 
 func (s *server) publicTake(w http.ResponseWriter, r *http.Request) {

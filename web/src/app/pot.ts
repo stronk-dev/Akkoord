@@ -12,6 +12,8 @@ import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { euro, parseEuro, balanceText } from './potmoney.ts';
 import { drawRooms } from './potrooms.ts';
+import { balanceBars, moneyByMonth, monthName } from './minibars.ts';
+import { nightKey } from './mediapure.ts';
 
 interface Share { member: number; weight?: number; fee?: number; amount: number }
 interface Entry {
@@ -100,6 +102,7 @@ function draw() {
     ${p.proposals.length ? `<section class="potcard" id="potProps"><h4>Voorstellen van gedeelde kosten</h4>${p.proposals.map(proposalHtml).join('')}</section>` : ''}
     ${lid() ? '<section class="potcard potwide" id="potGage" hidden></section>' : ''}
     <section class="potcard" id="potBal"><h4>${p.limited ? 'Jouw saldo' : 'Wie krijgt wat'}</h4>${balHtml(p)}</section>
+    ${p.limited ? '' : monthsHtml(p)}
     <section class="potcard potwide"><h4>Regels ${year}</h4>${p.entries.length ? `<ul id="potList">${p.entries.slice().reverse().map(entryHtml).join('')}</ul>` : '<p class="small" id="potList">Nog niets in ' + year + '.</p>'}</section>
     ${p.summary ? summaryHtml(p.summary) : ''}
     ${lid() ? '<section class="potcard potwide" id="potShared"></section><section class="potcard potwide" id="potRooms"></section>' : ''}
@@ -135,6 +138,24 @@ async function drawGage(el: HTMLElement) {
   });
 }
 
+/** Per month of the year: income up, costs down, the month's result as a line. The band's totals only. */
+function monthsHtml(p: Pot) {
+  const rows = moneyByMonth(year, p.entries);
+  const inc = rows.reduce((a, r) => a + r.income, 0), out = rows.reduce((a, r) => a + r.costs, 0);
+  if (!inc && !out) return '';
+  const best = rows.reduce((a, r) => r.income - r.costs > a.income - a.costs ? r : a, rows[0]);
+  return `<section class="potcard" id="potMonths"><h4>Per maand</h4>
+    <p class="potmsum"><span><i class="potkey in"></i> In <b>${euro(inc)}</b></span><span><i class="potkey out"></i> Uit <b>${euro(out)}</b></span><span><i class="potkey net"></i> Saldo <b>${euro(inc - out)}</b></span></p>
+    <div class="potchart">${balanceBars(rows, euro)}<div class="potmonths" aria-hidden="true">${rows.map(r => `<span>${monthName(r.month).slice(0, 1)}</span>`).join('')}</div></div>
+    ${best.income - best.costs > 0 ? `<p class="small">Beste maand: ${esc(monthName(best.month))}, ${euro(best.income - best.costs)} over.</p>` : ''}</section>`;
+}
+
+/** An entry's gig or rehearsal as a link to its evening (lids load the year's planner). */
+function eventLink(e: Entry) {
+  const ev = e.event ? events.find(x => x.id === e.event) : undefined;
+  return ev ? `<a href="/opnames/sessie/${nightKey(ev.day, ev.part, ev.id)}" data-pot-event="${ev.id}">${icon(ev.kind === 'optreden' ? 'mic' : 'calendar')} ${esc(e.event_name ?? evName(ev))}</a>` : esc(e.event_name ?? '');
+}
+
 function balHtml(p: Pot) {
   const rows = p.balances.filter(b => b.member !== 0);
   const out = rows.map(b => `<li data-m="${b.member}"><b>${esc(b.name)}</b> <span class="${b.balance >= 0 ? 'potpos' : 'potneg'}">${balanceText(b.balance)}</span></li>`);
@@ -149,7 +170,7 @@ function entryHtml(e: Entry) {
   const sign = e.kind === 'inkomst' ? '+' : e.kind === 'kosten' ? '−' : '';
   const what = e.kind === 'verrekend' ? `${esc(name(e.holder))} → ${esc(name(e.to))}` : esc(e.description || CAT[e.category] || e.category);
   const meta = [fmtDay(e.day), e.kind === 'verrekend' ? 'Verrekend' : CAT[e.category] ?? e.category];
-  if (e.event_name) meta.push(esc(e.event_name));
+  if (e.event_name) meta.push(eventLink(e));
   if (e.km) meta.push(`${e.km} km × ${euro(e.rate ?? 0)}${e.seats ? `, ${e.seats} mee` : ''}`);
   if (e.kind !== 'verrekend' && e.holder >= 0) meta.push((e.kind === 'inkomst' ? 'ontvangen door ' : 'betaald door ') + esc(name(e.holder)));
   if (e.covered_by) meta.push('gaat eerst van de gage af');
@@ -417,7 +438,14 @@ const CSS = `
 .potline{display:flex;justify-content:space-between;gap:12px}.potamt{font-variant-numeric:tabular-nums;white-space:nowrap}
 .potparts{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0;padding:0;list-style:none}
 .potpos{color:var(--ok,#2f7d4f)}.potneg{color:var(--warn,#b3541e)}
-.potrowact{gap:6px}.potbal li{display:flex;justify-content:space-between;gap:10px}
+.potrowact{gap:6px}
+#potList a[data-pot-event]{display:inline-flex;align-items:center;gap:3px}#potList a[data-pot-event] .ic{width:14px;height:14px}
+.potmsum{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;font-variant-numeric:tabular-nums}.potmsum span{display:inline-flex;align-items:center;gap:6px}
+.potkey{display:inline-block;width:10px;height:10px;border-radius:2px}.potkey.in,.potbars .in{background:var(--ok,#2f7d4f);fill:var(--ok,#2f7d4f)}
+.potkey.out,.potbars .out{background:color-mix(in srgb,var(--warn,#b3541e) 70%,var(--card));fill:color-mix(in srgb,var(--warn,#b3541e) 70%,var(--card))}
+.potkey.net{height:3px;background:var(--ink)}.potbars .net{fill:var(--ink)}
+.potchart{display:grid;gap:2px}.potbars{width:100%;height:110px;display:block}.potbars .mid{stroke:var(--line);stroke-width:1}
+.potmonths{display:grid;grid-template-columns:repeat(12,1fr);text-align:center;font-size:11px;color:var(--mut)}.potbal li{display:flex;justify-content:space-between;gap:10px}
 .potgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px 12px}
 .potgrid label,.potsplit>label{display:grid;gap:2px;font-size:13px}
 #potForm .potparts{display:grid;gap:4px}#potForm .potparts li{display:flex;gap:8px;align-items:center}

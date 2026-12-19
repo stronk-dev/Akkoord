@@ -7,6 +7,7 @@
 import { esc, api, app, toast, copy, full, arm, on } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
+import { lineupFill, type FillItem } from './stagefill.ts';
 
 interface Item { k: string; l?: string; x: number; y: number }
 interface Input { ch: number; src?: string; mic?: string; stand?: string; note?: string }
@@ -19,12 +20,15 @@ const NAME = Object.fromEntries(KINDS);
 
 let body: Body = { items: [], inputs: [] }, rev = 0, links: Link[] = [], sel = -1, host: HTMLElement | null = null;
 let saveT = 0, saving: Promise<void> | null = null, dirty = false, fresh = '';
+let lineup: FillItem[] | null = null; // the members' fixed roles as positions, for an empty plan
 
 const CSS_ID = 'bPlot';
 
 export async function showPlot(el: HTMLElement) {
   let box = el.querySelector<HTMLElement>('#' + CSS_ID);
   if (!box) { box = Object.assign(document.createElement('div'), { id: CSS_ID, className: 'ppwrap' }); el.append(box); bind(box) }
+  if (!document.getElementById('ppCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'ppCss', textContent:
+    '.ppstart{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}.ppstart button{min-height:44px}' }));
   for (const c of el.children) (c as HTMLElement).hidden = c !== box;
   host = box;
   document.title = 'Podiumplan · Akkoord';
@@ -41,7 +45,12 @@ async function load() {
   const r = await api<{ body: Body; rev: number; links: Link[] }>('GET', '/api/stageplot');
   if (!r.ok) { if (host) host.innerHTML = '<p>Het podiumplan kon niet geladen worden.</p>'; return }
   body = { items: r.j.body.items ?? [], inputs: r.j.body.inputs ?? [], note: r.j.body.note ?? '' }; rev = r.j.rev; links = r.j.links ?? []; sel = -1; dirty = false;
+  lineup = null;
   draw();
+  if (!body.items.length) {
+    const m = await api<Parameters<typeof lineupFill>[0]>('GET', '/api/members', undefined, true);
+    if (m.ok && !body.items.length) { lineup = lineupFill(m.j); draw() }
+  }
 }
 
 function itemHtml(it: Item, i: number) {
@@ -67,6 +76,9 @@ function draw() {
   const it = body.items[sel];
   host.innerHTML = `<div class="row"><h2>${icon('layout')} Podiumplan</h2><span class="sp"></span><span class="small" id="ppState">${rev ? 'Opgeslagen.' : 'Nog leeg.'}</span><button data-p="print">${icon('page')} Afdrukken</button></div>
     <p class="small">Sleep de posities op het podium (publiek onderaan). Voor de geluidsman: een link die alleen dit plan en de inputlijst toont, zonder liedteksten of telefoonnummers. Intrekken kan altijd.</p>
+    ${!body.items.length && lineup ? `<div class="ppstart" id="ppStart">${lineup.length
+      ? `<span><b>Begin met jullie bezetting</b><span class="small"> · ${lineup.length} ${lineup.length === 1 ? 'positie' : 'posities'} uit de vaste rollen van de leden, met hun naam. Daarna sleep je ze waar jullie staan.</span></span><button class="pri sm" data-p="fill">${icon('people')} Bezetting neerzetten</button>`
+      : '<span class="small">Nog geen vaste rollen in de band. Zodra leden hun rollen kiezen (Ik → Profiel), zet je hier in één keer de bezetting neer.</span>'}</div>` : ''}
     <div class="pppal" role="group" aria-label="Toevoegen">${KINDS.map(([k, l]) => `<button class="sm" data-add="${k}">${icon('plus')} ${l}</button>`).join('')}</div>
     ${gridHtml()}
     <div class="row" id="ppSel">${it ? `<b>${esc(NAME[it.k])}</b><label class="small">Label <input id="ppLabel" maxlength="40" value="${esc(it.l ?? '')}" placeholder="Anna, mon 1…"></label><button class="sm" data-p="rm">${icon('x')} Weghalen</button>` : '<span class="small">Tik een positie aan om een label te geven of hem weg te halen. Pijltjes schuiven hem.</span>'}</div>
@@ -111,6 +123,7 @@ function bind(box: HTMLElement) {
     if (it && !moved) { sel = +it.dataset.it!; draw(); box.querySelector<HTMLElement>(`[data-it="${sel}"]`)?.focus(); return }
     const p = t.closest<HTMLElement>('[data-p]')?.dataset.p;
     switch (p) {
+      case 'fill': if (!body.items.length && lineup?.length) { body.items = lineup.map(x => ({ ...x })); lineup = null; sel = -1; draw(); queueSave(); toast('De bezetting staat op het podium. Sleep de posities waar jullie staan.', 5000, 'nod') } break;
       case 'rm': if (sel >= 0) { body.items.splice(sel, 1); sel = -1; draw(); queueSave() } break;
       case 'addin': body.inputs.push({ ch: Math.max(0, ...body.inputs.map(x => x.ch)) + 1 }); draw(); queueSave(); box.querySelector<HTMLInputElement>('#ppIn tbody tr:last-child [data-f=src]')?.focus(); break;
       case 'rmin': { const i = +t.closest<HTMLElement>('[data-in]')!.dataset.in!; body.inputs.splice(i, 1); draw(); queueSave() } break;

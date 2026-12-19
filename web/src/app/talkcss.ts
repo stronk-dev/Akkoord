@@ -135,6 +135,21 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 .tkvote button{display:inline-flex;gap:6px;align-items:center;min-width:140px;justify-content:space-between}.tkvote button:disabled{opacity:1}
 .tkvote .cnt{font-weight:700;font-variant-numeric:tabular-nums;background:var(--bg);border-radius:8px;padding:0 6px;color:var(--ink)}
 .tkwho{display:flex;flex-wrap:wrap;gap:4px 10px}.tkav{display:inline-flex;gap:4px;align-items:center;font-size:13px}
+.tkpl{display:grid;border:1px solid var(--line);border-radius:10px;background:var(--card);min-width:0}
+.tkpl>.tkrow{border:0;background:none;border-radius:10px 10px 0 0}
+.tkpoll{display:grid;gap:6px;padding:0 10px 10px 36px;min-width:0}
+.tkp .tkwait,.tkpoll p{margin:0}
+.tkbar{display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden}
+.tkbar i,.tkbarw i{display:block;background:var(--mut)}
+.tkbar .tb-ja,.tkbarw .tw-ja i{background:#2f9e44}.tkbar .tb-nee,.tkbarw .tw-nee i{background:var(--acc)}
+.tkbar .tb-nog,.tkbarw .tw-nog i{background:repeating-linear-gradient(135deg,var(--line) 0 3px,transparent 3px 6px);box-shadow:inset 0 0 0 1px var(--line)}
+.tkbarw{display:flex;flex-wrap:wrap;gap:2px 12px}.tkbarw span{display:inline-flex;gap:5px;align-items:center;white-space:nowrap}
+.tkbarw i{width:10px;height:10px;border-radius:3px}.tkbarw b{font-variant-numeric:tabular-nums;color:var(--ink)}
+.tkwait{display:flex;gap:8px;align-items:center;min-width:0}.tkwaitw{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tkfaces{display:inline-flex;flex:none}.tkfaces .av{box-shadow:0 0 0 2px var(--card)}.tkfaces .av+.av{margin-left:-6px}
+.tkquick{display:flex;gap:6px;flex-wrap:wrap}.tkquick button{flex:1 1 0;min-width:0;min-height:40px;white-space:normal;line-height:1.2}
+.tkquick button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media(max-width:700px){.tkpoll{padding-left:10px}.tkquick button{min-height:44px}}
 .tkback{justify-self:start}.tknsb{color:inherit;text-decoration:none}.tknsb:hover{text-decoration:underline}.tkkind{display:flex;gap:4px;align-items:center}.tkh{display:flex;gap:6px;align-items:center;margin:0}
 .tkren input{flex:1;min-height:32px}
 .tkform{display:grid;gap:8px}.tkform label{display:grid;gap:3px;font-size:13px}.tkform input,.tkform select{min-height:34px}

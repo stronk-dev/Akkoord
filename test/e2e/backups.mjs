@@ -32,7 +32,7 @@ try {
 
   // ---- not set up yet: the card points to the duty ----
   await p.go('/beheer?tab=server&focus=admBackup');
-  check(await p.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('Niet ingesteld')&&t.includes('Back-ups van de database')`, 10000),
+  check(await p.until(`const t=document.querySelector('${card}')?.textContent||'';return t.includes('Niet ingesteld')&&t.includes('Back-ups van de database')&&document.querySelector('${card} .admstrip')?.dataset.state==='none'`, 10000),
     'Server says backups are not set up and names the machine duty', await p.ev(`return document.querySelector('${card}')?.textContent`));
 
   // ---- a machine with a store folder links and offers backups ----
@@ -72,8 +72,8 @@ try {
 
   // ---- Server tab: last backup, Nu back-up maken, Hersteltest ----
   await p.go('/beheer?tab=server&focus=admBackup');
-  check(await p.until(`const c=document.querySelector('${card}');return c&&c.textContent.includes('geleden')&&c.querySelector('[data-backup-machine]')?.textContent.includes('kluis')&&c.querySelector('[data-backup-health]')?.textContent==='Gezond'&&!c.classList.contains('on')`, 15000),
-    'the card shows age, size, kluis and Gezond', await p.ev(`return document.querySelector('${card}')?.textContent`));
+  check(await p.until(`const c=document.querySelector('${card}');return c&&c.textContent.includes('geleden')&&c.querySelector('[data-backup-machine]')?.textContent.includes('kluis')&&c.querySelector('[data-backup-health]')?.textContent==='Gezond'&&!c.classList.contains('on')&&c.querySelector('[data-backup-strip]')?.dataset.state==='ok'&&/In orde|Back-up loopt/.test(c.querySelector('[data-backup-strip]').textContent)`, 15000),
+    'the card opens with a status strip (In orde, the last run) and shows age, size, kluis and Gezond', await p.ev(`return document.querySelector('${card}')?.textContent`));
   check(await p.ev(`const t=document.querySelector('${card}').textContent;return t.includes('15 minuten')&&t.includes('backup.key')&&/MB|GB/.test(t)`), 'with the interval, the size and the key to keep');
   const before = +sql(`SELECT count(*) FROM db_backups`);
   await p.until(`return !document.querySelector('${card} [data-backup-run]')?.disabled`, 10000);

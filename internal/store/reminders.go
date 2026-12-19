@@ -70,9 +70,11 @@ func (s *Store) reminderBusy(ctx context.Context, ws int64, q Reminder) (map[int
 
 // Shared by send and bell/push. Recheck both hats and the current answer.
 // For Planner the question belongs to the slot, not the event's creator.
+// The sender's own condition (a lid, or the invaller who planned the event)
+// follows in waiting().
 const waitingForReminder = `
     JOIN members m ON m.workspace_id=sender.workspace_id AND m.id<>sender.id
-    WHERE sender.workspace_id=? AND sender.tier='lid' AND sender.removed_at IS NULL
+    WHERE sender.workspace_id=? AND sender.removed_at IS NULL
       AND m.removed_at IS NULL AND NOT m.reminders_muted
       AND NOT EXISTS (SELECT 1 FROM person_blocks b WHERE
         (b.account_id=m.account_id AND b.blocked_account=sender.account_id)
@@ -80,11 +82,15 @@ const waitingForReminder = `
 
 func (q Reminder) waiting() (string, []any) {
 	if q.Conv != 0 {
-		return waitingForReminder + ` AND m.tier='lid'
+		return waitingForReminder + ` AND sender.tier='lid' AND m.tier='lid'
             AND NOT EXISTS (SELECT 1 FROM conversation_votes WHERE conversation_id=? AND member_id=m.id)`, []any{q.Conv}
 	}
-	return waitingForReminder + ` AND m.tier IN ('lid','invaller')
-        AND NOT EXISTS (SELECT 1 FROM availability WHERE day=? AND part=? AND member_id=m.id)`, []any{q.Day, q.Part}
+	// Whoever may edit the event may remind (MayManageEvent): a lid, or the
+	// invaller who planned it.
+	return waitingForReminder + ` AND (sender.tier='lid' OR sender.tier='invaller'
+            AND EXISTS (SELECT 1 FROM events ev WHERE ev.id=? AND ev.workspace_id=sender.workspace_id AND ev.created_by=sender.id))
+        AND m.tier IN ('lid','invaller')
+        AND NOT EXISTS (SELECT 1 FROM availability WHERE day=? AND part=? AND member_id=m.id)`, []any{q.Event, q.Day, q.Part}
 }
 
 // The bell also checks s.Conv and openReminderProposal before disclosing a vote.
@@ -171,7 +177,9 @@ func (s *Store) Remind(ctx context.Context, m Member, q Reminder) ([]int64, bool
 		return nil, false, err
 	}
 	var allowed bool
-	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE workspace_id=? AND id=? AND removed_at IS NULL AND tier='lid')`, ws, m.ID).Scan(&allowed); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE workspace_id=? AND id=? AND removed_at IS NULL
+        AND (tier='lid' OR tier='invaller' AND ?>0 AND EXISTS (SELECT 1 FROM events WHERE id=? AND workspace_id=? AND created_by=?)))`,
+		ws, m.ID, q.Event, q.Event, ws, m.ID).Scan(&allowed); err != nil {
 		return nil, false, err
 	}
 	if !allowed {

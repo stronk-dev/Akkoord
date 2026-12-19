@@ -164,12 +164,13 @@ try {
   check(await B.until(`const a=document.getElementById('recAudio');return a.readyState>=1&&a.duration<${keep2 + 1}&&a.duration>${keep2 - 1}`, 20000), 'its audio is just that song', await B.ev(`return document.getElementById('recAudio').duration`));
   // ----- the take and its private source, seen by the band and by the uploader (TAKES.md §9 step 1) -----
   // The header stacks: no part overlaps another, nothing sticks out sideways (a class clash once made it four columns).
-  const headOk = `const h=document.querySelector('#rMain .rhead');if(!h||!h.offsetParent)return false;
-    const kids=[...h.children].filter(e=>e.offsetParent&&e.getBoundingClientRect().height>0).map(e=>e.getBoundingClientRect());
+  // A take's header is split around its waveform (U56 #7): title above, facts and buttons below; check both parts.
+  const headOk = `const hs=[...document.querySelectorAll('#rMain .rhead')];if(!hs.length||hs.some(h=>!h.offsetParent))return false;
+    const kids=hs.flatMap(h=>[...h.children]).filter(e=>e.offsetParent&&e.getBoundingClientRect().height>0).map(e=>e.getBoundingClientRect());
     const over=kids.some((r,i)=>kids.some((q,j)=>j>i&&r.left<q.right-1&&q.left<r.right-1&&r.top<q.bottom-1&&q.top<r.bottom-1));
-    const t=h.querySelector('h2').getBoundingClientRect();
-    return !over&&h.scrollWidth<=h.clientWidth+1&&t.right<=h.getBoundingClientRect().right+1&&kids.length>2`;
-  const headWhy = `const h=document.querySelector('#rMain .rhead');return h&&{sw:h.scrollWidth,cw:h.clientWidth,kids:[...h.children].map(e=>[e.className||e.tagName,Math.round(e.getBoundingClientRect().left),Math.round(e.getBoundingClientRect().top),Math.round(e.getBoundingClientRect().right),Math.round(e.getBoundingClientRect().bottom),e.scrollWidth])}`;
+    const t=hs[0].querySelector('h2').getBoundingClientRect();
+    return !over&&hs.every(h=>h.scrollWidth<=h.clientWidth+1)&&t.right<=hs[0].getBoundingClientRect().right+1&&kids.length>2`;
+  const headWhy = `return [...document.querySelectorAll('#rMain .rhead')].map(h=>({sw:h.scrollWidth,cw:h.clientWidth,kids:[...h.children].map(e=>[e.className||e.tagName,Math.round(e.getBoundingClientRect().left),Math.round(e.getBoundingClientRect().top),Math.round(e.getBoundingClientRect().right),Math.round(e.getBoundingClientRect().bottom),e.scrollWidth])}))`;
   for (const [w, hgt] of [[1400, 900], [390, 844]]) {
     await B.size(w, hgt); await A.size(w, hgt);
     await B.go('/opnames/' + take.id);
@@ -222,6 +223,14 @@ try {
   check(await B.ev(`return !document.querySelector('#rList .rl-s.open')`), 'library v2: sessions are collapsed by default');
   await expandFor(B, take.id);
   check(await B.until(`const s=document.querySelector('#rList .rl-s[data-key="${nightKey}"]');return s.classList.contains('open')&&/Gepubliceerd door Anna/.test(s.querySelector('.rl-bl')?.textContent)`), 'expanded: the publisher\'s line, then the takes');
+  // U56 #13: a take strip: the uploader's face, its waveform (when the take has peaks) to play from a spot in the mini player.
+  check(await B.until(`return document.querySelector('#rList .rl-t[data-id="${take.id}"] .rl-face')?.getAttribute('aria-label')==='Door Anna'`), 'take strip: the uploader\'s face, named');
+  const stripWave = `#rList .rl-t[data-id="${take.id}"] .rl-wave`;
+  if (await B.until(`return !!document.querySelector('${stripWave} svg rect')`, 4000)) {
+    await B.ev(`const w=document.querySelector('${stripWave}'),b=w.getBoundingClientRect();w.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:b.left+b.width/2,clientY:b.top+b.height/2}))`);
+    check(await B.until(`const a=document.getElementById('recAudio');return !a.paused&&a.src.includes('/${take.id}/')&&!document.getElementById('recMini').hidden`, 8000), 'take strip: its waveform plays the take in place, in the mini player');
+    await B.ev(`document.getElementById('recAudio').pause()`);
+  } else console.log('note: this take has no peaks yet, so its strip has no waveform');
   await B.click('#rLib [data-mode=liedjes]');
   check(await B.until(`const s=${sessOf(take.id)};return s&&s.querySelector('.rl-stt b').textContent==='Tweede nummer'`), 'Per liedje: the take under its song');
   await B.click('#rLib [data-mode=sessies]');
@@ -300,6 +309,22 @@ try {
   check(await A.until(`return [...document.querySelectorAll('#tConv .cvcard.k-recording')].some(c=>/1 opmerking/.test(c.textContent))`), 'Q5: the take\'s card links to its comments ("1 opmerking")');
   // J9/Q10: "Delen met andere band…" on a take (only takes; here no space yet).
   await B.go('/opnames/' + take.id);
+  // U56 #7: listen first (the waveform leads), then Wie hoort dit? as one ladder; any step directly.
+  check(await B.until(`const w=document.querySelector('#rMain .rwave'),l=document.querySelector('#rMain .rladder'),h=document.querySelector('#rMain .rhead h2');
+    return w&&l&&h&&!!(h.compareDocumentPosition(w)&Node.DOCUMENT_POSITION_FOLLOWING)&&!!(w.compareDocumentPosition(l)&Node.DOCUMENT_POSITION_FOLLOWING)&&!document.querySelector('#rMain .rshare')&&document.querySelector('#rMain .lad-step.here')?.dataset.step==='band'`),
+    'take page: title, then the waveform, then Wie hoort dit? at Band');
+  await B.click('#rMain [data-step=hub]');
+  check(await B.until(`const r=await (await fetch('/api/recordings/${take.id}')).json();return r.aanhang&&r.hub&&document.querySelector('#rMain .lad-step.here')?.dataset.step==='hub'&&document.querySelector('#rMain .lad-step[data-step=aanhang]').classList.contains('on')`),
+    'Hub chosen directly: the aanhang hears it too');
+  await B.click('#rMain [data-step=bandpagina]');
+  check(await B.until(`return document.getElementById('ladAsk')?.open&&/ingelogde bands/.test(ladAsk.textContent)`), 'Bandpagina asks first');
+  await B.click('#ladAsk [data-lad=no]');
+  check(await B.until(`const r=await (await fetch('/api/recordings/${take.id}')).json();return !document.getElementById('ladAsk')&&!r.band_page&&r.hub`), 'cancelled: nothing changed');
+  await B.click('#rMain [data-step=band]');
+  check(await B.until(`const r=await (await fetch('/api/recordings/${take.id}')).json();return !r.aanhang&&!r.hub&&document.querySelector('#rMain .lad-step.here')?.dataset.step==='band'`), 'back to Band in one tap');
+  // Delen met andere band… now sits under ⋯.
+  check(!(await B.ev(`return !!document.querySelector('#rMain [data-a=xshare]')`)), 'Delen met andere band is not on the page itself');
+  await B.click('#rMain [data-a=more]');
   await B.until(`return document.querySelector('#rMain [data-a=xshare]')`);
   await B.click('#rMain [data-a=xshare]');
   check(await B.until(`return /gedeelde ruimte/.test(document.getElementById('toast').textContent)`), 'Delen met andere band: offered on a take (no shared space yet)');
@@ -369,7 +394,7 @@ try {
     // Phone width: nothing sticks out sideways.
     await B.size(390, 844);
     await B.go('/opnames/' + warm.id);
-    check(await B.until(`const h=document.querySelector('#rMain .rhead');return h&&h.querySelector('.rpills .tpill')&&h.scrollWidth<=h.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1`), 'phone: the take header with pills does not overflow', await B.ev(`const h=document.querySelector('#rMain .rhead');return h&&[h.scrollWidth,h.clientWidth,document.documentElement.scrollWidth]`));
+    check(await B.until(`const h=document.querySelector('#rMain .rhead-after');return h&&h.querySelector('.rpills .tpill')&&h.scrollWidth<=h.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1`), 'phone: the take header with pills does not overflow', await B.ev(`const h=document.querySelector('#rMain .rhead-after');return h&&[h.scrollWidth,h.clientWidth,document.documentElement.scrollWidth]`));
     await B.go('/opnames');
     await expandFor(B, warm.id);
     check(await B.until(`const l=document.getElementById('rList');return l&&l.querySelector('.tpill')&&l.scrollWidth<=l.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1`), 'phone: the list with pills does not overflow');

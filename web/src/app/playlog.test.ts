@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  monthsBetween, durationOf, songHistory, lastPlayed, staleSongs, mostPlayed, leastPlayed, neverLive,
+  monthsBetween, durationOf, songHistory, lastPlayed, staleSongs, playSummary, longAgo, mostPlayed, leastPlayed, neverLive,
   performanceText, changedTransitions, unplayed, gigsPerMonth, averageSet, repertoire, yearSummary, achievements, type Played,
 } from './playlog.ts';
 import { facts, transitions, fillTo, type SongFacts } from './sethints.ts';
@@ -52,6 +52,14 @@ test('played details follow repeats while a segue needs the same two neighbours'
 test('stale songs: long unplayed plus never-played Klaar, oldest first', () => {
   const s = staleSongs(songs, log, '2026-12-15', 6);
   assert.deepEqual(s.map(x => [x.song.id, x.last]), [[5, null], [3, '2026-03-14']]);
+});
+
+test('play summary: nights per song and the last day; long ago after the threshold', () => {
+  const m = playSummary(log);
+  // Song 1 twice at Paradiso counts as one night there; a los nummer (song 0) has no row.
+  assert.deepEqual([...m].sort((a, b) => a[0] - b[0]), [[1, { n: 3, last: '2026-11-20' }], [2, { n: 3, last: '2026-11-20' }], [3, { n: 1, last: '2026-03-14' }], [4, { n: 1, last: '2025-06-01' }]]);
+  assert.equal(longAgo('2026-09-15', '2026-12-15', 3), true);
+  assert.equal(longAgo('2026-09-16', '2026-12-15', 3), false);
 });
 
 test('most, least and never played', () => {

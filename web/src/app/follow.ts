@@ -23,7 +23,10 @@ import { mediaOf, karaokeSearch, type Media } from '../song/media.ts';
 import { tempoKey } from '../song/tempo.ts';
 import { parseMeter, parseTempo, tapTempo, clampBpm, type Meter } from '../music/beat.ts';
 import { audio, run, countInOnly, setVolume, getVolume, type Run } from './metronome.ts';
-import { audioSource, urlSource, chapterSource, manualClock, youtubeSource, spotifySource, stemsSource, type Source, type EmbedProblem } from './player.ts';
+import { audioSource, urlSource, chapterSource, manualClock, youtubeSource, spotifySource, spotifySdkSource, spotifyConnectSource, stemsSource, type Source, type EmbedProblem } from './player.ts';
+import { plan, next, fallbackNote, previewOffer, type Way, type Reason } from './spotifyplay.ts';
+import { spotifyStatus, playGranted, askWholeSongs, startSpotifyLink } from './spotify.ts';
+import { previewNote, cookieHint, thisBrowser } from './embedhint.ts';
 import { aliases, practiceKey, specific, takeLine, isTakePick, takeFor, sameTake, type PracticeTake } from '../music/practicetake.ts';
 import { songTracks, type TrackSource } from './trackplay.ts';
 import { loopJump, type Loop } from '../music/stems.ts';
@@ -36,6 +39,9 @@ import { corrected, estimated, legacy, performanceSpans, performanceLines, valid
 import { volHtml } from './listen.ts';
 import { setPitchTarget } from './pitch.ts';
 import { drawSpeed } from './speed.ts';
+import { openMeetikken, closeMeetikken } from './meetikken.ts';
+import { tapInputs, withText, type Used } from '../song/takeinputs.ts';
+import { writeBars, type BarInputs } from '../song/barlines.ts';
 
 /** song: the band song's id (for its reference take and tracks); semis: the sheet is shown transposed by this much (stage, set). */
 export interface Shown { bpm?:number; occurrence?:string; key: string; body: string; editable: boolean; song?: number; semis?: number; rev?: number; version?: number; dirty?: boolean }
@@ -158,6 +164,7 @@ function seek(t: number) {
 
 function stopAll() {
   dismissTiming();
+  closeMeetikken();
   pendingStart = undefined;
   cancelCount();
   loop = null;
@@ -169,7 +176,7 @@ function stopAll() {
 
 let automaticReason:'plan'|'server'|undefined;
 let mappings:Alignment[]=[], mappingPath='', mappingEpoch=0, mapChange=0;
-let activeMap:Alignment|undefined, passes:Block[]=[], sourceLength=0, inherited=false;
+let activeMap:Alignment|undefined, passes:Block[]=[], passesReal=false, sourceLength=0, inherited=false;
 let manualSelection=false, mappedRev:number|undefined;
 
 function concrete(){
@@ -216,6 +223,7 @@ function bindMap(opts:TimelineOpts,duration:number){
   const use=activeMap&&!activeMap.stale&&compatible&&validBlocks(activeMap.blocks,plain.length,sourceLength)?activeMap.blocks:undefined;
   inherited=!use&&validBlocks(old,plain.length,sourceLength);
   passes=use??(inherited?old:k?estimated(song,opts,duration):[]);
+  passesReal=!!use||inherited;
   tl=passes.length?performanceSpans(song,passes,sourceLength,!!use||inherited):plain;
   if(!dock)return; // Stage also resolves a source before the panel is mounted.
   const show=!!k&&!!refFor&&!!plain.length;
@@ -563,7 +571,7 @@ const volKind = () => (mode === 'media' && media ? media.volume ?? 'full' : 'ful
 export function volFor(k: 'full' | 'capped' | 'none', label?: string, kind: 'auto' | 'pop' = 'auto') {
   return volHtml({
     label, kind,
-    cap: k === 'capped' ? 'YouTube kan niet harder dan 100 %.' : undefined,
+    cap: k === 'capped' ? (media?.kind === 'spotify' ? 'Spotify kan niet harder dan 100 %.' : 'YouTube kan niet harder dan 100 %.') : undefined,
     off: k === 'none' ? (media?.kind === 'spotify' ? 'Spotify laat het volume niet instellen: gebruik het volume in de Spotify-speler of op je apparaat.' : 'De muziek speelt buiten Akkoord: zet het volume daar.') : undefined,
   });
 }
@@ -601,6 +609,7 @@ function drawPractice() {
   const orig = tracks.find(t => t.kind === 'original'), ob = $('dkOrig');
   ob.hidden = !orig || mediaId === orig.id;
   $('dkSing').hidden = !canSing();
+  $('dkTap').hidden = !canTap();
   drawMix();
 }
 function drawMix() {
@@ -624,6 +633,62 @@ function drawMix() {
 }
 /** Meezingen: members only (never aanhang, guests or signed out: AGENTS rule 1), and only with lines to sing. */
 const canSing = () => !!app.me && full() && sungLines(song) > 0;
+
+// ---------- Meetikken (AANVULLEN.md A7) ----------
+
+/** A Meetikken result: the taps on the clock of what played, ready for writeBars. */
+export interface DockTaps {
+  song?: number; version?: number; rev?: number;
+  /** The sheet the taps were made against. */
+  body: string;
+  taps: number[];
+  meter: Meter;
+  /** What played ("Referentie-take", "Spotify"). */
+  source: string;
+  /** writeBars inputs: the taps, the meter, and the source's Timing when it has one. */
+  inputs: BarInputs;
+  used: Used[];
+}
+let tapHandler: ((r: DockTaps) => void) | null = null;
+const lastTaps = new Map<number, DockTaps>();
+/** Aanvullen receives Meetikken results here (the dock's and its own); returns a function that stops it. */
+export function onMeetikken(f: (r: DockTaps) => void) { tapHandler = f; return () => { if (tapHandler === f) tapHandler = null } }
+/** The latest Meetikken result for a band song in this tab, or null. */
+export const meetikkenFor = (songId: number) => lastTaps.get(songId) ?? null;
+const canTap = () => !!app.me && full() && mode === 'media' && !!media && !!shownSource()?.editable;
+
+/**
+ * Meetikken over what Meespelen plays. Without a source yet it opens
+ * Meespelen to pick one. `done` gets this result instead of the handler.
+ */
+export function meetikken(done?: (r: DockTaps) => void) {
+  if (!full()) return;
+  if (!dock || mode !== 'media' || !media) {
+    openDock({ pickOnly: true });
+    toast('Kies wat er speelt en tik dan op Meetikken.', 4000);
+    return;
+  }
+  const s = shownSource();
+  if (!s) return;
+  const sheet = body, gen0 = gen, source = sourceName(), blocks = passesReal ? passes : [];
+  void openMeetikken({
+    time: now, playing, toggle: P.toggle, source, title: song.title || 'Liedje',
+    ...(song.meta.time ? { meter: parseMeter(song.meta.time) } : {}),
+  }).then(r => {
+    if (!r || gen0 !== gen || sheet !== body) return;
+    const t = tapInputs(r.taps, { blocks, meter: r.meter, ...(sourceLength ? { duration: sourceLength } : {}) });
+    const out: DockTaps = { ...(s.song ? { song: s.song } : {}), ...(s.version ? { version: s.version } : {}), ...(s.rev ? { rev: s.rev } : {}),
+      body: sheet, taps: r.taps, meter: r.meter, source, inputs: t.inputs, used: t.used };
+    if (s.song) lastTaps.set(s.song, out);
+    if (done) { done(out); return }
+    if (tapHandler) { tapHandler(out); return }
+    const rows = writeBars(sheet, withText(sheet, t.inputs)).edits.length;
+    const bars = r.taps.length - 1;
+    toast(`${bars} ${bars === 1 ? 'maat' : 'maten'} getikt. ` + (rows
+      ? `Maatstrepen voor ${rows} ${rows === 1 ? 'akkoordregel' : 'akkoordregels'} staan klaar voor Aanvullen in de editor.`
+      : 'Er is geen akkoordregel zonder maatstrepen om in te delen.'), 6000, 'nod');
+  });
+}
 function sing() {
   if (!canSing()) return;
   // Prefer a band's own karaoke or instrumental track, then a vocal-free original.
@@ -760,14 +825,16 @@ async function choose(id: string, pick = false) {
   if (!navigator.onLine) { external(l, `Geen internet: ${l.label} kan hier niet spelen.`, false); draw(); return }
   const g = gen, box = $('dkMedia');
   box.innerHTML = `<span class="small">${esc(l.label)} laden…</span>`;
-  const problem = (p: EmbedProblem) => {
+  const problem = (p: EmbedProblem & { open?: string }) => {
     if (g !== gen || !dock) return;
+    if (p.preview) { void previewHint(l, g); return }
+    if (p.open) { spotifyNote(`${esc(p.msg)} <a href="${esc(p.open)}" target="_blank" rel="noopener noreferrer" data-a="sp-open">${icon('open')} Spotify openen</a> <button type="button" class="sm" data-a="sp-retry">Opnieuw</button>`); return }
     if (!p.fatal) { note(`${icon('warn')} <span>${esc(p.msg)} ${tabLink(l.m.url)}</span>`); expand(); draw(); return }
     media?.destroy(); media = null;
     external(l, p.msg, false); draw();
   };
   try {
-    const src = l.m.kind === 'youtube' ? await youtubeSource(l.m, l.label, box, problem, settings.ytHost) : await spotifySource(l.m, l.label, box, problem);
+    const src = l.m.kind === 'youtube' ? await youtubeSource(l.m, l.label, box, problem, settings.ytHost) : await spotifyAlong(l, box, problem, g, id);
     if (g !== gen || !dock) { src.destroy(); return }
     if (media) { src.destroy(); return } // a fatal problem arrived while loading: the fallback stands
     media = src; mode = 'media';
@@ -780,6 +847,70 @@ async function choose(id: string, pick = false) {
     external(l, `${l.label} laadt niet: geen verbinding, of de browser houdt de speler tegen.`, false); draw();
   }
 }
+// ---------- whole Spotify songs (spotifyplay.ts decides, player.ts plays) ----------
+/** Ways still open per link on this page, after one stopped (SDK → Connect → embed). */
+const spotifyLeft = new Map<string, { ways: Way[]; why: Reason }>();
+/** No Premium, no consent: whole songs stay off for this page. */
+let spotifyOff: Reason | null = null;
+type SpotifyLink = { m: Extract<Media, { kind: 'spotify' }>; label: string };
+
+async function spotifyAlong(l: { m: Media; label: string }, box: HTMLElement, problem: (p: EmbedProblem & { open?: string }) => void, g: number, id: string): Promise<Source> {
+  const m = (l as SpotifyLink).m;
+  const s = app.me?.spotify === 'linked' && settings.spPlay && m.type === 'track' && !spotifyOff ? await spotifyStatus() : null;
+  const left = spotifyLeft.get(m.url);
+  let ways = left?.ways ?? plan({ linked: s?.state === 'linked', granted: playGranted(s), on: settings.spPlay, pref: settings.spDevice,
+    mobile: thisBrowser() === 'mobile', track: m.type === 'track' });
+  let why: Reason | null = left?.why ?? spotifyOff;
+  for (;;) {
+    if (g !== gen) throw new Error('moved on');
+    const way = ways[0];
+    // A whole-song way that stops later (no Premium after all, consent gone):
+    // the next way takes over on the same spot.
+    const stop = (r: Reason) => {
+      if (g !== gen || !dock) return;
+      if (r === 'premium' || r === 'consent' || r === 'relink' || r === 'plek') spotifyOff = r;
+      spotifyLeft.set(m.url, { ways: next(ways, way, r), why: r });
+      const at = now(), was = playing();
+      stopAll(); wantPlay = was;
+      void choose(id).then(() => { if (at && media) media.seek(at) });
+    };
+    if (way === 'embed') {
+      const src = await spotifySource(m, l.label, box, problem);
+      if (why && g === gen) queueMicrotask(() => spotifyNote(esc(fallbackNote(why!))));
+      return src;
+    }
+    try {
+      return way === 'sdk' ? await spotifySdkSource(m.id, l.label, box, problem, stop) : spotifyConnectSource(m.id, l.label, box, problem, stop);
+    } catch (e) {
+      why = typeof e === 'string' ? e as Reason : 'sdk';
+      if (why === 'premium' || why === 'consent' || why === 'relink' || why === 'plek') spotifyOff = why;
+      ways = next(ways, way, why);
+    }
+  }
+}
+/** A note in the dock with its own buttons (Spotify openen, Opnieuw, Zet Hele nummers aan). */
+function spotifyNote(html: string) {
+  if (!dock) return;
+  note(`${icon('warn')} <span>${html}</span>`);
+  const n = $('dkNote');
+  n.querySelector('[data-a=sp-retry]')?.addEventListener('click', () => { note(''); void play() });
+  n.querySelector('[data-a=sp-whole]')?.addEventListener('click', () => void askWholeSongs());
+  n.querySelector('[data-a=sp-link]')?.addEventListener('click', () => void startSpotifyLink('play', location.pathname));
+  expand(); draw();
+}
+/** The 30 s preview: offer whole songs first (link, switch, consent), the browser's cookie hint last. */
+async function previewHint(l: { m: Media; label: string }, g: number) {
+  const m = (l as SpotifyLink).m;
+  const s = app.me?.spotify ? await spotifyStatus() : null;
+  if (g !== gen) return;
+  const offer = previewOffer({ enabled: !!s?.enabled && !!s.ready, state: s?.state ?? 'none', granted: playGranted(s), on: settings.spPlay, track: m.type === 'track' });
+  const b = thisBrowser();
+  const last = `<span class="small">${esc(cookieHint(b))}</span> ${tabLink(m.url)}`;
+  if (offer === 'link') spotifyNote(`Spotify speelt hier alleen een fragment van 30 seconden. Koppel je eigen Spotify (Premium) om hele nummers te horen. <button type="button" class="sm pri" data-a="sp-link">Spotify koppelen</button> ${last}`);
+  else if (offer === 'switch' || offer === 'grant') spotifyNote(`Spotify speelt hier alleen een fragment van 30 seconden. Via je eigen Spotify (Premium) hoor je het hele nummer. <button type="button" class="sm pri" data-a="sp-whole">Zet Hele nummers aan</button> ${last}`);
+  else spotifyNote(`${esc(previewNote(b))} ${tabLink(m.url)}`);
+}
+
 function startWanted() {
   if (!wantPlay) return;
   wantPlay = false;
@@ -883,6 +1014,7 @@ export function openDock(o: { pickOnly?:boolean; min?: boolean; play?: boolean; 
       }
       case 'orig': { const o = tracks.find(t => t.kind === 'original'); if (o) void choose(o.id, true); break }
       case 'sing': sing(); break;
+      case 'meetikken': meetikken(); break;
       case 'mute': case 'solo': {
         const i = +(b.closest<HTMLElement>('[data-i]')?.dataset.i ?? -1), st = media?.mix?.stems[i];
         if (st) { media!.mix!.set(i, b.dataset.a === 'mute' ? { mute: !st.mute } : { solo: !st.solo }); drawMix() }

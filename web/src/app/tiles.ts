@@ -18,6 +18,8 @@ export interface Kop {
   context?: string;
   summary?: string;
   kind?: Kind;
+  /** Something is urgent (Nu): the summary reads as a larger headline (UX §4ag). */
+  urgent?: boolean;
 }
 const date = new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
 /** Vandaag's picture: the day in a block ("DO / 19"). */
@@ -26,7 +28,7 @@ export function dateBlock(d: Date): string {
   return `<span class="tkday" aria-hidden="true"><small>${esc(day.toUpperCase())}</small><b>${d.getDate()}</b></span>`;
 }
 export function kop(k: Kop): string {
-  return `<header class="tkop">${k.pic}<div class="tkoptext"><h2>${esc(k.title)}</h2>
+  return `<header class="tkop${k.urgent ? ' urgent' : ''}">${k.pic}<div class="tkoptext"><h2>${esc(k.title)}</h2>
     ${k.context ? `<span class="tkctx">${esc(k.context)}</span>` : ''}
     ${k.summary ? `<p class="tksum" role="status">${esc(k.summary)}</p>` : ''}</div>
     <akkoord-mascot follow data-mood="${MOOD[k.kind ?? 'calm']}" aria-hidden="true"></akkoord-mascot></header>`;
@@ -51,16 +53,25 @@ export interface Tile {
   accent?: boolean;
   /** The foot of the tile: a quiet link. */
   more?: { href: string; label: string };
+  /** The urgency in words after the question (UX §4ag: never by colour alone). */
+  badge?: string;
+  /** A second face (start page motion): plain text, shown now and then instead of the first. */
+  back?: { q: string; v: string };
+  /** More attributes on the section (already escaped by the caller). */
+  attrs?: string;
 }
 /** One tile. A tile without a value, lines or extra is left out. */
 export function tile(t: Tile): string {
   if (!t.value && !t.lines?.length && !t.extra) return '';
-  const cls = `tile${t.wide ? ' wide' : ''}${t.accent ? ' accent' : ''}`;
-  const body = `<span class="tq">${esc(t.title)}</span>${t.value ? `<b class="tv">${esc(t.value)}</b>` : ''}
+  const cls = `tile${t.wide ? ' wide' : ''}${t.accent ? ' accent' : ''}${t.back ? ' tflip' : ''}`;
+  const head = `<span class="tq">${esc(t.title)}${t.badge ? `<span class="tu"> · ${esc(t.badge)}</span>` : ''}</span>${t.value ? `<b class="tv">${esc(t.value)}</b>` : ''}
     ${(t.lines ?? []).map(l => `<span class="tl">${esc(l)}</span>`).join('')}`;
+  // The second face turns over the head only, so the tile's rows and buttons stay in reach.
+  const body = head + (t.back ? `<span class="tback" aria-hidden="true"><span class="tq">${esc(t.back.q)}</span><b class="tv">${esc(t.back.v)}</b></span>` : '');
   const more = t.more ? `<a class="tmore" href="${esc(t.more.href)}">${esc(t.more.label)} ${icon('right')}</a>` : '';
-  if (t.extra || !t.href) return `<section class="${cls}" id="${esc(t.id)}">${t.href ? `<a class="tmain" href="${esc(t.href)}"${t.band ? ' data-band-link' : ''}>${body}</a>` : `<div class="tmain">${body}</div>`}${t.extra ?? ''}${more}</section>`;
-  return `<section class="${cls}" id="${esc(t.id)}"><a class="tmain" href="${esc(t.href)}"${t.band ? ' data-band-link' : ''}>${body}<span class="tgo">${icon('right')}</span></a>${more}</section>`;
+  const open = `<section class="${cls}" id="${esc(t.id)}"${t.attrs ? ' ' + t.attrs : ''}>`;
+  if (t.extra || !t.href) return `${open}${t.href ? `<a class="tmain" href="${esc(t.href)}"${t.band ? ' data-band-link' : ''}>${body}</a>` : `<div class="tmain">${body}</div>`}${t.extra ?? ''}${more}</section>`;
+  return `${open}<a class="tmain" href="${esc(t.href)}"${t.band ? ' data-band-link' : ''}>${body}<span class="tgo">${icon('right')}</span></a>${more}</section>`;
 }
 export const tiles = (ts: Tile[]) => {
   const html = ts.map(tile).filter(Boolean);
@@ -85,7 +96,7 @@ export function row(r: Row): string {
   return `<a class="jdrow trow" href="${esc(r.href ?? '#')}"${attrs(r.data)}>${text}${icon('right')}</a>`;
 }
 /** A titled card of rows: groups each with an optional subheading, and Alles tonen past max. */
-export function list(id: string, title: string, groups: { name?: string; rows: string[] }[], max = 8): string {
+export function list(id: string, title: string, groups: { name?: string; rows: string[] }[], max = 8, attrs = '', cls = ''): string {
   const all = groups.filter(g => g.rows.length);
   if (!all.length) return '';
   let left = max, hidden = 0;
@@ -94,7 +105,7 @@ export function list(id: string, title: string, groups: { name?: string; rows: s
     return `${g.name ? `<h4 class="tgroup">${esc(g.name)}</h4>` : ''}${shown.join('')}`;
   }).join('');
   const total = all.reduce((n, g) => n + g.rows.length, 0);
-  return `<section class="jcard tlist" id="${esc(id)}"><div class="jhead"><h3>${esc(title)}${total ? ` <span class="small">· ${total}</span>` : ''}</h3></div>${html}
+  return `<section class="jcard tlist${cls ? ' ' + cls : ''}" id="${esc(id)}"${attrs ? ' ' + attrs : ''}><div class="jhead"><h3>${esc(title)}${total ? ` <span class="small">· ${total}</span>` : ''}</h3></div>${html}
     ${hidden ? `<button type="button" class="sm tall" data-all>Alles tonen</button>` : ''}</section>`;
 }
 /** Quiet links at the foot of a page. */
@@ -140,6 +151,13 @@ const CSS = `
 .tile .row{gap:6px;flex-wrap:wrap}
 .tile .tsub{display:block;font-size:14px;color:var(--ink);text-decoration:none;padding:3px 0}
 .tile .tsub small{color:var(--mut)}
+.tile .tnext{list-style:none;margin:6px 0 0;padding:0;display:grid}
+.tile .tnext .tnh{font-size:13px;font-weight:700;color:var(--mut);padding:2px 0 4px}
+.tile .tnrow{display:flex;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line);color:var(--ink);text-decoration:none}
+.tile .tnrow .rt{display:grid;min-width:0}.tile .tnrow small{color:var(--mut)}
+.tile .tnrow:hover b{text-decoration:underline}
+.tile .tnday{flex:none;display:grid;place-items:center;align-content:center;width:40px;height:42px;border-radius:8px;background:var(--card);border:1px solid var(--line);line-height:1.1}
+.tile .tnday small{font-size:10px;font-weight:700;color:var(--accent-text)}.tile .tnday b{font:800 17px Archivo,Inter,sans-serif}
 .tile .tlearn{list-style:none;margin:2px 0 0;padding:0;display:grid}
 .tile .tlearn li{display:flex;align-items:center;gap:8px;min-height:40px;border-top:1px solid var(--line)}
 .tile .tlearn label{flex:1;min-width:0;display:flex;gap:10px;align-items:center;font-size:15px;overflow-wrap:anywhere}
@@ -155,10 +173,87 @@ const CSS = `
 .tlist .tall{justify-self:start;margin-top:6px}
 .tfoot{color:var(--mut);font-size:14px}
 .toff{display:flex;gap:10px;align-items:center;padding:10px 14px;border:1px dashed var(--line);border-radius:12px;color:var(--mut)}
-@media(max-width:1100px){.tgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* The start page (UX §4ag): weighted tiles under a day ribbon. tiling.ts places
+   each tile for both widths (--dc/--dr at a desk, --pc/--pr on a phone). */
+#vToday .tkop h2{font-size:15px;color:var(--mut);font-weight:700}
+#vToday .tksum{font:800 30px/1.08 Archivo,Inter,sans-serif;letter-spacing:-.01em;text-wrap:balance;margin:2px 0 0}
+#vToday .tkop.urgent .tksum{font-size:40px}
+#vToday .tkop.long .tksum{font-size:24px}
+.tribbon ol{list-style:none;margin:0;padding:8px 0 0;border-top:2px solid var(--ink);display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px}
+.tribbon .rd{min-height:62px;padding:3px 4px;border-radius:6px;min-width:0}
+.tribbon .wd{display:block;font-size:11px;color:var(--mut);text-transform:uppercase;font-weight:700}
+.tribbon .dn{font:800 17px Archivo,Inter,sans-serif}
+.tribbon .today{background:var(--card)}.tribbon .today .dn{color:var(--accent-text)}
+.tribbon .we{background:color-mix(in srgb,var(--card) 50%,transparent)}
+.tribbon .rev{display:block;margin-top:4px;font-size:11.5px;font-weight:600;line-height:1.2;color:var(--ink);text-decoration:none;min-width:0}
+.tribbon .rl{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.tribbon .rt{font-variant-numeric:tabular-nums}
+.tribbon .kw{display:block;white-space:nowrap;overflow:hidden;color:var(--mut);font-weight:500}
+.tribbon .kw.nofit{visibility:hidden;height:0}
+.tribbon .ws{display:none}
+.tribbon .rev:hover .rt,.tribbon .rev:hover .kw{text-decoration:underline}
+.mk{flex:none;width:10px;height:10px;border-radius:2px;border:2px solid var(--c)}
+.mk-gig{background:var(--c)}
+.mk-ask{border-style:dashed}
+.mk-jam{border-radius:50%}
+.mk-other{border-radius:50%;background:var(--c);width:8px;height:8px}
+.rnext{display:none;margin:-6px 0 0;font-size:13.5px;color:var(--mut)}.rnext b{color:var(--ink)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.tgrid.tiled{grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:minmax(84px,auto);gap:10px}
+.tiled>*{grid-column:var(--dc);grid-row:var(--dr);margin:0;min-width:0;position:relative;border-radius:6px}
+.tiled>.tlist{align-content:start}
+.tile .tu{font-weight:600}
+.tile .tquote{margin:0;font-size:15px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tile .trows .trow{padding:8px 0}
+.tile .tback{display:none;position:absolute;inset:0;align-content:start;gap:4px;overflow:hidden}
+.tile.flipped .tback{display:grid}
+.tile.flipped .tmain>:not(.tback){visibility:hidden}
+.tquick{display:flex!important;align-items:center;gap:12px;flex-wrap:wrap}.tquick .row{gap:8px}
+.tquick [data-q=record]{order:9}
+/* Colour, "rustig": one solid tile (the most urgent), the rest in calm fields. */
+[data-colour=rustig] .tiled>[data-u="1"]{background:color-mix(in srgb,var(--action) 11%,var(--bg));border-color:transparent;box-shadow:inset 4px 0 0 var(--action)}
+[data-colour=rustig] .tiled>[data-u="1"] .tu{color:var(--accent-text)}
+[data-colour=rustig] .tiled>[data-u="1"][data-master]{background:var(--action);box-shadow:none;color:#fff;--ink:#fff;--mut:#ffe4dc;--line:#ffffff4d;--accent-text:#fff;--card:#ffffff1f;accent-color:#fff}
+[data-colour=rustig] .tiled>[data-u="1"][data-master] .tu{color:#fff}
+[data-colour=rustig] .tiled>[data-u="1"][data-master] :is(button.pri,a.btn.pri){background:#fff;color:var(--action);border-color:#fff}
+[data-colour=rustig] .tiled>[data-u="2"]{background:var(--bg);border-color:var(--line);box-shadow:inset 3px 0 0 var(--action)}
+[data-colour=rustig] .tiled>[data-u="3"]{background:var(--card)}
+[data-colour=rustig] .tiled>[data-u="4"]{background:var(--bg)}
+.tiled :is(button,a.btn){color:var(--ink)}
+.tiled .tile .tmore,.tiled .tile .tsub{color:var(--accent-text)}
+/* Size classes: type and how much shows (xl, l, m, s, strip). */
+.tiled>[data-sd=xl] .tv{font-size:46px}.tiled>[data-sd=l] .tv{font-size:34px}.tiled>[data-sd=m] .tv{font-size:24px}.tiled>[data-sd=s] .tv{font-size:22px}
+.tiled>:is([data-sd=s],[data-sd=strip]) :is(.tmore,.tsub,.tnext,.tl~.tl),.tiled>:is([data-sd=s],[data-sd=strip])>.tl{display:none}
+.tiled>.tile[data-sd=strip]:not(.tlist){display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.tiled>.tile[data-sd=strip] .tmain{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;flex:1}
+.tiled>.tile[data-sd=strip] .tv{font-size:18px}
+@media(prefers-reduced-motion:reduce){.tile .tback{display:none!important}}
+@media(max-width:700px){
+  #vToday .tksum{font-size:23px}#vToday .tkop.urgent .tksum{font-size:27px}
+  .tribbon ol{grid-template-columns:repeat(7,minmax(0,1fr))}
+  .tribbon .far{display:none}
+  .tribbon .kw{display:none}
+  .tribbon .rd{min-height:54px}
+  .rnext{display:block}
+  .tgrid.tiled{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(64px,auto);gap:8px}
+  .tiled>*{grid-column:var(--pc);grid-row:var(--pr)}
+  .tiled>[data-sd] .tv{font-size:22px}
+  .tiled>[data-sp=xl] .tv{font-size:34px}.tiled>[data-sp=l] .tv{font-size:28px}.tiled>[data-sp=s] .tv{font-size:20px}
+  .tiled>:is([data-sd=s],[data-sd=strip]) :is(.tmore,.tsub,.tnext,.tl~.tl),.tiled>:is([data-sd=s],[data-sd=strip])>.tl{display:revert}
+  .tiled>:is([data-sp=s],[data-sp=strip]) :is(.tmore,.tsub,.tnext,.tl~.tl),.tiled>:is([data-sp=s],[data-sp=strip])>.tl{display:none}
+  .tribbon .wl{display:none}.tribbon .ws{display:inline}.tribbon .today .ws{color:var(--accent-text)}
+  #vToday .tkop.long .tksum{font-size:20px}
+  .tiled>.tile[data-sd=strip]:not(.tlist){display:grid}
+  .tiled>.tile[data-sp=strip]:not(.tlist){display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .tiled>.tile[data-sp=strip] .tmain{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;flex:1}
+  .tiled>.tile[data-sp=strip] .tv{font-size:18px}
+  .tquick [data-q=record]{order:0}
+}
+@media(max-width:1100px){.tgrid:not(.tiled){grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){
-  .tgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  .tile.wide{grid-column:1/-1}
+  .tgrid:not(.tiled){grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .tgrid:not(.tiled) .tile.wide{grid-column:1/-1}
   .tile{padding:12px}
   .tile .tv{font-size:22px}
   .tkop{grid-template-columns:auto minmax(0,1fr) auto;gap:10px}
@@ -168,7 +263,7 @@ const CSS = `
   .tksum{font-size:15px}
   .trow:has(.rb){flex-wrap:wrap}.trow .rb{flex-basis:100%;justify-content:flex-start}
 }
-@media(max-width:380px){.tgrid{grid-template-columns:1fr}}
+@media(max-width:380px){.tgrid:not(.tiled){grid-template-columns:1fr}}
 `;
 let styled = false;
 export function style() {

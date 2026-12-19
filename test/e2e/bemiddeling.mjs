@@ -90,7 +90,10 @@ try {
   await M.go('/bemiddeling');
   check(await M.until(`return !document.getElementById('railMed').hidden&&!!document.querySelector('.medq [data-req]')`, 8000), 'the role: Bemiddeling in the rail, the queue');
   await M.until(`return !!document.getElementById('medBands')`);
-  check(await M.ev(`return document.querySelector('.medchips').textContent.includes('Band ×2')&&document.querySelector('.medfacts').textContent.includes('06 1234 5678')`), 'request: Ontbreekt chips and the phone for the mediator');
+  const slots = () => M.ev(`return [...document.querySelectorAll('#medSlots .medslot')].map(s=>[s.dataset.slotKey,s.classList.contains('fill')?'fill':s.classList.contains('maybe')?'maybe':'open',s.querySelector('b').textContent.trim()])`);
+  const s0 = await slots();
+  check(JSON.stringify(s0.map(x => x[0] + ':' + x[1])) === JSON.stringify(['band:open', 'band:open', 'plek:fill', 'geluid:open', 'techniek:open', 'podium:open']) && s0[2][2].includes('Hooiberg')
+    && (await M.text('#medSlots')).includes('Nog 5 van 6 plekken open') && (await M.text('.medfacts')).includes('06 1234 5678'), 'request: the evening as places to fill (Band 1, Band 2, the place filled, Geluid, Techniek, Podium) and the phone for the mediator', s0);
   check(await M.ev(`const t=document.getElementById('medBands').textContent;return t.includes('De Kraaien')&&t.includes('Bluesbus')&&!t.includes('Bemiddelband')`), 'Bands: the two that fit and are free');
   check(await M.ev(`return document.querySelector('[data-pick]').disabled&&document.getElementById('medAsk').disabled`), 'Vragen: impossible before Gebeld');
   await M.ev(`document.getElementById('medCallNote').value='Gesproken, feest voor de buurt';const c=document.getElementById('medCalled');c.checked=true;c.dispatchEvent(new Event('change'))`);
@@ -124,6 +127,9 @@ try {
     document.getElementById('medProdAdd').click();const p=document.querySelector('#medProd .medcompose');p.querySelector('[data-p=label]').value='Geluidsman';p.querySelector('[data-p=fee]').value='150'`);
   await M.ev(`document.getElementById('medSend').click()`);
   check(await M.until(`return !!document.querySelector('.afcard')`, 8000), 'sent: the agreement card');
+  const s1 = await slots();
+  check(s1[0][1] === 'fill' && s1[0][2].includes('De Kraaien') && s1[1][1] === 'open' && s1.find(x => x[0] === 'techniek')?.[2].includes('Geluidsman') && s1.find(x => x[0] === 'geluid')?.[1] === 'open',
+    'places: De Kraaien fills Band 1, the Geluidsman fills Techniek, Band 2 and Geluid stay open', s1);
   check(await M.ev(`const t=document.querySelector('.afcard').textContent;return t.includes('De Kraaien')&&t.includes('Geluidsman')&&t.includes('Organisator')&&/^€\\s?0(?![\\d,])/.test(document.querySelector('.afline[data-party=bemiddeling] .affee').textContent)`), 'card: band, production, organiser and the mediation line at €0', await M.ev(`return document.querySelector('.afcard')?.textContent.replace(/\\s+/g,' ')`));
   const kev = (await call(K, 'GET', `/api/planner?from=${DAY}&to=${DAY}`)).j.events[0];
   check(kev.state === 'optie', 'Kraaien: the gig is an optie', kev.state);
@@ -154,6 +160,8 @@ try {
   await M.go('/bemiddeling');
   await M.until(`return !!document.querySelector('.afline[data-party=productie] [data-confirm]')`, 8000);
   await both(M, 'cardmed', '.afcard', 'Bemiddeling card');
+  check((await M.text('#medSlots [data-slot-key=band]')).includes('bevestigd'), 'Band 1: bevestigd once Kees confirmed');
+  await both(M, 'slots', '#medSlots', 'Bemiddeling places');
   await M.ev(`document.querySelector('.afline[data-party=productie] [data-confirm]').click()`);
   check(await M.until(`return document.querySelector('.afstate')?.dataset.s==='rond'`), 'the card: Rond');
 

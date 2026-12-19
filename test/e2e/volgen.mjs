@@ -75,10 +75,10 @@ try {
   // ----- Ik → Instellingen: "Nieuw van wie je volgt", off by default, for push and for mail -----
   await X.send('Page.bringToFront');
   await X.go('/ik/instellingen');
-  check(await X.until(`const p=document.querySelector('[data-ntkind=volgen]'),m=document.querySelector('#ikMail [data-mailkind=volgen]');return p&&m&&!p.checked&&!m.checked`),
+  check(await X.until(`const p=document.querySelector('[data-ntkind=volgen]'),m=document.querySelector('#ntGrid [data-mailkind=volgen]');return p&&m&&!p.checked&&!m.checked`),
     'Nieuw van wie je volgt is a push kind and a mail kind, both off by default');
-  check(await X.ev(`return /Nieuw van wie je volgt/.test(document.getElementById('ikMail').textContent)`), 'labelled in Dutch');
-  await X.ev(`const c=document.querySelector('#ikMail [data-mailkind=volgen]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await X.ev(`return /Nieuw van wie je volgt/.test(document.querySelector('#ntGrid [data-ntrow=volgen]').textContent)`), 'labelled in Dutch');
+  await X.ev(`const c=document.querySelector('#ntGrid [data-mailkind=volgen]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await X.until(`return (await (await fetch('/api/mail')).json()).kinds.includes('volgen')`), 'he chooses it for mail');
 
   // ----- Volgen on De Wolven's band card -----

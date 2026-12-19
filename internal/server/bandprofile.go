@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -152,6 +153,73 @@ func (s *server) getBandLogo(w http.ResponseWriter, r *http.Request) {
 	mime, b, v, err := s.st.BandLogo(r.Context(), member(r).Workspace.ID)
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "no logo")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	serveImage(w, r, mime, b, v)
+}
+
+// ---------- the band's group photo ----------
+//
+// PUT /api/band/photo (lid): a picture like the logo (readImage), next to the
+// logo on the band page and behind the same switch. Its metadata (location,
+// camera, times) is stripped as for session photos (mediaimg.go) before it is
+// stored. DELETE removes it; GET serves it to the band.
+
+// stripPicture: the picture without its metadata (mediaimg.go), same format.
+func stripPicture(b []byte, mime string) ([]byte, error) {
+	switch mime {
+	case "image/jpeg":
+		var out bytes.Buffer
+		if _, err := stripJPEG(bytes.NewReader(b), &out); err != nil {
+			return nil, err
+		}
+		return out.Bytes(), nil
+	case "image/png":
+		var out bytes.Buffer
+		if err := stripPNG(bytes.NewReader(b), &out); err != nil {
+			return nil, err
+		}
+		return out.Bytes(), nil
+	case "image/webp":
+		return stripWebP(b)
+	}
+	return nil, errNotImage
+}
+
+func (s *server) putBandPhoto(w http.ResponseWriter, r *http.Request) {
+	b, mime, ok := readImage(w, r)
+	if !ok {
+		return
+	}
+	clean, err := stripPicture(b, mime)
+	if err != nil {
+		writeErr(w, http.StatusUnsupportedMediaType, "PNG, JPEG or WebP only")
+		return
+	}
+	v, err := s.st.SetBandPhoto(r.Context(), member(r).Workspace.ID, mime, clean)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int64{"photo": v})
+}
+
+func (s *server) deleteBandPhoto(w http.ResponseWriter, r *http.Request) {
+	if err := s.st.DeleteBandPhoto(r.Context(), member(r).Workspace.ID); err != nil {
+		serverErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) getBandPhoto(w http.ResponseWriter, r *http.Request) {
+	mime, b, v, err := s.st.BandPhoto(r.Context(), member(r).Workspace.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "no photo")
 		return
 	}
 	if err != nil {

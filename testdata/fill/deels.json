@@ -1,0 +1,3 @@
+{ "mode": "chords", "scope": { "sections": [1] }, "catalogue": { "id": "9003", "source": "Chordonomicon", "artist": "Iemand", "title": "Zolderkamer", "license": "CC BY-NC 4.0",
+  "chords": ["C","F","G","C","Am","F","G","C"],
+  "parts": [ {"kind":"verse","n":1,"chords":["C","F","G","C"]}, {"kind":"chorus","n":1,"chords":["Am","F","G","C"]} ] } }
