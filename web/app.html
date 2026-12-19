@@ -981,6 +981,29 @@ textarea#src:focus-visible{outline:none}
 .tabs.fade-l{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 32px),transparent)}
 .tabs.fade-l.fade-r{-webkit-mask-image:linear-gradient(to right,transparent,#000 32px,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to right,transparent,#000 32px,#000 calc(100% - 32px),transparent)}
 .tabs .tshort{display:none}
+/* Band and Ik on a phone (U92, seclist.ts): a section list instead of the tab strip, a back row on a section */
+.seclist,.secback{display:none}
+@media(max-width:700px){
+  #bTabs,#ikTabs{display:none}
+  .seclist:not([hidden]){display:block;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .seclist ul{list-style:none;margin:0;padding:0}
+  .seclist li+li{border-top:1px solid var(--line)}
+  .secrow{display:grid;grid-template-columns:22px minmax(0,1fr) 18px;gap:12px;align-items:center;min-height:60px;padding:8px 14px;color:var(--ink);text-decoration:none}
+  .secrow:active{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+  .secrow>.ic{width:20px;height:20px;color:var(--accent-text)}
+  .secrow>.ic:last-child{width:18px;height:18px;color:var(--mut)}
+  .sectx{display:grid;min-width:0}
+  .sectx b{font-weight:650;font-size:16px}
+  .sectx small{color:var(--mut);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sectx small:empty{display:none}
+  .secback:not([hidden]){display:flex;align-items:center;gap:8px;min-width:0}
+  .secback a{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding-right:8px;font-weight:600;color:var(--accent-text);text-decoration:none;flex:none}
+  .secback a .ic{width:18px;height:18px}
+  .secback h2{margin:0;font-size:18px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #bBand .bhead.bsub,#bConf .iksethead h2{display:none}
+  #vBand:has(#bConf:not([hidden]) .ikset:not(.filtering):not([data-at=""])) #bBack,#vIk:has(#ikSettings:not([hidden]) .ikset:not(.filtering):not([data-at=""])) #ikBack{display:none}
+  #bProf #bRelTile,#bProf #bPlanTile,#ikOverview #ovMoney,#ikOverview #ovCard,#ikOverview #ovAccount{display:none}
+}
 /* Band: sections that were tabs once (Kroniek on Profiel, Afspraken and Leerlijst on Leden) */
 .bsec{border-top:1px solid var(--line);padding-top:10px;margin-top:6px;scroll-margin-top:12px}
 .bsec>h3{display:flex;align-items:center;gap:6px;margin:0}.bsec>h3 .ic{width:18px;height:18px;color:var(--accent-text)}
@@ -2012,6 +2035,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
     <div id="ovBody" class="ovbody"></div>
   </div></div>
   <div class="view" id="vIk"><div class="pagewrap">
+    <nav class="secback" id="ikBack" aria-label="Ik" data-i18n-label="rail.ik" hidden><a href="/ik" data-secback data-i18n="rail.ik"><span data-ic="left"></span> Ik</a></nav>
     <nav class="tabs" id="ikTabs" aria-label="Ik" data-i18n-label="rail.ik">
       <a href="/ik" data-tab="overzicht" data-i18n="ik.tabOverzicht"><span data-ic="user"></span> Overzicht</a>
       <a href="/ik/agenda" data-tab="agenda" data-i18n="rail.agenda"><span data-ic="calendar"></span> Agenda</a>

@@ -39,6 +39,8 @@ const agenda = nav('agenda', { vp: 390 });
 const month = [nav('planner', { vp: 1440 }), agenda, tap('#vAgenda [data-agseg=maand]', { vp: 390 })];
 // The next gig's set: Setlijsten → the set at 1440; the first event's set in Komend on a phone.
 const nextSet = [nav('setlijsten', { vp: 1440 }), tap({ t: 'Live aan de kade', sel: '[data-id],button' }, { vp: 1440 }), agenda, tap('#agList .agset', { vp: 390 })];
+// An Ik section: the tab from 701 px, the row of Overzicht's section list on a phone (U92); both carry data-tab.
+const ikSec = (tab, t) => T(t, { in: '#vIk', sel: `[data-tab=${tab}]` });
 const songs = [nav('liedjes')];
 // Ik → Instellingen: a group from the jump list, then a folded row's Wijzigen.
 const inst = (group, row) => [...who, menu('Instellingen'), tap(`[data-jump="${group}"]`), ...(row ? [tap(`[data-unfold="${row}"]`)] : [])];
@@ -154,15 +156,18 @@ export const JOURNEYS = c => {
     J('lid-topic', 'lid', 'monthly', 'desk', 'Start a topic or proposal', { home: 'Overleg → Onderwerpen', act: true,
       steps: [nav('overleg'), tap('#tTopics')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tTopics')]], goal: see('Nieuw|onderwerp', { in: '.view.active', sel: 'button,a' }) }),
     J('lid-agenda', 'lid', 'weekly', 'desk', 'See all my appointments', { home: 'Ik → Agenda',
-      steps: [...ik, T('^Agenda$', { in: '#ikTabs' })], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')], [nav('vandaag'), T('Mijn agenda', { sel: 'a' })]], goal: see('Abonneren') }),
+      steps: [...ik, ikSec('agenda', '^Agenda')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')], [nav('vandaag'), T('Mijn agenda', { sel: 'a' })]], goal: see('Abonneren') }),
     J('lid-ics', 'lid', 'rare', 'desk', 'Subscribe to my agenda in a calendar app', { home: 'Ik → Agenda → Abonneren', act: true,
-      steps: [...ik, T('^Agenda$', { in: '#ikTabs' })], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')]], goal: { t: 'Abonneren', sel: 'summary' } }),
+      steps: [...ik, ikSec('agenda', '^Agenda')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')]], goal: { t: 'Abonneren', sel: 'summary' } }),
     J('lid-wbw-add', 'lid', 'monthly', 'phone', 'Add a cost: I paid for the van', { home: "Ik → Wie betaalde wat (and the event's Kosten)",
-      steps: [...ik, T('Wie betaalde wat', { in: '#ikTabs' })], goal: see('Wie betaalde wat', { in: '.view.active', sel: 'h2,h3' }) }),
+      steps: [...ik, ikSec('wiebetaaldwat', 'Wie betaalde wat')], goal: see('Wie betaalde wat', { in: '.view.active', sel: 'h2,h3' }) }),
     J('lid-me', 'lid', 'monthly', 'phone', 'Who am I here: my bands, roles, money, account (U43)', { home: 'Ik → Overzicht',
       steps: [...ik], goal: '.ovband' }),
     J('lid-balance', 'lid', 'monthly', 'phone', 'Do I owe anyone? ("Alles verrekend" or jij krijgt / jij geeft per person, U67)', { home: 'Ik → Wie betaalde wat (Ik Geld tile)',
-      steps: [...ik, T('Wie betaalde wat', { in: '#ikTabs' })], goal: '#wbwTotal' }),
+      steps: [...ik, ikSec('wiebetaaldwat', 'Wie betaalde wat')], goal: '#wbwTotal' }),
+    // U92: on a phone Band opens on a section list with a live line per tab, so the cash is on the landing.
+    J('lid-pot-glance', 'lid', 'weekly', 'phone', "How much is in the band's pot? (U92)", { home: 'Band → the Pot row of the section list (phone), Band → Pot (desk)',
+      steps: [nav('band'), T('^Pot', { sel: '[data-tab=pot]', vp: 1440 })], goal: see('in kas', { in: '.view.active', sel: 'li' }) }),
     J('lid-pot', 'lid', 'monthly', 'desk', "How is the band's money split?", { home: 'Band → Pot',
       steps: [nav('band'), T('^Pot', { sel: '[data-tab=pot]' })], goal: see('Gage of inkomst') }),
     J('lid-notify', 'lid', 'rare', 'phone', 'What reaches me where: kinds × this device and e-mail (U67)', { home: 'Ik → Instellingen → Meldingen → Wat komt waar',
@@ -289,7 +294,7 @@ export const JOURNEYS = c => {
     J('lid-musician', 'lid', 'monthly', 'desk', 'What does that musician play, and how well?', { home: 'Scene → Muzikanten → their page (U65)',
       steps: [nav('scene'), T('^Muzikanten$', { sel: '[data-tab=muzikanten]' }), tap('#mkList a.mkname')], goal: '#mpPage' }),
     J('lid-own-recording', 'lid', 'rare', 'phone', 'Put a solo recording of mine on my Muzikantkaart (U71)', { home: 'Ik → Muzikantkaart → Eigen opnames → Opname toevoegen', act: true,
-      steps: [...ik, T('Muzikantkaart', { in: '#ikTabs' })], goal: '#mkOwnAdd' }),
+      steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart')], goal: '#mkOwnAdd' }),
     J('leider-ask-card', 'leider', 'monthly', 'phone', 'Ask a musician to stand in, from their card', { home: 'Scene → Muzikanten → Vragen om in te vallen (U65)', act: true,
       steps: [nav('scene'), T('^Muzikanten$', { sel: '[data-tab=muzikanten]' })], goal: '[data-mk=inval]' }),
     J('lid-upload', 'lid', 'weekly', 'desk', 'Upload a rehearsal recording', { home: 'Opnames → Opname toevoegen', act: true,
@@ -454,12 +459,12 @@ export const JOURNEYS = c => {
       steps: [tap('#bandBtn')], goal: { t: 'aansluiten', in: '.pop', sel: '[role=menuitem],button' } }),
     J('nob-card', 'zonderband', 'monthly', 'desk', 'Edit my Muzikantkaart', { home: 'Ik → Muzikantkaart',
       // In no band Ik keeps its tab in the slim bar.
-      steps: [...ik, T('Muzikantkaart', { in: '#ikTabs' })], alts: [[nav('ik'), T('Muzikantkaart', { in: '#ikTabs' })]], goal: '#mkOn' }),
+      steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart')], alts: [[nav('ik'), ikSec('muzikantkaart', 'Muzikantkaart')]], goal: '#mkOn' }),
     J('nob-prikbord', 'zonderband', 'weekly', 'phone', 'Browse the Prikbord', { home: 'Vandaag → Erbij komen → Prikbord',
       steps: [T('^Prikbord', { in: '.view.active', sel: 'a' })], goal: '#pkPlace' }),
     J('nob-invallerlijst', 'zonderband', 'rare', 'desk', 'Be on the invallerlijst', { home: 'Ik → Muzikantkaart → Invallerlijst', act: true,
       // In no band Ik keeps its tab in the slim bar.
-      steps: [...ik, T('Muzikantkaart', { in: '#ikTabs' })], alts: [[nav('ik'), T('Muzikantkaart', { in: '#ikTabs' })]], goal: '[data-inst=gitaar]' }),
+      steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart')], alts: [[nav('ik'), ikSec('muzikantkaart', 'Muzikantkaart')]], goal: '[data-inst=gitaar]' }),
     J('nob-takeaway', 'zonderband', 'rare', 'desk', 'Download what I took along', { home: 'Vandaag → Afscheid tile', act: true,
       steps: [], goal: { t: 'meenam|Afscheid', in: '.view.active', sel: 'a' } }),
     J('nob-request', 'zonderband', 'rare', 'desk', 'Start a band of my own', { home: 'Vandaag → Erbij komen → Band aanvragen', now: 'band chip → Nieuwe band beginnen', act: true,
@@ -471,7 +476,7 @@ export const JOURNEYS = c => {
     J('two-week', 'tweebands', 'weekly', 'phone', "What's on this week in both bands?", { home: 'Vandaag → dagstrook (both bands, U58)',
       steps: [nav('vandaag')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')]], goal: { t: 'Koperkapel|De Demoband', in: '#jdRibbonNext,#jdRibbon', sel: 'p,a,small' } }),
     J('two-clash', 'tweebands', 'weekly', 'phone', 'Do my bands clash in the coming weeks?', { home: 'Ik → Agenda (by week, clashes marked)',
-      steps: [...ik, T('^Agenda$', { in: '#ikTabs' })], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')]], goal: see('Deze week|Volgende week|Week van', { in: '.view.active', sel: 'h3' }) }),
+      steps: [...ik, ikSec('agenda', '^Agenda')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')]], goal: see('Deze week|Volgende week|Week van', { in: '.view.active', sel: 'h3' }) }),
     J('two-switch', 'tweebands', 'daily', 'phone', 'Switch to my other band', { home: 'band chip', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'Koperkapel', in: '.pop', sel: '[role=menuitem],button' } }),
     J('two-answer', 'tweebands', 'weekly', 'phone', 'Answer availability in both bands', { home: 'Vandaag → Te doen (per band)', now: 'Planner per band (switch first)', act: true,

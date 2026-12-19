@@ -105,7 +105,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 `inv-which`, `inv-plan`, `inv-own-edit`, `leider-who-open`,
 `leider-remind`, `leider-confirm`, `lid-plan`, `lid-gear`, `lid-bring`,
 `lid-gigpack`, `inv-gig`, `leider-ready-day`, `leider-crew`, `aan-crew`, `lid-crewtasks`,
-`leider-findsub`, `leider-podiumplan`, `leider-podiumfill`, `lid-pot`,
+`leider-findsub`, `leider-podiumplan`, `leider-podiumfill`, `lid-pot`, `lid-pot-glance`,
 `inv-fee`, `lid-wbw-add`, `lid-balance`, `lid-stats`, `lid-kroniek`,
 `leider-name`, `leider-plan`, `leider-export`, `lid-leave`, `inv-leave`,
 `leider-rest`, `leider-ready`.
@@ -3895,25 +3895,31 @@ into a list. Example: `⚙ Beheer · 2 bandaanvragen · 1 melding ›` and
 
 ### Ik → Overzicht at 390
 
+Since U92 (U78 M8) no tab strip on a phone (up to 700 px): the sections are a
+list under the Kop, a live line each, and a section opens with *‹ Ik*. The
+tiles the list already answers (Geld, Kaart, Account) step aside; Mijn bands
+and Opslag stay. Inside a group of Instellingen only the group's own back shows.
+
 ```text
 ┌──────────────────────────────┐
 │ ‹ Meer       Ik     [mascot] │
 │ (BV) Bram                    │
 │ Je account is in orde.       │
-│ [Overzicht] Agenda  Wie b… → │
+│ ┌──────────────────────────┐ │
+│ │ Agenda                 › │ │
+│ │ Volgende: vr 20 dec · De…│ │
+│ │ Wie betaalde wat       › │ │
+│ │ + € 12,50                │ │
+│ │ Muzikantkaart          › │ │
+│ │ Zichtbaar · bas          │ │
+│ │ Instellingen           › │ │
+│ │ Je account: in orde      │ │
+│ └──────────────────────────┘ │
 │ ┌──────────────────────────┐ │
 │ │ Mijn bands               │ │
 │ │ De Wolven · lid   3 nw › │ │
 │ │ Koperkapel · lid       › │ │
 │ └──────────────────────────┘ │
-│ ┌───────────┐┌────────────┐ │
-│ │ Geld      ││ Opslag     │ │
-│ │ + € 12,50 ││ 1,4 GB     │ │
-│ └──────── › └────────── › │
-│ ┌───────────┐┌────────────┐ │
-│ │ Kaart     ││ Account    │ │
-│ │ zichtbaar ││ in orde    │ │
-│ └──────── › └────────── › │
 │ 4 dingen wachten · Vandaag › │
 └──────────────────────────────┘
 ```
@@ -3976,27 +3982,48 @@ into a list. Example: `⚙ Beheer · 2 bandaanvragen · 1 melding ›` and
 
 ### Band → Overzicht at 390
 
+Since U92 (U78 M8) Overzicht stays the landing, and on a phone the tab strip
+gives way to a section list under the readiness line: one row per tab the
+viewer has, with a live line (band totals and what the tab itself shows the
+viewer: an invaller's Pot line is her own balance). A row opens the section
+with *‹ Band* and its name, the band header folded; deep links such as
+`/band/leden` open the section directly. Uitgaven and Plan en opslag step
+aside (the Bandpagina and Bandinstellingen rows carry them). From 701 px the
+tabs stay as before.
+
 ```text
 ┌──────────────────────────────┐
 │ ‹ Meer  [logo] De Wolven  [m]│
 │ Klaar voor vrijdag: 12 van   │
 │ 14 op Klaar.                 │
-│ [Overzicht] Leden² Bandp… →  │
+│ ┌──────────────────────────┐ │
+│ │ Leden                  › │ │
+│ │ 5 leden · 2 invallers ·… │ │
+│ │ Bandpagina             › │ │
+│ │ 3 uitgaven · 1 openbaar  │ │
+│ │ Pot                    › │ │
+│ │ In kas € 45,00           │ │
+│ │ Podiumplan             › │ │
+│ │ 9 dingen op het podium · │ │
+│ │ Spullen                › │ │
+│ │ 12 dingen · 1 uitgeleend │ │
+│ │ Bandinstellingen       › │ │
+│ │ Basis · 3,2 GB van 20 GB │ │
+│ └──────────────────────────┘ │
 │ ┌──────────────────────────┐ │
 │ │ Klaar voor vr 20 dec?    │ │
 │ │ ████████████░░  12·2·0   │ │
-│ │ 4 ja · 1 open            │ │
 │ └──────────────────────── › │
 │ ┌───────────┐┌────────────┐ │
 │ │ Leden     ││ Dit jaar   │ │
 │ │ ● 2 online││ 23 optred. │ │
-│ │ 2 wachten ││            │ │
-│ └──────── › └────────── › │
-│ ┌───────────┐┌────────────┐ │
-│ │ Uitgaven  ││ Opslag     │ │
-│ │ 3         ││ 3,2/20 GB  │ │
 │ └──────── › └────────── › │
 │ Kroniek                    › │
+└──────────────────────────────┘
+
+┌──────────────────────────────┐
+│ ‹ Band  Leden                │
+│ Wacht op jullie …            │
 └──────────────────────────────┘
 ```
 

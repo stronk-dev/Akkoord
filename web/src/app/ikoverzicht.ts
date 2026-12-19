@@ -80,15 +80,29 @@ function moneyTile(m: NonNullable<Overzicht['money']>): Tile {
   };
 }
 
+/** Where the account's first missing thing is set (the tile, and the phone's Instellingen row). */
+export const accountHref = (a: Overzicht['account']) => !a.recovery ? '/ik/instellingen#personal' : !a.password && !a.passkeys ? '/ik/instellingen#signinH' : a.mail === 'unconfirmed' ? '/ik/instellingen#aMail' : '/ik/instellingen#account';
+
 function accountTile(a: Overzicht['account']): Tile {
   const tick = (ok: boolean, label: string) => `<span class="ovchk${ok ? ' ok' : ''}">${icon(ok ? 'check' : 'warn')} ${esc(label)}</span>`;
-  const href = !a.recovery ? '/ik/instellingen#personal' : !a.password && !a.passkeys ? '/ik/instellingen#signinH' : a.mail === 'unconfirmed' ? '/ik/instellingen#aMail' : '/ik/instellingen#account';
+  const href = accountHref(a);
   const signin = a.passkeys ? t('ov.passkey') : a.password ? t('ov.password') : t('ov.signin');
   return {
     id: 'ovAccount', title: t('ov.account'), wide: true, href,
     value: a.missing ? tn('ov.accMissing', a.missing) : t('ov.accOk'),
     lines: [[tn('ov.devices', a.devices), t('ov.push', { v: notifySummary().toLowerCase() })].join(' · ')],
     extra: `<p class="ovchks">${tick(a.recovery, t('ov.recovery'))}${tick(a.password || a.passkeys > 0, signin)}${a.mail ? tick(a.mail === 'confirmed', t(a.mail === 'none' ? 'ov.mailNone' : 'ov.mail')) : ''}</p>`,
+  };
+}
+
+/** The phone's section list (U92): one line per Ik tab, from the same figures as the tiles. */
+export function ikSums(o: Overzicht): { wiebetaaldwat?: string; muzikantkaart?: string; instellingen: string } {
+  const m = o.money, a = o.account;
+  const acc = a.missing ? tn('ov.accMissing', a.missing) : t('ov.accOk');
+  return {
+    wiebetaaldwat: m ? (m.total > 0 ? '+ ' + euro(m.total) : m.total < 0 ? '− ' + euro(-m.total) : t('ov.even')) + (m.check ? ' · ' + tn('ov.check', m.check) : '') : undefined,
+    muzikantkaart: o.card ? [t(o.card.on ? 'ov.cardOn' : 'ov.cardOff'), o.card.instruments.join(', ')].filter(Boolean).join(' · ') : undefined,
+    instellingen: `${t('ov.account')}: ${acc.charAt(0).toLowerCase()}${acc.slice(1)}`,
   };
 }
 
@@ -125,8 +139,8 @@ const CSS = `
 let styled = false;
 let render = 0;
 
-/** Draw Ik → Overzicht into root. */
-export async function showOverview(root: HTMLElement) {
+/** Draw Ik → Overzicht into root; `list` is the phone's section list under the Kop (ik.ts, U92). */
+export async function showOverview(root: HTMLElement, list: (o?: Overzicht) => string = () => '') {
   style();
   if (!styled) { styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
   const me = app.me;
@@ -134,13 +148,13 @@ export async function showOverview(root: HTMLElement) {
   crewInbox(); // /ik#crew=… and /ik?crew=… open the crew board, as before
   const turn = ++render;
   const pic = `<a class="ovpic" href="/ik/profiel" aria-label="${esc(t('ov.editProfile'))}" data-tip="${esc(t('ov.editProfile'))}">${avatar(me, 64)}</a>`;
-  if (!root.querySelector('.tkop')) root.innerHTML = kop({ pic, title: me.name, context: '', summary: t('common.loading') });
+  if (!root.querySelector('.tkop')) root.innerHTML = kop({ pic, title: me.name, context: '', summary: t('common.loading') }) + list();
   const r = await api<Overzicht>('GET', '/api/me/overzicht', undefined, true);
   if (turn !== render || me.id !== app.me?.id || root.hidden) return;
-  if (!r.ok) { root.innerHTML = kop({ pic, title: me.name, summary: t('ov.unavailable') }); return }
+  if (!r.ok) { root.innerHTML = kop({ pic, title: me.name, summary: t('ov.unavailable') }) + list(); return }
   const o = r.j, sum = summaryOf(o);
   const wait = `<p class="ovwait" id="ovWait"><a href="/vandaag">${o.todo_count ? tn('ov.waits', o.todo_count) : t('ov.waitsNone')} · ${t('ov.toToday')} ›</a></p>`;
-  root.innerHTML = kop({ pic, title: me.name, context: contextLine(o.bands), summary: sum.text, kind: sum.kind }) + tiles(tilesOf(o)) + wait;
+  root.innerHTML = kop({ pic, title: me.name, context: contextLine(o.bands), summary: sum.text, kind: sum.kind }) + list(o) + tiles(tilesOf(o)) + wait;
   bindList(root);
   root.querySelector<HTMLButtonElement>('[data-code]')?.addEventListener('click', () => void joinWithCode());
   root.querySelectorAll<HTMLAnchorElement>('a[data-switch]').forEach(a => a.onclick = e => {
