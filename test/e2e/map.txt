@@ -1155,3 +1155,7 @@ web/src/song/takeinputs.ts       meetikken aanvullentake
 web/src/song/takeinputs.test.ts  NONE
 web/src/app/takeanalysis.ts      NONE
 test/e2e/meetikken.mjs           SELF
+# Band → Overzicht (U45): Klaar voor {dag}?, Dit jaar, the lid's tiles; the readiness is shared with the start page's Straks.
+web/src/app/bandoverzicht.ts     band tiers reach vandaag
+internal/server/bandoverzicht.go band reach vandaag
+internal/store/readiness.go      band reach vandaag

@@ -16,6 +16,7 @@ import { onLive } from './live.ts';
 import { nextEvents, plannerPath, type PEvent } from './offlineplan.ts';
 import { kop, dateBlock, tile, tiles, row, list, style, bindList, type Tile, type Kind } from './tiles.ts';
 import { layout, order, type TileIn, type Fill, type Urgency, type Place } from './tiling.ts';
+import { readyShort, type Readiness } from './bandoverzicht.ts';
 
 type Shape = 'full' | 'aanhang' | 'home' | 'mixed' | 'wacht';
 /** One Te doen row. group: '' for Voor jou, else the band's slug. */
@@ -195,7 +196,9 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
     case 'straks': {
       const next = (d.next ?? []) as Commitment[];
       if (!next.length) return T({ id: 'tStraks', title: 'Straks', value: 'Nog niets gepland', lines: [], more: { href: '/planner', label: 'Beschikbaarheid invullen' } });
-      const t = straks(next), second = next[1];
+      const t = straks(next), second = next[1], ready = d.ready as Readiness | undefined;
+      // The band's readiness for this gig (U45), the same figures as Band → Overzicht.
+      if (ready) t.lines = [...(t.lines ?? []), readyShort(ready)];
       return T({ ...t, accent: false, back: second ? { q: 'Daarna', v: `${dayText(second.day)} · ${dayLabel(second)}` } : undefined });
     }
     case 'gigs': {

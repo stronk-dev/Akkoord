@@ -3285,17 +3285,22 @@ into a list. Example: `⚙ Beheer · 2 bandaanvragen · 1 melding ›` and
   band (readiness, a resting band, a plan in grace). A soft wash of the
   band's colour (`avatarColor(-id)` at 8 %) sits behind it. The other tabs
   get a 56 px bar with the logo at 32 px and the name.
-- **Tiles**, filtered on the server by tier:
+- **Tiles** (built U45: `GET /api/band/overzicht`, `bandoverzicht.ts`), filtered on the server by tier:
   - *Klaar voor {dag}?* (wide, accent; lid and invaller). It shows the
     next gig, the set's readiness from its song statuses, the titles not
     yet Klaar, availability counts and open crew roles. It opens the
     Planner day. With no gig planned it shows the next rehearsal; with
-    neither, "Nog niets gepland · Planner ›". There is no personal
+    neither, "Nog niets gepland · Planner ›". Only optie and bevestigd
+    count as planned. The readiness is computed once (`store.Readiness`)
+    and also rides on the start page's *Straks* tile while the first
+    commitment is that band's gig within a week. There is no personal
     practice state (decided).
   - *Leden* (lid, invaller): faces with presence, the count per tier and,
     for lids, "n wachten op jullie". It opens Leden.
   - *Dit jaar*: it opens Statistiek.
-  - *Uitgaven* (lid): it opens Bandpagina → Uitgaven.
+  - *Uitgaven* (lid): live releases and how many are public; never
+    follower or play counts (followers are never shown). It opens
+    Bandpagina → Uitgaven.
   - *Plan en opslag* (lid): it opens Instellingen → Plan en gebruik.
 - **Kroniek.** The newest six entries of the band's timeline. The full
   timeline is at `/band#kroniek` (*Hele kroniek*). This is the band's

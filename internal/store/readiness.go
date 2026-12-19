@@ -1,0 +1,232 @@
+package store
+
+import (
+	"context"
+	"strings"
+	"time"
+)
+
+// Readiness answers "Is the band ready for the gig?" (UX §4ad, Band →
+// Overzicht, *Klaar voor {dag}?*). It is computed here once, for the band
+// overview and for the start page: the next gig (else the next rehearsal),
+// the set's songs by their band status, who of the players can come, and
+// the crew tasks nobody took yet. Band totals only: never a person's own
+// practice state, never a figure per member.
+type Readiness struct {
+	Event ReadyEvent  `json:"event"`
+	Songs *ReadySongs `json:"songs,omitempty"` // nil without a setlist
+	Avail ReadyAvail  `json:"avail"`
+	// CrewOpen: the crew tasks of a confirmed gig without a confirmed helper (role codes, crew.go).
+	CrewOpen []string `json:"crew_open"`
+}
+
+// ReadyEvent is the event the readiness is for.
+type ReadyEvent struct {
+	ID          int64  `json:"id"`
+	Day         string `json:"day"`
+	Part        string `json:"part"`
+	Kind        string `json:"kind"`
+	State       string `json:"state"`
+	Start       string `json:"start,omitempty"`
+	Place       string `json:"place,omitempty"`
+	Setlist     int64  `json:"setlist,omitempty"`
+	SetlistName string `json:"setlist_name,omitempty"`
+}
+
+// ReadySongs counts the set's songs by status; Open names those not yet Klaar, in set order.
+type ReadySongs struct {
+	Total     int         `json:"total"`
+	Klaar     int         `json:"klaar"`
+	Oefenen   int         `json:"oefenen"`
+	Uitzoeken int         `json:"uitzoeken"` // uitzoeken and suggestie together
+	Open      []ReadySong `json:"open"`
+}
+
+// ReadySong is one set song that is not Klaar yet.
+type ReadySong struct {
+	ID     int64  `json:"id"`
+	Title  string `json:"title"`
+	Status string `json:"status"`
+}
+
+// ReadyAvail counts the players' answers for the event's day part. A
+// stale "kan" counts as misschien, as in the planner (quorum.ts).
+type ReadyAvail struct {
+	Kan       int `json:"kan"`
+	Misschien int `json:"misschien"`
+	Niet      int `json:"niet"`
+	Open      int `json:"open"`
+}
+
+// readyOpenMax: how many open titles the tile names.
+const readyOpenMax = 6
+
+// Readiness: the band's readiness for its next gig from today on, else its
+// next rehearsal; nil when neither is planned. Only optie and bevestigd
+// count as planned: a voorstel is still a question. m must be a player
+// (lid or invaller); the caller checks the tier.
+func (s *Store) Readiness(ctx context.Context, m Member, today string) (*Readiness, error) {
+	ws := m.Workspace.ID
+	evs, err := s.events(ctx, `e.workspace_id = ? AND e.day >= ? AND e.state IN ('optie', 'bevestigd') AND e.kind IN ('optreden', 'repetitie')`, ws, today)
+	if err != nil {
+		return nil, err
+	}
+	var ev *Event
+	for i := range evs {
+		if evs[i].Kind == "optreden" {
+			ev = &evs[i]
+			break
+		}
+	}
+	if ev == nil && len(evs) > 0 {
+		ev = &evs[0]
+	}
+	if ev == nil {
+		return nil, nil
+	}
+	out := &Readiness{CrewOpen: []string{}, Event: ReadyEvent{ID: ev.ID, Day: ev.Day, Part: ev.Part, Kind: ev.Kind, State: ev.State,
+		Start: ev.Start, Place: ev.Place, Setlist: ev.Setlist, SetlistName: ev.SetlistName}}
+
+	if ev.Setlist != 0 {
+		if out.Songs, err = s.readySongs(ctx, ws, ev.Setlist); err != nil {
+			return nil, err
+		}
+	}
+
+	// The players' answers for that day part (with answers filled in from their other bands).
+	p, err := s.Planner(ctx, m, ev.Day, ev.Day, false)
+	if err != nil {
+		return nil, err
+	}
+	ms, err := s.Members(ctx, ws)
+	if err != nil {
+		return nil, err
+	}
+	player := map[int64]bool{}
+	for _, x := range ms {
+		if Full(x.Tier) && !x.Memoriam {
+			player[x.ID] = true
+		}
+	}
+	answered := map[int64]bool{}
+	stale := time.Now().Add(-StaleAfter).Unix()
+	for _, a := range p.Availability {
+		if !player[a.Member] || a.Part != ev.Part || answered[a.Member] {
+			continue
+		}
+		answered[a.Member] = true
+		switch {
+		case a.Answer == "kan" && !a.Auto && a.Confirmed > 0 && a.Confirmed < stale:
+			out.Avail.Misschien++
+		case a.Answer == "kan":
+			out.Avail.Kan++
+		case a.Answer == "misschien":
+			out.Avail.Misschien++
+		case a.Answer == "niet":
+			out.Avail.Niet++
+		default:
+			answered[a.Member] = false
+		}
+	}
+	for id := range player {
+		if !answered[id] {
+			out.Avail.Open++
+		}
+	}
+
+	if ev.Kind == "optreden" && ev.State == "bevestigd" {
+		roles, err := column(ctx, s.DB, `SELECT j.role FROM crew_jobs j WHERE j.workspace_id = ? AND j.event_id = ?
+			AND NOT EXISTS (SELECT 1 FROM crew_helpers h WHERE h.job_id = j.id AND h.state = 'confirmed') ORDER BY j.id`, ws, ev.ID)
+		if err != nil {
+			return nil, err
+		}
+		out.CrewOpen = roles
+	}
+	return out, nil
+}
+
+// readySongs: the setlist's band songs by status (a song listed twice counts once).
+func (s *Store) readySongs(ctx context.Context, ws, setlist int64) (*ReadySongs, error) {
+	var body string
+	if err := s.DB.QueryRowContext(ctx, `SELECT body_json FROM setlists WHERE workspace_id = ? AND id = ?`, ws, setlist).Scan(&body); err != nil {
+		return nil, err
+	}
+	ids := setlistSongs(body)
+	out := &ReadySongs{Open: []ReadySong{}}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	args := []any{ws}
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, title, status FROM songs WHERE workspace_id = ? AND deleted_at IS NULL AND id IN (?`+strings.Repeat(",?", len(ids)-1)+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	songs := map[int64]ReadySong{}
+	for rows.Next() {
+		var x ReadySong
+		if err := rows.Scan(&x.ID, &x.Title, &x.Status); err != nil {
+			return nil, err
+		}
+		songs[x.ID] = x
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	seen := map[int64]bool{}
+	for _, id := range ids {
+		x, ok := songs[id]
+		if !ok || seen[id] {
+			continue
+		}
+		seen[id] = true
+		out.Total++
+		switch x.Status {
+		case "klaar":
+			out.Klaar++
+			continue
+		case "oefenen":
+			out.Oefenen++
+		default:
+			out.Uitzoeken++
+		}
+		if len(out.Open) < readyOpenMax {
+			out.Open = append(out.Open, x)
+		}
+	}
+	return out, nil
+}
+
+// BandYear: what the band did this calendar year, as band totals (UX §4ad,
+// *Dit jaar*): gigs played (Gespeeld), rehearsals that took place, the
+// distinct band songs played and the song played most often.
+type BandYear struct {
+	Year     int    `json:"year"`
+	Gigs     int    `json:"gigs"`
+	Sessions int    `json:"sessions"`
+	Songs    int    `json:"songs"`
+	Top      string `json:"top,omitempty"`
+	TopN     int    `json:"top_n,omitempty"`
+}
+
+// BandYear counts the current year up to today.
+func (s *Store) BandYear(ctx context.Context, ws int64, now time.Time) (BandYear, error) {
+	y := BandYear{Year: now.Year()}
+	from, to := now.Format("2006")+"-01-01", now.Format("2006-01-02")
+	if err := s.DB.QueryRowContext(ctx, `SELECT
+		(SELECT count(*) FROM played WHERE workspace_id = ?1 AND kind = 'optreden' AND day BETWEEN ?2 AND ?3),
+		(SELECT count(*) FROM events WHERE workspace_id = ?1 AND kind = 'repetitie' AND state = 'bevestigd' AND day BETWEEN ?2 AND ?3),
+		(SELECT count(DISTINCT s.song_id) FROM played_songs s JOIN played p ON p.id = s.played_id
+			WHERE p.workspace_id = ?1 AND p.day BETWEEN ?2 AND ?3 AND s.song_id > 0)`, ws, from, to).Scan(&y.Gigs, &y.Sessions, &y.Songs); err != nil {
+		return y, err
+	}
+	err := s.DB.QueryRowContext(ctx, `SELECT s.title, count(*) n FROM played_songs s JOIN played p ON p.id = s.played_id
+		WHERE p.workspace_id = ? AND p.day BETWEEN ? AND ? AND s.song_id > 0 GROUP BY s.song_id ORDER BY n DESC, max(p.day) DESC LIMIT 1`, ws, from, to).Scan(&y.Top, &y.TopN)
+	if err != nil && y.Songs > 0 {
+		return y, err
+	}
+	return y, nil
+}
