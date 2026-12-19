@@ -341,7 +341,6 @@ map replaces).
 | Vandaag | All: the next step, across bands; 8.1 for newcomers |
 | Liedjes | 1.1, 1.2, 1.4 |
 | Setlijsten | 1.5 (Lesbrief from a set) |
-| Grepen | 1.2, 1.3 (a tool) |
 | Oefenen | 1.3; 2.3 (the invaller's leerlijst) |
 | Planner | 1.3, 1.5; 2.4, 2.5; 6.3 |
 | Agenda (lid, invaller; the phone bar) | 1.5; 2.4: *Komend*, then the Planner (*Maand*) and Setlijsten |
@@ -369,8 +368,10 @@ map replaces).
 **Places that serve no step.** Measured on master 8151f6fd (U76) unless
 noted.
 - **Grepen as a rail destination.** The loop reaches grips from the song
-  and from Oefenen; a rail item of its own serves no step. Off the phone
-  bar and Meer since U85; the desktop rail keeps it for now.
+  and from Oefenen; a rail item of its own served no step. Off the phone
+  bar and Meer since U85, off the desktop rail since 19 Dec 2026 (band
+  leader's decision): Oefenen → *Grepen* (next to *Stemmen*) at every width,
+  and `/grepen` still opens it.
 - **Planner header *Statistiek* and *Agenda koppelen*.** Step 2.7 and 5.5
   have their homes; these buttons served no planner step. Removed in U80:
   the band-wide agenda link stays under the legend's *Uitleg*, next to a
@@ -656,7 +657,7 @@ and also browsable on its own.
 ## 3. Shell
 - **One app**, real URLs: `/liedjes`, `/liedjes/12`, `/setlijsten/3`, `/grepen`,
   `/band`. Old `/`, `/songs`, `/s/…`, `/i/…`, `#ak2…` keep working (redirect/import).
-- **Navigation** groups making music (Liedjes, Setlijsten, Grepen, Oefenen),
+- **Navigation** groups making music (Liedjes, Setlijsten, Oefenen),
   planning and capturing it (Planner, Opnames), then Overleg, Scene, Band and Ik.
   Full members can open Vandaag at the top and opt into using it at startup per
   band on this device. *Wat heb ik gemist?* shows recent band decisions,
@@ -672,8 +673,9 @@ and also browsable on its own.
   Sessies), Scene and Band. Aanhang get Vandaag, Agenda, Opnames, Overleg and
   Scene, without Meer. **Ik is the avatar** on every tier (its name row opens
   Ik → Overzicht); **Grepen** is a tool of steps 2 and 3, reached from the
-  song and from Oefenen (*Grepen* next to *Stemmen*), not from the bar or
-  Meer. Meer gets a dot when a tab inside it has something new.
+  song and from Oefenen (*Grepen* next to *Stemmen*), not from the bar,
+  Meer or the desktop rail (band leader's decision, 19 Dec 2026; `/grepen`
+  stays a route, and Oefenen is lit on it). Meer gets a dot when a tab inside it has something new.
   **Agenda** is one place with two views and no routes of its own besides
   `/agenda`: *Komend* (`/agenda`, the first screen) answers "what's next and
   its set": each rehearsal and gig of the coming months with its setlist one
@@ -686,7 +688,8 @@ and also browsable on its own.
   visit: Planner (rail) and Agenda (phone) count the day parts in the coming
   30 days that still need your answer (`GET /api/planner/open`). Overleg opens in the channel
   with unread messages, else the one used last; its back button shows the
-  channel list (`/overleg/kanalen`). The desktop rail keeps every tab.
+  channel list (`/overleg/kanalen`). The desktop rail keeps every tab but
+  Grepen.
   Overleg includes the band's own talk and spaces with other bands (§4n).
   Scene covers discovery beyond the band. See [the workflow map](#the-bands-way-of-working--19-december-2026).
 - **Ik in the rail** (band leader's decision, 16 Dec 2026: the top right was too

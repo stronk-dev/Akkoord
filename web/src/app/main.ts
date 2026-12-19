@@ -136,7 +136,8 @@ async function route(following?:()=>boolean) {
   if (v !== 'liedjes' && $('vSongs').matches('.active.has-song')) leaveSheet();
   if (!skel && !$(VIEWS[v]).classList.contains('active')) enteringView();
   for (const el of new Set(Object.values(VIEWS))) $(el).classList.toggle('active', !skel && el === VIEWS[v]);
-  const selected = night && sectionOf() ? 'sessies' : v;
+  // Grepen is a tool of Oefenen (no tab of its own): Oefenen is lit on it.
+  const selected = night && sectionOf() ? 'sessies' : v === 'grepen' ? 'oefenen' : v;
   for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-nav]')) {
     if (a.classList.toggle('on', a.dataset.nav === selected)) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
