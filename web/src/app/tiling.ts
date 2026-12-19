@@ -21,11 +21,14 @@ export interface TileIn {
   bar?: boolean;
   /** Snel: a row of buttons, placed apart from the tiling. */
   quick?: boolean;
+  /** For a list: its rows and group headings, so the tile is given the rows it fills. */
+  n?: { rows: number; groups?: number };
 }
 export type Size = 'xl' | 'l' | 'm' | 's' | 'strip';
 export interface Place { id: string; c: number; cs: number; r: number; rs: number; size: Size }
 export type Width = 'phone' | 'desk';
 
+const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 const UW: Record<Urgency, number> = { 1: 8, 2: 4, 3: 2, 4: 1 };
 export const weight = (w: TileIn) => UW[w.u] * (1.4 - 0.1 * w.b);
 
@@ -37,6 +40,8 @@ export function order(ws: TileIn[]): TileIn[] {
 /** Minimum footprint at 1440: [columns of 12, rows of 84 px]. */
 export function minDesk(w: TileIn): [number, number] {
   if (w.fill === 'checks') return [4, 3];
+  // A list: about 50 px of title, 75 per row and 35 per group heading, in rows of 84 + 12 gap.
+  if (w.fill === 'rows' && w.n) return [4, clamp(Math.ceil((62 + 75 * w.n.rows + (w.n.groups ?? 0) * 35) / 96), 2, 5)];
   if (w.fill === 'faces' || w.fill === 'quote' || w.fill === 'rows' || w.fill === 'buttons') return [4, 2];
   return [3, 1];
 }
@@ -47,7 +52,6 @@ export function minPhone(w: TileIn): number {
   return 2;
 }
 
-const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 
 /** Largest remainder: total units over items by weight, each at least its minimum; ties by order. */
 export function share(total: number, ws: number[], mins: number[]): number[] {
@@ -89,19 +93,21 @@ function desk(all: TileIn[]): Raw[] {
     const maxRows = m.fill === 'checks' ? 5 : m.fill === 'faces' && m.bar ? 4 : 3;
     const mrows = k ? Math.min(H, Math.max(maxRows, minDesk(m)[1])) : Math.max(3, minDesk(m)[1]);
     let rest = o.slice(1 + k);
-    // With no widget left for the spare rows, Snel takes them; with nothing at
-    // all, the master keeps them (no hole).
-    if (k && H - mrows >= 1 && !rest.length && quick.length) rest = [quick.shift()!];
-    out.push({ id: m.id, c: 1, cs: mcols, r: 1, rs: k && !rest.length ? H : mrows });
+    // The spare rows go to the first widget that fits in them, else to Snel;
+    // with neither, the master keeps them (no hole).
+    const spare = H - mrows;
+    let under: TileIn | undefined;
+    if (k && spare >= 1) {
+      under = rest.find(w => minDesk(w)[1] <= spare) ?? quick[0];
+      if (under) { rest = rest.filter(w => w !== under); if (under.quick) quick.splice(0, 1) }
+    }
+    out.push({ id: m.id, c: 1, cs: mcols, r: 1, rs: k && !under ? H : mrows });
     if (k) {
       const hs = share(H, hero.slice(1).map(weight), hero.slice(1).map(w => minDesk(w)[1]));
       let r = 1;
       hero.slice(1).forEach((w, i) => { out.push({ id: w.id, c: mcols + 1, cs: 12 - mcols, r, rs: hs[i] }); r += hs[i] });
     }
-    if (k && H - mrows >= 1 && rest.length) {
-      out.push({ id: rest[0].id, c: 1, cs: mcols, r: mrows + 1, rs: H - mrows });
-      rest = rest.slice(1);
-    }
+    if (under) out.push({ id: under.id, c: 1, cs: mcols, r: mrows + 1, rs: spare });
     // Flow: rows of 12 columns in order; leftover columns go to the row's
     // heaviest tiles. A quiet tile alone in its row becomes a one-row strip.
     r0 = 1 + (k ? H : mrows);

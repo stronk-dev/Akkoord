@@ -264,7 +264,10 @@ function bandGroups(rows: Todo[]): { name?: string; rows: Todo[] }[] {
 
 /** The tiles: each widget placed for both widths at once (CSS picks one), in composer order. */
 export function tiled(ws: Widget[], s: Start): string {
-  const ins: TileIn[] = ws.map(w => ({ id: w.id, u: w.u, b: w.b, d: w.d, fill: w.fill ?? '', quick: w.id === 'quick' }));
+  // A list tells the tiling how many rows and band headings it shows, so it gets the room it fills.
+  const n = (w: Widget): TileIn['n'] => { const r = w.fill === 'rows' && Array.isArray(w.data?.rows) ? w.data.rows as Todo[] : null; if (!r) return undefined;
+    const g = new Set(r.map(t => t.group)).size; return { rows: Math.min(8, r.length), groups: g > 1 ? g : 0 } };
+  const ins: TileIn[] = ws.map(w => ({ id: w.id, u: w.u, b: w.b, d: w.d, fill: w.fill ?? '', quick: w.id === 'quick', n: n(w) }));
   const desk = new Map(layout(ins, 'desk').map(p => [p.id, p])), phone = new Map(layout(ins, 'phone').map(p => [p.id, p]));
   const master = order(ins.filter(w => !w.quick))[0]?.id;
   const area = (p?: Place) => p ? `${p.c}/span ${p.cs}` : 'auto';

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { layout, describe, order, share, weight, type TileIn } from './tiling.ts';
+import { layout, describe, order, share, weight, minDesk, type TileIn } from './tiling.ts';
 
 // Golden layouts for the five scenarios of UX §4ag (fictional bands), at 390
 // and 1440: gig tomorrow, a quiet week, two bands, aanhang, no band.
@@ -66,4 +66,16 @@ test('a short master with nothing left under it hands its spare rows to Snel (dw
     { id: 'quick', u: 4, b: 8, d: 99, fill: 'buttons', quick: true },
   ];
   assert.deepEqual(describe(layout(ws, 'desk')), ['straks c1+5 r1+3 l', 'decide c6+7 r1+2 l', 'account c6+7 r3+2 l', 'quick c1+5 r4+1 strip']);
+});
+
+test('a list is given the rows it fills, and the spare rows under the master go to what fits', () => {
+  const ws: TileIn[] = [
+    { id: 'straks', u: 2, b: 2, d: 2 },
+    { id: 'decide', u: 2, b: 2, d: 99, fill: 'rows', n: { rows: 3, groups: 2 } },
+    { id: 'account', u: 3, b: 6, d: 99, fill: 'rows', n: { rows: 2 } },
+    { id: 'quick', u: 4, b: 8, d: 99, fill: 'buttons', quick: true },
+  ];
+  assert.deepEqual(minDesk(ws[1]), [4, 4]);
+  assert.deepEqual(minDesk(ws[2]), [4, 3]);
+  assert.deepEqual(describe(layout(ws, 'desk')), ['straks c1+6 r1+3 l', 'decide c7+6 r1+4 xl', 'quick c1+6 r4+1 strip', 'account c1+12 r5+3 xl']);
 });
