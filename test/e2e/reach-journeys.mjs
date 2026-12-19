@@ -425,11 +425,13 @@ export const JOURNEYS = c => {
     J('nob-join', 'zonderband', 'weekly', 'phone', 'How do I get into a band? (a code)', { home: 'Vandaag (no-band start page) → Erbij komen', now: 'band chip → Bij een andere band aansluiten', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'aansluiten', in: '.pop', sel: '[role=menuitem],button' } }),
     J('nob-card', 'zonderband', 'monthly', 'desk', 'Edit my Muzikantkaart', { home: 'Ik → Muzikantkaart',
-      steps: [...ik, T('Muzikantkaart', { in: '#ikTabs' })], goal: '#mkOn' }),
+      // In no band Ik keeps its tab in the slim bar.
+      steps: [...ik, T('Muzikantkaart', { in: '#ikTabs' })], alts: [[nav('ik'), T('Muzikantkaart', { in: '#ikTabs' })]], goal: '#mkOn' }),
     J('nob-prikbord', 'zonderband', 'weekly', 'phone', 'Browse the Prikbord', { home: 'Vandaag → Erbij komen → Prikbord',
       steps: [T('^Prikbord', { in: '.view.active', sel: 'a' })], goal: '#pkPlace' }),
     J('nob-invallerlijst', 'zonderband', 'rare', 'desk', 'Be on the invallerlijst', { home: 'Ik → Muzikantkaart → Invallerlijst', act: true,
-      steps: [...ik, T('Muzikantkaart', { in: '#ikTabs' })], goal: '[data-inst=gitaar]' }),
+      // In no band Ik keeps its tab in the slim bar.
+      steps: [...ik, T('Muzikantkaart', { in: '#ikTabs' })], alts: [[nav('ik'), T('Muzikantkaart', { in: '#ikTabs' })]], goal: '[data-inst=gitaar]' }),
     J('nob-takeaway', 'zonderband', 'rare', 'desk', 'Download what I took along', { home: 'Vandaag → Afscheid tile', act: true,
       steps: [], goal: { t: 'meenam|Afscheid', in: '.view.active', sel: 'a' } }),
     J('nob-request', 'zonderband', 'rare', 'desk', 'Start a band of my own', { home: 'Vandaag → Erbij komen → Band aanvragen', now: 'band chip → Nieuwe band beginnen', act: true,
