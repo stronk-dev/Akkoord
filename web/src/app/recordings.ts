@@ -5,6 +5,7 @@ import { loadNights } from './media.ts';
 import { fmtSteps } from '../song/chord.ts';
 import { audioClickSlot } from './audioClick.ts';
 import { pitchSlot } from './pitch.ts';
+import { waveBars } from '../song/miniwave.ts';
 import { initJudge, loadJudge, judgeButton, judged, ratingLine, suggestions, revealButton, openJudge, JUDGE_CSS } from './judge.ts';
 import { shareCard } from './spaceshare.ts';
 import { assignSong, practiceLater } from './prepare.ts';
@@ -57,7 +58,7 @@ import { exportHtml, exportAction, exportChange, exportJobDone, EXPORT_CSS, type
 import { CHUNK, verifyPrefix } from './recupload.ts';
 import { withRecorderLock, captureToken, liveId, bulletin, continueHtml, loadRecorder, recoveryList, recorderHtml, recorderAction, recorderBusy, recorderForget, initRecorder, RECORD_CSS } from './recrecord.ts';
 import { History, snapQuiet, shuttle, maxZoom, normGain, type Shuttle } from '../music/recedit.ts';
-import { onPeaks, drawPeaks, envelope, forgetPeaks, levelsOf } from './recpeaks.ts';
+import { onPeaks, drawPeaks, envelope, forgetPeaks, levelsOf, coarse } from './recpeaks.ts';
 import { takeName, takeLine, type TakeName } from '../music/takename.ts';
 import { takePills, nameHtml, songFacts, sessieHref, type PillKind } from './takepills.ts';
 import { initLibrary, drawRatings, drawLibrary, reloadLibrary, markLibrary, patchRow, isSource, focusLibrarySearch, focusLibraryRow, libraryRows, libQS, syncLibraryUrl, loadNight, nightHtml, nightTakesHtml, nightTitle, sessionClick, LIB_CSS, type LibRow, type Night } from './reclib.ts';
@@ -2135,6 +2136,8 @@ export async function listenSongs(songIds: number[], transpositions: number[] = 
 }
 
 const pubCache = new Map<string, Map<string, number>>();
+/** Overview peaks per recording revision, for the Bronnen mini waveforms (null: none). */
+const waves = new Map<string, { peaks: number[]; duration: number } | null | 'loading'>();
 /** Per source (not a take) among recs: its chapters that live on as a take the band hears (published or changed,
  * not withdrawn), so a song's recordings show such a chapter once, as its take. The list leaves the publication
  * out (it is worked out per recording), so this asks for the few sources involved, cached per revision. */
@@ -2233,12 +2236,42 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
       ? `<a class="sr-timing" href="/liedjes/${songId}?${version?`versie=${version}&amp;`:''}uitlijnen=${h.r.id}:${esc(h.chapter)}">Timing…</a>` : '';
     return `<li class="sr-t${isRef ? ' isref' : ''}${on(h) ? ' on' : ''}" data-k="${esc(key(h))}">
       <button class="sm rl-play" data-rp="${i}" aria-label="Afspelen" data-tip="Deze versie van het liedje afspelen">${icon(on(h) ? 'pause' : 'play')}</button>
-      <span class="rl-when"><a href="${esc(sessieHref(h.r))}" data-tip="Naar de sessie van die dag">${dayShort(h)}</a>${h.r.part ? `<span>${esc(h.r.part)}</span>` : ''}${flags}${timing}${panel?.along('take:' + key(h)) ?? ''}${panel?.takeInfo('take:' + key(h)) ?? ''}</span>
+      <span class="rl-when"><a href="${esc(sessieHref(h.r))}" data-tip="Naar de sessie van die dag">${dayShort(h)}</a>${h.r.part ? `<span>${esc(h.r.part)}</span>` : ''}${flags}${timing}${panel?.along('take:' + key(h)) ?? ''}</span>
       <span class="sr-i"><a class="sr-o" href="/opnames/${h.r.id}?t=${h.c.start}" data-tip="${esc(tip)}">${what || '<span class="rl-kind">Take</span>'}${sub ? ` <span class="tsub">${esc(sub)}</span>` : ''}</a>${verTag(songId, (h.c as RChapter).version)}${badges}${pills}</span>
       <span class="small rtime">${clock(h.c.end - h.c.start)}</span>
       <span class="sr-a">${canRef(h) ? `<button class="sm" data-rr="${i}" aria-pressed="${isRef}" aria-label="Referentie" data-tip="${isRef ? 'De referentie van de band (klik om weg te halen)' : 'Maak dit de referentie van de band: de versie om mee te spelen'}">${icon('flag')}</button>` : '<span></span>'}${h.chapter ? `<button class="sm rfav" data-rf="${i}" aria-pressed="${mine}" aria-label="Mijn favoriete take" data-tip="${mine ? 'Jouw favoriete take (klik om weg te halen)' : 'Kies dit als jouw favoriete take (alleen voor jou)'}${vs.length ? ': ' + esc(vs.map(v => v.name).join(', ')) : ''}">${icon('star')}${n ? `<b>${n}</b>` : ''}</button>` : '<span></span>'}<button class="sm" data-ab="${i}" aria-pressed="${ab.includes(key(h))}" data-tip="Vergelijken: kies twee versies (A/B)">${ab[0] === key(h) ? 'A' : ab[1] === key(h) ? 'B' : 'A/B'}</button><button class="sm" data-rl="${i}" aria-pressed="${isL}" aria-label="Herhalen" data-tip="Herhalen om mee te oefenen">${icon('repeat')}</button></span>
-      ${ratingLine(judged(h.recording, h.chapter))}</li>
+      <span class="sr-wave" data-wk="${esc(key(h))}" aria-hidden="true">${waveHtml(h)}</span>
+      ${(info => info ? `<details class="sr-det"><summary>Details</summary>${info}</details>` : '')(panel?.takeInfo('take:' + key(h)) ?? '')}
+      ${ratingLine(judged(h.recording, h.chapter), true)}</li>
       ${isL && looping === key(h) ? `<li class="rsl"><label class="small">Snelheid <select data-rs>${LOOP_SPEEDS.map(v => `<option value="${v}"${P.playSpeed() === v ? ' selected' : ''}>${String(v).replace('.', ',')}×</option>`).join('')}</select></label><span class="small">de toonhoogte blijft gelijk</span></li>` : ''}`;
+  };
+  // The mini waveform per take (U56): the recording's overview peaks over the chapter, the song's sections behind it.
+  const waveHtml = (h: Hit) => {
+    const w = waves.get(`${h.r.id}:${h.r.rev}`);
+    if (!w || w === 'loading') return '';
+    const len = h.c.end - h.c.start, bars = waveBars(w.peaks, w.duration, h.c.start, h.c.end, 64);
+    if (!bars.length) return '';
+    const bands = panel?.bands('take:' + key(h), len) ?? [];
+    return `${bands.length ? `<span class="sw-bands">${bands.map((b, i) => `<i class="${i % 2 ? 'odd' : ''}${b.timed ? '' : ' est'}" style="left:${(100 * b.start / len).toFixed(2)}%;width:${(100 * (b.end - b.start) / len).toFixed(2)}%" title="${esc(b.name)}"><em>${esc(b.name)}</em></i>`).join('')}</span>` : ''}<svg viewBox="0 0 64 20" preserveAspectRatio="none">${bars.map((a, i) => `<rect x="${i + 0.15}" y="${(10 - a * 9.5).toFixed(2)}" width="0.7" height="${Math.max(0.6, a * 19).toFixed(2)}"/>`).join('')}</svg>`;
+  };
+  const fillWaves = () => {
+    for (const h of hits.slice(0, 12)) {
+      const k = `${h.r.id}:${h.r.rev}`;
+      if (waves.has(k)) continue;
+      waves.set(k, 'loading');
+      // The stored overview, else the server's coarsest level (a take made on the server has only that).
+      void api<Rec>('GET', `/api/recordings/${h.r.id}`, undefined, true).then(async g => {
+        let w = g.ok && g.j.peaks?.length && g.j.duration > 0 ? { peaks: g.j.peaks, duration: g.j.duration } : null;
+        if (!w) {
+          const c = await coarse(h.r.id);
+          if (c?.amp.length) w = { peaks: Array.from(c.amp, a => [-a * 128, a * 128]).flat(), duration: c.amp.length * c.step };
+        }
+        waves.set(k, w);
+        for (const x of hits) if (`${x.r.id}:${x.r.rev}` === k) {
+          for (const slot of box.querySelectorAll<HTMLElement>('.sr-wave[data-wk]')) if (slot.dataset.wk === key(x)) slot.innerHTML = waveHtml(x);
+        }
+      });
+    }
   };
   const draw = () => {
     if (!el.isConnected) return;
@@ -2266,6 +2299,7 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
       last = g;
       return title + lineHtml(h, i, vs.length, me, vs, isL);
     }).join('')}</ol>`;
+    fillWaves();
   };
   draw();
   const start = async (i: number, loop: boolean, offset = 0) => {
@@ -2372,6 +2406,16 @@ export async function recSong(id: number | null, context?: SourceContext) {
   b.setAttribute('aria-label', 'Bronnen van dit liedje' + (label ? ' · ' + label : ''));
   b.dataset.tip = 'Bronnen · luisteren (links, takes en sporen' + (label ? ' uit ' + label : '') + ') en koppelen (YouTube, Spotify, hoes en akkoorden). Eén opname kan meerdere takes bevatten.';
   b.innerHTML = `${icon('wave')}<span class="tkl"> Bronnen</span>${n ? ` <span class="tkn">${n}<span class="tkl"> ${n===1?'opname':'opnames'}</span></span>` : ''}`;
+}
+/** Per band song, how many published takes the viewer can hear: the Liedjes rows' "3 takes". */
+export async function songTakeCounts(): Promise<Map<number, number>> {
+  const m = new Map<number, number>();
+  if (!app.me) return m;
+  for (const r of await listCached()) {
+    const s = r.take && r.state !== 'uploading' ? takeSong(r) : 0;
+    if (s) m.set(s, (m.get(s) ?? 0) + 1);
+  }
+  return m;
 }
 /** Bronnen's Luisteren part for the song in the bar (songs.ts composes the panel): links, takes, tracks. */
 export function listenInto(box: HTMLElement) {
@@ -2701,7 +2745,17 @@ h2 .rbadge{font-size:12px}
 #sRecs .sr-a .sm{min-height:30px;min-width:0;width:100%;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:2px;font-size:12px}
 #sRecs .sr-a .ic{width:14px;height:14px}#sRecs .sr-a .rfav b{font-size:11.5px}
 #sRecs li.rsl{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:4px 6px 8px 44px}
-@container (min-width:560px){#sRecs li.sr-t{grid-template-columns:30px minmax(0,1fr) 44px auto;grid-template-areas:"p w t a" "p i t a"}}
+@container (min-width:560px){#sRecs li.sr-t{grid-template-columns:30px minmax(0,1fr) 44px auto;grid-template-areas:"p w t a" "p i t a" "p v v v"}}
+#sRecs li.sr-t{grid-template-areas:"p w w t" "p i a a" "p v v v"}
+#sRecs .sr-wave{grid-area:v;position:relative;display:block;height:36px;margin-top:4px}#sRecs .sr-wave:empty{display:none}
+#sRecs .sr-wave svg{position:absolute;inset:1px 0 13px;width:100%;height:calc(100% - 14px);fill:var(--mut);opacity:.85}
+#sRecs li.sr-t.isref .sr-wave svg{fill:#1c7ed6}
+#sRecs .sw-bands{position:absolute;inset:0;display:block}
+#sRecs .sw-bands i{position:absolute;top:0;bottom:0;display:block;background:color-mix(in srgb,var(--line) 45%,transparent);border-left:1px solid var(--line);overflow:hidden}
+#sRecs .sw-bands i.odd{background:transparent}#sRecs .sw-bands i.est{border-left-style:dashed}
+#sRecs .sw-bands em{position:absolute;left:3px;bottom:0;font-style:normal;font-size:9.5px;line-height:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:calc(100% - 4px)}
+#sRecs .sr-det{grid-column:2/-1;font-size:12px;color:var(--mut)}#sRecs .sr-det summary{cursor:pointer;min-height:24px;display:inline-flex;align-items:center}
+#sRecs .sr-det .source-facts{display:block}
 .rbadge.new{background:var(--acc);color:#fff}.rbadge.sel{background:color-mix(in srgb,#2f9e44 22%,var(--card))}.rbadge.keep{background:none;padding:0 2px;color:#c2255c;line-height:0}.rbadge.keep .ic{width:13px;height:13px}.rbadge.own{background:color-mix(in srgb,#7a3fd0 22%,var(--card))}
 .rhelp{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;max-width:820px}.rhelp .row{flex-basis:100%}
 #rJobs:empty,#rMeta:empty{display:none}#rJobs .ic{vertical-align:-3px}

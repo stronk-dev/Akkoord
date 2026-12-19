@@ -8,7 +8,7 @@ import { $, esc, api, app, toast, arm, modal, on, inspector, closeInspector, ful
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { isoLocal } from './quorum.ts';
-import { songHistory, staleSongs, lastPlayed, energyLabels, changedTransitions, performanceText, unplayed, type PerformanceDetail, type PlayedItem, type Played, type Kind, type SongLite } from './playlog.ts';
+import { songHistory, staleSongs, lastPlayed, playSummary, longAgo, energyLabels, changedTransitions, performanceText, unplayed, type PerformanceDetail, type PlayedItem, type Played, type Kind, type SongLite } from './playlog.ts';
 import { facts, fillTo, type Candidate, type SongFacts } from './sethints.ts';
 import { playQueue, type PRec } from './recplayer.ts';
 
@@ -449,7 +449,8 @@ export async function playedInto(el: HTMLElement, id: number) {
 
 // ---------- song list: "lang niet gespeeld" ----------
 export const STALE_FILTER = 'rust';
-export const STALE_MONTHS = 6;
+// Open choice (U56): three months without a Gespeeld, for the filter and the list's quiet line alike.
+export const STALE_MONTHS = 3;
 export const staleChip = (filter: string) =>
   `<button class="sm${filter === STALE_FILTER ? ' on' : ''}" data-f="${STALE_FILTER}" data-tip="Klaar maar nooit gespeeld, of al ${STALE_MONTHS} maanden of langer niet gespeeld; langst geleden bovenaan">Lang niet gespeeld</button>`;
 /**
@@ -460,6 +461,21 @@ export function staleList<S extends BandSong>(filter: string, band: S[], redraw:
   if (filter !== STALE_FILTER) return null;
   if (!log) { playedLog().then(() => { if (log) redraw() }); return [] }
   return staleSongs(band, log, today(), STALE_MONTHS).map(x => ({ song: x.song, sub: x.last ? `laatst ${fmtDay(x.last, { day: 'numeric', month: 'short', year: 'numeric' })}` : 'nog nooit gespeeld' }));
+}
+
+/**
+ * The Liedjes rows' quiet line: per song, how often and when last played, and
+ * whether that is "lang niet" (STALE_MONTHS). Null until the log is loaded;
+ * `redraw` runs once it is there.
+ */
+let summary: { of: Played[]; m: Map<number, { n: number; last: string; stale: boolean }> } | null = null;
+export function playedSummary(redraw: () => void) {
+  if (!log) { playedLog().then(() => { if (log) redraw() }); return null }
+  if (summary?.of !== log) {
+    const t = today();
+    summary = { of: log, m: new Map([...playSummary(log)].map(([id, x]) => [id, { ...x, stale: longAgo(x.last, t, STALE_MONTHS) }])) };
+  }
+  return summary.m;
 }
 
 // ---------- setlist helpers ----------

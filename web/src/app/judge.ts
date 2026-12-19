@@ -61,16 +61,22 @@ function counts(t: JudgeTake) {
   return [t.good, t.ok, t.bad].map((n, i) => {
     const names = t.votes.filter(v => v.rating === i + 1).map(v => v.name);
     const own = me?.rating === i + 1;
-    return `<span class="jcount${own ? ' jmine' : ''}" aria-label="${esc([labels[i+1], n, ...names].join(' '))}">${own ? icon('check') : ''}${labels[i+1]} <b>${n}</b></span>`;
+    return `<span class="jcount jc${i + 1}${own ? ' jmine' : ''}" aria-label="${esc([labels[i+1], n, ...names].join(' '))}">${own ? icon('check') : ''}${labels[i+1]} <b>${n}</b></span>`;
   }).join('');
 }
-export function ratingLine(t?: JudgeTake) {
+/** The tally as a labelled bar (Bronnen, U56): Goed, Matig and Weg ermee side by side, each its share. */
+function tallyBar(t: JudgeTake) {
+  const n = [t.good, t.ok, t.bad], sum = n[0] + n[1] + n[2];
+  return `<span class="jbar" role="img" aria-label="${esc(n.map((x, i) => labels[i + 1] + ' ' + x).join(', '))}">${
+    n.map((x, i) => x ? `<i class="jb${i + 1}" style="flex:${x}"></i>` : '').join('')}</span>`;
+}
+export function ratingLine(t?: JudgeTake, bar = false) {
   if (!t) return '';
   const voters = t.votes.filter(v => v.rating);
   const names = voters.map(v => v.name + ' · ' + labels[v.rating]).join(', ');
   const notes = t.votes.filter(v => v.note).map(v => `<span class="jexcerpt"><b>${esc(v.name)}</b> ${esc(v.note)}</span>`).join('');
-  return `<span class="jline"><button class="sm" data-judge-key="${esc(t.key)}" data-tip="${esc(names || 'Geef je oordeel of schrijf een notitie')}">
-    ${voters.length ? counts(t) : icon('check') + ' Beoordelen'}
+  return `<span class="jline${bar ? ' jbarline' : ''}"><button class="sm" data-judge-key="${esc(t.key)}" data-tip="${esc(names || 'Geef je oordeel of schrijf een notitie')}">
+    ${voters.length ? (bar ? tallyBar(t) : '') + counts(t) : icon('check') + ' Beoordelen'}
     ${avatarStack(voters.map(v => ({ id: v.member, name: v.name })), 18)}
   </button>${notes}</span>`;
 }
@@ -359,6 +365,12 @@ export const JUDGE_CSS = `
 .jline button.sm{max-width:100%;padding:4px 6px;font-size:12px;background:transparent;color:inherit;white-space:normal;gap:5px;border:1px solid var(--line);border-radius:8px;justify-content:flex-start}
 .jline button.sm:hover,.jline button.sm:focus-visible{color:var(--ink);border-color:var(--acc)}
 .jline .avs{display:none}.jline button:is(:hover,:focus-visible) .avs{display:inline-flex}
+.jbarline button.sm{flex:1 1 100%;display:flex;flex-wrap:wrap;column-gap:10px;row-gap:4px;align-items:center}
+.jbar{flex:1 0 100%;display:flex;height:6px;border-radius:3px;overflow:hidden;background:var(--line);gap:2px}
+.jbar i{display:block;min-width:4px}.jb1{background:#2f9e44}.jb2{background:#d9a400}.jb3{background:#c92a2a}
+.jbarline .jcount::before{content:"";width:8px;height:8px;border-radius:2px;margin-right:2px}
+.jbarline .jc1::before{background:#2f9e44}.jbarline .jc2::before{background:#d9a400}.jbarline .jc3::before{background:#c92a2a}
+.jbarline .avs{display:inline-flex;margin-left:auto}
 .jcount{gap:3px;white-space:nowrap;flex-wrap:nowrap;font-size:12px}.jcount b{font-variant-numeric:tabular-nums;color:var(--ink)}
 .jmine{color:var(--acc);font-weight:bold}.jmine svg{width:13px;height:13px}
 .jexcerpt{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
