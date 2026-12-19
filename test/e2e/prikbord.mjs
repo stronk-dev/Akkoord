@@ -14,7 +14,7 @@
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, INV_W, INV_V, BIN, DB] = process.argv.slice(2);
-const SHOTS = process.env.SHOT_DIR;
+const SHOTS = process.env.SHOT_DIR || process.env.E2E_SHOTS; // the remote runner sets E2E_SHOTS
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
 const sql = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' }).trim();
 const acct = name => /^(\d+)\s/m.exec(cli('list', '-q', name).split('\n').slice(1).find(l => l.includes(name)) ?? '')?.[1];

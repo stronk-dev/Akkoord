@@ -49,6 +49,7 @@ const MK_CSS = `
 .mklevels .mkdots i{width:16px;height:5px;border-radius:3px}
 .mklevels .small{color:var(--mut)}
 .mkcard .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+@media (max-width:560px){#mkList .mkcard{flex-wrap:wrap}#mkList .mkcard .acts{flex-basis:100%;justify-content:flex-start;padding-left:60px}}
 .mklvedit{border:0;margin:0;padding:0;display:grid;gap:6px}
 .mklvedit legend{font-size:12.5px;font-weight:600;color:var(--mut);padding:0;margin-bottom:2px}
 .mklvrow{display:grid;grid-template-columns:minmax(80px,140px) minmax(130px,190px) minmax(0,1fr);gap:6px 8px;align-items:center}

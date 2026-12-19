@@ -17,7 +17,7 @@ const [BASE, NEW_W, NEW_K, NEW_U, NEW_V, DIR_V, BIN, DB] = process.argv.slice(2)
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
 const sql = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' }).trim();
 const acct = name => /^(\d+)\s/m.exec(cli('list', '-q', name).split('\n').slice(1).find(l => l.includes(name)) ?? '')?.[1];
-const SHOTS = process.env.SHOTS;
+const SHOTS = process.env.SHOTS || process.env.E2E_SHOTS; // the remote runner sets E2E_SHOTS
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const DAY = iso(new Date(Date.now() + 10 * 864e5)), JAM = iso(new Date(Date.now() + 12 * 864e5));

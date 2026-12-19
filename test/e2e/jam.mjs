@@ -84,7 +84,8 @@ try {
   // The agenda tile (U65): she goes and shows her name, so she sees who else does; In je agenda.
   await S.go(`/b/${K}/scene`);
   check(await S.until(`const t=document.querySelector('#scList [data-item="${ev.id}"]');return t&&t.querySelector('.scfaces .av')?.title==='Sanne'&&/1 gaat/.test(t.textContent)&&!!t.querySelector('a[href="/ik/agenda"]')&&!t.querySelector('[data-come]')`), 'agenda tile: her face, the count, In je agenda');
-  if (process.env.SHOTS) for (const w of [390, 1440]) { await S.size(w, w === 390 ? 844 : 1000); await new Promise(r => setTimeout(r, 200)); await S.shot(`${process.env.SHOTS}/jam-agenda-tile-${w}.png`) }
+  const tileShots = process.env.SHOTS || process.env.E2E_SHOTS; // the remote runner sets E2E_SHOTS
+  if (tileShots) { for (const w of [390, 1440]) { await S.size(w, w === 390 ? 844 : 1000); await new Promise(r => setTimeout(r, 200)); await S.shot(`${tileShots}/jam-agenda-tile-${w}.png`) } await S.size(1280, 900) }
   await S.go(`/b/${K}/scene/${ev.id}`);
   await S.until(`return document.querySelectorAll('#scPool [data-sc=vote]').length===2`);
   if (process.env.SHOTS) { await S.size(1280, 1400); await S.shot(`${process.env.SHOTS}/jam-sanne.png`); await L.size(1280, 1800); await L.go(`/b/${W}/scene/${ev.id}`); await L.shot(`${process.env.SHOTS}/jam-host.png`); await S.go(`/b/${K}/scene`); await S.shot(`${process.env.SHOTS}/jam-agenda.png`); await S.go(`/b/${K}/scene/${ev.id}`) }
