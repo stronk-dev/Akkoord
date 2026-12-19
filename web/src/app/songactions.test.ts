@@ -4,22 +4,22 @@ import { playsFrom, songGroups, folded, SONG_GROUPS } from './songactions.ts';
 
 const ids = (g: ReturnType<typeof songGroups>) => g.map(x => `${x.id}: ${x.acts.map(a => a.id).join(' ')}${x.more.length ? ' | meer: ' + x.more.map(a => a.id).join(' ') : ''}`);
 
-test('the row menu starts with status, then the loop steps, then share and manage', () => {
+test('the row menu starts with status, then Spelen, the loop steps, share and manage', () => {
   const g = songGroups('row', { lid: true, plays: playsFrom(['gitaar']), status: 'suggestie' });
   assert.deepEqual(ids(g), [
     'status: st:suggestie st:uitzoeken st:oefenen st:klaar',
+    'play: stage setlist print',
     'prepare: edit sources fill roles',
     'practise: along practice learn train tune',
-    'play: stage setlist print',
     'share: link',
     'manage: merge versions',
   ]);
 });
 
-test('the next step in the loop comes first after the status', () => {
+test('Spelen (Podium) always follows the status; the other steps follow the loop', () => {
   const order = (status: string) => songGroups('row', { lid: true, plays: playsFrom([]), status }).map(g => g.id).join(' ');
-  assert.equal(order('uitzoeken'), 'status prepare practise play share manage');
-  assert.equal(order('oefenen'), 'status practise play prepare share manage');
+  assert.equal(order('uitzoeken'), 'status play prepare practise share manage');
+  assert.equal(order('oefenen'), 'status play practise prepare share manage');
   assert.equal(order('klaar'), 'status play practise prepare share manage');
 });
 

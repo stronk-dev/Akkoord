@@ -163,7 +163,7 @@ try {
   await B.go('/liedjes/' + id);
   await B.until(`return document.querySelector('#src')?.value.includes('Fietspad')`);
   await B.ev(STUB);
-  await B.click('#sInfo'); await B.click('#inspB [data-a=sources]');
+  await B.click('#sRecBtn');
   check(await B.until(`return document.querySelector('#inspB .bron[data-slot=youtube]')?.dataset.state==='linked' && document.querySelector('#inspB .bron[data-slot=musicbrainz]')?.textContent.includes('Door Anna')`), 'a bandmate sees the same slots and who linked them');
   check(!JSON.stringify(await B.ev(`return (await fetch('/api/notices')).json()`)).includes('Bronnen'), 'no notice for source changes');
   // New song (S8): one recording search, then the same slots in the preview.

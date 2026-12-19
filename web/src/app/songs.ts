@@ -839,7 +839,7 @@ function drawMeta() {
 const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', ...(d.slice(0, 4) === String(new Date().getFullYear()) ? {} : { year: 'numeric' }) });
 function rowMeta(id: number, st: string, played: Map<number, { n: number; last: string; stale: boolean }> | null) {
   const p = played?.get(id), takes = rowExtra?.takes.get(id) ?? 0, learn = rowExtra?.learn.get(id);
-  return `<span class="sl-meta"><span class="stw" data-st="${esc(st)}">${icon(STATUS_IC[st] ?? 'info', '')}${esc(statusName(st))}</span>${
+  return `<span class="sl-meta"><span class="stw" data-st="${esc(st)}" data-tip="${tr('songs.status')}: tik om te wijzigen">${icon(STATUS_IC[st] ?? 'info', '')}${esc(statusName(st))}</span>${
     p ? `<span class="sl-played${p.stale ? ' stale' : ''}">${p.stale ? tr('songs.playedLong') : esc(tn('songs.playedOn', p.n, { day: shortDay(p.last) }))}</span>` : ''}${
     takes ? `<span>${tn('songs.takes', takes)}</span>` : ''}${
     learn !== undefined ? `<span class="sl-learn${learn ? ' done' : ''}">${icon(learn ? 'check' : 'list', '')}${tr(learn ? 'songs.learnDone' : 'songs.learnTodo')}</span>` : ''}</span>`;
@@ -2433,6 +2433,12 @@ function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Se
   }
   return items;
 }
+/** Just the status of a song, for the status word on its row. */
+function statusCtx(id: number): CtxItem[] {
+  const info = band.find(s => s.id === id);
+  const g = songGroups('row', { lid: false, plays: myPlays(), status: info?.status }).find(x => x.id === 'status')!;
+  return [{ label: tr('songs.status') }, ...g.acts.map(a => { const st = a.id.slice(3); return { label: statusName(st), icon: a.icon, hint: a.hint, on: info?.status === st, run: () => void setSongStatus(id, st) } })];
+}
 /** A chord on the sheet. Without a chord instrument (songactions.ts) the
  *  grip choices fold under one Meer: one tap further, never gone. */
 function chordCtx(sym: string, sec: string | null, fold = true): CtxItem[] {
@@ -2508,6 +2514,9 @@ function bind() {
   $('sList').addEventListener('click', e => {
     const actions = (e.target as Element).closest<HTMLElement>('[data-song-menu]');
     if (actions) { showSongMenu(Number(actions.dataset.songMenu), actions); return }
+    // The status word on a row: a tap changes it in place (the row's ⋯ has the same four, for the keyboard).
+    const stw = (e.target as Element).closest<HTMLElement>('.stw'), sk = stw?.closest<HTMLElement>('[data-k]')?.dataset.k;
+    if (stw && sk?.[0] === 'b' && full()) { e.preventDefault(); e.stopPropagation(); menu(stw, statusCtx(+sk.slice(1)), tr('songs.status')); return }
     const sb = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-smp]');
     if (sb) { samples(sb.dataset.smp as 'add' | 'remove', sb); return }
     if (dupeClick(e.target as HTMLElement)) return;

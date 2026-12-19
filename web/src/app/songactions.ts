@@ -1,7 +1,7 @@
 // What you can do with a song, grouped by the band's loop (docs/UX.md, "The
 // band's way of working", and §4ah): the status is the loop position and
-// comes first, then one group per step (Voorbereiden, Oefenen, Spelen), then
-// Delen and Beheren. One model for the Liedjes row menu (⋯, right click, long
+// comes first, then Spelen (Podium stays the primary action), then
+// Voorbereiden and Oefenen in loop order, then Delen and Beheren. One model for the Liedjes row menu (⋯, right click, long
 // press) and the song page's Liedacties panel, so both say the same thing in
 // the same order. Pure: songs.ts gives each item its action, the tests in
 // songactions.test.ts pin the groups, the order and the role rule.
@@ -67,13 +67,13 @@ export const SONG_GROUPS: SongGroup[] = [
   ] },
 ];
 
-/** The step groups in the order that suits where the song is in the loop: the
- *  next step first. A suggestion or a song being worked out starts with
- *  Voorbereiden, a song being rehearsed with Oefenen, a ready one with Spelen. */
+/** The step groups after Status. Spelen always comes first: Podium is the
+ *  primary action on a song whatever its status (band leader, 19 Dec). The
+ *  other two follow the loop from where the song is: a Suggestie or
+ *  Uitzoeken song shows Voorbereiden before Oefenen, an Oefenen or Klaar
+ *  song Oefenen before Voorbereiden. */
 export function stepOrder(status = ''): GroupId[] {
-  if (status === 'oefenen') return ['practise', 'play', 'prepare'];
-  if (status === 'klaar') return ['play', 'practise', 'prepare'];
-  return ['prepare', 'practise', 'play'];
+  return status === 'oefenen' || status === 'klaar' ? ['play', 'practise', 'prepare'] : ['play', 'prepare', 'practise'];
 }
 
 /** What the member plays, from their roles in Ik → Profiel. known is false
@@ -92,8 +92,8 @@ export function folded(a: Pick<SongAct, 'needs'>, p: Plays): boolean {
 }
 
 export interface Shown { id: GroupId; label: string; acts: SongAct[]; more: SongAct[] }
-/** The groups for one place, member and song: status first, the steps in
- *  loop order for the song's status, then Delen and Beheren. Per group the
+/** The groups for one place, member and song: status first, the steps
+ *  (stepOrder), then Delen and Beheren. Per group the
  *  acts shown and the ones under Meer. has(id) says whether an action applies
  *  to this song now (no Grepen oefenen without chords); empty groups go. */
 export function songGroups(where: Where, o: { lid: boolean; plays: Plays; status?: string; has?: (id: string) => boolean }): Shown[] {

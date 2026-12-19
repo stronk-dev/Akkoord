@@ -4700,16 +4700,21 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
 | Group | Row menu | Liedacties |
 |---|---|---|
 | Status | Suggestie, Uitzoeken, Oefenen, Klaar (one tap, current ticked) | – (the status chip owns it) |
+| Spelen (step 5) | Op het podium, Op setlijst…, Afdrukken | Op setlijst…, Afdrukken, the Blad options, how often it was played |
 | Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Tekst importeren |
 | Oefenen (step 3) | Meespelen, Op mijn werklijst, Op leerlijst van… (lid), Grepen oefenen, Stemmen | Op mijn werklijst, Op leerlijst van…, Grepen oefenen, Stemmen |
-| Spelen (step 5) | Op het podium, Op setlijst…, Afdrukken | Op setlijst…, Afdrukken, the Blad options, how often it was played |
 | Delen | Link kopiëren, Kopie naar ▸ | Naar de band, Kopie naar, other band, ChordPro, Delen zonder tekst |
 | Beheren | Samenvoegen met…, Versies | Samenvoegen met…, Versies, Nieuwe versie, Geschiedenis, Liedje verwijderen |
 
 - **Status first** (the loop position, "The band's way of working").
-  The three step groups follow in the order that suits the song's status:
-  a Suggestie or Uitzoeken song leads with Voorbereiden, an Oefenen song
-  with Oefenen, a Klaar song with Spelen. Delen and Beheren come last.
+  The status word on each Liedjes row is a shortcut too: a tap opens the
+  four statuses (2 taps, as through ⋯).
+- **Spelen next, whatever the status.** Podium is the primary action on a
+  song in every status (band leader, 19 Dec 2026): the song bar keeps it as
+  its big button and the menu puts Spelen right after the status. The other
+  two steps follow the loop from where the song is: Suggestie and Uitzoeken
+  show Voorbereiden before Oefenen, Oefenen and Klaar the other way round.
+  Delen and Beheren come last.
 - **One owner** (§4ad). What the song page already shows has no second entry
   in Liedacties: the status chip, Podium, Meespelen, Bewerken, Bronnen and
   Bezetting. The row menu keeps them as shortcuts because its journey starts
@@ -4729,7 +4734,9 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
 - **Sizes.** At 1440 a compact menu with group headings. On a phone (≤700 px)
   the row menu is a bottom sheet with section headings and 44 px rows; a
   submenu (Kopie naar) opens above its row. Keyboard: arrows, Home/End,
-  type-ahead, Esc; Shift+F10 or the Context Menu key on a row.
+  type-ahead, Esc; Shift+F10 or the Context Menu key on a row. The sheet is
+  the menu primitive's `sheet` option (`core.ts` `openMenu`), so the phone
+  song page's ⋯ (U86) can open the same grouped sheet.
 
 ## 4ab. Offline text (16 Dec 2026, DESIGN §9d)
 
