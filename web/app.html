@@ -38,6 +38,12 @@ html,body{height:var(--app-h,100%)}
   body{padding:0 var(--safe-r,0px) var(--safe-b,0px) var(--safe-l,0px)}
   body>.top{padding-top:calc(8px + var(--safe-t,0px))}
 }
+/* iOS/iPadOS 26+ draw a Liquid Glass scroll-edge blur under the status bar of
+   a Home Screen web app unless a full-width fixed or sticky box sits at the top;
+   WebKit then fills the status bar with that box's background colour instead.
+   Sticky at top:0 changes nothing else: the body never scrolls. No z-index, so
+   the header's popovers keep their stacking. */
+body>.top{position:sticky;top:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;display:grid;grid-template-columns:88px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);overflow:hidden}
 body.insp-open{grid-template-columns:88px minmax(0,1fr) var(--panel-side,var(--iw,400px))}
 h1,h2,h3{font-family:Archivo,Inter,sans-serif;line-height:1.15;margin:0}
