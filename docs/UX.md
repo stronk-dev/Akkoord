@@ -22,8 +22,13 @@ in any domain and any band, today.
 Each domain below lists who it serves (personas by their number in
 [PERSONAS.md](PERSONAS.md) §2), its cycle or main jobs as steps, where each
 step lives (screen names as in the Dutch UI), the journeys in
-`test/e2e/reach-journeys.mjs` that measure it, and its rules: what belongs
-there and what does not. *Designed* means written down, not on master.
+`test/e2e/reach-journeys.mjs` that measure it, the narrative flows of
+[PERSONAS.md](PERSONAS.md) §4 it carries (by flow name and step), and its
+rules: what belongs there and what does not. *Designed* means written down,
+not on master. Every journey in `reach-journeys.mjs` is listed under at
+least one domain; `go test ./docs/` fails when one is missing. One §4 flow
+has no domain: the *Outside contributor* works in the repository
+(CONTRIBUTING.md), not in the app.
 
 ### 1. Muziek maken: the song loop
 
@@ -39,17 +44,24 @@ musician (2.7); low-tech members (2.23) through print and offline.
 | 5. Spelen | Klaar | A gig is planned, a setlist made, the song played from the stage. | Planner, Setlijsten, Podium |
 | 6. Terugluisteren | any | A recording of the rehearsal or gig; takes go back to step 3. | Sessies, Opnames |
 
-**Measured by.** Kiezen: `lid-vote`, `lid-topic`, `lid-songs-state`.
-Uitzoeken: `lid-addsong`, `lid-editsong`, `lid-tab-new`, `lid-aanvullen`,
+**Measured by.** Kiezen: `lid-vote`, `lid-topic`, `lid-songs-state`,
+`drummer-status`. Uitzoeken: `lid-addsong`, `lid-editsong`, `lid-tab-new`,
+`lid-chordsize`, `lid-aanvullen`,
 `lid-aanvullen-bron`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
 `lid-history`, `lid-transpose`. Oefenen: `lid-practise`, `lid-playalong`,
-`lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn*`,
+`lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
+`inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`. Klaar: `lid-songstatus`, `lid-song-facts`.
-Spelen: `lid-chart`, `lid-chart-search`, `lid-setlist`, `lid-setkey`,
-`lid-setgigkey`, `lid-tosetlist`, `lid-stage`, `lid-print`, `inv-chart`,
-`les-songs`, `les-chords`. Terugluisteren: `lid-session`, `lid-take`,
+Spelen: `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`,
+`lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-stage`, `drummer-play`,
+`lid-print`, `inv-chart`, `leider-lesbrief`, `les-songs`, `les-chords`,
+`les-when`. Terugluisteren: `lid-session`, `lid-take`,
 `lid-take-song`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`,
 `lid-lately`, `lid-upload`, `lid-record`.
+
+**Flows.** *Lid* 2 (songs, recordings), *Invaller* 2–3 (the leerlijst,
+the gig), *Band founder* 3 (the first songs); *Lid publishes a release*
+starts from a take here (step 6) and goes on in domain 4.
 
 **Rules.**
 - **The status is the loop position**, so it is the first thing on a song, in
@@ -83,14 +95,19 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 
 **Measured by.** `nob-request`, `vis-bandrequest`, `leider-invite`,
 `leider-requests`, `leider-links`, `leider-tier`, `leider-remove`,
-`lid-members`, `lid-roles`, `leider-leerlijst`, `inv-until`, `lid-answer`,
-`inv-answer`, `inv-plan`, `inv-own-edit`, `leider-who-open`,
+`lid-members`, `lid-roles`, `leider-leerlijst`, `inv-until`,
+`leider-until`, `lid-next`, `lid-answer`, `lid-which`, `inv-answer`,
+`inv-which`, `inv-plan`, `inv-own-edit`, `leider-who-open`,
 `leider-remind`, `leider-confirm`, `lid-plan`, `lid-gear`, `lid-bring`,
-`lid-gigpack`, `inv-gig`, `leider-crew`, `aan-crew`, `lid-crewtasks`,
+`lid-gigpack`, `inv-gig`, `leider-ready-day`, `leider-crew`, `aan-crew`, `lid-crewtasks`,
 `leider-findsub`, `leider-podiumplan`, `leider-podiumfill`, `lid-pot`,
 `inv-fee`, `lid-wbw-add`, `lid-balance`, `lid-stats`, `lid-kroniek`,
 `leider-name`, `leider-plan`, `leider-export`, `lid-leave`, `inv-leave`,
 `leider-rest`, `leider-ready`.
+
+**Flows.** *Band founder* 1–4, *Lid* 1, 2 (planner, pot), 4–5, *Invaller*
+1, 3–4, *Waiting member*, *Ex-member* 1 and 3, *Crew helper*, *Sound
+engineer*, *After a death* 1.
 
 **Rules.**
 - **Actions on people live in Band → Leden**; Vandaag only lists them
@@ -118,8 +135,12 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 | 6. Ingrijpen | Hide a message, slow mode, the plein log; Melden to the admin. | The plein's menu; *Melden* on any message |
 
 **Measured by.** `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-topic`,
-`lid-vote`, `lid-missed`, `lid-inbox`, `lid-dm`, `lid-search`, `mod-plein`,
+`lid-vote`, `lid-first`, `lid-missed`, `lid-inbox`, `lid-dm`, `lid-search`, `mod-plein`,
 `mod-slow`, `mod-rust`.
+
+**Flows.** *Lid* 2–3 (Overleg, proposals, Bandafspraken, Melden),
+*Aanhang* 2 (the Aanhang channel), *Other bands* 1–2 (spaces, pleinen),
+*A reply is reported* 1–3.
 
 **Rules.**
 - **A vote informs, a person acts**: an accepted proposal is applied by a
@@ -145,9 +166,13 @@ visitor and audience (2.18).
 
 **Measured by.** `leider-bandpage`, `leider-bandphoto`, `leider-audience`,
 `leider-release`, `leider-releases`, `leider-post`, `aan-next`,
-`aan-listen`, `aan-rsvp`, `aan-unfollow`, `vis-fan`, `vis-gig`, `vis-ics`,
+`aan-listen`, `aan-rsvp`, `aan-unfollow`, `vis-fan`, `vis-post`, `vis-gig`, `vis-ics`,
 `vis-uitagenda`, `vis-share`, `vis-report`, `lid-follow`, `lid-scene`,
 `lid-prikbord`.
+
+**Flows.** *Aanhang* 1–5, *Public visitor*, *Lid publishes a release*,
+*Fan follows and gets told*, *Outsider reports a public release for
+copyright* 1–3, *Other bands* 1–2 (directory, a co-hosted jam).
 
 **Rules.**
 - **Lyrics never leave the band** (AGENTS rule 1): outsiders get scat, a
@@ -175,8 +200,13 @@ ex-member (2.8), invaller looking for work (2.3).
 
 **Measured by.** `nob-join`, `nob-card`, `nob-prikbord`,
 `nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `lid-musician`,
+`lid-own-recording`,
 `leider-ask-card`, `two-week`, `two-clash`, `two-answer`, `two-switch`,
 `two-roles`, `lid-agenda`, `lid-ics`.
+
+**Flows.** *Musician without a band*, *Musician without a band publishes
+publicly*, *Multi-band musician* 1–2, *Ex-member* 2, *Invaller* 1 (found
+through the invallerlijst).
 
 **Rules.**
 - **Bands speak, people sign**: a post reads "Name · Band"; a person's
@@ -197,8 +227,11 @@ room staff (2.14), bands sharing a rehearsal room (2.15).
 | 4. Een ruimte delen | A room joined by code: slots, rent split, *Wat staat er*. | Band → Pot (shared room) |
 | 5. De ruimte vragen | The copyable list of what the band needs, counts only. | The rehearsal → *Wat we nodig hebben* → *Lijst voor de ruimte kopiëren* |
 
-**Measured by.** `org-request`, `org-status`, `med-queue`, `med-request`,
-`med-needs`, `leider-boekbaar`, `adm-mediator`.
+**Measured by.** `org-request`, `org-status`, `org-delete`, `med-queue`,
+`med-request`, `med-needs`, `leider-boekbaar`, `leider-avond-verlopen`,
+`adm-mediator`.
+
+**Flows.** *Organiser*, *Mediator*, *Venue staff*, *Shared-room bands*.
 
 **Rules.**
 - **Nobody is asked before a person spoke to a person** (the *Gebeld*
@@ -221,8 +254,12 @@ plein moderator for escalation (2.17), providers (2.22).
 | 6. Stoppen | Shutdown per the terms; bands go read-only and download. | Over Akkoord; Beheer |
 
 **Measured by.** `adm-attention`, `adm-requests`, `adm-plan`, `adm-health`,
-`adm-backup`, `adm-machines`, `adm-reports`, `adm-broadcast`, `adm-plein`,
+`adm-backup`, `adm-machines`, `adm-failed-jobs`, `adm-reports`, `adm-broadcast`, `adm-plein`,
 `adm-mediator`, `lid-report`.
+
+**Flows.** *Operator*, *Machine operator*, *After a death* 2 (a lid
+invite from the operator), *A reply is reported* 4–5, *Outsider reports a
+public release for copyright* 4–6, *Minor* (the *Jonger dan 16* report).
 
 **Rules.**
 - **Admin is invisible to bands** and reads only Melden snapshots, never
@@ -249,6 +286,10 @@ member (2.23), the non-Dutch speaker (2.24), next of kin (2.25).
 `lid-passkey`, `lid-otherdevice`, `lid-photo`, `lid-theme`, `lid-offline`,
 `lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-notify`, `lid-push`,
 `lid-mail`, `lid-export`, `lid-delete`, `lid-news`.
+
+**Flows.** Every flow's exit by account deletion (*Lid* 5, *Multi-band
+musician* 3, *Ex-member* 4), *Minor* (16 or older at sign-up), *Fan
+follows and gets told* 4–5 (push, e-mail).
 
 **Rules.**
 - **Every setting has one row** in Ik → Instellingen, with its value in
