@@ -140,14 +140,14 @@ try {
   check(await B.ev(`return [...document.querySelectorAll('#bGallery .mcard')].every(x=>x.querySelector('.badge')?.textContent==='nieuw')`), 'gallery: new members marked nieuw');
   check(await B.until(`return !!document.querySelector('#bGallery .mcard .ondot')`), 'gallery: online presence');
   check(await B.ev(`return document.querySelector('#bTabs a.on')?.dataset.tab==='overzicht'&&[...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()==='overzicht,leden,bandpagina,pot,podium,spullen,instellingen'`), 'band: seven tabs, Overzicht / Leden / Bandpagina / Pot / Podium / Spullen / Instellingen', await B.ev(`return [...document.querySelectorAll('#bTabs a')].map(a=>a.dataset.tab).join()`));
-  // The band tabs (16 Dec): never cut off. At each width every tab is wholly inside the bar, or the bar
+  // The band tabs (16 Dec): never cut off from 701 px. At each width every tab is wholly inside the bar, or the bar
   // scrolls (fading at the edge that has more) with the current tab in view; no tab is wider than its label.
   const tabsFit = w => B.ev(`await new Promise(r=>setTimeout(r,250));const n=document.getElementById('bTabs'),nb=n.getBoundingClientRect(),as=[...n.querySelectorAll('a')];
     const on=n.querySelector('a.on').getBoundingClientRect(),scroll=n.scrollWidth>n.clientWidth+1;
     const clipped=as.filter(a=>a.scrollWidth>a.clientWidth+1).map(a=>a.dataset.tab);
     const outside=scroll?[]:as.filter(a=>{const r=a.getBoundingClientRect();return r.left<nb.left-1||r.right>nb.right+1}).map(a=>a.dataset.tab);
     return {w:${w},bar:Math.round(nb.width),scroll,clipped,outside,onIn:on.left>=nb.left-1&&on.right<=nb.right+1,fade:!scroll||n.classList.contains('fade-r')||n.classList.contains('fade-l'),page:document.documentElement.scrollWidth<=innerWidth}`);
-  for (const [w, h] of [[320, 640], [390, 844], [768, 1024], [1366, 860]]) {
+  for (const [w, h] of [[768, 1024], [1366, 860]]) {
     await B.size(w, h);
     for (const t of ['/band/instellingen', '/band/spullen', '/band']) {
       await B.go(t);
@@ -157,6 +157,41 @@ try {
     }
   }
   check(await B.ev(`const a=document.querySelector('#bTabs a[data-tab=instellingen]');return a.getAttribute('aria-label')==='Bandinstellingen'&&a.textContent.trim()==='Instellingen'`), 'band tabs: "Instellingen", read out as Bandinstellingen');
+  // U92 (UX §4ad, U78 M8): up to 700 px the strip gives way. /band lists the sections under the readiness
+  // line, one row per tab with a live summary; a section opens with "‹ Band" and its name, the header folded.
+  // Nothing on these pages scrolls sideways.
+  // The page, the view and every strip in it that scrolls sideways (the old tab strip was one).
+  const sideways = `const v=document.getElementById('vBand'),strips=[...v.querySelectorAll('*')].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1&&/auto|scroll/.test(getComputedStyle(e).overflowX)).map(e=>e.id||e.className);
+    return document.documentElement.scrollWidth<=innerWidth+1&&v.scrollWidth<=v.clientWidth+1&&!strips.length||{page:document.documentElement.scrollWidth,view:v.scrollWidth,strips}`;
+  for (const [w, h] of [[320, 640], [360, 780], [390, 844]]) {
+    await B.size(w, h);
+    await B.go('/band');
+    const l = await B.until(`const n=document.getElementById('bSecs');if(!n?.offsetWidth)return null;const rows=[...n.querySelectorAll('a.secrow')],sum=k=>n.querySelector('[data-sum='+k+']')?.textContent||'';
+      if(!/^In kas /.test(sum('pot'))||!/podium|input|leeg/i.test(sum('podium'))||!/ding|Nog niets/.test(sum('spullen')))return null;
+      return {strip:document.getElementById('bTabs').offsetWidth,rows:rows.map(r=>r.dataset.tab).join(),sums:rows.map(r=>r.dataset.tab+': '+sum(r.dataset.tab)),
+        h:Math.min(...rows.map(r=>r.offsetHeight)),back:!!document.getElementById('bBack')?.offsetWidth,head:!!document.querySelector('#bBand .bhead')?.offsetWidth,
+        tiles:[...document.querySelectorAll('#bProf .tgrid>.tile')].filter(t=>t.offsetWidth).map(t=>t.id).join()}`, 10000);
+    check(l && l.strip === 0 && l.rows === 'leden,bandpagina,pot,podium,spullen,instellingen' && l.h >= 44 && !l.back && l.head && /^leden: \d+ (lid|leden)/.test(l.sums[0]),
+      `band ${w}px: a section list instead of the tab strip, a live line per row, rows of 44 px or more`, l);
+    check(l && !/bRelTile|bPlanTile/.test(l.tiles), `band ${w}px: the tiles the list already answers (Uitgaven, Plan en opslag) step aside`, l?.tiles);
+    { const x = await B.ev(sideways); check(x === true, `band ${w}px: /band scrolls nowhere sideways`, x) }
+    if (process.env.E2E_SHOTS && w === 390) await B.shot(`${process.env.E2E_SHOTS}/band-secties-390.png`);
+  }
+  await B.ev(`document.querySelector('#bSecs a[data-tab=spullen]').click()`);
+  const sec = await B.until(`return location.pathname.endsWith('/band/spullen')&&document.getElementById('bBack')?.offsetWidth&&!document.getElementById('bSecs').offsetWidth?{title:document.querySelector('#bBack h2').textContent,back:document.querySelector('#bBack a').textContent.trim(),head:document.querySelector('#bBand .bhead').offsetWidth,gear:!!document.querySelector('#bGear #gearNew')}:null`, 8000);
+  check(sec && sec.title === 'Spullen' && sec.back === 'Band' && sec.head === 0 && sec.gear, 'band 390px: a row opens its section with "‹ Band", the header folded', sec);
+  { const x = await B.ev(sideways); check(x === true, 'band 390px: Spullen scrolls nowhere sideways', x) }
+  await B.click('#bBack a');
+  check(await B.until(`return ${JSON.stringify('/band')}===location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')&&document.getElementById('bSecs')?.offsetWidth>0`), 'band 390px: ‹ Band returns to the list');
+  for (const t of ['/band/leden', '/band/instellingen', '/band/pot', '/band/podium', '/band/bandpagina']) {
+    await B.size(360, 780); await B.go(t);
+    const d = await B.until(`return document.getElementById('bBack')?.offsetWidth>0&&!document.getElementById('bSecs').offsetWidth?document.querySelector('#bBack h2')?.textContent:null`, 8000);
+    check(!!d, `band 360px: the deep link ${t} opens the section directly, with its back row`, d);
+    await sleep(400);
+    { const x = await B.ev(sideways); check(x === true, `band 360px: ${t} scrolls nowhere sideways`, x) }
+  }
+  await B.size(1366, 860); await B.go('/band');
+  check(await B.until(`return document.getElementById('bTabs').offsetWidth>0&&!document.getElementById('bSecs').offsetWidth&&!document.getElementById('bBack').offsetWidth`), 'band 1366px: the tabs stay, no section list or back row');
   await B.size(390, 844); await B.go('/band');
   // The old tabs land on their sections: the parent tab, the new URL with an anchor, scrolled there.
   for (const [old, to, sec] of [['/band/kroniek', '/band', 'kroniek'], ['/band/afspraken', '/band/leden', 'afspraken'], ['/band/leerlijst', '/band/leden', 'leerlijst']]) {

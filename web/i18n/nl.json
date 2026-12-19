@@ -287,6 +287,8 @@
   "ik.tabCard": "Muzikantkaart",
   "ik.tabPrivacy": "Privacy",
   "ik.tabOverzicht": "Overzicht",
+  "ik.secsLabel": "Onderdelen van Ik",
+  "ik.secNext": "Volgende: {when}",
   "ov.bands": "Mijn bands",
   "ov.join": "Aansluiten met een code",
   "ov.tierLid": "lid",

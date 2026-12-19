@@ -13,6 +13,9 @@
 //   /band/spullen            Spullen      equipment and loans (gear.ts, lid only)
 //   /band/instellingen       Instellingen the row pattern of Ik (settingsui.ts) in five groups: Band,
 //                                         Toegang, Plan en gebruik, Je gegevens, Ingrijpend
+// On a phone (up to 700 px, U92) the tab strip gives way to a section list on
+// /band, under the readiness line: one row per tab with a live summary (seclist.ts,
+// the summaries in bandoverzicht.ts); a section opens with a back row to /band.
 // The old tabs and anchors keep working: /band/kroniek, /band/afspraken and
 // /band/leerlijst open their parent tab scrolled to the section,
 // /band/podiumplan is Podium, and an anchor whose section moved (#bPageBox,
@@ -26,6 +29,7 @@
 import { showGear, initGear } from './gear.ts';
 import { showNeedsProfile } from './needs.ts';
 import { refreshReclaims, redrawReclaims, startReclaim } from './reclaim.ts';
+import { secListHtml, secBackHtml, setSums, secPhone, type SecRow } from './seclist.ts';
 import { $, esc, api, app, emit, toast, on, arm, copy, onCtx, inspector, nav, bp, tier, tierPill, TIER_NAME, TIER_HINT, full, fitTabs, closeInspector, inspectorOpen, type Tier, type CtxItem } from './core.ts';
 import { initAccess, enterCode, refreshAccess, openApprovals, setSecondLid } from './links.ts';
 import { row, group, jumpList, toggleRow, settingsCss, type Group } from './settingsui.ts';
@@ -45,7 +49,7 @@ import { boekbaarSettings } from './boekbaar.ts';
 import { ledenPrikbord } from './prikbord.ts';
 import { ledenExtras, leerlijstPane, afsprakenPane, kroniekPane, rustPane, memberLineupItems } from './lineup.ts';
 import { closePane } from './bandclose.ts';
-import { overviewTiles, summaryLine, type BandOverzicht } from './bandoverzicht.ts';
+import { overviewTiles, summaryLine, ledenSum, potSum, podiumSum, gearSum, paginaSum, instSum, type BandOverzicht } from './bandoverzicht.ts';
 import { tiles, style as tileStyle } from './tiles.ts';
 
 export interface Member { id: number; name: string; avatar?: number; roles?: string[]; usual?:string[]; joined?: number; tier?: Tier; invaller_until?: string; invaller_after?: 'aanhang' | 'oud-lid'; memoriam?: boolean }
@@ -143,7 +147,7 @@ const KRON_SHOWN = 8; // Overzicht shows the latest entries of the Kroniek, Alle
 /** The sections drawn by lineup.ts: they load their own data when shown. */
 async function lineupPane() {
   if (!app.me || !open()) return;
-  if (tab === 'overzicht') await Promise.all([loadOverview(), kroniekPane($('bKron'), kronAll ? 0 : KRON_SHOWN)]);
+  if (tab === 'overzicht') await Promise.all([loadOverview(), kroniekPane($('bKron'), kronAll ? 0 : KRON_SHOWN), loadSums()]);
   if (tab === 'instellingen') await Promise.all([rustPane($('rustBox')), closePane($('closeBox'))]);
   if (tab === 'leden') await Promise.all([ledenExtras($('lnExtras')), afsprakenPane($('bAgree')),
     leerlijstPane($('bLearn'), members, +(new URLSearchParams(location.search).get('voor') ?? 0))]);
@@ -295,9 +299,49 @@ async function setTier(id: number, t: Tier) {
   await refreshMembers(true);
 }
 
+/** The rows of the phone's section list (U92): the tabs this viewer has, each with its summary. */
+function bandRows(): SecRow[] {
+  const rows: SecRow[] = [{ tab: 'leden', href: '/band/leden', icon: 'people', name: 'Leden', sum: ledenLine() }];
+  if (full()) rows.push({ tab: 'bandpagina', href: '/band/bandpagina', icon: 'globe', name: 'Bandpagina', sum: paginaSum(ov?.releases) },
+    { tab: 'pot', href: '/band/pot', icon: 'card', name: 'Pot', sum: sums.pot ?? 'Gages, kosten en wie wat krijgt' },
+    { tab: 'podium', href: '/band/podium', icon: 'layout', name: 'Podiumplan', sum: sums.podium ?? 'Opstelling en inputlijst voor de techniek' });
+  if (tier() === 'lid') rows.push({ tab: 'spullen', href: '/band/spullen', icon: 'equipment', name: 'Spullen', sum: sums.spullen ?? 'Gear en wie wat leent' });
+  rows.push({ tab: 'instellingen', href: '/band/instellingen', icon: 'sliders', name: 'Bandinstellingen', sum: instSum(ov?.plan) });
+  return rows;
+}
+const ledenLine = () => {
+  const n = (t: Tier) => members.filter(m => (m.tier ?? 'lid') === t && !m.memoriam).length;
+  return members.length ? ledenSum({ lid: n('lid'), invaller: n('invaller'), aanhang: n('aanhang'), waiting: ov?.waiting }) : '';
+};
+
+/** The summaries that need a request of their own, fetched only when the phone's list shows. */
+let sums: Partial<Record<'pot' | 'podium' | 'spullen', string>> = {};
+let sumsFor = '', sumsAt = 0;
+async function loadSums() {
+  const me = app.me;
+  if (!me || !open() || tab !== 'overzicht' || !secPhone()) return;
+  const key = `${me.id}:${me.workspace.id}:${tier()}`;
+  if (key !== sumsFor) sums = {};
+  else if (Date.now() - sumsAt < 30_000) return;
+  sumsFor = key; sumsAt = Date.now();
+  const year = new Date().getFullYear();
+  const [p, s, g] = await Promise.all([
+    full() ? api<{ kas: number; limited?: boolean; balances: { member: number; balance: number }[] }>('GET', `/api/pot?year=${year}`, undefined, true) : null,
+    full() ? api<{ body: { items?: unknown[]; inputs?: unknown[] } | null }>('GET', '/api/stageplot', undefined, true) : null,
+    tier() === 'lid' ? api<{ items: { retired: boolean; loans: { state: string }[] | null }[] }>('GET', '/api/gear', undefined, true) : null,
+  ]);
+  if (app.me?.id !== me.id || sumsFor !== key) return;
+  if (p?.ok) sums.pot = potSum(p.j, me.id);
+  if (s?.ok) sums.podium = podiumSum(s.j.body);
+  if (g?.ok) sums.spullen = gearSum(g.j.items ?? []);
+  const list = document.getElementById('bSecs');
+  if (list) setSums(list, sums);
+}
+
 function header(me: NonNullable<typeof app.me>) {
   const b = band ?? { id: me.workspace.id, name: me.workspace.name, bio: '' };
-  return `<header class="bhead">${bandLogo(b, 88)}<div class="bhtext">
+  const land = tab === 'overzicht';
+  return `<header class="bhead${land ? '' : ' bsub'}">${bandLogo(b, 88)}<div class="bhtext">
       <h2 id="bName">${esc(b.name)}</h2>
       ${b.bio ? `<p class="bbio">${esc(b.bio)}</p>` : `<p class="small">Nog geen beschrijving. ${tab === 'bandpagina' ? '' : '<a href="/band/bandpagina#overdeband">Schrijf er een</a>'}</p>`}
       <div class="bslot" data-slot="directory" id="bFacts" hidden></div><!-- region · genres · links (bandpage.ts) -->
@@ -312,7 +356,9 @@ function header(me: NonNullable<typeof app.me>) {
       <a href="/band/podium" data-tab="podium" data-tip="Podiumplan en inputlijst voor de techniek">${icon('layout')} Podiumplan</a>` : ''}
       ${tier() === 'lid' ? `<a href="/band/spullen" data-tab="spullen">${icon('equipment')} Spullen</a>` : ''}
       <a href="/band/instellingen" data-tab="instellingen" aria-label="Bandinstellingen">${icon('sliders')} Instellingen</a>
-    </nav>`;
+    </nav>
+    ${secBackHtml('bBack', '/band', 'Band', TAB_TITLE[tab], land)}
+    ${secListHtml('bSecs', 'Onderdelen van de band', bandRows(), !land)}`;
 }
 
 /** The band's own channel lives on its scene page (kanaal.ts); this is the way there. */
@@ -724,6 +770,8 @@ async function saveBand(patch: { name?: string; bio?: string }) {
 export function initBand() {
   initGear();
   initAccess(refreshMembers);
+  // Turning a tablet or narrowing a window to a phone's width: the section list needs its summaries.
+  matchMedia('(max-width:700px)').addEventListener?.('change', () => { if (open()) void loadSums() });
   const root = $('bBand');
   onCtx(root, (t) => {
     const el = t.closest<HTMLElement>('[data-mid]'), m = el && members.find(x => x.id === +el.dataset.mid!);
@@ -800,6 +848,6 @@ export function initBand() {
     if (t !== tab) history.replaceState(null, '', withTab(t) + location.search + location.hash);
     showBand(t);
   });
-  on('me', () => { members = []; band = null; if (open()) showBand(/\/band\/statistiek\/?$/.test(location.pathname) ? 'statistiek' : tab); else draw() });
+  on('me', () => { members = []; band = null; sums = {}; sumsFor = ''; if (open()) showBand(/\/band\/statistiek\/?$/.test(location.pathname) ? 'statistiek' : tab); else draw() });
   draw();
 }

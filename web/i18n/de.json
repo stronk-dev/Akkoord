@@ -287,6 +287,8 @@
   "ik.tabCard": "Musikerkarte",
   "ik.tabPrivacy": "Datenschutz",
   "ik.tabOverzicht": "Übersicht",
+  "ik.secsLabel": "Bereiche von Ich",
+  "ik.secNext": "Als Nächstes: {when}",
   "ov.bands": "Meine Bands",
   "ov.join": "Mit einem Code beitreten",
   "ov.tierLid": "Mitglied",
