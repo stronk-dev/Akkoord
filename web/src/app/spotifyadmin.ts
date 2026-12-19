@@ -14,7 +14,7 @@ export async function spotifyAdmin(box:HTMLElement,adm:Admin,saved:(r:ApiRes,ok?
   if(!r.ok){box.textContent='Spotify-koppelingen niet bereikbaar.';return}
   const c=r.j,draw=()=>spotifyAdmin(box,adm,saved);
   box.innerHTML=`<h3>Spotify koppelen per lid</h3>
-    <p class="small">Leden kunnen hun eigen Spotify koppelen om setlijsten en hun werklijst als privé-afspeellijst op te slaan. Spotify laat een app in de persoonlijke vorm maar ${c.seats} accounts naast de eigenaar toe: voeg elk account toe bij User Management in het Spotify-dashboard. De eigenaar van de app moet Spotify Premium hebben; zonder Premium stopt ook het zoeken in Spotify. Alleen voor persoonlijk, niet-commercieel gebruik.</p>
+    <p class="small">Leden kunnen hun eigen Spotify koppelen om setlijsten en hun werklijst als afspeellijst in hun eigen Spotify op te slaan, niet op hun profiel. Spotify laat een app in de persoonlijke vorm maar ${c.seats} accounts naast de eigenaar toe: voeg elk account toe bij User Management in het Spotify-dashboard. De eigenaar van de app moet Spotify Premium hebben; zonder Premium stopt ook het zoeken in Spotify. Alleen voor persoonlijk, niet-commercieel gebruik.</p>
     ${c.ready?'':'<p role="alert">Vul eerst de Spotify Client ID en Client Secret hierboven in.</p>'}
     <div class="admrow" data-spa-switch><b>${c.on?'Aan':'Uit'}</b><button ${c.on?'':'class="pri"'} data-spa-toggle>${c.on?'Uitzetten':'Aanzetten'}</button></div>
     <label class="catField">Plekken (Spotify staat er nu 5 toe)<input type="number" min="1" max="100" value="${c.seats}" data-spa-seats></label>
