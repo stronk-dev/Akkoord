@@ -540,3 +540,125 @@ func TestOverlegTopics(t *testing.T) {
 		}
 	}
 }
+
+// A carried-over item brings the notes written under it at the rehearsals
+// it came from (U97b), following the chain back, and the agenda names the
+// last rehearsal's counts for the "vorige keer" line. Only live notes of the
+// same band travel; a forged From that points at another band finds nothing.
+func TestCarriedNotes(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws1, _ := st.CreateWorkspace(ctx, "One")
+	ws2, _ := st.CreateWorkspace(ctx, "Two")
+	a := joined(t, ts, st, ws1, "Anna")
+	b := joined(t, ts, st, ws1, "Bas")
+	fan := joined(t, ts, st, ws1, "Fan")
+	setTierDB(t, st, fan, store.TierAanhang)
+	sub := joined(t, ts, st, ws1, "Sub")
+	setTierDB(t, st, sub, store.TierInvaller)
+	x := joined(t, ts, st, ws2, "X")
+
+	song, _ := mkSong(t, a, "Title: Zon\n\n[Brug]\nAm\nla la\n")
+	r1 := mkEvent(t, a, "2026-12-03", "avond", "repetitie")
+	r2 := mkEvent(t, a, "2026-12-10", "avond", "repetitie")
+	r3 := mkEvent(t, a, "2026-12-17", "avond", "repetitie")
+	put := func(c *client, ev store.Event, rev int64, items []map[string]any) agendaRes {
+		t.Helper()
+		var g agendaRes
+		if code := c.do("PUT", "/api/agenda/"+itoa(ev.ID), map[string]any{"rev": rev, "items": items}, &g); code != 200 {
+			t.Fatalf("save agenda %d = %d", ev.ID, code)
+		}
+		return g
+	}
+	note := func(c *client, ev store.Event, item string, song int64, text string) store.Comment {
+		t.Helper()
+		var n store.Comment
+		if code := c.do("POST", "/api/agenda/"+itoa(ev.ID)+"/notes", map[string]any{"item": item, "song": song, "section": "Brug", "text": text}, &n); code != 201 {
+			t.Fatalf("note = %d", code)
+		}
+		return n
+	}
+	type carried struct {
+		Carried map[string][]store.Comment
+		Prev    *store.PrevAgenda
+	}
+	get := func(c *client, ev store.Event) (int, carried) {
+		var g carried
+		return c.do("GET", "/api/agenda/"+itoa(ev.ID), nil, &g), g
+	}
+
+	// The first rehearsal: two members write under the song item, one under
+	// a topic; one item is done. Then the open ones go to the next rehearsal.
+	put(a, r1, 0, []map[string]any{{"id": "s1", "song": song, "section": "Brug"}, {"id": "t1", "topic": "Setlijst"}, {"id": "d1", "topic": "Koffie", "done": true}})
+	note(a, r1, "s1", song, "brug te snel")
+	gone := note(b, r1, "s1", song, "weg ermee")
+	note(b, r1, "s1", song, "wissel F#m te laat")
+	note(a, r1, "t1", 0, "drie nummers kiezen")
+	note(a, r1, "d1", 0, "zwart")
+	if code := b.do("DELETE", "/api/comments/"+itoa(gone.ID), nil, nil); code != 200 && code != 204 {
+		t.Fatalf("delete note = %d", code)
+	}
+	put(a, r1, 1, []map[string]any{{"id": "s1", "song": song, "section": "Brug", "moved": r2.ID}, {"id": "t1", "topic": "Setlijst", "moved": r2.ID}, {"id": "d1", "topic": "Koffie", "done": true}})
+	put(b, r2, 0, []map[string]any{{"id": "s2", "song": song, "section": "Brug", "from": r1.ID}, {"id": "t2", "topic": "setlijst ", "from": r1.ID}, {"id": "n2", "topic": "Nieuw"}})
+
+	code, g := get(b, r2)
+	if code != 200 {
+		t.Fatalf("GET next agenda = %d", code)
+	}
+	s2 := g.Carried["s2"]
+	if len(s2) != 2 || s2[0].Body != "brug te snel" || s2[0].AuthorName != "Anna" || s2[1].Body != "wissel F#m te laat" || s2[1].AuthorName != "Bas" || s2[0].EventDay != "2026-12-03" || s2[0].CreatedAt == 0 {
+		t.Fatalf("carried song notes = %+v", s2)
+	}
+	if t2 := g.Carried["t2"]; len(t2) != 1 || t2[0].Body != "drie nummers kiezen" {
+		t.Fatalf("carried topic notes = %+v", t2)
+	}
+	if len(g.Carried["n2"]) != 0 || len(g.Carried) != 2 {
+		t.Fatalf("only carried items bring notes: %+v", g.Carried)
+	}
+	if g.Prev == nil || g.Prev.Event.ID != r1.ID || g.Prev.Items != 3 || g.Prev.Done != 1 || g.Prev.Moved != 2 || g.Prev.Notes != 4 {
+		t.Fatalf("vorige keer = %+v", g.Prev)
+	}
+	// A save answers with the same (the client keeps the save's answer).
+	var saved struct{ Carried map[string][]store.Comment }
+	b.do("PUT", "/api/agenda/"+itoa(r2.ID), map[string]any{"rev": 1, "current": "s2", "items": []map[string]any{{"id": "s2", "song": song, "section": "Brug", "from": r1.ID}, {"id": "t2", "topic": "setlijst ", "from": r1.ID}, {"id": "n2", "topic": "Nieuw"}}}, &saved)
+	if len(saved.Carried["s2"]) != 2 {
+		t.Fatalf("save answer carries the notes too: %+v", saved.Carried)
+	}
+
+	// Carried again: the third rehearsal shows both earlier rehearsals' notes, the latest first.
+	note(b, r2, "s2", song, "al beter")
+	put(b, r2, 2, []map[string]any{{"id": "s2", "song": song, "section": "Brug", "from": r1.ID, "moved": r3.ID}, {"id": "t2", "topic": "setlijst ", "from": r1.ID, "done": true}, {"id": "n2", "topic": "Nieuw"}})
+	put(a, r3, 0, []map[string]any{{"id": "s3", "song": song, "section": "Brug", "from": r2.ID}})
+	_, g = get(a, r3)
+	if s3 := g.Carried["s3"]; len(s3) != 3 || s3[0].Body != "al beter" || s3[0].EventDay != "2026-12-10" || s3[2].EventDay != "2026-12-03" {
+		t.Fatalf("chain = %+v", s3)
+	}
+	if g.Prev == nil || g.Prev.Event.ID != r2.ID {
+		t.Fatalf("vorige keer is the last rehearsal with an agenda: %+v", g.Prev)
+	}
+
+	// Visibility: an invaller reads the band's agenda and its song threads, so the notes too;
+	// aanhang never reads the agenda; another band neither.
+	if code, g := get(sub, r3); code != 200 || len(g.Carried["s3"]) != 3 {
+		t.Fatalf("invaller GET = %d %+v", code, g.Carried)
+	}
+	if code, _ := get(fan, r3); code != 403 {
+		t.Fatalf("aanhang GET = %d, want 403", code)
+	}
+	if code, _ := get(x, r3); code != 404 {
+		t.Fatalf("other band GET = %d, want 404", code)
+	}
+	// A forged From to another band's rehearsal brings nothing of theirs.
+	o1 := mkEvent(t, x, "2026-12-01", "avond", "repetitie")
+	put(x, o1, 0, []map[string]any{{"id": "s1", "topic": "Geheim", "moved": r3.ID}})
+	note(x, o1, "s1", 0, "alleen voor Two")
+	put(a, r3, 1, []map[string]any{{"id": "s3", "song": song, "section": "Brug", "from": r2.ID}, {"id": "s1", "topic": "Geheim", "from": o1.ID}})
+	_, g = get(a, r3)
+	if len(g.Carried["s1"]) != 0 {
+		t.Fatalf("notes leaked across bands: %+v", g.Carried["s1"])
+	}
+	// A first rehearsal has no "vorige keer".
+	if _, g = get(a, r1); g.Prev != nil {
+		t.Fatalf("first rehearsal has a prev: %+v", g.Prev)
+	}
+}
