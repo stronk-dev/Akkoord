@@ -208,7 +208,7 @@ What bands see in the app is not listed here.
 
 ## v2026.12.17.5 (2026-12-17)
 
-- Beheer groups operational tasks in eight destinations. Migration 0075 adds capability controls and history. See [Beheer](BEHEER.md) and the [API and CLI](BEHEER-API.md).
+- Beheer groups operational tasks in eight destinations. Migration 0075 adds capability controls and history. See [Beheer](BEHEER.md) and the [API and CLI](BEHEER.md#operator-api).
 - Song links support `?bronnen=1` with an optional pinned version. Opening the panel makes no provider request. Set listening resolves the library and reference list once per queue.
 - Storage plan and initial setup now probe the app's private bind address before installing worker software. An occupied port stops pairing before either service changes.
 
