@@ -878,7 +878,10 @@ only what `sheetGaps` reports missing, inside the scope.
   that keeps a tool within the monthly budget, 4 taps from `/`); the options
   line of the active tool appears under the toolbar. On a phone the palette
   and its options line dock at the bottom of the editor pane, four
-  thumb-sized icon buttons. Each tool has a tooltip and a key (M, W, P, U).
+  thumb-sized icon buttons. On a short phone screen (640 px high or less) the
+  dock would leave too little room to type, so it folds behind one brush
+  button in the toolbar next to Aanvullen and opens while a tool is on. Each
+  tool has a tooltip and a key (M, W, P, U).
 - **Taps.** While a tool is active the editor takes taps instead of typing or
   dragging (no keyboard on a phone): a tap names the row under the finger, a
   drag over lines (or *Op de selectie*) names those rows, Enter applies at the
