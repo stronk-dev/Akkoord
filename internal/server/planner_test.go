@@ -407,8 +407,8 @@ func TestPlannerChangesSeenAndStale(t *testing.T) {
 	if n := unseen(a); n != 4 {
 		t.Fatalf("A unseen = %d, want 4", n)
 	}
-	if n := unseen(b); n != 1 {
-		t.Fatalf("B unseen = %d, want 1 (A's answer)", n)
+	if n := unseen(b); n != 0 {
+		t.Fatalf("B unseen before a first visit = %d, want 0", n)
 	}
 	if n := unseen(x); n != 0 {
 		t.Fatalf("other band unseen = %d", n)

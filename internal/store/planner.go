@@ -295,7 +295,13 @@ func (s *Store) changes(ctx context.Context, m Member, since int64, limit int) (
 }
 
 // Unseen counts changes by others since the member last opened the planner.
+// Before their first visit there is nothing to compare with: a newcomer
+// gets no count of everything changed since joining (U80, U85).
 func (s *Store) Unseen(ctx context.Context, m Member) (int, error) {
+	var visited bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT planner_seen_at IS NOT NULL FROM members WHERE id = ?`, m.ID).Scan(&visited); err != nil || !visited {
+		return 0, err
+	}
 	since, err := s.lastSeen(ctx, m.ID)
 	if err != nil {
 		return 0, err
