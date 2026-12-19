@@ -88,8 +88,9 @@ type startTodo struct {
 	Vote   *struct {
 		Thread int64 `json:"thread"`
 	} `json:"vote,omitempty"`
-	Ask  *startAsk  `json:"ask,omitempty"`
-	RSVP *startRSVP `json:"rsvp,omitempty"`
+	Ask   *startAsk   `json:"ask,omitempty"`
+	RSVP  *startRSVP  `json:"rsvp,omitempty"`
+	Avail *startAvail `json:"avail,omitempty"`
 }
 type startAsk struct {
 	Ask json.RawMessage `json:"ask"`
@@ -164,6 +165,11 @@ type startOut struct {
 	} `json:"channel,omitempty"`
 	Home   *startHome    `json:"home,omitempty"`
 	Missed []startMissed `json:"missed"`
+	// Begin hier (startbegin.go): a newcomer's first-week rows, or a
+	// founder's setup rows, for the tab's band; and "Zo staat de band ervoor"
+	// for someone who has no roles there yet (Gemist would read empty).
+	Begin     *startBegin     `json:"begin,omitempty"`
+	BandState *startBandState `json:"band_state,omitempty"`
 	// The widget page (UX §4af, §4ag): the Kop, the day ribbon and the
 	// widgets in composer order. The fields above stay one release for
 	// older offline copies.
@@ -338,6 +344,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 			}
 			if b.Slug == tab {
 				s.startPractice(rc, b, o)
+				s.startBegin(rc, b, o, now)
 				if s.sub(rc, b.Slug, "/api/catchup", &c) == http.StatusOK {
 					o.missedHere = len(c.Items)
 				}
@@ -433,6 +440,12 @@ func (o *startOut) merge(p *startOut) {
 	}
 	if p.Home != nil {
 		o.Home = p.Home
+	}
+	if o.Begin == nil {
+		o.Begin = p.Begin
+	}
+	if o.BandState == nil {
+		o.BandState = p.BandState
 	}
 	o.Missed = append(o.Missed, p.Missed...)
 	o.missedHere += p.missedHere

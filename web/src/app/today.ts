@@ -24,6 +24,8 @@ export interface Todo {
   vote?: { thread: number };
   ask?: { ask: BandAsk; may: boolean };
   rsvp?: { event: number };
+  /** A planner answer in place (Begin hier: the next rehearsal you have not answered). */
+  avail?: { day: string; part: string };
 }
 interface Gig { slug: string; band: string; id: number; day: string; start?: string; place?: string; songs?: number }
 export interface Start {
@@ -41,7 +43,9 @@ export interface Start {
   channel?: { slug: string; band: string; count: number; href: string };
   home?: { card?: { visible: boolean; lines: string[] }; wanted?: number; prikbord?: boolean; afscheid?: { band: string; since: string } };
   missed: { slug: string; name: string; count: number }[];
-  kop?: { text: string; context: string; kind: Kind; urgent: boolean };
+  kop?: { title?: string; text: string; context: string; kind: Kind; urgent: boolean };
+  /** Zo staat de band ervoor: for someone without roles in the tab's band, instead of an empty Gemist. */
+  band_state?: { slug: string; band: string; lines: { icon: string; text: string; href: string }[] };
   ribbon?: Day[];
   widgets?: Widget[];
 }
@@ -118,6 +122,12 @@ function todoRow(t: Todo): string {
   let inline: string | undefined;
   if (t.vote) { data.vote = String(t.vote.thread); inline = `<button class="sm" data-v="ja">${icon('check')} Ja</button><button class="sm" data-v="nee">Nee</button>` }
   if (t.rsvp) { data.rsvp = String(t.rsvp.event); inline = RSVP.map(([v, l], i) => `<button class="sm${i ? '' : ' pri'}" data-r="${v}">${l}</button>`).join('') }
+  // Kun je op …? The question opens the planner day; Kan and Kan niet answer in place.
+  if (t.avail && !data.switch) {
+    const label = `<span class="ri">${icon(t.icon)}</span><span class="rt"><b>${esc(t.title)}</b>${t.hint ? `<small>${esc(t.hint)}</small>` : ''}</span>`;
+    return `<div class="jdrow trow" data-kind="${esc(t.kind)}" data-avail="${esc(t.avail.day)}" data-part="${esc(t.avail.part)}"><a class="rl" href="${esc(t.href)}">${label}</a>
+      <span class="rb"><button class="sm pri" data-a="kan">${icon('check')} Kan</button><button class="sm" data-a="niet">Kan niet</button></span></div>`;
+  }
   // Answered in place in the tab's band; another band's ask opens there (its answer call is that band's).
   if (t.ask && !data.switch) return `<div class="jdrow trow" data-kind="ask">${askHtml(t.ask.ask, t.ask.may)}</div>`;
   return row({ icon: t.icon, title: t.title, hint: [t.hint, t.group && t.group !== band() ? t.band : ''].filter(Boolean).join(' · '), href: t.href, inline, data });
@@ -213,6 +223,8 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
         back: more[0] ? { q: 'Daarna', v: date.format(new Date(more[0].day + 'T12:00')) + (more[0].place ? ' · ' + more[0].place : '') } : undefined,
       });
     }
+    // Begin hier (startbegin.go): a newcomer's first jobs as steps of the loop, or a new band's set-up.
+    case 'begin': return list('jdBegin', 'Begin hier', [{ rows: (d.rows as Todo[]).map(todoRow) }], 6, attrs, 'tile');
     case 'decide': return L('jdDecide', 'Beslissen', bandGroups(d.rows as Todo[]));
     case 'todo': return L('jdTodo', 'Te doen', todoGroups(d.rows as Todo[], band()));
     case 'account': return L('jdAccount', 'Voor jou', [{ rows: d.rows as Todo[] }]);
@@ -309,7 +321,7 @@ function draw(root: HTMLElement, s: Start) {
   const wasMaster = root.querySelector<HTMLElement>('[data-w][data-master]')?.dataset.w;
   const motion = LOOK.motion === 'levendig' && !reduced() ? 'on' : 'off';
   root.innerHTML = `<div class="jdwrap" data-colour="${LOOK.colour}" data-motion="${motion}">
-    ${kop({ pic: dateBlock(new Date()), title: 'Vandaag', context: k.context, summary: k.text, kind: k.kind, urgent: k.urgent })}
+    ${kop({ pic: dateBlock(new Date()), title: k.title || 'Vandaag', context: k.context, summary: k.text, kind: k.kind, urgent: k.urgent })}
     ${s.ribbon ? ribbon(s.ribbon, s.bands.filter(b => b.tier !== 'wacht')) : ''}
     <p class="sr" id="jdLive" aria-live="polite"></p>
     ${tiled(ws, s)}
@@ -422,7 +434,7 @@ export async function showToday() {
   bind(root, r.j, active);
   flips(root, active);
   const wrap = root.querySelector<HTMLElement>('#jdWrapUp'), gem = root.querySelector<HTMLElement>('#jdCatchup');
-  await Promise.all([wrap ? wrapUp(wrap) : null, gem ? catchup(gem, active) : null]);
+  await Promise.all([wrap ? wrapUp(wrap) : null, gem ? catchup(gem, active, r.j.band_state) : null]);
 }
 
 function bind(root: HTMLElement, s: Start, active: () => boolean) {
@@ -460,6 +472,15 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
     mascot('nod'); toast('Je stem is bewaard.');
     void showToday();
   }));
+  // Kun je op …? Kan / Kan niet in place, the planner's own answer call (the tab's band).
+  root.querySelectorAll<HTMLElement>('.trow[data-avail]').forEach(r => r.querySelectorAll<HTMLButtonElement>('[data-a]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    const res = await api('PUT', '/api/planner/availability', { day: r.dataset.avail, part: r.dataset.part, answer: b.dataset.a }, true);
+    if (!active()) return;
+    if (!res.ok) { b.disabled = false; toast('Antwoorden lukte niet.', 6000, 'shake'); return }
+    mascot('nod'); toast(b.dataset.a === 'kan' ? 'Genoteerd: je kunt.' : 'Genoteerd: je kunt niet.');
+    void showToday();
+  }));
   // RSVP (aanhang): Ja / Misschien / Nee in place.
   root.querySelectorAll<HTMLElement>('.trow[data-rsvp]').forEach(r => r.querySelectorAll<HTMLButtonElement>('[data-r]').forEach(b => b.onclick = async () => {
     b.disabled = true;
@@ -492,7 +513,7 @@ interface BandChange {
 interface Catchup { items: BandChange[]; receipt?: string; since?: number }
 
 /** Wat heb ik gemist? for the tab's band, in full; its explicit Alles als gelezen. */
-async function catchup(box: HTMLElement, active: () => boolean) {
+async function catchup(box: HTMLElement, active: () => boolean, state?: Start['band_state']) {
   const res = await api<Catchup>('GET', '/api/catchup', undefined, true);
   if (!active() || !box.isConnected) return;
   const title = 'Wat heb ik gemist?';
@@ -507,6 +528,14 @@ async function catchup(box: HTMLElement, active: () => boolean) {
   tileValue(items.length ? items.length + ' nieuw' : 'Niets nieuws');
   const tl = document.querySelector('#tGemist .tl') ?? document.querySelector('#tGemist .tq');
   if (tl && !document.querySelector('#tGemist .tband')) tl.insertAdjacentHTML('afterend', `<span class="tl tband">in ${esc(app.me?.workspace.name ?? '')}</span>`);
+  if (!items.length && state?.lines.length) {
+    // No roles yet: "nothing new for your parts" would read as an empty band.
+    box.className = 'jcard';
+    box.innerHTML = `<div class="jhead"><h3>Zo staat de band ervoor</h3><span class="small">${esc(state.band)}</span></div>
+      ${state.lines.map(l => row({ icon: l.icon, title: l.text, href: l.href, data: { state: '' } })).join('')}`;
+    tileValue('Niets nieuws');
+    return;
+  }
   if (!items.length) {
     box.className = '';
     box.innerHTML = empty('Geen nieuwe bandafspraken of opnames voor jouw partijen' + when + '.');

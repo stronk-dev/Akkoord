@@ -37,7 +37,7 @@ try {
   check((await A.text('#inbT')).includes('Testband'), 'invite: names the band');
   await A.type('#inbName', 'Anna'); await A.age16(); await A.ev(`document.querySelector('#inbA .pri').click()`);
   check(await A.until(`return document.getElementById('bandBtn')?.textContent.includes('Testband')`), 'joined: shell shows band');
-  check(await A.ev(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`) === '/liedjes', 'joined: lands on Liedjes');
+  check(await A.ev(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`) === '/vandaag', 'joined: lands on Vandaag');
   check(await A.until(`const r=await (await fetch('/api/me/settings')).json();return r.rev===1&&r.settings.chordBold===false`), 'settings: old device settings seed the account',
     await A.ev(`return (await fetch('/api/me/settings')).json()`));
 

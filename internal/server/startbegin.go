@@ -1,0 +1,182 @@
+package server
+
+import (
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/stronk-dev/akkoord/internal/store"
+)
+
+// Begin hier on the start page (UX §4ad, *A newcomer's Vandaag* and *A new
+// band*). Two people get rows nobody else generates for them:
+//
+//   - a newcomer, for the first 14 days in a band they did not start: the
+//     week-1 jobs as steps of the band's loop (UX, *The band's way of
+//     working*): answer the planner for the next rehearsal (Oefenen, together),
+//     the set for the next gig (Spelen), the last rehearsal to hear back
+//     (Terugluisteren), and the roles row (startNoRoles). What to learn is the
+//     Leren voor tile when the person has a leerlijst: it stays its own tile
+//     with tick boxes, so Begin hier does not repeat it. The Kop says
+//     "Welkom in {band}" while anything of this is left;
+//   - the founder of a band in its first 30 days: invite the band, the first
+//     songs, the first rehearsal. Above the account's own rows.
+//
+// Each row is one tap to where the job is done and goes once it is done:
+// answered in the planner, the setlist opened (setlist_seen), the recording
+// opened, roles chosen, someone joined, a song in, an event planned.
+
+const (
+	newcomerDays = 14
+	founderDays  = 30
+)
+
+// startAvail: a planner answer given in place (PUT /api/planner/availability).
+type startAvail struct {
+	Day  string `json:"day"`
+	Part string `json:"part"`
+}
+
+type startBegin struct {
+	Kind string      `json:"kind"` // newcomer | founder
+	Slug string      `json:"slug"`
+	Band string      `json:"band"`
+	Rows []startTodo `json:"rows"`
+	take int64       // the recording the Terugluisteren row opens
+}
+
+// startBandState: "Zo staat de band ervoor", one line each with a link.
+type startBandState struct {
+	Slug  string           `json:"slug"`
+	Band  string           `json:"band"`
+	Lines []startStateLine `json:"lines"`
+}
+type startStateLine struct {
+	Icon string `json:"icon"`
+	Text string `json:"text"`
+	Href string `json:"href"`
+}
+
+// startBegin reads the tab band's facts for the person and adds Begin hier
+// and the band's state to the page.
+func (s *server) startBegin(r *http.Request, b store.MyBand, out *startOut, now time.Time) {
+	f, err := s.st.Begin(r.Context(), b.ID, b.Member, member(r).Account, now.Format("2006-01-02"))
+	if err != nil {
+		return
+	}
+	out.Begin, out.BandState = beginRows(f, b, now)
+}
+
+// beginRows: pure, from the facts to Begin hier (nil: nothing to begin) and the band's state.
+func beginRows(f store.BeginFacts, b store.MyBand, now time.Time) (*startBegin, *startBandState) {
+	var begin *startBegin
+	add := func(t startTodo) {
+		t.Group, t.Band = b.Slug, b.Name
+		begin.Rows = append(begin.Rows, t)
+	}
+	switch {
+	case !f.Founder && now.Sub(f.Joined) < newcomerDays*24*time.Hour && store.Full(f.Tier):
+		begin = &startBegin{Kind: "newcomer", Slug: b.Slug, Band: b.Name, Rows: []startTodo{}}
+		if a := f.Ask; a != nil {
+			what := "Repetitie"
+			if a.State == "voorstel" || a.State == "optie" {
+				what = "Voorstel voor een repetitie"
+			}
+			if a.Start != "" {
+				what += " " + a.Start
+			}
+			add(startTodo{Kind: "begin_planner", Icon: "calendar", Title: "Kun je op " + dayNL(a.Day, now) + "?", Hint: what + " · wacht op je antwoord",
+				Href: fmt.Sprintf("/planner/%s?event=%d", a.Day[:min(7, len(a.Day))], a.Event), Avail: &startAvail{a.Day, a.Part}})
+		}
+		if g := f.Gig; g != nil && !g.Seen {
+			hint := g.Name
+			if g.Songs > 0 {
+				hint += " · " + plural(g.Songs, "liedje", "liedjes")
+			}
+			add(startTodo{Kind: "begin_set", Icon: "list", Title: "De set voor " + dayNL(g.Day, now), Hint: hint, Href: fmt.Sprintf("/setlijsten/%d", g.Setlist)})
+		}
+		if t := f.Take; t != nil && t.Unread {
+			add(startTodo{Kind: "begin_take", Icon: "listen", Title: "Luister " + takeWhat(t.Kind) + " van " + dayNL(t.Day, now) + " terug", Hint: "Opnames", Href: fmt.Sprintf("/opnames/%d", t.ID)})
+			begin.take = t.ID
+		}
+	case f.Founder && f.Tier == store.TierLid && now.Sub(f.BandCreated) < founderDays*24*time.Hour:
+		begin = &startBegin{Kind: "founder", Slug: b.Slug, Band: b.Name, Rows: []startTodo{}}
+		if f.Others == 0 {
+			add(startTodo{Kind: "begin_invite", Icon: "users", Title: "Nodig je bandleden uit", Hint: "Een uitnodigingslink bij Leden", Href: "/band/leden#uitnodigen"})
+		}
+		if f.Songs == 0 {
+			add(startTodo{Kind: "begin_songs", Icon: "note", Title: "Zet je eerste liedjes erin", Hint: "Importeren, plakken of de voorbeeldliedjes", Href: "/liedjes"})
+		}
+		if f.Events == 0 {
+			add(startTodo{Kind: "begin_plan", Icon: "calendar", Title: "Plan de eerste repetitie", Hint: "Kies een dag in de planner; de band laat weten wie kan", Href: "/planner"})
+		}
+	}
+	return begin, bandState(f, b, now)
+}
+
+func takeWhat(kind string) string {
+	switch kind {
+	case "repetitie":
+		return "de repetitie"
+	case "optreden":
+		return "het optreden"
+	}
+	return "de opname"
+}
+
+// bandState: for someone without roles in the band, what Gemist cannot say
+// ("nothing new for your parts" would read as an empty band).
+func bandState(f store.BeginFacts, b store.MyBand, now time.Time) *startBandState {
+	if f.HasRoles {
+		return nil
+	}
+	st := &startBandState{Slug: b.Slug, Band: b.Name, Lines: []startStateLine{}}
+	if f.Songs > 0 {
+		st.Lines = append(st.Lines, startStateLine{"note", fmt.Sprintf("%s, %d klaar om te spelen", plural(f.Songs, "liedje", "liedjes"), f.Klaar), "/liedjes"})
+	}
+	if g := f.Gig; g != nil {
+		text := "Volgende optreden " + dayNL(g.Day, now)
+		if g.Place != "" {
+			text += " in " + g.Place
+		}
+		st.Lines = append(st.Lines, startStateLine{"list", text + " · setlijst " + g.Name, fmt.Sprintf("/setlijsten/%d", g.Setlist)})
+	}
+	if t := f.Take; t != nil {
+		st.Lines = append(st.Lines, startStateLine{"listen", "Laatste opname: " + takeWhat(t.Kind) + " van " + dayNL(t.Day, now), fmt.Sprintf("/opnames/%d", t.ID)})
+	}
+	if len(st.Lines) == 0 {
+		return nil
+	}
+	return st
+}
+
+// composeBegin: the Begin hier widget's rows (the band's roles row moves in
+// from Te doen) and, for a newcomer, the Kop. Returns the rows left for Te
+// doen and whether the Nieuw om te horen tile opens the same recording as the
+// Terugluisteren row (then only the row stays).
+func composeBegin(out *startOut, todo []startTodo) (rows, rest []startTodo, sameTake bool) {
+	bg := out.Begin
+	if bg == nil || bg.Kind == "founder" && len(bg.Rows) == 0 {
+		return nil, todo, false // a set-up band: the founder's roles row stays in Te doen
+	}
+	rows = append(rows, bg.Rows...)
+	for _, t := range todo {
+		if t.Kind == "roles" && t.Group == bg.Slug {
+			rows = append(rows, t)
+			continue
+		}
+		rest = append(rest, t)
+	}
+	learn := out.Learn != nil && out.Learn.Slug == bg.Slug
+	if bg.Kind == "newcomer" && (len(rows) > 0 || learn) {
+		n := len(rows)
+		if learn {
+			n++
+		}
+		out.Kop.Title = "Welkom in " + bg.Band
+		out.Kop.Text = thingsNL(n) + " om mee te beginnen."
+		out.Kop.Kind = "waiting"
+	}
+	sameTake = bg.take != 0 && out.NewTakes != nil && out.NewTakes.Latest == bg.take
+	return rows, rest, sameTake
+}

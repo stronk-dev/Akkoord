@@ -309,11 +309,23 @@ async function fixture() {
     code = await O.until(`return document.getElementById('avCode')?.textContent`, 15000) || '';
   } catch (e) { console.log('note: no evening request', e.message) }
   people.Olga = O;
+  // The established members joined weeks ago; Kees, Vera and Mila are new (a newcomer's Vandaag, UX §4ad).
+  sql(`UPDATE members SET created_at=created_at-30*86400 WHERE display_name NOT IN ('Kees','Vera')`);
+  // Mila follows a fresh invite link on a phone: the invite lands on Vandaag, which welcomes her (U79).
+  const L = await person('Mila');
+  await L.size(390, 844);
+  await L.join(direct(ws), 'Mila');
+  const landing = await L.until(`return location.pathname.endsWith('/vandaag')&&document.querySelector('#vToday .tkop h2')?.textContent.startsWith('Welkom in')&&!!document.querySelector('#jdBegin')&&location.pathname`, 15000);
+  check(!!landing, 'fixture: the invite link lands on Vandaag with Welkom and Begin hier', await L.ev(`return [location.pathname, document.querySelector('#vToday .tkop')?.textContent.trim().slice(0, 120)]`));
+  admin('trust', '-account', acct('Mila'), '-lift-probation');
+  for (const k of ['zomerregen', 'nachtbus']) await must(S, 'POST', '/api/leerlijsten', { member: +id('Mila'), song: demo.ids[k] });
+  const mila = memberId('Mila', ws);
+  const unseen = async () => { sql(`DELETE FROM setlist_seen WHERE member_id=${mila}`) };
   people.Bezoeker = await person('Bezoeker');
   people.Leerling = await person('Leerling');
   // Ten seconds of quiet so notices and live pushes settle.
   await sleep(500);
-  return { demo, slug, lesbrief, code, ws, prop: prop.id, veraDay, veraEv: veraEv.id, unread, unheard };
+  return { demo, slug, lesbrief, code, ws, prop: prop.id, veraDay, veraEv: veraEv.id, unread, unheard, unseen };
 }
 
 // ---------------------------------------------------------------------------
@@ -322,7 +334,7 @@ try {
   check(!!fx.demo.set && !!fx.slug, 'fixture: the demo band, personas, a public page', { slug: fx.slug, lesbrief: fx.lesbrief, code: fx.code });
   const ctx = { ...fx, day, ids: fx.demo.ids };
   const journeys = JOURNEYS(ctx).filter(j => !ONLY.length || ONLY.includes(j.id));
-  const PERSONA = { leider: 'Sanne', lid: 'Jules', nieuw: 'Kees', invaller: 'Vera', aanhang: 'Joris', zonderband: 'Femke', tweebands: 'Anna', admin: 'Noor', moderator: 'Finn', bemiddelaar: 'Marit', organisator: 'Olga', bezoeker: 'Bezoeker', leerling: 'Leerling' };
+  const PERSONA = { leider: 'Sanne', lid: 'Jules', nieuw: 'Kees', uitgenodigd: 'Mila', invaller: 'Vera', aanhang: 'Joris', zonderband: 'Femke', tweebands: 'Anna', admin: 'Noor', moderator: 'Finn', bemiddelaar: 'Marit', organisator: 'Olga', bezoeker: 'Bezoeker', leerling: 'Leerling' };
 
   if (EXPLORE) {
     const dump = {};
