@@ -5661,6 +5661,26 @@ and the sheet's options row (it returns while Bladopties is open).
 | Opmaak (`lid-chordsize`) | 1 tap on the options row | ⋯ → Opmaak: 2 taps | unchanged |
 | Back to Liedjes | ‹ in the page, the top bar above it | ‹ in the header returns where you came from | unchanged |
 
+**Phone polish (U93, U78 M9).** Bewerken joins the song's row (above).
+Liedjes: search and + (Liedje toevoegen) share one row, then the status
+chips with a Filter chip for *Lang niet gespeeld* and *Zonder bronnen*; the
+status word on a row is a chip that opens the song page's status sheet
+without opening the song. Overleg on a phone opens the inbox when two or
+more conversations are unread (one unread still opens that one), and the
+inbox puts *Contactverzoeken* and *Nieuwe ruimte* under +. Scene → Agenda
+on a phone: Filter (Lijst/Kaart, Regio), ⓘ (the intro) and ⋯ (Mijn
+agenda, Openbare uitagenda) in the header, so the tabs and one row of kinds
+come before the list. Grepen, a tool of Oefenen, has the object header
+with back to Oefenen.
+
+| Journey | Before 390 | After 390 | 1440 |
+|---|---|---|---|
+| Edit the open song (`lid-editsong`) | ⋯ → Bewerken: 2 taps | Bewerken: 1 tap | 1 tap |
+| Aanvullen from the song (`lid-aanvullen`) | 4 taps (6 from `/`) | 3 taps (5 from `/`) | 3 (5 from `/`) |
+| A tool from the song (`lid-aanvullen-tool`) | 4 taps (6 from `/`) | 3 taps (5 from `/`) | 3 (5 from `/`) |
+| Set a status from Liedjes (`lid-songstatus-row`) | open the song, then the chip: 3 taps | the row's status: 2 taps | 2 taps |
+| Several people wrote (`lid-inbox-several`) | Overleg → ‹ → Inbox: 3 taps | Overleg: 1 tap | Overleg opens the newest; Inbox in the side list |
+
 **The setlist on a phone (U89, band leader's decision 19 Dec 2026).** Step 5
 (Spelen): on gig day the set is read and played, not edited. It opens in
 **read mode**:
