@@ -218,6 +218,7 @@ internal/server/spotify*.go     spotify
 internal/server/fakespotify.go  spotify
 internal/sealed/**              spotify
 web/src/app/spotify*.ts         spotify
+web/src/app/embedhint*.ts       embed spotify
 web/src/song/playlist.ts        spotify
 web/src/song/plausible.ts       sources import chords
 web/src/song/plausible.test.ts  NONE

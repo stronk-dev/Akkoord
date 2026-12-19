@@ -411,7 +411,7 @@
   "set.dark": "Donker",
   "set.listen": "Luisteren",
   "set.embeds": "Spelers van YouTube/Spotify insluiten",
-  "set.embedsHint": "Ja: een liedje met een YouTube- of Spotify-link speelt in Meespelen, en het blad volgt de speler. YouTube of Spotify krijgt dan alleen het nummer van de video of het nummer te zien (en dat het van Akkoord komt). Spotify speelt hele nummers alleen in een browser op de computer waarin je bent aangemeld bij Spotify Premium; anders, en op telefoon en tablet, speelt het een fragment van 30 seconden. Open dan de link in Spotify. Bij Nee openen links in een nieuw tabblad en start je de klok zelf.",
+  "set.embedsHint": "Ja: een liedje met een YouTube- of Spotify-link speelt in Meespelen, en het blad volgt de speler. YouTube of Spotify krijgt dan alleen het nummer van de video of het nummer te zien (en dat het van Akkoord komt). Spotify speelt hele nummers alleen in een browser op de computer die op open.spotify.com is aangemeld bij Spotify Premium en de cookies van Spotify toelaat (Brave met Shields, Safari en de strenge stand van Firefox blokkeren die); anders, en op telefoon en tablet, speelt het een fragment van 30 seconden. Open dan de link in Spotify. Je Spotify koppelen is alleen voor afspeellijsten, niet voor de speler. Bij Nee openen links in een nieuw tabblad en start je de klok zelf.",
   "set.ytHost": "YouTube-speler laden via",
   "set.ytHostHint": "youtube-nocookie.com is privacyvriendelijker, maar herkent je YouTube-account niet: met YouTube Premium zie je daar toch reclame. youtube.com gebruikt je aanmelding bij YouTube in deze browser, zodat Premium werkt. In beide gevallen krijgt YouTube alleen het nummer van de video (en dat het van Akkoord komt).",
   "set.device": "Dit apparaat",

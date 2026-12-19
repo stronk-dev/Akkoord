@@ -11,6 +11,7 @@ import { icon } from './icons.ts';
 import { reauth } from './security.ts';
 import { row, reveal } from './settingsui.ts';
 import { playlistPlan, playlistDiff, diffText, type PlaylistSong } from '../song/playlist.ts';
+import { cookieHint, thisBrowser } from './embedhint.ts';
 
 interface Status {
   enabled: boolean; ready?: boolean; state?: 'none' | 'linked' | 'expired';
@@ -69,6 +70,7 @@ export function spotifyHtml(): string {
     const left = s.expires_at ? Math.ceil((s.expires_at - Date.now() / 1000) / 86400) : 99;
     body = `<p data-sp-state="linked"><b>Gekoppeld</b> <span class="small">sinds ${esc(day(s.linked_at))}</span></p>
       <p class="small">Gebruikt voor: ${s.features?.includes('playlists') ? 'afspeellijsten maken' : 'nog niets'}.</p>
+      <p class="small" data-sp-play>Koppelen is voor afspeellijsten. Hele nummers in de speler: meld je in deze browser op de computer aan op open.spotify.com met Premium en laat de cookies van Spotify toe. ${esc(cookieHint(thisBrowser()))}</p>
       ${left <= 14 ? `<p class="small" data-sp-soon>Verloopt over ${left} dag${left === 1 ? '' : 'en'}. Spotify vraagt elk half jaar opnieuw toestemming. <button class="sm" data-sp="link">Vernieuwen</button></p>` : ''}
       ${share}
       <div class="row"><button data-sp="unlink">Ontkoppelen</button><a class="small" href="https://www.spotify.com/account/apps/" target="_blank" rel="noopener noreferrer">Ook bij Spotify intrekken ${icon('open')}</a></div>`;

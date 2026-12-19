@@ -411,7 +411,7 @@
   "set.dark": "Dark",
   "set.listen": "Listening",
   "set.embeds": "Embed YouTube/Spotify players",
-  "set.embedsHint": "Yes: a song with a YouTube or Spotify link plays in Play along, and the sheet follows the player. YouTube or Spotify then only sees the number of the video or track (and that it comes from Akkoord). Spotify plays full tracks only in a browser on a computer where you're signed in to Spotify Premium; otherwise, and on phones and tablets, it plays a 30-second preview. Open the link in Spotify then. With No, links open in a new tab and you start the clock yourself.",
+  "set.embedsHint": "Yes: a song with a YouTube or Spotify link plays in Play along, and the sheet follows the player. YouTube or Spotify then only sees the number of the video or track (and that it comes from Akkoord). Spotify plays full tracks only in a browser on a computer that is signed in to Spotify Premium at open.spotify.com and allows Spotify's cookies (Brave with Shields, Safari and Firefox's strict mode block them); otherwise, and on phones and tablets, it plays a 30-second preview. Open the link in Spotify then. Linking your Spotify is only for playlists, not for the player. With No, links open in a new tab and you start the clock yourself.",
   "set.ytHost": "Load the YouTube player via",
   "set.ytHostHint": "youtube-nocookie.com is more privacy-friendly, but doesn't recognise your YouTube account: with YouTube Premium you'll still see ads there. youtube.com uses your YouTube sign-in in this browser, so Premium works. Either way YouTube only gets the number of the video (and that it comes from Akkoord).",
   "set.device": "This device",

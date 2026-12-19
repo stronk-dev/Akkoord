@@ -9,6 +9,7 @@ import { correct, stemGains, type StemState } from '../music/stems.ts';
 import { takeLine, type PracticeTake } from '../music/practicetake.ts';
 import { toR, toV } from '../music/playline.ts';
 import { videoRates } from './speed.ts';
+import { previewNote, thisBrowser } from './embedhint.ts';
 import { youtubeVol } from '../music/volume.ts';
 import { manage, mediaNode, listenCtx, listenResume, busIn, tagGain, onListen, listenVol, listenMuted } from './listen.ts';
 
@@ -318,7 +319,8 @@ export async function youtubeSource(m: Extract<Media, { kind: 'youtube' }>, labe
  * Spotify via its iFrame API: createController(element, {uri, width, height}),
  * the controller's play/resume/pause/seek(seconds)/destroy, and playback_update
  * ({isPaused, isBuffering, position, duration} in ms) for the clock. Without a
- * Spotify login in this browser the embed plays a 30 s preview: reported.
+ * Spotify login in this browser, or with Spotify's cookies blocked there, the
+ * embed plays a 30 s preview: reported, with a hint for this browser.
  */
 export async function spotifySource(m: Extract<Media, { kind: 'spotify' }>, label: string, box: HTMLElement, problem: (p: EmbedProblem) => void): Promise<Source> {
   const w = window as any, el = document.createElement('div');
@@ -346,7 +348,7 @@ export async function spotifySource(m: Extract<Media, { kind: 'spotify' }>, labe
         // A logged-out embed plays 30 s previews (a track's real length is longer).
         if (!warned && m.type === 'track' && dur && dur > 28 && dur <= 31) {
           warned = true;
-          problem({ fatal: false, msg: 'Spotify speelt hier alleen een fragment van 30 seconden. Hele nummers spelen alleen in een browser op de computer waarin je bent aangemeld bij Spotify Premium. Meld je aan in de speler, of open het nummer in een nieuw tabblad.' });
+          problem({ fatal: false, msg: previewNote(thisBrowser()) });
         }
       });
     })), 12000);

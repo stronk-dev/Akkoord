@@ -67,6 +67,7 @@ try {
     await A.ev(`document.querySelector('[data-sp=link]').click()`);
     // Spotify's consent (the stand-in agrees at once), then back here.
     check(await A.until(`return location.pathname.endsWith('/ik/instellingen')&&!location.search.includes('spotify=')&&!!document.querySelector('[data-sp-state=linked]')`, 12000), `${w}: back in Instellingen, linked, the result gone from the address`, await A.ev(`return location.href`));
+    check(await A.ev(`const t=document.querySelector('[data-sp-play]')?.textContent||'';return t.startsWith('Koppelen is voor afspeellijsten. Hele nummers in de speler:')&&t.includes('open.spotify.com')&&/In (Brave|Chrome|Edge|Firefox|Safari)/.test(t)`), `${w}: linked, Diensten says the link is for playlists and how whole tracks play`, await text(A, '#ikSettings [data-field=spotify]'));
     check(await A.until(`return document.getElementById('toast').textContent.includes('Spotify gekoppeld')`, 4000), `${w}: toast Spotify gekoppeld`);
     const st = await call(A, 'GET', '/api/spotify');
     check(st.j.state === 'linked' && !JSON.stringify(st.j).includes('AQ') && !JSON.stringify(st.j).includes('BQ'), `${w}: linked, no token in the status`, st.j);
