@@ -265,10 +265,11 @@ try {
   await A.click('#inspB [data-sheet=chords] [data-pick="0"]');
   check(await A.until(`return !!document.querySelector('#inspB [data-pv=review]') && !!document.querySelector('#inspB [data-pv=apply]')`), 'hand-off: the chord preview offers Per sectie nakijken next to In de tekst zetten');
   const nh = await A.ev(`return (await (await fetch('/api/songs/${cid}/revisions')).json()).length`);
+  const previewed = await A.ev(`return document.querySelector('#inspB [data-preview]').dataset.preview`);
   await A.click('#inspB [data-pv=review]');
   check(await A.until(`return !!document.querySelector('#fillPane [data-card=chords]') && document.querySelector('#fillPane [data-ff=chords]')?.getAttribute('aria-pressed')==='true' && !document.querySelector('#inspB [data-preview]')`),
     'hand-off: Per sectie nakijken opens the proposal in the editor, filtered to Akkoorden', await A.ev(`return document.getElementById('fillPane')?.innerText.slice(0,400)`));
-  check(await A.ev(`return document.querySelector('#fillPane [data-card=chords] .fused')?.textContent.includes('Chordonomicon') && document.querySelectorAll('#fillPane .fch').length>0`), 'hand-off: that chart is the chords\' source, with changes per section',
+  check(await A.ev(`return document.querySelector('#fillPane [data-card=chords] .fused')?.textContent.includes(' · ' + ${JSON.stringify(previewed)}) && document.querySelectorAll('#fillPane .fch').length>0`), 'hand-off: that chart is the chords\' source, with changes per section',
     await A.ev(`return document.getElementById('fillPane')?.innerText.slice(0,600)`));
   check((await A.ev(`return (await (await fetch('/api/songs/${cid}/revisions')).json()).length`)) === nh, 'hand-off: nothing is saved by opening it');
   await A.click('#tryBack');
@@ -280,6 +281,7 @@ try {
     await A.ev(`return document.getElementById('fillPane')?.innerText.slice(0,400)`));
   await A.click('#tryBack');
   await A.until(`return !document.getElementById('fillPane')`);
+  await openCard();
   await openChordSearch('the search opens after Klopt niet');
   check(await A.until(`const li=[...document.querySelectorAll('#inspB [data-sheet=chords] [data-hits] li')];return li.length===2&&li[1].textContent.includes('Eerder afgewezen')&&li[1].textContent.includes('Chordonomicon')`), 'chords: a rejected chart is marked and ranked last, never shown as fine again');
   // Klopt niet holds for the whole band: on the server, and Bas sees it too.

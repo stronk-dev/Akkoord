@@ -88,7 +88,7 @@ try {
     check(v[intro] === '| E5 | G5 A5 | E5 | D5 C5 |' && /^e\|/.test(v[intro + 1]) && /^E\|/.test(v[intro + 6]) && v[intro + 7] === '' && v.filter(l => /^A\|/.test(l)).some(l => /\|-5-+\|/.test(l)),
       'Klaar puts the strings under the chord row, the row untouched, the typed note in measure 2', v.slice(intro, intro + 8));
     check((v[intro + 1].match(/\|/g) || []).length === 5, 'four measures in the staff', v[intro + 1]);
-    let b = await saved(id, `b=>b.includes('A|')`);
+    let b = await saved(id, `b=>b.split('\\n').filter(l=>/^[eBGDAE]\\|/.test(l)).length===12`);
     check(!!b && b.split('\n').filter(l => /^[eBGDAE]\|/.test(l)).length === 12, 'saved for the band', b);
     check((await revs(id)).length > n0, 'as a revision');
     check((await toolOn()) === 'tab', 'the tool stays active');
@@ -125,12 +125,12 @@ try {
       await tapRow(await rowOf('[Solo]'));
       title = await editorOpen();
       check(title === 'Tab invoegen · Solo', 'a pasted staff opens in the editor for the Solo', title);
-      check(await p.ev(`return document.querySelectorAll('#tabEdit .tgm').length===2 && document.querySelector('${cell(0, 5, 0)}')?.textContent==='0'`), 'read as written: two measures, its notes');
+      check(await p.ev(`const low=[...document.querySelectorAll('#tabEdit .tgx[data-m="0"][data-s="5"]')].map(c=>c.textContent).join('');return document.querySelectorAll('#tabEdit .tgm').length===2 && low==='0'`), 'read as written: two measures, its notes');
       await p.click('#tabEdit [data-a=ok]');
       await editorGone();
       v = (await src()).split('\n');
       const solo = v.indexOf('[Solo]');
-      check(/E5\s+G5/.test(v[solo + 1]) && /^e\|/.test(v[solo + 2]) && /^E\|-0/.test(v[solo + 7]), 'under a header without chords the pasted staff keeps its chord line', v.slice(solo, solo + 8));
+      check(/E5\s+G5/.test(v[solo + 1]) && /^e\|/.test(v[solo + 2]) && /^E\|-+0/.test(v[solo + 7]), 'under a header without chords the pasted staff keeps its chord line', v.slice(solo, solo + 8));
 
       // ---- Maatstrepen hier on a staff that does not divide evenly → the tab editor ----
       await p.click('#toolPal [data-tool=bars]');

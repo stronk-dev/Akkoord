@@ -278,7 +278,10 @@ export function insertTabAt(after: number, frag: { lines: string[]; kinds: numbe
       const strings = o.underChords && out.length > 1 && tabRows(out)[0] === 0 ? out.slice(1) : out;
       const at = offsetOf(after) + rows[after].length, next = rows[after + 1];
       const text = '\n' + strings.join('\n') + (next !== undefined && next.trim() ? '\n' : '');
-      replaceRange(at, at, text, at + 1 + strings.join('\n').length);
+      // The tool's tap mode refuses typed input; this edit goes through the native undo stack like any other.
+      const was = toolOn;
+      toolOn = false;
+      try { replaceRange(at, at, text, at + 1 + strings.join('\n').length) } finally { toolOn = was }
     },
   });
 }
