@@ -3756,7 +3756,7 @@ button.cvctitle{color:inherit;font-size:15px}
 .jdrow.tkix small{margin-top:0}
 .plcard .plact{display:inline-flex;gap:4px;align-items:center}.plcard.unread .plact{color:var(--accent-text);font-weight:700}
 .plcard .tklast{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.plcard p{margin:2px 0}
+.plcard p{margin:2px 0}.plcard .grow>a,#plRustLink a{color:var(--accent-text);text-underline-offset:3px}
 #plProposeBox>summary{display:inline-flex;gap:6px;align-items:center;cursor:pointer;min-height:40px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;font-weight:600;list-style:none}
 #plProposeBox>summary::-webkit-details-marker{display:none}#plProposeBox[open]>summary{margin-bottom:8px}
 .tkcards>li{display:flex;gap:8px 10px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card);min-width:0}
