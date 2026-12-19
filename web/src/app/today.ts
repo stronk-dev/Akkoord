@@ -90,7 +90,7 @@ function straks(next: Commitment[]): Tile {
     href: commitmentPath(first),
     // The set of what comes next, one tap from the start page (the gig pack's setlist, UX §4ad).
     extra: (rehearsal || first.setlist ? `<div class="row">${rehearsal ? `<a class="btn sm" href="/repetitie/${first.id}">Repetitie voorbereiden</a>` : ''}${first.setlist
-      ? `<a class="btn sm" href="/b/${esc(first.slug)}/setlijsten/${first.setlist}" data-band-link data-setlist="${first.setlist}">${icon('list')} Setlijst${first.setlist_name ? ' · ' + esc(first.setlist_name) : ''}</a>` : ''}</div>` : '') +
+      ? `<a class="btn sm" href="/b/${esc(first.slug)}/setlijsten/${first.setlist}" data-band-link data-setlist="${first.setlist}"${first.setlist_name ? ` aria-label="Setlijst: ${esc(first.setlist_name)}" data-tip="${esc(first.setlist_name)}"` : ''}>${icon('list')} Setlijst</a>` : ''}</div>` : '') +
       nextRows(rest.slice(0, 2).map(e => ({ day: e.day, href: commitmentPath(e), title: cap(commitmentLabel(e)) + (e.start ? ' ' + e.start : ''), sub: [e.band, e.place ?? ''] }))),
     more: { href: '/ik/agenda', label: 'Hele agenda' },
   };
