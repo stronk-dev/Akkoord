@@ -3,9 +3,10 @@
 // strip and the sheet; tapping any chord opens the library for it in the inspector.
 
 import { t as tr, tn, locale } from './i18n.ts';
-import { parseSong, arranged, sameHead, type Song } from '../song/parse.ts';
+import { parseSong, arranged, sameHead, headerName, type Song } from '../song/parse.ts';
+import { kantAt, setKant, isHeadRow } from '../song/kant.ts';
 import { stageFit, paperFit, type StageFrame } from '../song/stage.ts';
-import { paper, headRows, PRINT, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
+import { paper, headRows, PRINT, hasKant, KANT_SIDE, KANT_DOT, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
 import { showChord } from '../song/display.ts';
 import { renderPages, headInfo, notesSection, PAGE_CSS } from '../song/render.ts';
 import { transposeSource, NEW_SONG } from '../song/edit.ts';
@@ -321,6 +322,8 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
     };
   }
   const nsec = notesSection(v.song), secs = nsec ? [nsec, ...shownSections(v)] : shownSections(v);
+  // Kanttekeningen get a margin beside every column: wide on paper and wide screens, a marker strip on a phone.
+  if (hasKant(secs)) fr = { ...fr, kant: unit === 'pt' || fr.width >= 640 ? KANT_SIDE : KANT_DOT };
   const extra = secStrip && ((b: Block, colW: number) => secStrip!(b, colW).height);
   const screen = unit === 'px' ? stageFit(secs, fr, o, scroll, extra, n) : undefined;
   const f = screen ?? paperFit(secs, fr, o, extra, n);
@@ -2392,6 +2395,33 @@ function bind() {
   onCtx($('strip'), t => { const c = chordOf(t); return c ? chordCtx(c.sym, c.sec) : null });
   // Bars and section boundaries (sheetdrag.ts) add their own items; a long press on them opens the same menu.
   let sheetItems: (t: HTMLElement, at: { x: number; y: number }) => CtxItem[] = () => [];
+  let sheetEdit: (next: string) => void = next => applySource(next);
+  // Kanttekeningen (margin notes): from a section header's or a line's menu, or by tapping one.
+  const kantRow = (t: HTMLElement): number | undefined => {
+    const k = t.closest<HTMLElement>('[data-kr]')?.dataset.kr ?? t.closest<HTMLElement>('.ak-sh[data-hr]')?.dataset.hr;
+    if (k !== undefined) return +k;
+    const el = t.closest<HTMLElement>('.ak-b > div');
+    if (!el) return undefined;
+    const own = el.dataset.r ?? el.dataset.ln ?? (el.classList.contains('ak-ly') ? (el.previousElementSibling as HTMLElement | null)?.dataset.ln : undefined);
+    return own !== undefined ? +own : undefined;
+  };
+  const editKant = async (row: number) => {
+    const body = src().value, was = kantAt(body, row), head = isHeadRow(body, row);
+    const name = head ? headerName(body.split('\n')[row].trim().replace(/^\[|\]$/g, '')).name : '';
+    const v = await modal({ title: head ? `Kanttekening bij ${name}` : 'Kanttekening bij deze regel', icon: 'pencil',
+      field: { label: 'Kanttekening', value: was, optional: true },
+      note: 'Bv. <i>Fuzz aan · ingetogen, bouwt op</i>. Staat in de kantlijn van het blad, op het podium en op papier; alleen voor de band. Leeg laten haalt hem weg.', ok: 'Bewaren' });
+    if (v === null || !edHost.editable()) return;
+    const next = setKant(src().value, row, typeof v === 'string' ? v : '');
+    if (next !== src().value) sheetEdit(next);
+  };
+  const kantItems = (t: HTMLElement): CtxItem[] => {
+    const row = kantRow(t);
+    if (row === undefined || !edHost.editable()) return [];
+    const was = kantAt(src().value, row);
+    return [{ label: was ? 'Kanttekening bewerken…' : 'Kanttekening…', icon: 'pencil', hint: was || (t.closest('.ak-sh') ? 'In de kantlijn bij deze sectie: effect, gevoel, cue' : 'In de kantlijn bij deze regel'), run: () => void editKant(row) },
+      ...(was ? [{ label: 'Kanttekening weghalen', icon: 'x', danger: true, run: () => sheetEdit(setKant(src().value, row, '')) }] : [])];
+  };
   const pagesCtx = (t: HTMLElement, at: { x: number; y: number }): CtxItem[] | null => {
     if (document.body.classList.contains('inking')) return null; // drawing
     const extra = sheetItems(t, at);
@@ -2405,7 +2435,8 @@ function bind() {
     const ln = t.closest<HTMLElement>('[data-sec]')?.querySelector<HTMLElement>('.ak-cl[data-ln]')?.dataset.ln;
     const align: CtxItem[] = ln !== undefined && edHost.editable() ? [{ label: 'Uitlijnen…', icon: 'align', hint: 'Akkoorden op de lettergrepen zetten', run: () => openAlign(edHost, +ln) }] : [];
     const fromColl: CtxItem = { label: 'Grepen uit collectie…', icon: 'layers', hint: 'Een collectie waarvan de volgorde in deze sectie zit', run: () => sectionPanel({ title: song.title, song, section: s!, write: openSheetWrite() }) };
-    return s ? [{ label: s }, ...extra, ...(extra.length ? ['-' as const] : []), { label: 'Toon in de grepen-tabel', icon: 'layout', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } }, fromColl, ...align, ...practiceCtx(s)] : null;
+    const kt = kantItems(t);
+    return s ? [{ label: s }, ...kt, ...(kt.length ? ['-' as const] : []), ...extra, ...(extra.length ? ['-' as const] : []), { label: 'Toon in de grepen-tabel', icon: 'layout', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } }, fromColl, ...align, ...practiceCtx(s)] : null;
   };
   onCtx($('pages'), pagesCtx);
   onCtx($('gm'), matrixCtx);
@@ -2436,7 +2467,23 @@ function bind() {
   bindImport(startImport);
   // Drag a chord on the sheet to another syllable: rewrites the text (a normal edit).
   // Bar lines and section headers move the same way (sheetdrag.ts, bars.ts).
-  sheetItems = bindSheetDrag($('pages'), {
+  // Tapping a kanttekening shows all of it (on a phone it is a marker); a band sheet offers editing.
+  // Tapping a section header opens its menu (Kanttekening first).
+  document.addEventListener('click', e => {
+    const t = e.target as HTMLElement, k = t.closest<HTMLElement>('#pages [data-kr], #stage [data-kr]');
+    if (k) {
+      e.preventDefault(); e.stopPropagation();
+      const row = +k.dataset.kr!, text = kantAt(text0(), row) || k.title || k.textContent || '', r = k.getBoundingClientRect();
+      ctxMenu(r.left, r.bottom + 4, [{ label: text, icon: 'pencil' }, ...(k.closest('#pages') && edHost.editable() ? ['-' as const, { label: 'Bewerken…', icon: 'pencil', run: () => void editKant(row) }, { label: 'Weghalen', icon: 'x', danger: true, run: () => sheetEdit(setKant(src().value, row, '')) }] : [])]);
+      return;
+    }
+    const sh = t.closest<HTMLElement>('#pages .ak-sh[data-hr]');
+    if (!sh || !edHost.editable() || e.defaultPrevented || document.body.classList.contains('inking')) return;
+    const items = pagesCtx(sh, { x: e.clientX, y: e.clientY }), r = sh.getBoundingClientRect();
+    if (items) ctxMenu(r.left, r.bottom + 4, items);
+  });
+  const text0 = () => text();
+  const drag = bindSheetDrag($('pages'), {
     can: () => edHost.editable(),
     move: (row, tok, to) => { moveChordAt(row, tok, to) },
     text: () => src().value,
@@ -2445,7 +2492,8 @@ function bind() {
     // One undo history with the editor when it is shown: Ctrl+Z on the sheet or in the text undoes either.
     native: editorNative,
     history: editorHistory,
-  }).items;
+  });
+  sheetItems = drag.items; sheetEdit = drag.edit;
   bindChordProPaste(src());
   onPresence(drawCoEdit);
   src().addEventListener('input', () => {
