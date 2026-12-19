@@ -1,0 +1,70 @@
+source Geplakt
+--- text (taken)
+Title: Haventje
+
+[Couplet 1]
+D   G   Bm   A
+D   G   Em   A
+
+[Refrein]
+G         A
+haventje, haventje
+Bm     A        D
+hou me nog even vast
+
+[Couplet 2]
+   D       G          Bm A
+de visboer roept zijn prijzen
+    D     G              Em A
+een fiets valt om in het riet
+
+[Outro]
+D   G   D
+
+[Couplet 3]
+D   G   Bm   A
+
+--- edits
+rows 3-4 lyrics Couplet 1 Nakijken (niet aangevinkt) · 2 akkoordregels, 4 zangregels: nakijken
+  |     D     G      Bm       A
+  | het water klotst tegen de kade
+  | een meeuw die ruzie zoekt
+  |    D                   G      Em A
+  | de schipper heeft zijn hoed gezocht
+  | en vindt hem op zijn hoofd
+  0:4 Nakijken 0.40 2 akkoordregels, 4 zangregels: nakijken
+  3:3 Nakijken 0.40 2 akkoordregels, 4 zangregels: nakijken
+rows 7-7 lyrics Refrein Zeker · strofe hoort bij deze sectie
+  | G         A
+  | haventje, haventje
+  0:0 Zeker 0.80 strofe hoort bij deze sectie
+  0:10 Zeker 0.80 strofe hoort bij deze sectie
+rows 8-8 lyrics Refrein Zeker · strofe hoort bij deze sectie
+  | Bm     A        D
+  | hou me nog even vast
+  0:0 Zeker 0.80 strofe hoort bij deze sectie
+  0:7 Zeker 0.80 strofe hoort bij deze sectie
+  0:16 Zeker 0.80 strofe hoort bij deze sectie
+rows 9-8 lyrics Brug Nakijken (niet aangevinkt) · nieuw: staat niet in je blad
+  | 
+  | [Brug]
+  | en als de mist weer optrekt
+  | zie ik de overkant
+  1:0 Nakijken 0.30 nieuw: staat niet in je blad
+rows 11-11 lyrics Couplet 2 Zeker · strofe hoort bij deze sectie
+  |    D       G          Bm A
+  | de visboer roept zijn prijzen
+  0:3 Zeker 0.80 strofe hoort bij deze sectie
+  0:11 Zeker 0.80 strofe hoort bij deze sectie
+  0:22 Zeker 0.80 strofe hoort bij deze sectie
+  0:25 Zeker 0.80 strofe hoort bij deze sectie
+rows 12-12 lyrics Couplet 2 Zeker · strofe hoort bij deze sectie
+  |     D     G              Em A
+  | een fiets valt om in het riet
+  0:4 Zeker 0.80 strofe hoort bij deze sectie
+  0:10 Zeker 0.80 strofe hoort bij deze sectie
+  0:25 Zeker 0.80 strofe hoort bij deze sectie
+  0:28 Zeker 0.80 strofe hoort bij deze sectie
+--- notes
+row 17 Nakijken: geen tekst voor deze sectie in de bron
+unused Brug

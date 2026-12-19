@@ -1,0 +1,3 @@
+{ "mode": "chords", "catalogue": { "id": "9002", "source": "Chordonomicon", "artist": "Iemand", "title": "Fietsenrek", "license": "CC BY-NC 4.0",
+  "chords": ["G","C","D","G","Em","C","D","G"],
+  "parts": [ {"kind":"verse","n":1,"chords":["G","C","D","G"]}, {"kind":"chorus","n":1,"chords":["Em","C","D","G"]} ] } }

@@ -1,0 +1,5 @@
+{ "mode": "chords", "catalogue": { "id": "9001", "source": "Chordonomicon", "artist": "De Voorbeeldband", "title": "Lantaarnpaal", "license": "CC BY-NC 4.0",
+  "chords": ["Am","F","C","G","Am","F","G","Am","F","G","Am","Am","F","G","C","Am","F","G","Am","Am","F","G","C","Am"],
+  "parts": [ {"kind":"verse","n":1,"chords":["Am","F","C","G","Am","F","G","Am"]},
+             {"kind":"chorus","n":1,"chords":["F","G","Am","Am","F","G","C","Am"]},
+             {"kind":"chorus","n":2,"chords":["F","G","Am","Am","F","G","C","Am"]} ] } }

@@ -1,7 +1,9 @@
 # Aanvullen: complete a sheet from a source or tool
 
 P30 · designed 18 December 2026, revised the same day after the band leader's
-answers · design only, nothing here is built yet.
+answers. Built so far, as pure modules: A1 and A3 (P37: `gaps.ts`,
+`gridline.ts`, `downbeat.ts`, `barlines.ts`) and the engines of A8 and A9
+(P41: `fill.ts`, §7.1). The review UI is A2.
 
 A band rarely starts from nothing and rarely has everything. Usually it has
 words and chords but no bar lines in the instrumental parts. Sometimes it has
@@ -796,6 +798,37 @@ Each item is one PR with its own browser script, run remotely with `ONLY=`.
 | A9 | Text | *tekst* groups from LRCLIB, paste or a file through `planImport`; the group "Maatstrepen boven zang weg"; *Regeltijden uit LRCLIB*; the tool *Tekst hier ophalen*. | `import.mjs`, `aanvullen.mjs` |
 | A10 | Tab | The tool *Tab invoegen* (empty, from the grips, pasted) and bars in staves that divide evenly; hands off to P32's editor. Needs P31 and P32. | `aanvullen-tab.mjs` (new) |
 | A11 | Hand-offs | *Tekst importeren* and Bronnen → *Tekst of akkoorden zoeken* and *Akkoorden uit catalogus* open the editor with the proposal filtered to that kind; the importer's *Liedje aanvullen* title goes; *Naar Bronnen* and back. Fix the stale *Voorbereiden → Aanvullen* wording in UX.md and CATALOGUE.md (it now points at the editor). Bronnen and *Bronnen aanvullen* stay as they are. Docs and changelog. | `sources.mjs`, `import.mjs` |
+
+### 7.1 The engines of A8 and A9 (`web/src/song/fill.ts`)
+
+Pure, no requests; the source is handed in. Both return changes in the
+shape of `barlines.ts` `RowEdit` (`kind` `chords`, `lyrics` or `field`), with
+a mark per placed chord or unsure line in `bars` for the `?`, and both write
+only what `sheetGaps` reports missing, inside the scope.
+
+- `chartFromProgression(p)` (catalogue) and `chartFromPaste(text)` (a pasted
+  chart, plain or ChordPro) give a `ChordChart`. `chordsIntoText(src, chart,
+  {scope, shift})` matches parts to sections by name, then kind and number
+  (the nearest lower one), then order; lines by count, or with a chart that
+  has words by syllable count (an extra line borrows the chords of the line
+  before and is *Nakijken*); a section the chart lacks is a note. Chords go on
+  syllables (the same syllable when the chart's words agree, else spread from
+  the first stressed syllable). P29 sets the shift: sounding chords, with
+  `shapes` (the chart's shapes plus `Capo:`) for a shift up; *twijfelachtig*
+  and *past niet* make every change *Nakijken*; a sheet with `Capo:` gets the
+  shapes for that capo.
+- `textIntoChords(src, lyrics, {scope, source})` takes an LRCLIB record or
+  pasted words (`readImport`), or a pasted chart's words. Stanzas (labels,
+  blank lines, pauses) are matched to the sung plays in order by kind, line
+  count and the words a section already has. Rows and lines that agree give
+  one change per chord row; otherwise one change for the section, to check.
+  A repeat that agrees raises the level, one that differs makes it
+  *Nakijken*. Bar marks over the words go (`dropsBars`, with `withBars` for
+  the group "Maatstrepen boven zang weg"). A stanza no section takes is a new
+  section, not ticked; a section without words in the source is a note.
+- Not yet: a take's analysis, a collectie or schema as source, the tools
+  *Akkoorden hier opnieuw* and *Tekst hier ophalen*, and *Regeltijden uit
+  LRCLIB*.
 
 Order: A1 → A3 → A2 → A4 (the common case with no audio) → A5 → A6 → A7 →
 A8 → A9 → A10 → A11. A8 needs P29; A10 needs P31 and P32.
