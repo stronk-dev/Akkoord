@@ -1070,6 +1070,10 @@ web/src/app/lineup.ts           ik
 # ---- the start page, Vandaag (UX §4ad, start.go, tiles.ts) ----
 internal/server/start.go         vandaag thuis tiers offline install journeys catchup gear needs bemiddeling phonebar
 internal/server/start_test.go    NONE
+# widgets, weighted tiles and the day ribbon (UX §4af, §4ag)
+internal/server/startwidgets.go  vandaag thuis tiers leren phonebar reach
+web/src/app/tiling.ts            vandaag thuis leren reach
+web/src/app/tiling.test.ts       NONE
 web/src/app/today.ts             vandaag thuis offline wbw crew invaller practice trust admin
 web/src/app/tiles.ts             vandaag thuis
 web/src/app/tiles.test.ts        NONE

@@ -62,6 +62,8 @@ export const JOURNEYS = c => {
     // ---------------- lid (Jules) ----------------
     J('lid-next', 'lid', 'daily', 'phone', 'When and where is my next rehearsal or gig?', { home: 'Vandaag → Straks',
       steps: [nav('vandaag')], goal: { t: 'repetitie|optreden', in: '#vToday,.view.active', sel: 'a' } }),
+    J('lid-first', 'lid', 'daily', 'phone', 'What needs me first today? (U58)', { home: 'Vandaag → the largest tile (master)',
+      steps: [nav('vandaag')], goal: '#jdTiles>[data-master]' }),
     J('lid-answer', 'lid', 'weekly', 'phone', 'Answer availability for a proposed rehearsal', { home: 'Planner (the day part); Vandaag → Te doen lists it', act: true,
       steps: [nav('planner')], goal: `${day(prop)} [data-part=avond]`,
       trigger: { kind: 'push', path: `/planner/${m}?event=${c.prop}` } }),
@@ -86,7 +88,7 @@ export const JOURNEYS = c => {
     J('lid-session', 'lid', 'weekly', 'desk', 'Listen back to the last rehearsal', { home: 'Sessies / Opnames → the session',
       steps: [...sessions, T('Bekijken', { sel: '[data-sa=view]' })], goal: see('Repetitie aan de gracht|Zomerregen', { in: '.view.active' }),
       trigger: { kind: 'bell (a reply on the recording)', path: '/liedjes', steps: [tap('#noticeBtn'), T('reageerde', { in: '#insp' })] } }),
-    J('lid-chat-news', 'lid', 'daily', 'phone', 'Read the new messages in the band chat (U50)', { home: 'Vandaag → Te doen (n nieuwe berichten in Algemeen)',
+    J('lid-chat-news', 'lid', 'daily', 'phone', 'Read the new messages in the band chat (U50)', { home: 'Vandaag → Kanaal (sender, first line, n nieuwe berichten in Algemeen)',
       prep: c.unread, steps: [nav('vandaag'), T('nieuwe? berichte?n? in Algemeen', { in: '.view.active' })], goal: 'textarea' }),
     J('lid-chat', 'lid', 'daily', 'phone', 'Read and answer the band chat', { home: 'Overleg → Algemeen',
       steps: [nav('overleg')], alts: [[nav('overleg'), T('^Algemeen', { in: '.view.active', sel: 'a', vp: 390 })]], goal: 'textarea' }),
@@ -329,8 +331,8 @@ export const JOURNEYS = c => {
       steps: [nav('overleg')], alts: [[T('Gesprekken', { in: '.view.active', sel: 'a' })]], goal: see('gesprek|Inbox|Alle', { in: '.view.active' }) }),
 
     // ---------------- a member of two bands (Anna) ----------------
-    J('two-week', 'tweebands', 'weekly', 'phone', "What's on this week in both bands?", { home: 'Vandaag (across bands)', now: 'Ik → Agenda',
-      steps: [tap('#bandBtn'), menu('Agenda van al je bands')], alts: [[nav('vandaag')]], goal: see('Koperkapel|De Demoband', { in: '.view.active', sel: 'a' }) }),
+    J('two-week', 'tweebands', 'weekly', 'phone', "What's on this week in both bands?", { home: 'Vandaag → dagstrook (both bands, U58)',
+      steps: [nav('vandaag')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')]], goal: { t: 'Koperkapel|De Demoband', in: '#jdRibbonNext,#jdRibbon', sel: 'p,a,small' } }),
     J('two-switch', 'tweebands', 'daily', 'phone', 'Switch to my other band', { home: 'band chip', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'Koperkapel', in: '.pop', sel: '[role=menuitem],button' } }),
     J('two-answer', 'tweebands', 'weekly', 'phone', 'Answer availability in both bands', { home: 'Vandaag → Te doen (per band)', now: 'Planner per band (switch first)', act: true,

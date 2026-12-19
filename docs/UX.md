@@ -4201,15 +4201,23 @@ ribbon**, so "when" is always answered.
 **Parts.**
 - **Kop as a headline.** One sentence; larger when something is *Nu*.
 - **Day ribbon.** 14 days at 1440, 7 at 390, today marked. Each event is
-  a shape plus a word in the band's colour (filled square: gig; outline:
-  rehearsal; dashed: availability ask; triangle: deadline). At 390 a one-line
+  a shape in the band's colour (filled square: gig; outline: rehearsal;
+  dashed: availability ask; triangle: deadline) and its time on one line;
+  the kind's word shows below only where it fits whole (never cut,
+  hyphenated or broken), and the full event is in the accessible name and
+  the tooltip (decided 19 Dec 2026). At 390 a one-line
   summary follows ("vandaag … · morgen …"). It replaces the *Deze week*
   widget. Tier gates as *Straks*.
 - **Master tile.** The first widget in order. 5 to 8 of 12 columns at
   1440, by weight; full width and 2 to 4 rows at 390, by urgency.
 - **Stack.** Up to three next widgets beside the master at 1440, heights
   by weight. Spare rows under a short master go to the next widget (one
-  dwindle step, as in bspwm).
+  dwindle, as in bspwm): the next widgets that fit in them, then *Snel*;
+  with neither, the master keeps them. The master's height comes from its
+  content (a list's rows, or an estimate for *Straks* and *Optredens*). Of
+  the stack sizes that fit, the one leaving the fewest empty rows wins.
+  *Straks* lists what comes after as rows (a date block, the kind with its
+  time, the band and the place).
 - **Flow.** The rest in rows of 12 columns, in order. Leftover columns go
   to the row's heaviest tiles. A quiet widget alone in a row becomes a
   one-row strip. At 390 quiet tiles are half-width squares, always in
@@ -4220,7 +4228,8 @@ ribbon**, so "when" is always answered.
 **Allocation.** Weight `w = U × (1.4 − 0.1·b)` with `U` = 8 (Nu), 4
 (Binnenkort), 2 (Wacht op je), 1 (Rustig) and `b` the base priority. Each
 widget declares a minimum footprint from its content (a checklist needs
-4 columns × 3 rows; faces, a quote or two buttons need 4 × 2; else 3 × 1).
+4 columns × 3 rows; a list asks for 2 to 5 rows by its rows and band
+headings; faces, a quote or two buttons need 4 × 2; else 3 × 1).
 The hero block is 4 rows when the master is *Nu*, else 3, grown to fit the
 stack's minimums. Master columns = `clamp(round(12 × w_master / Σw_hero), 5, 8)`.
 Stack heights and leftover columns are split by weight with largest
@@ -4234,13 +4243,22 @@ headline and show all their parts; small tiles show a kicker, a headline
 and one line; a strip shows them inline with its first button. Colour is
 spent once: only the master gets a solid accent fill, and only when it is
 *Nu*. Other *Nu* tiles are tinted with an accent edge; *Binnenkort* tiles
-are dark (wood) with light text; *Wacht op je* tiles use the card colour;
+are light (the page colour) with an accent left edge, so an ordinary week
+has no heavy tiles (decided 19 Dec 2026); *Wacht op je* tiles use the card colour;
 *Rustig* tiles are white with a hairline and the ⋯ menu. Every tile names
 its urgency in words (kicker and accessible name), never by colour alone.
 
-**Motion.** None needed to understand the page. Tiles never flip or
-rotate their content. A widget that becomes urgent moves once, with a
-short fade that respects reduced motion.
+**Motion.** None needed to understand the page. Decided 19 Dec 2026
+(built in U58): the colour stays calm (above: one solid tile), the motion
+is lively. A tile with a useful second face (what comes next, a second
+message) flips its head to it now and then (its rows and buttons stay in
+place and in reach): one tile at a time, every few seconds,
+each at most twice per visit; never while the pointer or focus is in that
+tile or someone is typing, and paused while the tab is hidden. The second
+face repeats what the tile or its page already says, so nothing lives only
+there. A widget that changes band moves once, with a small spring. With
+*reduced motion* nothing flips or springs; the new layout appears at once.
+Both are one switch in `today.ts` (`LOOK`), so either can change later.
 
 **Considered and not chosen.** Metro live tiles (kept the typography and
 fixed sizes, not the flipping), treemaps (area by weight, but no stable

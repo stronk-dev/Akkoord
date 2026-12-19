@@ -52,19 +52,19 @@ try {
     await B.size(w, h);
     await B.go('/');
     check(await ready(B), `lid ${w}: / opens Vandaag`);
-    const row = await B.until(`const r=[...document.querySelectorAll('#jdTodo .trow[data-kind=chat]')][0];if(!r)return false;const b=r.getBoundingClientRect();return {text:r.textContent,href:r.getAttribute('href'),fits:b.width>0&&b.right<=innerWidth+1}`);
+    const row = await B.until(`const r=[...document.querySelectorAll('#jdChat .trow[data-kind=chat]')][0];if(!r)return false;const b=r.getBoundingClientRect();return {text:r.textContent,href:r.getAttribute('href'),fits:b.width>0&&b.right<=innerWidth+1}`);
     check(row && row.text.includes('3 nieuwe berichten in Algemeen') && row.href.endsWith(`/overleg/${alg}`) && row.fits, `lid ${w}: Te doen has “3 nieuwe berichten in Algemeen”`, row);
     await shot(B, `vandaag-chat-${w}`);
   }
   // 390: one tap from the start page.
-  await B.click('#jdTodo .trow[data-kind=chat]');
+  await B.click('#jdChat .trow[data-kind=chat]');
   check(await B.until(`return location.pathname.endsWith('/overleg/${alg}')&&!!document.querySelector('#tConv .cvnew')`), 'lid 390: the row opens Algemeen with the Nieuw marker', await B.ev(path));
   check(await B.until(`const n=document.querySelector('#tConv .cvnew');if(!n)return false;const r=n.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight`), 'lid 390: the first unread message is in view');
   await shot(B, 'chat-open-390');
   await sleep(800); // marked read
   await B.go('/');
   await ready(B);
-  check(await B.until(`return !document.querySelector('#jdTodo .trow[data-kind=chat]')`), 'lid: reading Algemeen clears the row');
+  check(await B.until(`return !document.querySelector('#jdChat .trow[data-kind=chat]')`), 'lid: reading Algemeen clears the row');
 
   // ---- the bottom bar per tier ----
   await B.size(390, 844); await sleep(300);
