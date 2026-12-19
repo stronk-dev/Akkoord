@@ -172,8 +172,8 @@ test('a staff shrunk to fit a phone keeps the stroke weight of the page text', (
   }
   // The chord line over the staff and the lyrics carry no stroke factor.
   assert.equal((html.match(/--ak-sw/g) ?? []).length, 6);
-  // Strings, bars and signs read the factor.
-  for (const cls of ['ak-sl', 'ak-sb', 'ak-sbh', 'ak-sv', 'ak-sm']) assert.match(STAFF_CSS, new RegExp(`\\.${cls}[^}]*max\\(var\\(--ak-px,0px\\),calc\\(var\\(--ak-sw,1\\)`), cls);
+  // Strings, bars and the palm-mute line read the factor; SVG signs keep the size of the frets.
+  for (const cls of ['ak-sl', 'ak-sb', 'ak-sbh', 'ak-sm']) assert.match(STAFF_CSS, new RegExp(`\\.${cls}[^}]*max\\(var\\(--ak-px,0px\\),calc\\(var\\(--ak-sw,1\\)`), cls);
   // A page drawn smaller on screen keeps its staff lines a whole screen pixel.
   assert.equal(strokeFloor(0.5), '2px');
   assert.equal(strokeFloor(0.746), '2px');

@@ -540,9 +540,9 @@ onmessage = e => { const { c, b } = e.data; postMessage({ nonce: search(c, b, 0,
 .ak-sk>span{position:relative;top:-.05em;font-size:.6em;font-style:italic;color:#6b645c}
 .ak-sg2{color:#6b645c}
 .ak-sp::after{content:"";position:absolute;left:50%;top:50%;width:.22em;height:.22em;margin:-.11em;border-radius:50%;background:#141210}
-.ak-sv{overflow:visible;fill:none;stroke:#141210;stroke-width:max(var(--ak-px,0px),calc(var(--ak-sw,1) * .075em));stroke-linecap:round;stroke-linejoin:round}
+.ak-sv{overflow:visible;fill:none;stroke:#141210;stroke-width:.075em;stroke-linecap:round;stroke-linejoin:round}
 .ak-sv path{vector-effect:non-scaling-stroke}
-.ak-sx{top:0;height:100%}.ak-sx path{stroke-width:max(var(--ak-px,0px),calc(var(--ak-sw,1) * .1em))}
+.ak-sx{top:0;height:100%}.ak-sx path{stroke-width:.1em}
 .ak-st2{font-style:italic;color:#6b645c;text-align:left!important;white-space:pre}.ak-st2>span{font-size:.8em}
 .ak-sa{font-style:italic;color:#6b645c;text-align:left!important;white-space:pre}.ak-sa>span{font-size:.7em}
 .ak-sm{top:55%!important;height:0!important;border-top:max(var(--ak-px,0px),calc(var(--ak-sw,1) * .07em)) dashed #8f877d}
