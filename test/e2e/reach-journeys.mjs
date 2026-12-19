@@ -306,6 +306,11 @@ export const JOURNEYS = c => {
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sRecBtn', { vp: 1440 }), objMore, sheetItem('^Bronnen', { vp: 390 })], goal: see('Bron|YouTube|Spotify|opnames', { in: '#insp,.pop' }) }),
     J('lid-follow', 'lid', 'rare', 'desk', 'Follow another band', { home: 'Scene → Bands → Volgen', act: true,
       steps: [nav('scene'), T('^Bands$', { sel: '[data-tab=bands]' })], goal: see('Volgen|bands', { in: '.view.active' }) }),
+    // P52: a guitarist suggests a versiering (hammer-on/pull-off) on a chord of the open song:
+    // tap the chord on the sheet, open Versieringen, tick one. It is saved with the song text.
+    J('lid-versiering', 'lid', 'monthly', 'phone', 'Suggest a versiering (an extra hammer-on note) for a chord in the song (P52)', { home: 'Song → tap the chord → Versieringen → tick', act: true,
+      prep: c.sheetShown, steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pages .ak-c[data-c="Am7"]'), tap('#inspB details.orn summary')], goal: '#inspB details.orn [data-o]',
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pages .ak-c[data-c="Am7"]'), tap('#inspB details.orn summary')] } }),
     J('lid-musician', 'lid', 'monthly', 'desk', 'What does that musician play, and how well?', { home: 'Scene → Muzikanten → their page (U65)',
       steps: [nav('scene'), T('^Muzikanten$', { sel: '[data-tab=muzikanten]' }), tap('#mkList a.mkname')], goal: '#mpPage' }),
     J('lid-own-recording', 'lid', 'rare', 'phone', 'Put a solo recording of mine on my Muzikantkaart (U71)', { home: 'Ik → Muzikantkaart → Eigen opnames → Opname toevoegen', act: true,

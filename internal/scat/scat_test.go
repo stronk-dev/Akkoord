@@ -341,3 +341,19 @@ func TestLayoutStaysInTheBand(t *testing.T) {
 		}
 	}
 }
+
+// Versieringen suggested in the grip table ("Am  x02210  + B3", "C  + B1") are band text: the
+// scat keeps the grip, drops the "+" part, and never takes such a line for the title.
+func TestDropsVersieringen(t *testing.T) {
+	body := "[Refrein]\nAm      F\nlantaarn in de nacht\n"
+	out := Render("Am  x02210  + B3 G0\nC  + B1\n"+body, 5)
+	if !strings.Contains(out, "Am  x02210") || strings.Contains(out, "+") || strings.Contains(out, "B3") || strings.Contains(out, "B1") {
+		t.Fatalf("versieringen leaked or grip lost:\n%s", out)
+	}
+	if out != Render("Am  x02210\n"+body, 5) {
+		t.Fatal("versieringen changed the public song")
+	}
+	if got := LyricLines("C  + B1\n" + body); len(got) != 1 || got[0] != "lantaarn in de nacht" {
+		t.Fatalf("lyric lines: %q", got)
+	}
+}

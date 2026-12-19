@@ -154,6 +154,8 @@ async function runStep(p, s, vp) {
   if (!d) {
     rec.error = 'not found: ' + JSON.stringify(s.spec);
     rec.seen = await inPage(p, `return [...document.querySelectorAll(CLICKABLE)].filter(e=>shown(e)&&inView(e)&&!e.closest('header.top,nav.rail')).slice(0,60).map(e=>txt(e).slice(0,40)).filter(Boolean)`).catch(() => []);
+    // A selector that matches only hidden elements says so.
+    if (typeof s.spec === 'string') rec.seen.unshift(await inPage(p, `const a=[...document.querySelectorAll(${JSON.stringify(s.spec)})];return a.length+' hidden match(es)'+(a[0]?' in '+(a[0].closest('[hidden]')?.id||a[0].closest('[hidden]')?.className||a[0].closest('[inert]')?.id||'?'):'')`).catch(() => '?'));
     rec.url = await p.ev('return location.pathname+location.search').catch(() => '');
     return rec;
   }
@@ -204,7 +206,7 @@ async function arrive(p, j, vp, from, tag, all) {
     for (const s of steps) {
       const r = await runStep(p, s, vp);
       out.steps.push(r);
-      if (!r.ok) { out.error = `step ${out.steps.length}: ${r.error}`; break }
+      if (!r.ok) { out.error = `step ${out.steps.length}: ${r.error}`; if (r.seen) out.seen = r.seen; break }
       out.taps += r.taps;
     }
     if (!out.error) {
@@ -339,7 +341,9 @@ async function fixture() {
   await sleep(500);
   // A published take of Zomerregen (the take page's own journeys, U90).
   const take = ((await call(S, 'GET', '/api/recordings')).j ?? []).find(r => r.take && r.song === demo.ids.zomerregen)?.id ?? 0;
-  return { demo, slug, lesbrief, code, ws, prop: prop.id, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take };
+  // The song page with the sheet shown (an earlier journey may have left a phone on the editor).
+  const sheetShown = async () => { await people.Jules.ev(`const v=JSON.parse(localStorage.getItem('akkoord.songs.view')||'{}');v.edit=false;v.prev=true;localStorage.setItem('akkoord.songs.view',JSON.stringify(v))`) };
+  return { demo, slug, lesbrief, code, ws, prop: prop.id, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, sheetShown };
 }
 
 // ---------------------------------------------------------------------------

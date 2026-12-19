@@ -15,6 +15,8 @@ import (
 // or en dashes), frets, techniques, bars and repeat marks.
 const tabBody = `[-\x{2014}\x{2013}\dhpbrstxX/\\~|().=*^<>: ]`
 
+const ornNotes = `\+\s*[EADGBe]\d{1,2}(?:[\s,]+[EADGBe]\d{1,2})*`
+
 var (
 	reRoot = regexp.MustCompile(`^([A-G][#b♯♭]?)(.*?)(?:/([A-G][#b♯♭]?))?$`)
 	// JS has o(?=\d) for "o7" (dim); RE2 has no lookahead, o\d{1,2} accepts the same strings.
@@ -26,7 +28,10 @@ var (
 	// A header may carry a short comment after it ("[Refrein] fuzz aan"): band text, never in the scat.
 	reHeaderLine = regexp.MustCompile(`^\s*\[([^\]]{1,60})\](?:\s+([^\[\]]*?))?\s*$`)
 	reKV         = regexp.MustCompile(`^\s*([A-Za-z][A-Za-z ]{0,19}?)\s*:\s*(.*?)\s*$`)
-	reGrip       = regexp.MustCompile(`^\s*(\S+)\s*[=:]?\s+([x\dX]{6}|(?:(?:x|X|\d{1,2})[\s-]){5}(?:x|X|\d{1,2}))\s*$`)
+	// A grip table line, optionally with suggested versieringen after a "+" ("Am  x02210  + B3"),
+	// or the versieringen alone ("Am  + B3 G0"), as parse.ts (DESIGN §4). The scat keeps the grip, never the "+" part.
+	reGrip       = regexp.MustCompile(`^\s*(\S+)\s*[=:]?\s+([x\dX]{6}|(?:(?:x|X|\d{1,2})[\s-]){5}(?:x|X|\d{1,2}))(?:\s+` + ornNotes + `)?\s*$`)
+	reOrn        = regexp.MustCompile(`^\s*(\S+)\s*[=:]?\s+` + ornNotes + `\s*$`)
 	reBareHeader = regexp.MustCompile(`(?i)^\s*((?:intro|verse|couplet|pre-?chorus|chorus|refrein|bridge|brug|outro|solo|instrumental|interlude|break|coda|end(?:ing)?)(?:\s+\d+)?)\s*:?\s*$`)
 	// Tab staves, as parse.ts tabRows: a named line ("e|--3--") always; the
 	// looser forms (spaced "e  --3--", nameless "|---3---|") only in a run of
