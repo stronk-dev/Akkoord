@@ -101,7 +101,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 **Measured by.** `nob-request`, `vis-bandrequest`, `leider-invite`,
 `leider-requests`, `leider-links`, `leider-tier`, `leider-remove`,
 `lid-members`, `lid-roles`, `leider-leerlijst`, `inv-until`,
-`leider-until`, `lid-next`, `lid-answer`, `lid-which`, `inv-answer`,
+`leider-until`, `lid-next`, `lid-answer`, `lid-day-who`, `lid-which`, `inv-answer`,
 `inv-which`, `inv-plan`, `inv-own-edit`, `leider-who-open`,
 `leider-remind`, `leider-confirm`, `lid-plan`, `lid-gear`, `lid-bring`,
 `lid-gigpack`, `inv-gig`, `leider-ready-day`, `leider-crew`, `aan-crew`, `lid-crewtasks`,
