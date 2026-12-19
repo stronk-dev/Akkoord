@@ -4,6 +4,10 @@ import { parseSong, type Section } from './parse.ts';
 import { stageFit, stageHeader, paperFit } from './stage.ts';
 import { pairHtml, renderPages } from './render.ts';
 import { lineKeys, a4, fit, PRINT } from './layout.ts';
+import { STAFF_CSS, STAFF_READABLE, strokeFloor } from './staff.ts';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const wide = { width: 1440, height: 900, margin: 18, gutter: 32, headRows: 3.2, headExtra: 108, stripWidth: 450 };
 const phone = { ...wide, width: 390, height: 844, stripWidth: 0 };
@@ -20,8 +24,10 @@ test('wide tab scales as one staff without dictating the width of every verse', 
   const f = stageFit(sections, wide, opts, false);
   assert.ok(f.columns > 1 && f.pages <= 2 && f.font >= 17);
   assert.equal(f.blocks.filter(b => b.name === 'Solo').length, 1);
-  const scales = tab.lines.map(l => f.flow.get(l)![0].scale);
-  assert.ok(scales[0] < 1 && new Set(scales).size === 1);
+  // One staff: every string wraps or shrinks alike, never below a readable size (staff.ts STAFF_READABLE).
+  const parts = tab.lines.map(l => JSON.stringify(f.flow.get(l)));
+  assert.equal(new Set(parts).size, 1);
+  assert.ok(f.flow.get(tab.lines[0])!.every(p => p.scale >= STAFF_READABLE));
   for (const p of f.placed) {
     const row = f.font * opts.lineHeight;
     const bottom = wide.margin + (p.page ? 0 : stageHeader(wide, row)) + (p.y + f.blocks[p.block].rows) * row;
@@ -148,4 +154,60 @@ test('a run of adjacent tab staves breaks only between complete tunings', () => 
     assert.equal(f.blocks.flatMap(b => b.section.lines).length, 96);
     for (const b of f.blocks) assert.equal(b.section.lines.length % 6, 0);
   }
+});
+
+const fixture = () => readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../testdata/staff/fade.txt'), 'utf8');
+
+test('a staff shrunk to fit a phone keeps the stroke weight of the page text', () => {
+  // Every column carries a note on some string: no rest to wrap at, so the stage shrinks it.
+  const dense = [...'eBGDAE'].map((n, i) => n + '|' + Array.from({ length: 72 }, (_, c) => (c % 6 === i ? '3' : '-')).join('') + '|').join('\n');
+  const song = parseSong('[Riff]\n' + dense + '\n');
+  const f = stageFit(song.sections, phone, scroll, true);
+  const tab = song.sections[0].lines.find(l => l.kind === 'tab')!;
+  const [slice] = f.flow.get(tab)!;
+  assert.ok(slice.scale < 0.6, `the staff is shrunk (${slice.scale})`);
+  const html = renderPages(song, f, phone, scroll, 'px', { flow: f.flow });
+  const rows = html.match(/<div class="ak-tb ak-st"[^>]*>/g) ?? [];
+  assert.equal(rows.length, 6);
+  for (const r of rows) {
+    const size = /font-size:([\d.]+)%/.exec(r), sw = /--ak-sw:([\d.]+)/.exec(r);
+    assert.ok(size && sw, r);
+    assert.ok(Math.abs(+size[1] / 100 * +sw[1] - 1) < 0.01, 'strokes scale back to the page font: ' + r);
+  }
+  assert.equal((html.match(/--ak-sw/g) ?? []).length, 6);
+  // Strings, bars and the palm-mute line read the factor; SVG signs keep the size of the frets.
+  for (const cls of ['ak-sl', 'ak-sb', 'ak-sbh', 'ak-sm']) assert.match(STAFF_CSS, new RegExp(`\\.${cls}[^}]*max\\(var\\(--ak-px,0px\\),calc\\(var\\(--ak-sw,1\\)`), cls);
+  // A page drawn smaller on screen keeps its staff lines a whole screen pixel.
+  assert.equal(strokeFloor(0.5), '2px');
+  assert.equal(strokeFloor(0.746), '2px');
+  assert.equal(strokeFloor(0.357), '3px');
+  assert.equal(strokeFloor(1.25), '1px');
+});
+
+test('golden: a staff with bars only at its ends wraps at rests on a phone and stays full size', () => {
+  const song = parseSong(fixture());
+  const tabs = song.sections[0].lines.filter(l => l.kind === 'tab') as { kind: 'tab'; text: string }[];
+  let out = '';
+  for (const [name, frame, o, sc] of [['phone', phone, scroll, true], ['wide', wide, opts, false]] as const) {
+    const f = stageFit(song.sections, frame, o, sc);
+    const parts = f.flow.get(tabs[0])!;
+    out += `== ${name} font ${f.font}\n`;
+    for (const p of parts) {
+      out += `-- ${p.start}-${p.end} scale ${+p.scale.toFixed(3)}\n`;
+      for (const t of tabs) out += (p.start ? t.text.slice(0, 1) : '') + t.text.slice(p.start, p.end) + '\n';
+    }
+    // Frets at the page's size or a readable share of it; all strings in every piece; the count with the last piece.
+    assert.ok(parts.every(p => p.scale >= STAFF_READABLE), name);
+    const html = renderPages(song, f, frame, o, 'px', { flow: f.flow });
+    assert.equal((html.match(/class="ak-tb ak-st"/g) ?? []).length, 6 * parts.length, name);
+    assert.equal((html.match(/class="ak-st2"/g) ?? []).length, 1, name);
+    if (parts.length > 1) {
+      assert.equal((html.match(/class="ak-sn"/g) ?? []).length, 6 * parts.length, 'names repeat on every piece');
+      // A piece cut at a rest opens with a system line; a chord name over the staff is never cut in two.
+      assert.ok(parts.slice(1).every(p => tabs.every(t => /[-]/.test(t.text[p.start]))));
+    }
+  }
+  const gf = join(dirname(fileURLToPath(import.meta.url)), '../../../testdata/staff/fade.phone.golden.txt');
+  if (process.env.UPDATE || !existsSync(gf)) writeFileSync(gf, out);
+  assert.equal(out, readFileSync(gf, 'utf8'), 'fade.phone.golden.txt differs (UPDATE=1 to accept)');
 });
