@@ -41,3 +41,11 @@ test('move up and down, unchanged at the ends', () => {
 test('a change put on the list from the trainer', () => {
   assert.equal(changeNote('G>Bm'), 'wissel G → Bm');
 });
+
+test('readiness: only the member\'s own ticks count', async () => {
+  const { readiness } = await import('./practice.ts');
+  const w = (id: number, song: number, done?: number) => ({ id, song, section: '', note: '', pos: id, created: 0, done }) as WorkItem;
+  const r = readiness([1, 2, 3, 4, 5, 2], [w(1, 2, 9), w(2, 3), w(3, 3, 9), w(4, 4, 9)], [{ song: 1, done: false }, { song: 4, done: false }]);
+  assert.deepEqual(r, [{ song: 1, state: 'leren' }, { song: 2, state: 'klaar' }, { song: 3, state: 'werk' }, { song: 4, state: 'leren' }, { song: 5, state: 'open' }]);
+  assert.equal(readiness([1], [], [{ song: 1, done: true }])[0].state, 'klaar');
+});

@@ -13,6 +13,7 @@ import { openLesbrief } from './lesbrief.ts';
 import { onLive } from './live.ts';
 import { offBadge } from './offline.ts';
 import { icon } from './icons.ts';
+import { avatarStack, type AvMember } from './avatar.ts';
 import { loadBandSongs, playSet, printSet, type SetEntry } from './songs.ts';
 import { playSetLink } from './follow.ts';
 import { linkSources } from './sources.ts';
@@ -38,16 +39,21 @@ let songs: SongInfo[] = [];
 const docs = new Map<number, SongDoc>();
 // Versions of songs that have them (DESIGN §4b): an item may be pinned to one.
 const vers = new Map<number, VerName[]>();
-/** Lids only: whose Leerlijst each song is on (GET /api/leerlijsten/liedjes). */
+/** Lids only: whose Leerlijst each song is on (GET /api/leerlijsten/liedjes),
+ *  drawn as faces: the names come back, the band list gives the pictures. */
 let learnOwners: Record<string, string[]> = {};
+let roster = new Map<string, AvMember>();
 async function loadLearnOwners() {
   if (tier() !== 'lid') { learnOwners = {}; return }
-  const r = await api<Record<string, string[]>>('GET', '/api/leerlijsten/liedjes', undefined, true);
+  const [r, ms] = await Promise.all([api<Record<string, string[]>>('GET', '/api/leerlijsten/liedjes', undefined, true), api<AvMember[]>('GET', '/api/members', undefined, true)]);
   learnOwners = r.ok ? r.j : {};
+  if (ms.ok) roster = new Map(ms.j.map(m => [m.name, m]));
 }
-const learnLine = (song?: number) => {
+const learnFaces = (song?: number) => {
   const who = song ? learnOwners[song] ?? [] : [];
-  return who.length ? ` · <span class="lrnof" data-tip="Staat op de leerlijst van ${esc(who.join(', '))}">${icon('list')} op leerlijst van ${esc(who.join(', '))}</span>` : '';
+  if (!who.length) return '';
+  const text = 'op leerlijst van ' + who.join(', ');
+  return `<span class="lrnof" data-tip="${esc(text[0].toUpperCase() + text.slice(1))}">${avatarStack(who.map((n, i) => roster.get(n) ?? { id: -1 - i, name: n }), 20, 3)}<span class="vh">${esc(text)}</span></span>`;
 };
 let saveT = 0, saving: Promise<void> | null = null, serial = 0, opening = 0, dirty = false, conflict: SetDoc | null = null;
 let optionsOpen = false;
@@ -202,27 +208,41 @@ function drawList() {
 }
 
 // ---------- one setlist ----------
+/** "Am", or "Am → Bm" when this gig moves it. */
 function keyFor(it: Item) {
   const s = songOf(it.song);
   if (!s?.key) return '';
   return it.transpose ? `${esc(s.key)} → <b>${esc(transposeKey(s.key, it.transpose))}</b>` : esc(s.key);
 }
+const clock = (sec: number) => Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+/** Rows whose controls are open, by position. A reorder or another setlist closes them. */
+const openRows = new Set<number>();
+/** One row of the running order: read first (number, title, key, tempo,
+ *  duration, whose Leerlijst it is on), its controls one tap away. */
 function rowHtml(it: Item, i: number, n: number) {
-  const handle = `<span class="hd" aria-hidden="true">${icon('dots')}</span>`;
-  const move = `<span class="mv"><button data-a="mvup" aria-label="Omhoog" data-tip="Eén plek omhoog">${icon('up')}</button><button data-a="mvdn" aria-label="Omlaag" data-tip="Eén plek omlaag">${icon('down')}</button></span>`;
-  const rm = `<button data-a="rm" class="rm" aria-label="Weghalen" data-tip="Van de setlijst halen (het liedje blijft bestaan)">${icon('x')}</button>`;
-  const note = `<input data-a="note" value="${esc(it.note ?? '')}" placeholder="${it.break ? 'Pauze, bv. 15 min' : 'Notitie, bv. drumtrack'}" aria-label="Notitie">`;
-  if (it.break) return `<li class="brk" draggable="true" data-i="${i}">${handle}<span class="n"></span><span class="t">Pauze</span>${note}${move}${rm}</li>`;
+  const name = it.break ? 'Pauze' : titleOf(it), open = openRows.has(i);
+  const handle = `<button type="button" class="hd" data-a="grab" aria-label="Verplaatsen: ${esc(name)}" aria-describedby="lMoveHelp" data-tip="Slepen, of pijltjes omhoog en omlaag">${icon('move')}</button>`;
+  const toggle = `<button type="button" class="lx" data-a="expand" aria-expanded="${open}" aria-controls="lEd${i}" aria-label="Aanpassen: ${esc(name)}" data-tip="Toonsoort, capo, versie, notitie, verplaatsen">${icon('down')}</button>`;
+  const move = `<span class="mv"><button data-a="mvup" aria-label="Omhoog" data-tip="Eén plek omhoog"${i === 0 ? ' disabled' : ''}>${icon('up')}</button><button data-a="mvdn" aria-label="Omlaag" data-tip="Eén plek omlaag"${i === (cur?.items.length ?? 1) - 1 ? ' disabled' : ''}>${icon('down')}</button></span>`;
+  const rm = `<button data-a="rm" class="rm" data-tip="Van de setlijst halen (het liedje blijft bestaan)">${icon('x')} Weghalen</button>`;
+  const note = `<label class="lnote"><span class="vh">Notitie</span><input data-a="note" value="${esc(it.note ?? '')}" placeholder="${it.break ? 'Pauze, bv. 15 min' : 'Notitie, bv. drumtrack'}"></label>`;
+  const noteLine = it.note ? `<span class="lnoteline">${esc(it.note)}</span>` : '';
+  if (it.break) return `<li class="brk${open ? ' open' : ''}" draggable="true" data-i="${i}">${handle}<span class="n"></span><span class="t">${it.note ? (/^pauze/i.test(it.note.trim()) ? esc(it.note) : 'Pauze · ' + esc(it.note)) : 'Pauze'}</span>${toggle}
+    <div class="led" id="lEd${i}"${open ? '' : ' hidden'}>${note}${move}${rm}</div></li>`;
   const s = songOf(it.song);
   const tr = it.transpose ?? 0;
   const vs = vers.get(it.song!) ?? [];
+  const sec = duration(it.song);
   const ver = vs.length > 1 || it.version ? `<label class="cp ver" data-tip="Welke versie van het liedje op dit optreden. Bandversie: volgt wat de band als bandversie kiest.">versie <select data-a="ver"><option value="">bandversie${(n => n ? ` (${esc(n)})` : '')(vs.find(v => v.band)?.name)}</option>${vs.filter(v => !v.band && (!v.old || v.id === it.version)).map(v => `<option value="${v.id}"${it.version === v.id ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>` : '';
-  return `<li draggable="true" data-i="${i}">${handle}<span class="n">${n}</span>
-    <a class="t" href="/liedjes/${it.song}" data-tip="Open het liedje">${s ? `<i class="dot st-${s.status}" title="${STATUS[s.status] ?? ''}"></i>` : ''}<b>${esc(s?.title || 'Verwijderd liedje')}</b><span class="small">${esc(s?.artist ?? '')}${it.version ? ` · <span class="vertag">${icon('branch')}${esc(vs.find(v => v.id === it.version)?.name ?? 'versie')}</span>` : ''}${learnLine(it.song)}</span></a>
-    <span class="key slotKey"><span data-tip="Toonsoort bij dit optreden">${keyFor(it)}</span>${tempoButton(it)}</span>
-    <span class="tr" data-tip="Voor dit optreden transponeren, voor de hele band; het liedje zelf blijft zoals het is. Op het podium komt jouw eigen weergave van het liedje erbovenop."><button data-a="dn" aria-label="Halve toon omlaag voor dit optreden">−½</button><b data-tip="${tr ? `${Math.abs(tr)} halve ${Math.abs(tr) === 1 ? 'toon' : 'tonen'} ${tr > 0 ? 'hoger' : 'lager'}` : 'Originele toonsoort'}">${tr ? fmtSteps(tr) : 'orig'}</b><button data-a="up" aria-label="Halve toon omhoog voor dit optreden">+½</button></span>
-    ${ver}<label class="cp" data-tip="Capo voor dit optreden (de grepen schuiven mee)">capo <select data-a="capo"><option value="">liedje</option>${[0, 1, 2, 3, 4, 5, 6, 7].map(c => `<option value="${c}"${it.capo === c ? ' selected' : ''}>${c === 0 ? 'geen' : c}</option>`).join('')}</select></label>
-    ${note}<button data-a="play" aria-label="Speel vanaf hier" data-tip="Op het podium, vanaf dit liedje">${icon('play')}</button>${move}${rm}${listenLine(it)}</li>`;
+  const status = s ? `<i class="dot st-${s.status}" aria-hidden="true"></i><span class="vh">${STATUS[s.status] ?? ''}</span>` : '';
+  return `<li class="${open ? 'open' : ''}" draggable="true" data-i="${i}">${handle}<span class="n">${n}</span>
+    <span class="tw"><span class="tl"><a class="t" href="/liedjes/${it.song}" data-tip="Open het liedje">${status}<b>${esc(s?.title || 'Verwijderd liedje')}</b></a>${learnFaces(it.song)}</span><span class="small lsub">${esc(s?.artist ?? '')}${it.version ? ` · <span class="vertag">${icon('branch')}${esc(vs.find(v => v.id === it.version)?.name ?? 'versie')}</span>` : ''}${noteLine ? (s?.artist || it.version ? ' · ' : '') + noteLine : ''}</span></span>
+    <span class="lmeta"><span class="key slotKey" data-tip="Toonsoort bij dit optreden">${keyFor(it) || '<span class="small">–</span>'}${it.capo ? ` <span class="small">capo ${it.capo}</span>` : ''}</span>${tempoButton(it)}<span class="dur" data-tip="Duur">${sec ? clock(sec) : '–:–'}</span></span>${toggle}
+    <div class="led" id="lEd${i}"${open ? '' : ' hidden'}>
+      <span class="tr" data-tip="Voor dit optreden transponeren, voor de hele band; het liedje zelf blijft zoals het is. Op het podium komt jouw eigen weergave van het liedje erbovenop."><button data-a="dn" aria-label="Halve toon omlaag voor dit optreden">−½</button><b data-tip="${tr ? `${Math.abs(tr)} halve ${Math.abs(tr) === 1 ? 'toon' : 'tonen'} ${tr > 0 ? 'hoger' : 'lager'}` : 'Originele toonsoort'}">${tr ? fmtSteps(tr) : 'orig'}</b><button data-a="up" aria-label="Halve toon omhoog voor dit optreden">+½</button></span>
+      ${ver}<label class="cp" data-tip="Capo voor dit optreden (de grepen schuiven mee)">capo <select data-a="capo"><option value="">liedje</option>${[0, 1, 2, 3, 4, 5, 6, 7].map(c => `<option value="${c}"${it.capo === c ? ' selected' : ''}>${c === 0 ? 'geen' : c}</option>`).join('')}</select></label>
+      ${note}<button data-a="play" data-tip="Op het podium, vanaf dit liedje">${icon('play')} Vanaf hier</button>${move}${rm}
+      <p class="small lcolhelp">Toonsoort, capo en tempo gelden voor dit optreden en voor de hele band; het liedje zelf blijft zoals het is.</p></div>${listenLine(it)}</li>`;
 }
 function tempoButton(it:Item) {
   const song = factsOf(it.version || it.song!)?.tempo;
@@ -281,15 +301,15 @@ function drawMain() {
       <p class="small">${count} liedje${count === 1 ? '' : 's'}${total ? ` · ongeveer ${Math.round(total / 60)} min${known < count ? ` (van ${known} met een Duur:)` : ''}` : ''} · <span id="lState">${dirty ? 'Niet opgeslagen…' : 'Opgeslagen voor de band.'}</span> ${offBadge('set', c.id)}</p>
     </div>
     <div id="lRoles"></div>
-    <div class="lfill"><span data-tip="Stelt Klaar-liedjes voor die lang niet gespeeld zijn, tot de set zo lang is (met de Duur: van elk liedje)">Vul aan tot</span>
-      <input type="number" id="lFillMin" min="5" max="300" step="5" value="${fillMin}" aria-label="Minuten"> min <button class="sm" data-a="fill">Voorstellen</button></div>
-    ${fillSugg ? `<div class="lsugg">${fillSugg.length ? fillSugg.map(f => `<button class="sm" data-add="${f.id}" data-tip="${esc(f.last ? 'Laatst gespeeld ' + fmtDate(f.last) : 'Nog nooit gespeeld')}">${icon('plus')} ${esc(f.title || 'Naamloos')} <span class="small">${Math.floor(f.duration / 60)}:${String(f.duration % 60).padStart(2, '0')}</span></button>`).join('') + `<button class="sm" data-a="fillall">Alles toevoegen</button>` : '<span class="small">Niets voor te stellen: de set is al zo lang, of er zijn geen Klaar-liedjes met een Duur: die er nog niet op staan.</span>'}<button class="sm" data-a="fillx" aria-label="Voorstellen sluiten">${icon('x')}</button></div>` : ''}
-    ${c.items.some(it => it.song) ? '<p class="small lcolhelp">Toonsoort, transponeren en capo gelden voor dit optreden en voor de hele band; het liedje zelf blijft zoals het is.</p>' : ''}
-    <ol class="litems" id="lItems">${(() => { const hs = transitions(c.items, factsOf); return c.items.map((it, i) => hintHtml(hs[i]) + rowHtml(it, i, it.song ? ++n : 0)).join('') })() || '<li class="small pad">Nog leeg. Voeg hieronder liedjes toe.</li>'}</ol>
+    <ol class="litems" id="lItems" aria-label="Volgorde">${(() => { const hs = transitions(c.items, factsOf); return c.items.map((it, i) => hintHtml(hs[i]) + rowHtml(it, i, it.song ? ++n : 0)).join('') })() || '<li class="small pad">Nog leeg. Voeg hieronder liedjes toe.</li>'}</ol>
     <div class="ladd">
       <div class="lsearch"><input id="lAdd" placeholder="Liedje toevoegen… (titel, artiest of toonsoort)" autocomplete="off" aria-label="Liedje toevoegen"><div id="lAddRes" class="lres" hidden></div></div>
       <button data-a="brk" data-tip="Een pauze tussen twee sets">${icon('plus')} Pauze</button>
-    </div>`;
+    </div>
+    <div class="lfill"><span data-tip="Stelt Klaar-liedjes voor die lang niet gespeeld zijn, tot de set zo lang is (met de Duur: van elk liedje)">Vul aan tot</span>
+      <input type="number" id="lFillMin" min="5" max="300" step="5" value="${fillMin}" aria-label="Minuten"> min <button class="sm" data-a="fill">Voorstellen</button></div>
+    ${fillSugg ? `<div class="lsugg">${fillSugg.length ? fillSugg.map(f => `<button class="sm" data-add="${f.id}" data-tip="${esc(f.last ? 'Laatst gespeeld ' + fmtDate(f.last) : 'Nog nooit gespeeld')}">${icon('plus')} ${esc(f.title || 'Naamloos')} <span class="small">${Math.floor(f.duration / 60)}:${String(f.duration % 60).padStart(2, '0')}</span></button>`).join('') + `<button class="sm" data-a="fillall">Alles toevoegen</button>` : '<span class="small">Niets voor te stellen: de set is al zo lang, of er zijn geen Klaar-liedjes met een Duur: die er nog niet op staan.</span>'}<button class="sm" data-a="fillx" aria-label="Voorstellen sluiten">${icon('x')}</button></div>` : ''}
+    <p id="lMoveHelp" hidden>Pijltje omhoog of omlaag verplaatst het nummer één plek.</p>`;
   drawPoint();
   if (app.me&&count&&!dirty) roleSummary($('lRoles'),c.id,fromEvent||undefined);
 }
@@ -379,7 +399,7 @@ export async function openSet(id: number | null, push = true) {
   if (seq !== opening || (dirty && cur && !checkpoint(cur))) return;
   clearTimeout(saveT);
   dirty = false; conflict = null; fillSugg = null;
-  if (cur?.id !== id) optionsOpen = false;
+  if (cur?.id !== id) { optionsOpen = false; openRows.clear() }
   cur = id ? sets.find(s => s.id === id) ?? null : null;
   if (id && !cur && app.me) { const r = await api<SetDoc>('GET', `/api/setlists/${id}`); if (seq !== opening) return; if (r.ok) cur = r.j }
   if (cur && app.me) {
@@ -398,6 +418,32 @@ export async function openSet(id: number | null, push = true) {
   $('vSets').classList.toggle('has-set', !!cur);
   drawList(); drawMain();
   if (cur) { await loadDocs(itemDocs(cur.items)); drawMain() }
+}
+
+function toggleRow(li: HTMLElement) {
+  const i = +li.dataset.i!, open = !openRows.has(i);
+  if (open) openRows.add(i); else openRows.delete(i);
+  li.classList.toggle('open', open);
+  li.querySelector('.led')?.toggleAttribute('hidden', !open);
+  li.querySelector('[data-a=expand]')?.setAttribute('aria-expanded', String(open));
+}
+/** Swap a row with its neighbour (buttons and arrow keys): saved for the band like any edit. */
+function moveRow(i: number, j: number): boolean {
+  const c = cur;
+  if (!c || j < 0 || j >= c.items.length || i === j) return false;
+  [c.items[i], c.items[j]] = [c.items[j], c.items[i]];
+  const a = openRows.has(i), b = openRows.has(j);
+  openRows.delete(i); openRows.delete(j); if (a) openRows.add(j); if (b) openRows.add(i);
+  queueSave(); drawMain();
+  const live = document.getElementById('lLive');
+  if (live) live.textContent = `${titleOf(c.items[j])}: plek ${j + 1} van ${c.items.length}.`;
+  return true;
+}
+/** Drag and drop (mouse, or the handle on a touch screen): one band edit with undo. */
+function dropRow(f: number, to: number) {
+  if (!cur || f === to) return;
+  openRows.clear();
+  bandEdit(`${titleOf(cur.items[f])} verplaatst.`, c => { const [x] = c.items.splice(f, 1); c.items.splice(to, 0, x) });
 }
 
 function bind() {
@@ -444,14 +490,51 @@ function bind() {
     if (e.key === 'Enter' && btns[i]) { e.preventDefault(); addSong(+btns[i].dataset.add!) }
   });
   m.addEventListener('mousedown', e => { if ((e.target as HTMLElement).closest('#lAddRes')) e.preventDefault() });
+  m.addEventListener('keydown', e => {
+    const h = (e.target as HTMLElement).closest<HTMLElement>('#lItems .hd');
+    if (!h || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const i = +h.closest<HTMLElement>('[data-i]')!.dataset.i!, j = i + (e.key === 'ArrowUp' ? -1 : 1);
+    if (moveRow(i, j)) document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] .hd`)?.focus();
+  });
+  // Touch: drag a row by its handle (HTML drag and drop is mouse-only on phones).
+  m.addEventListener('pointerdown', e => {
+    const h = (e.target as HTMLElement).closest<HTMLElement>('#lItems .hd');
+    if (!h || e.pointerType === 'mouse') return;
+    e.preventDefault();
+    const from = +h.closest<HTMLElement>('[data-i]')!.dataset.i!;
+    let to = from;
+    h.setPointerCapture(e.pointerId);
+    h.closest('li')!.classList.add('drag');
+    const over = (ev: PointerEvent) => {
+      const li = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>('#lItems li[data-i]');
+      document.querySelectorAll('#lItems .over').forEach(x => x.classList.remove('over'));
+      if (li) { to = +li.dataset.i!; li.classList.add('over') }
+    };
+    const end = (ev: PointerEvent) => {
+      h.removeEventListener('pointermove', over); h.removeEventListener('pointerup', end); h.removeEventListener('pointercancel', end);
+      document.querySelectorAll('#lItems .drag,#lItems .over').forEach(x => x.classList.remove('drag', 'over'));
+      if (ev.type === 'pointerup') dropRow(from, to);
+    };
+    h.addEventListener('pointermove', over); h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end);
+  });
   m.addEventListener('click', async e => {
     const t = e.target as HTMLElement, c = cur;
     if (!c) return;
     const add = t.closest<HTMLElement>('[data-add]');
     if (add) { addSong(+add.dataset.add!); return }
-    const b = t.closest<HTMLElement>('[data-a]'); if (!b || b.tagName === 'INPUT' || b.tagName === 'SELECT') return;
+    const b = t.closest<HTMLElement>('[data-a]');
+    if (!b) {
+      // A tap on the row itself (not its title, a field or a button) opens its controls.
+      const row = t.closest<HTMLElement>('#lItems li[data-i]');
+      if (row && !t.closest('a,input,select,label,button,.led,.listen-via')) toggleRow(row);
+      return;
+    }
+    if (b.tagName === 'INPUT' || b.tagName === 'SELECT') return;
     const li = b.closest<HTMLElement>('[data-i]'), i = li ? +li.dataset.i! : -1, it = c.items[i];
     switch (b.dataset.a) {
+      case 'expand': if (li) toggleRow(li); break;
+      case 'grab': break;
       case 'tempo': {
         const original = factsOf(it.version || it.song!)?.tempo;
         const v = await modal({title: `Tempo · ${titleOf(it)}`, icon:'metro',
@@ -487,8 +570,8 @@ function bind() {
         bandEdit(`${titleOf(it)}: ${n ? `${fmtSteps(n)} (${(k => k ? 'in ' + k : Math.abs(n) + ' halve ' + (Math.abs(n) === 1 ? 'toon' : 'tonen'))(songOf(it.song)?.key ? transposeKey(songOf(it.song)!.key, n) : '')})` : 'originele toonsoort'} voor dit optreden.`, c => { const x = c.items[i]; x.transpose = n; if (!x.transpose) delete x.transpose });
         document.querySelector<HTMLElement>(`#lItems [data-i="${i}"] [data-a="${b.dataset.a}"]`)?.focus(); break;
       }
-      case 'mvup': case 'mvdn': { const j = i + (b.dataset.a === 'mvup' ? -1 : 1); if (j < 0 || j >= c.items.length) return; [c.items[i], c.items[j]] = [c.items[j], c.items[i]]; queueSave(); drawMain(); document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] [data-a="${b.dataset.a}"]`)?.focus(); break }
-      case 'rm': bandEdit(`${titleOf(it)} van de setlijst gehaald.`, c => { c.items.splice(i, 1) }); break;
+      case 'mvup': case 'mvdn': { const j = i + (b.dataset.a === 'mvup' ? -1 : 1); if (!moveRow(i, j)) return; const f = document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] [data-a="${b.dataset.a}"]`); (f && !(f as HTMLButtonElement).disabled ? f : document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] [data-a=expand]`))?.focus(); break }
+      case 'rm': openRows.clear(); bandEdit(`${titleOf(it)} van de setlijst gehaald.`, c => { c.items.splice(i, 1) }); break;
       case 'brk': c.items.push({ break: true }); queueSave(); drawMain(); break;
       case 'play': { const es = await entries(); const before=es.findIndex(x=>x.kind==='song' && x.occurrence===`${c.id}:${c.rev}:${i}`); if(before<0){toast('Deze versie is niet beschikbaar.');break} playSet(es, before, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
       case 'playall': { const es = await entries(); if (!es.length) toast('Nog geen liedjes op deze setlijst.'); else playSet(es, 0, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
@@ -573,7 +656,7 @@ function bind() {
     e.preventDefault();
     const to = +li.dataset.i!, f = from;
     from = -1;
-    bandEdit(`${titleOf(cur.items[f])} verplaatst.`, c => { const [x] = c.items.splice(f, 1); c.items.splice(to, 0, x) });
+    dropRow(f, to);
   });
   m.addEventListener('dragend', () => { from = -1; document.querySelectorAll('#lItems .drag,#lItems .over').forEach(x => x.classList.remove('drag', 'over')) });
   $('lBack').onclick = () => openSet(null);
@@ -582,7 +665,7 @@ function bind() {
   onCtx(m, t => {
     const li = t.closest<HTMLElement>('#lItems [data-i]'); if (!li || !cur) return null;
     const c = cur, i = +li.dataset.i!, it = c.items[i], n = c.items.length;
-    const move = (j: number) => bandEdit(`${titleOf(it)} verplaatst.`, c => { const [x] = c.items.splice(i, 1); c.items.splice(j, 0, x) });
+    const move = (j: number) => { openRows.clear(); bandEdit(`${titleOf(it)} verplaatst.`, c => { const [x] = c.items.splice(i, 1); c.items.splice(j, 0, x) }) };
     const items: CtxItem[] = [];
     if (it.song) items.push({ label: 'Speel vanaf hier', icon: 'play', run: () => act(i, 'play') },
       { label: 'Liedje openen', icon: 'open', run: () => { nav('/liedjes/' + it.song) } },
@@ -591,8 +674,8 @@ function bind() {
       { label: 'Halve toon omhoog', icon: 'up', run: () => act(i, 'up') }, { label: 'Halve toon omlaag', icon: 'down', run: () => act(i, 'dn') }, '-');
     items.push({ label: 'Naar boven', icon: 'up', off: i === 0, run: () => move(0) },
       { label: 'Naar beneden', icon: 'down', off: i === n - 1, run: () => move(n - 1) },
-      { label: 'Pauze hierna', icon: 'pause', run: () => { c.items.splice(i + 1, 0, { break: true }); queueSave(); drawMain() } });
-    if (it.song) items.push({ label: 'Dubbel (nog een keer)', icon: 'copy', run: () => bandEdit(`${titleOf(it)} nog een keer op de setlijst.`, c => { c.items.splice(i + 1, 0, { ...it }) }) });
+      { label: 'Pauze hierna', icon: 'pause', run: () => { openRows.clear(); c.items.splice(i + 1, 0, { break: true }); queueSave(); drawMain() } });
+    if (it.song) items.push({ label: 'Dubbel (nog een keer)', icon: 'copy', run: () => { openRows.clear(); bandEdit(`${titleOf(it)} nog een keer op de setlijst.`, c => { c.items.splice(i + 1, 0, { ...it }) }) } });
     items.push('-', { label: 'Weghalen', icon: 'x', danger: true, run: () => act(i, 'rm') });
     return items;
   });
@@ -611,6 +694,7 @@ export function setBusy(id?:number){
 export async function showSets(id: number | null, following?:()=>boolean) {
   await refresh();
   if(following && !following())return;
+  openRows.clear();
   if (id !== (cur?.id ?? null) || !cur) await openSet(id, false);
   else { await loadDocs(itemDocs(cur.items)); drawList(); drawMain() }
   if (id && cur?.id === id && new URLSearchParams(location.search).get('delen')==='1') {

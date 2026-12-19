@@ -77,6 +77,12 @@ export const JOURNEYS = c => {
       steps: [nav('setlijsten'), T('Live aan de kade', { sel: '[data-id],button' })], goal: { sel: '[data-a=playall]' } }),
     J('lid-stage', 'lid', 'weekly', 'phone', 'Play the set on stage (Podium)', { home: 'Setlijst → Podium', act: true,
       steps: [nav('setlijsten'), T('Live aan de kade', { sel: '[data-id],button' })], goal: '[data-a=playall]' }),
+    J('lid-setkey', 'lid', 'weekly', 'phone', 'What do we play at the gig, in which key? (U62)', { home: 'Setlijst → the running order',
+      steps: [nav('setlijsten'), T('Live aan de kade', { sel: '[data-id],button' })], goal: '#lItems li[data-i] .key' }),
+    J('lid-setgigkey', 'lid', 'weekly', 'phone', 'Move a song half a tone for this gig (U62)', { home: 'Setlijst → tap the row → −½ / +½', act: true,
+      steps: [nav('setlijsten'), T('Live aan de kade', { sel: '[data-id],button' }), tap('#lItems li[data-i] [data-a=expand]')], goal: '#lItems li.open [data-a=up]' }),
+    J('lid-ready', 'lid', 'daily', 'phone', 'How far am I for the next gig? (U62)', { home: 'Oefenen → the ring beside Start sessie',
+      steps: [nav('oefenen')], goal: '#prReady .prRingN' }),
     J('lid-playalong', 'lid', 'weekly', 'desk', 'Play along with a song (Meespelen)', { home: 'Song → Meespelen', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '[data-play]' }),
     J('lid-transpose', 'lid', 'weekly', 'phone', 'See a song half a tone lower', { home: 'Song → −½', act: true,
@@ -438,6 +444,8 @@ export const JOURNEYS = c => {
     // ---------------- pupil or parent (Lesbrief) ----------------
     J('les-songs', 'leerling', 'weekly', 'phone', 'Which songs and chords for the lesson?', { home: '/lesbrief/{token}',
       start: c.lesbrief || '/lesbrief/none', steps: [], goal: see('Zomerregen', { sel: 'h2,h3,h4,b,strong,dt,li,p' }) }),
+    J('les-chords', 'leerling', 'weekly', 'phone', 'Which chords, section by section? (U62)', { home: '/lesbrief/{token}',
+      start: c.lesbrief || '/lesbrief/none', steps: [], goal: '.sec .bar' }),
     J('les-when', 'leerling', 'weekly', 'phone', 'When and where is the lesson?', { home: '/lesbrief/{token}',
       start: c.lesbrief || '/lesbrief/none', steps: [], goal: see('Dinsdag 15:00', { sel: 'dd,p,li,td,span,div' }) }),
   ];

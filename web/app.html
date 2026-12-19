@@ -249,30 +249,47 @@ body.insp-open.insp-dock{grid-template-columns:88px minmax(0,1fr)}
 .lplay [aria-expanded=true] .ic{transform:rotate(180deg)}
 #lOptions [data-a=del]{margin-left:auto;color:var(--accent-text)}
 #lOptions{padding-block:6px;border-block:1px solid var(--line)}
-.litems .t .small{max-width:37%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lname{font-family:inherit;font-size:24px;font-weight:800;line-height:1.2;border:0;border-bottom:1px solid transparent;background:none;padding:2px 0;width:100%}.lname:hover,.lname:focus{border-bottom-color:var(--line);outline:none}
-.litems{list-style:none;padding:0;margin:6px 0 14px;display:grid;gap:4px;max-width:1200px}.lcolhelp{margin:12px 0 0;max-width:1200px}
-.litems>li{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 8px;flex-wrap:wrap}
+.litems{list-style:none;padding:0;margin:6px 0 14px;display:grid;gap:4px;max-width:1200px;grid-template-columns:auto 1.6em minmax(0,1fr) auto auto;column-gap:8px}.litems>li{grid-column:1/-1}
+/* The running order reads first: number, title, key, tempo, duration, faces. A row's controls open under it. */
+.litems>li{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:5px 8px}
+/* One grid for the list (subgrid rows), so key, tempo and duration line up from row to row. */
+.litems>li[data-i]{display:grid;grid-template-columns:subgrid;align-items:center;column-gap:8px;cursor:pointer}
+.litems>li.open{background:color-mix(in srgb,var(--acc) 5%,var(--card));border-color:color-mix(in srgb,var(--acc) 35%,var(--line))}
 .litems>li.drag{opacity:.4}.litems>li.over{border-color:var(--acc);box-shadow:0 -3px 0 var(--acc)}
-.litems .hd{cursor:grab;color:var(--mut);display:inline-flex}.litems .hd .ic{transform:rotate(90deg)}
-.litems .n{width:1.6em;text-align:right;color:var(--mut);font-variant-numeric:tabular-nums}
-.litems .t{flex:1 1 200px;min-width:0;min-height:30px;display:flex;align-items:center;gap:8px;color:inherit;text-decoration:none;position:relative;padding-left:14px}
+.litems .hd{cursor:grab;color:var(--mut);display:inline-flex;align-items:center;justify-content:center;border:0;background:none;padding:0 2px;min-width:28px;touch-action:none}.litems .hd .ic{width:16px;height:16px}
+.litems .n{text-align:right;color:var(--mut);font-variant-numeric:tabular-nums;font-weight:650}
+.litems .tw{display:grid;min-width:0;gap:1px}
+.litems .tl{display:flex;align-items:center;gap:8px;min-width:0}
+.litems .t{min-width:0;min-height:28px;display:flex;align-items:center;color:inherit;text-decoration:none;position:relative;padding-left:14px}
 .litems .t .dot{top:calc(50% - 4px);left:0}.litems .t b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.litems .t:hover b{text-decoration:underline}
-.litems .key{min-width:70px;font-size:13px;color:var(--mut)}.litems .key b{color:var(--accent-text)}
-.litems .key.slotKey{display:flex;flex-direction:column;align-items:flex-start;gap:2px;white-space:nowrap;min-width:max-content}
-.litems .slotKey .slotTempo{font-size:12px;padding:2px 6px;font-variant-numeric:tabular-nums;color:var(--mut)}
+.litems .lsub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:14px}.litems .lsub:empty{display:none}
+.litems .lnoteline{font-style:italic}
+.litems .lrnof{display:inline-flex;flex:none}.litems .lrnof .av+.av{margin-left:-5px;box-shadow:0 0 0 2px var(--card)}
+.litems .lmeta{display:flex;align-items:center;gap:6px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.litems .key{flex:none;width:122px;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:650}.litems .key b{color:var(--accent-text)}
+.litems .slotTempo{flex:none;width:76px;text-align:left;font-size:13px;padding:2px 6px;color:var(--mut);background:none;border:1px solid transparent}.litems .slotTempo:hover{border-color:var(--line)}
 .litems .slotTempo[data-custom=true]{color:var(--accent-text);font-weight:650}
+.litems .dur{min-width:40px;text-align:right;font-size:13px;color:var(--mut)}
+.litems .lx{grid-column:5;border:0;background:none;color:var(--mut);min-width:34px}.litems .lx .ic{transition:transform .15s}.litems li.open>.lx .ic{transform:rotate(180deg)}
+.litems .led{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:6px;padding-top:8px;border-top:1px solid var(--line);cursor:auto}
+.litems .led[hidden]{display:none}
+.litems .lcolhelp{flex:1 0 100%;margin:0}
 .litems .cp.ver select{max-width:130px}
-@container(max-width:980px){.litems .cp.ver select{max-width:96px}}
-.litems .tr{display:inline-flex;align-items:center;gap:2px}.litems .tr b{min-width:2.6em;text-align:center;font-size:13px}.litems .tr .scope{font-size:11px;color:var(--mut);margin-left:4px;white-space:nowrap}
-.litems button{min-height:30px;padding:0 7px;font-size:13px}.litems .mv{display:inline-flex;gap:2px}
-.litems .cp{font-size:12px;color:var(--mut);display:inline-flex;align-items:center;gap:4px}.litems .cp select{min-height:30px;font-size:13px}
-.litems input[data-a=note]{flex:1 1 160px;min-height:30px;font-size:13px}
-.litems .brk{background:none;border-style:dashed}.litems .brk .t{font-style:italic;color:var(--mut);flex:0 0 auto}
-.litems .rm{border:0;background:none;color:var(--mut)}.litems .rm:hover{color:var(--accent-text)}
+.litems .tr{display:inline-flex;align-items:center;gap:2px}.litems .tr b{min-width:2.6em;text-align:center;font-size:13px}
+.litems .led button{min-height:32px;padding:0 8px;font-size:13px;display:inline-flex;align-items:center;gap:4px}.litems .mv{display:inline-flex;gap:2px}
+.litems .cp{font-size:12px;color:var(--mut);display:inline-flex;align-items:center;gap:4px}.litems .cp select{min-height:32px;font-size:13px}
+.litems .lnote{flex:1 1 180px;display:flex}.litems .lnote input{flex:1;min-width:0;min-height:32px;font-size:13px}
+.litems .brk{background:none;border-style:dashed}.litems .brk .t{font-style:italic;color:var(--mut);padding-left:0}
+.litems .rm{color:var(--mut)}.litems .rm:hover{color:var(--accent-text)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@container (max-width:560px){.litems{grid-template-columns:auto 1.25em minmax(0,1fr) auto auto;column-gap:6px}.litems>li[data-i]{column-gap:6px;padding:5px 6px}
+  .litems .lmeta{display:grid;grid-template-columns:auto auto;justify-items:end;gap:0 6px}.litems .lmeta .key{grid-column:1/-1;width:auto;min-width:0;text-align:right}
+  .litems .slotTempo{width:auto;min-width:0;padding:0 2px;min-height:24px;font-size:12px}.litems .dur{min-width:0;font-size:12px}
+  .litems .hd{min-width:24px}.litems .lx{min-width:30px;padding:0 4px}
+  .litems .led button,.litems .cp select,.litems .lnote input{min-height:38px}.litems .lnote{flex-basis:100%}
+  .litems .t b{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}}
 #lMain{container-type:inline-size}
-/* A wide column: every row on one line; title and note give way, the controls keep their size. */
-@container (min-width:860px){.litems{grid-template-columns:auto auto minmax(0,1fr) auto auto auto auto minmax(110px,.6fr) auto auto auto;column-gap:8px}.litems>li{grid-column:1/-1}.litems>li[data-i]{display:grid;grid-template-columns:subgrid;align-items:center;gap:8px}.litems>li>.hd{grid-column:1}.litems>li>.n{grid-column:2}.litems>li>.t{grid-column:3}.litems>li>.key{grid-column:4}.litems>li>.tr{grid-column:5}.litems>li>.ver{grid-column:6}.litems>li>.cp:not(.ver){grid-column:7}.litems>li>input[data-a=note]{grid-column:8;min-width:0}.litems>li>[data-a=play]{grid-column:9}.litems>li>.mv{grid-column:10}.litems>li>.rm{grid-column:11}.litems>li.brk>input[data-a=note]{grid-column:4/10}.litems .t b{flex:0 1 auto;min-width:6em}.litems .t .small{flex:0 6 auto;min-width:0;max-width:45%}.litems .key{min-width:0}}
 .ladd{display:flex;gap:6px;max-width:1200px}.lsearch{position:relative;flex:1}.lsearch input{width:100%;min-height:38px}
 .lres{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:20;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.25);padding:4px;display:flex;flex-direction:column;gap:2px;max-height:340px;overflow:auto}
 .lres.above{top:auto;bottom:calc(100% + 4px)}
@@ -1471,16 +1488,6 @@ dialog.pdfsplit:not([open]){display:none}
   .lhead input,.lhead button{font-size:14px;padding:0 6px;width:100%}
   .lhead .lname{font-size:21px;padding:0}
   .lhead p{margin:0 0 4px}
-  .litems>li{gap:6px}
-  .litems .hd{display:none}
-  .litems .n{width:1.25em}
-  .litems .t{flex-basis:calc(100% - 32px);align-items:center;min-height:30px}
-  .litems .t b,.litems .t .small{overflow-wrap:anywhere;white-space:normal}
-  .litems .t .small{max-width:35%;flex-shrink:0;white-space:normal}
-  .litems .key{min-width:32px;flex:1}
-  .litems .cp select{padding-inline:6px}
-  .litems button,.litems input[data-a=note],.litems .cp select{min-height:36px}
-  .litems input[data-a=note]{flex-basis:120px}
   .lres{width:calc(var(--safe-w,100vw) - 30px);max-height:40dvh}
   .lres button{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;white-space:normal;overflow-wrap:anywhere;min-height:42px;padding-block:6px}
   nav.rail a,#railMore{font-size:clamp(10px,2.95vw,12px);padding:5px 0;min-height:50px}
@@ -1864,7 +1871,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
       <button class="pri" id="lNew">Nieuwe setlijst</button>
       <div id="lList"></div>
     </aside>
-    <section class="setl" aria-label="Setlijst"><button id="lBack" class="sm" aria-label="Terug naar de lijst"><span data-ic="back"></span></button><div id="lMain"></div></section>
+    <section class="setl" aria-label="Setlijst"><button id="lBack" class="sm" aria-label="Terug naar de lijst"><span data-ic="back"></span></button><div id="lMain"></div><p id="lLive" class="vh" aria-live="polite"></p></section>
   </div>
 
   <div class="view" id="vPrac"></div>
