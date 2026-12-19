@@ -11,6 +11,10 @@
 # pages each script visits and the /api routes it calls (grep '.go(' and
 # '/api/' in the scripts); when unsure, list more scripts, not fewer.
 #
+# select.mjs narrows a few shared ALL files by their diff (a new job line, added
+# nl.json keys, a new migration's tables, an app.html rule or markup line, a new
+# icon); --plain turns that off.
+#
 # The checks in map_test.go: every script the runner knows appears here, and
 # every name here is a script.
 
@@ -50,7 +54,11 @@ test/e2e/browser-clean.mjs      ALL
 test/e2e/browser.test.mjs       NONE
 test/e2e/run.sh                 ALL
 test/e2e/remote.sh              band
+# runner.mjs, nl.json, app.html, icons.ts and new migrations stay ALL here;
+# select.mjs narrows them by their diff (README, "Choosing by changes").
 test/e2e/runner.mjs             ALL
+test/e2e/select.mjs             NONE
+test/e2e/select.test.mjs        NONE
 
 # ---- no browser test ---------------------------------------------------------
 docs/**                         NONE
