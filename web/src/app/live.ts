@@ -83,7 +83,7 @@ const setRole = (r: Role) => { role = r; document.documentElement.dataset.live =
 
 function myState(): TabState {
   if (document.hidden && !hiddenSince) hiddenSince = Date.now(); // opened in a background tab
-  const quiet = !app.me || app.me.hide_where || withheld;
+  const quiet = !app.me || app.me.hide_where || withheld || app.me.tier === 'geen'; // in no band: nobody sees this page
   return { id: clientId, vis: !document.hidden, since: document.hidden ? hiddenSince : 0, bg: wantBackground(), where: quiet ? '' : path(), doing: withheld ? '' : doingNow(), seen: seenAt, at: Date.now() };
 }
 const device = () => deviceView([myState(), ...tabs.values()], Date.now());
@@ -210,7 +210,7 @@ export function withholdPresence(hide:boolean){
 function sendWhere() {
   clearTimeout(whereT);
   whereT = window.setTimeout(() => {
-    if (!es || !app.me || app.me.hide_where) return; // switched off: the page says nothing
+    if (!es || !app.me || app.me.hide_where || app.me.tier === 'geen') return; // switched off, or in no band (no presence): the page says nothing
     const d = device(), body = { where: d.where, doing: d.doing }, key = JSON.stringify(body);
     if (key === sentKey) return;
     sentKey = key;

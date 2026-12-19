@@ -91,7 +91,8 @@ try {
   check(await J.until(`return location.pathname.endsWith('/scene/prikbord')&&!!document.getElementById('pkMine')`), 'no band: Scene opens on the Prikbord', await J.ev(path));
   check(await J.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab||'').join(',')`) === 'prikbord,muzikanten', 'no band: Scene shows Prikbord and Muzikanten only');
   await both(J, 'geenband-prikbord', '#pkBoard');
-  check((await refused()).length === 0, 'no band: the card and the Prikbord ask nothing the server refuses');
+  const homeRefused = await refused();
+  check(homeRefused.length === 0, 'no band: the card and the Prikbord ask nothing the server refuses', homeRefused);
   await J.click('nav.rail a[data-nav=ik]');
   await J.until(`return location.pathname==='/ik'`);
   await J.click('#ikTabs a[data-tab=instellingen]');
