@@ -1218,3 +1218,14 @@ web/src/app/practice.ts          phonebar reach
 web/src/app/ik.ts                phonebar about
 internal/server/planner.go       phonebar
 internal/store/planner.go        phonebar
+# ---- recordings and media without a band (ownership step 5, U36) ----
+internal/db/migrations/0127_bandless_recordings.sql ownrec recordings photos datarights
+internal/store/ownrec.go         ownrec
+internal/server/ownrec.go        ownrec
+internal/server/ownrec_test.go   NONE
+web/src/app/ikopnames.ts         ownrec
+test/e2e/ownrec.mjs              SELF
+web/src/app/ik.ts                ownrec
+web/src/app/ikoverzicht.ts       ownrec
+internal/server/overzicht.go     ownrec
+internal/store/mystorage.go      ownrec

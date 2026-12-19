@@ -75,7 +75,7 @@ type Media struct {
 	CreatedAt  int64   `json:"created_at"`
 }
 
-const mediaCols = `m.id, m.workspace_id, m.day, m.part, m.event_id, coalesce(m.uploader_id, 0), coalesce(u.display_name, ''),
+const mediaCols = `m.id, coalesce(m.workspace_id, 0), m.day, m.part, m.event_id, coalesce(m.uploader_id, 0), coalesce(u.display_name, ''),
 	m.kind, m.state, coalesce(m.shared_at, 0), m.name, m.ext, m.mime, m.size, m.received, m.sha256, m.client_key,
 	m.taken_at, m.taken_src, m.width, m.height, m.duration, m.thumb, m.display, m.poster, m.stream, m.bytes, m.warn, m.error, m.created_at
 	FROM media m LEFT JOIN members u ON u.id = m.uploader_id`
@@ -270,7 +270,7 @@ func (s *Store) AbandonedMedia(ctx context.Context, before int64) ([]Media, erro
 // MediaToDerive lists videos that still miss work a server with ffmpeg does
 // (processing, a poster, a playback copy), and photos without a thumb.
 func (s *Store) MediaToDerive(ctx context.Context) ([]Media, error) {
-	return s.mediaWhere(ctx, `(m.state = 'processing') OR (m.state = 'ready' AND m.kind = 'video' AND (m.stream = '' OR m.poster = 0) AND m.error = '')`)
+	return s.mediaWhere(ctx, `m.workspace_id IS NOT NULL AND ((m.state = 'processing') OR (m.state = 'ready' AND m.kind = 'video' AND (m.stream = '' OR m.poster = 0) AND m.error = ''))`)
 }
 
 // NightInfo is a night's settings.

@@ -464,7 +464,7 @@ func (s *server) derivedTotals(ctx context.Context) ([]derivedBand, error) {
 		// Which band each recording belongs to, and which are condensed versions.
 		owner := map[int64]int64{}
 		short := map[int64]bool{}
-		rows, err := s.st.DB.QueryContext(ctx, `SELECT id,workspace_id,parent_id IS NOT NULL FROM recordings`)
+		rows, err := s.st.DB.QueryContext(ctx, `SELECT id,coalesce(workspace_id,0),parent_id IS NOT NULL FROM recordings`)
 		if err != nil {
 			return nil, err
 		}
@@ -504,7 +504,7 @@ func (s *server) derivedTotals(ctx context.Context) ([]derivedBand, error) {
 		}
 	}
 	if s.media != nil {
-		rows, err := s.st.DB.QueryContext(ctx, `SELECT id,workspace_id,thumb,display,poster,stream='copy' FROM media`)
+		rows, err := s.st.DB.QueryContext(ctx, `SELECT id,coalesce(workspace_id,0),thumb,display,poster,stream='copy' FROM media`)
 		if err != nil {
 			return nil, err
 		}

@@ -138,10 +138,10 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
   beoordelingen.json   je beoordelingen en notities per take, met elke
                        wijziging. 1 = Goed, 2 = Matig, 3 = Weg ermee,
                        0 = geen oordeel.
-  opnames.json         je eigen opnames (ook privé), met de originelen
-                       onder opnames/.
-  fotos-en-videos.json je eigen foto's en video's, originelen onder
-                       fotos-en-videos/.
+  opnames.json         je eigen opnames (ook privé, en die zonder band:
+                       band leeg), met de originelen onder opnames/.
+  fotos-en-videos.json je eigen foto's en video's (ook die zonder band),
+                       originelen onder fotos-en-videos/.
   muzikantkaart.json   je Muzikantkaart zoals jij hem invulde: naam,
                        instrumenten met niveau, regio, genres, wanneer je
                        kunt, over jou, welke bands en of je foto erop staat,
@@ -275,6 +275,7 @@ func (s *server) deleteErr(w http.ResponseWriter, acct int64, err error) bool {
 func (s *server) accountGone(acct int64, d store.Deleted) int {
 	s.hub.disconnectAccount(acct)
 	s.sweepCardFiles(s.jobs.ctx) // own recordings on the card: their files go now (cardrec.go)
+	s.dropOwnFiles(d)            // recordings and media without a band (ownrec.go)
 	bands := map[int64]bool{}
 	for id, ws := range d.Members {
 		s.hub.disconnect(id)

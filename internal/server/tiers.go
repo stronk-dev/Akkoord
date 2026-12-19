@@ -261,13 +261,15 @@ var lidOnly = []string{
 var (
 	// Server admin routes (admin.go) are the account's, in any band and any
 	// tier; the handlers themselves answer 404 to non-admins.
-	wachtGate   = gateMux(personalRoutes, adminRoutes, mediatorRoutes)
-	aanhangGate = gateMux(personalRoutes, adminRoutes, mediatorRoutes, aanhangRoutes)
+	// ownRecRoutesList (ownrec.go): recordings and media without a band are
+	// the account's own, whatever its tier anywhere, and in no band at all.
+	wachtGate   = gateMux(personalRoutes, ownRecRoutesList, adminRoutes, mediatorRoutes)
+	aanhangGate = gateMux(personalRoutes, ownRecRoutesList, adminRoutes, mediatorRoutes, aanhangRoutes)
 	lidGate     = gateMux(lidOnly)
-	oudLidGate  = gateMux(personalRoutes, adminRoutes, mediatorRoutes, oudLidRoutes)
+	oudLidGate  = gateMux(personalRoutes, ownRecRoutesList, adminRoutes, mediatorRoutes, oudLidRoutes)
 	homeGate    = gateMux(homeRoutes)
 	// An account in no band at all (store.TierNone): only Ik, and its Gesprekken.
-	bandlessGate = gateMux(bandlessRoutes)
+	bandlessGate = gateMux(bandlessRoutes, ownRecRoutesList)
 	gesprekGate  = gateMux(bandlessGesprekRoutes)
 )
 

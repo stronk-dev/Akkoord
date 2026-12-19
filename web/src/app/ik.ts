@@ -4,6 +4,8 @@
 //   /ik/agenda          Agenda         (bands.ts: all your bands' plans)
 //   /ik/wiebetaaldwat   Wie betaalde wat (wbw.ts: my balances with people across bands)
 //   /ik/muzikantkaart   Muzikantkaart  (muzikant.ts: the opt-in card for other musicians)
+//   /ik/opnames         Opnames zonder band (ikopnames.ts: yours, of no band;
+//                       reached from Overzicht, also in no band at all)
 //   /ik/instellingen    Instellingen   (here; UX §4ad): ten groups with a jump
 //                       list and a filter, one row pattern (settingsui.ts).
 //   /ik/profiel, /ik/privacy, /ik/account  open Instellingen at that group
@@ -34,6 +36,7 @@ import { openLogin } from './login.ts';
 import { showPrivacy, initPrivacy } from './privacy.ts';
 import { showCardEditor } from './muzikant.ts';
 import { showWbw } from './wbw.ts';
+import { showOwnRecordings } from './ikopnames.ts';
 import { reportProblem, dataRowsHtml, deleteRowHtml, dataRightsClick } from './datarights.ts';
 import { remindersRow, loadReminders, wireReminders } from './reminders.ts';
 import { languageHtml, wireLanguage } from './language.ts';
@@ -48,10 +51,10 @@ import { spotifyHtml, loadSpotify, wireSpotify, spotifyReturn, spotifyLinked } f
 import { row, sub, group, jumpList, filterRows, toggleRow, reveal, settingsCss, type Group } from './settingsui.ts';
 import { openSearch } from './search.ts';
 
-export type IkTab = 'overzicht' | 'profiel' | 'instellingen' | 'account' | 'agenda' | 'privacy' | 'muzikantkaart' | 'wiebetaaldwat';
+export type IkTab = 'overzicht' | 'profiel' | 'instellingen' | 'account' | 'agenda' | 'privacy' | 'muzikantkaart' | 'wiebetaaldwat' | 'opnames';
 type Pane = Exclude<IkTab, 'account' | 'privacy' | 'profiel'>;
-const PANES: Record<Pane, string> = { overzicht: 'ikOverview', instellingen: 'ikSettings', agenda: 'ikAgenda', muzikantkaart: 'ikCard', wiebetaaldwat: 'ikWbw' };
-const TITLES: Record<IkTab, () => string> = { overzicht: () => t('rail.ik'), profiel: () => t('set.gJij', { band: app.me?.workspace.name ?? '' }), instellingen: () => t('menu.settings'), account: () => t('menu.account'), agenda: () => t('agenda.mine'), privacy: () => t('ik.tabPrivacy'), muzikantkaart: () => t('ik.tabCard'), wiebetaaldwat: () => t('ik.tabWbw') };
+const PANES: Record<Pane, string> = { overzicht: 'ikOverview', instellingen: 'ikSettings', agenda: 'ikAgenda', muzikantkaart: 'ikCard', wiebetaaldwat: 'ikWbw', opnames: 'ikOpnames' };
+const TITLES: Record<IkTab, () => string> = { overzicht: () => t('rail.ik'), profiel: () => t('set.gJij', { band: app.me?.workspace.name ?? '' }), instellingen: () => t('menu.settings'), account: () => t('menu.account'), agenda: () => t('agenda.mine'), privacy: () => t('ik.tabPrivacy'), muzikantkaart: () => t('ik.tabCard'), wiebetaaldwat: () => t('ik.tabWbw'), opnames: () => t('ov.own') };
 let tab: Pane = 'overzicht';
 /** The Instellingen groups with a URL of their own. */
 const GROUP_URL: Partial<Record<IkTab, GroupId>> = { profiel: 'jij', account: 'account', privacy: 'privacy' };
@@ -65,7 +68,8 @@ export function showIk(want: IkTab) {
   // /ik/profiel, /ik/account and /ik/privacy are groups of Instellingen; their URLs stay.
   const at: GroupId | null = GROUP_URL[want] ?? null;
   let pane: Pane = at ? 'instellingen' : want as Pane;
-  const allowed = (p: Pane) => app.me ? !none || p === 'instellingen' || p === 'overzicht' : p === 'instellingen';
+  const allowed = (p: Pane) => app.me ? !none || p === 'instellingen' || p === 'overzicht' || p === 'opnames' : p === 'instellingen';
+  ownPane();
   if (!allowed(pane)) { history.replaceState(null, '', '/ik/instellingen'); pane = 'instellingen' }
   if (want === 'profiel' && app.me) unfoldProfile();
   tab = pane;
@@ -83,12 +87,21 @@ export function showIk(want: IkTab) {
   if (pane === 'agenda') showAgenda($('ikAgenda'));
   if (pane === 'muzikantkaart') showCardEditor();
   if (pane === 'wiebetaaldwat') showWbw($('ikWbw'));
+  if (pane === 'opnames') void showOwnRecordings($('ikOpnames'));
+}
+
+/** The Opnames zonder band pane: made once, next to the others (it has no tab of its own). */
+function ownPane() {
+  if (document.getElementById('ikOpnames')) return;
+  const s = document.createElement('section');
+  s.id = 'ikOpnames'; s.className = 'ikpane'; s.hidden = true;
+  $('ikWbw').after(s);
 }
 const active = () => $('vIk').classList.contains('active');
 
 // ---------- the phone's section list (U92, seclist.ts) ----------
 // Up to 700 px the tab strip gives way: Overzicht lists Agenda, Wie betaalde wat,
-// Muzikantkaart and Instellingen under the Kop, each with a summary; a section
+// Muzikantkaart, Opnames zonder band (when there is any) and Instellingen under the Kop, each with a summary; a section
 // opens with "‹ Ik" (#ikBack in app.html).
 let agendaSum: { who: number; text: string; at: number } | null = null;
 function ikList(o?: Overzicht): string {
@@ -99,6 +112,8 @@ function ikList(o?: Overzicht): string {
     { tab: 'wiebetaaldwat', href: '/ik/wiebetaaldwat', icon: 'euro', name: t('ik.tabWbw'), sum: s?.wiebetaaldwat ?? '' },
     { tab: 'muzikantkaart', href: '/ik/muzikantkaart', icon: 'note', name: t('ik.tabCard'), sum: s?.muzikantkaart ?? '' },
   ];
+  // Opnames zonder band only when there is something (the server sends `own` then), in no band too.
+  if (o?.own) rows.push({ tab: 'opnames', href: '/ik/opnames', icon: 'mic', name: t('ov.own'), sum: s?.opnames ?? '' });
   rows.push({ tab: 'instellingen', href: o?.account.missing ? accountHref(o.account) : '/ik/instellingen', icon: 'sliders', name: t('menu.settings'), sum: s?.instellingen ?? '' });
   return secListHtml('ikSecs', t('ik.secsLabel'), rows);
 }

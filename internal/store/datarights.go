@@ -182,8 +182,9 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	q("take_ratings", `SELECT w.name AS band, a.take_key, a.rev, a.rating, a.note, a.propose, a.created_at
 		FROM take_ratings a JOIN workspaces w ON w.id = a.workspace_id
 		WHERE a.member_id IN `+mine+` ORDER BY a.created_at, a.rev`, acct)
-	q("recordings", `SELECT r.id, w.name AS band, coalesce(w.slug, '') AS band_slug, r.name, r.day, r.ext, r.mime, r.size, r.duration, r.visibility, r.state,
-		r.chapters_json, r.created_at FROM recordings r JOIN workspaces w ON w.id = r.workspace_id
+	// band "" marks a recording or item without a band (ownership step 5).
+	q("recordings", `SELECT r.id, coalesce(w.name, '') AS band, coalesce(w.slug, '') AS band_slug, r.name, r.day, r.ext, r.mime, r.size, r.duration, r.visibility, r.state,
+		r.chapters_json, r.created_at FROM recordings r LEFT JOIN workspaces w ON w.id = r.workspace_id
 		WHERE r.owner_account = ? AND r.state != 'uploading' AND r.parent_id IS NULL ORDER BY r.id`, acct)
 	// Own recordings on the Muzikantkaart (cardrec.go): never a band's;
 	// zo_klinkt_het marks the one the card plays. created_at is unix ms.
@@ -191,8 +192,8 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 		coalesce(mc.sample_recording = c.id, 0) AS zo_klinkt_het
 		FROM card_recordings c LEFT JOIN musician_cards mc ON mc.account_id = c.account_id
 		WHERE c.account_id = ? AND c.state = 'ready' ORDER BY c.id`, acct)
-	q("media", `SELECT m.id, w.name AS band, coalesce(w.slug, '') AS band_slug, m.name, m.kind, m.day, m.ext, m.mime, m.size, m.taken_at, m.shared_at IS NOT NULL AS shared, m.created_at
-		FROM media m JOIN workspaces w ON w.id = m.workspace_id WHERE m.owner_account = ? AND m.state = 'ready' ORDER BY m.id`, acct)
+	q("media", `SELECT m.id, coalesce(w.name, '') AS band, coalesce(w.slug, '') AS band_slug, m.name, m.kind, m.day, m.ext, m.mime, m.size, m.taken_at, m.shared_at IS NOT NULL AS shared, m.created_at
+		FROM media m LEFT JOIN workspaces w ON w.id = m.workspace_id WHERE m.owner_account = ? AND m.state = 'ready' ORDER BY m.id`, acct)
 	// "Nog eens samen spelen" (samen.go): the ticks this person made and the
 	// mutual ones. Never a tick someone else made that did not become mutual.
 	q("samen_spelen_ticks", `SELECT e.day, w.name AS host_band, m.display_name || ' · ' || mw.name AS person, t.created_at
@@ -431,6 +432,9 @@ const OrphanNote = "Deze band heeft geen lid meer: het laatste lid heeft zijn ac
 // band id), for the live channel.
 type Deleted struct {
 	Members map[int64]int64
+	// Media: the account's photos and videos without a band, deleted with
+	// it; the caller removes their files.
+	Media []int64
 }
 
 // Farewell choices at Account verwijderen (U15, DESIGN §10.2b): per band,
@@ -574,6 +578,12 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 		// Own recordings on the Muzikantkaart (cardrec.go): no band keeps
 		// them; their remote copies are retired, the server sweeps the files.
 		if err := retireCardCopies(ctx, tx, `account_id = ?`, acct); err != nil {
+			return err
+		}
+		// Recordings and media without a band (ownership step 5): no band
+		// keeps them either. What a band holds stays the band's (§6.7).
+		var err error
+		if d.Media, err = dropOwnTx(ctx, tx, acct); err != nil {
 			return err
 		}
 		for _, q := range []string{

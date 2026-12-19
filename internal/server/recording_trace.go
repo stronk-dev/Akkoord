@@ -107,7 +107,7 @@ func traceFiles(ctx context.Context, db *sql.DB, findings map[string]*fileFindin
 			scratch[job][id] = append(scratch[job][id], f)
 		}
 	}
-	query := `SELECT 'audio',r.workspace_id,r.id,r.audio_rev,r.local_token,r.ext,r.proxy_ext,r.peak_rate,
+	query := `SELECT 'audio',coalesce(r.workspace_id,0),r.id,r.audio_rev,r.local_token,r.ext,r.proxy_ext,r.peak_rate,
     coalesce(c.target,''),coalesce(c.object_key,''),coalesce(c.s3_ok,0),0,0
     FROM recordings r LEFT JOIN recording_copies c ON c.recording_id=r.id AND c.workspace_id=r.workspace_id
  UNION ALL SELECT 'parts',workspace_id,recording_id,audio_rev,object_key,'','',0,target,object_key,policy!='local',0,0 FROM recording_parts

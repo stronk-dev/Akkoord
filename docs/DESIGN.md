@@ -1222,6 +1222,46 @@ Within one app tab, `playback.ts` gives one source ownership of the transport. S
 
 Import, farewell, jam and pinned-take previews use the original local object or authorised URL. Closing their originating view releases that preview. Previews never resolve a recording by ID, request edits, or enter the library. An anonymous band page remains independent HTML with native controls on its expressly published audio.
 
+### Without a band
+
+Ownership step 5 (route C, band leader's decisions of 18 Dec 2026; migration 0127). A recording
+or a session photo or video belongs to the person who uploaded it (`owner_account`, migration
+0108); its band is a context, `workspace_id`, which may now be NULL. A row without a band is its
+owner's alone.
+
+- **What it may be** (triggers, so no code path can make band material personal): an owner;
+  private and never shared (`visibility = 'private'`, `shared_at` NULL: a recording the band
+  heard is the band's, choice 2); finished (not `uploading`; media `ready`); kind `session` or
+  `home` (an Origineel, Instrumentaal or Karaoke is someone else's song and stays with the band,
+  like lyrics; a Partij too); and no band anchor: no song, version, night event, setlist, source
+  take, publish batch, sample, *Ook voor aanhang*, condensed version or continuation, no helper,
+  and no chapter that points at a song, a version or a setlist item. Chapter titles the owner
+  typed stay. Nothing of a band can be made from it (a take, a condensed version or a
+  continuation that names it is refused). A recording never held song text.
+- **Who reaches it.** Only the owner's account, through `GET /api/me/recordings` (`{recordings,
+  media, card}`), `PUT|DELETE /api/me/recordings/{id}`, `GET /api/me/recordings/{id}/audio[?v=proxy]`,
+  `GET /api/me/media/{id}/file?v=t|d|o|p|s` and `DELETE /api/me/media/{id}` (`internal/server/ownrec.go`).
+  These are the account's routes in every tier and in no band at all (`ownRecRoutesList` in the
+  wacht, aanhang, oud-lid and bandless gates). Someone else's id and every band's id are 404.
+  Every band route looks a row up by the open band (`workspace_id = ?`), which never matches
+  NULL, so no band route reaches it, also not for the owner (`TestBandlessRecordingsAreTheOwnersAlone`
+  walks every `/api/recordings/{id}…` and `/api/media/{id}…` route it finds in the sources). No
+  live event, list, count, search, share link, space, export of a band or catch-up names it.
+- **Server work.** Jobs are band work: a row without a band gets none (the derive, storage and
+  media sweeps skip it), and keeps the listening copy, peaks and stored copy it had. The job,
+  copy and cleanup tables keep `workspace_id` NOT NULL (no foreign key there); a row without a
+  band writes 0, as card recordings do in `recording_copies`. Deleting one queues its file
+  cleanup like any recording.
+- **Lifecycle.** Closing a band never takes it (no band to cascade from). Deleting the account
+  deletes it (`store.DeleteAccount`, the server removes the files). It is in Mijn gegevens
+  downloaden with an empty band. Ik → Overzicht counts it under *Opslag* (private) and shows the
+  tile *Opnames zonder band* (`own` in `GET /api/me/overzicht`) when there is any.
+- **What makes a row bandless** is ownership step 6 (U37): on departure, on a band's closure and
+  never on account deletion (U32 choices 2 and 5): the owner's never-shared private rounds and
+  tray items lose their band context (song anchors stripped, helpers and condensed versions
+  dropped), everything shared stays the band's. Until then no route creates one. Own recordings
+  made for the Muzikantkaart stay in `card_recordings` (§7.0.5, U71); the page links to them.
+
 ## 9b. Session photos and videos (built Dec 2026; docs/SESSION_PHOTOS.md)
 
 - **Unit: the night.** An item belongs to `(day, part, event)` (`store.Night`; its key is the Opnames library's session key `store.NightKey`, e.g. `n2026-12-12_avond_5`, so a session and its album are one thing). A night may have photos and no recording. Per-night settings (`media_nights`): the aanhang switch and a picked cover (default: the first landscape photo). Deleting an event moves its items to the plain `(day, part)` night (trigger `media_event_gone`).

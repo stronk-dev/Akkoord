@@ -76,7 +76,7 @@ type Underived struct {
 // that still miss a probe, peaks or a proxy.
 func (s *Store) UnderivedRecordings(ctx context.Context) ([]Underived, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT id, workspace_id, probed, peak_rate > 0, proxy_ext != '' FROM recordings
-		WHERE state != 'uploading' AND parent_id IS NULL AND (probed = 0 OR peak_rate = 0 OR proxy_ext = '') ORDER BY id`)
+		WHERE workspace_id IS NOT NULL AND state != 'uploading' AND parent_id IS NULL AND (probed = 0 OR peak_rate = 0 OR proxy_ext = '') ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
