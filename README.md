@@ -240,8 +240,7 @@ compose.yaml has HTTPS with Caddy and database backups with Litestream ready to 
 | [AGENTS.md](AGENTS.md) | The hard rules and the stack, for people and coding agents |
 | [docs/DESIGN.md](docs/DESIGN.md) | The design: domain model, song format, privacy and scat, sign-in, recordings |
 | [docs/RESEARCH.md](docs/RESEARCH.md) | Why the rules are what they are |
-| [docs/UX.md](docs/UX.md) | The app shell and navigation |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | The work queue |
+| [docs/UX.md](docs/UX.md) | The workflow map (the index of what Akkoord does), the app shell and every screen |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | Changes for developers and admins |
 | [docs/BANDS.md](docs/BANDS.md) | One person in several bands |
 | [docs/PRACTICE.md](docs/PRACTICE.md) | Practice, collections and grips |
