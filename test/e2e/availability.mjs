@@ -72,6 +72,27 @@ try {
   await Kp.go(`/b/${K}/planner/${MONTH}`);
   await openDay(Kp, DAY);
   check(await who(Kp, 'geen').then(t => t.includes('Sanne')) && !(await Kp.ev(`return !!document.querySelector('#inspB .plauto')`)), 'De Kraaien: a proposal elsewhere changes nothing');
+  check(await Kp.ev(`return document.getElementById('plAsk')?.hidden===true`), 'De Kraaien: no "Nog jouw antwoord" line without a question there');
+
+  // ---------- Nog jouw antwoord (U74): the days that still ask me ----------
+  // Sanne opens De Wolven's planner: one line names the proposal's day; a tap
+  // opens the day on the part that asks; answering clears the line.
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await S.size(w, h);
+    await S.go(`/b/${W}/planner/${MONTH}`);
+    const line = await S.until(`const a=document.getElementById('plAsk');return a&&!a.hidden&&a.textContent.includes('Nog jouw antwoord')&&[...a.querySelectorAll('[data-askday]')].map(b=>b.dataset.askday+'='+b.textContent.trim()).join('|')`);
+    check(line === `${DAY}=zo 14 mrt`, `${w}: "Nog jouw antwoord: zo 14 mrt" on top of the planner`, line);
+    check(await S.ev(`const r=document.querySelector('#plAsk [data-askday]').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+1`), `${w}: the line is in view without scrolling`);
+    await S.click(`#plAsk [data-askday="${DAY}"]`);
+    check(await S.until(`return document.activeElement?.matches('#inspB .plpart[data-part=avond]')&&document.getElementById('inspT').textContent.includes('14')`), `${w}: one tap opens 14 March on the avond that asks`);
+    check(await S.ev(`const b=document.querySelector('#inspB .plpart[data-part=avond] .plmine [data-ans=kan]');const r=b.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight`), `${w}: the answer buttons are in view`);
+    await S.click('#inspB .plpart[data-part=avond] .plmine [data-ans=kan]');
+    check(await S.until(`return document.getElementById('plAsk').hidden`), `${w}: answering clears the line`);
+    await S.click('#inspB .plpart[data-part=avond] .plmine [data-ans=""]');
+    check(await S.until(`return !document.getElementById('plAsk').hidden`), `${w}: clearing the answer brings the day back`);
+    if (SHOTS) await S.shot(`${SHOTS}/u74-ask-${w}.png`);
+  }
+  await S.size(1280, 800);
 
   // ---------- optie → misschien · Bezet bij De Wolven ----------
   await front(Kp); // Kees has De Kraaien's planner open while Lars works in De Wolven

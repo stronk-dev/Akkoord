@@ -128,6 +128,10 @@ const CSS = `
 .plchgs{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}.plchgs .avs{display:inline-flex}
 .plchg li .plcw{display:inline}
 .plrec span+span::before{content:" · ";color:var(--mut)}
+/* The days that still ask for my answer, one quiet line under the month (U74). */
+.plask{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:2px 0 8px;font-size:14px}.plask[hidden]{display:none}
+.plask>.ic{width:16px;height:16px;color:var(--sup);flex:none}.plask button{font-variant-numeric:tabular-nums}
+@media (max-width:700px){.plask button{min-height:36px}}
 /* The decision on top of the day sheet (U51): what, the answers, Bevestigen. */
 .pldecide{display:grid;gap:6px;padding:10px 12px;margin:0 0 10px;border:1px solid color-mix(in srgb,var(--action) 35%,var(--line));border-radius:12px;background:color-mix(in srgb,var(--action) 6%,var(--bg))}
 .pldecide .pldh{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
@@ -229,6 +233,7 @@ function drawHead() {
       <button data-a="stats" data-tip="Wat speelden we waar en hoe vaak; het jaar in het kort">Statistiek</button>
       <button data-a="feed" aria-label="Agenda koppelen" data-tip="Zet de repetities en optredens in je eigen agenda (Google, Apple, Outlook) via een geheime link">${icon('calendar')}<span class="plhide"> Agenda</span></button>
     </div>
+    <nav class="plask" id="plAsk" aria-label="Dagen die nog jouw antwoord vragen" hidden></nav>
     <details class="plrolesd"${matchMedia('(min-width:701px)').matches || rolesOpen ? ' open' : ''}><summary>${icon('people')} <b>Rollen en rooster</b> <span class="small">jij: ${mine.length ? esc(mine.join(', ')) : 'nog geen rollen'} · ${req.length ? `${req.length} vereist` : 'niets vereist'}</span></summary>
     <div class="plroles">
       <div class="row plmyroles"><span class="small plk" data-tip="Alleen je vaste rollen tellen mee voor de bezetting.">Vaste rollen</span>
@@ -244,6 +249,36 @@ function drawHead() {
       </div>
     </div></details>${notesHtml()}`;
   document.title = `Planner · Akkoord`;
+}
+/** The days in view, from today, where a rehearsal or gig (not geschrapt)
+ *  asks for an answer and I have none yet, with the parts that ask. */
+function askDays() {
+  if (!plan.members.some(m => m.id === me())) return []; // aanhang: nobody asks them
+  const from = today();
+  return monthGrid(month).filter(d => d >= from).map(d => ({ day: d, parts: PARTS.filter(p => !answers.has(key(me(), d, p)) && eventsOf(d, p).some(e => e.state !== 'geschrapt')) })).filter(x => x.parts.length);
+}
+/** One quiet line on top: "Nog jouw antwoord: do 24, za 26, wo 30 dec".
+ *  Each day opens its day sheet on the part that asks; gone when none. */
+function drawAsk() {
+  const el = document.getElementById('plAsk');
+  if (!el) return;
+  const all = askDays(), shown = all.slice(0, 6);
+  el.hidden = !all.length;
+  if (!all.length) { el.innerHTML = ''; return }
+  const mon = (d: string) => fmtDay(d, { month: 'short' }).replace('.', '');
+  el.innerHTML = `${icon('open')} <b>Nog jouw antwoord:</b> ${shown.map((x, i) => {
+    const next = shown[i + 1], label = `${fmtDay(x.day, { weekday: 'short' }).replace('.', '')} ${+x.day.slice(8)}${!next || next.day.slice(0, 7) !== x.day.slice(0, 7) ? ' ' + mon(x.day) : ''}`;
+    const what = x.parts.map(p => { const e = eventsOf(x.day, p).find(e => e.state !== 'geschrapt')!; return `${KIND_NL[e.kind]}${e.state !== 'bevestigd' ? ` (${STATE_NL[e.state].toLowerCase()})` : ''}, ${p}` }).join('; ');
+    return `<button class="sm" data-askday="${x.day}" aria-label="${esc(fmtDay(x.day))}: ${esc(what)}" data-tip="${esc(what)}">${esc(label)}</button>`;
+  }).join('')}${all.length > shown.length ? ` <span class="small">en nog ${all.length - shown.length}</span>` : ''}`;
+}
+/** From the line to the answer: the day sheet open on the first part that asks. */
+function jumpToAsk(d: string) {
+  const part = askDays().find(x => x.day === d)?.parts[0];
+  openDayPanel(d);
+  if (matchMedia('(min-width:701px)').matches) document.querySelector(`.pday[data-day="${d}"]`)?.scrollIntoView({ block: 'nearest' });
+  const sec = part && $('inspB').querySelector<HTMLElement>(`.plpart[data-part="${part}"]`);
+  if (sec) { sec.tabIndex = -1; sec.focus({ preventScroll: true }); if (part !== PARTS[0]) sec.scrollIntoView({ block: 'start' }) }
 }
 function notesHtml() {
   // One row per day part ("do 24 dec, avond: Noor kan, Finn kan niet"), newest first; four on a phone.
@@ -296,6 +331,7 @@ function drawGrid() {
     <button class="dn" data-a="day" aria-label="${esc(fmtDay(d))}: details en plannen" data-tip="Details: wie kan, welke rollen missen, repetitie of optreden plannen. Rechtsklik of Esc sluit de dag weer.">${+d.slice(8)}</button>
     ${PARTS.map(p => partCell(d, p)).join('')}</div>`).join('');
   markRecordingDays($('plGrid'));
+  drawAsk();
   if (back) $('plGrid').querySelector<HTMLElement>(back)?.focus({ preventScroll: true });
 }
 /** Arrow keys move between day parts like the grid reads: left and right a
@@ -698,6 +734,8 @@ export function initPlanner() {
     if (a === 'seen') { e.preventDefault(); unseen = []; lastSeen = nowMs(); api('POST', '/api/planner/seen', undefined, true); drawAll() }
     if (a === 'confirm' || a === 'confirmAll' || a === 'confirmMonth') confirmMine(a === 'confirmMonth');
     if (a === 'profile') openProfile();
+    const ad = t.closest<HTMLElement>('[data-askday]')?.dataset.askday;
+    if (ad) { jumpToAsk(ad); return }
     const gd = t.closest<HTMLElement>('[data-goday]')?.dataset.goday;
     if (gd) { if (gd.slice(0, 7) !== month) { go(gd.slice(0, 7)); setTimeout(() => openDayPanel(gd), 0) } else openDayPanel(gd); return }
     const req = t.closest<HTMLElement>('[data-req]')?.dataset.req;
