@@ -79,6 +79,15 @@ func (s *server) tierChangedBG(id, ws int64) {
 func (s *server) runInvallerSweep(ctx context.Context) {
 	s.st.PurgePublicNotices(ctx) // the notifier's contact, 6 months after the decision (publicnotice.go)
 	s.st.PurgeBandQuestions(ctx) // a visitor's question from the public band page, after 90 days (bandquestions.go)
+	// an evening request's organiser details, EveningKeepDays after the evening (mediation.go)
+	if bands, err := s.st.PurgeEveningRequests(ctx); err != nil && ctx.Err() == nil {
+		slog.Error("evening request purge", "err", err)
+	} else if len(bands) > 0 {
+		s.mediatorsChanged()
+		for _, b := range bands {
+			s.hub.publish(b, liveEvent{Type: "changed", Topic: "bemiddeling"})
+		}
+	}
 	if _, err := s.st.ExpireInvallers(ctx); err != nil && ctx.Err() == nil {
 		slog.Error("invaller end dates", "err", err)
 	}

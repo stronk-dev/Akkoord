@@ -103,7 +103,9 @@ function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (
   for (const g of staffGroups(s.lines)) if (g.staff) groups.set(g.from, g);
   const one = (l: Section['lines'][number], i: number, slice: Slice | undefined, g?: StaffGroup) => {
       const key = keys[i] && !slice?.start ? ` data-k="${esc(keys[i])}"` : '';
-      const scale=slice && slice.scale<1?'font-size:'+(slice.scale*100).toFixed(3)+'%;':'';
+      // A shrunk staff keeps the stroke weight of the page's text (--ak-sw), so its strings and bars never thin out to nothing.
+      const shrunk = slice && slice.scale < 1;
+      const scale = (shrunk ? 'font-size:' + (slice.scale * 100).toFixed(3) + '%;' : '') + (shrunk && g?.staff && l.kind === 'tab' ? `--ak-sw:${(1 / slice.scale).toFixed(3)};` : '');
       // Every source line carries its row (data-r; a chord line over a lyric: data-ln) so the sheet can edit the text.
       const sr = l.kind !== 'pair' && l.kind !== 'blank' ? rowOf.get(l) : undefined, r0 = sr !== undefined && !slice?.start ? ` data-r="${sr}"` : '';
       const ln = (cls: string, html: string, rows = 1) => { y += rows; return `<div class="${cls}"${key}${r0} style="${scale}height:${r(rows)};line-height:${r(rows)}">${html}</div>` };

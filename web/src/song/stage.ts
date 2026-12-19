@@ -52,6 +52,8 @@ interface Shape {
   width: number;
   /** A drawn staff: wraps at these bar columns, repeating head columns of names. */
   cuts?: number[];
+  /** Rest columns where it may wrap instead of shrinking below a readable size (staff.ts staffSlices). */
+  soft?: number[];
   head?: number;
   lyric?: string;
   marks?: Pick<Spread['chords'][number], 'col' | 'text'>[];
@@ -90,7 +92,7 @@ function shapesOf(sections: Section[], n: Notation, k = 1) {
     // A drawn staff wraps at its bar lines, the chord line above with it.
     for (const g of staffGroups(s.lines)) {
       if (!g.staff) continue;
-      const shape: Shape = { width: g.staff.width, cuts: g.staff.cuts, head: g.staff.head };
+      const shape: Shape = { width: g.staff.width, cuts: g.staff.cuts, soft: g.staff.soft, head: g.staff.head };
       for (let i = g.from; i < g.to; i++) {
         const w = shapes.get(s.lines[i])?.width ?? 0;
         shape.width = Math.max(shape.width, w);
@@ -104,7 +106,7 @@ function shapesOf(sections: Section[], n: Notation, k = 1) {
 // Cut through whitespace between words, never through an overlying token.
 // A slightly wide row or an indivisible token can shrink locally.
 export function slices(s: Shape, cap: number): Slice[] {
-  if (s.cuts) return staffSlices({ width: s.width, cuts: s.cuts, head: s.head ?? 0 }, cap)
+  if (s.cuts) return staffSlices({ width: s.width, cuts: s.cuts, soft: s.soft, head: s.head ?? 0 }, cap)
     .map(p => ({ start: p.start, end: p.end, chordRow: false, scale: Math.min(1, cap / Math.max(1, p.width)) }));
   const { lyric, marks, width } = s;
   const out: Slice[] = [];

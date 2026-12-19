@@ -284,6 +284,8 @@ async function fixture() {
   // The public band page.
   await call(S, 'PUT', '/api/band/page', { public: { on: true, bio: true, takes: true } });
   const slug = (await call(S, 'GET', '/api/band/page')).j?.page?.public?.slug || '';
+  // A post for everyone, also without an account (U47): under Berichten on the public page.
+  await call(S, 'POST', '/api/band/posts', { body: 'Zaterdag spelen we in de Kade. Kom langs!', audience: 'public', as_band: true });
   // A Lesbrief from the setlist (the teacher's path, as lesbrief.mjs).
   let lesbrief = '';
   try {
@@ -310,7 +312,10 @@ async function fixture() {
   } catch (e) { console.log('note: no evening request', e.message) }
   people.Olga = O;
   // The established members joined weeks ago; Kees, Vera and Mila are new (a newcomer's Vandaag, UX §4ad).
-  sql(`UPDATE members SET created_at=created_at-30*86400 WHERE display_name NOT IN ('Kees','Vera')`);
+  // Their read marks stay where joining put them (unread chat and planner changes count from the join).
+  const est = `SELECT id FROM members WHERE display_name NOT IN ('Kees','Vera')`;
+  sql(`INSERT OR IGNORE INTO conversation_reads(member_id, conversation_id, seen_at) SELECT m.id, c.id, m.created_at*1000 FROM members m JOIN conversations c ON c.workspace_id=m.workspace_id WHERE m.id IN (${est})`);
+  sql(`UPDATE members SET planner_seen_at=coalesce(planner_seen_at, created_at*1000), created_at=created_at-30*86400 WHERE id IN (${est})`);
   // Mila follows a fresh invite link on a phone: the invite lands on Vandaag, which welcomes her (U79).
   const L = await person('Mila');
   await L.size(390, 844);

@@ -1,5 +1,6 @@
 // T08. Original charts only. Check both the rendered preview and the actual
 // print tree, including off-screen pages that a screenshot would miss.
+import { readFileSync } from 'node:fs';
 import { page, check, finish, sleep } from './cdp.mjs';
 const [base, invite] = process.argv.slice(2);
 const sizes = [[1440,900], [1024,768], [390,844]];
@@ -167,6 +168,71 @@ try {
     await p.click('#stageX');
     await p.until("return document.getElementById('stage').hidden");
   }
+  // P48. A staff with bars only at its ends cannot wrap, so a narrow column
+  // shrinks it to fit. Its strings and bars keep the stroke weight of the
+  // page's text instead of thinning out to faint lines, in the sheet, the
+  // paper preview, the stage and print, at 390 and 1440.
+  {
+    const fade = { title:'Lege kamer' };
+    fade.id = await post('/api/songs',{body:readFileSync(new URL('../../testdata/staff/fade.txt', import.meta.url),'utf8')});
+    await open(fade);
+    // Per drawn string row: its stroke widths on screen (a scaled preview
+    // included) and, for a row shrunk below the page's text, the stroke factor.
+    const strokes = sel => p.ev(`const rows=[...document.querySelectorAll('${sel} .ak-st:not(.ak-pm)')].filter(r=>r.closest('.ak-page:not([hidden])')||r.closest('#print'));
+      if(!rows.length) return null;
+      const px=(el,prop)=>parseFloat(getComputedStyle(el)[prop]);
+      const one=r=>{const page=r.closest('.ak-page'), pf=px(page,'fontSize'), rf=px(r,'fontSize'), sl=r.querySelector('.ak-sl'), sb=r.querySelector('.ak-sb');
+        const zoom=page.offsetWidth?page.getBoundingClientRect().width/page.offsetWidth:1, sw=parseFloat(getComputedStyle(r).getPropertyValue('--ak-sw'))||1;
+        return {page:+pf.toFixed(2), row:+rf.toFixed(2), zoom:+zoom.toFixed(3), sw, string:sl?+(px(sl,'borderTopWidth')*zoom).toFixed(2):0, bar:sb?+(px(sb,'borderLeftWidth')*zoom).toFixed(2):0}};
+      const all=rows.map(one);
+      return {rows:rows.length, strings:rows.every(r=>r.querySelector('.ak-sl')), worst:all.reduce((a,b)=>Math.min(b.string,b.bar)<Math.min(a.string,a.bar)?b:a),
+        weight:all.every(x=>Math.abs(x.row*x.sw/x.page-1)<0.02), frets:+Math.min(...all.map(x=>x.row/x.page)).toFixed(3),
+        pieces:rows.filter(r=>!r.dataset.r).length/6+1, tails:document.querySelectorAll('${sel} .ak-page:not([hidden]) .ak-st2').length}`);
+    // At least one screen pixel, and a shrunk row draws its strokes at the page's text weight.
+    // Frets at 85% of the page's text or more: a staff that would shrink further wraps at a rest.
+    const sturdy = (m, label) => {
+      check(m && m.strings && m.rows>=6 && m.worst.string>=0.95 && m.worst.bar>=0.95 && m.weight,
+        'a shrunk or scaled staff keeps whole-pixel strings and bars in '+label, m);
+      check(m && m.frets>=0.85 && m.rows===6*m.pieces, 'the staff stays readable, wrapped into whole pieces of six strings, in '+label, m);
+    };
+    for (const [w,h] of [[390,844],[1440,900]]) {
+      await resize(w,h);
+      await p.until(`return !!document.querySelector('#pages .ak-st')`);
+      const sheet = await strokes('#pages');
+      sturdy(sheet, 'the sheet at '+w);
+      if (w===390) check(sheet?.pieces>=2 && sheet.tails===1, 'on a phone the staff wraps at a rest instead of shrinking, the count with the last piece', sheet);
+      // The repeat count reads after the closing bar, clear of the notes.
+      const tail = await p.ev(`const t=document.querySelector('#pages .ak-st2');
+        if(!t) return null;
+        const row=t.closest('.ak-st'), r=t.getBoundingClientRect(), x=v=>Math.round(v);
+        const bar=Math.max(...[...row.querySelectorAll('.ak-sb')].map(b=>b.getBoundingClientRect().right));
+        const note=Math.max(...[...row.querySelectorAll('.ak-sf')].map(b=>b.getBoundingClientRect().right));
+        return {text:t.textContent, left:x(r.left), bar:x(bar), note:x(note)}`);
+      check(tail?.text==='×4' && tail.left>=tail.bar-1 && tail.left>tail.note, 'the repeat count sits after the closing bar at '+w, tail);
+      await shot('fade-sheet-'+w);
+      await p.click('#pOptions');
+      await p.click('.pctl [data-sv=paper]');
+      await p.until("return !document.querySelector('#pages.screen') && !!document.querySelector('#pages .ak-st')");
+      await sleep(200);
+      sturdy(await strokes('#pages'), 'the paper preview at '+w);
+      await shot('fade-paper-'+w);
+      await p.click('.pctl [data-sv=screen]');
+      await p.click('#pOptions');
+      await p.until("return !!document.querySelector('#pages.screen .ak-st')");
+      await p.click('#sStage');
+      await p.until("return !!document.querySelector('#stage:not([hidden]) .ak-st')");
+      await sleep(300);
+      const stage = await strokes('#stage');
+      sturdy(stage, 'the stage at '+w);
+      if (w===390) check(stage?.pieces>=2, 'Podium wraps the staff on a phone too', stage);
+      await shot('fade-stage-'+w);
+      await p.click('#stageX');
+      await p.until("return document.getElementById('stage').hidden");
+    }
+    await p.ev("window.print=()=>{};document.getElementById('sPrint').click()");
+    await p.until("return !!document.querySelector('#print .ak-st')");
+    sturdy(await strokes('#print'), 'print');
+  }
   await p.ev(`delete document.documentElement.dataset.theme`);
   await resize(...sizes[0]);
   await open(charts[0]);
@@ -187,44 +253,48 @@ try {
   await p.click('#pEditX');
   check(await p.until("return !!document.querySelector('#pages.screen:not(.scroll)')"),'Auto returns to pages when the pane expands');
 
-  // P33. A song's own layout: the long song should print on more pages with
-  // bigger chords, saved for the band as an "Opmaak" revision; a set prints
-  // every song with its own layout; the stage follows the chord size.
+  // P33/P49. A song's own layout, from the Opmaak panel: a page goal, columns,
+  // text (names follow it) and Akkoorden (the grip diagrams), saved for the
+  // band as an "Opmaak" revision; a set prints every song with its own layout;
+  // the stage follows it. Smaller diagrams give the text room in the fit.
   {
     // Eight verses of long lines: automatic is one page of small, wrapped text.
     const verse = n => Array.from({length:4},(_,i)=>'Am          F           C          G\nWe lopen langs de haven en het water is nog stil '+n+i+'\n').join('');
     const long = { title:'Lange avond', chords:128 }, info = () => p.text('#pInfo');
     long.id = await post('/api/songs',{body:'Title: Lange avond\nKey: Am\n\n'+Array.from({length:8},(_,i)=>'[Couplet '+(i+1)+']\n'+verse(i)).join('\n')});
     const set2 = await post('/api/setlists',{name:'Lange set',items:[{song:long.id},{song:charts[0].id}]});
+    // A diagram's width as a share of its page: the preview's own scale drops out.
+    const dg = "const d=document.querySelector('#pages .ak-page .ak-grips .ak-dg');return d && d.getBoundingClientRect().width/d.closest('.ak-page').getBoundingClientRect().width";
     await open(long);
     await p.click('#pLay');
-    check(await p.until("return !!document.getElementById('pLayBar').offsetWidth && /Auto/.test(document.querySelector('[data-lv=pages]').textContent)"),'Opmaak opens a layout bar next to the sheet, automatic at first');
+    check(await p.until("return !!document.getElementById('pLayBar').offsetWidth && document.querySelector('[data-lp=pages][data-n=\"\"]').classList.contains('on') && /^Automatisch koos/.test(pLayNow.textContent)"),'Opmaak opens a panel next to the sheet that says what automatic chose');
+    check(await p.ev("const s=document.querySelector('#pInfo .psum');return !!s && !s.getClientRects().length"),'the line above the sheet drops its pages and columns while the panel says them');
     // The automatic paper fit first (Bladopties → Papier), then one page more.
     await p.click('.pctl [data-sv=paper]');
-    const auto = await p.until("const m=/^(\\d+) pagina.*?([\\d.]+)pt/.exec(document.getElementById('pInfo').textContent);return m && {pages:+m[1],font:+m[2]}");
+    const auto = await p.until("const m=/^(\\d+) pagina.*?([\\d.]+)pt/.exec(document.getElementById('pInfo').textContent);return m && {pages:+m[1],font:+m[2],now:pLayNow.textContent}");
+    check(auto && auto.now.includes(auto.pages+' pagina') && Math.abs(parseFloat(((/tekst ([\d,]+) pt/.exec(auto.now)||[])[1]||'').replace(',','.'))-auto.font)<0.1,'Automatisch koos names the pages and text size the sheet shows',auto);
+    const grip100 = await p.until(dg);
     await p.click('.pctl [data-sv=screen]');
     await p.until("return !!document.querySelector('#pages.screen')");
-    await p.click('[data-ly=pages][data-d="1"]');
-    check(await p.until("return !document.querySelector('#pages.screen') && !!document.querySelector('#pages .ak-page')"),'a page count shows the paper');
     const target = auto.pages+1;
-    const more = await p.until(`const m=/^(\\d+) pagina.*?([\\d.]+)pt/.exec(document.getElementById('pInfo').textContent);return m && +m[2]>${auto.font} && {pages:+m[1],font:+m[2],shown:document.querySelector('[data-lv=pages]').textContent}`);
-    check(more && more.pages<=target && more.shown===String(target), 'one more page makes the text larger', {auto, more, info: await info()});
+    await p.click(`[data-lp=pages][data-n="${target}"]`);
+    check(await p.until("return !document.querySelector('#pages.screen') && !!document.querySelector('#pages .ak-page')"),'a page goal shows the paper');
+    const more = await p.until(`const m=/^(\\d+) pagina.*?([\\d.]+)pt/.exec(document.getElementById('pInfo').textContent);return m && +m[2]>${auto.font} && {pages:+m[1],font:+m[2],on:document.querySelector('[data-lp=pages].on')?.dataset.n}`);
+    check(more && more.pages<=target && more.on===String(target), 'one more page makes the text larger', {auto, more, info: await info()});
     await p.click('[data-ly=chords][data-d="1"]'); await p.click('[data-ly=chords][data-d="1"]');
-    const rows = await p.until(`const pg=document.querySelector('#pages .ak-page.ak-ck');if(!pg)return;
-      const c=pg.querySelector('.ak-cl').getBoundingClientRect().height, l=pg.querySelector('.ak-ly').getBoundingClientRect().height;
-      return {c,l,chords:document.querySelector('[data-lv=chords]').textContent}`);
-    check(rows && rows.c>rows.l*1.15 && rows.chords==='120%','chords 120% get taller chord rows on the live preview',rows);
-    check(await p.ev("return !document.getElementById('pLayBar').querySelector('.lact').hidden && /Nog niet bewaard/.test(pLayNote.textContent)"),'the tried layout says it is not saved yet');
+    const big = await p.until(`if(document.querySelector('[data-lv=chords]').textContent!=='120%')return;const w=(()=>{${dg}})();return w>${grip100}*1.1 && {w,ck:!!document.querySelector('#pages .ak-ck')}`);
+    check(big && Math.abs(big.w/grip100-1.2)<0.05 && !big.ck,'Akkoorden 120% draws the grip diagrams 20% larger and leaves the chord names at the text size',{big,grip100});
+    check(await p.ev("return !document.getElementById('pLayBar').querySelector('.lact').hidden && /Nog niet bewaard/.test(pLayNote.textContent) && /^Nu:/.test(pLayNow.textContent)"),'the tried layout says it is not saved yet');
     await shot('opmaak-1440');
     await p.click('[data-ly=save]');
     const saved = await p.until(`const s=await (await fetch('/api/songs/${long.id}')).json();
       const r=await (await fetch('/api/songs/${long.id}/revisions')).json();
       return /\\nOpmaak: ${target} pagina's · akkoorden 120%\\n/.test(s.body) && r[0]?.label==='Opmaak' && {rev:r[0].label}`,8000);
     check(saved,'Bewaren writes the Opmaak line as a revision labelled Opmaak',saved);
-    check(await p.until("return document.getElementById('pLayBar').querySelector('.lact').hidden && /Opmaak van dit liedje/.test(pLayNote.textContent) && pLay.classList.contains('own')"),'after saving the bar shows the song layout');
-    // The stage uses the song's chord size too.
+    check(await p.until("return document.getElementById('pLayBar').querySelector('.lact').hidden && /Bewaard voor de band/.test(pLayNote.textContent) && pLay.classList.contains('own')"),'after saving the panel shows the song layout');
+    // The stage draws the song's diagrams at its size too.
     await p.click('#sStage');
-    check(await p.until("return !!document.querySelector('#stage:not([hidden]) .ak-page.ak-ck')"),'the stage draws the song with its chord size');
+    check(await p.until("return !!document.querySelector('#stage:not([hidden]) .ak-page .ak-grips .ak-dg')"),'the stage draws the song with its diagrams');
     await inspect('#stage',long);
     await p.click('#stageX');
     await p.until("return document.getElementById('stage').hidden");
@@ -235,25 +305,55 @@ try {
     const printed = await p.until(`const pages=[...document.querySelectorAll('#print .ak-page:not(.ak-cover)')];
       if(!pages.length)return;
       const t=pages.map(pg=>pg.querySelector('.ak-t')?.textContent||'');
-      return {own:pages.filter(pg=>pg.classList.contains('ak-ck')).length, plain:pages.filter(pg=>!pg.classList.contains('ak-ck')).length, titles:t.filter(Boolean)}`);
-    check(printed && printed.own>=1 && printed.own<=target && printed.plain===1 && printed.titles.join()==='Lange avond,Een trap','the set print keeps each song its own layout',printed);
-    // Automatisch takes the line out again.
+      const dw=pages.map(pg=>pg.querySelector('.ak-grips .ak-dg')?.style.width).filter(Boolean);
+      return {long:t.filter(x=>!x||x==='Lange avond').length, titles:t.filter(Boolean), dw}`);
+    check(printed && printed.long>=1 && printed.long<=target && printed.titles.join()==='Lange avond,Een trap' && printed.dw.join()==='48pt,40pt','the set print keeps each song its own layout',printed);
+    // Terug naar automatisch takes the line out again.
     await open(long);
     await p.until("return !!document.getElementById('pLay')");
     if (await p.ev("return pLay.getAttribute('aria-expanded')!=='true'")) await p.click('#pLay');
     await p.click('[data-ly=auto]');
     await p.click('[data-ly=save]');
-    check(await p.until(`const s=await (await fetch('/api/songs/${long.id}')).json();return !/Opmaak:/.test(s.body)`,8000),'Automatisch removes the layout line');
-    // The phone: the bar wraps within the screen.
-    await resize(390,844);
-    await open(long);
-    if (await p.ev("return pLay.getAttribute('aria-expanded')!=='true'")) await p.click('#pLay');
-    const phone = await p.until(`const b=document.getElementById('pLayBar'), r=b.getBoundingClientRect();
-      return r.width>0 && {fits:r.right<=innerWidth+1 && r.left>=-1 && b.scrollWidth<=b.clientWidth+1,
-        small:[...b.querySelectorAll('button')].filter(x=>x.offsetWidth && x.getBoundingClientRect().height<31).length}`);
-    check(phone?.fits && phone.small===0,'the layout bar fits a phone with full-size buttons',phone);
-    await shot('opmaak-390');
-    await p.click('#pLay');
+    check(await p.until(`const s=await (await fetch('/api/songs/${long.id}')).json();return !/Opmaak:/.test(s.body)`,8000),'Terug naar automatisch removes the layout line');
+
+    // P49. Smaller diagrams fit a song of many chords on one page: 24 chords
+    // in seven verses take two pages at 100% and one at 60%. Every control
+    // shares a row with its label and value, at both widths.
+    const names = 'C D E F G A B Cm Dm Em Fm Gm Am Bm C7 D7 E7 F7 G7 A7 B7 Cmaj7 Dmaj7 Emaj7'.split(' ');
+    let body = 'Title: Vierentwintig\n\n';
+    for (let s = 0; s < 7; s++) { body += `[Couplet ${s+1}]\n`; for (let l = 0; l < 6; l++) { const at = ((s*6+l)*3)%24; body += names.slice(at, at+3).map(x=>x.padEnd(14)).join('') + '\nWe lopen langs de haven en het water ' + l + '\n' } body += '\n' }
+    const many = { title:'Vierentwintig' };
+    many.id = await post('/api/songs',{body});
+    for (const [w,h] of [[1440,900],[390,844]]) {
+      await resize(w,h);
+      await open(many);
+      await p.until("return !!document.getElementById('pLay')");
+      if (await p.ev("return pLay.getAttribute('aria-expanded')!=='true'")) await p.click('#pLay');
+      await p.click('.pctl [data-sv=paper]');
+      const at100 = await p.until(`const m=/^(\\d+) pagina/.exec(pInfo.textContent);const w=(()=>{${dg}})();return m && w && {pages:+m[1],w}`);
+      if (w===1440) await shot('many100-'+w);
+      for (let i=0;i<4;i++) await p.click('[data-ly=chords][data-d="-1"]');
+      const at60 = await p.until(`if(document.querySelector('[data-lv=chords]').textContent!=='60%')return;const m=/^(\\d+) pagina/.exec(pInfo.textContent);const w=(()=>{${dg}})();return m && w<${at100.w}*0.7 && {pages:+m[1],w,now:pLayNow.textContent}`);
+      check(at60 && Math.abs(at60.w/at100.w-0.6)<0.05,'Akkoorden 60% draws the diagrams at 60% at '+w,{at100,at60});
+      check(at100.pages===2 && at60?.pages===1 && /1 pagina/.test(at60.now),'the smaller diagrams fit the song on one page at '+w,{at100,at60});
+      const rows = await p.ev(`const bar=document.getElementById('pLayBar'),br=bar.getBoundingClientRect();
+        return {fits:br.width>0 && br.left>=-1 && br.right<=innerWidth+1 && bar.scrollWidth<=bar.clientWidth+1,
+          small:[...bar.querySelectorAll('button')].filter(x=>x.offsetWidth && x.getBoundingClientRect().height<31).length,
+          rows:[...bar.querySelectorAll('.lg')].map(g=>{const l=g.querySelector('.ll').getBoundingClientRect(),c=g.lastElementChild.getBoundingClientRect();
+            return {label:g.querySelector('.ll').firstChild.textContent.trim(),value:(g.querySelector('[data-lv]')||g.querySelector('.on'))?.textContent,
+              oneRow:Math.abs((l.top+l.bottom)/2-(c.top+c.bottom)/2)<14 && c.left>=l.right-1}})}`);
+      check(rows.fits && rows.small===0 && rows.rows.map(r=>r.label).join()==="Passend op,Kolommen,Tekst,Akkoorden" && rows.rows.every(r=>r.oneRow && r.value),
+        'each Opmaak control shares a row with its label and value at '+w,rows);
+      if (w===390) check(await p.ev("const b=pLayBar.getBoundingClientRect(),pg=document.getElementById('pages').getBoundingClientRect();return pg.bottom<=b.top+1 && pg.height>120"),'on a phone the panel docks under a smaller live page');
+      else check(await p.ev("const b=pLayBar.getBoundingClientRect(),pg=document.getElementById('pages').getBoundingClientRect();return b.left>=pg.right-1"),'on a wide screen the panel sits beside the sheet');
+      await shot('many60-'+w);
+      await p.click('[data-ly=undo]');
+      check(await p.until("return document.querySelector('[data-lv=chords]').textContent==='100%' && document.getElementById('pLayBar').querySelector('.lact').hidden"),'Niet bewaren returns to the saved layout at '+w);
+      if (w===390) await shot('opmaak-390');
+      await p.click('[data-ly=close]');
+      check(await p.until("return pLay.getAttribute('aria-expanded')==='false' && !pLayBar.offsetWidth"),'the close button folds the panel away at '+w);
+      check(await p.ev("return !!document.querySelector('#pInfo .psum')?.getClientRects().length"),'the line above the sheet names pages and columns again once the panel is closed at '+w);
+    }
     await p.click('.pctl [data-sv=screen]');
     await resize(...sizes[0]);
   }

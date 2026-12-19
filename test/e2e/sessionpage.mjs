@@ -72,6 +72,39 @@ try {
 
   }
 
+  // U72: on a phone the plan and Opnames parts fold Afronden to one line so the
+  // takes stay on the first screen; the Afronden part and a wide screen keep it open.
+  {
+    const day = past(3);
+    const {id} = await api(a, '/api/planner/events', {day, part:'avond', kind:'repetitie', state:'bevestigd', start:'19:30', place:'De Loods'});
+    const path = '/opnames/sessie/n'+day+'_avond_'+id;
+    const fold = `document.querySelector('#rnCheck:not([hidden]) details.rnCheckFold')`;
+    await a.size(390, 844);
+    await a.go(path+'?deel=opnames');
+    const folded = `const d=${fold},s=d?.querySelector('summary');return d&&JSON.stringify({open:d.open,text:s.textContent.trim(),h:Math.round(s.getBoundingClientRect().height),li:d.querySelector('li').checkVisibility()})`;
+    check(await a.until(`const d=${fold},s=d?.querySelector('summary');return d&&!d.open&&/^Nog 2 dingen · Afronden$/.test(s.textContent.trim())&&s.getBoundingClientRect().height<56&&!d.querySelector('li').checkVisibility()`),
+      'phone: Afronden folds to one line on Opnames', await a.ev(folded));
+    await shot(a, 390, 'afronden-folded', '#rnSession');
+    await a.click('#rnCheck summary');
+    check(await a.until(`const d=${fold};return d.open&&d.querySelector('li.open [data-check-media]')?.checkVisibility()`), 'tapping the line opens the list with its actions');
+    await a.go(path+'?deel=plan');
+    check(await a.until(`return !!${fold}&&!${fold}.open`), 'phone: the plan part folds it too');
+    await a.go(path+'?deel=gespeeld');
+    check(await a.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&!c.querySelector('details')&&/1 van 3 klaar/.test(c.textContent)`), 'the Afronden part keeps the list open on a phone');
+    const me = await api(a, '/api/me');
+    execFileSync('sqlite3', [db, '.timeout 3000', `INSERT INTO media(workspace_id,day,part,event_id,uploader_id,kind,state,shared_at,name,size,created_at,updated_at)
+      SELECT workspace_id,'${day}','avond',${id},id,'photo','ready',1,'zaal.jpg',64,1,1 FROM members WHERE id=${me.id}`]);
+    await api(a, '/api/played', {day, kind:'repetitie', place:'De Loods', note:'', event:id, reviewed_performance:true, items:[{title:'Inspeelnummer'}]});
+    await a.go(path+'?deel=opnames');
+    check(await a.until(`const d=${fold};return d&&!d.open&&d.querySelector('summary').textContent.trim()==='Afgerond'`), 'phone: everything done reads Afgerond',
+      await a.ev(`return document.getElementById('rnCheck')?.textContent`));
+    await shot(a, 390, 'afronden-done', '#rnCheck');
+    await a.size(1440, 900);
+    await a.go(path+'?deel=opnames');
+    check(await a.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&!c.querySelector('details')&&/Alles klaar/.test(c.textContent)`), 'wide: the list stays open');
+    await shot(a, 1440, 'afronden-wide', '#rnSession');
+  }
+
   // Seed recording metadata only. Opening either bookmark must not start playback.
   const day = past(6), key = 'n'+day+'_avond_0', bookmark = '/opnames/sessie/'+key;
   const me = await api(a, '/api/me');

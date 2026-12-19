@@ -81,7 +81,7 @@ export const FIELDS: Field[] = [
   { key: 'link', names: ['link', 'links', 'url', 'youtube', 'spotify', 'deezer', 'luister', 'listen'], label: 'Link', hint: 'Opname om mee te spelen of te openen (alleen in de app, niet op papier). Een korte naam mag erachter: “· live”.', example: 'https://music.youtube.com/watch?v=… · live', multi: true },
   { key: 'isrc', names: ['isrc'], label: 'ISRC', hint: 'Code van de opname; zoekt andere diensten zonder op titel te zoeken (niet op papier).', example: 'NLA1X2600001' },
   { key: 'musicbrainz', names: ['musicbrainz', 'mbid'], label: 'MusicBrainz', hint: 'Code van de opname in MusicBrainz (niet op papier).', example: '0f0e…-…' },
-  { key: 'layout', names: ['opmaak', 'layout'], label: 'Opmaak', hint: 'Eigen opmaak van het blad: pagina\'s, tekst- en akkoordgrootte, kolommen. Zonder deze regel past het blad zichzelf in.', example: "2 pagina's · akkoorden 120%" },
+  { key: 'layout', names: ['opmaak', 'layout'], label: 'Opmaak', hint: 'Eigen opmaak van het blad: pagina\'s, kolommen, tekst (ook de akkoordnamen) en akkoorden (de greepdiagrammen: grootte of uit). Zonder deze regel past het blad zichzelf in.', example: "1 pagina · akkoorden 70%" },
   { key: 'sources', names: ['bronnen', 'sources'], label: 'Bronnen', hint: '“geen”: nooit opzoeken bij muziekdiensten, bijvoorbeeld voor een eigen nummer.', example: 'geen' },
 ];
 // "https://… · live": a link with a short name after it.
