@@ -604,7 +604,7 @@ function drawMine() {
   $('tryBar').hidden = !trying;
   $('vSongs').classList.toggle('trying', !!trying);
   if (trying?.fill) {
-    $('tryT').textContent = 'Voorstel · niets bewaard tot Alles overnemen.';
+    $('tryT').textContent = 'Voorstel · nog niets bewaard.';
     $('tryApply').textContent = 'Alles overnemen';
   } else if (trying) {
     $('tryT').textContent = `Je probeert ${fmtSemis(trying.semis)}${key ? ` (${transposeKey(key, -trying.semis)} → ${key})` : ''}. Grepen schuiven mee. Nog niets opgeslagen.`;
