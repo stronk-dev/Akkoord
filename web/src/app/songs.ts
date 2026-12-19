@@ -321,7 +321,8 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
   if (place === 'top') {
     const st = sheetStrip(named(chordStrip(v.song, v.chords)), settings, frame.width - 2 * frame.margin, w, unit, { make: unit === 'px' });
     const inline = unit === 'px' && frame.width - 2 * frame.margin - st.width >= Math.max(360, frame.width * .4);
-    fr = { ...frame, headExtra: st.height, stripWidth: inline ? st.width : 0 }; topHtml = st.html;
+    // On screen a strip narrower than the page leaves the columns beside it free (stageHeader).
+    fr = { ...frame, headExtra: st.height, stripWidth: inline ? st.width : 0, stripSpan: unit === 'px' ? st.width : undefined }; topHtml = st.html;
   } else if (place === 'sections') {
     const per = sectionGrips(v), cache = new Map<string, { html: string; height: number }>();
     secStrip = (b, colW) => {

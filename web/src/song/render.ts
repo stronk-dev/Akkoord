@@ -226,8 +226,9 @@ export function renderPages(song: Song, f: Fit, frame: StageFrame, o: FitOptions
     pages[0] += `<div class="ak-grips" style="left:${u(frame.margin + (stripW ? titleW : 0))};top:${u(frame.margin + (stripW ? 0 : frame.headRows * row))};width:${u(stripW || titleW)};height:${u(frame.headExtra)}">${strip}</div>`;
   for (const p of f.placed) {
     const b = f.blocks[p.block];
-    const top = frame.margin + (p.page === 0 ? stageHeader(frame, row) : 0) + p.y * row;
-    const left = frame.margin + p.col * (colW + frame.gutter);
+    const x0 = p.col * (colW + frame.gutter);
+    const top = frame.margin + (p.page === 0 ? stageHeader(frame, row, x0, x0 + colW) : 0) + p.y * row;
+    const left = frame.margin + x0;
     const seq = b.seq !== undefined ? ` data-seq="${b.seq + (ro.seqBase ?? 0)}"` : '';
     const kch = frame.kant ?? 0, kv = kch ? { ch: kch, cw: o.charWidth, first: !b.part } : undefined;
     const tcol = colW - kch * o.charWidth * f.font, pad = kch ? `;padding-right:${(kch * o.charWidth).toFixed(3)}em` : '';
