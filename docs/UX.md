@@ -524,7 +524,7 @@ link to the shared space.
   roles: green when everyone can. Logic lives in `web/src/app/quorum.ts`.
 - **Day inspector** (tap the date, also straight from another open day): whole-day
   answer, per part *Wie kan er?* (who answered what; only answers someone
-  gave, with who has not answered as one row of faces and *Herinner*), which
+  gave, with who has not answered as one row of faces), which
   required roles are missing (and which a "misschien" would cover), and
   events: *Repetitie* or *Optreden* with optional start time, place, note and
   setlist. The required roles show as slots, on each event and on a part
@@ -532,8 +532,9 @@ link to the shared space.
   those who play it; a slot nobody can fill is dashed and, where asking is
   allowed, has its own *Invaller zoeken* with that role picked (U59). On the
   event card *Sessie openen* and *Taken* stay in view; Bewerken, Draaiboek,
-  Overleg, Zichtbaarheid and Verwijderen sit under *Meer*. *Herinner* is for
-  whoever may edit the event (a lid, or the invaller who planned it), once a
+  Overleg, Zichtbaarheid and Verwijderen sit under *Meer*. Below the slots the
+  card says how many have not answered, with their faces and *Herinner*, for
+  whoever may edit the event (a lid, or the invaller who planned it); once a
   day per day part; each person who has not answered gets one ordinary
   notice. On a phone *Wijzigingen sinds je vorige bezoek* folds to one line
   ("9 wijzigingen · Gezien") and the roles and *Mijn rooster* rows to one
