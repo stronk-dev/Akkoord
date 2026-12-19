@@ -118,7 +118,7 @@ try {
   check(await B.until(`return document.querySelector('#vToday .jdwrap')?.dataset.motion==='on'&&!!document.querySelector('.tile.tflip')`), 'motion: on, with a tile that has a second face');
   await B.ev(`window.__flips=0;new MutationObserver(m=>m.forEach(x=>{if(x.target.classList?.contains('flipped'))window.__flips++})).observe(document.getElementById('jdTiles'),{attributes:true,subtree:true,attributeFilter:['class']})`);
   await B.ev(`document.activeElement?.blur()`);
-  check(await B.until(`return window.__flips>0`, 14000), 'motion: a tile flipped to its second face');
+  check(await B.until(`const t=document.querySelector('.tile.flipped');return !!t&&[...t.querySelectorAll('.trow,.tnrow,button,.tmore')].every(e=>getComputedStyle(e).visibility==='visible')`, 14000), 'motion: a tile flipped its head to the second face; its rows and buttons stay in reach');
   check(await B.until(`return !document.querySelector('.tile.flipped')`, 8000), 'motion: and flipped back');
   // Reduced motion: no flips, no spring.
   await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });

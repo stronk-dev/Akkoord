@@ -64,10 +64,11 @@ export interface Tile {
 export function tile(t: Tile): string {
   if (!t.value && !t.lines?.length && !t.extra) return '';
   const cls = `tile${t.wide ? ' wide' : ''}${t.accent ? ' accent' : ''}${t.back ? ' tflip' : ''}`;
-  const body = `<span class="tq">${esc(t.title)}${t.badge ? `<span class="tu"> · ${esc(t.badge)}</span>` : ''}</span>${t.value ? `<b class="tv">${esc(t.value)}</b>` : ''}
+  const head = `<span class="tq">${esc(t.title)}${t.badge ? `<span class="tu"> · ${esc(t.badge)}</span>` : ''}</span>${t.value ? `<b class="tv">${esc(t.value)}</b>` : ''}
     ${(t.lines ?? []).map(l => `<span class="tl">${esc(l)}</span>`).join('')}`;
-  const more = (t.more ? `<a class="tmore" href="${esc(t.more.href)}">${esc(t.more.label)} ${icon('right')}</a>` : '') +
-    (t.back ? `<div class="tback" aria-hidden="true"><span class="tq">${esc(t.back.q)}</span><b class="tv">${esc(t.back.v)}</b></div>` : '');
+  // The second face turns over the head only, so the tile's rows and buttons stay in reach.
+  const body = head + (t.back ? `<span class="tback" aria-hidden="true"><span class="tq">${esc(t.back.q)}</span><b class="tv">${esc(t.back.v)}</b></span>` : '');
+  const more = t.more ? `<a class="tmore" href="${esc(t.more.href)}">${esc(t.more.label)} ${icon('right')}</a>` : '';
   const open = `<section class="${cls}" id="${esc(t.id)}"${t.attrs ? ' ' + t.attrs : ''}>`;
   if (t.extra || !t.href) return `${open}${t.href ? `<a class="tmain" href="${esc(t.href)}"${t.band ? ' data-band-link' : ''}>${body}</a>` : `<div class="tmain">${body}</div>`}${t.extra ?? ''}${more}</section>`;
   return `${open}<a class="tmain" href="${esc(t.href)}"${t.band ? ' data-band-link' : ''}>${body}<span class="tgo">${icon('right')}</span></a>${more}</section>`;
@@ -205,8 +206,9 @@ const CSS = `
 .tile .tu{font-weight:600}
 .tile .tquote{margin:0;font-size:15px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .tile .trows .trow{padding:8px 0}
-.tile .tback{display:none;position:absolute;inset:0;padding:14px 16px;background:inherit;border-radius:inherit;align-content:center;gap:4px}
+.tile .tback{display:none;position:absolute;inset:0;align-content:start;gap:4px;overflow:hidden}
 .tile.flipped .tback{display:grid}
+.tile.flipped .tmain>:not(.tback){visibility:hidden}
 .tquick{display:flex!important;align-items:center;gap:12px;flex-wrap:wrap}.tquick .row{gap:8px}
 .tquick [data-q=record]{order:9}
 /* Colour, "rustig": one solid tile (the most urgent), the rest in calm fields. */
